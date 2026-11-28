@@ -482,6 +482,12 @@ test.describe("Start und Plätze im iOS-Stil (TCM-40)", () => {
       await expect(aktionen.getByRole("link", { name: "Getränk eintragen" })).toBeVisible();
 
       expect(await page.locator(".frei-reihe a").count()).toBeLessThanOrEqual(3);
+      // Sind mehr als drei frei, führt „Alle N anzeigen“ zur Belegung.
+      const zusatz = (await page.locator("#h-frei .kopf-zusatz").textContent().catch(() => null)) ?? "";
+      const anzahl = Number(/(\d+)/.exec(zusatz)?.[1] ?? 0);
+      const alle = page.getByRole("link", { name: /^Alle \d+ anzeigen$/ });
+      if (anzahl > 3) await expect(alle).toHaveAttribute("href", "/plan");
+      else await expect(alle).toHaveCount(0);
     });
 
     test("Plätze: Unterzeile, Segment vor der Datumsleiste, Kreis für den Tag", async ({ page }) => {
@@ -536,8 +542,20 @@ test.describe("Start und Plätze im iOS-Stil (TCM-40)", () => {
       const [box, tabs] = await Promise.all([leiste.boundingBox(), page.locator(".schwebeleiste").boundingBox()]);
       expect(box!.y + box!.height).toBeLessThanOrEqual(tabs!.y);
 
+      // Escape verwirft die Wahl, der Fokus geht zurück auf die Zeit im Raster.
       await page.keyboard.press("Escape");
       await expect(leiste).toHaveCount(0);
+      await expect(slot).toBeFocused();
+      await expect(slot).toHaveAttribute("aria-pressed", "false");
+    });
+
+    test("Plätze: passen alle Plätze, bleibt der Kopf beim Scrollen stehen", async ({ page }) => {
+      await anmelden(page);
+      await page.goto(`/plan?tag=${morgen()}`);
+      const kopf = page.locator(".raster.passt .raster-kopf");
+      await expect(kopf).toHaveCount(1);
+      await page.mouse.wheel(0, 900);
+      await expect.poll(async () => (await kopf.boundingBox())!.y).toBeLessThan(2);
     });
 
     test("Buchungsblatt: Abbrechen oben links, „Platz N buchen“ unten", async ({ page }) => {

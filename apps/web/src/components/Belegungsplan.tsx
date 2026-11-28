@@ -148,7 +148,24 @@ export function Belegungsplan(props: Props) {
   // der Buchen-Leiste buchen - wie PlaetzeBildschirm.swift.
   const [auswahl, setAuswahl] = useState<{ courtId: string; minute: number } | null>(null);
   const buchenKnopf = useRef<HTMLButtonElement>(null);
+  const rasterRef = useRef<HTMLDivElement>(null);
   useEffect(() => setAuswahl(null), [props.datum]);
+
+  // Passen alle Spalten, bleibt der Kopf beim Scrollen stehen (.raster.passt);
+  // muss man wischen, geht das nicht, dann bleibt nur die Zeitspalte stehen.
+  const [passt, setPasst] = useState(true);
+  useEffect(() => {
+    const el = rasterRef.current;
+    if (!el) return;
+    const pruefe = () => {
+      const koerper = el.querySelector<HTMLElement>(".raster-koerper");
+      setPasst(!koerper || koerper.scrollWidth <= el.clientWidth + 1);
+    };
+    pruefe();
+    const beobachter = new ResizeObserver(pruefe);
+    beobachter.observe(el);
+    return () => beobachter.disconnect();
+  }, [props.plaetze.length]);
 
   // Jetzt kommt beim ersten Zeichnen vom Server; danach laeuft die Uhr mit,
   // damit die rote Linie und die freien Zeiten mitwandern.
@@ -319,10 +336,23 @@ export function Belegungsplan(props: Props) {
     setFenster({ modus: "buchen", courtId, stunde: blockVon(minute), start: minute });
   }
 
-  /** Eine freie Zeit waehlen; der Fokus springt auf "Buchen" in der Leiste. */
+  /**
+   * Eine freie Zeit waehlen; der Fokus springt auf "Buchen" in der Leiste.
+   * Ein zweiter Klick auf dieselbe Zeit hebt die Wahl wieder auf.
+   */
   function waehle(courtId: string, minute: number) {
+    if (gewaehlt(courtId, minute)) {
+      setAuswahl(null);
+      return;
+    }
     setAuswahl({ courtId, minute });
     requestAnimationFrame(() => buchenKnopf.current?.focus());
+  }
+
+  /** Die Wahl verwerfen; der Fokus geht zurueck auf die gewaehlte Zeit im Raster. */
+  function verwerfen() {
+    setAuswahl(null);
+    rasterRef.current?.querySelector<HTMLElement>(".frei-slot.gewaehlt")?.focus();
   }
 
   const gewaehlt = (courtId: string, minute: number) =>
@@ -431,13 +461,19 @@ export function Belegungsplan(props: Props) {
       <Toast meldung={meldung} onSchliessen={() => setMeldung(null)} />
 
       {/* --- Das Raster: Bloecke ueber die ganze Dauer ----------------------- */}
-      <div className="plan-raster">
+      <div
+        className="plan-raster"
+        onKeyDown={(e) => {
+          if (e.key === "Escape" && auswahl && !fenster) verwerfen();
+        }}
+      >
         <div className="raster-oben">{legende}</div>
 
         {/* Passen nicht alle Plätze (Spalten mindestens 34), wischt man
             waagerecht; die Zeitspalte bleibt stehen (ios-stil.md, Abschnitt 6). */}
         <div
-          className="raster"
+          ref={rasterRef}
+          className={`raster${passt ? " passt" : ""}`}
           role="region"
           aria-label="Belegung nach Plätzen"
           tabIndex={0}
@@ -607,7 +643,7 @@ export function Belegungsplan(props: Props) {
           freiBis={freiBis(gueltigeAuswahl.courtId, gueltigeAuswahl.minute)}
           knopf={buchenKnopf}
           onBuchen={() => oeffneBuchen(gueltigeAuswahl.courtId, gueltigeAuswahl.minute)}
-          onVerwerfen={() => setAuswahl(null)}
+          onVerwerfen={verwerfen}
         />
       )}
 
@@ -650,6 +686,8 @@ export function Belegungsplan(props: Props) {
           onSchliessen={() => {
             setFenster(null);
             setFensterFehler(null);
+            // Die Leiste kommt zurueck; der Fokus geht auf "Buchen" statt auf body.
+            requestAnimationFrame(() => buchenKnopf.current?.focus());
           }}
         />
       )}

@@ -334,15 +334,14 @@ dialog.fenster.blatt { background: var(--gruppen-grund); border: 0; }
 .dein-marker { min-height: 24px; flex: 0 0 auto; }
 
 /* Zeile in einer Gruppe, die selbst ein Link oder Listeneintrag ist */
-.gruppe > .gruppen-zeile,
-.gruppe > li.gruppen-zeile {
+.home .gruppe > .gruppen-zeile {
   display: flex; align-items: center; gap: 12px;
   padding: 10px var(--space-gruppen-rand); color: var(--ink); text-decoration: none;
 }
-.gruppe > a.gruppen-zeile:hover { background: color-mix(in srgb, var(--ink) 4%, transparent); text-decoration: none; }
-.gruppe > a.gruppen-zeile:focus-visible { outline: 2px solid var(--blue); outline-offset: -2px; }
-.gruppen-zeile .titel { flex: 1 1 auto; min-width: 0; display: grid; gap: 2px; }
-.gruppen-zeile .titel > small { display: block; }
+.home .gruppe > a.gruppen-zeile:hover { background: color-mix(in srgb, var(--ink) 4%, transparent); text-decoration: none; }
+.home .gruppe > a.gruppen-zeile:focus-visible { outline: 2px solid var(--blue); outline-offset: -2px; }
+.home .gruppen-zeile .titel { flex: 1 1 auto; min-width: 0; display: grid; gap: 2px; }
+.home .gruppen-zeile .titel > small { display: block; }
 .fehler-zeile { color: var(--red-ink); }
 .fehler-zeile svg { width: 20px; height: 20px; flex: 0 0 auto; }
 
@@ -408,11 +407,11 @@ dialog.fenster.blatt { background: var(--gruppen-grund); border: 0; }
 }
 
 /* --- Plätze: Kopf, Segment, Datumsleiste, Kontingent ---------------------- */
-.plan-kopf { display: block; margin-bottom: 0; }
-.plan-kopf .pagetitle { margin: 0; }
-.plan-kopf .unterzeile { margin: 2px 0 0; }
-.plan-kopf .plan-hinweis { margin-top: 2px; font-size: var(--font-size-rolle-nebentext-klein); color: var(--muted); }
-.plan-segmente { margin: 12px 0 12px; }
+.plaetze-kopf { display: block; margin-bottom: 0; }
+.plaetze-kopf .pagetitle { margin: 0; }
+.plaetze-kopf .unterzeile { margin: 2px 0 0; }
+.plaetze-kopf .plan-hinweis { margin-top: 2px; font-size: var(--font-size-rolle-nebentext-klein); color: var(--muted); }
+.plaetze-kopf + .plan-segmente { margin: 12px 0 12px; }
 
 /* Datumsleiste wie die Kalender-App: Wochentag klein, Zahl im Kreis 38.
    Gewählt: Kreis blue, Zahl onBrand. Heute: Text blueInk. Keine Kacheln. */
@@ -472,7 +471,9 @@ dialog.fenster.blatt { background: var(--gruppen-grund); border: 0; }
 .spalte { background-color: var(--surf); }
 
 /* Blöcke wie Termine in der Kalender-App: getönte Fläche, Streifen links 3. */
-.beleg { border-radius: var(--radius-block, 5px); border: 0; box-shadow: inset 3px 0 0 var(--streifen, transparent); }
+.beleg, .beleg.sucht, .beleg.serie, .beleg.gesperrt {
+  border: 0; border-radius: var(--radius-block, 5px); box-shadow: inset 3px 0 0 var(--streifen, transparent);
+}
 .beleg.eigen, .legende i.eigen {
   --streifen: var(--gold);
   background: color-mix(in srgb, var(--gold) 32%, var(--surf)); color: var(--ink);
@@ -507,6 +508,17 @@ button.beleg:hover, button.beleg:focus-visible { outline: 2px solid var(--blue);
 @media (min-width: 768px) {
   .beleg { left: 3px; right: 3px; border-radius: var(--radius-block, 5px); padding: 4px 8px 4px 9px; }
 }
+
+/* Passen alle Plätze (kein Wischen), bleibt der Kopf mit den Nummern beim
+   senkrechten Scrollen stehen wie in iOS (PlatzRaster.swift, Modus „fest“).
+   Beim Wischen geht das nicht: ein waagerechter Scroller hält sticky fest. */
+.raster.passt { overflow: visible; }
+.raster.passt .raster-kopf {
+  position: sticky; top: var(--kopf-oben, 0px); z-index: 8;
+  border-radius: 23px 23px 0 0;
+}
+.raster.passt .raster-kopf .ecke { border-top-left-radius: 23px; }
+.raster.passt .raster-koerper { border-radius: 0 0 23px 23px; overflow: hidden; }
 
 /* Jetzt-Linie: rot 1,5 mit Punkt am Anfang */
 .jetzt-linie { height: 1.5px; left: var(--zeitspalte); }

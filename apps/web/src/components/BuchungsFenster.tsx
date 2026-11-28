@@ -114,15 +114,17 @@ export function BuchungsFenster(props: Props) {
   );
 }
 
-function Kopf({ kicker, titel, marke, onSchliessen }: {
+function Kopf({ kicker, titel, marke, onSchliessen, zu = "Abbrechen" }: {
   kicker: string; titel: string; marke?: ReactNode; onSchliessen: () => void;
+  /** "Schließen", wo nichts bearbeitet wird (Buchungsblatt.swift) */
+  zu?: "Abbrechen" | "Schließen";
 }) {
   return (
     // iOS-Stil (docs/design/ios-stil.md, Abschnitt 6; TCM-40): Abbrechen
     // oben links, Zeit und Ort klein in der Mitte, bestätigt wird unten.
     <div className="fenster-kopf blatt-kopf">
       <button type="button" className="blatt-abbrechen" onClick={onSchliessen}>
-        Abbrechen
+        {zu}
       </button>
       <div className="blatt-kopf-titel">
         <div className="blatt-titel">
@@ -594,6 +596,7 @@ function VerwaltenInhalt(props: Props & { fenster: Extract<Fenster, { modus: "ve
   return (
     <>
       <Kopf
+        zu="Schließen"
         kicker={`${platz?.name ?? "Platz"} · ${tagText(props.datum)}${eigenesSpiel ? ` · ${b.type_name}` : ""}`}
         titel={`${alsUhrzeit(lokaleMinuten(b.starts_at))} – ${alsUhrzeit(lokaleMinuten(b.ends_at))}`}
         marke={

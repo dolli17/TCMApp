@@ -117,7 +117,7 @@ export default async function PlanSeite({
     <>
       {/* iOS-Stil (docs/design/ios-stil.md, Abschnitt 4; TCM-40): Titel mit
           Unterzeile, Segment, Datumsleiste, Kontingent, Legende, Raster. */}
-      <header className="plan-kopf">
+      <header className="plan-kopf plaetze-kopf">
         <h1 className="pagetitle">Plätze</h1>
         <p className="unterzeile plan-eckdaten">
           {anzahlPlaetze} Plätze · {oeffnet} bis {schliesst} Uhr

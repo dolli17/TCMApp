@@ -26,9 +26,8 @@ export default async function SpieleSeite() {
     <>
       {/* Wie in iOS (SpieleBildschirm.swift): derselbe Titel wie die Belegung,
           die Sicht wählt das Segment (TCM-40). */}
-      <header className="plan-kopf">
+      <header className="plan-kopf plaetze-kopf">
         <h1 className="pagetitle">Plätze</h1>
-        <p className="sr-only">Meine &amp; offene Spiele</p>
       </header>
 
       <PlanSegmente aktiv="spiele" />
