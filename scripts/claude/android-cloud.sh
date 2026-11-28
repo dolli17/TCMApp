@@ -48,12 +48,14 @@ PAKETE=("platform-tools" "platforms;android-37.0" "build-tools;37.0.0")
 # app/src/test/resources/robolectric.properties, die Zeilen hier anpassen.
 # Bis dahin lädt Gradle bzw. Robolectric wie bisher selbst (und scheitert
 # vielleicht am 429).
-# Format: Pfad im Maven-Layout | SHA-1 | Ziel (gradle oder m2)
+# Format: Pfad im Maven-Layout | SHA-1 | Größe in Bytes | Ziel (gradle oder m2)
+# Die Größe steht fest, weil schon eine HEAD-Anfrage auf die großen Archive
+# mit 429 beantwortet werden kann.
 VORRAT=(
-  "org/robolectric/nativeruntime-dist-compat/1.0.19/nativeruntime-dist-compat-1.0.19.jar|1f6befcda5c961e02c19419b61ea94260e896615|gradle"
-  "org/robolectric/nativeruntime-dist-compat/1.0.19/nativeruntime-dist-compat-1.0.19.pom|7cf210fd6cf287c66ad0a78528777cc5815bc166|gradle"
-  "org/robolectric/android-all-instrumented/15-robolectric-13954326-i7/android-all-instrumented-15-robolectric-13954326-i7.jar|d684f4e55d30465793a4a9e783f50266097b84df|m2"
-  "org/robolectric/android-all-instrumented/15-robolectric-13954326-i7/android-all-instrumented-15-robolectric-13954326-i7.pom|a368858be683431361bc5b2b1eaf16b2dc5e3fe2|m2"
+  "org/robolectric/nativeruntime-dist-compat/1.0.19/nativeruntime-dist-compat-1.0.19.jar|1f6befcda5c961e02c19419b61ea94260e896615|159144356|gradle"
+  "org/robolectric/nativeruntime-dist-compat/1.0.19/nativeruntime-dist-compat-1.0.19.pom|7cf210fd6cf287c66ad0a78528777cc5815bc166|1334|gradle"
+  "org/robolectric/android-all-instrumented/15-robolectric-13954326-i7/android-all-instrumented-15-robolectric-13954326-i7.jar|d684f4e55d30465793a4a9e783f50266097b84df|200643142|m2"
+  "org/robolectric/android-all-instrumented/15-robolectric-13954326-i7/android-all-instrumented-15-robolectric-13954326-i7.pom|a368858be683431361bc5b2b1eaf16b2dc5e3fe2|1391|m2"
 )
 VORRAT_GRADLE="$HOME/.cache/tcm-maven-vorrat"
 MAVEN="https://repo1.maven.org/maven2"
@@ -61,23 +63,38 @@ STUECK=$((16 * 1024 * 1024))
 
 fehler() { echo "FEHLER: $*" >&2; exit 1; }
 
-# Lädt eine Datei in Stücken zu 16 MB, jedes Stück mit eigener Wiederholung.
+# Lädt ein Stück. Eigene Wiederholung statt "curl --retry": Maven Central
+# antwortet aus der Sandbox mal mit 200, mal mit 429 und "Retry-After" von
+# rund 21 Stunden (Prüflauf 28.11.2026), und daran hielte sich curl.
+stueck_laden() {
+  local url="$1" von="$2" bis="$3" ausgabe="$4" versuch
+  for versuch in $(seq 1 30); do
+    if curl -fsS --max-time 180 -r "$von-$bis" -o "$ausgabe" "$url" 2>/dev/null &&
+      [ "$(stat -c %s "$ausgabe")" -eq $((bis - von + 1)) ]; then
+      return 0
+    fi
+    sleep $((versuch < 5 ? 2 : 10))
+  done
+  return 1
+}
+
+# Lädt eine Datei in Stücken zu 16 MB und prüft danach die SHA-1.
 stueckweise_laden() {
-  local url="$1" ziel="$2" sha1="$3"
+  local url="$1" ziel="$2" sha1="$3" groesse="$4"
   if [ -f "$ziel" ] && [ "$(sha1sum "$ziel" | cut -c1-40)" = "$sha1" ]; then
     return 0
   fi
-  local groesse
-  groesse="$(curl -fsSI --retry 3 "$url" | tr -d '\r' | awk 'tolower($1)=="content-length:" {print $2}' | tail -1)"
-  [ -n "$groesse" ] || fehler "Größe von $url nicht ermittelbar."
+  echo "    $(basename "$ziel") ($((groesse / 1024 / 1024)) MB)"
   mkdir -p "$(dirname "$ziel")"
   local teil="$ziel.teil" von=0 bis
   : > "$teil"
   while [ "$von" -lt "$groesse" ]; do
     bis=$((von + STUECK - 1))
     [ "$bis" -lt "$groesse" ] || bis=$((groesse - 1))
-    curl -fsS --retry 6 --retry-all-errors --retry-delay 5 -r "$von-$bis" "$url" >> "$teil" ||
-      fehler "Stück $von-$bis von $url nicht ladbar."
+    stueck_laden "$url" "$von" "$bis" "$teil.stueck" ||
+      fehler "Stück $von-$bis von $url auch nach 30 Versuchen nicht ladbar (Maven Central, HTTP 429?)."
+    cat "$teil.stueck" >> "$teil"
+    rm -f "$teil.stueck"
     von=$((bis + 1))
   done
   [ "$(sha1sum "$teil" | cut -c1-40)" = "$sha1" ] || { rm -f "$teil"; fehler "Prüfsumme von $url stimmt nicht."; }
@@ -85,11 +102,11 @@ stueckweise_laden() {
 }
 
 vorrat_laden() {
-  local eintrag pfad sha1 art ziel
+  local eintrag pfad sha1 groesse art ziel
   for eintrag in "${VORRAT[@]}"; do
-    IFS='|' read -r pfad sha1 art <<< "$eintrag"
+    IFS='|' read -r pfad sha1 groesse art <<< "$eintrag"
     if [ "$art" = "gradle" ]; then ziel="$VORRAT_GRADLE/$pfad"; else ziel="$HOME/.m2/repository/$pfad"; fi
-    stueckweise_laden "$MAVEN/$pfad" "$ziel" "$sha1"
+    stueckweise_laden "$MAVEN/$pfad" "$ziel" "$sha1" "$groesse"
     # Robolectric legt neben jede Datei ihre SHA-512 ab; dieselbe Form hier.
     if [ "$art" = "m2" ] && [ ! -f "$ziel.sha512" ]; then
       sha512sum "$ziel" | cut -c1-128 | tr -d '\n' > "$ziel.sha512"
