@@ -6,23 +6,24 @@
 #   bash scripts/claude/android-cloud.sh einrichten
 #       Installiert das Android-SDK nach $HOME/android-sdk. JDK 21 bringt die
 #       Cloud-Umgebung mit. Darf beliebig oft laufen; Vorhandenes wird
-#       übersprungen. Lädt außerdem zwei große Archive vorab (siehe VORRAT).
-#       Dauert beim ersten Mal etwa eine Minute, rund 900 MB.
+#       übersprungen. Leitet Gradle und Robolectric von Maven Central auf
+#       Googles Spiegel um (siehe SPIEGEL). Dauert beim ersten Mal etwa 30 s.
 #
 #   bash scripts/claude/android-cloud.sh gradle <Aufgaben …>
 #       Richtet bei Bedarf ein und ruft dann ./gradlew in apps/android auf.
-#       Scheitert der Lauf am Netz, wiederholt es ihn bis zu zweimal.
+#       Scheitert der Lauf am Netz, wiederholt es ihn bis zu zweimal. Ein roter
+#       Test bleibt rot: Wiederholt wird nur, wenn das Log einen Netzfehler zeigt.
 #
-# Warum die Wiederholung: Maven Central (repo.maven.apache.org) antwortet aus
-# der Cloud-Sandbox gelegentlich mit HTTP 429 "Too Many Requests", und
-# Robolectric lädt seine Android-Laufzeit erst im Test nach. Im Probelauf am
-# 28.11.2026 scheiterten daran einzelne Läufe; der nächste Versuch kam mit dem
-# inzwischen gefüllten Cache durch. Ein roter Test bleibt rot: Wiederholt wird
-# nur, wenn das Log einen Netzfehler zeigt.
+# Warum der Spiegel: Maven Central (repo.maven.apache.org, repo1.maven.org)
+# antwortet aus der Cloud-Sandbox meist mit HTTP 429 "Too Many Requests" und
+# "Retry-After" von rund 21 Stunden; große Archive wie die Android-Laufzeit von
+# Robolectric (200 MB) kamen in drei Prüfläufen am 28.11.2026 nicht durch.
+# Googles Spiegel von Maven Central liefert dieselben Dateien ohne Drosselung.
+# Lokal und in der CI bleibt alles beim Alten; das Init-Skript entsteht nur hier.
 #
-# Voraussetzung: Die Netzfreigabe der Cloud-Umgebung erlaubt dl.google.com und
-# maven.google.com (SDK und Google Maven). Fehlt sie, bricht "einrichten" mit
-# einer Meldung ab.
+# Voraussetzung: Die Netzfreigabe der Cloud-Umgebung erlaubt dl.google.com,
+# maven.google.com und maven-central.storage-download.googleapis.com. Fehlt
+# sie, bricht "einrichten" mit einer Meldung ab.
 
 set -euo pipefail
 
@@ -36,99 +37,36 @@ CMDLINE_SHA1="e025545c62a8e64c7559119566a569fb1dec5f60"
 # Muss zur Liste in apps/android/README.md („Voraussetzungen“) und zum CI-Job passen.
 PAKETE=("platform-tools" "platforms;android-37.0" "build-tools;37.0.0")
 
-# Große Archive, die Maven Central aus der Sandbox nicht am Stück ausliefert
-# (HTTP 429 bei jedem vollständigen Abruf, Probelauf 28.11.2026). Stückweise
-# Abrufe mit Range gehen durch. Das Skript lädt sie deshalb vorab in Stücken:
-#   - nativeruntime-dist-compat (159 MB) braucht Gradle für die JVM-Tests. Es
-#     landet in einem eigenen Verzeichnis, das ein Init-Skript Gradle als
-#     erstes Repository für genau dieses Modul vorsetzt.
-#   - android-all-instrumented (200 MB) lädt Robolectric erst im Test nach,
-#     in ~/.m2/repository. Liegt die Datei dort, lädt es nichts.
-# Ändert sich eine Version in gradle/libs.versions.toml oder das SDK in
-# app/src/test/resources/robolectric.properties, die Zeilen hier anpassen.
-# Bis dahin lädt Gradle bzw. Robolectric wie bisher selbst (und scheitert
-# vielleicht am 429).
-# Format: Pfad im Maven-Layout | SHA-1 | Größe in Bytes | Ziel (gradle oder m2)
-# Die Größe steht fest, weil schon eine HEAD-Anfrage auf die großen Archive
-# mit 429 beantwortet werden kann.
-VORRAT=(
-  "org/robolectric/nativeruntime-dist-compat/1.0.19/nativeruntime-dist-compat-1.0.19.jar|1f6befcda5c961e02c19419b61ea94260e896615|159144356|gradle"
-  "org/robolectric/nativeruntime-dist-compat/1.0.19/nativeruntime-dist-compat-1.0.19.pom|7cf210fd6cf287c66ad0a78528777cc5815bc166|1334|gradle"
-  "org/robolectric/android-all-instrumented/15-robolectric-13954326-i7/android-all-instrumented-15-robolectric-13954326-i7.jar|d684f4e55d30465793a4a9e783f50266097b84df|200643142|m2"
-  "org/robolectric/android-all-instrumented/15-robolectric-13954326-i7/android-all-instrumented-15-robolectric-13954326-i7.pom|a368858be683431361bc5b2b1eaf16b2dc5e3fe2|1391|m2"
-)
-VORRAT_GRADLE="$HOME/.cache/tcm-maven-vorrat"
-MAVEN="https://repo1.maven.org/maven2"
-STUECK=$((16 * 1024 * 1024))
+SPIEGEL="https://maven-central.storage-download.googleapis.com/maven2"
 
 fehler() { echo "FEHLER: $*" >&2; exit 1; }
 
-# Lädt ein Stück. Eigene Wiederholung statt "curl --retry": Maven Central
-# antwortet aus der Sandbox mal mit 200, mal mit 429 und "Retry-After" von
-# rund 21 Stunden (Prüflauf 28.11.2026), und daran hielte sich curl.
-stueck_laden() {
-  local url="$1" von="$2" bis="$3" ausgabe="$4" versuch
-  for versuch in $(seq 1 30); do
-    if curl -fsS --max-time 180 -r "$von-$bis" -o "$ausgabe" "$url" 2>/dev/null &&
-      [ "$(stat -c %s "$ausgabe")" -eq $((bis - von + 1)) ]; then
-      return 0
-    fi
-    sleep $((versuch < 5 ? 2 : 10))
-  done
-  return 1
-}
-
-# Lädt eine Datei in Stücken zu 16 MB und prüft danach die SHA-1.
-stueckweise_laden() {
-  local url="$1" ziel="$2" sha1="$3" groesse="$4"
-  if [ -f "$ziel" ] && [ "$(sha1sum "$ziel" | cut -c1-40)" = "$sha1" ]; then
-    return 0
-  fi
-  echo "    $(basename "$ziel") ($((groesse / 1024 / 1024)) MB)"
-  mkdir -p "$(dirname "$ziel")"
-  local teil="$ziel.teil" von=0 bis
-  : > "$teil"
-  while [ "$von" -lt "$groesse" ]; do
-    bis=$((von + STUECK - 1))
-    [ "$bis" -lt "$groesse" ] || bis=$((groesse - 1))
-    stueck_laden "$url" "$von" "$bis" "$teil.stueck" ||
-      fehler "Stück $von-$bis von $url auch nach 30 Versuchen nicht ladbar (Maven Central, HTTP 429?)."
-    cat "$teil.stueck" >> "$teil"
-    rm -f "$teil.stueck"
-    von=$((bis + 1))
-  done
-  [ "$(sha1sum "$teil" | cut -c1-40)" = "$sha1" ] || { rm -f "$teil"; fehler "Prüfsumme von $url stimmt nicht."; }
-  mv "$teil" "$ziel"
-}
-
-vorrat_laden() {
-  local eintrag pfad sha1 groesse art ziel
-  for eintrag in "${VORRAT[@]}"; do
-    IFS='|' read -r pfad sha1 groesse art <<< "$eintrag"
-    if [ "$art" = "gradle" ]; then ziel="$VORRAT_GRADLE/$pfad"; else ziel="$HOME/.m2/repository/$pfad"; fi
-    stueckweise_laden "$MAVEN/$pfad" "$ziel" "$sha1" "$groesse"
-    # Robolectric legt neben jede Datei ihre SHA-512 ab; dieselbe Form hier.
-    if [ "$art" = "m2" ] && [ ! -f "$ziel.sha512" ]; then
-      sha512sum "$ziel" | cut -c1-128 | tr -d '\n' > "$ziel.sha512"
-    fi
-  done
-
-  # Init-Skript: der Vorrat als erstes Repository, nur für die Module darin.
-  # Fehlt eine Datei (andere Version), sucht Gradle in den übrigen weiter.
-  # Die POM muss mit hinein: Findet Gradle nur das Archiv, sucht es in den
-  # übrigen Repositories weiter nach Metadaten und lädt dann auch von dort.
+# Init-Skript: In Cloud-Sitzungen zeigt mavenCentral() auf den Spiegel, für
+# Plugins wie für Abhängigkeiten. Robolectric lädt seine Android-Laufzeit erst
+# im Test selbst nach und bekommt den Spiegel über Systemeigenschaften.
+spiegel_einrichten() {
+  curl -fsS --max-time 30 -o /dev/null "$SPIEGEL/org/robolectric/robolectric/maven-metadata.xml" ||
+    fehler "Spiegel von Maven Central nicht erreichbar. Die Netzfreigabe der Cloud-Umgebung muss maven-central.storage-download.googleapis.com erlauben."
   mkdir -p "$HOME/.gradle/init.d"
-  cat > "$HOME/.gradle/init.d/tcm-maven-vorrat.gradle" <<GROOVY
+  cat > "$HOME/.gradle/init.d/tcm-maven-spiegel.gradle" <<GROOVY
 // Erzeugt von scripts/claude/android-cloud.sh (nur Cloud-Sitzungen).
-settingsEvaluated { settings ->
-    def repos = settings.dependencyResolutionManagement.repositories
-    def vorrat = repos.maven {
-        name = 'TcmVorrat'
-        url = new File('$VORRAT_GRADLE').toURI()
-        content { includeModule('org.robolectric', 'nativeruntime-dist-compat') }
+def spiegel = '$SPIEGEL'
+def umleiten = { repos ->
+    repos.withType(MavenArtifactRepository).configureEach { r ->
+        if (r.url.host in ['repo.maven.apache.org', 'repo1.maven.org']) {
+            r.url = spiegel
+        }
     }
-    repos.remove(vorrat)
-    repos.addFirst(vorrat)
+}
+beforeSettings { settings ->
+    umleiten(settings.pluginManagement.repositories)
+    umleiten(settings.dependencyResolutionManagement.repositories)
+}
+allprojects {
+    tasks.withType(Test).configureEach {
+        systemProperty 'robolectric.dependency.repo.url', spiegel
+        systemProperty 'robolectric.dependency.repo.id', 'maven-central-spiegel'
+    }
 }
 GROOVY
 }
@@ -178,8 +116,8 @@ einrichten() {
     pakete_da || fehler "SDK-Pakete fehlen nach der Installation, siehe tmp/android-sdk.log."
   fi
 
-  echo "==> Große Archive vorab laden (Maven Central, in Stücken)"
-  vorrat_laden
+  echo "==> Maven Central über Googles Spiegel"
+  spiegel_einrichten
 
   export ANDROID_HOME
   if [ -n "${CLAUDE_ENV_FILE:-}" ] && ! grep -qs "ANDROID_HOME=$ANDROID_HOME" "$CLAUDE_ENV_FILE"; then
