@@ -119,7 +119,9 @@ class SpieleAttrappe(
     val beigetreten = mutableListOf<String>()
     var ladungen = 0
 
-    override suspend fun meineBuchungen() = Beispiele.termine.also { ladungen++ }
+    var termine = Beispiele.termine
+
+    override suspend fun meineBuchungen() = termine.also { ladungen++ }
 
     override suspend fun offeneSpiele() = offenFehler?.let { throw Meldung(it) } ?: Beispiele.offen
 

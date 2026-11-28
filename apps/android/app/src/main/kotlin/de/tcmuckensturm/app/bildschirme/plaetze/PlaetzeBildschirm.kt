@@ -31,12 +31,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -61,6 +59,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -146,13 +145,27 @@ fun PlaetzeInhalt(
         LaunchedEffect(m.datum) { m.beobachte(m.datum) }
         ImVordergrund {
             m.imVordergrund()
-            spiele?.still()
+            if (spiele?.inhalt != null) spiele.still()
         }
     }
-    // Die Spiele laden beim ersten Zeigen, danach still; nach dem Blatt ebenfalls.
-    if (spiele != null && !belegung) {
-        LaunchedEffect(Unit) { if (spiele.inhalt == null) spiele.laden() else spiele.still() }
-        LaunchedEffect(m.fenster == null) { if (m.fenster == null && spiele.inhalt != null) spiele.still() }
+    // Ein eigener Termin oeffnet seine Karte in einem eigenen Modell, auf den Tag des Spiels
+    // geladen (wie SpieleBildschirm.swift) - der Plan der Belegung bleibt, wo er war.
+    val bereich = rememberCoroutineScope()
+    val karte = remember(m) { PlaetzeModell(quelle = m.quelle, uhr = m.uhr, live = false, bereich = bereich) }
+    // Die Spiele laden beim ersten Zeigen, danach still.
+    LaunchedEffect(belegung) {
+        if (spiele == null || belegung) return@LaunchedEffect
+        if (spiele.inhalt == null) spiele.laden() else spiele.still()
+    }
+    // Nach der Karte (storniert, ausgetragen, Mitspieler geaendert) die Spiele neu.
+    var karteWarOffen by remember { mutableStateOf(false) }
+    LaunchedEffect(karte.fenster == null) {
+        if (karte.fenster != null) {
+            karteWarOffen = true
+        } else if (karteWarOffen) {
+            karteWarOffen = false
+            spiele?.still()
+        }
     }
     // Die Hervorhebung nach einer Aktion bleibt fuenf Sekunden.
     LaunchedEffect(m.markiert) {
@@ -165,6 +178,11 @@ fun PlaetzeInhalt(
         snackbar.showSnackbar(HinweisSnackbar(h))
         if (m.meldung == h) m.meldung = null
     }
+    LaunchedEffect(karte.meldung) {
+        val h = karte.meldung ?: return@LaunchedEffect
+        snackbar.showSnackbar(HinweisSnackbar(h))
+        if (karte.meldung == h) karte.meldung = null
+    }
     LaunchedEffect(spiele?.meldung) {
         val h = spiele?.meldung ?: return@LaunchedEffect
         snackbar.showSnackbar(HinweisSnackbar(h))
@@ -176,7 +194,6 @@ fun PlaetzeInhalt(
     var rasterOben by remember { mutableIntStateOf(-1) }
     var gerolltFuer by rememberSaveable { mutableStateOf<String?>(null) }
     val dichte = LocalDensity.current
-    val statusleiste = WindowInsets.statusBars.getTop(dichte)
     LaunchedEffect(m.geladenFuer, rasterOben, belegung) {
         val tag = m.geladenFuer ?: return@LaunchedEffect
         if (!belegung || rasterOben < 0 || gerolltFuer == tag) return@LaunchedEffect
@@ -184,8 +201,9 @@ fun PlaetzeInhalt(
         val jetzt = m.uhr()
         if (tag != Zeit.berlinDay(jetzt)) return@LaunchedEffect
         val minuten = Zeit.localMinutes(jetzt).coerceIn(m.oeffnung, m.schluss) - m.oeffnung
-        // Eine Stunde vor jetzt bleibt sichtbar.
-        val ziel = rasterOben + with(dichte) { (RasterMass.px(minuten - 60) + RasterMass.kopf).roundToPx() } - statusleiste
+        // Eine Stunde vor jetzt steht direkt unter dem stehenden Kopf. rasterOben zaehlt ab dem
+        // Inhalt der Spalte, also schon unter der Statusleiste.
+        val ziel = rasterOben + with(dichte) { RasterMass.px(minuten - 60).roundToPx() }
         if (ziel > 0) rollen.scrollTo(ziel)
     }
 
@@ -217,14 +235,14 @@ fun PlaetzeInhalt(
                     ) { zustand.wechsle(it) }
                 }
                 if (belegung) {
-                    Belegung(m, rollen, statusleiste) { rasterOben = it }
+                    Belegung(m, rollen) { rasterOben = it }
                 } else {
                     Column {
                         SpieleAbschnitte(
                             spiele,
                             offeneZuerst = zustand.offeneZuerst,
                             zuBelegung = { zustand.wechsle(PlaetzeSicht.BELEGUNG) },
-                        ) { b -> m.oeffneBuchung(b.bookingId, b.startsAt) }
+                        ) { b -> karte.oeffneBuchung(b.bookingId, b.startsAt) }
                     }
                 }
             }
@@ -251,11 +269,12 @@ fun PlaetzeInhalt(
     }
 
     m.fenster?.let { Buchungsblatt(m, it) }
+    karte.fenster?.let { Buchungsblatt(karte, it) }
 }
 
 /** Die Sicht Belegung: Datumsleiste, Kontingent, Legende und Raster mit stehendem Kopf. */
 @Composable
-private fun Belegung(m: PlaetzeModell, rollen: ScrollState, statusleiste: Int, rasterOben: (Int) -> Unit) {
+private fun Belegung(m: PlaetzeModell, rollen: ScrollState, rasterOben: (Int) -> Unit) {
     val f = TcmTheme.farben
     var oben by remember { mutableIntStateOf(-1) }
     Tagesleiste(m)
@@ -279,8 +298,9 @@ private fun Belegung(m: PlaetzeModell, rollen: ScrollState, statusleiste: Int, r
                 rasterOben(oben)
             },
         ) {
-            // Der Kopf bleibt unter der Statusleiste stehen, solange das Raster im Bild ist.
-            PlatzRaster(m) { if (oben < 0) 0f else (rollen.value + statusleiste - oben).toFloat() }
+            // Der Kopf bleibt unter der Statusleiste stehen, solange das Raster im Bild ist. `oben`
+            // zaehlt ab dem Inhalt der Spalte (unter statusBarsPadding), die Statusleiste steckt schon darin.
+            PlatzRaster(m) { if (oben < 0) 0f else (rollen.value - oben).toFloat() }
         }
     }
 }

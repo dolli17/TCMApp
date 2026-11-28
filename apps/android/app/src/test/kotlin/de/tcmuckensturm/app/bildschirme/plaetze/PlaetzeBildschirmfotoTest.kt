@@ -120,9 +120,22 @@ class PlaetzeBildschirmfotoTest {
         foto("plaetze-raster-wischen", dunkel = false) { Plan(m) }
     }
 
+    /** Heute rollt der Plan zur Uhrzeit; der Kopf mit den Nummern bleibt dabei oben stehen. */
+    @Test
+    fun rasterKopfBleibtStehen() {
+        val m = modell()
+        compose.setContent { TcmTheme(dunkel = false) { Plan(m) } }
+        compose.waitForIdle()
+        val kopf = compose.onNode(hasContentDescription("Platz 1")).fetchSemanticsNode().boundsInRoot
+        val wurzel = compose.onRoot().fetchSemanticsNode().boundsInRoot
+        assertEquals(wurzel.top, kopf.top, 1f)
+        // Die Seite ist tatsaechlich gerollt: der Titel liegt oberhalb des Bildes.
+        assertTrue(compose.onNodeWithText("Plätze").fetchSemanticsNode().positionInRoot.y < wurzel.top)
+    }
+
     // ---- Meine & offene Spiele ------------------------------------------------------------------
 
-    private fun spiele(): SpieleModell = SpieleModell(SpieleAttrappe(), uhr = { Beispiele.jetzt }).also { runBlocking { it.laden() } }
+    private fun spiele(): SpieleModell = SpieleModell(SpieleAttrappe(), uhr = { Beispiele.jetzt }, live = false).also { runBlocking { it.laden() } }
 
     @Composable
     private fun Spiele(s: SpieleModell, offeneZuerst: Boolean = false) = PlaetzeInhalt(
@@ -151,11 +164,31 @@ class PlaetzeBildschirmfotoTest {
         assertTrue(offen < meine)
     }
 
+    /** Ein eigener Termin oeffnet seine Karte, ohne den Plan der Belegung umzustellen. */
+    @Test
+    fun spieleTerminOeffnetKarte() {
+        val m = modell().also { it.waehleTag(PlaetzeLogik.verschiebe(PlatzAttrappe.TAG, 1)) }
+        val q = SpieleAttrappe()
+        // Der eigene Termin der Spiele liegt am Tag der Attrappe.
+        q.termine = listOf(Beispiele.termine[0].copy(bookingId = "eigen", startsAt = PlatzAttrappe.EIGENE.startsAt, endsAt = PlatzAttrappe.EIGENE.endsAt))
+        val s = SpieleModell(q, uhr = { PlatzAttrappe.JETZT }, live = false).also { runBlocking { it.laden() } }
+        compose.setContent {
+            TcmTheme(dunkel = false) {
+                PlaetzeInhalt(m, spiele = s, zustand = PlaetzeZustand().also { it.oeffne(PlaetzeZiel.Spiele(false)) })
+            }
+        }
+        compose.waitForIdle()
+        compose.onNode(hasContentDescription("Platz 3 · Einzel", substring = true)).performClick()
+        compose.waitForIdle()
+        // Der Plan bleibt auf seinem Tag
+        assertEquals(PlaetzeLogik.verschiebe(PlatzAttrappe.TAG, 1), m.datum)
+    }
+
     /** "Mitspielen" ruft join_booking; danach steht die Rueckmeldung im Modell. */
     @Test
     fun spieleMitspielen() {
         val q = SpieleAttrappe()
-        val s = SpieleModell(q, uhr = { Beispiele.jetzt }).also { runBlocking { it.laden() } }
+        val s = SpieleModell(q, uhr = { Beispiele.jetzt }, live = false).also { runBlocking { it.laden() } }
         compose.setContent { TcmTheme(dunkel = false) { Spiele(s) } }
         compose.waitForIdle()
         compose.onNode(hasContentDescription("Mitspielen: Doppel", substring = true)).performScrollTo().performClick()

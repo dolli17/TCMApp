@@ -25,8 +25,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -66,6 +68,7 @@ import java.time.Instant
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 // ---- Daten und Modell -------------------------------------------------------------------
@@ -89,6 +92,8 @@ class SpieleModell(
     private val quelle: SpieleQuelle,
     val uhr: () -> Instant = Instant::now,
     private val bereich: CoroutineScope? = null,
+    /** Mit Taktgeber (alle 30 Sekunden); die Bildschirmfotos zeichnen ohne. */
+    val live: Boolean = true,
 ) : ViewModel() {
     private val scope: CoroutineScope get() = bereich ?: viewModelScope
 
@@ -164,7 +169,16 @@ fun SpieleAbschnitte(s: SpieleModell, offeneZuerst: Boolean, zuBelegung: () -> U
         }
         return
     }
-    val jetzt = s.uhr()
+    // Taktgeber: "Mitspielen" verschwindet mit Spielbeginn, "läuft" erscheint, "Heute" wird zu "Morgen".
+    var jetzt by remember(d) { mutableStateOf(s.uhr()) }
+    if (s.live) {
+        LaunchedEffect(Unit) {
+            while (true) {
+                delay(30_000)
+                jetzt = s.uhr()
+            }
+        }
+    }
     val eigene = SpieleLogik.eigene(d.meine.wert.orEmpty())
     for (a in SpieleLogik.abschnitte(offeneZuerst)) {
         when (a) {
