@@ -324,3 +324,111 @@ test.describe("Schriften", () => {
     expect(fremdeAufrufe, "Aufrufe an Google Fonts").toEqual([]);
   });
 });
+
+test.describe("Grundgerüst im iOS-Stil (TCM-35)", () => {
+  // Hell erzwingen: die Farben unten sind die des hellen Themes.
+  async function hell(page: Page) {
+    await page.evaluate(() => {
+      localStorage.setItem("tcm-theme", "hell");
+      document.documentElement.setAttribute("data-theme", "hell");
+    });
+  }
+
+  test.describe("Telefon (390px)", () => {
+    test.use({ viewport: { width: 390, height: 844 } });
+
+    test("grauer Grund, Systemschrift und kein Kicker über dem Titel", async ({ page }) => {
+      await anmelden(page);
+      for (const pfad of ["/", "/plan", "/verein/getraenke", "/konto"]) {
+        await page.goto(pfad);
+        await hell(page);
+        const stil = await page.evaluate(() => {
+          const s = getComputedStyle(document.body);
+          return { grund: s.backgroundColor, schrift: s.fontFamily };
+        });
+        // gruppenGrund hell: #F1F4F8 (packages/ui/src/tokens.ts)
+        expect(stil.grund, pfad).toBe("rgb(241, 244, 248)");
+        expect(stil.schrift, pfad).toMatch(/^system-ui/);
+        await expect(page.locator("main").getByText("TC Muckensturm", { exact: true }), pfad).toHaveCount(0);
+      }
+    });
+
+    test("Tab-Leiste über die volle Breite, aktiver Tab ohne Pille", async ({ page }) => {
+      await anmelden(page);
+      await page.goto("/plan");
+      await hell(page);
+      const mass = await page.evaluate(() => {
+        const leiste = document.querySelector(".schwebeleiste")!.getBoundingClientRect();
+        const aktiv = document.querySelector<HTMLElement>('.schwebeleiste a[aria-current="page"]')!;
+        return {
+          links: leiste.left,
+          rechts: leiste.right,
+          unten: leiste.bottom,
+          breite: document.documentElement.clientWidth,
+          hoehe: window.innerHeight,
+          flaeche: getComputedStyle(aktiv).backgroundColor,
+          farbe: getComputedStyle(aktiv).color,
+        };
+      });
+      expect(mass.links).toBe(0);
+      expect(mass.rechts).toBe(mass.breite);
+      expect(mass.unten).toBe(mass.hoehe);
+      expect(mass.flaeche).toBe("rgba(0, 0, 0, 0)");
+      // blueInk hell: #1466A8
+      expect(mass.farbe).toBe("rgb(20, 102, 168)");
+    });
+
+    test("im Kopf steht nur die Glocke, ohne Kreis", async ({ page }) => {
+      await anmelden(page);
+      await page.goto("/");
+      await hell(page);
+      const kopf = page.locator(".seitenkopf");
+      await expect(kopf.getByRole("link", { name: "Konto" })).toHaveCount(0);
+      const glocke = kopf.locator("button.glocke");
+      await expect(glocke).toBeVisible();
+      const stil = await glocke.evaluate((el) => {
+        const s = getComputedStyle(el);
+        return { flaeche: s.backgroundColor, rand: s.borderTopWidth };
+      });
+      expect(stil.flaeche).toBe("rgba(0, 0, 0, 0)");
+      expect(stil.rand).toBe("0px");
+    });
+  });
+
+  test.describe("Rechner (1440px)", () => {
+    test.use({ viewport: { width: 1440, height: 900 } });
+
+    test("ein Blatt hat Abbrechen oben links und den Titel in der Mitte", async ({ page }) => {
+      await anmelden(page, ADMIN);
+      await page.goto("/admin/plaetze");
+      await page.getByRole("button", { name: "Plätze sperren" }).click();
+      const blatt = page.getByRole("dialog", { name: "Plätze sperren" });
+      await expect(blatt).toBeVisible();
+
+      const abbrechen = blatt.locator(".blatt-kopf").getByRole("button", { name: "Abbrechen" });
+      const titel = blatt.locator(".blatt-kopf h2");
+      const [knopf, kopf, ueberschrift] = await Promise.all([
+        abbrechen.boundingBox(),
+        blatt.locator(".blatt-kopf").boundingBox(),
+        titel.boundingBox(),
+      ]);
+      expect(knopf!.x - kopf!.x).toBeLessThan(8);
+      const mitteTitel = ueberschrift!.x + ueberschrift!.width / 2;
+      const mitteKopf = kopf!.x + kopf!.width / 2;
+      expect(Math.abs(mitteTitel - mitteKopf)).toBeLessThan(4);
+
+      await abbrechen.click();
+      await expect(blatt).toHaveCount(0);
+    });
+
+    test("die Seitenleiste markiert den Eintrag blau", async ({ page }) => {
+      await anmelden(page);
+      await page.goto("/konto");
+      await hell(page);
+      const aktiv = page.locator('.seitenleiste .menue a[aria-current="page"]');
+      await expect(aktiv).toHaveCount(1);
+      // blue hell: #1466A8
+      expect(await aktiv.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe("rgb(20, 102, 168)");
+    });
+  });
+});

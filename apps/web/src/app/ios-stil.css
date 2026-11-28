@@ -1,0 +1,306 @@
+/* ===========================================================================
+   Grundgerüst im iOS-Stil (TCM-35)
+
+   Vorgabe: docs/design/ios-stil.md, Abschnitte 1 und 2. Diese Datei lädt nach
+   globals.css und stellt die gemeinsamen Bausteine um: Schrift, Grund,
+   gruppierte Listen, Kopf, Glocke, Segment, Blatt, Leer- und Fehlerzustand,
+   Navigation. Die Bildschirme selbst folgen in eigenen Tickets (TCM-40,
+   TCM-42, TCM-44, TCM-45); was dort umgebaut wird, wandert nach und nach
+   aus globals.css hierher.
+
+   Werte kommen aus den Tokens (packages/ui/src/tokens.ts, TCM-34). Space
+   Grotesk bleibt nur, wo iOS es nutzt: Raster, Buchen-Leiste, Pillen-Knöpfe,
+   Marken.
+   =========================================================================== */
+
+/* --- 1 Grundlagen: Schrift und Grund --------------------------------------- */
+body {
+  background: var(--gruppen-grund);
+  font-family: var(--font-system);
+  letter-spacing: normal;
+}
+/* Felder und Knöpfe erben die Schrift nicht von selbst. */
+input, select, textarea { font-family: var(--font-system); }
+
+/* Großer Titel (.largeTitle): 34/700, Systemschrift, auch am Schreibtisch. */
+.pagetitle,
+.inhalt h1.pagetitle {
+  font-family: var(--font-system);
+  font-size: var(--font-size-rolle-grosser-titel);
+  font-weight: var(--font-weight-rolle-grosser-titel);
+  letter-spacing: .01em; line-height: 1.2;
+}
+@media (min-width: 768px) {
+  .pagetitle { font-size: var(--font-size-rolle-grosser-titel); }
+}
+.unterzeile { font-size: var(--font-size-rolle-nebentext); color: var(--muted); }
+
+/* Abschnittskopf (.footnote, muted, Versalien des Systems) über einer Gruppe. */
+.sectionlabel { margin: var(--space-gruppe) 0 6px; padding: 0 var(--space-gruppen-rand); }
+.sectionlabel h2,
+.gruppenkopf h2,
+.gruppen-kopf {
+  font-family: var(--font-system);
+  font-size: var(--font-size-rolle-abschnittskopf);
+  font-weight: var(--font-weight-rolle-abschnittskopf);
+  letter-spacing: .02em; text-transform: uppercase; color: var(--muted);
+}
+.gruppenkopf { padding: 0 var(--space-gruppen-rand); }
+.gruppenkopf .neben { font-size: var(--font-size-rolle-abschnittskopf); }
+/* Fußtext unter einer Gruppe */
+.gruppen-fuss {
+  margin: 6px 0 0; padding: 0 var(--space-gruppen-rand);
+  font-size: var(--font-size-rolle-nebentext-klein); color: var(--muted);
+}
+
+/* --- 2 Gruppierte Liste und Zeile ------------------------------------------ */
+/* Karten und Gruppen sind Flächen in surf auf dem grauen Grund: ohne Rand,
+   ohne Schatten, Radius der Gruppe (.insetGrouped). */
+.karte,
+.gruppe,
+.liste-gruppe {
+  border: 0; box-shadow: none; border-radius: var(--radius-gruppe);
+}
+.gruppe, .liste-gruppe { margin-bottom: var(--space-gruppe); }
+
+/* Zeile: mindestens 44 hoch, Titel links (17), Wert rechts in muted,
+   Trennlinie in line-2, eingerückt ab dem Text. */
+.gruppen-zeile,
+.listenzeile {
+  min-height: var(--size-zeile);
+  font-family: var(--font-system);
+  font-size: var(--font-size-rolle-zeile);
+  font-weight: var(--font-weight-rolle-zeile);
+}
+.gruppe > li, .gruppe > .gruppen-zeile, .gruppe > div,
+.gruppe > .gruppen-zeile + .gruppen-zeile { border-top: 0; }
+.gruppe > :not(:first-child),
+.liste-gruppe > :not(:first-child) { position: relative; }
+.gruppe > :not(:first-child)::before,
+.liste-gruppe > :not(:first-child)::before {
+  content: ""; position: absolute; top: 0; right: 0;
+  left: var(--trenn-einzug, var(--space-gruppen-rand));
+  border-top: 1px solid var(--line-2); pointer-events: none;
+}
+/* Die alten Linien über die volle Breite weichen der eingerückten. */
+.liste-gruppe > li + li, .liste-gruppe > .listenzeile + .listenzeile { border-top: 0; }
+/* Mit Symbol-Kachel beginnt der Text erst rechts davon. */
+.gruppe > :has(> .icon-kachel) { --trenn-einzug: 57px; }
+.gruppen-zeile .titel small,
+.listenzeile .kontext { font-size: var(--font-size-rolle-nebentext); color: var(--muted); }
+.gruppen-zeile .wert {
+  flex: 0 1 auto; min-width: 0; text-align: right;
+  font-family: var(--font-system); font-size: var(--font-size-rolle-zeile); font-weight: 400; color: var(--muted);
+}
+.einstellungen-liste .gruppen-zeile {
+  font-family: var(--font-system); font-size: var(--font-size-rolle-zeile); font-weight: var(--font-weight-rolle-zeile);
+}
+.listenzeile .hinweis-rechts.leise { color: var(--muted); }
+
+/* Chevron in line-2, externer Link mit Pfeil schräg nach oben (ZeilenPfeil). */
+.gruppen-zeile .pfeil,
+.listenzeile .pfeil { color: var(--line-2); }
+.listenzeile .pfeil { width: 18px; height: 18px; }
+
+/* Symbol-Kachel (IconKachel): 29×29, Radius 7, weißes Symbol 15 auf blue;
+   muted für Rechtliches, red bei Gefahr. Die ältere .symbolkachel der
+   Verwaltung (Kürzel, Datum, Serie) bleibt bis TCM-44. */
+.icon-kachel {
+  width: 29px; height: 29px; border-radius: var(--radius-kachel); flex: 0 0 auto;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--blue); color: #fff;
+}
+.icon-kachel svg { width: 15px; height: 15px; }
+.icon-kachel.leise { background: var(--muted); }
+.icon-kachel.gefahr { background: var(--red); }
+.gruppen-abschnitt + .gruppen-abschnitt { margin-top: var(--space-gruppe); }
+.gruppen-abschnitt > .gruppen-kopf { margin: 0 0 6px; padding: 0 var(--space-gruppen-rand); }
+.gruppen-abschnitt > .gruppe { margin-bottom: 0; }
+
+/* --- 2 Kopf und Glocke ----------------------------------------------------- */
+/* Rechts im Kopf höchstens die Glocke, ohne Kreis. */
+.seitenkopf { gap: 4px; margin-bottom: 0; min-height: var(--size-zeile); }
+.glocke {
+  width: 44px; height: 44px; border: 0; border-radius: 22px;
+  background: transparent; color: var(--blue-ink);
+}
+.glocke:hover { background: color-mix(in srgb, var(--blue) 10%, transparent); }
+.glocke:focus-visible { outline: 2px solid var(--blue); outline-offset: -2px; }
+.glocke svg { width: 19px; height: 19px; }
+/* Abzeichen: gelbe Kapsel, mindestens 18, oben rechts, nicht angeschnitten. */
+.glocke-zahl {
+  top: 3px; right: 1px; min-width: 18px; height: 18px; padding: 0 5px;
+  background: var(--gold); color: var(--on-gold);
+  font-family: var(--font-system); font-size: 11px; font-weight: 700; line-height: 18px;
+}
+
+/* --- 2 Segment-Schalter ---------------------------------------------------- */
+/* Nachbau von Picker(.segmented): graue Schiene, die Wahl als weiße Fläche
+   mit leichtem Schatten, Radius 9 und 7 (wie in Android, TCM-36). */
+.segtoggle {
+  gap: 0; padding: 2px; border-radius: 9px;
+  background: var(--surf-3);
+}
+.segtoggle :is(button, a) {
+  min-height: 32px; padding: 4px 8px; border-radius: 7px;
+  font-family: var(--font-system); font-size: 14px; font-weight: 500;
+  color: var(--ink);
+}
+@media (min-width: 360px) and (max-width: 767px) {
+  .segtoggle.plan-segmente a { font-size: 14px; padding: 4px 6px; }
+}
+body :is(
+  .segtoggle button[aria-pressed="true"],
+  .segtoggle a[aria-current="page"],
+  .segtoggle.bereich-segmente a[aria-current="page"],
+  .segment:has(input:checked)
+) {
+  background: var(--surf); color: var(--ink); font-weight: 600;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, .12), 0 0 0 .5px rgba(0, 0, 0, .04);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="hell"]) .segtoggle { background: var(--surf-2); }
+  :root:not([data-theme="hell"]) body :is(
+    .segtoggle button[aria-pressed="true"],
+    .segtoggle a[aria-current="page"],
+    .segtoggle.bereich-segmente a[aria-current="page"],
+    .segment:has(input:checked)
+  ) { background: var(--surf-3); box-shadow: none; }
+}
+:root[data-theme="dunkel"] .segtoggle { background: var(--surf-2); }
+:root[data-theme="dunkel"] body :is(
+  .segtoggle button[aria-pressed="true"],
+  .segtoggle a[aria-current="page"],
+  .segtoggle.bereich-segmente a[aria-current="page"],
+  .segment:has(input:checked)
+) { background: var(--surf-3); box-shadow: none; }
+/* Steht als eigene Zeile ohne Gruppe unter dem Titel. */
+.plan-segmente { margin: 4px 0 var(--space-gruppe); }
+
+/* --- 2 Blatt --------------------------------------------------------------- */
+/* Von unten, gruppierte Liste darin auf dem grauen Grund, Titel klein in der
+   Mitte, Abbrechen links, Haupt-Knopf unten (Abschnitt 6). */
+dialog.fenster.blatt { background: var(--gruppen-grund); border: 0; }
+.blatt .blatt-fuss,
+.blatt .fenster-fuss.haftend { background: var(--gruppen-grund); }
+.blatt .fenster-kopf.blatt-kopf {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center; gap: 8px; padding: 4px 0 16px;
+}
+.blatt-kopf .blatt-kopf-titel { text-align: center; min-width: 0; }
+.blatt .fenster-kopf.blatt-kopf h2 {
+  font-family: var(--font-system); font-size: var(--font-size-rolle-wichtige-zeile);
+  font-weight: var(--font-weight-rolle-wichtige-zeile); letter-spacing: normal; line-height: 1.3;
+  margin: 0;
+}
+.blatt-kopf .blatt-kopf-titel p { margin: 2px 0 0; font-size: var(--font-size-rolle-nebentext-klein); color: var(--muted); }
+.blatt-abbrechen {
+  appearance: none; justify-self: start; min-height: 44px; padding: 0 4px;
+  border: 0; background: transparent; cursor: pointer;
+  font: inherit; font-size: var(--font-size-rolle-zeile); color: var(--blue-ink);
+}
+.blatt-abbrechen:hover { text-decoration: underline; }
+.blatt-abbrechen:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; border-radius: 8px; }
+/* Der Haupt-Knopf unten über die ganze Breite, er sagt, was passiert. */
+.blatt .fenster-fuss { border-top: 0; }
+.blatt .fenster-fuss > .knopf.haupt { flex: 1 1 100%; min-height: 52px; }
+
+/* --- 2 Leer, Fehler, Laden ------------------------------------------------- */
+/* Leer: eine Zeile in muted, als Gruppe. */
+.leerzustand {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px;
+  min-height: var(--size-zeile); padding: 11px var(--space-gruppen-rand);
+  background: var(--surf); border-radius: var(--radius-gruppe);
+  border: 0; box-shadow: none; text-align: left;
+}
+.leerzustand p { margin: 0; color: var(--muted); font-size: var(--font-size-rolle-zeile); }
+/* Die eine Handlung als Textzeile in blue-ink statt als Knopf. */
+.leerzustand .knopf {
+  min-height: 44px; padding: 0; border: 0; background: transparent;
+  font-family: var(--font-system); font-size: var(--font-size-rolle-zeile); font-weight: 400;
+  color: var(--blue-ink);
+}
+.leerzustand .knopf:hover { background: transparent; text-decoration: underline; }
+
+/* Fehler im Abschnitt: Zeile mit Warnsymbol in red-ink und „Erneut versuchen“. */
+.fehlerzustand.kompakt {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 12px;
+  align-items: center; padding: 11px var(--space-gruppen-rand) 0;
+  border: 0; border-radius: var(--radius-gruppe); background: var(--surf);
+}
+.fehlerzustand.kompakt .warnsymbol { grid-row: 1 / span 2; color: var(--red-ink); align-self: start; margin-top: 2px; }
+.fehlerzustand.kompakt .warnsymbol svg { width: 20px; height: 20px; display: block; }
+.fehlerzustand.kompakt .titel {
+  margin: 0; font-family: var(--font-system); font-size: var(--font-size-rolle-zeile);
+  font-weight: var(--font-weight-rolle-wichtige-zeile); color: var(--red-ink);
+}
+.fehlerzustand.kompakt p:not(.titel) { margin: 2px 0 8px; font-size: var(--font-size-rolle-nebentext); color: var(--muted); }
+.fehlerzustand.kompakt .knopf {
+  grid-column: 1 / -1; justify-content: flex-start; margin: 0 calc(-1 * var(--space-gruppen-rand));
+  min-height: var(--size-zeile); padding: 0 var(--space-gruppen-rand); border: 0;
+  border-top: 1px solid var(--line-2); border-radius: 0 0 var(--radius-gruppe) var(--radius-gruppe);
+  background: transparent; font-family: var(--font-system); font-size: var(--font-size-rolle-zeile);
+  font-weight: 400; color: var(--blue-ink);
+}
+.fehlerzustand.kompakt .knopf:hover { background: color-mix(in srgb, var(--ink) 4%, transparent); }
+.fehlerzustand .titel { font-family: var(--font-system); }
+
+/* Laden: Kreisel ohne Gruppe */
+.laden {
+  display: flex; flex-direction: column; align-items: center; gap: 10px;
+  padding: 32px 0; color: var(--muted); font-size: var(--font-size-rolle-nebentext);
+}
+.laden .kreisel {
+  width: 22px; height: 22px; border-radius: 50%;
+  border: 2.5px solid var(--line-2); border-top-color: var(--muted);
+  animation: kreisel-dreht .9s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) { .laden .kreisel { animation-duration: 2.4s; } }
+@keyframes kreisel-dreht { to { transform: rotate(360deg); } }
+
+/* --- 2 Navigation am Telefon: Tab-Leiste wie in iOS ------------------------- */
+/* Volle Breite, feine Linie oben, Symbol über der Beschriftung, aktiv in
+   blue, keine Pille. */
+.schwebeleiste {
+  left: 0; right: 0; bottom: 0; height: auto; border-radius: 0;
+  padding: 4px 4px calc(4px + env(safe-area-inset-bottom));
+  border: 0; border-top: .5px solid var(--line-2);
+  box-shadow: none; align-items: stretch;
+}
+.schwebeleiste a {
+  height: 49px; border-radius: 10px; gap: 2px;
+  font-family: var(--font-system); font-size: 11px; font-weight: 500;
+}
+@media (max-width: 379px) { .schwebeleiste a { font-size: 10.5px; } }
+.schwebeleiste a[aria-current="page"] { background: transparent; color: var(--blue-ink); }
+.schwebeleiste a:focus-visible { outline: 2px solid var(--blue); outline-offset: -2px; }
+.schwebeleiste svg { width: 24px; height: 24px; }
+/* Unten Platz für die Leiste: 57 Leiste + Luft */
+.inhalt { padding-bottom: calc(84px + env(safe-area-inset-bottom)); }
+.toast-ort { bottom: calc(57px + 14px + env(safe-area-inset-bottom)); }
+body:has(.eintragen-leiste) .toast-ort { bottom: calc(57px + 14px + 68px + 10px + env(safe-area-inset-bottom)); }
+
+/* --- 2 Navigation am Schreibtisch: Seitenleiste wie in iPadOS --------------- */
+@media (min-width: 768px) {
+  /* Gruppierte Liste auf dem Grund, Auswahl als blaue Fläche. */
+  .seitenleiste { background: var(--gruppen-grund); border-right: .5px solid var(--line-2); }
+  .seitenleiste .menue a {
+    height: var(--size-zeile); border-radius: 10px;
+    font-family: var(--font-system); font-size: var(--font-size-rolle-zeile); font-weight: 400; color: var(--ink);
+  }
+  .seitenleiste .menue.klein a { height: 40px; font-size: var(--font-size-rolle-nebentext); }
+  .seitenleiste .menue svg { color: var(--blue-ink); }
+  .seitenleiste .menue a:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); }
+  .seitenleiste .menue a[aria-current="page"] { background: var(--blue); color: var(--on-brand); }
+  .seitenleiste .menue a[aria-current="page"] svg { color: var(--on-brand); }
+  .seitenleiste .menue-abschnitt {
+    font-family: var(--font-system); font-size: var(--font-size-rolle-abschnittskopf);
+    font-weight: 600; letter-spacing: .02em;
+  }
+  .nutzerkarte { background: var(--surf); border-radius: var(--radius-gruppe); }
+  .inhalt { padding-bottom: 48px; }
+}
+
+/* Listen stehen am Schreibtisch mittig und höchstens 720 breit. Breite
+   Inhalte (Tabellen, Raster) nehmen die Klasse nicht. */
+.listenbreite { max-width: 720px; margin-left: auto; margin-right: auto; }

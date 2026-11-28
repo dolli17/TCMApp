@@ -1,4 +1,6 @@
 import "./globals.css";
+// Nach globals.css: das Grundgerüst im iOS-Stil überschreibt die alten Formen (TCM-35).
+import "./ios-stil.css";
 import type { Metadata, Viewport } from "next";
 import { headers } from "next/headers";
 import Image from "next/image";
@@ -148,14 +150,12 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             </aside>
 
             <div className="inhalt">
-              {/* Glocke und - am Telefon - der Avatar stehen im Kopf der Seite,
-                  nicht mehr im Menue. Ein Exemplar fuer alle Breiten. */}
+              {/* Rechts im Kopf steht nur die Glocke, ohne Kreis (iOS-Stil,
+                  TCM-35). Das Konto erreicht man über seinen Tab. Ein
+                  Exemplar fuer alle Breiten. */}
               <div className="seitenkopf">
                 <Benachrichtigungen ungelesen={ungelesen} label="Benachrichtigungen" />
                 <Inaktivitaet />
-                <Link href="/konto" className="avatar" aria-label="Konto">
-                  {initialen}
-                </Link>
               </div>
               <main id="inhalt" tabIndex={-1}>{children}</main>
             </div>

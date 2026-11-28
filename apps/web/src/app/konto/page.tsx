@@ -15,6 +15,7 @@ import {
 } from "@tcm/core";
 import { createServerSupabase, getCurrentMember } from "@/lib/supabase/server";
 import { AbmeldeKnopf } from "@/components/AbmeldeKnopf";
+import { GruppenZeile } from "@/components/Gruppe";
 import { Fehlerzustand } from "@/components/Fehlerzustand";
 import { ThemeUmschalter } from "@/components/ThemeUmschalter";
 
@@ -120,10 +121,9 @@ export default async function KontoSeite() {
   return (
     <>
       {/* --- Profilkopf ---------------------------------------------------- */}
-      {/* Entwurf "Konto": Kicker und Seitenname, darunter mittig Avatar, Name und Marken */}
+      {/* Seitenname groß ohne Kicker (iOS-Stil), darunter mittig Avatar, Name und Marken */}
       <div className="plan-kopf konto-kopf">
         <div>
-          <div className="kicker">TC Muckensturm</div>
           <p className="pagetitle">Konto</p>
         </div>
       </div>
@@ -308,15 +308,7 @@ export default async function KontoSeite() {
 }
 
 function Eintrag({ href, titel, text }: { href: string; titel: string; text?: string }) {
-  return (
-    <Link href={href} className="gruppen-zeile eintrag">
-      <span className="titel">{titel}</span>
-      {text && <span className="wert">{text}</span>}
-      <svg className="pfeil" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-        <path d="m9 6 6 6-6 6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-      </svg>
-    </Link>
-  );
+  return <GruppenZeile href={href} titel={titel} wert={text || undefined} />;
 }
 
 /** Der Stand einer Forderung - zurueckgebucht in rot, denn da muss das Mitglied etwas tun. */
