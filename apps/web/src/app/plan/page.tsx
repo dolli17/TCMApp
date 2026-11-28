@@ -115,51 +115,53 @@ export default async function PlanSeite({
 
   return (
     <>
+      {/* iOS-Stil (docs/design/ios-stil.md, Abschnitt 4; TCM-40): Titel mit
+          Unterzeile, Segment, Datumsleiste, Kontingent, Legende, Raster. */}
       <header className="plan-kopf">
-        <div>
-          <h1 className="pagetitle">Plätze</h1>
-          <p className="unterzeile plan-eckdaten">
-            {anzahlPlaetze} Plätze · {oeffnet} bis {schliesst} Uhr
-          </p>
-          {/* Nur ab Tablet; am Telefon erklärt sich das Raster durch Antippen. */}
-          <p className="plan-hinweis">
-            Zum Buchen in eine freie, weiße Zeit klicken · {dauer} Minuten, Start zur vollen oder
-            halben Stunde
-          </p>
-        </div>
-        <nav className="datums-kacheln" aria-label="Tag wählen">
-          {tage.map((t) => {
-            const [j, m, d] = t.split("-").map(Number);
-            const tag = new Date(j!, (m ?? 1) - 1, d);
-            return (
-              <Link
-                key={t}
-                href={t === heute ? "/plan" : `/plan?tag=${t}`}
-                aria-current={t === datum ? "date" : undefined}
-              >
-                {/* Vorgelesen wird das ganze Datum statt „DO 22“ - als Text und
-                    nicht als aria-label, sonst weicht der Name vom Sichtbaren ab. */}
-                <small aria-hidden="true">{KURZ.format(tag).replace(".", "").toUpperCase()}</small>
-                <b className="dpl" aria-hidden="true">{tag.getDate()}</b>
-                <span className="sr-only">{lesbaresDatum(t)}</span>
-              </Link>
-            );
-          })}
-        </nav>
+        <h1 className="pagetitle">Plätze</h1>
+        <p className="unterzeile plan-eckdaten">
+          {anzahlPlaetze} Plätze · {oeffnet} bis {schliesst} Uhr
+        </p>
+        {/* Nur ab Tablet; am Telefon erklärt sich das Raster durch Antippen. */}
+        <p className="plan-hinweis">
+          Eine freie Zeit wählen, dann unten buchen · {dauer} Minuten, Start zur vollen oder
+          halben Stunde
+        </p>
       </header>
 
       <PlanSegmente aktiv="plan" />
 
+      <nav className="datums-kacheln" aria-label="Tag wählen">
+        {tage.map((t) => {
+          const [j, m, d] = t.split("-").map(Number);
+          const tag = new Date(j!, (m ?? 1) - 1, d);
+          return (
+            <Link
+              key={t}
+              href={t === heute ? "/plan" : `/plan?tag=${t}`}
+              aria-current={t === datum ? "date" : undefined}
+              className={t === heute ? "heute" : undefined}
+            >
+              {/* Vorgelesen wird das ganze Datum statt „DO 22“ - als Text und
+                  nicht als aria-label, sonst weicht der Name vom Sichtbaren ab. */}
+              <small aria-hidden="true">{KURZ.format(tag).replace(".", "")}</small>
+              <b className="tnum" aria-hidden="true">{tag.getDate()}</b>
+              <span className="sr-only">{lesbaresDatum(t)}{t === heute ? ", heute" : ""}</span>
+            </Link>
+          );
+        })}
+      </nav>
+
       <PlanAbo datum={datum} />
 
       {aktiv > 0 && unbegrenzt && (
-        <p className="unterzeile">
+        <p className="unterzeile plan-kontingent">
           {aktiv === 1 ? "Eine Buchung steht an." : `${aktiv} Buchungen stehen an.`}{" "}
           <Link href="/plan/spiele">Zu deinen Spielen</Link>
         </p>
       )}
       {!unbegrenzt && (
-        <p className="unterzeile">
+        <p className="unterzeile plan-kontingent">
           Kontingent: {belegt} von {erlaubt} offenen Buchungen. Buchungen, bei denen du als
           Mitspieler eingetragen bist, zählen mit.
         </p>

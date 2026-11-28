@@ -307,3 +307,272 @@ dialog.fenster.blatt { background: var(--gruppen-grund); border: 0; }
 /* Listen stehen am Schreibtisch mittig und höchstens 720 breit. Breite
    Inhalte (Tabellen, Raster) nehmen die Klasse nicht. */
 .listenbreite { max-width: 720px; margin-left: auto; margin-right: auto; }
+
+/* ===========================================================================
+   Start und Plätze im iOS-Stil (TCM-40)
+
+   Vorgabe: docs/design/ios-stil.md, Abschnitte 3 und 4. Vorlagen in iOS:
+   HomeBildschirm.swift, PlaetzeBildschirm.swift, PlatzRaster.swift,
+   SpieleBildschirm.swift.
+   =========================================================================== */
+
+/* --- Gemeinsam: Kopf einer Gruppe mit Verweis rechts, Zweit-Knopf --------- */
+.gruppen-kopf-zeile {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
+  margin: 0 0 6px; padding: 0 var(--space-gruppen-rand);
+}
+.gruppen-kopf-zeile .gruppen-kopf { margin: 0; }
+.gruppen-kopf .kopf-zusatz { text-transform: none; }
+.kopf-verweis {
+  flex: 0 0 auto; font-size: var(--font-size-rolle-abschnittskopf); color: var(--blue-ink);
+  text-decoration: none; min-height: 24px; display: inline-flex; align-items: center;
+}
+.kopf-verweis:hover { text-decoration: underline; }
+/* Zweit-Knopf: blueSoft mit blueInk (Knoepfe.swift) */
+.knopf.zweit { background: var(--blue-soft); color: var(--blue-ink); border-color: transparent; }
+.knopf.zweit:hover { background: color-mix(in srgb, var(--blue) 18%, var(--surf)); color: var(--blue-ink); }
+.dein-marker { min-height: 24px; flex: 0 0 auto; }
+
+/* Zeile in einer Gruppe, die selbst ein Link oder Listeneintrag ist */
+.gruppe > .gruppen-zeile,
+.gruppe > li.gruppen-zeile {
+  display: flex; align-items: center; gap: 12px;
+  padding: 10px var(--space-gruppen-rand); color: var(--ink); text-decoration: none;
+}
+.gruppe > a.gruppen-zeile:hover { background: color-mix(in srgb, var(--ink) 4%, transparent); text-decoration: none; }
+.gruppe > a.gruppen-zeile:focus-visible { outline: 2px solid var(--blue); outline-offset: -2px; }
+.gruppen-zeile .titel { flex: 1 1 auto; min-width: 0; display: grid; gap: 2px; }
+.gruppen-zeile .titel > small { display: block; }
+.fehler-zeile { color: var(--red-ink); }
+.fehler-zeile svg { width: 20px; height: 20px; flex: 0 0 auto; }
+
+/* --- Start ---------------------------------------------------------------- */
+.home { max-width: 720px; }
+.home-kopf { margin-bottom: 4px; }
+.home-kopf .unterzeile { margin: 2px 0 0; }
+.home .gruppen-abschnitt { margin-top: var(--space-gruppe); }
+.home-spalte > .gruppen-abschnitt:first-child { margin-top: var(--space-gruppe); }
+
+/* Heute: die Zeit groß (.largeTitle), darunter Platz und Mitspieler */
+.heute-zeile .zeit {
+  font-size: var(--font-size-rolle-grosse-zahl); font-weight: var(--font-weight-rolle-grosse-zahl);
+  line-height: 1.1; color: var(--ink);
+}
+.heute-zeile .zeit small { font-size: 20px; font-weight: 400; color: var(--muted); }
+.heute-zeile .ort { color: var(--ink-2); }
+.heute-zeile.ohne b { font-weight: var(--font-weight-rolle-wichtige-zeile); }
+
+/* Die zwei Knöpfe: gleich breit, Pille */
+.home-aktionen { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: var(--space-gruppe); }
+.home-aktionen .knopf {
+  min-height: 52px; padding: 0 12px; border-radius: 99px; gap: 6px;
+  font-family: var(--font-system); font-size: var(--font-size-rolle-zeile); font-weight: 600; white-space: nowrap;
+}
+.home-aktionen svg { width: 18px; height: 18px; flex: 0 0 auto; }
+@media (max-width: 359px) { .home-aktionen { grid-template-columns: 1fr; } }
+
+/* Jetzt frei: Punkt, Name, „frei bis“ rechts */
+.frei-reihe { padding: 0; }
+.frei-reihe a { min-height: var(--size-zeile); }
+.frei-reihe a + a { border-top: 0; }
+.frei-reihe i { width: 8px; height: 8px; border-radius: 4px; flex: 0 0 auto; background: var(--blue); }
+.frei-reihe b {
+  flex: 1; font-family: var(--font-system); font-size: var(--font-size-rolle-zeile);
+  font-weight: var(--font-weight-rolle-zeile);
+}
+.frei-reihe .wert, .frei-reihe .bis { font-size: var(--font-size-rolle-zeile); color: var(--muted); }
+.frei-reihe > a { --trenn-einzug: calc(var(--space-gruppen-rand) + 20px); }
+
+/* Offene Spiele: Zeit fett, darunter Art · Platz · wer, rechts die Marke */
+.offen-liste { display: block; gap: 0; }
+.offen-zeile .titel b {
+  font-family: var(--font-system); font-size: var(--font-size-rolle-wichtige-zeile);
+  font-weight: var(--font-weight-rolle-wichtige-zeile);
+}
+.offen-zeile .titel small { font-size: var(--font-size-rolle-nebentext); color: var(--ink-2); }
+.offen-zeile .titel small.offen-filter {
+  font-size: var(--font-size-rolle-nebentext-klein); font-weight: 600; color: var(--blue-ink);
+}
+.offen-zeile .knopf { flex: 0 0 auto; border-radius: 99px; }
+
+/* Demnächst im Verein: Zeile mit Kalender-Kachel */
+.event-streifen { background: transparent; border: 0; }
+.gruppe > .event-streifen { --trenn-einzug: 57px; }
+.event-streifen .icon-kachel svg { color: #fff; }
+.event-streifen .titel small { color: var(--muted); font-size: var(--font-size-rolle-nebentext); }
+
+/* Am Schreibtisch: nicht nur die halbe Breite, sondern zwei Spalten. */
+@media (min-width: 1100px) {
+  .home { max-width: 1120px; }
+  .home-spalten { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 32px; align-items: start; }
+}
+
+/* --- Plätze: Kopf, Segment, Datumsleiste, Kontingent ---------------------- */
+.plan-kopf { display: block; margin-bottom: 0; }
+.plan-kopf .pagetitle { margin: 0; }
+.plan-kopf .unterzeile { margin: 2px 0 0; }
+.plan-kopf .plan-hinweis { margin-top: 2px; font-size: var(--font-size-rolle-nebentext-klein); color: var(--muted); }
+.plan-segmente { margin: 12px 0 12px; }
+
+/* Datumsleiste wie die Kalender-App: Wochentag klein, Zahl im Kreis 38.
+   Gewählt: Kreis blue, Zahl onBrand. Heute: Text blueInk. Keine Kacheln. */
+.datums-kacheln { gap: 4px; padding: 2px 0; margin-bottom: 8px; }
+.datums-kacheln a {
+  width: auto; min-width: 44px; height: auto; padding: 0; gap: 6px;
+  border: 0; border-radius: 0; background: transparent; color: var(--muted);
+}
+.datums-kacheln a:hover { background: transparent; }
+.datums-kacheln a:hover b { background: color-mix(in srgb, var(--blue) 10%, transparent); }
+.datums-kacheln a:focus-visible { outline: none; }
+.datums-kacheln a:focus-visible b { outline: 2px solid var(--blue); outline-offset: 2px; }
+.datums-kacheln small {
+  font-family: var(--font-system); font-size: 11px; font-weight: 600; letter-spacing: 0; color: var(--muted);
+}
+.datums-kacheln b {
+  width: 38px; height: 38px; border-radius: 50%;
+  display: inline-flex; align-items: center; justify-content: center;
+  font-family: var(--font-system); font-size: 20px; font-weight: 400; color: var(--ink);
+}
+.datums-kacheln a.heute small, .datums-kacheln a.heute b { color: var(--blue-ink); font-weight: 600; }
+.datums-kacheln a[aria-current="date"] { background: transparent; color: var(--muted); }
+.datums-kacheln a[aria-current="date"] b { background: var(--blue); color: var(--on-brand); font-weight: 600; }
+.plan-kontingent { margin: 4px 0 8px; }
+
+/* --- Legende: bricht um und zeigt alle Arten ------------------------------ */
+.raster-oben { display: block; margin: 8px 0 12px; }
+.raster-oben .legende {
+  flex-wrap: wrap; gap: 6px 14px;
+  font-family: var(--font-system); font-size: 13px; font-weight: 400; color: var(--ink-2);
+}
+.raster-oben .legende i {
+  position: relative; overflow: hidden;
+  width: 16px; height: 16px; border-radius: 4px; border: 0;
+}
+
+/* --- Belegungsraster (Abschnitt 3) ---------------------------------------- */
+/* Kopf 38, Zeitspalte 48, Spalten mindestens 34, Blöcke Radius 5.
+   64 je Stunde ab Tablet; am Telefon bleibt eine halbe Stunde 44 hoch (U18). */
+.plan-raster { --zeitspalte: 48px; --spalte-min: 34px; --vorbei: color-mix(in srgb, var(--ink) 5%, var(--surf-2)); }
+@media (min-width: 768px) { .plan-raster { --std: 64px; --zeitspalte: 64px; } }
+.raster {
+  background: var(--surf-2); border: 1px solid var(--line); border-radius: 24px; box-shadow: none;
+  overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain;
+}
+.raster:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.raster-kopf, .raster-koerper {
+  min-width: calc(var(--zeitspalte) + var(--plaetze, 1) * var(--spalte-min));
+}
+.raster-kopf { background: var(--surf); min-height: 38px; border-bottom: 1px solid var(--line); }
+.spalten-kopf { display: flex; flex-direction: column; justify-content: center; padding: 4px 2px; }
+.spalten-kopf b { font-family: var(--font-display); font-size: 15px; font-weight: 700; }
+/* Zeitspalte und Ecke bleiben beim Wischen stehen. */
+.raster-kopf .ecke { position: sticky; left: 0; z-index: 6; background: var(--surf); }
+.raster-zeiten { position: sticky; left: 0; z-index: 6; background: var(--surf-2); }
+.raster-zeiten .stunde { font-family: var(--font-display); }
+.spalte { background-color: var(--surf); }
+
+/* Blöcke wie Termine in der Kalender-App: getönte Fläche, Streifen links 3. */
+.beleg { border-radius: var(--radius-block, 5px); border: 0; box-shadow: inset 3px 0 0 var(--streifen, transparent); }
+.beleg.eigen, .legende i.eigen {
+  --streifen: var(--gold);
+  background: color-mix(in srgb, var(--gold) 32%, var(--surf)); color: var(--ink);
+}
+.beleg.belegt, .legende i.belegt {
+  --streifen: color-mix(in srgb, var(--blue) 55%, transparent);
+  background: var(--blue-soft); color: var(--blue-ink);
+}
+.beleg.sucht, .legende i.sucht {
+  --streifen: var(--blue);
+  background: var(--blue-soft); color: var(--blue-ink);
+  outline: 1px dashed color-mix(in srgb, var(--blue) 60%, transparent); outline-offset: -1px;
+}
+.beleg.serie, .legende i.serie {
+  --streifen: color-mix(in srgb, var(--ink-2) 60%, transparent);
+  background: var(--surf-3); color: var(--ink-2);
+}
+.beleg.gesperrt, .legende i.gesperrt {
+  --streifen: var(--rahmen);
+  background:
+    repeating-linear-gradient(135deg, color-mix(in srgb, var(--rahmen) 55%, transparent) 0 1.5px, transparent 1.5px 6px),
+    var(--surf-3);
+  color: var(--muted);
+}
+.legende i { box-shadow: inset 3px 0 0 var(--streifen, transparent); }
+.legende i.frei { background: var(--surf); box-shadow: inset 0 0 0 1px var(--line-2); }
+.legende i.vorbei { background: var(--vorbei); box-shadow: inset 0 0 0 1px var(--line-2); }
+.beleg.eigen::after, .beleg.sucht::after { font-family: var(--font-display); }
+.beleg.eigen::after { font-size: 12.5px; }
+.beleg.sucht::after { font-size: 16px; }
+button.beleg:hover, button.beleg:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
+@media (min-width: 768px) {
+  .beleg { left: 3px; right: 3px; border-radius: var(--radius-block, 5px); padding: 4px 8px 4px 9px; }
+}
+
+/* Jetzt-Linie: rot 1,5 mit Punkt am Anfang */
+.jetzt-linie { height: 1.5px; left: var(--zeitspalte); }
+.jetzt-linie::before {
+  content: ""; position: absolute; left: -4px; top: -3.25px;
+  width: 8px; height: 8px; border-radius: 50%; background: var(--red);
+}
+.jetzt-linie span { left: -46px; top: -9px; }
+@media (min-width: 768px) { .jetzt-linie span { left: -62px; } }
+
+/* Die gewählte freie Zeit bleibt als blauer Block stehen. */
+.frei-slot.gewaehlt { z-index: 4; }
+.frei-slot.gewaehlt .vorschau { display: flex; border-radius: var(--radius-block, 5px); }
+.frei-slot .vorschau { border-radius: var(--radius-block, 5px); font-family: var(--font-display); }
+
+/* --- Buchen-Leiste unten -------------------------------------------------- */
+/* Kapsel in surf über dem Inhalt: Platz und Zeit, daneben „Buchen“. */
+.buchen-leiste {
+  position: fixed; z-index: 40;
+  left: max(12px, env(safe-area-inset-left)); right: max(12px, env(safe-area-inset-right));
+  bottom: calc(57px + 10px + env(safe-area-inset-bottom));
+  display: flex; align-items: center; gap: 12px;
+  min-height: 68px; padding: 8px 8px 8px 22px; border-radius: 99px;
+  background: var(--surf); border: 1px solid var(--line-2);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .14);
+  animation: leiste-rein .2s ease-out;
+}
+.buchen-leiste .text { flex: 1 1 auto; min-width: 0; display: grid; gap: 2px; }
+.buchen-leiste b {
+  font-family: var(--font-display); font-size: 15.5px; font-weight: 700; color: var(--ink);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.buchen-leiste small { font-size: 13px; color: var(--muted); }
+.buchen-leiste .knopf { flex: 0 0 auto; min-height: 52px; padding: 0 26px; border-radius: 99px; }
+@keyframes leiste-rein { from { transform: translateY(12px); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .buchen-leiste { animation: none; } }
+/* Platz für die Leiste, damit sie die letzte Stunde nicht verdeckt */
+body:has(.buchen-leiste) .inhalt { padding-bottom: calc(84px + 80px + env(safe-area-inset-bottom)); }
+body:has(.buchen-leiste) .toast-ort { bottom: calc(57px + 14px + 80px + env(safe-area-inset-bottom)); }
+@media (min-width: 768px) {
+  .buchen-leiste {
+    bottom: 24px; left: auto; right: 24px; width: min(480px, calc(100vw - 264px - 48px));
+  }
+  body:has(.buchen-leiste) .inhalt { padding-bottom: 120px; }
+  body:has(.buchen-leiste) .toast-ort { bottom: 112px; }
+}
+
+/* --- Buchungsblatt: Abbrechen oben links, Zeit und Ort in der Mitte -------- */
+.blatt-kopf .blatt-titel { justify-content: center; gap: 4px 8px; }
+.blatt .fenster-kopf.blatt-kopf .blatt-wo {
+  margin: 2px 0 0; font-size: var(--font-size-rolle-nebentext-klein); color: var(--muted);
+}
+
+/* --- Meine & offene Spiele: Gruppen statt Karten -------------------------- */
+.spiele-abschnitt { margin-top: var(--space-gruppe); }
+.spiele-abschnitt > .gruppen-kopf { margin: 0 0 6px; padding: 0 var(--space-gruppen-rand); }
+.terminliste.gruppe { display: block; gap: 0; background: var(--surf); }
+.terminliste.gruppe:empty { display: none; }
+.terminliste.gruppe > .karte {
+  background: transparent; border-radius: 0; box-shadow: none; border: 0;
+  padding: 12px var(--space-gruppen-rand);
+}
+.terminliste.gruppe .spiel-karte .zeit {
+  font-family: var(--font-system); font-size: var(--font-size-rolle-wichtige-zeile);
+  font-weight: var(--font-weight-rolle-wichtige-zeile); letter-spacing: 0;
+}
+.terminliste.gruppe .spiel-karte .wo { font-size: var(--font-size-rolle-nebentext); }
+.terminliste.gruppe .offen-karte .wann b { font-family: var(--font-system); font-size: var(--font-size-rolle-wichtige-zeile); }
+.terminliste.gruppe .knopf.klein { border-radius: 99px; }

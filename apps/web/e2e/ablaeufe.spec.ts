@@ -19,6 +19,7 @@ import {
   oeffneFreieStunde,
   PASSWORT,
   tagIn,
+  waehleUndBuche,
   ZAHLERIN,
 } from "./hilfen";
 import { FREMDE_BUCHUNG } from "./testbestand-zuruecksetzen";
@@ -268,7 +269,7 @@ test.describe("Platzbuchung", () => {
 
     const freieZelle = freieStunde(page, "Platz 1", "11:00");
     await expect(freieZelle).toBeVisible();
-    await freieZelle.click();
+    await waehleUndBuche(page, freieZelle);
 
     const fenster = page.locator("dialog.fenster");
     await expect(fenster).toBeVisible();
@@ -373,7 +374,7 @@ test.describe("Platzbuchung", () => {
 
     // 12:00 ist jetzt angebrochen, 12:30 bleibt buchbar.
     await expect(freieStunde(page, platz, "12:00")).toHaveCount(0);
-    await freieStunde(page, platz, "12:30").click();
+    await waehleUndBuche(page, freieStunde(page, platz, "12:30"));
     await imFensterBuchen("12:30");
 
     // Beide Buchungen stehen als eigene Blöcke im Raster, nicht nur die erste.
@@ -412,7 +413,7 @@ test.describe("Platzbuchung", () => {
       const platz = (await spalte.getAttribute("aria-label")) ?? "";
       for (const uhr of ["18:00", "18:30", "19:00", "19:30"]) {
         await expect(
-          spalte.getByRole("button", { name: `${platz} um ${uhr} buchen` }),
+          spalte.getByRole("button", { name: `${platz} um ${uhr} wählen` }),
           `${uhr} dürfte auf ${platz} nicht buchbar sein`,
         ).toHaveCount(0);
       }
@@ -1631,7 +1632,7 @@ test.describe("Buchung umsetzen", () => {
     // Währenddessen bucht jemand genau dieses Ziel – hier der Admin im zweiten Tab.
     const zweiter = await context.newPage();
     await zweiter.goto(`/plan?tag=${zielTag}`);
-    await zweiter.getByRole("button", { name: `${ziel.platz} um ${ziel.zeit} buchen` }).click();
+    await waehleUndBuche(zweiter, zweiter.getByRole("button", { name: `${ziel.platz} um ${ziel.zeit} wählen` }));
     const buchen = zweiter.locator("dialog.fenster");
     await mitspielerWaehlen(buchen, MITSPIELER.max);
     await buchen.getByRole("button", { name: /buchen/i }).click();

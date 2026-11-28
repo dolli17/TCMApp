@@ -24,24 +24,24 @@ export default async function SpieleSeite() {
 
   return (
     <>
+      {/* Wie in iOS (SpieleBildschirm.swift): derselbe Titel wie die Belegung,
+          die Sicht wählt das Segment (TCM-40). */}
       <header className="plan-kopf">
-        <div>
-          <div className="kicker">Plätze</div>
-          <h1 className="pagetitle">Meine &amp; offene Spiele</h1>
-        </div>
+        <h1 className="pagetitle">Plätze</h1>
+        <p className="sr-only">Meine &amp; offene Spiele</p>
       </header>
 
       <PlanSegmente aktiv="spiele" />
 
-      <section className="spiele-abschnitt meine" aria-labelledby="h-meine">
-        <div className="sectionlabel">
-          <h2 id="h-meine">Deine Termine</h2>
+      <section className="spiele-abschnitt meine gruppen-abschnitt" aria-labelledby="h-meine">
+        <h2 id="h-meine" className="gruppen-kopf">
+          Deine Termine
           {!meineRes.error && (meineRes.data ?? []).length > 0 && (
-            <span className="neben">
-              {(meineRes.data ?? []).length} {(meineRes.data ?? []).length === 1 ? "Buchung" : "Buchungen"}
+            <span className="kopf-zusatz">
+              {" · "}{(meineRes.data ?? []).length} {(meineRes.data ?? []).length === 1 ? "Buchung" : "Buchungen"}
             </span>
           )}
-        </div>
+        </h2>
         {meineRes.error ? (
           <Fehlerzustand kompakt titel="Deine Buchungen konnten nicht geladen werden." text={translateDbError(meineRes.error)} />
         ) : (
@@ -49,11 +49,8 @@ export default async function SpieleSeite() {
         )}
       </section>
 
-      <section className="spiele-abschnitt offen" aria-labelledby="h-offen">
-        <div className="sectionlabel">
-          <h2 id="h-offen">Offene Spiele</h2>
-          <span className="kicker">Mitspieler gesucht</span>
-        </div>
+      <section className="spiele-abschnitt offen gruppen-abschnitt" aria-labelledby="h-offen">
+        <h2 id="h-offen" className="gruppen-kopf">Offene Spiele</h2>
         {offenRes.error ? (
           <Fehlerzustand kompakt titel="Die offenen Spiele konnten nicht geladen werden." text={translateDbError(offenRes.error)} />
         ) : (

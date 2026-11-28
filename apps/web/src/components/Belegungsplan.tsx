@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition, type CSSProperties, type RefObject } from "react";
 import { useSearchParams } from "next/navigation";
 import {
   berlinTime, blockingLabel, canStartAt, courtStatusAt, freeCourtsNow, freeGaps, localMinutes, minutesOf,
@@ -144,6 +144,11 @@ export function Belegungsplan(props: Props) {
   const [markiert, setMarkiert] = useState<Markierung | null>(null);
   const [fensterFehler, setFensterFehler] = useState<string | null>(null);
   const [laeuft, starte] = useTransition();
+  // Die gewaehlte freie Zeit (iOS-Stil, TCM-40): erst waehlen, dann unten in
+  // der Buchen-Leiste buchen - wie PlaetzeBildschirm.swift.
+  const [auswahl, setAuswahl] = useState<{ courtId: string; minute: number } | null>(null);
+  const buchenKnopf = useRef<HTMLButtonElement>(null);
+  useEffect(() => setAuswahl(null), [props.datum]);
 
   // Jetzt kommt beim ersten Zeichnen vom Server; danach laeuft die Uhr mit,
   // damit die rote Linie und die freien Zeiten mitwandern.
@@ -215,6 +220,7 @@ export function Belegungsplan(props: Props) {
       setMarkiert(ziel ?? null);
       setFensterFehler(null);
       setFenster(null);
+      setAuswahl(null);
     } else {
       setFensterFehler(e.meldung);
     }
@@ -313,6 +319,15 @@ export function Belegungsplan(props: Props) {
     setFenster({ modus: "buchen", courtId, stunde: blockVon(minute), start: minute });
   }
 
+  /** Eine freie Zeit waehlen; der Fokus springt auf "Buchen" in der Leiste. */
+  function waehle(courtId: string, minute: number) {
+    setAuswahl({ courtId, minute });
+    requestAnimationFrame(() => buchenKnopf.current?.focus());
+  }
+
+  const gewaehlt = (courtId: string, minute: number) =>
+    auswahl?.courtId === courtId && auswahl.minute === minute;
+
   function oeffneVerwalten(b: Belegung) {
     setFensterFehler(null);
     setFenster({ modus: "verwalten", belegung: b });
@@ -397,22 +412,39 @@ export function Belegungsplan(props: Props) {
 
   const legende = <Legende />;
 
+  // Wird die Zeit inzwischen belegt oder ist sie vorbei, verschwindet die Leiste.
+  const gueltigeAuswahl =
+    auswahl && !kontingentAus && startMoeglich(auswahl.courtId, auswahl.minute) ? auswahl : null;
+
+  /** Bis wann der Platz ab dieser Minute frei ist - dieselbe Rechnung wie die freie Fläche. */
+  function freiBis(courtId: string, minute: number): number {
+    const luecke = freeGaps({
+      day: props.datum, courtId, openingMinutes: oeffnungMin, closingMinutes: schlussMin,
+      slotMinutes: props.rasterMinuten, durationMinutes: props.dauerMinuten, occupied: props.belegungen,
+      leadDays: props.vorlaufTage, now: jetzt,
+    }).find((l) => l.from <= minute && minute < l.until);
+    return luecke?.until ?? minute + props.dauerMinuten;
+  }
+
   return (
     <>
       <Toast meldung={meldung} onSchliessen={() => setMeldung(null)} />
 
       {/* --- Das Raster: Bloecke ueber die ganze Dauer ----------------------- */}
       <div className="plan-raster">
-        <div className="raster-oben">
-          {legende}
-          <ul className="legende raster-legende" aria-hidden="true">
-            <li><i className="vorbei" />Vorbei</li>
-          </ul>
-        </div>
+        <div className="raster-oben">{legende}</div>
 
-        <div className="raster" role="region" aria-label="Belegung nach Plätzen">
-          <div className="raster-kopf" style={{ gridTemplateColumns: `var(--zeitspalte) repeat(${props.plaetze.length}, minmax(0, 1fr))` }}>
-            <div />
+        {/* Passen nicht alle Plätze (Spalten mindestens 34), wischt man
+            waagerecht; die Zeitspalte bleibt stehen (ios-stil.md, Abschnitt 6). */}
+        <div
+          className="raster"
+          role="region"
+          aria-label="Belegung nach Plätzen"
+          tabIndex={0}
+          style={{ "--plaetze": props.plaetze.length } as CSSProperties}
+        >
+          <div className="raster-kopf" style={{ gridTemplateColumns: `var(--zeitspalte) repeat(${props.plaetze.length}, minmax(var(--spalte-min), 1fr))` }}>
+            <div className="ecke" />
             {props.plaetze.map((platz) => {
               const st = courtStatusAt({
                 day: props.datum,
@@ -439,7 +471,7 @@ export function Belegungsplan(props: Props) {
           <div
             className="raster-koerper"
             style={{
-              gridTemplateColumns: `var(--zeitspalte) repeat(${props.plaetze.length}, minmax(0, 1fr))`,
+              gridTemplateColumns: `var(--zeitspalte) repeat(${props.plaetze.length}, minmax(var(--spalte-min), 1fr))`,
               height: hoehe(schlussMin - oeffnungMin),
             }}
           >
@@ -498,13 +530,14 @@ export function Belegungsplan(props: Props) {
                         <button
                           key={`f${e.minute}`}
                           type="button"
-                          className="frei-slot"
+                          className={`frei-slot${gewaehlt(platz.id, e.minute) ? " gewaehlt" : ""}`}
                           style={{ top: hoehe(e.minute - oeffnungMin), height: hoehe(props.rasterMinuten) }}
-                          onClick={() => oeffneBuchen(platz.id, e.minute)}
-                          aria-label={`${platz.name} um ${alsUhrzeit(e.minute)} buchen`}
+                          onClick={() => waehle(platz.id, e.minute)}
+                          aria-label={`${platz.name} um ${alsUhrzeit(e.minute)} wählen`}
+                          aria-pressed={gewaehlt(platz.id, e.minute)}
                         >
                           <span className="vorschau" style={{ height: hoehe(props.dauerMinuten, -4) }}>
-                            + {alsUhrzeit(e.minute)} buchen
+                            + {alsUhrzeit(e.minute)}
                           </span>
                         </button>
                       );
@@ -565,6 +598,18 @@ export function Belegungsplan(props: Props) {
           </div>
         </div>
       </div>
+
+      {gueltigeAuswahl && !fenster && (
+        <BuchenLeiste
+          platz={props.plaetze.find((p) => p.id === gueltigeAuswahl.courtId)?.name ?? "Platz"}
+          von={gueltigeAuswahl.minute}
+          bis={gueltigeAuswahl.minute + props.dauerMinuten}
+          freiBis={freiBis(gueltigeAuswahl.courtId, gueltigeAuswahl.minute)}
+          knopf={buchenKnopf}
+          onBuchen={() => oeffneBuchen(gueltigeAuswahl.courtId, gueltigeAuswahl.minute)}
+          onVerwerfen={() => setAuswahl(null)}
+        />
+      )}
 
       {fenster && (
         <BuchungsFenster
@@ -632,16 +677,52 @@ function verdecktVonJetzt(stunde: number, jetzt: number): boolean {
   return abstand > -11 && abstand < 41;
 }
 
+/* --- Buchen-Leiste ---------------------------------------------------------- */
+
+/**
+ * Unten über dem Inhalt: Platz und Zeit der Auswahl, daneben "Buchen"
+ * (BuchenLeiste in PlaetzeBildschirm.swift). Escape verwirft die Auswahl.
+ */
+function BuchenLeiste({ platz, von, bis, freiBis, knopf, onBuchen, onVerwerfen }: {
+  platz: string; von: number; bis: number; freiBis: number;
+  knopf: RefObject<HTMLButtonElement | null>;
+  onBuchen: () => void; onVerwerfen: () => void;
+}) {
+  return (
+    <div
+      className="buchen-leiste"
+      role="region"
+      aria-label="Auswahl"
+      onKeyDown={(e) => { if (e.key === "Escape") onVerwerfen(); }}
+    >
+      <div className="text">
+        <b className="tnum">{platz} · {alsUhrzeit(von)} – {alsUhrzeit(bis)}</b>
+        <small className="tnum">frei bis {alsUhrzeit(freiBis)}</small>
+      </div>
+      <button
+        ref={knopf}
+        type="button"
+        className="knopf haupt"
+        onClick={onBuchen}
+        aria-label={`${platz} um ${alsUhrzeit(von)} Uhr buchen`}
+      >
+        Buchen
+      </button>
+    </div>
+  );
+}
+
 /* --- Legende --------------------------------------------------------------- */
 
 function Legende() {
-  const eintraege: { name: string; art: TimelineKind | "frei" }[] = [
+  const eintraege: { name: string; art: TimelineKind | "frei" | "vorbei" }[] = [
     { name: "Frei", art: "frei" },
     { name: "Belegt", art: "belegt" },
     { name: "Dein Spiel", art: "eigen" },
     { name: "Mitspieler gesucht", art: "sucht" },
     { name: "Training", art: "serie" },
     { name: "Gesperrt", art: "gesperrt" },
+    { name: "Vorbei", art: "vorbei" },
   ];
   return (
     <ul className="legende" aria-label="Legende">
