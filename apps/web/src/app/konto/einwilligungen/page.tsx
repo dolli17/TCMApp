@@ -16,6 +16,7 @@ export default async function EinwilligungenSeite() {
 
   return (
     <KontoUnterseite
+      zuProfil
       titel="Einwilligungen"
       text="Du entscheidest, was der Verein darf. Jede Angabe gilt sofort und lässt sich jederzeit widerrufen."
     >

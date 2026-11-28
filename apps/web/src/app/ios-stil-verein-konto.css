@@ -1,0 +1,211 @@
+/* ===========================================================================
+   Verein und Konto im iOS-Stil (TCM-42)
+
+   Vorgabe: docs/design/ios-stil.md, Abschnitt 4. Lädt nach ios-stil.css und
+   nutzt dessen Bausteine (Gruppe, Zeile, Symbol-Kachel, Segment). Hier steht
+   nur, was diese Seiten zusätzlich brauchen. Eigene Datei, damit die
+   Bildschirm-Tickets (TCM-40, TCM-44, TCM-45) sich nicht in die Quere kommen.
+   =========================================================================== */
+
+/* --- Gemeinsam ------------------------------------------------------------- */
+.verein-segmente { display: flex; }
+.verein-segmente a { flex: 1 1 0; min-width: 0; text-align: center; white-space: nowrap; }
+@media (max-width: 379px) {
+  .segtoggle.verein-segmente a { font-size: 13px; padding: 4px 4px; }
+}
+/* Leer: eine Zeile in muted */
+.gruppen-zeile.leer-zeile { cursor: default; color: var(--muted); }
+.gruppen-zeile.leer-zeile:hover { background: transparent; }
+/* Eine Zeile, die eine Handlung ist, steht in blue-ink. */
+.gruppen-zeile .link-text { color: var(--blue-ink); }
+.gruppen-zeile { padding-top: 6px; padding-bottom: 6px; }
+.gruppe .gruppen-zeile { border-radius: 0; }
+.gruppe > :first-child > .gruppen-zeile,
+.gruppe > .gruppen-zeile:first-child { border-top-left-radius: var(--radius-gruppe); border-top-right-radius: var(--radius-gruppe); }
+.gruppe > :last-child > .gruppen-zeile,
+.gruppe > .gruppen-zeile:last-child { border-bottom-left-radius: var(--radius-gruppe); border-bottom-right-radius: var(--radius-gruppe); }
+.gruppe > li > .gruppen-zeile { min-height: var(--size-zeile); }
+
+/* Kalender-Kachel (DatumsKachel): 46×50, Radius 10, Monatsband blue oben. */
+.kalender-kachel {
+  flex: 0 0 auto; width: 46px; height: 50px; overflow: hidden;
+  display: grid; grid-template-rows: 16px 1fr;
+  border-radius: var(--radius-datumskachel); background: var(--surf);
+  box-shadow: inset 0 0 0 1px var(--line-2);
+  text-align: center; line-height: 1;
+}
+.kalender-kachel small {
+  display: flex; align-items: center; justify-content: center;
+  background: var(--blue); color: #fff;
+  font-family: var(--font-system); font-size: 11px; font-weight: 700; text-transform: uppercase;
+}
+.kalender-kachel b {
+  display: flex; align-items: center; justify-content: center;
+  font-family: var(--font-system); font-size: 20px; font-weight: 600; color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.kalender-kachel.leise small { background: var(--muted); }
+.kalender-kachel.leise b { color: var(--muted); }
+
+/* Eine Veranstaltung als Zeile: Kachel, Titel, Zeit, Zeile; rechts die Marke. */
+.event-zeile { --trenn-einzug: 76px; gap: 14px; padding-top: 10px; padding-bottom: 10px; }
+.gruppe > :has(> .event-zeile) { --trenn-einzug: 76px; }
+.event-zeile .titel { min-width: 0; display: grid; gap: 2px; }
+.event-zeile .titel b { font-size: var(--font-size-rolle-wichtige-zeile); font-weight: var(--font-weight-rolle-wichtige-zeile); color: var(--ink); }
+.event-zeile .titel .zeit { font-size: var(--font-size-rolle-nebentext); color: var(--ink-2); }
+.event-zeile .titel small { margin: 0; font-size: var(--font-size-rolle-nebentext-klein); color: var(--muted); }
+.event-zeile.vorbei .titel b { color: var(--ink-2); }
+.event-zeile .neben-marke { flex: 0 0 auto; font-size: 13px; font-weight: 600; color: var(--muted); }
+.event-zeile .dein-marker { flex: 0 0 auto; }
+.stunden-marke {
+  flex: 0 0 auto; padding: 3px 8px; border-radius: 99px;
+  background: var(--blue-soft); color: var(--blue-ink);
+  font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums;
+}
+
+/* --- Getränke -------------------------------------------------------------- */
+/* Dein Monat: eine Zeile mit der Summe groß rechts (.title2). */
+.monats-zeile .titel { min-width: 0; }
+.monats-zeile .summe {
+  flex: 0 0 auto; font-size: var(--font-size-rolle-summe); font-weight: var(--font-weight-rolle-summe); color: var(--ink);
+}
+html { scroll-padding-top: 16px; }
+
+.getraenke-liste .gruppen-zeile {
+  cursor: default; min-height: 60px;
+  /* Die angetippte Zeile bleibt über Korb- und Tab-Leiste (U72). */
+  scroll-margin-bottom: calc(57px + 14px + 68px + 16px + env(safe-area-inset-bottom));
+}
+.getraenke-liste .gruppen-zeile:hover { background: transparent; }
+.getraenke-liste .gruppen-zeile.gewaehlt .titel { font-weight: 600; }
+.getraenke-liste .titel { min-width: 0; }
+
+/* Mengen-Stepper: ohne Menge ein gefülltes Plus in blue, mit Menge eine
+   blueSoft-Kapsel −/Zahl/+. */
+.stepper { flex: 0 0 auto; display: inline-flex; align-items: center; border-radius: 99px; }
+.stepper button {
+  appearance: none; border: 0; background: transparent; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center; color: var(--blue-ink);
+}
+.stepper button svg { width: 16px; height: 16px; }
+.stepper button:disabled { opacity: .4; cursor: not-allowed; }
+.stepper button:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; border-radius: 99px; }
+/* Ohne Menge: das Plus als gefüllter Kreis, Fläche 44. */
+.stepper:not(.an) .mehr { width: 44px; height: 44px; }
+.stepper:not(.an) .mehr::before {
+  content: ""; position: absolute; width: 28px; height: 28px; border-radius: 50%; background: var(--blue);
+}
+.stepper:not(.an) .mehr { position: relative; color: var(--on-brand); }
+.stepper:not(.an) .mehr svg { position: relative; width: 16px; height: 16px; }
+/* Mit Menge: die Kapsel */
+.stepper.an { background: var(--blue-soft); }
+.stepper.an button { width: 40px; height: 36px; }
+.stepper.an output {
+  min-width: 22px; text-align: center; color: var(--blue-ink);
+  font-size: var(--font-size-rolle-zeile); font-weight: 600; font-variant-numeric: tabular-nums;
+}
+
+/* Zuletzt als Gruppe */
+.zuletzt li { min-height: var(--size-zeile); padding: 8px var(--space-gruppen-rand); font-family: var(--font-system); }
+.zuletzt .was b { font-size: var(--font-size-rolle-zeile); font-weight: 400; }
+.zuletzt .was small { font-size: var(--font-size-rolle-nebentext-klein); }
+.zuletzt .betrag { font-family: var(--font-system); font-size: var(--font-size-rolle-zeile); font-weight: 600; font-variant-numeric: tabular-nums; }
+.zuletzt .leise-rot { font-size: var(--font-size-rolle-nebentext); font-weight: 600; }
+.zuletzt li.markiert:first-child { border-top-left-radius: var(--radius-gruppe); border-top-right-radius: var(--radius-gruppe); }
+.zuletzt li.markiert:last-child { border-bottom-left-radius: var(--radius-gruppe); border-bottom-right-radius: var(--radius-gruppe); }
+
+/* Korbleiste wie in iOS: Kapsel aus Material, Zeile in .headline, Pillen-Knopf. */
+.eintragen-leiste {
+  bottom: calc(57px + 12px + env(safe-area-inset-bottom));
+  border-radius: 34px; padding: 8px 8px 8px 22px;
+  background: color-mix(in srgb, var(--surf) 88%, transparent);
+  -webkit-backdrop-filter: saturate(180%) blur(20px); backdrop-filter: saturate(180%) blur(20px);
+  border: .5px solid var(--line-2); box-shadow: 0 8px 24px rgba(0, 0, 0, .14);
+}
+.eintragen-leiste b {
+  font-family: var(--font-system); font-size: var(--font-size-rolle-wichtige-zeile);
+  font-weight: var(--font-weight-rolle-wichtige-zeile); font-variant-numeric: tabular-nums;
+}
+.eintragen-leiste small {
+  font-family: var(--font-system); font-size: var(--font-size-rolle-nebentext-klein);
+  letter-spacing: normal; text-transform: none; color: var(--muted);
+}
+.eintragen-leiste small.offen { font-weight: 400; }
+@media (min-width: 768px) {
+  /* Am Schreibtisch haftet sie unten im Inhalt (globals.css). */
+  .eintragen-leiste { bottom: 24px; }
+}
+
+/* --- Arbeitsdienst --------------------------------------------------------- */
+.dienst-stand { display: grid; gap: 10px; padding: 14px var(--space-gruppen-rand); }
+.dienst-stand-kopf { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.grosse-zahl {
+  font-size: var(--font-size-rolle-grosse-zahl); font-weight: var(--font-weight-rolle-grosse-zahl);
+  line-height: 1.1; color: var(--ink); font-variant-numeric: tabular-nums;
+}
+.dienst-stand .erledigt {
+  display: inline-flex; align-items: center; gap: 6px;
+  font-size: var(--font-size-rolle-nebentext); font-weight: 600; color: var(--green-ink);
+}
+.dienst-stand .erledigt svg { width: 18px; height: 18px; }
+/* Der Balken wie ProgressView: 4 hoch, blue auf surf-3. */
+.dienst-fortschritt {
+  display: block; height: 4px; border-radius: 2px; overflow: hidden; background: var(--surf-3);
+}
+.dienst-fortschritt i { display: block; height: 100%; border-radius: 2px; background: var(--blue); }
+.geleistet-zeile { cursor: default; gap: 12px; --trenn-einzug: 52px; }
+.gruppe > :has(> .geleistet-zeile) { --trenn-einzug: 52px; }
+.geleistet-zeile:hover { background: transparent; }
+.geleistet-symbol { flex: 0 0 auto; width: 24px; height: 24px; color: var(--green); }
+.geleistet-zeile.offen .geleistet-symbol { color: var(--muted); }
+.geleistet-symbol svg { width: 24px; height: 24px; display: block; }
+.geleistet-zeile .stunden {
+  flex: 0 0 auto; font-size: var(--font-size-rolle-wichtige-zeile); font-weight: 600; color: var(--ink);
+}
+.geleistet-zeile.offen .stunden { color: var(--muted); }
+
+/* --- Konto ----------------------------------------------------------------- */
+/* Profilzeile: Avatar 60 mit blauem Verlauf, Name (.title3), Marken darunter. */
+.profil-zeile { gap: 14px; padding-top: 10px; padding-bottom: 10px; --trenn-einzug: 90px; }
+.profil-avatar {
+  width: 60px; height: 60px; border-radius: 30px;
+  background: linear-gradient(to bottom, color-mix(in srgb, var(--blue) 75%, transparent), var(--blue));
+  color: #fff; font-family: var(--font-system); font-size: 22px; font-weight: 600;
+}
+.profil-zeile .titel { min-width: 0; display: grid; gap: 3px; }
+.profil-zeile .titel b { font-size: 20px; font-weight: 600; color: var(--ink); }
+.profil-zeile .titel small { margin: 0; }
+
+.gruppen-zeile .wert .betrag { font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
+.zurueck-zeile { margin: 0; cursor: default; color: var(--red-ink); font-size: var(--font-size-rolle-nebentext); }
+.zurueck-zeile:hover { background: transparent; }
+
+/* Arbeitsdienst: Stunden mit Balken, führt in den Reiter im Verein. */
+.dienst-zeile { flex-direction: column; align-items: stretch; gap: 10px; padding-top: 12px; padding-bottom: 14px; }
+.dienst-zeile-kopf { display: flex; align-items: center; gap: 8px; }
+.dienst-zeile-kopf .titel { flex: 1; }
+
+/* Abmelden als rote Zeile in einer eigenen Gruppe, Kündigen abgesetzt darunter. */
+.abmelden-gruppe .gruppen-zeile.rot { font-weight: 400; color: var(--red-ink); border-radius: var(--radius-gruppe); }
+.gruppen-zeile.rot { font-weight: 400; }
+.gruppen-zeile.rot .pfeil { display: none; }
+
+/* Abrechnung im Einzelnen */
+.forderungen .forderung { min-height: var(--size-zeile); padding: 10px var(--space-gruppen-rand); font-family: var(--font-system); }
+.forderung .was b { font-size: var(--font-size-rolle-zeile); font-weight: 400; }
+.forderung .was-zeile { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.forderung .was small { font-size: var(--font-size-rolle-nebentext-klein); }
+.forderung .betrag { font-family: var(--font-system); font-size: var(--font-size-rolle-zeile); font-weight: 400; font-variant-numeric: tabular-nums; }
+.forderungen .summe { background: transparent; padding: 12px var(--space-gruppen-rand); }
+.forderungen .summe span:first-child,
+.forderungen .summe .betrag {
+  font-family: var(--font-system); font-size: var(--font-size-rolle-wichtige-zeile);
+  font-weight: var(--font-weight-rolle-wichtige-zeile); color: var(--ink);
+}
+.statusmarke { font-family: var(--font-display); height: 24px; border-radius: 12px; }
+
+/* Profil: Erscheinungsbild als Zeile mit dem Segment rechts */
+.erscheinungsbild-zeile { cursor: default; flex-wrap: wrap; gap: 8px 14px; padding-top: 8px; padding-bottom: 8px; }
+.erscheinungsbild-zeile:hover { background: transparent; }
+.erscheinungsbild-zeile .titel { flex: 1 1 auto; }
+.erscheinungsbild-zeile .segtoggle { margin: 0; flex: 0 0 auto; }

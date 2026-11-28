@@ -429,7 +429,8 @@ test.describe("Getränke", () => {
     await page.goto("/getraenke");
     await expect(page).toHaveURL(/\/verein\/getraenke$/);
 
-    await expect(page.getByRole("heading", { name: "Was nimmst du?" })).toBeVisible();
+    // Je Kategorie eine Gruppe, darüber „Dein Monat“ (TCM-42)
+    await expect(page.getByRole("heading", { name: "Dein Monat" })).toBeVisible();
 
     const vorher = await page.locator(".zuletzt li").count();
     // Sammeln und auf einmal eintragen
@@ -733,8 +734,8 @@ test.describe("Offene Spiele und Gäste", () => {
     // "Deine Buchung" (gelb) und traegt die Marke "sucht 1".
     await expect(page.locator(".plan-raster .beleg.eigen .sucht-marke").first()).toBeVisible();
 
-    // Die Gastgebühr steht als Forderung im Konto des Buchers.
-    await page.goto("/konto");
+    // Die Gastgebühr steht als Forderung in der Abrechnung des Buchers.
+    await page.goto("/konto/abrechnung");
     await expect(page.getByText(/Gastgeb(ue|ü)hr/).first()).toBeVisible();
 
     // Ein anderes Mitglied findet das offene Spiel und trägt sich ein.
@@ -769,7 +770,7 @@ test.describe("Offene Spiele und Gäste", () => {
 
     // Erlassen, nicht geloescht: dass eine Gebuehr entstanden und wieder
     // weggefallen ist, gehört zur Kontohistorie.
-    await page.goto("/konto");
+    await page.goto("/konto/abrechnung");
     await expect(page.locator(".frueher .forderung", { hasText: /Gastgeb(ue|ü)hr/ }).first()).toContainText("erlassen");
   });
 });

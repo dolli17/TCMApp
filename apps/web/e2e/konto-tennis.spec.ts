@@ -47,7 +47,7 @@ test.describe("Konto › Tennis", () => {
 
     try {
       await anmelden(page, NUTZER.mitglied);
-      await page.goto("/konto");
+      await page.goto("/konto/profil");
       await page.getByRole("link", { name: /^Tennis/ }).click();
       await page.waitForURL(/\/konto\/tennis$/);
       await expect(page.getByText("Die LK bestimmt, welche Mitspielersuchen du siehst.")).toBeVisible();
@@ -76,8 +76,8 @@ test.describe("Konto › Tennis", () => {
         "Aktuell: LK14,5 · nuLiga e2e-12345678 · Interesse an Mannschaft",
       );
 
-      // Die Kontoseite zeigt die Kurzfassung unter dem Eintrag.
-      await page.goto("/konto");
+      // Das Profil zeigt die Kurzfassung im Eintrag.
+      await page.goto("/konto/profil");
       await expect(page.getByRole("link", { name: /^Tennis/ })).toContainText(
         "LK14,5 · nuLiga e2e-12345678 · Interesse an Mannschaft",
       );

@@ -54,7 +54,7 @@ export default async function TennisSeite() {
     : [];
 
   return (
-    <KontoUnterseite titel="Tennis" text={LK_WICHTIG_TEXT}>
+    <KontoUnterseite zuProfil titel="Tennis" text={LK_WICHTIG_TEXT}>
       {zustandRes.error && (
         <Fehlerzustand kompakt titel="Deine Tennisangaben ließen sich nicht laden." text={translateDbError(zustandRes.error)} />
       )}

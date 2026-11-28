@@ -1,18 +1,19 @@
-import Link from "next/link";
-import { eventMonatsGruppen } from "@tcm/core";
+import { eventMonatsGruppen, translateDbError } from "@tcm/core";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { alsMitgliedEvent } from "@/lib/veranstaltungen";
-import { EventKarte } from "@/components/EventKarte";
+import { EventZeile } from "@/components/EventZeile";
+import { Gruppe, GruppenZeile } from "@/components/Gruppe";
 import { VereinSegmente } from "@/components/VereinSegmente";
-import { Leerzustand } from "@/components/Leerzustand";
+import { Fehlerzustand } from "@/components/Fehlerzustand";
 
 export const dynamic = "force-dynamic";
 
 /**
- * Veranstaltungen für Mitglieder (Entwurf Main, Verein > Veranstaltungen)
+ * Veranstaltungen für Mitglieder (docs/design/ios-stil.md, Abschnitt 4)
  *
- * Kommendes nach Monat, Vergangenes über den Link darunter (?vergangen=1).
- * Entwürfe liefert events_fuer_mitglied gar nicht erst.
+ * Kommendes in Gruppen je Monat, darunter die Zeile „Vergangene
+ * Veranstaltungen“ (?vergangen=1). Arbeitsdienste stehen im eigenen Reiter,
+ * wie in iOS. Entwürfe liefert events_fuer_mitglied gar nicht erst.
  */
 export default async function VeranstaltungenSeite({
   searchParams,
@@ -23,41 +24,41 @@ export default async function VeranstaltungenSeite({
   const supabase = await createServerSupabase();
   const { data, error } = await supabase.rpc("events_fuer_mitglied");
   const jetzt = new Date();
-  const gruppen = eventMonatsGruppen((data ?? []).map(alsMitgliedEvent), jetzt, vergangen);
+  const liste = (data ?? []).map(alsMitgliedEvent).filter((e) => e.kind !== "arbeitsdienst");
+  const gruppen = eventMonatsGruppen(liste, jetzt, vergangen);
 
   return (
-    <div className="verein-veranstaltungen">
+    <div className="verein-veranstaltungen listenbreite">
       <VereinSegmente aktiv="veranstaltungen" />
 
-      {vergangen && (
-        <div className="sectionlabel">
-          <h2>Vergangene Veranstaltungen</h2>
-          <Link href="/verein/veranstaltungen">Kommende</Link>
-        </div>
-      )}
-
       {error ? (
-        <div className="hinweis fehler">Die Veranstaltungen ließen sich nicht laden.</div>
+        <Fehlerzustand kompakt titel="Die Veranstaltungen ließen sich nicht laden." text={translateDbError(error)} />
       ) : gruppen.length === 0 ? (
-        <Leerzustand text={vergangen ? "Noch keine vergangenen Veranstaltungen." : "Gerade ist nichts geplant."} />
+        <Gruppe kopf={vergangen ? "Vergangene Veranstaltungen" : undefined} id="h-leer">
+          <li className="gruppen-zeile leer-zeile">
+            {vergangen ? "Noch keine vergangenen Veranstaltungen." : "Gerade ist nichts geplant."}
+          </li>
+        </Gruppe>
       ) : (
-        gruppen.map((g) => (
-          <section key={g.schluessel} className="event-monat" aria-labelledby={`h-${g.schluessel}`}>
-            <h2 id={`h-${g.schluessel}`} className="event-monat-titel">{g.titel}</h2>
-            <ul className="event-liste">
-              {g.events.map((e) => (
-                <li key={e.id}><EventKarte e={e} jetzt={jetzt} /></li>
-              ))}
-            </ul>
-          </section>
+        gruppen.map((g, i) => (
+          <Gruppe
+            key={g.schluessel}
+            kopf={vergangen && i === 0 ? `Vergangene Veranstaltungen · ${g.titel}` : g.titel}
+            id={`h-${g.schluessel}`}
+          >
+            {g.events.map((e) => (
+              <li key={e.id}><EventZeile e={e} jetzt={jetzt} /></li>
+            ))}
+          </Gruppe>
         ))
       )}
 
-      {!vergangen && (
-        <p className="event-vergangen-link">
-          <Link href="/verein/veranstaltungen?vergangen=1">Vergangene Veranstaltungen</Link>
-        </p>
-      )}
+      <Gruppe als="nav" label="Zeitraum">
+        <GruppenZeile
+          href={vergangen ? "/verein/veranstaltungen" : "/verein/veranstaltungen?vergangen=1"}
+          titel={<span className="link-text">{vergangen ? "Kommende Veranstaltungen" : "Vergangene Veranstaltungen"}</span>}
+        />
+      </Gruppe>
     </div>
   );
 }

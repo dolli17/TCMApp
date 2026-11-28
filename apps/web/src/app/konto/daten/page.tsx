@@ -35,6 +35,7 @@ export default async function MeineDatenSeite() {
 
   return (
     <KontoUnterseite
+      zuProfil
       titel="Meine Daten"
       text="Adresse und Rufnummern pflegst du selbst. E-Mail und Geburtsdatum ändert der Vorstand – sie hängen am Zugang und an den Beiträgen."
     >
