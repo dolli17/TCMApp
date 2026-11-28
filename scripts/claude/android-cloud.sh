@@ -6,7 +6,8 @@
 #   bash scripts/claude/android-cloud.sh einrichten
 #       Installiert das Android-SDK nach $HOME/android-sdk. JDK 21 bringt die
 #       Cloud-Umgebung mit. Darf beliebig oft laufen; Vorhandenes wird
-#       übersprungen. Dauert beim ersten Mal etwa 10 s, rund 500 MB.
+#       übersprungen. Lädt außerdem zwei große Archive vorab (siehe VORRAT).
+#       Dauert beim ersten Mal etwa eine Minute, rund 900 MB.
 #
 #   bash scripts/claude/android-cloud.sh gradle <Aufgaben …>
 #       Richtet bei Bedarf ein und ruft dann ./gradlew in apps/android auf.
@@ -35,7 +36,85 @@ CMDLINE_SHA1="e025545c62a8e64c7559119566a569fb1dec5f60"
 # Muss zur Liste in apps/android/README.md („Voraussetzungen“) und zum CI-Job passen.
 PAKETE=("platform-tools" "platforms;android-37.0" "build-tools;37.0.0")
 
+# Große Archive, die Maven Central aus der Sandbox nicht am Stück ausliefert
+# (HTTP 429 bei jedem vollständigen Abruf, Probelauf 28.11.2026). Stückweise
+# Abrufe mit Range gehen durch. Das Skript lädt sie deshalb vorab in Stücken:
+#   - nativeruntime-dist-compat (159 MB) braucht Gradle für die JVM-Tests. Es
+#     landet in einem eigenen Verzeichnis, das ein Init-Skript Gradle als
+#     erstes Repository für genau dieses Modul vorsetzt.
+#   - android-all-instrumented (200 MB) lädt Robolectric erst im Test nach,
+#     in ~/.m2/repository. Liegt die Datei dort, lädt es nichts.
+# Ändert sich eine Version in gradle/libs.versions.toml oder das SDK in
+# app/src/test/resources/robolectric.properties, die Zeilen hier anpassen.
+# Bis dahin lädt Gradle bzw. Robolectric wie bisher selbst (und scheitert
+# vielleicht am 429).
+# Format: Pfad im Maven-Layout | SHA-1 | Ziel (gradle oder m2)
+VORRAT=(
+  "org/robolectric/nativeruntime-dist-compat/1.0.19/nativeruntime-dist-compat-1.0.19.jar|1f6befcda5c961e02c19419b61ea94260e896615|gradle"
+  "org/robolectric/nativeruntime-dist-compat/1.0.19/nativeruntime-dist-compat-1.0.19.pom|7cf210fd6cf287c66ad0a78528777cc5815bc166|gradle"
+  "org/robolectric/android-all-instrumented/15-robolectric-13954326-i7/android-all-instrumented-15-robolectric-13954326-i7.jar|d684f4e55d30465793a4a9e783f50266097b84df|m2"
+  "org/robolectric/android-all-instrumented/15-robolectric-13954326-i7/android-all-instrumented-15-robolectric-13954326-i7.pom|a368858be683431361bc5b2b1eaf16b2dc5e3fe2|m2"
+)
+VORRAT_GRADLE="$HOME/.cache/tcm-maven-vorrat"
+MAVEN="https://repo1.maven.org/maven2"
+STUECK=$((16 * 1024 * 1024))
+
 fehler() { echo "FEHLER: $*" >&2; exit 1; }
+
+# Lädt eine Datei in Stücken zu 16 MB, jedes Stück mit eigener Wiederholung.
+stueckweise_laden() {
+  local url="$1" ziel="$2" sha1="$3"
+  if [ -f "$ziel" ] && [ "$(sha1sum "$ziel" | cut -c1-40)" = "$sha1" ]; then
+    return 0
+  fi
+  local groesse
+  groesse="$(curl -fsSI --retry 3 "$url" | tr -d '\r' | awk 'tolower($1)=="content-length:" {print $2}' | tail -1)"
+  [ -n "$groesse" ] || fehler "Größe von $url nicht ermittelbar."
+  mkdir -p "$(dirname "$ziel")"
+  local teil="$ziel.teil" von=0 bis
+  : > "$teil"
+  while [ "$von" -lt "$groesse" ]; do
+    bis=$((von + STUECK - 1))
+    [ "$bis" -lt "$groesse" ] || bis=$((groesse - 1))
+    curl -fsS --retry 6 --retry-all-errors --retry-delay 5 -r "$von-$bis" "$url" >> "$teil" ||
+      fehler "Stück $von-$bis von $url nicht ladbar."
+    von=$((bis + 1))
+  done
+  [ "$(sha1sum "$teil" | cut -c1-40)" = "$sha1" ] || { rm -f "$teil"; fehler "Prüfsumme von $url stimmt nicht."; }
+  mv "$teil" "$ziel"
+}
+
+vorrat_laden() {
+  local eintrag pfad sha1 art ziel
+  for eintrag in "${VORRAT[@]}"; do
+    IFS='|' read -r pfad sha1 art <<< "$eintrag"
+    if [ "$art" = "gradle" ]; then ziel="$VORRAT_GRADLE/$pfad"; else ziel="$HOME/.m2/repository/$pfad"; fi
+    stueckweise_laden "$MAVEN/$pfad" "$ziel" "$sha1"
+    # Robolectric legt neben jede Datei ihre SHA-512 ab; dieselbe Form hier.
+    if [ "$art" = "m2" ] && [ ! -f "$ziel.sha512" ]; then
+      sha512sum "$ziel" | cut -c1-128 | tr -d '\n' > "$ziel.sha512"
+    fi
+  done
+
+  # Init-Skript: der Vorrat als erstes Repository, nur für die Module darin.
+  # Fehlt eine Datei (andere Version), sucht Gradle in den übrigen weiter.
+  # Die POM muss mit hinein: Findet Gradle nur das Archiv, sucht es in den
+  # übrigen Repositories weiter nach Metadaten und lädt dann auch von dort.
+  mkdir -p "$HOME/.gradle/init.d"
+  cat > "$HOME/.gradle/init.d/tcm-maven-vorrat.gradle" <<GROOVY
+// Erzeugt von scripts/claude/android-cloud.sh (nur Cloud-Sitzungen).
+settingsEvaluated { settings ->
+    def repos = settings.dependencyResolutionManagement.repositories
+    def vorrat = repos.maven {
+        name = 'TcmVorrat'
+        url = new File('$VORRAT_GRADLE').toURI()
+        content { includeModule('org.robolectric', 'nativeruntime-dist-compat') }
+    }
+    repos.remove(vorrat)
+    repos.addFirst(vorrat)
+}
+GROOVY
+}
 
 java_finden() {
   if [ -n "${JAVA_HOME:-}" ] && "$JAVA_HOME/bin/java" -version 2>&1 | grep -q 'version "21'; then
@@ -82,6 +161,9 @@ einrichten() {
     pakete_da || fehler "SDK-Pakete fehlen nach der Installation, siehe tmp/android-sdk.log."
   fi
 
+  echo "==> Große Archive vorab laden (Maven Central, in Stücken)"
+  vorrat_laden
+
   export ANDROID_HOME
   if [ -n "${CLAUDE_ENV_FILE:-}" ] && ! grep -qs "ANDROID_HOME=$ANDROID_HOME" "$CLAUDE_ENV_FILE"; then
     { echo "export JAVA_HOME=$JAVA_HOME"; echo "export ANDROID_HOME=$ANDROID_HOME"; } >> "$CLAUDE_ENV_FILE"
@@ -110,6 +192,10 @@ gradle() {
     return 1
   done
 }
+
+if [ "${CLAUDE_CODE_REMOTE:-}" != "true" ]; then
+  fehler "Nur für Cloud-Sitzungen (CLAUDE_CODE_REMOTE=true). Das Skript schreibt nach ~/.gradle/init.d; lokal gelten die Befehle aus apps/android/CLAUDE.md."
+fi
 
 mkdir -p "$WURZEL/tmp"
 befehl="${1:-einrichten}"
