@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { GruppenZeile } from "@/components/Gruppe";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { EinstellungsFormular } from "@/components/EinstellungsGruppe";
 import { VerwaltungsKopf } from "@/components/VerwaltungsKopf";
@@ -61,14 +61,8 @@ export default async function SystemSeite() {
 
       {/* Merkmale gehoeren seit der Verwaltung v2 hierher (Regel 1) */}
       <nav className="gruppe" aria-label="Einrichtung">
-        <Link href="/admin/system/merkmale" className="gruppen-zeile">
-          <span className="titel">Merkmale</span>
-          <span className="pfeil" aria-hidden="true">›</span>
-        </Link>
-        <Link href="/admin/system/protokoll" className="gruppen-zeile">
-          <span className="titel">Protokoll</span>
-          <span className="pfeil" aria-hidden="true">›</span>
-        </Link>
+        <GruppenZeile href="/admin/system/merkmale" titel="Merkmale" />
+        <GruppenZeile href="/admin/system/protokoll" titel="Protokoll" />
       </nav>
 
       {/* Ein Formular, ein Knopf (U12): gespeichert wird nur, was sich geändert hat. */}

@@ -92,16 +92,19 @@ export function FensterKnopf({
           {...fenster}
         >
           <span className="griff" aria-hidden="true" />
-          <div className="fenster-kopf">
-            <div>
+          {/* Kopf wie das iOS-Blatt (docs/design/ios-stil.md, Abschnitt 6):
+              Abbrechen links, Titel klein in der Mitte. Bestätigt wird mit
+              dem Haupt-Knopf unten im Formular. Die leere dritte Spalte
+              hält den Titel in der Mitte. */}
+          <div className="fenster-kopf blatt-kopf">
+            <button type="button" className="blatt-abbrechen" onClick={() => dialog.current?.close()}>
+              Abbrechen
+            </button>
+            <div className="blatt-kopf-titel">
               <h2>{titel}</h2>
               {unterzeile && <p>{unterzeile}</p>}
             </div>
-            <button type="button" className="fenster-zu" aria-label="Schließen" onClick={() => dialog.current?.close()}>
-              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
-              </svg>
-            </button>
+            <span aria-hidden="true" />
           </div>
           {rueckfrage}
           <div className="fenster-inhalt">{children}</div>

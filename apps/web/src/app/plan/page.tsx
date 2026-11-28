@@ -117,7 +117,6 @@ export default async function PlanSeite({
     <>
       <header className="plan-kopf">
         <div>
-          <div className="kicker">TC Muckensturm</div>
           <h1 className="pagetitle">Plätze</h1>
           <p className="unterzeile plan-eckdaten">
             {anzahlPlaetze} Plätze · {oeffnet} bis {schliesst} Uhr

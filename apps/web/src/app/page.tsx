@@ -92,7 +92,6 @@ export default async function Start() {
   return (
     <div className="home">
       <header className="home-kopf">
-        <div className="kicker">TC Muckensturm</div>
         <h1 className="pagetitle">Hallo, {angemeldet.member.first_name}</h1>
       </header>
 
