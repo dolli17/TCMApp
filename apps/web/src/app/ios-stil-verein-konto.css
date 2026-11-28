@@ -25,6 +25,9 @@
 :is(.verein-getraenke, .verein-veranstaltungen, .verein-arbeitsdienst, .konto, .konto-unterseite) :is(.gruppe > :last-child > .gruppen-zeile, .gruppe > .gruppen-zeile:last-child) { border-bottom-left-radius: var(--radius-gruppe); border-bottom-right-radius: var(--radius-gruppe); }
 :is(.verein-getraenke, .verein-veranstaltungen, .verein-arbeitsdienst, .konto, .konto-unterseite) .gruppe > li > .gruppen-zeile { min-height: var(--size-zeile); }
 
+/* Abstand zwischen Gruppen 20, auch wenn etwas Unsichtbares (Toast) dazwischen steht. */
+:is(.verein-getraenke, .verein-veranstaltungen, .verein-arbeitsdienst, .konto, .konto-unterseite) .gruppen-abschnitt ~ .gruppen-abschnitt { margin-top: var(--space-gruppe); }
+
 /* Kalender-Kachel (DatumsKachel): 46×50, Radius 10, Monatsband blue oben. */
 .kalender-kachel {
   flex: 0 0 auto; width: 46px; height: 50px; overflow: hidden;
