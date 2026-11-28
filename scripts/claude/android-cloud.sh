@@ -125,8 +125,10 @@ einrichten() {
   fi
 }
 
+# Nur Meldungen, die sicher vom Netz kommen. "Could not resolve" allein passt
+# auch auf eine falsche Version (404), die beim nächsten Versuch genauso scheitert.
 netzfehler() {
-  grep -qE 'status code 429|Too Many Requests|Could not (GET|HEAD|download)|Could not resolve|MavenArtifactFetcher|Connection (reset|timed out)|Read timed out' "$1"
+  grep -qE 'status code (429|5[0-9][0-9])|Too Many Requests|Connection (reset|refused|timed out)|Read timed out|SocketTimeoutException|UnknownHostException|Remote host terminated' "$1"
 }
 
 gradle() {
