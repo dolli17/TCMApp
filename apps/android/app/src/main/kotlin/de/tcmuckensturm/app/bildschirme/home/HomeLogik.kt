@@ -93,8 +93,20 @@ object HomeLogik {
         return "von ${t.ownerName ?: ""}"
     }
 
+    /** Unter dem Titel: "Mittwoch, 18. November · TC Muckensturm" (Berliner Zeit). */
+    fun datumszeile(jetzt: Instant): String = "${Zeit.heuteLang(jetzt)} · TC Muckensturm"
+
+    /** Kopf und Marker des naechsten Termins: aus "Heute · in 4 Stunden" wird ("Heute", "in 4 Stunden"). */
+    fun terminKicker(t: MeineBuchung, jetzt: Instant): Pair<String, String?> {
+        val teile = Startseite.bookingKicker(t.startsAt, t.endsAt, jetzt).split(" · ")
+        return teile.first() to teile.drop(1).joinToString(" · ").ifEmpty { null }
+    }
+
+    /** "Platz 3 · mit Jonas Weber" */
+    fun terminOrt(t: MeineBuchung): String = "${t.courtName ?: ""} · ${mitText(t)}"
+
     fun terminLabel(t: MeineBuchung, jetzt: Instant): String =
-        "${Startseite.bookingKicker(t.startsAt, t.endsAt, jetzt)}, ${zeitSpanne(t)}, ${t.courtName ?: ""}, Details"
+        "Dein Termin: ${Startseite.bookingKicker(t.startsAt, t.endsAt, jetzt)}, ${zeitSpanne(t)}, ${terminOrt(t)}"
 
     fun jetztFreiKarten(d: FreiDaten, jetzt: Instant): List<FreiKarte> {
         val auf = Zeit.timeToMinutes(d.einstellungen?.openingTime ?: "08:00")
@@ -124,11 +136,11 @@ object HomeLogik {
     /** Unter dem naechsten Termin: "und 1 weiterer Termin", "und 2 weitere Termine". */
     fun weitereTermine(n: Int): String = "und $n ${if (n == 1) "weiterer Termin" else "weitere Termine"}"
 
-    /** Zaehler rechts neben "Jetzt frei": "1 Platz", "3 Plätze"; ohne freie Plaetze oder bei Fehler null. */
-    fun freiZaehler(frei: Abschnitt<FreiDaten>, jetzt: Instant): String? {
-        val n = frei.wert?.let { jetztFreiKarten(it, jetzt).size } ?: 0
-        return if (n == 0) null else "$n ${if (n == 1) "Platz" else "Plätze"}"
-    }
+    /** Zaehler neben "Jetzt frei": "1 Platz", "3 Plätze" */
+    fun freiZaehler(n: Int): String = "$n ${if (n == 1) "Platz" else "Plätze"}"
+
+    /** Hoechstens drei Zeilen unter "Jetzt frei"; der Rest steht in der Belegung. */
+    const val FREI_ZEILEN = 3
 
     /** "Heute, 17:00", "Morgen, 10:00", "Mi, 18:30" */
     fun offenesSpielWann(o: OffenesSpiel, jetzt: Instant): String {
@@ -139,9 +151,16 @@ object HomeLogik {
     /** Hoechstens drei offene Spiele. */
     fun offeneSpiele(liste: List<OffenesSpiel>): List<OffenesSpiel> = liste.take(3)
 
-    fun offenesSpielTitel(o: OffenesSpiel): String = "${o.typeName ?: ""} · sucht ${o.frei ?: 0}"
+    /** "Doppel · Platz 2 · Erika Muster"; beim eigenen Spiel "… · dein Spiel". */
+    fun offenesSpielZeile(o: OffenesSpiel, eigenes: Boolean = false): String {
+        val name = o.ownerName.orEmpty().trim()
+        val wer = if (eigenes) "dein Spiel" else name.ifEmpty { "Jemand" }
+        return listOfNotNull(o.typeName?.takeIf { it.isNotEmpty() }, "${o.courtName ?: ""} · $wer").joinToString(" · ")
+    }
 
-    fun offenesSpielZeile(o: OffenesSpiel): String = "${o.courtName ?: ""} · ${o.ownerName ?: ""}"
+    /** Die Buchungen, die man selbst angelegt hat (fuer "dein Spiel"). */
+    fun eigeneBuchungen(termine: List<MeineBuchung>): Set<String> =
+        termine.filter { it.binBucher == true }.map { it.bookingId }.toSet()
 
     /** An wen sich die Suche richtet: "LK 10–16 · Herren", "bis LK 16", "Damen"; ohne Einschraenkung null. */
     fun offenesSpielFilter(o: OffenesSpiel): String? = o.suchfilter.zusatz

@@ -112,7 +112,10 @@ class PlatzAttrappe(
         fehler?.let { throw Meldung(it) }
     }
 
-    override suspend fun plaetze() = PLAETZE.also { pruefe() }
+    /** Die Plaetze; mehr als vier, um das Wischen im Raster zu zeigen. */
+    var plaetze = PLAETZE
+
+    override suspend fun plaetze() = plaetze.also { pruefe() }
 
     override suspend fun tagesplan(tag: String): List<TagesBelegung> {
         pruefe()

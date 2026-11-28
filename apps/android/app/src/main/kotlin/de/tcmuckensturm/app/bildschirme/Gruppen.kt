@@ -163,10 +163,11 @@ fun GruppenZeile(
 
 /**
  * Kopf ueber einer Gruppe (GruppenKopf in iOS): klein, grau, in Versalien.
- * Rechts optional ein Verweis in blueInk ("Alle anzeigen").
+ * Rechts optional ein Verweis in blueInk ("Alle anzeigen") oder, ohne
+ * Verweis, ein Zusatz in muted ("3 Plätze").
  */
 @Composable
-fun GruppenKopf(titel: String, link: KopfLink? = null, modifier: Modifier = Modifier) {
+fun GruppenKopf(titel: String, link: KopfLink? = null, modifier: Modifier = Modifier, zusatz: String? = null) {
     val f = TcmTheme.farben
     Row(
         modifier
@@ -192,6 +193,8 @@ fun GruppenKopf(titel: String, link: KopfLink? = null, modifier: Modifier = Modi
                     .tippbar(link.label ?: link.text, aktion = link.aktion)
                     .padding(horizontal = 12.dp, vertical = 4.dp),
             )
+        } else if (zusatz != null) {
+            Text(zusatz, style = TcmSchrift.rolle(Schrift.Rolle.abschnittskopf), color = f.muted, maxLines = 1)
         }
     }
 }

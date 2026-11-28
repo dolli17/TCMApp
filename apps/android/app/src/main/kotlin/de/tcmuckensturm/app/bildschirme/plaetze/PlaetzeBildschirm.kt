@@ -1,11 +1,13 @@
 /*
- * Plaetze - der Belegungsplan (docs/design/stitch, Entwurf "plaetze-belegungsplan")
+ * Plaetze - der Belegungsplan im iOS-Stil (docs/design/ios-stil.md,
+ * Abschnitte 3 und 4; PlaetzeBildschirm.swift der iOS-App)
  *
- * Eine einzige Uebersicht: oben die Tagesleiste (der gewaehlte Tag in
- * kraeftigem Blau), darunter Legende und Raster - Plaetze als Spalten, die
- * Uhrzeit von oben nach unten. Eine freie Flaeche waehlt Platz und Beginn
- * aus; gebucht wird ueber die Leiste unten und das Blatt. Die fruehere zweite
- * Darstellung "Freie Zeiten" gibt es nicht mehr.
+ * Grosser Titel "Plätze" mit der Unterzeile "8 Plätze · 08 bis 21 Uhr",
+ * darunter das Segment "Belegung | Meine & offene Spiele". In der Belegung
+ * folgen Datumsleiste mit Kreisen, Kontingent, Legende und das Raster -
+ * Plaetze als Spalten, die Uhrzeit von oben nach unten. Eine freie Flaeche
+ * waehlt Platz und Beginn aus; gebucht wird ueber die Leiste unten und das
+ * Blatt. Die zweite Sicht zeigt Deine Termine und Offene Spiele (SpieleAnsicht).
  *
  * Ob gebucht werden kann, entscheidet canStartAt (Kern); durchgesetzt wird
  * es ausschliesslich in create_booking. Der Plan haelt sich ueber Realtime
@@ -20,6 +22,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -28,10 +31,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -70,18 +75,20 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
-import de.tcmuckensturm.app.bildschirme.Fehlerzeile
+import de.tcmuckensturm.app.bildschirme.FehlerGruppe
 import de.tcmuckensturm.app.bildschirme.Fehlerzustand
 import de.tcmuckensturm.app.bildschirme.GrosserKopf
 import de.tcmuckensturm.app.bildschirme.ImVordergrund
+import de.tcmuckensturm.app.bildschirme.Kapsel
 import de.tcmuckensturm.app.bildschirme.Knopf
 import de.tcmuckensturm.app.bildschirme.Knopfstufe
 import de.tcmuckensturm.app.bildschirme.Leise
+import de.tcmuckensturm.app.bildschirme.Segment
 import de.tcmuckensturm.app.bildschirme.nachrichten.Glocke
 import de.tcmuckensturm.app.bildschirme.randlos
 import de.tcmuckensturm.app.daten.AktiverPlatz
 import de.tcmuckensturm.app.daten.Platzdaten
-import de.tcmuckensturm.app.daten.name
+import de.tcmuckensturm.app.daten.Startdaten
 import de.tcmuckensturm.app.start.LocalSitzung
 import de.tcmuckensturm.app.theme.TcmSchrift
 import de.tcmuckensturm.app.theme.TcmTheme
@@ -96,7 +103,17 @@ import kotlinx.coroutines.delay
 fun PlaetzeBildschirm() {
     val client = LocalSitzung.current.client
     val m = viewModel { PlaetzeModell(quelle = Platzdaten(client)) }
-    PlaetzeInhalt(m, glocke = { Glocke() })
+    val spiele = viewModel { SpieleModell(SpieleDaten(Startdaten(client), Platzdaten(client))) }
+    PlaetzeInhalt(m, spiele, glocke = { Glocke() })
+}
+
+/** Die Spiele aus Startdaten (my_bookings, open_matches) und Platzdaten (join_booking). */
+private class SpieleDaten(private val start: Startdaten, private val plaetze: Platzdaten) : SpieleQuelle {
+    override suspend fun meineBuchungen() = start.meineBuchungen()
+
+    override suspend fun offeneSpiele() = start.offeneSpiele()
+
+    override suspend fun spieleMit(bookingId: String) = plaetze.spieleMit(bookingId)
 }
 
 /** Eine Snackbar mit Haken oder Warnung. */
@@ -107,18 +124,35 @@ private class HinweisSnackbar(val hinweis: Hinweis) : SnackbarVisuals {
     override val duration = SnackbarDuration.Short
 }
 
-/** Der Tab ohne eigene Datenquelle; `glocke` ist austauschbar fuer die Bildschirmfotos. */
+/**
+ * Der Tab ohne eigene Datenquelle; `glocke` ist austauschbar fuer die
+ * Bildschirmfotos. Ohne `spiele` zeigt das Segment nur die Belegung.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PlaetzeInhalt(m: PlaetzeModell, glocke: @Composable () -> Unit = {}) {
+fun PlaetzeInhalt(
+    m: PlaetzeModell,
+    spiele: SpieleModell? = null,
+    zustand: PlaetzeZustand = LocalPlaetzeZustand.current,
+    glocke: @Composable () -> Unit = {},
+) {
     val f = TcmTheme.farben
     val snackbar = remember { SnackbarHostState() }
+    val belegung = zustand.sicht == PlaetzeSicht.BELEGUNG || spiele == null
 
     // Erstes Laden und jeder Tageswechsel; der Kanal plan-<datum> wird je Tag neu aufgebaut.
     LaunchedEffect(m.datum) { m.laden(still = m.geladenFuer == m.datum) }
     if (m.live) {
         LaunchedEffect(m.datum) { m.beobachte(m.datum) }
-        ImVordergrund { m.imVordergrund() }
+        ImVordergrund {
+            m.imVordergrund()
+            spiele?.still()
+        }
+    }
+    // Die Spiele laden beim ersten Zeigen, danach still; nach dem Blatt ebenfalls.
+    if (spiele != null && !belegung) {
+        LaunchedEffect(Unit) { if (spiele.inhalt == null) spiele.laden() else spiele.still() }
+        LaunchedEffect(m.fenster == null) { if (m.fenster == null && spiele.inhalt != null) spiele.still() }
     }
     // Die Hervorhebung nach einer Aktion bleibt fuenf Sekunden.
     LaunchedEffect(m.markiert) {
@@ -131,48 +165,67 @@ fun PlaetzeInhalt(m: PlaetzeModell, glocke: @Composable () -> Unit = {}) {
         snackbar.showSnackbar(HinweisSnackbar(h))
         if (m.meldung == h) m.meldung = null
     }
+    LaunchedEffect(spiele?.meldung) {
+        val h = spiele?.meldung ?: return@LaunchedEffect
+        snackbar.showSnackbar(HinweisSnackbar(h))
+        if (spiele.meldung == h) spiele.meldung = null
+    }
 
     // Heute rollt der Plan einmal zur aktuellen Uhrzeit - morgens liegt sie sonst unter dem Rand.
     val rollen = rememberScrollState()
     var rasterOben by remember { mutableIntStateOf(-1) }
     var gerolltFuer by rememberSaveable { mutableStateOf<String?>(null) }
     val dichte = LocalDensity.current
-    LaunchedEffect(m.geladenFuer, rasterOben) {
+    val statusleiste = WindowInsets.statusBars.getTop(dichte)
+    LaunchedEffect(m.geladenFuer, rasterOben, belegung) {
         val tag = m.geladenFuer ?: return@LaunchedEffect
-        if (rasterOben < 0 || gerolltFuer == tag) return@LaunchedEffect
+        if (!belegung || rasterOben < 0 || gerolltFuer == tag) return@LaunchedEffect
         gerolltFuer = tag
         val jetzt = m.uhr()
         if (tag != Zeit.berlinDay(jetzt)) return@LaunchedEffect
         val minuten = Zeit.localMinutes(jetzt).coerceIn(m.oeffnung, m.schluss) - m.oeffnung
-        // 60 dp je Stunde (PlatzRaster); zwei Stunden davor bleiben sichtbar.
-        val ziel = with(dichte) { rasterOben + (minuten - 120).dp.roundToPx() }
+        // Eine Stunde vor jetzt bleibt sichtbar.
+        val ziel = rasterOben + with(dichte) { (RasterMass.px(minuten - 60) + RasterMass.kopf).roundToPx() } - statusleiste
         if (ziel > 0) rollen.scrollTo(ziel)
     }
 
     Box(Modifier.fillMaxSize().background(f.gruppenGrund)) {
-        PullToRefreshBox(isRefreshing = m.aktualisiert, onRefresh = m::vonHand, modifier = Modifier.fillMaxSize()) {
+        PullToRefreshBox(
+            isRefreshing = if (belegung) m.aktualisiert else spiele.aktualisiert,
+            onRefresh = { if (belegung) m.vonHand() else spiele.vonHand() },
+            modifier = Modifier.fillMaxSize(),
+        ) {
             Column(
                 Modifier
                     .fillMaxSize()
                     .verticalScroll(rollen)
                     .statusBarsPadding()
-                    .padding(horizontal = Abstand.rand)
-                    .padding(bottom = Abstand.abschnitt * 2 + if (m.auswahl != null) 72.dp else 0.dp),
+                    .padding(horizontal = Abstand.gruppenRand)
+                    .padding(bottom = Abstand.abschnitt * 2 + if (belegung && m.auswahl != null) 80.dp else 0.dp),
                 verticalArrangement = Arrangement.spacedBy(Abstand.m),
             ) {
-                Kopf(m, glocke)
-                Tagwahl(m)
-                m.ladeFehler?.let {
-                    if (m.geladenFuer == null) Fehlerzustand(it, m.aktualisiert, erneut = m::vonHand) else Fehlerzeile(it, laeuft = m.aktualisiert, erneut = m::vonHand)
+                GrosserKopf(
+                    "Plätze",
+                    unterzeile = if (m.geladenFuer != null) PlaetzeLogik.kopfzeile(m.plaetze.size, m.oeffnung, m.schluss) else null,
+                    glocke = glocke,
+                )
+                if (spiele != null) {
+                    Segment(
+                        PlaetzeSicht.entries.map { it to it.label },
+                        zustand.sicht,
+                        beschriftung = "Ansicht",
+                    ) { zustand.wechsle(it) }
                 }
-                if (m.laedt && m.geladenFuer != m.datum) {
-                    Box(Modifier.fillMaxWidth().padding(top = 40.dp), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(color = f.muted)
+                if (belegung) {
+                    Belegung(m, rollen, statusleiste) { rasterOben = it }
+                } else {
+                    Column {
+                        SpieleAbschnitte(
+                            spiele,
+                            offeneZuerst = zustand.offeneZuerst,
+                            zuBelegung = { zustand.wechsle(PlaetzeSicht.BELEGUNG) },
+                        ) { b -> m.oeffneBuchung(b.bookingId, b.startsAt) }
                     }
-                } else if (m.geladenFuer != null) {
-                    PlaetzeLogik.kontingentText(m.kontingent)?.let { Leise(it) }
-                    RasterLegende()
-                    Box(Modifier.onGloballyPositioned { rasterOben = it.positionInParent().y.roundToInt() }) { PlatzRaster(m) }
                 }
             }
         }
@@ -188,7 +241,7 @@ fun PlaetzeInhalt(m: PlaetzeModell, glocke: @Composable () -> Unit = {}) {
             val a = m.auswahl
             val p = a?.let { m.platz(it.courtId) }
             AnimatedVisibility(
-                a != null && p != null && m.fenster == null,
+                belegung && a != null && p != null && m.fenster == null,
                 enter = slideInVertically { it } + fadeIn(),
                 exit = slideOutVertically { it } + fadeOut(),
             ) {
@@ -200,25 +253,48 @@ fun PlaetzeInhalt(m: PlaetzeModell, glocke: @Composable () -> Unit = {}) {
     m.fenster?.let { Buchungsblatt(m, it) }
 }
 
-// ---- Kopf und Datumszeile ---------------------------------------------------------------
-
-/** Der Kopf wie auf allen Tabs; darunter der gewaehlte Tag als Zeile ("Heute, 28.09."). */
+/** Die Sicht Belegung: Datumsleiste, Kontingent, Legende und Raster mit stehendem Kopf. */
 @Composable
-private fun Kopf(m: PlaetzeModell, glocke: @Composable () -> Unit) {
-    Column {
-        GrosserKopf("Plätze", name = m.ich?.name, glocke = glocke)
-        Leise(PlaetzeLogik.tageszeile(m.datum, m.heute), Modifier.padding(top = 0.dp))
+private fun Belegung(m: PlaetzeModell, rollen: ScrollState, statusleiste: Int, rasterOben: (Int) -> Unit) {
+    val f = TcmTheme.farben
+    var oben by remember { mutableIntStateOf(-1) }
+    Tagesleiste(m)
+    m.ladeFehler?.let {
+        if (m.geladenFuer == null) {
+            Fehlerzustand(it, m.aktualisiert, erneut = m::vonHand)
+        } else {
+            FehlerGruppe(it, laeuft = m.aktualisiert, erneut = m::vonHand)
+        }
+    }
+    if (m.laedt && m.geladenFuer != m.datum) {
+        Box(Modifier.fillMaxWidth().padding(top = 40.dp), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator(color = f.muted)
+        }
+    } else if (m.geladenFuer != null) {
+        PlaetzeLogik.kontingentText(m.kontingent)?.let { Leise(it) }
+        RasterLegende()
+        Box(
+            Modifier.onGloballyPositioned {
+                oben = it.positionInParent().y.roundToInt()
+                rasterOben(oben)
+            },
+        ) {
+            // Der Kopf bleibt unter der Statusleiste stehen, solange das Raster im Bild ist.
+            PlatzRaster(m) { if (oben < 0) 0f else (rollen.value + statusleiste - oben).toFloat() }
+        }
     }
 }
 
-/** Die Tagesleiste: die buchbaren Tage als runde Kacheln - nur so viele, wie lead_days erlaubt. */
+// ---- Datumsleiste -------------------------------------------------------------------------
+
+/** Die buchbaren Tage als Kreise - nur so viele, wie lead_days erlaubt. Der gewaehlte Tag ist blau. */
 @Composable
-private fun Tagwahl(m: PlaetzeModell) {
+private fun Tagesleiste(m: PlaetzeModell) {
     LazyRow(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        contentPadding = PaddingValues(horizontal = Abstand.rand),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        contentPadding = PaddingValues(horizontal = Abstand.gruppenRand),
         modifier = Modifier
-            .randlos()
+            .randlos(Abstand.gruppenRand)
             .semantics { contentDescription = "Tag wählen" },
     ) {
         items(m.tage) { t ->
@@ -233,7 +309,8 @@ private fun Tagwahl(m: PlaetzeModell) {
 @Composable
 private fun BuchenLeiste(platz: AktiverPlatz, auswahl: Auswahl, dauer: Int, aktion: () -> Unit) {
     val f = TcmTheme.farben
-    val form = RoundedCornerShape(Radius.karteGross)
+    // Kapsel mit Schatten wie BuchenLeiste in iOS.
+    val form = Kapsel
     val schatten = TcmTheme.schatten.schwebend
     Row(
         Modifier
@@ -241,7 +318,7 @@ private fun BuchenLeiste(platz: AktiverPlatz, auswahl: Auswahl, dauer: Int, akti
             .heightIn(min = 68.dp)
             .shadow(schatten.elevation, form, ambientColor = schatten.farbe, spotColor = schatten.farbe)
             .background(f.surf, form)
-            .border(1.dp, f.line, form)
+            .border(1.dp, f.line2, form)
             .padding(start = 22.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),

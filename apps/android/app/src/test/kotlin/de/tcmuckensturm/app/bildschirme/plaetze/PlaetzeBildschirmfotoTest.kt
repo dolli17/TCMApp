@@ -24,11 +24,15 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
+import de.tcmuckensturm.app.bildschirme.home.Beispiele
 import de.tcmuckensturm.app.bildschirme.nachrichten.GlockeKnopf
+import de.tcmuckensturm.app.daten.AktiverPlatz
 import de.tcmuckensturm.app.theme.TcmTheme
 import de.tcmuckensturm.app.ui.tokens.Radius
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -88,7 +92,7 @@ class PlaetzeBildschirmfotoTest {
     }
 
     @Composable
-    private fun Plan(m: PlaetzeModell) = PlaetzeInhalt(m, glocke = { GlockeKnopf(2) {} })
+    private fun Plan(m: PlaetzeModell) = PlaetzeInhalt(m, spiele = spiele(), zustand = PlaetzeZustand(), glocke = { GlockeKnopf(2) {} })
 
     @Test
     @Config(qualifiers = "w412dp-h1300dp-xxhdpi")
@@ -106,6 +110,58 @@ class PlaetzeBildschirmfotoTest {
     @Test
     @Config(qualifiers = "w412dp-h1600dp-xxhdpi", fontScale = 2f)
     fun rasterSchrift200() = modell().let { m -> foto("plaetze-schrift-200", dunkel = false) { Plan(m) } }
+
+    /** Zehn Plaetze am schmalen Telefon: Spalten 34 breit, man wischt waagerecht; die Zeitspalte bleibt. */
+    @Test
+    @Config(qualifiers = "w360dp-h915dp-xxhdpi")
+    fun rasterWischen() {
+        val q = PlatzAttrappe().also { a -> a.plaetze = (1..10).map { AktiverPlatz("p$it", "Platz $it", "P$it", it) } }
+        val m = PlaetzeModell(quelle = q, uhr = { PlatzAttrappe.JETZT }, live = false).also { runBlocking { it.laden() } }
+        foto("plaetze-raster-wischen", dunkel = false) { Plan(m) }
+    }
+
+    // ---- Meine & offene Spiele ------------------------------------------------------------------
+
+    private fun spiele(): SpieleModell = SpieleModell(SpieleAttrappe(), uhr = { Beispiele.jetzt }).also { runBlocking { it.laden() } }
+
+    @Composable
+    private fun Spiele(s: SpieleModell, offeneZuerst: Boolean = false) = PlaetzeInhalt(
+        modell(),
+        spiele = s,
+        zustand = PlaetzeZustand().also { z -> z.oeffne(PlaetzeZiel.Spiele(offeneZuerst)) },
+        glocke = { GlockeKnopf(2) {} },
+    )
+
+    @Test
+    @Config(qualifiers = "w412dp-h1300dp-xxhdpi")
+    fun spieleHell() = spiele().let { s -> foto("plaetze-spiele-hell", dunkel = false) { Spiele(s) } }
+
+    @Test
+    @Config(qualifiers = "w412dp-h1300dp-xxhdpi")
+    fun spieleDunkel() = spiele().let { s -> foto("plaetze-spiele-dunkel", dunkel = true) { Spiele(s) } }
+
+    /** Ueber "Mitspielen" von Home: die offenen Spiele oben (U75). */
+    @Test
+    fun spieleOffeneZuerst() {
+        val s = spiele()
+        compose.setContent { TcmTheme(dunkel = false) { Spiele(s, offeneZuerst = true) } }
+        compose.waitForIdle()
+        val offen = compose.onNodeWithText("OFFENE SPIELE").fetchSemanticsNode().positionInRoot.y
+        val meine = compose.onNodeWithText("DEINE TERMINE").fetchSemanticsNode().positionInRoot.y
+        assertTrue(offen < meine)
+    }
+
+    /** "Mitspielen" ruft join_booking; danach steht die Rueckmeldung im Modell. */
+    @Test
+    fun spieleMitspielen() {
+        val q = SpieleAttrappe()
+        val s = SpieleModell(q, uhr = { Beispiele.jetzt }).also { runBlocking { it.laden() } }
+        compose.setContent { TcmTheme(dunkel = false) { Spiele(s) } }
+        compose.waitForIdle()
+        compose.onNode(hasContentDescription("Mitspielen: Doppel", substring = true)).performScrollTo().performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("o1"), q.beigetreten)
+    }
 
     /** Eine freie Flaeche antippen waehlt aus; das eigene Spiel oeffnet das Blatt. */
     @Test

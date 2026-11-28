@@ -42,6 +42,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -67,6 +68,10 @@ import de.tcmuckensturm.app.bildschirme.home.homeGraph
 import de.tcmuckensturm.app.bildschirme.konto.KontoMannschaft
 import de.tcmuckensturm.app.bildschirme.konto.LocalZuMannschaft
 import de.tcmuckensturm.app.bildschirme.konto.kontoGraph
+import de.tcmuckensturm.app.bildschirme.plaetze.LocalPlaetzeZustand
+import de.tcmuckensturm.app.bildschirme.plaetze.LocalZuPlaetze
+import de.tcmuckensturm.app.bildschirme.plaetze.PlaetzeZiel
+import de.tcmuckensturm.app.bildschirme.plaetze.PlaetzeZustand
 import de.tcmuckensturm.app.bildschirme.plaetze.plaetzeGraph
 import de.tcmuckensturm.app.bildschirme.verein.VereinGraph
 import de.tcmuckensturm.app.bildschirme.verein.VereinTab
@@ -158,7 +163,18 @@ fun HauptTabsInhalt(
             zuTab(HauptTab.KONTO)
             nav.navigate(KontoMannschaft) { launchSingleTop = true }
         }
-        CompositionLocalProvider(LocalZuTab provides zuTab, LocalZuMannschaft provides zuMannschaft) {
+        // Die Sicht der Plaetze (Belegung | Spiele) lebt hier, damit Home gezielt hinfuehrt.
+        val plaetze = remember { PlaetzeZustand() }
+        val zuPlaetze: (PlaetzeZiel) -> Unit = { z ->
+            plaetze.oeffne(z)
+            zuTab(HauptTab.PLAETZE)
+        }
+        CompositionLocalProvider(
+            LocalZuTab provides zuTab,
+            LocalZuMannschaft provides zuMannschaft,
+            LocalPlaetzeZustand provides plaetze,
+            LocalZuPlaetze provides zuPlaetze,
+        ) {
             // Korb und Reiter des Vereins ueberleben Tab-Wechsel; die Erinnerung an den Korb kommt von hier.
             val vereinOffen = ziel?.hierarchy?.any { it.hasRoute(VereinGraph::class) } == true
             VereinTab(nav, vereinOffen, zuTab) {
