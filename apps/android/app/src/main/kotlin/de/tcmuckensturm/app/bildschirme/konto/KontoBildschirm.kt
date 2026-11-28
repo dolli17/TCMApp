@@ -1,8 +1,11 @@
 /*
  * Konto (apps/mobile/app/(tabs)/konto.tsx, Bildschirme/Konto/KontoBildschirm.swift)
  *
- * Oben wer man ist, darunter was offen ist und der Arbeitsdienst. Die
- * Einstellungen stehen als gruppierte Liste; Meine Daten, Notfallkontakt,
+ * Im iOS-Stil (docs/design/ios-stil.md, Abschnitt 4): oben die Profilzeile
+ * (fuehrt zu "Persönlich" und "Einstellungen", KontoSeite.PROFIL), darunter
+ * die Abrechnung als eine Zeile (fuehrt zu den Posten, KontoSeite.ABRECHNUNG),
+ * der Arbeitsdienst mit Balken (fuehrt in den Reiter im Verein), Datenschutz,
+ * Impressum, Abmelden und abgesetzt die Kuendigung. Meine Daten, Notfallkontakt,
  * Tennis, Einwilligungen, Mandat, Passwort und die Kuendigung oeffnen je ein Bottom
  * Sheet (KontoBlaetter.kt), statt als lange Formulare die Seite zu fuellen.
  *
@@ -17,17 +20,12 @@
 package de.tcmuckensturm.app.bildschirme.konto
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -36,13 +34,15 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Phone
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -58,29 +58,45 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import de.tcmuckensturm.app.bildschirme.Erneut
+import de.tcmuckensturm.app.bildschirme.FehlerGruppe
 import de.tcmuckensturm.app.bildschirme.Fehlerzeile
+import de.tcmuckensturm.app.bildschirme.GedeckelteSchrift
 import de.tcmuckensturm.app.bildschirme.GrosserKopf
+import de.tcmuckensturm.app.bildschirme.Gruppe
+import de.tcmuckensturm.app.bildschirme.GruppenFuss
+import de.tcmuckensturm.app.bildschirme.GruppenKopf
+import de.tcmuckensturm.app.bildschirme.GruppenTrenner
+import de.tcmuckensturm.app.bildschirme.GruppenZeile
 import de.tcmuckensturm.app.bildschirme.Hinweis
-import de.tcmuckensturm.app.bildschirme.Kicker
-import de.tcmuckensturm.app.bildschirme.Leise
+import de.tcmuckensturm.app.bildschirme.IconKachel
+import de.tcmuckensturm.app.bildschirme.Segment
+import de.tcmuckensturm.app.bildschirme.UnterseitenKopf
+import de.tcmuckensturm.app.bildschirme.ZeilenPfeil
 import de.tcmuckensturm.app.bildschirme.home.Abschnitt
-import de.tcmuckensturm.app.bildschirme.karte
-import de.tcmuckensturm.app.bildschirme.leise
 import de.tcmuckensturm.app.bildschirme.nachrichten.Glocke
+import de.tcmuckensturm.app.bildschirme.tippbar
+import de.tcmuckensturm.app.bildschirme.verein.DienstBalken
+import de.tcmuckensturm.app.bildschirme.verein.Ladekreis
 import de.tcmuckensturm.app.daten.Arbeitsdienst
 import de.tcmuckensturm.app.daten.EigenesGetraenk
 import de.tcmuckensturm.app.daten.Forderung
@@ -89,7 +105,6 @@ import de.tcmuckensturm.app.daten.Kontodaten
 import de.tcmuckensturm.app.daten.Mannschaftsdaten
 import de.tcmuckensturm.app.daten.MeinProfil
 import de.tcmuckensturm.app.daten.Startdaten
-import de.tcmuckensturm.app.navigation.LocalZuTab
 import de.tcmuckensturm.app.push.PushSchalter
 import de.tcmuckensturm.app.push.PushSchalterAnsicht
 import de.tcmuckensturm.app.start.LocalSitzung
@@ -98,6 +113,7 @@ import de.tcmuckensturm.app.theme.ErscheinungsbildSpeicher
 import de.tcmuckensturm.app.theme.TcmSchrift
 import de.tcmuckensturm.app.theme.TcmTheme
 import de.tcmuckensturm.app.ui.tokens.Abstand
+import de.tcmuckensturm.app.ui.tokens.Groesse
 import de.tcmuckensturm.app.ui.tokens.Schrift
 import de.tcmuckensturm.kern.Geld
 import de.tcmuckensturm.kern.Kontoloeschung
@@ -173,16 +189,37 @@ class KontoModell(
 
 // ---- Bildschirm -------------------------------------------------------------
 
+/**
+ * Welche Seite des Kontos gezeigt wird. Alle drei teilen sich das KontoModell
+ * am Eintrag KontoStart (KontoGraph); Blaetter und Meldungen gehoeren der
+ * Seite, auf der sie aufgehen.
+ */
+enum class KontoSeite { START, PROFIL, ABRECHNUNG }
+
+/** Die Spruenge zwischen den Seiten des Kontos. */
+class KontoWege(
+    val zuMannschaft: () -> Unit = {},
+    val zuProfil: () -> Unit = {},
+    val zuAbrechnung: () -> Unit = {},
+    val zuArbeitsdienst: () -> Unit = {},
+    val zurueck: () -> Unit = {},
+)
+
 @Composable
-fun KontoBildschirm(zuMannschaft: () -> Unit = {}) {
+fun KontoBildschirm(
+    seite: KontoSeite = KontoSeite.START,
+    wege: KontoWege = KontoWege(),
+    /** Wo das Modell haengt; die Unterseiten nehmen das von KontoStart. */
+    modellOwner: ViewModelStoreOwner? = null,
+) {
     val sitzung = LocalSitzung.current
     val context = LocalContext.current
     val links = LocalUriHandler.current
-    val zuTab = LocalZuTab.current
     val scope = rememberCoroutineScope()
     val kontodaten = remember(sitzung) { Kontodaten(sitzung.client) }
     val mannschaftsdaten = remember(sitzung) { Mannschaftsdaten(sitzung.client) }
-    val modell = viewModel { KontoModell(kontodaten, Startdaten(sitzung.client), mannschaftsdaten) }
+    val init: () -> KontoModell = { KontoModell(kontodaten, Startdaten(sitzung.client), mannschaftsdaten) }
+    val modell = if (modellOwner == null) viewModel { init() } else viewModel(modellOwner) { init() }
     val zustand by modell.zustand.collectAsStateWithLifecycle()
     val speicher = remember { ErscheinungsbildSpeicher.fuer(context) }
     val erscheinungsbild by speicher.wahl.collectAsStateWithLifecycle(Erscheinungsbild.SYSTEM)
@@ -191,7 +228,8 @@ fun KontoBildschirm(zuMannschaft: () -> Unit = {}) {
     var abmeldenFragen by rememberSaveable { mutableStateOf(false) }
     val aktionen = remember(sitzung) { SitzungsAktionen(kontodaten, sitzung, mannschaftsdaten) }
 
-    LaunchedEffect(Unit) { modell.erscheinen() }
+    // Zurueck auf den Tab, etwa nach einem Getraenk: die Forderungen stimmen sonst nicht mehr (B19).
+    LaunchedEffect(Unit) { if (seite == KontoSeite.START) modell.erscheinen() }
 
     Box(Modifier.fillMaxSize()) {
         PullToRefreshBox(
@@ -205,13 +243,14 @@ fun KontoBildschirm(zuMannschaft: () -> Unit = {}) {
                 datenschutz = sitzung.umgebung.webLink("/datenschutz"),
                 impressum = sitzung.umgebung.webLink("/impressum"),
                 oeffnen = { blatt = it },
-                zuMannschaft = zuMannschaft,
                 erneut = { modell.laden(KontoModell.Art.NACHLADEN) },
                 erscheinungsbildWaehlen = { neu -> scope.launch { speicher.setzen(neu) } },
                 link = { links.openUri(it) },
                 abmelden = { abmeldenFragen = true },
                 glocke = { Glocke() },
                 push = { PushSchalter(symbol = true) },
+                seite = seite,
+                wege = wege,
             )
         }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(Abstand.rand))
@@ -268,99 +307,153 @@ fun KontoAnsicht(
     /** "Mitteilungen aufs Handy"; im Betrieb PushSchalter, in den Screenshot-Tests ohne Geraet. */
     push: @Composable () -> Unit = { PushSchalterAnsicht(an = false, symbol = true) },
     jetzt: Instant = Instant.now(),
-    /** Der Bildschirm Mannschaft (KontoMannschaft). */
-    zuMannschaft: () -> Unit = {},
+    seite: KontoSeite = KontoSeite.START,
+    wege: KontoWege = KontoWege(),
 ) {
     val f = TcmTheme.farben
+    val d = zustand.inhalt
     Column(
         Modifier
             .fillMaxSize()
             .background(f.gruppenGrund)
             .verticalScroll(rememberScrollState())
             .statusBarsPadding()
-            .padding(start = Abstand.rand, end = Abstand.rand, bottom = Abstand.abschnitt * 2),
-        verticalArrangement = Arrangement.spacedBy(Abstand.m),
+            .padding(bottom = Abstand.abschnitt * 2),
     ) {
-        // Der Kopf wie auf allen Tabs (Entwurf "konto"); darunter steht, wer man ist.
-        GrosserKopf("Konto", glocke = glocke)
-        val d = zustand.inhalt
-        if (d == null) {
-            Box(Modifier.fillMaxWidth().padding(top = 40.dp), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(color = f.muted)
-            }
-            return@Column
+        when (seite) {
+            KontoSeite.START -> Box(Modifier.padding(horizontal = Abstand.gruppenRand)) { GrosserKopf("Konto", glocke = glocke) }
+            KontoSeite.PROFIL -> UnterseitenKopf(KontoLogik.profilTitel(d?.profil?.wert), wege.zurueck)
+            KontoSeite.ABRECHNUNG -> UnterseitenKopf("Abrechnung", wege.zurueck)
         }
-        val nochmal = Erneut(zustand.aktualisiert, erneut)
-        Profilkopf(d.profil, nochmal)
-        Abrechnung(d.forderungen, d.getraenke, nochmal, jetzt)
-        ArbeitsdienstKarte(d.dienst, nochmal)
-        Einstellungen(d, erscheinungsbild, oeffnen, zuMannschaft, erscheinungsbildWaehlen, push)
-        KontoGruppe(Modifier.padding(top = Abstand.s)) {
-            // Datenschutz und Impressum liegen im Web; ohne Basisadresse (lokal) fehlen die Zeilen.
-            if (datenschutz != null && impressum != null) {
-                KontoVerweis("Datenschutz") { link(datenschutz) }
-                KontoLinie()
-                KontoVerweis("Impressum") { link(impressum) }
-                KontoLinie()
+        Column(Modifier.padding(horizontal = Abstand.gruppenRand)) {
+            if (d == null) {
+                Ladekreis()
+                return@Column
             }
-            KontoVerweis("Abmelden", rot = true, aktion = abmelden)
-        }
-        // Abgesetzt, damit niemand sie beim Abmelden streift (U44).
-        KontoGruppe(Modifier.padding(top = Abstand.abschnitt - Abstand.m)) {
-            KontoVerweis(Kontoloeschung.TITEL, pfeil = true) { oeffnen(KontoBlatt.LOESCHEN) }
+            val nochmal = Erneut(zustand.aktualisiert, erneut)
+            when (seite) {
+                KontoSeite.START -> {
+                    Profilzeile(d.profil, nochmal, wege.zuProfil)
+                    AbrechnungKurz(d.forderungen, d.getraenke, nochmal, wege.zuAbrechnung)
+                    ArbeitsdienstZeile(d.dienst, nochmal, wege.zuArbeitsdienst)
+                    // Datenschutz und Impressum liegen im Web; ohne Basisadresse (lokal) fehlen die Zeilen.
+                    if (datenschutz != null && impressum != null) {
+                        Gruppe(Modifier.padding(top = Abstand.gruppe)) {
+                            RechtZeile("Datenschutz", Icons.Outlined.Lock, erste = true) { link(datenschutz) }
+                            RechtZeile("Impressum", Icons.Outlined.Info, erste = false) { link(impressum) }
+                        }
+                    }
+                    Gruppe(Modifier.padding(top = Abstand.gruppe)) {
+                        GruppenZeile("Abmelden", titelFarbe = f.redInk, erste = true, pfeil = false, aktion = abmelden)
+                    }
+                    // Abgesetzt, damit niemand sie beim Abmelden streift (U44).
+                    Gruppe(Modifier.padding(top = Abstand.abschnitt + Abstand.gruppe)) {
+                        GruppenZeile(Kontoloeschung.TITEL, titelFarbe = f.redInk, erste = true) { oeffnen(KontoBlatt.LOESCHEN) }
+                    }
+                }
+                KontoSeite.PROFIL -> {
+                    Persoenlich(d, oeffnen, wege.zuMannschaft)
+                    Einstellungen(d, erscheinungsbild, oeffnen, erscheinungsbildWaehlen, push)
+                }
+                KontoSeite.ABRECHNUNG -> Abrechnung(d.forderungen, d.getraenke, nochmal, jetzt)
+            }
         }
     }
 }
 
-// ---- Profilkopf -------------------------------------------------------------
+// ---- Profilzeile ------------------------------------------------------------
 
+/** Wer man ist, wie die Apple-ID-Zeile oben in den Einstellungen; ein Tippen oeffnet Persoenliches und Einstellungen. */
 @Composable
-private fun Profilkopf(profil: Abschnitt<MeinProfil?>, erneut: Erneut) {
+private fun Profilzeile(profil: Abschnitt<MeinProfil?>, erneut: Erneut, aktion: () -> Unit) {
     val f = TcmTheme.farben
     val p = profil.wert
     val vorname = p?.firstName ?: ""
     val nachname = p?.lastName ?: ""
-    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(
-            Modifier.size(88.dp).background(f.blueSoft, CircleShape).border(1.dp, f.blue.copy(alpha = 0.22f), CircleShape).clearAndSetSemantics {},
-            contentAlignment = Alignment.Center,
+    val marken = KontoLogik.markenZeile(p)
+    Gruppe(Modifier.padding(top = Abstand.s)) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .tippbar(listOfNotNull("$vorname $nachname", marken, "Öffnet Persönliches und Einstellungen").joinToString(", "), aktion = aktion)
+                .padding(start = Abstand.gruppenRand, end = 8.dp, top = 12.dp, bottom = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Text(
-                Initialen.von(vorname, nachname),
-                style = TcmSchrift.display(Schrift.gewichtFett, 30.sp),
-                color = f.blueInk,
-            )
-        }
-        Text(
-            "$vorname $nachname",
-            style = TcmSchrift.display(Schrift.gewichtFett, 28.sp),
-            color = f.ink,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.padding(top = 14.dp).semantics { heading() },
-        )
-        val marken = KontoLogik.marken(p)
-        if (marken.isNotEmpty()) {
-            FlowRow(
-                Modifier.padding(top = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+            Box(
+                Modifier
+                    .size(60.dp)
+                    .background(Brush.verticalGradient(listOf(f.blue.copy(alpha = 0.75f), f.blue)), CircleShape),
+                contentAlignment = Alignment.Center,
             ) {
-                for (m in marken) KontoMarke(m)
+                GedeckelteSchrift {
+                    Text(
+                        Initialen.von(vorname, nachname),
+                        style = TcmSchrift.rolle(Schrift.Rolle.summe).copy(fontWeight = Schrift.gewichtHalbfett),
+                        color = f.onBrand,
+                    )
+                }
             }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(
+                    "$vorname $nachname",
+                    style = TcmSchrift.rolle(Schrift.Rolle.wichtigeZeile).copy(fontSize = 20.sp),
+                    color = f.ink,
+                    modifier = Modifier.semantics { heading() },
+                )
+                if (marken != null) Text(marken, style = TcmSchrift.rolle(Schrift.Rolle.nebentext), color = f.muted)
+            }
+            ZeilenPfeil()
         }
         profil.fehler?.let {
-            Spacer(Modifier.height(10.dp))
-            Fehlerzeile(it, erneut.laeuft, erneut.aktion)
+            GruppenTrenner()
+            Box(Modifier.padding(Abstand.s)) { Fehlerzeile(it, erneut.laeuft, erneut.aktion) }
         }
     }
 }
 
 // ---- Abrechnung -------------------------------------------------------------
 
+/** Im Konto nur der Stand: was zusammen offen ist; ein Tippen zeigt die Posten (KontoSeite.ABRECHNUNG). */
+@Composable
+private fun AbrechnungKurz(
+    forderungen: Abschnitt<List<Forderung>>,
+    getraenke: Abschnitt<List<EigenesGetraenk>>,
+    erneut: Erneut,
+    aktion: () -> Unit,
+) {
+    val f = TcmTheme.farben
+    val fehler = forderungen.fehler ?: getraenke.fehler
+    val offen = KontoLogik.offen(forderungen.wert.orEmpty())
+    val zurueck = offen.count { it.status == "returned" }
+    val laufend = Startseite.sumOpenDrinks(getraenke.wert.orEmpty())
+    val summe = KontoLogik.summe(offen, laufend)
+    val posten = KontoLogik.posten(offen, laufend)
+    GruppenKopf("Abrechnung")
+    if (fehler != null) FehlerGruppe(fehler, erneut.laeuft, erneut.aktion)
+    KontoLogik.zurueckText(zurueck)?.let { Box(Modifier.padding(top = Abstand.s)) { Hinweis(it) } }
+    // Nach einem Ladefehler waere "Nichts offen" falsch beruhigend.
+    if (fehler != null && posten == 0) return
+    val (titel, unter) = KontoLogik.abrechnungKurz(posten)
+    Gruppe(if (fehler != null || zurueck > 0) Modifier.padding(top = Abstand.s) else Modifier) {
+        GruppenZeile(
+            titel,
+            unterzeile = unter,
+            symbol = EuroSymbol,
+            symbolFarbe = if (zurueck > 0) f.red else f.blue,
+            erste = true,
+            rechts = {
+                Text(Geld.formatCents(summe), style = TcmSchrift.rolle(Schrift.Rolle.wichtigeZeile).copy(fontFeatureSettings = "tnum"), color = f.ink)
+            },
+            aktion = aktion,
+        )
+    }
+}
+
 /**
- * "Abrechnung" statt "Offene Forderungen" wie im Web: der laufende
- * Getraenkemonat steht hier als Normalfall ("läuft noch") und ist keine
- * Schuld (U76).
+ * Die Posten im Einzelnen. "Abrechnung" statt "Offene Forderungen" wie im
+ * Web: der laufende Getraenkemonat steht hier als Normalfall ("läuft noch")
+ * und ist keine Schuld (U76).
  */
 @Composable
 private fun Abrechnung(
@@ -377,175 +470,232 @@ private fun Abrechnung(
     val laufend = Startseite.sumOpenDrinks(getraenke.wert.orEmpty())
     val summe = KontoLogik.summe(offen, laufend)
 
-    KontoAbschnitt("Abrechnung")
-    if (fehler != null) Fehlerzeile(fehler, erneut.laeuft, erneut.aktion)
-    KontoLogik.zurueckText(zurueck)?.let { Hinweis(it) }
+    GruppenKopf("Abrechnung")
+    if (fehler != null) FehlerGruppe(fehler, erneut.laeuft, erneut.aktion)
+    KontoLogik.zurueckText(zurueck)?.let { Box(Modifier.padding(top = Abstand.s)) { Hinweis(it) } }
     // Nach einem Ladefehler waere "Nichts offen" falsch beruhigend.
     if (fehler != null && offen.isEmpty() && laufend == 0) return
-    KontoGruppe {
+    Gruppe(if (fehler != null || zurueck > 0) Modifier.padding(top = Abstand.s) else Modifier) {
         offen.forEachIndexed { i, forderung ->
-            if (i > 0) KontoLinie()
             AbrechnungsZeile(
                 titel = KontoLogik.forderungTitel(forderung),
                 beschreibung = forderung.description,
                 marke = KontoLogik.statusmarke(forderung.status ?: "", forderung.dueDate),
                 betrag = forderung.amountCents ?: 0,
+                erste = i == 0,
             )
         }
         if (laufend > 0) {
-            if (offen.isNotEmpty()) KontoLinie()
             AbrechnungsZeile(
                 titel = KontoLogik.getraenkeTitel(jetzt),
                 beschreibung = null,
                 marke = KontoLogik.statusmarke("laufend", null),
                 betrag = laufend,
+                erste = offen.isEmpty(),
             )
         }
         if (offen.isEmpty() && laufend == 0) {
-            Leise("Nichts offen.", Modifier.heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 17.dp))
+            GruppenZeile("Nichts offen.", titelFarbe = f.muted, erste = true)
         } else {
+            GruppenTrenner()
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .background(f.surf2)
-                    .padding(vertical = 14.dp, horizontal = 16.dp)
+                    .heightIn(min = Groesse.zeile)
+                    .padding(horizontal = Abstand.gruppenRand, vertical = 10.dp)
                     .semantics(mergeDescendants = true) {},
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("Zusammen", style = TcmSchrift.display(Schrift.gewichtHalbfett, 14.sp), color = f.ink2, modifier = Modifier.weight(1f))
-                Betrag(Geld.formatCents(summe), groesse = 21f)
+                Text("Zusammen", style = TcmSchrift.rolle(Schrift.Rolle.wichtigeZeile), color = f.ink, modifier = Modifier.weight(1f))
+                Text(Geld.formatCents(summe), style = TcmSchrift.rolle(Schrift.Rolle.wichtigeZeile).copy(fontFeatureSettings = "tnum"), color = f.ink)
             }
         }
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun AbrechnungsZeile(titel: String, beschreibung: String?, marke: Statusmarke, betrag: Int) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .heightIn(min = 64.dp)
-            .padding(vertical = 12.dp, horizontal = 16.dp)
-            .semantics(mergeDescendants = true) {},
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Column(Modifier.weight(1f)) {
-            // Der Stand steht als Marke gleich hinter dem Titel.
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-                itemVerticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(titel, style = TcmSchrift.display(Schrift.gewichtMittel, 16.sp), color = TcmTheme.farben.ink, maxLines = 1)
-                StatusmarkeAnsicht(marke)
+private fun AbrechnungsZeile(titel: String, beschreibung: String?, marke: Statusmarke, betrag: Int, erste: Boolean) {
+    val f = TcmTheme.farben
+    Column(Modifier.fillMaxWidth()) {
+        if (!erste) GruppenTrenner()
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = Groesse.zeile)
+                .padding(horizontal = Abstand.gruppenRand, vertical = 10.dp)
+                .semantics(mergeDescendants = true) {},
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(titel, style = TcmSchrift.rolle(Schrift.Rolle.zeile), color = f.ink, maxLines = 1)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    StatusmarkeAnsicht(marke)
+                    if (!beschreibung.isNullOrEmpty()) {
+                        Text(beschreibung, style = TcmSchrift.rolle(Schrift.Rolle.nebentextKlein), color = f.muted, maxLines = 1)
+                    }
+                }
             }
-            if (!beschreibung.isNullOrEmpty()) {
-                Text(beschreibung, style = leise.copy(color = TcmTheme.farben.muted), maxLines = 2, modifier = Modifier.padding(top = 2.dp))
-            }
+            Text(Geld.formatCents(betrag), style = TcmSchrift.rolle(Schrift.Rolle.zeile).copy(fontFeatureSettings = "tnum"), color = f.ink)
         }
-        Betrag(Geld.formatCents(betrag))
     }
 }
 
 // ---- Arbeitsdienst ----------------------------------------------------------
 
+/** Der Stand mit Balken; ein Tipp fuehrt in den Reiter Arbeitsdienst im Verein. */
 @Composable
-private fun ArbeitsdienstKarte(dienst: Abschnitt<Arbeitsdienst?>, erneut: Erneut) {
+private fun ArbeitsdienstZeile(dienst: Abschnitt<Arbeitsdienst?>, erneut: Erneut, aktion: () -> Unit) {
     val f = TcmTheme.farben
-    dienst.fehler?.let { Fehlerzeile("Arbeitsdienst: $it", erneut.laeuft, erneut.aktion) }
+    dienst.fehler?.let {
+        GruppenKopf("Arbeitsdienst")
+        FehlerGruppe(it, erneut.laeuft, erneut.aktion)
+        return
+    }
     val d = dienst.wert ?: return
     val soll = d.requiredHours ?: 0.0
-    Column(Modifier.fillMaxWidth().karte(padding = 18.dp)) {
-        // Kicker, darunter gross der Stand, dann der Balken in kraeftigem Blau.
-        Kicker("Arbeitsdienst ${d.year ?: ""}")
-        Text(
-            KontoLogik.dienstWert(d),
-            style = TcmSchrift.display(Schrift.gewichtFett, 34.sp, (-0.8).sp).copy(fontFeatureSettings = "tnum"),
-            color = f.ink,
-            modifier = Modifier.padding(top = 6.dp),
-        )
-        if (soll > 0) {
-            LinearProgressIndicator(
-                progress = { KontoLogik.dienstAnteil(d).toFloat() },
-                color = f.blue,
-                trackColor = f.surf2,
-                gapSize = 0.dp,
-                drawStopIndicator = {},
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 10.dp)
-                    .height(6.dp)
-                    .clearAndSetSemantics { contentDescription = KontoLogik.dienstBedienText(d) },
-            )
+    GruppenKopf("Arbeitsdienst")
+    Gruppe {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .tippbar(listOf(KontoLogik.dienstZeile(d), KontoLogik.dienstBedienText(d)).joinToString(", "), aktion = aktion)
+                .padding(start = Abstand.gruppenRand, end = 8.dp, top = 10.dp, bottom = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(Modifier.heightIn(min = 24.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(KontoLogik.dienstZeile(d), style = TcmSchrift.rolle(Schrift.Rolle.zeile), color = f.ink, modifier = Modifier.weight(1f))
+                Text(KontoLogik.dienstWert(d), style = TcmSchrift.rolle(Schrift.Rolle.zeile).copy(fontFeatureSettings = "tnum"), color = f.muted)
+                ZeilenPfeil()
+            }
+            if (soll > 0) Box(Modifier.padding(end = 8.dp)) { DienstBalken(d) }
         }
-        Text(
-            KontoLogik.dienstText(d),
-            style = leise.copy(color = TcmTheme.farben.muted).copy(lineHeight = 19.sp),
-            modifier = Modifier.padding(top = 10.dp),
-        )
     }
+    GruppenFuss(KontoLogik.dienstText(d))
 }
 
-// ---- Einstellungen ----------------------------------------------------------
+// ---- Rechtliches ------------------------------------------------------------
+
+/** Ein Verweis ins Web: Kachel in muted, rechts der Pfeil schraeg nach oben. */
+@Composable
+private fun RechtZeile(titel: String, symbol: ImageVector, erste: Boolean, aktion: () -> Unit) {
+    GruppenZeile(
+        titel,
+        symbol = symbol,
+        symbolFarbe = TcmTheme.farben.muted,
+        erste = erste,
+        pfeil = false,
+        rechts = {
+            Icon(
+                Icons.AutoMirrored.Outlined.ArrowForward,
+                contentDescription = null,
+                tint = TcmTheme.farben.line2,
+                modifier = Modifier
+                    .padding(end = 4.dp)
+                    .size(18.dp)
+                    .rotate(-45f),
+            )
+        },
+        aktion = aktion,
+    )
+}
+
+// ---- Persoenlich und Einstellungen ------------------------------------------
+
+@Composable
+private fun Persoenlich(d: KontoInhalt, oeffnen: (KontoBlatt) -> Unit, zuMannschaft: () -> Unit) {
+    GruppenKopf("Persönlich")
+    Gruppe {
+        GruppenZeile("Meine Daten", symbol = Icons.Outlined.Person, erste = true) { oeffnen(KontoBlatt.DATEN) }
+        GruppenZeile("Notfallkontakt", symbol = Icons.Outlined.Phone) { oeffnen(KontoBlatt.NOTFALL) }
+        // Der Stand in einer Zeile; nach einem Ladefehler keiner, das Blatt nennt den Fehler.
+        val tennis = d.tennis
+        GruppenZeile(
+            "Tennis",
+            symbol = TennisSymbol,
+            unterzeile = if (tennis.fehler == null) KontoLogik.tennisUebersicht(tennis.wert) else null,
+        ) { oeffnen(KontoBlatt.TENNIS) }
+        // Nur mit Mannschaft oder offener Einladung; ein Ladefehler blendet den Eintrag aus.
+        val mannschaft = d.mannschaft.wert
+        val einladungen = d.einladungen.wert
+        if (MannschaftLogik.zeigeEintrag(mannschaft, einladungen)) {
+            GruppenZeile(
+                MannschaftLogik.TITEL,
+                symbol = MannschaftSymbol,
+                unterzeile = MannschaftLogik.eintragUntertitel(mannschaft, einladungen),
+                aktion = zuMannschaft,
+            )
+        }
+        GruppenZeile("Bankverbindung & Mandat", symbol = BankSymbol) { oeffnen(KontoBlatt.BANK) }
+    }
+}
 
 @Composable
 private fun Einstellungen(
     d: KontoInhalt,
     erscheinungsbild: Erscheinungsbild,
     oeffnen: (KontoBlatt) -> Unit,
-    zuMannschaft: () -> Unit,
     erscheinungsbildWaehlen: (Erscheinungsbild) -> Unit,
     push: @Composable () -> Unit,
 ) {
-    KontoAbschnitt("Einstellungen")
-    KontoGruppe {
-        KontoEintrag("Meine Daten", Icons.Outlined.Person) { oeffnen(KontoBlatt.DATEN) }
-        KontoLinie()
-        KontoEintrag("Notfallkontakt", Icons.Outlined.Phone) { oeffnen(KontoBlatt.NOTFALL) }
-        KontoLinie()
-        // Der Stand in einer Zeile; nach einem Ladefehler keine, das Blatt nennt den Fehler.
-        val tennis = d.tennis
-        KontoEintrag(
-            "Tennis",
-            TennisSymbol,
-            untertitel = if (tennis.fehler == null) KontoLogik.tennisUebersicht(tennis.wert) else null,
-        ) { oeffnen(KontoBlatt.TENNIS) }
-        // Nur mit Mannschaft oder offener Einladung; ein Ladefehler blendet den Eintrag aus.
-        val mannschaft = d.mannschaft.wert
-        val einladungen = d.einladungen.wert
-        if (MannschaftLogik.zeigeEintrag(mannschaft, einladungen)) {
-            KontoLinie()
-            KontoEintrag(
-                MannschaftLogik.TITEL,
-                MannschaftSymbol,
-                untertitel = MannschaftLogik.eintragUntertitel(mannschaft, einladungen),
-                aktion = zuMannschaft,
-            )
-        }
-        if (KontoLogik.zeigeEinwilligungen(d.merkmale.wert)) {
-            KontoLinie()
-            KontoEintrag("Einwilligungen", Icons.Outlined.CheckCircle) { oeffnen(KontoBlatt.EINWILLIGUNGEN) }
-        }
-        KontoLinie()
-        KontoEintrag("Bankverbindung & Mandat", BankSymbol) { oeffnen(KontoBlatt.BANK) }
-        KontoLinie()
+    GruppenKopf("Einstellungen")
+    Gruppe {
         push()
-        KontoLinie()
-        KontoEintrag("Passwort ändern", Icons.Outlined.Lock) { oeffnen(KontoBlatt.PASSWORT) }
-        KontoLinie()
+        if (KontoLogik.zeigeEinwilligungen(d.merkmale.wert)) {
+            GruppenZeile("Einwilligungen", symbol = Icons.Outlined.CheckCircle) { oeffnen(KontoBlatt.EINWILLIGUNGEN) }
+        }
+        GruppenZeile("Passwort ändern", symbol = Icons.Outlined.Lock) { oeffnen(KontoBlatt.PASSWORT) }
+        GruppenTrenner(Abstand.gruppenRand + 29.dp + Abstand.m)
         Column(
-            Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 16.dp),
+            Modifier.padding(start = Abstand.gruppenRand, end = Abstand.gruppenRand, top = 10.dp, bottom = 12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text("Erscheinungsbild", style = TcmSchrift.text(Schrift.gewichtHalbfett, 15.5.sp), color = TcmTheme.farben.ink)
-            KontoSegmente(
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Abstand.m)) {
+                IconKachel(Icons.Outlined.Settings)
+                Text("Erscheinungsbild", style = TcmSchrift.rolle(Schrift.Rolle.zeile), color = TcmTheme.farben.ink)
+            }
+            Segment(
                 optionen = Erscheinungsbild.entries.map { it to it.titel },
                 gewaehlt = erscheinungsbild,
                 beschriftung = "Erscheinungsbild",
+                rolle = Role.RadioButton,
                 wahl = erscheinungsbildWaehlen,
             )
         }
     }
+}
+
+/** Das Euro-Zeichen fuer die Kachel der Abrechnung (Material hat in core keins). */
+private val EuroSymbol: ImageVector by lazy {
+    ImageVector.Builder("Euro", 24.dp, 24.dp, 24f, 24f).path(fill = SolidColor(Color.Black)) {
+        // Material "euro" (Apache 2.0)
+        moveTo(15f, 18.5f)
+        curveToRelative(-2.51f, 0f, -4.68f, -1.42f, -5.76f, -3.5f)
+        horizontalLineTo(15f)
+        lineToRelative(1f, -2f)
+        horizontalLineTo(8.58f)
+        curveToRelative(-0.05f, -0.33f, -0.08f, -0.66f, -0.08f, -1f)
+        reflectiveCurveToRelative(0.03f, -0.67f, 0.08f, -1f)
+        horizontalLineTo(15f)
+        lineToRelative(1f, -2f)
+        horizontalLineTo(9.24f)
+        curveTo(10.32f, 6.92f, 12.5f, 5.5f, 15f, 5.5f)
+        curveToRelative(1.61f, 0f, 3.09f, 0.59f, 4.23f, 1.57f)
+        lineTo(21f, 5.3f)
+        curveTo(19.41f, 3.87f, 17.3f, 3f, 15f, 3f)
+        curveToRelative(-3.92f, 0f, -7.24f, 2.51f, -8.48f, 6f)
+        horizontalLineTo(3f)
+        lineToRelative(-1f, 2f)
+        horizontalLineToRelative(4.06f)
+        curveToRelative(-0.04f, 0.33f, -0.06f, 0.66f, -0.06f, 1f)
+        reflectiveCurveToRelative(0.02f, 0.67f, 0.06f, 1f)
+        horizontalLineTo(3f)
+        lineToRelative(-1f, 2f)
+        horizontalLineToRelative(4.52f)
+        curveToRelative(1.24f, 3.49f, 4.56f, 6f, 8.48f, 6f)
+        curveToRelative(2.31f, 0f, 4.41f, -0.87f, 6f, -2.3f)
+        lineToRelative(-1.78f, -1.77f)
+        curveToRelative(-1.13f, 0.98f, -2.6f, 1.57f, -4.22f, 1.57f)
+        close()
+    }.build()
 }

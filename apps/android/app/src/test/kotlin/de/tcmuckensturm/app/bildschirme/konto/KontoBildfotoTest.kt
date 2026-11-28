@@ -2,6 +2,14 @@ package de.tcmuckensturm.app.bildschirme.konto
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import de.tcmuckensturm.kern.Kontoloeschung
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import androidx.compose.ui.test.onRoot
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -117,13 +125,19 @@ class KontoBildfotoTest {
     }
 
     @Composable
-    private fun Seite(inhalt: KontoInhalt = KontoBeispiel.inhalt, erscheinungsbild: Erscheinungsbild = Erscheinungsbild.SYSTEM) =
+    private fun Seite(
+        inhalt: KontoInhalt = KontoBeispiel.inhalt,
+        erscheinungsbild: Erscheinungsbild = Erscheinungsbild.SYSTEM,
+        seite: KontoSeite = KontoSeite.START,
+        wege: KontoWege = KontoWege(),
+        oeffnen: (KontoBlatt) -> Unit = {},
+    ) =
         KontoAnsicht(
             zustand = KontoZustand(inhalt = inhalt, laedt = false),
             erscheinungsbild = erscheinungsbild,
             datenschutz = "https://dev.tennisclub-muckensturm.de/datenschutz",
             impressum = "https://dev.tennisclub-muckensturm.de/impressum",
-            oeffnen = {},
+            oeffnen = oeffnen,
             erneut = {},
             erscheinungsbildWaehlen = {},
             link = {},
@@ -131,6 +145,8 @@ class KontoBildfotoTest {
             glocke = { GlockeKnopf(2) {} },
             push = { PushSchalterAnsicht(an = true, symbol = true) },
             jetzt = KontoBeispiel.jetzt,
+            seite = seite,
+            wege = wege,
         )
 
     @Composable
@@ -158,6 +174,63 @@ class KontoBildfotoTest {
 
     @Test
     fun kontoMitFehlern() = foto("konto-fehler", dunkel = false) { Seite(KontoBeispiel.mitFehlern) }
+
+    // ---- iOS-Stil (TCM-43): Unterseiten ----
+
+    @Test
+    fun profilHell() = foto("konto-profil-hell", dunkel = false) { Seite(seite = KontoSeite.PROFIL) }
+
+    @Test
+    fun profilDunkel() = foto("konto-profil-dunkel", dunkel = true) { Seite(seite = KontoSeite.PROFIL, erscheinungsbild = Erscheinungsbild.DUNKEL) }
+
+    @Test
+    fun abrechnungHell() = foto("konto-abrechnung-hell", dunkel = false) { Seite(seite = KontoSeite.ABRECHNUNG) }
+
+    @Test
+    fun abrechnungDunkel() = foto("konto-abrechnung-dunkel", dunkel = true) { Seite(seite = KontoSeite.ABRECHNUNG) }
+
+    /** Reihenfolge wie in iOS; Profilzeile, Abrechnung und Arbeitsdienst fuehren weiter. */
+    @Test
+    @Config(qualifiers = "w412dp-h1600dp-xxhdpi")
+    fun kontoGliederung() {
+        val wege = mutableListOf<String>()
+        compose.setContent {
+            TcmTheme(dunkel = false) {
+                Seite(
+                    wege = KontoWege(
+                        zuProfil = { wege += "profil" },
+                        zuAbrechnung = { wege += "abrechnung" },
+                        zuArbeitsdienst = { wege += "arbeitsdienst" },
+                    ),
+                )
+            }
+        }
+        fun oben(text: String) = compose.onNode(hasText(text, substring = true)).fetchSemanticsNode().boundsInRoot.top
+        val profil = compose.onNode(hasContentDescription("Anna Meier", substring = true)).fetchSemanticsNode().boundsInRoot.top
+        val reihe = listOf(profil) + listOf("ABRECHNUNG", "ARBEITSDIENST", "Datenschutz", "Impressum", "Abmelden", Kontoloeschung.TITEL).map(::oben)
+        assertEquals(reihe.sorted(), reihe)
+        compose.onNode(hasContentDescription("Anna Meier", substring = true)).performClick()
+        compose.onNode(hasText("Offen")).performClick()
+        compose.onNode(hasContentDescription("Stunden 2026", substring = true)).performClick()
+        assertEquals(listOf("profil", "abrechnung", "arbeitsdienst"), wege)
+        // Persoenliches steht nicht mehr auf der Startseite.
+        compose.onAllNodes(hasText("Meine Daten")).assertCountEquals(0)
+    }
+
+    /** Hinter der Profilzeile: Persönlich und Einstellungen; der Titel ist der Name. */
+    @Test
+    @Config(qualifiers = "w412dp-h1600dp-xxhdpi")
+    fun profilGliederung() {
+        val blaetter = mutableListOf<KontoBlatt>()
+        compose.setContent { TcmTheme(dunkel = false) { Seite(seite = KontoSeite.PROFIL, oeffnen = { blaetter += it }) } }
+        compose.onNodeWithText("Anna Meier").assertExists()
+        val persoenlich = compose.onNodeWithText("PERSÖNLICH").fetchSemanticsNode().boundsInRoot.top
+        val einstellungen = compose.onNodeWithText("EINSTELLUNGEN").fetchSemanticsNode().boundsInRoot.top
+        assertTrue(persoenlich < einstellungen)
+        compose.onNodeWithText("Meine Daten").performClick()
+        compose.onNodeWithText("Passwort ändern").performClick()
+        assertEquals(listOf(KontoBlatt.DATEN, KontoBlatt.PASSWORT), blaetter)
+    }
 
     @Test
     fun kontoLaedt() = foto("konto-laedt", dunkel = false) {

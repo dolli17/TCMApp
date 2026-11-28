@@ -4,10 +4,10 @@
  *
  * Verwaltet wird am PC (Web unter /admin). Am Handy bleibt, was kurzfristig
  * an den Plaetzen passiert: Plaetze sperren und Serien pflegen. Zwei
- * Segmente; der gelbe Knopf passt zum Segment (Plaetze sperren / Serie
- * anlegen). Die Plaetze stehen nur zum Lesen da, mit dem, was gerade auf
+ * Segmente; das Symbol oben rechts passt zum Segment (Schloss: Plaetze
+ * sperren, Plus: Serie anlegen), wie in der iOS-Leiste. Die Plaetze stehen nur zum Lesen da, mit dem, was gerade auf
  * ihnen liegt - eine Sperrung fuehrt in den Tab Plaetze, wo sie bearbeitet
- * und aufgehoben wird. Unten verweist eine Karte ins Web: Admins auf
+ * und aufgehoben wird. Unten verweist eine Zeile ins Web: Admins auf
  * /admin, den Platzwart auf /admin/plaetze, geoeffnet als Custom Tab.
  *
  * Den Tab gibt es nur mit Platzrechten (rememberVerwaltungSichtbar,
@@ -38,43 +38,48 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.outlined.ArrowForward
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
 import androidx.lifecycle.viewmodel.compose.viewModel
-import de.tcmuckensturm.app.bildschirme.Fehlerzeile
+import de.tcmuckensturm.app.bildschirme.FehlerGruppe
+import de.tcmuckensturm.app.bildschirme.GedeckelteSchrift
 import de.tcmuckensturm.app.bildschirme.GrosserKopf
-import de.tcmuckensturm.app.bildschirme.Hinweis
+import de.tcmuckensturm.app.bildschirme.Gruppe
+import de.tcmuckensturm.app.bildschirme.GruppenFuss
+import de.tcmuckensturm.app.bildschirme.GruppenKopf
+import de.tcmuckensturm.app.bildschirme.GruppenTrenner
+import de.tcmuckensturm.app.bildschirme.GruppenZeile
 import de.tcmuckensturm.app.bildschirme.ImVordergrund
-import de.tcmuckensturm.app.bildschirme.Kicker
-import de.tcmuckensturm.app.bildschirme.Knopf
-import de.tcmuckensturm.app.bildschirme.Knopfgroesse
-import de.tcmuckensturm.app.bildschirme.Knopfstufe
-import de.tcmuckensturm.app.bildschirme.grosseSchrift
-import de.tcmuckensturm.app.bildschirme.karte
-import de.tcmuckensturm.app.bildschirme.konto.KontoGruppe
-import de.tcmuckensturm.app.bildschirme.konto.KontoLinie
-import de.tcmuckensturm.app.bildschirme.konto.KontoSegmente
+import de.tcmuckensturm.app.bildschirme.Segment
+import de.tcmuckensturm.app.bildschirme.ZeilenPfeil
 import de.tcmuckensturm.app.bildschirme.nachrichten.Glocke
 import de.tcmuckensturm.app.bildschirme.verein.LocalZuVerein
 import de.tcmuckensturm.app.daten.Serie
@@ -88,6 +93,8 @@ import de.tcmuckensturm.app.start.LocalSitzung
 import de.tcmuckensturm.app.theme.TcmSchrift
 import de.tcmuckensturm.app.theme.TcmTheme
 import de.tcmuckensturm.app.ui.tokens.Abstand
+import de.tcmuckensturm.app.ui.tokens.Groesse
+import de.tcmuckensturm.app.ui.tokens.Radius
 import de.tcmuckensturm.app.ui.tokens.Schrift
 
 @Composable
@@ -127,20 +134,47 @@ fun VerwaltungInhalt(
     val f = TcmTheme.farben
     val zuTab = LocalZuTab.current
     val s = m.stand
+    val serien = m.ansicht == VerwaltungAnsicht.SERIEN
     Box(Modifier.fillMaxSize().background(f.gruppenGrund)) {
         PullToRefreshBox(isRefreshing = m.aktualisiert, onRefresh = m::vonHand, modifier = Modifier.fillMaxSize()) {
             LazyColumn(
                 // Was nach oben rollt, laeuft nicht unter die Statusleiste; das Segment klebt darunter.
                 Modifier.fillMaxSize().statusBarsPadding(),
-                verticalArrangement = Arrangement.spacedBy(Abstand.m),
             ) {
                 item(key = "kopf") {
                     Rand {
-                        GrosserKopf("Verwaltung", name = m.ich?.name, glocke = glocke)
+                        GrosserKopf("Verwaltung", name = m.ich?.name) {
+                            // Die eine Hauptaktion als Symbol oben rechts, wie in der iOS-Leiste.
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                if (s != null) {
+                                    IconButton(onClick = { m.blatt = if (serien) VerwaltungBlatt.SerieAnlegen else VerwaltungBlatt.Sperren }) {
+                                        Icon(
+                                            if (serien) Icons.Filled.Add else Icons.Outlined.Lock,
+                                            contentDescription = if (serien) "Serie anlegen" else "Plätze sperren",
+                                            tint = f.blueInk,
+                                        )
+                                    }
+                                }
+                                glocke()
+                            }
+                        }
+                    }
+                }
+                if (s != null) {
+                    stickyHeader(key = "segmente") {
+                        // Klebt beim Rollen oben wie in Plaetze und Verein (U74).
+                        Box(Modifier.fillMaxWidth().background(f.gruppenGrund).padding(horizontal = Abstand.gruppenRand, vertical = Abstand.s)) {
+                            Segment(
+                                optionen = VerwaltungAnsicht.entries.map { it to it.label },
+                                gewaehlt = m.ansicht,
+                                beschriftung = "Plätze und Serien",
+                                wahl = m::waehle,
+                            )
+                        }
                     }
                 }
                 m.fehler?.let { text ->
-                    item(key = "fehler") { Rand { Fehlerzeile(text, laeuft = m.aktualisiert, erneut = m::vonHand) } }
+                    item(key = "fehler") { Rand { Box(Modifier.padding(top = Abstand.s)) { FehlerGruppe(text, laeuft = m.aktualisiert, erneut = m::vonHand) } } }
                 }
                 if (m.laedt && s == null) {
                     item(key = "laedt") {
@@ -149,17 +183,6 @@ fun VerwaltungInhalt(
                         }
                     }
                 } else if (s != null) {
-                    stickyHeader(key = "segmente") {
-                        // Klebt beim Rollen oben wie in Plaetze und Verein (U74).
-                        Box(Modifier.fillMaxWidth().background(f.gruppenGrund).padding(horizontal = Abstand.rand, vertical = Abstand.s)) {
-                            KontoSegmente(
-                                optionen = VerwaltungAnsicht.entries.map { it to it.label },
-                                gewaehlt = m.ansicht,
-                                beschriftung = "Plätze und Serien",
-                                wahl = m::waehle,
-                            )
-                        }
-                    }
                     item(key = "inhalt") {
                         Rand(unten = Abstand.abschnitt * 2) {
                             Inhalt(m, s, webLink, oeffnen, zuPlaetzen = { zuTab(HauptTab.PLAETZE) })
@@ -173,7 +196,7 @@ fun VerwaltungInhalt(
 
 @Composable
 private fun Rand(unten: Dp = 0.dp, inhalt: @Composable () -> Unit) {
-    Box(Modifier.fillMaxWidth().padding(start = Abstand.rand, end = Abstand.rand, bottom = unten)) { inhalt() }
+    Box(Modifier.fillMaxWidth().padding(start = Abstand.gruppenRand, end = Abstand.gruppenRand, bottom = unten)) { inhalt() }
 }
 
 @Composable
@@ -184,23 +207,34 @@ private fun Inhalt(
     oeffnen: (String) -> Unit,
     zuPlaetzen: () -> Unit,
 ) {
-    val serien = m.ansicht == VerwaltungAnsicht.SERIEN
-    Column(verticalArrangement = Arrangement.spacedBy(Abstand.m)) {
-        m.meldung?.let { Hinweis(it.meldung, ok = it.ok) }
-        // Die eine Hauptaktion steht klein rechts neben dem Abschnittskopf.
-        val knopf: @Composable () -> Unit = {
-            Knopf(
-                if (serien) "+ Serie anlegen" else "+ Plätze sperren",
-                stufe = Knopfstufe.HAUPT,
-                groesse = Knopfgroesse.KLEIN,
-                breit = false,
-            ) { m.blatt = if (serien) VerwaltungBlatt.SerieAnlegen else VerwaltungBlatt.Sperren }
+    val f = TcmTheme.farben
+    Column {
+        m.meldung?.let {
+            Gruppe(Modifier.padding(top = Abstand.s)) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = Groesse.zeile)
+                        .padding(horizontal = Abstand.gruppenRand, vertical = 10.dp)
+                        .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Icon(
+                        if (it.ok) Icons.Filled.CheckCircle else Icons.Filled.Warning,
+                        contentDescription = null,
+                        tint = if (it.ok) f.greenInk else f.redInk,
+                        modifier = Modifier.size(20.dp),
+                    )
+                    Text(it.meldung, style = TcmSchrift.rolle(Schrift.Rolle.zeile), color = if (it.ok) f.greenInk else f.redInk)
+                }
+            }
         }
-        if (serien) {
-            VerwaltungGruppenkopf("Laufend", neben = "${s.serien.size} Serien", rechts = knopf)
+        if (m.ansicht == VerwaltungAnsicht.SERIEN) {
+            GruppenKopf("Laufend", zusatz = "${s.serien.size} Serien")
             SerienListe(s.serien) { m.blatt = VerwaltungBlatt.SerieAendern(it) }
         } else {
-            VerwaltungGruppenkopf("Jetzt", neben = "${s.plaetze.size} Plätze", rechts = knopf)
+            GruppenKopf("Jetzt", zusatz = "${s.plaetze.count { it.aktiv }} Plätze aktiv")
             PlatzListe(s.plaetze, s.zustand, zuPlaetzen)
         }
         // Erst wenn ich() geantwortet hat, steht fest, wohin der Weg ins Web fuehrt.
@@ -213,41 +247,20 @@ private fun Inhalt(
 
 // ---- Listen -----------------------------------------------------------------------------
 
-/** Gruppenkopf ueber einer Liste: Kicker, daneben leise eine Zahl, rechts optional ein Knopf. */
-@Composable
-fun VerwaltungGruppenkopf(titel: String, neben: String? = null, rechts: (@Composable () -> Unit)? = null) {
-    val f = TcmTheme.farben
-    val kopf: @Composable (Modifier) -> Unit = { breite ->
-        Row(breite, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Abstand.s)) {
-            Kicker(titel, Modifier.semantics { heading() })
-            if (neben != null) Text(neben, style = TcmSchrift.text(Schrift.gewichtNormal, Schrift.klein), color = f.muted)
-        }
-    }
-    // Bei grosser Schrift steht der Knopf unter dem Kopf.
-    if (rechts != null && grosseSchrift(1.5f)) {
-        Column(Modifier.fillMaxWidth().padding(top = Abstand.s), verticalArrangement = Arrangement.spacedBy(Abstand.s)) {
-            kopf(Modifier)
-            rechts()
-        }
-    } else {
-        Row(Modifier.fillMaxWidth().padding(top = Abstand.s), verticalAlignment = Alignment.CenterVertically) {
-            kopf(Modifier.weight(1f))
-            rechts?.invoke()
-        }
-    }
-}
+/** Einzug der Trennlinie: Rand, Kachel und Abstand - die Linie beginnt am Text. */
+private val ZeilenEinzug = Abstand.gruppenRand + 36.dp + Abstand.m
 
 /** Die Plaetze mit dem, was jetzt auf ihnen liegt; nur eine Sperrung ist tippbar. */
 @Composable
 private fun PlatzListe(plaetze: List<VerwalteterPlatz>, zustand: Map<String, PlatzJetzt>, zuPlaetzen: () -> Unit) {
-    KontoGruppe {
+    Gruppe {
         plaetze.forEachIndexed { i, p ->
-            if (i > 0) KontoLinie()
+            if (i > 0) GruppenTrenner(Abstand.gruppenRand + 29.dp + Abstand.m)
             val jetzt = if (p.aktiv) zustand[p.id] else null
             val (hinweis, ton) = VerwaltungLogik.platzHinweis(p.aktiv, jetzt)
             val tippbar = VerwaltungLogik.fuehrtZuPlaetzen(jetzt)
             VerwaltungZeile(
-                symbol = p.shortName ?: "",
+                kachel = Kachel.Platz(p.shortName ?: p.name ?: "", gesperrt = ton == HinweisTon.ROT, aktiv = p.aktiv),
                 titel = p.name ?: "",
                 kontext = p.subline,
                 hinweis = hinweis,
@@ -263,21 +276,12 @@ private fun PlatzListe(plaetze: List<VerwalteterPlatz>, zustand: Map<String, Pla
 /** Die angelegten Serien; ein Tippen oeffnet das Blatt zum Aendern. */
 @Composable
 private fun SerienListe(serien: List<Serie>, oeffnen: (Serie) -> Unit) {
-    KontoGruppe {
-        if (serien.isEmpty()) {
-            Box(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp), contentAlignment = Alignment.CenterStart) {
-                Text(
-                    "Noch keine Serien angelegt.",
-                    style = TcmSchrift.text(Schrift.gewichtNormal, Schrift.klein),
-                    color = TcmTheme.farben.muted,
-                )
-            }
-        }
+    Gruppe {
+        if (serien.isEmpty()) GruppenZeile("Noch keine Serien angelegt.", titelFarbe = TcmTheme.farben.muted, erste = true)
         serien.forEachIndexed { i, s ->
-            if (i > 0) KontoLinie()
+            if (i > 0) GruppenTrenner(ZeilenEinzug)
             VerwaltungZeile(
-                symbol = VerwaltungLogik.kurzeWochentage[((s.weekday ?: 0) % 7 + 7) % 7],
-                symbolGold = true,
+                kachel = Kachel.Tag(VerwaltungLogik.kurzeWochentage[((s.weekday ?: 0) % 7 + 7) % 7]),
                 titel = s.title ?: "",
                 zeit = VerwaltungLogik.serienZeit(s.weekday, s.startTime, s.endTime),
                 kontext = VerwaltungLogik.serienKontext(s.typeName, s.courtName, s.validTo),
@@ -290,16 +294,24 @@ private fun SerienListe(serien: List<Serie>, oeffnen: (Serie) -> Unit) {
     }
 }
 
+/** Die Kachel vor einer Zeile der Verwaltung. */
+sealed interface Kachel {
+    /** Platz-Kuerzel auf blue; rot, wenn gerade gesperrt, muted, wenn der Platz ruht. */
+    data class Platz(val kurz: String, val gesperrt: Boolean, val aktiv: Boolean) : Kachel
+
+    /** Wochentag einer Serie im blueSoft-Kreis. */
+    data class Tag(val kurz: String) : Kachel
+}
+
 /**
- * Eine Zeile der Verwaltung (Listenzeile in Liste.tsx): Kachel, Titel,
- * Kontext, Hinweis rechts. Mit `aktion` tippbar und mit Pfeil; ohne liest
- * TalkBack sie als ein Element.
+ * Eine Zeile der Verwaltung (VerwaltungZeile in iOS): Kachel, Titel,
+ * Kontext, rechts der Stand in seiner Farbe. Mit `aktion` tippbar und mit
+ * Chevron; ohne liest TalkBack sie als ein Element.
  */
 @Composable
 fun VerwaltungZeile(
-    symbol: String,
+    kachel: Kachel,
     titel: String,
-    symbolGold: Boolean = false,
     zeit: String? = null,
     kontext: String? = null,
     hinweis: String? = null,
@@ -311,13 +323,15 @@ fun VerwaltungZeile(
     val farbe = when (ton) {
         HinweisTon.LEISE -> f.muted
         HinweisTon.ROT -> f.redInk
+        // "gold" im Kern meint einen Stand, kein "deins": blau.
         HinweisTon.GOLD -> f.blueInk
-        HinweisTon.GRUEN -> f.greenInk
+        // "frei" ist der Normalfall und bleibt grau.
+        HinweisTon.GRUEN -> f.muted
     }
     Row(
         Modifier
             .fillMaxWidth()
-            .heightIn(min = 64.dp)
+            .heightIn(min = Groesse.zeile)
             .then(
                 if (aktion != null) {
                     Modifier.clickable(role = Role.Button, onClickLabel = aktionLabel, onClick = aktion)
@@ -325,26 +339,54 @@ fun VerwaltungZeile(
                     Modifier.semantics(mergeDescendants = true) {}
                 },
             )
-            .padding(start = 16.dp, end = 14.dp, top = 10.dp, bottom = 10.dp),
+            .padding(start = Abstand.gruppenRand, end = if (aktion != null) 8.dp else Abstand.gruppenRand, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(Abstand.m),
     ) {
         // Das Kuerzel steht auch im Titel; TalkBack liest es nicht doppelt.
-        Box(
-            Modifier.size(40.dp).background(if (symbolGold) f.blueSoft else f.surf2, CircleShape).clearAndSetSemantics {},
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                symbol,
-                style = TcmSchrift.display(Schrift.gewichtExtrafett, if (symbolGold) 14.sp else 15.sp),
-                color = if (symbolGold) f.blueInk else f.ink,
-                maxLines = 1,
-            )
+        GedeckelteSchrift {
+            when (kachel) {
+                is Kachel.Platz -> Box(
+                    Modifier
+                        .size(29.dp)
+                        .background(
+                            when {
+                                kachel.gesperrt -> f.red
+                                kachel.aktiv -> f.blue
+                                else -> f.muted
+                            },
+                            RoundedCornerShape(Radius.kachel),
+                        )
+                        .clearAndSetSemantics {},
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        VerwaltungLogik.platzChip(kachel.kurz),
+                        style = TcmSchrift.rolle(Schrift.Rolle.nebentext).copy(fontWeight = Schrift.gewichtFett),
+                        color = f.onBrand,
+                        maxLines = 1,
+                    )
+                }
+                is Kachel.Tag -> Box(
+                    Modifier
+                        .size(36.dp)
+                        .background(f.blueSoft, CircleShape)
+                        .clearAndSetSemantics {},
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        kachel.kurz,
+                        style = TcmSchrift.rolle(Schrift.Rolle.nebentextKlein).copy(fontWeight = Schrift.gewichtFett),
+                        color = f.blueInk,
+                        maxLines = 1,
+                    )
+                }
+            }
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
             Text(
                 titel,
-                style = TcmSchrift.display(Schrift.gewichtHalbfett, 16.sp),
+                style = TcmSchrift.rolle(Schrift.Rolle.zeile),
                 color = f.ink,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -352,84 +394,63 @@ fun VerwaltungZeile(
             if (zeit != null) {
                 Text(
                     zeit,
-                    style = TcmSchrift.text(Schrift.gewichtHalbfett, 13.sp).copy(fontFeatureSettings = "tnum"),
+                    style = TcmSchrift.rolle(Schrift.Rolle.nebentext).copy(fontWeight = Schrift.gewichtMittel, fontFeatureSettings = "tnum"),
                     color = f.ink2,
                 )
             }
             if (!kontext.isNullOrEmpty()) {
-                Text(kontext, style = TcmSchrift.text(Schrift.gewichtNormal, 13.sp), color = f.muted)
+                Text(kontext, style = TcmSchrift.rolle(Schrift.Rolle.nebentextKlein), color = f.muted)
             }
         }
         if (hinweis != null) {
-            // Der Stand als Marke rechts in der Zeile.
-            val grund = when (ton) {
-                HinweisTon.LEISE -> f.surf2
-                HinweisTon.ROT -> f.red.copy(alpha = 0.14f)
-                HinweisTon.GOLD -> f.blueSoft
-                HinweisTon.GRUEN -> f.green.copy(alpha = 0.16f)
-            }
             Text(
                 hinweis,
-                style = TcmSchrift.display(Schrift.gewichtHalbfett, Schrift.klein),
-                color = if (ton == HinweisTon.LEISE) f.ink2 else farbe,
-                textAlign = TextAlign.Center,
+                style = TcmSchrift.rolle(Schrift.Rolle.nebentext),
+                color = farbe,
+                textAlign = TextAlign.End,
                 // Begrenzt, damit der Titel Platz behaelt; bei grosser Schrift bricht er um (200 %).
-                modifier = Modifier
-                    .widthIn(max = 160.dp)
-                    .background(grund, RoundedCornerShape(14.dp))
-                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                modifier = Modifier.widthIn(max = 160.dp),
             )
         }
-        if (aktion != null) {
-            Icon(
-                Icons.AutoMirrored.Outlined.KeyboardArrowRight,
-                contentDescription = null,
-                tint = f.muted,
-                modifier = Modifier.size(20.dp),
-            )
-        }
+        if (aktion != null) ZeilenPfeil()
     }
 }
 
 // ---- Web --------------------------------------------------------------------------------
 
 /**
- * Mitglieder, Kasse, Getraenke und die Plaetze selbst gibt es nur im Web.
- * Ohne Webadresse (lokal) steht nur der Satz da.
+ * Mitglieder, Kasse, Getraenke und die Plaetze selbst gibt es nur im Web:
+ * eine Zeile mit Kachel und Pfeil schraeg nach oben, darunter der Satz.
+ * Ohne Webadresse (lokal) steht die Zeile ohne Verweis da.
  */
 @Composable
 private fun WebHinweis(admin: Boolean, link: String?, oeffnen: (String) -> Unit) {
     val f = TcmTheme.farben
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .padding(top = Abstand.s)
-            .karte(padding = 0.dp)
-            .then(
-                if (link != null) {
-                    Modifier.clickable(role = Role.Button, onClickLabel = "Verwaltung im Browser öffnen") { oeffnen(link) }
-                } else {
-                    Modifier.semantics(mergeDescendants = true) {}
-                },
-            )
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        Text(VerwaltungLogik.webTitel(admin), style = TcmSchrift.display(Schrift.gewichtHalbfett, 15.sp), color = f.ink)
-        Text(
-            VerwaltungLogik.webText(admin),
-            style = TcmSchrift.text(Schrift.gewichtNormal, 14.sp).copy(lineHeight = 20.sp),
-            color = f.ink2,
+    Gruppe(Modifier.padding(top = Abstand.gruppe)) {
+        GruppenZeile(
+            VerwaltungLogik.webTitel(admin),
+            symbol = Icons.Outlined.Home,
+            erste = true,
+            pfeil = false,
+            rechts = if (link != null) {
+                {
+                    Icon(
+                        Icons.AutoMirrored.Outlined.ArrowForward,
+                        contentDescription = null,
+                        tint = f.muted,
+                        modifier = Modifier
+                            .padding(end = 4.dp)
+                            .size(18.dp)
+                            .rotate(-45f),
+                    )
+                }
+            } else {
+                null
+            },
+            aktion = link?.let { { oeffnen(it) } },
         )
-        if (link != null) {
-            Text(
-                "Im Browser öffnen ›",
-                style = TcmSchrift.display(Schrift.gewichtHalbfett, 14.5.sp),
-                color = f.blueInk,
-                modifier = Modifier.padding(top = 4.dp),
-            )
-        }
     }
+    GruppenFuss(VerwaltungLogik.webText(admin))
 }
 
 /**

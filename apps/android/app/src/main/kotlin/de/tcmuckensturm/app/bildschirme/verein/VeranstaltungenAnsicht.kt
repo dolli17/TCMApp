@@ -4,75 +4,48 @@
  * Wie Bildschirme/Verein/VeranstaltungenAnsicht.swift der iOS-App:
  * Kommendes nach Monat, darunter ein Schalter fuer Vergangenes. Gruppierung
  * und Texte kommen aus dem Kern (eventMonatsGruppen, eventKartenZeile) -
- * dieselben wie im Web. Eine Karte fuehrt ins Detail; zurueck von dort wird
- * still nachgeladen, etwa nach dem Anmelden.
- *
- * EventKarte ist dieselbe Karte wie auf Home ("Demnächst im Verein", mit
- * aufforderung) und darf von dort benutzt werden.
+ * dieselben wie im Web. Je Monat eine Gruppe, jede Veranstaltung eine Zeile
+ * (EventZeile in VereinZeilen.kt); Arbeitsdienste stehen im eigenen Reiter.
+ * Eine Zeile fuehrt ins Detail; zurueck von dort wird still nachgeladen,
+ * etwa nach dem Anmelden.
  */
 
 package de.tcmuckensturm.app.bildschirme.verein
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
-import de.tcmuckensturm.app.bildschirme.DeinMarker
-import de.tcmuckensturm.app.bildschirme.Fehlerzeile
-import de.tcmuckensturm.app.bildschirme.Fehlerzustand
-import de.tcmuckensturm.app.bildschirme.GedeckelteSchrift
-import de.tcmuckensturm.app.bildschirme.Kicker
-import de.tcmuckensturm.app.bildschirme.Kopfzeile
-import de.tcmuckensturm.app.bildschirme.Leerzustand
-import de.tcmuckensturm.app.bildschirme.karte
-import de.tcmuckensturm.app.bildschirme.mitTrennung
+import de.tcmuckensturm.app.bildschirme.FehlerGruppe
+import de.tcmuckensturm.app.bildschirme.Gruppe
+import de.tcmuckensturm.app.bildschirme.GruppenKopf
+import de.tcmuckensturm.app.bildschirme.GruppenZeile
 import de.tcmuckensturm.app.daten.Meldung
 import de.tcmuckensturm.app.daten.Vereinsdaten
 import de.tcmuckensturm.app.start.LocalSitzung
-import de.tcmuckensturm.app.theme.TcmSchrift
 import de.tcmuckensturm.app.theme.TcmTheme
 import de.tcmuckensturm.app.ui.tokens.Abstand
-import de.tcmuckensturm.app.ui.tokens.Radius
-import de.tcmuckensturm.app.ui.tokens.Schrift
 import de.tcmuckensturm.app.widgets.WidgetBruecke
-import de.tcmuckensturm.kern.EventTon
 import de.tcmuckensturm.kern.MitgliedEvent
 import de.tcmuckensturm.kern.Veranstaltungen
 import java.time.Instant
@@ -164,7 +137,9 @@ fun VeranstaltungenSeite(
     oeffne: (String) -> Unit,
 ) {
     val f = TcmTheme.farben
-    val gruppen = Veranstaltungen.eventMonatsGruppen(stand.events.orEmpty(), jetzt, vergangen)
+    // Arbeitsdienste haben ihren eigenen Reiter.
+    val liste = VereinLogik.ohneArbeitsdienst(stand.events.orEmpty())
+    val gruppen = Veranstaltungen.eventMonatsGruppen(liste, jetzt, vergangen)
     PullToRefreshBox(
         isRefreshing = stand.aktualisiert,
         onRefresh = nachladen,
@@ -175,89 +150,40 @@ fun VeranstaltungenSeite(
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
                 .statusBarsPadding()
-                .padding(horizontal = Abstand.rand)
+                .padding(horizontal = Abstand.gruppenRand)
                 .padding(bottom = Abstand.abschnitt * 2),
-            verticalArrangement = Arrangement.spacedBy(Abstand.m),
         ) {
             kopf()
             stand.fehler?.let {
-                if (stand.events == null) Fehlerzustand(it, stand.aktualisiert, erneut = nachladen) else Fehlerzeile(it, stand.aktualisiert, nachladen)
+                Box(Modifier.padding(top = Abstand.gruppe)) { FehlerGruppe(it, stand.aktualisiert, nachladen) }
             }
             if (stand.laedt && stand.events == null) {
-                Box(Modifier.fillMaxWidth().padding(top = 40.dp), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = f.muted)
-                }
+                Ladekreis()
             } else if (stand.events != null) {
-                if (vergangen) Kopfzeile("Vergangene Veranstaltungen")
                 if (gruppen.isEmpty()) {
-                    Leerzustand(if (vergangen) "Noch keine vergangenen Veranstaltungen." else "Gerade ist nichts geplant.")
-                }
-                for (g in gruppen) {
-                    Column(Modifier.padding(bottom = Abstand.s), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Kicker(g.titel, Modifier.semantics { heading() })
-                        for (e in g.events) EventKarte(e, jetzt) { oeffne(e.id) }
+                    if (vergangen) GruppenKopf("Vergangene Veranstaltungen") else Spacer(Modifier.height(Abstand.gruppe))
+                    Gruppe {
+                        GruppenZeile(
+                            if (vergangen) "Noch keine vergangenen Veranstaltungen." else "Gerade ist nichts geplant.",
+                            titelFarbe = f.muted,
+                            erste = true,
+                        )
                     }
                 }
-                Textknopf(
-                    if (vergangen) "Kommende Veranstaltungen" else "Vergangene Veranstaltungen",
-                    Modifier.align(Alignment.CenterHorizontally),
-                    umschalten,
-                )
-            }
-        }
-    }
-}
-
-/** Eine Veranstaltung als Karte: Datumskachel, Marken, Titel, Zeit und Ort, die fette Zeile. */
-@Composable
-@OptIn(ExperimentalLayoutApi::class)
-fun EventKarte(e: MitgliedEvent, jetzt: Instant, aufforderung: Boolean = false, aktion: () -> Unit) {
-    val f = TcmTheme.farben
-    val k = Veranstaltungen.eventDatumKachel(e.startsAt)
-    val vorbei = Veranstaltungen.eventVorbei(e, jetzt) || e.status == "cancelled"
-    val marke = Veranstaltungen.eventMeineMarke(e, jetzt, aufforderung)
-    val art = e.kind ?: ""
-    val beschreibung = VereinLogik.kartenBeschreibung(e, jetzt, aufforderung)
-    Surface(
-        onClick = aktion,
-        shape = RoundedCornerShape(Radius.karte),
-        color = Color.Transparent,
-        modifier = Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = beschreibung },
-    ) {
-        Row(
-            Modifier.fillMaxWidth().karte(padding = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(
-                Modifier
-                    .size(width = 56.dp, height = 60.dp)
-                    .background(f.surf2, RoundedCornerShape(16.dp))
-                    .border(1.dp, f.line, RoundedCornerShape(16.dp)),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
-            ) {
-                val farbe = if (vorbei) f.muted else f.ink
-                // Feste Kachel: Schrift gedeckelt wie in iOS (bis xLarge).
-                GedeckelteSchrift {
-                    Text(k.tag, style = TcmSchrift.display(Schrift.gewichtFett, 21.sp), color = farbe)
-                    Text(k.monat.uppercase(), style = TcmSchrift.display(Schrift.gewichtHalbfett, Schrift.kicker, 0.6.sp), color = if (vorbei) f.muted else f.ink2)
+                gruppen.forEachIndexed { i, g ->
+                    GruppenKopf(if (i == 0 && vergangen) "Vergangene Veranstaltungen · ${g.titel}" else g.titel)
+                    Gruppe {
+                        g.events.forEachIndexed { j, e -> EventZeile(e, jetzt, erste = j == 0) { oeffne(e.id) } }
+                    }
                 }
-            }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                // Umbrechend: bei grosser Schrift steht die zweite Marke darunter statt mitten im Wort zu brechen.
-                FlowRow(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    MarkeKlein(Veranstaltungen.kindLabel[art] ?: art, Veranstaltungen.kindTon[art] ?: EventTon.GRAU)
-                    // Gelb heisst "deins": die eigene Anmeldung.
-                    marke?.let { if (e.meinStatus == "registered" && !vorbei) DeinMarker(it.text) else MarkeKlein(it.text, it.ton) }
+                Gruppe(Modifier.padding(top = Abstand.gruppe)) {
+                    GruppenZeile(
+                        if (vergangen) "Kommende Veranstaltungen" else "Vergangene Veranstaltungen",
+                        titelFarbe = f.blueInk,
+                        erste = true,
+                        aktion = umschalten,
+                    )
                 }
-                Text(e.title ?: "", style = TcmSchrift.display(Schrift.gewichtHalbfett, 17.sp).mitTrennung(), color = if (vorbei) f.ink2 else f.ink)
-                Text(Veranstaltungen.eventKartenZeit(e), style = TcmSchrift.text(Schrift.gewichtNormal, 13.5.sp), color = f.muted)
-                Text(Veranstaltungen.eventKartenZeile(e, jetzt), style = TcmSchrift.text(Schrift.gewichtHalbfett, 13.5.sp), color = f.ink2)
             }
         }
     }

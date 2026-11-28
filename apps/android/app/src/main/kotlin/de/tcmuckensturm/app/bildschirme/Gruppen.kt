@@ -27,6 +27,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.filled.Warning
@@ -163,10 +164,11 @@ fun GruppenZeile(
 
 /**
  * Kopf ueber einer Gruppe (GruppenKopf in iOS): klein, grau, in Versalien.
- * Rechts optional ein Verweis in blueInk ("Alle anzeigen").
+ * Rechts optional ein Verweis in blueInk ("Alle anzeigen") oder, ohne
+ * Verweis, ein Zusatz in muted ("3 Plätze").
  */
 @Composable
-fun GruppenKopf(titel: String, link: KopfLink? = null, modifier: Modifier = Modifier) {
+fun GruppenKopf(titel: String, link: KopfLink? = null, modifier: Modifier = Modifier, zusatz: String? = null) {
     val f = TcmTheme.farben
     Row(
         modifier
@@ -192,6 +194,8 @@ fun GruppenKopf(titel: String, link: KopfLink? = null, modifier: Modifier = Modi
                     .tippbar(link.label ?: link.text, aktion = link.aktion)
                     .padding(horizontal = 12.dp, vertical = 4.dp),
             )
+        } else if (zusatz != null) {
+            Text(zusatz, style = TcmSchrift.rolle(Schrift.Rolle.abschnittskopf), color = f.muted, maxLines = 1)
         }
     }
 }
@@ -358,5 +362,35 @@ fun BlattGeruest(
                 aktion = knopfAktion,
             )
         }
+    }
+}
+
+// ---- Unterseite ---------------------------------------------------------------
+
+/**
+ * Kopf einer Unterseite (navigationBarTitleDisplayMode .inline in iOS):
+ * links Zurueck, der Titel klein in der Mitte. Zurueck-Geste und
+ * Systemleiste bleiben Android.
+ */
+@Composable
+fun UnterseitenKopf(titel: String, zurueck: () -> Unit) {
+    val f = TcmTheme.farben
+    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onClick = zurueck) {
+            Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Zurück", tint = f.ink)
+        }
+        Text(
+            titel,
+            style = TcmSchrift.rolle(Schrift.Rolle.wichtigeZeile),
+            color = f.ink,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .weight(1f)
+                .semantics { heading() },
+        )
+        // Gegengewicht zum Zurueck-Knopf, damit der Titel mittig steht.
+        Spacer(Modifier.width(48.dp))
     }
 }

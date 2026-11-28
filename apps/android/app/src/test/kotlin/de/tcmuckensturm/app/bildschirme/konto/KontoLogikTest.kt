@@ -242,4 +242,34 @@ class KontoLogikTest {
         assertNull(KontoLogik.mannschaftText(MeinProfil(teamName = "")))
         assertNull(KontoLogik.mannschaftText(null))
     }
+
+    // ---- iOS-Stil (TCM-43) ----
+
+    /** Die Seite hinter der Profilzeile traegt den Namen (docs/begriffe.md), ohne Namen ihren Inhalt. */
+    @Test
+    fun profilTitel() {
+        assertEquals("Max Muster", KontoLogik.profilTitel(MeinProfil(firstName = "Max", lastName = "Muster")))
+        assertEquals("Max", KontoLogik.profilTitel(MeinProfil(firstName = "Max", lastName = " ")))
+        assertEquals("Persönlich und Einstellungen", KontoLogik.profilTitel(null))
+        assertEquals("Mitglied seit 2019 · Herren 40", KontoLogik.markenZeile(MeinProfil(memberSince = "2019-04-01", teamName = "Herren 40")))
+        assertNull(KontoLogik.markenZeile(MeinProfil()))
+    }
+
+    /** Die Abrechnung im Konto als eine Zeile: Posten sind Forderungen plus der laufende Getraenkemonat. */
+    @Test
+    fun abrechnungKurz() {
+        val offen = listOf(Forderung("f1", amountCents = 9000), Forderung("f2", amountCents = 500))
+        assertEquals(3, KontoLogik.posten(offen, getraenkeLaufend = 450))
+        assertEquals(2, KontoLogik.posten(offen, getraenkeLaufend = 0))
+        assertEquals(0, KontoLogik.posten(emptyList(), getraenkeLaufend = 0))
+        assertEquals("Nichts offen" to null, KontoLogik.abrechnungKurz(0))
+        assertEquals("Offen" to "1 Posten", KontoLogik.abrechnungKurz(1))
+        assertEquals("Offen" to "3 Posten", KontoLogik.abrechnungKurz(3))
+    }
+
+    @Test
+    fun dienstZeile() {
+        assertEquals("Stunden 2026", KontoLogik.dienstZeile(Arbeitsdienst(year = 2026)))
+        assertEquals("Stunden", KontoLogik.dienstZeile(Arbeitsdienst()))
+    }
 }

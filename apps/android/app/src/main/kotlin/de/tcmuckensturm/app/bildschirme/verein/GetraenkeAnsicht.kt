@@ -1,14 +1,15 @@
 /*
  * Getraenke (apps/mobile/app/(tabs)/verein/(reiter)/getraenke.tsx), ein Reiter von "Verein"
  *
- * Wie Bildschirme/Verein/GetraenkeAnsicht.swift der iOS-App: oben der
- * laufende Monat, darunter die Karte als Kacheln mit Zaehler. Man sammelt,
+ * Wie Bildschirme/Verein/GetraenkeAnsicht.swift der iOS-App: oben "Dein
+ * Monat" als eine Zeile mit der Summe, darunter je Kategorie eine Gruppe mit
+ * Mengen-Steppern. Man sammelt,
  * was man genommen hat, und traegt es ueber die Leiste unten auf einmal ein.
  * Gebucht wird dabei je Artikel (record_drink_purchase), es gibt keinen
  * Sammelauftrag. Schlaegt einer fehl, sagt die Meldung welcher, und er bleibt
  * zum erneuten Versuch gewaehlt. Waehrend des Sendens ist die Karte gesperrt.
  *
- * "Zuletzt" zeigt die eigenen Entnahmen des Monats; zuruecknehmen geht nur im
+ * "Zuletzt" (hinter "Dein Monat", eigenes Ziel im Graph) zeigt die eigenen Entnahmen des Monats; zuruecknehmen geht nur im
  * Stornofenster (drink_void_window_minutes). Ein Takt alle 30 Sekunden blendet
  * den Knopf rechtzeitig aus - sonst tippt jemand nach zwanzig Minuten auf
  * etwas, das die Datenbank abweist.
@@ -33,16 +34,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -56,7 +55,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -65,21 +63,25 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
-import de.tcmuckensturm.app.bildschirme.Fehlerzeile
-import de.tcmuckensturm.app.bildschirme.Fehlerzustand
-import de.tcmuckensturm.app.bildschirme.Kicker
+import de.tcmuckensturm.app.bildschirme.FehlerGruppe
+import de.tcmuckensturm.app.bildschirme.Gruppe
+import de.tcmuckensturm.app.bildschirme.GruppenFuss
+import de.tcmuckensturm.app.bildschirme.GruppenKopf
+import de.tcmuckensturm.app.bildschirme.GruppenTrenner
+import de.tcmuckensturm.app.bildschirme.GruppenZeile
+import de.tcmuckensturm.app.bildschirme.IconKachel
 import de.tcmuckensturm.app.bildschirme.Knopf
 import de.tcmuckensturm.app.bildschirme.Knopfstufe
-import de.tcmuckensturm.app.bildschirme.Kopfzeile
-import de.tcmuckensturm.app.bildschirme.Leerzustand
-import de.tcmuckensturm.app.bildschirme.Leise
+import de.tcmuckensturm.app.bildschirme.UnterseitenKopf
+import de.tcmuckensturm.app.bildschirme.ZeilenPfeil
 import de.tcmuckensturm.app.bildschirme.karte
+import de.tcmuckensturm.app.bildschirme.tippbar
 import de.tcmuckensturm.app.daten.EigenesGetraenk
 import de.tcmuckensturm.app.daten.Getraenk
 import de.tcmuckensturm.app.daten.Meldung
@@ -88,13 +90,14 @@ import de.tcmuckensturm.app.start.LocalSitzung
 import de.tcmuckensturm.app.theme.TcmSchrift
 import de.tcmuckensturm.app.theme.TcmTheme
 import de.tcmuckensturm.app.ui.tokens.Abstand
-import de.tcmuckensturm.app.ui.tokens.Radius
+import de.tcmuckensturm.app.ui.tokens.Groesse
 import de.tcmuckensturm.app.ui.tokens.Schrift
 import de.tcmuckensturm.kern.EintragErgebnis
 import de.tcmuckensturm.kern.Geld
 import de.tcmuckensturm.kern.Getraenke
 import de.tcmuckensturm.kern.Getraenkekorb
 import de.tcmuckensturm.kern.Startseite
+import de.tcmuckensturm.kern.Zeit
 import java.time.Instant
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Job
@@ -252,18 +255,13 @@ class GetraenkeAktionen(
     val eintragen: () -> Unit = {},
     val zuruecknehmen: (String) -> Unit = {},
     val meldungSchliessen: () -> Unit = {},
+    /** "Dein Monat" fuehrt zu den Entnahmen ("Zuletzt"). */
+    val zuletzt: () -> Unit = {},
 )
 
+/** Taktgeber fuer das Stornofenster: alle 30 Sekunden, und neu nach jedem Laden. */
 @Composable
-fun GetraenkeAnsicht(kopf: @Composable () -> Unit) {
-    val client = LocalSitzung.current.client
-    val zustand = LocalVereinZustand.current
-    val modell = viewModel { GetraenkeModell(Vereinsdaten(client), zustand) }
-    // Zurueck auf den Reiter oder Tab: still nachladen, ohne Ladekreis.
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
-        if (modell.stand.inhalt != null) modell.laden(Ladeart.STILL)
-    }
-    // Taktgeber fuer das Stornofenster
+private fun takt(modell: GetraenkeModell): Instant {
     var jetzt by remember { mutableStateOf(Instant.now()) }
     LaunchedEffect(modell.stand.inhalt) {
         jetzt = Instant.now()
@@ -272,19 +270,48 @@ fun GetraenkeAnsicht(kopf: @Composable () -> Unit) {
             jetzt = Instant.now()
         }
     }
+    return jetzt
+}
+
+private fun aktionen(modell: GetraenkeModell, zuletzt: () -> Unit) = GetraenkeAktionen(
+    nachladen = { modell.laden(Ladeart.NACHLADEN) },
+    aendern = modell::aendern,
+    eintragen = modell::eintragen,
+    zuruecknehmen = modell::zuruecknehmen,
+    meldungSchliessen = modell::meldungSchliessen,
+    zuletzt = zuletzt,
+)
+
+/** Das Modell der Getraenke; "Zuletzt" holt es sich vom Eintrag des Reiters (VereinGraph). */
+@Composable
+fun getraenkeModell(owner: ViewModelStoreOwner? = null): GetraenkeModell {
+    val client = LocalSitzung.current.client
+    val zustand = LocalVereinZustand.current
+    val init: () -> GetraenkeModell = { GetraenkeModell(Vereinsdaten(client), zustand) }
+    return if (owner == null) viewModel { init() } else viewModel(owner) { init() }
+}
+
+@Composable
+fun GetraenkeAnsicht(kopf: @Composable () -> Unit, zuletzt: () -> Unit) {
+    val zustand = LocalVereinZustand.current
+    val modell = getraenkeModell()
+    // Zurueck auf den Reiter oder Tab: still nachladen, ohne Ladekreis.
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        if (modell.stand.inhalt != null) modell.laden(Ladeart.STILL)
+    }
     GetraenkeSeite(
         stand = modell.stand,
         korb = zustand.korb,
-        jetzt = jetzt,
+        jetzt = takt(modell),
         kopf = kopf,
-        aktionen = GetraenkeAktionen(
-            nachladen = { modell.laden(Ladeart.NACHLADEN) },
-            aendern = modell::aendern,
-            eintragen = modell::eintragen,
-            zuruecknehmen = modell::zuruecknehmen,
-            meldungSchliessen = modell::meldungSchliessen,
-        ),
+        aktionen = aktionen(modell, zuletzt),
     )
+}
+
+/** "Zuletzt" als eigene Seite hinter "Dein Monat" (ZuletztSeite in iOS). */
+@Composable
+fun ZuletztAnsicht(modell: GetraenkeModell, zurueck: () -> Unit) {
+    ZuletztSeite(stand = modell.stand, jetzt = takt(modell), zurueck = zurueck, aktionen = aktionen(modell) {})
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -313,35 +340,33 @@ fun GetraenkeSeite(
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
                     .statusBarsPadding()
-                    .padding(horizontal = Abstand.rand)
+                    .padding(horizontal = Abstand.gruppenRand)
                     // Platz fuer Leiste und Meldung unten
                     .padding(bottom = Abstand.abschnitt * 2 + if (summe.count > 0) 84.dp else 0.dp),
-                verticalArrangement = Arrangement.spacedBy(Abstand.m),
             ) {
                 kopf()
                 stand.fehler?.let {
-                    if (inhalt == null) Fehlerzustand(it, stand.aktualisiert, erneut = aktionen.nachladen) else Fehlerzeile(it, stand.aktualisiert, aktionen.nachladen)
+                    Box(Modifier.padding(top = Abstand.gruppe)) { FehlerGruppe(it, stand.aktualisiert, aktionen.nachladen) }
                 }
                 if (stand.laedt && inhalt == null) {
-                    Box(Modifier.fillMaxWidth().padding(top = 40.dp), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(color = f.muted)
-                    }
+                    Ladekreis()
                 } else if (inhalt != null) {
-                    Monatskarte(inhalt.buchungen, jetzt)
+                    GruppenKopf("Dein Monat")
+                    Gruppe { Monatszeile(inhalt.buchungen, jetzt, aktionen.zuletzt) }
+                    GruppenFuss("Wird mit der Monatsabrechnung eingezogen.")
 
-                    Kopfzeile("Was nimmst du?")
-                    Leise("Mit + sammelst du. Gebucht ist erst, was du unten einträgst.")
-                    Karte(inhalt.karte, korb, stand.laeuft) { id, um ->
-                        if (um > 0) haptik.performHapticFeedback(HapticFeedbackType.SegmentTick)
-                        aktionen.aendern(id, um)
-                    }
-
-                    Kopfzeile("Zuletzt")
-                    Leise(VereinLogik.stornoHinweis(inhalt.stornoFenster))
-                    if (inhalt.buchungen.isEmpty()) {
-                        Leerzustand("Noch nichts entnommen.")
-                    } else {
-                        Zuletzt(inhalt.buchungen, inhalt.stornoFenster, jetzt, stand.laeuft, stand.markiert, aktionen.zuruecknehmen)
+                    val gruppen = VereinLogik.kartengruppen(inhalt.karte)
+                    gruppen.forEachIndexed { i, g ->
+                        GruppenKopf(g.titel)
+                        Gruppe {
+                            g.artikel.forEachIndexed { j, a ->
+                                Artikelzeile(a, korb[a.id] ?: 0, stand.laeuft, erste = j == 0) { um ->
+                                    if (um > 0) haptik.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                                    aktionen.aendern(a.id, um)
+                                }
+                            }
+                        }
+                        if (i == gruppen.lastIndex) GruppenFuss("Mit + sammelst du. Gebucht ist erst, was du unten einträgst.")
                     }
                 }
             }
@@ -367,95 +392,103 @@ fun GetraenkeSeite(
 
 // ---- Der laufende Monat ----------------------------------------------------------
 
+/** Eine Zeile wie die Abrechnung im Konto: Summe gross, Entnahmen klein; fuehrt zu "Zuletzt". */
 @Composable
-private fun Monatskarte(buchungen: List<EigenesGetraenk>, jetzt: Instant) {
+private fun Monatszeile(buchungen: List<EigenesGetraenk>, jetzt: Instant, zuletzt: () -> Unit) {
     val f = TcmTheme.farben
     val summe = Geld.formatCents(Startseite.sumOpenDrinks(buchungen))
     val aktive = buchungen.count { it.voidedAt == null }
-    Column(Modifier.fillMaxWidth().karte(padding = 22.dp, radius = Radius.karteGross)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Box(Modifier.size(8.dp).background(f.blue, CircleShape))
-            Kicker(VereinLogik.monatKicker(jetzt))
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .tippbar("Summe diesen Monat: $summe, ${VereinLogik.entnahmenText(aktive)}", aktion = zuletzt)
+            .heightIn(min = Groesse.zeile)
+            .padding(start = Abstand.gruppenRand, end = 8.dp, top = 12.dp, bottom = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Abstand.m),
+    ) {
+        IconKachel(Icons.Filled.ShoppingCart)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(VereinLogik.monatKicker(jetzt), style = TcmSchrift.rolle(Schrift.Rolle.zeile), color = f.ink)
+            Text(VereinLogik.entnahmenKurz(aktive), style = TcmSchrift.rolle(Schrift.Rolle.nebentext), color = f.muted)
         }
-        Text(
-            summe,
-            style = TcmSchrift.display(Schrift.gewichtFett, Schrift.hero, (-1).sp).copy(fontFeatureSettings = "tnum"),
-            color = f.ink,
-            modifier = Modifier.padding(top = 6.dp).semantics { contentDescription = "Summe diesen Monat: $summe" },
-        )
-        Text(
-            VereinLogik.entnahmenText(aktive),
-            style = TcmSchrift.text(Schrift.gewichtNormal, 14.sp),
-            color = f.muted,
-            modifier = Modifier.padding(top = 6.dp),
-        )
+        Text(summe, style = TcmSchrift.rolle(Schrift.Rolle.summe).copy(fontFeatureSettings = "tnum"), color = f.ink)
+        ZeilenPfeil()
     }
 }
 
 // ---- Die Karte -------------------------------------------------------------------
 
-/** Die Getraenkekarte als Liste: eine Zeile je Artikel, Gewaehltes hellblau hinterlegt. */
+/** Ein Artikel als Zeile: Name und Preis links, rechts der Mengen-Stepper. */
 @Composable
-private fun Karte(karte: List<Getraenk>, korb: Getraenkekorb, laeuft: Boolean, aendern: (String, Int) -> Unit) {
-    val f = TcmTheme.farben
-    Column(Modifier.fillMaxWidth().karte(padding = 0.dp).clip(RoundedCornerShape(Radius.karte))) {
-        karte.forEachIndexed { i, a ->
-            if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(f.line))
-            Kachel(a, korb[a.id] ?: 0, laeuft, aendern)
-        }
-    }
-}
-
-@Composable
-private fun Kachel(a: Getraenk, menge: Int, laeuft: Boolean, aendern: (String, Int) -> Unit) {
+private fun Artikelzeile(a: Getraenk, menge: Int, laeuft: Boolean, erste: Boolean, aendern: (Int) -> Unit) {
     val f = TcmTheme.farben
     val name = a.name ?: ""
-    val gewaehlt = menge > 0
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .background(if (gewaehlt) f.blueSoft else Color.Transparent)
-            .padding(start = 18.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(name, style = TcmSchrift.display(Schrift.gewichtHalbfett, 16.sp), color = if (gewaehlt) f.blueInk else f.ink)
-            Text(
-                VereinLogik.artikelZeile(a),
-                style = TcmSchrift.text(Schrift.gewichtNormal, 14.sp).copy(fontFeatureSettings = "tnum"),
-                color = if (gewaehlt) f.blueInk else f.muted,
-            )
+    Column(Modifier.fillMaxWidth()) {
+        if (!erste) GruppenTrenner()
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = Groesse.zeile)
+                .padding(start = Abstand.gruppenRand, end = 8.dp, top = 6.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Abstand.m),
+        ) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    name,
+                    style = TcmSchrift.rolle(if (menge > 0) Schrift.Rolle.wichtigeZeile else Schrift.Rolle.zeile),
+                    color = f.ink,
+                )
+                Text(
+                    VereinLogik.artikelZeile(a),
+                    style = TcmSchrift.rolle(Schrift.Rolle.nebentext).copy(fontFeatureSettings = "tnum"),
+                    color = f.muted,
+                )
+            }
+            MengenStepper(name, menge, laeuft, Getraenke.MAX_MENGE, aendern)
         }
-        if (gewaehlt) {
-            Zaehlknopf(plus = false, beschriftung = "$name: eins weniger", aus = laeuft) { aendern(a.id, -1) }
-            Zaehlerstand(menge, "$menge gewählt, noch nicht eingetragen")
-        }
-        Zaehlknopf(
-            plus = true,
-            beschriftung = "$name: eins mehr",
-            betont = true,
-            aus = laeuft || menge >= Getraenke.MAX_MENGE,
-        ) { aendern(a.id, 1) }
     }
 }
 
 // ---- Zuletzt ---------------------------------------------------------------------
 
+/** Die Entnahmen des Monats; zuruecknehmen geht nur im Stornofenster. */
 @Composable
-private fun Zuletzt(
-    buchungen: List<EigenesGetraenk>,
-    fenster: Int,
-    jetzt: Instant,
-    laeuft: Boolean,
-    markiert: Hervorhebung?,
-    zuruecknehmen: (String) -> Unit,
-) {
+fun ZuletztSeite(stand: GetraenkeStand, jetzt: Instant, zurueck: () -> Unit, aktionen: GetraenkeAktionen) {
     val f = TcmTheme.farben
-    Column(Modifier.fillMaxWidth().karte(padding = 0.dp)) {
-        buchungen.forEachIndexed { i, b ->
-            if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(f.line))
-            Entnahme(b, fenster, jetzt, laeuft, markiert?.trifft(b.id) == true, zuruecknehmen)
+    val inhalt = stand.inhalt
+    Box(Modifier.fillMaxSize().background(f.gruppenGrund)) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .statusBarsPadding()
+                .padding(bottom = Abstand.abschnitt * 2),
+        ) {
+            UnterseitenKopf(Zeit.monatLang(jetzt), zurueck)
+            Column(Modifier.padding(horizontal = Abstand.gruppenRand)) {
+                if (inhalt == null) {
+                    Ladekreis()
+                } else {
+                    GruppenKopf("Zuletzt")
+                    Gruppe {
+                        if (inhalt.buchungen.isEmpty()) GruppenZeile("Noch nichts entnommen.", titelFarbe = f.muted, erste = true)
+                        inhalt.buchungen.forEachIndexed { i, b ->
+                            Entnahme(b, inhalt.stornoFenster, jetzt, stand.laeuft, stand.markiert?.trifft(b.id) == true, i == 0, aktionen.zuruecknehmen)
+                        }
+                    }
+                    GruppenFuss(VereinLogik.stornoHinweis(inhalt.stornoFenster))
+                }
+            }
+        }
+        AnimatedVisibility(
+            stand.meldung != null,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = Abstand.m).padding(bottom = 8.dp),
+        ) {
+            stand.meldung?.let { Meldungsleiste(it, aktionen.meldungSchliessen) }
         }
     }
 }
@@ -467,6 +500,7 @@ private fun Entnahme(
     jetzt: Instant,
     laeuft: Boolean,
     markiert: Boolean,
+    erste: Boolean,
     zuruecknehmen: (String) -> Unit,
 ) {
     val f = TcmTheme.farben
@@ -474,55 +508,61 @@ private fun Entnahme(
     val stornierbar = Getraenke.canVoidSelf(b.createdAt, b.voidedAt, fenster, jetzt)
     val grund by animateColorAsState(if (markiert) f.blueSoft else Color.Transparent, label = "markiert")
     val strich = if (zurueck) TextDecoration.LineThrough else null
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .background(grund)
-            .alpha(if (zurueck) 0.55f else 1f)
-            .padding(vertical = 14.dp, horizontal = 16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    Column(Modifier.fillMaxWidth().background(grund)) {
+        if (!erste) GruppenTrenner()
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .alpha(if (zurueck) 0.55f else 1f)
+                .heightIn(min = Groesse.zeile)
+                .padding(start = Abstand.gruppenRand, end = Abstand.gruppenRand, top = 10.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Abstand.m),
+        ) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    VereinLogik.entnahmeTitel(b),
+                    style = TcmSchrift.rolle(Schrift.Rolle.zeile).copy(textDecoration = strich),
+                    color = f.ink,
+                )
+                Text(VereinLogik.entnahmeZeile(b), style = TcmSchrift.rolle(Schrift.Rolle.nebentextKlein), color = f.muted)
+            }
+            if (stornierbar) {
+                TextButton(
+                    onClick = { zuruecknehmen(b.id) },
+                    enabled = !laeuft,
+                    modifier = Modifier.heightIn(min = 44.dp).semantics { contentDescription = "${b.itemName ?: ""} zurücknehmen" },
+                ) {
+                    Text(
+                        "Zurücknehmen",
+                        style = TcmSchrift.rolle(Schrift.Rolle.nebentext).copy(fontWeight = Schrift.gewichtHalbfett),
+                        color = f.blueInk.copy(alpha = if (laeuft) 0.5f else 1f),
+                    )
+                }
+            }
             Text(
-                VereinLogik.entnahmeTitel(b),
-                style = TcmSchrift.display(Schrift.gewichtHalbfett, 15.sp).copy(textDecoration = strich),
+                Geld.formatCents(b.totalCents ?: 0),
+                style = TcmSchrift.rolle(Schrift.Rolle.wichtigeZeile).copy(textDecoration = strich, fontFeatureSettings = "tnum"),
                 color = f.ink,
             )
-            Text(VereinLogik.entnahmeZeile(b), style = TcmSchrift.text(Schrift.gewichtNormal, Schrift.klein), color = f.muted)
         }
-        if (stornierbar) {
-            TextButton(
-                onClick = { zuruecknehmen(b.id) },
-                enabled = !laeuft,
-                modifier = Modifier.heightIn(min = 44.dp).semantics { contentDescription = "${b.itemName ?: ""} zurücknehmen" },
-            ) {
-                Text("Zurücknehmen", style = TcmSchrift.display(Schrift.gewichtHalbfett, 14.sp), color = f.blueInk.copy(alpha = if (laeuft) 0.5f else 1f))
-            }
-        }
-        Text(
-            Geld.formatCents(b.totalCents ?: 0),
-            style = TcmSchrift.display(Schrift.gewichtFett, 17.sp).copy(textDecoration = strich),
-            color = f.ink,
-        )
     }
 }
 
 // ---- Eintragen-Leiste ------------------------------------------------------------
 
-/** Unten ueber dem Inhalt: was im Korb liegt und "Eintragen" - die eine Hauptaktion des Screens. */
+/** Unten ueber dem Inhalt als Kapsel: was im Korb liegt und "Eintragen" - die eine Hauptaktion des Screens. */
 @Composable
 private fun Korbleiste(stueck: Int, betrag: Int, laeuft: Boolean, eintragen: () -> Unit) {
     val f = TcmTheme.farben
-    val form = RoundedCornerShape(Radius.karteGross)
-    val schatten = TcmTheme.schatten.schwebend
+    val form = RoundedCornerShape(34.dp)
     Row(
         Modifier
             .fillMaxWidth()
             .heightIn(min = 68.dp)
-            .shadow(schatten.elevation, form, ambientColor = schatten.farbe, spotColor = schatten.farbe)
+            .shadow(12.dp, form, ambientColor = Color.Black.copy(alpha = 0.14f), spotColor = Color.Black.copy(alpha = 0.14f))
             .background(f.surf, form)
-            .border(1.dp, f.line, form)
+            .border(0.5.dp, f.line2, form)
             .padding(start = 22.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -530,10 +570,10 @@ private fun Korbleiste(stueck: Int, betrag: Int, laeuft: Boolean, eintragen: () 
         Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 VereinLogik.korbZeile(stueck, betrag),
-                style = TcmSchrift.display(Schrift.gewichtFett, 16.sp).copy(fontFeatureSettings = "tnum"),
+                style = TcmSchrift.rolle(Schrift.Rolle.wichtigeZeile).copy(fontFeatureSettings = "tnum"),
                 color = f.ink,
             )
-            Kicker("Noch nicht eingetragen")
+            Text("Noch nicht eingetragen", style = TcmSchrift.rolle(Schrift.Rolle.nebentextKlein), color = f.muted)
         }
         Knopf(
             if (laeuft) "Wird eingetragen …" else "Eintragen",
