@@ -10,6 +10,7 @@
 package de.tcmuckensturm.app.bildschirme
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -131,6 +132,8 @@ fun GruppenZeile(
     erste: Boolean = false,
     pfeil: Boolean = true,
     rechts: (@Composable () -> Unit)? = null,
+    /** Was TalkBack beim Antippen ansagt ("Zeigt die einzelnen Posten"), wie accessibilityHint in iOS. */
+    aktionLabel: String? = null,
     aktion: (() -> Unit)? = null,
 ) {
     val f = TcmTheme.farben
@@ -139,7 +142,7 @@ fun GruppenZeile(
         Row(
             Modifier
                 .fillMaxWidth()
-                .then(if (aktion != null) Modifier.tippbar(aktion = aktion) else Modifier)
+                .then(if (aktion != null) Modifier.clickable(role = Role.Button, onClickLabel = aktionLabel, onClick = aktion) else Modifier)
                 .heightIn(min = Groesse.zeile)
                 .padding(start = Abstand.gruppenRand, end = if (aktion != null && pfeil) 8.dp else Abstand.gruppenRand)
                 .padding(vertical = 10.dp),

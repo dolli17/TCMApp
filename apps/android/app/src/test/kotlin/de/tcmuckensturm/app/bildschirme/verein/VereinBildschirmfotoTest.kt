@@ -1,6 +1,9 @@
 package de.tcmuckensturm.app.bildschirme.verein
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasContentDescription
@@ -93,6 +96,34 @@ class VereinBildschirmfotoTest {
             zurueck = {},
             aktionen = GetraenkeAktionen(),
         )
+    }
+
+    /** Auf "Zuletzt": Zuruecknehmen nur im Stornofenster; ein Ladefehler zeigt "Erneut versuchen" statt eines Ladekreises. */
+    @Test
+    fun zuletztBedienen() {
+        val zurueck = mutableListOf<String>()
+        var nachgeladen = 0
+        var stand by mutableStateOf(
+            GetraenkeStand(inhalt = GetraenkeInhalt(Beispiele.karte, Beispiele.buchungen, 15), laedt = false),
+        )
+        compose.setContent {
+            TcmTheme(dunkel = false) {
+                ZuletztSeite(
+                    stand = stand,
+                    jetzt = Beispiele.jetzt,
+                    zurueck = {},
+                    aktionen = GetraenkeAktionen(zuruecknehmen = { zurueck += it }, nachladen = { nachgeladen++ }),
+                )
+            }
+        }
+        // k3 ist 8 Minuten alt, k1 acht Tage, k2 schon zurueckgenommen: nur k3 laesst sich zuruecknehmen.
+        compose.onAllNodes(hasContentDescription("zurücknehmen", substring = true)).assertCountEquals(1)
+        compose.onNodeWithContentDescription("Bier zurücknehmen").performClick()
+        assertEquals(listOf("k3"), zurueck)
+
+        stand = GetraenkeStand(fehler = "Keine Verbindung.", laedt = false)
+        compose.onNodeWithText("Erneut versuchen").performClick()
+        assertEquals(1, nachgeladen)
     }
 
     /** "Dein Monat" fuehrt zu "Zuletzt"; das Plus legt in den Korb, die Kapsel nimmt heraus. */

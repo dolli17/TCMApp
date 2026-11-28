@@ -161,7 +161,7 @@ fun VeranstaltungenSeite(
                 Ladekreis()
             } else if (stand.events != null) {
                 if (gruppen.isEmpty()) {
-                    if (vergangen) GruppenKopf("Vergangene Veranstaltungen") else Spacer(Modifier.height(Abstand.gruppe))
+                    Spacer(Modifier.height(Abstand.gruppe))
                     Gruppe {
                         GruppenZeile(
                             if (vergangen) "Noch keine vergangenen Veranstaltungen." else "Gerade ist nichts geplant.",
@@ -170,8 +170,8 @@ fun VeranstaltungenSeite(
                         )
                     }
                 }
-                gruppen.forEachIndexed { i, g ->
-                    GruppenKopf(if (i == 0 && vergangen) "Vergangene Veranstaltungen · ${g.titel}" else g.titel)
+                for (g in gruppen) {
+                    GruppenKopf(g.titel)
                     Gruppe {
                         g.events.forEachIndexed { j, e -> EventZeile(e, jetzt, erste = j == 0) { oeffne(e.id) } }
                     }

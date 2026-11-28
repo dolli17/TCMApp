@@ -68,11 +68,15 @@ gehen die neuen Parameter gar nicht erst an `create_booking`/`set_partner_wanted
 
 ### Verein
 
-Getränke mit Korb, Veranstaltungen, Detail mit Anmeldung, Warteliste, Arbeitsdienst (`VereinBildschirmfotoTest`, Beispieldaten, JETZT ist Dienstag, 20.10.2026, 12:00):
+Getränke mit Korb, Veranstaltungen, Arbeitsdienst, Detail mit Anmeldung und Warteliste im iOS-Stil (`VereinBildschirmfotoTest`, Beispieldaten, JETZT ist Dienstag, 20.10.2026, 12:00):
 
-| Getränke, hell | Getränke, dunkel | Zuletzt und Meldung | Erinnerung an den Korb |
-|---|---|---|---|
-| ![Getränke hell](docs/verein-getraenke-hell.png) | ![Getränke dunkel](docs/verein-getraenke-dunkel.png) | ![Zuletzt](docs/verein-getraenke-zuletzt.png) | ![Erinnerung](docs/verein-erinnerung.png) |
+| Getränke, hell | Getränke, dunkel | Zuletzt und Meldung | Zuletzt, dunkel | Erinnerung an den Korb |
+|---|---|---|---|---|
+| ![Getränke hell](docs/verein-getraenke-hell.png) | ![Getränke dunkel](docs/verein-getraenke-dunkel.png) | ![Zuletzt](docs/verein-getraenke-zuletzt.png) | ![Zuletzt dunkel](docs/verein-getraenke-zuletzt-dunkel.png) | ![Erinnerung](docs/verein-erinnerung.png) |
+
+| Reiter Arbeitsdienst, hell | Reiter Arbeitsdienst, dunkel | Mit Ladefehler |
+|---|---|---|
+| ![Arbeitsdienst hell](docs/verein-arbeitsdienst-reiter-hell.png) | ![Arbeitsdienst dunkel](docs/verein-arbeitsdienst-reiter-dunkel.png) | ![Arbeitsdienst Fehler](docs/verein-arbeitsdienst-reiter-fehler.png) |
 
 | Veranstaltungen, hell | Veranstaltungen, dunkel | Angemeldet, hell | Angemeldet, dunkel | Anmelden | Warteliste | Arbeitsdienst |
 |---|---|---|---|---|---|---|
@@ -85,9 +89,9 @@ targetSdk 36, gelaufen auf dem API-35-Emulator.
 
 ### Konto (Spur A4)
 
-| Konto, hell | Konto, dunkel | Ganze Seite | Meine Daten | Einwilligungen | Mandat | Passwort | Kündigung |
-|---|---|---|---|---|---|---|---|
-| ![Konto hell](docs/konto-hell.png) | ![Konto dunkel](docs/konto-dunkel.png) | ![Ganze Seite](docs/konto-ganz-hell.png) | ![Meine Daten](docs/konto-daten-dunkel.png) | ![Einwilligungen](docs/konto-einwilligungen-hell.png) | ![Mandat](docs/konto-bank-hell.png) | ![Passwort](docs/konto-passwort-hell.png) | ![Kündigung](docs/konto-kuendigung-hell.png) |
+| Konto, hell | Konto, dunkel | Persönlich und Einstellungen | Abrechnung | Meine Daten | Einwilligungen | Mandat | Passwort | Kündigung |
+|---|---|---|---|---|---|---|---|---|
+| ![Konto hell](docs/konto-hell.png) | ![Konto dunkel](docs/konto-dunkel.png) | ![Persönlich und Einstellungen](docs/konto-profil-hell.png) | ![Abrechnung](docs/konto-abrechnung-hell.png) | ![Meine Daten](docs/konto-daten-dunkel.png) | ![Einwilligungen](docs/konto-einwilligungen-hell.png) | ![Mandat](docs/konto-bank-hell.png) | ![Passwort](docs/konto-passwort-hell.png) | ![Kündigung](docs/konto-kuendigung-hell.png) |
 
 Weitere Bilder (je hell und dunkel, mit Ladefehler, beim Laden) unter `docs/konto-*.png`, aus
 `KontoBildfotoTest` mit Beispieldaten ohne Netz.
@@ -349,9 +353,12 @@ Für parallele Spuren gilt:
   `translateDbError`, Anmeldefehler, `zugangsGrund`, `sichererWeiterPfad`, für das Konto
   `memberProfileSchema` (`Profil.kt`), Kündigung (`Kontoloeschung.kt`), `CHARGE_KIND_LABEL` und
   `merkmalBeschreibung` (`Merkmaltexte.kt`), `Zahlen.deutsch`.
-- **Konto** (`bildschirme/konto/`, wie `Bildschirme/Konto/` in iOS): Profilkopf, Abrechnung
-  (`my_charges` plus laufende Getränke, zurückgebuchte Lastschriften), Arbeitsdienst, Einstellungen
-  als Bottom Sheets: Meine Daten und Notfallkontakt (geprüft mit `kern/Profil.kt`, dann
+- **Konto** (`bildschirme/konto/`, wie `Bildschirme/Konto/` in iOS): Profilzeile (führt zu
+  „Persönlich“ und „Einstellungen“, Ziel `KontoProfil`, Titel ist der Name), Abrechnung als eine
+  Zeile „Offen · N Posten“ (führt zu den Posten, Ziel `KontoAbrechnung`; `my_charges` plus laufende
+  Getränke, zurückgebuchte Lastschriften), Arbeitsdienst mit Balken (führt in den Reiter im Verein),
+  Datenschutz, Impressum, Abmelden, abgesetzt die Kündigung. Beide Unterseiten teilen das
+  `KontoModell` von `KontoStart`. Die Formulare sind Bottom Sheets: Meine Daten und Notfallkontakt (geprüft mit `kern/Profil.kt`, dann
   `save_my_profile` nur mit geänderten Feldern bzw. `save_my_notfallkontakt`), Einwilligungen
   (`member_attributes`, nur selbst pflegbare), Bankverbindung & Mandat (nur lesen, IBAN nur mit den
   letzten vier Stellen), Passwort ändern (`Sitzung.passwortSpeichern(imKonto = true)`: ohne Sitzung
@@ -379,7 +386,8 @@ Für parallele Spuren gilt:
   Sperrung führt in den Tab Plätze. Blätter: Plätze sperren (`create_blocking`, zweistufig mit
   Rückfrage vor dem Verdrängen), Serie anlegen (`preview_series` als Vorschau, dann
   `create_series`), Serie ändern (`update_series`, zweistufig) oder beenden (`end_series`, mit
-  Rückfrage). Die Meldung steht danach unter dem gelben Knopf. Unten der Weg ins Web (Admins
+  Rückfrage). Die Hauptaktion steht als Symbol oben rechts (Schloss bzw. Plus), die Meldung danach
+  über der Liste. Unten der Weg ins Web (Admins
   `SITE_URL/admin`, Platzwart `SITE_URL/admin/plaetze`) als Custom Tab (`androidx.browser`),
   ohne Webadresse (lokal) nur der Satz. Uhrzeit und Datum werden getippt (HH:MM, TT.MM.JJJJ) wie
   in iOS und Expo; reine Logik in `VerwaltungLogik.kt`.
@@ -401,22 +409,26 @@ Für parallele Spuren gilt:
 
 ### Tab Verein (`bildschirme/verein`, wie `Bildschirme/Verein` in iOS)
 
-- **Reiter** Getränke und Veranstaltungen unter dem Kopf mit Segmenten, gemerkt unter
+- **Reiter** Getränke, Veranstaltungen und Arbeitsdienst unter dem Kopf mit dem Segment, gemerkt unter
   `tcm-verein-reiter` (SharedPreferences), beim ersten Mal Getränke. Darüber eine Veranstaltung im
   Detail (`VeranstaltungZiel`), Zurück-Pfeil und -Geste über den NavHost.
-- **Getränke:** laufender Monat (`sumOpenDrinks`), Karte als Kacheln mit Zähler, Korb erst mit
+- **Getränke:** „Dein Monat“ als eine Zeile mit der Summe (`sumOpenDrinks`), je Kategorie eine
+  Gruppe mit Mengen-Steppern (`VereinZeilen.kt`), Korb erst mit
   „Eintragen“ gebucht (je Artikel `record_drink_purchase`, nacheinander), Rückmeldung als Snackbar
-  (`drinkBatchReport`), Fehlgeschlagenes bleibt im Korb. „Zuletzt“ mit Zurücknehmen im Stornofenster
+  (`drinkBatchReport`), Fehlgeschlagenes bleibt im Korb. „Zuletzt“ hinter „Dein Monat“ (Ziel
+  `GetraenkeZuletzt`, mit dem Modell des Reiters) mit Zurücknehmen im Stornofenster
   (`drink_void_window_minutes`, Takt alle 30 s).
+- **Arbeitsdienst:** Dein Stand (`my_work_duty`, Balken), Kommende Einsätze (Veranstaltungen der Art
+  `arbeitsdienst`), Geleistet (`my_work_duty_entries`); jede Quelle lädt für sich.
 - **Korb** in `VereinZustand`, gehalten von `VereinTab` in `HauptTabs`: übersteht Reiter- und
   Tab-Wechsel, ist mit dem Abmelden weg. Wer die Getränke mit vollem Korb verlässt, bekommt die
   Rückfrage „Noch nicht eingetragen“ mit dem Weg zurück.
-- **Veranstaltungen** nach Monat, Vergangenes umschaltbar; **Detail** mit Eckdaten, Belegung als
+- **Veranstaltungen** als Gruppen je Monat, jede Zeile mit Datumskachel (`EventZeile`),
+  ohne Arbeitsdienste, Vergangenes umschaltbar; **Detail** mit Eckdaten, Belegung als
   Zahl, Anmelden mit Begleitpersonen und Bemerkung, Ändern, Abmelden mit Rückfrage, Warteliste mit
   Platz, eigene Forderung aus `meine_forderung_*`.
 - **Sprung von außen:** `LocalZuVerein.current(VereinZiel.Veranstaltung(id))` (auch `Getraenke`,
-  `Veranstaltungen`) wechselt den Tab und öffnet das Ziel. `EventKarte` (mit `aufforderung`) ist für
-  Home gedacht.
+  `Veranstaltungen`, `Arbeitsdienst`) wechselt den Tab und öffnet das Ziel.
 - Laden und Schreiben: `daten/Vereinsdaten.kt` (eigene Getränke und Name über `Startdaten`), Kern:
   `kern/Veranstaltungen.kt`, `Getraenke.kt`, Forderungsarten aus `Merkmaltexte.kt` (Konto).
   Kopf, Karte, Leerzustand und Fehlerzeile aus `bildschirme/Bausteine.kt`, die Glocke aus `nachrichten`.

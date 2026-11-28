@@ -437,7 +437,7 @@ private fun WebHinweis(admin: Boolean, link: String?, oeffnen: (String) -> Unit)
                     Icon(
                         Icons.AutoMirrored.Outlined.ArrowForward,
                         contentDescription = null,
-                        tint = f.muted,
+                        tint = f.line2,
                         modifier = Modifier
                             .padding(end = 4.dp)
                             .size(18.dp)
@@ -447,6 +447,7 @@ private fun WebHinweis(admin: Boolean, link: String?, oeffnen: (String) -> Unit)
             } else {
                 null
             },
+            aktionLabel = "Verwaltung im Browser öffnen",
             aktion = link?.let { { oeffnen(it) } },
         )
     }

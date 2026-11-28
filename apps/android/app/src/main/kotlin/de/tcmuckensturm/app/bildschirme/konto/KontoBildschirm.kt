@@ -229,7 +229,9 @@ fun KontoBildschirm(
     val aktionen = remember(sitzung) { SitzungsAktionen(kontodaten, sitzung, mannschaftsdaten) }
 
     // Zurueck auf den Tab, etwa nach einem Getraenk: die Forderungen stimmen sonst nicht mehr (B19).
-    LaunchedEffect(Unit) { if (seite == KontoSeite.START) modell.erscheinen() }
+    // Auf jeder Seite, auch den Unterseiten: wer auf "Abrechnung" steht, den Tab wechselt und
+    // zurueckkommt, sieht frische Posten (B19). Mit Inhalt laedt das still nach.
+    LaunchedEffect(Unit) { modell.erscheinen() }
 
     Box(Modifier.fillMaxSize()) {
         PullToRefreshBox(
@@ -348,7 +350,7 @@ fun KontoAnsicht(
                     }
                     // Abgesetzt, damit niemand sie beim Abmelden streift (U44).
                     Gruppe(Modifier.padding(top = Abstand.abschnitt + Abstand.gruppe)) {
-                        GruppenZeile(Kontoloeschung.TITEL, titelFarbe = f.redInk, erste = true) { oeffnen(KontoBlatt.LOESCHEN) }
+                        GruppenZeile(Kontoloeschung.TITEL, titelFarbe = f.redInk, erste = true, pfeil = false) { oeffnen(KontoBlatt.LOESCHEN) }
                     }
                 }
                 KontoSeite.PROFIL -> {
@@ -438,6 +440,7 @@ private fun AbrechnungKurz(
     Gruppe(if (fehler != null || zurueck > 0) Modifier.padding(top = Abstand.s) else Modifier) {
         GruppenZeile(
             titel,
+            aktionLabel = "Zeigt die einzelnen Posten",
             unterzeile = unter,
             symbol = EuroSymbol,
             symbolFarbe = if (zurueck > 0) f.red else f.blue,

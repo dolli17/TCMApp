@@ -454,31 +454,38 @@ private fun Artikelzeile(a: Getraenk, menge: Int, laeuft: Boolean, erste: Boolea
 // ---- Zuletzt ---------------------------------------------------------------------
 
 /** Die Entnahmen des Monats; zuruecknehmen geht nur im Stornofenster. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ZuletztSeite(stand: GetraenkeStand, jetzt: Instant, zurueck: () -> Unit, aktionen: GetraenkeAktionen) {
     val f = TcmTheme.farben
     val inhalt = stand.inhalt
     Box(Modifier.fillMaxSize().background(f.gruppenGrund)) {
-        Column(
-            Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .statusBarsPadding()
-                .padding(bottom = Abstand.abschnitt * 2),
-        ) {
-            UnterseitenKopf(Zeit.monatLang(jetzt), zurueck)
-            Column(Modifier.padding(horizontal = Abstand.gruppenRand)) {
-                if (inhalt == null) {
-                    Ladekreis()
-                } else {
-                    GruppenKopf("Zuletzt")
-                    Gruppe {
-                        if (inhalt.buchungen.isEmpty()) GruppenZeile("Noch nichts entnommen.", titelFarbe = f.muted, erste = true)
-                        inhalt.buchungen.forEachIndexed { i, b ->
-                            Entnahme(b, inhalt.stornoFenster, jetzt, stand.laeuft, stand.markiert?.trifft(b.id) == true, i == 0, aktionen.zuruecknehmen)
-                        }
+        PullToRefreshBox(isRefreshing = stand.aktualisiert, onRefresh = aktionen.nachladen) {
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .statusBarsPadding()
+                    .padding(bottom = Abstand.abschnitt * 2),
+            ) {
+                UnterseitenKopf(Zeit.monatLang(jetzt), zurueck)
+                Column(Modifier.padding(horizontal = Abstand.gruppenRand)) {
+                    // Auch hier: scheitert das Laden, steht der Fehler mit "Erneut versuchen" da.
+                    stand.fehler?.let {
+                        Box(Modifier.padding(top = Abstand.s)) { FehlerGruppe(it, stand.aktualisiert, aktionen.nachladen) }
                     }
-                    GruppenFuss(VereinLogik.stornoHinweis(inhalt.stornoFenster))
+                    if (inhalt == null) {
+                        if (stand.laedt) Ladekreis()
+                    } else {
+                        GruppenKopf("Zuletzt")
+                        Gruppe {
+                            if (inhalt.buchungen.isEmpty()) GruppenZeile("Noch nichts entnommen.", titelFarbe = f.muted, erste = true)
+                            inhalt.buchungen.forEachIndexed { i, b ->
+                                Entnahme(b, inhalt.stornoFenster, jetzt, stand.laeuft, stand.markiert?.trifft(b.id) == true, i == 0, aktionen.zuruecknehmen)
+                            }
+                        }
+                        GruppenFuss(VereinLogik.stornoHinweis(inhalt.stornoFenster))
+                    }
                 }
             }
         }

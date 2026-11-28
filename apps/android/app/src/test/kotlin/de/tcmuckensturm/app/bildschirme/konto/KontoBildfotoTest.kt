@@ -131,6 +131,7 @@ class KontoBildfotoTest {
         seite: KontoSeite = KontoSeite.START,
         wege: KontoWege = KontoWege(),
         oeffnen: (KontoBlatt) -> Unit = {},
+        abmelden: () -> Unit = {},
     ) =
         KontoAnsicht(
             zustand = KontoZustand(inhalt = inhalt, laedt = false),
@@ -141,7 +142,7 @@ class KontoBildfotoTest {
             erneut = {},
             erscheinungsbildWaehlen = {},
             link = {},
-            abmelden = {},
+            abmelden = abmelden,
             glocke = { GlockeKnopf(2) {} },
             push = { PushSchalterAnsicht(an = true, symbol = true) },
             jetzt = KontoBeispiel.jetzt,
@@ -194,9 +195,13 @@ class KontoBildfotoTest {
     @Config(qualifiers = "w412dp-h1600dp-xxhdpi")
     fun kontoGliederung() {
         val wege = mutableListOf<String>()
+        val blaetter = mutableListOf<KontoBlatt>()
+        var abgemeldet = 0
         compose.setContent {
             TcmTheme(dunkel = false) {
                 Seite(
+                    oeffnen = { blaetter += it },
+                    abmelden = { abgemeldet++ },
                     wege = KontoWege(
                         zuProfil = { wege += "profil" },
                         zuAbrechnung = { wege += "abrechnung" },
@@ -213,6 +218,11 @@ class KontoBildfotoTest {
         compose.onNode(hasText("Offen")).performClick()
         compose.onNode(hasContentDescription("Stunden 2026", substring = true)).performClick()
         assertEquals(listOf("profil", "abrechnung", "arbeitsdienst"), wege)
+        // Abmelden fragt erst nach (U28), die Kuendigung oeffnet ihr Blatt.
+        compose.onNode(hasText("Abmelden")).performClick()
+        assertEquals(1, abgemeldet)
+        compose.onNode(hasText(Kontoloeschung.TITEL)).performClick()
+        assertEquals(listOf(KontoBlatt.LOESCHEN), blaetter)
         // Persoenliches steht nicht mehr auf der Startseite.
         compose.onAllNodes(hasText("Meine Daten")).assertCountEquals(0)
     }

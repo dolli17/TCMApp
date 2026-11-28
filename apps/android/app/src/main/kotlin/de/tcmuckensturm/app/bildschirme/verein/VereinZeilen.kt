@@ -181,7 +181,8 @@ private val MinusSymbol: ImageVector by lazy {
 
 /**
  * Der Mengen-Stepper aus iOS: ohne Menge ein gefuelltes Plus in blue, mit
- * Menge eine blueSoft-Kapsel −/Zahl/+. Die Knoepfe sind 44 hoch.
+ * Menge eine blueSoft-Kapsel −/Zahl/+. Die Knoepfe sind 44 × 44 (in iOS 40 × 36;
+ * Android haelt die Mindestgroesse fuer Tippziele ein).
  */
 @Composable
 fun MengenStepper(name: String, menge: Int, gesperrt: Boolean, maximum: Int, aendern: (Int) -> Unit) {
@@ -224,7 +225,7 @@ fun MengenStepper(name: String, menge: Int, gesperrt: Boolean, maximum: Int, aen
 private fun StepperKnopf(symbol: ImageVector, beschriftung: String, aus: Boolean, aktion: () -> Unit) {
     Box(
         Modifier
-            .size(width = 40.dp, height = 44.dp)
+            .size(44.dp)
             .clickable(enabled = !aus, role = Role.Button, onClick = aktion)
             .semantics { contentDescription = beschriftung }
             .alpha(if (aus) 0.4f else 1f),
