@@ -1,6 +1,7 @@
 "use client";
 
 import "./globals.css";
+import "./ios-stil.css";
 import { SeitenFehler } from "@/components/Fehlerzustand";
 
 /**

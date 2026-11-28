@@ -136,7 +136,9 @@ input, select, textarea { font-family: var(--font-system); }
 
 /* --- 2 Segment-Schalter ---------------------------------------------------- */
 /* Nachbau von Picker(.segmented): graue Schiene, die Wahl als weiße Fläche
-   mit leichtem Schatten, Radius 9 und 7 (wie in Android, TCM-36). */
+   mit leichtem Schatten, Radius 9 und 7 (wie in Android, TCM-36). Die
+   Ja/Nein-Wahl in Formularen (.segment) behält ihren Rand aus globals.css:
+   ohne Schiene wäre die Wahl sonst nicht zu erkennen (U71). */
 .segtoggle {
   gap: 0; padding: 2px; border-radius: 9px;
   background: var(--surf-3);
@@ -152,8 +154,7 @@ input, select, textarea { font-family: var(--font-system); }
 body :is(
   .segtoggle button[aria-pressed="true"],
   .segtoggle a[aria-current="page"],
-  .segtoggle.bereich-segmente a[aria-current="page"],
-  .segment:has(input:checked)
+  .segtoggle.bereich-segmente a[aria-current="page"]
 ) {
   background: var(--surf); color: var(--ink); font-weight: 600;
   box-shadow: 0 1px 3px rgba(0, 0, 0, .12), 0 0 0 .5px rgba(0, 0, 0, .04);
@@ -163,16 +164,14 @@ body :is(
   :root:not([data-theme="hell"]) body :is(
     .segtoggle button[aria-pressed="true"],
     .segtoggle a[aria-current="page"],
-    .segtoggle.bereich-segmente a[aria-current="page"],
-    .segment:has(input:checked)
+    .segtoggle.bereich-segmente a[aria-current="page"]
   ) { background: var(--surf-3); box-shadow: none; }
 }
 :root[data-theme="dunkel"] .segtoggle { background: var(--surf-2); }
 :root[data-theme="dunkel"] body :is(
   .segtoggle button[aria-pressed="true"],
   .segtoggle a[aria-current="page"],
-  .segtoggle.bereich-segmente a[aria-current="page"],
-  .segment:has(input:checked)
+  .segtoggle.bereich-segmente a[aria-current="page"]
 ) { background: var(--surf-3); box-shadow: none; }
 /* Steht als eigene Zeile ohne Gruppe unter dem Titel. */
 .plan-segmente { margin: 4px 0 var(--space-gruppe); }
@@ -275,10 +274,14 @@ dialog.fenster.blatt { background: var(--gruppen-grund); border: 0; }
 .schwebeleiste a[aria-current="page"] { background: transparent; color: var(--blue-ink); }
 .schwebeleiste a:focus-visible { outline: 2px solid var(--blue); outline-offset: -2px; }
 .schwebeleiste svg { width: 24px; height: 24px; }
-/* Unten Platz für die Leiste: 57 Leiste + Luft */
+/* Unten Platz für die Leiste: 57 Leiste + Luft. Toast und haftender Fuß
+   der Einstellungen liegen direkt über ihr. */
 .inhalt { padding-bottom: calc(84px + env(safe-area-inset-bottom)); }
-.toast-ort { bottom: calc(57px + 14px + env(safe-area-inset-bottom)); }
-body:has(.eintragen-leiste) .toast-ort { bottom: calc(57px + 14px + 68px + 10px + env(safe-area-inset-bottom)); }
+@media (max-width: 767px) {
+  .toast-ort { bottom: calc(57px + 14px + env(safe-area-inset-bottom)); }
+  body:has(.eintragen-leiste) .toast-ort { bottom: calc(57px + 14px + 68px + 10px + env(safe-area-inset-bottom)); }
+  body:has(.schwebeleiste) .einstellungs-fuss { bottom: calc(57px + 12px + env(safe-area-inset-bottom)); }
+}
 
 /* --- 2 Navigation am Schreibtisch: Seitenleiste wie in iPadOS --------------- */
 @media (min-width: 768px) {

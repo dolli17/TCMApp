@@ -378,6 +378,20 @@ test.describe("Grundgerüst im iOS-Stil (TCM-35)", () => {
       expect(mass.farbe).toBe("rgb(20, 102, 168)");
     });
 
+    test("der Segment-Schalter ist eine graue Schiene mit weißer Wahl", async ({ page }) => {
+      await anmelden(page);
+      await page.goto("/verein/getraenke");
+      await hell(page);
+      const segment = page.getByRole("navigation", { name: "Bereich" });
+      const stil = await segment.evaluate((el) => ({
+        schiene: getComputedStyle(el).backgroundColor,
+        wahl: getComputedStyle(el.querySelector('a[aria-current="page"]')!).backgroundColor,
+      }));
+      // surf-3 hell #E2E8F0, surf hell #FFFFFF
+      expect(stil.schiene).toBe("rgb(226, 232, 240)");
+      expect(stil.wahl).toBe("rgb(255, 255, 255)");
+    });
+
     test("im Kopf steht nur die Glocke, ohne Kreis", async ({ page }) => {
       await anmelden(page);
       await page.goto("/");

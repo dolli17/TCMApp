@@ -7,8 +7,9 @@ import { useEffect, useRef, useState, type RefObject, type SyntheticEvent } from
  *
  * Ein Klick neben das Fenster und Escape schließen es nur, solange nichts
  * eingegeben wurde. Sonst fragt das Fenster oben nach, wie die übrigen
- * Rückfragen. Der Schließen-Knopf und "Abbrechen" schließen weiter sofort –
- * das sind ausdrückliche Entscheidungen.
+ * Rückfragen. "Abbrechen" im Kopf des Blatts schließt weiter sofort – das
+ * ist eine ausdrückliche Entscheidung. Der harmlose Knopf der Rückfrage heißt
+ * deshalb "Weiter bearbeiten", nicht ebenfalls "Abbrechen".
  *
  * Die Rückgabe `fenster` kommt als Props an das <dialog> (samt `onClose`, das
  * den Aufrufer weiterreicht), `rueckfrage` wird unter dem Fensterkopf
@@ -63,7 +64,7 @@ export function useVerwerfenFrage(dialog: RefObject<HTMLDialogElement | null>, o
           Verwerfen
         </button>
         <button type="button" ref={zurueck} className="knopf leise klein" onClick={() => setFrage(false)}>
-          Abbrechen
+          Weiter bearbeiten
         </button>
       </span>
     </div>
