@@ -28,7 +28,8 @@ Gibt es nichts zu pflegen, weiter mit Schritt 2. Gab es etwas, danach ebenfalls 
 
 In Linear, Team `TCM`, Status „Todo“, Label „Für Claude“. Nicht nehmen:
 
-- Tickets mit „Kein Code“, „Apps“ oder „Wartet auf Lucas“.
+- Tickets mit „Kein Code“ oder „Wartet auf Lucas“.
+- Tickets mit „Apps“, außer sie tragen zusätzlich „Android“. iOS braucht Xcode und damit einen Mac; das gibt es in der Cloud nicht. Ein Android-Ticket, das auch Änderungen in `apps/ios` verlangt, nimmt die Routine ebenfalls nicht.
 - Ein Ticket, das eine Migration braucht, solange ein PR der Routine mit Migration offen ist. Dann das nächste nehmen.
 - Ein Ticket, das in Linear „blockiert durch“ ein anderes Ticket ist, solange dieses nicht „Done“ ist. Ein offener PR für den Blocker reicht nicht; erst der Merge gibt das Ticket frei.
 
@@ -48,6 +49,8 @@ Gibt es kein passendes Ticket, endet der Lauf.
 2. Branch: der von der Sitzung vorgegebene Name.
 3. Bei einem Bug zuerst ein Test, der den Fehler zeigt, dann die Korrektur. Sonst Tests für das Neue.
 4. Stack starten mit `bash scripts/claude/stack-cloud.sh`, dann `pnpm verify:ci`. E2E läuft in der Cloud nicht; das Ergebnis kommt aus der CI.
+   - **Android-Tickets** zusätzlich: `bash scripts/claude/android-cloud.sh gradle test lint :app:lintLokalDebug`. Ändert sich die Oberfläche, die Fotos mit `bash scripts/claude/android-cloud.sh gradle :app:recordRoborazziLokalDebug` neu schreiben, die geänderten unter `apps/android/docs` ansehen und nur die Fotos der Bildschirme einchecken, die das Ticket ändert. Andere weichen unter Linux pixelweise ab (Schriftglättung) und bleiben, wie sie sind (`git checkout -- <Datei>`). Die wichtigsten gehören als Bilder in die PR-Beschreibung, wie bei den Fotos des Webs. Das Skript richtet das SDK beim ersten Aufruf selbst ein, lädt Maven Central über Googles Spiegel (Maven Central selbst drosselt die Cloud mit HTTP 429) und wiederholt Läufe, die am Netz scheitern.
+   - Was in iOS nachzuziehen ist, steht im PR unter „Offen“ (Regel „Gleichstand mit iOS“ aus `apps/android/CLAUDE.md`).
 5. Sub-Agents: `pruefer` immer. `migrations-pruefer`, wenn der Branch eine Migration enthält. `gleichstand`, wenn eine RPC, `packages/core` oder die Tokens geändert sind.
 6. PR nach `main` nach der Vorlage. In der Beschreibung `Fixes TCM-n` und die Zeile `Routine: TCM-Tickets`.
 7. CI abwarten. Ist sie rot, Ursache beheben und erneut pushen, höchstens drei Versuche.
