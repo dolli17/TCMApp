@@ -11,8 +11,8 @@
 package de.tcmuckensturm.app.bildschirme.verein
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -50,6 +50,7 @@ import de.tcmuckensturm.app.bildschirme.GedeckelteSchrift
 import de.tcmuckensturm.app.bildschirme.GruppenTrenner
 import de.tcmuckensturm.app.bildschirme.Kapsel
 import de.tcmuckensturm.app.bildschirme.ZeilenPfeil
+import de.tcmuckensturm.app.bildschirme.mitTrennung
 import de.tcmuckensturm.app.bildschirme.tippbar
 import de.tcmuckensturm.app.theme.TcmSchrift
 import de.tcmuckensturm.app.theme.TcmTheme
@@ -141,7 +142,7 @@ fun EventZeile(e: MitgliedEvent, jetzt: Instant, erste: Boolean, aktion: () -> U
         ) {
             DatumsKachel(e.startsAt, leise = vorbei)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(e.title ?: "", style = TcmSchrift.rolle(Schrift.Rolle.wichtigeZeile), color = if (vorbei) f.ink2 else f.ink)
+                Text(e.title ?: "", style = TcmSchrift.rolle(Schrift.Rolle.wichtigeZeile).mitTrennung(), color = if (vorbei) f.ink2 else f.ink)
                 Text(Veranstaltungen.eventKartenZeit(e), style = TcmSchrift.rolle(Schrift.Rolle.nebentext), color = f.ink2)
                 if (zeile.isNotEmpty()) {
                     Text(zeile, style = TcmSchrift.rolle(Schrift.Rolle.nebentextKlein), color = f.muted)
