@@ -170,7 +170,8 @@ test.describe("Veranstaltungen verwalten", () => {
       const geleistet = page.getByRole("region", { name: `Geleistet ${jahr}` });
       const zeile = geleistet.locator(".geleistet-zeile", { hasText: titel });
       await expect(zeile).toContainText("3 h");
-      await expect(zeile).toContainText("bestätigt");
+      await expect(zeile).toContainText(/· bestätigt( von|$)/);
+      await expect(zeile).not.toHaveClass(/\boffen\b/);
 
       await page.goto("/verein/veranstaltungen?vergangen=1");
       await expect(page.getByRole("heading", { level: 1, name: "Verein" })).toBeVisible();

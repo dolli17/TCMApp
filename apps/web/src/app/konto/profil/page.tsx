@@ -5,7 +5,7 @@ import {
   tennisKurzfassung,
   type OnboardingZustand,
 } from "@tcm/core";
-import { createServerSupabase } from "@/lib/supabase/server";
+import { createServerSupabase, getCurrentMember } from "@/lib/supabase/server";
 import { Gruppe, GruppenZeile, IconKachel } from "@/components/Gruppe";
 import { KontoSymbol, type KontoSymbolName } from "@/components/KontoSymbole";
 import { KontoUnterseite } from "@/components/KontoUnterseite";
@@ -14,12 +14,15 @@ import { ThemeUmschalter } from "@/components/ThemeUmschalter";
 export const dynamic = "force-dynamic";
 
 /**
- * Profil: Persönlich und Einstellungen (docs/design/ios-stil.md, Abschnitt 4;
+ * Persönlich und Einstellungen. Die Seite trägt den Namen des Mitglieds
+ * (docs/begriffe.md, „Konto“) (docs/design/ios-stil.md, Abschnitt 4;
  * TCM-42). Hinter der Profilzeile des Kontos, wie die Apple-ID-Seite in den
  * Einstellungen von iOS. Jeder Eintrag hat eine eigene Unterseite.
  */
 export default async function ProfilSeite() {
   const supabase = await createServerSupabase();
+  const angemeldet = await getCurrentMember();
+  const name = [angemeldet?.member?.first_name, angemeldet?.member?.last_name].filter(Boolean).join(" ") || "Konto";
   const [onboardingRes, mannschaftRes, einladungenRes] = await Promise.all([
     // Für die Kurzfassung unter "Tennis"; liefert die Angaben auch nach dem Onboarding.
     supabase.rpc("my_onboarding"),
@@ -39,7 +42,7 @@ export default async function ProfilSeite() {
   const mannschaftSichtbar = mannschaftEintragSichtbar(mannschaft, offeneEinladungen);
 
   return (
-    <KontoUnterseite titel="Profil">
+    <KontoUnterseite titel={name}>
       <Gruppe kopf="Persönlich" id="h-persoenlich" als="nav" label="Persönlich">
         <Eintrag href="/konto/daten" titel="Meine Daten" symbol="person" />
         <Eintrag href="/konto/notfall" titel="Notfallkontakt" symbol="notfall" />

@@ -42,7 +42,6 @@ export default async function GetraenkeSeite() {
         <a
           href="#zuletzt"
           className="gruppen-zeile monats-zeile"
-          aria-label={`Summe diesen Monat: ${formatCents(summe)}, ${entnahmen} ${entnahmen === 1 ? "Entnahme" : "Entnahmen"}. Zu „Zuletzt“`}
         >
           <IconKachel>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" focusable="false">

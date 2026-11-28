@@ -165,9 +165,11 @@ export default async function KontoSeite() {
       </Gruppe>
 
       {/* --- Abmelden ------------------------------------------------------ */}
-      <div className="gruppe abmelden-gruppe">
-        <AbmeldeKnopf alsZeile />
-      </div>
+      <section className="gruppen-abschnitt" aria-label="Abmelden">
+        <div className="gruppe abmelden-gruppe">
+          <AbmeldeKnopf alsZeile />
+        </div>
+      </section>
 
       {/* Abgesetzt, damit niemand sie beim Abmelden streift (U44). */}
       <Gruppe als="nav" label={KONTOLOESCHUNG_TEXT.titel}>

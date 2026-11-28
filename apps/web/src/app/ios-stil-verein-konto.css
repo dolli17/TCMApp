@@ -13,18 +13,17 @@
 @media (max-width: 379px) {
   .segtoggle.verein-segmente a { font-size: 13px; padding: 4px 4px; }
 }
+/* Nur auf diesen Seiten, damit Start, Plätze und Verwaltung unberührt bleiben. */
 /* Leer: eine Zeile in muted */
-.gruppen-zeile.leer-zeile { cursor: default; color: var(--muted); }
-.gruppen-zeile.leer-zeile:hover { background: transparent; }
+:is(.verein-getraenke, .verein-veranstaltungen, .verein-arbeitsdienst, .konto, .konto-unterseite) .gruppen-zeile.leer-zeile { cursor: default; color: var(--muted); }
+:is(.verein-getraenke, .verein-veranstaltungen, .verein-arbeitsdienst, .konto, .konto-unterseite) .gruppen-zeile.leer-zeile:hover { background: transparent; }
 /* Eine Zeile, die eine Handlung ist, steht in blue-ink. */
-.gruppen-zeile .link-text { color: var(--blue-ink); }
-.gruppen-zeile { padding-top: 6px; padding-bottom: 6px; }
-.gruppe .gruppen-zeile { border-radius: 0; }
-.gruppe > :first-child > .gruppen-zeile,
-.gruppe > .gruppen-zeile:first-child { border-top-left-radius: var(--radius-gruppe); border-top-right-radius: var(--radius-gruppe); }
-.gruppe > :last-child > .gruppen-zeile,
-.gruppe > .gruppen-zeile:last-child { border-bottom-left-radius: var(--radius-gruppe); border-bottom-right-radius: var(--radius-gruppe); }
-.gruppe > li > .gruppen-zeile { min-height: var(--size-zeile); }
+:is(.verein-getraenke, .verein-veranstaltungen, .verein-arbeitsdienst, .konto, .konto-unterseite) .gruppen-zeile .link-text { color: var(--blue-ink); }
+:is(.verein-getraenke, .verein-veranstaltungen, .verein-arbeitsdienst, .konto, .konto-unterseite) .gruppen-zeile { padding-top: 6px; padding-bottom: 6px; }
+:is(.verein-getraenke, .verein-veranstaltungen, .verein-arbeitsdienst, .konto, .konto-unterseite) .gruppe .gruppen-zeile { border-radius: 0; }
+:is(.verein-getraenke, .verein-veranstaltungen, .verein-arbeitsdienst, .konto, .konto-unterseite) :is(.gruppe > :first-child > .gruppen-zeile, .gruppe > .gruppen-zeile:first-child) { border-top-left-radius: var(--radius-gruppe); border-top-right-radius: var(--radius-gruppe); }
+:is(.verein-getraenke, .verein-veranstaltungen, .verein-arbeitsdienst, .konto, .konto-unterseite) :is(.gruppe > :last-child > .gruppen-zeile, .gruppe > .gruppen-zeile:last-child) { border-bottom-left-radius: var(--radius-gruppe); border-bottom-right-radius: var(--radius-gruppe); }
+:is(.verein-getraenke, .verein-veranstaltungen, .verein-arbeitsdienst, .konto, .konto-unterseite) .gruppe > li > .gruppen-zeile { min-height: var(--size-zeile); }
 
 /* Kalender-Kachel (DatumsKachel): 46×50, Radius 10, Monatsband blue oben. */
 .kalender-kachel {
@@ -44,8 +43,9 @@
   font-family: var(--font-system); font-size: 20px; font-weight: 600; color: var(--ink);
   font-variant-numeric: tabular-nums;
 }
-.kalender-kachel.leise small { background: var(--muted); }
-.kalender-kachel.leise b { color: var(--muted); }
+/* Vorbei oder abgesagt: gedämpft, aber lesbar (axe, 4,5:1). */
+.kalender-kachel.leise small { background: var(--surf-3); color: var(--ink-2); }
+.kalender-kachel.leise b { color: var(--ink-2); }
 
 /* Eine Veranstaltung als Zeile: Kachel, Titel, Zeit, Zeile; rechts die Marke. */
 .event-zeile { --trenn-einzug: 76px; gap: 14px; padding-top: 10px; padding-bottom: 10px; }
@@ -69,7 +69,6 @@
 .monats-zeile .summe {
   flex: 0 0 auto; font-size: var(--font-size-rolle-summe); font-weight: var(--font-weight-rolle-summe); color: var(--ink);
 }
-html { scroll-padding-top: 16px; }
 
 .getraenke-liste .gruppen-zeile {
   cursor: default; min-height: 60px;
@@ -99,7 +98,8 @@ html { scroll-padding-top: 16px; }
 .stepper:not(.an) .mehr svg { position: relative; width: 16px; height: 16px; }
 /* Mit Menge: die Kapsel */
 .stepper.an { background: var(--blue-soft); }
-.stepper.an button { width: 40px; height: 36px; }
+/* Bedienfläche 44 wie überall (U18) */
+.stepper.an button { width: 44px; height: 44px; }
 .stepper.an output {
   min-width: 22px; text-align: center; color: var(--blue-ink);
   font-size: var(--font-size-rolle-zeile); font-weight: 600; font-variant-numeric: tabular-nums;
@@ -176,7 +176,7 @@ html { scroll-padding-top: 16px; }
 .profil-zeile .titel b { font-size: 20px; font-weight: 600; color: var(--ink); }
 .profil-zeile .titel small { margin: 0; }
 
-.gruppen-zeile .wert .betrag { font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
+.konto .gruppen-zeile .wert .betrag { font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
 .zurueck-zeile { margin: 0; cursor: default; color: var(--red-ink); font-size: var(--font-size-rolle-nebentext); }
 .zurueck-zeile:hover { background: transparent; }
 
@@ -187,8 +187,8 @@ html { scroll-padding-top: 16px; }
 
 /* Abmelden als rote Zeile in einer eigenen Gruppe, Kündigen abgesetzt darunter. */
 .abmelden-gruppe .gruppen-zeile.rot { font-weight: 400; color: var(--red-ink); border-radius: var(--radius-gruppe); }
-.gruppen-zeile.rot { font-weight: 400; }
-.gruppen-zeile.rot .pfeil { display: none; }
+.konto .gruppen-zeile.rot { font-weight: 400; }
+.konto .gruppen-zeile.rot .pfeil { display: none; }
 
 /* Abrechnung im Einzelnen */
 .forderungen .forderung { min-height: var(--size-zeile); padding: 10px var(--space-gruppen-rand); font-family: var(--font-system); }
@@ -202,7 +202,7 @@ html { scroll-padding-top: 16px; }
   font-family: var(--font-system); font-size: var(--font-size-rolle-wichtige-zeile);
   font-weight: var(--font-weight-rolle-wichtige-zeile); color: var(--ink);
 }
-.statusmarke { font-family: var(--font-display); height: 24px; border-radius: 12px; }
+.forderungen .statusmarke { font-family: var(--font-display); height: 24px; border-radius: 12px; }
 
 /* Profil: Erscheinungsbild als Zeile mit dem Segment rechts */
 .erscheinungsbild-zeile { cursor: default; flex-wrap: wrap; gap: 8px 14px; padding-top: 8px; padding-bottom: 8px; }

@@ -64,7 +64,9 @@ test.describe("Verein und Konto im iOS-Stil (TCM-42)", () => {
     expect(reihe[0]).toBe("Dein Monat");
     expect(reihe.slice(1, 3)).toEqual(["Getränke", "Essen & Snacks"]);
     expect(reihe.at(-1)).toBe("Zuletzt");
-    await expect(page.getByRole("link", { name: /^Summe diesen Monat/ })).toHaveAttribute("href", "#zuletzt");
+    // Der Name beginnt mit dem sichtbaren Text (WCAG 2.5.3).
+    const monat = new Intl.DateTimeFormat("de-DE", { month: "long", timeZone: "Europe/Berlin" }).format(new Date());
+    await expect(page.getByRole("link", { name: new RegExp(`^${monat} · läuft noch`) })).toHaveAttribute("href", "#zuletzt");
     await expect(page.getByText("Wird mit der Monatsabrechnung eingezogen.")).toBeVisible();
 
     // Ohne Menge nur das Plus, mit Menge die Kapsel −/Zahl/+ in blueSoft
@@ -172,15 +174,19 @@ test.describe("Verein und Konto im iOS-Stil (TCM-42)", () => {
     await expect(page.locator("main .forderungen").first()).toContainText(/Zusammen|Nichts offen\./);
     await expect(page.getByRole("link", { name: "‹ Konto" })).toBeVisible();
 
-    // Profil: Persönlich und Einstellungen, die Unterseiten führen zurück ins Profil
+    // Die Profilzeile führt zu Persönlich und Einstellungen; die Seite trägt
+    // den Namen des Mitglieds (docs/begriffe.md), die Unterseiten führen dorthin zurück.
     await page.goto("/konto");
+    const titel = ((await main.locator(".profil-zeile .titel b").textContent()) ?? "").trim();
+    expect(titel.length).toBeGreaterThan(0);
     await main.locator('a[href="/konto/profil"]').click();
     await page.waitForURL(/\/konto\/profil$/);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(titel);
     expect(await koepfe(page)).toEqual(["Persönlich", "Einstellungen"]);
     await expect(page.getByRole("group", { name: "Erscheinungsbild" })).toBeVisible();
     await page.getByRole("link", { name: "Meine Daten" }).click();
     await page.waitForURL(/\/konto\/daten$/);
-    await page.getByRole("link", { name: "‹ Profil" }).click();
+    await page.getByRole("link", { name: `‹ ${titel}` }).click();
     await page.waitForURL(/\/konto\/profil$/);
   });
 });
