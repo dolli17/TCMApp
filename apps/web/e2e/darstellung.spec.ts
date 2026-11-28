@@ -483,7 +483,8 @@ test.describe("Start und Plätze im iOS-Stil (TCM-40)", () => {
 
       expect(await page.locator(".frei-reihe a").count()).toBeLessThanOrEqual(3);
       // Sind mehr als drei frei, führt „Alle N anzeigen“ zur Belegung.
-      const zusatz = (await page.locator("#h-frei .kopf-zusatz").textContent().catch(() => null)) ?? "";
+      // allTextContents wartet nicht: am Abend ist nichts frei und der Zusatz fehlt.
+      const zusatz = (await page.locator("#h-frei .kopf-zusatz").allTextContents()).join("");
       const anzahl = Number(/(\d+)/.exec(zusatz)?.[1] ?? 0);
       const alle = page.getByRole("link", { name: /^Alle \d+ anzeigen$/ });
       if (anzahl > 3) await expect(alle).toHaveAttribute("href", "/plan");

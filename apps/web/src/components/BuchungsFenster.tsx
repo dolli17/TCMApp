@@ -122,7 +122,7 @@ function Kopf({ kicker, titel, marke, onSchliessen, zu = "Abbrechen" }: {
   return (
     // iOS-Stil (docs/design/ios-stil.md, Abschnitt 6; TCM-40): Abbrechen
     // oben links, Zeit und Ort klein in der Mitte, bestätigt wird unten.
-    <div className="fenster-kopf blatt-kopf">
+    <div className="fenster-kopf blatt-kopf buchungs-kopf">
       <button type="button" className="blatt-abbrechen" onClick={onSchliessen}>
         {zu}
       </button>

@@ -415,7 +415,7 @@ dialog.fenster.blatt { background: var(--gruppen-grund); border: 0; }
 
 /* Datumsleiste wie die Kalender-App: Wochentag klein, Zahl im Kreis 38.
    Gewählt: Kreis blue, Zahl onBrand. Heute: Text blueInk. Keine Kacheln. */
-.datums-kacheln { gap: 4px; padding: 2px 0; margin-bottom: 8px; }
+.datums-kacheln { gap: 4px; padding-top: 2px; padding-bottom: 2px; margin-bottom: 8px; }
 .datums-kacheln a {
   width: auto; min-width: 44px; height: auto; padding: 0; gap: 6px;
   border: 0; border-radius: 0; background: transparent; color: var(--muted);
@@ -568,6 +568,10 @@ body:has(.buchen-leiste) .toast-ort { bottom: calc(57px + 14px + 80px + env(safe
 
 /* --- Buchungsblatt: Abbrechen oben links, Zeit und Ort in der Mitte -------- */
 .blatt-kopf .blatt-titel { justify-content: center; gap: 4px 8px; }
+/* Die Unterzeile (Platz · Tag) ist lang: feste Seitenspalten, damit sie
+   „Abbrechen“ nicht überdeckt, sondern umbricht. */
+.blatt .fenster-kopf.buchungs-kopf { grid-template-columns: 92px minmax(0, 1fr) 92px; }
+.buchungs-kopf .blatt-wo { text-wrap: balance; }
 .blatt .fenster-kopf.blatt-kopf .blatt-wo {
   margin: 2px 0 0; font-size: var(--font-size-rolle-nebentext-klein); color: var(--muted);
 }
