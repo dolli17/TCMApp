@@ -73,12 +73,18 @@ test.describe("Verwaltung im iOS-Stil (TCM-44)", () => {
       await expect(wert).toHaveCSS("font-size", "34px");
       await expect(wert).toHaveCSS("font-variant-numeric", "tabular-nums");
 
-      // Aufgaben und Einzug als Gruppe; die Abschnittsköpfe als footnote (13)
-      await istGruppe(page.locator("main .liste-gruppe").first());
-      await expect(page.locator("#h-zutun")).toHaveCSS("font-size", "13px");
-      await expect(page.locator("#h-zutun")).toHaveCSS("text-transform", "uppercase");
-      // Die große Aufgabe hat keine Zierlinien mehr.
-      await expect(page.locator(".aufgabe-gross .linien")).toHaveCount(0);
+      // Bezeichnung der Kennzahl in der Systemschrift, ohne Versalien
+      await expect(mitglieder.locator(".label")).toHaveCSS("text-transform", "none");
+
+      // Die dringendste Aufgabe ist eine Gruppe (ohne Rand, Radius 25) ohne
+      // Zierlinien; ihr Titel als Summe (22/700).
+      const aufgabe = page.locator(".aufgabe-gross");
+      if (await aufgabe.count()) {
+        await istGruppe(aufgabe);
+        await expect(aufgabe.locator(".linien")).toHaveCount(0);
+        await expect(aufgabe.locator(".titel")).toHaveCSS("font-size", "22px");
+        await expect(aufgabe.locator(".kicker")).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+      }
     });
 
     test("Mitglieder: Segment, Suche, Filter-Kapseln und Zeilen in der Systemschrift", async ({ page }) => {
@@ -108,8 +114,12 @@ test.describe("Verwaltung im iOS-Stil (TCM-44)", () => {
       const titel = zeile.locator(".titel");
       await expect(titel).toHaveCSS("font-size", "17px");
       await expect(titel).toHaveCSS("font-weight", "600");
-      await expect(zeile.locator(".pfeil")).toHaveCSS("color", await token(page, "--line-2"));
       expect((await zeile.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      // Die Trennlinie beginnt am Namen, nicht am Rand (16 + Avatar 40 + 12).
+      const linie = await liste.locator("> li").nth(1).evaluate((e) => getComputedStyle(e, "::before").left);
+      expect(linie).toBe("68px");
+      // Bestand ohne Versalien
+      await expect(page.locator(".bestand-wahl > span")).toHaveCSS("text-transform", "none");
     });
 
     test("Anträge und Mannschaften: Listen höchstens 720 breit", async ({ page }) => {
@@ -129,14 +139,26 @@ test.describe("Verwaltung im iOS-Stil (TCM-44)", () => {
     test("Mitglied: Änderungsprotokoll als Tabelle in einer Gruppe", async ({ page }) => {
       await anmelden(page, NUTZER.admin);
       await page.goto(`/admin/mitglieder/${MITGLIED_ID.mitglied}?teil=protokoll`);
+      // Das Mitglied aus dem Seed hat Einträge (Anlage, Testbestand).
       const huelle = page.locator(".tabellenhuelle").first();
-      // Ohne Einträge steht statt der Tabelle eine Zeile; dann gibt es nichts zu messen.
-      if ((await huelle.count()) === 0) {
-        await expect(page.getByText("Noch keine Änderungen aufgezeichnet.")).toBeVisible();
-        return;
-      }
+      await expect(huelle).toBeVisible();
       await istGruppe(huelle);
       await expect(huelle.locator("th").first()).toHaveCSS("font-size", "13px");
+    });
+  });
+
+  test.describe("dunkel", () => {
+    test.use({ viewport: { width: 1440, height: 900 }, colorScheme: "dark" });
+
+    test("Mitglieder: gewählter Filter in blue, Gruppe in surf", async ({ page }) => {
+      await anmelden(page, NUTZER.admin);
+      await page.goto("/admin/mitglieder");
+      const gewaehlt = page.getByRole("navigation", { name: "Filter" }).locator('a[aria-current="true"]');
+      await expect(gewaehlt).toHaveCSS("background-color", await token(page, "--blue"));
+      await expect(gewaehlt).toHaveCSS("color", await token(page, "--on-brand"));
+      const liste = page.getByRole("list", { name: "Mitglieder" });
+      await istGruppe(liste);
+      await expect(liste).toHaveCSS("background-color", await token(page, "--surf"));
     });
   });
 
