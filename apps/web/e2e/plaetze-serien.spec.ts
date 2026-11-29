@@ -104,7 +104,7 @@ test.describe("Serien", () => {
     for (const tag of [erster, zweiter]) {
       await page.goto(`/plan?tag=${tag}`);
       await expect(block(page, titel)).toHaveCount(1);
-      await expect(page.getByRole("button", { name: `${SERIE.platz} um ${SERIE.von} buchen` })).toHaveCount(0);
+      await expect(page.getByRole("button", { name: `${SERIE.platz} um ${SERIE.von} wählen` })).toHaveCount(0);
     }
 
     // Ein einzelner Termin fällt aus: der erste, mit Grund. Der zweite bleibt.
@@ -115,7 +115,7 @@ test.describe("Serien", () => {
     await fenster.getByLabel(/^Grund/).fill("ZZTest Ferien");
     await fenster.getByRole("button", { name: "Termin wirklich absagen" }).click();
     await expect(block(page, titel)).toHaveCount(0, { timeout: 20_000 });
-    await expect(page.getByRole("button", { name: `${SERIE.platz} um ${SERIE.von} buchen` })).toBeVisible();
+    await expect(page.getByRole("button", { name: `${SERIE.platz} um ${SERIE.von} wählen` })).toBeVisible();
     await page.goto(`/plan?tag=${zweiter}`);
     await expect(block(page, titel)).toHaveCount(1);
 

@@ -79,7 +79,7 @@ export function MeineBuchungen({ buchungen, jetzt }: {
         />
       )}
 
-      <ul className="terminliste">
+      <ul className="terminliste gruppe">
         {buchungen.map((b) => {
           const von = new Date(b.starts_at);
           const bis = new Date(b.ends_at);

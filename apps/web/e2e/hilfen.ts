@@ -96,15 +96,29 @@ export function tagIn(tage: number): string {
 export function freieStunde(page: Page, platz: string, uhr: string): Locator {
   return page
     .locator(`.plan-raster .spalte[aria-label="${platz}"]`)
-    .getByRole("button", { name: `${platz} um ${uhr} buchen` });
+    .getByRole("button", { name: `${platz} um ${uhr} wählen` });
 }
 
-/** Den Plan eines Tages öffnen und den festen Termin anklicken. */
+/**
+ * Eine freie Zeit wählen und über die Buchen-Leiste unten das Blatt öffnen
+ * (iOS-Stil, TCM-40: erst wählen, dann „Buchen“).
+ */
+export async function waehleUndBuche(page: Page, zelle: Locator) {
+  await zelle.click();
+  const leiste = page.getByRole("region", { name: "Auswahl" });
+  await expect(leiste).toBeVisible();
+  await leiste.getByRole("button", { name: /buchen$/ }).click();
+  const fenster = page.locator("dialog.fenster");
+  await expect(fenster).toBeVisible();
+  return fenster;
+}
+
+/** Den Plan eines Tages öffnen, den festen Termin wählen und das Blatt öffnen. */
 export async function oeffneFreieStunde(page: Page, tag: string, platz: string, uhr: string) {
   await page.goto(`/plan?tag=${tag}`);
   const zelle = freieStunde(page, platz, uhr);
   await expect(zelle, `${platz} um ${uhr} am ${tag} ist nicht frei`).toBeVisible();
-  await zelle.click();
+  await waehleUndBuche(page, zelle);
   const fenster = page.locator("dialog.fenster");
   await expect(fenster).toBeVisible();
   return fenster;

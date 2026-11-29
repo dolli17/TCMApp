@@ -78,7 +78,7 @@ export function OffeneSpiele({
         </div>
       )}
 
-      <ul className="terminliste">
+      <ul className="terminliste gruppe">
         {spiele.map((s) => {
           const von = new Date(s.starts_at);
           const bis = new Date(s.ends_at);
