@@ -100,15 +100,6 @@ fun KontoLinie() {
     Box(Modifier.fillMaxWidth().height(1.dp).background(TcmTheme.farben.line))
 }
 
-/** Kleines Symbol auf surf2 links in einer Einstellungszeile. */
-@Composable
-fun Symbolkachel(symbol: ImageVector) {
-    val f = TcmTheme.farben
-    Box(Modifier.size(32.dp).background(f.surf2, CircleShape), contentAlignment = Alignment.Center) {
-        Icon(symbol, contentDescription = null, tint = f.ink2, modifier = Modifier.size(18.dp))
-    }
-}
-
 @Composable
 private fun Pfeil() {
     Icon(
@@ -117,30 +108,6 @@ private fun Pfeil() {
         tint = TcmTheme.farben.muted,
         modifier = Modifier.size(20.dp),
     )
-}
-
-private val zeilenSchrift @Composable get() = TcmSchrift.text(Schrift.gewichtHalbfett, 15.5.sp)
-
-/** Eine Einstellung, die ein Blatt oeffnet (Eintrag in konto.tsx). */
-@Composable
-fun KontoEintrag(titel: String, symbol: ImageVector, untertitel: String? = null, aktion: () -> Unit) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .heightIn(min = 56.dp)
-            .clickable(role = Role.Button, onClick = aktion)
-            .padding(horizontal = 16.dp, vertical = if (untertitel != null) 10.dp else 0.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Symbolkachel(symbol)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(titel, style = zeilenSchrift, color = TcmTheme.farben.ink)
-            // Der Stand unter dem Titel ("LK14,5 · nuLiga 12345678")
-            if (untertitel != null) Text(untertitel, style = leise.copy(color = TcmTheme.farben.muted))
-        }
-        Pfeil()
-    }
 }
 
 /** Ein Verweis ins Web oder eine Handlung ("Abmelden" in rot). */
@@ -165,20 +132,6 @@ fun KontoVerweis(titel: String, rot: Boolean = false, pfeil: Boolean = false, ak
     }
 }
 
-/** Graue Marke im Profilkopf ("Mitglied seit 2019") */
-@Composable
-fun KontoMarke(text: String) {
-    Box(
-        Modifier
-            .heightIn(min = 26.dp)
-            .background(TcmTheme.farben.surf2, CircleShape)
-            .padding(horizontal = 10.dp, vertical = 3.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(text, style = TcmSchrift.text(Schrift.gewichtHalbfett, Schrift.klein), color = TcmTheme.farben.ink2)
-    }
-}
-
 /** Der Stand einer Forderung - zurueckgebucht in rot, denn da muss das Mitglied etwas tun. */
 @Composable
 fun StatusmarkeAnsicht(marke: Statusmarke) {
@@ -199,16 +152,6 @@ fun StatusmarkeAnsicht(marke: Statusmarke) {
     ) {
         Text(marke.text, style = TcmSchrift.display(Schrift.gewichtHalbfett, Schrift.klein), color = schrift)
     }
-}
-
-/** Betrag rechts in einer Zeile: Semi Condensed, Ziffern gleich breit. */
-@Composable
-fun Betrag(text: String, groesse: Float = 19f) {
-    Text(
-        text,
-        style = TcmSchrift.display(Schrift.gewichtFett, groesse.sp).copy(fontFeatureSettings = "tnum"),
-        color = TcmTheme.farben.ink,
-    )
 }
 
 // ---- Formular ---------------------------------------------------------------

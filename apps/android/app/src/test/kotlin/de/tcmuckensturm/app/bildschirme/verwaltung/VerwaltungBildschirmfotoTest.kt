@@ -147,6 +147,23 @@ class VerwaltungBildschirmfotoTest {
         assertEquals(null, ziel)
     }
 
+    /** iOS-Stil (TCM-43): Segment, "Jetzt" mit den aktiven Plaetzen, die Hauptaktion als Symbol oben rechts. */
+    @Test
+    fun hauptaktionOben() {
+        val m = modell()
+        setze(dunkel = false) { Seite(m) }
+        compose.onNode(hasText("JETZT")).assertExists()
+        compose.onNode(hasText("Plätze aktiv", substring = true)).assertExists()
+        compose.onNode(hasContentDescription("Plätze sperren")).performClick()
+        assertEquals(VerwaltungBlatt.Sperren, m.blatt)
+        m.blatt = null
+        m.waehle(VerwaltungAnsicht.SERIEN)
+        compose.waitForIdle()
+        compose.onNode(hasText("LAUFEND")).assertExists()
+        compose.onNode(hasContentDescription("Serie anlegen")).performClick()
+        assertEquals(VerwaltungBlatt.SerieAnlegen, m.blatt)
+    }
+
     @Test
     fun webHinweisFuehrtJeNachRechten() {
         val geoeffnet = mutableListOf<String>()
