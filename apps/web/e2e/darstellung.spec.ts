@@ -144,6 +144,8 @@ test.describe("Layout", () => {
       await expect(toast).toBeInViewport();
       expect((await toast.boundingBox())!.y).toBeGreaterThan(844 / 2);
       await expect(eigen).toHaveClass(/markiert/);
+      // Der Fokus steht auf der neuen Buchung, nicht auf body (TCM-40).
+      await expect(eigen).toBeFocused();
 
       // Aufräumen
       await eigen.click();
@@ -550,11 +552,10 @@ test.describe("Start und Plätze im iOS-Stil (TCM-40)", () => {
       await expect(slot).toHaveAttribute("aria-pressed", "false");
     });
 
-    test("Plätze: passen alle Plätze, bleibt der Kopf beim Scrollen stehen", async ({ page }) => {
+    test("Plätze: der Kopf bleibt beim Scrollen stehen", async ({ page }) => {
       await anmelden(page);
       await page.goto(`/plan?tag=${morgen()}`);
-      const kopf = page.locator(".raster.passt .raster-kopf");
-      await expect(kopf).toHaveCount(1);
+      const kopf = page.locator(".raster-kopf-huelle");
       await page.mouse.wheel(0, 900);
       await expect.poll(async () => (await kopf.boundingBox())!.y).toBeLessThan(2);
     });
@@ -595,6 +596,49 @@ test.describe("Start und Plätze im iOS-Stil (TCM-40)", () => {
       const [links, rechts] = await Promise.all([spalten.nth(0).boundingBox(), spalten.nth(1).boundingBox()]);
       expect(rechts!.x).toBeGreaterThan(links!.x + links!.width);
       expect(Math.abs(rechts!.y - links!.y)).toBeLessThan(4);
+    });
+  });
+
+  test.describe("Telefon (320px), Spalten passen nicht", () => {
+    test.use({ viewport: { width: 320, height: 640 } });
+
+    test("beim Wischen bleiben Zeitspalte und Kopf stehen", async ({ page }) => {
+      await anmelden(page);
+      await page.goto(`/plan?tag=${morgen()}`);
+      const scroller = page.locator(".raster-scroller");
+      const kopf = page.locator(".raster-kopf-huelle");
+
+      // 8 Plätze à 34 plus Zeitspalte 48 passen nicht in 320 - es muss gewischt werden.
+      const [breit, sichtbar] = await scroller.evaluate((el) => [el.scrollWidth, el.clientWidth]);
+      expect(breit).toBeGreaterThan(sichtbar);
+      const breiten = await page.locator(".raster .spalten-kopf").evaluateAll((els) =>
+        els.map((e) => e.getBoundingClientRect().width),
+      );
+      for (const b of breiten) expect(b).toBeGreaterThanOrEqual(34);
+
+      // Waagerecht wischen: der Kopf läuft mit, die Zeitspalte bleibt links.
+      const zeitVorher = (await page.locator(".raster-zeiten").boundingBox())!.x;
+      const platz1Vorher = (await page.locator(".raster .spalten-kopf").first().boundingBox())!.x;
+      // Ganz nach rechts wischen; wie weit das geht, hängt von der Breite ab.
+      const weg = await scroller.evaluate((el) => { el.scrollLeft = el.scrollWidth; return el.scrollLeft; });
+      expect(weg).toBeGreaterThan(0);
+      await expect.poll(() => kopf.evaluate((el) => el.scrollLeft)).toBe(weg);
+      expect((await page.locator(".raster-zeiten").boundingBox())!.x).toBe(zeitVorher);
+      const platz1Nachher = (await page.locator(".raster .spalten-kopf").first().boundingBox())!.x;
+      expect(Math.abs(platz1Vorher - weg - platz1Nachher)).toBeLessThan(2);
+      const spalte1 = (await page.locator(".plan-raster .spalte").first().boundingBox())!.x;
+      expect(Math.abs(spalte1 - (await page.locator(".raster .spalten-kopf").first().boundingBox())!.x)).toBeLessThan(2);
+
+      // Senkrecht scrollen: der Kopf bleibt oben stehen.
+      await page.mouse.move(160, 400);
+      await page.mouse.wheel(0, 900);
+      await expect.poll(async () => (await kopf.boundingBox())!.y).toBeLessThan(2);
+
+      // Die Seite selbst scrollt nicht waagerecht.
+      const ueberbreite = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      );
+      expect(ueberbreite).toBeLessThanOrEqual(0);
     });
   });
 });

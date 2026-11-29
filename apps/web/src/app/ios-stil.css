@@ -395,7 +395,9 @@ dialog.fenster.blatt { background: var(--gruppen-grund); border: 0; }
 .offen-zeile .knopf { flex: 0 0 auto; border-radius: 99px; }
 
 /* Demnächst im Verein: Zeile mit Kalender-Kachel */
-.event-streifen { background: transparent; border: 0; }
+.event-streifen { background: transparent; border: 0; margin-top: 0; border-radius: 0; font-size: var(--font-size-rolle-zeile); }
+.event-streifen:hover { background: color-mix(in srgb, var(--ink) 4%, transparent); }
+.event-streifen .icon-kachel svg { width: 15px; height: 15px; }
 .gruppe > .event-streifen { --trenn-einzug: 57px; }
 .event-streifen .icon-kachel svg { color: #fff; }
 .event-streifen .titel small { color: var(--muted); font-size: var(--font-size-rolle-nebentext); }
@@ -453,11 +455,19 @@ dialog.fenster.blatt { background: var(--gruppen-grund); border: 0; }
    64 je Stunde ab Tablet; am Telefon bleibt eine halbe Stunde 44 hoch (U18). */
 .plan-raster { --zeitspalte: 48px; --spalte-min: 34px; --vorbei: color-mix(in srgb, var(--ink) 5%, var(--surf-2)); }
 @media (min-width: 768px) { .plan-raster { --std: 64px; --zeitspalte: 64px; } }
+/* .raster schneidet nur ab (clip), scrollt aber nicht selbst: so bleibt der
+   Kopf sticky zur Seite. Gewischt wird im .raster-scroller darunter; der
+   Kopf läuft per scrollLeft mit (Belegungsplan.tsx, mitwischen). */
 .raster {
   background: var(--surf-2); border: 1px solid var(--line); border-radius: 24px; box-shadow: none;
-  overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain;
+  overflow: clip;
 }
-.raster:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.raster-kopf-huelle {
+  position: sticky; top: 0; z-index: 8; overflow: hidden;
+  border-radius: 23px 23px 0 0; background: var(--surf);
+}
+.raster-scroller { overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; }
+.raster-scroller:focus-visible { outline: 2px solid var(--blue); outline-offset: -2px; }
 .raster-kopf, .raster-koerper {
   min-width: calc(var(--zeitspalte) + var(--plaetze, 1) * var(--spalte-min));
 }
@@ -501,6 +511,8 @@ dialog.fenster.blatt { background: var(--gruppen-grund); border: 0; }
 .legende i { box-shadow: inset 3px 0 0 var(--streifen, transparent); }
 .legende i.frei { background: var(--surf); box-shadow: inset 0 0 0 1px var(--line-2); }
 .legende i.vorbei { background: var(--vorbei); box-shadow: inset 0 0 0 1px var(--line-2); }
+/* Ohne die alte Transparenz: blueInk auf blueSoft braucht vollen Kontrast (axe). */
+.beleg .wer, .beleg .mit { opacity: 1; }
 .beleg.eigen::after, .beleg.sucht::after { font-family: var(--font-display); }
 .beleg.eigen::after { font-size: 12.5px; }
 .beleg.sucht::after { font-size: 16px; }
@@ -509,19 +521,10 @@ button.beleg:hover, button.beleg:focus-visible { outline: 2px solid var(--blue);
   .beleg { left: 3px; right: 3px; border-radius: var(--radius-block, 5px); padding: 4px 8px 4px 9px; }
 }
 
-/* Passen alle Plätze (kein Wischen), bleibt der Kopf mit den Nummern beim
-   senkrechten Scrollen stehen wie in iOS (PlatzRaster.swift, Modus „fest“).
-   Beim Wischen geht das nicht: ein waagerechter Scroller hält sticky fest. */
-.raster.passt { overflow: visible; }
-.raster.passt .raster-kopf {
-  position: sticky; top: var(--kopf-oben, 0px); z-index: 8;
-  border-radius: 23px 23px 0 0;
-}
-.raster.passt .raster-kopf .ecke { border-top-left-radius: 23px; }
-.raster.passt .raster-koerper { border-radius: 0 0 23px 23px; overflow: hidden; }
 
 /* Jetzt-Linie: rot 1,5 mit Punkt am Anfang */
-.jetzt-linie { height: 1.5px; left: var(--zeitspalte); }
+/* Über der stehenden Zeitspalte (z-index 6), sonst verdeckt sie die Uhrzeit. */
+.jetzt-linie { height: 1.5px; left: var(--zeitspalte); z-index: 7; }
 .jetzt-linie::before {
   content: ""; position: absolute; left: -4px; top: -3.25px;
   width: 8px; height: 8px; border-radius: 50%; background: var(--red);

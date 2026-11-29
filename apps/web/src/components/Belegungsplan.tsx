@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, useTransition, type CSSProperties, type RefObject } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition, type CSSProperties, type RefObject, type UIEvent } from "react";
 import { useSearchParams } from "next/navigation";
 import {
   berlinTime, blockingLabel, canStartAt, courtStatusAt, freeCourtsNow, freeGaps, localMinutes, minutesOf,
@@ -148,24 +148,18 @@ export function Belegungsplan(props: Props) {
   // der Buchen-Leiste buchen - wie PlaetzeBildschirm.swift.
   const [auswahl, setAuswahl] = useState<{ courtId: string; minute: number } | null>(null);
   const buchenKnopf = useRef<HTMLButtonElement>(null);
+  // Nach einer erfolgreichen Aktion: Fokus auf den Block statt auf body.
+  const fokusNachAktion = useRef(false);
   const rasterRef = useRef<HTMLDivElement>(null);
   useEffect(() => setAuswahl(null), [props.datum]);
 
-  // Passen alle Spalten, bleibt der Kopf beim Scrollen stehen (.raster.passt);
-  // muss man wischen, geht das nicht, dann bleibt nur die Zeitspalte stehen.
-  const [passt, setPasst] = useState(true);
-  useEffect(() => {
-    const el = rasterRef.current;
-    if (!el) return;
-    const pruefe = () => {
-      const koerper = el.querySelector<HTMLElement>(".raster-koerper");
-      setPasst(!koerper || koerper.scrollWidth <= el.clientWidth + 1);
-    };
-    pruefe();
-    const beobachter = new ResizeObserver(pruefe);
-    beobachter.observe(el);
-    return () => beobachter.disconnect();
-  }, [props.plaetze.length]);
+  // Der Kopf mit den Nummern steht ausserhalb des waagerechten Scrollers,
+  // damit er beim senkrechten Scrollen stehen bleiben kann (sticky). Beim
+  // Wischen laeuft er mit dem Koerper mit (ios-stil.md, Abschnitt 6).
+  const kopfHuelle = useRef<HTMLDivElement>(null);
+  const mitwischen = (e: UIEvent<HTMLDivElement>) => {
+    if (kopfHuelle.current) kopfHuelle.current.scrollLeft = e.currentTarget.scrollLeft;
+  };
 
   // Jetzt kommt beim ersten Zeichnen vom Server; danach laeuft die Uhr mit,
   // damit die rote Linie und die freien Zeiten mitwandern.
@@ -238,6 +232,9 @@ export function Belegungsplan(props: Props) {
       setFensterFehler(null);
       setFenster(null);
       setAuswahl(null);
+      fokusNachAktion.current = Boolean(ziel);
+      // Ohne Ziel (etwa nach einem Storno) gibt es keinen Block: dann das Raster.
+      if (!ziel) requestAnimationFrame(fokusAufRaster);
     } else {
       setFensterFehler(e.meldung);
     }
@@ -402,7 +399,19 @@ export function Belegungsplan(props: Props) {
     if (!markiert) return;
     const el = [...document.querySelectorAll<HTMLElement>(".markiert")].find((e) => e.offsetParent !== null);
     el?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" });
+    // Nach einer Aktion steht der Fokus auf dem betroffenen Block, sobald er
+    // da ist - nicht auf body, wo das geschlossene Blatt ihn liesse.
+    if (el && fokusNachAktion.current) {
+      fokusNachAktion.current = false;
+      if (el.matches("button")) el.focus({ preventScroll: true });
+      else fokusAufRaster();
+    }
   }, [markiert, props.belegungen]);
+
+  /** Fallback: der Fokus auf das Raster (fokussierbarer Scroller). */
+  function fokusAufRaster() {
+    rasterRef.current?.querySelector<HTMLElement>(".raster-scroller")?.focus({ preventScroll: true });
+  }
 
   /**
    * "Platz buchen" (Seitenleiste, Kachel und Leerkarte auf Start) kommt mit
@@ -470,15 +479,15 @@ export function Belegungsplan(props: Props) {
         <div className="raster-oben">{legende}</div>
 
         {/* Passen nicht alle Plätze (Spalten mindestens 34), wischt man
-            waagerecht; die Zeitspalte bleibt stehen (ios-stil.md, Abschnitt 6). */}
+            waagerecht; Zeitspalte und Kopf bleiben stehen (ios-stil.md, Abschnitt 6). */}
         <div
           ref={rasterRef}
-          className={`raster${passt ? " passt" : ""}`}
+          className="raster"
           role="region"
           aria-label="Belegung nach Plätzen"
-          tabIndex={0}
           style={{ "--plaetze": props.plaetze.length } as CSSProperties}
         >
+          <div className="raster-kopf-huelle" ref={kopfHuelle}>
           <div className="raster-kopf" style={{ gridTemplateColumns: `var(--zeitspalte) repeat(${props.plaetze.length}, minmax(var(--spalte-min), 1fr))` }}>
             <div className="ecke" />
             {props.plaetze.map((platz) => {
@@ -503,7 +512,10 @@ export function Belegungsplan(props: Props) {
               );
             })}
           </div>
+          </div>
 
+          {/* Fokussierbar, damit man auch mit den Pfeiltasten wischen kann. */}
+          <div className="raster-scroller" tabIndex={0} onScroll={mitwischen}>
           <div
             className="raster-koerper"
             style={{
@@ -631,6 +643,7 @@ export function Belegungsplan(props: Props) {
                 <span className="tnum">{alsUhrzeit(lokaleJetzt(jetzt))}</span>
               </div>
             )}
+          </div>
           </div>
         </div>
       </div>
