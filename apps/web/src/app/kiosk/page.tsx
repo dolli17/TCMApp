@@ -1,5 +1,7 @@
 import { createServerSupabase } from "@/lib/supabase/server";
 import { KioskOberflaeche } from "@/components/KioskOberflaeche";
+// Nur der Kiosk braucht diese Regeln (TCM-45); sie laden mit der Seite.
+import "../ios-stil-kiosk.css";
 
 export const dynamic = "force-dynamic";
 

@@ -17,6 +17,7 @@ package de.tcmuckensturm.app.daten
 
 import de.tcmuckensturm.kern.Korbartikel
 import de.tcmuckensturm.kern.MitgliedEvent
+import de.tcmuckensturm.kern.ZahlOderText
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.postgrest.postgrest
 import kotlin.coroutines.cancellation.CancellationException
@@ -39,6 +40,17 @@ data class Getraenk(
     @SerialName("price_cents") override val priceCents: Int? = null,
     @SerialName("sort_order") val sortOrder: Int? = null,
 ) : Korbartikel
+
+/** Eine Zeile aus my_work_duty_entries: geleistete Stunden, bestaetigt oder noch offen. */
+@Serializable
+data class ArbeitsdienstEintrag(
+    val id: String,
+    @Serializable(ZahlOderText::class) val hours: Double? = null,
+    @SerialName("worked_on") val workedOn: String? = null,
+    val description: String? = null,
+    val bestaetigt: Boolean? = null,
+    @SerialName("erfasst_von") val erfasstVon: String? = null,
+)
 
 /** Eine Veranstaltung im Detail mit dem eigenen Platz auf der Warteliste. */
 data class VeranstaltungDetail(
@@ -111,6 +123,17 @@ class Vereinsdaten(val client: SupabaseClient) {
         )
         "Zurückgenommen."
     }
+
+    // ---- Arbeitsdienst ----
+
+    /** Die eigenen Eintraege eines Jahres, die neuesten zuerst. */
+    suspend fun arbeitsdienstEintraege(jahr: Int): List<ArbeitsdienstEintrag> = uebersetzt {
+        client.postgrest.rpc("my_work_duty_entries", buildJsonObject { put("p_year", jahr) })
+            .decodeList<ArbeitsdienstEintrag>()
+    }
+
+    /** my_work_duty, wie im Konto (Startdaten). */
+    suspend fun arbeitsdienst(): Arbeitsdienst? = Startdaten(client).arbeitsdienst()
 
     // ---- Veranstaltungen ----
 

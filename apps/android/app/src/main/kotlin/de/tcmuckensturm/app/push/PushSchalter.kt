@@ -43,12 +43,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import de.tcmuckensturm.app.TcmApp
+import de.tcmuckensturm.app.bildschirme.IconKachel
 import de.tcmuckensturm.app.bildschirme.Leise
-import de.tcmuckensturm.app.bildschirme.konto.Symbolkachel
 import de.tcmuckensturm.app.daten.Pushdaten
 import de.tcmuckensturm.app.start.LocalSitzung
 import de.tcmuckensturm.app.theme.TcmSchrift
 import de.tcmuckensturm.app.theme.TcmTheme
+import de.tcmuckensturm.app.ui.tokens.Groesse
 import de.tcmuckensturm.app.ui.tokens.Schrift
 import kotlinx.coroutines.launch
 
@@ -127,14 +128,19 @@ fun PushSchalterAnsicht(
         Modifier
             .fillMaxWidth()
             .toggleable(value = an, enabled = !laeuft && !gesperrt, role = Role.Switch, onValueChange = umschalten)
-            .heightIn(min = 56.dp)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .heightIn(min = if (symbol) Groesse.zeile else 56.dp)
+            .padding(horizontal = 16.dp, vertical = if (symbol) 8.dp else 12.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (symbol) Symbolkachel(Icons.Outlined.Notifications)
+            // In der Liste der Einstellungen eine Zeile im iOS-Stil mit blauer Kachel.
+            if (symbol) IconKachel(Icons.Outlined.Notifications)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(PUSH_TITEL, style = TcmSchrift.text(Schrift.gewichtHalbfett, 15.5.sp), color = f.ink)
+                Text(
+                    PUSH_TITEL,
+                    style = if (symbol) TcmSchrift.rolle(Schrift.Rolle.zeile) else TcmSchrift.text(Schrift.gewichtHalbfett, 15.5.sp),
+                    color = f.ink,
+                )
                 val unter = if (symbol) null else meldung ?: beschreibung
                 if (!unter.isNullOrEmpty()) Leise(unter)
             }

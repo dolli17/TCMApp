@@ -103,7 +103,21 @@ object KontoLogik {
         return liste
     }
 
+    /** Name des Mitglieds als Titel der Seite "Persönlich und Einstellungen" (docs/begriffe.md: kein "Profil"). */
+    fun profilTitel(p: MeinProfil?): String =
+        listOfNotNull(p?.firstName, p?.lastName).filter { it.isNotBlank() }.joinToString(" ").ifEmpty { "Persönlich und Einstellungen" }
+
+    /** Die Marken als eine Zeile unter dem Namen: "Mitglied seit 2019 · Herren 40". */
+    fun markenZeile(p: MeinProfil?): String? = marken(p).takeIf { it.isNotEmpty() }?.joinToString(" · ")
+
     // ---- Abrechnung -----------------------------------------------------------
+
+    /** Wie viele Posten die Abrechnung zeigt: offene Forderungen und der laufende Getraenkemonat. */
+    fun posten(offen: List<Forderung>, getraenkeLaufend: Int): Int = offen.size + if (getraenkeLaufend > 0) 1 else 0
+
+    /** Die Zeile im Konto: "Offen" mit "3 Posten" darunter, ohne Posten "Nichts offen". */
+    fun abrechnungKurz(posten: Int): Pair<String, String?> =
+        if (posten == 0) "Nichts offen" to null else "Offen" to (if (posten == 1) "1 Posten" else "$posten Posten")
 
     /**
      * Offen ist, was noch eingezogen oder bezahlt werden muss. "returned"
@@ -145,6 +159,9 @@ object KontoLogik {
     fun getraenkeTitel(jetzt: Instant): String = "Getränke ${Zeit.monatLang(jetzt)}"
 
     // ---- Arbeitsdienst --------------------------------------------------------
+
+    /** "Stunden 2026" - die Zeile im Konto, sie fuehrt in den Reiter Arbeitsdienst. */
+    fun dienstZeile(d: Arbeitsdienst): String = "Stunden ${d.year ?: ""}".trim()
 
     /** "6,5 / 10 h", ohne Soll "6,5 h" (deutsch, nicht "6.5" wie Expo und iOS) */
     fun dienstWert(d: Arbeitsdienst): String {
