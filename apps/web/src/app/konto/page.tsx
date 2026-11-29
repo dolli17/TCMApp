@@ -1,12 +1,14 @@
 import Link from "next/link";
 import {
+  abrechnungKurz,
   formatCents,
+  ruecklastschriftText,
   sumOpenDrinks,
   translateDbError,
   KONTOLOESCHUNG_TEXT,
 } from "@tcm/core";
 import { createServerSupabase, getCurrentMember } from "@/lib/supabase/server";
-import { dienstStand, istOffen, postenText } from "@/lib/konto";
+import { dienstStand, postenText } from "@/lib/konto";
 import { AbmeldeKnopf } from "@/components/AbmeldeKnopf";
 import { DienstBalken } from "@/components/DienstBalken";
 import { Fehlerzustand } from "@/components/Fehlerzustand";
@@ -52,15 +54,15 @@ export default async function KontoSeite() {
     supabase.rpc("my_drink_purchases"),
   ]);
 
-  // Eine gescheiterte Abfrage ist nicht "Nichts offen" (B14).
+  // Eine gescheiterte Abfrage ist nicht "Nichts offen" (B14) und auch keine
+  // Teilsumme: dann steht nur der Fehler da.
   const forderungenFehler = forderungenRes.error ?? getraenkeRes.error;
-  const offen = (forderungenRes.data ?? []).filter(istOffen);
-  const zurueck = offen.filter((f) => f.status === "returned").length;
-  // Die Getränke des laufenden Monats sind noch keine Forderung - sie zählen
-  // trotzdem mit, damit die Summe die ehrliche Zahl ist.
-  const getraenkeLaufend = sumOpenDrinks(getraenkeRes.data ?? []);
-  const summe = offen.reduce((s, f) => s + f.amount_cents, 0) + getraenkeLaufend;
-  const posten = offen.length + (getraenkeLaufend > 0 ? 1 : 0);
+  const abrechnung = abrechnungKurz({
+    fehler: Boolean(forderungenFehler),
+    forderungen: forderungenRes.data ?? [],
+    getraenkeLaufendCents: sumOpenDrinks(getraenkeRes.data ?? []),
+  });
+  const zurueckText = abrechnung.art === "stand" ? ruecklastschriftText(abrechnung.zurueck) : null;
 
   const dienst = arbeitsdienstRes.data?.[0];
   const stand = dienst ? dienstStand(dienst) : null;
@@ -106,24 +108,20 @@ export default async function KontoSeite() {
             text={translateDbError(forderungenFehler)}
           />
         )}
-        {!forderungenFehler && zurueck > 0 && (
-          <p className="gruppen-zeile zurueck-zeile" role="status">
-            {zurueck === 1 ? "Eine Lastschrift kam zurück" : `${zurueck} Lastschriften kamen zurück`} – bitte
-            melde dich beim Verein.
-          </p>
+        {zurueckText && (
+          <p className="gruppen-zeile zurueck-zeile" role="status">{zurueckText}</p>
         )}
-        {/* Nach einem Ladefehler wäre "Nichts offen" falsch beruhigend. */}
-        {(!forderungenFehler || posten > 0) && (
+        {abrechnung.art === "stand" && (
           <GruppenZeile
             href="/konto/abrechnung"
             kachel={
-              <IconKachel ton={zurueck > 0 ? "gefahr" : "blau"}>
+              <IconKachel ton={abrechnung.zurueck > 0 ? "gefahr" : "blau"}>
                 <KontoSymbol name="euro" />
               </IconKachel>
             }
-            titel={posten === 0 ? "Nichts offen" : "Offen"}
-            unterzeile={posten > 0 ? postenText(posten) : undefined}
-            wert={<span className="betrag tnum">{formatCents(summe)}</span>}
+            titel={abrechnung.posten === 0 ? "Nichts offen" : "Offen"}
+            unterzeile={abrechnung.posten > 0 ? postenText(abrechnung.posten) : undefined}
+            wert={<span className="betrag tnum">{formatCents(abrechnung.summeCents)}</span>}
           />
         )}
       </Gruppe>

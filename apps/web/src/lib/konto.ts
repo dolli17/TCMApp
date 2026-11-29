@@ -25,15 +25,6 @@ export function dienstStand(d: { completed_hours: number | null; required_hours:
   };
 }
 
-/**
- * Offen ist, was noch eingezogen oder bezahlt werden muss. "returned" zählt
- * mit: eine zurückgebuchte Lastschrift ist Geld, das der Verein nicht
- * bekommen hat - die Forderung steht wieder offen.
- */
-export function istOffen(f: { status: string }): boolean {
-  return f.status === "open" || f.status === "notified" || f.status === "returned";
-}
-
 /** "1 Posten" / "3 Posten" */
 export function postenText(n: number): string {
   return `${n} Posten`;

@@ -184,6 +184,18 @@ test.describe("Verein und Konto im iOS-Stil (TCM-42)", () => {
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(titel);
     expect(await koepfe(page)).toEqual(["Persönlich", "Einstellungen"]);
     await expect(page.getByRole("group", { name: "Erscheinungsbild" })).toBeVisible();
+    // Bei 390 passt der Umschalter nicht neben den Titel: er steht als eigene
+    // Zeile darunter, bündig mit dem Text und ganz innerhalb der Gruppe.
+    const lage = await page.locator(".erscheinungsbild-zeile").evaluate((el) => {
+      const zeile = el.getBoundingClientRect();
+      const titel = el.querySelector(".titel")!.getBoundingClientRect();
+      const umschalter = el.querySelector(".segtoggle")!.getBoundingClientRect();
+      return { titelLinks: titel.left, titelUnten: titel.bottom, links: umschalter.left, oben: umschalter.top, rechts: umschalter.right, zeileRechts: zeile.right, zeileUnten: zeile.bottom, unten: umschalter.bottom };
+    });
+    expect(lage.oben).toBeGreaterThanOrEqual(lage.titelUnten);
+    expect(Math.round(lage.links)).toBe(Math.round(lage.titelLinks));
+    expect(lage.rechts).toBeLessThanOrEqual(lage.zeileRechts - 12);
+    expect(lage.unten).toBeLessThanOrEqual(lage.zeileUnten);
     await page.getByRole("link", { name: "Meine Daten" }).click();
     await page.waitForURL(/\/konto\/daten$/);
     await page.getByRole("link", { name: `‹ ${titel}` }).click();

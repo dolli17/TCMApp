@@ -1,12 +1,13 @@
 import {
   formatCents,
+  istOffeneForderung,
+  ruecklastschriftText,
   sumOpenDrinks,
   translateDbError,
   CHARGE_KIND_LABEL,
   type ChargeKind,
 } from "@tcm/core";
 import { createServerSupabase } from "@/lib/supabase/server";
-import { istOffen } from "@/lib/konto";
 import { KontoUnterseite } from "@/components/KontoUnterseite";
 import { Fehlerzustand } from "@/components/Fehlerzustand";
 
@@ -41,8 +42,8 @@ export default async function AbrechnungSeite() {
   // Eine gescheiterte Abfrage ist nicht "Nichts offen" (B14).
   const fehler = forderungenRes.error ?? getraenkeRes.error;
   const forderungen = forderungenRes.data ?? [];
-  const offen = forderungen.filter(istOffen);
-  const frueher = forderungen.filter((f) => !istOffen(f));
+  const offen = forderungen.filter(istOffeneForderung);
+  const frueher = forderungen.filter((f) => !istOffeneForderung(f));
   const zurueck = offen.filter((f) => f.status === "returned");
   // Die Getränke des laufenden Monats sind noch keine Forderung - sie stehen
   // trotzdem da, damit "Zusammen" die ehrliche Zahl ist.
@@ -57,10 +58,7 @@ export default async function AbrechnungSeite() {
           <Fehlerzustand kompakt titel="Deine Abrechnung ließ sich nicht laden." text={translateDbError(fehler)} />
         )}
         {!fehler && zurueck.length > 0 && (
-          <div className="hinweis fehler">
-            {zurueck.length === 1 ? "Eine Lastschrift kam zurück" : `${zurueck.length} Lastschriften kamen zurück`}{" "}
-            – die Beträge sind wieder offen. Bitte melde dich beim Verein, damit wir das klären können.
-          </div>
+          <div className="hinweis fehler">{ruecklastschriftText(zurueck.length)}</div>
         )}
         {!fehler && (
           <ul className="gruppe forderungen">
