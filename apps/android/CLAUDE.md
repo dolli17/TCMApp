@@ -13,6 +13,7 @@ cp lokal.properties.example lokal.properties   # einmalig, Key aus `supabase sta
 ./gradlew :app:recordRoborazziLokalDebug       # Bildschirmfotos unter docs/ neu schreiben
 ```
 
+- **Cloud-Sitzung:** statt der Befehle oben `bash scripts/claude/android-cloud.sh gradle test lint :app:lintLokalDebug` (aus der Wurzel des Repos). Das Skript installiert das SDK beim ersten Aufruf und wiederholt Läufe, die am Netz scheitern. Keine `lokal.properties` anlegen; die Tests erwarten, dass sie fehlt (wie in der CI).
 - `pnpm verify` berührt diese App nicht. Der CI-Job `android` läuft nur, wenn der PR `apps/android`, die Golden Files oder die erzeugten Tokens ändert, und ist kein Pflicht-Check.
 - `gradle.properties` setzt `android.builder.sdkDownload=false`: Fehlt ein SDK-Paket, bricht der Build ab. Die Liste steht in `README.md` unter „Voraussetzungen“.
 

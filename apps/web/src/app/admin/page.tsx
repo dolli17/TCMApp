@@ -174,9 +174,10 @@ export default async function VerwaltungSeite() {
 
   return (
     <div className="verwaltung uebersicht">
+      {/* Großer Titel, darunter das Datum (iOS-Stil, TCM-44) */}
       <header>
-        <div className="kicker">{HEUTE_LANG.format(new Date())}</div>
         <h1 className="pagetitle">Verwaltung</h1>
+        <p className="unterzeile">{HEUTE_LANG.format(new Date())}</p>
       </header>
 
       <div className="uebersicht-raster">
@@ -198,9 +199,6 @@ export default async function VerwaltungSeite() {
               <>
                 {erste && (
                   <div className="aufgabe-gross">
-                    <svg className="linien" viewBox="0 0 350 196" preserveAspectRatio="xMaxYMin slice" aria-hidden="true">
-                      <path d="M170 196 L225 0 M350 55 L225 196 M200 95 H350 M218 36 H350" />
-                    </svg>
                     <div className="kicker">Zuerst</div>
                     <b className="titel">{erste.title}</b>
                     <p>{erste.text}</p>

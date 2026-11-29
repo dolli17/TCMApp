@@ -10,6 +10,10 @@ import {
 } from "@tcm/core";
 import { kioskBuchen } from "@/app/verein/getraenke/aktionen";
 
+/** Plus und Minus der Stepper, wie GetraenkeAnsicht.swift in iOS. */
+const PLUS = "M12 5v14M5 12h14";
+const MINUS = "M5 12h14";
+
 interface Mitglied {
   id: string;
   first_name: string;
@@ -50,9 +54,13 @@ function merkeZuletzt(id: string) {
 const initialen = (m: Mitglied) => (m.first_name.charAt(0) + m.last_name.charAt(0)).toUpperCase();
 
 /**
- * Der Kiosk an der Theke (Entwurf Kiosk, docs/design/clubhaus)
+ * Der Kiosk an der Theke im iOS-Stil (docs/design/ios-stil.md, „Nur im Web“;
+ * Regeln in app/ios-stil-kiosk.css).
  *
- * Immer dunkel, drei Spalten: 1 Wer nimmt etwas? · 2 Was? · 3 Eintragen.
+ * Immer dunkel, egal welches Schema das Tablet hat (.immer-dunkel), drei
+ * Spalten: 1 Wer nimmt etwas? · 2 Was? · 3 Eintragen. Namen und Posten sind
+ * gruppierte Listen, die Getränke Kacheln mit dem Mengen-Stepper aus iOS:
+ * ohne Menge ein gefülltes Plus, mit Menge eine Kapsel −/Zahl/+.
  * Getippt wird mit dem Finger, deshalb ist jedes Ziel mindestens 48 hoch.
  * Tippen auf eine Kachel = eins mehr; langes Druecken oder der kleine Knopf
  * = eins weniger.
@@ -221,7 +229,7 @@ export function KioskOberflaeche({
   }
 
   return (
-    <div className="kiosk">
+    <div className="kiosk immer-dunkel">
       <header className="kiosk-kopf">
         <div>
           <Image src={logo} alt="TC Muckensturm" height={36} priority className="logo-hell" />
@@ -289,7 +297,7 @@ export function KioskOberflaeche({
 
           {zuletztMitglieder.length > 0 && (
             <div className="kiosk-zuletzt">
-              <div className="kicker">Zuletzt an der Theke</div>
+              <div className="gruppen-kopf">Zuletzt an der Theke</div>
               <div className="chips">
                 {zuletztMitglieder.map((m) => (
                   <button
@@ -321,7 +329,6 @@ export function KioskOberflaeche({
                     <button
                       type="button"
                       className="kachel-knopf"
-                      aria-label={`${a.name} hinzufügen${menge > 0 ? `, ${menge} gewählt` : ""}`}
                       disabled={laeuft || menge >= MAX_DRINK_QUANTITY}
                       onPointerDown={() => druckAn(a.id)}
                       onPointerUp={druckAus}
@@ -331,10 +338,15 @@ export function KioskOberflaeche({
                     >
                       <span className="name">{a.name}</span>
                       <span className="preis">{formatCents(a.price_cents)}</span>
+                      {/* Ohne aria-label: der Name des Knopfs ist der sichtbare
+                          Text plus dieser Zusatz, so passt er zu dem, was man
+                          sieht (WCAG 2.5.3). */}
+                      <span className="sr-only">{` hinzufügen${menge > 0 ? `, ${menge} gewählt` : ""}`}</span>
                     </button>
-                    {menge > 0 && (
-                      <>
-                        <output className="zahl dpl" aria-hidden="true">{menge}</output>
+                    {/* Das Plus gehört zur Kachel: wer darauf tippt, trifft den
+                        Kachel-Knopf darunter. Nur das Minus ist ein eigener Knopf. */}
+                    {menge > 0 ? (
+                      <div className="kiosk-stepper">
                         <button
                           type="button"
                           className="weniger"
@@ -343,10 +355,20 @@ export function KioskOberflaeche({
                           onClick={() => aendern(a.id, -1)}
                         >
                           <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                            <path d="M5 12h14" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" />
+                            <path d={MINUS} fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" />
                           </svg>
                         </button>
-                      </>
+                        <output className="zahl" aria-hidden="true">{menge}</output>
+                        <svg className="plus" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                          <path d={PLUS} fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" />
+                        </svg>
+                      </div>
+                    ) : (
+                      <span className="kiosk-plus" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" focusable="false">
+                          <path d={PLUS} fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" />
+                        </svg>
+                      </span>
                     )}
                   </li>
                 );
@@ -368,7 +390,7 @@ export function KioskOberflaeche({
           </div>
         </section>
 
-        <section className="kiosk-eintragen immer-hell" aria-labelledby="k3">
+        <section className="kiosk-eintragen" aria-labelledby="k3">
           <h2 id="k3"><span className="schritt">3</span>Eintragen</h2>
 
           {meldung?.ok ? (
@@ -397,7 +419,7 @@ export function KioskOberflaeche({
               )}
               <div className="zusammen">
                 <span>Zusammen</span>
-                <b className="dpl tnum">{formatCents(summe)}</b>
+                <b className="tnum">{formatCents(summe)}</b>
               </div>
 
               {meldung && !meldung.ok && (

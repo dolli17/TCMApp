@@ -10,6 +10,7 @@
 
 package de.tcmuckensturm.app.bildschirme.verein
 
+import de.tcmuckensturm.app.daten.ArbeitsdienstEintrag
 import de.tcmuckensturm.app.daten.EigenesGetraenk
 import de.tcmuckensturm.app.daten.Getraenk
 import de.tcmuckensturm.kern.EventTon
@@ -25,6 +26,7 @@ import java.time.Instant
 enum class VereinReiter(val wert: String, val label: String) {
     GETRAENKE("getraenke", "Getränke"),
     VERANSTALTUNGEN("veranstaltungen", "Veranstaltungen"),
+    ARBEITSDIENST("arbeitsdienst", "Arbeitsdienst"),
     ;
 
     companion object {
@@ -83,7 +85,76 @@ object VereinLogik {
     fun erinnerung(stueck: Int, betrag: Int): String =
         "${Getraenke.basketReminder(stueck, betrag)} Gebucht wird erst mit „Eintragen“ – die Auswahl bleibt gemerkt."
 
+    /** "1 Entnahme", "3 Entnahmen" - die Unterzeile von "Dein Monat". */
+    fun entnahmenKurz(anzahl: Int): String = if (anzahl == 1) "1 Entnahme" else "$anzahl Entnahmen"
+
+    /** Die Kategorien der Karte (drink_items.category) auf Deutsch. */
+    private val kategorie = mapOf("drink" to "Getränke", "food" to "Essen & Snacks")
+
+    /** Eine Gruppe der Karte: Titel und Artikel in der Reihenfolge der Karte. */
+    data class Kartengruppe(val titel: String, val artikel: List<Getraenk>)
+
+    /**
+     * Die Karte nach Kategorie, in der Reihenfolge der Karte (wie iOS
+     * GetraenkeAnsicht.abschnitte). Ohne Kategorien oder mit nur einer: eine
+     * Gruppe "Getränkekarte".
+     */
+    fun kartengruppen(karte: List<Getraenk>): List<Kartengruppe> {
+        val gruppen = linkedMapOf<String, MutableList<Getraenk>>()
+        for (a in karte) {
+            val titel = kategorie[a.category ?: ""] ?: a.category?.trim()?.takeIf { it.isNotEmpty() } ?: "Weiteres"
+            gruppen.getOrPut(titel) { mutableListOf() } += a
+        }
+        if (gruppen.size <= 1) return if (karte.isEmpty()) emptyList() else listOf(Kartengruppe("Getränkekarte", karte))
+        return gruppen.map { (titel, artikel) -> Kartengruppe(titel, artikel) }
+    }
+
     fun stornoHinweis(minuten: Int): String = "Eine Entnahme lässt sich $minuten Minuten lang selbst zurücknehmen."
+
+    // ---- Veranstaltungen und Arbeitsdienst ----
+
+    /** Arbeitsdienste haben ihren eigenen Reiter; unter "Veranstaltungen" steht der Rest. */
+    fun ohneArbeitsdienst(events: List<MitgliedEvent>): List<MitgliedEvent> = events.filter { it.kind != "arbeitsdienst" }
+
+    /** Die Einsaetze im Reiter Arbeitsdienst. */
+    fun einsaetze(events: List<MitgliedEvent>): List<MitgliedEvent> = events.filter { it.kind == "arbeitsdienst" }
+
+    /** Das laufende Jahr in Berliner Zeit. */
+    fun jahr(jetzt: Instant): Int = Zeit.berlinDay(jetzt).take(4).toIntOrNull() ?: 0
+
+    /** Kopf einer Monatsgruppe der Einsaetze: die erste sagt, was sie zeigt. */
+    fun einsatzKopf(index: Int, vergangen: Boolean, monat: String): String = when {
+        index > 0 -> monat
+        vergangen -> "Vergangene Einsätze · $monat"
+        else -> "Kommende Einsätze · $monat"
+    }
+
+    /** "15.03. · bestätigt von Uwe Engel" bzw. "15.03. · noch nicht bestätigt" */
+    fun eintragZeile(e: ArbeitsdienstEintrag): String {
+        val datum = e.workedOn?.let { tag ->
+            val teile = tag.split("-")
+            if (teile.size == 3) "${teile[2]}.${teile[1]}." else tag
+        }
+        val stand = if (e.bestaetigt == true) {
+            e.erfasstVon?.trim()?.takeIf { it.isNotEmpty() }?.let { "bestätigt von $it" } ?: "bestätigt"
+        } else {
+            "noch nicht bestätigt"
+        }
+        return listOfNotNull(datum, stand).joinToString(" · ")
+    }
+
+    /** Titel eines Eintrags; ohne Beschreibung "Arbeitsdienst". */
+    fun eintragTitel(e: ArbeitsdienstEintrag): String = e.description?.trim()?.takeIf { it.isNotEmpty() } ?: "Arbeitsdienst"
+
+    /** "4 h" */
+    fun eintragStunden(e: ArbeitsdienstEintrag): String = "${Veranstaltungen.stundenText(e.hours ?: 0.0)} h"
+
+    /** Rechts an einem kommenden Einsatz: "+4 h"; ohne Stunden oder vorbei nichts. */
+    fun einsatzStunden(e: MitgliedEvent, vorbei: Boolean): String? {
+        val h = e.workHours ?: return null
+        if (e.kind != "arbeitsdienst" || h <= 0 || vorbei) return null
+        return "+${Veranstaltungen.stundenText(h)} h"
+    }
 
     // ---- Veranstaltung im Detail ----
 

@@ -91,7 +91,6 @@ export default async function ArbeitsdienstSeite({
   return (
     <div className="verwaltung">
       <VerwaltungsKopf
-        kicker="Verwaltung"
         titel="Arbeitsdienst"
         unterzeile="Wer wie viele Stunden schuldet, was geleistet wurde und was am Jahresende offen bleibt."
       >

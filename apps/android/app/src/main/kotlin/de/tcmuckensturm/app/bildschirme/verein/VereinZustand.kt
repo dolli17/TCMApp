@@ -2,7 +2,7 @@
  * Was der Tab Verein ueber einen Bildschirm hinaus behaelt
  *
  * Wie VereinZustand in Bildschirme/Verein/VereinBildschirm.swift der iOS-App:
- * der gewaehlte Reiter (gemerkt unter tcm-verein-reiter, beim ersten Mal die
+ * der gewaehlte Reiter (Getraenke, Veranstaltungen, Arbeitsdienst) (gemerkt unter tcm-verein-reiter, beim ersten Mal die
  * Getraenke) und der Getraenkekorb (U17). Der Korb uebersteht Reiter- und
  * Tab-Wechsel; wer mit vollem Korb geht, bekommt eine Erinnerung mit dem Weg
  * zurueck. Bewusst nur im Speicher - HauptTabs haelt den Zustand, mit dem
@@ -44,6 +44,9 @@ sealed interface VereinZiel {
 
     data object Veranstaltungen : VereinZiel
 
+    /** Der Reiter Arbeitsdienst; aus dem Konto fuehrt die Zeile "Arbeitsdienst" hierher. */
+    data object Arbeitsdienst : VereinZiel
+
     data class Veranstaltung(val id: String) : VereinZiel
 }
 
@@ -81,7 +84,13 @@ class VereinZustand(private val speicher: Reiterspeicher) {
 
     /** Stellt den Reiter fuer ein Ziel ein; die Navigation dorthin macht oeffne(nav, ...). */
     fun oeffne(ziel: VereinZiel) {
-        wechsle(if (ziel == VereinZiel.Getraenke) VereinReiter.GETRAENKE else VereinReiter.VERANSTALTUNGEN)
+        wechsle(
+            when (ziel) {
+                VereinZiel.Getraenke -> VereinReiter.GETRAENKE
+                VereinZiel.Arbeitsdienst -> VereinReiter.ARBEITSDIENST
+                VereinZiel.Veranstaltungen, is VereinZiel.Veranstaltung -> VereinReiter.VERANSTALTUNGEN
+            },
+        )
     }
 
     /** Der Korb bleibt; die Rueckfrage bietet nur den Weg zurueck an. */

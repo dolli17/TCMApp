@@ -62,4 +62,6 @@ if docker info >/dev/null 2>&1; then
 fi
 
 echo "- E2E läuft in Cloud-Sitzungen nicht. Das Ergebnis kommt aus dem CI-Job 'e2e' des PRs."
+echo "- Android: 'bash scripts/claude/android-cloud.sh gradle <Aufgaben>'. Das richtet das SDK beim ersten Aufruf ein"
+echo "  (etwa 10 s). iOS lässt sich in der Cloud nicht bauen."
 exit 0
