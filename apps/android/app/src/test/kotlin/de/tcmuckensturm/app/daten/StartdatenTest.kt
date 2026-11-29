@@ -45,8 +45,8 @@ class StartdatenTest {
               "court_name":"Platz 2","type_name":"Doppel","owner_name":"Erika","frei":2,"bin_dabei":false,"players":["Erika"]}]
             """,
         )
-        assertEquals("Doppel · sucht 2", HomeLogik.offenesSpielTitel(o[0]))
-        assertEquals("Platz 2 · Erika", HomeLogik.offenesSpielZeile(o[0]))
+        assertEquals("Doppel · Platz 2 · Erika", HomeLogik.offenesSpielZeile(o[0]))
+        assertEquals(2, o[0].frei)
 
         val t: List<TagesBelegung> = lies(
             """

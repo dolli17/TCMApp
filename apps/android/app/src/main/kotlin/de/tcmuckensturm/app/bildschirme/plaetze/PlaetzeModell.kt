@@ -279,6 +279,24 @@ class PlaetzeModell(
         fenster = Fenster.Bestehend(b, platz.name ?: "", datum)
     }
 
+    /**
+     * Aus "Deine Termine": laedt den Tag des Spiels und oeffnet darauf die
+     * Buchung als Karte (oeffneKarte in SpieleBildschirm.swift).
+     */
+    fun oeffneBuchung(bookingId: String, startsAt: String) {
+        val beginn = Zeit.datum(startsAt) ?: return
+        scope.launch {
+            waehleTag(Zeit.berlinDay(beginn))
+            laden()
+            val b = belegung.firstOrNull { it.bookingId == bookingId }
+            if (b != null && oeffnebar(b)) {
+                oeffne(b)
+            } else {
+                meldung = Hinweis(ok = false, text = ladeFehler ?: "Das Spiel konnte nicht geöffnet werden.")
+            }
+        }
+    }
+
     fun schliesseFenster() {
         fenster = null
         fensterFehler = null

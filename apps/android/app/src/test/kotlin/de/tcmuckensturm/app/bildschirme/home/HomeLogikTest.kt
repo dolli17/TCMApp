@@ -10,7 +10,6 @@ import de.tcmuckensturm.kern.Zeit
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -43,7 +42,15 @@ class HomeLogikTest {
         assertEquals("mit Erika", HomeLogik.mitText(buchung(listOf("Max", null, "", "Erika"))))
         val t = buchung(null)
         assertEquals("17:00 – 18:00", HomeLogik.zeitSpanne(t))
-        assertEquals("Heute · in 3 Stunden, 17:00 – 18:00, Platz 3, Details", HomeLogik.terminLabel(t, jetzt))
+        assertEquals("Platz 3 · von Max", HomeLogik.terminOrt(t))
+        assertEquals("Dein Termin: Heute · in 3 Stunden, 17:00 – 18:00, Platz 3 · von Max", HomeLogik.terminLabel(t, jetzt))
+        // Kopf der Gruppe und gelber Marker
+        assertEquals("Heute" to "in 3 Stunden", HomeLogik.terminKicker(t, jetzt))
+    }
+
+    @Test
+    fun datumszeile() {
+        assertEquals("Montag, 28. September · TC Muckensturm", HomeLogik.datumszeile(jetzt))
     }
 
     @Test
@@ -90,8 +97,10 @@ class HomeLogikTest {
     @Test
     fun offeneSpiele() {
         val o = Beispiele.offen
-        assertEquals("Doppel · sucht 2", HomeLogik.offenesSpielTitel(o[0]))
-        assertEquals("Platz 2 · Erika Muster", HomeLogik.offenesSpielZeile(o[0]))
+        assertEquals("Doppel · Platz 2 · Erika Muster", HomeLogik.offenesSpielZeile(o[0]))
+        assertEquals("Doppel · Platz 2 · dein Spiel", HomeLogik.offenesSpielZeile(o[0], eigenes = true))
+        assertEquals("Doppel · Platz 2 · Jemand", HomeLogik.offenesSpielZeile(o[0].copy(ownerName = " ")))
+        assertEquals(setOf("b1"), HomeLogik.eigeneBuchungen(Beispiele.termine))
         assertEquals(3, HomeLogik.offeneSpiele(o + o).size)
         assertEquals("Heute, 18:00", HomeLogik.offenesSpielWann(o[0].copy(startsAt = "2026-09-28T16:00:00Z"), jetzt))
         assertEquals("Morgen, 10:00", HomeLogik.offenesSpielWann(o[0].copy(startsAt = "2026-09-29T08:00:00Z"), jetzt))
@@ -102,10 +111,9 @@ class HomeLogikTest {
     fun zaehlerDerStartseite() {
         assertEquals("und 1 weiterer Termin", HomeLogik.weitereTermine(1))
         assertEquals("und 3 weitere Termine", HomeLogik.weitereTermine(3))
-        assertNull(HomeLogik.freiZaehler(Abschnitt.Fehler("x"), jetzt))
-        val frei = Beispiele.voll.frei
-        val n = HomeLogik.jetztFreiKarten(frei.wert!!, jetzt).size
-        assertEquals(if (n == 1) "1 Platz" else "$n Plätze", HomeLogik.freiZaehler(frei, jetzt))
+        assertEquals("1 Platz", HomeLogik.freiZaehler(1))
+        assertEquals("3 Plätze", HomeLogik.freiZaehler(3))
+        assertEquals(3, HomeLogik.FREI_ZEILEN)
     }
 
     @Test

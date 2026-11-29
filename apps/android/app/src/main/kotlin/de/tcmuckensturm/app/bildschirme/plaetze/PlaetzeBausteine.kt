@@ -49,11 +49,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -104,56 +106,67 @@ fun rememberJetzt(m: PlaetzeModell): Instant {
 // ---- Belegungsfarben ------------------------------------------------------------------
 
 /**
- * Farben einer Belegung (docs/design/stitch): das eigene Spiel gelb - die
- * einzige gelbe Flaeche im Plan -, belegt grau, "sucht Mitspieler" hellblau
- * mit blauer Kante, Training schraffiert, gesperrt blass mit Rand.
+ * Farben einer Belegung wie Termine in der Kalender-App (BelegungsStil in
+ * iOS, docs/design/ios-stil.md Abschnitt 3): eine getoente Flaeche mit
+ * kraeftigem Streifen links (3). Eigen gelb ("deins"), fremd hellblau,
+ * Mitspieler gesucht hellblau mit gestricheltem Rand und "+", Training grau,
+ * gesperrt schraffiert.
  */
 fun belegungsText(art: TimelineKind, f: Palette): Color = when (art) {
-    TimelineKind.EIGEN -> f.onGold
-    TimelineKind.BELEGT -> f.ink2
-    TimelineKind.SUCHT -> f.blueInk
+    TimelineKind.EIGEN -> f.ink
+    TimelineKind.BELEGT, TimelineKind.SUCHT -> f.blueInk
     TimelineKind.SERIE -> f.ink2
     TimelineKind.GESPERRT -> f.muted
+}
+
+/** Deckkraft wie `.opacity` in SwiftUI: multipliziert, statt sie zu setzen (line ist dunkel schon durchscheinend). */
+fun Color.mal(faktor: Float): Color = copy(alpha = alpha * faktor)
+
+/** Was im Block steht: "Du" und "+", sonst nichts. */
+fun belegungsZeichen(art: TimelineKind): String? = when (art) {
+    TimelineKind.EIGEN -> "Du"
+    TimelineKind.SUCHT -> "+"
+    else -> null
 }
 
 /** Die Flaeche einer Belegung, gezeichnet hinter dem Inhalt. */
 fun Modifier.belegungsFlaeche(art: TimelineKind, f: Palette, radius: Dp): Modifier = drawBehind {
     val r = CornerRadius(radius.toPx())
-    fun rand(farbe: Color, breite: Float) = drawRoundRect(
-        farbe,
-        topLeft = Offset(breite / 2, breite / 2),
-        size = size.copy(width = size.width - breite, height = size.height - breite),
-        cornerRadius = r,
-        style = Stroke(width = breite),
-    )
-    when (art) {
-        TimelineKind.EIGEN -> drawRoundRect(f.gold, cornerRadius = r)
-        TimelineKind.BELEGT -> {
-            drawRoundRect(f.surf, cornerRadius = r)
-            drawRoundRect(f.line2, cornerRadius = r)
-        }
-        TimelineKind.SUCHT -> {
-            drawRoundRect(f.surf, cornerRadius = r)
-            drawRoundRect(f.blueSoft, cornerRadius = r)
-            rand(f.blue, 1.dp.toPx())
-        }
-        TimelineKind.SERIE -> {
-            drawRoundRect(f.surf3, cornerRadius = r)
-            // Schraege Linien fuer Serien (Training)
-            clipRect {
+    val form = Path().apply { addRoundRect(RoundRect(0f, 0f, size.width, size.height, r)) }
+    clipPath(form) {
+        when (art) {
+            TimelineKind.EIGEN -> drawRect(f.gold.mal(0.32f))
+            TimelineKind.BELEGT, TimelineKind.SUCHT -> drawRect(f.blueSoft)
+            TimelineKind.SERIE -> drawRect(f.surf3)
+            TimelineKind.GESPERRT -> {
+                drawRect(f.surf3)
+                // Schraege Linien fuer Sperrungen
                 val schritt = 6.dp.toPx()
                 var x = -size.height
                 while (x < size.width) {
-                    drawLine(f.ink.copy(alpha = 0.1f), Offset(x, size.height), Offset(x + size.height, 0f), 1.5.dp.toPx())
+                    drawLine(f.rahmen.mal(0.55f), Offset(x, size.height), Offset(x + size.height, 0f), 1.5.dp.toPx())
                     x += schritt
                 }
             }
-            rand(f.rahmen, 1.dp.toPx())
         }
-        TimelineKind.GESPERRT -> {
-            drawRoundRect(f.surf3, cornerRadius = r)
-            rand(f.rahmen, 1.dp.toPx())
+        if (art == TimelineKind.SUCHT) {
+            val b = 1.dp.toPx()
+            drawRoundRect(
+                f.blue.mal(0.6f),
+                topLeft = Offset(b / 2, b / 2),
+                size = size.copy(width = size.width - b, height = size.height - b),
+                cornerRadius = r,
+                style = Stroke(width = b, pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 2.dp.toPx()))),
+            )
         }
+        val streifen = when (art) {
+            TimelineKind.EIGEN -> f.gold
+            TimelineKind.BELEGT -> f.blue.mal(0.55f)
+            TimelineKind.SUCHT -> f.blue
+            TimelineKind.SERIE -> f.ink2.mal(0.6f)
+            TimelineKind.GESPERRT -> f.rahmen
+        }
+        drawRect(streifen, size = size.copy(width = 3.dp.toPx()))
     }
 }
 
@@ -587,37 +600,54 @@ fun Chip(
 }
 
 /**
- * Ein Tag der Tagesleiste "MO / 28": rund, weiss mit Linie; der gewaehlte Tag
- * in kraeftigem Blau (docs/design/stitch) - auch beim Umsetzen.
+ * Ein Tag der Tagesleiste wie in der Kalender-App (TagKachel in iOS): oben
+ * der Wochentag klein, darunter die Zahl im Kreis 38. Gewaehlt ist der Kreis
+ * blau mit der Zahl in onBrand, heute ist der Text blueInk. Kein Rand.
  */
 @Composable
 fun TagKachel(tag: String, heute: String? = null, aktiv: Boolean, aktion: () -> Unit) {
     val f = TcmTheme.farben
-    val k = PlaetzeLogik.kachel(tag, heute)
-    val form = RoundedCornerShape(28.dp)
+    val k = PlaetzeLogik.kachel(tag)
+    val istHeute = tag == heute
     // Feste Flaeche: die Schrift ist gedeckelt wie bei den Datumskacheln der Veranstaltungen.
     GedeckelteSchrift {
         Column(
             Modifier
-                .size(width = 56.dp, height = 64.dp)
-                .clip(form)
-                .background(if (aktiv) f.blue else f.surf)
-                .then(if (aktiv) Modifier else Modifier.border(1.dp, f.line2, form))
+                .widthIn(min = 44.dp)
+                .clip(RoundedCornerShape(10.dp))
                 .clickable(role = Role.Tab, onClick = aktion)
                 .semantics(mergeDescendants = true) {
-                    contentDescription = PlaetzeLogik.lesbar(tag)
+                    contentDescription = PlaetzeLogik.lesbar(tag) + if (istHeute) ", heute" else ""
                     selected = aktiv
-                },
+                }
+                .padding(vertical = 2.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Text(
                 k.wochentag,
-                style = TcmSchrift.display(Schrift.gewichtFett, 11.sp, 0.6.sp),
-                color = if (aktiv) f.onBrand.copy(alpha = 0.85f) else f.muted,
+                style = TcmSchrift.text(Schrift.gewichtHalbfett, 11.sp),
+                color = if (istHeute) f.blueInk else f.muted,
                 maxLines = 1,
             )
-            Text("${k.tag}", style = TcmSchrift.display(Schrift.gewichtFett, 20.sp), color = if (aktiv) f.onBrand else f.ink)
+            Box(
+                Modifier
+                    .size(38.dp)
+                    .clip(CircleShape)
+                    .background(if (aktiv) f.blue else Color.Transparent),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    "${k.tag}",
+                    style = TcmSchrift.text(if (aktiv || istHeute) Schrift.gewichtHalbfett else Schrift.gewichtNormal, 20.sp)
+                        .copy(fontFeatureSettings = "tnum"),
+                    color = when {
+                        aktiv -> f.onBrand
+                        istHeute -> f.blueInk
+                        else -> f.ink
+                    },
+                )
+            }
         }
     }
 }
