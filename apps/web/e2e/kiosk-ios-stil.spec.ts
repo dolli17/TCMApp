@@ -156,6 +156,35 @@ test.describe("Kiosk im iOS-Stil (TCM-45)", () => {
     await expect(page.locator(".kiosk-eintragen .posten li")).toHaveCount(0);
   });
 
+  test("mit dem Finger: Tippen aufs Plus zählt dazu, langes Drücken nimmt weg", async ({ page }) => {
+    await kioskOeffnen(page);
+    const eintrag = page.locator(".kiosk-kacheln li").first();
+    const kachel = eintrag.locator(".kachel-knopf");
+    const zahl = eintrag.locator(".kiosk-stepper .zahl");
+
+    // Tippen mitten aufs gefüllte Plus: der Tipp fällt auf die Kachel durch.
+    const plus = (await eintrag.locator(".kiosk-plus").boundingBox())!;
+    await page.touchscreen.tap(plus.x + plus.width / 2, plus.y + plus.height / 2);
+    await expect(zahl).toHaveText("1");
+    // Und aufs Plus der Kapsel
+    const kapselPlus = (await eintrag.locator(".kiosk-stepper .plus").boundingBox())!;
+    await page.touchscreen.tap(kapselPlus.x + kapselPlus.width / 2, kapselPlus.y + kapselPlus.height / 2);
+    await expect(zahl).toHaveText("2");
+
+    // Der Name des Knopfs beginnt mit dem sichtbaren Text (WCAG 2.5.3).
+    await expect(kachel).toHaveAccessibleName(/^\S.* \d+,\d{2}\s€ hinzufügen, 2 gewählt$/);
+
+    // Langes Drücken auf die Kachel (über 500 ms) nimmt eins weg.
+    const box = (await kachel.boundingBox())!;
+    await page.mouse.move(box.x + 30, box.y + 20);
+    await page.mouse.down();
+    await page.waitForTimeout(800);
+    await page.mouse.up();
+    await expect(zahl).toHaveText("1");
+
+    await page.getByRole("button", { name: "Von vorn" }).click();
+  });
+
   test("Eintragen: Posten als Zeilen, Summe als große Zahl, Haupt-Knopf als Pille", async ({ page }) => {
     await kioskOeffnen(page);
     await page.getByPlaceholder("Name eingeben…").fill("Mitspiel");

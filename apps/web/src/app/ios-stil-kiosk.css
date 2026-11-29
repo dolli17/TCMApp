@@ -94,7 +94,7 @@
   content: ""; position: absolute; top: 0; right: 0; left: 70px;
   border-top: 1px solid var(--line-2); pointer-events: none;
 }
-.kiosk-treffer button:focus-visible { outline-offset: -2px; border-radius: var(--radius-gruppe); }
+.kiosk-treffer button:focus-visible { outline-offset: -2px; }
 .kiosk-treffer button.an { background: var(--blue-soft); }
 .kiosk-treffer .avatar {
   width: 42px; height: 42px; border-radius: 21px;
@@ -183,6 +183,7 @@
 .kiosk-stepper .weniger svg,
 .kiosk-stepper .plus { width: 20px; height: 20px; }
 .kiosk-stepper .plus { margin: 0 14px 0 10px; }
+.kiosk-kacheln li:has(.kachel-knopf:disabled) .plus { opacity: .4; }
 .kiosk-stepper .zahl {
   min-width: 28px; text-align: center; color: var(--ink);
   font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums;
@@ -237,6 +238,8 @@
   font-variant-numeric: tabular-nums;
 }
 .kiosk-eintragen .hinweis { margin: 4px 0; border-radius: 14px; }
+/* Die Bestätigung steht senkrecht mittig in der Spalte. */
+.kiosk .kiosk-eintragen .kiosk-fertig { margin: auto 0; }
 /* Haupt-Knopf unten als Pille, 56 hoch (Knoepfe.swift, größte Stufe). */
 .kiosk .kiosk-los {
   margin-top: auto; min-height: 56px; border-radius: var(--radius-knopf);
@@ -247,8 +250,8 @@
 .kiosk-eintragen .fussnote {
   margin-top: 8px; font-size: var(--font-size-rolle-nebentext-klein); color: var(--muted);
 }
-.kiosk-fertig {
+.kiosk .kiosk-fertig {
   margin: auto 0; display: grid; justify-items: center; gap: 12px; text-align: center;
   padding: 28px 18px; font-size: var(--font-size-rolle-wichtige-zeile); font-weight: 600; line-height: 1.4;
 }
-.kiosk-fertig svg { width: 56px; height: 56px; }
+.kiosk .kiosk-fertig svg { width: 56px; height: 56px; }
