@@ -43,9 +43,8 @@ export default async function MannschaftenSeite({
   }
 
   return (
-    <div className="verwaltung">
+    <div className="verwaltung listenbreite">
       <VerwaltungsKopf
-        kicker="Verwaltung · Mitglieder"
         titel="Mannschaften"
       >
         <FensterKnopf titel="Mannschaft anlegen" knopf="Mannschaft anlegen">

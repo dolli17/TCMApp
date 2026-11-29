@@ -1,0 +1,206 @@
+/* ===========================================================================
+   Verwaltung im iOS-Stil (TCM-44, Teil 1: Bausteine, Übersicht, Mitglieder)
+
+   Vorgabe: docs/design/ios-stil.md, Abschnitt 4 „Nur im Web“. Lädt nach
+   ios-stil.css und nutzt dessen Grundlagen (Grund, Gruppe, Segment, Blatt).
+   Hier steht nur, was die Verwaltung zusätzlich braucht. Alles gilt nur
+   unter .verwaltung, damit Start, Plätze, Verein und Konto unberührt bleiben.
+
+   - großer Titel ohne Kennzeile, Unterzeile in muted
+   - gruppierte Listen statt Karten: Flächen in surf, ohne Rand und Schatten
+   - Zeilen in der Systemschrift (Zeile 17, Nebentext 15), Chevron in line-2
+   - Symbol-Kachel 29×29 in blue, wenn sie ein Symbol trägt
+   - Tabellen als Gruppe mit Zeilen; sie dürfen die volle Breite nutzen
+   =========================================================================== */
+
+/* --- Kopf ------------------------------------------------------------------ */
+.verwaltung > header .pagetitle,
+.verwaltung-kopf .pagetitle { margin-top: 0; }
+.verwaltung > header > .unterzeile { margin: 2px 0 0; }
+.verwaltung-kopf { align-items: flex-end; }
+/* Der Rückweg am Telefon ist ein Link in blue-ink mit vollem Tippziel. */
+.verwaltung-kopf .zurueck {
+  display: inline-flex; align-items: center; min-height: var(--size-zeile); margin: 0;
+  font-family: var(--font-system); font-size: var(--font-size-rolle-zeile); font-weight: 400;
+  color: var(--blue-ink); text-decoration: none;
+}
+
+/* „‹ Verwaltung“ am Telefon: .nur-telefon setzt inline-block, der Text
+   sitzt deshalb über die Zeilenhöhe mittig. */
+.verwaltung-kopf .zurueck.nur-telefon { line-height: var(--size-zeile); }
+
+/* Abschnittskopf über einer Gruppe: footnote, muted, Versalien des Systems. */
+.verwaltung .gruppenkopf { margin: 0 0 -6px; padding: 0 var(--space-gruppen-rand); }
+.verwaltung .gruppenkopf .neben a { font-size: var(--font-size-rolle-nebentext); font-weight: 400; text-transform: none; letter-spacing: normal; }
+.verwaltung .gruppenkopf .kicker {
+  font-family: var(--font-system); font-size: var(--font-size-rolle-abschnittskopf);
+  font-weight: 400; letter-spacing: .02em; color: var(--muted);
+}
+
+/* --- Gruppe und Zeile ------------------------------------------------------ */
+.verwaltung .liste-gruppe { border: 0; box-shadow: none; border-radius: var(--radius-gruppe); }
+/* Die Trennlinie beginnt am Text, nicht am Rand (ab Avatar bzw. Kachel). */
+.verwaltung .liste-gruppe > :not(:first-child)::before { left: var(--trenn-einzug, var(--space-gruppen-rand)); }
+.verwaltung .liste-gruppe > :has(.avatar) { --trenn-einzug: 68px; }
+.verwaltung .liste-gruppe > :has(.symbolkachel) { --trenn-einzug: 64px; }
+.verwaltung .liste-gruppe li > .listenzeile + * { border-top: 1px solid var(--line-2); }
+
+.verwaltung .listenzeile {
+  min-height: var(--size-zeile); gap: 12px;
+  padding: 8px 14px 8px var(--space-gruppen-rand);
+  font-family: var(--font-system);
+}
+.verwaltung .listenzeile:has(.avatar) { min-height: 60px; }
+.verwaltung .listenzeile .titel {
+  font-family: var(--font-system);
+  font-size: var(--font-size-rolle-zeile); font-weight: var(--font-weight-rolle-wichtige-zeile);
+  letter-spacing: normal;
+}
+.verwaltung .listenzeile .kontext {
+  font-size: var(--font-size-rolle-nebentext-klein); line-height: 1.35; color: var(--muted);
+}
+/* Wert rechts in muted (Zeile), farbig nur, wenn er etwas sagt. */
+.verwaltung .hinweis-rechts {
+  font-family: var(--font-system); font-size: var(--font-size-rolle-nebentext); font-weight: 400;
+}
+.verwaltung .hinweis-rechts.leise { color: var(--muted); font-weight: 400; }
+.verwaltung .hinweis-rechts:is(.gold, .blau) { color: var(--blue-ink); }
+.verwaltung .listenzeile > .pfeil { color: var(--line-2); width: 16px; height: 16px; }
+.verwaltung .listenzeile .neben .betrag {
+  font-family: var(--font-system); font-size: var(--font-size-rolle-zeile); font-weight: 600;
+}
+
+/* Symbol-Kachel: mit Symbol wie IconKachel (29×29, Radius 7, weiß auf blue),
+   mit Kürzel (Mannschaft, Datum) als ruhige Kachel in surf-2. */
+/* Datums- und Serien-Kachel (Veranstaltungen, Plätze & Serien) behalten
+   ihre Form aus globals.css. */
+.verwaltung .listenzeile .symbolkachel:not(:has(.datum-kachel, .serien-kachel)) {
+  width: 36px; height: 36px; border-radius: var(--radius-datumskachel, 10px);
+  background: var(--surf-2); color: var(--ink);
+  font-family: var(--font-system); font-size: 13px; font-weight: 600;
+}
+.verwaltung .listenzeile .symbolkachel:not(:has(.datum-kachel, .serien-kachel)):has(> svg) {
+  width: 29px; height: 29px; border-radius: var(--radius-kachel);
+  background: var(--blue); color: #fff;
+}
+.verwaltung .listenzeile .symbolkachel:not(:has(.datum-kachel, .serien-kachel)):has(> svg) svg { width: 17px; height: 17px; }
+.verwaltung .liste-gruppe > :has(.symbolkachel > svg) { --trenn-einzug: 57px; }
+
+/* Punkt vorn: blau = zu handeln, umrandet = nur zur Kenntnis. */
+.verwaltung .listenzeile .punkt { width: 8px; height: 8px; }
+
+/* Leere Auswahl am Schreibtisch: eine Zeile in muted. */
+.verwaltung .karte.leer-auswahl b { font-family: var(--font-system); font-weight: 600; }
+
+/* --- Kennzahlen (vorerst nur Übersicht; Kasse folgt in Teil 2) ------------------------------------------------------------ */
+/* Kacheln in surf ohne Rand, die Zahl als große Zahl (34/700, gleich breit). */
+.verwaltung.uebersicht .kennzahl {
+  gap: 2px; padding: 14px var(--space-gruppen-rand);
+  border: 0; box-shadow: none; border-radius: var(--radius-gruppe);
+  font-family: var(--font-system);
+}
+.verwaltung.uebersicht .kennzahl:hover { background: color-mix(in srgb, var(--ink) 3%, var(--surf)); }
+.verwaltung.uebersicht .kennzahl:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.verwaltung.uebersicht .kennzahl .label {
+  font-family: var(--font-system); font-size: var(--font-size-rolle-nebentext); font-weight: 400;
+  letter-spacing: normal; text-transform: none; color: var(--muted);
+}
+.verwaltung.uebersicht .kennzahl .wert {
+  font-family: var(--font-system);
+  font-size: var(--font-size-rolle-grosse-zahl, 34px); font-weight: 700;
+  font-variant-numeric: tabular-nums; letter-spacing: normal;
+}
+.verwaltung.uebersicht .kennzahl .info { font-size: var(--font-size-rolle-nebentext-klein); color: var(--muted); }
+@media (max-width: 767px) {
+  .verwaltung.uebersicht .kennzahl .wert { font-size: var(--font-size-rolle-summe, 22px); }
+}
+
+/* --- Übersicht ------------------------------------------------------------- */
+/* Die dringendste Aufgabe: eine Gruppe mit Titel, Satz und Haupt-Knopf. */
+.verwaltung .aufgabe-gross {
+  min-height: 0; gap: 4px; padding: 16px var(--space-gruppen-rand);
+  border: 0; border-radius: var(--radius-gruppe); background: var(--surf);
+}
+.verwaltung .aufgabe-gross .kicker {
+  padding: 0; border-radius: 0; background: transparent;
+  font-family: var(--font-system); font-size: var(--font-size-rolle-abschnittskopf);
+  font-weight: 600; letter-spacing: .02em; color: var(--blue-ink);
+}
+.verwaltung .aufgabe-gross .titel {
+  margin-top: 0; font-family: var(--font-system);
+  font-size: var(--font-size-rolle-summe, 22px); font-weight: 700; letter-spacing: normal; line-height: 1.2;
+}
+.verwaltung .aufgabe-gross p { font-size: var(--font-size-rolle-nebentext); color: var(--ink-2); }
+.verwaltung .aufgabe-gross .knopf { margin-top: 12px; min-height: 44px; border-radius: 22px; font-weight: 600; }
+@media (min-width: 1100px) {
+  .verwaltung .aufgabe-gross { min-height: 0; padding: 18px 20px; border-radius: var(--radius-gruppe); }
+  .verwaltung .aufgabe-gross .titel { font-size: var(--font-size-rolle-summe, 22px); }
+}
+.verwaltung .uebersicht-raster,
+.verwaltung .uebersicht-raster > .uebersicht-spalte { gap: var(--space-gruppe); }
+.verwaltung .liste-abschnitt { gap: 6px; }
+/* Den Abstand zwischen den Abschnitten setzt das Raster, nicht die Gruppe. */
+.verwaltung .liste-abschnitt > .liste-gruppe { margin-bottom: 0; }
+
+/* Einzug: Gruppe statt Karte, Text in der Systemschrift. */
+.verwaltung .geldweg-karte { border: 0; box-shadow: none; border-radius: var(--radius-gruppe); font-family: var(--font-system); }
+.verwaltung .anlage-heute li > span { font-family: var(--font-system); font-size: var(--font-size-rolle-nebentext); font-weight: 400; color: var(--ink-2); }
+
+/* --- Suche und Filter ------------------------------------------------------ */
+/* Suchfeld wie in iOS: graue Fläche, Radius 10, ohne Rand. */
+.verwaltung .suchfeld {
+  height: 40px; padding: 0 10px; gap: 6px; border: 0; border-radius: 10px;
+  background: color-mix(in srgb, var(--ink) 7%, transparent); color: var(--muted);
+}
+.verwaltung .suchfeld:focus-within { box-shadow: 0 0 0 2px var(--blue); }
+.verwaltung .suchfeld input { font-family: var(--font-system); font-size: var(--font-size-rolle-zeile); color: var(--ink); }
+.verwaltung .bestand-wahl > span {
+  font-family: var(--font-system); font-size: var(--font-size-rolle-nebentext); font-weight: 400;
+  letter-spacing: normal; text-transform: none; color: var(--muted);
+}
+.verwaltung .bestand-wahl select {
+  height: 40px; border: 0; border-radius: 10px;
+  background-color: color-mix(in srgb, var(--ink) 7%, transparent);
+  font-family: var(--font-system); font-size: var(--font-size-rolle-nebentext); color: var(--ink);
+}
+.verwaltung .bestand-wahl select:focus-visible { outline: 2px solid var(--blue); outline-offset: 0; }
+
+/* Filter als Kapseln (Marken, Höhe 32): gewählt blue, sonst surf. */
+.verwaltung .filterchips { gap: 6px; }
+.verwaltung .filterchips :is(a, button) {
+  height: 32px; min-height: 32px; padding: 0 12px; border: 0; border-radius: 16px;
+  font-family: var(--font-system); font-size: var(--font-size-rolle-nebentext); font-weight: 400;
+  background: var(--surf); color: var(--ink);
+}
+.verwaltung .filterchips :is(a, button):hover { background: color-mix(in srgb, var(--ink) 6%, var(--surf)); }
+.verwaltung .filterchips :is(a, button):focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.verwaltung .filterchips :is(a[aria-current="true"], button[aria-pressed="true"]) {
+  background: var(--blue); color: var(--on-brand); font-weight: 600;
+}
+
+/* --- Tabellen als Gruppe (vorerst Mitglied; Kasse und Einzug folgen in Teil 2) --------------------------------------------------- */
+.verwaltung.mitglied-detail .tabellenhuelle { border: 0; box-shadow: none; border-radius: var(--radius-gruppe); }
+.verwaltung.mitglied-detail table.liste { font-family: var(--font-system); font-size: var(--font-size-rolle-nebentext); }
+.verwaltung.mitglied-detail table.liste th {
+  padding: 10px 12px; font-size: var(--font-size-rolle-abschnittskopf); font-weight: 400;
+  letter-spacing: .02em; color: var(--muted); border-bottom-color: var(--line-2);
+}
+.verwaltung.mitglied-detail table.liste th:first-child,
+.verwaltung.mitglied-detail table.liste td:first-child { padding-left: var(--space-gruppen-rand); }
+.verwaltung.mitglied-detail table.liste td { min-height: var(--size-zeile); border-bottom-color: var(--line-2); }
+.verwaltung.mitglied-detail table.liste .zahl { font-family: var(--font-system); font-weight: 600; }
+.verwaltung.mitglieder .tabellenfuss { font-family: var(--font-system); font-size: var(--font-size-rolle-nebentext-klein); padding: 8px var(--space-gruppen-rand) 0; }
+
+/* --- Mitglieder ------------------------------------------------------------ */
+.verwaltung .mitgliederliste { gap: 6px; }
+.verwaltung .mitgliederliste > .gruppenkopf { margin: 0; }
+
+/* Das kompakte Mitglied rechts neben der Liste behält seine kleineren
+   Zeilen (globals.css, .kompakt). */
+.verwaltung .kompakt .liste-gruppe { border-radius: 18px; }
+.verwaltung .kompakt .listenzeile { min-height: 50px; }
+.verwaltung .kompakt .listenzeile .titel { font-size: 15px; }
+
+/* --- Listen höchstens 720 -------------------------------------------------- */
+/* Seiten, die nur Listen zeigen, tragen .listenbreite (ios-stil.css). */
+.verwaltung.listenbreite { width: 100%; }
