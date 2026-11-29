@@ -5,7 +5,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
-/** Getraenke und Veranstaltungen gegen nachgebaute Antworten. */
+/** Getraenke, Arbeitsdienst und Veranstaltungen gegen nachgebaute Antworten. */
 class VereinsdatenServerTest : ServerTest() {
     private val daten by lazy { Vereinsdaten(client) }
 
@@ -54,6 +54,27 @@ class VereinsdatenServerTest : ServerTest() {
         assertEquals(Vereinsdaten.Ergebnis(false, "Die Entnahme lässt sich nicht mehr zurücknehmen."), daten.storniereGetraenk("g7"))
         server.ohneNetz = true
         assertEquals(Vereinsdaten.Ergebnis(false, KEINE_VERBINDUNG), daten.bucheGetraenk("d1", 1))
+    }
+
+    /** my_work_duty_entries mit dem Jahr; Stunden kommen als numeric, also auch als Text. */
+    @Test
+    fun arbeitsdienstEintraege() = runBlocking {
+        server.rpc(
+            "my_work_duty_entries",
+            """[{"id":"w1","hours":"2.5","worked_on":"2026-03-15","description":"Plätze abziehen","bestaetigt":true,
+                "erfasst_von":"Uwe Engel","created_at":"2026-03-15T10:00:00+00:00"},
+               {"id":"w2","hours":4,"worked_on":"2026-04-02","description":null,"bestaetigt":false,"erfasst_von":null}]""",
+        )
+        val liste = daten.arbeitsdienstEintraege(2026)
+        assertEquals("""{"p_year":2026}""", server.rpcAnfrage("my_work_duty_entries").parameter)
+        assertEquals(ArbeitsdienstEintrag("w1", 2.5, "2026-03-15", "Plätze abziehen", true, "Uwe Engel"), liste[0])
+        assertEquals(4.0, liste[1].hours!!, 0.0)
+        assertEquals(false, liste[1].bestaetigt)
+
+        server.rpc("my_work_duty_entries", VERBOTEN)
+        assertEquals(KEIN_RECHT, meldung { daten.arbeitsdienstEintraege(2026) })
+        server.rpc("my_work_duty", """[{"year":2026,"required_hours":"10","completed_hours":2.5,"missing_hours":7.5}]""")
+        assertEquals(10.0, daten.arbeitsdienst()!!.requiredHours!!, 0.0)
     }
 
     @Test

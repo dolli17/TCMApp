@@ -1,5 +1,6 @@
 package de.tcmuckensturm.app.bildschirme.verein
 
+import de.tcmuckensturm.app.daten.ArbeitsdienstEintrag
 import de.tcmuckensturm.app.daten.EigenesGetraenk
 import de.tcmuckensturm.app.daten.Getraenk
 import de.tcmuckensturm.kern.Getraenke
@@ -225,6 +226,82 @@ class VereinLogikTest {
         assertEquals(VereinReiter.GETRAENKE, VereinReiter.aus(null))
         assertEquals(VereinReiter.GETRAENKE, VereinReiter.aus("quatsch"))
         assertEquals(VereinReiter.VERANSTALTUNGEN, VereinReiter.aus("veranstaltungen"))
+        assertEquals(VereinReiter.ARBEITSDIENST, VereinReiter.aus("arbeitsdienst"))
+        assertEquals(listOf("Getränke", "Veranstaltungen", "Arbeitsdienst"), VereinReiter.entries.map { it.label })
+    }
+
+    // ---- iOS-Stil (TCM-43) ----
+
+    /** Je Kategorie eine Gruppe in der Reihenfolge der Karte; drink/food auf Deutsch. */
+    @Test
+    fun kartengruppen() {
+        val karte = listOf(
+            Getraenk("w", "Wasser", "drink", priceCents = 150),
+            Getraenk("b", "Brezel", "food", priceCents = 120),
+            Getraenk("c", "Cola", "drink", priceCents = 200),
+            Getraenk("x", "Sekt", "sonder", priceCents = 900),
+            Getraenk("o", "Ohne", null, priceCents = 100),
+        )
+        val g = VereinLogik.kartengruppen(karte)
+        assertEquals(listOf("Getränke", "Essen & Snacks", "sonder", "Weiteres"), g.map { it.titel })
+        assertEquals(listOf("w", "c"), g[0].artikel.map { it.id })
+        // Nur eine Kategorie (oder keine): eine Gruppe "Getränkekarte"
+        val eine = VereinLogik.kartengruppen(karte.filter { it.category == "drink" })
+        assertEquals(listOf("Getränkekarte"), eine.map { it.titel })
+        assertEquals(2, eine.single().artikel.size)
+        assertEquals(emptyList<VereinLogik.Kartengruppe>(), VereinLogik.kartengruppen(emptyList()))
+    }
+
+    @Test
+    fun monatszeile() {
+        assertEquals("1 Entnahme", VereinLogik.entnahmenKurz(1))
+        assertEquals("0 Entnahmen", VereinLogik.entnahmenKurz(0))
+        assertEquals("3 Entnahmen", VereinLogik.entnahmenKurz(3))
+    }
+
+    /** Arbeitsdienste stehen im eigenen Reiter, nicht unter "Veranstaltungen". */
+    @Test
+    fun arbeitsdienstGetrennt() {
+        val dienst = event("id" to "d", "kind" to "arbeitsdienst", "work_hours" to 4)
+        val liste = listOf(event(), dienst, event("id" to "t", "kind" to "termin"))
+        assertEquals(listOf("fest", "t"), VereinLogik.ohneArbeitsdienst(liste).map { it.id })
+        assertEquals(listOf("d"), VereinLogik.einsaetze(liste).map { it.id })
+        assertEquals("+4 h", VereinLogik.einsatzStunden(dienst, vorbei = false))
+        assertNull("vorbei", VereinLogik.einsatzStunden(dienst, vorbei = true))
+        assertNull("kein Arbeitsdienst", VereinLogik.einsatzStunden(event("work_hours" to 2), vorbei = false))
+        assertNull("ohne Stunden", VereinLogik.einsatzStunden(event("kind" to "arbeitsdienst"), vorbei = false))
+    }
+
+    @Test
+    fun arbeitsdienstTexte() {
+        // Berliner Zeit: Silvester 23:30 UTC ist schon das neue Jahr.
+        assertEquals(2027, VereinLogik.jahr(Zeit.datum("2026-12-31T23:30:00Z")!!))
+        assertEquals(2026, VereinLogik.jahr(vorher))
+        assertEquals("Kommende Einsätze · November 2026", VereinLogik.einsatzKopf(0, false, "November 2026"))
+        assertEquals("Vergangene Einsätze · März 2026", VereinLogik.einsatzKopf(0, true, "März 2026"))
+        assertEquals("Dezember 2026", VereinLogik.einsatzKopf(1, false, "Dezember 2026"))
+
+        val bestaetigt = ArbeitsdienstEintrag("w1", 2.5, "2026-03-15", "Plätze abziehen", true, "Uwe Engel")
+        assertEquals("15.03. · bestätigt von Uwe Engel", VereinLogik.eintragZeile(bestaetigt))
+        assertEquals("15.03. · bestätigt", VereinLogik.eintragZeile(bestaetigt.copy(erfasstVon = " ")))
+        assertEquals("noch nicht bestätigt", VereinLogik.eintragZeile(ArbeitsdienstEintrag("w2", bestaetigt = false)))
+        assertEquals("Plätze abziehen", VereinLogik.eintragTitel(bestaetigt))
+        assertEquals("Arbeitsdienst", VereinLogik.eintragTitel(bestaetigt.copy(description = "")))
+        assertEquals("2,5 h", VereinLogik.eintragStunden(bestaetigt))
+    }
+
+    /** Aus dem Konto: der Reiter Arbeitsdienst; die Getraenke erinnern dabei an den Korb. */
+    @Test
+    fun zielArbeitsdienst() {
+        val speicher = Speicher()
+        val z = VereinZustand(speicher)
+        z.karte = listOf(Getraenk("bier", "Bier", priceCents = 250))
+        z.korb = mapOf("bier" to 1)
+        z.oeffne(VereinZiel.Arbeitsdienst)
+        assertEquals(VereinReiter.ARBEITSDIENST, z.reiter)
+        assertEquals("arbeitsdienst", speicher.wert)
+        assertEquals(VereinLogik.erinnerung(1, 250), z.erinnerung)
+        assertEquals(VereinReiter.ARBEITSDIENST, VereinZustand(Speicher("arbeitsdienst")).reiter)
     }
 
     // ---- Korb und Erinnerung ----

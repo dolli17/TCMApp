@@ -1,10 +1,11 @@
 /*
  * Tab Verein: Navigationsgraph und Einstieg (apps/mobile/app/(tabs)/verein/)
  *
- * Wie Bildschirme/Verein/VereinBildschirm.swift der iOS-App: zwei Reiter,
- * Getraenke und Veranstaltungen, unter dem grossen Kopf mit Segmenten;
- * darueber gestapelt eine Veranstaltung im Detail (VeranstaltungZiel), mit
- * Zurueck-Geste zur Liste. Der Tab oeffnet auf dem zuletzt gewaehlten Reiter
+ * Wie Bildschirme/Verein/VereinBildschirm.swift der iOS-App: drei Reiter,
+ * Getraenke, Veranstaltungen und Arbeitsdienst, unter dem grossen Kopf mit
+ * dem Segment; darueber gestapelt eine Veranstaltung im Detail
+ * (VeranstaltungZiel) oder "Zuletzt" hinter "Dein Monat" (GetraenkeZuletzt),
+ * mit Zurueck-Geste zur Liste. Der Tab oeffnet auf dem zuletzt gewaehlten Reiter
  * (VereinZustand), beim ersten Mal auf den Getraenken.
  *
  * Andere Tabs fasst diese Datei nicht an; Spruenge dorthin gehen ueber
@@ -14,6 +15,7 @@
 package de.tcmuckensturm.app.bildschirme.verein
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.composable
@@ -30,6 +32,10 @@ data object VereinGraph
 @Serializable
 data object VereinStart
 
+/** Die Entnahmen des Monats hinter "Dein Monat". */
+@Serializable
+data object GetraenkeZuletzt
+
 /** Eine Veranstaltung im Detail. */
 @Serializable
 data class VeranstaltungZiel(val id: String)
@@ -37,7 +43,15 @@ data class VeranstaltungZiel(val id: String)
 fun NavGraphBuilder.vereinGraph(nav: NavHostController) {
     navigation<VereinGraph>(startDestination = VereinStart) {
         composable<VereinStart> {
-            VereinBildschirm(oeffne = { id -> nav.navigate(VeranstaltungZiel(id)) })
+            VereinBildschirm(
+                oeffne = { id -> nav.navigate(VeranstaltungZiel(id)) },
+                zuletzt = { nav.navigate(GetraenkeZuletzt) { launchSingleTop = true } },
+            )
+        }
+        composable<GetraenkeZuletzt> {
+            // Dasselbe Modell wie der Reiter: Korb, Meldung und Hervorhebung bleiben eins.
+            val start = remember(it) { nav.getBackStackEntry<VereinStart>() }
+            ZuletztAnsicht(getraenkeModell(start), zurueck = { nav.popBackStack() })
         }
         composable<VeranstaltungZiel> { eintrag ->
             VeranstaltungBildschirm(id = eintrag.toRoute<VeranstaltungZiel>().id, zurueck = { nav.popBackStack() })
@@ -46,16 +60,16 @@ fun NavGraphBuilder.vereinGraph(nav: NavHostController) {
 }
 
 @Composable
-fun VereinBildschirm(oeffne: (String) -> Unit) {
+fun VereinBildschirm(oeffne: (String) -> Unit, zuletzt: () -> Unit) {
     val zustand = LocalVereinZustand.current
-    val zuVerein = LocalZuVerein.current
     val kopf: @Composable () -> Unit = {
         VereinKopf(zustand.reiter, zustand.name, zustand::wechsle) {
             Glocke()
         }
     }
     when (zustand.reiter) {
-        VereinReiter.GETRAENKE -> GetraenkeAnsicht(kopf)
+        VereinReiter.GETRAENKE -> GetraenkeAnsicht(kopf, zuletzt)
         VereinReiter.VERANSTALTUNGEN -> VeranstaltungenAnsicht(kopf, oeffne)
+        VereinReiter.ARBEITSDIENST -> ArbeitsdienstAnsicht(kopf, oeffne)
     }
 }

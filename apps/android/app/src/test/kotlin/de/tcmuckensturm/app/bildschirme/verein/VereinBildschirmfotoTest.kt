@@ -1,7 +1,20 @@
 package de.tcmuckensturm.app.bildschirme.verein
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import de.tcmuckensturm.app.bildschirme.home.Abschnitt
+import de.tcmuckensturm.app.daten.Arbeitsdienst
+import de.tcmuckensturm.app.daten.ArbeitsdienstEintrag
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import androidx.compose.ui.test.onRoot
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -24,7 +37,8 @@ import org.robolectric.annotation.GraphicsMode
 /**
  * Bildschirmfotos des Tabs Verein mit Beispieldaten, ohne Netz und ohne Geraet
  * (wie BildschirmfotoTest). Gezeichnet werden die zustandslosen Seiten
- * (GetraenkeSeite, VeranstaltungenSeite, VeranstaltungSeite); die PNGs nach
+ * (GetraenkeSeite, ZuletztSeite, VeranstaltungenSeite, ArbeitsdienstSeite,
+ * VeranstaltungSeite); die PNGs nach
  * apps/android/docs schreibt `./gradlew :app:recordRoborazziLokalDebug`.
  */
 @RunWith(AndroidJUnit4::class)
@@ -59,11 +73,83 @@ class VereinBildschirmfotoTest {
     @Test
     fun getraenkeDunkel() = foto("verein-getraenke-dunkel", dunkel = true) { Getraenke(mapOf("bier" to 2, "apfelschorle" to 1)) }
 
-    /** Die ganze Seite mit "Zuletzt" und der Meldung nach dem Eintragen. */
+    /** "Zuletzt" hinter "Dein Monat", mit der Meldung nach dem Eintragen. */
     @Test
-    @Config(qualifiers = "w412dp-h1600dp-xxhdpi")
     fun getraenkeZuletzt() = foto("verein-getraenke-zuletzt", dunkel = false) {
-        Getraenke(emptyMap(), Meldungstext(true, "Eingetragen: 2× Bier, 1× Apfelschorle."))
+        ZuletztSeite(
+            stand = GetraenkeStand(
+                inhalt = GetraenkeInhalt(Beispiele.karte, Beispiele.buchungen, stornoFenster = 15),
+                laedt = false,
+                meldung = Meldungstext(true, "Eingetragen: 2× Bier, 1× Apfelschorle."),
+            ),
+            jetzt = Beispiele.jetzt,
+            zurueck = {},
+            aktionen = GetraenkeAktionen(),
+        )
+    }
+
+    @Test
+    fun getraenkeZuletztDunkel() = foto("verein-getraenke-zuletzt-dunkel", dunkel = true) {
+        ZuletztSeite(
+            stand = GetraenkeStand(inhalt = GetraenkeInhalt(Beispiele.karte, Beispiele.buchungen, 15), laedt = false),
+            jetzt = Beispiele.jetzt,
+            zurueck = {},
+            aktionen = GetraenkeAktionen(),
+        )
+    }
+
+    /** Auf "Zuletzt": Zuruecknehmen nur im Stornofenster; ein Ladefehler zeigt "Erneut versuchen" statt eines Ladekreises. */
+    @Test
+    fun zuletztBedienen() {
+        val zurueck = mutableListOf<String>()
+        var nachgeladen = 0
+        var stand by mutableStateOf(
+            GetraenkeStand(inhalt = GetraenkeInhalt(Beispiele.karte, Beispiele.buchungen, 15), laedt = false),
+        )
+        compose.setContent {
+            TcmTheme(dunkel = false) {
+                ZuletztSeite(
+                    stand = stand,
+                    jetzt = Beispiele.jetzt,
+                    zurueck = {},
+                    aktionen = GetraenkeAktionen(zuruecknehmen = { zurueck += it }, nachladen = { nachgeladen++ }),
+                )
+            }
+        }
+        // k3 ist 8 Minuten alt, k1 acht Tage, k2 schon zurueckgenommen: nur k3 laesst sich zuruecknehmen.
+        compose.onAllNodes(hasContentDescription("zurücknehmen", substring = true)).assertCountEquals(1)
+        compose.onNodeWithContentDescription("Bier zurücknehmen").performClick()
+        assertEquals(listOf("k3"), zurueck)
+
+        stand = GetraenkeStand(fehler = "Keine Verbindung.", laedt = false)
+        compose.onNodeWithText("Erneut versuchen").performClick()
+        assertEquals(1, nachgeladen)
+    }
+
+    /** "Dein Monat" fuehrt zu "Zuletzt"; das Plus legt in den Korb, die Kapsel nimmt heraus. */
+    @Test
+    fun getraenkeBedienen() {
+        var zuletzt = 0
+        val geaendert = mutableListOf<Pair<String, Int>>()
+        compose.setContent {
+            TcmTheme(dunkel = false) {
+                GetraenkeSeite(
+                    stand = GetraenkeStand(inhalt = GetraenkeInhalt(Beispiele.karte, Beispiele.buchungen, 15), laedt = false),
+                    korb = mapOf("bier" to 2),
+                    jetzt = Beispiele.jetzt,
+                    kopf = {},
+                    aktionen = GetraenkeAktionen(aendern = { id, um -> geaendert += id to um }, zuletzt = { zuletzt++ }),
+                )
+            }
+        }
+        compose.onNodeWithText("Dein Monat".uppercase()).assertExists()
+        compose.onNodeWithText("Essen & Snacks".uppercase()).assertExists()
+        compose.onNode(hasContentDescription("Summe diesen Monat", substring = true)).performClick()
+        assertEquals(1, zuletzt)
+        compose.onNodeWithContentDescription("Radler: eins mehr").performClick()
+        compose.onNodeWithContentDescription("Bier: eins weniger").performClick()
+        compose.onNodeWithContentDescription("2 gewählt, noch nicht eingetragen").assertExists()
+        assertEquals(listOf("radler" to 1, "bier" to -1), geaendert)
     }
 
     // ---- Veranstaltungen ----
@@ -89,6 +175,55 @@ class VereinBildschirmfotoTest {
 
     @Test
     fun veranstaltungenDunkel() = foto("verein-veranstaltungen-dunkel", dunkel = true) { Liste() }
+
+    /** Arbeitsdienste stehen nicht unter den Veranstaltungen, sondern im eigenen Reiter. */
+    @Test
+    fun veranstaltungenOhneArbeitsdienst() {
+        compose.setContent { TcmTheme(dunkel = false) { Liste() } }
+        compose.onNode(hasContentDescription("Saisonabschlussfest", substring = true)).assertExists()
+        compose.onAllNodes(hasContentDescription("Arbeitsdienst: Plätze winterfest", substring = true)).assertCountEquals(0)
+        compose.onNodeWithText("Vergangene Veranstaltungen").assertExists()
+    }
+
+    // ---- Arbeitsdienst ----
+
+    @Composable
+    private fun Arbeitsdienst(inhalt: ArbeitsdienstInhalt = Beispiele.arbeitsdienst, vergangen: Boolean = false, oeffne: (String) -> Unit = {}) =
+        ArbeitsdienstSeite(
+            stand = ArbeitsdienstStand(inhalt = inhalt),
+            jetzt = Beispiele.jetzt,
+            vergangen = vergangen,
+            kopf = { VereinKopf(VereinReiter.ARBEITSDIENST, Beispiele.name, {}) { GlockeKnopf(2) {} } },
+            nachladen = {},
+            umschalten = {},
+            oeffne = oeffne,
+        )
+
+    @Test
+    fun arbeitsdienstReiterHell() = foto("verein-arbeitsdienst-reiter-hell", dunkel = false) { Arbeitsdienst() }
+
+    @Test
+    fun arbeitsdienstReiterDunkel() = foto("verein-arbeitsdienst-reiter-dunkel", dunkel = true) { Arbeitsdienst() }
+
+    /** Schlaegt eine Quelle fehl, steht nur dort der Fehler; der Rest bleibt gefuellt. */
+    @Test
+    fun arbeitsdienstReiterFehler() = foto("verein-arbeitsdienst-reiter-fehler", dunkel = false) {
+        Arbeitsdienst(Beispiele.arbeitsdienst.copy(eintraege = Abschnitt.Fehler("Keine Verbindung.")))
+    }
+
+    /** Reihenfolge wie in iOS: Dein Stand, Kommende Einsätze, Geleistet; ein Einsatz oeffnet das Detail. */
+    @Test
+    fun arbeitsdienstReiterBedienen() {
+        var geoeffnet: String? = null
+        compose.setContent { TcmTheme(dunkel = false) { Arbeitsdienst(oeffne = { geoeffnet = it }) } }
+        val stand = compose.onNodeWithText("Dein Stand 2026".uppercase()).fetchSemanticsNode().boundsInRoot.top
+        val kommend = compose.onNodeWithText("Kommende Einsätze · November 2026".uppercase()).fetchSemanticsNode().boundsInRoot.top
+        val geleistet = compose.onNodeWithText("Geleistet 2026".uppercase()).fetchSemanticsNode().boundsInRoot.top
+        assertTrue(stand < kommend && kommend < geleistet)
+        compose.onNodeWithText("15.03. · bestätigt von Uwe Engel").assertExists()
+        compose.onNode(hasContentDescription("Arbeitsdienst: Plätze winterfest", substring = true)).performClick()
+        assertEquals("dienst", geoeffnet)
+    }
 
     // ---- Detail ----
 
@@ -145,11 +280,11 @@ private object Beispiele {
     val name = MeinName("Lucas", "Dollmann")
 
     val karte = listOf(
-        Getraenk("bier", "Bier", "bier", "0,5 l", 250, 1),
-        Getraenk("radler", "Radler", "bier", "0,5 l", 250, 2),
-        Getraenk("apfelschorle", "Apfelschorle", "alkoholfrei", "0,5 l", 200, 3),
-        Getraenk("wasser", "Wasser", "alkoholfrei", "0,75 l", 150, 4),
-        Getraenk("kaffee", "Kaffee", "heiss", null, 180, 5),
+        Getraenk("bier", "Bier", "drink", "0,33 l", 250, 1),
+        Getraenk("radler", "Radler", "drink", "0,33 l", 250, 2),
+        Getraenk("apfelschorle", "Apfelschorle", "drink", "0,5 l", 200, 3),
+        Getraenk("wasser", "Wasser still", "drink", "0,5 l", 150, 4),
+        Getraenk("brezel", "Brezel", "food", null, 180, 5),
     )
 
     val buchungen = listOf(
@@ -194,6 +329,17 @@ private object Beispiele {
         maxParticipants = 12,
         workHours = 4.0,
         personen = 7,
+    )
+
+    val arbeitsdienst = ArbeitsdienstInhalt(
+        stand = Abschnitt.Wert(Arbeitsdienst(year = 2026, requiredHours = 10.0, completedHours = 6.5, missingHours = 3.5)),
+        einsaetze = Abschnitt.Wert(listOf(dienst)),
+        eintraege = Abschnitt.Wert(
+            listOf(
+                ArbeitsdienstEintrag("w2", 4.0, "2026-09-26", "Hecke schneiden", false, null),
+                ArbeitsdienstEintrag("w1", 2.5, "2026-03-15", "Plätze abziehen", true, "Uwe Engel"),
+            ),
+        ),
     )
 
     val events = listOf(
