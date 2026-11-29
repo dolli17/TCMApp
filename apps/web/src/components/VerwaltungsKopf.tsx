@@ -9,9 +9,12 @@ import type { ReactNode } from "react";
  * Eine Unterseite (mit `zurueck`) sieht aus wie die des Mitglieds: blauer
  * Rueckweg mit vollem Tippziel, keine Kennzeile darueber - der Rueckweg sagt
  * schon, wo man ist (U63).
+ *
+ * Im iOS-Stil (TCM-44, docs/design/ios-stil.md Abschnitt 2) steht über dem
+ * großen Titel keine Kennzeile mehr; am Schreibtisch sagt die Seitenleiste,
+ * wo man ist.
  */
 export function VerwaltungsKopf({
-  kicker = "Verwaltung",
   titel,
   unterzeile,
   zurueck,
@@ -19,7 +22,6 @@ export function VerwaltungsKopf({
   ohneZurueck,
   children,
 }: {
-  kicker?: string;
   titel: string;
   unterzeile?: ReactNode;
   zurueck?: { href: string; text: string };
@@ -42,7 +44,6 @@ export function VerwaltungsKopf({
             ‹ Verwaltung
           </Link>
         )}
-        {!zurueck && <div className="kicker nur-ab-tablet">{kicker}</div>}
         <div className="titelzeile">
           <h1 className="pagetitle">{titel}</h1>
           {marke}

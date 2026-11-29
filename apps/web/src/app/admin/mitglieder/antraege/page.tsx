@@ -47,9 +47,8 @@ export default async function AntraegeSeite({
   const antraege = (antraegeRes.data ?? []) as unknown as Antrag[];
 
   return (
-    <div className="verwaltung">
+    <div className="verwaltung listenbreite">
       <VerwaltungsKopf
-        kicker="Verwaltung · Mitglieder"
         titel="Aufnahmeanträge"
       />
       {/* Die Unterzeile steht unter dem Schalter: so sitzt er auf allen drei

@@ -85,6 +85,10 @@ for (const schema of ["light", "dark"] as const) {
     test("Verwaltung", async ({ page }) => {
       await anmelden(page, NUTZER.admin);
       await pruefe(page, "/admin");
+      // Übersicht und Mitglieder im iOS-Stil (TCM-44)
+      await pruefe(page, "/admin/mitglieder");
+      await pruefe(page, "/admin/mitglieder/antraege");
+      await pruefe(page, "/admin/mitglieder/mannschaften");
     });
   });
 }
