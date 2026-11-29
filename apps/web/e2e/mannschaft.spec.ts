@@ -123,7 +123,7 @@ test.describe("Konto › Mannschaft", () => {
       kontexte.push(eingeladener);
 
       // --- MF lädt ein ---------------------------------------------------
-      await mf.goto("/konto");
+      await mf.goto("/konto/profil");
       await mf.getByRole("link", { name: /^Mannschaft/ }).click();
       await mf.waitForURL(/\/konto\/mannschaft/);
       await mf.getByLabel(MANNSCHAFT_TEXT.sucheLabel).fill(vorher.last_name);
@@ -135,7 +135,7 @@ test.describe("Konto › Mannschaft", () => {
       await expect(kandidat.getByRole("button", { name: "Eingeladen" })).toBeDisabled();
 
       // --- Mitglied nimmt an, mit Telefon --------------------------------
-      await eingeladener.goto("/konto");
+      await eingeladener.goto("/konto/profil");
       await expect(eingeladener.getByRole("link", { name: /^Mannschaft/ })).toContainText("neue Einladung");
       await eingeladener.goto("/konto/mannschaft");
       const einladung = eingeladener.getByTestId("einladung").filter({ hasText: mannschaft });

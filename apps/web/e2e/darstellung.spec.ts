@@ -24,7 +24,7 @@ async function anmelden(page: Page, email: string = MITGLIED) {
 test.describe("Theme", () => {
   test("die Wahl bleibt nach dem Neuladen erhalten", async ({ page }) => {
     await anmelden(page);
-    await page.goto("/konto");
+    await page.goto("/konto/profil");
 
     await page.getByRole("group", { name: "Erscheinungsbild" }).getByRole("button", { name: "Dunkel" }).click();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dunkel");
@@ -37,7 +37,7 @@ test.describe("Theme", () => {
 
   test("zurück auf Systemeinstellung entfernt die Übersteuerung", async ({ page }) => {
     await anmelden(page);
-    await page.goto("/konto");
+    await page.goto("/konto/profil");
 
     const gruppe = page.getByRole("group", { name: "Erscheinungsbild" });
     await gruppe.getByRole("button", { name: "Hell" }).click();
@@ -49,7 +49,7 @@ test.describe("Theme", () => {
 
   test("das dunkle Theme färbt tatsächlich um", async ({ page }) => {
     await anmelden(page);
-    await page.goto("/konto");
+    await page.goto("/konto/profil");
     const gruppe = page.getByRole("group", { name: "Erscheinungsbild" });
 
     await gruppe.getByRole("button", { name: "Hell" }).click();
@@ -81,7 +81,7 @@ test.describe("Anmeldeseiten", () => {
 
 test.describe("Layout", () => {
   // "/" ist Home - mit wischbaren Reihen bis an den Rand besonders anfaellig.
-  const SEITEN = ["/", "/plan", "/plan/spiele", "/verein/getraenke", "/verein/veranstaltungen", "/konto", "/konto/daten", "/konto/tennis", "/konto/mannschaft"];
+  const SEITEN = ["/", "/plan", "/plan/spiele", "/verein/getraenke", "/verein/veranstaltungen", "/verein/arbeitsdienst", "/konto", "/konto/profil", "/konto/abrechnung", "/konto/daten", "/konto/tennis", "/konto/mannschaft"];
 
   test.describe("Telefon (390px)", () => {
     test.use({ viewport: { width: 390, height: 844 } });

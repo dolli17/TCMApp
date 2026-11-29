@@ -17,6 +17,7 @@ export * from "./mannschaft";
 export * from "./admin";
 export * from "./rollen";
 export * from "./forderungen";
+export * from "./abrechnung";
 export * from "./einzug";
 export * from "./veranstaltungen";
 export * from "./veranstaltungen-mitglieder";

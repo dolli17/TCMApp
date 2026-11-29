@@ -156,9 +156,31 @@ test.describe("Veranstaltungen verwalten", () => {
     expect(eintraege).toHaveLength(1);
     expect(Number(eintraege![0]!.hours)).toBe(3);
 
-    // Aufräumen: Stunden wieder entfernen, Dienst absagen.
-    await admin.rpc("delete_work_duty", { p_entry_id: eintraege![0]!.id });
-    await admin.rpc("event_absagen", { p_id: id });
+    try {
+      // Das Mitglied sieht den Einsatz im Reiter Arbeitsdienst (TCM-42): unter
+      // „Vergangene Einsätze“ und gutgeschrieben unter „Geleistet“, nicht
+      // aber unter den Veranstaltungen.
+      await anmelden(page, NUTZER.mitglied);
+      await page.goto("/verein/arbeitsdienst?vergangen=1");
+      await expect(page.getByRole("navigation", { name: "Bereich" }).getByRole("link", { name: "Arbeitsdienst" }))
+        .toHaveAttribute("aria-current", "page");
+      await expect(page.getByRole("heading", { name: /^Vergangene Einsätze/ })).toBeVisible();
+      await expect(page.locator(".event-zeile", { hasText: titel })).toHaveAttribute("href", `/verein/veranstaltungen/${id}`);
+      const jahr = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Berlin" }).format(new Date()).slice(0, 4);
+      const geleistet = page.getByRole("region", { name: `Geleistet ${jahr}` });
+      const zeile = geleistet.locator(".geleistet-zeile", { hasText: titel });
+      await expect(zeile).toContainText("3 h");
+      await expect(zeile).toContainText(/· bestätigt( von|$)/);
+      await expect(zeile).not.toHaveClass(/\boffen\b/);
+
+      await page.goto("/verein/veranstaltungen?vergangen=1");
+      await expect(page.getByRole("heading", { level: 1, name: "Verein" })).toBeVisible();
+      await expect(page.getByText(titel)).toHaveCount(0);
+    } finally {
+      // Aufräumen: Stunden wieder entfernen, Dienst absagen.
+      await admin.rpc("delete_work_duty", { p_entry_id: eintraege![0]!.id });
+      await admin.rpc("event_absagen", { p_id: id });
+    }
   });
 
   test("Mitglieder sehen keine Verwaltung und keine Namen", async ({ page }) => {
@@ -233,8 +255,10 @@ test.describe("Veranstaltungen für Mitglieder", () => {
       await expect(page.getByText("Du allein")).toBeVisible();
       await expect(page.locator(".event-mein .betrag")).toContainText("12,50");
 
-      // Im Konto unter den offenen Forderungen
+      // Im Konto unter den offenen Posten der Abrechnung
       await page.goto("/konto");
+      await page.getByRole("link", { name: /^Offen/ }).click();
+      await page.waitForURL(/\/konto\/abrechnung$/);
       const forderung = page.locator("li.forderung", { hasText: titel });
       await expect(forderung).toContainText("Veranstaltung");
       await expect(forderung).toContainText("12,50");
