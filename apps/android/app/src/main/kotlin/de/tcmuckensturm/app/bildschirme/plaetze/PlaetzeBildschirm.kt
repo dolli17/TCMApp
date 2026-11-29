@@ -134,6 +134,8 @@ fun PlaetzeInhalt(
     spiele: SpieleModell? = null,
     zustand: PlaetzeZustand = LocalPlaetzeZustand.current,
     glocke: @Composable () -> Unit = {},
+    /** Das Modell der Karte eines eigenen Termins; die Tests reichen es herein, um sie zu pruefen. */
+    karteVonAussen: PlaetzeModell? = null,
 ) {
     val f = TcmTheme.farben
     val snackbar = remember { SnackbarHostState() }
@@ -151,7 +153,7 @@ fun PlaetzeInhalt(
     // Ein eigener Termin oeffnet seine Karte in einem eigenen Modell, auf den Tag des Spiels
     // geladen (wie SpieleBildschirm.swift) - der Plan der Belegung bleibt, wo er war.
     val bereich = rememberCoroutineScope()
-    val karte = remember(m) { PlaetzeModell(quelle = m.quelle, uhr = m.uhr, live = false, bereich = bereich) }
+    val karte = karteVonAussen ?: remember(m) { PlaetzeModell(quelle = m.quelle, uhr = m.uhr, live = false, bereich = bereich) }
     // Die Spiele laden beim ersten Zeigen, danach still.
     LaunchedEffect(belegung) {
         if (spiele == null || belegung) return@LaunchedEffect

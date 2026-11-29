@@ -79,6 +79,9 @@ data class FreiKarte(
 )
 
 object HomeLogik {
+    /** Feste Zeit fuer die Vorschau ohne Sitzung: Montag, 28.09.2026, 14:00 in Berlin. */
+    val VORSCHAU_JETZT: Instant = Instant.parse("2026-09-28T12:00:00Z")
+
     fun titel(vorname: String?): String = if (!vorname.isNullOrEmpty()) "Hallo, $vorname" else "Hallo"
 
     /** "17:00 – 18:00" in Berliner Zeit */

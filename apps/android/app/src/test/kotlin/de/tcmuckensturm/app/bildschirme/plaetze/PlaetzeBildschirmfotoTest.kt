@@ -21,6 +21,9 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -32,6 +35,7 @@ import de.tcmuckensturm.app.ui.tokens.Radius
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -133,6 +137,27 @@ class PlaetzeBildschirmfotoTest {
         assertTrue(compose.onNodeWithText("Plätze").fetchSemanticsNode().positionInRoot.y < wurzel.top)
     }
 
+    /**
+     * Der stehende Kopf faengt Tipps selbst ab: liegt nach dem Rollen eine freie Zeit unter
+     * den Platznummern, waehlt ein Tipp auf den Kopf sie nicht unsichtbar aus.
+     */
+    @Test
+    @Config(qualifiers = "w412dp-h400dp-xxhdpi")
+    fun rasterKopfFaengtTippsAb() {
+        val m = modell()
+        compose.setContent { TcmTheme(dunkel = false) { Plan(m) } }
+        compose.waitForIdle()
+        compose.onRoot().performTouchInput { repeat(4) { swipeUp() } }
+        compose.waitForIdle()
+        val kopf = compose.onNode(hasContentDescription("Platz 2")).fetchSemanticsNode().boundsInRoot
+        val wurzel = compose.onRoot().fetchSemanticsNode().boundsInRoot
+        assertEquals(wurzel.top, kopf.top, 1f)
+        compose.onNode(hasContentDescription("Platz 2")).performTouchInput { click(center) }
+        compose.waitForIdle()
+        assertNull(m.auswahl)
+        assertNull(m.fenster)
+    }
+
     // ---- Meine & offene Spiele ------------------------------------------------------------------
 
     private fun spiele(): SpieleModell = SpieleModell(SpieleAttrappe(), uhr = { Beispiele.jetzt }, live = false).also { runBlocking { it.laden() } }
@@ -172,9 +197,15 @@ class PlaetzeBildschirmfotoTest {
         // Der eigene Termin der Spiele liegt am Tag der Attrappe.
         q.termine = listOf(Beispiele.termine[0].copy(bookingId = "eigen", startsAt = PlatzAttrappe.EIGENE.startsAt, endsAt = PlatzAttrappe.EIGENE.endsAt))
         val s = SpieleModell(q, uhr = { PlatzAttrappe.JETZT }, live = false).also { runBlocking { it.laden() } }
+        val karte = PlaetzeModell(quelle = PlatzAttrappe(), uhr = { PlatzAttrappe.JETZT }, live = false)
         compose.setContent {
             TcmTheme(dunkel = false) {
-                PlaetzeInhalt(m, spiele = s, zustand = PlaetzeZustand().also { it.oeffne(PlaetzeZiel.Spiele(false)) })
+                PlaetzeInhalt(
+                    m,
+                    spiele = s,
+                    zustand = PlaetzeZustand().also { it.oeffne(PlaetzeZiel.Spiele(false)) },
+                    karteVonAussen = karte,
+                )
             }
         }
         compose.waitForIdle()
@@ -182,6 +213,12 @@ class PlaetzeBildschirmfotoTest {
         compose.waitForIdle()
         // Der Plan bleibt auf seinem Tag
         assertEquals(PlaetzeLogik.verschiebe(PlatzAttrappe.TAG, 1), m.datum)
+        // Das Blatt geht auf: die eigene Buchung des Termins, auf ihrem Tag geladen
+        val fenster = karte.fenster as Fenster.Bestehend
+        assertEquals("eigen", fenster.belegung.bookingId)
+        assertEquals(PlatzAttrappe.TAG, fenster.tag)
+        // ... und steht im Bild: die Kopfzeile des Blatts gibt es nur dort.
+        compose.onNodeWithText("Platz 1 · Donnerstag, 29.10.", substring = true).assertExists()
     }
 
     /** "Mitspielen" ruft join_booking; danach steht die Rueckmeldung im Modell. */

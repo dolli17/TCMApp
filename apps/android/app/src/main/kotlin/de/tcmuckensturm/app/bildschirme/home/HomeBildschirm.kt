@@ -182,7 +182,8 @@ fun HomeBildschirm(zuNachrichten: () -> Unit) {
     // Vorschau und Bildschirmfotos (etwa die Tabs) haben keine Sitzung: nur der Kopf, ohne Netz.
     if (LocalInspectionMode.current) {
         val ziele = HomeZiele({}, {}, {}, zuNachrichten)
-        HomeAnsicht(HomeZustand(), ziele, nachladen = {}, glocke = { GlockeKnopf(0) {} })
+        // Feste Uhr: die Vorschau und die Bildschirmfotos der Tabs aendern sich nicht mit jedem Tag.
+        HomeAnsicht(HomeZustand(), ziele, nachladen = {}, jetzt = HomeLogik.VORSCHAU_JETZT, glocke = { GlockeKnopf(0) {} })
         return
     }
     val client = LocalSitzung.current.client

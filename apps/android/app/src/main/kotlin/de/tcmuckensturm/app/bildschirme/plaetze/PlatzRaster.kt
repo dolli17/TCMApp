@@ -128,6 +128,7 @@ fun PlatzRaster(m: PlaetzeModell, kopfVersatz: () -> Float = { 0f }) {
                     Modifier
                         .zIndex(1f)
                         .graphicsLayer { translationY = versatz() }
+                        .schluckeTipps()
                         .width(RasterMass.zeit)
                         .height(RasterMass.kopf + 1.dp)
                         .background(f.surf)
@@ -146,13 +147,20 @@ fun PlatzRaster(m: PlaetzeModell, kopfVersatz: () -> Float = { 0f }) {
                     spalte,
                     Modifier
                         .zIndex(1f)
-                        .graphicsLayer { translationY = versatz() },
+                        .graphicsLayer { translationY = versatz() }
+                        .schluckeTipps(),
                 )
                 Tag(m, jetzt, jetztMin, spalte, hoehe)
             }
         }
     }
 }
+
+/**
+ * Der stehende Kopf liegt ueber dem gerollten Raster: er faengt Tipps selbst ab,
+ * sonst waehlte ein Tipp auf die Nummern unsichtbar die Zeit oder den Block darunter.
+ */
+private fun Modifier.schluckeTipps(): Modifier = pointerInput(Unit) { detectTapGestures { } }
 
 /** Die Plaetze als Spaltenkoepfe: nur die Nummer, der Name steht fuer TalkBack dabei. */
 @Composable
