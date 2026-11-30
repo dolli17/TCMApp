@@ -1,5 +1,6 @@
 package de.tcmuckensturm.app.bildschirme.plaetze
 
+import androidx.compose.ui.unit.dp
 import de.tcmuckensturm.app.daten.Kontingent
 import de.tcmuckensturm.app.daten.Mitglied
 import de.tcmuckensturm.app.daten.SupabaseVerbindung
@@ -69,6 +70,26 @@ class PlaetzeLogikTest {
         assertEquals("MO", PlaetzeLogik.kachel("2026-09-28").wochentag)
         assertEquals(28, PlaetzeLogik.kachel("2026-09-28").tag)
         assertEquals("HEUTE", PlaetzeLogik.kachel("2026-09-28", heute = "2026-09-28").wochentag)
+    }
+
+    @Test
+    fun kopfzeile() {
+        assertEquals("8 Plätze · 08 bis 21 Uhr", PlaetzeLogik.kopfzeile(8, 8 * 60, 21 * 60))
+        assertEquals("1 Platz · 07:30 bis 22 Uhr", PlaetzeLogik.kopfzeile(1, 7 * 60 + 30, 22 * 60))
+        assertNull(PlaetzeLogik.kopfzeile(0, 8 * 60, 21 * 60))
+    }
+
+    /** Spalten mindestens 34 breit; passen nicht alle, wischt man (ios-stil.md, Abschnitt 6). */
+    @Test
+    fun rasterSpalten() {
+        // 412 breit, Rand 2 x 16: 380 fuer das Raster
+        assertEquals(41.dp, RasterMass.spalte(380.dp, 8))
+        assertTrue(RasterMass.passt(380.dp, 8))
+        // 320 breit: 288 - 49 = 239 / 8 = 29 -> 34, und es passt nicht mehr
+        assertEquals(34.dp, RasterMass.spalte(288.dp, 8))
+        assertFalse(RasterMass.passt(288.dp, 8))
+        assertFalse(RasterMass.passt(0.dp, 4))
+        assertEquals(64.dp, RasterMass.px(60))
     }
 
     // ---- Kontingent und Plan ------------------------------------------------------

@@ -21,14 +21,22 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
+import de.tcmuckensturm.app.bildschirme.home.Beispiele
 import de.tcmuckensturm.app.bildschirme.nachrichten.GlockeKnopf
+import de.tcmuckensturm.app.daten.AktiverPlatz
 import de.tcmuckensturm.app.theme.TcmTheme
 import de.tcmuckensturm.app.ui.tokens.Radius
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -88,7 +96,7 @@ class PlaetzeBildschirmfotoTest {
     }
 
     @Composable
-    private fun Plan(m: PlaetzeModell) = PlaetzeInhalt(m, glocke = { GlockeKnopf(2) {} })
+    private fun Plan(m: PlaetzeModell) = PlaetzeInhalt(m, spiele = spiele(), zustand = PlaetzeZustand(), glocke = { GlockeKnopf(2) {} })
 
     @Test
     @Config(qualifiers = "w412dp-h1300dp-xxhdpi")
@@ -106,6 +114,124 @@ class PlaetzeBildschirmfotoTest {
     @Test
     @Config(qualifiers = "w412dp-h1600dp-xxhdpi", fontScale = 2f)
     fun rasterSchrift200() = modell().let { m -> foto("plaetze-schrift-200", dunkel = false) { Plan(m) } }
+
+    /** Zehn Plaetze am schmalen Telefon: Spalten 34 breit, man wischt waagerecht; die Zeitspalte bleibt. */
+    @Test
+    @Config(qualifiers = "w360dp-h915dp-xxhdpi")
+    fun rasterWischen() {
+        val q = PlatzAttrappe().also { a -> a.plaetze = (1..10).map { AktiverPlatz("p$it", "Platz $it", "P$it", it) } }
+        val m = PlaetzeModell(quelle = q, uhr = { PlatzAttrappe.JETZT }, live = false).also { runBlocking { it.laden() } }
+        foto("plaetze-raster-wischen", dunkel = false) { Plan(m) }
+    }
+
+    /** Heute rollt der Plan zur Uhrzeit; der Kopf mit den Nummern bleibt dabei oben stehen. */
+    @Test
+    fun rasterKopfBleibtStehen() {
+        val m = modell()
+        compose.setContent { TcmTheme(dunkel = false) { Plan(m) } }
+        compose.waitForIdle()
+        val kopf = compose.onNode(hasContentDescription("Platz 1")).fetchSemanticsNode().boundsInRoot
+        val wurzel = compose.onRoot().fetchSemanticsNode().boundsInRoot
+        assertEquals(wurzel.top, kopf.top, 1f)
+        // Die Seite ist tatsaechlich gerollt: der Titel liegt oberhalb des Bildes.
+        assertTrue(compose.onNodeWithText("Plätze").fetchSemanticsNode().positionInRoot.y < wurzel.top)
+    }
+
+    /**
+     * Der stehende Kopf faengt Tipps selbst ab: liegt nach dem Rollen eine freie Zeit unter
+     * den Platznummern, waehlt ein Tipp auf den Kopf sie nicht unsichtbar aus.
+     */
+    @Test
+    @Config(qualifiers = "w412dp-h400dp-xxhdpi")
+    fun rasterKopfFaengtTippsAb() {
+        val m = modell()
+        compose.setContent { TcmTheme(dunkel = false) { Plan(m) } }
+        compose.waitForIdle()
+        compose.onRoot().performTouchInput { repeat(4) { swipeUp() } }
+        compose.waitForIdle()
+        val kopf = compose.onNode(hasContentDescription("Platz 2")).fetchSemanticsNode().boundsInRoot
+        val wurzel = compose.onRoot().fetchSemanticsNode().boundsInRoot
+        assertEquals(wurzel.top, kopf.top, 1f)
+        compose.onNode(hasContentDescription("Platz 2")).performTouchInput { click(center) }
+        compose.waitForIdle()
+        assertNull(m.auswahl)
+        assertNull(m.fenster)
+    }
+
+    // ---- Meine & offene Spiele ------------------------------------------------------------------
+
+    private fun spiele(): SpieleModell = SpieleModell(SpieleAttrappe(), uhr = { Beispiele.jetzt }, live = false).also { runBlocking { it.laden() } }
+
+    @Composable
+    private fun Spiele(s: SpieleModell, offeneZuerst: Boolean = false) = PlaetzeInhalt(
+        modell(),
+        spiele = s,
+        zustand = PlaetzeZustand().also { z -> z.oeffne(PlaetzeZiel.Spiele(offeneZuerst)) },
+        glocke = { GlockeKnopf(2) {} },
+    )
+
+    @Test
+    @Config(qualifiers = "w412dp-h1300dp-xxhdpi")
+    fun spieleHell() = spiele().let { s -> foto("plaetze-spiele-hell", dunkel = false) { Spiele(s) } }
+
+    @Test
+    @Config(qualifiers = "w412dp-h1300dp-xxhdpi")
+    fun spieleDunkel() = spiele().let { s -> foto("plaetze-spiele-dunkel", dunkel = true) { Spiele(s) } }
+
+    /** Ueber "Mitspielen" von Home: die offenen Spiele oben (U75). */
+    @Test
+    fun spieleOffeneZuerst() {
+        val s = spiele()
+        compose.setContent { TcmTheme(dunkel = false) { Spiele(s, offeneZuerst = true) } }
+        compose.waitForIdle()
+        val offen = compose.onNodeWithText("OFFENE SPIELE").fetchSemanticsNode().positionInRoot.y
+        val meine = compose.onNodeWithText("DEINE TERMINE").fetchSemanticsNode().positionInRoot.y
+        assertTrue(offen < meine)
+    }
+
+    /** Ein eigener Termin oeffnet seine Karte, ohne den Plan der Belegung umzustellen. */
+    @Test
+    fun spieleTerminOeffnetKarte() {
+        val m = modell().also { it.waehleTag(PlaetzeLogik.verschiebe(PlatzAttrappe.TAG, 1)) }
+        val q = SpieleAttrappe()
+        // Der eigene Termin der Spiele liegt am Tag der Attrappe.
+        q.termine = listOf(Beispiele.termine[0].copy(bookingId = "eigen", startsAt = PlatzAttrappe.EIGENE.startsAt, endsAt = PlatzAttrappe.EIGENE.endsAt))
+        val s = SpieleModell(q, uhr = { PlatzAttrappe.JETZT }, live = false).also { runBlocking { it.laden() } }
+        val karte = PlaetzeModell(quelle = PlatzAttrappe(), uhr = { PlatzAttrappe.JETZT }, live = false)
+        compose.setContent {
+            TcmTheme(dunkel = false) {
+                PlaetzeInhalt(
+                    m,
+                    spiele = s,
+                    zustand = PlaetzeZustand().also { it.oeffne(PlaetzeZiel.Spiele(false)) },
+                    karteVonAussen = karte,
+                )
+            }
+        }
+        compose.waitForIdle()
+        compose.onNode(hasContentDescription("Platz 3 · Einzel", substring = true)).performClick()
+        compose.waitForIdle()
+        // Der Plan bleibt auf seinem Tag
+        assertEquals(PlaetzeLogik.verschiebe(PlatzAttrappe.TAG, 1), m.datum)
+        // Das Blatt geht auf: die eigene Buchung des Termins, auf ihrem Tag geladen
+        val fenster = karte.fenster as Fenster.Bestehend
+        assertEquals("eigen", fenster.belegung.bookingId)
+        assertEquals(PlatzAttrappe.TAG, fenster.tag)
+        // ... und steht im Bild: die Kopfzeile des Blatts gibt es nur dort.
+        compose.onNodeWithText("Platz 1 · Donnerstag, 29.10.", substring = true).assertExists()
+    }
+
+    /** "Mitspielen" ruft join_booking; danach steht die Rueckmeldung im Modell. */
+    @Test
+    fun spieleMitspielen() {
+        val q = SpieleAttrappe()
+        val s = SpieleModell(q, uhr = { Beispiele.jetzt }, live = false).also { runBlocking { it.laden() } }
+        compose.setContent { TcmTheme(dunkel = false) { Spiele(s) } }
+        compose.waitForIdle()
+        compose.onNode(hasContentDescription("Mitspielen: Doppel", substring = true)).performScrollTo().performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("o1"), q.beigetreten)
+    }
 
     /** Eine freie Flaeche antippen waehlt aus; das eigene Spiel oeffnet das Blatt. */
     @Test

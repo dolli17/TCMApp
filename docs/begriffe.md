@@ -9,8 +9,8 @@ Stand: 21.10.2026 (U7, U11). Web und App nennen dieselbe Sache gleich. Wer einen
 | **Start** | Die Startseite (`/`, App-Tab `home`). Menü und Tab heißen gleich. | Home |
 | **Plätze** | Der Bereich zum Buchen (`/plan`, App-Tab `plaetze`): Menü, Tab und Seitentitel. | Belegungsplan, Platzplan |
 | **Belegung** | Die Ansicht mit dem Raster aller Plätze, Segment neben „Meine & offene Spiele“. Im Text: „in der Belegung“. | Belegungsplan |
-| **Verein** | Getränke und Veranstaltungen (`/verein`). | |
-| **Konto** | Der eigene Bereich (`/konto`): Menü, Tab und Avatar. Die Seite selbst trägt den Namen des Mitglieds. Darunter „Meine Daten“ usw. | Mein Konto, Profil |
+| **Verein** | Getränke, Veranstaltungen und Arbeitsdienst (`/verein`), drei Reiter. | |
+| **Konto** | Der eigene Bereich (`/konto`): Menü, Tab, Avatar und großer Titel. Die Seite hinter der Zeile mit dem Namen (Persönlich, Einstellungen; `/konto/profil`) trägt den Namen des Mitglieds. Darunter „Meine Daten“ usw. | Mein Konto, Profil |
 | **Verwaltung** | Alles für Vorstand und Platzwart (`/admin`, App-Tab `verwaltung`): Abschnitt in der Seitenleiste, Tab am Telefon, Titel der Übersicht. | Admin, Administration, Dashboard |
 | **System** | Bereich der Verwaltung für selten geänderte Werte (`/admin/system`). | Einstellungen (das ist ein Abschnitt der Kasse) |
 

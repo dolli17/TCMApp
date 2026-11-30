@@ -8,7 +8,7 @@ import { expect, test, type Page } from "@playwright/test";
  * wieder, ohne dass etwas kaputt wäre.
  */
 
-import { anmelden as anmeldenAls, freieStunde, mitspielerWaehlen, MITSPIELER, NUTZER, tagIn } from "./hilfen";
+import { anmelden as anmeldenAls, freieStunde, mitspielerWaehlen, MITSPIELER, NUTZER, tagIn, waehleUndBuche } from "./hilfen";
 
 /** Der Tag nach heute in Europe/Berlin, JJJJ-MM-TT. 11–15 Uhr hält der Seed dort frei. */
 const morgen = () => tagIn(1);
@@ -24,7 +24,7 @@ async function anmelden(page: Page, email: string = MITGLIED) {
 test.describe("Theme", () => {
   test("die Wahl bleibt nach dem Neuladen erhalten", async ({ page }) => {
     await anmelden(page);
-    await page.goto("/konto");
+    await page.goto("/konto/profil");
 
     await page.getByRole("group", { name: "Erscheinungsbild" }).getByRole("button", { name: "Dunkel" }).click();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dunkel");
@@ -37,7 +37,7 @@ test.describe("Theme", () => {
 
   test("zurück auf Systemeinstellung entfernt die Übersteuerung", async ({ page }) => {
     await anmelden(page);
-    await page.goto("/konto");
+    await page.goto("/konto/profil");
 
     const gruppe = page.getByRole("group", { name: "Erscheinungsbild" });
     await gruppe.getByRole("button", { name: "Hell" }).click();
@@ -49,7 +49,7 @@ test.describe("Theme", () => {
 
   test("das dunkle Theme färbt tatsächlich um", async ({ page }) => {
     await anmelden(page);
-    await page.goto("/konto");
+    await page.goto("/konto/profil");
     const gruppe = page.getByRole("group", { name: "Erscheinungsbild" });
 
     await gruppe.getByRole("button", { name: "Hell" }).click();
@@ -81,7 +81,7 @@ test.describe("Anmeldeseiten", () => {
 
 test.describe("Layout", () => {
   // "/" ist Home - mit wischbaren Reihen bis an den Rand besonders anfaellig.
-  const SEITEN = ["/", "/plan", "/plan/spiele", "/verein/getraenke", "/verein/veranstaltungen", "/konto", "/konto/daten", "/konto/tennis", "/konto/mannschaft"];
+  const SEITEN = ["/", "/plan", "/plan/spiele", "/verein/getraenke", "/verein/veranstaltungen", "/verein/arbeitsdienst", "/konto", "/konto/profil", "/konto/abrechnung", "/konto/daten", "/konto/tennis", "/konto/mannschaft"];
 
   test.describe("Telefon (390px)", () => {
     test.use({ viewport: { width: 390, height: 844 } });
@@ -132,7 +132,7 @@ test.describe("Layout", () => {
       await anmelden(page);
       await page.goto(`/plan?tag=${tagIn(3)}`);
       const eigen = page.locator('.spalte[aria-label="Platz 7"] .beleg.eigen');
-      await page.getByRole("button", { name: "Platz 7 um 14:00 buchen" }).click();
+      await waehleUndBuche(page, page.getByRole("button", { name: "Platz 7 um 14:00 wählen" }));
       const fenster = page.locator("dialog.fenster");
       await expect(fenster).toBeVisible();
       await mitspielerWaehlen(fenster, MITSPIELER.max);
@@ -144,6 +144,8 @@ test.describe("Layout", () => {
       await expect(toast).toBeInViewport();
       expect((await toast.boundingBox())!.y).toBeGreaterThan(844 / 2);
       await expect(eigen).toHaveClass(/markiert/);
+      // Der Fokus steht auf der neuen Buchung, nicht auf body (TCM-40).
+      await expect(eigen).toBeFocused();
 
       // Aufräumen
       await eigen.click();
@@ -219,7 +221,7 @@ test.describe("Layout", () => {
       await page.goto(`/plan?tag=${morgen()}`);
       const slot = page.locator(".plan-raster button.frei-slot").first();
       await expect(slot).toBeVisible();
-      await slot.click();
+      await waehleUndBuche(page, slot);
 
       const fenster = page.locator("dialog.fenster");
       await expect(fenster).toBeVisible();
@@ -252,7 +254,7 @@ test.describe("Layout", () => {
       await expect(page.locator(".plan-raster .raster")).toBeVisible();
     });
 
-    test("freie Zeit zeigt sich auch beim Tastatur-Fokus und öffnet mit Enter", async ({ page }) => {
+    test("freie Zeit zeigt sich auch beim Tastatur-Fokus, Enter wählt und bucht über die Leiste", async ({ page }) => {
       await anmelden(page);
       // Morgen statt heute: am Abend ist heute keine Stunde mehr frei.
       await page.goto(`/plan?tag=${morgen()}`);
@@ -264,8 +266,13 @@ test.describe("Layout", () => {
       // Wer mit der Tastatur kommt, sieht denselben gestrichelten Block wie mit der Maus.
       await frei.focus();
       await expect(frei.locator(".vorschau")).toBeVisible();
-      await expect(frei.locator(".vorschau")).toHaveText(`+ ${uhr} buchen`);
+      await expect(frei.locator(".vorschau")).toHaveText(`+ ${uhr}`);
 
+      // Enter wählt die Zeit; der Fokus springt auf „Buchen“ in der Leiste (TCM-40).
+      await page.keyboard.press("Enter");
+      await expect(frei).toHaveAttribute("aria-pressed", "true");
+      const buchen = page.getByRole("region", { name: "Auswahl" }).getByRole("button", { name: `Platz 1 um ${uhr} Uhr buchen` });
+      await expect(buchen).toBeFocused();
       await page.keyboard.press("Enter");
       const fenster = page.locator("dialog.fenster");
       await expect(fenster).toBeVisible();
@@ -443,6 +450,195 @@ test.describe("Grundgerüst im iOS-Stil (TCM-35)", () => {
       await expect(aktiv).toHaveCount(1);
       // blue hell: #1466A8
       expect(await aktiv.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe("rgb(20, 102, 168)");
+    });
+  });
+});
+
+test.describe("Start und Plätze im iOS-Stil (TCM-40)", () => {
+  async function hell(page: Page) {
+    await page.evaluate(() => {
+      localStorage.setItem("tcm-theme", "hell");
+      document.documentElement.setAttribute("data-theme", "hell");
+    });
+  }
+
+  test.describe("Telefon (390px)", () => {
+    test.use({ viewport: { width: 390, height: 844 } });
+
+    test("Start: Titel mit Datum, zwei Knöpfe, höchstens drei freie Plätze", async ({ page }) => {
+      await anmelden(page);
+      await page.goto("/");
+      await expect(page.getByRole("heading", { level: 1, name: /^Hallo, / })).toBeVisible();
+      await expect(page.locator(".home-kopf .unterzeile")).toHaveText(/^\S+, \d{1,2}\. \S+ · TC Muckensturm$/);
+
+      // Reihenfolge der Abschnitte wie in iOS
+      // textContent statt innerText: die Köpfe stehen per CSS in Versalien.
+      const koepfe = await page.locator(".home h2").allTextContents();
+      const index = (t: string) => koepfe.findIndex((k) => k.includes(t));
+      expect(index("Jetzt frei")).toBeGreaterThan(0);
+      expect(index("Offene Spiele")).toBeGreaterThan(index("Jetzt frei"));
+
+      const aktionen = page.getByRole("navigation", { name: "Schnellaktionen" });
+      await expect(aktionen.getByRole("link")).toHaveCount(2);
+      await expect(aktionen.getByRole("link", { name: "Platz buchen" })).toBeVisible();
+      await expect(aktionen.getByRole("link", { name: "Getränk eintragen" })).toBeVisible();
+
+      expect(await page.locator(".frei-reihe a").count()).toBeLessThanOrEqual(3);
+      // Sind mehr als drei frei, führt „Alle N anzeigen“ zur Belegung.
+      // allTextContents wartet nicht: am Abend ist nichts frei und der Zusatz fehlt.
+      const zusatz = (await page.locator("#h-frei .kopf-zusatz").allTextContents()).join("");
+      const anzahl = Number(/(\d+)/.exec(zusatz)?.[1] ?? 0);
+      const alle = page.getByRole("link", { name: /^Alle \d+ anzeigen$/ });
+      if (anzahl > 3) await expect(alle).toHaveAttribute("href", "/plan");
+      else await expect(alle).toHaveCount(0);
+    });
+
+    test("Plätze: Unterzeile, Segment vor der Datumsleiste, Kreis für den Tag", async ({ page }) => {
+      await anmelden(page);
+      await page.goto(`/plan?tag=${morgen()}`);
+      await hell(page);
+      await expect(page.locator(".plan-kopf .unterzeile")).toHaveText(/^\d+ Plätze · \d{2} bis \d{2} Uhr$/);
+
+      const [segment, leiste] = await Promise.all([
+        page.locator(".plan-segmente").boundingBox(),
+        page.locator(".datums-kacheln").boundingBox(),
+      ]);
+      expect(segment!.y).toBeLessThan(leiste!.y);
+
+      const kreis = page.locator('.datums-kacheln a[aria-current="date"] b');
+      const stil = await kreis.evaluate((el) => {
+        const s = getComputedStyle(el);
+        return { grund: s.backgroundColor, breite: el.getBoundingClientRect().width, radius: s.borderRadius };
+      });
+      // blue hell: #1466A8
+      expect(stil.grund).toBe("rgb(20, 102, 168)");
+      expect(Math.round(stil.breite)).toBe(38);
+      expect(stil.radius).toBe("50%");
+    });
+
+    test("Plätze: Legende zeigt alle Arten, Spalten sind mindestens 34 breit", async ({ page }) => {
+      await anmelden(page);
+      await page.goto(`/plan?tag=${morgen()}`);
+      const legende = page.getByRole("list", { name: "Legende" });
+      for (const art of ["Frei", "Belegt", "Dein Spiel", "Mitspieler gesucht", "Training", "Gesperrt", "Vorbei"]) {
+        await expect(legende.getByText(art, { exact: true })).toBeVisible();
+      }
+      const breiten = await page.locator(".raster .spalten-kopf").evaluateAll((els) =>
+        els.map((e) => e.getBoundingClientRect().width),
+      );
+      expect(breiten.length).toBeGreaterThan(0);
+      for (const b of breiten) expect(b).toBeGreaterThanOrEqual(34);
+    });
+
+    test("Plätze: eine freie Zeit wählen zeigt die Buchen-Leiste, Escape verwirft sie", async ({ page }) => {
+      await anmelden(page);
+      await page.goto(`/plan?tag=${morgen()}`);
+      const slot = page.locator(".plan-raster button.frei-slot").first();
+      await slot.click();
+      await expect(slot).toHaveAttribute("aria-pressed", "true");
+
+      const leiste = page.getByRole("region", { name: "Auswahl" });
+      await expect(leiste).toBeVisible();
+      await expect(leiste).toContainText(/Platz \d+ · \d{2}:\d{2} – \d{2}:\d{2}/);
+      await expect(leiste).toContainText(/frei bis \d{2}:\d{2}/);
+      // Die Leiste liegt über der Tab-Leiste, nicht dahinter.
+      const [box, tabs] = await Promise.all([leiste.boundingBox(), page.locator(".schwebeleiste").boundingBox()]);
+      expect(box!.y + box!.height).toBeLessThanOrEqual(tabs!.y);
+
+      // Escape verwirft die Wahl, der Fokus geht zurück auf die Zeit im Raster.
+      await page.keyboard.press("Escape");
+      await expect(leiste).toHaveCount(0);
+      await expect(slot).toBeFocused();
+      await expect(slot).toHaveAttribute("aria-pressed", "false");
+    });
+
+    test("Plätze: der Kopf bleibt beim Scrollen stehen", async ({ page }) => {
+      await anmelden(page);
+      await page.goto(`/plan?tag=${morgen()}`);
+      const kopf = page.locator(".raster-kopf-huelle");
+      await page.mouse.wheel(0, 900);
+      await expect.poll(async () => (await kopf.boundingBox())!.y).toBeLessThan(2);
+    });
+
+    test("Buchungsblatt: Abbrechen oben links, „Platz N buchen“ unten", async ({ page }) => {
+      await anmelden(page);
+      await page.goto(`/plan?tag=${morgen()}`);
+      const fenster = await waehleUndBuche(page, page.locator(".plan-raster button.frei-slot").first());
+      const kopf = fenster.locator(".blatt-kopf");
+      const abbrechen = kopf.getByRole("button", { name: "Abbrechen" });
+      const [knopf, kopfBox] = await Promise.all([abbrechen.boundingBox(), kopf.boundingBox()]);
+      expect(knopf!.x - kopfBox!.x).toBeLessThan(24);
+      await expect(fenster.locator(".fenster-zu")).toHaveCount(0);
+      await expect(fenster.locator(".blatt-fuss").getByRole("button", { name: /^Platz \d+ buchen$/ })).toBeVisible();
+
+      await abbrechen.click();
+      await expect(fenster).toHaveCount(0);
+    });
+
+    test("Meine & offene Spiele: Titel Plätze, Deine Termine und Offene Spiele als Gruppen", async ({ page }) => {
+      await anmelden(page);
+      await page.goto("/plan/spiele");
+      await expect(page.getByRole("heading", { level: 1, name: "Plätze" })).toBeVisible();
+      await expect(page.getByRole("heading", { level: 2, name: /^Deine Termine/ })).toBeVisible();
+      await expect(page.getByRole("heading", { level: 2, name: "Offene Spiele" })).toBeVisible();
+      await expect(page.locator(".plan-segmente a[aria-current=page]")).toHaveText("Meine & offene Spiele");
+    });
+  });
+
+  test.describe("Rechner (1440px)", () => {
+    test.use({ viewport: { width: 1440, height: 900 } });
+
+    test("Start nutzt am Schreibtisch zwei Spalten", async ({ page }) => {
+      await anmelden(page);
+      await page.goto("/");
+      const spalten = page.locator(".home-spalte");
+      await expect(spalten).toHaveCount(2);
+      const [links, rechts] = await Promise.all([spalten.nth(0).boundingBox(), spalten.nth(1).boundingBox()]);
+      expect(rechts!.x).toBeGreaterThan(links!.x + links!.width);
+      expect(Math.abs(rechts!.y - links!.y)).toBeLessThan(4);
+    });
+  });
+
+  test.describe("Telefon (320px), Spalten passen nicht", () => {
+    test.use({ viewport: { width: 320, height: 640 } });
+
+    test("beim Wischen bleiben Zeitspalte und Kopf stehen", async ({ page }) => {
+      await anmelden(page);
+      await page.goto(`/plan?tag=${morgen()}`);
+      const scroller = page.locator(".raster-scroller");
+      const kopf = page.locator(".raster-kopf-huelle");
+
+      // 8 Plätze à 34 plus Zeitspalte 48 passen nicht in 320 - es muss gewischt werden.
+      const [breit, sichtbar] = await scroller.evaluate((el) => [el.scrollWidth, el.clientWidth]);
+      expect(breit).toBeGreaterThan(sichtbar);
+      const breiten = await page.locator(".raster .spalten-kopf").evaluateAll((els) =>
+        els.map((e) => e.getBoundingClientRect().width),
+      );
+      for (const b of breiten) expect(b).toBeGreaterThanOrEqual(34);
+
+      // Waagerecht wischen: der Kopf läuft mit, die Zeitspalte bleibt links.
+      const zeitVorher = (await page.locator(".raster-zeiten").boundingBox())!.x;
+      const platz1Vorher = (await page.locator(".raster .spalten-kopf").first().boundingBox())!.x;
+      // Ganz nach rechts wischen; wie weit das geht, hängt von der Breite ab.
+      const weg = await scroller.evaluate((el) => { el.scrollLeft = el.scrollWidth; return el.scrollLeft; });
+      expect(weg).toBeGreaterThan(0);
+      await expect.poll(() => kopf.evaluate((el) => el.scrollLeft)).toBe(weg);
+      expect((await page.locator(".raster-zeiten").boundingBox())!.x).toBe(zeitVorher);
+      const platz1Nachher = (await page.locator(".raster .spalten-kopf").first().boundingBox())!.x;
+      expect(Math.abs(platz1Vorher - weg - platz1Nachher)).toBeLessThan(2);
+      const spalte1 = (await page.locator(".plan-raster .spalte").first().boundingBox())!.x;
+      expect(Math.abs(spalte1 - (await page.locator(".raster .spalten-kopf").first().boundingBox())!.x)).toBeLessThan(2);
+
+      // Senkrecht scrollen: der Kopf bleibt oben stehen.
+      await page.mouse.move(160, 400);
+      await page.mouse.wheel(0, 900);
+      await expect.poll(async () => (await kopf.boundingBox())!.y).toBeLessThan(2);
+
+      // Die Seite selbst scrollt nicht waagerecht.
+      const ueberbreite = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      );
+      expect(ueberbreite).toBeLessThanOrEqual(0);
     });
   });
 });

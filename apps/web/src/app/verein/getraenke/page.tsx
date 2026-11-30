@@ -1,10 +1,20 @@
 import { formatCents, sumOpenDrinks } from "@tcm/core";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { Getraenkekarte } from "@/components/Getraenkekarte";
+import { Gruppe, IconKachel, ZeilenPfeil } from "@/components/Gruppe";
 import { VereinSegmente } from "@/components/VereinSegmente";
 
 export const dynamic = "force-dynamic";
 
+/**
+ * Getränke, ein Reiter von „Verein“ (docs/design/ios-stil.md, Abschnitt 4;
+ * Gegenstück zu `GetraenkeAnsicht` in iOS)
+ *
+ * Oben „Dein Monat“ als eine Zeile mit der Summe; sie führt zu „Zuletzt“.
+ * Darunter je Kategorie eine Gruppe mit Steppern, unten die Korbleiste.
+ * „Zuletzt“ steht im Web auf derselben Seite unter der Karte, damit
+ * Zurücknehmen und Hervorheben ohne Seitenwechsel bleiben.
+ */
 export default async function GetraenkeSeite() {
   const supabase = await createServerSupabase();
 
@@ -25,21 +35,27 @@ export default async function GetraenkeSeite() {
   const monat = new Intl.DateTimeFormat("de-DE", { month: "long", timeZone: "Europe/Berlin" }).format(new Date());
 
   return (
-    <>
+    <div className="verein-getraenke listenbreite">
       <VereinSegmente aktiv="getraenke" />
 
-      {/* Der laufende Monat - Entwurf AppGetraenke */}
-      <section className="monatskarte" aria-label={`Getränke im ${monat}`}>
-        <svg className="platzlinien" viewBox="0 0 350 150" preserveAspectRatio="xMaxYMin slice" aria-hidden="true">
-          <path d="M200 150 L250 0 M350 40 L260 150 M230 80 H350" />
-        </svg>
-        <div className="kicker">{monat} · läuft noch</div>
-        <div className="summe dpl tnum">{formatCents(summe)}</div>
-        <p>
-          {entnahmen} {entnahmen === 1 ? "Entnahme" : "Entnahmen"} · wird mit der Monatsabrechnung
-          eingezogen
-        </p>
-      </section>
+      <Gruppe kopf="Dein Monat" id="h-monat" als="nav" label={`Getränke im ${monat}`} fuss="Wird mit der Monatsabrechnung eingezogen.">
+        <a
+          href="#zuletzt"
+          className="gruppen-zeile monats-zeile"
+        >
+          <IconKachel>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" focusable="false">
+              <path d="M5 8h11v6a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5V8zM16 10h1.5a2.5 2.5 0 0 1 0 5H16M8 3v2M11 3v2" />
+            </svg>
+          </IconKachel>
+          <span className="titel">
+            {monat} · läuft noch
+            <small>{entnahmen} {entnahmen === 1 ? "Entnahme" : "Entnahmen"}</small>
+          </span>
+          <span className="summe tnum">{formatCents(summe)}</span>
+          <ZeilenPfeil />
+        </a>
+      </Gruppe>
 
       <Getraenkekarte
         artikel={karteRes.data ?? []}
@@ -47,6 +63,6 @@ export default async function GetraenkeSeite() {
         stornoFensterMinuten={stornoFenster}
         kontoId={nutzerRes.data.user?.id ?? "anonym"}
       />
-    </>
+    </div>
   );
 }

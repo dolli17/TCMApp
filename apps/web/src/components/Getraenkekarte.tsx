@@ -7,12 +7,14 @@ import {
 } from "@tcm/core";
 import { getraenkBuchen, getraenkStornieren } from "@/app/verein/getraenke/aktionen";
 import { Toast, type Meldung } from "@/components/Toast";
+import { kartenAbschnitte } from "@/lib/verein";
 
 interface Artikel {
   id: string;
   name: string;
   description: string | null;
   price_cents: number;
+  category?: string | null;
 }
 
 interface Buchung {
@@ -34,9 +36,10 @@ const QUELLE: Record<string, string> = { kiosk: "Theke", bar_duty: "Thekendienst
 const MARKIERT_MS = 5000;
 
 /**
- * Die Getraenkekarte (Entwurf AppGetraenke, docs/design/clubhaus)
+ * Die Getraenkekarte (docs/design/ios-stil.md, Abschnitt 4; TCM-42)
  *
- * Kacheln mit Zaehler: man sammelt, was man genommen hat, und traegt es
+ * Je Kategorie eine Gruppe mit Steppern wie in iOS: ohne Menge ein gefülltes
+ * Plus in blue, mit Menge eine blueSoft-Kapsel −/Zahl/+. Man sammelt, was man genommen hat, und traegt es
  * ueber die Leiste auf einmal ein. Gebucht wird weiter je Artikel ueber
  * getraenkBuchen - es gibt keinen Sammelauftrag. Schlaegt einer fehl, sagt
  * die Meldung welcher, und er bleibt zum erneuten Versuch gewaehlt.
@@ -76,6 +79,7 @@ export function Getraenkekarte({
   const [geladen, setGeladen] = useState(false);
 
   const { lines: gewaehlt, count: stueck, totalCents: betrag } = basketSummary(artikel, korb);
+  const abschnitte = kartenAbschnitte(artikel);
 
   // Merken - erst nachdem der gemerkte Korb gelesen ist, sonst loeschte der
   // erste Lauf ihn mit dem leeren Anfangszustand. Als State, nicht als Ref:
@@ -139,8 +143,11 @@ export function Getraenkekarte({
     // verdecken, die man gerade angetippt hat. Nach dem Zeichnen rueckt sie
     // darueber - scroll-margin-bottom haelt den Abstand zur Leiste (U72).
     const kachel = knopf?.closest("li");
+    // Das letzte Minus verschwindet mit der Menge: der Fokus geht aufs Plus.
+    const aufsPlus = um < 0 && (korb[id] ?? 0) <= 1;
     if (kachel) {
       requestAnimationFrame(() => {
+        if (aufsPlus) kachel.querySelector<HTMLButtonElement>("button.mehr")?.focus();
         const ruhig = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
         kachel.scrollIntoView({ block: "nearest", behavior: ruhig ? "auto" : "smooth" });
       });
@@ -185,66 +192,65 @@ export function Getraenkekarte({
     <>
       <Toast meldung={meldung} onSchliessen={() => setMeldung(null)} />
 
-      <section aria-labelledby="h-karte">
-        <div className="sectionlabel">
-          <h2 id="h-karte">Was nimmst du?</h2>
-        </div>
-        <p className="mit" style={{ margin: "-4px 0 12px" }}>
-          Mit + sammelst du. Gebucht ist erst, was du unten einträgst.
-        </p>
-        <ul className="getraenke-kacheln">
-          {artikel.map((a) => {
-            const menge = korb[a.id] ?? 0;
-            return (
-              <li key={a.id} className={menge > 0 ? "gewaehlt" : undefined}>
-                <div>
-                  <b>{a.name}</b>
-                  <small>
-                    {formatCents(a.price_cents)}
-                    {a.description ? ` · ${a.description}` : ""}
-                  </small>
-                </div>
-                <div className="zaehler">
-                  {menge > 0 && (
-                    <>
-                      <button
-                        type="button"
-                        aria-label={`${a.name}: eins weniger`}
-                        disabled={laeuft}
-                        onClick={(e) => aendern(a.id, -1, e.currentTarget)}
-                      >
-                        <Zeichen d="M5 12h14" />
-                      </button>
-                      <output className="dpl" aria-label={`${menge} gewählt, noch nicht eingetragen`}>{menge}</output>
-                    </>
-                  )}
-                  {/* Gelb ist nur „Eintragen“ unten (U72) - Plus, Kachel und
-                      Leiste daneben blieben sonst viermal gleichzeitig gelb. */}
-                  <button
-                    type="button"
-                    aria-label={`${a.name}: eins mehr`}
-                    disabled={laeuft || menge >= MAX_DRINK_QUANTITY}
-                    onClick={(e) => aendern(a.id, 1, e.currentTarget)}
-                  >
-                    <Zeichen d="M12 5v14M5 12h14" />
-                  </button>
-                </div>
-              </li>
-            );
-          })}
-        </ul>
-      </section>
+      {abschnitte.map((g, i) => (
+        <section key={g.titel} className="gruppen-abschnitt" aria-labelledby={`h-karte-${i}`}>
+          <h2 className="gruppen-kopf" id={`h-karte-${i}`}>{g.titel}</h2>
+          <ul className="gruppe getraenke-liste">
+            {g.artikel.map((a) => {
+              const menge = korb[a.id] ?? 0;
+              return (
+                <li key={a.id} className={`gruppen-zeile${menge > 0 ? " gewaehlt" : ""}`}>
+                  <span className="titel">
+                    {a.name}
+                    <small>
+                      {formatCents(a.price_cents)}
+                      {a.description ? ` · ${a.description}` : ""}
+                    </small>
+                  </span>
+                  {/* Ohne Menge ein gefülltes Plus, mit Menge eine Kapsel −/Zahl/+.
+                      Das Plus bleibt dasselbe Element, damit der Fokus beim
+                      ersten Tippen nicht verloren geht. */}
+                  <span className={`stepper${menge > 0 ? " an" : ""}`}>
+                    {menge > 0 && (
+                      <>
+                        <button
+                          type="button"
+                          className="weniger"
+                          aria-label={`${a.name}: eins weniger`}
+                          disabled={laeuft}
+                          onClick={(e) => aendern(a.id, -1, e.currentTarget)}
+                        >
+                          <Zeichen d="M6 12h12" />
+                        </button>
+                        <output aria-label={`${menge} gewählt, noch nicht eingetragen`}>{menge}</output>
+                      </>
+                    )}
+                    <button
+                      type="button"
+                      className="mehr"
+                      aria-label={`${a.name}: eins mehr`}
+                      disabled={laeuft || menge >= MAX_DRINK_QUANTITY}
+                      onClick={(e) => aendern(a.id, 1, e.currentTarget)}
+                    >
+                      <Zeichen d="M12 6v12M6 12h12" />
+                    </button>
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+          {i === abschnitte.length - 1 && (
+            <p className="gruppen-fuss">Mit + sammelst du. Gebucht ist erst, was du unten einträgst.</p>
+          )}
+        </section>
+      ))}
 
-      <section aria-labelledby="h-zuletzt">
-        <div className="sectionlabel">
-          <h2 id="h-zuletzt">Zuletzt</h2>
-        </div>
-        <p className="mit" style={{ margin: "-4px 0 12px" }}>
-          Eine Entnahme lässt sich {stornoFensterMinuten} Minuten lang selbst zurücknehmen. Danach
-          hilft der Vorstand weiter.
-        </p>
+      <section className="gruppen-abschnitt" id="zuletzt" aria-labelledby="h-zuletzt">
+        <h2 className="gruppen-kopf" id="h-zuletzt">Zuletzt</h2>
         {buchungen.length === 0 ? (
-          <p className="leer-klein">Noch nichts entnommen.</p>
+          <ul className="gruppe">
+            <li className="gruppen-zeile leer-zeile">Noch nichts entnommen.</li>
+          </ul>
         ) : (
           <ul className="gruppe zuletzt">
             {buchungen.map((b) => {
@@ -295,6 +301,10 @@ export function Getraenkekarte({
             })}
           </ul>
         )}
+        <p className="gruppen-fuss">
+          Eine Entnahme lässt sich {stornoFensterMinuten} Minuten lang selbst zurücknehmen. Danach
+          hilft der Vorstand weiter.
+        </p>
       </section>
 
       {/* Die Leiste zum Eintragen - am Telefon ueber der schwebenden Leiste */}

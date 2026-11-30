@@ -47,7 +47,11 @@ export default async function VeranstaltungSeite({ params }: { params: Promise<{
       {/* Entwurf "Veranstaltung": runder Rückweg, Marke, Titel - ohne farbige Fläche.
           Tag und Uhrzeit stehen in der Tabelle darunter. */}
       <header className="event-kopf">
-        <Link href="/verein/veranstaltungen" className="rueck-kreis" aria-label="Zurück zu den Veranstaltungen">
+        <Link
+          href={e.kind === "arbeitsdienst" ? "/verein/arbeitsdienst" : "/verein/veranstaltungen"}
+          className="rueck-kreis"
+          aria-label={e.kind === "arbeitsdienst" ? "Zurück zum Arbeitsdienst" : "Zurück zu den Veranstaltungen"}
+        >
           <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
             <path d="m14.5 6-6 6 6 6" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
           </svg>

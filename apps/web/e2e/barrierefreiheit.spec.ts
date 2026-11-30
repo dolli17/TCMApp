@@ -42,7 +42,10 @@ for (const schema of ["light", "dark"] as const) {
 
     test("Seiten des Mitglieds", async ({ page }) => {
       await anmelden(page, NUTZER.mitglied);
-      for (const pfad of ["/", "/plan", "/verein", "/konto"]) await pruefe(page, pfad);
+      for (const pfad of [
+        "/", "/plan", "/verein", "/verein/veranstaltungen", "/verein/arbeitsdienst",
+        "/konto", "/konto/profil", "/konto/abrechnung",
+      ]) await pruefe(page, pfad);
     });
 
     // Mit einer anstehenden Buchung steht über dem Plan ein Link im Text

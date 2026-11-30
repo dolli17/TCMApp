@@ -75,7 +75,7 @@ test.describe("Sicherheits-Header", () => {
     await expect(page.getByRole("heading", { level: 1, name: "Plätze", exact: true })).toBeVisible();
 
     // Das Theme-Skript lief: die Wahl wirkt nach dem Neuladen, ohne Klick.
-    await page.goto("/konto");
+    await page.goto("/konto/profil");
     await page.getByRole("group", { name: "Erscheinungsbild" }).getByRole("button", { name: "Dunkel" }).click();
     await page.reload();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dunkel");

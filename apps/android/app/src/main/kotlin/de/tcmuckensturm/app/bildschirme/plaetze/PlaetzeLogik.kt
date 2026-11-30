@@ -71,6 +71,13 @@ object PlaetzeLogik {
         return "${Zeit.wochentageLang[wochentag(datum)]}, ${"%02d".formatiert(t.dayOfMonth)}. ${Zeit.monateLang[t.monthValue - 1]}"
     }
 
+    /** Unterzeile unter dem Titel: "8 Plätze · 08 bis 21 Uhr"; ohne Plaetze null. */
+    fun kopfzeile(plaetze: Int, oeffnung: Int, schluss: Int): String? {
+        if (plaetze <= 0) return null
+        fun uhr(m: Int) = if (m % 60 == 0) "%02d".formatiert(m / 60) else Zeit.minutesToTime(m)
+        return "$plaetze ${if (plaetze == 1) "Platz" else "Plätze"} · ${uhr(oeffnung)} bis ${uhr(schluss)} Uhr"
+    }
+
     /** Kicker im Blatt: "Montag, 28.09." */
     fun tagText(datum: String): String = "${Zeit.wochentageLang[wochentag(datum)]}, ${tagMonat(datum)}"
 

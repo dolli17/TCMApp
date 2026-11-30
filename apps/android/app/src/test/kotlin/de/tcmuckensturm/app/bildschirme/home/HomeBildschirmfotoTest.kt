@@ -36,7 +36,7 @@ import org.robolectric.annotation.GraphicsMode
 class HomeBildschirmfotoTest {
     @get:Rule val compose = createComposeRule()
 
-    private val ziele = HomeZiele(zuTab = {}, zuGetraenken = {}, zuVeranstaltung = {}, zuNachrichten = {})
+    private val ziele = HomeZiele(zuPlaetze = {}, zuGetraenken = {}, zuVeranstaltung = {}, zuNachrichten = {})
 
     private fun foto(name: String, dunkel: Boolean, inhalt: @Composable () -> Unit) {
         compose.setContent { TcmTheme(dunkel = dunkel) { inhalt() } }

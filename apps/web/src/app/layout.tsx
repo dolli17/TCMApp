@@ -1,6 +1,8 @@
 import "./globals.css";
 // Nach globals.css: das Grundgerüst im iOS-Stil überschreibt die alten Formen (TCM-35).
 import "./ios-stil.css";
+// Verein und Konto im iOS-Stil (TCM-42)
+import "./ios-stil-verein-konto.css";
 // Verwaltung im iOS-Stil (TCM-44)
 import "./ios-stil-verwaltung.css";
 import type { Metadata, Viewport } from "next";

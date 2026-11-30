@@ -197,4 +197,31 @@ class PlaetzeModellTest {
         runCurrent()
         assertEquals(vorher + 2, quelle.tagesplanAufrufe)
     }
+
+    /** Aus "Deine Termine": laedt den Tag des Spiels und oeffnet dort die Karte. */
+    @Test
+    fun oeffneBuchungAnEinemAnderenTag() = runTest {
+        val q = PlatzAttrappe()
+        val m = modell(q, backgroundScope)
+        m.waehleTag(PlaetzeLogik.verschiebe(PlatzAttrappe.TAG, 2))
+        m.oeffneBuchung("eigen", PlatzAttrappe.EIGENE.startsAt)
+        runCurrent()
+        assertEquals(PlatzAttrappe.TAG, m.datum)
+        assertEquals("eigen", (m.fenster as Fenster.Bestehend).belegung.bookingId)
+        assertNull(m.meldung)
+    }
+
+    @Test
+    fun oeffneBuchungOhneTreffer() = runTest {
+        val m = modell(PlatzAttrappe(), backgroundScope)
+        m.oeffneBuchung("weg", PlatzAttrappe.EIGENE.startsAt)
+        runCurrent()
+        assertNull(m.fenster)
+        assertEquals("Das Spiel konnte nicht geöffnet werden.", m.meldung?.text)
+
+        val kaputt = modell(PlatzAttrappe(fehler = "Keine Verbindung zum Server."), backgroundScope)
+        kaputt.oeffneBuchung("eigen", PlatzAttrappe.EIGENE.startsAt)
+        runCurrent()
+        assertEquals("Keine Verbindung zum Server.", kaputt.meldung?.text)
+    }
 }

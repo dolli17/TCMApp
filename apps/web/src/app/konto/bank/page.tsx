@@ -29,7 +29,7 @@ export default async function BankSeite() {
   const konto = mandat ? (Array.isArray(mandat.bank_accounts) ? mandat.bank_accounts[0] : mandat.bank_accounts) : null;
 
   return (
-    <KontoUnterseite titel="Bankverbindung & Mandat">
+    <KontoUnterseite zuProfil titel="Bankverbindung & Mandat">
       {!mandat ? (
         // Kein Mandat ist kein Fehler, aber das Mitglied braucht einen Weg
         // dorthin (U56). Eine Vereinsadresse kennt die App nicht; sie steht im

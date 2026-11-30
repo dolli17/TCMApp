@@ -24,7 +24,7 @@ function berlin(zeitpunkt: Date): { tag: string; minuten: number } {
   };
 }
 
-/** "Platz 1 um 14:30 buchen" -> 870 */
+/** "Platz 1 um 14:30 wählen" -> 870 */
 function minuteAusLabel(label: string | null): number {
   const [, h, m] = /(\d{2}):(\d{2})/.exec(label ?? "") ?? [];
   return Number(h) * 60 + Number(m);

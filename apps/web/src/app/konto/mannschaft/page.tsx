@@ -62,6 +62,7 @@ export default async function MannschaftSeite({ searchParams }: { searchParams: 
 
   return (
     <KontoUnterseite
+      zuProfil
       titel={MANNSCHAFT_TEXT.titel}
       text={m ? (m.ich_bin_mf ? `${m.name} · du bist Mannschaftsführer` : m.name) : undefined}
     >

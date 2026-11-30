@@ -114,24 +114,26 @@ export function BuchungsFenster(props: Props) {
   );
 }
 
-function Kopf({ kicker, titel, marke, onSchliessen }: {
+function Kopf({ kicker, titel, marke, onSchliessen, zu = "Abbrechen" }: {
   kicker: string; titel: string; marke?: ReactNode; onSchliessen: () => void;
+  /** "Schließen", wo nichts bearbeitet wird (Buchungsblatt.swift) */
+  zu?: "Abbrechen" | "Schließen";
 }) {
   return (
-    <div className="fenster-kopf">
-      {/* Entwurf "Platz buchen": erst groß die Zeit (mit Marke), darunter Platz und Tag */}
-      <div>
+    // iOS-Stil (docs/design/ios-stil.md, Abschnitt 6; TCM-40): Abbrechen
+    // oben links, Zeit und Ort klein in der Mitte, bestätigt wird unten.
+    <div className="fenster-kopf blatt-kopf buchungs-kopf">
+      <button type="button" className="blatt-abbrechen" onClick={onSchliessen}>
+        {zu}
+      </button>
+      <div className="blatt-kopf-titel">
         <div className="blatt-titel">
           <h2 className="tnum">{titel}</h2>
           {marke}
         </div>
         <p className="blatt-wo">{kicker}</p>
       </div>
-      <button type="button" className="fenster-zu" onClick={onSchliessen} aria-label="Schließen">
-        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-          <path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
-        </svg>
-      </button>
+      <span aria-hidden="true" />
     </div>
   );
 }
@@ -594,6 +596,7 @@ function VerwaltenInhalt(props: Props & { fenster: Extract<Fenster, { modus: "ve
   return (
     <>
       <Kopf
+        zu="Schließen"
         kicker={`${platz?.name ?? "Platz"} · ${tagText(props.datum)}${eigenesSpiel ? ` · ${b.type_name}` : ""}`}
         titel={`${alsUhrzeit(lokaleMinuten(b.starts_at))} – ${alsUhrzeit(lokaleMinuten(b.ends_at))}`}
         marke={

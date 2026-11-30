@@ -34,7 +34,7 @@ export default async function NotfallkontaktSeite() {
     : [];
 
   return (
-    <KontoUnterseite titel="Notfallkontakt" text="Wen sollen wir anrufen, wenn auf der Anlage etwas passiert?">
+    <KontoUnterseite zuProfil titel="Notfallkontakt" text="Wen sollen wir anrufen, wenn auf der Anlage etwas passiert?">
       {ich && (
         <Stammdatenkarte
           titel="Notfallkontakt"
