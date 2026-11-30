@@ -65,13 +65,14 @@ async function istGruppe(gruppe: Locator) {
 }
 
 /**
- * Ein Knopf der Rückfrage im nächsten Schritt behält seine Größe (`.knopf.klein`)
+ * Ein Knopf der Rückfrage im nächsten Schritt behält die Größe, die er vor dem
+ * iOS-Stil hatte (globals.css, `.naechster-schritt .knopf`: 50 hoch, Radius 14),
  * und wird nicht wie die Knöpfe des Schritts auf 44 und zur Pille gezogen.
  */
 async function kleinerKnopf(knopf: Locator) {
   await expect(knopf).toHaveClass(/\bklein\b/);
-  await expect(knopf).not.toHaveCSS("height", "44px");
-  await expect(knopf).not.toHaveCSS("border-top-left-radius", "22px");
+  await expect(knopf).toHaveCSS("height", "50px");
+  await expect(knopf).toHaveCSS("border-top-left-radius", "14px");
 }
 
 /** Großer Titel: 34/700 in der Systemschrift, keine Kennzeile darüber. */
