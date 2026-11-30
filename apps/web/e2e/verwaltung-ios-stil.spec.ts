@@ -250,10 +250,11 @@ test.describe("Verwaltung im iOS-Stil (TCM-44)", () => {
       // Die Nummer des Schritts in blue, weiß darauf
       await expect(schritte.first().locator(".nr")).toHaveCSS("background-color", await token(page, "--blue"));
 
-      // Jede wählbare Gruppe ist eine Zeile ohne eigenen Rahmen, mindestens 44 hoch.
-      const gruppe = page.locator(".einzug-gruppe").first();
+      // Jede wählbare Gruppe ist eine Zeile ohne sichtbaren Rahmen, mindestens 44 hoch.
+      // Der Rand ist da, aber durchsichtig: gewählt wird er blue, ohne dass die Zeile springt.
+      const gruppe = page.locator(".einzug-gruppe:not(.an)").first();
       if (await gruppe.count()) {
-        await expect(gruppe).toHaveCSS("border-left-width", "0px");
+        await expect(gruppe).toHaveCSS("border-left-color", "rgba(0, 0, 0, 0)");
         expect((await gruppe.boundingBox())!.height).toBeGreaterThanOrEqual(44);
       }
     });
