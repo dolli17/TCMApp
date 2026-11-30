@@ -147,21 +147,19 @@ function SerienFenster({
       aria-label="Serie bearbeiten"
     >
       <span className="griff" aria-hidden="true" />
-      <div className="fenster-kopf">
-        <div>
+      {/* Kopf wie das iOS-Blatt (docs/design/ios-stil.md, Abschnitt 6):
+          Abbrechen links, Titel klein in der Mitte, bestätigt wird unten. */}
+      <div className="fenster-kopf blatt-kopf">
+        <button type="button" className="blatt-abbrechen" onClick={() => dialog.current?.close()}>
+          Abbrechen
+        </button>
+        <div className="blatt-kopf-titel">
           <h2>{serie.title}</h2>
           <p>
             {serie.court_name} · {WOCHENTAGE[serie.weekday]} · {serie.type_name}
           </p>
         </div>
-        <button
-          type="button"
-          className="fenster-zu"
-          onClick={() => dialog.current?.close()}
-          aria-label="Schließen"
-        >
-          ×
-        </button>
+        <span aria-hidden="true" />
       </div>
       {rueckfrage}
 
@@ -193,7 +191,7 @@ function SerienFenster({
         <div className="fenster-fuss">
           <button
             type="button"
-            className={kollisionen === null ? "knopf" : "knopf gefahr"}
+            className={kollisionen === null ? "knopf haupt" : "knopf gefahr"}
             disabled={laeuft || titel.trim() === ""}
             onClick={() => speichern(kollisionen !== null)}
           >
@@ -202,9 +200,6 @@ function SerienFenster({
                 ? "Wird gespeichert…"
                 : "Änderung speichern"
               : `${kollisionen} ${kollisionen === 1 ? "Buchung" : "Buchungen"} verdrängen`}
-          </button>
-          <button type="button" className="knopf leise" onClick={onSchliessen}>
-            Abbrechen
           </button>
         </div>
 

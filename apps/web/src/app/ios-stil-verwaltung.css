@@ -327,7 +327,8 @@
 
 /* Feldname über dem Feld: Nebentext 15 in muted statt Kicker in Versalien.
    Wie in globals.css nicht bei Häkchen und Schaltern, dort ist der Text die
-   Aussage selbst. */
+   Aussage selbst. Im Blatt steht der Name links in der Zeile (600, ink-2;
+   ios-stil.css und globals.css, .blatt .formraster); das bleibt so. */
 .verwaltung label:where(:not(:has(> input[type="checkbox"], > input[type="radio"]))) > span:first-child,
 .verwaltung :is(fieldset.segmente legend, fieldset.suchfilter legend, .chipwahl legend, .chipwahl .legende-text, .art-wahl-veranstaltung legend) {
   font-family: var(--font-system); font-size: var(--font-size-rolle-nebentext); font-weight: 400;
@@ -362,12 +363,12 @@
 .verwaltung .veranstaltungs-formular { max-width: 720px; gap: var(--space-gruppe); }
 .verwaltung .veranstaltungs-formular label small { font-size: var(--font-size-rolle-nebentext-klein); }
 .verwaltung .veranstaltungs-formular > :is(.unterzeile, .schalter) { padding: 0 var(--space-gruppen-rand); }
-.verwaltung .formular-fuss:has(> .knopf.haupt) { flex-direction: column-reverse; align-items: stretch; gap: 8px; }
-.verwaltung .formular-fuss > .knopf {
+.verwaltung .veranstaltungs-formular .formular-fuss { flex-direction: column-reverse; align-items: stretch; gap: 8px; }
+.verwaltung .veranstaltungs-formular .formular-fuss > .knopf {
   height: 52px; min-height: 52px; border-radius: 26px; font-family: var(--font-system); font-size: var(--font-size-rolle-zeile);
 }
-.verwaltung .formular-fuss > .knopf.leise { border-color: transparent; background: transparent; color: var(--blue-ink); }
-.verwaltung .formular-fuss > .knopf.leise:hover:not(:disabled) { background: color-mix(in srgb, var(--ink) 6%, transparent); }
+.verwaltung .veranstaltungs-formular .formular-fuss > .knopf.leise { border-color: transparent; background: transparent; color: var(--blue-ink); }
+.verwaltung .veranstaltungs-formular .formular-fuss > .knopf.leise:hover:not(:disabled) { background: color-mix(in srgb, var(--ink) 6%, transparent); }
 
 /* Veranstaltung: die Kopfzeile mit Art und Stand gehört zum Titel, der
    Rückweg sieht aus wie im VerwaltungsKopf. */
@@ -378,3 +379,10 @@
 }
 .verwaltung.veranstaltung-detail .verwaltung-kopf .beschreibung { font-size: var(--font-size-rolle-nebentext); color: var(--ink-2); }
 .verwaltung .forderungen-hinweis b { font-family: var(--font-system); font-size: var(--font-size-rolle-zeile); font-weight: 600; }
+
+/* Die Gefahrenzone (Mitglied) behält ihren roten Rand, auch als Gruppe. */
+.verwaltung .karte.gefahrenzone { border: 1px solid color-mix(in srgb, var(--red) 45%, var(--line)); }
+
+/* Blatt „Merkmal“: Speichern als Haupt-Knopf über die ganze Breite,
+   Löschen und Rückfrage leise darunter. */
+.verwaltung .blatt .detailkopf.aktionen > .knopf.haupt { flex: 1 1 100%; min-height: 52px; }

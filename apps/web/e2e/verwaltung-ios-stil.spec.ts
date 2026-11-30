@@ -598,6 +598,56 @@ test.describe("Verwaltung im iOS-Stil, Teil 3 (TCM-44)", () => {
       await expect(page.locator("main h1.pagetitle")).toHaveText("Protokoll");
       for (const feld of await page.locator("main label > span:first-child").all()) await feldname(feld);
     });
+    test("Mitglied: Karten als Gruppen, die Gefahrenzone behält ihren roten Rand", async ({ page }) => {
+      await anmelden(page, NUTZER.admin);
+      await page.goto(`/admin/mitglieder/${MITGLIED_ID.mitglied}?teil=stammdaten`);
+      await hell(page);
+      const karte = page.locator("main .verwaltung .karte").first();
+      await istGruppe(karte);
+
+      await page.goto(`/admin/mitglieder/${MITGLIED_ID.mitglied}?teil=austritt`);
+      const zone = page.getByRole("region", { name: "Datensatz beenden" });
+      await expect(zone).toHaveCSS("border-top-width", "1px");
+      expect(await zone.evaluate((e) => getComputedStyle(e).borderTopColor)).not.toBe(await token(page, "--line"));
+    });
+
+    test("Serie bearbeiten: Blatt mit Abbrechen oben links und Haupt-Knopf unten", async ({ page }) => {
+      await anmelden(page, NUTZER.admin);
+      await page.goto("/admin/plaetze?ansicht=serien");
+      const zeile = page.locator("button.listenzeile").first();
+      test.skip((await zeile.count()) === 0, "Keine Serie im Bestand");
+      await zeile.click();
+      const blatt = page.getByRole("dialog", { name: "Serie bearbeiten" });
+      await expect(blatt.locator(".blatt-kopf .blatt-abbrechen")).toHaveText("Abbrechen");
+      await expect(blatt.getByRole("button", { name: "Abbrechen" })).toHaveCount(1);
+      await expect(blatt.getByRole("button", { name: "Schließen" })).toHaveCount(0);
+      const speichern = blatt.getByRole("button", { name: "Änderung speichern" });
+      await expect(speichern).toHaveClass(/\bhaupt\b/);
+      await expect(speichern).toHaveCSS("height", "52px");
+      await blatt.getByRole("button", { name: "Abbrechen" }).click();
+      await expect(blatt).toHaveCount(0);
+    });
+
+    test("Merkmal anlegen: Speichern als Haupt-Knopf über die ganze Breite", async ({ page }) => {
+      await anmelden(page, NUTZER.admin);
+      await page.goto("/admin/system/merkmale");
+      await page.getByRole("button", { name: "Merkmal anlegen" }).click();
+      const blatt = page.locator("dialog.blatt[open]");
+      const speichern = blatt.getByRole("button", { name: "Speichern" });
+      await expect(speichern).toHaveClass(/\bhaupt\b/);
+      const breite = (await blatt.locator(".detailkopf.aktionen").boundingBox())!.width;
+      expect((await speichern.boundingBox())!.width).toBe(breite);
+      await blatt.getByRole("button", { name: "Abbrechen" }).click();
+    });
+
+    test("Protokoll: der Knopf im Filter bleibt, wie er ist", async ({ page }) => {
+      await anmelden(page, NUTZER.admin);
+      await page.goto("/admin/system/protokoll");
+      // Der Fuß des Formulars der Veranstaltung (17, Pille) gilt nicht im Filter.
+      const anzeigen = page.getByRole("button", { name: "Anzeigen" });
+      await expect(anzeigen).toHaveCSS("font-size", "16px");
+      await expect(anzeigen).toHaveCSS("background-color", await token(page, "--blue-soft"));
+    });
   });
 
   test.describe("dunkel", () => {
