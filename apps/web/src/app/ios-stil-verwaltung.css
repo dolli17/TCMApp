@@ -254,13 +254,21 @@
 /* Einzug vorbereiten: die wählbaren Gruppen als Zeilen, gewählt in blueSoft. */
 .verwaltung .einzug-kopf .nr { background: var(--blue); color: var(--on-brand); font-family: var(--font-system); }
 .verwaltung .einzug-gruppen { gap: 0; }
+/* Jede Zeile hat ringsum einen Rand; sichtbar ist sonst nur die Trennlinie
+   oben. Die Zeile reicht bis an den Rand der Gruppe, der Inhalt bleibt auf
+   der Flucht der Überschrift (16 = 1 Rand + 15 Innenabstand). */
 .verwaltung .einzug-gruppe {
-  min-height: var(--size-zeile); padding: 12px 0; border: 0; border-radius: 0;
-  border-top: 1px solid var(--line-2); font-family: var(--font-system);
+  min-height: var(--size-zeile); padding: 12px 15px; margin: 0 calc(-1 * var(--space-gruppen-rand));
+  border: 1px solid transparent; border-top-color: var(--line-2); border-radius: 0;
+  font-family: var(--font-system);
 }
-.verwaltung .einzug-gruppe:first-of-type { border-top: 0; }
-.verwaltung .einzug-gruppe.an { background: transparent; border-color: var(--line-2); }
-.verwaltung .einzug-gruppe:first-of-type.an { border-top: 0; }
+.verwaltung .einzug-gruppe:first-of-type { border-top-color: transparent; }
+/* Gewählt wie vorher: Kapsel in blueSoft mit Rand in blue (Entscheidung zu
+   den Kapseln in TCM-44). Die Trennlinie darunter entfällt neben der Kapsel. */
+.verwaltung .einzug-gruppe.an {
+  background: var(--blue-soft); border-color: var(--blue); border-radius: var(--radius-knopf);
+}
+.verwaltung .einzug-gruppe.an + .einzug-gruppe { border-top-color: transparent; }
 .verwaltung .einzug-gruppe .titel { font-size: var(--font-size-rolle-zeile); font-weight: 600; }
 .verwaltung .einzug-gruppe small { font-size: var(--font-size-rolle-nebentext-klein); }
 .verwaltung .einzug-gruppe .betrag { font-family: var(--font-system); font-size: var(--font-size-rolle-zeile); font-weight: 600; }
@@ -283,9 +291,14 @@
   font-weight: 700; letter-spacing: normal; line-height: 1.2;
 }
 .verwaltung:is(.kasse, .einzug-vorbereiten, .lastschriftlauf) .naechster-schritt p { font-size: var(--font-size-rolle-nebentext); }
-.verwaltung:is(.kasse, .einzug-vorbereiten, .lastschriftlauf) .naechster-schritt .knopf { height: 44px; min-height: 44px; border-radius: 22px; font-weight: 600; }
-/* „auf Blau“ war für die blaue Karte gedacht; auf surf ein ruhiger Knopf. */
+/* Nur die Knöpfe des Schritts; die kleinen Knöpfe der Rückfrage behalten ihre Größe. */
+.verwaltung:is(.kasse, .einzug-vorbereiten, .lastschriftlauf) .naechster-schritt .knopf:not(.rueckfrage .knopf) {
+  height: 44px; min-height: 44px; border-radius: 22px; font-weight: 600;
+}
+/* „auf Blau“ war für die blaue Karte gedacht; auf surf ein ruhiger Knopf,
+   der wie vorher beim Darüberfahren eine Stufe dunkler wird. */
 .verwaltung:is(.kasse, .einzug-vorbereiten, .lastschriftlauf) .naechster-schritt .knopf.auf-blau { background: var(--surf-2); }
+.verwaltung:is(.kasse, .einzug-vorbereiten, .lastschriftlauf) .naechster-schritt .knopf.auf-blau:hover:not(:disabled) { background: var(--surf-3); }
 
 /* Lastschriftlauf: großer Titel ohne Kennzeile; die Einzahler sind schon
    eine Gruppe mit Zeilen (Listenzeile), Angaben und Verlauf werden Gruppen. */

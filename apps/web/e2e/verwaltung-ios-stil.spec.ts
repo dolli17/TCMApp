@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { anmelden, MITGLIED_ID, NUTZER, PASSWORT } from "./hilfen";
+import { anmelden, MITGLIED_ID, NUTZER, PASSWORT, ZAHLERIN } from "./hilfen";
+import { alsKonto, forderungAnlegen } from "./verwaltung-hilfen";
 
 /**
  * Verwaltung im iOS-Stil (TCM-44, Teil 1: Übersicht und Mitglieder,
@@ -61,6 +62,16 @@ async function istGruppe(gruppe: Locator) {
   await expect(gruppe).toHaveCSS("border-top-width", "0px");
   await expect(gruppe).toHaveCSS("box-shadow", "none");
   await expect(gruppe).toHaveCSS("border-top-left-radius", "25px");
+}
+
+/**
+ * Ein Knopf der Rückfrage im nächsten Schritt behält seine Größe (`.knopf.klein`)
+ * und wird nicht wie die Knöpfe des Schritts auf 44 und zur Pille gezogen.
+ */
+async function kleinerKnopf(knopf: Locator) {
+  await expect(knopf).toHaveClass(/\bklein\b/);
+  await expect(knopf).not.toHaveCSS("height", "44px");
+  await expect(knopf).not.toHaveCSS("border-top-left-radius", "22px");
 }
 
 /** Großer Titel: 34/700 in der Systemschrift, keine Kennzeile darüber. */
@@ -278,6 +289,73 @@ test.describe("Verwaltung im iOS-Stil (TCM-44)", () => {
         await expect(schritt.locator(".linien")).toBeHidden();
         await expect(schritt).toHaveCSS("background-color", await token(page, "--surf"));
       }
+    });
+
+    test("Einzug bis eingereicht: gewählte Gruppe, Rückfrage, Knöpfe des nächsten Schritts", async ({ page }) => {
+      test.setTimeout(90_000);
+      // Ohne Gläubiger-IBAN entsteht keine Bankdatei (wie in kasse-geld).
+      const supabase = await alsKonto(NUTZER.admin);
+      const { data } = await supabase.from("settings").select("value").eq("key", "sepa.creditor_iban").maybeSingle();
+      if (!data?.value) {
+        const { error } = await supabase.rpc("set_setting", { p_key: "sepa.creditor_iban", p_value: "DE89370400440532013000" });
+        expect(error).toBeNull();
+      }
+      await anmelden(page, NUTZER.admin);
+      const beschreibung = `ZZTest Sonstiges iOS-Stil ${Date.now().toString().slice(-6)}`;
+      await forderungAnlegen(page, { mitglied: ZAHLERIN, art: "misc", betrag: "7,20", beschreibung });
+
+      await page.goto("/admin/kasse/einzug");
+      await hell(page);
+      for (const box of await page.getByRole("checkbox").all()) {
+        if (await box.isChecked()) await box.uncheck();
+      }
+      await page.getByRole("checkbox", { name: /Sonstiges/ }).first().check();
+
+      // Die gewählte Gruppe: Kapsel in blueSoft mit Rand in blue, wie die gewählte Filter-Kapsel.
+      const gewaehlt = page.locator(".einzug-gruppe.an");
+      await expect(gewaehlt).toHaveCount(1);
+      await expect(gewaehlt).toHaveCSS("background-color", await token(page, "--blue-soft"));
+      await expect(gewaehlt).toHaveCSS("border-left-color", await token(page, "--blue"));
+      await expect(gewaehlt).toHaveCSS("border-left-width", "1px");
+      expect(parseFloat(await gewaehlt.evaluate((e) => getComputedStyle(e).borderTopLeftRadius))).toBeGreaterThan(20);
+      // Nicht gewählte Zeilen bleiben ohne Fläche und ohne seitlichen Rand.
+      const frei = page.locator(".einzug-gruppe:not(.an)").first();
+      if (await frei.count()) {
+        await expect(frei).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+        await expect(frei).toHaveCSS("border-left-color", "rgba(0, 0, 0, 0)");
+      }
+
+      const wer = page.locator("section", { has: page.getByRole("heading", { name: "Wer ist dabei?" }) });
+      await expect(wer.locator(".kachel.gruen")).toContainText("Lastschrift", { timeout: 20_000 });
+      const anlegen = page.getByRole("button", { name: "Ankündigen und Einzug anlegen" });
+      await expect(anlegen).toHaveCSS("height", "44px");
+      await anlegen.click();
+
+      // Die kleinen Knöpfe der Rückfrage behalten ihre Größe; nur die Knöpfe des Schritts sind 44 hoch.
+      const rueckfrage = page.getByRole("group", { name: "Rückfrage" });
+      for (const knopf of await rueckfrage.getByRole("button").all()) await kleinerKnopf(knopf);
+      await rueckfrage.getByRole("button", { name: "Ja, ankündigen" }).click();
+      await page.waitForURL(/\/admin\/kasse\/lastschriften\/[0-9a-f-]{36}$/, { timeout: 20_000 });
+      await hell(page);
+
+      const marke = page.locator(".lauf-titel .statusmarke");
+      await expect(marke).toHaveText("Angekündigt");
+      await expect(page.getByRole("button", { name: "Bankdatei erzeugen" })).toHaveCSS("height", "44px");
+      await page.getByRole("button", { name: "Bankdatei erzeugen" }).click();
+      for (const knopf of await rueckfrage.getByRole("button").all()) await kleinerKnopf(knopf);
+      await rueckfrage.getByRole("button", { name: "Ja, Bankdatei erzeugen" }).click();
+      await expect(marke).toHaveText("Bankdatei erzeugt", { timeout: 20_000 });
+
+      // „Bankdatei herunterladen“ (auf Blau) wird beim Darüberfahren eine Stufe dunkler.
+      const laden = page.locator(".naechster-schritt").getByRole("link", { name: "Bankdatei herunterladen" });
+      await page.mouse.move(0, 0);
+      await expect(laden).toHaveCSS("background-color", await token(page, "--surf-2"));
+      await laden.hover();
+      await expect(laden).toHaveCSS("background-color", await token(page, "--surf-3"));
+
+      await page.getByRole("button", { name: "Im Onlinebanking eingereicht" }).click();
+      await rueckfrage.getByRole("button", { name: "Ja, eingereicht" }).click();
+      await expect(marke).toHaveText("Eingereicht", { timeout: 20_000 });
     });
   });
 
