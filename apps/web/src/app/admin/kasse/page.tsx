@@ -194,7 +194,7 @@ export default async function KasseSeite({
   ) : null;
 
   return (
-    <div className="verwaltung">
+    <div className="verwaltung kasse">
       {unterseite ? (
         <VerwaltungsKopf
           // Das Jahr steht im Titel statt in einer zweiten Überschrift darunter (U63)

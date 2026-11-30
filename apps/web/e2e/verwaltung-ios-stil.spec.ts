@@ -1,9 +1,10 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { anmelden, MITGLIED_ID, NUTZER, PASSWORT } from "./hilfen";
+import { anmelden, MITGLIED_ID, NUTZER, PASSWORT, ZAHLERIN } from "./hilfen";
+import { alsKonto, forderungAnlegen } from "./verwaltung-hilfen";
 
 /**
- * Verwaltung im iOS-Stil (TCM-44, Teil 1: Übersicht und Mitglieder;
- * docs/design/ios-stil.md, Abschnitt 4 „Nur im Web“).
+ * Verwaltung im iOS-Stil (TCM-44, Teil 1: Übersicht und Mitglieder,
+ * Teil 2: Kasse und Einzug; docs/design/ios-stil.md, Abschnitt 4 „Nur im Web“).
  *
  * Geprüft werden die Bausteine, die die Vorgabe nennt: großer Titel ohne
  * Kennzeile, gruppierte Listen ohne Rand und Schatten, Zeilen in der
@@ -31,11 +32,47 @@ async function token(page: Page, name: string): Promise<string> {
   }, name);
 }
 
+/** Kontrast zweier Farben nach WCAG (rgb(…) oder rgba(…) ohne Transparenz). */
+function kontrast(a: string, b: string): number {
+  const hell = (farbe: string) => {
+    const [r, g, bl] = farbe.match(/[\d.]+/g)!.slice(0, 3).map((v) => Number(v) / 255);
+    const lin = (v: number) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+    return 0.2126 * lin(r!) + 0.7152 * lin(g!) + 0.0722 * lin(bl!);
+  };
+  const [x, y] = [hell(a), hell(b)].sort((p, q) => q - p);
+  return (x! + 0.05) / (y! + 0.05);
+}
+
+/**
+ * Eine nicht gewählte Filter-Kapsel hat einen Rand in rahmen, der sich vom
+ * Grund mit mindestens 3:1 abhebt (WCAG 1.4.11, Entscheidung in TCM-44).
+ */
+async function kapselMitRand(page: Page, kapsel: Locator) {
+  await expect(kapsel).toHaveCSS("border-top-width", "1px");
+  await expect(kapsel).toHaveCSS("border-top-color", await token(page, "--rahmen"));
+  const rand = await kapsel.evaluate((e) => getComputedStyle(e).borderTopColor);
+  const grund = await token(page, "--gruppen-grund");
+  expect(kontrast(rand, grund)).toBeGreaterThanOrEqual(3);
+  // Die gewählte Kapsel ist genauso hoch: der Rand in blue gehört zur Fläche.
+  expect((await kapsel.boundingBox())!.height).toBe(32);
+}
+
 /** Eine Gruppe: Fläche ohne Rand und Schatten, Radius der Gruppe (25). */
 async function istGruppe(gruppe: Locator) {
   await expect(gruppe).toHaveCSS("border-top-width", "0px");
   await expect(gruppe).toHaveCSS("box-shadow", "none");
   await expect(gruppe).toHaveCSS("border-top-left-radius", "25px");
+}
+
+/**
+ * Ein Knopf der Rückfrage im nächsten Schritt behält die Größe, die er vor dem
+ * iOS-Stil hatte (globals.css, `.naechster-schritt .knopf`: 50 hoch, Radius 14),
+ * und wird nicht wie die Knöpfe des Schritts auf 44 und zur Pille gezogen.
+ */
+async function kleinerKnopf(knopf: Locator) {
+  await expect(knopf).toHaveClass(/\bklein\b/);
+  await expect(knopf).toHaveCSS("height", "50px");
+  await expect(knopf).toHaveCSS("border-top-left-radius", "14px");
 }
 
 /** Großer Titel: 34/700 in der Systemschrift, keine Kennzeile darüber. */
@@ -44,7 +81,7 @@ async function grosserTitel(page: Page, text: string) {
   await expect(titel).toHaveText(text);
   await expect(titel).toHaveCSS("font-size", "34px");
   await expect(titel).toHaveCSS("font-weight", "700");
-  expect(await titel.evaluate((e) => getComputedStyle(e).fontFamily)).toMatch(/system-ui/);
+  expect(await titel.evaluate((e) => getComputedStyle(e).fontFamily)).toMatch(/^system-ui/);
   await expect(page.locator("main header .kicker")).toHaveCount(0);
 }
 
@@ -100,12 +137,14 @@ test.describe("Verwaltung im iOS-Stil (TCM-44)", () => {
 
       // Suchfeld wie in iOS: graue Fläche ohne Rand
       await expect(page.locator(".suchfeld")).toHaveCSS("border-top-width", "0px");
-      // Filter als Kapseln: gewählt in blue, sonst ohne Rand
+      // Filter als Kapseln: gewählt in blue, sonst mit Rand in rahmen
       const filter = page.getByRole("navigation", { name: "Filter" });
       const gewaehlt = filter.locator('a[aria-current="true"]');
       await expect(gewaehlt).toHaveText("Alle");
       await expect(gewaehlt).toHaveCSS("background-color", await token(page, "--blue"));
-      await expect(filter.getByRole("link", { name: "Jugend" })).toHaveCSS("border-top-width", "0px");
+      await expect(gewaehlt).toHaveCSS("border-top-color", await token(page, "--blue"));
+      expect((await gewaehlt.boundingBox())!.height).toBe(32);
+      await kapselMitRand(page, filter.getByRole("link", { name: "Jugend" }));
 
       // Liste als Gruppe, Zeile mit Titel 17/600, Chevron in line-2
       const liste = page.getByRole("list", { name: "Mitglieder" });
@@ -145,6 +184,181 @@ test.describe("Verwaltung im iOS-Stil (TCM-44)", () => {
       await istGruppe(huelle);
       await expect(huelle.locator("th").first()).toHaveCSS("font-size", "13px");
     });
+
+    test("Kasse: Kennzahlen als Kacheln, Filter-Kapseln mit Rand, Gruppen statt Karten", async ({ page }) => {
+      await anmelden(page, NUTZER.admin);
+      await page.goto("/admin/kasse?abschnitt=forderungen");
+      await hell(page);
+
+      await grosserTitel(page, "Kasse");
+      // Segment statt Reiter
+      await expect(page.getByRole("navigation", { name: "Kasse" })).toHaveClass(/segtoggle/);
+
+      // Kennzahlen: Kachel ohne Rand, Zahl als große Zahl (34, gleich breit)
+      const kennzahl = page.locator(".kasse-kennzahlen .kennzahl").first();
+      await istGruppe(kennzahl);
+      await expect(kennzahl.locator(".wert")).toHaveCSS("font-size", "34px");
+      await expect(kennzahl.locator(".wert")).toHaveCSS("font-variant-numeric", "tabular-nums");
+      await expect(kennzahl.locator(".label")).toHaveCSS("text-transform", "none");
+
+      // Filter der Forderungen: gewählt in blue, sonst mit Rand
+      const art = page.getByRole("navigation", { name: "Art" });
+      await expect(art.locator('a[aria-current="true"]')).toHaveText("Alle Arten");
+      await expect(art.locator('a[aria-current="true"]')).toHaveCSS("background-color", await token(page, "--blue"));
+      expect((await art.locator('a[aria-current="true"]').boundingBox())!.height).toBe(32);
+      await kapselMitRand(page, art.getByRole("link", { name: "Getränke" }));
+
+      // Quellen als Gruppe mit Zeilen
+      await istGruppe(page.getByRole("list", { name: "Abrechnungen" }));
+
+      // Lastschriften: „So läuft das Geld“ als Gruppe, Überschrift als Summe
+      await page.goto("/admin/kasse?abschnitt=lastschriften");
+      const geld = page.locator(".geld-erklaerung");
+      await istGruppe(geld);
+      const h = geld.getByRole("heading", { name: "So läuft das Geld" });
+      await expect(h).toHaveCSS("font-size", "22px");
+      expect(await h.evaluate((e) => getComputedStyle(e).fontFamily)).toMatch(/^system-ui/);
+      await expect(geld.locator("li").nth(1)).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+    });
+
+    test("Jahresbeiträge: Jahr als Kapseln, Kennzahlen und Positionen als Gruppen", async ({ page }) => {
+      await anmelden(page, NUTZER.admin);
+      await page.goto("/admin/kasse?abschnitt=beitraege");
+      await hell(page);
+
+      const jahr = page.getByRole("navigation", { name: "Jahr" });
+      await expect(jahr.locator('a[aria-current="true"]')).toHaveCSS("background-color", await token(page, "--blue"));
+      await kapselMitRand(page, jahr.getByRole("link").first());
+      await istGruppe(page.locator(".kennzahl", { hasText: "Summe" }));
+      await istGruppe(page.getByRole("list", { name: "Positionen" }));
+      // Der Lauf selbst ist eine Gruppe, nicht mehr eine Karte mit Rand.
+      await istGruppe(page.locator(".karte", { has: page.getByRole("heading", { name: /Forderungen/ }) }).first());
+    });
+
+    test("Einzug vorbereiten: Schritte als Gruppen, Auswahl als Zeilen", async ({ page }) => {
+      await anmelden(page, NUTZER.admin);
+      await page.goto("/admin/kasse/einzug");
+      await hell(page);
+
+      await grosserTitel(page, "Einzug vorbereiten");
+      const schritte = page.locator(".einzug-schritt");
+      await expect(schritte).toHaveCount(3);
+      for (const schritt of await schritte.all()) await istGruppe(schritt);
+      const h = schritte.first().locator(".einzug-kopf h2");
+      await expect(h).toHaveCSS("font-size", "22px");
+      expect(await h.evaluate((e) => getComputedStyle(e).fontFamily)).toMatch(/^system-ui/);
+      // Die Nummer des Schritts in blue, weiß darauf
+      await expect(schritte.first().locator(".nr")).toHaveCSS("background-color", await token(page, "--blue"));
+
+      // Jede wählbare Gruppe ist eine Zeile ohne sichtbaren Rahmen, mindestens 44 hoch.
+      // Der Rand ist da, aber durchsichtig: gewählt wird er blue, ohne dass die Zeile springt.
+      const gruppe = page.locator(".einzug-gruppe:not(.an)").first();
+      if (await gruppe.count()) {
+        await expect(gruppe).toHaveCSS("border-left-color", "rgba(0, 0, 0, 0)");
+        expect((await gruppe.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      }
+    });
+
+    test("Lastschriftlauf: großer Titel ohne Kennzeile, Gruppen statt Karten", async ({ page }) => {
+      await anmelden(page, NUTZER.admin);
+      await page.goto("/admin/kasse?abschnitt=lastschriften");
+      const lauf = page.locator('a[href^="/admin/kasse/lastschriften/"]').first();
+      // Einen Einzug legen kasse-geld und ablaeufe an; ohne ihn gibt es nichts zu prüfen.
+      test.skip((await lauf.count()) === 0, "Kein Einzug im Bestand");
+      await lauf.click();
+      await page.waitForURL(/\/admin\/kasse\/lastschriften\/[0-9a-f-]{36}$/);
+      await hell(page);
+
+      const titel = page.locator("main h1.pagetitle");
+      await expect(titel).toHaveCSS("font-size", "34px");
+      expect(await titel.evaluate((e) => getComputedStyle(e).fontFamily)).toMatch(/^system-ui/);
+      await expect(page.locator(".lauf-titel .kicker")).toHaveCount(0);
+      // Rückweg wie im VerwaltungsKopf: blue-ink, mindestens 44 hoch
+      const zurueck = page.getByRole("link", { name: "‹ Lastschriften" });
+      await expect(zurueck).toHaveCSS("color", await token(page, "--blue-ink"));
+      expect((await zurueck.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      // Werte der Zusammenfassung in der Systemschrift
+      const wert = page.locator(".zusammenfassung dd").first();
+      expect(await wert.evaluate((e) => getComputedStyle(e).fontFamily)).toMatch(/^system-ui/);
+
+      // Je Mitglied: Gruppe mit Zeilen; Angaben und Verlauf: Gruppen statt Karten
+      await istGruppe(page.getByRole("list", { name: "Je Mitglied" }));
+      for (const karte of await page.locator(".lastschriftlauf .karte").all()) await istGruppe(karte);
+
+      const schritt = page.locator(".naechster-schritt");
+      if (await schritt.count()) {
+        await istGruppe(schritt);
+        await expect(schritt.locator(".linien")).toBeHidden();
+        await expect(schritt).toHaveCSS("background-color", await token(page, "--surf"));
+      }
+    });
+
+    test("Einzug bis eingereicht: gewählte Gruppe, Rückfrage, Knöpfe des nächsten Schritts", async ({ page }) => {
+      test.setTimeout(90_000);
+      // Ohne Gläubiger-IBAN entsteht keine Bankdatei (wie in kasse-geld).
+      const supabase = await alsKonto(NUTZER.admin);
+      const { data } = await supabase.from("settings").select("value").eq("key", "sepa.creditor_iban").maybeSingle();
+      if (!data?.value) {
+        const { error } = await supabase.rpc("set_setting", { p_key: "sepa.creditor_iban", p_value: "DE89370400440532013000" });
+        expect(error).toBeNull();
+      }
+      await anmelden(page, NUTZER.admin);
+      const beschreibung = `ZZTest Sonstiges iOS-Stil ${Date.now().toString().slice(-6)}`;
+      await forderungAnlegen(page, { mitglied: ZAHLERIN, art: "misc", betrag: "7,20", beschreibung });
+
+      await page.goto("/admin/kasse/einzug");
+      await hell(page);
+      for (const box of await page.getByRole("checkbox").all()) {
+        if (await box.isChecked()) await box.uncheck();
+      }
+      await page.getByRole("checkbox", { name: /Sonstiges/ }).first().check();
+
+      // Die gewählte Gruppe: Kapsel in blueSoft mit Rand in blue, wie die gewählte Filter-Kapsel.
+      const gewaehlt = page.locator(".einzug-gruppe.an");
+      await expect(gewaehlt).toHaveCount(1);
+      await expect(gewaehlt).toHaveCSS("background-color", await token(page, "--blue-soft"));
+      await expect(gewaehlt).toHaveCSS("border-left-color", await token(page, "--blue"));
+      await expect(gewaehlt).toHaveCSS("border-left-width", "1px");
+      expect(parseFloat(await gewaehlt.evaluate((e) => getComputedStyle(e).borderTopLeftRadius))).toBeGreaterThan(20);
+      // Nicht gewählte Zeilen bleiben ohne Fläche und ohne seitlichen Rand.
+      const frei = page.locator(".einzug-gruppe:not(.an)").first();
+      if (await frei.count()) {
+        await expect(frei).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+        await expect(frei).toHaveCSS("border-left-color", "rgba(0, 0, 0, 0)");
+      }
+
+      const wer = page.locator("section", { has: page.getByRole("heading", { name: "Wer ist dabei?" }) });
+      await expect(wer.locator(".kachel.gruen")).toContainText("Lastschrift", { timeout: 20_000 });
+      const anlegen = page.getByRole("button", { name: "Ankündigen und Einzug anlegen" });
+      await expect(anlegen).toHaveCSS("height", "44px");
+      await anlegen.click();
+
+      // Die kleinen Knöpfe der Rückfrage behalten ihre Größe; nur die Knöpfe des Schritts sind 44 hoch.
+      const rueckfrage = page.getByRole("group", { name: "Rückfrage" });
+      for (const knopf of await rueckfrage.getByRole("button").all()) await kleinerKnopf(knopf);
+      await rueckfrage.getByRole("button", { name: "Ja, ankündigen" }).click();
+      await page.waitForURL(/\/admin\/kasse\/lastschriften\/[0-9a-f-]{36}$/, { timeout: 20_000 });
+      await hell(page);
+
+      const marke = page.locator(".lauf-titel .statusmarke");
+      await expect(marke).toHaveText("Angekündigt");
+      await expect(page.getByRole("button", { name: "Bankdatei erzeugen" })).toHaveCSS("height", "44px");
+      await page.getByRole("button", { name: "Bankdatei erzeugen" }).click();
+      for (const knopf of await rueckfrage.getByRole("button").all()) await kleinerKnopf(knopf);
+      await rueckfrage.getByRole("button", { name: "Ja, Bankdatei erzeugen" }).click();
+      await expect(marke).toHaveText("Bankdatei erzeugt", { timeout: 20_000 });
+
+      // „Bankdatei herunterladen“ (auf Blau) wird beim Darüberfahren eine Stufe dunkler.
+      const laden = page.locator(".naechster-schritt").getByRole("link", { name: "Bankdatei herunterladen" });
+      await page.mouse.move(0, 0);
+      await expect(laden).toHaveCSS("background-color", await token(page, "--surf-2"));
+      await laden.hover();
+      await expect(laden).toHaveCSS("background-color", await token(page, "--surf-3"));
+
+      await page.getByRole("button", { name: "Im Onlinebanking eingereicht" }).click();
+      await rueckfrage.getByRole("button", { name: "Ja, eingereicht" }).click();
+      await expect(marke).toHaveText("Eingereicht", { timeout: 20_000 });
+    });
   });
 
   test.describe("dunkel", () => {
@@ -159,6 +373,15 @@ test.describe("Verwaltung im iOS-Stil (TCM-44)", () => {
       const liste = page.getByRole("list", { name: "Mitglieder" });
       await istGruppe(liste);
       await expect(liste).toHaveCSS("background-color", await token(page, "--surf"));
+    });
+
+    test("Filter-Kapseln heben sich mit dem Rand vom Grund ab (Mitglieder und Kasse)", async ({ page }) => {
+      await anmelden(page, NUTZER.admin);
+      await page.goto("/admin/mitglieder");
+      await kapselMitRand(page, page.getByRole("navigation", { name: "Filter" }).getByRole("link", { name: "Jugend" }));
+      await page.goto("/admin/kasse?abschnitt=forderungen");
+      await kapselMitRand(page, page.getByRole("navigation", { name: "Art" }).getByRole("link", { name: "Getränke" }));
+      await istGruppe(page.locator(".kasse-kennzahlen .kennzahl").first());
     });
   });
 

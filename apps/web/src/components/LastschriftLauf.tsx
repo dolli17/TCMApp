@@ -113,7 +113,6 @@ export function LastschriftLauf({
   return (
     <div className="verwaltung lastschriftlauf">
       <header className="lauf-titel">
-        <div className="kicker">Einzug</div>
         <div className="titelzeile">
           <h1 className="pagetitle">{lauf.title}</h1>
           <span className={`statusmarke gross ${stand.ton}`}>{stand.label}</span>
