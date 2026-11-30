@@ -198,10 +198,11 @@ export function ArbeitsdienstListe({
               />
             </label>
           </div>
+          {/* Haupt-Knopf unten, Abbrechen steht oben links im Blatt (ios-stil.md, Abschnitt 6). */}
           <div className="fenster-fuss">
             <button
               type="button"
-              className="knopf"
+              className="knopf haupt"
               disabled={laeuft || amTag === "" || Number(stunden) <= 0}
               onClick={() =>
                 starte(async () => {
@@ -217,9 +218,6 @@ export function ArbeitsdienstListe({
               }
             >
               Eintragen
-            </button>
-            <button type="button" className="knopf leise" onClick={() => setErfassen(null)}>
-              Abbrechen
             </button>
           </div>
         </FensterKnopf>

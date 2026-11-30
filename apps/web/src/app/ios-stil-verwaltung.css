@@ -92,27 +92,27 @@
 /* Leere Auswahl am Schreibtisch: eine Zeile in muted. */
 .verwaltung .karte.leer-auswahl b { font-family: var(--font-system); font-weight: 600; }
 
-/* --- Kennzahlen (Übersicht, Kasse, Jahresbeiträge; der Rest folgt in Teil 3) */
+/* --- Kennzahlen (ganze Verwaltung) ---------------------------------------- */
 /* Kacheln in surf ohne Rand, die Zahl als große Zahl (34/700, gleich breit). */
-.verwaltung:is(.uebersicht, .kasse) .kennzahl {
+.verwaltung .kennzahl {
   gap: 2px; padding: 14px var(--space-gruppen-rand);
   border: 0; box-shadow: none; border-radius: var(--radius-gruppe);
   font-family: var(--font-system);
 }
-.verwaltung:is(.uebersicht, .kasse) a.kennzahl:hover { background: color-mix(in srgb, var(--ink) 3%, var(--surf)); }
-.verwaltung:is(.uebersicht, .kasse) a.kennzahl:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
-.verwaltung:is(.uebersicht, .kasse) .kennzahl .label {
+.verwaltung a.kennzahl:hover { background: color-mix(in srgb, var(--ink) 3%, var(--surf)); }
+.verwaltung a.kennzahl:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.verwaltung .kennzahl .label {
   font-family: var(--font-system); font-size: var(--font-size-rolle-nebentext); font-weight: 400;
   letter-spacing: normal; text-transform: none; color: var(--muted);
 }
-.verwaltung:is(.uebersicht, .kasse) .kennzahl .wert {
+.verwaltung .kennzahl .wert {
   font-family: var(--font-system);
   font-size: var(--font-size-rolle-grosse-zahl, 34px); font-weight: 700;
   font-variant-numeric: tabular-nums; letter-spacing: normal;
 }
-.verwaltung:is(.uebersicht, .kasse) .kennzahl .info { font-size: var(--font-size-rolle-nebentext-klein); color: var(--muted); }
+.verwaltung .kennzahl .info { font-size: var(--font-size-rolle-nebentext-klein); color: var(--muted); }
 @media (max-width: 767px) {
-  .verwaltung:is(.uebersicht, .kasse) .kennzahl .wert { font-size: var(--font-size-rolle-summe, 22px); }
+  .verwaltung .kennzahl .wert { font-size: var(--font-size-rolle-summe, 22px); }
   /* Die Kasse zeigt am Telefon drei schmale Spalten (globals.css). */
   .verwaltung .kasse-kennzahlen .kennzahl { padding: 12px; border-radius: 18px; }
   .verwaltung .kasse-kennzahlen .kennzahl .wert { font-size: 18px; }
@@ -186,17 +186,17 @@
   background: var(--blue); border-color: var(--blue); color: var(--on-brand); font-weight: 600;
 }
 
-/* --- Tabellen als Gruppe (Mitglied) ----------------------------------------- */
-.verwaltung.mitglied-detail .tabellenhuelle { border: 0; box-shadow: none; border-radius: var(--radius-gruppe); }
-.verwaltung.mitglied-detail table.liste { font-family: var(--font-system); font-size: var(--font-size-rolle-nebentext); }
-.verwaltung.mitglied-detail table.liste th {
+/* --- Tabellen als Gruppe (ganze Verwaltung) -------------------------------------- */
+.verwaltung .tabellenhuelle { border: 0; box-shadow: none; border-radius: var(--radius-gruppe); }
+.verwaltung table.liste { font-family: var(--font-system); font-size: var(--font-size-rolle-nebentext); }
+.verwaltung table.liste th {
   padding: 10px 12px; font-size: var(--font-size-rolle-abschnittskopf); font-weight: 400;
   letter-spacing: .02em; color: var(--muted); border-bottom-color: var(--line-2);
 }
-.verwaltung.mitglied-detail table.liste th:first-child,
-.verwaltung.mitglied-detail table.liste td:first-child { padding-left: var(--space-gruppen-rand); }
-.verwaltung.mitglied-detail table.liste td { min-height: var(--size-zeile); border-bottom-color: var(--line-2); }
-.verwaltung.mitglied-detail table.liste .zahl { font-family: var(--font-system); font-weight: 600; }
+.verwaltung table.liste th:first-child,
+.verwaltung table.liste td:first-child { padding-left: var(--space-gruppen-rand); }
+.verwaltung table.liste td { min-height: var(--size-zeile); border-bottom-color: var(--line-2); }
+.verwaltung table.liste .zahl { font-family: var(--font-system); font-weight: 600; }
 .verwaltung.mitglieder .tabellenfuss { font-family: var(--font-system); font-size: var(--font-size-rolle-nebentext-klein); padding: 8px var(--space-gruppen-rand) 0; }
 
 /* --- Mitglieder ------------------------------------------------------------ */
@@ -220,16 +220,16 @@
    - Überschriften der Gruppen in der Systemschrift (Summe 22/700)
    - der nächste Schritt als Gruppe ohne Zierlinien, Haupt-Knopf als Pille
    =========================================================================== */
-.verwaltung:is(.kasse, .einzug-vorbereiten, .lastschriftlauf) .karte {
+.verwaltung .karte {
   border: 0; box-shadow: none; border-radius: var(--radius-gruppe);
   padding: 18px var(--space-gruppen-rand); font-family: var(--font-system);
 }
-.verwaltung:is(.kasse, .einzug-vorbereiten, .lastschriftlauf) .karte > h2,
-.verwaltung:is(.kasse, .einzug-vorbereiten, .lastschriftlauf) .karte .einzug-kopf h2 {
+.verwaltung .karte > h2,
+.verwaltung .karte .einzug-kopf h2 {
   font-family: var(--font-system); font-size: var(--font-size-rolle-summe, 22px);
   font-weight: 700; letter-spacing: normal;
 }
-.verwaltung:is(.kasse, .einzug-vorbereiten, .lastschriftlauf) .karte .unterzeile {
+.verwaltung .karte .unterzeile {
   font-size: var(--font-size-rolle-nebentext); color: var(--muted);
 }
 .verwaltung.kasse > .unterzeile { font-size: var(--font-size-rolle-nebentext); }
@@ -275,30 +275,30 @@
 .verwaltung .einzug-wer .kachel { border-radius: var(--radius-datumskachel, 10px); font-family: var(--font-system); }
 .verwaltung .einzug-wer .kachel b { font-family: var(--font-system); font-size: var(--font-size-rolle-summe, 22px); font-weight: 700; font-variant-numeric: tabular-nums; }
 
-/* Der nächste Schritt (Jahresbeiträge, Einzug, Lastschriftlauf): eine
+/* Der nächste Schritt (überall in der Verwaltung): eine
    Gruppe in surf ohne Zierlinien, Titel als Summe, Haupt-Knopf als Pille. */
-.verwaltung:is(.kasse, .einzug-vorbereiten, .lastschriftlauf) .naechster-schritt {
+.verwaltung .naechster-schritt {
   padding: 16px var(--space-gruppen-rand); border-radius: var(--radius-gruppe);
   background: var(--surf); font-family: var(--font-system);
 }
-.verwaltung:is(.kasse, .einzug-vorbereiten, .lastschriftlauf) .naechster-schritt .linien { display: none; }
-.verwaltung:is(.kasse, .einzug-vorbereiten, .lastschriftlauf) .naechster-schritt .kicker {
+.verwaltung .naechster-schritt .linien { display: none; }
+.verwaltung .naechster-schritt .kicker {
   font-family: var(--font-system); font-size: var(--font-size-rolle-abschnittskopf);
   font-weight: 600; letter-spacing: .02em;
 }
-.verwaltung:is(.kasse, .einzug-vorbereiten, .lastschriftlauf) .naechster-schritt .titel {
+.verwaltung .naechster-schritt .titel {
   font-family: var(--font-system); font-size: var(--font-size-rolle-summe, 22px);
   font-weight: 700; letter-spacing: normal; line-height: 1.2;
 }
-.verwaltung:is(.kasse, .einzug-vorbereiten, .lastschriftlauf) .naechster-schritt p { font-size: var(--font-size-rolle-nebentext); }
+.verwaltung .naechster-schritt p { font-size: var(--font-size-rolle-nebentext); }
 /* Nur die Knöpfe des Schritts; die kleinen Knöpfe der Rückfrage behalten ihre Größe. */
-.verwaltung:is(.kasse, .einzug-vorbereiten, .lastschriftlauf) .naechster-schritt .knopf:not(.rueckfrage .knopf) {
+.verwaltung .naechster-schritt .knopf:not(.rueckfrage .knopf) {
   height: 44px; min-height: 44px; border-radius: 22px; font-weight: 600;
 }
 /* „auf Blau“ war für die blaue Karte gedacht; auf surf ein ruhiger Knopf,
    der wie vorher beim Darüberfahren eine Stufe dunkler wird. */
-.verwaltung:is(.kasse, .einzug-vorbereiten, .lastschriftlauf) .naechster-schritt .knopf.auf-blau { background: var(--surf-2); }
-.verwaltung:is(.kasse, .einzug-vorbereiten, .lastschriftlauf) .naechster-schritt .knopf.auf-blau:hover:not(:disabled) { background: var(--surf-3); }
+.verwaltung .naechster-schritt .knopf.auf-blau { background: var(--surf-2); }
+.verwaltung .naechster-schritt .knopf.auf-blau:hover:not(:disabled) { background: var(--surf-3); }
 
 /* Lastschriftlauf: großer Titel ohne Kennzeile; die Einzahler sind schon
    eine Gruppe mit Zeilen (Listenzeile), Angaben und Verlauf werden Gruppen. */
@@ -313,3 +313,68 @@
   font-family: var(--font-system); font-size: var(--font-size-rolle-zeile); font-weight: 400;
   color: var(--blue-ink); text-decoration: none;
 }
+
+/* ===========================================================================
+   Teil 3: der Rest (Veranstaltungen, Arbeitsdienst, Plätze & Serien,
+   Getränke, System) und die Formulare
+
+   Karten, Kennzahlen und der nächste Schritt gelten seit Teil 3 in der
+   ganzen Verwaltung (Regeln oben). Hier stehen die Formulare:
+   - Feldbeschriftungen in der Systemschrift, ohne Versalien
+   - Einstellungen als Zeilen mit Titel 17/600
+   - Formular als Seite: Haupt-Knopf unten über die ganze Breite (Abschnitt 6)
+   =========================================================================== */
+
+/* Feldname über dem Feld: Nebentext 15 in muted statt Kicker in Versalien.
+   Wie in globals.css nicht bei Häkchen und Schaltern, dort ist der Text die
+   Aussage selbst. */
+.verwaltung label:where(:not(:has(> input[type="checkbox"], > input[type="radio"]))) > span:first-child,
+.verwaltung :is(fieldset.segmente legend, fieldset.suchfilter legend, .chipwahl legend, .chipwahl .legende-text, .art-wahl-veranstaltung legend) {
+  font-family: var(--font-system); font-size: var(--font-size-rolle-nebentext); font-weight: 400;
+  letter-spacing: normal; text-transform: none; color: var(--muted); margin-bottom: 6px;
+}
+.verwaltung :is(input, select, textarea) { font-family: var(--font-system); }
+
+/* Einstellungen (Regeln, Abrechnung, System): der Name ist der Titel der
+   Zeile, darunter die Beschreibung im Nebentext. */
+.verwaltung .einstellung > .titel {
+  font-family: var(--font-system); font-size: var(--font-size-rolle-zeile);
+  font-weight: var(--font-weight-rolle-wichtige-zeile); letter-spacing: normal;
+  text-transform: none; color: var(--ink); margin-bottom: 2px;
+}
+.verwaltung .einstellung > .beschreibung { font-size: var(--font-size-rolle-nebentext-klein); color: var(--muted); }
+.verwaltung .einstellungs-fuss { font-family: var(--font-system); }
+.verwaltung .einstellungs-fuss .knopf { height: 44px; min-height: 44px; border-radius: 22px; font-family: var(--font-system); }
+
+/* Art der Veranstaltung: Kapseln wie die Filter (gewählt blue, sonst Rand). */
+.verwaltung .art-wahl-veranstaltung button {
+  box-sizing: border-box; min-height: 32px; height: 32px; padding: 0 12px;
+  border: 1px solid var(--rahmen); border-radius: 16px; background: var(--surf);
+  font-family: var(--font-system); font-size: var(--font-size-rolle-nebentext); font-weight: 400; color: var(--ink);
+}
+.verwaltung .art-wahl-veranstaltung button[aria-pressed="true"] {
+  background: var(--blue); border-color: var(--blue); color: var(--on-brand); font-weight: 600;
+}
+
+/* Formular als Seite (Veranstaltung anlegen und bearbeiten): Abschnitte als
+   Gruppen, darunter der Haupt-Knopf über die ganze Breite. Ein zweiter Weg
+   („Als Entwurf speichern“) steht leise darunter. */
+.verwaltung .veranstaltungs-formular { max-width: 720px; gap: var(--space-gruppe); }
+.verwaltung .veranstaltungs-formular label small { font-size: var(--font-size-rolle-nebentext-klein); }
+.verwaltung .veranstaltungs-formular > :is(.unterzeile, .schalter) { padding: 0 var(--space-gruppen-rand); }
+.verwaltung .formular-fuss:has(> .knopf.haupt) { flex-direction: column-reverse; align-items: stretch; gap: 8px; }
+.verwaltung .formular-fuss > .knopf {
+  height: 52px; min-height: 52px; border-radius: 26px; font-family: var(--font-system); font-size: var(--font-size-rolle-zeile);
+}
+.verwaltung .formular-fuss > .knopf.leise { border-color: transparent; background: transparent; color: var(--blue-ink); }
+.verwaltung .formular-fuss > .knopf.leise:hover:not(:disabled) { background: color-mix(in srgb, var(--ink) 6%, transparent); }
+
+/* Veranstaltung: die Kopfzeile mit Art und Stand gehört zum Titel, der
+   Rückweg sieht aus wie im VerwaltungsKopf. */
+.verwaltung.veranstaltung-detail > .zurueck {
+  display: inline-flex; align-items: center; min-height: var(--size-zeile); margin: 0;
+  font-family: var(--font-system); font-size: var(--font-size-rolle-zeile); font-weight: 400;
+  color: var(--blue-ink); text-decoration: none;
+}
+.verwaltung.veranstaltung-detail .verwaltung-kopf .beschreibung { font-size: var(--font-size-rolle-nebentext); color: var(--ink-2); }
+.verwaltung .forderungen-hinweis b { font-family: var(--font-system); font-size: var(--font-size-rolle-zeile); font-weight: 600; }

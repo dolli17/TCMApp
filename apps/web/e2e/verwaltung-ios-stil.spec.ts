@@ -4,7 +4,8 @@ import { alsKonto, forderungAnlegen } from "./verwaltung-hilfen";
 
 /**
  * Verwaltung im iOS-Stil (TCM-44, Teil 1: Übersicht und Mitglieder,
- * Teil 2: Kasse und Einzug; docs/design/ios-stil.md, Abschnitt 4 „Nur im Web“).
+ * Teil 2: Kasse und Einzug, Teil 3: der Rest und die Formulare;
+ * docs/design/ios-stil.md, Abschnitt 4 „Nur im Web“).
  *
  * Geprüft werden die Bausteine, die die Vorgabe nennt: großer Titel ohne
  * Kennzeile, gruppierte Listen ohne Rand und Schatten, Zeilen in der
@@ -407,6 +408,211 @@ test.describe("Verwaltung im iOS-Stil (TCM-44)", () => {
       const zurueck = page.getByRole("link", { name: "‹ Verwaltung" });
       await expect(zurueck).toBeVisible();
       expect((await zurueck.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    });
+  });
+});
+
+/**
+ * Ein Feldname über dem Feld: Nebentext 15 in der Systemschrift, ohne
+ * Versalien (Teil 3; vorher ein Kicker in Versalien).
+ */
+async function feldname(feld: Locator) {
+  await expect(feld).toHaveCSS("text-transform", "none");
+  await expect(feld).toHaveCSS("font-size", "15px");
+  await expect(feld).toHaveCSS("letter-spacing", "normal");
+  expect(await feld.evaluate((e) => getComputedStyle(e).fontFamily)).toMatch(/^system-ui/);
+}
+
+/** Der Name einer Einstellung ist der Titel der Zeile: 17/600, ohne Versalien. */
+async function einstellungsTitel(titel: Locator) {
+  await expect(titel).toHaveCSS("text-transform", "none");
+  await expect(titel).toHaveCSS("font-size", "17px");
+  await expect(titel).toHaveCSS("font-weight", "600");
+  expect(await titel.evaluate((e) => getComputedStyle(e).fontFamily)).toMatch(/^system-ui/);
+}
+
+test.describe("Verwaltung im iOS-Stil, Teil 3 (TCM-44)", () => {
+  test.skip(!NUTZER.admin || !PASSWORT, "Testkonten fehlen in .env.local");
+
+  test.describe("am Schreibtisch", () => {
+    test.use({ viewport: { width: 1440, height: 900 } });
+
+    test("Veranstaltungen: großer Titel, Segment, Liste als Gruppe", async ({ page }) => {
+      await anmelden(page, NUTZER.admin);
+      await page.goto("/admin/veranstaltungen");
+      await hell(page);
+
+      await grosserTitel(page, "Veranstaltungen");
+      await expect(page.getByRole("navigation", { name: "Veranstaltungen" })).toHaveClass(/segtoggle/);
+      const liste = page.getByRole("list", { name: "Veranstaltungen" });
+      // Ohne Veranstaltung im Bestand steht der Leerzustand da, auch er ist eine Gruppe.
+      if (await liste.count()) await istGruppe(liste);
+      else await expect(page.locator(".leerzustand")).toHaveCSS("border-top-width", "0px");
+    });
+
+    test("Neue Veranstaltung: Abschnitte als Gruppen, Feldnamen ohne Versalien, Haupt-Knopf unten", async ({ page }) => {
+      await anmelden(page, NUTZER.admin);
+      await page.goto("/admin/veranstaltungen/neu");
+      await hell(page);
+
+      await expect(page.locator("main h1.pagetitle")).toHaveText("Neue Veranstaltung");
+      const formular = page.locator(".veranstaltungs-formular");
+      for (const abschnitt of await formular.locator("> section.karte").all()) await istGruppe(abschnitt);
+      const h = formular.getByRole("heading", { name: "Was und wann" });
+      await expect(h).toHaveCSS("font-size", "22px");
+      expect(await h.evaluate((e) => getComputedStyle(e).fontFamily)).toMatch(/^system-ui/);
+
+      // Feldnamen: „Titel“ statt „TITEL“
+      await feldname(formular.locator("label", { has: page.getByRole("textbox", { name: "Titel" }) }).locator("> span").first());
+      await feldname(formular.locator(".art-wahl-veranstaltung legend"));
+
+      // Art als Kapseln: gewählt in blue, sonst mit Rand
+      const art = formular.locator(".art-wahl-veranstaltung");
+      const fest = art.getByRole("button", { name: "Fest" });
+      await expect(fest).toHaveAttribute("aria-pressed", "true");
+      await expect(fest).toHaveCSS("background-color", await token(page, "--blue"));
+      await kapselMitRand(page, art.getByRole("button", { name: "Termin" }));
+
+      // Haupt-Knopf über die ganze Breite des Formulars, der Entwurf leise darunter
+      const breite = (await formular.boundingBox())!.width;
+      const haupt = page.getByRole("button", { name: "Veröffentlichen" });
+      const entwurf = page.getByRole("button", { name: "Als Entwurf speichern" });
+      const hauptBox = (await haupt.boundingBox())!;
+      expect(hauptBox.width).toBe(breite);
+      expect(hauptBox.height).toBe(52);
+      expect((await entwurf.boundingBox())!.y).toBeGreaterThan(hauptBox.y);
+      await expect(entwurf).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+      // Die Formularseite ist eine Liste, also höchstens 720 breit.
+      expect(breite).toBeLessThanOrEqual(720);
+    });
+
+    test("Veranstaltung: Rückweg, Kennzahlen und Stand als Gruppen", async ({ page }) => {
+      await anmelden(page, NUTZER.admin);
+      await page.goto("/admin/veranstaltungen");
+      const eintrag = page.getByRole("list", { name: "Veranstaltungen" }).locator("a").first();
+      // Veranstaltungen legt veranstaltungen.spec an; ohne sie gibt es nichts zu prüfen.
+      test.skip((await eintrag.count()) === 0, "Keine Veranstaltung im Bestand");
+      await eintrag.click();
+      await page.waitForURL(/\/admin\/veranstaltungen\/[0-9a-f-]{36}$/);
+      await hell(page);
+
+      const titel = page.locator("main h1.pagetitle");
+      await expect(titel).toHaveCSS("font-size", "34px");
+      const zurueck = page.getByRole("link", { name: "‹ Veranstaltungen" });
+      await expect(zurueck).toHaveCSS("color", await token(page, "--blue-ink"));
+      expect((await zurueck.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      await istGruppe(page.getByRole("region", { name: "Stand" }));
+      const kennzahl = page.locator(".kennzahl").first();
+      if (await kennzahl.count()) {
+        await istGruppe(kennzahl);
+        await expect(kennzahl.locator(".wert")).toHaveCSS("font-size", "34px");
+        await expect(kennzahl.locator(".label")).toHaveCSS("text-transform", "none");
+      }
+    });
+
+    test("Arbeitsdienst: Kennzahlen, Jahr als Kapseln, Einsatz im Blatt mit Haupt-Knopf", async ({ page }) => {
+      await anmelden(page, NUTZER.admin);
+      await page.goto("/admin/arbeitsdienst");
+      await hell(page);
+
+      await grosserTitel(page, "Arbeitsdienst");
+      const kennzahl = page.locator(".kennzahl").first();
+      await istGruppe(kennzahl);
+      await expect(kennzahl.locator(".wert")).toHaveCSS("font-size", "34px");
+      await expect(kennzahl.locator(".wert")).toHaveCSS("font-variant-numeric", "tabular-nums");
+      await expect(kennzahl.locator(".label")).toHaveCSS("text-transform", "none");
+
+      const jahr = page.getByRole("navigation", { name: "Jahr" });
+      await expect(jahr.locator('a[aria-current="true"]')).toHaveCSS("background-color", await token(page, "--blue"));
+      await kapselMitRand(page, jahr.getByRole("link").first());
+      await kapselMitRand(page, page.getByRole("navigation", { name: "Stand" }).getByRole("link", { name: "Offen" }));
+
+      // Jahresausgleich: Gruppe statt Karte
+      const ausgleich = page.locator(".karte", { has: page.getByRole("heading", { name: /^Jahresausgleich/ }) });
+      await istGruppe(ausgleich);
+
+      // Einsatz eintragen: Blatt mit Abbrechen oben links und „Eintragen“ als Haupt-Knopf unten.
+      await page.getByRole("button", { name: /: Einsatz eintragen$/ }).first().click();
+      const blatt = page.locator("dialog.blatt[open]");
+      await expect(blatt).toBeVisible();
+      await expect(blatt.getByRole("button", { name: "Abbrechen" })).toHaveCount(1);
+      const eintragen = blatt.getByRole("button", { name: "Eintragen" });
+      await expect(eintragen).toHaveClass(/\bhaupt\b/);
+      await expect(eintragen).toHaveCSS("height", "52px");
+      await feldname(blatt.locator("label", { has: page.getByRole("spinbutton") }).locator("> span").first());
+      await blatt.getByRole("button", { name: "Abbrechen" }).click();
+      await expect(blatt).toHaveCount(0);
+    });
+
+    test("Getränke: nächster Schritt als Gruppe, Feldnamen und Einstellungen ohne Versalien", async ({ page }) => {
+      await anmelden(page, NUTZER.admin);
+      await page.goto("/admin/getraenke");
+      await hell(page);
+
+      await grosserTitel(page, "Getränke");
+      const schritt = page.locator(".naechster-schritt");
+      await istGruppe(schritt);
+      await expect(schritt).toHaveCSS("background-color", await token(page, "--surf"));
+      await expect(schritt.locator(".titel")).toHaveCSS("font-size", "22px");
+
+      await istGruppe(page.getByRole("list", { name: "Getränke", exact: true }));
+      await istGruppe(page.getByRole("list", { name: "Getränkemonate" }));
+      // „Preis ändern“: Gruppe statt Karte, Feldnamen ohne Versalien
+      const preis = page.locator(".karte", { has: page.getByRole("heading", { name: "Preis ändern" }) });
+      await istGruppe(preis);
+      await feldname(preis.locator("label > span").first());
+      // Regeln der Abrechnung: der Name als Titel der Zeile
+      await einstellungsTitel(page.locator(".einstellung > .titel", { hasText: "Mindestbetrag" }));
+    });
+
+    test("Plätze & Serien, Beitragsarten und Regeln: Einstellungen ohne Versalien", async ({ page }) => {
+      await anmelden(page, NUTZER.admin);
+      await page.goto("/admin/plaetze");
+      await hell(page);
+      await grosserTitel(page, "Plätze & Serien");
+      await expect(page.getByRole("navigation", { name: "Plätze und Serien" })).toHaveClass(/segtoggle/);
+      await einstellungsTitel(page.locator(".einstellung > .titel").first());
+
+      await page.goto("/admin/kasse?abschnitt=arten");
+      await istGruppe(page.getByRole("list", { name: "Beitragsarten" }));
+      await page.getByRole("list", { name: "Beitragsarten" }).getByRole("button", { name: /Neue Beitragsart/ }).click();
+      const blatt = page.locator("dialog.blatt[open]");
+      await feldname(blatt.locator("label > span").first());
+      await blatt.getByRole("button", { name: "Abbrechen" }).click();
+
+      await page.goto("/admin/kasse?abschnitt=regeln");
+      await einstellungsTitel(page.locator(".einstellung > .titel").first());
+    });
+
+    test("System, Merkmale und Protokoll: großer Titel, Einstellungen ohne Versalien", async ({ page }) => {
+      await anmelden(page, NUTZER.admin);
+      await page.goto("/admin/system");
+      await hell(page);
+      await grosserTitel(page, "System");
+      await einstellungsTitel(page.locator(".einstellung > .titel", { hasText: "Stundensatz" }));
+
+      await page.goto("/admin/system/merkmale");
+      await expect(page.locator("main h1.pagetitle")).toHaveText("Merkmale");
+      await expect(page.locator("main h1.pagetitle")).toHaveCSS("font-size", "34px");
+      await page.goto("/admin/system/protokoll");
+      await expect(page.locator("main h1.pagetitle")).toHaveText("Protokoll");
+      for (const feld of await page.locator("main label > span:first-child").all()) await feldname(feld);
+    });
+  });
+
+  test.describe("dunkel", () => {
+    test.use({ viewport: { width: 1440, height: 900 }, colorScheme: "dark" });
+
+    test("Neue Veranstaltung und Getränke: Kapseln mit Rand, Gruppen in surf", async ({ page }) => {
+      await anmelden(page, NUTZER.admin);
+      await page.goto("/admin/veranstaltungen/neu");
+      await kapselMitRand(page, page.locator(".art-wahl-veranstaltung").getByRole("button", { name: "Termin" }));
+      const abschnitt = page.locator(".veranstaltungs-formular > section.karte").first();
+      await istGruppe(abschnitt);
+      await expect(abschnitt).toHaveCSS("background-color", await token(page, "--surf"));
+
+      await page.goto("/admin/getraenke");
+      await expect(page.locator(".naechster-schritt")).toHaveCSS("background-color", await token(page, "--surf"));
     });
   });
 });
