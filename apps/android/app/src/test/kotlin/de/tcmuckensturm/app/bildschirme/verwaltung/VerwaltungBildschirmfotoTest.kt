@@ -187,7 +187,7 @@ class VerwaltungBildschirmfotoTest {
         val m = modell(q)
         setze(dunkel) { Blatt(m, VerwaltungBlatt.Sperren) }
         // Alle Plaetze waehlen und sperren: die Datenbank meldet Buchungen im Weg.
-        compose.onNode(hasText("Alle")).performClick()
+        compose.onNode(hasContentDescription("Alle Plätze wählen")).performClick()
         compose.onNode(hasText("Sperren")).performClick()
         compose.waitForIdle()
         assertEquals(listOf("sperre p1,p2,p3,p4 29.10.2026 08:00-21:00 platzpflege verdraengen=false"), q.aufrufe)

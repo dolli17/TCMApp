@@ -15,18 +15,8 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Notifications
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -34,23 +24,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import de.tcmuckensturm.app.TcmApp
-import de.tcmuckensturm.app.bildschirme.IconKachel
-import de.tcmuckensturm.app.bildschirme.Leise
+import de.tcmuckensturm.app.bildschirme.SchalterZeile
 import de.tcmuckensturm.app.daten.Pushdaten
 import de.tcmuckensturm.app.start.LocalSitzung
-import de.tcmuckensturm.app.theme.TcmSchrift
-import de.tcmuckensturm.app.theme.TcmTheme
-import de.tcmuckensturm.app.ui.tokens.Groesse
-import de.tcmuckensturm.app.ui.tokens.Schrift
 import kotlinx.coroutines.launch
 
 const val PUSH_TITEL = "Mitteilungen aufs Handy"
@@ -123,36 +102,15 @@ fun PushSchalterAnsicht(
     beschreibung: String? = null,
     umschalten: (Boolean) -> Unit = {},
 ) {
-    val f = TcmTheme.farben
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .toggleable(value = an, enabled = !laeuft && !gesperrt, role = Role.Switch, onValueChange = umschalten)
-            .heightIn(min = if (symbol) Groesse.zeile else 56.dp)
-            .padding(horizontal = 16.dp, vertical = if (symbol) 8.dp else 12.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            // In der Liste der Einstellungen eine Zeile im iOS-Stil mit blauer Kachel.
-            if (symbol) IconKachel(Icons.Outlined.Notifications)
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(
-                    PUSH_TITEL,
-                    style = if (symbol) TcmSchrift.rolle(Schrift.Rolle.zeile) else TcmSchrift.text(Schrift.gewichtHalbfett, 15.5.sp),
-                    color = f.ink,
-                )
-                val unter = if (symbol) null else meldung ?: beschreibung
-                if (!unter.isNullOrEmpty()) Leise(unter)
-            }
-            Switch(
-                checked = an,
-                // Das Tippen nimmt die ganze Zeile (toggleable), wie bei Material-Listen.
-                onCheckedChange = null,
-                enabled = !laeuft && !gesperrt,
-                colors = SwitchDefaults.colors(checkedTrackColor = f.blue, checkedBorderColor = f.blue),
-                modifier = Modifier.alpha(if (laeuft) 0.6f else 1f),
-            )
-        }
-        if (symbol && meldung != null) Leise(meldung, Modifier.padding(start = 44.dp))
-    }
+    // Eine Schalterzeile wie ueberall; in der Liste der Einstellungen mit blauer Kachel.
+    SchalterZeile(
+        PUSH_TITEL,
+        an,
+        umschalten,
+        erste = true,
+        beschreibung = if (symbol) meldung else meldung ?: beschreibung,
+        gesperrt = gesperrt,
+        laeuft = laeuft,
+        symbol = if (symbol) Icons.Outlined.Notifications else null,
+    )
 }

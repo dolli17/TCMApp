@@ -66,14 +66,15 @@ val GruppenForm = RoundedCornerShape(Radius.gruppe)
 /**
  * Eine Gruppe: weisse Flaeche (surf) ohne Rand auf dem grauen Grund. Zeilen
  * darin sind [GruppenZeile]; die Trennlinie zeichnet jede Zeile ausser der ersten.
+ * `flaeche` nur fuer Blaetter, die noch auf weissem Grund stehen (gruppenGrund).
  */
 @Composable
-fun Gruppe(modifier: Modifier = Modifier, inhalt: @Composable ColumnScope.() -> Unit) {
+fun Gruppe(modifier: Modifier = Modifier, flaeche: Color = TcmTheme.farben.surf, inhalt: @Composable ColumnScope.() -> Unit) {
     Column(
         modifier
             .fillMaxWidth()
             .clip(GruppenForm)
-            .background(TcmTheme.farben.surf),
+            .background(flaeche),
         content = inhalt,
     )
 }
@@ -256,6 +257,8 @@ fun <W> Segment(
     beschriftung: String? = null,
     gesperrt: Boolean = false,
     rolle: Role = Role.Tab,
+    /** Werte, die sich gerade nicht waehlen lassen (etwa eine belegte Beginnzeit). */
+    aus: (W) -> Boolean = { false },
     wahl: (W) -> Unit,
 ) {
     val f = TcmTheme.farben
@@ -274,6 +277,7 @@ fun <W> Segment(
         ) {
             for ((wert, label) in optionen) {
                 val aktiv = wert == gewaehlt
+                val gesperrtHier = gesperrt || aus(wert)
                 Box(
                     Modifier
                         .weight(1f)
@@ -288,7 +292,7 @@ fun <W> Segment(
                             },
                         )
                         .clip(wahlForm)
-                        .selectable(selected = aktiv, enabled = !gesperrt, role = rolle) { wahl(wert) }
+                        .selectable(selected = aktiv, enabled = !gesperrtHier, role = rolle) { wahl(wert) }
                         .padding(horizontal = 6.dp, vertical = 6.dp),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -296,7 +300,7 @@ fun <W> Segment(
                         label,
                         style = TcmSchrift.rolle(Schrift.Rolle.nebentextKlein)
                             .copy(fontWeight = if (aktiv) Schrift.gewichtHalbfett else Schrift.gewichtMittel, fontSize = 14.sp),
-                        color = if (gesperrt) f.muted else f.ink,
+                        color = if (gesperrtHier) f.muted else f.ink,
                         textAlign = TextAlign.Center,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
