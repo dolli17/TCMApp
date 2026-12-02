@@ -44,7 +44,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -59,7 +58,6 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
@@ -77,6 +75,7 @@ import de.tcmuckensturm.app.bildschirme.GruppenTrenner
 import de.tcmuckensturm.app.bildschirme.GruppenZeile
 import de.tcmuckensturm.app.bildschirme.IconKachel
 import de.tcmuckensturm.app.bildschirme.Knopf
+import de.tcmuckensturm.app.bildschirme.Knopfgroesse
 import de.tcmuckensturm.app.bildschirme.Knopfstufe
 import de.tcmuckensturm.app.bildschirme.UnterseitenKopf
 import de.tcmuckensturm.app.bildschirme.ZeilenPfeil
@@ -535,17 +534,14 @@ private fun Entnahme(
                 Text(VereinLogik.entnahmeZeile(b), style = TcmSchrift.rolle(Schrift.Rolle.nebentextKlein), color = f.muted)
             }
             if (stornierbar) {
-                TextButton(
-                    onClick = { zuruecknehmen(b.id) },
-                    enabled = !laeuft,
-                    modifier = Modifier.heightIn(min = 44.dp).semantics { contentDescription = "${b.itemName ?: ""} zurücknehmen" },
-                ) {
-                    Text(
-                        "Zurücknehmen",
-                        style = TcmSchrift.rolle(Schrift.Rolle.nebentext).copy(fontWeight = Schrift.gewichtHalbfett),
-                        color = f.blueInk.copy(alpha = if (laeuft) 0.5f else 1f),
-                    )
-                }
+                Knopf(
+                    "Zurücknehmen",
+                    Modifier.heightIn(min = 44.dp),
+                    stufe = Knopfstufe.LEISE,
+                    groesse = Knopfgroesse.KLEIN,
+                    gesperrt = laeuft,
+                    beschreibung = "${b.itemName ?: ""} zurücknehmen",
+                ) { zuruecknehmen(b.id) }
             }
             Text(
                 Geld.formatCents(b.totalCents ?: 0),

@@ -49,7 +49,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableIntState
@@ -88,6 +87,7 @@ import de.tcmuckensturm.app.bildschirme.Hinweis
 import de.tcmuckensturm.app.bildschirme.Kicker
 import de.tcmuckensturm.app.bildschirme.Leise
 import de.tcmuckensturm.app.bildschirme.LeiserKnopf
+import de.tcmuckensturm.app.bildschirme.Rueckfrage
 import de.tcmuckensturm.app.bildschirme.Zweitknopf
 import de.tcmuckensturm.app.bildschirme.grosseSchrift
 import de.tcmuckensturm.app.bildschirme.karte
@@ -588,27 +588,26 @@ private fun DabeiKarte(
         val b = e.meineBemerkung
         if (!b.isNullOrEmpty()) Leise("Bemerkung: $b")
         Column(Modifier.padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (Veranstaltungen.eventAenderbar(e, jetzt)) Zweitknopf("Anmeldung ändern", aktion = aendern)
+            if (Veranstaltungen.eventAbmeldbar(e, jetzt)) {
+                // Rot als Text, nicht als Flaeche: erst die Rueckfrage bestaetigt.
+                LeiserKnopf(
+                    Veranstaltungen.eventAbmeldenKnopf(e, jetzt),
+                    Modifier.heightIn(min = 48.dp),
+                    rot = true,
+                    gesperrt = laeuft,
+                ) { fragen(true) }
+            }
             if (frage) {
-                Text(
-                    VereinLogik.abmeldenFrage(e, jetzt),
-                    style = TcmSchrift.text(Schrift.gewichtHalbfett, Schrift.normal),
-                    color = f.ink,
+                Rueckfrage(
+                    titel = VereinLogik.abmeldenFrage(e, jetzt),
+                    aktion = "Abmelden",
+                    abbrechen = { fragen(false) },
+                    bestaetigen = {
+                        fragen(false)
+                        abmelden()
+                    },
                 )
-                Hauptknopf("Ja, abmelden", rot = true, gesperrt = laeuft, aktion = abmelden)
-                LeiserKnopf("Nein") { fragen(false) }
-            } else {
-                if (Veranstaltungen.eventAenderbar(e, jetzt)) Zweitknopf("Anmeldung ändern", aktion = aendern)
-                if (Veranstaltungen.eventAbmeldbar(e, jetzt)) {
-                    // Rot als Text, nicht als Flaeche: erst die Rueckfrage bestaetigt.
-                    TextButton(onClick = { fragen(true) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                        Text(
-                            Veranstaltungen.eventAbmeldenKnopf(e, jetzt),
-                            style = TcmSchrift.display(Schrift.gewichtHalbfett, 16.sp),
-                            color = f.redInk,
-                            textAlign = TextAlign.Center,
-                        )
-                    }
-                }
             }
         }
     }

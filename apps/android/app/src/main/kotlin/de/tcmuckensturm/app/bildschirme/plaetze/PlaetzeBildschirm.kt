@@ -25,7 +25,6 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -39,14 +38,9 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -82,6 +76,7 @@ import de.tcmuckensturm.app.bildschirme.Kapsel
 import de.tcmuckensturm.app.bildschirme.Knopf
 import de.tcmuckensturm.app.bildschirme.Knopfstufe
 import de.tcmuckensturm.app.bildschirme.Leise
+import de.tcmuckensturm.app.bildschirme.Rueckmeldung
 import de.tcmuckensturm.app.bildschirme.Segment
 import de.tcmuckensturm.app.bildschirme.nachrichten.Glocke
 import de.tcmuckensturm.app.bildschirme.randlos
@@ -92,7 +87,6 @@ import de.tcmuckensturm.app.start.LocalSitzung
 import de.tcmuckensturm.app.theme.TcmSchrift
 import de.tcmuckensturm.app.theme.TcmTheme
 import de.tcmuckensturm.app.ui.tokens.Abstand
-import de.tcmuckensturm.app.ui.tokens.Radius
 import de.tcmuckensturm.app.ui.tokens.Schrift
 import de.tcmuckensturm.kern.Zeit
 import kotlin.math.roundToInt
@@ -254,7 +248,7 @@ fun PlaetzeInhalt(
             Modifier.align(Alignment.BottomCenter).padding(horizontal = Abstand.m, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            SnackbarHost(snackbar) { daten ->
+            SnackbarHost(snackbar, Modifier.align(Alignment.CenterHorizontally)) { daten ->
                 val h = (daten.visuals as? HinweisSnackbar)?.hinweis ?: Hinweis(true, daten.visuals.message)
                 HinweisZeile(h) { daten.dismiss() }
             }
@@ -325,7 +319,7 @@ private fun Tagesleiste(m: PlaetzeModell) {
     }
 }
 
-// ---- Leiste und Snackbar ----------------------------------------------------------------
+// ---- Leiste und Rueckmeldung ----------------------------------------------------------------
 
 /** Unten ueber dem Inhalt: Platz und Zeit der Auswahl, daneben "Buchen" - die eine Hauptaktion des Screens. */
 @Composable
@@ -364,31 +358,14 @@ private fun BuchenLeiste(platz: AktiverPlatz, auswahl: Auswahl, dauer: Int, akti
             "Buchen",
             stufe = Knopfstufe.HAUPT,
             breit = false,
+            // Space Grotesk bleibt nur hier, wie Knoepfe.swift fuer "Buchen" in iOS.
+            schrift = TcmSchrift.display(Schrift.gewichtHalbfett, 16.sp),
             beschreibung = "${platz.name ?: ""} um ${Zeit.minutesToTime(auswahl.minute)} Uhr buchen",
             aktion = aktion,
         )
     }
 }
 
-/** Rueckmeldung nach einer Aktion (Toast.tsx): dunkle Snackbar mit Haken oder Warnung. */
+/** Rueckmeldung nach einer Aktion: Kapsel mit Haken oder Warnung (bestaetigung in iOS). */
 @Composable
-fun HinweisZeile(h: Hinweis, schliessen: () -> Unit) {
-    val f = TcmTheme.farben
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .shadow(8.dp, RoundedCornerShape(Radius.karte))
-            .background(f.ink, RoundedCornerShape(Radius.karte))
-            .clickable(onClickLabel = "Meldung schließen", onClick = schliessen)
-            .padding(horizontal = 20.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Icon(
-            if (h.ok) Icons.Filled.CheckCircle else Icons.Filled.Warning,
-            contentDescription = null,
-            tint = if (h.ok) f.green else f.red,
-        )
-        Text(h.text, style = TcmSchrift.text(Schrift.gewichtHalbfett, 15.sp), color = f.bg, modifier = Modifier.weight(1f))
-    }
-}
+fun HinweisZeile(h: Hinweis, schliessen: () -> Unit) = Rueckmeldung(h.text, h.ok, schliessen = schliessen)

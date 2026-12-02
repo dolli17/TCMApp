@@ -35,7 +35,6 @@ import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -57,6 +56,7 @@ import de.tcmuckensturm.app.bildschirme.Hauptknopf
 import de.tcmuckensturm.app.bildschirme.Hinweis
 import de.tcmuckensturm.app.bildschirme.LeiserKnopf
 import de.tcmuckensturm.app.bildschirme.NebeneinanderOderUntereinander
+import de.tcmuckensturm.app.bildschirme.Rueckfrage
 import de.tcmuckensturm.app.bildschirme.konto.BlattKopf
 import de.tcmuckensturm.app.bildschirme.konto.KontoFeld
 import de.tcmuckensturm.app.bildschirme.konto.KontoGruppe
@@ -259,15 +259,8 @@ private fun SperrenBlatt(m: VerwaltungModell, stand: VerwaltungsStand, zu: () ->
         Column {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f)) { Feldname("Plätze") }
-                TextButton(
-                    onClick = { geaendert { gewaehlt = if (alleGewaehlt) emptyList() else plaetze.map { it.id } } },
-                    modifier = Modifier.heightIn(min = 48.dp),
-                ) {
-                    Text(
-                        if (alleGewaehlt) "Keinen" else "Alle",
-                        style = TcmSchrift.display(Schrift.gewichtHalbfett, 14.sp),
-                        color = TcmTheme.farben.blueInk,
-                    )
+                LeiserKnopf(if (alleGewaehlt) "Keinen" else "Alle", Modifier.heightIn(min = 48.dp), klein = true) {
+                    geaendert { gewaehlt = if (alleGewaehlt) emptyList() else plaetze.map { it.id } }
                 }
             }
             Pillengitter(
@@ -458,18 +451,22 @@ private fun SerieBlatt(m: VerwaltungModell, serie: Serie, zu: () -> Unit) {
         }
         LeiserKnopf("Abbrechen", aktion = zu)
 
-        // Zerstoerendes am Ende, mit Rueckfrage im Blatt (Regel 4).
+        // Zerstoerendes am Ende, mit Rueckfrage als Aktionsblatt (Regel 4).
         KontoGruppe(Modifier.padding(top = Abstand.s)) {
-            if (beendenFrage) {
-                Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Hauptknopf("${serie.kuenftige ?: 0} Termine absagen", Modifier.weight(1f), rot = true, kompakt = true, gesperrt = laeuft) {
-                        ausfuehren({ m.quelle.beendeSerie(serie.id) }, mitKollisionen = false)
-                    }
-                    Box(Modifier.weight(1f)) { LeiserKnopf("Doch nicht") { beendenFrage = false } }
-                }
-            } else {
-                KontoVerweis("Serie beenden", rot = true) { beendenFrage = true }
-            }
+            KontoVerweis("Serie beenden", rot = true) { if (!laeuft) beendenFrage = true }
         }
+    }
+    if (beendenFrage) {
+        Rueckfrage(
+            titel = "Serie beenden?",
+            nachricht = "Vergangene Termine bleiben stehen, die künftigen werden abgesagt.",
+            aktion = "${serie.kuenftige ?: 0} Termine absagen",
+            abbrechenText = "Doch nicht",
+            abbrechen = { beendenFrage = false },
+            bestaetigen = {
+                beendenFrage = false
+                ausfuehren({ m.quelle.beendeSerie(serie.id) }, mitKollisionen = false)
+            },
+        )
     }
 }

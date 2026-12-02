@@ -21,10 +21,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.rememberTextFieldState
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -41,6 +39,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import de.tcmuckensturm.app.bildschirme.Hauptknopf
+import de.tcmuckensturm.app.bildschirme.Rueckfrage
 import de.tcmuckensturm.app.start.LocalSitzung
 import de.tcmuckensturm.app.start.PasswortRegeln
 import de.tcmuckensturm.app.start.PasswortTexte
@@ -159,13 +158,13 @@ fun PasswortSetzenInhalt(
     }
 
     if (zustand is PasswortZustand.Rueckfrage) {
-        AlertDialog(
-            // Wer daneben tippt, bricht ab - wie "Abbrechen".
-            onDismissRequest = schliessen,
-            title = { Text(PasswortTexte.RUECKFRAGE_TITEL) },
-            text = { Text(PasswortTexte.rueckfrage(zustand.email)) },
-            dismissButton = { TextButton(onClick = schliessen) { Text("Abbrechen") } },
-            confirmButton = { TextButton(onClick = fortfahren) { Text("Fortfahren", color = f.redInk) } },
+        // Wer daneben tippt, bricht ab - wie "Abbrechen".
+        Rueckfrage(
+            titel = PasswortTexte.RUECKFRAGE_TITEL,
+            nachricht = PasswortTexte.rueckfrage(zustand.email),
+            aktion = "Fortfahren",
+            bestaetigen = fortfahren,
+            abbrechen = schliessen,
         )
     }
 }
