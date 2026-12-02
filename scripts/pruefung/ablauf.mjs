@@ -154,3 +154,24 @@ export function ohneGeheimnisse(text, geheimnisse = []) {
     .replace(/\bsk-ant-[A-Za-z0-9_-]{8,}/g, "[entfernt]")
     .replace(/\b(gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})/g, "[entfernt]");
 }
+
+/**
+ * Wiederholt eine Anfrage bei Netzfehlern (fetch wirft dann TypeError),
+ * nicht bei Antworten des Servers. Nötig, weil der Prüfer das Skript
+ * minutenlang blockiert: Die offen gehaltene Verbindung zu GitHub ist danach
+ * oft schon geschlossen, und die erste Anfrage scheitert mit "fetch failed".
+ */
+export async function mitWiederholung(anfrage, { versuche = 3, warte = 1000 } = {}) {
+  for (let i = 1; ; i++) {
+    try {
+      return await anfrage();
+    } catch (fehler) {
+      if (!(fehler instanceof TypeError)) throw fehler;
+      if (i >= versuche) {
+        const ursache = fehler.cause?.code ?? fehler.cause?.message ?? "";
+        throw new Error(`${fehler.message}${ursache ? ` (${ursache})` : ""} nach ${versuche} Versuchen`);
+      }
+      await new Promise((r) => globalThis.setTimeout(r, warte * i));
+    }
+  }
+}

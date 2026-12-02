@@ -32,7 +32,7 @@ import { dirname, join } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 import {
-  CHECK_NAME, LABEL_MENSCH, MAX_RUNDEN, abschluss, findeFreigabe, kennung, leseRunden, leseUrteil, ohneGeheimnisse, plane,
+  CHECK_NAME, LABEL_MENSCH, MAX_RUNDEN, abschluss, findeFreigabe, kennung, leseRunden, leseUrteil, mitWiederholung, ohneGeheimnisse, plane,
   zaehleBlockierend,
 } from "./ablauf.mjs";
 import { klassifiziere } from "./risiko.mjs";
@@ -54,7 +54,7 @@ const log = (...t) => process.stdout.write(`${t.join(" ")}\n`);
 // --- GitHub ---------------------------------------------------------------------
 
 async function gh(methode, pfad, body) {
-  const antwort = await globalThis.fetch(pfad.startsWith("https://") ? pfad : `https://api.github.com/${pfad}`, {
+  const antwort = await mitWiederholung(() => globalThis.fetch(pfad.startsWith("https://") ? pfad : `https://api.github.com/${pfad}`, {
     method: methode,
     headers: {
       authorization: `Bearer ${env.GH_TOKEN}`,
@@ -63,7 +63,7 @@ async function gh(methode, pfad, body) {
       ...(body ? { "content-type": "application/json" } : {}),
     },
     body: body ? JSON.stringify(body) : undefined,
-  });
+  }));
   if (!antwort.ok && !(methode === "DELETE" && antwort.status === 404)) {
     throw new Error(`${methode} ${pfad}: HTTP ${antwort.status} ${(await antwort.text()).slice(0, 300)}`);
   }
