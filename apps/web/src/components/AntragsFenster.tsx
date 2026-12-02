@@ -10,6 +10,7 @@ import {
 } from "@/app/admin/mitglieder/antraege/aktionen";
 import type { Beitragsart } from "@/lib/beitragsarten";
 import { useVerwerfenFrage } from "@/components/VerwerfenFrage";
+import { KapselFeld } from "./KapselFeld";
 
 export type { Beitragsart };
 
@@ -238,7 +239,7 @@ export function AntragsFenster({
               </label>
               <label>
                 <span>Eintritt</span>
-                <input
+                <KapselFeld
                   type="date"
                   name="started_on"
                   defaultValue={berlinDay(new Date())}

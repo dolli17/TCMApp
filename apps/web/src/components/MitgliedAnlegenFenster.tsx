@@ -6,6 +6,7 @@ import { berlinDay, formatCents } from "@tcm/core";
 import { mitgliedAnlegen } from "@/app/admin/mitglieder/aktionen";
 import type { Beitragsart } from "@/lib/beitragsarten";
 import { useVerwerfenFrage } from "@/components/VerwerfenFrage";
+import { KapselFeld } from "./KapselFeld";
 
 /**
  * Neues Mitglied anlegen.
@@ -104,7 +105,7 @@ export function MitgliedAnlegenFenster({
             </label>
             <label>
               <span>Geburtstag</span>
-              <input type="date" name="birthday" required max={heute} />
+              <KapselFeld type="date" name="birthday" required max={heute} />
             </label>
             <label>
               <span>E-Mail</span>
@@ -129,8 +130,8 @@ export function MitgliedAnlegenFenster({
             <label>
               <span>PLZ und Ort</span>
               <span className="feldpaar">
-                <input name="postcode" required autoComplete="off" inputMode="numeric" aria-label="PLZ" />
-                <input name="city" required autoComplete="off" aria-label="Ort" />
+                <input name="postcode" required autoComplete="off" inputMode="numeric" aria-label="PLZ" placeholder="PLZ" />
+                <input name="city" required autoComplete="off" aria-label="Ort" placeholder="Ort" />
               </span>
             </label>
             <label>
@@ -139,7 +140,7 @@ export function MitgliedAnlegenFenster({
             </label>
             <label>
               <span>Eintritt <small className="freiwillig">(freiwillig)</small></span>
-              <input type="date" name="started_on" defaultValue={heute} />
+              <KapselFeld type="date" name="started_on" defaultValue={heute} />
             </label>
             <label>
               <span>Beitragsart <small className="freiwillig">(freiwillig)</small></span>

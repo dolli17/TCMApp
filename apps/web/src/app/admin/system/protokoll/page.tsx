@@ -12,6 +12,7 @@ import {
   translateDbError,
   type ProtokollBereich,
 } from "@tcm/core";
+import { KapselFeld } from "@/components/KapselFeld";
 
 export const dynamic = "force-dynamic";
 
@@ -143,7 +144,7 @@ export default async function ProtokollSeite({
         unterzeile="Wer in der Verwaltung was getan hat. Eigene Buchungen und Käufe der Mitglieder stehen nicht darin, Läufe als ein Eintrag."
       />
 
-      <form className="formraster eng protokoll-filter" aria-label="Protokoll filtern">
+      <form key={`${bereich ?? ""}|${person ?? ""}|${von ?? ""}|${bis ?? ""}`} className="formraster eng protokoll-filter" aria-label="Protokoll filtern">
         <label>
           <span>Bereich</span>
           <select name="bereich" defaultValue={bereich ?? ""}>
@@ -168,11 +169,11 @@ export default async function ProtokollSeite({
         </label>
         <label>
           <span>Von</span>
-          <input type="date" name="von" defaultValue={von ?? ""} />
+          <KapselFeld type="date" name="von" defaultValue={von ?? ""} />
         </label>
         <label>
           <span>Bis</span>
-          <input type="date" name="bis" defaultValue={bis ?? ""} />
+          <KapselFeld type="date" name="bis" defaultValue={bis ?? ""} />
         </label>
         <div className="formular-fuss">
           {gefiltert && (

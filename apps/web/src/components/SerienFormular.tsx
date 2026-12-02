@@ -5,6 +5,7 @@ import { berlinDay } from "@tcm/core";
 import { useRouter } from "next/navigation";
 import { serieAnlegen, serieVorschau, type Kollision } from "@/app/admin/plaetze/aktionen";
 import { SperrGrund } from "@/components/SperrGrund";
+import { KapselFeld } from "./KapselFeld";
 
 const WOCHENTAGE = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
 
@@ -126,19 +127,19 @@ export function SerienFormular({
         </div>
       </fieldset>
 
-      <div className="tippfelder">
-        <label className="tippfeld">
+      <div className="formraster">
+        <label>
           <span>Von</span>
-          <input
+          <KapselFeld
             type="time"
             step={1800}
             value={form.startTime}
             onChange={(e) => setForm({ ...form, startTime: e.target.value })}
           />
         </label>
-        <label className="tippfeld">
+        <label>
           <span>Bis</span>
-          <input
+          <KapselFeld
             type="time"
             step={1800}
             value={form.endTime}
@@ -165,18 +166,18 @@ export function SerienFormular({
         </div>
       </fieldset>
 
-      <div className="tippfelder">
-        <label className="tippfeld klein">
+      <div className="formraster">
+        <label>
           <span>Ab</span>
-          <input
+          <KapselFeld
             type="date"
             value={form.validFrom}
             onChange={(e) => setForm({ ...form, validFrom: e.target.value })}
           />
         </label>
-        <label className="tippfeld klein">
+        <label>
           <span>Bis</span>
-          <input
+          <KapselFeld
             type="date"
             value={form.validTo}
             onChange={(e) => setForm({ ...form, validTo: e.target.value })}

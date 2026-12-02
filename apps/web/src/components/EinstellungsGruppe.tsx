@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, useTransition, type FormEvent } from "react";
 import { centsAlsEingabe, einstellungsText, listeAusWert, listenOptionen } from "@tcm/core";
 import { einstellungenSpeichern } from "@/app/admin/einstellungs-aktionen";
+import { KapselFeld } from "@/components/KapselFeld";
 import { Gruppenkopf } from "@/components/Listenzeile";
 
 export interface Einstellung {
@@ -95,6 +96,19 @@ function EinstellungsFeld({ e }: { e: Einstellung }) {
           <option key={o.wert} value={o.wert}>{o.label}</option>
         ))}
       </select>
+    );
+  } else if (e.value_type === "time" || e.value_type === "date") {
+    // Uhrzeit und Datum als Kapsel mit deutschem Wert (TCM-54)
+    eingabe = (
+      <KapselFeld
+        ref={feld}
+        id={t.anker}
+        type={e.value_type}
+        name={`wert:${e.key}`}
+        defaultValue={wert}
+        step={e.value_type === "time" ? 900 : undefined}
+        aria-label={t.label}
+      />
     );
   } else {
     eingabe = (

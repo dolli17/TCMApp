@@ -52,7 +52,7 @@ export function VeranstaltungsAktionen({
         {status === "draft" && (
           <>
             <label className="schalter">
-              <input type="checkbox" checked={benachrichtigen} onChange={(e) => setBenachrichtigen(e.target.checked)} />
+              <input type="checkbox" role="switch" className="schalter-feld" checked={benachrichtigen} onChange={(e) => setBenachrichtigen(e.target.checked)} />
               <span>Mitglieder benachrichtigen</span>
             </label>
             <button type="button" className="knopf haupt" disabled={laeuft} onClick={() => tue("veroeffentlichen")}>

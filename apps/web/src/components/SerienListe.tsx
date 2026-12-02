@@ -5,6 +5,7 @@ import { serieAendern, serieBeenden } from "@/app/admin/plaetze/aktionen";
 import { Listenzeile } from "@/components/Listenzeile";
 import { Leerzustand } from "@/components/Leerzustand";
 import { useVerwerfenFrage } from "@/components/VerwerfenFrage";
+import { KapselFeld } from "./KapselFeld";
 import { Rueckfrage } from "./Rueckfrage";
 
 export interface SerienZeile {
@@ -173,15 +174,15 @@ function SerienFenster({
         <div className="formraster">
           <label>
             <span>Von</span>
-            <input type="time" step={1800} value={von} onChange={(e) => setVon(e.target.value)} />
+            <KapselFeld type="time" step={1800} value={von} onChange={(e) => setVon(e.target.value)} />
           </label>
           <label>
             <span>Bis</span>
-            <input type="time" step={1800} value={bis} onChange={(e) => setBis(e.target.value)} />
+            <KapselFeld type="time" step={1800} value={bis} onChange={(e) => setBis(e.target.value)} />
           </label>
           <label>
             <span>Läuft bis</span>
-            <input type="date" value={ende} onChange={(e) => setEnde(e.target.value)} />
+            <KapselFeld type="date" value={ende} onChange={(e) => setEnde(e.target.value)} />
           </label>
           <label className="breit">
             <span>Titel</span>

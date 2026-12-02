@@ -416,11 +416,14 @@ test.describe("Verwaltung im iOS-Stil (TCM-44)", () => {
 
 /**
  * Ein Feldname über dem Feld: Nebentext 15 in der Systemschrift, ohne
- * Versalien (Teil 3; vorher ein Kicker in Versalien).
+ * Versalien (Teil 3; vorher ein Kicker in Versalien). Steht das Feld in
+ * einer Gruppe (.formraster), ist der Name das Etikett links in der Zeile:
+ * 17 wie eine Zeile (TCM-54, formulare-ios-stil.spec.ts).
  */
 async function feldname(feld: Locator) {
+  const inGruppe = await feld.evaluate((e) => e.closest(".formraster") !== null);
   await expect(feld).toHaveCSS("text-transform", "none");
-  await expect(feld).toHaveCSS("font-size", "15px");
+  await expect(feld).toHaveCSS("font-size", inGruppe ? "17px" : "15px");
   await expect(feld).toHaveCSS("letter-spacing", "normal");
   expect(await feld.evaluate((e) => getComputedStyle(e).fontFamily)).toMatch(/^system-ui/);
 }

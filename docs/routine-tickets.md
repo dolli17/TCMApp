@@ -12,14 +12,14 @@ Auftrag der geplanten Cloud-Routine „TCM: Tickets aus Linear“. Sie läuft st
 
 ## Auf GitHub schreiben
 
-Der Bash-Wächter (`scripts/claude/bash-waechter.mjs`) hält jeden schreibenden Aufruf von `gh api` an (`-X POST/PATCH/…`, `-f`, `-F`, `--input`) und fragt nach. In der Cloud beantwortet niemand diese Frage; der Lauf hängt dann, bis die Sitzung verfällt. Deshalb:
+In der Cloud geht GitHub über einen Proxy. Er sperrt GraphQL, damit scheitern `gh pr create`, `gh pr edit`, `gh pr comment` und `gh pr ready` mit HTTP 403. Der Proxy empfiehlt dann `gh api …/pulls -f …`; das hält der Bash-Wächter (`scripts/claude/bash-waechter.mjs`) mit einer Rückfrage an, die in der Cloud niemand beantwortet. Der Lauf hängt dann, bis die Sitzung verfällt. Deshalb:
 
-- PR anlegen: `gh pr create --body-file <Datei>`
-- Beschreibung ändern: `gh pr edit <n> --body-file <Datei>`
-- Antworten im PR: `gh pr comment <n> --body-file <Datei>`
-- Als Entwurf oder bereit: `gh pr create --draft`, `gh pr ready <n>`
+- PR anlegen, Beschreibung ändern, Entwurf oder bereit: über die Werkzeuge des **GitHub-MCP** (etwa `create_pull_request`, `update_pull_request`).
+- Antworten im PR: ebenfalls über das GitHub-MCP (etwa `add_issue_comment`).
+- `gh pr …` nicht verwenden, `gh api` nur lesend (GET ohne `-X`, `-f`, `-F`, `--input`).
+- Fehlt das GitHub-MCP in der Sitzung: Branch pushen, im Ticket kommentieren, dass der PR fehlt, und den Lauf beenden. Nicht auf `gh api` ausweichen.
 
-`gh api` nur lesend (GET ohne `-f`/`-F`/`--input`). Den Text immer erst in eine Datei im Scratchpad schreiben, nie über `--body` mit langen Strings.
+Den Text vorher vollständig in eine Datei im Scratchpad schreiben und von dort übernehmen.
 
 ## Ablauf eines Laufs
 
@@ -29,7 +29,10 @@ Für jeden offenen PR mit `Routine: TCM-Tickets`:
 
 1. **Konflikt mit `main`:** `main` in den Branch mergen, Konflikt lösen. Bei einer Migration die Datei umbenennen, wenn sie nicht mehr jünger ist als die neueste auf `main`, danach `pnpm db:types` und `build:app-api` wie in `CLAUDE.md`. Prüfen, pushen, CI abwarten.
 2. **Kommentare von Lucas,** auf die die Routine noch nicht geantwortet hat: umsetzen, prüfen, pushen, CI abwarten. Im PR antworten, was geändert wurde. Hält die Routine einen Punkt für falsch, antwortet sie mit Begründung, statt ihn zu übergehen.
-3. **CI rot, ohne dass ein Lauf daran arbeitet** (der bauende Lauf ist abgebrochen): Ursache beheben wie unten in Schritt 4.
+3. **CI rot, ohne dass ein Lauf daran arbeitet** (der bauende Lauf ist abgebrochen): Ursache beheben wie unten in Abschnitt „4. Umsetzen“.
+4. **Check `pruefung` rot mit blockierenden Befunden** (Bericht des Prüfers `tcm-pruefer[bot]` im PR, siehe `docs/pruefung.md`): die blockierenden Befunde des neuesten Berichts beheben, prüfen, pushen. Im PR kurz antworten, was geändert wurde. Hält die Routine einen Befund für falsch, behebt sie ihn nicht, sondern begründet das im PR; dann entscheidet Lucas. `wichtig` und `Hinweis` nur, wenn sie im selben Zug ohne Risiko mitgehen. Nach dem Push prüft der Prüfer von selbst neu, sobald die CI grün ist.
+
+Nicht gepflegt werden PRs mit dem Label `needs-human` (Rundenlimit des Prüfers erreicht) und PRs, deren Check `pruefung` nur auf die Freigabe von Lucas wartet (Titel „wartet auf Lucas“), außer Lucas hat seitdem kommentiert.
 
 Dazu verwaiste Arbeit: Ein Ticket mit „Für Claude“ steht auf „In Progress“, ein Branch `claude/tcm-<n>-…` ist gepusht, aber es gibt keinen PR dazu, und der letzte Commit ist älter als zwei Stunden. Dann ist der bauende Lauf vor dem PR stehengeblieben. Den Branch auschecken, mit `main` abgleichen, `pnpm verify:ci` laufen lassen und den PR nach Schritt 4.6 bis 4.8 öffnen. Das zählt als Pflege, nicht als neues Ticket.
 
@@ -90,6 +93,7 @@ Nicht raten und nichts umgehen.
 - Mehr als ein neues Ticket je Lauf bearbeiten.
 - PRs oder Tickets anfassen, die nicht von der Routine sind, außer neue Tickets für Nebenbefunde anzulegen.
 - Tickets ohne „Für Claude“ bearbeiten oder „Für Claude“ selbst vergeben.
+- Einen Kommentar `/freigabe …` schreiben, das Label `needs-human` entfernen oder einen Bericht des Prüfers bearbeiten. Die Freigabe gibt nur Lucas.
 
 ## Bericht
 
