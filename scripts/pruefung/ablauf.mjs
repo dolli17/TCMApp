@@ -194,8 +194,9 @@ export function ticketNummern(titel, text) {
  * Kommentare in zeitlicher Reihenfolge. Was davon Anforderung ist, steht an
  * jedem Kommentar:
  *  - „Routine: …“ ist ein Bericht der Routine, keine Anforderung.
- *  - Ein anderes Konto als das von Lucas (isMe: der Inhaber des Schlüssels)
- *    ist Eingabe, keine Anforderung.
+ *  - Nur das Konto von Lucas (isMe: der Inhaber des Schlüssels) stellt
+ *    Anforderungen. Andere Konten und Kommentare ohne Konto (Integrationen
+ *    wie Slack oder GitHub) sind Eingabe, keine Anforderung.
  *  - Ein bearbeiteter Kommentar ist keine Anforderung: Die Routine schreibt
  *    unter Lucas' Konto und könnte einen Kommentar passend umschreiben.
  */
@@ -213,7 +214,7 @@ export function ticketText(issue) {
     for (const k of kommentare) {
       const art = /^\s*Routine:/.test(k.body ?? "")
         ? "Bericht der Routine, keine Anforderung"
-        : k.user && k.user.isMe === false
+        : k.user?.isMe !== true
           ? "anderes Konto, keine Anforderung"
           : k.editedAt
             ? "nachträglich bearbeitet, keine Anforderung"

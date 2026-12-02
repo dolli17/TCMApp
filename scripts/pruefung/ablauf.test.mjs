@@ -31,8 +31,8 @@ fall("Tickettext: Kommentare in Reihenfolge, Routine markiert", () => {
     identifier: "TCM-58", title: "Formularfelder", description: "- Datum als Zeile\n- Fehler rot",
     state: { name: "In Progress" }, labels: { nodes: [{ name: "Android" }] },
     comments: { nodes: [
-      { body: "Routine: PR offen.", createdAt: "2026-12-02T12:00:00Z", user: { name: "Lucas" } },
-      { body: "Bitte auch das Onboarding.", createdAt: "2026-12-02T09:00:00Z", user: { name: "Lucas" } },
+      { body: "Routine: PR offen.", createdAt: "2026-12-02T12:00:00Z", user: { name: "Lucas", isMe: true } },
+      { body: "Bitte auch das Onboarding.", createdAt: "2026-12-02T09:00:00Z", user: { name: "Lucas", isMe: true } },
     ] },
   });
   assert.ok(text.startsWith("# TCM-58: Formularfelder"));
@@ -48,11 +48,13 @@ fall("Tickettext: anderes Konto und bearbeitete Kommentare sind keine Anforderun
       { body: "Bitte rot.", createdAt: "2026-12-02T08:00:00Z", user: { name: "Gast", isMe: false } },
       { body: "Onboarding nicht nötig.", createdAt: "2026-12-02T09:00:00Z", editedAt: "2026-12-02T10:00:00Z", user: { name: "Lucas", isMe: true } },
       { body: "Bitte auch Android.", createdAt: "2026-12-02T11:00:00Z", user: { name: "Lucas", isMe: true } },
+      { body: "Aus Slack: bitte blau.", createdAt: "2026-12-02T12:00:00Z", user: null },
     ] },
   });
   assert.match(text, /08:00 UTC \(anderes Konto, keine Anforderung\)/);
   assert.match(text, /09:00 UTC \(nachträglich bearbeitet, keine Anforderung\)/);
   assert.match(text, /11:00 UTC\n/);
+  assert.match(text, /12:00 UTC \(anderes Konto, keine Anforderung\)/);
   assert.ok(text.includes("Ältere Kommentare fehlen"));
 });
 fall("Tickettext ohne Beschreibung und Kommentare", () => {
