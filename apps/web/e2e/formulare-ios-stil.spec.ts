@@ -148,6 +148,25 @@ test.describe("Formularfelder im iOS-Stil (TCM-54)", () => {
       await istKapsel(von, "01.11.2026");
       await page.getByLabel("Bis").fill("2026-11-30");
       await istKapsel(page.locator("label", { hasText: "Bis" }).locator(".kapsel-feld"), "30.11.2026");
+
+      // Zurücksetzen leert Feld und Kapsel, auch ohne neues Laden der Seite.
+      await page.getByRole("link", { name: "Zurücksetzen" }).click();
+      await page.waitForURL((u) => !u.search.includes("von="));
+      await istKapsel(page.locator("label", { hasText: "Von" }).locator(".kapsel-feld"), "Datum wählen");
+      await expect(page.getByRole("textbox", { name: "Von" })).toHaveValue("");
+    });
+
+    test("Suche: graue Fläche ohne Rand, das Feld darin ohne eigenen Abstand", async ({ page }) => {
+      await anmelden(page, NUTZER.admin);
+      await page.goto("/admin/mitglieder");
+      await hell(page);
+
+      const suche = page.locator("main .suchfeld").first();
+      await expect(suche).toHaveCSS("border-top-width", "0px");
+      await expect(suche).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+      const feld = suche.locator("input");
+      await expect(feld).toHaveCSS("padding-left", "0px");
+      await expect(feld).toHaveCSS("border-top-width", "0px");
     });
 
     test("Buchungsregeln: Uhrzeit als Kapsel, Feld rechts ohne Rand", async ({ page }) => {

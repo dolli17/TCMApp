@@ -144,7 +144,7 @@ export default async function ProtokollSeite({
         unterzeile="Wer in der Verwaltung was getan hat. Eigene Buchungen und Käufe der Mitglieder stehen nicht darin, Läufe als ein Eintrag."
       />
 
-      <form className="formraster eng protokoll-filter" aria-label="Protokoll filtern">
+      <form key={`${bereich ?? ""}|${person ?? ""}|${von ?? ""}|${bis ?? ""}`} className="formraster eng protokoll-filter" aria-label="Protokoll filtern">
         <label>
           <span>Bereich</span>
           <select name="bereich" defaultValue={bereich ?? ""}>

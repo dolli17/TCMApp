@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ChangeEvent, type InputHTMLAttributes, type MouseEvent, type Ref } from "react";
+import { useEffect, useRef, useState, type ChangeEvent, type InputHTMLAttributes, type MouseEvent, type Ref } from "react";
 
 type Art = "date" | "time" | "datetime-local" | "month";
 
@@ -61,11 +61,33 @@ export function deutscherWert(art: Art, wert: string): string | null {
  * Gesteuert (value) und ungesteuert (defaultValue) gehen beide; die Props
  * gehen unverändert an das native Feld, auch className und name.
  */
-export function KapselFeld({ type, value, defaultValue, onChange, onClick, ...rest }: Props) {
+export function KapselFeld({ type, value, defaultValue, onChange, onClick, ref, ...rest }: Props) {
   const gesteuert = value !== undefined;
   const [eigen, setEigen] = useState(defaultValue === undefined ? "" : String(defaultValue));
   const wert = gesteuert ? String(value ?? "") : eigen;
   const text = deutscherWert(type, wert);
+  const feld = useRef<HTMLInputElement | null>(null);
+
+  // Ungesteuert ändert sich das native Feld auch ohne change-Ereignis: React
+  // setzt ein Formular mit action nach dem Absenden zurück, und bei einer
+  // Navigation auf dieselbe Seite („Zurücksetzen“ im Protokoll) ändert sich
+  // nur defaultValue. Die Kapsel liest den Wert dann neu aus dem Feld.
+  useEffect(() => {
+    const f = feld.current;
+    if (gesteuert || !f) return;
+    setEigen(f.value);
+    const formular = f.form;
+    if (!formular) return;
+    const zurueckgesetzt = () => setTimeout(() => setEigen(f.value), 0);
+    formular.addEventListener("reset", zurueckgesetzt);
+    return () => formular.removeEventListener("reset", zurueckgesetzt);
+  }, [gesteuert, defaultValue]);
+
+  function setzeRef(el: HTMLInputElement | null) {
+    feld.current = el;
+    if (typeof ref === "function") ref(el);
+    else if (ref) (ref as { current: HTMLInputElement | null }).current = el;
+  }
 
   function geaendert(e: ChangeEvent<HTMLInputElement>) {
     if (!gesteuert) setEigen(e.target.value);
@@ -90,6 +112,7 @@ export function KapselFeld({ type, value, defaultValue, onChange, onClick, ...re
     <span className="kapsel-feld" data-wert={text ?? LEER[type]} data-leer={text ? undefined : ""}>
       <input
         {...rest}
+        ref={setzeRef}
         type={type}
         {...(gesteuert ? { value } : { defaultValue })}
         onChange={geaendert}

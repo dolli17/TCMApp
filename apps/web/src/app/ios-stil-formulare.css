@@ -51,11 +51,11 @@ body :is(input, select, textarea)[aria-invalid="true"]:focus {
 /* Keine 52er-Pille mehr: 44 hoch, Radius 10, schmaler Rand in rahmen
    (Kontrast 3:1 zum Grund). Der Kiosk und die öffentlichen Seiten behalten
    ihre Felder bis TCM-56. */
-:is(input:not([type="checkbox"], [type="radio"], [type="file"], [type="range"], [type="hidden"]), select, textarea):not(:is(.auth, .kiosk) *) {
+:is(input:where(:not([type="checkbox"], [type="radio"], [type="file"], [type="range"], [type="hidden"])), select, textarea):not(:where(.auth, .kiosk) *) {
   border-width: 1px; border-radius: 10px; padding: 10px 14px; font-size: var(--font-size-rolle-zeile);
 }
 :where(input:not([type="checkbox"], [type="radio"], [type="file"], [type="range"]), select):not(:is(.auth, .kiosk) *) { min-height: var(--size-zeile); }
-textarea:not(:is(.auth, .kiosk) *) { border-radius: 10px; }
+textarea:not(:where(.auth, .kiosk) *) { border-radius: 10px; }
 
 /* Auswahl: ⌃⌄ statt des Pfeils nach unten (Picker .menu). */
 select:not(:is(.auth, .kiosk) *, [multiple]) {
@@ -81,7 +81,8 @@ select:not(:is(.auth, .kiosk) *, [multiple]) {
   font-family: var(--font-system); font-size: var(--font-size-rolle-zeile); font-weight: 400; font-variant-numeric: tabular-nums;
   white-space: nowrap; cursor: pointer;
 }
-.kapsel-feld::before { content: attr(data-wert); }
+/* Ohne Alternativtext: vorgelesen wird der Wert des nativen Felds, nicht die Kapsel. */
+.kapsel-feld::before { content: attr(data-wert); content: attr(data-wert) / ""; }
 .kapsel-feld[data-leer] { color: var(--muted); }
 body .kapsel-feld > input {
   position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; margin: 0; padding: 0;
@@ -96,41 +97,28 @@ label > .kapsel-feld { display: flex; width: max-content; }
 /* --- 4 Ja/Nein: Schalter rechts in der Zeile ------------------------------- */
 /* .schalter (Text mit Häkchen davor) wird zur Zeile: Text links, Schalter
    rechts, wie .schalter-zeile. Das Häkchen sieht aus wie .schalter-feld. */
-label.schalter:has(> input[type="checkbox"]) {
+label.schalter:has(> input[type="checkbox"]):not(.auth *) {
   flex-direction: row-reverse; justify-content: space-between; align-items: center;
   gap: 16px; min-height: var(--size-zeile); margin-top: 0;
 }
-label.schalter > input[type="checkbox"]:not(.schalter-feld) {
+label.schalter:not(.auth *) > input[type="checkbox"]:not(.schalter-feld) {
   appearance: none; -webkit-appearance: none; position: relative; flex: 0 0 auto;
   width: 52px; height: 32px; margin: 0; padding: 0; border: 0; border-radius: 16px; cursor: pointer;
   background: var(--surf-3); box-shadow: inset 0 0 0 1.5px var(--line-2);
 }
-label.schalter > input[type="checkbox"]:not(.schalter-feld)::after {
+label.schalter:not(.auth *) > input[type="checkbox"]:not(.schalter-feld)::after {
   content: ""; position: absolute; top: 3px; left: 3px; width: 26px; height: 26px;
   border-radius: 13px; background: var(--on-brand); box-shadow: 0 2px 6px rgba(0,0,0,.3);
   transition: left .15s ease;
 }
-label.schalter > input[type="checkbox"]:not(.schalter-feld):checked { background: var(--blue); box-shadow: none; }
-label.schalter > input[type="checkbox"]:not(.schalter-feld):checked::after { left: 23px; }
-label.schalter > input[type="checkbox"]:not(.schalter-feld):focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
-label.schalter > input[type="checkbox"]:not(.schalter-feld):disabled { opacity: .5; cursor: not-allowed; }
-label.schalter > span { flex: 1 1 auto; min-width: 0; font-weight: 400; font-size: var(--font-size-rolle-zeile); }
-label.schalter > span small { font-size: var(--font-size-rolle-nebentext-klein); color: var(--muted); }
+label.schalter:not(.auth *) > input[type="checkbox"]:not(.schalter-feld):checked { background: var(--blue); box-shadow: none; }
+label.schalter:not(.auth *) > input[type="checkbox"]:not(.schalter-feld):checked::after { left: 23px; }
+label.schalter:not(.auth *) > input[type="checkbox"]:not(.schalter-feld):focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+label.schalter:not(.auth *) > input[type="checkbox"]:not(.schalter-feld):disabled { opacity: .5; cursor: not-allowed; }
+label.schalter:not(.auth *) > span { flex: 1 1 auto; min-width: 0; font-weight: 400; font-size: var(--font-size-rolle-zeile); }
+label.schalter:not(.auth *) > span small { font-size: var(--font-size-rolle-nebentext-klein); color: var(--muted); }
 .schalter-zeile .text b { font-family: var(--font-system); font-size: var(--font-size-rolle-zeile); font-weight: 400; }
 .schalter-zeile .text small { font-size: var(--font-size-rolle-nebentext-klein); color: var(--muted); }
-
-/* Einfachauswahl (label.wahl mit Radio): blauer Haken statt Kreis. */
-label.wahl > input[type="radio"] {
-  appearance: none; -webkit-appearance: none; flex: 0 0 auto; width: 18px; height: 18px;
-  margin: 0; padding: 0; border: 0; border-radius: 4px; background: transparent; cursor: pointer;
-  box-shadow: none;
-}
-label.wahl > input[type="radio"]:checked {
-  background: var(--blue-ink);
-  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3.5 9.5 3.5 3.5 7.5-8'/%3E%3C/svg%3E") center / contain no-repeat;
-  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3.5 9.5 3.5 3.5 7.5-8'/%3E%3C/svg%3E") center / contain no-repeat;
-}
-label.wahl:has(> input[type="radio"]:focus-visible) { outline: 2px solid var(--blue); outline-offset: 2px; }
 
 /* --- 5 Suche: graue Fläche ohne Rand --------------------------------------- */
 .suchfeld:not(.auth *) {
