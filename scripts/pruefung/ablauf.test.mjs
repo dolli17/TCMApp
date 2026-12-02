@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import process from "node:process";
 import {
-  abschluss, findeFreigabe, kennung, leseRunden, leseUrteil, ohneGeheimnisse, plane, zaehleBlockierend,
+  abschluss, findeFreigabe, kennung, leseRunden, leseUrteil, mitWiederholung, ohneGeheimnisse, plane, zaehleBlockierend,
 } from "./ablauf.mjs";
 
 const SHA = "0123456789abcdef0123456789abcdef01234567";
@@ -13,6 +13,8 @@ const A3 = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
 const APP = "tcm-pruefer";
 let n = 0;
 const fall = (_name, f) => { f(); n++; };
+const faelle = [];
+const spaeter = (_name, f) => faelle.push(f);
 
 // --- Freigabe ---------------------------------------------------------------
 const T = "2026-12-02T10:00:00Z";
@@ -104,5 +106,25 @@ fall("Token-Muster werden entfernt", () => {
 });
 fall("private Schlüssel werden entfernt", () =>
   assert.equal(ohneGeheimnisse("-----BEGIN RSA PRIVATE KEY-----\nabc\n-----END RSA PRIVATE KEY-----"), "[entfernt]"));
+
+// --- Netzfehler (erster echter Lauf, 02.12.2026: "fetch failed" nach dem Prüfer) ---
+const netzfehler = () => Object.assign(new TypeError("fetch failed"), { cause: { code: "UND_ERR_SOCKET" } });
+spaeter("Netzfehler wird wiederholt", async () => {
+  let versuche = 0;
+  const r = await mitWiederholung(async () => { if (++versuche < 3) throw netzfehler(); return "ok"; }, { warte: 0 });
+  assert.equal(r, "ok");
+  assert.equal(versuche, 3);
+});
+spaeter("nach drei Versuchen gibt es auf, mit Ursache in der Meldung", async () => {
+  let versuche = 0;
+  await assert.rejects(mitWiederholung(async () => { versuche++; throw netzfehler(); }, { warte: 0 }), /fetch failed.*UND_ERR_SOCKET/);
+  assert.equal(versuche, 3);
+});
+spaeter("andere Fehler (HTTP 4xx) werden nicht wiederholt", async () => {
+  let versuche = 0;
+  await assert.rejects(mitWiederholung(async () => { versuche++; throw new Error("HTTP 422"); }, { warte: 0 }), /422/);
+  assert.equal(versuche, 1);
+});
+for (const f of faelle) { await f(); n++; }
 
 process.stdout.write(`${n} Fälle bestanden\n`);
