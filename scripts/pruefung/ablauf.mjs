@@ -175,3 +175,52 @@ export async function mitWiederholung(anfrage, { versuche = 3, warte = 1000 } = 
     }
   }
 }
+
+// --- Ticket in Linear ----------------------------------------------------------
+
+/**
+ * Welche Tickets der PR erledigt oder fortsetzt: „Fixes TCM-12“, „Part of
+ * TCM-12“ (auch Closes, Resolves) in der Beschreibung; steht dort keins, eine
+ * Nummer im Titel. Höchstens drei, ohne Doppelte.
+ */
+export function ticketNummern(titel, text) {
+  const nummern = [...String(text ?? "").matchAll(/\b(?:fixes|closes|resolves|part\s+of)\s+(TCM-\d+)\b/gi)].map((m) => m[1]);
+  const quelle = nummern.length > 0 ? nummern : [...String(titel ?? "").matchAll(/\bTCM-\d+\b/gi)].map((m) => m[0]);
+  return [...new Set(quelle.map((n) => n.toUpperCase()))].slice(0, 3);
+}
+
+/**
+ * Ein Ticket als Text für den Prüfer: Titel, Stand, Labels, Beschreibung und
+ * Kommentare in zeitlicher Reihenfolge. Was davon Anforderung ist, steht an
+ * jedem Kommentar:
+ *  - „Routine: …“ ist ein Bericht der Routine, keine Anforderung.
+ *  - Nur das Konto von Lucas (isMe: der Inhaber des Schlüssels) stellt
+ *    Anforderungen. Andere Konten und Kommentare ohne Konto (Integrationen
+ *    wie Slack oder GitHub) sind Eingabe, keine Anforderung.
+ *  - Ein bearbeiteter Kommentar ist keine Anforderung: Die Routine schreibt
+ *    unter Lucas' Konto und könnte einen Kommentar passend umschreiben.
+ */
+export function ticketText(issue) {
+  const kommentare = [...(issue.comments?.nodes ?? [])].sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));
+  const teile = [
+    `# ${issue.identifier}: ${issue.title}`,
+    `Stand: ${issue.state?.name ?? "?"} · Labels: ${(issue.labels?.nodes ?? []).map((l) => l.name).join(", ") || "keine"}`,
+    "## Beschreibung",
+    issue.description?.trim() || "(keine Beschreibung)",
+  ];
+  if (kommentare.length > 0) {
+    teile.push("## Kommentare");
+    if (issue.comments?.pageInfo?.hasPreviousPage) teile.push("(Ältere Kommentare fehlen; hier stehen die letzten 50.)");
+    for (const k of kommentare) {
+      const art = /^\s*Routine:/.test(k.body ?? "")
+        ? "Bericht der Routine, keine Anforderung"
+        : k.user?.isMe !== true
+          ? "anderes Konto, keine Anforderung"
+          : k.editedAt
+            ? "nachträglich bearbeitet, keine Anforderung"
+            : "";
+      teile.push(`### ${k.user?.name ?? "?"}, ${String(k.createdAt).slice(0, 16).replace("T", " ")} UTC${art ? ` (${art})` : ""}\n\n${(k.body ?? "").trim()}`);
+    }
+  }
+  return `${teile.join("\n\n")}\n`;
+}
