@@ -1,0 +1,188 @@
+/* ===========================================================================
+   Reste im iOS-Stil (TCM-57)
+
+   Vorgabe: docs/design/ios-stil.md, Abschnitte 1 und 2. Lädt als letzte
+   Datei und zieht nach, was die Tickets davor offen gelassen haben:
+   - Abschnittsköpfe in normaler Schreibung statt Versalien (02.12.2026)
+   - Blätter: Kopf wie in iOS, Inhalt in Gruppen
+   - Rückmeldung (Toast) als Kapsel auf surf
+   - Hinweis im Formular als Zeile mit Symbol
+   - Segment-Schalter als Kapsel
+   - <details>, Nutzerkarte in der Seitenleiste, Rückweg-Link
+   =========================================================================== */
+
+/* --- Abschnittsköpfe: .footnote, muted, normale Schreibung ------------------ */
+/* Alles, was als Kopf über einer Gruppe oder als Feldname steht. Datums-
+   kacheln (Monatsband) und Wochentage der Datumsleiste sind keine Köpfe
+   und bleiben, wie sie sind. */
+.kicker,
+.sectionlabel h2,
+.gruppenkopf h2,
+.gruppen-kopf,
+.event-monat-titel,
+.nachrichtengruppe > .kicker,
+.seitenleiste .menue-abschnitt,
+:is(fieldset.segmente, fieldset.suchfilter, .chipwahl, .art-wahl-veranstaltung) legend,
+.chipwahl .legende-text,
+.mitspieler .feldname,
+.eckdaten dt,
+dl.angaben.mandat dt,
+.kennzahl .label,
+.eintragen-leiste small,
+table.liste th,
+.kiosk-eintragen .zusammen span {
+  font-family: var(--font-system);
+  font-size: var(--font-size-rolle-abschnittskopf);
+  font-weight: var(--font-weight-rolle-abschnittskopf);
+  letter-spacing: normal; text-transform: none; color: var(--muted);
+}
+/* Der Kopf über einer Gruppe steht eingerückt wie die Zeilen darunter. */
+.event-monat-titel,
+.nachrichtengruppe > .kicker { padding: 0 var(--space-gruppen-rand); margin-left: 0; margin-right: 0; }
+/* Hervorgehobene Köpfe (nächster Schritt, dringendste Aufgabe) bleiben
+   halbfett in ihrer Farbe, nur ohne Versalien. */
+.verwaltung :is(.aufgabe-gross, .naechster-schritt) .kicker { font-weight: 600; }
+.verwaltung .aufgabe-gross .kicker { color: var(--blue-ink); }
+.seitenleiste .menue-abschnitt { font-weight: 600; }
+@media (min-width: 768px) {
+  .seitenleiste .menue-abschnitt { margin: 22px var(--space-gruppen-rand) 6px; }
+}
+
+/* TCM-53: Die Unterzeile unter dem Kopf steht auf derselben Flucht wie er. */
+:is(.liste-abschnitt, section, div) > .gruppenkopf + .unterzeile {
+  margin: 4px 0 10px; padding: 0 var(--space-gruppen-rand);
+  font-size: var(--font-size-rolle-nebentext-klein);
+}
+.verwaltung .gruppenkopf:has(+ .unterzeile) { margin-bottom: 0; }
+
+/* --- Blätter --------------------------------------------------------------- */
+/* Kopf: Abbrechen links, Titel klein in der Mitte (ios-stil.css). Ein
+   Knopf rechts (etwa „Alle als gelesen“) sitzt rechtsbündig. */
+.blatt .blatt-kopf .blatt-rechts { justify-self: end; font-weight: 600; text-align: right; }
+.blatt .blatt-kopf h2 { overflow-wrap: anywhere; }
+.blatt.nachrichten .fenster-kopf.blatt-kopf h2 { font-size: var(--font-size-rolle-wichtige-zeile); }
+.blatt .blatt-einleitung { margin: -8px 0 16px; padding: 0 var(--space-gruppen-rand); }
+
+/* Inhalt in Gruppen statt frei auf dem Grund: Formularzeilen, Mitspieler,
+   der Schalter „Mitspieler gesucht“ und die Info zur Sperre stehen auf surf
+   mit dem Radius der Gruppe.
+   Segmente bleiben wie in iOS eine eigene Zeile ohne Gruppe. */
+.blatt .fenster-inhalt > .formraster,
+.blatt .fenster-inhalt > .blatt-info,
+.blatt .fenster-inhalt > .mitspieler,
+.blatt .fenster-inhalt > .gesucht-karte {
+  background: var(--surf); border-radius: var(--radius-gruppe);
+}
+.blatt .fenster-inhalt > .mitspieler { padding: 12px var(--space-gruppen-rand); }
+.blatt .fenster-inhalt > .mitspieler .suche input { background: var(--surf-2); border-color: transparent; }
+.blatt .fenster-inhalt > .gesucht-karte { padding: 11px var(--space-gruppen-rand); border: 0; }
+.blatt .fenster-inhalt > .blatt-info {
+  display: flex; align-items: center; gap: 12px; margin: 0;
+  min-height: var(--size-zeile); padding: 10px var(--space-gruppen-rand);
+}
+.blatt .fenster-inhalt > .formraster { overflow: hidden; }
+
+/* --- Rückmeldung (Toast) --------------------------------------------------- */
+/* Kapsel unten über dem Inhalt: surf mit Schatten, Symbol und Text farbig,
+   keine volle Farbfläche, kein ✕ (Gruppenliste.swift, bestaetigung). */
+.hinweis.toast,
+.hinweis.toast.erfolg,
+.hinweis.toast.fehler {
+  width: auto; max-width: min(440px, 100%);
+  display: inline-flex; align-items: center; gap: 8px;
+  min-height: 44px; padding: 10px 18px;
+  border: 0; border-radius: 999px; background: var(--surf);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, .14), 0 0 0 .5px rgba(0, 0, 0, .06);
+  font-family: var(--font-system); font-size: var(--font-size-rolle-nebentext); font-weight: 600;
+  cursor: default;
+}
+.hinweis.toast.erfolg { color: var(--green-ink); }
+.hinweis.toast.fehler { color: var(--red-ink); }
+.hinweis.toast .toast-symbol { flex: 0 0 auto; width: 20px; height: 20px; }
+.hinweis.toast > span { flex: 1 1 auto; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="hell"]) .hinweis.toast { background: var(--surf-2); box-shadow: 0 4px 18px rgba(0, 0, 0, .5); }
+}
+:root[data-theme="dunkel"] .hinweis.toast { background: var(--surf-2); box-shadow: 0 4px 18px rgba(0, 0, 0, .5); }
+
+/* --- Hinweis im Formular: Zeile mit Symbol in der Gruppe ------------------- */
+/* FormMeldung / AnmeldeHinweis: Warnsymbol bzw. Haken, Text in derselben
+   Farbe, Grund surf, Radius der Gruppe. Der neutrale Hinweis ist eine
+   Zeile in ink-2 ohne Symbol. Ausgenommen: die große Bestätigung am Kiosk,
+   die kleine Marke in einer Zeile (.zeilen-meldung) und der Hinweis auf
+   fehlende Bankangaben (.hinweis.gold, U50), der blau hervorgehoben bleibt. */
+.hinweis:not(.toast, .kiosk-fertig, .gold, .zeilen-meldung *) {
+  display: flex; align-items: flex-start; gap: 10px;
+  min-height: var(--size-zeile); padding: 11px var(--space-gruppen-rand);
+  border: 0; border-radius: var(--radius-gruppe);
+  background: var(--surf); color: var(--ink-2);
+  font-family: var(--font-system); font-size: var(--font-size-rolle-nebentext); line-height: 1.4;
+}
+.hinweis:is(.fehler, .erfolg):not(.toast, .kiosk-fertig, .zeilen-meldung *) { background: var(--surf); }
+.hinweis.fehler:not(.toast, .kiosk-fertig, .zeilen-meldung *) { color: var(--red-ink); }
+.hinweis.erfolg:not(.toast, .kiosk-fertig, .zeilen-meldung *) { color: var(--green-ink); }
+.hinweis:is(.fehler, .erfolg):not(.toast, .kiosk-fertig, .zeilen-meldung *)::before {
+  content: ""; flex: 0 0 auto; width: 18px; height: 18px; margin-top: 1px;
+  background: currentColor;
+  -webkit-mask: var(--hinweis-symbol) center / contain no-repeat;
+  mask: var(--hinweis-symbol) center / contain no-repeat;
+}
+.hinweis.fehler:not(.toast, .kiosk-fertig, .zeilen-meldung *) {
+  --hinweis-symbol: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M12 2.5 1.5 21h21zM11 9h2v6h-2zm0 8h2v2h-2z'/%3E%3C/svg%3E");
+}
+.hinweis.erfolg:not(.toast, .kiosk-fertig, .zeilen-meldung *) {
+  --hinweis-symbol: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm-1.3 14.2-4.4-4.4 1.4-1.4 3 3 5.9-6 1.4 1.4z'/%3E%3C/svg%3E");
+}
+/* --- Segment-Schalter als Kapsel (iOS-Foto) ------------------------------- */
+.segtoggle { border-radius: 999px; }
+.segtoggle :is(button, a) { border-radius: 999px; }
+
+/* --- <details>: Chevron statt Browser-▶ ------------------------------------ */
+details > summary { list-style: none; display: flex; align-items: center; gap: 6px; cursor: pointer; }
+details > summary::-webkit-details-marker { display: none; }
+details > summary::after {
+  content: ""; flex: 0 0 auto; width: 8px; height: 8px; margin-left: 2px;
+  border-right: 2px solid currentColor; border-bottom: 2px solid currentColor;
+  transform: translateY(-2px) rotate(45deg); transition: transform .15s ease;
+}
+details[open] > summary::after { transform: translateY(2px) rotate(-135deg); }
+@media (prefers-reduced-motion: reduce) { details > summary::after { transition: none; } }
+details > summary { min-height: var(--size-zeile); color: var(--blue-ink); font-family: var(--font-system); }
+
+/* --- Nutzerkarte in der Seitenleiste: eine Gruppe mit zwei Zeilen ---------- */
+@media (min-width: 768px) {
+  .nutzerkarte { gap: 0; padding: 0; }
+  .nutzerkarte > :is(.avatar, .wer) { margin-top: 10px; margin-bottom: 10px; }
+  .nutzerkarte > .avatar { margin-left: var(--space-gruppen-rand); }
+  .nutzerkarte .avatar { width: 38px; height: 38px; border-radius: 19px; margin-right: 12px; }
+  .nutzerkarte .wer { margin-right: var(--space-gruppen-rand); }
+  .nutzerkarte .name {
+    font-family: var(--font-system); font-size: var(--font-size-rolle-zeile);
+    font-weight: var(--font-weight-rolle-wichtige-zeile);
+  }
+  .nutzerkarte .rolle { font-size: var(--font-size-rolle-nebentext-klein); color: var(--muted); }
+  /* Abmelden: Zeile mit rotem Text (Gefahr als Zeile, Abschnitt 2). */
+  .nutzerkarte .abmelden {
+    min-height: var(--size-zeile); margin: 0; padding: 0 var(--space-gruppen-rand);
+    border-top: 1px solid var(--line-2);
+    border-radius: 0 0 var(--radius-gruppe) var(--radius-gruppe);
+    font-family: var(--font-system); font-size: var(--font-size-rolle-zeile); font-weight: 400;
+    color: var(--red-ink);
+  }
+  .nutzerkarte .abmelden:hover { background: color-mix(in srgb, var(--ink) 4%, transparent); }
+  .nutzerkarte .abmelden svg { color: var(--red-ink); }
+}
+
+/* --- Rückweg-Link: blue-ink, volle Zeilenhöhe, Systemschrift --------------- */
+/* Wie in Verwaltung und Konto, jetzt überall (Mitglied, Veranstaltung,
+   Lastschriftlauf). Nur Links: .zuletzt li.zurueck ist eine stornierte Zeile. */
+a.zurueck {
+  display: inline-flex; align-items: center; min-height: var(--size-zeile);
+  font-family: var(--font-system); font-size: var(--font-size-rolle-zeile); font-weight: 400;
+  color: var(--blue-ink); text-decoration: none;
+}
+a.zurueck:hover { color: var(--blue-ink); text-decoration: underline; }
+/* Spezifischere alte Regeln (globals.css) ziehen hier nach. */
+.mitglied-detail > .kopfleiste a.zurueck {
+  font-family: var(--font-system); font-size: var(--font-size-rolle-zeile); font-weight: 400;
+}

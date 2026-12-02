@@ -9,6 +9,8 @@ import "./ios-stil-verwaltung.css";
 import "./ios-stil-formulare.css";
 // Knöpfe und Rückfragen im iOS-Stil, nach allen anderen (TCM-55)
 import "./ios-stil-knoepfe.css";
+// Blätter, Meldungen, Abschnittsköpfe und Reste, als letzte (TCM-57)
+import "./ios-stil-reste.css";
 import type { Metadata, Viewport } from "next";
 import { headers } from "next/headers";
 import Image from "next/image";

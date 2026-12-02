@@ -199,7 +199,7 @@ test.describe("Kiosk im iOS-Stil (TCM-45)", () => {
     const summe = spalte.locator(".zusammen b");
     await expect(summe).toHaveCSS("font-size", "34px");
     await expect(summe).toHaveCSS("font-variant-numeric", "tabular-nums");
-    await expect(spalte.locator(".zusammen span")).toHaveCSS("text-transform", "uppercase");
+    await expect(spalte.locator(".zusammen span")).toHaveCSS("text-transform", "none");
 
     const los = page.getByRole("button", { name: /^Für .+ eintragen$/ });
     await expect(los).toBeEnabled();

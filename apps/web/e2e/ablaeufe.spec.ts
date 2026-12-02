@@ -40,6 +40,7 @@ import { FREMDE_BUCHUNG } from "./testbestand-zuruecksetzen";
  *   Tag +3  Platz 1 11:30  :30 buchen und stornieren
  *           Platz 6 11:00  Realtime
  *           Platz 7 14:00  Bestätigung unten am Telefon (darstellung.spec.ts)
+ *           Platz 8 14:00  Rückmeldung als Kapsel (reste-ios-stil.spec.ts)
  *   Tag +4  Platz 1 11:00  Mitspieler austauschen
  *           Platz 5 11:00  Sperrung fragt vor dem Verdrängen (sperrt den Tag)
  *   Tag +5  Platz 2 11:30  angebrochene Stunden (11:30 und 12:30)

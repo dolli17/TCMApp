@@ -111,26 +111,22 @@ export function Benachrichtigungen({ ungelesen, label }: { ungelesen: number; la
           aria-label="Benachrichtigungen"
         >
           <div className="griff" aria-hidden="true" />
-          <div className="fenster-kopf">
-            <div>
+          {/* Kopf wie Glocke.swift (TCM-57): Schließen links (hier wird nichts
+              bearbeitet), Titel klein in der Mitte, „Alle als gelesen“ rechts. */}
+          <div className="fenster-kopf blatt-kopf">
+            <button type="button" className="blatt-abbrechen" onClick={() => dialog.current?.close()}>
+              Schließen
+            </button>
+            <div className="blatt-kopf-titel">
               <h2>Benachrichtigungen</h2>
-              <p>Was sich für dich geändert hat</p>
             </div>
-            {!alleGesehen && liste?.some((n) => n.read_at === null) && (
-              <button type="button" className="textknopf" onClick={alleGelesen}>
+            {!alleGesehen && liste?.some((n) => n.read_at === null) ? (
+              <button type="button" className="blatt-abbrechen blatt-rechts" onClick={alleGelesen}>
                 Alle als gelesen
               </button>
+            ) : (
+              <span aria-hidden="true" />
             )}
-            <button
-              type="button"
-              className="fenster-zu"
-              onClick={() => dialog.current?.close()}
-              aria-label="Schließen"
-            >
-              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
-              </svg>
-            </button>
           </div>
 
           <div className="fenster-inhalt">
