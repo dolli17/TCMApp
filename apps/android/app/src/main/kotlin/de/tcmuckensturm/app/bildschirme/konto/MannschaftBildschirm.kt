@@ -36,7 +36,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -70,6 +69,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
+import de.tcmuckensturm.app.bildschirme.SuchFeld
 import de.tcmuckensturm.app.bildschirme.DeinMarker
 import de.tcmuckensturm.app.bildschirme.Fehlerzeile
 import de.tcmuckensturm.app.bildschirme.Hauptknopf
@@ -582,7 +582,7 @@ fun SpielerSucheInhalt(
     ) {
         BlattKopf(MannschaftLogik.HINZUFUEGEN, zu)
         Leise("Die Person bekommt eine Einladung und ist erst nach dem Annehmen im Kader. Einladungen verfallen nach 30 Tagen.")
-        KontoFeld(label = MannschaftLogik.SUCHE_LABEL, wert = suche, aendern = sucheAendern, symbol = Icons.Filled.Search)
+        SuchFeld(MannschaftLogik.SUCHE_LABEL, suche, sucheAendern)
         fehler?.let { Fehlerzeile(it) }
         when {
             liste == null && fehler == null -> Box(Modifier.fillMaxWidth().padding(top = 24.dp), contentAlignment = Alignment.Center) {

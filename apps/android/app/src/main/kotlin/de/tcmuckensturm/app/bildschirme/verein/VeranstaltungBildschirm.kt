@@ -38,7 +38,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -65,7 +64,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -80,6 +78,9 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
+import de.tcmuckensturm.app.bildschirme.Gruppe
+import de.tcmuckensturm.app.bildschirme.GruppenKopf
+import de.tcmuckensturm.app.bildschirme.TextZeile
 import de.tcmuckensturm.app.bildschirme.Fehlerzeile
 import de.tcmuckensturm.app.bildschirme.Fehlerzustand
 import de.tcmuckensturm.app.bildschirme.Hauptknopf
@@ -647,28 +648,10 @@ private fun Formular(
             }
         }
         Column {
-            Kicker("Bemerkung", Modifier.padding(bottom = 8.dp))
-            BasicTextField(
-                value = bemerkung,
-                onValueChange = bemerkungAendern,
-                singleLine = true,
-                textStyle = TcmSchrift.text(Schrift.gewichtNormal, Schrift.normal).copy(color = f.ink),
-                cursorBrush = SolidColor(f.blue),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 52.dp)
-                    .background(f.surf2, RoundedCornerShape(Radius.feld))
-                    .border(1.dp, f.line2, RoundedCornerShape(Radius.feld))
-                    .semantics { contentDescription = "Bemerkung" },
-                decorationBox = { feld ->
-                    Box(Modifier.padding(horizontal = 20.dp, vertical = 14.dp), contentAlignment = Alignment.CenterStart) {
-                        if (bemerkung.isEmpty()) {
-                            Text("z. B. vegetarisch", style = TcmSchrift.text(Schrift.gewichtNormal, Schrift.normal), color = f.muted)
-                        }
-                        feld()
-                    }
-                },
-            )
+            GruppenKopf("Bemerkung")
+            Gruppe(flaeche = f.gruppenGrund) {
+                TextZeile("z. B. vegetarisch", bemerkung, bemerkungAendern, erste = true, bedienName = "Bemerkung")
+            }
         }
     }
 }

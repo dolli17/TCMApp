@@ -38,6 +38,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import de.tcmuckensturm.app.bildschirme.Gruppe
 import de.tcmuckensturm.app.bildschirme.Hauptknopf
 import de.tcmuckensturm.app.bildschirme.Rueckfrage
 import de.tcmuckensturm.app.start.LocalSitzung
@@ -131,21 +132,24 @@ fun PasswortSetzenInhalt(
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
-                AnmeldeFeld(
-                    beschriftung = "Neues Passwort",
-                    zustand = passwort,
-                    inhaltsTyp = ContentType.NewPassword,
-                    passwort = true,
-                )
-                AnmeldeFeld(
-                    beschriftung = "Noch einmal",
-                    bedienName = "Passwort wiederholen",
-                    zustand = wiederholung,
-                    inhaltsTyp = ContentType.NewPassword,
-                    passwort = true,
-                    absenden = ImeAction.Go,
-                    beimAbsenden = speichern,
-                )
+                Gruppe {
+                    AnmeldeFeld(
+                        beschriftung = "Neues Passwort",
+                        zustand = passwort,
+                        inhaltsTyp = ContentType.NewPassword,
+                        passwort = true,
+                        erste = true,
+                    )
+                    AnmeldeFeld(
+                        beschriftung = "Noch einmal",
+                        bedienName = "Passwort wiederholen",
+                        zustand = wiederholung,
+                        inhaltsTyp = ContentType.NewPassword,
+                        passwort = true,
+                        absenden = ImeAction.Go,
+                        beimAbsenden = speichern,
+                    )
+                }
                 if (fehler != null) AnmeldeHinweis(fehler)
                 Hauptknopf(
                     if (laeuft) "Wird gespeichert…" else "Speichern",

@@ -69,13 +69,17 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import de.tcmuckensturm.app.bildschirme.Gruppe
+import de.tcmuckensturm.app.bildschirme.GruppenFuss
+import de.tcmuckensturm.app.bildschirme.GruppenKopf
+import de.tcmuckensturm.app.bildschirme.FeldZeile
+import de.tcmuckensturm.app.bildschirme.TextZeile
 import de.tcmuckensturm.app.bildschirme.Fehlerzeile
 import de.tcmuckensturm.app.bildschirme.Hauptknopf
 import de.tcmuckensturm.app.bildschirme.Hinweis
 import de.tcmuckensturm.app.bildschirme.Kicker
 import de.tcmuckensturm.app.bildschirme.Leise
 import de.tcmuckensturm.app.bildschirme.LeiserKnopf
-import de.tcmuckensturm.app.bildschirme.NebeneinanderOderUntereinander
 import de.tcmuckensturm.app.bildschirme.Rueckfrage
 import de.tcmuckensturm.app.bildschirme.Zweitknopf
 import de.tcmuckensturm.app.bildschirme.anmeldung.AnmeldeFeld
@@ -346,41 +350,27 @@ private fun ColumnScope.Stammdatenformular(
         Leise(erklaerung)
         val m = meldung
         if (m != null && fehlerFeld == null) Hinweis(m.meldung, m.ok)
-        val zeichne: @Composable (Feld, Modifier) -> Unit = { feld, breite ->
-            KontoFeld(
-                label = feld.label,
-                wert = entwurf[feld.name] ?: "",
-                aendern = {
-                    if (fehlerFeld == feld.name) fehlerFeld = null
-                    entwurf[feld.name] = it
-                },
-                modifier = breite,
-                fehler = if (fehlerFeld == feld.name) meldung?.meldung else null,
-                inhaltsTyp = feld.inhalt,
-                tastatur = feld.tastatur,
-                gross = feld.gross,
-            )
-        }
-        // Vor- und Nachname sowie PLZ und Ort stehen nebeneinander, bei grosser Schrift untereinander.
-        var i = 0
-        while (i < felder.size) {
-            val feld = felder[i]
-            val naechstes = felder.getOrNull(i + 1)
-            if (naechstes != null && feld.name in paarBeginn && naechstes.name == paarBeginn[feld.name]) {
-                NebeneinanderOderUntereinander(abstand = 12.dp) { breite ->
-                    zeichne(feld, breite)
-                    zeichne(naechstes, breite)
-                }
-                i += 2
-            } else {
-                zeichne(feld, Modifier.fillMaxWidth())
-                i += 1
+        // Eine Zeile je Feld in einer Gruppe, wie in Kontakte.
+        Gruppe {
+            felder.forEachIndexed { i, feld ->
+                FeldZeile(
+                    label = feld.label,
+                    wert = entwurf[feld.name] ?: "",
+                    aendern = {
+                        if (fehlerFeld == feld.name) fehlerFeld = null
+                        entwurf[feld.name] = it
+                    },
+                    erste = i == 0,
+                    fehler = if (fehlerFeld == feld.name) meldung?.meldung else null,
+                    inhaltsTyp = feld.inhalt,
+                    tastatur = feld.tastatur,
+                    gross = feld.gross,
+                )
             }
         }
     }
 }
 
-private val paarBeginn = mapOf("first_name" to "last_name", "postcode" to "city")
 
 // ---- Tennis -----------------------------------------------------------------
 
@@ -453,32 +443,36 @@ private fun ColumnScope.TennisFormular(
                 Text(stand, style = TcmSchrift.display(Schrift.gewichtFett, 34.sp, (-0.8).sp), color = TcmTheme.farben.ink)
             }
         }
-        NebeneinanderOderUntereinander(abstand = 12.dp) { breite ->
-            KontoFeld(
-                label = OnboardingLogik.LK_LABEL,
-                wert = lk,
-                aendern = {
-                    if (fehlerFeld == "tennis_lk") fehlerFeld = null
-                    lk = it
-                },
-                fehler = feldFehler("tennis_lk"),
-                tastatur = KeyboardType.Decimal,
-                gross = KeyboardCapitalization.None,
-                modifier = breite,
-            )
-            KontoFeld(
-                label = KontoLogik.NULIGA_LABEL,
-                wert = nuliga,
-                aendern = {
-                    if (fehlerFeld == "nuliga_id") fehlerFeld = null
-                    nuliga = it
-                },
-                fehler = feldFehler("nuliga_id"),
-                gross = KeyboardCapitalization.None,
-                modifier = breite,
-            )
+        Column {
+            Gruppe {
+                FeldZeile(
+                    label = "LK",
+                    wert = lk,
+                    aendern = {
+                        if (fehlerFeld == "tennis_lk") fehlerFeld = null
+                        lk = it
+                    },
+                    erste = true,
+                    platzhalter = "z. B. 14,5",
+                    fehler = feldFehler("tennis_lk"),
+                    tastatur = KeyboardType.Decimal,
+                    gross = KeyboardCapitalization.None,
+                    bedienName = OnboardingLogik.LK_LABEL,
+                )
+                FeldZeile(
+                    label = KontoLogik.NULIGA_LABEL,
+                    wert = nuliga,
+                    aendern = {
+                        if (fehlerFeld == "nuliga_id") fehlerFeld = null
+                        nuliga = it
+                    },
+                    platzhalter = "Freiwillig",
+                    fehler = feldFehler("nuliga_id"),
+                    gross = KeyboardCapitalization.None,
+                )
+            }
+            if (feldFehler("tennis_lk") == null) GruppenFuss(OnboardingLogik.LK_HINWEIS)
         }
-        if (feldFehler("tennis_lk") == null) Leise(OnboardingLogik.LK_HINWEIS)
         KontoGruppe {
             OnboardingSchalter(label = KontoLogik.TENNIS_INTERESSE, an = interesse, umschalten = { interesse = it })
         }
@@ -558,17 +552,20 @@ private fun Einwilligungen(merkmale: List<Merkmal>, aktionen: KontoAktionen, gea
                         }
                         Merkmal.Darstellung.LISTE -> Liste(m, laeuft, ::ausfuehren, aktionen)
                         Merkmal.Darstellung.EINGABE -> Row(
-                            verticalAlignment = Alignment.Bottom,
+                            verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(Abstand.s),
                         ) {
                             val text = texte[m.code] ?: m.werte.firstOrNull()?.text ?: ""
-                            KontoFeld(
-                                label = m.name,
-                                wert = text,
-                                aendern = { texte[m.code] = it },
-                                tastatur = if (m.art == "number") KeyboardType.Decimal else KeyboardType.Text,
-                                modifier = Modifier.weight(1f),
-                            )
+                            Gruppe(Modifier.weight(1f), flaeche = TcmTheme.farben.gruppenGrund) {
+                                TextZeile(
+                                    platzhalter = m.name,
+                                    wert = text,
+                                    aendern = { texte[m.code] = it },
+                                    erste = true,
+                                    mehrzeilig = false,
+                                    tastatur = if (m.art == "number") KeyboardType.Decimal else KeyboardType.Text,
+                                )
+                            }
                             Zweitknopf("Speichern", klein = false, breit = false, gesperrt = laeuft) { ausfuehren { aktionen.setzeMerkmal(m.code, text = text) } }
                         }
                     }
@@ -711,21 +708,24 @@ private fun ColumnScope.PasswortAendern(email: String?, aktionen: KontoAktionen,
             )
         }
         Leise(PasswortTexte.SETZEN_UNTERZEILE)
-        AnmeldeFeld(
-            beschriftung = "Neues Passwort",
-            zustand = passwort,
-            inhaltsTyp = ContentType.NewPassword,
-            passwort = true,
-        )
-        AnmeldeFeld(
-            beschriftung = "Noch einmal",
-            bedienName = "Passwort wiederholen",
-            zustand = wiederholung,
-            inhaltsTyp = ContentType.NewPassword,
-            passwort = true,
-            absenden = ImeAction.Go,
-            beimAbsenden = speichern,
-        )
+        Gruppe {
+            AnmeldeFeld(
+                beschriftung = "Neues Passwort",
+                zustand = passwort,
+                inhaltsTyp = ContentType.NewPassword,
+                passwort = true,
+                erste = true,
+            )
+            AnmeldeFeld(
+                beschriftung = "Noch einmal",
+                bedienName = "Passwort wiederholen",
+                zustand = wiederholung,
+                inhaltsTyp = ContentType.NewPassword,
+                passwort = true,
+                absenden = ImeAction.Go,
+                beimAbsenden = speichern,
+            )
+        }
         fehler?.let { Hinweis(it) }
     }
 }
@@ -791,13 +791,19 @@ private fun ColumnScope.KuendigungFormular(titel: String, aktionen: KontoAktione
         }
         meldung?.let { Hinweis(it.meldung, it.ok) }
         if (!fertig) {
-            KontoFeld(
-                label = Kontoloeschung.NACHRICHT_LABEL,
-                wert = nachricht,
-                aendern = { nachricht = it.take(Kontoloeschung.NACHRICHT_MAX) },
-                mehrzeilig = true,
-                gesperrt = laeuft,
-            )
+            Column {
+                GruppenKopf(Kontoloeschung.NACHRICHT_LABEL)
+                Gruppe {
+                    TextZeile(
+                        platzhalter = "Freiwillig",
+                        wert = nachricht,
+                        aendern = { nachricht = it.take(Kontoloeschung.NACHRICHT_MAX) },
+                        erste = true,
+                        bedienName = Kontoloeschung.NACHRICHT_LABEL,
+                        gesperrt = laeuft,
+                    )
+                }
+            }
         }
     }
     if (rueckfrage) {

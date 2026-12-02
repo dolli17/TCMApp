@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -43,29 +42,29 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import de.tcmuckensturm.app.bildschirme.AuswahlZeile
+import de.tcmuckensturm.app.bildschirme.DatumZeile
+import de.tcmuckensturm.app.bildschirme.FeldZeile
+import de.tcmuckensturm.app.bildschirme.Gruppe
+import de.tcmuckensturm.app.bildschirme.GruppenFuss
+import de.tcmuckensturm.app.bildschirme.GruppenKopf
+import de.tcmuckensturm.app.bildschirme.HakenZeile
+import de.tcmuckensturm.app.bildschirme.KopfLink
+import de.tcmuckensturm.app.bildschirme.ZeitZeile
 import de.tcmuckensturm.app.bildschirme.Hauptknopf
 import de.tcmuckensturm.app.bildschirme.Hinweis
 import de.tcmuckensturm.app.bildschirme.LeiserKnopf
-import de.tcmuckensturm.app.bildschirme.NebeneinanderOderUntereinander
 import de.tcmuckensturm.app.bildschirme.Rueckfrage
 import de.tcmuckensturm.app.bildschirme.konto.BlattKopf
-import de.tcmuckensturm.app.bildschirme.konto.KontoFeld
 import de.tcmuckensturm.app.bildschirme.konto.KontoGruppe
 import de.tcmuckensturm.app.bildschirme.konto.KontoVerweis
-import de.tcmuckensturm.app.bildschirme.plaetze.Chipwahl
-import de.tcmuckensturm.app.bildschirme.plaetze.Feldname
-import de.tcmuckensturm.app.bildschirme.plaetze.Pillengitter
 import de.tcmuckensturm.app.bildschirme.plaetze.PlaetzeLogik
-import de.tcmuckensturm.app.bildschirme.plaetze.Segment
 import de.tcmuckensturm.app.bildschirme.plaetze.Warnkasten
 import de.tcmuckensturm.app.daten.PlatzErgebnis
 import de.tcmuckensturm.app.daten.Serie
@@ -151,26 +150,30 @@ private fun BlattRahmen(
     }
 }
 
-/** Uhrzeit oder Datum: Text mit Punkt und Doppelpunkt, ohne Grossschreibung. */
+/** Abschnitt mit Kopf, die Zeilen in einer Gruppe, darunter optional ein Fusstext (Section in iOS). */
 @Composable
-private fun ZeitFeld(label: String, wert: String, aendern: (String) -> Unit, modifier: Modifier = Modifier) {
-    KontoFeld(label, wert, aendern, modifier, tastatur = KeyboardType.Text, gross = KeyboardCapitalization.None)
-}
-
-/** Chips mit Beschriftung darueber (Chipwahl in Formular.tsx). */
-@Composable
-private fun Chips(
-    label: String,
-    optionen: List<Pair<String, String>>,
-    gewaehlt: (String) -> Boolean,
-    mehrfach: Boolean = false,
-    wahl: (String) -> Unit,
+private fun Abschnitt(
+    titel: String? = null,
+    fuss: String? = null,
+    rechts: KopfLink? = null,
+    inhalt: @Composable ColumnScope.() -> Unit,
 ) {
     Column {
-        Feldname(label)
-        Chipwahl(optionen, gewaehlt, beschriftung = label, mehrfach = mehrfach, wahl = wahl)
+        if (titel != null) GruppenKopf(titel, rechts)
+        Gruppe(inhalt = inhalt)
+        if (fuss != null) GruppenFuss(fuss)
     }
 }
+
+/** Von und Bis als zwei Zeitzeilen (VonBis in iOS). */
+@Composable
+private fun VonBis(von: String, bis: String, vonSetzen: (String) -> Unit, bisSetzen: (String) -> Unit, erste: Boolean = false) {
+    ZeitZeile("Von", von, vonSetzen, erste = erste)
+    ZeitZeile("Bis", bis, bisSetzen)
+}
+
+/** Die Wochentage fuer die Auswahl, lang geschrieben ("Dienstag"). */
+private val wochentage = VerwaltungLogik.wochentagWahl.map { (wert, _) -> wert to Zeit.wochentageLang[wert % 7] }
 
 /** Die Folgen vor dem Bestaetigen: was im Weg liegt (Folgen in Formular.tsx). */
 @Composable
@@ -255,31 +258,34 @@ private fun SperrenBlatt(m: VerwaltungModell, stand: VerwaltungsStand, zu: () ->
             }
         },
     ) {
-        // Die Plaetze als Gitter aus vier Spalten; "Alle" / "Keinen" rechts im Kopf.
-        Column {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.weight(1f)) { Feldname("Plätze") }
-                LeiserKnopf(if (alleGewaehlt) "Keinen" else "Alle", Modifier.heightIn(min = 48.dp), klein = true) {
-                    geaendert { gewaehlt = if (alleGewaehlt) emptyList() else plaetze.map { it.id } }
-                }
+        // Die Plaetze als Zeilen mit Haken; "Alle" / "Keinen" rechts im Kopf.
+        Abschnitt(
+            "Plätze",
+            rechts = KopfLink(
+                if (alleGewaehlt) "Keinen" else "Alle",
+                label = if (alleGewaehlt) "Keinen Platz wählen" else "Alle Plätze wählen",
+            ) {
+                geaendert { gewaehlt = if (alleGewaehlt) emptyList() else plaetze.map { it.id } }
+            },
+        ) {
+            plaetze.forEachIndexed { i, p ->
+                HakenZeile(
+                    p.name ?: VerwaltungLogik.platzChip(p.shortName),
+                    p.id in gewaehlt,
+                    { geaendert { gewaehlt = if (p.id in gewaehlt) gewaehlt - p.id else gewaehlt + p.id } },
+                    erste = i == 0,
+                    mehrfach = true,
+                )
             }
-            Pillengitter(
-                beschriftung = "Plätze",
-                optionen = plaetze.map { Segment(it.id, VerwaltungLogik.platzChip(it.shortName)) },
-                spalten = 4,
-                gewaehlt = { it in gewaehlt },
-                mehrfach = true,
-            ) { id -> geaendert { gewaehlt = if (id in gewaehlt) gewaehlt - id else gewaehlt + id } }
         }
-        ZeitFeld("Tag (TT.MM.JJJJ)", tag, { geaendert { tag = it } })
-        NebeneinanderOderUntereinander(abstand = 12.dp) { breite ->
-            ZeitFeld("Von (HH:MM)", von, { geaendert { von = it } }, breite)
-            ZeitFeld("Bis (HH:MM)", bis, { geaendert { bis = it } }, breite)
+        Abschnitt("Zeit") {
+            DatumZeile("Tag", tag, { geaendert { tag = it } }, erste = true)
+            VonBis(von, bis, { geaendert { von = it } }, { geaendert { bis = it } })
         }
-        Chips("Kategorie", stand.blockungsarten.map { it.code to (it.name ?: it.code) }, { it == art }) {
-            geaendert { art = it }
+        Abschnitt("Art") {
+            AuswahlZeile("Kategorie", stand.blockungsarten.map { it.code to (it.name ?: it.code) }, art, { geaendert { art = it } }, erste = true)
+            FeldZeile("Grund", grund, { grund = it }, platzhalter = "Freiwillig")
         }
-        KontoFeld("Grund (freiwillig)", grund, { grund = it })
 
         fehler?.let { Hinweis(it) }
         if (k != null) Warnkasten(PlaetzeLogik.imWegText(k))
@@ -342,25 +348,28 @@ private fun SerieAnlegenBlatt(m: VerwaltungModell, stand: VerwaltungsStand, zu: 
     }
 
     BlattRahmen(titel = "Serie anlegen", zu = zu) {
-        KontoFeld("Titel", form.title, { setze(form.copy(title = it)) })
-        Chips("Art", stand.blockungsarten.map { it.code to (it.name ?: it.code) }, { it == form.bookingTypeCode }) {
-            setze(form.copy(bookingTypeCode = it))
+        Abschnitt {
+            FeldZeile("Titel", form.title, { setze(form.copy(title = it)) }, erste = true, platzhalter = "etwa Jugendtraining")
+            AuswahlZeile(
+                "Art",
+                stand.blockungsarten.map { it.code to (it.name ?: it.code) },
+                form.bookingTypeCode,
+                { setze(form.copy(bookingTypeCode = it)) },
+            )
+            AuswahlZeile(
+                "Platz",
+                stand.aktivePlaetze.map { it.id to (it.name ?: VerwaltungLogik.platzChip(it.shortName)) },
+                form.courtId,
+                { setze(form.copy(courtId = it)) },
+            )
         }
-        Chips(
-            "Wochentag",
-            VerwaltungLogik.wochentagWahl.map { (wert, label) -> wert.toString() to label },
-            { it == form.weekday.toString() },
-        ) { setze(form.copy(weekday = it.toInt())) }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            ZeitFeld("Von (HH:MM)", form.startTime, { setze(form.copy(startTime = it)) }, Modifier.weight(1f))
-            ZeitFeld("Bis (HH:MM)", form.endTime, { setze(form.copy(endTime = it)) }, Modifier.weight(1f))
+        Abschnitt("Wann") {
+            AuswahlZeile("Wochentag", wochentage, form.weekday, { setze(form.copy(weekday = it)) }, erste = true)
+            VonBis(form.startTime, form.endTime, { setze(form.copy(startTime = it)) }, { setze(form.copy(endTime = it)) })
         }
-        Chips("Platz", stand.aktivePlaetze.map { it.id to VerwaltungLogik.platzOhneWort(it.name) }, { it == form.courtId }) {
-            setze(form.copy(courtId = it))
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            ZeitFeld("Ab (TT.MM.JJJJ)", form.validFrom, { setze(form.copy(validFrom = it)) }, Modifier.weight(1f))
-            ZeitFeld("Bis (TT.MM.JJJJ)", form.validTo, { setze(form.copy(validTo = it)) }, Modifier.weight(1f))
+        Abschnitt("Zeitraum") {
+            DatumZeile("Ab", form.validFrom, { setze(form.copy(validFrom = it)) }, erste = true)
+            DatumZeile("Bis", form.validTo, { setze(form.copy(validTo = it)) })
         }
 
         fehler?.let { Hinweis(it) }
@@ -426,17 +435,13 @@ private fun SerieBlatt(m: VerwaltungModell, serie: Serie, zu: () -> Unit) {
         unterzeile = VerwaltungLogik.serienUnterzeile(serie.courtName, serie.weekday, serie.typeName),
         zu = zu,
     ) {
-        Text(
-            "Vergangene Termine bleiben stehen. Geändert wird ab heute: die künftigen werden abgesagt und in der neuen Lage neu angelegt.",
-            style = TcmSchrift.text(Schrift.gewichtNormal, Schrift.klein),
-            color = TcmTheme.farben.muted,
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            ZeitFeld("Von (HH:MM)", von, { von = it }, Modifier.weight(1f))
-            ZeitFeld("Bis (HH:MM)", bis, { bis = it }, Modifier.weight(1f))
+        Abschnitt(
+            fuss = "Vergangene Termine bleiben stehen. Geändert wird ab heute: die künftigen werden abgesagt und in der neuen Lage neu angelegt.",
+        ) {
+            FeldZeile("Titel", titel, { titel = it }, erste = true)
+            VonBis(von, bis, { von = it }, { bis = it })
+            DatumZeile("Läuft bis", ende, { ende = it })
         }
-        ZeitFeld("Läuft bis (TT.MM.JJJJ)", ende, { ende = it })
-        KontoFeld("Titel", titel, { titel = it })
 
         fehler?.let { Hinweis(it) }
         val k = kollisionen

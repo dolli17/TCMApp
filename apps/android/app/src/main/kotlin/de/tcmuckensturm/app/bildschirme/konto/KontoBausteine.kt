@@ -12,9 +12,7 @@
 package de.tcmuckensturm.app.bildschirme.konto
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -26,12 +24,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Close
@@ -41,7 +35,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -49,25 +42,19 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.contentType
-import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import de.tcmuckensturm.app.bildschirme.Segment
-import de.tcmuckensturm.app.bildschirme.Hinweis
+import de.tcmuckensturm.app.bildschirme.HakenZeile
+import de.tcmuckensturm.app.bildschirme.Gruppe
 import de.tcmuckensturm.app.bildschirme.karte
 import de.tcmuckensturm.app.bildschirme.leise
 import de.tcmuckensturm.app.theme.TcmSchrift
 import de.tcmuckensturm.app.theme.TcmTheme
 import de.tcmuckensturm.app.ui.tokens.Abstand
-import de.tcmuckensturm.app.ui.tokens.Radius
 import de.tcmuckensturm.app.ui.tokens.Schrift
 
 // ---- Schrift ---------------------------------------------------------------
@@ -157,69 +144,8 @@ fun StatusmarkeAnsicht(marke: Statusmarke) {
 // ---- Formular ---------------------------------------------------------------
 
 /**
- * Eingabefeld mit Beschriftung darueber (stil.feldLabel, stil.feld); rot,
- * wenn es beanstandet ist. `inhaltsTyp` sagt dem Autofill-Dienst, was hier
- * hingehoert.
- */
-@Composable
-fun KontoFeld(
-    label: String,
-    wert: String,
-    aendern: (String) -> Unit,
-    modifier: Modifier = Modifier,
-    fehler: String? = null,
-    inhaltsTyp: ContentType? = null,
-    tastatur: KeyboardType = KeyboardType.Text,
-    gross: KeyboardCapitalization = KeyboardCapitalization.Sentences,
-    mehrzeilig: Boolean = false,
-    gesperrt: Boolean = false,
-    /** Etwa die Lupe vor einem Suchfeld. */
-    symbol: ImageVector? = null,
-) {
-    val f = TcmTheme.farben
-    val form = RoundedCornerShape(Radius.feld)
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(7.dp)) {
-        // Das Feld traegt die Beschriftung selbst; TalkBack soll sie nicht zweimal lesen.
-        // Feldname als Kicker in Versalien.
-        Text(
-            label.uppercase(),
-            style = TcmSchrift.kicker,
-            color = if (fehler != null) f.red else f.muted,
-            modifier = Modifier.padding(start = 4.dp).clearAndSetSemantics {},
-        )
-        BasicTextField(
-            value = wert,
-            onValueChange = aendern,
-            enabled = !gesperrt,
-            singleLine = !mehrzeilig,
-            minLines = if (mehrzeilig) 4 else 1,
-            textStyle = TcmSchrift.text(Schrift.gewichtNormal, Schrift.normal).copy(color = f.ink),
-            cursorBrush = SolidColor(f.blue),
-            keyboardOptions = KeyboardOptions(capitalization = gross, keyboardType = tastatur),
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = if (mehrzeilig) 96.dp else 52.dp)
-                .background(f.surf2, form)
-                .border(if (fehler != null) 1.5.dp else 1.dp, if (fehler != null) f.red else f.line2, form)
-                .padding(horizontal = 20.dp, vertical = 14.dp)
-                .semantics {
-                    contentDescription = label
-                    if (inhaltsTyp != null) contentType = inhaltsTyp
-                    if (fehler != null) error(fehler)
-                },
-            decorationBox = { feld ->
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (symbol != null) Icon(symbol, contentDescription = null, tint = f.muted, modifier = Modifier.size(20.dp))
-                    Box(Modifier.weight(1f)) { feld() }
-                }
-            },
-        )
-        if (fehler != null) Hinweis(fehler)
-    }
-}
-
-/**
- * Auswahl nebeneinander oder untereinander (stil.segment, Segmente.tsx).
+ * Auswahl nebeneinander als Segment-Schalter von iOS oder, mit `untereinander`,
+ * als Gruppe mit einer Zeile je Wert und blauem Haken an der gewaehlten.
  * Fuer TalkBack eine Gruppe von Optionsfeldern.
  */
 @Composable
@@ -234,52 +160,16 @@ fun <W> KontoSegmente(
     wahl: (W) -> Unit,
 ) {
     if (!untereinander) {
-        // iOS-Stil: der Segment-Schalter von iOS, fuer TalkBack Optionsfelder.
-        Segment(optionen, gewaehlt, modifier, beschriftung, gesperrt, Role.RadioButton, wahl)
+        Segment(optionen, gewaehlt, modifier, beschriftung, gesperrt, Role.RadioButton, wahl = wahl)
         return
     }
-    val f = TcmTheme.farben
-    val knopfForm = RoundedCornerShape(Radius.knopf - 4.dp)
-    val knoepfe: @Composable (Modifier) -> Unit = { breite ->
-        for ((wert, label) in optionen) {
-            val aktiv = wert == gewaehlt
-            Box(
-                breite
-                    .heightIn(min = 38.dp)
-                    .then(
-                        if (aktiv) {
-                            Modifier.background(f.segAktiv, knopfForm).border(1.dp, f.line2, knopfForm)
-                        } else {
-                            Modifier
-                        },
-                    )
-                    .clip(knopfForm)
-                    .selectable(selected = aktiv, enabled = !gesperrt, role = Role.RadioButton) { wahl(wert) }
-                    .padding(horizontal = 6.dp, vertical = 8.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    label,
-                    style = TcmSchrift.display(Schrift.gewichtFett, 15.sp),
-                    color = if (aktiv) f.ink else f.muted,
-                    textAlign = TextAlign.Center,
-                )
-            }
-        }
-    }
-    val rahmen = modifier
-        .fillMaxWidth()
-        .alpha(if (gesperrt) 0.6f else 1f)
-        .background(f.surf2, RoundedCornerShape(Radius.knopf))
-        .padding(4.dp)
-        .semantics { if (beschriftung != null) contentDescription = beschriftung }
-        .selectableGroup()
-    if (untereinander) {
-        Column(rahmen, verticalArrangement = Arrangement.spacedBy(4.dp)) { knoepfe(Modifier.fillMaxWidth()) }
-    } else {
-        Row(rahmen, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            // Gleich breit wie flex: 1
-            knoepfe(Modifier.weight(1f))
+    Gruppe(
+        modifier
+            .semantics { if (beschriftung != null) contentDescription = beschriftung }
+            .selectableGroup(),
+    ) {
+        optionen.forEachIndexed { i, (wert, label) ->
+            HakenZeile(label, wert == gewaehlt, { wahl(wert) }, erste = i == 0, aus = gesperrt)
         }
     }
 }
