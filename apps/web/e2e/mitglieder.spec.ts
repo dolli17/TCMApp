@@ -285,7 +285,7 @@ test.describe("Mitgliederverwaltung", () => {
 
     // Volle Rechte gehen nicht mit einem Klick: erst die Rückfrage (U37).
     await karte.getByLabel("Vorstand").click();
-    const frage = karte.getByRole("group", { name: "Vorstand erteilen" });
+    const frage = karte.getByRole("dialog", { name: "Vorstand erteilen" });
     await expect(frage).toContainText("bekommt volle Rechte");
     await frage.getByRole("button", { name: "Abbrechen" }).click();
     await expect(karte.getByLabel("Vorstand")).not.toBeChecked();
@@ -686,7 +686,7 @@ test.describe("Mitgliederverwaltung", () => {
 
     // Sperren bleibt, und ist umkehrbar.
     await karte.getByRole("button", { name: "Zugang sperren" }).click();
-    await expect(karte.getByRole("group", { name: "Zugang sperren" })).toContainText("nicht mehr anmelden");
+    await expect(karte.getByRole("dialog", { name: "Zugang sperren" })).toContainText("nicht mehr anmelden");
     await karte.getByRole("button", { name: "Wirklich sperren" }).click();
     await expect(karte.locator(".hinweis.erfolg")).toContainText("gesperrt", { timeout: 20_000 });
     await page.reload();

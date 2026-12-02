@@ -11,7 +11,7 @@
  *
  * Jede Quelle laedt fuer sich: schlaegt eine fehl (etwa das Mandat), zeigt
  * nur ihr Abschnitt den Fehler, und der Rest der Seite bleibt gefuellt.
- * Gespeichert meldet eine Snackbar (in iOS ein Hinweis auf der Seite).
+ * Gespeichert meldet eine Rueckmeldung als Kapsel unten.
  *
  * Der Inhalt lebt im KontoModell (ViewModel am Eintrag des Tabs): Beim
  * Wechsel des Tabs bleibt er stehen und wird still nachgeladen (B19).
@@ -41,12 +41,10 @@ import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Phone
 import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -89,6 +87,8 @@ import de.tcmuckensturm.app.bildschirme.GruppenTrenner
 import de.tcmuckensturm.app.bildschirme.GruppenZeile
 import de.tcmuckensturm.app.bildschirme.Hinweis
 import de.tcmuckensturm.app.bildschirme.IconKachel
+import de.tcmuckensturm.app.bildschirme.Rueckfrage
+import de.tcmuckensturm.app.bildschirme.RueckmeldungAusSnackbar
 import de.tcmuckensturm.app.bildschirme.Segment
 import de.tcmuckensturm.app.bildschirme.UnterseitenKopf
 import de.tcmuckensturm.app.bildschirme.ZeilenPfeil
@@ -255,7 +255,7 @@ fun KontoBildschirm(
                 wege = wege,
             )
         }
-        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(Abstand.rand))
+        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(Abstand.rand)) { RueckmeldungAusSnackbar(it) }
     }
 
     blatt?.let { art ->
@@ -277,16 +277,14 @@ fun KontoBildschirm(
 
     // Ein Fehltipp am Ende der Liste meldete sofort ab (U28).
     if (abmeldenFragen) {
-        AlertDialog(
-            onDismissRequest = { abmeldenFragen = false },
-            title = { Text("Wirklich abmelden?") },
-            dismissButton = { TextButton(onClick = { abmeldenFragen = false }) { Text("Abbrechen") } },
-            confirmButton = {
-                TextButton(onClick = {
-                    abmeldenFragen = false
-                    // Sitzung.abmelden ist die eine Stelle (dort auch das Abmelden fuer Push).
-                    scope.launch { sitzung.abmelden() }
-                }) { Text("Abmelden", color = TcmTheme.farben.redInk) }
+        Rueckfrage(
+            titel = "Wirklich abmelden?",
+            aktion = "Abmelden",
+            abbrechen = { abmeldenFragen = false },
+            bestaetigen = {
+                abmeldenFragen = false
+                // Sitzung.abmelden ist die eine Stelle (dort auch das Abmelden fuer Push).
+                scope.launch { sitzung.abmelden() }
             },
         )
     }

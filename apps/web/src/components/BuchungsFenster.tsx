@@ -13,6 +13,7 @@ import {
 } from "@/components/Belegungsplan";
 import { initialen, Mitspielersuche, type MitspielerHandle } from "@/components/Mitspielersuche";
 import { SperrGrund } from "@/components/SperrGrund";
+import { KapselFeld } from "./KapselFeld";
 
 interface Props {
   fenster: Fenster;
@@ -329,29 +330,31 @@ function BuchenInhalt(props: Props & { fenster: Extract<Fenster, { modus: "buche
           onSchliessen={props.onSchliessen}
         />
         <div className="fenster-inhalt">
-          <label>
-            <span>Kategorie</span>
-            <select
-              value={sperrart}
-              onChange={(e) => {
-                setSperrart(e.target.value);
-                setSperrKollisionen(null);
-              }}
-            >
-              {props.blockungsarten.map((a) => (
-                <option key={a.code} value={a.code}>{a.name}</option>
-              ))}
-            </select>
-          </label>
-          <label>
-            <span>Grund (freiwillig)</span>
-            <input
-              type="text"
-              value={sperrgrund}
-              placeholder="z. B. nach Regen"
-              onChange={(e) => setSperrgrund(e.target.value)}
-            />
-          </label>
+          <div className="formraster">
+            <label>
+              <span>Kategorie</span>
+              <select
+                value={sperrart}
+                onChange={(e) => {
+                  setSperrart(e.target.value);
+                  setSperrKollisionen(null);
+                }}
+              >
+                {props.blockungsarten.map((a) => (
+                  <option key={a.code} value={a.code}>{a.name}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              <span>Grund (freiwillig)</span>
+              <input
+                type="text"
+                value={sperrgrund}
+                placeholder="z. B. nach Regen"
+                onChange={(e) => setSperrgrund(e.target.value)}
+              />
+            </label>
+          </div>
           <p className="blatt-info">
             <span className="symbolkreis" aria-hidden="true"><SperrSymbol /></span>
             <span className="tnum">
@@ -950,29 +953,31 @@ function SperreBearbeiten(props: Props & { sperre: Belegung; onZu: () => void })
           </div>
         </div>
 
-        <div className="feldreihe">
+        <div className="formraster">
           <label>
             <span>Von</span>
-            <input type="time" step={props.rasterMinuten * 60} value={von} onChange={(e) => neu(setVon)(e.target.value)} />
+            <KapselFeld type="time" step={props.rasterMinuten * 60} value={von} onChange={(e) => neu(setVon)(e.target.value)} />
           </label>
           <label>
             <span>Bis</span>
-            <input type="time" step={props.rasterMinuten * 60} value={bis} onChange={(e) => neu(setBis)(e.target.value)} />
+            <KapselFeld type="time" step={props.rasterMinuten * 60} value={bis} onChange={(e) => neu(setBis)(e.target.value)} />
           </label>
         </div>
 
-        <label>
-          <span>Kategorie</span>
-          <select value={art} onChange={(e) => neu(setArt)(e.target.value)}>
-            {arten.map((a) => (
-              <option key={a.code} value={a.code}>{a.name}</option>
-            ))}
-          </select>
-        </label>
-        <label>
-          <span>Grund (freiwillig)</span>
-          <input type="text" value={grund} placeholder="z. B. nach Regen" onChange={(e) => setGrund(e.target.value)} />
-        </label>
+        <div className="formraster">
+          <label>
+            <span>Kategorie</span>
+            <select value={art} onChange={(e) => neu(setArt)(e.target.value)}>
+              {arten.map((a) => (
+                <option key={a.code} value={a.code}>{a.name}</option>
+              ))}
+            </select>
+          </label>
+          <label>
+            <span>Grund (freiwillig)</span>
+            <input type="text" value={grund} placeholder="z. B. nach Regen" onChange={(e) => setGrund(e.target.value)} />
+          </label>
+        </div>
 
         {kollisionen !== null && <Verdraengt anzahl={kollisionen} />}
 

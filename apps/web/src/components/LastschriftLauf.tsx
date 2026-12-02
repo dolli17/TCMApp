@@ -12,6 +12,7 @@ import { ArtMarken } from "@/components/ArtMarke";
 import { FensterKnopf } from "@/components/FensterKnopf";
 import { Geldweg } from "@/components/Geldweg";
 import { Gruppenkopf, Listenzeile } from "@/components/Listenzeile";
+import { Rueckfrage } from "./Rueckfrage";
 
 export interface PostenZeile {
   end_to_end_id: string;
@@ -187,7 +188,7 @@ export function LastschriftLauf({
             )}
           </div>
           {frage && (
-            <div className="hinweis rueckfrage" role="group" aria-label="Rückfrage">
+            <Rueckfrage name="Rückfrage" onAbbrechen={() => setFrage(null)}>
               <span>
                 {frage === "datei"
                   ? `${eckdaten} – Bankdatei jetzt erzeugen? Danach ist der Einzug zu, niemand lässt sich mehr herausnehmen.`
@@ -203,7 +204,7 @@ export function LastschriftLauf({
                   Abbrechen
                 </button>
               </span>
-            </div>
+            </Rueckfrage>
           )}
         </section>
       )}

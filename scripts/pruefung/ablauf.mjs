@@ -1,0 +1,177 @@
+/**
+ * Entscheidungen der Prüfung als reine Funktionen (getestet in
+ * ablauf.test.mjs). Ein- und Ausgabe macht pruefen.mjs.
+ *
+ * Der Stand der Runden liegt in den Check Runs der App (external_id und
+ * output.text), nicht in Kommentaren: Kommentare kann das Konto dolli17
+ * bearbeiten, also auch jede Claude-Sitzung, Check Runs nur die App selbst.
+ */
+
+export const MAX_RUNDEN = 3;
+export const CHECK_NAME = "pruefung";
+export const LABEL_MENSCH = "needs-human";
+
+const KENNUNG = /^runde=(\d+);blockierend=(\d+)$/;
+
+/** external_id eines Check Runs, in dem der KI-Prüfer geurteilt hat. */
+export function kennung({ runde, blockierend }) {
+  return `runde=${runde};blockierend=${blockierend}`;
+}
+
+/**
+ * Frühere Runden aus den Check Runs dieses PRs. Zählen nur abgeschlossene
+ * Runs der eigenen App mit Kennung; je Commit der neueste.
+ */
+export function leseRunden(checkRuns, appSlug) {
+  const jeCommit = new Map();
+  for (const c of checkRuns) {
+    if (c.name !== CHECK_NAME || c.app?.slug !== appSlug || c.status !== "completed") continue;
+    const m = KENNUNG.exec(c.external_id ?? "");
+    if (!m) continue;
+    const runde = { runde: Number(m[1]), sha: c.head_sha, blockierend: Number(m[2]), bericht: c.output?.text ?? "", zeit: c.completed_at ?? "" };
+    const alt = jeCommit.get(c.head_sha);
+    if (!alt || alt.zeit < runde.zeit) jeCommit.set(c.head_sha, runde);
+  }
+  return [...jeCommit.values()].sort((a, b) => a.runde - b.runde || a.zeit.localeCompare(b.zeit));
+}
+
+/**
+ * Die Freigabe eines Menschen für genau diesen Commit:
+ * ein Kommentar `/freigabe <sha>` (mindestens 7 Zeichen) vom Freigeber,
+ * geschrieben im Browser oder mit gh, nicht über eine App, und nie bearbeitet.
+ * Was Claude-Sitzungen über den GitHub-Proxy oder das MCP schreiben, trägt
+ * performed_via_github_app und zählt nicht, obwohl es unter demselben Konto
+ * erscheint. Ein bearbeiteter Kommentar zählt nicht, weil Bearbeiten die
+ * Markierung nicht ändert.
+ */
+export function findeFreigabe(kommentare, { freigeber, sha }) {
+  for (const k of kommentare) {
+    if (k.user?.login !== freigeber) continue;
+    if (k.performed_via_github_app) continue;
+    if (k.updated_at && k.created_at && k.updated_at !== k.created_at) continue;
+    const m = /^\s*\/freigabe\s+([0-9a-f]{7,40})\b/i.exec(k.body ?? "");
+    if (m && sha.startsWith(m[1].toLowerCase())) return k;
+  }
+  return null;
+}
+
+/**
+ * Was diese Runde tut.
+ *   freigegeben     - ein Mensch hat diesen Commit freigegeben
+ *   gruen           - nur Doku, kein KI-Prüfer
+ *   wiederverwenden - dieser Commit ist schon geprüft (z. B. erneuter Anstoß)
+ *   needs-human     - Rundenlimit erreicht, kein KI-Prüfer mehr
+ *   pruefen         - KI-Prüfer läuft
+ * `runde` zählt alle Prüfläufe, `blockiert` die mit blockierenden Befunden;
+ * nur diese zählen zum Limit.
+ */
+export function plane({ stufe, runden, sha, freigabe }) {
+  if (freigabe) return { aktion: "freigegeben" };
+  if (stufe === "gruen") return { aktion: "gruen" };
+  const blockiert = runden.filter((r) => r.blockierend > 0).length;
+  const schon = runden.find((r) => r.sha === sha);
+  if (schon) return { aktion: "wiederverwenden", runde: schon.runde, blockierend: schon.blockierend, blockiert };
+  if (blockiert >= MAX_RUNDEN) return { aktion: "needs-human", blockiert };
+  return { aktion: "pruefen", runde: runden.length + 1, blockiert };
+}
+
+/**
+ * Ergebnis des Checks `pruefung`. Nur "success" lässt den Merge zu; ein
+ * fehlender Check ebenso wenig wie "failure".
+ * `blockiert` sind die blockierenden Runden vor dieser.
+ */
+export function abschluss({ stufe, aktion, blockierend = 0, blockiert = 0 }) {
+  if (aktion === "freigegeben") {
+    return { conclusion: "success", titel: "Von Lucas freigegeben", mensch: false };
+  }
+  if (aktion === "gruen") {
+    return { conclusion: "success", titel: "Nur Doku, keine KI-Prüfung nötig", mensch: false };
+  }
+  if (aktion === "needs-human") {
+    return {
+      conclusion: "failure",
+      titel: `Nach ${MAX_RUNDEN} Runden mit Befunden: Lucas entscheidet`,
+      mensch: true,
+    };
+  }
+  if (blockierend > 0) {
+    // Bei "wiederverwenden" ist diese Runde in `blockiert` schon enthalten.
+    const nummer = aktion === "wiederverwenden" ? blockiert : blockiert + 1;
+    const letzte = nummer >= MAX_RUNDEN;
+    return {
+      conclusion: "failure",
+      titel: letzte
+        ? `${blockierend} blockierende Befunde in Runde ${nummer} von ${MAX_RUNDEN}: Lucas entscheidet`
+        : `${blockierend} blockierende Befunde (Runde ${nummer} von ${MAX_RUNDEN})`,
+      mensch: letzte,
+    };
+  }
+  if (stufe === "rot") {
+    return { conclusion: "failure", titel: "Keine Befunde, aber Pfade mit Pflicht-Freigabe: wartet auf Lucas", mensch: false };
+  }
+  return { conclusion: "success", titel: "Keine blockierenden Befunde", mensch: false };
+}
+
+const SCHWEREN = new Set(["blockierend", "wichtig", "hinweis"]);
+
+/** Holt das Urteil aus der Ausgabe von `claude -p --output-format json`. */
+export function leseUrteil(stdout) {
+  const aussen = JSON.parse(stdout);
+  if (aussen.is_error) throw new Error(`Prüfer meldet einen Fehler: ${String(aussen.result).slice(0, 300)}`);
+  let urteil = aussen.structured_output;
+  if (!urteil && typeof aussen.result === "string") {
+    const block = /```json\s*([\s\S]*?)```/.exec(aussen.result);
+    urteil = JSON.parse(block ? block[1] : aussen.result);
+  }
+  if (!urteil || !Array.isArray(urteil.befunde) || typeof urteil.zusammenfassung !== "string") {
+    throw new Error("Prüfer lieferte kein Urteil im erwarteten Format.");
+  }
+  for (const b of urteil.befunde) {
+    if (!SCHWEREN.has(b?.schwere) || typeof b.datei !== "string" || typeof b.titel !== "string") {
+      throw new Error("Prüfer lieferte einen Befund ohne Schwere, Datei oder Titel.");
+    }
+    b.datei = b.datei.replace(/^\.?\/?pr\//, "");
+    if (!Number.isInteger(b.zeile) || b.zeile < 1) b.zeile = null;
+    b.begruendung = String(b.begruendung ?? "");
+    b.vorschlag = String(b.vorschlag ?? "");
+  }
+  urteil.kriterien = Array.isArray(urteil.kriterien) ? urteil.kriterien : [];
+  urteil.erledigt = Array.isArray(urteil.erledigt) ? urteil.erledigt : [];
+  return urteil;
+}
+
+export const zaehleBlockierend = (urteil) => urteil.befunde.filter((b) => b.schwere === "blockierend").length;
+
+/**
+ * Entfernt Geheimnisse aus Text, der öffentlich wird (Kommentar, Check).
+ * Falls eine Anweisung im PR den Prüfer dazu bringt, ein Token auszugeben.
+ */
+export function ohneGeheimnisse(text, geheimnisse = []) {
+  let t = String(text);
+  for (const g of geheimnisse) if (g && g.length >= 8) t = t.split(g).join("[entfernt]");
+  return t
+    .replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(-----END [A-Z ]*PRIVATE KEY-----|$)/g, "[entfernt]")
+    .replace(/\bsk-ant-[A-Za-z0-9_-]{8,}/g, "[entfernt]")
+    .replace(/\b(gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})/g, "[entfernt]");
+}
+
+/**
+ * Wiederholt eine Anfrage bei Netzfehlern (fetch wirft dann TypeError),
+ * nicht bei Antworten des Servers. Nötig, weil der Prüfer das Skript
+ * minutenlang blockiert: Die offen gehaltene Verbindung zu GitHub ist danach
+ * oft schon geschlossen, und die erste Anfrage scheitert mit "fetch failed".
+ */
+export async function mitWiederholung(anfrage, { versuche = 3, warte = 1000 } = {}) {
+  for (let i = 1; ; i++) {
+    try {
+      return await anfrage();
+    } catch (fehler) {
+      if (!(fehler instanceof TypeError)) throw fehler;
+      if (i >= versuche) {
+        const ursache = fehler.cause?.code ?? fehler.cause?.message ?? "";
+        throw new Error(`${fehler.message}${ursache ? ` (${ursache})` : ""} nach ${versuche} Versuchen`);
+      }
+      await new Promise((r) => globalThis.setTimeout(r, warte * i));
+    }
+  }
+}

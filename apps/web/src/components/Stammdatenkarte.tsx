@@ -157,7 +157,7 @@ export function Stammdatenkarte(props: Props) {
         )}
 
         {!props.gesperrt && !props.sofort && (
-          <button className={props.hauptaktion ? "knopf haupt gross block" : "knopf"} disabled={laeuft}>
+          <button className={props.hauptaktion ? "knopf haupt gross block" : "knopf haupt"} disabled={laeuft}>
             {laeuft ? "Wird gespeichert…" : "Speichern"}
           </button>
         )}

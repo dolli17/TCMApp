@@ -9,7 +9,7 @@
  *
  * Ein eigenes Ziel im Tab Konto (KontoMannschaft), kein Blatt: Push-Nachrichten
  * und die Glocke fuehren direkt hierher, und die Zurueck-Geste fuehrt ins Konto.
- * Rueckfragen sind Dialoge, Ergebnisse eine Snackbar.
+ * Rueckfragen sind Aktionsblaetter, Ergebnisse eine Rueckmeldung als Kapsel.
  */
 
 package de.tcmuckensturm.app.bildschirme.konto
@@ -36,7 +36,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -46,7 +45,6 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -81,6 +79,9 @@ import de.tcmuckensturm.app.bildschirme.Leise
 import de.tcmuckensturm.app.bildschirme.LeiserKnopf
 import de.tcmuckensturm.app.bildschirme.MarkeKlein
 import de.tcmuckensturm.app.bildschirme.NebeneinanderOderUntereinander
+import de.tcmuckensturm.app.bildschirme.Rueckfrage
+import de.tcmuckensturm.app.bildschirme.RueckmeldungAusSnackbar
+import de.tcmuckensturm.app.bildschirme.RueckmeldungVisuals
 import de.tcmuckensturm.app.bildschirme.Zweitknopf
 import de.tcmuckensturm.app.bildschirme.home.Abschnitt
 import de.tcmuckensturm.app.bildschirme.karte
@@ -204,7 +205,7 @@ fun MannschaftBildschirm(zurueck: () -> Unit) {
     val zustand by modell.zustand.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     var suche by rememberSaveable { mutableStateOf(false) }
-    val melden: (Ergebnis) -> Unit = { r -> scope.launch { snackbar.showSnackbar(r.meldung) } }
+    val melden: (Ergebnis) -> Unit = { r -> scope.launch { snackbar.showSnackbar(RueckmeldungVisuals(r.meldung, r.ok)) } }
 
     LaunchedEffect(Unit) { modell.laden() }
 
@@ -223,7 +224,7 @@ fun MannschaftBildschirm(zurueck: () -> Unit) {
                 anrufen = { link -> runCatching { links.openUri(link) } },
             ),
         )
-        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(Abstand.rand))
+        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(Abstand.rand)) { RueckmeldungAusSnackbar(it) }
     }
 
     if (suche) {
@@ -246,7 +247,7 @@ fun MannschaftAnsicht(
     annehmenOffen: String? = null,
 ) {
     val f = TcmTheme.farben
-    var frage by remember { mutableStateOf<Rueckfrage?>(null) }
+    var frage by remember { mutableStateOf<Frage?>(null) }
 
     PullToRefreshBox(
         isRefreshing = zustand.aktualisiert,
@@ -298,22 +299,20 @@ fun MannschaftAnsicht(
     }
 
     frage?.let { q ->
-        AlertDialog(
-            onDismissRequest = { frage = null },
-            title = { Text(q.titel) },
-            text = { Text(q.text) },
-            dismissButton = { TextButton(onClick = { frage = null }) { Text("Abbrechen") } },
-            confirmButton = {
-                TextButton(onClick = {
-                    frage = null
-                    q.ja()
-                }) { Text(q.knopf, color = f.redInk) }
+        Rueckfrage(
+            titel = q.titel,
+            nachricht = q.text,
+            aktion = q.knopf,
+            abbrechen = { frage = null },
+            bestaetigen = {
+                frage = null
+                q.ja()
             },
         )
     }
 }
 
-private data class Rueckfrage(val titel: String, val text: String, val knopf: String, val ja: () -> Unit)
+private data class Frage(val titel: String, val text: String, val knopf: String, val ja: () -> Unit)
 
 // ---- Einladung an mich ------------------------------------------------------
 
@@ -384,7 +383,7 @@ private fun Merkzettel(text: String) {
 // ---- Kader --------------------------------------------------------------------
 
 @Composable
-private fun Kader(m: MeineMannschaft, laeuft: Boolean, h: MannschaftHandlungen, fragen: (Rueckfrage) -> Unit) {
+private fun Kader(m: MeineMannschaft, laeuft: Boolean, h: MannschaftHandlungen, fragen: (Frage) -> Unit) {
     KontoAbschnitt(m.name)
     Leise(
         if (m.ichBinMf) {
@@ -408,7 +407,7 @@ private fun Kader(m: MeineMannschaft, laeuft: Boolean, h: MannschaftHandlungen, 
                 austragen = if (MannschaftLogik.darfAustragen(m, s)) {
                     {
                         fragen(
-                            Rueckfrage(MannschaftLogik.austragenFrage(s, m), MannschaftLogik.AUSTRAGEN_ERKLAERUNG, "Austragen") {
+                            Frage(MannschaftLogik.austragenFrage(s, m), MannschaftLogik.AUSTRAGEN_ERKLAERUNG, "Austragen") {
                                 h.austragen(s)
                             },
                         )
@@ -433,23 +432,15 @@ private fun Kader(m: MeineMannschaft, laeuft: Boolean, h: MannschaftHandlungen, 
                         Text(MannschaftLogik.name(e.firstName, e.lastName), style = zeilenSchrift(), color = TcmTheme.farben.ink)
                         Leise(MannschaftLogik.offeneEinladungZeile(e))
                     }
-                    TextButton(onClick = { h.zurueckziehen(e) }, enabled = !laeuft) {
-                        Text("Zurückziehen", style = TcmSchrift.display(Schrift.gewichtHalbfett, 14.sp), color = TcmTheme.farben.redInk)
-                    }
+                    LeiserKnopf("Zurückziehen", rot = true, klein = true, gesperrt = laeuft) { h.zurueckziehen(e) }
                 }
             }
         }
     }
     if (MannschaftLogik.darfAustreten(m)) {
         Box(Modifier.fillMaxWidth().padding(top = Abstand.s), contentAlignment = Alignment.Center) {
-            TextButton(
-                onClick = {
-                    fragen(Rueckfrage(MannschaftLogik.austretenFrage(m), MannschaftLogik.AUSTRETEN_ERKLAERUNG, "Austreten") { h.austreten(m) })
-                },
-                enabled = !laeuft,
-                modifier = Modifier.heightIn(min = 48.dp),
-            ) {
-                Text(MannschaftLogik.AUSTRETEN, style = TcmSchrift.display(Schrift.gewichtHalbfett, 16.sp), color = TcmTheme.farben.redInk)
+            LeiserKnopf(MannschaftLogik.AUSTRETEN, rot = true, breit = false, gesperrt = laeuft) {
+                fragen(Frage(MannschaftLogik.austretenFrage(m), MannschaftLogik.AUSTRETEN_ERKLAERUNG, "Austreten") { h.austreten(m) })
             }
         }
     }
@@ -511,9 +502,7 @@ private fun SpielerZeile(
             }
         }
         if (austragen != null) {
-            TextButton(onClick = austragen, enabled = !gesperrt) {
-                Text("Austragen", style = TcmSchrift.display(Schrift.gewichtHalbfett, 14.sp), color = f.redInk)
-            }
+            LeiserKnopf("Austragen", rot = true, klein = true, gesperrt = gesperrt, aktion = austragen)
         }
     }
 }

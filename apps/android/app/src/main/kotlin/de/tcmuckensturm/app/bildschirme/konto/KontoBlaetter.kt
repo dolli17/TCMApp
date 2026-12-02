@@ -80,6 +80,7 @@ import de.tcmuckensturm.app.bildschirme.Hinweis
 import de.tcmuckensturm.app.bildschirme.Kicker
 import de.tcmuckensturm.app.bildschirme.Leise
 import de.tcmuckensturm.app.bildschirme.LeiserKnopf
+import de.tcmuckensturm.app.bildschirme.Rueckfrage
 import de.tcmuckensturm.app.bildschirme.Zweitknopf
 import de.tcmuckensturm.app.bildschirme.anmeldung.AnmeldeFeld
 import de.tcmuckensturm.app.bildschirme.karte
@@ -732,7 +733,7 @@ private fun ColumnScope.PasswortAendern(email: String?, aktionen: KontoAktionen,
 // ---- Kuendigung -------------------------------------------------------------
 
 /**
- * Erklaerung, freiwillige Nachricht, dann eine Rueckfrage im Blatt selbst.
+ * Erklaerung, freiwillige Nachricht, dann eine Rueckfrage als Aktionsblatt.
  * Rot als Schrift und Rahmen, nicht als Flaeche (U44).
  */
 @Composable
@@ -750,7 +751,6 @@ private fun ColumnScope.KuendigungFormular(titel: String, aktionen: KontoAktione
         scope.launch {
             val r = aktionen.beantrageKontoloeschung(nachricht)
             laeuft = false
-            rueckfrage = false
             meldung = r
         }
     }
@@ -762,21 +762,12 @@ private fun ColumnScope.KuendigungFormular(titel: String, aktionen: KontoAktione
         knopf = {
             when {
                 fertig -> LeiserKnopf("Schließen", aktion = zu)
-                rueckfrage -> {
-                    Text(
-                        Kontoloeschung.BESTAETIGUNG_FRAGE,
-                        style = TcmSchrift.display(Schrift.gewichtHalbfett, Schrift.normal),
-                        color = f.ink,
-                    )
-                    LeiserKnopf(if (laeuft) "Wird gesendet…" else Kontoloeschung.BESTAETIGEN, rot = true, gesperrt = laeuft, aktion = ::senden)
-                    LeiserKnopf(Kontoloeschung.ABBRECHEN, gesperrt = laeuft) { rueckfrage = false }
-                }
                 else -> {
-                    LeiserKnopf(Kontoloeschung.ABSENDEN, rot = true) {
+                    LeiserKnopf(if (laeuft) "Wird gesendet…" else Kontoloeschung.ABSENDEN, rot = true, gesperrt = laeuft) {
                         meldung = null
                         rueckfrage = true
                     }
-                    LeiserKnopf(Kontoloeschung.ABBRECHEN, aktion = zu)
+                    LeiserKnopf(Kontoloeschung.ABBRECHEN, gesperrt = laeuft, aktion = zu)
                 }
             }
         },
@@ -814,5 +805,17 @@ private fun ColumnScope.KuendigungFormular(titel: String, aktionen: KontoAktione
                 }
             }
         }
+    }
+    if (rueckfrage) {
+        Rueckfrage(
+            titel = Kontoloeschung.BESTAETIGUNG_FRAGE,
+            aktion = Kontoloeschung.BESTAETIGEN,
+            abbrechenText = Kontoloeschung.ABBRECHEN,
+            abbrechen = { rueckfrage = false },
+            bestaetigen = {
+                rueckfrage = false
+                senden()
+            },
+        )
     }
 }

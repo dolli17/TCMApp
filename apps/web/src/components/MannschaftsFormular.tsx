@@ -103,7 +103,7 @@ export function MannschaftsFormular({ vorhanden }: { vorhanden?: Mannschaft }) {
       )}
 
       <div className="detailkopf aktionen">
-        <button className="knopf" disabled={laeuft}>
+        <button className="knopf haupt" disabled={laeuft}>
           {laeuft ? "Wird gespeichert…" : "Speichern"}
         </button>
 

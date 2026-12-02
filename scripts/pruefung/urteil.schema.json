@@ -1,0 +1,43 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["zusammenfassung", "befunde", "kriterien", "erledigt"],
+  "properties": {
+    "zusammenfassung": { "type": "string", "description": "Zwei bis vier Sätze: was der PR tut und wie er dasteht." },
+    "befunde": {
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["schwere", "datei", "zeile", "titel", "begruendung", "vorschlag"],
+        "properties": {
+          "schwere": { "enum": ["blockierend", "wichtig", "hinweis"] },
+          "datei": { "type": "string", "description": "Pfad relativ zur Wurzel des Repos, ohne pr/." },
+          "zeile": { "type": ["integer", "null"], "description": "Zeile in der neuen Fassung der Datei, sonst null." },
+          "titel": { "type": "string" },
+          "begruendung": { "type": "string", "description": "Konkretes Szenario: Eingabe oder Zustand, was falsch passiert." },
+          "vorschlag": { "type": "string" }
+        }
+      }
+    },
+    "kriterien": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["kriterium", "erfuellt", "beleg"],
+        "properties": {
+          "kriterium": { "type": "string" },
+          "erfuellt": { "enum": ["ja", "nein", "unklar"] },
+          "beleg": { "type": "string" }
+        }
+      }
+    },
+    "erledigt": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Titel blockierender Befunde früherer Runden, die jetzt behoben sind."
+    }
+  }
+}

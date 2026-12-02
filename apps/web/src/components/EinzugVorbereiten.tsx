@@ -12,6 +12,8 @@ import {
 import { ArtMarke } from "@/components/ArtMarke";
 import { Listenzeile } from "@/components/Listenzeile";
 import { SperrGrund } from "@/components/SperrGrund";
+import { KapselFeld } from "./KapselFeld";
+import { Rueckfrage } from "./Rueckfrage";
 
 export interface GruppeZeile extends EinzugGruppe {
   anzahl: number;
@@ -154,7 +156,7 @@ export function EinzugVorbereiten({
         <div className="formraster einzug-wann">
           <label>
             <span>Abbuchungstag</span>
-            <input
+            <KapselFeld
               type="date"
               min={frueheste}
               value={abbuchung}
@@ -268,7 +270,7 @@ export function EinzugVorbereiten({
           />
         )}
         {frage && (
-          <div className="hinweis rueckfrage" role="group" aria-label="Rückfrage">
+          <Rueckfrage name="Rückfrage" onAbbrechen={() => setFrage(false)}>
             <span>
               {dabei.length} {dabei.length === 1 ? "Lastschrift" : "Lastschriften"}, {formatCents(summe)}, Abbuchung
               am {isoDateLabel(abbuchung)} – wirklich ankündigen? Jedes Mitglied bekommt eine Nachricht, auch per
@@ -298,7 +300,7 @@ export function EinzugVorbereiten({
                 Abbrechen
               </button>
             </span>
-          </div>
+          </Rueckfrage>
         )}
       </section>
     </>

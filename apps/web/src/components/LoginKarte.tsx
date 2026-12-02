@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { EINLADUNGS_STATUS_TEXT, type EinladungsStatus } from "@tcm/core";
 import { loginVerwalten } from "@/app/admin/mitglieder/[id]/login-aktionen";
 import type { LoginAktion } from "@/lib/supabase/member-login";
+import { Rueckfrage } from "./Rueckfrage";
 
 export interface LoginZustand {
   hat_zugang: boolean;
@@ -144,7 +145,7 @@ export function LoginKarte({
       )}
 
       {frage === "zuruecksetzen" && (
-        <div className="hinweis rueckfrage" role="group" aria-label="Passwort zurücksetzen">
+        <Rueckfrage name="Passwort zurücksetzen" onAbbrechen={() => setFrage(null)}>
           <span>
             Mail mit Link an <strong>{zustand.email ?? "die hinterlegte Adresse"}</strong> senden?
           </span>
@@ -156,11 +157,11 @@ export function LoginKarte({
               {laeuft ? "Wird gesendet…" : "Mail senden"}
             </button>
           </span>
-        </div>
+        </Rueckfrage>
       )}
 
       {frage === "sperren" && (
-        <div className="hinweis fehler rueckfrage" role="group" aria-label="Zugang sperren">
+        <Rueckfrage name="Zugang sperren" gefahr onAbbrechen={() => setFrage(null)}>
           <span>
             {vorname} kann sich danach nicht mehr anmelden, auch nicht in der App. Lässt sich wieder
             aufheben.
@@ -173,7 +174,7 @@ export function LoginKarte({
               {laeuft ? "Wird gesperrt…" : "Wirklich sperren"}
             </button>
           </span>
-        </div>
+        </Rueckfrage>
       )}
 
       {einladung && (

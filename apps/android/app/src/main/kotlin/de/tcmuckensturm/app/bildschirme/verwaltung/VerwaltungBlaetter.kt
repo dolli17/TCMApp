@@ -60,6 +60,7 @@ import de.tcmuckensturm.app.bildschirme.ZeitZeile
 import de.tcmuckensturm.app.bildschirme.Hauptknopf
 import de.tcmuckensturm.app.bildschirme.Hinweis
 import de.tcmuckensturm.app.bildschirme.LeiserKnopf
+import de.tcmuckensturm.app.bildschirme.Rueckfrage
 import de.tcmuckensturm.app.bildschirme.konto.BlattKopf
 import de.tcmuckensturm.app.bildschirme.konto.KontoGruppe
 import de.tcmuckensturm.app.bildschirme.konto.KontoVerweis
@@ -455,18 +456,22 @@ private fun SerieBlatt(m: VerwaltungModell, serie: Serie, zu: () -> Unit) {
         }
         LeiserKnopf("Abbrechen", aktion = zu)
 
-        // Zerstoerendes am Ende, mit Rueckfrage im Blatt (Regel 4).
+        // Zerstoerendes am Ende, mit Rueckfrage als Aktionsblatt (Regel 4).
         KontoGruppe(Modifier.padding(top = Abstand.s)) {
-            if (beendenFrage) {
-                Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Hauptknopf("${serie.kuenftige ?: 0} Termine absagen", Modifier.weight(1f), rot = true, kompakt = true, gesperrt = laeuft) {
-                        ausfuehren({ m.quelle.beendeSerie(serie.id) }, mitKollisionen = false)
-                    }
-                    Box(Modifier.weight(1f)) { LeiserKnopf("Doch nicht") { beendenFrage = false } }
-                }
-            } else {
-                KontoVerweis("Serie beenden", rot = true) { beendenFrage = true }
-            }
+            KontoVerweis("Serie beenden", rot = true) { if (!laeuft) beendenFrage = true }
         }
+    }
+    if (beendenFrage) {
+        Rueckfrage(
+            titel = "Serie beenden?",
+            nachricht = "Vergangene Termine bleiben stehen, die künftigen werden abgesagt.",
+            aktion = "${serie.kuenftige ?: 0} Termine absagen",
+            abbrechenText = "Doch nicht",
+            abbrechen = { beendenFrage = false },
+            bestaetigen = {
+                beendenFrage = false
+                ausfuehren({ m.quelle.beendeSerie(serie.id) }, mitKollisionen = false)
+            },
+        )
     }
 }

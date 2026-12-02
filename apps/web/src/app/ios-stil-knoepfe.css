@@ -1,0 +1,161 @@
+/* ---------------------------------------------------------------------------
+   Knöpfe und Rückfragen im iOS-Stil (TCM-55)
+
+   Vorgabe: docs/design/ios-stil.md, Abschnitt 2 „Knöpfe“ und „Rückfrage“,
+   Abschnitt 6 (Entscheidung 02.12.2026). Lädt nach den übrigen ios-stil-
+   Dateien und ersetzt die alten Pillen aus globals.css:
+
+     .knopf.haupt   Haupt: gefüllt blue / onBrand
+     .knopf         Zweit: getönt blueSoft / blueInk, ohne Rand
+     .knopf.leise   Leise: nur Text in blueInk, ohne Fläche
+     .knopf.gefahr  als großer Knopf rot gefüllt, als kleiner roter Text
+
+   Alles in der Systemschrift, Kapsel, groß 17/600, klein 15/600.
+   Space Grotesk bleibt nur für „Buchen“ in der Buchen-Leiste.
+   Regeln mit engerem Bezug (Blatt-Fuß, Kopf der Verwaltung, Kiosk) setzen
+   weiter ihre Höhen; hier stehen nur Schrift, Fläche, Rand und Form.
+   --------------------------------------------------------------------------- */
+
+.knopf {
+  font-family: var(--font-system);
+  font-size: var(--font-size-rolle-wichtige-zeile);
+  font-weight: 600;
+  letter-spacing: normal;
+  min-height: 50px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--blue-soft);
+  color: var(--blue-ink);
+}
+.knopf:hover { background: color-mix(in srgb, var(--blue) 18%, var(--surf)); color: var(--blue-ink); }
+.knopf:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+
+.knopf.haupt { background: var(--blue); color: var(--on-brand); }
+.knopf.haupt:hover { background: color-mix(in srgb, var(--blue) 86%, #000); color: var(--on-brand); }
+
+/* Leise: Text in blueInk, keine Fläche, kein Rand. Die weiße Pille mit Rand
+   gibt es nicht mehr. Beim Darüberfahren eine Spur Grau als Rückmeldung. */
+.knopf.leise {
+  background: transparent; color: var(--blue-ink); border: 0;
+  font-size: var(--font-size-rolle-nebentext); font-weight: 500;
+  min-height: 44px;
+}
+.knopf.leise:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); color: var(--blue-ink); }
+
+.knopf.klein {
+  font-size: var(--font-size-rolle-nebentext); font-weight: 600;
+  min-height: 34px; padding: 0 14px;
+}
+.knopf.leise.klein { font-weight: 500; }
+.knopf.gross { min-height: 50px; font-size: var(--font-size-rolle-wichtige-zeile); }
+
+/* Gefahr: groß als roter Haupt-Knopf, klein und leise als roter Text ohne
+   Fläche - keine rot gefüllten kleinen Pillen mehr. */
+.knopf.gefahr { background: var(--red); color: var(--on-brand); }
+.knopf.gefahr:hover { background: color-mix(in srgb, var(--red) 86%, #000); color: var(--on-brand); }
+.knopf.gefahr.klein,
+.knopf.gefahr-leise {
+  background: transparent; color: var(--red-ink); border: 0; box-shadow: none;
+}
+.knopf.gefahr.klein:hover,
+.knopf.gefahr-leise:hover { background: color-mix(in srgb, var(--red) 10%, transparent); color: var(--red-ink); }
+.knopf.gefahr-leise { font-size: var(--font-size-rolle-wichtige-zeile); font-weight: 600; }
+.knopf.gefahr-leise.klein { font-size: var(--font-size-rolle-nebentext); }
+.knopf.gefahr:focus-visible,
+.knopf.gefahr-leise:focus-visible { outline-color: var(--red); }
+
+/* Gesperrt: neutral surf3 / muted statt ausgewaschen (U26). Leise bleibt
+   Text, nur blasser. */
+.knopf:disabled,
+.knopf[aria-disabled="true"] {
+  background: var(--surf-3); color: var(--muted); opacity: 1; cursor: not-allowed;
+}
+.knopf.leise:disabled,
+.knopf.gefahr.klein:disabled,
+.knopf.gefahr-leise:disabled {
+  background: transparent; color: var(--muted);
+}
+
+/* Zerstörendes als Text vor der Rückfrage: Systemschrift wie die Knöpfe */
+.gefahr-link { font-family: var(--font-system); font-size: var(--font-size-rolle-wichtige-zeile); }
+
+/* Personen-Chips und Textknöpfe: Systemschrift */
+.chip, .textknopf { font-family: var(--font-system); }
+
+/* „Buchen“ ist der eine Knopf in Space Grotesk (Knoepfe.swift). */
+.buchen-leiste .knopf { font-family: var(--font-display); }
+
+/* „Platz buchen“ in der Seitenleiste: Kapsel in der Systemschrift */
+@media (min-width: 900px) {
+  .seitenleiste .buchen-gross {
+    height: 50px; border-radius: 999px;
+    font-family: var(--font-system); font-size: var(--font-size-rolle-wichtige-zeile); font-weight: 600;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   Rückfrage als Aktionsblatt (Rueckfrage.tsx)
+
+   Telefon: Blatt von unten über die ganze Breite. Schreibtisch: kleines Blatt
+   in der Mitte. Text oben, darunter die Knöpfe untereinander über die volle
+   Breite; „Abbrechen“ (der leise Knopf) steht immer zuletzt.
+   --------------------------------------------------------------------------- */
+dialog.rueckfrage-blatt {
+  width: min(400px, calc(100vw - 32px));
+  max-height: min(88dvh, 640px);
+  margin: auto;
+  padding: 20px;
+  border: 0;
+  border-radius: 25px;
+  background: var(--surf); color: var(--ink);
+  box-shadow: 0 24px 60px rgba(13, 27, 39, .28);
+  overflow-y: auto;
+  font-family: var(--font-system);
+}
+dialog.rueckfrage-blatt::backdrop { background: rgba(3, 8, 14, .45); }
+
+.rueckfrage-blatt .rueckfrage {
+  display: grid; gap: 14px; max-width: none; margin: 0; padding: 0;
+  background: transparent; border: 0;
+  font-size: var(--font-size-rolle-nebentext); line-height: 1.4; color: var(--ink-2);
+  text-align: center;
+}
+.rueckfrage-blatt .rueckfrage > span:not(.knopfreihe),
+.rueckfrage-blatt .rueckfrage > p:not(.hinweis) { margin: 0; }
+.rueckfrage-blatt .rueckfrage > label { text-align: left; margin: 0; }
+.rueckfrage-blatt .rueckfrage > .hinweis { margin: 0; text-align: left; }
+.rueckfrage-blatt .rueckfrage strong,
+.rueckfrage-blatt .rueckfrage b { color: var(--ink); }
+
+/* Knöpfe untereinander, volle Breite, 50 hoch. Der leise kommt ans Ende. */
+.rueckfrage-blatt .rueckfrage .knopfreihe { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; }
+.rueckfrage-blatt .rueckfrage .knopf {
+  width: 100%; min-height: 50px; height: auto; padding: 0 16px;
+  border-radius: 999px; font-size: var(--font-size-rolle-wichtige-zeile); font-weight: 600;
+}
+.rueckfrage-blatt .rueckfrage .knopf.leise { order: 9; font-weight: 500; }
+/* Die bestätigende Aktion ist im Blatt der Haupt-Knopf: blau gefüllt,
+   zerstörend rot gefüllt. */
+.rueckfrage-blatt .rueckfrage .knopf:not(.leise):not(.gefahr) { background: var(--blue); color: var(--on-brand); }
+.rueckfrage-blatt .rueckfrage .knopf:not(.leise):not(.gefahr):hover { background: color-mix(in srgb, var(--blue) 86%, #000); }
+.rueckfrage-blatt .rueckfrage .knopf:not(.leise):disabled { background: var(--surf-3); color: var(--muted); }
+/* Die zerstörende Aktion ist im Blatt der Haupt-Knopf: rot gefüllt. */
+.rueckfrage-blatt .rueckfrage .knopf.gefahr { background: var(--red); color: var(--on-brand); }
+.rueckfrage-blatt .rueckfrage .knopf.gefahr:hover { background: color-mix(in srgb, var(--red) 86%, #000); }
+.rueckfrage-blatt .rueckfrage .knopf.gefahr:disabled,
+.rueckfrage-blatt .rueckfrage .knopf.haupt:disabled { background: var(--surf-3); color: var(--muted); }
+/* Knöpfe ohne .knopfreihe (Abmelden in der Seitenleiste) stehen direkt im Raster. */
+.rueckfrage-blatt .rueckfrage > .knopf { margin: 0; }
+.rueckfrage-blatt .rueckfrage > .knopf.leise { order: 9; }
+
+@media (max-width: 767px) {
+  dialog.rueckfrage-blatt {
+    width: 100%; max-width: 100%; margin: auto 0 0;
+    border-radius: 25px 25px 0 0;
+    padding-bottom: calc(20px + env(safe-area-inset-bottom));
+    animation: blatt-rein .26s cubic-bezier(.2, .8, .3, 1);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  dialog.rueckfrage-blatt { animation: none; }
+}

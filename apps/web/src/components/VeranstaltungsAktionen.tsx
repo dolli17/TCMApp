@@ -6,6 +6,7 @@ import { useState, useTransition } from "react";
 import {
   veranstaltungAbsagen, veranstaltungLoeschen, veranstaltungVeroeffentlichen,
 } from "@/app/admin/veranstaltungen/aktionen";
+import { Rueckfrage } from "./Rueckfrage";
 
 /**
  * Die Knöpfe im Kopf einer Veranstaltung: Bearbeiten, Liste exportieren,
@@ -51,7 +52,7 @@ export function VeranstaltungsAktionen({
         {status === "draft" && (
           <>
             <label className="schalter">
-              <input type="checkbox" checked={benachrichtigen} onChange={(e) => setBenachrichtigen(e.target.checked)} />
+              <input type="checkbox" role="switch" className="schalter-feld" checked={benachrichtigen} onChange={(e) => setBenachrichtigen(e.target.checked)} />
               <span>Mitglieder benachrichtigen</span>
             </label>
             <button type="button" className="knopf haupt" disabled={laeuft} onClick={() => tue("veroeffentlichen")}>
@@ -71,7 +72,7 @@ export function VeranstaltungsAktionen({
         )}
       </div>
       {frage && (
-        <div className="hinweis rueckfrage" role="group" aria-label="Rückfrage">
+        <Rueckfrage name="Rückfrage" onAbbrechen={() => setFrage(null)}>
           <span>
             {frage === "absagen"
               ? "Absagen? Offene Forderungen werden gelöscht; was schon in einem Einzug steckt, bleibt stehen. Angemeldete und Wartende bekommen eine Nachricht."
@@ -85,7 +86,7 @@ export function VeranstaltungsAktionen({
               Abbrechen
             </button>
           </span>
-        </div>
+        </Rueckfrage>
       )}
       {meldung && (
         <div className={`hinweis ${meldung.ok ? "erfolg" : "fehler"}`} role="status">{meldung.text}</div>
