@@ -30,7 +30,7 @@ Der Prüfer meldet Befunde als `blockierend`, `wichtig` oder `Hinweis`, dazu Feh
 
 ### Vorher schon da
 
-Findet der Prüfer einen Fehler, den der PR weder einführt noch verschlimmert, meldet er ihn als `vorher schon da`, in einem eigenen Abschnitt am Ende des Berichts, höchstens drei. Er blockiert nie und zählt nicht für die Runden. Die Routine behebt ihn nicht im PR (ein Thema je PR), sondern legt ein Ticket im Backlog an und nennt es in ihrer Antwort im PR. Verschlimmert der PR den Fehler oder macht ihn erst erreichbar, ist es ein normaler Befund.
+Findet der Prüfer einen Fehler, den der PR weder einführt noch verschlimmert, meldet er ihn als `vorher schon da`, in einem eigenen Abschnitt am Ende des Berichts, höchstens drei. Er blockiert nie und zählt nicht für die Runden. Die Routine behebt ihn nicht im PR (ein Thema je PR), sondern legt in ihrem nächsten Lauf ein Ticket im Backlog an und nennt es im PR, auch wenn der Check grün ist oder auf Lucas wartet (`docs/routine-tickets.md`, Pflegen, Punkt 5). Verschlimmert der PR den Fehler oder macht ihn erst erreichbar, ist es ein normaler Befund.
 
 ### Abgleich mit dem Ticket
 

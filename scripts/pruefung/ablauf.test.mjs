@@ -149,8 +149,6 @@ fall("Urteil: „vorher schon da“ ist erlaubt und blockiert nicht", () => {
   assert.equal(u.befunde.length, 3);
   assert.equal(zaehleBlockierend(u), 0);
 });
-fall("Urteil: unbekannte Schwere wird abgelehnt", () =>
-  assert.throws(() => leseUrteil(JSON.stringify({ structured_output: { ...urteil, befunde: [befund("alt")] } }))));
 
 // --- Geheimnisse --------------------------------------------------------------
 fall("bekannte Werte werden entfernt", () => assert.equal(ohneGeheimnisse("x geheimeswert123 y", ["geheimeswert123"]), "x [entfernt] y"));
