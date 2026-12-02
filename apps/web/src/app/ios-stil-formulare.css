@@ -161,7 +161,7 @@ body .mitspieler .suche input:focus { box-shadow: 0 0 0 2px var(--blue); }
 /* Eine Zeile: Etikett links (mind. 96), Eingabe rechts. */
 .formraster:not(.auth *) > label:not(.schalter, .schalter-zeile),
 .formraster:not(.auth *) > .feld > label {
-  display: grid; grid-template-columns: minmax(96px, max-content) minmax(0, 1fr);
+  display: grid; grid-template-columns: fit-content(45%) minmax(0, 1fr);
   align-items: center; column-gap: 12px; row-gap: 2px; min-height: var(--size-zeile);
   padding-top: 5px; padding-bottom: 5px;
 }
@@ -171,9 +171,9 @@ body .mitspieler .suche input:focus { box-shadow: 0 0 0 2px var(--blue); }
   .formraster:not(.auth *) > label:not(.schalter, .schalter-zeile),
   .formraster:not(.auth *) > .feld > label { grid-template-columns: 168px minmax(0, 1fr); }
 }
-body .formraster.formraster:not(.auth *) > label > span:first-child,
+body .formraster.formraster:not(.auth *) > label:not(.schalter, .schalter-zeile) > span:first-child,
 body .formraster.formraster:not(.auth *) > .feld > label > span:first-child {
-  flex: none; margin: 0; font-family: var(--font-system); font-size: var(--font-size-rolle-zeile);
+  flex: none; min-width: 96px; margin: 0; font-family: var(--font-system); font-size: var(--font-size-rolle-zeile);
   font-weight: 400; letter-spacing: normal; text-transform: none; color: var(--ink); hyphens: auto;
 }
 /* Alles nach Etikett und Feld (Hinweis, Fehler, small) steht unter der Zeile. */
