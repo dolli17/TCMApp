@@ -185,7 +185,7 @@ test.describe("Ein Konto pro Browser", () => {
     await tab2.goto("/konto");
     // Die Nutzerkarte der Seitenleiste fragt einmal nach (U28).
     await tab2.getByRole("button", { name: "Abmelden" }).first().click();
-    await tab2.getByRole("group", { name: "Wirklich abmelden?" }).getByRole("button", { name: "Abmelden" }).click();
+    await tab2.getByRole("dialog", { name: "Wirklich abmelden?" }).getByRole("button", { name: "Abmelden" }).click();
     await expect(tab2).toHaveURL(/\/login/);
 
     await expect(page).toHaveURL(/\/login\?grund=abgemeldet/, { timeout: 10_000 });
@@ -675,9 +675,10 @@ test.describe("Meine Buchungen und Benachrichtigungen", () => {
       .filter({ hasText: listendatum })
       .first();
     await meiner.getByRole("button", { name: "Austragen" }).click();
-    await expect(meiner.locator(".hinweis")).toContainText("ganze Buchung storniert");
-    await expect(meiner.locator(".hinweis")).toContainText("Alle Beteiligten werden");
-    await meiner.getByRole("button", { name: "Austragen und stornieren" }).click();
+    const nachfrage = meiner.getByRole("dialog", { name: "Austragen" });
+    await expect(nachfrage).toContainText("ganze Buchung storniert");
+    await expect(nachfrage).toContainText("Alle Beteiligten werden");
+    await nachfrage.getByRole("button", { name: "Austragen und stornieren" }).click();
     await expect(page.locator(".hinweis.erfolg")).toContainText("storniert", { timeout: 15_000 });
     await expect(meiner).toHaveCount(0);
 
@@ -1379,7 +1380,7 @@ test.describe("Verwaltung", () => {
     await expect(wer.locator(".kachel.gruen")).toContainText("Lastschrift", { timeout: 20_000 });
 
     await page.getByRole("button", { name: "Ankündigen und Einzug anlegen" }).click();
-    await page.getByRole("group", { name: "Rückfrage" }).getByRole("button", { name: "Ja, ankündigen" }).click();
+    await page.getByRole("dialog", { name: "Rückfrage" }).getByRole("button", { name: "Ja, ankündigen" }).click();
     await page.waitForURL(/\/admin\/kasse\/lastschriften\/[0-9a-f-]{36}$/, { timeout: 20_000 });
 
     // Angekündigt - und die Datei ist sofort dran, ohne auf die Frist zu warten
@@ -1418,7 +1419,7 @@ test.describe("Verwaltung", () => {
     const wer = page.locator("section", { has: page.getByRole("heading", { name: "Wer ist dabei?" }) });
     await expect(wer.locator(".kachel.gruen")).toContainText("Lastschrift", { timeout: 20_000 });
     await page.getByRole("button", { name: "Ankündigen und Einzug anlegen" }).click();
-    await page.getByRole("group", { name: "Rückfrage" }).getByRole("button", { name: "Ja, ankündigen" }).click();
+    await page.getByRole("dialog", { name: "Rückfrage" }).getByRole("button", { name: "Ja, ankündigen" }).click();
     await page.waitForURL(/\/admin\/kasse\/lastschriften\/[0-9a-f-]{36}$/, { timeout: 20_000 });
 
     // Angekündigt und im Entwurf - in der Kasse trotzdem erlassbar
@@ -1469,7 +1470,7 @@ test.describe("Verwaltung", () => {
     await expect(wer.locator(".kachel.gruen")).toContainText("Lastschrift", { timeout: 20_000 });
 
     // Ankündigen: erst die Rückfrage mit Anzahl, Summe und Tag; Abbrechen schickt nichts
-    const rueckfrage = page.getByRole("group", { name: "Rückfrage" });
+    const rueckfrage = page.getByRole("dialog", { name: "Rückfrage" });
     await page.getByRole("button", { name: "Ankündigen und Einzug anlegen" }).click();
     await expect(rueckfrage).toContainText(/\d+ Lastschrift(en)?, [\d.]+,\d\d\s€, Abbuchung am/);
     await expect(rueckfrage).toContainText(`${abbuchung} – wirklich ankündigen?`);

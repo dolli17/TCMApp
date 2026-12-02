@@ -9,6 +9,7 @@ import {
   mitgliedLoeschen,
   mitgliedReaktivieren,
 } from "@/app/admin/mitglieder/[id]/aktionen";
+import { Rueckfrage } from "./Rueckfrage";
 
 export interface Loeschfolgen {
   charges: number;
@@ -173,7 +174,7 @@ export function GefahrenzoneKarte(props: Props) {
             </button>
           </>
         ) : props.archiviert ? (
-          <div className="rueckfrage" role="group" aria-label="Reaktivieren bestätigen">
+          <Rueckfrage name="Reaktivieren bestätigen" onAbbrechen={() => setReaktivOffen(false)}>
             <p className="hinweis">
               Das Mitglied wird wieder aktiv. Der Zugang bleibt gesperrt, bis du unter Zugang die
               Sperre aufhebst und neu einlädst. Danach geht es noch einmal durchs Onboarding und
@@ -188,13 +189,13 @@ export function GefahrenzoneKarte(props: Props) {
                 {laeuft ? "Wird reaktiviert…" : "Wirklich reaktivieren"}
               </button>
             </span>
-          </div>
+          </Rueckfrage>
         ) : !archivOffen ? (
           <button className="knopf leise klein" disabled={laeuft} onClick={() => setArchivOffen(true)}>
             Archivieren
           </button>
         ) : (
-          <div className="rueckfrage" role="group" aria-label="Archivieren bestätigen">
+          <Rueckfrage name="Archivieren bestätigen" gefahr onAbbrechen={() => setArchivOffen(false)}>
             <label>
               <span>Grund</span>
               <input
@@ -230,7 +231,7 @@ export function GefahrenzoneKarte(props: Props) {
                 {laeuft ? "Wird archiviert…" : "Wirklich archivieren"}
               </button>
             </span>
-          </div>
+          </Rueckfrage>
         )}
       </div>
 
@@ -248,7 +249,7 @@ export function GefahrenzoneKarte(props: Props) {
             Anonymisieren
           </button>
         ) : (
-          <div className="rueckfrage" role="group" aria-label="Anonymisieren bestätigen">
+          <Rueckfrage name="Anonymisieren bestätigen" gefahr onAbbrechen={() => setAnonOffen(false)}>
             <label>
               <span>Grund</span>
               <input
@@ -272,7 +273,7 @@ export function GefahrenzoneKarte(props: Props) {
                 {laeuft ? "Wird anonymisiert…" : "Wirklich anonymisieren"}
               </button>
             </span>
-          </div>
+          </Rueckfrage>
         )}
       </div>
 

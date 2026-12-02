@@ -66,14 +66,14 @@ async function istGruppe(gruppe: Locator) {
 }
 
 /**
- * Ein Knopf der Rückfrage im nächsten Schritt behält die Größe, die er vor dem
- * iOS-Stil hatte (globals.css, `.naechster-schritt .knopf`: 50 hoch, Radius 14),
- * und wird nicht wie die Knöpfe des Schritts auf 44 und zur Pille gezogen.
+ * Ein Knopf der Rückfrage steht im Aktionsblatt (TCM-55): Kapsel über die
+ * ganze Breite, 50 hoch, Systemschrift – nicht wie die Knöpfe des Schritts 44.
  */
 async function kleinerKnopf(knopf: Locator) {
   await expect(knopf).toHaveClass(/\bklein\b/);
   await expect(knopf).toHaveCSS("height", "50px");
-  await expect(knopf).toHaveCSS("border-top-left-radius", "14px");
+  await expect(knopf).toHaveCSS("border-top-left-radius", "999px");
+  expect(await knopf.evaluate((e) => getComputedStyle(e).fontFamily)).toMatch(/^system-ui/);
 }
 
 /** Großer Titel: 34/700 in der Systemschrift, keine Kennzeile darüber. */
@@ -334,8 +334,8 @@ test.describe("Verwaltung im iOS-Stil (TCM-44)", () => {
       await expect(anlegen).toHaveCSS("height", "44px");
       await anlegen.click();
 
-      // Die kleinen Knöpfe der Rückfrage behalten ihre Größe; nur die Knöpfe des Schritts sind 44 hoch.
-      const rueckfrage = page.getByRole("group", { name: "Rückfrage" });
+      // Die Knöpfe der Rückfrage stehen im Aktionsblatt; nur die Knöpfe des Schritts sind 44 hoch.
+      const rueckfrage = page.getByRole("dialog", { name: "Rückfrage" });
       for (const knopf of await rueckfrage.getByRole("button").all()) await kleinerKnopf(knopf);
       await rueckfrage.getByRole("button", { name: "Ja, ankündigen" }).click();
       await page.waitForURL(/\/admin\/kasse\/lastschriften\/[0-9a-f-]{36}$/, { timeout: 20_000 });

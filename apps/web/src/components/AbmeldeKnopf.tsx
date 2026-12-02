@@ -5,6 +5,7 @@ import { useState } from "react";
 import { aktivitaetVergessen } from "@/lib/inaktivitaet";
 import { abmeldungInDiesemTab, kontoGewechselt } from "@/lib/konto-kanal";
 import { createClient } from "@/lib/supabase/client";
+import { Rueckfrage } from "./Rueckfrage";
 
 /**
  * Abmelden. Als Knopf mit Rückfrage in der Nutzerkarte der Seitenleiste; mit alsZeile als
@@ -49,7 +50,7 @@ export function AbmeldeKnopf({
   // Knopf sitzt direkt unter dem Namen, ein Fehlklick soll niemanden abmelden.
   if (frage) {
     return (
-      <div className="abmelden-frage" role="group" aria-labelledby="abmelden-frage">
+      <Rueckfrage beschriftetVon="abmelden-frage" onAbbrechen={() => setFrage(false)}>
         <p id="abmelden-frage">Wirklich abmelden?</p>
         <button type="button" className="knopf gefahr klein" onClick={abmelden} disabled={laeuft} autoFocus>
           {laeuft ? "Wird abgemeldet…" : "Abmelden"}
@@ -57,7 +58,7 @@ export function AbmeldeKnopf({
         <button type="button" className="knopf leise klein" onClick={() => setFrage(false)} disabled={laeuft}>
           Abbrechen
         </button>
-      </div>
+      </Rueckfrage>
     );
   }
 

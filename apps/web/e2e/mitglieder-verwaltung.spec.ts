@@ -54,7 +54,7 @@ test.describe("Mitglied: Bank, Zugang und Datensatz beenden", () => {
 
     // Sperren fragt nach; Abbrechen sperrt nichts.
     await karte.getByRole("button", { name: "Zugang sperren" }).click();
-    const frage = karte.getByRole("group", { name: "Zugang sperren" });
+    const frage = karte.getByRole("dialog", { name: "Zugang sperren" });
     await expect(frage).toContainText("kann sich danach nicht mehr anmelden");
     await frage.getByRole("button", { name: "Abbrechen" }).click();
     await expect(status).toContainText("aktiv");
@@ -81,7 +81,7 @@ test.describe("Mitglied: Bank, Zugang und Datensatz beenden", () => {
     // Archivieren: der Hinweis nennt die Folge für die laufende Mitgliedschaft.
     let zone = await gefahrenzone(page, adresse);
     await zone.getByRole("button", { name: "Archivieren" }).click();
-    let frage = zone.getByRole("group", { name: "Archivieren bestätigen" });
+    let frage = zone.getByRole("dialog", { name: "Archivieren bestätigen" });
     await expect(frage).toContainText("Die Mitgliedschaft läuft noch");
     await frage.getByLabel("Grund").fill("ZZTest Austritt");
     await frage.getByRole("button", { name: "Wirklich archivieren" }).click();
@@ -97,7 +97,7 @@ test.describe("Mitglied: Bank, Zugang und Datensatz beenden", () => {
     // Reaktivieren: mit Rückfrage, danach wieder in der Liste.
     zone = await gefahrenzone(page, adresse);
     await zone.getByRole("button", { name: "Reaktivieren" }).click();
-    const zurueck = zone.getByRole("group", { name: "Reaktivieren bestätigen" });
+    const zurueck = zone.getByRole("dialog", { name: "Reaktivieren bestätigen" });
     await expect(zurueck).toContainText("Der Zugang bleibt gesperrt");
     await zurueck.getByRole("button", { name: "Wirklich reaktivieren" }).click();
     await expect(zone.locator(".hinweis.erfolg")).toBeVisible({ timeout: 20_000 });
@@ -108,13 +108,13 @@ test.describe("Mitglied: Bank, Zugang und Datensatz beenden", () => {
     // Wieder archivieren, dann anonymisieren: erst mit dem getippten Nachnamen.
     zone = await gefahrenzone(page, adresse);
     await zone.getByRole("button", { name: "Archivieren" }).click();
-    frage = zone.getByRole("group", { name: "Archivieren bestätigen" });
+    frage = zone.getByRole("dialog", { name: "Archivieren bestätigen" });
     await frage.getByLabel("Grund").fill("ZZTest Löschersuchen");
     await frage.getByRole("button", { name: "Wirklich archivieren" }).click();
     await expect(zone.locator(".hinweis.erfolg")).toContainText("Mitglied archiviert.", { timeout: 20_000 });
 
     await zone.getByRole("button", { name: "Anonymisieren" }).click();
-    const anonym = zone.getByRole("group", { name: "Anonymisieren bestätigen" });
+    const anonym = zone.getByRole("dialog", { name: "Anonymisieren bestätigen" });
     const knopf = anonym.getByRole("button", { name: "Wirklich anonymisieren" });
     await anonym.getByLabel("Grund").fill("ZZTest Löschersuchen");
     await expect(knopf).toBeDisabled();

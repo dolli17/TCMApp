@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState, useTransition } from "react";
 import { KONTOLOESCHUNG_NACHRICHT_MAX, KONTOLOESCHUNG_TEXT as T } from "@tcm/core";
 import type { AktionsErgebnis } from "@/app/konto/aktionen";
+import { Rueckfrage } from "./Rueckfrage";
 
 /**
  * Erklärung, freiwillige Nachricht, dann eine Rückfrage auf der Seite selbst
@@ -57,7 +58,7 @@ export function KontoloeschungFormular({ aktion }: { aktion: (fd: FormData) => P
           </label>
 
           {rueckfrage ? (
-            <div role="group" aria-label="Rückfrage" className="knopf-stapel">
+            <Rueckfrage name="Rückfrage" gefahr onAbbrechen={() => setRueckfrage(false)}>
               <p><b>{T.bestaetigungFrage}</b></p>
               <button type="button" className="knopf gefahr gross block" onClick={senden} disabled={laeuft}>
                 {laeuft ? "Wird gesendet…" : T.bestaetigen}
@@ -65,7 +66,7 @@ export function KontoloeschungFormular({ aktion }: { aktion: (fd: FormData) => P
               <button type="button" className="knopf leise gross block" onClick={() => setRueckfrage(false)} disabled={laeuft}>
                 {T.abbrechen}
               </button>
-            </div>
+            </Rueckfrage>
           ) : (
             // Gefahr statt Blau: der Antrag beendet die Mitgliedschaft (U44).
             <div className="knopf-stapel">

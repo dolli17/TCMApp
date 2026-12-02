@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { bookingActions } from "@tcm/core";
 import { austragen, stornieren } from "@/app/plan/aktionen";
 import { Leerzustand } from "@/components/Leerzustand";
+import { Rueckfrage } from "./Rueckfrage";
 
 export interface MeineBuchung {
   booking_id: string;
@@ -106,35 +107,10 @@ export function MeineBuchungen({ buchungen, jetzt }: {
                 {!b.bin_bucher && b.owner_name ? ` · gebucht von ${b.owner_name}` : ""}
                 {b.players.length > 0 ? ` · mit ${b.players.join(", ")}` : ""}
               </p>
-              {offen && !b.bin_bucher && (
-                <p className="hinweis" role="alert">
-                  Trägst du dich aus, wird die ganze Buchung storniert. Alle Beteiligten werden
-                  benachrichtigt.
-                </p>
-              )}
 
               <div className="fuss">
                 {!moeglich ? (
                   <span className="mit">{vorbei ? "Vorbei" : "Läuft"}</span>
-                ) : offen ? (
-                  <div className="knopf-paar">
-                    <button
-                      type="button"
-                      className="knopf gefahr klein"
-                      disabled={laeuft}
-                      onClick={() => ausfuehren(b.booking_id, b.bin_bucher ? "storno" : "austragen")}
-                    >
-                      {b.bin_bucher ? "Wirklich stornieren" : "Austragen und stornieren"}
-                    </button>
-                    <button
-                      type="button"
-                      className="knopf leise klein"
-                      disabled={laeuft}
-                      onClick={() => setNachfrage(null)}
-                    >
-                      Abbrechen
-                    </button>
-                  </div>
                 ) : (
                   <>
                     <span className="mit">{b.bin_bucher ? "Stornieren geht bis Spielbeginn" : ""}</span>
@@ -146,6 +122,37 @@ export function MeineBuchungen({ buchungen, jetzt }: {
                     >
                       {b.bin_bucher ? "Stornieren" : "Austragen"}
                     </button>
+                    {offen && (
+                      <Rueckfrage
+                        name={b.bin_bucher ? "Stornieren" : "Austragen"}
+                        gefahr
+                        onAbbrechen={() => setNachfrage(null)}
+                      >
+                        <span>
+                          {b.bin_bucher
+                            ? "Die Buchung wird storniert. Alle Beteiligten werden benachrichtigt."
+                            : "Trägst du dich aus, wird die ganze Buchung storniert. Alle Beteiligten werden benachrichtigt."}
+                        </span>
+                        <span className="knopfreihe">
+                          <button
+                            type="button"
+                            className="knopf gefahr klein"
+                            disabled={laeuft}
+                            onClick={() => ausfuehren(b.booking_id, b.bin_bucher ? "storno" : "austragen")}
+                          >
+                            {b.bin_bucher ? "Wirklich stornieren" : "Austragen und stornieren"}
+                          </button>
+                          <button
+                            type="button"
+                            className="knopf leise klein"
+                            disabled={laeuft}
+                            onClick={() => setNachfrage(null)}
+                          >
+                            Abbrechen
+                          </button>
+                        </span>
+                      </Rueckfrage>
+                    )}
                   </>
                 )}
               </div>

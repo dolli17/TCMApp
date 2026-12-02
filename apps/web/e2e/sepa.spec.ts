@@ -167,7 +167,7 @@ test.describe("SEPA-Datei", () => {
     await expect(wer.locator(".kachel.gruen")).toContainText("Lastschrift", { timeout: 20_000 });
 
     await page.getByRole("button", { name: "Ankündigen und Einzug anlegen" }).click();
-    const rueckfrage = page.getByRole("group", { name: "Rückfrage" });
+    const rueckfrage = page.getByRole("dialog", { name: "Rückfrage" });
     const frage = (await rueckfrage.textContent()) ?? "";
     const treffer = /(\d+) Lastschrift(?:en)?, ([\d.]+,\d\d)\s€/.exec(frage);
     expect(treffer, `Rückfrage: ${frage}`).not.toBeNull();

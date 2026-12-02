@@ -116,7 +116,7 @@ async function einzugAusSonstigem(page: Page): Promise<string> {
   await expect(wer.locator(".kachel.gruen")).toContainText("Lastschrift", { timeout: 20_000 });
 
   await page.getByRole("button", { name: "Ankündigen und Einzug anlegen" }).click();
-  await page.getByRole("group", { name: "Rückfrage" }).getByRole("button", { name: "Ja, ankündigen" }).click();
+  await page.getByRole("dialog", { name: "Rückfrage" }).getByRole("button", { name: "Ja, ankündigen" }).click();
   await page.waitForURL(/\/admin\/kasse\/lastschriften\/[0-9a-f-]{36}$/, { timeout: 20_000 });
   await expect(page.locator(".lauf-titel .statusmarke")).toHaveText("Angekündigt");
   return page.url().split("/").pop()!;
@@ -354,7 +354,7 @@ test.describe("Einzug: herausnehmen, löschen, abschließen", () => {
     const id = await einzugAusSonstigem(page);
 
     const marke = page.locator(".lauf-titel .statusmarke");
-    const rueckfrage = page.getByRole("group", { name: "Rückfrage" });
+    const rueckfrage = page.getByRole("dialog", { name: "Rückfrage" });
     await page.getByRole("button", { name: "Bankdatei erzeugen" }).click();
     await rueckfrage.getByRole("button", { name: "Ja, Bankdatei erzeugen" }).click();
     await expect(marke).toHaveText("Bankdatei erzeugt", { timeout: 20_000 });

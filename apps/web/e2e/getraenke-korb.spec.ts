@@ -26,21 +26,34 @@ test.describe("Getränke-Korb", () => {
 
     const veranstaltungen = page.getByRole("navigation", { name: "Bereich" }).getByRole("link", { name: "Veranstaltungen" });
 
-    // Abbrechen: man bleibt bei den Getränken.
-    let frage = "";
-    page.once("dialog", (d) => {
-      frage = d.message();
+    // Abbrechen: man bleibt bei den Getränken. Gefragt wird im Aktionsblatt,
+    // nicht mit window.confirm (TCM-55).
+    let browserDialog = false;
+    page.on("dialog", (d) => {
+      browserDialog = true;
       void d.dismiss();
     });
+    const frage = page.getByRole("dialog", { name: "Seite verlassen?" });
     await veranstaltungen.click();
-    await expect.poll(() => frage).toContain("noch nicht eingetragen");
+    await expect(frage).toBeVisible();
+    await expect(frage).toContainText("noch nicht eingetragen");
+    await frage.getByRole("button", { name: "Weiter auswählen" }).click();
+    await expect(frage).toHaveCount(0);
     await expect(page).toHaveURL(/\/verein\/getraenke$/);
     await expect(leiste).toContainText("2 Getränke");
 
-    // Bestätigen: man geht, der Korb bleibt gemerkt.
-    page.once("dialog", (d) => void d.accept());
+    // Escape schließt das Blatt ebenfalls, ohne die Seite zu verlassen.
     await veranstaltungen.click();
+    await expect(frage).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(frage).toHaveCount(0);
+    await expect(page).toHaveURL(/\/verein\/getraenke$/);
+
+    // Bestätigen: man geht, der Korb bleibt gemerkt.
+    await veranstaltungen.click();
+    await frage.getByRole("button", { name: "Seite verlassen" }).click();
     await expect(page).toHaveURL(/\/verein\/veranstaltungen$/);
+    expect(browserDialog, "Keine Rückfrage des Browsers mehr").toBe(false);
 
     await page.getByRole("navigation", { name: "Bereich" }).getByRole("link", { name: "Getränke" }).click();
     await expect(page).toHaveURL(/\/verein\/getraenke$/);
@@ -52,14 +65,10 @@ test.describe("Getränke-Korb", () => {
     await weniger.click();
     await weniger.click();
     await expect(leiste).toHaveCount(0);
-    let gefragt = false;
-    page.on("dialog", (d) => {
-      gefragt = true;
-      void d.dismiss();
-    });
     await veranstaltungen.click();
     await expect(page).toHaveURL(/\/verein\/veranstaltungen$/);
-    expect(gefragt, "Ohne Korb darf es keine Rückfrage geben").toBe(false);
+    await expect(frage, "Ohne Korb darf es keine Rückfrage geben").toHaveCount(0);
+    expect(browserDialog).toBe(false);
   });
 
   test("während des Sendens ist die Karte gesperrt", async ({ page }) => {

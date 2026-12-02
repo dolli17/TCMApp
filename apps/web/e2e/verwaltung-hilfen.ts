@@ -105,13 +105,13 @@ export async function mitgliedBeenden(page: Page, adresse: string, nachname: str
     const zone = await gefahrenzone(page, adresse);
     if (await zone.getByRole("button", { name: "Archivieren" }).isVisible()) {
       await zone.getByRole("button", { name: "Archivieren" }).click();
-      const frage = zone.getByRole("group", { name: "Archivieren bestätigen" });
+      const frage = zone.getByRole("dialog", { name: "Archivieren bestätigen" });
       await frage.getByLabel("Grund").fill("ZZTest Aufräumen");
       await frage.getByRole("button", { name: "Wirklich archivieren" }).click();
       await expect(zone.locator(".hinweis.erfolg")).toContainText("archiviert", { timeout: 20_000 });
     }
     await zone.getByRole("button", { name: "Anonymisieren" }).click();
-    const frage = zone.getByRole("group", { name: "Anonymisieren bestätigen" });
+    const frage = zone.getByRole("dialog", { name: "Anonymisieren bestätigen" });
     await frage.getByLabel("Grund").fill("ZZTest Aufräumen");
     await frage.getByLabel(/Nachnamen .* eintippen/).fill(nachname);
     await frage.getByRole("button", { name: "Wirklich anonymisieren" }).click();
