@@ -4,7 +4,7 @@
  * Gegenstuecke zu Bausteine.swift, KontoBausteine.swift und den Bausteinen
  * in VereinBildschirm.swift der iOS-App: Kopf mit Segmenten, Karte,
  * Fehlerzeile, Leerzustand, Marke, Zaehlknoepfe, Knoepfe, Hinweis und die
- * Meldung unten (Snackbar statt Toast). Vorerst nur hier; sobald andere Tabs
+ * Meldung unten (Kapsel wie in iOS). Vorerst nur hier; sobald andere Tabs
  * dieselben brauchen, ziehen sie in ein gemeinsames Paket.
  */
 
@@ -14,17 +14,14 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.Snackbar
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -36,22 +33,20 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import de.tcmuckensturm.app.bildschirme.Avatar
 import de.tcmuckensturm.app.bildschirme.GrosserKopf
+import de.tcmuckensturm.app.bildschirme.Rueckmeldung
 import de.tcmuckensturm.app.bildschirme.Segment
 import de.tcmuckensturm.app.daten.MeinName
 import de.tcmuckensturm.app.theme.TcmSchrift
 import de.tcmuckensturm.app.theme.TcmTheme
 import de.tcmuckensturm.app.ui.tokens.Abstand
-import de.tcmuckensturm.app.ui.tokens.Radius
 import de.tcmuckensturm.app.ui.tokens.Schrift
 import de.tcmuckensturm.kern.EventTon
 
@@ -160,21 +155,13 @@ fun Zaehlerstand(wert: Int, label: String) {
 /** Was nach einer Handlung unten erscheint (ToastMeldung in iOS). Die Nummer macht gleiche Texte unterscheidbar. */
 data class Meldungstext(val ok: Boolean, val text: String, val nummer: Long = System.nanoTime())
 
-/** Die Meldung als Snackbar: Erfolg verschwindet von selbst (GetraenkeAnsicht), ein Fehler bleibt bis zum Schliessen. */
+/**
+ * Die Meldung als Kapsel unten (bestaetigung in iOS): Erfolg verschwindet von
+ * selbst (GetraenkeAnsicht), ein Fehler bleibt, bis man sie antippt.
+ */
 @Composable
 fun Meldungsleiste(meldung: Meldungstext, schliessen: () -> Unit) {
-    val f = TcmTheme.farben
-    Snackbar(
-        containerColor = if (meldung.ok) f.ink else f.red,
-        contentColor = if (meldung.ok) f.bg else f.onBrand,
-        shape = RoundedCornerShape(Radius.feld),
-        dismissAction = {
-            IconButton(onClick = schliessen) {
-                Icon(Icons.Filled.Close, contentDescription = "Schließen", tint = if (meldung.ok) f.bg else f.onBrand)
-            }
-        },
-        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-    ) {
-        Text(meldung.text, style = TcmSchrift.text(Schrift.gewichtHalbfett, 15.sp))
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        Rueckmeldung(meldung.text, meldung.ok, schliessen = schliessen)
     }
 }

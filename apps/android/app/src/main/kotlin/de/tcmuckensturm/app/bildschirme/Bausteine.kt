@@ -11,7 +11,6 @@ package de.tcmuckensturm.app.bildschirme
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,10 +23,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -270,44 +270,69 @@ fun Leise(text: String, modifier: Modifier = Modifier, farbe: Color = TcmTheme.f
     Text(text, style = leise.copy(lineHeight = 18.sp), color = farbe, modifier = modifier)
 }
 
-/** Eine Meldung im Inhalt (stil.hinweisFehler): rot fuer einen Fehler, gruen fuer Erfolg; TalkBack liest sie vor. */
+/**
+ * Eine Meldung im Formular als Zeile einer Gruppe mit Symbol (FormMeldung,
+ * AnmeldeHinweis in iOS): Warnsymbol und Text in redInk bei einem Fehler,
+ * Haken in greenInk bei Erfolg. Keine farbige Flaeche. TalkBack liest sie vor.
+ */
 @Composable
 fun Hinweis(text: String, ok: Boolean = false) {
     val f = TcmTheme.farben
-    Text(
-        text,
-        style = TcmSchrift.text(Schrift.gewichtNormal, Schrift.normal),
-        color = if (ok) f.greenInk else f.redInk,
-        modifier = Modifier
+    val tinte = if (ok) f.greenInk else f.redInk
+    Row(
+        Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(Radius.feld))
-            .background((if (ok) f.green else f.red).copy(alpha = if (TcmTheme.dunkel) 0.16f else 0.12f))
-            .padding(12.dp)
-            .semantics { liveRegion = LiveRegionMode.Polite },
-    )
+            .heightIn(min = 44.dp)
+            .clip(GruppenForm)
+            .background(f.surf)
+            .padding(horizontal = Abstand.gruppenRand, vertical = 11.dp)
+            .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Icon(
+            if (ok) Icons.Filled.CheckCircle else Icons.Filled.Warning,
+            contentDescription = null,
+            tint = tinte,
+            modifier = Modifier.size(20.dp),
+        )
+        Text(text, style = TcmSchrift.text(Schrift.gewichtNormal, Schrift.normal), color = tinte)
+    }
 }
 
 // ---- Knoepfe ----------------------------------------------------------------------
 
 /**
- * Die Stufen der Knoepfe (docs/design/stitch, im Web .knopf):
- * HAUPT kraeftiges Blau mit weisser Schrift - die eine Hauptaktion je Screen;
- * ZWEIT hellblau mit blauer Schrift; LEISE weiss mit Linie; GEFAHR rot
- * gefuellt, nur als Bestaetigung neben einem leisen "Doch nicht";
- * GEFAHR_LEISE roter Text mit roter Linie.
+ * Die Stufen der Knoepfe wie die System-Knoepfe der iOS-Bildschirme
+ * (docs/design/ios-stil.md, Abschnitt 2 und 6, Entscheidung 02.12.2026):
+ * HAUPT gefuellt blue - die eine Hauptaktion je Screen; ZWEIT getoent
+ * blueSoft/blueInk ohne Rand; LEISE nur Text in blueInk, ohne Flaeche
+ * (LeiserVerweis); GEFAHR rot gefuellt als Bestaetigung; GEFAHR_LEISE nur
+ * roter Text. Keine weisse Pille mit Rand.
  */
 enum class Knopfstufe { HAUPT, ZWEIT, LEISE, GEFAHR, GEFAHR_LEISE }
 
-/** Gleiche Hoehen auf allen Screens: 52, klein 40, gross 56. */
+/** Hoehe und Schrift: normal 50 und 17/600, klein (in Zeilen) 34 und 15/600, gross 56. */
 enum class Knopfgroesse(val hoehe: Dp, val schrift: Int, val rand: Dp) {
-    KLEIN(40.dp, 14, 14.dp),
-    NORMAL(52.dp, 16, 20.dp),
-    GROSS(56.dp, 16, 20.dp),
+    KLEIN(34.dp, 15, 14.dp),
+    NORMAL(50.dp, 17, 20.dp),
+    GROSS(56.dp, 17, 20.dp),
+}
+
+/** Schrift des Knopfs: Systemschrift; leise Knoepfe 15/500 wie LeiserVerweis in iOS. */
+internal fun knopfSchrift(stufe: Knopfstufe, groesse: Knopfgroesse, eng: Boolean): TextStyle {
+    val leise = stufe == Knopfstufe.LEISE || stufe == Knopfstufe.GEFAHR_LEISE
+    return when {
+        leise -> TcmSchrift.text(Schrift.gewichtMittel, 15.sp)
+        eng -> TcmSchrift.text(Schrift.gewichtHalbfett, 15.sp)
+        else -> TcmSchrift.text(Schrift.gewichtHalbfett, groesse.schrift.sp)
+    }
 }
 
 /**
- * Der eine Knopf der App: Pille, Space Grotesk 600. Alle anderen Knoepfe
- * (Hauptknopf, Zweitknopf, LeiserKnopf) sind Kurzformen davon.
+ * Der eine Knopf der App: Kapsel in der Systemschrift. Alle anderen Knoepfe
+ * (Hauptknopf, Zweitknopf, LeiserKnopf) sind Kurzformen davon. `schrift`
+ * ueberschreibt die Schrift; das braucht nur "Buchen" (Space Grotesk).
  *
  * Gesperrt ist neutral statt blass (U26). Mit `beiGesperrt` nimmt der
  * gesperrte Knopf das Tippen noch an und fuehrt zum naechsten Schritt; `grund`
@@ -319,8 +344,8 @@ fun Knopf(
     modifier: Modifier = Modifier,
     stufe: Knopfstufe = Knopfstufe.ZWEIT,
     groesse: Knopfgroesse = Knopfgroesse.NORMAL,
-    /** Volle Breite (im Blatt, in Formularen); sonst so breit wie der Text. */
-    breit: Boolean = true,
+    /** Volle Breite (im Blatt, in Formularen); sonst so breit wie der Text, wie in iOS. */
+    breit: Boolean = false,
     symbol: ImageVector? = null,
     /** Schmaler Rand und 15 sp, wenn zwei Knoepfe mit Symbol nebeneinander stehen (Startseite). */
     eng: Boolean = false,
@@ -328,40 +353,33 @@ fun Knopf(
     grund: String? = null,
     beschreibung: String? = null,
     beiGesperrt: (() -> Unit)? = null,
+    schrift: TextStyle? = null,
     aktion: () -> Unit,
 ) {
     val f = TcmTheme.farben
     val gefuellt = stufe == Knopfstufe.HAUPT || stufe == Knopfstufe.GEFAHR
-    val neutral = gesperrt && gefuellt
+    val getoent = stufe == Knopfstufe.ZWEIT
+    val neutral = gesperrt && (gefuellt || getoent)
     val flaeche = when {
         neutral -> f.surf3
         stufe == Knopfstufe.HAUPT -> f.blue
         stufe == Knopfstufe.ZWEIT -> f.blueSoft
-        stufe == Knopfstufe.LEISE -> f.surf
         stufe == Knopfstufe.GEFAHR -> f.red
         else -> Color.Transparent
     }
     val tinte = when {
         neutral -> f.muted
+        gesperrt -> f.muted
         gefuellt -> f.onBrand
-        stufe == Knopfstufe.ZWEIT -> f.blueInk
-        stufe == Knopfstufe.LEISE -> f.ink
-        else -> f.redInk
-    }
-    val linie = when {
-        gefuellt -> null
-        stufe == Knopfstufe.ZWEIT -> f.blue.copy(alpha = 0.22f)
-        stufe == Knopfstufe.LEISE -> f.line2
-        else -> f.red.copy(alpha = 0.4f)
+        stufe == Knopfstufe.GEFAHR_LEISE -> f.redInk
+        else -> f.blueInk
     }
     Row(
         modifier
             .then(if (breit) Modifier.fillMaxWidth() else Modifier)
             .heightIn(min = groesse.hoehe)
-            .alpha(if (gesperrt && !gefuellt) 0.5f else 1f)
             .clip(Kapsel)
             .background(flaeche)
-            .then(if (linie != null) Modifier.border(1.dp, linie, Kapsel) else Modifier)
             .clickable(enabled = !gesperrt || beiGesperrt != null, role = Role.Button) {
                 if (gesperrt) beiGesperrt?.invoke() else aktion()
             }
@@ -376,10 +394,10 @@ fun Knopf(
         horizontalArrangement = Arrangement.spacedBy(if (eng) 6.dp else 8.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (symbol != null) Icon(symbol, contentDescription = null, tint = tinte, modifier = Modifier.size(20.dp))
+        if (symbol != null) Icon(symbol, contentDescription = null, tint = tinte, modifier = Modifier.size(18.dp))
         Text(
             text,
-            style = TcmSchrift.display(Schrift.gewichtHalbfett, if (eng) 15.sp else groesse.schrift.sp),
+            style = schrift ?: knopfSchrift(stufe, groesse, eng),
             color = tinte,
             textAlign = TextAlign.Center,
         )
@@ -387,9 +405,10 @@ fun Knopf(
 }
 
 /**
- * Die Hauptaktion: kraeftiges Blau, genau einmal je Screen. `rot` ist die
- * gefuellte rote Bestaetigung (Abmelden, Verdraengen, "Wirklich stornieren").
- * `kompakt` bleibt aus alten Aufrufen und aendert nichts mehr: alle sind 52 hoch.
+ * Die Hauptaktion: gefuellt blue, genau einmal je Screen, im Blatt und im
+ * Formular ueber die volle Breite. `rot` ist die gefuellte rote Bestaetigung
+ * (Verdraengen, "Wirklich stornieren").
+ * `kompakt` bleibt aus alten Aufrufen und aendert nichts mehr.
  */
 @Composable
 fun Hauptknopf(
@@ -397,16 +416,17 @@ fun Hauptknopf(
     modifier: Modifier = Modifier,
     rot: Boolean = false,
     @Suppress("UNUSED_PARAMETER") kompakt: Boolean = false,
+    breit: Boolean = true,
     gesperrt: Boolean = false,
     grund: String? = null,
     beiGesperrt: (() -> Unit)? = null,
     aktion: () -> Unit,
 ) = Knopf(
     text, modifier, if (rot) Knopfstufe.GEFAHR else Knopfstufe.HAUPT,
-    gesperrt = gesperrt, grund = grund, beiGesperrt = beiGesperrt, aktion = aktion,
+    breit = breit, gesperrt = gesperrt, grund = grund, beiGesperrt = beiGesperrt, aktion = aktion,
 )
 
-/** Zweitaktion: hellblau mit blauer Schrift ("Getränk eintragen", "Mitspielen"). */
+/** Zweitaktion: getoent blueSoft mit blueInk, ohne Rand ("Getränk eintragen", "Mitspielen"). */
 @Composable
 fun Zweitknopf(
     text: String,
@@ -421,7 +441,10 @@ fun Zweitknopf(
     breit = breit, gesperrt = gesperrt, beschreibung = beschreibung, aktion = aktion,
 )
 
-/** Neutral: weiss mit Linie ("Doch nicht"); `rot` fuer Abmelden, Stornieren, Kuendigen als roter Text. */
+/**
+ * Leise: nur Text in blueInk ohne Flaeche ("Zurück", "Doch nicht", LeiserVerweis
+ * in iOS); `rot` als roter Text (Stornieren, Austragen). Breit steht der Text mittig.
+ */
 @Composable
 fun LeiserKnopf(
     text: String,
