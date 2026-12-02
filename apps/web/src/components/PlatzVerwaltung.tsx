@@ -8,6 +8,7 @@ import {
 import { FensterKnopf } from "@/components/FensterKnopf";
 import { Gruppenkopf, Listenzeile } from "@/components/Listenzeile";
 import { SperrGrund } from "@/components/SperrGrund";
+import { KapselFeld } from "./KapselFeld";
 
 export interface PlatzZeile {
   id: string;
@@ -203,18 +204,18 @@ function Sperrformular({
         </div>
       </fieldset>
 
-      <label className="tippfeld klein">
-        <span>Tag</span>
-        <input type="date" value={tag} onChange={(e) => { setTag(e.target.value); setKollisionen(null); }} />
-      </label>
-      <div className="tippfelder">
-        <label className="tippfeld">
-          <span>Von</span>
-          <input type="time" step={1800} value={von} onChange={(e) => { setVon(e.target.value); setKollisionen(null); }} />
+      <div className="formraster">
+        <label>
+          <span>Tag</span>
+          <KapselFeld type="date" value={tag} onChange={(e) => { setTag(e.target.value); setKollisionen(null); }} />
         </label>
-        <label className="tippfeld">
+        <label>
+          <span>Von</span>
+          <KapselFeld type="time" step={1800} value={von} onChange={(e) => { setVon(e.target.value); setKollisionen(null); }} />
+        </label>
+        <label>
           <span>Bis</span>
-          <input type="time" step={1800} value={bis} onChange={(e) => { setBis(e.target.value); setKollisionen(null); }} />
+          <KapselFeld type="time" step={1800} value={bis} onChange={(e) => { setBis(e.target.value); setKollisionen(null); }} />
         </label>
       </div>
 

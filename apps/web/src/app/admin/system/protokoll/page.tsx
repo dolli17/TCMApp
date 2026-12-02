@@ -12,6 +12,7 @@ import {
   translateDbError,
   type ProtokollBereich,
 } from "@tcm/core";
+import { KapselFeld } from "@/components/KapselFeld";
 
 export const dynamic = "force-dynamic";
 
@@ -168,11 +169,11 @@ export default async function ProtokollSeite({
         </label>
         <label>
           <span>Von</span>
-          <input type="date" name="von" defaultValue={von ?? ""} />
+          <KapselFeld type="date" name="von" defaultValue={von ?? ""} />
         </label>
         <label>
           <span>Bis</span>
-          <input type="date" name="bis" defaultValue={bis ?? ""} />
+          <KapselFeld type="date" name="bis" defaultValue={bis ?? ""} />
         </label>
         <div className="formular-fuss">
           {gefiltert && (

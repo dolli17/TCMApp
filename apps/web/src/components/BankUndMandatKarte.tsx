@@ -9,6 +9,7 @@ import {
   mandatWiderrufen,
 } from "@/app/admin/mitglieder/[id]/finanz-aktionen";
 import { Listenzeile } from "@/components/Listenzeile";
+import { KapselFeld } from "./KapselFeld";
 
 export interface FinanzZeile {
   bank_account_id: string;
@@ -242,7 +243,7 @@ export function BankUndMandatKarte({
               <div className="formraster eng">
                 <label>
                   <span>Unterschrieben am</span>
-                  <input type="date" name="signed_on" defaultValue={heute} max={heute} />
+                  <KapselFeld type="date" name="signed_on" defaultValue={heute} max={heute} />
                 </label>
                 <label>
                   <span>Referenz</span>

@@ -9,6 +9,7 @@ import {
 import { FensterKnopf } from "@/components/FensterKnopf";
 import { Gruppenkopf, Listenzeile } from "@/components/Listenzeile";
 import { SperrGrund } from "@/components/SperrGrund";
+import { KapselFeld } from "./KapselFeld";
 
 export interface GetraenkZeile {
   id: string;
@@ -337,7 +338,7 @@ function Preisbereich({
         </label>
         <label>
           <span>Gültig ab</span>
-          <input type="date" min={heute} value={ab} onChange={(e) => setAb(e.target.value)} />
+          <KapselFeld type="date" min={heute} value={ab} onChange={(e) => setAb(e.target.value)} />
         </label>
       </div>
 

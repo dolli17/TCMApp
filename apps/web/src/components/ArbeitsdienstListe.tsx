@@ -7,6 +7,7 @@ import {
 } from "@/app/admin/arbeitsdienst/aktionen";
 import { FensterKnopf } from "@/components/FensterKnopf";
 import { Gruppenkopf, Listenzeile } from "@/components/Listenzeile";
+import { KapselFeld } from "./KapselFeld";
 
 export interface DienstZeile {
   member_id: string;
@@ -181,7 +182,7 @@ export function ArbeitsdienstListe({
             </label>
             <label>
               <span>Am</span>
-              <input
+              <KapselFeld
                 type="date"
                 max={heute}
                 value={amTag}

@@ -6,6 +6,7 @@ import {
   mitgliedschaftBeenden,
   mitgliedschaftWiederaufnehmen,
 } from "@/app/admin/mitglieder/[id]/aktionen";
+import { KapselFeld } from "./KapselFeld";
 
 interface Props {
   mitgliedId: string;
@@ -90,7 +91,7 @@ export function MitgliedschaftsKarte(props: Props) {
                 <div className="austritt-datum">
                   <label>
                     <span>Austritt zum</span>
-                    <input
+                    <KapselFeld
                       type="date"
                       name="ende"
                       required

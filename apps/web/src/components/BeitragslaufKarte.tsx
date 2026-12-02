@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { formatCents } from "@tcm/core";
 import { beitragslaufStarten } from "@/app/admin/kasse/aktionen";
+import { KapselFeld } from "./KapselFeld";
 
 /**
  * Der Knopf, der aus der Vorschau Forderungen macht.
@@ -53,7 +54,7 @@ export function BeitragslaufKarte({
           <div className="formraster">
             <label>
               <span>Fällig am</span>
-              <input
+              <KapselFeld
                 type="date"
                 value={faellig}
                 onChange={(e) => setFaellig(e.target.value)}

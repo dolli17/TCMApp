@@ -6,6 +6,7 @@ import {
   EVENT_KINDS, EVENT_KIND_LABEL, eventFormularPruefen, type EventFormular,
 } from "@tcm/core";
 import { veranstaltungSpeichern } from "@/app/admin/veranstaltungen/aktionen";
+import { KapselFeld } from "./KapselFeld";
 
 /**
  * Neue Veranstaltung anlegen oder eine bestehende bearbeiten (Entwurf
@@ -82,22 +83,22 @@ export function VeranstaltungsFormular({
             ))}
           </div>
         </fieldset>
-        <label>
-          <span>Titel</span>
-          <input value={f.title} onChange={(e) => setze("title", e.target.value)} required maxLength={120} />
-        </label>
-        <label>
-          <span>Beschreibung</span>
-          <textarea rows={3} value={f.description} onChange={(e) => setze("description", e.target.value)} />
-        </label>
         <div className="formraster">
           <label>
+            <span>Titel</span>
+            <input value={f.title} onChange={(e) => setze("title", e.target.value)} required maxLength={120} />
+          </label>
+          <label>
+            <span>Beschreibung</span>
+            <textarea rows={3} value={f.description} onChange={(e) => setze("description", e.target.value)} />
+          </label>
+          <label>
             <span>Beginn</span>
-            <input type="datetime-local" value={f.start} onChange={(e) => setze("start", e.target.value)} required />
+            <KapselFeld type="datetime-local" value={f.start} onChange={(e) => setze("start", e.target.value)} required />
           </label>
           <label>
             <span>Ende</span>
-            <input type="datetime-local" value={f.ende} onChange={(e) => setze("ende", e.target.value)} />
+            <KapselFeld type="datetime-local" value={f.ende} onChange={(e) => setze("ende", e.target.value)} />
           </label>
           <label>
             <span>Ort</span>
@@ -117,7 +118,7 @@ export function VeranstaltungsFormular({
             <div className="formraster">
               <label>
                 <span>Anmeldeschluss</span>
-                <input type="datetime-local" value={f.schluss} onChange={(e) => setze("schluss", e.target.value)} />
+                <KapselFeld type="datetime-local" value={f.schluss} onChange={(e) => setze("schluss", e.target.value)} />
                 <small>Leer: bis zum Beginn.</small>
               </label>
               <label>
@@ -144,10 +145,12 @@ export function VeranstaltungsFormular({
       {f.kind === "arbeitsdienst" && (
         <section className="karte gross abschnitt" aria-labelledby="h-std">
           <h2 id="h-std" className="dpl">Arbeitsdienst</h2>
-          <label className="schmal">
-            <span>Stunden je Teilnahme</span>
-            <input inputMode="decimal" value={f.stunden} onChange={(e) => setze("stunden", e.target.value)} />
-          </label>
+          <div className="formraster">
+            <label>
+              <span>Stunden je Teilnahme</span>
+              <input inputMode="decimal" value={f.stunden} onChange={(e) => setze("stunden", e.target.value)} />
+            </label>
+          </div>
           <p className="hinweis">
             Nach dem Einsatz hakst du die Anwesenden ab, und mit „Stunden gutschreiben“ landen die Stunden bestätigt
             im Arbeitsdienst.
@@ -165,10 +168,12 @@ export function VeranstaltungsFormular({
             </label>
             {f.gebuehr && (
               <>
-                <label className="schmal">
-                  <span>Preis pro Person (€)</span>
-                  <input inputMode="decimal" value={f.preis} onChange={(e) => setze("preis", e.target.value)} placeholder="18,00" />
-                </label>
+                <div className="formraster">
+                  <label>
+                    <span>Preis pro Person (€)</span>
+                    <input inputMode="decimal" value={f.preis} onChange={(e) => setze("preis", e.target.value)} placeholder="18,00" />
+                  </label>
+                </div>
                 <p className="hinweis">
                   Gilt auch für Begleitpersonen. Jede Anmeldung erzeugt sofort eine Forderung in der Kasse, eine
                   Abmeldung vor dem Anmeldeschluss löscht sie wieder. Ab dem Anmeldeschluss ist sie fest und kann

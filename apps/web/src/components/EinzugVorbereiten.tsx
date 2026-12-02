@@ -12,6 +12,7 @@ import {
 import { ArtMarke } from "@/components/ArtMarke";
 import { Listenzeile } from "@/components/Listenzeile";
 import { SperrGrund } from "@/components/SperrGrund";
+import { KapselFeld } from "./KapselFeld";
 
 export interface GruppeZeile extends EinzugGruppe {
   anzahl: number;
@@ -154,7 +155,7 @@ export function EinzugVorbereiten({
         <div className="formraster einzug-wann">
           <label>
             <span>Abbuchungstag</span>
-            <input
+            <KapselFeld
               type="date"
               min={frueheste}
               value={abbuchung}
