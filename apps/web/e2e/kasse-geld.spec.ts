@@ -354,7 +354,7 @@ test.describe("Einzug: herausnehmen, löschen, abschließen", () => {
     const id = await einzugAusSonstigem(page);
 
     const marke = page.locator(".lauf-titel .statusmarke");
-    const rueckfrage = page.getByRole("dialog", { name: "Rückfrage" });
+    const rueckfrage = page.locator("dialog.rueckfrage-blatt", { hasText: "Mit dem Abrechnen" });
     await page.getByRole("button", { name: "Bankdatei erzeugen" }).click();
     await rueckfrage.getByRole("button", { name: "Ja, Bankdatei erzeugen" }).click();
     await expect(marke).toHaveText("Bankdatei erzeugt", { timeout: 20_000 });
@@ -458,7 +458,7 @@ test.describe("Getränkemonat", () => {
       await fenster0.getByRole("button", { name: `${m.name} abrechnen`, exact: true }).click();
 
       // Erst eine Rückfrage mit Mitgliedern und Summe; Abbrechen rechnet nichts ab.
-      const rueckfrage = page.getByRole("dialog", { name: "Rückfrage" });
+      const rueckfrage = page.locator("dialog.rueckfrage-blatt", { hasText: "Mit dem Abrechnen" });
       await expect(rueckfrage).toContainText("1 Mitglied, 3,00");
       await expect(rueckfrage).toContainText(
         `Mit dem Abrechnen nimmt die Theke für ${m.name} nichts mehr an, und für jedes Mitglied entsteht eine Forderung. Abgebucht wird erst mit dem Einzug.`,

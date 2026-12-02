@@ -180,7 +180,7 @@ export function GetraenkemonatKarte({
               </button>
             )}
             {schritt?.frage && frage && (
-              <Rueckfrage name="Rückfrage" onAbbrechen={() => setFrage(false)}>
+              <Rueckfrage name={schritt.knopf} onAbbrechen={() => setFrage(false)}>
                 <span>
                   {gewaehlt.mitglieder} {gewaehlt.mitglieder === 1 ? "Mitglied" : "Mitglieder"},{" "}
                   {formatCents(gewaehlt.summe_cents)}. {schritt.frage}

@@ -137,6 +137,39 @@ begin
     0, 'und es entsteht keine Forderung');
 end; $f$;
 
+/** Ein Monat ohne Abrechnungszeitraum: klare Meldung statt stiller Erfolg. */
+create or replace function tests.test_monat_abrechnen_ohne_zeitraum()
+returns setof text language plpgsql as $f$
+declare adm record;
+begin
+  select * into adm from tests.fixture_user('admin') limit 1;
+  delete from public.billing_periods where year = 2019 and month = 6;
+
+  perform tests.act_as(adm.auth_id);
+  return next throws_ok(
+    'select public.close_and_charge_billing_period(2019, 6, null)', 'P0002', null,
+    'Ohne Abrechnungszeitraum gibt es nichts abzurechnen');
+  perform set_config('role', 'postgres', true);
+end; $f$;
+
+/** Der Fälligkeitstag geht an die Forderung. */
+create or replace function tests.test_monat_abrechnen_mit_faelligkeit()
+returns setof text language plpgsql as $f$
+declare adm record; f record;
+begin
+  select * into adm from tests.fixture_user('admin') limit 1;
+  select * into f from tests.fixture_alte_entnahme(2019, 7) limit 1;
+
+  perform tests.act_as(adm.auth_id);
+  perform public.close_and_charge_billing_period(2019, 7, date '2019-08-15');
+  perform set_config('role', 'postgres', true);
+
+  return next is(
+    (select due_date from public.charges
+      where member_id = f.member_id and kind = 'drinks' and period_label = '2019-07'),
+    date '2019-08-15', 'Die Forderung trägt den mitgegebenen Fälligkeitstag');
+end; $f$;
+
 /** Ohne Anmeldung ist die Funktion nicht einmal aufrufbar. */
 create or replace function tests.test_monat_abrechnen_nicht_fuer_anon()
 returns setof text language plpgsql as $f$
