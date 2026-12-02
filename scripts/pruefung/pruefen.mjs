@@ -54,7 +54,7 @@ const log = (...t) => process.stdout.write(`${t.join(" ")}\n`);
 // --- GitHub ---------------------------------------------------------------------
 
 async function gh(methode, pfad, body) {
-  const antwort = await fetch(pfad.startsWith("https://") ? pfad : `https://api.github.com/${pfad}`, {
+  const antwort = await globalThis.fetch(pfad.startsWith("https://") ? pfad : `https://api.github.com/${pfad}`, {
     method: methode,
     headers: {
       authorization: `Bearer ${env.GH_TOKEN}`,
