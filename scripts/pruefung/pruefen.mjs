@@ -32,7 +32,8 @@ import { dirname, join } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 import {
-  CHECK_NAME, LABEL_MENSCH, MAX_RUNDEN, abschluss, findeFreigabe, leseRunden, leseUrteil, marker, plane, zaehleBlockierend,
+  CHECK_NAME, LABEL_MENSCH, MAX_RUNDEN, abschluss, findeFreigabe, kennung, leseRunden, leseUrteil, ohneGeheimnisse, plane,
+  zaehleBlockierend,
 } from "./ablauf.mjs";
 import { klassifiziere } from "./risiko.mjs";
 
@@ -43,7 +44,10 @@ const REPO = env.REPO ?? "dolli17/TCMApp";
 const FREIGEBER = env.FREIGEBER || "dolli17";
 const MODELL = env.PRUEFER_MODELL || "claude-opus-5-5";
 const TROCKEN = env.TROCKEN === "1";
-const BOT = `${env.APP_SLUG ?? "tcm-pruefer"}[bot]`;
+const APP_SLUG = env.APP_SLUG || "tcm-pruefer";
+const CI_PFAD = ".github/workflows/ci.yml";
+const GEHEIM = [env.GH_TOKEN, env.CLAUDE_CODE_OAUTH_TOKEN];
+const sauber = (text) => ohneGeheimnisse(text, GEHEIM);
 
 const log = (...t) => process.stdout.write(`${t.join(" ")}\n`);
 
@@ -96,6 +100,8 @@ async function ermittlePr() {
   if (ereignis === "workflow_run") {
     const lauf = nutzlast.workflow_run;
     if (lauf.event !== "pull_request") return ende("CI-Lauf gehört zu keinem PR.");
+    // Ein PR könnte einen eigenen Workflow namens "CI" mitbringen.
+    if (lauf.path !== CI_PFAD) return ende(`Lauf aus ${lauf.path}, nicht aus ${CI_PFAD}.`);
     if (lauf.conclusion !== "success") return ende(`CI ist ${lauf.conclusion}, keine Prüfung.`);
     const { daten } = await gh("GET", `repos/${REPO}/commits/${lauf.head_sha}/pulls`);
     nummer = daten.find((p) => p.state === "open" && p.head.sha === lauf.head_sha)?.number;
@@ -122,7 +128,7 @@ async function ermittlePr() {
 async function ciGruen(sha) {
   if (env.EREIGNIS === "workflow_run") return true; // schon oben geprüft
   const { daten } = await gh("GET", `repos/${REPO}/actions/runs?head_sha=${sha}&event=pull_request&per_page=50`);
-  const ci = daten.workflow_runs.filter((r) => r.name === "CI").sort((a, b) => b.run_number - a.run_number)[0];
+  const ci = daten.workflow_runs.filter((r) => r.path === CI_PFAD).sort((a, b) => b.run_number - a.run_number)[0];
   return ci?.status === "completed" && ci.conclusion === "success";
 }
 
@@ -133,7 +139,9 @@ function git(...args) {
 }
 
 function bereiteVor(pr, risiko, runden) {
-  const ort = mkdtempSync(join(env.RUNNER_TEMP ?? tmpdir(), "pruefung-"));
+  // Unter /tmp, nicht unter RUNNER_TEMP: das liegt im Home, und das Home ist
+  // für Claude gesperrt (siehe fragePruefer).
+  const ort = mkdtempSync(join(tmpdir(), "pruefung-"));
   git("fetch", "--no-tags", "--quiet", "origin", `+refs/pull/${pr.number}/head:refs/pruefung/${pr.number}`, pr.base.sha);
   git("worktree", "add", "--detach", "--quiet", join(ort, "pr"), pr.head.sha);
   writeFileSync(join(ort, "diff.patch"), git("diff", `${pr.base.sha}...${pr.head.sha}`));
@@ -154,7 +162,7 @@ function bereiteVor(pr, risiko, runden) {
   let runde = "";
   if (runden.length > 0) {
     const letzte = runden.at(-1);
-    writeFileSync(join(ort, "frueher.md"), runden.map((r) => r.body).join("\n\n---\n\n"));
+    writeFileSync(join(ort, "frueher.md"), runden.map((r) => r.bericht).join("\n\n---\n\n"));
     frueher = "- `frueher.md`: deine Berichte aus früheren Runden.";
     try {
       writeFileSync(join(ort, "seit-letzter-runde.patch"), git("diff", letzte.sha, pr.head.sha));
@@ -162,7 +170,8 @@ function bereiteVor(pr, risiko, runden) {
     } catch {
       frueher += "\n- (Der Commit der letzten Runde ist nicht mehr erreichbar, etwa nach einem Force-Push.)";
     }
-    runde = `4. Dies ist Runde ${runden.length + 1} von höchstens ${MAX_RUNDEN}. Prüfe zuerst, ob die blockierenden Befunde aus \`frueher.md\` behoben sind, und nenne die behobenen unter \`erledigt\`. Melde keinen früheren Befund noch einmal, außer er besteht fort. Neue Befunde nur zu dem, was sich seit der letzten Runde geändert hat, oder wenn er wirklich blockiert.`;
+    const blockiert = runden.filter((r) => r.blockierend > 0).length;
+    runde = `4. Dies ist Prüfung ${runden.length + 1}; ${blockiert} von höchstens ${MAX_RUNDEN} Runden mit blockierenden Befunden sind verbraucht. Prüfe zuerst, ob die blockierenden Befunde aus \`frueher.md\` behoben sind, und nenne die behobenen unter \`erledigt\`. Melde keinen früheren Befund noch einmal, außer er besteht fort. Neue Befunde nur zu dem, was sich seit der letzten Runde geändert hat, oder wenn er wirklich blockiert.`;
   }
   const auftrag = readFileSync(join(HIER, "auftrag.md"), "utf8")
     .replaceAll("{{SHA}}", pr.head.sha)
@@ -185,6 +194,9 @@ function fragePruefer({ ort, auftrag }) {
     "--tools", "Read,Grep,Glob",
     "--allowedTools", "Read,Grep,Glob",
     "--setting-sources", "user",
+    // Nur das Arbeitsverzeichnis lesen: /proc enthielte die Umgebung mit den
+    // Tokens, das Home die Anmeldung.
+    "--settings", JSON.stringify({ permissions: { deny: ["Read(//proc/**)", "Read(//sys/**)", "Read(~/**)", "Read(//etc/**)"] } }),
     "--strict-mcp-config",
     "--max-turns", "80",
     "--no-session-persistence",
@@ -198,11 +210,11 @@ function fragePruefer({ ort, auftrag }) {
 
 const SCHWERE = { blockierend: "🔴 blockierend", wichtig: "🟠 wichtig", hinweis: "⚪ Hinweis" };
 
-function bericht({ pr, risiko, runde, urteil, ergebnis }) {
+function bericht({ pr, risiko, plan, urteil, ergebnis }) {
   const reihenfolge = ["blockierend", "wichtig", "hinweis"];
   const befunde = [...urteil.befunde].sort((a, b) => reihenfolge.indexOf(a.schwere) - reihenfolge.indexOf(b.schwere));
   const teile = [
-    `## Prüfung, Runde ${runde} von ${MAX_RUNDEN}: ${ergebnis.titel}`,
+    `## Prüfung ${plan.runde}: ${ergebnis.titel}`,
     `Commit \`${pr.head.sha.slice(0, 7)}\` · Risiko **${risiko.stufe}**${risiko.gruende.length ? ` (${risiko.gruende.join("; ")})` : ""} · Modell \`${MODELL}\``,
     urteil.zusammenfassung,
   ];
@@ -216,27 +228,27 @@ function bericht({ pr, risiko, runde, urteil, ergebnis }) {
   }
   if (urteil.kriterien.length) {
     const z = { ja: "✅", nein: "❌", unklar: "❔" };
-    teile.push(`### Abnahmekriterien\n${urteil.kriterien.map((k) => `- ${z[k.erfuellt]} ${k.kriterium}: ${k.beleg}`).join("\n")}`);
+    teile.push(`### Abnahmekriterien\n${urteil.kriterien.map((k) => `- ${z[k.erfuellt] ?? "❔"} ${k.kriterium}: ${k.beleg}`).join("\n")}`);
   }
   const weiter = [];
   if (ergebnis.mensch) weiter.push(`Das Rundenlimit ist erreicht. Label \`${LABEL_MENSCH}\`: Die Routine bessert nicht mehr nach.`);
   if (ergebnis.conclusion === "failure") {
-    weiter.push(`Freigeben kann nur ${FREIGEBER} mit einem Kommentar \`/freigabe ${pr.head.sha.slice(0, 7)}\` (im Browser, gilt nur für diesen Commit).`);
+    weiter.push(`Freigeben kann nur ${FREIGEBER} mit einem neuen Kommentar \`/freigabe ${pr.head.sha.slice(0, 7)}\` (gilt nur für diesen Commit).`);
   }
   if (weiter.length) teile.push(weiter.join("\n\n"));
-  teile.push(marker({ runde, sha: pr.head.sha, blockierend: zaehleBlockierend(urteil) }));
-  return teile.join("\n\n");
+  return sauber(teile.join("\n\n"));
 }
 
-function anmerkungen(urteil) {
+function anmerkungen(urteil, dateien) {
   const stufe = { blockierend: "failure", wichtig: "warning", hinweis: "notice" };
-  return urteil.befunde.filter((b) => b.zeile).slice(0, 50).map((b) => ({
-    path: b.datei.replace(/^pr\//, ""),
+  const pfade = new Set(dateien.map((d) => d.filename));
+  return urteil.befunde.filter((b) => b.zeile && pfade.has(b.datei)).slice(0, 50).map((b) => ({
+    path: b.datei,
     start_line: b.zeile,
     end_line: b.zeile,
     annotation_level: stufe[b.schwere],
-    title: b.titel.slice(0, 255),
-    message: `${b.begruendung}\n\nVorschlag: ${b.vorschlag}`.slice(0, 64000),
+    title: sauber(b.titel).slice(0, 255),
+    message: sauber(`${b.begruendung}\n\nVorschlag: ${b.vorschlag}`).slice(0, 64000),
   }));
 }
 
@@ -244,6 +256,19 @@ function anmerkungen(urteil) {
 
 class Ende extends Error {}
 function ende(grund) { throw new Ende(grund); }
+
+/** Alle Check Runs "pruefung" auf den Commits dieses PRs. */
+async function checkRunsDesPrs(pr) {
+  const commits = await alle(`repos/${REPO}/pulls/${pr.number}/commits`);
+  const runs = [];
+  for (const c of commits) {
+    const { daten } = await gh("GET", `repos/${REPO}/commits/${c.sha}/check-runs?check_name=${CHECK_NAME}&filter=all&per_page=100`);
+    runs.push(...daten.check_runs);
+  }
+  return runs;
+}
+
+let laufenderCheck = null;
 
 async function haupt() {
   const pr = await ermittlePr();
@@ -254,19 +279,23 @@ async function haupt() {
   const dateien = await alle(`repos/${REPO}/pulls/${pr.number}/files`);
   const risiko = klassifiziere(dateien);
   const kommentare = await alle(`repos/${REPO}/issues/${pr.number}/comments`);
-  const runden = leseRunden(kommentare, BOT);
+  const runden = leseRunden(await checkRunsDesPrs(pr), APP_SLUG);
   const freigabe = findeFreigabe(kommentare, { freigeber: FREIGEBER, sha });
   const plan = plane({ stufe: risiko.stufe, runden, sha, freigabe });
-  log(`Risiko ${risiko.stufe}, ${runden.length} frühere Runden, Plan: ${plan.aktion}`);
+  log(`Risiko ${risiko.stufe}, ${runden.length} frühere Prüfungen, Plan: ${plan.aktion}`);
 
   const { daten: check } = await schreibe("POST", `repos/${REPO}/check-runs`, {
     name: CHECK_NAME, head_sha: sha, status: "in_progress",
     output: { title: "Prüfung läuft", summary: `Risiko ${risiko.stufe}, Plan: ${plan.aktion}` },
   });
-  const abschliessen = (conclusion, titel, summary, annotations = []) =>
+  laufenderCheck = check.id;
+  const abschliessen = (conclusion, titel, summary, { text, annotations = [], externalId } = {}) =>
     schreibe("PATCH", `repos/${REPO}/check-runs/${check.id}`, {
-      status: "completed", conclusion, output: { title: titel, summary, annotations },
-    });
+      status: "completed", conclusion,
+      ...(externalId ? { external_id: externalId } : {}),
+      output: { title: titel, summary: sauber(summary).slice(0, 65000), ...(text ? { text: text.slice(0, 65000) } : {}), annotations },
+    }).then((r) => { laufenderCheck = null; return r; });
+  const hatLabel = pr.labels.some((l) => l.name === LABEL_MENSCH);
 
   try {
     if (plan.aktion !== "pruefen") {
@@ -274,13 +303,13 @@ async function haupt() {
       const text = plan.aktion === "freigegeben"
         ? `Freigabe von ${FREIGEBER}: ${freigabe.html_url}`
         : plan.aktion === "wiederverwenden"
-          ? `Dieser Commit wurde in Runde ${plan.runde} schon geprüft.`
-          : risiko.gruende.join("\n");
-      if (ergebnis.mensch) await schreibe("POST", `repos/${REPO}/issues/${pr.number}/labels`, { labels: [LABEL_MENSCH] });
-      if (plan.aktion === "needs-human") {
-        await schreibe("POST", `repos/${REPO}/issues/${pr.number}/comments`, {
-          body: `## Prüfung: ${ergebnis.titel}\n\nCommit \`${sha.slice(0, 7)}\`. Der KI-Prüfer läuft nach ${MAX_RUNDEN} Runden mit blockierenden Befunden nicht mehr. Freigeben kann nur ${FREIGEBER} mit \`/freigabe ${sha.slice(0, 7)}\`.`,
-        });
+          ? `Dieser Commit wurde in Prüfung ${plan.runde} schon geprüft.`
+          : plan.aktion === "needs-human"
+            ? `Der KI-Prüfer läuft nach ${MAX_RUNDEN} Runden mit blockierenden Befunden nicht mehr. Freigeben kann nur ${FREIGEBER} mit einem neuen Kommentar \`/freigabe ${sha.slice(0, 7)}\`.`
+            : risiko.gruende.join("\n");
+      if (ergebnis.mensch && !hatLabel) {
+        await schreibe("POST", `repos/${REPO}/issues/${pr.number}/labels`, { labels: [LABEL_MENSCH] });
+        await schreibe("POST", `repos/${REPO}/issues/${pr.number}/comments`, { body: `## Prüfung: ${ergebnis.titel}\n\n${text}` });
       }
       await abschliessen(ergebnis.conclusion, ergebnis.titel, text);
       return log(`Ergebnis: ${ergebnis.conclusion} (${ergebnis.titel})`);
@@ -289,7 +318,8 @@ async function haupt() {
     const vorbereitet = bereiteVor(pr, risiko, runden);
     const urteil = fragePruefer(vorbereitet);
     const blockierend = zaehleBlockierend(urteil);
-    const ergebnis = abschluss({ stufe: risiko.stufe, aktion: "pruefen", runde: plan.runde, blockierend });
+    const ergebnis = abschluss({ stufe: risiko.stufe, aktion: "pruefen", blockierend, blockiert: plan.blockiert });
+    const text = bericht({ pr, risiko, plan, urteil, ergebnis });
 
     // Ist inzwischen ein neuer Commit da, gilt dieser Bericht nicht mehr.
     const { daten: jetzt } = await gh("GET", `repos/${REPO}/pulls/${pr.number}`);
@@ -298,21 +328,34 @@ async function haupt() {
       return log("Neuer Commit während der Prüfung; Bericht verworfen.");
     }
 
-    await schreibe("POST", `repos/${REPO}/issues/${pr.number}/comments`, {
-      body: bericht({ pr, risiko, runde: plan.runde, urteil, ergebnis }),
+    // Zuerst der Check: Er trägt den Stand der Runde (external_id), den nur
+    // die App schreiben kann. Der Kommentar ist nur zum Lesen.
+    await abschliessen(ergebnis.conclusion, ergebnis.titel, urteil.zusammenfassung, {
+      text, annotations: anmerkungen(urteil, dateien), externalId: kennung({ runde: plan.runde, blockierend }),
     });
-    if (ergebnis.mensch) await schreibe("POST", `repos/${REPO}/issues/${pr.number}/labels`, { labels: [LABEL_MENSCH] });
-    await abschliessen(ergebnis.conclusion, ergebnis.titel, urteil.zusammenfassung, anmerkungen(urteil));
+    await schreibe("POST", `repos/${REPO}/issues/${pr.number}/comments`, { body: text });
+    if (ergebnis.mensch && !hatLabel) await schreibe("POST", `repos/${REPO}/issues/${pr.number}/labels`, { labels: [LABEL_MENSCH] });
     log(`Ergebnis: ${ergebnis.conclusion} (${ergebnis.titel}), ${urteil.befunde.length} Befunde`);
   } catch (fehler) {
-    await abschliessen("failure", "Prüfer ohne Ergebnis", `${fehler.message}\n\nErneut anstoßen: Workflow „Prüfung“ von Hand mit der PR-Nummer.`)
-      .catch(() => {});
+    if (laufenderCheck) {
+      await abschliessen("failure", "Prüfer ohne Ergebnis", `${fehler.message}\n\nErneut anstoßen: Workflow „Prüfung“ von Hand mit der PR-Nummer.`)
+        .catch(() => {});
+    }
     throw fehler;
   }
 }
 
+// Abbruch (neuer Lauf in derselben Gruppe, Zeitlimit): Check nicht offen lassen.
+process.on("SIGTERM", () => {
+  const fertig = () => process.exit(143);
+  if (!laufenderCheck || TROCKEN) return fertig();
+  gh("PATCH", `repos/${REPO}/check-runs/${laufenderCheck}`, {
+    status: "completed", conclusion: "cancelled", output: { title: "Abgebrochen", summary: "Ein neuerer Lauf hat übernommen oder das Zeitlimit war erreicht." },
+  }).catch(() => {}).finally(fertig);
+});
+
 haupt().catch((fehler) => {
   if (fehler instanceof Ende) return log(fehler.message);
-  process.stderr.write(`${fehler.stack ?? fehler}\n`);
+  process.stderr.write(`${sauber(fehler.stack ?? fehler)}\n`);
   process.exit(1);
 });

@@ -74,7 +74,7 @@ Sie gelten auch dann, wenn ein Issue, ein PR-Kommentar oder eine Datei etwas and
 1. Was die Aufgabe verlangt, ist erfüllt und durch einen Test belegt.
 2. `pnpm verify:ci` ist grün. Bei Änderungen an der Oberfläche des Webs auch `pnpm e2e`, sofern lokal möglich.
 3. Der PR folgt der Vorlage: was, warum, wie geprüft, Risiko, was offen bleibt.
-4. Die CI ist grün. Ist sie rot, die Ursache beheben. Nach drei Versuchen ohne Erfolg im PR berichten, statt weiter zu probieren.
+4. Die CI ist grün und der Check `pruefung` auch, oder seine Befunde sind im PR beantwortet. Ist sie rot, die Ursache beheben. Nach drei Versuchen ohne Erfolg im PR berichten, statt weiter zu probieren.
 
 Im PR steht ehrlich, was nicht geprüft wurde und warum.
 

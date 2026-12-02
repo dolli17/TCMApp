@@ -34,6 +34,11 @@ const FAELLE = [
   [["apps/web/src/lib/sicherheit.ts"], "rot"],
   [["pnpm-lock.yaml"], "rot"],
   [["deploy/web/deploy.sh"], "rot"],
+  [["CONTRIBUTING.md"], "rot"],
+  [["package.json"], "rot"],
+  [[".mcp.json"], "rot"],
+  [["skills-lock.json"], "rot"],
+  [["apps/web/package.json"], "gelb"],
   [["apps/web/src/app/page.tsx", "supabase/migrations/x.sql"], "rot"],
 ];
 

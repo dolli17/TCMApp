@@ -28,17 +28,21 @@ on:
 # Das GITHUB_TOKEN braucht hier nichts; geschrieben wird mit dem Token der App.
 permissions: {}
 
-concurrency:
-  group: pruefung-${{ github.event.workflow_run.head_branch || github.event.pull_request.head.ref || github.event.issue.number || inputs.pr }}
-  cancel-in-progress: true
-
 jobs:
   pruefung:
+    # Kommentare starten nur bei "/freigabe" vom Freigeber einen Lauf; alle
+    # anderen Kommentare überspringen den Job, bevor er in die Gruppe kommt.
     if: >-
       (github.event_name == 'workflow_run' && github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion == 'success') ||
       github.event_name == 'pull_request_target' ||
       github.event_name == 'workflow_dispatch' ||
-      (github.event_name == 'issue_comment' && github.event.issue.pull_request && startsWith(github.event.comment.body, '/freigabe'))
+      (github.event_name == 'issue_comment' && github.event.issue.pull_request &&
+        startsWith(github.event.comment.body, '/freigabe') &&
+        github.event.comment.user.login == (vars.PRUEFUNG_FREIGEBER || 'dolli17'))
+    # Eine Prüfung je PR; ein neuer Anstoß ersetzt den laufenden.
+    concurrency:
+      group: pruefung-${{ github.event.workflow_run.pull_requests[0].number || github.event.pull_request.number || github.event.issue.number || inputs.pr }}
+      cancel-in-progress: true
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:

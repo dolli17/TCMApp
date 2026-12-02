@@ -2,72 +2,80 @@
 /** Fälle für den Ablauf der Prüfung. Aufruf: node scripts/pruefung/ablauf.test.mjs */
 import assert from "node:assert/strict";
 import process from "node:process";
-import { abschluss, findeFreigabe, leseRunden, leseUrteil, marker, plane, zaehleBlockierend } from "./ablauf.mjs";
+import {
+  abschluss, findeFreigabe, kennung, leseRunden, leseUrteil, ohneGeheimnisse, plane, zaehleBlockierend,
+} from "./ablauf.mjs";
 
 const SHA = "0123456789abcdef0123456789abcdef01234567";
 const ALT = "fedcba9876543210fedcba9876543210fedcba98";
-const BOT = "tcm-pruefer[bot]";
+const A2 = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+const A3 = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+const APP = "tcm-pruefer";
 let n = 0;
-const fall = (name, f) => { f(); n++; void name; };
+const fall = (_name, f) => { f(); n++; };
 
 // --- Freigabe ---------------------------------------------------------------
-const k = (login, body, app = null) => ({ user: { login }, body, performed_via_github_app: app });
-fall("Freigabe im Browser zählt", () =>
-  assert.ok(findeFreigabe([k("dolli17", `/freigabe ${SHA.slice(0, 7)}`)], { freigeber: "dolli17", sha: SHA })));
-fall("volle SHA zählt", () =>
-  assert.ok(findeFreigabe([k("dolli17", `/freigabe ${SHA}\nPasst.`)], { freigeber: "dolli17", sha: SHA })));
-fall("über eine App (Claude-Sitzung) zählt nicht", () =>
-  assert.equal(findeFreigabe([k("dolli17", `/freigabe ${SHA}`, { slug: "claude" })], { freigeber: "dolli17", sha: SHA }), null));
-fall("anderes Konto zählt nicht", () =>
-  assert.equal(findeFreigabe([k("fremd", `/freigabe ${SHA}`)], { freigeber: "dolli17", sha: SHA }), null));
-fall("älterer Commit zählt nicht", () =>
-  assert.equal(findeFreigabe([k("dolli17", `/freigabe ${ALT}`)], { freigeber: "dolli17", sha: SHA }), null));
-fall("ohne SHA zählt nicht", () =>
-  assert.equal(findeFreigabe([k("dolli17", "/freigabe")], { freigeber: "dolli17", sha: SHA }), null));
-fall("zu kurze SHA zählt nicht", () =>
-  assert.equal(findeFreigabe([k("dolli17", `/freigabe ${SHA.slice(0, 6)}`)], { freigeber: "dolli17", sha: SHA }), null));
-fall("nur am Anfang des Kommentars", () =>
-  assert.equal(findeFreigabe([k("dolli17", `Bitte noch nicht /freigabe ${SHA}`)], { freigeber: "dolli17", sha: SHA }), null));
+const T = "2026-12-02T10:00:00Z";
+const k = (login, body, { app = null, bearbeitet = false } = {}) =>
+  ({ user: { login }, body, performed_via_github_app: app, created_at: T, updated_at: bearbeitet ? "2026-12-02T11:00:00Z" : T });
+const frei = (kommentare) => findeFreigabe(kommentare, { freigeber: "dolli17", sha: SHA });
+fall("Freigabe im Browser zählt", () => assert.ok(frei([k("dolli17", `/freigabe ${SHA.slice(0, 7)}`)])));
+fall("volle SHA zählt", () => assert.ok(frei([k("dolli17", `/freigabe ${SHA}\nPasst.`)])));
+fall("über eine App (Claude-Sitzung) zählt nicht", () => assert.equal(frei([k("dolli17", `/freigabe ${SHA}`, { app: { slug: "claude" } })]), null));
+fall("bearbeiteter Kommentar zählt nicht", () => assert.equal(frei([k("dolli17", `/freigabe ${SHA}`, { bearbeitet: true })]), null));
+fall("anderes Konto zählt nicht", () => assert.equal(frei([k("fremd", `/freigabe ${SHA}`)]), null));
+fall("älterer Commit zählt nicht", () => assert.equal(frei([k("dolli17", `/freigabe ${ALT}`)]), null));
+fall("ohne SHA zählt nicht", () => assert.equal(frei([k("dolli17", "/freigabe")]), null));
+fall("zu kurze SHA zählt nicht", () => assert.equal(frei([k("dolli17", `/freigabe ${SHA.slice(0, 6)}`)]), null));
+fall("nur am Anfang des Kommentars", () => assert.equal(frei([k("dolli17", `Bitte noch nicht /freigabe ${SHA}`)]), null));
 
-// --- Runden -----------------------------------------------------------------
-const bericht = (runde, sha, blockierend, login = BOT) => k(login, `Bericht\n${marker({ runde, sha, blockierend })}`);
-fall("Marker des Prüfers werden gelesen", () =>
-  assert.deepEqual(leseRunden([bericht(1, ALT, 2)], BOT).map((r) => [r.runde, r.sha, r.blockierend]), [[1, ALT, 2]]));
-fall("Marker anderer Konten zählen nicht", () =>
-  assert.equal(leseRunden([bericht(1, ALT, 0, "dolli17")], BOT).length, 0));
+// --- Runden aus Check Runs ----------------------------------------------------
+const run = (sha, runde, blockierend, { app = APP, zeit = `2026-12-02T1${runde}:00:00Z`, status = "completed", name = "pruefung", id } = {}) => ({
+  name, head_sha: sha, status, app: { slug: app }, completed_at: zeit,
+  external_id: id ?? kennung({ runde, blockierend }), output: { text: `Bericht ${runde}` },
+});
+fall("Runden der eigenen App werden gelesen", () =>
+  assert.deepEqual(leseRunden([run(ALT, 1, 2)], APP).map((r) => [r.runde, r.sha, r.blockierend, r.bericht]), [[1, ALT, 2, "Bericht 1"]]));
+fall("Check Runs anderer Apps zählen nicht", () => assert.equal(leseRunden([run(ALT, 1, 0, { app: "github-actions" })], APP).length, 0));
+fall("Runs ohne Kennung zählen nicht (Freigabe, nur Doku)", () => assert.equal(leseRunden([run(ALT, 1, 0, { id: "" })], APP).length, 0));
+fall("laufende Runs zählen nicht", () => assert.equal(leseRunden([run(ALT, 1, 0, { status: "in_progress" })], APP).length, 0));
+fall("je Commit zählt der neueste Run", () =>
+  assert.deepEqual(leseRunden([run(ALT, 1, 2, { zeit: "2026-12-02T10:00:00Z" }), run(ALT, 1, 0, { zeit: "2026-12-02T11:00:00Z" })], APP).map((r) => r.blockierend), [0]));
 
 // --- Planung ----------------------------------------------------------------
-fall("Freigabe geht vor", () =>
-  assert.equal(plane({ stufe: "rot", runden: [], sha: SHA, freigabe: {} }).aktion, "freigegeben"));
-fall("nur Doku: kein KI-Prüfer", () =>
-  assert.equal(plane({ stufe: "gruen", runden: [], sha: SHA, freigabe: null }).aktion, "gruen"));
-fall("erste Runde", () =>
-  assert.deepEqual(plane({ stufe: "gelb", runden: [], sha: SHA, freigabe: null }), { aktion: "pruefen", runde: 1 }));
-fall("geprüfter Commit wird nicht noch einmal bezahlt", () =>
-  assert.equal(plane({ stufe: "gelb", runden: leseRunden([bericht(1, SHA, 1)], BOT), sha: SHA, freigabe: null }).aktion, "wiederverwenden"));
-fall("nach drei blockierenden Runden: Mensch", () => {
-  const runden = leseRunden([bericht(1, ALT, 2), bericht(2, ALT, 1), bericht(3, ALT, 1)], BOT);
-  assert.equal(plane({ stufe: "gelb", runden, sha: SHA, freigabe: null }).aktion, "needs-human");
-});
-fall("Runden ohne Befund zählen nicht zum Limit", () => {
-  const runden = leseRunden([bericht(1, ALT, 2), bericht(2, ALT, 0), bericht(3, ALT, 1)], BOT);
-  assert.deepEqual(plane({ stufe: "gelb", runden, sha: SHA, freigabe: null }), { aktion: "pruefen", runde: 4 });
-});
+const plan = (runden, stufe = "gelb", freigabe = null) => plane({ stufe, runden: leseRunden(runden, APP), sha: SHA, freigabe });
+fall("Freigabe geht vor", () => assert.equal(plan([], "rot", {}).aktion, "freigegeben"));
+fall("nur Doku: kein KI-Prüfer", () => assert.equal(plan([], "gruen").aktion, "gruen"));
+fall("erste Runde", () => assert.deepEqual(plan([]), { aktion: "pruefen", runde: 1, blockiert: 0 }));
+fall("geprüfter Commit wird nicht noch einmal bezahlt", () => assert.equal(plan([run(SHA, 1, 1)]).aktion, "wiederverwenden"));
+fall("nach drei blockierenden Runden: Mensch", () =>
+  assert.equal(plan([run(ALT, 1, 2), run(A2, 2, 1), run(A3, 3, 1)]).aktion, "needs-human"));
+fall("Runden ohne Befund zählen nicht zum Limit", () =>
+  assert.deepEqual(plan([run(ALT, 1, 2), run(A2, 2, 0), run(A3, 3, 1)]), { aktion: "pruefen", runde: 4, blockiert: 2 }));
 
 // --- Abschluss --------------------------------------------------------------
-fall("keine Befunde: grün", () =>
-  assert.equal(abschluss({ stufe: "gelb", aktion: "pruefen", runde: 1, blockierend: 0 }).conclusion, "success"));
+fall("keine Befunde: grün", () => assert.equal(abschluss({ stufe: "gelb", aktion: "pruefen", blockierend: 0 }).conclusion, "success"));
 fall("Befunde: rot, Routine darf nachbessern", () => {
-  const a = abschluss({ stufe: "gelb", aktion: "pruefen", runde: 1, blockierend: 2 });
+  const a = abschluss({ stufe: "gelb", aktion: "pruefen", blockierend: 2, blockiert: 0 });
   assert.equal(a.conclusion, "failure");
   assert.equal(a.mensch, false);
+  assert.match(a.titel, /Runde 1 von 3/);
 });
-fall("Befunde in Runde 3: Mensch", () =>
-  assert.equal(abschluss({ stufe: "gelb", aktion: "pruefen", runde: 3, blockierend: 1 }).mensch, true));
+fall("dritte blockierende Runde: Mensch", () =>
+  assert.equal(abschluss({ stufe: "gelb", aktion: "pruefen", blockierend: 1, blockiert: 2 }).mensch, true));
+fall("Runde ohne Befund dazwischen zählt nicht (Prüflauf 3, blockierend erst zum 2. Mal)", () => {
+  const a = abschluss({ stufe: "gelb", aktion: "pruefen", blockierend: 1, blockiert: 1 });
+  assert.equal(a.mensch, false);
+  assert.match(a.titel, /Runde 2 von 3/);
+});
+fall("wiederverwendete blockierende Runde zählt nicht doppelt", () => {
+  const a = abschluss({ stufe: "gelb", aktion: "wiederverwenden", blockierend: 1, blockiert: 2 });
+  assert.equal(a.mensch, false);
+  assert.match(a.titel, /Runde 2 von 3/);
+});
 fall("rote Pfade ohne Befund: wartet auf Freigabe", () =>
-  assert.equal(abschluss({ stufe: "rot", aktion: "pruefen", runde: 1, blockierend: 0 }).conclusion, "failure"));
-fall("rote Pfade mit Freigabe: grün", () =>
-  assert.equal(abschluss({ stufe: "rot", aktion: "freigegeben" }).conclusion, "success"));
+  assert.equal(abschluss({ stufe: "rot", aktion: "pruefen", blockierend: 0 }).conclusion, "failure"));
+fall("rote Pfade mit Freigabe: grün", () => assert.equal(abschluss({ stufe: "rot", aktion: "freigegeben" }).conclusion, "success"));
 fall("Limit erreicht: rot und Mensch", () => {
   const a = abschluss({ stufe: "gelb", aktion: "needs-human" });
   assert.equal(a.conclusion, "failure");
@@ -75,14 +83,26 @@ fall("Limit erreicht: rot und Mensch", () => {
 });
 
 // --- Urteil lesen -----------------------------------------------------------
-const urteil = { zusammenfassung: "ok", befunde: [{ schwere: "blockierend" }, { schwere: "hinweis" }], kriterien: [] };
-fall("strukturierte Ausgabe", () =>
-  assert.equal(zaehleBlockierend(leseUrteil(JSON.stringify({ structured_output: urteil }))), 1));
+const befund = (schwere, extra = {}) => ({ schwere, datei: "pr/a.ts", zeile: 3, titel: "t", begruendung: "b", vorschlag: "v", ...extra });
+const urteil = { zusammenfassung: "ok", befunde: [befund("blockierend"), befund("hinweis")], kriterien: [], erledigt: [] };
+fall("strukturierte Ausgabe", () => assert.equal(zaehleBlockierend(leseUrteil(JSON.stringify({ structured_output: urteil }))), 1));
+fall("Pfad ohne pr/", () => assert.equal(leseUrteil(JSON.stringify({ structured_output: urteil })).befunde[0].datei, "a.ts"));
 fall("Ausgabe als JSON-Block im Text", () =>
   assert.equal(leseUrteil(JSON.stringify({ result: "Ergebnis:\n```json\n" + JSON.stringify(urteil) + "\n```" })).zusammenfassung, "ok"));
-fall("Fehler des Prüfers wird gemeldet", () =>
-  assert.throws(() => leseUrteil(JSON.stringify({ is_error: true, result: "Limit" })), /Fehler/));
-fall("falsches Format wird gemeldet", () =>
-  assert.throws(() => leseUrteil(JSON.stringify({ structured_output: { foo: 1 } })), /Format/));
+fall("Fehler des Prüfers wird gemeldet", () => assert.throws(() => leseUrteil(JSON.stringify({ is_error: true, result: "Limit" })), /Fehler/));
+fall("falsches Format wird gemeldet", () => assert.throws(() => leseUrteil(JSON.stringify({ structured_output: { foo: 1 } })), /Format/));
+fall("unbekannte Schwere wird gemeldet", () =>
+  assert.throws(() => leseUrteil(JSON.stringify({ structured_output: { ...urteil, befunde: [befund("egal")] } })), /Schwere/));
+fall("ungültige Zeile wird null", () =>
+  assert.equal(leseUrteil(JSON.stringify({ structured_output: { ...urteil, befunde: [befund("hinweis", { zeile: 0 })] } })).befunde[0].zeile, null));
+
+// --- Geheimnisse --------------------------------------------------------------
+fall("bekannte Werte werden entfernt", () => assert.equal(ohneGeheimnisse("x geheimeswert123 y", ["geheimeswert123"]), "x [entfernt] y"));
+fall("Token-Muster werden entfernt", () => {
+  const t = ohneGeheimnisse(`a sk-ant-oat01-abcdefghijkl b ghs_${"x".repeat(36)} c`);
+  assert.equal(t, "a [entfernt] b [entfernt] c");
+});
+fall("private Schlüssel werden entfernt", () =>
+  assert.equal(ohneGeheimnisse("-----BEGIN RSA PRIVATE KEY-----\nabc\n-----END RSA PRIVATE KEY-----"), "[entfernt]"));
 
 process.stdout.write(`${n} Fälle bestanden\n`);

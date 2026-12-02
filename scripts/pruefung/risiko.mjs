@@ -19,6 +19,8 @@ export const ROT = [
   [/^scripts\/(ci-lokal|e2e)\.sh$/, "Ablauf der CI"],
   [/^deploy\//, "Deploy auf den Server"],
   [/(^|\/)CLAUDE\.md$/, "Regeln für die Agenten"],
+  [/^(CONTRIBUTING\.md|\.mcp\.json|skills-lock\.json)$/, "Regeln und Werkzeuge der Agenten"],
+  [/^package\.json$/, "Skripte des Repos (verify, e2e)"],
   [/^docs\/routine-tickets\.md$/, "Auftrag der Routine"],
   [/^supabase\/migrations\//, "Migration (Schema, RLS, Rechte)"],
   [/^supabase\/config\.toml$/, "Konfiguration von Supabase"],
