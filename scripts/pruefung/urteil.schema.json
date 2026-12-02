@@ -12,7 +12,7 @@
         "additionalProperties": false,
         "required": ["schwere", "datei", "zeile", "titel", "begruendung", "vorschlag"],
         "properties": {
-          "schwere": { "enum": ["blockierend", "wichtig", "hinweis"] },
+          "schwere": { "enum": ["blockierend", "wichtig", "hinweis", "vorher"] },
           "datei": { "type": "string", "description": "Pfad relativ zur Wurzel des Repos, ohne pr/." },
           "zeile": { "type": ["integer", "null"], "description": "Zeile in der neuen Fassung der Datei, sonst null." },
           "titel": { "type": "string" },

@@ -26,7 +26,11 @@ Die Prüfung startet, wenn die CI für einen PR grün endet, wenn ein Entwurf au
 
 ### Was blockiert
 
-Der Prüfer meldet Befunde als `blockierend`, `wichtig` oder `Hinweis`. Nur blockierende machen den Check rot: echte Fehler, Sicherheit, die Regeln aus `CLAUDE.md` (Geschäftsregeln in der Datenbank, abwärtskompatible Migrationen, Test zum Bugfix, Apps mitziehen), eine Anforderung aus dem Ticket, die fehlt oder anders umgesetzt ist, ohne dass der PR sie unter „Offen“ nennt. Stil und Geschmack blockieren nie; Hinweise höchstens fünf.
+Der Prüfer meldet Befunde als `blockierend`, `wichtig` oder `Hinweis`, dazu Fehler, die schon vorher in `main` steckten, als `vorher schon da` (siehe unten). Nur blockierende machen den Check rot: echte Fehler, Sicherheit, die Regeln aus `CLAUDE.md` (Geschäftsregeln in der Datenbank, abwärtskompatible Migrationen, Test zum Bugfix, Apps mitziehen), eine Anforderung aus dem Ticket, die fehlt oder anders umgesetzt ist, ohne dass der PR sie unter „Offen“ nennt. Stil und Geschmack blockieren nie; Hinweise höchstens fünf.
+
+### Vorher schon da
+
+Findet der Prüfer einen Fehler, den der PR weder einführt noch verschlimmert, meldet er ihn als `vorher schon da`, in einem eigenen Abschnitt am Ende des Berichts, höchstens drei. Er blockiert nie und zählt nicht für die Runden. Die Routine behebt ihn nicht im PR (ein Thema je PR), sondern legt ein Ticket im Backlog an und nennt es in ihrer Antwort im PR. Verschlimmert der PR den Fehler oder macht ihn erst erreichbar, ist es ein normaler Befund.
 
 ### Abgleich mit dem Ticket
 

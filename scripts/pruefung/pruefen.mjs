@@ -260,11 +260,14 @@ function fragePruefer({ ort, auftrag }) {
 
 // --- 5. Bericht -----------------------------------------------------------------
 
-const SCHWERE = { blockierend: "🔴 blockierend", wichtig: "🟠 wichtig", hinweis: "⚪ Hinweis" };
+const SCHWERE = { blockierend: "🔴 blockierend", wichtig: "🟠 wichtig", hinweis: "⚪ Hinweis", vorher: "⚫ vorher schon da" };
 
 function bericht({ pr, risiko, plan, urteil, ergebnis, ticket }) {
   const reihenfolge = ["blockierend", "wichtig", "hinweis"];
-  const befunde = [...urteil.befunde].sort((a, b) => reihenfolge.indexOf(a.schwere) - reihenfolge.indexOf(b.schwere));
+  const befunde = urteil.befunde.filter((b) => b.schwere !== "vorher")
+    .sort((a, b) => reihenfolge.indexOf(a.schwere) - reihenfolge.indexOf(b.schwere));
+  const vorher = urteil.befunde.filter((b) => b.schwere === "vorher");
+  const zeile = (b) => `- ${SCHWERE[b.schwere]} **${b.titel}** \`${b.datei}${b.zeile ? `:${b.zeile}` : ""}\`\n  ${b.begruendung}\n  *Vorschlag:* ${b.vorschlag}`;
   const teile = [
     `## Prüfung ${plan.runde}: ${ergebnis.titel}`,
     `Commit \`${pr.head.sha.slice(0, 7)}\` · Risiko **${risiko.stufe}**${risiko.gruende.length ? ` (${risiko.gruende.join("; ")})` : ""} · Ticket: ${ticket.vermerk} · Modell \`${MODELL}\``,
@@ -272,11 +275,12 @@ function bericht({ pr, risiko, plan, urteil, ergebnis, ticket }) {
   ];
   if (urteil.erledigt.length) teile.push(`**Behoben seit der letzten Runde:**\n${urteil.erledigt.map((t) => `- ${t}`).join("\n")}`);
   if (befunde.length) {
-    teile.push(`### Befunde\n${befunde.map((b) =>
-      `- ${SCHWERE[b.schwere]} **${b.titel}** \`${b.datei}${b.zeile ? `:${b.zeile}` : ""}\`\n  ${b.begruendung}\n  *Vorschlag:* ${b.vorschlag}`,
-    ).join("\n")}`);
+    teile.push(`### Befunde\n${befunde.map(zeile).join("\n")}`);
   } else {
     teile.push("Keine Befunde.");
+  }
+  if (vorher.length) {
+    teile.push(`### Vorher schon da\nNicht vom PR verursacht und nicht hier zu beheben; dafür gehört ein Ticket ins Backlog.\n${vorher.map(zeile).join("\n")}`);
   }
   if (urteil.kriterien.length) {
     const z = { ja: "✅", nein: "❌", unklar: "❔" };
@@ -292,7 +296,7 @@ function bericht({ pr, risiko, plan, urteil, ergebnis, ticket }) {
 }
 
 function anmerkungen(urteil, dateien) {
-  const stufe = { blockierend: "failure", wichtig: "warning", hinweis: "notice" };
+  const stufe = { blockierend: "failure", wichtig: "warning", hinweis: "notice", vorher: "notice" };
   const pfade = new Set(dateien.map((d) => d.filename));
   return urteil.befunde.filter((b) => b.zeile && pfade.has(b.datei)).slice(0, 50).map((b) => ({
     path: b.datei,

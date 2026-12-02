@@ -112,7 +112,10 @@ export function abschluss({ stufe, aktion, blockierend = 0, blockiert = 0 }) {
   return { conclusion: "success", titel: "Keine blockierenden Befunde", mensch: false };
 }
 
-const SCHWEREN = new Set(["blockierend", "wichtig", "hinweis"]);
+// „vorher“: Fehler, die schon in main stecken und nicht vom PR kommen. Sie
+// blockieren nie; die Routine legt dafür ein Ticket an, statt sie im PR zu
+// beheben (docs/pruefung.md, „Vorher schon da“).
+const SCHWEREN = new Set(["blockierend", "wichtig", "hinweis", "vorher"]);
 
 /** Holt das Urteil aus der Ausgabe von `claude -p --output-format json`. */
 export function leseUrteil(stdout) {
