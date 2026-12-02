@@ -63,8 +63,8 @@ Stehen in `scripts/pruefung/risiko.mjs`: `.github/`, `.claude/`, `scripts/claude
 
 1. **App:** Die App `tcm-routine-dolli17` (ID 6022947) umbenennen in `tcm-pruefer` (Settings → Developer settings → GitHub Apps). Rechte (Repository permissions):
    - Checks: Read and write
-   - Pull requests: Read-only
-   - Issues: Read and write (Kommentare und Labels, auch an PRs)
+   - Pull requests: Read and write (Kommentare an PRs; mit nur lesendem Zugriff antwortet GitHub mit 403 „Resource not accessible by integration“, erster Lauf am 02.12.2026)
+   - Issues: Read and write (Labels)
    - Actions: Read-only (Stand der CI)
    - Contents: Read-only, Metadata: Read-only
    - alles andere: No access. Danach die Installation die neuen Rechte bestätigen lassen.
