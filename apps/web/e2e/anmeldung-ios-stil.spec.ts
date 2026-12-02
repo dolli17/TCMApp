@@ -31,7 +31,7 @@ async function thema(page: Page, wert: "hell" | "dunkel") {
   }, wert);
 }
 
-const OEFFENTLICH = ["/login", "/passwort-vergessen", "/passwort-setzen", "/antrag", "/kein-zugang"];
+const OEFFENTLICH = ["/login", "/passwort-vergessen", "/passwort-setzen", "/antrag", "/antrag/danke", "/antrag/bestaetigen", "/kein-zugang"];
 
 for (const [geraet, viewport] of [
   ["Telefon", { width: 390, height: 844 }],
@@ -148,3 +148,18 @@ for (const [geraet, viewport] of [
     });
   });
 }
+
+test.describe("Antrag bestätigen und Danke (TCM-56)", () => {
+  test("Hinweise als Zeile einer Gruppe, Haupt-Knopf breit", async ({ page }) => {
+    await page.goto("/antrag/bestaetigen?token=unbekannt");
+    const fehler = page.locator(".anmelde-gruppe").getByRole("alert");
+    await expect(fehler).toContainText("24 Stunden");
+    await expect(fehler).toHaveCSS("color", await token(page, "--red-ink"));
+    await expect(page.getByRole("link", { name: "Antrag neu stellen" })).toHaveCSS("background-color", await token(page, "--blue"));
+
+    await page.goto("/antrag/danke");
+    const ok = page.locator(".anmelde-gruppe").getByRole("status");
+    await expect(ok).toContainText("Wir haben dir eine E-Mail");
+    await expect(ok).toHaveCSS("color", await token(page, "--green-ink"));
+  });
+});

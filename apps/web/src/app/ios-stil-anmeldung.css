@@ -37,7 +37,7 @@
 .auth .anmelde-logo { display: flex; justify-content: center; padding-bottom: 8px; }
 .auth .anmelde-logo img { width: min(230px, 70vw); height: auto; }
 .auth .buehne h1 {
-  margin: 0; font-family: var(--font-system); font-size: var(--font-size-rolle-grosser-titel, 28px);
+  margin: 0; font-family: var(--font-system); font-size: 28px; /* .title in iOS, nicht der große Titel (34) */
   font-weight: 700; letter-spacing: normal; line-height: 1.2; text-wrap: balance; color: var(--ink);
 }
 .auth .buehne > p {
@@ -200,7 +200,7 @@ body .auth .formraster > label:has(> textarea) > span:first-child { color: var(-
 .auth .formraster > label.schalter > span { line-height: 1.35; }
 .auth .formraster > label.schalter > span small { display: block; margin-top: 2px; }
 
-/* Mandatstext als eigene Gruppe ohne Rand, Text in ink-2 */
+/* Mandatstext als eigene Gruppe mit Rand wie die übrigen, Text in ink-2 */
 .auth .mandatstext {
   margin: 0; padding: 14px var(--space-gruppen-rand); border: 1px solid var(--rahmen); border-radius: var(--radius-gruppe);
   background: var(--surf); font-family: var(--font-system); font-size: var(--font-size-rolle-nebentext); color: var(--ink-2);
@@ -208,7 +208,7 @@ body .auth .formraster > label:has(> textarea) > span:first-child { color: var(-
 
 /* --- 5 Onboarding ---------------------------------------------------------------- */
 .auth.mit-vorspann .buehne { align-items: stretch; text-align: left; padding-top: 12px; gap: 14px; }
-.auth.mit-vorspann .buehne h1 { font-size: var(--font-size-rolle-grosser-titel, 34px); text-align: left; }
+.auth.mit-vorspann .buehne h1 { font-size: var(--font-size-rolle-grosser-titel); text-align: left; }
 .auth.mit-vorspann .buehne > p { text-align: left; }
 .auth .onboarding-vorspann { margin: 0; display: flex; flex-direction: column; gap: 14px; }
 /* Leiste: Titel in der Mitte, Abmelden rechts */
