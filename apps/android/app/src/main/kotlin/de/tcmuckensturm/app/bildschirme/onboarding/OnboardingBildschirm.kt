@@ -39,11 +39,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -70,12 +67,12 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
+import de.tcmuckensturm.app.bildschirme.SchalterZeile
 import de.tcmuckensturm.app.bildschirme.Fehlerzeile
 import de.tcmuckensturm.app.bildschirme.Hauptknopf
 import de.tcmuckensturm.app.bildschirme.Hinweis
 import de.tcmuckensturm.app.bildschirme.Kapsel
 import de.tcmuckensturm.app.bildschirme.Kicker
-import de.tcmuckensturm.app.bildschirme.Leise
 import de.tcmuckensturm.app.bildschirme.LeiserKnopf
 import de.tcmuckensturm.app.daten.Abschluss
 import de.tcmuckensturm.app.daten.Ergebnis
@@ -509,7 +506,7 @@ fun OnboardingKnoepfe(
     }
 }
 
-/** Ein Schalter mit Beschriftung und Erklaerung darunter (FormSchalter). Die ganze Zeile schaltet. */
+/** Ein Schalter mit Beschriftung und Erklaerung darunter, als Schalterzeile. Die ganze Zeile schaltet. */
 @Composable
 fun OnboardingSchalter(
     label: String,
@@ -517,26 +514,4 @@ fun OnboardingSchalter(
     umschalten: (Boolean) -> Unit,
     beschreibung: String? = null,
     gesperrt: Boolean = false,
-) {
-    val f = TcmTheme.farben
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .toggleable(value = an, enabled = !gesperrt, role = Role.Switch, onValueChange = umschalten)
-            .heightIn(min = 56.dp)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(label, style = TcmSchrift.text(Schrift.gewichtHalbfett, 15.5.sp), color = f.ink)
-            if (!beschreibung.isNullOrEmpty()) Leise(beschreibung)
-        }
-        Switch(
-            checked = an,
-            onCheckedChange = null,
-            enabled = !gesperrt,
-            colors = SwitchDefaults.colors(checkedTrackColor = f.blue, checkedBorderColor = f.blue),
-        )
-    }
-}
+) = SchalterZeile(label, an, umschalten, erste = true, beschreibung = beschreibung, gesperrt = gesperrt)

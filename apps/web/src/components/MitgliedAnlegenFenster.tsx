@@ -59,20 +59,22 @@ export function MitgliedAnlegenFenster({
       aria-label="Mitglied anlegen"
     >
       <span className="griff" aria-hidden="true" />
-      <div className="fenster-kopf">
-        <div>
-          <h2 className="dpl">Mitglied anlegen</h2>
-          {/* Kurz, damit die Beitragsart am Desktop ohne Rollen sichtbar bleibt (U61).
-              Nummer und Eintritt erklären sich über "freiwillig" und den Platzhalter. */}
-          <p>
-            Jedes Mitglied braucht eine eigene E-Mail-Adresse, auch Kinder. Dorthin geht sofort
-            die Einladung zur App.
-          </p>
-        </div>
-        <button className="fenster-zu" aria-label="Schließen" onClick={() => dialog.current?.close()}>
-          ×
+      {/* Kopf wie das iOS-Blatt (TCM-57): Abbrechen links, Titel klein in der Mitte. */}
+      <div className="fenster-kopf blatt-kopf">
+        <button type="button" className="blatt-abbrechen" onClick={() => dialog.current?.close()}>
+          Abbrechen
         </button>
+        <div className="blatt-kopf-titel">
+          <h2>Mitglied anlegen</h2>
+        </div>
+        <span aria-hidden="true" />
       </div>
+      {/* Kurz, damit die Beitragsart am Desktop ohne Rollen sichtbar bleibt (U61).
+          Nummer und Eintritt erklären sich über "freiwillig" und den Platzhalter. */}
+      <p className="gruppen-fuss blatt-einleitung">
+        Jedes Mitglied braucht eine eigene E-Mail-Adresse, auch Kinder. Dorthin geht sofort
+        die Einladung zur App.
+      </p>
       {rueckfrage}
 
       <form action={abschicken}>

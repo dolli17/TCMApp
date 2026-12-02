@@ -231,7 +231,7 @@
 }
 .kiosk-eintragen .zusammen span {
   font-size: var(--font-size-rolle-abschnittskopf); font-weight: var(--font-weight-rolle-abschnittskopf);
-  letter-spacing: .02em; text-transform: uppercase; color: var(--muted);
+  letter-spacing: normal; text-transform: none; color: var(--muted);
 }
 .kiosk-eintragen .zusammen b {
   font-size: var(--font-size-rolle-grosse-zahl); font-weight: var(--font-weight-rolle-grosse-zahl);

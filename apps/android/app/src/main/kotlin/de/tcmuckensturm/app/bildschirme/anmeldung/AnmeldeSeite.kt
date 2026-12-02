@@ -12,7 +12,6 @@
 package de.tcmuckensturm.app.bildschirme.anmeldung
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -49,7 +48,6 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.contentType
 import androidx.compose.ui.semantics.heading
@@ -60,6 +58,16 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import de.tcmuckensturm.app.bildschirme.AugeSymbol
+import de.tcmuckensturm.app.bildschirme.AugeZuSymbol
+import de.tcmuckensturm.app.bildschirme.FeldFehler
+import de.tcmuckensturm.app.bildschirme.GruppenTrenner
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.material3.Icon
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.semantics.error
+import de.tcmuckensturm.app.ui.tokens.Groesse
 import de.tcmuckensturm.app.bildschirme.Kicker
 import de.tcmuckensturm.app.theme.TcmSchrift
 import de.tcmuckensturm.app.theme.TcmTheme
@@ -106,9 +114,11 @@ fun AnmeldeSeite(titel: String, unterzeile: String? = null, inhalt: @Composable 
 }
 
 /**
- * Eingabefeld der Anmeldeseiten: Beschriftung darueber, 54 hoch, Radius 16.
- * Mit `passwort` verdeckt es die Eingabe und traegt rechts den Schalter "Anzeigen".
- * `inhaltsTyp` sagt dem Autofill-Dienst (Google, Passwortmanager), was hier hingehoert.
+ * Anmeldefeld wie AnmeldeFeld in iOS: eine Zeile in einer [Gruppe], die
+ * Beschriftung nur als Platzhalter. Mit `passwort` verdeckt es die Eingabe und
+ * traegt rechts das Auge zum Anzeigen. `inhaltsTyp` sagt dem Autofill-Dienst
+ * (Google, Passwortmanager), was hier hingehoert. `erste` laesst die
+ * Trennlinie darueber weg; ein Fehler steht als roter Fusstext in der Zeile.
  */
 @Composable
 fun AnmeldeFeld(
@@ -122,15 +132,18 @@ fun AnmeldeFeld(
     tastatur: KeyboardType = if (passwort) KeyboardType.Password else KeyboardType.Text,
     absenden: ImeAction = ImeAction.Next,
     beimAbsenden: (() -> Unit)? = null,
+    erste: Boolean = false,
+    fehler: String? = null,
 ) {
     val f = TcmTheme.farben
     var sichtbar by rememberSaveable { mutableStateOf(false) }
-    val stil = TcmSchrift.text(Schrift.gewichtNormal, 16.sp).copy(color = f.ink)
+    val stil = TcmSchrift.rolle(Schrift.Rolle.zeile).copy(color = f.ink)
     val feldModifier = Modifier
-        .padding(start = 20.dp, end = if (passwort) 0.dp else 20.dp)
+        .heightIn(min = 32.dp)
         .semantics {
             contentType = inhaltsTyp
             contentDescription = bedienName
+            if (fehler != null) error(fehler)
         }
     val tasten = KeyboardOptions(
         capitalization = KeyboardCapitalization.None,
@@ -138,68 +151,72 @@ fun AnmeldeFeld(
         keyboardType = tastatur,
         imeAction = absenden,
     )
+    val platzhalter: @Composable (@Composable () -> Unit) -> Unit = { feld ->
+        Box(contentAlignment = Alignment.CenterStart) {
+            if (zustand.text.isEmpty()) Text(beschriftung, style = stil, color = f.muted, maxLines = 1)
+            feld()
+        }
+    }
 
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(Abstand.s)) {
-        // Das Feld traegt die Beschriftung selbst; TalkBack soll sie nicht zweimal lesen.
-        Text(
-            beschriftung.uppercase(),
-            style = TcmSchrift.kicker,
-            color = f.muted,
-            modifier = Modifier.clearAndSetSemantics {},
-        )
-        Row(
+    Column(modifier.fillMaxWidth()) {
+        if (!erste) GruppenTrenner()
+        Column(
             Modifier
                 .fillMaxWidth()
-                .heightIn(min = 54.dp)
-                .background(f.surf2, RoundedCornerShape(Radius.feld))
-                .border(1.dp, f.line2, RoundedCornerShape(Radius.feld)),
-            verticalAlignment = Alignment.CenterVertically,
+                .heightIn(min = Groesse.zeile)
+                .padding(start = Abstand.gruppenRand, end = if (passwort) 4.dp else Abstand.gruppenRand, top = 6.dp, bottom = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
         ) {
-            if (passwort) {
-                BasicSecureTextField(
-                    state = zustand,
-                    modifier = Modifier.weight(1f).then(feldModifier),
-                    textStyle = stil,
-                    cursorBrush = SolidColor(f.blue),
-                    textObfuscationMode = if (sichtbar) TextObfuscationMode.Visible else TextObfuscationMode.RevealLastTyped,
-                    keyboardOptions = tasten,
-                    onKeyboardAction = beimAbsenden?.let { aktion -> { aktion() } },
-                )
-                PasswortSchalter(sichtbar, { sichtbar = !sichtbar }, Modifier.padding(end = 10.dp))
-            } else {
-                BasicTextField(
-                    state = zustand,
-                    modifier = Modifier.weight(1f).then(feldModifier),
-                    textStyle = stil,
-                    cursorBrush = SolidColor(f.blue),
-                    lineLimits = TextFieldLineLimits.SingleLine,
-                    keyboardOptions = tasten,
-                    onKeyboardAction = beimAbsenden?.let { aktion -> { aktion() } },
-                )
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (passwort) {
+                    BasicSecureTextField(
+                        state = zustand,
+                        modifier = Modifier.weight(1f).then(feldModifier),
+                        textStyle = stil,
+                        cursorBrush = SolidColor(f.blue),
+                        textObfuscationMode = if (sichtbar) TextObfuscationMode.Visible else TextObfuscationMode.RevealLastTyped,
+                        keyboardOptions = tasten,
+                        onKeyboardAction = beimAbsenden?.let { aktion -> { aktion() } },
+                        decorator = { feld -> platzhalter(feld) },
+                    )
+                    PasswortSchalter(sichtbar, { sichtbar = !sichtbar })
+                } else {
+                    BasicTextField(
+                        state = zustand,
+                        modifier = Modifier.weight(1f).then(feldModifier),
+                        textStyle = stil,
+                        cursorBrush = SolidColor(f.blue),
+                        lineLimits = TextFieldLineLimits.SingleLine,
+                        keyboardOptions = tasten,
+                        onKeyboardAction = beimAbsenden?.let { aktion -> { aktion() } },
+                        decorator = { feld -> platzhalter(feld) },
+                    )
+                }
             }
+            if (fehler != null) FeldFehler(fehler, Modifier.padding(bottom = 4.dp))
         }
     }
 }
 
-/** "Anzeigen" am Passwortfeld (U31). Die Beschriftung sagt, was ein Tippen tut. */
+/** Das Auge am Passwortfeld (U31), in muted. Die Beschriftung sagt, was ein Tippen tut. */
 @Composable
 private fun PasswortSchalter(sichtbar: Boolean, umschalten: () -> Unit, modifier: Modifier = Modifier) {
     Box(
         modifier
-            .heightIn(min = 48.dp)
-            .widthIn(min = 48.dp)
+            .size(48.dp)
+            .clip(CircleShape)
             .clickable(role = Role.Switch, onClick = umschalten)
             .semantics {
                 contentDescription = "Passwort anzeigen"
                 stateDescription = if (sichtbar) "Ein" else "Aus"
-            }
-            .padding(horizontal = 10.dp),
+            },
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            if (sichtbar) "Verbergen" else "Anzeigen",
-            style = TcmSchrift.display(Schrift.gewichtHalbfett, 14.sp),
-            color = TcmTheme.farben.blueInk,
+        Icon(
+            if (sichtbar) AugeZuSymbol else AugeSymbol,
+            contentDescription = null,
+            tint = TcmTheme.farben.muted,
+            modifier = Modifier.size(22.dp),
         )
     }
 }

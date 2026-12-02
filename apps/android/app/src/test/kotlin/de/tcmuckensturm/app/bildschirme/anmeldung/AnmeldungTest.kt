@@ -108,13 +108,14 @@ class AnmeldungTest {
             AnmeldenInhalt(TextFieldState(), TextFieldState("geheim123"), null, false, antrag = null, beimVergessen = {}, beimAnmelden = {})
         }
         fun zustand(wert: String) = SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, wert)
-        compose.onNodeWithContentDescription("Passwort anzeigen").assert(zustand("Aus"))
-        compose.onNodeWithText("Anzeigen").assertIsDisplayed()
+        // Das Auge rechts im Feld (wie in iOS); TalkBack hoert Name und Zustand.
+        compose.onNodeWithContentDescription("Passwort anzeigen").assertIsDisplayed().assert(zustand("Aus"))
         compose.onNodeWithContentDescription("Passwort anzeigen").performClick()
         compose.onNodeWithContentDescription("Passwort anzeigen").assert(zustand("Ein"))
-        compose.onNodeWithText("Verbergen").assertIsDisplayed()
         compose.onNodeWithContentDescription("Passwort anzeigen").performClick()
-        compose.onNodeWithText("Anzeigen").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Passwort anzeigen").assert(zustand("Aus"))
+        // Die Beschriftung steht nur noch als Platzhalter im Feld, nicht als Kicker darueber.
+        compose.onNodeWithText("PASSWORT").assertDoesNotExist()
         // Ohne Webadresse (lokal) gibt es keine Zeile zum Mitgliedsantrag.
         compose.onNodeWithText("Antrag stellen").assertDoesNotExist()
     }

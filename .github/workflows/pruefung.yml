@@ -79,4 +79,6 @@ jobs:
           FREIGEBER: ${{ vars.PRUEFUNG_FREIGEBER }}
           PRUEFER_MODELL: ${{ vars.PRUEFER_MODELL }}
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          # Nur lesend: das Ticket zum PR (docs/pruefung.md, „Abgleich mit dem Ticket“)
+          LINEAR_API_KEY: ${{ secrets.LINEAR_API_KEY }}
         run: node scripts/pruefung/pruefen.mjs

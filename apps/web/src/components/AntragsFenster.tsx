@@ -129,9 +129,13 @@ export function AntragsFenster({
       aria-label={`Antrag von ${antrag.first_name} ${antrag.last_name}`}
     >
       <span className="griff" aria-hidden="true" />
-      <div className="fenster-kopf">
-        <div>
-          <h2 className="dpl">
+      {/* Kopf wie das iOS-Blatt (TCM-57): Abbrechen links, Titel klein in der Mitte. */}
+      <div className="fenster-kopf blatt-kopf">
+        <button type="button" className="blatt-abbrechen" onClick={() => dialog.current?.close()}>
+          Abbrechen
+        </button>
+        <div className="blatt-kopf-titel">
+          <h2>
             {antrag.last_name}, {antrag.first_name}
           </h2>
           <p>
@@ -139,9 +143,7 @@ export function AntragsFenster({
             {jahre < 18 ? " (minderjährig)" : ""}
           </p>
         </div>
-        <button className="fenster-zu" aria-label="Schließen" onClick={() => dialog.current?.close()}>
-          ×
-        </button>
+        <span aria-hidden="true" />
       </div>
 
       {rueckfrage}

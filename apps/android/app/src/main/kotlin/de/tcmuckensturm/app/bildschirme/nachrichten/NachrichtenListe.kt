@@ -31,7 +31,6 @@ import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.ShoppingCart
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import de.tcmuckensturm.app.bildschirme.Kicker
 import de.tcmuckensturm.app.bildschirme.Leerzustand
+import de.tcmuckensturm.app.bildschirme.LeiserKnopf
 import de.tcmuckensturm.app.bildschirme.grosseSchrift
 import de.tcmuckensturm.app.bildschirme.home.HomeLogik
 import de.tcmuckensturm.app.bildschirme.karte
@@ -76,9 +76,7 @@ fun symbolBild(symbol: NotificationSymbol): ImageVector = when (symbol) {
 /** "Alle als gelesen" - erscheint nur, solange etwas hervorgehoben ist. */
 @Composable
 fun AlleGelesenKnopf(aktion: () -> Unit) {
-    TextButton(onClick = aktion) {
-        Text("Alle als gelesen", style = TcmSchrift.display(Schrift.gewichtHalbfett, 14.sp), color = TcmTheme.farben.blueInk)
-    }
+    LeiserKnopf("Alle als gelesen", klein = true, aktion = aktion)
 }
 
 /** Duenne Linie zwischen Zeilen einer Karte */

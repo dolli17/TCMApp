@@ -38,7 +38,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DateRange
 import androidx.compose.material.icons.outlined.Info
@@ -76,6 +75,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import de.tcmuckensturm.app.bildschirme.DeinMarker
 import de.tcmuckensturm.app.bildschirme.Hauptknopf
+import de.tcmuckensturm.app.bildschirme.AuswahlZeile
+import de.tcmuckensturm.app.bildschirme.FeldZeile
+import de.tcmuckensturm.app.bildschirme.Gruppe
+import de.tcmuckensturm.app.bildschirme.GruppenFuss
+import de.tcmuckensturm.app.bildschirme.GruppenKopf
+import de.tcmuckensturm.app.bildschirme.HakenZeile
+import de.tcmuckensturm.app.bildschirme.SuchFeld
 import de.tcmuckensturm.app.bildschirme.Kapsel
 import de.tcmuckensturm.app.bildschirme.Leise
 import de.tcmuckensturm.app.bildschirme.MarkeKlein
@@ -303,10 +309,10 @@ private fun Mitspieler(
         if (voll) {
             Leise("Für diese Spielform sind alle Plätze besetzt.", Modifier.padding(top = 10.dp))
         } else {
-            Eingabe(
-                "Namen tippen …", "Mitspieler suchen", suche, { suche = it },
+            SuchFeld(
+                "Namen tippen …", suche, { suche = it },
                 Modifier.padding(top = 10.dp).focusRequester(fokus),
-                symbol = Icons.Filled.Search,
+                bedienName = "Mitspieler suchen",
             )
             LaunchedEffect(fokusAnfrage) { if (fokusAnfrage > 0) runCatching { fokus.requestFocus() } }
             if (suche.isNotBlank()) {
@@ -574,16 +580,12 @@ private fun ColumnScope.SperrAnsicht(
         },
     ) {
         PlatzBlattKopf(kicker, "${Zeit.minutesToTime(stunde)} – ${Zeit.minutesToTime(bis)}", schliessen)
-        Column {
-            Feldname("Kategorie")
-            Chipwahl(m.blockungsarten.map { it.code to (it.name ?: it.code) }, { it == art }, "Kategorie") {
+        Gruppe(flaeche = TcmTheme.farben.gruppenGrund) {
+            AuswahlZeile("Kategorie", m.blockungsarten.map { it.code to (it.name ?: it.code) }, art, {
                 art = it
                 kollisionen = null
-            }
-        }
-        Column {
-            Feldname("Grund (freiwillig)")
-            Eingabe("z. B. nach Regen", "Grund der Sperrung, freiwillig", grund, { grund = it })
+            }, erste = true)
+            FeldZeile("Grund", grund, { grund = it }, platzhalter = "Freiwillig", bedienName = "Grund der Sperrung, freiwillig")
         }
         Leise("Gesperrt wird ${Zeit.minutesToTime(stunde)}–${Zeit.minutesToTime(bis)} Uhr auf $platzName.")
         if (n != null) Warnkasten(PlaetzeLogik.imWegText(n))
@@ -743,15 +745,20 @@ private fun ColumnScope.VerwaltenInhalt(m: PlaetzeModell, b: TagesBelegung, tag:
         if (v.kannUmsetzen && !stornoOffen) Verweiszeile("Umsetzen") { umsetzOffen = true }
 
         if (v.darfVerwalten && stornoOffen && v.grundFeld) {
-            Column {
-                Feldname(if (v.grundNoetig) "Grund" else "Grund (freiwillig)")
-                Eingabe(
-                    if (v.serientermin) "z. B. Ferien" else "Steht in der Nachricht an die Betroffenen",
+            Gruppe(flaeche = TcmTheme.farben.gruppenGrund) {
+                FeldZeile(
                     "Grund",
                     grund,
                     { grund = it },
+                    erste = true,
+                    platzhalter = when {
+                        v.serientermin -> "z. B. Ferien"
+                        v.grundNoetig -> "Erforderlich"
+                        else -> "Freiwillig"
+                    },
                 )
             }
+            if (!v.serientermin) GruppenFuss("Der Grund steht in der Nachricht an die Betroffenen.")
         }
     }
 }
@@ -902,16 +909,14 @@ private fun ColumnScope.SperreBearbeiten(
     ) {
         PlatzBlattKopf(kicker, "Sperrung bearbeiten", schliessen)
         Column {
-            Feldname("Plätze")
-            Pillengitter(
-                "Plätze",
-                m.plaetze.map { Segment(it.id, it.shortName ?: it.name ?: "") },
-                spalten = 4,
-                gewaehlt = { it in plaetze },
-                mehrfach = true,
-            ) { id ->
-                plaetze = if (id in plaetze) plaetze - id else plaetze + id
-                kollisionen = null
+            GruppenKopf("Plätze")
+            Gruppe(flaeche = TcmTheme.farben.gruppenGrund) {
+                m.plaetze.forEachIndexed { i, p ->
+                    HakenZeile(p.name ?: p.shortName ?: "", p.id in plaetze, {
+                        plaetze = if (p.id in plaetze) plaetze - p.id else plaetze + p.id
+                        kollisionen = null
+                    }, erste = i == 0, mehrfach = true)
+                }
             }
         }
         Column {
@@ -927,16 +932,12 @@ private fun ColumnScope.SperreBearbeiten(
                 }
             }
         }
-        Column {
-            Feldname("Kategorie")
-            Chipwahl(arten, { it == art }, "Kategorie") {
+        Gruppe(flaeche = TcmTheme.farben.gruppenGrund) {
+            AuswahlZeile("Kategorie", arten, art, {
                 art = it
                 kollisionen = null
-            }
-        }
-        Column {
-            Feldname("Grund (freiwillig)")
-            Eingabe("z. B. nach Regen", "Grund der Sperrung, freiwillig", grund, { grund = it })
+            }, erste = true)
+            FeldZeile("Grund", grund, { grund = it }, platzhalter = "Freiwillig", bedienName = "Grund der Sperrung, freiwillig")
         }
         if (n != null) Warnkasten(PlaetzeLogik.imWegText(n))
     }
@@ -1054,29 +1055,34 @@ private fun ColumnScope.UmsetzAnsicht(
             ziele.isEmpty() -> Leise("An diesem Tag ist kein Platz frei, auf den die Buchung passt.")
             else -> {
                 Column {
-                    Feldname("Platz")
-                    Pillengitter(
-                        "Platz",
-                        m.plaetze.map { p -> Segment(p.id, p.shortName ?: p.name ?: "", p !in mitZiel) },
-                        spalten = 4,
-                        gewaehlt = { it == platz?.id },
-                    ) { platzWahl = it }
+                    GruppenKopf("Platz")
+                    Gruppe(flaeche = TcmTheme.farben.gruppenGrund) {
+                        m.plaetze.forEachIndexed { i, p ->
+                            HakenZeile(
+                                p.name ?: p.shortName ?: "",
+                                p.id == platz?.id,
+                                { platzWahl = p.id },
+                                erste = i == 0,
+                                aus = p !in mitZiel,
+                            )
+                        }
+                    }
                 }
-                Column {
-                    Feldname("Beginn")
-                    Pillengitter(
-                        "Beginn",
-                        zeiten.map { Segment(it, Zeit.minutesToTime(it)) },
-                        spalten = 3,
-                        gewaehlt = { it == minute },
-                    ) { minuteWahl = it }
+                Gruppe(flaeche = TcmTheme.farben.gruppenGrund) {
+                    AuswahlZeile("Beginn", zeiten.map { it to Zeit.minutesToTime(it) }, minute, { minuteWahl = it }, erste = true)
                 }
             }
         }
 
-        Column {
-            Feldname(if (grundNoetig) "Grund" else "Grund (freiwillig)")
-            Eingabe("z. B. Platz 3 steht unter Wasser", "Grund fürs Umsetzen", grund, { grund = it })
+        Gruppe(flaeche = TcmTheme.farben.gruppenGrund) {
+            FeldZeile(
+                "Grund",
+                grund,
+                { grund = it },
+                erste = true,
+                platzhalter = if (grundNoetig) "z. B. Platz 3 steht unter Wasser" else "Freiwillig",
+                bedienName = "Grund fürs Umsetzen",
+            )
         }
 
         // Was nach dem Umsetzen gilt, als Karte ueber dem Fuss.

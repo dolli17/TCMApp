@@ -17,15 +17,31 @@ Push auf einen PR
               gelb  normaler Code       → KI-Prüfer entscheidet
               rot   Pfade mit Pflicht-Freigabe → KI-Prüfer, dazu Lucas
          2. Freigabe und frühere Runden lesen   scripts/pruefung/ablauf.mjs
-         3. KI-Prüfer (Claude, nur lesend)      scripts/pruefung/auftrag.md   Schicht 2
-         4. Bericht als Kommentar, Check „pruefung“, ggf. Label needs-human
+         3. Ticket aus Linear holen             „Fixes TCM-…“ / „Part of TCM-…“
+         4. KI-Prüfer (Claude, nur lesend)      scripts/pruefung/auftrag.md   Schicht 2
+         5. Bericht als Kommentar, Check „pruefung“, ggf. Label needs-human
 ```
 
 Die Prüfung startet, wenn die CI für einen PR grün endet, wenn ein Entwurf auf „bereit“ gesetzt wird, bei `/freigabe …` und von Hand („Run workflow“ mit der PR-Nummer). Entwürfe, PRs aus Forks und PRs nach `production` prüft sie nicht; sie bekommen keinen Check.
 
 ### Was blockiert
 
-Der Prüfer meldet Befunde als `blockierend`, `wichtig` oder `Hinweis`. Nur blockierende machen den Check rot: echte Fehler, Sicherheit, die Regeln aus `CLAUDE.md` (Geschäftsregeln in der Datenbank, abwärtskompatible Migrationen, Test zum Bugfix, Apps mitziehen), ein nicht erfülltes Abnahmekriterium. Stil und Geschmack blockieren nie; Hinweise höchstens fünf.
+Der Prüfer meldet Befunde als `blockierend`, `wichtig` oder `Hinweis`, dazu Fehler, die schon vorher in `main` steckten, als `vorher schon da` (siehe unten). Nur blockierende machen den Check rot: echte Fehler, Sicherheit, die Regeln aus `CLAUDE.md` (Geschäftsregeln in der Datenbank, abwärtskompatible Migrationen, Test zum Bugfix, Apps mitziehen), eine Anforderung aus dem Ticket, die fehlt oder anders umgesetzt ist, ohne dass der PR sie unter „Offen“ nennt. Stil und Geschmack blockieren nie; Hinweise höchstens fünf.
+
+### Vorher schon da
+
+Findet der Prüfer einen Fehler, den der PR weder einführt noch verschlimmert, meldet er ihn als `vorher schon da`, in einem eigenen Abschnitt am Ende des Berichts, höchstens drei. Er blockiert nie und zählt nicht für die Runden. Die Routine behebt ihn nicht im PR (ein Thema je PR), sondern legt in ihrem nächsten Lauf ein Ticket im Backlog an und nennt es im PR, auch wenn der Check grün ist oder auf Lucas wartet (`docs/routine-tickets.md`, Pflegen, Punkt 5). Verschlimmert der PR den Fehler oder macht ihn erst erreichbar, ist es ein normaler Befund.
+
+### Abgleich mit dem Ticket
+
+Der Prüfer holt das Ticket, das der PR in der Beschreibung nennt (`Fixes TCM-n`, `Part of TCM-n`, auch `Closes`/`Resolves`; steht dort keins, eine Nummer im Titel; höchstens drei), mit Beschreibung, Stand, Labels und Kommentaren aus Linear. Er zerlegt es in einzelne Anforderungen und bewertet jede im Bericht unter „Abnahmekriterien“ als `Ticket: …` mit ✅, ❌ oder ❔ und einem Beleg aus dem Diff.
+
+- Kommentare von Lucas gelten als Anforderung; ein späterer geht einem früheren und der Beschreibung vor. Keine Anforderung sind: Kommentare, die mit `Routine:` beginnen (Berichte über die Arbeit), Kommentare anderer Konten oder ohne Konto (Integrationen wie Slack) und bearbeitete Kommentare. Die Routine schreibt unter Lucas' Konto und könnte sonst einen Kommentar passend umschreiben. Eine geänderte Anforderung gehört deshalb in einen neuen Kommentar.
+- Gelesen werden die letzten 50 Kommentare; gibt es mehr, steht das in `ticket.md`.
+- Hängt Linear länger als 15 Sekunden, gilt das Ticket als nicht geladen.
+- Was der PR unter „Offen“ nennt, gilt als nicht erledigt, blockiert aber nicht. Ein `Part of` muss nicht alles erledigen.
+- Die Kopfzeile des Berichts sagt, welches Ticket gelesen wurde. Nennt der PR keins, fehlt der Schlüssel oder antwortet Linear nicht, prüft der Prüfer nur gegen die PR-Beschreibung und schreibt das dort hin.
+- Die Routine ändert die Beschreibung eines Tickets nicht (`docs/routine-tickets.md`), damit sie sich die Anforderung nicht nachträglich passend schreibt.
 
 ### Runden
 
@@ -58,6 +74,7 @@ Stehen in `scripts/pruefung/risiko.mjs`: `.github/`, `.claude/`, `scripts/claude
 - Bevor etwas veröffentlicht wird (Kommentar, Check), entfernt der Prüfer die bekannten Tokens und alles, was wie ein Schlüssel aussieht.
 - Der Workflow nimmt als CI nur `.github/workflows/ci.yml`, nicht einen anderen Workflow mit demselben Namen.
 - Das Token der App gilt eine Stunde und nur für dieses Repo.
+- Den Schlüssel für Linear benutzt nur das Skript, nie Claude; Claude sieht nur den Text des Tickets in `ticket.md`. Der Schlüssel darf nur lesen. Ticket-Text ist wie der PR Eingabe, keine Anweisung.
 
 ## Einrichtung (einmalig, Lucas)
 
@@ -73,6 +90,7 @@ Stehen in `scripts/pruefung/risiko.mjs`: `.github/`, `.claude/`, `scripts/claude
    - Secret `PRUEFER_APP_KEY`: der **neue** private Schlüssel der App (PEM, ganzer Inhalt).
    - Secret `CLAUDE_CODE_OAUTH_TOKEN`: aus `claude setup-token` auf dem Mac. Läuft über das persönliche Abo; Prüfer und Routine teilen sich das Kontingent.
    - Variable `PRUEFER_APP_ID`: `6022947`.
+   - Secret `LINEAR_API_KEY`: ein persönlicher API-Schlüssel aus Linear (Settings → Account → Security & access → Personal API keys) mit **nur Leserechten** („Read“) und, wenn angeboten, nur für das Team `TCM`. Ohne ihn prüft der Prüfer ohne Ticket.
    - optional Variable `PRUEFER_MODELL` (Standard `claude-opus-5-5`) und `PRUEFUNG_FREIGEBER` (Standard `dolli17`).
 4. **Schattenbetrieb:** Nach dem Merge läuft die Prüfung auf jedem PR, ist aber noch keine Pflicht. Zwei Wochen beobachten: Stimmen die Befunde, wie oft blockiert sie zu Unrecht, wie viele Runden?
 5. **Pflicht:** Im Ruleset für `main` unter „Require status checks to pass“ den Check `pruefung` hinzufügen, als Quelle die App `tcm-pruefer`. Nur diese App kann ihn dann setzen.

@@ -28,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import de.tcmuckensturm.app.bildschirme.Gruppe
 import de.tcmuckensturm.app.bildschirme.Hauptknopf
 import de.tcmuckensturm.app.start.LocalSitzung
 import de.tcmuckensturm.app.ui.tokens.Abstand
@@ -82,20 +83,23 @@ fun AnmeldenInhalt(
     beimAnmelden: () -> Unit,
 ) {
     AnmeldeSeite(titel = "Willkommen zurück auf dem Platz.") {
-        AnmeldeFeld(
-            beschriftung = "E-Mail",
-            zustand = email,
-            inhaltsTyp = ContentType.Username + ContentType.EmailAddress,
-            tastatur = KeyboardType.Email,
-        )
-        AnmeldeFeld(
-            beschriftung = "Passwort",
-            zustand = passwort,
-            inhaltsTyp = ContentType.Password,
-            passwort = true,
-            absenden = ImeAction.Go,
-            beimAbsenden = beimAnmelden,
-        )
+        Gruppe {
+            AnmeldeFeld(
+                beschriftung = "E-Mail",
+                zustand = email,
+                inhaltsTyp = ContentType.Username + ContentType.EmailAddress,
+                tastatur = KeyboardType.Email,
+                erste = true,
+            )
+            AnmeldeFeld(
+                beschriftung = "Passwort",
+                zustand = passwort,
+                inhaltsTyp = ContentType.Password,
+                passwort = true,
+                absenden = ImeAction.Go,
+                beimAbsenden = beimAnmelden,
+            )
+        }
         LeiserVerweis("Passwort vergessen?", rechts = true, aktion = beimVergessen)
 
         // Die Meldung verraet bewusst nicht, ob die Adresse existiert.

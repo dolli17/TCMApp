@@ -35,7 +35,7 @@ input, select, textarea { font-family: var(--font-system); }
 }
 .unterzeile { font-size: var(--font-size-rolle-nebentext); color: var(--muted); }
 
-/* Abschnittskopf (.footnote, muted, Versalien des Systems) über einer Gruppe. */
+/* Abschnittskopf (.footnote, muted, normale Schreibung) über einer Gruppe (TCM-57). */
 .sectionlabel { margin: var(--space-gruppe) 0 6px; padding: 0 var(--space-gruppen-rand); }
 .sectionlabel h2,
 .gruppenkopf h2,
@@ -43,7 +43,7 @@ input, select, textarea { font-family: var(--font-system); }
   font-family: var(--font-system);
   font-size: var(--font-size-rolle-abschnittskopf);
   font-weight: var(--font-weight-rolle-abschnittskopf);
-  letter-spacing: .02em; text-transform: uppercase; color: var(--muted);
+  letter-spacing: normal; text-transform: none; color: var(--muted);
 }
 .gruppenkopf { padding: 0 var(--space-gruppen-rand); }
 .gruppenkopf .neben { font-size: var(--font-size-rolle-abschnittskopf); }
@@ -136,7 +136,7 @@ input, select, textarea { font-family: var(--font-system); }
 
 /* --- 2 Segment-Schalter ---------------------------------------------------- */
 /* Nachbau von Picker(.segmented): graue Schiene, die Wahl als weiße Fläche
-   mit leichtem Schatten, Radius 9 und 7 (wie in Android, TCM-36). Die
+   mit leichtem Schatten, als Kapsel wie im iOS-Foto (TCM-57). Die
    Ja/Nein-Wahl in Formularen (.segment) behält ihren Rand aus globals.css:
    ohne Schiene wäre die Wahl sonst nicht zu erkennen (U71). */
 .segtoggle {

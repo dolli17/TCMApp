@@ -17,24 +17,18 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -53,10 +47,8 @@ import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -73,10 +65,12 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import de.tcmuckensturm.app.bildschirme.Gruppe
+import de.tcmuckensturm.app.bildschirme.SchalterZeile
+import de.tcmuckensturm.app.bildschirme.Segment as SegmentSchalter
 import de.tcmuckensturm.app.bildschirme.GedeckelteSchrift
 import de.tcmuckensturm.app.bildschirme.Kapsel
 import de.tcmuckensturm.app.bildschirme.LeiserKnopf
-import de.tcmuckensturm.app.bildschirme.grosseSchrift
 import de.tcmuckensturm.app.theme.TcmSchrift
 import de.tcmuckensturm.app.theme.TcmTheme
 import de.tcmuckensturm.app.ui.tokens.Palette
@@ -298,108 +292,23 @@ fun Rundknopf(
 
 // ---- Eingaben ---------------------------------------------------------------------------
 
-/** Ein Eingabefeld wie stil.feld: bg, Rahmen, Radius 16. */
-@Composable
-fun Eingabe(
-    platzhalter: String,
-    bedienName: String,
-    text: String,
-    wechsel: (String) -> Unit,
-    modifier: Modifier = Modifier,
-    /** Ein Symbol vorn, etwa die Lupe im Suchfeld. */
-    symbol: ImageVector? = null,
-) {
-    val f = TcmTheme.farben
-    val stil = TcmSchrift.text(Schrift.gewichtNormal, 16.sp)
-    BasicTextField(
-        value = text,
-        onValueChange = wechsel,
-        singleLine = true,
-        textStyle = stil.copy(color = f.ink),
-        cursorBrush = SolidColor(f.blue),
-        modifier = modifier
-            .fillMaxWidth()
-            .heightIn(min = 52.dp)
-            .background(f.surf2, RoundedCornerShape(Radius.feld))
-            .border(1.dp, f.line2, RoundedCornerShape(Radius.feld))
-            .semantics { contentDescription = bedienName },
-        decorationBox = { feld ->
-            Row(
-                Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                if (symbol != null) Icon(symbol, contentDescription = null, tint = f.muted, modifier = Modifier.size(20.dp))
-                Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                    if (text.isEmpty()) Text(platzhalter, style = stil, color = f.muted)
-                    feld()
-                }
-            }
-        },
-    )
-}
-
 /** Eine Wahl aus Segmenten mit erkennbar aktivem Feld; einzelne Werte lassen sich abschalten. */
 data class Segment<T>(val wert: T, val label: String, val aus: Boolean = false)
 
+/** Der Segment-Schalter von iOS fuer zwei bis drei Werte (Beginn, Spielform, Fuer wen). */
 @Composable
-fun <T> Segmente(beschriftung: String, optionen: List<Segment<T>>, wert: T, wahl: (T) -> Unit, modifier: Modifier = Modifier) =
-    Pillengitter(beschriftung, optionen, spalten = maxOf(optionen.size, 1), gewaehlt = { it == wert }, modifier = modifier, wahl = wahl)
-
-/**
- * Gleich breite Pillen in Zeilen (Beginn, Spielform, Platz): gewaehlt hellblau
- * mit blauer Kante und blauer Schrift, sonst weiss mit Linie.
- */
-@Composable
-fun <T> Pillengitter(
-    beschriftung: String,
-    optionen: List<Segment<T>>,
-    spalten: Int,
-    gewaehlt: (T) -> Boolean,
-    modifier: Modifier = Modifier,
-    mehrfach: Boolean = false,
-    wahl: (T) -> Unit,
-) {
-    val f = TcmTheme.farben
-    // Bei grosser Schrift weniger Spalten, sonst bricht die Uhrzeit um.
-    val jeZeile = if (grosseSchrift(1.5f)) minOf(spalten, 2) else spalten
-    Column(
-        modifier.fillMaxWidth().semantics { contentDescription = beschriftung },
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        for (zeile in optionen.chunked(jeZeile)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                for (o in zeile) {
-                    val aktiv = gewaehlt(o.wert)
-                    Box(
-                        Modifier
-                            .weight(1f)
-                            .heightIn(min = 52.dp)
-                            .alpha(if (o.aus) 0.35f else 1f)
-                            .clip(Kapsel)
-                            .background(if (aktiv) f.blueSoft else f.surf)
-                            .border(if (aktiv) 1.5.dp else 1.dp, if (aktiv) f.blue else f.line2, Kapsel)
-                            .selectable(
-                                selected = aktiv,
-                                enabled = !o.aus,
-                                role = if (mehrfach) Role.Checkbox else Role.RadioButton,
-                            ) { wahl(o.wert) }
-                            .padding(horizontal = 6.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            o.label,
-                            style = TcmSchrift.display(Schrift.gewichtHalbfett, 16.sp).copy(fontFeatureSettings = "tnum"),
-                            color = if (aktiv) f.blueInk else f.ink,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-                repeat(jeZeile - zeile.size) { Spacer(Modifier.weight(1f)) }
-            }
-        }
-    }
+fun <T> Segmente(beschriftung: String, optionen: List<Segment<T>>, wert: T, wahl: (T) -> Unit, modifier: Modifier = Modifier) {
+    val aus = optionen.filter { it.aus }.map { it.wert }.toSet()
+    SegmentSchalter(
+        optionen.map { it.wert to it.label },
+        wert,
+        modifier,
+        beschriftung = beschriftung,
+        gesperrt = optionen.isNotEmpty() && optionen.all { it.aus },
+        rolle = Role.RadioButton,
+        aus = { it in aus },
+        wahl = wahl,
+    )
 }
 
 /** Ein Wert mit Minus und Plus in einer Pille (Uhrzeit, LK), darueber sein Name. */
@@ -445,85 +354,19 @@ fun Schrittfeld(
     }
 }
 
-/** Chips zum Antippen, einzeln oder mehrfach (Kategorie, Plaetze, Beginn). */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-fun Chipwahl(
-    optionen: List<Pair<String, String>>,
-    gewaehlt: (String) -> Boolean,
-    /** Der Feldname davor, damit TalkBack "Plätze P1" statt nur "P1" liest. */
-    beschriftung: String? = null,
-    /** Einfachwahl (Kategorie, Art) liest TalkBack als Optionsfeld, Mehrfachwahl als Kästchen. */
-    mehrfach: Boolean = false,
-    wahl: (String) -> Unit,
-) {
-    val f = TcmTheme.farben
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        for ((wert, label) in optionen) {
-            val aktiv = gewaehlt(wert)
-            Box(
-                Modifier
-                    .heightIn(min = 48.dp)
-                    .widthIn(min = 48.dp)
-                    .clip(CircleShape)
-                    .background(if (aktiv) f.blueSoft else f.surf)
-                    .border(if (aktiv) 1.5.dp else 1.dp, if (aktiv) f.blue else f.line2, CircleShape)
-                    .selectable(selected = aktiv, role = if (mehrfach) Role.Checkbox else Role.RadioButton) { wahl(wert) }
-                    .semantics { if (beschriftung != null) contentDescription = "$beschriftung $label" }
-                    .padding(horizontal = 14.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    label,
-                    style = TcmSchrift.display(Schrift.gewichtHalbfett, 14.5.sp).copy(fontFeatureSettings = "tnum"),
-                    color = if (aktiv) f.blueInk else f.ink,
-                )
-            }
-        }
-    }
-}
-
-/** "Mitspieler gesucht" mit Erklaerung - ohne sie raet man, was das bewirkt. */
+/** "Mitspieler gesucht" mit Erklaerung - ohne sie raet man, was das bewirkt. Eine Schalterzeile in einer Gruppe. */
 @Composable
 fun GesuchtKarte(an: Boolean, deaktiviert: Boolean = false, wechsel: (Boolean) -> Unit) {
-    val f = TcmTheme.farben
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(Radius.klein))
-            .toggleable(value = an, enabled = !deaktiviert, role = Role.Switch, onValueChange = wechsel)
-            .padding(vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text("Mitspieler gesucht", style = TcmSchrift.display(Schrift.gewichtHalbfett, 17.sp), color = f.ink)
-            Text(
-                "Dein Spiel erscheint unter „Offene Spiele“. Wer mag, trägt sich selbst ein.",
-                style = TcmSchrift.text(Schrift.gewichtNormal, 14.sp).copy(lineHeight = 20.sp),
-                color = f.muted,
-            )
-        }
-        Spacer(Modifier.width(12.dp))
-        Switch(
-            checked = an,
-            onCheckedChange = null,
-            enabled = !deaktiviert,
-            colors = schalterFarben(),
+    Gruppe(flaeche = TcmTheme.farben.gruppenGrund) {
+        SchalterZeile(
+            "Mitspieler gesucht",
+            an,
+            wechsel,
+            erste = true,
+            beschreibung = "Dein Spiel erscheint unter „Offene Spiele“. Wer mag, trägt sich selbst ein.",
+            gesperrt = deaktiviert,
         )
     }
-}
-
-/** Schalter auf allen Screens gleich: an in kraeftigem Blau, aus neutral. */
-@Composable
-fun schalterFarben() = TcmTheme.farben.let { f ->
-    SwitchDefaults.colors(
-        checkedTrackColor = f.blue,
-        checkedThumbColor = f.onBrand,
-        checkedBorderColor = f.blue,
-        uncheckedTrackColor = f.surf3,
-        uncheckedThumbColor = f.surf,
-        uncheckedBorderColor = f.line2,
-    )
 }
 
 /** Ein Mitspieler als Chip: Initialen im Kreis (ohne Buchstaben "?"), Name, optional ein X zum Entfernen. */

@@ -12,14 +12,28 @@ Auftrag der geplanten Cloud-Routine „TCM: Tickets aus Linear“. Sie läuft st
 
 ## Auf GitHub schreiben
 
-In der Cloud geht GitHub über einen Proxy. Er sperrt GraphQL, damit scheitern `gh pr create`, `gh pr edit`, `gh pr comment` und `gh pr ready` mit HTTP 403. Der Proxy empfiehlt dann `gh api …/pulls -f …`; das hält der Bash-Wächter (`scripts/claude/bash-waechter.mjs`) mit einer Rückfrage an, die in der Cloud niemand beantwortet. Der Lauf hängt dann, bis die Sitzung verfällt. Deshalb:
+In der Cloud geht GitHub über einen Proxy. Er sperrt GraphQL, damit scheitern `gh pr create`, `gh pr edit`, `gh pr comment`, `gh pr ready` und `gh pr list` mit HTTP 403. Ein GitHub-MCP gibt es in den Läufen der Routine nicht. Geschrieben wird deshalb über die REST-API mit `gh api`, und zwar nur mit diesen drei Aufrufen:
 
-- PR anlegen, Beschreibung ändern, Entwurf oder bereit: über die Werkzeuge des **GitHub-MCP** (etwa `create_pull_request`, `update_pull_request`).
-- Antworten im PR: ebenfalls über das GitHub-MCP (etwa `add_issue_comment`).
-- `gh pr …` nicht verwenden, `gh api` nur lesend (GET ohne `-X`, `-f`, `-F`, `--input`).
-- Fehlt das GitHub-MCP in der Sitzung: Branch pushen, im Ticket kommentieren, dass der PR fehlt, und den Lauf beenden. Nicht auf `gh api` ausweichen.
+| Zweck | Aufruf |
+|---|---|
+| PR anlegen | `gh api repos/dolli17/TCMApp/pulls -f title=… -f head=<branch> -f base=main -F body=@<datei>` (als Entwurf zusätzlich `-F draft=true`) |
+| Titel oder Text eines PRs ändern | `gh api -X PATCH repos/dolli17/TCMApp/pulls/<n> -F body=@<datei>` (oder `-f title=…`) |
+| Antwort im PR | `gh api repos/dolli17/TCMApp/issues/<n>/comments -F body=@<datei>` |
 
-Den Text vorher vollständig in eine Datei im Scratchpad schreiben und von dort übernehmen.
+In Cloud-Sitzungen lässt der Bash-Wächter (`scripts/claude/bash-waechter.mjs`) genau diese Aufrufe ohne Rückfrage durch. Dafür gilt:
+
+- Den Pfad nicht in Anführungszeichen setzen, und den Aufruf nicht mit `$(…)`, Umleitungen oder Variablen am Anfang verbinden. `| jq …` danach ist in Ordnung.
+- Beim Ändern eines PRs nur `title` und `body`, kein `--input`.
+- Dateien für `-F body=@…` und `--input` liegen unter `/tmp` (etwa `/tmp/pr.md`). Eine Datei woanders hält der Wächter an, damit nicht aus Versehen `.env` oder die Zugangsdaten von `gh` im PR landen.
+- Ein Aufruf darf über mehrere Zeilen gehen (`\` am Zeilenende); der Wächter liest ihn als einen Befehl.
+
+Alles andere, was schreibt (Merge, Labels, Schließen, `base` ändern, Löschen), hält der Wächter mit einer Rückfrage an, die in der Cloud niemand beantwortet. Dann hängt der Lauf, bis die Sitzung verfällt. Also nicht versuchen.
+
+- Einen Entwurf auf „bereit“ stellen geht nur über GraphQL. Das macht Lucas; im Ticket steht dann, dass der PR bereit wäre.
+- `gh pr …` nicht verwenden. Lesen geht mit `gh api` ohne `-X`, `-f`, `-F` und `--input`.
+- Gibt es in der Sitzung doch ein GitHub-MCP, darf die Routine es zum Anlegen, Ändern und Kommentieren nehmen, nie zum Mergen.
+
+Den Text vorher vollständig in eine Datei unter `/tmp` schreiben und mit `-F body=@/tmp/<datei>` übergeben.
 
 ## Ablauf eines Laufs
 
@@ -30,9 +44,10 @@ Für jeden offenen PR mit `Routine: TCM-Tickets`:
 1. **Konflikt mit `main`:** `main` in den Branch mergen, Konflikt lösen. Bei einer Migration die Datei umbenennen, wenn sie nicht mehr jünger ist als die neueste auf `main`, danach `pnpm db:types` und `build:app-api` wie in `CLAUDE.md`. Prüfen, pushen, CI abwarten.
 2. **Kommentare von Lucas,** auf die die Routine noch nicht geantwortet hat: umsetzen, prüfen, pushen, CI abwarten. Im PR antworten, was geändert wurde. Hält die Routine einen Punkt für falsch, antwortet sie mit Begründung, statt ihn zu übergehen.
 3. **CI rot, ohne dass ein Lauf daran arbeitet** (der bauende Lauf ist abgebrochen): Ursache beheben wie unten in Abschnitt „4. Umsetzen“.
-4. **Check `pruefung` rot mit blockierenden Befunden** (Bericht des Prüfers `tcm-pruefer[bot]` im PR, siehe `docs/pruefung.md`): die blockierenden Befunde des neuesten Berichts beheben, prüfen, pushen. Im PR kurz antworten, was geändert wurde. Hält die Routine einen Befund für falsch, behebt sie ihn nicht, sondern begründet das im PR; dann entscheidet Lucas. `wichtig` und `Hinweis` nur, wenn sie im selben Zug ohne Risiko mitgehen. Nach dem Push prüft der Prüfer von selbst neu, sobald die CI grün ist.
+4. **Check `pruefung` rot mit blockierenden Befunden** (Bericht des Prüfers `tcm-pruefer[bot]` im PR, siehe `docs/pruefung.md`): die blockierenden Befunde des neuesten Berichts beheben, prüfen, pushen. Im PR kurz antworten, was geändert wurde. Hält die Routine einen Befund für falsch, behebt sie ihn nicht, sondern begründet das im PR; dann entscheidet Lucas. `wichtig` und `Hinweis` nur, wenn sie im selben Zug ohne Risiko mitgehen. Befunde `vorher schon da` nie im PR beheben (siehe 5). Nach dem Push prüft der Prüfer von selbst neu, sobald die CI grün ist.
+5. **Bericht des Prüfers mit Abschnitt „Vorher schon da“,** auf den die Routine noch nicht geantwortet hat, egal ob der Check grün, rot oder auf Lucas wartend ist: Diese Befunde nicht im PR beheben. Für jeden, zu dem es noch kein Ticket gibt (vorher in Linear suchen), ein Ticket im Backlog anlegen (Labels wie üblich, nicht „Für Claude“). Im PR in einem Kommentar die Ticketnummern nennen. Das gilt auch für PRs, die sonst nicht gepflegt werden (nächster Absatz).
 
-Nicht gepflegt werden PRs mit dem Label `needs-human` (Rundenlimit des Prüfers erreicht) und PRs, deren Check `pruefung` nur auf die Freigabe von Lucas wartet (Titel „wartet auf Lucas“), außer Lucas hat seitdem kommentiert.
+Nicht gepflegt werden, außer für Punkt 5, PRs mit dem Label `needs-human` (Rundenlimit des Prüfers erreicht) und PRs, deren Check `pruefung` nur auf die Freigabe von Lucas wartet (Titel „wartet auf Lucas“), außer Lucas hat seitdem kommentiert.
 
 Dazu verwaiste Arbeit: Ein Ticket mit „Für Claude“ steht auf „In Progress“, ein Branch `claude/tcm-<n>-…` ist gepusht, aber es gibt keinen PR dazu, und der letzte Commit ist älter als zwei Stunden. Dann ist der bauende Lauf vor dem PR stehengeblieben. Den Branch auschecken, mit `main` abgleichen, `pnpm verify:ci` laufen lassen und den PR nach Schritt 4.6 bis 4.8 öffnen. Das zählt als Pflege, nicht als neues Ticket.
 
@@ -93,6 +108,8 @@ Nicht raten und nichts umgehen.
 - Mehr als ein neues Ticket je Lauf bearbeiten.
 - PRs oder Tickets anfassen, die nicht von der Routine sind, außer neue Tickets für Nebenbefunde anzulegen.
 - Tickets ohne „Für Claude“ bearbeiten oder „Für Claude“ selbst vergeben.
+- Einen Kommentar in Linear schreiben, der nicht mit `Routine:` beginnt, oder einen Kommentar bearbeiten.
+- Die Beschreibung eines Tickets ändern. Der Prüfer gleicht den PR mit dem Ticket ab (`docs/pruefung.md`); was die Routine anders gemacht hat, steht als Kommentar im Ticket und im PR unter „Offen“.
 - Einen Kommentar `/freigabe …` schreiben, das Label `needs-human` entfernen oder einen Bericht des Prüfers bearbeiten. Die Freigabe gibt nur Lucas.
 
 ## Bericht

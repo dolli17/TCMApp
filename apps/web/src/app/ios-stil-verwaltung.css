@@ -29,7 +29,7 @@
    sitzt deshalb über die Zeilenhöhe mittig. */
 .verwaltung-kopf .zurueck.nur-telefon { line-height: var(--size-zeile); }
 
-/* Abschnittskopf über einer Gruppe: footnote, muted, Versalien des Systems. */
+/* Abschnittskopf über einer Gruppe: footnote, muted, normale Schreibung (TCM-57). */
 .verwaltung .gruppenkopf { margin: 0 0 -6px; padding: 0 var(--space-gruppen-rand); }
 .verwaltung .gruppenkopf .neben a { font-size: var(--font-size-rolle-nebentext); font-weight: 400; text-transform: none; letter-spacing: normal; }
 .verwaltung .gruppenkopf .kicker {

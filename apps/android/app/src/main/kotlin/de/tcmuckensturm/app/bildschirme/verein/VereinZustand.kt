@@ -15,9 +15,7 @@
 package de.tcmuckensturm.app.bildschirme.verein
 
 import android.content.Context
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -29,12 +27,10 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.edit
 import androidx.navigation.NavHostController
+import de.tcmuckensturm.app.bildschirme.Rueckfrage
 import de.tcmuckensturm.app.daten.Getraenk
 import de.tcmuckensturm.app.daten.MeinName
 import de.tcmuckensturm.app.navigation.HauptTab
-import de.tcmuckensturm.app.theme.TcmSchrift
-import de.tcmuckensturm.app.theme.TcmTheme
-import de.tcmuckensturm.app.ui.tokens.Schrift
 import de.tcmuckensturm.kern.Getraenke
 import de.tcmuckensturm.kern.Getraenkekorb
 
@@ -163,24 +159,14 @@ fun VereinTab(
     }
 }
 
-/** Die Rueckfrage "Noch nicht eingetragen" (Alert in iOS). */
+/** Die Rueckfrage "Noch nicht eingetragen" als Aktionsblatt von unten (in iOS ein Alert). */
 @Composable
-fun Erinnerung(text: String, spaeter: () -> Unit, zuGetraenken: () -> Unit) {
-    val f = TcmTheme.farben
-    AlertDialog(
-        onDismissRequest = spaeter,
-        title = { Text("Noch nicht eingetragen", style = TcmSchrift.display(Schrift.gewichtHalbfett, Schrift.titel)) },
-        text = { Text(text, style = TcmSchrift.text(Schrift.gewichtNormal, Schrift.normal), color = f.ink2) },
-        confirmButton = {
-            TextButton(onClick = zuGetraenken) {
-                Text("Zu den Getränken", style = TcmSchrift.display(Schrift.gewichtHalbfett, Schrift.normal), color = f.blueInk)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = spaeter) {
-                Text("Später", style = TcmSchrift.text(Schrift.gewichtHalbfett, Schrift.normal), color = f.ink2)
-            }
-        },
-        containerColor = f.surf,
-    )
-}
+fun Erinnerung(text: String, spaeter: () -> Unit, zuGetraenken: () -> Unit) = Rueckfrage(
+    titel = "Noch nicht eingetragen",
+    nachricht = text,
+    aktion = "Zu den Getränken",
+    gefahr = false,
+    abbrechenText = "Später",
+    bestaetigen = zuGetraenken,
+    abbrechen = spaeter,
+)

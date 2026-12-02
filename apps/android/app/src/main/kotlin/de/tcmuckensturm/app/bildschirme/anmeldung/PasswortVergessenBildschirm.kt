@@ -25,6 +25,7 @@ import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import de.tcmuckensturm.app.bildschirme.Gruppe
 import de.tcmuckensturm.app.bildschirme.Hauptknopf
 import de.tcmuckensturm.app.start.LocalSitzung
 import de.tcmuckensturm.app.start.PasswortTexte
@@ -71,14 +72,17 @@ fun PasswortVergessenInhalt(
     absenden: () -> Unit,
 ) {
     AnmeldeSeite(titel = PasswortTexte.VERGESSEN_TITEL, unterzeile = PasswortTexte.VERGESSEN_UNTERZEILE) {
-        AnmeldeFeld(
-            beschriftung = "E-Mail",
-            zustand = email,
-            inhaltsTyp = ContentType.EmailAddress,
-            tastatur = KeyboardType.Email,
-            absenden = ImeAction.Send,
-            beimAbsenden = absenden,
-        )
+        Gruppe {
+            AnmeldeFeld(
+                beschriftung = "E-Mail",
+                zustand = email,
+                inhaltsTyp = ContentType.EmailAddress,
+                tastatur = KeyboardType.Email,
+                absenden = ImeAction.Send,
+                beimAbsenden = absenden,
+                erste = true,
+            )
+        }
 
         // Die Meldung ist dieselbe, ob es die Adresse gibt oder nicht.
         if (meldung != null) AnmeldeHinweis("$meldung ${PasswortTexte.SPAM}", ok = true)
