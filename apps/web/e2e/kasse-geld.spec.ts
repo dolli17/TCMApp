@@ -354,7 +354,7 @@ test.describe("Einzug: herausnehmen, löschen, abschließen", () => {
     const id = await einzugAusSonstigem(page);
 
     const marke = page.locator(".lauf-titel .statusmarke");
-    const rueckfrage = page.locator("dialog.rueckfrage-blatt", { hasText: "Mit dem Abrechnen" });
+    const rueckfrage = page.getByRole("dialog", { name: "Rückfrage" });
     await page.getByRole("button", { name: "Bankdatei erzeugen" }).click();
     await rueckfrage.getByRole("button", { name: "Ja, Bankdatei erzeugen" }).click();
     await expect(marke).toHaveText("Bankdatei erzeugt", { timeout: 20_000 });
