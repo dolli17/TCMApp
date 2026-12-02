@@ -33,7 +33,7 @@ import process from "node:process";
 import { fileURLToPath } from "node:url";
 import {
   CHECK_NAME, LABEL_MENSCH, MAX_RUNDEN, abschluss, findeFreigabe, kennung, leseRunden, leseUrteil, mitWiederholung, ohneGeheimnisse, plane,
-  zaehleBlockierend,
+  ticketNummern, ticketText, zaehleBlockierend,
 } from "./ablauf.mjs";
 import { klassifiziere } from "./risiko.mjs";
 
@@ -46,10 +46,55 @@ const MODELL = env.PRUEFER_MODELL || "claude-opus-5-5";
 const TROCKEN = env.TROCKEN === "1";
 const APP_SLUG = env.APP_SLUG || "tcm-pruefer";
 const CI_PFAD = ".github/workflows/ci.yml";
-const GEHEIM = [env.GH_TOKEN, env.CLAUDE_CODE_OAUTH_TOKEN];
+const GEHEIM = [env.GH_TOKEN, env.CLAUDE_CODE_OAUTH_TOKEN, env.LINEAR_API_KEY];
 const sauber = (text) => ohneGeheimnisse(text, GEHEIM);
 
 const log = (...t) => process.stdout.write(`${t.join(" ")}\n`);
+
+// --- Linear ---------------------------------------------------------------------
+
+const TICKET_ABFRAGE = `query Ticket($id: String!) {
+  issue(id: $id) {
+    identifier title description
+    state { name }
+    labels { nodes { name } }
+    comments(first: 50) { nodes { body createdAt user { name } } }
+  }
+}`;
+
+/**
+ * Die Tickets, die der PR nennt, als Text für den Prüfer. Nur lesend; der
+ * Schlüssel (Secret LINEAR_API_KEY) braucht nur Leserechte. Fehlt er oder
+ * scheitert Linear, prüft der Prüfer ohne Ticket und der Bericht sagt das.
+ */
+async function ladeTickets(pr) {
+  const nummern = ticketNummern(pr.title, pr.body);
+  if (nummern.length === 0) return { text: "Der PR nennt kein Ticket (kein „Fixes TCM-…“ oder „Part of TCM-…“).\n", vermerk: "kein Ticket genannt" };
+  if (!env.LINEAR_API_KEY) return { text: `Der PR nennt ${nummern.join(", ")}, aber der Prüfer hat keinen Zugang zu Linear.\n`, vermerk: `${nummern.join(", ")} nicht gelesen (kein Zugang)` };
+  const texte = [];
+  const gelesen = [];
+  const fehlend = [];
+  for (const nummer of nummern) {
+    try {
+      const antwort = await mitWiederholung(() => globalThis.fetch("https://api.linear.app/graphql", {
+        method: "POST",
+        headers: { authorization: env.LINEAR_API_KEY, "content-type": "application/json" },
+        body: JSON.stringify({ query: TICKET_ABFRAGE, variables: { id: nummer } }),
+      }));
+      const daten = await antwort.json().catch(() => null);
+      const issue = daten?.data?.issue;
+      if (!antwort.ok || !issue) throw new Error(`HTTP ${antwort.status}`);
+      texte.push(ticketText(issue));
+      gelesen.push(nummer);
+    } catch (fehler) {
+      log(`Ticket ${nummer} nicht geladen: ${sauber(String(fehler.message))}`);
+      texte.push(`# ${nummer}\n\nKonnte nicht aus Linear geladen werden.\n`);
+      fehlend.push(nummer);
+    }
+  }
+  const vermerk = [gelesen.length ? `${gelesen.join(", ")} gelesen` : "", fehlend.length ? `${fehlend.join(", ")} nicht geladen` : ""].filter(Boolean).join(", ");
+  return { text: texte.join("\n---\n\n"), vermerk };
+}
 
 // --- GitHub ---------------------------------------------------------------------
 
@@ -138,7 +183,7 @@ function git(...args) {
   return execFileSync("git", args, { cwd: WURZEL, encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
 }
 
-function bereiteVor(pr, risiko, runden) {
+function bereiteVor(pr, risiko, runden, ticket) {
   // Unter /tmp, nicht unter RUNNER_TEMP: das liegt im Home, und das Home ist
   // für Claude gesperrt (siehe fragePruefer).
   const ort = mkdtempSync(join(tmpdir(), "pruefung-"));
@@ -146,6 +191,7 @@ function bereiteVor(pr, risiko, runden) {
   git("worktree", "add", "--detach", "--quiet", join(ort, "pr"), pr.head.sha);
   writeFileSync(join(ort, "diff.patch"), git("diff", `${pr.base.sha}...${pr.head.sha}`));
   writeFileSync(join(ort, "pr.md"), `# ${pr.title}\n\n${pr.body ?? ""}\n`);
+  writeFileSync(join(ort, "ticket.md"), ticket.text);
   writeFileSync(join(ort, "risiko.md"), `Stufe: ${risiko.stufe}\n\n${risiko.gruende.map((g) => `- ${g}`).join("\n")}\n`);
 
   // Regeln aus main, nicht aus dem PR.
@@ -171,7 +217,7 @@ function bereiteVor(pr, risiko, runden) {
       frueher += "\n- (Der Commit der letzten Runde ist nicht mehr erreichbar, etwa nach einem Force-Push.)";
     }
     const blockiert = runden.filter((r) => r.blockierend > 0).length;
-    runde = `4. Dies ist Prüfung ${runden.length + 1}; ${blockiert} von höchstens ${MAX_RUNDEN} Runden mit blockierenden Befunden sind verbraucht. Prüfe zuerst, ob die blockierenden Befunde aus \`frueher.md\` behoben sind, und nenne die behobenen unter \`erledigt\`. Melde keinen früheren Befund noch einmal, außer er besteht fort. Neue Befunde nur zu dem, was sich seit der letzten Runde geändert hat, oder wenn er wirklich blockiert.`;
+    runde = `5. Dies ist Prüfung ${runden.length + 1}; ${blockiert} von höchstens ${MAX_RUNDEN} Runden mit blockierenden Befunden sind verbraucht. Prüfe zuerst, ob die blockierenden Befunde aus \`frueher.md\` behoben sind, und nenne die behobenen unter \`erledigt\`. Melde keinen früheren Befund noch einmal, außer er besteht fort. Neue Befunde nur zu dem, was sich seit der letzten Runde geändert hat, oder wenn er wirklich blockiert.`;
   }
   const auftrag = readFileSync(join(HIER, "auftrag.md"), "utf8")
     .replaceAll("{{SHA}}", pr.head.sha)
@@ -210,12 +256,12 @@ function fragePruefer({ ort, auftrag }) {
 
 const SCHWERE = { blockierend: "🔴 blockierend", wichtig: "🟠 wichtig", hinweis: "⚪ Hinweis" };
 
-function bericht({ pr, risiko, plan, urteil, ergebnis }) {
+function bericht({ pr, risiko, plan, urteil, ergebnis, ticket }) {
   const reihenfolge = ["blockierend", "wichtig", "hinweis"];
   const befunde = [...urteil.befunde].sort((a, b) => reihenfolge.indexOf(a.schwere) - reihenfolge.indexOf(b.schwere));
   const teile = [
     `## Prüfung ${plan.runde}: ${ergebnis.titel}`,
-    `Commit \`${pr.head.sha.slice(0, 7)}\` · Risiko **${risiko.stufe}**${risiko.gruende.length ? ` (${risiko.gruende.join("; ")})` : ""} · Modell \`${MODELL}\``,
+    `Commit \`${pr.head.sha.slice(0, 7)}\` · Risiko **${risiko.stufe}**${risiko.gruende.length ? ` (${risiko.gruende.join("; ")})` : ""} · Ticket: ${ticket.vermerk} · Modell \`${MODELL}\``,
     urteil.zusammenfassung,
   ];
   if (urteil.erledigt.length) teile.push(`**Behoben seit der letzten Runde:**\n${urteil.erledigt.map((t) => `- ${t}`).join("\n")}`);
@@ -315,11 +361,12 @@ async function haupt() {
       return log(`Ergebnis: ${ergebnis.conclusion} (${ergebnis.titel})`);
     }
 
-    const vorbereitet = bereiteVor(pr, risiko, runden);
+    const ticket = await ladeTickets(pr);
+    const vorbereitet = bereiteVor(pr, risiko, runden, ticket);
     const urteil = fragePruefer(vorbereitet);
     const blockierend = zaehleBlockierend(urteil);
     const ergebnis = abschluss({ stufe: risiko.stufe, aktion: "pruefen", blockierend, blockiert: plan.blockiert });
-    const text = bericht({ pr, risiko, plan, urteil, ergebnis });
+    const text = bericht({ pr, risiko, plan, urteil, ergebnis, ticket });
 
     // Ist inzwischen ein neuer Commit da, gilt dieser Bericht nicht mehr.
     const { daten: jetzt } = await gh("GET", `repos/${REPO}/pulls/${pr.number}`);

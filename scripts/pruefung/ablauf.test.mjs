@@ -3,7 +3,8 @@
 import assert from "node:assert/strict";
 import process from "node:process";
 import {
-  abschluss, findeFreigabe, kennung, leseRunden, leseUrteil, mitWiederholung, ohneGeheimnisse, plane, zaehleBlockierend,
+  abschluss, findeFreigabe, kennung, leseRunden, leseUrteil, mitWiederholung, ohneGeheimnisse, plane, ticketNummern, ticketText,
+  zaehleBlockierend,
 } from "./ablauf.mjs";
 
 const SHA = "0123456789abcdef0123456789abcdef01234567";
@@ -15,6 +16,36 @@ let n = 0;
 const fall = (_name, f) => { f(); n++; };
 const faelle = [];
 const spaeter = (_name, f) => faelle.push(f);
+
+// --- Ticket ----------------------------------------------------------------
+fall("Fixes in der Beschreibung", () => assert.deepEqual(ticketNummern("Web: x", "Was\n\nFixes TCM-58\nRoutine: TCM-Tickets"), ["TCM-58"]));
+fall("Part of und Closes, ohne Doppelte", () =>
+  assert.deepEqual(ticketNummern("", "Part of tcm-3\ncloses TCM-4\nFixes TCM-3"), ["TCM-3", "TCM-4"]));
+fall("ohne Fixes zählt der Titel", () => assert.deepEqual(ticketNummern("Android: Knöpfe (TCM-59)", "nur Text"), ["TCM-59"]));
+fall("Beschreibung geht vor Titel", () => assert.deepEqual(ticketNummern("x (TCM-1)", "Fixes TCM-2"), ["TCM-2"]));
+fall("bloße Erwähnung in der Beschreibung zählt nicht", () => assert.deepEqual(ticketNummern("Web: x", "siehe auch TCM-9"), []));
+fall("höchstens drei", () => assert.equal(ticketNummern("", "Fixes TCM-1, Fixes TCM-2, Fixes TCM-3, Fixes TCM-4").length, 3));
+fall("kein Ticket", () => assert.deepEqual(ticketNummern(null, null), []));
+fall("Tickettext: Kommentare in Reihenfolge, Routine markiert", () => {
+  const text = ticketText({
+    identifier: "TCM-58", title: "Formularfelder", description: "- Datum als Zeile\n- Fehler rot",
+    state: { name: "In Progress" }, labels: { nodes: [{ name: "Android" }] },
+    comments: { nodes: [
+      { body: "Routine: PR offen.", createdAt: "2026-12-02T12:00:00Z", user: { name: "Lucas" } },
+      { body: "Bitte auch das Onboarding.", createdAt: "2026-12-02T09:00:00Z", user: { name: "Lucas" } },
+    ] },
+  });
+  assert.ok(text.startsWith("# TCM-58: Formularfelder"));
+  assert.ok(text.includes("Labels: Android"));
+  assert.ok(text.indexOf("Bitte auch das Onboarding.") < text.indexOf("Routine: PR offen."));
+  assert.match(text, /12:00 UTC \(Bericht der Routine, keine Anforderung\)/);
+  assert.doesNotMatch(text, /09:00 UTC \(Bericht/);
+});
+fall("Tickettext ohne Beschreibung und Kommentare", () => {
+  const text = ticketText({ identifier: "TCM-1", title: "x", description: null, comments: { nodes: [] } });
+  assert.ok(text.includes("(keine Beschreibung)"));
+  assert.ok(!text.includes("## Kommentare"));
+});
 
 // --- Freigabe ---------------------------------------------------------------
 const T = "2026-12-02T10:00:00Z";
