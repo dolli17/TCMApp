@@ -132,7 +132,7 @@ export function istRoutineSchreibaufruf(teil) {
       // -F body=@datei liest eine Datei: nur aus /tmp, damit nicht aus
       // Versehen .env oder die Zugangsdaten von gh im PR landen.
       const inhalt = wert.slice(gleich + 1);
-      if (t === "-F" && inhalt.startsWith("@") && !ausTmp(inhalt.slice(1))) return false;
+      if ((t === "-F" || t === "--field") && inhalt.startsWith("@") && !ausTmp(inhalt.slice(1))) return false;
       felder.push(name);
     }
   }

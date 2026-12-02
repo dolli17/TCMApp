@@ -94,6 +94,9 @@ const CLOUD = [
   ["gh api repos/dolli17/TCMApp/issues/1/comments -F body=@/home/user/.config/gh/hosts.yml", "nachfragen"],
   ["gh api repos/dolli17/TCMApp/issues/1/comments -F body=@/tmp/../home/user/.env", "nachfragen"],
   ["gh api --method POST repos/dolli17/TCMApp/pulls --input .env", "nachfragen"],
+  ["gh api repos/dolli17/TCMApp/issues/1/comments --field body=@.env", "nachfragen"],
+  ["gh api repos/dolli17/TCMApp/issues/1/comments --field body=@/home/user/x", "nachfragen"],
+  ["gh api repos/dolli17/TCMApp/issues/1/comments --field body=@/tmp/a.md", "frei"],
   // Verboten bleibt verboten
   ["gh api repos/dolli17/TCMApp/issues/1/comments -F body=@/tmp/a.md && git push origin main", "verboten"],
 ];
