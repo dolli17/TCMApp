@@ -146,31 +146,6 @@ export async function beitragslaufStarten(daten: {
 // Der Getränkemonat
 // ---------------------------------------------------------------------------
 
-export async function monatSchliessen(
-  jahr: number,
-  monat: number,
-): Promise<AktionsErgebnis> {
-  const supabase = await createServerSupabase();
-
-  const { data, error } = await supabase.rpc("close_billing_period", {
-    p_year: jahr,
-    p_month: monat,
-  });
-
-  if (error) return { ok: false, meldung: translateDbError(error) };
-
-  frisch();
-  revalidatePath("/verein/getraenke");
-
-  const z = data?.[0];
-  return {
-    ok: true,
-    meldung: `Monat geschlossen. ${z?.buchungen ?? 0} Entnahmen von ${
-      z?.mitglieder ?? 0
-    } Mitgliedern stehen jetzt fest.`,
-  };
-}
-
 export async function monatAbrechnen(
   jahr: number,
   monat: number,
@@ -178,7 +153,9 @@ export async function monatAbrechnen(
 ): Promise<AktionsErgebnis> {
   const supabase = await createServerSupabase();
 
-  const { data, error } = await supabase.rpc("charge_billing_period", {
+  // Ein Schritt (TCM-66): ein offener vergangener Monat wird geschlossen und
+  // abgerechnet, ein schon geschlossener nur noch abgerechnet.
+  const { data, error } = await supabase.rpc("close_and_charge_billing_period", {
     p_year: jahr,
     p_month: monat,
     p_due_date: faelligAm ?? undefined,
@@ -187,14 +164,15 @@ export async function monatAbrechnen(
   if (error) return { ok: false, meldung: translateDbError(error) };
 
   frisch();
+  revalidatePath("/verein/getraenke");
 
   const erzeugt = data?.[0]?.erzeugt ?? 0;
   if (erzeugt === 0) {
-    return { ok: true, meldung: "Es gab nichts Neues zu erzeugen." };
+    return { ok: true, meldung: "Monat abgerechnet. Es gab keine neuen Forderungen." };
   }
   return {
     ok: true,
-    meldung: `${erzeugt} ${erzeugt === 1 ? "Forderung" : "Forderungen"} erzeugt.`,
+    meldung: `Monat abgerechnet. ${erzeugt} ${erzeugt === 1 ? "Forderung" : "Forderungen"} erzeugt.`,
   };
 }
 

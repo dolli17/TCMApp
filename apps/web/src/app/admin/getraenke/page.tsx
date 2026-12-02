@@ -20,17 +20,15 @@ function naechsterSchritt(monate: MonatZeile[], heute: string): { titel: string;
   const name = (m: MonatZeile) => MONAT.format(new Date(m.year, m.month - 1, 1));
   const aelteste = [...monate].sort((a, b) => a.year * 12 + a.month - (b.year * 12 + b.month));
   for (const m of aelteste) {
-    if (m.status === "open" && m.year * 12 + m.month < jetzt) {
-      return { titel: `${name(m)} schließen`, text: "Der Monat ist vorbei. Schließen friert die Summe ein; danach nimmt die Theke für ihn nichts mehr an." };
-    }
-    if (m.status === "closed") {
-      return { titel: `${name(m)} abrechnen`, text: "Die Summe steht fest. Das Abrechnen macht daraus Forderungen je Mitglied." };
+    // Ein Schritt (TCM-66): Abrechnen schließt einen offenen Monat gleich mit.
+    if ((m.status === "open" && m.year * 12 + m.month < jetzt) || m.status === "closed") {
+      return { titel: `${name(m)} abrechnen`, text: "Der Monat ist vorbei. Abrechnen macht daraus Forderungen je Mitglied; danach nimmt die Theke für ihn nichts mehr an." };
     }
     if (m.status === "charged" && m.offen > 0) {
       return { titel: `${name(m)} einziehen`, text: `${m.offen} Forderungen sind noch nicht eingezogen. Als Nächstes: Einzug vorbereiten – er kündigt an und legt die Lastschrift an.` };
     }
   }
-  return { titel: "Alles abgerechnet", text: "Der laufende Monat wird nach seinem Ende geschlossen und abgerechnet." };
+  return { titel: "Alles abgerechnet", text: "Der laufende Monat wird nach seinem Ende abgerechnet." };
 }
 
 export const dynamic = "force-dynamic";

@@ -2409,6 +2409,13 @@ export type Database = {
           notification_ids: string[]
         }[]
       }
+      close_and_charge_billing_period: {
+        Args: { p_due_date?: string; p_month: number; p_year: number }
+        Returns: {
+          erzeugt: number
+          summe_cents: number
+        }[]
+      }
       close_billing_period: {
         Args: { p_month: number; p_year: number }
         Returns: {
