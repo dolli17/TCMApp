@@ -80,11 +80,22 @@ const CLOUD = [
   ["gh api repos/andere/repo/pulls -f title=x -f head=a -f base=main", "nachfragen"],
   ["gh api \"repos/dolli17/TCMApp/pulls\" -f title=x", "nachfragen"],
   ["gh api repos/dolli17/TCMApp/pulls -f title=$(gh pr merge 1) -f head=a", "nachfragen"],
-  ["gh api repos/dolli17/TCMApp/issues/1/comments -F body=@a.md && gh pr merge 1", "nachfragen"],
-  ["gh api repos/dolli17/TCMApp/issues/1/comments -F body=@a.md ; git push --force origin claude/x", "nachfragen"],
+  ["gh api repos/dolli17/TCMApp/issues/1/comments -F body=@/tmp/a.md && gh pr merge 1", "nachfragen"],
+  ["gh api repos/dolli17/TCMApp/issues/1/comments -F body=@/tmp/a.md ; git push --force origin claude/x", "nachfragen"],
   ["GH_TOKEN=x gh api repos/dolli17/TCMApp/pulls -f title=x", "nachfragen"],
+  // Zeilenfortsetzung mit "\" ist ein Befehl (Befund der Prüfung zu #186)
+  ["gh api repos/dolli17/TCMApp/pulls/184/merge \\\n  -X PUT -f merge_method=squash", "nachfragen"],
+  ["git push \\\n  --force origin claude/x", "nachfragen"],
+  ["gh api -X PATCH repos/dolli17/TCMApp/pulls/1 -f title=x -F body=@/tmp/b.md \\\n  -f base=production", "nachfragen"],
+  ["gh api repos/dolli17/TCMApp/pulls \\\n  -f title=x -f head=claude/x -f base=main \\\n  -F body=@/tmp/pr.md", "frei"],
+  ["gh api repos/dolli17/TCMApp/issues/1/comments -F body=@/tmp/a.md\ngh api -X PUT repos/dolli17/TCMApp/pulls/1/merge", "nachfragen"],
+  // Dateien nur aus /tmp
+  ["gh api repos/dolli17/TCMApp/issues/1/comments -F body=@.env", "nachfragen"],
+  ["gh api repos/dolli17/TCMApp/issues/1/comments -F body=@/home/user/.config/gh/hosts.yml", "nachfragen"],
+  ["gh api repos/dolli17/TCMApp/issues/1/comments -F body=@/tmp/../home/user/.env", "nachfragen"],
+  ["gh api --method POST repos/dolli17/TCMApp/pulls --input .env", "nachfragen"],
   // Verboten bleibt verboten
-  ["gh api repos/dolli17/TCMApp/issues/1/comments -F body=@a.md && git push origin main", "verboten"],
+  ["gh api repos/dolli17/TCMApp/issues/1/comments -F body=@/tmp/a.md && git push origin main", "verboten"],
 ];
 
 let fehler = 0;

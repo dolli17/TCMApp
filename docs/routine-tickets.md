@@ -24,6 +24,8 @@ In Cloud-Sitzungen lässt der Bash-Wächter (`scripts/claude/bash-waechter.mjs`)
 
 - Den Pfad nicht in Anführungszeichen setzen, und den Aufruf nicht mit `$(…)`, Umleitungen oder Variablen am Anfang verbinden. `| jq …` danach ist in Ordnung.
 - Beim Ändern eines PRs nur `title` und `body`, kein `--input`.
+- Dateien für `-F body=@…` und `--input` liegen unter `/tmp` (etwa `/tmp/pr.md`). Eine Datei woanders hält der Wächter an, damit nicht aus Versehen `.env` oder die Zugangsdaten von `gh` im PR landen.
+- Ein Aufruf darf über mehrere Zeilen gehen (`\` am Zeilenende); der Wächter liest ihn als einen Befehl.
 
 Alles andere, was schreibt (Merge, Labels, Schließen, `base` ändern, Löschen), hält der Wächter mit einer Rückfrage an, die in der Cloud niemand beantwortet. Dann hängt der Lauf, bis die Sitzung verfällt. Also nicht versuchen.
 
@@ -31,7 +33,7 @@ Alles andere, was schreibt (Merge, Labels, Schließen, `base` ändern, Löschen)
 - `gh pr …` nicht verwenden. Lesen geht mit `gh api` ohne `-X`, `-f`, `-F` und `--input`.
 - Gibt es in der Sitzung doch ein GitHub-MCP, darf die Routine es zum Anlegen, Ändern und Kommentieren nehmen, nie zum Mergen.
 
-Den Text vorher vollständig in eine Datei im Scratchpad schreiben und mit `-F body=@<datei>` übergeben.
+Den Text vorher vollständig in eine Datei unter `/tmp` schreiben und mit `-F body=@/tmp/<datei>` übergeben.
 
 ## Ablauf eines Laufs
 

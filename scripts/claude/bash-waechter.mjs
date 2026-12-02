@@ -91,6 +91,9 @@ const MIT_WERT = new Set(["-X", "--method", "-f", "-F", "--field", "--raw-field"
 const OHNE_WERT = new Set(["--silent", "-i", "--include", "--verbose"]);
 const FELD = new Set(["-f", "-F", "--field", "--raw-field"]);
 
+/** Eine Datei unter /tmp, ohne ".." und ohne Platzhalter. */
+const ausTmp = (pfad) => /^\/tmp\/[\w./-]+$/.test(pfad) && !pfad.includes("..");
+
 /**
  * Ist ein Teil eines Befehls (ohne ; && || |) genau einer der Aufrufe aus
  * ROUTINE_SCHREIBAUFRUFE? Zitate sind vorher durch einen Platzhalter ersetzt.
@@ -116,11 +119,20 @@ export function istRoutineSchreibaufruf(teil) {
     const wert = w[++i];
     if (wert === undefined) return false;
     if (t === "-X" || t === "--method") methode = wert.toUpperCase();
-    if (t === "--input") { mitDaten = true; eingabe = true; }
+    if (t === "--input") {
+      if (!ausTmp(wert)) return false;
+      mitDaten = true;
+      eingabe = true;
+    }
     if (FELD.has(t)) {
       mitDaten = true;
-      const name = wert.includes("=") ? wert.slice(0, wert.indexOf("=")) : "";
+      const gleich = wert.indexOf("=");
+      const name = gleich > 0 ? wert.slice(0, gleich) : "";
       if (!/^\w+$/.test(name)) return false;
+      // -F body=@datei liest eine Datei: nur aus /tmp, damit nicht aus
+      // Versehen .env oder die Zugangsdaten von gh im PR landen.
+      const inhalt = wert.slice(gleich + 1);
+      if (t === "-F" && inhalt.startsWith("@") && !ausTmp(inhalt.slice(1))) return false;
       felder.push(name);
     }
   }
@@ -133,14 +145,18 @@ export function istRoutineSchreibaufruf(teil) {
 
 /** Liefert { stufe: "verboten" | "nachfragen", grund } oder null. */
 export function pruefe(roh, { cloud = process.env.CLAUDE_CODE_REMOTE === "true" } = {}) {
-  const befehl = ohneZitate(roh);
+  // Eine Zeilenfortsetzung mit "\" ist für die Shell ein Befehl: so lesen.
+  const ganz = roh.replace(/\\\r?\n/g, " ");
+  const befehl = ohneZitate(ganz);
   for (const [muster, grund] of VERBOTEN) if (muster.test(befehl)) return { stufe: "verboten", grund };
   let rest = befehl;
   if (cloud) {
-    rest = ohneZitate(roh, "Z")
-      .split(/&&|\|\||[;&|\n]/)
-      .filter((teil) => !istRoutineSchreibaufruf(teil))
-      .join(" ; ");
+    // Nur die erlaubten Aufrufe fallen heraus; alles andere wird weiter als
+    // Ganzes geprüft, wie ohne Cloud.
+    rest = ohneZitate(ganz, "Z")
+      .split(/(&&|\|\||[;&|\n])/)
+      .map((teil) => (istRoutineSchreibaufruf(teil) ? " " : teil))
+      .join("");
   }
   for (const [muster, grund] of NACHFRAGEN) if (muster.test(rest)) return { stufe: "nachfragen", grund };
   return null;
