@@ -12,14 +12,26 @@ Auftrag der geplanten Cloud-Routine „TCM: Tickets aus Linear“. Sie läuft st
 
 ## Auf GitHub schreiben
 
-In der Cloud geht GitHub über einen Proxy. Er sperrt GraphQL, damit scheitern `gh pr create`, `gh pr edit`, `gh pr comment` und `gh pr ready` mit HTTP 403. Der Proxy empfiehlt dann `gh api …/pulls -f …`; das hält der Bash-Wächter (`scripts/claude/bash-waechter.mjs`) mit einer Rückfrage an, die in der Cloud niemand beantwortet. Der Lauf hängt dann, bis die Sitzung verfällt. Deshalb:
+In der Cloud geht GitHub über einen Proxy. Er sperrt GraphQL, damit scheitern `gh pr create`, `gh pr edit`, `gh pr comment`, `gh pr ready` und `gh pr list` mit HTTP 403. Ein GitHub-MCP gibt es in den Läufen der Routine nicht. Geschrieben wird deshalb über die REST-API mit `gh api`, und zwar nur mit diesen drei Aufrufen:
 
-- PR anlegen, Beschreibung ändern, Entwurf oder bereit: über die Werkzeuge des **GitHub-MCP** (etwa `create_pull_request`, `update_pull_request`).
-- Antworten im PR: ebenfalls über das GitHub-MCP (etwa `add_issue_comment`).
-- `gh pr …` nicht verwenden, `gh api` nur lesend (GET ohne `-X`, `-f`, `-F`, `--input`).
-- Fehlt das GitHub-MCP in der Sitzung: Branch pushen, im Ticket kommentieren, dass der PR fehlt, und den Lauf beenden. Nicht auf `gh api` ausweichen.
+| Zweck | Aufruf |
+|---|---|
+| PR anlegen | `gh api repos/dolli17/TCMApp/pulls -f title=… -f head=<branch> -f base=main -F body=@<datei>` (als Entwurf zusätzlich `-F draft=true`) |
+| Titel oder Text eines PRs ändern | `gh api -X PATCH repos/dolli17/TCMApp/pulls/<n> -F body=@<datei>` (oder `-f title=…`) |
+| Antwort im PR | `gh api repos/dolli17/TCMApp/issues/<n>/comments -F body=@<datei>` |
 
-Den Text vorher vollständig in eine Datei im Scratchpad schreiben und von dort übernehmen.
+In Cloud-Sitzungen lässt der Bash-Wächter (`scripts/claude/bash-waechter.mjs`) genau diese Aufrufe ohne Rückfrage durch. Dafür gilt:
+
+- Den Pfad nicht in Anführungszeichen setzen, und den Aufruf nicht mit `$(…)`, Umleitungen oder Variablen am Anfang verbinden. `| jq …` danach ist in Ordnung.
+- Beim Ändern eines PRs nur `title` und `body`, kein `--input`.
+
+Alles andere, was schreibt (Merge, Labels, Schließen, `base` ändern, Löschen), hält der Wächter mit einer Rückfrage an, die in der Cloud niemand beantwortet. Dann hängt der Lauf, bis die Sitzung verfällt. Also nicht versuchen.
+
+- Einen Entwurf auf „bereit“ stellen geht nur über GraphQL. Das macht Lucas; im Ticket steht dann, dass der PR bereit wäre.
+- `gh pr …` nicht verwenden. Lesen geht mit `gh api` ohne `-X`, `-f`, `-F` und `--input`.
+- Gibt es in der Sitzung doch ein GitHub-MCP, darf die Routine es zum Anlegen, Ändern und Kommentieren nehmen, nie zum Mergen.
+
+Den Text vorher vollständig in eine Datei im Scratchpad schreiben und mit `-F body=@<datei>` übergeben.
 
 ## Ablauf eines Laufs
 
