@@ -1,5 +1,6 @@
 // Fälle für scripts/e2e-flaky.mjs:  node scripts/e2e-flaky.test.mjs
 import assert from "node:assert/strict";
+import process from "node:process";
 import { wackelnde, zusammenfassung } from "./e2e-flaky.mjs";
 
 let n = 0;
@@ -36,4 +37,4 @@ fall("Zusammenfassung leer ohne Funde", () => assert.equal(zusammenfassung([]), 
 fall("Zusammenfassung maskiert senkrechte Striche", () =>
   assert.match(zusammenfassung([{ titel: "a | b", datei: "x.ts", zeile: 1, fehler: "" }]), /a \\\| b/));
 
-console.log(`${n} Fälle bestanden`);
+process.stdout.write(`${n} Fälle bestanden\n`);

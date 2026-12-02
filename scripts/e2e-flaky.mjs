@@ -9,7 +9,11 @@
 // (etwa weil der Build vorher abbrach), sagt es das und endet mit 0.
 
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
+import process from "node:process";
 import { fileURLToPath } from "node:url";
+
+// Farbcodes im Terminal (ESC [ … m), ohne Steuerzeichen im Regex-Literal.
+const FARBE = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, "g");
 
 /** Alle Tests mit Status "flaky" als { titel, datei, zeile, fehler }. */
 export function wackelnde(bericht) {
@@ -24,7 +28,7 @@ export function wackelnde(bericht) {
           titel: [...titel, spec.title].join(" › "),
           datei: spec.file ?? suite.file ?? "",
           zeile: spec.line ?? null,
-          fehler: String(erster?.error?.message ?? "").split("\n")[0].replace(/\u001b\[[0-9;]*m/g, "").slice(0, 200),
+          fehler: String(erster?.error?.message ?? "").split("\n")[0].replace(FARBE, "").slice(0, 200),
         });
       }
     }
@@ -51,17 +55,17 @@ export function zusammenfassung(funde) {
 
 function haupt(pfad) {
   if (!pfad || !existsSync(pfad)) {
-    console.log(`Kein Bericht unter ${pfad ?? "(kein Pfad)"}; nichts zu melden.`);
+    process.stdout.write(`Kein Bericht unter ${pfad ?? "(kein Pfad)"}; nichts zu melden.\n`);
     return;
   }
   const funde = wackelnde(JSON.parse(readFileSync(pfad, "utf8")));
   if (funde.length === 0) {
-    console.log("Keine wackelnden Tests.");
+    process.stdout.write("Keine wackelnden Tests.\n");
     return;
   }
   for (const f of funde) {
     const ort = f.datei ? ` file=apps/web/e2e/${f.datei}${f.zeile ? `,line=${f.zeile}` : ""}` : "";
-    console.log(`::warning${ort}::Wackelnder Test (erst im 2. Versuch grün): ${f.titel}`);
+    process.stdout.write(`::warning${ort}::Wackelnder Test (erst im 2. Versuch grün): ${f.titel}\n`);
   }
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, zusammenfassung(funde));
 }
