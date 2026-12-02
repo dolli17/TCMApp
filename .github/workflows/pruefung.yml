@@ -1,0 +1,78 @@
+# Unabhängige Prüfung jedes PRs nach main (docs/pruefung.md).
+#
+# Läuft erst, wenn die CI für den Commit grün ist, und immer in der Fassung
+# aus main: workflow_run, pull_request_target und issue_comment nehmen den
+# Workflow und die Skripte vom Standard-Branch, nie aus dem PR. Der Code des
+# PRs wird nur gelesen, nie installiert oder ausgeführt.
+#
+# Ergebnis ist der Check "pruefung" der App tcm-pruefer auf dem Kopf-Commit.
+# Im Ruleset ist er als Pflicht-Check mit dieser App als Quelle eingetragen;
+# beim Umbenennen dort mitändern.
+
+name: Prüfung
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+  pull_request_target:
+    types: [ready_for_review]
+  issue_comment:
+    types: [created]
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: PR-Nummer
+        required: true
+
+# Das GITHUB_TOKEN braucht hier nichts; geschrieben wird mit dem Token der App.
+permissions: {}
+
+concurrency:
+  group: pruefung-${{ github.event.workflow_run.head_branch || github.event.pull_request.head.ref || github.event.issue.number || inputs.pr }}
+  cancel-in-progress: true
+
+jobs:
+  pruefung:
+    if: >-
+      (github.event_name == 'workflow_run' && github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion == 'success') ||
+      github.event_name == 'pull_request_target' ||
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'issue_comment' && github.event.issue.pull_request && startsWith(github.event.comment.body, '/freigabe'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      # Standard-Branch (main) mit voller Geschichte: der Prüfer vergleicht
+      # gegen die Basis des PRs.
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Token der App tcm-pruefer
+        id: app
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: ${{ vars.PRUEFER_APP_ID }}
+          private-key: ${{ secrets.PRUEFER_APP_KEY }}
+
+      - name: Claude Code
+        run: npm install --global --no-fund --no-audit @anthropic-ai/claude-code@2.1.334
+
+      - name: Prüfen (scripts/pruefung/pruefen.mjs)
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          APP_SLUG: ${{ steps.app.outputs.app-slug }}
+          REPO: ${{ github.repository }}
+          EREIGNIS: ${{ github.event_name }}
+          EREIGNIS_PFAD: ${{ github.event_path }}
+          PR_NUMMER: ${{ inputs.pr }}
+          FREIGEBER: ${{ vars.PRUEFUNG_FREIGEBER }}
+          PRUEFER_MODELL: ${{ vars.PRUEFER_MODELL }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: node scripts/pruefung/pruefen.mjs

@@ -108,6 +108,12 @@ echo "ok"
 abschnitt "Bash-Wächter (scripts/claude)"
 node scripts/claude/bash-waechter.test.mjs
 
+# --- Prüfschicht --------------------------------------------------------------
+# Risikoklassen und Ablauf der Prüfung (scripts/pruefung, docs/pruefung.md).
+abschnitt "Prüfschicht (scripts/pruefung)"
+node scripts/pruefung/risiko.test.mjs
+node scripts/pruefung/ablauf.test.mjs
+
 # --- 4. Typecheck, Lint, Vitest, pgTAP ---------------------------------------
 abschnitt "pnpm verify (Typecheck, Lint, Vitest, pgTAP)"
 pnpm verify
