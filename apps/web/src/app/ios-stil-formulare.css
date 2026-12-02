@@ -161,7 +161,7 @@ body .mitspieler .suche input:focus { box-shadow: 0 0 0 2px var(--blue); }
 /* Eine Zeile: Etikett links (mind. 96), Eingabe rechts. */
 .formraster:not(.auth *) > label:not(.schalter, .schalter-zeile),
 .formraster:not(.auth *) > .feld > label {
-  display: grid; grid-template-columns: fit-content(45%) minmax(0, 1fr);
+  display: grid; grid-template-columns: minmax(96px, 34%) minmax(0, 1fr);
   align-items: center; column-gap: 12px; row-gap: 2px; min-height: var(--size-zeile);
   padding-top: 5px; padding-bottom: 5px;
 }
