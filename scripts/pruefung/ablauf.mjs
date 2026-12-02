@@ -191,8 +191,13 @@ export function ticketNummern(titel, text) {
 
 /**
  * Ein Ticket als Text für den Prüfer: Titel, Stand, Labels, Beschreibung und
- * Kommentare in zeitlicher Reihenfolge. Kommentare der Routine („Routine: …“)
- * sind Berichte über die Arbeit, keine Anforderung; das steht dabei.
+ * Kommentare in zeitlicher Reihenfolge. Was davon Anforderung ist, steht an
+ * jedem Kommentar:
+ *  - „Routine: …“ ist ein Bericht der Routine, keine Anforderung.
+ *  - Ein anderes Konto als das von Lucas (isMe: der Inhaber des Schlüssels)
+ *    ist Eingabe, keine Anforderung.
+ *  - Ein bearbeiteter Kommentar ist keine Anforderung: Die Routine schreibt
+ *    unter Lucas' Konto und könnte einen Kommentar passend umschreiben.
  */
 export function ticketText(issue) {
   const kommentare = [...(issue.comments?.nodes ?? [])].sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));
@@ -204,9 +209,16 @@ export function ticketText(issue) {
   ];
   if (kommentare.length > 0) {
     teile.push("## Kommentare");
+    if (issue.comments?.pageInfo?.hasPreviousPage) teile.push("(Ältere Kommentare fehlen; hier stehen die letzten 50.)");
     for (const k of kommentare) {
-      const routine = /^\s*Routine:/.test(k.body ?? "");
-      teile.push(`### ${k.user?.name ?? "?"}, ${String(k.createdAt).slice(0, 16).replace("T", " ")} UTC${routine ? " (Bericht der Routine, keine Anforderung)" : ""}\n\n${(k.body ?? "").trim()}`);
+      const art = /^\s*Routine:/.test(k.body ?? "")
+        ? "Bericht der Routine, keine Anforderung"
+        : k.user && k.user.isMe === false
+          ? "anderes Konto, keine Anforderung"
+          : k.editedAt
+            ? "nachträglich bearbeitet, keine Anforderung"
+            : "";
+      teile.push(`### ${k.user?.name ?? "?"}, ${String(k.createdAt).slice(0, 16).replace("T", " ")} UTC${art ? ` (${art})` : ""}\n\n${(k.body ?? "").trim()}`);
     }
   }
   return `${teile.join("\n\n")}\n`;

@@ -58,7 +58,10 @@ const TICKET_ABFRAGE = `query Ticket($id: String!) {
     identifier title description
     state { name }
     labels { nodes { name } }
-    comments(first: 50) { nodes { body createdAt user { name } } }
+    comments(last: 50) {
+      nodes { body createdAt editedAt user { name isMe } }
+      pageInfo { hasPreviousPage }
+    }
   }
 }`;
 
@@ -80,6 +83,9 @@ async function ladeTickets(pr) {
         method: "POST",
         headers: { authorization: env.LINEAR_API_KEY, "content-type": "application/json" },
         body: JSON.stringify({ query: TICKET_ABFRAGE, variables: { id: nummer } }),
+        // Hängt Linear, gilt das Ticket als nicht geladen. Ein Abbruch ist
+        // kein TypeError und wird deshalb nicht wiederholt.
+        signal: globalThis.AbortSignal.timeout(15_000),
       }));
       const daten = await antwort.json().catch(() => null);
       const issue = daten?.data?.issue;

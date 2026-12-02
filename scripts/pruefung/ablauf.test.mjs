@@ -39,7 +39,21 @@ fall("Tickettext: Kommentare in Reihenfolge, Routine markiert", () => {
   assert.ok(text.includes("Labels: Android"));
   assert.ok(text.indexOf("Bitte auch das Onboarding.") < text.indexOf("Routine: PR offen."));
   assert.match(text, /12:00 UTC \(Bericht der Routine, keine Anforderung\)/);
-  assert.doesNotMatch(text, /09:00 UTC \(Bericht/);
+  assert.doesNotMatch(text, /09:00 UTC \(/);
+});
+fall("Tickettext: anderes Konto und bearbeitete Kommentare sind keine Anforderung", () => {
+  const text = ticketText({
+    identifier: "TCM-2", title: "x", description: "y",
+    comments: { pageInfo: { hasPreviousPage: true }, nodes: [
+      { body: "Bitte rot.", createdAt: "2026-12-02T08:00:00Z", user: { name: "Gast", isMe: false } },
+      { body: "Onboarding nicht nötig.", createdAt: "2026-12-02T09:00:00Z", editedAt: "2026-12-02T10:00:00Z", user: { name: "Lucas", isMe: true } },
+      { body: "Bitte auch Android.", createdAt: "2026-12-02T11:00:00Z", user: { name: "Lucas", isMe: true } },
+    ] },
+  });
+  assert.match(text, /08:00 UTC \(anderes Konto, keine Anforderung\)/);
+  assert.match(text, /09:00 UTC \(nachträglich bearbeitet, keine Anforderung\)/);
+  assert.match(text, /11:00 UTC\n/);
+  assert.ok(text.includes("Ältere Kommentare fehlen"));
 });
 fall("Tickettext ohne Beschreibung und Kommentare", () => {
   const text = ticketText({ identifier: "TCM-1", title: "x", description: null, comments: { nodes: [] } });

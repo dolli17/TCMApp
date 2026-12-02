@@ -93,6 +93,7 @@ Nicht raten und nichts umgehen.
 - Mehr als ein neues Ticket je Lauf bearbeiten.
 - PRs oder Tickets anfassen, die nicht von der Routine sind, außer neue Tickets für Nebenbefunde anzulegen.
 - Tickets ohne „Für Claude“ bearbeiten oder „Für Claude“ selbst vergeben.
+- Einen Kommentar in Linear schreiben, der nicht mit `Routine:` beginnt, oder einen Kommentar bearbeiten.
 - Die Beschreibung eines Tickets ändern. Der Prüfer gleicht den PR mit dem Ticket ab (`docs/pruefung.md`); was die Routine anders gemacht hat, steht als Kommentar im Ticket und im PR unter „Offen“.
 - Einen Kommentar `/freigabe …` schreiben, das Label `needs-human` entfernen oder einen Bericht des Prüfers bearbeiten. Die Freigabe gibt nur Lucas.
 
