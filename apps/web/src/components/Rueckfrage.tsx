@@ -14,7 +14,8 @@ import { useEffect, useRef, type ReactNode, type SyntheticEvent } from "react";
  * Das Blatt ist ein natives modales <dialog>: Fokusfalle und Escape bringt der
  * Browser mit. Es bleibt an seiner Stelle im DOM, nur gezeichnet wird es in
  * der obersten Ebene; Formulare und Ereignisse der Umgebung wirken also wie
- * vorher. Escape und ein Klick daneben rufen `onAbbrechen`.
+ * vorher. Escape und ein Klick daneben rufen `onAbbrechen`. Der Fokus steht
+ * nach dem Öffnen im ersten Eingabefeld oder auf dem leisen Knopf.
  *
  * Die Knöpfe bringt der Aufrufer selbst mit (meist in einer `.knopfreihe`),
  * damit Zustände wie „Wird gesperrt…“ und Sperren bleiben, wo sie sind.
@@ -43,7 +44,16 @@ export function Rueckfrage({
 
   useEffect(() => {
     const el = dialog.current;
-    if (el && !el.open) el.showModal();
+    if (el && !el.open) {
+      el.showModal();
+      // showModal setzt den Fokus auf den ersten Knopf, oft die zerstörende
+      // Aktion; autoFocus von React kam vor dem Öffnen und ist verloren.
+      // Deshalb: zuerst ein Eingabefeld, sonst der leise Knopf („Abbrechen“),
+      // damit Enter nichts zerstört.
+      el.querySelector<HTMLElement>(
+        "input:not([type=hidden]):not(:disabled), textarea:not(:disabled), .knopf.leise:not(:disabled)",
+      )?.focus();
+    }
     return () => {
       if (el?.open) el.close();
     };

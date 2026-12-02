@@ -195,7 +195,7 @@ export function EinstellungsGruppe({
 
       <form key={`${stand}:${fassung(eintraege)}`} onSubmit={abschicken}>
         <Felder eintraege={eintraege} />
-        <button className="knopf" disabled={laeuft}>
+        <button className="knopf haupt" disabled={laeuft}>
           {laeuft ? "Wird gespeichert…" : "Speichern"}
         </button>
       </form>
@@ -345,7 +345,7 @@ export function EinstellungsFormular({
         <div className="meldung">
           {hinweis ?? <span className="still">Änderungen wirken nach dem Speichern sofort für alle.</span>}
         </div>
-        <button className="knopf" disabled={laeuft}>
+        <button className="knopf haupt" disabled={laeuft}>
           {laeuft ? "Wird gespeichert…" : "Alle Änderungen speichern"}
         </button>
       </div>

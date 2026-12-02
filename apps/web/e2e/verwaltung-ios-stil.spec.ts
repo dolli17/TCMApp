@@ -336,6 +336,7 @@ test.describe("Verwaltung im iOS-Stil (TCM-44)", () => {
 
       // Die Knöpfe der Rückfrage stehen im Aktionsblatt; nur die Knöpfe des Schritts sind 44 hoch.
       const rueckfrage = page.getByRole("dialog", { name: "Rückfrage" });
+      await expect(rueckfrage).toBeVisible();
       for (const knopf of await rueckfrage.getByRole("button").all()) await kleinerKnopf(knopf);
       await rueckfrage.getByRole("button", { name: "Ja, ankündigen" }).click();
       await page.waitForURL(/\/admin\/kasse\/lastschriften\/[0-9a-f-]{36}$/, { timeout: 20_000 });
@@ -345,6 +346,7 @@ test.describe("Verwaltung im iOS-Stil (TCM-44)", () => {
       await expect(marke).toHaveText("Angekündigt");
       await expect(page.getByRole("button", { name: "Bankdatei erzeugen" })).toHaveCSS("height", "44px");
       await page.getByRole("button", { name: "Bankdatei erzeugen" }).click();
+      await expect(rueckfrage).toBeVisible();
       for (const knopf of await rueckfrage.getByRole("button").all()) await kleinerKnopf(knopf);
       await rueckfrage.getByRole("button", { name: "Ja, Bankdatei erzeugen" }).click();
       await expect(marke).toHaveText("Bankdatei erzeugt", { timeout: 20_000 });
@@ -640,12 +642,14 @@ test.describe("Verwaltung im iOS-Stil, Teil 3 (TCM-44)", () => {
       await blatt.getByRole("button", { name: "Abbrechen" }).click();
     });
 
-    test("Protokoll: der Knopf im Filter bleibt, wie er ist", async ({ page }) => {
+    test("Protokoll: der Knopf im Filter ist ein Zweit-Knopf in der Systemschrift", async ({ page }) => {
       await anmelden(page, NUTZER.admin);
       await page.goto("/admin/system/protokoll");
-      // Der Fuß des Formulars der Veranstaltung (17, Pille) gilt nicht im Filter.
+      // Seit TCM-55 sind alle Knöpfe 17/600 in der Systemschrift; der Filter
+      // bleibt getönt (Zweit), nicht gefüllt.
       const anzeigen = page.getByRole("button", { name: "Anzeigen" });
-      await expect(anzeigen).toHaveCSS("font-size", "16px");
+      await expect(anzeigen).toHaveCSS("font-size", "17px");
+      expect(await anzeigen.evaluate((e) => getComputedStyle(e).fontFamily)).toMatch(/^system-ui/);
       await expect(anzeigen).toHaveCSS("background-color", await token(page, "--blue-soft"));
     });
   });

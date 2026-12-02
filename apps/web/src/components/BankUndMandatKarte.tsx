@@ -327,7 +327,7 @@ export function BankUndMandatKarte({
             >
               Abbrechen
             </button>
-            <button className="knopf" disabled={laeuft || ibanGeprueft !== true}>
+            <button className="knopf haupt" disabled={laeuft || ibanGeprueft !== true}>
               {laeuft ? "Wird gespeichert…" : "Speichern"}
             </button>
           </div>
