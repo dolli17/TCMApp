@@ -1,11 +1,13 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
 import {
   basketAfterBatch, basketReminder, basketSummary, canVoidSelf, changeBasket, drinkBatchReport,
   formatCents, MAX_DRINK_QUANTITY, parseBasket, type DrinkBasket, type DrinkBatchResult,
 } from "@tcm/core";
 import { getraenkBuchen, getraenkStornieren } from "@/app/verein/getraenke/aktionen";
+import { Rueckfrage } from "@/components/Rueckfrage";
 import { Toast, type Meldung } from "@/components/Toast";
 import { kartenAbschnitte } from "@/lib/verein";
 
@@ -77,6 +79,9 @@ export function Getraenkekarte({
   const speicher = `tcm-getraenkekorb:${kontoId}`;
   /** Ob der gemerkte Korb schon gelesen ist - vorher wird nichts geschrieben. */
   const [geladen, setGeladen] = useState(false);
+  /** Ziel eines Links, den jemand mit vollem Korb angeklickt hat: dann steht die Rückfrage offen. */
+  const [verlassenNach, setVerlassenNach] = useState<string | null>(null);
+  const router = useRouter();
 
   const { lines: gewaehlt, count: stueck, totalCents: betrag } = basketSummary(artikel, korb);
   const abschnitte = kartenAbschnitte(artikel);
@@ -105,10 +110,10 @@ export function Getraenkekarte({
   }, [speicher]);
 
   // Rueckfrage beim Verlassen mit vollem Korb: Schliessen und Neuladen fragt
-  // der Browser selbst, interne Links fangen wir vor dem Router ab.
+  // der Browser selbst, interne Links fangen wir vor dem Router ab und fragen
+  // im Aktionsblatt statt mit window.confirm (TCM-55).
   useEffect(() => {
     if (stueck === 0) return;
-    const frage = `${basketReminder(stueck, betrag)}\n\nGebucht wird erst mit „Eintragen“. Seite trotzdem verlassen? Die Auswahl bleibt in diesem Tab gemerkt.`;
 
     function vorDemEntladen(e: BeforeUnloadEvent) {
       e.preventDefault();
@@ -120,10 +125,9 @@ export function Getraenkekarte({
       if (!(link instanceof HTMLAnchorElement) || link.target === "_blank" || link.hasAttribute("download")) return;
       const ziel = new URL(link.href, window.location.href);
       if (ziel.origin === window.location.origin && ziel.pathname === window.location.pathname) return;
-      if (!window.confirm(frage)) {
-        e.preventDefault();
-        e.stopPropagation();
-      }
+      e.preventDefault();
+      e.stopPropagation();
+      setVerlassenNach(ziel.pathname + ziel.search + ziel.hash);
     }
 
     window.addEventListener("beforeunload", vorDemEntladen);
@@ -132,7 +136,13 @@ export function Getraenkekarte({
       window.removeEventListener("beforeunload", vorDemEntladen);
       document.removeEventListener("click", beimKlick, true);
     };
-  }, [stueck, betrag]);
+  }, [stueck]);
+
+  function verlassen() {
+    if (!verlassenNach) return;
+    setVerlassenNach(null);
+    router.push(verlassenNach);
+  }
 
   function aendern(id: string, um: number, knopf?: HTMLElement) {
     // Waehrend des Sendens gesperrt: das Ergebnis setzt den Korb neu (B18).
@@ -191,6 +201,23 @@ export function Getraenkekarte({
   return (
     <>
       <Toast meldung={meldung} onSchliessen={() => setMeldung(null)} />
+
+      {verlassenNach && stueck > 0 && (
+        <Rueckfrage name="Seite verlassen?" onAbbrechen={() => setVerlassenNach(null)}>
+          <span>
+            <strong>{basketReminder(stueck, betrag)}</strong> Gebucht wird erst mit „Eintragen“. Die
+            Auswahl bleibt in diesem Tab gemerkt.
+          </span>
+          <span className="knopfreihe">
+            <button type="button" className="knopf haupt klein" onClick={verlassen}>
+              Seite verlassen
+            </button>
+            <button type="button" className="knopf leise klein" onClick={() => setVerlassenNach(null)} autoFocus>
+              Weiter auswählen
+            </button>
+          </span>
+        </Rueckfrage>
+      )}
 
       {abschnitte.map((g, i) => (
         <section key={g.titel} className="gruppen-abschnitt" aria-labelledby={`h-karte-${i}`}>

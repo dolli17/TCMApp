@@ -1,12 +1,13 @@
 "use client";
 
 import { useEffect, useRef, useState, type RefObject, type SyntheticEvent } from "react";
+import { Rueckfrage } from "./Rueckfrage";
 
 /**
  * Schutz vor verlorenen Eingaben in einem Fenster (U60)
  *
  * Ein Klick neben das Fenster und Escape schließen es nur, solange nichts
- * eingegeben wurde. Sonst fragt das Fenster oben nach, wie die übrigen
+ * eingegeben wurde. Sonst fragt ein Aktionsblatt nach, wie die übrigen
  * Rückfragen. "Abbrechen" im Kopf des Blatts schließt weiter sofort – das
  * ist eine ausdrückliche Entscheidung. Der harmlose Knopf der Rückfrage heißt
  * deshalb "Weiter bearbeiten", nicht ebenfalls "Abbrechen".
@@ -57,7 +58,7 @@ export function useVerwerfenFrage(dialog: RefObject<HTMLDialogElement | null>, o
   };
 
   const rueckfrage = frage ? (
-    <div className="hinweis rueckfrage fenster-rueckfrage" role="group" aria-label="Eingaben verwerfen?">
+    <Rueckfrage name="Eingaben verwerfen?" onAbbrechen={() => setFrage(false)}>
       <span>Eingaben verwerfen? Was du hier eingetragen hast, wird nicht gespeichert.</span>
       <span className="knopfreihe">
         <button type="button" className="knopf gefahr klein" onClick={() => dialog.current?.close()}>
@@ -67,7 +68,7 @@ export function useVerwerfenFrage(dialog: RefObject<HTMLDialogElement | null>, o
           Weiter bearbeiten
         </button>
       </span>
-    </div>
+    </Rueckfrage>
   ) : null;
 
   return { fenster, rueckfrage };

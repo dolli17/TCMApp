@@ -7,6 +7,8 @@ import "./ios-stil-verein-konto.css";
 import "./ios-stil-verwaltung.css";
 // Formularfelder als Zeilen wie in iOS (TCM-54), gilt für die ganze App
 import "./ios-stil-formulare.css";
+// Knöpfe und Rückfragen im iOS-Stil, nach allen anderen (TCM-55)
+import "./ios-stil-knoepfe.css";
 import type { Metadata, Viewport } from "next";
 import { headers } from "next/headers";
 import Image from "next/image";

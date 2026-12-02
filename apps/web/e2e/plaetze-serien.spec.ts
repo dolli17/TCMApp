@@ -277,7 +277,7 @@ test.describe("Veranstaltungen: Entwurf, Veröffentlichen, Abmelden", () => {
     await expect(page.getByRole("heading", { level: 1, name: titel })).toBeVisible();
 
     // Löschen fragt im Knopf nach; Abbrechen löscht nichts.
-    const rueckfrage = page.getByRole("group", { name: "Rückfrage" });
+    const rueckfrage = page.getByRole("dialog", { name: "Rückfrage" });
     await page.getByRole("button", { name: "Löschen", exact: true }).click();
     await expect(rueckfrage).toContainText("Den Entwurf endgültig löschen?");
     await rueckfrage.getByRole("button", { name: "Abbrechen" }).click();

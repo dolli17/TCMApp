@@ -8,6 +8,7 @@ import {
   eventVorbei, eventWartelisteText, formatCents, type MitgliedEvent,
 } from "@tcm/core";
 import { abmelden, anmelden, anmeldungAendern } from "@/app/verein/veranstaltungen/aktionen";
+import { Rueckfrage } from "./Rueckfrage";
 
 const MAX_BEGLEITUNG = 20;
 
@@ -152,7 +153,7 @@ export function EventAnmeldung({
             {e.meine_bemerkung && <p className="unterzeile">Bemerkung: {e.meine_bemerkung}</p>}
 
             {abmeldenFrage ? (
-              <div className="event-abmelden-frage">
+              <Rueckfrage name="Abmelden" gefahr onAbbrechen={() => setAbmeldenFrage(false)}>
                 <p>
                   {!wartet && e.fee_cents && eventSchlussVorbei(e, jetzt)
                     ? "Der Anmeldeschluss ist vorbei – die Gebühr bleibt trotzdem fällig. Wirklich abmelden?"
@@ -169,7 +170,7 @@ export function EventAnmeldung({
                   Ja, abmelden
                 </button>
                 <button type="button" className="knopf leise" onClick={() => setAbmeldenFrage(false)}>Nein</button>
-              </div>
+              </Rueckfrage>
             ) : (
               <div className="event-knoepfe">
                 {eventAenderbar(e, jetzt) && (

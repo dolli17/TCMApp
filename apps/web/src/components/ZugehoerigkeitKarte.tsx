@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { ROLLEN, hatVolleRechte, type AppRole, type RollenInfo } from "@tcm/core";
 import { rolleSetzen, trainerSetzen } from "@/app/admin/mitglieder/[id]/aktionen";
+import { Rueckfrage } from "./Rueckfrage";
 
 interface Props {
   mitgliedId: string;
@@ -77,10 +78,10 @@ export function ZugehoerigkeitKarte(props: Props) {
               : r.beschreibung}
         </span>
         {frage?.rolle === r.rolle ? (
-          <div
-            className={`hinweis rueckfrage${frage.erteilen ? "" : " fehler"}`}
-            role="group"
-            aria-label={`${r.label} ${frage.erteilen ? "erteilen" : "entziehen"}`}
+          <Rueckfrage
+            name={`${r.label} ${frage.erteilen ? "erteilen" : "entziehen"}`}
+            gefahr={!frage.erteilen}
+            onAbbrechen={() => setFrage(null)}
           >
             <span>
               {frage.erteilen
@@ -101,7 +102,7 @@ export function ZugehoerigkeitKarte(props: Props) {
                 </button>
               )}
             </span>
-          </div>
+          </Rueckfrage>
         ) : (
           <input
             type="checkbox"

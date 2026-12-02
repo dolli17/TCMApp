@@ -6,6 +6,7 @@ import { Listenzeile } from "@/components/Listenzeile";
 import { Leerzustand } from "@/components/Leerzustand";
 import { useVerwerfenFrage } from "@/components/VerwerfenFrage";
 import { KapselFeld } from "./KapselFeld";
+import { Rueckfrage } from "./Rueckfrage";
 
 export interface SerienZeile {
   id: string;
@@ -206,17 +207,19 @@ function SerienFenster({
 
         {/* Zerstörendes am Ende, als rote Zeile mit Rückfrage (Regel 4) */}
         <div className="liste-gruppe">
-          {!beendenFrage ? (
-            <Listenzeile titel="Serie beenden" gefahr pfeil={false} onClick={() => setBeendenFrage(true)} />
-          ) : (
-            <div className="zeilen-aktionen">
-              <button type="button" className="knopf gefahr klein" disabled={laeuft} onClick={onBeenden}>
-                {serie.kuenftige} Termine absagen
-              </button>
-              <button type="button" className="knopf leise klein" onClick={() => setBeendenFrage(false)}>
-                Doch nicht
-              </button>
-            </div>
+          <Listenzeile titel="Serie beenden" gefahr pfeil={false} onClick={() => setBeendenFrage(true)} />
+          {beendenFrage && (
+            <Rueckfrage name="Serie beenden" gefahr onAbbrechen={() => setBeendenFrage(false)}>
+              <span>Die künftigen Termine der Serie werden abgesagt. Vergangene bleiben stehen.</span>
+              <span className="knopfreihe">
+                <button type="button" className="knopf gefahr klein" disabled={laeuft} onClick={onBeenden}>
+                  {serie.kuenftige} Termine absagen
+                </button>
+                <button type="button" className="knopf leise klein" onClick={() => setBeendenFrage(false)}>
+                  Doch nicht
+                </button>
+              </span>
+            </Rueckfrage>
           )}
         </div>
       </div>
