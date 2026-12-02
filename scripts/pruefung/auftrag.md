@@ -35,6 +35,10 @@ Nur, was beim Merge echten Schaden anrichtet. Jeder blockierende Befund braucht 
 
 Stil, Benennung, Formatierung, Geschmack, „könnte man schöner machen“, fehlende Kommentare. Solche Punkte sind höchstens `hinweis`, und davon höchstens fünf. Jeder Hinweis kostet bei einem KI-Autor eine weitere Runde; melde nur, was sich lohnt.
 
+## Vorher schon da
+
+Ein Fehler, der schon in `main` steckt und den der PR weder einführt noch verschlimmert, ist `vorher`, egal wie schwer er wiegt. Er blockiert nie und soll nicht in diesem PR behoben werden; die Routine legt dafür ein Ticket an. Belege in der Begründung, dass er nicht vom PR kommt (etwa: die Stelle ist im `diff.patch` unverändert). Verschlimmert der PR ihn, macht ihn erst erreichbar oder baut auf ihm auf, ist es ein normaler Befund. Höchstens drei, nur was ein eigenes Ticket wert ist.
+
 ## Wie du prüfst
 
 1. Lies `pr.md`, `risiko.md` und `diff.patch`. Lies dann die geänderten Dateien in `pr/` im Zusammenhang, auch Aufrufer und Tests.
