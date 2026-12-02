@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition, type FormEvent } from "react";
 import { berlinDay, formatCents } from "@tcm/core";
 import { antragEinreichen } from "@/app/antrag/aktionen";
+import { KapselFeld } from "@/components/KapselFeld";
 
 export interface FormularOption {
   art: string;
@@ -158,7 +159,7 @@ export function Antragsformular({ optionen }: { optionen: FormularOption[] }) {
         <div className="feld">
           <label>
             <span>Geburtstag</span>
-            <input type="date" {...pflicht("birthday")} autoComplete="bday" max={berlinDay(new Date())} />
+            <KapselFeld type="date" {...pflicht("birthday")} autoComplete="bday" max={berlinDay(new Date())} />
           </label>
           {fehlerText("birthday")}
         </div>
@@ -224,31 +225,35 @@ export function Antragsformular({ optionen }: { optionen: FormularOption[] }) {
 
       {beitragsarten.length > 0 && (
         <>
-          <h2 className="dpl">Mitgliedschaft</h2>
-          <div className="feld">
-            <label>
-              <span>Gewünschte Beitragsart (freiwillig)</span>
-              <select name="desired_fee_type_id" defaultValue="" aria-describedby="antrag-beitrag-hinweis">
-                <option value="">Der Vorstand entscheidet</option>
-                {beitragsarten.map((b) => (
-                  <option key={b.code} value={b.code}>
-                    {b.name}
-                    {b.amount_cents !== null ? ` – ${formatCents(b.amount_cents)} im Jahr` : ""}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <span className="feldhinweis" id="antrag-beitrag-hinweis">
-              Unverbindlich. Was am Ende gilt, klärt der Vorstand mit dir.
-            </span>
+          <h2 className="gruppen-kopf">Mitgliedschaft</h2>
+          <div className="formraster">
+            <div className="feld">
+              <label>
+                <span>Beitragsart (freiwillig)</span>
+                <select name="desired_fee_type_id" defaultValue="" aria-describedby="antrag-beitrag-hinweis">
+                  <option value="">Der Vorstand entscheidet</option>
+                  {beitragsarten.map((b) => (
+                    <option key={b.code} value={b.code}>
+                      {b.name}
+                      {b.amount_cents !== null ? ` – ${formatCents(b.amount_cents)} im Jahr` : ""}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <span className="feldhinweis" id="antrag-beitrag-hinweis">
+                Unverbindlich. Was am Ende gilt, klärt der Vorstand mit dir.
+              </span>
+            </div>
           </div>
         </>
       )}
 
-      <label className="breit">
-        <span>Nachricht an den Vorstand (freiwillig)</span>
-        <textarea name="message" rows={3} maxLength={1000} />
-      </label>
+      <div className="formraster">
+        <label>
+          <span>Nachricht an den Vorstand (freiwillig)</span>
+          <textarea name="message" rows={3} maxLength={1000} />
+        </label>
+      </div>
 
       <p className="beschreibung">
         Nach der Aufnahme richtest du in der App dein Konto und das Lastschriftmandat ein.
@@ -261,7 +266,7 @@ export function Antragsformular({ optionen }: { optionen: FormularOption[] }) {
         </div>
       )}
 
-      <button className="knopf block" disabled={laeuft}>
+      <button className="knopf haupt gross block" disabled={laeuft}>
         {laeuft ? "Wird gesendet…" : "Antrag absenden"}
       </button>
 

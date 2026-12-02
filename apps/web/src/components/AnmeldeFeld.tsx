@@ -1,0 +1,63 @@
+"use client";
+
+import { useState } from "react";
+
+/**
+ * Eingabezeile der Anmeldeseiten (TCM-56, Vorlage AnmeldeFeld in
+ * apps/ios/…/Anmeldung/AnmeldeSeite.swift)
+ *
+ * Steht als Zeile in einer .anmelde-gruppe. Die Beschriftung ist der
+ * Platzhalter; für Screenreader bleibt sie als unsichtbares Etikett erhalten,
+ * damit das Feld weiter über seinen Namen erreichbar ist. Mit `passwort`
+ * verdeckt die Zeile die Eingabe und trägt rechts ein Auge zum Anzeigen.
+ */
+export function AnmeldeFeld({
+  beschriftung,
+  passwort = false,
+  ...rest
+}: {
+  beschriftung: string;
+  passwort?: boolean;
+} & Omit<React.InputHTMLAttributes<HTMLInputElement>, "placeholder">) {
+  const [sichtbar, setSichtbar] = useState(false);
+  const typ = passwort ? (sichtbar ? "text" : "password") : rest.type;
+
+  return (
+    <div className="anmelde-zeile">
+      <label>
+        <span className="sr-only">{beschriftung}</span>
+        <input {...rest} type={typ} placeholder={beschriftung} />
+      </label>
+      {passwort && <PasswortAuge sichtbar={sichtbar} umschalten={() => setSichtbar((s) => !s)} />}
+    </div>
+  );
+}
+
+/** Das Auge am Passwortfeld (U31). Die Beschriftung sagt, was ein Klick tut. */
+export function PasswortAuge({ sichtbar, umschalten }: { sichtbar: boolean; umschalten: () => void }) {
+  return (
+    <button type="button" className="passwort-auge" aria-label="Passwort anzeigen" aria-pressed={sichtbar} onClick={umschalten}>
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z" />
+        <circle cx="12" cy="12" r="3" />
+        {sichtbar && <path d="M3 3l18 18" />}
+      </svg>
+    </button>
+  );
+}
+
+/** Hinweis als Zeile der Gruppe: Fehler rot mit Warnsymbol, Erfolg grün mit Haken (AnmeldeHinweis in iOS). */
+export function AnmeldeHinweis({ ok = false, children }: { ok?: boolean; children: React.ReactNode }) {
+  return (
+    <div className={`anmelde-hinweis ${ok ? "erfolg" : "fehler"}`} role={ok ? "status" : "alert"}>
+      <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+        {ok ? (
+          <path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm4.7 7.7-5.5 5.6a1 1 0 0 1-1.4 0l-2.5-2.5a1 1 0 1 1 1.4-1.4l1.8 1.8 4.8-4.9a1 1 0 0 1 1.4 1.4Z" />
+        ) : (
+          <path d="M10.3 3.9 1.8 18.5A2 2 0 0 0 3.5 21.5h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0ZM12 8.5a1 1 0 0 1 1 1V14a1 1 0 0 1-2 0V9.5a1 1 0 0 1 1-1Zm0 7.5a1.2 1.2 0 1 1 0 2.4 1.2 1.2 0 0 1 0-2.4Z" />
+        )}
+      </svg>
+      <span>{children}</span>
+    </div>
+  );
+}

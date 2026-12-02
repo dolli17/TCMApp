@@ -1,9 +1,20 @@
+import Image from "next/image";
+import Link from "next/link";
+import logo from "@tcm/ui/logo.png";
+import logoWeiss from "@tcm/ui/logo-weiss.png";
+
 /**
- * Der Rahmen der Anmeldeseiten (docs/design/stitch, Entwurf "Anmelden")
+ * Der Rahmen der Anmeldeseiten im iOS-Stil (TCM-56, Vorlage
+ * apps/ios/…/Anmeldung/AnmeldeSeite.swift)
  *
- * Weißer Grund wie der Rest der App: Kicker mit dem Vereinsnamen, der Titel,
- * darunter das Formular. Folgt dem gewählten Theme - die blaue Bühne mit
- * Tennisplatz und die erzwungen dunkle Darstellung gibt es nicht mehr.
+ * Grund wie die anderen Seiten (gruppen-grund). Oben das Vereinslogo (im
+ * Dunkeln in Weiß), der Titel fett und mittig, darunter mittig die
+ * Unterzeile. Der Inhalt besteht aus Gruppen (.anmelde-gruppe, .formraster),
+ * dem breiten Haupt-Knopf und leisen Verweisen. Unten leise Datenschutz ·
+ * Impressum. Kein Kicker und kein Titel in Space Grotesk mehr.
+ *
+ * Mit `vorspann` (Onboarding) steht statt des Logos die Kopfleiste des
+ * Assistenten oben, der Titel steht dann links wie ein großer iOS-Titel.
  */
 export function AnmeldeBuehne({
   titel,
@@ -11,9 +22,10 @@ export function AnmeldeBuehne({
   breit = false,
   klasse,
   vorspann,
+  rechtliches = true,
   children,
 }: {
-  /** Steht anstelle des Vereinsnamens über dem Titel, etwa die Schrittanzeige des Onboardings. */
+  /** Steht anstelle des Logos über dem Titel, etwa Schritt und Fortschritt des Onboardings. */
   vorspann?: React.ReactNode;
   titel: string;
   unterzeile?: string;
@@ -21,16 +33,30 @@ export function AnmeldeBuehne({
   breit?: boolean;
   /** Zusaetzliche Klasse fuer den Inhalt, etwa "rechtstext" */
   klasse?: string;
+  /** Datenschutz · Impressum unten; fehlt auf den Rechtstexten selbst. */
+  rechtliches?: boolean;
   children: React.ReactNode;
 }) {
   return (
-    <div className={`auth${breit ? " antragsseite" : ""}`}>
+    <div className={`auth${breit ? " antragsseite" : ""}${vorspann ? " mit-vorspann" : ""}`}>
       <header className="buehne">
-        {vorspann ?? <div className="kicker">TC Muckensturm</div>}
+        {vorspann ?? (
+          <div className="anmelde-logo">
+            <Image src={logo} alt="TC Muckensturm" width={230} priority className="logo-hell" />
+            <Image src={logoWeiss} alt="TC Muckensturm" width={230} priority className="logo-dunkel" />
+          </div>
+        )}
         <h1>{titel}</h1>
         {unterzeile && <p>{unterzeile}</p>}
       </header>
-      <div className={`sheet${klasse ? ` ${klasse}` : ""}`}>{children}</div>
+      <div className={`sheet${klasse ? ` ${klasse}` : ""}`}>
+        {children}
+        {rechtliches && (
+          <p className="rechtliches">
+            <Link href="/datenschutz">Datenschutz</Link> <span aria-hidden="true">·</span> <Link href="/impressum">Impressum</Link>
+          </p>
+        )}
+      </div>
     </div>
   );
 }

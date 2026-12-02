@@ -65,7 +65,7 @@ export default async function BestaetigenSeite({
               </div>
             )}
 
-            <button className="knopf block">Antrag bestätigen</button>
+            <button className="knopf haupt gross block">Antrag bestätigen</button>
           </form>
       </AnmeldeBuehne>
     );
@@ -81,7 +81,7 @@ export default async function BestaetigenSeite({
           Stell den Antrag einfach noch einmal. Du bekommst dann einen frischen Link.
         </p>
 
-        <Link className="knopf block" href="/antrag">
+        <Link className="knopf haupt gross block" href="/antrag">
           Antrag neu stellen
         </Link>
     </AnmeldeBuehne>

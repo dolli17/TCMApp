@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { anmeldeFehlerText, sichererWeiterPfad } from "@tcm/core";
 import { AnmeldeBuehne } from "@/components/AnmeldeBuehne";
+import { AnmeldeFeld, AnmeldeHinweis } from "@/components/AnmeldeFeld";
 import { aktivitaetMerken } from "@/lib/inaktivitaet";
 import { kontoGewechselt } from "@/lib/konto-kanal";
 import { createClient } from "@/lib/supabase/client";
@@ -29,7 +30,6 @@ function Formular() {
 
   const [email, setEmail] = useState("");
   const [passwort, setPasswort] = useState("");
-  const [zeigen, setZeigen] = useState(false);
   const [fehler, setFehler] = useState<string | null>(null);
   const [laeuft, setLaeuft] = useState(false);
 
@@ -72,57 +72,43 @@ function Formular() {
   }
 
   return (
-    <AnmeldeBuehne titel="Willkommen zurück auf dem Platz.">
-        <form onSubmit={anmelden}>
-          {hinweis && !fehler && (
-            <div className="hinweis" role="status">
-              {hinweis}
-            </div>
-          )}
-          <label>
-            <span>E-Mail</span>
-            <input
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              autoComplete="username"
-              required
-            />
-          </label>
-          {/* Entwurf "Anmelden": "Anzeigen" sitzt im Feld, nicht als Kästchen darunter */}
-          <div className="passwort-feld">
-            <label>
-              <span>Passwort</span>
-              <input
-                type={zeigen ? "text" : "password"}
-                value={passwort}
-                onChange={(e) => setPasswort(e.target.value)}
-                autoComplete="current-password"
-                required
-              />
-            </label>
-            <button type="button" aria-pressed={zeigen} aria-label="Passwort anzeigen" onClick={() => setZeigen((z) => !z)}>
-              {zeigen ? "Verbergen" : "Anzeigen"}
-            </button>
+    <AnmeldeBuehne titel="Willkommen zurück auf dem Platz." unterzeile="Melde dich mit deiner Vereins-E-Mail an.">
+      <form onSubmit={anmelden}>
+        {hinweis && !fehler && (
+          <div className="hinweis" role="status">
+            {hinweis}
           </div>
+        )}
+        <div className="anmelde-gruppe">
+          <AnmeldeFeld
+            beschriftung="E-Mail"
+            type="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            autoComplete="username"
+            required
+          />
+          <AnmeldeFeld
+            beschriftung="Passwort"
+            passwort
+            value={passwort}
+            onChange={(e) => setPasswort(e.target.value)}
+            autoComplete="current-password"
+            required
+          />
+          {fehler && <AnmeldeHinweis>{fehler}</AnmeldeHinweis>}
+        </div>
 
-          <p className="vergessen">
-            <Link href="/passwort-vergessen">Passwort vergessen?</Link>
-          </p>
-
-          {fehler && <div className="hinweis fehler" role="alert">{fehler}</div>}
-
+        <div className="anmelde-knoepfe">
           <button className="knopf haupt gross block" disabled={laeuft}>
             {laeuft ? "Anmelden…" : "Anmelden"}
           </button>
-
-          <p className="antrag-hinweis">
+          <Link className="leiser-verweis" href="/passwort-vergessen">Passwort vergessen?</Link>
+          <p className="anmelde-fusszeile">
             Noch kein Mitglied? <Link href="/antrag">Antrag stellen</Link>
           </p>
-          <p className="rechtliches">
-            <Link href="/datenschutz">Datenschutz</Link> · <Link href="/impressum">Impressum</Link>
-          </p>
-        </form>
+        </div>
+      </form>
     </AnmeldeBuehne>
   );
 }
