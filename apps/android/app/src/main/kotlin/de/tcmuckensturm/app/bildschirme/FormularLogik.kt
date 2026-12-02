@@ -45,4 +45,11 @@ object FormularLogik {
 
     /** Stunde und Minute als "08:05". */
     fun zeitText(stunde: Int, minute: Int): String = "%02d:%02d".format(stunde, minute)
+
+    /**
+     * Was die Uhr nach "Übernehmen" ergibt. Die Uhr kennt kein 24:00; stand "24:00"
+     * (Ende des Tags) und blieb die Wahl auf 00:00, bleibt es bei "24:00".
+     */
+    fun gewaehlteZeit(vorher: String, stunde: Int, minute: Int): String =
+        if (zeit(vorher) == (24 to 0) && stunde == 0 && minute == 0) "24:00" else zeitText(stunde, minute)
 }

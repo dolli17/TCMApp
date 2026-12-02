@@ -203,7 +203,7 @@ fun AnmeldeFeld(
 private fun PasswortSchalter(sichtbar: Boolean, umschalten: () -> Unit, modifier: Modifier = Modifier) {
     Box(
         modifier
-            .size(44.dp)
+            .size(48.dp)
             .clip(CircleShape)
             .clickable(role = Role.Switch, onClick = umschalten)
             .semantics {

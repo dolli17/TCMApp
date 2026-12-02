@@ -53,4 +53,12 @@ class FormularLogikTest {
         assertEquals("08:05", FormularLogik.zeitText(8, 5))
         assertEquals("18:30", FormularLogik.zeitText(18, 30))
     }
+
+    @Test
+    fun mitternachtAlsEndeBleibt() {
+        // Die Uhr kennt kein 24:00: unveraendert uebernommen bleibt das Ende des Tags.
+        assertEquals("24:00", FormularLogik.gewaehlteZeit("24:00", 0, 0))
+        assertEquals("21:00", FormularLogik.gewaehlteZeit("24:00", 21, 0))
+        assertEquals("00:00", FormularLogik.gewaehlteZeit("08:00", 0, 0))
+    }
 }

@@ -91,6 +91,9 @@ private fun FormZeile(
     erste: Boolean,
     fehler: String?,
     modifier: Modifier = Modifier,
+    /** Macht die ganze Zeile antippbar (Datum, Uhrzeit), nicht nur die Kapsel. */
+    oeffnen: (() -> Unit)? = null,
+    gesperrt: Boolean = false,
     inhalt: @Composable () -> Unit,
 ) {
     Column(modifier.fillMaxWidth()) {
@@ -98,6 +101,13 @@ private fun FormZeile(
         Column(
             Modifier
                 .fillMaxWidth()
+                .then(
+                    if (oeffnen != null) {
+                        Modifier.clickable(enabled = !gesperrt, role = Role.Button, onClickLabel = "Auswahl öffnen", onClick = oeffnen)
+                    } else {
+                        Modifier
+                    },
+                )
                 .heightIn(min = Groesse.zeile)
                 .padding(horizontal = Abstand.gruppenRand, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
@@ -289,17 +299,22 @@ fun SuchFeld(
 
 // ---- Datum und Uhrzeit ----------------------------------------------------------
 
+/** Was TalkBack an einer Datums- oder Zeitzeile liest: Name, Wert und ein Fehler. */
+private fun Modifier.ansage(label: String, wert: String, fehler: String?): Modifier = semantics(mergeDescendants = true) {
+    contentDescription = label
+    stateDescription = wert
+    if (fehler != null) error(fehler)
+}
+
 /** Die graue Kapsel rechts in einer Datums- oder Zeitzeile (DatePicker kompakt). */
 @Composable
-private fun WertKapsel(text: String, leer: Boolean, bedienName: String, gesperrt: Boolean, oeffnen: () -> Unit) {
+private fun WertKapsel(text: String, leer: Boolean, gesperrt: Boolean) {
     val f = TcmTheme.farben
     Box(
         Modifier
             .heightIn(min = 34.dp)
             .clip(Kapsel)
             .background(f.surf2)
-            .clickable(enabled = !gesperrt, role = Role.Button, onClickLabel = "Auswahl öffnen", onClick = oeffnen)
-            .semantics { contentDescription = bedienName }
             .padding(horizontal = 12.dp, vertical = 6.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -342,15 +357,11 @@ fun DatumZeile(
 ) {
     var offen by remember { mutableStateOf(false) }
     val tag = FormularLogik.datum(wert)
-    FormZeile(erste, fehler, modifier) {
+    val wertText = tag?.let(FormularLogik::datumText)
+    FormZeile(erste, fehler, modifier.ansage(label, wertText ?: leerText, fehler), oeffnen = { offen = true }, gesperrt = gesperrt) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Etikett(label, gesperrt, Modifier.weight(1f))
-            WertKapsel(
-                text = tag?.let(FormularLogik::datumText) ?: leerText,
-                leer = tag == null,
-                bedienName = "$label, ${tag?.let(FormularLogik::datumText) ?: "kein Datum"}",
-                gesperrt = gesperrt,
-            ) { offen = true }
+            WertKapsel(text = wertText ?: leerText, leer = tag == null, gesperrt = gesperrt)
         }
     }
     if (!offen) return
@@ -399,15 +410,11 @@ fun ZeitZeile(
 ) {
     var offen by remember { mutableStateOf(false) }
     val zeit = FormularLogik.zeit(wert)
-    FormZeile(erste, fehler, modifier) {
+    val wertText = zeit?.let { FormularLogik.zeitText(it.first, it.second) }
+    FormZeile(erste, fehler, modifier.ansage(label, wertText?.let { "$it Uhr" } ?: "keine Uhrzeit", fehler), oeffnen = { offen = true }, gesperrt = gesperrt) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Etikett(label, gesperrt, Modifier.weight(1f))
-            WertKapsel(
-                text = zeit?.let { FormularLogik.zeitText(it.first, it.second) } ?: "Uhrzeit wählen",
-                leer = zeit == null,
-                bedienName = "$label, ${zeit?.let { FormularLogik.zeitText(it.first, it.second) + " Uhr" } ?: "keine Uhrzeit"}",
-                gesperrt = gesperrt,
-            ) { offen = true }
+            WertKapsel(text = wertText ?: "Uhrzeit wählen", leer = zeit == null, gesperrt = gesperrt)
         }
     }
     if (!offen) return
@@ -421,7 +428,7 @@ fun ZeitZeile(
         onDismissRequest = { offen = false },
         confirmButton = {
             TextButton(onClick = {
-                setzen(FormularLogik.zeitText(zustand.hour, zustand.minute))
+                setzen(FormularLogik.gewaehlteZeit(wert, zustand.hour, zustand.minute))
                 offen = false
             }) { Text("Übernehmen") }
         },
@@ -463,6 +470,7 @@ fun <W> AuswahlZeile(
                     .semantics {
                         contentDescription = label
                         stateDescription = wertText ?: leerText
+                        if (fehler != null) error(fehler)
                     }
                     .heightIn(min = Groesse.zeile)
                     .padding(start = Abstand.gruppenRand, end = 12.dp, top = 10.dp, bottom = 10.dp),
@@ -526,11 +534,13 @@ fun HakenZeile(
         Row(
             Modifier
                 .fillMaxWidth()
-                .selectable(
-                    selected = gewaehlt,
-                    enabled = !aus,
-                    role = if (mehrfach) Role.Checkbox else Role.RadioButton,
-                    onClick = aktion,
+                .then(
+                    if (mehrfach) {
+                        // Mehrfachwahl: TalkBack sagt "aktiviert" wie bei einem Kaestchen.
+                        Modifier.toggleable(value = gewaehlt, enabled = !aus, role = Role.Checkbox) { aktion() }
+                    } else {
+                        Modifier.selectable(selected = gewaehlt, enabled = !aus, role = Role.RadioButton, onClick = aktion)
+                    },
                 )
                 .alpha(if (aus) 0.4f else 1f)
                 .heightIn(min = Groesse.zeile)
