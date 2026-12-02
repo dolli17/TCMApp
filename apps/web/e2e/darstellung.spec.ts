@@ -472,7 +472,7 @@ test.describe("Start und Plätze im iOS-Stil (TCM-40)", () => {
       await expect(page.locator(".home-kopf .unterzeile")).toHaveText(/^\S+, \d{1,2}\. \S+ · TC Muckensturm$/);
 
       // Reihenfolge der Abschnitte wie in iOS
-      // textContent statt innerText: die Köpfe stehen per CSS in Versalien.
+      // textContent statt innerText: liest den Text unabhängig von CSS.
       const koepfe = await page.locator(".home h2").allTextContents();
       const index = (t: string) => koepfe.findIndex((k) => k.includes(t));
       expect(index("Jetzt frei")).toBeGreaterThan(0);
