@@ -12,14 +12,14 @@ Auftrag der geplanten Cloud-Routine „TCM: Tickets aus Linear“. Sie läuft st
 
 ## Auf GitHub schreiben
 
-Der Bash-Wächter (`scripts/claude/bash-waechter.mjs`) hält jeden schreibenden Aufruf von `gh api` an (`-X POST/PATCH/…`, `-f`, `-F`, `--input`) und fragt nach. In der Cloud beantwortet niemand diese Frage; der Lauf hängt dann, bis die Sitzung verfällt. Deshalb:
+In der Cloud geht GitHub über einen Proxy. Er sperrt GraphQL, damit scheitern `gh pr create`, `gh pr edit`, `gh pr comment` und `gh pr ready` mit HTTP 403. Der Proxy empfiehlt dann `gh api …/pulls -f …`; das hält der Bash-Wächter (`scripts/claude/bash-waechter.mjs`) mit einer Rückfrage an, die in der Cloud niemand beantwortet. Der Lauf hängt dann, bis die Sitzung verfällt. Deshalb:
 
-- PR anlegen: `gh pr create --body-file <Datei>`
-- Beschreibung ändern: `gh pr edit <n> --body-file <Datei>`
-- Antworten im PR: `gh pr comment <n> --body-file <Datei>`
-- Als Entwurf oder bereit: `gh pr create --draft`, `gh pr ready <n>`
+- PR anlegen, Beschreibung ändern, Entwurf oder bereit: über die Werkzeuge des **GitHub-MCP** (etwa `create_pull_request`, `update_pull_request`).
+- Antworten im PR: ebenfalls über das GitHub-MCP (etwa `add_issue_comment`).
+- `gh pr …` nicht verwenden, `gh api` nur lesend (GET ohne `-X`, `-f`, `-F`, `--input`).
+- Fehlt das GitHub-MCP in der Sitzung: Branch pushen, im Ticket kommentieren, dass der PR fehlt, und den Lauf beenden. Nicht auf `gh api` ausweichen.
 
-`gh api` nur lesend (GET ohne `-f`/`-F`/`--input`). Den Text immer erst in eine Datei im Scratchpad schreiben, nie über `--body` mit langen Strings.
+Den Text vorher vollständig in eine Datei im Scratchpad schreiben und von dort übernehmen.
 
 ## Ablauf eines Laufs
 
