@@ -265,7 +265,10 @@ test.describe("Verwaltung im iOS-Stil (TCM-44)", () => {
     test("Lastschriftlauf: großer Titel ohne Kennzeile, Gruppen statt Karten", async ({ page }) => {
       await anmelden(page, NUTZER.admin);
       await page.goto("/admin/finanzen?abschnitt=einzuege");
-      const lauf = page.locator('a[href^="/admin/finanzen/einzuege/"]').first();
+      // Nur Einzüge, nicht „Einzug vorbereiten“ (…/einzuege/neu) im Kopf
+      const lauf = page
+        .locator('a[href^="/admin/finanzen/einzuege/"]:not([href^="/admin/finanzen/einzuege/neu"])')
+        .first();
       // Einen Einzug legen kasse-geld und ablaeufe an; ohne ihn gibt es nichts zu prüfen.
       test.skip((await lauf.count()) === 0, "Kein Einzug im Bestand");
       await lauf.click();
