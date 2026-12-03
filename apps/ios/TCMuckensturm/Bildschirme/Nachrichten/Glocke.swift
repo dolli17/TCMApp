@@ -5,28 +5,25 @@
  * jedem Erscheinen neu geholt, sonst bliebe die rote Marke stehen, nachdem
  * die Nachrichten gelesen wurden. Der Zaehler ist gelb ("deins"). Ein Fehler beim Zaehlen zaehlt als 0.
  *
- * Ein Tippen oeffnet die Nachrichten als Blatt und markiert sie gelesen;
- * die Hervorhebung bleibt, bis "Alle als gelesen" sie wegnimmt.
+ * Ein Tippen oeffnet die Neuigkeiten als eigene Seite im Stapel des Tabs
+ * (Entwurf "hell und luftig"); die Seite markiert sie gelesen, die
+ * Hervorhebung bleibt, bis "Alle als gelesen" sie wegnimmt.
  */
 
 import SwiftUI
 
 struct Glocke: View {
     @Environment(Sitzung.self) private var sitzung
-    @Environment(\.zuVerein) private var zuVerein
-    @Environment(\.zuMannschaft) private var zuMannschaft
     @State private var ungelesen = 0
-    @State private var offen = false
-    @State private var liste: [Benachrichtigung]?
-    @State private var fehler: String?
-    @State private var alleGesehen = false
     /// In der Navigationsleiste: ohne eigenen Kreis, die Leiste gibt den Grund.
     var schlicht = false
 
-    private var daten: Startdaten { Startdaten(client: sitzung.client) }
-
     var body: some View {
-        Button(action: oeffnen) {
+        NavigationLink {
+            NachrichtenBildschirm()
+                // Zurueck aus den Neuigkeiten: die Zahl ist dann 0.
+                .onDisappear { Task { await zaehlen() } }
+        } label: {
             Image(systemName: "bell")
                 .font(.system(size: 19, weight: .medium))
                 .foregroundStyle(Farbe.ink)
@@ -51,76 +48,9 @@ struct Glocke: View {
         .buttonStyle(.plain)
         .accessibilityLabel(HomeLogik.glockenLabel(ungelesen))
         .onAppear { Task { await zaehlen() } }
-        .sheet(isPresented: $offen, onDismiss: { Task { await zaehlen() } }) {
-            blatt
-                // Zur Mannschaft: erst das Blatt schliessen.
-                .environment(\.zuMannschaft) {
-                    offen = false
-                    zuMannschaft()
-                }
-        }
-    }
-
-    /// Die Mitteilungen als Blatt: Titel in der Leiste, ✕ links, "Alle gelesen" rechts.
-    private var blatt: some View {
-        NavigationStack {
-            List {
-                if let fehler {
-                    Section {
-                        Label(fehler, systemImage: "exclamationmark.triangle.fill").foregroundStyle(Farbe.redInk).gruppenZeile()
-                    }
-                } else if let liste {
-                    NachrichtenListe(liste: liste, alleGesehen: alleGesehen) {
-                        offen = false
-                        zuVerein(.veranstaltung($0))
-                    }
-                } else {
-                    Section { ProgressView().tint(Farbe.muted).frame(maxWidth: .infinity).padding(.vertical, 24) }
-                        .listRowBackground(Color.clear)
-                }
-            }
-            .gruppenListe()
-            .listSectionSpacing(20)
-            .navigationTitle("Benachrichtigungen")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button { offen = false } label: { Image(systemName: "xmark") }
-                        .accessibilityLabel("Schließen")
-                }
-                if HomeLogik.zeigeAlleGelesen(liste, alleGesehen: alleGesehen) {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button("Alle als gelesen") { alleGesehen = true }
-                    }
-                }
-            }
-        }
-        .tint(Farbe.blue)
-        .presentationDetents([.medium, .large])
-        .presentationDragIndicator(.visible)
     }
 
     private func zaehlen() async {
-        ungelesen = await daten.ungelesen()
-    }
-
-    private func oeffnen() {
-        offen = true
-        liste = nil
-        fehler = nil
-        alleGesehen = false
-        let daten = daten
-        Task {
-            do {
-                let neu = try await daten.benachrichtigungen()
-                liste = neu
-                if neu.contains(where: { $0.readAt == nil }) {
-                    // Die Liste steht sofort, das Abhaken laeuft nach.
-                    if (try? await daten.markiereGelesen()) != nil { ungelesen = 0 }
-                }
-            } catch {
-                fehler = Meldung.aus(error).text
-            }
-        }
+        ungelesen = await Startdaten(client: sitzung.client).ungelesen()
     }
 }

@@ -1,9 +1,9 @@
 /**
  * Die Benachrichtigungen (NachrichtenListe.tsx)
  *
- * Nach Tagen gruppiert (groupNotifications), je Art ein Symbol
- * (notificationSymbol) als Kachel, relative Zeit, ungelesene mit blauem Punkt. Dieselbe
- * Liste steht im Blatt hinter der Glocke und auf dem Bildschirm Neuigkeiten.
+ * Nach Tagen gruppiert (groupNotifications), je Art ein rundes Symbol
+ * (notificationSymbol), relative Zeit. Gestaltung nach dem Entwurf "hell und
+ * luftig": Ungelesenes auf Hellblau, Gelesenes auf Weiss, durchgehende Zeilen.
  *
  * Nennt eine Nachricht eine Veranstaltung, fuehrt ein Tippen dorthin;
  * Mannschafts-Nachrichten (team_*) fuehren ueber zuMannschaft ins Konto.
@@ -18,14 +18,14 @@ import SwiftUI
 func symbolName(_ symbol: NotificationSymbol) -> String {
     switch symbol {
     case .platz: "tennis.racket"
-    case .storno: "xmark.circle.fill"
+    case .storno: "xmark"
     case .geld: "eurosign"
-    case .person: "person.fill"
-    case .glocke: "bell.fill"
+    case .person: "person"
+    case .glocke: "bell"
     }
 }
 
-/// Die Nachrichten als Abschnitte einer gruppierten Liste, je Tag einer - wie die Mitteilungen in Mail.
+/// Die Nachrichten als Abschnitte einer schlichten Liste, je Tag einer.
 struct NachrichtenListe: View {
     let liste: [Benachrichtigung]
     let alleGesehen: Bool
@@ -36,15 +36,19 @@ struct NachrichtenListe: View {
         let jetzt = Date()
         if liste.isEmpty {
             // Derselbe Satz wie auf Start und im Web (U76).
-            Section {
-                VStack(spacing: 8) {
-                    Image(systemName: "bell.slash").font(.largeTitle).foregroundStyle(Farbe.muted)
-                    Text("Keine Neuigkeiten.").foregroundStyle(Farbe.muted)
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 32)
+            VStack(spacing: 10) {
+                Image(systemName: "bell")
+                    .font(.title2)
+                    .foregroundStyle(Farbe.blue)
+                    .frame(width: 64, height: 64)
+                    .background(Farbe.blueSoft, in: Circle())
+                    .accessibilityHidden(true)
+                Text("Keine Neuigkeiten.").font(.headline).foregroundStyle(Farbe.ink)
             }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 80)
             .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
         } else {
             ForEach(Startseite.groupNotifications(liste, now: jetzt), id: \.label) { gruppe in
                 Section {
@@ -52,14 +56,19 @@ struct NachrichtenListe: View {
                         NachrichtZeile(n: n, neu: n.readAt == nil && !alleGesehen, jetzt: jetzt, zuVeranstaltung: zuVeranstaltung)
                     }
                 } header: {
-                    GruppenKopf(titel: gruppe.label)
+                    Text(gruppe.label.uppercased())
+                        .font(.footnote.weight(.bold))
+                        .tracking(0.6)
+                        .foregroundStyle(Farbe.ink2)
+                        .padding(.top, 10)
+                        .accessibilityAddTraits(.isHeader)
                 }
             }
         }
     }
 }
 
-/// Eine Nachricht: blauer Punkt fuer ungelesen, Symbol-Kachel, Titel und Zeit, darunter der Text.
+/// Eine Nachricht: rundes Symbol, Titel und Zeit, darunter der Text; ungelesen auf Hellblau.
 struct NachrichtZeile: View {
     @Environment(\.zuMannschaft) private var zuMannschaft
     let n: Benachrichtigung
@@ -72,32 +81,40 @@ struct NachrichtZeile: View {
         // Einladungen, Antworten und Austritte fuehren zur Mannschaft im Konto.
         let mannschaft = ziel == nil && MannschaftLogik.istMannschaftsNachricht(n.kind)
         let symbol = Startseite.notificationSymbol(n.kind ?? "")
-        let inhalt = HStack(alignment: .top, spacing: 10) {
-            Circle()
-                .fill(neu ? Farbe.blue : Color.clear)
-                .frame(width: 9, height: 9)
-                .padding(.top, 11)
+        let (farbe, grund) = farben(symbol)
+        let inhalt = HStack(alignment: .top, spacing: 14) {
+            Image(systemName: symbolName(symbol))
+                .font(.system(size: 18, weight: .semibold))
+                .foregroundStyle(farbe)
+                .frame(width: 42, height: 42)
+                // Auf Hellblau traegt eine hellblaue Kachel nicht: dort weiss.
+                .background(neu && grund == Farbe.blueSoft ? Farbe.surf : grund, in: Circle())
                 .accessibilityHidden(true)
-            IconKachel(symbol: symbolName(symbol), farbe: farbe(symbol))
-                .padding(.top, 2)
             VStack(alignment: .leading, spacing: 3) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
                     Text(n.title ?? "")
-                        .font(.headline.weight(neu ? .semibold : .regular))
+                        .font(.body.weight(neu ? .bold : .semibold))
                         .foregroundStyle(Farbe.ink)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     Text(Startseite.relativeTimeLabel(n.createdAt, now: jetzt))
-                        .font(.footnote)
-                        .foregroundStyle(Farbe.muted)
-                    if ziel != nil || mannschaft { ZeilenPfeil() }
+                        .font(.footnote.weight(neu ? .semibold : .regular))
+                        .foregroundStyle(neu ? Farbe.blueInk : Farbe.muted)
+                        .lineLimit(1)
                 }
                 Text(n.body ?? "")
                     .font(.subheadline)
                     .foregroundStyle(Farbe.ink2)
                     .fixedSize(horizontal: false, vertical: true)
+                if ziel != nil || mannschaft {
+                    Text(ziel != nil ? "Zur Veranstaltung ›" : "Zur Mannschaft ›")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Farbe.blueInk)
+                        .padding(.top, 4)
+                }
             }
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, 14)
+        .padding(.horizontal, Tokens.Abstand.rand)
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(HomeLogik.nachrichtLabel(n, neu: neu, jetzt: jetzt))
@@ -117,17 +134,18 @@ struct NachrichtZeile: View {
                 inhalt
             }
         }
-        .gruppenZeile()
+        .listRowInsets(EdgeInsets())
+        .listRowBackground(neu ? Farbe.blueSoft : Farbe.bg)
+        .listRowSeparatorTint(neu ? Farbe.bg : Farbe.line)
     }
 
-    /// Je Art eine Farbe wie in Einstellungen: Plaetze blau, Storno rot, Geld gelb, Personen und Allgemeines grau-blau.
-    private func farbe(_ s: NotificationSymbol) -> Color {
+    /// Je Art Symbolfarbe und Grund: Plaetze blau, Absage rot, Geld gruen, Personen und Allgemeines hellblau.
+    private func farben(_ s: NotificationSymbol) -> (Color, Color) {
         switch s {
-        case .platz: Farbe.blue
-        case .storno: Farbe.red
-        case .geld: Farbe.gold
-        case .person: Farbe.blueInk
-        case .glocke: Farbe.muted
+        case .platz: (Farbe.blue, Farbe.blueSoft)
+        case .storno: (Farbe.redInk, Farbe.red.opacity(0.12))
+        case .geld: (Farbe.greenInk, Farbe.green.opacity(0.14))
+        case .person, .glocke: (Farbe.blueInk, Farbe.blueSoft)
         }
     }
 }

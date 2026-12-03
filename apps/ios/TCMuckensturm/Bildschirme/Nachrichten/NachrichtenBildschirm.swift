@@ -23,25 +23,30 @@ struct NachrichtenBildschirm: View {
     var body: some View {
         List {
             if laedt {
-                Section { ProgressView().tint(Farbe.muted).frame(maxWidth: .infinity).padding(.vertical, 24) }
+                ProgressView().tint(Farbe.muted).frame(maxWidth: .infinity).padding(.vertical, 40)
                     .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
             } else {
                 if let fehler {
-                    Section {
-                        FehlerZeile(text: fehler, erneut: Erneut(laeuft: aktualisiert) { Task { await laden(nachladen: true) } })
-                            .gruppenZeile()
-                    }
+                    FehlerZeile(text: fehler, erneut: Erneut(laeuft: aktualisiert) { Task { await laden(nachladen: true) } })
+                        .padding(14)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(Farbe.red.opacity(0.1), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                        .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
                 }
                 if let nachrichten {
                     NachrichtenListe(liste: nachrichten, alleGesehen: alleGesehen) { zuVerein(.veranstaltung($0)) }
                 }
             }
         }
-        .gruppenListe()
-        .listSectionSpacing(20)
+        .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+        .background(Farbe.bg)
+        .tint(Farbe.blue)
         .refreshable { await laden(nachladen: true) }
         .navigationTitle("Neuigkeiten")
-        .navigationBarTitleDisplayMode(.large)
+        .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if !laedt && HomeLogik.zeigeAlleGelesen(nachrichten, alleGesehen: alleGesehen) {
                 ToolbarItem(placement: .topBarTrailing) {

@@ -66,8 +66,8 @@ final class HomeBildschirmTests: BildschirmTestfall {
 
     // MARK: - Glocke
 
-    /// Ein Tippen oeffnet das Blatt, laedt die Nachrichten und hakt sie ab.
-    func testGlockeOeffnetBlatt() async {
+    /// Ein Tippen oeffnet die Neuigkeiten als Seite, laedt die Nachrichten und hakt sie ab.
+    func testGlockeOeffnetNeuigkeiten() async {
         let a = Attrappe()
         await pruefe("glocke", erwartet: ["Benachrichtigungen, 2 ungelesen"], danach: { b in
             XCTAssertTrue(b.tippe("Benachrichtigungen, 2 ungelesen"))
@@ -75,7 +75,8 @@ final class HomeBildschirmTests: BildschirmTestfall {
             XCTAssertEqual(fehlt, [])
             await b.warte { !a.aufrufe("mark_notifications_read").isEmpty }
         }) {
-            Glocke().environment(a.sitzung())
+            NavigationStack { Color.clear.toolbar { ToolbarItem(placement: .topBarTrailing) { Glocke(schlicht: true) } } }
+                .environment(a.sitzung())
         }
         XCTAssertEqual(a.letzte("my_notifications")?["p_limit"] as? Int, 30)
         XCTAssertFalse(a.aufrufe("mark_notifications_read").isEmpty, "Ungelesenes wird beim Oeffnen abgehakt")
@@ -89,7 +90,8 @@ final class HomeBildschirmTests: BildschirmTestfall {
             let fehlt = await b.warteAuf(["Dafür fehlt dir die Berechtigung."])
             XCTAssertEqual(fehlt, [])
         }) {
-            Glocke().environment(a.sitzung())
+            NavigationStack { Color.clear.toolbar { ToolbarItem(placement: .topBarTrailing) { Glocke(schlicht: true) } } }
+                .environment(a.sitzung())
         }
         XCTAssertTrue(a.aufrufe("mark_notifications_read").isEmpty)
     }
