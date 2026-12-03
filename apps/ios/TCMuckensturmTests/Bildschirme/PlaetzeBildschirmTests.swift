@@ -20,8 +20,9 @@ final class PlaetzeBildschirmTests: BildschirmTestfall {
         }
         XCTAssertEqual(
             Set(a.rpcs),
-            // Die Glocke steht nur auf Home: ohne my_unread_notification_count.
-            ["courts_aktiv", "day_schedule", "my_booking_quota", "booking_settings", "booking_types_aktiv", "member_directory", "ich"]
+            // Die Glocke steht wie auf allen Tabs auch hier: my_unread_notification_count.
+            ["courts_aktiv", "day_schedule", "my_booking_quota", "booking_settings", "booking_types_aktiv", "member_directory", "ich",
+             "my_unread_notification_count"]
         )
         XCTAssertEqual(a.letzte("member_directory")?["p_query"] as? String, "")
         XCTAssertEqual(Set(a.aufrufe("booking_types_aktiv").compactMap { $0.text("p_applies_to") }), ["booking", "blocking"])
@@ -57,7 +58,7 @@ final class PlaetzeBildschirmTests: BildschirmTestfall {
     func testSpiele() async {
         let a = Attrappe()
         await pruefe("plaetze-spiele", erwartet: ["Plätze", "Platz 3", "Platz 5", "Julia Stein", "Mitspielen"]) { plaetze(a, .spiele) }
-        XCTAssertEqual(Set(a.rpcs), ["ich", "my_bookings", "open_matches"])
+        XCTAssertEqual(Set(a.rpcs), ["ich", "my_bookings", "open_matches", "my_unread_notification_count"])
     }
 
     func testSpieleOffeneZuerst() async {

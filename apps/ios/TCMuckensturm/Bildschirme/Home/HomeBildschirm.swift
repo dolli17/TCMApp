@@ -1,12 +1,10 @@
 /**
- * Home - die Startseite im Stil der Apple Human Interface Guidelines
- * (im Web apps/web/src/app/page.tsx)
+ * Home - die Startseite (im Web apps/web/src/app/page.tsx)
  *
- * Eine eingerueckte, gruppierte Liste wie in den iOS-Einstellungen: grosser
- * Titel in der Navigationsleiste, der beim Scrollen schrumpft, die Glocke
- * rechts daneben, Systemschrift mit Textstilen (Dynamic Type), SF Symbols.
- * Die Farben bleiben die des Vereins (Tokens): Blau fuer Aktionen, Gelb
- * fuer "deins".
+ * Gestaltung nach dem Klickentwurf "hell und luftig" (Dezember 2026): weisser
+ * Grund statt gruppierter Liste, grosser Titel in der Navigationsleiste mit
+ * der Glocke rechts, darunter Abschnitte mit fetter Ueberschrift und Verweis.
+ * Hellblau traegt die Terminkarte, Blau die Aktionen, Gelb heisst "deins".
  *
  * Inhalt wie bisher: der naechste eigene Termin, zwei Aktionen, freie
  * Plaetze, offene Spiele und die naechste Veranstaltung. Nur Lesen -
@@ -27,26 +25,29 @@ struct HomeBildschirm: View {
 
     var body: some View {
         NavigationStack {
-            List {
-                if laedt && inhalt == nil {
-                    Section {
-                        ProgressView().tint(Farbe.muted).frame(maxWidth: .infinity).padding(.vertical, 24)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 28) {
+                    if laedt && inhalt == nil {
+                        ProgressView().tint(Farbe.muted).frame(maxWidth: .infinity).padding(.vertical, 40)
+                    } else if let d = inhalt {
+                        let erneut = Erneut(laeuft: aktualisiert) { Task { await laden(.nachladen) } }
+                        AlsNaechstes(termine: d.termine, ich: d.name, erneut: erneut)
+                        Schnellaktionen()
+                        JetztFrei(frei: d.frei, erneut: erneut)
+                        OffeneSpiele(
+                            offen: d.offen, eigene: HomeLogik.eigeneBuchungen(d.termine.wert ?? []), erneut: erneut
+                        )
+                        DemnaechstImVerein(events: d.events, erneut: erneut)
+                    } else {
+                        Text("Die Startseite konnte nicht geladen werden.").foregroundStyle(Farbe.muted)
                     }
-                    .listRowBackground(Color.clear)
-                } else if let d = inhalt {
-                    let erneut = Erneut(laeuft: aktualisiert) { Task { await laden(.nachladen) } }
-                    AlsNaechstes(termine: d.termine, erneut: erneut)
-                    Schnellaktionen()
-                    JetztFrei(frei: d.frei, erneut: erneut)
-                    OffeneSpiele(
-                        offen: d.offen, eigene: HomeLogik.eigeneBuchungen(d.termine.wert ?? []), erneut: erneut
-                    )
-                    DemnaechstImVerein(events: d.events, erneut: erneut)
-                } else {
-                    Section { Text("Die Startseite konnte nicht geladen werden.").foregroundStyle(Farbe.muted) }
                 }
+                .padding(.horizontal, Tokens.Abstand.rand)
+                .padding(.top, 8)
+                .padding(.bottom, 32)
             }
-            .gruppenListe()
+            .background(Farbe.bg)
+            .tint(Farbe.blue)
             .refreshable { await laden(.nachladen) }
             .navigationTitle(HomeLogik.titel(vorname: inhalt?.name?.vorname))
             .navigationBarTitleDisplayMode(.large)
@@ -108,114 +109,233 @@ struct Erneut {
     let aktion: () -> Void
 }
 
+// MARK: - Bausteine
+
+/// Abschnittskopf: fette Ueberschrift links, blauer Verweis rechts.
+private struct HomeKopf: View {
+    let titel: String
+    var zusatz: String?
+    var verweis: String?
+    var aktion: (() -> Void)?
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(titel)
+                .font(.title2.weight(.bold))
+                .foregroundStyle(Farbe.ink)
+                .accessibilityAddTraits(.isHeader)
+            if let zusatz {
+                Text(zusatz).font(.subheadline).foregroundStyle(Farbe.muted)
+            }
+            Spacer(minLength: 8)
+            if let verweis, let aktion {
+                Button(verweis, action: aktion)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Farbe.blueInk)
+                    .buttonStyle(.borderless)
+            }
+        }
+        .padding(.horizontal, 4)
+    }
+}
+
+/// Runder Avatar mit Initialen; der eigene mit gelbem Ring ("deins").
+private struct KleinerAvatar: View {
+    let initialen: String
+    var dein = false
+
+    var body: some View {
+        Text(initialen)
+            .font(.system(size: 11, weight: .bold))
+            .foregroundStyle(dein ? Farbe.onGold : Farbe.blueInk)
+            .frame(width: 32, height: 32)
+            .background(dein ? Farbe.goldSoft : Farbe.surf, in: Circle())
+            .overlay(Circle().strokeBorder(dein ? Farbe.gold : Farbe.line2, lineWidth: dein ? 2 : 1))
+            .background(Farbe.blueSoft, in: Circle().inset(by: -2))
+            .accessibilityHidden(true)
+    }
+}
+
 // MARK: - Als Naechstes
 
-/// Der naechste eigene Termin. Gelb heisst "deins": der Marker mit "in 2 Stunden".
+/// Der naechste eigene Termin als hellblaue Karte; ohne Termin eine leere Karte mit "Platz buchen".
 private struct AlsNaechstes: View {
     @Environment(\.zuPlaetze) private var zuPlaetze
     let termine: Abschnitt<[MeineBuchung]>
+    let ich: MeinName?
     let erneut: Erneut
 
     var body: some View {
         let jetzt = Date()
         let kommende = Startseite.upcomingBookings(termine.wert ?? [], now: jetzt)
-        Section {
-            if let f = termine.fehler {
-                FehlerZeile(text: f, erneut: erneut).gruppenZeile()
-            } else if let t = kommende.first {
-                let kicker = HomeLogik.terminKicker(t, jetzt: jetzt)
-                Button { zuPlaetze(.spiele(offeneZuerst: false)) } label: {
-                    HStack(alignment: .center, spacing: 14) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            HStack(alignment: .firstTextBaseline, spacing: 4) {
-                                Text(Zeit.minutesToTime(Zeit.minutesOf(t.startsAt)))
-                                    .font(.system(.largeTitle, weight: .bold))
-                                    .monospacedDigit()
-                                    .foregroundStyle(Farbe.ink)
-                                Text("Uhr").font(.title3).foregroundStyle(Farbe.muted)
-                            }
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.7)
-                            Label(HomeLogik.terminOrt(t), systemImage: "tennis.racket")
-                                .font(.subheadline)
-                                .foregroundStyle(Farbe.ink2)
-                                .lineLimit(2)
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        if let wann = kicker.wann { DeinMarker(wann) }
-                        ZeilenPfeil()
-                    }
-                    .padding(.vertical, 6)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .gruppenZeile()
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(HomeLogik.terminLabel(t, jetzt: jetzt))
-                .accessibilityAddTraits(.isButton)
-            } else {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Noch nichts geplant").font(.headline).foregroundStyle(Farbe.ink)
-                    Text("Such dir einen Platz – heute ist noch einiges frei.")
-                        .font(.subheadline)
-                        .foregroundStyle(Farbe.muted)
-                }
-                .padding(.vertical, 4)
-                .gruppenZeile()
-                .accessibilityElement(children: .combine)
-            }
-        } header: {
-            GruppenKopf(
+        VStack(alignment: .leading, spacing: 12) {
+            HomeKopf(
                 titel: kommende.first.map { HomeLogik.terminKicker($0, jetzt: jetzt).tag } ?? "Heute",
-                verweis: kommende.isEmpty ? nil : "Meine Spiele"
+                verweis: "Meine Spiele"
             ) { zuPlaetze(.spiele(offeneZuerst: false)) }
-        } footer: {
-            if let weitere = HomeLogik.weitereTermine(kommende.count - 1) {
-                Text(weitere).foregroundStyle(Farbe.muted)
+            if let f = termine.fehler {
+                FehlerZeile(text: f, erneut: erneut)
+            } else if let t = kommende.first {
+                karte(t, jetzt: jetzt)
+                if let weitere = HomeLogik.weitereTermine(kommende.count - 1) {
+                    Button { zuPlaetze(.spiele(offeneZuerst: false)) } label: {
+                        Text("\(weitere) ›").font(.subheadline).foregroundStyle(Farbe.ink2)
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.horizontal, 4)
+                }
+            } else {
+                leer
             }
         }
+    }
+
+    private func karte(_ t: MeineBuchung, jetzt: Date) -> some View {
+        let kicker = HomeLogik.terminKicker(t, jetzt: jetzt)
+        let kachel = HomeLogik.datumKachel(startsAt: t.startsAt)
+        let mit = HomeLogik.mitNamen(t)
+        return Button { zuPlaetze(.spiele(offeneZuerst: false)) } label: {
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(alignment: .center, spacing: 14) {
+                    VStack(spacing: 0) {
+                        Text(kachel.monat).font(.caption.weight(.bold)).foregroundStyle(Farbe.blueInk)
+                        Text(kachel.tag).font(.title.weight(.heavy)).monospacedDigit().foregroundStyle(Farbe.ink)
+                    }
+                    .frame(width: 60, height: 64)
+                    .background(Farbe.surf, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    VStack(alignment: .leading, spacing: 2) {
+                        if let wann = kicker.wann {
+                            Text(wann).font(.subheadline.weight(.semibold)).foregroundStyle(Farbe.blueInk)
+                        }
+                        Text(HomeLogik.zeitSpanne(t))
+                            .font(.title2.weight(.heavy))
+                            .monospacedDigit()
+                            .foregroundStyle(Farbe.ink)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
+                        Text(HomeLogik.terminArt(t)).font(.subheadline).foregroundStyle(Farbe.ink2).lineLimit(1)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    ZeilenPfeil()
+                }
+                // Unten: wer mitspielt, und gelb, wenn man selbst gebucht hat.
+                if !mit.isEmpty || t.binBucher == true {
+                    // Passt es nicht in eine Zeile (grosse Schrift), steht der Marker darunter.
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 8) {
+                            mitZeile(mit, gekuerzt: true)
+                            if t.binBucher == true { DeinMarker("Du hast gebucht") }
+                        }
+                        VStack(alignment: .leading, spacing: 8) {
+                            mitZeile(mit, gekuerzt: false)
+                            if t.binBucher == true { DeinMarker("Du hast gebucht") }
+                        }
+                    }
+                } else {
+                    Text(HomeLogik.mitText(t)).font(.subheadline).foregroundStyle(Farbe.ink2)
+                }
+            }
+            .padding(16)
+            .background(Farbe.blueSoft, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(HomeLogik.terminLabel(t, jetzt: jetzt))
+        .accessibilityAddTraits(.isButton)
+    }
+
+    /// Avatare und "mit Jonas Weber"; ohne Mitspieler bleibt die Zeile leer.
+    @ViewBuilder private func mitZeile(_ mit: [String], gekuerzt: Bool) -> some View {
+        if !mit.isEmpty {
+            HStack(spacing: 10) {
+                HStack(spacing: -6) {
+                    if let ich { KleinerAvatar(initialen: HomeLogik.initialen(ich), dein: true) }
+                    ForEach(mit.prefix(3), id: \.self) { KleinerAvatar(initialen: HomeLogik.initialen(name: $0)) }
+                }
+                Text("mit \(mit.joined(separator: ", "))")
+                    .font(.subheadline)
+                    .foregroundStyle(Farbe.ink2)
+                    .lineLimit(gekuerzt ? 1 : 3)
+                    .fixedSize(horizontal: gekuerzt, vertical: !gekuerzt)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private var leer: some View {
+        VStack(spacing: 8) {
+            Image(systemName: "calendar")
+                .font(.title3)
+                .foregroundStyle(Farbe.blue)
+                .frame(width: 48, height: 48)
+                .background(Farbe.surf, in: Circle())
+                .accessibilityHidden(true)
+            Text("Noch nichts geplant").font(.headline).foregroundStyle(Farbe.ink).padding(.top, 4)
+            Text("Such dir einen Platz – heute ist noch einiges frei.")
+                .font(.subheadline)
+                .foregroundStyle(Farbe.ink2)
+                .multilineTextAlignment(.center)
+            Button("Platz buchen") { zuPlaetze(.belegung) }
+                .font(.subheadline.weight(.semibold))
+                .buttonStyle(.borderedProminent)
+                .buttonBorderShape(.capsule)
+                .controlSize(.large)
+                .tint(Farbe.blue)
+                .padding(.top, 6)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 22)
+        .padding(.horizontal, 20)
+        .background(Farbe.surf2, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
     }
 }
 
 // MARK: - Die zwei Aktionen
 
-/// "Platz buchen" ist die eine Hauptaktion (gefuellt blau), "Getränk eintragen" die zweite (getoent).
+/// Zwei Kacheln: "Platz buchen" und "Getränk eintragen".
 private struct Schnellaktionen: View {
     @Environment(\.zuPlaetze) private var zuPlaetze
     @Environment(\.zuVerein) private var zuVerein
     @Environment(\.dynamicTypeSize) private var textgroesse
 
     var body: some View {
-        Section {
-            // Bei grosser Schrift untereinander (U5).
-            let layout = textgroesse >= .xxLarge ? AnyLayout(VStackLayout(spacing: 12)) : AnyLayout(HStackLayout(spacing: 12))
-            layout {
-                Button { zuPlaetze(.belegung) } label: { aktion("Platz buchen", symbol: "plus") }
-                    .buttonStyle(.borderedProminent)
-                Button { zuVerein(.getraenke) } label: { aktion("Getränk", symbol: "wineglass") }
-                    .buttonStyle(.bordered)
-                    .accessibilityLabel("Getränk eintragen")
-            }
-            .font(.body.weight(.semibold))
-            .controlSize(.large)
-            .tint(Farbe.blue)
-            .listRowInsets(EdgeInsets())
-            .listRowBackground(Color.clear)
+        // Bei grosser Schrift untereinander (U5).
+        let layout = textgroesse >= .xxLarge ? AnyLayout(VStackLayout(spacing: 12)) : AnyLayout(HStackLayout(spacing: 12))
+        layout {
+            kachel("Platz buchen", symbol: "plus") { zuPlaetze(.belegung) }
+            kachel("Getränk eintragen", symbol: "wineglass") { zuVerein(.getraenke) }
         }
     }
 
-    /// Symbol und Text in einer Zeile, beide Knoepfe gleich breit und hoch.
-    private func aktion(_ text: String, symbol: String) -> some View {
-        HStack(spacing: 6) {
-            Image(systemName: symbol).accessibilityHidden(true)
-            Text(text).lineLimit(1).minimumScaleFactor(0.8)
+    private func kachel(_ text: String, symbol: String, aktion: @escaping () -> Void) -> some View {
+        Button(action: aktion) {
+            VStack(alignment: .leading, spacing: 14) {
+                Image(systemName: symbol)
+                    .font(.title3.weight(.medium))
+                    .foregroundStyle(Farbe.blue)
+                    .frame(width: 40, height: 40)
+                    .background(Farbe.blueSoft, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .accessibilityHidden(true)
+                Text(text)
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(Farbe.ink)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(14)
+            .background(Farbe.surf, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Farbe.line, lineWidth: 1))
+            .contentShape(Rectangle())
         }
-        .frame(maxWidth: .infinity, minHeight: 28)
+        .buttonStyle(.plain)
     }
 }
 
 // MARK: - Jetzt frei
 
+/// Freie Plaetze als Kapseln, quer zu wischen.
 private struct JetztFrei: View {
     @Environment(\.zuPlaetze) private var zuPlaetze
     let frei: Abschnitt<FreiDaten>
@@ -223,52 +343,40 @@ private struct JetztFrei: View {
 
     var body: some View {
         let karten = frei.wert.map { HomeLogik.jetztFreiKarten($0, jetzt: Date()) } ?? []
-        Section {
-            if let f = frei.fehler {
-                FehlerZeile(text: f, erneut: erneut).gruppenZeile()
-            }
-            if frei.wert != nil && karten.isEmpty {
-                Button { zuPlaetze(.belegung) } label: {
-                    HStack {
-                        Text("Gerade ist kein Platz frei.").foregroundStyle(Farbe.muted)
-                        Spacer()
-                        Text("Belegung").foregroundStyle(Farbe.blueInk)
-                        ZeilenPfeil()
-                    }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .gruppenZeile()
-            }
-            // Hoechstens drei, damit die offenen Spiele im Bild bleiben; der Rest steht in der Belegung.
-            ForEach(karten.prefix(3)) { k in
-                Button { zuPlaetze(.belegung) } label: {
-                    HStack(spacing: 12) {
-                        Circle().fill(Farbe.blue).frame(width: 8, height: 8).accessibilityHidden(true)
-                        Text(k.name)
-                            .foregroundStyle(Farbe.ink)
-                            .lineLimit(1)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                        Text("frei bis \(k.bis)")
-                            .monospacedDigit()
-                            .foregroundStyle(Farbe.muted)
-                        ZeilenPfeil()
-                    }
-                    .frame(minHeight: 32)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .gruppenZeile()
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("\(k.name), frei bis \(k.bis), buchen")
-                .accessibilityAddTraits(.isButton)
-            }
-        } header: {
-            GruppenKopf(
+        VStack(alignment: .leading, spacing: 12) {
+            HomeKopf(
                 titel: "Jetzt frei",
-                zusatz: karten.isEmpty ? nil : HomeLogik.freiZaehler(karten.count),
-                verweis: karten.count > 3 ? "Alle \(karten.count) anzeigen" : nil
+                verweis: karten.isEmpty ? "Belegung" : "Alle \(karten.count) anzeigen"
             ) { zuPlaetze(.belegung) }
+            if let f = frei.fehler {
+                FehlerZeile(text: f, erneut: erneut)
+            } else if karten.isEmpty {
+                Text("Gerade ist kein Platz frei.").font(.subheadline).foregroundStyle(Farbe.muted).padding(.horizontal, 4)
+            } else {
+                ScrollView(.horizontal) {
+                    HStack(spacing: 10) {
+                        ForEach(karten) { k in
+                            Button { zuPlaetze(.belegung) } label: {
+                                HStack(spacing: 8) {
+                                    Circle().fill(Farbe.green).frame(width: 8, height: 8).accessibilityHidden(true)
+                                    Text(k.name).font(.subheadline.weight(.bold)).foregroundStyle(Farbe.ink)
+                                    Text("bis \(k.bis)").font(.subheadline).monospacedDigit().foregroundStyle(Farbe.ink2)
+                                }
+                                .padding(.horizontal, 16)
+                                .frame(minHeight: 44)
+                                .background(Farbe.surf, in: Capsule())
+                                .overlay(Capsule().strokeBorder(Farbe.line, lineWidth: 1))
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("\(k.name), frei bis \(k.bis), buchen")
+                        }
+                    }
+                    .padding(.horizontal, Tokens.Abstand.rand)
+                }
+                .scrollIndicators(.hidden)
+                // Die Kapseln laufen bis an den Rand.
+                .padding(.horizontal, -Tokens.Abstand.rand)
+            }
         }
     }
 }
@@ -285,56 +393,62 @@ private struct OffeneSpiele: View {
     var body: some View {
         let liste = HomeLogik.offeneSpiele(offen.wert ?? [])
         let jetzt = Date()
-        Section {
-            if let f = offen.fehler {
-                FehlerZeile(text: f, erneut: erneut).gruppenZeile()
-            }
-            if offen.wert != nil && liste.isEmpty {
-                Text("Gerade sucht niemand Mitspieler.").foregroundStyle(Farbe.muted).gruppenZeile()
-            }
-            ForEach(liste) { o in
-                let wann = HomeLogik.offenesSpielWann(o, jetzt: jetzt)
-                HStack(spacing: 12) {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(wann)
-                            .font(.headline)
-                            .monospacedDigit()
-                            .foregroundStyle(Farbe.ink)
-                            .lineLimit(1)
-                        Text([o.typeName, HomeLogik.offenesSpielZeile(o, eigenes: eigene.contains(o.bookingId))]
-                            .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
-                            .font(.subheadline)
-                            .foregroundStyle(Farbe.ink2)
-                            .lineLimit(1)
-                        if let zusatz = SpieleLogik.filterZusatz(o) {
-                            Text(zusatz)
-                                .font(.footnote.weight(.semibold))
-                                .foregroundStyle(Farbe.blueInk)
-                                .lineLimit(1)
-                                .accessibilityLabel("Nur für \(o.suchfilter.vorleseText)")
-                        }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    if o.binDabei == true {
-                        // Gelb heisst "deins".
-                        DeinMarker("Du bist dabei")
-                    } else {
-                        Button("Mitspielen") { zuPlaetze(.spiele(offeneZuerst: true)) }
-                            .font(.subheadline.weight(.semibold))
-                            .buttonStyle(.bordered)
-                            .buttonBorderShape(.capsule)
-                            .tint(Farbe.blue)
-                            .accessibilityLabel("Mitspielen: \(o.typeName ?? ""), \(wann)")
-                    }
-                }
-                .padding(.vertical, 4)
-                .gruppenZeile()
-            }
-        } header: {
-            GruppenKopf(titel: "Offene Spiele", verweis: liste.isEmpty ? nil : "Alle anzeigen") {
+        VStack(alignment: .leading, spacing: 6) {
+            HomeKopf(titel: "Offene Spiele", verweis: liste.isEmpty ? nil : "Alle anzeigen") {
                 zuPlaetze(.spiele(offeneZuerst: true))
             }
+            if let f = offen.fehler {
+                FehlerZeile(text: f, erneut: erneut)
+            } else if liste.isEmpty {
+                Text("Gerade sucht niemand Mitspieler.").font(.subheadline).foregroundStyle(Farbe.muted).padding(.horizontal, 4)
+            }
+            ForEach(Array(liste.enumerated()), id: \.element.id) { i, o in
+                if i > 0 { Divider().overlay(Farbe.line).padding(.leading, 70) }
+                zeile(o, jetzt: jetzt)
+            }
         }
+    }
+
+    private func zeile(_ o: OffenesSpiel, jetzt: Date) -> some View {
+        let wann = HomeLogik.offenesSpielWann(o, jetzt: jetzt)
+        return HStack(spacing: 12) {
+            VStack(spacing: 1) {
+                Text(HomeLogik.uhrzeit(o)).font(.headline).monospacedDigit().foregroundStyle(Farbe.ink)
+                Text(HomeLogik.offenesSpielTag(o, jetzt: jetzt)).font(.caption).foregroundStyle(Farbe.muted)
+            }
+            .frame(width: 58)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(wann)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(HomeLogik.offenesSpielTitel(o)).font(.body.weight(.semibold)).foregroundStyle(Farbe.ink).lineLimit(1)
+                Text(HomeLogik.offenesSpielZeile(o, eigenes: eigene.contains(o.bookingId)))
+                    .font(.subheadline)
+                    .foregroundStyle(Farbe.ink2)
+                    .lineLimit(1)
+                if let zusatz = SpieleLogik.filterZusatz(o) {
+                    Text(zusatz)
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(Farbe.blueInk)
+                        .lineLimit(1)
+                        .accessibilityLabel("Nur für \(o.suchfilter.vorleseText)")
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if o.binDabei == true {
+                // Gelb heisst "deins".
+                DeinMarker("Du bist dabei")
+            } else {
+                Button("Mitspielen") { zuPlaetze(.spiele(offeneZuerst: true)) }
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Farbe.blueInk)
+                    .padding(.horizontal, 14)
+                    .frame(minHeight: 36)
+                    .background(Farbe.blueSoft, in: Capsule())
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Mitspielen: \(o.typeName ?? ""), \(wann)")
+            }
+        }
+        .padding(.vertical, 10)
     }
 }
 
@@ -348,32 +462,37 @@ private struct DemnaechstImVerein: View {
 
     var body: some View {
         if let f = events.fehler {
-            Section { FehlerZeile(text: f, erneut: erneut).gruppenZeile() } header: { GruppenKopf(titel: "Demnächst im Verein") }
+            VStack(alignment: .leading, spacing: 12) {
+                HomeKopf(titel: "Demnächst im Verein")
+                FehlerZeile(text: f, erneut: erneut)
+            }
         } else if let e = Veranstaltungen.eventDemnaechst(events.wert ?? [], now: Date()).first {
             let streifen = HomeLogik.eventStreifen(e)
-            Section {
+            let kachel = HomeLogik.datumKachel(startsAt: e.startsAt)
+            VStack(alignment: .leading, spacing: 12) {
+                HomeKopf(titel: "Demnächst im Verein", verweis: "Alle") { zuVerein(.veranstaltungen) }
                 Button { zuVerein(.veranstaltung(e.id)) } label: {
                     HStack(spacing: 14) {
-                        Image(systemName: "calendar")
-                            .font(.body.weight(.semibold))
-                            .foregroundStyle(.white)
-                            .frame(width: 30, height: 30)
-                            .background(Farbe.blue, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-                            .accessibilityHidden(true)
+                        VStack(spacing: 0) {
+                            Text(kachel.monat).font(.caption2.weight(.bold)).foregroundStyle(Farbe.blueInk)
+                            Text(kachel.tag).font(.title3.weight(.heavy)).monospacedDigit().foregroundStyle(Farbe.ink)
+                        }
+                        .frame(width: 50, height: 52)
+                        .background(Farbe.blueSoft, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(streifen.titel).foregroundStyle(Farbe.ink)
-                            Text(streifen.datum).font(.subheadline).foregroundStyle(Farbe.muted)
+                            Text(streifen.titel).font(.body.weight(.semibold)).foregroundStyle(Farbe.ink)
+                            Text(streifen.datum).font(.subheadline).foregroundStyle(Farbe.ink2)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         ZeilenPfeil()
                     }
+                    .padding(12)
+                    .background(Farbe.surf, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Farbe.line, lineWidth: 1))
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .gruppenZeile()
                 .accessibilityLabel("Demnächst im Verein: \(streifen.datum), \(streifen.titel)")
-            } header: {
-                GruppenKopf(titel: "Demnächst im Verein")
             }
         }
     }

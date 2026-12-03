@@ -167,6 +167,7 @@ private struct VerwaltungInhalt: View {
         .navigationTitle("Verwaltung")
         .navigationBarTitleDisplayMode(.large)
         .toolbar {
+            ToolbarItem(placement: .topBarTrailing) { Glocke(schlicht: true) }
             if m.stand != nil {
                 ToolbarItem(placement: .primaryAction) {
                     Button { m.blatt = serien ? .serieAnlegen : .sperren } label: {

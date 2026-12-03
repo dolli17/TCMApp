@@ -100,7 +100,7 @@ enum HomeLogik {
 
     /// Zeile unten auf der Terminkarte: "mit A, B", "Du hast gebucht" oder "von X".
     static func mitText(_ t: MeineBuchung) -> String {
-        let mit = (t.players ?? []).compactMap { $0 }.filter { !$0.isEmpty && $0 != t.ownerName }
+        let mit = mitNamen(t)
         if !mit.isEmpty { return "mit \(mit.joined(separator: ", "))" }
         if t.binBucher == true { return "Du hast gebucht" }
         return "von \(t.ownerName ?? "")"
@@ -183,6 +183,56 @@ enum HomeLogik {
     /// "Alle als gelesen" erscheint nur, solange etwas hervorgehoben ist.
     static func zeigeAlleGelesen(_ liste: [Benachrichtigung]?, alleGesehen: Bool) -> Bool {
         !alleGesehen && (liste ?? []).contains { $0.readAt == nil }
+    }
+
+    /// Die Datumskachel der Terminkarte: ("NOV", "18") in Berliner Zeit.
+    static func datumKachel(startsAt: String) -> (monat: String, tag: String) {
+        guard let d = Zeit.datum(startsAt) else { return ("", "") }
+        let berlin = TimeZone(identifier: "Europe/Berlin")!
+        let de = Locale(identifier: "de_DE")
+        let monat = d.formatted(Date.FormatStyle(locale: de, timeZone: berlin).month(.abbreviated))
+            .replacingOccurrences(of: ".", with: "").uppercased()
+        let tag = d.formatted(Date.FormatStyle(locale: de, timeZone: berlin).day(.twoDigits))
+        return (monat, tag)
+    }
+
+    /// Zweite Zeile der Terminkarte: "Platz 3 · Einzel"; ohne Art nur der Platz.
+    static func terminArt(_ t: MeineBuchung) -> String {
+        [t.courtName, t.typeName ?? t.title]
+            .compactMap { $0?.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+            .joined(separator: " · ")
+    }
+
+    /// Die Mitspieler ohne den, der gebucht hat - dieselben wie in mitText.
+    static func mitNamen(_ t: MeineBuchung) -> [String] {
+        (t.players ?? []).compactMap { $0 }.filter { !$0.isEmpty && $0 != t.ownerName }
+    }
+
+    /// Initialen aus einem ganzen Namen: "Jonas Weber" -> "JW", "Cher" -> "C".
+    static func initialen(name: String) -> String {
+        let teile = name.split(separator: " ").filter { !$0.isEmpty }
+        let erste = teile.first.map { String($0.prefix(1)) } ?? ""
+        let letzte = teile.count > 1 ? String(teile.last!.prefix(1)) : ""
+        return (erste + letzte).uppercased()
+    }
+
+    /// Uhrzeit links in der Zeile eines offenen Spiels: "18:30"
+    static func uhrzeit(_ t: some Zeitraum) -> String {
+        Zeit.minutesToTime(Zeit.minutesOf(t.startsAt))
+    }
+
+    /// Klein unter der Uhrzeit: "heute", "morgen" oder der Wochentag ("Do").
+    static func offenesSpielTag(_ o: OffenesSpiel, jetzt: Date) -> String {
+        let tag = Startseite.dayTag(startsAt: o.startsAt, now: jetzt)
+        return tag == "HEUTE" || tag == "MORGEN" ? tag.lowercased() : "\(tag.prefix(1))\(tag.dropFirst().lowercased())"
+    }
+
+    /// Titel eines offenen Spiels: "Doppel · 1 gesucht"; ohne Zahl nur die Art.
+    static func offenesSpielTitel(_ o: OffenesSpiel) -> String {
+        let art = o.typeName ?? "Spiel"
+        guard let frei = o.frei, frei > 0 else { return art }
+        return "\(art) · \(frei) gesucht"
     }
 
     /// Initialen fuer den Avatar: "MM"

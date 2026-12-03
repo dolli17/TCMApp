@@ -80,11 +80,13 @@ struct PlaetzeKopf<Tage: View>: View {
 }
 
 extension View {
-    /// Titel "Plätze" gross in der Navigationsleiste, wie in beiden Sichten.
+    /// Titel "Plätze" gross in der Navigationsleiste, wie in beiden Sichten,
+    /// rechts die Glocke wie auf den anderen Tabs.
     func plaetzeTitel(_ unterzeile: String? = nil) -> some View {
         navigationTitle("Plätze")
             .navigationBarTitleDisplayMode(.large)
             .titelUnterzeile(unterzeile)
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { Glocke(schlicht: true) } }
     }
 }
 

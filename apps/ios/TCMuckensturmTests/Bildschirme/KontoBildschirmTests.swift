@@ -17,11 +17,11 @@ final class KontoBildschirmTests: BildschirmTestfall {
         await pruefe("konto", erwartet: [
             "Konto", "Noah Brandt", "Abrechnung", "Arbeitsdienst", "Datenschutz", "Impressum", "Abmelden", Kontoloeschung.titel,
         ]) { konto(a) }
-        // Die Glocke steht nicht im Konto: ohne my_unread_notification_count.
+        // Die Glocke steht wie auf allen Tabs auch im Konto: my_unread_notification_count.
         XCTAssertEqual(
             Set(a.rpcs),
             ["mein_profil", "my_charges", "my_drink_purchases", "my_work_duty", "mein_mandat", "ich", "member_attributes",
-             "my_onboarding", "meine_mannschaft", "meine_mannschaft_einladungen"]
+             "my_onboarding", "meine_mannschaft", "meine_mannschaft_einladungen", "my_unread_notification_count"]
         )
         XCTAssertEqual(a.letzte("member_attributes")?["p_member_id"] as? String, "e2e00000-0000-4000-8000-000000000002")
     }

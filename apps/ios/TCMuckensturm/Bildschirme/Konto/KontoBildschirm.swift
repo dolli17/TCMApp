@@ -93,6 +93,7 @@ struct KontoBildschirm: View {
             }
             .navigationTitle("Konto")
             .navigationBarTitleDisplayMode(.large)
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { Glocke(schlicht: true) } }
             .navigationDestination(for: KontoZiel.self) { ziel in
                 switch ziel {
                 case .mannschaft: MannschaftBildschirm()
