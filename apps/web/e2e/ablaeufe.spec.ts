@@ -1576,8 +1576,8 @@ test.describe("Verwaltung", () => {
 
     for (const [alt, neu] of [
       ["/admin/serien", "/admin/plaetze"],
-      ["/admin/system", "/admin/einstellungen\\?von=system"],
-      ["/admin/system/merkmale", "/admin/einstellungen/merkmale\\?von=system"],
+      ["/admin/system", "/admin/einstellungen\\?umzug=system"],
+      ["/admin/system/merkmale", "/admin/einstellungen/merkmale\\?umzug=system"],
       ["/admin/mitglieder/merkmale", "/admin/einstellungen/merkmale"],
       ["/admin/mitglieder/arbeitsdienst", "/admin/arbeitsdienst"],
       ["/admin/beitraege", "/admin/finanzen"],

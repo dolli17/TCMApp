@@ -66,12 +66,14 @@ test.describe("Einstellungen", () => {
   test("/admin/system und Unterseiten leiten auf die neuen Adressen um", async ({ page }) => {
     await anmelden(page, NUTZER.admin);
     for (const [alt, neu] of [
-      // ?von=system: siehe next.config.ts (keine Schleife mit der alten 308).
-      ["/admin/system", /\/admin\/einstellungen\?von=system$/],
-      ["/admin/system/merkmale", /\/admin\/einstellungen\/merkmale\?von=system$/],
-      ["/admin/system/protokoll", /\/admin\/einstellungen\/protokoll\?von=system$/],
+      // ?umzug=system: siehe next.config.ts (keine Schleife mit der alten 308).
+      ["/admin/system", /\/admin\/einstellungen\?umzug=system$/],
+      ["/admin/system/merkmale", /\/admin\/einstellungen\/merkmale\?umzug=system$/],
+      ["/admin/system/protokoll", /\/admin\/einstellungen\/protokoll\?umzug=system$/],
       // Filter aus einem Lesezeichen gehen mit.
       ["/admin/system/protokoll?bereich=finanzen", /\/admin\/einstellungen\/protokoll\?.*bereich=finanzen/],
+      // Der Datumsfilter `von` bleibt erhalten (der Zusatz heißt deshalb `umzug`).
+      ["/admin/system/protokoll?von=2026-11-01", /\/admin\/einstellungen\/protokoll\?.*von=2026-11-01/],
       ["/admin/mitglieder/merkmale", /\/admin\/einstellungen\/merkmale$/],
     ] as const) {
       await page.goto(alt);
