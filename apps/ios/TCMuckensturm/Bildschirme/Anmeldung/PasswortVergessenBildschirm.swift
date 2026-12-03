@@ -25,6 +25,22 @@ struct PasswortVergessenBildschirm: View {
     }
 
     var body: some View {
+        if meldung != nil {
+            // Wie im Entwurf eine eigene Seite: der Link ist unterwegs.
+            MittelSeite(titel: PasswortTexte.postfachTitel, text: PasswortTexte.postfachText(adresse.wrappedValue), zurueck: zurueck) {
+                MittelBild.postfach
+            } unten: {
+                BreiterKnopf(text: "Zurück zur Anmeldung", aktion: zurueck)
+                LeiserVerweis(text: "Noch einmal") { meldung = nil }
+            }
+            .toolbar(.hidden, for: .navigationBar)
+            .sensoryFeedback(.success, trigger: meldung) { _, neu in neu != nil }
+        } else {
+            formular
+        }
+    }
+
+    private var formular: some View {
         AnmeldeSeite(titel: PasswortTexte.vergessenTitel, unterzeile: PasswortTexte.vergessenUnterzeile, stil: .links, zurueck: zurueck) {
             Section {
                 AnmeldeFeld(
@@ -36,10 +52,6 @@ struct PasswortVergessenBildschirm: View {
                     beimAbsenden: absenden,
                     etikett: true
                 )
-                // Die Meldung ist dieselbe, ob es die Adresse gibt oder nicht.
-                if let meldung {
-                    AnmeldeHinweis(text: "\(meldung) \(PasswortTexte.spam)", ok: true)
-                }
                 if let fehler {
                     AnmeldeHinweis(text: fehler)
                 }
@@ -48,7 +60,6 @@ struct PasswortVergessenBildschirm: View {
         // Wie im Entwurf: der Knopf fest unten; zurueck fuehrt der runde Knopf oben.
         .fussLeiste { BreiterKnopf(text: "Link anfordern", laeuft: laeuft, aktion: absenden) }
         .toolbar(.hidden, for: .navigationBar)
-        .sensoryFeedback(.success, trigger: meldung) { _, neu in neu != nil }
     }
 
     private func absenden() {

@@ -23,10 +23,22 @@ struct PasswortSetzenBildschirm: View {
 
     var body: some View {
         NavigationStack {
-            AnmeldeSeite(titel: PasswortTexte.setzenTitel, unterzeile: unterzeile, stil: .links) {
-                inhalt
+            Group {
+                if case let .fehler(text) = zustand {
+                    // Wie im Entwurf eine eigene Seite mit Bild; der Satz kommt aus Sitzung.
+                    MittelSeite(titel: PasswortTexte.fehlerTitel(text), text: Text(text)) {
+                        MittelBild.abgelaufen
+                    } unten: {
+                        BreiterKnopf(text: "Neuen Link anfordern") { vergessenOffen = true }
+                        LeiserVerweis(text: "Zur Anmeldung", aktion: sitzung.passwortSchliessen)
+                    }
+                } else {
+                    AnmeldeSeite(titel: PasswortTexte.setzenTitel, unterzeile: unterzeile, stil: .links) {
+                        inhalt
+                    }
+                    .modifier(SetzenFuss(aktiv: istBereit, laeuft: laeuft, speichern: speichern))
+                }
             }
-            .modifier(SetzenFuss(aktiv: istBereit, laeuft: laeuft, speichern: speichern))
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(isPresented: $vergessenOffen) {
                 PasswortVergessenBildschirm(zurueck: sitzung.passwortSchliessen)
@@ -49,12 +61,9 @@ struct PasswortSetzenBildschirm: View {
                 ProgressView().tint(Farbe.muted).frame(maxWidth: .infinity, minHeight: 80)
             }
             .listRowBackground(Color.clear)
-        case let .fehler(text):
-            Section { AnmeldeHinweis(text: text) }
-            KnopfZeile {
-                BreiterKnopf(text: "Neuen Link anfordern") { vergessenOffen = true }
-                LeiserVerweis(text: "Zurück zur Anmeldung", aktion: sitzung.passwortSchliessen)
-            }
+        case .fehler:
+            // Steht als eigene Seite (body).
+            EmptyView()
         case let .bereit(konto):
             Section {
                 AnmeldeFeld(

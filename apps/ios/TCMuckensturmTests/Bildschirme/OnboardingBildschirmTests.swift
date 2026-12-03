@@ -109,6 +109,22 @@ final class OnboardingBildschirmTests: BildschirmTestfall {
         }
     }
 
+    /// Nach dem Mandat: "Dein Konto ist freigeschaltet." mit den freiwilligen Schritten (Entwurf OnbFrei).
+    func testFreigeschaltet() async throws {
+        let a = Attrappe()
+        let geladen = try await Onboardingdaten(client: a.client()).laden()
+        let zustand = try XCTUnwrap(geladen)
+        let schritte = OnboardingLogik.freiwillige(zustand)
+        XCTAssertEqual(schritte.map(\.key), [.einwilligungen, .tennis, .einstellungen])
+        XCTAssertEqual(OnboardingLogik.nochSchritte(3), "Noch drei kurze Schritte")
+        XCTAssertEqual(OnboardingLogik.nochSchritte(1), "Noch ein kurzer Schritt")
+        await pruefe("onboarding-freigeschaltet", erwartet: [
+            OnboardingLogik.freigeschaltetTitel, "Noch drei kurze Schritte", titel(.tennis), "LK und nuLiga-ID", "Weiter", "Überspringen",
+        ]) {
+            FreigeschaltetSeite(schritte: schritte, weiter: {}, oeffnen: { _ in }, ueberspringen: {})
+        }
+    }
+
     func testEinwilligungen() async throws {
         try await schritt("onboarding-einwilligungen", .einwilligungen, erwartet: ["Fotos und Veröffentlichung"], schemata: [.hell])
     }

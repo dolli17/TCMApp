@@ -33,6 +33,19 @@ final class AnmeldungBildschirmTests: BildschirmTestfall {
         }
     }
 
+    /// Nach "Link anfordern" die eigene Seite "Schau in dein Postfach" (Entwurf AnmeldenUnterwegs).
+    func testPasswortVergessenPostfach() async {
+        let a = Attrappe()
+        await pruefe("passwort-postfach", erwartet: ["Link anfordern"], danach: { b in
+            XCTAssertTrue(b.tippe("Link anfordern"))
+            let fehlt = await b.warteAuf([PasswortTexte.postfachTitel, "Zurück zur Anmeldung", "Noch einmal"])
+            XCTAssertEqual(fehlt, [])
+        }) {
+            NavigationStack { PasswortVergessenBildschirm(email: "noah.brandt@example.com") {} }.environment(a.sitzung(.keine))
+        }
+        XCTAssertEqual(a.anfragen.last?.pfad, "/auth/v1/recover")
+    }
+
     func testPasswortSetzenBereit() async {
         let a = Attrappe()
         await pruefe("passwort-setzen", erwartet: [PasswortTexte.setzenTitel, "mitglied@tcm.local"]) {
@@ -43,7 +56,9 @@ final class AnmeldungBildschirmTests: BildschirmTestfall {
     func testPasswortSetzenFehlerUndLaden() async {
         let a = Attrappe()
         let text = PasswortAblauf.einloeseFehlerText(nil, zeitUeberschritten: true)
-        await pruefe("passwort-setzen-fehler", schemata: [.hell], erwartet: [PasswortTexte.setzenTitel, text]) {
+        // Eigene Seite wie im Entwurf "Link abgelaufen".
+        XCTAssertEqual(PasswortTexte.fehlerTitel(PasswortTexte.abgelaufen), "Link abgelaufen")
+        await pruefe("passwort-setzen-fehler", erwartet: [PasswortTexte.fehlerTitel(text), text, "Neuen Link anfordern", "Zur Anmeldung"]) {
             PasswortSetzenBildschirm(zustand: .fehler(text)).environment(a.sitzung(.keine))
         }
         await pruefe("passwort-setzen-laedt", schemata: [.dunkel], erwartet: [PasswortTexte.setzenTitel], nicht: [text]) {

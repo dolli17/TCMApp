@@ -274,3 +274,152 @@ struct AnmeldeFusszeile: View {
         .frame(maxWidth: .infinity, minHeight: 44)
     }
 }
+
+// MARK: - Seite mit Bild in der Mitte
+
+/**
+ * Wie im Entwurf ("Schau in dein Postfach", "Link abgelaufen", "Kein Zugang
+ * mehr", "Dein Konto ist freigeschaltet"): oben optional rund zurueck, in der
+ * Mitte ein Bild im Kreis, Titel und Satz, unten fest die Aktionen.
+ */
+struct MittelSeite<Bild: View, Mitte: View, Unten: View>: View {
+    let titel: String
+    let text: Text
+    var zurueck: (() -> Void)?
+    @ViewBuilder let bild: Bild
+    /// Unter dem Satz, etwa eine Liste (freigeschaltet).
+    @ViewBuilder var mitte: Mitte
+    @ViewBuilder let unten: Unten
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if let zurueck {
+                HStack {
+                    RunderKnopf(symbol: "chevron.left", label: "Zurück", groesse: 40, aktion: zurueck)
+                    Spacer()
+                }
+                .padding(.horizontal, 16)
+                .padding(.top, 8)
+            }
+            ScrollView {
+                VStack(spacing: 12) {
+                    bild.padding(.bottom, 16).accessibilityHidden(true)
+                    Text(titel)
+                        .font(.system(size: 28, weight: .heavy))
+                        .tracking(-0.4)
+                        .foregroundStyle(Farbe.ink)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityAddTraits(.isHeader)
+                    text
+                        .font(.system(size: 16))
+                        .foregroundStyle(Farbe.ink2)
+                        .multilineTextAlignment(.center)
+                        .lineSpacing(3)
+                        .fixedSize(horizontal: false, vertical: true)
+                    mitte
+                }
+                .padding(.horizontal, 24)
+                .frame(maxWidth: .infinity)
+                .containerRelativeFrame(.vertical, alignment: .center) { h, _ in h }
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            VStack(spacing: 10) { unten }
+                .padding(.horizontal, 20)
+                .padding(.bottom, 12)
+        }
+        .frame(maxWidth: 520)
+        .frame(maxWidth: .infinity)
+        .background(Farbe.bg.ignoresSafeArea())
+    }
+}
+
+extension MittelSeite where Mitte == EmptyView {
+    init(titel: String, text: Text, zurueck: (() -> Void)? = nil, @ViewBuilder bild: () -> Bild, @ViewBuilder unten: () -> Unten) {
+        self.init(titel: titel, text: text, zurueck: zurueck, bild: bild, mitte: { EmptyView() }, unten: unten)
+    }
+}
+
+/// Die Bilder der Mittelseiten aus Kreisen und SF Symbols, nachgezeichnet nach dem Entwurf.
+enum MittelBild {
+    /// Brief im hellblauen Kreis, links ein Papierflieger, rechts ein Tennisball.
+    static var postfach: some View {
+        ZStack {
+            Circle().fill(Farbe.blueSoft).frame(width: 144, height: 144)
+            Image(systemName: "envelope")
+                .font(.system(size: 76, weight: .light))
+                .foregroundStyle(Farbe.blue)
+            Image(systemName: "paperplane")
+                .font(.system(size: 34, weight: .regular))
+                .foregroundStyle(Farbe.blueInk)
+                .offset(x: -58, y: -52)
+            ball.offset(x: 62, y: -48)
+        }
+        .frame(width: 200, height: 160)
+    }
+
+    /// Grauer Brief im rosa Kreis, rechts oben eine rote Uhr.
+    static var abgelaufen: some View {
+        ZStack {
+            Circle().fill(Farbe.red.opacity(0.1)).frame(width: 144, height: 144)
+            Image(systemName: "envelope")
+                .font(.system(size: 76, weight: .ultraLight))
+                .foregroundStyle(Farbe.line2)
+            Image(systemName: "clock")
+                .font(.system(size: 30, weight: .medium))
+                .foregroundStyle(Farbe.red)
+                .background(Circle().fill(Farbe.bg).frame(width: 44, height: 44))
+                .offset(x: 50, y: -42)
+        }
+        .frame(width: 200, height: 160)
+    }
+
+    /// Person im grauen Kreis, unten rechts ein rotes X.
+    static var keinZugang: some View {
+        ZStack {
+            Circle().fill(Farbe.chip).frame(width: 144, height: 144)
+            Image(systemName: "person")
+                .font(.system(size: 70, weight: .ultraLight))
+                .foregroundStyle(Farbe.line2)
+            Image(systemName: "xmark")
+                .font(.system(size: 18, weight: .bold))
+                .foregroundStyle(.white)
+                .frame(width: 44, height: 44)
+                .background(Farbe.red, in: Circle())
+                .offset(x: 46, y: 40)
+        }
+        .frame(width: 200, height: 160)
+    }
+
+    /// Blauer Haken im hellblauen Kreis, rundherum Konfetti und ein Tennisball.
+    static var freigeschaltet: some View {
+        ZStack {
+            Circle().fill(Farbe.blueSoft).frame(width: 140, height: 140)
+            Image(systemName: "checkmark")
+                .font(.system(size: 40, weight: .bold))
+                .foregroundStyle(.white)
+                .frame(width: 92, height: 92)
+                .background(Farbe.blue, in: Circle())
+            ball.offset(x: 74, y: -56)
+            konfetti("plus", Farbe.blue).offset(x: -94, y: -8)
+            konfetti("plus", Farbe.gold).offset(x: 96, y: -12)
+            Circle().fill(Farbe.blueInk).frame(width: 9, height: 9).offset(x: -74, y: 36)
+            Circle().fill(Farbe.blueInk).frame(width: 7, height: 7).offset(x: 40, y: -82)
+            RoundedRectangle(cornerRadius: 2).fill(Farbe.gold).frame(width: 9, height: 9).rotationEffect(.degrees(20)).offset(x: -76, y: -60)
+            RoundedRectangle(cornerRadius: 2).fill(Farbe.blue).frame(width: 9, height: 9).rotationEffect(.degrees(20)).offset(x: 84, y: 30)
+        }
+        .frame(width: 220, height: 170)
+    }
+
+    private static var ball: some View {
+        Image(systemName: "tennisball")
+            .font(.system(size: 18, weight: .semibold))
+            .foregroundStyle(Farbe.onGold)
+            .frame(width: 34, height: 34)
+            .background(Farbe.gold, in: Circle())
+    }
+
+    private static func konfetti(_ symbol: String, _ farbe: Color) -> some View {
+        Image(systemName: symbol).font(.system(size: 16, weight: .bold)).foregroundStyle(farbe)
+    }
+}

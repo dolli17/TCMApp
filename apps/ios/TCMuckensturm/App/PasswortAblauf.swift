@@ -14,6 +14,7 @@
  */
 
 import Foundation
+import SwiftUI
 
 enum PasswortTexte {
     static let vergessenTitel = "Passwort vergessen"
@@ -22,11 +23,22 @@ enum PasswortTexte {
     static let unterwegs = "Wenn es zu dieser Adresse ein Konto gibt, ist die E-Mail unterwegs."
     /// Die Mail landet bei manchen Anbietern im Spam (U31).
     static let spam = "Schau auch im Spam-Ordner nach."
+    /// Seite nach "Link anfordern" (Entwurf "Schau in dein Postfach")
+    static let postfachTitel = "Schau in dein Postfach"
+    static func postfachText(_ email: String) -> Text {
+        let a = email.trimmingCharacters(in: .whitespaces)
+        guard !a.isEmpty else { return Text("\(unterwegs) \(spam)") }
+        return Text("Wenn es zu ") + Text(a).bold().foregroundStyle(Farbe.ink) + Text(" ein Konto gibt, ist die E-Mail unterwegs. \(spam)")
+    }
     static let ohneRueckleitung = "Für diese Konfiguration ist keine Rückleitung eingerichtet (SITE_URL oder URL-Schema)."
 
     static let setzenTitel = "Passwort festlegen"
     static let setzenUnterzeile = "Mindestens acht Zeichen."
     static let abgelaufen = "Dieser Link ist abgelaufen oder wurde schon benutzt."
+    /// Titel der Fehlerseite: "Link abgelaufen", sonst allgemein.
+    static func fehlerTitel(_ text: String) -> String {
+        text == abgelaufen ? "Link abgelaufen" : "Link funktioniert nicht"
+    }
     static let ohneToken =
         "Dieser Link ist unvollständig. Öffne ihn bitte direkt aus der E-Mail oder fordere einen neuen an."
     static let keinNetz = "Keine Verbindung zum Server. Prüfe dein Internet und öffne den Link noch einmal."

@@ -31,6 +31,8 @@ struct OnboardingBildschirm: View {
     /// In dieser Sitzung freigeschaltet: die freiwilligen Schritte folgen noch,
     /// obwohl abgeschlossen_am schon gesetzt ist.
     @State private var freigeschaltet = false
+    /// Gleich nach dem Freischalten: die Seite "Dein Konto ist freigeschaltet." vor den freiwilligen Schritten.
+    @State private var feiern = false
     @State private var hinweis: Ergebnis?
 
     private var daten: Onboardingdaten { Onboardingdaten(client: sitzung.client) }
@@ -50,7 +52,19 @@ struct OnboardingBildschirm: View {
                     }
                 }
             case let .da(zustand):
-                assistent(zustand)
+                if feiern {
+                    FreigeschaltetSeite(
+                        schritte: OnboardingLogik.freiwillige(zustand),
+                        weiter: { feiern = false },
+                        oeffnen: { k in
+                            schritt = k
+                            feiern = false
+                        },
+                        ueberspringen: { sitzung.onboardingVerlassen() }
+                    )
+                } else {
+                    assistent(zustand)
+                }
             }
         }
         .task { await erstesLaden() }
@@ -167,7 +181,8 @@ struct OnboardingBildschirm: View {
                 return .erfolg("")
             }
             freigeschaltet = true
-            hinweis = .erfolg(OnboardingLogik.freigeschaltet)
+            // Wie im Entwurf eine eigene Seite, solange noch freiwillige Schritte folgen.
+            feiern = hier + 1 < liste.count
         }
 
         guard hier + 1 < liste.count else {
@@ -432,5 +447,56 @@ struct OnboardingSchalter: View {
         .padding(16)
         .background(Farbe.surf, in: RoundedRectangle(cornerRadius: Entwurf.karte, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: Entwurf.karte, style: .continuous).strokeBorder(Farbe.line, lineWidth: 1))
+    }
+}
+
+/// "Dein Konto ist freigeschaltet." mit den freiwilligen Schritten als Karten (Entwurf OnbFrei).
+struct FreigeschaltetSeite: View {
+    let schritte: [OnboardingLogik.Freiwillig]
+    let weiter: () -> Void
+    let oeffnen: (OnboardingSchrittKey) -> Void
+    let ueberspringen: () -> Void
+
+    var body: some View {
+        MittelSeite(titel: OnboardingLogik.freigeschaltetTitel, text: Text(OnboardingLogik.freigeschaltetText)) {
+            MittelBild.freigeschaltet
+        } mitte: {
+            VStack(alignment: .leading, spacing: 10) {
+                Text(OnboardingLogik.nochSchritte(schritte.count))
+                    .font(.system(size: 19, weight: .bold))
+                    .foregroundStyle(Farbe.ink)
+                    .accessibilityAddTraits(.isHeader)
+                    .padding(.top, 18)
+                ForEach(schritte, id: \.key) { f in
+                    Button { oeffnen(f.key) } label: {
+                        HStack(spacing: 14) {
+                            Image(systemName: f.symbol)
+                                .font(.system(size: 17, weight: .semibold))
+                                .foregroundStyle(Farbe.blueInk)
+                                .frame(width: 40, height: 40)
+                                .background(Farbe.blueSoft, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                .accessibilityHidden(true)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(f.titel).font(.system(size: 17, weight: .semibold)).foregroundStyle(Farbe.ink)
+                                Text(f.unterzeile).font(.system(size: 14)).foregroundStyle(Farbe.ink2)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            ZeilenPfeil()
+                        }
+                        .padding(14)
+                        .background(Farbe.surf, in: RoundedRectangle(cornerRadius: Entwurf.karte, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: Entwurf.karte, style: .continuous).strokeBorder(Farbe.line, lineWidth: 1))
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        } unten: {
+            BreiterKnopf(text: "Weiter", aktion: weiter)
+            LeiserVerweis(text: "Überspringen", aktion: ueberspringen)
+        }
+        .sensoryFeedback(.success, trigger: true)
     }
 }

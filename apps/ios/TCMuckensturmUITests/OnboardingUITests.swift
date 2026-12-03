@@ -62,10 +62,11 @@ final class OnboardingUITests: XCTestCase {
         foto("onboarding-sepa-\(suffix)")
         weiter("Mandat erteilen")
 
-        // Freigeschaltet: die freiwilligen Schritte folgen.
-        warte(auf: "Einwilligungen")
-        XCTAssertTrue(app.staticTexts["Dein Konto ist freigeschaltet. Die nächsten Schritte sind freiwillig."].exists)
+        // Freigeschaltet: eine eigene Seite, dann folgen die freiwilligen Schritte.
+        warte(auf: "Dein Konto ist freigeschaltet.")
         foto("onboarding-freigeschaltet-\(suffix)")
+        weiter("Weiter")
+        warte(auf: "Einwilligungen")
         weiter("Überspringen")
         warte(auf: "Tennis")
         weiter("Überspringen")
