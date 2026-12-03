@@ -97,6 +97,10 @@ jobs:
       - name: End-to-End (Build, Server auf Port 3000, Playwright)
         run: bash scripts/e2e.sh --project=chromium
 
+      - name: Wackelnde Tests melden
+        if: always()
+        run: node scripts/e2e-flaky.mjs apps/web/playwright-report/ergebnis.json
+
       - name: Server-Log
         if: failure()
         run: tail -200 tmp/e2e/web.log tmp/e2e/build.log || true

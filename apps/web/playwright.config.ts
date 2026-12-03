@@ -76,10 +76,17 @@ export default defineConfig({
   globalTeardown: "./e2e/aufraeumen.ts",
   fullyParallel: false, // die Tests buchen echte Plaetze und wuerden sich sonst behindern
   workers: 1,
-  retries: 0,
+  // In der CI bekommt ein gescheiterter Test einen zweiten Versuch. Besteht er
+  // dann, ist der Lauf grün, der Test aber "flaky": scripts/e2e-flaky.mjs
+  // meldet ihn als Warnung, damit wackelnde Tests sichtbar bleiben (TCM-47).
+  // Ein echter Fehler scheitert zweimal und bleibt rot. Lokal kein Wiederholen.
+  retries: process.env.CI ? 1 : 0,
   timeout: 45_000,
-  // In der CI zusätzlich der HTML-Bericht, den der e2e-Job als Artefakt hochlädt.
-  reporter: process.env.CI ? [["list"], ["html", { open: "never" }]] : [["list"]],
+  // In der CI zusätzlich der HTML-Bericht, den der e2e-Job als Artefakt hochlädt,
+  // und das Ergebnis als JSON für die Meldung wackelnder Tests.
+  reporter: process.env.CI
+    ? [["list"], ["html", { open: "never" }], ["json", { outputFile: "playwright-report/ergebnis.json" }]]
+    : [["list"]],
   use: {
     baseURL: process.env.E2E_BASE_URL ?? "http://localhost:3000",
     locale: "de-DE",
