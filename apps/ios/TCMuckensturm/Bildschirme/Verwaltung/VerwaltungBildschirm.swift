@@ -311,11 +311,15 @@ struct VerwaltungZeile: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            // Der Stand als Pille wie im Entwurf: frei gruen, Serie blau, gesperrt rot, sonst grau.
             if let hinweis {
                 Text(hinweis)
-                    .font(.subheadline)
+                    .font(.footnote.weight(.semibold))
                     .foregroundStyle(farbe)
-                    .multilineTextAlignment(.trailing)
+                    .lineLimit(1)
+                    .padding(.horizontal, 10)
+                    .frame(minHeight: 26)
+                    .background(grund, in: Capsule())
             }
             if pfeil { ZeilenPfeil() }
         }
@@ -331,8 +335,8 @@ struct VerwaltungZeile: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
                 .foregroundStyle(.white)
-                .frame(width: 29, height: 29)
-                .background(gesperrt ? Farbe.red : aktiv ? Farbe.blue : Farbe.muted, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                .frame(width: 36, height: 36)
+                .background(gesperrt ? Farbe.red : aktiv ? Farbe.blue : Farbe.muted, in: Circle())
                 .dynamicTypeSize(...DynamicTypeSize.xLarge)
                 .accessibilityHidden(true)
         case let .tag(kurz):
@@ -348,12 +352,20 @@ struct VerwaltungZeile: View {
 
     private var farbe: Color {
         switch ton {
-        case .leise: Farbe.muted
+        case .leise: Farbe.ink2
         case .rot: Farbe.redInk
         // "gold" im Kern meint einen Stand, kein "deins": blau.
         case .gold: Farbe.blueInk
-        // "frei" ist der Normalfall und bleibt grau.
-        case .gruen: Farbe.muted
+        case .gruen: Farbe.greenInk
+        }
+    }
+
+    private var grund: Color {
+        switch ton {
+        case .leise: Farbe.surf3.opacity(0.6)
+        case .rot: Farbe.red.opacity(0.12)
+        case .gold: Farbe.blueSoft
+        case .gruen: Farbe.green.opacity(0.14)
         }
     }
 }
