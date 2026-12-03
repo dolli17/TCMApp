@@ -83,6 +83,11 @@ export function AbrechnenBlatt({
   }
 
   const quelle = quellen.find((q) => q.key === schritt);
+  // Ist die gewählte Quelle inzwischen weg (etwa gleichzeitig abgerechnet), zurück zu Schritt 1
+  // statt eines leeren Blatts.
+  useEffect(() => {
+    if (schritt !== null && schritt !== "auswahl" && schritt !== "hand" && !quelle) setSchritt("auswahl");
+  }, [schritt, quelle]);
 
   return (
     <>

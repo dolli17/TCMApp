@@ -72,7 +72,6 @@ export function FinanzenGeldweg({
             <ul className="geldweg-karten" aria-label="Bereit zum Einzug">
               {bereit.map((g) => (
                 <li key={g.key} className={`karte geldweg-posten${g.ruecklaeufer ? " ruecklaeufer" : ""}`}>
-                  {g.ruecklaeufer && <span className="marke-klein rot">Rückläufer</span>}
                   <b>{g.titel}</b>
                   <small className="tnum">{g.umfang}</small>
                   {g.ruecklaeufer && <small>Mit den Mitgliedern klären, dann neu einziehen.</small>}
