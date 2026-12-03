@@ -51,6 +51,10 @@ final class HomeLogikTests: XCTestCase {
         // Kurz vor Mitternacht UTC ist in Berlin schon der naechste Tag
         XCTAssertEqual(HomeLogik.datumKachel(startsAt: "2026-11-30T23:30:00Z").tag, "01")
         XCTAssertEqual(HomeLogik.uhrzeit(t), "17:00")
+        // Termin 15:00-16:00 UTC: vorher und nachher nil, zur Haelfte 0,5
+        XCTAssertNil(HomeLogik.fortschritt(t, jetzt: Zeit.datum("2026-09-28T14:59:00Z")!))
+        XCTAssertEqual(HomeLogik.fortschritt(t, jetzt: Zeit.datum("2026-09-28T15:30:00Z")!)!, 0.5, accuracy: 0.001)
+        XCTAssertNil(HomeLogik.fortschritt(t, jetzt: Zeit.datum("2026-09-28T16:00:00Z")!))
     }
 
     func testJetztFrei() throws {

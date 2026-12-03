@@ -205,7 +205,19 @@ private struct AlsNaechstes: View {
                     .background(Farbe.surf, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                     VStack(alignment: .leading, spacing: 2) {
                         if let wann = kicker.wann {
-                            Text(wann).font(.subheadline.weight(.semibold)).foregroundStyle(Farbe.blueInk)
+                            // Laeuft der Termin, ist der Hinweis gruen mit Punkt.
+                            let laeuft = HomeLogik.fortschritt(t, jetzt: jetzt) != nil
+                            HStack(spacing: 6) {
+                                if laeuft {
+                                    Circle().fill(Farbe.green).frame(width: 8, height: 8)
+                                        .padding(3)
+                                        .background(Farbe.green.opacity(0.2), in: Circle())
+                                        .accessibilityHidden(true)
+                                }
+                                Text(wann)
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(laeuft ? Farbe.greenInk : Farbe.blueInk)
+                            }
                         }
                         Text(HomeLogik.zeitSpanne(t))
                             .font(.title2.weight(.heavy))
@@ -217,6 +229,20 @@ private struct AlsNaechstes: View {
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     ZeilenPfeil()
+                }
+                // Laeuft der Termin, zeigt ein gruener Balken, wie weit er ist (jede Minute neu).
+                if HomeLogik.fortschritt(t, jetzt: jetzt) != nil {
+                    TimelineView(.periodic(from: .now, by: 60)) { kontext in
+                        let anteil = HomeLogik.fortschritt(t, jetzt: kontext.date) ?? 1
+                        GeometryReader { g in
+                            ZStack(alignment: .leading) {
+                                Capsule().fill(Farbe.surf)
+                                Capsule().fill(Farbe.green).frame(width: g.size.width * anteil)
+                            }
+                        }
+                        .frame(height: 6)
+                        .accessibilityHidden(true)
+                    }
                 }
                 // Unten: wer mitspielt, und gelb, wenn man selbst gebucht hat.
                 if !mit.isEmpty || t.binBucher == true {

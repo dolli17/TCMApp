@@ -185,6 +185,13 @@ enum HomeLogik {
         !alleGesehen && (liste ?? []).contains { $0.readAt == nil }
     }
 
+    /// Wie weit ein laufender Termin ist, 0 bis 1; nil, wenn er nicht gerade laeuft.
+    static func fortschritt(_ t: some Zeitraum, jetzt: Date) -> Double? {
+        guard let beginn = Zeit.datum(t.startsAt), let ende = Zeit.datum(t.endsAt),
+              ende > beginn, beginn <= jetzt, jetzt < ende else { return nil }
+        return jetzt.timeIntervalSince(beginn) / ende.timeIntervalSince(beginn)
+    }
+
     /// Die Datumskachel der Terminkarte: ("NOV", "18") in Berliner Zeit.
     static func datumKachel(startsAt: String) -> (monat: String, tag: String) {
         guard let d = Zeit.datum(startsAt) else { return ("", "") }
