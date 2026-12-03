@@ -651,6 +651,7 @@ private struct BuchenInhalt: View {
                         Text(kicker).font(.body).foregroundStyle(Farbe.ink2)
                     }
                     .padding(.leading, 2)
+                    .padding(.top, 10)
                     .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 4, trailing: 4))
                     .listRowBackground(Color.clear)
                 }

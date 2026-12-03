@@ -272,7 +272,11 @@ private struct Kopf: View {
 
     var body: some View {
         let abgesagt = e.status == "cancelled"
-        VStack(alignment: .leading, spacing: 6) {
+        let k = Veranstaltungen.eventDatumKachel(e.startsAt)
+        // Wie im Entwurf: mittig, oben die Datumskachel.
+        VStack(alignment: .center, spacing: 8) {
+            DatumKachel(oben: k.monat.uppercased(), tag: k.tag, groesse: 72, grund: abgesagt ? Farbe.chip : Farbe.blueSoft, leise: abgesagt)
+                .padding(.bottom, 4)
             HStack(spacing: 6) {
                 Text(Veranstaltungen.kindLabel[e.kind ?? ""] ?? "Veranstaltung")
                     .font(.subheadline.weight(.semibold))
@@ -284,16 +288,18 @@ private struct Kopf: View {
                 }
             }
             Text(e.title ?? "")
-                .font(.largeTitle.weight(.bold))
+                .font(.largeTitle.weight(.heavy))
                 .foregroundStyle(Farbe.ink)
                 .strikethrough(abgesagt)
+                .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
             Text(Veranstaltungen.eventZeitText(startsAt: e.startsAt, endsAt: e.endsAt))
                 .font(.title3)
                 .foregroundStyle(Farbe.ink2)
+                .multilineTextAlignment(.center)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, alignment: .center)
     }
 }
 
@@ -319,8 +325,8 @@ private struct AktionsKachelInhalt: View {
             Text(titel).font(.footnote.weight(.semibold))
         }
         .foregroundStyle(Farbe.blueInk)
-        .frame(maxWidth: .infinity, minHeight: 64)
-        .background(Farbe.surf, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .frame(maxWidth: .infinity, minHeight: 68)
+        .background(Farbe.blueSoft, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         .contentShape(Rectangle())
     }
 }

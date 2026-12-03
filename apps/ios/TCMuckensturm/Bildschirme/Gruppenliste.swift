@@ -60,9 +60,10 @@ struct DatumKachel: View {
     var leise = false
 
     var body: some View {
+        let gross = groesse >= 64
         VStack(spacing: 0) {
-            Text(oben).font(.caption2.weight(.bold)).foregroundStyle(leise ? Farbe.muted : Farbe.blueInk)
-            Text(tag).font(.title3.weight(.heavy)).monospacedDigit().foregroundStyle(leise ? Farbe.muted : Farbe.ink)
+            Text(oben).font((gross ? Font.footnote : .caption2).weight(.bold)).foregroundStyle(leise ? Farbe.muted : Farbe.blueInk)
+            Text(tag).font((gross ? Font.largeTitle : .title3).weight(.heavy)).monospacedDigit().foregroundStyle(leise ? Farbe.muted : Farbe.ink)
         }
         .frame(width: groesse, height: groesse + 2)
         .background(grund, in: RoundedRectangle(cornerRadius: 12, style: .continuous))

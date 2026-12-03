@@ -79,9 +79,11 @@ struct GetraenkeAnsicht: View {
                     } label: {
                         Monatszeile(buchungen: buchungen, jetzt: jetzt)
                     }
-                    .gruppenZeile()
-                } header: {
-                    GruppenKopf(titel: "Dein Monat")
+                    // Wie im Entwurf: der Monat als blaue Karte mit weisser Schrift.
+                    .listRowBackground(
+                        LinearGradient(colors: [Farbe.brand, Farbe.blue], startPoint: .leading, endPoint: .trailing)
+                    )
+                    .foregroundStyle(.white)
                 } footer: {
                     Text("Wird mit der Monatsabrechnung eingezogen.").foregroundStyle(Farbe.muted)
                 }
@@ -303,18 +305,22 @@ private struct Monatszeile: View {
         let summe = Geld.formatCents(Startseite.sumOpenDrinks(buchungen))
         let aktive = buchungen.filter { $0.voidedAt == nil }.count
         HStack(spacing: 12) {
-            IconKachel(symbol: "cup.and.saucer.fill")
-            VStack(alignment: .leading, spacing: 2) {
-                Text(VereinLogik.monatKicker(jetzt)).foregroundStyle(Farbe.ink)
-                Text(aktive == 1 ? "1 Entnahme" : "\(aktive) Entnahmen").font(.subheadline).foregroundStyle(Farbe.muted)
+            VStack(alignment: .leading, spacing: 3) {
+                Text("Dein Monat")
+                    .font(.caption.weight(.bold))
+                    .tracking(0.6)
+                    .textCase(.uppercase)
+                    .foregroundStyle(Farbe.onBrand.opacity(0.85))
+                Text(VereinLogik.monatKicker(jetzt)).font(.headline).foregroundStyle(Farbe.onBrand)
+                Text(aktive == 1 ? "1 Entnahme" : "\(aktive) Entnahmen").font(.subheadline).foregroundStyle(Farbe.onBrand.opacity(0.85))
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             Text(summe)
-                .font(.title2.weight(.bold))
+                .font(.title.weight(.heavy))
                 .monospacedDigit()
-                .foregroundStyle(Farbe.ink)
+                .foregroundStyle(Farbe.onBrand)
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, 10)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Summe diesen Monat: \(summe), \(VereinLogik.entnahmenText(aktive))")
     }
@@ -386,26 +392,43 @@ private struct Korbleiste: View {
     let aktion: () -> Void
 
     var body: some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(VereinLogik.korbZeile(stueck: stueck, betrag: betrag))
+        // Die eine Hauptaktion des Screens als blaue Leiste: Anzahl, "Jetzt eintragen", Summe, Pfeil.
+        Button(action: aktion) {
+            HStack(spacing: 12) {
+                Text("\(stueck)")
                     .font(.headline)
                     .monospacedDigit()
-                    .foregroundStyle(Farbe.ink)
-                Text("Noch nicht eingetragen").font(.footnote).foregroundStyle(Farbe.muted)
+                    .frame(minWidth: 32, minHeight: 32)
+                    .background(Farbe.onBrand.opacity(0.2), in: Circle())
+                Text(laeuft ? "Wird eingetragen …" : "Jetzt eintragen")
+                    .font(.headline)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Text(Geld.formatCents(betrag))
+                    .font(.headline)
+                    .monospacedDigit()
+                if laeuft {
+                    ProgressView().tint(Farbe.onBrand).frame(width: 40, height: 40)
+                } else {
+                    Image(systemName: "arrow.right")
+                        .font(.headline)
+                        .foregroundStyle(Farbe.blue)
+                        .frame(width: 40, height: 40)
+                        .background(Farbe.onBrand, in: Circle())
+                        .accessibilityHidden(true)
+                }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .accessibilityElement(children: .combine)
-            // Die eine Hauptaktion des Screens
-            Knopf(laeuft ? "Wird eingetragen …" : "Eintragen", stufe: .haupt, gesperrt: laeuft, aktion: aktion)
+            .foregroundStyle(Farbe.onBrand)
+            .padding(.leading, 12)
+            .padding(.trailing, 8)
+            .padding(.vertical, 8)
+            .frame(minHeight: 60)
+            .background(Farbe.blue, in: Capsule())
+            .shadow(color: Farbe.blue.opacity(0.3), radius: 12, y: 6)
+            .contentShape(Capsule())
         }
-        .padding(.leading, 22)
-        .padding(.trailing, 8)
-        .padding(.vertical, 8)
-        .frame(minHeight: 68)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 34))
-        .overlay(RoundedRectangle(cornerRadius: 34).strokeBorder(Farbe.line2, lineWidth: 0.5))
-        .shadow(color: .black.opacity(0.14), radius: 12, y: 8)
+        .buttonStyle(.plain)
+        .disabled(laeuft)
+        .accessibilityLabel("\(VereinLogik.korbZeile(stueck: stueck, betrag: betrag)), noch nicht eingetragen. Eintragen")
         .transition(.move(edge: .bottom).combined(with: .opacity))
     }
 }

@@ -63,32 +63,15 @@ struct EventZeile: View {
     }
 }
 
-/// Das Datum wie das Kalender-Symbol: oben der Monat auf Blau, darunter gross der Tag.
+/// Das Datum als Kachel wie im Entwurf: oben klein der Monat, darunter gross der Tag, auf Hellblau.
 struct DatumsKachel: View {
     let startsAt: String
     var leise = false
 
     var body: some View {
         let k = Veranstaltungen.eventDatumKachel(startsAt)
-        VStack(spacing: 0) {
-            Text(k.monat)
-                .font(.caption2.weight(.bold))
-                .textCase(.uppercase)
-                .foregroundStyle(.white)
-                .frame(maxWidth: .infinity, minHeight: 16)
-                .background(leise ? Farbe.muted : Farbe.blue)
-            Text(k.tag)
-                .font(.title3.weight(.semibold))
-                .monospacedDigit()
-                .foregroundStyle(leise ? Farbe.muted : Farbe.ink)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
-        .dynamicTypeSize(...DynamicTypeSize.xLarge)
-        .frame(width: 46, height: 50)
-        .background(Farbe.surf)
-        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Farbe.line2, lineWidth: 1))
-        .accessibilityHidden(true)
+        DatumKachel(oben: k.monat.uppercased(), tag: k.tag, grund: leise ? Farbe.chip : Farbe.blueSoft, leise: leise)
+            .dynamicTypeSize(...DynamicTypeSize.xLarge)
     }
 }
 
