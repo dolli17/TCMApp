@@ -42,36 +42,35 @@ struct SpieleBildschirm: View {
 
     var body: some View {
         NavigationStack {
-            List {
-                Section {
-                    PlaetzeKopf()
-                }
-                .listRowInsets(EdgeInsets())
-                .listRowBackground(Color.clear)
-                if laedt && inhalt == nil {
-                    Section {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    PlaetzeKopf().padding(.bottom, 26)
+                    if laedt && inhalt == nil {
                         ProgressView().tint(Farbe.muted).frame(maxWidth: .infinity).padding(.vertical, 24)
-                    }
-                    .listRowBackground(Color.clear)
-                } else if let d = inhalt {
+                    } else if let d = inhalt {
                         let erneut = Erneut(laeuft: aktualisiert) { Task { await laden(.nachladen) } }
                         let eigene = SpieleLogik.eigene(d.meine.wert ?? [])
                         ForEach(SpieleLogik.abschnitte(offeneZuerst: zustand.offeneZuerst), id: \.self) { a in
                             switch a {
                             case .meine:
                                 DeineTermine(termine: d.meine, jetzt: jetzt, erneut: erneut) { oeffneKarte($0) }
+                                    .padding(.bottom, 28)
                             case .offen:
                                 OffeneSpieleListe(offen: d.offen, eigene: eigene, jetzt: jetzt, laeuft: laeuft, erneut: erneut) { o in
                                     Task { await ausfuehren { await daten.spieleMit(o.bookingId) } }
                                 }
+                                .padding(.bottom, 28)
                             }
                         }
-                } else {
-                    Section { Text("Die Spiele konnten nicht geladen werden.").foregroundStyle(Farbe.muted).gruppenZeile() }
+                    } else {
+                        GrauFlaeche {
+                            Text("Die Spiele konnten nicht geladen werden.").foregroundStyle(Farbe.ink2).frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    }
                 }
+                .padding(.horizontal, Entwurf.rand)
+                .padding(.bottom, 20)
             }
-            .gruppenListe()
-            .listSectionSpacing(20)
             .refreshable { await laden(.nachladen) }
             .plaetzeTitel()
             .safeAreaInset(edge: .bottom) {
@@ -183,52 +182,27 @@ private struct DeineTermine: View {
 
     var body: some View {
         let liste = SpieleLogik.termine(termine.wert ?? [], jetzt: jetzt)
-        Section {
+        VStack(alignment: .leading, spacing: 12) {
+            AbschnittKopf(titel: "Deine Termine", zusatz: liste.isEmpty ? nil : SpieleLogik.terminZaehler(liste.count), zusatzRechts: true)
             if let f = termine.fehler {
-                FehlerZeile(text: f, erneut: erneut).gruppenZeile()
+                FehlerZeile(text: f, erneut: erneut)
             }
             if termine.wert != nil && liste.isEmpty {
-                LeerZeile(
-                    text: "Für dich steht gerade nichts an.",
+                LeerKarte(
+                    symbol: "calendar",
+                    titel: "Für dich steht gerade nichts an.",
+                    text: "Such dir einen freien Platz und buch dein nächstes Spiel.",
                     knopf: "Freie Plätze ansehen"
                 ) { zustand.wechsle(zu: .belegung) }
             }
             ForEach(liste) { b in
                 TerminZeile(b: b, jetzt: jetzt) { oeffnen(b) }
             }
-        } header: {
-            GruppenKopf(titel: "Deine Termine", zusatz: liste.isEmpty ? nil : SpieleLogik.terminZaehler(liste.count))
-        } footer: {
-            if !liste.isEmpty {
-                Text("Tippe auf ein Spiel für Mitspieler, Bearbeiten oder Stornieren.")
-                    .foregroundStyle(Farbe.muted)
-            }
         }
     }
 }
 
-/// Leerer Abschnitt: ein Satz und ein Weg weiter.
-private struct LeerZeile: View {
-    let text: String
-    let knopf: String
-    let aktion: () -> Void
-
-    var body: some View {
-        Text(text).foregroundStyle(Farbe.muted).gruppenZeile()
-        Button(action: aktion) {
-            HStack {
-                Text(knopf).foregroundStyle(Farbe.blueInk)
-                Spacer()
-                ZeilenPfeil()
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .gruppenZeile()
-    }
-}
-
-/// Ein eigener Termin als Zeile: gross die Uhrzeit, rechts der gelbe Marker ("deins"); ein Tippen oeffnet die Karte.
+/// Ein eigener Termin als Karte wie im Entwurf: Datumskachel, gross die Zeit, gelb der Marker, darunter die Spieler als Kreise.
 private struct TerminZeile: View {
     let b: MeineBuchung
     let jetzt: Date
@@ -237,13 +211,15 @@ private struct TerminZeile: View {
     var body: some View {
         let laeuftSchon = SpieleLogik.aktion(b, jetzt: jetzt) == nil
         let kachel = DatumKachel.wochentag(b.startsAt)
+        let mit = (b.players ?? []).compactMap { Platzplan.nichtLeer($0) }.filter { $0 != b.ownerName || b.binBucher != true }
+            .reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
         Button(action: oeffnen) {
-            HStack(spacing: 14) {
-                DatumKachel(oben: kachel.oben, tag: kachel.tag, grund: Farbe.bg)
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(alignment: .firstTextBaseline, spacing: 10) {
+            HStack(alignment: .top, spacing: 14) {
+                DatumKachel(oben: kachel.oben, tag: kachel.tag, groesse: 52, grund: Farbe.blueSoft)
+                VStack(alignment: .leading, spacing: 5) {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Text(HomeLogik.zeitSpanne(b))
-                            .font(.title3.weight(.bold))
+                            .font(.system(size: 20, weight: .bold))
                             .monospacedDigit()
                             .foregroundStyle(Farbe.ink)
                             .lineLimit(1)
@@ -256,21 +232,27 @@ private struct TerminZeile: View {
                             DeinMarker(b.binBucher == true ? "Dein Spiel" : "Du bist dabei")
                         }
                     }
-                    Text(Startseite.dayLabel(startsAt: b.startsAt, now: jetzt))
-                        .font(.subheadline.weight(.semibold))
+                    Text("\(Startseite.dayLabel(startsAt: b.startsAt, now: jetzt)) · \(SpieleLogik.terminTitel(b))")
+                        .font(.system(size: 15))
                         .foregroundStyle(Farbe.ink2)
-                    Text("\(SpieleLogik.terminTitel(b)) · \(SpieleLogik.terminZeile(b))")
-                        .font(.subheadline)
-                        .foregroundStyle(Farbe.muted)
-                        .fixedSize(horizontal: false, vertical: true)
+                    HStack(spacing: 6) {
+                        NamensKreis(art: .du, groesse: 28)
+                        ForEach(mit.prefix(3), id: \.self) { NamensKreis(text: SpieleLogik.initialen($0), groesse: 28) }
+                        Text(b.binBucher == true ? (mit.isEmpty ? "nur du" : "mit \(SpieleLogik.aufzaehlung(mit))") : "gebucht von \(b.ownerName ?? "")")
+                            .font(.system(size: 15))
+                            .foregroundStyle(Farbe.ink2)
+                            .lineLimit(1)
+                            .padding(.leading, 2)
+                    }
+                    .padding(.top, 2)
                 }
-                ZeilenPfeil()
             }
-            .padding(.vertical, 6)
+            .padding(14)
+            .background(Farbe.surf, in: RoundedRectangle(cornerRadius: Entwurf.karte, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: Entwurf.karte, style: .continuous).strokeBorder(Farbe.line, lineWidth: 1))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .gruppenZeile()
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(SpieleLogik.terminLabel(b, jetzt: jetzt))
         .accessibilityHint("Öffnet das Spiel")
@@ -290,30 +272,27 @@ private struct OffeneSpieleListe: View {
     let mitspielen: (OffenesSpiel) -> Void
 
     var body: some View {
-        Section {
+        VStack(alignment: .leading, spacing: 12) {
+            AbschnittKopf(titel: "Offene Spiele", zusatz: "Mitspieler gesucht", zusatzRechts: true)
             if let f = offen.fehler {
-                FehlerZeile(text: f, erneut: erneut).gruppenZeile()
+                FehlerZeile(text: f, erneut: erneut)
             }
             if let liste = offen.wert, liste.isEmpty {
-                LeerZeile(
-                    text: "Gerade sucht niemand Mitspieler. Wenn du selbst buchst, schalte „Mitspieler gesucht“ ein – dann steht dein Spiel hier.",
+                LeerKarte(
+                    symbol: "person.2",
+                    titel: "Gerade sucht niemand Mitspieler.",
+                    text: "Wenn du selbst buchst, schalte „Mitspieler gesucht“ ein – dann steht dein Spiel hier.",
                     knopf: "Platz buchen"
                 ) { zustand.wechsle(zu: .belegung) }
             }
             ForEach(offen.wert ?? []) { o in
                 OffeneSpielZeile(o: o, eigene: eigene, jetzt: jetzt, laeuft: laeuft) { mitspielen(o) }
             }
-        } header: {
-            GruppenKopf(titel: "Offene Spiele", zusatz: "Mitspieler gesucht")
-        } footer: {
-            if !(offen.wert ?? []).isEmpty {
-                Text("Hier fehlt noch jemand. Ein Tipp genügt.").foregroundStyle(Farbe.muted)
-            }
         }
     }
 }
 
-/// Ein offenes Spiel wie auf der Startseite: wann, Spielform und Platz, wer dabei ist; rechts "Mitspielen" oder "Du bist dabei".
+/// Ein offenes Spiel als Karte: wann, Platz und Spielform, die Spieler als Kreise mit freien Plaetzen, unten "Mitspielen".
 private struct OffeneSpielZeile: View {
     let o: OffenesSpiel
     let eigene: Set<String>
@@ -324,52 +303,63 @@ private struct OffeneSpielZeile: View {
     var body: some View {
         let text = SpieleLogik.offenesSpielText(o, eigene: eigene)
         let wann = HomeLogik.offenesSpielWann(o, jetzt: jetzt)
-        HStack(alignment: .center, spacing: 12) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(wann)
-                    .font(.headline)
-                    .monospacedDigit()
-                    .foregroundStyle(Farbe.ink)
-                    .lineLimit(1)
-                    .accessibilityAddTraits(.isHeader)
-                // Die Besetzung nennt die Spielform schon ("Doppel · 3 von 4 dabei").
-                Text([Platzplan.nichtLeer(o.courtName), SpieleLogik.besetzung(o)].compactMap { $0 }.joined(separator: " · "))
-                    .font(.subheadline)
-                    .foregroundStyle(Farbe.ink2)
-                Text(text.kopf)
-                    .font(.subheadline)
-                    .foregroundStyle(Farbe.muted)
-                    .fixedSize(horizontal: false, vertical: true)
+        // Ohne Doppelte: players kann den Bucher schon enthalten.
+        let leute = SpieleLogik.leute(o).filter { !$0.isEmpty }.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(wann)
+                        .font(.system(size: 19, weight: .bold))
+                        .monospacedDigit()
+                        .foregroundStyle(Farbe.ink)
+                        .lineLimit(1)
+                        .accessibilityAddTraits(.isHeader)
+                    Text([Platzplan.nichtLeer(o.courtName), Platzplan.nichtLeer(o.typeName)].compactMap { $0 }.joined(separator: " · "))
+                        .font(.system(size: 15))
+                        .foregroundStyle(Farbe.ink2)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 if let zusatz = SpieleLogik.filterZusatz(o) {
                     Text(zusatz)
-                        .font(.footnote.weight(.semibold))
+                        .font(.system(size: 13, weight: .bold))
                         .foregroundStyle(Farbe.blueInk)
-                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, 10)
+                        .frame(minHeight: 26)
+                        .background(Farbe.blueSoft, in: Capsule())
                         .accessibilityLabel("Nur für \(o.suchfilter.vorleseText)")
                 }
-                if let dabei = text.dabei {
-                    Text(dabei)
-                        .font(.footnote)
-                        .foregroundStyle(Farbe.muted)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .accessibilityElement(children: .combine)
-            if o.binDabei == true {
-                // Gelb heisst "deins".
-                DeinMarker("Du bist dabei")
-            } else if SpieleLogik.darfMitspielen(o, eigene: eigene, jetzt: jetzt) {
-                Button("Mitspielen", action: mitspielen)
-                    .font(.subheadline.weight(.semibold))
-                    .buttonStyle(.bordered)
-                    .buttonBorderShape(.capsule)
-                    .tint(Farbe.blue)
+            HStack(spacing: 6) {
+                ForEach(Array(leute.enumerated()), id: \.offset) { _, n in NamensKreis(text: SpieleLogik.initialen(n), groesse: 32) }
+                ForEach(0..<max(o.frei ?? 0, 0), id: \.self) { _ in NamensKreis(art: .frei, groesse: 32) }
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(SpieleLogik.besetzung(o) + (text.dabei.map { ", \($0)" } ?? ""))
+            HStack(spacing: 12) {
+                Text(text.kopf)
+                    .font(.system(size: 15))
+                    .foregroundStyle(Farbe.ink2)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if o.binDabei == true {
+                    DeinMarker("Du bist dabei")
+                } else if SpieleLogik.darfMitspielen(o, eigene: eigene, jetzt: jetzt) {
+                    Button(action: mitspielen) {
+                        Text("Mitspielen")
+                            .font(.system(size: 16, weight: .bold))
+                            .foregroundStyle(Farbe.onBrand)
+                            .padding(.horizontal, 18)
+                            .frame(minHeight: 42)
+                            .background(Farbe.blue, in: Capsule())
+                    }
+                    .buttonStyle(.plain)
                     .disabled(laeuft)
                     .accessibilityLabel(SpieleLogik.mitspielenLabel(o, jetzt: jetzt))
+                }
             }
         }
-        .padding(.vertical, 6)
-        .gruppenZeile()
+        .padding(16)
+        .background(Farbe.surf, in: RoundedRectangle(cornerRadius: Entwurf.karte, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: Entwurf.karte, style: .continuous).strokeBorder(Farbe.line, lineWidth: 1))
     }
 }

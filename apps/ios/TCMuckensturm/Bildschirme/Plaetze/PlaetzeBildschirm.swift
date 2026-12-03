@@ -22,6 +22,8 @@ final class PlaetzeZustand {
     var sicht: PlaetzeSicht = .belegung
     /// Die offenen Spiele oben (U75) - wer ueber "Mitspielen" kommt, sucht sie.
     var offeneZuerst = false
+    /// "8 Plätze · 08 bis 21 Uhr" aus der Belegung - steht auch ueber den Spielen.
+    var kopfzeile: String?
 
     func oeffne(_ ziel: PlaetzeZiel) {
         switch ziel {
@@ -63,7 +65,7 @@ struct PlaetzeBildschirm: View {
     }
 }
 
-/// Unter dem grossen Titel (Navigationsleiste): in der Belegung die Wochenleiste, dann der Umschalter - oben in beiden Sichten.
+/// Oben in beiden Sichten wie im Entwurf: gross "Plätze" mit Unterzeile und Glocke, die Reiter als Kapseln, in der Belegung die Tage.
 struct PlaetzeKopf<Tage: View>: View {
     @Environment(PlaetzeZustand.self) private var zustand
     /// "8 Plätze · 08 bis 21 Uhr" - steht als Unterzeile unter dem Titel.
@@ -71,27 +73,28 @@ struct PlaetzeKopf<Tage: View>: View {
     @ViewBuilder var tage: Tage
 
     var body: some View {
-        Picker("Ansicht", selection: Binding(get: { zustand.sicht }, set: { zustand.wechsle(zu: $0) })) {
-            ForEach(PlaetzeSicht.allCases, id: \.self) { Text($0.label).tag($0) }
+        VStack(alignment: .leading, spacing: 18) {
+            SeitenKopf(titel: "Plätze", unterzeile: unterzeile ?? zustand.kopfzeile) { Glocke() }
+            ReiterWahl(
+                optionen: PlaetzeSicht.allCases.map { ($0, $0.label) },
+                auswahl: Binding(get: { zustand.sicht }, set: { zustand.wechsle(zu: $0) })
+            )
+            tage
         }
-        .pickerStyle(.segmented)
-        tage
+        .padding(.top, 2)
     }
 }
 
 extension View {
-    /// Titel "Plätze" gross in der Navigationsleiste, wie in beiden Sichten,
-    /// rechts die Glocke wie auf den anderen Tabs.
+    /// Beide Sichten ohne Leiste: Titel und Glocke stehen im eigenen Kopf.
     func plaetzeTitel(_ unterzeile: String? = nil) -> some View {
-        navigationTitle("Plätze")
-            .navigationBarTitleDisplayMode(.large)
-            .titelUnterzeile(unterzeile)
-            .toolbar { ToolbarItem(placement: .topBarTrailing) { Glocke(schlicht: true) } }
+        navigationTitle("Plätze").entwurfSeite()
     }
 }
 
 private struct PlaetzeInhalt: View {
     @Environment(\.scenePhase) private var phase
+    @Environment(PlaetzeZustand.self) private var zustand
     @State var modell: PlaetzeModell
     /// Breite des Rasters, gemessen - Kopf und Raster rechnen damit dieselben Spalten.
     @State private var breite: CGFloat = 0
@@ -141,14 +144,13 @@ private struct PlaetzeInhalt: View {
                 withAnimation(.snappy) { leser.scrollTo(PlatzRaster.jetztMarke, anchor: .top) }
             }
             }
-            .background(GruppenGrund())
             .refreshable { await m.vonHand() }
             .plaetzeTitel(PlaetzeLogik.kopfzeile(plaetze: m.plaetze.count, oeffnung: m.oeffnung, schluss: m.schluss))
             .safeAreaInset(edge: .bottom) {
                 VStack(spacing: 8) {
                     if let t = m.meldung { Toast(meldung: t) { m.meldung = nil } }
                     if let a = m.auswahl, let p = m.platz(a.courtId), m.fenster == nil {
-                        BuchenLeiste(platz: p, auswahl: a, dauer: m.dauer) { m.buchenAuf(p, minute: a.minute) }
+                        BuchenLeiste(platz: p, auswahl: a, dauer: m.dauer, tag: m.datum) { m.buchenAuf(p, minute: a.minute) }
                     }
                 }
                 .padding(.horizontal, Tokens.Abstand.m)
@@ -162,6 +164,7 @@ private struct PlaetzeInhalt: View {
         // Erstes Laden und jeder Tageswechsel; der Kanal plan-<datum> wird je Tag neu aufgebaut.
         .task(id: m.datum) {
             await m.laden()
+            zustand.kopfzeile = PlaetzeLogik.kopfzeile(plaetze: m.plaetze.count, oeffnung: m.oeffnung, schluss: m.schluss)
             #if DEBUG
             // Fuer Bildschirmfotos per simctl: `-TCMBuchen 17:00` oeffnet das Buchungsblatt auf dem zweiten Platz.
             let argumente = ProcessInfo.processInfo.arguments
@@ -210,7 +213,7 @@ private struct Tagesleiste: View {
         let m = modell
         ScrollViewReader { leser in
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 4) {
+                HStack(spacing: 0) {
                     ForEach(m.tage, id: \.self) { t in
                         TagKachel(tag: t, heute: m.heute, aktiv: t == m.datum) { m.waehleTag(t) }
                             .id(t)
@@ -238,20 +241,20 @@ struct TagKachel: View {
         let k = PlaetzeLogik.kachel(tag)
         let istHeute = tag == heute
         Button(action: aktion) {
-            VStack(spacing: 6) {
+            VStack(spacing: 8) {
                 Text(k.wochentag)
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(istHeute ? Farbe.blueInk : Farbe.muted)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(istHeute ? Farbe.blueInk : Farbe.ink2)
                     .lineLimit(1)
                 Text("\(k.tag)")
-                    .font(.title3.weight(aktiv || istHeute ? .semibold : .regular))
+                    .font(.system(size: 24, weight: aktiv || istHeute ? .semibold : .medium))
                     .monospacedDigit()
                     .foregroundStyle(aktiv ? Farbe.onBrand : istHeute ? Farbe.blueInk : Farbe.ink)
-                    .frame(width: 38, height: 38)
+                    .frame(width: 46, height: 46)
                     .background(aktiv ? Farbe.blue : Color.clear, in: Circle())
             }
             .dynamicTypeSize(...DynamicTypeSize.xLarge)
-            .frame(minWidth: 44)
+            .frame(width: 52)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -267,32 +270,42 @@ private struct BuchenLeiste: View {
     let platz: AktiverPlatz
     let auswahl: Auswahl
     let dauer: Int
+    var tag: String?
     let aktion: () -> Void
 
     var body: some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 2) {
+        // Wie im Entwurf: weisse Karte mit Schatten, links Platz und Zeit, rechts gross "Buchen".
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 3) {
                 Text("\(platz.name ?? "") · \(Zeit.minutesToTime(auswahl.minute)) – \(Zeit.minutesToTime(auswahl.minute + dauer))")
-                    .font(Schrift.display(.fett, 15.5))
+                    .font(.system(size: 19, weight: .bold))
                     .monospacedDigit()
                     .foregroundStyle(Farbe.ink)
-                Text("frei bis \(Zeit.minutesToTime(auswahl.bis))")
-                    .font(Schrift.text(.normal, Tokens.Schrift.klein))
-                    .foregroundStyle(Farbe.muted)
+                    .minimumScaleFactor(0.8)
+                Text([tag.map(PlaetzeLogik.wochentagLang), "frei bis \(Zeit.minutesToTime(auswahl.bis))"].compactMap { $0 }.joined(separator: " · "))
+                    .font(.subheadline)
+                    .foregroundStyle(Farbe.ink2)
             }
             .lineLimit(1)
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .combine)
-            // Die eine Hauptaktion des Screens
-            Knopf("Buchen", stufe: .haupt, aktion: aktion)
-                .accessibilityLabel("\(platz.name ?? "") um \(Zeit.minutesToTime(auswahl.minute)) Uhr buchen")
+            Button(action: aktion) {
+                Text("Buchen")
+                    .font(.system(size: 19, weight: .bold))
+                    .foregroundStyle(Farbe.onBrand)
+                    .padding(.horizontal, 24)
+                    .frame(minHeight: 50)
+                    .background(Farbe.blue, in: Capsule())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("\(platz.name ?? "") um \(Zeit.minutesToTime(auswahl.minute)) Uhr buchen")
         }
-        .padding(.leading, 22)
-        .padding(.trailing, 8)
-        .frame(minHeight: 68)
-        .background(Farbe.surf, in: Capsule())
-        .overlay(Capsule().strokeBorder(Farbe.line2, lineWidth: 1))
-        .shadow(color: .black.opacity(0.14), radius: 12, y: 8)
+        .padding(.leading, 18)
+        .padding(.trailing, 10)
+        .padding(.vertical, 10)
+        .background(Farbe.surf, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(Farbe.line, lineWidth: 1))
+        .shadow(color: .black.opacity(0.12), radius: 14, y: 6)
         .transition(.move(edge: .bottom).combined(with: .opacity))
     }
 }

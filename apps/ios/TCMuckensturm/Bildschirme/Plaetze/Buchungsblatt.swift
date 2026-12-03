@@ -633,27 +633,31 @@ private struct BuchenInhalt: View {
         return NavigationStack {
             List {
 
-                // Kopf wie an der Karte einer bestehenden Buchung: die Zeit gross, darunter Platz und Tag.
+                // Kopf wie im Entwurf: blauer Kicker, die Zeit gross, darunter Platz und Tag; rechts rund ✕.
                 Section {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("Neue Buchung")
-                            .font(.footnote.weight(.bold))
-                            .tracking(0.6)
-                            .textCase(.uppercase)
-                            .foregroundStyle(Farbe.blueInk)
-                        Text("\(Zeit.minutesToTime(start)) – \(Zeit.minutesToTime(start + dauer))")
-                            .font(.system(size: 40, weight: .heavy))
-                            .monospacedDigit()
-                            .foregroundStyle(Farbe.ink)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.6)
-                            .accessibilityAddTraits(.isHeader)
-                        Text(kicker).font(.body).foregroundStyle(Farbe.ink2)
+                    HStack(alignment: .top) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Neue Buchung")
+                                .font(.system(size: 13, weight: .bold))
+                                .tracking(0.6)
+                                .textCase(.uppercase)
+                                .foregroundStyle(Farbe.blueInk)
+                            Text("\(Zeit.minutesToTime(start)) – \(Zeit.minutesToTime(start + dauer))")
+                                .font(.system(size: 40, weight: .heavy))
+                                .monospacedDigit()
+                                .foregroundStyle(Farbe.ink)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.6)
+                                .accessibilityAddTraits(.isHeader)
+                            Text(PlaetzeLogik.blattUnterzeile(platzName, tag: tag)).font(.system(size: 17)).foregroundStyle(Farbe.ink2)
+                        }
+                        Spacer(minLength: 8)
+                        RunderKnopf(symbol: "xmark", label: "Abbrechen", groesse: 34) { schliessen() }
                     }
-                    .padding(.leading, 2)
-                    .padding(.top, 10)
-                    .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 4, trailing: 4))
+                    .padding(.top, 8)
+                    .listRowInsets(EdgeInsets(top: 0, leading: Entwurf.rand, bottom: 4, trailing: Entwurf.rand))
                     .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
                 }
 
                 Section {
@@ -664,6 +668,7 @@ private struct BuchenInhalt: View {
                         hoehe: 40
                     )
                     .padding(.vertical, 4)
+                    .listRowSeparator(.hidden)
                     .gruppenZeile()
                 } header: {
                     GruppenKopf(titel: "Beginn")
@@ -683,7 +688,8 @@ private struct BuchenInhalt: View {
                         }
                         // Platz fuer den Rand der Karten, sonst schneidet die Liste ihn ab.
                         .padding(2)
-                        .listRowInsets(EdgeInsets())
+                        .listRowInsets(EdgeInsets(top: 0, leading: Entwurf.rand - 2, bottom: 0, trailing: Entwurf.rand - 2))
+                        .listRowSeparator(.hidden)
                         .listRowBackground(Color.clear)
                     } else {
                         Picker("Spielform", selection: artWahl) {
@@ -703,19 +709,14 @@ private struct BuchenInhalt: View {
 
                 if nochPlatz {
                     Section {
-                        Toggle("Mitspieler gesucht", isOn: $sucht)
-                            .tint(Farbe.blue)
-                            .gruppenZeile()
-                    } header: {
-                        GruppenKopf(titel: "Details")
-                    } footer: {
-                        Text("Dein Spiel erscheint unter „Offene Spiele“. Wer mag, trägt sich selbst ein.")
-                            .foregroundStyle(Farbe.muted)
+                        SuchKarte(sucht: $sucht)
+                            .listRowInsets(EdgeInsets(top: 0, leading: Entwurf.rand, bottom: 0, trailing: Entwurf.rand))
+                            .listRowBackground(Color.clear)
                     }
                     if sucht {
                         Section {
                             NurFuer(filter: $filter, speichern: nil)
-                                .listRowInsets(EdgeInsets())
+                                .listRowInsets(EdgeInsets(top: 0, leading: Entwurf.rand, bottom: 0, trailing: Entwurf.rand))
                                 .listRowBackground(Color.clear)
                         }
                     }
@@ -729,15 +730,28 @@ private struct BuchenInhalt: View {
                             sperrenOffen = true
                         } label: {
                             HStack(spacing: 14) {
-                                IconKachel(symbol: "lock.fill", farbe: Farbe.muted)
-                                Text("Stattdessen sperren").foregroundStyle(Farbe.ink)
+                                Image(systemName: "lock")
+                                    .font(.system(size: 16, weight: .semibold))
+                                    .foregroundStyle(Farbe.ink2)
+                                    .frame(width: 36, height: 36)
+                                    .background(Farbe.chip, in: Circle())
+                                    .accessibilityHidden(true)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("Stattdessen sperren").font(.system(size: 17, weight: .semibold)).foregroundStyle(Farbe.ink)
+                                    Text("Nur mit Platzrechten").font(.system(size: 14)).foregroundStyle(Farbe.ink2)
+                                }
                                 Spacer()
                                 ZeilenPfeil()
                             }
+                            .padding(14)
+                            .overlay(RoundedRectangle(cornerRadius: Entwurf.karte, style: .continuous).strokeBorder(Farbe.line, lineWidth: 1))
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
-                        .gruppenZeile()
+                        .listRowInsets(EdgeInsets(top: 0, leading: Entwurf.rand, bottom: 0, trailing: Entwurf.rand))
+                        .listRowBackground(Color.clear)
+                    } header: {
+                        GruppenKopf(titel: "Platzwart")
                     }
                 }
             }
@@ -747,17 +761,10 @@ private struct BuchenInhalt: View {
             // Die Hauptaktion fest unten: "Platz 5 buchen", darunter die Regel zum Stornieren.
             .safeAreaInset(edge: .bottom) {
                 VStack(spacing: 8) {
-                    Button { buchen() } label: {
-                        Group {
-                            if m.laeuft { ProgressView().tint(.white) } else { Text("\(platzName) buchen") }
-                        }
-                        .font(.headline)
-                        .frame(maxWidth: .infinity, minHeight: 52)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .buttonBorderShape(.capsule)
-                    .tint(Farbe.blue)
-                    .disabled(gesperrt)
+                    GrossKnopf(
+                        titel: PlaetzeLogik.buchenKnopf(platzName, sucht: sucht, frei: maxWeitere - mitglieder.count - gaeste.count),
+                        laeuft: m.laeuft, gesperrt: gesperrt
+                    ) { buchen() }
                     .accessibilityHint(hinweis ?? "")
                     Text("Stornieren geht bis Spielbeginn").font(.footnote).foregroundStyle(Farbe.muted)
                 }
@@ -770,15 +777,10 @@ private struct BuchenInhalt: View {
             .bestaetigung(Binding(get: { m.fensterFehler }, set: { m.fensterFehler = $0 }), ok: false)
             .navigationTitle("Neue Buchung")
             .navigationBarTitleDisplayMode(.inline)
+            .toolbar(.hidden, for: .navigationBar)
             // Sperren als Unterseite mit "‹ Zurück", wie Umsetzen in der Buchungskarte.
             .navigationDestination(isPresented: $sperrenOffen) {
                 SperrAnsicht(modell: m, courtId: courtId, platzName: platzName, tag: tag, stunde: stunde, kicker: kicker)
-            }
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button { schliessen() } label: { Image(systemName: "xmark") }
-                        .accessibilityLabel("Abbrechen")
-                }
             }
         }
     }
@@ -789,28 +791,45 @@ private struct BuchenInhalt: View {
         let voll = mitglieder.count + gaeste.count >= maxWeitere
         let gefunden = suche.trimmingCharacters(in: .whitespaces).isEmpty
             ? [] : PlaetzeLogik.treffer(suche, in: verzeichnis, ohne: mitglieder)
+        let frei = max(maxWeitere - mitglieder.count - gaeste.count, 0)
         return Section {
-            PersonZeile(kuerzel: "Du", name: "Du", zusatz: "bucht")
-            ForEach(mitglieder, id: \.self) { id in
-                if let mg = verzeichnis.first(where: { $0.id == id }) {
-                    personZeile(PlaetzeLogik.initialen(mg.firstName, mg.lastName), mg.name, label: "\(mg.name) entfernen") {
-                        mitglieder.removeAll { $0 == id }
+            // Wie im Entwurf: alle Plaetze als Kreise nebeneinander, "Du" gelb, freie gestrichelt mit +.
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(alignment: .top, spacing: 14) {
+                    SpielerKreis(art: .du, name: "bucht")
+                    ForEach(mitglieder, id: \.self) { id in
+                        if let mg = verzeichnis.first(where: { $0.id == id }) {
+                            SpielerKreis(text: PlaetzeLogik.initialen(mg.firstName, mg.lastName), name: mg.firstName ?? mg.name,
+                                         wegLabel: "\(mg.name) entfernen") { mitglieder.removeAll { $0 == id } }
+                        }
+                    }
+                    ForEach(Array(gaeste.enumerated()), id: \.offset) { i, _ in
+                        SpielerKreis(text: "G", name: "Gast", wegLabel: "Gast \(i + 1) entfernen") { gaeste.remove(at: i) }
+                    }
+                    ForEach(0..<frei, id: \.self) { _ in
+                        SpielerKreis(art: .frei, name: "frei") { suchfokus = true }
                     }
                 }
+                .padding(.vertical, 2)
             }
-            ForEach(Array(gaeste.enumerated()), id: \.offset) { i, g in
-                personZeile("G", g, label: "Gast \(i + 1) entfernen") { gaeste.remove(at: i) }
-            }
+            .listRowInsets(EdgeInsets(top: 4, leading: Entwurf.rand, bottom: 8, trailing: Entwurf.rand))
+            .listRowSeparator(.hidden)
+            .listRowBackground(Color.clear)
             if maxWeitere > 0 && !voll {
                 HStack(spacing: 10) {
                     Image(systemName: "magnifyingglass").foregroundStyle(Farbe.muted).accessibilityHidden(true)
-                    TextField("Mitspieler hinzufügen …", text: $suche)
+                    TextField("", text: $suche, prompt: Text("Name suchen …").foregroundColor(Farbe.muted))
                         .textInputAutocapitalization(.words)
                         .autocorrectionDisabled()
                         .focused($suchfokus)
                         .accessibilityLabel("Mitspieler suchen")
                 }
-                .gruppenZeile()
+                .padding(.horizontal, 14)
+                .frame(minHeight: 48)
+                .background(Farbe.chip, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .listRowInsets(EdgeInsets(top: 4, leading: Entwurf.rand, bottom: 4, trailing: Entwurf.rand))
+                .listRowSeparator(.hidden)
+                .listRowBackground(Color.clear)
                 if !suche.trimmingCharacters(in: .whitespaces).isEmpty && gefunden.isEmpty {
                     Text("Niemand gefunden.").foregroundStyle(Farbe.muted).gruppenZeile()
                 }
@@ -830,15 +849,17 @@ private struct BuchenInhalt: View {
                     .gruppenZeile()
                 }
                 Button { gaeste.append(gast) } label: {
-                    Label(PlaetzeLogik.gastText(gebuehrCents: m.gastgebuehr), systemImage: "plus.circle.fill")
+                    Label(PlaetzeLogik.gastMitbringen(gebuehrCents: m.gastgebuehr), systemImage: "plus")
+                        .font(.system(size: 16, weight: .semibold))
                         .foregroundStyle(Farbe.blueInk)
                 }
                 .buttonStyle(.borderless)
-                .gruppenZeile()
+                .listRowSeparator(.hidden)
+                .listRowBackground(Color.clear)
                 .accessibilityLabel(m.gastgebuehr > 0 ? "Gast hinzufügen, \(Geld.formatCents(m.gastgebuehr))" : "Gast hinzufügen")
             }
         } header: {
-            GruppenKopf(titel: "Spieler", zusatz: umfang.isEmpty ? nil : umfang)
+            GruppenKopf(titel: "Spieler", zusatz: frei == 0 ? nil : (frei == 1 ? "noch 1 frei" : "noch \(frei) frei"))
         } footer: {
             VStack(alignment: .leading, spacing: 4) {
                 // Was zum Buchen noch fehlt - neutral, es ist kein Fehler; solange ist ✓ gesperrt.
@@ -875,17 +896,13 @@ private struct PersonZeile: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel(wegLabel ?? "\(name) entfernen")
             }
-            Text(kuerzel)
-                .font(.footnote.weight(.bold))
+            NamensKreis(text: kuerzel, art: kuerzel == "Du" ? .du : .andere, groesse: 38)
                 .dynamicTypeSize(...DynamicTypeSize.xLarge)
-                .foregroundStyle(Farbe.blueInk)
-                .frame(width: 32, height: 32)
-                .background(Farbe.blueSoft, in: Circle())
-                .accessibilityHidden(true)
-            Text(name).foregroundStyle(Farbe.ink).lineLimit(1)
+            Text(name).font(.system(size: 17)).foregroundStyle(Farbe.ink).lineLimit(1)
             Spacer(minLength: 0)
-            if let zusatz { Text(zusatz).font(.subheadline).foregroundStyle(Farbe.muted) }
+            if let zusatz { Text(zusatz).font(.system(size: 15)).foregroundStyle(Farbe.ink2) }
         }
+        .padding(.vertical, 2)
         .gruppenZeile()
     }
 }
@@ -1111,11 +1128,13 @@ private struct VerwaltenInhalt: View {
                             Text(v.stornoText(bestaetigen: false))
                                 .font(.headline)
                                 .foregroundStyle(Farbe.redInk)
-                                .frame(maxWidth: .infinity, minHeight: 34)
+                                .frame(maxWidth: .infinity, minHeight: 50)
                         }
                         .disabled(m.laeuft)
                         // Rot getoent wie im Entwurf: die Gefahr sieht man, bevor man liest.
-                        .listRowBackground(Farbe.red.opacity(0.1))
+                        .background(Farbe.red.opacity(0.1), in: Capsule())
+                        .listRowInsets(EdgeInsets(top: 0, leading: Entwurf.rand, bottom: 0, trailing: Entwurf.rand))
+                        .listRowBackground(Color.clear)
                         .listRowSeparator(.hidden)
                     } footer: {
                         if eigen && !v.nurStorno && !v.laeuftSchon {
@@ -1127,7 +1146,8 @@ private struct VerwaltenInhalt: View {
             .gruppenListe()
             .listSectionSpacing(20)
             .scrollDismissesKeyboard(.interactively)
-            .navigationTitle(bearbeiten ? "Bearbeiten" : titel(v))
+            // Wie im Entwurf ohne Titel in der Leiste; die Zeit steht gross darunter.
+            .navigationTitle(bearbeiten ? "Bearbeiten" : "")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { leiste(v, kannBearbeiten: kannBearbeiten, gesuchtZeile: gesuchtZeile) }
             // Umsetzen und Sperrung bearbeiten als Unterseiten der Karte, mit "‹ Zurück" wie in Einstellungen.
@@ -1142,21 +1162,16 @@ private struct VerwaltenInhalt: View {
                     VStack(spacing: 8) {
                         FehlerText(text: m.fensterFehler)
                         if v.kannMitspielen && !bearbeiten {
-                            Button { Task { await m.beitreten(b.bookingId) } } label: {
-                                Text(m.laeuft ? "Wird eingetragen …" : "Mitspielen")
-                                    .font(.headline)
-                                    .frame(maxWidth: .infinity, minHeight: 30)
+                            GrossKnopf(titel: m.laeuft ? "Wird eingetragen …" : "Mitspielen", gesperrt: m.laeuft) {
+                                Task { await m.beitreten(b.bookingId) }
                             }
-                            .buttonStyle(.borderedProminent)
-                            .buttonBorderShape(.capsule)
-                            .controlSize(.large)
-                            .tint(Farbe.blue)
-                            .disabled(m.laeuft)
+                            Text("Hier fehlt noch jemand. Ein Tipp genügt.").font(.footnote).foregroundStyle(Farbe.muted)
                         }
                     }
-                    .padding(.horizontal, Tokens.Abstand.rand)
-                    .padding(.vertical, 10)
-                    .background(.bar)
+                    .padding(.horizontal, Entwurf.rand)
+                    .padding(.top, 12)
+                    .padding(.bottom, 6)
+                    .background(Farbe.bg)
                 }
             }
         }
@@ -1261,7 +1276,7 @@ private struct VerwaltenInhalt: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)
                     .accessibilityAddTraits(.isHeader)
-                Text(kicker).font(.body).foregroundStyle(Farbe.ink2)
+                Text(PlaetzeLogik.blattUnterzeile(kicker.components(separatedBy: " · ").first ?? "", tag: tag)).font(.system(size: 17)).foregroundStyle(Farbe.ink2)
                 Label(v.untertitel, systemImage: v.nurStorno && !v.serientermin ? "lock.fill" : v.serientermin ? "repeat" : "tennis.racket")
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(Farbe.ink2)
@@ -1276,8 +1291,9 @@ private struct VerwaltenInhalt: View {
                     Text("Die Spielzeit läuft bereits – Änderungen nur mit Platzrechten.").font(.footnote).foregroundStyle(Farbe.muted)
                 }
             }
-            .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 4, trailing: 4))
+            .listRowInsets(EdgeInsets(top: 0, leading: Entwurf.rand, bottom: 4, trailing: Entwurf.rand))
             .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
         }
     }
 
@@ -1303,8 +1319,9 @@ private struct VerwaltenInhalt: View {
                     }
                 }
                 .buttonStyle(.plain)
-                .listRowInsets(EdgeInsets())
+                .listRowInsets(EdgeInsets(top: 0, leading: Entwurf.rand, bottom: 0, trailing: Entwurf.rand))
                 .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
             }
         }
     }
@@ -1315,8 +1332,8 @@ private struct VerwaltenInhalt: View {
             Text(text).font(.footnote.weight(.semibold)).lineLimit(1)
         }
         .foregroundStyle(Farbe.blueInk)
-        .frame(maxWidth: .infinity, minHeight: 68)
-        .background(Farbe.blueSoft, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .frame(maxWidth: .infinity, minHeight: 64)
+        .background(Farbe.blueSoft, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .contentShape(Rectangle())
     }
 
@@ -1333,7 +1350,23 @@ private struct VerwaltenInhalt: View {
             ? [] : PlaetzeLogik.treffer(suche, in: verzeichnis, ohne: mitglieder)
         let umfang = art.map { Platzplan.otherPlayersLabel($0.info) }
 
+        let fremd = !eigen && b.binDabei != true && !bearbeiten
+        let leute = ([b.ownerName ?? ""] + (b.players ?? []).compactMap { $0 }).filter { !$0.isEmpty }
+            .reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
         return Section {
+            if fremd {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(alignment: .top, spacing: 14) {
+                        ForEach(leute, id: \.self) { n in
+                            SpielerKreis(text: PlaetzeLogik.initialen(name: n), name: n.split(separator: " ").first.map(String.init) ?? n)
+                        }
+                        ForEach(0..<max(b.frei ?? 0, 0), id: \.self) { _ in SpielerKreis(art: .frei, name: "frei") }
+                    }
+                }
+                .listRowInsets(EdgeInsets(top: 4, leading: Entwurf.rand, bottom: 4, trailing: Entwurf.rand))
+                .listRowSeparator(.hidden)
+                .listRowBackground(Color.clear)
+            } else {
             personZeile(
                 eigen ? "Du" : PlaetzeLogik.initialen(name: b.ownerName),
                 eigen ? "Du" : (b.ownerName ?? "Bucher"),
@@ -1382,6 +1415,9 @@ private struct VerwaltenInhalt: View {
                     .buttonStyle(.borderless)
                     .gruppenZeile()
                 }
+            } else if !eigen && b.binDabei != true {
+                // Fremdes Spiel wie im Entwurf: alle als Kreise nebeneinander, freie gestrichelt.
+                EmptyView()
             } else {
                 ForEach(Array((b.players ?? []).compactMap { $0 }.enumerated()), id: \.offset) { _, p in
                     personZeile(PlaetzeLogik.initialen(name: p), p)
@@ -1399,8 +1435,9 @@ private struct VerwaltenInhalt: View {
                     .gruppenZeile()
                 }
             }
+            }
         } header: {
-            GruppenKopf(titel: "Spieler", zusatz: bearbeiten ? umfang : nil)
+            GruppenKopf(titel: "Spieler", zusatz: bearbeiten ? umfang : (fremd ? SpieleLogik.besetzungKurz(dabei: leute.count, frei: b.frei ?? 0) : nil))
         } footer: {
             if bearbeiten && !gaeste.isEmpty && m.gastgebuehr > 0 {
                 Text(PlaetzeLogik.gastHinweis(gebuehrCents: m.gastgebuehr)).foregroundStyle(Farbe.muted)
@@ -1416,6 +1453,28 @@ private struct VerwaltenInhalt: View {
 
     @ViewBuilder private func details(_ v: Verwalten, gesuchtZeile: Bool) -> some View {
         let sucheText = Verwalten.suchtText(b)
+        if b.isOwn != true && b.binDabei != true && !bearbeiten {
+            // Fremdes Spiel wie im Entwurf: die Spielform steht im Kopf, hier nur, wer gesucht wird.
+            if b.partnerWanted == true {
+                Section {
+                    FlussLayout(abstand: 8) {
+                        ForEach(PlaetzeLogik.gesuchtKapseln(b.suchfilter), id: \.self) { t in
+                            Text(t)
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundStyle(Farbe.blueInk)
+                                .padding(.horizontal, 14)
+                                .frame(minHeight: 34)
+                                .background(Farbe.blueSoft, in: Capsule())
+                        }
+                    }
+                    .listRowInsets(EdgeInsets(top: 0, leading: Entwurf.rand, bottom: 0, trailing: Entwurf.rand))
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+                } header: {
+                    GruppenKopf(titel: "Gesucht")
+                }
+            }
+        } else {
         Section {
             HStack {
                 Text("Spielform").foregroundStyle(Farbe.ink)
@@ -1444,10 +1503,11 @@ private struct VerwaltenInhalt: View {
                 Text(sucheText).foregroundStyle(Farbe.muted)
             }
         }
+        }
         if bearbeiten && gesuchtZeile && sucht {
             Section {
                 NurFuer(filter: $filter, speichern: nil)
-                    .listRowInsets(EdgeInsets())
+                    .listRowInsets(EdgeInsets(top: 0, leading: Entwurf.rand, bottom: 0, trailing: Entwurf.rand))
                     .listRowBackground(Color.clear)
             }
         }
@@ -1781,5 +1841,70 @@ private struct UmsetzAnsicht: View {
         } catch {
             if tag == neu { ladeFehler = Meldung.aus(error).text }
         }
+    }
+}
+
+// MARK: - Bausteine des Entwurfs
+
+/// Ein Platz im Spiel als Kreis mit Namen darunter; "frei" gestrichelt mit +, antippbar zum Suchen.
+private struct SpielerKreis: View {
+    enum Art { case du, andere, frei }
+    var art: Art = .andere
+    var text: String = ""
+    let name: String
+    var wegLabel: String?
+    var aktion: (() -> Void)?
+
+    var body: some View {
+        let kreis = Group {
+            switch art {
+            case .du: NamensKreis(art: .du, groesse: 46)
+            case .andere: NamensKreis(text: text, groesse: 46)
+            case .frei:
+                Image(systemName: "plus")
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(Farbe.blueInk)
+                    .frame(width: 46, height: 46)
+                    .overlay(Circle().strokeBorder(Farbe.blue.opacity(0.7), style: StrokeStyle(lineWidth: 1.5, dash: [4, 3])))
+            }
+        }
+        VStack(spacing: 6) {
+            if let aktion {
+                Button(action: aktion) { kreis }.buttonStyle(.plain)
+                    .accessibilityLabel(wegLabel ?? (art == .frei ? "Freier Platz, Mitspieler suchen" : name))
+            } else {
+                kreis
+            }
+            Text(name)
+                .font(.system(size: 13, weight: art == .frei ? .semibold : .regular))
+                .foregroundStyle(art == .frei ? Farbe.blueInk : Farbe.ink2)
+                .lineLimit(1)
+        }
+        .frame(minWidth: 50)
+        .accessibilityElement(children: aktion == nil ? .combine : .contain)
+    }
+}
+
+/// "Mitspieler gesucht" als Karte mit Schalter; eingeschaltet hellblau mit blauem Rand.
+private struct SuchKarte: View {
+    @Binding var sucht: Bool
+
+    var body: some View {
+        Toggle(isOn: $sucht) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text("Mitspieler gesucht").font(.system(size: 17, weight: .semibold)).foregroundStyle(Farbe.ink)
+                Text("Dein Spiel erscheint unter „Offene Spiele“. Wer mag, trägt sich selbst ein.")
+                    .font(.system(size: 14))
+                    .foregroundStyle(Farbe.ink2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .tint(Farbe.blue)
+        .padding(14)
+        .background(sucht ? Farbe.blueSoft : Farbe.surf, in: RoundedRectangle(cornerRadius: Entwurf.karte, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: Entwurf.karte, style: .continuous)
+                .strokeBorder(sucht ? Farbe.blue : Farbe.line, lineWidth: sucht ? 2 : 1)
+        )
     }
 }

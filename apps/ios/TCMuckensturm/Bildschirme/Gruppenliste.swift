@@ -27,27 +27,26 @@ struct GruppenKopf: View {
     var verweis: String?
     var aktion: (() -> Void)?
 
+    // Wie im Entwurf "hell und luftig": 21 Punkt fett, normal geschrieben; rechts grau ein Zusatz oder blau ein Verweis.
     var body: some View {
         HStack(alignment: .firstTextBaseline) {
             Text(titel)
-                .font(.footnote.weight(.bold))
-                .tracking(0.6)
-                .foregroundStyle(Farbe.ink2)
-                .textCase(.uppercase)
+                .font(.system(size: 21, weight: .bold))
+                .tracking(-0.3)
+                .foregroundStyle(Farbe.ink)
                 .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 8)
             if let verweis, let aktion {
                 Button(verweis, action: aktion)
-                    .font(.footnote.weight(.semibold))
+                    .font(.subheadline.weight(.semibold))
                     .foregroundStyle(Farbe.blueInk)
-                    .textCase(nil)
                     .buttonStyle(.borderless)
             } else if let zusatz {
-                Text(zusatz).textCase(nil)
+                Text(zusatz).font(.system(size: 15)).foregroundStyle(Farbe.ink2)
             }
         }
-        .font(.footnote)
-        .foregroundStyle(Farbe.muted)
+        .textCase(nil)
+        .padding(.bottom, 4)
     }
 }
 
@@ -105,14 +104,16 @@ struct IconKachel: View {
 }
 
 extension View {
-    /// Zeilengrund der Gruppen: zart getoent (chip) auf weissem Grund, Trennlinien in line.
+    /// Zeilengrund wie im Entwurf: offen auf dem weissen Grund, dazwischen feine Linien.
     func gruppenZeile() -> some View {
-        listRowBackground(Farbe.chip).listRowSeparatorTint(Farbe.line2)
+        listRowBackground(Farbe.bg).listRowSeparatorTint(Farbe.line)
     }
 
     /// Die gemeinsame Gestalt der Listen: eingerueckt gruppiert auf dem Vereinsgrund.
     func gruppenListe() -> some View {
         listStyle(.insetGrouped)
+            // Wie im Entwurf beginnt der Inhalt 16 Punkt vom Rand; die Gruppen haben keine eigene Flaeche mehr.
+            .contentMargins(.horizontal, 0, for: .scrollContent)
             .listSectionSpacing(24)
             .scrollContentBackground(.hidden)
             .background(GruppenGrund())

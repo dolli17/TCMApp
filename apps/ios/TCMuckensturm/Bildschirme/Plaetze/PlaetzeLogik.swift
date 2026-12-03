@@ -11,6 +11,12 @@
 import Foundation
 
 enum PlaetzeLogik {
+    /// "Donnerstag" fuer einen Tag "2026-11-19".
+    static func wochentagLang(_ tag: String) -> String {
+        guard let d = Zeit.datum("\(tag)T12:00:00Z") else { return "" }
+        return Zeit.langerWochentag(d)
+    }
+
     // MARK: - Tage
 
     /// "2026-10-29" plus n Tage, als Kalendertag gerechnet.
@@ -194,6 +200,39 @@ enum PlaetzeLogik {
 
     static func gastText(gebuehrCents: Int) -> String {
         gebuehrCents > 0 ? "Gast · \(Geld.formatCents(gebuehrCents))" : "Gast"
+    }
+
+    /// Verweis zum Gast im Entwurf: "Gast mitbringen · 10,00 €"
+    static func gastMitbringen(gebuehrCents: Int) -> String {
+        gebuehrCents > 0 ? "Gast mitbringen · \(Geld.formatCents(gebuehrCents))" : "Gast mitbringen"
+    }
+
+    /// Unterzeile im Blatt: "Platz 5 · Donnerstag, 19. November"
+    static func blattUnterzeile(_ platz: String, tag: String) -> String {
+        [Platzplan.nichtLeer(platz), tagLang(tag)].compactMap { $0 }.joined(separator: " · ")
+    }
+
+    /// "Donnerstag, 19. November"
+    static func tagLang(_ tag: String) -> String? {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "de_DE")
+        f.timeZone = TimeZone(identifier: "Europe/Berlin")
+        f.dateFormat = "yyyy-MM-dd"
+        guard let d = f.date(from: tag) else { return nil }
+        f.dateFormat = "EEEE, d. MMMM"
+        return f.string(from: d)
+    }
+
+    /// Kapseln unter "Gesucht": "Herren", "LK 10–15"; ohne Einschraenkung "Alle".
+    static func gesuchtKapseln(_ f: Suchfilter) -> [String] {
+        let lk = f.kurztext?.components(separatedBy: " · ").first { $0.contains("LK") }
+        let teile = [f.fuer == .alle ? nil : f.fuer.label, lk].compactMap { $0 }
+        return teile.isEmpty ? ["Alle"] : teile
+    }
+
+    /// Hauptknopf: "Platz 5 buchen", mit Suche "Platz 5 buchen · 2 gesucht"
+    static func buchenKnopf(_ platz: String, sucht: Bool, frei: Int) -> String {
+        sucht && frei > 0 ? "\(platz) buchen · \(frei) gesucht" : "\(platz) buchen"
     }
 
     static func gastHinweis(gebuehrCents: Int) -> String {

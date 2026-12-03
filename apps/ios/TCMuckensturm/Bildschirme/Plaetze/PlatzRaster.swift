@@ -15,12 +15,12 @@ import SwiftUI
 private enum Mass {
     /// Eine halbe Stunde ist 32 Punkte hoch.
     static let stunde: CGFloat = 64
-    static let kopf: CGFloat = 38
-    static let zeit: CGFloat = 48
+    static let kopf: CGFloat = 34
+    static let zeit: CGFloat = 38
     /// Schmaler wird eine Platzspalte nicht; passen nicht alle, wischt man waagerecht.
     static let spalteMin: CGFloat = 34
-    static let rand: CGFloat = 1.5
-    static let ecke: CGFloat = 5
+    static let rand: CGFloat = 2.5
+    static let ecke: CGFloat = 9
 
     static func px(_ minuten: Int) -> CGFloat { CGFloat(minuten) / 60 * stunde }
 
@@ -42,19 +42,11 @@ struct PlatzRasterKopf: View {
 
     var body: some View {
         let spalte = Mass.spalte(breite: breite, anzahl: modell.plaetze.count)
-        VStack(spacing: 0) {
-            HStack(spacing: 0) {
-                Color.clear.frame(width: Mass.zeit + 1)
-                PlatzRaster.kopf(modell, spalte: spalte)
-            }
-            Farbe.line.frame(height: 1)
+        HStack(spacing: 0) {
+            Color.clear.frame(width: Mass.zeit + 1)
+            PlatzRaster.kopf(modell, spalte: spalte)
         }
-        .background(Farbe.surf)
-        .clipShape(UnevenRoundedRectangle(topLeadingRadius: Tokens.Radius.karte, topTrailingRadius: Tokens.Radius.karte))
-        .overlay(
-            UnevenRoundedRectangle(topLeadingRadius: Tokens.Radius.karte, topTrailingRadius: Tokens.Radius.karte)
-                .strokeBorder(Farbe.line, lineWidth: 1)
-        )
+        .background(Farbe.bg)
     }
 }
 
@@ -69,12 +61,6 @@ struct PlatzRaster: View {
         let spalte = Mass.spalte(breite: breite, anzahl: m.plaetze.count)
         // Passen alle Plaetze, steht der Kopf fest darueber (PlatzRasterKopf); sonst wischt er hier mit.
         let fest = Mass.passt(breite: breite, anzahl: m.plaetze.count)
-        let form = fest
-            ? UnevenRoundedRectangle(bottomLeadingRadius: Tokens.Radius.karte, bottomTrailingRadius: Tokens.Radius.karte)
-            : UnevenRoundedRectangle(
-                topLeadingRadius: Tokens.Radius.karte, bottomLeadingRadius: Tokens.Radius.karte,
-                bottomTrailingRadius: Tokens.Radius.karte, topTrailingRadius: Tokens.Radius.karte
-            )
         // Jede Minute neu: die Linie fuer jetzt und die freien Flaechen ruecken mit der Uhr.
         TimelineView(.everyMinute) { kontext in
             let jetzt = kontext.date
@@ -82,14 +68,13 @@ struct PlatzRaster: View {
             let spalten = VStack(alignment: .leading, spacing: 0) {
                 if !fest {
                     Self.kopf(m, spalte: spalte)
-                    Farbe.line.frame(height: 1)
+                    Color.clear.frame(height: 1)
                 }
                 HStack(alignment: .top, spacing: 0) {
                     ForEach(m.plaetze) { p in
                         platzSpalte(m, platz: p, breite: spalte, hoehe: hoehe, jetzt: jetzt)
                     }
                 }
-                .background(alignment: .topLeading) { stundenlinien(m) }
                 .overlay(alignment: .topLeading) {
                     if let jetztMin, jetztMin >= m.oeffnung, jetztMin <= m.schluss {
                         // Rot wie die Jetzt-Linie der Kalender-App, links ein Punkt.
@@ -103,7 +88,7 @@ struct PlatzRaster: View {
             }
             HStack(alignment: .top, spacing: 0) {
                 zeitSpalte(m, hoehe: hoehe, mitKopf: !fest)
-                Farbe.line.frame(width: 1)
+                Color.clear.frame(width: 1)
                 Group {
                     if fest {
                         spalten
@@ -117,9 +102,6 @@ struct PlatzRaster: View {
                 .accessibilityLabel("Belegung nach Plätzen und Uhrzeit")
             }
             .frame(height: (fest ? 0 : Mass.kopf + 1) + hoehe, alignment: .top)
-            .background(Farbe.surf2)
-            .clipShape(form)
-            .overlay(form.strokeBorder(Farbe.line, lineWidth: 1))
             // Sprungmarke eine Stunde vor jetzt: dahin rollt die Belegung beim Oeffnen.
             .overlay(alignment: .topLeading) {
                 if let jetztMin, jetztMin - 60 > m.oeffnung {
@@ -140,19 +122,20 @@ struct PlatzRaster: View {
     static func kopfFest(breite: CGFloat, anzahl: Int) -> Bool { Mass.passt(breite: breite, anzahl: anzahl) }
 
     /// Volle und halbe Stunden links, die vollen kraeftiger.
+    /// Wie im Entwurf: nur die vollen Stunden, klein und fett oben an der Zelle.
     private func zeitSpalte(_ m: PlaetzeModell, hoehe: CGFloat, mitKopf: Bool) -> some View {
-        let marken = Array(stride(from: Int((Double(m.oeffnung) / 30).rounded(.up)) * 30, to: m.schluss, by: 30))
+        let marken = Array(stride(from: Int((Double(m.oeffnung) / 60).rounded(.up)) * 60, to: m.schluss, by: 60))
         return VStack(spacing: 0) {
             if mitKopf { Color.clear.frame(height: Mass.kopf + 1) }
             ZStack(alignment: .topLeading) {
                 ForEach(marken, id: \.self) { s in
-                    Text(Zeit.minutesToTime(s))
-                        .font(Schrift.display(s % 60 == 0 ? .halbfett : .normal, 10.5))
+                    Text(String(format: "%02d", s / 60))
+                        .font(.system(size: 13, weight: .bold))
                         .monospacedDigit()
-                        .foregroundStyle(s % 60 == 0 ? Farbe.ink2 : Farbe.muted)
+                        .foregroundStyle(Farbe.ink2)
                         .dynamicTypeSize(...DynamicTypeSize.large)
-                        .frame(width: Mass.zeit, height: Mass.px(30), alignment: .center)
-                        .offset(y: Mass.px(s - m.oeffnung))
+                        .frame(width: Mass.zeit - 8, alignment: .leading)
+                        .offset(x: 4, y: Mass.px(s - m.oeffnung) + 2)
                 }
             }
             .frame(width: Mass.zeit, height: hoehe, alignment: .topLeading)
@@ -165,8 +148,8 @@ struct PlatzRaster: View {
         HStack(spacing: 0) {
             ForEach(m.plaetze) { p in
                 Text(PlaetzeLogik.platzNummer(name: p.name, kurz: p.shortName))
-                    .font(Schrift.display(.fett, 15))
-                    .foregroundStyle(Farbe.ink)
+                    .font(.system(size: 17, weight: .bold))
+                    .foregroundStyle(m.auswahl?.courtId == p.id ? Farbe.blueInk : Farbe.ink)
                     // Die Spalten sind schmal: hier waechst die Schrift nicht mit.
                     .dynamicTypeSize(.large)
                     .frame(width: spalte, height: Mass.kopf)
@@ -174,7 +157,7 @@ struct PlatzRaster: View {
                     .accessibilityAddTraits(.isHeader)
             }
         }
-        .background(Farbe.surf)
+        .background(Farbe.bg)
     }
 
     private func stundenlinien(_ m: PlaetzeModell) -> some View {
@@ -195,7 +178,20 @@ struct PlatzRaster: View {
             slotMinutes: m.raster, durationMinutes: m.dauer, occupied: m.belegung, leadDays: m.vorlauf, now: jetzt
         )
         let hier = m.belegung.filter { $0.courtId == platz.id }
+        let stunden = Array(stride(from: (oeffnung / 60) * 60, to: m.schluss, by: 60))
         return ZStack(alignment: .topLeading) {
+            // Wie im Entwurf steht das Gitter ueberall, auch in vergangenen Stunden; antippbar ist nur, was frei ist.
+            ForEach(stunden, id: \.self) { s in
+                let von = max(s, oeffnung)
+                let bis = min(s + 60, m.schluss)
+                RoundedRectangle(cornerRadius: Mass.ecke, style: .continuous)
+                    .fill(Farbe.surf)
+                    .overlay(RoundedRectangle(cornerRadius: Mass.ecke, style: .continuous).strokeBorder(Farbe.line2.opacity(0.7), lineWidth: 1))
+                    .frame(width: innen, height: max(Mass.px(bis - von) - 2 * Mass.rand, 4))
+                    .offset(x: Mass.rand, y: Mass.px(von - oeffnung) + Mass.rand)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
             ForEach(luecken, id: \.from) { l in
                 FreieFlaeche(platz: platz, luecke: l, raster: m.raster, breite: innen) { minute in
                     m.auswahl = Auswahl(
@@ -233,7 +229,6 @@ struct PlatzRaster: View {
             }
         }
         .frame(width: breite, height: hoehe, alignment: .topLeading)
-        .overlay(alignment: .leading) { Farbe.line.opacity(0.6).frame(width: 1) }
     }
 }
 
@@ -250,18 +245,8 @@ private struct FreieFlaeche: View {
     let wahl: (Int) -> Void
 
     var body: some View {
-        // Eine Zelle je Stunde wie im Entwurf; beginnt oder endet die Luecke zur halben, ist die Zelle kuerzer.
-        let grenzen = [luecke.from] + stride(from: (luecke.from / 60 + 1) * 60, to: luecke.until, by: 60) + [luecke.until]
-        let zellen = Array(zip(grenzen, grenzen.dropFirst()))
-        ZStack(alignment: .topLeading) {
-            ForEach(zellen, id: \.0) { von, bis in
-                RoundedRectangle(cornerRadius: Mass.ecke)
-                    .fill(Farbe.surf)
-                    .overlay(RoundedRectangle(cornerRadius: Mass.ecke).strokeBorder(Farbe.line, lineWidth: 1))
-                    .frame(width: breite, height: max(Mass.px(bis - von) - 2 * Mass.rand, 4))
-                    .offset(y: Mass.px(von - luecke.from) + Mass.rand)
-            }
-        }
+        // Die Zellen zeichnet das Gitter darunter; hier nur die antippbare Flaeche.
+        Color.clear
         .frame(width: breite, height: Mass.px(luecke.until - luecke.from), alignment: .topLeading)
         .contentShape(Rectangle())
         .onTapGesture(coordinateSpace: .local) { ort in
@@ -291,7 +276,7 @@ private struct Block: View {
         Button(action: aktion) {
             Group {
                 if hoehe >= 20, let zeichen = stil.zeichen {
-                    Text(zeichen).font(Schrift.display(.fett, zeichen == "+" ? 16 : 12.5))
+                    Text(zeichen).font(.system(size: zeichen == "+" ? 17 : 14, weight: .bold))
                 } else {
                     Color.clear
                 }
@@ -326,7 +311,7 @@ struct BelegungsStil {
 
     var text: Color {
         switch art {
-        case .eigen: Farbe.ink
+        case .eigen: Farbe.goldInk
         case .belegt, .sucht: Farbe.blueInk
         case .serie: Farbe.ink2
         case .gesperrt: Farbe.muted
@@ -342,33 +327,19 @@ struct BelegungsStil {
         }
     }
 
-    /// Der Streifen links
-    private var streifen: Color {
-        switch art {
-        case .eigen: Farbe.gold
-        case .belegt: Farbe.blue.opacity(0.55)
-        case .sucht: Farbe.blue
-        case .serie: Farbe.ink2.opacity(0.6)
-        case .gesperrt: Farbe.rahmen
-        }
-    }
-
+    /// Wie im Entwurf: eigen gelb mit Rand, belegt hellblau, sucht weiss mit gestricheltem Rand, Training grau, gesperrt schraffiert.
     @ViewBuilder func flaeche(_ form: RoundedRectangle) -> some View {
-        Group {
-            switch art {
-            case .eigen: form.fill(Farbe.gold.opacity(0.32))
-            case .belegt: form.fill(Farbe.blueSoft)
-            case .sucht:
-                form.fill(Farbe.blueSoft)
-                    .overlay(form.strokeBorder(Farbe.blue.opacity(0.6), style: StrokeStyle(lineWidth: 1, dash: [3, 2])))
-            case .serie: form.fill(Farbe.surf3)
-            case .gesperrt:
-                form.fill(Farbe.surf3)
-                    .overlay(Schraegstriche().stroke(Farbe.rahmen.opacity(0.55), lineWidth: 1.5).clipShape(form))
-            }
+        switch art {
+        case .eigen: form.fill(Farbe.goldSoft).overlay(form.strokeBorder(Farbe.gold, lineWidth: 1.5))
+        case .belegt: form.fill(Farbe.blueSoft)
+        case .sucht:
+            form.fill(Farbe.surf)
+                .overlay(form.strokeBorder(Farbe.blue, style: StrokeStyle(lineWidth: 1.5, dash: [4, 3])))
+        case .serie: form.fill(Farbe.surf3)
+        case .gesperrt:
+            form.fill(Farbe.chip)
+                .overlay(Schraegstriche().stroke(Farbe.line2, lineWidth: 3).clipShape(form))
         }
-        .overlay(alignment: .leading) { streifen.frame(width: 3) }
-        .clipShape(form)
     }
 }
 
@@ -380,7 +351,7 @@ struct Schraegstriche: Shape {
         while x < rect.width {
             p.move(to: CGPoint(x: x, y: rect.height))
             p.addLine(to: CGPoint(x: x + rect.height, y: 0))
-            x += 6
+            x += 9
         }
         return p
     }
@@ -389,7 +360,7 @@ struct Schraegstriche: Shape {
 /// Kurze Legende ueber dem Raster.
 struct RasterLegende: View {
     var body: some View {
-        let form = RoundedRectangle(cornerRadius: 4)
+        let form = RoundedRectangle(cornerRadius: 5, style: .continuous)
         Legende(eintraege: [
             ("frei", AnyView(form.fill(Farbe.surf).overlay(form.strokeBorder(Farbe.line2, lineWidth: 1)))),
             ("belegt", AnyView(BelegungsStil(.belegt).flaeche(form))),
@@ -397,7 +368,7 @@ struct RasterLegende: View {
             ("sucht Mitspieler", AnyView(BelegungsStil(.sucht).flaeche(form))),
             ("Training", AnyView(BelegungsStil(.serie).flaeche(form))),
             ("gesperrt", AnyView(BelegungsStil(.gesperrt).flaeche(form))),
-        ], groesse: CGSize(width: 16, height: 16))
+        ], groesse: CGSize(width: 18, height: 18))
     }
 }
 
@@ -407,19 +378,15 @@ struct Legende: View {
     let groesse: CGSize
 
     var body: some View {
-        // Eine Zeile wie im Entwurf; was nicht passt, wischt man zur Seite.
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 14) {
-                ForEach(eintraege, id: \.0) { name, kaestchen in
-                    HStack(spacing: 6) {
-                        kaestchen.frame(width: groesse.width, height: groesse.height)
-                        Text(name).font(Schrift.text(.normal, 13)).foregroundStyle(Farbe.ink2)
-                    }
+        // Wie im Entwurf: umbrechend in zwei Zeilen.
+        UmbruchStapel(abstand: 16, zeilenabstand: 10) {
+            ForEach(eintraege, id: \.0) { name, kaestchen in
+                HStack(spacing: 8) {
+                    kaestchen.frame(width: groesse.width, height: groesse.height)
+                    Text(name).font(.system(size: 15)).foregroundStyle(Farbe.ink2)
                 }
             }
-            .padding(.horizontal, Tokens.Abstand.rand)
         }
-        .padding(.horizontal, -Tokens.Abstand.rand)
         .accessibilityHidden(true)
     }
 }

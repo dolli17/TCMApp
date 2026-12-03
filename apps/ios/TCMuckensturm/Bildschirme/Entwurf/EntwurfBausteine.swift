@@ -133,6 +133,8 @@ struct AbschnittKopf: View {
     let titel: String
     var zusatz: String?
     var verweis: String?
+    /// Der Zusatz rechts statt direkt neben dem Titel (Spiele).
+    var zusatzRechts = false
     var aktion: (() -> Void)?
 
     var body: some View {
@@ -142,10 +144,13 @@ struct AbschnittKopf: View {
                 .tracking(-0.3)
                 .foregroundStyle(Farbe.ink)
                 .accessibilityAddTraits(.isHeader)
-            if let zusatz {
+            if let zusatz, !zusatzRechts {
                 Text(zusatz).font(.subheadline.weight(.medium)).foregroundStyle(Farbe.ink2)
             }
             Spacer(minLength: 8)
+            if let zusatz, zusatzRechts {
+                Text(zusatz).font(.system(size: 15)).foregroundStyle(Farbe.ink2)
+            }
             if let verweis, let aktion {
                 Button(verweis, action: aktion)
                     .font(.subheadline.weight(.semibold))
@@ -534,5 +539,81 @@ extension View {
     func entwurfSeite() -> some View {
         background(Farbe.bg.ignoresSafeArea())
             .toolbar(.hidden, for: .navigationBar)
+    }
+}
+
+/// Runder Namenskreis wie im Entwurf: "Du" gelb mit Rand, andere hellblau, freie Plaetze gestrichelt.
+struct NamensKreis: View {
+    enum Art { case du, andere, frei }
+    var text: String = ""
+    var art: Art = .andere
+    var groesse: CGFloat = 30
+
+    var body: some View {
+        Group {
+            switch art {
+            case .du:
+                Text("Du")
+                    .foregroundStyle(Farbe.goldInk)
+                    .frame(width: groesse, height: groesse)
+                    .background(Farbe.goldSoft, in: Circle())
+                    .overlay(Circle().strokeBorder(Farbe.gold, lineWidth: 2))
+            case .andere:
+                Text(text)
+                    .foregroundStyle(Farbe.blueInk)
+                    .frame(width: groesse, height: groesse)
+                    .background(Farbe.blueSoft, in: Circle())
+            case .frei:
+                Circle()
+                    .strokeBorder(Farbe.blue.opacity(0.7), style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
+                    .frame(width: groesse, height: groesse)
+            }
+        }
+        .font(.system(size: groesse * 0.4, weight: .bold))
+        .clipShape(Circle())
+        .accessibilityHidden(true)
+    }
+}
+
+/// Leerer Zustand als Karte: Symbol im hellblauen Kreis, fetter Satz, grauer Text, hellblauer Knopf.
+struct LeerKarte: View {
+    let symbol: String
+    let titel: String
+    var text: String?
+    var knopf: String?
+    var aktion: (() -> Void)?
+
+    var body: some View {
+        VStack(spacing: 10) {
+            Image(systemName: symbol)
+                .font(.system(size: 20))
+                .foregroundStyle(Farbe.blueInk)
+                .frame(width: 48, height: 48)
+                .background(Farbe.blueSoft, in: Circle())
+                .accessibilityHidden(true)
+                .padding(.bottom, 4)
+            Text(titel).font(.system(size: 18, weight: .bold)).foregroundStyle(Farbe.ink).multilineTextAlignment(.center)
+            if let text {
+                Text(text).font(.system(size: 15)).foregroundStyle(Farbe.ink2).multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if let knopf, let aktion {
+                Button(action: aktion) {
+                    Text(knopf)
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(Farbe.blueInk)
+                        .padding(.horizontal, 18)
+                        .frame(minHeight: 40)
+                        .background(Farbe.blueSoft, in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .padding(.top, 6)
+            }
+        }
+        .padding(.horizontal, 22)
+        .padding(.vertical, 26)
+        .frame(maxWidth: .infinity)
+        .background(Farbe.surf, in: RoundedRectangle(cornerRadius: Entwurf.karte, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: Entwurf.karte, style: .continuous).strokeBorder(Farbe.line, lineWidth: 1))
     }
 }
