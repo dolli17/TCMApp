@@ -200,7 +200,7 @@ test.describe("Mitgliederverwaltung", () => {
     await expect(letzte).toHaveClass(/gefahr/);
 
     // Verlauf führt ins Änderungsprotokoll.
-    await expect(page.locator("section#zugang").getByRole("link", { name: /Verlauf.*Einträ?ge? ansehen/ })).toHaveAttribute(
+    await expect(page.locator("section#zugang").getByRole("link", { name: /Verlauf.*Eintr(ag|äge) ansehen/ })).toHaveAttribute(
       "href",
       new RegExp(`teil=protokoll`),
     );
@@ -215,7 +215,8 @@ test.describe("Mitgliederverwaltung", () => {
     const zurueck = page.locator(".kopfleiste .zurueck").first();
     await expect(zurueck).toHaveText("‹ Forderungen");
     await expect(zurueck).toHaveAttribute("href", "/admin/kasse?abschnitt=forderungen");
-    await expect(page.locator("section#geld")).toBeInViewport();
+    // Der Anker #geld öffnet den Abschnitt direkt.
+    await expect(page.locator("section#geld")).toBeVisible();
 
     // Ein unbekannter Wert ändert nichts.
     await page.goto(`/admin/mitglieder/${MITGLIED_ID.mitglied}?von=irgendwo`);

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { CHARGE_KIND_LABEL, EINLADUNGS_STATUS_TEXT, formatCents, isoDateLabel, rollenMarken } from "@tcm/core";
+import { berlinDay, CHARGE_KIND_LABEL, EINLADUNGS_STATUS_TEXT, formatCents, isoDateLabel, rollenMarken } from "@tcm/core";
 import { ladeEinladungsstatus } from "@/lib/einladungen";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { Gruppenkopf, Listenzeile } from "@/components/Listenzeile";
@@ -312,7 +312,7 @@ export async function MitgliedUebersicht({ id, kompakt = false }: { id: string; 
                   href={teil("forderungen")}
                   titel={f.description}
                   kontext={[
-                    isoDateLabel(f.due_date ?? f.created_at.slice(0, 10)),
+                    isoDateLabel(f.due_date ?? berlinDay(new Date(f.created_at))),
                     CHARGE_KIND_LABEL[f.kind] ?? f.kind,
                   ].join(" · ")}
                   neben={betrag(f.amount_cents)}
