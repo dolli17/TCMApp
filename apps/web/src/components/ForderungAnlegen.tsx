@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 import {
   CHARGE_KINDS, CHARGE_KIND_LABEL, parseAmountToCents, type ChargeKind,
 } from "@tcm/core";
-import { forderungAnlegen } from "@/app/admin/kasse/aktionen";
+import { forderungAnlegen } from "@/app/admin/finanzen/aktionen";
 import { SperrGrund } from "@/components/SperrGrund";
 
 /** Veranstaltungsgebuehren entstehen nur mit der Anmeldung, nie von Hand. */

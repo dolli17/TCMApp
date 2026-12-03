@@ -24,7 +24,7 @@ export interface AktionsErgebnis {
  */
 function frisch() {
   // Mit allen Unterseiten: Erlassen und Abhaken nehmen Posten aus Einzügen.
-  revalidatePath("/admin/kasse", "layout");
+  revalidatePath("/admin/finanzen", "layout");
   revalidatePath("/admin/getraenke");
   revalidatePath("/konto");
 }

@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 import { formatCents, parseAmountToCents } from "@tcm/core";
 import {
   beitragsartSpeichern, beitragsartUmschalten, beitragspreisSetzen,
-} from "@/app/admin/kasse/aktionen";
+} from "@/app/admin/finanzen/aktionen";
 import { FensterKnopf } from "@/components/FensterKnopf";
 import { Gruppenkopf, Listenzeile } from "@/components/Listenzeile";
 import { SperrGrund } from "@/components/SperrGrund";

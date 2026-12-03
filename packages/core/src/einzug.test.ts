@@ -101,8 +101,10 @@ describe("kasseTodos", () => {
       "Jahresbeiträge 2027 · noch nicht eingezogen",
       "Getränkemonat September abschließen",
     ]);
-    expect(t[0]!).toMatchObject({ urgent: true, href: "/admin/kasse/lastschriften/e1" });
-    expect(t[2]!.href).toBe("/admin/kasse/einzug?gruppe=fee%7C2027%7C");
+    expect(t[0]!).toMatchObject({ urgent: true, href: "/admin/finanzen/einzuege/e1" });
+    expect(t[2]!.href).toBe("/admin/finanzen/einzuege/neu?gruppe=fee%7C2027%7C");
+    expect(t[3]!.href).toBe("/admin/finanzen?abschnitt=uebersicht&monat=2026-09");
+    expect(t.every((x) => x.href.startsWith("/admin/finanzen"))).toBe(true);
   });
 
   it("ein eingereichter Einzug meldet sich erst nach acht Wochen", () => {

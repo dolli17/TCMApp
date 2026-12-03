@@ -149,7 +149,7 @@ test.describe("SEPA-Datei", () => {
     // Eine eigene Forderung mit einem Betrag, den sonst niemand hat.
     const beschreibung = `ZZTest SEPA-Datei ${Date.now().toString().slice(-6)}`;
     await anmelden(page, NUTZER.admin);
-    await page.goto("/admin/kasse?abschnitt=forderungen");
+    await page.goto("/admin/finanzen?abschnitt=forderungen");
     await page.getByRole("button", { name: /Forderung anlegen/ }).first().click();
     const fenster = page.locator("dialog.fenster");
     await fenster.getByLabel("Mitglied").fill(ZAHLERIN);
@@ -160,7 +160,7 @@ test.describe("SEPA-Datei", () => {
     await expect(fenster.locator(".hinweis.erfolg")).toBeVisible({ timeout: 20_000 });
 
     // Einzug: Pfand wählen, Tag merken, Rückfrage mit Anzahl und Summe lesen
-    await page.goto("/admin/kasse/einzug");
+    await page.goto("/admin/finanzen/einzuege/neu");
     await page.getByRole("checkbox", { name: /Pfand/ }).first().check();
     const tag = await page.getByLabel("Abbuchungstag").inputValue();
     const wer = page.locator("section", { has: page.getByRole("heading", { name: "Wer ist dabei?" }) });
@@ -174,7 +174,7 @@ test.describe("SEPA-Datei", () => {
     const angekuendigt = { anzahl: Number(treffer![1]), summe: euroZuCent(treffer![2]!) };
 
     await rueckfrage.getByRole("button", { name: "Ja, ankündigen" }).click();
-    await page.waitForURL(/\/admin\/kasse\/lastschriften\/[0-9a-f-]{36}$/, { timeout: 20_000 });
+    await page.waitForURL(/\/admin\/finanzen\/einzuege\/[0-9a-f-]{36}$/, { timeout: 20_000 });
     const laufId = new URL(page.url()).pathname.split("/").pop()!;
 
     // Datei erzeugen und über den Knopf herunterladen, wie die Kasse es tut
@@ -251,7 +251,7 @@ test.describe("SEPA-Datei", () => {
 
     // Ohne Anmeldung gibt es die Datei nicht, auch mit bekannter Adresse.
     const fremd = await playwright.request.newContext({ baseURL: test.info().project.use.baseURL });
-    const ohneAnmeldung = await fremd.get(`/admin/kasse/lastschriften/${laufId}/datei`, { maxRedirects: 0 });
+    const ohneAnmeldung = await fremd.get(`/admin/finanzen/einzuege/${laufId}/datei`, { maxRedirects: 0 });
     expect(ohneAnmeldung.status()).not.toBe(200);
     expect(await ohneAnmeldung.text()).not.toContain(KIRA.iban);
     await fremd.dispose();

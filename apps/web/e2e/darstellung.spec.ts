@@ -203,7 +203,7 @@ test.describe("Layout", () => {
       await tab.click();
       await page.waitForURL(/\/admin$/);
       // Auch in einem Bereich der Verwaltung bleibt der Tab hervorgehoben.
-      await page.goto("/admin/kasse");
+      await page.goto("/admin/finanzen");
       await expect(tab).toHaveAttribute("aria-current", "page");
     });
 

@@ -72,14 +72,14 @@ const config: NextConfig = {
       // System, der Arbeitsdienst ist ein eigener Bereich.
       { source: "/admin/mitglieder/merkmale", destination: "/admin/system/merkmale", permanent: true },
       { source: "/admin/mitglieder/arbeitsdienst", destination: "/admin/arbeitsdienst", permanent: true },
-      // Die Läufe sind ein Segment der Kasse; die Seite eines Laufs bleibt.
+      // Die Läufe sind der Reiter „Einzüge“ der Finanzen.
       {
         source: "/admin/kasse/lastschriften",
-        destination: "/admin/kasse?abschnitt=lastschriften",
+        destination: "/admin/finanzen?abschnitt=einzuege",
         permanent: true,
       },
       { source: "/admin/serien", destination: "/admin/plaetze", permanent: true },
-      { source: "/admin/beitraege", destination: "/admin/kasse", permanent: true },
+      { source: "/admin/beitraege", destination: "/admin/finanzen", permanent: true },
       // Getränke und Veranstaltungen stehen gemeinsam unter "Verein". Der
       // Kiosk hat seine eigene Adresse und bleibt, wo er ist.
       { source: "/getraenke", destination: "/verein/getraenke", permanent: true },

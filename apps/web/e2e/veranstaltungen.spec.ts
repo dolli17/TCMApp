@@ -101,7 +101,7 @@ test.describe("Veranstaltungen verwalten", () => {
     await expect(zeile).toContainText("12,50");
 
     // Vor dem Anmeldeschluss steht das Fest noch nicht im Einzug.
-    await page.goto("/admin/kasse/einzug");
+    await page.goto("/admin/finanzen/einzuege/neu");
     await expect(page.getByText(titel)).toHaveCount(0);
 
     // Die Liste zeigt das Fest unter Kommend.

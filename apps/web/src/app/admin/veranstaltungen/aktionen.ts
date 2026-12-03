@@ -13,7 +13,7 @@ export interface AktionsErgebnis {
 function frisch(id?: string) {
   revalidatePath("/admin/veranstaltungen");
   if (id) revalidatePath(`/admin/veranstaltungen/${id}`);
-  revalidatePath("/admin/kasse");
+  revalidatePath("/admin/finanzen");
   revalidatePath("/admin/arbeitsdienst");
   revalidatePath("/admin");
   revalidatePath("/konto");

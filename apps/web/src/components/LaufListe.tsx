@@ -41,7 +41,7 @@ export function LaufListe({ laeufe, heute, leer }: { laeufe: LaufZeile[]; heute:
         return (
           <li key={l.id}>
             <Listenzeile
-              href={`/admin/kasse/lastschriften/${l.id}`}
+              href={`/admin/finanzen/einzuege/${l.id}`}
               titel={l.title}
               kontext={
                 <>

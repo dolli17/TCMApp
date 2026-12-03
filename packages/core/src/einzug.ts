@@ -260,7 +260,7 @@ export function kasseTodos(input: KasseTodoInput): KasseTodo[] {
   const [jahr, monat] = input.today.split("-").map(Number) as [number, number];
 
   for (const e of input.einzuege) {
-    const href = `/admin/kasse/lastschriften/${e.id}`;
+    const href = `/admin/finanzen/einzuege/${e.id}`;
     const abbuchung = isoDateLabel(e.collection_date);
     if (e.status === "draft" && e.item_count > 0) {
       liste.push({
@@ -301,7 +301,7 @@ export function kasseTodos(input: KasseTodoInput): KasseTodo[] {
         g.ruecklaeufer ? "Klären und neu einziehen." : "Als Nächstes: Einzug vorbereiten."
       }`,
       action: "Einzug vorbereiten",
-      href: `/admin/kasse/einzug?gruppe=${encodeURIComponent(einzugGruppeSchluessel(g))}`,
+      href: `/admin/finanzen/einzuege/neu?gruppe=${encodeURIComponent(einzugGruppeSchluessel(g))}`,
       urgent: false,
     });
   }

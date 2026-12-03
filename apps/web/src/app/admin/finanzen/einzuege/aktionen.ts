@@ -13,9 +13,9 @@ export interface AktionsErgebnis {
 }
 
 function frisch(batchId?: string) {
-  revalidatePath("/admin/kasse/lastschriften");
-  if (batchId) revalidatePath(`/admin/kasse/lastschriften/${batchId}`);
-  revalidatePath("/admin/kasse");
+  revalidatePath("/admin/finanzen/einzuege");
+  if (batchId) revalidatePath(`/admin/finanzen/einzuege/${batchId}`);
+  revalidatePath("/admin/finanzen");
   revalidatePath("/konto");
 }
 

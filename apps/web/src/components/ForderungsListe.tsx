@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { CHARGE_KIND_LABEL, formatCents } from "@tcm/core";
-import { forderungAbhaken, forderungErlassen } from "@/app/admin/kasse/aktionen";
+import { forderungAbhaken, forderungErlassen } from "@/app/admin/finanzen/aktionen";
 import { ArtMarke } from "@/components/ArtMarke";
 import { FensterKnopf } from "@/components/FensterKnopf";
 import { Listenzeile } from "@/components/Listenzeile";
@@ -77,7 +77,7 @@ export function ForderungsListe({
       {forderungen.length === 0 ? (
         <Leerzustand
           text="Keine Forderungen in dieser Ansicht."
-          aktion={gefiltert ? { href: "/admin/kasse?abschnitt=forderungen", label: "Alle Forderungen zeigen" } : undefined}
+          aktion={gefiltert ? { href: "/admin/finanzen?abschnitt=forderungen", label: "Alle Forderungen zeigen" } : undefined}
         />
       ) : (
         <ul className="liste-gruppe" aria-label="Forderungen">

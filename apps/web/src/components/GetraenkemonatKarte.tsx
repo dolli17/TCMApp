@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { formatCents } from "@tcm/core";
-import { monatAbrechnen, monatSchliessen } from "@/app/admin/kasse/aktionen";
+import { monatAbrechnen, monatSchliessen } from "@/app/admin/finanzen/aktionen";
 import { FensterKnopf } from "@/components/FensterKnopf";
 import { Gruppenkopf, Listenzeile } from "@/components/Listenzeile";
 
@@ -53,7 +53,7 @@ function naechsterSchritt(m: MonatZeile, jetzt: number) {
       marke: "Einziehen",
       knopf: "Einzug vorbereiten",
       text: `${m.offen} ${m.offen === 1 ? "Forderung ist" : "Forderungen sind"} noch nicht eingezogen.`,
-      href: `/admin/kasse/einzug?gruppe=${encodeURIComponent(gruppe)}`,
+      href: `/admin/finanzen/einzuege/neu?gruppe=${encodeURIComponent(gruppe)}`,
     };
   }
   return null;
@@ -94,7 +94,7 @@ export function GetraenkemonatKarte({
   function schliessen() {
     setGewaehlt(null);
     // Sonst öffnet ein Neuladen das Blatt wieder
-    if (vorgewaehlt) router.replace("/admin/kasse?abschnitt=getraenkemonate", { scroll: false });
+    if (vorgewaehlt) router.replace("/admin/finanzen?abschnitt=uebersicht", { scroll: false });
   }
 
   return (

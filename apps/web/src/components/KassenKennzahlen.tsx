@@ -25,19 +25,19 @@ export async function KassenKennzahlen() {
 
   return (
     <div className="kennzahlen drei kasse-kennzahlen">
-      <Link href="/admin/kasse?abschnitt=forderungen&stand=open" className="kennzahl">
+      <Link href="/admin/finanzen?abschnitt=forderungen&stand=open" className="kennzahl">
         <span className="label">Noch nicht eingezogen</span>
         <span className="wert dpl tnum">{gruppenRes.error ? "–" : formatCents(summe(offen))}</span>
         <span className="info">{n} {n === 1 ? "Forderung" : "Forderungen"}</span>
       </Link>
-      <Link href="/admin/kasse?abschnitt=lastschriften" className="kennzahl">
+      <Link href="/admin/finanzen?abschnitt=einzuege" className="kennzahl">
         <span className="label">In laufenden Einzügen</span>
         <span className="wert dpl tnum">
           {laeufeRes.error ? "–" : formatCents(laeufe.reduce((s, l) => s + l.total_cents, 0))}
         </span>
         <span className="info">{laeufe.length} {laeufe.length === 1 ? "Einzug" : "Einzüge"}</span>
       </Link>
-      <Link href="/admin/kasse?abschnitt=forderungen&stand=returned" className="kennzahl">
+      <Link href="/admin/finanzen?abschnitt=forderungen&stand=returned" className="kennzahl">
         <span className="label">Rückläufer offen</span>
         <span className={`wert dpl tnum${r > 0 ? " rot" : ""}`}>{gruppenRes.error ? "–" : r}</span>
         <span className="info">{r === 0 ? "nichts zu klären" : formatCents(summe(zurueck))}</span>

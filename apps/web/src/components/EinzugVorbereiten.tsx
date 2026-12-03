@@ -8,7 +8,7 @@ import {
 } from "@tcm/core";
 import {
   einzugVorbereiten, einzugVorschau, type VorschauZeile,
-} from "@/app/admin/kasse/lastschriften/aktionen";
+} from "@/app/admin/finanzen/einzuege/aktionen";
 import { ArtMarke } from "@/components/ArtMarke";
 import { Listenzeile } from "@/components/Listenzeile";
 import { SperrGrund } from "@/components/SperrGrund";
@@ -114,7 +114,7 @@ export function EinzugVorbereiten({
         </div>
         {gruppen.length === 0 ? (
           <p className="leer-klein">
-            Gerade ist nichts einzuziehen. Neue Forderungen entstehen unter Kasse → Forderungen.
+            Gerade ist nichts einzuziehen. Neue Forderungen entstehen unter Finanzen → Forderungen.
           </p>
         ) : (
           <fieldset className="einzug-gruppen">
@@ -290,7 +290,7 @@ export function EinzugVorbereiten({
                     });
                     setMeldung({ ok: e.ok, text: e.meldung });
                     setFrage(false);
-                    if (e.ok && e.id) router.push(`/admin/kasse/lastschriften/${e.id}`);
+                    if (e.ok && e.id) router.push(`/admin/finanzen/einzuege/${e.id}`);
                   })
                 }
               >

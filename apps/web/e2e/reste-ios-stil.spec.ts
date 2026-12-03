@@ -34,7 +34,7 @@ test.describe("Reste im iOS-Stil (TCM-57)", () => {
 
     test("Abschnittsköpfe ohne Versalien, Unterzeile auf der Flucht des Kopfs", async ({ page }) => {
       await anmelden(page, NUTZER.admin);
-      await page.goto("/admin/kasse?abschnitt=regeln");
+      await page.goto("/admin/finanzen?abschnitt=regeln");
       const abschnitt = page.locator("section.liste-abschnitt.einstellungen").first();
       const kopf = abschnitt.locator(".gruppenkopf h2");
       const unterzeile = abschnitt.locator(".gruppenkopf + .unterzeile");

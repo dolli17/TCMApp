@@ -158,8 +158,8 @@ export default async function VeranstaltungSeite({ params }: { params: Promise<{
           <Link
             className="knopf leise"
             href={e.einziehbar > 0
-              ? `/admin/kasse/einzug?gruppe=${encodeURIComponent(einzugGruppeSchluessel({ kind: "event", period_label: null, ruecklaeufer: false, event_id: id }))}`
-              : "/admin/kasse?abschnitt=forderungen"}
+              ? `/admin/finanzen/einzuege/neu?gruppe=${encodeURIComponent(einzugGruppeSchluessel({ kind: "event", period_label: null, ruecklaeufer: false, event_id: id }))}`
+              : "/admin/finanzen?abschnitt=forderungen"}
           >
             {e.einziehbar > 0 ? "Einzug vorbereiten" : "In der Kasse ansehen"}
           </Link>

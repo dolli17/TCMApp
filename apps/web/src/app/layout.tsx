@@ -97,7 +97,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         },
         { href: "/admin/veranstaltungen", label: "Veranstaltungen", kurz: "Termine", symbol: "veranstaltung" },
         { href: "/admin/arbeitsdienst", label: "Arbeitsdienst", kurz: "Dienst", symbol: "dienst" },
-        { href: "/admin/kasse", label: "Kasse", kurz: "Kasse", symbol: "kasse" },
+        { href: "/admin/finanzen", label: "Finanzen", kurz: "Finanzen", symbol: "kasse" },
         { href: "/admin/plaetze", label: "Plätze & Serien", kurz: "Plätze", symbol: "serie" },
         { href: "/admin/getraenke", label: "Getränke", kurz: "Getränke", symbol: "getraenk" },
         { href: "/admin/system", label: "System", kurz: "System", symbol: "system" },
