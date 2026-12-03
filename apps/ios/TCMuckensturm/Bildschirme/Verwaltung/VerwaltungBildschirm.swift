@@ -126,57 +126,62 @@ private struct VerwaltungInhalt: View {
     var body: some View {
         let m = modell
         let serien = m.ansicht == .serien
-        List {
-            Section {
-                Picker("Plätze und Serien", selection: Binding(get: { m.ansicht }, set: { m.ansicht = $0 })) {
-                    ForEach(VerwaltungAnsicht.allCases, id: \.self) { Text($0.label).tag($0) }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                VStack(alignment: .leading, spacing: 18) {
+                    SeitenKopf(titel: "Verwaltung") {
+                        HStack(spacing: 10) {
+                            Glocke()
+                            if m.stand != nil {
+                                // Wie im Entwurf: blau und rund; auf "Plätze" sperrt er, auf "Serien" legt er an.
+                                Button { m.blatt = serien ? .serieAnlegen : .sperren } label: {
+                                    Image(systemName: "plus")
+                                        .font(.system(size: 20, weight: .semibold))
+                                        .foregroundStyle(Farbe.onBrand)
+                                        .frame(width: 44, height: 44)
+                                        .background(Farbe.blue, in: Circle())
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel(serien ? "Serie anlegen" : "Plätze sperren")
+                            }
+                        }
+                    }
+                    ReiterWahl(
+                        optionen: VerwaltungAnsicht.allCases.map { ($0, $0.label) },
+                        auswahl: Binding(get: { m.ansicht }, set: { m.ansicht = $0 })
+                    )
                 }
-                .pickerStyle(.segmented)
-            }
-            .listRowInsets(EdgeInsets())
-            .listRowBackground(Color.clear)
-            if let f = m.fehler {
-                Section {
+                .padding(.top, 2)
+                .padding(.bottom, 22)
+                if let f = m.fehler {
                     FehlerZeile(text: f, erneut: Erneut(laeuft: m.aktualisiert) { Task { await m.laden(nachladen: true) } })
-                        .gruppenZeile()
+                        .padding(.bottom, 16)
                 }
-            }
-            if m.laedt && m.stand == nil {
-                Section { ProgressView().tint(Farbe.muted).frame(maxWidth: .infinity).padding(.vertical, 24) }
-                    .listRowBackground(Color.clear)
-            } else if let s = m.stand {
-                if let e = m.meldung {
-                    Section {
+                if m.laedt && m.stand == nil {
+                    ProgressView().tint(Farbe.muted).frame(maxWidth: .infinity).padding(.vertical, 24)
+                } else if let s = m.stand {
+                    if let e = m.meldung {
                         Label(e.meldung, systemImage: e.ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                            .font(.subheadline.weight(.semibold))
                             .foregroundStyle(e.ok ? Farbe.greenInk : Farbe.redInk)
-                            .gruppenZeile()
+                            .padding(.bottom, 14)
+                    }
+                    if serien {
+                        SerienListe(serien: s.serien) { m.blatt = .serie($0) }
+                    } else {
+                        PlatzListe(plaetze: s.plaetze, zustand: s.zustand)
+                    }
+                    if let admin = zugang.admin {
+                        WebHinweis(admin: admin).padding(.top, 18)
                     }
                 }
-                if serien {
-                    SerienListe(serien: s.serien) { m.blatt = .serie($0) }
-                } else {
-                    PlatzListe(plaetze: s.plaetze, zustand: s.zustand)
-                }
-                if let admin = zugang.admin {
-                    WebHinweis(admin: admin)
-                }
             }
+            .padding(.horizontal, Entwurf.rand)
+            .padding(.bottom, 24)
         }
-        .gruppenListe()
-        .listSectionSpacing(20)
+        .entwurfSeite()
         .navigationTitle("Verwaltung")
-        .navigationBarTitleDisplayMode(.large)
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) { Glocke(schlicht: true) }
-            if m.stand != nil {
-                ToolbarItem(placement: .primaryAction) {
-                    Button { m.blatt = serien ? .serieAnlegen : .sperren } label: {
-                        Image(systemName: serien ? "plus" : "lock")
-                    }
-                    .accessibilityLabel(serien ? "Serie anlegen" : "Plätze sperren")
-                }
-            }
-        }
+        .toolbar(.hidden, for: .navigationBar)
         .refreshable { await m.laden(nachladen: true) }
         .sensoryFeedback(trigger: m.meldung?.meldung) { _, neu in neu == nil ? nil : .success }
         .sheet(item: Binding(get: { m.blatt }, set: { m.blatt = $0 })) { b in
@@ -219,33 +224,36 @@ private struct PlatzListe: View {
     let zustand: [String: PlatzJetzt]
 
     var body: some View {
-        Section {
-            ForEach(plaetze) { p in
-                let jetzt = p.aktiv ? zustand[p.id] : nil
-                let hinweis = VerwaltungLogik.platzHinweis(aktiv: p.aktiv, jetzt: jetzt)
-                let fuehrt = VerwaltungLogik.fuehrtZuPlaetzen(jetzt)
-                let zeile = VerwaltungZeile(
-                    symbol: .platz(p.shortName ?? p.name ?? "", gesperrt: hinweis.ton == .rot, aktiv: p.aktiv),
-                    titel: p.name ?? "",
-                    kontext: p.subline,
-                    hinweis: hinweis.text,
-                    ton: hinweis.ton,
-                    pfeil: fuehrt
-                )
-                Group {
-                    if fuehrt {
-                        // Bearbeitet und aufgehoben wird eine Sperrung im Platzplan.
-                        Button { zuTab(.plaetze) } label: { zeile }
-                            .buttonStyle(.plain)
-                            .accessibilityHint("Öffnet den Platzplan")
-                    } else {
-                        zeile.accessibilityElement(children: .combine)
+        VStack(alignment: .leading, spacing: 10) {
+            KleinKopf(titel: "Jetzt", zusatz: "\(plaetze.filter(\.aktiv).count) Plätze aktiv")
+            Karte {
+                ForEach(Array(plaetze.enumerated()), id: \.element.id) { i, p in
+                    let jetzt = p.aktiv ? zustand[p.id] : nil
+                    let hinweis = VerwaltungLogik.platzHinweis(aktiv: p.aktiv, jetzt: jetzt)
+                    let fuehrt = VerwaltungLogik.fuehrtZuPlaetzen(jetzt)
+                    let zeile = VerwaltungZeile(
+                        symbol: .platz(p.shortName ?? p.name ?? "", gesperrt: hinweis.ton == .rot, aktiv: p.aktiv),
+                        titel: p.name ?? "",
+                        kontext: p.subline,
+                        hinweis: hinweis.text,
+                        ton: hinweis.ton,
+                        pfeil: fuehrt
+                    )
+                    if i > 0 { Trenner(einzug: 64) }
+                    Group {
+                        if fuehrt {
+                            // Bearbeitet und aufgehoben wird eine Sperrung im Platzplan.
+                            Button { zuTab(.plaetze) } label: { zeile }
+                                .buttonStyle(.plain)
+                                .accessibilityHint("Öffnet den Platzplan")
+                        } else {
+                            zeile.accessibilityElement(children: .combine)
+                        }
                     }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
                 }
-                .gruppenZeile()
             }
-        } header: {
-            GruppenKopf(titel: "Jetzt", zusatz: "\(plaetze.filter(\.aktiv).count) Plätze aktiv")
         }
     }
 }
@@ -256,27 +264,31 @@ private struct SerienListe: View {
     let oeffnen: (Serie) -> Void
 
     var body: some View {
-        Section {
+        VStack(alignment: .leading, spacing: 10) {
+            KleinKopf(titel: "Laufend", zusatz: "\(serien.count) Serien")
             if serien.isEmpty {
-                Text("Noch keine Serien angelegt.").foregroundStyle(Farbe.muted).gruppenZeile()
-            }
-            ForEach(serien) { s in
-                Button { oeffnen(s) } label: {
-                    VerwaltungZeile(
-                        symbol: .tag(VerwaltungLogik.kurzeWochentage[(s.weekday ?? 0) % 7]),
-                        titel: s.title ?? "",
-                        zeit: VerwaltungLogik.serienZeit(weekday: s.weekday, start: s.startTime, ende: s.endTime),
-                        kontext: VerwaltungLogik.serienKontext(typ: s.typeName, platz: s.courtName, bis: s.validTo),
-                        hinweis: "\(s.kuenftige ?? 0) offen",
-                        ton: .leise,
-                        pfeil: true
-                    )
+                LeerKarte(symbol: "repeat", titel: "Noch keine Serien angelegt.")
+            } else {
+                Karte {
+                    ForEach(Array(serien.enumerated()), id: \.element.id) { i, s in
+                        if i > 0 { Trenner(einzug: 64) }
+                        Button { oeffnen(s) } label: {
+                            VerwaltungZeile(
+                                symbol: .tag(VerwaltungLogik.kurzeWochentage[(s.weekday ?? 0) % 7]),
+                                titel: s.title ?? "",
+                                zeit: VerwaltungLogik.serienZeit(weekday: s.weekday, start: s.startTime, ende: s.endTime),
+                                kontext: VerwaltungLogik.serienKontext(typ: s.typeName, platz: s.courtName, bis: s.validTo),
+                                hinweis: "\(s.kuenftige ?? 0) offen",
+                                ton: .leise,
+                                pfeil: true
+                            )
+                        }
+                        .buttonStyle(.plain)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 10)
+                    }
                 }
-                .buttonStyle(.plain)
-                .gruppenZeile()
             }
-        } header: {
-            GruppenKopf(titel: "Laufend", zusatz: "\(serien.count) Serien")
         }
     }
 }
@@ -302,19 +314,19 @@ struct VerwaltungZeile: View {
         HStack(spacing: 12) {
             kachel
             VStack(alignment: .leading, spacing: 1) {
-                Text(titel).foregroundStyle(Farbe.ink).lineLimit(1)
+                Text(titel).font(.system(size: 17, weight: .semibold)).foregroundStyle(Farbe.ink).lineLimit(1)
                 if let zeit {
-                    Text(zeit).font(.subheadline.weight(.medium)).monospacedDigit().foregroundStyle(Farbe.ink2)
+                    Text(zeit).font(.system(size: 15, weight: .semibold)).monospacedDigit().foregroundStyle(Farbe.ink)
                 }
                 if let kontext, !kontext.isEmpty {
-                    Text(kontext).font(.footnote).foregroundStyle(Farbe.muted).fixedSize(horizontal: false, vertical: true)
+                    Text(kontext).font(.system(size: 14)).foregroundStyle(Farbe.ink2).fixedSize(horizontal: false, vertical: true)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             // Der Stand als Pille wie im Entwurf: frei gruen, Serie blau, gesperrt rot, sonst grau.
             if let hinweis {
                 Text(hinweis)
-                    .font(.footnote.weight(.semibold))
+                    .font(.system(size: 13, weight: .bold))
                     .foregroundStyle(farbe)
                     .lineLimit(1)
                     .padding(.horizontal, 10)
@@ -335,7 +347,7 @@ struct VerwaltungZeile: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
                 .foregroundStyle(.white)
-                .frame(width: 36, height: 36)
+                .frame(width: 34, height: 34)
                 .background(gesperrt ? Farbe.red : aktiv ? Farbe.blue : Farbe.muted, in: Circle())
                 .dynamicTypeSize(...DynamicTypeSize.xLarge)
                 .accessibilityHidden(true)
@@ -343,8 +355,8 @@ struct VerwaltungZeile: View {
             Text(kurz)
                 .font(.caption.weight(.bold))
                 .foregroundStyle(Farbe.blueInk)
-                .frame(width: 36, height: 36)
-                .background(Farbe.blueSoft, in: Circle())
+                .frame(width: 38, height: 38)
+                .background(Farbe.blueSoft, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 .dynamicTypeSize(...DynamicTypeSize.xLarge)
                 .accessibilityHidden(true)
         }
@@ -383,28 +395,31 @@ private struct WebHinweis: View {
 
     var body: some View {
         let link = sitzung.umgebung.webLink(VerwaltungLogik.webPfad(admin: admin))
-        Section {
-            if let link {
-                Button { oeffnen(link) } label: {
-                    HStack(spacing: 12) {
-                        IconKachel(symbol: "safari.fill")
-                        Text(VerwaltungLogik.webTitel(admin: admin)).foregroundStyle(Farbe.ink)
-                        Spacer()
-                        Image(systemName: "arrow.up.right").font(.footnote.weight(.semibold)).foregroundStyle(Farbe.muted)
+        VStack(alignment: .leading, spacing: 8) {
+            Karte {
+                Button { if let link { oeffnen(link) } } label: {
+                    HStack(spacing: 14) {
+                        Image(systemName: "arrow.up.right.square")
+                            .font(.system(size: 18, weight: .semibold))
+                            .foregroundStyle(Farbe.blueInk)
+                            .frame(width: 34, height: 34)
+                            .accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(VerwaltungLogik.webTitel(admin: admin)).font(.system(size: 17, weight: .semibold)).foregroundStyle(Farbe.ink)
+                            Text(VerwaltungLogik.webText(admin: admin)).font(.system(size: 14)).foregroundStyle(Farbe.ink2)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        Spacer(minLength: 0)
+                        if link != nil { ZeilenPfeil() }
                     }
+                    .padding(14)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .disabled(link == nil)
                 .accessibilityAddTraits(.isLink)
-                .accessibilityHint("Öffnet die Verwaltung im Browser")
-                .gruppenZeile()
-            } else {
-                Label(VerwaltungLogik.webTitel(admin: admin), systemImage: "desktopcomputer")
-                    .foregroundStyle(Farbe.ink)
-                    .gruppenZeile()
+                .accessibilityHint(link == nil ? "" : "Öffnet die Verwaltung im Browser")
             }
-        } footer: {
-            Text(VerwaltungLogik.webText(admin: admin)).foregroundStyle(Farbe.muted)
         }
     }
 }

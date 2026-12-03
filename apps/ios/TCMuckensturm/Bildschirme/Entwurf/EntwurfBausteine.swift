@@ -495,14 +495,14 @@ struct GrossKnopf: View {
                 if laeuft { ProgressView().tint(vorne) }
                 Text(titel).font(.system(size: 17, weight: .bold))
             }
-            .foregroundStyle(vorne)
+            // Gesperrt grau mit grauer Schrift, damit der Text lesbar bleibt.
+            .foregroundStyle(gesperrt && !laeuft ? Farbe.muted : vorne)
             .frame(maxWidth: .infinity, minHeight: 54)
-            .background(hinten, in: Capsule())
+            .background(gesperrt && !laeuft ? Farbe.chip : hinten, in: Capsule())
             .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(GrossKnopfStil())
         .disabled(gesperrt || laeuft)
-        .opacity(gesperrt ? 0.45 : 1)
     }
 
     private var vorne: Color {
@@ -615,5 +615,12 @@ struct LeerKarte: View {
         .frame(maxWidth: .infinity)
         .background(Farbe.surf, in: RoundedRectangle(cornerRadius: Entwurf.karte, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: Entwurf.karte, style: .continuous).strokeBorder(Farbe.line, lineWidth: 1))
+    }
+}
+
+/// Ohne das Abblenden von .plain; nur beim Druecken etwas heller.
+private struct GrossKnopfStil: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.opacity(configuration.isPressed ? 0.8 : 1)
     }
 }
