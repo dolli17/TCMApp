@@ -1811,6 +1811,17 @@ dl.angaben dd { margin: 0; font-weight: 600; text-align: right; }
   .geldweg .kopf { display: contents; }
   .geldweg small { grid-column: 2; }
 }
+/* Seite eines Einzugs (TCM-70): die vier Stände immer untereinander,
+   erledigt mit Haken, jetzt dran als farbiger Punkt, später als grauer Punkt */
+.geldweg.senkrecht { grid-template-columns: 1fr; gap: 14px; }
+.geldweg.senkrecht li { display: grid; grid-template-columns: 26px minmax(0, 1fr); column-gap: 10px; row-gap: 2px; }
+.geldweg.senkrecht li > i { display: none; }
+.geldweg.senkrecht .kopf { display: contents; }
+.geldweg.senkrecht small { grid-column: 2; }
+.geldweg.senkrecht li.aktuell .nr::before,
+.geldweg.senkrecht li.offen .nr::before { content: ""; width: 10px; height: 10px; border-radius: 5px; }
+.geldweg.senkrecht li.aktuell .nr::before { background: var(--blue); }
+.geldweg.senkrecht li.offen .nr::before { background: var(--surf-3); }
 
 /* Heute auf der Anlage: je Platz eine Zeitleiste mit roter Jetzt-Linie */
 .anlage-heute {

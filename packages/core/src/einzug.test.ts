@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  einzugGruppeSchluessel, einzugGruppeTitel, einzugStand, einzugTitel, isoPlusTage, kasseTodos,
+  einzugGruppeSchluessel, einzugGruppeTitel, einzugStand, einzugTitel, einzugUmfang, isoPlusTage, kasseTodos,
   zeitraumText, type EinzugStandInput,
 } from "./einzug";
 
@@ -41,40 +41,78 @@ describe("einzugGruppeTitel", () => {
 });
 
 describe("einzugStand", () => {
+  const knoepfe = (s: ReturnType<typeof stand>) =>
+    [s.naechster?.haupt?.label ?? null, s.naechster?.neben?.label ?? null];
+
   it("angekuendigt: die Datei ist sofort dran, ohne auf die Frist zu warten", () => {
-    const s = stand({ announcedOn: "2026-10-17" });
+    const s = stand();
     expect(s.label).toBe("Angekündigt");
     expect(s.ton).toBe("gelb");
     expect(s.schritte.map((x) => x.state)).toEqual(["erledigt", "aktuell", "offen", "offen"]);
-    expect(s.schritte[0]!.info).toBe("17.10.2026 · Abbuchung 03.11.2026");
-    expect(s.schritte[1]!.info).toBe("jetzt möglich");
+    expect(s.schritte.map((x) => x.info)).toEqual([
+      "Abbuchung 03.11.2026", "jetzt möglich", "nach dem Hochladen vermerken", "ab 30.12.2026",
+    ]);
     expect(s.naechster!.titel).toBe("Bankdatei erzeugen und im Onlinebanking einreichen");
     expect(s.naechster!.text).toContain("03.11.2026");
+    expect(knoepfe(s)).toEqual(["Bankdatei erzeugen", null]);
+    expect(s.naechster!.haupt!.key).toBe("datei_erzeugen");
   });
 
-  it("Datei erzeugt, eingereicht, abgeschlossen", () => {
-    expect(stand({ status: "generated" }).naechster!.titel).toBe("Im Onlinebanking einreichen");
-    const eingereicht = stand({ status: "submitted" });
-    expect(eingereicht.label).toBe("Eingereicht");
-    expect(eingereicht.ton).toBe("blau");
-    expect(eingereicht.ruecklaeuferBis).toBe("2026-12-29");
-    expect(eingereicht.abschliessbarAb).toBe("2026-12-30");
-    expect(eingereicht.naechster!.titel).toBe("Rückläufer eintragen, wenn welche kommen");
-    expect(eingereicht.naechster!.text).toContain("ab dem 30.12.2026");
-    expect(stand({ status: "submitted", today: "2026-12-29" }).naechster!.titel).toBe("Rückläufer eintragen, wenn welche kommen");
-    expect(stand({ status: "submitted", today: "2026-12-30" }).naechster!.titel).toBe("Einzug abschließen");
+  it("Bankdatei erzeugt: herunterladen ist der Hauptknopf, eingereicht vermerken der leise", () => {
+    const s = stand({ status: "generated" });
+    expect(s.label).toBe("Bankdatei erzeugt");
+    expect(s.schritte.map((x) => x.state)).toEqual(["erledigt", "erledigt", "aktuell", "offen"]);
+    expect(s.schritte[1]!.info).toBe("liegt bereit");
+    expect(s.naechster!.titel).toBe("Im Onlinebanking einreichen");
+    expect(knoepfe(s)).toEqual(["Bankdatei herunterladen", "Als eingereicht vermerken"]);
+    expect([s.naechster!.haupt!.key, s.naechster!.neben!.key]).toEqual(["datei_herunterladen", "eingereicht"]);
+  });
+
+  it("eingereicht, Frist läuft: kein Hauptknopf, nur Rückläufer erfassen", () => {
+    const s = stand({ status: "submitted" });
+    expect(s.label).toBe("Eingereicht");
+    expect(s.ton).toBe("blau");
+    expect(s.ruecklaeuferBis).toBe("2026-12-29");
+    expect(s.abschliessbarAb).toBe("2026-12-30");
+    expect(s.schritte.map((x) => x.state)).toEqual(["erledigt", "erledigt", "erledigt", "aktuell"]);
+    expect(s.schritte[2]!.info).toBe("bei der Bank");
+    expect(s.schritte[3]!.info).toBe("ab 30.12.2026");
+    expect(s.naechster!.text).toBe("Rückläufer bis 29.12.2026 möglich. Kommt eine zurück, hier erfassen.");
+    expect(knoepfe(s)).toEqual([null, "Rückläufer erfassen"]);
+    // Am letzten Tag der Frist kann noch etwas zurückkommen
+    expect(knoepfe(stand({ status: "submitted", today: "2026-12-29" }))).toEqual([null, "Rückläufer erfassen"]);
+  });
+
+  it("eingereicht, Frist vorbei: Abschließen", () => {
+    const s = stand({ status: "submitted", today: "2026-12-30" });
+    expect(s.naechster!.titel).toBe("Einzug abschließen");
+    expect(knoepfe(s)).toEqual(["Abschließen", null]);
+    expect(s.naechster!.haupt!.key).toBe("abschliessen");
+  });
+
+  it("abgeschlossen: alles erledigt und kein Kasten", () => {
     const fertig = stand({ status: "completed", returned: 2 });
     expect(fertig.label).toBe("Abgeschlossen");
+    expect(fertig.ton).toBe("gruen");
     expect(fertig.naechster).toBeNull();
     expect(fertig.schritte.every((x) => x.state === "erledigt")).toBe(true);
     expect(fertig.schritte[3]!.info).toBe("2 Rückläufer");
+    expect(stand({ status: "completed" }).schritte[3]!.info).toBe("keine Rückläufer");
   });
 
-  it("ein leerer Entwurf ist nichts Angekuendigtes", () => {
+  it("ein leerer Entwurf ist nichts Angekuendigtes und laesst sich loeschen", () => {
     const s = stand({ itemCount: 0 });
     expect(s.label).toBe("Leer");
     expect(s.ton).toBe("grau");
     expect(s.schritte[0]!.state).toBe("aktuell");
+    expect(knoepfe(s)).toEqual(["Leeren Einzug löschen", null]);
+  });
+});
+
+describe("einzugUmfang", () => {
+  it("nennt Anzahl und Summe, in Einzahl und Mehrzahl", () => {
+    expect(einzugUmfang(44, 110280)).toMatch(/^44 Lastschriften · 1\.102,80\s€$/);
+    expect(einzugUmfang(1, 940)).toMatch(/^1 Lastschrift · 9,40\s€$/);
   });
 });
 

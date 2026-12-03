@@ -1420,6 +1420,12 @@ test.describe("Verwaltung", () => {
     await expect(page.locator(".lauf-titel .statusmarke")).toHaveText("Angekündigt");
     await expect(page.getByText("Bankdatei erzeugen und im Onlinebanking einreichen")).toBeVisible();
     await expect(page.getByRole("button", { name: "Bankdatei erzeugen" })).toBeEnabled();
+    // Der Kasten „Als Nächstes“ hat genau einen Knopf, der Stand vier Schritte (TCM-70)
+    const kasten = page.locator(".naechster-schritt");
+    await expect(kasten.locator(".kicker")).toHaveText("Als Nächstes");
+    await expect(kasten.locator(".knopfreihe .knopf")).toHaveCount(1);
+    await expect(page.locator(".geldweg li")).toHaveCount(4);
+    await expect(page.locator(".geldweg li").first()).toContainText(/Abbuchung \d\d\.\d\d\.\d{4}/);
     await expect(page.getByRole("heading", { name: "Stand" })).toBeVisible();
 
     // Bis zur Datei lässt sich ein Mitglied herausnehmen; die Forderung ist dann wieder offen
@@ -1527,19 +1533,33 @@ test.describe("Verwaltung", () => {
     await expect(page.locator(".hinweis.erfolg")).toContainText("Die Datei ist erzeugt", { timeout: 20_000 });
     await expect(marke).toHaveText("Bankdatei erzeugt");
 
+    // Datei erzeugt: herunterladen ist der Hauptknopf, eingereicht vermerken der leise (TCM-70)
+    const kasten = page.locator(".naechster-schritt");
+    await expect(kasten.getByRole("link", { name: "Bankdatei herunterladen" })).toHaveClass(/\bhaupt\b/);
+    const vermerken = kasten.getByRole("button", { name: "Als eingereicht vermerken" });
+    await expect(vermerken).not.toHaveClass(/\bhaupt\b/);
+
     // Eingereicht: ebenfalls erst nach Rückfrage
-    await page.getByRole("button", { name: "Im Onlinebanking eingereicht" }).click();
+    await vermerken.click();
     await expect(rueckfrage).toContainText(`Abbuchung am ${abbuchung} – wirklich als eingereicht vermerken?`);
     await rueckfrage.getByRole("button", { name: "Abbrechen" }).click();
     await expect(marke).toHaveText("Bankdatei erzeugt");
-    await page.getByRole("button", { name: "Im Onlinebanking eingereicht" }).click();
+    await vermerken.click();
     await rueckfrage.getByRole("button", { name: "Ja, eingereicht" }).click();
     await expect(marke).toHaveText("Eingereicht", { timeout: 20_000 });
 
-    // Vor Ablauf der Rückbuchungsfrist ist Abschließen gesperrt und nennt den Tag
-    const abschliessen = page.getByRole("button", { name: /^Abschließen ab \d\d\.\d\d\.\d{4}$/ });
-    await expect(abschliessen).toBeDisabled();
-    await expect(page.getByRole("button", { name: "Einzug abschließen" })).toHaveCount(0);
+    // Vor Ablauf der Rückbuchungsfrist: kein Hauptknopf, nur „Rückläufer erfassen“
+    await expect(kasten).toContainText(/Rückläufer bis \d\d\.\d\d\.\d{4} möglich\. Kommt eine zurück, hier erfassen\./);
+    await expect(kasten.locator(".knopf.haupt")).toHaveCount(0);
+    await expect(kasten.getByRole("button", { name: "Abschließen", exact: true })).toHaveCount(0);
+
+    // Rückläufer über den Kasten: erst die Lastschrift wählen, dann den Grund
+    await kasten.getByRole("button", { name: "Rückläufer erfassen" }).click();
+    const wahl = page.locator("dialog.fenster");
+    await expect(wahl.getByRole("button", { name: "Als zurückgebucht vermerken" })).toBeDisabled();
+    await expect(wahl.getByLabel("Lastschrift", { exact: true })).toContainText(ZAHLERIN);
+    await wahl.getByRole("button", { name: "Abbrechen" }).click();
+    await expect(wahl).toHaveCount(0);
 
     // Rückläufer lassen sich erfassen; das gibt die Forderung auch wieder frei
     await page.getByRole("button", { name: `${ZAHLERIN}: Rücklastschrift erfassen` }).first().click();

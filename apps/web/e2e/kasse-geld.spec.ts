@@ -358,12 +358,15 @@ test.describe("Einzug: herausnehmen, löschen, abschließen", () => {
     await page.getByRole("button", { name: "Bankdatei erzeugen" }).click();
     await rueckfrage.getByRole("button", { name: "Ja, Bankdatei erzeugen" }).click();
     await expect(marke).toHaveText("Bankdatei erzeugt", { timeout: 20_000 });
-    await page.getByRole("button", { name: "Im Onlinebanking eingereicht" }).click();
+    const kasten = page.locator(".naechster-schritt");
+    await kasten.getByRole("button", { name: "Als eingereicht vermerken" }).click();
     await rueckfrage.getByRole("button", { name: "Ja, eingereicht" }).click();
     await expect(marke).toHaveText("Eingereicht", { timeout: 20_000 });
 
-    // Vor Ablauf der acht Wochen ist der Knopf gesperrt und nennt den Tag.
-    await expect(page.getByRole("button", { name: /^Abschließen ab \d\d\.\d\d\.\d{4}$/ })).toBeDisabled();
+    // Vor Ablauf der acht Wochen gibt es keinen Knopf zum Abschließen; der
+    // vierte Schritt nennt den Tag (TCM-70).
+    await expect(kasten.getByRole("button", { name: "Abschließen", exact: true })).toHaveCount(0);
+    await expect(page.locator(".geldweg li").nth(3)).toContainText(/ab \d\d\.\d\d\.\d{4}/);
 
     // Die Zeit lässt sich nicht vorspulen, der Abbuchungstag schon: zehn Wochen
     // zurück. Ein Trigger verbietet das Vorziehen, sobald Posten am Einzug
@@ -378,10 +381,14 @@ test.describe("Einzug: herausnehmen, löschen, abschließen", () => {
       "Der Abbuchungstag ließ sich nicht zurückdrehen",
     );
     await page.reload();
-    await page.getByRole("button", { name: "Einzug abschließen" }).click();
+    await expect(kasten.locator(".titel")).toHaveText("Einzug abschließen");
+    await kasten.getByRole("button", { name: "Abschließen", exact: true }).click();
     await expect(erfolg(page)).toHaveText("Einzug abgeschlossen: 1 eingezogen.", { timeout: 20_000 });
     await expect(marke).toHaveText("Abgeschlossen");
     await expect(page.getByText("Abgeschlossen. Die Bankdatei bleibt als Beleg am Einzug")).toBeVisible();
+    // Abgeschlossen: kein Kasten mehr, alle vier Schritte mit Haken
+    await expect(kasten).toHaveCount(0);
+    await expect(page.locator(".geldweg li.erledigt")).toHaveCount(4);
     await expect(zeileIn(page, "Je Mitglied", ZAHLERIN).locator(".statusmarke")).toHaveText("eingezogen");
 
     // Die Forderung ist damit bezahlt.

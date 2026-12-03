@@ -115,13 +115,37 @@ export interface EinzugSchritt {
   state: EinzugSchrittState;
 }
 
+/** Was ein Knopf im Kasten „Als Nächstes“ ausloest. */
+export type EinzugAktionKey =
+  | "datei_erzeugen"
+  | "datei_herunterladen"
+  | "eingereicht"
+  | "ruecklaeufer"
+  | "abschliessen"
+  | "leer_loeschen";
+
+export interface EinzugAktion {
+  key: EinzugAktionKey;
+  label: string;
+}
+
+export interface EinzugNaechster {
+  titel: string;
+  /** Ein Satz Erklaerung */
+  text: string;
+  /** Der eine Hauptknopf, oder null, wenn gerade nichts zu tun ist */
+  haupt: EinzugAktion | null;
+  /** Ein leiser zweiter Knopf, oder null */
+  neben: EinzugAktion | null;
+}
+
 export interface EinzugStand {
   /** Text der Statusmarke */
   label: string;
   ton: "gelb" | "blau" | "gruen" | "grau";
   schritte: EinzugSchritt[];
-  /** Was als Naechstes zu tun ist, oder null */
-  naechster: { titel: string; text: string } | null;
+  /** Was als Naechstes zu tun ist, oder null (abgeschlossen: kein Kasten) */
+  naechster: EinzugNaechster | null;
   /** Bis wann Rueckbuchungen kommen koennen, ISO */
   ruecklaeuferBis: string;
   /** Ab wann sich der Einzug abschliessen laesst, ISO */
@@ -133,8 +157,6 @@ export interface EinzugStandInput {
   collectionDate: string;
   itemCount: number;
   returned: number;
-  /** Wann angekuendigt wurde (ISO), falls bekannt */
-  announcedOn?: string | null;
   today: string;
 }
 
@@ -147,13 +169,18 @@ const NAMEN: Record<EinzugStandKey, string> = {
 const REIHE: EinzugStandKey[] = ["angekuendigt", "datei", "eingereicht", "abgeschlossen"];
 
 /**
- * Die vier Staende eines Einzugs und der naechste Schritt.
+ * Die vier Staende eines Einzugs und der naechste Schritt (TCM-70).
+ *
+ * Je Stand gibt es hoechstens einen Hauptknopf; was daneben noch geht, ist
+ * leise. Abschliessen laesst sich erst am Tag nach dem Ende der
+ * Rueckbuchungsfrist (einzugAbschliessbarAb); dieselbe Grenze prueft der
+ * Server in laufAbschliessen.
  *
  * Ein Entwurf ohne Posten ist ein alter, leerer Lauf oder einer, aus dem alle
  * herausgenommen wurden: dann ist nichts angekuendigt, was er einzieht.
  */
 export function einzugStand(input: EinzugStandInput): EinzugStand {
-  const { status, collectionDate, itemCount, returned, announcedOn, today } = input;
+  const { status, collectionDate, itemCount, returned, today } = input;
   const ruecklaeuferBis = isoPlusTage(collectionDate, RUECKLAUF_TAGE);
   const abschliessbarAb = einzugAbschliessbarAb(collectionDate);
   const abbuchung = isoDateLabel(collectionDate);
@@ -170,43 +197,51 @@ export function einzugStand(input: EinzugStandInput): EinzugStand {
     fertig[k] ? "erledigt" : k === aktuell ? "aktuell" : "offen";
 
   const info: Record<EinzugStandKey, string> = {
-    angekuendigt: leer
-      ? "niemand im Einzug"
-      : announcedOn ? `${isoDateLabel(announcedOn)} · Abbuchung ${abbuchung}` : `Abbuchung ${abbuchung}`,
-    datei: fertig.datei ? "liegt am Einzug" : leer ? "–" : "jetzt möglich",
+    angekuendigt: leer ? "niemand im Einzug" : `Abbuchung ${abbuchung}`,
+    datei: fertig.datei ? "liegt bereit" : leer ? "–" : "jetzt möglich",
     eingereicht: fertig.eingereicht ? "bei der Bank" : "nach dem Hochladen vermerken",
     abgeschlossen: fertig.abgeschlossen
       ? returned > 0 ? `${returned} Rückläufer` : "keine Rückläufer"
-      : `Rückläufer bis ${isoDateLabel(ruecklaeuferBis)} möglich`,
+      : `ab ${isoDateLabel(abschliessbarAb)}`,
   };
 
   const schritte = REIHE.map((key) => ({ key, name: NAMEN[key], info: info[key], state: state(key) }));
 
-  let naechster: EinzugStand["naechster"] = null;
+  let naechster: EinzugNaechster | null = null;
   if (leer) {
     naechster = {
       titel: "Niemand im Einzug",
       text: "Dieser Einzug enthält keine Lastschrift und kann gelöscht werden. Neue Forderungen kommen über „Einzug vorbereiten“ in einen eigenen Einzug.",
+      haupt: { key: "leer_loeschen", label: "Leeren Einzug löschen" },
+      neben: null,
     };
   } else if (status === "draft") {
     naechster = {
       titel: "Bankdatei erzeugen und im Onlinebanking einreichen",
       text: `Du musst nicht warten: Die Bankdatei enthält den ${abbuchung} als Abbuchungstag, die Bank bucht erst dann ab.`,
+      haupt: { key: "datei_erzeugen", label: "Bankdatei erzeugen" },
+      neben: null,
     };
   } else if (status === "generated") {
     naechster = {
       titel: "Im Onlinebanking einreichen",
-      text: "Die Bankdatei im Onlinebanking hochladen. Die App bekommt von dort keine Rückmeldung – danach hier vermerken.",
+      text: "Die Bankdatei herunterladen und im Onlinebanking hochladen. Die App bekommt von dort keine Rückmeldung – danach hier vermerken.",
+      haupt: { key: "datei_herunterladen", label: "Bankdatei herunterladen" },
+      neben: { key: "eingereicht", label: "Als eingereicht vermerken" },
     };
   } else if (status === "submitted") {
     naechster = today >= abschliessbarAb
       ? {
           titel: "Einzug abschließen",
           text: "Die acht Wochen für Rückbuchungen sind vorbei. Alles, was nicht als zurückgebucht vermerkt ist, gilt dann als bezahlt.",
+          haupt: { key: "abschliessen", label: "Abschließen" },
+          neben: null,
         }
       : {
           titel: "Rückläufer eintragen, wenn welche kommen",
-          text: `Bis zum ${isoDateLabel(ruecklaeuferBis)} kann eine Lastschrift zurückkommen. Abschließen lässt sich der Einzug ab dem ${isoDateLabel(abschliessbarAb)}.`,
+          text: `Rückläufer bis ${isoDateLabel(ruecklaeuferBis)} möglich. Kommt eine zurück, hier erfassen.`,
+          haupt: null,
+          neben: { key: "ruecklaeufer", label: "Rückläufer erfassen" },
         };
   }
 
@@ -218,6 +253,11 @@ export function einzugStand(input: EinzugStandInput): EinzugStand {
     : status === "completed" ? "gruen" : status === "submitted" ? "blau" : "gelb";
 
   return { label, ton, schritte, naechster, ruecklaeuferBis, abschliessbarAb };
+}
+
+/** "44 Lastschriften · 1.102,80 €": der Umfang eines Einzugs im Kopf. */
+export function einzugUmfang(anzahl: number, summeCents: number): string {
+  return `${anzahl} ${anzahl === 1 ? "Lastschrift" : "Lastschriften"} · ${formatCents(summeCents)}`;
 }
 
 // ---------------------------------------------------------------------------
