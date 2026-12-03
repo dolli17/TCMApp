@@ -97,16 +97,19 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           href: "/admin/mitglieder", label: "Mitglieder", kurz: "Mitglieder", symbol: "mitglieder",
           zahl: offeneAntraege || undefined,
         },
+        { href: "/admin/plaetze", label: "Plätze & Serien", kurz: "Plätze", symbol: "serie" },
         { href: "/admin/veranstaltungen", label: "Veranstaltungen", kurz: "Termine", symbol: "veranstaltung" },
         { href: "/admin/arbeitsdienst", label: "Arbeitsdienst", kurz: "Dienst", symbol: "dienst" },
         { href: "/admin/finanzen", label: "Finanzen", kurz: "Finanzen", symbol: "kasse" },
-        { href: "/admin/plaetze", label: "Plätze & Serien", kurz: "Plätze", symbol: "serie" },
         { href: "/admin/getraenke", label: "Getränke", kurz: "Getränke", symbol: "getraenk" },
-        { href: "/admin/system", label: "System", kurz: "System", symbol: "system" },
       ]
     : platzwart
       ? [{ href: "/admin/plaetze", label: "Plätze & Serien", kurz: "Plätze", symbol: "serie" }]
       : [];
+  // Abgesetzt unter den Bereichen (TCM-72): was man einmal einrichtet.
+  const einstellungen: NavEintrag[] = admin
+    ? [{ href: "/admin/einstellungen", label: "Einstellungen", kurz: "Einstellungen", symbol: "einstellung" }]
+    : [];
   const telefon: NavEintrag[] = admin
     ? [...eintraege, { href: "/admin", label: "Verwaltung", kurz: "Verwaltung", symbol: "admin", bereich: true }]
     : platzwart
@@ -147,7 +150,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                 Platz buchen
               </Link>
 
-              <Seitenmenue eintraege={eintraege} verwaltung={verwaltung} />
+              <Seitenmenue eintraege={eintraege} verwaltung={verwaltung} einstellungen={einstellungen} />
 
               <div className="nutzerkarte">
                 <span className="avatar" aria-hidden="true">{initialen}</span>

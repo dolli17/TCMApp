@@ -16,15 +16,18 @@ const HEUTE_LANG = new Intl.DateTimeFormat("de-DE", {
   weekday: "long", day: "numeric", month: "long", timeZone: BERLIN,
 });
 
-/** Die Bereiche als Liste - am Telefon, wo keine Seitenleiste steht. */
+/**
+ * Die Bereiche als Liste - am Telefon, wo keine Seitenleiste steht. In der
+ * Reihenfolge der Seitenleiste (layout.tsx); die Einstellungen stehen wie
+ * dort abgesetzt in einer eigenen Gruppe darunter.
+ */
 const BEREICHE = [
   { href: "/admin/mitglieder", label: "Mitglieder", symbol: "mitglieder" },
+  { href: "/admin/plaetze", label: "Plätze & Serien", symbol: "serie" },
   { href: "/admin/veranstaltungen", label: "Veranstaltungen", symbol: "veranstaltung" },
   { href: "/admin/arbeitsdienst", label: "Arbeitsdienst", symbol: "dienst" },
   { href: "/admin/finanzen", label: "Finanzen", symbol: "kasse" },
-  { href: "/admin/plaetze", label: "Plätze & Serien", symbol: "serie" },
   { href: "/admin/getraenke", label: "Getränke", symbol: "getraenk" },
-  { href: "/admin/system", label: "System", symbol: "system" },
 ] as const;
 
 function heuteInBerlin(): string {
@@ -326,6 +329,9 @@ export default async function VerwaltungSeite() {
                   hinweisTon="gold"
                 />
               ))}
+            </nav>
+            <nav className="liste-gruppe" aria-label="Einstellungen der Verwaltung">
+              <Listenzeile href="/admin/einstellungen" symbol={<Symbol name="einstellung" />} titel="Einstellungen" />
             </nav>
           </section>
         </div>

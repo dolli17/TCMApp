@@ -543,6 +543,7 @@ table.liste .zahl {
   .seitenleiste .menue svg { width: 20px; height: 20px; flex: 0 0 auto; }
   .seitenleiste .menue.klein svg { width: 18px; height: 18px; }
   .seitenleiste .menue-abschnitt { margin: 22px 12px 8px; }
+  .seitenleiste .menue-abgesetzt { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
 
   .nutzerkarte {
     margin-top: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 10px;

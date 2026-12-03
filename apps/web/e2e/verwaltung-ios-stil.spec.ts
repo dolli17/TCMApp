@@ -595,17 +595,19 @@ test.describe("Verwaltung im iOS-Stil, Teil 3 (TCM-44)", () => {
       await einstellungsTitel(page.locator(".einstellung > .titel").first());
     });
 
-    test("System, Merkmale und Protokoll: großer Titel, Einstellungen ohne Versalien", async ({ page }) => {
+    test("Einstellungen, Merkmale und Protokoll: großer Titel, Einstellungen ohne Versalien", async ({ page }) => {
       await anmelden(page, NUTZER.admin);
-      await page.goto("/admin/system");
+      await page.goto("/admin/einstellungen");
       await hell(page);
-      await grosserTitel(page, "System");
+      await grosserTitel(page, "Einstellungen");
+      await page.goto("/admin/einstellungen/arbeitsdienst");
+      await hell(page);
       await einstellungsTitel(page.locator(".einstellung > .titel", { hasText: "Stundensatz" }));
 
-      await page.goto("/admin/system/merkmale");
+      await page.goto("/admin/einstellungen/merkmale");
       await expect(page.locator("main h1.pagetitle")).toHaveText("Merkmale");
       await expect(page.locator("main h1.pagetitle")).toHaveCSS("font-size", "34px");
-      await page.goto("/admin/system/protokoll");
+      await page.goto("/admin/einstellungen/protokoll");
       await expect(page.locator("main h1.pagetitle")).toHaveText("Protokoll");
       for (const feld of await page.locator("main label > span:first-child").all()) await feldname(feld);
     });
@@ -641,7 +643,7 @@ test.describe("Verwaltung im iOS-Stil, Teil 3 (TCM-44)", () => {
 
     test("Merkmal anlegen: Speichern als Haupt-Knopf über die ganze Breite", async ({ page }) => {
       await anmelden(page, NUTZER.admin);
-      await page.goto("/admin/system/merkmale");
+      await page.goto("/admin/einstellungen/merkmale");
       await page.getByRole("button", { name: "Merkmal anlegen" }).click();
       const blatt = page.locator("dialog.blatt[open]");
       const speichern = blatt.getByRole("button", { name: "Speichern" });
@@ -653,7 +655,7 @@ test.describe("Verwaltung im iOS-Stil, Teil 3 (TCM-44)", () => {
 
     test("Protokoll: der Knopf im Filter ist ein Zweit-Knopf in der Systemschrift", async ({ page }) => {
       await anmelden(page, NUTZER.admin);
-      await page.goto("/admin/system/protokoll");
+      await page.goto("/admin/einstellungen/protokoll");
       // Seit TCM-55 sind alle Knöpfe 17/600 in der Systemschrift; der Filter
       // bleibt getönt (Zweit), nicht gefüllt.
       const anzeigen = page.getByRole("button", { name: "Anzeigen" });

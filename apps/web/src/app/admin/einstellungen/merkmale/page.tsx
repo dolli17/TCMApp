@@ -66,7 +66,7 @@ export default async function MerkmaleSeite({
     <div className="verwaltung">
       <VerwaltungsKopf
         titel="Merkmale"
-        zurueck={{ href: "/admin/system", text: "System" }}
+        zurueck={{ href: "/admin/einstellungen", text: "Einstellungen" }}
         unterzeile="Alles, was der Verein am Mitglied festhalten will, ohne dass jemand Code ändern muss – Einwilligungen, Ehrungen, eigene Kennzeichnungen. Fachlich Wichtiges wie Trainer oder Leistungsklasse steht dagegen fest in den Stammdaten."
       >
         <FensterKnopf titel="Merkmal anlegen" knopf="Merkmal anlegen" breit>
@@ -81,7 +81,7 @@ export default async function MerkmaleSeite({
           {merkmale.map((m) => (
             <li key={m.id}>
               <Listenzeile
-                href={`/admin/system/merkmale?bearbeiten=${m.code}`}
+                href={`/admin/einstellungen/merkmale?bearbeiten=${m.code}`}
                 titel={m.name}
                 // Der Code steht im Bearbeiten-Fenster; in der Liste genügt der Name (U49).
                 kontext={[
@@ -103,7 +103,7 @@ export default async function MerkmaleSeite({
           key={inBearbeitung.code}
           titel="Merkmal bearbeiten"
           offen
-          zurueck="/admin/system/merkmale"
+          zurueck="/admin/einstellungen/merkmale"
           breit
         >
           <MerkmalsFormular vorhanden={inBearbeitung} />

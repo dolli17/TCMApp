@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   BENACHRICHTIGUNGS_ARTEN,
+  EINSTELLUNGS_UNTERSEITEN,
+  einstellungenDerUnterseite,
   centsAlsEingabe,
   einstellungsEingabeFehler,
   einstellungsText,
@@ -100,5 +102,45 @@ describe("einstellungsEingabeFehler", () => {
     expect(einstellungsEingabeFehler("integer", "99999999999")).toMatch(/ganze Zahl/);
     expect(einstellungsEingabeFehler("time", "25:00")).toMatch(/Uhrzeit/);
     expect(einstellungsEingabeFehler("date", "morgen")).toMatch(/Datum/);
+  });
+});
+
+describe("Unterseiten der Einstellungen (TCM-72)", () => {
+  const alle = [
+    { key: "booking.lead_days" },
+    { key: "drinks.min_debit_cents" },
+    { key: "fees.annual_run_month" },
+    { key: "sepa.creditor_id" },
+    { key: "sepa.creditor_name" },
+    { key: "notifications.push_kinds" },
+    { key: "notifications.mail_kinds" },
+    { key: "privacy.change_log_days" },
+    { key: "work_duty.hourly_rate_cents" },
+    { key: "neu.irgendwas" },
+    { key: "ohnepunkt" },
+  ];
+  const keys = (slug: string) => einstellungenDerUnterseite(slug, alle).map((e) => e.key);
+
+  it("ordnet jede Gruppe der früheren Systemseite ihrer Unterseite zu", () => {
+    expect(keys("arbeitsdienst")).toEqual(["work_duty.hourly_rate_cents"]);
+    expect(keys("datenschutz")).toEqual(["privacy.change_log_days"]);
+    expect(keys("benachrichtigungen")).toEqual(["notifications.push_kinds", "notifications.mail_kinds"]);
+  });
+
+  it("„Name und Kontakt“ zeigt nur den Namen des Vereins, nicht die übrige Lastschrift", () => {
+    expect(keys("verein")).toEqual(["sepa.creditor_name"]);
+  });
+
+  it("„Weitere“ fängt nur auf, was nirgends einen Ort hat", () => {
+    expect(keys("weitere")).toEqual(["neu.irgendwas", "ohnepunkt"]);
+  });
+
+  it("jede Einstellung steht auf höchstens einer Unterseite", () => {
+    const gezaehlt = EINSTELLUNGS_UNTERSEITEN.flatMap((s) => keys(s.slug));
+    expect(new Set(gezaehlt).size).toBe(gezaehlt.length);
+  });
+
+  it("ein unbekannter slug ergibt nichts", () => {
+    expect(keys("system")).toEqual([]);
   });
 });

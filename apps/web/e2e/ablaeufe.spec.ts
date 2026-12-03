@@ -467,8 +467,9 @@ test.describe("Berechtigungen", () => {
     "/admin/finanzen",
     "/admin/plaetze",
     "/admin/getraenke",
-    "/admin/system",
-    "/admin/system/merkmale",
+    "/admin/einstellungen",
+    "/admin/einstellungen/merkmale",
+    "/admin/einstellungen/arbeitsdienst",
     "/admin/arbeitsdienst",
   ]) {
     test(`normales Mitglied kommt nicht an ${pfad}`, async ({ page }) => {
@@ -1068,7 +1069,7 @@ test.describe("Serien ändern, sperren, Gründe nennen", () => {
  * Sache stehen.
  */
 test.describe("Verwaltung", () => {
-  test("die Seitenleiste führt in sieben Bereiche, ohne zweites Menü", async ({ page }) => {
+  test("die Seitenleiste führt in sieben Bereiche, ohne zweites Menü, Einstellungen abgesetzt", async ({ page }) => {
     await anmelden(page, NUTZER.admin);
 
     // Ein Menü statt drei (docs/design/clubhaus/verwaltung, Regel 1): die
@@ -1077,12 +1078,22 @@ test.describe("Verwaltung", () => {
     await nav.getByRole("link", { name: "Übersicht" }).click();
     await page.waitForURL(/\/admin$/);
 
-    for (const name of [
-      "Übersicht", "Mitglieder", "Arbeitsdienst", "Finanzen", "Plätze & Serien", "Getränke", "System",
-    ]) {
-      await expect(nav.getByRole("link", { name: new RegExp(`^${name}`) })).toBeVisible();
-    }
+    // Zielreihenfolge aus TCM-72; „System“ gibt es nicht mehr.
+    await expect(nav.getByRole("link")).toHaveText([
+      "Übersicht", /^Mitglieder/, "Plätze & Serien", "Veranstaltungen", "Arbeitsdienst", "Finanzen", "Getränke",
+    ]);
+    await expect(page.getByRole("link", { name: "System", exact: true })).toHaveCount(0);
     await expect(page.getByRole("navigation", { name: "Verwaltung", exact: true })).toHaveCount(0);
+
+    // Die Einstellungen stehen abgesetzt darunter: eigenes Menü mit Trenner.
+    const einstellungen = page.getByRole("navigation", { name: "Einstellungen" });
+    await expect(einstellungen.getByRole("link")).toHaveText(["Einstellungen"]);
+    await expect(einstellungen).toHaveCSS("border-top-style", "solid");
+    const unterkante = (await nav.boundingBox())!;
+    expect((await einstellungen.boundingBox())!.y).toBeGreaterThan(unterkante.y + unterkante.height);
+    await einstellungen.getByRole("link", { name: "Einstellungen" }).click();
+    await page.waitForURL(/\/admin\/einstellungen$/);
+    await expect(einstellungen.getByRole("link", { name: "Einstellungen" })).toHaveAttribute("aria-current", "page");
   });
 
   test("die Buchungsregeln stehen bei den Plätzen", async ({ page }) => {
@@ -1252,12 +1263,12 @@ test.describe("Verwaltung", () => {
     ).toContainText("läuft noch");
   });
 
-  test("die Merkmale stehen unter System", async ({ page }) => {
+  test("die Merkmale stehen unter Einstellungen", async ({ page }) => {
     await anmelden(page, NUTZER.admin);
-    await page.goto("/admin/system");
+    await page.goto("/admin/einstellungen");
 
-    await page.getByRole("link", { name: /Merkmale/ }).first().click();
-    await page.waitForURL(/\/admin\/system\/merkmale$/);
+    await page.getByRole("link", { name: /^Merkmale/ }).first().click();
+    await page.waitForURL(/\/admin\/einstellungen\/merkmale$/);
     await expect(page.getByRole("heading", { name: "Merkmale" }).first()).toBeVisible();
   });
 
@@ -1565,9 +1576,9 @@ test.describe("Verwaltung", () => {
 
     for (const [alt, neu] of [
       ["/admin/serien", "/admin/plaetze"],
-      ["/admin/einstellungen", "/admin/system"],
-      ["/admin/einstellungen/merkmale", "/admin/system/merkmale"],
-      ["/admin/mitglieder/merkmale", "/admin/system/merkmale"],
+      ["/admin/system", "/admin/einstellungen"],
+      ["/admin/system/merkmale", "/admin/einstellungen/merkmale"],
+      ["/admin/mitglieder/merkmale", "/admin/einstellungen/merkmale"],
       ["/admin/mitglieder/arbeitsdienst", "/admin/arbeitsdienst"],
       ["/admin/beitraege", "/admin/finanzen"],
     ]) {

@@ -3,7 +3,8 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { anmelden, NUTZER, PASSWORT } from "./hilfen";
 
 /**
- * Die Systemseite (U12): deutsche Namen statt Schlüssel, Euro statt Cent,
+ * Die Werte der früheren Systemseite, seit TCM-72 auf den Unterseiten der
+ * Einstellungen (U12): deutsche Namen statt Schlüssel, Euro statt Cent,
  * Häkchen statt Kommaliste und ein einziger Knopf zum Speichern. Die Häkchen
  * stehen als Matrix, eine Zeile je Ereignis, Spalten E-Mail und Push (U64).
  *
@@ -14,7 +15,8 @@ import { anmelden, NUTZER, PASSWORT } from "./hilfen";
 
 const STUNDENSATZ = "work_duty.hourly_rate_cents";
 const PUSH_ARTEN = "notifications.push_kinds";
-const PROTOKOLL_TAGE = "privacy.change_log_days";
+const ARBEITSDIENST = "/admin/einstellungen/arbeitsdienst";
+const BENACHRICHTIGUNGEN = "/admin/einstellungen/benachrichtigungen";
 
 async function alsAdmin(): Promise<SupabaseClient> {
   const supabase = createClient(
@@ -40,7 +42,7 @@ async function speichern(page: Page) {
   });
 }
 
-test.describe("Systemseite", () => {
+test.describe("Einstellungen: Werte der früheren Systemseite", () => {
   let admin: SupabaseClient;
   let vorher: { satz: unknown; push: unknown };
 
@@ -57,19 +59,24 @@ test.describe("Systemseite", () => {
 
   test("zeigt deutsche Namen, keine Schlüssel und nur einen Speichern-Knopf", async ({ page }) => {
     await anmelden(page, NUTZER.admin);
-    await page.goto("/admin/system");
-
-    await expect(page.getByLabel("Stundensatz Arbeitsdienst (€)")).toBeVisible();
-    await expect(page.getByRole("columnheader", { name: "Push" })).toBeVisible();
+    for (const [pfad, sichtbar] of [
+      [ARBEITSDIENST, page.getByLabel("Stundensatz Arbeitsdienst (€)")],
+      [BENACHRICHTIGUNGEN, page.getByRole("columnheader", { name: "Push" })],
+      ["/admin/einstellungen/datenschutz", page.getByLabel("Aufbewahrung des Änderungsprotokolls in Tagen")],
+    ] as const) {
+      await page.goto(pfad);
+      await expect(sichtbar, pfad).toBeVisible();
+      const text = (await page.locator(".einstellungs-formular").textContent()) ?? "";
+      expect(text, pfad).not.toMatch(/\b(work_duty|notifications|privacy)\.|_cents|booking_\w+|Kommagetrennt/);
+      await expect(page.locator(".einstellungs-formular button"), pfad).toHaveCount(1);
+    }
+    await page.goto(BENACHRICHTIGUNGEN);
     await expect(page.getByRole("columnheader", { name: "E-Mail" })).toBeVisible();
-    const text = (await page.locator(".einstellungs-formular").textContent()) ?? "";
-    expect(text).not.toMatch(/\b(work_duty|notifications|privacy)\.|_cents|booking_\w+|Kommagetrennt/);
-    await expect(page.locator(".einstellungs-formular button")).toHaveCount(1);
   });
 
   test("Euro-Eingabe speichert Cent", async ({ page }) => {
     await anmelden(page, NUTZER.admin);
-    await page.goto("/admin/system");
+    await page.goto(ARBEITSDIENST);
 
     const feld = page.getByLabel("Stundensatz Arbeitsdienst (€)");
     const satz = Number(vorher.satz);
@@ -84,14 +91,13 @@ test.describe("Systemseite", () => {
     await expect(page.getByLabel("Stundensatz Arbeitsdienst (€)")).toHaveValue(neu);
   });
 
-  test("ein ungültiger Betrag hält alles auf und lässt die Eingaben stehen", async ({ page }) => {
+  // Seit TCM-72 steht der Stundensatz allein auf seiner Unterseite; ein
+  // zweites Feld daneben gibt es dort nicht mehr.
+  test("ein ungültiger Betrag hält alles auf und lässt die Eingabe stehen", async ({ page }) => {
     await anmelden(page, NUTZER.admin);
-    await page.goto("/admin/system");
+    await page.goto(ARBEITSDIENST);
 
     const davor = await wert(admin, STUNDENSATZ);
-    const tageDavor = await wert(admin, PROTOKOLL_TAGE);
-    const tage = page.getByLabel("Aufbewahrung des Änderungsprotokolls in Tagen");
-    await tage.fill("999");
     await page.getByLabel("Stundensatz Arbeitsdienst (€)").fill("15,001");
     await page.getByRole("button", { name: "Alle Änderungen speichern" }).click();
     await expect(page.locator(".einstellungs-fuss .hinweis.fehler")).toContainText(
@@ -99,17 +105,14 @@ test.describe("Systemseite", () => {
       { timeout: 15_000 },
     );
     await expect(page.locator(".einstellungs-fuss .hinweis.fehler")).toContainText("Nichts wurde gespeichert");
-    // Auch der gültige Wert daneben ist nicht gespeichert ...
     expect(await wert(admin, STUNDENSATZ)).toBe(davor);
-    expect(await wert(admin, PROTOKOLL_TAGE)).toBe(tageDavor);
-    // ... aber die Eingaben stehen noch da (React 19 setzt <form action> zurück).
-    await expect(tage).toHaveValue("999");
+    // Die Eingabe steht noch da (React 19 setzt <form action> zurück).
     await expect(page.getByLabel("Stundensatz Arbeitsdienst (€)")).toHaveValue("15,001");
   });
 
   test("Häkchen speichern die Liste der Push-Arten", async ({ page }) => {
     await anmelden(page, NUTZER.admin);
-    await page.goto("/admin/system");
+    await page.goto(BENACHRICHTIGUNGEN);
 
     const haken = page.getByRole("checkbox", { name: "Erinnerung an eine Veranstaltung – Push" });
     const warAn = await haken.isChecked();
