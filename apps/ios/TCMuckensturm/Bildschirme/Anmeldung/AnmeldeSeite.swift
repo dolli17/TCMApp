@@ -13,63 +13,28 @@
 import SwiftUI
 
 struct AnmeldeSeite<Inhalt: View>: View {
+    /// mitte: Logo oder Symbol, Titel mittig (Anmelden, Kein Zugang). links: wie eine Unterseite, Titel links.
+    enum Stil { case mitte, links }
     let titel: String
     var unterzeile: String?
     /// Ohne Symbol steht oben das Vereinslogo (Anmelden, Passwort vergessen).
     var symbol: String?
+    var stil: Stil = .mitte
+    /// Links: rund "Zurueck" oben links; ohne Aktion klein das Logo.
+    var zurueck: (() -> Void)?
     @ViewBuilder let inhalt: Inhalt
 
     @Environment(Sitzung.self) private var sitzung
 
     var body: some View {
-        List {
-            Section {
-                VStack(spacing: 12) {
-                    if let symbol {
-                        // Wie im Entwurf: ein grosser grauer Kreis mit dem Symbol, ohne App-Kachel.
-                        Image(systemName: symbol)
-                            .symbolRenderingMode(.palette)
-                            // Mit Abzeichen (Kein Zugang): das X rot, die Person grau; sonst blau.
-                            .foregroundStyle(
-                                symbol.contains("badge.xmark") ? Farbe.red : Farbe.blueInk,
-                                symbol.contains("badge.xmark") ? Farbe.muted : Farbe.blueInk
-                            )
-                            .font(.system(size: 64, weight: .light))
-                            .frame(width: 140, height: 140)
-                            .background(symbol.contains("badge.xmark") ? Farbe.chip : Farbe.blueSoft, in: Circle())
-                            .padding(.bottom, 12)
-                            .accessibilityHidden(true)
-                    } else {
-                        Image("Logo")
-                            .resizable()
-                            .scaledToFit()
-                            .frame(width: 230)
-                            .padding(.bottom, 8)
-                            .accessibilityLabel("TC Muckensturm")
-                    }
-                    Text(titel)
-                        .font(.title.weight(.heavy))
-                        .foregroundStyle(Farbe.ink)
-                        .multilineTextAlignment(.center)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityAddTraits(.isHeader)
-                    if let unterzeile {
-                        Text(unterzeile)
-                            .font(.body)
-                            .foregroundStyle(Farbe.ink2)
-                            .multilineTextAlignment(.center)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.top, 24)
-                .listRowBackground(Color.clear)
-                .listRowInsets(EdgeInsets(top: 0, leading: 8, bottom: 0, trailing: 8))
-            }
-            inhalt
-            // Unten leise Datenschutz und Impressum (liegen im Web; lokal ohne Adresse fehlen sie).
-            if let datenschutz = sitzung.umgebung.webLink("/datenschutz"), let impressum = sitzung.umgebung.webLink("/impressum") {
-                Section {
+        ScrollView {
+            VStack(alignment: stil == .mitte ? .center : .leading, spacing: 12) {
+                if stil == .mitte { kopfMitte } else { kopfLinks }
+                VStack(alignment: .leading, spacing: 12) { inhalt }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.top, 10)
+                // Unten leise Datenschutz und Impressum (liegen im Web; lokal ohne Adresse fehlen sie).
+                if let datenschutz = sitzung.umgebung.webLink("/datenschutz"), let impressum = sitzung.umgebung.webLink("/impressum") {
                     HStack(spacing: 8) {
                         Link("Datenschutz", destination: datenschutz)
                         Text("·").accessibilityHidden(true)
@@ -79,16 +44,90 @@ struct AnmeldeSeite<Inhalt: View>: View {
                     .tint(Farbe.muted)
                     .foregroundStyle(Farbe.muted)
                     .frame(maxWidth: .infinity, minHeight: 44)
-                    .listRowBackground(Color.clear)
+                    .padding(.top, 12)
                 }
             }
+            .padding(.horizontal, 20)
+            .padding(.bottom, 24)
         }
-        .gruppenListe()
-        .listSectionSpacing(20)
         .scrollDismissesKeyboard(.interactively)
+        .scrollBounceBehavior(.basedOnSize)
         .frame(maxWidth: 520)
         .frame(maxWidth: .infinity)
-        .background(GruppenGrund())
+        .background(Farbe.bg.ignoresSafeArea())
+    }
+
+    private var kopfMitte: some View {
+        VStack(spacing: 12) {
+            if let symbol {
+                // Wie im Entwurf: ein grosser grauer Kreis mit dem Symbol, ohne App-Kachel.
+                Image(systemName: symbol)
+                    .symbolRenderingMode(.palette)
+                    // Mit Abzeichen (Kein Zugang): das X rot, die Person grau; sonst blau.
+                    .foregroundStyle(
+                        symbol.contains("badge.xmark") ? Farbe.red : Farbe.blueInk,
+                        symbol.contains("badge.xmark") ? Farbe.muted : Farbe.blueInk
+                    )
+                    .font(.system(size: 64, weight: .light))
+                    .frame(width: 140, height: 140)
+                    .background(symbol.contains("badge.xmark") ? Farbe.chip : Farbe.blueSoft, in: Circle())
+                    .padding(.bottom, 12)
+                    .accessibilityHidden(true)
+            } else {
+                Image("Logo")
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 200)
+                    .padding(.bottom, 18)
+                    .accessibilityLabel("TC Muckensturm")
+            }
+            Text(titel)
+                .font(.system(size: 28, weight: .heavy))
+                .foregroundStyle(Farbe.ink)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
+            if let unterzeile {
+                Text(unterzeile)
+                    .font(.system(size: 16))
+                    .foregroundStyle(Farbe.ink2)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.top, 70)
+        .padding(.bottom, 8)
+    }
+
+    private var kopfLinks: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if let zurueck {
+                RunderKnopf(symbol: "chevron.left", label: "Zurück", groesse: 36, aktion: zurueck)
+                    .padding(.bottom, 16)
+            } else {
+                Image("Logo")
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 130)
+                    .padding(.bottom, 18)
+                    .accessibilityLabel("TC Muckensturm")
+            }
+            Text(titel)
+                .font(.system(size: 30, weight: .heavy))
+                .tracking(-0.6)
+                .foregroundStyle(Farbe.ink)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
+            if let unterzeile {
+                Text(unterzeile)
+                    .font(.system(size: 16))
+                    .foregroundStyle(Farbe.ink2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.top, 12)
     }
 }
 
@@ -104,11 +143,17 @@ struct AnmeldeFeld: View {
     var tastatur: UIKeyboardType = .default
     var absenden: SubmitLabel = .next
     var beimAbsenden: () -> Void = {}
+    /// Das Etikett klein ueber dem Wert (Passwort vergessen, Neues Passwort).
+    var etikett = false
 
     @State private var sichtbar = false
 
     var body: some View {
         HStack(spacing: 8) {
+          VStack(alignment: .leading, spacing: 2) {
+            if etikett && !text.isEmpty {
+                Text(beschriftung).font(.caption).foregroundStyle(Farbe.ink2).accessibilityHidden(true)
+            }
             Group {
                 if passwort && !sichtbar {
                     SecureField("", text: $text, prompt: Text(beschriftung).foregroundStyle(Farbe.muted))
@@ -124,12 +169,17 @@ struct AnmeldeFeld: View {
             .onSubmit(beimAbsenden)
             .foregroundStyle(Farbe.ink)
             .accessibilityLabel(bedienName ?? beschriftung)
-            .frame(minHeight: 32)
+            .frame(minHeight: 24)
+          }
             if passwort {
                 PasswortSchalter(sichtbar: $sichtbar)
             }
         }
-        .gruppenZeile()
+        // Wie im Entwurf: graues Feld ohne Rand.
+        .padding(.leading, 16)
+        .padding(.trailing, passwort ? 4 : 16)
+        .frame(minHeight: 56)
+        .background(Farbe.chip, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 }
 
@@ -162,10 +212,9 @@ struct LeiserVerweis: View {
     var body: some View {
         Button(text, action: aktion)
             .buttonStyle(.borderless)
-            .font(.subheadline.weight(.medium))
+            .font(.system(size: 16, weight: .semibold))
             .tint(Farbe.blueInk)
             .frame(maxWidth: .infinity, minHeight: 44, alignment: rechts ? .trailing : .center)
-            .listRowBackground(Color.clear)
     }
 }
 
@@ -177,8 +226,11 @@ struct AnmeldeHinweis: View {
     var body: some View {
         Label(text, systemImage: ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
             .foregroundStyle(ok ? Farbe.greenInk : Farbe.redInk)
+            .font(.subheadline.weight(.semibold))
             .fixedSize(horizontal: false, vertical: true)
-            .gruppenZeile()
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background((ok ? Farbe.green : Farbe.red).opacity(0.1), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             .onAppear { UIAccessibility.post(notification: .announcement, argument: text) }
     }
 }
@@ -192,17 +244,7 @@ struct BreiterKnopf: View {
     let aktion: () -> Void
 
     var body: some View {
-        Button(role: rolle, action: aktion) {
-            HStack(spacing: 8) {
-                if laeuft { ProgressView().tint(.white) }
-                Text(text).font(.headline)
-            }
-            .frame(maxWidth: .infinity, minHeight: 50)
-        }
-        .buttonStyle(.borderedProminent)
-        .buttonBorderShape(.capsule)
-        .tint(rolle == .destructive ? Farbe.red : Farbe.blue)
-        .disabled(gesperrt || laeuft)
+        GrossKnopf(titel: text, stil: rolle == .destructive ? .rot : .haupt, laeuft: laeuft, gesperrt: gesperrt, aktion: aktion)
     }
 }
 
@@ -211,11 +253,7 @@ struct KnopfZeile<Inhalt: View>: View {
     @ViewBuilder let inhalt: Inhalt
 
     var body: some View {
-        Section {
-            VStack(spacing: 4) { inhalt }
-                .listRowBackground(Color.clear)
-                .listRowInsets(EdgeInsets())
-        }
+        VStack(spacing: 8) { inhalt }.padding(.top, 4)
     }
 }
 

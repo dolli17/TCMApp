@@ -25,7 +25,7 @@ struct PasswortVergessenBildschirm: View {
     }
 
     var body: some View {
-        AnmeldeSeite(titel: PasswortTexte.vergessenTitel, unterzeile: PasswortTexte.vergessenUnterzeile) {
+        AnmeldeSeite(titel: PasswortTexte.vergessenTitel, unterzeile: PasswortTexte.vergessenUnterzeile, stil: .links, zurueck: zurueck) {
             Section {
                 AnmeldeFeld(
                     beschriftung: "E-Mail",
@@ -33,7 +33,8 @@ struct PasswortVergessenBildschirm: View {
                     inhaltsTyp: .emailAddress,
                     tastatur: .emailAddress,
                     absenden: .send,
-                    beimAbsenden: absenden
+                    beimAbsenden: absenden,
+                    etikett: true
                 )
                 // Die Meldung ist dieselbe, ob es die Adresse gibt oder nicht.
                 if let meldung {
@@ -43,11 +44,9 @@ struct PasswortVergessenBildschirm: View {
                     AnmeldeHinweis(text: fehler)
                 }
             }
-            KnopfZeile {
-                BreiterKnopf(text: "Link anfordern", laeuft: laeuft, aktion: absenden)
-                LeiserVerweis(text: "Zurück zur Anmeldung", aktion: zurueck)
-            }
         }
+        // Wie im Entwurf: der Knopf fest unten; zurueck fuehrt der runde Knopf oben.
+        .fussLeiste { BreiterKnopf(text: "Link anfordern", laeuft: laeuft, aktion: absenden) }
         .toolbar(.hidden, for: .navigationBar)
         .sensoryFeedback(.success, trigger: meldung) { _, neu in neu != nil }
     }

@@ -205,64 +205,99 @@ struct OnboardingRahmen<Inhalt: View>: View {
     var fortschritt: [OnboardingLogik.Fortschritt]?
     @ViewBuilder let inhalt: Inhalt
     @State private var fussHoehe: CGFloat = 0
+    @State private var zurueck = OnboardingZurueck()
 
     var body: some View {
         NavigationStack {
-            List {
-                Section {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
                     // Wie im Entwurf: klein und blau "Konto einrichten · Schritt n von N", darunter gross der Titel.
                     VStack(alignment: .leading, spacing: 6) {
                         Text(kicker)
-                            .font(.footnote.weight(.bold))
+                            .font(.system(size: 13, weight: .bold))
                             .tracking(0.6)
                             .textCase(.uppercase)
                             .foregroundStyle(Farbe.blueInk)
                         Text(titel)
-                            .font(.largeTitle.weight(.heavy))
+                            .font(.system(size: 30, weight: .heavy))
+                            .tracking(-0.6)
                             .foregroundStyle(Farbe.ink)
                             .fixedSize(horizontal: false, vertical: true)
                             .accessibilityAddTraits(.isHeader)
                     }
-                    .listRowBackground(Color.clear)
+                    .padding(.bottom, 6)
+                    inhalt
+                    OnboardingFusszeile()
                 }
-                inhalt
-                OnboardingFusszeile()
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, Entwurf.rand)
+                .padding(.top, 8)
+                .padding(.bottom, 24)
             }
-            .gruppenListe()
-            .listSectionSpacing(16)
             .scrollDismissesKeyboard(.interactively)
             .safeAreaPadding(.bottom, fussHoehe)
+            .background(Farbe.bg.ignoresSafeArea())
             .navigationTitle(kicker.components(separatedBy: " · ").last ?? kicker)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                // In der Leiste statt des Titels eine einzige hellblaue Fortschrittslinie.
-                if let fortschritt, fortschritt.count > 1 {
-                    ToolbarItem(placement: .principal) {
-                        Fortschrittslinie(anteil: Double((fortschritt.firstIndex(of: .jetzt) ?? 0) + 1) / Double(fortschritt.count))
-                            .accessibilityLabel(kicker.components(separatedBy: " · ").last ?? kicker)
-                    }
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    // Sitzung.abmelden meldet vorher das Geraet fuer Push ab - wie im Konto.
-                    Button("Abmelden") { Task { await sitzung.abmelden() } }
-                        .tint(Farbe.ink2)
-                }
+            .toolbar(.hidden, for: .navigationBar)
+            // Oben wie im Entwurf: rund zurueck, die Fortschrittslinie, rechts "Abmelden".
+            .safeAreaInset(edge: .top, spacing: 0) {
+                OnboardingKopfzeile(
+                    fortschritt: fortschritt.flatMap { f in
+                        f.count > 1 ? Double((f.firstIndex(of: .jetzt) ?? 0) + 1) / Double(f.count) : nil
+                    },
+                    schritt: kicker.components(separatedBy: " · ").last ?? kicker
+                ) { Task { await sitzung.abmelden() } }
             }
             // Die Aktionen meldet der Schritt selbst (.fuss); hier stehen sie unten fest.
             .overlayPreferenceValue(OnboardingFussKey.self, alignment: .bottom) { fuss in
                 if let fuss {
                     fuss.ansicht
                         .id(titel)
-                        .padding(.horizontal, Tokens.Abstand.rand)
+                        .padding(.horizontal, Entwurf.rand)
                         .padding(.top, 12)
                         .padding(.bottom, 8)
                         .frame(maxWidth: .infinity)
-                        .background(.bar)
+                        .background(Farbe.bg)
+                        .overlay(alignment: .top) { Rectangle().fill(Farbe.line).frame(height: 1) }
                         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { fussHoehe = $0 }
                 }
             }
         }
+        .environment(zurueck)
     }
+}
+
+/// Kopfzeile: rund "Zurück" (wenn es zurueck geht), die Linie, rechts "Abmelden".
+private struct OnboardingKopfzeile: View {
+    @Environment(OnboardingZurueck.self) private var zurueck
+    let fortschritt: Double?
+    let schritt: String
+    let abmelden: () -> Void
+
+    var body: some View {
+        HStack(spacing: 14) {
+            if let z = zurueck.aktion {
+                RunderKnopf(symbol: "chevron.left", label: "Zurück", groesse: 36, aktion: z)
+            }
+            if let fortschritt {
+                Fortschrittslinie(anteil: fortschritt).accessibilityLabel(schritt)
+            } else {
+                Spacer()
+            }
+            Button("Abmelden", action: abmelden)
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(Farbe.ink)
+                .buttonStyle(.plain)
+        }
+        .padding(.horizontal, Entwurf.rand)
+        .padding(.vertical, 8)
+        .background(Farbe.bg)
+    }
+}
+
+/// Wohin "Zurück" oben fuehrt; der Bildschirm setzt es je Schritt.
+@Observable @MainActor final class OnboardingZurueck {
+    var aktion: (() -> Void)?
 }
 
 /// Hellblaue Linie, blau gefuellt bis zum aktuellen Schritt.
@@ -277,7 +312,8 @@ private struct Fortschrittslinie: View {
                     Capsule().fill(Farbe.blue).frame(width: g.size.width * anteil)
                 }
             }
-            .frame(width: 200, height: 6)
+            .frame(maxWidth: .infinity)
+            .frame(height: 6)
     }
 }
 
@@ -305,7 +341,7 @@ private struct OnboardingFusszeile: View {
     @Environment(Sitzung.self) private var sitzung
 
     var body: some View {
-        Section {
+        Group {
             HStack(spacing: 20) {
                 if let datenschutz = sitzung.umgebung.webLink("/datenschutz") {
                     Link("Datenschutz", destination: datenschutz)
@@ -317,7 +353,7 @@ private struct OnboardingFusszeile: View {
             .font(.footnote)
             .tint(Farbe.muted)
             .frame(maxWidth: .infinity, minHeight: 44)
-            .listRowBackground(Color.clear)
+            .padding(.top, 12)
         }
     }
 }
@@ -347,24 +383,20 @@ struct OnboardingAktionen: View {
                     .onAppear { UIAccessibility.post(notification: .announcement, argument: meldung) }
             }
             BreiterKnopf(text: weiterText, laeuft: laeuft, gesperrt: gesperrt) { los(speichern) }
-            if k.zurueck != nil || k.ueberspringen != nil {
-                HStack {
-                    if let zurueck = k.zurueck {
-                        Button("Zurück", action: zurueck).disabled(laeuft)
-                    }
-                    Spacer()
-                    if let ueberspringen = k.ueberspringen {
-                        Button("Überspringen") { los(ueberspringen) }.disabled(laeuft)
-                    }
-                }
-                .font(.body.weight(.medium))
-                .tint(Farbe.blueInk)
-                .frame(minHeight: 44)
-                .padding(.horizontal, 8)
+            // "Zurück" steht wie im Entwurf rund oben links (OnboardingKopfzeile).
+            if let ueberspringen = k.ueberspringen {
+                Button("Überspringen") { los(ueberspringen) }
+                    .disabled(laeuft)
+                    .font(.system(size: 17, weight: .semibold))
+                    .tint(Farbe.blueInk)
+                    .frame(minHeight: 44)
             }
         }
         .sensoryFeedback(.error, trigger: meldung) { _, neu in neu != nil }
+        .onAppear { zurueckOben.aktion = k.zurueck }
     }
+
+    @Environment(OnboardingZurueck.self) private var zurueckOben
 
     private func los(_ tun: @escaping () async -> Ergebnis) {
         guard !laeuft else { return }
@@ -386,16 +418,19 @@ struct OnboardingSchalter: View {
     var gesperrt = false
 
     var body: some View {
+        // Wie im Entwurf: jede Frage eine eigene Karte mit Rand.
         Toggle(isOn: $an) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(label).foregroundStyle(Farbe.ink).fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(label).font(.system(size: 17, weight: .semibold)).foregroundStyle(Farbe.ink).fixedSize(horizontal: false, vertical: true)
                 if let beschreibung, !beschreibung.isEmpty {
-                    Text(beschreibung).font(.footnote).foregroundStyle(Farbe.muted).fixedSize(horizontal: false, vertical: true)
+                    Text(beschreibung).font(.system(size: 14)).foregroundStyle(Farbe.ink2).fixedSize(horizontal: false, vertical: true)
                 }
             }
         }
         .tint(Farbe.blue)
         .disabled(gesperrt)
-        .gruppenZeile()
+        .padding(16)
+        .background(Farbe.surf, in: RoundedRectangle(cornerRadius: Entwurf.karte, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: Entwurf.karte, style: .continuous).strokeBorder(Farbe.line, lineWidth: 1))
     }
 }

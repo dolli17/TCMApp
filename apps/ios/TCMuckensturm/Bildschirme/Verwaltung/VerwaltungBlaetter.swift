@@ -223,7 +223,7 @@ private struct SperrenBlatt: View {
             }
             AbschnittTitel(titel: "Zeit")
             ZeitFeld(
-                label: "Tag", wert: PlaetzeLogik.tagLang(VerwaltungLogik.deutschZuIso(tag)) ?? tag,
+                label: "Tag", wert: VerwaltungLogik.deutschZuIso(tag).flatMap(PlaetzeLogik.tagLang) ?? tag,
                 datum: VerwaltungZeitwahl.tag(geaendert($tag)), komponenten: .date
             )
             VonBis(von: geaendert($von), bis: geaendert($bis))

@@ -41,11 +41,13 @@ struct AnmeldenBildschirm: View {
                     }
                 }
                 KnopfZeile {
-                    BreiterKnopf(text: "Anmelden", laeuft: laeuft, aktion: absenden)
+                    // Wie im Entwurf: der Verweis steht zwischen Feldern und Knopf.
                     LeiserVerweis(text: "Passwort vergessen?") { vergessenOffen = true }
+                    BreiterKnopf(text: "Anmelden", laeuft: laeuft, aktion: absenden)
                     // Der Mitgliedsantrag liegt im Web; ohne Adresse (lokal) bleibt die Zeile weg.
                     if let antrag = sitzung.umgebung.webLink("/antrag") {
                         AnmeldeFusszeile(text: "Noch kein Mitglied?", verweis: "Antrag stellen", ziel: antrag)
+                            .padding(.top, 40)
                     }
                 }
             }

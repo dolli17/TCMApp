@@ -269,13 +269,6 @@ enum VerwaltungLogik {
         return "Platz \(liste) sperren"
     }
 
-    /// "TT.MM.JJJJ" -> "JJJJ-MM-TT"; sonst unveraendert.
-    static func deutschZuIso(_ d: String) -> String {
-        let t = d.split(separator: ".")
-        guard t.count == 3 else { return d }
-        return "\(t[2])-\(t[1])-\(t[0])"
-    }
-
     /// "Jeden Dienstag 18:30 – 20:00 auf Platz 1, vom 10.11.2026 bis 31.10.2027."
     static func serienSatz(_ f: SerienEingabe, plaetze: [VerwalteterPlatz]) -> String {
         let tag = Zeit.wochentageLang[((f.weekday % 7) + 7) % 7]

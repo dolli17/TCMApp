@@ -23,9 +23,10 @@ struct PasswortSetzenBildschirm: View {
 
     var body: some View {
         NavigationStack {
-            AnmeldeSeite(titel: PasswortTexte.setzenTitel, unterzeile: PasswortTexte.setzenUnterzeile, symbol: "lock.fill") {
+            AnmeldeSeite(titel: PasswortTexte.setzenTitel, unterzeile: unterzeile, stil: .links) {
                 inhalt
             }
+            .modifier(SetzenFuss(aktiv: istBereit, laeuft: laeuft, speichern: speichern))
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(isPresented: $vergessenOffen) {
                 PasswortVergessenBildschirm(zurueck: sitzung.passwortSchliessen)
@@ -56,15 +57,12 @@ struct PasswortSetzenBildschirm: View {
             }
         case let .bereit(konto):
             Section {
-                if let konto {
-                    // Wie im Web: fuer welches Konto das Passwort gilt.
-                    LabeledContent("Konto", value: konto).gruppenZeile()
-                }
                 AnmeldeFeld(
                     beschriftung: "Neues Passwort",
                     text: $passwort,
                     passwort: true,
-                    inhaltsTyp: .newPassword
+                    inhaltsTyp: .newPassword,
+                    etikett: true
                 )
                 AnmeldeFeld(
                     beschriftung: "Noch einmal",
@@ -73,16 +71,25 @@ struct PasswortSetzenBildschirm: View {
                     passwort: true,
                     inhaltsTyp: .newPassword,
                     absenden: .go,
-                    beimAbsenden: speichern
+                    beimAbsenden: speichern,
+                    etikett: true
                 )
                 if let fehler {
                     AnmeldeHinweis(text: fehler)
                 }
-            }
-            KnopfZeile {
-                BreiterKnopf(text: "Speichern", laeuft: laeuft, aktion: speichern)
+                Text(PasswortTexte.setzenUnterzeile).font(.footnote).foregroundStyle(Farbe.ink2)
             }
         }
+    }
+
+    /// Wie im Web: fuer welches Konto das Passwort gilt ("Für noah@example.com").
+    private var unterzeile: String {
+        if case let .bereit(konto) = zustand, let konto { return "Für \(konto)" }
+        return PasswortTexte.setzenUnterzeile
+    }
+
+    private var istBereit: Bool {
+        if case .bereit = zustand { true } else { false }
     }
 
     private var rueckfrageOffen: Binding<Bool> {
@@ -107,6 +114,21 @@ struct PasswortSetzenBildschirm: View {
                 // In die Weiche: sie kennt das offene Onboarding und "Kein Zugang".
                 sitzung.passwortSchliessen()
             }
+        }
+    }
+}
+
+/// Der Knopf fest unten, sobald die Felder da sind.
+private struct SetzenFuss: ViewModifier {
+    let aktiv: Bool
+    let laeuft: Bool
+    let speichern: () -> Void
+
+    func body(content: Content) -> some View {
+        if aktiv {
+            content.fussLeiste { BreiterKnopf(text: "Passwort festlegen", laeuft: laeuft, aktion: speichern) }
+        } else {
+            content
         }
     }
 }
