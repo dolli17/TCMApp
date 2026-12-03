@@ -2374,16 +2374,10 @@ dl.angaben dd { margin: 0; font-weight: 600; text-align: right; }
 .mitglied-gruppen .listenzeile .text { flex: 0 0 auto; }
 .mitglied-gruppen .listenzeile .titel { overflow: visible; }
 .mitglied-gruppen .hinweis-rechts { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
-.dienst-karte { display: grid; gap: 12px; padding: 16px; color: var(--ink); text-decoration: none; }
-.dienst-karte:hover { text-decoration: none; border-color: var(--line-2); }
-.dienst-karte .zeile { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; font-size: 15.5px; font-weight: 600; }
-.dienst-karte .zeile b { font-size: 20px; }
-.dienst-karte .zeile.klein { font-size: 13.5px; font-weight: 400; color: var(--muted); }
-.dienst-karte .link { font-size: 14px; font-weight: 700; color: var(--blue-ink); }
-.dienst-karte .balken { height: 8px; border-radius: 4px; background: var(--surf-2); overflow: hidden; }
-.dienst-karte .balken i { display: block; height: 100%; border-radius: 4px; background: var(--blue); }
 .gold-ink { color: var(--blue-ink); font-weight: 700; }
-.mitglied-ende .listenzeile { min-height: 52px; }
+/* Unterteilung im Abschnitt Geld: Bank und Mandat, Offen, Bisher */
+.mitglied-gruppen .unterkopf { margin: 6px 4px -4px; font-size: 13px; font-weight: 700; color: var(--muted); }
+.mitglied-gruppen .listenzeile .neben .betrag { font-weight: 600; }
 /* Der Zurück-Link ist ein volles Tippziel (44 px), auch am Telefon (U56). */
 .unterseite-kopf .zurueck {
   display: inline-flex; align-items: center; min-height: 44px; margin: 0;
@@ -2415,10 +2409,6 @@ dl.angaben dd { margin: 0; font-weight: 600; text-align: right; }
 .kompakt .liste-gruppe { background: var(--surf-2); box-shadow: none; border: 0; border-radius: 18px; }
 .kompakt .listenzeile { min-height: 50px; }
 .kompakt .listenzeile .titel { font-size: 15px; font-weight: 600; }
-.kompakt .mitglied-ende { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px 18px; background: transparent; border-top: 1px solid var(--line); border-radius: 0; padding-top: 12px; }
-.kompakt .mitglied-ende .listenzeile { width: auto; min-height: 40px; padding: 6px 0; border: 0; background: transparent; }
-.kompakt .mitglied-ende .listenzeile:first-child { margin-right: auto; }
-.kompakt .mitglied-ende .listenzeile:first-child .titel { color: var(--blue-ink); }
 @media (max-width: 1099px) {
   .mitglied-uebersicht.kompakt { padding: 0; border: 0; background: transparent; box-shadow: none; }
 }
