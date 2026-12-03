@@ -92,7 +92,8 @@ struct KontoBildschirm: View {
                 }
             }
             .navigationTitle("Konto")
-            .navigationBarTitleDisplayMode(.large)
+            // Gross steht der eigene Name (Profilkopf), "Konto" klein in der Leiste.
+            .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .topBarTrailing) { Glocke(schlicht: true) } }
             .navigationDestination(for: KontoZiel.self) { ziel in
                 switch ziel {
@@ -343,38 +344,46 @@ private struct Profilkopf: View {
         let vorname = p?.firstName ?? ""
         let nachname = p?.lastName ?? ""
         Section {
+            // Wie im Entwurf: der Name gross links, der Avatar rechts mit Stift.
             Button(action: aktion) {
-                HStack(spacing: 14) {
-                    Text(KontoLogik.initialen(vorname: vorname, nachname: nachname))
-                        .font(.title2.weight(.semibold))
-                        .dynamicTypeSize(...DynamicTypeSize.xLarge)
-                        .foregroundStyle(.white)
-                        .frame(width: 60, height: 60)
-                        .background(
-                            LinearGradient(colors: [Farbe.blue.opacity(0.75), Farbe.blue], startPoint: .top, endPoint: .bottom),
-                            in: Circle()
-                        )
-                        .accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 3) {
+                HStack(alignment: .center, spacing: 14) {
+                    VStack(alignment: .leading, spacing: 4) {
                         Text("\(vorname) \(nachname)")
-                            .font(.title3.weight(.semibold))
+                            .font(.largeTitle.weight(.heavy))
                             .foregroundStyle(Farbe.ink)
+                            .lineLimit(2)
+                            .minimumScaleFactor(0.7)
                         let marken = KontoLogik.marken(p)
                         if !marken.isEmpty {
                             Text(marken.joined(separator: " · "))
                                 .font(.subheadline)
-                                .foregroundStyle(Farbe.muted)
+                                .foregroundStyle(Farbe.ink2)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    ZeilenPfeil()
+                    Text(KontoLogik.initialen(vorname: vorname, nachname: nachname))
+                        .font(.title2.weight(.heavy))
+                        .dynamicTypeSize(...DynamicTypeSize.xLarge)
+                        .foregroundStyle(Farbe.blueInk)
+                        .frame(width: 64, height: 64)
+                        .background(Farbe.blueSoft, in: Circle())
+                        .overlay(alignment: .bottomTrailing) {
+                            Image(systemName: "pencil")
+                                .font(.caption2.weight(.bold))
+                                .foregroundStyle(Farbe.onBrand)
+                                .frame(width: 22, height: 22)
+                                .background(Farbe.blue, in: Circle())
+                                .overlay(Circle().strokeBorder(Farbe.bg, lineWidth: 2))
+                        }
+                        .accessibilityHidden(true)
                 }
-                .padding(.vertical, 6)
+                .padding(.vertical, 4)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .gruppenZeile()
+            .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 4))
+            .listRowBackground(Color.clear)
             .accessibilityElement(children: .combine)
             .accessibilityHint("Öffnet Persönliches und Einstellungen")
             if let f = profil.fehler {
@@ -413,28 +422,31 @@ private struct AbrechnungKurz: View {
             }
             // Nach einem Ladefehler waere "Nichts offen" falsch beruhigend.
             if fehler == nil || posten > 0 {
+                // Die Summe als blaue Karte (bei Ruecklastschrift rot), darunter "Abrechnung ansehen".
+                let farben = zurueck > 0 ? [Farbe.red, Farbe.red.opacity(0.8)] : [Farbe.brand, Farbe.blue.opacity(0.75)]
                 Button(action: aktion) {
-                    HStack(spacing: 14) {
-                        IconKachel(symbol: "eurosign", farbe: zurueck > 0 ? Farbe.red : Farbe.blue)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(posten == 0 ? "Nichts offen" : "Offen").foregroundStyle(Farbe.ink)
-                            if posten > 0 {
-                                Text(posten == 1 ? "1 Posten" : "\(posten) Posten")
-                                    .font(.subheadline)
-                                    .foregroundStyle(Farbe.muted)
-                            }
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(posten == 0 ? "Nichts offen" : posten == 1 ? "Offen · 1 Posten" : "Offen · \(posten) Posten")
+                            .font(.subheadline.weight(.semibold))
                         Text(Geld.formatCents(summe))
-                            .font(.headline)
+                            .font(.system(size: 40, weight: .heavy))
                             .monospacedDigit()
-                            .foregroundStyle(Farbe.ink)
-                        ZeilenPfeil()
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.6)
+                        Text("Abrechnung ansehen")
+                            .font(.subheadline.weight(.semibold))
+                            .padding(.horizontal, 16)
+                            .frame(minHeight: 40)
+                            .overlay(Capsule().strokeBorder(Farbe.onBrand.opacity(0.7), lineWidth: 1.5))
+                            .padding(.top, 8)
                     }
+                    .foregroundStyle(Farbe.onBrand)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.vertical, 12)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .gruppenZeile()
+                .listRowBackground(LinearGradient(colors: farben, startPoint: .topLeading, endPoint: .bottomTrailing))
                 .accessibilityElement(children: .combine)
                 .accessibilityHint("Zeigt die einzelnen Posten")
             }

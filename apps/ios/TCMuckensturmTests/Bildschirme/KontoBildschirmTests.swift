@@ -31,7 +31,12 @@ final class KontoBildschirmTests: BildschirmTestfall {
         let a = Attrappe()
         a.setze("my_charges", .fehler("P0001", "Die Abrechnung ist gerade gesperrt."))
         a.setze("my_work_duty", .netzfehler(.timedOut))
-        await pruefe("konto-fehler", schemata: [.hell], erwartet: ["Noah Brandt", "Die Abrechnung ist gerade gesperrt.", "Abmelden"]) {
+        await pruefe("konto-fehler", schemata: [.hell], erwartet: ["Noah Brandt", "Die Abrechnung ist gerade gesperrt."], danach: { b in
+            // Abmelden steht unter der Abrechnungskarte, weiter unten.
+            await b.rolle()
+            let fehlt = await b.warteAuf(["Abmelden"])
+            XCTAssertEqual(fehlt, [])
+        }) {
             konto(a)
         }
     }
