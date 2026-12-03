@@ -1,9 +1,10 @@
 "use client";
 
+import Link from "next/link";
 import { useState, useTransition, type ReactNode } from "react";
 import { formatCents } from "@tcm/core";
 import {
-  jahrAbrechnen, sollStundenSetzen, stundenEintragen,
+  sollStundenSetzen, stundenEintragen,
 } from "@/app/admin/arbeitsdienst/aktionen";
 import { FensterKnopf } from "@/components/FensterKnopf";
 import { Gruppenkopf, Listenzeile } from "@/components/Listenzeile";
@@ -59,7 +60,6 @@ export function ArbeitsdienstListe({
   const [stunden, setStunden] = useState("2");
   const [amTag, setAmTag] = useState("");
   const [was, setWas] = useState("");
-  const [gefragt, setGefragt] = useState(false);
   const [laeuft, starte] = useTransition();
 
   const heute = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Berlin" }).format(new Date());
@@ -233,45 +233,23 @@ export function ArbeitsdienstListe({
           lässt sich für {jahr} nichts mehr nachtragen.
         </p>
 
-        {!abrechenbar ? (
-          <p className="mit">
-            {jahr} läuft noch – bis zum Jahresende können Stunden dazukommen.
-          </p>
-        ) : offen.length === 0 ? (
+        {/* Abgerechnet wird in Finanzen, zusammen mit allen anderen Quellen (TCM-69) */}
+        {abrechenbar && offen.length === 0 ? (
           <p className="mit">Für {jahr} ist bereits alles abgerechnet.</p>
         ) : (
-          <div className="fenster-fuss">
-            {gefragt ? (
-              <>
-                <button
-                  type="button"
-                  className="knopf gefahr"
-                  disabled={laeuft}
-                  onClick={() =>
-                    starte(async () => {
-                      melde(await jahrAbrechnen(jahr, null));
-                      setGefragt(false);
-                    })
-                  }
-                >
-                  {schuldner.length} {schuldner.length === 1 ? "Forderung" : "Forderungen"} über{" "}
-                  {formatCents(summe)} erzeugen
-                </button>
-                <button type="button" className="knopf leise" onClick={() => setGefragt(false)}>
-                  Doch nicht
-                </button>
-              </>
-            ) : (
-              <button
-                type="button"
-                className="knopf"
-                disabled={laeuft}
-                onClick={() => setGefragt(true)}
-              >
-                Jahr abrechnen
-              </button>
-            )}
-          </div>
+          <p className="mit">
+            {!abrechenbar && <>{jahr} läuft noch – bis zum Jahresende können Stunden dazukommen. </>}
+            Fehlende Stunden werden am Jahresende in Finanzen abgerechnet.{" "}
+            <Link
+              href={
+                abrechenbar
+                  ? `/admin/finanzen?abschnitt=uebersicht&abrechnen=arbeitsdienst-${jahr}`
+                  : "/admin/finanzen"
+              }
+            >
+              Zu den Finanzen
+            </Link>
+          </p>
         )}
       </section>
     </>

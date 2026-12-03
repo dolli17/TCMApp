@@ -1121,8 +1121,8 @@ test.describe("Verwaltung", () => {
     await anmelden(page, NUTZER.admin);
     await page.goto("/admin/finanzen");
 
-    // Drei Teile (Regel 1, TCM-67); die Übersicht zeigt, was zu tun ist, die
-    // Kennzahlen und die Getränkemonate.
+    // Drei Teile (Regel 1, TCM-67); die Übersicht zeigt den Weg des Geldes in
+    // drei Spalten (TCM-69), darunter die Kennzahlen.
     const segmente = page.getByRole("navigation", { name: "Finanzen", exact: true });
     for (const name of ["Übersicht", "Forderungen", "Einzüge"]) {
       await expect(segmente.getByRole("link", { name })).toBeVisible();
@@ -1130,9 +1130,11 @@ test.describe("Verwaltung", () => {
     await expect(segmente.getByRole("link")).toHaveCount(3);
     await expect(segmente.getByRole("link", { name: "Übersicht" })).toHaveAttribute("aria-current", "page");
     await expect(page.getByRole("heading", { name: "Finanzen", level: 1 })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Zu tun" })).toBeVisible();
+    for (const name of [/^Abzurechnen/, /^Bereit zum Einzug/, /^Im Einzug/, /^Zuletzt abgeschlossen/]) {
+      await expect(page.getByRole("heading", { name })).toBeVisible();
+    }
+    await expect(page.getByText("Geld läuft von links nach rechts: abrechnen, einziehen, abschließen.")).toBeVisible();
     await expect(page.getByText("Noch nicht eingezogen")).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Getränkemonate" })).toBeVisible();
 
     // Im Kopf: ein zweiter Knopf öffnet das Formular für eine Forderung von Hand
     await page.locator(".verwaltung-kopf .aktionen").getByRole("button", { name: "Forderung anlegen" }).click();
@@ -1144,7 +1146,7 @@ test.describe("Verwaltung", () => {
     // Unter „Forderungen“ stehen auch alle Quellen von Forderungen
     await segmente.getByRole("link", { name: "Forderungen" }).click();
     await expect(page).toHaveURL(/\/admin\/finanzen\?abschnitt=forderungen$/);
-    await expect(page.getByRole("heading", { name: "Zu tun" })).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: /Abzurechnen/ })).toHaveCount(0);
     const quellen = page.locator('.liste-gruppe[aria-label="Abrechnungen"]');
     for (const name of [/^Jahresbeiträge \d{4}/, /^Arbeitsdienst \d{4}/, /^Gastgebühren/]) {
       await expect(quellen.getByRole("link", { name })).toBeVisible();
@@ -1168,26 +1170,31 @@ test.describe("Verwaltung", () => {
     await expect(page.locator('.liste-gruppe[aria-label="Beitragsarten"] li').first()).toBeVisible();
   });
 
-  test("der Hauptknopf der Finanzen ist der nächste Schritt", async ({ page }) => {
+  test("der Hauptknopf der Finanzen öffnet das Blatt „Abrechnen“", async ({ page }) => {
     await anmelden(page, NUTZER.admin);
     await page.goto("/admin/finanzen");
 
-    // Gelb ist genau ein Knopf im Kopf: „Einzug vorbereiten“, wenn es etwas
-    // einzuziehen gibt, sonst die erste Aufgabe aus „Zu tun“ (U50). Deren
-    // Zeile nennt die Aktion dann nicht noch einmal (U63).
+    // Gelb ist genau ein Knopf im Kopf (Regel 4): „Abrechnen“ (TCM-69).
     const kopf = page.locator(".verwaltung-kopf .aktionen .knopf.haupt");
-    const zeilen = page.locator('.liste-gruppe[aria-label="Zu tun"] li');
-    const aktionen = await zeilen.locator(".hinweis-rechts").allTextContents();
-    if (aktionen.includes("Einzug vorbereiten")) {
-      await expect(kopf).toHaveText("Einzug vorbereiten");
-    } else if ((await zeilen.count()) > 0) {
-      const erste = zeilen.first();
-      await expect(kopf).toHaveCount(1);
-      await expect(erste.locator(".hinweis-rechts")).toHaveCount(0);
-      expect(await kopf.getAttribute("href")).toBe(await erste.locator("a").first().getAttribute("href"));
-    } else {
-      await expect(kopf).toHaveCount(0);
-    }
+    await expect(kopf).toHaveCount(1);
+    await expect(kopf).toHaveText("Abrechnen");
+    await kopf.click();
+
+    // Schritt 1: die Quellen, dazu von Hand eine einzelne Forderung.
+    const fenster = page.locator("dialog.fenster");
+    await expect(fenster).toContainText("Was soll abgerechnet werden? Danach steht es bereit zum Einzug.");
+    const vonHand = fenster.locator('.liste-gruppe[aria-label="Von Hand"]');
+    await vonHand.getByRole("button", { name: /Einzelne Forderung/ }).click();
+    await expect(fenster.getByLabel("Betrag in Euro")).toBeVisible();
+    await fenster.getByRole("button", { name: "Zurück" }).click();
+    await expect(fenster).toContainText("Was soll abgerechnet werden?");
+
+    // Schließen nimmt das Blatt aus der Adresse, ein Neuladen öffnet es nicht wieder.
+    await page.keyboard.press("Escape");
+    await expect(fenster).toHaveCount(0);
+    await expect(page).toHaveURL(/\/admin\/finanzen\?abschnitt=uebersicht$/);
+    await page.reload();
+    await expect(fenster).toHaveCount(0);
   });
 
   test("die Jahresbeiträge erzeugen Forderungen, ein zweites Mal nicht", async ({ page }) => {
@@ -1342,7 +1349,7 @@ test.describe("Verwaltung", () => {
     await expect(page).toHaveURL(/\/admin\/finanzen\?abschnitt=beitraege$/);
     await expect(page.getByRole("heading", { name: /^Jahresbeiträge \d{4}/ })).toBeVisible();
     await page.goto("/admin/kasse?abschnitt=getraenke");
-    await expect(page.getByRole("heading", { name: "Getränkemonate" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /^Abzurechnen/ })).toBeVisible();
     // Jeder Abschnitt der Kasse, auch die von früher, landet bei den Finanzen (TCM-67)
     for (const [alt, neu] of [
       ["", /\/admin\/finanzen$/],
@@ -1400,10 +1407,12 @@ test.describe("Verwaltung", () => {
     await fenster.getByRole("button", { name: "Forderung anlegen" }).click();
     await expect(fenster.locator(".hinweis.erfolg")).toBeVisible({ timeout: 20_000 });
 
-    // Start nennt sie unter „Zu tun“ und führt mit Vorauswahl weiter
+    // Die Übersicht nennt sie unter „Bereit zum Einzug“ und führt mit Vorauswahl weiter (TCM-69)
     await page.goto("/admin/finanzen");
-    const zuTun = page.locator('.liste-gruppe[aria-label="Zu tun"]');
-    await zuTun.getByRole("link", { name: /Pfand · noch nicht eingezogen/ }).click();
+    const pfand = page
+      .locator('ul[aria-label="Bereit zum Einzug"] > li')
+      .filter({ has: page.locator("b", { hasText: /^Pfand$/ }) });
+    await pfand.getByRole("link", { name: "Einzug starten" }).click();
     await page.waitForURL(/\/admin\/finanzen\/einzuege\/neu\?gruppe=/);
     await expect(page.getByRole("checkbox", { name: /Pfand/ })).toBeChecked();
 
