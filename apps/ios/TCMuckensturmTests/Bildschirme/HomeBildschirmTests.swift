@@ -114,7 +114,12 @@ final class HomeBildschirmTests: BildschirmTestfall {
     func testNeuigkeitenLeer() async {
         let a = Attrappe()
         a.setze("my_notifications", json: "[]")
-        await pruefe("neuigkeiten-leer", schemata: [.hell], erwartet: ["Neuigkeiten", "Keine Neuigkeiten."], nicht: ["Alle als gelesen"]) {
+        await pruefe("neuigkeiten-leer", schemata: [.hell], erwartet: ["Neuigkeiten", "Keine Neuigkeiten."], danach: { b in
+            // Wie im Entwurf steht der Knopf auch ohne Ungelesenes da, nur ausgeschaltet.
+            let knopf = b.knoten().first { $0.label == "Alle als gelesen" }
+            XCTAssertNotNil(knopf)
+            XCTAssertTrue(knopf?.merkmale.contains(.notEnabled) ?? false)
+        }) {
             neuigkeiten(a)
         }
         XCTAssertTrue(a.aufrufe("mark_notifications_read").isEmpty, "Ohne Ungelesenes wird nichts abgehakt")

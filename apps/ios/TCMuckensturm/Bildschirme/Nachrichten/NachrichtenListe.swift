@@ -38,15 +38,21 @@ struct NachrichtenListe: View {
             // Derselbe Satz wie auf Start und im Web (U76).
             VStack(spacing: 10) {
                 Image(systemName: "bell")
-                    .font(.title2)
-                    .foregroundStyle(Farbe.blue)
+                    .font(.system(size: 26))
+                    .foregroundStyle(Farbe.blueInk)
                     .frame(width: 64, height: 64)
                     .background(Farbe.blueSoft, in: Circle())
                     .accessibilityHidden(true)
-                Text("Keine Neuigkeiten.").font(.headline).foregroundStyle(Farbe.ink)
+                Text("Keine Neuigkeiten.").font(.system(size: 19, weight: .bold)).foregroundStyle(Farbe.ink).padding(.top, 4)
+                Text("Hier erscheint, wenn jemand mitspielt, eine Buchung sich ändert oder im Verein etwas ansteht.")
+                    .font(.subheadline)
+                    .foregroundStyle(Farbe.ink2)
+                    .multilineTextAlignment(.center)
             }
+            .padding(.horizontal, 40)
             .frame(maxWidth: .infinity)
-            .padding(.vertical, 80)
+            .padding(.top, 140)
+            .padding(.bottom, 80)
             .listRowBackground(Color.clear)
             .listRowSeparator(.hidden)
         } else {
@@ -60,7 +66,7 @@ struct NachrichtenListe: View {
                         .font(.footnote.weight(.bold))
                         .tracking(0.6)
                         .foregroundStyle(Farbe.ink2)
-                        .padding(.top, 10)
+                        .padding(.top, 4)
                         .accessibilityAddTraits(.isHeader)
                 }
             }

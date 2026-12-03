@@ -75,6 +75,10 @@ enum KontoZiel: Hashable, Sendable {
     case abrechnung
     /// Einladungen, Kader und die Funktionen des Mannschaftsfuehrers
     case mannschaft
+    /// Erscheinungsbild, Mitteilungen, Einwilligungen, Passwort
+    case einstellungen
+    /// Eine Formularseite (Meine Daten, Notfallkontakt, Tennis, ...)
+    case blatt(KontoBlatt)
 }
 
 private struct ZuMannschaftSchluessel: EnvironmentKey {

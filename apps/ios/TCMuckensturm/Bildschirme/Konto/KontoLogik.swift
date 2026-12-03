@@ -121,6 +121,13 @@ enum KontoLogik {
         offen.reduce(0) { $0 + ($1.amountCents ?? 0) } + getraenkeLaufend
     }
 
+    /// Der naechste angekuendigte Einzug als "01.12." - der frueheste Faelligkeitstag der offenen Posten.
+    static func naechsterEinzug(_ offen: [Forderung]) -> String? {
+        guard let tag = offen.filter({ $0.status == "notified" }).compactMap(\.dueDate).filter({ !$0.isEmpty }).min() else { return nil }
+        let d = tagDatum(tag)
+        return d.count == 10 ? String(d.prefix(6)) : d
+    }
+
     static func statusmarke(status: String, faellig: String?) -> Statusmarke {
         switch status {
         case "notified":
@@ -162,6 +169,12 @@ enum KontoLogik {
     // MARK: - Mandat
 
     /// Die Zeilen der Mandatsansicht.
+    /// Die IBAN gross auf der Karte: nur die letzten vier Ziffern sind bekannt.
+    static func ibanMaskiert(_ m: MeinMandat) -> String {
+        guard let l = m.ibanLast4, !l.isEmpty else { return "–" }
+        return "•••• •••• •••• \(l)"
+    }
+
     static func mandatZeilen(_ m: MeinMandat) -> [(String, String)] {
         let iban = m.ibanLast4.flatMap { $0.isEmpty ? nil : "•••• \($0)" } ?? "–"
         return [

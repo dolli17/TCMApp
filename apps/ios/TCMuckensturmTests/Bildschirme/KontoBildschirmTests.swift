@@ -11,11 +11,12 @@ final class KontoBildschirmTests: BildschirmTestfall {
         return KontoBildschirm().environment(zustand).environment(a.sitzung())
     }
 
-    /// Die Hauptseite: Profilkarte, Abrechnung, Arbeitsdienst und unten Abmelden und Kuendigen.
+    /// Die Hauptseite wie im Entwurf: Name, blaue Karte mit dem Offenen, "Persönlich", Rechtliches, Abmelden und Kuendigen.
     func testKonto() async {
         let a = Attrappe()
         await pruefe("konto", erwartet: [
-            "Konto", "Noah Brandt", "Abrechnung", "Arbeitsdienst", "Datenschutz", "Impressum", "Abmelden", Kontoloeschung.titel,
+            "Noah Brandt", "Abrechnung ansehen", "Persönlich", "Meine Daten", "Notfallkontakt", "Bankverbindung & Mandat", "Einstellungen",
+            "Datenschutz", "Impressum", "Abmelden", Kontoloeschung.titel,
         ]) { konto(a) }
         // Die Glocke steht wie auf allen Tabs auch im Konto: my_unread_notification_count.
         XCTAssertEqual(
@@ -45,26 +46,26 @@ final class KontoBildschirmTests: BildschirmTestfall {
         let a = Attrappe()
         a.netzAus()
         // Ohne Profil fehlt die Karte samt Abmelden; jeder Abschnitt zeigt seinen Fehler.
-        await pruefe("konto-ohne-netz", schemata: [.dunkel], erwartet: ["Konto", DbFehler.verbindungsfehlerText, "Noch einmal"]) { konto(a) }
+        await pruefe("konto-ohne-netz", schemata: [.dunkel], erwartet: ["Meine Daten", DbFehler.verbindungsfehlerText, "Noch einmal"]) { konto(a) }
     }
 
     func testKontoLaedt() async {
         let a = Attrappe()
         a.allesHaengt()
-        await pruefe("konto-laedt", schemata: [.hell], erwartet: ["Konto"], nicht: ["Abmelden", "Meine Daten"]) { konto(a) }
+        await pruefe("konto-laedt", schemata: [.hell], erwartet: ["Benachrichtigungen"], nicht: ["Abmelden", "Meine Daten"]) { konto(a) }
     }
 
     func testKontoGrosseSchrift() async {
         let a = Attrappe()
-        await pruefe("konto-schrift-gross", schemata: [.hell], schrift: .accessibility2, erwartet: ["Noah Brandt", "Abrechnung"]) { konto(a) }
+        await pruefe("konto-schrift-gross", schemata: [.hell], schrift: .accessibility2, erwartet: ["Noah Brandt", "Abrechnung ansehen"]) { konto(a) }
     }
 
-    /// Hinter der Profilkarte: persoenliche Angaben und Einstellungen.
+    /// Die Einstellungen: Erscheinungsbild, Mitteilungen, Einwilligungen, Passwort.
     func testKontoProfil() async {
         let a = Attrappe()
-        await pruefe("konto-profil", erwartet: [
-            "Persönlich", "Meine Daten", "Notfallkontakt", "Bankverbindung & Mandat", "Einstellungen", "Passwort ändern",
-        ]) { konto(a, pfad: [.profil]) }
+        await pruefe("konto-einstellungen", erwartet: [
+            "Einstellungen", "Erscheinungsbild", "Erscheinungsbild System", "Mitteilungen aufs Handy", "Passwort ändern",
+        ]) { konto(a, pfad: [.einstellungen]) }
     }
 
     /// "Abmelden" fragt erst nach (U28).

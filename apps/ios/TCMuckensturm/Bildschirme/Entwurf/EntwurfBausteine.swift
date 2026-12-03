@@ -11,6 +11,16 @@
 import SwiftUI
 
 enum Entwurf {
+    /// Der blaue Verlauf der Geldkarten im Entwurf: #2879AD -> #4D9BD0 -> #8CC6F0.
+    static let verlauf = LinearGradient(
+        colors: [
+            Color(red: 0x28 / 255, green: 0x79 / 255, blue: 0xAD / 255),
+            Color(red: 0x4D / 255, green: 0x9B / 255, blue: 0xD0 / 255),
+            Color(red: 0x8C / 255, green: 0xC4 / 255, blue: 0xE8 / 255),
+        ],
+        startPoint: .topLeading, endPoint: .bottomTrailing
+    )
+
     /// Seitenrand der Bildschirme (16 Punkt wie im Entwurf).
     static let rand: CGFloat = 16
     /// Radius der Karten.
@@ -478,7 +488,7 @@ struct GrossKnopf: View {
         Button(action: aktion) {
             HStack(spacing: 8) {
                 if laeuft { ProgressView().tint(vorne) }
-                Text(titel).font(.headline)
+                Text(titel).font(.system(size: 17, weight: .bold))
             }
             .foregroundStyle(vorne)
             .frame(maxWidth: .infinity, minHeight: 54)
