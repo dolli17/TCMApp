@@ -691,7 +691,7 @@ ul.marken:not(:has(.chip)) { margin-bottom: 9px; gap: 6px; }
 .haken-raster { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px 16px; margin-top: 4px; }
 .haken-raster label.wahl { display: flex; align-items: flex-start; gap: 8px; font-size: 14px; line-height: 1.35; }
 .haken-raster label.wahl > input { width: auto; flex: none; margin: 2px 0 0; padding: 0; accent-color: var(--blue); }
-/* Der eine Knopf der Systemseite haftet unten, solange das Formular zu sehen
+/* Der eine Knopf der Einstellungen haftet unten, solange das Formular zu sehen
    ist (U64): nah an jedem Feld, immer an derselben Stelle. */
 .einstellungs-fuss {
   position: sticky; z-index: 5; bottom: 16px; margin-top: 20px;
@@ -1930,7 +1930,7 @@ dl.angaben dd { margin: 0; font-weight: 600; text-align: right; }
   .einstellung > .knopf { justify-self: start; }
   .einstellung > :is(input:not([type="hidden"]), select) { grid-column: 2; grid-row: 1 / span 3; max-width: none; }
   .einstellung.liste { display: block; }
-  /* In der halben Breite der Systemseite bleibt das Feld schmaler */
+  /* In der halben Breite der Einstellungen bleibt das Feld schmaler */
   .einstellungs-raster .einstellung { grid-template-columns: minmax(0, 1fr) minmax(140px, 220px); }
 }
 .karte.einstellungen form > .knopf { margin-top: 14px; }

@@ -509,7 +509,7 @@ test.describe("Mitgliederverwaltung", () => {
     await page.goto(`/admin/einstellungen/merkmale?bearbeiten=${code}`);
     await page.getByRole("button", { name: "Merkmal löschen" }).click();
     await page.getByRole("button", { name: "Wirklich löschen" }).click();
-    await page.waitForURL(/\/admin\/system\/merkmale$/, { timeout: 20_000 });
+    await page.waitForURL(/\/admin\/einstellungen\/merkmale$/, { timeout: 20_000 });
     await expect(page.locator('.liste-gruppe[aria-label="Merkmale"]')).not.toContainText(code);
   });
 

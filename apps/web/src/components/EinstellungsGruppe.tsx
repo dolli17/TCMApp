@@ -314,7 +314,7 @@ function BenachrichtigungsMatrix({ titel, listen }: { titel: string; listen: Ein
 }
 
 /**
- * Mehrere Gruppen in einem Formular mit einem Knopf (Systemseite, U12). Dort
+ * Mehrere Gruppen in einem Formular mit einem Knopf (Einstellungen, U12). Dort
  * stehen lauter kleine, unabhängige Werte; drei Knöpfe ließen offen, welcher
  * was speichert. Gespeichert wird ohnehin nur, was sich geändert hat.
  *

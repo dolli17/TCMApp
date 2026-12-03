@@ -1086,7 +1086,7 @@ test.describe("Verwaltung", () => {
     await expect(page.getByRole("navigation", { name: "Verwaltung", exact: true })).toHaveCount(0);
 
     // Die Einstellungen stehen abgesetzt darunter: eigenes Menü mit Trenner.
-    const einstellungen = page.getByRole("navigation", { name: "Einstellungen" });
+    const einstellungen = page.getByRole("navigation", { name: "Einstellungen", exact: true });
     await expect(einstellungen.getByRole("link")).toHaveText(["Einstellungen"]);
     await expect(einstellungen).toHaveCSS("border-top-style", "solid");
     const unterkante = (await nav.boundingBox())!;
