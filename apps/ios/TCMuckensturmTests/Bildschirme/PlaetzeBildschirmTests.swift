@@ -115,7 +115,12 @@ final class PlaetzeBildschirmTests: BildschirmTestfall {
         let m = await modell(Attrappe(), platzrechte: true)
         m.buchenAuf(m.plaetze[4], minute: 10 * 60)
         let fenster = try XCTUnwrap(m.fenster)
-        await blatt("plaetze-buchen-platzrechte", m, fenster, erwartet: ["Platz 5", "Stattdessen sperren"], schemata: [.hell])
+        // "Stattdessen sperren" steht unter dem grossen Kopf weiter unten.
+        await pruefe("plaetze-buchen-platzrechte", schemata: [.hell], erwartet: ["Platz 5"], danach: { b in
+            await b.rolle()
+            let fehlt = await b.warteAuf(["Stattdessen sperren"])
+            XCTAssertEqual(fehlt, [])
+        }) { Buchungsblatt(modell: m, fenster: fenster) }
     }
 
     /// Kontingent aufgebraucht: statt des Blatts erscheint der Hinweis.

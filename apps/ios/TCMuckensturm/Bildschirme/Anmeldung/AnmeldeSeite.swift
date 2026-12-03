@@ -26,15 +26,19 @@ struct AnmeldeSeite<Inhalt: View>: View {
             Section {
                 VStack(spacing: 12) {
                     if let symbol {
+                        // Wie im Entwurf: ein grosser grauer Kreis mit dem Symbol, ohne App-Kachel.
                         Image(systemName: symbol)
-                            .font(.system(size: 38, weight: .semibold))
-                            .foregroundStyle(.white)
-                            .frame(width: 76, height: 76)
-                            .background(Farbe.blue.gradient, in: RoundedRectangle(cornerRadius: 17, style: .continuous))
+                            .symbolRenderingMode(.palette)
+                            // Mit Abzeichen (Kein Zugang): das X rot, die Person grau; sonst blau.
+                            .foregroundStyle(
+                                symbol.contains("badge.xmark") ? Farbe.red : Farbe.blueInk,
+                                symbol.contains("badge.xmark") ? Farbe.muted : Farbe.blueInk
+                            )
+                            .font(.system(size: 64, weight: .light))
+                            .frame(width: 140, height: 140)
+                            .background(symbol.contains("badge.xmark") ? Farbe.chip : Farbe.blueSoft, in: Circle())
+                            .padding(.bottom, 12)
                             .accessibilityHidden(true)
-                        Text("TC Muckensturm")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(Farbe.muted)
                     } else {
                         Image("Logo")
                             .resizable()
@@ -44,7 +48,7 @@ struct AnmeldeSeite<Inhalt: View>: View {
                             .accessibilityLabel("TC Muckensturm")
                     }
                     Text(titel)
-                        .font(.title.weight(.bold))
+                        .font(.title.weight(.heavy))
                         .foregroundStyle(Farbe.ink)
                         .multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)

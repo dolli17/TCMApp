@@ -210,20 +210,15 @@ struct OnboardingRahmen<Inhalt: View>: View {
         NavigationStack {
             List {
                 Section {
-                    VStack(alignment: .leading, spacing: 14) {
-                        if let fortschritt {
-                            HStack(spacing: 4) {
-                                ForEach(Array(fortschritt.enumerated()), id: \.offset) { _, f in
-                                    Capsule()
-                                        .fill(f == .offen ? Farbe.line2 : Farbe.blue)
-                                        .opacity(f == .erledigt ? 0.45 : 1)
-                                        .frame(height: 4)
-                                }
-                            }
-                            .accessibilityHidden(true)
-                        }
+                    // Wie im Entwurf: klein und blau "Konto einrichten · Schritt n von N", darunter gross der Titel.
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(kicker)
+                            .font(.footnote.weight(.bold))
+                            .tracking(0.6)
+                            .textCase(.uppercase)
+                            .foregroundStyle(Farbe.blueInk)
                         Text(titel)
-                            .font(.largeTitle.weight(.bold))
+                            .font(.largeTitle.weight(.heavy))
                             .foregroundStyle(Farbe.ink)
                             .fixedSize(horizontal: false, vertical: true)
                             .accessibilityAddTraits(.isHeader)
@@ -240,6 +235,13 @@ struct OnboardingRahmen<Inhalt: View>: View {
             .navigationTitle(kicker.components(separatedBy: " · ").last ?? kicker)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                // In der Leiste statt des Titels eine einzige hellblaue Fortschrittslinie.
+                if let fortschritt, fortschritt.count > 1 {
+                    ToolbarItem(placement: .principal) {
+                        Fortschrittslinie(anteil: Double((fortschritt.firstIndex(of: .jetzt) ?? 0) + 1) / Double(fortschritt.count))
+                            .accessibilityLabel(kicker.components(separatedBy: " · ").last ?? kicker)
+                    }
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     // Sitzung.abmelden meldet vorher das Geraet fuer Push ab - wie im Konto.
                     Button("Abmelden") { Task { await sitzung.abmelden() } }
@@ -260,6 +262,22 @@ struct OnboardingRahmen<Inhalt: View>: View {
                 }
             }
         }
+    }
+}
+
+/// Hellblaue Linie, blau gefuellt bis zum aktuellen Schritt.
+private struct Fortschrittslinie: View {
+    let anteil: Double
+
+    var body: some View {
+        Capsule()
+            .fill(Farbe.blueSoft)
+            .overlay(alignment: .leading) {
+                GeometryReader { g in
+                    Capsule().fill(Farbe.blue).frame(width: g.size.width * anteil)
+                }
+            }
+            .frame(width: 200, height: 6)
     }
 }
 

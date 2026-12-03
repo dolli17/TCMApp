@@ -17,9 +17,10 @@ struct KeinZugangBildschirm: View {
                 Label {
                     Text("\(KeinZugang.kontakt) Du bist abgemeldet.").foregroundStyle(Farbe.ink)
                 } icon: {
-                    Image(systemName: "info.circle.fill").foregroundStyle(Farbe.blue)
+                    Image(systemName: "info.circle").foregroundStyle(Farbe.blueInk)
                 }
                 .gruppenZeile()
+                .listRowBackground(Farbe.blueSoft)
             }
             // Blau der Kontakt, leise der Weg zu einem anderen Konto.
             KnopfZeile {
