@@ -124,6 +124,19 @@ final class VereinBildschirmTests: BildschirmTestfall {
         }
     }
 
+    /// Das Anmeldeblatt wie im Entwurf: "Wer kommt", Bemerkung und unten der grosse Knopf.
+    func testAnmeldeblatt() async {
+        let a = Attrappe()
+        await pruefe("verein-anmelden", schemata: [.hell], erwartet: ["Plätze winterfest machen"], danach: { b in
+            XCTAssertTrue(b.tippe("Anmelden"))
+            let fehlt = await b.warteAuf(["Wer kommt", "Bemerkung (freiwillig)", "Schließen"])
+            XCTAssertEqual(fehlt, [])
+            await b.atme(0.6)
+        }) {
+            detail("e0000000-0000-4000-8000-000000000002", a)
+        }
+    }
+
     func testVeranstaltungWarteliste() async {
         let a = Attrappe()
         await pruefe("verein-warteliste", schemata: [.dunkel], erwartet: ["Weihnachtsfeier", "Warteliste"]) {

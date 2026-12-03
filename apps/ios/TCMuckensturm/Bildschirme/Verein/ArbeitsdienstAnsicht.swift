@@ -29,21 +29,20 @@ struct ArbeitsdienstAnsicht: View {
     var body: some View {
         let jetzt = Date()
         let erneut = Erneut(laeuft: aktualisiert) { Task { await laden(.nachladen) } }
-        List {
-            VereinKopf()
-            if let d = inhalt {
-                stand(d.stand, erneut: erneut)
-                einsaetze(d.einsaetze, jetzt: jetzt, erneut: erneut)
-                eintraege(d.eintraege, erneut: erneut)
-            } else {
-                Section {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                VereinKopf().padding(.bottom, 22)
+                if let d = inhalt {
+                    stand(d.stand, erneut: erneut).padding(.bottom, 26)
+                    einsaetze(d.einsaetze, jetzt: jetzt, erneut: erneut)
+                    eintraege(d.eintraege, erneut: erneut).padding(.top, 26)
+                } else {
                     ProgressView().tint(Farbe.muted).frame(maxWidth: .infinity).padding(.vertical, 24)
                 }
-                .listRowBackground(Color.clear)
             }
+            .padding(.horizontal, Entwurf.rand)
+            .padding(.bottom, 28)
         }
-        .gruppenListe()
-        .listSectionSpacing(20)
         .refreshable { await laden(.nachladen) }
         .task { await laden(.erstes) }
         // Zurueck aus dem Detail, etwa nach dem Anmelden: still nachladen.
@@ -54,39 +53,66 @@ struct ArbeitsdienstAnsicht: View {
 
     @ViewBuilder private func stand(_ stand: Abschnitt<Arbeitsdienst?>, erneut: Erneut) -> some View {
         if let f = stand.fehler {
-            Section { FehlerZeile(text: f, erneut: erneut).gruppenZeile() } header: { GruppenKopf(titel: "Dein Stand") }
+            VStack(alignment: .leading, spacing: 10) {
+                KleinKopf(titel: "Dein Stand")
+                FehlerZeile(text: f, erneut: erneut)
+            }
         } else if let d = stand.wert ?? nil {
             let soll = d.requiredHours ?? 0
-            Section {
-                VStack(alignment: .leading, spacing: 10) {
-                    HStack(alignment: .firstTextBaseline) {
-                        Text(KontoLogik.dienstWert(d))
-                            .font(.largeTitle.weight(.bold))
+            let ist = d.completedHours ?? 0
+            // Wie im Entwurf: Karte mit Ring, in der Mitte "4 / 10 h", darunter der Satz.
+            VStack(spacing: 14) {
+                Text("Dein Stand \(d.year.map(String.init) ?? "")")
+                    .font(.footnote.weight(.bold))
+                    .tracking(0.8)
+                    .textCase(.uppercase)
+                    .foregroundStyle(Farbe.ink2)
+                ZStack {
+                    Circle()
+                        .trim(from: 0, to: 0.58)
+                        .stroke(Farbe.blueSoft, style: StrokeStyle(lineWidth: 16, lineCap: .round))
+                        .rotationEffect(.degrees(165.6))
+                    Circle()
+                        .trim(from: 0, to: 0.58 * (soll > 0 ? KontoLogik.dienstAnteil(d) : 0))
+                        .stroke(soll > 0 && ist >= soll ? Farbe.green : Farbe.blue, style: StrokeStyle(lineWidth: 16, lineCap: .round))
+                        .rotationEffect(.degrees(165.6))
+                    HStack(alignment: .firstTextBaseline, spacing: 4) {
+                        Text(HomeLogik.jsZahl(ist))
+                            .font(.system(size: 46, weight: .heavy))
                             .monospacedDigit()
                             .foregroundStyle(Farbe.ink)
-                        Spacer()
-                        if soll > 0 && (d.completedHours ?? 0) >= soll {
-                            Label("Erledigt", systemImage: "checkmark.circle.fill")
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(Farbe.greenInk)
+                        if soll > 0 {
+                            Text("/ \(HomeLogik.jsZahl(soll)) h")
+                                .font(.system(size: 22, weight: .bold))
+                                .foregroundStyle(Farbe.ink2)
+                        } else {
+                            Text("h").font(.system(size: 22, weight: .bold)).foregroundStyle(Farbe.ink2)
                         }
                     }
-                    if soll > 0 {
-                        ProgressView(value: KontoLogik.dienstAnteil(d))
-                            .tint(Farbe.blue)
-                            .accessibilityLabel("Arbeitsdienst")
-                            .accessibilityValue(
-                                "\(HomeLogik.jsZahl(d.completedHours ?? 0)) von \(HomeLogik.jsZahl(soll)) Stunden geleistet"
-                            )
-                    }
+                    .offset(y: 14)
                 }
-                .padding(.vertical, 6)
-                .gruppenZeile()
-            } header: {
-                GruppenKopf(titel: "Dein Stand \(d.year.map(String.init) ?? "")")
-            } footer: {
-                Text(KontoLogik.dienstText(d)).foregroundStyle(Farbe.muted)
+                .frame(width: 180, height: 180)
+                .padding(.bottom, -62)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Arbeitsdienst")
+                .accessibilityValue("\(HomeLogik.jsZahl(ist)) von \(HomeLogik.jsZahl(soll)) Stunden geleistet")
+                if soll > 0 && ist >= soll {
+                    Label("Erledigt", systemImage: "checkmark.circle.fill")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Farbe.greenInk)
+                }
+                Text(KontoLogik.dienstText(d))
+                    .font(.system(size: 16))
+                    .foregroundStyle(Farbe.ink2)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
             }
+            .padding(.horizontal, 20)
+            .padding(.top, 20)
+            .padding(.bottom, 22)
+            .frame(maxWidth: .infinity)
+            .background(Farbe.surf, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(Farbe.line, lineWidth: 1))
         }
     }
 
@@ -94,73 +120,66 @@ struct ArbeitsdienstAnsicht: View {
 
     @ViewBuilder private func einsaetze(_ einsaetze: Abschnitt<[MitgliedEvent]>, jetzt: Date, erneut: Erneut) -> some View {
         let gruppen = Veranstaltungen.eventMonatsGruppen(einsaetze.wert ?? [], now: jetzt, vergangen: vergangen)
+        let alle = gruppen.flatMap(\.events)
+        AbschnittKopf(titel: vergangen ? "Vergangene Einsätze" : "Kommende Einsätze").padding(.bottom, 4)
         if let f = einsaetze.fehler {
-            Section { FehlerZeile(text: f, erneut: erneut).gruppenZeile() } header: { GruppenKopf(titel: "Einsätze") }
-        } else if gruppen.isEmpty {
-            Section {
+            FehlerZeile(text: f, erneut: erneut)
+        } else if alle.isEmpty {
+            GrauFlaeche {
                 Text(vergangen ? "Noch keine vergangenen Einsätze." : "Gerade ist kein Arbeitsdienst geplant.")
-                    .foregroundStyle(Farbe.muted)
-                    .gruppenZeile()
-            } header: {
-                GruppenKopf(titel: vergangen ? "Vergangene Einsätze" : "Kommende Einsätze")
+                    .foregroundStyle(Farbe.ink2)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
         } else {
-            ForEach(Array(gruppen.enumerated()), id: \.element.schluessel) { i, g in
-                Section {
-                    ForEach(g.events) { e in
-                        EventZeile(e: e, jetzt: jetzt) { zustand.pfad.append(e.id) }
-                    }
-                } header: {
-                    GruppenKopf(
-                        titel: i == 0 ? (vergangen ? "Vergangene Einsätze · \(g.titel)" : "Kommende Einsätze · \(g.titel)") : g.titel
-                    )
-                }
+            ZeilenStapel(daten: alle) { e in
+                EventZeile(e: e, jetzt: jetzt, arbeitsdienst: true) { zustand.pfad.append(e.id) }
             }
         }
-        Section {
-            Button { vergangen.toggle() } label: {
-                HStack {
-                    Text(vergangen ? "Kommende Einsätze" : "Vergangene Einsätze").foregroundStyle(Farbe.blueInk)
-                    Spacer()
-                    ZeilenPfeil()
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .gruppenZeile()
+        Button { vergangen.toggle() } label: {
+            Text(vergangen ? "Kommende Einsätze" : "Vergangene Einsätze")
+                .font(.body.weight(.semibold))
+                .foregroundStyle(Farbe.blueInk)
+                .frame(maxWidth: .infinity, minHeight: 50)
+                .background(Farbe.chip, in: Capsule())
+                .contentShape(Capsule())
         }
+        .buttonStyle(.plain)
+        .padding(.top, 12)
     }
 
     // MARK: - Gutschriften
 
     @ViewBuilder private func eintraege(_ eintraege: Abschnitt<[ArbeitsdienstEintrag]>, erneut: Erneut) -> some View {
-        Section {
+        VStack(alignment: .leading, spacing: 6) {
+            AbschnittKopf(titel: "Geleistet \(ArbeitsdienstLogik.jahr(Date()))")
             if let f = eintraege.fehler {
-                FehlerZeile(text: f, erneut: erneut).gruppenZeile()
+                FehlerZeile(text: f, erneut: erneut)
             } else if let liste = eintraege.wert, liste.isEmpty {
-                Text("Noch keine Stunden eingetragen.").foregroundStyle(Farbe.muted).gruppenZeile()
+                GrauFlaeche {
+                    Text("Noch keine Stunden eingetragen.").foregroundStyle(Farbe.ink2).frame(maxWidth: .infinity, alignment: .leading)
+                }
             }
-            ForEach(eintraege.wert ?? []) { e in
-                HStack(spacing: 12) {
-                    Image(systemName: e.bestaetigt == true ? "checkmark.circle.fill" : "clock")
-                        .font(.title3)
-                        .foregroundStyle(e.bestaetigt == true ? Farbe.green : Farbe.muted)
+            ZeilenStapel(daten: eintraege.wert ?? [], einzug: 46) { e in
+                HStack(spacing: 14) {
+                    Image(systemName: e.bestaetigt == true ? "checkmark" : "clock")
+                        .font(.system(size: 15, weight: .bold))
+                        .foregroundStyle(e.bestaetigt == true ? Farbe.greenInk : Farbe.ink2)
+                        .frame(width: 32, height: 32)
+                        .background(e.bestaetigt == true ? Farbe.green.opacity(0.14) : Farbe.chip, in: Circle())
                         .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(Platzplan.nichtLeer(e.description) ?? "Arbeitsdienst").foregroundStyle(Farbe.ink)
-                        Text(ArbeitsdienstLogik.zeile(e)).font(.footnote).foregroundStyle(Farbe.muted)
+                        Text(Platzplan.nichtLeer(e.description) ?? "Arbeitsdienst").font(.body.weight(.semibold)).foregroundStyle(Farbe.ink)
+                        Text(ArbeitsdienstLogik.zeile(e)).font(.subheadline).foregroundStyle(Farbe.ink2)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     Text("\(Veranstaltungen.stundenText(e.hours ?? 0)) h")
-                        .font(.headline)
+                        .font(.body.weight(.bold))
                         .monospacedDigit()
                         .foregroundStyle(e.bestaetigt == true ? Farbe.ink : Farbe.muted)
                 }
-                .gruppenZeile()
+                .padding(.vertical, 12)
                 .accessibilityElement(children: .combine)
             }
-        } header: {
-            GruppenKopf(titel: "Geleistet \(ArbeitsdienstLogik.jahr(Date()))")
         }
     }
 

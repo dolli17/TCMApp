@@ -61,6 +61,76 @@ enum VereinLogik {
         "\(anzahl) \(anzahl == 1 ? "Entnahme" : "Entnahmen") · wird mit der Monatsabrechnung eingezogen"
     }
 
+    /// Das Symbol einer Zeile der Karte: Glas fuer Bier und Wein, Tasse fuer Heisses, Besteck fuer Essen, sonst die Flasche.
+    static func artikelSymbol(_ a: Getraenk) -> String {
+        if a.category == "food" { return "fork.knife" }
+        let n = (a.name ?? "").lowercased()
+        if ["bier", "radler", "weizen", "pils", "wein", "sekt", "spritz"].contains(where: n.contains) && !n.contains("wasser spritzig") {
+            return "wineglass"
+        }
+        if ["kaffee", "tee", "espresso", "cappuccino", "kakao"].contains(where: n.contains) { return "cup.and.saucer" }
+        return "waterbottle"
+    }
+
+    /// "18:05 · App" unter einer Entnahme; der Tag steht darueber.
+    static func entnahmeUhrzeit(_ g: EigenesGetraenk) -> String {
+        guard let iso = g.createdAt, let d = Zeit.datum(iso) else { return quelleText(g.source) }
+        let k = Zeit.berlin.dateComponents([.hour, .minute], from: d)
+        return String(format: "%02d:%02d", k.hour ?? 0, k.minute ?? 0) + " · \(quelleText(g.source))"
+    }
+
+    /// Die Entnahmen je Tag, der neueste oben: "Heute", "Gestern", sonst "Do, 26. November".
+    static func nachTag(_ liste: [EigenesGetraenk], jetzt: Date) -> [(titel: String, buchungen: [EigenesGetraenk])] {
+        let heute = Zeit.berlinDay(jetzt)
+        let gestern = Zeit.berlinDay(jetzt.addingTimeInterval(-86_400))
+        var ergebnis: [(titel: String, buchungen: [EigenesGetraenk])] = []
+        for g in liste {
+            let d = g.createdAt.flatMap(Zeit.datum)
+            let tag = d.map(Zeit.berlinDay) ?? ""
+            let titel: String
+            if tag == heute { titel = "Heute" }
+            else if tag == gestern { titel = "Gestern" }
+            else if let d {
+                let k = Zeit.berlin.dateComponents([.day], from: d)
+                titel = "\(Zeit.kurzerWochentag(d)), \(k.day ?? 0). \(Zeit.monatLang(d))"
+            } else { titel = "" }
+            if let i = ergebnis.firstIndex(where: { $0.titel == titel }) {
+                ergebnis[i].buchungen.append(g)
+            } else {
+                ergebnis.append((titel, [g]))
+            }
+        }
+        return ergebnis
+    }
+
+    /// Die erste Eckdaten-Zeile: "Dienstag, 8. Dezember" und darunter "19–23:30 Uhr".
+    static func tagUndUhr(_ e: MitgliedEvent) -> (tag: String, uhr: String) {
+        let lang = Veranstaltungen.eventLangeZeit(startsAt: e.startsAt, endsAt: e.endsAt)
+        guard let i = lang.range(of: " · ") else { return (lang, "") }
+        return (String(lang[..<i.lowerBound]), String(lang[i.upperBound...]))
+    }
+
+    /// "1. Dezember" fuer den Anmeldeschluss.
+    static func tagLang(_ iso: String) -> String {
+        guard let d = Zeit.datum(iso) else { return Veranstaltungen.eventTagKurz(iso) }
+        let k = Zeit.berlin.dateComponents([.day], from: d)
+        return "\(k.day ?? 0). \(Zeit.monatLang(d))"
+    }
+
+    /// "Noch 9 Plätze frei"; ohne Obergrenze die Belegung.
+    static func platzText(_ e: MitgliedEvent) -> String {
+        guard let frei = Veranstaltungen.eventFrei(e) else { return Veranstaltungen.eventBelegungText(e) }
+        if frei <= 0 { return "Ausgebucht" }
+        return frei == 1 ? "Noch 1 Platz frei" : "Noch \(frei) Plätze frei"
+    }
+
+    /// Links in der Fussleiste: "12,50 € p. P.", "+3 h Arbeitsdienst" oder "Kostenlos".
+    static func fussTitel(_ e: MitgliedEvent) -> String {
+        if let fee = e.feeCents, fee != 0 { return "\(Geld.formatCents(fee)) p. P." }
+        if e.kind == "arbeitsdienst", let h = e.workHours, h > 0 { return "+\(Veranstaltungen.stundenText(h)) h Arbeitsdienst" }
+        return "Kostenlos"
+    }
+
     /// Unterzeile einer Kachel: "2,50 € · 0,5 l"
     static func artikelZeile(_ a: Getraenk) -> String {
         let preis = Geld.formatCents(a.priceCents ?? 0)

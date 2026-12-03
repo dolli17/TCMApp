@@ -33,49 +33,54 @@ struct VeranstaltungBildschirm: View {
 
     var body: some View {
         let jetzt = Date()
-        List {
-            if let fehler {
-                Section {
-                    FehlerZeile(text: fehler, erneut: Erneut(laeuft: aktualisiert) { Task { await laden(nachladen: true) } })
-                        .gruppenZeile()
+        VStack(spacing: 0) {
+            // Wie im Entwurf: rund zurueck, rechts rund Kalender und Teilen.
+            ZurueckKopf {
+                if let e = detail?.event {
+                    HStack(spacing: 8) {
+                        RunderKnopf(symbol: "calendar", label: "Zum Kalender") { kalender = true }
+                        ShareLink(item: VereinLogik.teilenText(e)) {
+                            Image(systemName: "square.and.arrow.up")
+                                .font(.system(size: 17, weight: .semibold))
+                                .foregroundStyle(Farbe.ink)
+                                .frame(width: 40, height: 40)
+                                .background(Farbe.chip, in: Circle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Teilen")
+                    }
                 }
             }
-            if laedt && detail == nil {
-                Section {
-                    ProgressView().tint(Farbe.muted).frame(maxWidth: .infinity).padding(.vertical, 24)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    if let fehler {
+                        FehlerZeile(text: fehler, erneut: Erneut(laeuft: aktualisiert) { Task { await laden(nachladen: true) } })
+                            .padding(.bottom, 16)
+                    }
+                    if laedt && detail == nil {
+                        ProgressView().tint(Farbe.muted).frame(maxWidth: .infinity).padding(.vertical, 40)
+                    } else if let d = detail {
+                        inhalt(d, jetzt: jetzt)
+                    } else if fehler == nil {
+                        GrauFlaeche {
+                            Text("Diese Veranstaltung gibt es nicht (mehr).").foregroundStyle(Farbe.ink2).frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    }
                 }
-                .listRowBackground(Color.clear)
-            } else if let d = detail {
-                inhalt(d, jetzt: jetzt)
-            } else if fehler == nil {
-                Section {
-                    Text("Diese Veranstaltung gibt es nicht (mehr).").foregroundStyle(Farbe.muted).gruppenZeile()
-                }
+                .padding(.horizontal, 20)
+                .padding(.top, 8)
+                .padding(.bottom, 28)
             }
+            .refreshable { await laden(nachladen: true) }
         }
-        .gruppenListe()
-        .listSectionSpacing(20)
-        .refreshable { await laden(nachladen: true) }
-        // Die eine Hauptaktion steht unten fest; die Tab-Leiste weicht ihr.
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            if let e = detail?.event, !VereinLogik.dabei(e), Veranstaltungen.eventAnmeldbar(e, now: jetzt) {
-                Button { meldung = nil; karte = .neu } label: {
-                    Text(Veranstaltungen.eventNurWarteliste(e, begleitpersonen: 0) ? "Auf die Warteliste" : "Anmelden")
-                        .font(.headline)
-                        .frame(maxWidth: .infinity, minHeight: 50)
-                }
-                .buttonStyle(.borderedProminent)
-                .buttonBorderShape(.capsule)
-                .tint(Farbe.blue)
-                .padding(.horizontal, Tokens.Abstand.rand)
-                .padding(.top, 10)
-                .padding(.bottom, 8)
-                .background(.bar)
-            }
-        }
+        .entwurfSeite()
         .toolbar(.hidden, for: .tabBar)
+        .navigationBarBackButtonHidden(true)
         .navigationTitle(detail?.event.title ?? "")
-        .navigationBarTitleDisplayMode(.inline)
+        // Unten fest: Preis und "Anmelden", angemeldet "Anmeldung ändern" und "Abmelden".
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if let e = detail?.event { fuss(e, jetzt: jetzt) }
+        }
         .sheet(item: $karte) { art in
             if let e = detail?.event {
                 AnmeldeKarte(e: e, art: art) { r in
@@ -113,121 +118,138 @@ struct VeranstaltungBildschirm: View {
         #endif
     }
 
+    // MARK: - Fussleiste
+
+    @ViewBuilder private func fuss(_ e: MitgliedEvent, jetzt: Date) -> some View {
+        let dabei = VereinLogik.dabei(e)
+        let aendern = dabei && Veranstaltungen.eventAenderbar(e, now: jetzt)
+        let abmelden = dabei && Veranstaltungen.eventAbmeldbar(e, now: jetzt)
+        if dabei && (aendern || abmelden) {
+            leiste {
+                HStack(spacing: 12) {
+                    if aendern {
+                        Button { meldung = nil; karte = .aendern } label: {
+                            Text("Anmeldung ändern").font(.system(size: 17, weight: .semibold)).foregroundStyle(Farbe.blueInk)
+                                .lineLimit(1).minimumScaleFactor(0.8)
+                                .frame(maxWidth: .infinity, minHeight: 52)
+                                .background(Farbe.blueSoft, in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    if abmelden {
+                        Button { abmeldeFrage = true } label: {
+                            Group {
+                                if laeuft { ProgressView() } else { Text("Abmelden").font(.system(size: 17, weight: .semibold)) }
+                            }
+                            .foregroundStyle(Farbe.redInk)
+                            .frame(maxWidth: .infinity, minHeight: 52)
+                            .background(Farbe.red.opacity(0.1), in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(laeuft)
+                    }
+                }
+            }
+        } else if !dabei, Veranstaltungen.eventAnmeldbar(e, now: jetzt) {
+            leiste {
+                HStack(spacing: 14) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(VereinLogik.fussTitel(e))
+                            .font(.system(size: 18, weight: .bold))
+                            .foregroundStyle(Farbe.ink)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                        if e.registrationEnabled == true {
+                            Text("Anmeldeschluss \(Veranstaltungen.eventTagKurz(Veranstaltungen.eventSchluss(e)))")
+                                .font(.footnote)
+                                .foregroundStyle(Farbe.ink2)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityElement(children: .combine)
+                    Button { meldung = nil; karte = .neu } label: {
+                        Text(Veranstaltungen.eventNurWarteliste(e, begleitpersonen: 0) ? "Auf die Warteliste" : "Anmelden")
+                            .font(.system(size: 17, weight: .bold))
+                            .foregroundStyle(Farbe.onBrand)
+                            .padding(.horizontal, 30)
+                            .frame(minHeight: 52)
+                            .background(Farbe.blue, in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+    }
+
+    private func leiste<Inhalt: View>(@ViewBuilder _ inhalt: () -> Inhalt) -> some View {
+        inhalt()
+            .padding(.horizontal, 20)
+            .padding(.top, 12)
+            .padding(.bottom, 8)
+            .frame(maxWidth: .infinity)
+            .background(Farbe.bg)
+            .overlay(alignment: .top) { Rectangle().fill(Farbe.line).frame(height: 1) }
+    }
+
+    // MARK: - Inhalt
+
     @ViewBuilder private func inhalt(_ d: VeranstaltungDetail, jetzt: Date) -> some View {
         let e = d.event
         let dabei = VereinLogik.dabei(e)
-        Section {
-            Kopf(e: e, jetzt: jetzt)
-        }
-        .listRowInsets(EdgeInsets(top: 4, leading: 4, bottom: 4, trailing: 4))
-        .listRowBackground(Color.clear)
+        let abgesagt = e.status == "cancelled"
+        Kopf(e: e, jetzt: jetzt).padding(.bottom, 22)
 
-        Section {
-            HStack(spacing: 10) {
-                AktionsKachel(titel: "Zum Kalender", symbol: "calendar.badge.plus") { kalender = true }
-                ShareLink(item: VereinLogik.teilenText(e)) {
-                    AktionsKachelInhalt(titel: "Teilen", symbol: "square.and.arrow.up")
-                }
-                .buttonStyle(.plain)
-            }
+        if abgesagt {
+            StatusKarte(symbol: "xmark", titel: "Diese Veranstaltung ist abgesagt.", art: .rot)
+        } else if dabei {
+            meinStand(d, jetzt: jetzt)
+        } else if e.registrationEnabled != true {
+            StatusKarte(symbol: "checkmark", titel: "Ohne Anmeldung – komm einfach vorbei.", art: .blau)
         }
-        .listRowInsets(EdgeInsets())
-        .listRowBackground(Color.clear)
 
         if let meldung {
-            Section {
-                Label(meldung.meldung, systemImage: meldung.ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                    .foregroundStyle(meldung.ok ? Farbe.greenInk : Farbe.redInk)
-                    .gruppenZeile()
-                    .onAppear { UIAccessibility.post(notification: .announcement, argument: meldung.meldung) }
-            }
+            Label(meldung.meldung, systemImage: meldung.ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                .font(.subheadline)
+                .foregroundStyle(meldung.ok ? Farbe.greenInk : Farbe.redInk)
+                .padding(.top, 14)
+                .onAppear { UIAccessibility.post(notification: .announcement, argument: meldung.meldung) }
         }
 
-        if dabei {
-            meinStand(d, jetzt: jetzt)
-        }
-
-        Section {
-            Eckdaten(e: e)
-        } header: {
-            GruppenKopf(titel: "Details")
-        }
+        Eckdaten(e: e).padding(.top, 14)
 
         if let text = Platzplan.nichtLeer(e.description) {
-            Section {
-                Text(text)
-                    .foregroundStyle(Farbe.ink2)
-                    .lineSpacing(3)
-                    .padding(.vertical, 4)
-                    .gruppenZeile()
-            } header: {
-                GruppenKopf(titel: "Beschreibung")
-            }
+            AbschnittKopf(titel: "Beschreibung").padding(.top, 26).padding(.bottom, 8)
+            Text(text)
+                .font(.system(size: 17))
+                .foregroundStyle(Farbe.ink)
+                .lineSpacing(4)
+                .fixedSize(horizontal: false, vertical: true)
         }
 
-        if !dabei && !Veranstaltungen.eventAnmeldbar(e, now: jetzt) {
-            Section {
-                Text(VereinLogik.nichtsZuTun(e, now: jetzt)).foregroundStyle(Farbe.muted).gruppenZeile()
+        if !abgesagt && !dabei && e.registrationEnabled == true && !Veranstaltungen.eventAnmeldbar(e, now: jetzt) {
+            GrauFlaeche {
+                Text(VereinLogik.nichtsZuTun(e, now: jetzt)).foregroundStyle(Farbe.ink2).frame(maxWidth: .infinity, alignment: .leading)
             }
+            .padding(.top, 22)
         } else if !dabei, let gebuehr = Veranstaltungen.eventGebuehrHinweis(e) {
-            Section {} footer: { Text(gebuehr).foregroundStyle(Farbe.muted) }
+            Text(gebuehr).font(.footnote).foregroundStyle(Farbe.ink2).padding(.top, 22)
         }
     }
 
     // MARK: - Der eigene Stand
 
-    @ViewBuilder private func meinStand(_ d: VeranstaltungDetail, jetzt: Date) -> some View {
+    private func meinStand(_ d: VeranstaltungDetail, jetzt: Date) -> some View {
         let e = d.event
         let wartet = e.meinStatus == "waitlisted"
-        let aendern = Veranstaltungen.eventAenderbar(e, now: jetzt)
-        let abmelden = Veranstaltungen.eventAbmeldbar(e, now: jetzt)
-        Section {
-            HStack(spacing: 12) {
-                Image(systemName: wartet ? "hourglass" : "checkmark")
-                    .font(.subheadline.weight(.bold))
-                    .foregroundStyle(wartet ? Farbe.ink2 : Farbe.onGold)
-                    .frame(width: 32, height: 32)
-                    // Gelb heisst "deins": die eigene Anmeldung.
-                    .background(wartet ? Farbe.surf3 : Farbe.gold, in: Circle())
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(wartet ? "Du stehst auf der Warteliste" : "Du bist angemeldet")
-                        .font(.headline)
-                        .foregroundStyle(Farbe.ink)
-                    Text(standText(e, wartet: wartet)).font(.subheadline).foregroundStyle(Farbe.ink2)
-                }
-            }
-            .padding(.vertical, 4)
-            .gruppenZeile()
-            .accessibilityElement(children: .combine)
-            if wartet {
-                Text(Veranstaltungen.eventWartelisteText(platz: d.wartePlatz, laenge: e.warteliste ?? 0))
-                    .font(.subheadline)
-                    .foregroundStyle(Farbe.muted)
-                    .gruppenZeile()
-            }
-            if let b = Platzplan.nichtLeer(e.meineBemerkung) {
-                LabeledContent("Bemerkung") { Text(b).foregroundStyle(Farbe.ink2) }
-                    .gruppenZeile()
-            }
-            if aendern {
-                Button("Anmeldung ändern") { meldung = nil; karte = .aendern }
-                    .foregroundStyle(Farbe.blueInk)
-                    .gruppenZeile()
-            }
-            if abmelden {
-                Button(role: .destructive) { abmeldeFrage = true } label: {
-                    HStack {
-                        Text(Veranstaltungen.eventAbmeldenKnopf(e, now: jetzt))
-                        if laeuft { Spacer(); ProgressView() }
-                    }
-                }
-                .disabled(laeuft)
-                .gruppenZeile()
-            }
-        } header: {
-            GruppenKopf(titel: "Deine Anmeldung")
-        }
+        var zeilen = [standText(e, wartet: wartet)]
+        if wartet { zeilen.append(Veranstaltungen.eventWartelisteText(platz: d.wartePlatz, laenge: e.warteliste ?? 0)) }
+        if let b = Platzplan.nichtLeer(e.meineBemerkung) { zeilen.append("Bemerkung: \(b)") }
+        return StatusKarte(
+            symbol: wartet ? "hourglass" : "checkmark",
+            titel: wartet ? "Du stehst auf der Warteliste" : "Du bist angemeldet",
+            zeilen: zeilen,
+            art: wartet ? .grau : .gold
+        )
     }
 
     /// "Du + 1 Begleitperson · 36,00 € offen"
@@ -265,7 +287,7 @@ struct VeranstaltungBildschirm: View {
 
 // MARK: - Kopf
 
-/// Gross Titel und Datum wie in Einladungen; darueber klein die Art, bei Absage rot.
+/// Wie im Entwurf: mittig die Datumskachel, darunter gross der Titel und klein die Art; abgesagt mit rotem Kicker.
 private struct Kopf: View {
     let e: MitgliedEvent
     let jetzt: Date
@@ -273,134 +295,167 @@ private struct Kopf: View {
     var body: some View {
         let abgesagt = e.status == "cancelled"
         let k = Veranstaltungen.eventDatumKachel(e.startsAt)
-        // Wie im Entwurf: mittig, oben die Datumskachel.
-        VStack(alignment: .center, spacing: 8) {
-            DatumKachel(oben: k.monat.uppercased(), tag: k.tag, groesse: 72, grund: abgesagt ? Farbe.chip : Farbe.blueSoft, leise: abgesagt)
-                .padding(.bottom, 4)
-            HStack(spacing: 6) {
-                Text(Veranstaltungen.kindLabel[e.kind ?? ""] ?? "Veranstaltung")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Farbe.blueInk)
-                if abgesagt {
-                    Text("· Abgesagt").font(.subheadline.weight(.semibold)).foregroundStyle(Farbe.redInk)
-                } else if Veranstaltungen.eventVorbei(e, now: jetzt) {
-                    Text("· Vorbei").font(.subheadline.weight(.semibold)).foregroundStyle(Farbe.muted)
-                }
+        VStack(alignment: .center, spacing: 6) {
+            VStack(spacing: 0) {
+                Text(k.monat.uppercased()).font(.system(size: 14, weight: .bold))
+                Text(k.tag).font(.system(size: 36, weight: .heavy)).monospacedDigit()
+            }
+            .foregroundStyle(abgesagt ? Farbe.muted : Farbe.blueInk)
+            .frame(width: 76, height: 80)
+            .background(abgesagt ? Farbe.chip : Farbe.blueSoft, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .dynamicTypeSize(...DynamicTypeSize.xLarge)
+            .accessibilityHidden(true)
+            .padding(.bottom, 12)
+            if abgesagt {
+                Text("Abgesagt")
+                    .font(.footnote.weight(.bold))
+                    .tracking(0.8)
+                    .textCase(.uppercase)
+                    .foregroundStyle(Farbe.redInk)
+            } else if Veranstaltungen.eventVorbei(e, now: jetzt) {
+                Text("Vorbei")
+                    .font(.footnote.weight(.bold))
+                    .tracking(0.8)
+                    .textCase(.uppercase)
+                    .foregroundStyle(Farbe.ink2)
             }
             Text(e.title ?? "")
-                .font(.largeTitle.weight(.heavy))
+                .font(.system(size: 32, weight: .heavy))
+                .tracking(-0.6)
                 .foregroundStyle(Farbe.ink)
-                .strikethrough(abgesagt)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
-            Text(Veranstaltungen.eventZeitText(startsAt: e.startsAt, endsAt: e.endsAt))
-                .font(.title3)
+            Text(Veranstaltungen.kindLabel[e.kind ?? ""] ?? "Veranstaltung")
+                .font(.system(size: 16))
                 .foregroundStyle(Farbe.ink2)
-                .multilineTextAlignment(.center)
+                .padding(.top, 2)
         }
         .frame(maxWidth: .infinity, alignment: .center)
     }
 }
 
-/// Zwei gleich breite Kacheln unter dem Kopf, wie die Aktionsreihe der Buchungskarte.
-private struct AktionsKachel: View {
-    let titel: String
+/// Die Karte zum eigenen Stand: gelb "deins", rot abgesagt, hellblau ohne Anmeldung, grau Warteliste.
+private struct StatusKarte: View {
+    enum Art { case gold, rot, blau, grau }
     let symbol: String
-    let aktion: () -> Void
+    let titel: String
+    var zeilen: [String] = []
+    let art: Art
 
     var body: some View {
-        Button(action: aktion) { AktionsKachelInhalt(titel: titel, symbol: symbol) }
-            .buttonStyle(.plain)
-    }
-}
-
-private struct AktionsKachelInhalt: View {
-    let titel: String
-    let symbol: String
-
-    var body: some View {
-        VStack(spacing: 6) {
-            Image(systemName: symbol).font(.title3).frame(height: 26)
-            Text(titel).font(.footnote.weight(.semibold))
+        let (grund, rand, kreis, tinte, text): (Color, Color?, Color, Color, Color) = switch art {
+        case .gold: (Farbe.goldSoft, Farbe.goldLine, Farbe.gold, Farbe.onGold, Farbe.goldInk)
+        case .rot: (Farbe.red.opacity(0.1), nil, Farbe.red, Farbe.onBrand, Farbe.redInk)
+        case .blau: (Farbe.blueSoft, nil, .clear, Farbe.blueInk, Farbe.blueInk)
+        case .grau: (Farbe.blueSoft, Farbe.blue.opacity(0.3), Farbe.blue, Farbe.onBrand, Farbe.blueInk)
         }
-        .foregroundStyle(Farbe.blueInk)
-        .frame(maxWidth: .infinity, minHeight: 68)
-        .background(Farbe.blueSoft, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .contentShape(Rectangle())
+        HStack(alignment: zeilen.isEmpty ? .center : .top, spacing: 14) {
+            Image(systemName: symbol)
+                .font(.system(size: art == .blau ? 15 : 15, weight: .bold))
+                .foregroundStyle(tinte)
+                .frame(width: art == .blau ? 20 : 34, height: art == .blau ? 20 : 34)
+                .background(kreis, in: Circle())
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(titel)
+                    .font(.system(size: 17, weight: .bold))
+                    .foregroundStyle(art == .blau ? Farbe.blueInk : Farbe.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                ForEach(zeilen, id: \.self) { z in
+                    Text(z).font(.subheadline).foregroundStyle(text).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(16)
+        .background(grund, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay {
+            if let rand { RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(rand, lineWidth: 1.5) }
+        }
+        .accessibilityElement(children: .combine)
     }
 }
 
 // MARK: - Eckdaten
 
-/// Die Eckdaten als Zeilen mit Symbol-Kachel, wie in Einladungen und Kalender.
+/// Die Eckdaten wie im Entwurf: Symbol, Text und grau der Zusatz, darunter eine feine Linie.
 private struct Eckdaten: View {
     let e: MitgliedEvent
 
     var body: some View {
-        if let ort = Platzplan.nichtLeer(e.location) {
-            let url = URL(string: "maps://?q=\(ort.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? "")")
-            if let url {
-                Link(destination: url) {
-                    HStack {
-                        Zeile.inhalt(symbol: "map.fill", farbe: Farbe.blue, titel: ort, zusatz: "In Karten öffnen")
-                        ZeilenPfeil()
+        let abgesagt = e.status == "cancelled"
+        let zeit = VereinLogik.tagUndUhr(e)
+        VStack(alignment: .leading, spacing: 0) {
+            zeile("clock", zeit.tag, zusatz: zeit.uhr, durch: abgesagt)
+            if let ort = Platzplan.nichtLeer(e.location) {
+                trenner
+                let url = URL(string: "maps://?q=\(ort.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? "")")
+                HStack(alignment: .top, spacing: 14) {
+                    symbol("mappin")
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(ort).font(.system(size: 18)).foregroundStyle(Farbe.ink).strikethrough(abgesagt)
+                        if let url, !abgesagt {
+                            Link(destination: url) {
+                                Text("In Karten öffnen").font(.system(size: 15, weight: .semibold)).foregroundStyle(Farbe.blueInk)
+                            }
+                        }
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .buttonStyle(.plain)
-                .gruppenZeile()
+                .padding(.vertical, 14)
             }
-        }
-        if let fee = e.feeCents, fee != 0 {
-            Zeile(symbol: "eurosign", farbe: Farbe.gold, titel: "\(Geld.formatCents(fee)) pro Person", zusatz: VereinLogik.preisHinweis(e))
-        }
-        if e.kind == "arbeitsdienst", let h = e.workHours {
-            Zeile(
-                symbol: "wrench.and.screwdriver.fill", farbe: Farbe.blue,
-                titel: "\(Veranstaltungen.stundenText(h)) h Arbeitsdienst",
-                zusatz: "Werden nach dem Termin für alle Anwesenden gutgeschrieben."
-            )
-        }
-        if e.registrationEnabled == true {
-            Zeile(
-                symbol: "hourglass", farbe: Farbe.muted,
-                titel: "Anmeldung bis \(Veranstaltungen.eventTagKurz(Veranstaltungen.eventSchluss(e)))",
-                zusatz: (e.feeCents ?? 0) != 0 ? "Wer sich danach abmeldet, zahlt trotzdem." : nil
-            )
-            VStack(alignment: .leading, spacing: 8) {
-                Zeile.inhalt(symbol: "person.2.fill", farbe: Farbe.blue, titel: Veranstaltungen.eventBelegungText(e), zusatz: nil)
-                if let anteil = Veranstaltungen.eventBelegungAnteil(e) {
-                    ProgressView(value: anteil).tint(Farbe.blue).padding(.leading, 41).accessibilityHidden(true)
+            if let fee = e.feeCents, fee != 0 {
+                trenner
+                zeile("eurosign", "\(Geld.formatCents(fee)) pro Person", zusatz: VereinLogik.preisHinweis(e))
+            }
+            if e.kind == "arbeitsdienst", let h = e.workHours {
+                trenner
+                zeile(
+                    "wrench.adjustable", "\(Veranstaltungen.stundenText(h)) Stunden Arbeitsdienst",
+                    zusatz: "Werden nach dem Termin für alle Anwesenden gutgeschrieben."
+                )
+            }
+            if e.registrationEnabled == true {
+                trenner
+                zeile(
+                    "hourglass", "Anmeldeschluss \(VereinLogik.tagLang(Veranstaltungen.eventSchluss(e)))",
+                    zusatz: (e.feeCents ?? 0) != 0 ? "Wer sich danach abmeldet, zahlt trotzdem." : nil
+                )
+                if !abgesagt {
+                    trenner
+                    zeile("square.grid.2x2", VereinLogik.platzText(e))
                 }
             }
-            .gruppenZeile()
         }
     }
 
-    private struct Zeile: View {
-        let symbol: String
-        let farbe: Color
-        let titel: String
-        var zusatz: String?
+    private var trenner: some View {
+        Rectangle().fill(Farbe.line).frame(height: 1).padding(.leading, 38)
+    }
 
-        var body: some View {
-            Self.inhalt(symbol: symbol, farbe: farbe, titel: titel, zusatz: zusatz).gruppenZeile()
-        }
+    private func symbol(_ name: String) -> some View {
+        Image(systemName: name)
+            .font(.system(size: 18))
+            .foregroundStyle(Farbe.ink2)
+            .frame(width: 24)
+            .padding(.top, 2)
+            .accessibilityHidden(true)
+    }
 
-        static func inhalt(symbol: String, farbe: Color, titel: String, zusatz: String?) -> some View {
-            HStack(spacing: 12) {
-                IconKachel(symbol: symbol, farbe: farbe)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(titel).foregroundStyle(Farbe.ink).fixedSize(horizontal: false, vertical: true)
-                    if let zusatz {
-                        Text(zusatz).font(.footnote).foregroundStyle(Farbe.muted).fixedSize(horizontal: false, vertical: true)
-                    }
+    private func zeile(_ s: String, _ titel: String, zusatz: String? = nil, durch: Bool = false) -> some View {
+        HStack(alignment: .top, spacing: 14) {
+            symbol(s)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(titel).font(.system(size: 18)).foregroundStyle(Farbe.ink).strikethrough(durch).fixedSize(horizontal: false, vertical: true)
+                if let zusatz {
+                    Text(zusatz).font(.system(size: 15)).foregroundStyle(Farbe.ink2).fixedSize(horizontal: false, vertical: true)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .padding(.vertical, 2)
-            .accessibilityElement(children: .combine)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .padding(.vertical, 14)
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -440,107 +495,159 @@ struct AnmeldeKarte: View {
     }
 
     var body: some View {
-        NavigationStack {
-            List {
-                Section {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(e.title ?? "").font(.title2.weight(.bold)).foregroundStyle(Farbe.ink)
-                        Text(Veranstaltungen.eventZeitText(startsAt: e.startsAt, endsAt: e.endsAt))
+        let arbeitsdienst = e.kind == "arbeitsdienst"
+        // Wie im Entwurf: Kicker, gross der Titel, rund ✕; "Wer kommt", die Bemerkung, unten der grosse Knopf.
+        VStack(spacing: 0) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    HStack(alignment: .top, spacing: 12) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(art == .aendern ? "Anmeldung ändern" : arbeitsdienst ? "Für den Arbeitsdienst anmelden" : "Anmelden")
+                                .font(.footnote.weight(.bold))
+                                .tracking(0.6)
+                                .textCase(.uppercase)
+                                .foregroundStyle(Farbe.blueInk)
+                            Text(e.title ?? "")
+                                .font(.system(size: 30, weight: .heavy))
+                                .tracking(-0.6)
+                                .foregroundStyle(Farbe.ink)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .accessibilityAddTraits(.isHeader)
+                            Text(Veranstaltungen.eventZeitText(startsAt: e.startsAt, endsAt: e.endsAt))
+                                .font(.system(size: 16))
+                                .foregroundStyle(Farbe.ink2)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        RunderKnopf(symbol: "xmark", label: "Schließen", groesse: 36, farbe: Farbe.ink2) {
+                            geaendert ? (verwerfen = true) : schliessen()
+                        }
+                        .confirmationDialog("Änderungen verwerfen?", isPresented: $verwerfen, titleVisibility: .visible) {
+                            Button("Verwerfen", role: .destructive) { schliessen() }
+                            Button("Weiter bearbeiten", role: .cancel) {}
+                        }
+                    }
+                    .padding(.bottom, 24)
+
+                    if let fehler {
+                        Label(fehler, systemImage: "exclamationmark.triangle.fill")
                             .font(.subheadline)
-                            .foregroundStyle(Farbe.ink2)
+                            .foregroundStyle(Farbe.redInk)
+                            .padding(14)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(Farbe.red.opacity(0.1), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                            .padding(.bottom, 16)
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 4))
-                .listRowBackground(Color.clear)
 
-                if let fehler {
-                    Section {
-                        Label(fehler, systemImage: "exclamationmark.triangle.fill").foregroundStyle(Farbe.redInk).gruppenZeile()
-                    }
-                }
-
-                Section {
+                    AbschnittKopf(titel: "Wer kommt").padding(.bottom, 6)
                     PersonZeile(text: "Du", zusatz: "meldest dich an")
                     if e.companionsAllowed == true {
-                        HStack(spacing: 12) {
+                        Rectangle().fill(Farbe.line).frame(height: 1)
+                        HStack(spacing: 14) {
+                            Image(systemName: "person.2")
+                                .font(.system(size: 16, weight: .semibold))
+                                .foregroundStyle(Farbe.blueInk)
+                                .frame(width: 44, height: 44)
+                                .background(Farbe.blueSoft, in: Circle())
+                                .accessibilityHidden(true)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text("Begleitpersonen").foregroundStyle(Farbe.ink)
-                                Text(VereinLogik.begleitHinweis(e)).font(.footnote).foregroundStyle(Farbe.muted)
+                                Text("Begleitpersonen").font(.system(size: 18, weight: .semibold)).foregroundStyle(Farbe.ink)
+                                Text(VereinLogik.begleitHinweis(e)).font(.subheadline).foregroundStyle(Farbe.ink2)
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
                             HStack(spacing: 0) {
                                 knopf("minus", "Eine Begleitperson weniger", aus: begleitung <= 0) { begleitung -= 1 }
                                 Text("\(begleitung)")
-                                    .font(.body.weight(.semibold))
+                                    .font(.system(size: 17, weight: .bold))
                                     .monospacedDigit()
                                     .foregroundStyle(Farbe.blueInk)
-                                    .frame(minWidth: 22)
+                                    .frame(minWidth: 20)
                                     .accessibilityLabel("\(begleitung) \(begleitung == 1 ? "Begleitperson" : "Begleitpersonen")")
                                 knopf("plus", "Eine Begleitperson mehr", aus: begleitung >= Self.maxBegleitung) { begleitung += 1 }
                             }
-                            .background(Farbe.blueSoft, in: Capsule())
+                            .frame(height: 40)
+                            .overlay(Capsule().strokeBorder(begleitung > 0 ? Farbe.blue : Farbe.line2, lineWidth: begleitung > 0 ? 2 : 1))
                         }
-                        .gruppenZeile()
+                        .padding(.vertical, 16)
                         .sensoryFeedback(.selection, trigger: begleitung)
                     }
-                } header: {
-                    GruppenKopf(titel: "Wer kommt")
-                } footer: {
                     if art == .neu && Veranstaltungen.eventNurWarteliste(e, begleitpersonen: begleitung) {
-                        Text(VereinLogik.wartelisteVorab(begleitpersonen: begleitung)).foregroundStyle(Farbe.muted)
+                        Text(VereinLogik.wartelisteVorab(begleitpersonen: begleitung))
+                            .font(.subheadline)
+                            .foregroundStyle(Farbe.ink2)
+                            .padding(.top, 4)
                     }
-                }
 
-                Section {
-                    TextField("z. B. vegetarisch", text: $bemerkung, axis: .vertical)
-                        .lineLimit(1...4)
-                        .focused($feld)
-                        .foregroundStyle(Farbe.ink)
-                        .accessibilityLabel("Bemerkung")
-                        .gruppenZeile()
-                        .onChange(of: bemerkung) { _, neu in
-                            if neu.count > 500 { bemerkung = String(neu.prefix(500)) }
-                        }
-                } header: {
-                    GruppenKopf(titel: "Bemerkung")
-                } footer: {
+                    AbschnittKopf(titel: "Bemerkung (freiwillig)").padding(.top, 22).padding(.bottom, 10)
+                    TextField(
+                        "", text: $bemerkung,
+                        prompt: Text(arbeitsdienst ? "z. B. komme erst um 10 Uhr" : "z. B. vegetarisch").foregroundStyle(Farbe.muted),
+                        axis: .vertical
+                    )
+                    .lineLimit(1...4)
+                    .focused($feld)
+                    .font(.system(size: 17))
+                    .foregroundStyle(Farbe.ink)
+                    .accessibilityLabel("Bemerkung")
+                    .padding(.horizontal, 14)
+                    .frame(minHeight: 48)
+                    .background(Farbe.chip, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .onChange(of: bemerkung) { _, neu in
+                        if neu.count > 500 { bemerkung = String(neu.prefix(500)) }
+                    }
+
                     if let fee = e.feeCents, fee != 0 {
                         let summe = Geld.formatCents(Veranstaltungen.eventGebuehrCents(fee, begleitpersonen: begleitung))
-                        Text("\(summe) für \(begleitung + 1) \(begleitung == 0 ? "Person" : "Personen"). "
-                            + (Veranstaltungen.eventGebuehrHinweis(e) ?? ""))
-                            .foregroundStyle(Farbe.muted)
-                    }
-                }
-            }
-            .gruppenListe()
-            .listSectionSpacing(20)
-            .navigationTitle(art == .neu ? "Anmelden" : "Anmeldung ändern")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button { geaendert ? (verwerfen = true) : schliessen() } label: { Image(systemName: "xmark") }
-                        .accessibilityLabel("Schließen")
-                        .confirmationDialog("Änderungen verwerfen?", isPresented: $verwerfen, titleVisibility: .visible) {
-                            Button("Verwerfen", role: .destructive) { schliessen() }
-                            Button("Weiter bearbeiten", role: .cancel) {}
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack {
+                                Text("\(begleitung + 1) \(begleitung == 0 ? "Person" : "Personen") × \(Geld.formatCents(fee))")
+                                    .font(.system(size: 16))
+                                Spacer()
+                                Text(summe).font(.system(size: 17, weight: .bold)).monospacedDigit()
+                            }
+                            .foregroundStyle(Farbe.ink)
+                            if let hinweis = Veranstaltungen.eventGebuehrHinweis(e) {
+                                Text(hinweis).font(.footnote).foregroundStyle(Farbe.ink2).fixedSize(horizontal: false, vertical: true)
+                            }
                         }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    if laeuft {
-                        ProgressView()
-                    } else {
-                        Button { absenden() } label: { Image(systemName: "checkmark") }
-                            .disabled(art == .aendern && !geaendert)
-                            .accessibilityLabel(
-                                art == .neu ? Veranstaltungen.eventAnmeldenKnopf(e, begleitpersonen: begleitung) : "Änderung speichern"
-                            )
+                        .padding(16)
+                        .background(Farbe.chip, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        .accessibilityElement(children: .combine)
+                        .padding(.top, 22)
+                    } else if arbeitsdienst, let h = e.workHours, h > 0 {
+                        HStack(alignment: .top, spacing: 12) {
+                            Image(systemName: "wrench.adjustable").foregroundStyle(Farbe.blueInk).accessibilityHidden(true)
+                            (Text("+\(Veranstaltungen.stundenText(h)) Stunden").bold()
+                                + Text(" für dich, sobald der Termin vorbei ist und du dabei warst."))
+                                .font(.system(size: 15))
+                                .foregroundStyle(Farbe.blueInk)
+                        }
+                        .padding(16)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(Farbe.blueSoft, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        .padding(.top, 22)
                     }
                 }
+                .padding(.horizontal, 20)
+                .padding(.top, 28)
+                .padding(.bottom, 20)
             }
+            .scrollDismissesKeyboard(.interactively)
+            VStack {
+                GrossKnopf(
+                    titel: art == .neu ? Veranstaltungen.eventAnmeldenKnopf(e, begleitpersonen: begleitung) : "Änderung speichern",
+                    laeuft: laeuft,
+                    gesperrt: art == .aendern && !geaendert,
+                    aktion: absenden
+                )
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 12)
+            .padding(.bottom, 8)
+            .overlay(alignment: .top) { Rectangle().fill(Farbe.line).frame(height: 1) }
         }
+        .background(Farbe.bg.ignoresSafeArea())
         .tint(Farbe.blue)
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.large])
         .presentationDragIndicator(.visible)
         .interactiveDismissDisabled(geaendert || laeuft)
         .onAppear {
@@ -554,14 +661,13 @@ struct AnmeldeKarte: View {
     private func knopf(_ symbol: String, _ label: String, aus: Bool, aktion: @escaping () -> Void) -> some View {
         Button(action: aktion) {
             Image(systemName: symbol)
-                .font(.subheadline.weight(.bold))
-                .foregroundStyle(Farbe.blueInk)
-                .frame(width: 40, height: 36)
+                .font(.system(size: 15, weight: .bold))
+                .foregroundStyle(aus ? Farbe.line2 : Farbe.blueInk)
+                .frame(width: 38, height: 40)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.borderless)
         .disabled(aus)
-        .opacity(aus ? 0.4 : 1)
         .accessibilityLabel(label)
     }
 
@@ -591,18 +697,20 @@ private struct PersonZeile: View {
     let zusatz: String
 
     var body: some View {
-        HStack(spacing: 12) {
-            Image(systemName: "person.fill")
-                .font(.subheadline)
-                .foregroundStyle(Farbe.onGold)
-                .frame(width: 32, height: 32)
-                .background(Farbe.gold, in: Circle())
+        // Gelb heisst "deins": der eigene Kreis mit "Du".
+        HStack(spacing: 14) {
+            Text("Du")
+                .font(.system(size: 16, weight: .bold))
+                .foregroundStyle(Farbe.goldInk)
+                .frame(width: 44, height: 44)
+                .background(Farbe.goldSoft, in: Circle())
+                .overlay(Circle().strokeBorder(Farbe.gold, lineWidth: 2))
                 .accessibilityHidden(true)
-            Text(text).foregroundStyle(Farbe.ink)
+            Text(text).font(.system(size: 18, weight: .semibold)).foregroundStyle(Farbe.ink)
             Spacer()
-            Text(zusatz).font(.subheadline).foregroundStyle(Farbe.muted)
+            Text(zusatz).font(.subheadline).foregroundStyle(Farbe.ink2)
         }
-        .gruppenZeile()
+        .padding(.vertical, 14)
         .accessibilityElement(children: .combine)
     }
 }

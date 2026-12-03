@@ -23,53 +23,50 @@ struct VeranstaltungenAnsicht: View {
         // Arbeitsdienste haben ihren eigenen Reiter.
         let liste = (events ?? []).filter { $0.kind != "arbeitsdienst" }
         let gruppen = Veranstaltungen.eventMonatsGruppen(liste, now: jetzt, vergangen: vergangen)
-        List {
-            VereinKopf()
-            if let fehler {
-                Section {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                VereinKopf().padding(.bottom, 26)
+                if let fehler {
                     FehlerZeile(text: fehler, erneut: Erneut(laeuft: aktualisiert) { Task { await laden(.nachladen) } })
-                        .gruppenZeile()
+                        .padding(.bottom, 16)
                 }
-            }
-            if laedt && events == nil {
-                Section {
+                if laedt && events == nil {
                     ProgressView().tint(Farbe.muted).frame(maxWidth: .infinity).padding(.vertical, 24)
-                }
-                .listRowBackground(Color.clear)
-            } else if events != nil {
-                if gruppen.isEmpty {
-                    Section {
-                        Text(vergangen ? "Noch keine vergangenen Veranstaltungen." : "Gerade ist nichts geplant.")
-                            .foregroundStyle(Farbe.muted)
-                            .gruppenZeile()
+                } else if events != nil {
+                    if gruppen.isEmpty {
+                        GrauFlaeche {
+                            Text(vergangen ? "Noch keine vergangenen Veranstaltungen." : "Gerade ist nichts geplant.")
+                                .foregroundStyle(Farbe.ink2)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
                     }
-                }
-                ForEach(gruppen, id: \.schluessel) { g in
-                    Section {
-                        ForEach(g.events) { e in
+                    // Wie im Entwurf: der Monat als Titel, darunter die Veranstaltungen offen auf Weiss.
+                    ForEach(gruppen, id: \.schluessel) { g in
+                        Text(g.titel)
+                            .font(.system(size: 21, weight: .bold))
+                            .foregroundStyle(Farbe.ink)
+                            .padding(.top, 4)
+                            .accessibilityAddTraits(.isHeader)
+                        ZeilenStapel(daten: g.events) { e in
                             EventZeile(e: e, jetzt: jetzt) { zustand.pfad.append(e.id) }
                         }
-                    } header: {
-                        GruppenKopf(titel: g.titel)
+                        .padding(.bottom, 18)
                     }
-                }
-                Section {
                     Button { vergangen.toggle() } label: {
-                        HStack {
-                            Text(vergangen ? "Kommende Veranstaltungen" : "Vergangene Veranstaltungen")
-                                .foregroundStyle(Farbe.blueInk)
-                            Spacer()
-                            ZeilenPfeil()
-                        }
-                        .contentShape(Rectangle())
+                        Text(vergangen ? "Kommende Veranstaltungen" : "Vergangene Veranstaltungen")
+                            .font(.body.weight(.semibold))
+                            .foregroundStyle(Farbe.blueInk)
+                            .frame(maxWidth: .infinity, minHeight: 50)
+                            .background(Farbe.chip, in: Capsule())
+                            .contentShape(Capsule())
                     }
                     .buttonStyle(.plain)
-                    .gruppenZeile()
+                    .padding(.top, 6)
                 }
             }
+            .padding(.horizontal, Entwurf.rand)
+            .padding(.bottom, 28)
         }
-        .gruppenListe()
-        .listSectionSpacing(20)
         .refreshable { await laden(.nachladen) }
         .task { await laden(.erstes) }
         // Zurueck aus dem Detail oder auf den Tab: still nachladen.
