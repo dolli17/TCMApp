@@ -181,6 +181,47 @@ test.describe("Mitgliederverwaltung", () => {
     await expect(page.locator(".mitglied-profil h1")).toBeVisible();
   });
 
+  test("die Seite des Mitglieds hat vier Abschnitte, Geld nennt die Summe offen (TCM-68)", async ({ page }) => {
+    await anmelden(page, NUTZER.admin);
+    await page.goto(`/admin/mitglieder/${MITGLIED_ID.mitglied}`);
+
+    const titel = page.locator(".mitglied-gruppen > section > .gruppenkopf h2");
+    await expect(titel).toHaveText(["Person", "Mitgliedschaft", "Geld", "Zugang & Verlauf"]);
+
+    // Neben dem Titel „Geld“ steht die Summe der offenen Forderungen.
+    const geld = page.locator("section#geld");
+    await expect(geld.locator(".gruppenkopf .neben")).toHaveText(/^(\d{1,3}(\.\d{3})*,\d{2}\s€ offen|nichts offen)$/);
+    await expect(geld.locator("h3.unterkopf")).toHaveText(["Bank und Mandat", "Offen", "Bisher"]);
+    await expect(geld.getByRole("link", { name: /Beitragsarten/ })).toBeVisible();
+
+    // Austritt steht als letzte Zeile der Mitgliedschaft, rot.
+    const letzte = page.locator('section#mitgliedschaft nav[aria-label="Mitgliedschaft"] .listenzeile').last();
+    await expect(letzte).toContainText("Austritt erfassen");
+    await expect(letzte).toHaveClass(/gefahr/);
+
+    // Verlauf führt ins Änderungsprotokoll.
+    await expect(page.locator("section#zugang").getByRole("link", { name: /Verlauf.*Einträ?ge? ansehen/ })).toHaveAttribute(
+      "href",
+      new RegExp(`teil=protokoll`),
+    );
+
+    // Ohne Herkunft führt Zurück zur Liste.
+    await expect(page.locator(".kopfleiste .zurueck").first()).toHaveText("‹ Mitglieder");
+  });
+
+  test("von den Forderungen aus führt Zurück zu den Forderungen (TCM-68)", async ({ page }) => {
+    await anmelden(page, NUTZER.admin);
+    await page.goto(`/admin/mitglieder/${MITGLIED_ID.mitglied}?von=forderungen#geld`);
+    const zurueck = page.locator(".kopfleiste .zurueck").first();
+    await expect(zurueck).toHaveText("‹ Forderungen");
+    await expect(zurueck).toHaveAttribute("href", "/admin/kasse?abschnitt=forderungen");
+    await expect(page.locator("section#geld")).toBeInViewport();
+
+    // Ein unbekannter Wert ändert nichts.
+    await page.goto(`/admin/mitglieder/${MITGLIED_ID.mitglied}?von=irgendwo`);
+    await expect(page.locator(".kopfleiste .zurueck").first()).toHaveText("‹ Mitglieder");
+  });
+
   test("die Suche filtert schon beim Tippen und behält den Chip", async ({ page }) => {
     await anmelden(page, NUTZER.admin);
     await page.goto("/admin/mitglieder?art=aktiv");
