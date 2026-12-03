@@ -236,8 +236,10 @@ private struct TerminZeile: View {
 
     var body: some View {
         let laeuftSchon = SpieleLogik.aktion(b, jetzt: jetzt) == nil
+        let kachel = DatumKachel.wochentag(b.startsAt)
         Button(action: oeffnen) {
-            HStack(spacing: 10) {
+            HStack(spacing: 14) {
+                DatumKachel(oben: kachel.oben, tag: kachel.tag, grund: Farbe.bg)
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(alignment: .firstTextBaseline, spacing: 10) {
                         Text(HomeLogik.zeitSpanne(b))

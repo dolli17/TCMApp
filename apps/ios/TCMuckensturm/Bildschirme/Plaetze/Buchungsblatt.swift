@@ -98,6 +98,41 @@ struct BlattGeruest<Kopf: View, Inhalt: View, Fuss: View>: View {
 
 // MARK: - Bausteine
 
+/// Eine Spielform als Karte: Personen-Symbole, Name, "2 Spieler"; gewaehlt hellblau mit blauem Rand.
+private struct SpielformKarte: View {
+    let name: String
+    let spieler: Int
+    let gewaehlt: Bool
+    let aktion: () -> Void
+
+    var body: some View {
+        Button(action: aktion) {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 2) {
+                    ForEach(0..<min(max(spieler, 1), 4), id: \.self) { _ in
+                        Image(systemName: "person").font(.footnote.weight(.semibold))
+                    }
+                }
+                .foregroundStyle(gewaehlt ? Farbe.blueInk : Farbe.ink2)
+                .accessibilityHidden(true)
+                Text(name).font(.headline).foregroundStyle(gewaehlt ? Farbe.blueInk : Farbe.ink)
+                Text("\(spieler) Spieler").font(.subheadline).foregroundStyle(gewaehlt ? Farbe.blueInk : Farbe.ink2)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(14)
+            .background(gewaehlt ? Farbe.blueSoft : Farbe.bg, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .strokeBorder(gewaehlt ? Farbe.blue : Farbe.line2, lineWidth: gewaehlt ? 2 : 1)
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(name), \(spieler) Spieler")
+        .accessibilityAddTraits(gewaehlt ? [.isSelected] : [])
+    }
+}
+
 private struct Feldname: View {
     let text: String
     var zusatz: String?
@@ -600,19 +635,22 @@ private struct BuchenInhalt: View {
 
                 // Kopf wie an der Karte einer bestehenden Buchung: die Zeit gross, darunter Platz und Tag.
                 Section {
-                    VStack(alignment: .leading, spacing: 6) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Neue Buchung")
+                            .font(.footnote.weight(.bold))
+                            .tracking(0.6)
+                            .textCase(.uppercase)
+                            .foregroundStyle(Farbe.blueInk)
                         Text("\(Zeit.minutesToTime(start)) – \(Zeit.minutesToTime(start + dauer))")
-                            .font(.largeTitle.weight(.bold))
+                            .font(.system(size: 40, weight: .heavy))
                             .monospacedDigit()
                             .foregroundStyle(Farbe.ink)
                             .lineLimit(1)
-                            .minimumScaleFactor(0.7)
+                            .minimumScaleFactor(0.6)
                             .accessibilityAddTraits(.isHeader)
-                        Text(kicker).font(.subheadline).foregroundStyle(Farbe.muted)
-                        Label("\(gewaehlt?.name ?? "Spiel") · Stornieren geht bis Spielbeginn", systemImage: "tennis.racket")
-                            .font(.subheadline.weight(.medium))
-                            .foregroundStyle(Farbe.ink2)
+                        Text(kicker).font(.body).foregroundStyle(Farbe.ink2)
                     }
+                    .padding(.leading, 2)
                     .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 4, trailing: 4))
                     .listRowBackground(Color.clear)
                 }
@@ -632,10 +670,18 @@ private struct BuchenInhalt: View {
 
                 Section {
                     if m.arten.count <= 3 {
-                        Picker("Spielform", selection: artWahl) {
-                            ForEach(m.arten, id: \.code) { Text($0.name ?? $0.code).tag($0.code) }
+                        // Je Spielform eine Karte mit so vielen Personen, wie mitspielen duerfen.
+                        HStack(spacing: 10) {
+                            ForEach(m.arten, id: \.code) { a in
+                                SpielformKarte(
+                                    name: a.name ?? a.code,
+                                    spieler: a.maxPlayers ?? 2,
+                                    gewaehlt: a.code == art
+                                ) { artWahl.wrappedValue = a.code }
+                            }
                         }
-                        .pickerStyle(.segmented)
+                        // Platz fuer den Rand der Karten, sonst schneidet die Liste ihn ab.
+                        .padding(2)
                         .listRowInsets(EdgeInsets())
                         .listRowBackground(Color.clear)
                     } else {
@@ -697,7 +743,29 @@ private struct BuchenInhalt: View {
             .gruppenListe()
             .listSectionSpacing(20)
             .scrollDismissesKeyboard(.interactively)
-            // Fehler unten statt oben in der Liste: die Aktion sitzt oben im ✓, gerollt ist oft weit nach unten.
+            // Die Hauptaktion fest unten: "Platz 5 buchen", darunter die Regel zum Stornieren.
+            .safeAreaInset(edge: .bottom) {
+                VStack(spacing: 8) {
+                    Button { buchen() } label: {
+                        Group {
+                            if m.laeuft { ProgressView().tint(.white) } else { Text("\(platzName) buchen") }
+                        }
+                        .font(.headline)
+                        .frame(maxWidth: .infinity, minHeight: 52)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .buttonBorderShape(.capsule)
+                    .tint(Farbe.blue)
+                    .disabled(gesperrt)
+                    .accessibilityHint(hinweis ?? "")
+                    Text("Stornieren geht bis Spielbeginn").font(.footnote).foregroundStyle(Farbe.muted)
+                }
+                .padding(.horizontal, Tokens.Abstand.rand)
+                .padding(.top, 12)
+                .padding(.bottom, 6)
+                .background(Farbe.bg)
+            }
+            // Fehler unten, ueber dem Knopf.
             .bestaetigung(Binding(get: { m.fensterFehler }, set: { m.fensterFehler = $0 }), ok: false)
             .navigationTitle("Neue Buchung")
             .navigationBarTitleDisplayMode(.inline)
@@ -709,18 +777,6 @@ private struct BuchenInhalt: View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button { schliessen() } label: { Image(systemName: "xmark") }
                         .accessibilityLabel("Abbrechen")
-                }
-                // ✓ bucht - wie "Hinzufügen" bei einem neuen Termin in Kalender.
-                ToolbarItem(placement: .confirmationAction) {
-                    if m.laeuft {
-                        ProgressView()
-                    } else {
-                        Button { buchen() } label: { Image(systemName: "checkmark") }
-                            .tint(Farbe.blue)
-                            .disabled(gesperrt)
-                            .accessibilityLabel("\(platzName) buchen")
-                            .accessibilityHint(hinweis ?? "")
-                    }
                 }
             }
         }
@@ -1052,11 +1108,14 @@ private struct VerwaltenInhalt: View {
                             if v.grundNoetig || v.serientermin { grundFragen = true } else { stornoFragen = true }
                         } label: {
                             Text(v.stornoText(bestaetigen: false))
+                                .font(.headline)
                                 .foregroundStyle(Farbe.redInk)
-                                .frame(maxWidth: .infinity)
+                                .frame(maxWidth: .infinity, minHeight: 34)
                         }
                         .disabled(m.laeuft)
-                        .gruppenZeile()
+                        // Rot getoent wie im Entwurf: die Gefahr sieht man, bevor man liest.
+                        .listRowBackground(Farbe.red.opacity(0.1))
+                        .listRowSeparator(.hidden)
                     } footer: {
                         if eigen && !v.nurStorno && !v.laeuftSchon {
                             Text("Stornieren geht bis Spielbeginn").foregroundStyle(Farbe.muted).frame(maxWidth: .infinity)
@@ -1186,25 +1245,22 @@ private struct VerwaltenInhalt: View {
     private func kopf(_ v: Verwalten, eigen: Bool) -> some View {
         Section {
             VStack(alignment: .leading, spacing: 6) {
-                HStack(alignment: .firstTextBaseline, spacing: 10) {
-                    Text(zeit)
-                        .font(.largeTitle.weight(.bold))
-                        .monospacedDigit()
-                        .foregroundStyle(Farbe.ink)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                        .accessibilityAddTraits(.isHeader)
-                    Spacer(minLength: 0)
-                    // Gelb heisst "deins"; hellblau: hier wird noch jemand gesucht.
-                    if eigen && !v.nurStorno {
-                        DeinMarker("Dein Spiel")
-                    } else if b.binDabei == true {
-                        DeinMarker("Du bist dabei")
-                    } else if Verwalten.suchtText(b) != nil {
-                        BlaueMarke("Mitspieler gesucht")
-                    }
+                // Gelb heisst "deins"; hellblau: hier wird noch jemand gesucht. Wie im Entwurf ueber der Zeit.
+                if eigen && !v.nurStorno {
+                    DeinMarker("Dein Spiel")
+                } else if b.binDabei == true {
+                    DeinMarker("Du bist dabei")
+                } else if Verwalten.suchtText(b) != nil {
+                    BlaueMarke("Mitspieler gesucht")
                 }
-                Text(kicker).font(.subheadline).foregroundStyle(Farbe.muted)
+                Text(zeit)
+                    .font(.system(size: 40, weight: .heavy))
+                    .monospacedDigit()
+                    .foregroundStyle(Farbe.ink)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                    .accessibilityAddTraits(.isHeader)
+                Text(kicker).font(.body).foregroundStyle(Farbe.ink2)
                 Label(v.untertitel, systemImage: v.nurStorno && !v.serientermin ? "lock.fill" : v.serientermin ? "repeat" : "tennis.racket")
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(Farbe.ink2)
@@ -1258,8 +1314,8 @@ private struct VerwaltenInhalt: View {
             Text(text).font(.footnote.weight(.semibold)).lineLimit(1)
         }
         .foregroundStyle(Farbe.blueInk)
-        .frame(maxWidth: .infinity, minHeight: 56)
-        .background(Farbe.surf, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .frame(maxWidth: .infinity, minHeight: 68)
+        .background(Farbe.blueSoft, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         .contentShape(Rectangle())
     }
 

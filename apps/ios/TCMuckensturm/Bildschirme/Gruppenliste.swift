@@ -9,19 +9,13 @@
 import SwiftUI
 
 /**
- * Der Grund hinter den Gruppen, aus den Vereinsfarben: hell ein kuehles Grau
- * (surf3 halb auf weiss), damit die weissen Gruppen sich abheben; dunkel der
- * dunkle Grund, auf dem die Gruppen (surf) heller stehen - wie bei Apple.
+ * Der Grund hinter den Gruppen. Seit dem Entwurf "hell und luftig" (Dezember
+ * 2026) weiss bzw. der dunkle Grund; die Gruppen heben sich als zart getoente
+ * Flaechen (chip) davon ab statt als weisse Karten auf Grau.
  */
 struct GruppenGrund: View {
-    @Environment(\.colorScheme) private var schema
-
     var body: some View {
-        ZStack {
-            Farbe.bg
-            if schema == .light { Farbe.surf3.opacity(0.5) }
-        }
-        .ignoresSafeArea()
+        Farbe.bg.ignoresSafeArea()
     }
 }
 
@@ -35,7 +29,12 @@ struct GruppenKopf: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline) {
-            Text(titel).accessibilityAddTraits(.isHeader)
+            Text(titel)
+                .font(.footnote.weight(.bold))
+                .tracking(0.6)
+                .foregroundStyle(Farbe.ink2)
+                .textCase(.uppercase)
+                .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 8)
             if let verweis, let aktion {
                 Button(verweis, action: aktion)
@@ -49,6 +48,33 @@ struct GruppenKopf: View {
         }
         .font(.footnote)
         .foregroundStyle(Farbe.muted)
+    }
+}
+
+/// Datumskachel aus dem Entwurf: oben klein Monat oder Wochentag ("DEZ", "DO"), darunter gross der Tag.
+struct DatumKachel: View {
+    let oben: String
+    let tag: String
+    var groesse: CGFloat = 50
+    var grund: Color = Farbe.blueSoft
+    var leise = false
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Text(oben).font(.caption2.weight(.bold)).foregroundStyle(leise ? Farbe.muted : Farbe.blueInk)
+            Text(tag).font(.title3.weight(.heavy)).monospacedDigit().foregroundStyle(leise ? Farbe.muted : Farbe.ink)
+        }
+        .frame(width: groesse, height: groesse + 2)
+        .background(grund, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .accessibilityHidden(true)
+    }
+}
+
+extension DatumKachel {
+    /// Wochentag und Tag ("DO", "19") in Berliner Zeit.
+    static func wochentag(_ iso: String) -> (oben: String, tag: String) {
+        guard let d = Zeit.datum(iso) else { return ("", "") }
+        return (Zeit.kurzerWochentag(d).uppercased(), HomeLogik.datumKachel(startsAt: iso).tag)
     }
 }
 
@@ -78,9 +104,9 @@ struct IconKachel: View {
 }
 
 extension View {
-    /// Zeilengrund der Gruppen: surf (weiss bzw. dunkelblau), Trennlinien in line2.
+    /// Zeilengrund der Gruppen: zart getoent (chip) auf weissem Grund, Trennlinien in line.
     func gruppenZeile() -> some View {
-        listRowBackground(Farbe.surf).listRowSeparatorTint(Farbe.line2)
+        listRowBackground(Farbe.chip).listRowSeparatorTint(Farbe.line2)
     }
 
     /// Die gemeinsame Gestalt der Listen: eingerueckt gruppiert auf dem Vereinsgrund.
