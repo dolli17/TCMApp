@@ -57,7 +57,7 @@ describe("adminTodos", () => {
       openDrinkMonths: [{ year: 2026, month: 9 }],
     });
     expect(t.map((x) => x.href)).toEqual([
-      "/admin/finanzen?abschnitt=forderungen&stand=returned",
+      "/admin/finanzen?abschnitt=forderungen&stand=ruecklaeufer",
       "/admin/finanzen?abschnitt=uebersicht&monat=2026-09",
       "/admin/finanzen/einzuege/neu",
     ]);

@@ -1217,14 +1217,55 @@ test.describe("Verwaltung", () => {
     await expect(feld).toHaveValue(min!);
   });
 
-  test("Forderungen lassen sich nach Stand filtern", async ({ page }) => {
+  test("Forderungen lassen sich nach Stand filtern, mit Anzahl je Chip (TCM-71)", async ({ page }) => {
+    await anmelden(page, NUTZER.admin);
+    await page.goto("/admin/finanzen?abschnitt=forderungen");
+    await expect(
+      page.getByText("Wer schuldet was. Eine Forderung entsteht beim Abrechnen oder von Hand"),
+    ).toBeVisible();
+
+    // Der Stand ist eine Chipreihe mit Anzahl, das Auswahlfeld ist weg
+    const stand = page.getByRole("navigation", { name: "Stand" });
+    await expect(page.locator('select[name="stand"]')).toHaveCount(0);
+    for (const name of ["Alle", "Offen", "Im Einzug", "Rückläufer", "Bezahlt"]) {
+      await expect(stand.getByRole("link", { name: new RegExp(`^${name} \\d+$`) })).toBeVisible();
+    }
+    await expect(stand.getByRole("link", { name: /^Alle \d+$/ })).toHaveAttribute("aria-current", "true");
+
+    // „Rückläufer“ zeigt nur Rückläufer, so viele, wie am Chip stehen
+    const chip = stand.getByRole("link", { name: /^Rückläufer \d+$/ });
+    await chip.click();
+    await expect(page).toHaveURL(/stand=ruecklaeufer/);
+    await expect(chip).toHaveAttribute("aria-current", "true");
+    const anzahl = Number((await chip.locator(".anzahl").innerText()).trim());
+    const zeilen = page.locator('.liste-gruppe[aria-label="Forderungen"] > li');
+    await expect(zeilen).toHaveCount(Math.min(anzahl, 500));
+    const marken = zeilen.locator(".statusmarke");
+    for (let i = 0; i < Math.min(anzahl, 20); i++) {
+      await expect(marken.nth(i)).toHaveText("Rückläufer");
+    }
+
+    // Alte Werte aus Lesezeichen und aus „Zu erledigen“ leiten auf den Chip um
+    await page.goto("/admin/finanzen?abschnitt=forderungen&stand=returned");
+    await expect(page).toHaveURL(/\/admin\/finanzen\?abschnitt=forderungen&stand=ruecklaeufer$/);
+    await page.goto("/admin/finanzen?abschnitt=forderungen&stand=notified&art=deposit");
+    await expect(page).toHaveURL(/\/admin\/finanzen\?abschnitt=forderungen&stand=offen&art=deposit$/);
+  });
+
+  test("ein Klick auf eine Forderung führt zum Mitglied, Abschnitt Geld (TCM-71)", async ({ page }) => {
     await anmelden(page, NUTZER.admin);
     await page.goto("/admin/finanzen?abschnitt=forderungen");
 
-    // Der Stand ist ein Auswahlfeld, die Art die eine Chipreihe (U51)
-    await page.getByLabel("Stand").selectOption("returned");
-    await expect(page).toHaveURL(/stand=returned/);
-    await expect(page.getByLabel("Stand")).toHaveValue("returned");
+    const zeile = page.locator('.liste-gruppe[aria-label="Forderungen"] > li').first();
+    const name = (await zeile.locator(".titel").innerText()).trim();
+    await zeile.getByRole("link").click();
+    await expect(page).toHaveURL(/\/admin\/mitglieder\/[0-9a-f-]+\?von=forderungen#geld$/);
+    await expect(page.locator("section#geld")).toBeVisible();
+    await expect(page.getByText(name).first()).toBeVisible();
+    const zurueck = page.locator(".kopfleiste .zurueck").first();
+    await expect(zurueck).toHaveText("‹ Forderungen");
+    await zurueck.click();
+    await expect(page).toHaveURL(/\/admin\/finanzen\?abschnitt=forderungen$/);
   });
 
   test("der Arbeitsdienst ist ein eigener Bereich", async ({ page }) => {
@@ -1351,7 +1392,7 @@ test.describe("Verwaltung", () => {
       ["?abschnitt=einzuege", /\/admin\/finanzen\?abschnitt=einzuege$/],
       ["?abschnitt=getraenkemonate&monat=2026-01", /\/admin\/finanzen\?abschnitt=uebersicht&monat=2026-01$/],
       ["?abschnitt=abrechnen", /\/admin\/finanzen\?abschnitt=forderungen$/],
-      ["?abschnitt=forderungen&art=fee&stand=open", /\/admin\/finanzen\?abschnitt=forderungen&art=fee&stand=open$/],
+      ["?abschnitt=forderungen&art=fee&stand=open", /\/admin\/finanzen\?abschnitt=forderungen&stand=offen&art=fee$/],
       ["?abschnitt=arten", /\/admin\/finanzen\?abschnitt=arten$/],
       ["?abschnitt=regeln#iban", /\/admin\/finanzen\?abschnitt=regeln#iban$/],
       ["?abschnitt=einstellungen", /\/admin\/finanzen#einstellungen$/],
@@ -1456,7 +1497,7 @@ test.describe("Verwaltung", () => {
     await page.waitForURL(/\/admin\/finanzen\/einzuege\/[0-9a-f-]{36}$/, { timeout: 20_000 });
 
     // Angekündigt und im Entwurf - in der Kasse trotzdem erlassbar
-    await page.goto("/admin/finanzen?abschnitt=forderungen&stand=notified&art=deposit");
+    await page.goto("/admin/finanzen?abschnitt=forderungen&stand=offen&art=deposit");
     await page.locator('.liste-gruppe[aria-label="Forderungen"] li', { hasText: beschreibung }).getByRole("button").click();
     const blatt = page.locator("dialog.fenster");
     await expect(blatt).toContainText("wird sie dort herausgenommen");
@@ -1547,6 +1588,12 @@ test.describe("Verwaltung", () => {
     await blatt.getByLabel("Grund der Rückgabe").fill("ZZTest Konto nicht gedeckt");
     await blatt.getByRole("button", { name: "Als zurückgebucht vermerken" }).click();
     await expect(page.locator(".hinweis.erfolg")).toContainText("Zurückgebucht", { timeout: 20_000 });
+
+    // Unter den Forderungen steht sie jetzt beim Chip „Rückläufer“, rot markiert (TCM-71)
+    await page.goto("/admin/finanzen?abschnitt=forderungen&stand=ruecklaeufer");
+    const rueck = page.locator('.liste-gruppe[aria-label="Forderungen"] > li', { hasText: ZAHLERIN }).first();
+    await expect(rueck.locator(".statusmarke")).toHaveText("Rückläufer");
+    await expect(rueck.locator(".statusmarke")).toHaveClass(/rot/);
   });
 
   test("die Lastschriftdatei ist keinem normalen Mitglied zugänglich", async ({ page }) => {

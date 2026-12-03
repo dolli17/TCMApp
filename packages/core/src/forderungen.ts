@@ -74,3 +74,64 @@ export function debitBatchTitle(
   const arten = chargeKindsText(kinds);
   return arten === "alle Arten" ? `Lastschrift ${datum}` : `Lastschrift ${datum} · ${arten}`;
 }
+
+/**
+ * Stand einer Forderung, wie ihn die Datenbank fuehrt (`charge_status`).
+ */
+export type ChargeStatus = "open" | "notified" | "submitted" | "settled" | "returned" | "waived";
+
+/**
+ * Die Filter-Chips im Reiter Forderungen (TCM-71). Sie fassen die Staende
+ * so zusammen, wie der Vorstand fragt: Wer schuldet noch? Was steckt im
+ * Einzug? Was ist zurueckgekommen? Was ist erledigt?
+ *
+ * „Angekuendigt" ist fuer den Vorstand noch offen; erlassene Forderungen
+ * haben keinen eigenen Chip und stehen nur unter „Alle".
+ */
+export type ForderungChip = "offen" | "einzug" | "ruecklaeufer" | "bezahlt";
+
+export const FORDERUNG_CHIPS: readonly { wert: ForderungChip; label: string; status: readonly ChargeStatus[] }[] = [
+  { wert: "offen", label: "Offen", status: ["open", "notified"] },
+  { wert: "einzug", label: "Im Einzug", status: ["submitted"] },
+  { wert: "ruecklaeufer", label: "Rückläufer", status: ["returned"] },
+  { wert: "bezahlt", label: "Bezahlt", status: ["settled"] },
+];
+
+/** Der Chip, unter dem eine Forderung steht; erlassene stehen nur unter „Alle". */
+export function forderungChip(status: string): ForderungChip | null {
+  return FORDERUNG_CHIPS.find((c) => (c.status as readonly string[]).includes(status))?.wert ?? null;
+}
+
+/** Die Staende der Datenbank hinter einem Chip. */
+export function forderungChipStatus(chip: ForderungChip): readonly ChargeStatus[] {
+  return FORDERUNG_CHIPS.find((c) => c.wert === chip)!.status;
+}
+
+/**
+ * Liest `?stand=` aus der Adresse. Neue Werte sind die Chips; die alten
+ * Werte (`open`, `returned`, …) aus Lesezeichen und Links leiten um.
+ * Unbekanntes zeigt alle.
+ */
+export function forderungStandAusAdresse(
+  wert: string | null | undefined,
+): { stand: ForderungChip | null; umleiten: boolean } {
+  if (!wert) return { stand: null, umleiten: false };
+  if (FORDERUNG_CHIPS.some((c) => c.wert === wert)) return { stand: wert as ForderungChip, umleiten: false };
+  // Schreibweise aus dem Ticket und mit Umlaut
+  if (wert === "rückläufer" || wert === "rueckläufer") return { stand: "ruecklaeufer", umleiten: true };
+  const chip = forderungChip(wert);
+  return chip ? { stand: chip, umleiten: true } : { stand: null, umleiten: false };
+}
+
+/**
+ * Marke einer Forderung in der Liste: Text nach docs/begriffe.md, Ton nach
+ * TCM-71 (offen gold, im Einzug blau, Ruecklaeufer rot, bezahlt gruen).
+ */
+export const FORDERUNG_MARKE: Record<ChargeStatus, { text: string; ton: "gold" | "blau" | "rot" | "gruen" | "grau" }> = {
+  open: { text: "offen", ton: "gold" },
+  notified: { text: "offen", ton: "gold" },
+  submitted: { text: "im Einzug", ton: "blau" },
+  returned: { text: "Rückläufer", ton: "rot" },
+  settled: { text: "bezahlt", ton: "gruen" },
+  waived: { text: "erlassen", ton: "grau" },
+};
