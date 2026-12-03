@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { createContext, useContext, useState, useTransition } from "react";
 import {
   LK_FELD_FEHLER,
   LK_FELD_HINWEIS,
@@ -32,6 +32,7 @@ import {
 } from "@/app/onboarding/aktionen";
 import { AbmeldeKnopf } from "@/components/AbmeldeKnopf";
 import { AnmeldeBuehne } from "@/components/AnmeldeBuehne";
+import { KapselFeld } from "@/components/KapselFeld";
 
 type Schritt = OnboardingSchritt & { erreichbar: boolean };
 
@@ -96,6 +97,9 @@ export function OnboardingAssistent({
   const pflichtSchritte = schritte.filter((s) => !["einwilligungen", "tennis", "einstellungen"].includes(s.key));
   const sichtbar = abgeschlossen ? schritte.filter((s) => !pflichtSchritte.includes(s)) : pflichtSchritte;
   const position = sichtbar.findIndex((s) => s.key === aktuell) + 1;
+  // "Zurück" führt zum vorigen Schritt, wenn er erreichbar ist (wie in iOS).
+  const vorher = position > 1 ? sichtbar[position - 2] : undefined;
+  const zurueck = vorher?.erreichbar ? `/onboarding?schritt=${vorher.key}` : null;
 
   const unterzeile = zustand.minderjaehrig
     ? `Du richtest das Konto für ${name} ein.`
@@ -109,13 +113,14 @@ export function OnboardingAssistent({
       unterzeile={unterzeile}
       breit
       vorspann={
-        /* Entwurf "Onboarding": Kicker mit dem Schritt, rechts Abmelden, darunter
-           der Fortschritt als schmale Leiste. Jedes Stück der Leiste ist ein
-           Schritt; erreichbare bleiben Links. */
+        /* Wie ein Einrichtungs-Assistent von iOS (OnboardingRahmen): oben
+           "Schritt n von m" als Titel der Leiste, rechts Abmelden, darunter
+           der Fortschritt mit einem Stück je Schritt. Erreichbare Schritte
+           bleiben Links. */
         <div className="onboarding-vorspann">
           <div className="onboarding-kopf">
-            <span className="kicker">
-              {abgeschlossen ? "Optional" : "Konto einrichten"} · Schritt {position} von {sichtbar.length}
+            <span className="onboarding-leiste-titel">
+              Schritt {position} von {sichtbar.length}
             </span>
             <AbmeldeKnopf alsText />
           </div>
@@ -143,6 +148,7 @@ export function OnboardingAssistent({
         </div>
       }
     >
+      <ZurueckZiel.Provider value={zurueck}>
       {meldung && (
         <div className="hinweis fehler" role="alert">
           {meldung}
@@ -203,10 +209,7 @@ export function OnboardingAssistent({
           ueberspringen={() => weiter(null)}
         />
       )}
-
-      <p className="beschreibung" style={{ marginTop: 24 }}>
-        <Link href="/datenschutz">Datenschutz</Link> · <Link href="/impressum">Impressum</Link>
-      </p>
+      </ZurueckZiel.Provider>
     </AnmeldeBuehne>
   );
 }
@@ -248,6 +251,13 @@ function Feld({
   );
 }
 
+/** Ziel von "Zurück" im aktuellen Schritt; null im ersten Schritt. */
+const ZurueckZiel = createContext<string | null>(null);
+
+/**
+ * Die Aktionen eines Schritts: der breite Haupt-Knopf, darunter "Zurück" und
+ * "Überspringen" als Textknöpfe (OnboardingAktionen in iOS).
+ */
 function Knoepfe({
   laeuft,
   text,
@@ -259,15 +269,27 @@ function Knoepfe({
   ueberspringen?: () => void;
   deaktiviert?: boolean;
 }) {
+  const zurueck = useContext(ZurueckZiel);
   return (
     <div className="onboarding-knoepfe">
-      <button className="knopf haupt block" disabled={laeuft || deaktiviert}>
+      <button className="knopf haupt gross block" disabled={laeuft || deaktiviert}>
         {laeuft ? "Wird gespeichert…" : text}
       </button>
-      {ueberspringen && (
-        <button type="button" className="knopf leise block" disabled={laeuft} onClick={ueberspringen}>
-          Überspringen
-        </button>
+      {(zurueck || ueberspringen) && (
+        <div className="onboarding-textknoepfe">
+          {zurueck ? (
+            <Link className="leiser-verweis" href={zurueck}>
+              Zurück
+            </Link>
+          ) : (
+            <span />
+          )}
+          {ueberspringen && (
+            <button type="button" className="leiser-verweis" disabled={laeuft} onClick={ueberspringen}>
+              Überspringen
+            </button>
+          )}
+        </div>
       )}
     </div>
   );
@@ -304,7 +326,10 @@ function Stammdaten({
       <div className="formraster">
         <Feld label="Vorname" required autoComplete="given-name" {...feld("first_name")} />
         <Feld label="Nachname" required autoComplete="family-name" {...feld("last_name")} />
-        <Feld label="Geburtstag" type="date" required {...feld("birthday")} />
+        <label>
+          <span>Geburtstag</span>
+          <KapselFeld type="date" required {...feld("birthday")} />
+        </label>
         {/* Drei Möglichkeiten sind Pillen, kein Auswahlfeld (Entwurf "Deine Daten") */}
         <fieldset className="segmente geschlecht">
           <legend>Geschlecht</legend>
@@ -347,6 +372,7 @@ function Rechtliches({ zustand, laeuft, speichere }: SchrittProps & { speichere:
       <p className="unterzeile">
         Die Texte öffnen sich in einem neuen Tab. Gespeichert wird, welcher Fassung du wann zugestimmt hast.
       </p>
+      <div className="formraster">
       {zustand.dokumente.map((d) => {
         const link = (
           <a href={DOKUMENT_PFAD[d.code]} target="_blank" rel="noreferrer">
@@ -374,6 +400,7 @@ function Rechtliches({ zustand, laeuft, speichere }: SchrittProps & { speichere:
           </label>
         );
       })}
+      </div>
       <Knoepfe laeuft={laeuft} text="Zustimmen und weiter" deaktiviert={!alle} />
     </Formular>
   );
@@ -398,6 +425,7 @@ function Erziehungsberechtigte({
         {zustand.stammdaten.first_name} ist noch minderjährig. Wir brauchen deshalb eine erziehungsberechtigte
         Person und ihre Zustimmung zur Mitgliedschaft.
       </p>
+      <div className="formraster">
       <Feld label="Name der/des Erziehungsberechtigten" required value={d.name} onChange={(x) => setD({ ...d, name: x.target.value })} />
       <Feld label="E-Mail der/des Erziehungsberechtigten" type="email" value={d.email} onChange={(x) => setD({ ...d, email: x.target.value })} />
       <Feld
@@ -414,6 +442,7 @@ function Erziehungsberechtigte({
           Muckensturm zu.
         </span>
       </label>
+      </div>
       <Knoepfe laeuft={laeuft} text="Speichern und weiter" />
     </Formular>
   );
@@ -447,9 +476,11 @@ function Notfallkontakt({
         {pflicht ? " Bei Minderjährigen ist das Pflicht." : " Freiwillig, aber hilfreich."}
       </p>
       {vorbelegt && <p className="beschreibung">Vorbelegt mit den Erziehungsberechtigten – gern ändern.</p>}
+      <div className="formraster">
       <Feld label="Name" required={pflicht} value={d.name} onChange={(x) => setD({ ...d, name: x.target.value })} />
       <Feld label="Telefon" type="tel" required={pflicht} value={d.phone} onChange={(x) => setD({ ...d, phone: x.target.value })} />
       <Feld label="Beziehung" value={d.relation} onChange={(x) => setD({ ...d, relation: x.target.value })} placeholder="z. B. Mutter, Partner" />
+      </div>
       <Knoepfe laeuft={laeuft} text="Speichern und weiter" ueberspringen={pflicht ? undefined : ueberspringen} />
     </Formular>
   );
@@ -505,6 +536,7 @@ function Mandat({
           <dd>{beitrag || "legt der Vorstand fest"}</dd>
         </div>
       </dl>
+      <div className="formraster">
       <Feld
         label="Kontoinhaber"
         required
@@ -532,9 +564,11 @@ function Mandat({
           <span className="beschreibung fehlertext">Diese IBAN ist nicht gültig. Bitte die Ziffern prüfen.</span>
         )}
       </label>
+      </div>
       <pre className="mandatstext" aria-label="Mandatstext">
         {text}
       </pre>
+      <div className="formraster">
       <label className="schalter">
         <input type="checkbox" checked={bestaetigt} onChange={(e) => setBestaetigt(e.target.checked)} />
         <span>
@@ -542,6 +576,7 @@ function Mandat({
           {zustand.minderjaehrig ? " als Kontoinhaber/in." : "."}
         </span>
       </label>
+      </div>
       <Knoepfe
         laeuft={laeuft}
         text="Mandat erteilen und Konto freischalten"
@@ -562,6 +597,7 @@ function Einwilligungen({
   return (
     <Formular onSubmit={() => speichere(gewaehlt, zustand.merkmale.map((m) => m.code))}>
       <p className="unterzeile">Alles freiwillig. Du kannst es jederzeit im Konto unter „Einwilligungen“ ändern.</p>
+      <div className="formraster">
       {zustand.merkmale.map((m) => (
         <label key={m.code} className="schalter">
           <input
@@ -577,6 +613,7 @@ function Einwilligungen({
           </span>
         </label>
       ))}
+      </div>
       <Knoepfe laeuft={laeuft} text="Speichern und weiter" ueberspringen={ueberspringen} />
     </Formular>
   );
@@ -599,6 +636,7 @@ function Tennis({
   return (
     <Formular onSubmit={() => (lkOk ? speichere(d) : setLkGeprueft(true))}>
       <p className="unterzeile">Hilft dem Sportwart bei Mannschaften und Turnieren und bei der Suche nach Mitspielern.</p>
+      <div className="formraster">
       <label>
         <span>{LK_FELD_LABEL}</span>
         <input
@@ -630,6 +668,7 @@ function Tennis({
           <small>{MANNSCHAFT_INTERESSE_HINWEIS}</small>
         </span>
       </label>
+      </div>
       <Knoepfe laeuft={laeuft} text="Speichern und weiter" ueberspringen={ueberspringen} />
     </Formular>
   );

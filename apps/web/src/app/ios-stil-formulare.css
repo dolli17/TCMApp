@@ -20,9 +20,9 @@
    - Feldfehler: roter Fußtext (redInk, 13), kein roter Rand.
    - Fokus bleibt sichtbar (blauer Ring), Platzhalter in muted.
 
-   Die öffentlichen Seiten (.auth: Login, Antrag, Onboarding) stellt TCM-56
-   um; dort gilt hier nur, was für alle Felder gilt (Beschriftung, Platzhalter,
-   Feldfehler). Der Kiosk hat eigene Felder (ios-stil-kiosk.css).
+   Seit TCM-56 gilt das auch für die öffentlichen Seiten (.auth: Login,
+   Antrag, Onboarding); was nur dort gilt, steht in ios-stil-anmeldung.css.
+   Der Kiosk hat eigene Felder (ios-stil-kiosk.css).
    =========================================================================== */
 
 :root { --feld-grau: color-mix(in srgb, var(--ink) 7%, transparent); }
@@ -49,24 +49,23 @@ body :is(input, select, textarea)[aria-invalid="true"]:focus {
 
 /* --- 2 Felder außerhalb einer Gruppe --------------------------------------- */
 /* Keine 52er-Pille mehr: 44 hoch, Radius 10, schmaler Rand in rahmen
-   (Kontrast 3:1 zum Grund). Der Kiosk und die öffentlichen Seiten behalten
-   ihre Felder bis TCM-56. */
-:is(input:where(:not([type="checkbox"], [type="radio"], [type="file"], [type="range"], [type="hidden"])), select, textarea):not(:where(.auth, .kiosk) *) {
+   (Kontrast 3:1 zum Grund). Der Kiosk behält seine Felder. */
+:is(input:where(:not([type="checkbox"], [type="radio"], [type="file"], [type="range"], [type="hidden"])), select, textarea):not(:where(.kiosk) *) {
   border-width: 1px; border-radius: 10px; padding: 10px 14px; font-size: var(--font-size-rolle-zeile);
 }
-:where(input:not([type="checkbox"], [type="radio"], [type="file"], [type="range"]), select):not(:is(.auth, .kiosk) *) { min-height: var(--size-zeile); }
-textarea:not(:where(.auth, .kiosk) *) { border-radius: 10px; }
+:where(input:not([type="checkbox"], [type="radio"], [type="file"], [type="range"]), select):not(:is(.kiosk) *) { min-height: var(--size-zeile); }
+textarea:not(:where(.kiosk) *) { border-radius: 10px; }
 
 /* Auswahl: ⌃⌄ statt des Pfeils nach unten (Picker .menu). */
-select:not(:is(.auth, .kiosk) *, [multiple]) {
+select:not(:is(.kiosk) *, [multiple]) {
   padding-right: 34px; background-position: right 12px center; background-size: 14px;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 20' fill='none' stroke='%23596A7D' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3 7 4-4 4 4M3 13l4 4 4-4'/%3E%3C/svg%3E");
 }
-[data-theme="dunkel"] select:not(:is(.auth, .kiosk) *, [multiple]) {
+[data-theme="dunkel"] select:not(:is(.kiosk) *, [multiple]) {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 20' fill='none' stroke='%23879AAE' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3 7 4-4 4 4M3 13l4 4 4-4'/%3E%3C/svg%3E");
 }
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="hell"]) select:not(:is(.auth, .kiosk) *, [multiple]) {
+  :root:not([data-theme="hell"]) select:not(:is(.kiosk) *, [multiple]) {
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 20' fill='none' stroke='%23879AAE' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3 7 4-4 4 4M3 13l4 4 4-4'/%3E%3C/svg%3E");
   }
 }
@@ -97,35 +96,35 @@ label > .kapsel-feld { display: flex; width: max-content; }
 /* --- 4 Ja/Nein: Schalter rechts in der Zeile ------------------------------- */
 /* .schalter (Text mit Häkchen davor) wird zur Zeile: Text links, Schalter
    rechts, wie .schalter-zeile. Das Häkchen sieht aus wie .schalter-feld. */
-label.schalter:has(> input[type="checkbox"]):not(.auth *) {
+label.schalter:has(> input[type="checkbox"]) {
   flex-direction: row-reverse; justify-content: space-between; align-items: center;
   gap: 16px; min-height: var(--size-zeile); margin-top: 0;
 }
-label.schalter:not(.auth *) > input[type="checkbox"]:not(.schalter-feld) {
+label.schalter > input[type="checkbox"]:not(.schalter-feld) {
   appearance: none; -webkit-appearance: none; position: relative; flex: 0 0 auto;
   width: 52px; height: 32px; margin: 0; padding: 0; border: 0; border-radius: 16px; cursor: pointer;
   background: var(--surf-3); box-shadow: inset 0 0 0 1.5px var(--line-2);
 }
-label.schalter:not(.auth *) > input[type="checkbox"]:not(.schalter-feld)::after {
+label.schalter > input[type="checkbox"]:not(.schalter-feld)::after {
   content: ""; position: absolute; top: 3px; left: 3px; width: 26px; height: 26px;
   border-radius: 13px; background: var(--on-brand); box-shadow: 0 2px 6px rgba(0,0,0,.3);
   transition: left .15s ease;
 }
-label.schalter:not(.auth *) > input[type="checkbox"]:not(.schalter-feld):checked { background: var(--blue); box-shadow: none; }
-label.schalter:not(.auth *) > input[type="checkbox"]:not(.schalter-feld):checked::after { left: 23px; }
-label.schalter:not(.auth *) > input[type="checkbox"]:not(.schalter-feld):focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
-label.schalter:not(.auth *) > input[type="checkbox"]:not(.schalter-feld):disabled { opacity: .5; cursor: not-allowed; }
-label.schalter:not(.auth *) > span { flex: 1 1 auto; min-width: 0; font-weight: 400; font-size: var(--font-size-rolle-zeile); }
-label.schalter:not(.auth *) > span small { font-size: var(--font-size-rolle-nebentext-klein); color: var(--muted); }
+label.schalter > input[type="checkbox"]:not(.schalter-feld):checked { background: var(--blue); box-shadow: none; }
+label.schalter > input[type="checkbox"]:not(.schalter-feld):checked::after { left: 23px; }
+label.schalter > input[type="checkbox"]:not(.schalter-feld):focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+label.schalter > input[type="checkbox"]:not(.schalter-feld):disabled { opacity: .5; cursor: not-allowed; }
+label.schalter > span { flex: 1 1 auto; min-width: 0; font-weight: 400; font-size: var(--font-size-rolle-zeile); }
+label.schalter > span small { font-size: var(--font-size-rolle-nebentext-klein); color: var(--muted); }
 .schalter-zeile .text b { font-family: var(--font-system); font-size: var(--font-size-rolle-zeile); font-weight: 400; }
 .schalter-zeile .text small { font-size: var(--font-size-rolle-nebentext-klein); color: var(--muted); }
 
 /* --- 5 Suche: graue Fläche ohne Rand --------------------------------------- */
-.suchfeld:not(.auth *) {
+.suchfeld {
   height: 40px; min-height: 40px; padding: 0 10px; gap: 6px; border: 0; border-radius: 10px;
   background: var(--feld-grau); color: var(--muted);
 }
-.suchfeld:not(.auth *):focus-within { border: 0; box-shadow: 0 0 0 2px var(--blue); }
+.suchfeld:focus-within { border: 0; box-shadow: 0 0 0 2px var(--blue); }
 body .suchfeld input {
   min-height: 0; border: 0; padding: 0; background: transparent; box-shadow: none;
   font-family: var(--font-system); font-size: var(--font-size-rolle-zeile); color: var(--ink);
@@ -144,91 +143,91 @@ body .mitspieler .suche input:focus { box-shadow: 0 0 0 2px var(--blue); }
 /* --- 6 Formular als Gruppe mit Zeilen -------------------------------------- */
 /* .formraster ist die Gruppe. Die Zeilen sind label, .feld (label mit Hinweis
    oder Fehler darunter), .schalter-zeile und .schalter. */
-.formraster:not(.auth *) {
+.formraster {
   display: flex; flex-direction: column; gap: 0; margin: 0 0 var(--space-gruppe);
   background: var(--surf); border: 1px solid var(--rahmen); border-radius: var(--radius-gruppe);
 }
 /* Im Blatt (Grund gruppen-grund) ist die Gruppe surf wie überall, ohne Pillen darin. */
-.blatt .formraster:not(.auth *) { background: var(--surf); border-width: 1px; overflow: visible; }
-.formraster:not(.auth *) > * { position: relative; margin: 0; padding: 0 var(--space-gruppen-rand); }
-.formraster:not(.auth *) > * + *::before {
+.blatt .formraster { background: var(--surf); border-width: 1px; overflow: visible; }
+.formraster > * { position: relative; margin: 0; padding: 0 var(--space-gruppen-rand); }
+.formraster > * + *::before {
   content: ""; position: absolute; top: 0; right: 0; left: var(--space-gruppen-rand);
   border-top: 1px solid var(--line-2); pointer-events: none;
 }
 /* Die alte Linie im Blatt weicht der eingerückten. */
-.blatt .formraster:not(.auth *) > label + label { border-top: 0; }
+.blatt .formraster > label + label { border-top: 0; }
 
 /* Eine Zeile: Etikett links (mind. 96), Eingabe rechts. */
-.formraster:not(.auth *) > label:not(.schalter, .schalter-zeile),
-.formraster:not(.auth *) > .feld > label {
+.formraster > label:not(.schalter, .schalter-zeile),
+.formraster > .feld > label {
   display: grid; grid-template-columns: minmax(96px, 34%) minmax(0, 1fr);
   align-items: center; column-gap: 12px; row-gap: 2px; min-height: var(--size-zeile);
   padding-top: 5px; padding-bottom: 5px;
 }
-.formraster:not(.auth *) > .feld > label { padding: 5px 0; }
+.formraster > .feld > label { padding: 5px 0; }
 /* Die Etikettspalte ist am Schreibtisch gleich breit, damit die Felder bündig stehen. */
 @media (min-width: 768px) {
-  .formraster:not(.auth *) > label:not(.schalter, .schalter-zeile),
-  .formraster:not(.auth *) > .feld > label { grid-template-columns: 168px minmax(0, 1fr); }
+  .formraster > label:not(.schalter, .schalter-zeile),
+  .formraster > .feld > label { grid-template-columns: 168px minmax(0, 1fr); }
 }
-body .formraster.formraster:not(.auth *) > label:not(.schalter, .schalter-zeile) > span:first-child,
-body .formraster.formraster:not(.auth *) > .feld > label > span:first-child {
+body .formraster.formraster > label:not(.schalter, .schalter-zeile) > span:first-child,
+body .formraster.formraster > .feld > label > span:first-child {
   flex: none; min-width: 96px; margin: 0; font-family: var(--font-system); font-size: var(--font-size-rolle-zeile);
   font-weight: 400; letter-spacing: normal; text-transform: none; color: var(--ink); hyphens: auto;
 }
 /* Alles nach Etikett und Feld (Hinweis, Fehler, small) steht unter der Zeile. */
-.formraster:not(.auth *) > label:not(.schalter, .schalter-zeile) > :nth-child(n+3):not(input[type="hidden"]),
-.formraster:not(.auth *) > .feld > label > :nth-child(n+3):not(input[type="hidden"]) {
+.formraster > label:not(.schalter, .schalter-zeile) > :nth-child(n+3):not(input[type="hidden"]),
+.formraster > .feld > label > :nth-child(n+3):not(input[type="hidden"]) {
   grid-column: 1 / -1; margin: 0 0 4px;
 }
-.formraster:not(.auth *) > label > :is(.beschreibung, small),
-.formraster:not(.auth *) > .feld > :is(.feldhinweis, small) {
+.formraster > label > :is(.beschreibung, small),
+.formraster > .feld > :is(.feldhinweis, small) {
   font-size: var(--font-size-rolle-nebentext-klein); font-weight: 400; color: var(--muted);
 }
-.formraster:not(.auth *) > .feld > :is(.feldhinweis, .feldfehler) { display: block; margin: -2px 0 8px; }
+.formraster > .feld > :is(.feldhinweis, .feldfehler) { display: block; margin: -2px 0 8px; }
 /* Ohne Etikett (nur ein Feld) läuft das Feld über die ganze Zeile. */
-.formraster:not(.auth *) > label:not(.schalter, .schalter-zeile):not(:has(> span:first-child)) > :first-child { grid-column: 1 / -1; }
+.formraster > label:not(.schalter, .schalter-zeile):not(:has(> span:first-child)) > :first-child { grid-column: 1 / -1; }
 
 /* Das Feld in der Zeile: ohne Fläche, ohne Rand, Text in ink. */
-body .formraster.formraster:not(.auth *) > label > :is(input:not([type="checkbox"], [type="radio"], [type="hidden"]), select, textarea),
-body .formraster.formraster:not(.auth *) > .feld > label > :is(input:not([type="checkbox"], [type="radio"], [type="hidden"]), select, textarea),
-body .formraster.formraster:not(.auth *) .feldpaar > input {
+body .formraster.formraster > label > :is(input:not([type="checkbox"], [type="radio"], [type="hidden"]), select, textarea),
+body .formraster.formraster > .feld > label > :is(input:not([type="checkbox"], [type="radio"], [type="hidden"]), select, textarea),
+body .formraster.formraster .feldpaar > input {
   width: 100%; min-width: 0; min-height: 34px; margin: 0; padding: 4px 0;
   border: 0; border-radius: 6px; background-color: transparent; box-shadow: none;
   font-family: var(--font-system); font-size: var(--font-size-rolle-zeile); color: var(--ink);
 }
 /* Fokus: Ring um das Feld, nicht um die Zeile (Barrierefreiheit). */
-body .formraster.formraster:not(.auth *) > label > :is(input, select, textarea):focus,
-body .formraster.formraster:not(.auth *) > .feld > label > :is(input, select, textarea):focus,
-body .formraster.formraster:not(.auth *) .feldpaar > input:focus {
+body .formraster.formraster > label > :is(input, select, textarea):focus,
+body .formraster.formraster > .feld > label > :is(input, select, textarea):focus,
+body .formraster.formraster .feldpaar > input:focus {
   outline: 2px solid var(--blue); outline-offset: 2px; box-shadow: none;
 }
-body .formraster.formraster:not(.auth *) :is(input, select, textarea)[aria-invalid="true"] { border: 0; }
+body .formraster.formraster :is(input, select, textarea)[aria-invalid="true"] { border: 0; }
 /* Mehrzeilig: wächst mit dem Text, Etikett oben bündig. */
-.formraster:not(.auth *) > label:has(> textarea) { align-items: start; padding-top: 11px; }
-body .formraster.formraster:not(.auth *) > label > textarea { min-height: 72px; padding: 0; resize: vertical; }
+.formraster > label:has(> textarea) { align-items: start; padding-top: 11px; }
+body .formraster.formraster > label > textarea { min-height: 72px; padding: 0; resize: vertical; }
 /* Auswahl: Wert rechts in muted mit ⌃⌄. */
-body .formraster.formraster:not(.auth *) > label > select:not([multiple]),
-body .formraster.formraster:not(.auth *) > .feld > label > select:not([multiple]) {
+body .formraster.formraster > label > select:not([multiple]),
+body .formraster.formraster > .feld > label > select:not([multiple]) {
   justify-self: end; width: auto; max-width: 100%; padding: 4px 22px 4px 4px;
   color: var(--muted); text-align: right; text-align-last: right; background-position: right 2px center;
 }
 /* Datum und Uhrzeit: Kapsel rechts. */
-.formraster:not(.auth *) > label > .kapsel-feld,
-.formraster:not(.auth *) > .feld > label > .kapsel-feld { justify-self: end; margin: 4px 0; }
+.formraster > label > .kapsel-feld,
+.formraster > .feld > label > .kapsel-feld { justify-self: end; margin: 4px 0; }
 /* Zwei Felder in einer Zeile, etwa PLZ und Ort. */
-.formraster:not(.auth *) > label > .feldpaar { display: flex; gap: 8px; min-width: 0; margin: 0; }
-.formraster:not(.auth *) .feldpaar > input:first-child { flex: 0 1 5.5em; }
-.formraster:not(.auth *) .feldpaar > input:last-child { flex: 1 1 0; }
+.formraster > label > .feldpaar { display: flex; gap: 8px; min-width: 0; margin: 0; }
+.formraster .feldpaar > input:first-child { flex: 0 1 5.5em; }
+.formraster .feldpaar > input:last-child { flex: 1 1 0; }
 /* PLZ | Ort (.plz-ort) und Von | Bis (.feldreihe): zwei Zeilen nebeneinander. */
-.formraster:not(.auth *) > :is(.plz-ort, .feldreihe) { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 0 12px; }
+.formraster > :is(.plz-ort, .feldreihe) { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 0 12px; }
 
 /* Ja/Nein in der Gruppe: Text links, Schalter rechts. */
-.formraster:not(.auth *) > :is(.schalter, .schalter-zeile) { padding-top: 6px; padding-bottom: 6px; }
+.formraster > :is(.schalter, .schalter-zeile) { padding-top: 6px; padding-bottom: 6px; }
 
 /* Konto: die Felder stehen nicht mehr zu zweit nebeneinander, sondern als
    Zeilen untereinander (Kontakte). */
-.konto-unterseite .formraster:not(.auth *) { display: flex; gap: 0; }
+.konto-unterseite .formraster { display: flex; gap: 0; }
 
 /* --- 7 Einstellungen (Regeln, Abrechnung, System) -------------------------- */
 /* Die Einstellung ist schon eine Zeile der Gruppe: das Feld steht rechts ohne
@@ -243,6 +242,6 @@ body .einstellungs-felder > .einstellung > :is(input, select):focus { outline: 2
 
 /* Knöpfe am Ende einer Gruppe (Filter im Protokoll): eigene Zeile über die
    ganze Breite, Knöpfe rechts. */
-.formraster:not(.auth *) > .formular-fuss {
+.formraster > .formular-fuss {
   align-self: stretch; display: flex; justify-content: flex-end; gap: 8px; padding-top: 8px; padding-bottom: 8px;
 }

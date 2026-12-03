@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { passwortFehlerText } from "@tcm/core";
 import { AnmeldeBuehne } from "@/components/AnmeldeBuehne";
+import { AnmeldeHinweis, PasswortAuge } from "@/components/AnmeldeFeld";
 import { aktivitaetVergessen } from "@/lib/inaktivitaet";
 import { kontoGewechselt } from "@/lib/konto-kanal";
 import { createClient } from "@/lib/supabase/client";
@@ -196,64 +197,77 @@ export default function PasswortSetzenSeite() {
 
   return (
     <AnmeldeBuehne titel="Passwort festlegen" unterzeile="Danach kannst du Plätze buchen und deine Daten selbst pflegen.">
-        {!bereit ? (
-          <p className="leer">Einen Moment…</p>
-        ) : !gueltig ? (
-          <>
-            <div className="hinweis fehler">
+      {!bereit ? (
+        <p className="leer">Einen Moment…</p>
+      ) : !gueltig ? (
+        <>
+          <div className="anmelde-gruppe">
+            <AnmeldeHinweis>
               Dieser Link ist abgelaufen oder wurde schon benutzt. Fordere auf der Anmeldeseite
               einen neuen an – oder melde dich beim Vorstand.
-            </div>
-            <a className="knopf block" href="/passwort-vergessen">
+            </AnmeldeHinweis>
+          </div>
+          <div className="anmelde-knoepfe">
+            <a className="knopf haupt gross block" href="/passwort-vergessen">
               Neuen Link anfordern
             </a>
-          </>
-        ) : fertig ? (
-          <div className="hinweis erfolg" role="status">
-            Passwort gespeichert. Es geht gleich weiter…
           </div>
-        ) : (
-          <form onSubmit={speichern}>
-            {konto && (
-              <p className="unterzeile">
-                Für das Konto <strong>{konto}</strong>
-              </p>
-            )}
-            <label>
-              <span>Neues Passwort</span>
-              <input
-                type={zeigen ? "text" : "password"}
-                value={passwort}
-                onChange={(e) => setPasswort(e.target.value)}
-                autoComplete="new-password"
-                required
-                minLength={8}
-              />
-              <span className="beschreibung">Mindestens acht Zeichen.</span>
-            </label>
-            <label>
-              <span>Noch einmal</span>
-              <input
-                type={zeigen ? "text" : "password"}
-                value={wiederholung}
-                onChange={(e) => setWiederholung(e.target.value)}
-                autoComplete="new-password"
-                required
-              />
-            </label>
-            {/* Ein Schalter für beide Felder: wer nachsehen will, will beide sehen. */}
-            <label className="schalter">
-              <input type="checkbox" role="switch" className="schalter-feld" checked={zeigen} onChange={(e) => setZeigen(e.target.checked)} />
-              <span>Passwort anzeigen</span>
-            </label>
+        </>
+      ) : fertig ? (
+        <div className="anmelde-gruppe">
+          <AnmeldeHinweis ok>
+            Passwort gespeichert. Es geht gleich weiter…
+          </AnmeldeHinweis>
+        </div>
+      ) : (
+        <form onSubmit={speichern}>
+          {konto && (
+            <p className="anmelde-kopf">
+              Für das Konto <strong>{konto}</strong>
+            </p>
+          )}
+          <div className="anmelde-gruppe">
+            <div className="anmelde-zeile">
+              <label>
+                <span className="sr-only">Neues Passwort</span>
+                <input
+                  type={zeigen ? "text" : "password"}
+                  value={passwort}
+                  onChange={(e) => setPasswort(e.target.value)}
+                  autoComplete="new-password"
+                  placeholder="Neues Passwort"
+                  aria-describedby="passwort-hinweis"
+                  required
+                  minLength={8}
+                />
+              </label>
+              {/* Ein Auge für beide Felder: wer nachsehen will, will beide sehen. */}
+              <PasswortAuge sichtbar={zeigen} umschalten={() => setZeigen((z) => !z)} />
+            </div>
+            <div className="anmelde-zeile">
+              <label>
+                <span className="sr-only">Noch einmal</span>
+                <input
+                  type={zeigen ? "text" : "password"}
+                  value={wiederholung}
+                  onChange={(e) => setWiederholung(e.target.value)}
+                  autoComplete="new-password"
+                  placeholder="Noch einmal"
+                  required
+                />
+              </label>
+            </div>
+            {fehler && <AnmeldeHinweis>{fehler}</AnmeldeHinweis>}
+          </div>
+          <p className="anmelde-fuss" id="passwort-hinweis">Mindestens acht Zeichen.</p>
 
-            {fehler && <div className="hinweis fehler">{fehler}</div>}
-
-            <button className="knopf block" disabled={laeuft}>
+          <div className="anmelde-knoepfe">
+            <button className="knopf haupt gross block" disabled={laeuft}>
               {laeuft ? "Wird gespeichert…" : "Passwort speichern"}
             </button>
-          </form>
-        )}
+          </div>
+        </form>
+      )}
     </AnmeldeBuehne>
   );
 }

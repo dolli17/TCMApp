@@ -850,7 +850,7 @@ test.describe("Mitgliederverwaltung", () => {
     await page.goto("/passwort-vergessen");
     await page.getByLabel("E-Mail").fill(email);
     await page.getByRole("button", { name: "Link anfordern" }).click();
-    await expect(page.locator(".hinweis.erfolg")).toContainText("Wenn zu dieser Adresse");
+    await expect(page.locator(".anmelde-hinweis.erfolg")).toContainText("Wenn zu dieser Adresse");
 
     const mails = await warteAufMails(email, 2);
     const mail = mails.find((m) => m.betreff === "Neues Passwort fuer den TC Muckensturm");
@@ -868,7 +868,7 @@ test.describe("Mitgliederverwaltung", () => {
     await page.getByLabel("E-Mail").fill(email);
     await page.getByLabel("Passwort", { exact: true }).fill(alt);
     await page.getByRole("button", { name: "Anmelden" }).click();
-    await expect(page.locator(".hinweis.fehler")).toBeVisible({ timeout: 20_000 });
+    await expect(page.locator(".anmelde-hinweis.fehler")).toBeVisible({ timeout: 20_000 });
     await expect(page).toHaveURL(/\/login/);
 
     // ... das neue schon.
@@ -953,12 +953,12 @@ test.describe("Mitgliederverwaltung", () => {
     // Die Antwort verrät nicht, ob die Adresse bekannt ist.
     await page.getByLabel("E-Mail").fill("gibtesnicht@example.org");
     await page.getByRole("button", { name: "Link anfordern" }).click();
-    await expect(page.locator(".hinweis.erfolg")).toContainText("Wenn zu dieser Adresse");
+    await expect(page.locator(".anmelde-hinweis.erfolg")).toContainText("Wenn zu dieser Adresse");
 
     await page.goto("/passwort-setzen");
     await expect(page).toHaveURL(/passwort-setzen/);
     // Ohne gültiges Token aus der E-Mail sagt die Seite das auch.
-    await expect(page.locator(".hinweis.fehler")).toContainText("abgelaufen", { timeout: 15_000 });
+    await expect(page.locator(".anmelde-hinweis.fehler")).toContainText("abgelaufen", { timeout: 15_000 });
   });
 
   test("Mitgliedsantrag: absenden, per Mail bestätigen, annehmen, Mitglied entsteht", async ({ page }) => {

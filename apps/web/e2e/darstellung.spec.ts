@@ -65,15 +65,16 @@ test.describe("Theme", () => {
 });
 
 test.describe("Anmeldeseiten", () => {
-  test("folgen dem gewählten Theme: hell ist weiß", async ({ page }) => {
-    // Seit dem Stitch-Design gibt es keine erzwungen dunkle Bühne mehr.
+  test("folgen dem gewählten Theme: hell ist der Gruppengrund", async ({ page }) => {
+    // Keine erzwungen dunkle Bühne; seit TCM-56 der Grund wie die anderen Seiten.
     await page.goto("/login");
     await page.evaluate(() => {
       localStorage.setItem("tcm-theme", "hell");
       document.documentElement.setAttribute("data-theme", "hell");
     });
     const grund = await page.locator(".auth").evaluate((el) => getComputedStyle(el).backgroundColor);
-    expect(grund).toBe("rgb(255, 255, 255)");
+    // #F1F4F8 - gruppenGrund des hellen Themes
+    expect(grund).toBe("rgb(241, 244, 248)");
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Willkommen zurück auf dem Platz.");
     await expect(page.getByRole("link", { name: "Antrag stellen" })).toBeVisible();
   });

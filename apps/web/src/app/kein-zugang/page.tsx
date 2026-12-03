@@ -19,12 +19,12 @@ export default async function KeinZugangSeite({
 
   return (
     <AnmeldeBuehne titel={KEIN_ZUGANG_TITEL} unterzeile={keinZugangText(zugangsGrund(grund))}>
-      <div className="kein-zugang">
+      <div className="kein-zugang anmelde-knoepfe">
         <p>{KEIN_ZUGANG_KONTAKT} Du bist abgemeldet.</p>
-        <Link className="knopf block" href="/impressum#kontakt">
+        <Link className="knopf haupt gross block" href="/impressum#kontakt">
           Vorstand kontaktieren
         </Link>
-        <Link className="knopf block leise" href="/login">
+        <Link className="leiser-verweis" href="/login">
           Mit einem anderen Konto anmelden
         </Link>
       </div>

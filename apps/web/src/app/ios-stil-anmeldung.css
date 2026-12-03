@@ -1,0 +1,249 @@
+/* ===========================================================================
+   Anmeldung, Passwort, Antrag und Onboarding im iOS-Stil (TCM-56)
+
+   Vorlage: apps/ios/…/Anmeldung/AnmeldeSeite.swift (AnmeldeSeite,
+   AnmeldeFeld, LeiserVerweis, AnmeldeHinweis, BreiterKnopf) und
+   Onboarding/OnboardingBildschirm.swift (OnboardingRahmen). Lädt nach
+   ios-stil-formulare.css und ios-stil-knoepfe.css und ersetzt den alten
+   Stitch-Stil der öffentlichen Seiten (weißer Grund, Kicker, Titel in Space
+   Grotesk, 54er-Felder mit Rand, Antrag als Karte).
+
+   - Grund wie die anderen Seiten (gruppen-grund), Inhalt höchstens 520 breit,
+     Antrag und Rechtstexte 680.
+   - Oben das Logo, Titel fett (28) und mittig, Unterzeile mittig in ink-2.
+   - Anmeldefelder (.anmelde-gruppe) als Zeilen einer Gruppe, die
+     Beschriftung steht als Platzhalter im Feld, Passwort mit Auge.
+   - Breiter Haupt-Knopf, darunter leise Verweise als Text, ganz unten
+     Datenschutz · Impressum in muted.
+   - Antrag und Onboarding: Formulare als Gruppen (.formraster aus
+     ios-stil-formulare.css), keine Karte mit Rand mehr.
+   - Onboarding: oben „Schritt n von m“ als Titel der Leiste, rechts
+     Abmelden, darunter der Fortschritt (ein Stück je Schritt, 4 hoch,
+     Abstand 4), der Titel groß und links.
+   =========================================================================== */
+
+/* --- 1 Rahmen ---------------------------------------------------------------- */
+.auth {
+  min-height: 100dvh; display: flex; flex-direction: column;
+  background: var(--gruppen-grund); color: var(--ink);
+  font-family: var(--font-system);
+}
+.auth .buehne {
+  flex: 0 0 auto; box-sizing: border-box; width: 100%; max-width: 520px; margin: 0 auto;
+  padding: max(40px, 6vh) var(--space-rand) 8px;
+  display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center;
+}
+.auth.antragsseite .buehne { max-width: 680px; }
+.auth .anmelde-logo { display: flex; justify-content: center; padding-bottom: 8px; }
+.auth .anmelde-logo img { width: min(230px, 70vw); height: auto; }
+.auth .buehne h1 {
+  margin: 0; font-family: var(--font-system); font-size: 28px; /* .title in iOS, nicht der große Titel (34) */
+  font-weight: 700; letter-spacing: normal; line-height: 1.2; text-wrap: balance; color: var(--ink);
+}
+.auth .buehne > p {
+  margin: 0; font-size: var(--font-size-rolle-wichtige-zeile); line-height: 1.4; color: var(--ink-2); text-wrap: pretty;
+}
+.auth .sheet {
+  flex: 1 0 auto; box-sizing: border-box; width: 100%; max-width: 520px; margin: 0 auto;
+  padding: 20px var(--space-rand) 32px; background: transparent; border: 0; border-radius: 0;
+  display: flex; flex-direction: column; gap: var(--space-gruppe);
+}
+.auth.antragsseite .sheet { max-width: 680px; }
+.auth .sheet > form { display: flex; flex-direction: column; gap: var(--space-gruppe); margin: 0; max-width: none; }
+.auth .sheet :is(p, .beschreibung, .unterzeile) { margin: 0; font-size: var(--font-size-rolle-nebentext); line-height: 1.45; color: var(--ink-2); }
+.auth .sheet a:not(.knopf) { color: var(--blue-ink); font-weight: 500; text-decoration: none; }
+.auth .sheet a:not(.knopf):hover { text-decoration: underline; text-underline-offset: 3px; }
+
+/* Rechtstexte: Fließtext wie bisher, nur ohne Karte */
+.auth .sheet.rechtstext { max-width: 680px; display: block; }
+.auth .sheet.rechtstext :is(p, li) { font-size: 16px; line-height: 1.55; margin: 0 0 12px; }
+.auth .sheet.rechtstext h2 { font-size: 19px; margin: 26px 0 8px; }
+.auth .sheet.rechtstext h2:first-of-type { margin-top: 14px; }
+
+/* Datenschutz · Impressum leise unten (AnmeldeSeite, letzte Section). */
+.auth .sheet .rechtliches {
+  display: flex; justify-content: center; align-items: center; gap: 8px; min-height: 44px;
+  margin: auto 0 0; padding-top: 8px; font-size: var(--font-size-rolle-nebentext-klein); color: var(--muted);
+}
+.auth .sheet .rechtliches a { color: var(--muted); font-weight: 400; }
+
+/* --- 2 Anmeldefelder als Gruppe ------------------------------------------------ */
+.anmelde-gruppe {
+  display: flex; flex-direction: column; margin: 0;
+  background: var(--surf); border: 1px solid var(--rahmen); border-radius: var(--radius-gruppe);
+}
+.anmelde-gruppe > * { position: relative; padding: 0 var(--space-gruppen-rand); }
+.anmelde-gruppe > * + *::before {
+  content: ""; position: absolute; top: 0; right: 0; left: var(--space-gruppen-rand);
+  border-top: 1px solid var(--line-2); pointer-events: none;
+}
+.anmelde-zeile { display: flex; align-items: center; gap: 8px; min-height: var(--size-zeile); }
+.anmelde-zeile > label { flex: 1 1 auto; min-width: 0; margin: 0; display: block; }
+body .anmelde-zeile input {
+  width: 100%; min-height: 44px; margin: 0; padding: 4px 0;
+  border: 0; border-radius: 6px; background: transparent; box-shadow: none;
+  font-family: var(--font-system); font-size: var(--font-size-rolle-zeile); color: var(--ink);
+}
+body .anmelde-zeile input:focus { outline: none; box-shadow: none; }
+/* Fokus: Ring um die Zeile, damit er nicht am Feldrand klebt. */
+.anmelde-zeile:focus-within { box-shadow: inset 0 0 0 2px var(--blue); border-radius: 8px; }
+.anmelde-gruppe > .anmelde-zeile:first-child:focus-within { border-radius: var(--radius-gruppe) var(--radius-gruppe) 8px 8px; }
+
+/* Das Auge: Symbol in muted, Ziel 44 × 44. */
+.passwort-auge {
+  flex: none; display: inline-flex; align-items: center; justify-content: center;
+  width: 44px; height: 44px; margin-right: -10px; padding: 0;
+  border: 0; border-radius: 22px; background: transparent; color: var(--muted); cursor: pointer;
+}
+.passwort-auge:hover { color: var(--ink-2); background: color-mix(in srgb, var(--ink) 6%, transparent); }
+.passwort-auge:focus-visible { outline: 2px solid var(--blue); outline-offset: -2px; }
+
+/* Hinweis als Zeile (AnmeldeHinweis): Fehler rot mit Warnsymbol, Erfolg grün mit Haken. */
+.anmelde-hinweis {
+  display: flex; align-items: flex-start; gap: 10px; padding-top: 12px; padding-bottom: 12px;
+  font-size: var(--font-size-rolle-zeile); line-height: 1.35;
+}
+.anmelde-hinweis > svg { flex: none; width: 20px; height: 20px; margin-top: 1px; }
+.anmelde-hinweis.fehler { color: var(--red-ink); }
+.anmelde-hinweis.erfolg { color: var(--green-ink); }
+
+/* Text unter einer Gruppe (Fußtext) und darüber (Kopf). */
+.auth .sheet .anmelde-fuss { margin: calc(var(--space-gruppe) * -1 + 6px) 0 0; padding: 0 var(--space-gruppen-rand); font-size: var(--font-size-rolle-nebentext-klein); color: var(--muted); }
+.auth .sheet .anmelde-kopf { padding: 0 var(--space-gruppen-rand); text-align: center; }
+
+/* --- 3 Knöpfe und leise Verweise ------------------------------------------------ */
+.anmelde-knoepfe { display: flex; flex-direction: column; align-items: stretch; gap: 4px; }
+.auth .knopf.block { width: 100%; }
+.leiser-verweis {
+  display: flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 12px;
+  border: 0; border-radius: 22px; background: transparent; cursor: pointer;
+  font-family: var(--font-system); font-size: var(--font-size-rolle-nebentext); font-weight: 500;
+  color: var(--blue-ink); text-decoration: none;
+}
+.auth .sheet a.leiser-verweis { color: var(--blue-ink); font-weight: 500; }
+.leiser-verweis:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); text-decoration: none; }
+.auth .sheet a.leiser-verweis:hover { text-decoration: none; }
+.leiser-verweis:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.leiser-verweis:disabled { color: var(--muted); cursor: not-allowed; }
+/* "Noch kein Mitglied? Antrag stellen": Text leise, Verweis in Blau. */
+.auth .sheet .anmelde-fusszeile {
+  display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: 4px; min-height: 44px;
+  font-size: var(--font-size-rolle-nebentext); color: var(--muted);
+}
+.auth .sheet .anmelde-fusszeile a { font-weight: 600; }
+
+/* Kein Zugang: Satz, dann die beiden Wege */
+.auth .sheet .kein-zugang > p { margin: 0 0 12px; text-align: center; }
+
+/* --- 4 Formulare als Gruppen (Antrag, Onboarding) ------------------------------- */
+.auth .formraster { margin: 0; }
+.auth .sheet .gruppen-kopf { margin: 0 0 calc(var(--space-gruppe) * -1 + 6px); padding: 0 var(--space-gruppen-rand); }
+/* Vorname und Nachname, PLZ und Ort: jede ein eigene Zeile wie in iOS. */
+.auth .formraster > .plz-ort { display: flex; flex-direction: column; padding: 0; }
+.auth .formraster > .plz-ort > .feld { position: relative; padding: 0 var(--space-gruppen-rand); }
+.auth .formraster > .plz-ort > .feld + .feld::before {
+  content: ""; position: absolute; top: 0; right: 0; left: var(--space-gruppen-rand);
+  border-top: 1px solid var(--line-2); pointer-events: none;
+}
+.auth .formraster > .plz-ort > .feld > label {
+  display: grid; grid-template-columns: minmax(96px, 34%) minmax(0, 1fr);
+  align-items: center; column-gap: 12px; min-height: var(--size-zeile); padding: 5px 0;
+}
+@media (min-width: 768px) {
+  .auth .formraster > .plz-ort > .feld > label { grid-template-columns: 168px minmax(0, 1fr); }
+}
+body .auth .formraster > .plz-ort > .feld > label > span:first-child {
+  margin: 0; font-size: var(--font-size-rolle-zeile); color: var(--ink);
+}
+body .auth .formraster > .plz-ort > .feld > label > input {
+  width: 100%; min-width: 0; min-height: 34px; margin: 0; padding: 4px 0;
+  border: 0; background: transparent; box-shadow: none; font-size: var(--font-size-rolle-zeile); color: var(--ink);
+}
+.auth .formraster > .plz-ort > .feld > .feldfehler { display: block; margin: -2px 0 8px; }
+
+/* Geschlecht: Etikett und Segmentschalter in einer Zeile der Gruppe
+   (Picker .segmented: graue Schiene, die Wahl als helle Fläche). */
+.auth .formraster fieldset.geschlecht {
+  display: grid; grid-template-columns: minmax(96px, 34%) minmax(0, 1fr); align-items: center; column-gap: 12px;
+  min-height: var(--size-zeile); margin: 0; padding: 6px 0; border: 0;
+}
+.auth .formraster > fieldset.geschlecht { padding: 6px var(--space-gruppen-rand); }
+@media (min-width: 768px) {
+  .auth .formraster fieldset.geschlecht { grid-template-columns: 168px minmax(0, 1fr); }
+}
+body .auth .formraster fieldset.geschlecht > legend {
+  float: left; margin: 0; padding: 0; font-family: var(--font-system); font-size: var(--font-size-rolle-zeile);
+  font-weight: 400; letter-spacing: normal; text-transform: none; color: var(--ink);
+}
+.auth fieldset.geschlecht > .segment-leiste {
+  grid-column: 2; display: flex; gap: 2px; padding: 2px; border-radius: 9px; background: var(--feld-grau);
+}
+body .auth fieldset.geschlecht .segment {
+  height: 30px; border: 0; border-radius: 7px; background: transparent;
+  font-family: var(--font-system); font-size: var(--font-size-rolle-nebentext); font-weight: 500; color: var(--ink);
+}
+body .auth fieldset.geschlecht .segment:has(input:checked) {
+  background: var(--surf); color: var(--ink); font-weight: 600;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, .14), 0 0 0 .5px rgba(0, 0, 0, .06);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="hell"]) body .auth fieldset.geschlecht .segment:has(input:checked) { background: var(--surf-3); }
+}
+:root[data-theme="dunkel"] body .auth fieldset.geschlecht .segment:has(input:checked) { background: var(--surf-3); }
+body .auth fieldset.geschlecht[aria-invalid="true"] .segment { border: 0; }
+
+/* Nachricht: Etikett über dem Textfeld, das Feld nimmt die ganze Breite. */
+.auth .formraster > label:has(> textarea) { grid-template-columns: minmax(0, 1fr); padding-top: 10px; padding-bottom: 10px; }
+body .auth .formraster > label:has(> textarea) > span:first-child { color: var(--muted); }
+
+/* Lange Texte an Schaltern (Zustimmungen) umbrechen in der Zeile. */
+.auth .formraster > label.schalter > span { line-height: 1.35; }
+.auth .formraster > label.schalter > span small { display: block; margin-top: 2px; }
+
+/* Mandatstext als eigene Gruppe mit Rand wie die übrigen, Text in ink-2 */
+.auth .mandatstext {
+  margin: 0; padding: 14px var(--space-gruppen-rand); border: 1px solid var(--rahmen); border-radius: var(--radius-gruppe);
+  background: var(--surf); font-family: var(--font-system); font-size: var(--font-size-rolle-nebentext); color: var(--ink-2);
+}
+
+/* --- 5 Onboarding ---------------------------------------------------------------- */
+.auth.mit-vorspann .buehne { align-items: stretch; text-align: left; padding-top: 12px; gap: 14px; }
+.auth.mit-vorspann .buehne h1 { font-size: var(--font-size-rolle-grosser-titel); text-align: left; }
+.auth.mit-vorspann .buehne > p { text-align: left; }
+.auth .onboarding-vorspann { margin: 0; display: flex; flex-direction: column; gap: 14px; }
+/* Leiste: Titel in der Mitte, Abmelden rechts */
+.auth .onboarding-kopf {
+  display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px; min-height: 44px; margin: 0;
+}
+.auth .onboarding-leiste-titel {
+  grid-column: 2; font-size: var(--font-size-rolle-wichtige-zeile); font-weight: 600; color: var(--ink); white-space: nowrap;
+}
+.auth .onboarding-kopf > :last-child { grid-column: 3; justify-self: end; }
+.auth .onboarding-kopf .knopf {
+  min-height: 44px; padding: 0 8px; background: transparent; color: var(--ink-2);
+  font-size: var(--font-size-rolle-wichtige-zeile); font-weight: 400;
+}
+.auth .onboarding-schritte li > :is(a, span)::before { background: var(--line-2); }
+.auth .onboarding-schritte li:is(.erledigt, .aktuell) > :is(a, span)::before { background: var(--blue); }
+
+.auth .onboarding-knoepfe { display: flex; flex-direction: column; gap: 4px; margin: 0; }
+.onboarding-textknoepfe { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+
+/* Einstellungen: die Wahlkarten als Gruppe mit Zeilen */
+.auth .wahlkarten { gap: 0; margin: 0; padding: 0; border: 0; }
+.auth .wahlkarten > legend { padding: 0 var(--space-gruppen-rand); margin-bottom: 6px; font-size: var(--font-size-rolle-abschnittskopf); text-transform: uppercase; letter-spacing: .02em; color: var(--muted); }
+.auth .wahlkarten > .wahlkarte {
+  min-height: var(--size-zeile); padding: 0 var(--space-gruppen-rand); border: 1px solid var(--rahmen); border-radius: 0; border-top-width: 0;
+  background: var(--surf);
+}
+.auth .wahlkarten > legend + .wahlkarte { border-top-width: 1px; border-radius: var(--radius-gruppe) var(--radius-gruppe) 0 0; }
+.auth .wahlkarten > .wahlkarte:has(+ :not(.wahlkarte)) { border-radius: 0 0 var(--radius-gruppe) var(--radius-gruppe); }
+.auth .wahlkarten > .wahlkarte:has(input:checked) { background: var(--surf); border-color: var(--rahmen); }
+.auth .sheet label.wahlkarte > span { font-family: var(--font-system); font-size: var(--font-size-rolle-zeile); font-weight: 400; }
+.auth .wahlkarten > .beschreibung { margin-top: 6px; padding: 0 var(--space-gruppen-rand); font-size: var(--font-size-rolle-nebentext-klein); color: var(--muted); }
+
+/* Am Telefon passen „weiblich“, „männlich“, „divers“ nur knapp in die Zeile. */
+body .auth fieldset.geschlecht .segment span { padding: 0 2px; }
+@media (max-width: 420px) {
+  body .auth fieldset.geschlecht .segment { font-size: var(--font-size-rolle-nebentext-klein); }
+}

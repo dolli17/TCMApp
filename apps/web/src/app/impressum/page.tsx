@@ -12,7 +12,7 @@ export const metadata = {
  */
 export default function ImpressumSeite() {
   return (
-    <AnmeldeBuehne titel="Impressum." unterzeile="Wer hinter dieser App steht." breit klasse="rechtstext">
+    <AnmeldeBuehne titel="Impressum." unterzeile="Wer hinter dieser App steht." breit klasse="rechtstext" rechtliches={false}>
       <h2>Anbieter</h2>
       <p>
         Tennisclub Muckensturm e.&nbsp;V.
