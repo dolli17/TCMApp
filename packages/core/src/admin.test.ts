@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { adminTodos, isoDateLabel, memberCategory } from "./admin";
+import { adminTodos, getraenkemonatHref, isoDateLabel, memberCategory } from "./admin";
 
 const HEUTE = "2026-09-28";
 
@@ -13,7 +13,7 @@ describe("isoDateLabel", () => {
 describe("adminTodos", () => {
   const notice = { count: 144, totalCents: 36500, dueDate: "2026-10-12", groups: ["Gastgebühren", "Jahresbeiträge 2026"] };
   const leer = {
-    today: HEUTE, openApplications: 0, notice: null, batchStatus: null, batchHref: "/admin/kasse/lastschriften",
+    today: HEUTE, openApplications: 0, notice: null, batchStatus: null, batchHref: "/admin/finanzen?abschnitt=einzuege",
     returnedCharges: 0, openDrinkMonths: [{ year: 2026, month: 9 }],
   };
 
@@ -31,7 +31,7 @@ describe("adminTodos", () => {
   it("angekuendigt ohne Lauf: sofort einziehen, auch waehrend die Frist laeuft", () => {
     const t = adminTodos({ ...leer, today: "2026-09-10", notice });
     expect(t).toHaveLength(1);
-    expect(t[0]!).toMatchObject({ title: "144 angekündigte Forderungen ohne Einzug", urgent: true, href: "/admin/kasse/einzug" });
+    expect(t[0]!).toMatchObject({ title: "144 angekündigte Forderungen ohne Einzug", urgent: true, href: "/admin/finanzen/einzuege/neu" });
     expect(t[0]!.text).toContain("12.10.2026");
     expect(t[0]!.text).toContain("Gastgebühren, Jahresbeiträge 2026");
     expect(t[0]!.text).toContain("365,00");
@@ -43,12 +43,30 @@ describe("adminTodos", () => {
   });
 
   it("ein offener Lauf fuehrt zu seinem naechsten Schritt", () => {
-    const entwurf = adminTodos({ ...leer, today: "2026-09-10", notice, batchStatus: "draft", batchHref: "/admin/kasse/lastschriften/x" });
+    const entwurf = adminTodos({ ...leer, today: "2026-09-10", notice, batchStatus: "draft", batchHref: "/admin/finanzen/einzuege/x" });
     expect(entwurf.map((x) => x.title)).toEqual(["Einzug: Bankdatei erzeugen"]);
-    expect(entwurf[0]!.href).toBe("/admin/kasse/lastschriften/x");
+    expect(entwurf[0]!.href).toBe("/admin/finanzen/einzuege/x");
     expect(adminTodos({ ...leer, today: "2026-09-10", batchStatus: "generated" }).map((x) => x.title))
       .toEqual(["Bankdatei einreichen"]);
     expect(adminTodos({ ...leer, today: "2026-09-10", batchStatus: "submitted" })).toEqual([]);
+  });
+
+  it("alle Ziele liegen unter den Finanzen, keins mehr unter der Kasse (TCM-67)", () => {
+    const t = adminTodos({
+      ...leer, today: "2026-10-10", returnedCharges: 1, notice,
+      openDrinkMonths: [{ year: 2026, month: 9 }],
+    });
+    expect(t.map((x) => x.href)).toEqual([
+      "/admin/finanzen?abschnitt=forderungen&stand=returned",
+      "/admin/finanzen?abschnitt=uebersicht&monat=2026-09",
+      "/admin/finanzen/einzuege/neu",
+    ]);
+    const laufend = adminTodos({ ...leer, today: "2026-09-28" });
+    expect(laufend[0]!.href).toBe("/admin/finanzen?abschnitt=uebersicht");
+  });
+
+  it("der Getränkemonat steht in der Übersicht der Finanzen", () => {
+    expect(getraenkemonatHref({ year: 2026, month: 3 })).toBe("/admin/finanzen?abschnitt=uebersicht&monat=2026-03");
   });
 
   it("der laufende Getraenkemonat erscheint erst kurz vor dem Ende", () => {
@@ -79,7 +97,7 @@ describe("adminTodos", () => {
     const [t] = adminTodos({ ...leer, today: "2026-10-05", openDrinkMonths: [{ year: 2026, month: 9 }] });
     expect(t).toMatchObject({
       key: "getraenke-2026-9", title: "Getränkemonat September abrechnen", action: "September abrechnen", urgent: true,
-      href: "/admin/kasse?abschnitt=getraenkemonate&monat=2026-09",
+      href: "/admin/finanzen?abschnitt=uebersicht&monat=2026-09",
     });
     expect(t!.text).not.toContain("schließen");
   });
@@ -91,7 +109,7 @@ describe("adminTodos", () => {
       closedDrinkMonths: [{ year: 2026, month: 8 }],
     });
     expect(t.map((x) => x.title)).toEqual(["Getränkemonat August abrechnen", "Getränkemonat September abrechnen"]);
-    expect(t[0]).toMatchObject({ action: "August abrechnen", urgent: true, href: "/admin/kasse?abschnitt=getraenkemonate&monat=2026-08" });
+    expect(t[0]).toMatchObject({ action: "August abrechnen", urgent: true, href: "/admin/finanzen?abschnitt=uebersicht&monat=2026-08" });
   });
 });
 

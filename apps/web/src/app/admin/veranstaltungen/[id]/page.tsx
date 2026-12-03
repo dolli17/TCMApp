@@ -111,7 +111,7 @@ export default async function VeranstaltungSeite({ params }: { params: Promise<{
               <span className="wert dpl tnum">{formatCents(e.forderungen_cents)}</span>
               <span className="info">
                 {e.fee_cents
-                  ? `${e.forderungen} ${e.forderungen === 1 ? "Forderung" : "Forderungen"} in der Kasse`
+                  ? `${e.forderungen} ${e.forderungen === 1 ? "Forderung" : "Forderungen"} in den Finanzen`
                   : "keine Gebühr"}
               </span>
             </div>
@@ -144,7 +144,7 @@ export default async function VeranstaltungSeite({ params }: { params: Promise<{
           <div>
             <b>
               {e.forderungen} {e.forderungen === 1 ? "Forderung" : "Forderungen"} über {formatCents(e.forderungen_cents)}{" "}
-              {e.forderungen === 1 ? "liegt" : "liegen"} in der Kasse
+              {e.forderungen === 1 ? "liegt" : "liegen"} in den Finanzen
             </b>
             <p className="unterzeile">
               Jede Anmeldung erzeugt sofort ihre Forderung (Art „Veranstaltung“, Begleitpersonen inklusive) und
@@ -158,10 +158,10 @@ export default async function VeranstaltungSeite({ params }: { params: Promise<{
           <Link
             className="knopf leise"
             href={e.einziehbar > 0
-              ? `/admin/kasse/einzug?gruppe=${encodeURIComponent(einzugGruppeSchluessel({ kind: "event", period_label: null, ruecklaeufer: false, event_id: id }))}`
-              : "/admin/kasse?abschnitt=forderungen"}
+              ? `/admin/finanzen/einzuege/neu?gruppe=${encodeURIComponent(einzugGruppeSchluessel({ kind: "event", period_label: null, ruecklaeufer: false, event_id: id }))}`
+              : "/admin/finanzen?abschnitt=forderungen"}
           >
-            {e.einziehbar > 0 ? "Einzug vorbereiten" : "In der Kasse ansehen"}
+            {e.einziehbar > 0 ? "Einzug vorbereiten" : "In den Finanzen ansehen"}
           </Link>
         </section>
       ) : null}

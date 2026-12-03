@@ -101,8 +101,10 @@ describe("kasseTodos", () => {
       "Jahresbeiträge 2027 · noch nicht eingezogen",
       "Getränke September abrechnen",
     ]);
-    expect(t[0]!).toMatchObject({ urgent: true, href: "/admin/kasse/lastschriften/e1" });
-    expect(t[2]!.href).toBe("/admin/kasse/einzug?gruppe=fee%7C2027%7C");
+    expect(t[0]!).toMatchObject({ urgent: true, href: "/admin/finanzen/einzuege/e1" });
+    expect(t[2]!.href).toBe("/admin/finanzen/einzuege/neu?gruppe=fee%7C2027%7C");
+    expect(t[3]!.href).toBe("/admin/finanzen?abschnitt=uebersicht&monat=2026-09");
+    expect(t.every((x) => x.href.startsWith("/admin/finanzen"))).toBe(true);
   });
 
   it("Getränkemonate: offen und vorbei oder geschlossen heißt beides „<Monat> abrechnen“ (TCM-66)", () => {
@@ -119,8 +121,8 @@ describe("kasseTodos", () => {
       ["Getränke September abrechnen", "September abrechnen"],
     ]);
     expect(t.map((x) => x.href)).toEqual([
-      "/admin/kasse?abschnitt=getraenkemonate&monat=2026-08",
-      "/admin/kasse?abschnitt=getraenkemonate&monat=2026-09",
+      "/admin/finanzen?abschnitt=uebersicht&monat=2026-08",
+      "/admin/finanzen?abschnitt=uebersicht&monat=2026-09",
     ]);
     expect(t.some((x) => /schließen/.test(x.title + x.text + x.action))).toBe(false);
   });

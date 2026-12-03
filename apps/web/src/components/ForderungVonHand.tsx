@@ -6,19 +6,32 @@ import { ForderungAnlegen, type MitgliedWahl } from "@/components/ForderungAnleg
 import { Listenzeile } from "@/components/Listenzeile";
 
 /**
- * „Von Hand“ als Zeile unter den Quellen von Forderungen. Früher war das der
- * gelbe Knopf im Kopf; der gehört jetzt dem nächsten Schritt der Kasse (U50).
+ * „Von Hand“ als Zeile unter den Quellen von Forderungen und, mit `alsKnopf`,
+ * als zweiter Knopf im Kopf der Finanzen (TCM-67). Der gelbe Knopf im Kopf
+ * gehört dem nächsten Schritt (U50); dieser hier ist der leise daneben.
  */
-export function ForderungVonHand({ mitglieder }: { mitglieder: MitgliedWahl[] }) {
+export function ForderungVonHand({
+  mitglieder,
+  alsKnopf = false,
+}: {
+  mitglieder: MitgliedWahl[];
+  alsKnopf?: boolean;
+}) {
   const [offen, setOffen] = useState(false);
 
   return (
     <>
-      <Listenzeile
-        titel="Forderung anlegen"
-        kontext="Von Hand · etwa Schlüssel, Pfand oder eine Nachberechnung"
-        onClick={() => setOffen(true)}
-      />
+      {alsKnopf ? (
+        <button type="button" className="knopf" onClick={() => setOffen(true)}>
+          Forderung anlegen
+        </button>
+      ) : (
+        <Listenzeile
+          titel="Forderung anlegen"
+          kontext="Von Hand · etwa Schlüssel, Pfand oder eine Nachberechnung"
+          onClick={() => setOffen(true)}
+        />
+      )}
       {offen && (
         <FensterKnopf titel="Forderung von Hand" offen onSchliessen={() => setOffen(false)}>
           <ForderungAnlegen mitglieder={mitglieder} />

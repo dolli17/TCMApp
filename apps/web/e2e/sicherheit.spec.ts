@@ -153,7 +153,7 @@ test.describe("CSP auf allen Seitenarten", () => {
 
   test("Verwaltung, Plan und Konto", async ({ page }) => {
     await anmelden(page, NUTZER.admin);
-    for (const pfad of ["/admin", "/admin/kasse", "/plan", "/plan/spiele", "/konto"]) {
+    for (const pfad of ["/admin", "/admin/finanzen", "/plan", "/plan/spiele", "/konto"]) {
       await pruefeSeite(page, pfad);
     }
   });

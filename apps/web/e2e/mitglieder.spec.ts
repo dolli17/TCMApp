@@ -214,7 +214,7 @@ test.describe("Mitgliederverwaltung", () => {
     await page.goto(`/admin/mitglieder/${MITGLIED_ID.mitglied}?von=forderungen#geld`);
     const zurueck = page.locator(".kopfleiste .zurueck").first();
     await expect(zurueck).toHaveText("‹ Forderungen");
-    await expect(zurueck).toHaveAttribute("href", "/admin/kasse?abschnitt=forderungen");
+    await expect(zurueck).toHaveAttribute("href", "/admin/finanzen?abschnitt=forderungen");
     // Der Anker #geld öffnet den Abschnitt direkt.
     await expect(page.locator("section#geld")).toBeVisible();
 

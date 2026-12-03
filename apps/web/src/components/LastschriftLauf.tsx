@@ -7,7 +7,7 @@ import {
 } from "@tcm/core";
 import {
   dateiErzeugen, einzugLoeschen, einzugMitgliedEntfernen, laufAbschliessen, laufEingereicht, ruecklaeuferErfassen,
-} from "@/app/admin/kasse/lastschriften/aktionen";
+} from "@/app/admin/finanzen/einzuege/aktionen";
 import { ArtMarken } from "@/components/ArtMarke";
 import { FensterKnopf } from "@/components/FensterKnopf";
 import { Geldweg } from "@/components/Geldweg";
@@ -156,7 +156,7 @@ export function LastschriftLauf({
                   starte(async () => {
                     const e = await einzugLoeschen(lauf.id);
                     melde(e);
-                    if (e.ok) router.push("/admin/kasse?abschnitt=lastschriften");
+                    if (e.ok) router.push("/admin/finanzen?abschnitt=einzuege");
                   })
                 }
               >
@@ -182,7 +182,7 @@ export function LastschriftLauf({
               </button>
             )}
             {lauf.storage_path && (
-              <a className="knopf auf-blau" href={`/admin/kasse/lastschriften/${lauf.id}/datei`}>
+              <a className="knopf auf-blau" href={`/admin/finanzen/einzuege/${lauf.id}/datei`}>
                 Bankdatei herunterladen
               </a>
             )}
@@ -211,7 +211,7 @@ export function LastschriftLauf({
       {!stand.naechster && lauf.storage_path && (
         <p className="mit">
           Abgeschlossen. Die Bankdatei bleibt als Beleg am Einzug:{" "}
-          <a href={`/admin/kasse/lastschriften/${lauf.id}/datei`}>herunterladen</a>.
+          <a href={`/admin/finanzen/einzuege/${lauf.id}/datei`}>herunterladen</a>.
         </p>
       )}
 

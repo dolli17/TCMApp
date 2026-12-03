@@ -186,21 +186,23 @@ test.describe("Verwaltung im iOS-Stil (TCM-44)", () => {
       await expect(huelle.locator("th").first()).toHaveCSS("font-size", "13px");
     });
 
-    test("Kasse: Kennzahlen als Kacheln, Filter-Kapseln mit Rand, Gruppen statt Karten", async ({ page }) => {
+    test("Finanzen: Kennzahlen als Kacheln, Filter-Kapseln mit Rand, Gruppen statt Karten", async ({ page }) => {
       await anmelden(page, NUTZER.admin);
-      await page.goto("/admin/kasse?abschnitt=forderungen");
+      await page.goto("/admin/finanzen");
       await hell(page);
 
-      await grosserTitel(page, "Kasse");
+      await grosserTitel(page, "Finanzen");
       // Segment statt Reiter
-      await expect(page.getByRole("navigation", { name: "Kasse" })).toHaveClass(/segtoggle/);
+      await expect(page.getByRole("navigation", { name: "Finanzen" })).toHaveClass(/segtoggle/);
 
-      // Kennzahlen: Kachel ohne Rand, Zahl als große Zahl (34, gleich breit)
+      // Kennzahlen (in der Übersicht): Kachel ohne Rand, Zahl als große Zahl (34, gleich breit)
       const kennzahl = page.locator(".kasse-kennzahlen .kennzahl").first();
       await istGruppe(kennzahl);
       await expect(kennzahl.locator(".wert")).toHaveCSS("font-size", "34px");
       await expect(kennzahl.locator(".wert")).toHaveCSS("font-variant-numeric", "tabular-nums");
       await expect(kennzahl.locator(".label")).toHaveCSS("text-transform", "none");
+
+      await page.goto("/admin/finanzen?abschnitt=forderungen");
 
       // Filter der Forderungen: gewählt in blue, sonst mit Rand
       const art = page.getByRole("navigation", { name: "Art" });
@@ -212,8 +214,8 @@ test.describe("Verwaltung im iOS-Stil (TCM-44)", () => {
       // Quellen als Gruppe mit Zeilen
       await istGruppe(page.getByRole("list", { name: "Abrechnungen" }));
 
-      // Lastschriften: „So läuft das Geld“ als Gruppe, Überschrift als Summe
-      await page.goto("/admin/kasse?abschnitt=lastschriften");
+      // Einzüge: „So läuft das Geld“ als Gruppe, Überschrift als Summe
+      await page.goto("/admin/finanzen?abschnitt=einzuege");
       const geld = page.locator(".geld-erklaerung");
       await istGruppe(geld);
       const h = geld.getByRole("heading", { name: "So läuft das Geld" });
@@ -224,7 +226,7 @@ test.describe("Verwaltung im iOS-Stil (TCM-44)", () => {
 
     test("Jahresbeiträge: Jahr als Kapseln, Kennzahlen und Positionen als Gruppen", async ({ page }) => {
       await anmelden(page, NUTZER.admin);
-      await page.goto("/admin/kasse?abschnitt=beitraege");
+      await page.goto("/admin/finanzen?abschnitt=beitraege");
       await hell(page);
 
       const jahr = page.getByRole("navigation", { name: "Jahr" });
@@ -238,7 +240,7 @@ test.describe("Verwaltung im iOS-Stil (TCM-44)", () => {
 
     test("Einzug vorbereiten: Schritte als Gruppen, Auswahl als Zeilen", async ({ page }) => {
       await anmelden(page, NUTZER.admin);
-      await page.goto("/admin/kasse/einzug");
+      await page.goto("/admin/finanzen/einzuege/neu");
       await hell(page);
 
       await grosserTitel(page, "Einzug vorbereiten");
@@ -262,12 +264,15 @@ test.describe("Verwaltung im iOS-Stil (TCM-44)", () => {
 
     test("Lastschriftlauf: großer Titel ohne Kennzeile, Gruppen statt Karten", async ({ page }) => {
       await anmelden(page, NUTZER.admin);
-      await page.goto("/admin/kasse?abschnitt=lastschriften");
-      const lauf = page.locator('a[href^="/admin/kasse/lastschriften/"]').first();
+      await page.goto("/admin/finanzen?abschnitt=einzuege");
+      // Nur Einzüge, nicht „Einzug vorbereiten“ (…/einzuege/neu) im Kopf
+      const lauf = page
+        .locator('a[href^="/admin/finanzen/einzuege/"]:not([href^="/admin/finanzen/einzuege/neu"])')
+        .first();
       // Einen Einzug legen kasse-geld und ablaeufe an; ohne ihn gibt es nichts zu prüfen.
       test.skip((await lauf.count()) === 0, "Kein Einzug im Bestand");
       await lauf.click();
-      await page.waitForURL(/\/admin\/kasse\/lastschriften\/[0-9a-f-]{36}$/);
+      await page.waitForURL(/\/admin\/finanzen\/einzuege\/[0-9a-f-]{36}$/);
       await hell(page);
 
       const titel = page.locator("main h1.pagetitle");
@@ -275,7 +280,7 @@ test.describe("Verwaltung im iOS-Stil (TCM-44)", () => {
       expect(await titel.evaluate((e) => getComputedStyle(e).fontFamily)).toMatch(/^system-ui/);
       await expect(page.locator(".lauf-titel .kicker")).toHaveCount(0);
       // Rückweg wie im VerwaltungsKopf: blue-ink, mindestens 44 hoch
-      const zurueck = page.getByRole("link", { name: "‹ Lastschriften" });
+      const zurueck = page.getByRole("link", { name: "‹ Einzüge" });
       await expect(zurueck).toHaveCSS("color", await token(page, "--blue-ink"));
       expect((await zurueck.boundingBox())!.height).toBeGreaterThanOrEqual(44);
       // Werte der Zusammenfassung in der Systemschrift
@@ -307,7 +312,7 @@ test.describe("Verwaltung im iOS-Stil (TCM-44)", () => {
       const beschreibung = `ZZTest Sonstiges iOS-Stil ${Date.now().toString().slice(-6)}`;
       await forderungAnlegen(page, { mitglied: ZAHLERIN, art: "misc", betrag: "7,20", beschreibung });
 
-      await page.goto("/admin/kasse/einzug");
+      await page.goto("/admin/finanzen/einzuege/neu");
       await hell(page);
       for (const box of await page.getByRole("checkbox").all()) {
         if (await box.isChecked()) await box.uncheck();
@@ -339,7 +344,7 @@ test.describe("Verwaltung im iOS-Stil (TCM-44)", () => {
       await expect(rueckfrage).toBeVisible();
       for (const knopf of await rueckfrage.getByRole("button").all()) await kleinerKnopf(knopf);
       await rueckfrage.getByRole("button", { name: "Ja, ankündigen" }).click();
-      await page.waitForURL(/\/admin\/kasse\/lastschriften\/[0-9a-f-]{36}$/, { timeout: 20_000 });
+      await page.waitForURL(/\/admin\/finanzen\/einzuege\/[0-9a-f-]{36}$/, { timeout: 20_000 });
       await hell(page);
 
       const marke = page.locator(".lauf-titel .statusmarke");
@@ -378,12 +383,13 @@ test.describe("Verwaltung im iOS-Stil (TCM-44)", () => {
       await expect(liste).toHaveCSS("background-color", await token(page, "--surf"));
     });
 
-    test("Filter-Kapseln heben sich mit dem Rand vom Grund ab (Mitglieder und Kasse)", async ({ page }) => {
+    test("Filter-Kapseln heben sich mit dem Rand vom Grund ab (Mitglieder und Finanzen)", async ({ page }) => {
       await anmelden(page, NUTZER.admin);
       await page.goto("/admin/mitglieder");
       await kapselMitRand(page, page.getByRole("navigation", { name: "Filter" }).getByRole("link", { name: "Jugend" }));
-      await page.goto("/admin/kasse?abschnitt=forderungen");
+      await page.goto("/admin/finanzen?abschnitt=forderungen");
       await kapselMitRand(page, page.getByRole("navigation", { name: "Art" }).getByRole("link", { name: "Getränke" }));
+      await page.goto("/admin/finanzen");
       await istGruppe(page.locator(".kasse-kennzahlen .kennzahl").first());
     });
   });
@@ -578,14 +584,14 @@ test.describe("Verwaltung im iOS-Stil, Teil 3 (TCM-44)", () => {
       await expect(page.getByRole("navigation", { name: "Plätze und Serien" })).toHaveClass(/segtoggle/);
       await einstellungsTitel(page.locator(".einstellung > .titel").first());
 
-      await page.goto("/admin/kasse?abschnitt=arten");
+      await page.goto("/admin/finanzen?abschnitt=arten");
       await istGruppe(page.getByRole("list", { name: "Beitragsarten" }));
       await page.getByRole("list", { name: "Beitragsarten" }).getByRole("button", { name: /Neue Beitragsart/ }).click();
       const blatt = page.locator("dialog.blatt[open]");
       await feldname(blatt.locator("label > span").first());
       await blatt.getByRole("button", { name: "Abbrechen" }).click();
 
-      await page.goto("/admin/kasse?abschnitt=regeln");
+      await page.goto("/admin/finanzen?abschnitt=regeln");
       await einstellungsTitel(page.locator(".einstellung > .titel").first());
     });
 

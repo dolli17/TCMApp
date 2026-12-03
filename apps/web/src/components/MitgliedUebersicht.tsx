@@ -21,7 +21,7 @@ const MANDAT_STAND: Record<string, { text: string; ton: "gruen" | "rot" | "leise
 
 /** Woher ein Link auf das Mitglied kommt (?von=…): Ziel und Text des Zurück-Links. */
 export const MITGLIED_HERKUNFT: Record<string, { href: string; text: string }> = {
-  forderungen: { href: "/admin/kasse?abschnitt=forderungen", text: "Forderungen" },
+  forderungen: { href: "/admin/finanzen?abschnitt=forderungen", text: "Forderungen" },
 };
 
 /**

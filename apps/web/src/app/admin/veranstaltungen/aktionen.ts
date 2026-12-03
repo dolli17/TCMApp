@@ -9,11 +9,11 @@ export interface AktionsErgebnis {
   meldung: string;
 }
 
-/** Jede Korrektur kann eine Forderung oder Stunden aendern: Kasse und Konto mit. */
+/** Jede Korrektur kann eine Forderung oder Stunden aendern: Finanzen und Konto mit. */
 function frisch(id?: string) {
   revalidatePath("/admin/veranstaltungen");
   if (id) revalidatePath(`/admin/veranstaltungen/${id}`);
-  revalidatePath("/admin/kasse");
+  revalidatePath("/admin/finanzen");
   revalidatePath("/admin/arbeitsdienst");
   revalidatePath("/admin");
   revalidatePath("/konto");
@@ -102,7 +102,7 @@ export async function veranstaltungAbsagen(id: string): Promise<AktionsErgebnis>
     ok: true,
     meldung: `Abgesagt. ${weg === 1 ? "Eine Forderung ist" : `${weg} Forderungen sind`} gelöscht.${
       rest > 0
-        ? ` ${rest === 1 ? "Eine steckt" : `${rest} stecken`} schon in einem Einzug – bitte in der Kasse erstatten oder erlassen.`
+        ? ` ${rest === 1 ? "Eine steckt" : `${rest} stecken`} schon in einem Einzug – bitte in den Finanzen erstatten oder erlassen.`
         : ""
     }`,
   };

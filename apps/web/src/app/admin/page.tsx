@@ -21,7 +21,7 @@ const BEREICHE = [
   { href: "/admin/mitglieder", label: "Mitglieder", symbol: "mitglieder" },
   { href: "/admin/veranstaltungen", label: "Veranstaltungen", symbol: "veranstaltung" },
   { href: "/admin/arbeitsdienst", label: "Arbeitsdienst", symbol: "dienst" },
-  { href: "/admin/kasse", label: "Kasse", symbol: "kasse" },
+  { href: "/admin/finanzen", label: "Finanzen", symbol: "kasse" },
   { href: "/admin/plaetze", label: "Plätze & Serien", symbol: "serie" },
   { href: "/admin/getraenke", label: "Getränke", symbol: "getraenk" },
   { href: "/admin/system", label: "System", symbol: "system" },
@@ -92,7 +92,7 @@ export default async function VerwaltungSeite() {
         today: heute,
       })
     : null;
-  const laufHref = lauf ? `/admin/kasse/lastschriften/${lauf.id}` : "/admin/kasse?abschnitt=lastschriften";
+  const laufHref = lauf ? `/admin/finanzen/einzuege/${lauf.id}` : "/admin/finanzen?abschnitt=einzuege";
 
   // Was in keinem Einzug steckt und noch eingezogen werden kann.
   const imEinzug = (f: (typeof forderungen)[number]) =>
@@ -127,7 +127,7 @@ export default async function VerwaltungSeite() {
     openApplications: offeneAntraege,
     notice: notice?.dueDate ? notice : null,
     batchStatus: (dran?.status as DebitBatchStatus | undefined) ?? null,
-    batchHref: dran ? `/admin/kasse/lastschriften/${dran.id}` : laufHref,
+    batchHref: dran ? `/admin/finanzen/einzuege/${dran.id}` : laufHref,
     returnedCharges: forderungen.filter((f) => f.status === "returned").length,
     openDrinkMonths: (monateRes.data ?? []).filter((m) => m.status === "open"),
     closedDrinkMonths: (monateRes.data ?? []).filter((m) => m.status === "closed"),
@@ -158,7 +158,7 @@ export default async function VerwaltungSeite() {
       label: "Offen",
       wert: forderungenRes.error ? "–" : formatCents(offenSumme),
       info: "alle Forderungen",
-      href: "/admin/kasse?abschnitt=forderungen",
+      href: "/admin/finanzen?abschnitt=forderungen",
     },
     {
       label: "Anträge",
@@ -233,7 +233,7 @@ export default async function VerwaltungSeite() {
             <Gruppenkopf
               titel={lauf ? `Einzug · ${lauf.title}` : "Einzug"}
               id="h-geldweg"
-              neben={<Link href={laufHref}>{lauf ? "Öffnen" : "Lastschriften"}</Link>}
+              neben={<Link href={laufHref}>{lauf ? "Öffnen" : "Einzüge"}</Link>}
             />
             {forderungenRes.error || laeufeRes.error ? (
               <div className="hinweis fehler">Der Stand der Einzüge konnte nicht geladen werden.</div>
@@ -258,7 +258,7 @@ export default async function VerwaltungSeite() {
             ) : (
               <div className="liste-gruppe">
                 <Listenzeile
-                  href={ohneEinzug.length > 0 ? "/admin/kasse/einzug" : "/admin/kasse?abschnitt=lastschriften"}
+                  href={ohneEinzug.length > 0 ? "/admin/finanzen/einzuege/neu" : "/admin/finanzen?abschnitt=einzuege"}
                   punkt="info"
                   titel="Gerade läuft kein Einzug"
                   kontext={

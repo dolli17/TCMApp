@@ -50,7 +50,7 @@ async function artOeffnen(page: Page): Promise<Locator> {
  * Gibt zurück, ob sie neu angelegt wurde.
  */
 async function beitragsartBereitstellen(page: Page): Promise<boolean> {
-  await page.goto("/admin/kasse?abschnitt=arten");
+  await page.goto("/admin/finanzen?abschnitt=arten");
   await expect(page.getByRole("heading", { name: "Arten und Preise" })).toBeVisible();
 
   let neu = false;
@@ -106,7 +106,7 @@ async function setzeGlaeubigerIban() {
  * Die anderen Tests ziehen Pfand ein; so kommen sie sich nicht in die Quere.
  */
 async function einzugAusSonstigem(page: Page): Promise<string> {
-  await page.goto("/admin/kasse/einzug");
+  await page.goto("/admin/finanzen/einzuege/neu");
   await expect(page.getByRole("heading", { name: "Einzug vorbereiten" })).toBeVisible();
   for (const box of await page.getByRole("checkbox").all()) {
     if (await box.isChecked()) await box.uncheck();
@@ -117,7 +117,7 @@ async function einzugAusSonstigem(page: Page): Promise<string> {
 
   await page.getByRole("button", { name: "Ankündigen und Einzug anlegen" }).click();
   await page.getByRole("dialog", { name: "Rückfrage" }).getByRole("button", { name: "Ja, ankündigen" }).click();
-  await page.waitForURL(/\/admin\/kasse\/lastschriften\/[0-9a-f-]{36}$/, { timeout: 20_000 });
+  await page.waitForURL(/\/admin\/finanzen\/einzuege\/[0-9a-f-]{36}$/, { timeout: 20_000 });
   await expect(page.locator(".lauf-titel .statusmarke")).toHaveText("Angekündigt");
   return page.url().split("/").pop()!;
 }
@@ -173,7 +173,7 @@ test.describe("Kasse: Beitragsarten und Jahresbeiträge", () => {
     await beitragZuordnen(page, adresse, BEITRAGSJAHR, /Erwachsener/);
 
     // Die Vorschau nennt das Mitglied, der Knopf fragt mit Anzahl und Summe nach.
-    await page.goto(`/admin/kasse?abschnitt=beitraege&jahr=${BEITRAGSJAHR}`);
+    await page.goto(`/admin/finanzen?abschnitt=beitraege&jahr=${BEITRAGSJAHR}`);
     await expect(page.getByRole("heading", { name: `Jahresbeiträge ${BEITRAGSJAHR}` })).toBeVisible();
     await expect(page.getByText(nachname).first()).toBeVisible();
     const karte = page.locator("section.karte", { hasText: "Forderungen erzeugen" });
@@ -203,7 +203,7 @@ test.describe("Kasse: Beitragsarten und Jahresbeiträge", () => {
     await expect(erfolg(page)).toHaveText("Die Forderung ist als bezahlt vermerkt.", { timeout: 20_000 });
     await expect(zeileIn(page, "Forderungen", nachname)).toHaveCount(0);
 
-    await page.goto("/admin/kasse?abschnitt=forderungen&art=fee&stand=settled");
+    await page.goto("/admin/finanzen?abschnitt=forderungen&art=fee&stand=settled");
     const bezahlt = zeileIn(page, "Forderungen", nachname);
     await expect(bezahlt.locator(".statusmarke")).toHaveText("bezahlt");
     // Bezahltes lässt sich nicht mehr öffnen - kein zweites Abhaken, kein Erlassen.
@@ -333,8 +333,8 @@ test.describe("Einzug: herausnehmen, löschen, abschließen", () => {
 
     // Ein leerer Einzug lässt sich löschen; seine Seite gibt es danach nicht mehr.
     await page.getByRole("button", { name: "Leeren Einzug löschen" }).click();
-    await page.waitForURL(/abschnitt=lastschriften/, { timeout: 20_000 });
-    await expect(page.locator(`a[href$="/admin/kasse/lastschriften/${id}"]`)).toHaveCount(0);
+    await page.waitForURL(/abschnitt=einzuege/, { timeout: 20_000 });
+    await expect(page.locator(`a[href$="/admin/finanzen/einzuege/${id}"]`)).toHaveCount(0);
 
     // Die Forderung ist wieder da und nicht mehr angekündigt. Aufräumen: erlassen.
     const fenster = await forderungOeffnen(page, { art: "misc", stand: "open" }, beschreibung);
@@ -385,7 +385,7 @@ test.describe("Einzug: herausnehmen, löschen, abschließen", () => {
     await expect(zeileIn(page, "Je Mitglied", ZAHLERIN).locator(".statusmarke")).toHaveText("eingezogen");
 
     // Die Forderung ist damit bezahlt.
-    await page.goto("/admin/kasse?abschnitt=forderungen&art=misc&stand=settled");
+    await page.goto("/admin/finanzen?abschnitt=forderungen&art=misc&stand=settled");
     await expect(zeileIn(page, "Forderungen", beschreibung).locator(".statusmarke")).toHaveText("bezahlt");
   });
 });
@@ -445,7 +445,7 @@ test.describe("Getränkemonat", () => {
 
     try {
       await anmelden(page, NUTZER.admin);
-      await page.goto("/admin/kasse?abschnitt=getraenkemonate");
+      await page.goto("/admin/finanzen?abschnitt=uebersicht");
       const zeile = zeileIn(page, "Getränkemonate", m.titel);
       await expect(zeile).toContainText("1 Entnahmen · 1 Mitglieder");
       await expect(zeile).toContainText(/3,00\s€/);
@@ -476,7 +476,7 @@ test.describe("Getränkemonat", () => {
       await zeile.getByRole("button", { name: /Einzug vorbereiten$/ }).click();
       await expect(blatt(page).getByRole("link", { name: "Einzug vorbereiten" })).toHaveAttribute(
         "href",
-        new RegExp(`/admin/kasse/einzug\\?gruppe=drinks.*${m.label}`),
+        new RegExp(`/admin/finanzen/einzuege/neu\\?gruppe=drinks.*${m.label}`),
       );
       const fenster = await forderungOeffnen(page, { art: "drinks", stand: "open" }, `${m.label} (1 Entnahmen)`);
       await expect(fenster).toContainText(ZAHLERIN);

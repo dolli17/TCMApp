@@ -2253,6 +2253,12 @@ dl.angaben dd { margin: 0; font-weight: 600; text-align: right; }
     font-size: 14.5px; white-space: nowrap;
   }
   .verwaltung-kopf .aktionen .knopf.haupt svg { width: 16px; height: 16px; }
+  /* Ein zweiter, leiser Knopf (Finanzen: „Forderung anlegen“, TCM-67) steht
+     kompakt unter dem gelben, statt den Titel zu quetschen. */
+  .kasse > .verwaltung-kopf .aktionen { flex-direction: column; align-items: flex-end; gap: 6px; }
+  .kasse > .verwaltung-kopf .aktionen .knopf:not(.haupt) {
+    min-height: 40px; padding: 0 12px; font-size: 14.5px; white-space: nowrap;
+  }
   .verwaltung-kopf .unterzeile { display: none; }
 }
 

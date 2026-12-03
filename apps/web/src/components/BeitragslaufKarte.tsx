@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { formatCents } from "@tcm/core";
-import { beitragslaufStarten } from "@/app/admin/kasse/aktionen";
+import { beitragslaufStarten } from "@/app/admin/finanzen/aktionen";
 import { KapselFeld } from "./KapselFeld";
 
 /**

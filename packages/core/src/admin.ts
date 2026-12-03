@@ -75,7 +75,7 @@ export const DRINK_MONTH_NOTICE_DAYS = 3;
  */
 /** Der Getränkemonat in der Kasse, mit offenem Blatt für seinen nächsten Schritt. */
 export function getraenkemonatHref(p: { year: number; month: number }): string {
-  return `/admin/kasse?abschnitt=getraenkemonate&monat=${p.year}-${String(p.month).padStart(2, "0")}`;
+  return `/admin/finanzen?abschnitt=uebersicht&monat=${p.year}-${String(p.month).padStart(2, "0")}`;
 }
 
 export function adminTodos(input: AdminTodoInput): AdminTodo[] {
@@ -102,7 +102,7 @@ export function adminTodos(input: AdminTodoInput): AdminTodo[] {
       title: n === 1 ? "1 Rückläufer offen" : `${n} Rückläufer offen`,
       text: "Zurückgebuchte Lastschriften klären und den Betrag neu fordern.",
       action: "Rückläufer ansehen",
-      href: "/admin/kasse?abschnitt=forderungen&stand=returned",
+      href: "/admin/finanzen?abschnitt=forderungen&stand=returned",
       urgent: true,
     });
   }
@@ -155,7 +155,7 @@ export function adminTodos(input: AdminTodoInput): AdminTodo[] {
       title: `${count === 1 ? "1 angekündigte Forderung" : `${count} angekündigte Forderungen`} ohne Einzug`,
       text: `${groups.join(", ")}: ${formatCents(totalCents)}, angekündigt zum ${isoDateLabel(dueDate)}, aber in keinem Einzug – abgebucht wird so nichts. Ein neuer Einzug kündigt sie mit seinem Abbuchungstag erneut an.`,
       action: "Einzug vorbereiten",
-      href: "/admin/kasse/einzug",
+      href: "/admin/finanzen/einzuege/neu",
       urgent: true,
     });
   }
@@ -168,7 +168,7 @@ export function adminTodos(input: AdminTodoInput): AdminTodo[] {
       title: `Getränkemonat ${MONATE[monat - 1]}`,
       text: `Endet am ${String(letzter).padStart(2, "0")}.${String(monat).padStart(2, "0")}. Danach wird die Abrechnung erzeugt.`,
       action: "Zur Getränkeabrechnung",
-      href: "/admin/kasse?abschnitt=getraenkemonate",
+      href: "/admin/finanzen?abschnitt=uebersicht",
       urgent: false,
     });
   }
