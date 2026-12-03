@@ -1557,7 +1557,7 @@ test.describe("Verwaltung", () => {
     await kasten.getByRole("button", { name: "Rückläufer erfassen" }).click();
     const wahl = page.locator("dialog.fenster");
     await expect(wahl.getByRole("button", { name: "Als zurückgebucht vermerken" })).toBeDisabled();
-    await expect(wahl.getByLabel("Lastschrift", { exact: true })).toContainText(ZAHLERIN);
+    await expect(wahl.getByRole("combobox", { name: /^Lastschrift/ })).toContainText(ZAHLERIN);
     await wahl.getByRole("button", { name: "Abbrechen" }).click();
     await expect(wahl).toHaveCount(0);
 
