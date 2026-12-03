@@ -41,6 +41,15 @@ test.describe("Onboarding", () => {
     await page.goto("/onboarding");
     await schritt(page, "Deine Daten");
     await expect(page.getByLabel("Vorname")).toHaveValue("Nora");
+    // iOS-Stil (TCM-56): "Schritt n von m" als Titel der Leiste, ein Stück
+    // Fortschritt je Schritt, Inhalte in Gruppen, kein Kicker, Titel in der Systemschrift.
+    await expect(page.locator(".onboarding-leiste-titel")).toHaveText("Schritt 1 von 4");
+    await expect(page.locator(".onboarding-schritte li")).toHaveCount(4);
+    await expect(page.locator(".auth .kicker")).toHaveCount(0);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveCSS("font-family", /^system-ui/);
+    await expect(page.locator(".auth .formraster").getByLabel("Vorname")).toBeVisible();
+    // Im ersten Schritt gibt es kein "Zurück".
+    await expect(page.getByRole("link", { name: "Zurück", exact: true })).toHaveCount(0);
     await page.getByRole("button", { name: "Daten bestätigen" }).click();
 
     // Schritt: Rechtliches - erst mit allen drei Häkchen.
@@ -54,6 +63,9 @@ test.describe("Onboarding", () => {
 
     // Schritt: Notfallkontakt - bei Erwachsenen freiwillig.
     await schritt(page, "Notfallkontakt");
+    // "Zurück" und "Überspringen" als Textknöpfe ohne Fläche.
+    await expect(page.getByRole("link", { name: "Zurück", exact: true })).toHaveAttribute("href", "/onboarding?schritt=rechtliches");
+    await expect(page.getByRole("button", { name: "Überspringen" })).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
     await page.getByRole("button", { name: "Überspringen" }).click();
 
     // Schritt: Mandat
@@ -76,7 +88,8 @@ test.describe("Onboarding", () => {
 
     // Freigeschaltet: jetzt die freiwilligen Schritte, alle überspringbar.
     await schritt(page, "Einwilligungen");
-    await expect(page.getByText(/Optional · Schritt 1 von 3/)).toBeVisible();
+    await expect(page.getByText("Schritt 1 von 3", { exact: true })).toBeVisible();
+    await expect(page.getByText("Freiwillig – du kannst jeden Schritt überspringen.")).toBeVisible();
     // Nichts vorausgewählt.
     for (const box of await page.locator(".schalter input[type=checkbox]").all()) {
       await expect(box).not.toBeChecked();

@@ -26,7 +26,7 @@ export const metadata = {
 export default async function DatenschutzSeite() {
   const dokument = await ladeRechtstext("datenschutz");
   return (
-    <AnmeldeBuehne titel="Datenschutz." unterzeile="Was die Vereins-App über dich speichert – und was nicht." breit klasse="rechtstext">
+    <AnmeldeBuehne titel="Datenschutz." unterzeile="Was die Vereins-App über dich speichert – und was nicht." breit klasse="rechtstext" rechtliches={false}>
       <p className="unterzeile">
         {dokument ? `${fassung(dokument)}. ` : "Stand: [[Datum]]. "}Diese Erklärung gilt für die Web-App und die iOS-/Android-App des
         TC Muckensturm.

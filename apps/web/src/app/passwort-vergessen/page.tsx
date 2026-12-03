@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { authStoerungText } from "@tcm/core";
 import { AnmeldeBuehne } from "@/components/AnmeldeBuehne";
+import { AnmeldeFeld, AnmeldeHinweis } from "@/components/AnmeldeFeld";
 import { createClient } from "@/lib/supabase/client";
 
 /**
@@ -47,45 +48,45 @@ export default function PasswortVergessenSeite() {
 
   return (
     <AnmeldeBuehne titel="Passwort vergessen" unterzeile="Wir schicken dir einen Link, mit dem du ein neues festlegen kannst.">
-        {abgeschickt ? (
-          <>
-            <div className="hinweis erfolg" role="status">
+      {abgeschickt ? (
+        <>
+          <div className="anmelde-gruppe">
+            <AnmeldeHinweis ok>
               Wenn zu dieser Adresse ein Zugang besteht, ist der Link unterwegs. Schau auch im
               Spam-Ordner nach.
-            </div>
-            <Link className="knopf block leise" href="/login">
+            </AnmeldeHinweis>
+          </div>
+          <div className="anmelde-knoepfe">
+            <Link className="leiser-verweis" href="/login">
               Zurück zur Anmeldung
             </Link>
-          </>
-        ) : (
-          <form onSubmit={anfordern}>
-            <label>
-              <span>E-Mail</span>
-              <input
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                autoComplete="username"
-                required
-              />
-            </label>
+          </div>
+        </>
+      ) : (
+        <form onSubmit={anfordern}>
+          <div className="anmelde-gruppe">
+            <AnmeldeFeld
+              beschriftung="E-Mail"
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              autoComplete="username"
+              required
+            />
+            {fehler && <AnmeldeHinweis>{fehler}</AnmeldeHinweis>}
+          </div>
+          <p className="anmelde-fuss">
+            Jedes Mitglied hat einen Zugang mit seiner E-Mail-Adresse, auch Kinder. Kam keine Einladung an oder kennst du die hinterlegte Adresse nicht? Dann frag den Vorstand.
+          </p>
 
-            {fehler && <div className="hinweis fehler" role="alert">{fehler}</div>}
-
-            <button className="knopf block" disabled={laeuft}>
+          <div className="anmelde-knoepfe">
+            <button className="knopf haupt gross block" disabled={laeuft}>
               {laeuft ? "Wird verschickt…" : "Link anfordern"}
             </button>
-
-            {/* Entwurf "Passwort vergessen": der Rückweg als Textlink unter dem Knopf */}
-            <p className="antrag-hinweis">
-              <Link href="/login">Zurück zur Anmeldung</Link>
-            </p>
-
-            <p className="beschreibung" style={{ marginTop: 12 }}>
-              Jedes Mitglied hat einen Zugang mit seiner E-Mail-Adresse, auch Kinder. Kam keine Einladung an oder kennst du die hinterlegte Adresse nicht? Dann frag den Vorstand.
-            </p>
-          </form>
-        )}
+            <Link className="leiser-verweis" href="/login">Zurück zur Anmeldung</Link>
+          </div>
+        </form>
+      )}
     </AnmeldeBuehne>
   );
 }

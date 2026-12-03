@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { AnmeldeBuehne } from "@/components/AnmeldeBuehne";
+import { AnmeldeHinweis } from "@/components/AnmeldeFeld";
 
 export const metadata = {
   title: "E-Mail bestätigen – TC Muckensturm",
@@ -13,10 +14,12 @@ export const metadata = {
 export default function DankeSeite() {
   return (
     <AnmeldeBuehne titel="Fast geschafft." unterzeile="Bitte bestätige deine E-Mail-Adresse." breit>
-        <div className="hinweis erfolg" role="status">
+        <div className="anmelde-gruppe">
+            <AnmeldeHinweis ok>
           Wir haben dir eine E-Mail mit einem Link geschickt. Erst wenn du ihn öffnest und
           bestätigst, geht dein Antrag an den Vorstand.
-        </div>
+        </AnmeldeHinweis>
+          </div>
 
         <p className="beschreibung">
           Keine Mail da? Schau auch im Spam-Ordner nach. Der Link gilt 24 Stunden – danach

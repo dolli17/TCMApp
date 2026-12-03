@@ -80,7 +80,7 @@ export async function RechtstextSeite({ code, unterzeile }: { code: RechtstextCo
   if (!d) notFound();
 
   return (
-    <AnmeldeBuehne titel={`${d.title}.`} unterzeile={unterzeile} breit klasse="rechtstext">
+    <AnmeldeBuehne titel={`${d.title}.`} unterzeile={unterzeile} breit klasse="rechtstext" rechtliches={false}>
       <p className="unterzeile">{fassung(d)}</p>
       <MarkdownText md={d.body_md} ohneTitel />
       <p className="beschreibung" style={{ marginTop: 24 }}>

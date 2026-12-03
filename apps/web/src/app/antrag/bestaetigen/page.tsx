@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { AnmeldeBuehne } from "@/components/AnmeldeBuehne";
+import { AnmeldeHinweis } from "@/components/AnmeldeFeld";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { antragBestaetigen } from "../aktionen";
 
@@ -34,8 +35,10 @@ export default async function BestaetigenSeite({
   if (stand === "already_confirmed") {
     return (
       <AnmeldeBuehne titel="Bestätigt." unterzeile="Dein Antrag ist beim Vorstand angekommen." breit>
-          <div className="hinweis erfolg" role="status">
+          <div className="anmelde-gruppe">
+            <AnmeldeHinweis ok>
             Danke! Deine E-Mail-Adresse ist bestätigt.
+          </AnmeldeHinweis>
           </div>
 
           <p className="beschreibung">
@@ -60,12 +63,14 @@ export default async function BestaetigenSeite({
             </p>
 
             {(fehler || stand === "fehler") && (
-              <div className="hinweis fehler" role="alert">
+              <div className="anmelde-gruppe">
+            <AnmeldeHinweis>
                 Das hat gerade nicht geklappt. Bitte versuch es noch einmal.
-              </div>
+              </AnmeldeHinweis>
+          </div>
             )}
 
-            <button className="knopf block">Antrag bestätigen</button>
+            <button className="knopf haupt gross block">Antrag bestätigen</button>
           </form>
       </AnmeldeBuehne>
     );
@@ -73,15 +78,17 @@ export default async function BestaetigenSeite({
 
   return (
     <AnmeldeBuehne titel="Link abgelaufen." unterzeile="Dieser Bestätigungslink gilt nicht mehr." breit>
-        <div className="hinweis fehler" role="alert">
+        <div className="anmelde-gruppe">
+            <AnmeldeHinweis>
           Ein Bestätigungslink gilt 24 Stunden, und immer nur der neueste aus deinem Postfach.
-        </div>
+        </AnmeldeHinweis>
+          </div>
 
         <p className="beschreibung">
           Stell den Antrag einfach noch einmal. Du bekommst dann einen frischen Link.
         </p>
 
-        <Link className="knopf block" href="/antrag">
+        <Link className="knopf haupt gross block" href="/antrag">
           Antrag neu stellen
         </Link>
     </AnmeldeBuehne>

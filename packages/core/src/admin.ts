@@ -42,8 +42,13 @@ export interface AdminTodoInput {
   batchHref: string;
   /** Zurueckgebuchte Forderungen, die noch offen sind */
   returnedCharges: number;
-  /** Getraenkemonate, die noch nicht abgeschlossen sind */
+  /** Getraenkemonate, die noch offen sind (auch der laufende) */
   openDrinkMonths: { year: number; month: number }[];
+  /**
+   * Getraenkemonate, die geschlossen, aber noch nicht abgerechnet sind
+   * (Altfall aus der Zeit der zwei Schritte, TCM-66)
+   */
+  closedDrinkMonths?: { year: number; month: number }[];
 }
 
 export interface AdminTodo {
@@ -102,15 +107,20 @@ export function adminTodos(input: AdminTodoInput): AdminTodo[] {
     });
   }
 
-  const vorbei = input.openDrinkMonths
-    .filter((p) => p.year * 12 + p.month < jahr * 12 + monat)
-    .sort((a, b) => a.year * 12 + a.month - (b.year * 12 + b.month));
+  // Ein vergangener Monat wird in einem Schritt geschlossen und abgerechnet
+  // (TCM-66). Ein schon geschlossener Monat gehoert genauso auf die Liste;
+  // frueher fiel er heraus, weil hier nur offene Monate ankamen.
+  const vorbei = [
+    ...input.openDrinkMonths.filter((p) => p.year * 12 + p.month < jahr * 12 + monat),
+    ...(input.closedDrinkMonths ?? []),
+  ].sort((a, b) => a.year * 12 + a.month - (b.year * 12 + b.month));
   for (const p of vorbei) {
+    const name = MONATE[p.month - 1];
     liste.push({
       key: `getraenke-${p.year}-${p.month}`,
-      title: `Getränkemonat ${MONATE[p.month - 1]} abschließen`,
-      text: "Der Monat ist vorbei. Abschließen, damit die Abrechnung in den Einzug kann.",
-      action: "Zur Getränkeabrechnung",
+      title: `Getränkemonat ${name} abrechnen`,
+      text: "Der Monat ist vorbei. Abrechnen macht daraus die Forderungen, damit sie in den Einzug können.",
+      action: `${name} abrechnen`,
       href: getraenkemonatHref(p),
       urgent: true,
     });

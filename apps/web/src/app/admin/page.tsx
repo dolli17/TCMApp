@@ -66,7 +66,7 @@ export default async function VerwaltungSeite() {
       .select("kind, period_label, event_id, amount_cents, status, due_date, debit_items(result), events(title)")
       .in("status", ["open", "notified", "returned"]),
     supabase.rpc("debit_batch_overview", { p_limit: 6 }),
-    supabase.from("billing_periods").select("year, month").eq("status", "open"),
+    supabase.from("billing_periods").select("year, month, status").in("status", ["open", "closed"]),
   ]);
 
   // --- Kennzahlen ----------------------------------------------------------
@@ -129,7 +129,8 @@ export default async function VerwaltungSeite() {
     batchStatus: (dran?.status as DebitBatchStatus | undefined) ?? null,
     batchHref: dran ? `/admin/finanzen/einzuege/${dran.id}` : laufHref,
     returnedCharges: forderungen.filter((f) => f.status === "returned").length,
-    openDrinkMonths: monateRes.data ?? [],
+    openDrinkMonths: (monateRes.data ?? []).filter((m) => m.status === "open"),
+    closedDrinkMonths: (monateRes.data ?? []).filter((m) => m.status === "closed"),
   });
   const aufgabenFehler = antraegeRes.error ?? forderungenRes.error ?? monateRes.error;
 

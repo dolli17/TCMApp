@@ -82,7 +82,7 @@ describe("adminTodos", () => {
       openDrinkMonths: [{ year: 2026, month: 9 }, { year: 2026, month: 8 }],
     });
     expect(t.map((x) => x.title)).toEqual([
-      "Getränkemonat August abschließen", "144 angekündigte Forderungen ohne Einzug", "Getränkemonat September",
+      "Getränkemonat August abrechnen", "144 angekündigte Forderungen ohne Einzug", "Getränkemonat September",
     ]);
   });
 
@@ -90,7 +90,26 @@ describe("adminTodos", () => {
     expect(adminTodos({ ...leer, today: "2027-02-27", openDrinkMonths: [{ year: 2027, month: 2 }] })[0]!.text)
       .toContain("28.02.");
     expect(adminTodos({ ...leer, today: "2027-01-05", openDrinkMonths: [{ year: 2026, month: 12 }] })[0]!.title)
-      .toBe("Getränkemonat Dezember abschließen");
+      .toBe("Getränkemonat Dezember abrechnen");
+  });
+
+  it("ein vergangener Monat heißt „<Monat> abrechnen“, ein Schritt statt schließen und abrechnen", () => {
+    const [t] = adminTodos({ ...leer, today: "2026-10-05", openDrinkMonths: [{ year: 2026, month: 9 }] });
+    expect(t).toMatchObject({
+      key: "getraenke-2026-9", title: "Getränkemonat September abrechnen", action: "September abrechnen", urgent: true,
+      href: "/admin/finanzen?abschnitt=uebersicht&monat=2026-09",
+    });
+    expect(t!.text).not.toContain("schließen");
+  });
+
+  it("ein geschlossener, nicht abgerechneter Monat steht auch auf der Liste (TCM-66)", () => {
+    const t = adminTodos({
+      ...leer, today: "2026-10-05",
+      openDrinkMonths: [{ year: 2026, month: 10 }, { year: 2026, month: 9 }],
+      closedDrinkMonths: [{ year: 2026, month: 8 }],
+    });
+    expect(t.map((x) => x.title)).toEqual(["Getränkemonat August abrechnen", "Getränkemonat September abrechnen"]);
+    expect(t[0]).toMatchObject({ action: "August abrechnen", urgent: true, href: "/admin/finanzen?abschnitt=uebersicht&monat=2026-08" });
   });
 });
 

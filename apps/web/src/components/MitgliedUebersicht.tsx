@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { EINLADUNGS_STATUS_TEXT, formatCents, rollenMarken } from "@tcm/core";
+import { berlinDay, CHARGE_KIND_LABEL, EINLADUNGS_STATUS_TEXT, formatCents, isoDateLabel, rollenMarken } from "@tcm/core";
 import { ladeEinladungsstatus } from "@/lib/einladungen";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { Gruppenkopf, Listenzeile } from "@/components/Listenzeile";
@@ -10,15 +10,30 @@ export type MitgliedTeil =
   | "merkmale" | "zugang" | "protokoll" | "austritt";
 
 const OFFEN = ["open", "notified", "returned"] as const;
+/** Erledigt aus Sicht des Mitglieds: bezahlt oder schon im Einzug. */
+const BISHER = ["settled", "submitted"] as const;
+
+const MANDAT_STAND: Record<string, { text: string; ton: "gruen" | "rot" | "leise" }> = {
+  active: { text: "gültig", ton: "gruen" },
+  revoked: { text: "widerrufen", ton: "rot" },
+  expired: { text: "abgelaufen", ton: "rot" },
+};
+
+/** Woher ein Link auf das Mitglied kommt (?von=…): Ziel und Text des Zurück-Links. */
+export const MITGLIED_HERKUNFT: Record<string, { href: string; text: string }> = {
+  forderungen: { href: "/admin/finanzen?abschnitt=forderungen", text: "Forderungen" },
+};
 
 /**
  * Ein Mitglied, aufgebaut wie das eigene Konto
  * (docs/design/clubhaus/verwaltung, Regel 6, Entwürfe VwMitglied und
  * VwDeskMitglieder).
  *
- * Kopf mit Avatar, Name, Nummer und Marken, drei Schnellaktionen, darunter
- * gruppierte Abschnitte. Jede Zeile führt auf eine Unterseite (?teil=…), dort
- * stehen die Formulare wie bisher. Am Ende Protokoll, Zugang und Austritt.
+ * Kopf mit Avatar, Name, Nummer und Marken, zwei Schnellaktionen, darunter
+ * vier Abschnitte (TCM-68): Person, Mitgliedschaft, Geld, Zugang & Verlauf.
+ * Jede Zeile führt auf eine Unterseite (?teil=…), dort stehen die Formulare
+ * wie bisher. Jeder Abschnitt hat einen Anker (#person, #mitgliedschaft,
+ * #geld, #zugang), damit ein Link von außen ihn direkt öffnen kann.
  *
  * `kompakt` ist die rechte Spalte am Desktop (Liste + Detail).
  */
@@ -26,54 +41,87 @@ export async function MitgliedUebersicht({ id, kompakt = false }: { id: string; 
   const supabase = await createServerSupabase();
   const jahr = Number(new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Berlin", year: "numeric" }).format(new Date()));
 
-  const [mitgliedRes, mitgliedschaftRes, beitraegeRes, forderungenRes, finanzenRes, merkmaleRes, dienstRes, letzterRes] =
-    await Promise.all([
-      supabase
-        .from("members")
-        .select("id, first_name, last_name, email, phone, mobile, status, auth_user_id, login_disabled_at, onboarding_completed_at, emergency_contact_name, is_trainer, is_team_captain, teams(name), member_roles!member_roles_member_id_fkey(role)")
-        .eq("id", id)
-        .maybeSingle(),
-      supabase
-        .from("memberships")
-        .select("number, started_on, ended_on")
-        .eq("member_id", id)
-        .order("started_on", { ascending: false })
-        .limit(1)
-        .maybeSingle(),
-      supabase.from("member_fees").select("fee_types(name)").eq("member_id", id).eq("year", jahr),
-      supabase
-        .from("charges")
-        .select("amount_cents, status")
-        .eq("member_id", id)
-        .in("status", OFFEN),
-      supabase.rpc("member_finances", { p_member_id: id }),
-      supabase.rpc("member_attributes", { p_member_id: id }),
-      supabase.rpc("work_duty_overview", { p_year: jahr }),
-      supabase
-        .from("work_duty_entries")
-        .select("worked_on")
-        .eq("member_id", id)
-        .order("worked_on", { ascending: false })
-        .limit(1)
-        .maybeSingle(),
-    ]);
+  const [
+    mitgliedRes,
+    mitgliedschaftRes,
+    beitraegeRes,
+    offenRes,
+    bisherRes,
+    finanzenRes,
+    merkmaleRes,
+    dienstRes,
+    letzterRes,
+    zugangRes,
+    verlaufRes,
+  ] = await Promise.all([
+    supabase
+      .from("members")
+      .select("id, first_name, last_name, birthday, email, phone, mobile, street, postcode, city, status, auth_user_id, login_disabled_at, onboarding_completed_at, emergency_contact_name, is_trainer, is_team_captain, teams(name), member_roles!member_roles_member_id_fkey(role)")
+      .eq("id", id)
+      .maybeSingle(),
+    supabase
+      .from("memberships")
+      .select("number, started_on, ended_on")
+      .eq("member_id", id)
+      .order("started_on", { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+    supabase.from("member_fees").select("fee_types(name)").eq("member_id", id).eq("year", jahr),
+    supabase
+      .from("charges")
+      .select("id, description, kind, amount_cents, due_date, created_at")
+      .eq("member_id", id)
+      .in("status", OFFEN)
+      .order("due_date", { ascending: true, nullsFirst: false })
+      .order("created_at", { ascending: true }),
+    // Die letzten erledigten Forderungen, mit dem Einzug, in dem sie waren.
+    supabase
+      .from("charges")
+      .select("id, description, kind, amount_cents, status, due_date, created_at, debit_items(created_at, debit_batches(id, title))")
+      .eq("member_id", id)
+      .in("status", BISHER)
+      .order("created_at", { ascending: false })
+      .limit(5),
+    supabase.rpc("member_finances", { p_member_id: id }),
+    supabase.rpc("member_attributes", { p_member_id: id }),
+    supabase.rpc("work_duty_overview", { p_year: jahr }),
+    supabase
+      .from("work_duty_entries")
+      .select("worked_on")
+      .eq("member_id", id)
+      .order("worked_on", { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+    supabase.rpc("member_login_state", { p_member_id: id }),
+    supabase.from("change_log").select("id", { count: "exact", head: true }).eq("member_id", id),
+  ]);
 
   const m = mitgliedRes.data;
   if (!m) return <div className="hinweis fehler">Dieses Mitglied gibt es nicht.</div>;
 
   const s = mitgliedschaftRes.data;
   const arten = (beitraegeRes.data ?? []).map((b) => b.fee_types?.name).filter(Boolean) as string[];
-  const offen = forderungenRes.data ?? [];
+  const offen = offenRes.data ?? [];
   const offenSumme = offen.reduce((x, f) => x + f.amount_cents, 0);
+  const bisher = bisherRes.data ?? [];
   const finanzen = finanzenRes.data ?? [];
   const konto = finanzen.find((f) => f.konto_aktiv) ?? null;
   // Jedes Mitglied zahlt selbst, auch ein Kind: das Mandat liegt am Mitglied.
-  const mandatDa = finanzen.some((f) => f.mandat_status === "active");
+  // Gezeigt wird das gültige Mandat, sonst das zuletzt unterschriebene.
+  const mandat =
+    finanzen.find((f) => f.mandat_status === "active" && f.mandate_id) ??
+    finanzen
+      .filter((f) => f.mandate_id)
+      .sort((a, b) => (b.signed_on ?? "").localeCompare(a.signed_on ?? ""))[0] ??
+    null;
+  const mandatStand = mandat ? (MANDAT_STAND[mandat.mandat_status] ?? { text: mandat.mandat_status, ton: "leise" as const }) : null;
   const merkmale = merkmaleRes.data ?? [];
   const einwilligungen = merkmale.filter((x) => x.value_kind === "boolean");
   const erteilt = einwilligungen.filter((x) => x.set_at && x.option_value !== "false").length;
   const sonstigeMerkmale = merkmale.filter((x) => x.value_kind !== "boolean" && x.set_at).length;
   const dienst = (dienstRes.data ?? []).find((d) => d.member_id === id) ?? null;
+  const zugang = zugangRes.data?.[0] ?? null;
+  const verlauf = verlaufRes.count ?? 0;
   // Jedes Mitglied hat einen Login. Ohne sind nur Archivierte (anonymisiert).
   const hatLogin = Boolean(m.auth_user_id);
   const gesperrt = hatLogin && Boolean(m.login_disabled_at);
@@ -85,11 +133,20 @@ export async function MitgliedUebersicht({ id, kompakt = false }: { id: string; 
   const kurz = (m.first_name[0] ?? "") + (m.last_name[0] ?? "");
   const teil = (t: MitgliedTeil) => `/admin/mitglieder/${id}?teil=${t}`;
   const datum = (iso: string) => new Intl.DateTimeFormat("de-DE").format(new Date(iso));
+  const anschrift = [m.street?.trim(), [m.postcode?.trim(), m.city?.trim()].filter(Boolean).join(" ")]
+    .filter(Boolean)
+    .join(", ");
 
   const schnell = [
     { name: "Anrufen", href: telefon ? `tel:${telefon.replace(/\s/g, "")}` : null, fehlt: "Keine Nummer", d: TELEFON },
     { name: kompakt ? "E-Mail schreiben" : "E-Mail", href: m.email ? `mailto:${m.email}` : null, fehlt: "Keine E-Mail", d: POST },
   ];
+
+  const betrag = (cents: number) => (
+    <span className="neben">
+      <span className="betrag tnum">{formatCents(cents)}</span>
+    </span>
+  );
 
   return (
     <div className={`mitglied-uebersicht${kompakt ? " kompakt" : ""}`}>
@@ -152,10 +209,37 @@ export async function MitgliedUebersicht({ id, kompakt = false }: { id: string; 
       </header>
 
       <div className="mitglied-gruppen">
-        <section className="liste-abschnitt" aria-labelledby={`h-ms-${id}`}>
+        <section className="liste-abschnitt" id="person" aria-labelledby={`h-person-${id}`}>
+          <Gruppenkopf titel="Person" id={`h-person-${id}`} />
+          <nav className="liste-gruppe" aria-label="Person">
+            <Listenzeile href={teil("stammdaten")} titel="Name" hinweis={name} />
+            <Listenzeile href={teil("stammdaten")} titel="Geburtstag" hinweis={m.birthday ? datum(m.birthday) : "—"} />
+            <Listenzeile href={teil("stammdaten")} titel="E-Mail" hinweis={m.email ?? "—"} />
+            <Listenzeile href={teil("stammdaten")} titel="Mobil" hinweis={telefon ?? "—"} />
+            <Listenzeile href={teil("stammdaten")} titel="Anschrift" hinweis={anschrift || "—"} />
+            <Listenzeile
+              href={teil("stammdaten")}
+              titel="Notfallkontakt"
+              hinweis={m.emergency_contact_name ?? "fehlt"}
+              hinweisTon={m.emergency_contact_name ? "leise" : "gold"}
+            />
+            <Listenzeile
+              href={teil("merkmale")}
+              titel="Einwilligungen"
+              hinweis={`${erteilt} von ${einwilligungen.length}`}
+            />
+          </nav>
+        </section>
+
+        <section className="liste-abschnitt" id="mitgliedschaft" aria-labelledby={`h-ms-${id}`}>
           <Gruppenkopf titel="Mitgliedschaft" id={`h-ms-${id}`} />
           <nav className="liste-gruppe" aria-label="Mitgliedschaft">
-            <Listenzeile href={teil("beitraege")} titel="Art" hinweis={arten.join(" + ") || "keine"} />
+            <Listenzeile href={teil("beitraege")} titel="Beitragsart" hinweis={arten.join(" + ") || "keine"} />
+            <Listenzeile
+              href={teil("mitgliedschaft")}
+              titel="Eintritt"
+              hinweis={s?.started_on ? datum(s.started_on) : "—"}
+            />
             <Listenzeile
               href={teil("mitgliedschaft")}
               titel="Rollen"
@@ -167,94 +251,143 @@ export async function MitgliedUebersicht({ id, kompakt = false }: { id: string; 
                 }).join(", ") || "Spieler"
               }
             />
-            <Listenzeile href={teil("mitgliedschaft")} titel="Mannschaft" hinweis={m.teams?.name ?? "keine"} />
+            <Listenzeile href={teil("mitgliedschaft")} titel="Mannschaften" hinweis={m.teams?.name ?? "keine"} />
             <Listenzeile href={teil("merkmale")} titel="Merkmale" hinweis={String(sonstigeMerkmale)} />
+            <Listenzeile
+              href="/admin/arbeitsdienst"
+              titel={`Arbeitsdienst ${jahr}`}
+              kontext={
+                dienst
+                  ? letzterRes.data
+                    ? `Letzter Eintrag ${datum(letzterRes.data.worked_on)}`
+                    : "Noch kein Eintrag"
+                  : undefined
+              }
+              hinweis={
+                dienst
+                  ? `${Number(dienst.completed_hours)} / ${Number(dienst.required_hours)} h`
+                  : "nicht vorgesehen"
+              }
+            />
+            <Listenzeile href={teil("austritt")} titel="Austritt erfassen" gefahr pfeil={false} />
           </nav>
         </section>
 
-        <section className="liste-abschnitt" aria-labelledby={`h-geld-${id}`}>
+        <section className="liste-abschnitt" id="geld" aria-labelledby={`h-geld-${id}`}>
           <Gruppenkopf
             titel="Geld"
             id={`h-geld-${id}`}
-            neben={offenSumme > 0 ? <span className="gold-ink">{formatCents(offenSumme)} offen</span> : undefined}
+            neben={
+              <span className={offenSumme > 0 ? "gold-ink" : undefined}>
+                {offenSumme > 0 ? `${formatCents(offenSumme)} offen` : "nichts offen"}
+              </span>
+            }
           />
-          <nav className="liste-gruppe" aria-label="Geld">
-            <Listenzeile
-              href={teil("forderungen")}
-              titel="Forderungen"
-              hinweis={offen.length > 0 ? `${offen.length} offen` : "keine offen"}
-              hinweisTon={offen.length > 0 ? "gold" : "leise"}
-            />
+
+          <h3 className="unterkopf">Bank und Mandat</h3>
+          <nav className="liste-gruppe" aria-label="Bank und Mandat">
+            <Listenzeile href={teil("bank")} titel="Kontoinhaber" hinweis={konto?.holder ?? "kein Konto"} />
+            <Listenzeile href={teil("bank")} titel="IBAN" hinweis={konto ? `•• ${konto.iban_last4}` : "—"} />
             <Listenzeile
               href={teil("bank")}
-              titel="SEPA-Mandat"
-              hinweis={mandatDa ? "liegt vor" : "fehlt"}
-              hinweisTon={mandatDa ? "gruen" : "rot"}
+              titel="Mandat"
+              kontext={
+                mandat
+                  ? [mandat.reference, mandat.signed_on ? `vom ${datum(mandat.signed_on)}` : null].filter(Boolean).join(" · ")
+                  : undefined
+              }
+              hinweis={mandatStand?.text ?? "fehlt"}
+              hinweisTon={mandatStand?.ton ?? "rot"}
             />
-            <Listenzeile href={teil("bank")} titel="Konto" hinweis={konto ? `•• ${konto.iban_last4}` : "keins"} />
+          </nav>
+
+          <h3 className="unterkopf">Offen</h3>
+          <nav className="liste-gruppe" aria-label="Offene Forderungen">
+            {offen.length === 0 ? (
+              <Listenzeile href={teil("forderungen")} titel="Keine offene Forderung" />
+            ) : (
+              offen.slice(0, 5).map((f) => (
+                <Listenzeile
+                  key={f.id}
+                  href={teil("forderungen")}
+                  titel={f.description}
+                  kontext={[
+                    isoDateLabel(f.due_date ?? berlinDay(new Date(f.created_at))),
+                    CHARGE_KIND_LABEL[f.kind] ?? f.kind,
+                  ].join(" · ")}
+                  neben={betrag(f.amount_cents)}
+                />
+              ))
+            )}
+            {offen.length > 5 && (
+              <Listenzeile href={teil("forderungen")} titel={`Alle ${offen.length} offenen ansehen`} />
+            )}
+          </nav>
+
+          <h3 className="unterkopf">Bisher</h3>
+          <nav className="liste-gruppe" aria-label="Bisherige Forderungen">
+            {bisher.length === 0 ? (
+              <Listenzeile href={teil("forderungen")} titel="Noch nichts bezahlt" />
+            ) : (
+              bisher.map((f) => {
+                // Eine zurückgebuchte Forderung kann in mehreren Einzügen
+                // gewesen sein: es zählt der letzte.
+                const einzug = [...(f.debit_items ?? [])]
+                  .sort((a, b) => a.created_at.localeCompare(b.created_at))
+                  .at(-1)?.debit_batches;
+                return (
+                  <Listenzeile
+                    key={f.id}
+                    href={teil("forderungen")}
+                    titel={f.description}
+                    kontext={[
+                      CHARGE_KIND_LABEL[f.kind] ?? f.kind,
+                      einzug ? `Einzug ${einzug.title}` : f.status === "settled" ? "bezahlt" : "im Einzug",
+                    ].join(" · ")}
+                    neben={betrag(f.amount_cents)}
+                  />
+                );
+              })
+            )}
+          </nav>
+
+          <nav className="liste-gruppe" aria-label="Beitragsarten">
             <Listenzeile href={teil("beitraege")} titel="Beitragsarten" hinweis={String(arten.length)} />
           </nav>
         </section>
 
-        <section className="liste-abschnitt" aria-labelledby={`h-daten-${id}`}>
-          <Gruppenkopf titel="Kontakt & Daten" id={`h-daten-${id}`} />
-          <nav className="liste-gruppe" aria-label="Kontakt und Daten">
-            <Listenzeile href={teil("stammdaten")} titel="Stammdaten" />
+        <section className="liste-abschnitt" id="zugang" aria-labelledby={`h-zugang-${id}`}>
+          <Gruppenkopf titel="Zugang & Verlauf" id={`h-zugang-${id}`} />
+          <nav className="liste-gruppe" aria-label="Zugang und Verlauf">
             <Listenzeile
-              href={teil("stammdaten")}
-              titel="Notfallkontakt"
-              hinweis={m.emergency_contact_name ? "hinterlegt" : "fehlt"}
+              href={teil("zugang")}
+              titel="App-Zugang"
+              kontext={
+                hatLogin
+                  ? zugang?.last_sign_in
+                    ? `Zuletzt angemeldet ${datum(zugang.last_sign_in)}`
+                    : "Noch nie angemeldet"
+                  : undefined
+              }
+              hinweis={gesperrt ? "gesperrt" : hatLogin ? "eingerichtet" : "kein Zugang"}
+              hinweisTon={gesperrt ? "rot" : hatLogin ? "gruen" : "leise"}
             />
+            {hatLogin && (
+              <Listenzeile
+                href={teil("zugang")}
+                titel={gesperrt ? "Sperre aufheben" : "Zugang sperren"}
+                gefahr={!gesperrt}
+                pfeil={false}
+              />
+            )}
             <Listenzeile
-              href={teil("merkmale")}
-              titel="Einwilligungen"
-              hinweis={`${erteilt} von ${einwilligungen.length}`}
+              href={teil("protokoll")}
+              titel="Verlauf"
+              hinweis={verlauf === 1 ? "1 Eintrag ansehen" : `${verlauf} Einträge ansehen`}
             />
           </nav>
         </section>
-
-        <section className="liste-abschnitt" aria-labelledby={`h-dienst-${id}`}>
-          <Gruppenkopf titel={`Arbeitsdienst ${jahr}`} id={`h-dienst-${id}`} />
-          <Link href="/admin/arbeitsdienst" className="karte dienst-karte">
-            {dienst ? (
-              <>
-                <span className="zeile">
-                  <span>Geleistet</span>
-                  <b className="dpl tnum">
-                    {Number(dienst.completed_hours)} / {Number(dienst.required_hours)} h
-                  </b>
-                </span>
-                <span className="balken" aria-hidden="true">
-                  <i
-                    style={{
-                      width: `${Math.min(100, (Number(dienst.completed_hours) / Math.max(1, Number(dienst.required_hours))) * 100)}%`,
-                    }}
-                  />
-                </span>
-                <span className="zeile klein">
-                  <span>{letzterRes.data ? `Letzter Eintrag ${datum(letzterRes.data.worked_on)}` : "Noch kein Eintrag"}</span>
-                  <span className="link">Stunden eintragen</span>
-                </span>
-              </>
-            ) : (
-              <span className="zeile klein">
-                <span>Für die Beitragsart ist kein Arbeitsdienst vorgesehen.</span>
-              </span>
-            )}
-          </Link>
-        </section>
       </div>
-
-      <nav className="liste-gruppe mitglied-ende" aria-label="Weiteres">
-        <Listenzeile href={teil("protokoll")} titel="Änderungsprotokoll" pfeil={false} />
-        <Listenzeile
-          href={teil("zugang")}
-          titel={gesperrt ? "Sperre aufheben" : hatLogin ? "Zugang sperren" : "Zugang"}
-          gefahr={hatLogin && !gesperrt}
-          pfeil={false}
-        />
-        <Listenzeile href={teil("austritt")} titel="Austritt eintragen" gefahr pfeil={false} />
-      </nav>
     </div>
   );
 }

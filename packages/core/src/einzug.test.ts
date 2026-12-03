@@ -99,12 +99,32 @@ describe("kasseTodos", () => {
       "Getränke September 2026 · Bankdatei erzeugen",
       "Rückläufer · Beitrag 2026 · 3 Lastschriften zurückgebucht",
       "Jahresbeiträge 2027 · noch nicht eingezogen",
-      "Getränkemonat September abschließen",
+      "Getränke September abrechnen",
     ]);
     expect(t[0]!).toMatchObject({ urgent: true, href: "/admin/finanzen/einzuege/e1" });
     expect(t[2]!.href).toBe("/admin/finanzen/einzuege/neu?gruppe=fee%7C2027%7C");
     expect(t[3]!.href).toBe("/admin/finanzen?abschnitt=uebersicht&monat=2026-09");
     expect(t.every((x) => x.href.startsWith("/admin/finanzen"))).toBe(true);
+  });
+
+  it("Getränkemonate: offen und vorbei oder geschlossen heißt beides „<Monat> abrechnen“ (TCM-66)", () => {
+    const t = kasseTodos({
+      ...leer, today: "2026-10-05",
+      getraenkemonate: [
+        { year: 2026, month: 10, status: "open" },
+        { year: 2026, month: 9, status: "open" },
+        { year: 2026, month: 8, status: "closed" },
+      ],
+    });
+    expect(t.map((x) => [x.title, x.action])).toEqual([
+      ["Getränke August abrechnen", "August abrechnen"],
+      ["Getränke September abrechnen", "September abrechnen"],
+    ]);
+    expect(t.map((x) => x.href)).toEqual([
+      "/admin/finanzen?abschnitt=uebersicht&monat=2026-08",
+      "/admin/finanzen?abschnitt=uebersicht&monat=2026-09",
+    ]);
+    expect(t.some((x) => /schließen/.test(x.title + x.text + x.action))).toBe(false);
   });
 
   it("ein eingereichter Einzug meldet sich erst nach acht Wochen", () => {

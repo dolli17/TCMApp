@@ -4,9 +4,10 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { formatCents } from "@tcm/core";
-import { monatAbrechnen, monatSchliessen } from "@/app/admin/finanzen/aktionen";
+import { monatAbrechnen } from "@/app/admin/finanzen/aktionen";
 import { FensterKnopf } from "@/components/FensterKnopf";
 import { Gruppenkopf, Listenzeile } from "@/components/Listenzeile";
+import { Rueckfrage } from "@/components/Rueckfrage";
 
 export interface MonatZeile {
   id: string;
@@ -24,6 +25,7 @@ export interface MonatZeile {
 }
 
 const MONAT = new Intl.DateTimeFormat("de-DE", { month: "long", year: "numeric" });
+const MONATSNAME = new Intl.DateTimeFormat("de-DE", { month: "long" });
 
 const STAND: Record<MonatZeile["status"], string> = {
   open: "offen",
@@ -33,17 +35,21 @@ const STAND: Record<MonatZeile["status"], string> = {
 const STAND_TON: Record<MonatZeile["status"], string> = { open: "", closed: "gelb", charged: "gruen" };
 
 /**
- * Was bei einem Monat als Naechstes zu tun ist: erst schliessen, dann
- * abrechnen, dann einziehen. Der laufende Monat hat noch nichts zu tun.
+ * Was bei einem Monat als Naechstes zu tun ist: abrechnen, dann einziehen.
+ * Abrechnen ist ein Schritt (TCM-66): ein offener vergangener Monat wird
+ * dabei auch geschlossen, ein schon geschlossener (Altfall) nur abgerechnet.
+ * Der laufende Monat hat noch nichts zu tun.
  */
 function naechsterSchritt(m: MonatZeile, jetzt: number) {
-  if (m.status === "open") {
-    return m.year * 12 + m.month >= jetzt
-      ? null
-      : { marke: "Schließen", knopf: "Monat schließen", text: "Schließen friert die Summe ein; danach nimmt die Theke für diesen Monat nichts mehr an." };
-  }
-  if (m.status === "closed") {
-    return { marke: "Abrechnen", knopf: "Forderungen erzeugen", text: "Die Summe steht fest. Das Abrechnen macht daraus Forderungen je Mitglied." };
+  if (m.status !== "charged") {
+    if (m.status === "open" && m.year * 12 + m.month >= jetzt) return null;
+    const name = MONATSNAME.format(new Date(m.year, m.month - 1, 1));
+    return {
+      marke: "Abrechnen",
+      knopf: `${name} abrechnen`,
+      text: "Abrechnen macht aus den Entnahmen eine Forderung je Mitglied.",
+      frage: `Mit dem Abrechnen nimmt die Theke für ${name} nichts mehr an, und für jedes Mitglied entsteht eine Forderung. Abgebucht wird erst mit dem Einzug.`,
+    };
   }
   if (m.offen > 0) {
     // Angekuendigt wird mit dem Einzug, nicht hier: dort steht der Tag fest,
@@ -54,18 +60,19 @@ function naechsterSchritt(m: MonatZeile, jetzt: number) {
       knopf: "Einzug vorbereiten",
       text: `${m.offen} ${m.offen === 1 ? "Forderung ist" : "Forderungen sind"} noch nicht eingezogen.`,
       href: `/admin/finanzen/einzuege/neu?gruppe=${encodeURIComponent(gruppe)}`,
+      frage: undefined,
     };
   }
   return null;
 }
 
 /**
- * Der Getränkemonat in zwei Schritten.
+ * Der Getränkemonat in einem Schritt (TCM-66).
  *
- * Schließen und Abrechnen sind bewusst getrennt: das Schließen friert die
- * Summe ein (ab da nimmt die Theke für diesen Monat nichts mehr an), erst das
- * Abrechnen macht Forderungen daraus. Dazwischen kann der Vorstand die Zahlen
- * ansehen — was nach dem Abrechnen niemandem mehr hilft.
+ * „<Monat> abrechnen“ schließt den Monat (ab da nimmt die Theke für ihn nichts
+ * mehr an) und macht in derselben Transaktion Forderungen daraus. Vorher
+ * kommt eine Rückfrage mit Mitgliedern und Summe; früher waren das zwei
+ * Knöpfe, „Monat schließen“ und „Forderungen erzeugen“.
  */
 export function GetraenkemonatKarte({
   monate,
@@ -78,6 +85,7 @@ export function GetraenkemonatKarte({
   const router = useRouter();
   const [meldung, setMeldung] = useState<{ ok: boolean; text: string } | null>(null);
   const [laeuft, starte] = useTransition();
+  const [frage, setFrage] = useState(false);
 
   // Numerisch vergleichen statt über Date: `new Date("2026-08-01")` ist
   // UTC-Mitternacht, `new Date(2026, 7, 1)` Ortszeit-Mitternacht — der laufende
@@ -92,6 +100,7 @@ export function GetraenkemonatKarte({
   });
 
   function schliessen() {
+    setFrage(false);
     setGewaehlt(null);
     // Sonst öffnet ein Neuladen das Blatt wieder
     if (vorgewaehlt) router.replace("/admin/finanzen?abschnitt=uebersicht", { scroll: false });
@@ -101,8 +110,8 @@ export function GetraenkemonatKarte({
     <section className="liste-abschnitt" id="getraenkemonate" aria-labelledby="h-getraenkemonate">
       <Gruppenkopf titel="Getränkemonate" id="h-getraenkemonate" />
       <p className="unterzeile">
-        Erst schließen, dann abrechnen. Ein geschlossener Monat lässt sich an der Theke nicht
-        mehr verändern – nur so steht der Betrag fest, bevor er eingezogen wird.
+        Ein vergangener Monat wird abgerechnet. Danach lässt er sich an der Theke nicht mehr
+        verändern – so steht der Betrag fest, bevor er eingezogen wird.
       </p>
 
       {meldung && (
@@ -165,24 +174,38 @@ export function GetraenkemonatKarte({
             {schritt?.href && (
               <Link className="knopf haupt block" href={schritt.href}>{schritt.knopf}</Link>
             )}
-            {schritt && !schritt.href && (
-              <button
-                type="button"
-                className="knopf haupt block"
-                disabled={laeuft}
-                onClick={() =>
-                  starte(async () => {
-                    const e =
-                      gewaehlt.status === "open"
-                        ? await monatSchliessen(gewaehlt.year, gewaehlt.month)
-                        : await monatAbrechnen(gewaehlt.year, gewaehlt.month, null);
-                    setMeldung({ ok: e.ok, text: e.meldung });
-                    if (e.ok) schliessen();
-                  })
-                }
-              >
+            {schritt?.frage && (
+              <button type="button" className="knopf haupt block" disabled={laeuft} onClick={() => setFrage(true)}>
                 {schritt.knopf}
               </button>
+            )}
+            {schritt?.frage && frage && (
+              <Rueckfrage name={schritt.knopf} onAbbrechen={() => setFrage(false)}>
+                <span>
+                  {gewaehlt.mitglieder} {gewaehlt.mitglieder === 1 ? "Mitglied" : "Mitglieder"},{" "}
+                  {formatCents(gewaehlt.summe_cents)}. {schritt.frage}
+                </span>
+                <span className="knopfreihe">
+                  <button
+                    type="button"
+                    className="knopf haupt klein"
+                    disabled={laeuft}
+                    onClick={() =>
+                      starte(async () => {
+                        const e = await monatAbrechnen(gewaehlt.year, gewaehlt.month, null);
+                        setMeldung({ ok: e.ok, text: e.meldung });
+                        setFrage(false);
+                        if (e.ok) schliessen();
+                      })
+                    }
+                  >
+                    {laeuft ? "Wird abgerechnet…" : "Ja, abrechnen"}
+                  </button>
+                  <button type="button" className="knopf leise klein" disabled={laeuft} onClick={() => setFrage(false)}>
+                    Abbrechen
+                  </button>
+                </span>
+              </Rueckfrage>
             )}
           </FensterKnopf>
         );

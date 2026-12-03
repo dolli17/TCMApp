@@ -1,18 +1,19 @@
 # Begriffe in der Oberfläche
 
-Stand: 21.10.2026 (U7, U11). Web und App nennen dieselbe Sache gleich. Wer einen neuen Text schreibt, nimmt den Begriff aus der linken Spalte.
+Stand: 02.12.2026 (U7, U11, TCM-65). Web und App nennen dieselbe Sache gleich. Wer einen neuen Text schreibt, nimmt den Begriff aus der linken Spalte.
 
 ## Bereiche
 
 | Begriff | Wofür | Nicht |
 |---|---|---|
 | **Start** | Die Startseite (`/`, App-Tab `home`). Menü und Tab heißen gleich. | Home |
-| **Plätze** | Der Bereich zum Buchen (`/plan`, App-Tab `plaetze`): Menü, Tab und Seitentitel. | Belegungsplan, Platzplan |
+| **Plätze** | Der Bereich zum Buchen (`/plan`, App-Tab `plaetze`): Menü, Tab und Seitentitel. In der Verwaltung heißt auch der Bereich für Plätze, Sperrungen und Serien (`/admin/plaetze`) nur „Plätze“. | Belegungsplan, Platzplan, Plätze & Serien |
 | **Belegung** | Die Ansicht mit dem Raster aller Plätze, Segment neben „Meine & offene Spiele“. Im Text: „in der Belegung“. | Belegungsplan |
 | **Verein** | Getränke, Veranstaltungen und Arbeitsdienst (`/verein`), drei Reiter. | |
 | **Konto** | Der eigene Bereich (`/konto`): Menü, Tab, Avatar und großer Titel. Die Seite hinter der Zeile mit dem Namen (Persönlich, Einstellungen; `/konto/profil`) trägt den Namen des Mitglieds. Darunter „Meine Daten“ usw. | Mein Konto, Profil |
 | **Verwaltung** | Alles für Vorstand und Platzwart (`/admin`, App-Tab `verwaltung`): Abschnitt in der Seitenleiste, Tab am Telefon, Titel der Übersicht. | Admin, Administration, Dashboard |
-| **System** | Bereich der Verwaltung für selten geänderte Werte (`/admin/system`). | Einstellungen (das ist ein Abschnitt der Kasse) |
+| **Finanzen** | Bereich der Verwaltung für Geld (`/admin/finanzen`): Forderungen, Einzüge, Abrechnen. | Kasse, Buchhaltung |
+| **Einstellungen** | Abgesetzter Bereich der Verwaltung für alles, was man einmal einrichtet (`/admin/einstellungen`). | System |
 
 ## Rollen
 
@@ -28,7 +29,9 @@ Stand: 21.10.2026 (U7, U11). Web und App nennen dieselbe Sache gleich. Wer einen
 |---|---|---|
 | **Bankdatei** | Die Datei mit den Lastschriften, die im Onlinebanking hochgeladen wird. Knopf: „Bankdatei erzeugen“. | pain.008, Lastschriftdatei, SEPA-XML |
 | **Format der Bankdatei** | Die Einstellung `sepa.pain_version`. Die Fassungsnummer steht nur in Klammern daneben. | pain-Version |
-| **Einzug** | Ein Lauf mit Abbuchungstag, von „Angekündigt“ bis „Abgeschlossen“. | Batch, Lastschriftlauf |
+| **Forderung** | Was ein Mitglied dem Verein schuldet. Sie entsteht beim Abrechnen oder von Hand und wird mit einem Einzug bezahlt. Stände in der Oberfläche: offen, im Einzug, bezahlt, Rückläufer, erlassen. | Posten, Rechnung |
+| **Abrechnen** | Aus einer Quelle (Getränkemonat, Jahresbeiträge, Arbeitsdienst) Forderungen erzeugen. Bucht noch nichts ab. | Forderungen erzeugen, Monat schließen |
+| **Einzug** | Ein Lauf mit Abbuchungstag, von „Angekündigt“ bis „Abgeschlossen“. Auch der Reiter und die Liste in den Finanzen heißen „Einzüge“. Die einzelne Abbuchung darin bleibt eine „Lastschrift“. | Batch, Lastschriftlauf, Lastschriften (als Name eines Reiters) |
 | **bisheriges Vereinsprogramm eBuSy** | Woher Gläubiger-ID und alte Mandate stammen. | eBuSy-Backend |
 | **Beträge in Euro** | Eingaben und Anzeigen immer in Euro („15,00“). Cent gibt es nur in der Datenbank. | Angaben in Cent |
 

@@ -307,23 +307,20 @@ export function kasseTodos(input: KasseTodoInput): KasseTodo[] {
   }
 
   const reihe = (p: { year: number; month: number }) => p.year * 12 + p.month;
+  // Ein Schritt je Monat (TCM-66): „<Monat> abrechnen“ schliesst einen
+  // offenen Monat und macht die Forderungen; ein schon geschlossener wird nur
+  // noch abgerechnet. Der laufende Monat hat noch nichts zu tun.
   for (const p of [...input.getraenkemonate].sort((a, b) => reihe(a) - reihe(b))) {
+    if (p.status === "open" && reihe(p) >= jahr * 12 + monat) continue;
     const name = `${MONATE[p.month - 1]}`;
-    if (p.status === "closed") {
-      liste.push({
-        key: `getraenke-${p.year}-${p.month}`, marke: { text: "Getränke", ton: "gold" },
-        title: `Getränke ${name} abrechnen`,
-        text: "Der Monat ist geschlossen. Abrechnen macht daraus die Forderungen.",
-        action: `${name} abrechnen`, href: getraenkemonatHref(p), urgent: false,
-      });
-    } else if (reihe(p) < jahr * 12 + monat) {
-      liste.push({
-        key: `getraenke-${p.year}-${p.month}`, marke: { text: "Getränke", ton: "gold" },
-        title: `Getränkemonat ${name} abschließen`,
-        text: "Der Monat ist vorbei. Danach entstehen die Forderungen.",
-        action: `${name} schließen`, href: getraenkemonatHref(p), urgent: false,
-      });
-    }
+    liste.push({
+      key: `getraenke-${p.year}-${p.month}`, marke: { text: "Getränke", ton: "gold" },
+      title: `Getränke ${name} abrechnen`,
+      text: p.status === "closed"
+        ? "Der Monat ist geschlossen. Abrechnen macht daraus die Forderungen."
+        : "Der Monat ist vorbei. Abrechnen macht daraus die Forderungen; danach nimmt die Theke für ihn nichts mehr an.",
+      action: `${name} abrechnen`, href: getraenkemonatHref(p), urgent: false,
+    });
   }
 
   return liste;

@@ -25,7 +25,7 @@ import { Leerzustand } from "@/components/Leerzustand";
 import { Stammdatenkarte, type Feld } from "@/components/Stammdatenkarte";
 import { ZugehoerigkeitKarte } from "@/components/ZugehoerigkeitKarte";
 import { MannschaftKarte } from "@/components/MannschaftKarte";
-import { MitgliedUebersicht, type MitgliedTeil } from "@/components/MitgliedUebersicht";
+import { MITGLIED_HERKUNFT, MitgliedUebersicht, type MitgliedTeil } from "@/components/MitgliedUebersicht";
 import { stammdatenSpeichern } from "./aktionen";
 import { Fehlerzustand } from "@/components/Fehlerzustand";
 
@@ -164,10 +164,10 @@ export default async function MitgliedSeite({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ abschnitt?: string; teil?: string; jahr?: string }>;
+  searchParams: Promise<{ abschnitt?: string; teil?: string; jahr?: string; von?: string }>;
 }) {
   const { id } = await params;
-  const { abschnitt: alt, teil: gewaehlt, jahr: jahrParam } = await searchParams;
+  const { abschnitt: alt, teil: gewaehlt, jahr: jahrParam, von } = await searchParams;
   if (alt && ALT[alt]) {
     redirect(`/admin/mitglieder/${id}?teil=${ALT[alt]}${jahrParam ? `&jahr=${jahrParam}` : ""}`);
   }
@@ -175,10 +175,12 @@ export default async function MitgliedSeite({
 
   // Ohne Unterseite: das Mitglied als Übersicht, aufgebaut wie das eigene Konto.
   if (!teil) {
+    // Kommt der Link von außen (?von=forderungen), führt Zurück dorthin.
+    const herkunft = (von && MITGLIED_HERKUNFT[von]) || { href: "/admin/mitglieder", text: "Mitglieder" };
     return (
       <div className="verwaltung mitglied-detail">
         <div className="kopfleiste">
-          <Link href="/admin/mitglieder" className="zurueck">‹ Mitglieder</Link>
+          <Link href={herkunft.href} className="zurueck">‹ {herkunft.text}</Link>
           <Link href={`/admin/mitglieder/${id}?teil=stammdaten`} className="zurueck">Bearbeiten</Link>
         </div>
         <MitgliedUebersicht id={id} />

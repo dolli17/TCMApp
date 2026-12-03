@@ -181,6 +181,48 @@ test.describe("Mitgliederverwaltung", () => {
     await expect(page.locator(".mitglied-profil h1")).toBeVisible();
   });
 
+  test("die Seite des Mitglieds hat vier Abschnitte, Geld nennt die Summe offen (TCM-68)", async ({ page }) => {
+    await anmelden(page, NUTZER.admin);
+    await page.goto(`/admin/mitglieder/${MITGLIED_ID.mitglied}`);
+
+    const titel = page.locator(".mitglied-gruppen > section > .gruppenkopf h2");
+    await expect(titel).toHaveText(["Person", "Mitgliedschaft", "Geld", "Zugang & Verlauf"]);
+
+    // Neben dem Titel „Geld“ steht die Summe der offenen Forderungen.
+    const geld = page.locator("section#geld");
+    await expect(geld.locator(".gruppenkopf .neben")).toHaveText(/^(\d{1,3}(\.\d{3})*,\d{2}\s€ offen|nichts offen)$/);
+    await expect(geld.locator("h3.unterkopf")).toHaveText(["Bank und Mandat", "Offen", "Bisher"]);
+    await expect(geld.getByRole("link", { name: /Beitragsarten/ })).toBeVisible();
+
+    // Austritt steht als letzte Zeile der Mitgliedschaft, rot.
+    const letzte = page.locator('section#mitgliedschaft nav[aria-label="Mitgliedschaft"] .listenzeile').last();
+    await expect(letzte).toContainText("Austritt erfassen");
+    await expect(letzte).toHaveClass(/gefahr/);
+
+    // Verlauf führt ins Änderungsprotokoll.
+    await expect(page.locator("section#zugang").getByRole("link", { name: /Verlauf.*Eintr(ag|äge) ansehen/ })).toHaveAttribute(
+      "href",
+      new RegExp(`teil=protokoll`),
+    );
+
+    // Ohne Herkunft führt Zurück zur Liste.
+    await expect(page.locator(".kopfleiste .zurueck").first()).toHaveText("‹ Mitglieder");
+  });
+
+  test("von den Forderungen aus führt Zurück zu den Forderungen (TCM-68)", async ({ page }) => {
+    await anmelden(page, NUTZER.admin);
+    await page.goto(`/admin/mitglieder/${MITGLIED_ID.mitglied}?von=forderungen#geld`);
+    const zurueck = page.locator(".kopfleiste .zurueck").first();
+    await expect(zurueck).toHaveText("‹ Forderungen");
+    await expect(zurueck).toHaveAttribute("href", "/admin/finanzen?abschnitt=forderungen");
+    // Der Anker #geld öffnet den Abschnitt direkt.
+    await expect(page.locator("section#geld")).toBeVisible();
+
+    // Ein unbekannter Wert ändert nichts.
+    await page.goto(`/admin/mitglieder/${MITGLIED_ID.mitglied}?von=irgendwo`);
+    await expect(page.locator(".kopfleiste .zurueck").first()).toHaveText("‹ Mitglieder");
+  });
+
   test("die Suche filtert schon beim Tippen und behält den Chip", async ({ page }) => {
     await anmelden(page, NUTZER.admin);
     await page.goto("/admin/mitglieder?art=aktiv");
@@ -808,7 +850,7 @@ test.describe("Mitgliederverwaltung", () => {
     await page.goto("/passwort-vergessen");
     await page.getByLabel("E-Mail").fill(email);
     await page.getByRole("button", { name: "Link anfordern" }).click();
-    await expect(page.locator(".hinweis.erfolg")).toContainText("Wenn zu dieser Adresse");
+    await expect(page.locator(".anmelde-hinweis.erfolg")).toContainText("Wenn zu dieser Adresse");
 
     const mails = await warteAufMails(email, 2);
     const mail = mails.find((m) => m.betreff === "Neues Passwort fuer den TC Muckensturm");
@@ -826,7 +868,7 @@ test.describe("Mitgliederverwaltung", () => {
     await page.getByLabel("E-Mail").fill(email);
     await page.getByLabel("Passwort", { exact: true }).fill(alt);
     await page.getByRole("button", { name: "Anmelden" }).click();
-    await expect(page.locator(".hinweis.fehler")).toBeVisible({ timeout: 20_000 });
+    await expect(page.locator(".anmelde-hinweis.fehler")).toBeVisible({ timeout: 20_000 });
     await expect(page).toHaveURL(/\/login/);
 
     // ... das neue schon.
@@ -911,12 +953,12 @@ test.describe("Mitgliederverwaltung", () => {
     // Die Antwort verrät nicht, ob die Adresse bekannt ist.
     await page.getByLabel("E-Mail").fill("gibtesnicht@example.org");
     await page.getByRole("button", { name: "Link anfordern" }).click();
-    await expect(page.locator(".hinweis.erfolg")).toContainText("Wenn zu dieser Adresse");
+    await expect(page.locator(".anmelde-hinweis.erfolg")).toContainText("Wenn zu dieser Adresse");
 
     await page.goto("/passwort-setzen");
     await expect(page).toHaveURL(/passwort-setzen/);
     // Ohne gültiges Token aus der E-Mail sagt die Seite das auch.
-    await expect(page.locator(".hinweis.fehler")).toContainText("abgelaufen", { timeout: 15_000 });
+    await expect(page.locator(".anmelde-hinweis.fehler")).toContainText("abgelaufen", { timeout: 15_000 });
   });
 
   test("Mitgliedsantrag: absenden, per Mail bestätigen, annehmen, Mitglied entsteht", async ({ page }) => {
