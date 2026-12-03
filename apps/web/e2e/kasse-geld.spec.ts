@@ -9,7 +9,7 @@ import {
  * Die Geld-Abläufe der Verwaltung, die bisher kein Test auslöste:
  * Beitragsarten pflegen, Jahresbeiträge erzeugen, Forderung abhaken,
  * Arbeitsdienst eintragen und abrechnen, Einzug bis zum Abschluss,
- * Getränkemonat schließen und abrechnen.
+ * Getränkemonat in einem Schritt abrechnen.
  *
  * Alles hier wirkt sonst auf den ganzen Verein (ein Beitragslauf stellt jedem
  * Mitglied eine Forderung). Deshalb arbeitet jeder Test in einem Ausschnitt,
@@ -396,11 +396,11 @@ test.describe("Getränkemonat", () => {
 
   /**
    * Der Monat der Tests: sechs Monate zurück. Der Seed bucht nur die letzten
-   * 40 Tage, dort steht also sonst nichts. Schließen und Abrechnen gehen je
-   * Monat genau einmal - deshalb räumt der Test seinen Monat vorher und
+   * 40 Tage, dort steht also sonst nichts. Abrechnen geht je Monat genau
+   * einmal - deshalb räumt der Test seinen Monat vorher und
    * nachher per psql weg, sonst liefe er nur ein einziges Mal.
    */
-  function testmonat(): { jahr: number; monat: number; label: string; titel: string } {
+  function testmonat(): { jahr: number; monat: number; label: string; titel: string; name: string } {
     const heute = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Berlin" }).format(new Date());
     const d = new Date(Date.UTC(Number(heute.slice(0, 4)), Number(heute.slice(5, 7)) - 1 - 6, 15));
     const jahr = d.getUTCFullYear();
@@ -410,6 +410,7 @@ test.describe("Getränkemonat", () => {
       monat,
       label: `${jahr}-${String(monat).padStart(2, "0")}`,
       titel: new Intl.DateTimeFormat("de-DE", { month: "long", year: "numeric", timeZone: "UTC" }).format(d),
+      name: new Intl.DateTimeFormat("de-DE", { month: "long", timeZone: "UTC" }).format(d),
     };
   }
 
@@ -427,7 +428,7 @@ test.describe("Getränkemonat", () => {
     );
   }
 
-  test("Monat schließen, abrechnen, die Forderung steht in der Kasse", async ({ page }) => {
+  test("Monat in einem Schritt abrechnen, die Forderung steht in der Kasse", async ({ page }) => {
     const m = testmonat();
     wegraeumen(m);
     // Zwei Entnahmen von Kira Kasse mitten im Testmonat, zum heutigen Preis.
@@ -449,22 +450,26 @@ test.describe("Getränkemonat", () => {
       await expect(zeile).toContainText("1 Entnahmen · 1 Mitglieder");
       await expect(zeile).toContainText(/3,00\s€/);
 
-      // Schritt 1: schließen friert die Summe ein.
-      await zeile.getByRole("button", { name: /Monat schließen$/ }).click();
-      let fenster = blatt(page);
-      await expect(fenster).toContainText("Schließen friert die Summe ein");
-      await fenster.getByRole("button", { name: "Monat schließen" }).click();
-      await expect(erfolg(page)).toHaveText(
-        "Monat geschlossen. 1 Entnahmen von 1 Mitgliedern stehen jetzt fest.",
-        { timeout: 20_000 },
-      );
+      // Ein Knopf statt „Monat schließen“ und „Forderungen erzeugen“ (TCM-66).
+      await zeile.getByRole("button", { name: new RegExp(`${m.name} abrechnen$`) }).click();
+      const fenster0 = blatt(page);
+      await expect(fenster0.getByRole("button", { name: "Monat schließen" })).toHaveCount(0);
+      await expect(fenster0.getByRole("button", { name: "Forderungen erzeugen" })).toHaveCount(0);
+      await fenster0.getByRole("button", { name: `${m.name} abrechnen`, exact: true }).click();
 
-      // Schritt 2: erst jetzt bietet die Zeile das Abrechnen an.
-      await zeile.getByRole("button", { name: /Forderungen erzeugen$/ }).click();
-      fenster = blatt(page);
-      await expect(fenster).toContainText("geschlossen");
-      await fenster.getByRole("button", { name: "Forderungen erzeugen" }).click();
-      await expect(erfolg(page)).toHaveText("1 Forderung erzeugt.", { timeout: 20_000 });
+      // Erst eine Rückfrage mit Mitgliedern und Summe; Abbrechen rechnet nichts ab.
+      const rueckfrage = page.locator("dialog.rueckfrage-blatt", { hasText: "Mit dem Abrechnen" });
+      await expect(rueckfrage).toContainText("1 Mitglied, 3,00");
+      await expect(rueckfrage).toContainText(
+        `Mit dem Abrechnen nimmt die Theke für ${m.name} nichts mehr an, und für jedes Mitglied entsteht eine Forderung. Abgebucht wird erst mit dem Einzug.`,
+      );
+      await rueckfrage.getByRole("button", { name: "Abbrechen" }).click();
+      await expect(rueckfrage).toHaveCount(0);
+      await expect(zeile).not.toContainText("Forderungen");
+
+      await fenster0.getByRole("button", { name: `${m.name} abrechnen`, exact: true }).click();
+      await rueckfrage.getByRole("button", { name: "Ja, abrechnen" }).click();
+      await expect(erfolg(page)).toHaveText("Monat abgerechnet. 1 Forderung erzeugt.", { timeout: 20_000 });
       await expect(zeile).toContainText("1 Forderungen");
 
       // Die Forderung nennt Monat und Entnahmen; als Nächstes steht der Einzug an.
@@ -473,7 +478,7 @@ test.describe("Getränkemonat", () => {
         "href",
         new RegExp(`/admin/kasse/einzug\\?gruppe=drinks.*${m.label}`),
       );
-      fenster = await forderungOeffnen(page, { art: "drinks", stand: "open" }, `${m.label} (1 Entnahmen)`);
+      const fenster = await forderungOeffnen(page, { art: "drinks", stand: "open" }, `${m.label} (1 Entnahmen)`);
       await expect(fenster).toContainText(ZAHLERIN);
       await expect(fenster.locator("dl.angaben")).toContainText(/3,00\s€/);
     } finally {
