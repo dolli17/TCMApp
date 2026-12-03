@@ -37,7 +37,7 @@ final class PlaetzeBildschirmTests: BildschirmTestfall {
     func testBelegungFehler() async {
         let a = Attrappe()
         a.setze("day_schedule", .fehler("P0001", "Der Plan ist gerade nicht lesbar."))
-        await pruefe("plaetze-raster-fehler", schemata: [.dunkel], erwartet: ["Plätze", "Der Plan ist gerade nicht lesbar.", "Erneut versuchen"]) {
+        await pruefe("plaetze-raster-fehler", schemata: [.dunkel], erwartet: ["Plätze", "Der Plan ist gerade nicht lesbar.", "Noch einmal"]) {
             plaetze(a)
         }
     }
@@ -45,7 +45,7 @@ final class PlaetzeBildschirmTests: BildschirmTestfall {
     func testBelegungLaedt() async {
         let a = Attrappe()
         a.allesHaengt()
-        await pruefe("plaetze-raster-laedt", schemata: [.hell], erwartet: ["Plätze"], nicht: ["Platz 1", "Erneut versuchen"]) { plaetze(a) }
+        await pruefe("plaetze-raster-laedt", schemata: [.hell], erwartet: ["Plätze"], nicht: ["Platz 1", "Noch einmal"]) { plaetze(a) }
     }
 
     func testBelegungGrosseSchrift() async {

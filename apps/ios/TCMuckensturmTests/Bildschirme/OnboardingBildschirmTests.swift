@@ -126,7 +126,7 @@ final class OnboardingBildschirmTests: BildschirmTestfall {
     func testLadefehler() async {
         let a = Attrappe()
         a.setze("my_onboarding", .fehler("P0001", "Dein Konto ist noch nicht eingerichtet."))
-        await pruefe("onboarding-fehler", schemata: [.hell], erwartet: ["Das hat nicht geklappt", "Dein Konto ist noch nicht eingerichtet.", "Erneut versuchen"]) {
+        await pruefe("onboarding-fehler", schemata: [.hell], erwartet: ["Das hat nicht geklappt", "Dein Konto ist noch nicht eingerichtet.", "Noch einmal"]) {
             assistent(a)
         }
     }
@@ -134,7 +134,7 @@ final class OnboardingBildschirmTests: BildschirmTestfall {
     func testLaedt() async {
         let a = Attrappe()
         a.allesHaengt()
-        await pruefe("onboarding-laedt", schemata: [.hell], erwartet: [], nicht: ["Abmelden", "Erneut versuchen"]) { assistent(a) }
+        await pruefe("onboarding-laedt", schemata: [.hell], erwartet: [], nicht: ["Abmelden", "Noch einmal"]) { assistent(a) }
     }
 
     /// Schon abgeschlossen (oder kein Mitglied): der Assistent verlaesst sich selbst in die Tabs.

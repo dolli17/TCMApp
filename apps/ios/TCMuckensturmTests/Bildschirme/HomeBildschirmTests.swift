@@ -42,7 +42,7 @@ final class HomeBildschirmTests: BildschirmTestfall {
     func testHomeFehler() async {
         let a = Attrappe()
         a.alleRpcsScheitern("Der Server ist gerade nicht erreichbar.")
-        await pruefe("home-fehler", schemata: [.dunkel], erwartet: ["Hallo", "Der Server ist gerade nicht erreichbar.", "Erneut versuchen"], nicht: ["frei bis"]) {
+        await pruefe("home-fehler", schemata: [.dunkel], erwartet: ["Hallo", "Der Server ist gerade nicht erreichbar.", "Noch einmal"], nicht: ["frei bis"]) {
             home(a)
         }
     }
@@ -56,7 +56,7 @@ final class HomeBildschirmTests: BildschirmTestfall {
     func testHomeLaedt() async {
         let a = Attrappe()
         a.allesHaengt()
-        await pruefe("home-laedt", schemata: [.hell], erwartet: ["Hallo"], nicht: ["Jetzt frei", "Erneut versuchen"]) { home(a) }
+        await pruefe("home-laedt", schemata: [.hell], erwartet: ["Hallo"], nicht: ["Jetzt frei", "Noch einmal"]) { home(a) }
     }
 
     func testHomeGrosseSchrift() async {
@@ -123,7 +123,7 @@ final class HomeBildschirmTests: BildschirmTestfall {
     func testNeuigkeitenFehler() async {
         let a = Attrappe()
         a.netzAus()
-        await pruefe("neuigkeiten-fehler", schemata: [.dunkel], erwartet: ["Neuigkeiten", DbFehler.verbindungsfehlerText, "Erneut versuchen"]) {
+        await pruefe("neuigkeiten-fehler", schemata: [.dunkel], erwartet: ["Neuigkeiten", DbFehler.verbindungsfehlerText, "Noch einmal"]) {
             neuigkeiten(a)
         }
     }
@@ -131,7 +131,7 @@ final class HomeBildschirmTests: BildschirmTestfall {
     func testNeuigkeitenLaedt() async {
         let a = Attrappe()
         a.allesHaengt()
-        await pruefe("neuigkeiten-laedt", schemata: [.hell], erwartet: ["Neuigkeiten"], nicht: ["Keine Neuigkeiten.", "Erneut versuchen"]) {
+        await pruefe("neuigkeiten-laedt", schemata: [.hell], erwartet: ["Neuigkeiten"], nicht: ["Keine Neuigkeiten.", "Noch einmal"]) {
             neuigkeiten(a)
         }
     }

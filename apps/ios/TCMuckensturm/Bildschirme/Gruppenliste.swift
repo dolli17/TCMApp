@@ -134,18 +134,29 @@ struct FehlerZeile: View {
     let text: String
     let erneut: Erneut
 
+    // Wie im Entwurf: rot getoente Flaeche, rotes "!", rechts blau "Noch einmal".
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Label(text, systemImage: "exclamationmark.triangle")
+        HStack(spacing: 12) {
+            Text("!")
+                .font(.system(size: 16, weight: .heavy))
+                .foregroundStyle(Farbe.onBrand)
+                .frame(width: 28, height: 28)
+                .background(Farbe.red, in: Circle())
+                .accessibilityHidden(true)
+            Text(text)
                 .font(.subheadline)
-                .foregroundStyle(Farbe.redInk)
-            Button(erneut.laeuft ? "Wird geladen…" : "Erneut versuchen", action: erneut.aktion)
+                .foregroundStyle(Farbe.ink)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .fixedSize(horizontal: false, vertical: true)
+            Button(erneut.laeuft ? "Lädt …" : "Noch einmal", action: erneut.aktion)
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(Farbe.blueInk)
                 .disabled(erneut.laeuft)
                 .buttonStyle(.borderless)
         }
-        .padding(.vertical, 4)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 14)
+        .background(Farbe.red.opacity(0.1), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
     }
 }
 

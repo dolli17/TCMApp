@@ -45,7 +45,7 @@ final class KontoBildschirmTests: BildschirmTestfall {
         let a = Attrappe()
         a.netzAus()
         // Ohne Profil fehlt die Karte samt Abmelden; jeder Abschnitt zeigt seinen Fehler.
-        await pruefe("konto-ohne-netz", schemata: [.dunkel], erwartet: ["Konto", DbFehler.verbindungsfehlerText, "Erneut versuchen"]) { konto(a) }
+        await pruefe("konto-ohne-netz", schemata: [.dunkel], erwartet: ["Konto", DbFehler.verbindungsfehlerText, "Noch einmal"]) { konto(a) }
     }
 
     func testKontoLaedt() async {

@@ -26,9 +26,13 @@ struct HomeBildschirm: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 28) {
+                VStack(alignment: .leading, spacing: 26) {
+                    // Eigener Kopf wie im Entwurf: klein das Datum, gross der Gruss, rechts die Glocke.
+                    SeitenKopf(kicker: HomeLogik.kopfDatum(Date()), titel: HomeLogik.titel(vorname: inhalt?.name?.vorname)) {
+                        Glocke()
+                    }
                     if laedt && inhalt == nil {
-                        ProgressView().tint(Farbe.muted).frame(maxWidth: .infinity).padding(.vertical, 40)
+                        HomeLaedt()
                     } else if let d = inhalt {
                         let erneut = Erneut(laeuft: aktualisiert) { Task { await laden(.nachladen) } }
                         AlsNaechstes(termine: d.termine, ich: d.name, erneut: erneut)
@@ -42,19 +46,14 @@ struct HomeBildschirm: View {
                         Text("Die Startseite konnte nicht geladen werden.").foregroundStyle(Farbe.muted)
                     }
                 }
-                .padding(.horizontal, Tokens.Abstand.rand)
-                .padding(.top, 8)
-                .padding(.bottom, 32)
+                .padding(.horizontal, Entwurf.rand)
+                .padding(.top, 14)
+                .padding(.bottom, 28)
             }
-            .background(Farbe.bg)
             .tint(Farbe.blue)
             .refreshable { await laden(.nachladen) }
             .navigationTitle(HomeLogik.titel(vorname: inhalt?.name?.vorname))
-            .navigationBarTitleDisplayMode(.large)
-            .titelUnterzeile(HomeLogik.datumszeile(Date()))
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) { Glocke(schlicht: true) }
-            }
+            .entwurfSeite()
         }
         .task { await laden(.erstes) }
         // Zurueck auf Home: still nachladen, ohne Ladekreis.
@@ -111,7 +110,7 @@ struct Erneut {
 
 // MARK: - Bausteine
 
-/// Abschnittskopf: fette Ueberschrift links, blauer Verweis rechts.
+/// Abschnittskopf: fette Ueberschrift links, blauer Verweis rechts (AbschnittKopf des Entwurfs).
 private struct HomeKopf: View {
     let titel: String
     var zusatz: String?
@@ -119,23 +118,40 @@ private struct HomeKopf: View {
     var aktion: (() -> Void)?
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline) {
-            Text(titel)
-                .font(.title2.weight(.bold))
-                .foregroundStyle(Farbe.ink)
-                .accessibilityAddTraits(.isHeader)
-            if let zusatz {
-                Text(zusatz).font(.subheadline).foregroundStyle(Farbe.muted)
+        AbschnittKopf(titel: titel, zusatz: zusatz, verweis: verweis, aktion: aktion)
+    }
+}
+
+/// Ladezustand wie im Entwurf: graue Bloecke in der Form der Abschnitte.
+private struct HomeLaedt: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 26) {
+            VStack(alignment: .leading, spacing: 12) {
+                block(22, breite: 0.3, radius: 8)
+                block(150, radius: 24)
             }
-            Spacer(minLength: 8)
-            if let verweis, let aktion {
-                Button(verweis, action: aktion)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Farbe.blueInk)
-                    .buttonStyle(.borderless)
+            HStack(spacing: 10) { block(96, radius: 20); block(96, radius: 20) }
+            VStack(alignment: .leading, spacing: 12) {
+                block(22, breite: 0.36, radius: 8)
+                HStack(spacing: 8) { block(44, radius: 22).frame(width: 150); block(44, radius: 22).frame(width: 150) }
+            }
+            VStack(alignment: .leading, spacing: 12) {
+                block(22, breite: 0.44, radius: 8)
+                block(56, radius: 12)
+                block(56, radius: 12)
             }
         }
-        .padding(.horizontal, 4)
+        .accessibilityElement()
+        .accessibilityLabel("Wird geladen")
+    }
+
+    private func block(_ hoehe: CGFloat, breite: CGFloat = 1, radius: CGFloat) -> some View {
+        GeometryReader { g in
+            RoundedRectangle(cornerRadius: radius, style: .continuous)
+                .fill(Farbe.chip)
+                .frame(width: g.size.width * breite)
+        }
+        .frame(height: hoehe)
     }
 }
 
@@ -377,7 +393,7 @@ private struct JetztFrei: View {
             if let f = frei.fehler {
                 FehlerZeile(text: f, erneut: erneut)
             } else if karten.isEmpty {
-                Text("Gerade ist kein Platz frei.").font(.subheadline).foregroundStyle(Farbe.muted).padding(.horizontal, 4)
+                GrauFlaeche { Text("Gerade ist kein Platz frei.").font(.subheadline).foregroundStyle(Farbe.ink2) }
             } else {
                 ScrollView(.horizontal) {
                     HStack(spacing: 10) {
@@ -426,7 +442,7 @@ private struct OffeneSpiele: View {
             if let f = offen.fehler {
                 FehlerZeile(text: f, erneut: erneut)
             } else if liste.isEmpty {
-                Text("Gerade sucht niemand Mitspieler.").font(.subheadline).foregroundStyle(Farbe.muted).padding(.horizontal, 4)
+                GrauFlaeche { Text("Gerade sucht niemand Mitspieler.").font(.subheadline).foregroundStyle(Farbe.ink2) }
             }
             ForEach(Array(liste.enumerated()), id: \.element.id) { i, o in
                 if i > 0 { Divider().overlay(Farbe.line).padding(.leading, 70) }
