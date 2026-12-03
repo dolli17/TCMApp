@@ -41,7 +41,7 @@ test.describe("Einstellungen", () => {
     await expect(page.locator("main")).not.toContainText(/sepa\.|System/);
   });
 
-  test("Name und Kontakt speichert den Namen des Vereins", async ({ page }) => {
+  test("Name und Kontakt zeigt nur den Namen des Vereins", async ({ page }) => {
     await anmelden(page, NUTZER.admin);
     await page.goto("/admin/einstellungen/verein");
     await expect(page.locator("main h1.pagetitle")).toHaveText("Name und Kontakt");
@@ -66,11 +66,12 @@ test.describe("Einstellungen", () => {
   test("/admin/system und Unterseiten leiten auf die neuen Adressen um", async ({ page }) => {
     await anmelden(page, NUTZER.admin);
     for (const [alt, neu] of [
-      ["/admin/system", /\/admin\/einstellungen$/],
-      ["/admin/system/merkmale", /\/admin\/einstellungen\/merkmale$/],
-      ["/admin/system/protokoll", /\/admin\/einstellungen\/protokoll$/],
+      // ?von=system: siehe next.config.ts (keine Schleife mit der alten 308).
+      ["/admin/system", /\/admin\/einstellungen\?von=system$/],
+      ["/admin/system/merkmale", /\/admin\/einstellungen\/merkmale\?von=system$/],
+      ["/admin/system/protokoll", /\/admin\/einstellungen\/protokoll\?von=system$/],
       // Filter aus einem Lesezeichen gehen mit.
-      ["/admin/system/protokoll?bereich=finanzen", /\/admin\/einstellungen\/protokoll\?bereich=finanzen$/],
+      ["/admin/system/protokoll?bereich=finanzen", /\/admin\/einstellungen\/protokoll\?.*bereich=finanzen/],
       ["/admin/mitglieder/merkmale", /\/admin\/einstellungen\/merkmale$/],
     ] as const) {
       await page.goto(alt);

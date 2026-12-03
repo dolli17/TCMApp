@@ -36,15 +36,19 @@ export default async function EinstellungenSeite() {
   const alle = data ?? [];
   const vereinsname = alle.find((e) => e.key === "sepa.creditor_name")?.value;
   const weitere = einstellungenDerUnterseite("weitere", alle);
+  // Fehlt der Name, bleibt die Zeile weg (TCM-72).
+  const mitName = einstellungenDerUnterseite("verein", alle).length > 0;
 
   const gruppen: { titel: string; zeilen: Zeile[] }[] = [
     {
       titel: "Verein",
       zeilen: [
-        {
-          ...unterseite("verein"),
-          kontext: typeof vereinsname === "string" && vereinsname.trim() ? vereinsname : unterseite("verein").kontext,
-        },
+        ...(mitName
+          ? [{
+              ...unterseite("verein"),
+              kontext: typeof vereinsname === "string" && vereinsname.trim() ? vereinsname : unterseite("verein").kontext,
+            }]
+          : []),
         {
           href: "/admin/einstellungen/rollen",
           titel: "Rollen und Rechte",
