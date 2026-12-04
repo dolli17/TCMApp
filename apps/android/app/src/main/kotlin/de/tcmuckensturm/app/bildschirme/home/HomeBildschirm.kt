@@ -2,9 +2,9 @@
  * Home - die Startseite im iOS-Stil (docs/design/ios-stil.md, Abschnitt 4;
  * HomeBildschirm.swift der iOS-App)
  *
- * Gruppierte Listen auf dem grauen Grund: grosser Titel "Hallo, Vorname",
- * darunter Datum · TC Muckensturm. Dann Heute (der naechste eigene Termin),
- * zwei Knoepfe, Jetzt frei (hoechstens drei Zeilen), Offene Spiele und
+ * Nach dem Entwurf "hell und luftig": weisser Grund, klein das Datum, gross
+ * "Hallo, Vorname", rechts die Glocke. Dann der naechste eigene Termin als
+ * hellblaue Karte, zwei Kacheln, Jetzt frei als Kapseln, Offene Spiele und
  * Demnaechst im Verein. Nur Lesen - gebucht und eingetragen wird auf den
  * Bildschirmen, auf die die Zeilen fuehren (Plaetze ueber LocalZuPlaetze,
  * Getraenke und Veranstaltungen ueber LocalZuVerein).
@@ -21,80 +21,87 @@
 package de.tcmuckensturm.app.bildschirme.home
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.DateRange
-import androidx.compose.material.icons.outlined.ShoppingCart
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
+import de.tcmuckensturm.app.bildschirme.AbschnittKopf
+import de.tcmuckensturm.app.bildschirme.DatumKachel
 import de.tcmuckensturm.app.bildschirme.DeinMarker
+import de.tcmuckensturm.app.bildschirme.Entwurf
 import de.tcmuckensturm.app.bildschirme.Erneut
-import de.tcmuckensturm.app.bildschirme.FehlerGruppe
-import de.tcmuckensturm.app.bildschirme.GrosserKopf
-import de.tcmuckensturm.app.bildschirme.Gruppe
-import de.tcmuckensturm.app.bildschirme.GruppenFuss
-import de.tcmuckensturm.app.bildschirme.GruppenKopf
-import de.tcmuckensturm.app.bildschirme.GruppenTrenner
-import de.tcmuckensturm.app.bildschirme.GruppenZeile
-import de.tcmuckensturm.app.bildschirme.IconKachel
-import de.tcmuckensturm.app.bildschirme.Knopf
-import de.tcmuckensturm.app.bildschirme.Knopfgroesse
-import de.tcmuckensturm.app.bildschirme.Knopfstufe
-import de.tcmuckensturm.app.bildschirme.KopfLink
+import de.tcmuckensturm.app.bildschirme.FehlerKarte
+import de.tcmuckensturm.app.bildschirme.GrauFlaeche
+import de.tcmuckensturm.app.bildschirme.Kapsel
+import de.tcmuckensturm.app.bildschirme.Karte
+import de.tcmuckensturm.app.bildschirme.LaeuftPunkt
 import de.tcmuckensturm.app.bildschirme.NebeneinanderOderUntereinander
+import de.tcmuckensturm.app.bildschirme.SeitenKopf
+import de.tcmuckensturm.app.bildschirme.Symbol
+import de.tcmuckensturm.app.bildschirme.TennisAktualisieren
+import de.tcmuckensturm.app.bildschirme.Trennlinie
 import de.tcmuckensturm.app.bildschirme.ZeilenPfeil
+import de.tcmuckensturm.app.bildschirme.grosseSchrift
 import de.tcmuckensturm.app.bildschirme.nachrichten.Glocke
 import de.tcmuckensturm.app.bildschirme.nachrichten.GlockeKnopf
 import de.tcmuckensturm.app.bildschirme.plaetze.LocalZuPlaetze
 import de.tcmuckensturm.app.bildschirme.plaetze.PlaetzeZiel
+import de.tcmuckensturm.app.bildschirme.randlos
 import de.tcmuckensturm.app.bildschirme.tippbar
 import de.tcmuckensturm.app.bildschirme.verein.LocalZuVerein
 import de.tcmuckensturm.app.bildschirme.verein.VereinZiel
+import de.tcmuckensturm.app.daten.MeinName
 import de.tcmuckensturm.app.daten.MeineBuchung
 import de.tcmuckensturm.app.daten.OffenesSpiel
 import de.tcmuckensturm.app.daten.Startdaten
 import de.tcmuckensturm.app.start.LocalSitzung
-import de.tcmuckensturm.app.theme.TcmSchrift
 import de.tcmuckensturm.app.theme.TcmTheme
-import de.tcmuckensturm.app.ui.tokens.Abstand
-import de.tcmuckensturm.app.ui.tokens.Groesse
-import de.tcmuckensturm.app.ui.tokens.Schrift
 import de.tcmuckensturm.app.widgets.WidgetBruecke
 import de.tcmuckensturm.kern.MitgliedEvent
 import de.tcmuckensturm.kern.Startseite
@@ -103,6 +110,7 @@ import de.tcmuckensturm.kern.Zeit
 import java.time.Instant
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -203,6 +211,7 @@ fun HomeBildschirm(zuNachrichten: () -> Unit) {
             zuGetraenken = { zuVerein(VereinZiel.Getraenke) },
             zuVeranstaltung = { zuVerein(VereinZiel.Veranstaltung(it)) },
             zuNachrichten = zuNachrichten,
+            zuVeranstaltungen = { zuVerein(VereinZiel.Veranstaltungen) },
         ),
         nachladen = { modell.laden(nachladen = true) },
         glocke = { Glocke() },
@@ -217,10 +226,11 @@ data class HomeZiele(
     val zuVeranstaltung: (String) -> Unit,
     /** Der Bildschirm "Neuigkeiten" liegt weiter im Graphen (Push); Home selbst verweist nicht mehr darauf. */
     val zuNachrichten: () -> Unit,
+    /** "Alle" bei "Demnächst im Verein": der Reiter Veranstaltungen. */
+    val zuVeranstaltungen: () -> Unit = {},
 )
 
 /** Ohne Sitzung und Netz - fuer die Bildschirmfotos. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeAnsicht(
     zustand: HomeZustand,
@@ -231,303 +241,447 @@ fun HomeAnsicht(
 ) {
     val f = TcmTheme.farben
     val d = zustand.inhalt
-    PullToRefreshBox(
-        isRefreshing = zustand.aktualisiert,
-        onRefresh = nachladen,
+    TennisAktualisieren(
+        laeuft = zustand.aktualisiert,
+        aktualisieren = nachladen,
         modifier = Modifier
             .fillMaxSize()
-            .background(f.gruppenGrund),
+            .background(f.bg),
     ) {
         Column(
             Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
                 .statusBarsPadding()
-                .padding(horizontal = Abstand.gruppenRand)
-                .padding(bottom = Abstand.abschnitt * 2),
+                .padding(horizontal = Entwurf.rand)
+                .padding(top = 14.dp, bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(26.dp),
         ) {
-            GrosserKopf(HomeLogik.titel(d?.name?.vorname), unterzeile = HomeLogik.datumszeile(jetzt), glocke = glocke)
+            // Eigener Kopf wie im Entwurf: klein das Datum, gross der Gruss, rechts die Glocke.
+            SeitenKopf(HomeLogik.titel(d?.name?.vorname), kicker = HomeLogik.kopfDatum(jetzt)) { glocke() }
             when {
-                d == null && zustand.laedt -> Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(top = 40.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    CircularProgressIndicator(color = f.muted)
-                }
+                d == null && zustand.laedt -> HomeLaedt()
                 d != null -> {
                     val erneut = Erneut(zustand.aktualisiert, nachladen)
-                    AlsNaechstes(d.termine, erneut, ziele, jetzt)
+                    AlsNaechstes(d.termine, d.name, erneut, ziele, jetzt)
                     Schnellaktionen(ziele)
                     JetztFrei(d.frei, erneut, ziele, jetzt)
                     OffeneSpiele(d.offen, HomeLogik.eigeneBuchungen(d.termine.wert.orEmpty()), erneut, ziele, jetzt)
                     DemnaechstImVerein(d.events, erneut, ziele, jetzt)
                 }
-                else -> Gruppe(Modifier.padding(top = Abstand.gruppe)) {
-                    GruppenZeile("Die Startseite konnte nicht geladen werden.", titelFarbe = f.muted, erste = true)
+                else -> Text("Die Startseite konnte nicht geladen werden.", style = Entwurf.body, color = f.muted)
+            }
+        }
+    }
+}
+
+// ---- Bausteine ------------------------------------------------------------------
+
+/** Ladezustand wie im Entwurf: graue Bloecke in der Form der Abschnitte. */
+@Composable
+private fun HomeLaedt() {
+    @Composable
+    fun Block(hoehe: Int, breite: Float = 1f, radius: Int, modifier: Modifier = Modifier) {
+        Box(
+            modifier
+                .fillMaxWidth(breite)
+                .height(hoehe.dp)
+                .background(TcmTheme.farben.chip, RoundedCornerShape(radius.dp)),
+        )
+    }
+    Column(
+        Modifier.semantics(mergeDescendants = true) { contentDescription = "Wird geladen" },
+        verticalArrangement = Arrangement.spacedBy(26.dp),
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Block(22, 0.3f, 8)
+            Block(150, radius = 24)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Block(96, radius = 20, modifier = Modifier.weight(1f))
+            Block(96, radius = 20, modifier = Modifier.weight(1f))
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Block(22, 0.36f, 8)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(Modifier.width(150.dp).height(44.dp).background(TcmTheme.farben.chip, Kapsel))
+                Box(Modifier.width(150.dp).height(44.dp).background(TcmTheme.farben.chip, Kapsel))
+            }
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Block(22, 0.44f, 8)
+            Block(56, radius = 12)
+            Block(56, radius = 12)
+        }
+    }
+}
+
+/** Runder Avatar mit Initialen; der eigene mit gelbem Ring ("deins"). */
+@Composable
+private fun KleinerAvatar(initialen: String, dein: Boolean = false) {
+    val f = TcmTheme.farben
+    Box(
+        Modifier
+            .size(36.dp)
+            .background(f.blueSoft, CircleShape)
+            .padding(2.dp)
+            .background(if (dein) f.goldSoft else f.surf, CircleShape)
+            .border(if (dein) 2.dp else 1.dp, if (dein) f.gold else f.line2, CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(initialen, style = Entwurf.schrift(11.sp, FontWeight.Bold), color = if (dein) f.onGold else f.blueInk, maxLines = 1)
+    }
+}
+
+// ---- Als Naechstes ------------------------------------------------------------------
+
+/** Der naechste eigene Termin als hellblaue Karte; ohne Termin eine leere Karte mit "Platz buchen". */
+@Composable
+private fun AlsNaechstes(termine: Abschnitt<List<MeineBuchung>>, ich: MeinName?, erneut: Erneut, ziele: HomeZiele, jetzt: Instant) {
+    val f = TcmTheme.farben
+    val kommende = Startseite.upcomingBookings(termine.wert.orEmpty(), jetzt)
+    val erster = kommende.firstOrNull()
+    val zuSpielen = { ziele.zuPlaetze(PlaetzeZiel.Spiele(offeneZuerst = false)) }
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        AbschnittKopf(
+            erster?.let { HomeLogik.terminKicker(it, jetzt).first } ?: "Heute",
+            verweis = "Meine Spiele",
+            aktion = zuSpielen,
+        )
+        val fehler = termine.fehler
+        when {
+            fehler != null -> FehlerKarte(fehler, erneut.laeuft, erneut.aktion)
+            erster != null -> {
+                TerminKarte(erster, ich, jetzt, zuSpielen)
+                if (kommende.size > 1) {
+                    Text(
+                        "${HomeLogik.weitereTermine(kommende.size - 1)} ›",
+                        style = Entwurf.subheadline,
+                        color = f.ink2,
+                        modifier = Modifier
+                            .padding(horizontal = 4.dp)
+                            .clip(RoundedCornerShape(6.dp))
+                            .tippbar(aktion = zuSpielen),
+                    )
+                }
+            }
+            else -> KeinTermin { ziele.zuPlaetze(PlaetzeZiel.Belegung) }
+        }
+    }
+}
+
+@Composable
+private fun TerminKarte(t: MeineBuchung, ich: MeinName?, jetzt: Instant, aktion: () -> Unit) {
+    val f = TcmTheme.farben
+    val (tag, wann) = HomeLogik.terminKicker(t, jetzt)
+    val (monat, tagZahl) = HomeLogik.datumKachel(t.startsAt)
+    val mit = HomeLogik.mitNamen(t)
+    val laeuft = HomeLogik.fortschritt(t, jetzt) != null
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(24.dp))
+            .background(f.blueSoft)
+            .clickable(role = Role.Button, onClick = aktion)
+            .clearAndSetSemantics { contentDescription = HomeLogik.terminLabel(t, jetzt) }
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            Column(
+                Modifier
+                    .size(60.dp, 64.dp)
+                    .background(f.surf, RoundedCornerShape(14.dp)),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Text(monat, style = Entwurf.schrift(12.sp, FontWeight.Bold), color = f.blueInk)
+                Text(tagZahl, style = Entwurf.schrift(28.sp, FontWeight.ExtraBold).copy(lineHeight = 32.sp), color = f.ink)
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                if (wann != null) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (laeuft) {
+                            Box(Modifier.background(f.green.copy(alpha = 0.2f), CircleShape).padding(3.dp)) { LaeuftPunkt() }
+                        }
+                        Text(wann, style = Entwurf.schrift(15.sp, FontWeight.SemiBold), color = if (laeuft) f.greenInk else f.blueInk)
+                    }
+                }
+                Text(HomeLogik.zeitSpanne(t), style = Entwurf.schrift(22.sp, FontWeight.ExtraBold), color = f.ink, maxLines = 1)
+                Text(HomeLogik.terminArt(t), style = Entwurf.subheadline, color = f.ink2, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            ZeilenPfeil()
+        }
+        // Laeuft der Termin, zeigt ein gruener Balken, wie weit er ist (jede Minute neu).
+        if (laeuft) {
+            var nun by remember { mutableStateOf(jetzt) }
+            LaunchedEffect(t.bookingId) {
+                while (true) {
+                    delay(60_000)
+                    nun = Instant.now()
+                }
+            }
+            val anteil = (HomeLogik.fortschritt(t, nun) ?: 1.0).toFloat()
+            Box(Modifier.fillMaxWidth().height(6.dp).background(f.surf, Kapsel)) {
+                Box(Modifier.fillMaxWidth(anteil).height(6.dp).background(f.green, Kapsel))
+            }
+        }
+        // Unten: wer mitspielt, und gelb, wenn man selbst gebucht hat.
+        if (mit.isNotEmpty() || t.binBucher == true) {
+            val gross = grosseSchrift()
+            @Composable
+            fun MitZeile(modifier: Modifier) {
+                if (mit.isEmpty()) return
+                Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy((-6).dp)) {
+                        if (ich != null) KleinerAvatar(HomeLogik.initialen(ich), dein = true)
+                        mit.take(3).forEach { KleinerAvatar(HomeLogik.initialen(it)) }
+                    }
+                    Text(
+                        "mit ${mit.joinToString(", ")}",
+                        style = Entwurf.subheadline,
+                        color = f.ink2,
+                        maxLines = if (gross) 3 else 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            if (gross) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    MitZeile(Modifier)
+                    if (t.binBucher == true) DeinMarker("Du hast gebucht")
+                }
+            } else {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    MitZeile(Modifier.weight(1f))
+                    if (mit.isEmpty()) Spacer(Modifier.weight(1f))
+                    if (t.binBucher == true) DeinMarker("Du hast gebucht")
+                }
+            }
+        } else {
+            Text(HomeLogik.mitText(t), style = Entwurf.subheadline, color = f.ink2)
+        }
+    }
+}
+
+@Composable
+private fun KeinTermin(buchen: () -> Unit) {
+    val f = TcmTheme.farben
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .background(f.surf2, RoundedCornerShape(24.dp))
+            .padding(horizontal = 20.dp, vertical = 22.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Box(Modifier.size(48.dp).background(f.surf, CircleShape), contentAlignment = Alignment.Center) {
+            Icon(Icons.Outlined.DateRange, contentDescription = null, tint = f.blue, modifier = Modifier.size(22.dp))
+        }
+        Text("Noch nichts geplant", style = Entwurf.headline, color = f.ink, modifier = Modifier.padding(top = 4.dp))
+        Text(
+            "Such dir einen Platz – heute ist noch einiges frei.",
+            style = Entwurf.subheadline,
+            color = f.ink2,
+            textAlign = TextAlign.Center,
+        )
+        Box(
+            Modifier
+                .padding(top = 6.dp)
+                .heightIn(min = 50.dp)
+                .clip(Kapsel)
+                .background(f.blue)
+                .clickable(role = Role.Button, onClick = buchen)
+                .padding(horizontal = 20.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text("Platz buchen", style = Entwurf.schrift(15.sp, FontWeight.SemiBold), color = f.onBrand)
+        }
+    }
+}
+
+// ---- Die zwei Aktionen ------------------------------------------------------------
+
+/** Zwei Kacheln: "Platz buchen" und "Getränk eintragen"; bei grosser Schrift untereinander. */
+@Composable
+private fun Schnellaktionen(ziele: HomeZiele) {
+    NebeneinanderOderUntereinander(abstand = 12.dp) { m ->
+        AktionsKachel("Platz buchen", Icons.Outlined.Add, m) { ziele.zuPlaetze(PlaetzeZiel.Belegung) }
+        AktionsKachel("Getränk eintragen", Symbol.glas, m, ziele.zuGetraenken)
+    }
+}
+
+@Composable
+private fun AktionsKachel(text: String, symbol: ImageVector, modifier: Modifier, aktion: () -> Unit) {
+    val f = TcmTheme.farben
+    Karte(modifier, aktion = aktion) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Box(Modifier.size(40.dp).background(f.blueSoft, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
+                Icon(symbol, contentDescription = null, tint = f.blue, modifier = Modifier.size(22.dp))
+            }
+            Text(text, style = Entwurf.schrift(17.sp, FontWeight.SemiBold), color = f.ink, maxLines = 2)
+        }
+    }
+}
+
+// ---- Jetzt frei --------------------------------------------------------------------
+
+/** Freie Plaetze als Kapseln, quer zu wischen. */
+@Composable
+private fun JetztFrei(frei: Abschnitt<FreiDaten>, erneut: Erneut, ziele: HomeZiele, jetzt: Instant) {
+    val f = TcmTheme.farben
+    val karten = frei.wert?.let { HomeLogik.jetztFreiKarten(it, jetzt) }.orEmpty()
+    val zuBelegung = { ziele.zuPlaetze(PlaetzeZiel.Belegung) }
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        AbschnittKopf(
+            "Jetzt frei",
+            verweis = if (karten.isEmpty()) "Belegung" else "Alle ${karten.size} anzeigen",
+            aktion = zuBelegung,
+        )
+        val fehler = frei.fehler
+        when {
+            fehler != null -> FehlerKarte(fehler, erneut.laeuft, erneut.aktion)
+            karten.isEmpty() -> GrauFlaeche { Text("Gerade ist kein Platz frei.", style = Entwurf.subheadline, color = f.ink2) }
+            else -> Row(
+                Modifier
+                    .randlos(Entwurf.rand)
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = Entwurf.rand),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                for (k in karten) {
+                    Row(
+                        Modifier
+                            .heightIn(min = 44.dp)
+                            .clip(Kapsel)
+                            .background(f.surf)
+                            .border(1.dp, f.line, Kapsel)
+                            .clickable(role = Role.Button, onClick = zuBelegung)
+                            .clearAndSetSemantics { contentDescription = "${k.name}, frei bis ${k.bis}, buchen" }
+                            .padding(horizontal = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Box(Modifier.size(8.dp).background(f.green, CircleShape))
+                        Text(k.name, style = Entwurf.schrift(15.sp, FontWeight.Bold), color = f.ink)
+                        Text("bis ${k.bis}", style = Entwurf.subheadline, color = f.ink2)
+                    }
                 }
             }
         }
     }
 }
 
-// ---- Heute ------------------------------------------------------------------------
-
-/** Der naechste eigene Termin. Gelb heisst "deins": der Marker mit "in 2 Stunden". */
-@Composable
-private fun AlsNaechstes(termine: Abschnitt<List<MeineBuchung>>, erneut: Erneut, ziele: HomeZiele, jetzt: Instant) {
-    val f = TcmTheme.farben
-    val kommende = Startseite.upcomingBookings(termine.wert.orEmpty(), jetzt)
-    val erster = kommende.firstOrNull()
-    val zuSpielen = { ziele.zuPlaetze(PlaetzeZiel.Spiele(offeneZuerst = false)) }
-    GruppenKopf(
-        erster?.let { HomeLogik.terminKicker(it, jetzt).first } ?: "Heute",
-        link = if (erster != null) KopfLink("Meine Spiele", aktion = zuSpielen) else null,
-    )
-    termine.fehler?.let {
-        FehlerGruppe(it, erneut.laeuft, erneut.aktion)
-        return
-    }
-    Gruppe {
-        if (erster == null) {
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = Groesse.zeile)
-                    .padding(horizontal = Abstand.gruppenRand, vertical = 12.dp)
-                    .semantics(mergeDescendants = true) {},
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Text("Noch nichts geplant", style = TcmSchrift.rolle(Schrift.Rolle.wichtigeZeile), color = f.ink)
-                Text(
-                    "Such dir einen Platz – heute ist noch einiges frei.",
-                    style = TcmSchrift.rolle(Schrift.Rolle.nebentext),
-                    color = f.muted,
-                )
-            }
-            return@Gruppe
-        }
-        val wann = HomeLogik.terminKicker(erster, jetzt).second
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .tippbar(HomeLogik.terminLabel(erster, jetzt), aktion = zuSpielen)
-                .padding(start = Abstand.gruppenRand, end = 8.dp, top = 12.dp, bottom = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    buildAnnotatedString {
-                        append(Zeit.minutesToTime(Zeit.minutesOf(erster.startsAt)))
-                        withStyle(SpanStyle(fontSize = 20.sp, fontWeight = Schrift.gewichtNormal, color = f.muted)) {
-                            append(" Uhr")
-                        }
-                    },
-                    style = TcmSchrift.rolle(Schrift.Rolle.grosseZahl).copy(fontFeatureSettings = "tnum"),
-                    color = f.ink,
-                    maxLines = 1,
-                )
-                Text(
-                    HomeLogik.terminOrt(erster),
-                    style = TcmSchrift.rolle(Schrift.Rolle.nebentext),
-                    color = f.ink2,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            if (wann != null) DeinMarker(wann)
-            ZeilenPfeil()
-        }
-    }
-    if (kommende.size > 1) GruppenFuss(HomeLogik.weitereTermine(kommende.size - 1))
-}
-
-// ---- Die zwei Knoepfe ---------------------------------------------------------------
-
-/** "Platz buchen" ist die eine Hauptaktion (gefuellt blau), "Getränk" die zweite (getoent). */
-@Composable
-private fun Schnellaktionen(ziele: HomeZiele) {
-    Box(Modifier.padding(top = Abstand.gruppe)) {
-        // Bei grosser Schrift untereinander (U5).
-        NebeneinanderOderUntereinander(abstand = 12.dp) { m ->
-            Knopf(
-                "Platz buchen", m, Knopfstufe.HAUPT, Knopfgroesse.NORMAL,
-                breit = false, symbol = Icons.Outlined.Add, eng = true,
-            ) { ziele.zuPlaetze(PlaetzeZiel.Belegung) }
-            Knopf(
-                "Getränk", m, Knopfstufe.ZWEIT, Knopfgroesse.NORMAL,
-                breit = false, symbol = Icons.Outlined.ShoppingCart, eng = true,
-                beschreibung = "Getränk eintragen", aktion = ziele.zuGetraenken,
-            )
-        }
-    }
-}
-
-// ---- Jetzt frei ---------------------------------------------------------------------
-
-@Composable
-private fun JetztFrei(frei: Abschnitt<FreiDaten>, erneut: Erneut, ziele: HomeZiele, jetzt: Instant) {
-    val f = TcmTheme.farben
-    val karten = frei.wert?.let { HomeLogik.jetztFreiKarten(it, jetzt) }.orEmpty()
-    val zuBelegung = { ziele.zuPlaetze(PlaetzeZiel.Belegung) }
-    GruppenKopf(
-        "Jetzt frei",
-        link = if (karten.size > HomeLogik.FREI_ZEILEN) KopfLink("Alle ${karten.size} anzeigen", aktion = zuBelegung) else null,
-        zusatz = if (karten.isEmpty()) null else HomeLogik.freiZaehler(karten.size),
-    )
-    frei.fehler?.let {
-        FehlerGruppe(it, erneut.laeuft, erneut.aktion)
-        return
-    }
-    Gruppe {
-        if (karten.isEmpty()) {
-            GruppenZeile("Gerade ist kein Platz frei.", titelFarbe = f.muted, wert = "Belegung", erste = true, aktion = zuBelegung)
-        }
-        // Hoechstens drei, damit die offenen Spiele im Bild bleiben; der Rest steht in der Belegung.
-        karten.take(HomeLogik.FREI_ZEILEN).forEachIndexed { i, k ->
-            if (i > 0) GruppenTrenner(Abstand.gruppenRand + 8.dp + 12.dp)
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .tippbar("${k.name}, frei bis ${k.bis}, buchen", aktion = zuBelegung)
-                    .heightIn(min = Groesse.zeile)
-                    .padding(start = Abstand.gruppenRand, end = 8.dp, top = 10.dp, bottom = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Box(
-                    Modifier
-                        .size(8.dp)
-                        .clip(CircleShape)
-                        .background(f.blue),
-                )
-                Text(
-                    k.name,
-                    style = TcmSchrift.rolle(Schrift.Rolle.zeile),
-                    color = f.ink,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                Text(
-                    "frei bis ${k.bis}",
-                    style = TcmSchrift.rolle(Schrift.Rolle.zeile).copy(fontFeatureSettings = "tnum"),
-                    color = f.muted,
-                    maxLines = 1,
-                )
-                ZeilenPfeil()
-            }
-        }
-    }
-}
-
-// ---- Offene Spiele --------------------------------------------------------------------
+// ---- Offene Spiele -----------------------------------------------------------------
 
 @Composable
 private fun OffeneSpiele(offen: Abschnitt<List<OffenesSpiel>>, eigene: Set<String>, erneut: Erneut, ziele: HomeZiele, jetzt: Instant) {
     val f = TcmTheme.farben
     val liste = HomeLogik.offeneSpiele(offen.wert.orEmpty())
     val zuOffenen = { ziele.zuPlaetze(PlaetzeZiel.Spiele(offeneZuerst = true)) }
-    GruppenKopf("Offene Spiele", link = if (liste.isEmpty()) null else KopfLink("Alle anzeigen", "Alle offenen Spiele anzeigen", zuOffenen))
-    offen.fehler?.let {
-        FehlerGruppe(it, erneut.laeuft, erneut.aktion)
-        return
-    }
-    Gruppe {
-        if (liste.isEmpty()) {
-            GruppenZeile("Gerade sucht niemand Mitspieler.", titelFarbe = f.muted, erste = true)
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        AbschnittKopf("Offene Spiele", verweis = if (liste.isEmpty()) null else "Alle anzeigen", aktion = zuOffenen)
+        val fehler = offen.fehler
+        if (fehler != null) {
+            FehlerKarte(fehler, erneut.laeuft, erneut.aktion)
+        } else if (liste.isEmpty()) {
+            GrauFlaeche { Text("Gerade sucht niemand Mitspieler.", style = Entwurf.subheadline, color = f.ink2) }
         }
         liste.forEachIndexed { i, o ->
-            if (i > 0) GruppenTrenner()
-            val wann = HomeLogik.offenesSpielWann(o, jetzt)
-            Row(
+            if (i > 0) Trennlinie(70.dp)
+            SpielZeile(o, eigene.contains(o.bookingId), jetzt, zuOffenen)
+        }
+    }
+}
+
+@Composable
+private fun SpielZeile(o: OffenesSpiel, eigenes: Boolean, jetzt: Instant, mitspielen: () -> Unit) {
+    val f = TcmTheme.farben
+    val wann = HomeLogik.offenesSpielWann(o, jetzt)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column(
+            Modifier
+                .width(58.dp)
+                .clearAndSetSemantics { contentDescription = wann },
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(1.dp),
+        ) {
+            Text(HomeLogik.uhrzeit(o), style = Entwurf.headline, color = f.ink)
+            Text(HomeLogik.offenesSpielTag(o, jetzt), style = Entwurf.caption, color = f.muted)
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(HomeLogik.offenesSpielTitel(o), style = Entwurf.schrift(17.sp, FontWeight.SemiBold), color = f.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(HomeLogik.offenesSpielOrt(o, eigenes), style = Entwurf.subheadline, color = f.ink2, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            HomeLogik.offenesSpielFilter(o)?.let { zusatz ->
+                Text(
+                    zusatz,
+                    style = Entwurf.schrift(13.sp, FontWeight.SemiBold),
+                    color = f.blueInk,
+                    maxLines = 1,
+                    modifier = Modifier.semantics { contentDescription = "Nur für $zusatz" },
+                )
+            }
+        }
+        if (o.binDabei == true) {
+            // Gelb heisst "deins".
+            DeinMarker("Du bist dabei")
+        } else {
+            Box(
                 Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = Groesse.zeile)
-                    .padding(horizontal = Abstand.gruppenRand, vertical = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                    .heightIn(min = 36.dp)
+                    .clip(Kapsel)
+                    .background(f.blueSoft)
+                    .clickable(role = Role.Button, onClick = mitspielen)
+                    .semantics { contentDescription = "Mitspielen: ${o.typeName ?: ""}, $wann" }
+                    .padding(horizontal = 14.dp),
+                contentAlignment = Alignment.Center,
             ) {
-                Column(
-                    Modifier
-                        .weight(1f)
-                        .semantics(mergeDescendants = true) {},
-                    verticalArrangement = Arrangement.spacedBy(3.dp),
-                ) {
-                    Text(
-                        wann,
-                        style = TcmSchrift.rolle(Schrift.Rolle.wichtigeZeile).copy(fontFeatureSettings = "tnum"),
-                        color = f.ink,
-                        maxLines = 1,
-                    )
-                    Text(
-                        HomeLogik.offenesSpielZeile(o, eigenes = o.bookingId in eigene),
-                        style = TcmSchrift.rolle(Schrift.Rolle.nebentext),
-                        color = f.ink2,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    HomeLogik.offenesSpielFilter(o)?.let {
-                        Text(
-                            it,
-                            style = TcmSchrift.rolle(Schrift.Rolle.nebentextKlein).copy(fontWeight = Schrift.gewichtHalbfett),
-                            color = f.blueInk,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.clearAndSetSemantics { contentDescription = "Nur für $it" },
-                        )
-                    }
-                }
-                if (o.binDabei == true) {
-                    // Gelb heisst "deins".
-                    DeinMarker("Du bist dabei")
-                } else {
-                    Knopf(
-                        "Mitspielen",
-                        stufe = Knopfstufe.ZWEIT,
-                        groesse = Knopfgroesse.KLEIN,
-                        breit = false,
-                        beschreibung = "Mitspielen: ${o.typeName ?: ""}, $wann",
-                        aktion = zuOffenen,
-                    )
-                }
+                Text("Mitspielen", style = Entwurf.schrift(15.sp, FontWeight.SemiBold), color = f.blueInk)
             }
         }
     }
 }
 
-// ---- Demnaechst im Verein ----------------------------------------------------------------
+// ---- Demnaechst im Verein ----------------------------------------------------------
 
-/** Die naechste Veranstaltung als Zeile mit Kalender-Kachel; der Rest steht unter Verein. */
+/** Die naechste Veranstaltung; der Rest steht unter Verein. */
 @Composable
 private fun DemnaechstImVerein(events: Abschnitt<List<MitgliedEvent>>, erneut: Erneut, ziele: HomeZiele, jetzt: Instant) {
     val f = TcmTheme.farben
-    events.fehler?.let {
-        GruppenKopf("Demnächst im Verein")
-        FehlerGruppe(it, erneut.laeuft, erneut.aktion)
+    val fehler = events.fehler
+    if (fehler != null) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            AbschnittKopf("Demnächst im Verein")
+            FehlerKarte(fehler, erneut.laeuft, erneut.aktion)
+        }
         return
     }
-    val e = Veranstaltungen.eventDemnaechst(events.wert.orEmpty(), jetzt, 1).firstOrNull() ?: return
-    val tag = Zeit.datum(e.startsAt)?.let(Zeit::heuteLang) ?: ""
-    GruppenKopf("Demnächst im Verein")
-    Gruppe {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .tippbar("Demnächst im Verein: $tag, ${e.title ?: ""}") { ziele.zuVeranstaltung(e.id) }
-                .heightIn(min = Groesse.zeile)
-                .padding(start = Abstand.gruppenRand, end = 8.dp, top = 10.dp, bottom = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(Abstand.m),
-        ) {
-            IconKachel(Icons.Outlined.DateRange)
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(e.title ?: "", style = TcmSchrift.rolle(Schrift.Rolle.zeile), color = f.ink)
-                Text(tag, style = TcmSchrift.rolle(Schrift.Rolle.nebentext), color = f.muted)
+    val e = Veranstaltungen.eventDemnaechst(events.wert.orEmpty(), jetzt).firstOrNull() ?: return
+    val (datum, titel) = HomeLogik.eventStreifen(e)
+    val (monat, tag) = HomeLogik.datumKachel(e.startsAt)
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        AbschnittKopf("Demnächst im Verein", verweis = "Alle", aktion = ziele.zuVeranstaltungen)
+        Karte(aktion = { ziele.zuVeranstaltung(e.id) }, modifier = Modifier.clearAndSetSemantics {
+            contentDescription = "Demnächst im Verein: $datum, $titel"
+        }) {
+            Row(
+                Modifier.padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                DatumKachel(monat, tag)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(titel, style = Entwurf.schrift(17.sp, FontWeight.SemiBold), color = f.ink)
+                    Text(datum, style = Entwurf.subheadline, color = f.ink2)
+                }
+                ZeilenPfeil()
             }
-            ZeilenPfeil()
         }
     }
 }

@@ -12,6 +12,7 @@
 
 package de.tcmuckensturm.app.bildschirme.nachrichten
 
+import de.tcmuckensturm.app.bildschirme.Symbol
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -174,27 +175,28 @@ fun GlockeKnopf(ungelesen: Int, aktion: () -> Unit) {
                 role = Role.Button
             },
     ) {
-        // iOS-Stil: das Symbol allein, ohne Kreis (docs/design/ios-stil.md).
-        Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
-            Icon(Icons.Outlined.Notifications, contentDescription = null, tint = f.ink, modifier = Modifier.size(24.dp))
+        // Wie im Entwurf: grauer Kreis, oben rechts die Zahl blau mit weissem Ring.
+        Box(Modifier.size(44.dp).background(f.chip, CircleShape), contentAlignment = Alignment.Center) {
+            Icon(Symbol.glocke, contentDescription = null, tint = f.ink, modifier = Modifier.size(22.dp))
         }
         if (ungelesen > 0) {
             Box(
                 Modifier
                     .align(Alignment.TopEnd)
-                    .offset(x = (-4).dp, y = 4.dp)
+                    .offset(x = 2.dp, y = (-1).dp)
+                    .border(2.dp, f.bg, Kapsel)
+                    .padding(2.dp)
                     .defaultMinSize(minWidth = 18.dp, minHeight = 18.dp)
                     .clip(Kapsel)
-                    // Gelb: es sind deine Nachrichten (docs/design/stitch).
-                    .background(f.gold)
-                    .padding(horizontal = 4.dp),
+                    .background(f.blue)
+                    .padding(horizontal = 5.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 GedeckelteSchrift {
                     Text(
                         HomeLogik.glockenZahl(ungelesen),
-                        style = TcmSchrift.display(Schrift.gewichtFett, 11.sp),
-                        color = f.onGold,
+                        style = TcmSchrift.text(Schrift.gewichtFett, 11.sp),
+                        color = f.onBrand,
                     )
                 }
             }
