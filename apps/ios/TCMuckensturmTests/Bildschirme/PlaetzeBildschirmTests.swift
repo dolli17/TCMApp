@@ -188,4 +188,42 @@ final class PlaetzeBildschirmTests: BildschirmTestfall {
         XCTAssertNotNil(m.fenster, "Das Blatt bleibt offen")
         await blatt("plaetze-aktion-fehler", m, try XCTUnwrap(m.fenster), erwartet: ["Diese Buchung gibt es nicht."], schemata: [.hell])
     }
+
+    // MARK: - Blatt waehrend des Hakens geschlossen
+
+    /// Wischt das Mitglied das Blatt weg, solange der Knopf "Gebucht" zeigt, darf
+    /// die Bestaetigung nicht im naechsten Buchungsblatt auftauchen.
+    func testBuchungsbestaetigungNachWegwischenNichtImNaechstenBlatt() async throws {
+        let m = await modell(Attrappe())
+        let platz = m.plaetze[4]
+        m.buchenAuf(platz, minute: 10 * 60)
+        let bestaetigung = Gebucht(titel: "Platz 5 ist gebucht", zeile: "Morgen · 10:00 – 11:00", art: nil, frei: false)
+        let lauf = Task {
+            await m.buchen(courtId: platz.id, tag: m.datum, start: 10 * 60, typ: "einzel", mitglieder: [], gaeste: [], sucht: false,
+                           bestaetigung: bestaetigung)
+        }
+        let gruen = await warte { m.erledigt != nil }
+        XCTAssertTrue(gruen, "Der Knopf zeigt „Gebucht“ nicht")
+        m.schliesseFenster()
+        await lauf.value
+        XCTAssertNil(m.gebucht, "Die Bestaetigung bleibt nach dem Wegwischen stehen")
+        m.buchenAuf(m.plaetze[2], minute: 11 * 60)
+        XCTAssertNil(m.gebucht, "Das naechste Buchungsblatt zeigt die alte Bestaetigung")
+        XCTAssertEqual(m.meldung?.ok, true, "Die Buchung ist trotzdem angelegt und wird gemeldet")
+    }
+
+    /// Ist nach dem Haken "Storniert" schon ein anderes Blatt offen, bleibt es offen.
+    func testHakenSchliesstNichtDasNaechsteBlatt() async throws {
+        let m = await modell(Attrappe())
+        let b = try belegung(m, "0001")
+        m.fenster = .verwalten(belegung: b, platzName: "Platz 1", tag: m.datum)
+        let lauf = Task { await m.stornieren(b.bookingId, grund: "") }
+        let grau = await warte { m.erledigt != nil }
+        XCTAssertTrue(grau, "Der Knopf zeigt „Storniert“ nicht")
+        m.schliesseFenster()
+        m.buchenAuf(m.plaetze[4], minute: 10 * 60)
+        let neu = try XCTUnwrap(m.fenster)
+        await lauf.value
+        XCTAssertEqual(m.fenster, neu, "Das neue Blatt wurde geschlossen")
+    }
 }

@@ -46,6 +46,18 @@ struct Auswahl: Equatable {
 }
 
 /// Wohin nach einer Aktion der Blick soll: eine bestehende Buchung oder Platz und Beginn einer neuen.
+/// Was die Bestaetigung nach dem Buchen zeigt.
+struct Gebucht: Equatable {
+    /// "Platz 5 ist gebucht"
+    let titel: String
+    /// "Donnerstag, 19. November · 10:00 – 11:00"
+    let zeile: String
+    /// "Einzel · 1 Platz ist noch frei"
+    let art: String?
+    let frei: Bool
+    var ziel: Markierung?
+}
+
 enum Markierung: Equatable {
     case buchung(String)
     case stelle(courtId: String, beginn: Date)
@@ -93,6 +105,10 @@ final class PlaetzeModell {
     /// Plan nicht ladbar: steht oben mit "Erneut versuchen" statt als Toast (U3).
     var ladeFehler: String?
     var markiert: Markierung?
+    /// Nach Mitspielen oder Stornieren zeigt der Knopf kurz den Erfolg, dann schliesst das Blatt (Animationen).
+    var erledigt: Erledigt?
+    /// Nach dem Buchen: die Bestaetigung im Blatt statt einer Meldung.
+    var gebucht: Gebucht?
 
     @ObservationIgnored private var letztesNachladen: Date?
     @ObservationIgnored private var nachladenWartet = false
@@ -216,6 +232,8 @@ final class PlaetzeModell {
         }
         let stunde = PlaetzeLogik.stunde(von: minute, oeffnung: oeffnung, anzeige: anzeige)
         fensterFehler = nil
+        gebucht = nil
+        erledigt = nil
         fenster = .buchen(
             courtId: platz.id, platzName: platz.name ?? "", tag: datum, stunde: stunde,
             startzeiten: PlaetzeLogik.startzeiten(
@@ -229,12 +247,22 @@ final class PlaetzeModell {
     func oeffne(_ b: TagesBelegung) {
         guard oeffnebar(b), let platz = platz(b.courtId) else { return }
         fensterFehler = nil
+        erledigt = nil
         fenster = .verwalten(belegung: b, platzName: platz.name ?? "", tag: datum)
     }
 
     func schliesseFenster() {
         fenster = nil
         fensterFehler = nil
+        gebucht = nil
+        erledigt = nil
+    }
+
+    /// "Mitspieler eintragen" auf der Bestaetigung: die Karte der neuen Buchung.
+    func gebuchtOeffnen() {
+        guard let ziel = gebucht?.ziel, let b = belegung.first(where: ziel.trifft) else { return schliesseFenster() }
+        gebucht = nil
+        oeffne(b)
     }
 
     // MARK: - Aktionen
@@ -245,13 +273,23 @@ final class PlaetzeModell {
         return await arbeit()
     }
 
-    private func ergebnis(_ r: PlatzErgebnis, ziel: Markierung? = nil) async {
+    private func ergebnis(_ r: PlatzErgebnis, ziel: Markierung? = nil, erledigt e: Erledigt? = nil) async {
         if r.ok {
+            // Erst zeigt der Knopf den Erfolg, dann schliesst das Blatt. Ist in der
+            // Zwischenzeit ein anderes Blatt offen, bleibt es offen.
+            let offen = fenster
+            if let e {
+                erledigt = e
+                try? await Task.sleep(for: .seconds(0.9))
+                if fenster == offen { erledigt = nil }
+            }
             meldung = ToastMeldung(ok: true, text: r.meldung)
             markiert = ziel
-            fenster = nil
+            if fenster == offen {
+                fenster = nil
+                fensterFehler = nil
+            }
             auswahl = nil
-            fensterFehler = nil
             await laden(still: true)
         } else {
             fensterFehler = r.meldung
@@ -261,7 +299,7 @@ final class PlaetzeModell {
     /// Der Zeitpunkt wird in Europe/Berlin gebildet, nicht in der Zeitzone des Telefons.
     func buchen(
         courtId: String, tag: String, start: Int, typ: String, mitglieder: [String], gaeste: [String], sucht: Bool,
-        filter: Suchfilter = .offen
+        filter: Suchfilter = .offen, bestaetigung: Gebucht? = nil
     ) async {
         let beginn = Zeit.berlinTime(day: tag, minutes: start)
         let r = await mitLauf {
@@ -270,7 +308,24 @@ final class PlaetzeModell {
                 filter: filter
             )
         }
-        await ergebnis(r, ziel: .stelle(courtId: courtId, beginn: beginn))
+        let ziel = Markierung.stelle(courtId: courtId, beginn: beginn)
+        guard r.ok, var bestaetigung else { return await ergebnis(r, ziel: ziel) }
+        // Der Knopf wird gruen ("Gebucht"), dann die Bestaetigung im Blatt.
+        let offen = fenster
+        erledigt = Erledigt(text: "Gebucht")
+        try? await Task.sleep(for: .seconds(0.7))
+        markiert = ziel
+        auswahl = nil
+        if fenster == offen, offen != nil {
+            bestaetigung.ziel = ziel
+            gebucht = bestaetigung
+            erledigt = nil
+            fensterFehler = nil
+        } else {
+            // Blatt in der Zwischenzeit weggewischt: gebucht ist trotzdem, also melden.
+            meldung = ToastMeldung(ok: true, text: r.meldung)
+        }
+        await laden(still: true)
     }
 
     func speichern(_ id: String, mitglieder: [String], gaeste: [String]) async {
@@ -278,7 +333,7 @@ final class PlaetzeModell {
     }
 
     func stornieren(_ id: String, grund: String) async {
-        await ergebnis(await mitLauf { await daten.storniereBuchung(id, grund: grund) })
+        await ergebnis(await mitLauf { await daten.storniereBuchung(id, grund: grund) }, erledigt: Erledigt(text: "Storniert", stil: .grau))
     }
 
     func terminAbsagen(_ id: String, grund: String) async {
@@ -324,7 +379,7 @@ final class PlaetzeModell {
     }
 
     func beitreten(_ id: String) async {
-        await ergebnis(await mitLauf { await daten.spieleMit(id) }, ziel: .buchung(id))
+        await ergebnis(await mitLauf { await daten.spieleMit(id) }, ziel: .buchung(id), erledigt: Erledigt(text: "Du bist dabei", stil: .gelb))
     }
 
     func umsetzen(_ id: String, courtId: String, tag: String, minute: Int, grund: String) async {

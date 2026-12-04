@@ -594,7 +594,12 @@ private struct BuchenInhalt: View {
     }
 
     var body: some View {
-        buchen
+        if let g = modell.gebucht {
+            GebuchtAnsicht(gebucht: g, fertig: { schliessen() }, mitspieler: { modell.gebuchtOeffnen() })
+                .transition(.opacity)
+        } else {
+            buchen
+        }
     }
 
     /**
@@ -623,9 +628,18 @@ private struct BuchenInhalt: View {
         let gesperrt = m.laeuft || hinweis != nil
         let buchen = {
             Task {
+                let frei = maxWeitere - mitglieder.count - gaeste.count
+                let bestaetigung = Gebucht(
+                    titel: "\(Platzplan.nichtLeer(platzName) ?? "Der Platz") ist gebucht",
+                    zeile: [PlaetzeLogik.tagLang(tag), "\(Zeit.minutesToTime(start)) – \(Zeit.minutesToTime(start + dauer))"]
+                        .compactMap { $0 }.joined(separator: " · "),
+                    art: [gewaehlt?.name, frei > 0 ? (frei == 1 ? "1 Platz ist noch frei" : "\(frei) Plätze sind noch frei") : nil]
+                        .compactMap { $0 }.joined(separator: " · "),
+                    frei: frei > 0
+                )
                 await m.buchen(
                     courtId: courtId, tag: tag, start: start, typ: art, mitglieder: mitglieder, gaeste: gaeste,
-                    sucht: sucht, filter: filter
+                    sucht: sucht, filter: filter, bestaetigung: bestaetigung
                 )
             }
         }
@@ -709,7 +723,8 @@ private struct BuchenInhalt: View {
 
                 if nochPlatz {
                     Section {
-                        SuchKarte(sucht: $sucht)
+                        // Schalter gleitet an, die Einstellungen "Nur für …" klappen weich auf.
+                        SuchKarte(sucht: $sucht.animation(Bewegung.weich))
                             .listRowInsets(EdgeInsets(top: 0, leading: Entwurf.rand, bottom: 0, trailing: Entwurf.rand))
                             .listRowBackground(Color.clear)
                     }
@@ -763,7 +778,7 @@ private struct BuchenInhalt: View {
                 VStack(spacing: 8) {
                     GrossKnopf(
                         titel: PlaetzeLogik.buchenKnopf(platzName, sucht: sucht, frei: maxWeitere - mitglieder.count - gaeste.count),
-                        laeuft: m.laeuft, gesperrt: gesperrt
+                        laeuft: m.laeuft, gesperrt: gesperrt, erledigt: m.erledigt
                     ) { buchen() }
                     .accessibilityHint(hinweis ?? "")
                     Text("Stornieren geht bis Spielbeginn").font(.footnote).foregroundStyle(Farbe.muted)
@@ -782,6 +797,7 @@ private struct BuchenInhalt: View {
             .navigationDestination(isPresented: $sperrenOffen) {
                 SperrAnsicht(modell: m, courtId: courtId, platzName: platzName, tag: tag, stunde: stunde, kicker: kicker)
             }
+            .zurueckWischen()
         }
     }
 
@@ -1125,14 +1141,24 @@ private struct VerwaltenInhalt: View {
                             m.fensterFehler = nil
                             if v.grundNoetig || v.serientermin { grundFragen = true } else { stornoFragen = true }
                         } label: {
-                            Text(v.stornoText(bestaetigen: false))
-                                .font(.headline)
-                                .foregroundStyle(Farbe.redInk)
-                                .frame(maxWidth: .infinity, minHeight: 50)
+                            // Nach dem Stornieren ruhig grau mit Haken, bevor die Karte schliesst.
+                            ZStack {
+                                if let e = m.erledigt, e.stil == .grau {
+                                    ErledigtInhalt(erledigt: e, schrift: .headline)
+                                } else {
+                                    Text(v.stornoText(bestaetigen: false))
+                                        .font(.headline)
+                                        .foregroundStyle(Farbe.redInk)
+                                        .transition(.opacity)
+                                }
+                            }
+                            .frame(maxWidth: .infinity, minHeight: 50)
                         }
-                        .disabled(m.laeuft)
+                        .disabled(m.laeuft || m.erledigt != nil)
                         // Rot getoent wie im Entwurf: die Gefahr sieht man, bevor man liest.
-                        .background(Farbe.red.opacity(0.1), in: Capsule())
+                        .background(m.erledigt?.stil == .grau ? Farbe.chip : Farbe.red.opacity(0.1), in: Capsule())
+                        .animation(Bewegung.feder, value: m.erledigt)
+                        .nachgeben(bei: m.erledigt)
                         .listRowInsets(EdgeInsets(top: 0, leading: Entwurf.rand, bottom: 0, trailing: Entwurf.rand))
                         .listRowBackground(Color.clear)
                         .listRowSeparator(.hidden)
@@ -1162,7 +1188,7 @@ private struct VerwaltenInhalt: View {
                     VStack(spacing: 8) {
                         FehlerText(text: m.fensterFehler)
                         if v.kannMitspielen && !bearbeiten {
-                            GrossKnopf(titel: m.laeuft ? "Wird eingetragen …" : "Mitspielen", gesperrt: m.laeuft) {
+                            GrossKnopf(titel: m.laeuft ? "Wird eingetragen …" : "Mitspielen", gesperrt: m.laeuft, erledigt: m.erledigt) {
                                 Task { await m.beitreten(b.bookingId) }
                             }
                             Text("Hier fehlt noch jemand. Ein Tipp genügt.").font(.footnote).foregroundStyle(Farbe.muted)
@@ -1174,6 +1200,7 @@ private struct VerwaltenInhalt: View {
                     .background(Farbe.bg)
                 }
             }
+            .zurueckWischen()
         }
         .confirmationDialog(
             "\(v.stornoText(bestaetigen: false))?", isPresented: $stornoFragen, titleVisibility: .visible
@@ -1262,19 +1289,35 @@ private struct VerwaltenInhalt: View {
         Section {
             VStack(alignment: .leading, spacing: 6) {
                 // Gelb heisst "deins"; hellblau: hier wird noch jemand gesucht. Wie im Entwurf ueber der Zeit.
-                if eigen && !v.nurStorno {
-                    DeinMarker("Dein Spiel")
-                } else if b.binDabei == true {
-                    DeinMarker("Du bist dabei")
-                } else if Verwalten.suchtText(b) != nil {
-                    BlaueMarke("Mitspieler gesucht")
+                Group {
+                    if eigen && !v.nurStorno {
+                        DeinMarker("Dein Spiel")
+                    } else if b.binDabei == true {
+                        DeinMarker("Du bist dabei")
+                    } else if Verwalten.suchtText(b) != nil {
+                        // Nach dem Einschalten gleitet die Marke in die Karte.
+                        BlaueMarke("Mitspieler gesucht")
+                            .transition(.move(edge: .leading).combined(with: .opacity))
+                    }
                 }
+                .animation(Bewegung.feder, value: Verwalten.suchtText(b) != nil)
+                let storniert = modell.erledigt?.stil == .grau
                 Text(zeit)
                     .font(.system(size: 40, weight: .heavy))
                     .monospacedDigit()
-                    .foregroundStyle(Farbe.ink)
+                    .foregroundStyle(storniert ? Farbe.muted : Farbe.ink)
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)
+                    // Nach dem Stornieren zieht sich ein Strich durch die Uhrzeit.
+                    .overlay(alignment: .leading) {
+                        GeometryReader { g in
+                            Capsule().fill(Farbe.muted)
+                                .frame(width: storniert ? g.size.width : 0, height: 3)
+                                .position(x: (storniert ? g.size.width : 0) / 2, y: g.size.height / 2)
+                        }
+                        .animation(.easeOut(duration: 0.35).delay(0.15), value: storniert)
+                        .accessibilityHidden(true)
+                    }
                     .accessibilityAddTraits(.isHeader)
                 Text(PlaetzeLogik.blattUnterzeile(kicker.components(separatedBy: " · ").first ?? "", tag: tag)).font(.system(size: 17)).foregroundStyle(Farbe.ink2)
                 Label(v.untertitel, systemImage: v.nurStorno && !v.serientermin ? "lock.fill" : v.serientermin ? "repeat" : "tennis.racket")
@@ -1483,7 +1526,7 @@ private struct VerwaltenInhalt: View {
             }
             .gruppenZeile()
             if bearbeiten && gesuchtZeile {
-                Toggle("Mitspieler gesucht", isOn: $sucht)
+                Toggle("Mitspieler gesucht", isOn: $sucht.animation(Bewegung.weich))
                     .tint(Farbe.blue)
                     .gruppenZeile()
             } else if gesuchtZeile || b.partnerWanted == true {

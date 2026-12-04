@@ -27,6 +27,19 @@ struct KontoBlattInhalt: View {
     let erneut: () -> Void
 
     private var daten: Kontodaten { Kontodaten(client: sitzung.client) }
+    /// Nach dem Speichern zeigt der Knopf kurz "Gespeichert", dann schliesst das Blatt.
+    @State private var erledigt = false
+
+    private var mitHaken: (String) -> Void {
+        { text in
+            Task {
+                erledigt = true
+                try? await Task.sleep(for: .seconds(0.8))
+                gespeichert(text)
+                erledigt = false
+            }
+        }
+    }
 
     var body: some View {
         Group {
@@ -37,11 +50,12 @@ struct KontoBlattInhalt: View {
                 FormBlatt(titel: titel, zu: zu) { einwilligungen }
             case .bank:
                 FormBlatt(titel: titel, grosserTitel: true, zu: zu) { bank }
-            case .passwort: PasswortAendern(zu: zu, gespeichert: gespeichert)
+            case .passwort: PasswortAendern(zu: zu, gespeichert: mitHaken)
             case .loeschen: KuendigungFormular(daten: daten, zu: zu)
             }
         }
         .presentationDragIndicator(.visible)
+        .environment(\.formErledigt, erledigt)
     }
 
     private var titel: String {
@@ -79,7 +93,7 @@ struct KontoBlattInhalt: View {
                     werte: p.werte,
                     zu: zu,
                     speichern: { neu in await daten.speichereProfil(neu: neu, alt: p.werte) },
-                    gespeichert: gespeichert
+                    gespeichert: mitHaken
                 )
             } else {
                 Stammdatenformular(
@@ -95,7 +109,7 @@ struct KontoBlattInhalt: View {
                     werte: p.werte,
                     zu: zu,
                     speichern: { neu in await daten.speichereNotfallkontakt(neu) },
-                    gespeichert: gespeichert
+                    gespeichert: mitHaken
                 )
             }
         } else {
@@ -130,7 +144,7 @@ struct KontoBlattInhalt: View {
                     guard r.ok, let telefon, telefon != telefonVorher else { return r }
                     return await Mannschaftsdaten(client: sitzung.client).setzeTelefonSichtbar(telefon)
                 },
-                gespeichert: gespeichert
+                gespeichert: mitHaken
             )
         }
     }
@@ -229,6 +243,7 @@ struct FormBlatt<Inhalt: View>: View {
     @ViewBuilder var inhalt: Inhalt
 
     @State private var verwerfen = false
+    @Environment(\.formErledigt) private var erledigt
 
     var body: some View {
         let seite = VStack(spacing: 0) {
@@ -266,13 +281,18 @@ struct FormBlatt<Inhalt: View>: View {
         .tint(Farbe.blue)
         .toolbar(.hidden, for: .navigationBar)
         .navigationTitle(titel)
-        .modifier(FussKnopf(titel: speichernLabel, laeuft: laeuft, gesperrt: speichernGesperrt, hinweis: fussHinweis, aktion: speichern))
+        .modifier(FussKnopf(
+            titel: speichernLabel, laeuft: laeuft, gesperrt: speichernGesperrt, hinweis: fussHinweis,
+            erledigt: erledigt ? Erledigt(text: "Gespeichert") : nil, aktion: speichern
+        ))
 
         if art == .blatt {
-            NavigationStack { seite }
+            NavigationStack { seite.zurueckWischen() }
                 .interactiveDismissDisabled(geaendert || laeuft)
         } else {
             seite.navigationBarBackButtonHidden(true)
+                // Mit Aenderungen fragt erst "Änderungen verwerfen?"; Wischen ginge daran vorbei.
+                .zurueckWischenSperren(geaendert)
         }
     }
 }
@@ -283,12 +303,13 @@ private struct FussKnopf: ViewModifier {
     let laeuft: Bool
     let gesperrt: Bool
     let hinweis: String?
+    var erledigt: Erledigt?
     let aktion: (() -> Void)?
 
     func body(content: Content) -> some View {
         if let aktion {
             content.fussLeiste {
-                GrossKnopf(titel: titel, laeuft: laeuft, gesperrt: gesperrt, aktion: aktion)
+                GrossKnopf(titel: titel, laeuft: laeuft, gesperrt: gesperrt, erledigt: erledigt, aktion: aktion)
                 if let hinweis { Text(hinweis).font(.footnote).foregroundStyle(Farbe.ink2) }
             }
         } else {
@@ -997,5 +1018,17 @@ struct KontoBlattGeruest<Inhalt: View, Fuss: View>: View {
 extension KontoBlattGeruest where Fuss == EmptyView {
     init(titel: String, unterzeile: String? = nil, zu: @escaping () -> Void, @ViewBuilder inhalt: () -> Inhalt) {
         self.init(titel: titel, unterzeile: unterzeile, zu: zu, inhalt: inhalt) { EmptyView() }
+    }
+}
+
+private struct FormErledigtSchluessel: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    /// Gespeichert: der Knopf unten zeigt kurz "Gespeichert" (Animationen).
+    var formErledigt: Bool {
+        get { self[FormErledigtSchluessel.self] }
+        set { self[FormErledigtSchluessel.self] = newValue }
     }
 }

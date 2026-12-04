@@ -2,7 +2,8 @@ import XCTest
 
 /**
  * Meldet die App im Simulator mit dem Seed-Konto des lokalen Stacks an
- * (supabase/seed.sql) und wartet auf Home. Die Sitzung bleibt danach im
+ * (supabase/seed.sql), tippt durch die Begrüßung nach dem Aufschlag und
+ * wartet auf Home. Die Sitzung bleibt danach im
  * Schluesselbund - so lassen sich Screenshots per `xcrun simctl` machen,
  * ohne den Simulator von Hand zu bedienen (README, Abschnitt Screenshots).
  *
@@ -29,6 +30,10 @@ final class LokalAnmeldenUITests: XCTestCase {
         geheim.typeText(passwort)
         app.buttons["Anmelden"].firstMatch.tap()
 
-        XCTAssertTrue(hallo.waitForExistence(timeout: 30), "Home erscheint nicht")
+        // Nach dem Aufschlag im Logo: "Hallo" mit Datum, weiter mit einem Tippen.
+        let weiter = app.buttons["Zum Fortfahren tippen"]
+        XCTAssertTrue(weiter.waitForExistence(timeout: 30), "Begrüßung erscheint nicht")
+        weiter.tap()
+        XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 30) || hallo.waitForExistence(timeout: 5), "Home erscheint nicht")
     }
 }

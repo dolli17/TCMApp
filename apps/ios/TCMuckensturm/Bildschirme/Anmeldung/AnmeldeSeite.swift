@@ -22,6 +22,8 @@ struct AnmeldeSeite<Inhalt: View>: View {
     var stil: Stil = .mitte
     /// Links: rund "Zurueck" oben links; ohne Aktion klein das Logo.
     var zurueck: (() -> Void)?
+    /// Nach erfolgreicher Anmeldung: ab hier schlaegt der Spieler im Logo auf (Aufschlag).
+    var aufschlag: Date?
     @ViewBuilder let inhalt: Inhalt
 
     @Environment(Sitzung.self) private var sitzung
@@ -29,7 +31,8 @@ struct AnmeldeSeite<Inhalt: View>: View {
     var body: some View {
         ScrollView {
             VStack(alignment: stil == .mitte ? .center : .leading, spacing: 12) {
-                if stil == .mitte { kopfMitte } else { kopfLinks }
+                // Der Ball fliegt beim Aufschlag ueber die Felder darunter.
+                if stil == .mitte { kopfMitte.zIndex(1) } else { kopfLinks }
                 VStack(alignment: .leading, spacing: 12) { inhalt }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.top, 10)
@@ -74,11 +77,10 @@ struct AnmeldeSeite<Inhalt: View>: View {
                     .padding(.bottom, 12)
                     .accessibilityHidden(true)
             } else {
-                Image("Logo")
-                    .resizable()
-                    .scaledToFit()
-                    .frame(width: 200)
+                AufschlagLogo(breite: 200, start: aufschlag)
                     .padding(.bottom, 18)
+                    // Der Ball fliegt auch ueber Titel und Unterzeile.
+                    .zIndex(1)
                     .accessibilityLabel("TC Muckensturm")
             }
             Text(titel)
@@ -241,10 +243,11 @@ struct BreiterKnopf: View {
     var laeuft = false
     var gesperrt = false
     var rolle: ButtonRole?
+    var erledigt: Erledigt?
     let aktion: () -> Void
 
     var body: some View {
-        GrossKnopf(titel: text, stil: rolle == .destructive ? .rot : .haupt, laeuft: laeuft, gesperrt: gesperrt, aktion: aktion)
+        GrossKnopf(titel: text, stil: rolle == .destructive ? .rot : .haupt, laeuft: laeuft, gesperrt: gesperrt, erledigt: erledigt, aktion: aktion)
     }
 }
 

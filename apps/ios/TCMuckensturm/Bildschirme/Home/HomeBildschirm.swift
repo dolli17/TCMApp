@@ -51,9 +51,10 @@ struct HomeBildschirm: View {
                 .padding(.bottom, 28)
             }
             .tint(Farbe.blue)
-            .refreshable { await laden(.nachladen) }
+            .tennisAktualisieren { await laden(.nachladen) }
             .navigationTitle(HomeLogik.titel(vorname: inhalt?.name?.vorname))
             .entwurfSeite()
+            .zurueckWischen()
         }
         .task { await laden(.erstes) }
         // Zurueck auf Home: still nachladen, ohne Ladekreis.
@@ -225,10 +226,10 @@ private struct AlsNaechstes: View {
                             let laeuft = HomeLogik.fortschritt(t, jetzt: jetzt) != nil
                             HStack(spacing: 6) {
                                 if laeuft {
-                                    Circle().fill(Farbe.green).frame(width: 8, height: 8)
+                                    // Sendet dezent einen Ring aus, solange das Spiel laeuft.
+                                    LaeuftPunkt()
                                         .padding(3)
                                         .background(Farbe.green.opacity(0.2), in: Circle())
-                                        .accessibilityHidden(true)
                                 }
                                 Text(wann)
                                     .font(.subheadline.weight(.semibold))

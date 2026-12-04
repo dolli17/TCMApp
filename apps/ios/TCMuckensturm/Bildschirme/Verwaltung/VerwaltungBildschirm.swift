@@ -114,6 +114,7 @@ struct VerwaltungBildschirm: View {
                 m.ansicht = start
                 return m
             }())
+            .zurueckWischen()
         }
     }
 }
@@ -182,7 +183,7 @@ private struct VerwaltungInhalt: View {
         .entwurfSeite()
         .navigationTitle("Verwaltung")
         .toolbar(.hidden, for: .navigationBar)
-        .refreshable { await m.laden(nachladen: true) }
+        .tennisAktualisieren { await m.laden(nachladen: true) }
         .sensoryFeedback(trigger: m.meldung?.meldung) { _, neu in neu == nil ? nil : .success }
         .sheet(item: Binding(get: { m.blatt }, set: { m.blatt = $0 })) { b in
             VerwaltungBlattInhalt(modell: m, blatt: b)

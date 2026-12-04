@@ -59,6 +59,10 @@ final class StitchBlaetterUITests: XCTestCase {
         guard umgebung["TCM_BUCHEN"] == "1" else { return }
         buchen.tap()
         XCTAssertTrue(buchen.waitForNonExistence(timeout: 10), "Buchen hat nicht geklappt")
+        // Nach dem Buchen steht die Bestaetigung im Blatt; "Fertig" schliesst es.
+        let fertig = app.buttons["Fertig"]
+        XCTAssertTrue(fertig.waitForExistence(timeout: 10), "Bestätigung fehlt")
+        fertig.tap()
         foto("plan-eigenes-spiel")
 
         app.tabBars.buttons["Home"].tap()

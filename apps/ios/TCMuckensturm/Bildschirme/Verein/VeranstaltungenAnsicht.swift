@@ -67,7 +67,7 @@ struct VeranstaltungenAnsicht: View {
             .padding(.horizontal, Entwurf.rand)
             .padding(.bottom, 28)
         }
-        .refreshable { await laden(.nachladen) }
+        .tennisAktualisieren { await laden(.nachladen) }
         .task { await laden(.erstes) }
         // Zurueck aus dem Detail oder auf den Tab: still nachladen.
         .onAppear { if events != nil { Task { await laden(.still) } } }

@@ -54,7 +54,7 @@ struct MannschaftBildschirm: View {
         }
         .gruppenListe()
         .listSectionSpacing(20)
-        .refreshable { await laden(nachladen: true) }
+        .tennisAktualisieren { await laden(nachladen: true) }
         .navigationTitle(aktuell?.name ?? MannschaftLogik.titel)
         .navigationBarTitleDisplayMode(.large)
         .sheet(isPresented: $sucheOffen) {
@@ -487,6 +487,7 @@ private struct KandidatenSuche: View {
             }
             .task(id: suche) { await suchen(sofort: false) }
             .sensoryFeedback(.success, trigger: meldung) { _, neu in neu?.ok == true }
+            .zurueckWischen()
         }
         .presentationDetents([.large])
     }

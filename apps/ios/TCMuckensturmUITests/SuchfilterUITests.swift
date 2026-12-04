@@ -39,6 +39,10 @@ final class SuchfilterUITests: XCTestCase {
         let buchen = app.buttons["Platz 1 buchen"]
         buchen.tap()
         XCTAssertTrue(buchen.waitForNonExistence(timeout: 10), "Buchen hat nicht geklappt")
+        // Nach dem Buchen steht die Bestaetigung im Blatt; "Fertig" schliesst es.
+        let fertig = app.buttons["Fertig"]
+        XCTAssertTrue(fertig.waitForExistence(timeout: 10), "Bestätigung fehlt")
+        fertig.tap()
 
         // Offene Spiele: die eigene Suche mit Zusatz
         app.buttons["Meine & offene Spiele"].tap()

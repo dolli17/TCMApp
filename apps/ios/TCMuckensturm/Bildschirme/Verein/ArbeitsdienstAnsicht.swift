@@ -43,7 +43,7 @@ struct ArbeitsdienstAnsicht: View {
             .padding(.horizontal, Entwurf.rand)
             .padding(.bottom, 28)
         }
-        .refreshable { await laden(.nachladen) }
+        .tennisAktualisieren { await laden(.nachladen) }
         .task { await laden(.erstes) }
         // Zurueck aus dem Detail, etwa nach dem Anmelden: still nachladen.
         .onAppear { if inhalt != nil { Task { await laden(.still) } } }

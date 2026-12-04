@@ -40,7 +40,7 @@ private struct PushZieleOeffnen: ViewModifier {
             .task { await zentrale.auffrischen(Pushdaten(client: sitzung.client)) }
             .sheet(isPresented: $nachrichtenOffen) {
                 NavigationStack {
-                    NachrichtenBildschirm(schliessen: { nachrichtenOffen = false })
+                    NachrichtenBildschirm(schliessen: { nachrichtenOffen = false }).zurueckWischen()
                 }
                 .environment(sitzung)
                 // Aus den Neuigkeiten auf einen Tab oder in den Verein: erst das Blatt schliessen.

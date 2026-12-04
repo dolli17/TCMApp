@@ -30,6 +30,8 @@ struct VeranstaltungBildschirm: View {
     @State private var abmeldeFrage = false
     @State private var laeuft = false
     @State private var kalender = false
+    /// Nach "Hinzufügen" im Kalenderblatt: der Knopf zeigt kurz einen gruenen Haken.
+    @State private var imKalender = false
 
     var body: some View {
         let jetzt = Date()
@@ -38,7 +40,26 @@ struct VeranstaltungBildschirm: View {
             ZurueckKopf {
                 if let e = detail?.event {
                     HStack(spacing: 8) {
-                        RunderKnopf(symbol: "calendar", label: "Zum Kalender") { kalender = true }
+                        ZStack {
+                            if imKalender {
+                                ZStack {
+                                    Circle().fill(Farbe.green)
+                                    ZeichnenderHaken(farbe: .white, groesse: 20, strich: 2.8)
+                                }
+                                .frame(width: 40, height: 40)
+                                .transition(.scale(scale: 0.6).combined(with: .opacity))
+                                .accessibilityElement()
+                                .accessibilityLabel("Im Kalender eingetragen")
+                            } else {
+                                RunderKnopf(symbol: "calendar", label: "Zum Kalender") { kalender = true }
+                                    .transition(.opacity)
+                            }
+                        }
+                        .overlay(alignment: .bottomTrailing) {
+                            if imKalender { KurzPille(text: "Im Kalender eingetragen").offset(x: 48, y: 46) }
+                        }
+                        .animation(Bewegung.feder, value: imKalender)
+                        .sensoryFeedback(.success, trigger: imKalender) { _, neu in neu }
                         ShareLink(item: VereinLogik.teilenText(e)) {
                             Image(systemName: "square.and.arrow.up")
                                 .font(.system(size: 17, weight: .semibold))
@@ -61,6 +82,8 @@ struct VeranstaltungBildschirm: View {
                         ProgressView().tint(Farbe.muted).frame(maxWidth: .infinity).padding(.vertical, 40)
                     } else if let d = detail {
                         inhalt(d, jetzt: jetzt)
+                            // Nach dem Anmelden klappt die gelbe Karte auf, die freien Plaetze rollen.
+                            .animation(Bewegung.feder, value: d.event.meinStatus)
                     } else if fehler == nil {
                         GrauFlaeche {
                             Text("Diese Veranstaltung gibt es nicht (mehr).").foregroundStyle(Farbe.ink2).frame(maxWidth: .infinity, alignment: .leading)
@@ -71,7 +94,7 @@ struct VeranstaltungBildschirm: View {
                 .padding(.top, 8)
                 .padding(.bottom, 28)
             }
-            .refreshable { await laden(nachladen: true) }
+            .tennisAktualisieren { await laden(nachladen: true) }
         }
         .entwurfSeite()
         .toolbar(.hidden, for: .tabBar)
@@ -90,7 +113,18 @@ struct VeranstaltungBildschirm: View {
             }
         }
         .sheet(isPresented: $kalender) {
-            if let e = detail?.event { KalenderBlatt(e: e).ignoresSafeArea() }
+            if let e = detail?.event {
+                KalenderBlatt(e: e) {
+                    // Erst wenn das Blatt zu ist: Haken und Pille, nach drei Sekunden wieder der Kalender.
+                    Task {
+                        try? await Task.sleep(for: .milliseconds(450))
+                        imKalender = true
+                        try? await Task.sleep(for: .seconds(3))
+                        imKalender = false
+                    }
+                }
+                .ignoresSafeArea()
+            }
         }
         .confirmationDialog(
             detail.map { VereinLogik.abmeldenFrage($0.event, now: jetzt) } ?? "",
@@ -203,6 +237,7 @@ struct VeranstaltungBildschirm: View {
             StatusKarte(symbol: "xmark", titel: "Diese Veranstaltung ist abgesagt.", art: .rot)
         } else if dabei {
             meinStand(d, jetzt: jetzt)
+                .transition(.asymmetric(insertion: .scale(scale: 0.92, anchor: .top).combined(with: .opacity), removal: .opacity))
         } else if e.registrationEnabled != true {
             StatusKarte(symbol: "checkmark", titel: "Ohne Anmeldung – komm einfach vorbei.", art: .blau)
         }
@@ -448,6 +483,7 @@ private struct Eckdaten: View {
             symbol(s)
             VStack(alignment: .leading, spacing: 3) {
                 Text(titel).font(.system(size: 18)).foregroundStyle(Farbe.ink).strikethrough(durch).fixedSize(horizontal: false, vertical: true)
+                    .contentTransition(.numericText())
                 if let zusatz {
                     Text(zusatz).font(.system(size: 15)).foregroundStyle(Farbe.ink2).fixedSize(horizontal: false, vertical: true)
                 }
@@ -483,6 +519,7 @@ struct AnmeldeKarte: View {
     @State private var bemerkung = ""
     @State private var fehler: String?
     @State private var laeuft = false
+    @State private var erledigt: Erledigt?
     @State private var verwerfen = false
     @FocusState private var feld: Bool
 
@@ -637,6 +674,7 @@ struct AnmeldeKarte: View {
                     titel: art == .neu ? Veranstaltungen.eventAnmeldenKnopf(e, begleitpersonen: begleitung) : "Änderung speichern",
                     laeuft: laeuft,
                     gesperrt: art == .aendern && !geaendert,
+                    erledigt: erledigt,
                     aktion: absenden
                 )
             }
@@ -649,7 +687,7 @@ struct AnmeldeKarte: View {
         .tint(Farbe.blue)
         .presentationDetents([.large])
         .presentationDragIndicator(.visible)
-        .interactiveDismissDisabled(geaendert || laeuft)
+        .interactiveDismissDisabled(geaendert || laeuft || erledigt != nil)
         .onAppear {
             if art == .aendern {
                 begleitung = e.meineBegleitpersonen ?? 0
@@ -677,11 +715,17 @@ struct AnmeldeKarte: View {
         feld = false
         Task {
             laeuft = true
-            let r = art == .neu
+            let (r, warteliste) = art == .neu
                 ? await daten.meldeAn(id, begleitpersonen: b, bemerkung: text)
-                : await daten.aendereAnmeldung(id, begleitpersonen: b, bemerkung: text)
+                : (await daten.aendereAnmeldung(id, begleitpersonen: b, bemerkung: text), false)
             laeuft = false
             if r.ok {
+                // Erst wird der Knopf gelb mit Haken, dann schliesst die Karte. Ob
+                // angemeldet oder Warteliste, sagt die Antwort der Datenbank.
+                erledigt = art == .aendern ? Erledigt(text: "Gespeichert")
+                    : warteliste ? Erledigt(text: "Auf der Warteliste", stil: .grau)
+                    : Erledigt(text: "Angemeldet", stil: .gelb)
+                try? await Task.sleep(for: .seconds(0.8))
                 fertig(r)
                 schliessen()
             } else {
@@ -721,6 +765,8 @@ private struct PersonZeile: View {
 /// das Fenster laeuft ausserhalb der App, gespeichert wird erst, wenn man "Hinzufügen" tippt.
 private struct KalenderBlatt: UIViewControllerRepresentable {
     let e: MitgliedEvent
+    /// Nur nach "Hinzufügen", nicht nach "Abbrechen".
+    let gesichert: @MainActor () -> Void
 
     func makeUIViewController(context: Context) -> EKEventEditViewController {
         let store = EKEventStore()
@@ -740,11 +786,16 @@ private struct KalenderBlatt: UIViewControllerRepresentable {
 
     func updateUIViewController(_ vc: EKEventEditViewController, context: Context) {}
 
-    func makeCoordinator() -> Koordinator { Koordinator() }
+    func makeCoordinator() -> Koordinator { Koordinator(gesichert: gesichert) }
 
     final class Koordinator: NSObject, EKEventEditViewDelegate {
+        let gesichert: @MainActor () -> Void
+        init(gesichert: @escaping @MainActor () -> Void) { self.gesichert = gesichert }
+
         func eventEditViewController(_ controller: EKEventEditViewController, didCompleteWith action: EKEventEditViewAction) {
             controller.dismiss(animated: true)
+            let g = gesichert
+            if action == .saved { MainActor.assumeIsolated { g() } }
         }
     }
 }

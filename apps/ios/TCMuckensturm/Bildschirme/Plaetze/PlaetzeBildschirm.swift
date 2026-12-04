@@ -144,7 +144,7 @@ private struct PlaetzeInhalt: View {
                 withAnimation(.snappy) { leser.scrollTo(PlatzRaster.jetztMarke, anchor: .top) }
             }
             }
-            .refreshable { await m.vonHand() }
+            .tennisAktualisieren { await m.vonHand() }
             .plaetzeTitel(PlaetzeLogik.kopfzeile(plaetze: m.plaetze.count, oeffnung: m.oeffnung, schluss: m.schluss))
             .safeAreaInset(edge: .bottom) {
                 VStack(spacing: 8) {
@@ -157,6 +157,7 @@ private struct PlaetzeInhalt: View {
                 .padding(.bottom, 8)
                 .animation(.snappy, value: m.meldung)
             }
+            .zurueckWischen()
         }
         .sheet(item: Binding(get: { m.fenster }, set: { if $0 == nil { m.schliesseFenster() } })) { f in
             Buchungsblatt(modell: m, fenster: f)
