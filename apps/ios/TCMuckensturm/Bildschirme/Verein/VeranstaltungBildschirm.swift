@@ -715,14 +715,15 @@ struct AnmeldeKarte: View {
         feld = false
         Task {
             laeuft = true
-            let r = art == .neu
+            let (r, warteliste) = art == .neu
                 ? await daten.meldeAn(id, begleitpersonen: b, bemerkung: text)
-                : await daten.aendereAnmeldung(id, begleitpersonen: b, bemerkung: text)
+                : (await daten.aendereAnmeldung(id, begleitpersonen: b, bemerkung: text), false)
             laeuft = false
             if r.ok {
-                // Erst wird der Knopf gelb mit Haken, dann schliesst die Karte.
+                // Erst wird der Knopf gelb mit Haken, dann schliesst die Karte. Ob
+                // angemeldet oder Warteliste, sagt die Antwort der Datenbank.
                 erledigt = art == .aendern ? Erledigt(text: "Gespeichert")
-                    : Veranstaltungen.eventNurWarteliste(e, begleitpersonen: b) ? Erledigt(text: "Auf der Warteliste", stil: .grau)
+                    : warteliste ? Erledigt(text: "Auf der Warteliste", stil: .grau)
                     : Erledigt(text: "Angemeldet", stil: .gelb)
                 try? await Task.sleep(for: .seconds(0.8))
                 fertig(r)

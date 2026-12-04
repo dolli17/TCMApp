@@ -103,11 +103,15 @@ struct Vereinsdaten: Sendable {
     }
 
     /// Ein Artikel mit Menge (1 bis 50) - je Artikel ein Aufruf, es gibt keinen Sammelauftrag.
-    func bucheGetraenk(_ itemId: String, menge: Int) async -> Ergebnis {
-        await schreiben {
-            try await client.rpc("record_drink_purchase", params: BuchenParameter(p_item_id: itemId, p_quantity: menge))
-                .execute()
-            return "Gebucht."
+    /// Mit der ID der neuen Buchung (die RPC gibt sie zurueck), damit "Rückgängig"
+    /// genau diese Buchung zuruecknimmt.
+    func bucheGetraenk(_ itemId: String, menge: Int) async -> (ergebnis: Ergebnis, id: String?) {
+        do {
+            let id: String = try await client.rpc("record_drink_purchase", params: BuchenParameter(p_item_id: itemId, p_quantity: menge))
+                .execute().value
+            return (.erfolg("Gebucht."), id)
+        } catch {
+            return (.fehler(Meldung.aus(error).text), nil)
         }
     }
 
@@ -152,12 +156,16 @@ struct Vereinsdaten: Sendable {
         let p_note: String
     }
 
-    func meldeAn(_ id: String, begleitpersonen: Int, bemerkung: String) async -> Ergebnis {
-        await schreiben {
+    /// Mit dem Stand, den die Datenbank vergeben hat: `warteliste` ist wahr bei "waitlisted".
+    func meldeAn(_ id: String, begleitpersonen: Int, bemerkung: String) async -> (ergebnis: Ergebnis, warteliste: Bool) {
+        do {
             let stand: String = try await client.rpc("event_anmelden", params: AnmeldeParameter(
                 p_event_id: id, p_companions: begleitpersonen, p_note: bemerkung
             )).execute().value
-            return stand == "waitlisted" ? "Ausgebucht – du stehst auf der Warteliste." : "Du bist angemeldet."
+            let warteliste = stand == "waitlisted"
+            return (.erfolg(warteliste ? "Ausgebucht – du stehst auf der Warteliste." : "Du bist angemeldet."), warteliste)
+        } catch {
+            return (.fehler(Meldung.aus(error).text), false)
         }
     }
 

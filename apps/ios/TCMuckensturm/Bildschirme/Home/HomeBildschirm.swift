@@ -54,6 +54,7 @@ struct HomeBildschirm: View {
             .tennisAktualisieren { await laden(.nachladen) }
             .navigationTitle(HomeLogik.titel(vorname: inhalt?.name?.vorname))
             .entwurfSeite()
+            .zurueckWischen()
         }
         .task { await laden(.erstes) }
         // Zurueck auf Home: still nachladen, ohne Ladekreis.

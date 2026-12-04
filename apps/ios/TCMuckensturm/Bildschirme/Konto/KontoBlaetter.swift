@@ -287,7 +287,7 @@ struct FormBlatt<Inhalt: View>: View {
         ))
 
         if art == .blatt {
-            NavigationStack { seite }
+            NavigationStack { seite.zurueckWischen() }
                 .interactiveDismissDisabled(geaendert || laeuft)
         } else {
             seite.navigationBarBackButtonHidden(true)

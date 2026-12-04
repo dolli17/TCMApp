@@ -157,6 +157,7 @@ private struct PlaetzeInhalt: View {
                 .padding(.bottom, 8)
                 .animation(.snappy, value: m.meldung)
             }
+            .zurueckWischen()
         }
         .sheet(item: Binding(get: { m.fenster }, set: { if $0 == nil { m.schliesseFenster() } })) { f in
             Buchungsblatt(modell: m, fenster: f)

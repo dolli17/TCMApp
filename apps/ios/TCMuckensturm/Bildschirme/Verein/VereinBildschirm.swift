@@ -125,6 +125,7 @@ struct VereinBildschirm: View {
             .navigationDestination(for: String.self) { id in
                 VeranstaltungBildschirm(id: id)
             }
+            .zurueckWischen()
         }
         #if DEBUG
         // Fuer Bildschirmfotos per simctl (README): `-TCMVerein getraenke|veranstaltungen|<event-id>`.

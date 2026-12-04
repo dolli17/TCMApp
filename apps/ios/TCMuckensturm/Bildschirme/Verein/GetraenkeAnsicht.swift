@@ -245,11 +245,13 @@ struct GetraenkeAnsicht: View {
         let gewaehlt = Getraenke.basketSummary(zustand.karte, zustand.korb).lines
         laeuft = true
         var ergebnisse: [EintragErgebnis] = []
+        var neue: [String] = []
         // Nacheinander, nicht parallel: die Meldung folgt der Reihenfolge der
         // Karte, und die Datenbank sieht keine gleichzeitigen Buchungen.
         for a in gewaehlt {
             let menge = zustand.korb[a.id] ?? 0
-            let r = await daten.bucheGetraenk(a.id, menge: menge)
+            let (r, id) = await daten.bucheGetraenk(a.id, menge: menge)
+            if let id { neue.append(id) }
             ergebnisse.append(EintragErgebnis(id: a.id, name: a.name ?? "", quantity: menge, ok: r.ok, message: r.ok ? nil : r.meldung))
         }
         laeuft = false
@@ -260,9 +262,10 @@ struct GetraenkeAnsicht: View {
         // Was geklappt hat, verlaesst den Korb; was nicht, bleibt zum erneuten Versuch.
         zustand.korb = Getraenke.basketAfterBatch(ergebnisse)
         await laden(.still)
-        // Alles eingetragen: statt der Meldung die Leiste mit "Rückgängig" fuer die neuen Buchungen.
-        let neue = (inhalt?.buchungen ?? []).map(\.id).filter { !vorher.contains($0) }
-        if bericht.ok, !neue.isEmpty {
+        // Alles eingetragen: statt der Meldung die Leiste mit "Rückgängig" fuer genau die
+        // Buchungen, die die Datenbank eben angelegt hat - nicht fuer alles, was beim
+        // Nachladen neu ist (etwa vom zweiten Geraet).
+        if bericht.ok, neue.count == ergebnisse.count, !neue.isEmpty {
             meldung = nil
             rueckgaengig = Rueckgaengig(text: bericht.text, ids: neue)
         }

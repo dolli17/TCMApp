@@ -347,7 +347,10 @@ private struct TennisAktualisieren: ViewModifier {
         content
             .refreshable {
                 await MainActor.run { laeuft = true }
-                await aktion()
+                // Eigene Task: Der Ball ueber der Liste baut die Ansicht neu auf, und
+                // SwiftUI bricht dabei die Task von refreshable ab. Ein abgebrochener
+                // Aufruf kaeme sonst als "Keine Verbindung zum Server" an.
+                await Task { await aktion() }.value
                 await MainActor.run { laeuft = false }
             }
             .overlay(alignment: .top) {

@@ -114,6 +114,7 @@ struct VerwaltungBildschirm: View {
                 m.ansicht = start
                 return m
             }())
+            .zurueckWischen()
         }
     }
 }

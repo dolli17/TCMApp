@@ -487,6 +487,7 @@ private struct KandidatenSuche: View {
             }
             .task(id: suche) { await suchen(sofort: false) }
             .sensoryFeedback(.success, trigger: meldung) { _, neu in neu?.ok == true }
+            .zurueckWischen()
         }
         .presentationDetents([.large])
     }

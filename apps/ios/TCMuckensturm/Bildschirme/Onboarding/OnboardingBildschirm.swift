@@ -279,6 +279,7 @@ struct OnboardingRahmen<Inhalt: View>: View {
                         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { fussHoehe = $0 }
                 }
             }
+            .zurueckWischen()
         }
         .environment(zurueck)
     }

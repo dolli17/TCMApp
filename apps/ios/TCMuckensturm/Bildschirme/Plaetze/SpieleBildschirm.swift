@@ -81,6 +81,7 @@ struct SpieleBildschirm: View {
                 .padding(.bottom, 8)
                 .animation(.snappy, value: meldung)
             }
+            .zurueckWischen()
         }
         // Ein eigenes Spiel oeffnet dieselbe Karte wie im Belegungsplan (Buchungsblatt).
         .sheet(

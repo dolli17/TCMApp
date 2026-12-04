@@ -232,6 +232,8 @@ final class PlaetzeModell {
         }
         let stunde = PlaetzeLogik.stunde(von: minute, oeffnung: oeffnung, anzeige: anzeige)
         fensterFehler = nil
+        gebucht = nil
+        erledigt = nil
         fenster = .buchen(
             courtId: platz.id, platzName: platz.name ?? "", tag: datum, stunde: stunde,
             startzeiten: PlaetzeLogik.startzeiten(
@@ -245,6 +247,7 @@ final class PlaetzeModell {
     func oeffne(_ b: TagesBelegung) {
         guard oeffnebar(b), let platz = platz(b.courtId) else { return }
         fensterFehler = nil
+        erledigt = nil
         fenster = .verwalten(belegung: b, platzName: platz.name ?? "", tag: datum)
     }
 
@@ -272,17 +275,21 @@ final class PlaetzeModell {
 
     private func ergebnis(_ r: PlatzErgebnis, ziel: Markierung? = nil, erledigt e: Erledigt? = nil) async {
         if r.ok {
-            // Erst zeigt der Knopf den Erfolg, dann schliesst das Blatt.
+            // Erst zeigt der Knopf den Erfolg, dann schliesst das Blatt. Ist in der
+            // Zwischenzeit ein anderes Blatt offen, bleibt es offen.
+            let offen = fenster
             if let e {
                 erledigt = e
                 try? await Task.sleep(for: .seconds(0.9))
-                erledigt = nil
+                if fenster == offen { erledigt = nil }
             }
             meldung = ToastMeldung(ok: true, text: r.meldung)
             markiert = ziel
-            fenster = nil
+            if fenster == offen {
+                fenster = nil
+                fensterFehler = nil
+            }
             auswahl = nil
-            fensterFehler = nil
             await laden(still: true)
         } else {
             fensterFehler = r.meldung
@@ -304,14 +311,20 @@ final class PlaetzeModell {
         let ziel = Markierung.stelle(courtId: courtId, beginn: beginn)
         guard r.ok, var bestaetigung else { return await ergebnis(r, ziel: ziel) }
         // Der Knopf wird gruen ("Gebucht"), dann die Bestaetigung im Blatt.
+        let offen = fenster
         erledigt = Erledigt(text: "Gebucht")
         try? await Task.sleep(for: .seconds(0.7))
-        bestaetigung.ziel = ziel
-        gebucht = bestaetigung
-        erledigt = nil
         markiert = ziel
         auswahl = nil
-        fensterFehler = nil
+        if fenster == offen, offen != nil {
+            bestaetigung.ziel = ziel
+            gebucht = bestaetigung
+            erledigt = nil
+            fensterFehler = nil
+        } else {
+            // Blatt in der Zwischenzeit weggewischt: gebucht ist trotzdem, also melden.
+            meldung = ToastMeldung(ok: true, text: r.meldung)
+        }
         await laden(still: true)
     }
 

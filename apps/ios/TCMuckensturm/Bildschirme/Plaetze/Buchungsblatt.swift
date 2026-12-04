@@ -797,6 +797,7 @@ private struct BuchenInhalt: View {
             .navigationDestination(isPresented: $sperrenOffen) {
                 SperrAnsicht(modell: m, courtId: courtId, platzName: platzName, tag: tag, stunde: stunde, kicker: kicker)
             }
+            .zurueckWischen()
         }
     }
 
@@ -1199,6 +1200,7 @@ private struct VerwaltenInhalt: View {
                     .background(Farbe.bg)
                 }
             }
+            .zurueckWischen()
         }
         .confirmationDialog(
             "\(v.stornoText(bestaetigen: false))?", isPresented: $stornoFragen, titleVisibility: .visible

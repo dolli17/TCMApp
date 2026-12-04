@@ -74,6 +74,7 @@ struct AnmeldenBildschirm: View {
             .navigationDestination(isPresented: $vergessenOffen) {
                 PasswortVergessenBildschirm(email: email) { vergessenOffen = false }
             }
+            .zurueckWischen()
         }
         #if DEBUG
         // Fuer Bildschirmfotos per simctl (README): `xcrun simctl launch … -TCMPasswortVergessen`

@@ -43,6 +43,7 @@ struct PasswortSetzenBildschirm: View {
             .navigationDestination(isPresented: $vergessenOffen) {
                 PasswortVergessenBildschirm(zurueck: sitzung.passwortSchliessen)
             }
+            .zurueckWischen()
         }
         .alert(PasswortTexte.rueckfrageTitel, isPresented: rueckfrageOffen) {
             Button("Abbrechen", role: .cancel) { sitzung.passwortSchliessen() }

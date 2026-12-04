@@ -120,6 +120,7 @@ struct KontoBildschirm: View {
                     }
                 }
             }
+            .zurueckWischen()
         }
         .task {
             await laden(.erstes)
