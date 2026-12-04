@@ -13,13 +13,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.Star
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.unit.dp
+import de.tcmuckensturm.app.bildschirme.Symbol
 import de.tcmuckensturm.app.bildschirme.home.HomeGraph
 import de.tcmuckensturm.app.bildschirme.konto.KontoGraph
 import de.tcmuckensturm.app.bildschirme.plaetze.PlaetzeGraph
@@ -29,7 +29,7 @@ import de.tcmuckensturm.app.bildschirme.verwaltung.VerwaltungGraph
 enum class HauptTab(val titel: String, val symbol: ImageVector, val graph: Any) {
     HOME("Home", Icons.Outlined.Home, HomeGraph),
     PLAETZE("Plätze", Tennisschlaeger, PlaetzeGraph),
-    VEREIN("Verein", Icons.Outlined.Star, VereinGraph),
+    VEREIN("Verein", Symbol.personen3, VereinGraph),
     KONTO("Konto", Icons.Outlined.AccountCircle, KontoGraph),
 
     /** Nur mit Platzrechten sichtbar (bildschirme/verwaltung). */

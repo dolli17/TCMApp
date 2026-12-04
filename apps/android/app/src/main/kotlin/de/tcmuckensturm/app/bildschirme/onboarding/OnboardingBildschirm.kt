@@ -340,6 +340,8 @@ fun OnboardingAnsicht(
                 FehlerKarte(laden.text, erneut = erneut)
             }
         is OnboardingLaden.Da -> if (stand.feiern) {
+            // Zurueck geht zum naechsten Schritt, nicht aus der App.
+            BackHandler { gefeiert(null) }
             FreigeschaltetSeite(
                 OnboardingLogik.freiwillige(laden.zustand),
                 weiter = { gefeiert(null) },
