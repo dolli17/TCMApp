@@ -836,7 +836,7 @@ private fun ColumnScope.SperrAnsicht(
         },
     ) {
         PlatzBlattKopf(kicker, "${Zeit.minutesToTime(stunde)} – ${Zeit.minutesToTime(bis)}", schliessen)
-        Gruppe(flaeche = TcmTheme.farben.gruppenGrund) {
+        Gruppe(flaeche = TcmTheme.farben.chip) {
             AuswahlZeile("Kategorie", m.blockungsarten.map { it.code to (it.name ?: it.code) }, art, {
                 art = it
                 kollisionen = null
@@ -1031,7 +1031,7 @@ private fun ColumnScope.VerwaltenInhalt(m: PlaetzeModell, b: TagesBelegung, tag:
         if (v.kannUmsetzen && !stornoOffen) Verweiszeile("Umsetzen") { umsetzOffen = true }
 
         if (v.darfVerwalten && stornoOffen && v.grundFeld) {
-            Gruppe(flaeche = TcmTheme.farben.gruppenGrund) {
+            Gruppe(flaeche = TcmTheme.farben.chip) {
                 FeldZeile(
                     "Grund",
                     grund,
@@ -1185,7 +1185,7 @@ private fun ColumnScope.SperreBearbeiten(
         PlatzBlattKopf(kicker, "Sperrung bearbeiten", schliessen)
         Column {
             GruppenKopf("Plätze")
-            Gruppe(flaeche = TcmTheme.farben.gruppenGrund) {
+            Gruppe(flaeche = TcmTheme.farben.chip) {
                 m.plaetze.forEachIndexed { i, p ->
                     HakenZeile(p.name ?: p.shortName ?: "", p.id in plaetze, {
                         plaetze = if (p.id in plaetze) plaetze - p.id else plaetze + p.id
@@ -1207,7 +1207,7 @@ private fun ColumnScope.SperreBearbeiten(
                 }
             }
         }
-        Gruppe(flaeche = TcmTheme.farben.gruppenGrund) {
+        Gruppe(flaeche = TcmTheme.farben.chip) {
             AuswahlZeile("Kategorie", arten, art, {
                 art = it
                 kollisionen = null
@@ -1331,7 +1331,7 @@ private fun ColumnScope.UmsetzAnsicht(
             else -> {
                 Column {
                     GruppenKopf("Platz")
-                    Gruppe(flaeche = TcmTheme.farben.gruppenGrund) {
+                    Gruppe(flaeche = TcmTheme.farben.chip) {
                         m.plaetze.forEachIndexed { i, p ->
                             HakenZeile(
                                 p.name ?: p.shortName ?: "",
@@ -1343,13 +1343,13 @@ private fun ColumnScope.UmsetzAnsicht(
                         }
                     }
                 }
-                Gruppe(flaeche = TcmTheme.farben.gruppenGrund) {
+                Gruppe(flaeche = TcmTheme.farben.chip) {
                     AuswahlZeile("Beginn", zeiten.map { it to Zeit.minutesToTime(it) }, minute, { minuteWahl = it }, erste = true)
                 }
             }
         }
 
-        Gruppe(flaeche = TcmTheme.farben.gruppenGrund) {
+        Gruppe(flaeche = TcmTheme.farben.chip) {
             FeldZeile(
                 "Grund",
                 grund,

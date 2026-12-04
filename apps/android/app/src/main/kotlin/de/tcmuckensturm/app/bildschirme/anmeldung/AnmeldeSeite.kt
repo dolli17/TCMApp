@@ -82,7 +82,7 @@ fun AnmeldeSeite(titel: String, unterzeile: String? = null, inhalt: @Composable 
     Column(
         Modifier
             .fillMaxSize()
-            .background(f.gruppenGrund)
+            .background(f.bg)
             .imePadding()
             .verticalScroll(rememberScrollState()),
     ) {

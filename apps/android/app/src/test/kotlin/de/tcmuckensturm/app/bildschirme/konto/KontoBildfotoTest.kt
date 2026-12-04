@@ -7,6 +7,7 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextReplacement
 import de.tcmuckensturm.kern.Kontoloeschung
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -132,6 +133,7 @@ class KontoBildfotoTest {
         wege: KontoWege = KontoWege(),
         oeffnen: (KontoBlatt) -> Unit = {},
         abmelden: () -> Unit = {},
+        waehlen: (Erscheinungsbild) -> Unit = {},
     ) =
         KontoAnsicht(
             zustand = KontoZustand(inhalt = inhalt, laedt = false),
@@ -140,19 +142,19 @@ class KontoBildfotoTest {
             impressum = "https://dev.tennisclub-muckensturm.de/impressum",
             oeffnen = oeffnen,
             erneut = {},
-            erscheinungsbildWaehlen = {},
+            erscheinungsbildWaehlen = waehlen,
             link = {},
             abmelden = abmelden,
             glocke = { GlockeKnopf(2) {} },
-            push = { PushSchalterAnsicht(an = true, symbol = true) },
+            push = { PushSchalterAnsicht(an = true, beschreibung = PUSH_BESCHREIBUNG) },
             jetzt = KontoBeispiel.jetzt,
             seite = seite,
             wege = wege,
         )
 
     @Composable
-    private fun Blatt(art: KontoBlatt, inhalt: KontoInhalt = KontoBeispiel.inhalt) =
-        KontoBlattInhalt(art, inhalt, "anna.meier@example.org", KontoBeispiel.aktionen, {}, {}, {}, {})
+    private fun Blatt(art: KontoBlatt, inhalt: KontoInhalt = KontoBeispiel.inhalt, zu: () -> Unit = {}) =
+        KontoBlattInhalt(art, inhalt, "anna.meier@example.org", KontoBeispiel.aktionen, zu, {}, {}, {})
 
     @Test
     fun kontoHell() = foto("konto-hell", dunkel = false) { Seite() }
@@ -179,10 +181,12 @@ class KontoBildfotoTest {
     // ---- iOS-Stil (TCM-43): Unterseiten ----
 
     @Test
-    fun profilHell() = foto("konto-profil-hell", dunkel = false) { Seite(seite = KontoSeite.PROFIL) }
+    fun einstellungenHell() = foto("konto-einstellungen-hell", dunkel = false) { Seite(seite = KontoSeite.EINSTELLUNGEN) }
 
     @Test
-    fun profilDunkel() = foto("konto-profil-dunkel", dunkel = true) { Seite(seite = KontoSeite.PROFIL, erscheinungsbild = Erscheinungsbild.DUNKEL) }
+    fun einstellungenDunkel() = foto("konto-einstellungen-dunkel", dunkel = true) {
+        Seite(seite = KontoSeite.EINSTELLUNGEN, erscheinungsbild = Erscheinungsbild.DUNKEL)
+    }
 
     @Test
     fun abrechnungHell() = foto("konto-abrechnung-hell", dunkel = false) { Seite(seite = KontoSeite.ABRECHNUNG) }
@@ -191,6 +195,7 @@ class KontoBildfotoTest {
     fun abrechnungDunkel() = foto("konto-abrechnung-dunkel", dunkel = true) { Seite(seite = KontoSeite.ABRECHNUNG) }
 
     /** Reihenfolge wie in iOS; Profilzeile, Abrechnung und Arbeitsdienst fuehren weiter. */
+    /** Wie in iOS: Name, Offenes, Persönlich, Datenschutz und Impressum, Abmelden, abgesetzt die Kündigung. */
     @Test
     @Config(qualifiers = "w412dp-h1600dp-xxhdpi")
     fun kontoGliederung() {
@@ -203,44 +208,60 @@ class KontoBildfotoTest {
                     oeffnen = { blaetter += it },
                     abmelden = { abgemeldet++ },
                     wege = KontoWege(
-                        zuProfil = { wege += "profil" },
+                        zuEinstellungen = { wege += "einstellungen" },
                         zuAbrechnung = { wege += "abrechnung" },
-                        zuArbeitsdienst = { wege += "arbeitsdienst" },
                     ),
                 )
             }
         }
-        fun oben(text: String) = compose.onNode(hasText(text, substring = true)).fetchSemanticsNode().boundsInRoot.top
-        val profil = compose.onNode(hasContentDescription("Anna Meier", substring = true)).fetchSemanticsNode().boundsInRoot.top
-        val reihe = listOf(profil) + listOf("ABRECHNUNG", "ARBEITSDIENST", "Datenschutz", "Impressum", "Abmelden", Kontoloeschung.TITEL).map(::oben)
+        val name = compose.onNode(hasContentDescription("Anna Meier", substring = true)).fetchSemanticsNode().boundsInRoot.top
+        val reihe = listOf(name) + listOf("Offen ·", "PERSÖNLICH", "Datenschutz", "Impressum", "Abmelden", Kontoloeschung.TITEL).map(::oben)
         assertEquals(reihe.sorted(), reihe)
+        // Der Name fuehrt zu Meine Daten, "Abrechnung ansehen" zu den Posten.
         compose.onNode(hasContentDescription("Anna Meier", substring = true)).performClick()
-        compose.onNode(hasText("Offen")).performClick()
-        compose.onNode(hasContentDescription("Stunden 2026", substring = true)).performClick()
-        assertEquals(listOf("profil", "abrechnung", "arbeitsdienst"), wege)
+        compose.onNodeWithText("Abrechnung ansehen").performClick()
+        compose.onNodeWithText("Notfallkontakt").performClick()
+        compose.onNodeWithText("Einstellungen").performClick()
+        assertEquals(listOf("abrechnung", "einstellungen"), wege)
         // Abmelden fragt erst nach (U28), die Kuendigung oeffnet ihr Blatt.
         compose.onNode(hasText("Abmelden")).performClick()
         assertEquals(1, abgemeldet)
         compose.onNode(hasText(Kontoloeschung.TITEL)).performClick()
-        assertEquals(listOf(KontoBlatt.LOESCHEN), blaetter)
-        // Persoenliches steht nicht mehr auf der Startseite.
-        compose.onAllNodes(hasText("Meine Daten")).assertCountEquals(0)
+        assertEquals(listOf(KontoBlatt.DATEN, KontoBlatt.NOTFALL, KontoBlatt.LOESCHEN), blaetter)
     }
 
-    /** Hinter der Profilzeile: Persönlich und Einstellungen; der Titel ist der Name. */
+    /** Einstellungen: Erscheinungsbild als Vorschau, darunter Mitteilungen und Passwort. */
     @Test
     @Config(qualifiers = "w412dp-h1600dp-xxhdpi")
-    fun profilGliederung() {
+    fun einstellungenGliederung() {
         val blaetter = mutableListOf<KontoBlatt>()
-        compose.setContent { TcmTheme(dunkel = false) { Seite(seite = KontoSeite.PROFIL, oeffnen = { blaetter += it }) } }
-        compose.onNodeWithText("Anna Meier").assertExists()
-        val persoenlich = compose.onNodeWithText("PERSÖNLICH").fetchSemanticsNode().boundsInRoot.top
-        val einstellungen = compose.onNodeWithText("EINSTELLUNGEN").fetchSemanticsNode().boundsInRoot.top
-        assertTrue(persoenlich < einstellungen)
-        compose.onNodeWithText("Meine Daten").performClick()
+        val gewaehlt = mutableListOf<Erscheinungsbild>()
+        compose.setContent {
+            TcmTheme(dunkel = false) {
+                Seite(seite = KontoSeite.EINSTELLUNGEN, oeffnen = { blaetter += it }, waehlen = { gewaehlt += it })
+            }
+        }
+        assertTrue(oben("Erscheinungsbild") < oben("Mitteilungen"))
+        assertTrue(oben("Mitteilungen") < oben("Passwort ändern"))
+        compose.onNode(hasContentDescription("Erscheinungsbild Dunkel")).performClick()
         compose.onNodeWithText("Passwort ändern").performClick()
-        assertEquals(listOf(KontoBlatt.DATEN, KontoBlatt.PASSWORT), blaetter)
+        assertEquals(listOf(Erscheinungsbild.DUNKEL), gewaehlt)
+        assertEquals(listOf(KontoBlatt.PASSWORT), blaetter)
     }
+
+    /** Mit Aenderungen geht Zurueck nicht einfach zu: erst kommt "Änderungen verwerfen?". */
+    @Test
+    fun formularFragtVorDemVerwerfen() {
+        var zu = 0
+        compose.setContent { TcmTheme(dunkel = false) { Blatt(KontoBlatt.NOTFALL, zu = { zu++ }) } }
+        compose.onNode(hasContentDescription("Zurück")).performClick()
+        assertEquals(1, zu)
+        compose.onNode(hasText("Jonas Meier")).performTextReplacement("Max Mustermann")
+        compose.onNode(hasContentDescription("Zurück")).performClick()
+        assertEquals(1, zu)
+    }
+
+    private fun oben(text: String) = compose.onNode(hasText(text, substring = true)).fetchSemanticsNode().boundsInRoot.top
 
     @Test
     fun kontoLaedt() = foto("konto-laedt", dunkel = false) {

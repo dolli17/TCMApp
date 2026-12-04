@@ -8,6 +8,7 @@
 
 package de.tcmuckensturm.app.start
 
+import androidx.compose.runtime.getValue
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -21,7 +22,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.CompositionLocalProvider
@@ -63,7 +63,7 @@ fun StartAnsicht(sitzung: Sitzung) {
                     when (aktuell) {
                         // Derselbe Grund wie beim Start (Theme.TCM), damit nichts aufblitzt.
                         StartZiel.Laden -> Box(
-                            Modifier.fillMaxSize().background(TcmTheme.farben.gruppenGrund),
+                            Modifier.fillMaxSize().background(TcmTheme.farben.bg),
                             contentAlignment = Alignment.Center,
                         ) {
                             CircularProgressIndicator(color = TcmTheme.farben.blue)
@@ -90,7 +90,7 @@ fun KonfigurationFehlt(fehler: Throwable?) {
     Column(
         Modifier
             .fillMaxSize()
-            .background(TcmTheme.farben.gruppenGrund)
+            .background(TcmTheme.farben.bg)
             .safeDrawingPadding()
             .padding(Abstand.rand),
         verticalArrangement = Arrangement.spacedBy(Abstand.m, Alignment.CenterVertically),

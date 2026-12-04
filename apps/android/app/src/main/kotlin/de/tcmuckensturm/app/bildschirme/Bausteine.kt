@@ -88,7 +88,7 @@ import de.tcmuckensturm.kern.TimelineSegment
 // ---- Karte und Schrift --------------------------------------------------------
 
 /**
- * Karte im iOS-Stil: surf ohne Rand auf dem grauen Grund (gruppenGrund), Radius
+ * Karte im iOS-Stil: surf ohne Rand, Radius
  * einer Gruppe (docs/design/ios-stil.md). `radius` und `gross` bleiben aus
  * alten Aufrufen.
  */

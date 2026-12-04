@@ -91,7 +91,7 @@ targetSdk 36, gelaufen auf dem API-35-Emulator.
 
 | Konto, hell | Konto, dunkel | Persönlich und Einstellungen | Abrechnung | Meine Daten | Einwilligungen | Mandat | Passwort | Kündigung |
 |---|---|---|---|---|---|---|---|---|
-| ![Konto hell](docs/konto-hell.png) | ![Konto dunkel](docs/konto-dunkel.png) | ![Persönlich und Einstellungen](docs/konto-profil-hell.png) | ![Abrechnung](docs/konto-abrechnung-hell.png) | ![Meine Daten](docs/konto-daten-dunkel.png) | ![Einwilligungen](docs/konto-einwilligungen-hell.png) | ![Mandat](docs/konto-bank-hell.png) | ![Passwort](docs/konto-passwort-hell.png) | ![Kündigung](docs/konto-kuendigung-hell.png) |
+| ![Konto hell](docs/konto-hell.png) | ![Konto dunkel](docs/konto-dunkel.png) | ![Einstellungen](docs/konto-einstellungen-hell.png) | ![Abrechnung](docs/konto-abrechnung-hell.png) | ![Meine Daten](docs/konto-daten-dunkel.png) | ![Einwilligungen](docs/konto-einwilligungen-hell.png) | ![Mandat](docs/konto-bank-hell.png) | ![Passwort](docs/konto-passwort-hell.png) | ![Kündigung](docs/konto-kuendigung-hell.png) |
 
 Weitere Bilder (je hell und dunkel, mit Ladefehler, beim Laden) unter `docs/konto-*.png`, aus
 `KontoBildfotoTest` mit Beispieldaten ohne Netz.
@@ -353,17 +353,20 @@ Für parallele Spuren gilt:
   `translateDbError`, Anmeldefehler, `zugangsGrund`, `sichererWeiterPfad`, für das Konto
   `memberProfileSchema` (`Profil.kt`), Kündigung (`Kontoloeschung.kt`), `CHARGE_KIND_LABEL` und
   `merkmalBeschreibung` (`Merkmaltexte.kt`), `Zahlen.deutsch`.
-- **Konto** (`bildschirme/konto/`, wie `Bildschirme/Konto/` in iOS): Profilzeile (führt zu
-  „Persönlich“ und „Einstellungen“, Ziel `KontoProfil`, Titel ist der Name), Abrechnung als eine
-  Zeile „Offen · N Posten“ (führt zu den Posten, Ziel `KontoAbrechnung`; `my_charges` plus laufende
-  Getränke, zurückgebuchte Lastschriften), Arbeitsdienst mit Balken (führt in den Reiter im Verein),
-  Datenschutz, Impressum, Abmelden, abgesetzt die Kündigung. Beide Unterseiten teilen das
-  `KontoModell` von `KontoStart`. Die Formulare sind Bottom Sheets: Meine Daten und Notfallkontakt (geprüft mit `kern/Profil.kt`, dann
+- **Konto** (`bildschirme/konto/`, wie `Bildschirme/Konto/` in iOS): oben rechts die Glocke, der
+  Name groß mit Avatar (führt zu Meine Daten), blau „Offen · N Posten“ mit „Abrechnung ansehen“
+  (Ziel `KontoAbrechnung`: Einzugskarte mit den Stufen, Posten mit Datumskachel; `my_charges` plus
+  laufende Getränke, zurückgebuchte Lastschriften rot), die Karte „Persönlich“ (Meine Daten,
+  Notfallkontakt, Tennis, Mannschaft, Bankverbindung & Mandat, Einstellungen), Datenschutz,
+  Impressum, Abmelden, abgesetzt die Kündigung. Einstellungen (Ziel `KontoEinstellungen`):
+  Erscheinungsbild als Vorschau, Mitteilungen, Einwilligungen, Passwort. Alle Unterseiten teilen das
+  `KontoModell` von `KontoStart`. Die Formulare sind eigene Seiten (Ziel `KontoFormular`, mit
+  Änderungen fragt Zurück erst nach, „Speichern“ unten fest): Meine Daten und Notfallkontakt (geprüft mit `kern/Profil.kt`, dann
   `save_my_profile` nur mit geänderten Feldern bzw. `save_my_notfallkontakt`), Einwilligungen
   (`member_attributes`, nur selbst pflegbare), Bankverbindung & Mandat (nur lesen, IBAN nur mit den
   letzten vier Stellen), Passwort ändern (`Sitzung.passwortSpeichern(imKonto = true)`: ohne Sitzung
   „neu anmelden“ statt „Link abgelaufen“), Mitgliedschaft kündigen beantragen
-  (`kern/Kontoloeschung.kt`). Erscheinungsbild System/Hell/Dunkel wirkt sofort und bleibt
+  (`kern/Kontoloeschung.kt`, als einziges noch ein Blatt). Erscheinungsbild System/Hell/Dunkel wirkt sofort und bleibt
   gespeichert. Abmelden mit Rückfrage über `Sitzung.abmelden()`. Gespeichert meldet eine Snackbar.
   Datenzugriff nur über RPCs (`daten/Kontodaten.kt`, Getränke und Arbeitsdienst aus
   `daten/Startdaten.kt`). Stunden stehen deutsch mit Komma (`kern/Zahlen.kt`: „6,5 / 10 h“). Der

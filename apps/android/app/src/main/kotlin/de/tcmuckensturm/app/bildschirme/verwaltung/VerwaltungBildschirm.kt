@@ -135,7 +135,7 @@ fun VerwaltungInhalt(
     val zuTab = LocalZuTab.current
     val s = m.stand
     val serien = m.ansicht == VerwaltungAnsicht.SERIEN
-    Box(Modifier.fillMaxSize().background(f.gruppenGrund)) {
+    Box(Modifier.fillMaxSize().background(f.bg)) {
         PullToRefreshBox(isRefreshing = m.aktualisiert, onRefresh = m::vonHand, modifier = Modifier.fillMaxSize()) {
             LazyColumn(
                 // Was nach oben rollt, laeuft nicht unter die Statusleiste; das Segment klebt darunter.
@@ -163,7 +163,7 @@ fun VerwaltungInhalt(
                 if (s != null) {
                     stickyHeader(key = "segmente") {
                         // Klebt beim Rollen oben wie in Plaetze und Verein (U74).
-                        Box(Modifier.fillMaxWidth().background(f.gruppenGrund).padding(horizontal = Abstand.gruppenRand, vertical = Abstand.s)) {
+                        Box(Modifier.fillMaxWidth().background(f.bg).padding(horizontal = Abstand.gruppenRand, vertical = Abstand.s)) {
                             Segment(
                                 optionen = VerwaltungAnsicht.entries.map { it to it.label },
                                 gewaehlt = m.ansicht,

@@ -294,7 +294,7 @@ fun OnboardingAnsicht(
     val fuss: @Composable () -> Unit = { OnboardingFusszeile(webLink) }
     when (val laden = stand.laden) {
         OnboardingLaden.Laeuft -> Box(
-            Modifier.fillMaxSize().background(TcmTheme.farben.gruppenGrund),
+            Modifier.fillMaxSize().background(TcmTheme.farben.bg),
             contentAlignment = Alignment.Center,
         ) {
             CircularProgressIndicator(color = TcmTheme.farben.blue)
@@ -382,7 +382,7 @@ fun OnboardingRahmen(
     Column(
         Modifier
             .fillMaxSize()
-            .background(f.gruppenGrund)
+            .background(f.bg)
             // Statusleiste, Navigationsleiste und Tastatur (adjustResize, Edge-to-Edge)
             .safeDrawingPadding(),
     ) {

@@ -16,6 +16,8 @@
 
 package de.tcmuckensturm.app.bildschirme.verein
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import de.tcmuckensturm.app.bildschirme.Trennlinie
 import de.tcmuckensturm.app.bildschirme.TennisAktualisieren
 import de.tcmuckensturm.app.bildschirme.Symbol
@@ -57,13 +59,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -81,11 +80,7 @@ import de.tcmuckensturm.app.daten.Arbeitsdienst
 import de.tcmuckensturm.app.daten.ArbeitsdienstEintrag
 import de.tcmuckensturm.app.daten.Vereinsdaten
 import de.tcmuckensturm.app.start.LocalSitzung
-import de.tcmuckensturm.app.theme.TcmSchrift
 import de.tcmuckensturm.app.theme.TcmTheme
-import de.tcmuckensturm.app.ui.tokens.Abstand
-import de.tcmuckensturm.app.ui.tokens.Groesse
-import de.tcmuckensturm.app.ui.tokens.Schrift
 import de.tcmuckensturm.kern.MitgliedEvent
 import de.tcmuckensturm.kern.Veranstaltungen
 import de.tcmuckensturm.kern.Zahlen
@@ -258,23 +253,6 @@ private fun DeinStand(stand: Abschnitt<Arbeitsdienst?>, laeuft: Boolean, erneut:
         Text(KontoLogik.dienstText(d), style = Entwurf.schrift(16.sp), color = f.ink2, textAlign = TextAlign.Center)
     }
     Spacer(Modifier.height(26.dp))
-}
-
-/** Der Balken des Arbeitsdienstes in blue; auch im Konto. */
-@Composable
-fun DienstBalken(d: Arbeitsdienst) {
-    val f = TcmTheme.farben
-    LinearProgressIndicator(
-        progress = { KontoLogik.dienstAnteil(d).toFloat() },
-        color = f.blue,
-        trackColor = f.surf2,
-        gapSize = 0.dp,
-        drawStopIndicator = {},
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(4.dp)
-            .clearAndSetSemantics { contentDescription = KontoLogik.dienstBedienText(d) },
-    )
 }
 
 // ---- Einsaetze ---------------------------------------------------------------------

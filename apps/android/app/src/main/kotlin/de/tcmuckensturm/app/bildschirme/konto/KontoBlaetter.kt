@@ -1,12 +1,11 @@
 /*
- * Die Blaetter des Kontos (Bottom Sheets)
+ * Die Formulare des Kontos (KontoBlaetter.swift der iOS-App)
  *
- * Wie Bildschirme/Konto/KontoBlaetter.swift der iOS-App: Meine Daten und
- * Notfallkontakt (Stammdatenformular.tsx), Tennis (wie der Onboarding-Schritt,
- * SchrittTennis), Einwilligungen
- * (MerkmaleKarte.tsx), Bankverbindung & Mandat (MandatAnsicht), Passwort
- * aendern und die Kuendigung (KontoloeschungFormular.tsx). "Passwort ändern"
- * ist neu gegenueber der Expo-App und nimmt dieselben Regeln wie "Passwort
+ * Meine Daten und Notfallkontakt (Stammdatenformular), Tennis (wie der
+ * Onboarding-Schritt), Einwilligungen, Bankverbindung & Mandat und Passwort
+ * aendern sind eigene Seiten (FormSeite: rund Zurueck, Titel, unten fest
+ * "Speichern"); mit Aenderungen fragt Zurueck erst nach. Nur die Kuendigung
+ * bleibt ein Blatt. "Passwort ändern" nimmt dieselben Regeln wie "Passwort
  * festlegen" (PasswortRegeln).
  *
  * Geschrieben wird ueber KontoAktionen - im Betrieb Kontodaten und Sitzung,
@@ -15,6 +14,9 @@
 
 package de.tcmuckensturm.app.bildschirme.konto
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -22,70 +24,93 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Phone
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import de.tcmuckensturm.app.bildschirme.Gruppe
-import de.tcmuckensturm.app.bildschirme.GruppenFuss
-import de.tcmuckensturm.app.bildschirme.GruppenKopf
-import de.tcmuckensturm.app.bildschirme.FeldZeile
-import de.tcmuckensturm.app.bildschirme.TextZeile
-import de.tcmuckensturm.app.bildschirme.Fehlerzeile
-import de.tcmuckensturm.app.bildschirme.Hauptknopf
-import de.tcmuckensturm.app.bildschirme.Hinweis
-import de.tcmuckensturm.app.bildschirme.Kicker
-import de.tcmuckensturm.app.bildschirme.Leise
-import de.tcmuckensturm.app.bildschirme.LeiserKnopf
+import de.tcmuckensturm.app.bildschirme.Entwurf
+import de.tcmuckensturm.app.bildschirme.Erledigt
+import de.tcmuckensturm.app.bildschirme.Erneut
+import de.tcmuckensturm.app.bildschirme.FehlerKarte
+import de.tcmuckensturm.app.bildschirme.FeldStil
+import de.tcmuckensturm.app.bildschirme.FussLeiste
+import de.tcmuckensturm.app.bildschirme.GedeckelteSchrift
+import de.tcmuckensturm.app.bildschirme.GrauFlaeche
+import de.tcmuckensturm.app.bildschirme.GrossKnopf
+import de.tcmuckensturm.app.bildschirme.GrossStil
+import de.tcmuckensturm.app.bildschirme.Karte
+import de.tcmuckensturm.app.bildschirme.KleinKopf
+import de.tcmuckensturm.app.bildschirme.Pille
+import de.tcmuckensturm.app.bildschirme.PillenTon
+import de.tcmuckensturm.app.bildschirme.RahmenFeld
 import de.tcmuckensturm.app.bildschirme.Rueckfrage
-import de.tcmuckensturm.app.bildschirme.Zweitknopf
-import de.tcmuckensturm.app.bildschirme.anmeldung.AnmeldeFeld
-import de.tcmuckensturm.app.bildschirme.karte
+import de.tcmuckensturm.app.bildschirme.RunderKnopf
+import de.tcmuckensturm.app.bildschirme.SchalterZeile
+import de.tcmuckensturm.app.bildschirme.schalterFarben
+import de.tcmuckensturm.app.bildschirme.Symbol
+import de.tcmuckensturm.app.bildschirme.SymbolZeile
+import de.tcmuckensturm.app.bildschirme.Trennlinie
+import de.tcmuckensturm.app.bildschirme.ZurueckKopf
 import de.tcmuckensturm.app.bildschirme.onboarding.OnboardingLogik
-import de.tcmuckensturm.app.bildschirme.onboarding.OnboardingSchalter
 import de.tcmuckensturm.app.daten.Ergebnis
 import de.tcmuckensturm.app.daten.Kontodaten
 import de.tcmuckensturm.app.daten.Mannschaftsdaten
@@ -96,12 +121,10 @@ import de.tcmuckensturm.app.daten.OnboardingZustand
 import de.tcmuckensturm.app.start.PasswortRegeln
 import de.tcmuckensturm.app.start.PasswortTexte
 import de.tcmuckensturm.app.start.Sitzung
-import de.tcmuckensturm.app.theme.TcmSchrift
 import de.tcmuckensturm.app.theme.TcmTheme
-import de.tcmuckensturm.app.ui.tokens.Abstand
 import de.tcmuckensturm.app.ui.tokens.Radius
-import de.tcmuckensturm.app.ui.tokens.Schrift
 import de.tcmuckensturm.kern.Kontoloeschung
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** Was die Blaetter schreiben. */
@@ -152,7 +175,7 @@ fun KontoBlatt.titel(): String = when (this) {
     KontoBlatt.LOESCHEN -> Kontoloeschung.TITEL
 }
 
-/** Das Blatt als Bottom Sheet, ganz aufgezogen; die Zurueck-Geste schliesst es. */
+/** Nur noch die Kuendigung: als Bottom Sheet, ganz aufgezogen; die Zurueck-Geste schliesst es. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun KontoBlattFenster(
@@ -173,7 +196,7 @@ fun KontoBlattFenster(
     ModalBottomSheet(
         onDismissRequest = zu,
         sheetState = zustand,
-        containerColor = f.gruppenGrund,
+        containerColor = f.bg,
         shape = RoundedCornerShape(topStart = Radius.blatt, topEnd = Radius.blatt),
         dragHandle = { BottomSheetDefaults.DragHandle(color = f.line2) },
     ) {
@@ -181,7 +204,10 @@ fun KontoBlattFenster(
     }
 }
 
-/** Der Inhalt eines Blatts, ohne das Sheet drumherum (auch fuer die Screenshot-Tests). */
+/** Nach dem Speichern zeigt der Knopf unten kurz "Gespeichert", dann geht die Seite zu. */
+private val LocalFormErledigt = staticCompositionLocalOf { false }
+
+/** Der Inhalt eines Formulars als Seite (auch fuer die Screenshot-Tests). */
 @Composable
 fun KontoBlattInhalt(
     art: KontoBlatt,
@@ -192,96 +218,225 @@ fun KontoBlattInhalt(
     gespeichert: (String) -> Unit,
     geaendert: () -> Unit,
     erneut: () -> Unit,
+    zuMannschaft: () -> Unit = {},
 ) {
-    Column(Modifier.fillMaxWidth().background(TcmTheme.farben.gruppenGrund).imePadding()) {
+    val scope = rememberCoroutineScope()
+    var erledigt by remember { mutableStateOf(false) }
+    val mitHaken: (String) -> Unit = { text ->
+        scope.launch {
+            erledigt = true
+            delay(800)
+            gespeichert(text)
+            erledigt = false
+        }
+    }
+    val titel = art.titel()
+    val nochmal = Erneut(false, erneut)
+    CompositionLocalProvider(LocalFormErledigt provides erledigt) {
         when (art) {
             KontoBlatt.DATEN, KontoBlatt.NOTFALL -> {
                 val p = inhalt?.profil?.wert
                 if (p == null) {
-                    Rollend(art.titel(), zu) {
-                        Fehlerzeile(inhalt?.profil?.fehler ?: "Deine Daten konnten nicht geladen werden.", erneut = erneut)
+                    FormSeite(titel, zu = zu) {
+                        FehlerKarte(inhalt?.profil?.fehler ?: "Deine Daten konnten nicht geladen werden.", erneut = nochmal.aktion)
                     }
                 } else if (art == KontoBlatt.DATEN) {
+                    val vorname = p.firstName ?: ""
+                    val nachname = p.lastName ?: ""
                     Stammdatenformular(
-                        titel = art.titel(),
-                        erklaerung = "Änderungen sind sofort für den Verein sichtbar. E-Mail und Geburtsdatum ändert der Vorstand.",
-                        felder = stammdatenFelder,
+                        titel = titel,
+                        erklaerung = "Änderungen sind sofort für den Verein sichtbar.",
+                        kopf = { PersonKopf("$vorname $nachname", KontoLogik.initialen(vorname, nachname)) },
+                        reihen = stammdatenReihen,
+                        gesperrt = listOfNotNull(email?.takeIf { it.isNotEmpty() }?.let { "E-Mail" to it }),
                         werte = p.werte,
                         zu = zu,
                         speichern = { neu -> aktionen.speichereProfil(neu, p.werte) },
-                        gespeichert = gespeichert,
+                        gespeichert = mitHaken,
                     )
                 } else {
                     Stammdatenformular(
-                        titel = art.titel(),
-                        erklaerung = "Wen sollen wir anrufen, wenn auf der Anlage etwas passiert?",
-                        felder = notfallFelder,
+                        titel = titel,
+                        erklaerung = null,
+                        kopf = { FormEinleitung(Icons.Outlined.Phone, "Wen sollen wir anrufen, wenn auf der Anlage etwas passiert?") },
+                        reihen = notfallReihen,
+                        gesperrt = emptyList(),
                         werte = p.werte,
                         zu = zu,
                         speichern = { neu -> aktionen.speichereNotfallkontakt(neu) },
-                        gespeichert = gespeichert,
+                        gespeichert = mitHaken,
                     )
                 }
             }
             KontoBlatt.TENNIS -> {
-                val t = inhalt?.tennis
-                val fehler = t?.fehler
+                val fehler = inhalt?.tennis?.fehler
                 if (fehler != null) {
-                    Rollend(art.titel(), zu) { Fehlerzeile(fehler, erneut = erneut) }
+                    FormSeite(titel, zu = zu) { FehlerKarte(fehler, erneut = nochmal.aktion) }
                 } else {
-                    TennisFormular(art.titel(), t?.wert, inhalt?.profil?.wert, inhalt?.mannschaft?.wert, aktionen, zu, gespeichert)
+                    TennisFormular(inhalt?.tennis?.wert, inhalt?.profil?.wert, inhalt?.mannschaft?.wert, aktionen, zu, zuMannschaft, mitHaken)
                 }
             }
-            KontoBlatt.EINWILLIGUNGEN -> Rollend(art.titel(), zu) {
+            KontoBlatt.EINWILLIGUNGEN -> FormSeite(titel, zu = zu) {
                 val fehler = inhalt?.merkmale?.fehler
                 if (fehler != null) {
-                    Fehlerzeile(fehler, erneut = erneut)
+                    FehlerKarte(fehler, erneut = nochmal.aktion)
                 } else {
                     Einwilligungen(KontoLogik.merkmale(inhalt?.merkmale?.wert.orEmpty()), aktionen, geaendert)
                 }
             }
-            KontoBlatt.BANK -> Rollend(art.titel(), zu) {
+            KontoBlatt.BANK -> FormSeite(titel, grosserTitel = true, zu = zu) {
                 val fehler = inhalt?.mandat?.fehler
-                if (fehler != null) Fehlerzeile(fehler, erneut = erneut) else Bank(inhalt?.mandat?.wert)
+                if (fehler != null) FehlerKarte(fehler, erneut = nochmal.aktion) else Bank(inhalt?.mandat?.wert)
             }
-            KontoBlatt.PASSWORT -> PasswortAendern(email, aktionen, zu, gespeichert)
-            KontoBlatt.LOESCHEN -> KuendigungFormular(art.titel(), aktionen, zu)
+            KontoBlatt.PASSWORT -> PasswortAendern(email, aktionen, zu, mitHaken)
+            KontoBlatt.LOESCHEN -> KuendigungFormular(aktionen, zu)
         }
     }
 }
 
+// ---- Geruest der Formulare --------------------------------------------------
+
+/**
+ * Seite eines Formulars wie im Entwurf: oben rund Zurueck und mittig der
+ * Titel, darunter der Inhalt, unten fest der grosse Knopf ("Speichern").
+ * Mit Aenderungen fragt Zurueck erst nach.
+ */
 @Composable
-private fun Rollend(titel: String, zu: () -> Unit, inhalt: @Composable ColumnScope.() -> Unit) {
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .verticalScroll(rememberScrollState())
-            .padding(start = Abstand.rand, end = Abstand.rand, bottom = Abstand.rand)
-            .navigationBarsPadding(),
-        verticalArrangement = Arrangement.spacedBy(Abstand.m),
-    ) {
-        BlattKopf(titel, zu)
-        inhalt()
+private fun FormSeite(
+    titel: String,
+    grosserTitel: Boolean = false,
+    geaendert: Boolean = false,
+    laeuft: Boolean = false,
+    /** null: nichts zu speichern, kein Knopf unten. */
+    speichern: (() -> Unit)? = null,
+    speichernGesperrt: Boolean = false,
+    zu: () -> Unit,
+    inhalt: @Composable ColumnScope.() -> Unit,
+) {
+    val f = TcmTheme.farben
+    val erledigt = LocalFormErledigt.current
+    var verwerfen by rememberSaveable { mutableStateOf(false) }
+    val zurueck: () -> Unit = { if (geaendert && !erledigt) verwerfen = true else zu() }
+    // Die Zurueck-Geste geht denselben Weg wie der Knopf.
+    BackHandler(enabled = geaendert && !erledigt) { verwerfen = true }
+    Column(Modifier.fillMaxSize().background(f.bg).statusBarsPadding().imePadding()) {
+        ZurueckKopf(if (grosserTitel) "" else titel, aktion = zurueck)
+        Column(
+            Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .padding(top = 10.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            if (grosserTitel) {
+                Text(
+                    titel,
+                    style = Entwurf.schrift(32.sp, FontWeight.ExtraBold, (-0.8).sp).copy(lineHeight = 36.sp),
+                    color = f.ink,
+                    modifier = Modifier.padding(horizontal = 4.dp).padding(bottom = 10.dp).semantics { heading() },
+                )
+            }
+            inhalt()
+        }
+        if (speichern != null) {
+            FussLeiste {
+                GrossKnopf(
+                    "Speichern",
+                    laeuft = laeuft,
+                    gesperrt = speichernGesperrt,
+                    erledigt = if (erledigt) Erledigt("Gespeichert") else null,
+                    aktion = speichern,
+                )
+            }
+        }
+    }
+    if (verwerfen) {
+        Rueckfrage(
+            titel = "Änderungen verwerfen?",
+            aktion = "Verwerfen",
+            abbrechenText = "Weiter bearbeiten",
+            abbrechen = { verwerfen = false },
+            bestaetigen = {
+                verwerfen = false
+                zu()
+            },
+        )
     }
 }
 
-/** Felder untereinander, Speichern angeheftet darunter (U76). */
+/** Meldung oben im Formular: gruen bei Erfolg, rot bei Fehler. */
 @Composable
-private fun ColumnScope.MitKnopf(knopf: @Composable () -> Unit, inhalt: @Composable ColumnScope.() -> Unit) {
-    Column(
+private fun FormMeldung(text: String, ok: Boolean = false) {
+    val f = TcmTheme.farben
+    Row(
         Modifier
-            .weight(1f, fill = false)
-            .verticalScroll(rememberScrollState())
-            .padding(start = Abstand.rand, end = Abstand.rand, bottom = Abstand.rand),
-        verticalArrangement = Arrangement.spacedBy(18.dp),
-        content = inhalt,
-    )
-    // Unten fest, mit feiner Linie abgesetzt: die eine Hauptaktion des Blatts.
-    KontoLinie()
+            .fillMaxWidth()
+            .background((if (ok) f.green else f.red).copy(alpha = 0.1f), RoundedCornerShape(16.dp))
+            .padding(14.dp)
+            .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(if (ok) Icons.Outlined.CheckCircle else Symbol.achtung, contentDescription = null, tint = if (ok) f.greenInk else f.redInk, modifier = Modifier.size(20.dp))
+        Text(text, style = Entwurf.subheadline, color = if (ok) f.greenInk else f.redInk)
+    }
+}
+
+/** Oben auf einer Formularseite: Symbol im hellblauen Kreis und ein Satz darunter. */
+@Composable
+private fun FormEinleitung(symbol: ImageVector, text: String) {
+    val f = TcmTheme.farben
     Column(
-        Modifier.padding(horizontal = Abstand.rand).padding(top = 14.dp, bottom = 14.dp).navigationBarsPadding(),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) { knopf() }
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(top = 6.dp, bottom = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(Modifier.size(64.dp).background(f.blueSoft, CircleShape), contentAlignment = Alignment.Center) {
+            Icon(symbol, contentDescription = null, tint = f.blueInk, modifier = Modifier.size(28.dp))
+        }
+        Text(text, style = Entwurf.body, color = f.ink2, textAlign = TextAlign.Center)
+    }
+}
+
+/** Meine Daten: Initialen gross im Kreis, darunter der Name. */
+@Composable
+private fun PersonKopf(name: String, initialen: String) {
+    val f = TcmTheme.farben
+    Column(
+        Modifier.fillMaxWidth().padding(bottom = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Box(Modifier.size(84.dp).background(f.blueSoft, CircleShape).clearAndSetSemantics {}, contentAlignment = Alignment.Center) {
+            GedeckelteSchrift { Text(initialen, style = Entwurf.schrift(28.sp, FontWeight.Bold), color = f.blueInk) }
+        }
+        Text(name, style = Entwurf.schrift(20.sp, FontWeight.Bold), color = f.ink)
+    }
+}
+
+/** Weisse Karte mit Titel, grauem Text darunter und rechts einem Schalter. */
+@Composable
+private fun SchalterKarte(titel: String, text: String? = null, an: Boolean, gesperrt: Boolean = false, umschalten: (Boolean) -> Unit) {
+    val f = TcmTheme.farben
+    Karte {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .toggleable(value = an, enabled = !gesperrt, role = Role.Switch, onValueChange = umschalten)
+                .padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(titel, style = Entwurf.schrift(17.sp, FontWeight.SemiBold), color = f.ink)
+                if (!text.isNullOrEmpty()) Text(text, style = Entwurf.subheadline, color = f.ink2)
+            }
+            // Das Tippen nimmt die ganze Karte (toggleable).
+            Switch(checked = an, onCheckedChange = null, enabled = !gesperrt, colors = schalterFarben())
+        }
+    }
 }
 
 // ---- Meine Daten und Notfallkontakt -----------------------------------------
@@ -292,31 +447,43 @@ private data class Feld(
     val inhalt: ContentType? = null,
     val tastatur: KeyboardType = KeyboardType.Text,
     val gross: KeyboardCapitalization = KeyboardCapitalization.Sentences,
+    val platzhalter: String? = null,
+    /** Feste Breite in der Reihe (PLZ), sonst teilen sich die Felder die Reihe. */
+    val breite: Dp? = null,
 )
 
-private val stammdatenFelder = listOf(
-    Feld("first_name", "Vorname", ContentType.PersonFirstName, gross = KeyboardCapitalization.Words),
-    Feld("last_name", "Nachname", ContentType.PersonLastName, gross = KeyboardCapitalization.Words),
-    Feld("title", "Titel", ContentType.PersonNamePrefix),
-    Feld("phone", "Telefon", ContentType.PhoneNumber, KeyboardType.Phone),
-    Feld("mobile", "Mobil", ContentType.PhoneNumber, KeyboardType.Phone),
-    Feld("street", "Straße", ContentType.AddressStreet, gross = KeyboardCapitalization.Words),
-    Feld("postcode", "PLZ", ContentType.PostalCode, KeyboardType.Number),
-    Feld("city", "Ort", ContentType.AddressLocality, gross = KeyboardCapitalization.Words),
+private val stammdatenReihen = listOf(
+    listOf(
+        Feld("first_name", "Vorname", ContentType.PersonFirstName, gross = KeyboardCapitalization.Words),
+        Feld("last_name", "Nachname", ContentType.PersonLastName, gross = KeyboardCapitalization.Words),
+    ),
+    listOf(Feld("title", "Titel (freiwillig)", ContentType.PersonNamePrefix)),
+    listOf(
+        Feld("phone", "Telefon", ContentType.PhoneNumber, KeyboardType.Phone),
+        Feld("mobile", "Mobil", ContentType.PhoneNumber, KeyboardType.Phone),
+    ),
+    listOf(Feld("street", "Straße und Hausnummer", ContentType.AddressStreet, gross = KeyboardCapitalization.Words)),
+    listOf(
+        Feld("postcode", "PLZ", ContentType.PostalCode, KeyboardType.Number, breite = 110.dp),
+        Feld("city", "Ort", ContentType.AddressLocality, gross = KeyboardCapitalization.Words),
+    ),
 )
 
-private val notfallFelder = listOf(
-    Feld("emergency_contact_name", "Name", ContentType.PersonFullName, gross = KeyboardCapitalization.Words),
-    Feld("emergency_contact_phone", "Telefon", ContentType.PhoneNumber, KeyboardType.Phone),
-    Feld("emergency_contact_relation", "Verhältnis"),
+private val notfallReihen = listOf(
+    listOf(Feld("emergency_contact_name", "Name", ContentType.PersonFullName, gross = KeyboardCapitalization.Words)),
+    listOf(Feld("emergency_contact_phone", "Telefon", ContentType.PhoneNumber, KeyboardType.Phone)),
+    listOf(Feld("emergency_contact_relation", "Verhältnis", platzhalter = "etwa Mutter, Partner")),
 )
 
 /** Ein Fehler mit Feld steht am Feld, nicht noch einmal oben. */
 @Composable
-private fun ColumnScope.Stammdatenformular(
+private fun Stammdatenformular(
     titel: String,
-    erklaerung: String,
-    felder: List<Feld>,
+    erklaerung: String?,
+    kopf: @Composable () -> Unit,
+    reihen: List<List<Feld>>,
+    /** Was der Vorstand aendert: grau mit Schloss. */
+    gesperrt: List<Pair<String, String>>,
     werte: Map<String, String>,
     zu: () -> Unit,
     speichern: suspend (Map<String, String>) -> Ergebnis,
@@ -328,6 +495,7 @@ private fun ColumnScope.Stammdatenformular(
     var fehlerFeld by remember { mutableStateOf<String?>(null) }
     var meldung by remember { mutableStateOf<Ergebnis?>(null) }
     var laeuft by remember { mutableStateOf(false) }
+    val geaendert = reihen.flatten().any { (entwurf[it.name] ?: "") != (werte[it.name] ?: "") }
 
     val absenden: () -> Unit = absenden@{
         if (laeuft) return@absenden
@@ -344,60 +512,70 @@ private fun ColumnScope.Stammdatenformular(
         }
     }
 
-    Box(Modifier.padding(horizontal = Abstand.rand)) { BlattKopf(titel, zu) }
-    Spacer(Modifier.size(Abstand.m))
-    MitKnopf(knopf = { Hauptknopf(if (laeuft) "Speichert…" else "Speichern", gesperrt = laeuft, aktion = absenden) }) {
-        Leise(erklaerung)
+    FormSeite(titel, geaendert = geaendert, laeuft = laeuft, speichern = absenden, zu = zu) {
+        kopf()
         val m = meldung
-        if (m != null && fehlerFeld == null) Hinweis(m.meldung, m.ok)
-        // Eine Zeile je Feld in einer Gruppe, wie in Kontakte.
-        Gruppe {
-            felder.forEachIndexed { i, feld ->
-                FeldZeile(
-                    label = feld.label,
-                    wert = entwurf[feld.name] ?: "",
-                    aendern = {
-                        if (fehlerFeld == feld.name) fehlerFeld = null
-                        entwurf[feld.name] = it
-                    },
-                    erste = i == 0,
-                    fehler = if (fehlerFeld == feld.name) meldung?.meldung else null,
-                    inhaltsTyp = feld.inhalt,
-                    tastatur = feld.tastatur,
-                    gross = feld.gross,
-                )
+        if (m != null && fehlerFeld == null) FormMeldung(m.meldung, m.ok)
+        for (reihe in reihen) {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
+                for (feld in reihe) {
+                    RahmenFeld(
+                        label = feld.label,
+                        wert = entwurf[feld.name] ?: "",
+                        aendern = {
+                            if (fehlerFeld == feld.name) fehlerFeld = null
+                            entwurf[feld.name] = it
+                        },
+                        modifier = if (feld.breite != null) Modifier.width(feld.breite) else Modifier.weight(1f),
+                        platzhalter = feld.platzhalter,
+                        fehler = if (fehlerFeld == feld.name) meldung?.meldung else null,
+                        tastatur = KeyboardOptions(capitalization = feld.gross, keyboardType = feld.tastatur),
+                        inhaltsTyp = feld.inhalt,
+                    )
+                }
             }
+        }
+        if (gesperrt.isNotEmpty()) {
+            KleinKopf("Ändert der Vorstand", Modifier.padding(top = 14.dp))
+            for ((label, wert) in gesperrt) RahmenFeld(label = label, wert = wert, aendern = {}, gesperrt = true)
+        }
+        if (erklaerung != null) {
+            Text(erklaerung, style = Entwurf.footnote, color = TcmTheme.farben.ink2, modifier = Modifier.padding(horizontal = 4.dp).padding(top = 2.dp))
         }
     }
 }
-
 
 // ---- Tennis -----------------------------------------------------------------
 
 /**
  * LK, nuLiga-ID und Mannschaftsinteresse - dieselben Felder, Texte und
  * Pruefungen wie der Onboarding-Schritt. Mannschaft und Mannschaftsfuehrer
- * traegt der Vorstand ein; sie stehen hier nur zum Lesen.
+ * traegt der Vorstand ein; mit Mannschaft fuehrt eine Zeile dorthin.
  */
 @Composable
-private fun ColumnScope.TennisFormular(
-    titel: String,
+private fun TennisFormular(
     tennis: OnboardingZustand.Tennis?,
     profil: MeinProfil?,
     mannschaft: MeineMannschaft?,
     aktionen: KontoAktionen,
     zu: () -> Unit,
+    zuMannschaft: () -> Unit,
     gespeichert: (String) -> Unit,
 ) {
+    val f = TcmTheme.farben
     val scope = rememberCoroutineScope()
     val telefonVorher = mannschaft?.telefonSichtbar ?: false
+    val lkVorher = tennis?.tennisLk ?: ""
+    val nuligaVorher = tennis?.nuligaId ?: ""
+    val interesseVorher = tennis?.mannschaftInteresse ?: false
     var telefon by rememberSaveable { mutableStateOf(telefonVorher) }
-    var lk by rememberSaveable { mutableStateOf(tennis?.tennisLk ?: "") }
-    var nuliga by rememberSaveable { mutableStateOf(tennis?.nuligaId ?: "") }
-    var interesse by rememberSaveable { mutableStateOf(tennis?.mannschaftInteresse ?: false) }
+    var lk by rememberSaveable { mutableStateOf(lkVorher) }
+    var nuliga by rememberSaveable { mutableStateOf(nuligaVorher) }
+    var interesse by rememberSaveable { mutableStateOf(interesseVorher) }
     var fehlerFeld by remember { mutableStateOf<String?>(null) }
     var meldung by remember { mutableStateOf<Ergebnis?>(null) }
     var laeuft by remember { mutableStateOf(false) }
+    val geaendert = lk != lkVorher || nuliga != nuligaVorher || interesse != interesseVorher || (mannschaft != null && telefon != telefonVorher)
 
     val absenden: () -> Unit = absenden@{
         if (laeuft) return@absenden
@@ -427,68 +605,73 @@ private fun ColumnScope.TennisFormular(
     }
     val feldFehler = { feld: String -> if (fehlerFeld == feld) meldung?.meldung else null }
 
-    Box(Modifier.padding(horizontal = Abstand.rand)) { BlattKopf(titel, zu) }
-    Spacer(Modifier.size(Abstand.m))
-    MitKnopf(knopf = { Hauptknopf(if (laeuft) "Speichert…" else "Speichern", gesperrt = laeuft, aktion = absenden) }) {
-        Leise(KontoLogik.TENNIS_ERKLAERUNG)
+    FormSeite("Tennis", geaendert = geaendert, laeuft = laeuft, speichern = absenden, zu = zu) {
         val m = meldung
-        if (m != null && fehlerFeld == null) Hinweis(m.meldung, m.ok)
-        // Der gespeicherte Stand gross in einer Karte, darunter die Felder nebeneinander.
+        if (m != null && fehlerFeld == null) FormMeldung(m.meldung, m.ok)
+        // Der gespeicherte Stand gross auf der blauen Karte, wie im Entwurf.
         MannschaftLogik.lk(tennis?.tennisLk)?.let { stand ->
-            Column(
-                Modifier.fillMaxWidth().karte(padding = 18.dp).semantics(mergeDescendants = true) {},
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+            Row(
+                Modifier
+                    .padding(bottom = 6.dp)
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(Entwurf.verlauf)
+                    .padding(horizontal = 20.dp, vertical = 18.dp)
+                    .semantics(mergeDescendants = true) {},
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Kicker("Aktuell")
-                Text(stand, style = TcmSchrift.display(Schrift.gewichtFett, 34.sp, (-0.8).sp), color = TcmTheme.farben.ink)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("Aktuell", style = Entwurf.schrift(15.sp, FontWeight.SemiBold), color = f.onBrand.copy(alpha = 0.9f))
+                    Text("Leistungsklasse", style = Entwurf.subheadline, color = f.onBrand.copy(alpha = 0.9f))
+                }
+                Text(stand, style = Entwurf.schrift(44.sp, FontWeight.ExtraBold, (-1).sp).copy(fontFeatureSettings = "tnum"), color = f.onBrand, maxLines = 1)
             }
         }
-        Column {
-            Gruppe {
-                FeldZeile(
-                    label = "LK",
-                    wert = lk,
-                    aendern = {
-                        if (fehlerFeld == "tennis_lk") fehlerFeld = null
-                        lk = it
-                    },
-                    erste = true,
-                    platzhalter = "z. B. 14,5",
-                    fehler = feldFehler("tennis_lk"),
-                    tastatur = KeyboardType.Decimal,
-                    gross = KeyboardCapitalization.None,
-                    bedienName = OnboardingLogik.LK_LABEL,
-                )
-                FeldZeile(
-                    label = KontoLogik.NULIGA_LABEL,
-                    wert = nuliga,
-                    aendern = {
-                        if (fehlerFeld == "nuliga_id") fehlerFeld = null
-                        nuliga = it
-                    },
-                    platzhalter = "Freiwillig",
-                    fehler = feldFehler("nuliga_id"),
-                    gross = KeyboardCapitalization.None,
-                )
-            }
-            if (feldFehler("tennis_lk") == null) GruppenFuss(OnboardingLogik.LK_HINWEIS)
-        }
-        KontoGruppe {
-            OnboardingSchalter(label = KontoLogik.TENNIS_INTERESSE, an = interesse, umschalten = { interesse = it })
+        KleinKopf("Spielstärke", Modifier.padding(top = 8.dp))
+        RahmenFeld(
+            label = OnboardingLogik.LK_LABEL,
+            wert = lk,
+            aendern = {
+                if (fehlerFeld == "tennis_lk") fehlerFeld = null
+                lk = it
+            },
+            platzhalter = "etwa 14,5",
+            fehler = feldFehler("tennis_lk"),
+            tastatur = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, keyboardType = KeyboardType.Decimal),
+            bedienName = OnboardingLogik.LK_LABEL,
+        )
+        RahmenFeld(
+            label = KontoLogik.NULIGA_LABEL,
+            wert = nuliga,
+            aendern = {
+                if (fehlerFeld == "nuliga_id") fehlerFeld = null
+                nuliga = it
+            },
+            platzhalter = "freiwillig",
+            fehler = feldFehler("nuliga_id"),
+            tastatur = KeyboardOptions(capitalization = KeyboardCapitalization.None),
+        )
+        Text(
+            "${KontoLogik.TENNIS_ERKLAERUNG} ${OnboardingLogik.LK_HINWEIS}",
+            style = Entwurf.footnote,
+            color = f.ink2,
+            modifier = Modifier.padding(horizontal = 4.dp),
+        )
+        Box(Modifier.padding(top = 8.dp)) {
+            SchalterKarte(KontoLogik.TENNIS_INTERESSE, an = interesse, gesperrt = laeuft) { interesse = it }
         }
         if (mannschaft != null) {
             // Nur wer in einer Mannschaft ist, kann die Nummer fuer den MF freigeben.
-            KontoGruppe {
-                OnboardingSchalter(
-                    label = MannschaftLogik.TELEFON_SCHALTER,
-                    beschreibung = MannschaftLogik.TELEFON_ERKLAERUNG,
-                    an = telefon,
-                    umschalten = { telefon = it },
-                )
+            KleinKopf(MannschaftLogik.TITEL, Modifier.padding(top = 14.dp))
+            Karte {
+                SymbolZeile(MannschaftSymbol, profil?.teamName ?: MannschaftLogik.TITEL, neben = "Zur Mannschaft") {
+                    zu()
+                    zuMannschaft()
+                }
+                Trennlinie()
+                SchalterZeile(MannschaftLogik.TELEFON_SCHALTER, telefon, { telefon = it }, erste = true, gesperrt = laeuft)
             }
-        }
-        KontoLogik.mannschaftText(profil)?.let {
-            Leise("Mannschaft: $it. Mannschaftsführer und Vorstand tragen ein.")
+            Text(MannschaftLogik.TELEFON_ERKLAERUNG, style = Entwurf.footnote, color = f.ink2, modifier = Modifier.padding(horizontal = 4.dp))
         }
     }
 }
@@ -497,10 +680,12 @@ private fun ColumnScope.TennisFormular(
 
 /**
  * Nur Merkmale, die das Mitglied selbst setzen darf. Ob es sie aendern darf,
- * entscheidet die Datenbank - darf_ich kommt fertig aus der RPC.
+ * entscheidet die Datenbank - darf_ich kommt fertig aus der RPC. Jede
+ * Aenderung gilt sofort, wie ein Schalter in den Einstellungen.
  */
 @Composable
 private fun Einwilligungen(merkmale: List<Merkmal>, aktionen: KontoAktionen, geaendert: () -> Unit) {
+    val f = TcmTheme.farben
     val scope = rememberCoroutineScope()
     var laeuft by remember { mutableStateOf(false) }
     var meldung by remember { mutableStateOf<Ergebnis?>(null) }
@@ -520,115 +705,110 @@ private fun Einwilligungen(merkmale: List<Merkmal>, aktionen: KontoAktionen, gea
         }
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Leise("Was du hier setzt, kannst du jederzeit wieder zurücknehmen.")
-        meldung?.let { Hinweis(it.meldung, it.ok) }
-        for (m in merkmale) {
-            Column(Modifier.fillMaxWidth().karte(padding = 18.dp), verticalArrangement = Arrangement.spacedBy(Abstand.xs)) {
-                Text(m.name, style = TcmSchrift.display(Schrift.gewichtHalbfett, 17.sp), color = TcmTheme.farben.ink)
-                if (m.beschreibung.isNotEmpty()) Leise(m.beschreibung)
-                Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(Abstand.s)) {
-                    when (m.darstellung) {
-                        Merkmal.Darstellung.NUR_LESEN -> Leise(KontoLogik.nurLesenText(m))
-                        Merkmal.Darstellung.JA_NEIN -> {
-                            KontoSegmente(listOf(true to "Ja", false to "Nein"), m.gesetzt, beschriftung = m.name, gesperrt = laeuft) { ja ->
-                                if (ja != m.gesetzt) {
-                                    ausfuehren {
-                                        if (ja) aktionen.setzeMerkmal(m.code, option = "true") else aktionen.entferneMerkmal(m.code)
-                                    }
-                                }
-                            }
-                            val seit = m.werte.firstOrNull()?.seit
-                            if (m.gesetzt && seit != null) Leise("erteilt am ${KontoLogik.tagDatum(seit)}")
-                        }
-                        Merkmal.Darstellung.EINZELWAHL -> KontoSegmente(
-                            m.optionen.map { it.value to (it.label ?: it.value) },
-                            m.werte.firstOrNull()?.option,
-                            beschriftung = m.name,
-                            untereinander = true,
-                            gesperrt = laeuft,
-                        ) { wert ->
-                            if (wert != m.werte.firstOrNull()?.option) ausfuehren { aktionen.setzeMerkmal(m.code, option = wert) }
-                        }
-                        Merkmal.Darstellung.LISTE -> Liste(m, laeuft, ::ausfuehren, aktionen)
-                        Merkmal.Darstellung.EINGABE -> Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(Abstand.s),
-                        ) {
-                            val text = texte[m.code] ?: m.werte.firstOrNull()?.text ?: ""
-                            Gruppe(Modifier.weight(1f), flaeche = TcmTheme.farben.gruppenGrund) {
-                                TextZeile(
-                                    platzhalter = m.name,
-                                    wert = text,
-                                    aendern = { texte[m.code] = it },
-                                    erste = true,
-                                    mehrzeilig = false,
-                                    tastatur = if (m.art == "number") KeyboardType.Decimal else KeyboardType.Text,
-                                )
-                            }
-                            Zweitknopf("Speichern", klein = false, breit = false, gesperrt = laeuft) { ausfuehren { aktionen.setzeMerkmal(m.code, text = text) } }
+    meldung?.takeIf { !it.ok }?.let { FormMeldung(it.meldung) }
+    // Wie im Entwurf: jede Einwilligung als eigene Karte.
+    for (m in merkmale) {
+        if (m.darstellung == Merkmal.Darstellung.JA_NEIN) {
+            val seit = m.werte.firstOrNull()?.seit
+            val text = listOfNotNull(
+                m.beschreibung.takeIf { it.isNotEmpty() },
+                if (m.gesetzt && seit != null) "Erteilt am ${KontoLogik.tagDatum(seit)}." else null,
+            ).joinToString(" ")
+            SchalterKarte(m.name, text, an = m.gesetzt, gesperrt = laeuft) { ja ->
+                if (ja != m.gesetzt) {
+                    ausfuehren { if (ja) aktionen.setzeMerkmal(m.code, option = "true") else aktionen.entferneMerkmal(m.code) }
+                }
+            }
+            continue
+        }
+        Karte(innen = 16.dp) {
+            Column(Modifier.padding(bottom = 6.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(m.name, style = Entwurf.schrift(17.sp, FontWeight.SemiBold), color = f.ink)
+                if (m.beschreibung.isNotEmpty()) Text(m.beschreibung, style = Entwurf.subheadline, color = f.ink2)
+            }
+            when (m.darstellung) {
+                Merkmal.Darstellung.NUR_LESEN -> Text(KontoLogik.nurLesenText(m), style = Entwurf.body, color = f.ink2)
+                Merkmal.Darstellung.EINZELWAHL -> m.optionen.forEachIndexed { i, o ->
+                    if (i > 0) Trennlinie(0.dp)
+                    WahlZeile(o.label ?: o.value, an = m.werte.firstOrNull()?.option == o.value, gesperrt = laeuft, einzeln = true) {
+                        if (o.value != m.werte.firstOrNull()?.option) ausfuehren { aktionen.setzeMerkmal(m.code, option = o.value) }
+                    }
+                }
+                Merkmal.Darstellung.LISTE -> m.optionen.forEachIndexed { i, o ->
+                    val an = m.werte.any { it.option == o.value }
+                    if (i > 0) Trennlinie(0.dp)
+                    WahlZeile(o.label ?: o.value, an = an, gesperrt = laeuft, einzeln = false) {
+                        ausfuehren { if (an) aktionen.entferneMerkmal(m.code, option = o.value) else aktionen.setzeMerkmal(m.code, option = o.value) }
+                    }
+                }
+                Merkmal.Darstellung.EINGABE -> {
+                    val gespeichert = m.werte.firstOrNull()?.text ?: ""
+                    val text = texte[m.code] ?: gespeichert
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        RahmenFeld(
+                            label = "",
+                            wert = text,
+                            aendern = { texte[m.code] = it },
+                            modifier = Modifier.weight(1f),
+                            platzhalter = m.name,
+                            stil = FeldStil.GRAU,
+                            tastatur = KeyboardOptions(keyboardType = if (m.art == "number") KeyboardType.Decimal else KeyboardType.Text),
+                            bedienName = m.name,
+                        )
+                        if (texte[m.code] != null && text != gespeichert) {
+                            Text(
+                                "Sichern",
+                                style = Entwurf.schrift(17.sp, FontWeight.SemiBold),
+                                color = if (laeuft) f.muted else f.blueInk,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable(enabled = !laeuft, role = Role.Button) { ausfuehren { aktionen.setzeMerkmal(m.code, text = text) } }
+                                    .padding(8.dp),
+                            )
                         }
                     }
                 }
+                Merkmal.Darstellung.JA_NEIN -> {}
             }
         }
     }
+    Text(
+        "Was du hier setzt, kannst du jederzeit wieder zurücknehmen.",
+        style = Entwurf.footnote,
+        color = f.ink2,
+        modifier = Modifier.padding(horizontal = 4.dp),
+    )
 }
 
+/** Wie im Entwurf: rechts ein runder Haken, gewaehlt blau gefuellt. */
 @Composable
-private fun Liste(m: Merkmal, laeuft: Boolean, ausfuehren: (suspend () -> Ergebnis) -> Unit, aktionen: KontoAktionen) {
-    val f = TcmTheme.farben
-    val frei = KontoLogik.freieOptionen(m)
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        if (m.werte.isNotEmpty()) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                for (w in m.werte) {
-                    val label = w.label ?: w.text ?: ""
-                    Marke(gesetzt = true, gesperrt = laeuft, bedienName = "$label entfernen", onClick = {
-                        ausfuehren { aktionen.entferneMerkmal(m.code, option = w.option) }
-                    }) {
-                        Text(label, style = TcmSchrift.text(Schrift.gewichtHalbfett, 14.sp), color = f.ink)
-                        Spacer(Modifier.width(6.dp))
-                        Icon(Icons.Outlined.Close, contentDescription = null, tint = f.ink, modifier = Modifier.size(14.dp))
-                    }
-                }
-            }
-        }
-        if (frei.isNotEmpty()) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                for (o in frei) {
-                    val label = o.label ?: o.value
-                    Marke(gesetzt = false, gesperrt = laeuft, bedienName = "$label setzen", onClick = {
-                        ausfuehren { aktionen.setzeMerkmal(m.code, option = o.value) }
-                    }) {
-                        Text("+ $label", style = TcmSchrift.text(Schrift.gewichtHalbfett, 14.sp), color = f.ink2)
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun Marke(
-    gesetzt: Boolean,
-    gesperrt: Boolean,
-    bedienName: String,
-    onClick: () -> Unit,
-    inhalt: @Composable () -> Unit,
-) {
+private fun WahlZeile(text: String, an: Boolean, gesperrt: Boolean, einzeln: Boolean, aktion: () -> Unit) {
     val f = TcmTheme.farben
     Row(
         Modifier
-            .heightIn(min = 36.dp)
-            .then(if (gesetzt) Modifier.background(f.surf2, CircleShape) else Modifier)
-            .border(1.dp, f.line2, CircleShape)
-            .clip(CircleShape)
-            .clickable(enabled = !gesperrt, role = Role.Button, onClick = onClick)
-            .semantics(mergeDescendants = true) { contentDescription = bedienName }
-            .padding(horizontal = 12.dp),
+            .fillMaxWidth()
+            .then(
+                if (einzeln) {
+                    Modifier.selectable(selected = an, enabled = !gesperrt, role = Role.RadioButton, onClick = aktion)
+                } else {
+                    Modifier.toggleable(value = an, enabled = !gesperrt, role = Role.Checkbox, onValueChange = { aktion() })
+                },
+            )
+            .heightIn(min = 44.dp)
+            .padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
-    ) { inhalt() }
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(text, style = Entwurf.body, color = f.ink, modifier = Modifier.weight(1f))
+        Box(
+            Modifier
+                .size(24.dp)
+                .then(if (an) Modifier.background(f.blue, CircleShape) else Modifier.border(2.dp, f.line2, CircleShape)),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (an) Icon(Icons.Outlined.Check, contentDescription = null, tint = f.onBrand, modifier = Modifier.size(15.dp))
+        }
+    }
 }
 
 // ---- Bankverbindung & Mandat ------------------------------------------------
@@ -638,28 +818,55 @@ private fun Marke(
 private fun Bank(m: MeinMandat?) {
     val f = TcmTheme.farben
     if (m == null) {
-        Text(
-            "Es liegt noch kein SEPA-Mandat vor. Bitte wende dich an den Vorstand.",
-            style = TcmSchrift.text(Schrift.gewichtNormal, Schrift.normal),
-            color = f.ink,
-        )
+        GrauFlaeche {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Icon(Icons.Outlined.Info, contentDescription = null, tint = f.ink, modifier = Modifier.size(20.dp))
+                Text("Es liegt noch kein SEPA-Mandat vor. Bitte wende dich an den Vorstand.", style = Entwurf.body, color = f.ink)
+            }
+        }
         return
     }
-    Column(Modifier.fillMaxWidth().karte(padding = 0.dp)) {
-        KontoLogik.mandatZeilen(m).forEachIndexed { i, (titel, wert) ->
-            if (i > 0) KontoLinie()
+    // Wie im Entwurf: oben die Karte mit IBAN und "Mandat aktiv", darunter die Angaben.
+    val form = RoundedCornerShape(24.dp)
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(form)
+            .background(Brush.linearGradient(listOf(f.blueSoft, f.surf)))
+            .border(1.dp, f.line, form)
+            .padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(BankSymbol, contentDescription = null, tint = f.blueInk, modifier = Modifier.size(28.dp))
+            Spacer(Modifier.weight(1f))
+            Pille("Mandat aktiv", PillenTon.GRUEN)
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(
+                KontoLogik.ibanMaskiert(m),
+                style = Entwurf.schrift(22.sp, FontWeight.Bold, 1.sp).copy(fontFeatureSettings = "tnum"),
+                color = f.ink,
+                maxLines = 1,
+            )
+            m.holder?.takeIf { it.isNotEmpty() }?.let { Text(it, style = Entwurf.subheadline, color = f.ink2) }
+        }
+    }
+    KleinKopf("SEPA-Lastschriftmandat", Modifier.padding(top = 10.dp))
+    Karte {
+        KontoLogik.mandatZeilen(m).filter { it.first != "IBAN" }.forEachIndexed { i, (titel, wert) ->
+            if (i > 0) Trennlinie()
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 16.dp, horizontal = 18.dp)
+                    .padding(horizontal = 16.dp, vertical = 14.dp)
                     .semantics(mergeDescendants = true) {},
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Kicker(titel)
+                Text(titel, style = Entwurf.body, color = f.ink2)
                 Text(
                     wert,
-                    style = TcmSchrift.display(Schrift.gewichtHalbfett, Schrift.normal),
+                    style = Entwurf.schrift(17.sp, FontWeight.SemiBold).copy(fontFeatureSettings = "tnum"),
                     color = f.ink,
                     textAlign = TextAlign.End,
                     modifier = Modifier.weight(1f),
@@ -667,83 +874,85 @@ private fun Bank(m: MeinMandat?) {
             }
         }
     }
-    Leise("Die Bankverbindung ändert der Vorstand – schreib ihm, wenn sich etwas geändert hat.")
+    Text(
+        "Die Bankverbindung ändert der Vorstand – schreib ihm, wenn sich etwas geändert hat.",
+        style = Entwurf.footnote,
+        color = f.ink2,
+        modifier = Modifier.padding(horizontal = 4.dp),
+    )
 }
 
 // ---- Passwort aendern -------------------------------------------------------
 
 /** Neues Passwort fuer das angemeldete Konto, ohne Link aus der E-Mail. */
 @Composable
-private fun ColumnScope.PasswortAendern(email: String?, aktionen: KontoAktionen, zu: () -> Unit, gespeichert: (String) -> Unit) {
+private fun PasswortAendern(email: String?, aktionen: KontoAktionen, zu: () -> Unit, gespeichert: (String) -> Unit) {
     val f = TcmTheme.farben
     val scope = rememberCoroutineScope()
-    val passwort = rememberTextFieldState()
-    val wiederholung = rememberTextFieldState()
+    var passwort by rememberSaveable { mutableStateOf("") }
+    var wiederholung by rememberSaveable { mutableStateOf("") }
     var fehler by rememberSaveable { mutableStateOf<String?>(null) }
     var laeuft by remember { mutableStateOf(false) }
 
     val speichern: () -> Unit = speichern@{
         if (laeuft) return@speichern
-        fehler = PasswortRegeln.pruefen(passwort.text.toString(), wiederholung.text.toString())
+        fehler = PasswortRegeln.pruefen(passwort, wiederholung)
         if (fehler != null) return@speichern
         laeuft = true
         scope.launch {
-            val meldung = aktionen.passwortSpeichern(passwort.text.toString())
+            val meldung = aktionen.passwortSpeichern(passwort)
             laeuft = false
             if (meldung != null) fehler = meldung else gespeichert("Passwort gespeichert.")
         }
     }
 
-    Box(Modifier.padding(horizontal = Abstand.rand)) { BlattKopf("Passwort ändern", zu) }
-    Spacer(Modifier.size(Abstand.m))
-    MitKnopf(knopf = { Hauptknopf(if (laeuft) "Wird gespeichert…" else "Speichern", gesperrt = laeuft, aktion = speichern) }) {
-        if (email != null) {
-            Text(
-                buildAnnotatedString {
-                    append("Für das Konto ")
-                    withStyle(SpanStyle(fontWeight = Schrift.gewichtFett)) { append(email) }
-                },
-                style = TcmSchrift.text(Schrift.gewichtNormal, 15.sp),
-                color = f.ink2,
-            )
-        }
-        Leise(PasswortTexte.SETZEN_UNTERZEILE)
-        Gruppe {
-            AnmeldeFeld(
-                beschriftung = "Neues Passwort",
-                zustand = passwort,
-                inhaltsTyp = ContentType.NewPassword,
-                passwort = true,
-                erste = true,
-            )
-            AnmeldeFeld(
-                beschriftung = "Noch einmal",
-                bedienName = "Passwort wiederholen",
-                zustand = wiederholung,
-                inhaltsTyp = ContentType.NewPassword,
-                passwort = true,
-                absenden = ImeAction.Go,
-                beimAbsenden = speichern,
-            )
-        }
-        fehler?.let { Hinweis(it) }
+    FormSeite(
+        "Passwort ändern",
+        geaendert = passwort.isNotEmpty() || wiederholung.isNotEmpty(),
+        laeuft = laeuft,
+        speichern = speichern,
+        speichernGesperrt = passwort.isEmpty() || wiederholung.isEmpty(),
+        zu = zu,
+    ) {
+        if (email != null) FormEinleitung(Icons.Outlined.Lock, "Für $email")
+        fehler?.let { FormMeldung(it) }
+        RahmenFeld(
+            label = "Neues Passwort",
+            wert = passwort,
+            aendern = { passwort = it },
+            geheim = true,
+            tastatur = KeyboardOptions(capitalization = KeyboardCapitalization.None, imeAction = ImeAction.Next),
+            inhaltsTyp = ContentType.NewPassword,
+        )
+        RahmenFeld(
+            label = "Passwort wiederholen",
+            wert = wiederholung,
+            aendern = { wiederholung = it },
+            platzhalter = "Erforderlich",
+            geheim = true,
+            tastatur = KeyboardOptions(capitalization = KeyboardCapitalization.None, imeAction = ImeAction.Go),
+            inhaltsTyp = ContentType.NewPassword,
+        )
+        Text(PasswortTexte.SETZEN_UNTERZEILE, style = Entwurf.footnote, color = f.ink2, modifier = Modifier.padding(horizontal = 4.dp))
     }
 }
 
 // ---- Kuendigung -------------------------------------------------------------
 
 /**
- * Erklaerung, freiwillige Nachricht, dann eine Rueckfrage als Aktionsblatt.
- * Rot als Schrift und Rahmen, nicht als Flaeche (U44).
+ * Wie im Entwurf: Blatt mit rotem Kicker, grossem Titel, Erklaerung, Hinweis
+ * und unten rot "Kündigung beantragen"; die Rueckfrage kommt als Blatt.
  */
 @Composable
-private fun ColumnScope.KuendigungFormular(titel: String, aktionen: KontoAktionen, zu: () -> Unit) {
+private fun KuendigungFormular(aktionen: KontoAktionen, zu: () -> Unit) {
     val f = TcmTheme.farben
     val scope = rememberCoroutineScope()
     var nachricht by rememberSaveable { mutableStateOf("") }
     var rueckfrage by rememberSaveable { mutableStateOf(false) }
+    var verwerfen by rememberSaveable { mutableStateOf(false) }
     var laeuft by remember { mutableStateOf(false) }
     var meldung by remember { mutableStateOf<Ergebnis?>(null) }
+    val fertig = meldung?.ok == true
 
     fun senden() {
         if (laeuft) return
@@ -754,56 +963,73 @@ private fun ColumnScope.KuendigungFormular(titel: String, aktionen: KontoAktione
             meldung = r
         }
     }
-    val fertig = meldung?.ok == true
 
-    Box(Modifier.padding(horizontal = Abstand.rand)) { BlattKopf(titel, zu) }
-    Spacer(Modifier.size(Abstand.m))
-    MitKnopf(
-        knopf = {
-            when {
-                fertig -> LeiserKnopf("Schließen", aktion = zu)
-                else -> {
-                    LeiserKnopf(if (laeuft) "Wird gesendet…" else Kontoloeschung.ABSENDEN, rot = true, gesperrt = laeuft) {
-                        meldung = null
-                        rueckfrage = true
-                    }
-                    LeiserKnopf(Kontoloeschung.ABBRECHEN, gesperrt = laeuft, aktion = zu)
+    Column(Modifier.fillMaxWidth().background(f.bg).imePadding()) {
+        Column(
+            Modifier
+                .weight(1f, fill = false)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .padding(top = 8.dp, bottom = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("KÜNDIGEN", style = Entwurf.schrift(13.sp, FontWeight.Bold, 0.6.sp), color = f.redInk)
+                    Text(
+                        Kontoloeschung.TITEL,
+                        style = Entwurf.schrift(28.sp, FontWeight.ExtraBold, (-0.6).sp).copy(lineHeight = 32.sp),
+                        color = f.ink,
+                        modifier = Modifier.semantics { heading() },
+                    )
+                }
+                RunderKnopf(Icons.Outlined.Close, "Schließen", groesse = 36.dp, farbe = f.ink2) {
+                    if (nachricht.isEmpty() || fertig) zu() else verwerfen = true
                 }
             }
-        },
-    ) {
-        // Was die Kuendigung bedeutet: Punkt fuer Punkt in einer ruhigen Karte.
-        Column(
-            Modifier.fillMaxWidth().background(f.surf2, RoundedCornerShape(Radius.karte)).padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            for (satz in Kontoloeschung.erklaerung) {
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Box(Modifier.padding(top = 8.dp).size(6.dp).background(f.ink2, CircleShape))
-                    Text(
-                        satz,
-                        style = TcmSchrift.text(Schrift.gewichtNormal, Schrift.normal).copy(lineHeight = 22.sp),
-                        color = f.ink,
-                        modifier = Modifier.weight(1f),
+            meldung?.let { FormMeldung(it.meldung, it.ok) }
+            Kontoloeschung.erklaerung.firstOrNull()?.let { Text(it, style = Entwurf.body, color = f.ink) }
+            for (satz in Kontoloeschung.erklaerung.drop(1)) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .background(f.chip, RoundedCornerShape(16.dp))
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Icon(Icons.Outlined.Info, contentDescription = null, tint = f.ink2, modifier = Modifier.size(20.dp))
+                    Text(satz, style = Entwurf.subheadline, color = f.ink2)
+                }
+            }
+            if (!fertig) {
+                Column(Modifier.padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Nachricht an den Vorstand", style = Entwurf.headline, color = f.ink)
+                    BasicTextField(
+                        value = nachricht,
+                        onValueChange = { nachricht = it.take(Kontoloeschung.NACHRICHT_MAX) },
+                        enabled = !laeuft,
+                        textStyle = Entwurf.body.copy(color = f.ink),
+                        cursorBrush = SolidColor(f.blue),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 110.dp)
+                            .background(f.chip, RoundedCornerShape(14.dp))
+                            .padding(14.dp)
+                            .semantics { contentDescription = Kontoloeschung.NACHRICHT_LABEL },
+                        decorationBox = { feld ->
+                            if (nachricht.isEmpty()) Text("Freiwillig", style = Entwurf.body, color = f.muted)
+                            feld()
+                        },
                     )
                 }
             }
         }
-        meldung?.let { Hinweis(it.meldung, it.ok) }
         if (!fertig) {
-            Column {
-                GruppenKopf(Kontoloeschung.NACHRICHT_LABEL)
-                Gruppe {
-                    TextZeile(
-                        platzhalter = "Freiwillig",
-                        wert = nachricht,
-                        aendern = { nachricht = it.take(Kontoloeschung.NACHRICHT_MAX) },
-                        erste = true,
-                        bedienName = Kontoloeschung.NACHRICHT_LABEL,
-                        gesperrt = laeuft,
-                    )
-                }
+            FussLeiste {
+                GrossKnopf(Kontoloeschung.ABSENDEN, stil = GrossStil.ROT, laeuft = laeuft) { rueckfrage = true }
             }
+        } else {
+            Spacer(Modifier.navigationBarsPadding())
         }
     }
     if (rueckfrage) {
@@ -815,6 +1041,18 @@ private fun ColumnScope.KuendigungFormular(titel: String, aktionen: KontoAktione
             bestaetigen = {
                 rueckfrage = false
                 senden()
+            },
+        )
+    }
+    if (verwerfen) {
+        Rueckfrage(
+            titel = "Änderungen verwerfen?",
+            aktion = "Verwerfen",
+            abbrechenText = "Weiter bearbeiten",
+            abbrechen = { verwerfen = false },
+            bestaetigen = {
+                verwerfen = false
+                zu()
             },
         )
     }

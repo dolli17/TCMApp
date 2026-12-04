@@ -10,6 +10,13 @@
 
 package de.tcmuckensturm.app.bildschirme
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.semantics.error
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.semantics.contentType
+import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -52,13 +59,9 @@ import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -430,6 +433,8 @@ fun RahmenFeld(
     fehler: String? = null,
     tastatur: KeyboardOptions = KeyboardOptions.Default,
     bedienName: String? = null,
+    /** Fuer Autofill (Name, Telefon, neues Passwort). */
+    inhaltsTyp: ContentType? = null,
 ) {
     val f = TcmTheme.farben
     var zeigen by rememberSaveable { mutableStateOf(false) }
@@ -446,36 +451,37 @@ fun RahmenFeld(
                 .padding(start = if (stil == FeldStil.GRAU) 4.dp else 2.dp, end = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            TextField(
+            // Wie in iOS: das Etikett steht immer klein oben, darunter der Platzhalter, solange nichts drin ist.
+            BasicTextField(
                 value = wert,
                 onValueChange = aendern,
                 enabled = !gesperrt,
                 singleLine = true,
-                label = if (label.isNotEmpty()) ({ Text(label, style = Entwurf.caption) }) else null,
-                placeholder = platzhalter?.let { { Text(it, style = Entwurf.body, color = f.muted) } },
                 textStyle = Entwurf.body.copy(color = if (gesperrt) f.ink2 else f.ink),
                 visualTransformation = if (geheim && !zeigen) PasswordVisualTransformation() else VisualTransformation.None,
                 keyboardOptions = if (geheim) tastatur.copy(keyboardType = KeyboardType.Password) else tastatur,
-                isError = fehler != null,
-                colors = TextFieldDefaults.colors(
-                    focusedContainerColor = Color.Transparent,
-                    unfocusedContainerColor = Color.Transparent,
-                    disabledContainerColor = Color.Transparent,
-                    errorContainerColor = Color.Transparent,
-                    focusedIndicatorColor = Color.Transparent,
-                    unfocusedIndicatorColor = Color.Transparent,
-                    disabledIndicatorColor = Color.Transparent,
-                    errorIndicatorColor = Color.Transparent,
-                    focusedLabelColor = f.ink2,
-                    unfocusedLabelColor = f.ink2,
-                    disabledLabelColor = f.ink2,
-                    errorLabelColor = f.redInk,
-                    cursorColor = f.blue,
-                    disabledTextColor = f.ink2,
-                ),
+                cursorBrush = SolidColor(f.blue),
                 modifier = Modifier
                     .weight(1f)
-                    .then(if (bedienName != null) Modifier.semantics { contentDescription = bedienName } else Modifier),
+                    .semantics {
+                        if (bedienName != null) contentDescription = bedienName
+                        if (inhaltsTyp != null) contentType = inhaltsTyp
+                        if (fehler != null) error(fehler)
+                    },
+                decorationBox = { feld ->
+                    Column(
+                        Modifier.padding(start = 12.dp, top = 8.dp, bottom = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        if (label.isNotEmpty()) Text(label, style = Entwurf.caption, color = if (fehler != null) f.redInk else f.ink2)
+                        Box {
+                            // Ohne eigenen Platzhalter steht das Etikett darin, wie in iOS.
+                            val platz = platzhalter ?: label
+                            if (wert.isEmpty() && platz.isNotEmpty()) Text(platz, style = Entwurf.body, color = f.muted, maxLines = 1)
+                            feld()
+                        }
+                    }
+                },
             )
             if (gesperrt) {
                 Icon(Icons.Outlined.Lock, contentDescription = null, tint = f.muted, modifier = Modifier.size(16.dp))

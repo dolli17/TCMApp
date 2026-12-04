@@ -390,7 +390,7 @@ fun Schrittfeld(
 /** "Mitspieler gesucht" mit Erklaerung - ohne sie raet man, was das bewirkt. Eine Schalterzeile in einer Gruppe. */
 @Composable
 fun GesuchtKarte(an: Boolean, deaktiviert: Boolean = false, wechsel: (Boolean) -> Unit) {
-    Gruppe(flaeche = TcmTheme.farben.gruppenGrund) {
+    Gruppe(flaeche = TcmTheme.farben.chip) {
         SchalterZeile(
             "Mitspieler gesucht",
             an,
