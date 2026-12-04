@@ -13,7 +13,7 @@ Git-Historie (`git show 9097399:apps/mobile/…`).
 | ![Anmelden hell](docs/anmelden-hell.png) | ![Anmelden dunkel](docs/anmelden-dunkel.png) | ![Kein Zugang](docs/kein-zugang.png) | ![Tabs hell](docs/tabs-hell.png) | ![Tabs dunkel](docs/tabs-dunkel.png) |
 
 | Anmeldefehler | Passwort vergessen | Schau in dein Postfach | Passwort festlegen | Link abgelaufen | Start | Emulator, angemeldet |
-|---|---|---|---|
+|---|---|---|---|---|---|---|
 | ![Anmeldefehler](docs/anmelden-fehler.png) | ![Passwort vergessen](docs/passwort-vergessen.png) | ![Postfach](docs/passwort-postfach.png) | ![Passwort festlegen](docs/passwort-setzen.png) | ![Link abgelaufen](docs/passwort-abgelaufen.png) | ![Start](docs/start-laedt.png) | ![Rauchtest](docs/rauchtest-angemeldet.png) |
 
 ### Home, Glocke, Neuigkeiten
@@ -121,9 +121,9 @@ Beispieldaten aus `VerwaltungAttrappe` (`VerwaltungBildschirmfotoTest`), ohne Ne
 
 | Deine Daten | Rechtliches | Erziehungsberechtigte | SEPA, dunkel | Freigeschaltet | App-Einstellungen | Push-Schalter |
 |---|---|---|---|---|---|---|
-| ![Stammdaten](docs/onboarding-stammdaten-hell.png) | ![Rechtliches](docs/onboarding-rechtliches-hell.png) | ![Erziehungsberechtigte](docs/onboarding-erziehungsberechtigte-hell.png) | ![SEPA](docs/onboarding-sepa-dunkel.png) | ![Einwilligungen](docs/onboarding-einwilligungen-hell.png) | ![Einstellungen](docs/onboarding-einstellungen-dunkel.png) | ![Push](docs/push-schalter-hell.png) |
+| ![Stammdaten](docs/onboarding-stammdaten-hell.png) | ![Rechtliches](docs/onboarding-rechtliches-hell.png) | ![Erziehungsberechtigte](docs/onboarding-erziehungsberechtigte-hell.png) | ![SEPA](docs/onboarding-sepa-dunkel.png) | ![Freigeschaltet](docs/onboarding-freigeschaltet-hell.png) | ![Einstellungen](docs/onboarding-einstellungen-dunkel.png) | ![Push](docs/push-schalter-hell.png) |
 
-Weitere Schritte (Passwort, Notfallkontakt, Tennis, Mandat ohne Gläubigerdaten, Ladefehler) unter
+Weitere Schritte (Passwort, Einwilligungen, Notfallkontakt, Tennis, Mandat ohne Gläubigerdaten, Ladefehler) unter
 `docs/onboarding-*.png`, aus `OnboardingBildfotoTest` mit Beispieldaten ohne Netz.
 
 ### Widgets

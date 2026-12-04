@@ -9,6 +9,7 @@
 
 package de.tcmuckensturm.app.bildschirme
 
+import androidx.compose.foundation.border
 import androidx.compose.ui.semantics.role
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -471,7 +472,11 @@ fun ZeitFeld(label: String, wert: String, setzen: (String) -> Unit, modifier: Mo
     if (offen) ZeitDialog(label, wert, setzen) { offen = false }
 }
 
-/** Graues Feld mit dem Tag; `anzeige` schreibt ihn lang ("Freitag, 4. Dezember"). Antippen oeffnet den Kalender. */
+/**
+ * Feld mit dem Tag; `anzeige` schreibt ihn lang ("Freitag, 4. Dezember").
+ * Antippen oeffnet den Kalender. Grau wie in der Verwaltung oder mit
+ * `rahmen` weiss mit Linie wie die Formularfelder (Geburtsdatum).
+ */
 @Composable
 fun DatumFeld(
     label: String,
@@ -479,33 +484,53 @@ fun DatumFeld(
     setzen: (String) -> Unit,
     modifier: Modifier = Modifier,
     anzeige: (String) -> String = { it },
+    rahmen: Boolean = false,
+    fehler: String? = null,
+    vorschlag: LocalDate? = null,
+    von: LocalDate? = null,
+    bis: LocalDate? = null,
 ) {
     var offen by remember { mutableStateOf(false) }
     val tag = FormularLogik.datum(wert)
     val text = if (tag != null) anzeige(FormularLogik.datumText(tag)) else "Datum wählen"
-    GrauesFeld(label, text, text, modifier) { offen = true }
-    if (offen) DatumDialog(label, tag, null, null, null, setzen) { offen = false }
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        GrauesFeld(label, text, text, Modifier, rahmen = rahmen, leer = tag == null, fehler = fehler) { offen = true }
+        if (fehler != null) Text(fehler, style = Entwurf.footnote, color = TcmTheme.farben.redInk)
+    }
+    if (offen) DatumDialog(label, tag, vorschlag, von, bis, setzen) { offen = false }
 }
 
 @Composable
-private fun GrauesFeld(label: String, text: String, ansage: String, modifier: Modifier, oeffnen: () -> Unit) {
+private fun GrauesFeld(
+    label: String,
+    text: String,
+    ansage: String,
+    modifier: Modifier,
+    rahmen: Boolean = false,
+    leer: Boolean = false,
+    fehler: String? = null,
+    oeffnen: () -> Unit,
+) {
     val f = TcmTheme.farben
+    val form = RoundedCornerShape(14.dp)
     Column(
         modifier
             .fillMaxWidth()
             .heightIn(min = 56.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .background(f.chip)
+            .clip(form)
+            .background(if (rahmen) f.surf else f.chip)
+            .then(if (rahmen) Modifier.border(1.dp, if (fehler != null) f.red else f.line2, form) else Modifier)
             .clickable(role = Role.Button, onClick = oeffnen)
             .clearAndSetSemantics {
                 contentDescription = "$label, $ansage"
                 role = Role.Button
+                if (fehler != null) error(fehler)
             }
-            .padding(horizontal = 14.dp, vertical = 8.dp),
+            .padding(horizontal = if (rahmen) 12.dp else 14.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
     ) {
-        Text(label, style = Entwurf.caption, color = f.ink2)
-        Text(text, style = Entwurf.body.copy(fontFeatureSettings = "tnum"), color = f.ink)
+        Text(label, style = Entwurf.caption, color = if (fehler != null) f.redInk else f.ink2)
+        Text(text, style = Entwurf.body.copy(fontFeatureSettings = "tnum"), color = if (leer) f.muted else f.ink)
     }
 }
 
