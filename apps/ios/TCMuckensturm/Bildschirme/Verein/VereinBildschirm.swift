@@ -120,12 +120,8 @@ struct VereinBildschirm: View {
                 case .arbeitsdienst: ArbeitsdienstAnsicht()
                 }
             }
-            // Grosser Titel in der Leiste, die Glocke daneben - wie auf Home.
             .navigationTitle("Verein")
-            .navigationBarTitleDisplayMode(.large)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) { Glocke(schlicht: true) }
-            }
+            .entwurfSeite()
             .navigationDestination(for: String.self) { id in
                 VeranstaltungBildschirm(id: id)
             }
@@ -149,19 +145,57 @@ struct VereinBildschirm: View {
     }
 }
 
-/// Der Umschalter der drei Reiter, oben in jeder Liste (der Titel steht in der Leiste).
+/// Oben in jedem Reiter wie im Entwurf: gross "Verein" mit der Glocke, darunter die drei Reiter als Kapseln.
 struct VereinKopf: View {
     @Environment(VereinZustand.self) private var zustand
 
     var body: some View {
-        Section {
-            Picker("Bereich", selection: Binding(get: { zustand.reiter }, set: { zustand.wechsle(zu: $0) })) {
-                ForEach(VereinReiter.allCases, id: \.self) { Text($0.label).tag($0) }
-            }
-            .pickerStyle(.segmented)
+        VStack(alignment: .leading, spacing: 18) {
+            SeitenKopf(titel: "Verein") { Glocke() }
+            ReiterWahl(
+                optionen: VereinReiter.allCases.map { ($0, $0.label) },
+                auswahl: Binding(get: { zustand.reiter }, set: { zustand.wechsle(zu: $0) })
+            )
         }
-        .listRowInsets(EdgeInsets())
-        .listRowBackground(Color.clear)
+        .padding(.top, 2)
     }
 }
 
+/// Der Umschalter wie im Entwurf: graue Kapsel, das Gewaehlte weiss darauf.
+struct ReiterWahl<Wert: Hashable>: View {
+    let optionen: [(Wert, String)]
+    @Binding var auswahl: Wert
+    @Namespace private var raum
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(optionen, id: \.0) { wert, text in
+                let an = wert == auswahl
+                Button {
+                    withAnimation(.snappy(duration: 0.25)) { auswahl = wert }
+                } label: {
+                    Text(text)
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(Farbe.ink)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                        .frame(maxWidth: .infinity, minHeight: 40)
+                        .background {
+                            if an {
+                                Capsule()
+                                    .fill(Farbe.surf)
+                                    .shadow(color: Farbe.ink.opacity(0.12), radius: 3, y: 1)
+                                    .matchedGeometryEffect(id: "wahl", in: raum)
+                            }
+                        }
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(an ? [.isSelected, .isButton] : .isButton)
+            }
+        }
+        .padding(4)
+        .background(Farbe.chip, in: Capsule())
+        .sensoryFeedback(.selection, trigger: auswahl)
+    }
+}

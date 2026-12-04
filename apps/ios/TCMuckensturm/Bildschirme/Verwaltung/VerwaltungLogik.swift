@@ -261,6 +261,21 @@ enum VerwaltungLogik {
     static let kurzeWochentage = ["SO", "MO", "DI", "MI", "DO", "FR", "SA"]
 
     /// Mo bis So, wie im Web - die Datenbank zaehlt ab Sonntag (0).
+    /// Hauptknopf beim Sperren: "Sperren", "Platz 3 sperren", "Platz 3 und 4 sperren", "Platz 1, 2 und 3 sperren"
+    static func sperrenKnopf(_ kuerzel: [String]) -> String {
+        guard !kuerzel.isEmpty else { return "Sperren" }
+        let liste = kuerzel.count == 1 ? kuerzel[0]
+            : "\(kuerzel.dropLast().joined(separator: ", ")) und \(kuerzel[kuerzel.count - 1])"
+        return "Platz \(liste) sperren"
+    }
+
+    /// "Jeden Dienstag 18:30 – 20:00 auf Platz 1, vom 10.11.2026 bis 31.10.2027."
+    static func serienSatz(_ f: SerienEingabe, plaetze: [VerwalteterPlatz]) -> String {
+        let tag = Zeit.wochentageLang[((f.weekday % 7) + 7) % 7]
+        let platz = plaetze.first { $0.id == f.courtId }.flatMap { $0.name } ?? ""
+        return "Jeden \(tag) \(f.startTime) – \(f.endTime) auf \(platz), vom \(f.validFrom) bis \(f.validTo)."
+    }
+
     static let wochentagWahl: [(wert: Int, label: String)] = [
         (1, "Mo"), (2, "Di"), (3, "Mi"), (4, "Do"), (5, "Fr"), (6, "Sa"), (0, "So"),
     ]

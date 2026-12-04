@@ -109,6 +109,22 @@ final class OnboardingBildschirmTests: BildschirmTestfall {
         }
     }
 
+    /// Nach dem Mandat: "Dein Konto ist freigeschaltet." mit den freiwilligen Schritten (Entwurf OnbFrei).
+    func testFreigeschaltet() async throws {
+        let a = Attrappe()
+        let geladen = try await Onboardingdaten(client: a.client()).laden()
+        let zustand = try XCTUnwrap(geladen)
+        let schritte = OnboardingLogik.freiwillige(zustand)
+        XCTAssertEqual(schritte.map(\.key), [.einwilligungen, .tennis, .einstellungen])
+        XCTAssertEqual(OnboardingLogik.nochSchritte(3), "Noch drei kurze Schritte")
+        XCTAssertEqual(OnboardingLogik.nochSchritte(1), "Noch ein kurzer Schritt")
+        await pruefe("onboarding-freigeschaltet", erwartet: [
+            OnboardingLogik.freigeschaltetTitel, "Noch drei kurze Schritte", titel(.tennis), "LK und nuLiga-ID", "Weiter", "Überspringen",
+        ]) {
+            FreigeschaltetSeite(schritte: schritte, weiter: {}, oeffnen: { _ in }, ueberspringen: {})
+        }
+    }
+
     func testEinwilligungen() async throws {
         try await schritt("onboarding-einwilligungen", .einwilligungen, erwartet: ["Fotos und Veröffentlichung"], schemata: [.hell])
     }
@@ -126,7 +142,7 @@ final class OnboardingBildschirmTests: BildschirmTestfall {
     func testLadefehler() async {
         let a = Attrappe()
         a.setze("my_onboarding", .fehler("P0001", "Dein Konto ist noch nicht eingerichtet."))
-        await pruefe("onboarding-fehler", schemata: [.hell], erwartet: ["Das hat nicht geklappt", "Dein Konto ist noch nicht eingerichtet.", "Erneut versuchen"]) {
+        await pruefe("onboarding-fehler", schemata: [.hell], erwartet: ["Das hat nicht geklappt", "Dein Konto ist noch nicht eingerichtet.", "Noch einmal"]) {
             assistent(a)
         }
     }
@@ -134,7 +150,7 @@ final class OnboardingBildschirmTests: BildschirmTestfall {
     func testLaedt() async {
         let a = Attrappe()
         a.allesHaengt()
-        await pruefe("onboarding-laedt", schemata: [.hell], erwartet: [], nicht: ["Abmelden", "Erneut versuchen"]) { assistent(a) }
+        await pruefe("onboarding-laedt", schemata: [.hell], erwartet: [], nicht: ["Abmelden", "Noch einmal"]) { assistent(a) }
     }
 
     /// Schon abgeschlossen (oder kein Mitglied): der Assistent verlaesst sich selbst in die Tabs.

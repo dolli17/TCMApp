@@ -19,36 +19,50 @@ struct NachrichtenBildschirm: View {
     @State private var aktualisiert = false
     @State private var schonAbgehakt = false
     @State private var alleGesehen = false
+    /// Als Blatt (aus einer Mitteilung geoeffnet): oben ✕ statt Zurueck.
+    var schliessen: (() -> Void)?
 
     var body: some View {
-        List {
-            if laedt {
-                Section { ProgressView().tint(Farbe.muted).frame(maxWidth: .infinity).padding(.vertical, 24) }
-                    .listRowBackground(Color.clear)
-            } else {
-                if let fehler {
-                    Section {
+        let aktiv = !laedt && HomeLogik.zeigeAlleGelesen(nachrichten, alleGesehen: alleGesehen)
+        VStack(spacing: 0) {
+            // Kopf wie im Entwurf: rund zurueck, mittig der Titel, rechts blau "Alle als gelesen" (grau, wenn nichts neu ist).
+            ZurueckKopf(
+                titel: "Neuigkeiten",
+                symbol: schliessen == nil ? "chevron.left" : "xmark",
+                label: schliessen == nil ? "Zurück" : "Schließen",
+                aktion: schliessen
+            ) {
+                Button("Alle als gelesen") { alleGesehen = true }
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(aktiv ? Farbe.blueInk : Farbe.line2)
+                    .disabled(!aktiv)
+                    .buttonStyle(.plain)
+            }
+            List {
+                if laedt {
+                    NachrichtenLaedt()
+                        .listRowInsets(EdgeInsets())
+                        .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
+                } else {
+                    if let fehler {
                         FehlerZeile(text: fehler, erneut: Erneut(laeuft: aktualisiert) { Task { await laden(nachladen: true) } })
-                            .gruppenZeile()
+                            .listRowInsets(EdgeInsets(top: 18, leading: 16, bottom: 0, trailing: 16))
+                            .listRowBackground(Color.clear)
+                            .listRowSeparator(.hidden)
+                    }
+                    if let nachrichten {
+                        NachrichtenListe(liste: nachrichten, alleGesehen: alleGesehen) { zuVerein(.veranstaltung($0)) }
                     }
                 }
-                if let nachrichten {
-                    NachrichtenListe(liste: nachrichten, alleGesehen: alleGesehen) { zuVerein(.veranstaltung($0)) }
-                }
             }
+            .listStyle(.plain)
+            .scrollContentBackground(.hidden)
+            .refreshable { await laden(nachladen: true) }
         }
-        .gruppenListe()
-        .listSectionSpacing(20)
-        .refreshable { await laden(nachladen: true) }
+        .tint(Farbe.blue)
         .navigationTitle("Neuigkeiten")
-        .navigationBarTitleDisplayMode(.large)
-        .toolbar {
-            if !laedt && HomeLogik.zeigeAlleGelesen(nachrichten, alleGesehen: alleGesehen) {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("Alle als gelesen") { alleGesehen = true }
-                }
-            }
-        }
+        .entwurfSeite()
         .task { await laden(nachladen: false) }
     }
 
@@ -71,5 +85,32 @@ struct NachrichtenBildschirm: View {
         } catch {
             fehler = Meldung.aus(error).text
         }
+    }
+}
+
+/// Ladezustand wie im Entwurf: graue Kreise und Balken in der Form der Zeilen.
+private struct NachrichtenLaedt: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            RoundedRectangle(cornerRadius: 4).fill(Farbe.chip).frame(width: 60, height: 12)
+                .padding(.horizontal, 20).padding(.top, 18).padding(.bottom, 6)
+            ForEach(0..<5, id: \.self) { _ in
+                HStack(alignment: .top, spacing: 14) {
+                    Circle().fill(Farbe.chip).frame(width: 42, height: 42)
+                    GeometryReader { g in
+                        VStack(alignment: .leading, spacing: 8) {
+                            RoundedRectangle(cornerRadius: 6).fill(Farbe.chip).frame(width: g.size.width * 0.6, height: 16)
+                            RoundedRectangle(cornerRadius: 6).fill(Farbe.chip).frame(width: g.size.width * 0.9, height: 14)
+                            RoundedRectangle(cornerRadius: 6).fill(Farbe.chip).frame(width: g.size.width * 0.7, height: 14)
+                        }
+                    }
+                    .frame(height: 56)
+                }
+                .padding(.horizontal, 20)
+                .padding(.vertical, 14)
+            }
+        }
+        .accessibilityElement()
+        .accessibilityLabel("Wird geladen")
     }
 }

@@ -66,56 +66,114 @@ private struct BlattFehler: View {
     let text: String
 
     var body: some View {
-        Section {
-            Label(text, systemImage: "exclamationmark.triangle.fill")
-                .foregroundStyle(Farbe.redInk)
-                .gruppenZeile()
-                .onAppear { UIAccessibility.post(notification: .announcement, argument: text) }
-        }
+        Label(text, systemImage: "exclamationmark.triangle.fill")
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(Farbe.redInk)
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Farbe.red.opacity(0.1), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .onAppear { UIAccessibility.post(notification: .announcement, argument: text) }
     }
 }
 
-/// Zeit von/bis mit dem System-Picker (Rad im Popover).
+/// Graues Feld wie im Entwurf: klein das Etikett, darunter der Wert; der System-Picker liegt unsichtbar darueber.
+private struct ZeitFeld: View {
+    let label: String
+    let wert: String
+    @Binding var datum: Date
+    var komponenten: DatePickerComponents = .hourAndMinute
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(label).font(.caption).foregroundStyle(Farbe.ink2)
+            Text(wert).font(.system(size: 17)).monospacedDigit().foregroundStyle(Farbe.ink)
+        }
+        .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
+        .padding(.horizontal, 14)
+        .background(Farbe.chip, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay {
+            DatePicker(label, selection: $datum, displayedComponents: komponenten)
+                .labelsHidden()
+                .environment(\.locale, Locale(identifier: "de_DE"))
+                .scaleEffect(x: 3, y: 1.4)
+                .colorMultiply(.clear)
+                .opacity(0.011)
+                .clipped()
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .accessibilityElement(children: .contain)
+    }
+}
+
+/// Zeit von/bis als zwei graue Felder nebeneinander.
 private struct VonBis: View {
     @Binding var von: String
     @Binding var bis: String
 
     var body: some View {
-        DatePicker("Von", selection: VerwaltungZeitwahl.zeit($von), displayedComponents: .hourAndMinute)
-            .environment(\.locale, Locale(identifier: "de_DE"))
-            .gruppenZeile()
-        DatePicker("Bis", selection: VerwaltungZeitwahl.zeit($bis), displayedComponents: .hourAndMinute)
-            .environment(\.locale, Locale(identifier: "de_DE"))
-            .gruppenZeile()
+        HStack(spacing: 10) {
+            ZeitFeld(label: "Von", wert: VerwaltungLogik.normZeit(von) ?? von, datum: VerwaltungZeitwahl.zeit($von))
+            ZeitFeld(label: "Bis", wert: VerwaltungLogik.normZeit(bis) ?? bis, datum: VerwaltungZeitwahl.zeit($bis))
+        }
     }
 }
 
-/// Eine Zeile mit Haken rechts, wie in den Einstellungen.
-private struct HakenZeile: View {
-    let titel: String
-    var unter: String?
-    let gewaehlt: Bool
-    var bedienName: String?
-    let aktion: () -> Void
+/// Runde Knoepfe wie im Entwurf ("1 2 3 …", "Mo Di …"): gewaehlt blau gefuellt.
+private struct KreisWahl<Wert: Hashable>: View {
+    let optionen: [(wert: Wert, text: String, bedienName: String)]
+    let gewaehlt: (Wert) -> Bool
+    let tippen: (Wert) -> Void
 
     var body: some View {
-        Button(action: aktion) {
-            HStack {
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(titel).foregroundStyle(Farbe.ink)
-                    if let unter, !unter.isEmpty { Text(unter).font(.footnote).foregroundStyle(Farbe.muted) }
+        FlussLayout(abstand: 8) {
+            ForEach(optionen, id: \.wert) { o in
+                let an = gewaehlt(o.wert)
+                Button { tippen(o.wert) } label: {
+                    Text(o.text)
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(an ? Farbe.onBrand : Farbe.ink)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                        .frame(width: 40, height: 40)
+                        .background(an ? Farbe.blue : Farbe.surf, in: Circle())
+                        .overlay(Circle().strokeBorder(an ? Farbe.blue : Farbe.line2, lineWidth: 1))
                 }
-                Spacer()
-                if gewaehlt {
-                    Image(systemName: "checkmark").font(.body.weight(.semibold)).foregroundStyle(Farbe.blue)
-                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(o.bedienName)
+                .accessibilityAddTraits(an ? .isSelected : [])
             }
-            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .gruppenZeile()
-        .accessibilityLabel(bedienName ?? titel)
-        .accessibilityAddTraits(gewaehlt ? [.isSelected] : [])
+    }
+}
+
+/// Ueberschrift eines Abschnitts im Blatt, rechts optional ein blauer Verweis.
+private struct AbschnittTitel: View {
+    let titel: String
+    var verweis: String?
+    var verweisName: String?
+    var aktion: (() -> Void)?
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(titel).font(.system(size: 21, weight: .bold)).foregroundStyle(Farbe.ink).accessibilityAddTraits(.isHeader)
+            Spacer()
+            if let verweis, let aktion {
+                Button(verweis, action: aktion)
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(Farbe.blueInk)
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(verweisName ?? verweis)
+            }
+        }
+        .padding(.top, 10)
+    }
+}
+
+/// Grauer Satz unter einem Abschnitt.
+private struct BlattNotiz: View {
+    let text: String
+    var body: some View {
+        Text(text).font(.system(size: 14)).foregroundStyle(Farbe.ink2).fixedSize(horizontal: false, vertical: true)
     }
 }
 
@@ -140,61 +198,42 @@ private struct SperrenBlatt: View {
         let alleGewaehlt = !plaetze.isEmpty && gewaehlt.count == plaetze.count
         FormBlatt(
             titel: "Plätze sperren",
+            art: .blatt,
             geaendert: !gewaehlt.isEmpty || !grund.isEmpty,
             laeuft: laeuft,
             speichern: { absenden(verdraengen: false) },
-            speichernLabel: "Sperren",
+            speichernLabel: VerwaltungLogik.sperrenKnopf(plaetze.filter { gewaehlt.contains($0.id) }.map { VerwaltungLogik.platzChip($0.shortName) }),
             speichernGesperrt: gewaehlt.isEmpty,
             zu: { modell.blatt = nil }
         ) {
             if let fehler { BlattFehler(text: fehler) }
-            Section {
-                ForEach(plaetze) { p in
-                    HakenZeile(
-                        titel: p.name ?? VerwaltungLogik.platzChip(p.shortName),
-                        unter: p.subline,
-                        gewaehlt: gewaehlt.contains(p.id),
-                        bedienName: "Plätze \(VerwaltungLogik.platzChip(p.shortName))"
-                    ) {
-                        kollisionen = nil
-                        if gewaehlt.contains(p.id) { gewaehlt.removeAll { $0 == p.id } } else { gewaehlt.append(p.id) }
-                    }
-                }
-            } header: {
-                HStack {
-                    GruppenKopf(titel: "Plätze")
-                    Spacer()
-                    Button(alleGewaehlt ? "Keinen" : "Alle") {
-                        kollisionen = nil
-                        gewaehlt = alleGewaehlt ? [] : plaetze.map(\.id)
-                    }
-                    .font(.subheadline)
-                    .textCase(nil)
-                    .accessibilityLabel(alleGewaehlt ? "Keinen Platz wählen" : "Alle Plätze wählen")
-                }
+            AbschnittTitel(
+                titel: "Plätze", verweis: alleGewaehlt ? "Keinen" : "Alle",
+                verweisName: alleGewaehlt ? "Keinen Platz wählen" : "Alle Plätze wählen"
+            ) {
+                kollisionen = nil
+                gewaehlt = alleGewaehlt ? [] : plaetze.map(\.id)
             }
-            Section {
-                DatePicker("Tag", selection: VerwaltungZeitwahl.tag(geaendert($tag)), displayedComponents: .date)
-                    .environment(\.locale, Locale(identifier: "de_DE"))
-                    .gruppenZeile()
-                VonBis(von: geaendert($von), bis: geaendert($bis))
-            } header: {
-                GruppenKopf(titel: "Zeit")
+            KreisWahl(
+                optionen: plaetze.map { ($0.id, VerwaltungLogik.platzChip($0.shortName), "Plätze \(VerwaltungLogik.platzChip($0.shortName))") },
+                gewaehlt: { gewaehlt.contains($0) }
+            ) { id in
+                kollisionen = nil
+                if gewaehlt.contains(id) { gewaehlt.removeAll { $0 == id } } else { gewaehlt.append(id) }
             }
-            Section {
-                Picker("Kategorie", selection: geaendert($art)) {
-                    ForEach(stand.blockungsarten, id: \.code) { a in Text(a.name ?? a.code).tag(a.code) }
-                }
-                .pickerStyle(.menu)
-                .tint(Farbe.ink2)
-                .gruppenZeile()
-                FormFeld(label: "Grund", text: $grund, platzhalter: "Freiwillig")
-            } header: {
-                GruppenKopf(titel: "Art")
-            } footer: {
-                Text("Regen, Turnier, Platzpflege. Bestehende Buchungen werden erst nach Rückfrage verdrängt.")
-                    .foregroundStyle(Farbe.muted)
-            }
+            AbschnittTitel(titel: "Zeit")
+            ZeitFeld(
+                label: "Tag", wert: VerwaltungLogik.deutschZuIso(tag).flatMap(PlaetzeLogik.tagLang) ?? tag,
+                datum: VerwaltungZeitwahl.tag(geaendert($tag)), komponenten: .date
+            )
+            VonBis(von: geaendert($von), bis: geaendert($bis))
+            AbschnittTitel(titel: "Art")
+            WahlKapseln(
+                optionen: stand.blockungsarten.map { ($0.code, $0.name ?? $0.code) },
+                auswahl: geaendert($art)
+            )
+            RahmenFeld(label: "Grund", text: $grund, platzhalter: "Freiwillig", stil: .grau)
+            BlattNotiz(text: "Regen, Turnier, Platzpflege. Bestehende Buchungen werden erst nach Rückfrage verdrängt.")
         }
         .confirmationDialog(
             kollisionen.map { PlaetzeLogik.imWegText($0) } ?? "",
@@ -258,77 +297,61 @@ private struct SerieAnlegenBlatt: View {
         let kollisionen = (vorschau ?? []).filter { $0.conflictBookingId != nil }
         FormBlatt(
             titel: "Serie anlegen",
+            art: .blatt,
             geaendert: !form.title.isEmpty,
             laeuft: laeuft,
             speichern: { vorschau == nil ? pruefen() : anlegen(verdraengen: !kollisionen.isEmpty) },
             speichernLabel: vorschau == nil ? "Vorschau" : "Anlegen",
             speichernGesperrt: form.title.trimmingCharacters(in: .whitespaces).isEmpty,
+            fussHinweis: vorschau == nil ? "Erst die Vorschau zeigt, was im Weg liegt." : nil,
             zu: { modell.blatt = nil }
         ) {
             if let fehler { BlattFehler(text: fehler) }
-            Section {
-                FormFeld(label: "Titel", text: feld(\.title), platzhalter: "etwa Jugendtraining")
-                Picker("Art", selection: feld(\.bookingTypeCode)) {
-                    ForEach(stand.blockungsarten, id: \.code) { Text($0.name ?? $0.code).tag($0.code) }
-                }
-                .pickerStyle(.menu)
-                .tint(Farbe.ink2)
-                .gruppenZeile()
-                Picker("Platz", selection: feld(\.courtId)) {
-                    ForEach(stand.aktivePlaetze) { Text($0.name ?? VerwaltungLogik.platzChip($0.shortName)).tag($0.id) }
-                }
-                .pickerStyle(.menu)
-                .tint(Farbe.ink2)
-                .gruppenZeile()
+            RahmenFeld(label: "Titel", text: feld(\.title), platzhalter: "etwa Jugendtraining", stil: .grau)
+            AbschnittTitel(titel: "Art")
+            WahlKapseln(optionen: stand.blockungsarten.map { ($0.code, $0.name ?? $0.code) }, auswahl: feld(\.bookingTypeCode))
+            AbschnittTitel(titel: "Platz")
+            KreisWahl(
+                optionen: stand.aktivePlaetze.map { ($0.id, VerwaltungLogik.platzChip($0.shortName), $0.name ?? VerwaltungLogik.platzChip($0.shortName)) },
+                gewaehlt: { $0 == form.courtId }
+            ) { setze(\.courtId, $0) }
+            AbschnittTitel(titel: "Wann")
+            KreisWahl(
+                optionen: VerwaltungLogik.wochentagWahl.map { ($0.wert, $0.label, Zeit.wochentageLang[$0.wert % 7]) },
+                gewaehlt: { $0 == form.weekday }
+            ) { setze(\.weekday, $0) }
+            VonBis(von: feld(\.startTime), bis: feld(\.endTime))
+            AbschnittTitel(titel: "Zeitraum")
+            HStack(spacing: 10) {
+                ZeitFeld(label: "Ab", wert: form.validFrom, datum: VerwaltungZeitwahl.tag(feld(\.validFrom)), komponenten: .date)
+                ZeitFeld(label: "Bis", wert: form.validTo, datum: VerwaltungZeitwahl.tag(feld(\.validTo)), komponenten: .date)
             }
-            Section {
-                Picker("Wochentag", selection: feld(\.weekday)) {
-                    ForEach(VerwaltungLogik.wochentagWahl, id: \.wert) { w in
-                        Text(Zeit.wochentageLang[w.wert % 7]).tag(w.wert)
-                    }
-                }
-                .pickerStyle(.menu)
-                .tint(Farbe.ink2)
-                .gruppenZeile()
-                VonBis(von: feld(\.startTime), bis: feld(\.endTime))
-            } header: {
-                GruppenKopf(titel: "Wann")
-            }
-            Section {
-                DatePicker("Ab", selection: VerwaltungZeitwahl.tag(feld(\.validFrom)), displayedComponents: .date)
-                    .gruppenZeile()
-                DatePicker("Bis", selection: VerwaltungZeitwahl.tag(feld(\.validTo)), displayedComponents: .date)
-                    .gruppenZeile()
-            } header: {
-                GruppenKopf(titel: "Zeitraum")
-            } footer: {
-                if vorschau == nil {
-                    Text("Mit ✓ kommt erst die Vorschau: wie viele Termine es werden und was im Weg liegt.")
-                        .foregroundStyle(Farbe.muted)
-                }
-            }
-            .environment(\.locale, Locale(identifier: "de_DE"))
             if let vorschau {
-                Section {
-                    Label(
-                        VerwaltungLogik.vorschauText(termine: vorschau.count, kollisionen: kollisionen.count),
-                        systemImage: kollisionen.isEmpty ? "checkmark.circle.fill" : "exclamationmark.triangle.fill"
-                    )
-                    .foregroundStyle(kollisionen.isEmpty ? Farbe.greenInk : Farbe.redInk)
-                    .gruppenZeile()
-                    ForEach(kollisionen, id: \.startsAt) { k in
-                        Text(VerwaltungLogik.kollisionsZeile(startsAt: k.startsAt, mitglied: k.conflictMemberName, art: k.conflictKind))
-                            .font(.subheadline)
-                            .monospacedDigit()
-                            .foregroundStyle(Farbe.ink)
-                            .gruppenZeile()
-                    }
-                } header: {
-                    GruppenKopf(titel: "Vorschau")
-                } footer: {
-                    Text("✓ \(VerwaltungLogik.anlegenText(termine: vorschau.count, kollisionen: kollisionen.count)).")
-                        .foregroundStyle(Farbe.muted)
+                AbschnittTitel(titel: "Vorschau")
+                Label(
+                    VerwaltungLogik.vorschauText(termine: vorschau.count, kollisionen: kollisionen.count),
+                    systemImage: kollisionen.isEmpty ? "checkmark.circle.fill" : "exclamationmark.triangle.fill"
+                )
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(kollisionen.isEmpty ? Farbe.greenInk : Farbe.redInk)
+                ForEach(kollisionen, id: \.startsAt) { k in
+                    Text(VerwaltungLogik.kollisionsZeile(startsAt: k.startsAt, mitglied: k.conflictMemberName, art: k.conflictKind))
+                        .font(.subheadline)
+                        .monospacedDigit()
+                        .foregroundStyle(Farbe.ink)
                 }
+            } else {
+                // Wie im Entwurf: in einem Satz, was angelegt wird.
+                HStack(alignment: .top, spacing: 10) {
+                    Image(systemName: "calendar").foregroundStyle(Farbe.blueInk).accessibilityHidden(true)
+                    Text(VerwaltungLogik.serienSatz(form, plaetze: stand.aktivePlaetze))
+                        .font(.system(size: 15))
+                        .foregroundStyle(Farbe.ink)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(14)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Farbe.blueSoft, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             }
         }
         .onAppear {
@@ -419,6 +442,7 @@ private struct SerieBlatt: View {
         let geaendert = [von, bis, titel, ende] != anfang
         FormBlatt(
             titel: "Serie",
+            art: .blatt,
             geaendert: geaendert,
             laeuft: laeuft,
             speichern: { speichern(verdraengen: false) },
@@ -426,37 +450,36 @@ private struct SerieBlatt: View {
             speichernGesperrt: !geaendert || titel.trimmingCharacters(in: .whitespaces).isEmpty,
             zu: { modell.blatt = nil }
         ) {
-            Section {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(serie.title ?? "Serie").font(.title2.weight(.bold)).foregroundStyle(Farbe.ink)
-                    Text([serie.courtName, tag, serie.typeName].compactMap { $0 }.joined(separator: " · "))
-                        .font(.subheadline)
-                        .foregroundStyle(Farbe.muted)
-                }
-                .listRowBackground(Color.clear)
-                .accessibilityElement(children: .combine)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(serie.title ?? "Serie").font(.system(size: 30, weight: .heavy)).foregroundStyle(Farbe.ink)
+                Text([serie.courtName, tag, serie.typeName].compactMap { $0 }.joined(separator: " · "))
+                    .font(.system(size: 16))
+                    .foregroundStyle(Farbe.ink2)
             }
+            .accessibilityElement(children: .combine)
             if let fehler { BlattFehler(text: fehler) }
-            Section {
-                FormFeld(label: "Titel", text: $titel)
-                VonBis(von: zuruecksetzend($von), bis: zuruecksetzend($bis))
-                DatePicker("Läuft bis", selection: VerwaltungZeitwahl.tag(zuruecksetzend($ende)), displayedComponents: .date)
-                    .environment(\.locale, Locale(identifier: "de_DE"))
-                    .gruppenZeile()
-            } footer: {
-                Text("Vergangene Termine bleiben stehen. Geändert wird ab heute: die künftigen werden abgesagt und in der neuen Lage neu angelegt.")
-                    .foregroundStyle(Farbe.muted)
-            }
-            Section {
-                LabeledContent("Offene Termine", value: "\(serie.kuenftige ?? 0)").gruppenZeile()
-            }
-            Section {
-                Button(role: .destructive) { beendenFrage = true } label: {
-                    Text("Serie beenden").frame(maxWidth: .infinity)
+            RahmenFeld(label: "Titel", text: $titel, stil: .grau)
+            VonBis(von: zuruecksetzend($von), bis: zuruecksetzend($bis))
+            ZeitFeld(label: "Läuft bis", wert: ende, datum: VerwaltungZeitwahl.tag(zuruecksetzend($ende)), komponenten: .date)
+            BlattNotiz(text: "Vergangene Termine bleiben stehen. Geändert wird ab heute: die künftigen werden abgesagt und in der neuen Lage neu angelegt.")
+            Karte {
+                HStack {
+                    Text("Offene Termine").foregroundStyle(Farbe.ink)
+                    Spacer()
+                    Text("\(serie.kuenftige ?? 0)").foregroundStyle(Farbe.ink2)
                 }
-                .disabled(laeuft)
-                .gruppenZeile()
+                .padding(14)
             }
+            .accessibilityElement(children: .combine)
+            Button(role: .destructive) { beendenFrage = true } label: {
+                Text("Serie beenden")
+                    .font(.headline)
+                    .foregroundStyle(Farbe.redInk)
+                    .frame(maxWidth: .infinity, minHeight: 50)
+                    .background(Farbe.red.opacity(0.1), in: Capsule())
+            }
+            .buttonStyle(.plain)
+            .disabled(laeuft)
         }
         .confirmationDialog(
             "Serie beenden?",

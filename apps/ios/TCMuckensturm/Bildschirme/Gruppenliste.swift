@@ -9,19 +9,13 @@
 import SwiftUI
 
 /**
- * Der Grund hinter den Gruppen, aus den Vereinsfarben: hell ein kuehles Grau
- * (surf3 halb auf weiss), damit die weissen Gruppen sich abheben; dunkel der
- * dunkle Grund, auf dem die Gruppen (surf) heller stehen - wie bei Apple.
+ * Der Grund hinter den Gruppen. Seit dem Entwurf "hell und luftig" (Dezember
+ * 2026) weiss bzw. der dunkle Grund; die Gruppen heben sich als zart getoente
+ * Flaechen (chip) davon ab statt als weisse Karten auf Grau.
  */
 struct GruppenGrund: View {
-    @Environment(\.colorScheme) private var schema
-
     var body: some View {
-        ZStack {
-            Farbe.bg
-            if schema == .light { Farbe.surf3.opacity(0.5) }
-        }
-        .ignoresSafeArea()
+        Farbe.bg.ignoresSafeArea()
     }
 }
 
@@ -33,22 +27,54 @@ struct GruppenKopf: View {
     var verweis: String?
     var aktion: (() -> Void)?
 
+    // Wie im Entwurf "hell und luftig": 21 Punkt fett, normal geschrieben; rechts grau ein Zusatz oder blau ein Verweis.
     var body: some View {
         HStack(alignment: .firstTextBaseline) {
-            Text(titel).accessibilityAddTraits(.isHeader)
+            Text(titel)
+                .font(.system(size: 21, weight: .bold))
+                .tracking(-0.3)
+                .foregroundStyle(Farbe.ink)
+                .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 8)
             if let verweis, let aktion {
                 Button(verweis, action: aktion)
-                    .font(.footnote.weight(.semibold))
+                    .font(.subheadline.weight(.semibold))
                     .foregroundStyle(Farbe.blueInk)
-                    .textCase(nil)
                     .buttonStyle(.borderless)
             } else if let zusatz {
-                Text(zusatz).textCase(nil)
+                Text(zusatz).font(.system(size: 15)).foregroundStyle(Farbe.ink2)
             }
         }
-        .font(.footnote)
-        .foregroundStyle(Farbe.muted)
+        .textCase(nil)
+        .padding(.bottom, 4)
+    }
+}
+
+/// Datumskachel aus dem Entwurf: oben klein Monat oder Wochentag ("DEZ", "DO"), darunter gross der Tag.
+struct DatumKachel: View {
+    let oben: String
+    let tag: String
+    var groesse: CGFloat = 50
+    var grund: Color = Farbe.blueSoft
+    var leise = false
+
+    var body: some View {
+        let gross = groesse >= 64
+        VStack(spacing: 0) {
+            Text(oben).font((gross ? Font.footnote : .caption2).weight(.bold)).foregroundStyle(leise ? Farbe.muted : Farbe.blueInk)
+            Text(tag).font((gross ? Font.largeTitle : .title3).weight(.heavy)).monospacedDigit().foregroundStyle(leise ? Farbe.muted : Farbe.ink)
+        }
+        .frame(width: groesse, height: groesse + 2)
+        .background(grund, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .accessibilityHidden(true)
+    }
+}
+
+extension DatumKachel {
+    /// Wochentag und Tag ("DO", "19") in Berliner Zeit.
+    static func wochentag(_ iso: String) -> (oben: String, tag: String) {
+        guard let d = Zeit.datum(iso) else { return ("", "") }
+        return (Zeit.kurzerWochentag(d).uppercased(), HomeLogik.datumKachel(startsAt: iso).tag)
     }
 }
 
@@ -78,14 +104,16 @@ struct IconKachel: View {
 }
 
 extension View {
-    /// Zeilengrund der Gruppen: surf (weiss bzw. dunkelblau), Trennlinien in line2.
+    /// Zeilengrund wie im Entwurf: offen auf dem weissen Grund, dazwischen feine Linien.
     func gruppenZeile() -> some View {
-        listRowBackground(Farbe.surf).listRowSeparatorTint(Farbe.line2)
+        listRowBackground(Farbe.bg).listRowSeparatorTint(Farbe.line)
     }
 
     /// Die gemeinsame Gestalt der Listen: eingerueckt gruppiert auf dem Vereinsgrund.
     func gruppenListe() -> some View {
         listStyle(.insetGrouped)
+            // Wie im Entwurf beginnt der Inhalt 16 Punkt vom Rand; die Gruppen haben keine eigene Flaeche mehr.
+            .contentMargins(.horizontal, 0, for: .scrollContent)
             .listSectionSpacing(24)
             .scrollContentBackground(.hidden)
             .background(GruppenGrund())
@@ -107,18 +135,29 @@ struct FehlerZeile: View {
     let text: String
     let erneut: Erneut
 
+    // Wie im Entwurf: rot getoente Flaeche, rotes "!", rechts blau "Noch einmal".
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Label(text, systemImage: "exclamationmark.triangle")
+        HStack(spacing: 12) {
+            Text("!")
+                .font(.system(size: 16, weight: .heavy))
+                .foregroundStyle(Farbe.onBrand)
+                .frame(width: 28, height: 28)
+                .background(Farbe.red, in: Circle())
+                .accessibilityHidden(true)
+            Text(text)
                 .font(.subheadline)
-                .foregroundStyle(Farbe.redInk)
-            Button(erneut.laeuft ? "Wird geladen…" : "Erneut versuchen", action: erneut.aktion)
+                .foregroundStyle(Farbe.ink)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .fixedSize(horizontal: false, vertical: true)
+            Button(erneut.laeuft ? "Lädt …" : "Noch einmal", action: erneut.aktion)
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(Farbe.blueInk)
                 .disabled(erneut.laeuft)
                 .buttonStyle(.borderless)
         }
-        .padding(.vertical, 4)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 14)
+        .background(Farbe.red.opacity(0.1), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
     }
 }
 

@@ -19,7 +19,7 @@
 
 import SwiftUI
 
-enum KontoBlatt: String, Identifiable {
+enum KontoBlatt: String, Identifiable, Hashable, Sendable {
     case daten, notfall, tennis, einwilligungen, bank, passwort, loeschen
     var id: String { rawValue }
 }
@@ -62,77 +62,93 @@ struct KontoBildschirm: View {
         @Bindable var z = zustand
         NavigationStack(path: $z.pfad) {
             ScrollViewReader { leser in
-                List {
-                    if laedt && inhalt == nil {
-                        Section {
-                            ProgressView().tint(Farbe.muted).frame(maxWidth: .infinity).padding(.vertical, 24)
-                        }
-                        .listRowBackground(Color.clear)
-                    } else if let d = inhalt {
-                        let erneut = Erneut(laeuft: aktualisiert) { Task { await laden(.nachladen) } }
-                        Profilkopf(profil: d.profil, erneut: erneut) { zustand.pfad.append(.profil) }
-                        AbrechnungKurz(forderungen: d.forderungen, getraenke: d.getraenke, erneut: erneut) {
-                            zustand.pfad.append(.abrechnung)
-                        }
-                        ArbeitsdienstAbschnitt(dienst: d.dienst, erneut: erneut)
-                        rechtliches
-                        // Abgesetzt, damit niemand sie beim Abmelden streift (U44).
-                        Section {
-                            Button(role: .destructive) { blatt = .loeschen } label: {
-                                Text(Kontoloeschung.titel).foregroundStyle(Farbe.redInk)
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 22) {
+                        // Die Glocke steht wie auf allen Tabs oben rechts.
+                        HStack { Spacer(); Glocke() }
+                            .padding(.bottom, -14)
+                        if laedt && inhalt == nil {
+                            ProgressView().tint(Farbe.muted).frame(maxWidth: .infinity).padding(.vertical, 40)
+                        } else if let d = inhalt {
+                            let erneut = Erneut(laeuft: aktualisiert) { Task { await laden(.nachladen) } }
+                            Profilkopf(profil: d.profil, erneut: erneut) { zustand.pfad.append(.blatt(.daten)) }
+                            AbrechnungKurz(forderungen: d.forderungen, getraenke: d.getraenke, erneut: erneut) {
+                                zustand.pfad.append(.abrechnung)
                             }
-                            .gruppenZeile()
+                            persoenlich(d)
+                            rechtliches
+                            Button { abmeldenFragen = true } label: {
+                                Karte { SymbolZeile(symbol: "rectangle.portrait.and.arrow.right", titel: "Abmelden", farbe: Farbe.redInk, ende: .keins) }
+                            }
+                            .buttonStyle(.plain)
+                            // Abgesetzt, damit niemand sie beim Abmelden streift (U44).
+                            Button(Kontoloeschung.titel) { blatt = .loeschen }
+                                .font(.subheadline)
+                                .foregroundStyle(Farbe.redInk)
+                                .buttonStyle(.plain)
+                                .frame(maxWidth: .infinity)
+                                .padding(.top, 4)
+                                .id("kuendigen")
                         }
                     }
+                    .padding(.horizontal, Entwurf.rand)
+                    .padding(.top, 8)
+                    .padding(.bottom, 28)
                 }
-                .gruppenListe()
                 .refreshable { await laden(.nachladen) }
                 .onChange(of: rollenZu) { _, ziel in
                     if let ziel { leser.scrollTo(ziel, anchor: UnitPoint(x: 0.5, y: 0.12)) }
                 }
             }
+            .tint(Farbe.blue)
             .navigationTitle("Konto")
-            .navigationBarTitleDisplayMode(.large)
+            .entwurfSeite()
             .navigationDestination(for: KontoZiel.self) { ziel in
                 switch ziel {
                 case .mannschaft: MannschaftBildschirm()
-                case .profil: profilSeite
+                case .profil, .einstellungen: einstellungenSeite
                 case .abrechnung: abrechnungSeite
+                case let .blatt(art):
+                    KontoBlattInhalt(art: art, inhalt: inhalt, zu: { zurueck() }) { text in
+                        zurueck()
+                        meldung = text
+                        Task { await laden(.still) }
+                    } geaendert: {
+                        Task { await laden(.still) }
+                    } erneut: {
+                        Task { await laden(.nachladen) }
+                    }
                 }
             }
         }
         .task {
             await laden(.erstes)
             #if DEBUG
-            // Fuer Bildschirmfotos per simctl (README): `-TCMKontoBlatt daten` oeffnet ein Blatt.
+            // Fuer Bildschirmfotos per simctl (README): `-TCMKontoBlatt daten` oeffnet eine Formularseite.
             let argumente = ProcessInfo.processInfo.arguments
-            if let i = argumente.firstIndex(of: "-TCMKontoBlatt"), i + 1 < argumente.count {
-                blatt = KontoBlatt(rawValue: argumente[i + 1])
+            if let i = argumente.firstIndex(of: "-TCMKontoBlatt"), i + 1 < argumente.count, let art = KontoBlatt(rawValue: argumente[i + 1]) {
+                if art == .loeschen { blatt = art } else { zustand.pfad.append(.blatt(art)) }
             }
-            // `-TCMKontoRollen einstellungen` oeffnet die Einstellungen (hinter der Profilkarte).
+            // `-TCMKontoRollen einstellungen` oeffnet die Einstellungen.
             if let i = argumente.firstIndex(of: "-TCMKontoRollen"), i + 1 < argumente.count {
                 switch argumente[i + 1] {
-                case "einstellungen": zustand.pfad.append(.profil)
+                case "einstellungen": zustand.pfad.append(.einstellungen)
                 case "abrechnung": zustand.pfad.append(.abrechnung)
                 default: rollenZu = argumente[i + 1]
                 }
             }
             #endif
         }
-        // Ueber jeder Unterseite: gespeichert wird meist aus dem Profil heraus.
+        // Ueber jeder Unterseite: gespeichert wird meist aus einer Formularseite heraus.
         .bestaetigung($meldung)
         // Zurueck auf den Tab, etwa nach einem Getraenk: die Forderungen stimmen sonst nicht mehr (B19).
         .onAppear { if inhalt != nil { Task { await laden(.still) } } }
+        // Die Kuendigung bleibt ein Blatt (Entwurf).
         .sheet(item: $blatt) { art in
             KontoBlattInhalt(art: art, inhalt: inhalt, zu: { blatt = nil }) { text in
                 blatt = nil
                 meldung = text
-                Task { await laden(.still) }
-            } geaendert: {
-                Task { await laden(.still) }
-            } erneut: {
-                Task { await laden(.nachladen) }
-            }
+            } geaendert: {} erneut: {}
             .environment(sitzung)
         }
         // Ein Fehltipp am Ende der Liste meldete sofort ab (U28).
@@ -143,119 +159,128 @@ struct KontoBildschirm: View {
         }
     }
 
-    // MARK: - Profil (Persoenlich und Einstellungen)
+    private func zurueck() {
+        if !zustand.pfad.isEmpty { zustand.pfad.removeLast() }
+    }
 
-    /// Hinter der Profilkarte, wie die Apple-ID-Seite in den Einstellungen.
-    @ViewBuilder private var profilSeite: some View {
-        List {
-            if let d = inhalt {
-                persoenlich(d)
-                einstellungen(d)
+    // MARK: - Einstellungen
+
+    @ViewBuilder private var einstellungenSeite: some View {
+        VStack(spacing: 0) {
+            ZurueckKopf(titel: "Einstellungen")
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    Karte(innen: 16) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Erscheinungsbild").font(.body.weight(.bold)).foregroundStyle(Farbe.ink)
+                            Text("Hell, dunkel oder wie dein iPhone.").font(.subheadline).foregroundStyle(Farbe.ink2)
+                        }
+                        .padding(.bottom, 14)
+                        HStack(spacing: 10) {
+                            ForEach(Erscheinungsbild.allCases) { e in
+                                ErscheinungsVorschau(art: e, an: erscheinungsbild == e) { erscheinungsbild = e }
+                            }
+                        }
+                    }
+                    Karte(innen: 16) {
+                        PushSchalter(beschreibung: "Buchungen, Einladungen und Erinnerungen.", inListe: true)
+                            .padding(.vertical, 6)
+                    }
+                    Karte {
+                        if let d = inhalt, KontoLogik.zeigeEinwilligungen(d.merkmale.wert) {
+                            Button { zustand.pfad.append(.blatt(.einwilligungen)) } label: {
+                                SymbolZeile(symbol: "checkmark", titel: "Einwilligungen")
+                            }
+                            .buttonStyle(.plain)
+                            Trenner(einzug: 52)
+                        }
+                        Button { zustand.pfad.append(.blatt(.passwort)) } label: {
+                            SymbolZeile(symbol: "lock", titel: "Passwort ändern")
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, Entwurf.rand)
+                .padding(.top, 10)
+                .padding(.bottom, 28)
             }
         }
-        .gruppenListe()
-        .navigationTitle("Profil")
-        .navigationBarTitleDisplayMode(.inline)
+        .navigationTitle("Einstellungen")
+        .entwurfSeite()
+        .navigationBarBackButtonHidden(true)
     }
 
     // MARK: - Abrechnung im Einzelnen
 
     @ViewBuilder private var abrechnungSeite: some View {
-        List {
-            if let d = inhalt {
-                let erneut = Erneut(laeuft: aktualisiert) { Task { await laden(.nachladen) } }
-                Abrechnung(forderungen: d.forderungen, getraenke: d.getraenke, erneut: erneut)
+        VStack(spacing: 0) {
+            ZurueckKopf()
+            ScrollView {
+                if let d = inhalt {
+                    let erneut = Erneut(laeuft: aktualisiert) { Task { await laden(.nachladen) } }
+                    Abrechnung(forderungen: d.forderungen, getraenke: d.getraenke, erneut: erneut)
+                        .padding(.horizontal, Entwurf.rand)
+                        .padding(.top, 4)
+                        .padding(.bottom, 28)
+                }
             }
+            .refreshable { await laden(.nachladen) }
         }
-        .gruppenListe()
-        .refreshable { await laden(.nachladen) }
         .navigationTitle("Abrechnung")
-        .navigationBarTitleDisplayMode(.inline)
+        .entwurfSeite()
+        .navigationBarBackButtonHidden(true)
     }
 
     // MARK: - Persoenlich
 
     @ViewBuilder private func persoenlich(_ d: KontoInhalt) -> some View {
-        Section {
-            Zeile(titel: "Meine Daten", symbol: "person.fill") { blatt = .daten }
-            Zeile(titel: "Notfallkontakt", symbol: "cross.case.fill") { blatt = .notfall }
-            Zeile(
-                titel: TennisLogik.titel,
-                symbol: "tennis.racket",
-                wert: d.tennis.fehler == nil ? TennisLogik.uebersicht(d.tennis.wert ?? nil) : nil
-            ) { blatt = .tennis }
-            if MannschaftLogik.zeigeEintrag(
-                profilTeam: d.profil.wert??.teamName,
-                mannschaft: d.mannschaft.wert ?? nil,
-                einladungen: d.einladungen.wert?.count ?? 0
-            ) {
+        let p = d.profil.wert ?? nil
+        VStack(alignment: .leading, spacing: 10) {
+            KleinKopf(titel: "Persönlich")
+            Karte {
+                Zeile(titel: "Meine Daten", symbol: "person") { zustand.pfad.append(.blatt(.daten)) }
+                Trenner(einzug: 52)
+                Zeile(titel: "Notfallkontakt", symbol: "phone", wert: p?.emergencyContactName) { zustand.pfad.append(.blatt(.notfall)) }
+                Trenner(einzug: 52)
                 Zeile(
-                    titel: MannschaftLogik.titel,
-                    symbol: "person.3.fill",
-                    wert: MannschaftLogik.uebersicht(
-                        mannschaft: d.mannschaft.wert ?? nil,
-                        profilTeam: d.profil.wert??.teamName,
-                        einladungen: d.einladungen.wert?.count ?? 0
-                    )
-                ) { zustand.pfad.append(.mannschaft) }
-            }
-            Zeile(titel: "Bankverbindung & Mandat", symbol: "creditcard.fill") { blatt = .bank }
-        } header: {
-            GruppenKopf(titel: "Persönlich")
-        }
-    }
-
-    // MARK: - Einstellungen
-
-    private func einstellungen(_ d: KontoInhalt) -> some View {
-        Section {
-            PushSchalter(symbol: "bell.fill", inListe: true).gruppenZeile()
-            if KontoLogik.zeigeEinwilligungen(d.merkmale.wert) {
-                Zeile(titel: "Einwilligungen", symbol: "hand.raised.fill") { blatt = .einwilligungen }
-            }
-            Zeile(titel: "Passwort ändern", symbol: "key.fill") { blatt = .passwort }
-            Picker(selection: $erscheinungsbild) {
-                ForEach(Erscheinungsbild.allCases, id: \.self) { Text($0.label).tag($0) }
-            } label: {
-                HStack(spacing: 14) {
-                    IconKachel(symbol: "circle.lefthalf.filled")
-                    Text("Erscheinungsbild").foregroundStyle(Farbe.ink)
+                    titel: TennisLogik.titel,
+                    symbol: "tennis.racket",
+                    wert: d.tennis.fehler == nil ? TennisLogik.uebersicht(d.tennis.wert ?? nil) : nil
+                ) { zustand.pfad.append(.blatt(.tennis)) }
+                if MannschaftLogik.zeigeEintrag(
+                    profilTeam: p?.teamName,
+                    mannschaft: d.mannschaft.wert ?? nil,
+                    einladungen: d.einladungen.wert?.count ?? 0
+                ) {
+                    Trenner(einzug: 52)
+                    Zeile(
+                        titel: MannschaftLogik.titel,
+                        symbol: "person.3",
+                        wert: MannschaftLogik.uebersicht(
+                            mannschaft: d.mannschaft.wert ?? nil,
+                            profilTeam: p?.teamName,
+                            einladungen: d.einladungen.wert?.count ?? 0
+                        )
+                    ) { zustand.pfad.append(.mannschaft) }
                 }
+                Trenner(einzug: 52)
+                Zeile(titel: "Bankverbindung & Mandat", symbol: "building.columns") { zustand.pfad.append(.blatt(.bank)) }
+                Trenner(einzug: 52)
+                Zeile(titel: "Einstellungen", symbol: "gearshape") { zustand.pfad.append(.einstellungen) }
             }
-            .pickerStyle(.menu)
-            .gruppenZeile()
-        } header: {
-            GruppenKopf(titel: "Einstellungen")
         }
     }
 
-    // MARK: - Rechtliches und Abmelden
+    // MARK: - Rechtliches
 
     /// Datenschutz und Impressum liegen im Web; ohne Basisadresse (lokal) fehlen die Zeilen.
     @ViewBuilder private var rechtliches: some View {
-        let datenschutz = sitzung.umgebung.webLink("/datenschutz")
-        let impressum = sitzung.umgebung.webLink("/impressum")
-        if let datenschutz, let impressum {
-            Section {
-                Link(destination: datenschutz) { linkZeile("Datenschutz", symbol: "lock.fill") }.gruppenZeile()
-                Link(destination: impressum) { linkZeile("Impressum", symbol: "info.circle.fill") }.gruppenZeile()
+        if let datenschutz = sitzung.umgebung.webLink("/datenschutz"), let impressum = sitzung.umgebung.webLink("/impressum") {
+            Karte {
+                Link(destination: datenschutz) { SymbolZeile(symbol: "shield", titel: "Datenschutz", ende: .extern) }
+                Trenner(einzug: 52)
+                Link(destination: impressum) { SymbolZeile(symbol: "info.circle", titel: "Impressum", ende: .extern) }
             }
-        }
-        Section {
-            Button("Abmelden") { abmeldenFragen = true }
-                .foregroundStyle(Farbe.redInk)
-                .gruppenZeile()
-        }
-    }
-
-    private func linkZeile(_ titel: String, symbol: String) -> some View {
-        HStack(spacing: 14) {
-            IconKachel(symbol: symbol, farbe: Farbe.muted)
-            Text(titel).foregroundStyle(Farbe.ink).frame(maxWidth: .infinity, alignment: .leading)
-            Image(systemName: "arrow.up.forward")
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(Farbe.line2)
-                .accessibilityHidden(true)
         }
     }
 
@@ -302,7 +327,7 @@ struct KontoBildschirm: View {
 
 // MARK: - Zeile
 
-/// Eine Einstellungszeile wie in iOS: Kachel, Titel, grauer Stand rechts, Pfeil.
+/// Eine Zeile der Karte "Persoenlich": Symbol, Titel, grau der Stand, Pfeil.
 private struct Zeile: View {
     let titel: String
     let symbol: String
@@ -311,19 +336,9 @@ private struct Zeile: View {
 
     var body: some View {
         Button(action: aktion) {
-            HStack(spacing: 14) {
-                IconKachel(symbol: symbol)
-                Text(titel).foregroundStyle(Farbe.ink).lineLimit(1).layoutPriority(1)
-                Spacer(minLength: 8)
-                if let wert, !wert.isEmpty {
-                    Text(wert).foregroundStyle(Farbe.muted).lineLimit(1)
-                }
-                ZeilenPfeil()
-            }
-            .contentShape(Rectangle())
+            SymbolZeile(symbol: symbol, titel: titel, neben: (wert?.isEmpty ?? true) ? nil : wert)
         }
         .buttonStyle(.plain)
-        .gruppenZeile()
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
     }
@@ -331,7 +346,7 @@ private struct Zeile: View {
 
 // MARK: - Profilkopf
 
-/// Wer man ist, wie die Apple-ID-Zeile oben in den Einstellungen; ein Tippen oeffnet Persoenliches und Einstellungen.
+/// Wer man ist: der Name gross, darunter seit wann Mitglied, rechts der Avatar mit Stift (fuehrt zu Meine Daten).
 private struct Profilkopf: View {
     let profil: Abschnitt<MeinProfil?>
     let erneut: Erneut
@@ -341,43 +356,50 @@ private struct Profilkopf: View {
         let p = profil.wert ?? nil
         let vorname = p?.firstName ?? ""
         let nachname = p?.lastName ?? ""
-        Section {
+        VStack(alignment: .leading, spacing: 12) {
             Button(action: aktion) {
-                HStack(spacing: 14) {
-                    Text(KontoLogik.initialen(vorname: vorname, nachname: nachname))
-                        .font(.title2.weight(.semibold))
-                        .dynamicTypeSize(...DynamicTypeSize.xLarge)
-                        .foregroundStyle(.white)
-                        .frame(width: 60, height: 60)
-                        .background(
-                            LinearGradient(colors: [Farbe.blue.opacity(0.75), Farbe.blue], startPoint: .top, endPoint: .bottom),
-                            in: Circle()
-                        )
-                        .accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 3) {
+                HStack(alignment: .center, spacing: 16) {
+                    VStack(alignment: .leading, spacing: 6) {
                         Text("\(vorname) \(nachname)")
-                            .font(.title3.weight(.semibold))
+                            .font(.system(size: 34, weight: .heavy))
+                            .tracking(-0.8)
                             .foregroundStyle(Farbe.ink)
+                            .lineLimit(2)
+                            .minimumScaleFactor(0.6)
                         let marken = KontoLogik.marken(p)
                         if !marken.isEmpty {
                             Text(marken.joined(separator: " · "))
                                 .font(.subheadline)
-                                .foregroundStyle(Farbe.muted)
+                                .foregroundStyle(Farbe.ink2)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    ZeilenPfeil()
+                    Text(KontoLogik.initialen(vorname: vorname, nachname: nachname))
+                        .font(.system(size: 24, weight: .bold))
+                        .dynamicTypeSize(...DynamicTypeSize.xLarge)
+                        .foregroundStyle(Farbe.blueInk)
+                        .frame(width: 68, height: 68)
+                        .background(Farbe.blueSoft, in: Circle())
+                        .overlay(alignment: .bottomTrailing) {
+                            Image(systemName: "pencil")
+                                .font(.system(size: 12, weight: .bold))
+                                .foregroundStyle(Farbe.onBrand)
+                                .frame(width: 26, height: 26)
+                                .background(Farbe.blue, in: Circle())
+                                .overlay(Circle().strokeBorder(Farbe.bg, lineWidth: 3).padding(-1.5))
+                                .offset(x: 2, y: 2)
+                        }
+                        .accessibilityHidden(true)
                 }
-                .padding(.vertical, 6)
+                .padding(.horizontal, 4)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .gruppenZeile()
             .accessibilityElement(children: .combine)
-            .accessibilityHint("Öffnet Persönliches und Einstellungen")
+            .accessibilityHint("Öffnet Meine Daten")
             if let f = profil.fehler {
-                FehlerZeile(text: f, erneut: erneut).gruppenZeile()
+                FehlerZeile(text: f, erneut: erneut)
             }
         }
     }
@@ -385,7 +407,7 @@ private struct Profilkopf: View {
 
 // MARK: - Abrechnung
 
-/// Im Konto nur der Stand: was zusammen offen ist; ein Tippen zeigt die Posten (Abrechnung).
+/// Im Konto nur der Stand: blau, was zusammen offen ist, und "Abrechnung ansehen"; ohne Offenes eine helle Karte.
 private struct AbrechnungKurz: View {
     let forderungen: Abschnitt<[Forderung]>
     let getraenke: Abschnitt<[EigenesGetraenk]>
@@ -400,53 +422,108 @@ private struct AbrechnungKurz: View {
         let summe = KontoLogik.summe(offen: offen, getraenkeLaufend: laufend)
         let posten = offen.count + (laufend > 0 ? 1 : 0)
 
-        Section {
+        VStack(alignment: .leading, spacing: 12) {
             if let fehler {
-                FehlerZeile(text: fehler, erneut: erneut).gruppenZeile()
+                FehlerZeile(text: fehler, erneut: erneut)
             }
-            if let text = KontoLogik.zurueckText(zurueck) {
-                Label(text, systemImage: "exclamationmark.circle.fill")
-                    .font(.subheadline)
-                    .foregroundStyle(Farbe.redInk)
-                    .gruppenZeile()
-            }
-            // Nach einem Ladefehler waere "Nichts offen" falsch beruhigend.
-            if fehler == nil || posten > 0 {
+            if zurueck > 0 {
+                // Wie im Entwurf: rote Karte oben, fuehrt in die Abrechnung.
                 Button(action: aktion) {
-                    HStack(spacing: 14) {
-                        IconKachel(symbol: "eurosign", farbe: zurueck > 0 ? Farbe.red : Farbe.blue)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(posten == 0 ? "Nichts offen" : "Offen").foregroundStyle(Farbe.ink)
-                            if posten > 0 {
-                                Text(posten == 1 ? "1 Posten" : "\(posten) Posten")
-                                    .font(.subheadline)
-                                    .foregroundStyle(Farbe.muted)
-                            }
+                    HStack(alignment: .top, spacing: 12) {
+                        Text("!")
+                            .font(.system(size: 16, weight: .heavy))
+                            .foregroundStyle(Farbe.onBrand)
+                            .frame(width: 32, height: 32)
+                            .background(Farbe.red, in: Circle())
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(zurueck == 1 ? "Eine Lastschrift kam zurück" : "\(zurueck) Lastschriften kamen zurück")
+                                .font(.body.weight(.bold))
+                                .foregroundStyle(Farbe.redInk)
+                            Text("Die Beträge sind wieder offen. Bitte melde dich beim Verein.")
+                                .font(.subheadline)
+                                .foregroundStyle(Farbe.ink2)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        Text(Geld.formatCents(summe))
-                            .font(.headline)
-                            .monospacedDigit()
-                            .foregroundStyle(Farbe.ink)
-                        ZeilenPfeil()
                     }
-                    .contentShape(Rectangle())
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 14)
+                    .background(Farbe.red.opacity(0.1), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                 }
                 .buttonStyle(.plain)
-                .gruppenZeile()
-                .accessibilityElement(children: .combine)
-                .accessibilityHint("Zeigt die einzelnen Posten")
             }
-        } header: {
-            GruppenKopf(titel: "Abrechnung")
+            if posten > 0 {
+                VStack(alignment: .leading, spacing: 4) {
+                  VStack(alignment: .leading, spacing: 4) {
+                    Text(posten == 1 ? "Offen · 1 Posten" : "Offen · \(posten) Posten")
+                        .font(.subheadline.weight(.semibold))
+                        .opacity(0.9)
+                    Text(Geld.formatCents(summe))
+                        .font(.system(size: 40, weight: .heavy))
+                        .tracking(-1)
+                        .monospacedDigit()
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
+                    if let einzug = KontoLogik.naechsterEinzug(offen) {
+                        Text("Einzug am \(einzug) per Lastschrift").font(.subheadline).opacity(0.9)
+                    }
+                  }
+                  .accessibilityElement(children: .combine)
+                    Button(action: aktion) {
+                        Text("Abrechnung ansehen")
+                            .font(.subheadline.weight(.semibold))
+                            .padding(.horizontal, 18)
+                            .frame(minHeight: 40)
+                            .overlay(Capsule().strokeBorder(Farbe.onBrand.opacity(0.85), lineWidth: 1.5))
+                            .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.top, 14)
+                }
+                .foregroundStyle(Farbe.onBrand)
+                .padding(.horizontal, 20)
+                .padding(.top, 20)
+                .padding(.bottom, 18)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background {
+                    let form = RoundedRectangle(cornerRadius: 24, style: .continuous)
+                    if zurueck > 0 { form.fill(Farbe.red) } else { form.fill(Entwurf.verlauf) }
+                }
+                .shadow(color: Farbe.blue.opacity(0.25), radius: 12, y: 10)
+            } else if fehler == nil {
+                // Nach einem Ladefehler waere "Nichts offen" falsch beruhigend.
+                Button(action: aktion) {
+                    HStack(spacing: 14) {
+                        Image(systemName: "checkmark")
+                            .font(.system(size: 20, weight: .bold))
+                            .foregroundStyle(Farbe.greenInk)
+                            .frame(width: 44, height: 44)
+                            .background(Farbe.green.opacity(0.14), in: Circle())
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Nichts offen").font(.system(size: 19, weight: .bold)).foregroundStyle(Farbe.ink)
+                            Text("Alles bezahlt.").font(.subheadline).foregroundStyle(Farbe.ink2)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        Pfeil()
+                    }
+                    .padding(20)
+                    .background(
+                        LinearGradient(colors: [Farbe.blueSoft, Farbe.surf], startPoint: .topLeading, endPoint: .bottomTrailing),
+                        in: RoundedRectangle(cornerRadius: 24, style: .continuous)
+                    )
+                    .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(Farbe.line, lineWidth: 1))
+                }
+                .buttonStyle(.plain)
+            }
         }
     }
 }
 
 /**
- * "Abrechnung" statt "Offene Forderungen" wie im Web: der laufende
- * Getraenkemonat steht hier als Normalfall ("läuft noch") und ist keine
- * Schuld (U76).
+ * Die Abrechnung wie im Entwurf: gross der Titel, eine Karte mit dem naechsten
+ * Einzug und den Stufen Angekuendigt, Einzug, Bezahlt, darunter die Posten mit
+ * Datumskachel. Der laufende Getraenkemonat steht als Normalfall da ("läuft
+ * noch") und ist keine Schuld (U76).
  */
 private struct Abrechnung: View {
     let forderungen: Abschnitt<[Forderung]>
@@ -456,73 +533,190 @@ private struct Abrechnung: View {
     var body: some View {
         let fehler = forderungen.fehler ?? getraenke.fehler
         let offen = KontoLogik.offen(forderungen.wert ?? [])
-        let zurueck = offen.filter { $0.status == "returned" }.count
-        // Die Getraenke des laufenden Monats sind noch keine Forderung - sie stehen trotzdem da.
+        let zurueck = offen.contains { $0.status == "returned" }
         let laufend = Startseite.sumOpenDrinks(getraenke.wert ?? [])
         let summe = KontoLogik.summe(offen: offen, getraenkeLaufend: laufend)
+        let posten = offen.count + (laufend > 0 ? 1 : 0)
 
-        Section {
+        VStack(alignment: .leading, spacing: 22) {
+            Text("Abrechnung")
+                .font(.system(size: 36, weight: .heavy))
+                .tracking(-0.8)
+                .foregroundStyle(Farbe.ink)
+                .padding(.horizontal, 4)
+                .accessibilityAddTraits(.isHeader)
             if let fehler {
-                FehlerZeile(text: fehler, erneut: erneut).gruppenZeile()
+                FehlerZeile(text: fehler, erneut: erneut)
             }
-            if let text = KontoLogik.zurueckText(zurueck) {
-                Label(text, systemImage: "exclamationmark.circle.fill")
-                    .font(.subheadline)
-                    .foregroundStyle(Farbe.redInk)
-                    .gruppenZeile()
-            }
-            // Nach einem Ladefehler waere "Nichts offen" falsch beruhigend.
-            if fehler == nil || !offen.isEmpty || laufend > 0 {
-                ForEach(offen, id: \.id) { f in
-                    zeile(
-                        titel: KontoLogik.forderungTitel(f),
-                        beschreibung: f.description,
-                        marke: KontoLogik.statusmarke(status: f.status ?? "", faellig: f.dueDate),
-                        betrag: f.amountCents ?? 0
-                    )
+            if fehler == nil && posten == 0 {
+                VStack(spacing: 14) {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 36, weight: .bold))
+                        .foregroundStyle(Farbe.greenInk)
+                        .frame(width: 84, height: 84)
+                        .background(Farbe.green.opacity(0.14), in: Circle())
+                    Text("Nichts offen.").font(.system(size: 22, weight: .bold)).foregroundStyle(Farbe.ink)
+                    Text("Sobald ein Beitrag oder Getränke anstehen, siehst du sie hier.")
+                        .font(.body)
+                        .foregroundStyle(Farbe.ink2)
+                        .multilineTextAlignment(.center)
+                        .frame(maxWidth: 260)
                 }
-                if laufend > 0 {
-                    zeile(
-                        titel: KontoLogik.getraenkeTitel(Date()),
-                        beschreibung: nil,
-                        marke: KontoLogik.statusmarke(status: "laufend", faellig: nil),
-                        betrag: laufend
-                    )
+                .frame(maxWidth: .infinity)
+                .padding(.top, 80)
+            } else if posten > 0 {
+                Einzugskarte(offen: offen, summe: summe, zurueck: zurueck)
+                if zurueck, let text = KontoLogik.zurueckText(offen.filter { $0.status == "returned" }.count) {
+                    Text(text).font(.subheadline).foregroundStyle(Farbe.ink2).padding(.horizontal, 4)
                 }
-                if offen.isEmpty && laufend == 0 {
-                    Text("Nichts offen.").foregroundStyle(Farbe.muted).gruppenZeile()
-                } else {
-                    HStack {
-                        Text("Zusammen").font(.headline).foregroundStyle(Farbe.ink)
-                        Spacer()
-                        Text(Geld.formatCents(summe)).font(.headline).monospacedDigit().foregroundStyle(Farbe.ink)
+                VStack(alignment: .leading, spacing: 0) {
+                    AbschnittKopf(titel: "Posten", zusatz: "\(posten)").padding(.bottom, 4)
+                    ForEach(Array(offen.enumerated()), id: \.element.id) { i, f in
+                        if i > 0 { Trenner(einzug: 4) }
+                        postenZeile(
+                            datum: f.dueDate,
+                            titel: KontoLogik.forderungTitel(f),
+                            marke: KontoLogik.statusmarke(status: f.status ?? "", faellig: f.dueDate),
+                            betrag: f.amountCents ?? 0
+                        )
                     }
-                    .gruppenZeile()
+                    if laufend > 0 {
+                        if !offen.isEmpty { Trenner(einzug: 4) }
+                        postenZeile(
+                            datum: Zeit.berlinDay(Date()),
+                            titel: KontoLogik.getraenkeTitel(Date()),
+                            marke: KontoLogik.statusmarke(status: "laufend", faellig: nil),
+                            betrag: laufend
+                        )
+                    }
+                    Rectangle().fill(Farbe.ink.opacity(0.12)).frame(height: 1).padding(.horizontal, 4).padding(.top, 4)
+                    HStack {
+                        Text("Zusammen")
+                        Spacer()
+                        Text(Geld.formatCents(summe)).monospacedDigit()
+                    }
+                    .font(.body.weight(.bold))
+                    .foregroundStyle(Farbe.ink)
+                    .padding(.horizontal, 4)
+                    .padding(.vertical, 14)
                     .accessibilityElement(children: .combine)
                 }
+                Text("Der Einzug läuft über dein SEPA-Mandat. Die Getränke des laufenden Monats kommen mit dem nächsten Einzug.")
+                    .font(.footnote)
+                    .foregroundStyle(Farbe.ink2)
+                    .padding(.horizontal, 4)
             }
-        } header: {
-            GruppenKopf(titel: "Abrechnung")
         }
     }
 
-    private func zeile(titel: String, beschreibung: String?, marke: Statusmarke, betrag: Int) -> some View {
-        HStack(alignment: .center, spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(titel).foregroundStyle(Farbe.ink).lineLimit(1)
+    private func postenZeile(datum: String?, titel: String, marke: Statusmarke, betrag: Int) -> some View {
+        let k = datum.map { HomeLogik.datumKachel(startsAt: $0.count == 10 ? "\($0)T12:00:00Z" : $0) }
+        return HStack(alignment: .center, spacing: 14) {
+            DatumKachel(oben: k?.monat ?? "", tag: k?.tag ?? "", grund: Farbe.blueSoft)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(titel).font(.body.weight(.semibold)).foregroundStyle(Farbe.ink).lineLimit(1)
                 HStack(spacing: 6) {
-                    StatusmarkeAnsicht(marke: marke).padding(.top, -5)
-                    if let b = beschreibung, !b.isEmpty {
-                        Text(b).font(.footnote).foregroundStyle(Farbe.muted).lineLimit(1)
-                    }
+                    Circle().fill(punktFarbe(marke)).frame(width: 8, height: 8)
+                    Text(marke.text).font(.subheadline).foregroundStyle(Farbe.ink2)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            Text(Geld.formatCents(betrag)).monospacedDigit().foregroundStyle(Farbe.ink)
+            Text(Geld.formatCents(betrag)).font(.body.weight(.semibold)).monospacedDigit().foregroundStyle(Farbe.ink)
         }
-        .padding(.vertical, 2)
-        .gruppenZeile()
+        .padding(.horizontal, 4)
+        .padding(.vertical, 14)
         .accessibilityElement(children: .combine)
+    }
+
+    private func punktFarbe(_ m: Statusmarke) -> Color {
+        switch m.ton {
+        case .rot: Farbe.red
+        case .gold: Farbe.blue
+        default: Farbe.line2
+        }
+    }
+}
+
+/// Karte "Nächster Einzug": Summe, Marke und die drei Stufen.
+private struct Einzugskarte: View {
+    let offen: [Forderung]
+    let summe: Int
+    let zurueck: Bool
+
+    var body: some View {
+        let einzug = KontoLogik.naechsterEinzug(offen)
+        let angekuendigt = offen.contains { $0.status == "notified" || $0.status == "returned" }
+        VStack(alignment: .leading, spacing: 10) {
+            Text(zurueck ? "Wieder offen" : "Nächster Einzug").font(.subheadline).foregroundStyle(Farbe.ink2)
+            Text(Geld.formatCents(summe))
+                .font(.system(size: 38, weight: .heavy))
+                .tracking(-1)
+                .monospacedDigit()
+                .foregroundStyle(Farbe.ink)
+            if zurueck {
+                Pille(text: "Zurückgebucht", ton: .rot)
+            } else if let einzug {
+                Pille(text: "Einzug am \(einzug)", ton: .blau)
+            }
+            HStack(alignment: .top) {
+                stufe("Angekündigt", fertig: angekuendigt, jetzt: !angekuendigt)
+                Spacer()
+                stufe("Einzug", unter: einzug, fertig: zurueck, jetzt: angekuendigt && !zurueck)
+                Spacer()
+                if zurueck {
+                    VStack(spacing: 6) {
+                        Text("!").font(.system(size: 15, weight: .heavy)).foregroundStyle(Farbe.onBrand)
+                            .frame(width: 28, height: 28).background(Farbe.red, in: Circle())
+                        Text("Zurück").font(.footnote.weight(.semibold)).foregroundStyle(Farbe.redInk)
+                    }
+                    .frame(width: 92)
+                } else {
+                    stufe("Bezahlt", fertig: false, jetzt: false)
+                }
+            }
+            .background(alignment: .top) {
+                GeometryReader { g in
+                    HStack(spacing: 0) {
+                        Rectangle().fill(Farbe.blue)
+                        Rectangle().fill(zurueck ? Farbe.red : Farbe.line2)
+                    }
+                    .frame(height: 2)
+                    .padding(.horizontal, 46)
+                    .offset(y: 13)
+                    .frame(width: g.size.width)
+                }
+            }
+            .padding(.top, 12)
+        }
+        .padding(.horizontal, 18)
+        .padding(.top, 18)
+        .padding(.bottom, 20)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Farbe.surf, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(Farbe.line, lineWidth: 1))
+        .shadow(color: Farbe.ink.opacity(0.06), radius: 1, y: 1)
+    }
+
+    private func stufe(_ titel: String, unter: String? = nil, fertig: Bool, jetzt: Bool) -> some View {
+        VStack(spacing: 6) {
+            ZStack {
+                if fertig {
+                    Circle().fill(Farbe.blue)
+                    Image(systemName: "checkmark").font(.system(size: 13, weight: .heavy)).foregroundStyle(Farbe.onBrand)
+                } else if jetzt {
+                    Circle().fill(Farbe.surf)
+                    Circle().strokeBorder(Farbe.blue, lineWidth: 3)
+                    Circle().fill(Farbe.blue).frame(width: 10, height: 10)
+                } else {
+                    Circle().fill(Farbe.surf)
+                    Circle().strokeBorder(Farbe.line2, lineWidth: 2)
+                }
+            }
+            .frame(width: 28, height: 28)
+            Text(titel).font(.footnote.weight(.semibold)).foregroundStyle(fertig || jetzt ? Farbe.ink : Farbe.ink2)
+            if let unter { Text(unter).font(.caption).foregroundStyle(Farbe.ink2) }
+        }
+        .frame(width: 92)
     }
 }
 
@@ -572,5 +766,50 @@ private struct ArbeitsdienstAbschnitt: View {
                 Text(KontoLogik.dienstText(d)).foregroundStyle(Farbe.muted)
             }
         }
+    }
+}
+
+/// Eine Vorschau fuer System, Hell oder Dunkel: gewaehlt mit blauem Rand.
+private struct ErscheinungsVorschau: View {
+    let art: Erscheinungsbild
+    let an: Bool
+    let aktion: () -> Void
+
+    var body: some View {
+        Button(action: aktion) {
+            VStack(spacing: 8) {
+                HStack(spacing: 0) {
+                    switch art {
+                    case .system: seite(dunkel: false); seite(dunkel: true)
+                    case .hell: seite(dunkel: false)
+                    case .dunkel: seite(dunkel: true)
+                    }
+                }
+                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Farbe.line, lineWidth: 1))
+                .padding(4)
+                .frame(height: 74)
+                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(an ? Farbe.blue : Farbe.line, lineWidth: an ? 2.5 : 1))
+                Text(art.label)
+                    .font(.subheadline.weight(an ? .bold : .medium))
+                    .foregroundStyle(an ? Farbe.blueInk : Farbe.ink)
+            }
+            .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Erscheinungsbild \(art.label)")
+        .accessibilityAddTraits(an ? .isSelected : [])
+    }
+
+    private func seite(dunkel: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            RoundedRectangle(cornerRadius: 3).fill(dunkel ? Color(white: 0.27) : Color(white: 0.85)).frame(width: 22, height: 5)
+            RoundedRectangle(cornerRadius: 4).fill(dunkel ? Color(red: 0.11, green: 0.23, blue: 0.32) : Color(red: 0.92, green: 0.95, blue: 0.98)).frame(height: 14)
+            RoundedRectangle(cornerRadius: 3).fill(dunkel ? Color(white: 0.2) : Color(white: 0.9)).frame(width: 30, height: 5)
+        }
+        .padding(.horizontal, 6)
+        .padding(.vertical, 7)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(dunkel ? Color(red: 0.06, green: 0.09, blue: 0.11) : Color.white)
     }
 }

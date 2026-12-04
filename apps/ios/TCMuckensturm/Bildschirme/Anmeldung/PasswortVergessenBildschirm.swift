@@ -25,7 +25,23 @@ struct PasswortVergessenBildschirm: View {
     }
 
     var body: some View {
-        AnmeldeSeite(titel: PasswortTexte.vergessenTitel, unterzeile: PasswortTexte.vergessenUnterzeile) {
+        if meldung != nil {
+            // Wie im Entwurf eine eigene Seite: der Link ist unterwegs.
+            MittelSeite(titel: PasswortTexte.postfachTitel, text: PasswortTexte.postfachText(adresse.wrappedValue), zurueck: zurueck) {
+                MittelBild.postfach
+            } unten: {
+                BreiterKnopf(text: "Zurück zur Anmeldung", aktion: zurueck)
+                LeiserVerweis(text: "Noch einmal") { meldung = nil }
+            }
+            .toolbar(.hidden, for: .navigationBar)
+            .sensoryFeedback(.success, trigger: meldung) { _, neu in neu != nil }
+        } else {
+            formular
+        }
+    }
+
+    private var formular: some View {
+        AnmeldeSeite(titel: PasswortTexte.vergessenTitel, unterzeile: PasswortTexte.vergessenUnterzeile, stil: .links, zurueck: zurueck) {
             Section {
                 AnmeldeFeld(
                     beschriftung: "E-Mail",
@@ -33,23 +49,17 @@ struct PasswortVergessenBildschirm: View {
                     inhaltsTyp: .emailAddress,
                     tastatur: .emailAddress,
                     absenden: .send,
-                    beimAbsenden: absenden
+                    beimAbsenden: absenden,
+                    etikett: true
                 )
-                // Die Meldung ist dieselbe, ob es die Adresse gibt oder nicht.
-                if let meldung {
-                    AnmeldeHinweis(text: "\(meldung) \(PasswortTexte.spam)", ok: true)
-                }
                 if let fehler {
                     AnmeldeHinweis(text: fehler)
                 }
             }
-            KnopfZeile {
-                BreiterKnopf(text: "Link anfordern", laeuft: laeuft, aktion: absenden)
-                LeiserVerweis(text: "Zurück zur Anmeldung", aktion: zurueck)
-            }
         }
+        // Wie im Entwurf: der Knopf fest unten; zurueck fuehrt der runde Knopf oben.
+        .fussLeiste { BreiterKnopf(text: "Link anfordern", laeuft: laeuft, aktion: absenden) }
         .toolbar(.hidden, for: .navigationBar)
-        .sensoryFeedback(.success, trigger: meldung) { _, neu in neu != nil }
     }
 
     private func absenden() {

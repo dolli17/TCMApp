@@ -127,7 +127,7 @@ struct Fehlerzustand: View {
                 .foregroundStyle(Farbe.ink)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
-            Knopf(laeuft ? "Wird geladen…" : "Erneut versuchen", stufe: .leise, gesperrt: laeuft, aktion: onErneut)
+            Knopf(laeuft ? "Lädt …" : "Noch einmal", stufe: .leise, gesperrt: laeuft, aktion: onErneut)
                 .padding(.top, 6)
         }
         .frame(maxWidth: .infinity)
@@ -148,7 +148,7 @@ struct Fehlerzeile: View {
             Text(text).font(Schrift.text(.normal, Tokens.Schrift.normal)).foregroundStyle(Farbe.redInk)
                 .fixedSize(horizontal: false, vertical: true)
             if let onErneut {
-                Knopf(laeuft ? "Wird geladen…" : "Erneut versuchen", stufe: .gefahrLeise, groesse: .klein, gesperrt: laeuft, aktion: onErneut)
+                Knopf(laeuft ? "Lädt …" : "Noch einmal", stufe: .gefahrLeise, groesse: .klein, gesperrt: laeuft, aktion: onErneut)
             }
         }
         .padding(16)

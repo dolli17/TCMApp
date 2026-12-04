@@ -37,7 +37,7 @@ final class VereinBildschirmTests: BildschirmTestfall {
     func testGetraenkeFehler() async {
         let a = Attrappe()
         a.netzAus()
-        await pruefe("verein-getraenke-fehler", schemata: [.dunkel], erwartet: ["Verein", DbFehler.verbindungsfehlerText, "Erneut versuchen"]) {
+        await pruefe("verein-getraenke-fehler", schemata: [.dunkel], erwartet: ["Verein", DbFehler.verbindungsfehlerText, "Noch einmal"]) {
             verein(a)
         }
     }
@@ -45,7 +45,7 @@ final class VereinBildschirmTests: BildschirmTestfall {
     func testGetraenkeLaedt() async {
         let a = Attrappe()
         a.allesHaengt()
-        await pruefe("verein-getraenke-laedt", schemata: [.hell], erwartet: ["Verein"], nicht: ["Wasser still", "Erneut versuchen"]) { verein(a) }
+        await pruefe("verein-getraenke-laedt", schemata: [.hell], erwartet: ["Verein"], nicht: ["Wasser still", "Noch einmal"]) { verein(a) }
     }
 
     // MARK: - Veranstaltungen
@@ -77,7 +77,7 @@ final class VereinBildschirmTests: BildschirmTestfall {
         let a = Attrappe()
         a.alleRpcsScheitern("Die Veranstaltungen sind gerade nicht erreichbar.")
         let z = liste()
-        await pruefe("verein-veranstaltungen-fehler", schemata: [.dunkel], erwartet: ["Die Veranstaltungen sind gerade nicht erreichbar.", "Erneut versuchen"]) {
+        await pruefe("verein-veranstaltungen-fehler", schemata: [.dunkel], erwartet: ["Die Veranstaltungen sind gerade nicht erreichbar.", "Noch einmal"]) {
             verein(a, z)
         }
     }
@@ -120,6 +120,19 @@ final class VereinBildschirmTests: BildschirmTestfall {
     func testVeranstaltungArbeitsdienstAnmelden() async {
         let a = Attrappe()
         await pruefe("verein-arbeitsdienst", schemata: [.hell], erwartet: ["Plätze winterfest machen", "Anlage"]) {
+            detail("e0000000-0000-4000-8000-000000000002", a)
+        }
+    }
+
+    /// Das Anmeldeblatt wie im Entwurf: "Wer kommt", Bemerkung und unten der grosse Knopf.
+    func testAnmeldeblatt() async {
+        let a = Attrappe()
+        await pruefe("verein-anmelden", schemata: [.hell], erwartet: ["Plätze winterfest machen"], danach: { b in
+            XCTAssertTrue(b.tippe("Anmelden"))
+            let fehlt = await b.warteAuf(["Wer kommt", "Bemerkung (freiwillig)", "Schließen"])
+            XCTAssertEqual(fehlt, [])
+            await b.atme(0.6)
+        }) {
             detail("e0000000-0000-4000-8000-000000000002", a)
         }
     }

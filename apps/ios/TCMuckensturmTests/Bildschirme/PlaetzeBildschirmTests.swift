@@ -20,8 +20,9 @@ final class PlaetzeBildschirmTests: BildschirmTestfall {
         }
         XCTAssertEqual(
             Set(a.rpcs),
-            // Die Glocke steht nur auf Home: ohne my_unread_notification_count.
-            ["courts_aktiv", "day_schedule", "my_booking_quota", "booking_settings", "booking_types_aktiv", "member_directory", "ich"]
+            // Die Glocke steht wie auf allen Tabs auch hier: my_unread_notification_count.
+            ["courts_aktiv", "day_schedule", "my_booking_quota", "booking_settings", "booking_types_aktiv", "member_directory", "ich",
+             "my_unread_notification_count"]
         )
         XCTAssertEqual(a.letzte("member_directory")?["p_query"] as? String, "")
         XCTAssertEqual(Set(a.aufrufe("booking_types_aktiv").compactMap { $0.text("p_applies_to") }), ["booking", "blocking"])
@@ -36,7 +37,7 @@ final class PlaetzeBildschirmTests: BildschirmTestfall {
     func testBelegungFehler() async {
         let a = Attrappe()
         a.setze("day_schedule", .fehler("P0001", "Der Plan ist gerade nicht lesbar."))
-        await pruefe("plaetze-raster-fehler", schemata: [.dunkel], erwartet: ["Plätze", "Der Plan ist gerade nicht lesbar.", "Erneut versuchen"]) {
+        await pruefe("plaetze-raster-fehler", schemata: [.dunkel], erwartet: ["Plätze", "Der Plan ist gerade nicht lesbar.", "Noch einmal"]) {
             plaetze(a)
         }
     }
@@ -44,7 +45,7 @@ final class PlaetzeBildschirmTests: BildschirmTestfall {
     func testBelegungLaedt() async {
         let a = Attrappe()
         a.allesHaengt()
-        await pruefe("plaetze-raster-laedt", schemata: [.hell], erwartet: ["Plätze"], nicht: ["Platz 1", "Erneut versuchen"]) { plaetze(a) }
+        await pruefe("plaetze-raster-laedt", schemata: [.hell], erwartet: ["Plätze"], nicht: ["Platz 1", "Noch einmal"]) { plaetze(a) }
     }
 
     func testBelegungGrosseSchrift() async {
@@ -57,7 +58,7 @@ final class PlaetzeBildschirmTests: BildschirmTestfall {
     func testSpiele() async {
         let a = Attrappe()
         await pruefe("plaetze-spiele", erwartet: ["Plätze", "Platz 3", "Platz 5", "Julia Stein", "Mitspielen"]) { plaetze(a, .spiele) }
-        XCTAssertEqual(Set(a.rpcs), ["ich", "my_bookings", "open_matches"])
+        XCTAssertEqual(Set(a.rpcs), ["ich", "my_bookings", "open_matches", "my_unread_notification_count"])
     }
 
     func testSpieleOffeneZuerst() async {
@@ -114,7 +115,12 @@ final class PlaetzeBildschirmTests: BildschirmTestfall {
         let m = await modell(Attrappe(), platzrechte: true)
         m.buchenAuf(m.plaetze[4], minute: 10 * 60)
         let fenster = try XCTUnwrap(m.fenster)
-        await blatt("plaetze-buchen-platzrechte", m, fenster, erwartet: ["Platz 5", "Stattdessen sperren"], schemata: [.hell])
+        // "Stattdessen sperren" steht unter dem grossen Kopf weiter unten.
+        await pruefe("plaetze-buchen-platzrechte", schemata: [.hell], erwartet: ["Platz 5"], danach: { b in
+            await b.rolle()
+            let fehlt = await b.warteAuf(["Stattdessen sperren"])
+            XCTAssertEqual(fehlt, [])
+        }) { Buchungsblatt(modell: m, fenster: fenster) }
     }
 
     /// Kontingent aufgebraucht: statt des Blatts erscheint der Hinweis.

@@ -56,21 +56,16 @@ struct GetraenkeAnsicht: View {
     var body: some View {
         let buchungen = inhalt?.buchungen ?? []
         let summe = zustand.korbSumme
-        List {
-            VereinKopf()
-            if let fehler {
-                Section {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                VereinKopf().padding(.bottom, 22)
+                if let fehler {
                     FehlerZeile(text: fehler, erneut: Erneut(laeuft: aktualisiert) { Task { await laden(.nachladen) } })
-                        .gruppenZeile()
+                        .padding(.bottom, 16)
                 }
-            }
-            if laedt && inhalt == nil {
-                Section {
+                if laedt && inhalt == nil {
                     ProgressView().tint(Farbe.muted).frame(maxWidth: .infinity).padding(.vertical, 24)
-                }
-                .listRowBackground(Color.clear)
-            } else if let inhalt {
-                Section {
+                } else if let inhalt {
                     NavigationLink {
                         ZuletztSeite(
                             buchungen: buchungen, fenster: inhalt.stornoFenster, jetzt: jetzt,
@@ -79,28 +74,36 @@ struct GetraenkeAnsicht: View {
                     } label: {
                         Monatszeile(buchungen: buchungen, jetzt: jetzt)
                     }
-                    .gruppenZeile()
-                } header: {
-                    GruppenKopf(titel: "Dein Monat")
-                } footer: {
-                    Text("Wird mit der Monatsabrechnung eingezogen.").foregroundStyle(Farbe.muted)
-                }
-                ForEach(Self.abschnitte(inhalt.karte), id: \.titel) { g in
-                    Section {
-                        ForEach(g.artikel) { zeile($0) }
-                    } header: {
-                        GruppenKopf(titel: g.titel)
-                    } footer: {
-                        if g.titel == Self.abschnitte(inhalt.karte).last?.titel {
-                            Text("Mit + sammelst du. Gebucht ist erst, was du unten einträgst.")
-                                .foregroundStyle(Farbe.muted)
+                    .buttonStyle(.plain)
+                    .padding(.bottom, 20)
+                    let gruppen = Self.abschnitte(inhalt.karte)
+                    ForEach(Array(gruppen.enumerated()), id: \.element.titel) { i, g in
+                        // Wie im Entwurf: graue Leiste mit dem Titel, rechts der Hinweis.
+                        HStack(alignment: .firstTextBaseline) {
+                            Text(g.titel).font(.system(size: 17, weight: .bold)).foregroundStyle(Farbe.ink)
+                                .accessibilityAddTraits(.isHeader)
+                            Spacer(minLength: 8)
+                            if i == 0 {
+                                Text("Mit + auswählen, unten eintragen")
+                                    .font(.subheadline)
+                                    .foregroundStyle(Farbe.ink2)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.8)
+                            }
                         }
+                        .padding(.horizontal, 14)
+                        .frame(minHeight: 40)
+                        .background(Farbe.chip, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .padding(.bottom, 4)
+                        ZeilenStapel(daten: g.artikel, einzug: 66) { zeile($0) }
+                            .padding(.bottom, 16)
                     }
                 }
             }
+            .padding(.horizontal, Entwurf.rand)
+            // Platz fuer die Leiste unten, damit die letzte Zeile frei bleibt.
+            .padding(.bottom, summe.stueck > 0 ? 84 : 28)
         }
-        .gruppenListe()
-        .listSectionSpacing(20)
         .refreshable { await laden(.nachladen) }
         .safeAreaInset(edge: .bottom) {
             VStack(spacing: 8) {
@@ -167,55 +170,50 @@ struct GetraenkeAnsicht: View {
     private func zeile(_ a: Getraenk) -> some View {
         let menge = zustand.korb[a.id] ?? 0
         let name = a.name ?? ""
-        return HStack(spacing: 12) {
+        return HStack(spacing: 16) {
+            Image(systemName: VereinLogik.artikelSymbol(a))
+                .font(.system(size: 20))
+                .foregroundStyle(Farbe.blueInk)
+                .frame(width: 50, height: 50)
+                .background(Farbe.blueSoft, in: Circle())
+                .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                Text(name).font(.body.weight(menge > 0 ? .semibold : .regular)).foregroundStyle(Farbe.ink)
-                Text(VereinLogik.artikelZeile(a)).font(.subheadline).foregroundStyle(Farbe.muted)
+                Text(name).font(.system(size: 18, weight: .semibold)).foregroundStyle(Farbe.ink)
+                Text(VereinLogik.artikelZeile(a)).font(.subheadline).foregroundStyle(Farbe.ink2)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            if menge > 0 {
-                // Gesammeltes: Minus, Zahl und Plus in einer Kapsel wie die Mengenwahl im Apple Store.
-                HStack(spacing: 0) {
-                    mengenKnopf("minus", "\(name): eins weniger", aus: laeuft) { aendern(a.id, -1) }
-                    Text("\(menge)")
-                        .font(.body.weight(.semibold))
-                        .monospacedDigit()
-                        .foregroundStyle(Farbe.blueInk)
-                        .frame(minWidth: 22)
-                        .accessibilityLabel("\(menge) gewählt, noch nicht eingetragen")
-                    mengenKnopf("plus", "\(name): eins mehr", aus: laeuft || menge >= Getraenke.maxMenge) { aendern(a.id, 1) }
+            // Wie im Entwurf: Minus, Zahl, Plus in einer umrandeten Kapsel; gewaehlt mit blauem Rand.
+            HStack(spacing: 0) {
+                mengenKnopf("minus", "\(name): eins weniger", aus: laeuft || menge == 0, farbe: menge > 0 ? Farbe.blueInk : Farbe.line2) {
+                    aendern(a.id, -1)
                 }
-                .background(Farbe.blueSoft, in: Capsule())
-                .transition(.scale(scale: 0.8).combined(with: .opacity))
-            } else {
-                Button { aendern(a.id, 1) } label: {
-                    Image(systemName: "plus.circle.fill")
-                        .font(.title2)
-                        .symbolRenderingMode(.hierarchical)
-                        .foregroundStyle(Farbe.blue)
-                        .frame(width: 44, height: 44)
-                        .contentShape(Rectangle())
+                Text("\(menge)")
+                    .font(.system(size: 17, weight: .bold))
+                    .monospacedDigit()
+                    .foregroundStyle(menge > 0 ? Farbe.blueInk : Farbe.muted)
+                    .frame(minWidth: 20)
+                    .accessibilityLabel(menge > 0 ? "\(menge) gewählt, noch nicht eingetragen" : "keins gewählt")
+                mengenKnopf("plus", "\(name): eins mehr", aus: laeuft || menge >= Getraenke.maxMenge, farbe: Farbe.blueInk) {
+                    aendern(a.id, 1)
                 }
-                .buttonStyle(.borderless)
-                .disabled(laeuft)
-                .accessibilityLabel("\(name): eins mehr")
             }
+            .frame(height: 40)
+            .overlay(Capsule().strokeBorder(menge > 0 ? Farbe.blue : Farbe.line2, lineWidth: menge > 0 ? 2 : 1))
         }
-        .gruppenZeile()
+        .padding(.vertical, 12)
         .animation(.snappy(duration: 0.2), value: menge > 0)
     }
 
-    private func mengenKnopf(_ symbol: String, _ label: String, aus: Bool, aktion: @escaping () -> Void) -> some View {
+    private func mengenKnopf(_ symbol: String, _ label: String, aus: Bool, farbe: Color, aktion: @escaping () -> Void) -> some View {
         Button(action: aktion) {
             Image(systemName: symbol)
-                .font(.subheadline.weight(.bold))
-                .foregroundStyle(Farbe.blueInk)
-                .frame(width: 40, height: 36)
+                .font(.system(size: 15, weight: .bold))
+                .foregroundStyle(farbe)
+                .frame(width: 38, height: 40)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.borderless)
         .disabled(aus)
-        .opacity(aus ? 0.4 : 1)
         .accessibilityLabel(label)
     }
 
@@ -294,7 +292,7 @@ struct GetraenkeAnsicht: View {
 
 // MARK: - Der laufende Monat
 
-/// Eine Zeile wie die Abrechnung im Konto: Summe gross, Entnahmen klein; fuehrt zu "Zuletzt".
+/// Wie im Entwurf: blaue Karte "Dein Monat", rechts gross die Summe; fuehrt zur Monatsseite.
 private struct Monatszeile: View {
     let buchungen: [EigenesGetraenk]
     let jetzt: Date
@@ -303,24 +301,36 @@ private struct Monatszeile: View {
         let summe = Geld.formatCents(Startseite.sumOpenDrinks(buchungen))
         let aktive = buchungen.filter { $0.voidedAt == nil }.count
         HStack(spacing: 12) {
-            IconKachel(symbol: "cup.and.saucer.fill")
-            VStack(alignment: .leading, spacing: 2) {
-                Text(VereinLogik.monatKicker(jetzt)).foregroundStyle(Farbe.ink)
-                Text(aktive == 1 ? "1 Entnahme" : "\(aktive) Entnahmen").font(.subheadline).foregroundStyle(Farbe.muted)
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Dein Monat")
+                    .font(.system(size: 13, weight: .bold))
+                    .tracking(0.6)
+                    .textCase(.uppercase)
+                    .opacity(0.85)
+                Text(VereinLogik.monatKicker(jetzt)).font(.system(size: 17, weight: .semibold))
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             Text(summe)
-                .font(.title2.weight(.bold))
+                .font(.system(size: 30, weight: .heavy))
+                .tracking(-0.6)
                 .monospacedDigit()
-                .foregroundStyle(Farbe.ink)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+            Image(systemName: "chevron.right").font(.system(size: 15, weight: .bold)).opacity(0.85)
         }
-        .padding(.vertical, 4)
+        .foregroundStyle(Farbe.onBrand)
+        .padding(.horizontal, 18)
+        .padding(.vertical, 18)
+        .background(Farbe.blue, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .shadow(color: Farbe.blue.opacity(0.25), radius: 10, y: 6)
+        .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Summe diesen Monat: \(summe), \(VereinLogik.entnahmenText(aktive))")
+        .accessibilityAddTraits(.isButton)
     }
 }
 
-/// Die Entnahmen des Monats; zuruecknehmen geht nur im Stornofenster.
+/// Die Monatsseite wie im Entwurf: gross der Monat, die Summe auf Hellblau, die Entnahmen je Tag.
 private struct ZuletztSeite: View {
     let buchungen: [EigenesGetraenk]
     let fenster: Int
@@ -330,21 +340,55 @@ private struct ZuletztSeite: View {
     let zuruecknehmen: (String) -> Void
 
     var body: some View {
-        List {
-            Section {
-                if buchungen.isEmpty {
-                    Text("Noch nichts entnommen.").foregroundStyle(Farbe.muted).gruppenZeile()
+        let tage = VereinLogik.nachTag(buchungen, jetzt: jetzt)
+        VStack(spacing: 0) {
+            ZurueckKopf()
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(Zeit.monatLang(jetzt))
+                        .font(.system(size: 34, weight: .heavy))
+                        .tracking(-0.8)
+                        .foregroundStyle(Farbe.ink)
+                        .accessibilityAddTraits(.isHeader)
+                    Text("läuft noch · wird mit der Monatsabrechnung eingezogen")
+                        .font(.system(size: 16))
+                        .foregroundStyle(Farbe.ink2)
+                        .padding(.top, 6)
+                    HStack(alignment: .lastTextBaseline) {
+                        Text("Bisher").font(.body.weight(.semibold)).foregroundStyle(Farbe.blueInk)
+                        Spacer()
+                        Text(Geld.formatCents(Startseite.sumOpenDrinks(buchungen)))
+                            .font(.system(size: 36, weight: .heavy))
+                            .tracking(-0.8)
+                            .monospacedDigit()
+                            .foregroundStyle(Farbe.blueInk)
+                    }
+                    .padding(.horizontal, 18)
+                    .padding(.vertical, 20)
+                    .background(Farbe.blueSoft, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                    .accessibilityElement(children: .combine)
+                    .padding(.top, 22)
+                    .padding(.bottom, 26)
+                    if buchungen.isEmpty {
+                        GrauFlaeche {
+                            Text("Noch nichts entnommen.").foregroundStyle(Farbe.ink2).frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    }
+                    ForEach(tage, id: \.titel) { tag in
+                        KleinKopf(titel: tag.titel).padding(.bottom, 2)
+                        ZeilenStapel(daten: tag.buchungen, einzug: 0) { zeile($0) }
+                            .padding(.bottom, 18)
+                    }
+                    Text(VereinLogik.stornoHinweis(fenster)).font(.footnote).foregroundStyle(Farbe.ink2)
                 }
-                ForEach(buchungen) { zeile($0) }
-            } header: {
-                GruppenKopf(titel: "Zuletzt")
-            } footer: {
-                Text(VereinLogik.stornoHinweis(fenster)).foregroundStyle(Farbe.muted)
+                .padding(.horizontal, 20)
+                .padding(.top, 6)
+                .padding(.bottom, 28)
             }
         }
-        .gruppenListe()
         .navigationTitle(Zeit.monatLang(jetzt))
-        .navigationBarTitleDisplayMode(.inline)
+        .entwurfSeite()
+        .navigationBarBackButtonHidden(true)
     }
 
     private func zeile(_ b: EigenesGetraenk) -> some View {
@@ -352,27 +396,32 @@ private struct ZuletztSeite: View {
         let stornierbar = Getraenke.canVoidSelf(createdAt: b.createdAt, voidedAt: b.voidedAt, fensterMinuten: fenster, now: jetzt)
         return HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(VereinLogik.entnahmeTitel(b)).foregroundStyle(Farbe.ink).strikethrough(zurueck)
-                Text(VereinLogik.entnahmeZeile(b)).font(.footnote).foregroundStyle(Farbe.muted)
+                Text(VereinLogik.entnahmeTitel(b))
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(zurueck ? Farbe.muted : Farbe.ink)
+                    .strikethrough(zurueck)
+                Text(VereinLogik.entnahmeUhrzeit(b)).font(.subheadline).foregroundStyle(Farbe.muted).strikethrough(zurueck)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if stornierbar {
                 Button("Zurücknehmen") { zuruecknehmen(b.id) }
-                    .buttonStyle(.borderless)
-                    .font(.subheadline.weight(.semibold))
-                    .tint(Farbe.blueInk)
+                    .buttonStyle(.plain)
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(Farbe.blueInk)
+                    .padding(.horizontal, 12)
+                    .frame(minHeight: 32)
+                    .background(Farbe.blueSoft, in: Capsule())
                     .disabled(laeuft)
                     .accessibilityLabel("\(b.itemName ?? "") zurücknehmen")
             }
             Text(Geld.formatCents(b.totalCents ?? 0))
-                .font(.body.weight(.semibold))
+                .font(.system(size: 18, weight: .bold))
                 .monospacedDigit()
-                .foregroundStyle(Farbe.ink)
+                .foregroundStyle(zurueck ? Farbe.muted : Farbe.ink)
                 .strikethrough(zurueck)
         }
-        .opacity(zurueck ? 0.55 : 1)
-        .listRowBackground(markiert?.trifft(b.id) == true ? Farbe.blueSoft : Farbe.surf)
-        .listRowSeparatorTint(Farbe.line2)
+        .padding(.vertical, 12)
+        .background(markiert?.trifft(b.id) == true ? Farbe.blueSoft : .clear)
     }
 }
 
@@ -386,26 +435,43 @@ private struct Korbleiste: View {
     let aktion: () -> Void
 
     var body: some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(VereinLogik.korbZeile(stueck: stueck, betrag: betrag))
+        // Die eine Hauptaktion des Screens als blaue Leiste: Anzahl, "Jetzt eintragen", Summe, Pfeil.
+        Button(action: aktion) {
+            HStack(spacing: 12) {
+                Text("\(stueck)")
                     .font(.headline)
                     .monospacedDigit()
-                    .foregroundStyle(Farbe.ink)
-                Text("Noch nicht eingetragen").font(.footnote).foregroundStyle(Farbe.muted)
+                    .frame(minWidth: 32, minHeight: 32)
+                    .background(Farbe.onBrand.opacity(0.2), in: Circle())
+                Text(laeuft ? "Wird eingetragen …" : "Jetzt eintragen")
+                    .font(.headline)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Text(Geld.formatCents(betrag))
+                    .font(.headline)
+                    .monospacedDigit()
+                if laeuft {
+                    ProgressView().tint(Farbe.onBrand).frame(width: 40, height: 40)
+                } else {
+                    Image(systemName: "arrow.right")
+                        .font(.headline)
+                        .foregroundStyle(Farbe.blue)
+                        .frame(width: 40, height: 40)
+                        .background(Farbe.onBrand, in: Circle())
+                        .accessibilityHidden(true)
+                }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .accessibilityElement(children: .combine)
-            // Die eine Hauptaktion des Screens
-            Knopf(laeuft ? "Wird eingetragen …" : "Eintragen", stufe: .haupt, gesperrt: laeuft, aktion: aktion)
+            .foregroundStyle(Farbe.onBrand)
+            .padding(.leading, 12)
+            .padding(.trailing, 8)
+            .padding(.vertical, 8)
+            .frame(minHeight: 60)
+            .background(Farbe.blue, in: Capsule())
+            .shadow(color: Farbe.blue.opacity(0.3), radius: 12, y: 6)
+            .contentShape(Capsule())
         }
-        .padding(.leading, 22)
-        .padding(.trailing, 8)
-        .padding(.vertical, 8)
-        .frame(minHeight: 68)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 34))
-        .overlay(RoundedRectangle(cornerRadius: 34).strokeBorder(Farbe.line2, lineWidth: 0.5))
-        .shadow(color: .black.opacity(0.14), radius: 12, y: 8)
+        .buttonStyle(.plain)
+        .disabled(laeuft)
+        .accessibilityLabel("\(VereinLogik.korbZeile(stueck: stueck, betrag: betrag)), noch nicht eingetragen. Eintragen")
         .transition(.move(edge: .bottom).combined(with: .opacity))
     }
 }

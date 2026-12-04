@@ -193,6 +193,11 @@ enum SpieleLogik {
         return "\(o.typeName ?? "") · \(dabei) von \(gesamt) dabei"
     }
 
+    /// "2 von 4 dabei"
+    static func besetzungKurz(dabei: Int, frei: Int) -> String {
+        "\(dabei) von \(dabei + max(frei, 0)) dabei"
+    }
+
     /// Zusatz, wenn die Suche eingeschraenkt ist: "LK 10–16 · Herren", "bis LK 16", "Damen" - sonst nil.
     static func filterZusatz(_ o: OffenesSpiel) -> String? {
         o.suchfilter.kurztext

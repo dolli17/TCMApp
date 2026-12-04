@@ -12,6 +12,41 @@ import Foundation
 enum OnboardingLogik {
     static let kicker = "Konto einrichten"
     static let freigeschaltet = "Dein Konto ist freigeschaltet. Die nächsten Schritte sind freiwillig."
+    static let freigeschaltetTitel = "Dein Konto ist freigeschaltet."
+    static let freigeschaltetText = "Die nächsten Schritte sind freiwillig."
+
+    /// Ein freiwilliger Schritt als Karte auf der Seite "freigeschaltet".
+    struct Freiwillig {
+        let key: OnboardingSchrittKey
+        let titel: String
+        let unterzeile: String
+        let symbol: String
+    }
+
+    /// Die Schritte nach dem Mandat, mit einer Zeile, worum es geht.
+    static func freiwillige(_ z: OnboardingZustand) -> [Freiwillig] {
+        let schritte = z.schritte
+        guard let sepa = schritte.firstIndex(where: { $0.key == Onboarding.letzterPflichtschritt }) else { return [] }
+        return schritte[(sepa + 1)...].map { s in
+            switch s.key {
+            case .einwilligungen:
+                let namen = z.merkmale.map(\.name)
+                return Freiwillig(key: s.key, titel: s.titel, unterzeile: namen.isEmpty ? "Freiwillige Angaben" : namen.joined(separator: ", "), symbol: "checkmark")
+            case .tennis:
+                return Freiwillig(key: s.key, titel: s.titel, unterzeile: "LK und nuLiga-ID", symbol: "tennis.racket")
+            case .einstellungen:
+                return Freiwillig(key: s.key, titel: s.titel, unterzeile: "E-Mails und Mitteilungen", symbol: "bell")
+            default:
+                return Freiwillig(key: s.key, titel: s.titel, unterzeile: "", symbol: "circle")
+            }
+        }
+    }
+
+    /// "Noch drei kurze Schritte", "Noch ein kurzer Schritt"
+    static func nochSchritte(_ n: Int) -> String {
+        let worte = [2: "zwei", 3: "drei", 4: "vier", 5: "fünf"]
+        return n == 1 ? "Noch ein kurzer Schritt" : "Noch \(worte[n] ?? String(n)) kurze Schritte"
+    }
 
     /// Was unter dem Titel steht - je Schritt ein Satz, warum es ihn gibt.
     static func einleitung(_ key: OnboardingSchrittKey, minderjaehrig: Bool) -> String {

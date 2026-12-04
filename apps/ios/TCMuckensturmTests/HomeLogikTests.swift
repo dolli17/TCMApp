@@ -37,6 +37,26 @@ final class HomeLogikTests: XCTestCase {
         XCTAssertEqual(HomeLogik.eigeneBuchungen([try buchung(players: nil, bucher: true), try buchung(players: nil)]), ["b1"])
     }
 
+    func testNeueTerminkarte() throws {
+        let t = try buchung(players: ["Max", "Erika Mustermann", "Jonas"], bucher: true)
+        XCTAssertEqual(HomeLogik.mitNamen(t), ["Erika Mustermann", "Jonas"])
+        XCTAssertEqual(HomeLogik.terminArt(t), "Platz 3")
+        XCTAssertEqual(HomeLogik.initialen(name: "Erika Mustermann"), "EM")
+        XCTAssertEqual(HomeLogik.initialen(name: "Jonas"), "J")
+        XCTAssertEqual(HomeLogik.initialen(name: "Anna Lena Weber"), "AW")
+        // 15:00 UTC ist im September 17:00 in Berlin, am selben Tag
+        let k = HomeLogik.datumKachel(startsAt: "2026-09-28T15:00:00Z")
+        XCTAssertEqual(k.monat, "SEP")
+        XCTAssertEqual(k.tag, "28")
+        // Kurz vor Mitternacht UTC ist in Berlin schon der naechste Tag
+        XCTAssertEqual(HomeLogik.datumKachel(startsAt: "2026-11-30T23:30:00Z").tag, "01")
+        XCTAssertEqual(HomeLogik.uhrzeit(t), "17:00")
+        // Termin 15:00-16:00 UTC: vorher und nachher nil, zur Haelfte 0,5
+        XCTAssertNil(HomeLogik.fortschritt(t, jetzt: Zeit.datum("2026-09-28T14:59:00Z")!))
+        XCTAssertEqual(HomeLogik.fortschritt(t, jetzt: Zeit.datum("2026-09-28T15:30:00Z")!)!, 0.5, accuracy: 0.001)
+        XCTAssertNil(HomeLogik.fortschritt(t, jetzt: Zeit.datum("2026-09-28T16:00:00Z")!))
+    }
+
     func testJetztFrei() throws {
         let belegung = try JSONDecoder().decode([TagesBelegung].self, from: Data("""
         [{"booking_id":"x","court_id":"c1","starts_at":"2026-09-28T14:00:00Z","ends_at":"2026-09-28T15:00:00Z","kind":"booking"}]

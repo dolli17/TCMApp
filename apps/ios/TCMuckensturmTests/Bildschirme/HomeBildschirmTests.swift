@@ -42,7 +42,7 @@ final class HomeBildschirmTests: BildschirmTestfall {
     func testHomeFehler() async {
         let a = Attrappe()
         a.alleRpcsScheitern("Der Server ist gerade nicht erreichbar.")
-        await pruefe("home-fehler", schemata: [.dunkel], erwartet: ["Hallo", "Der Server ist gerade nicht erreichbar.", "Erneut versuchen"], nicht: ["frei bis"]) {
+        await pruefe("home-fehler", schemata: [.dunkel], erwartet: ["Hallo", "Der Server ist gerade nicht erreichbar.", "Noch einmal"], nicht: ["frei bis"]) {
             home(a)
         }
     }
@@ -56,7 +56,7 @@ final class HomeBildschirmTests: BildschirmTestfall {
     func testHomeLaedt() async {
         let a = Attrappe()
         a.allesHaengt()
-        await pruefe("home-laedt", schemata: [.hell], erwartet: ["Hallo"], nicht: ["Jetzt frei", "Erneut versuchen"]) { home(a) }
+        await pruefe("home-laedt", schemata: [.hell], erwartet: ["Hallo"], nicht: ["Jetzt frei", "Noch einmal"]) { home(a) }
     }
 
     func testHomeGrosseSchrift() async {
@@ -66,8 +66,8 @@ final class HomeBildschirmTests: BildschirmTestfall {
 
     // MARK: - Glocke
 
-    /// Ein Tippen oeffnet das Blatt, laedt die Nachrichten und hakt sie ab.
-    func testGlockeOeffnetBlatt() async {
+    /// Ein Tippen oeffnet die Neuigkeiten als Seite, laedt die Nachrichten und hakt sie ab.
+    func testGlockeOeffnetNeuigkeiten() async {
         let a = Attrappe()
         await pruefe("glocke", erwartet: ["Benachrichtigungen, 2 ungelesen"], danach: { b in
             XCTAssertTrue(b.tippe("Benachrichtigungen, 2 ungelesen"))
@@ -75,7 +75,8 @@ final class HomeBildschirmTests: BildschirmTestfall {
             XCTAssertEqual(fehlt, [])
             await b.warte { !a.aufrufe("mark_notifications_read").isEmpty }
         }) {
-            Glocke().environment(a.sitzung())
+            NavigationStack { Color.clear.toolbar { ToolbarItem(placement: .topBarTrailing) { Glocke(schlicht: true) } } }
+                .environment(a.sitzung())
         }
         XCTAssertEqual(a.letzte("my_notifications")?["p_limit"] as? Int, 30)
         XCTAssertFalse(a.aufrufe("mark_notifications_read").isEmpty, "Ungelesenes wird beim Oeffnen abgehakt")
@@ -89,7 +90,8 @@ final class HomeBildschirmTests: BildschirmTestfall {
             let fehlt = await b.warteAuf(["Dafür fehlt dir die Berechtigung."])
             XCTAssertEqual(fehlt, [])
         }) {
-            Glocke().environment(a.sitzung())
+            NavigationStack { Color.clear.toolbar { ToolbarItem(placement: .topBarTrailing) { Glocke(schlicht: true) } } }
+                .environment(a.sitzung())
         }
         XCTAssertTrue(a.aufrufe("mark_notifications_read").isEmpty)
     }
@@ -112,7 +114,12 @@ final class HomeBildschirmTests: BildschirmTestfall {
     func testNeuigkeitenLeer() async {
         let a = Attrappe()
         a.setze("my_notifications", json: "[]")
-        await pruefe("neuigkeiten-leer", schemata: [.hell], erwartet: ["Neuigkeiten", "Keine Neuigkeiten."], nicht: ["Alle als gelesen"]) {
+        await pruefe("neuigkeiten-leer", schemata: [.hell], erwartet: ["Neuigkeiten", "Keine Neuigkeiten."], danach: { b in
+            // Wie im Entwurf steht der Knopf auch ohne Ungelesenes da, nur ausgeschaltet.
+            let knopf = b.knoten().first { $0.label == "Alle als gelesen" }
+            XCTAssertNotNil(knopf)
+            XCTAssertTrue(knopf?.merkmale.contains(.notEnabled) ?? false)
+        }) {
             neuigkeiten(a)
         }
         XCTAssertTrue(a.aufrufe("mark_notifications_read").isEmpty, "Ohne Ungelesenes wird nichts abgehakt")
@@ -121,7 +128,7 @@ final class HomeBildschirmTests: BildschirmTestfall {
     func testNeuigkeitenFehler() async {
         let a = Attrappe()
         a.netzAus()
-        await pruefe("neuigkeiten-fehler", schemata: [.dunkel], erwartet: ["Neuigkeiten", DbFehler.verbindungsfehlerText, "Erneut versuchen"]) {
+        await pruefe("neuigkeiten-fehler", schemata: [.dunkel], erwartet: ["Neuigkeiten", DbFehler.verbindungsfehlerText, "Noch einmal"]) {
             neuigkeiten(a)
         }
     }
@@ -129,7 +136,7 @@ final class HomeBildschirmTests: BildschirmTestfall {
     func testNeuigkeitenLaedt() async {
         let a = Attrappe()
         a.allesHaengt()
-        await pruefe("neuigkeiten-laedt", schemata: [.hell], erwartet: ["Neuigkeiten"], nicht: ["Keine Neuigkeiten.", "Erneut versuchen"]) {
+        await pruefe("neuigkeiten-laedt", schemata: [.hell], erwartet: ["Neuigkeiten"], nicht: ["Keine Neuigkeiten.", "Noch einmal"]) {
             neuigkeiten(a)
         }
     }

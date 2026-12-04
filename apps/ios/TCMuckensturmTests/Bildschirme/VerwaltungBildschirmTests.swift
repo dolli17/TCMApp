@@ -41,7 +41,7 @@ final class VerwaltungBildschirmTests: BildschirmTestfall {
     func testLadefehler() async {
         let a = attrappe()
         a.setze("court_overview", .fehler("42501", "permission denied for function court_overview"))
-        await pruefe("verwaltung-fehler", schemata: [.dunkel], erwartet: ["Verwaltung", "Dafür fehlt dir die Berechtigung.", "Erneut versuchen"]) {
+        await pruefe("verwaltung-fehler", schemata: [.dunkel], erwartet: ["Verwaltung", "Dafür fehlt dir die Berechtigung.", "Noch einmal"]) {
             verwaltung(a)
         }
     }
@@ -49,7 +49,7 @@ final class VerwaltungBildschirmTests: BildschirmTestfall {
     func testLaedt() async {
         let a = attrappe()
         a.allesHaengt()
-        await pruefe("verwaltung-laedt", schemata: [.hell], erwartet: ["Verwaltung"], nicht: ["Platz 1", "Erneut versuchen"]) { verwaltung(a) }
+        await pruefe("verwaltung-laedt", schemata: [.hell], erwartet: ["Verwaltung"], nicht: ["Platz 1", "Noch einmal"]) { verwaltung(a) }
     }
 
     func testGrosseSchrift() async {

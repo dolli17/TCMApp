@@ -11,17 +11,18 @@ final class KontoBildschirmTests: BildschirmTestfall {
         return KontoBildschirm().environment(zustand).environment(a.sitzung())
     }
 
-    /// Die Hauptseite: Profilkarte, Abrechnung, Arbeitsdienst und unten Abmelden und Kuendigen.
+    /// Die Hauptseite wie im Entwurf: Name, blaue Karte mit dem Offenen, "Persönlich", Rechtliches, Abmelden und Kuendigen.
     func testKonto() async {
         let a = Attrappe()
         await pruefe("konto", erwartet: [
-            "Konto", "Noah Brandt", "Abrechnung", "Arbeitsdienst", "Datenschutz", "Impressum", "Abmelden", Kontoloeschung.titel,
+            "Noah Brandt", "Abrechnung ansehen", "Persönlich", "Meine Daten", "Notfallkontakt", "Bankverbindung & Mandat", "Einstellungen",
+            "Datenschutz", "Impressum", "Abmelden", Kontoloeschung.titel,
         ]) { konto(a) }
-        // Die Glocke steht nicht im Konto: ohne my_unread_notification_count.
+        // Die Glocke steht wie auf allen Tabs auch im Konto: my_unread_notification_count.
         XCTAssertEqual(
             Set(a.rpcs),
             ["mein_profil", "my_charges", "my_drink_purchases", "my_work_duty", "mein_mandat", "ich", "member_attributes",
-             "my_onboarding", "meine_mannschaft", "meine_mannschaft_einladungen"]
+             "my_onboarding", "meine_mannschaft", "meine_mannschaft_einladungen", "my_unread_notification_count"]
         )
         XCTAssertEqual(a.letzte("member_attributes")?["p_member_id"] as? String, "e2e00000-0000-4000-8000-000000000002")
     }
@@ -31,7 +32,12 @@ final class KontoBildschirmTests: BildschirmTestfall {
         let a = Attrappe()
         a.setze("my_charges", .fehler("P0001", "Die Abrechnung ist gerade gesperrt."))
         a.setze("my_work_duty", .netzfehler(.timedOut))
-        await pruefe("konto-fehler", schemata: [.hell], erwartet: ["Noah Brandt", "Die Abrechnung ist gerade gesperrt.", "Abmelden"]) {
+        await pruefe("konto-fehler", schemata: [.hell], erwartet: ["Noah Brandt", "Die Abrechnung ist gerade gesperrt."], danach: { b in
+            // Abmelden steht unter der Abrechnungskarte, weiter unten.
+            await b.rolle()
+            let fehlt = await b.warteAuf(["Abmelden"])
+            XCTAssertEqual(fehlt, [])
+        }) {
             konto(a)
         }
     }
@@ -40,26 +46,26 @@ final class KontoBildschirmTests: BildschirmTestfall {
         let a = Attrappe()
         a.netzAus()
         // Ohne Profil fehlt die Karte samt Abmelden; jeder Abschnitt zeigt seinen Fehler.
-        await pruefe("konto-ohne-netz", schemata: [.dunkel], erwartet: ["Konto", DbFehler.verbindungsfehlerText, "Erneut versuchen"]) { konto(a) }
+        await pruefe("konto-ohne-netz", schemata: [.dunkel], erwartet: ["Meine Daten", DbFehler.verbindungsfehlerText, "Noch einmal"]) { konto(a) }
     }
 
     func testKontoLaedt() async {
         let a = Attrappe()
         a.allesHaengt()
-        await pruefe("konto-laedt", schemata: [.hell], erwartet: ["Konto"], nicht: ["Abmelden", "Meine Daten"]) { konto(a) }
+        await pruefe("konto-laedt", schemata: [.hell], erwartet: ["Benachrichtigungen"], nicht: ["Abmelden", "Meine Daten"]) { konto(a) }
     }
 
     func testKontoGrosseSchrift() async {
         let a = Attrappe()
-        await pruefe("konto-schrift-gross", schemata: [.hell], schrift: .accessibility2, erwartet: ["Noah Brandt", "Abrechnung"]) { konto(a) }
+        await pruefe("konto-schrift-gross", schemata: [.hell], schrift: .accessibility2, erwartet: ["Noah Brandt", "Abrechnung ansehen"]) { konto(a) }
     }
 
-    /// Hinter der Profilkarte: persoenliche Angaben und Einstellungen.
+    /// Die Einstellungen: Erscheinungsbild, Mitteilungen, Einwilligungen, Passwort.
     func testKontoProfil() async {
         let a = Attrappe()
-        await pruefe("konto-profil", erwartet: [
-            "Persönlich", "Meine Daten", "Notfallkontakt", "Bankverbindung & Mandat", "Einstellungen", "Passwort ändern",
-        ]) { konto(a, pfad: [.profil]) }
+        await pruefe("konto-einstellungen", erwartet: [
+            "Einstellungen", "Erscheinungsbild", "Erscheinungsbild System", "Mitteilungen aufs Handy", "Passwort ändern",
+        ]) { konto(a, pfad: [.einstellungen]) }
     }
 
     /// "Abmelden" fragt erst nach (U28).
