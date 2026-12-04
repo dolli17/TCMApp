@@ -102,7 +102,7 @@ export function adminTodos(input: AdminTodoInput): AdminTodo[] {
       title: n === 1 ? "1 Rückläufer offen" : `${n} Rückläufer offen`,
       text: "Zurückgebuchte Lastschriften klären und den Betrag neu fordern.",
       action: "Rückläufer ansehen",
-      href: "/admin/finanzen?abschnitt=forderungen&stand=returned",
+      href: "/admin/finanzen?abschnitt=forderungen&stand=ruecklaeufer",
       urgent: true,
     });
   }

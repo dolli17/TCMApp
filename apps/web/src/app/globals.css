@@ -2392,10 +2392,23 @@ dl.angaben dd { margin: 0; font-weight: 600; text-align: right; }
 .hinweis.gold { background: var(--blue-soft); color: var(--ink); }
 .hinweis.gold a { color: var(--blue-ink); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
 
-/* Forderungen: eine Chipreihe für die Art, der Stand als Auswahlfeld (U51) */
-.forderungs-filter { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; margin-bottom: 12px; }
-.forderungs-filter .filterchips { flex: 1 1 320px; }
-.forderungs-filter form { flex: 0 0 auto; margin: 0; }
+/* Forderungen: Chips für den Stand mit Anzahl, darunter leise die Art (TCM-71) */
+.forderungs-filter { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
+.forderungs-filter .filterchips.leise { margin-top: 0; }
+.filterchips .anzahl { margin-left: 6px; color: var(--muted); font-weight: 600; }
+.filterchips a[aria-current="true"] .anzahl { color: inherit; }
+.statusmarke.gold { background: var(--gold-soft); color: var(--gold-ink); }
+/* Zeile zum Mitglied, daneben der Knopf für das Blatt der Forderung */
+.liste-gruppe > li.forderung-zeile { display: flex; align-items: stretch; }
+.forderung-zeile > .listenzeile { flex: 1 1 auto; min-width: 0; }
+.liste-gruppe li.forderung-zeile > .listenzeile + .forderung-blatt { border-top: 0; }
+.forderung-blatt {
+  flex: 0 0 48px; display: inline-flex; align-items: center; justify-content: center;
+  border: 0; border-left: 1px solid var(--line); background: transparent; color: var(--ink-2); cursor: pointer;
+}
+.forderung-blatt svg { width: 20px; height: 20px; fill: currentColor; }
+.forderung-blatt:hover { background: color-mix(in srgb, var(--ink) 4%, transparent); color: var(--blue-ink); }
+.forderung-blatt:focus-visible { outline: 2px solid var(--blue); outline-offset: -2px; }
 
 /* Die Kennzahlen stehen über den Reitern der Kasse: am Telefon drei schmale
    Spalten statt zwei Reihen, damit der Schalter nicht unter die Falz rutscht. */

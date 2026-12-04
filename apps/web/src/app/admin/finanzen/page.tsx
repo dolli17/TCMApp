@@ -1,11 +1,11 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import {
-  CHARGE_KINDS, CHARGE_KIND_LABEL, einzugGruppeSchluessel, formatCents, kasseTodos, translateDbError,
-  type ChargeKind, type DebitBatchStatus, type KasseTodo,
+  CHARGE_KINDS, CHARGE_KIND_LABEL, FORDERUNG_CHIPS, einzugGruppeSchluessel, forderungChipStatus,
+  forderungStandAusAdresse, formatCents, kasseTodos, translateDbError,
+  type ChargeKind, type DebitBatchStatus, type ForderungChip, type KasseTodo,
 } from "@tcm/core";
 import { createServerSupabase } from "@/lib/supabase/server";
-import { AuswahlSofort } from "@/components/AuswahlSofort";
 import { EinstellungsGruppe } from "@/components/EinstellungsGruppe";
 import { Fehlerzustand } from "@/components/Fehlerzustand";
 import { KassenKennzahlen } from "@/components/KassenKennzahlen";
@@ -112,7 +112,9 @@ export default async function FinanzenSeite({
 
   const gewaehlt = ABSCHNITTE.some((a) => a.wert === abschnitt) ? abschnitt! : "uebersicht";
   const art = CHARGE_KINDS.includes(artParam as ChargeKind) ? (artParam as ChargeKind) : null;
-  const stand = STAENDE.some((s) => s.wert === standParam) ? standParam! : "";
+  // Alte Werte (?stand=returned) aus Lesezeichen leiten auf den Chip um (TCM-71).
+  const { stand, umleiten } = forderungStandAusAdresse(standParam);
+  if (gewaehlt === "forderungen" && umleiten) redirect(forderungsLink(stand, art));
   const segment = SEGMENTE.includes(gewaehlt);
   const unterseite = segment ? null : ABSCHNITTE.find((a) => a.wert === gewaehlt)!;
   const heute = heuteInBerlin();
@@ -122,7 +124,7 @@ export default async function FinanzenSeite({
 
   const [
     vorschauRes, einstellungRes, monateRes, forderungenRes, artenRes, laeufeRes,
-    mitgliederRes, gastRes, gruppenRes, getraenkeRes,
+    mitgliederRes, gastRes, zahlenRes, gruppenRes, getraenkeRes,
   ] = await Promise.all([
     gewaehlt === "beitraege" ? supabase.rpc("fee_run_preview", { p_year: jahr }) : KEINE,
     supabase
@@ -131,13 +133,7 @@ export default async function FinanzenSeite({
       .or("key.like.sepa.%,key.like.fees.%")
       .order("key"),
     gewaehlt === "uebersicht" ? supabase.rpc("billing_period_overview", { p_limit: 18 }) : KEINE,
-    gewaehlt === "forderungen"
-      ? supabase.rpc("charge_overview", {
-          p_status: (stand || undefined) as never,
-          p_kind: art ?? undefined,
-          p_limit: 500,
-        })
-      : KEINE,
+    gewaehlt === "forderungen" ? forderungenLaden(supabase, stand, art) : KEINE,
     gewaehlt === "arten" ? supabase.rpc("fee_type_overview", { p_year: jahr }) : KEINE,
     segment ? supabase.rpc("debit_batch_overview", { p_limit: 24 }) : KEINE,
     // Für „Forderung anlegen“: im Kopf jedes Reiters und unter den Quellen
@@ -150,6 +146,7 @@ export default async function FinanzenSeite({
           .order("first_name")
       : KEINE,
     gewaehlt === "forderungen" ? supabase.rpc("announceable_charges", { p_kind: "guest" }) : KEINE,
+    gewaehlt === "forderungen" ? forderungenZaehlen(supabase, art) : KEINE,
     segment || gewaehlt === "beitraege" ? supabase.rpc("einzug_gruppen") : KEINE,
     segment
       ? supabase.from("billing_periods").select("year, month, status").in("status", ["open", "closed"])
@@ -161,7 +158,7 @@ export default async function FinanzenSeite({
   // scheitert eine, steht statt des Abschnitts der Fehler.
   const ladefehler =
     vorschauRes.error ?? einstellungRes.error ?? monateRes.error ?? forderungenRes.error ??
-    artenRes.error ?? laeufeRes.error ?? mitgliederRes.error ?? gastRes.error ??
+    artenRes.error ?? laeufeRes.error ?? mitgliederRes.error ?? gastRes.error ?? zahlenRes.error ??
     gruppenRes.error ?? getraenkeRes.error;
 
   const einstellungen = einstellungRes.data ?? [];
@@ -259,6 +256,10 @@ export default async function FinanzenSeite({
 
       {!ladefehler && gewaehlt === "forderungen" && (
         <>
+          <p className="unterzeile">
+            Wer schuldet was. Eine Forderung entsteht beim Abrechnen oder von Hand und wird mit einem
+            Einzug bezahlt.
+          </p>
           <section className="liste-abschnitt" aria-labelledby="h-quellen">
             <Gruppenkopf titel="Woraus Forderungen entstehen" id="h-quellen" />
             <p className="unterzeile">
@@ -298,7 +299,7 @@ export default async function FinanzenSeite({
 
           <section className="liste-abschnitt" aria-labelledby="h-forderungen">
             <Gruppenkopf titel="Wer schuldet was" id="h-forderungen" />
-            <ForderungsFilter art={art} stand={stand} />
+            <ForderungsFilter art={art} stand={stand} zahlen={zahlenRes.data} />
             <ForderungsListe
               forderungen={(forderungenRes.data ?? []) as unknown as ForderungZeile[]}
               gefiltert={Boolean(art || stand)}
@@ -599,29 +600,79 @@ function Jahresbeitraege({
   );
 }
 
-const STAENDE = [
-  { wert: "", label: "Alle" },
-  { wert: "open", label: "Offen" },
-  { wert: "notified", label: "Angekündigt" },
-  { wert: "submitted", label: "Im Einzug" },
-  { wert: "settled", label: "Bezahlt" },
-  { wert: "returned", label: "Zurückgebucht" },
-] as const;
+type Supabase = Awaited<ReturnType<typeof createServerSupabase>>;
 
-function forderungsLink(stand: string, art: string | null) {
+/**
+ * Die Forderungen eines Chips. „Offen“ sind zwei Stände der Datenbank;
+ * `charge_overview` filtert nur nach einem, deshalb je Stand eine Abfrage,
+ * zusammengeführt wie die RPC sortiert (neueste zuerst).
+ */
+async function forderungenLaden(supabase: Supabase, stand: ForderungChip | null, art: ChargeKind | null) {
+  const staende = stand ? forderungChipStatus(stand) : [undefined];
+  const antworten = await Promise.all(
+    staende.map((s) => supabase.rpc("charge_overview", { p_status: s, p_kind: art ?? undefined, p_limit: 500 })),
+  );
+  const fehler = antworten.find((a) => a.error)?.error ?? null;
+  if (fehler) return { data: null, error: fehler };
+  const zeilen = antworten.flatMap((a) => a.data ?? []);
+  if (antworten.length > 1) zeilen.sort((a, b) => b.created_at.localeCompare(a.created_at));
+  return { data: zeilen.slice(0, 500), error: null };
+}
+
+/**
+ * Anzahl je Chip (und „Alle“) unter dem gewählten Art-Filter. Gezählt wird
+ * in der Datenbank, nicht in der Liste: die zeigt höchstens 500.
+ */
+async function forderungenZaehlen(supabase: Supabase, art: ChargeKind | null) {
+  const zaehle = (status: readonly string[] | null) => {
+    let q = supabase.from("charges").select("id", { count: "exact", head: true });
+    if (status) q = q.in("status", status as never);
+    if (art) q = q.eq("kind", art);
+    return q;
+  };
+  const [alle, ...je] = await Promise.all([zaehle(null), ...FORDERUNG_CHIPS.map((c) => zaehle(c.status))]);
+  const fehler = [alle, ...je].find((a) => a.error)?.error ?? null;
+  if (fehler) return { data: null, error: fehler };
+  const data: Record<ForderungChip | "alle", number> = {
+    alle: alle.count ?? 0,
+    ...(Object.fromEntries(FORDERUNG_CHIPS.map((c, i) => [c.wert, je[i]!.count ?? 0])) as Record<ForderungChip, number>),
+  };
+  return { data, error: null };
+}
+
+function forderungsLink(stand: ForderungChip | null, art: string | null) {
   return `/admin/finanzen?abschnitt=forderungen${stand ? `&stand=${stand}` : ""}${art ? `&art=${art}` : ""}`;
 }
 
 /**
- * Eine Chipreihe für die Art, der Stand als Auswahlfeld daneben (U51, wie
- * U32 bei den Mitgliedern). Zwei Chipreihen mit vierzehn Chips waren am
- * Telefon ein halber Bildschirm. Die Frage „welche Getränke sind noch
- * offen?“ beantworten beide zusammen.
+ * Zwei Chipreihen: oben der Stand mit Anzahl (TCM-71), darunter leise die
+ * Art (U51). Beide stehen in der Adresse, damit Links aus „Zu erledigen“
+ * direkt gefiltert öffnen. Erlassene Forderungen stehen nur unter „Alle“.
  */
-function ForderungsFilter({ art, stand }: { art: ChargeKind | null; stand: string }) {
+function ForderungsFilter({
+  art,
+  stand,
+  zahlen,
+}: {
+  art: ChargeKind | null;
+  stand: ForderungChip | null;
+  zahlen: Record<ForderungChip | "alle", number> | null;
+}) {
+  const anzahl = (k: ForderungChip | "alle") =>
+    zahlen ? <span className="anzahl tnum"> {zahlen[k]}</span> : null;
   return (
     <div className="forderungs-filter">
-      <nav className="filterchips" aria-label="Art">
+      <nav className="filterchips" aria-label="Stand">
+        <Link href={forderungsLink(null, art)} aria-current={stand === null ? "true" : undefined}>
+          Alle{anzahl("alle")}
+        </Link>
+        {FORDERUNG_CHIPS.map((c) => (
+          <Link key={c.wert} href={forderungsLink(c.wert, art)} aria-current={c.wert === stand ? "true" : undefined}>
+            {c.label}{anzahl(c.wert)}
+          </Link>
+        ))}
+      </nav>
+      <nav className="filterchips leise" aria-label="Art">
         <Link href={forderungsLink(stand, null)} aria-current={art === null ? "true" : undefined}>
           Alle Arten
         </Link>
@@ -631,18 +682,6 @@ function ForderungsFilter({ art, stand }: { art: ChargeKind | null; stand: strin
           </Link>
         ))}
       </nav>
-      <form>
-        <input type="hidden" name="abschnitt" value="forderungen" />
-        {art && <input type="hidden" name="art" value={art} />}
-        <label className="bestand-wahl">
-          <span>Stand</span>
-          <AuswahlSofort name="stand" defaultValue={stand}>
-            {STAENDE.map((s) => (
-              <option key={s.wert || "alle"} value={s.wert}>{s.label}</option>
-            ))}
-          </AuswahlSofort>
-        </label>
-      </form>
     </div>
   );
 }

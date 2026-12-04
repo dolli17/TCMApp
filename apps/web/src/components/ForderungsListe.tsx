@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { CHARGE_KIND_LABEL, formatCents } from "@tcm/core";
+import { CHARGE_KIND_LABEL, FORDERUNG_MARKE, formatCents } from "@tcm/core";
 import { forderungAbhaken, forderungErlassen } from "@/app/admin/finanzen/aktionen";
 import { ArtMarke } from "@/components/ArtMarke";
 import { FensterKnopf } from "@/components/FensterKnopf";
@@ -25,18 +25,7 @@ export interface ForderungZeile {
   hat_mandat: boolean;
 }
 
-const STAND: Record<ForderungZeile["status"], string> = {
-  open: "offen",
-  notified: "angekündigt",
-  submitted: "im Einzug",
-  settled: "bezahlt",
-  returned: "zurückgebucht",
-  waived: "erlassen",
-};
-
 const DATUM = new Intl.DateTimeFormat("de-DE");
-
-const STAND_TON: Record<string, string> = { open: "gelb", notified: "gelb", settled: "gruen", returned: "rot" };
 
 /** Nur offene, angekuendigte und zurueckgebuchte lassen sich noch abhaken oder erlassen. */
 const offen = (f: ForderungZeile) => f.status === "open" || f.status === "notified" || f.status === "returned";
@@ -49,8 +38,10 @@ const offen = (f: ForderungZeile) => f.status === "open" || f.status === "notifi
  * schuldet. „Erlassen" löscht nicht, sondern markiert — die Forderung ist
  * entstanden und soll nachvollziehbar bleiben.
  *
- * Als Listenzeilen (docs/design/clubhaus/verwaltung, Regel 3); beide
- * Handgriffe stehen im Blatt der Forderung.
+ * Als Listenzeilen (docs/design/clubhaus/verwaltung, Regel 3). Die Zeile
+ * führt zum Mitglied, Abschnitt Geld, mit Zurück zu den Forderungen (TCM-71).
+ * Beide Handgriffe stehen im Blatt der Forderung; das öffnet der kleine
+ * Knopf rechts neben einer Forderung, die sich noch abhaken lässt.
  */
 export function ForderungsListe({
   forderungen,
@@ -82,14 +73,17 @@ export function ForderungsListe({
       ) : (
         <ul className="liste-gruppe" aria-label="Forderungen">
           {forderungen.map((f) => (
-            <li key={f.id}>
+            <li key={f.id} className="forderung-zeile">
               <Listenzeile
+                href={`/admin/mitglieder/${f.member_id}?von=forderungen#geld`}
                 titel={f.member_name}
                 kontext={
                   <>
                     <ArtMarke art={f.kind} />{" "}
                     {[
+                      f.period_label && !f.description.includes(f.period_label) ? f.period_label : null,
                       f.description,
+                      !f.hat_mandat && offen(f) ? "kein Mandat" : null,
                       // Nur noch bei alten Forderungen aus der Zeit, als Eltern für Kinder zahlten.
                       f.payer_id === f.member_id ? null : `bezahlt von ${f.payer_name}`,
                       f.due_date ? `fällig ${DATUM.format(new Date(f.due_date))}` : null,
@@ -99,15 +93,23 @@ export function ForderungsListe({
                 neben={
                   <span className="neben">
                     <span className="betrag tnum">{formatCents(f.amount_cents)}</span>
-                    {!f.hat_mandat && offen(f) ? (
-                      <span className="statusmarke rot">kein Mandat</span>
-                    ) : (
-                      <span className={`statusmarke ${STAND_TON[f.status] ?? ""}`}>{STAND[f.status]}</span>
-                    )}
+                    <span className={`statusmarke ${FORDERUNG_MARKE[f.status].ton}`}>{FORDERUNG_MARKE[f.status].text}</span>
                   </span>
                 }
-                onClick={offen(f) ? () => { setGewaehlt(f); setErlassen(false); setGrund(""); setMeldung(null); } : undefined}
               />
+              {offen(f) && (
+                <button
+                  type="button"
+                  className="forderung-blatt"
+                  aria-label={`Forderung bearbeiten: ${f.description}`}
+                  title="Als bezahlt vermerken oder erlassen"
+                  onClick={() => { setGewaehlt(f); setErlassen(false); setGrund(""); setMeldung(null); }}
+                >
+                  <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                    <circle cx="5" cy="12" r="2" /><circle cx="12" cy="12" r="2" /><circle cx="19" cy="12" r="2" />
+                  </svg>
+                </button>
+              )}
             </li>
           ))}
         </ul>
@@ -124,7 +126,7 @@ export function ForderungsListe({
               <div><dt>Bezahlt von</dt><dd>{gewaehlt.payer_name}</dd></div>
             )}
             <div><dt>Mandat</dt><dd>{gewaehlt.hat_mandat ? "liegt vor" : "fehlt"}</dd></div>
-            <div><dt>Stand</dt><dd>{STAND[gewaehlt.status]}</dd></div>
+            <div><dt>Stand</dt><dd>{FORDERUNG_MARKE[gewaehlt.status].text}</dd></div>
           </dl>
 
           {/* Eine Ablehnung gehört ins Blatt, sonst steht sie verdeckt dahinter */}

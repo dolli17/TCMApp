@@ -194,7 +194,7 @@ test.describe("Kasse: Beitragsarten und Jahresbeiträge", () => {
     await expect(karte.getByRole("button", { name: "Forderungen erzeugen" })).toHaveCount(0);
 
     // Die Forderung steht offen in der Kasse, mit dem Jahr als Zeitraum.
-    let fenster = await forderungOeffnen(page, { art: "fee", stand: "open" }, nachname);
+    let fenster = await forderungOeffnen(page, { art: "fee", stand: "offen" }, nachname);
     await expect(fenster.locator("dl.angaben")).toContainText(String(BEITRAGSJAHR));
     await expect(fenster.locator("dl.angaben")).toContainText("offen");
 
@@ -203,7 +203,7 @@ test.describe("Kasse: Beitragsarten und Jahresbeiträge", () => {
     await expect(erfolg(page)).toHaveText("Die Forderung ist als bezahlt vermerkt.", { timeout: 20_000 });
     await expect(zeileIn(page, "Forderungen", nachname)).toHaveCount(0);
 
-    await page.goto("/admin/finanzen?abschnitt=forderungen&art=fee&stand=settled");
+    await page.goto("/admin/finanzen?abschnitt=forderungen&art=fee&stand=bezahlt");
     const bezahlt = zeileIn(page, "Forderungen", nachname);
     await expect(bezahlt.locator(".statusmarke")).toHaveText("bezahlt");
     // Bezahltes lässt sich nicht mehr öffnen - kein zweites Abhaken, kein Erlassen.
@@ -300,7 +300,7 @@ test.describe("Arbeitsdienst", () => {
     await expect(zeile.getByRole("button")).toHaveCount(0);
 
     // Die Forderung steht in der Kasse und nennt die fehlenden Stunden.
-    fenster = await forderungOeffnen(page, { art: "work_duty", stand: "open" }, nachname);
+    fenster = await forderungOeffnen(page, { art: "work_duty", stand: "offen" }, nachname);
     await expect(fenster).toContainText(`Arbeitsdienst ${vorjahr}: 4 von 6 Stunden nicht geleistet`);
 
     // Aufräumen: Forderung erlassen, Mitglied archivieren und anonymisieren.
@@ -337,7 +337,7 @@ test.describe("Einzug: herausnehmen, löschen, abschließen", () => {
     await expect(page.locator(`a[href$="/admin/finanzen/einzuege/${id}"]`)).toHaveCount(0);
 
     // Die Forderung ist wieder da und nicht mehr angekündigt. Aufräumen: erlassen.
-    const fenster = await forderungOeffnen(page, { art: "misc", stand: "open" }, beschreibung);
+    const fenster = await forderungOeffnen(page, { art: "misc", stand: "offen" }, beschreibung);
     await fenster.getByRole("button", { name: "Erlassen" }).click();
     await fenster.getByLabel("Grund").fill("ZZTest Aufräumen");
     await fenster.getByRole("button", { name: "Wirklich erlassen" }).click();
@@ -385,7 +385,7 @@ test.describe("Einzug: herausnehmen, löschen, abschließen", () => {
     await expect(zeileIn(page, "Je Mitglied", ZAHLERIN).locator(".statusmarke")).toHaveText("eingezogen");
 
     // Die Forderung ist damit bezahlt.
-    await page.goto("/admin/finanzen?abschnitt=forderungen&art=misc&stand=settled");
+    await page.goto("/admin/finanzen?abschnitt=forderungen&art=misc&stand=bezahlt");
     await expect(zeileIn(page, "Forderungen", beschreibung).locator(".statusmarke")).toHaveText("bezahlt");
   });
 });
@@ -478,7 +478,7 @@ test.describe("Getränkemonat", () => {
         "href",
         new RegExp(`/admin/finanzen/einzuege/neu\\?gruppe=drinks.*${m.label}`),
       );
-      const fenster = await forderungOeffnen(page, { art: "drinks", stand: "open" }, `${m.label} (1 Entnahmen)`);
+      const fenster = await forderungOeffnen(page, { art: "drinks", stand: "offen" }, `${m.label} (1 Entnahmen)`);
       await expect(fenster).toContainText(ZAHLERIN);
       await expect(fenster.locator("dl.angaben")).toContainText(/3,00\s€/);
     } finally {
