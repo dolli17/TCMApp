@@ -326,4 +326,21 @@ class VerwaltungLogikTest {
         )
         assertNull(termine.first().conflictBookingId)
     }
+
+    @Test
+    fun sperrenKnopfNenntDiePlaetze() {
+        assertEquals("Sperren", VerwaltungLogik.sperrenKnopf(emptyList()))
+        assertEquals("Platz 3 sperren", VerwaltungLogik.sperrenKnopf(listOf("3")))
+        assertEquals("Platz 1, 2 und 4 sperren", VerwaltungLogik.sperrenKnopf(listOf("1", "2", "4")))
+    }
+
+    @Test
+    fun serienSatzWieIos() {
+        val plaetze = listOf(VerwalteterPlatz("p1", "Platz 1", "P1", "Sand", 1, true, 4))
+        val f = SerienEingabe("p1", "training", 2, "18:30", "20:00", "10.11.2026", "31.10.2027", "Jugendtraining")
+        assertEquals(
+            "Jeden Dienstag 18:30 – 20:00 auf Platz 1, vom 10.11.2026 bis 31.10.2027.",
+            VerwaltungLogik.serienSatz(f, plaetze),
+        )
+    }
 }

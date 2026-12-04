@@ -384,16 +384,17 @@ Für parallele Spuren gilt:
   `OnboardingModell` (ViewModel).
 - **Verwaltung** (`bildschirme/verwaltung/`, `daten/Verwaltungsdaten.kt`, wie
   `Bildschirme/Verwaltung/` in iOS): Tab nur mit Platzrechten oder Admin (`ich()`), Segmente
-  „Plätze“ und „Serien“ (klebt beim Rollen). Plätze zum Lesen mit dem Zustand von jetzt (frei,
-  gesperrt bis …, Serie bis …, stillgelegt; aus `court_overview` und `day_schedule`); eine
+  „Plätze“ und „Serien“ als Reiter. Plätze zum Lesen mit dem Zustand von jetzt (frei,
+  gesperrt bis …, Serie bis …, stillgelegt als Pille; aus `court_overview` und `day_schedule`); eine
   Sperrung führt in den Tab Plätze. Blätter: Plätze sperren (`create_blocking`, zweistufig mit
   Rückfrage vor dem Verdrängen), Serie anlegen (`preview_series` als Vorschau, dann
   `create_series`), Serie ändern (`update_series`, zweistufig) oder beenden (`end_series`, mit
-  Rückfrage). Die Hauptaktion steht als Symbol oben rechts (Schloss bzw. Plus), die Meldung danach
-  über der Liste. Unten der Weg ins Web (Admins
+  Rückfrage). Die Blätter wie in iOS: ✕ links, der Knopf unten fest, Plätze und Wochentage als
+  runde Knöpfe. Die Hauptaktion ist das blaue Plus oben rechts (sperren bzw. Serie anlegen), die
+  Meldung danach über der Liste. Unten der Weg ins Web als Karte (Admins
   `SITE_URL/admin`, Platzwart `SITE_URL/admin/plaetze`) als Custom Tab (`androidx.browser`),
-  ohne Webadresse (lokal) nur der Satz. Uhrzeit und Datum werden getippt (HH:MM, TT.MM.JJJJ) wie
-  in iOS und Expo; reine Logik in `VerwaltungLogik.kt`.
+  ohne Webadresse (lokal) ohne Verweis. Uhrzeit und Datum stehen in grauen Feldern und öffnen Uhr
+  bzw. Kalender (`ZeitFeld`, `DatumFeld`); reine Logik in `VerwaltungLogik.kt`.
 - **Gemeinsame Bausteine** (`bildschirme/Bausteine.kt`): `GrosserKopf` (Titel, Glocke, Avatar
   auf allen Tabs gleich), `Hauptknopf` (groß oder `kompakt`, `rot`, gesperrt neutral mit Grund),
   `LeiserKnopf`, `Leise`, `Hinweis`, `Erneut`, `ImVordergrund`, `randlos`. Für große Schrift:

@@ -18,6 +18,7 @@ import de.tcmuckensturm.app.bildschirme.plaetze.PlaetzeLogik
 import de.tcmuckensturm.app.daten.Ich
 import de.tcmuckensturm.app.daten.Meldung
 import de.tcmuckensturm.app.daten.TagesBelegung
+import de.tcmuckensturm.app.daten.VerwalteterPlatz
 import de.tcmuckensturm.kern.Startseite
 import de.tcmuckensturm.kern.TimelineKind
 import de.tcmuckensturm.kern.Zeit
@@ -268,6 +269,20 @@ object VerwaltungLogik {
     val kurzeWochentage = listOf("SO", "MO", "DI", "MI", "DO", "FR", "SA")
 
     /** Mo bis So, wie im Web - die Datenbank zaehlt ab Sonntag (0). */
+    /** Der Knopf im Blatt "Plätze sperren": "Platz 1, 2 und 4 sperren", ohne Wahl nur "Sperren". */
+    fun sperrenKnopf(kuerzel: List<String>): String {
+        if (kuerzel.isEmpty()) return "Sperren"
+        val liste = if (kuerzel.size == 1) kuerzel[0] else "${kuerzel.dropLast(1).joinToString(", ")} und ${kuerzel.last()}"
+        return "Platz $liste sperren"
+    }
+
+    /** "Jeden Dienstag 18:30 – 20:00 auf Platz 1, vom 10.11.2026 bis 31.10.2027." */
+    fun serienSatz(f: SerienEingabe, plaetze: List<VerwalteterPlatz>): String {
+        val tag = Zeit.wochentageLang[(f.weekday % 7 + 7) % 7]
+        val platz = plaetze.firstOrNull { it.id == f.courtId }?.name ?: ""
+        return "Jeden $tag ${f.startTime} – ${f.endTime} auf $platz, vom ${f.validFrom} bis ${f.validTo}."
+    }
+
     val wochentagWahl: List<Pair<Int, String>> =
         listOf(1 to "Mo", 2 to "Di", 3 to "Mi", 4 to "Do", 5 to "Fr", 6 to "Sa", 0 to "So")
 

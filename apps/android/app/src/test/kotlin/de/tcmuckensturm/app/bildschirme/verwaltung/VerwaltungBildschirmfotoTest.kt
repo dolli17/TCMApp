@@ -152,14 +152,14 @@ class VerwaltungBildschirmfotoTest {
     fun hauptaktionOben() {
         val m = modell()
         setze(dunkel = false) { Seite(m) }
-        compose.onNode(hasText("Jetzt")).assertExists()
+        compose.onNode(hasText("JETZT")).assertExists()
         compose.onNode(hasText("Plätze aktiv", substring = true)).assertExists()
         compose.onNode(hasContentDescription("Plätze sperren")).performClick()
         assertEquals(VerwaltungBlatt.Sperren, m.blatt)
         m.blatt = null
         m.waehle(VerwaltungAnsicht.SERIEN)
         compose.waitForIdle()
-        compose.onNode(hasText("Laufend")).assertExists()
+        compose.onNode(hasText("LAUFEND")).assertExists()
         compose.onNode(hasContentDescription("Serie anlegen")).performClick()
         assertEquals(VerwaltungBlatt.SerieAnlegen, m.blatt)
     }
@@ -188,7 +188,7 @@ class VerwaltungBildschirmfotoTest {
         setze(dunkel) { Blatt(m, VerwaltungBlatt.Sperren) }
         // Alle Plaetze waehlen und sperren: die Datenbank meldet Buchungen im Weg.
         compose.onNode(hasContentDescription("Alle Plätze wählen")).performClick()
-        compose.onNode(hasText("Sperren")).performClick()
+        compose.onNode(hasText("Platz 1, 2, 3 und 4 sperren")).performClick()
         compose.waitForIdle()
         assertEquals(listOf("sperre p1,p2,p3,p4 29.10.2026 08:00-21:00 platzpflege verdraengen=false"), q.aufrufe)
         foto(name)

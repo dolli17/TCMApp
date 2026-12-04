@@ -6,15 +6,47 @@
  * drei zweistufig wie im Web: erst zaehlen bzw. die Vorschau, dann fragen,
  * dann verdraengen. Wer danach etwas aendert, muss neu pruefen - sonst
  * gaelte eine alte Zahl. Scheitert eine Aktion, bleibt das Blatt offen und
- * der Grund der Datenbank steht ueber dem Knopf; klappt sie, schliesst es
- * und die Meldung steht auf der Seite.
- *
- * Uhrzeit und Datum werden getippt wie in iOS und Expo (HH:MM, TT.MM.JJJJ),
- * mit einer Tastatur, die Punkt und Doppelpunkt hat.
+ * der Grund der Datenbank steht im Formular; klappt sie, schliesst es und
+ * die Meldung steht auf der Seite. Gestaltet wie in iOS: ✕ links, der eine
+ * Knopf unten fest, Datum und Uhrzeit in grauen Feldern mit Kalender und
+ * Uhr, Rueckfragen als Dialog.
  */
 
 package de.tcmuckensturm.app.bildschirme.verwaltung
 
+import de.tcmuckensturm.app.bildschirme.ZurueckKopf
+import de.tcmuckensturm.app.bildschirme.ZeitFeld
+import de.tcmuckensturm.app.bildschirme.WahlKapseln
+import de.tcmuckensturm.app.bildschirme.Symbol
+import de.tcmuckensturm.app.bildschirme.RahmenFeld
+import de.tcmuckensturm.app.bildschirme.Karte
+import de.tcmuckensturm.app.bildschirme.GrossStil
+import de.tcmuckensturm.app.bildschirme.GrossKnopf
+import de.tcmuckensturm.app.bildschirme.GedeckelteSchrift
+import de.tcmuckensturm.app.bildschirme.FussLeiste
+import de.tcmuckensturm.app.bildschirme.FeldStil
+import de.tcmuckensturm.app.bildschirme.Entwurf
+import de.tcmuckensturm.app.bildschirme.DatumFeld
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.Alignment
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -23,7 +55,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -48,33 +79,14 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import de.tcmuckensturm.app.bildschirme.AuswahlZeile
-import de.tcmuckensturm.app.bildschirme.DatumZeile
-import de.tcmuckensturm.app.bildschirme.FeldZeile
-import de.tcmuckensturm.app.bildschirme.Gruppe
-import de.tcmuckensturm.app.bildschirme.GruppenFuss
-import de.tcmuckensturm.app.bildschirme.GruppenKopf
-import de.tcmuckensturm.app.bildschirme.HakenZeile
-import de.tcmuckensturm.app.bildschirme.KopfLink
-import de.tcmuckensturm.app.bildschirme.ZeitZeile
-import de.tcmuckensturm.app.bildschirme.Hauptknopf
-import de.tcmuckensturm.app.bildschirme.Hinweis
-import de.tcmuckensturm.app.bildschirme.LeiserKnopf
 import de.tcmuckensturm.app.bildschirme.Rueckfrage
-import de.tcmuckensturm.app.bildschirme.konto.BlattKopf
-import de.tcmuckensturm.app.bildschirme.konto.KontoGruppe
-import de.tcmuckensturm.app.bildschirme.konto.KontoVerweis
 import de.tcmuckensturm.app.bildschirme.plaetze.PlaetzeLogik
-import de.tcmuckensturm.app.bildschirme.plaetze.Warnkasten
 import de.tcmuckensturm.app.daten.PlatzErgebnis
 import de.tcmuckensturm.app.daten.Serie
 import de.tcmuckensturm.app.daten.SerienTermin
 import de.tcmuckensturm.app.daten.VerwaltungsStand
-import de.tcmuckensturm.app.theme.TcmSchrift
 import de.tcmuckensturm.app.theme.TcmTheme
-import de.tcmuckensturm.app.ui.tokens.Abstand
 import de.tcmuckensturm.app.ui.tokens.Radius
-import de.tcmuckensturm.app.ui.tokens.Schrift
 import de.tcmuckensturm.kern.Zeit
 import kotlinx.coroutines.launch
 
@@ -112,96 +124,187 @@ fun VerwaltungBlattInhalt(m: VerwaltungModell, blatt: VerwaltungBlatt, zu: () ->
 // ---- Bausteine --------------------------------------------------------------------------
 
 /**
- * Rahmen eines Blatts: Kopf, Unterzeile, Inhalt zum Rollen; die Tastatur schiebt mit.
- * Mit `fuss` stehen die Knoepfe unten fest, mit feiner Linie abgesetzt.
+ * Rahmen eines Blatts wie FormBlatt in iOS: links rund ✕, mittig der Titel,
+ * der Inhalt rollt, unten fest der eine Knopf. Mit Aenderungen fragt ✕ erst nach.
  */
 @Composable
-private fun BlattRahmen(
+private fun FormBlatt(
     titel: String,
-    unterzeile: String? = null,
+    geaendert: Boolean,
+    laeuft: Boolean,
+    knopf: String,
+    knopfGesperrt: Boolean,
+    knopfStil: GrossStil = GrossStil.HAUPT,
+    speichern: () -> Unit,
+    fussHinweis: String? = null,
     zu: () -> Unit,
-    fuss: (@Composable ColumnScope.() -> Unit)? = null,
     inhalt: @Composable ColumnScope.() -> Unit,
 ) {
     val f = TcmTheme.farben
+    var verwerfen by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().background(f.bg).imePadding().navigationBarsPadding()) {
+        ZurueckKopf(titel, symbol = Icons.Outlined.Close, label = "Schließen", aktion = { if (geaendert) verwerfen = true else zu() })
         Column(
             Modifier
                 .fillMaxWidth()
                 .weight(1f, fill = false)
                 .verticalScroll(rememberScrollState())
-                .padding(start = Abstand.rand, end = Abstand.rand, bottom = if (fuss != null) Abstand.rand else 32.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp),
-        ) {
-            BlattKopf(titel, zu)
-            if (unterzeile != null) {
-                Text(unterzeile, style = TcmSchrift.text(Schrift.gewichtNormal, 14.sp).copy(lineHeight = 20.sp), color = f.ink2)
+                .padding(horizontal = Entwurf.rand)
+                .padding(top = 8.dp, bottom = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            content = inhalt,
+        )
+        FussLeiste {
+            GrossKnopf(knopf, stil = knopfStil, laeuft = laeuft, gesperrt = knopfGesperrt || laeuft, aktion = speichern)
+            if (fussHinweis != null) {
+                Text(
+                    fussHinweis,
+                    style = Entwurf.footnote,
+                    color = f.ink2,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                )
             }
-            inhalt()
         }
-        if (fuss != null) {
-            Box(Modifier.fillMaxWidth().height(1.dp).background(f.line))
-            Column(
-                Modifier.fillMaxWidth().padding(horizontal = Abstand.rand).padding(top = 14.dp, bottom = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                content = fuss,
+    }
+    if (verwerfen) {
+        Rueckfrage(
+            titel = "Änderungen verwerfen?",
+            aktion = "Verwerfen",
+            abbrechenText = "Weiter bearbeiten",
+            abbrechen = { verwerfen = false },
+            bestaetigen = {
+                verwerfen = false
+                zu()
+            },
+        )
+    }
+}
+
+/** Fehler der Datenbank als rote Flaeche im Formular. */
+@Composable
+private fun BlattFehler(text: String) {
+    val f = TcmTheme.farben
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .background(f.red.copy(alpha = 0.1f), RoundedCornerShape(16.dp))
+            .padding(14.dp)
+            .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Assertive },
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Icon(Icons.Filled.Warning, contentDescription = null, tint = f.redInk, modifier = Modifier.size(18.dp))
+        Text(text, style = Entwurf.schrift(15.sp, FontWeight.SemiBold), color = f.redInk)
+    }
+}
+
+/** Ueberschrift eines Abschnitts im Blatt, rechts optional ein blauer Verweis. */
+@Composable
+private fun AbschnittTitel(titel: String, verweis: String? = null, verweisName: String? = null, aktion: (() -> Unit)? = null) {
+    val f = TcmTheme.farben
+    Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(titel, style = Entwurf.schrift(21.sp, FontWeight.Bold, (-0.3).sp), color = f.ink, modifier = Modifier.weight(1f).semantics { heading() })
+        if (verweis != null && aktion != null) {
+            Text(
+                verweis,
+                style = Entwurf.schrift(15.sp, FontWeight.SemiBold),
+                color = f.blueInk,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(role = Role.Button, onClick = aktion)
+                    .semantics { contentDescription = verweisName ?: verweis }
+                    .padding(horizontal = 4.dp, vertical = 8.dp),
             )
         }
     }
 }
 
-/** Abschnitt mit Kopf, die Zeilen in einer Gruppe, darunter optional ein Fusstext (Section in iOS). */
+/** Grauer Satz unter einem Abschnitt. */
 @Composable
-private fun Abschnitt(
-    titel: String? = null,
-    fuss: String? = null,
-    rechts: KopfLink? = null,
-    inhalt: @Composable ColumnScope.() -> Unit,
-) {
-    Column {
-        if (titel != null) GruppenKopf(titel, rechts)
-        Gruppe(inhalt = inhalt)
-        if (fuss != null) GruppenFuss(fuss)
+private fun BlattNotiz(text: String) {
+    Text(text, style = Entwurf.schrift(14.sp), color = TcmTheme.farben.ink2)
+}
+
+/** Von und Bis als zwei graue Felder nebeneinander. */
+@Composable
+private fun VonBis(von: String, bis: String, vonSetzen: (String) -> Unit, bisSetzen: (String) -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        ZeitFeld("Von", von, vonSetzen, Modifier.weight(1f))
+        ZeitFeld("Bis", bis, bisSetzen, Modifier.weight(1f))
     }
 }
 
-/** Von und Bis als zwei Zeitzeilen (VonBis in iOS). */
+/** Runde Knoepfe wie im Entwurf ("1 2 3 …", "Mo Di …"): gewaehlt blau gefuellt. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun VonBis(von: String, bis: String, vonSetzen: (String) -> Unit, bisSetzen: (String) -> Unit, erste: Boolean = false) {
-    ZeitZeile("Von", von, vonSetzen, erste = erste)
-    ZeitZeile("Bis", bis, bisSetzen)
-}
-
-/** Die Wochentage fuer die Auswahl, lang geschrieben ("Dienstag"). */
-private val wochentage = VerwaltungLogik.wochentagWahl.map { (wert, _) -> wert to Zeit.wochentageLang[wert % 7] }
-
-/** Die Folgen vor dem Bestaetigen: was im Weg liegt (Folgen in Formular.tsx). */
-@Composable
-private fun Folgen(text: String, zeilen: List<String> = emptyList()) {
+private fun <W> KreisWahl(optionen: List<Triple<W, String, String>>, gewaehlt: (W) -> Boolean, mehrfach: Boolean = false, tippen: (W) -> Unit) {
     val f = TcmTheme.farben
-    val form = RoundedCornerShape(Radius.karte)
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .background(f.surf2, form)
-            .border(1.dp, f.line2, form)
-            .padding(14.dp)
-            .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Text(text, style = TcmSchrift.display(Schrift.gewichtHalbfett, 14.sp), color = f.ink)
-        for (z in zeilen) {
-            Text(z, style = TcmSchrift.text(Schrift.gewichtNormal, 13.5.sp).copy(fontFeatureSettings = "tnum"), color = f.ink)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        for ((wert, text, name) in optionen) {
+            val an = gewaehlt(wert)
+            Box(
+                Modifier
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .background(if (an) f.blue else f.surf)
+                    .border(1.dp, if (an) f.blue else f.line2, CircleShape)
+                    .then(
+                        if (mehrfach) {
+                            Modifier.toggleable(an, role = Role.Checkbox) { tippen(wert) }
+                        } else {
+                            Modifier.selectable(an, role = Role.RadioButton) { tippen(wert) }
+                        },
+                    )
+                    .semantics { contentDescription = name },
+                contentAlignment = Alignment.Center,
+            ) {
+                GedeckelteSchrift {
+                    Text(text, style = Entwurf.schrift(15.sp, FontWeight.SemiBold), color = if (an) f.onBrand else f.ink, maxLines = 1)
+                }
+            }
         }
     }
+}
+
+/** Was die Vorschau findet: gruen ohne Kollision, sonst rot mit den Terminen im Weg. */
+@Composable
+private fun Folgen(text: String, ok: Boolean, zeilen: List<String> = emptyList()) {
+    val f = TcmTheme.farben
+    Column(
+        Modifier.fillMaxWidth().semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Icon(
+                if (ok) Icons.Filled.CheckCircle else Icons.Filled.Warning,
+                contentDescription = null,
+                tint = if (ok) f.greenInk else f.redInk,
+                modifier = Modifier.size(18.dp),
+            )
+            Text(text, style = Entwurf.schrift(15.sp, FontWeight.SemiBold), color = if (ok) f.greenInk else f.redInk)
+        }
+        for (z in zeilen) {
+            Text(z, style = Entwurf.subheadline.copy(fontFeatureSettings = "tnum"), color = f.ink)
+        }
+    }
+}
+
+/** Die Rueckfrage vor dem Verdraengen (confirmationDialog in iOS). */
+@Composable
+private fun VerdraengenFrage(kollisionen: Int, ja: () -> Unit, nein: () -> Unit) {
+    Rueckfrage(
+        titel = PlaetzeLogik.imWegText(kollisionen),
+        aktion = PlaetzeLogik.verdraengenText(kollisionen),
+        abbrechenText = "Doch nicht",
+        abbrechen = nein,
+        bestaetigen = ja,
+    )
 }
 
 /** Der Tag von heute in Berlin, deutsch geschrieben. */
 private fun heute(m: VerwaltungModell): String = VerwaltungLogik.isoZuDeutsch(Zeit.berlinDay(m.jetzt))
 
 // ---- Plaetze sperren --------------------------------------------------------------------
-
-private const val ALLE = "__alle"
 
 @Composable
 private fun SperrenBlatt(m: VerwaltungModell, stand: VerwaltungsStand, zu: () -> Unit) {
@@ -240,62 +343,42 @@ private fun SperrenBlatt(m: VerwaltungModell, stand: VerwaltungsStand, zu: () ->
         }
     }
 
-    val k = kollisionen
-    BlattRahmen(
+    FormBlatt(
         titel = "Plätze sperren",
-        unterzeile = "Regen, Turnier, Platzpflege. Bestehende Buchungen werden erst nach Rückfrage verdrängt.",
+        geaendert = gewaehlt.isNotEmpty() || grund.isNotEmpty(),
+        laeuft = laeuft,
+        knopf = VerwaltungLogik.sperrenKnopf(plaetze.filter { it.id in gewaehlt }.map { VerwaltungLogik.platzChip(it.shortName) }),
+        knopfGesperrt = gewaehlt.isEmpty() || tag.isBlank(),
+        speichern = { absenden(verdraengen = false) },
         zu = zu,
-        fuss = {
-            if (k != null) {
-                Hauptknopf(PlaetzeLogik.verdraengenText(k), rot = true, gesperrt = laeuft) { absenden(verdraengen = true) }
-                LeiserKnopf("Doch nicht") { kollisionen = null }
-            } else {
-                Hauptknopf(
-                    if (laeuft) "Wird gesperrt…" else "Sperren",
-                    // Der Grund ist freiwillig; was die Sperrung ist, sagt die Art.
-                    gesperrt = laeuft || gewaehlt.isEmpty() || tag.isBlank(),
-                ) { absenden(verdraengen = false) }
-            }
-        },
     ) {
-        // Die Plaetze als Zeilen mit Haken; "Alle" / "Keinen" rechts im Kopf.
-        Abschnitt(
+        fehler?.let { BlattFehler(it) }
+        AbschnittTitel(
             "Plätze",
-            rechts = KopfLink(
-                if (alleGewaehlt) "Keinen" else "Alle",
-                label = if (alleGewaehlt) "Keinen Platz wählen" else "Alle Plätze wählen",
-            ) {
-                geaendert { gewaehlt = if (alleGewaehlt) emptyList() else plaetze.map { it.id } }
-            },
-        ) {
-            plaetze.forEachIndexed { i, p ->
-                HakenZeile(
-                    p.name ?: VerwaltungLogik.platzChip(p.shortName),
-                    p.id in gewaehlt,
-                    { geaendert { gewaehlt = if (p.id in gewaehlt) gewaehlt - p.id else gewaehlt + p.id } },
-                    erste = i == 0,
-                    mehrfach = true,
-                )
-            }
-        }
-        Abschnitt("Zeit") {
-            DatumZeile("Tag", tag, { geaendert { tag = it } }, erste = true)
-            VonBis(von, bis, { geaendert { von = it } }, { geaendert { bis = it } })
-        }
-        Abschnitt("Art") {
-            AuswahlZeile("Kategorie", stand.blockungsarten.map { it.code to (it.name ?: it.code) }, art, { geaendert { art = it } }, erste = true)
-            FeldZeile("Grund", grund, { grund = it }, platzhalter = "Freiwillig")
-        }
-
-        fehler?.let { Hinweis(it) }
-        if (k != null) Warnkasten(PlaetzeLogik.imWegText(k))
+            verweis = if (alleGewaehlt) "Keinen" else "Alle",
+            verweisName = if (alleGewaehlt) "Keinen Platz wählen" else "Alle Plätze wählen",
+        ) { geaendert { gewaehlt = if (alleGewaehlt) emptyList() else plaetze.map { it.id } } }
+        KreisWahl(
+            plaetze.map { Triple(it.id, VerwaltungLogik.platzChip(it.shortName), it.name ?: "Platz ${VerwaltungLogik.platzChip(it.shortName)}") },
+            gewaehlt = { it in gewaehlt },
+            mehrfach = true,
+        ) { id -> geaendert { gewaehlt = if (id in gewaehlt) gewaehlt - id else gewaehlt + id } }
+        AbschnittTitel("Zeit")
+        DatumFeld("Tag", tag, { geaendert { tag = it } }, anzeige = { d -> VerwaltungLogik.deutschZuIso(d)?.let(PlaetzeLogik::tagLang) ?: d })
+        VonBis(von, bis, { geaendert { von = it } }, { geaendert { bis = it } })
+        AbschnittTitel("Art")
+        WahlKapseln(stand.blockungsarten.map { it.code to (it.name ?: it.code) }, art, { geaendert { art = it } })
+        RahmenFeld("Grund", grund, { grund = it }, platzhalter = "Freiwillig", stil = FeldStil.GRAU, bedienName = "Grund")
+        BlattNotiz("Regen, Turnier, Platzpflege. Bestehende Buchungen werden erst nach Rückfrage verdrängt.")
     }
+    kollisionen?.let { k -> VerdraengenFrage(k, ja = { absenden(verdraengen = true) }, nein = { kollisionen = null }) }
 }
 
 // ---- Serie anlegen ----------------------------------------------------------------------
 
 @Composable
 private fun SerieAnlegenBlatt(m: VerwaltungModell, stand: VerwaltungsStand, zu: () -> Unit) {
+    val f = TcmTheme.farben
     val scope = rememberCoroutineScope()
     var form by remember {
         val heute = heute(m)
@@ -347,47 +430,53 @@ private fun SerieAnlegenBlatt(m: VerwaltungModell, stand: VerwaltungsStand, zu: 
         }
     }
 
-    BlattRahmen(titel = "Serie anlegen", zu = zu) {
-        Abschnitt {
-            FeldZeile("Titel", form.title, { setze(form.copy(title = it)) }, erste = true, platzhalter = "etwa Jugendtraining")
-            AuswahlZeile(
-                "Art",
-                stand.blockungsarten.map { it.code to (it.name ?: it.code) },
-                form.bookingTypeCode,
-                { setze(form.copy(bookingTypeCode = it)) },
-            )
-            AuswahlZeile(
-                "Platz",
-                stand.aktivePlaetze.map { it.id to (it.name ?: VerwaltungLogik.platzChip(it.shortName)) },
-                form.courtId,
-                { setze(form.copy(courtId = it)) },
-            )
+    val v = vorschau
+    FormBlatt(
+        titel = "Serie anlegen",
+        geaendert = form.title.isNotEmpty(),
+        laeuft = laeuft,
+        knopf = if (v == null) "Vorschau" else VerwaltungLogik.anlegenText(v.size, kollisionen.size),
+        knopfGesperrt = form.title.isBlank(),
+        speichern = { if (v == null) pruefen() else anlegen(verdraengen = kollisionen.isNotEmpty()) },
+        fussHinweis = if (v == null) "Erst die Vorschau zeigt, was im Weg liegt." else null,
+        zu = zu,
+    ) {
+        fehler?.let { BlattFehler(it) }
+        RahmenFeld("Titel", form.title, { setze(form.copy(title = it)) }, platzhalter = "etwa Jugendtraining", stil = FeldStil.GRAU, bedienName = "Titel")
+        AbschnittTitel("Art")
+        WahlKapseln(stand.blockungsarten.map { it.code to (it.name ?: it.code) }, form.bookingTypeCode, { setze(form.copy(bookingTypeCode = it)) })
+        AbschnittTitel("Platz")
+        KreisWahl(
+            stand.aktivePlaetze.map { Triple(it.id, VerwaltungLogik.platzChip(it.shortName), it.name ?: VerwaltungLogik.platzChip(it.shortName)) },
+            gewaehlt = { it == form.courtId },
+        ) { setze(form.copy(courtId = it)) }
+        AbschnittTitel("Wann")
+        KreisWahl(
+            VerwaltungLogik.wochentagWahl.map { (wert, kurz) -> Triple(wert, kurz, Zeit.wochentageLang[wert % 7]) },
+            gewaehlt = { it == form.weekday },
+        ) { setze(form.copy(weekday = it)) }
+        VonBis(form.startTime, form.endTime, { setze(form.copy(startTime = it)) }, { setze(form.copy(endTime = it)) })
+        AbschnittTitel("Zeitraum")
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            DatumFeld("Ab", form.validFrom, { setze(form.copy(validFrom = it)) }, Modifier.weight(1f))
+            DatumFeld("Bis", form.validTo, { setze(form.copy(validTo = it)) }, Modifier.weight(1f))
         }
-        Abschnitt("Wann") {
-            AuswahlZeile("Wochentag", wochentage, form.weekday, { setze(form.copy(weekday = it)) }, erste = true)
-            VonBis(form.startTime, form.endTime, { setze(form.copy(startTime = it)) }, { setze(form.copy(endTime = it)) })
-        }
-        Abschnitt("Zeitraum") {
-            DatumZeile("Ab", form.validFrom, { setze(form.copy(validFrom = it)) }, erste = true)
-            DatumZeile("Bis", form.validTo, { setze(form.copy(validTo = it)) })
-        }
-
-        fehler?.let { Hinweis(it) }
-        val v = vorschau
         if (v != null) {
+            AbschnittTitel("Vorschau")
             Folgen(
                 VerwaltungLogik.vorschauText(v.size, kollisionen.size),
-                kollisionen.map { VerwaltungLogik.kollisionsZeile(it.startsAt, it.conflictMemberName, it.conflictKind) },
+                ok = kollisionen.isEmpty(),
+                zeilen = kollisionen.map { VerwaltungLogik.kollisionsZeile(it.startsAt, it.conflictMemberName, it.conflictKind) },
             )
-            Hauptknopf(
-                if (laeuft) "Wird angelegt…" else VerwaltungLogik.anlegenText(v.size, kollisionen.size),
-                gesperrt = laeuft,
-            ) { anlegen(verdraengen = kollisionen.isNotEmpty()) }
         } else {
-            Hauptknopf(
-                if (laeuft) "Wird geprüft…" else "Vorschau",
-                gesperrt = laeuft || form.title.isBlank(),
-            ) { pruefen() }
+            // Wie im Entwurf: in einem Satz, was angelegt wird.
+            Row(
+                Modifier.fillMaxWidth().background(f.blueSoft, RoundedCornerShape(16.dp)).padding(14.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Icon(Symbol.kalender, contentDescription = null, tint = f.blueInk, modifier = Modifier.size(20.dp))
+                Text(VerwaltungLogik.serienSatz(form, stand.aktivePlaetze), style = Entwurf.schrift(15.sp), color = f.ink)
+            }
         }
     }
 }
@@ -400,15 +489,20 @@ private fun SerieAnlegenBlatt(m: VerwaltungModell, stand: VerwaltungsStand, zu: 
  */
 @Composable
 private fun SerieBlatt(m: VerwaltungModell, serie: Serie, zu: () -> Unit) {
+    val f = TcmTheme.farben
     val scope = rememberCoroutineScope()
-    var von by rememberSaveable(serie.id) { mutableStateOf((serie.startTime ?: "").take(5)) }
-    var bis by rememberSaveable(serie.id) { mutableStateOf((serie.endTime ?: "").take(5)) }
-    var titel by rememberSaveable(serie.id) { mutableStateOf(serie.title ?: "") }
-    var ende by rememberSaveable(serie.id) { mutableStateOf(VerwaltungLogik.isoZuDeutsch(serie.validTo)) }
+    val anfang = remember(serie.id) {
+        listOf((serie.startTime ?: "").take(5), (serie.endTime ?: "").take(5), serie.title ?: "", VerwaltungLogik.isoZuDeutsch(serie.validTo))
+    }
+    var von by rememberSaveable(serie.id) { mutableStateOf(anfang[0]) }
+    var bis by rememberSaveable(serie.id) { mutableStateOf(anfang[1]) }
+    var titel by rememberSaveable(serie.id) { mutableStateOf(anfang[2]) }
+    var ende by rememberSaveable(serie.id) { mutableStateOf(anfang[3]) }
     var kollisionen by remember { mutableStateOf<Int?>(null) }
     var beendenFrage by remember { mutableStateOf(false) }
     var fehler by remember { mutableStateOf<String?>(null) }
     var laeuft by remember { mutableStateOf(false) }
+    val geaendert = listOf(von, bis, titel, ende) != anfang
 
     fun ausfuehren(aufruf: suspend () -> PlatzErgebnis, mitKollisionen: Boolean) {
         if (laeuft) return
@@ -430,35 +524,52 @@ private fun SerieBlatt(m: VerwaltungModell, serie: Serie, zu: () -> Unit) {
     fun speichern(verdraengen: Boolean) =
         ausfuehren({ m.quelle.aendereSerie(serie.id, von, bis, titel, ende, verdraengen) }, mitKollisionen = true)
 
-    BlattRahmen(
-        titel = serie.title ?: "Serie",
-        unterzeile = VerwaltungLogik.serienUnterzeile(serie.courtName, serie.weekday, serie.typeName),
+    // Jede Aenderung macht eine alte Kollisionszahl ungueltig.
+    fun zuruecksetzend(setze: (String) -> Unit): (String) -> Unit = {
+        setze(it)
+        kollisionen = null
+    }
+
+    FormBlatt(
+        titel = "Serie",
+        geaendert = geaendert,
+        laeuft = laeuft,
+        knopf = "Änderung speichern",
+        knopfGesperrt = !geaendert || titel.isBlank(),
+        speichern = { speichern(verdraengen = false) },
         zu = zu,
     ) {
-        Abschnitt(
-            fuss = "Vergangene Termine bleiben stehen. Geändert wird ab heute: die künftigen werden abgesagt und in der neuen Lage neu angelegt.",
+        Column(Modifier.semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                serie.title ?: "Serie",
+                style = Entwurf.schrift(30.sp, FontWeight.ExtraBold, (-0.6).sp).copy(lineHeight = 34.sp),
+                color = f.ink,
+                modifier = Modifier.semantics { heading() },
+            )
+            Text(VerwaltungLogik.serienUnterzeile(serie.courtName, serie.weekday, serie.typeName), style = Entwurf.schrift(16.sp), color = f.ink2)
+        }
+        fehler?.let { BlattFehler(it) }
+        RahmenFeld("Titel", titel, { titel = it }, stil = FeldStil.GRAU, bedienName = "Titel")
+        VonBis(von, bis, zuruecksetzend { von = it }, zuruecksetzend { bis = it })
+        DatumFeld("Läuft bis", ende, zuruecksetzend { ende = it })
+        BlattNotiz("Vergangene Termine bleiben stehen. Geändert wird ab heute: die künftigen werden abgesagt und in der neuen Lage neu angelegt.")
+        Karte {
+            Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}.padding(14.dp)) {
+                Text("Offene Termine", style = Entwurf.body, color = f.ink, modifier = Modifier.weight(1f))
+                Text("${serie.kuenftige ?: 0}", style = Entwurf.body.copy(fontFeatureSettings = "tnum"), color = f.ink2)
+            }
+        }
+        // Zerstoerendes am Ende, mit Rueckfrage.
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 50.dp)
+                .clip(CircleShape)
+                .background(f.red.copy(alpha = 0.1f))
+                .clickable(enabled = !laeuft, role = Role.Button) { beendenFrage = true },
+            contentAlignment = Alignment.Center,
         ) {
-            FeldZeile("Titel", titel, { titel = it }, erste = true)
-            VonBis(von, bis, { von = it }, { bis = it })
-            DatumZeile("Läuft bis", ende, { ende = it })
-        }
-
-        fehler?.let { Hinweis(it) }
-        val k = kollisionen
-        if (k != null) {
-            Folgen(PlaetzeLogik.imWegText(k))
-            Hauptknopf(PlaetzeLogik.verdraengenText(k), rot = true, kompakt = true, gesperrt = laeuft) { speichern(verdraengen = true) }
-        } else {
-            Hauptknopf(
-                if (laeuft) "Wird gespeichert…" else "Änderung speichern",
-                gesperrt = laeuft || titel.isBlank(),
-            ) { speichern(verdraengen = false) }
-        }
-        LeiserKnopf("Abbrechen", aktion = zu)
-
-        // Zerstoerendes am Ende, mit Rueckfrage als Aktionsblatt (Regel 4).
-        KontoGruppe(Modifier.padding(top = Abstand.s)) {
-            KontoVerweis("Serie beenden", rot = true) { if (!laeuft) beendenFrage = true }
+            Text("Serie beenden", style = Entwurf.headline, color = f.redInk)
         }
     }
     if (beendenFrage) {
@@ -474,4 +585,5 @@ private fun SerieBlatt(m: VerwaltungModell, serie: Serie, zu: () -> Unit) {
             },
         )
     }
+    kollisionen?.let { k -> VerdraengenFrage(k, ja = { speichern(verdraengen = true) }, nein = { kollisionen = null }) }
 }

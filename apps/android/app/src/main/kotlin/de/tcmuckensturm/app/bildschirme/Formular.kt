@@ -9,6 +9,7 @@
 
 package de.tcmuckensturm.app.bildschirme
 
+import androidx.compose.ui.semantics.role
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -364,36 +365,7 @@ fun DatumZeile(
             WertKapsel(text = wertText ?: leerText, leer = tag == null, gesperrt = gesperrt)
         }
     }
-    if (!offen) return
-
-    val vonMillis = von?.let(FormularLogik::millis)
-    val bisMillis = bis?.let(FormularLogik::millis)
-    val zustand = rememberDatePickerState(
-        initialSelectedDateMillis = (tag ?: vorschlag)?.let(FormularLogik::millis),
-        yearRange = (von?.year ?: 1900)..(bis?.year ?: 2100),
-        selectableDates = object : SelectableDates {
-            override fun isSelectableDate(utcTimeMillis: Long) =
-                (vonMillis == null || utcTimeMillis >= vonMillis) && (bisMillis == null || utcTimeMillis <= bisMillis)
-        },
-    )
-    DatePickerDialog(
-        onDismissRequest = { offen = false },
-        confirmButton = {
-            TextButton(onClick = {
-                zustand.selectedDateMillis?.let { setzen(FormularLogik.datumText(FormularLogik.tag(it))) }
-                offen = false
-            }) { Text("Übernehmen") }
-        },
-        dismissButton = { TextButton(onClick = { offen = false }) { Text("Abbrechen") } },
-    ) {
-        AufDeutsch {
-            DatePicker(
-                state = zustand,
-                title = { Text(label, Modifier.padding(start = 24.dp, top = 16.dp)) },
-                dateFormatter = remember { DatePickerDefaults.dateFormatter(selectedDateSkeleton = "dd.MM.yyyy") },
-            )
-        }
-    }
+    if (offen) DatumDialog(label, tag, vorschlag, von, bis, setzen) { offen = false }
 }
 
 /** Zeitzeile: Etikett links, rechts eine graue Kapsel mit der Uhrzeit ("18:30"). Antippen oeffnet die Uhr. */
@@ -417,25 +389,124 @@ fun ZeitZeile(
             WertKapsel(text = wertText ?: "Uhrzeit wählen", leer = zeit == null, gesperrt = gesperrt)
         }
     }
-    if (!offen) return
+    if (offen) ZeitDialog(label, wert, setzen) { offen = false }
+}
 
+/** Der Kalender als Dialog; der Wert kommt deutsch geschrieben zurueck. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DatumDialog(
+    label: String,
+    tag: LocalDate?,
+    vorschlag: LocalDate?,
+    von: LocalDate?,
+    bis: LocalDate?,
+    setzen: (String) -> Unit,
+    zu: () -> Unit,
+) {
+    val vonMillis = von?.let(FormularLogik::millis)
+    val bisMillis = bis?.let(FormularLogik::millis)
+    val zustand = rememberDatePickerState(
+        initialSelectedDateMillis = (tag ?: vorschlag)?.let(FormularLogik::millis),
+        yearRange = (von?.year ?: 1900)..(bis?.year ?: 2100),
+        selectableDates = object : SelectableDates {
+            override fun isSelectableDate(utcTimeMillis: Long) =
+                (vonMillis == null || utcTimeMillis >= vonMillis) && (bisMillis == null || utcTimeMillis <= bisMillis)
+        },
+    )
+    DatePickerDialog(
+        onDismissRequest = { zu() },
+        confirmButton = {
+            TextButton(onClick = {
+                zustand.selectedDateMillis?.let { setzen(FormularLogik.datumText(FormularLogik.tag(it))) }
+                zu()
+            }) { Text("Übernehmen") }
+        },
+        dismissButton = { TextButton(onClick = { zu() }) { Text("Abbrechen") } },
+    ) {
+        AufDeutsch {
+            DatePicker(
+                state = zustand,
+                title = { Text(label, Modifier.padding(start = 24.dp, top = 16.dp)) },
+                dateFormatter = remember { DatePickerDefaults.dateFormatter(selectedDateSkeleton = "dd.MM.yyyy") },
+            )
+        }
+    }
+}
+
+/** Die Uhr als Dialog, 24 Stunden. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ZeitDialog(label: String, wert: String, setzen: (String) -> Unit, zu: () -> Unit) {
+    val zeit = FormularLogik.zeit(wert)
     val zustand = rememberTimePickerState(
         initialHour = (zeit?.first ?: 18) % 24,
         initialMinute = zeit?.second ?: 0,
         is24Hour = true,
     )
     AlertDialog(
-        onDismissRequest = { offen = false },
+        onDismissRequest = { zu() },
         confirmButton = {
             TextButton(onClick = {
                 setzen(FormularLogik.gewaehlteZeit(wert, zustand.hour, zustand.minute))
-                offen = false
+                zu()
             }) { Text("Übernehmen") }
         },
-        dismissButton = { TextButton(onClick = { offen = false }) { Text("Abbrechen") } },
+        dismissButton = { TextButton(onClick = { zu() }) { Text("Abbrechen") } },
         title = { Text(label) },
         text = { AufDeutsch { TimePicker(state = zustand) } },
     )
+}
+
+/**
+ * Graues Feld wie im Entwurf: klein das Etikett, darunter die Uhrzeit.
+ * Antippen oeffnet die Uhr (ZeitFeld in iOS).
+ */
+@Composable
+fun ZeitFeld(label: String, wert: String, setzen: (String) -> Unit, modifier: Modifier = Modifier) {
+    var offen by remember { mutableStateOf(false) }
+    val zeit = FormularLogik.zeit(wert)
+    val text = zeit?.let { FormularLogik.zeitText(it.first, it.second) }
+    GrauesFeld(label, text ?: "–", text?.let { "$it Uhr" } ?: "keine Uhrzeit", modifier) { offen = true }
+    if (offen) ZeitDialog(label, wert, setzen) { offen = false }
+}
+
+/** Graues Feld mit dem Tag; `anzeige` schreibt ihn lang ("Freitag, 4. Dezember"). Antippen oeffnet den Kalender. */
+@Composable
+fun DatumFeld(
+    label: String,
+    wert: String,
+    setzen: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    anzeige: (String) -> String = { it },
+) {
+    var offen by remember { mutableStateOf(false) }
+    val tag = FormularLogik.datum(wert)
+    val text = if (tag != null) anzeige(FormularLogik.datumText(tag)) else "Datum wählen"
+    GrauesFeld(label, text, text, modifier) { offen = true }
+    if (offen) DatumDialog(label, tag, null, null, null, setzen) { offen = false }
+}
+
+@Composable
+private fun GrauesFeld(label: String, text: String, ansage: String, modifier: Modifier, oeffnen: () -> Unit) {
+    val f = TcmTheme.farben
+    Column(
+        modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(f.chip)
+            .clickable(role = Role.Button, onClick = oeffnen)
+            .clearAndSetSemantics {
+                contentDescription = "$label, $ansage"
+                role = Role.Button
+            }
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
+    ) {
+        Text(label, style = Entwurf.caption, color = f.ink2)
+        Text(text, style = Entwurf.body.copy(fontFeatureSettings = "tnum"), color = f.ink)
+    }
 }
 
 // ---- Auswahl --------------------------------------------------------------------
