@@ -31,6 +31,13 @@ function erfolg(page: Page): Locator {
   return page.locator(".hinweis.erfolg");
 }
 
+/** Eine Karte in einer Spalte der Finanzen-Übersicht (TCM-69), erkannt an ihrem Titel. */
+function karteIn(page: Page, spalte: "Abzurechnen" | "Bereit zum Einzug", titel: string): Locator {
+  return page
+    .locator(`ul[aria-label="${spalte}"] > li`)
+    .filter({ has: page.locator("b", { hasText: new RegExp(`^${titel}$`) }) });
+}
+
 /** Die Zeile der Test-Beitragsart unter Kasse › Beitragsarten. */
 function artZeile(page: Page): Locator {
   return zeileIn(page, "Beitragsarten", ART.code);
@@ -230,7 +237,7 @@ test.describe("Arbeitsdienst", () => {
     await fenster.getByRole("button", { name: "Setzen" }).click();
   }
 
-  test("Soll-Stunden setzen, Einsatz eintragen, Vorjahr abrechnen", async ({ page }) => {
+  test("Soll-Stunden setzen, Einsatz eintragen, Vorjahr in Finanzen abrechnen", async ({ page }) => {
     test.setTimeout(150_000);
     const nachname = testName("Dienst");
     const jahr = diesesJahr();
@@ -270,28 +277,42 @@ test.describe("Arbeitsdienst", () => {
 
     // Einsatz eintragen: das Jahr ergibt sich aus dem Tag, also ein Tag im Vorjahr.
     await zeile.getByRole("button", { name: /Einsatz eintragen$/ }).click();
-    let fenster = blatt(page);
-    await fenster.getByLabel("Stunden").fill("2");
-    await fenster.getByLabel("Am").fill(`${vorjahr}-06-14`);
-    await fenster.getByLabel("Was wurde gemacht").fill("ZZTest Platzaufbau");
-    await fenster.getByRole("button", { name: "Eintragen" }).click();
+    const eintragen = blatt(page);
+    await eintragen.getByLabel("Stunden").fill("2");
+    await eintragen.getByLabel("Am").fill(`${vorjahr}-06-14`);
+    await eintragen.getByLabel("Was wurde gemacht").fill("ZZTest Platzaufbau");
+    await eintragen.getByRole("button", { name: "Eintragen" }).click();
     await expect(erfolg(page)).toHaveText("2 Stunden eingetragen.", { timeout: 20_000 });
     await expect(zeile).toContainText("2 von 6 h · 1 Einsatz");
     await expect(zeile.locator(".betrag")).toHaveText("4 h");
 
-    // Jahresausgleich: erst die Rückfrage, dann wird aus den vier Stunden eine Forderung.
+    // Jahresausgleich: abgerechnet wird nicht mehr hier, sondern in Finanzen (TCM-69).
     await page.goto(`/admin/arbeitsdienst?jahr=${vorjahr}`);
     const ausgleich = page.locator("section.karte", { hasText: `Jahresausgleich ${vorjahr}` });
-    const bestaetigen = ausgleich.getByRole("button", { name: /^\d+ Forderung(en)? über [\d.]+,\d\d\s€ erzeugen$/ });
-    await ausgleich.getByRole("button", { name: "Jahr abrechnen" }).click();
-    await expect(bestaetigen).toBeVisible();
-    await ausgleich.getByRole("button", { name: "Doch nicht" }).click();
-    await expect(bestaetigen).toHaveCount(0);
-    await ausgleich.getByRole("button", { name: "Jahr abrechnen" }).click();
-    await bestaetigen.click();
+    await expect(ausgleich.getByRole("button", { name: "Jahr abrechnen" })).toHaveCount(0);
+    await expect(ausgleich).toContainText("Fehlende Stunden werden am Jahresende in Finanzen abgerechnet.");
+    await ausgleich.getByRole("link", { name: "Zu den Finanzen" }).click();
+
+    // Der Link öffnet das Blatt „Abrechnen“ gleich in Schritt 2, mit Anzahl und Summe.
+    await page.waitForURL(new RegExp(`abrechnen=arbeitsdienst-${vorjahr}`));
+    let fenster = blatt(page);
+    const knopf = fenster.getByRole("button", { name: `Arbeitsdienst ${vorjahr} abrechnen` });
+    await expect(knopf).toBeVisible();
+    await expect(fenster).toContainText(/\d+ Mitglied(er)? bekomm(t|en)/);
+    await expect(fenster).toContainText("Noch wird nichts abgebucht.");
+    // Zurück führt zu Schritt 1, dort steht der Arbeitsdienst unter den Quellen.
+    await fenster.getByRole("button", { name: "Zurück" }).click();
+    await expect(fenster).toContainText("Was soll abgerechnet werden?");
+    await fenster.getByRole("button", { name: new RegExp(`^Arbeitsdienst ${vorjahr},`) }).click();
+    await knopf.click();
     await expect(erfolg(page)).toContainText(/^\d+ Mitglied(er)? abgerechnet, \d+ Forderung(en)? entstanden\.$/, {
       timeout: 20_000,
     });
+    await expect(blatt(page)).toHaveCount(0);
+    await expect(karteIn(page, "Abzurechnen", `Arbeitsdienst ${vorjahr}`)).toHaveCount(0);
+    await expect(karteIn(page, "Bereit zum Einzug", `Arbeitsdienst ${vorjahr}`)).toHaveCount(1);
+
+    await page.goto(`/admin/arbeitsdienst?jahr=${vorjahr}`);
     await expect(ausgleich).toContainText(`Für ${vorjahr} ist bereits alles abgerechnet.`);
 
     // Abgerechnet heißt eingefroren: die Zeile nimmt keinen Einsatz mehr an.
@@ -428,7 +449,7 @@ test.describe("Getränkemonat", () => {
     );
   }
 
-  test("Monat in einem Schritt abrechnen, die Forderung steht in der Kasse", async ({ page }) => {
+  test("Monat über das Blatt „Abrechnen“ abrechnen, dann steht er bereit zum Einzug", async ({ page }) => {
     const m = testmonat();
     wegraeumen(m);
     // Zwei Entnahmen von Kira Kasse mitten im Testmonat, zum heutigen Preis.
@@ -446,41 +467,47 @@ test.describe("Getränkemonat", () => {
     try {
       await anmelden(page, NUTZER.admin);
       await page.goto("/admin/finanzen?abschnitt=uebersicht");
-      const zeile = zeileIn(page, "Getränkemonate", m.titel);
-      await expect(zeile).toContainText("1 Entnahmen · 1 Mitglieder");
-      await expect(zeile).toContainText(/3,00\s€/);
+      const titel = `Getränke ${m.titel}`;
+      const karte = karteIn(page, "Abzurechnen", titel);
+      await expect(karte).toContainText(/1 Mitglied · 3,00\s€/);
+      await expect(karteIn(page, "Bereit zum Einzug", titel)).toHaveCount(0);
 
-      // Ein Knopf statt „Monat schließen“ und „Forderungen erzeugen“ (TCM-66).
-      await zeile.getByRole("button", { name: new RegExp(`${m.name} abrechnen$`) }).click();
-      const fenster0 = blatt(page);
-      await expect(fenster0.getByRole("button", { name: "Monat schließen" })).toHaveCount(0);
-      await expect(fenster0.getByRole("button", { name: "Forderungen erzeugen" })).toHaveCount(0);
-      await fenster0.getByRole("button", { name: `${m.name} abrechnen`, exact: true }).click();
-
-      // Erst eine Rückfrage mit Mitgliedern und Summe; Abbrechen rechnet nichts ab.
-      const rueckfrage = page.locator("dialog.rueckfrage-blatt", { hasText: "Mit dem Abrechnen" });
-      await expect(rueckfrage).toContainText("1 Mitglied, 3,00");
-      await expect(rueckfrage).toContainText(
-        `Mit dem Abrechnen nimmt die Theke für ${m.name} nichts mehr an, und für jedes Mitglied entsteht eine Forderung. Abgebucht wird erst mit dem Einzug.`,
+      // Der Knopf auf der Karte öffnet das Blatt „Abrechnen“ gleich in Schritt 2 (TCM-69).
+      await karte.getByRole("link", { name: "Abrechnen" }).click();
+      const fenster = blatt(page);
+      await expect(fenster).toContainText(/1 Mitglied bekommt eine Forderung, zusammen 3,00\s€\./);
+      await expect(fenster).toContainText(`Danach nimmt die Theke für ${m.titel} nichts mehr an.`);
+      await expect(fenster).toContainText(
+        "Noch wird nichts abgebucht. Abbuchen kommt erst mit dem Einzug, mit Ankündigung an die Mitglieder.",
       );
-      await rueckfrage.getByRole("button", { name: "Abbrechen" }).click();
-      await expect(rueckfrage).toHaveCount(0);
-      await expect(zeile).not.toContainText("Forderungen");
+      // Abbrechen rechnet nichts ab.
+      await fenster.getByRole("button", { name: "Abbrechen" }).click();
+      await expect(fenster).toHaveCount(0);
+      await expect(karte).toHaveCount(1);
 
-      await fenster0.getByRole("button", { name: `${m.name} abrechnen`, exact: true }).click();
-      await rueckfrage.getByRole("button", { name: "Ja, abrechnen" }).click();
+      // Über den gelben Knopf im Kopf: Schritt 1, dann der Monat.
+      await page.locator(".verwaltung-kopf .aktionen").getByRole("link", { name: "Abrechnen" }).click();
+      await expect(fenster).toContainText("Was soll abgerechnet werden? Danach steht es bereit zum Einzug.");
+      await fenster.getByRole("button", { name: new RegExp(`^${titel},`) }).click();
+      await fenster.getByRole("button", { name: `${m.name} abrechnen`, exact: true }).click();
       await expect(erfolg(page)).toHaveText("Monat abgerechnet. 1 Forderung erzeugt.", { timeout: 20_000 });
-      await expect(zeile).toContainText("1 Forderungen");
+      await expect(fenster).toHaveCount(0);
 
-      // Die Forderung nennt Monat und Entnahmen; als Nächstes steht der Einzug an.
-      await zeile.getByRole("button", { name: /Einzug vorbereiten$/ }).click();
-      await expect(blatt(page).getByRole("link", { name: "Einzug vorbereiten" })).toHaveAttribute(
-        "href",
-        new RegExp(`/admin/finanzen/einzuege/neu\\?gruppe=drinks.*${m.label}`),
-      );
-      const fenster = await forderungOeffnen(page, { art: "drinks", stand: "open" }, `${m.label} (1 Entnahmen)`);
-      await expect(fenster).toContainText(ZAHLERIN);
-      await expect(fenster.locator("dl.angaben")).toContainText(/3,00\s€/);
+      // Die Karte wandert von „Abzurechnen“ nach „Bereit zum Einzug“.
+      await expect(karte).toHaveCount(0);
+      const bereit = karteIn(page, "Bereit zum Einzug", titel);
+      await expect(bereit).toContainText(/1 Forderung · 3,00\s€/);
+
+      // Die Forderung nennt Monat und Entnahmen.
+      const forderung = await forderungOeffnen(page, { art: "drinks", stand: "open" }, `${m.label} (1 Entnahmen)`);
+      await expect(forderung).toContainText(ZAHLERIN);
+      await expect(forderung.locator("dl.angaben")).toContainText(/3,00\s€/);
+
+      // „Einzug starten“ wählt genau diese Gruppe vor.
+      await page.goto("/admin/finanzen?abschnitt=uebersicht");
+      await bereit.getByRole("link", { name: "Einzug starten" }).click();
+      await page.waitForURL(new RegExp(`/admin/finanzen/einzuege/neu\\?gruppe=drinks.*${m.label}`));
+      await expect(page.getByRole("checkbox", { name: new RegExp(titel) })).toBeChecked();
     } finally {
       wegraeumen(m);
     }

@@ -2233,6 +2233,33 @@ dl.angaben dd { margin: 0; font-weight: 600; text-align: right; }
   .geldweg-karte .geldweg-balken, .geldweg-karte .zeile, .geldweg-karte > small { display: none; }
   .geldweg-karte { padding: 20px 22px; }
 }
+/* Finanzen-Übersicht als Weg des Geldes (TCM-69): drei Spalten, am Telefon untereinander */
+.geldweg-spalten { display: grid; grid-template-columns: 1fr; gap: 22px; margin-bottom: 24px; }
+@media (min-width: 900px) {
+  .geldweg-spalten { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; align-items: start; }
+}
+.geldweg-spalte { min-width: 0; display: grid; gap: 10px; align-content: start; }
+.geldweg-spalte-kopf { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 15px; font-weight: 700; }
+.geldweg-spalte-kopf .nr {
+  width: 22px; height: 22px; border-radius: 11px; flex: 0 0 auto;
+  display: inline-grid; place-items: center; font-size: 12px;
+  background: var(--blue-soft); color: var(--blue-ink);
+}
+.geldweg-spalte-kopf .titel { flex: 1; min-width: 0; }
+.geldweg-spalte-kopf .anzahl { color: var(--muted); font-weight: 600; }
+.geldweg-karten { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.geldweg-posten { display: grid; gap: 6px; justify-items: start; padding: 14px 16px; color: var(--ink); text-decoration: none; }
+a.geldweg-posten:hover { text-decoration: none; border-color: var(--line-2); }
+.geldweg-posten > b { font-size: 15.5px; overflow-wrap: anywhere; }
+.geldweg-posten > small { font-size: 13px; color: var(--muted); }
+.geldweg-posten > .knopf { margin-top: 4px; }
+.geldweg-posten .geldweg-balken { width: 100%; }
+.geldweg-posten .stand { font-size: 13.5px; font-weight: 600; }
+.geldweg-posten.ruecklaeufer {
+  border-color: color-mix(in srgb, var(--red) 35%, var(--line));
+  background: color-mix(in srgb, var(--red) 6%, var(--surf));
+}
+.abrechnen-vorschau { margin: 0 0 12px; }
 .kennzahlen.zwei { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .kennzahlen.zwei .wert { font-size: 30px; }
 

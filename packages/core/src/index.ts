@@ -19,6 +19,7 @@ export * from "./rollen";
 export * from "./forderungen";
 export * from "./abrechnung";
 export * from "./einzug";
+export * from "./geldweg";
 export * from "./veranstaltungen";
 export * from "./veranstaltungen-mitglieder";
 export * from "./client";

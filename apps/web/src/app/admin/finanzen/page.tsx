@@ -1,8 +1,8 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import {
-  CHARGE_KINDS, CHARGE_KIND_LABEL, einzugGruppeSchluessel, formatCents, kasseTodos, translateDbError,
-  type ChargeKind, type DebitBatchStatus, type KasseTodo,
+  CHARGE_KINDS, CHARGE_KIND_LABEL, abzurechnen, bereitZumEinzug, einzugGruppeSchluessel, formatCents,
+  translateDbError, type ChargeKind,
 } from "@tcm/core";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { AuswahlSofort } from "@/components/AuswahlSofort";
@@ -17,8 +17,8 @@ import { ForderungVonHand } from "@/components/ForderungVonHand";
 import { BeitragslaufKarte } from "@/components/BeitragslaufKarte";
 import { BeitragsartenPflege, type BeitragsartZeile } from "@/components/BeitragsartenPflege";
 import { ForderungsListe, type ForderungZeile } from "@/components/ForderungsListe";
-import { GetraenkemonatKarte, type MonatZeile } from "@/components/GetraenkemonatKarte";
-import { Leerzustand } from "@/components/Leerzustand";
+import { AbrechnenBlatt } from "@/components/AbrechnenBlatt";
+import { FinanzenGeldweg } from "@/components/FinanzenGeldweg";
 
 export const dynamic = "force-dynamic";
 
@@ -35,8 +35,8 @@ const ABSCHNITTE = [
  * Die drei Reiter des Segment-Schalters (docs/design/clubhaus/verwaltung,
  * Regel 1); der Rest sind Unterseiten.
  *
- * „Übersicht“ zeigt, was zu tun ist, die Kennzahlen und die Getränkemonate.
- * Unter „Forderungen“ stehen auch die Quellen, aus denen sie entstehen; ein
+ * „Übersicht“ zeigt den Weg des Geldes: abzurechnen, bereit zum Einzug, im
+ * Einzug (TCM-69), darunter die Kennzahlen. Unter „Forderungen“ stehen auch die Quellen, aus denen sie entstehen; ein
  * Einzug kündigt sie an und zieht sie ein (TCM-67).
  */
 const SEGMENTE: readonly string[] = ["uebersicht", "forderungen", "einzuege"];
@@ -86,19 +86,24 @@ function heuteInBerlin(): string {
 
 const KEINE = Promise.resolve({ data: null, error: null });
 
+/** Getränkemonate, die die Übersicht liest: genug, damit kein alter, nicht abgerechneter Monat herausfällt. */
+const MONATE_GRENZE = 120;
+
 /**
  * Alles, was Geld betrifft, an einem Ort (früher „Kasse“). Drei Reiter:
- * Übersicht (was zu tun ist, Kennzahlen, Getränkemonate), Forderungen
+ * Übersicht (der Weg des Geldes mit dem Blatt „Abrechnen“), Forderungen
  * (nachschlagen und entstehen lassen) und Einzüge. Die Einstellungen stehen
  * am Ende.
  */
 export default async function FinanzenSeite({
   searchParams,
 }: {
-  searchParams: Promise<{ abschnitt?: string; jahr?: string; stand?: string; art?: string; monat?: string }>;
+  searchParams: Promise<{
+    abschnitt?: string; jahr?: string; stand?: string; art?: string; monat?: string; abrechnen?: string;
+  }>;
 }) {
   const parameter = await searchParams;
-  const { abschnitt, jahr: jahrParam, stand: standParam, art: artParam, monat } = parameter;
+  const { abschnitt, jahr: jahrParam, stand: standParam, art: artParam, monat, abrechnen } = parameter;
 
   if (abschnitt !== undefined && abschnitt in ALIAS) {
     const ziel = new URLSearchParams();
@@ -116,13 +121,15 @@ export default async function FinanzenSeite({
   const segment = SEGMENTE.includes(gewaehlt);
   const unterseite = segment ? null : ABSCHNITTE.find((a) => a.wert === gewaehlt)!;
   const heute = heuteInBerlin();
-  const jahr = Number(jahrParam) || Number(heute.slice(0, 4));
+  const diesesJahr = Number(heute.slice(0, 4));
+  const jahr = Number(jahrParam) || diesesJahr;
+  const uebersicht = gewaehlt === "uebersicht";
 
   const supabase = await createServerSupabase();
 
   const [
     vorschauRes, einstellungRes, monateRes, forderungenRes, artenRes, laeufeRes,
-    mitgliederRes, gastRes, gruppenRes, getraenkeRes,
+    mitgliederRes, gastRes, gruppenRes, beitragRes, dienstRes,
   ] = await Promise.all([
     gewaehlt === "beitraege" ? supabase.rpc("fee_run_preview", { p_year: jahr }) : KEINE,
     supabase
@@ -130,7 +137,7 @@ export default async function FinanzenSeite({
       .select("key, value, value_type, label, description, updated_at")
       .or("key.like.sepa.%,key.like.fees.%")
       .order("key"),
-    gewaehlt === "uebersicht" ? supabase.rpc("billing_period_overview", { p_limit: 18 }) : KEINE,
+    uebersicht ? supabase.rpc("billing_period_overview", { p_limit: MONATE_GRENZE }) : KEINE,
     gewaehlt === "forderungen"
       ? supabase.rpc("charge_overview", {
           p_status: (stand || undefined) as never,
@@ -150,10 +157,10 @@ export default async function FinanzenSeite({
           .order("first_name")
       : KEINE,
     gewaehlt === "forderungen" ? supabase.rpc("announceable_charges", { p_kind: "guest" }) : KEINE,
-    segment || gewaehlt === "beitraege" ? supabase.rpc("einzug_gruppen") : KEINE,
-    segment
-      ? supabase.from("billing_periods").select("year, month, status").in("status", ["open", "closed"])
-      : KEINE,
+    uebersicht || gewaehlt === "beitraege" ? supabase.rpc("einzug_gruppen") : KEINE,
+    // Die Quellen von „Abzurechnen“ (TCM-69): Beitragslauf dieses Jahres, Arbeitsdienst des Vorjahrs
+    uebersicht ? supabase.rpc("fee_run_preview", { p_year: diesesJahr }) : KEINE,
+    uebersicht ? supabase.rpc("work_duty_settlement_preview", { p_year: diesesJahr - 1 }) : KEINE,
   ]);
 
   // Eine gescheiterte Abfrage darf nicht wie "alles erledigt" oder "kein
@@ -162,7 +169,7 @@ export default async function FinanzenSeite({
   const ladefehler =
     vorschauRes.error ?? einstellungRes.error ?? monateRes.error ?? forderungenRes.error ??
     artenRes.error ?? laeufeRes.error ?? mitgliederRes.error ?? gastRes.error ??
-    gruppenRes.error ?? getraenkeRes.error;
+    gruppenRes.error ?? beitragRes.error ?? dienstRes.error;
 
   const einstellungen = einstellungRes.data ?? [];
   const glaeubigerId = String(
@@ -174,27 +181,25 @@ export default async function FinanzenSeite({
   const laeufe = (laeufeRes.data ?? []) as LaufZeile[];
   const gruppen = gruppenRes.data ?? [];
   const gast = (gastRes.data as { anzahl: number; summe_cents: number }[] | null)?.[0];
-  const todos = segment && !ladefehler
-    ? kasseTodos({
+
+  // Spalte 1 der Übersicht und Schritt 1 des Blatts „Abrechnen“ (TCM-69)
+  const quellen = uebersicht && !ladefehler
+    ? abzurechnen({
         today: heute,
-        gruppen: gruppen.map((g) => ({ ...g, kind: g.kind as ChargeKind })),
-        einzuege: laeufe
-          .filter((l) => l.status !== "completed")
-          .map((l) => ({ ...l, status: l.status as DebitBatchStatus })),
-        getraenkemonate: (getraenkeRes.data ?? []) as { year: number; month: number; status: "open" | "closed" }[],
+        getraenkemonate: (monateRes.data ?? []).map((m) => ({
+          year: m.year, month: m.month, status: m.status, mitglieder: m.mitglieder, summe_cents: m.summe_cents,
+        })),
+        beitraege: {
+          jahr: diesesJahr,
+          laufMonat: Number(wert("fees.annual_run_month") || 1),
+          laufTag: Number(wert("fees.annual_run_day") || 15),
+          positionen: beitragRes.data ?? [],
+        },
+        arbeitsdienst: { jahr: diesesJahr - 1, positionen: dienstRes.data ?? [] },
       })
     : [];
-
-  // Ein gelber Knopf je Seite (Regel 4), und zwar für das, was wirklich als
-  // Nächstes dran ist: „Einzug vorbereiten“ nur, wenn es etwas einzuziehen
-  // gibt, sonst die erste Aufgabe – etwa einen Getränkemonat schließen (U50).
-  const naechste = todos[0];
-  const einziehbar = gruppen.some((g) => g.anzahl > 0);
-  const hauptaktion = einziehbar ? (
-    <Link className="knopf haupt" href="/admin/finanzen/einzuege/neu">Einzug vorbereiten</Link>
-  ) : naechste ? (
-    <Link className="knopf haupt" href={naechste.href}>{naechste.action}</Link>
-  ) : null;
+  // `?monat=2026-09` kommt aus der Startseite der Verwaltung (getraenkemonatHref)
+  const abrechnenStart = abrechnen ?? (monat ? `getraenke-${monat}` : null);
   const mitglieder = (mitgliederRes.data ?? []).map((m) => ({
     id: m.id,
     name: `${m.first_name ?? ""} ${m.last_name ?? ""}`.trim(),
@@ -212,9 +217,16 @@ export default async function FinanzenSeite({
         <>
           <VerwaltungsKopf
             titel="Finanzen"
-            unterzeile="Abrechnen, ankündigen, einziehen – Beiträge, Getränke, Arbeitsdienst und Gastgebühren."
+            unterzeile="Geld läuft von links nach rechts: abrechnen, einziehen, abschließen."
           >
-            {hauptaktion}
+            {/* Ein gelber Knopf je Seite (Regel 4): das Blatt „Abrechnen“ (TCM-69) */}
+            <Link
+              className="knopf haupt"
+              href="/admin/finanzen?abschnitt=uebersicht&abrechnen=auswahl"
+              scroll={false}
+            >
+              Abrechnen
+            </Link>
             {!ladefehler && <ForderungVonHand mitglieder={mitglieder} alsKnopf />}
           </VerwaltungsKopf>
 
@@ -246,12 +258,15 @@ export default async function FinanzenSeite({
 
           {!ladefehler && (
             <>
-              <ZuTun todos={todos} imKopf={einziehbar ? undefined : naechste?.key} />
-              <KassenKennzahlen />
-              <GetraenkemonatKarte
-                monate={(monateRes.data ?? []) as unknown as MonatZeile[]}
-                vorgewaehlt={monat}
+              <AbrechnenBlatt quellen={quellen} start={abrechnenStart} mitglieder={mitglieder} />
+              <FinanzenGeldweg
+                quellen={quellen}
+                bereit={bereitZumEinzug(gruppen.map((g) => ({ ...g, kind: g.kind as ChargeKind })))}
+                laufend={laeufe.filter((l) => l.status !== "completed")}
+                abgeschlossen={laeufe.filter((l) => l.status === "completed").slice(0, 3)}
+                heute={heute}
               />
+              <KassenKennzahlen />
             </>
           )}
         </>
@@ -393,39 +408,6 @@ export default async function FinanzenSeite({
         </section>
       )}
     </div>
-  );
-}
-
-/** Was gerade auf den Vorstand wartet, über alle Arten (kasseTodos). */
-function ZuTun({ todos, imKopf }: { todos: KasseTodo[]; imKopf?: string }) {
-  return (
-    <section className="liste-abschnitt" aria-labelledby="h-zutun">
-      <Gruppenkopf titel="Zu tun" id="h-zutun" neben="Alles, was gerade wartet – über alle Arten" />
-      {todos.length === 0 ? (
-        <Leerzustand text="Alles erledigt. Gerade wartet nichts in den Finanzen." />
-      ) : (
-        <ul className="liste-gruppe zu-tun" aria-label="Zu tun">
-          {todos.map((t) => (
-            <li key={t.key}>
-              <Listenzeile
-                href={t.href}
-                punkt={t.urgent ? "dringend" : "info"}
-                titel={
-                  <>
-                    <span className={`marke-klein ${t.marke.ton}`}>{t.marke.text}</span> {t.title}
-                  </>
-                }
-                kontext={t.text}
-                // Steht die Aufgabe schon als gelber Knopf im Kopf, nennt die
-                // Zeile sie nicht ein zweites Mal (U63).
-                hinweis={t.key === imKopf ? undefined : t.action}
-                hinweisTon={t.urgent ? "gold" : "leise"}
-              />
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
   );
 }
 
