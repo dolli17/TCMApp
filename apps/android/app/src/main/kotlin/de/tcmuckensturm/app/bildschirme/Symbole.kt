@@ -293,4 +293,41 @@ object Symbol {
             kreis(12f, 12f, 10f)
         }
     }
+
+    /** hourglass */
+    val sanduhr: ImageVector by lazy {
+        linie("Sanduhr") {
+            moveTo(6f, 3.5f); lineTo(18f, 3.5f); moveTo(6f, 20.5f); lineTo(18f, 20.5f)
+            moveTo(7.5f, 3.5f); curveTo(7.5f, 8f, 12f, 9.5f, 12f, 12f); curveTo(12f, 14.5f, 7.5f, 16f, 7.5f, 20.5f)
+            moveTo(16.5f, 3.5f); curveTo(16.5f, 8f, 12f, 9.5f, 12f, 12f); curveTo(12f, 14.5f, 16.5f, 16f, 16.5f, 20.5f)
+        }
+    }
+
+    /** calendar */
+    val kalender: ImageVector by lazy {
+        linie("Kalender") {
+            moveTo(5.5f, 5f); lineTo(18.5f, 5f); curveTo(19.6f, 5f, 20.5f, 5.9f, 20.5f, 7f); lineTo(20.5f, 18.5f)
+            curveTo(20.5f, 19.6f, 19.6f, 20.5f, 18.5f, 20.5f); lineTo(5.5f, 20.5f); curveTo(4.4f, 20.5f, 3.5f, 19.6f, 3.5f, 18.5f)
+            lineTo(3.5f, 7f); curveTo(3.5f, 5.9f, 4.4f, 5f, 5.5f, 5f); close()
+            moveTo(3.5f, 9.5f); lineTo(20.5f, 9.5f); moveTo(8f, 3f); lineTo(8f, 6.5f); moveTo(16f, 3f); lineTo(16f, 6.5f)
+        }
+    }
+
+    /** square.and.arrow.up */
+    val teilen: ImageVector by lazy {
+        linie("Teilen") {
+            moveTo(12f, 3f); lineTo(12f, 14.5f); moveTo(8f, 7f); lineTo(12f, 3f); lineTo(16f, 7f)
+            moveTo(8.5f, 10f); lineTo(6.5f, 10f); curveTo(5.4f, 10f, 4.5f, 10.9f, 4.5f, 12f); lineTo(4.5f, 19f)
+            curveTo(4.5f, 20.1f, 5.4f, 21f, 6.5f, 21f); lineTo(17.5f, 21f); curveTo(18.6f, 21f, 19.5f, 20.1f, 19.5f, 19f)
+            lineTo(19.5f, 12f); curveTo(19.5f, 10.9f, 18.6f, 10f, 17.5f, 10f); lineTo(15.5f, 10f)
+        }
+    }
+
+    /** mappin */
+    val ort: ImageVector by lazy {
+        linie("Ort") {
+            kreis(12f, 8f, 3.5f)
+            moveTo(12f, 11.5f); lineTo(12f, 21f)
+        }
+    }
 }

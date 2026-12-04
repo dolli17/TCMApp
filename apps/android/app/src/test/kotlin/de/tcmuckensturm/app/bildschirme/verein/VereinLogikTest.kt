@@ -8,6 +8,7 @@ import de.tcmuckensturm.kern.MitgliedEvent
 import de.tcmuckensturm.kern.Veranstaltungen
 import de.tcmuckensturm.kern.Zeit
 import kotlinx.serialization.json.Json
+import java.time.Instant
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -356,5 +357,56 @@ class VereinLogikTest {
         z.korb = Getraenke.changeBasket(z.korb, "bier", 1)
         z.erinnereAnKorb()
         assertEquals("1 Getränk (2,50 €) ist noch nicht eingetragen. Gebucht wird erst mit „Eintragen“ – die Auswahl bleibt gemerkt.", z.erinnerung)
+    }
+
+    // ---- Entwurf (wie VereinLogikTests der iOS-App) ----
+
+    @Test
+    fun artikelSymbolNachNameUndKategorie() {
+        assertEquals(ArtikelSymbol.GLAS, VereinLogik.artikelSymbol(Getraenk("1", "Pils 0,5", "drink")))
+        assertEquals(ArtikelSymbol.GLAS, VereinLogik.artikelSymbol(Getraenk("2", "Weinschorle", "drink")))
+        assertEquals(ArtikelSymbol.FLASCHE, VereinLogik.artikelSymbol(Getraenk("3", "Wasser spritzig", "drink")))
+        assertEquals(ArtikelSymbol.TASSE, VereinLogik.artikelSymbol(Getraenk("4", "Kaffee", "drink")))
+        assertEquals(ArtikelSymbol.BESTECK, VereinLogik.artikelSymbol(Getraenk("5", "Bierwurst", "food")))
+        assertEquals(ArtikelSymbol.FLASCHE, VereinLogik.artikelSymbol(Getraenk("6", null, null)))
+    }
+
+    @Test
+    fun entnahmenJeTagInBerlinerZeit() {
+        val jetzt = Instant.parse("2026-11-26T10:00:00Z")
+        fun g(id: String, zeit: String?) = EigenesGetraenk(id, "Bier", createdAt = zeit, source = "app")
+        val tage = VereinLogik.nachTag(
+            listOf(
+                g("a", "2026-11-26T08:00:00Z"),
+                g("b", "2026-11-25T23:30:00Z"), // in Berlin schon der 26.
+                g("c", "2026-11-25T12:00:00Z"),
+                g("d", "2026-11-19T17:05:00Z"),
+            ),
+            jetzt,
+        )
+        assertEquals(listOf("Heute", "Gestern", "Do, 19. November"), tage.map { it.first })
+        assertEquals(listOf("a", "b"), tage[0].second.map { it.id })
+        assertEquals("18:05 · App", VereinLogik.entnahmeUhrzeit(g("d", "2026-11-19T17:05:00Z")))
+        assertEquals("App", VereinLogik.entnahmeUhrzeit(g("e", null)))
+    }
+
+    @Test
+    fun eckdatenUndFuss() {
+        val e = event()
+        assertEquals(VereinLogik.tagUndUhr(e).first + " · " + VereinLogik.tagUndUhr(e).second,
+            Veranstaltungen.eventLangeZeit(e.startsAt, e.endsAt))
+        // 22:59 UTC ist nach der Zeitumstellung 23:59 in Berlin, noch der 30.
+        assertEquals("30. Oktober", VereinLogik.tagLang("2026-10-30T22:59:00+00:00"))
+        assertEquals("Noch 18 Plätze frei", VereinLogik.platzText(e))
+        assertEquals("Ausgebucht", VereinLogik.platzText(event("personen" to 80)))
+        assertEquals("Noch 1 Platz frei", VereinLogik.platzText(event("personen" to 79)))
+        assertEquals("18,00\u00a0€ p. P.", VereinLogik.fussTitel(e))
+        assertEquals("+3 h Arbeitsdienst", VereinLogik.fussTitel(event("kind" to "arbeitsdienst", "fee_cents" to null, "work_hours" to 3)))
+        assertEquals("Kostenlos", VereinLogik.fussTitel(event("fee_cents" to 0)))
+        assertEquals(
+            "Saisonabschlussfest\n${Veranstaltungen.eventZeitText(e.startsAt, e.endsAt)}\nClubhaus\nTC Muckensturm",
+            VereinLogik.teilenText(e),
+        )
+        assertEquals(2, VereinLogik.teilenText(event("location" to " ", "title" to null)).lines().size)
     }
 }

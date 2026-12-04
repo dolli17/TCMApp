@@ -222,4 +222,83 @@ object VereinLogik {
         val marke = Veranstaltungen.eventMeineMarke(e, now, aufforderung)?.let { ", ${it.text}" } ?: ""
         return "${e.title ?: ""}, ${Veranstaltungen.eventKartenZeit(e)}$marke"
     }
+
+    // ---- Entwurf (wie VereinLogik.swift) ----
+
+    /** Das Symbol einer Zeile der Karte: Glas fuer Bier und Wein, Tasse fuer Heisses, Besteck fuer Essen, sonst die Flasche. */
+    fun artikelSymbol(a: Getraenk): ArtikelSymbol {
+        if (a.category == "food") return ArtikelSymbol.BESTECK
+        val n = (a.name ?: "").lowercase()
+        if (listOf("bier", "radler", "weizen", "pils", "wein", "sekt", "spritz").any { n.contains(it) } && !n.contains("wasser spritzig")) {
+            return ArtikelSymbol.GLAS
+        }
+        if (listOf("kaffee", "tee", "espresso", "cappuccino", "kakao").any { n.contains(it) }) return ArtikelSymbol.TASSE
+        return ArtikelSymbol.FLASCHE
+    }
+
+    /** "18:05 · App" unter einer Entnahme; der Tag steht darueber. */
+    fun entnahmeUhrzeit(g: EigenesGetraenk): String {
+        val d = g.createdAt?.let(Zeit::datum) ?: return quelleText(g.source)
+        val z = d.atZone(Zeit.berlinZone)
+        return "%02d:%02d · %s".format(z.hour, z.minute, quelleText(g.source))
+    }
+
+    /** Die Entnahmen je Tag, in der Reihenfolge der Liste: "Heute", "Gestern", sonst "Do, 26. November". */
+    fun nachTag(liste: List<EigenesGetraenk>, jetzt: Instant): List<Pair<String, List<EigenesGetraenk>>> {
+        val heute = Zeit.berlinDay(jetzt)
+        val gestern = Zeit.berlinDay(jetzt.minusSeconds(86_400))
+        val ergebnis = LinkedHashMap<String, MutableList<EigenesGetraenk>>()
+        for (g in liste) {
+            val d = g.createdAt?.let(Zeit::datum)
+            val tag = d?.let(Zeit::berlinDay) ?: ""
+            val titel = when {
+                tag == heute -> "Heute"
+                tag == gestern -> "Gestern"
+                d != null -> "${Zeit.kurzerWochentag(d)}, ${d.atZone(Zeit.berlinZone).dayOfMonth}. ${Zeit.monatLang(d)}"
+                else -> ""
+            }
+            ergebnis.getOrPut(titel) { mutableListOf() } += g
+        }
+        return ergebnis.map { it.key to it.value.toList() }
+    }
+
+    /** Die erste Eckdaten-Zeile: "Dienstag, 8. Dezember" und darunter "19–23:30 Uhr". */
+    fun tagUndUhr(e: MitgliedEvent): Pair<String, String> {
+        val lang = Veranstaltungen.eventLangeZeit(e.startsAt, e.endsAt)
+        val i = lang.indexOf(" · ")
+        return if (i < 0) lang to "" else lang.substring(0, i) to lang.substring(i + 3)
+    }
+
+    /** "1. Dezember" fuer den Anmeldeschluss. */
+    fun tagLang(iso: String): String {
+        val d = Zeit.datum(iso) ?: return Veranstaltungen.eventTagKurz(iso)
+        return "${d.atZone(Zeit.berlinZone).dayOfMonth}. ${Zeit.monatLang(d)}"
+    }
+
+    /** "Noch 9 Plätze frei"; ohne Obergrenze die Belegung. */
+    fun platzText(e: MitgliedEvent): String {
+        val frei = Veranstaltungen.eventFrei(e) ?: return Veranstaltungen.eventBelegungText(e)
+        return when {
+            frei <= 0 -> "Ausgebucht"
+            frei == 1 -> "Noch 1 Platz frei"
+            else -> "Noch $frei Plätze frei"
+        }
+    }
+
+    /** Was "Teilen" verschickt: Titel, Zeit, Ort und der Verein, je eine Zeile. */
+    fun teilenText(e: MitgliedEvent): String =
+        listOfNotNull(e.title, Veranstaltungen.eventZeitText(e.startsAt, e.endsAt), e.location?.trim()?.takeIf { it.isNotEmpty() }, "TC Muckensturm")
+            .joinToString("\n")
+
+    /** Links in der Fussleiste: "12,50 € p. P.", "+3 h Arbeitsdienst" oder "Kostenlos". */
+    fun fussTitel(e: MitgliedEvent): String {
+        val fee = e.feeCents
+        if (fee != null && fee != 0) return "${Geld.formatCents(fee)} p. P."
+        val h = e.workHours
+        if (e.kind == "arbeitsdienst" && h != null && h > 0) return "+${Veranstaltungen.stundenText(h)} h Arbeitsdienst"
+        return "Kostenlos"
+    }
 }
+
+/** Welches Symbol eine Zeile der Getraenkekarte zeigt (Symbol.glas, tasse, besteck, flasche). */
+enum class ArtikelSymbol { GLAS, TASSE, BESTECK, FLASCHE }

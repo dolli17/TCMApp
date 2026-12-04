@@ -45,7 +45,8 @@ class VereinsdatenServerTest : ServerTest() {
     fun buchenUndStornieren() = runBlocking {
         server.rpc("record_drink_purchase", """"g7"""")
         server.rpc("void_drink_purchase", Antwort.LEER)
-        assertEquals(Vereinsdaten.Ergebnis(true, "Gebucht."), daten.bucheGetraenk("d1", 3))
+        // Die ID der neuen Entnahme: "Rückgängig" nimmt genau sie zurueck.
+        assertEquals(Vereinsdaten.Ergebnis(true, "Gebucht.", id = "g7"), daten.bucheGetraenk("d1", 3))
         assertEquals(Vereinsdaten.Ergebnis(true, "Zurückgenommen."), daten.storniereGetraenk("g7"))
         assertEquals("""{"p_item_id":"d1","p_quantity":3}""", server.rpcAnfrage("record_drink_purchase").parameter)
         assertEquals("""{"p_purchase_id":"g7","p_reason":"Fehlbuchung"}""", server.rpcAnfrage("void_drink_purchase").parameter)
@@ -134,7 +135,8 @@ class VereinsdatenServerTest : ServerTest() {
         // Ausgebucht: die Datenbank setzt auf die Warteliste, die Meldung sagt es.
         server.rpc("event_anmelden", """"waitlisted"""")
         server.rpc("event_anmeldung_aendern", """"waitlisted"""")
-        assertEquals(Vereinsdaten.Ergebnis(true, "Ausgebucht – du stehst auf der Warteliste."), daten.meldeAn("e1", 0, ""))
+        // Ob Warteliste, sagt die Antwort der Datenbank: der Knopf wird dann grau statt gelb.
+        assertEquals(Vereinsdaten.Ergebnis(true, "Ausgebucht – du stehst auf der Warteliste.", warteliste = true), daten.meldeAn("e1", 0, ""))
         assertEquals(
             Vereinsdaten.Ergebnis(true, "Geändert – du stehst weiter auf der Warteliste."),
             daten.aendereAnmeldung("e1", 1, ""),

@@ -2,12 +2,14 @@
  * Getraenke (apps/mobile/app/(tabs)/verein/(reiter)/getraenke.tsx), ein Reiter von "Verein"
  *
  * Wie Bildschirme/Verein/GetraenkeAnsicht.swift der iOS-App: oben "Dein
- * Monat" als eine Zeile mit der Summe, darunter je Kategorie eine Gruppe mit
- * Mengen-Steppern. Man sammelt,
+ * Monat" als blaue Karte mit der Summe, darunter je Kategorie eine graue
+ * Leiste und die Artikel mit Symbolkreis und Mengen-Kapsel. Man sammelt,
  * was man genommen hat, und traegt es ueber die Leiste unten auf einmal ein.
  * Gebucht wird dabei je Artikel (record_drink_purchase), es gibt keinen
  * Sammelauftrag. Schlaegt einer fehl, sagt die Meldung welcher, und er bleibt
  * zum erneuten Versuch gewaehlt. Waehrend des Sendens ist die Karte gesperrt.
+ * Klappt alles, bietet eine Leiste acht Sekunden lang "Rückgängig" fuer genau
+ * die Entnahmen an, die record_drink_purchase eben angelegt hat.
  *
  * "Zuletzt" (hinter "Dein Monat", eigenes Ziel im Graph) zeigt die eigenen Entnahmen des Monats; zuruecknehmen geht nur im
  * Stornofenster (drink_void_window_minutes). Ein Takt alle 30 Sekunden blendet
@@ -20,6 +22,38 @@
 
 package de.tcmuckensturm.app.bildschirme.verein
 
+import de.tcmuckensturm.app.bildschirme.ZurueckKopf
+import de.tcmuckensturm.app.bildschirme.Trennlinie
+import de.tcmuckensturm.app.bildschirme.TennisAktualisieren
+import de.tcmuckensturm.app.bildschirme.Symbol
+import de.tcmuckensturm.app.bildschirme.RueckgaengigLeiste
+import de.tcmuckensturm.app.bildschirme.RollendeZahl
+import de.tcmuckensturm.app.bildschirme.KleinKopf
+import de.tcmuckensturm.app.bildschirme.GrauFlaeche
+import de.tcmuckensturm.app.bildschirme.FehlerKarte
+import de.tcmuckensturm.app.bildschirme.Entwurf
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.draw.clip
+import androidx.compose.runtime.key
+import androidx.compose.material3.Icon
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.clickable
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.fadeIn
@@ -41,10 +75,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ShoppingCart
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -53,7 +84,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -67,19 +97,6 @@ import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
-import de.tcmuckensturm.app.bildschirme.FehlerGruppe
-import de.tcmuckensturm.app.bildschirme.Gruppe
-import de.tcmuckensturm.app.bildschirme.GruppenFuss
-import de.tcmuckensturm.app.bildschirme.GruppenKopf
-import de.tcmuckensturm.app.bildschirme.GruppenTrenner
-import de.tcmuckensturm.app.bildschirme.GruppenZeile
-import de.tcmuckensturm.app.bildschirme.IconKachel
-import de.tcmuckensturm.app.bildschirme.Knopf
-import de.tcmuckensturm.app.bildschirme.Knopfgroesse
-import de.tcmuckensturm.app.bildschirme.Knopfstufe
-import de.tcmuckensturm.app.bildschirme.UnterseitenKopf
-import de.tcmuckensturm.app.bildschirme.ZeilenPfeil
-import de.tcmuckensturm.app.bildschirme.karte
 import de.tcmuckensturm.app.bildschirme.tippbar
 import de.tcmuckensturm.app.daten.EigenesGetraenk
 import de.tcmuckensturm.app.daten.Getraenk
@@ -90,7 +107,6 @@ import de.tcmuckensturm.app.theme.TcmSchrift
 import de.tcmuckensturm.app.theme.TcmTheme
 import de.tcmuckensturm.app.ui.tokens.Abstand
 import de.tcmuckensturm.app.ui.tokens.Groesse
-import de.tcmuckensturm.app.ui.tokens.Schrift
 import de.tcmuckensturm.kern.EintragErgebnis
 import de.tcmuckensturm.kern.Geld
 import de.tcmuckensturm.kern.Getraenke
@@ -126,6 +142,9 @@ sealed interface Hervorhebung {
     }
 }
 
+/** Was "Rückgängig" zuruecknimmt: genau die eben angelegten Entnahmen. */
+data class Rueckgaengig(val text: String, val ids: List<String>, val nummer: Long = System.nanoTime())
+
 data class GetraenkeStand(
     val inhalt: GetraenkeInhalt? = null,
     val fehler: String? = null,
@@ -134,6 +153,8 @@ data class GetraenkeStand(
     val laeuft: Boolean = false,
     val meldung: Meldungstext? = null,
     val markiert: Hervorhebung? = null,
+    /** Nach dem Eintragen: acht Sekunden "Rückgängig" fuer genau diese Buchungen. */
+    val rueckgaengig: Rueckgaengig? = null,
 )
 
 /** Wie geladen wird: das erste Mal mit Ladekreis, per Ziehen mit Anzeige, sonst still. */
@@ -145,6 +166,7 @@ class GetraenkeModell(private val daten: Vereinsdaten, private val zustand: Vere
 
     private var meldungAus: Job? = null
     private var markeAus: Job? = null
+    private var rueckgaengigAus: Job? = null
 
     init {
         laden(Ladeart.ERSTES)
@@ -189,19 +211,55 @@ class GetraenkeModell(private val daten: Vereinsdaten, private val zustand: Vere
         stand = stand.copy(laeuft = true)
         viewModelScope.launch {
             val ergebnisse = mutableListOf<EintragErgebnis>()
+            val neue = mutableListOf<String>()
             // Nacheinander, nicht parallel: die Meldung folgt der Reihenfolge der
             // Karte, und die Datenbank sieht keine gleichzeitigen Buchungen.
             for (a in gewaehlt) {
                 val menge = zustand.korb[a.id] ?: 0
                 val r = daten.bucheGetraenk(a.id, menge)
+                r.id?.let { neue += it }
                 ergebnisse += EintragErgebnis(a.id, a.name ?: "", menge, r.ok, if (r.ok) null else r.meldung)
             }
             val bericht = Getraenke.drinkBatchReport(ergebnisse)
-            stand = stand.copy(laeuft = false)
+            rueckgaengigAus?.cancel()
+            stand = stand.copy(laeuft = false, rueckgaengig = null)
             zeige(Meldungstext(bericht.ok, bericht.text))
             if (ergebnisse.any { it.ok }) markiere(Hervorhebung.Neu(vorher))
             // Was geklappt hat, verlaesst den Korb; was nicht, bleibt zum erneuten Versuch.
             zustand.korb = Getraenke.basketAfterBatch(ergebnisse)
+            ladenUndWarten(Ladeart.STILL)
+            // Alles eingetragen: statt der Meldung die Leiste mit "Rückgängig" fuer genau die
+            // Buchungen, die die Datenbank eben angelegt hat - nicht fuer alles, was beim
+            // Nachladen neu ist (etwa vom zweiten Geraet).
+            if (bericht.ok && neue.isNotEmpty() && neue.size == ergebnisse.size) {
+                meldungAus?.cancel()
+                val r = Rueckgaengig(bericht.text, neue.toList())
+                stand = stand.copy(meldung = null, rueckgaengig = r)
+                rueckgaengigAus = viewModelScope.launch {
+                    delay(8_000)
+                    if (stand.rueckgaengig == r) stand = stand.copy(rueckgaengig = null)
+                }
+            }
+        }
+    }
+
+    /** "Rückgängig": nimmt die eben eingetragenen Buchungen zurueck, eine nach der anderen. */
+    fun rueckgaengig() {
+        val r = stand.rueckgaengig ?: return
+        if (stand.laeuft) return
+        rueckgaengigAus?.cancel()
+        stand = stand.copy(laeuft = true)
+        viewModelScope.launch {
+            var fehler: String? = null
+            for (id in r.ids) {
+                val e = daten.storniereGetraenk(id)
+                if (!e.ok) {
+                    fehler = e.meldung
+                    break
+                }
+            }
+            stand = stand.copy(laeuft = false, rueckgaengig = null)
+            zeige(Meldungstext(fehler == null, fehler ?: "Zurückgenommen."))
             ladenUndWarten(Ladeart.STILL)
         }
     }
@@ -254,6 +312,8 @@ class GetraenkeAktionen(
     val eintragen: () -> Unit = {},
     val zuruecknehmen: (String) -> Unit = {},
     val meldungSchliessen: () -> Unit = {},
+    /** Die eben eingetragenen Entnahmen zuruecknehmen. */
+    val rueckgaengig: () -> Unit = {},
     /** "Dein Monat" fuehrt zu den Entnahmen ("Zuletzt"). */
     val zuletzt: () -> Unit = {},
 )
@@ -278,6 +338,7 @@ private fun aktionen(modell: GetraenkeModell, zuletzt: () -> Unit) = GetraenkeAk
     eintragen = modell::eintragen,
     zuruecknehmen = modell::zuruecknehmen,
     meldungSchliessen = modell::meldungSchliessen,
+    rueckgaengig = modell::rueckgaengig,
     zuletzt = zuletzt,
 )
 
@@ -313,7 +374,6 @@ fun ZuletztAnsicht(modell: GetraenkeModell, zurueck: () -> Unit) {
     ZuletztSeite(stand = modell.stand, jetzt = takt(modell), zurueck = zurueck, aktionen = aktionen(modell) {})
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun GetraenkeSeite(
     stand: GetraenkeStand,
@@ -332,40 +392,40 @@ fun GetraenkeSeite(
         haptik.performHapticFeedback(if (m.ok) HapticFeedbackType.Confirm else HapticFeedbackType.Reject)
     }
 
-    Box(Modifier.fillMaxSize().background(f.gruppenGrund)) {
-        PullToRefreshBox(isRefreshing = stand.aktualisiert, onRefresh = aktionen.nachladen) {
+    Box(Modifier.fillMaxSize().background(f.bg)) {
+        TennisAktualisieren(stand.aktualisiert, aktionen.nachladen) {
             Column(
                 Modifier
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
                     .statusBarsPadding()
-                    .padding(horizontal = Abstand.gruppenRand)
-                    // Platz fuer Leiste und Meldung unten
-                    .padding(bottom = Abstand.abschnitt * 2 + if (summe.count > 0) 84.dp else 0.dp),
+                    .padding(horizontal = Entwurf.rand)
+                    // Platz fuer die Leiste unten, damit die letzte Zeile frei bleibt.
+                    .padding(bottom = if (summe.count > 0 || stand.rueckgaengig != null) 96.dp else 28.dp),
             ) {
                 kopf()
+                Spacer(Modifier.height(18.dp))
                 stand.fehler?.let {
-                    Box(Modifier.padding(top = Abstand.gruppe)) { FehlerGruppe(it, stand.aktualisiert, aktionen.nachladen) }
+                    FehlerKarte(it, stand.aktualisiert, aktionen.nachladen)
+                    Spacer(Modifier.height(16.dp))
                 }
                 if (stand.laedt && inhalt == null) {
                     Ladekreis()
                 } else if (inhalt != null) {
-                    GruppenKopf("Dein Monat")
-                    Gruppe { Monatszeile(inhalt.buchungen, jetzt, aktionen.zuletzt) }
-                    GruppenFuss("Wird mit der Monatsabrechnung eingezogen.")
-
+                    Monatskarte(inhalt.buchungen, jetzt, aktionen.zuletzt)
+                    Spacer(Modifier.height(20.dp))
                     val gruppen = VereinLogik.kartengruppen(inhalt.karte)
                     gruppen.forEachIndexed { i, g ->
-                        GruppenKopf(g.titel)
-                        Gruppe {
-                            g.artikel.forEachIndexed { j, a ->
-                                Artikelzeile(a, korb[a.id] ?: 0, stand.laeuft, erste = j == 0) { um ->
-                                    if (um > 0) haptik.performHapticFeedback(HapticFeedbackType.SegmentTick)
-                                    aktionen.aendern(a.id, um)
-                                }
+                        KartenLeiste(g.titel, if (i == 0) "Mit + auswählen, unten eintragen" else null)
+                        Spacer(Modifier.height(4.dp))
+                        g.artikel.forEachIndexed { j, a ->
+                            if (j > 0) Trennlinie(66.dp)
+                            Artikelzeile(a, korb[a.id] ?: 0, stand.laeuft) { um ->
+                                if (um > 0) haptik.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                                aktionen.aendern(a.id, um)
                             }
                         }
-                        if (i == gruppen.lastIndex) GruppenFuss("Mit + sammelst du. Gebucht ist erst, was du unten einträgst.")
+                        Spacer(Modifier.height(16.dp))
                     }
                 }
             }
@@ -377,6 +437,11 @@ fun GetraenkeSeite(
         ) {
             AnimatedVisibility(stand.meldung != null, enter = fadeIn(), exit = fadeOut()) {
                 stand.meldung?.let { Meldungsleiste(it, aktionen.meldungSchliessen) }
+            }
+            AnimatedVisibility(stand.rueckgaengig != null, enter = slideInVertically { it } + fadeIn(), exit = fadeOut()) {
+                stand.rueckgaengig?.let { r ->
+                    key(r.nummer) { RueckgaengigLeiste(r.text, stand.laeuft, rueckgaengig = aktionen.rueckgaengig) }
+                }
             }
             AnimatedVisibility(
                 summe.count > 0,
@@ -391,99 +456,187 @@ fun GetraenkeSeite(
 
 // ---- Der laufende Monat ----------------------------------------------------------
 
-/** Eine Zeile wie die Abrechnung im Konto: Summe gross, Entnahmen klein; fuehrt zu "Zuletzt". */
+/** Wie im Entwurf: blaue Karte "Dein Monat", rechts gross die Summe; fuehrt zur Monatsseite. */
 @Composable
-private fun Monatszeile(buchungen: List<EigenesGetraenk>, jetzt: Instant, zuletzt: () -> Unit) {
+private fun Monatskarte(buchungen: List<EigenesGetraenk>, jetzt: Instant, zuletzt: () -> Unit) {
     val f = TcmTheme.farben
     val summe = Geld.formatCents(Startseite.sumOpenDrinks(buchungen))
     val aktive = buchungen.count { it.voidedAt == null }
+    val form = RoundedCornerShape(22.dp)
     Row(
         Modifier
             .fillMaxWidth()
+            .shadow(10.dp, form, ambientColor = f.blue.copy(alpha = 0.25f), spotColor = f.blue.copy(alpha = 0.25f))
+            .clip(form)
+            .background(f.blue)
             .tippbar("Summe diesen Monat: $summe, ${VereinLogik.entnahmenText(aktive)}", aktion = zuletzt)
-            .heightIn(min = Groesse.zeile)
-            .padding(start = Abstand.gruppenRand, end = 8.dp, top = 12.dp, bottom = 12.dp),
+            .padding(18.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(Abstand.m),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        IconKachel(Icons.Filled.ShoppingCart)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(VereinLogik.monatKicker(jetzt), style = TcmSchrift.rolle(Schrift.Rolle.zeile), color = f.ink)
-            Text(VereinLogik.entnahmenKurz(aktive), style = TcmSchrift.rolle(Schrift.Rolle.nebentext), color = f.muted)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                "DEIN MONAT",
+                style = Entwurf.schrift(13.sp, FontWeight.Bold, 0.6.sp),
+                color = f.onBrand.copy(alpha = 0.85f),
+            )
+            Text(VereinLogik.monatKicker(jetzt), style = Entwurf.schrift(17.sp, FontWeight.SemiBold), color = f.onBrand)
         }
-        Text(summe, style = TcmSchrift.rolle(Schrift.Rolle.summe).copy(fontFeatureSettings = "tnum"), color = f.ink)
-        ZeilenPfeil()
+        RollendeZahl(
+            summe,
+            Entwurf.schrift(30.sp, FontWeight.ExtraBold, (-0.6).sp).copy(fontFeatureSettings = "tnum"),
+            f.onBrand,
+        )
+        Icon(
+            Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+            contentDescription = null,
+            tint = f.onBrand.copy(alpha = 0.85f),
+            modifier = Modifier.size(22.dp),
+        )
     }
 }
 
 // ---- Die Karte -------------------------------------------------------------------
 
-/** Ein Artikel als Zeile: Name und Preis links, rechts der Mengen-Stepper. */
+/** Wie im Entwurf: graue Leiste mit dem Titel, rechts der Hinweis. */
 @Composable
-private fun Artikelzeile(a: Getraenk, menge: Int, laeuft: Boolean, erste: Boolean, aendern: (Int) -> Unit) {
+private fun KartenLeiste(titel: String, hinweis: String?) {
+    val f = TcmTheme.farben
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 40.dp)
+            .background(f.chip, RoundedCornerShape(12.dp))
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            titel,
+            style = Entwurf.schrift(17.sp, FontWeight.Bold),
+            color = f.ink,
+            maxLines = 1,
+            modifier = Modifier.semantics { heading() },
+        )
+        Text(
+            hinweis ?: "",
+            style = Entwurf.subheadline,
+            color = f.ink2,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.End,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+private fun symbolFuer(a: ArtikelSymbol): ImageVector = when (a) {
+    ArtikelSymbol.GLAS -> Symbol.glas
+    ArtikelSymbol.TASSE -> Symbol.tasse
+    ArtikelSymbol.BESTECK -> Symbol.besteck
+    ArtikelSymbol.FLASCHE -> Symbol.flasche
+}
+
+/** Ein Artikel: blauer Symbolkreis, Name und Preis, rechts Minus, Zahl, Plus in einer Kapsel. */
+@Composable
+private fun Artikelzeile(a: Getraenk, menge: Int, laeuft: Boolean, aendern: (Int) -> Unit) {
     val f = TcmTheme.farben
     val name = a.name ?: ""
-    Column(Modifier.fillMaxWidth()) {
-        if (!erste) GruppenTrenner()
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .heightIn(min = Groesse.zeile)
-                .padding(start = Abstand.gruppenRand, end = 8.dp, top = 6.dp, bottom = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(Abstand.m),
-        ) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    name,
-                    style = TcmSchrift.rolle(if (menge > 0) Schrift.Rolle.wichtigeZeile else Schrift.Rolle.zeile),
-                    color = f.ink,
-                )
-                Text(
-                    VereinLogik.artikelZeile(a),
-                    style = TcmSchrift.rolle(Schrift.Rolle.nebentext).copy(fontFeatureSettings = "tnum"),
-                    color = f.muted,
-                )
-            }
-            MengenStepper(name, menge, laeuft, Getraenke.MAX_MENGE, aendern)
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Box(Modifier.size(50.dp).background(f.blueSoft, CircleShape), contentAlignment = Alignment.Center) {
+            Icon(symbolFuer(VereinLogik.artikelSymbol(a)), contentDescription = null, tint = f.blueInk, modifier = Modifier.size(22.dp))
         }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(name, style = Entwurf.schrift(18.sp, FontWeight.SemiBold), color = f.ink)
+            Text(
+                VereinLogik.artikelZeile(a),
+                style = Entwurf.subheadline.copy(fontFeatureSettings = "tnum"),
+                color = f.ink2,
+            )
+        }
+        MengenKapsel(
+            menge = menge,
+            weniger = "$name: eins weniger",
+            mehr = "$name: eins mehr",
+            zahlBeschreibung = if (menge > 0) "$menge gewählt, noch nicht eingetragen" else "keins gewählt",
+            minusAus = laeuft || menge == 0,
+            plusAus = laeuft || menge >= Getraenke.MAX_MENGE,
+            aendern = aendern,
+        )
     }
 }
 
 // ---- Zuletzt ---------------------------------------------------------------------
 
-/** Die Entnahmen des Monats; zuruecknehmen geht nur im Stornofenster. */
-@OptIn(ExperimentalMaterial3Api::class)
+/** Die Monatsseite wie im Entwurf: gross der Monat, die Summe auf Hellblau, die Entnahmen je Tag. */
 @Composable
 fun ZuletztSeite(stand: GetraenkeStand, jetzt: Instant, zurueck: () -> Unit, aktionen: GetraenkeAktionen) {
     val f = TcmTheme.farben
     val inhalt = stand.inhalt
-    Box(Modifier.fillMaxSize().background(f.gruppenGrund)) {
-        PullToRefreshBox(isRefreshing = stand.aktualisiert, onRefresh = aktionen.nachladen) {
-            Column(
-                Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .statusBarsPadding()
-                    .padding(bottom = Abstand.abschnitt * 2),
-            ) {
-                UnterseitenKopf(Zeit.monatLang(jetzt), zurueck)
-                Column(Modifier.padding(horizontal = Abstand.gruppenRand)) {
-                    // Auch hier: scheitert das Laden, steht der Fehler mit "Erneut versuchen" da.
+    Box(Modifier.fillMaxSize().background(f.bg)) {
+        Column(Modifier.fillMaxSize().statusBarsPadding()) {
+            ZurueckKopf(aktion = zurueck)
+            TennisAktualisieren(stand.aktualisiert, aktionen.nachladen, Modifier.weight(1f)) {
+                Column(
+                    Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 20.dp)
+                        .padding(top = 6.dp, bottom = 28.dp),
+                ) {
+                    Text(
+                        Zeit.monatLang(jetzt),
+                        style = Entwurf.schrift(34.sp, FontWeight.ExtraBold, (-0.8).sp),
+                        color = f.ink,
+                        modifier = Modifier.semantics { heading() },
+                    )
+                    Text(
+                        "läuft noch · wird mit der Monatsabrechnung eingezogen",
+                        style = Entwurf.schrift(16.sp),
+                        color = f.ink2,
+                        modifier = Modifier.padding(top = 6.dp),
+                    )
+                    // Auch hier: scheitert das Laden, steht der Fehler mit "Noch einmal" da.
                     stand.fehler?.let {
-                        Box(Modifier.padding(top = Abstand.s)) { FehlerGruppe(it, stand.aktualisiert, aktionen.nachladen) }
+                        Spacer(Modifier.height(16.dp))
+                        FehlerKarte(it, stand.aktualisiert, aktionen.nachladen)
                     }
                     if (inhalt == null) {
                         if (stand.laedt) Ladekreis()
                     } else {
-                        GruppenKopf("Zuletzt")
-                        Gruppe {
-                            if (inhalt.buchungen.isEmpty()) GruppenZeile("Noch nichts entnommen.", titelFarbe = f.muted, erste = true)
-                            inhalt.buchungen.forEachIndexed { i, b ->
-                                Entnahme(b, inhalt.stornoFenster, jetzt, stand.laeuft, stand.markiert?.trifft(b.id) == true, i == 0, aktionen.zuruecknehmen)
-                            }
+                        Row(
+                            Modifier
+                                .padding(top = 22.dp, bottom = 26.dp)
+                                .fillMaxWidth()
+                                .background(f.blueSoft, RoundedCornerShape(22.dp))
+                                .padding(horizontal = 18.dp, vertical = 20.dp)
+                                .semantics(mergeDescendants = true) {},
+                            verticalAlignment = Alignment.Bottom,
+                        ) {
+                            Text("Bisher", style = Entwurf.schrift(17.sp, FontWeight.SemiBold), color = f.blueInk, modifier = Modifier.padding(bottom = 6.dp))
+                            Spacer(Modifier.weight(1f))
+                            Text(
+                                Geld.formatCents(Startseite.sumOpenDrinks(inhalt.buchungen)),
+                                style = Entwurf.schrift(36.sp, FontWeight.ExtraBold, (-0.8).sp).copy(fontFeatureSettings = "tnum"),
+                                color = f.blueInk,
+                            )
                         }
-                        GruppenFuss(VereinLogik.stornoHinweis(inhalt.stornoFenster))
+                        if (inhalt.buchungen.isEmpty()) {
+                            GrauFlaeche { Text("Noch nichts entnommen.", style = Entwurf.body, color = f.ink2) }
+                        }
+                        VereinLogik.nachTag(inhalt.buchungen, jetzt).forEach { (titel, buchungen) ->
+                            KleinKopf(titel, Modifier.padding(bottom = 2.dp))
+                            buchungen.forEachIndexed { i, b ->
+                                if (i > 0) Trennlinie(0.dp)
+                                Entnahme(b, inhalt.stornoFenster, jetzt, stand.laeuft, stand.markiert?.trifft(b.id) == true, aktionen.zuruecknehmen)
+                            }
+                            Spacer(Modifier.height(18.dp))
+                        }
+                        Text(VereinLogik.stornoHinweis(inhalt.stornoFenster), style = Entwurf.footnote, color = f.ink2)
                     }
                 }
             }
@@ -506,7 +659,6 @@ private fun Entnahme(
     jetzt: Instant,
     laeuft: Boolean,
     markiert: Boolean,
-    erste: Boolean,
     zuruecknehmen: (String) -> Unit,
 ) {
     val f = TcmTheme.farben
@@ -514,76 +666,82 @@ private fun Entnahme(
     val stornierbar = Getraenke.canVoidSelf(b.createdAt, b.voidedAt, fenster, jetzt)
     val grund by animateColorAsState(if (markiert) f.blueSoft else Color.Transparent, label = "markiert")
     val strich = if (zurueck) TextDecoration.LineThrough else null
-    Column(Modifier.fillMaxWidth().background(grund)) {
-        if (!erste) GruppenTrenner()
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .alpha(if (zurueck) 0.55f else 1f)
-                .heightIn(min = Groesse.zeile)
-                .padding(start = Abstand.gruppenRand, end = Abstand.gruppenRand, top = 10.dp, bottom = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(Abstand.m),
-        ) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    VereinLogik.entnahmeTitel(b),
-                    style = TcmSchrift.rolle(Schrift.Rolle.zeile).copy(textDecoration = strich),
-                    color = f.ink,
-                )
-                Text(VereinLogik.entnahmeZeile(b), style = TcmSchrift.rolle(Schrift.Rolle.nebentextKlein), color = f.muted)
-            }
-            if (stornierbar) {
-                Knopf(
-                    "Zurücknehmen",
-                    Modifier.heightIn(min = 44.dp),
-                    stufe = Knopfstufe.LEISE,
-                    groesse = Knopfgroesse.KLEIN,
-                    gesperrt = laeuft,
-                    beschreibung = "${b.itemName ?: ""} zurücknehmen",
-                ) { zuruecknehmen(b.id) }
-            }
+    val farbe = if (zurueck) f.muted else f.ink
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .background(grund)
+            .heightIn(min = Groesse.zeile)
+            .padding(vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
-                Geld.formatCents(b.totalCents ?: 0),
-                style = TcmSchrift.rolle(Schrift.Rolle.wichtigeZeile).copy(textDecoration = strich, fontFeatureSettings = "tnum"),
-                color = f.ink,
+                VereinLogik.entnahmeTitel(b),
+                style = Entwurf.schrift(18.sp, FontWeight.SemiBold).copy(textDecoration = strich),
+                color = farbe,
+            )
+            Text(VereinLogik.entnahmeUhrzeit(b), style = Entwurf.subheadline.copy(textDecoration = strich), color = f.muted)
+        }
+        if (stornierbar) {
+            Text(
+                "Zurücknehmen",
+                style = Entwurf.schrift(15.sp, FontWeight.SemiBold),
+                color = f.blueInk,
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(f.blueSoft)
+                    .clickable(enabled = !laeuft, role = Role.Button) { zuruecknehmen(b.id) }
+                    .semantics { contentDescription = "${b.itemName ?: ""} zurücknehmen" }
+                    .heightIn(min = 32.dp)
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
             )
         }
+        Text(
+            Geld.formatCents(b.totalCents ?: 0),
+            style = Entwurf.schrift(18.sp, FontWeight.Bold).copy(textDecoration = strich, fontFeatureSettings = "tnum"),
+            color = farbe,
+        )
     }
 }
 
 // ---- Eintragen-Leiste ------------------------------------------------------------
 
-/** Unten ueber dem Inhalt als Kapsel: was im Korb liegt und "Eintragen" - die eine Hauptaktion des Screens. */
+/** Die eine Hauptaktion des Screens als blaue Leiste: Anzahl, "Jetzt eintragen", Summe, Pfeil. */
 @Composable
 private fun Korbleiste(stueck: Int, betrag: Int, laeuft: Boolean, eintragen: () -> Unit) {
     val f = TcmTheme.farben
-    val form = RoundedCornerShape(34.dp)
+    val schrift = Entwurf.headline.copy(fontFeatureSettings = "tnum")
     Row(
         Modifier
             .fillMaxWidth()
-            .heightIn(min = 68.dp)
-            .shadow(12.dp, form, ambientColor = Color.Black.copy(alpha = 0.14f), spotColor = Color.Black.copy(alpha = 0.14f))
-            .background(f.surf, form)
-            .border(0.5.dp, f.line2, form)
-            .padding(start = 22.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+            .heightIn(min = 60.dp)
+            .shadow(12.dp, CircleShape, ambientColor = f.blue.copy(alpha = 0.3f), spotColor = f.blue.copy(alpha = 0.3f))
+            .clip(CircleShape)
+            .background(f.blue)
+            .clickable(enabled = !laeuft, role = Role.Button, onClick = eintragen)
+            .semantics(mergeDescendants = true) {
+                contentDescription = "${VereinLogik.korbZeile(stueck, betrag)}, noch nicht eingetragen. Eintragen"
+            }
+            .padding(start = 12.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(
-                VereinLogik.korbZeile(stueck, betrag),
-                style = TcmSchrift.rolle(Schrift.Rolle.wichtigeZeile).copy(fontFeatureSettings = "tnum"),
-                color = f.ink,
-            )
-            Text("Noch nicht eingetragen", style = TcmSchrift.rolle(Schrift.Rolle.nebentextKlein), color = f.muted)
+        Box(
+            Modifier.sizeIn(minWidth = 32.dp, minHeight = 32.dp).background(f.onBrand.copy(alpha = 0.2f), CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            RollendeZahl("$stueck", schrift, f.onBrand, Modifier.padding(horizontal = 6.dp))
         }
-        Knopf(
-            if (laeuft) "Wird eingetragen …" else "Eintragen",
-            stufe = Knopfstufe.HAUPT,
-            breit = false,
-            gesperrt = laeuft,
-            aktion = eintragen,
-        )
+        Text(if (laeuft) "Wird eingetragen …" else "Jetzt eintragen", style = schrift, color = f.onBrand, modifier = Modifier.weight(1f))
+        RollendeZahl(Geld.formatCents(betrag), schrift, f.onBrand)
+        Box(Modifier.size(40.dp).background(if (laeuft) Color.Transparent else f.onBrand, CircleShape), contentAlignment = Alignment.Center) {
+            if (laeuft) {
+                CircularProgressIndicator(color = f.onBrand, strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
+            } else {
+                Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = f.blue, modifier = Modifier.size(20.dp))
+            }
+        }
     }
 }

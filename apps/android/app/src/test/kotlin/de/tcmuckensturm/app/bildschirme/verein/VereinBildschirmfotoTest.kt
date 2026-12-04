@@ -1,5 +1,7 @@
 package de.tcmuckensturm.app.bildschirme.verein
 
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -98,7 +100,7 @@ class VereinBildschirmfotoTest {
         )
     }
 
-    /** Auf "Zuletzt": Zuruecknehmen nur im Stornofenster; ein Ladefehler zeigt "Erneut versuchen" statt eines Ladekreises. */
+    /** Auf "Zuletzt": Zuruecknehmen nur im Stornofenster; ein Ladefehler zeigt "Noch einmal" statt eines Ladekreises. */
     @Test
     fun zuletztBedienen() {
         val zurueck = mutableListOf<String>()
@@ -122,7 +124,7 @@ class VereinBildschirmfotoTest {
         assertEquals(listOf("k3"), zurueck)
 
         stand = GetraenkeStand(fehler = "Keine Verbindung.", laedt = false)
-        compose.onNodeWithText("Erneut versuchen").performClick()
+        compose.onNodeWithText("Noch einmal").performClick()
         assertEquals(1, nachgeladen)
     }
 
@@ -142,8 +144,8 @@ class VereinBildschirmfotoTest {
                 )
             }
         }
-        compose.onNodeWithText("Dein Monat".uppercase()).assertExists()
-        compose.onNodeWithText("Essen & Snacks".uppercase()).assertExists()
+        compose.onNodeWithText("Dein Monat".uppercase(), useUnmergedTree = true).assertExists()
+        compose.onNodeWithText("Essen & Snacks").assertExists()
         compose.onNode(hasContentDescription("Summe diesen Monat", substring = true)).performClick()
         assertEquals(1, zuletzt)
         compose.onNodeWithContentDescription("Radler: eins mehr").performClick()
@@ -217,8 +219,8 @@ class VereinBildschirmfotoTest {
         var geoeffnet: String? = null
         compose.setContent { TcmTheme(dunkel = false) { Arbeitsdienst(oeffne = { geoeffnet = it }) } }
         val stand = compose.onNodeWithText("Dein Stand 2026".uppercase()).fetchSemanticsNode().boundsInRoot.top
-        val kommend = compose.onNodeWithText("Kommende Einsätze · November 2026".uppercase()).fetchSemanticsNode().boundsInRoot.top
-        val geleistet = compose.onNodeWithText("Geleistet 2026".uppercase()).fetchSemanticsNode().boundsInRoot.top
+        val kommend = compose.onNodeWithText("Kommende Einsätze").fetchSemanticsNode().boundsInRoot.top
+        val geleistet = compose.onNodeWithText("Geleistet 2026").fetchSemanticsNode().boundsInRoot.top
         assertTrue(stand < kommend && kommend < geleistet)
         compose.onNodeWithText("15.03. · bestätigt von Uwe Engel").assertExists()
         compose.onNode(hasContentDescription("Arbeitsdienst: Plätze winterfest", substring = true)).performClick()
@@ -263,6 +265,63 @@ class VereinBildschirmfotoTest {
 
     @Test
     fun arbeitsdienst() = foto("verein-arbeitsdienst", dunkel = false) { Detail(Beispiele.dienst) }
+
+    // ---- Anmeldeblatt ----
+
+    @Test
+    @Config(qualifiers = "w412dp-h1100dp-xxhdpi")
+    fun anmeldeblattHell() = foto("verein-anmeldeblatt-hell", dunkel = false) {
+        AnmeldeBlattInhalt(Beispiele.fest.copy(meinStatus = null, meineBegleitpersonen = null, meineBemerkung = null), AnmeldeArt.NEU, { _, _, _, _ -> }, {}, {})
+    }
+
+    @Test
+    fun anmeldeblattArbeitsdienstDunkel() = foto("verein-anmeldeblatt-arbeitsdienst-dunkel", dunkel = true) {
+        AnmeldeBlattInhalt(Beispiele.dienst, AnmeldeArt.NEU, { _, _, _, _ -> }, {}, {})
+    }
+
+    /** Das Blatt schickt Begleitpersonen und Bemerkung; ein Fehler bleibt im Blatt stehen. */
+    @Test
+    fun anmeldeblattBedienen() {
+        val geschickt = mutableListOf<Triple<Boolean, Int, String>>()
+        compose.setContent {
+            TcmTheme(dunkel = false) {
+                AnmeldeBlattInhalt(
+                    Beispiele.fest.copy(meinStatus = null, meineBegleitpersonen = null, meineBemerkung = null),
+                    AnmeldeArt.NEU,
+                    { neu, b, text, fertig ->
+                        geschickt += Triple(neu, b, text)
+                        fertig(Vereinsdaten.Ergebnis(false, "Die Anmeldefrist ist abgelaufen."))
+                    },
+                    {},
+                    {},
+                )
+            }
+        }
+        compose.onNodeWithContentDescription("Eine Begleitperson mehr").performClick()
+        compose.onNodeWithContentDescription("1 Begleitperson").assertExists()
+        compose.onNodeWithText("2 Personen", substring = true).assertExists()
+        compose.onNode(hasText("anmelden", substring = true, ignoreCase = true) and hasClickAction()).performClick()
+        assertEquals(listOf(Triple(true, 1, "")), geschickt)
+        compose.onNodeWithText("Die Anmeldefrist ist abgelaufen.").assertExists()
+    }
+
+    /** Angemeldet: unten "Anmeldung ändern" und "Abmelden"; Abmelden fragt erst nach. */
+    @Test
+    fun abmeldenFragtNach() {
+        var abgemeldet = 0
+        compose.setContent {
+            TcmTheme(dunkel = false) {
+                VeranstaltungSeite(
+                    stand = VeranstaltungStand(detail = VeranstaltungDetail(Beispiele.fest, null), laedt = false),
+                    jetzt = Beispiele.jetzt,
+                    aktionen = VeranstaltungAktionen(meldeAb = { abgemeldet++ }),
+                )
+            }
+        }
+        compose.onNodeWithText("Anmeldung ändern").assertExists()
+        compose.onNodeWithText("Abmelden").performClick()
+        assertEquals(0, abgemeldet)
+    }
 
     // ---- Erinnerung ----
 

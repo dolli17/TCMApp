@@ -12,6 +12,24 @@
 
 package de.tcmuckensturm.app.bildschirme.verein
 
+import de.tcmuckensturm.app.bildschirme.Trennlinie
+import de.tcmuckensturm.app.bildschirme.TennisAktualisieren
+import de.tcmuckensturm.app.bildschirme.GrauFlaeche
+import de.tcmuckensturm.app.bildschirme.FehlerKarte
+import de.tcmuckensturm.app.bildschirme.Entwurf
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.Alignment
+import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,8 +40,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -36,10 +52,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
-import de.tcmuckensturm.app.bildschirme.FehlerGruppe
-import de.tcmuckensturm.app.bildschirme.Gruppe
-import de.tcmuckensturm.app.bildschirme.GruppenKopf
-import de.tcmuckensturm.app.bildschirme.GruppenZeile
 import de.tcmuckensturm.app.daten.Meldung
 import de.tcmuckensturm.app.daten.Vereinsdaten
 import de.tcmuckensturm.app.start.LocalSitzung
@@ -125,7 +137,6 @@ fun VeranstaltungenAnsicht(kopf: @Composable () -> Unit, oeffne: (String) -> Uni
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun VeranstaltungenSeite(
     stand: VeranstaltungenStand,
@@ -140,48 +151,61 @@ fun VeranstaltungenSeite(
     // Arbeitsdienste haben ihren eigenen Reiter.
     val liste = VereinLogik.ohneArbeitsdienst(stand.events.orEmpty())
     val gruppen = Veranstaltungen.eventMonatsGruppen(liste, jetzt, vergangen)
-    PullToRefreshBox(
-        isRefreshing = stand.aktualisiert,
-        onRefresh = nachladen,
-        modifier = Modifier.fillMaxSize().background(f.gruppenGrund),
-    ) {
+    TennisAktualisieren(stand.aktualisiert, nachladen, Modifier.fillMaxSize().background(f.bg)) {
         Column(
             Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
                 .statusBarsPadding()
-                .padding(horizontal = Abstand.gruppenRand)
-                .padding(bottom = Abstand.abschnitt * 2),
+                .padding(horizontal = Entwurf.rand)
+                .padding(bottom = 28.dp),
         ) {
             kopf()
+            Spacer(Modifier.height(22.dp))
             stand.fehler?.let {
-                Box(Modifier.padding(top = Abstand.gruppe)) { FehlerGruppe(it, stand.aktualisiert, nachladen) }
+                FehlerKarte(it, stand.aktualisiert, nachladen)
+                Spacer(Modifier.height(16.dp))
             }
             if (stand.laedt && stand.events == null) {
                 Ladekreis()
             } else if (stand.events != null) {
                 if (gruppen.isEmpty()) {
-                    Spacer(Modifier.height(Abstand.gruppe))
-                    Gruppe {
-                        GruppenZeile(
+                    GrauFlaeche {
+                        Text(
                             if (vergangen) "Noch keine vergangenen Veranstaltungen." else "Gerade ist nichts geplant.",
-                            titelFarbe = f.muted,
-                            erste = true,
+                            style = Entwurf.body,
+                            color = f.ink2,
                         )
                     }
                 }
+                // Wie im Entwurf: der Monat als Titel, darunter die Veranstaltungen offen auf Weiss.
                 for (g in gruppen) {
-                    GruppenKopf(g.titel)
-                    Gruppe {
-                        g.events.forEachIndexed { j, e -> EventZeile(e, jetzt, erste = j == 0) { oeffne(e.id) } }
+                    Text(
+                        g.titel,
+                        style = Entwurf.schrift(21.sp, FontWeight.Bold),
+                        color = f.ink,
+                        modifier = Modifier.padding(top = 4.dp).semantics { heading() },
+                    )
+                    g.events.forEachIndexed { j, e ->
+                        if (j > 0) Trennlinie(60.dp)
+                        EventZeile(e, jetzt) { oeffne(e.id) }
                     }
+                    Spacer(Modifier.height(18.dp))
                 }
-                Gruppe(Modifier.padding(top = Abstand.gruppe)) {
-                    GruppenZeile(
+                Box(
+                    Modifier
+                        .padding(top = 6.dp)
+                        .fillMaxWidth()
+                        .heightIn(min = 50.dp)
+                        .clip(CircleShape)
+                        .background(f.chip)
+                        .clickable(role = Role.Button, onClick = umschalten),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
                         if (vergangen) "Kommende Veranstaltungen" else "Vergangene Veranstaltungen",
-                        titelFarbe = f.blueInk,
-                        erste = true,
-                        aktion = umschalten,
+                        style = Entwurf.headline,
+                        color = f.blueInk,
                     )
                 }
             }
