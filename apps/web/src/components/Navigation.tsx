@@ -102,8 +102,8 @@ function Eintraege({ eintraege, kurz }: { eintraege: NavEintrag[]; kurz?: boolea
 }
 
 export function Seitenmenue({
-  eintraege, verwaltung,
-}: { eintraege: NavEintrag[]; verwaltung: NavEintrag[] }) {
+  eintraege, verwaltung, einstellungen = [],
+}: { eintraege: NavEintrag[]; verwaltung: NavEintrag[]; einstellungen?: NavEintrag[] }) {
   return (
     <>
       <nav className="menue" aria-label="Hauptmenü">
@@ -116,6 +116,12 @@ export function Seitenmenue({
             <Eintraege eintraege={verwaltung} />
           </nav>
         </>
+      )}
+      {/* Abgesetzt durch einen Trenner: was man einmal einrichtet (TCM-72) */}
+      {einstellungen.length > 0 && (
+        <nav className="menue klein menue-abgesetzt" aria-label="Einstellungen">
+          <Eintraege eintraege={einstellungen} />
+        </nav>
       )}
     </>
   );

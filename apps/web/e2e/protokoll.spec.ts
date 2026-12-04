@@ -4,7 +4,7 @@ import { anmelden, NUTZER, PASSWORT } from "./hilfen";
 
 /**
  * Verwaltungsprotokoll (O27): eine Aktion des Admins steht danach als Satz
- * auf Verwaltung → System → Protokoll, und die Filter grenzen richtig ein.
+ * auf Verwaltung → Einstellungen → Protokoll, und die Filter grenzen richtig ein.
  *
  * Die Aktion läuft über die RPC mit dem Token des Admins, wie aus der
  * Oberfläche; eine eigene Mannschaft, damit der Eintrag eindeutig ist und
@@ -45,9 +45,9 @@ test.describe("Verwaltungsprotokoll", () => {
     const satz = `${ADMIN_NAME} hat Mannschaft „${mannschaft}“ angelegt`;
 
     await anmelden(page, NUTZER.admin);
-    await page.goto("/admin/system");
-    await page.getByRole("link", { name: "Protokoll", exact: true }).click();
-    await expect(page).toHaveURL(/\/admin\/system\/protokoll$/);
+    await page.goto("/admin/einstellungen");
+    await page.getByRole("link", { name: /^Protokoll/ }).click();
+    await expect(page).toHaveURL(/\/admin\/einstellungen\/protokoll$/);
     await expect(page.getByText(satz, { exact: true })).toBeVisible();
 
     // Anderer Bereich: der Eintrag verschwindet.

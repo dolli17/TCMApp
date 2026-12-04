@@ -62,15 +62,17 @@ const config: NextConfig = {
    */
   async redirects() {
     return [
-      { source: "/admin/einstellungen", destination: "/admin/system", permanent: true },
-      {
-        source: "/admin/einstellungen/merkmale",
-        destination: "/admin/system/merkmale",
-        permanent: true,
-      },
+      // „System“ heißt „Einstellungen“ (TCM-72). Die Werte der früheren
+      // Systemseite stehen auf deren Unterseiten; Merkmale und Protokoll
+      // behalten ihren Namen. Die Suche (etwa Filter im Protokoll) geht mit.
+      // `?umzug=system` bricht eine Schleife: Bis TCM-72 leitete
+      // /admin/einstellungen dauerhaft (308) auf /admin/system um, und Browser
+      // merken sich das. Ziel ohne Zusatz wäre genau die gemerkte Adresse.
+      { source: "/admin/system", destination: "/admin/einstellungen?umzug=system", permanent: true },
+      { source: "/admin/system/:pfad*", destination: "/admin/einstellungen/:pfad*?umzug=system", permanent: true },
       // Verwaltung v2 (docs/design/clubhaus/verwaltung): Merkmale gehören zu
-      // System, der Arbeitsdienst ist ein eigener Bereich.
-      { source: "/admin/mitglieder/merkmale", destination: "/admin/system/merkmale", permanent: true },
+      // den Einstellungen, der Arbeitsdienst ist ein eigener Bereich.
+      { source: "/admin/mitglieder/merkmale", destination: "/admin/einstellungen/merkmale", permanent: true },
       { source: "/admin/mitglieder/arbeitsdienst", destination: "/admin/arbeitsdienst", permanent: true },
       // Die Läufe sind der Reiter „Einzüge“ der Finanzen.
       {

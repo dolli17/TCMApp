@@ -251,3 +251,88 @@ export function einstellungsEingabeFehler(valueType: string, wert: string): stri
       return null;
   }
 }
+
+/**
+ * Die Unterseiten unter Verwaltung › Einstellungen (TCM-72)
+ *
+ * Jede Unterseite zeigt die Einstellungen, deren Schlüssel mit einem ihrer
+ * Präfixe beginnt oder genau einer ihrer Schlüssel ist. „Weitere“ fängt alles
+ * auf, was nirgends einen Ort hat - so verschwindet eine neue Einstellung
+ * nicht ungesehen, sondern taucht wenigstens dort auf.
+ */
+export interface EinstellungsUnterseite {
+  /** Letzter Teil der Adresse: /admin/einstellungen/<slug> */
+  slug: string;
+  titel: string;
+  /** Kurze Angabe in der Zeile und Unterzeile der Seite */
+  text: string;
+  praefixe: readonly string[];
+  schluessel: readonly string[];
+}
+
+export const EINSTELLUNGS_UNTERSEITEN: readonly EinstellungsUnterseite[] = [
+  {
+    slug: "verein",
+    titel: "Name und Kontakt",
+    text: "Wie der Verein heißt, etwa auf der Bankdatei.",
+    praefixe: [],
+    schluessel: ["sepa.creditor_name"],
+  },
+  {
+    slug: "datenschutz",
+    titel: "Datenschutz",
+    text: "Wie lange Protokolle aufbewahrt werden.",
+    praefixe: ["privacy"],
+    schluessel: [],
+  },
+  {
+    slug: "benachrichtigungen",
+    titel: "Benachrichtigungen",
+    text: "In der App erscheint jede Benachrichtigung. Hier steht, welche zusätzlich per E-Mail oder als Push gehen.",
+    praefixe: ["notifications"],
+    schluessel: [],
+  },
+  {
+    slug: "arbeitsdienst",
+    titel: "Arbeitsdienst",
+    text: "Stundensatz für die Abrechnung.",
+    praefixe: ["work_duty"],
+    schluessel: [],
+  },
+  {
+    slug: "weitere",
+    titel: "Weitere",
+    text: "Werte ohne festen Ort. Kommt hier etwas an, gehört es vermutlich in einen der Bereiche.",
+    praefixe: [],
+    schluessel: [],
+  },
+];
+
+/**
+ * Präfixe, die ihren Ort außerhalb dieser Unterseiten haben: Buchungsregeln
+ * bei den Plätzen, Getränke bei den Getränken, Fälligkeit und Lastschrift in
+ * den Finanzen. Sie landen nicht unter „Weitere“.
+ */
+export const EINSTELLUNGEN_ANDERSWO: readonly string[] = ["booking", "drinks", "fees", "sepa"];
+
+function praefix(key: string): string {
+  return key.split(".")[0] ?? "";
+}
+
+/**
+ * Die Einstellungen einer Unterseite, in der Reihenfolge der Eingabe.
+ * Unbekannter slug: leere Liste.
+ */
+export function einstellungenDerUnterseite<T extends { key: string }>(slug: string, alle: readonly T[]): T[] {
+  if (slug === "weitere") {
+    const bekannt = new Set<string>([
+      ...EINSTELLUNGEN_ANDERSWO,
+      ...EINSTELLUNGS_UNTERSEITEN.flatMap((s) => s.praefixe),
+    ]);
+    const einzeln = new Set(EINSTELLUNGS_UNTERSEITEN.flatMap((s) => s.schluessel));
+    return alle.filter((e) => !bekannt.has(praefix(e.key)) && !einzeln.has(e.key));
+  }
+  const seite = EINSTELLUNGS_UNTERSEITEN.find((s) => s.slug === slug);
+  if (!seite) return [];
+  return alle.filter((e) => seite.schluessel.includes(e.key) || seite.praefixe.includes(praefix(e.key)));
+}

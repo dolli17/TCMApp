@@ -133,14 +133,14 @@ export default async function ProtokollSeite({
     if (bis) p.set("bis", bis);
     if (neueSeite > 1) p.set("seite", String(neueSeite));
     const s = p.toString();
-    return `/admin/system/protokoll${s ? `?${s}` : ""}`;
+    return `/admin/einstellungen/protokoll${s ? `?${s}` : ""}`;
   }
 
   return (
     <div className="verwaltung">
       <VerwaltungsKopf
         titel="Protokoll"
-        zurueck={{ href: "/admin/system", text: "System" }}
+        zurueck={{ href: "/admin/einstellungen", text: "Einstellungen" }}
         unterzeile="Wer in der Verwaltung was getan hat. Eigene Buchungen und Käufe der Mitglieder stehen nicht darin, Läufe als ein Eintrag."
       />
 
@@ -177,7 +177,7 @@ export default async function ProtokollSeite({
         </label>
         <div className="formular-fuss">
           {gefiltert && (
-            <Link className="knopf leise" href="/admin/system/protokoll">
+            <Link className="knopf leise" href="/admin/einstellungen/protokoll">
               Zurücksetzen
             </Link>
           )}
@@ -190,7 +190,7 @@ export default async function ProtokollSeite({
       {eintraege.length === 0 ? (
         <Leerzustand
           text={gefiltert ? "Für diese Auswahl gibt es keine Einträge." : "Noch keine Einträge."}
-          aktion={gefiltert ? { href: "/admin/system/protokoll", label: "Filter zurücksetzen" } : undefined}
+          aktion={gefiltert ? { href: "/admin/einstellungen/protokoll", label: "Filter zurücksetzen" } : undefined}
         />
       ) : (
         <section aria-label="Protokolleinträge">
