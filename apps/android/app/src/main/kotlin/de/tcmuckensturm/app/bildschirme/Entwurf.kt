@@ -35,7 +35,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material3.CircularProgressIndicator
@@ -173,7 +173,7 @@ fun RunderKnopf(
 @Composable
 fun ZurueckKopf(
     titel: String = "",
-    symbol: ImageVector = Icons.AutoMirrored.Outlined.ArrowBack,
+    symbol: ImageVector = Icons.AutoMirrored.Outlined.KeyboardArrowLeft,
     label: String = "Zurück",
     aktion: () -> Unit,
     rechts: @Composable RowScope.() -> Unit = {},

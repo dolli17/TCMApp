@@ -10,6 +10,8 @@
 
 package de.tcmuckensturm.app.bildschirme.konto
 
+import de.tcmuckensturm.app.bildschirme.nachrichten.neuigkeiten
+import de.tcmuckensturm.app.bildschirme.nachrichten.KontoNeuigkeiten
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -59,6 +61,7 @@ fun NavGraphBuilder.kontoGraph(nav: NavHostController) {
             KontoBildschirm(KontoSeite.ABRECHNUNG, wege(nav), modellOwner = start)
         }
         composable<KontoMannschaft> { MannschaftBildschirm(zurueck = { nav.popBackStack() }) }
+        neuigkeiten<KontoNeuigkeiten>(nav)
     }
 }
 
