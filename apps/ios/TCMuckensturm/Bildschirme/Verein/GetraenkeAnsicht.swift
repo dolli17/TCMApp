@@ -47,6 +47,8 @@ struct GetraenkeAnsicht: View {
     @State private var aktualisiert = false
     @State private var laeuft = false
     @State private var meldung: ToastMeldung?
+    /// Nach dem Eintragen: acht Sekunden "Rückgängig" fuer genau diese Buchungen.
+    @State private var rueckgaengig: Rueckgaengig?
     @State private var markiert: Hervorhebung?
     @State private var jetzt = Date()
     @State private var getippt = 0
@@ -104,10 +106,14 @@ struct GetraenkeAnsicht: View {
             // Platz fuer die Leiste unten, damit die letzte Zeile frei bleibt.
             .padding(.bottom, summe.stueck > 0 ? 84 : 28)
         }
-        .refreshable { await laden(.nachladen) }
+        .tennisAktualisieren { await laden(.nachladen) }
         .safeAreaInset(edge: .bottom) {
             VStack(spacing: 8) {
                 if let meldung { Toast(meldung: meldung) { self.meldung = nil } }
+                if let r = rueckgaengig {
+                    RueckgaengigLeiste(text: r.text, laeuft: laeuft) { Task { await zuruecknehmen(r) } }
+                        .id(r.id)
+                }
                 if summe.stueck > 0 {
                     Korbleiste(stueck: summe.stueck, betrag: summe.betrag, laeuft: laeuft) { Task { await eintragen() } }
                 }
@@ -115,6 +121,7 @@ struct GetraenkeAnsicht: View {
             .padding(.horizontal, Tokens.Abstand.m)
             .padding(.bottom, 8)
             .animation(.snappy, value: meldung)
+            .animation(.snappy, value: rueckgaengig)
             .animation(.snappy, value: summe.stueck > 0)
         }
         .sensoryFeedback(.impact(weight: .light), trigger: getippt)
@@ -138,6 +145,11 @@ struct GetraenkeAnsicht: View {
             if !Task.isCancelled { markiert = nil }
         }
         // Erfolg verschwindet nach ein paar Sekunden, ein Fehler bleibt, bis man ihn schliesst.
+        .task(id: rueckgaengig) {
+            guard rueckgaengig != nil else { return }
+            try? await Task.sleep(for: .seconds(8))
+            if !Task.isCancelled { rueckgaengig = nil }
+        }
         .task(id: meldung) {
             guard let m = meldung, m.ok else { return }
             try? await Task.sleep(for: .seconds(8))
@@ -190,6 +202,7 @@ struct GetraenkeAnsicht: View {
                 Text("\(menge)")
                     .font(.system(size: 17, weight: .bold))
                     .monospacedDigit()
+                    .rollendeZahl(menge)
                     .foregroundStyle(menge > 0 ? Farbe.blueInk : Farbe.muted)
                     .frame(minWidth: 20)
                     .accessibilityLabel(menge > 0 ? "\(menge) gewählt, noch nicht eingetragen" : "keins gewählt")
@@ -241,10 +254,31 @@ struct GetraenkeAnsicht: View {
         }
         laeuft = false
         let bericht = Getraenke.drinkBatchReport(ergebnisse)
+        rueckgaengig = nil
         meldung = ToastMeldung(ok: bericht.ok, text: bericht.text)
         if ergebnisse.contains(where: \.ok) { markiert = .neu(vorher: vorher) }
         // Was geklappt hat, verlaesst den Korb; was nicht, bleibt zum erneuten Versuch.
         zustand.korb = Getraenke.basketAfterBatch(ergebnisse)
+        await laden(.still)
+        // Alles eingetragen: statt der Meldung die Leiste mit "Rückgängig" fuer die neuen Buchungen.
+        let neue = (inhalt?.buchungen ?? []).map(\.id).filter { !vorher.contains($0) }
+        if bericht.ok, !neue.isEmpty {
+            meldung = nil
+            rueckgaengig = Rueckgaengig(text: bericht.text, ids: neue)
+        }
+    }
+
+    /// "Rückgängig": nimmt die eben eingetragenen Buchungen zurueck, eine nach der anderen.
+    private func zuruecknehmen(_ r: Rueckgaengig) async {
+        laeuft = true
+        var fehler: String?
+        for id in r.ids {
+            let e = await daten.storniereGetraenk(id)
+            if !e.ok { fehler = e.meldung; break }
+        }
+        laeuft = false
+        rueckgaengig = nil
+        meldung = ToastMeldung(ok: fehler == nil, text: fehler ?? "Zurückgenommen.")
         await laden(.still)
     }
 
@@ -314,6 +348,7 @@ private struct Monatszeile: View {
                 .font(.system(size: 30, weight: .heavy))
                 .tracking(-0.6)
                 .monospacedDigit()
+                .rollendeZahl(summe)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
             Image(systemName: "chevron.right").font(.system(size: 15, weight: .bold)).opacity(0.85)
@@ -441,6 +476,7 @@ private struct Korbleiste: View {
                 Text("\(stueck)")
                     .font(.headline)
                     .monospacedDigit()
+                    .rollendeZahl(stueck)
                     .frame(minWidth: 32, minHeight: 32)
                     .background(Farbe.onBrand.opacity(0.2), in: Circle())
                 Text(laeuft ? "Wird eingetragen …" : "Jetzt eintragen")
@@ -449,6 +485,7 @@ private struct Korbleiste: View {
                 Text(Geld.formatCents(betrag))
                     .font(.headline)
                     .monospacedDigit()
+                    .rollendeZahl(betrag)
                 if laeuft {
                     ProgressView().tint(Farbe.onBrand).frame(width: 40, height: 40)
                 } else {
@@ -474,4 +511,11 @@ private struct Korbleiste: View {
         .accessibilityLabel("\(VereinLogik.korbZeile(stueck: stueck, betrag: betrag)), noch nicht eingetragen. Eintragen")
         .transition(.move(edge: .bottom).combined(with: .opacity))
     }
+}
+
+/// Was "Rückgängig" zuruecknimmt.
+private struct Rueckgaengig: Equatable {
+    let id = UUID()
+    let text: String
+    let ids: [String]
 }

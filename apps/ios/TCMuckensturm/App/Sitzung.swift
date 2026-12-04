@@ -10,6 +10,7 @@
  */
 
 import Foundation
+import SwiftUI
 import Observation
 import Supabase
 
@@ -21,6 +22,10 @@ final class Sitzung {
     private(set) var ziel: StartZiel = .laden
     /// Der offene Link aus der E-Mail; nil, solange keiner offen ist.
     private(set) var passwort: PasswortZustand?
+    /// Nach der Anmeldung mit Passwort: Aufschlag und "Hallo", bevor die Weiche wechselt.
+    private(set) var begruessung = false
+    /// Beim Abmelden: die Seite blendet nach Weiss aus, bevor die Anmeldung einglitt.
+    private(set) var abmeldenBlende = false
 
     @ObservationIgnored private var beobachter: Task<Void, Never>?
     /// Zaehlt Entscheidungen mit; eine aeltere, die spaeter fertig wird, verfaellt.
@@ -53,7 +58,12 @@ final class Sitzung {
                     // Keine Termine mehr auf dem Home-Bildschirm des Geraets.
                     WidgetBruecke.vergessen(umgebung: self.umgebung)
                     self.runde += 1
-                    self.ziel = StartLogik.nachAbmelden(aktuell: self.ziel)
+                    // Ruhig: die weisse Blende geht weg, die Anmeldung gleitet ein.
+                    withAnimation(.smooth(duration: 0.55)) {
+                        self.begruessung = false
+                        self.abmeldenBlende = false
+                        self.ziel = StartLogik.nachAbmelden(aktuell: self.ziel)
+                    }
                 default:
                     // Token erneuert, Nutzer geaendert usw.: kein Wechsel des Bildschirms.
                     break
@@ -73,8 +83,9 @@ final class Sitzung {
         guard meine == runde else { return }
         let neu = StartLogik.ziel(angemeldet: true, zugang: zugang)
         ziel = neu
+        if case .keinZugang = neu { begruessung = false }
         // Wie kein-zugang.tsx: abmelden, damit der naechste Start bei der Anmeldung beginnt.
-        if case .keinZugang = neu { await abmelden() }
+        if case .keinZugang = neu { await abmelden(uebergang: false) }
     }
 
     /// mein_zugang(); nil, wenn das Lesen ausfaellt (siehe StartLogik).
@@ -94,6 +105,8 @@ final class Sitzung {
     /// Meldet an. Gibt bei Erfolg nil zurueck, sonst den Text fuer die Anzeige.
     /// Den Bildschirm wechselt danach die Weiche (Ereignis signedIn).
     func anmelden(email: String, passwort: String) async -> String? {
+        // Vor signIn: das Ereignis signedIn kann vor der Antwort kommen.
+        begruessung = true
         do {
             try await client.auth.signIn(
                 email: email.trimmingCharacters(in: .whitespacesAndNewlines),
@@ -101,18 +114,34 @@ final class Sitzung {
             )
             return nil
         } catch {
+            begruessung = false
             return Anmeldefehler.anmeldeFehlerText(AuthFehlerForm.aus(error))
         }
     }
 
+    /// "Zum Fortfahren tippen": weiter zu Start oder Onboarding.
+    func begruessungFertig() {
+        begruessung = false
+    }
+
     /// Die eine Stelle zum Abmelden.
-    func abmelden() async {
+    func abmelden(uebergang: Bool = true) async {
+        // Erst blendet die Seite nach Weiss aus, dann wird abgemeldet.
+        if uebergang && !UIAccessibility.isReduceMotionEnabled {
+            withAnimation(.easeIn(duration: 0.35)) { abmeldenBlende = true }
+            try? await Task.sleep(for: .milliseconds(380))
+        }
         // Erst das Geraet abmelden, solange die Sitzung noch gilt - sonst bekommt es
         // weiter die Nachrichten des Vorbesitzers (wie meldeGeraetAb in push.ts).
         _ = await PushZentrale.shared.abmelden(Pushdaten(client: client))
         // signOut entfernt die Sitzung zuerst lokal und meldet dann den Server;
         // faellt der aus (kein Netz), ist man trotzdem abgemeldet.
         try? await client.auth.signOut()
+        // Sicherheitsnetz: kommt kein signedOut, bleibt die Seite nicht weiss.
+        if abmeldenBlende {
+            try? await Task.sleep(for: .seconds(2))
+            if abmeldenBlende { withAnimation { abmeldenBlende = false } }
+        }
     }
 
     // MARK: - Passwort vergessen und setzen

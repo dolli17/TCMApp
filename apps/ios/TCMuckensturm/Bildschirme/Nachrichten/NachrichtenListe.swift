@@ -56,10 +56,15 @@ struct NachrichtenListe: View {
             .listRowBackground(Color.clear)
             .listRowSeparator(.hidden)
         } else {
+            // Reihenfolge der Ungelesenen: "Alle als gelesen" wischt sie nacheinander weiss.
+            let ungelesen = liste.filter { $0.readAt == nil }.map(\.id)
             ForEach(Startseite.groupNotifications(liste, now: jetzt), id: \.label) { gruppe in
                 Section {
                     ForEach(gruppe.items) { n in
-                        NachrichtZeile(n: n, neu: n.readAt == nil && !alleGesehen, jetzt: jetzt, zuVeranstaltung: zuVeranstaltung)
+                        NachrichtZeile(
+                            n: n, neu: n.readAt == nil && !alleGesehen, jetzt: jetzt,
+                            wisch: ungelesen.firstIndex(of: n.id).map { ($0, alleGesehen) }, zuVeranstaltung: zuVeranstaltung
+                        )
                     }
                 } header: {
                     Text(gruppe.label.uppercased())
@@ -80,6 +85,8 @@ struct NachrichtZeile: View {
     let n: Benachrichtigung
     let neu: Bool
     let jetzt: Date
+    /// Ungelesen: Platz in der Reihe und ob "Alle als gelesen" getippt ist.
+    var wisch: (rang: Int, gesehen: Bool)?
     var zuVeranstaltung: (String) -> Void
 
     var body: some View {
@@ -141,7 +148,9 @@ struct NachrichtZeile: View {
             }
         }
         .listRowInsets(EdgeInsets())
-        .listRowBackground(neu ? Farbe.blueSoft : Farbe.bg)
+        .listRowBackground(Group {
+            if let wisch { WischGrund(rang: wisch.rang, gesehen: wisch.gesehen) } else { neu ? Farbe.blueSoft : Farbe.bg }
+        })
         .listRowSeparatorTint(neu ? Farbe.bg : Farbe.line)
     }
 
@@ -153,5 +162,22 @@ struct NachrichtZeile: View {
         case .geld: (Farbe.greenInk, Farbe.green.opacity(0.14))
         case .person, .glocke: (Farbe.blueInk, Farbe.blueSoft)
         }
+    }
+}
+
+/// Hellblau, ueber das von links Weiss wischt - je Zeile etwas spaeter, wie ein Stapel.
+private struct WischGrund: View {
+    let rang: Int
+    let gesehen: Bool
+    @Environment(\.accessibilityReduceMotion) private var ruhig
+
+    var body: some View {
+        GeometryReader { g in
+            ZStack(alignment: .leading) {
+                Farbe.blueSoft
+                Farbe.bg.frame(width: gesehen ? g.size.width : 0)
+            }
+        }
+        .animation(ruhig ? nil : .easeInOut(duration: 0.35).delay(Double(min(rang, 12)) * 0.15), value: gesehen)
     }
 }

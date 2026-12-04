@@ -16,6 +16,8 @@ struct TCMuckensturmApp: App {
     private let konfigurationsFehler: Umgebung.Fehler?
 
     init() {
+        // Beim Ziehen zum Aktualisieren dreht sich ein Tennisball (tennisAktualisieren) statt des Kreisels.
+        UIRefreshControl.appearance().tintColor = .clear
         do {
             _sitzung = State(initialValue: Sitzung(umgebung: try Umgebung.ausBundle()))
             konfigurationsFehler = nil
@@ -85,18 +87,45 @@ struct StartAnsicht: View {
                 weiche
             }
         }
-        .animation(.default, value: sitzung.ziel)
+        // Ruhiger Wechsel, etwa nach dem Abmelden: das Konto blendet aus, die Anmeldung gleitet ein.
+        .animation(.smooth(duration: 0.55), value: sitzung.ziel)
+        // Beim Abmelden: Weiss ueber allem, bis die Anmeldung kommt.
+        .overlay {
+            if sitzung.abmeldenBlende {
+                Farbe.bg.ignoresSafeArea().transition(.opacity)
+            }
+        }
+        .animation(.smooth(duration: 0.45), value: sitzung.begruessung)
         .animation(.default, value: sitzung.passwort == nil)
         .preferredColorScheme(erscheinungsbild.farbschema)
     }
 
+    /// Die Anmeldung bleibt stehen, bis nach dem Aufschlag "Zum Fortfahren tippen" kommt.
+    private var anmeldungZeigen: Bool {
+        switch sitzung.ziel {
+        case .anmelden: true
+        case .tabs, .onboarding: sitzung.begruessung
+        case .laden, .keinZugang: false
+        }
+    }
+
     @ViewBuilder private var weiche: some View {
+        Group {
+            if anmeldungZeigen {
+                AnmeldenBildschirm()
+                    .transition(.asymmetric(insertion: .opacity.combined(with: .offset(y: 16)), removal: .opacity))
+            } else {
+                andere
+            }
+        }
+    }
+
+    @ViewBuilder private var andere: some View {
         Group {
             switch sitzung.ziel {
             case .laden:
-                // Derselbe Grund wie der Startbildschirm, damit nichts aufblitzt.
-                ProgressView()
-                    .tint(Farbe.muted)
+                // Derselbe Grund wie der Startbildschirm; der Ball aus dem Logo hüpft, bis die Daten da sind.
+                LadeLogo()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(Color("Startgrund"))
                     .ignoresSafeArea()

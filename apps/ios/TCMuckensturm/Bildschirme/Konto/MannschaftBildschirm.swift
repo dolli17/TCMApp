@@ -54,7 +54,7 @@ struct MannschaftBildschirm: View {
         }
         .gruppenListe()
         .listSectionSpacing(20)
-        .refreshable { await laden(nachladen: true) }
+        .tennisAktualisieren { await laden(nachladen: true) }
         .navigationTitle(aktuell?.name ?? MannschaftLogik.titel)
         .navigationBarTitleDisplayMode(.large)
         .sheet(isPresented: $sucheOffen) {

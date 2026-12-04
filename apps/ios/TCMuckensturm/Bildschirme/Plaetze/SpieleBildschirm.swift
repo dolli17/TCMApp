@@ -71,7 +71,7 @@ struct SpieleBildschirm: View {
                 .padding(.horizontal, Entwurf.rand)
                 .padding(.bottom, 20)
             }
-            .refreshable { await laden(.nachladen) }
+            .tennisAktualisieren { await laden(.nachladen) }
             .plaetzeTitel()
             .safeAreaInset(edge: .bottom) {
                 VStack(spacing: 8) {
@@ -330,9 +330,13 @@ private struct OffeneSpielZeile: View {
                 }
             }
             HStack(spacing: 6) {
-                ForEach(Array(leute.enumerated()), id: \.offset) { _, n in NamensKreis(text: SpieleLogik.initialen(n), groesse: 32) }
+                ForEach(Array(leute.enumerated()), id: \.offset) { _, n in
+                    NamensKreis(text: SpieleLogik.initialen(n), groesse: 32).transition(.scale.combined(with: .opacity))
+                }
                 ForEach(0..<max(o.frei ?? 0, 0), id: \.self) { _ in NamensKreis(art: .frei, groesse: 32) }
             }
+            // Nach "Mitspielen": ein freier Kreis fuellt sich.
+            .animation(Bewegung.feder, value: leute.count)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(SpieleLogik.besetzung(o) + (text.dabei.map { ", \($0)" } ?? ""))
             HStack(spacing: 12) {
@@ -343,6 +347,7 @@ private struct OffeneSpielZeile: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 if o.binDabei == true {
                     DeinMarker("Du bist dabei")
+                        .transition(.scale(scale: 0.8).combined(with: .opacity))
                 } else if SpieleLogik.darfMitspielen(o, eigene: eigene, jetzt: jetzt) {
                     Button(action: mitspielen) {
                         Text("Mitspielen")
@@ -355,8 +360,11 @@ private struct OffeneSpielZeile: View {
                     .buttonStyle(.plain)
                     .disabled(laeuft)
                     .accessibilityLabel(SpieleLogik.mitspielenLabel(o, jetzt: jetzt))
+                    .transition(.opacity)
                 }
             }
+            .animation(Bewegung.feder, value: o.binDabei)
+            .sensoryFeedback(.success, trigger: o.binDabei) { alt, neu in alt != true && neu == true }
         }
         .padding(16)
         .background(Farbe.surf, in: RoundedRectangle(cornerRadius: Entwurf.karte, style: .continuous))

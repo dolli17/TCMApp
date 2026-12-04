@@ -95,7 +95,7 @@ struct KontoBildschirm: View {
                     .padding(.top, 8)
                     .padding(.bottom, 28)
                 }
-                .refreshable { await laden(.nachladen) }
+                .tennisAktualisieren { await laden(.nachladen) }
                 .onChange(of: rollenZu) { _, ziel in
                     if let ziel { leser.scrollTo(ziel, anchor: UnitPoint(x: 0.5, y: 0.12)) }
                 }
@@ -224,7 +224,7 @@ struct KontoBildschirm: View {
                         .padding(.bottom, 28)
                 }
             }
-            .refreshable { await laden(.nachladen) }
+            .tennisAktualisieren { await laden(.nachladen) }
         }
         .navigationTitle("Abrechnung")
         .entwurfSeite()

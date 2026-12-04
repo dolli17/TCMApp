@@ -487,22 +487,34 @@ struct GrossKnopf: View {
     var stil: Stil = .haupt
     var laeuft = false
     var gesperrt = false
+    /// Nach der Aktion: der Knopf wird zur Bestaetigung (Haken und Text, Animationen).
+    var erledigt: Erledigt?
     let aktion: () -> Void
 
     var body: some View {
         Button(action: aktion) {
-            HStack(spacing: 8) {
-                if laeuft { ProgressView().tint(vorne) }
-                Text(titel).font(.system(size: 17, weight: .bold))
+            ZStack {
+                if let erledigt {
+                    ErledigtInhalt(erledigt: erledigt)
+                } else {
+                    HStack(spacing: 8) {
+                        if laeuft { ProgressView().tint(vorne) }
+                        Text(titel).font(.system(size: 17, weight: .bold))
+                    }
+                    // Gesperrt grau mit grauer Schrift, damit der Text lesbar bleibt.
+                    .foregroundStyle(gesperrt && !laeuft ? Farbe.muted : vorne)
+                    .transition(.opacity)
+                }
             }
-            // Gesperrt grau mit grauer Schrift, damit der Text lesbar bleibt.
-            .foregroundStyle(gesperrt && !laeuft ? Farbe.muted : vorne)
             .frame(maxWidth: .infinity, minHeight: 54)
-            .background(gesperrt && !laeuft ? Farbe.chip : hinten, in: Capsule())
+            .background(erledigt?.hinten ?? (gesperrt && !laeuft ? Farbe.chip : hinten), in: Capsule())
             .contentShape(Capsule())
+            .animation(Bewegung.feder, value: erledigt)
+            .nachgeben(bei: erledigt)
         }
         .buttonStyle(GrossKnopfStil())
-        .disabled(gesperrt || laeuft)
+        .disabled(gesperrt || laeuft || erledigt != nil)
+        .sensoryFeedback(.success, trigger: erledigt) { _, neu in neu != nil && neu?.stil != .grau }
     }
 
     private var vorne: Color {

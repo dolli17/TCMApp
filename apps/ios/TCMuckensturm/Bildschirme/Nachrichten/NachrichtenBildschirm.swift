@@ -58,7 +58,7 @@ struct NachrichtenBildschirm: View {
             }
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
-            .refreshable { await laden(nachladen: true) }
+            .tennisAktualisieren { await laden(nachladen: true) }
         }
         .tint(Farbe.blue)
         .navigationTitle("Neuigkeiten")

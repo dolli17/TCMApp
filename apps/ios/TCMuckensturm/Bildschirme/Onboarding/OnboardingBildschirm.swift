@@ -254,6 +254,8 @@ struct OnboardingRahmen<Inhalt: View>: View {
             .background(Farbe.bg.ignoresSafeArea())
             .navigationTitle(kicker.components(separatedBy: " · ").last ?? kicker)
             .toolbar(.hidden, for: .navigationBar)
+            // Schritte sind keine Seiten im Stack: Wischen vom Rand wie der runde Zurueckknopf.
+            .randWischen(zurueck.aktion)
             // Oben wie im Entwurf: rund zurueck, die Fortschrittslinie, rechts "Abmelden".
             .safeAreaInset(edge: .top, spacing: 0) {
                 OnboardingKopfzeile(
