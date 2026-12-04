@@ -8,8 +8,22 @@
 
 package de.tcmuckensturm.app.bildschirme.keinzugang
 
+import de.tcmuckensturm.app.bildschirme.anmeldung.MittelSeite
+import de.tcmuckensturm.app.bildschirme.anmeldung.MittelBild
+import de.tcmuckensturm.app.bildschirme.anmeldung.LeiserVerweis
+import de.tcmuckensturm.app.bildschirme.GrossKnopf
+import de.tcmuckensturm.app.bildschirme.Entwurf
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
@@ -17,14 +31,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.sp
-import de.tcmuckensturm.app.bildschirme.Hauptknopf
-import de.tcmuckensturm.app.bildschirme.LeiserKnopf
-import de.tcmuckensturm.app.bildschirme.anmeldung.AnmeldeSeite
 import de.tcmuckensturm.app.start.LocalSitzung
-import de.tcmuckensturm.app.theme.TcmSchrift
 import de.tcmuckensturm.app.theme.TcmTheme
-import de.tcmuckensturm.app.ui.tokens.Abstand
-import de.tcmuckensturm.app.ui.tokens.Schrift
 import de.tcmuckensturm.kern.KeinZugang
 import de.tcmuckensturm.kern.ZugangsGrund
 
@@ -41,22 +49,30 @@ fun KeinZugangBildschirm(grund: ZugangsGrund) {
 
 @Composable
 fun KeinZugangInhalt(grund: ZugangsGrund, kontakt: String?, zurAnmeldung: () -> Unit) {
+    val f = TcmTheme.farben
     val links = LocalUriHandler.current
-    AnmeldeSeite(titel = KeinZugang.TITEL, unterzeile = KeinZugang.text(grund)) {
-        Text(
-            "${KeinZugang.KONTAKT} Du bist abgemeldet.",
-            style = TcmSchrift.text(Schrift.gewichtNormal, 16.sp).copy(lineHeight = 24.sp),
-            color = TcmTheme.farben.ink2,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        Column(Modifier.padding(top = Abstand.abschnitt), verticalArrangement = Arrangement.spacedBy(Abstand.s)) {
-            if (kontakt != null) {
-                Hauptknopf("Vorstand kontaktieren") { links.openUri(kontakt) }
-                // Die zweite Aktion als leiser Knopf: weiss mit Linie.
-                LeiserKnopf("Mit einem anderen Konto anmelden", aktion = zurAnmeldung)
-            } else {
-                Hauptknopf("Zur Anmeldung", aktion = zurAnmeldung)
-            }
+    MittelSeite(
+        titel = KeinZugang.TITEL,
+        text = AnnotatedString(KeinZugang.text(grund)),
+        bild = { MittelBild.KeinZugang() },
+    ) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(bottom = 6.dp)
+                .background(f.blueSoft, RoundedCornerShape(16.dp))
+                .padding(16.dp)
+                .semantics(mergeDescendants = true) {},
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Icon(Icons.Outlined.Info, contentDescription = null, tint = f.blueInk, modifier = Modifier.size(20.dp))
+            Text("${KeinZugang.KONTAKT} Du bist abgemeldet.", style = Entwurf.schrift(15.sp), color = f.ink)
+        }
+        if (kontakt != null) {
+            GrossKnopf("Vorstand kontaktieren") { links.openUri(kontakt) }
+            LeiserVerweis("Mit einem anderen Konto anmelden", aktion = zurAnmeldung)
+        } else {
+            GrossKnopf("Zur Anmeldung", aktion = zurAnmeldung)
         }
     }
 }

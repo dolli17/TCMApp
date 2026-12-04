@@ -12,6 +12,8 @@
 
 package de.tcmuckensturm.app.bildschirme.anmeldung
 
+import de.tcmuckensturm.app.bildschirme.Entwurf
+import androidx.compose.ui.unit.dp
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -28,10 +30,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import de.tcmuckensturm.app.bildschirme.Gruppe
-import de.tcmuckensturm.app.bildschirme.Hauptknopf
+import de.tcmuckensturm.app.bildschirme.GrossKnopf
 import de.tcmuckensturm.app.start.LocalSitzung
-import de.tcmuckensturm.app.ui.tokens.Abstand
 import kotlinx.coroutines.launch
 
 @Composable
@@ -82,32 +82,28 @@ fun AnmeldenInhalt(
     beimVergessen: () -> Unit,
     beimAnmelden: () -> Unit,
 ) {
-    AnmeldeSeite(titel = "Willkommen zurück auf dem Platz.") {
-        Gruppe {
-            AnmeldeFeld(
-                beschriftung = "E-Mail",
-                zustand = email,
-                inhaltsTyp = ContentType.Username + ContentType.EmailAddress,
-                tastatur = KeyboardType.Email,
-                erste = true,
-            )
-            AnmeldeFeld(
-                beschriftung = "Passwort",
-                zustand = passwort,
-                inhaltsTyp = ContentType.Password,
-                passwort = true,
-                absenden = ImeAction.Go,
-                beimAbsenden = beimAnmelden,
-            )
-        }
-        LeiserVerweis("Passwort vergessen?", rechts = true, aktion = beimVergessen)
-
+    AnmeldeSeite(titel = "Willkommen zurück auf dem Platz.", unterzeile = "Melde dich mit deiner Vereins-E-Mail an.") {
+        AnmeldeFeld(
+            beschriftung = "E-Mail",
+            zustand = email,
+            inhaltsTyp = ContentType.Username + ContentType.EmailAddress,
+            tastatur = KeyboardType.Email,
+        )
+        AnmeldeFeld(
+            beschriftung = "Passwort",
+            zustand = passwort,
+            inhaltsTyp = ContentType.Password,
+            passwort = true,
+            absenden = ImeAction.Go,
+            beimAbsenden = beimAnmelden,
+        )
         // Die Meldung verraet bewusst nicht, ob die Adresse existiert.
         if (fehler != null) AnmeldeHinweis(fehler)
 
-        Column(Modifier.padding(top = Abstand.abschnitt), verticalArrangement = Arrangement.spacedBy(Abstand.l)) {
-            Hauptknopf(if (laeuft) "Anmelden…" else "Anmelden", gesperrt = laeuft, aktion = beimAnmelden)
-            if (antrag != null) AnmeldeFusszeile("Noch kein Mitglied?", "Antrag stellen", antrag)
+        Column(Modifier.padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            LeiserVerweis("Passwort vergessen?", aktion = beimVergessen)
+            GrossKnopf("Anmelden", laeuft = laeuft, aktion = beimAnmelden)
+            if (antrag != null) AnmeldeFusszeile("Noch kein Mitglied?", "Antrag stellen", antrag, Modifier.padding(top = 40.dp))
         }
     }
 }

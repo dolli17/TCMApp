@@ -12,9 +12,9 @@ Git-Historie (`git show 9097399:apps/mobile/…`).
 |---|---|---|---|---|
 | ![Anmelden hell](docs/anmelden-hell.png) | ![Anmelden dunkel](docs/anmelden-dunkel.png) | ![Kein Zugang](docs/kein-zugang.png) | ![Tabs hell](docs/tabs-hell.png) | ![Tabs dunkel](docs/tabs-dunkel.png) |
 
-| Anmeldefehler | Passwort vergessen | Passwort festlegen | Emulator, angemeldet |
+| Anmeldefehler | Passwort vergessen | Schau in dein Postfach | Passwort festlegen | Link abgelaufen | Start | Emulator, angemeldet |
 |---|---|---|---|
-| ![Anmeldefehler](docs/anmelden-fehler.png) | ![Passwort vergessen](docs/passwort-vergessen.png) | ![Passwort festlegen](docs/passwort-setzen.png) | ![Rauchtest](docs/rauchtest-angemeldet.png) |
+| ![Anmeldefehler](docs/anmelden-fehler.png) | ![Passwort vergessen](docs/passwort-vergessen.png) | ![Postfach](docs/passwort-postfach.png) | ![Passwort festlegen](docs/passwort-setzen.png) | ![Link abgelaufen](docs/passwort-abgelaufen.png) | ![Start](docs/start-laedt.png) | ![Rauchtest](docs/rauchtest-angemeldet.png) |
 
 ### Home, Glocke, Neuigkeiten
 

@@ -8,6 +8,9 @@
 
 package de.tcmuckensturm.app.start
 
+import de.tcmuckensturm.app.bildschirme.anmeldung.Rechtliches
+import de.tcmuckensturm.app.bildschirme.anmeldung.LocalRechtliches
+import de.tcmuckensturm.app.bildschirme.LadeLogo
 import androidx.compose.runtime.getValue
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.background
@@ -53,7 +56,13 @@ fun StartAnsicht(sitzung: Sitzung) {
     val ziel by sitzung.ziel.collectAsStateWithLifecycle()
     val passwort by sitzung.passwort.collectAsState()
 
-    CompositionLocalProvider(LocalSitzung provides sitzung) {
+    val rechtliches = remember(sitzung) {
+        val datenschutz = sitzung.umgebung.webLink("/datenschutz")
+        val impressum = sitzung.umgebung.webLink("/impressum")
+        if (datenschutz != null && impressum != null) Rechtliches(datenschutz, impressum) else null
+    }
+
+    CompositionLocalProvider(LocalSitzung provides sitzung, LocalRechtliches provides rechtliches) {
         TcmTheme(dunkel = erscheinungsbild.dunkel(isSystemInDarkTheme())) {
             val offen = passwort
             if (offen != null) {
@@ -66,7 +75,8 @@ fun StartAnsicht(sitzung: Sitzung) {
                             Modifier.fillMaxSize().background(TcmTheme.farben.bg),
                             contentAlignment = Alignment.Center,
                         ) {
-                            CircularProgressIndicator(color = TcmTheme.farben.blue)
+                            // Wie in iOS: der Ball aus dem Logo hüpft.
+                            LadeLogo()
                         }
                         StartZiel.Anmelden -> AnmeldenBildschirm()
                         is StartZiel.KeinZugang -> KeinZugangBildschirm(aktuell.grund)

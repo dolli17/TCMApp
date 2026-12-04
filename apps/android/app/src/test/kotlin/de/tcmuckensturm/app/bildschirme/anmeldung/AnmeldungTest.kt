@@ -80,7 +80,7 @@ class AnmeldungTest {
             AnmeldenInhalt(email, passwort, fehler = null, laeuft = false, antrag = "https://tcm.test/antrag",
                 beimVergessen = { vergessen++ }, beimAnmelden = { angemeldet++ })
         }
-        compose.onNodeWithText("TC MUCKENSTURM").assertIsDisplayed()
+        compose.onNodeWithContentDescription("TC Muckensturm").assertIsDisplayed()
         compose.onNodeWithText("Willkommen zurück auf dem Platz.").assertIsDisplayed()
 
         compose.onNodeWithContentDescription("E-Mail").performTextInput("max@tcm.local")
@@ -129,7 +129,7 @@ class AnmeldungTest {
         }
         compose.onNodeWithText(Anmeldefehler.ANMELDEDATEN_FALSCH).assertIsDisplayed()
         laeuft = true
-        compose.onNodeWithText("Anmelden…").assertIsDisplayed().performClick()
+        compose.onNodeWithText("Anmelden").assertIsDisplayed().performClick()
         assertEquals(0, angemeldet)
     }
 
@@ -152,17 +152,21 @@ class AnmeldungTest {
         compose.onNodeWithText("Link anfordern").performClick()
         compose.onNodeWithContentDescription("E-Mail").performImeAction()
         assertEquals(2, abgesendet)
-        compose.onNodeWithText("Zurück zur Anmeldung").performClick()
+        compose.onNodeWithContentDescription("Zurück").performClick()
         assertEquals(1, zurueck)
 
-        // Dieselbe Meldung, ob es die Adresse gibt oder nicht - mit dem Hinweis auf den Spam-Ordner.
+        // Danach die Seite "Schau in dein Postfach" - dieselbe, ob es die Adresse gibt oder nicht.
         meldung = PasswortTexte.UNTERWEGS
-        compose.onNodeWithText("${PasswortTexte.UNTERWEGS} ${PasswortTexte.SPAM}").assertIsDisplayed()
+        compose.onNodeWithText(PasswortTexte.POSTFACH_TITEL).assertIsDisplayed()
+        compose.onNodeWithText("max@tcm.local", substring = true).assertIsDisplayed()
+        compose.onNodeWithText(PasswortTexte.SPAM, substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Zurück zur Anmeldung").performClick()
+        assertEquals(2, zurueck)
         meldung = null
         fehler = Anmeldefehler.VERBINDUNG
         compose.onNodeWithText(Anmeldefehler.VERBINDUNG).assertIsDisplayed()
         laeuft = true
-        compose.onNodeWithText("Wird gesendet…").assertIsDisplayed().performClick()
+        compose.onNodeWithText("Link anfordern").assertIsDisplayed().performClick()
         assertEquals(2, abgesendet)
     }
 
@@ -237,16 +241,20 @@ class AnmeldungTest {
 
         compose.onNodeWithContentDescription("E-Mail").performTextInput("max@tcm.local")
         compose.onNodeWithText("Link anfordern").performClick()
-        compose.bisText(PasswortTexte.UNTERWEGS, teil = true)
+        compose.bisText(PasswortTexte.POSTFACH_TITEL)
         val anfrage = t.server.auths("recover").single()
         assertEquals("\"max@tcm.local\"", anfrage.json["email"].toString())
         assertEquals("tcmlokal://passwort-setzen", anfrage.abfrage["redirect_to"])
 
-        // Eine Stoerung ersetzt die Erfolgsmeldung.
+        // "Noch einmal" fuehrt zurueck ins Formular; eine Stoerung steht dann dort.
+        compose.onNodeWithText("Noch einmal").performClick()
         t.server.ohneNetz = true
         compose.onNodeWithText("Link anfordern").performClick()
         compose.bisText(Anmeldefehler.VERBINDUNG)
-        compose.onNodeWithText(PasswortTexte.UNTERWEGS, substring = true).assertDoesNotExist()
+        compose.onNodeWithText(PasswortTexte.POSTFACH_TITEL).assertDoesNotExist()
+        t.server.ohneNetz = false
+        compose.onNodeWithText("Link anfordern").performClick()
+        compose.bisText(PasswortTexte.POSTFACH_TITEL)
 
         compose.onNodeWithText("Zurück zur Anmeldung").performClick()
         compose.onNodeWithText("Willkommen zurück auf dem Platz.").assertIsDisplayed()
