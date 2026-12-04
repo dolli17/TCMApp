@@ -3,7 +3,8 @@
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import {
-  CHARGE_KIND_LABEL, einzugStand, formatCents, isoDateLabel, isoPlusTage, sortChargeKinds,
+  CHARGE_KIND_LABEL, einzugStand, einzugUmfang, formatCents, isoDateLabel, isoPlusTage, sortChargeKinds,
+  type EinzugAktion,
 } from "@tcm/core";
 import {
   dateiErzeugen, einzugLoeschen, einzugMitgliedEntfernen, laufAbschliessen, laufEingereicht, ruecklaeuferErfassen,
@@ -49,11 +50,12 @@ export interface ArtSumme {
 const AUSSCHNITT = 25;
 
 /**
- * Ein Einzug (Entwurf Kasse neu, Ansicht 3).
+ * Ein Einzug (Entwurf Kasse neu, Ansicht 3; TCM-70).
  *
- * Oben der nächste Schritt auf Vereinsblau, darunter die vier Stände mit den
- * Terminen, dann je Mitglied eine Zeile - eine Lastschrift je Mitglied, wie
- * sie auf dem Kontoauszug steht.
+ * Oben die vier Stände untereinander, darunter der Kasten „Als Nächstes“ mit
+ * genau einem Hauptknopf je Stand (und höchstens einem leisen daneben), dann
+ * je Mitglied eine Zeile - eine Lastschrift je Mitglied, wie sie auf dem
+ * Kontoauszug steht. Welche Knöpfe es gibt, rechnet @tcm/core (einzugStand).
  *
  * Ein Einzug entsteht angekündigt (einzug_vorbereiten). Die Datei darf sofort
  * erzeugt werden: der Abbuchungstag steht in ihr, und die Bank bucht erst dann
@@ -81,6 +83,8 @@ export function LastschriftLauf({
   const [grund, setGrund] = useState("");
   const [alle, setAlle] = useState(false);
   const [frage, setFrage] = useState<"datei" | "eingereicht" | null>(null);
+  // Rückläufer aus dem Kasten: erst die Lastschrift wählen, dann den Grund
+  const [rueckWahl, setRueckWahl] = useState(false);
   const [laeuft, starte] = useTransition();
 
   const zurueckgebucht = posten.filter((p) => p.result === "returned").length;
@@ -89,16 +93,21 @@ export function LastschriftLauf({
     collectionDate: lauf.collection_date,
     itemCount: lauf.item_count,
     returned: zurueckgebucht,
-    announcedOn: angekuendigtAm,
     today: heute,
   });
   const offen = lauf.status === "draft";
-  const nachFrist = heute >= stand.abschliessbarAb;
+  const eingereicht = lauf.status === "submitted" || lauf.status === "completed";
   const eckdaten = `${posten.length} ${posten.length === 1 ? "Lastschrift" : "Lastschriften"}, ${formatCents(
     lauf.total_cents,
   )}, Abbuchung am ${isoDateLabel(lauf.collection_date)}`;
   const zeige = alle ? posten : posten.slice(0, AUSSCHNITT);
   const auswahl = posten.find((p) => p.end_to_end_id === gewaehlt) ?? null;
+  const zurueckMoeglich = posten.filter((p) => p.result !== "returned");
+
+  function schliesseRueckfenster() {
+    setGewaehlt(null);
+    setRueckWahl(false);
+  }
 
   function melde(e: { ok: boolean; meldung: string }) {
     setMeldung({ ok: e.ok, text: e.meldung });
@@ -111,6 +120,37 @@ export function LastschriftLauf({
     });
   }
 
+  /**
+   * Ein Knopf des Kastens. Die Aktionen sind die vorhandenen; Datei und
+   * „eingereicht“ gehen erst nach der Rückfrage mit Anzahl, Summe und Tag.
+   */
+  function knopf(a: EinzugAktion, art: "haupt" | "auf-blau") {
+    if (a.key === "datei_herunterladen") {
+      return (
+        <a key={a.key} className={`knopf ${art}`} href={`/admin/finanzen/einzuege/${lauf.id}/datei`}>
+          {a.label}
+        </a>
+      );
+    }
+    const klick: Record<Exclude<EinzugAktion["key"], "datei_herunterladen">, () => void> = {
+      datei_erzeugen: () => setFrage("datei"),
+      eingereicht: () => setFrage("eingereicht"),
+      ruecklaeufer: () => { setGewaehlt(null); setGrund(""); setRueckWahl(true); },
+      abschliessen: () => starte(async () => melde(await laufAbschliessen(lauf.id))),
+      leer_loeschen: () =>
+        starte(async () => {
+          const e = await einzugLoeschen(lauf.id);
+          melde(e);
+          if (e.ok) router.push("/admin/finanzen?abschnitt=einzuege");
+        }),
+    };
+    return (
+      <button key={a.key} type="button" className={`knopf ${art}`} disabled={laeuft} onClick={klick[a.key]}>
+        {a.label}
+      </button>
+    );
+  }
+
   return (
     <div className="verwaltung lastschriftlauf">
       <header className="lauf-titel">
@@ -120,10 +160,7 @@ export function LastschriftLauf({
         </div>
         <p className="unterzeile lauf-arten">
           <ArtMarken arten={lauf.kinds ?? jeArt.map((a) => a.kind)} />{" "}
-          <span className="tnum">
-            {lauf.item_count} {lauf.item_count === 1 ? "Mitglied" : "Mitglieder"} ·{" "}
-            {formatCents(lauf.total_cents)} · Abbuchung am <b>{isoDateLabel(lauf.collection_date)}</b>
-          </span>
+          <span className="tnum">{einzugUmfang(posten.length, lauf.total_cents)}</span>
         </p>
       </header>
 
@@ -133,60 +170,39 @@ export function LastschriftLauf({
         </div>
       )}
 
+      <section className="karte gross" aria-labelledby="h-stand">
+        <h2 className="dpl" id="h-stand">Stand</h2>
+        <Geldweg schritte={stand.schritte} senkrecht />
+        <dl className="einzug-termine">
+          {angekuendigtAm && (
+            <>
+              <div><dt>Informiert</dt><dd className="tnum">{isoDateLabel(angekuendigtAm)}</dd></div>
+              <div><dt>Frühestens abbuchbar</dt><dd className="tnum">{isoDateLabel(isoPlusTage(angekuendigtAm, fristTage))}</dd></div>
+            </>
+          )}
+          <div><dt>Abbuchung</dt><dd className="tnum">{isoDateLabel(lauf.collection_date)}</dd></div>
+          <div><dt>Rückläufer möglich bis</dt><dd className="tnum">{isoDateLabel(stand.ruecklaeuferBis)}</dd></div>
+          {/* Nach dem Einreichen schlägt der Kasten anderes vor; die Datei bleibt erreichbar */}
+          {lauf.storage_path && lauf.status === "submitted" && (
+            <div><dt>Bankdatei</dt><dd><a href={`/admin/finanzen/einzuege/${lauf.id}/datei`}>herunterladen</a></dd></div>
+          )}
+        </dl>
+      </section>
+
       {stand.naechster && (
         <section className="naechster-schritt" aria-labelledby="h-naechster">
           <svg className="linien" viewBox="0 0 350 196" preserveAspectRatio="xMaxYMin slice" aria-hidden="true">
             <path d="M170 196 L225 0 M350 55 L225 196 M200 95 H350 M218 36 H350" />
           </svg>
-          <div className="kicker" id="h-naechster">Nächster Schritt</div>
+          <div className="kicker" id="h-naechster">Als Nächstes</div>
           <b className="titel">{stand.naechster.titel}</b>
           <p>{stand.naechster.text}</p>
-          <div className="knopfreihe">
-            {offen && lauf.item_count > 0 && frage !== "datei" && (
-              <button type="button" className="knopf haupt" disabled={laeuft} onClick={() => setFrage("datei")}>
-                Bankdatei erzeugen
-              </button>
-            )}
-            {offen && lauf.item_count === 0 && (
-              <button
-                type="button"
-                className="knopf auf-blau"
-                disabled={laeuft}
-                onClick={() =>
-                  starte(async () => {
-                    const e = await einzugLoeschen(lauf.id);
-                    melde(e);
-                    if (e.ok) router.push("/admin/finanzen?abschnitt=einzuege");
-                  })
-                }
-              >
-                Leeren Einzug löschen
-              </button>
-            )}
-            {lauf.status === "generated" && frage !== "eingereicht" && (
-              <button type="button" className="knopf haupt" disabled={laeuft} onClick={() => setFrage("eingereicht")}>
-                Im Onlinebanking eingereicht
-              </button>
-            )}
-            {lauf.status === "submitted" && (
-              // Erst abschließen, wenn nichts mehr zurückkommt; wer zu früh
-              // abhakt, hält Geld für da, das noch unterwegs ist. Der Server
-              // prüft dieselbe Frist.
-              <button
-                type="button"
-                className={`knopf ${nachFrist ? "haupt" : "auf-blau"}`}
-                disabled={laeuft || !nachFrist}
-                onClick={() => starte(async () => melde(await laufAbschliessen(lauf.id)))}
-              >
-                {nachFrist ? "Einzug abschließen" : `Abschließen ab ${isoDateLabel(stand.abschliessbarAb)}`}
-              </button>
-            )}
-            {lauf.storage_path && (
-              <a className="knopf auf-blau" href={`/admin/finanzen/einzuege/${lauf.id}/datei`}>
-                Bankdatei herunterladen
-              </a>
-            )}
-          </div>
+          {(stand.naechster.haupt || stand.naechster.neben) && !frage && (
+            <div className="knopfreihe">
+              {stand.naechster.haupt && knopf(stand.naechster.haupt, "haupt")}
+              {stand.naechster.neben && knopf(stand.naechster.neben, "auf-blau")}
+            </div>
+          )}
           {frage && (
             <Rueckfrage name="Rückfrage" onAbbrechen={() => setFrage(null)}>
               <span>
@@ -215,21 +231,6 @@ export function LastschriftLauf({
         </p>
       )}
 
-      <section className="karte gross" aria-labelledby="h-stand">
-        <h2 className="dpl" id="h-stand">Stand</h2>
-        <Geldweg schritte={stand.schritte} />
-        <dl className="einzug-termine">
-          {angekuendigtAm && (
-            <>
-              <div><dt>Informiert</dt><dd className="tnum">{isoDateLabel(angekuendigtAm)}</dd></div>
-              <div><dt>Frühestens abbuchbar</dt><dd className="tnum">{isoDateLabel(isoPlusTage(angekuendigtAm, fristTage))}</dd></div>
-            </>
-          )}
-          <div><dt>Abbuchung</dt><dd className="tnum">{isoDateLabel(lauf.collection_date)}</dd></div>
-          <div><dt>Rückläufer möglich bis</dt><dd className="tnum">{isoDateLabel(stand.ruecklaeuferBis)}</dd></div>
-        </dl>
-      </section>
-
       <div className="verwaltung-raster">
         <section className="je-zahler" aria-labelledby="h-zahler">
           <Gruppenkopf
@@ -250,8 +251,7 @@ export function LastschriftLauf({
                 // Rückläufer erst nach dem Einreichen: vorher ist noch nichts
                 // unterwegs, das zurückkommen könnte. Auch nach dem Abschluss
                 // noch - eine Bank meldet manches erst spät (U9).
-                const kannZurueck =
-                  p.result !== "returned" && (lauf.status === "submitted" || lauf.status === "completed");
+                const kannZurueck = p.result !== "returned" && eingereicht;
                 const klickbar = (offen || kannZurueck) && !laeuft;
                 return (
                   <li key={p.end_to_end_id}>
@@ -280,7 +280,7 @@ export function LastschriftLauf({
                           ? `${p.payer_name}: aus dem Einzug nehmen`
                           : kannZurueck ? `${p.payer_name}: Rücklastschrift erfassen` : undefined
                       }
-                      onClick={klickbar ? () => { setGewaehlt(p.end_to_end_id); setGrund(""); } : undefined}
+                      onClick={klickbar ? () => { setGewaehlt(p.end_to_end_id); setGrund(""); setRueckWahl(false); } : undefined}
                     />
                   </li>
                 );
@@ -343,19 +343,32 @@ export function LastschriftLauf({
         </FensterKnopf>
       )}
 
-      {auswahl && !offen && (
+      {((auswahl && !offen) || (rueckWahl && eingereicht)) && (
         <FensterKnopf
           titel="Rücklastschrift erfassen"
-          unterzeile={`${auswahl.payer_name} · ${formatCents(auswahl.amount_cents)}`}
+          unterzeile={auswahl ? `${auswahl.payer_name} · ${formatCents(auswahl.amount_cents)}` : undefined}
           offen
-          onSchliessen={() => setGewaehlt(null)}
+          onSchliessen={schliesseRueckfenster}
         >
           <p className="unterzeile">
             Der Grund geht unverändert an das Mitglied – „Konto nicht gedeckt" und
             „Widerspruch" führen zu ganz verschiedenen nächsten Schritten.
-            {auswahl.result === "settled" ? " Der Einzug ist abgeschlossen; die Forderungen stehen danach wieder offen." : ""}
+            {auswahl?.result === "settled" ? " Der Einzug ist abgeschlossen; die Forderungen stehen danach wieder offen." : ""}
           </p>
           <div className="formraster">
+            {rueckWahl && (
+              <label>
+                <span>Lastschrift</span>
+                <select value={gewaehlt ?? ""} onChange={(e) => setGewaehlt(e.target.value || null)}>
+                  <option value="">Bitte wählen</option>
+                  {zurueckMoeglich.map((p) => (
+                    <option key={p.end_to_end_id} value={p.end_to_end_id}>
+                      {p.payer_name} · {formatCents(p.amount_cents)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
             <label>
               <span>Grund der Rückgabe</span>
               <input
@@ -369,8 +382,9 @@ export function LastschriftLauf({
           <button
             type="button"
             className="knopf gefahr block gross"
-            disabled={laeuft || grund.trim() === ""}
+            disabled={laeuft || !auswahl || grund.trim() === ""}
             onClick={() =>
+              auswahl &&
               starte(async () => {
                 const e = await ruecklaeuferErfassen({
                   kennung: auswahl.end_to_end_id,
@@ -379,7 +393,7 @@ export function LastschriftLauf({
                   batchId: lauf.id,
                 });
                 melde(e);
-                if (e.ok) setGewaehlt(null);
+                if (e.ok) schliesseRueckfenster();
               })
             }
           >

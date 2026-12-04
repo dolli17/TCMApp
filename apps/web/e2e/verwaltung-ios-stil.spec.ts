@@ -356,14 +356,17 @@ test.describe("Verwaltung im iOS-Stil (TCM-44)", () => {
       await rueckfrage.getByRole("button", { name: "Ja, Bankdatei erzeugen" }).click();
       await expect(marke).toHaveText("Bankdatei erzeugt", { timeout: 20_000 });
 
-      // „Bankdatei herunterladen“ (auf Blau) wird beim Darüberfahren eine Stufe dunkler.
-      const laden = page.locator(".naechster-schritt").getByRole("link", { name: "Bankdatei herunterladen" });
+      // „Bankdatei herunterladen“ ist jetzt der Hauptknopf (TCM-70); der leise
+      // „Als eingereicht vermerken“ wird beim Darüberfahren eine Stufe dunkler.
+      const kasten = page.locator(".naechster-schritt");
+      await expect(kasten.getByRole("link", { name: "Bankdatei herunterladen" })).toHaveClass(/\bhaupt\b/);
+      const vermerken = kasten.getByRole("button", { name: "Als eingereicht vermerken" });
       await page.mouse.move(0, 0);
-      await expect(laden).toHaveCSS("background-color", await token(page, "--surf-2"));
-      await laden.hover();
-      await expect(laden).toHaveCSS("background-color", await token(page, "--surf-3"));
+      await expect(vermerken).toHaveCSS("background-color", await token(page, "--surf-2"));
+      await vermerken.hover();
+      await expect(vermerken).toHaveCSS("background-color", await token(page, "--surf-3"));
 
-      await page.getByRole("button", { name: "Im Onlinebanking eingereicht" }).click();
+      await vermerken.click();
       await rueckfrage.getByRole("button", { name: "Ja, eingereicht" }).click();
       await expect(marke).toHaveText("Eingereicht", { timeout: 20_000 });
     });
