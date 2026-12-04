@@ -17,6 +17,19 @@
 
 package de.tcmuckensturm.app.bildschirme.plaetze
 
+import de.tcmuckensturm.app.bildschirme.TennisAktualisieren
+import de.tcmuckensturm.app.bildschirme.FehlerKarte
+import de.tcmuckensturm.app.bildschirme.ReiterWahl
+import de.tcmuckensturm.app.bildschirme.SeitenKopf
+import de.tcmuckensturm.app.bildschirme.Entwurf
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -203,10 +216,10 @@ fun PlaetzeInhalt(
         if (ziel > 0) rollen.scrollTo(ziel)
     }
 
-    Box(Modifier.fillMaxSize().background(f.gruppenGrund)) {
-        PullToRefreshBox(
-            isRefreshing = if (belegung) m.aktualisiert else spiele.aktualisiert,
-            onRefresh = { if (belegung) m.vonHand() else spiele.vonHand() },
+    Box(Modifier.fillMaxSize().background(f.bg)) {
+        TennisAktualisieren(
+            laeuft = if (belegung) m.aktualisiert else spiele.aktualisiert,
+            aktualisieren = { if (belegung) m.vonHand() else spiele.vonHand() },
             modifier = Modifier.fillMaxSize(),
         ) {
             Column(
@@ -214,21 +227,24 @@ fun PlaetzeInhalt(
                     .fillMaxSize()
                     .verticalScroll(rollen)
                     .statusBarsPadding()
-                    .padding(horizontal = Abstand.gruppenRand)
-                    .padding(bottom = Abstand.abschnitt * 2 + if (belegung && m.auswahl != null) 80.dp else 0.dp),
+                    .padding(horizontal = Entwurf.rand)
+                    .padding(bottom = Abstand.abschnitt * 2 + if (belegung && m.auswahl != null) 90.dp else 0.dp),
                 verticalArrangement = Arrangement.spacedBy(Abstand.m),
             ) {
-                GrosserKopf(
-                    "Plätze",
-                    unterzeile = if (m.geladenFuer != null) PlaetzeLogik.kopfzeile(m.plaetze.size, m.oeffnung, m.schluss) else null,
-                    glocke = glocke,
-                )
-                if (spiele != null) {
-                    Segment(
-                        PlaetzeSicht.entries.map { it to it.label },
-                        zustand.sicht,
-                        beschriftung = "Ansicht",
-                    ) { zustand.wechsle(it) }
+                // Wie im Entwurf: gross "Plätze" mit Unterzeile und Glocke, die Reiter als Kapseln, in der Belegung die Tage.
+                Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                    SeitenKopf(
+                        "Plätze",
+                        unterzeile = if (m.geladenFuer != null) PlaetzeLogik.kopfzeile(m.plaetze.size, m.oeffnung, m.schluss) else null,
+                    ) { glocke() }
+                    if (spiele != null) {
+                        ReiterWahl(
+                            PlaetzeSicht.entries.map { it to it.label },
+                            zustand.sicht,
+                            beschriftung = "Ansicht",
+                        ) { zustand.wechsle(it) }
+                    }
+                    if (belegung) Tagesleiste(m)
                 }
                 if (belegung) {
                     Belegung(m, rollen) { rasterOben = it }
@@ -259,7 +275,7 @@ fun PlaetzeInhalt(
                 enter = slideInVertically { it } + fadeIn(),
                 exit = slideOutVertically { it } + fadeOut(),
             ) {
-                if (a != null && p != null) BuchenLeiste(p, a, m.dauer) { m.buchenAuf(p, a.minute) }
+                if (a != null && p != null) BuchenLeiste(p, a, m.dauer, m.datum) { m.buchenAuf(p, a.minute) }
             }
         }
     }
@@ -273,20 +289,13 @@ fun PlaetzeInhalt(
 private fun Belegung(m: PlaetzeModell, rollen: ScrollState, rasterOben: (Int) -> Unit) {
     val f = TcmTheme.farben
     var oben by remember { mutableIntStateOf(-1) }
-    Tagesleiste(m)
-    m.ladeFehler?.let {
-        if (m.geladenFuer == null) {
-            Fehlerzustand(it, m.aktualisiert, erneut = m::vonHand)
-        } else {
-            FehlerGruppe(it, laeuft = m.aktualisiert, erneut = m::vonHand)
-        }
-    }
+    m.ladeFehler?.let { FehlerKarte(it, m.aktualisiert, m::vonHand) }
     if (m.laedt && m.geladenFuer != m.datum) {
         Box(Modifier.fillMaxWidth().padding(top = 40.dp), contentAlignment = Alignment.Center) {
             CircularProgressIndicator(color = f.muted)
         }
     } else if (m.geladenFuer != null) {
-        PlaetzeLogik.kontingentText(m.kontingent)?.let { Leise(it) }
+        PlaetzeLogik.kontingentText(m.kontingent)?.let { Text(it, style = Entwurf.subheadline, color = f.ink2) }
         RasterLegende()
         Box(
             Modifier.onGloballyPositioned {
@@ -306,11 +315,17 @@ private fun Belegung(m: PlaetzeModell, rollen: ScrollState, rasterOben: (Int) ->
 /** Die buchbaren Tage als Kreise - nur so viele, wie lead_days erlaubt. Der gewaehlte Tag ist blau. */
 @Composable
 private fun Tagesleiste(m: PlaetzeModell) {
+    val liste = rememberLazyListState()
+    // Der gewaehlte Tag rutscht in die Mitte, wenn er sich aendert.
+    LaunchedEffect(m.datum) {
+        val i = m.tage.indexOf(m.datum)
+        if (i > 2) liste.animateScrollToItem(i - 2)
+    }
     LazyRow(
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-        contentPadding = PaddingValues(horizontal = Abstand.gruppenRand),
+        state = liste,
+        contentPadding = PaddingValues(horizontal = Entwurf.rand),
         modifier = Modifier
-            .randlos(Abstand.gruppenRand)
+            .randlos(Entwurf.rand)
             .semantics { contentDescription = "Tag wählen" },
     ) {
         items(m.tage) { t ->
@@ -321,48 +336,51 @@ private fun Tagesleiste(m: PlaetzeModell) {
 
 // ---- Leiste und Rueckmeldung ----------------------------------------------------------------
 
-/** Unten ueber dem Inhalt: Platz und Zeit der Auswahl, daneben "Buchen" - die eine Hauptaktion des Screens. */
+/** Unten ueber dem Inhalt: Platz und Zeit der Auswahl, daneben gross "Buchen" - die eine Hauptaktion des Screens. */
 @Composable
-private fun BuchenLeiste(platz: AktiverPlatz, auswahl: Auswahl, dauer: Int, aktion: () -> Unit) {
+private fun BuchenLeiste(platz: AktiverPlatz, auswahl: Auswahl, dauer: Int, tag: String?, aktion: () -> Unit) {
     val f = TcmTheme.farben
-    // Kapsel mit Schatten wie BuchenLeiste in iOS.
-    val form = Kapsel
-    val schatten = TcmTheme.schatten.schwebend
+    // Wie im Entwurf: weisse Karte mit Schatten, links Platz und Zeit, rechts gross "Buchen".
+    val form = RoundedCornerShape(24.dp)
+    val schatten = Color.Black.copy(alpha = 0.12f)
     Row(
         Modifier
             .fillMaxWidth()
-            .heightIn(min = 68.dp)
-            .shadow(schatten.elevation, form, ambientColor = schatten.farbe, spotColor = schatten.farbe)
+            .shadow(14.dp, form, ambientColor = schatten, spotColor = schatten)
             .background(f.surf, form)
-            .border(1.dp, f.line2, form)
-            .padding(start = 22.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+            .border(1.dp, f.line, form)
+            .padding(start = 18.dp, end = 10.dp, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(
                 "${platz.name ?: ""} · ${Zeit.minutesToTime(auswahl.minute)} – ${Zeit.minutesToTime(auswahl.minute + dauer)}",
-                style = TcmSchrift.display(Schrift.gewichtFett, 16.sp).copy(fontFeatureSettings = "tnum"),
+                style = Entwurf.schrift(19.sp, FontWeight.Bold).copy(fontFeatureSettings = "tnum"),
                 color = f.ink,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                "frei bis ${Zeit.minutesToTime(auswahl.bis)}",
-                style = TcmSchrift.text(Schrift.gewichtNormal, Schrift.klein),
-                color = f.muted,
+                listOfNotNull(tag?.let(PlaetzeLogik::wochentagLang), "frei bis ${Zeit.minutesToTime(auswahl.bis)}").joinToString(" · "),
+                style = Entwurf.subheadline,
+                color = f.ink2,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
-        Knopf(
-            "Buchen",
-            stufe = Knopfstufe.HAUPT,
-            breit = false,
-            // Space Grotesk bleibt nur hier, wie Knoepfe.swift fuer "Buchen" in iOS.
-            schrift = TcmSchrift.display(Schrift.gewichtHalbfett, 16.sp),
-            beschreibung = "${platz.name ?: ""} um ${Zeit.minutesToTime(auswahl.minute)} Uhr buchen",
-            aktion = aktion,
-        )
+        Box(
+            Modifier
+                .heightIn(min = 50.dp)
+                .clip(CircleShape)
+                .background(f.blue)
+                .clickable(role = Role.Button, onClick = aktion)
+                .semantics { contentDescription = "${platz.name ?: ""} um ${Zeit.minutesToTime(auswahl.minute)} Uhr buchen" }
+                .padding(horizontal = 24.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text("Buchen", style = Entwurf.schrift(19.sp, FontWeight.Bold), color = f.onBrand)
+        }
     }
 }
 

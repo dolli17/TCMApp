@@ -15,6 +15,14 @@
 
 package de.tcmuckensturm.app.bildschirme.plaetze
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,6 +30,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.DateRange
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -32,37 +43,40 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import de.tcmuckensturm.app.bildschirme.AbschnittKopf
+import de.tcmuckensturm.app.bildschirme.DatumKachel
 import de.tcmuckensturm.app.bildschirme.DeinMarker
-import de.tcmuckensturm.app.bildschirme.FehlerGruppe
-import de.tcmuckensturm.app.bildschirme.Gruppe
-import de.tcmuckensturm.app.bildschirme.GruppenFuss
-import de.tcmuckensturm.app.bildschirme.GruppenKopf
-import de.tcmuckensturm.app.bildschirme.GruppenTrenner
-import de.tcmuckensturm.app.bildschirme.GruppenZeile
-import de.tcmuckensturm.app.bildschirme.Knopf
-import de.tcmuckensturm.app.bildschirme.Knopfgroesse
-import de.tcmuckensturm.app.bildschirme.Knopfstufe
-import de.tcmuckensturm.app.bildschirme.ZeilenPfeil
+import de.tcmuckensturm.app.bildschirme.Entwurf
+import de.tcmuckensturm.app.bildschirme.FehlerKarte
+import de.tcmuckensturm.app.bildschirme.GrauFlaeche
+import de.tcmuckensturm.app.bildschirme.Karte
+import de.tcmuckensturm.app.bildschirme.KreisArt
+import de.tcmuckensturm.app.bildschirme.LeerKarte
+import de.tcmuckensturm.app.bildschirme.NamensKreis
+import de.tcmuckensturm.app.bildschirme.Symbol
 import de.tcmuckensturm.app.bildschirme.home.Abschnitt
 import de.tcmuckensturm.app.bildschirme.home.HomeLogik
-import de.tcmuckensturm.app.bildschirme.tippbar
 import de.tcmuckensturm.app.daten.MeineBuchung
 import de.tcmuckensturm.app.daten.OffenesSpiel
 import de.tcmuckensturm.app.daten.PlatzErgebnis
-import de.tcmuckensturm.app.theme.TcmSchrift
 import de.tcmuckensturm.app.theme.TcmTheme
-import de.tcmuckensturm.app.ui.tokens.Abstand
-import de.tcmuckensturm.app.ui.tokens.Groesse
-import de.tcmuckensturm.app.ui.tokens.Schrift
+import de.tcmuckensturm.kern.Platzplan
 import de.tcmuckensturm.kern.Startseite
 import java.time.Instant
 import kotlinx.coroutines.CoroutineScope
@@ -163,9 +177,7 @@ fun SpieleAbschnitte(s: SpieleModell, offeneZuerst: Boolean, zuBelegung: () -> U
                 CircularProgressIndicator(color = f.muted)
             }
         } else {
-            Gruppe(Modifier.padding(top = Abstand.gruppe)) {
-                GruppenZeile("Die Spiele konnten nicht geladen werden.", titelFarbe = f.muted, erste = true)
-            }
+            GrauFlaeche { Text("Die Spiele konnten nicht geladen werden.", style = Entwurf.body, color = f.ink2) }
         }
         return
     }
@@ -180,10 +192,12 @@ fun SpieleAbschnitte(s: SpieleModell, offeneZuerst: Boolean, zuBelegung: () -> U
         }
     }
     val eigene = SpieleLogik.eigene(d.meine.wert.orEmpty())
-    for (a in SpieleLogik.abschnitte(offeneZuerst)) {
-        when (a) {
-            SpieleAbschnitt.MEINE -> DeineTermine(d.meine, jetzt, s, zuBelegung, oeffnen)
-            SpieleAbschnitt.OFFEN -> OffeneSpieleListe(d.offen, eigene, jetzt, s, zuBelegung)
+    Column(Modifier.padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(28.dp)) {
+        for (a in SpieleLogik.abschnitte(offeneZuerst)) {
+            when (a) {
+                SpieleAbschnitt.MEINE -> DeineTermine(d.meine, jetzt, s, zuBelegung, oeffnen)
+                SpieleAbschnitt.OFFEN -> OffeneSpieleListe(d.offen, eigene, jetzt, s, zuBelegung)
+            }
         }
     }
 }
@@ -196,66 +210,83 @@ private fun DeineTermine(
     zuBelegung: () -> Unit,
     oeffnen: (MeineBuchung) -> Unit,
 ) {
-    val f = TcmTheme.farben
     val liste = SpieleLogik.termine(termine.wert.orEmpty(), jetzt)
-    GruppenKopf("Deine Termine", zusatz = if (liste.isEmpty()) null else SpieleLogik.terminZaehler(liste.size))
-    termine.fehler?.let {
-        FehlerGruppe(it, s.aktualisiert, s::vonHand)
-        return
-    }
-    Gruppe {
-        if (liste.isEmpty()) {
-            GruppenZeile("Für dich steht gerade nichts an.", titelFarbe = f.muted, erste = true)
-            GruppenZeile("Freie Plätze ansehen", titelFarbe = f.blueInk, aktion = zuBelegung)
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        AbschnittKopf("Deine Termine", zusatz = if (liste.isEmpty()) null else SpieleLogik.terminZaehler(liste.size), zusatzRechts = true)
+        termine.fehler?.let { FehlerKarte(it, s.aktualisiert, s::vonHand) }
+        if (termine.wert != null && liste.isEmpty()) {
+            LeerKarte(
+                Icons.Outlined.DateRange,
+                "Für dich steht gerade nichts an.",
+                "Such dir einen freien Platz und buch dein nächstes Spiel.",
+                knopf = "Freie Plätze ansehen",
+                aktion = zuBelegung,
+            )
         }
-        liste.forEachIndexed { i, b ->
-            if (i > 0) GruppenTrenner()
-            TerminZeile(b, jetzt) { oeffnen(b) }
-        }
+        for (b in liste) TerminZeile(b, jetzt) { oeffnen(b) }
     }
-    if (liste.isNotEmpty()) GruppenFuss("Tippe auf ein Spiel für Mitspieler, Bearbeiten oder Stornieren.")
 }
 
-/** Ein eigener Termin: gross die Zeit, rechts der gelbe Marker ("deins"); ein Tippen oeffnet die Karte. */
+/** Ein eigener Termin als Karte wie im Entwurf: Datumskachel, gross die Zeit, gelb der Marker, darunter die Spieler als Kreise. */
 @Composable
 private fun TerminZeile(b: MeineBuchung, jetzt: Instant, oeffnen: () -> Unit) {
     val f = TcmTheme.farben
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .tippbar(SpieleLogik.terminLabel(b, jetzt), aktion = oeffnen)
-            .padding(start = Abstand.gruppenRand, end = 8.dp, top = 12.dp, bottom = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    val (oben, tag) = HomeLogik.wochentagKachel(b.startsAt)
+    val mit = SpieleLogik.mitspieler(b)
+    Karte(
+        Modifier.clearAndSetSemantics {
+            contentDescription = SpieleLogik.terminLabel(b, jetzt)
+            role = Role.Button
+            onClick(label = "Öffnet das Spiel") { oeffnen(); true }
+        },
+        innen = 14.dp,
+        aktion = oeffnen,
     ) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.Top) {
+            DatumKachel(oben, tag, groesse = 52.dp, grund = f.blueSoft)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        HomeLogik.zeitSpanne(b),
+                        style = Entwurf.schrift(20.sp, FontWeight.Bold).copy(fontFeatureSettings = "tnum"),
+                        color = f.ink,
+                        maxLines = 1,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (SpieleLogik.laeuft(b, jetzt)) {
+                        Text("läuft", style = Entwurf.subheadline, color = f.muted)
+                    } else {
+                        // Gelb heisst "deins": das selbst gebuchte Spiel und das, bei dem man eingetragen ist.
+                        DeinMarker(if (b.binBucher == true) "Dein Spiel" else "Du bist dabei")
+                    }
+                }
                 Text(
-                    HomeLogik.zeitSpanne(b),
-                    style = TcmSchrift.rolle(Schrift.Rolle.summe).copy(fontSize = 20.sp, fontFeatureSettings = "tnum"),
-                    color = f.ink,
-                    maxLines = 1,
-                    modifier = Modifier.weight(1f),
+                    "${Startseite.dayLabel(b.startsAt, jetzt)} · ${SpieleLogik.terminTitel(b)}",
+                    style = Entwurf.subheadline,
+                    color = f.ink2,
                 )
-                if (SpieleLogik.laeuft(b, jetzt)) {
-                    Text("läuft", style = TcmSchrift.rolle(Schrift.Rolle.nebentext), color = f.muted)
-                } else {
-                    // Gelb heisst "deins": das selbst gebuchte Spiel und das, bei dem man eingetragen ist.
-                    DeinMarker(if (b.binBucher == true) "Dein Spiel" else "Du bist dabei")
+                Row(
+                    Modifier.padding(top = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    NamensKreis(art = KreisArt.DU, groesse = 28.dp)
+                    for (n in mit.take(3)) NamensKreis(HomeLogik.initialen(n), groesse = 28.dp)
+                    Text(
+                        if (b.binBucher == true) {
+                            if (mit.isEmpty()) "nur du" else "mit ${SpieleLogik.aufzaehlung(mit)}"
+                        } else {
+                            "gebucht von ${b.ownerName ?: ""}"
+                        },
+                        style = Entwurf.subheadline,
+                        color = f.ink2,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(start = 2.dp),
+                    )
                 }
             }
-            Text(
-                Startseite.dayLabel(b.startsAt, jetzt),
-                style = TcmSchrift.rolle(Schrift.Rolle.nebentext).copy(fontWeight = Schrift.gewichtHalbfett),
-                color = f.ink2,
-            )
-            Text(
-                "${SpieleLogik.terminTitel(b)} · ${SpieleLogik.terminZeile(b)}",
-                style = TcmSchrift.rolle(Schrift.Rolle.nebentext),
-                color = f.muted,
-            )
         }
-        ZeilenPfeil()
     }
 }
 
@@ -267,81 +298,104 @@ private fun OffeneSpieleListe(
     s: SpieleModell,
     zuBelegung: () -> Unit,
 ) {
-    val f = TcmTheme.farben
-    val liste = offen.wert.orEmpty()
-    GruppenKopf("Offene Spiele", zusatz = "Mitspieler gesucht")
-    offen.fehler?.let {
-        FehlerGruppe(it, s.aktualisiert, s::vonHand)
-        return
-    }
-    Gruppe {
-        if (liste.isEmpty()) {
-            GruppenZeile(
-                "Gerade sucht niemand Mitspieler. Wenn du selbst buchst, schalte „Mitspieler gesucht“ ein – dann steht dein Spiel hier.",
-                titelFarbe = f.muted,
-                erste = true,
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        AbschnittKopf("Offene Spiele", zusatz = "Mitspieler gesucht", zusatzRechts = true)
+        offen.fehler?.let { FehlerKarte(it, s.aktualisiert, s::vonHand) }
+        val liste = offen.wert
+        if (liste != null && liste.isEmpty()) {
+            LeerKarte(
+                Symbol.personen2,
+                "Gerade sucht niemand Mitspieler.",
+                "Wenn du selbst buchst, schalte „Mitspieler gesucht“ ein – dann steht dein Spiel hier.",
+                knopf = "Platz buchen",
+                aktion = zuBelegung,
             )
-            GruppenZeile("Platz buchen", titelFarbe = f.blueInk, aktion = zuBelegung)
         }
-        liste.forEachIndexed { i, o ->
-            if (i > 0) GruppenTrenner()
-            OffeneSpielZeile(o, eigene, jetzt, s.laeuft) { s.mitspielen(o) }
-        }
+        for (o in liste.orEmpty()) OffeneSpielZeile(o, eigene, jetzt, s.laeuft) { s.mitspielen(o) }
     }
-    if (liste.isNotEmpty()) GruppenFuss("Hier fehlt noch jemand. Ein Tipp genügt.")
 }
 
-/** Ein offenes Spiel: wann, Platz und Besetzung, wer sucht; rechts "Mitspielen" oder "Du bist dabei". */
+/** Ein offenes Spiel als Karte: wann, Platz und Spielform, die Spieler als Kreise mit freien Plaetzen, unten "Mitspielen". */
 @Composable
 private fun OffeneSpielZeile(o: OffenesSpiel, eigene: Set<String>, jetzt: Instant, laeuft: Boolean, mitspielen: () -> Unit) {
     val f = TcmTheme.farben
     val text = SpieleLogik.offenesSpielText(o, eigene)
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .heightIn(min = Groesse.zeile)
-            .padding(horizontal = Abstand.gruppenRand, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Column(
-            Modifier
-                .weight(1f)
-                .semantics(mergeDescendants = true) {},
-            verticalArrangement = Arrangement.spacedBy(3.dp),
-        ) {
-            Text(
-                HomeLogik.offenesSpielWann(o, jetzt),
-                style = TcmSchrift.rolle(Schrift.Rolle.wichtigeZeile).copy(fontFeatureSettings = "tnum"),
-                color = f.ink,
-                maxLines = 1,
-                modifier = Modifier.semantics { heading() },
-            )
-            Text(SpieleLogik.ortUndBesetzung(o), style = TcmSchrift.rolle(Schrift.Rolle.nebentext), color = f.ink2)
-            Text(text.kopf, style = TcmSchrift.rolle(Schrift.Rolle.nebentext), color = f.muted)
-            HomeLogik.offenesSpielFilter(o)?.let {
-                Text(
-                    it,
-                    style = TcmSchrift.rolle(Schrift.Rolle.nebentextKlein).copy(fontWeight = Schrift.gewichtHalbfett),
-                    color = f.blueInk,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.clearAndSetSemantics { contentDescription = "Nur für $it" },
-                )
+    val leute = SpieleLogik.leute(o)
+    val haptik = LocalHapticFeedback.current
+    var warDabei by remember(o.bookingId) { mutableStateOf(o.binDabei == true) }
+    LaunchedEffect(o.binDabei) {
+        if (o.binDabei == true && !warDabei) haptik.performHapticFeedback(HapticFeedbackType.Confirm)
+        warDabei = o.binDabei == true
+    }
+    Karte(innen = 16.dp) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(verticalAlignment = Alignment.Top) {
+                Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(
+                        HomeLogik.offenesSpielWann(o, jetzt),
+                        style = Entwurf.schrift(19.sp, FontWeight.Bold).copy(fontFeatureSettings = "tnum"),
+                        color = f.ink,
+                        maxLines = 1,
+                        modifier = Modifier.semantics { heading() },
+                    )
+                    Text(
+                        listOfNotNull(Platzplan.nichtLeer(o.courtName), Platzplan.nichtLeer(o.typeName)).joinToString(" · "),
+                        style = Entwurf.subheadline,
+                        color = f.ink2,
+                    )
+                }
+                HomeLogik.offenesSpielFilter(o)?.let {
+                    Text(
+                        it,
+                        style = Entwurf.schrift(13.sp, FontWeight.Bold),
+                        color = f.blueInk,
+                        maxLines = 1,
+                        modifier = Modifier
+                            .background(f.blueSoft, CircleShape)
+                            .heightIn(min = 26.dp)
+                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                            .clearAndSetSemantics { contentDescription = "Nur für $it" },
+                    )
+                }
             }
-            text.dabei?.let { Text(it, style = TcmSchrift.rolle(Schrift.Rolle.nebentextKlein), color = f.muted) }
-        }
-        if (o.binDabei == true) {
-            DeinMarker("Du bist dabei")
-        } else if (SpieleLogik.darfMitspielen(o, eigene, jetzt)) {
-            Knopf(
-                "Mitspielen",
-                stufe = Knopfstufe.ZWEIT,
-                groesse = Knopfgroesse.KLEIN,
-                breit = false,
-                gesperrt = laeuft,
-                beschreibung = SpieleLogik.mitspielenLabel(o, jetzt),
-                aktion = mitspielen,
-            )
+            Row(
+                Modifier
+                    .animateContentSize()
+                    .clearAndSetSemantics { contentDescription = SpieleLogik.besetzung(o) + (text.dabei?.let { ", $it" } ?: "") },
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                for (n in leute) NamensKreis(HomeLogik.initialen(n), groesse = 32.dp)
+                repeat(maxOf(o.frei ?: 0, 0)) { NamensKreis(art = KreisArt.FREI, groesse = 32.dp) }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(text.kopf, style = Entwurf.subheadline, color = f.ink2, modifier = Modifier.weight(1f))
+                AnimatedContent(
+                    when {
+                        o.binDabei == true -> 1
+                        SpieleLogik.darfMitspielen(o, eigene, jetzt) -> 2
+                        else -> 0
+                    },
+                    transitionSpec = { (fadeIn() + scaleIn(initialScale = 0.8f)) togetherWith fadeOut() },
+                    label = "Mitspielen",
+                ) { stand ->
+                    when (stand) {
+                        1 -> DeinMarker("Du bist dabei")
+                        2 -> Box(
+                            Modifier
+                                .heightIn(min = 42.dp)
+                                .clip(CircleShape)
+                                .background(if (laeuft) f.blue.copy(alpha = 0.5f) else f.blue)
+                                .clickable(enabled = !laeuft, role = Role.Button, onClick = mitspielen)
+                                .semantics { contentDescription = SpieleLogik.mitspielenLabel(o, jetzt) }
+                                .padding(horizontal = 18.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text("Mitspielen", style = Entwurf.schrift(16.sp, FontWeight.Bold), color = f.onBrand)
+                        }
+                        else -> Box(Modifier)
+                    }
+                }
+            }
         }
     }
 }

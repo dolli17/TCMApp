@@ -130,4 +130,18 @@ class SpieleAttrappe(
         beigetreten += bookingId
         return PlatzErgebnis(true, "Du spielst mit.")
     }
+
+    @Test
+    fun besetzungKurz() {
+        assertEquals("2 von 4 dabei", SpieleLogik.besetzungKurz(dabei = 2, frei = 2))
+        assertEquals("1 von 1 dabei", SpieleLogik.besetzungKurz(dabei = 1, frei = -1))
+    }
+
+    @Test
+    fun aufzaehlung() {
+        assertEquals("", SpieleLogik.aufzaehlung(emptyList()))
+        assertEquals("Erika", SpieleLogik.aufzaehlung(listOf("Erika")))
+        assertEquals("Erika und Jonas", SpieleLogik.aufzaehlung(listOf("Erika", "Jonas")))
+        assertEquals("Erika, Jonas und Max", SpieleLogik.aufzaehlung(listOf("Erika", "Jonas", "Max")))
+    }
 }

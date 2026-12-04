@@ -10,6 +10,17 @@
 
 package de.tcmuckensturm.app.bildschirme
 
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.draw.shadow
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -581,6 +592,8 @@ fun GrossKnopf(
     gesperrt: Boolean = false,
     erledigt: Erledigt? = null,
     beschreibung: String? = null,
+    /** Gesperrt antippbar: etwa zur Suche, wenn noch ein Mitspieler fehlt. */
+    beiGesperrt: (() -> Unit)? = null,
     aktion: () -> Unit,
 ) {
     val f = TcmTheme.farben
@@ -602,7 +615,12 @@ fun GrossKnopf(
             .nachgeben(erledigt)
             .clip(Kapsel)
             .background(erledigt?.hinten() ?: if (grau) f.chip else hinten)
-            .clickable(enabled = !gesperrt && !laeuft && erledigt == null, role = Role.Button, onClick = aktion)
+            .clickable(
+                enabled = !laeuft && erledigt == null && (!gesperrt || beiGesperrt != null),
+                role = Role.Button,
+                onClick = { if (gesperrt) beiGesperrt?.invoke() else aktion() },
+            )
+            .then(if (gesperrt) Modifier.semantics { disabled() } else Modifier)
             .then(if (beschreibung != null) Modifier.semantics { contentDescription = beschreibung } else Modifier)
             .padding(horizontal = 16.dp),
         contentAlignment = Alignment.Center,
@@ -755,3 +773,72 @@ fun FehlerKarte(text: String, laeuft: Boolean = false, erneut: (() -> Unit)? = n
 fun Modifier.goldRand(an: Boolean, farbe: Color, radius: Dp = Entwurf.karte): Modifier =
     if (an) border(BorderStroke(2.dp, farbe), RoundedCornerShape(radius)) else this
 
+
+/**
+ * Reiter als Kapseln wie im Entwurf (ReiterWahl in iOS): graue Kapsel, die
+ * Wahl als weisse Kapsel mit leichtem Schatten, die beim Wechsel hinueber
+ * gleitet. Fuer TalkBack eine Gruppe von Reitern.
+ */
+@Composable
+fun <W> ReiterWahl(
+    optionen: List<Pair<W, String>>,
+    auswahl: W,
+    modifier: Modifier = Modifier,
+    beschriftung: String? = null,
+    wahl: (W) -> Unit,
+) {
+    val f = TcmTheme.farben
+    val haptik = LocalHapticFeedback.current
+    val index = optionen.indexOfFirst { it.first == auswahl }.coerceAtLeast(0)
+    val still = ruhig()
+    val lage by animateFloatAsState(index.toFloat(), if (still) snap() else spring(dampingRatio = 0.85f, stiffness = 600f), label = "Reiter")
+    val schatten = f.ink.copy(alpha = 0.12f)
+    GedeckelteSchrift {
+        BoxWithConstraints(
+            modifier
+                .fillMaxWidth()
+                .background(f.chip, CircleShape)
+                .padding(4.dp),
+        ) {
+            val breite = maxWidth / optionen.size.coerceAtLeast(1)
+            Box(
+                Modifier
+                    .offset(x = breite * lage)
+                    .width(breite)
+                    .height(40.dp)
+                    .shadow(3.dp, CircleShape, ambientColor = schatten, spotColor = schatten)
+                    .background(f.surf, CircleShape),
+            )
+            Row(
+                Modifier
+                    .selectableGroup()
+                    .semantics { if (beschriftung != null) contentDescription = beschriftung },
+            ) {
+                for ((wert, text) in optionen) {
+                    val an = wert == auswahl
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .heightIn(min = 40.dp)
+                            .clip(CircleShape)
+                            .selectable(selected = an, role = Role.Tab) {
+                                if (!an) haptik.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                                wahl(wert)
+                            }
+                            .padding(horizontal = 6.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text,
+                            style = Entwurf.schrift(15.sp, FontWeight.SemiBold),
+                            color = f.ink,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}

@@ -22,6 +22,7 @@ import de.tcmuckensturm.kern.Geld
 import de.tcmuckensturm.kern.Platzplan
 import de.tcmuckensturm.kern.PostgresFehler
 import de.tcmuckensturm.kern.Startseite
+import de.tcmuckensturm.kern.SuchFuer
 import de.tcmuckensturm.kern.Suchfilter
 import de.tcmuckensturm.kern.TimelineKind
 import de.tcmuckensturm.kern.Zeit
@@ -77,6 +78,34 @@ object PlaetzeLogik {
         fun uhr(m: Int) = if (m % 60 == 0) "%02d".formatiert(m / 60) else Zeit.minutesToTime(m)
         return "$plaetze ${if (plaetze == 1) "Platz" else "Plätze"} · ${uhr(oeffnung)} bis ${uhr(schluss)} Uhr"
     }
+
+    /** "Donnerstag" fuer einen Tag "2026-11-19". */
+    fun wochentagLang(datum: String): String = if (tag(datum) == null) "" else Zeit.wochentageLang[wochentag(datum)]
+
+    /** "Donnerstag, 19. November" (ohne fuehrende Null wie im Entwurf). */
+    fun tagLang(datum: String): String? {
+        val t = tag(datum) ?: return null
+        return "${Zeit.wochentageLang[wochentag(datum)]}, ${t.dayOfMonth}. ${Zeit.monateLang[t.monthValue - 1]}"
+    }
+
+    /** Unterzeile im Blatt: "Platz 5 · Donnerstag, 19. November" */
+    fun blattUnterzeile(platz: String?, datum: String): String =
+        listOfNotNull(platz?.takeIf { it.isNotBlank() }, tagLang(datum)).joinToString(" · ")
+
+    /** Verweis zum Gast im Entwurf: "Gast mitbringen · 10,00 €" */
+    fun gastMitbringen(gebuehrCents: Int): String =
+        if (gebuehrCents > 0) "Gast mitbringen · ${Geld.formatCents(gebuehrCents)}" else "Gast mitbringen"
+
+    /** Kapseln unter "Gesucht": "Herren", "LK 10–15"; ohne Einschraenkung "Alle". */
+    fun gesuchtKapseln(f: Suchfilter): List<String> {
+        val lk = f.zusatz?.split(" · ")?.firstOrNull { "LK" in it }
+        val teile = listOfNotNull(f.fuer.takeIf { it != SuchFuer.ALLE }?.label, lk)
+        return teile.ifEmpty { listOf("Alle") }
+    }
+
+    /** Hauptknopf: "Platz 5 buchen", mit Suche "Platz 5 buchen · 2 gesucht" */
+    fun buchenKnopf(platz: String, sucht: Boolean, frei: Int): String =
+        if (sucht && frei > 0) "$platz buchen · $frei gesucht" else "$platz buchen"
 
     /** Kicker im Blatt: "Montag, 28.09." */
     fun tagText(datum: String): String = "${Zeit.wochentageLang[wochentag(datum)]}, ${tagMonat(datum)}"

@@ -8,6 +8,8 @@
 
 package de.tcmuckensturm.app.bildschirme.plaetze
 
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -100,14 +102,12 @@ fun rememberJetzt(m: PlaetzeModell): Instant {
 // ---- Belegungsfarben ------------------------------------------------------------------
 
 /**
- * Farben einer Belegung wie Termine in der Kalender-App (BelegungsStil in
- * iOS, docs/design/ios-stil.md Abschnitt 3): eine getoente Flaeche mit
- * kraeftigem Streifen links (3). Eigen gelb ("deins"), fremd hellblau,
- * Mitspieler gesucht hellblau mit gestricheltem Rand und "+", Training grau,
- * gesperrt schraffiert.
+ * Farben einer Belegung (BelegungsStil in iOS, Entwurf "hell und luftig"):
+ * eigen gelb mit Rand ("deins"), fremd hellblau, Mitspieler gesucht weiss mit
+ * gestricheltem Rand und "+", Training grau, gesperrt schraffiert.
  */
 fun belegungsText(art: TimelineKind, f: Palette): Color = when (art) {
-    TimelineKind.EIGEN -> f.ink
+    TimelineKind.EIGEN -> f.goldInk
     TimelineKind.BELEGT, TimelineKind.SUCHT -> f.blueInk
     TimelineKind.SERIE -> f.ink2
     TimelineKind.GESPERRT -> f.muted
@@ -125,42 +125,37 @@ fun belegungsZeichen(art: TimelineKind): String? = when (art) {
 
 /** Die Flaeche einer Belegung, gezeichnet hinter dem Inhalt. */
 fun Modifier.belegungsFlaeche(art: TimelineKind, f: Palette, radius: Dp): Modifier = drawBehind {
+    // Wie im Entwurf: eigen gelb mit Rand, belegt hellblau, sucht weiss mit gestricheltem Rand, Training grau, gesperrt schraffiert.
     val r = CornerRadius(radius.toPx())
     val form = Path().apply { addRoundRect(RoundRect(0f, 0f, size.width, size.height, r)) }
+    val b = 1.5.dp.toPx()
+    val innen = size.copy(width = size.width - b, height = size.height - b)
     clipPath(form) {
         when (art) {
-            TimelineKind.EIGEN -> drawRect(f.gold.mal(0.32f))
-            TimelineKind.BELEGT, TimelineKind.SUCHT -> drawRect(f.blueSoft)
+            TimelineKind.EIGEN -> {
+                drawRect(f.goldSoft)
+                drawRoundRect(f.gold, Offset(b / 2, b / 2), innen, r, style = Stroke(b))
+            }
+            TimelineKind.BELEGT -> drawRect(f.blueSoft)
+            TimelineKind.SUCHT -> {
+                drawRect(f.surf)
+                drawRoundRect(
+                    f.blue, Offset(b / 2, b / 2), innen, r,
+                    style = Stroke(b, pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx()))),
+                )
+            }
             TimelineKind.SERIE -> drawRect(f.surf3)
             TimelineKind.GESPERRT -> {
-                drawRect(f.surf3)
+                drawRect(f.chip)
                 // Schraege Linien fuer Sperrungen
-                val schritt = 6.dp.toPx()
+                val schritt = 9.dp.toPx()
                 var x = -size.height
                 while (x < size.width) {
-                    drawLine(f.rahmen.mal(0.55f), Offset(x, size.height), Offset(x + size.height, 0f), 1.5.dp.toPx())
+                    drawLine(f.line2, Offset(x, size.height), Offset(x + size.height, 0f), 3.dp.toPx())
                     x += schritt
                 }
             }
         }
-        if (art == TimelineKind.SUCHT) {
-            val b = 1.dp.toPx()
-            drawRoundRect(
-                f.blue.mal(0.6f),
-                topLeft = Offset(b / 2, b / 2),
-                size = size.copy(width = size.width - b, height = size.height - b),
-                cornerRadius = r,
-                style = Stroke(width = b, pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 2.dp.toPx()))),
-            )
-        }
-        val streifen = when (art) {
-            TimelineKind.EIGEN -> f.gold
-            TimelineKind.BELEGT -> f.blue.mal(0.55f)
-            TimelineKind.SUCHT -> f.blue
-            TimelineKind.SERIE -> f.ink2.mal(0.6f)
-            TimelineKind.GESPERRT -> f.rahmen
-        }
-        drawRect(streifen, size = size.copy(width = 3.dp.toPx()))
     }
 }
 
@@ -182,14 +177,14 @@ fun Modifier.gestrichelt(farbe: Color, radius: Dp, breite: Dp = 1.5.dp): Modifie
 fun Legende(eintraege: List<Pair<String, Modifier>>, breite: Dp, hoehe: Dp) {
     val f = TcmTheme.farben
     FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
         modifier = Modifier.clearAndSetSemantics {},
     ) {
         for ((name, kaestchen) in eintraege) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Box(kaestchen.size(breite, hoehe))
-                Text(name, style = TcmSchrift.text(Schrift.gewichtNormal, 13.sp), color = f.ink2)
+                Text(name, style = TcmSchrift.text(Schrift.gewichtNormal, 15.sp), color = f.ink2)
             }
         }
     }
@@ -295,20 +290,58 @@ fun Rundknopf(
 /** Eine Wahl aus Segmenten mit erkennbar aktivem Feld; einzelne Werte lassen sich abschalten. */
 data class Segment<T>(val wert: T, val label: String, val aus: Boolean = false)
 
-/** Der Segment-Schalter von iOS fuer zwei bis drei Werte (Beginn, Spielform, Fuer wen). */
+/**
+ * Optionen als gleich breite Kapseln wie im Entwurf ("17:00 | 17:30"):
+ * gewaehlt hellblau mit blauer Linie, sonst weiss mit Linie, nicht waehlbar grau.
+ */
 @Composable
 fun <T> Segmente(beschriftung: String, optionen: List<Segment<T>>, wert: T, wahl: (T) -> Unit, modifier: Modifier = Modifier) {
-    val aus = optionen.filter { it.aus }.map { it.wert }.toSet()
-    SegmentSchalter(
-        optionen.map { it.wert to it.label },
-        wert,
-        modifier,
-        beschriftung = beschriftung,
-        gesperrt = optionen.isNotEmpty() && optionen.all { it.aus },
-        rolle = Role.RadioButton,
-        aus = { it in aus },
-        wahl = wahl,
-    )
+    val f = TcmTheme.farben
+    val n = optionen.size.coerceIn(1, 4)
+    Column(
+        modifier
+            .selectableGroup()
+            .semantics { contentDescription = beschriftung },
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        for (reihe in optionen.chunked(n)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (o in reihe) {
+                    val aktiv = o.wert == wert
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .heightIn(min = 44.dp)
+                            .clip(CircleShape)
+                            .background(
+                                when {
+                                    o.aus -> f.surf2
+                                    aktiv -> f.blueSoft
+                                    else -> f.surf
+                                },
+                            )
+                            .border(if (aktiv) 2.dp else 1.dp, if (aktiv) f.blue else if (o.aus) f.line else f.line2, CircleShape)
+                            .selectable(selected = aktiv, enabled = !o.aus, role = Role.RadioButton) { wahl(o.wert) }
+                            .padding(horizontal = 6.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            o.label,
+                            style = TcmSchrift.text(Schrift.gewichtHalbfett, 15.sp).copy(fontFeatureSettings = "tnum"),
+                            color = when {
+                                o.aus -> f.muted.mal(0.7f)
+                                aktiv -> f.blueInk
+                                else -> f.ink
+                            },
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                repeat(n - reihe.size) { Box(Modifier.weight(1f)) }
+            }
+        }
+    }
 }
 
 /** Ein Wert mit Minus und Plus in einer Pille (Uhrzeit, LK), darueber sein Name. */
@@ -454,9 +487,10 @@ fun TagKachel(tag: String, heute: String? = null, aktiv: Boolean, aktion: () -> 
     val istHeute = tag == heute
     // Feste Flaeche: die Schrift ist gedeckelt wie bei den Datumskacheln der Veranstaltungen.
     GedeckelteSchrift {
+        // Wie in der Kalender-App: oben der Wochentag, darunter die Zahl im Kreis.
         Column(
             Modifier
-                .widthIn(min = 44.dp)
+                .width(52.dp)
                 .clip(RoundedCornerShape(10.dp))
                 .clickable(role = Role.Tab, onClick = aktion)
                 .semantics(mergeDescendants = true) {
@@ -465,24 +499,24 @@ fun TagKachel(tag: String, heute: String? = null, aktiv: Boolean, aktion: () -> 
                 }
                 .padding(vertical = 2.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(
                 k.wochentag,
-                style = TcmSchrift.text(Schrift.gewichtHalbfett, 11.sp),
-                color = if (istHeute) f.blueInk else f.muted,
+                style = TcmSchrift.text(Schrift.gewichtHalbfett, 13.sp),
+                color = if (istHeute) f.blueInk else f.ink2,
                 maxLines = 1,
             )
             Box(
                 Modifier
-                    .size(38.dp)
+                    .size(46.dp)
                     .clip(CircleShape)
                     .background(if (aktiv) f.blue else Color.Transparent),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     "${k.tag}",
-                    style = TcmSchrift.text(if (aktiv || istHeute) Schrift.gewichtHalbfett else Schrift.gewichtNormal, 20.sp)
+                    style = TcmSchrift.text(if (aktiv || istHeute) Schrift.gewichtHalbfett else Schrift.gewichtMittel, 24.sp)
                         .copy(fontFeatureSettings = "tnum"),
                     color = when {
                         aktiv -> f.onBrand
