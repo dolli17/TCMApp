@@ -11,6 +11,7 @@
 
 package de.tcmuckensturm.app.bildschirme.konto
 
+import androidx.compose.runtime.getValue
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -24,7 +25,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
@@ -32,7 +32,6 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -47,8 +46,6 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import de.tcmuckensturm.app.bildschirme.Segment
-import de.tcmuckensturm.app.bildschirme.HakenZeile
 import de.tcmuckensturm.app.bildschirme.Gruppe
 import de.tcmuckensturm.app.bildschirme.karte
 import de.tcmuckensturm.app.bildschirme.leise
@@ -142,37 +139,6 @@ fun StatusmarkeAnsicht(marke: Statusmarke) {
 }
 
 // ---- Formular ---------------------------------------------------------------
-
-/**
- * Auswahl nebeneinander als Segment-Schalter von iOS oder, mit `untereinander`,
- * als Gruppe mit einer Zeile je Wert und blauem Haken an der gewaehlten.
- * Fuer TalkBack eine Gruppe von Optionsfeldern.
- */
-@Composable
-fun <W> KontoSegmente(
-    optionen: List<Pair<W, String>>,
-    gewaehlt: W?,
-    modifier: Modifier = Modifier,
-    /** Wofuer die Wahl ist ("Erscheinungsbild", "Geschlecht"); TalkBack nennt es zur Gruppe. */
-    beschriftung: String? = null,
-    untereinander: Boolean = false,
-    gesperrt: Boolean = false,
-    wahl: (W) -> Unit,
-) {
-    if (!untereinander) {
-        Segment(optionen, gewaehlt, modifier, beschriftung, gesperrt, Role.RadioButton, wahl = wahl)
-        return
-    }
-    Gruppe(
-        modifier
-            .semantics { if (beschriftung != null) contentDescription = beschriftung }
-            .selectableGroup(),
-    ) {
-        optionen.forEachIndexed { i, (wert, label) ->
-            HakenZeile(label, wert == gewaehlt, { wahl(wert) }, erste = i == 0, aus = gesperrt)
-        }
-    }
-}
 
 /** Titel und Schliessen oben in einem Blatt (BlattKopf in Blatt.tsx). */
 @Composable

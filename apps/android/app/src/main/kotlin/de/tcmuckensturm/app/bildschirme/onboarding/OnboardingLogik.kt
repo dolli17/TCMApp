@@ -23,7 +23,33 @@ import java.time.ZoneOffset
 
 object OnboardingLogik {
     const val KICKER = "Konto einrichten"
-    const val FREIGESCHALTET = "Dein Konto ist freigeschaltet. Die nächsten Schritte sind freiwillig."
+    const val FREIGESCHALTET_TITEL = "Dein Konto ist freigeschaltet."
+    const val FREIGESCHALTET_TEXT = "Die nächsten Schritte sind freiwillig."
+
+    /** Ein freiwilliger Schritt als Karte auf der Seite "freigeschaltet". */
+    data class Freiwillig(val key: OnboardingSchrittKey, val titel: String, val unterzeile: String)
+
+    /** Die Schritte nach dem Mandat, mit einer Zeile, worum es geht. */
+    fun freiwillige(z: OnboardingZustand): List<Freiwillig> {
+        val schritte = z.schritte
+        val sepa = schritte.indexOfFirst { it.key == Onboarding.letzterPflichtschritt }
+        if (sepa < 0) return emptyList()
+        return schritte.drop(sepa + 1).map { s ->
+            val unterzeile = when (s.key) {
+                OnboardingSchrittKey.EINWILLIGUNGEN -> z.merkmale.map { it.name }.ifEmpty { null }?.joinToString(", ") ?: "Freiwillige Angaben"
+                OnboardingSchrittKey.TENNIS -> "LK und nuLiga-ID"
+                OnboardingSchrittKey.EINSTELLUNGEN -> "E-Mails und Mitteilungen"
+                else -> ""
+            }
+            Freiwillig(s.key, s.titel, unterzeile)
+        }
+    }
+
+    /** "Noch drei kurze Schritte", "Noch ein kurzer Schritt" */
+    fun nochSchritte(n: Int): String {
+        val worte = mapOf(2 to "zwei", 3 to "drei", 4 to "vier", 5 to "fünf")
+        return if (n == 1) "Noch ein kurzer Schritt" else "Noch ${worte[n] ?: n.toString()} kurze Schritte"
+    }
 
     /** Was unter dem Titel steht - je Schritt ein Satz, warum es ihn gibt. */
     fun einleitung(key: OnboardingSchrittKey, minderjaehrig: Boolean): String = when (key) {

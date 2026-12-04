@@ -14,8 +14,42 @@
 
 package de.tcmuckensturm.app.bildschirme.konto
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import de.tcmuckensturm.app.bildschirme.verein.Ladekreis
+import de.tcmuckensturm.app.bildschirme.schalterFarben
+import de.tcmuckensturm.app.bildschirme.ZurueckKopf
+import de.tcmuckensturm.app.bildschirme.Trennlinie
+import de.tcmuckensturm.app.bildschirme.TennisAktualisieren
+import de.tcmuckensturm.app.bildschirme.Symbol
+import de.tcmuckensturm.app.bildschirme.GruppenKopf
+import de.tcmuckensturm.app.bildschirme.GruppenFuss
+import de.tcmuckensturm.app.bildschirme.GedeckelteSchrift
+import de.tcmuckensturm.app.bildschirme.FehlerKarte
+import de.tcmuckensturm.app.bildschirme.Entwurf
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.alpha
+import androidx.compose.material3.Switch
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.filled.Phone
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -35,26 +69,21 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
@@ -71,22 +100,11 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import de.tcmuckensturm.app.bildschirme.SuchFeld
 import de.tcmuckensturm.app.bildschirme.DeinMarker
-import de.tcmuckensturm.app.bildschirme.Fehlerzeile
-import de.tcmuckensturm.app.bildschirme.Hauptknopf
-import de.tcmuckensturm.app.bildschirme.Hinweis
-import de.tcmuckensturm.app.bildschirme.Leerzustand
-import de.tcmuckensturm.app.bildschirme.Leise
-import de.tcmuckensturm.app.bildschirme.LeiserKnopf
 import de.tcmuckensturm.app.bildschirme.MarkeKlein
-import de.tcmuckensturm.app.bildschirme.NebeneinanderOderUntereinander
 import de.tcmuckensturm.app.bildschirme.Rueckfrage
 import de.tcmuckensturm.app.bildschirme.RueckmeldungAusSnackbar
 import de.tcmuckensturm.app.bildschirme.RueckmeldungVisuals
-import de.tcmuckensturm.app.bildschirme.Zweitknopf
 import de.tcmuckensturm.app.bildschirme.home.Abschnitt
-import de.tcmuckensturm.app.bildschirme.karte
-import de.tcmuckensturm.app.bildschirme.leise
-import de.tcmuckensturm.app.bildschirme.onboarding.OnboardingSchalter
 import de.tcmuckensturm.app.daten.Ergebnis
 import de.tcmuckensturm.app.daten.Initialen
 import de.tcmuckensturm.app.daten.Kandidat
@@ -96,11 +114,9 @@ import de.tcmuckensturm.app.daten.MeineEinladung
 import de.tcmuckensturm.app.daten.MeineMannschaft
 import de.tcmuckensturm.app.daten.Meldung
 import de.tcmuckensturm.app.start.LocalSitzung
-import de.tcmuckensturm.app.theme.TcmSchrift
 import de.tcmuckensturm.app.theme.TcmTheme
 import de.tcmuckensturm.app.ui.tokens.Abstand
 import de.tcmuckensturm.app.ui.tokens.Radius
-import de.tcmuckensturm.app.ui.tokens.Schrift
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -238,7 +254,6 @@ fun MannschaftBildschirm(zurueck: () -> Unit) {
 }
 
 /** Die Seite ohne Netz - so zeichnen sie auch die Screenshot-Tests. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MannschaftAnsicht(
     zustand: MannschaftZustand,
@@ -248,52 +263,66 @@ fun MannschaftAnsicht(
 ) {
     val f = TcmTheme.farben
     var frage by remember { mutableStateOf<Frage?>(null) }
+    val m = zustand.mannschaft?.wert
+    val einladungen = zustand.einladungen?.wert.orEmpty()
 
-    PullToRefreshBox(
-        isRefreshing = zustand.aktualisiert,
-        onRefresh = handlungen.nachladen,
-        modifier = Modifier.fillMaxSize().background(f.gruppenGrund),
+    TennisAktualisieren(
+        laeuft = zustand.aktualisiert,
+        aktualisieren = handlungen.nachladen,
+        modifier = Modifier.fillMaxSize().background(f.bg),
     ) {
         Column(
             Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
                 .statusBarsPadding()
-                .padding(horizontal = Abstand.rand)
-                .padding(bottom = Abstand.abschnitt * 2),
-            verticalArrangement = Arrangement.spacedBy(Abstand.m),
+                .padding(bottom = 28.dp),
         ) {
-            IconButton(onClick = handlungen.zurueck, modifier = Modifier.padding(top = 4.dp)) {
-                Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Zurück", tint = f.ink)
-            }
+            ZurueckKopf(aktion = handlungen.zurueck)
             Text(
-                MannschaftLogik.TITEL,
-                style = TcmSchrift.display(Schrift.gewichtFett, Schrift.seitentitel, Schrift.laufweiteTitel),
+                m?.name ?: MannschaftLogik.TITEL,
+                style = Entwurf.schrift(34.sp, FontWeight.ExtraBold, (-0.8).sp),
                 color = f.ink,
-                modifier = Modifier.semantics { heading() },
+                modifier = Modifier.padding(horizontal = Entwurf.rand).padding(top = 4.dp, bottom = 8.dp).semantics { heading() },
             )
             if (zustand.laedt) {
-                Box(Modifier.fillMaxWidth().padding(top = 40.dp), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = f.muted)
-                }
+                Ladekreis()
                 return@Column
             }
-            val einladungen = zustand.einladungen?.wert.orEmpty()
-            val m = zustand.mannschaft?.wert
-            zustand.einladungen?.fehler?.let { Fehlerzeile("Einladungen: $it", zustand.aktualisiert, handlungen.nachladen) }
-            zustand.mannschaft?.fehler?.let { Fehlerzeile(it, zustand.aktualisiert, handlungen.nachladen) }
-
-            if (einladungen.isNotEmpty()) {
-                KontoAbschnitt(if (einladungen.size == 1) "Einladung" else "Einladungen")
-                for (e in einladungen) {
-                    EinladungKarte(e, zustand.laeuft, anfangsOffen = e.id == annehmenOffen, handlungen)
-                }
+            val nochmal = { handlungen.nachladen() }
+            zustand.einladungen?.fehler?.let {
+                Abschnitt { FehlerKarte("Einladungen: $it", zustand.aktualisiert, nochmal) }
             }
-
-            if (m != null) {
-                Kader(m, zustand.laeuft, handlungen) { frage = it }
-            } else if (einladungen.isEmpty() && zustand.mannschaft?.fehler == null && zustand.einladungen?.fehler == null) {
-                Leerzustand(MannschaftLogik.LEER)
+            for (e in einladungen) {
+                Abschnitt { EinladungAnMich(e, zustand.laeuft, anfangsOffen = e.id == annehmenOffen, handlungen) }
+            }
+            val fehler = zustand.mannschaft?.fehler
+            when {
+                fehler != null -> Abschnitt { FehlerKarte(fehler, zustand.aktualisiert, nochmal) }
+                m != null -> {
+                    Ueberblick(m, handlungen.hinzufuegen)
+                    Kader(m, zustand.laeuft, handlungen) { frage = it }
+                    if (m.ichBinMf) {
+                        OffeneEinladungen(m, zustand.laeuft, handlungen)
+                    } else {
+                        Text(
+                            MannschaftLogik.AUSTRETEN,
+                            style = Entwurf.body,
+                            color = if (zustand.laeuft) f.muted else f.redInk,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier
+                                .padding(top = 24.dp)
+                                .fillMaxWidth()
+                                .clickable(enabled = !zustand.laeuft, role = Role.Button) {
+                                    frage = Frage(MannschaftLogik.austretenFrage(m), MannschaftLogik.AUSTRETEN_ERKLAERUNG, "Austreten") {
+                                        handlungen.austreten(m)
+                                    }
+                                }
+                                .padding(vertical = 14.dp),
+                        )
+                    }
+                }
+                einladungen.isEmpty() && zustand.einladungen?.fehler == null -> Leer()
             }
         }
     }
@@ -314,197 +343,374 @@ fun MannschaftAnsicht(
 
 private data class Frage(val titel: String, val text: String, val knopf: String, val ja: () -> Unit)
 
-// ---- Einladung an mich ------------------------------------------------------
+/** Ein Abschnitt mit dem Rand der Seite und Luft darueber. */
+@Composable
+private fun Abschnitt(inhalt: @Composable ColumnScope.() -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = Entwurf.rand).padding(top = 12.dp, bottom = 8.dp), content = inhalt)
+}
 
 @Composable
-private fun EinladungKarte(e: MeineEinladung, laeuft: Boolean, anfangsOffen: Boolean, h: MannschaftHandlungen) {
+private fun Leer() {
+    val f = TcmTheme.farben
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 32.dp).padding(top = 60.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Icon(Symbol.personen3, contentDescription = null, tint = f.muted, modifier = Modifier.size(48.dp))
+        Text("Keine Mannschaft", style = Entwurf.schrift(22.sp, FontWeight.Bold), color = f.ink)
+        Text(MannschaftLogik.LEER, style = Entwurf.body, color = f.ink2, textAlign = TextAlign.Center)
+    }
+}
+
+// ---- Einladung an mich ------------------------------------------------------
+
+/** Wie eine Einladung in Kalender: Mannschaft, wer einlaedt, zwei Knoepfe. */
+@Composable
+private fun EinladungAnMich(e: MeineEinladung, laeuft: Boolean, anfangsOffen: Boolean, h: MannschaftHandlungen) {
     val f = TcmTheme.farben
     var offen by rememberSaveable(e.id) { mutableStateOf(anfangsOffen) }
     var telefon by rememberSaveable(e.id) { mutableStateOf(false) }
     val hinweis = MannschaftLogik.einladungHinweis(e)
-    val form = RoundedCornerShape(Radius.karte)
-    // Hellblau: eine Einladung wartet auf Antwort.
-    Column(
-        Modifier.fillMaxWidth().background(f.blueSoft, form).border(1.dp, f.blue.copy(alpha = 0.22f), form).padding(18.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Column(Modifier.semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(e.teamName, style = TcmSchrift.display(Schrift.gewichtFett, 20.sp), color = f.ink)
-            val zeile = MannschaftLogik.einladungZeile(e)
-            if (zeile.isNotEmpty()) Leise(zeile)
+    Column(Modifier.padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Row(
+            Modifier.semantics(mergeDescendants = true) {},
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Box(
+                Modifier.size(48.dp).background(Brush.verticalGradient(listOf(f.blue.copy(alpha = 0.75f), f.blue)), CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Symbol.personen3, contentDescription = null, tint = Color.White, modifier = Modifier.size(26.dp))
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("Einladung", style = Entwurf.schrift(13.sp, FontWeight.SemiBold), color = f.blueInk)
+                Text(e.teamName, style = Entwurf.schrift(20.sp, FontWeight.Bold), color = f.ink)
+                val zeile = MannschaftLogik.einladungZeile(e)
+                if (zeile.isNotEmpty()) Text(zeile, style = Entwurf.subheadline, color = f.muted)
+            }
         }
-        if (hinweis != null) {
-            if (e.annehmenMoeglich) Merkzettel(hinweis) else Hinweis(hinweis)
-        }
-        if (offen && e.annehmenMoeglich) {
-            Column(Modifier.fillMaxWidth().background(f.surf, RoundedCornerShape(Radius.feld))) {
-                OnboardingSchalter(
-                    label = MannschaftLogik.TELEFON_SCHALTER,
-                    beschreibung = "Das kannst du später unter Konto → Tennis ändern.",
-                    an = telefon,
-                    umschalten = { telefon = it },
-                    gesperrt = laeuft,
+        if (hinweis != null && (!e.annehmenMoeglich || offen)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(
+                    if (e.annehmenMoeglich) Icons.Outlined.Info else Symbol.achtung,
+                    contentDescription = null,
+                    tint = if (e.annehmenMoeglich) f.ink2 else f.redInk,
+                    modifier = Modifier.size(18.dp),
                 )
+                Text(hinweis, style = Entwurf.subheadline, color = if (e.annehmenMoeglich) f.ink2 else f.redInk)
             }
-            Hauptknopf(if (laeuft) "Wird gespeichert…" else "Beitreten", kompakt = true, gesperrt = laeuft) {
-                h.annehmen(e, telefon)
+        }
+        when {
+            offen -> {
+                Row(
+                    Modifier.fillMaxWidth().toggleable(value = telefon, enabled = !laeuft, role = Role.Switch) { telefon = it },
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(MannschaftLogik.TELEFON_SCHALTER, style = Entwurf.subheadline, color = f.ink)
+                        Text(MannschaftLogik.TELEFON_ERKLAERUNG, style = Entwurf.footnote, color = f.muted)
+                    }
+                    Switch(checked = telefon, onCheckedChange = null, enabled = !laeuft, colors = schalterFarben())
+                }
+                ZweiKnoepfe("Abbrechen", "Einladung annehmen", laeuft = laeuft, links = { offen = false }) { h.annehmen(e, telefon) }
             }
-            LeiserKnopf("Abbrechen", gesperrt = laeuft) { offen = false }
-        } else {
-            NebeneinanderOderUntereinander { breite ->
-                Hauptknopf(
-                    "Annehmen",
-                    modifier = breite,
-                    kompakt = true,
-                    gesperrt = laeuft || !e.annehmenMoeglich,
-                    grund = hinweis.takeIf { !e.annehmenMoeglich },
-                ) { offen = true }
-                LeiserKnopf("Ablehnen", modifier = breite, gesperrt = laeuft) { h.ablehnen(e) }
+            e.annehmenMoeglich -> ZweiKnoepfe("Ablehnen", "Annehmen", linksRot = true, laeuft = laeuft, links = { h.ablehnen(e) }) {
+                telefon = false
+                offen = true
             }
+            else -> KapselKnopf("Ablehnen", rot = true, gesperrt = laeuft, modifier = Modifier.fillMaxWidth()) { h.ablehnen(e) }
         }
     }
 }
 
-/** Ein Hinweis, der nichts verbietet (der Wechsel aus der alten Mannschaft). */
 @Composable
-private fun Merkzettel(text: String) {
-    val f = TcmTheme.farben
-    Text(
-        text,
-        style = TcmSchrift.text(Schrift.gewichtNormal, Schrift.normal),
-        color = f.ink2,
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(f.surf2, RoundedCornerShape(Radius.karte))
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-    )
+private fun ZweiKnoepfe(
+    linksText: String,
+    rechtsText: String,
+    linksRot: Boolean = false,
+    laeuft: Boolean,
+    links: () -> Unit,
+    rechts: () -> Unit,
+) {
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        KapselKnopf(linksText, rot = linksRot, gesperrt = laeuft, modifier = Modifier.weight(1f), aktion = links)
+        KapselKnopf(rechtsText, voll = true, laeuft = laeuft, gesperrt = laeuft, modifier = Modifier.weight(1f), aktion = rechts)
+    }
 }
 
-// ---- Kader --------------------------------------------------------------------
-
+/** Kapselknopf wie .bordered in iOS (getoent) oder .borderedProminent (blau gefuellt). */
 @Composable
-private fun Kader(m: MeineMannschaft, laeuft: Boolean, h: MannschaftHandlungen, fragen: (Frage) -> Unit) {
-    KontoAbschnitt(m.name)
-    Leise(
-        if (m.ichBinMf) {
-            "Du bist Mannschaftsführer. Du kannst Spieler einladen und austragen."
+private fun KapselKnopf(
+    text: String,
+    modifier: Modifier = Modifier,
+    rot: Boolean = false,
+    voll: Boolean = false,
+    blau: Boolean = false,
+    klein: Boolean = false,
+    laeuft: Boolean = false,
+    gesperrt: Boolean = false,
+    aktion: () -> Unit,
+) {
+    val f = TcmTheme.farben
+    val ton = if (rot) f.red else if (voll || blau) f.blue else f.ink2
+    val schrift = if (rot) f.redInk else if (voll) f.onBrand else if (blau) f.blueInk else f.ink2
+    Box(
+        modifier
+            .heightIn(min = if (klein) 36.dp else 48.dp)
+            .clip(CircleShape)
+            .background(if (voll) ton else ton.copy(alpha = 0.14f))
+            .clickable(enabled = !gesperrt, role = Role.Button, onClick = aktion)
+            .padding(horizontal = if (klein) 14.dp else 16.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (laeuft && voll) {
+            CircularProgressIndicator(color = f.onBrand, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
         } else {
-            "Ob der Mannschaftsführer deine Nummer sieht, stellst du unter Konto → Tennis ein."
-        },
-    )
-    if (m.ichBinMf) {
-        Hauptknopf(MannschaftLogik.HINZUFUEGEN, kompakt = true, gesperrt = laeuft, aktion = h.hinzufuegen)
-    }
-    KontoGruppe {
-        m.kader.forEachIndexed { i, s ->
-            if (i > 0) KontoLinie()
-            SpielerZeile(
-                s = s,
-                // Der Mannschaftsfuehrer ist man selbst, wenn man es ist; andere erkennt die Liste nicht.
-                du = m.ichBinMf && s.isTeamCaptain,
-                telefon = s.telefon.takeIf { m.ichBinMf },
-                anrufen = h.anrufen,
-                austragen = if (MannschaftLogik.darfAustragen(m, s)) {
-                    {
-                        fragen(
-                            Frage(MannschaftLogik.austragenFrage(s, m), MannschaftLogik.AUSTRAGEN_ERKLAERUNG, "Austragen") {
-                                h.austragen(s)
-                            },
-                        )
-                    }
-                } else {
-                    null
-                },
-                gesperrt = laeuft,
+            Text(
+                text,
+                style = Entwurf.schrift(if (klein) 15.sp else 17.sp, FontWeight.SemiBold),
+                color = if (gesperrt && !laeuft) schrift.copy(alpha = 0.5f) else schrift,
+                maxLines = 1,
             )
         }
     }
-    if (m.ichBinMf && m.offeneEinladungen.isNotEmpty()) {
-        KontoAbschnitt("Offene Einladungen")
-        KontoGruppe {
-            m.offeneEinladungen.forEachIndexed { i, e ->
-                if (i > 0) KontoLinie()
-                Row(
-                    Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(MannschaftLogik.name(e.firstName, e.lastName), style = zeilenSchrift(), color = TcmTheme.farben.ink)
-                        Leise(MannschaftLogik.offeneEinladungZeile(e))
-                    }
-                    LeiserKnopf("Zurückziehen", rot = true, klein = true, gesperrt = laeuft) { h.zurueckziehen(e) }
-                }
+}
+
+// ---- Mannschaft ---------------------------------------------------------------
+
+/** Kacheln ueber dem Kader: wie viele, wer fuehrt, fuer den MF das Einladen. */
+@Composable
+private fun Ueberblick(m: MeineMannschaft, hinzufuegen: () -> Unit) {
+    val f = TcmTheme.farben
+    val mf = m.kader.firstOrNull { it.isTeamCaptain }
+    val offen = m.offeneEinladungen.size
+    Row(
+        Modifier.fillMaxWidth().height(IntrinsicSize.Min).padding(horizontal = Entwurf.rand).padding(top = 8.dp, bottom = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Kennzahl("${m.kader.size}", "Spieler", Modifier.weight(1f))
+        if (m.ichBinMf) {
+            Kennzahl("$offen", if (offen == 1) "Einladung offen" else "Einladungen offen", Modifier.weight(1f))
+            Column(
+                Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .heightIn(min = 64.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(f.blue)
+                    .clickable(role = Role.Button, onClickLabel = null, onClick = hinzufuegen)
+                    .semantics { contentDescription = "Spieler einladen" },
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
+            ) {
+                Icon(Symbol.personPlus, contentDescription = null, tint = f.onBrand, modifier = Modifier.size(22.dp))
+                Text("Einladen", style = Entwurf.schrift(13.sp, FontWeight.SemiBold), color = f.onBrand)
             }
-        }
-    }
-    if (MannschaftLogik.darfAustreten(m)) {
-        Box(Modifier.fillMaxWidth().padding(top = Abstand.s), contentAlignment = Alignment.Center) {
-            LeiserKnopf(MannschaftLogik.AUSTRETEN, rot = true, breit = false, gesperrt = laeuft) {
-                fragen(Frage(MannschaftLogik.austretenFrage(m), MannschaftLogik.AUSTRETEN_ERKLAERUNG, "Austreten") { h.austreten(m) })
-            }
+        } else if (mf != null) {
+            Kennzahl(mf.firstName ?: MannschaftLogik.name(mf.firstName, mf.lastName), "Mannschaftsführer", Modifier.weight(1f))
         }
     }
 }
 
+/** Eine Kachel mit Zahl oder Name gross und Beschriftung klein. */
 @Composable
-private fun zeilenSchrift() = TcmSchrift.text(Schrift.gewichtHalbfett, 15.5.sp)
+private fun Kennzahl(wert: String, titel: String, modifier: Modifier) {
+    val f = TcmTheme.farben
+    Column(
+        modifier
+            .fillMaxHeight()
+            .heightIn(min = 64.dp)
+            .background(f.surf, RoundedCornerShape(14.dp))
+            .semantics(mergeDescendants = true) {},
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
+    ) {
+        Text(wert, style = Entwurf.schrift(22.sp, FontWeight.Bold).copy(fontFeatureSettings = "tnum"), color = f.ink, maxLines = 1)
+        Text(titel, style = Entwurf.footnote, color = f.muted, maxLines = 1)
+    }
+}
 
+@Composable
+private fun Kader(m: MeineMannschaft, laeuft: Boolean, h: MannschaftHandlungen, fragen: (Frage) -> Unit) {
+    val fuehrer = m.kader.filter { it.isTeamCaptain }
+    val spieler = m.kader.filter { !it.isTeamCaptain }
+    val zeile: @Composable (MeineMannschaft.Spieler) -> Unit = { s ->
+        SpielerZeile(
+            s = s,
+            // Der Mannschaftsfuehrer ist man selbst, wenn man es ist; andere erkennt die Liste nicht.
+            du = m.ichBinMf && s.isTeamCaptain,
+            anruf = if (m.ichBinMf && !s.isTeamCaptain) MannschaftLogik.telefonLink(s.telefon) else null,
+            anrufen = h.anrufen,
+            austragen = if (MannschaftLogik.darfAustragen(m, s)) {
+                {
+                    fragen(
+                        Frage(MannschaftLogik.austragenFrage(s, m), MannschaftLogik.AUSTRAGEN_ERKLAERUNG, "Austragen") { h.austragen(s) },
+                    )
+                }
+            } else {
+                null
+            },
+            gesperrt = laeuft,
+        )
+    }
+    if (fuehrer.isNotEmpty()) {
+        GruppenKopf("Mannschaftsführer")
+        fuehrer.forEachIndexed { i, s ->
+            if (i > 0) Trennlinie(66.dp)
+            zeile(s)
+        }
+    }
+    GruppenKopf("Spieler", zusatz = if (spieler.isEmpty()) null else "${spieler.size}")
+    if (spieler.isEmpty()) {
+        Text(
+            "Noch niemand im Kader.",
+            style = Entwurf.body,
+            color = TcmTheme.farben.muted,
+            modifier = Modifier.padding(horizontal = Entwurf.rand, vertical = 12.dp),
+        )
+    }
+    spieler.forEachIndexed { i, s ->
+        if (i > 0) Trennlinie(66.dp)
+        zeile(s)
+    }
+    if (m.ichBinMf && spieler.isNotEmpty()) GruppenFuss(AUSTRAGEN_FUSS)
+}
+
+/** Unter dem Kader fuer den MF: in iOS wischt man, auf Android haelt man die Zeile gedrueckt. */
+const val AUSTRAGEN_FUSS = "Zum Austragen lange drücken. Nummern siehst du nur, wenn Spieler sie freigegeben haben."
+
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun SpielerZeile(
     s: MeineMannschaft.Spieler,
     du: Boolean,
-    telefon: String?,
+    anruf: String?,
     anrufen: (String) -> Unit,
     austragen: (() -> Unit)?,
     gesperrt: Boolean,
 ) {
     val f = TcmTheme.farben
     val name = MannschaftLogik.name(s.firstName, s.lastName)
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(start = 16.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Box(
-            Modifier.size(40.dp).background(if (s.isTeamCaptain) f.blueSoft else f.surf2, CircleShape).clearAndSetSemantics {},
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                Initialen.von(s.firstName, s.lastName),
-                style = TcmSchrift.display(Schrift.gewichtHalbfett, 14.sp),
-                color = if (s.isTeamCaptain) f.blueInk else f.ink2,
-            )
-        }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Column(Modifier.semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                    itemVerticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(name, style = zeilenSchrift(), color = f.ink)
-                    // Gelb heisst "deins".
-                    if (du) DeinMarker("du")
+    var menue by remember { mutableStateOf(false) }
+    val lk = MannschaftLogik.lk(s.tennisLk)
+    Box {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .then(
+                    if (anruf != null || austragen != null) {
+                        Modifier.combinedClickable(enabled = !gesperrt, onClick = {}, onLongClick = { menue = true })
+                    } else {
+                        Modifier
+                    },
+                )
+                .semantics(mergeDescendants = true) {
+                    contentDescription = listOfNotNull(name, "du".takeIf { du }, lk?.let { "LK $it" }).joinToString(", ")
+                    if (austragen != null) customActions = listOf(CustomAccessibilityAction("$name austragen") { austragen(); true })
                 }
-                MannschaftLogik.lk(s.tennisLk)?.let { Leise(it) }
-                if (s.isTeamCaptain) MarkeKlein("Mannschaftsführer")
+                .heightIn(min = 56.dp)
+                .padding(horizontal = Entwurf.rand, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Kuerzel(s.firstName, s.lastName)
+            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(name, style = Entwurf.body, color = f.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                // Gelb heisst "deins".
+                if (du) DeinMarker("du")
             }
-            val link = MannschaftLogik.telefonLink(telefon)
-            if (telefon != null && link != null) {
+            if (lk != null) {
                 Text(
-                    telefon,
-                    style = TcmSchrift.text(Schrift.gewichtHalbfett, 14.sp),
-                    color = f.blueInk,
-                    modifier = Modifier
-                        .clickable(role = Role.Button) { anrufen(link) }
-                        .semantics { contentDescription = "$name anrufen: $telefon" },
+                    lk,
+                    style = Entwurf.schrift(15.sp, FontWeight.SemiBold).copy(fontFeatureSettings = "tnum"),
+                    color = f.ink2,
+                    modifier = Modifier.background(f.surf3, CircleShape).padding(horizontal = 8.dp, vertical = 3.dp),
                 )
             }
+            if (anruf != null) {
+                Box(
+                    Modifier
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .clickable(role = Role.Button) { anrufen(anruf) }
+                        .semantics { contentDescription = "$name anrufen" },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(Modifier.size(34.dp).background(f.blueSoft, CircleShape), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Filled.Phone, contentDescription = null, tint = f.blueInk, modifier = Modifier.size(17.dp))
+                    }
+                }
+            }
         }
-        if (austragen != null) {
-            LeiserKnopf("Austragen", rot = true, klein = true, gesperrt = gesperrt, aktion = austragen)
+        DropdownMenu(expanded = menue, onDismissRequest = { menue = false }, containerColor = f.surf) {
+            if (anruf != null) {
+                DropdownMenuItem(text = { Text("Anrufen", style = Entwurf.body, color = f.ink) }, onClick = {
+                    menue = false
+                    anrufen(anruf)
+                })
+            }
+            if (austragen != null) {
+                DropdownMenuItem(text = { Text("Austragen", style = Entwurf.body, color = f.redInk) }, onClick = {
+                    menue = false
+                    austragen()
+                })
+            }
         }
     }
+}
+
+/** Initialen im blauen Kreis mit leichtem Verlauf, wie das eigene Bild im Konto. */
+@Composable
+private fun Kuerzel(vorname: String?, nachname: String?) {
+    val f = TcmTheme.farben
+    Box(
+        Modifier
+            .size(38.dp)
+            .background(Brush.verticalGradient(listOf(f.blue.copy(alpha = 0.75f), f.blue)), CircleShape)
+            .clearAndSetSemantics {},
+        contentAlignment = Alignment.Center,
+    ) {
+        GedeckelteSchrift {
+            Text(KontoLogik.initialen(vorname ?: "", nachname ?: ""), style = Entwurf.schrift(15.sp, FontWeight.SemiBold), color = Color.White)
+        }
+    }
+}
+
+@Composable
+private fun OffeneEinladungen(m: MeineMannschaft, laeuft: Boolean, h: MannschaftHandlungen) {
+    val f = TcmTheme.farben
+    val liste = m.offeneEinladungen
+    if (liste.isNotEmpty()) {
+        GruppenKopf("Eingeladen", zusatz = "${liste.size}")
+        liste.forEachIndexed { i, e ->
+            if (i > 0) Trennlinie(64.dp)
+            val name = MannschaftLogik.name(e.firstName, e.lastName)
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = Entwurf.rand, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Box(Modifier.size(36.dp).background(f.surf3, CircleShape), contentAlignment = Alignment.Center) {
+                    Icon(Symbol.uhr, contentDescription = null, tint = f.muted, modifier = Modifier.size(18.dp))
+                }
+                Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(name, style = Entwurf.body, color = f.ink)
+                    Text(MannschaftLogik.offeneEinladungZeile(e), style = Entwurf.footnote, color = f.muted)
+                }
+                KapselKnopf(
+                    "Zurückziehen",
+                    rot = true,
+                    klein = true,
+                    gesperrt = laeuft,
+                    modifier = Modifier.semantics { contentDescription = "Einladung an $name zurückziehen" },
+                ) { h.zurueckziehen(e) }
+            }
+        }
+    }
+    GruppenFuss(MannschaftLogik.MF_KANN_NICHT_AUSTRETEN)
 }
 
 // ---- Spieler hinzufuegen ------------------------------------------------------
@@ -542,7 +748,7 @@ private fun SpielerHinzufuegenFenster(
     ModalBottomSheet(
         onDismissRequest = zu,
         sheetState = zustand,
-        containerColor = f.gruppenGrund,
+        containerColor = f.bg,
         shape = RoundedCornerShape(topStart = Radius.blatt, topEnd = Radius.blatt),
         dragHandle = { BottomSheetDefaults.DragHandle(color = f.line2) },
     ) {
@@ -573,29 +779,45 @@ fun SpielerSucheInhalt(
     Column(
         Modifier
             .fillMaxWidth()
-            .background(f.gruppenGrund)
+            .background(f.bg)
             .verticalScroll(rememberScrollState())
-            .padding(start = Abstand.rand, end = Abstand.rand, bottom = Abstand.rand)
+            .padding(bottom = Entwurf.rand)
             .navigationBarsPadding()
             .imePadding(),
-        verticalArrangement = Arrangement.spacedBy(Abstand.m),
     ) {
-        BlattKopf(MannschaftLogik.HINZUFUEGEN, zu)
-        Leise("Die Person bekommt eine Einladung und ist erst nach dem Annehmen im Kader. Einladungen verfallen nach 30 Tagen.")
-        SuchFeld(MannschaftLogik.SUCHE_LABEL, suche, sucheAendern)
-        fehler?.let { Fehlerzeile(it) }
+        // Wie in iOS: der Titel klein in der Mitte, rechts "Fertig".
+        Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
+            Text(MannschaftLogik.HINZUFUEGEN, style = Entwurf.headline, color = f.ink, modifier = Modifier.semantics { heading() })
+            Text(
+                "Fertig",
+                style = Entwurf.schrift(17.sp, FontWeight.SemiBold),
+                color = f.blueInk,
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(role = Role.Button, onClick = zu)
+                    .padding(horizontal = 8.dp, vertical = 10.dp),
+            )
+        }
+        Box(Modifier.padding(horizontal = Entwurf.rand).padding(top = 4.dp, bottom = 8.dp)) {
+            SuchFeld(MannschaftLogik.SUCHE_LABEL, suche, sucheAendern)
+        }
+        GruppenKopf(if (suche.isEmpty()) "Vorschläge" else "Treffer")
         when {
-            liste == null && fehler == null -> Box(Modifier.fillMaxWidth().padding(top = 24.dp), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(color = f.muted)
-            }
-            liste.isNullOrEmpty() -> if (fehler == null) Leise(MannschaftLogik.KEINE_KANDIDATEN)
-            else -> KontoGruppe {
-                liste.forEachIndexed { i, k ->
-                    if (i > 0) KontoLinie()
-                    KandidatZeile(k, gesperrt, einladen)
-                }
+            fehler != null -> Box(Modifier.padding(horizontal = Entwurf.rand)) { FehlerKarte(fehler) }
+            liste == null -> Ladekreis()
+            liste.isEmpty() -> Text(
+                MannschaftLogik.KEINE_KANDIDATEN,
+                style = Entwurf.body,
+                color = f.muted,
+                modifier = Modifier.padding(horizontal = Entwurf.rand, vertical = 12.dp),
+            )
+            else -> liste.forEachIndexed { i, k ->
+                if (i > 0) Trennlinie(66.dp)
+                KandidatZeile(k, gesperrt, einladen)
             }
         }
+        GruppenFuss(MannschaftLogik.MF_ERKLAERUNG)
     }
 }
 
@@ -603,51 +825,46 @@ fun SpielerSucheInhalt(
 private fun KandidatZeile(k: Kandidat, gesperrt: Boolean, einladen: (Kandidat) -> Unit) {
     val f = TcmTheme.farben
     val name = MannschaftLogik.name(k.firstName, k.lastName)
-    val aus = k.eingeladen
+    val frei = !k.eingeladen
     Row(
         Modifier
             .fillMaxWidth()
-            .heightIn(min = 64.dp)
-            .padding(start = 16.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
+            .alpha(if (frei) 1f else 0.6f)
+            .heightIn(min = 60.dp)
+            .padding(horizontal = Entwurf.rand, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Column(
-            Modifier.weight(1f).semantics(mergeDescendants = true) {},
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            Text(name, style = zeilenSchrift(), color = if (aus) f.muted else f.ink)
-            MannschaftLogik.kandidatZeile(k)?.let { Text(it, style = leise, color = f.muted) }
-            val marken = MannschaftLogik.kandidatMarken(k)
-            if (marken.isNotEmpty()) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    for (mk in marken) KandidatMarke(mk, hervor = mk == "Interesse" && !aus)
-                }
+        Kuerzel(k.firstName, k.lastName)
+        Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(name, style = Entwurf.body, color = f.ink)
+                // "eingeladen" steht schon rechts.
+                for (mk in MannschaftLogik.kandidatMarken(k).filter { it != "eingeladen" }) MarkeKlein(mk, blau = mk == "Interesse")
+            }
+            Text(MannschaftLogik.kandidatZeile(k) ?: "ohne LK", style = Entwurf.footnote, color = f.muted)
+        }
+        if (frei) {
+            KapselKnopf(
+                "Einladen",
+                blau = true,
+                klein = true,
+                gesperrt = gesperrt,
+                modifier = Modifier.semantics { contentDescription = "$name einladen" },
+            ) { einladen(k) }
+        } else {
+            Row(
+                Modifier.semantics(mergeDescendants = true) { contentDescription = "Schon eingeladen" },
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Icon(Icons.Outlined.Check, contentDescription = null, tint = f.muted, modifier = Modifier.size(16.dp))
+                Text("Eingeladen", style = Entwurf.subheadline, color = f.muted)
             }
         }
-        if (aus) {
-            Text(
-                "Eingeladen",
-                style = TcmSchrift.display(Schrift.gewichtHalbfett, 14.sp),
-                color = f.muted,
-                modifier = Modifier.padding(end = 12.dp),
-            )
-        } else {
-            Zweitknopf("Einladen", modifier = Modifier.padding(end = 8.dp), klein = true, gesperrt = gesperrt) { einladen(k) }
-        }
-    }
-}
-
-@Composable
-private fun KandidatMarke(text: String, hervor: Boolean) {
-    val f = TcmTheme.farben
-    Box(
-        Modifier
-            .heightIn(min = 22.dp)
-            .background(if (hervor) f.blueSoft else f.surf2, CircleShape)
-            .padding(horizontal = 8.dp, vertical = 2.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(text, style = TcmSchrift.display(Schrift.gewichtHalbfett, Schrift.klein), color = if (hervor) f.blueInk else f.ink2)
     }
 }

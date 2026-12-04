@@ -184,4 +184,77 @@ object HomeLogik {
     fun zeigeAlleGelesen(liste: List<Benachrichtigung>?, alleGesehen: Boolean): Boolean =
         !alleGesehen && liste.orEmpty().any { it.readAt == null }
 
+    // ---- Entwurf "hell und luftig" (wie HomeLogik.swift) ---------------------
+
+    private val berlin = java.time.ZoneId.of("Europe/Berlin")
+    private val monateKurz = listOf("JAN", "FEB", "MÄRZ", "APR", "MAI", "JUNI", "JULI", "AUG", "SEPT", "OKT", "NOV", "DEZ")
+
+    /** Klein ueber dem Gruss: "Mittwoch, 18. November" (Berliner Zeit); der Kopf setzt es in Grossbuchstaben. */
+    fun kopfDatum(jetzt: Instant): String = Zeit.heuteLang(jetzt)
+
+    /** Die Datumskachel: ("NOV", "18") in Berliner Zeit. */
+    fun datumKachel(startsAt: String): Pair<String, String> {
+        val d = Zeit.datum(startsAt)?.atZone(berlin) ?: return "" to ""
+        return monateKurz[d.monthValue - 1] to "%02d".format(d.dayOfMonth)
+    }
+
+    /** Wochentag und Tag ("DO", "19") in Berliner Zeit, fuer die Kacheln der Spiele und Veranstaltungen. */
+    fun wochentagKachel(startsAt: String): Pair<String, String> {
+        val d = Zeit.datum(startsAt) ?: return "" to ""
+        return Zeit.kurzerWochentag(d).uppercase() to datumKachel(startsAt).second
+    }
+
+    /** Wie weit ein laufender Termin ist, 0 bis 1; null, wenn er nicht gerade laeuft. */
+    fun fortschritt(t: Zeitraum, jetzt: Instant): Double? {
+        val beginn = Zeit.datum(t.startsAt) ?: return null
+        val ende = Zeit.datum(t.endsAt) ?: return null
+        if (!ende.isAfter(beginn) || beginn.isAfter(jetzt) || !jetzt.isBefore(ende)) return null
+        return (jetzt.toEpochMilli() - beginn.toEpochMilli()).toDouble() / (ende.toEpochMilli() - beginn.toEpochMilli())
+    }
+
+    /** Zweite Zeile der Terminkarte: "Platz 3 · Einzel"; ohne Art nur der Platz. */
+    fun terminArt(t: MeineBuchung): String =
+        listOf(t.courtName, t.typeName ?: t.title).mapNotNull { it?.trim() }.filter { it.isNotEmpty() }.joinToString(" · ")
+
+    /** Die Mitspieler ohne den, der gebucht hat - dieselben wie in mitText. */
+    fun mitNamen(t: MeineBuchung): List<String> =
+        t.players.orEmpty().filterNotNull().filter { it.isNotEmpty() && it != t.ownerName }
+
+    /** Initialen aus einem ganzen Namen: "Jonas Weber" -> "JW", "Cher" -> "C". */
+    fun initialen(name: String): String {
+        val teile = name.split(" ").filter { it.isNotEmpty() }
+        val erste = teile.firstOrNull()?.take(1) ?: ""
+        val letzte = if (teile.size > 1) teile.last().take(1) else ""
+        return (erste + letzte).uppercase()
+    }
+
+    /** Initialen fuer den eigenen Avatar: "MM" */
+    fun initialen(name: MeinName?): String =
+        if (name == null) "" else (name.vorname.take(1) + name.nachname.take(1)).uppercase()
+
+    /** Uhrzeit links in der Zeile eines offenen Spiels: "18:30" */
+    fun uhrzeit(t: Zeitraum): String = Zeit.minutesToTime(Zeit.minutesOf(t.startsAt))
+
+    /** Klein unter der Uhrzeit: "heute", "morgen" oder der Wochentag ("Do"). */
+    fun offenesSpielTag(o: OffenesSpiel, jetzt: Instant): String {
+        val tag = Startseite.dayTag(o.startsAt, jetzt)
+        return if (tag == "HEUTE" || tag == "MORGEN") tag.lowercase() else tag.take(1) + tag.drop(1).lowercase()
+    }
+
+    /** Titel eines offenen Spiels: "Doppel · 1 gesucht"; ohne Zahl nur die Art. */
+    fun offenesSpielTitel(o: OffenesSpiel): String {
+        val art = o.typeName ?: "Spiel"
+        val frei = o.frei ?: 0
+        return if (frei > 0) "$art · $frei gesucht" else art
+    }
+
+    /** "Platz 4 · Martin Keller"; beim eigenen Spiel "Platz 4 · dein Spiel" (ohne die Art, die steht im Titel). */
+    fun offenesSpielOrt(o: OffenesSpiel, eigenes: Boolean = false): String {
+        val name = o.ownerName.orEmpty().trim()
+        return "${o.courtName ?: ""} · ${if (eigenes) "dein Spiel" else name.ifEmpty { "Jemand" }}"
+    }
+
+    /** Der Streifen zur naechsten Veranstaltung: "Samstag, 21. November" und der Titel. */
+    fun eventStreifen(e: MitgliedEvent): Pair<String, String> =
+        (Zeit.datum(e.startsAt)?.let { Zeit.heuteLang(it) } ?: "") to (e.title ?: "")
 }

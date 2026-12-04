@@ -6,6 +6,7 @@ import de.tcmuckensturm.app.daten.Mitglied
 import de.tcmuckensturm.app.daten.SupabaseVerbindung
 import de.tcmuckensturm.app.daten.TagesBelegung
 import de.tcmuckensturm.kern.BookingTypeInfo
+import de.tcmuckensturm.kern.Geld
 import de.tcmuckensturm.kern.Platzplan
 import de.tcmuckensturm.kern.PostgresFehler
 import de.tcmuckensturm.kern.SuchFuer
@@ -82,10 +83,10 @@ class PlaetzeLogikTest {
     /** Spalten mindestens 34 breit; passen nicht alle, wischt man (ios-stil.md, Abschnitt 6). */
     @Test
     fun rasterSpalten() {
-        // 412 breit, Rand 2 x 16: 380 fuer das Raster
-        assertEquals(41.dp, RasterMass.spalte(380.dp, 8))
+        // 412 breit, Rand 2 x 16: 380 fuer das Raster; Zeitspalte 38 + 1: 341 / 8 = 42
+        assertEquals(42.dp, RasterMass.spalte(380.dp, 8))
         assertTrue(RasterMass.passt(380.dp, 8))
-        // 320 breit: 288 - 49 = 239 / 8 = 29 -> 34, und es passt nicht mehr
+        // 320 breit: 288 - 39 = 249 / 8 = 31 -> 34, und es passt nicht mehr
         assertEquals(34.dp, RasterMass.spalte(288.dp, 8))
         assertFalse(RasterMass.passt(288.dp, 8))
         assertFalse(RasterMass.passt(0.dp, 4))
@@ -344,5 +345,27 @@ class PlaetzeLogikTest {
         assertEquals("Die Buchung steht jetzt bei den offenen Spielen.", PlaetzeLogik.ausschreibText(true, false))
         assertEquals("Die Suche ist geändert.", PlaetzeLogik.ausschreibText(true, true))
         assertEquals("Die Buchung ist nicht mehr ausgeschrieben.", PlaetzeLogik.ausschreibText(false, false))
+    }
+
+    @Test
+    fun texteDesEntwurfs() {
+        // 2026-11-19 ist ein Donnerstag.
+        assertEquals("Donnerstag", PlaetzeLogik.wochentagLang("2026-11-19"))
+        assertEquals("", PlaetzeLogik.wochentagLang("kaputt"))
+        assertEquals("Donnerstag, 5. November", PlaetzeLogik.tagLang("2026-11-05"))
+        assertEquals("Platz 5 · Donnerstag, 19. November", PlaetzeLogik.blattUnterzeile("Platz 5", "2026-11-19"))
+        assertEquals("Donnerstag, 19. November", PlaetzeLogik.blattUnterzeile(" ", "2026-11-19"))
+        assertEquals("Gast mitbringen · ${Geld.formatCents(1000)}", PlaetzeLogik.gastMitbringen(1000))
+        assertEquals("Gast mitbringen", PlaetzeLogik.gastMitbringen(0))
+        assertEquals("Platz 5 buchen · 2 gesucht", PlaetzeLogik.buchenKnopf("Platz 5", sucht = true, frei = 2))
+        assertEquals("Platz 5 buchen", PlaetzeLogik.buchenKnopf("Platz 5", sucht = true, frei = 0))
+        assertEquals("Platz 5 buchen", PlaetzeLogik.buchenKnopf("Platz 5", sucht = false, frei = 2))
+    }
+
+    @Test
+    fun gesuchtKapseln() {
+        assertEquals(listOf("Alle"), PlaetzeLogik.gesuchtKapseln(Suchfilter.OFFEN))
+        assertEquals(listOf("Herren", "LK 10–15"), PlaetzeLogik.gesuchtKapseln(Suchfilter(von = 100, bis = 150, fuer = SuchFuer.HERREN)))
+        assertEquals(listOf("bis LK 16"), PlaetzeLogik.gesuchtKapseln(Suchfilter(bis = 160)))
     }
 }

@@ -12,13 +12,13 @@
 
 package de.tcmuckensturm.app.bildschirme.anmeldung
 
+import de.tcmuckensturm.app.bildschirme.GrossKnopf
+import de.tcmuckensturm.app.bildschirme.Entwurf
+import androidx.compose.ui.text.AnnotatedString
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.CircularProgressIndicator
@@ -32,23 +32,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import de.tcmuckensturm.app.bildschirme.Gruppe
-import de.tcmuckensturm.app.bildschirme.Hauptknopf
 import de.tcmuckensturm.app.bildschirme.Rueckfrage
 import de.tcmuckensturm.app.start.LocalSitzung
 import de.tcmuckensturm.app.start.PasswortRegeln
 import de.tcmuckensturm.app.start.PasswortTexte
 import de.tcmuckensturm.app.start.PasswortZustand
-import de.tcmuckensturm.app.theme.TcmSchrift
 import de.tcmuckensturm.app.theme.TcmTheme
-import de.tcmuckensturm.app.ui.tokens.Abstand
-import de.tcmuckensturm.app.ui.tokens.Schrift
 import kotlinx.coroutines.launch
 
 @Composable
@@ -107,57 +98,52 @@ fun PasswortSetzenInhalt(
     speichern: () -> Unit,
 ) {
     val f = TcmTheme.farben
-    AnmeldeSeite(titel = PasswortTexte.SETZEN_TITEL, unterzeile = PasswortTexte.SETZEN_UNTERZEILE) {
-        when (zustand) {
-            is PasswortZustand.Rueckfrage, PasswortZustand.Laden ->
-                Box(Modifier.fillMaxWidth().heightIn(min = 120.dp), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = f.blue)
-                }
-            is PasswortZustand.Fehler -> {
-                AnmeldeHinweis(zustand.text)
-                Column(Modifier.padding(top = Abstand.abschnitt), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Hauptknopf("Neuen Link anfordern", aktion = neuerLink)
-                    LeiserVerweis("Zurück zur Anmeldung", aktion = schliessen)
-                }
+    if (zustand is PasswortZustand.Fehler) {
+        MittelSeite(
+            titel = PasswortTexte.fehlerTitel(zustand.text),
+            text = AnnotatedString(zustand.text),
+            bild = { MittelBild.Abgelaufen() },
+        ) {
+            GrossKnopf("Neuen Link anfordern", aktion = neuerLink)
+            LeiserVerweis("Zur Anmeldung", aktion = schliessen)
+        }
+        return
+    }
+    val bereit = zustand as? PasswortZustand.Bereit
+    AnmeldeSeite(
+        titel = PasswortTexte.SETZEN_TITEL,
+        unterzeile = bereit?.konto?.let { "Für $it" } ?: PasswortTexte.SETZEN_UNTERZEILE,
+        stil = AnmeldeStil.LINKS,
+        fuss = if (bereit != null) {
+            { GrossKnopf("Passwort festlegen", laeuft = laeuft, aktion = speichern) }
+        } else {
+            null
+        },
+    ) {
+        if (bereit == null) {
+            Box(Modifier.fillMaxWidth().heightIn(min = 80.dp), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(color = f.muted)
             }
-            is PasswortZustand.Bereit -> {
-                if (zustand.konto != null) {
-                    Text(
-                        buildAnnotatedString {
-                            append("Für das Konto ")
-                            withStyle(SpanStyle(fontWeight = Schrift.gewichtFett)) { append(zustand.konto) }
-                        },
-                        style = TcmSchrift.text(Schrift.gewichtNormal, 15.sp),
-                        color = f.ink2,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-                Gruppe {
-                    AnmeldeFeld(
-                        beschriftung = "Neues Passwort",
-                        zustand = passwort,
-                        inhaltsTyp = ContentType.NewPassword,
-                        passwort = true,
-                        erste = true,
-                    )
-                    AnmeldeFeld(
-                        beschriftung = "Noch einmal",
-                        bedienName = "Passwort wiederholen",
-                        zustand = wiederholung,
-                        inhaltsTyp = ContentType.NewPassword,
-                        passwort = true,
-                        absenden = ImeAction.Go,
-                        beimAbsenden = speichern,
-                    )
-                }
-                if (fehler != null) AnmeldeHinweis(fehler)
-                Hauptknopf(
-                    if (laeuft) "Wird gespeichert…" else "Speichern",
-                    modifier = Modifier.padding(top = Abstand.abschnitt),
-                    gesperrt = laeuft,
-                    aktion = speichern,
-                )
-            }
+        } else {
+            AnmeldeFeld(
+                beschriftung = "Neues Passwort",
+                zustand = passwort,
+                inhaltsTyp = ContentType.NewPassword,
+                passwort = true,
+                etikett = true,
+            )
+            AnmeldeFeld(
+                beschriftung = "Noch einmal",
+                bedienName = "Passwort wiederholen",
+                zustand = wiederholung,
+                inhaltsTyp = ContentType.NewPassword,
+                passwort = true,
+                absenden = ImeAction.Go,
+                beimAbsenden = speichern,
+                etikett = true,
+            )
+            if (fehler != null) AnmeldeHinweis(fehler)
+            Text(PasswortTexte.SETZEN_UNTERZEILE, style = Entwurf.footnote, color = f.ink2)
         }
     }
 

@@ -1,16 +1,38 @@
 /*
- * Der Rahmen der Anmeldeseiten (docs/design/stitch, Entwurf "anmelden")
+ * Der Rahmen der Anmeldeseiten (AnmeldeSeite.swift, Entwurf "anmelden")
  *
- * Hell wie der Rest der App (im Dunkelmodus dunkel): Kicker "TC Muckensturm",
- * der Titel, darunter das Formular auf weissem Grund. Keine dunkelblaue
- * Buehne mehr.
- *
- * Dazu die Bausteine aller Anmeldeseiten: Eingabefeld (54 hoch), leiser
- * Verweis, Hinweis. Der Knopf ist der zentrale Hauptknopf.
+ * Zwei Formen wie in iOS: mittig mit dem Vereinslogo (Anmelden) oder
+ * linksbuendig mit Logo bzw. rundem Zurueck (Passwort vergessen, Passwort
+ * festlegen). Darunter graue Felder, unten Datenschutz und Impressum. Dazu
+ * [MittelSeite] fuer Seiten mit grossem Bild in der Mitte (Postfach, Link
+ * abgelaufen, Kein Zugang, freigeschaltet).
  */
 
 package de.tcmuckensturm.app.bildschirme.anmeldung
 
+import de.tcmuckensturm.app.bildschirme.VereinsLogo
+import de.tcmuckensturm.app.bildschirme.Symbol
+import de.tcmuckensturm.app.bildschirme.RunderKnopf
+import de.tcmuckensturm.app.bildschirme.FussLeiste
+import de.tcmuckensturm.app.bildschirme.Entwurf
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.rotate
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
+import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.offset
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -61,64 +83,125 @@ import androidx.compose.ui.unit.sp
 import de.tcmuckensturm.app.bildschirme.AugeSymbol
 import de.tcmuckensturm.app.bildschirme.AugeZuSymbol
 import de.tcmuckensturm.app.bildschirme.FeldFehler
-import de.tcmuckensturm.app.bildschirme.GruppenTrenner
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.material3.Icon
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.semantics.error
-import de.tcmuckensturm.app.ui.tokens.Groesse
-import de.tcmuckensturm.app.bildschirme.Kicker
-import de.tcmuckensturm.app.theme.TcmSchrift
 import de.tcmuckensturm.app.theme.TcmTheme
-import de.tcmuckensturm.app.ui.tokens.Abstand
-import de.tcmuckensturm.app.ui.tokens.Radius
-import de.tcmuckensturm.app.ui.tokens.Schrift
 import kotlin.math.max
 
+/** Datenschutz und Impressum unter den Anmeldeseiten; ohne Webadresse (lokal, Tests) null. */
+data class Rechtliches(val datenschutz: String, val impressum: String)
+
+val LocalRechtliches = staticCompositionLocalOf<Rechtliches?> { null }
+
+enum class AnmeldeStil { MITTE, LINKS }
+
 @Composable
-fun AnmeldeSeite(titel: String, unterzeile: String? = null, inhalt: @Composable ColumnScope.() -> Unit) {
+fun AnmeldeSeite(
+    titel: String,
+    unterzeile: String? = null,
+    stil: AnmeldeStil = AnmeldeStil.MITTE,
+    zurueck: (() -> Unit)? = null,
+    /** Unten fest, etwa der eine Knopf ("Link anfordern"). */
+    fuss: (@Composable ColumnScope.() -> Unit)? = null,
+    inhalt: @Composable ColumnScope.() -> Unit,
+) {
     val f = TcmTheme.farben
-    Column(
-        Modifier
-            .fillMaxSize()
-            .background(f.gruppenGrund)
-            .imePadding()
-            .verticalScroll(rememberScrollState()),
-    ) {
+    val links = LocalUriHandler.current
+    val rechtliches = LocalRechtliches.current
+    Column(Modifier.fillMaxSize().background(f.bg).imePadding()) {
         Column(
             Modifier
-                .align(Alignment.CenterHorizontally)
-                .widthIn(max = 420.dp)
+                .weight(1f)
                 .fillMaxWidth()
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .padding(start = 24.dp, end = 24.dp, top = 56.dp, bottom = 36.dp),
-            verticalArrangement = Arrangement.spacedBy(Abstand.l),
+                .verticalScroll(rememberScrollState()),
         ) {
-            Column(Modifier.padding(bottom = Abstand.abschnitt), verticalArrangement = Arrangement.spacedBy(Abstand.s)) {
-                Kicker("TC Muckensturm")
-                Text(
-                    titel,
-                    style = TcmSchrift.display(Schrift.gewichtFett, 30.sp, (-0.6).sp).copy(lineHeight = 36.sp),
-                    color = f.ink,
-                    modifier = Modifier.semantics { heading() },
-                )
-                if (unterzeile != null) {
-                    Text(unterzeile, style = TcmSchrift.text(Schrift.gewichtNormal, 15.sp).copy(lineHeight = 22.sp), color = f.ink2)
+            Column(
+                Modifier
+                    .align(Alignment.CenterHorizontally)
+                    .widthIn(max = 520.dp)
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .then(if (fuss == null) Modifier.navigationBarsPadding() else Modifier)
+                    .padding(start = 20.dp, end = 20.dp, bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalAlignment = if (stil == AnmeldeStil.MITTE) Alignment.CenterHorizontally else Alignment.Start,
+            ) {
+                if (stil == AnmeldeStil.MITTE) KopfMitte(titel, unterzeile) else KopfLinks(titel, unterzeile, zurueck)
+                Column(Modifier.fillMaxWidth().padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(12.dp), content = inhalt)
+                if (rechtliches != null) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(top = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RechtsVerweis("Datenschutz") { links.openUri(rechtliches.datenschutz) }
+                        Text("·", style = Entwurf.footnote, color = f.muted, modifier = Modifier.clearAndSetSemantics {})
+                        RechtsVerweis("Impressum") { links.openUri(rechtliches.impressum) }
+                    }
                 }
             }
-            inhalt()
         }
+        if (fuss != null) FussLeiste(inhalt = fuss)
+    }
+}
+
+@Composable
+private fun RechtsVerweis(text: String, aktion: () -> Unit) {
+    Box(Modifier.heightIn(min = 48.dp).clickable(role = Role.Button, onClick = aktion), contentAlignment = Alignment.Center) {
+        Text(text, style = Entwurf.footnote, color = TcmTheme.farben.muted)
+    }
+}
+
+@Composable
+private fun KopfMitte(titel: String, unterzeile: String?) {
+    val f = TcmTheme.farben
+    Column(
+        Modifier.fillMaxWidth().padding(top = 70.dp, bottom = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        VereinsLogo(Modifier.width(200.dp).padding(bottom = 18.dp))
+        Text(
+            titel,
+            style = Entwurf.schrift(28.sp, FontWeight.ExtraBold).copy(lineHeight = 33.sp),
+            color = f.ink,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.semantics { heading() },
+        )
+        if (unterzeile != null) Text(unterzeile, style = Entwurf.schrift(16.sp), color = f.ink2, textAlign = TextAlign.Center)
+    }
+}
+
+@Composable
+private fun KopfLinks(titel: String, unterzeile: String?, zurueck: (() -> Unit)?) {
+    val f = TcmTheme.farben
+    Column(Modifier.fillMaxWidth().padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (zurueck != null) {
+            Box(Modifier.offset(x = (-6).dp).padding(bottom = 10.dp)) {
+                RunderKnopf(Icons.AutoMirrored.Outlined.KeyboardArrowLeft, "Zurück", groesse = 36.dp, aktion = zurueck)
+            }
+        } else {
+            VereinsLogo(Modifier.width(130.dp).padding(bottom = 18.dp))
+        }
+        Text(
+            titel,
+            style = Entwurf.schrift(30.sp, FontWeight.ExtraBold, (-0.6).sp).copy(lineHeight = 35.sp),
+            color = f.ink,
+            modifier = Modifier.semantics { heading() },
+        )
+        if (unterzeile != null) Text(unterzeile, style = Entwurf.schrift(16.sp), color = f.ink2)
     }
 }
 
 /**
- * Anmeldefeld wie AnmeldeFeld in iOS: eine Zeile in einer [Gruppe], die
- * Beschriftung nur als Platzhalter. Mit `passwort` verdeckt es die Eingabe und
- * traegt rechts das Auge zum Anzeigen. `inhaltsTyp` sagt dem Autofill-Dienst
- * (Google, Passwortmanager), was hier hingehoert. `erste` laesst die
- * Trennlinie darueber weg; ein Fehler steht als roter Fusstext in der Zeile.
+ * Anmeldefeld wie AnmeldeFeld in iOS: graues Feld, die Beschriftung als
+ * Platzhalter; mit `etikett` steht sie klein darueber, sobald etwas
+ * eingetragen ist. Mit `passwort` verdeckt es die Eingabe und traegt rechts
+ * das Auge. `inhaltsTyp` sagt dem Autofill-Dienst, was hier hingehoert.
+ * Ein Fehler steht rot unter dem Feld.
  */
 @Composable
 fun AnmeldeFeld(
@@ -132,14 +215,15 @@ fun AnmeldeFeld(
     tastatur: KeyboardType = if (passwort) KeyboardType.Password else KeyboardType.Text,
     absenden: ImeAction = ImeAction.Next,
     beimAbsenden: (() -> Unit)? = null,
-    erste: Boolean = false,
+    etikett: Boolean = false,
+    @Suppress("UNUSED_PARAMETER") erste: Boolean = false,
     fehler: String? = null,
 ) {
     val f = TcmTheme.farben
     var sichtbar by rememberSaveable { mutableStateOf(false) }
-    val stil = TcmSchrift.rolle(Schrift.Rolle.zeile).copy(color = f.ink)
+    val stil = Entwurf.body.copy(color = f.ink)
     val feldModifier = Modifier
-        .heightIn(min = 32.dp)
+        .heightIn(min = 24.dp)
         .semantics {
             contentType = inhaltsTyp
             contentDescription = bedienName
@@ -158,20 +242,24 @@ fun AnmeldeFeld(
         }
     }
 
-    Column(modifier.fillMaxWidth()) {
-        if (!erste) GruppenTrenner()
-        Column(
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(
             Modifier
                 .fillMaxWidth()
-                .heightIn(min = Groesse.zeile)
-                .padding(start = Abstand.gruppenRand, end = if (passwort) 4.dp else Abstand.gruppenRand, top = 6.dp, bottom = 6.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
+                .heightIn(min = 56.dp)
+                .background(f.chip, RoundedCornerShape(14.dp))
+                .padding(start = 16.dp, end = if (passwort) 4.dp else 16.dp, top = 6.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                if (etikett && zustand.text.isNotEmpty()) {
+                    Text(beschriftung, style = Entwurf.caption, color = f.ink2, modifier = Modifier.clearAndSetSemantics {})
+                }
                 if (passwort) {
                     BasicSecureTextField(
                         state = zustand,
-                        modifier = Modifier.weight(1f).then(feldModifier),
+                        modifier = Modifier.fillMaxWidth().then(feldModifier),
                         textStyle = stil,
                         cursorBrush = SolidColor(f.blue),
                         textObfuscationMode = if (sichtbar) TextObfuscationMode.Visible else TextObfuscationMode.RevealLastTyped,
@@ -179,11 +267,10 @@ fun AnmeldeFeld(
                         onKeyboardAction = beimAbsenden?.let { aktion -> { aktion() } },
                         decorator = { feld -> platzhalter(feld) },
                     )
-                    PasswortSchalter(sichtbar, { sichtbar = !sichtbar })
                 } else {
                     BasicTextField(
                         state = zustand,
-                        modifier = Modifier.weight(1f).then(feldModifier),
+                        modifier = Modifier.fillMaxWidth().then(feldModifier),
                         textStyle = stil,
                         cursorBrush = SolidColor(f.blue),
                         lineLimits = TextFieldLineLimits.SingleLine,
@@ -193,8 +280,9 @@ fun AnmeldeFeld(
                     )
                 }
             }
-            if (fehler != null) FeldFehler(fehler, Modifier.padding(bottom = 4.dp))
+            if (passwort) PasswortSchalter(sichtbar, { sichtbar = !sichtbar })
         }
+        if (fehler != null) FeldFehler(fehler, Modifier.padding(horizontal = 4.dp))
     }
 }
 
@@ -232,44 +320,167 @@ fun LeiserVerweis(text: String, rechts: Boolean = false, aktion: () -> Unit) {
                 .padding(horizontal = 4.dp),
             contentAlignment = Alignment.Center,
         ) {
-            Text(text, style = TcmSchrift.display(Schrift.gewichtHalbfett, 15.sp), color = TcmTheme.farben.blueInk)
+            Text(text, style = Entwurf.schrift(16.sp, FontWeight.SemiBold), color = TcmTheme.farben.blueInk)
         }
     }
 }
 
-/** Hinweis: Fehler in redInk auf roter Toenung, Erfolg in greenInk. */
+/** Hinweis: Fehler in redInk auf roter Toenung, Erfolg in greenInk, mit Symbol. */
 @Composable
 fun AnmeldeHinweis(text: String, ok: Boolean = false) {
     val f = TcmTheme.farben
-    Text(
-        text,
-        style = TcmSchrift.text(Schrift.gewichtNormal, 16.sp),
-        color = if (ok) f.greenInk else f.redInk,
-        modifier = Modifier
+    val tinte = if (ok) f.greenInk else f.redInk
+    Row(
+        Modifier
             .fillMaxWidth()
-            .background((if (ok) f.green else f.red).copy(alpha = if (TcmTheme.dunkel) 0.16f else 0.12f), RoundedCornerShape(Radius.feld))
-            .padding(12.dp),
-    )
+            .background((if (ok) f.green else f.red).copy(alpha = 0.1f), RoundedCornerShape(14.dp))
+            .padding(14.dp)
+            .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Icon(if (ok) Icons.Filled.CheckCircle else Icons.Filled.Warning, contentDescription = null, tint = tinte, modifier = Modifier.size(18.dp))
+        Text(text, style = Entwurf.schrift(15.sp, FontWeight.SemiBold), color = tinte)
+    }
 }
 
 /** "Noch kein Mitglied? Antrag stellen" - Text in muted, der Verweis in Blau, oeffnet den Browser. */
 @Composable
-fun AnmeldeFusszeile(text: String, verweis: String, ziel: String) {
+fun AnmeldeFusszeile(text: String, verweis: String, ziel: String, modifier: Modifier = Modifier) {
     val f = TcmTheme.farben
     val links = LocalUriHandler.current
     Row(
-        Modifier.fillMaxWidth(),
+        modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(text, style = TcmSchrift.text(Schrift.gewichtNormal, 14.sp), color = f.muted)
+        Text(text, style = Entwurf.subheadline, color = f.muted)
         Box(
             Modifier
                 .heightIn(min = 48.dp)
                 .clickable(role = Role.Button) { links.openUri(ziel) },
             contentAlignment = Alignment.Center,
         ) {
-            Text(verweis, style = TcmSchrift.display(Schrift.gewichtHalbfett, 14.sp), color = f.blueInk)
+            Text(verweis, style = Entwurf.schrift(15.sp, FontWeight.SemiBold), color = f.blueInk)
+        }
+    }
+}
+
+// ---- Mittelseite ------------------------------------------------------------------
+
+/**
+ * Seite mit grossem Bild in der Mitte (MittelSeite in iOS): oben optional
+ * Zurueck, mittig Bild, Titel und Text, unten fest die Knoepfe.
+ */
+@Composable
+fun MittelSeite(
+    titel: String,
+    text: AnnotatedString,
+    zurueck: (() -> Unit)? = null,
+    bild: @Composable () -> Unit,
+    mitte: @Composable ColumnScope.() -> Unit = {},
+    unten: @Composable ColumnScope.() -> Unit,
+) {
+    val f = TcmTheme.farben
+    Column(
+        Modifier
+            .fillMaxSize()
+            .background(f.bg)
+            .statusBarsPadding()
+            .navigationBarsPadding(),
+    ) {
+        if (zurueck != null) {
+            Box(Modifier.padding(horizontal = 12.dp).padding(top = 4.dp)) {
+                RunderKnopf(Icons.AutoMirrored.Outlined.KeyboardArrowLeft, "Zurück", aktion = zurueck)
+            }
+        }
+        Column(
+            Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
+        ) {
+            Box(Modifier.padding(bottom = 16.dp).clearAndSetSemantics {}) { bild() }
+            Text(
+                titel,
+                style = Entwurf.schrift(28.sp, FontWeight.ExtraBold, (-0.4).sp).copy(lineHeight = 33.sp),
+                color = f.ink,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.semantics { heading() },
+            )
+            Text(text, style = Entwurf.schrift(16.sp).copy(lineHeight = 22.sp), color = f.ink2, textAlign = TextAlign.Center)
+            mitte()
+        }
+        Column(
+            Modifier.widthIn(max = 520.dp).fillMaxWidth().align(Alignment.CenterHorizontally).padding(horizontal = 20.dp).padding(bottom = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            content = unten,
+        )
+    }
+}
+
+/** Die Bilder der Mittelseiten, aus den eigenen Symbolen zusammengesetzt. */
+object MittelBild {
+    @Composable
+    fun Postfach() {
+        val f = TcmTheme.farben
+        Box(Modifier.size(200.dp, 160.dp), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(144.dp).background(f.blueSoft, CircleShape))
+            Icon(Symbol.brief, null, tint = f.blue, modifier = Modifier.size(80.dp))
+            Icon(Symbol.papierflieger, null, tint = f.blueInk, modifier = Modifier.offset((-58).dp, (-52).dp).size(34.dp))
+            Box(Modifier.offset(62.dp, (-48).dp)) { Ball() }
+        }
+    }
+
+    @Composable
+    fun Abgelaufen() {
+        val f = TcmTheme.farben
+        Box(Modifier.size(200.dp, 160.dp), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(144.dp).background(f.red.copy(alpha = 0.1f), CircleShape))
+            Icon(Symbol.brief, null, tint = f.line2, modifier = Modifier.size(80.dp))
+            Box(Modifier.offset(50.dp, (-42).dp).size(44.dp).background(f.bg, CircleShape), contentAlignment = Alignment.Center) {
+                Icon(Symbol.uhr, null, tint = f.red, modifier = Modifier.size(30.dp))
+            }
+        }
+    }
+
+    @Composable
+    fun KeinZugang() {
+        val f = TcmTheme.farben
+        Box(Modifier.size(200.dp, 160.dp), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(144.dp).background(f.chip, CircleShape))
+            Icon(Symbol.person, null, tint = f.line2, modifier = Modifier.size(76.dp))
+            Box(Modifier.offset(46.dp, 40.dp).size(44.dp).background(f.red, CircleShape), contentAlignment = Alignment.Center) {
+                Icon(Icons.Outlined.Close, null, tint = Color.White, modifier = Modifier.size(22.dp))
+            }
+        }
+    }
+
+    @Composable
+    fun Freigeschaltet() {
+        val f = TcmTheme.farben
+        Box(Modifier.size(220.dp, 170.dp), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(140.dp).background(f.blueSoft, CircleShape))
+            Box(Modifier.size(92.dp).background(f.blue, CircleShape), contentAlignment = Alignment.Center) {
+                Icon(Icons.Filled.Check, null, tint = Color.White, modifier = Modifier.size(44.dp))
+            }
+            Box(Modifier.offset(74.dp, (-56).dp)) { Ball() }
+            Icon(Icons.Filled.Add, null, tint = f.blue, modifier = Modifier.offset((-94).dp, (-8).dp).size(18.dp))
+            Icon(Icons.Filled.Add, null, tint = f.gold, modifier = Modifier.offset(96.dp, (-12).dp).size(18.dp))
+            Box(Modifier.offset((-74).dp, 36.dp).size(9.dp).background(f.blueInk, CircleShape))
+            Box(Modifier.offset(40.dp, (-82).dp).size(7.dp).background(f.blueInk, CircleShape))
+            Box(Modifier.offset((-76).dp, (-60).dp).rotate(20f).size(9.dp).background(f.gold, RoundedCornerShape(2.dp)))
+            Box(Modifier.offset(84.dp, 30.dp).rotate(20f).size(9.dp).background(f.blue, RoundedCornerShape(2.dp)))
+        }
+    }
+
+    @Composable
+    private fun Ball() {
+        val f = TcmTheme.farben
+        Box(Modifier.size(34.dp).background(f.gold, CircleShape), contentAlignment = Alignment.Center) {
+            Icon(Symbol.tennisball, null, tint = f.onGold, modifier = Modifier.size(20.dp))
         }
     }
 }

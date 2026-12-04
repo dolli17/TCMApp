@@ -24,6 +24,37 @@
 
 package de.tcmuckensturm.app.bildschirme.onboarding
 
+import de.tcmuckensturm.app.bildschirme.anmeldung.MittelSeite
+import de.tcmuckensturm.app.bildschirme.anmeldung.MittelBild
+import de.tcmuckensturm.app.bildschirme.anmeldung.LeiserVerweis
+import de.tcmuckensturm.app.bildschirme.schalterFarben
+import de.tcmuckensturm.app.bildschirme.ZeilenPfeil
+import de.tcmuckensturm.app.bildschirme.Symbol
+import de.tcmuckensturm.app.bildschirme.RunderKnopf
+import de.tcmuckensturm.app.bildschirme.Karte
+import de.tcmuckensturm.app.bildschirme.GrossKnopf
+import de.tcmuckensturm.app.bildschirme.FehlerKarte
+import de.tcmuckensturm.app.bildschirme.Entwurf
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.draw.clip
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
+import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.border
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -67,13 +98,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
-import de.tcmuckensturm.app.bildschirme.SchalterZeile
-import de.tcmuckensturm.app.bildschirme.Fehlerzeile
-import de.tcmuckensturm.app.bildschirme.Hauptknopf
 import de.tcmuckensturm.app.bildschirme.Hinweis
 import de.tcmuckensturm.app.bildschirme.Kapsel
 import de.tcmuckensturm.app.bildschirme.Kicker
-import de.tcmuckensturm.app.bildschirme.LeiserKnopf
 import de.tcmuckensturm.app.daten.Abschluss
 import de.tcmuckensturm.app.daten.Ergebnis
 import de.tcmuckensturm.app.daten.Kontodaten
@@ -83,10 +110,7 @@ import de.tcmuckensturm.app.daten.Onboardingdaten
 import de.tcmuckensturm.app.push.PushSchalter
 import de.tcmuckensturm.app.start.LocalSitzung
 import de.tcmuckensturm.app.start.Sitzung
-import de.tcmuckensturm.app.theme.TcmSchrift
 import de.tcmuckensturm.app.theme.TcmTheme
-import de.tcmuckensturm.app.ui.tokens.Abstand
-import de.tcmuckensturm.app.ui.tokens.Schrift
 import de.tcmuckensturm.kern.Onboarding
 import de.tcmuckensturm.kern.OnboardingSchrittKey
 import kotlin.coroutines.cancellation.CancellationException
@@ -154,6 +178,8 @@ data class OnboardingStand(
     /** In dieser Sitzung freigeschaltet: die freiwilligen Schritte folgen noch, obwohl abgeschlossen_am schon gesetzt ist. */
     val freigeschaltet: Boolean = false,
     val hinweis: Ergebnis? = null,
+    /** Gerade freigeschaltet: die Seite "freigeschaltet" mit den freiwilligen Schritten. */
+    val feiern: Boolean = false,
 )
 
 class OnboardingModell(
@@ -189,6 +215,11 @@ class OnboardingModell(
                 _stand.update { it.copy(laden = OnboardingLaden.Fehler(Meldung.aus(e).text)) }
             }
         }
+    }
+
+    /** Weg von der Seite "freigeschaltet": zum naechsten Schritt oder zum angetippten. */
+    fun gefeiert(zu: OnboardingSchrittKey? = null) {
+        _stand.update { it.copy(feiern = false, schritt = zu ?: it.schritt) }
     }
 
     fun zurueck(zu: OnboardingSchrittKey) {
@@ -228,7 +259,7 @@ class OnboardingModell(
                 _stand.update { it.copy(schritt = ziel, hinweis = abschluss.ergebnis) }
                 return Ergebnis.erfolg("")
             }
-            _stand.update { it.copy(freigeschaltet = true, hinweis = Ergebnis.erfolg(OnboardingLogik.FREIGESCHALTET)) }
+            _stand.update { it.copy(freigeschaltet = true, feiern = hier + 1 < liste.size) }
         }
 
         if (hier + 1 >= liste.size) {
@@ -275,7 +306,9 @@ fun OnboardingBildschirm() {
         webLink = sitzung.umgebung::webLink,
         // Sitzung.abmelden meldet vorher das Geraet fuer Push ab - wie im Konto.
         abmelden = { scope.launch { sitzung.abmelden() } },
-        pushSchalter = { PushSchalter(beschreibung = it) },
+        pushSchalter = { PushSchalter(symbol = true, beschreibung = it) },
+        gefeiert = modell::gefeiert,
+        verlassen = sitzung::onboardingVerlassen,
     )
 }
 
@@ -290,20 +323,32 @@ fun OnboardingAnsicht(
     webLink: (String) -> String?,
     abmelden: () -> Unit,
     pushSchalter: @Composable (String) -> Unit,
+    /** Weg von der Seite "freigeschaltet"; null heisst: der naechste Schritt. */
+    gefeiert: (OnboardingSchrittKey?) -> Unit = {},
+    verlassen: () -> Unit = {},
 ) {
     val fuss: @Composable () -> Unit = { OnboardingFusszeile(webLink) }
     when (val laden = stand.laden) {
         OnboardingLaden.Laeuft -> Box(
-            Modifier.fillMaxSize().background(TcmTheme.farben.gruppenGrund),
+            Modifier.fillMaxSize().background(TcmTheme.farben.bg),
             contentAlignment = Alignment.Center,
         ) {
             CircularProgressIndicator(color = TcmTheme.farben.blue)
         }
         is OnboardingLaden.Fehler ->
             OnboardingRahmen(OnboardingLogik.KICKER, "Das hat nicht geklappt", fusszeile = fuss, abmelden = abmelden) {
-                Fehlerzeile(laden.text, erneut = erneut)
+                FehlerKarte(laden.text, erneut = erneut)
             }
-        is OnboardingLaden.Da -> {
+        is OnboardingLaden.Da -> if (stand.feiern) {
+            // Zurueck geht zum naechsten Schritt, nicht aus der App.
+            BackHandler { gefeiert(null) }
+            FreigeschaltetSeite(
+                OnboardingLogik.freiwillige(laden.zustand),
+                weiter = { gefeiert(null) },
+                oeffnen = { gefeiert(it) },
+                ueberspringen = verlassen,
+            )
+        } else {
             val zustand = laden.zustand
             val schritte = zustand.schritte
             val (aktuell, index) = OnboardingLogik.aktuell(stand.schritt, zustand)
@@ -328,11 +373,12 @@ fun OnboardingAnsicht(
                 fortschritt = OnboardingLogik.fortschritt(schritte, index),
                 fusszeile = fuss,
                 abmelden = abmelden,
+                zurueck = zurueckZu,
             ) {
                 Text(
                     OnboardingLogik.einleitung(aktuell, zustand.minderjaehrig),
-                    style = TcmSchrift.text(Schrift.gewichtNormal, Schrift.normal).copy(lineHeight = 22.sp),
-                    color = TcmTheme.farben.ink,
+                    style = Entwurf.schrift(16.sp).copy(lineHeight = 22.sp),
+                    color = TcmTheme.farben.ink2,
                 )
                 stand.hinweis?.let { Hinweis(it.meldung, ok = it.ok) }
                 // Je Schritt ein frisches Formular.
@@ -364,9 +410,9 @@ class Fussplatz {
 val LocalFussplatz = compositionLocalOf<Fussplatz?> { null }
 
 /**
- * Oben eine Zeile mit Kicker und "Abmelden", darunter der durchgehende
- * Fortschrittsbalken und der Titel; der Inhalt rollt, die Knoepfe des
- * Schritts stehen unten fest (Entwuerfe "onboarding-*").
+ * Wie OnboardingRahmen in iOS: oben rund Zurueck, die Fortschrittslinie und
+ * "Abmelden"; darunter blau der Kicker und gross der Titel. Der Inhalt
+ * rollt, die Knoepfe des Schritts stehen unten fest.
  */
 @Composable
 fun OnboardingRahmen(
@@ -375,27 +421,51 @@ fun OnboardingRahmen(
     fortschritt: List<OnboardingLogik.Fortschritt>? = null,
     fusszeile: @Composable () -> Unit = {},
     abmelden: (() -> Unit)? = null,
+    zurueck: (() -> Unit)? = null,
     inhalt: @Composable ColumnScope.() -> Unit,
 ) {
     val f = TcmTheme.farben
     val platz = remember { Fussplatz() }
+    val schritt = kicker.substringAfterLast(" · ")
     Column(
         Modifier
             .fillMaxSize()
-            .background(f.gruppenGrund)
+            .background(f.bg)
             // Statusleiste, Navigationsleiste und Tastatur (adjustResize, Edge-to-Edge)
             .safeDrawingPadding(),
     ) {
-        Column(Modifier.padding(horizontal = Abstand.rand).padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-                Kicker(kicker, Modifier.weight(1f))
-                if (abmelden != null) Verweis("Abmelden", aktion = abmelden)
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = Entwurf.rand, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            if (zurueck != null) {
+                Box(Modifier.offset(x = (-6).dp)) {
+                    RunderKnopf(Icons.AutoMirrored.Outlined.KeyboardArrowLeft, "Zurück", groesse = 36.dp, aktion = zurueck)
+                }
             }
-            if (fortschritt != null) {
-                // Ein Balken, kein Raster: so weit ist man.
-                val anteil = fortschritt.count { it != OnboardingLogik.Fortschritt.OFFEN }.toFloat() / fortschritt.size.coerceAtLeast(1)
-                Box(Modifier.fillMaxWidth().height(4.dp).background(f.surf3, Kapsel).clearAndSetSemantics {}) {
-                    Box(Modifier.fillMaxWidth(anteil).height(4.dp).background(f.blue, Kapsel))
+            val anteil = fortschritt?.takeIf { it.size > 1 }?.let { liste ->
+                (liste.indexOf(OnboardingLogik.Fortschritt.JETZT).coerceAtLeast(0) + 1).toFloat() / liste.size
+            }
+            if (anteil != null) {
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .height(6.dp)
+                        .background(f.blueSoft, Kapsel)
+                        .clearAndSetSemantics { contentDescription = schritt },
+                ) {
+                    Box(Modifier.fillMaxWidth(anteil).height(6.dp).background(f.blue, Kapsel))
+                }
+            } else {
+                Spacer(Modifier.weight(1f))
+            }
+            if (abmelden != null) {
+                Box(
+                    Modifier.heightIn(min = 48.dp).clickable(role = Role.Button, onClick = abmelden).padding(horizontal = 4.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text("Abmelden", style = Entwurf.schrift(16.sp, FontWeight.SemiBold), color = f.ink)
                 }
             }
         }
@@ -403,21 +473,25 @@ fun OnboardingRahmen(
             Modifier
                 .weight(1f)
                 .verticalScroll(rememberScrollState())
-                .padding(start = Abstand.rand, end = Abstand.rand, top = 22.dp, bottom = Abstand.abschnitt),
-            verticalArrangement = Arrangement.spacedBy(18.dp),
+                .padding(horizontal = Entwurf.rand)
+                .padding(top = 8.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(
-                titel,
-                style = TcmSchrift.display(Schrift.gewichtFett, 32.sp, Schrift.laufweiteTitel).copy(lineHeight = 36.sp),
-                color = f.ink,
-                modifier = Modifier.semantics { heading() },
-            )
+            Column(Modifier.padding(bottom = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(kicker.uppercase(), style = Entwurf.schrift(13.sp, FontWeight.Bold, 0.6.sp), color = f.blueInk)
+                Text(
+                    titel,
+                    style = Entwurf.schrift(30.sp, FontWeight.ExtraBold, (-0.6).sp).copy(lineHeight = 35.sp),
+                    color = f.ink,
+                    modifier = Modifier.semantics { heading() },
+                )
+            }
             CompositionLocalProvider(LocalFussplatz provides platz) { inhalt() }
             fusszeile()
         }
         platz.inhalt?.let { knoepfe ->
             Box(Modifier.fillMaxWidth().height(1.dp).background(f.line))
-            Box(Modifier.padding(horizontal = Abstand.rand).padding(top = 14.dp, bottom = 14.dp)) { knoepfe() }
+            Box(Modifier.padding(horizontal = Entwurf.rand).padding(top = 12.dp, bottom = 8.dp)) { knoepfe() }
         }
     }
 }
@@ -427,7 +501,7 @@ fun OnboardingRahmen(
 private fun OnboardingFusszeile(webLink: (String) -> String?) {
     val links = LocalUriHandler.current
     Row(
-        Modifier.fillMaxWidth().padding(top = Abstand.s),
+        Modifier.fillMaxWidth().padding(top = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterHorizontally),
     ) {
         webLink("/datenschutz")?.let { Verweis("Datenschutz") { links.openUri(it) } }
@@ -436,21 +510,20 @@ private fun OnboardingFusszeile(webLink: (String) -> String?) {
 }
 
 @Composable
-private fun Verweis(text: String, rot: Boolean = false, aktion: () -> Unit) {
-    val f = TcmTheme.farben
+private fun Verweis(text: String, aktion: () -> Unit) {
     Box(
         Modifier.heightIn(min = 48.dp).clickable(role = Role.Button, onClick = aktion).padding(horizontal = 4.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(text, style = TcmSchrift.text(Schrift.gewichtHalbfett, 14.sp), color = if (rot) f.redInk else f.ink2)
+        Text(text, style = Entwurf.footnote, color = TcmTheme.farben.muted)
     }
 }
 
 // ---- Bausteine --------------------------------------------------------------
 
 /**
- * Weiter, Ueberspringen, Zurueck. Ein Fehler beim Speichern bleibt hier
- * stehen; geht es weiter, verschwindet der Schritt ohnehin.
+ * Weiter und Ueberspringen; Zurueck steht oben im Kopf. Ein Fehler beim
+ * Speichern bleibt hier stehen; geht es weiter, verschwindet der Schritt ohnehin.
  */
 @Composable
 fun OnboardingKnoepfe(
@@ -459,6 +532,7 @@ fun OnboardingKnoepfe(
     gesperrt: Boolean = false,
     speichern: suspend () -> Ergebnis,
 ) {
+    val f = TcmTheme.farben
     val scope = rememberCoroutineScope()
     var laeuft by remember { mutableStateOf(false) }
     var meldung by remember { mutableStateOf<String?>(null) }
@@ -476,22 +550,29 @@ fun OnboardingKnoepfe(
 
     val speichernJetzt by rememberUpdatedState(speichern)
     val knoepfe: @Composable () -> Unit = {
-    Column(verticalArrangement = Arrangement.spacedBy(Abstand.s)) {
-        meldung?.let { Hinweis(it) }
-        Hauptknopf(if (laeuft) "Wird gespeichert…" else weiterText, gesperrt = laeuft || gesperrt) { los { speichernJetzt() } }
-        val zurueck = k.zurueck
-        val ueberspringen = k.ueberspringen
-        if (zurueck != null || ueberspringen != null) {
-            Row(horizontalArrangement = Arrangement.spacedBy(Abstand.s)) {
-                if (zurueck != null) {
-                    Box(Modifier.weight(1f)) { LeiserKnopf("Zurück", gesperrt = laeuft, aktion = zurueck) }
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            meldung?.let {
+                Row(
+                    Modifier.fillMaxWidth().semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Assertive },
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(Icons.Filled.Warning, contentDescription = null, tint = f.redInk, modifier = Modifier.size(18.dp))
+                    Text(it, style = Entwurf.subheadline, color = f.redInk)
                 }
-                if (ueberspringen != null) {
-                    Box(Modifier.weight(1f)) { LeiserKnopf("Überspringen", gesperrt = laeuft) { los(ueberspringen) } }
+            }
+            GrossKnopf(weiterText, laeuft = laeuft, gesperrt = gesperrt) { los { speichernJetzt() } }
+            k.ueberspringen?.let { ueberspringen ->
+                Box(
+                    Modifier
+                        .heightIn(min = 48.dp)
+                        .clickable(enabled = !laeuft, role = Role.Button) { los(ueberspringen) }
+                        .padding(horizontal = 8.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text("Überspringen", style = Entwurf.schrift(17.sp, FontWeight.SemiBold), color = f.blueInk)
                 }
             }
         }
-    }
     }
     // Im Rahmen stehen die Knoepfe unten fest; ohne Rahmen (Tests einzelner Schritte) am Ende des Inhalts.
     val platz = LocalFussplatz.current
@@ -506,7 +587,7 @@ fun OnboardingKnoepfe(
     }
 }
 
-/** Ein Schalter mit Beschriftung und Erklaerung darunter, als Schalterzeile. Die ganze Zeile schaltet. */
+/** Ein Schalter als Karte: fett die Beschriftung, darunter die Erklaerung. Die ganze Karte schaltet. */
 @Composable
 fun OnboardingSchalter(
     label: String,
@@ -514,4 +595,84 @@ fun OnboardingSchalter(
     umschalten: (Boolean) -> Unit,
     beschreibung: String? = null,
     gesperrt: Boolean = false,
-) = SchalterZeile(label, an, umschalten, erste = true, beschreibung = beschreibung, gesperrt = gesperrt)
+) {
+    val f = TcmTheme.farben
+    val form = RoundedCornerShape(Entwurf.karte)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(form)
+            .background(f.surf)
+            .border(1.dp, f.line, form)
+            .toggleable(an, enabled = !gesperrt, role = Role.Switch, onValueChange = umschalten)
+            .padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(label, style = Entwurf.schrift(17.sp, FontWeight.SemiBold), color = f.ink)
+            if (!beschreibung.isNullOrEmpty()) Text(beschreibung, style = Entwurf.schrift(14.sp), color = f.ink2)
+        }
+        Switch(checked = an, onCheckedChange = null, enabled = !gesperrt, colors = schalterFarben())
+    }
+}
+
+// ---- Freigeschaltet ---------------------------------------------------------
+
+/** Nach dem Mandat: das Konto ist frei, die freiwilligen Schritte als Karten. */
+@Composable
+fun FreigeschaltetSeite(
+    schritte: List<OnboardingLogik.Freiwillig>,
+    weiter: () -> Unit,
+    oeffnen: (OnboardingSchrittKey) -> Unit,
+    ueberspringen: () -> Unit,
+) {
+    val f = TcmTheme.farben
+    val haptik = LocalHapticFeedback.current
+    LaunchedEffect(Unit) { haptik.performHapticFeedback(HapticFeedbackType.Confirm) }
+    MittelSeite(
+        titel = OnboardingLogik.FREIGESCHALTET_TITEL,
+        text = AnnotatedString(OnboardingLogik.FREIGESCHALTET_TEXT),
+        bild = { MittelBild.Freigeschaltet() },
+        mitte = {
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    OnboardingLogik.nochSchritte(schritte.size),
+                    style = Entwurf.schrift(19.sp, FontWeight.Bold),
+                    color = f.ink,
+                    modifier = Modifier.padding(top = 18.dp).semantics { heading() },
+                )
+                for (s in schritte) {
+                    Karte(aktion = { oeffnen(s.key) }) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        ) {
+                            Box(Modifier.size(40.dp).background(f.blueSoft, RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
+                                Icon(
+                                    when (s.key) {
+                                        OnboardingSchrittKey.EINWILLIGUNGEN -> Icons.Filled.Check
+                                        OnboardingSchrittKey.TENNIS -> Symbol.tennisball
+                                        else -> Symbol.glocke
+                                    },
+                                    contentDescription = null,
+                                    tint = f.blueInk,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(s.titel, style = Entwurf.schrift(17.sp, FontWeight.SemiBold), color = f.ink)
+                                Text(s.unterzeile, style = Entwurf.schrift(14.sp), color = f.ink2)
+                            }
+                            ZeilenPfeil()
+                        }
+                    }
+                }
+            }
+        },
+    ) {
+        GrossKnopf("Weiter", aktion = weiter)
+        LeiserVerweis("Überspringen", aktion = ueberspringen)
+    }
+}

@@ -1,31 +1,39 @@
 /*
  * Eine Veranstaltung (apps/mobile/app/(tabs)/verein/veranstaltung/[id].tsx)
  *
- * Wie Bildschirme/Verein/VeranstaltungBildschirm.swift der iOS-App: blauer
- * Kopf mit Titel, Eckdaten mit Belegung als Zahl (keine Namen), Beschreibung
- * und darunter die eigene Anmeldung: mit Begleitpersonen und Bemerkung
- * anmelden, aendern, abmelden, Stand auf der Warteliste.
+ * Wie Bildschirme/Verein/VeranstaltungBildschirm.swift der iOS-App: oben
+ * rund zurueck, Kalender und Teilen; mittig die grosse Datumskachel, der
+ * Titel und die Art, darunter der eigene Stand als Karte (gelb "deins"), die
+ * Eckdaten mit Symbolen und die Beschreibung. Angemeldet wird ueber den Knopf
+ * unten; er oeffnet das Anmeldeblatt. Wer dabei ist, kann die Anmeldung
+ * aendern oder sich nach einer Rueckfrage abmelden.
  *
  * Ob es klappt, entscheiden die RPCs; die Knoepfe zeigen nur, was gerade
  * geht. Der Betrag kommt aus der eigenen Forderung (meine_forderung_* in
  * events_fuer_mitglied) - so steht hier dasselbe wie im Konto.
- *
- * Oben eine feste, helle Leiste mit Zurueck-Pfeil (die Zurueck-Geste geht
- * ueber den NavHost). Ist der grosse Titel hinausgescrollt, steht er klein in
- * der Leiste (useKompakterTitel in der Expo-App).
  */
 
 package de.tcmuckensturm.app.bildschirme.verein
 
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.provider.CalendarContract
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -38,73 +46,83 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.MutableIntState
-import androidx.compose.runtime.MutableState
-import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
-import de.tcmuckensturm.app.bildschirme.Gruppe
-import de.tcmuckensturm.app.bildschirme.GruppenKopf
-import de.tcmuckensturm.app.bildschirme.TextZeile
-import de.tcmuckensturm.app.bildschirme.Fehlerzeile
-import de.tcmuckensturm.app.bildschirme.Fehlerzustand
-import de.tcmuckensturm.app.bildschirme.Hauptknopf
-import de.tcmuckensturm.app.bildschirme.Hinweis
-import de.tcmuckensturm.app.bildschirme.Kicker
-import de.tcmuckensturm.app.bildschirme.Leise
-import de.tcmuckensturm.app.bildschirme.LeiserKnopf
+import de.tcmuckensturm.app.bildschirme.AbschnittKopf
+import de.tcmuckensturm.app.bildschirme.Entwurf
+import de.tcmuckensturm.app.bildschirme.Erledigt
+import de.tcmuckensturm.app.bildschirme.ErledigtStil
+import de.tcmuckensturm.app.bildschirme.FehlerKarte
+import de.tcmuckensturm.app.bildschirme.GedeckelteSchrift
+import de.tcmuckensturm.app.bildschirme.GrauFlaeche
+import de.tcmuckensturm.app.bildschirme.GrossKnopf
+import de.tcmuckensturm.app.bildschirme.KreisArt
+import de.tcmuckensturm.app.bildschirme.NamensKreis
 import de.tcmuckensturm.app.bildschirme.Rueckfrage
-import de.tcmuckensturm.app.bildschirme.Zweitknopf
-import de.tcmuckensturm.app.bildschirme.grosseSchrift
-import de.tcmuckensturm.app.bildschirme.karte
+import de.tcmuckensturm.app.bildschirme.RunderKnopf
+import de.tcmuckensturm.app.bildschirme.Symbol
+import de.tcmuckensturm.app.bildschirme.TennisAktualisieren
+import de.tcmuckensturm.app.bildschirme.Trennlinie
+import de.tcmuckensturm.app.bildschirme.ZurueckKopf
+import de.tcmuckensturm.app.bildschirme.mitTrennung
 import de.tcmuckensturm.app.daten.Meldung
 import de.tcmuckensturm.app.daten.VeranstaltungDetail
 import de.tcmuckensturm.app.daten.Vereinsdaten
 import de.tcmuckensturm.app.start.LocalSitzung
-import de.tcmuckensturm.app.theme.TcmSchrift
 import de.tcmuckensturm.app.theme.TcmTheme
-import de.tcmuckensturm.app.ui.tokens.Abstand
 import de.tcmuckensturm.app.ui.tokens.Radius
-import de.tcmuckensturm.app.ui.tokens.Schrift
 import de.tcmuckensturm.kern.Geld
 import de.tcmuckensturm.kern.MitgliedEvent
 import de.tcmuckensturm.kern.Veranstaltungen
 import java.time.Instant
+import de.tcmuckensturm.kern.Zeit
+import kotlinx.coroutines.delay
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.launch
 
@@ -146,27 +164,28 @@ class VeranstaltungModell(private val daten: Vereinsdaten, private val id: Strin
         stand = stand.copy(meldung = null)
     }
 
-    /** Eine Handlung; klappt sie, laeuft `danach` und der Stand wird neu geladen. */
-    fun tue(arbeit: suspend (Vereinsdaten) -> Vereinsdaten.Ergebnis, danach: () -> Unit) {
-        if (stand.laeuft) return
-        stand = stand.copy(laeuft = true)
+    /** Anmelden oder aendern aus dem Blatt: das Ergebnis geht an das Blatt zurueck, die Seite laedt erst mit `fertig`. */
+    fun schicke(neu: Boolean, begleitpersonen: Int, bemerkung: String, ergebnis: (Vereinsdaten.Ergebnis) -> Unit) {
         viewModelScope.launch {
-            val r = arbeit(daten)
-            stand = stand.copy(laeuft = false, meldung = r)
-            if (r.ok) {
-                danach()
-                ladenUndWarten(nachladen = false)
-            }
+            ergebnis(if (neu) daten.meldeAn(id, begleitpersonen, bemerkung) else daten.aendereAnmeldung(id, begleitpersonen, bemerkung))
         }
     }
 
-    fun meldeAn(begleitpersonen: Int, bemerkung: String, danach: () -> Unit) =
-        tue({ it.meldeAn(id, begleitpersonen, bemerkung) }, danach)
+    /** Das Blatt ist zu: die Meldung steht auf der Seite, der eigene Stand wird neu geladen. */
+    fun fertig(r: Vereinsdaten.Ergebnis) {
+        stand = stand.copy(meldung = r)
+        laden(nachladen = false)
+    }
 
-    fun aendere(begleitpersonen: Int, bemerkung: String, danach: () -> Unit) =
-        tue({ it.aendereAnmeldung(id, begleitpersonen, bemerkung) }, danach)
-
-    fun meldeAb(danach: () -> Unit) = tue({ it.meldeAb(id) }, danach)
+    fun meldeAb() {
+        if (stand.laeuft) return
+        stand = stand.copy(laeuft = true)
+        viewModelScope.launch {
+            val r = daten.meldeAb(id)
+            stand = stand.copy(laeuft = false, meldung = r)
+            if (r.ok) ladenUndWarten(nachladen = false)
+        }
+    }
 }
 
 /** Was die Seite bei einer Handlung aufruft. */
@@ -174,9 +193,10 @@ class VeranstaltungAktionen(
     val zurueck: () -> Unit = {},
     val nachladen: () -> Unit = {},
     val meldungWeg: () -> Unit = {},
-    val meldeAn: (Int, String, () -> Unit) -> Unit = { _, _, _ -> },
-    val aendere: (Int, String, () -> Unit) -> Unit = { _, _, _ -> },
-    val meldeAb: (() -> Unit) -> Unit = {},
+    /** Neu (true) oder aendern, Begleitpersonen, Bemerkung; das Ergebnis geht ans Blatt. */
+    val schicke: (Boolean, Int, String, (Vereinsdaten.Ergebnis) -> Unit) -> Unit = { _, _, _, _ -> },
+    val fertig: (Vereinsdaten.Ergebnis) -> Unit = {},
+    val meldeAb: () -> Unit = {},
 )
 
 @Composable
@@ -190,468 +210,720 @@ fun VeranstaltungBildschirm(id: String, zurueck: () -> Unit) {
             zurueck = zurueck,
             nachladen = { modell.laden(nachladen = true) },
             meldungWeg = modell::meldungWeg,
-            meldeAn = modell::meldeAn,
-            aendere = modell::aendere,
+            schicke = modell::schicke,
+            fertig = modell::fertig,
             meldeAb = modell::meldeAb,
         ),
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+/** Welches Blatt offen ist: neu anmelden oder die bestehende Anmeldung aendern. */
+enum class AnmeldeArt { NEU, AENDERN }
+
 @Composable
 fun VeranstaltungSeite(stand: VeranstaltungStand, jetzt: Instant, aktionen: VeranstaltungAktionen) {
     val f = TcmTheme.farben
-    val scroll = rememberScrollState()
-    var kopfHoehe by remember { mutableIntStateOf(0) }
-    // Kompakt, sobald der Kopf zu zwei Dritteln unter der Leiste liegt.
-    val kompakt by remember { derivedStateOf { kopfHoehe > 0 && scroll.value > kopfHoehe * 2 / 3 } }
-    val titelSichtbar by animateFloatAsState(if (kompakt) 1f else 0f, label = "titel")
-    val titel = stand.detail?.event?.title
-    val ereignis = stand.detail?.event
-    // Neu aufgebaut, wenn sich der eigene Stand aendert: das Formular startet mit dem neuen Stand.
-    val form = key(ereignis?.meinStatus, ereignis?.meineBegleitpersonen, ereignis?.meineBemerkung, ereignis?.status) {
-        val dabei = ereignis != null && VereinLogik.dabei(ereignis)
-        Anmeldeform(
-            begleitung = rememberSaveable { mutableIntStateOf(if (dabei) ereignis?.meineBegleitpersonen ?: 0 else 0) },
-            bemerkung = rememberSaveable { mutableStateOf(if (dabei) ereignis?.meineBemerkung ?: "" else "") },
-            bearbeiten = rememberSaveable { mutableStateOf(false) },
-            frage = rememberSaveable { mutableStateOf(false) },
-        )
-    }
+    val context = LocalContext.current
+    val e = stand.detail?.event
+    var blatt by rememberSaveable { mutableStateOf<AnmeldeArt?>(null) }
+    var frage by rememberSaveable { mutableStateOf(false) }
 
-    Column(Modifier.fillMaxSize().background(f.gruppenGrund).imePadding()) {
-        // Die Leiste: hell wie die Seite, Zurueck als runder Knopf; der Titel erscheint beim Rollen.
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .background(f.gruppenGrund)
-                .statusBarsPadding()
-                .height(60.dp)
-                .padding(horizontal = Abstand.rand - 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            IconButton(
-                onClick = aktionen.zurueck,
-                colors = IconButtonDefaults.iconButtonColors(containerColor = f.surf2),
-            ) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Zurück", tint = f.ink)
+    Column(Modifier.fillMaxSize().background(f.bg).statusBarsPadding()) {
+        // Wie im Entwurf: rund zurueck, rechts rund Kalender und Teilen.
+        ZurueckKopf(aktion = aktionen.zurueck) {
+            if (e != null) {
+                RunderKnopf(Symbol.kalender, "Zum Kalender") { zumKalender(context, e) }
+                RunderKnopf(Symbol.teilen, "Teilen") { teilen(context, e) }
             }
-            Text(
-                titel ?: "",
-                style = TcmSchrift.display(Schrift.gewichtHalbfett, 18.sp),
-                color = f.ink,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f).padding(end = 16.dp).alpha(titelSichtbar),
+        }
+        TennisAktualisieren(stand.aktualisiert, aktionen.nachladen, Modifier.weight(1f)) {
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp)
+                    .padding(top = 8.dp, bottom = 28.dp),
+            ) {
+                val d = stand.detail
+                stand.fehler?.let {
+                    FehlerKarte(it, stand.aktualisiert, aktionen.nachladen)
+                    Spacer(Modifier.height(16.dp))
+                }
+                when {
+                    stand.laedt && d == null -> Ladekreis()
+                    d != null -> Inhalt(d, jetzt, stand.meldung)
+                    stand.fehler == null -> GrauFlaeche {
+                        Text("Diese Veranstaltung gibt es nicht (mehr).", style = Entwurf.body, color = f.ink2)
+                    }
+                }
+            }
+        }
+        // Unten fest: Preis und "Anmelden", angemeldet "Anmeldung ändern" und "Abmelden".
+        e?.let {
+            Fuss(
+                it,
+                jetzt,
+                stand.laeuft,
+                aendern = {
+                    aktionen.meldungWeg()
+                    blatt = AnmeldeArt.AENDERN
+                },
+                abmelden = { frage = true },
+                anmelden = {
+                    aktionen.meldungWeg()
+                    blatt = AnmeldeArt.NEU
+                },
             )
         }
-        PullToRefreshBox(isRefreshing = stand.aktualisiert, onRefresh = aktionen.nachladen, modifier = Modifier.weight(1f)) {
-            Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
-                // Die Art steht als Marke ueber dem Titel.
-                ereignis?.let { e ->
-                    FlowRow(
-                        Modifier.padding(horizontal = Abstand.rand).padding(top = 4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        for (m in VereinLogik.marken(e, jetzt)) MarkeKlein(m.text, m.ton)
-                    }
-                }
-                Kopf(titel, Modifier.onSizeChanged { kopfHoehe = it.height })
-                Column(
-                    Modifier
-                        .padding(horizontal = Abstand.rand)
-                        .padding(top = Abstand.s, bottom = Abstand.abschnitt * 2),
-                    verticalArrangement = Arrangement.spacedBy(Abstand.m),
-                ) {
-                    val d = stand.detail
-                    stand.fehler?.let {
-                        if (d == null) Fehlerzustand(it, stand.aktualisiert, erneut = aktionen.nachladen) else Fehlerzeile(it, stand.aktualisiert, aktionen.nachladen)
-                    }
-                    when {
-                        stand.laedt && d == null -> Box(
-                            Modifier.fillMaxWidth().padding(top = 40.dp),
-                            contentAlignment = Alignment.Center,
-                        ) { CircularProgressIndicator(color = f.muted) }
-                        d != null -> Inhalt(d, jetzt, stand, aktionen, form)
-                        stand.fehler == null -> Leise("Diese Veranstaltung gibt es nicht (mehr).")
-                    }
-                }
-            }
-        }
-        // Unten fest: die eine Hauptaktion - anmelden oder die Aenderung speichern.
-        stand.detail?.let { d -> AnmeldeFuss(d.event, jetzt, stand, aktionen, form) }
     }
-}
 
-/** Was das Formular gerade haelt; lebt ueber Karte und Fuss hinweg. */
-private class Anmeldeform(
-    val begleitung: MutableIntState,
-    val bemerkung: MutableState<String>,
-    val bearbeiten: MutableState<Boolean>,
-    val frage: MutableState<Boolean>,
-)
-
-@Composable
-private fun AnmeldeFuss(e: MitgliedEvent, jetzt: Instant, stand: VeranstaltungStand, aktionen: VeranstaltungAktionen, form: Anmeldeform) {
-    val f = TcmTheme.farben
-    val dabei = VereinLogik.dabei(e)
-    val aendern = dabei && form.bearbeiten.value
-    val anmelden = !dabei && Veranstaltungen.eventAnmeldbar(e, jetzt)
-    if (!aendern && !anmelden) return
-    val begleitung = form.begleitung.intValue
-    Box(Modifier.fillMaxWidth().height(1.dp).background(f.line))
-    Column(
-        Modifier.fillMaxWidth().background(f.gruppenGrund).navigationBarsPadding().padding(horizontal = Abstand.rand).padding(top = 14.dp, bottom = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        if (!aendern && Veranstaltungen.eventNurWarteliste(e, begleitung)) Leise(VereinLogik.wartelisteVorab(begleitung))
-        Hauptknopf(
-            text = if (aendern) VereinLogik.aenderungKnopf(e, begleitung) else Veranstaltungen.eventAnmeldenKnopf(e, begleitung),
-            gesperrt = stand.laeuft,
-        ) {
-            if (aendern) {
-                aktionen.aendere(begleitung, form.bemerkung.value) { form.bearbeiten.value = false }
-            } else {
-                aktionen.meldeAn(begleitung, form.bemerkung.value) {}
-            }
-        }
-        if (aendern) LeiserKnopf("Abbrechen") { form.bearbeiten.value = false }
-    }
-}
-
-/** Der Titel der Veranstaltung, gross unter der Leiste. */
-@Composable
-private fun Kopf(titel: String?, modifier: Modifier) {
-    Text(
-        titel ?: " ",
-        style = TcmSchrift.display(Schrift.gewichtFett, 28.sp, (-0.4).sp),
-        color = TcmTheme.farben.ink,
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = Abstand.rand)
-            .padding(top = 6.dp, bottom = 4.dp)
-            .semantics { heading() },
-    )
-}
-
-@Composable
-private fun ColumnScope.Inhalt(
-    d: VeranstaltungDetail,
-    jetzt: Instant,
-    stand: VeranstaltungStand,
-    aktionen: VeranstaltungAktionen,
-    form: Anmeldeform,
-) {
-    val f = TcmTheme.farben
-    val e = d.event
-    Text(
-        Veranstaltungen.eventLangeZeit(e.startsAt, e.endsAt),
-        style = TcmSchrift.text(Schrift.gewichtNormal, 14.sp),
-        color = f.muted,
-    )
-
-    Eckdaten(e)
-
-    val beschreibung = e.description
-    if (!beschreibung.isNullOrEmpty()) {
-        Text(
-            beschreibung,
-            style = TcmSchrift.text(Schrift.gewichtNormal, Schrift.normal).copy(lineHeight = 23.sp),
-            color = f.ink,
-            modifier = Modifier.fillMaxWidth().karte(padding = 16.dp),
+    if (frage && e != null) {
+        Rueckfrage(
+            titel = VereinLogik.abmeldenFrage(e, jetzt),
+            aktion = Veranstaltungen.eventAbmeldenKnopf(e, jetzt),
+            abbrechen = { frage = false },
+            bestaetigen = {
+                frage = false
+                aktionen.meldeAb()
+            },
         )
     }
+    val art = blatt
+    if (art != null && e != null) {
+        AnmeldeBlatt(e, art, aktionen.schicke, fertig = aktionen.fertig) { blatt = null }
+    }
+}
 
-    AnmeldungKarte(d, jetzt, stand, aktionen, form)
+// ---- Kalender und Teilen ---------------------------------------------------------
+
+/** Das Fenster "Neuer Termin" der Kalender-App, vorausgefuellt; gespeichert wird erst dort. */
+private fun zumKalender(context: Context, e: MitgliedEvent) {
+    val beginn = Zeit.datum(e.startsAt) ?: return
+    val ende = e.endsAt?.let(Zeit::datum) ?: beginn.plusSeconds(2 * 3600)
+    val intent = Intent(Intent.ACTION_INSERT)
+        .setData(CalendarContract.Events.CONTENT_URI)
+        .putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, beginn.toEpochMilli())
+        .putExtra(CalendarContract.EXTRA_EVENT_END_TIME, ende.toEpochMilli())
+        .putExtra(CalendarContract.Events.TITLE, e.title)
+        .putExtra(CalendarContract.Events.EVENT_LOCATION, e.location)
+        .putExtra(CalendarContract.Events.DESCRIPTION, e.description)
+    // Ohne Kalender-App passiert nichts.
+    try {
+        context.startActivity(intent)
+    } catch (_: ActivityNotFoundException) {
+    }
+}
+
+private fun teilen(context: Context, e: MitgliedEvent) {
+    val senden = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, VereinLogik.teilenText(e))
+    try {
+        context.startActivity(Intent.createChooser(senden, null))
+    } catch (_: ActivityNotFoundException) {
+    }
+}
+
+private fun inKarten(context: Context, ort: String) {
+    try {
+        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=" + Uri.encode(ort))))
+    } catch (_: ActivityNotFoundException) {
+    }
+}
+
+// ---- Fussleiste ----------------------------------------------------------------
+
+@Composable
+private fun Fuss(e: MitgliedEvent, jetzt: Instant, laeuft: Boolean, aendern: () -> Unit, abmelden: () -> Unit, anmelden: () -> Unit) {
+    val f = TcmTheme.farben
+    val dabei = VereinLogik.dabei(e)
+    val aenderbar = dabei && Veranstaltungen.eventAenderbar(e, jetzt)
+    val abmeldbar = dabei && Veranstaltungen.eventAbmeldbar(e, jetzt)
+    if (dabei && (aenderbar || abmeldbar)) {
+        Leiste {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (aenderbar) {
+                    KapselKnopf("Anmeldung ändern", f.blueInk, f.blueSoft, Modifier.weight(1f), aktion = aendern)
+                }
+                if (abmeldbar) {
+                    KapselKnopf("Abmelden", f.redInk, f.red.copy(alpha = 0.1f), Modifier.weight(1f), laeuft = laeuft, aktion = abmelden)
+                }
+            }
+        }
+    } else if (!dabei && Veranstaltungen.eventAnmeldbar(e, jetzt)) {
+        Leiste {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(VereinLogik.fussTitel(e), style = Entwurf.schrift(18.sp, FontWeight.Bold), color = f.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (e.registrationEnabled == true) {
+                        Text(
+                            "Anmeldeschluss ${Veranstaltungen.eventTagKurz(Veranstaltungen.eventSchluss(e))}",
+                            style = Entwurf.footnote,
+                            color = f.ink2,
+                        )
+                    }
+                }
+                KapselKnopf(
+                    if (Veranstaltungen.eventNurWarteliste(e, 0)) "Auf die Warteliste" else "Anmelden",
+                    f.onBrand,
+                    f.blue,
+                    Modifier,
+                    breit = 30.dp,
+                    fett = true,
+                    aktion = anmelden,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun Leiste(inhalt: @Composable () -> Unit) {
+    val f = TcmTheme.farben
+    Column(Modifier.fillMaxWidth().background(f.bg)) {
+        Box(Modifier.fillMaxWidth().height(1.dp).background(f.line))
+        Box(Modifier.navigationBarsPadding().padding(horizontal = 20.dp).padding(top = 12.dp, bottom = 8.dp)) { inhalt() }
+    }
+}
+
+@Composable
+private fun KapselKnopf(
+    text: String,
+    vorne: Color,
+    hinten: Color,
+    modifier: Modifier,
+    laeuft: Boolean = false,
+    breit: Dp = 12.dp,
+    fett: Boolean = false,
+    aktion: () -> Unit,
+) {
+    Box(
+        modifier
+            .heightIn(min = 52.dp)
+            .clip(CircleShape)
+            .background(hinten)
+            .clickable(enabled = !laeuft, role = Role.Button, onClick = aktion)
+            .padding(horizontal = breit),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (laeuft) {
+            CircularProgressIndicator(color = vorne, strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
+        } else {
+            Text(text, style = Entwurf.schrift(17.sp, if (fett) FontWeight.Bold else FontWeight.SemiBold), color = vorne, maxLines = 1)
+        }
+    }
+}
+
+// ---- Inhalt --------------------------------------------------------------------
+
+@Composable
+private fun Inhalt(d: VeranstaltungDetail, jetzt: Instant, meldung: Vereinsdaten.Ergebnis?) {
+    val f = TcmTheme.farben
+    val e = d.event
+    val dabei = VereinLogik.dabei(e)
+    val abgesagt = e.status == "cancelled"
+    Kopf(e, jetzt)
+    Spacer(Modifier.height(22.dp))
+
+    // Nach dem Anmelden klappt die gelbe Karte auf.
+    AnimatedVisibility(abgesagt || dabei || e.registrationEnabled != true, enter = expandVertically() + fadeIn(), exit = fadeOut()) {
+        when {
+            abgesagt -> StatusKarte(Icons.Filled.Close, "Diese Veranstaltung ist abgesagt.", art = StatusArt.ROT)
+            dabei -> MeinStand(d)
+            else -> StatusKarte(Icons.Filled.Check, "Ohne Anmeldung – komm einfach vorbei.", art = StatusArt.BLAU)
+        }
+    }
+
+    meldung?.let { m ->
+        Row(
+            Modifier.padding(top = 14.dp).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(
+                if (m.ok) Icons.Filled.CheckCircle else Icons.Filled.Warning,
+                contentDescription = null,
+                tint = if (m.ok) f.greenInk else f.redInk,
+                modifier = Modifier.size(18.dp),
+            )
+            Text(m.meldung, style = Entwurf.subheadline, color = if (m.ok) f.greenInk else f.redInk)
+        }
+    }
+
+    Eckdaten(e, Modifier.padding(top = 14.dp))
+
+    val text = e.description?.trim()
+    if (!text.isNullOrEmpty()) {
+        AbschnittKopf("Beschreibung", Modifier.padding(top = 26.dp, bottom = 8.dp))
+        Text(text, style = Entwurf.schrift(17.sp).copy(lineHeight = 26.sp), color = f.ink)
+    }
+
+    if (!abgesagt && !dabei && e.registrationEnabled == true && !Veranstaltungen.eventAnmeldbar(e, jetzt)) {
+        Spacer(Modifier.height(22.dp))
+        GrauFlaeche { Text(VereinLogik.nichtsZuTun(e, jetzt), style = Entwurf.body, color = f.ink2) }
+    } else if (!dabei) {
+        Veranstaltungen.eventGebuehrHinweis(e)?.let {
+            Text(it, style = Entwurf.footnote, color = f.ink2, modifier = Modifier.padding(top = 22.dp))
+        }
+    }
+}
+
+/** Wie im Entwurf: mittig die Datumskachel, darunter gross der Titel und klein die Art; abgesagt mit rotem Kicker. */
+@Composable
+private fun Kopf(e: MitgliedEvent, jetzt: Instant) {
+    val f = TcmTheme.farben
+    val abgesagt = e.status == "cancelled"
+    val k = Veranstaltungen.eventDatumKachel(e.startsAt)
+    val farbe = if (abgesagt) f.muted else f.blueInk
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        GedeckelteSchrift {
+            Column(
+                Modifier
+                    .padding(bottom = 12.dp)
+                    .size(width = 76.dp, height = 80.dp)
+                    .background(if (abgesagt) f.chip else f.blueSoft, RoundedCornerShape(18.dp))
+                    .clearAndSetSemantics {},
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Text(k.monat.uppercase(), style = Entwurf.schrift(14.sp, FontWeight.Bold), color = farbe)
+                Text(k.tag, style = Entwurf.schrift(36.sp, FontWeight.ExtraBold).copy(fontFeatureSettings = "tnum", lineHeight = 40.sp), color = farbe)
+            }
+        }
+        val kicker = when {
+            abgesagt -> "Abgesagt" to f.redInk
+            Veranstaltungen.eventVorbei(e, jetzt) -> "Vorbei" to f.ink2
+            else -> null
+        }
+        kicker?.let { (text, tinte) ->
+            Text(text.uppercase(), style = Entwurf.schrift(13.sp, FontWeight.Bold, 0.8.sp), color = tinte)
+        }
+        Text(
+            e.title ?: "",
+            style = Entwurf.schrift(32.sp, FontWeight.ExtraBold, (-0.6).sp).mitTrennung(),
+            color = f.ink,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.semantics { heading() },
+        )
+        Text(
+            Veranstaltungen.kindLabel[e.kind ?: ""] ?: "Veranstaltung",
+            style = Entwurf.schrift(16.sp),
+            color = f.ink2,
+            modifier = Modifier.padding(top = 2.dp),
+        )
+    }
+}
+
+/** Gelb "deins", rot abgesagt, hellblau ohne Anmeldung, blau umrandet die Warteliste. */
+enum class StatusArt { GOLD, ROT, BLAU, GRAU }
+
+@Composable
+private fun StatusKarte(symbol: ImageVector, titel: String, zeilen: List<String> = emptyList(), art: StatusArt) {
+    val f = TcmTheme.farben
+    val grund = when (art) {
+        StatusArt.GOLD -> f.goldSoft
+        StatusArt.ROT -> f.red.copy(alpha = 0.1f)
+        StatusArt.BLAU, StatusArt.GRAU -> f.blueSoft
+    }
+    val rand = when (art) {
+        StatusArt.GOLD -> f.goldLine
+        StatusArt.GRAU -> f.blue.copy(alpha = 0.3f)
+        else -> null
+    }
+    val kreis = when (art) {
+        StatusArt.GOLD -> f.gold
+        StatusArt.ROT -> f.red
+        StatusArt.BLAU -> Color.Transparent
+        StatusArt.GRAU -> f.blue
+    }
+    val tinte = when (art) {
+        StatusArt.GOLD -> f.onGold
+        StatusArt.BLAU -> f.blueInk
+        else -> f.onBrand
+    }
+    val text = when (art) {
+        StatusArt.GOLD -> f.goldInk
+        StatusArt.ROT -> f.redInk
+        else -> f.blueInk
+    }
+    val form = RoundedCornerShape(18.dp)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .background(grund, form)
+            .then(if (rand != null) Modifier.border(1.5.dp, rand, form) else Modifier)
+            .padding(16.dp)
+            .semantics(mergeDescendants = true) {},
+        verticalAlignment = if (zeilen.isEmpty()) Alignment.CenterVertically else Alignment.Top,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        val groesse = if (art == StatusArt.BLAU) 20.dp else 34.dp
+        Box(Modifier.size(groesse).background(kreis, CircleShape), contentAlignment = Alignment.Center) {
+            Icon(symbol, contentDescription = null, tint = tinte, modifier = Modifier.size(18.dp))
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(titel, style = Entwurf.schrift(17.sp, FontWeight.Bold), color = if (art == StatusArt.BLAU) f.blueInk else f.ink)
+            for (z in zeilen) Text(z, style = Entwurf.subheadline, color = text)
+        }
+    }
+}
+
+@Composable
+private fun MeinStand(d: VeranstaltungDetail) {
+    val e = d.event
+    val wartet = e.meinStatus == "waitlisted"
+    val zeilen = buildList {
+        // "Du + 1 Begleitperson · 36,00 € offen"
+        val personen = Veranstaltungen.eventPersonenText(e.meineBegleitpersonen ?: 0)
+        val cents = e.meineForderungCents
+        add(if (!wartet && cents != null) "$personen · ${Geld.formatCents(cents)} ${VereinLogik.forderungText(e.meineForderungStatus)}" else personen)
+        if (wartet) add(Veranstaltungen.eventWartelisteText(d.wartePlatz, e.warteliste ?: 0))
+        e.meineBemerkung?.trim()?.takeIf { it.isNotEmpty() }?.let { add("Bemerkung: $it") }
+    }
+    StatusKarte(
+        if (wartet) Symbol.sanduhr else Icons.Filled.Check,
+        if (wartet) "Du stehst auf der Warteliste" else "Du bist angemeldet",
+        zeilen,
+        if (wartet) StatusArt.GRAU else StatusArt.GOLD,
+    )
 }
 
 // ---- Eckdaten ------------------------------------------------------------------
 
-/** Die Eckdaten als Karte: je Zeile links der Kicker, rechts der Wert; Linien dazwischen. */
+/** Die Eckdaten wie im Entwurf: Symbol, Text und grau der Zusatz, dazwischen eine feine Linie. */
 @Composable
-private fun Eckdaten(e: MitgliedEvent) {
-    val f = TcmTheme.farben
-    val zeilen = buildList<@Composable () -> Unit> {
-        add { Eckdatum("Wann", Veranstaltungen.eventZeitText(e.startsAt, e.endsAt)) }
-        val ort = e.location
-        if (!ort.isNullOrEmpty()) add { Eckdatum("Ort", ort) }
+private fun Eckdaten(e: MitgliedEvent, modifier: Modifier) {
+    val context = LocalContext.current
+    val abgesagt = e.status == "cancelled"
+    val (tag, uhr) = VereinLogik.tagUndUhr(e)
+    Column(modifier.fillMaxWidth()) {
+        Eckzeile(Symbol.uhr, tag, uhr.takeIf { it.isNotEmpty() }, durch = abgesagt)
+        e.location?.trim()?.takeIf { it.isNotEmpty() }?.let { ort ->
+            Trennlinie(38.dp)
+            Eckzeile(Symbol.ort, ort, durch = abgesagt, verweis = if (abgesagt) null else "In Karten öffnen" to { inKarten(context, ort) })
+        }
         val fee = e.feeCents
         if (fee != null && fee != 0) {
-            add { Eckdatum("Preis", "${Geld.formatCents(fee)} pro Person", VereinLogik.preisHinweis(e)) }
+            Trennlinie(38.dp)
+            Eckzeile(Symbol.euro, "${Geld.formatCents(fee)} pro Person", VereinLogik.preisHinweis(e))
         }
         val h = e.workHours
         if (e.kind == "arbeitsdienst" && h != null) {
-            add {
-                Eckdatum(
-                    "Stunden",
-                    "${Veranstaltungen.stundenText(h)} Std. Arbeitsdienst",
-                    "Werden nach dem Termin für alle Anwesenden gutgeschrieben.",
-                )
-            }
+            Trennlinie(38.dp)
+            Eckzeile(
+                Symbol.werkzeug,
+                "${Veranstaltungen.stundenText(h)} Stunden Arbeitsdienst",
+                "Werden nach dem Termin für alle Anwesenden gutgeschrieben.",
+            )
         }
         if (e.registrationEnabled == true) {
-            add {
-                Eckdatum(
-                    "Anmeldeschluss",
-                    Veranstaltungen.eventTagKurz(Veranstaltungen.eventSchluss(e)),
-                    if ((e.feeCents ?: 0) != 0) "Wer sich danach abmeldet, zahlt trotzdem." else null,
-                )
+            Trennlinie(38.dp)
+            Eckzeile(
+                Symbol.sanduhr,
+                "Anmeldeschluss ${VereinLogik.tagLang(Veranstaltungen.eventSchluss(e))}",
+                if ((e.feeCents ?: 0) != 0) "Wer sich danach abmeldet, zahlt trotzdem." else null,
+            )
+            if (!abgesagt) {
+                Trennlinie(38.dp)
+                Eckzeile(Symbol.raster, VereinLogik.platzText(e))
             }
-            add {
-                Eckdatum("Belegung", Veranstaltungen.eventBelegungText(e)) {
-                    // Der Fortschrittsbalken in kraeftigem Blau, ueber die ganze Breite.
-                    Veranstaltungen.eventBelegungAnteil(e)?.let { anteil ->
-                        Box(Modifier.padding(top = 6.dp).fillMaxWidth().height(6.dp).clip(CircleShape).background(f.surf2)) {
-                            Box(Modifier.fillMaxWidth(anteil.toFloat()).height(6.dp).clip(CircleShape).background(f.blue))
-                        }
-                    }
-                }
-            }
-        }
-    }
-    Column(Modifier.fillMaxWidth().karte(padding = 0.dp)) {
-        zeilen.forEachIndexed { i, zeile ->
-            if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(f.line))
-            zeile()
         }
     }
 }
 
 @Composable
-private fun Eckdatum(label: String, wert: String, klein: String? = null, zusatz: @Composable () -> Unit = {}) {
+private fun Eckzeile(
+    symbol: ImageVector,
+    titel: String,
+    zusatz: String? = null,
+    durch: Boolean = false,
+    verweis: Pair<String, () -> Unit>? = null,
+) {
     val f = TcmTheme.farben
-    // Bei grosser Schrift steht das Label ueber dem Wert.
-    val gross = grosseSchrift(1.5f)
-    Column(
-        Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}.padding(horizontal = 18.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+    val strich = if (durch) TextDecoration.LineThrough else null
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 14.dp).semantics(mergeDescendants = true) {},
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        if (gross) {
-            Kicker(label)
-            Text(wert, style = TcmSchrift.display(Schrift.gewichtHalbfett, Schrift.normal), color = f.ink)
-        } else {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                Kicker(label)
+        Icon(symbol, contentDescription = null, tint = f.ink2, modifier = Modifier.padding(top = 2.dp).size(22.dp))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(titel, style = Entwurf.schrift(18.sp).copy(textDecoration = strich), color = f.ink)
+            zusatz?.let { Text(it, style = Entwurf.subheadline, color = f.ink2) }
+            verweis?.let { (text, aktion) ->
                 Text(
-                    wert,
-                    style = TcmSchrift.display(Schrift.gewichtHalbfett, Schrift.normal),
-                    color = f.ink,
-                    textAlign = TextAlign.End,
-                    modifier = Modifier.weight(1f),
+                    text,
+                    style = Entwurf.schrift(15.sp, FontWeight.SemiBold),
+                    color = f.blueInk,
+                    modifier = Modifier.clickable(role = Role.Button, onClick = aktion),
                 )
             }
         }
-        klein?.let {
-            Text(
-                it,
-                style = TcmSchrift.text(Schrift.gewichtNormal, 13.sp).copy(lineHeight = 17.sp),
-                color = f.muted,
-                textAlign = if (gross) TextAlign.Start else TextAlign.End,
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
-        zusatz()
     }
 }
 
-// ---- Die eigene Anmeldung ------------------------------------------------------
+// ---- Die Anmeldekarte ------------------------------------------------------------
 
 private const val MAX_BEGLEITUNG = 20
 private const val MAX_BEMERKUNG = 500
 
+/**
+ * Anmelden oder die Anmeldung aendern als Blatt: Kicker, gross der Titel,
+ * rund ✕; "Wer kommt", die Bemerkung, unten der grosse Knopf. Schlaegt es
+ * fehl, bleibt das Blatt offen und zeigt den Grund; klappt es, wird der Knopf
+ * gelb (grau auf der Warteliste), dann schliesst das Blatt.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun AnmeldungKarte(
-    d: VeranstaltungDetail,
-    jetzt: Instant,
-    stand: VeranstaltungStand,
-    aktionen: VeranstaltungAktionen,
-    form: Anmeldeform,
-) {
-    val e = d.event
-    val dabei = VereinLogik.dabei(e)
-    var begleitung by form.begleitung
-    var bemerkung by form.bemerkung
-    var bearbeiten by form.bearbeiten
-    var frage by form.frage
-
-    val formular: @Composable (Boolean) -> Unit = { _ ->
-        Formular(
-            e = e,
-            begleitung = begleitung,
-            begleitungAendern = { begleitung = it },
-            bemerkung = bemerkung,
-            bemerkungAendern = { bemerkung = it.take(MAX_BEMERKUNG) },
-        )
-    }
-    val hinweis: @Composable () -> Unit = { stand.meldung?.let { Hinweis(it.meldung, it.ok) } }
-
-    when {
-        dabei -> DabeiKarte(
-            d = d,
-            jetzt = jetzt,
-            bearbeiten = bearbeiten,
-            frage = frage,
-            laeuft = stand.laeuft,
-            hinweis = hinweis,
-            formular = { formular(true) },
-            aendern = {
-                aktionen.meldungWeg()
-                bearbeiten = true
-            },
-            fragen = { frage = it },
-            abmelden = { aktionen.meldeAb { frage = false } },
-        )
-        Veranstaltungen.eventAnmeldbar(e, jetzt) -> Column(
-            Modifier.fillMaxWidth().karte(padding = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(Abstand.m),
-        ) {
-            Abschnitt("Anmelden")
-            hinweis()
-            formular(false)
-            Veranstaltungen.eventGebuehrHinweis(e)?.let {
-                Text(
-                    it,
-                    style = TcmSchrift.text(Schrift.gewichtNormal, 13.sp).copy(lineHeight = 18.sp),
-                    color = TcmTheme.farben.muted,
-                    modifier = Modifier.padding(top = 4.dp),
-                )
-            }
-        }
-        else -> Column(Modifier.fillMaxWidth().karte(padding = 16.dp), verticalArrangement = Arrangement.spacedBy(Abstand.m)) {
-            hinweis()
-            Leise(VereinLogik.nichtsZuTun(e, jetzt))
-        }
-    }
-}
-
-@Composable
-private fun DabeiKarte(
-    d: VeranstaltungDetail,
-    jetzt: Instant,
-    bearbeiten: Boolean,
-    frage: Boolean,
-    laeuft: Boolean,
-    hinweis: @Composable () -> Unit,
-    formular: @Composable () -> Unit,
-    aendern: () -> Unit,
-    fragen: (Boolean) -> Unit,
-    abmelden: () -> Unit,
-) {
-    val f = TcmTheme.farben
-    val e = d.event
-    val wartet = e.meinStatus == "waitlisted"
-    val form = RoundedCornerShape(Radius.karte)
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .clip(form)
-            .background(f.blueSoft)
-            .border(1.dp, f.blue.copy(alpha = 0.22f), form)
-            .padding(18.dp),
-        verticalArrangement = Arrangement.spacedBy(Abstand.s),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            // Gelb heisst "deins": der Haken an der eigenen Anmeldung.
-            if (!wartet) {
-                Box(Modifier.size(32.dp).background(f.gold, CircleShape), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Filled.Check, contentDescription = null, tint = f.onGold, modifier = Modifier.size(18.dp))
-                }
-            }
-            Abschnitt(if (wartet) "Du stehst auf der Warteliste" else "Du bist angemeldet")
-        }
-        hinweis()
-        if (bearbeiten) {
-            formular()
-            return@Column
-        }
-        Text(
-            Veranstaltungen.eventPersonenText(e.meineBegleitpersonen ?: 0),
-            style = TcmSchrift.display(Schrift.gewichtHalbfett, Schrift.normal),
-            color = f.ink,
-        )
-        val cents = e.meineForderungCents
-        if (wartet) {
-            Leise(Veranstaltungen.eventWartelisteText(d.wartePlatz, e.warteliste ?: 0))
-        } else if (cents != null) {
-            Text(
-                buildAnnotatedString {
-                    withStyle(SpanStyle(fontFamily = TcmSchrift.display, fontWeight = Schrift.gewichtFett, fontSize = 20.sp)) {
-                        append(Geld.formatCents(cents))
-                    }
-                    append(" ${VereinLogik.forderungText(e.meineForderungStatus)}")
-                },
-                style = TcmSchrift.text(Schrift.gewichtNormal, Schrift.normal),
-                color = f.ink,
-            )
-        }
-        val b = e.meineBemerkung
-        if (!b.isNullOrEmpty()) Leise("Bemerkung: $b")
-        Column(Modifier.padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (Veranstaltungen.eventAenderbar(e, jetzt)) Zweitknopf("Anmeldung ändern", aktion = aendern)
-            if (Veranstaltungen.eventAbmeldbar(e, jetzt)) {
-                // Rot als Text, nicht als Flaeche: erst die Rueckfrage bestaetigt.
-                LeiserKnopf(
-                    Veranstaltungen.eventAbmeldenKnopf(e, jetzt),
-                    Modifier.heightIn(min = 48.dp),
-                    rot = true,
-                    gesperrt = laeuft,
-                ) { fragen(true) }
-            }
-            if (frage) {
-                Rueckfrage(
-                    titel = VereinLogik.abmeldenFrage(e, jetzt),
-                    aktion = "Abmelden",
-                    abbrechen = { fragen(false) },
-                    bestaetigen = {
-                        fragen(false)
-                        abmelden()
-                    },
-                )
-            }
-        }
-    }
-}
-
-// ---- Formular ------------------------------------------------------------------
-
-/** Begleitpersonen und Bemerkung; abgeschickt wird im Fuss der Seite. */
-@Composable
-private fun Formular(
+private fun AnmeldeBlatt(
     e: MitgliedEvent,
-    begleitung: Int,
-    begleitungAendern: (Int) -> Unit,
-    bemerkung: String,
-    bemerkungAendern: (String) -> Unit,
+    art: AnmeldeArt,
+    schicke: (Boolean, Int, String, (Vereinsdaten.Ergebnis) -> Unit) -> Unit,
+    fertig: (Vereinsdaten.Ergebnis) -> Unit,
+    schliessen: () -> Unit,
 ) {
     val f = TcmTheme.farben
-    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        if (e.companionsAllowed == true) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text("Begleitpersonen", style = TcmSchrift.display(Schrift.gewichtHalbfett, Schrift.normal), color = f.ink)
-                    Leise(VereinLogik.begleitHinweis(e))
+    var sperre by remember { mutableStateOf(false) }
+    val sperrt by rememberUpdatedState(sperre)
+    val zustand = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = { it != SheetValue.Hidden || !sperrt })
+    ModalBottomSheet(
+        onDismissRequest = schliessen,
+        sheetState = zustand,
+        containerColor = f.bg,
+        contentColor = f.ink,
+        shape = RoundedCornerShape(topStart = Radius.blatt, topEnd = Radius.blatt),
+    ) {
+        AnmeldeBlattInhalt(e, art, schicke, fertig, schliessen, gesperrt = { sperre = it })
+    }
+}
+
+/** Der Inhalt des Blatts, ohne das Blatt selbst - so zeichnen ihn auch die Bildschirmfotos. */
+@Composable
+fun AnmeldeBlattInhalt(
+    e: MitgliedEvent,
+    art: AnmeldeArt,
+    schicke: (Boolean, Int, String, (Vereinsdaten.Ergebnis) -> Unit) -> Unit,
+    fertig: (Vereinsdaten.Ergebnis) -> Unit,
+    schliessen: () -> Unit,
+    gesperrt: (Boolean) -> Unit = {},
+) {
+    val f = TcmTheme.farben
+    val arbeitsdienst = e.kind == "arbeitsdienst"
+    val aendern = art == AnmeldeArt.AENDERN
+    var begleitung by rememberSaveable { mutableIntStateOf(if (aendern) e.meineBegleitpersonen ?: 0 else 0) }
+    var bemerkung by rememberSaveable { mutableStateOf(if (aendern) e.meineBemerkung ?: "" else "") }
+    var fehler by remember { mutableStateOf<String?>(null) }
+    var laeuft by remember { mutableStateOf(false) }
+    var erledigt by remember { mutableStateOf<Erledigt?>(null) }
+    var ergebnis by remember { mutableStateOf<Vereinsdaten.Ergebnis?>(null) }
+    var verwerfen by remember { mutableStateOf(false) }
+    val geaendert = if (aendern) {
+        begleitung != (e.meineBegleitpersonen ?: 0) || bemerkung != (e.meineBemerkung ?: "")
+    } else {
+        begleitung != 0 || bemerkung.isNotEmpty()
+    }
+    // Mit Aenderungen schliesst Wischen das Blatt nicht; erst die Rueckfrage.
+    LaunchedEffect(geaendert, laeuft, erledigt) { gesperrt(geaendert || laeuft || erledigt != null) }
+    LaunchedEffect(erledigt) {
+        val r = ergebnis
+        if (erledigt != null && r != null) {
+            delay(800)
+            fertig(r)
+            schliessen()
+        }
+    }
+
+    Column(Modifier.fillMaxWidth().imePadding()) {
+        Column(
+            Modifier
+                .weight(1f, fill = false)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .padding(top = 12.dp, bottom = 20.dp),
+        ) {
+            Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        (if (aendern) "Anmeldung ändern" else if (arbeitsdienst) "Für den Arbeitsdienst anmelden" else "Anmelden").uppercase(),
+                        style = Entwurf.schrift(13.sp, FontWeight.Bold, 0.6.sp),
+                        color = f.blueInk,
+                    )
+                    Text(
+                        e.title ?: "",
+                        style = Entwurf.schrift(30.sp, FontWeight.ExtraBold, (-0.6).sp).mitTrennung(),
+                        color = f.ink,
+                        modifier = Modifier.semantics { heading() },
+                    )
+                    Text(Veranstaltungen.eventZeitText(e.startsAt, e.endsAt), style = Entwurf.schrift(16.sp), color = f.ink2)
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Zaehlknopf(plus = false, beschriftung = "Eine Begleitperson weniger", aus = begleitung <= 0) {
-                        begleitungAendern(maxOf(0, begleitung - 1))
+                RunderKnopf(Icons.Filled.Close, "Schließen", groesse = 36.dp, farbe = f.ink2) {
+                    if (geaendert && erledigt == null) verwerfen = true else schliessen()
+                }
+            }
+            Spacer(Modifier.height(24.dp))
+
+            fehler?.let {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .background(f.red.copy(alpha = 0.1f), RoundedCornerShape(16.dp))
+                        .padding(14.dp)
+                        .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Assertive },
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(Icons.Filled.Warning, contentDescription = null, tint = f.redInk, modifier = Modifier.size(18.dp))
+                    Text(it, style = Entwurf.subheadline, color = f.redInk)
+                }
+                Spacer(Modifier.height(16.dp))
+            }
+
+            AbschnittKopf("Wer kommt", Modifier.padding(bottom = 6.dp))
+            // Gelb heisst "deins": der eigene Kreis mit "Du".
+            Row(
+                Modifier.fillMaxWidth().padding(vertical = 14.dp).semantics(mergeDescendants = true) {},
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                NamensKreis(art = KreisArt.DU, groesse = 44.dp)
+                Text("Du", style = Entwurf.schrift(18.sp, FontWeight.SemiBold), color = f.ink, modifier = Modifier.weight(1f))
+                Text("meldest dich an", style = Entwurf.subheadline, color = f.ink2)
+            }
+            if (e.companionsAllowed == true) {
+                Trennlinie(0.dp)
+                Row(
+                    Modifier.fillMaxWidth().padding(vertical = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    Box(Modifier.size(44.dp).background(f.blueSoft, CircleShape), contentAlignment = Alignment.Center) {
+                        Icon(Symbol.personen2, contentDescription = null, tint = f.blueInk, modifier = Modifier.size(22.dp))
                     }
-                    Zaehlerstand(begleitung, "$begleitung ${if (begleitung == 1) "Begleitperson" else "Begleitpersonen"}")
-                    Zaehlknopf(
-                        plus = true,
-                        beschriftung = "Eine Begleitperson mehr",
-                        betont = true,
-                        aus = begleitung >= MAX_BEGLEITUNG,
-                    ) { begleitungAendern(minOf(MAX_BEGLEITUNG, begleitung + 1)) }
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("Begleitpersonen", style = Entwurf.schrift(18.sp, FontWeight.SemiBold), color = f.ink)
+                        Text(VereinLogik.begleitHinweis(e), style = Entwurf.subheadline, color = f.ink2)
+                    }
+                    MengenKapsel(
+                        menge = begleitung,
+                        weniger = "Eine Begleitperson weniger",
+                        mehr = "Eine Begleitperson mehr",
+                        zahlBeschreibung = "$begleitung ${if (begleitung == 1) "Begleitperson" else "Begleitpersonen"}",
+                        minusAus = begleitung <= 0,
+                        plusAus = begleitung >= MAX_BEGLEITUNG,
+                        zahlFarbe = f.blueInk,
+                    ) { begleitung = (begleitung + it).coerceIn(0, MAX_BEGLEITUNG) }
+                }
+            }
+            if (!aendern && Veranstaltungen.eventNurWarteliste(e, begleitung)) {
+                Text(VereinLogik.wartelisteVorab(begleitung), style = Entwurf.subheadline, color = f.ink2, modifier = Modifier.padding(top = 4.dp))
+            }
+
+            AbschnittKopf("Bemerkung (freiwillig)", Modifier.padding(top = 22.dp, bottom = 10.dp))
+            BasicTextField(
+                value = bemerkung,
+                onValueChange = { bemerkung = it.take(MAX_BEMERKUNG) },
+                textStyle = Entwurf.body.copy(color = f.ink),
+                cursorBrush = SolidColor(f.blue),
+                maxLines = 4,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .background(f.chip, RoundedCornerShape(14.dp))
+                    .semantics { contentDescription = "Bemerkung" },
+                decorationBox = { feld ->
+                    Box(Modifier.padding(horizontal = 14.dp, vertical = 13.dp)) {
+                        if (bemerkung.isEmpty()) {
+                            Text(if (arbeitsdienst) "z. B. komme erst um 10 Uhr" else "z. B. vegetarisch", style = Entwurf.body, color = f.muted)
+                        }
+                        feld()
+                    }
+                },
+            )
+
+            val fee = e.feeCents
+            val h = e.workHours
+            if (fee != null && fee != 0) {
+                Column(
+                    Modifier
+                        .padding(top = 22.dp)
+                        .fillMaxWidth()
+                        .background(f.chip, RoundedCornerShape(16.dp))
+                        .padding(16.dp)
+                        .semantics(mergeDescendants = true) {},
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "${begleitung + 1} ${if (begleitung == 0) "Person" else "Personen"} × ${Geld.formatCents(fee)}",
+                            style = Entwurf.schrift(16.sp),
+                            color = f.ink,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(
+                            Geld.formatCents(Veranstaltungen.eventGebuehrCents(fee, begleitung)),
+                            style = Entwurf.schrift(17.sp, FontWeight.Bold).copy(fontFeatureSettings = "tnum"),
+                            color = f.ink,
+                        )
+                    }
+                    Veranstaltungen.eventGebuehrHinweis(e)?.let { Text(it, style = Entwurf.footnote, color = f.ink2) }
+                }
+            } else if (arbeitsdienst && h != null && h > 0) {
+                Row(
+                    Modifier
+                        .padding(top = 22.dp)
+                        .fillMaxWidth()
+                        .background(f.blueSoft, RoundedCornerShape(16.dp))
+                        .padding(16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Icon(Symbol.werkzeug, contentDescription = null, tint = f.blueInk, modifier = Modifier.size(20.dp))
+                    Text(
+                        buildAnnotatedString {
+                            withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append("+${Veranstaltungen.stundenText(h)} Stunden") }
+                            append(" für dich, sobald der Termin vorbei ist und du dabei warst.")
+                        },
+                        style = Entwurf.subheadline,
+                        color = f.blueInk,
+                    )
                 }
             }
         }
-        Column {
-            GruppenKopf("Bemerkung")
-            Gruppe(flaeche = f.gruppenGrund) {
-                TextZeile("z. B. vegetarisch", bemerkung, bemerkungAendern, erste = true, bedienName = "Bemerkung")
+        Column(Modifier.fillMaxWidth()) {
+            Box(Modifier.fillMaxWidth().height(1.dp).background(f.line))
+            GrossKnopf(
+                if (aendern) "Änderung speichern" else Veranstaltungen.eventAnmeldenKnopf(e, begleitung),
+                Modifier.navigationBarsPadding().padding(horizontal = 20.dp).padding(top = 12.dp, bottom = 8.dp),
+                laeuft = laeuft,
+                gesperrt = aendern && !geaendert,
+                erledigt = erledigt,
+            ) {
+                if (laeuft || erledigt != null) return@GrossKnopf
+                laeuft = true
+                fehler = null
+                schicke(!aendern, begleitung, bemerkung) { r ->
+                    laeuft = false
+                    if (r.ok) {
+                        // Ob angemeldet oder Warteliste, sagt die Antwort der Datenbank.
+                        ergebnis = r
+                        erledigt = when {
+                            aendern -> Erledigt("Gespeichert")
+                            r.warteliste -> Erledigt("Auf der Warteliste", ErledigtStil.GRAU)
+                            else -> Erledigt("Angemeldet", ErledigtStil.GELB)
+                        }
+                    } else {
+                        fehler = r.meldung
+                    }
+                }
             }
         }
+    }
+
+    if (verwerfen) {
+        Rueckfrage(
+            titel = "Änderungen verwerfen?",
+            aktion = "Verwerfen",
+            abbrechenText = "Weiter bearbeiten",
+            abbrechen = { verwerfen = false },
+            bestaetigen = {
+                verwerfen = false
+                schliessen()
+            },
+        )
     }
 }

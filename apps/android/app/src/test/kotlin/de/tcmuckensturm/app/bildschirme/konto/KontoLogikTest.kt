@@ -272,4 +272,19 @@ class KontoLogikTest {
         assertEquals("Stunden 2026", KontoLogik.dienstZeile(Arbeitsdienst(year = 2026)))
         assertEquals("Stunden", KontoLogik.dienstZeile(Arbeitsdienst()))
     }
+
+    @Test
+    fun kopfUndEinzug() {
+        assertEquals("NB", KontoLogik.initialen("noah", "Brandt"))
+        assertEquals("", KontoLogik.initialen("", ""))
+        val offen = listOf(
+            Forderung("a", status = "open", dueDate = "2026-11-01"),
+            Forderung("b", status = "notified", dueDate = "2026-12-18"),
+            Forderung("c", status = "notified", dueDate = "2026-12-20"),
+        )
+        assertEquals("18.12.", KontoLogik.naechsterEinzug(offen))
+        assertEquals(null, KontoLogik.naechsterEinzug(offen.take(1)))
+        assertEquals("•••• •••• •••• 0284", KontoLogik.ibanMaskiert(MeinMandat(ibanLast4 = "0284")))
+        assertEquals("–", KontoLogik.ibanMaskiert(MeinMandat()))
+    }
 }

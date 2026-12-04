@@ -9,6 +9,8 @@
 
 package de.tcmuckensturm.app.bildschirme.plaetze
 
+import de.tcmuckensturm.app.bildschirme.nachrichten.neuigkeiten
+import de.tcmuckensturm.app.bildschirme.nachrichten.PlaetzeNeuigkeiten
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.composable
@@ -23,8 +25,9 @@ data object PlaetzeGraph
 @Serializable
 data object PlaetzeStart
 
-fun NavGraphBuilder.plaetzeGraph(@Suppress("UNUSED_PARAMETER") nav: NavHostController) {
+fun NavGraphBuilder.plaetzeGraph(nav: NavHostController) {
     navigation<PlaetzeGraph>(startDestination = PlaetzeStart) {
         composable<PlaetzeStart> { PlaetzeBildschirm() }
+        neuigkeiten<PlaetzeNeuigkeiten>(nav)
     }
 }

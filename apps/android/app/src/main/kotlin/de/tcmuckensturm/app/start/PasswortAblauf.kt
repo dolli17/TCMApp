@@ -31,6 +31,9 @@ object PasswortTexte {
     /** Die Mail landet bei manchen Anbietern im Spam (U31). */
     const val SPAM = "Schau auch im Spam-Ordner nach."
 
+    /** Seite nach "Link anfordern" (Entwurf "Schau in dein Postfach"). */
+    const val POSTFACH_TITEL = "Schau in dein Postfach"
+
     const val SETZEN_TITEL = "Passwort festlegen"
     const val SETZEN_UNTERZEILE = "Mindestens acht Zeichen."
     const val ABGELAUFEN = "Dieser Link ist abgelaufen oder wurde schon benutzt."
@@ -39,6 +42,9 @@ object PasswortTexte {
     const val KEIN_NETZ = "Keine Verbindung zum Server. Prüfe dein Internet und öffne den Link noch einmal."
     const val ZU_KURZ = "Das Passwort braucht mindestens acht Zeichen."
     const val UNGLEICH = "Die beiden Eingaben stimmen nicht überein."
+
+    /** Titel der Fehlerseite: "Link abgelaufen", sonst allgemein. */
+    fun fehlerTitel(text: String): String = if (text == ABGELAUFEN) "Link abgelaufen" else "Link funktioniert nicht"
 
     const val RUECKFRAGE_TITEL = "Anderes Konto"
 

@@ -2,6 +2,7 @@ package de.tcmuckensturm.app.bildschirme.nachrichten
 
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -68,7 +69,8 @@ class NachrichtenBildschirmTest {
         compose.bis("abgehakt") { test.server.rpcs("mark_notifications_read").size == 1 }
 
         compose.onNodeWithText("Alle als gelesen").performClick()
-        compose.bis("nichts mehr neu") { neu() == 0 && !compose.zeigt("Alle als gelesen") }
+        compose.bis("nichts mehr neu") { neu() == 0 }
+        compose.onNodeWithText("Alle als gelesen").assertIsNotEnabled()
         assertEquals(1, test.server.rpcs("mark_notifications_read").size)
 
         compose.onNode(hasContentDescription("Sommerfest", substring = true)).performClick()
@@ -83,7 +85,8 @@ class NachrichtenBildschirmTest {
         test.server.rpc("my_notifications", "[$gelesen]")
         zeige()
         compose.bisText("FRÜHER")
-        compose.onNodeWithText("Alle als gelesen").assertDoesNotExist()
+        // Wie in iOS steht der Knopf grau im Kopf und laesst sich nicht tippen.
+        compose.onNodeWithText("Alle als gelesen").assertIsNotEnabled()
         assertEquals(0, neu())
         assertEquals(emptyList<Any>(), test.server.rpcs("mark_notifications_read"))
     }
@@ -115,7 +118,7 @@ class NachrichtenBildschirmTest {
         compose.bisText(DbFehler.VERBINDUNGSFEHLER_TEXT)
         test.server.ohneNetz = false
         test.server.rpc("my_notifications", "[$gelesen]")
-        compose.onNodeWithText("Erneut versuchen").performClick()
+        compose.onNodeWithText("Noch einmal").performClick()
         compose.bisText("FRÜHER")
         compose.onNodeWithText(DbFehler.VERBINDUNGSFEHLER_TEXT).assertDoesNotExist()
         assertEquals(2, test.server.rpcs("my_notifications").size)

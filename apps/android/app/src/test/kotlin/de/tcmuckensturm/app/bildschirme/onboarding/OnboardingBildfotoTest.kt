@@ -80,15 +80,16 @@ class OnboardingBildfotoTest {
         freigeschaltet: Boolean = false,
         hinweis: Ergebnis? = null,
         laden: OnboardingLaden = OnboardingLaden.Da(zustand),
+        feiern: Boolean = false,
     ) = OnboardingAnsicht(
-        stand = OnboardingStand(laden, schritt, freigeschaltet, hinweis),
+        stand = OnboardingStand(laden, schritt, freigeschaltet, hinweis, feiern),
         aktionen = OnboardingBeispiel.aktionen,
         weiter = { Ergebnis.erfolg("") },
         zurueck = {},
         erneut = {},
         webLink = { "https://dev.tennisclub-muckensturm.de$it" },
         abmelden = {},
-        pushSchalter = { PushSchalterAnsicht(an = false, beschreibung = it) },
+        pushSchalter = { PushSchalterAnsicht(an = false, symbol = true, beschreibung = it) },
     )
 
     @Test
@@ -141,10 +142,13 @@ class OnboardingBildfotoTest {
 
     @Test
     fun einwilligungenFreigeschaltet() = foto("onboarding-einwilligungen-hell", dunkel = false) {
-        Assistent(
-            OnboardingBeispiel.erwachsen, OnboardingSchrittKey.EINWILLIGUNGEN,
-            freigeschaltet = true, hinweis = Ergebnis.erfolg(OnboardingLogik.FREIGESCHALTET),
-        )
+        Assistent(OnboardingBeispiel.erwachsen, OnboardingSchrittKey.EINWILLIGUNGEN, freigeschaltet = true)
+    }
+
+    /** Nach dem Mandat: die Seite "freigeschaltet" mit den freiwilligen Schritten. */
+    @Test
+    fun freigeschaltet() = foto("onboarding-freigeschaltet-hell", dunkel = false) {
+        Assistent(OnboardingBeispiel.erwachsen, OnboardingSchrittKey.EINWILLIGUNGEN, freigeschaltet = true, feiern = true)
     }
 
     @Test

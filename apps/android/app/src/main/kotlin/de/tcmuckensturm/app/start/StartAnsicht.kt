@@ -8,6 +8,10 @@
 
 package de.tcmuckensturm.app.start
 
+import de.tcmuckensturm.app.bildschirme.anmeldung.Rechtliches
+import de.tcmuckensturm.app.bildschirme.anmeldung.LocalRechtliches
+import de.tcmuckensturm.app.bildschirme.LadeLogo
+import androidx.compose.runtime.getValue
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -21,7 +25,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.CompositionLocalProvider
@@ -53,7 +56,13 @@ fun StartAnsicht(sitzung: Sitzung) {
     val ziel by sitzung.ziel.collectAsStateWithLifecycle()
     val passwort by sitzung.passwort.collectAsState()
 
-    CompositionLocalProvider(LocalSitzung provides sitzung) {
+    val rechtliches = remember(sitzung) {
+        val datenschutz = sitzung.umgebung.webLink("/datenschutz")
+        val impressum = sitzung.umgebung.webLink("/impressum")
+        if (datenschutz != null && impressum != null) Rechtliches(datenschutz, impressum) else null
+    }
+
+    CompositionLocalProvider(LocalSitzung provides sitzung, LocalRechtliches provides rechtliches) {
         TcmTheme(dunkel = erscheinungsbild.dunkel(isSystemInDarkTheme())) {
             val offen = passwort
             if (offen != null) {
@@ -63,10 +72,11 @@ fun StartAnsicht(sitzung: Sitzung) {
                     when (aktuell) {
                         // Derselbe Grund wie beim Start (Theme.TCM), damit nichts aufblitzt.
                         StartZiel.Laden -> Box(
-                            Modifier.fillMaxSize().background(TcmTheme.farben.gruppenGrund),
+                            Modifier.fillMaxSize().background(TcmTheme.farben.bg),
                             contentAlignment = Alignment.Center,
                         ) {
-                            CircularProgressIndicator(color = TcmTheme.farben.blue)
+                            // Wie in iOS: der Ball aus dem Logo hüpft.
+                            LadeLogo()
                         }
                         StartZiel.Anmelden -> AnmeldenBildschirm()
                         is StartZiel.KeinZugang -> KeinZugangBildschirm(aktuell.grund)
@@ -90,7 +100,7 @@ fun KonfigurationFehlt(fehler: Throwable?) {
     Column(
         Modifier
             .fillMaxSize()
-            .background(TcmTheme.farben.gruppenGrund)
+            .background(TcmTheme.farben.bg)
             .safeDrawingPadding()
             .padding(Abstand.rand),
         verticalArrangement = Arrangement.spacedBy(Abstand.m, Alignment.CenterVertically),

@@ -14,6 +14,15 @@
 
 package de.tcmuckensturm.app.navigation
 
+import de.tcmuckensturm.app.bildschirme.verwaltung.VerwaltungGraph
+import de.tcmuckensturm.app.bildschirme.konto.KontoGraph
+import de.tcmuckensturm.app.bildschirme.plaetze.PlaetzeGraph
+import de.tcmuckensturm.app.bildschirme.home.Nachrichten
+import de.tcmuckensturm.app.bildschirme.nachrichten.VerwaltungNeuigkeiten
+import de.tcmuckensturm.app.bildschirme.nachrichten.KontoNeuigkeiten
+import de.tcmuckensturm.app.bildschirme.nachrichten.VereinNeuigkeiten
+import de.tcmuckensturm.app.bildschirme.nachrichten.PlaetzeNeuigkeiten
+import de.tcmuckensturm.app.bildschirme.nachrichten.LocalZuNeuigkeiten
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -116,7 +125,7 @@ fun HauptTabsInhalt(
     }
 
     Scaffold(
-        containerColor = f.gruppenGrund,
+        containerColor = f.bg,
         contentWindowInsets = WindowInsets(0),
         bottomBar = {
             // Tab-Leiste im iOS-Stil (docs/design/ios-stil.md): volle Breite, feine Linie oben,
@@ -169,8 +178,21 @@ fun HauptTabsInhalt(
             plaetze.oeffne(z)
             zuTab(HauptTab.PLAETZE)
         }
+        // Die Glocke oeffnet die Neuigkeiten im Stapel des Tabs, in dem sie steht.
+        val zuNeuigkeiten: () -> Unit = {
+            val hier = nav.currentBackStackEntry?.destination?.hierarchy.orEmpty().toList()
+            val route: Any = when {
+                hier.any { it.hasRoute(PlaetzeGraph::class) } -> PlaetzeNeuigkeiten
+                hier.any { it.hasRoute(VereinGraph::class) } -> VereinNeuigkeiten
+                hier.any { it.hasRoute(KontoGraph::class) } -> KontoNeuigkeiten
+                hier.any { it.hasRoute(VerwaltungGraph::class) } -> VerwaltungNeuigkeiten
+                else -> Nachrichten
+            }
+            nav.navigate(route) { launchSingleTop = true }
+        }
         CompositionLocalProvider(
             LocalZuTab provides zuTab,
+            LocalZuNeuigkeiten provides zuNeuigkeiten,
             LocalZuMannschaft provides zuMannschaft,
             LocalPlaetzeZustand provides plaetze,
             LocalZuPlaetze provides zuPlaetze,
@@ -197,7 +219,7 @@ fun HauptTabsInhalt(
                         Modifier
                             .fillMaxWidth()
                             .windowInsetsTopHeight(WindowInsets.statusBars)
-                            .background(f.gruppenGrund),
+                            .background(f.bg),
                     )
                 }
                 // Innerhalb von VereinTab: eine Veranstaltung oeffnet ueber LocalZuVerein ihr Detail.

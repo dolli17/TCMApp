@@ -23,6 +23,21 @@ import java.time.Instant
 enum class SpieleAbschnitt { MEINE, OFFEN }
 
 object SpieleLogik {
+    /** "Erika", "Erika und Jonas", "Erika, Jonas und Max" */
+    fun aufzaehlung(namen: List<String>): String =
+        if (namen.size <= 1) namen.firstOrNull() ?: "" else "${namen.dropLast(1).joinToString(", ")} und ${namen.last()}"
+
+    /** Wer schon dabei ist, der Bucher zuerst, ohne Doppelte und Leere. */
+    fun leute(o: OffenesSpiel): List<String> =
+        (listOf(o.ownerName ?: "") + o.players.orEmpty().filterNotNull()).filter { it.isNotEmpty() }.distinct()
+
+    /** Die Mitspieler eines eigenen Termins fuer die Kreise: ohne einen selbst als Bucher, ohne Doppelte. */
+    fun mitspieler(b: MeineBuchung): List<String> =
+        b.players.orEmpty().mapNotNull { Platzplan.nichtLeer(it) }.filter { it != b.ownerName || b.binBucher != true }.distinct()
+
+    /** "2 von 4 dabei" */
+    fun besetzungKurz(dabei: Int, frei: Int): String = "$dabei von ${dabei + maxOf(frei, 0)} dabei"
+
     /** Kommt man ueber "Mitspielen" oder "Alle anzeigen", stehen die offenen Spiele oben (U75). */
     fun abschnitte(offeneZuerst: Boolean): List<SpieleAbschnitt> =
         if (offeneZuerst) listOf(SpieleAbschnitt.OFFEN, SpieleAbschnitt.MEINE) else listOf(SpieleAbschnitt.MEINE, SpieleAbschnitt.OFFEN)

@@ -11,6 +11,32 @@
 
 package de.tcmuckensturm.app.bildschirme.plaetze
 
+import de.tcmuckensturm.app.bildschirme.randlos
+import de.tcmuckensturm.app.bildschirme.ZeilenPfeil
+import de.tcmuckensturm.app.bildschirme.Symbol
+import de.tcmuckensturm.app.bildschirme.RunderKnopf
+import de.tcmuckensturm.app.bildschirme.NamensKreis
+import de.tcmuckensturm.app.bildschirme.KreisArt
+import de.tcmuckensturm.app.bildschirme.Karte
+import de.tcmuckensturm.app.bildschirme.GrossKnopf
+import de.tcmuckensturm.app.bildschirme.Entwurf
+import de.tcmuckensturm.app.bildschirme.AbschnittKopf
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Switch
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -261,17 +287,58 @@ private fun Mitspieler(
     zeilen: Boolean,
     /** Zaehlt hoch, wenn der gesperrte Buchen-Knopf zur Suche schickt. */
     fokusAnfrage: Int = 0,
+    /** Beim Buchen wie im Entwurf: alle Plaetze als Kreise nebeneinander, freie gestrichelt mit +. */
+    kreise: Boolean = false,
     aendern: (mitglieder: List<String>, gaeste: List<String>) -> Unit,
 ) {
     val f = TcmTheme.farben
     var suche by remember { mutableStateOf("") }
     val fokus = remember { FocusRequester() }
     val voll = mitglieder.size + gaeste.size >= maxWeitere
+    val frei = maxOf(maxWeitere - mitglieder.size - gaeste.size, 0)
 
     Column {
-        Feldname("Wer spielt mit?", umfang.ifEmpty { null })
-        if (zeilen) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (kreise) {
+            AbschnittKopf(
+                "Spieler",
+                zusatz = when (frei) {
+                    0 -> null
+                    1 -> "noch 1 frei"
+                    else -> "noch $frei frei"
+                },
+                zusatzRechts = true,
+                modifier = Modifier.padding(bottom = 12.dp),
+            )
+            Row(
+                Modifier.randlos(BlattRand).horizontalScroll(rememberScrollState()).padding(horizontal = BlattRand, vertical = 2.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                SpielerKreis(KreisArt.DU, name = "bucht")
+                for (id in mitglieder) {
+                    val mg = verzeichnis.firstOrNull { it.id == id } ?: continue
+                    SpielerKreis(
+                        KreisArt.ANDERE, Initialen.von(mg.firstName, mg.lastName), mg.firstName ?: mg.name,
+                        label = "${mg.name} entfernen",
+                    ) { aendern(mitglieder - id, gaeste) }
+                }
+                gaeste.forEachIndexed { i, _ ->
+                    SpielerKreis(KreisArt.ANDERE, "G", "Gast", label = "Gast ${i + 1} entfernen") {
+                        aendern(mitglieder, gaeste.filterIndexed { j, _ -> j != i })
+                    }
+                }
+                repeat(frei) {
+                    SpielerKreis(KreisArt.FREI, name = "frei", label = "Freier Platz, Mitspieler suchen") {
+                        runCatching { fokus.requestFocus() }
+                    }
+                }
+            }
+        } else {
+            AbschnittKopf("Spieler", zusatz = umfang.ifEmpty { null }, zusatzRechts = true, modifier = Modifier.padding(bottom = 8.dp))
+        }
+        if (kreise) {
+            // Die Kreise oben zeigen schon alle.
+        } else if (zeilen) {
+            Column {
                 Spielerzeile(kopf.kuerzel, kopf.name, du = kopf.gelb)
                 for (id in mitglieder) {
                     val mg = verzeichnis.firstOrNull { it.id == id } ?: continue
@@ -309,11 +376,15 @@ private fun Mitspieler(
         if (voll) {
             Leise("Für diese Spielform sind alle Plätze besetzt.", Modifier.padding(top = 10.dp))
         } else {
-            SuchFeld(
-                "Namen tippen …", suche, { suche = it },
-                Modifier.padding(top = 10.dp).focusRequester(fokus),
-                bedienName = "Mitspieler suchen",
-            )
+            if (kreise) {
+                GrauesSuchfeld(suche, { suche = it }, Modifier.padding(top = 14.dp).focusRequester(fokus))
+            } else {
+                SuchFeld(
+                    "Namen tippen …", suche, { suche = it },
+                    Modifier.padding(top = 10.dp).focusRequester(fokus),
+                    bedienName = "Mitspieler suchen",
+                )
+            }
             LaunchedEffect(fokusAnfrage) { if (fokusAnfrage > 0) runCatching { fokus.requestFocus() } }
             if (suche.isNotBlank()) {
                 val treffer = PlaetzeLogik.treffer(suche, verzeichnis, mitglieder)
@@ -364,7 +435,11 @@ private fun Mitspieler(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Icon(Icons.Filled.Add, contentDescription = null, tint = f.blueInk, modifier = Modifier.size(18.dp))
-                Text(PlaetzeLogik.gastText(gastgebuehrCents), style = TcmSchrift.display(Schrift.gewichtHalbfett, 15.sp), color = f.blueInk)
+                if (kreise) {
+                    Text(PlaetzeLogik.gastMitbringen(gastgebuehrCents), style = Entwurf.schrift(16.sp, FontWeight.SemiBold), color = f.blueInk)
+                } else {
+                    Text(PlaetzeLogik.gastText(gastgebuehrCents), style = TcmSchrift.display(Schrift.gewichtHalbfett, 15.sp), color = f.blueInk)
+                }
             }
         }
 
@@ -374,7 +449,7 @@ private fun Mitspieler(
     }
 }
 
-/** Eine Person als Zeile: Initialen im Kreis (du gelb), Name, rechts das X zum Entfernen. */
+/** Eine Person als Zeile wie im Entwurf: Namenskreis (du gelb), Name, rechts das X zum Entfernen; Linie darunter. */
 @Composable
 private fun Spielerzeile(
     kuerzel: String,
@@ -385,47 +460,39 @@ private fun Spielerzeile(
     wegLabel: String? = null,
 ) {
     val f = TcmTheme.farben
-    val form = RoundedCornerShape(20.dp)
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .heightIn(min = 60.dp)
-            .background(f.surf2, form)
-            .border(1.dp, f.line, form)
-            .padding(start = 12.dp, end = if (weg == null) 16.dp else 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Box(
-            Modifier.size(40.dp).background(if (du) f.gold else if (gast) f.surf3 else f.blueSoft, CircleShape),
-            contentAlignment = Alignment.Center,
+    Column {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 56.dp)
+                .padding(end = if (weg == null) 0.dp else 0.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            NamensKreis(if (du) "" else kuerzel.ifEmpty { "?" }, if (du) KreisArt.DU else KreisArt.ANDERE, groesse = 38.dp)
             Text(
-                kuerzel.ifEmpty { "?" },
-                style = TcmSchrift.display(Schrift.gewichtFett, 13.sp),
-                color = if (du) f.onGold else if (gast) f.ink2 else f.blueInk,
+                name,
+                style = Entwurf.body,
+                color = if (gast) f.ink2 else f.ink,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
             )
-        }
-        Text(
-            name,
-            style = TcmSchrift.display(Schrift.gewichtHalbfett, 16.sp),
-            color = f.ink,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
-        if (weg != null) {
-            Box(
-                Modifier
-                    .size(44.dp)
-                    .clip(CircleShape)
-                    .clickable(role = Role.Button, onClick = weg)
-                    .semantics { contentDescription = wegLabel ?: "Entfernen" },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(Icons.Filled.Close, contentDescription = null, tint = f.muted, modifier = Modifier.size(18.dp))
+            if (du) Text("hat gebucht", style = Entwurf.subheadline, color = f.ink2)
+            if (weg != null) {
+                Box(
+                    Modifier
+                        .size(44.dp)
+                        .clip(CircleShape)
+                        .clickable(role = Role.Button, onClick = weg)
+                        .semantics { contentDescription = wegLabel ?: "Entfernen" },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Filled.Close, contentDescription = null, tint = f.muted, modifier = Modifier.size(18.dp))
+                }
             }
         }
+        Box(Modifier.fillMaxWidth().padding(start = 50.dp).height(1.dp).background(f.line))
     }
 }
 
@@ -476,36 +543,54 @@ private fun ColumnScope.BuchenInhalt(m: PlaetzeModell, b: Fenster.Buchen, kicker
     val haelften = (b.stunde until b.stunde + m.anzeige step maxOf(m.raster, 1)).toList()
     val ich = m.ich
 
+    val frei = maxWeitere - mitglieder.size - gaeste.size
     Geruest(
         fuss = {
             FehlerText(m.fensterFehler)
             if (hinweis != null && !m.laeuft) Besetzungshinweis(hinweis)
-            // Die eine Hauptaktion des Blatts.
-            Hauptknopf(
-                if (m.laeuft) "Wird gebucht …" else "${b.platzName} buchen",
-                gesperrt = m.laeuft || hinweis != null,
-                grund = hinweis,
-                beiGesperrt = if (m.laeuft || maxWeitere == 0) null else { { fokusAnfrage++ } },
+            // Die eine Hauptaktion fest unten: "Platz 5 buchen", darunter die Regel zum Stornieren.
+            GrossKnopf(
+                if (m.laeuft) "Wird gebucht …" else PlaetzeLogik.buchenKnopf(b.platzName, sucht, frei),
+                laeuft = m.laeuft,
+                gesperrt = hinweis != null,
+                beschreibung = if (m.laeuft) null else "${b.platzName} buchen" + (hinweis?.let { ". $it" } ?: ""),
+                beiGesperrt = if (maxWeitere == 0) null else { { fokusAnfrage++ } },
             ) {
                 m.buchen(b.courtId, b.tag, start, art, mitglieder, gaeste, sucht, if (sucht && nochPlatz) filter else Suchfilter.OFFEN)
             }
             Fussnote("Stornieren geht bis Spielbeginn")
         },
     ) {
-        PlatzBlattKopf(kicker, "${Zeit.minutesToTime(start)} – ${Zeit.minutesToTime(start + dauer)}", schliessen)
+        // Kopf wie im Entwurf: blauer Kicker, die Zeit gross, darunter Platz und Tag; rechts rund ✕.
+        EntwurfKopf(
+            kicker = "Neue Buchung",
+            titel = "${Zeit.minutesToTime(start)} – ${Zeit.minutesToTime(start + dauer)}",
+            unterzeile = PlaetzeLogik.blattUnterzeile(b.platzName, b.tag),
+            schliessen = schliessen,
+        )
 
         Column {
-            Feldname("Beginn")
+            AbschnittKopf("Beginn", modifier = Modifier.padding(bottom = 12.dp))
             Segmente("Beginn", haelften.map { Segment(it, Zeit.minutesToTime(it), it !in b.startzeiten) }, start, { start = it })
         }
         Column {
-            Feldname("Spielform")
-            Segmente("Spielform", m.arten.map { Segment(it.code, it.name ?: it.code) }, art, { neu ->
+            AbschnittKopf("Spielform", modifier = Modifier.padding(bottom = 12.dp))
+            val wechsle: (String) -> Unit = { neu ->
                 art = neu
                 val k = PlaetzeLogik.kuerze(mitglieder, gaeste, m.arten.firstOrNull { it.code == neu }?.maxPlayers ?: 2)
                 mitglieder = k.mitglieder
                 gaeste = k.gaeste
-            })
+            }
+            if (m.arten.size <= 3) {
+                // Je Spielform eine Karte mit so vielen Personen, wie mitspielen duerfen.
+                Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    for (a in m.arten) {
+                        SpielformKarte(a.name ?: a.code, a.maxPlayers ?: 2, a.code == art, Modifier.weight(1f)) { wechsle(a.code) }
+                    }
+                }
+            } else {
+                Segmente("Spielform", m.arten.map { Segment(it.code, it.name ?: it.code) }, art, wechsle)
+            }
         }
 
         // Sich selbst mitzunehmen weist die Datenbank ab - der Bucher zaehlt ohnehin mit.
@@ -519,6 +604,7 @@ private fun ColumnScope.BuchenInhalt(m: PlaetzeModell, b: Fenster.Buchen, kicker
             gastgebuehrCents = m.gastgebuehr,
             zeilen = false,
             fokusAnfrage = fokusAnfrage,
+            kreise = true,
             aendern = { neueMitglieder, neueGaeste ->
                 mitglieder = neueMitglieder
                 gaeste = neueGaeste
@@ -526,13 +612,183 @@ private fun ColumnScope.BuchenInhalt(m: PlaetzeModell, b: Fenster.Buchen, kicker
         )
 
         if (nochPlatz) {
-            Trenner()
-            GesuchtKarte(sucht) { sucht = it }
+            SuchKarte(sucht, deaktiviert = m.laeuft) { sucht = it }
             if (sucht) SuchfilterKarte(filter, deaktiviert = m.laeuft) { filter = it }
         }
 
-        // Sperren ist die Ausnahme, nicht der Regelfall: leise am Ende.
-        if (m.darfPlaetze) Nebenknopf("Stattdessen sperren", klein = true) { sperrOffen = true }
+        // Sperren ist die Ausnahme, nicht der Regelfall: am Ende unter "Platzwart".
+        if (m.darfPlaetze) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                AbschnittKopf("Platzwart")
+                SperrenKarte { sperrOffen = true }
+            }
+        }
+    }
+}
+
+// ---- Bausteine des Entwurfs ---------------------------------------------------------------
+
+/** Kopf eines Blatts wie im Entwurf: blauer Kicker, gross der Titel, darunter grau die Unterzeile, rechts rund ✕. */
+@Composable
+private fun EntwurfKopf(kicker: String?, titel: String, unterzeile: String, schliessen: () -> Unit, marke: (@Composable () -> Unit)? = null) {
+    val f = TcmTheme.farben
+    Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.Top) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            marke?.invoke()
+            if (kicker != null) {
+                Text(kicker.uppercase(), style = Entwurf.schrift(13.sp, FontWeight.Bold, 0.6.sp), color = f.blueInk)
+            }
+            Text(
+                titel,
+                style = Entwurf.schrift(40.sp, FontWeight.ExtraBold, (-0.8).sp).copy(fontFeatureSettings = "tnum", lineHeight = 46.sp),
+                color = f.ink,
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier.semantics { heading() },
+            )
+            Text(unterzeile, style = Entwurf.schrift(17.sp), color = f.ink2)
+        }
+        RunderKnopf(Icons.Filled.Close, "Abbrechen", groesse = 34.dp, aktion = schliessen)
+    }
+}
+
+/** Eine Spielform als Karte: Personen-Symbole, Name, "2 Spieler"; gewaehlt hellblau mit blauem Rand. */
+@Composable
+private fun SpielformKarte(name: String, spieler: Int, gewaehlt: Boolean, modifier: Modifier, aktion: () -> Unit) {
+    val f = TcmTheme.farben
+    val form = RoundedCornerShape(18.dp)
+    val farbe = if (gewaehlt) f.blueInk else f.ink2
+    Column(
+        modifier
+            .clip(form)
+            .background(if (gewaehlt) f.blueSoft else f.bg)
+            .border(if (gewaehlt) 2.dp else 1.dp, if (gewaehlt) f.blue else f.line2, form)
+            .selectable(selected = gewaehlt, role = Role.RadioButton, onClick = aktion)
+            .semantics(mergeDescendants = true) { contentDescription = "$name, $spieler Spieler" }
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            repeat(spieler.coerceIn(1, 4)) { Icon(Symbol.person, contentDescription = null, tint = farbe, modifier = Modifier.size(15.dp)) }
+        }
+        Text(name, style = Entwurf.headline, color = if (gewaehlt) f.blueInk else f.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text("$spieler Spieler", style = Entwurf.subheadline, color = farbe)
+    }
+}
+
+/** Ein Platz im Spiel als Kreis mit Namen darunter; "frei" gestrichelt mit +, antippbar zum Suchen. */
+@Composable
+private fun SpielerKreis(art: KreisArt, text: String = "", name: String, label: String? = null, aktion: (() -> Unit)? = null) {
+    val f = TcmTheme.farben
+    Column(
+        Modifier
+            .widthIn(min = 50.dp)
+            .then(
+                if (aktion != null) {
+                    Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable(role = Role.Button, onClick = aktion)
+                        .clearAndSetSemantics { contentDescription = label ?: name; role = Role.Button }
+                } else {
+                    Modifier.semantics(mergeDescendants = true) {}
+                },
+            ),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        if (art == KreisArt.FREI) {
+            Box(Modifier.size(46.dp).gestrichelt(f.blue.mal(0.7f), 23.dp), contentAlignment = Alignment.Center) {
+                Icon(Icons.Filled.Add, contentDescription = null, tint = f.blueInk, modifier = Modifier.size(20.dp))
+            }
+        } else {
+            NamensKreis(text, art, groesse = 46.dp)
+        }
+        Text(
+            name,
+            style = Entwurf.schrift(13.sp, if (art == KreisArt.FREI) FontWeight.SemiBold else FontWeight.Normal),
+            color = if (art == KreisArt.FREI) f.blueInk else f.ink2,
+            maxLines = 1,
+        )
+    }
+}
+
+/** Graues Suchfeld wie im Entwurf: Lupe, "Name suchen …". */
+@Composable
+private fun GrauesSuchfeld(wert: String, aendern: (String) -> Unit, modifier: Modifier = Modifier) {
+    val f = TcmTheme.farben
+    Row(
+        modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .background(f.chip, RoundedCornerShape(14.dp))
+            .padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Icon(Icons.Filled.Search, contentDescription = null, tint = f.muted, modifier = Modifier.size(20.dp))
+        Box(Modifier.weight(1f)) {
+            if (wert.isEmpty()) Text("Name suchen …", style = Entwurf.body, color = f.muted)
+            BasicTextField(
+                wert,
+                aendern,
+                singleLine = true,
+                textStyle = Entwurf.body.copy(color = f.ink),
+                cursorBrush = SolidColor(f.blue),
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, autoCorrectEnabled = false),
+                modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Mitspieler suchen" },
+            )
+        }
+    }
+}
+
+/** "Mitspieler gesucht" als Karte mit Schalter; eingeschaltet hellblau mit blauem Rand. */
+@Composable
+private fun SuchKarte(an: Boolean, deaktiviert: Boolean, wechsel: (Boolean) -> Unit) {
+    val f = TcmTheme.farben
+    val form = RoundedCornerShape(Entwurf.karte)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(form)
+            .background(if (an) f.blueSoft else f.surf)
+            .border(if (an) 2.dp else 1.dp, if (an) f.blue else f.line, form)
+            .toggleable(an, enabled = !deaktiviert, role = Role.Switch, onValueChange = wechsel)
+            .padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text("Mitspieler gesucht", style = Entwurf.schrift(17.sp, FontWeight.SemiBold), color = f.ink)
+            Text(
+                "Dein Spiel erscheint unter „Offene Spiele“. Wer mag, trägt sich selbst ein.",
+                style = Entwurf.schrift(14.sp),
+                color = f.ink2,
+            )
+        }
+        Switch(
+            checked = an,
+            onCheckedChange = null,
+            enabled = !deaktiviert,
+            colors = SwitchDefaults.colors(checkedTrackColor = f.blue, checkedThumbColor = f.onBrand),
+        )
+    }
+}
+
+/** "Stattdessen sperren" als Karte unter "Platzwart": Schloss im grauen Kreis, rechts der Pfeil. */
+@Composable
+private fun SperrenKarte(aktion: () -> Unit) {
+    val f = TcmTheme.farben
+    Karte(innen = 14.dp, aktion = aktion) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            Box(Modifier.size(36.dp).background(f.chip, CircleShape), contentAlignment = Alignment.Center) {
+                Icon(Icons.Outlined.Lock, contentDescription = null, tint = f.ink2, modifier = Modifier.size(18.dp))
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("Stattdessen sperren", style = Entwurf.schrift(17.sp, FontWeight.SemiBold), color = f.ink)
+                Text("Nur mit Platzrechten", style = Entwurf.schrift(14.sp), color = f.ink2)
+            }
+            ZeilenPfeil()
+        }
     }
 }
 
@@ -580,7 +836,7 @@ private fun ColumnScope.SperrAnsicht(
         },
     ) {
         PlatzBlattKopf(kicker, "${Zeit.minutesToTime(stunde)} – ${Zeit.minutesToTime(bis)}", schliessen)
-        Gruppe(flaeche = TcmTheme.farben.gruppenGrund) {
+        Gruppe(flaeche = TcmTheme.farben.chip) {
             AuswahlZeile("Kategorie", m.blockungsarten.map { it.code to (it.name ?: it.code) }, art, {
                 art = it
                 kollisionen = null
@@ -642,13 +898,14 @@ private fun ColumnScope.VerwaltenInhalt(m: PlaetzeModell, b: TagesBelegung, tag:
             {
                 FehlerText(m.fensterFehler)
                 if (v.kannSperreAendern && !stornoOffen) {
-                    Hauptknopf("Sperrung bearbeiten", gesperrt = m.laeuft) { bearbeitenOffen = true }
+                    GrossKnopf("Sperrung bearbeiten", gesperrt = m.laeuft) { bearbeitenOffen = true }
                 }
                 if (v.kannMitspielen) {
-                    Hauptknopf(if (m.laeuft) "Wird eingetragen …" else "Mitspielen", gesperrt = m.laeuft) { m.beitreten(b.bookingId) }
+                    GrossKnopf(if (m.laeuft) "Wird eingetragen …" else "Mitspielen", gesperrt = m.laeuft) { m.beitreten(b.bookingId) }
+                    Fussnote("Hier fehlt noch jemand. Ein Tipp genügt.")
                 }
                 if (speichernOffen && !stornoOffen) {
-                    Hauptknopf(if (m.laeuft) "Wird gespeichert …" else "Mitspieler speichern", gesperrt = m.laeuft) {
+                    GrossKnopf(if (m.laeuft) "Wird gespeichert …" else "Mitspieler speichern", gesperrt = m.laeuft) {
                         m.speichern(b.bookingId, mitglieder, gaeste)
                     }
                 }
@@ -682,10 +939,15 @@ private fun ColumnScope.VerwaltenInhalt(m: PlaetzeModell, b: TagesBelegung, tag:
             }
         },
     ) {
-        PlatzBlattKopf(kicker, zeit, schliessen) {
-            // Gelb heisst "deins".
-            if (b.isOwn == true && !v.nurStorno) DeinMarker("Dein Spiel")
+        // Wie im Entwurf: die Marke ueber der Zeit, die Zeit gross, darunter Platz und Tag.
+        val marke: (@Composable () -> Unit)? = when {
+            // Gelb heisst "deins"; hellblau: hier wird noch jemand gesucht.
+            b.isOwn == true && !v.nurStorno -> { { DeinMarker("Dein Spiel") } }
+            b.binDabei == true -> { { DeinMarker("Du bist dabei") } }
+            Verwalten.suchtText(b) != null -> { { MarkeKlein("Mitspieler gesucht") } }
+            else -> null
         }
+        EntwurfKopf(null, zeit, PlaetzeLogik.blattUnterzeile(kicker.substringBefore(" · "), tag), schliessen, marke)
 
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Infozeile(v.untertitel)
@@ -713,23 +975,47 @@ private fun ColumnScope.VerwaltenInhalt(m: PlaetzeModell, b: TagesBelegung, tag:
         }
 
         if (!v.nurStorno && !v.darfVerwalten) {
+            // Fremdes Spiel wie im Entwurf: alle als Kreise nebeneinander, freie gestrichelt.
+            val leute = (listOf(b.ownerName ?: "") + b.players.orEmpty().filterNotNull()).filter { it.isNotEmpty() }.distinct()
             Column {
-                Feldname("Wer spielt mit?")
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Spielerzeile(bucher.kuerzel, bucher.name, du = bucher.gelb)
-                    for (p in b.players.orEmpty().filterNotNull()) Spielerzeile(Initialen.ausName(p), p)
-                    repeat(maxOf(b.frei ?: 0, 0)) { FreiZeile() }
+                AbschnittKopf(
+                    "Spieler",
+                    zusatz = SpieleLogik.besetzungKurz(leute.size, b.frei ?: 0),
+                    zusatzRechts = true,
+                    modifier = Modifier.padding(bottom = 12.dp),
+                )
+                Row(
+                    Modifier.randlos(BlattRand).horizontalScroll(rememberScrollState()).padding(horizontal = BlattRand, vertical = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    for (n in leute) {
+                        val du = n == bucher.name && b.isOwn == true
+                        SpielerKreis(if (du) KreisArt.DU else KreisArt.ANDERE, Initialen.ausName(n), n.substringBefore(" "))
+                    }
+                    repeat(maxOf(b.frei ?: 0, 0)) { SpielerKreis(KreisArt.FREI, name = "frei") }
                 }
-                // Wer nur mitspielen kann, sieht, an wen sich die Suche richtet.
-                if (b.partnerWanted == true) {
-                    PlaetzeLogik.nurFuerText(b.suchfilter)?.let { nur ->
-                        Row(
-                            Modifier.padding(top = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Icon(Icons.Outlined.Info, contentDescription = null, tint = f.muted, modifier = Modifier.size(16.dp))
-                            Leise(nur)
+            }
+            // Wer nur mitspielen kann, sieht, an wen sich die Suche richtet.
+            if (b.partnerWanted == true) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    AbschnittKopf("Gesucht")
+                    FlowRow(
+                        Modifier.semantics(mergeDescendants = true) {
+                            contentDescription = PlaetzeLogik.nurFuerText(b.suchfilter) ?: "Gesucht: alle"
+                        },
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        for (t in PlaetzeLogik.gesuchtKapseln(b.suchfilter)) {
+                            Text(
+                                t,
+                                style = Entwurf.schrift(15.sp, FontWeight.SemiBold),
+                                color = f.blueInk,
+                                modifier = Modifier
+                                    .background(f.blueSoft, CircleShape)
+                                    .heightIn(min = 34.dp)
+                                    .padding(horizontal = 14.dp, vertical = 7.dp),
+                            )
                         }
                     }
                 }
@@ -745,7 +1031,7 @@ private fun ColumnScope.VerwaltenInhalt(m: PlaetzeModell, b: TagesBelegung, tag:
         if (v.kannUmsetzen && !stornoOffen) Verweiszeile("Umsetzen") { umsetzOffen = true }
 
         if (v.darfVerwalten && stornoOffen && v.grundFeld) {
-            Gruppe(flaeche = TcmTheme.farben.gruppenGrund) {
+            Gruppe(flaeche = TcmTheme.farben.chip) {
                 FeldZeile(
                     "Grund",
                     grund,
@@ -763,64 +1049,53 @@ private fun ColumnScope.VerwaltenInhalt(m: PlaetzeModell, b: TagesBelegung, tag:
     }
 }
 
-/** Was fuer ein Spiel das ist ("Doppel · gebucht von …"), als ruhige Zeile unter dem Kopf. */
+/** Was fuer ein Spiel das ist ("Doppel · gebucht von …"), mit Schlaeger davor, wie im Entwurf unter dem Kopf. */
 @Composable
 private fun Infozeile(text: String) {
     val f = TcmTheme.farben
-    val form = RoundedCornerShape(20.dp)
-    Text(
-        text,
-        style = TcmSchrift.display(Schrift.gewichtHalbfett, 16.sp),
-        color = f.ink,
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(f.surf2, form)
-            .border(1.dp, f.line, form)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-    )
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Icon(Symbol.tennisball, contentDescription = null, tint = f.ink2, modifier = Modifier.size(18.dp))
+        Text(text, style = Entwurf.schrift(15.sp, FontWeight.Medium), color = f.ink2)
+    }
 }
 
 /** Eine Zeile, die weiterfuehrt: Symbol im hellblauen Kreis, Titel, Pfeil. */
 @Composable
 private fun Verweiszeile(titel: String, aktion: () -> Unit) {
     val f = TcmTheme.farben
-    val form = RoundedCornerShape(Radius.karte)
+    val form = RoundedCornerShape(16.dp)
     Row(
         Modifier
             .fillMaxWidth()
-            .heightIn(min = 72.dp)
+            .heightIn(min = 64.dp)
             .clip(form)
-            .background(f.surf2)
-            .border(1.dp, f.line, form)
+            .background(f.blueSoft)
             .clickable(role = Role.Button, onClick = aktion)
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Box(Modifier.size(44.dp).background(f.blueSoft, CircleShape), contentAlignment = Alignment.Center) {
-            Icon(Icons.Outlined.DateRange, contentDescription = null, tint = f.blueInk, modifier = Modifier.size(20.dp))
-        }
-        Text(titel, style = TcmSchrift.display(Schrift.gewichtHalbfett, 16.sp), color = f.ink, modifier = Modifier.weight(1f))
-        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = f.muted, modifier = Modifier.size(22.dp))
+        Icon(Symbol.tauschen, contentDescription = null, tint = f.blueInk, modifier = Modifier.size(22.dp))
+        Text(titel, style = Entwurf.schrift(17.sp, FontWeight.SemiBold), color = f.blueInk, modifier = Modifier.weight(1f))
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = f.blueInk, modifier = Modifier.size(22.dp))
     }
 }
 
-/** Der erste Schritt zum Stornieren: roter Text mit Symbol, keine Flaeche. */
+/** Der erste Schritt zum Stornieren: rot getoent wie im Entwurf - die Gefahr sieht man, bevor man liest. */
 @Composable
 private fun Gefahrverweis(text: String, gesperrt: Boolean, aktion: () -> Unit) {
     val f = TcmTheme.farben
-    Row(
+    Box(
         Modifier
             .fillMaxWidth()
-            .heightIn(min = 48.dp)
+            .heightIn(min = 50.dp)
             .alpha(if (gesperrt) 0.5f else 1f)
             .clip(Kapsel)
+            .background(f.red.copy(alpha = 0.1f))
             .clickable(enabled = !gesperrt, role = Role.Button, onClick = aktion),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+        contentAlignment = Alignment.Center,
     ) {
-        Icon(Icons.Outlined.Close, contentDescription = null, tint = f.redInk, modifier = Modifier.size(18.dp).border(1.5.dp, f.redInk, CircleShape).padding(3.dp))
-        Text(text, style = TcmSchrift.display(Schrift.gewichtHalbfett, 16.sp), color = f.redInk)
+        Text(text, style = Entwurf.headline, color = f.redInk)
     }
 }
 
@@ -910,7 +1185,7 @@ private fun ColumnScope.SperreBearbeiten(
         PlatzBlattKopf(kicker, "Sperrung bearbeiten", schliessen)
         Column {
             GruppenKopf("Plätze")
-            Gruppe(flaeche = TcmTheme.farben.gruppenGrund) {
+            Gruppe(flaeche = TcmTheme.farben.chip) {
                 m.plaetze.forEachIndexed { i, p ->
                     HakenZeile(p.name ?: p.shortName ?: "", p.id in plaetze, {
                         plaetze = if (p.id in plaetze) plaetze - p.id else plaetze + p.id
@@ -932,7 +1207,7 @@ private fun ColumnScope.SperreBearbeiten(
                 }
             }
         }
-        Gruppe(flaeche = TcmTheme.farben.gruppenGrund) {
+        Gruppe(flaeche = TcmTheme.farben.chip) {
             AuswahlZeile("Kategorie", arten, art, {
                 art = it
                 kollisionen = null
@@ -1056,7 +1331,7 @@ private fun ColumnScope.UmsetzAnsicht(
             else -> {
                 Column {
                     GruppenKopf("Platz")
-                    Gruppe(flaeche = TcmTheme.farben.gruppenGrund) {
+                    Gruppe(flaeche = TcmTheme.farben.chip) {
                         m.plaetze.forEachIndexed { i, p ->
                             HakenZeile(
                                 p.name ?: p.shortName ?: "",
@@ -1068,13 +1343,13 @@ private fun ColumnScope.UmsetzAnsicht(
                         }
                     }
                 }
-                Gruppe(flaeche = TcmTheme.farben.gruppenGrund) {
+                Gruppe(flaeche = TcmTheme.farben.chip) {
                     AuswahlZeile("Beginn", zeiten.map { it to Zeit.minutesToTime(it) }, minute, { minuteWahl = it }, erste = true)
                 }
             }
         }
 
-        Gruppe(flaeche = TcmTheme.farben.gruppenGrund) {
+        Gruppe(flaeche = TcmTheme.farben.chip) {
             FeldZeile(
                 "Grund",
                 grund,

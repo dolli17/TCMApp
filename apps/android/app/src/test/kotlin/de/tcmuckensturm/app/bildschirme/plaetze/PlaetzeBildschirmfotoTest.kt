@@ -184,8 +184,8 @@ class PlaetzeBildschirmfotoTest {
         val s = spiele()
         compose.setContent { TcmTheme(dunkel = false) { Spiele(s, offeneZuerst = true) } }
         compose.waitForIdle()
-        val offen = compose.onNodeWithText("OFFENE SPIELE").fetchSemanticsNode().positionInRoot.y
-        val meine = compose.onNodeWithText("DEINE TERMINE").fetchSemanticsNode().positionInRoot.y
+        val offen = compose.onNodeWithText("Offene Spiele").fetchSemanticsNode().positionInRoot.y
+        val meine = compose.onNodeWithText("Deine Termine").fetchSemanticsNode().positionInRoot.y
         assertTrue(offen < meine)
     }
 
@@ -218,7 +218,7 @@ class PlaetzeBildschirmfotoTest {
         assertEquals("eigen", fenster.belegung.bookingId)
         assertEquals(PlatzAttrappe.TAG, fenster.tag)
         // ... und steht im Bild: die Kopfzeile des Blatts gibt es nur dort.
-        compose.onNodeWithText("Platz 1 · Donnerstag, 29.10.", substring = true).assertExists()
+        compose.onNodeWithText("Platz 1 · Donnerstag, 29. Oktober", substring = true).assertExists()
     }
 
     /** "Mitspielen" ruft join_booking; danach steht die Rueckmeldung im Modell. */

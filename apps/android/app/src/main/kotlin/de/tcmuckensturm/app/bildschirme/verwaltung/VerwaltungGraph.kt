@@ -9,6 +9,8 @@
 
 package de.tcmuckensturm.app.bildschirme.verwaltung
 
+import de.tcmuckensturm.app.bildschirme.nachrichten.neuigkeiten
+import de.tcmuckensturm.app.bildschirme.nachrichten.VerwaltungNeuigkeiten
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -32,9 +34,10 @@ data object VerwaltungGraph
 @Serializable
 data object VerwaltungStart
 
-fun NavGraphBuilder.verwaltungGraph(@Suppress("UNUSED_PARAMETER") nav: NavHostController) {
+fun NavGraphBuilder.verwaltungGraph(nav: NavHostController) {
     navigation<VerwaltungGraph>(startDestination = VerwaltungStart) {
         composable<VerwaltungStart> { VerwaltungBildschirm() }
+        neuigkeiten<VerwaltungNeuigkeiten>(nav)
     }
 }
 

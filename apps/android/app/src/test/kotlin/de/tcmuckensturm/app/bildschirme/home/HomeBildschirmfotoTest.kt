@@ -12,8 +12,6 @@ import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
 import de.tcmuckensturm.app.bildschirme.nachrichten.GlockeKnopf
-import de.tcmuckensturm.app.bildschirme.nachrichten.GlockenBlatt
-import de.tcmuckensturm.app.bildschirme.nachrichten.GlockenBlattInhalt
 import de.tcmuckensturm.app.bildschirme.nachrichten.NachrichtenInhalt
 import de.tcmuckensturm.app.bildschirme.nachrichten.NachrichtenZustand
 import de.tcmuckensturm.app.theme.TcmTheme
@@ -101,22 +99,18 @@ class HomeBildschirmfotoTest {
         NachrichtenInhalt(NachrichtenZustand(nachrichten = emptyList(), laedt = false), {}, {}, {}, {}, Beispiele.jetzt)
     }
 
-    /** Das Blatt hinter der Glocke - ohne Bottom Sheet gezeichnet (eigenes Fenster in Robolectric). */
-    @Composable
-    private fun Blatt() = Box(
-        Modifier
-            .fillMaxSize()
-            .background(TcmTheme.farben.bg)
-            .padding(top = 24.dp),
-    ) {
-        GlockenBlattInhalt(GlockenBlatt(liste = Beispiele.nachrichten), alleGelesen = {}, schliessen = {}, zuVeranstaltung = {}, jetzt = Beispiele.jetzt)
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun neuigkeitenLaedt() = foto("neuigkeiten-laedt", dunkel = false) {
+        NachrichtenInhalt(NachrichtenZustand(), {}, {}, {}, {}, Beispiele.jetzt)
     }
 
     @Test
     @Config(qualifiers = "w412dp-h915dp-xxhdpi")
-    fun glockeHell() = foto("glocke-hell", dunkel = false) { Blatt() }
-
-    @Test
-    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
-    fun glockeDunkel() = foto("glocke-dunkel", dunkel = true) { Blatt() }
+    fun neuigkeitenFehler() = foto("neuigkeiten-fehler", dunkel = true) {
+        NachrichtenInhalt(
+            NachrichtenZustand(fehler = "Keine Verbindung zum Server.", laedt = false),
+            {}, {}, {}, {}, Beispiele.jetzt,
+        )
+    }
 }

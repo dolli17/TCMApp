@@ -10,7 +10,17 @@
 
 package de.tcmuckensturm.app.bildschirme.verein
 
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.runtime.getValue
+import de.tcmuckensturm.app.bildschirme.RollendeZahl
+import de.tcmuckensturm.app.bildschirme.Entwurf
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.clickable
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -22,7 +32,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -39,10 +48,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import de.tcmuckensturm.app.bildschirme.Avatar
-import de.tcmuckensturm.app.bildschirme.GrosserKopf
+import de.tcmuckensturm.app.bildschirme.ReiterWahl
+import de.tcmuckensturm.app.bildschirme.SeitenKopf
 import de.tcmuckensturm.app.bildschirme.Rueckmeldung
-import de.tcmuckensturm.app.bildschirme.Segment
 import de.tcmuckensturm.app.daten.MeinName
 import de.tcmuckensturm.app.theme.TcmSchrift
 import de.tcmuckensturm.app.theme.TcmTheme
@@ -53,21 +61,21 @@ import de.tcmuckensturm.kern.EventTon
 // ---- Kopf --------------------------------------------------------------------
 
 /**
- * Der grosse Kopf "Verein" (GrosserKopf aus Bausteine.kt) mit Glocke und
- * Avatar, darunter die Segmente fuer den Reiter. `glocke` ist in der App die
- * Glocke aus `nachrichten`, in den Bildschirmfotos nur ihr Knopf.
+ * Oben in jedem Reiter wie im Entwurf: gross "Verein" mit der Glocke,
+ * darunter die drei Reiter als Kapseln. `glocke` ist in der App die Glocke
+ * aus `nachrichten`, in den Bildschirmfotos nur ihr Knopf.
  */
 @Composable
-fun VereinKopf(reiter: VereinReiter, name: MeinName?, wechsle: (VereinReiter) -> Unit, glocke: @Composable () -> Unit) {
-    GrosserKopf("Verein", name = name, glocke = glocke)
-    // iOS-Stil: der Segment-Schalter von iOS (Segment aus Gruppen.kt), unter dem Titel.
-    Segment(
-        optionen = VereinReiter.entries.map { it to it.label },
-        gewaehlt = reiter,
-        modifier = Modifier.padding(bottom = Abstand.xs),
-        beschriftung = "Bereich",
-        wahl = wechsle,
-    )
+fun VereinKopf(
+    reiter: VereinReiter,
+    @Suppress("UNUSED_PARAMETER") name: MeinName?,
+    wechsle: (VereinReiter) -> Unit,
+    glocke: @Composable () -> Unit,
+) {
+    Column(Modifier.padding(bottom = Abstand.xs), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+        SeitenKopf("Verein") { glocke() }
+        ReiterWahl(VereinReiter.entries.map { it to it.label }, reiter, beschriftung = "Bereich", wahl = wechsle)
+    }
 }
 
 // ---- Texte ------------------------------------------------------------
@@ -105,7 +113,7 @@ fun MarkeKlein(text: String, ton: EventTon) {
 
 // ---- Knoepfe -------------------------------------------------------------------
 
-private val MinusSymbol: ImageVector by lazy {
+internal val MinusSymbol: ImageVector by lazy {
     // Material hat im Grundsatz kein Minus; ein Strich in der Breite des Plus.
     ImageVector.Builder("Minus", 24.dp, 24.dp, 24f, 24f).apply {
         addPath(
@@ -115,39 +123,52 @@ private val MinusSymbol: ImageVector by lazy {
     }.build()
 }
 
-/** Runder Plus-/Minus-Knopf mit 44 dp (Rundknopf.tsx) - Getraenke und Begleitpersonen. */
+/**
+ * Minus, Zahl, Plus in einer umrandeten Kapsel wie im Entwurf; gewaehlt
+ * (Zahl ueber 0) mit blauem Rand. Getraenke und Begleitpersonen.
+ */
 @Composable
-fun Zaehlknopf(plus: Boolean, beschriftung: String, betont: Boolean = false, aus: Boolean = false, aktion: () -> Unit) {
+fun MengenKapsel(
+    menge: Int,
+    weniger: String,
+    mehr: String,
+    zahlBeschreibung: String,
+    minusAus: Boolean,
+    plusAus: Boolean,
+    zahlFarbe: Color = if (menge > 0) TcmTheme.farben.blueInk else TcmTheme.farben.muted,
+    aendern: (Int) -> Unit,
+) {
     val f = TcmTheme.farben
-    Surface(
-        onClick = aktion,
-        enabled = !aus,
-        shape = CircleShape,
-        color = if (betont) f.blueSoft else f.surf2,
-        border = if (betont) BorderStroke(1.dp, f.blue.copy(alpha = 0.22f)) else null,
-        modifier = Modifier.size(44.dp).alpha(if (aus) 0.4f else 1f).semantics { contentDescription = beschriftung },
+    val gewaehlt = menge > 0
+    val rand by animateColorAsState(if (gewaehlt) f.blue else f.line2, label = "rand")
+    Row(
+        Modifier.height(40.dp).border(if (gewaehlt) 2.dp else 1.dp, rand, CircleShape),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(contentAlignment = Alignment.Center) {
-            Icon(
-                if (plus) Icons.Filled.Add else MinusSymbol,
-                contentDescription = null,
-                tint = if (betont) f.blueInk else f.ink,
-                modifier = Modifier.size(20.dp),
-            )
-        }
+        MengenKnopf(false, weniger, minusAus) { aendern(-1) }
+        RollendeZahl(
+            "$menge",
+            Entwurf.schrift(17.sp, FontWeight.Bold).copy(fontFeatureSettings = "tnum", textAlign = TextAlign.Center),
+            zahlFarbe,
+            Modifier.widthIn(min = 20.dp).semantics { contentDescription = zahlBeschreibung },
+        )
+        MengenKnopf(true, mehr, plusAus) { aendern(1) }
     }
 }
 
-/** Die Zahl zwischen Minus und Plus. */
 @Composable
-fun Zaehlerstand(wert: Int, label: String) {
-    Text(
-        "$wert",
-        style = TcmSchrift.display(Schrift.gewichtFett, 22.sp),
-        color = TcmTheme.farben.ink,
-        textAlign = TextAlign.Center,
-        modifier = Modifier.widthIn(min = 28.dp).semantics { contentDescription = label },
-    )
+private fun MengenKnopf(plus: Boolean, beschriftung: String, aus: Boolean, aktion: () -> Unit) {
+    val f = TcmTheme.farben
+    Box(
+        Modifier
+            .size(width = 38.dp, height = 40.dp)
+            .clip(CircleShape)
+            .clickable(enabled = !aus, role = Role.Button, onClick = aktion)
+            .semantics { contentDescription = beschriftung },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(if (plus) Icons.Filled.Add else MinusSymbol, contentDescription = null, tint = if (aus) f.line2 else f.blueInk, modifier = Modifier.size(18.dp))
+    }
 }
 
 // ---- Meldung -------------------------------------------------------------------

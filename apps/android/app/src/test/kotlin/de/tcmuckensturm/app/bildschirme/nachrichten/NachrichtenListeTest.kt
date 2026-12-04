@@ -164,11 +164,29 @@ class NachrichtenListeTest {
     }
 
     @Test
-    fun alleGelesenKnopf() {
+    fun alleGelesenImKopf() {
         var getippt = 0
-        zeige { AlleGelesenKnopf { getippt++ } }
+        zeige {
+            NachrichtenInhalt(
+                NachrichtenZustand(nachrichten = listOf(storno, fest), laedt = false),
+                zurueck = {}, nachladen = {}, alleGelesen = { getippt++ }, zuVeranstaltung = {}, jetzt = jetzt,
+            )
+        }
         compose.onNodeWithText("Alle als gelesen").performClick()
         assertEquals(1, getippt)
+    }
+
+    @Test
+    fun alleGelesenOhneNeuesGesperrt() {
+        var getippt = 0
+        zeige {
+            NachrichtenInhalt(
+                NachrichtenZustand(nachrichten = listOf(fest), laedt = false),
+                zurueck = {}, nachladen = {}, alleGelesen = { getippt++ }, zuVeranstaltung = {}, jetzt = jetzt,
+            )
+        }
+        compose.onNodeWithText("Alle als gelesen").performClick()
+        assertEquals(0, getippt)
     }
 
     @Test

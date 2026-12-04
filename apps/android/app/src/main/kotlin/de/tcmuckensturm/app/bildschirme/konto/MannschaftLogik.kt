@@ -24,6 +24,9 @@ object MannschaftLogik {
     const val LEER = "Du bist in keiner Mannschaft und hast keine offenen Einladungen."
     const val SUCHE_LABEL = "Name suchen"
     const val KEINE_KANDIDATEN = "Niemand gefunden."
+    const val MF_KANN_NICHT_AUSTRETEN = "Als Mannschaftsführer kannst du nicht austreten. Das ändert der Vorstand."
+    const val MF_ERKLAERUNG =
+        "Wen du einlädst, bekommt eine Nachricht und steht im Kader, sobald er annimmt. Einladungen verfallen nach 30 Tagen."
 
     /** Die kinds aus notifications, die zur Mannschaft fuehren. */
     val nachrichtenArten = setOf("team_invited", "team_invitation_answered", "team_removed", "team_left")

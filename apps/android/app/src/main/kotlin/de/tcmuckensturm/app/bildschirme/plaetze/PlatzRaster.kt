@@ -2,12 +2,13 @@
  * Der Belegungsplan als Raster im iOS-Stil (PlatzRaster.swift der iOS-App,
  * docs/design/ios-stil.md Abschnitt 3)
  *
- * Links die Uhrzeiten von Oeffnung bis Schluss, 64 dp je Stunde, daneben je
- * Platz eine Spalte. Freie Zeiten sind weisse Zellen mit Linie; eine antippen
- * waehlt Platz und Beginn aus (hellblau). Gebucht wird erst ueber die Leiste
- * unten und das Blatt. Belegungen sind Bloecke wie Termine in der
- * Kalender-App: getoente Flaeche mit Streifen links, eigen gelb mit "Du",
- * Mitspieler gesucht gestrichelt mit "+", gesperrt schraffiert.
+ * Links die vollen Stunden, 64 dp je Stunde, daneben je Platz eine Spalte.
+ * Wie im Entwurf ("hell und luftig") liegt das Raster offen auf Weiss: je
+ * Stunde und Platz eine weisse Zelle mit feiner Linie, auch in vergangenen
+ * Stunden; antippbar ist nur, was frei ist (hellblau ausgewaehlt). Gebucht
+ * wird erst ueber die Leiste unten und das Blatt. Belegungen: eigen gelb mit
+ * Rand und "Du", belegt hellblau, Mitspieler gesucht weiss gestrichelt mit
+ * "+", Training grau, gesperrt schraffiert.
  *
  * Eine Spalte ist mindestens 34 dp breit. Passen nicht alle Plaetze, wischt
  * man waagerecht; die Zeitspalte bleibt stehen. Der Kopf mit den Nummern
@@ -18,6 +19,9 @@
 
 package de.tcmuckensturm.app.bildschirme.plaetze
 
+import de.tcmuckensturm.app.bildschirme.Entwurf
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -78,13 +82,13 @@ import kotlin.math.floor
 object RasterMass {
     /** Eine halbe Stunde ist 32 dp hoch. */
     val stunde = 64.dp
-    val kopf = 38.dp
-    val zeit = 48.dp
+    val kopf = 34.dp
+    val zeit = 38.dp
 
     /** Schmaler wird eine Platzspalte nicht; passen nicht alle, wischt man waagerecht. */
     val spalteMin = 34.dp
-    val rand = 1.5.dp
-    val ecke = Radius.block
+    val rand = 2.5.dp
+    val ecke = 9.dp
 
     fun px(minuten: Int): Dp = stunde * (minuten / 60f)
 
@@ -106,16 +110,9 @@ fun PlatzRaster(m: PlaetzeModell, kopfVersatz: () -> Float = { 0f }) {
     // Jede Minute neu: rote Linie und freie Flaechen ruecken mit der Uhr.
     val jetzt = rememberJetzt(m)
     val jetztMin = if (m.datum == Zeit.berlinDay(jetzt)) Zeit.localMinutes(jetzt) else null
-    val form = RoundedCornerShape(Radius.karte)
     if (m.plaetze.isEmpty()) return
     val hoehe = RasterMass.px(m.schluss - m.oeffnung)
-    BoxWithConstraints(
-        Modifier
-            .fillMaxWidth()
-            .clip(form)
-            .background(f.surf2)
-            .border(1.dp, f.line, form),
-    ) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
         val anzahl = m.plaetze.size
         val spalte = RasterMass.spalte(maxWidth, anzahl)
         val passt = RasterMass.passt(maxWidth, anzahl)
@@ -131,12 +128,11 @@ fun PlatzRaster(m: PlaetzeModell, kopfVersatz: () -> Float = { 0f }) {
                         .schluckeTipps()
                         .width(RasterMass.zeit)
                         .height(RasterMass.kopf + 1.dp)
-                        .background(f.surf)
-                        .drawBehind { drawLine(f.line, Offset(0f, size.height - 0.5.dp.toPx()), Offset(size.width, size.height - 0.5.dp.toPx()), 1.dp.toPx()) },
+                        .background(f.bg),
                 )
                 Zeitspalte(m, hoehe)
             }
-            Box(Modifier.width(1.dp).height(RasterMass.kopf + 1.dp + hoehe).background(f.line))
+            Spacer(Modifier.width(1.dp))
             Column(
                 Modifier
                     .then(if (passt) Modifier else Modifier.horizontalScroll(rememberScrollState()))
@@ -144,6 +140,7 @@ fun PlatzRaster(m: PlaetzeModell, kopfVersatz: () -> Float = { 0f }) {
             ) {
                 Kopfzeile(
                     m.plaetze,
+                    m.auswahl?.courtId,
                     spalte,
                     Modifier
                         .zIndex(1f)
@@ -164,15 +161,14 @@ private fun Modifier.schluckeTipps(): Modifier = pointerInput(Unit) { detectTapG
 
 /** Die Plaetze als Spaltenkoepfe: nur die Nummer, der Name steht fuer TalkBack dabei. */
 @Composable
-private fun Kopfzeile(plaetze: List<AktiverPlatz>, spalte: Dp, modifier: Modifier) {
+private fun Kopfzeile(plaetze: List<AktiverPlatz>, gewaehlt: String?, spalte: Dp, modifier: Modifier) {
     val f = TcmTheme.farben
     // Die Spalten sind schmal: hier waechst die Schrift nicht mit.
     val dichte = LocalDensity.current
     Row(
         modifier
             .height(RasterMass.kopf + 1.dp)
-            .background(f.surf)
-            .drawBehind { drawLine(f.line, Offset(0f, size.height - 0.5.dp.toPx()), Offset(size.width, size.height - 0.5.dp.toPx()), 1.dp.toPx()) },
+            .background(f.bg),
     ) {
         for (p in plaetze) {
             Box(
@@ -187,8 +183,9 @@ private fun Kopfzeile(plaetze: List<AktiverPlatz>, spalte: Dp, modifier: Modifie
             ) {
                 Text(
                     PlaetzeLogik.platzNummer(p.name, p.shortName),
-                    style = TcmSchrift.display(Schrift.gewichtFett, with(dichte) { 15.dp.toSp() }),
-                    color = f.ink,
+                    style = Entwurf.schrift(with(dichte) { 17.dp.toSp() }, FontWeight.Bold),
+                    // Der Platz der Auswahl steht blau.
+                    color = if (p.id == gewaehlt) f.blueInk else f.ink,
                     maxLines = 1,
                 )
             }
@@ -196,12 +193,12 @@ private fun Kopfzeile(plaetze: List<AktiverPlatz>, spalte: Dp, modifier: Modifie
     }
 }
 
-/** Volle und halbe Stunden links, die vollen kraeftiger. */
+/** Wie im Entwurf: nur die vollen Stunden, klein und fett oben an der Zelle. */
 @Composable
 private fun Zeitspalte(m: PlaetzeModell, hoehe: Dp) {
     val f = TcmTheme.farben
     val dichte = LocalDensity.current
-    val marken = generateSequence(ceil(m.oeffnung / 30.0).toInt() * 30) { it + 30 }.takeWhile { it < m.schluss }.toList()
+    val marken = generateSequence(ceil(m.oeffnung / 60.0).toInt() * 60) { it + 60 }.takeWhile { it < m.schluss }.toList()
     Box(
         Modifier
             .width(RasterMass.zeit)
@@ -209,24 +206,13 @@ private fun Zeitspalte(m: PlaetzeModell, hoehe: Dp) {
             .clearAndSetSemantics {},
     ) {
         for (s in marken) {
-            val voll = s % 60 == 0
-            Box(
-                Modifier
-                    .offset(y = RasterMass.px(s - m.oeffnung))
-                    .size(RasterMass.zeit, RasterMass.px(30)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    Zeit.minutesToTime(s),
-                    style = TcmSchrift.display(
-                        if (voll) Schrift.gewichtHalbfett else Schrift.gewichtNormal,
-                        with(dichte) { 10.5.dp.toSp() },
-                    ).copy(fontFeatureSettings = "tnum"),
-                    color = if (voll) f.ink2 else f.muted,
-                    textAlign = TextAlign.Center,
-                    maxLines = 1,
-                )
-            }
+            Text(
+                "%02d".format(s / 60),
+                style = Entwurf.schrift(with(dichte) { 13.dp.toSp() }, FontWeight.Bold).copy(fontFeatureSettings = "tnum"),
+                color = f.ink2,
+                maxLines = 1,
+                modifier = Modifier.offset(x = 4.dp, y = RasterMass.px(s - m.oeffnung) + 2.dp),
+            )
         }
     }
 }
@@ -236,18 +222,9 @@ private fun Tag(m: PlaetzeModell, jetzt: Instant, jetztMin: Int?, spalte: Dp, ho
     val f = TcmTheme.farben
     val oeffnung = m.oeffnung
     val schluss = m.schluss
-    val volle = generateSequence(ceil(oeffnung / 60.0).toInt() * 60) { it + 60 }.takeWhile { it < schluss }.toList()
-
     Row(
         Modifier
             .height(hoehe)
-            .drawBehind {
-                // Stundenlinien unter den Zellen
-                for (s in volle) {
-                    val y = RasterMass.px(s - oeffnung).toPx()
-                    if (y > 0f) drawLine(f.line, Offset(0f, y), Offset(size.width, y), 1.dp.toPx())
-                }
-            }
             .drawWithContent {
                 drawContent()
                 // Rot wie die Jetzt-Linie der Kalender-App, links ein Punkt; ueber den Bloecken.
@@ -272,13 +249,28 @@ private fun Spalte(m: PlaetzeModell, platz: AktiverPlatz, jetzt: Instant, breite
     )
     val hier = m.belegung.filter { it.courtId == platz.id }
     val innen = breite - RasterMass.rand * 2
+    val zelle = f.surf
+    val linie = f.line2.mal(0.7f)
     Box(
         Modifier
             .width(breite)
             .fillMaxHeight()
-            .drawWithContent {
-                drawContent()
-                drawLine(f.line.mal(0.6f), Offset(0f, 0f), Offset(0f, size.height), 1.dp.toPx())
+            .drawBehind {
+                // Wie im Entwurf steht das Gitter ueberall, auch in vergangenen Stunden; antippbar ist nur, was frei ist.
+                val r = CornerRadius(RasterMass.ecke.toPx())
+                val rand = RasterMass.rand.toPx()
+                val b = 1.dp.toPx()
+                var s = (oeffnung / 60) * 60
+                while (s < m.schluss) {
+                    val von = maxOf(s, oeffnung)
+                    val bis = minOf(s + 60, m.schluss)
+                    val oben = RasterMass.px(von - oeffnung).toPx() + rand
+                    val h = maxOf(RasterMass.px(bis - von).toPx() - 2 * rand, 4.dp.toPx())
+                    val w = size.width - 2 * rand
+                    drawRoundRect(zelle, Offset(rand, oben), Size(w, h), r)
+                    drawRoundRect(linie, Offset(rand + b / 2, oben + b / 2), Size(w - b, h - b), r, style = Stroke(b))
+                    s += 60
+                }
             },
     ) {
         for (l in luecken) {
@@ -327,38 +319,16 @@ private fun Spalte(m: PlaetzeModell, platz: AktiverPlatz, jetzt: Instant, breite
 }
 
 /**
- * Eine freie Zeit: je Stunde eine weisse Zelle mit Linie, zusammen eine
- * antippbare Flaeche. Die Stelle des Fingers bestimmt den Beginn; TalkBack
+ * Eine freie Zeit als antippbare Flaeche ueber dem Gitter. Die Stelle des Fingers bestimmt den Beginn; TalkBack
  * tippt ohne Stelle und bekommt den fruehesten.
  */
 @Composable
 private fun FreieFlaeche(platz: AktiverPlatz, luecke: FreeGap, breite: Dp, modifier: Modifier, wahl: (Int) -> Unit) {
-    val f = TcmTheme.farben
     val stundePx = with(LocalDensity.current) { RasterMass.stunde.toPx() }
-    // Eine Zelle je Stunde; beginnt oder endet die Luecke zur halben, ist die Zelle kuerzer.
-    val grenzen = listOf(luecke.from) +
-        generateSequence((luecke.from / 60 + 1) * 60) { it + 60 }.takeWhile { it < luecke.until }.toList() +
-        listOf(luecke.until)
+    // Die Zellen zeichnet das Gitter darunter; hier nur die antippbare Flaeche.
     Box(
         modifier
             .size(breite, RasterMass.px(luecke.until - luecke.from))
-            .drawBehind {
-                val r = CornerRadius(RasterMass.ecke.toPx())
-                val rand = RasterMass.rand.toPx()
-                val linie = 1.dp.toPx()
-                for ((von, bis) in grenzen.zipWithNext()) {
-                    val oben = RasterMass.px(von - luecke.from).toPx() + rand
-                    val h = maxOf(RasterMass.px(bis - von).toPx() - 2 * rand, 4.dp.toPx())
-                    drawRoundRect(f.surf, topLeft = Offset(0f, oben), size = Size(size.width, h), cornerRadius = r)
-                    drawRoundRect(
-                        f.line,
-                        topLeft = Offset(linie / 2, oben + linie / 2),
-                        size = Size(size.width - linie, h - linie),
-                        cornerRadius = r,
-                        style = Stroke(width = linie),
-                    )
-                }
-            }
             .pointerInput(luecke) {
                 detectTapGestures { ort -> wahl(luecke.from + floor(ort.y / stundePx * 60).toInt()) }
             }
@@ -402,7 +372,7 @@ private fun Block(
         if (zeichen != null && hoehe >= 20.dp) {
             Text(
                 zeichen,
-                style = TcmSchrift.display(Schrift.gewichtFett, with(LocalDensity.current) { (if (zeichen == "+") 16.dp else 12.5.dp).toSp() }),
+                style = Entwurf.schrift(with(LocalDensity.current) { (if (zeichen == "+") 17.dp else 14.dp).toSp() }, FontWeight.Bold),
                 color = belegungsText(l.art, f),
                 maxLines = 1,
                 modifier = Modifier.clearAndSetSemantics {},
@@ -412,31 +382,23 @@ private fun Block(
 }
 
 /**
- * Legende ueber dem Raster: bricht um und zeigt alle Arten, auch "gesperrt"
- * und "vorbei" (docs/design/ios-stil.md, Abschnitt 3). Jedes Kaestchen mit
- * Streifen oder Rand: die Toenungen allein liegen unter 3:1 (U29).
+ * Legende ueber dem Raster, umbrechend wie im Entwurf. Jedes Kaestchen mit
+ * Rand oder Muster: die Toenungen allein liegen unter 3:1 (U29).
  */
 @Composable
 fun RasterLegende() {
     val f = TcmTheme.farben
-    val ecke = RoundedCornerShape(4.dp)
-    val frei = Modifier
-        .background(f.surf, ecke)
-        .border(1.dp, f.line2, ecke)
-    val vorbei = Modifier
-        .background(f.surf2, ecke)
-        .border(1.dp, f.line, ecke)
+    val ecke = RoundedCornerShape(5.dp)
     Legende(
         listOf(
-            "frei" to frei,
-            "belegt" to Modifier.belegungsFlaeche(TimelineKind.BELEGT, f, 4.dp),
-            "Du" to Modifier.belegungsFlaeche(TimelineKind.EIGEN, f, 4.dp),
-            "sucht Mitspieler" to Modifier.belegungsFlaeche(TimelineKind.SUCHT, f, 4.dp),
-            "Training" to Modifier.belegungsFlaeche(TimelineKind.SERIE, f, 4.dp),
-            "gesperrt" to Modifier.belegungsFlaeche(TimelineKind.GESPERRT, f, 4.dp),
-            "vorbei" to vorbei,
+            "frei" to Modifier.background(f.surf, ecke).border(1.dp, f.line2, ecke),
+            "belegt" to Modifier.belegungsFlaeche(TimelineKind.BELEGT, f, 5.dp),
+            "Du" to Modifier.belegungsFlaeche(TimelineKind.EIGEN, f, 5.dp),
+            "sucht Mitspieler" to Modifier.belegungsFlaeche(TimelineKind.SUCHT, f, 5.dp),
+            "Training" to Modifier.belegungsFlaeche(TimelineKind.SERIE, f, 5.dp),
+            "gesperrt" to Modifier.belegungsFlaeche(TimelineKind.GESPERRT, f, 5.dp),
         ),
-        breite = 16.dp,
-        hoehe = 16.dp,
+        breite = 18.dp,
+        hoehe = 18.dp,
     )
 }

@@ -63,7 +63,11 @@ data class VeranstaltungDetail(
 
 class Vereinsdaten(val client: SupabaseClient) {
     /** Was ein schreibender Aufruf zurueckgibt: der Satz fuer die Anzeige und ob es geklappt hat. */
-    data class Ergebnis(val ok: Boolean, val meldung: String)
+    /**
+     * `id`: was die Datenbank angelegt hat (record_drink_purchase), sonst null.
+     * `warteliste`: event_anmelden hat "waitlisted" geantwortet.
+     */
+    data class Ergebnis(val ok: Boolean, val meldung: String, val id: String? = null, val warteliste: Boolean = false)
 
     private suspend fun <T> uebersetzt(aufruf: suspend () -> T): T = try {
         aufruf()
@@ -102,15 +106,20 @@ class Vereinsdaten(val client: SupabaseClient) {
     }
 
     /** Ein Artikel mit Menge (1 bis 50) - je Artikel ein Aufruf, es gibt keinen Sammelauftrag. */
-    suspend fun bucheGetraenk(itemId: String, menge: Int): Ergebnis = schreiben {
-        client.postgrest.rpc(
-            "record_drink_purchase",
-            buildJsonObject {
-                put("p_item_id", itemId)
-                put("p_quantity", menge)
-            },
-        )
-        "Gebucht."
+    /** Bucht und liefert die ID der neuen Entnahme - "Rückgängig" nimmt genau diese zurueck. */
+    suspend fun bucheGetraenk(itemId: String, menge: Int): Ergebnis {
+        var id: String? = null
+        val r = schreiben {
+            id = client.postgrest.rpc(
+                "record_drink_purchase",
+                buildJsonObject {
+                    put("p_item_id", itemId)
+                    put("p_quantity", menge)
+                },
+            ).decodeAs<String>()
+            "Gebucht."
+        }
+        return r.copy(id = id)
     }
 
     suspend fun storniereGetraenk(purchaseId: String): Ergebnis = schreiben {
@@ -168,9 +177,15 @@ class Vereinsdaten(val client: SupabaseClient) {
         put("p_note", bemerkung)
     }
 
-    suspend fun meldeAn(id: String, begleitpersonen: Int, bemerkung: String): Ergebnis = schreiben {
-        val stand = client.postgrest.rpc("event_anmelden", anmeldung(id, begleitpersonen, bemerkung)).decodeAs<String>()
-        if (stand == "waitlisted") "Ausgebucht – du stehst auf der Warteliste." else "Du bist angemeldet."
+    /** Ob angemeldet oder auf der Warteliste, sagt die Antwort der Datenbank (`warteliste`). */
+    suspend fun meldeAn(id: String, begleitpersonen: Int, bemerkung: String): Ergebnis {
+        var warteliste = false
+        val r = schreiben {
+            val stand = client.postgrest.rpc("event_anmelden", anmeldung(id, begleitpersonen, bemerkung)).decodeAs<String>()
+            warteliste = stand == "waitlisted"
+            if (warteliste) "Ausgebucht – du stehst auf der Warteliste." else "Du bist angemeldet."
+        }
+        return r.copy(warteliste = warteliste)
     }
 
     suspend fun aendereAnmeldung(id: String, begleitpersonen: Int, bemerkung: String): Ergebnis = schreiben {

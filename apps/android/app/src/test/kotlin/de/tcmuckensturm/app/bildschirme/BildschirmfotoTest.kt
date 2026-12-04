@@ -1,5 +1,12 @@
 package de.tcmuckensturm.app.bildschirme
 
+import de.tcmuckensturm.app.bildschirme.anmeldung.Rechtliches
+import de.tcmuckensturm.app.bildschirme.anmeldung.LocalRechtliches
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.background
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -39,7 +46,8 @@ class BildschirmfotoTest {
     @get:Rule val compose = createComposeRule()
 
     private fun foto(name: String, dunkel: Boolean, inhalt: @Composable () -> Unit) {
-        compose.setContent { TcmTheme(dunkel = dunkel) { inhalt() } }
+        val rechtliches = Rechtliches("https://tcm.test/datenschutz", "https://tcm.test/impressum")
+        compose.setContent { TcmTheme(dunkel = dunkel) { CompositionLocalProvider(LocalRechtliches provides rechtliches) { inhalt() } } }
         compose.onRoot().captureRoboImage("../docs/$name.png")
     }
 
@@ -79,9 +87,22 @@ class BildschirmfotoTest {
     }
 
     @Test
-    fun passwortVergessen() = foto("passwort-vergessen", dunkel = true) {
+    fun passwortVergessen() = foto("passwort-vergessen", dunkel = false) {
         PasswortVergessenInhalt(
-            email = TextFieldState("mitglied@tcm.local"),
+            email = TextFieldState(),
+            meldung = null,
+            fehler = null,
+            laeuft = false,
+            zurueck = {},
+            absenden = {},
+        )
+    }
+
+    /** Nach "Link anfordern": Schau in dein Postfach. */
+    @Test
+    fun passwortPostfach() = foto("passwort-postfach", dunkel = false) {
+        PasswortVergessenInhalt(
+            email = TextFieldState("noah.brandt@example.com"),
             meldung = PasswortTexte.UNTERWEGS,
             fehler = null,
             laeuft = false,
@@ -103,6 +124,26 @@ class BildschirmfotoTest {
             fortfahren = {},
             speichern = {},
         )
+    }
+
+    @Test
+    fun passwortLinkAbgelaufen() = foto("passwort-abgelaufen", dunkel = false) {
+        PasswortSetzenInhalt(
+            zustand = PasswortZustand.Fehler(PasswortTexte.ABGELAUFEN),
+            passwort = TextFieldState(),
+            wiederholung = TextFieldState(),
+            fehler = null,
+            laeuft = false,
+            neuerLink = {},
+            schliessen = {},
+            fortfahren = {},
+            speichern = {},
+        )
+    }
+
+    @Test
+    fun startLaedt() = foto("start-laedt", dunkel = false) {
+        Box(Modifier.fillMaxSize().background(TcmTheme.farben.bg), contentAlignment = Alignment.Center) { LadeLogo() }
     }
 
     /** Ohne Sitzung: die Bildschirme der Tabs zeichnen im Vorschaumodus, ohne Netz. */

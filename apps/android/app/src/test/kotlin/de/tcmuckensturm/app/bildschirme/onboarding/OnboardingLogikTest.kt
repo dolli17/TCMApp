@@ -111,6 +111,24 @@ class OnboardingLogikTest {
         assertEquals("19.09.2014", OnboardingLogik.stammdatenWerte(z.stammdaten)["birthday"])
     }
 
+    /** Die Seite "freigeschaltet" nennt die freiwilligen Schritte nach dem Mandat. */
+    @Test
+    fun freiwilligeSchritte() {
+        val z = OnboardingZustand.aus(BEISPIEL)!!.copy(
+            merkmale = listOf(OnboardingZustand.Merkmal("fotos", "Fotos und Veröffentlichung"), OnboardingZustand.Merkmal("news", "Vereinsnachrichten")),
+        )
+        val f = OnboardingLogik.freiwillige(z)
+        assertEquals(listOf(OnboardingSchrittKey.EINWILLIGUNGEN, OnboardingSchrittKey.TENNIS, OnboardingSchrittKey.EINSTELLUNGEN), f.map { it.key })
+        assertEquals("Fotos und Veröffentlichung, Vereinsnachrichten", f[0].unterzeile)
+        assertEquals("LK und nuLiga-ID", f[1].unterzeile)
+        assertEquals("E-Mails und Mitteilungen", f[2].unterzeile)
+        assertEquals("Freiwillige Angaben", OnboardingLogik.freiwillige(z.copy(merkmale = emptyList()))[0].unterzeile)
+
+        assertEquals("Noch ein kurzer Schritt", OnboardingLogik.nochSchritte(1))
+        assertEquals("Noch drei kurze Schritte", OnboardingLogik.nochSchritte(3))
+        assertEquals("Noch 7 kurze Schritte", OnboardingLogik.nochSchritte(7))
+    }
+
     @Test
     fun gewaehlterSchrittFaelltWeg() {
         // Erwachsen: Erziehungsberechtigte gibt es nicht mehr - dann der erste Schritt.

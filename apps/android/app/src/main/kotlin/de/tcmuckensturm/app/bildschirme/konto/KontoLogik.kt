@@ -92,6 +92,19 @@ object KontoLogik {
     // ---- Profilkopf -----------------------------------------------------------
 
     /** "Mitglied seit 2019", die Mannschaft und "Mannschaftsführer", soweit vorhanden. */
+    /** "NB" fuer den Avatar im Kopf. */
+    fun initialen(vorname: String, nachname: String): String = (vorname.take(1) + nachname.take(1)).uppercase()
+
+    /** Der frueheste angekuendigte Einzug als "18.12."; nichts angekuendigt: null. */
+    fun naechsterEinzug(offen: List<Forderung>): String? {
+        val tag = offen.filter { it.status == "notified" }.mapNotNull { it.dueDate }.filter { it.isNotEmpty() }.minOrNull() ?: return null
+        val d = tagDatum(tag)
+        return if (d.length == 10) d.take(6) else d
+    }
+
+    /** "•••• •••• •••• 0284" gross auf der Bankkarte. */
+    fun ibanMaskiert(m: MeinMandat): String = m.ibanLast4?.takeIf { it.isNotEmpty() }?.let { "•••• •••• •••• $it" } ?: "–"
+
     fun marken(p: MeinProfil?): List<String> {
         if (p == null) return emptyList()
         val liste = mutableListOf<String>()

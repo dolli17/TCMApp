@@ -14,6 +14,8 @@
 
 package de.tcmuckensturm.app.bildschirme.verein
 
+import de.tcmuckensturm.app.bildschirme.nachrichten.neuigkeiten
+import de.tcmuckensturm.app.bildschirme.nachrichten.VereinNeuigkeiten
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.navigation.NavGraphBuilder
@@ -56,6 +58,7 @@ fun NavGraphBuilder.vereinGraph(nav: NavHostController) {
         composable<VeranstaltungZiel> { eintrag ->
             VeranstaltungBildschirm(id = eintrag.toRoute<VeranstaltungZiel>().id, zurueck = { nav.popBackStack() })
         }
+        neuigkeiten<VereinNeuigkeiten>(nav)
     }
 }
 

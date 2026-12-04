@@ -106,8 +106,14 @@ class OnboardingModellTest {
         m.weiter(OnboardingSchrittKey.SEPA)
         assertEquals(1, e.abgeschlossen)
         assertTrue(m.stand.value.freigeschaltet)
-        assertEquals(Ergebnis.erfolg(OnboardingLogik.FREIGESCHALTET), m.stand.value.hinweis)
+        // Wie in iOS: erst die Seite "freigeschaltet", kein Hinweis über dem Schritt.
+        assertTrue(m.stand.value.feiern)
+        assertEquals(null, m.stand.value.hinweis)
         assertEquals(OnboardingSchrittKey.EINWILLIGUNGEN, m.stand.value.schritt)
+        m.gefeiert()
+        assertFalse(m.stand.value.feiern)
+        m.gefeiert(OnboardingSchrittKey.TENNIS)
+        assertEquals(OnboardingSchrittKey.TENNIS, m.stand.value.schritt)
 
         // Danach nicht noch einmal freischalten; der letzte Schritt fuehrt in die Tabs.
         m.weiter(OnboardingSchrittKey.TENNIS)

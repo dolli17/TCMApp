@@ -12,9 +12,9 @@ Git-Historie (`git show 9097399:apps/mobile/…`).
 |---|---|---|---|---|
 | ![Anmelden hell](docs/anmelden-hell.png) | ![Anmelden dunkel](docs/anmelden-dunkel.png) | ![Kein Zugang](docs/kein-zugang.png) | ![Tabs hell](docs/tabs-hell.png) | ![Tabs dunkel](docs/tabs-dunkel.png) |
 
-| Anmeldefehler | Passwort vergessen | Passwort festlegen | Emulator, angemeldet |
-|---|---|---|---|
-| ![Anmeldefehler](docs/anmelden-fehler.png) | ![Passwort vergessen](docs/passwort-vergessen.png) | ![Passwort festlegen](docs/passwort-setzen.png) | ![Rauchtest](docs/rauchtest-angemeldet.png) |
+| Anmeldefehler | Passwort vergessen | Schau in dein Postfach | Passwort festlegen | Link abgelaufen | Start | Emulator, angemeldet |
+|---|---|---|---|---|---|---|
+| ![Anmeldefehler](docs/anmelden-fehler.png) | ![Passwort vergessen](docs/passwort-vergessen.png) | ![Postfach](docs/passwort-postfach.png) | ![Passwort festlegen](docs/passwort-setzen.png) | ![Link abgelaufen](docs/passwort-abgelaufen.png) | ![Start](docs/start-laedt.png) | ![Rauchtest](docs/rauchtest-angemeldet.png) |
 
 ### Home, Glocke, Neuigkeiten
 
@@ -91,7 +91,7 @@ targetSdk 36, gelaufen auf dem API-35-Emulator.
 
 | Konto, hell | Konto, dunkel | Persönlich und Einstellungen | Abrechnung | Meine Daten | Einwilligungen | Mandat | Passwort | Kündigung |
 |---|---|---|---|---|---|---|---|---|
-| ![Konto hell](docs/konto-hell.png) | ![Konto dunkel](docs/konto-dunkel.png) | ![Persönlich und Einstellungen](docs/konto-profil-hell.png) | ![Abrechnung](docs/konto-abrechnung-hell.png) | ![Meine Daten](docs/konto-daten-dunkel.png) | ![Einwilligungen](docs/konto-einwilligungen-hell.png) | ![Mandat](docs/konto-bank-hell.png) | ![Passwort](docs/konto-passwort-hell.png) | ![Kündigung](docs/konto-kuendigung-hell.png) |
+| ![Konto hell](docs/konto-hell.png) | ![Konto dunkel](docs/konto-dunkel.png) | ![Einstellungen](docs/konto-einstellungen-hell.png) | ![Abrechnung](docs/konto-abrechnung-hell.png) | ![Meine Daten](docs/konto-daten-dunkel.png) | ![Einwilligungen](docs/konto-einwilligungen-hell.png) | ![Mandat](docs/konto-bank-hell.png) | ![Passwort](docs/konto-passwort-hell.png) | ![Kündigung](docs/konto-kuendigung-hell.png) |
 
 Weitere Bilder (je hell und dunkel, mit Ladefehler, beim Laden) unter `docs/konto-*.png`, aus
 `KontoBildfotoTest` mit Beispieldaten ohne Netz.
@@ -121,9 +121,9 @@ Beispieldaten aus `VerwaltungAttrappe` (`VerwaltungBildschirmfotoTest`), ohne Ne
 
 | Deine Daten | Rechtliches | Erziehungsberechtigte | SEPA, dunkel | Freigeschaltet | App-Einstellungen | Push-Schalter |
 |---|---|---|---|---|---|---|
-| ![Stammdaten](docs/onboarding-stammdaten-hell.png) | ![Rechtliches](docs/onboarding-rechtliches-hell.png) | ![Erziehungsberechtigte](docs/onboarding-erziehungsberechtigte-hell.png) | ![SEPA](docs/onboarding-sepa-dunkel.png) | ![Einwilligungen](docs/onboarding-einwilligungen-hell.png) | ![Einstellungen](docs/onboarding-einstellungen-dunkel.png) | ![Push](docs/push-schalter-hell.png) |
+| ![Stammdaten](docs/onboarding-stammdaten-hell.png) | ![Rechtliches](docs/onboarding-rechtliches-hell.png) | ![Erziehungsberechtigte](docs/onboarding-erziehungsberechtigte-hell.png) | ![SEPA](docs/onboarding-sepa-dunkel.png) | ![Freigeschaltet](docs/onboarding-freigeschaltet-hell.png) | ![Einstellungen](docs/onboarding-einstellungen-dunkel.png) | ![Push](docs/push-schalter-hell.png) |
 
-Weitere Schritte (Passwort, Notfallkontakt, Tennis, Mandat ohne Gläubigerdaten, Ladefehler) unter
+Weitere Schritte (Passwort, Einwilligungen, Notfallkontakt, Tennis, Mandat ohne Gläubigerdaten, Ladefehler) unter
 `docs/onboarding-*.png`, aus `OnboardingBildfotoTest` mit Beispieldaten ohne Netz.
 
 ### Widgets
@@ -353,17 +353,20 @@ Für parallele Spuren gilt:
   `translateDbError`, Anmeldefehler, `zugangsGrund`, `sichererWeiterPfad`, für das Konto
   `memberProfileSchema` (`Profil.kt`), Kündigung (`Kontoloeschung.kt`), `CHARGE_KIND_LABEL` und
   `merkmalBeschreibung` (`Merkmaltexte.kt`), `Zahlen.deutsch`.
-- **Konto** (`bildschirme/konto/`, wie `Bildschirme/Konto/` in iOS): Profilzeile (führt zu
-  „Persönlich“ und „Einstellungen“, Ziel `KontoProfil`, Titel ist der Name), Abrechnung als eine
-  Zeile „Offen · N Posten“ (führt zu den Posten, Ziel `KontoAbrechnung`; `my_charges` plus laufende
-  Getränke, zurückgebuchte Lastschriften), Arbeitsdienst mit Balken (führt in den Reiter im Verein),
-  Datenschutz, Impressum, Abmelden, abgesetzt die Kündigung. Beide Unterseiten teilen das
-  `KontoModell` von `KontoStart`. Die Formulare sind Bottom Sheets: Meine Daten und Notfallkontakt (geprüft mit `kern/Profil.kt`, dann
+- **Konto** (`bildschirme/konto/`, wie `Bildschirme/Konto/` in iOS): oben rechts die Glocke, der
+  Name groß mit Avatar (führt zu Meine Daten), blau „Offen · N Posten“ mit „Abrechnung ansehen“
+  (Ziel `KontoAbrechnung`: Einzugskarte mit den Stufen, Posten mit Datumskachel; `my_charges` plus
+  laufende Getränke, zurückgebuchte Lastschriften rot), die Karte „Persönlich“ (Meine Daten,
+  Notfallkontakt, Tennis, Mannschaft, Bankverbindung & Mandat, Einstellungen), Datenschutz,
+  Impressum, Abmelden, abgesetzt die Kündigung. Einstellungen (Ziel `KontoEinstellungen`):
+  Erscheinungsbild als Vorschau, Mitteilungen, Einwilligungen, Passwort. Alle Unterseiten teilen das
+  `KontoModell` von `KontoStart`. Die Formulare sind eigene Seiten (Ziel `KontoFormular`, mit
+  Änderungen fragt Zurück erst nach, „Speichern“ unten fest): Meine Daten und Notfallkontakt (geprüft mit `kern/Profil.kt`, dann
   `save_my_profile` nur mit geänderten Feldern bzw. `save_my_notfallkontakt`), Einwilligungen
   (`member_attributes`, nur selbst pflegbare), Bankverbindung & Mandat (nur lesen, IBAN nur mit den
   letzten vier Stellen), Passwort ändern (`Sitzung.passwortSpeichern(imKonto = true)`: ohne Sitzung
   „neu anmelden“ statt „Link abgelaufen“), Mitgliedschaft kündigen beantragen
-  (`kern/Kontoloeschung.kt`). Erscheinungsbild System/Hell/Dunkel wirkt sofort und bleibt
+  (`kern/Kontoloeschung.kt`, als einziges noch ein Blatt). Erscheinungsbild System/Hell/Dunkel wirkt sofort und bleibt
   gespeichert. Abmelden mit Rückfrage über `Sitzung.abmelden()`. Gespeichert meldet eine Snackbar.
   Datenzugriff nur über RPCs (`daten/Kontodaten.kt`, Getränke und Arbeitsdienst aus
   `daten/Startdaten.kt`). Stunden stehen deutsch mit Komma (`kern/Zahlen.kt`: „6,5 / 10 h“). Der
@@ -381,16 +384,17 @@ Für parallele Spuren gilt:
   `OnboardingModell` (ViewModel).
 - **Verwaltung** (`bildschirme/verwaltung/`, `daten/Verwaltungsdaten.kt`, wie
   `Bildschirme/Verwaltung/` in iOS): Tab nur mit Platzrechten oder Admin (`ich()`), Segmente
-  „Plätze“ und „Serien“ (klebt beim Rollen). Plätze zum Lesen mit dem Zustand von jetzt (frei,
-  gesperrt bis …, Serie bis …, stillgelegt; aus `court_overview` und `day_schedule`); eine
+  „Plätze“ und „Serien“ als Reiter. Plätze zum Lesen mit dem Zustand von jetzt (frei,
+  gesperrt bis …, Serie bis …, stillgelegt als Pille; aus `court_overview` und `day_schedule`); eine
   Sperrung führt in den Tab Plätze. Blätter: Plätze sperren (`create_blocking`, zweistufig mit
   Rückfrage vor dem Verdrängen), Serie anlegen (`preview_series` als Vorschau, dann
   `create_series`), Serie ändern (`update_series`, zweistufig) oder beenden (`end_series`, mit
-  Rückfrage). Die Hauptaktion steht als Symbol oben rechts (Schloss bzw. Plus), die Meldung danach
-  über der Liste. Unten der Weg ins Web (Admins
+  Rückfrage). Die Blätter wie in iOS: ✕ links, der Knopf unten fest, Plätze und Wochentage als
+  runde Knöpfe. Die Hauptaktion ist das blaue Plus oben rechts (sperren bzw. Serie anlegen), die
+  Meldung danach über der Liste. Unten der Weg ins Web als Karte (Admins
   `SITE_URL/admin`, Platzwart `SITE_URL/admin/plaetze`) als Custom Tab (`androidx.browser`),
-  ohne Webadresse (lokal) nur der Satz. Uhrzeit und Datum werden getippt (HH:MM, TT.MM.JJJJ) wie
-  in iOS und Expo; reine Logik in `VerwaltungLogik.kt`.
+  ohne Webadresse (lokal) ohne Verweis. Uhrzeit und Datum stehen in grauen Feldern und öffnen Uhr
+  bzw. Kalender (`ZeitFeld`, `DatumFeld`); reine Logik in `VerwaltungLogik.kt`.
 - **Gemeinsame Bausteine** (`bildschirme/Bausteine.kt`): `GrosserKopf` (Titel, Glocke, Avatar
   auf allen Tabs gleich), `Hauptknopf` (groß oder `kompakt`, `rot`, gesperrt neutral mit Grund),
   `LeiserKnopf`, `Leise`, `Hinweis`, `Erneut`, `ImVordergrund`, `randlos`. Für große Schrift:

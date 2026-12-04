@@ -11,26 +11,22 @@
 package de.tcmuckensturm.app.bildschirme.nachrichten
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -39,22 +35,24 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import de.tcmuckensturm.app.bildschirme.Fehlerzeile
-import de.tcmuckensturm.app.bildschirme.Fehlerzustand
+import androidx.compose.ui.unit.sp
+import de.tcmuckensturm.app.bildschirme.Entwurf
+import de.tcmuckensturm.app.bildschirme.FehlerKarte
+import de.tcmuckensturm.app.bildschirme.TennisAktualisieren
+import de.tcmuckensturm.app.bildschirme.ZurueckKopf
 import de.tcmuckensturm.app.bildschirme.home.HomeLogik
 import de.tcmuckensturm.app.daten.Benachrichtigung
 import de.tcmuckensturm.app.daten.Meldung
 import de.tcmuckensturm.app.daten.Startdaten
 import de.tcmuckensturm.app.start.LocalSitzung
-import de.tcmuckensturm.app.theme.TcmSchrift
 import de.tcmuckensturm.app.theme.TcmTheme
-import de.tcmuckensturm.app.ui.tokens.Abstand
-import de.tcmuckensturm.app.ui.tokens.Schrift
 import java.time.Instant
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.launch
@@ -111,7 +109,6 @@ fun NachrichtenBildschirm(zurueck: () -> Unit, zuVeranstaltung: (String) -> Unit
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NachrichtenInhalt(
     zustand: NachrichtenZustand,
@@ -122,58 +119,67 @@ fun NachrichtenInhalt(
     jetzt: Instant = Instant.now(),
 ) {
     val f = TcmTheme.farben
-    PullToRefreshBox(
-        isRefreshing = zustand.aktualisiert,
-        onRefresh = nachladen,
-        modifier = Modifier
+    val aktiv = !zustand.laedt && HomeLogik.zeigeAlleGelesen(zustand.nachrichten, zustand.alleGesehen)
+    Column(
+        Modifier
             .fillMaxSize()
-            .background(f.gruppenGrund),
+            .background(f.bg)
+            .statusBarsPadding(),
     ) {
-        Column(
-            Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .statusBarsPadding()
-                .padding(horizontal = Abstand.rand)
-                .padding(bottom = Abstand.abschnitt),
-            verticalArrangement = Arrangement.spacedBy(Abstand.m),
-        ) {
-            // Oben in einer Zeile: zurueck als runder Knopf, rechts "Alle als gelesen".
-            Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(
-                    onClick = zurueck,
-                    colors = IconButtonDefaults.iconButtonColors(containerColor = f.surf2),
-                ) {
-                    Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Zurück", tint = f.ink)
-                }
-                Spacer(Modifier.weight(1f))
-                if (!zustand.laedt && HomeLogik.zeigeAlleGelesen(zustand.nachrichten, zustand.alleGesehen)) {
-                    AlleGelesenKnopf(alleGelesen)
+        // Kopf wie im Entwurf: rund zurueck, mittig der Titel, rechts blau "Alle als gelesen" (grau, wenn nichts neu ist).
+        ZurueckKopf("Neuigkeiten", aktion = zurueck) {
+            Text(
+                "Alle als gelesen",
+                style = Entwurf.schrift(15.sp, FontWeight.SemiBold),
+                color = if (aktiv) f.blueInk else f.line2,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(enabled = aktiv, role = Role.Button, onClick = alleGelesen)
+                    .padding(horizontal = 4.dp, vertical = 12.dp),
+            )
+        }
+        TennisAktualisieren(zustand.aktualisiert, nachladen, Modifier.fillMaxSize()) {
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(bottom = 28.dp),
+            ) {
+                if (zustand.laedt) {
+                    NachrichtenLaedt()
+                } else {
+                    zustand.fehler?.let {
+                        Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 18.dp)) {
+                            FehlerKarte(it, zustand.aktualisiert, nachladen)
+                        }
+                    }
+                    zustand.nachrichten?.let {
+                        NachrichtenListe(it, zustand.alleGesehen, jetzt, zuVeranstaltung)
+                    }
                 }
             }
-            Text(
-                "Neuigkeiten",
-                style = TcmSchrift.display(Schrift.gewichtFett, Schrift.seitentitel, Schrift.laufweiteTitel),
-                color = f.ink,
-                modifier = Modifier
-                    .padding(bottom = Abstand.s)
-                    .semantics { heading() },
-            )
-            if (zustand.laedt) {
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(top = 40.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    CircularProgressIndicator(color = f.muted)
-                }
-            } else {
-                zustand.fehler?.let {
-                    if (zustand.nachrichten == null) Fehlerzustand(it, zustand.aktualisiert, erneut = nachladen) else Fehlerzeile(it, zustand.aktualisiert, nachladen)
-                }
-                zustand.nachrichten?.let {
-                    NachrichtenListe(it, zustand.alleGesehen, jetzt, zuVeranstaltung)
+        }
+    }
+}
+
+/** Ladezustand wie im Entwurf: graue Kreise und Balken in der Form der Zeilen. */
+@Composable
+private fun NachrichtenLaedt() {
+    val grau = TcmTheme.farben.chip
+    Column(Modifier.semantics(mergeDescendants = true) { contentDescription = "Wird geladen" }) {
+        Box(
+            Modifier
+                .padding(start = 20.dp, top = 18.dp, bottom = 6.dp)
+                .size(60.dp, 12.dp)
+                .background(grau, RoundedCornerShape(4.dp)),
+        )
+        repeat(5) {
+            Row(Modifier.padding(horizontal = 20.dp, vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Box(Modifier.size(42.dp).background(grau, CircleShape))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(Modifier.fillMaxWidth(0.6f).height(16.dp).background(grau, RoundedCornerShape(6.dp)))
+                    Box(Modifier.fillMaxWidth(0.9f).height(14.dp).background(grau, RoundedCornerShape(6.dp)))
+                    Box(Modifier.fillMaxWidth(0.7f).height(14.dp).background(grau, RoundedCornerShape(6.dp)))
                 }
             }
         }
