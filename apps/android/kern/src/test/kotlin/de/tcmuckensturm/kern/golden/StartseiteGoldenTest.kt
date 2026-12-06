@@ -38,6 +38,7 @@ class StartseiteGoldenTest {
     data class Merkmale(
         override val kind: String? = null,
         @SerialName("is_own") override val isOwn: Boolean? = null,
+        @SerialName("bin_dabei") override val binDabei: Boolean? = null,
         @SerialName("partner_wanted") override val partnerWanted: Boolean? = null,
         override val frei: Int? = null,
         @SerialName("series_id") override val seriesId: String? = null,

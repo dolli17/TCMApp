@@ -61,6 +61,29 @@ final class PlaetzeLogikTests: XCTestCase {
         XCTAssertTrue(PlaetzeLogik.oeffnebar(try belegung(["kind": "blocking", "series_id": "s"]), darfPlaetze: false))
     }
 
+    func testEingetragenIstEigen() throws {
+        // Mitspieler gesucht, man hat sich eingetragen: im Plan "Du", nicht fremd.
+        let voll = try belegung(["partner_wanted": true, "frei": 0, "bin_dabei": true, "is_own": false])
+        XCTAssertEqual(Startseite.occupancyKind(voll), .eigen)
+        XCTAssertEqual(Platzplan.occupancyLabel(voll).title, "Du")
+        let offen = try belegung(["partner_wanted": true, "frei": 1, "bin_dabei": true, "is_own": false])
+        XCTAssertEqual(Startseite.occupancyKind(offen), .eigen)
+        XCTAssertEqual(Startseite.occupancyKind(try belegung(["bin_dabei": false])), .belegt)
+    }
+
+    func testVorbeiBis() {
+        // 08:00 bis 21:00, jetzt 14:10
+        func bis(_ tag: String, _ jetztMin: Int = 850) -> Int {
+            PlaetzeLogik.vorbeiBis(tag: tag, heute: "2026-10-29", jetztMin: jetztMin, oeffnung: 480, schluss: 1260)
+        }
+        XCTAssertEqual(bis("2026-10-28"), 1260)
+        XCTAssertEqual(bis("2026-10-29"), 850)
+        XCTAssertEqual(bis("2026-10-30"), 480)
+        // Vor der Oeffnung nichts, nach Schluss alles
+        XCTAssertEqual(bis("2026-10-29", 400), 480)
+        XCTAssertEqual(bis("2026-10-29", 1300), 1260)
+    }
+
     func testStartzeitenUndStunde() throws {
         // 17:30-18:30 belegt: um 16 Uhr gehen beide Haelften, um 17 Uhr keine, um 18 Uhr nur 18:30.
         let b = try belegung(["starts_at": "2026-10-29T16:30:00Z", "ends_at": "2026-10-29T17:30:00Z"])

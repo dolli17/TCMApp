@@ -137,6 +137,17 @@ object PlaetzeLogik {
     fun oeffnebar(b: Belegungsmerkmale, darfPlaetze: Boolean): Boolean =
         if (Startseite.occupancyKind(b) == TimelineKind.GESPERRT) darfPlaetze else true
 
+    /**
+     * Bis zu welcher Minute der Tag im Raster vorbei ist (wie vorbeiBis im Web):
+     * an frueheren Tagen ganz, heute bis jetzt, an spaeteren gar nicht.
+     * Die Flaeche bis dahin ist abgedunkelt, damit sie nicht wie freie Zeit aussieht.
+     */
+    fun vorbeiBis(tag: String, heute: String, jetztMin: Int, oeffnung: Int, schluss: Int): Int = when {
+        tag < heute -> schluss
+        tag == heute -> jetztMin.coerceIn(oeffnung, schluss)
+        else -> oeffnung
+    }
+
     /** Die Startzeiten im Anzeigeblock (bei 60 Minuten 17:00-18:00), die canStartAt bestehen. */
     fun startzeiten(
         tag: String,

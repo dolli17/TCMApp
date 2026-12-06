@@ -175,6 +175,20 @@ describe("timelineSegments", () => {
     expect(arten).toEqual(["belegt", "eigen", "sucht", "belegt", "gesperrt", "serie"]);
   });
 
+  it("ein Spiel, in das man sich eingetragen hat, ist das eigene", () => {
+    const arten = timelineSegments(
+      [
+        // Mitspieler gesucht, voll geworden: ohne bin_dabei waere das "belegt"
+        b("10:00", "11:00", { partner_wanted: true, frei: 0, bin_dabei: true }),
+        // Es sucht weiter, man ist aber schon dabei
+        b("11:00", "12:00", { partner_wanted: true, frei: 1, bin_dabei: true }),
+      ],
+      AUF,
+      ZU,
+    ).map((s) => s.art);
+    expect(arten).toEqual(["eigen", "eigen"]);
+  });
+
   it("eine Serie bleibt Serie, auch wenn sie dem Mitglied selbst gehoert", () => {
     const [s] = timelineSegments([b("16:00", "19:00", { series_id: "s1", is_own: true })], AUF, ZU);
     expect(s!.art).toBe("serie");

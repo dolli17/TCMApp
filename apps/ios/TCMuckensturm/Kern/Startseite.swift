@@ -19,9 +19,16 @@ protocol Zeitraum {
 protocol Belegungsmerkmale {
     var kind: String? { get }
     var isOwn: Bool? { get }
+    /// Als Mitspieler eingetragen (day_schedule.bin_dabei)
+    var binDabei: Bool? { get }
     var partnerWanted: Bool? { get }
     var frei: Int? { get }
     var seriesId: String? { get }
+}
+
+extension Belegungsmerkmale {
+    /// Wer bin_dabei nicht kennt, ist nicht eingetragen.
+    var binDabei: Bool? { nil }
 }
 
 protocol Benachrichtigungsdaten {
@@ -154,7 +161,7 @@ enum Startseite {
     static func occupancyKind(_ b: some Belegungsmerkmale) -> TimelineKind {
         if let serie = b.seriesId, !serie.isEmpty { return .serie }
         if b.kind == "blocking" { return .gesperrt }
-        if b.isOwn == true { return .eigen }
+        if b.isOwn == true || b.binDabei == true { return .eigen }
         if b.partnerWanted == true, (b.frei ?? 0) > 0 { return .sucht }
         return .belegt
     }

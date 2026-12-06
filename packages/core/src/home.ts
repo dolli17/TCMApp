@@ -136,6 +136,8 @@ export type TimelineKind = "belegt" | "eigen" | "sucht" | "serie" | "gesperrt";
 export interface OccupancyFlags {
   kind?: string | null;
   is_own?: boolean | null;
+  /** Als Mitspieler eingetragen (day_schedule.bin_dabei) */
+  bin_dabei?: boolean | null;
   partner_wanted?: boolean | null;
   frei?: number | null;
   series_id?: string | null;
@@ -147,12 +149,13 @@ export interface OccupancyFlags {
  * mit series_id an - die Serie muss deshalb vor der Sperrung stehen, sonst
  * sieht jedes Training aus wie eine Sperrung. Eine Sperrung ist nie "eigen",
  * und eine eigene Buchung, die Mitspieler sucht, bleibt fuer den Bucher
- * "eigen".
+ * "eigen". Wer sich in ein Spiel eingetragen hat, spielt mit: auch das ist
+ * "eigen", nicht "belegt" oder "sucht".
  */
 export function occupancyKind(b: OccupancyFlags): TimelineKind {
   if (b.series_id) return "serie";
   if (b.kind === "blocking") return "gesperrt";
-  if (b.is_own) return "eigen";
+  if (b.is_own || b.bin_dabei) return "eigen";
   if (b.partner_wanted && (b.frei ?? 0) > 0) return "sucht";
   return "belegt";
 }

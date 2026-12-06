@@ -90,6 +90,8 @@ struct WidgetBelegung: Codable, Equatable, Sendable, BelegterSlot, Belegungsmerk
     let partnerWanted: Bool?
     let frei: Int?
     let seriesId: String?
+    /// Als Mitspieler eingetragen; fehlt in Schnappschuessen aelterer Versionen.
+    var binDabei: Bool? = nil
 }
 
 /// Die Belegung eines Berliner Tages mit den Regeln aus booking_settings.
@@ -176,7 +178,8 @@ extension WidgetSchnappschuss {
             belegungen: d.belegung.map { b in
                 WidgetBelegung(
                     courtId: b.courtId, startsAt: b.startsAt, endsAt: b.endsAt, kind: b.kind,
-                    isOwn: b.isOwn, partnerWanted: b.partnerWanted, frei: b.frei, seriesId: b.seriesId
+                    isOwn: b.isOwn, partnerWanted: b.partnerWanted, frei: b.frei, seriesId: b.seriesId,
+                    binDabei: b.binDabei
                 )
             }
         )
