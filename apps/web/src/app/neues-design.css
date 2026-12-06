@@ -2408,12 +2408,12 @@ dialog.fenster.blatt-neu .serien-daten, .serien-daten { margin: 0 0 12px; displa
 /* --- Veranstaltung für Mitglieder (Board Verein Veranstaltung) --------------- */
 .veranstaltung-mitglied .rueck-text { display: inline-block; margin: 4px 0 14px; color: var(--blue); font-weight: 600; text-decoration: none; font-size: 15px; }
 .event-titelzeile { display: flex; align-items: center; gap: 20px; }
-.event-kachel { display: none; }
+.va-datum-kachel { display: none; }
 @media (min-width: 1024px) {
-  .event-kachel { display: grid; place-content: center; text-align: center; width: 84px; height: 88px; border-radius: 22px; background: var(--blue-soft); flex: none; }
-  .event-kachel small { font-size: 13px; font-weight: 700; color: var(--blue-ink); }
-  .event-kachel b { font-family: var(--font-display); font-size: 36px; line-height: 1; color: var(--ink); }
-  .event-kachel.deins { background: #FFF6D1; } .event-kachel.deins small { color: #7A5C00; }
+  .va-datum-kachel { display: grid; place-content: center; text-align: center; width: 84px; height: 88px; border-radius: 22px; background: var(--blue-soft); flex: none; }
+  .va-datum-kachel small { font-size: 13px; font-weight: 700; color: var(--blue-ink); }
+  .va-datum-kachel b { font-family: var(--font-display); font-size: 36px; line-height: 1; color: var(--ink); }
+  .va-datum-kachel.deins { background: #FFF6D1; } .va-datum-kachel.deins small { color: #7A5C00; }
   .veranstaltung-mitglied .event-kopf .pagetitle { font-size: 40px; margin: 4px 0 0; }
   .veranstaltung-mitglied .event-raster { margin-top: 20px; }
 }
@@ -2432,7 +2432,7 @@ dialog.fenster.blatt-neu .serien-daten, .serien-daten { margin: 0 0 12px; displa
 .veranstaltung-mitglied .event-text p { margin: 0; font-size: 16px; color: var(--ink); }
 .wer-kommt p { display: flex; align-items: center; gap: 10px; margin: 0; font-size: 15px; color: var(--ink); }
 .du-kreis { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: #FFF6D1; color: #7A5C00; box-shadow: inset 0 0 0 2px #E8C547; font-size: 13px; font-weight: 700; }
-.event-kachel small, .event-kachel b { display: block; }
+.va-datum-kachel small, .va-datum-kachel b { display: block; }
 @media (min-width: 1024px) { .veranstaltung-mitglied .event-kopf { margin-bottom: 0; } .veranstaltung-mitglied .event-raster { margin-top: 8px !important; } }
 
 /* --- Arbeitsdienst im Verein (Board Verein Arbeitsdienst) -------------------- */

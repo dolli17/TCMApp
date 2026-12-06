@@ -81,7 +81,7 @@ export default async function VeranstaltungSeite({ params }: { params: Promise<{
           ‹ {e.kind === "arbeitsdienst" ? "Zurück zum Arbeitsdienst" : "Zurück zu den Veranstaltungen"}
         </Link>
         <div className="event-titelzeile">
-          <span className={`event-kachel${e.mein_status === "registered" ? " deins" : ""}`} aria-hidden="true">
+          <span className={`va-datum-kachel${e.mein_status === "registered" ? " deins" : ""}`} aria-hidden="true">
             <small>{MON.format(start).replace(".", "").toUpperCase()}</small>
             <b>{TAGZAHL.format(start)}</b>
           </span>
