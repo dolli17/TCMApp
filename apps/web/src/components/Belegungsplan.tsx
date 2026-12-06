@@ -10,7 +10,7 @@ import {
   austragen, belegungAm, buchen, mitspielen, mitspielerAendern, mitspielerSuchen, serienterminAbsagen,
   sperreAendern, sperreAufheben, stornieren, stundeSperren, umsetzen,
 } from "@/app/plan/aktionen";
-import { BuchungsFenster } from "@/components/BuchungsFenster";
+import { BuchungsFenster, type SerieKurz } from "@/components/BuchungsFenster";
 import { Toast, type Meldung } from "@/components/Toast";
 
 export interface Platz { id: string; name: string; short_name: string }
@@ -86,6 +86,10 @@ interface Props {
   gastgebuehrCents: number;
   /** Vorstand, App Admin oder Platzwart: sperren und fremde Buchungen verwalten. */
   darfPlaetze: boolean;
+  /** Belegung in der Verwaltung (Board VwBelegung): im Kopf „N Std frei“ statt des Status. */
+  verwaltung?: boolean;
+  /** Serien für das Blatt eines Serientermins in der Verwaltung */
+  serien?: SerieKurz[];
 }
 
 // Die Zeitrechnung kommt aus @tcm/core: dieselben Funktionen benutzt die
@@ -470,7 +474,7 @@ export function Belegungsplan(props: Props) {
     // Nur beim Ankommen mit dem Parameter, nicht bei jeder neuen Belegung.
   }, [buchenJetzt, wunschPlatz]);
 
-  const legende = <Legende />;
+  const legende = <Legende verwaltung={props.verwaltung} />;
 
   // Wird die Zeit inzwischen belegt oder ist sie vorbei, verschwindet die Leiste.
   const gueltigeAuswahl =
@@ -525,11 +529,22 @@ export function Belegungsplan(props: Props) {
                 leadDays: props.vorlaufTage,
                 now: jetzt,
               });
+              // Verwaltung: freie Stunden des ganzen Tags; ganz gesperrt heißt „gesperrt“.
+              const belegtMin = props.belegungen
+                .filter((b) => b.court_id === platz.id)
+                .reduce((s, b) => s + Math.max(0, Math.min(schlussMin, lokaleMinuten(b.ends_at)) - Math.max(oeffnungMin, lokaleMinuten(b.starts_at))), 0);
+              const freiStd = Math.max(0, schlussMin - oeffnungMin - belegtMin) / 60;
+              const ganzGesperrt = props.belegungen.some((b) => b.court_id === platz.id && b.kind === "blocking" && !b.series_id
+                && lokaleMinuten(b.starts_at) <= oeffnungMin && lokaleMinuten(b.ends_at) >= schlussMin);
               return (
                 <div key={platz.id} className="spalten-kopf">
                   <b className="dpl lang">{platz.name}</b>
                   <b className="dpl kurz" aria-hidden="true">{nummer(platz)}</b>
-                  <small className={`status-${st.art}`}>{st.text}</small>
+                  {props.verwaltung ? (
+                    <small className="status-verwaltung">{ganzGesperrt ? "gesperrt" : `${String(Math.round(freiStd * 10) / 10).replace(".", ",")} Std frei`}</small>
+                  ) : (
+                    <small className={`status-${st.art}`}>{st.text}</small>
+                  )}
                 </div>
               );
             })}
@@ -556,7 +571,7 @@ export function Belegungsplan(props: Props) {
                   className={`stunde tnum${istHeute && verdecktVonJetzt(m, lokaleJetzt(jetzt)) ? " verdeckt" : ""}`}
                   style={{ top: hoehe(m - oeffnungMin) }}
                 >
-                  {String(Math.floor(m / 60)).padStart(2, "0")}
+                  {String(Math.floor(m / 60)).padStart(2, "0")}{props.verwaltung ? ":00" : ""}
                 </span>
               ))}
             </div>
@@ -626,7 +641,23 @@ export function Belegungsplan(props: Props) {
                     const bis = Math.min(schlussMin, lokaleMinuten(b.ends_at));
                     const klasse = `beleg ${ART_KLASSE[occupancyKind(b)]}${istMarkiert(b) ? " markiert" : ""}`;
                     const stil = { top: hoehe(von - oeffnungMin, 2), height: `max(${hoehe(bis - von, -4)}, 18px)` };
-                    const inhalt = (
+                    // Verwaltung (Board VwBelegung): Namen oder Titel fett, darunter Zeit und Art.
+                    const nachname = (n: string) => n.trim().split(/\s+/).at(-1) ?? n;
+                    const vTitel = b.series_id
+                      ? (b.title ?? b.type_name)
+                      : b.kind === "blocking"
+                        ? blockingLabel(b).kategorie
+                        : [b.owner_name, ...b.players].filter(Boolean).map((n) => nachname(n!)).slice(0, 2).join(" / ")
+                          + (b.players.length > 1 ? ` +${b.players.length - 1}` : "");
+                    const inhalt = props.verwaltung ? (
+                      <>
+                        <b className="v-titel" aria-hidden="true">{vTitel || "belegt"}</b>
+                        <span className="v-zeit tnum" aria-hidden="true">
+                          {alsUhrzeit(lokaleMinuten(b.starts_at))}–{alsUhrzeit(lokaleMinuten(b.ends_at))} · {b.series_id ? "Serie" : b.kind === "blocking" ? (blockingLabel(b).grund || "Sperrung") : b.type_name}
+                        </span>
+                        <span className="wer">{wer(b)}</span>
+                      </>
+                    ) : (
                       <>
                         <span className="kurz" aria-hidden="true">{kurz(b)}</span>
                         <span className="zeit tnum">
@@ -695,6 +726,7 @@ export function Belegungsplan(props: Props) {
         <BuchungsFenster
           key={fenster.modus === "buchen" ? `b${fenster.courtId}${fenster.start}` : `v${fenster.belegung.booking_id}`}
           fenster={fenster}
+          serien={props.serien}
           datum={props.datum}
           plaetze={props.plaetze}
           belegungen={props.belegungen}
@@ -799,7 +831,17 @@ function BuchenLeiste({ platz, von, bis, freiBis, knopf, onBuchen, onVerwerfen }
 
 /* --- Legende --------------------------------------------------------------- */
 
-export function Legende() {
+export function Legende({ verwaltung }: { verwaltung?: boolean } = {}) {
+  if (verwaltung) {
+    return (
+      <ul className="legende verwaltung" aria-label="Legende">
+        <li><i className="belegt" aria-hidden="true" />Buchung</li>
+        <li><i className="serie-voll" aria-hidden="true" />Serie (Training, Medenspiel)</li>
+        <li><i className="gesperrt" aria-hidden="true" />Sperrung</li>
+        <li><i className="jetzt" aria-hidden="true" />Jetzt</li>
+      </ul>
+    );
+  }
   const eintraege: { name: string; art: TimelineKind | "frei" | "vorbei" }[] = [
     { name: "frei", art: "frei" },
     { name: "belegt", art: "belegt" },

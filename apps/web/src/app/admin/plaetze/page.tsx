@@ -1,189 +1,187 @@
-import { minutesOf, minutesToTime, occupancyKind, translateDbError } from "@tcm/core";
-import { createServerSupabase, getCurrentMember, isAdmin } from "@/lib/supabase/server";
-import { EinstellungsGruppe } from "@/components/EinstellungsGruppe";
+import Link from "next/link";
+import { berlinDay, translateDbError } from "@tcm/core";
+import { createServerSupabase, darfPlaetze, getCurrentMember } from "@/lib/supabase/server";
 import { FensterKnopf } from "@/components/FensterKnopf";
-import {
-  PlatzSperren, PlatzVerwaltung, type ArtZeile, type PlatzZeile,
-} from "@/components/PlatzVerwaltung";
-import { BereichSegmente } from "@/components/BereichSegmente";
-import { Gruppenkopf, Listenzeile } from "@/components/Listenzeile";
-import { VerwaltungsKopf } from "@/components/VerwaltungsKopf";
+import { PlatzSperren, type PlatzZeile } from "@/components/PlatzVerwaltung";
+import { Belegungsplan, Legende } from "@/components/Belegungsplan";
+import { PlanAbo } from "@/components/PlanAbo";
 import { SerienFormular } from "@/components/SerienFormular";
 import { SerienListe, type SerienZeile } from "@/components/SerienListe";
 import { Fehlerzustand } from "@/components/Fehlerzustand";
 
 export const dynamic = "force-dynamic";
 
+function verschiebe(datum: string, tage: number): string {
+  const [j, m, t] = datum.split("-").map(Number);
+  const d = new Date(Date.UTC(j!, (m ?? 1) - 1, t! + tage));
+  return d.toISOString().slice(0, 10);
+}
+
+const LANG = new Intl.DateTimeFormat("de-DE", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
+
 /**
- * Alles zum Platz an einem Ort.
+ * Plätze in der Verwaltung (Boards VwBelegung und VwSerien).
  *
- * Vorher lag das an drei Stellen: Plätze und Buchungsarten hier, wiederkehrende
- * Sperrungen unter „Serien", und Zeiten, Raster und Kontingent in einer
- * allgemeinen Einstellungsliste. Wer die Buchungsdauer ändern wollte, fand sie
- * bei den Buchungsarten - das Raster dagegen woanders.
+ * Belegung: alle Plätze an einem Tag, ein Klick auf einen Termin öffnet
+ * rechts das Blatt mit allem, was der Vorstand damit tun kann. Serien: die
+ * wiederkehrenden Belegungen als Tabelle, rechts „Neue Serie“.
  *
- * Die Reihenfolge folgt der Häufigkeit: sperren tut der Vorstand oft, Plätze
- * anlegen einmal im Jahrzehnt.
- *
- * Der Platzwart (nur Platzrechte, lib/supabase/rollen.ts) sperrt und pflegt
- * Serien wie der Vorstand. Die Plätze selbst und die Buchungsregeln sieht er
- * nur lesend - anlegen, sortieren und Einstellungen bleiben bei vollen Rechten.
+ * Plätze, Buchungsarten und Regeln stehen in den Einstellungen unter
+ * „Buchen & Plätze“. Der Platzwart sieht dasselbe wie der Vorstand.
  */
 export default async function PlaetzeSeite({
   searchParams,
 }: {
-  searchParams: Promise<{ ansicht?: string; sperren?: string }>;
+  searchParams: Promise<{ ansicht?: string; sperren?: string; tag?: string; stand?: string; neu?: string }>;
 }) {
-  const parameter = await searchParams;
-  const serienAnsicht = parameter.ansicht === "serien";
-  // ?sperren=1 aus „Schnell“ im Eingang: das Fenster steht gleich offen.
-  const sperrenOffen = parameter.sperren === "1";
+  const p = await searchParams;
   const supabase = await createServerSupabase();
-  const vollRechte = isAdmin((await getCurrentMember())?.roles ?? []);
+  const heute = berlinDay(new Date());
 
-  const heute = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Berlin" }).format(new Date());
-  const [plaetzeRes, artenRes, serienRes, aktivePlaetzeRes, einstellungRes, planRes] = await Promise.all([
-    supabase.rpc("court_overview"),
-    supabase
-      .from("booking_types")
-      .select(
-        "code, name, applies_to, duration_minutes, min_players, max_players, " +
-          "requires_partner, counts_towards_quota, active",
-      )
-      .order("sort_order"),
-    supabase.rpc("series_overview"),
-    supabase.from("courts").select("id, name").eq("active", true).order("position"),
-    supabase
-      .from("settings")
-      .select("key, value, value_type, label, description, updated_at")
-      .like("key", "booking.%")
-      .order("key"),
-    supabase.rpc("day_schedule", { p_date: heute }),
-  ]);
+  if (p.ansicht === "serien") {
+    const [serienRes, plaetzeRes, artenRes] = await Promise.all([
+      supabase.rpc("series_overview"),
+      supabase.from("courts").select("id, name").eq("active", true).order("position"),
+      supabase.from("booking_types").select("code, name").eq("active", true).eq("applies_to", "blocking").order("sort_order"),
+    ]);
+    if (serienRes.error) return <Fehlerzustand text={translateDbError(serienRes.error)} />;
+    const alle = (serienRes.data ?? []) as SerienZeile[];
+    const laufend = alle.filter((s) => s.kuenftige > 0 && String(s.valid_to).slice(0, 10) >= heute);
+    const beendet = alle.filter((s) => !laufend.includes(s));
+    const zeigeBeendet = p.stand === "beendet";
+    const neu = p.neu === "1";
+    const basis = "/admin/plaetze?ansicht=serien";
 
-  const plaetze = (plaetzeRes.data ?? []) as PlatzZeile[];
-  const arten = (artenRes.data ?? []) as unknown as ArtZeile[];
-  const blockungsarten = arten
-    .filter((a) => a.applies_to === "blocking" && a.active)
-    .map((a) => ({ code: a.code, name: a.name }));
+    return (
+      <div className="verwaltung serien-seite">
+        <header className="verwaltung-kopf">
+          <div>
+            <h1 className="pagetitle">Serien</h1>
+            <p className="unterzeile">Wiederkehrende Belegung für Training, Medenspiele und Pflege</p>
+          </div>
+          <div className="aktionen">
+            <Link className="knopf leise" href="/admin/plaetze">
+              <Symbol d="M4 6h16v14H4zM4 10h16M9 3v4M15 3v4" />
+              Belegung
+            </Link>
+            <Link className="knopf haupt" href={`${basis}${zeigeBeendet ? "&stand=beendet" : ""}&neu=1`} aria-current={neu ? "true" : undefined}>
+              <Symbol d="M12 5v14M5 12h14" />
+              Neue Serie
+            </Link>
+          </div>
+        </header>
 
-  // Die Oeffnungszeiten stehen nur noch hier, nicht mehr zusaetzlich hart
-  // kodiert im Sperrformular - sonst laufen die beiden auseinander, sobald
-  // jemand die Zeiten aendert.
-  // Was liegt jetzt gerade auf dem Platz? Sperrung und Serie aus dem
-  // Tagesplan, eingeordnet wie im Belegungsplan (occupancyKind).
-  const jetzt = Date.now();
-  const zustand: Record<string, { text: string; art: "gesperrt" | "serie" }> = {};
-  for (const b of planRes.data ?? []) {
-    const art = occupancyKind(b);
-    if ((art !== "gesperrt" && art !== "serie") || zustand[b.court_id]) continue;
-    if (new Date(b.starts_at).getTime() <= jetzt && jetzt < new Date(b.ends_at).getTime()) {
-      const bis = minutesToTime(minutesOf(b.ends_at));
-      zustand[b.court_id] = { art, text: art === "gesperrt" ? `gesperrt bis ${bis}` : `Serie bis ${bis}` };
-    }
+        <div className={`serien-raster${neu ? " mit-blatt" : ""}`}>
+          <div>
+            <nav className="serien-reiter" aria-label="Serien filtern">
+              <Link href={basis} aria-current={!zeigeBeendet ? "page" : undefined}>Laufend <span>{laufend.length}</span></Link>
+              <Link href={`${basis}&stand=beendet`} aria-current={zeigeBeendet ? "page" : undefined}>Beendet <span>{beendet.length}</span></Link>
+            </nav>
+            <SerienListe serien={zeigeBeendet ? beendet : laufend} />
+          </div>
+          {neu && (
+            <aside className="serien-blatt" aria-label="Neue Serie">
+              <header>
+                <h2>Neue Serie</h2>
+                <Link className="blatt-zu" href={`${basis}${zeigeBeendet ? "&stand=beendet" : ""}`} aria-label="Schließen">
+                  <Symbol d="M6 6l12 12M18 6 6 18" />
+                </Link>
+              </header>
+              <SerienFormular plaetze={plaetzeRes.data ?? []} arten={artenRes.data ?? []} />
+            </aside>
+          )}
+        </div>
+      </div>
+    );
   }
 
-  const einstellungen = einstellungRes.data ?? [];
-  const zeit = (schluessel: string, ersatz: string) =>
-    String(einstellungen.find((e) => e.key === schluessel)?.value ?? `"${ersatz}"`)
-      .replace(/"/g, "")
-      .slice(0, 5);
-
-  const oeffnung = zeit("booking.opening_time", "08:00");
-  const schluss = zeit("booking.closing_time", "21:00");
+  // --- Belegung ------------------------------------------------------------
+  const datum = p.tag && /^\d{4}-\d{2}-\d{2}$/.test(p.tag) ? p.tag : heute;
+  const [angemeldet, uebersichtRes, plaetzeRes, planRes, artenRes, einstellungRes, verzeichnisRes, blockungsartenRes, serienRes] = await Promise.all([
+    getCurrentMember(),
+    supabase.rpc("court_overview"),
+    supabase.from("courts").select("id, name, short_name").eq("active", true).order("position"),
+    supabase.rpc("day_schedule", { p_date: datum }),
+    supabase
+      .from("booking_types")
+      .select("code, name, duration_minutes, requires_partner, min_players, max_players")
+      .eq("active", true)
+      .eq("applies_to", "booking")
+      .order("sort_order"),
+    supabase.rpc("booking_settings"),
+    supabase.rpc("member_directory", { p_query: "" }),
+    supabase.from("booking_types").select("code, name").eq("active", true).eq("applies_to", "blocking").order("sort_order"),
+    supabase.rpc("series_overview"),
+  ]);
+  const einstellungen = einstellungRes.data?.[0];
+  const fehler = plaetzeRes.error ?? planRes.error ?? artenRes.error ?? einstellungRes.error;
+  if (fehler || !einstellungen) {
+    return <Fehlerzustand titel="Die Belegung ließ sich nicht laden." text={fehler ? translateDbError(fehler) : undefined} />;
+  }
+  const oeffnung = String(einstellungen.opening_time).slice(0, 5);
+  const schluss = String(einstellungen.closing_time).slice(0, 5);
+  const tagLink = (t: string) => (t === heute ? "/admin/plaetze" : `/admin/plaetze?tag=${t}`);
+  const [j, m, d] = datum.split("-").map(Number);
 
   return (
-    <div className="verwaltung">
-      <VerwaltungsKopf
-        titel="Plätze & Serien"
-        unterzeile={
-          vollRechte
-            ? "Sperrungen, Serien, die Plätze selbst und die Regeln, nach denen gebucht wird."
-            : "Sperrungen und Serien. Plätze und Buchungsregeln pflegt der Vorstand."
-        }
-        // Die Übersicht unter /admin gibt es nur mit vollen Rechten.
-        ohneZurueck={!vollRechte}
-      >
-        {/* Ein gelber Knopf je Seite (Regel 4): passend zum Segment */}
-        {serienAnsicht ? (
-          <FensterKnopf titel="Serie anlegen" knopf="Serie anlegen" knopfKurz="Serie" breit>
-            <SerienFormular plaetze={aktivePlaetzeRes.data ?? []} arten={blockungsarten} />
+    <div className="verwaltung belegung-seite plaetze neu">
+      <header className="verwaltung-kopf">
+        <div>
+          <h1 className="pagetitle">Belegung</h1>
+          <p className="unterzeile">Alle Plätze an einem Tag. Klick auf einen Termin zeigt Details.</p>
+        </div>
+        <div className="aktionen">
+          <Link className="knopf leise" href="/admin/plaetze?ansicht=serien">
+            <Symbol d="M20 11a8 8 0 0 0-14.9-3.5M4 4v4h4M4 13a8 8 0 0 0 14.9 3.5M20 20v-4h-4" />
+            Serien
+          </Link>
+          <FensterKnopf titel="Plätze sperren" knopf="Plätze sperren" knopfKurz="Sperren" breit offen={p.sperren === "1"}>
+            <PlatzSperren plaetze={(uebersichtRes.data ?? []) as PlatzZeile[]} arten={blockungsartenRes.data ?? []} oeffnung={oeffnung} schluss={schluss} />
           </FensterKnopf>
-        ) : (
-          <FensterKnopf titel="Plätze sperren" knopf="Plätze sperren" knopfKurz="Sperren" breit offen={sperrenOffen}>
-            <PlatzSperren plaetze={plaetze} arten={blockungsarten} oeffnung={oeffnung} schluss={schluss} />
-          </FensterKnopf>
-        )}
-      </VerwaltungsKopf>
+        </div>
+      </header>
 
-      <BereichSegmente
-        label="Plätze und Serien"
-        aktiv={serienAnsicht ? "/admin/plaetze?ansicht=serien" : "/admin/plaetze"}
-        eintraege={[
-          { href: "/admin/plaetze", label: "Plätze" },
-          { href: "/admin/plaetze?ansicht=serien", label: "Serien" },
-        ]}
+      <div className="belegung-leiste">
+        <div className="tag-schieber">
+          <Link href={tagLink(verschiebe(datum, -1))} aria-label="Vorheriger Tag"><Symbol d="m15 6-6 6 6 6" /></Link>
+          <b>{LANG.format(new Date(Date.UTC(j!, m! - 1, d)))}</b>
+          <Link href={tagLink(verschiebe(datum, 1))} aria-label="Nächster Tag"><Symbol d="m9 6 6 6-6 6" /></Link>
+        </div>
+        {datum !== heute && <Link className="knopf leise klein heute-knopf" href="/admin/plaetze">Heute</Link>}
+        <div className="plan-legende"><Legende verwaltung /></div>
+      </div>
+
+      <PlanAbo datum={datum} />
+
+      <Belegungsplan
+        datum={datum}
+        jetzt={new Date().toISOString()}
+        plaetze={plaetzeRes.data ?? []}
+        belegungen={(planRes.data ?? []) as never}
+        arten={artenRes.data ?? []}
+        blockungsarten={blockungsartenRes.data ?? []}
+        verzeichnis={verzeichnisRes.data ?? []}
+        meineId={angemeldet?.member?.id ?? null}
+        oeffnung={oeffnung}
+        schluss={schluss}
+        rasterMinuten={einstellungen.slot_minutes}
+        anzeigeMinuten={einstellungen.display_minutes}
+        dauerMinuten={artenRes.data?.[0]?.duration_minutes ?? 60}
+        vorlaufTage={Math.max(einstellungen.lead_days, 365)}
+        kontingentFrei={null}
+        gastgebuehrCents={einstellungen.guest_fee_cents ?? 0}
+        darfPlaetze={darfPlaetze(angemeldet?.roles ?? [])}
+        verwaltung
+        serien={(serienRes.data ?? []) as SerienZeile[]}
       />
-
-      {plaetzeRes.error && (
-        <Fehlerzustand kompakt titel="Die Plätze konnten nicht geladen werden." text={translateDbError(plaetzeRes.error)} />
-      )}
-
-      {serienAnsicht ? (
-      <section className="liste-abschnitt" aria-labelledby="h-serien">
-        <Gruppenkopf
-          titel="Laufend"
-          id="h-serien"
-          neben={`${(serienRes.data ?? []).length} Serien`}
-        />
-        <SerienListe serien={(serienRes.data ?? []) as SerienZeile[]} />
-      </section>
-      ) : vollRechte ? (
-        <>
-          <PlatzVerwaltung plaetze={plaetze} arten={arten} zustand={zustand} />
-
-          <EinstellungsGruppe
-            titel="Buchungsregeln"
-            text="Zeiten, Raster, Kontingent und Gastgebühr."
-            eintraege={einstellungen}
-          />
-        </>
-      ) : (
-        <PlatzListe plaetze={plaetze} zustand={zustand} />
-      )}
     </div>
   );
 }
 
-/** Die Plätze nur zum Lesen, mit dem, was gerade auf ihnen liegt - für den Platzwart. */
-function PlatzListe({
-  plaetze,
-  zustand,
-}: {
-  plaetze: PlatzZeile[];
-  zustand: Record<string, { text: string; art: "gesperrt" | "serie" }>;
-}) {
+function Symbol({ d }: { d: string }) {
   return (
-    <section className="liste-abschnitt" aria-labelledby="h-plaetze">
-      <Gruppenkopf titel="Jetzt" id="h-plaetze" />
-      <ul className="liste-gruppe" aria-label="Plätze">
-        {plaetze.map((p) => {
-          const jetzt = zustand[p.id];
-          return (
-            <li key={p.id}>
-              <Listenzeile
-                symbol={p.short_name}
-                titel={p.name}
-                kontext={p.subline ?? undefined}
-                hinweis={!p.active ? "stillgelegt" : jetzt ? jetzt.text : "frei"}
-                hinweisTon={!p.active ? "leise" : jetzt ? (jetzt.art === "gesperrt" ? "rot" : "gold") : "gruen"}
-                // Bearbeitet und aufgehoben wird eine Sperrung im Belegungsplan.
-                href={jetzt?.art === "gesperrt" ? "/plan" : undefined}
-              />
-            </li>
-          );
-        })}
-      </ul>
-    </section>
+    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false">
+      <path d={d} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
   );
 }

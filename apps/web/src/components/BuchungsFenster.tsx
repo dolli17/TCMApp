@@ -15,7 +15,12 @@ import { initialen, Mitspielersuche, type MitspielerHandle } from "@/components/
 import { SperrGrund } from "@/components/SperrGrund";
 import { KapselFeld } from "./KapselFeld";
 
+/** Eine Serie, wie die Verwaltung sie im Blatt eines Serientermins zeigt (Board VwBelegung). */
+export interface SerieKurz { id: string; weekday: number; valid_to: string; kuenftige: number; court_name: string }
+
 interface Props {
+  /** Nur in der Verwaltung: Serien, damit ein Serientermin Wiederholung und Rest zeigt. */
+  serien?: SerieKurz[];
   fenster: Fenster;
   datum: string;
   plaetze: Platz[];
@@ -821,14 +826,50 @@ function VerwaltenInhalt(props: Props & { fenster: Extract<Fenster, { modus: "ve
   const gesamt = kreise.length + b.frei;
   const mitWem = b.players.join(", ");
 
+  const serie = istSerientermin ? props.serien?.find((s) => s.id === b.series_id) : undefined;
   const gefahrText = istSerientermin
-    ? "Fällt diese Woche aus"
+    ? serie ? "Nur diesen Termin absagen" : "Fällt diese Woche aus"
     : nurStorno
       ? "Sperrung aufheben"
       : darfVerwalten
         ? "Buchung stornieren"
         : "Mich austragen";
   const darfGefahr = darfVerwalten || darf.leave;
+
+  if (serie && !stornoOffen) {
+    const WOCHE = ["sonntags", "montags", "dienstags", "mittwochs", "donnerstags", "freitags", "samstags"];
+    const kurzTag = new Intl.DateTimeFormat("de-DE", { weekday: "short", day: "numeric", month: "numeric", timeZone: "UTC" })
+      .format(new Date(`${props.datum}T12:00:00Z`));
+    return (
+      <>
+        <Kopf
+          marke={<span className="blatt-marke blau">Serie</span>}
+          titel={b.title ?? b.type_name}
+          klein
+          ort={`${kurzTag} · ${zeit.replace(" – ", "–")}`}
+          onSchliessen={props.onSchliessen}
+        />
+        <div className="fenster-inhalt">
+          <dl className="serien-daten">
+            <div><dt>Platz</dt><dd>{platz?.name ?? serie.court_name}</dd></div>
+            <div><dt>Wiederholt</dt><dd>{WOCHE[serie.weekday]} bis {new Intl.DateTimeFormat("de-DE").format(new Date(`${String(serie.valid_to).slice(0, 10)}T12:00:00Z`))}</dd></div>
+            <div><dt>Noch</dt><dd>{serie.kuenftige} {serie.kuenftige === 1 ? "Termin" : "Termine"}</dd></div>
+          </dl>
+          <a className="knopf leise block serie-oeffnen" href="/admin/plaetze?ansicht=serien">
+            <SerienSymbol />
+            Ganze Serie öffnen
+          </a>
+          <div className="blatt-fuss">
+            <Fehler text={props.fehler} />
+            <button type="button" className="knopf gefahr-sanft gross block" disabled={props.laeuft} onClick={() => setStornoOffen(true)}>
+              Nur diesen Termin absagen
+            </button>
+            <p className="fussnote">Die Serie läuft danach weiter.</p>
+          </div>
+        </div>
+      </>
+    );
+  }
 
   return (
     <>

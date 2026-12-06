@@ -1792,3 +1792,125 @@ dialog.fenster.blatt-neu .kapsel-wahl[role="radiogroup"] .kapsel input:checked +
 @media (min-width: 1024px) {
   .plaetze.neu .jetzt-linie span { left: calc(-1 * var(--zeitspalte) + 2px); top: -10px; padding: 1px 5px; }
 }
+
+/* --- Belegung in der Verwaltung (Board VwBelegung) ---------------------------- */
+.belegung-seite .belegung-leiste { display: flex; align-items: center; gap: 12px; margin-bottom: 20px; flex-wrap: wrap; }
+.belegung-seite .tag-schieber {
+  display: inline-flex; align-items: center; gap: 4px; height: 44px; padding: 0 6px;
+  border: 1px solid var(--line); border-radius: 999px; background: var(--surf);
+}
+.belegung-seite .tag-schieber a { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; color: var(--ink); }
+.belegung-seite .tag-schieber a:hover { background: var(--surf-2); }
+.belegung-seite .tag-schieber b { min-width: 190px; text-align: center; font-family: var(--font-display); font-size: 15px; }
+.belegung-seite .heute-knopf { background: var(--chip); color: var(--ink); }
+.belegung-seite .plan-legende { margin-left: auto; }
+.belegung-seite .plan-legende .legende { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 0; padding: 0; list-style: none; font-size: 13px; color: var(--ink-2); }
+.belegung-seite .legende li { display: inline-flex; align-items: center; gap: 6px; }
+.belegung-seite .legende i { width: 12px; height: 12px; border-radius: 3px; }
+.belegung-seite .legende i.belegt { background: var(--blue-soft); box-shadow: inset 3px 0 0 #1466A8; }
+.belegung-seite .legende i.serie-voll { background: #1466A8; }
+.belegung-seite .legende i.jetzt { width: 14px; height: 2px; border-radius: 0; background: #C4433A; }
+.belegung-seite .raster-oben { display: none; }
+.belegung-seite .spalten-kopf small.status-verwaltung { display: block; font-size: 12px; color: var(--muted); font-weight: 400; }
+/* Belegungen in der Verwaltung wie im Board: Buchung hell mit blauem Rand links, Serie voll blau */
+.belegung-seite .beleg.belegt, .belegung-seite .beleg.eigen, .belegung-seite .beleg.sucht {
+  background: var(--blue-soft); color: var(--ink); border: 0; box-shadow: inset 3px 0 0 #1466A8;
+}
+.belegung-seite .beleg.serie { background: #1466A8; color: #fff; }
+.belegung-seite .beleg.serie .zeit, .belegung-seite .beleg.serie .mit { color: rgba(255, 255, 255, .85); }
+.belegung-seite .beleg.gesperrt { color: #B3372D; box-shadow: inset 2px 0 0 #C4433A; }
+
+/* --- Serien (Board VwSerien) ----------------------------------------------- */
+.serien-raster { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; align-items: start; }
+.serien-raster.mit-blatt { grid-template-columns: minmax(0, 1fr) 400px; }
+.serien-reiter { display: flex; gap: 8px; margin-bottom: 14px; }
+.serien-reiter a {
+  display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px; border-radius: 999px;
+  border: 1px solid var(--line); background: var(--surf); color: var(--ink-2); font-weight: 600; font-size: 14px; text-decoration: none;
+}
+.serien-reiter a span { color: var(--muted); font-weight: 500; }
+.serien-reiter a[aria-current="page"] { background: var(--ink); border-color: var(--ink); color: #fff; }
+.serien-reiter a[aria-current="page"] span { color: rgba(255, 255, 255, .7); }
+.serien-tabelle { border: 1px solid var(--line); border-radius: 20px; background: var(--surf); overflow-x: auto; }
+.serien-tabelle table { width: 100%; border-collapse: collapse; font-size: 15px; }
+.serien-tabelle thead th { padding: 12px 16px; text-align: left; font-size: 13px; font-weight: 600; color: var(--muted); border-bottom: 1px solid var(--line); text-transform: none; letter-spacing: 0; }
+.serien-tabelle tbody :is(th, td) { padding: 12px 16px; text-align: left; vertical-align: middle; border-bottom: 1px solid var(--line); color: var(--ink-2); white-space: nowrap; }
+.serien-tabelle tbody tr:last-child :is(th, td) { border-bottom: 0; }
+.serien-tabelle tbody th { display: flex; align-items: center; gap: 12px; font-weight: 400; }
+.serien-tabelle .serien-name { display: flex; flex-direction: column; }
+.serien-tabelle .serien-name b { font-family: var(--font-display); font-size: 15px; color: var(--ink); }
+.serien-tabelle .serien-name small { font-size: 13px; color: var(--muted); }
+.serien-tabelle td.zeit { font-weight: 700; color: var(--ink); }
+.serien-balken { width: 6px; height: 36px; border-radius: 3px; flex: none; background: #1466A8; }
+.serien-balken.gold { background: #7A5C00; }
+.serien-balken.rot { background: #C4433A; }
+.mehr-knopf { width: 34px; height: 34px; border: 0; border-radius: 50%; background: none; color: var(--muted); cursor: pointer; font-size: 16px; letter-spacing: 1px; }
+.mehr-knopf:hover { background: var(--surf-2); color: var(--ink); }
+.serien-fuss { margin: 14px 0 0; font-size: 14px; color: var(--muted); }
+.serien-blatt { padding: 22px; border: 1px solid var(--line); border-radius: 24px; background: var(--surf); box-shadow: 0 10px 30px rgba(15, 30, 50, .08); }
+.serien-blatt > header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+.serien-blatt h2 { margin: 0; font-size: 20px; }
+.blatt-zu { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: var(--surf-2); color: var(--ink); }
+
+.sf { display: flex; flex-direction: column; gap: 12px; }
+.sf-zwei { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.sf .sf-feld { display: grid; gap: 2px; margin: 0; padding: 8px 14px; border: 1px solid var(--line-2); border-radius: 14px; background: var(--surf); }
+.sf .sf-feld > span { font-size: 12px; font-weight: 500; color: var(--muted); }
+.sf .sf-feld :is(input, select) {
+  width: 100%; min-height: 0; height: 26px; margin: 0; padding: 0; border: 0 !important; border-radius: 0 !important;
+  background: none !important; box-shadow: none !important; font: inherit; font-size: 16px; color: var(--ink);
+}
+.sf .sf-feld:focus-within { border-color: #1466A8; box-shadow: 0 0 0 3px var(--blue-soft); }
+.sf-tage { margin: 0; padding: 0; border: 0; }
+.sf-tage legend { padding: 0; margin-bottom: 8px; font-size: 13px; color: var(--muted); }
+.sf-tage div { display: flex; gap: 6px; flex-wrap: wrap; }
+.sf-tage button {
+  width: 42px; height: 38px; border: 1px solid var(--line-2); border-radius: 10px; background: var(--surf);
+  font-weight: 600; font-size: 14px; color: var(--ink); cursor: pointer;
+}
+.sf-tage button[aria-pressed="true"] { background: #1466A8; border-color: #1466A8; color: #fff; }
+.sf-satz { margin: 0; padding: 12px 14px; border-radius: 12px; background: var(--surf-2); font-size: 14px; line-height: 1.45; color: var(--ink-2); }
+.sf-konflikt { padding: 14px; border-radius: 14px; background: #FFF6D1; color: #7A5C00; font-size: 14px; }
+.sf-konflikt b { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+.sf-konflikt b svg { width: 18px; height: 18px; flex: none; }
+.sf-konflikt ul { margin: 8px 0; padding: 0; list-style: none; display: grid; gap: 4px; }
+.sf-konflikt p { margin: 0; color: var(--ink-2); }
+.sf-grund { margin: 0; font-size: 13px; color: var(--muted); text-align: center; }
+
+/* Belegung: Köpfe mit Name und freien Stunden, Raster mit Linien statt Kacheln */
+@media (min-width: 1024px) {
+  .belegung-seite.plaetze.neu .raster-kopf .spalten-kopf .lang {
+    position: static; width: auto; height: auto; overflow: visible; clip-path: none;
+    display: block; font-family: var(--font-display); font-size: 15px; font-weight: 700; color: var(--ink);
+  }
+  .belegung-seite.plaetze.neu .raster-kopf .spalten-kopf .kurz { display: none; }
+  .belegung-seite.plaetze.neu .raster-kopf .spalten-kopf small.status-verwaltung { display: block; }
+  .belegung-seite.plaetze.neu .raster-kopf { column-gap: 0; border-bottom: 1px solid var(--line); }
+  .belegung-seite.plaetze.neu .raster-koerper { column-gap: 0; }
+  .belegung-seite.plaetze.neu .stunden-kachel { border: 0; border-top: 1px solid var(--line); border-radius: 0; background: none; }
+  .belegung-seite.plaetze.neu .spalte { border-left: 1px solid var(--line); }
+  .belegung-seite.plaetze.neu .beleg { margin: 0 4px; border-radius: 8px; }
+}
+.verwaltung-rahmen.neu .verwaltung-kopf .aktionen .knopf.leise {
+  height: 44px; padding: 0 18px; border: 1px solid var(--line-2); border-radius: 999px; background: var(--surf);
+  color: var(--ink); font-weight: 600; text-decoration: none; display: inline-flex; align-items: center; gap: 8px;
+}
+.serien-tabelle tbody th { white-space: normal; min-width: 180px; }
+.serien-raster.mit-blatt .serien-tabelle :is(th, td) { padding-left: 12px; padding-right: 12px; }
+dialog.fenster.blatt-neu .serien-daten, .serien-daten { margin: 0 0 12px; display: grid; gap: 8px; }
+.serien-daten div { display: grid; grid-template-columns: 110px 1fr; font-size: 15px; }
+.serien-daten dt { color: var(--muted); }
+.serien-daten dd { margin: 0; color: var(--ink); }
+.serie-oeffnen { display: flex; align-items: center; justify-content: center; gap: 8px; height: 48px; border: 1px solid var(--line-2); border-radius: 999px; font-weight: 600; text-decoration: none; color: var(--ink); }
+.serie-oeffnen svg { width: 18px; height: 18px; }
+@media (min-width: 1024px) {
+  .belegung-seite.plaetze.neu .beleg { align-items: flex-start; justify-content: flex-start; text-align: left; padding: 6px 8px; gap: 1px; }
+  .belegung-seite.plaetze.neu .beleg :is(.v-titel, .v-zeit) { display: block; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .belegung-seite.plaetze.neu .beleg .v-titel { font-size: 12.5px; font-weight: 700; }
+  .belegung-seite.plaetze.neu .beleg .v-zeit { font-size: 11px; font-weight: 500; opacity: .85; }
+  .belegung-seite.plaetze.neu .beleg.belegt, .belegung-seite.plaetze.neu .beleg.eigen, .belegung-seite.plaetze.neu .beleg.sucht {
+    background: var(--blue-soft); color: var(--ink); border: 0; box-shadow: inset 3px 0 0 #1466A8;
+  }
+  .belegung-seite.plaetze.neu .beleg.gesperrt { color: #B3372D; }
+  .belegung-seite.plaetze.neu .raster-zeiten .stunde { font-size: 12px; font-weight: 500; }
+}
