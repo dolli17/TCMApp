@@ -920,7 +920,8 @@ body .verwaltung-rahmen.neu .bereich-segmente a[aria-current="page"] {
     position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
   }
   .plaetze.neu .beleg .kurz { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
-  .plaetze.neu .beleg.belegt { background: #CBD5E1; color: var(--ink); }
+  /* Fester heller Grund, also feste dunkle Schrift: var(--ink) wird im Dunkeln hell. */
+  .plaetze.neu .beleg.belegt { background: #CBD5E1; color: #1E293B; }
   .plaetze.neu .beleg.eigen { background: #FFD21F; color: #5A4500; }
   .plaetze.neu .beleg.sucht { background: var(--surf); color: var(--blue-ink); border: 1.5px dashed #1466A8; }
   .plaetze.neu .beleg.serie { background: #1466A8; color: #fff; }
@@ -931,6 +932,8 @@ body .verwaltung-rahmen.neu .bereich-segmente a[aria-current="page"] {
 
   /* Vergangene Zeit grau überdeckt, Jetzt als rote Linie mit Kapsel */
   .plaetze.neu .vorbei-flaeche { background: rgba(226, 232, 240, .62); border-radius: 10px; z-index: 3; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="hell"]) .plaetze.neu .vorbei-flaeche { background: rgba(15, 23, 42, .55); } }
+  :root[data-theme="dunkel"] .plaetze.neu .vorbei-flaeche { background: rgba(15, 23, 42, .55); }
   .plaetze.neu .jetzt-linie { border-top: 2px solid #C4433A; }
   .plaetze.neu .jetzt-linie span { background: #C4433A; color: #fff; border-radius: 999px; padding: 1px 6px; font-size: 11px; font-weight: 700; }
 
