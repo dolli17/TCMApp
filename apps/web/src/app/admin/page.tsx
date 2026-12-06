@@ -1,6 +1,6 @@
 import Link from "next/link";
 import {
-  adminTodos, blockingLabel, einzugGruppeTitel, eventTodos, formatCents, type ChargeKind, type DebitBatchStatus,
+  adminTodos, berlinDay, blockingLabel, einzugGruppeTitel, eventTodos, formatCents, type ChargeKind, type DebitBatchStatus,
 } from "@tcm/core";
 import { createServerSupabase, getCurrentMember } from "@/lib/supabase/server";
 import { alsEvent } from "@/lib/veranstaltungen";
@@ -81,8 +81,10 @@ export default async function VerwaltungSeite() {
   ] = await Promise.all([
     supabase
       .from("membership_applications")
-      .select("id", { count: "exact", head: true })
-      .eq("status", "new"),
+      .select("submitted_at", { count: "exact" })
+      .eq("status", "new")
+      .order("submitted_at")
+      .limit(1),
     supabase
       .from("members")
       .select("id", { count: "exact", head: true })
@@ -91,10 +93,10 @@ export default async function VerwaltungSeite() {
     supabase.rpc("day_schedule", { p_date: heute }),
     supabase
       .from("charges")
-      .select("kind, period_label, event_id, amount_cents, status, due_date, debit_items(result), events(title)")
+      .select("kind, period_label, event_id, amount_cents, status, due_date, debit_items(result), events(title), members!charges_member_id_fkey(first_name, last_name)")
       .in("status", ["open", "notified", "returned"]),
     supabase.rpc("debit_batch_overview", { p_limit: 6 }),
-    supabase.from("billing_periods").select("year, month, status").in("status", ["open", "closed"]),
+    supabase.from("billing_periods").select("id, year, month, status").in("status", ["open", "closed"]),
     supabase
       .from("memberships")
       .select("id", { count: "exact", head: true })
@@ -152,6 +154,30 @@ export default async function VerwaltungSeite() {
   };
 
   // --- Heute zu tun --------------------------------------------------------
+  // Genauer wie im Board: wer zurückgebucht wurde, was im Einzug steckt,
+  // was im abzurechnenden Getränkemonat entnommen wurde.
+  const zurueck = forderungen.filter((f) => f.status === "returned");
+  const aeltester = antraegeRes.data?.[0]?.submitted_at;
+  const tageSeit = (iso: string) =>
+    Math.max(0, Math.round((Date.parse(`${heute}T12:00:00Z`) - Date.parse(`${berlinDay(new Date(iso))}T12:00:00Z`)) / 86_400_000));
+  const [jahrHeute, monatHeute] = heute.split("-").map(Number) as [number, number];
+  const vorbeiMonate = (monateRes.data ?? []).filter((m) => m.year * 12 + m.month < jahrHeute * 12 + monatHeute);
+  const entnahmen = await Promise.all(vorbeiMonate.map(async (m) => {
+    const { data, count } = await supabase
+      .from("drink_purchases")
+      .select("member_id, total_cents", { count: "exact" })
+      .eq("billing_period_id", m.id)
+      .is("voided_at", null)
+      .limit(5000);
+    const zeilen = data ?? [];
+    // Nur wenn alle Zeilen da sind, stimmen Mitglieder und Summe; sonst nur die Zahl.
+    const vollstaendig = count !== null && zeilen.length === count;
+    return {
+      year: m.year, month: m.month, entries: count ?? zeilen.length,
+      members: vollstaendig ? new Set(zeilen.map((z) => z.member_id)).size : undefined,
+      totalCents: vollstaendig ? zeilen.reduce((s, z) => s + (z.total_cents ?? 0), 0) : undefined,
+    };
+  }));
   const aufgaben = adminTodos({
     today: heute,
     openApplications: offeneAntraege,
@@ -161,6 +187,15 @@ export default async function VerwaltungSeite() {
     returnedCharges: forderungen.filter((f) => f.status === "returned").length,
     openDrinkMonths: (monateRes.data ?? []).filter((m) => m.status === "open"),
     closedDrinkMonths: (monateRes.data ?? []).filter((m) => m.status === "closed"),
+    details: {
+      returnedNames: [...new Set(zurueck.map((f) => [f.members?.first_name, f.members?.last_name].filter(Boolean).join(" ")).filter(Boolean))],
+      returnedTotalCents: zurueck.reduce((s, f) => s + f.amount_cents, 0),
+      oldestApplicationDays: aeltester ? tageSeit(aeltester) : undefined,
+      batch: dran?.status === "draft" && dran.collection_date
+        ? { collectionDate: dran.collection_date, count: dran.positionen, totalCents: dran.total_cents }
+        : undefined,
+      drinkMonths: entnahmen,
+    },
   });
   // Veranstaltungen: einziehen, Stunden gutschreiben (früher „Zu tun“ auf der Veranstaltungsseite)
   const eventAufgaben = eventTodos((verwaltungEventsRes.data ?? []).map(alsEvent), new Date()).map((t) => ({
