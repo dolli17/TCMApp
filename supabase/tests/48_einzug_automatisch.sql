@@ -118,6 +118,43 @@ begin
     'Am Tag danach ist nicht der Tag der Ankündigung');
 end; $f$;
 
+create or replace function tests.test_einzug_automatisch_achtet_ankuendigung_von_hand()
+returns setof text language plpgsql as $f$
+declare v_tag date; v_heute date := (now() at time zone 'Europe/Berlin')::date;
+        gleich record; eigen record; v_gleich uuid; v_eigen uuid; v_batch uuid;
+        v_vorher timestamptz := now() - interval '2 days';
+        v_period text := 'ZZ-' || substr(gen_random_uuid()::text, 1, 8);
+begin
+  v_tag := tests.einzug_heute_ankuendigen();
+  perform tests.einzug_setze('sepa.auto_collection', 'true'::jsonb);
+  select * into gleich from tests.fixture_user() limit 1;
+  select * into eigen from tests.fixture_user() limit 1;
+  perform tests.fixture_mandat(gleich.member_id);
+  perform tests.fixture_mandat(eigen.member_id);
+  v_gleich := tests.fixture_offen(gleich.member_id, 9000, 'fee', v_period);
+  v_eigen  := tests.fixture_offen(eigen.member_id, 9000, 'fee', v_period);
+  -- Von Hand angekündigt: einmal für den Einzugstag, einmal für einen
+  -- eigenen Termin, der noch kommt.
+  update public.charges set status = 'notified', notified_at = v_vorher, due_date = v_tag
+   where id = v_gleich;
+  update public.charges set status = 'notified', notified_at = v_vorher, due_date = v_heute + 3
+   where id = v_eigen;
+
+  v_batch := private.einzug_automatisch_anlegen(v_heute);
+
+  return next ok(exists (select 1 from public.debit_items where batch_id = v_batch and charge_id = v_gleich),
+    'Eine Ankündigung für den Einzugstag kommt in den Einzug');
+  return next is((select notified_at from public.charges where id = v_gleich), v_vorher,
+    'ohne sie neu anzukündigen');
+  return next is((select count(*)::integer from public.notifications
+                   where member_id = gleich.member_id and kind = 'charge_announced'), 0,
+    'und ohne zweite Nachricht');
+  return next ok(not exists (select 1 from public.debit_items where charge_id = v_eigen),
+    'Eine Ankündigung für einen eigenen, kommenden Termin lässt die Automatik liegen');
+  return next is((select due_date from public.charges where id = v_eigen), v_heute + 3,
+    'mit ihrem Termin');
+end; $f$;
+
 create or replace function tests.test_einzug_automatisch_schliesst_nach_frist_ab()
 returns setof text language plpgsql as $f$
 declare v_tag date; v_heute date := (now() at time zone 'Europe/Berlin')::date;
@@ -183,6 +220,9 @@ begin
   return next throws_ok(
     'select private.einzug_taeglich()', '42501', null,
     'Ohne Anmeldung erst recht nicht');
+  return next throws_ok(
+    'select public.naechster_einzugstag()', '42501', null,
+    'und ohne Anmeldung gibt es auch keinen Einzugstag');
   perform set_config('role', 'postgres', true);
 end; $f$;
 

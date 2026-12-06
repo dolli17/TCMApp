@@ -13,8 +13,9 @@ export const dynamic = "force-dynamic";
  * Veranstaltungen für Mitglieder (docs/design/ios-stil.md, Abschnitt 4)
  *
  * Kommendes in Gruppen je Monat, darunter die Zeile „Vergangene
- * Veranstaltungen“ (?vergangen=1). Arbeitsdienste stehen im eigenen Reiter,
- * wie in iOS. Entwürfe liefert events_fuer_mitglied gar nicht erst.
+ * Veranstaltungen“ (?vergangen=1). Arbeitsdienste stehen wie im Board mit in
+ * der Liste und zusätzlich im eigenen Reiter. Entwürfe liefert
+ * events_fuer_mitglied gar nicht erst.
  */
 export default async function VeranstaltungenSeite({
   searchParams,

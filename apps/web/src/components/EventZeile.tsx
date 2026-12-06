@@ -15,7 +15,8 @@ import { ZeilenPfeil } from "@/components/Gruppe";
 export function EventZeile({ e, jetzt }: { e: MitgliedEvent; jetzt: Date }) {
   const vorbei = eventVorbei(e, jetzt) || e.status === "cancelled";
   const marke = eventMeineMarke(e, jetzt);
-  const zeile = eventKartenZeile(e, jetzt);
+  // Abgesagt steht schon als Marke rechts, nicht noch einmal darunter.
+  const zeile = e.status === "cancelled" ? null : eventKartenZeile(e, jetzt);
   return (
     <Link
       href={`/verein/veranstaltungen/${e.id}`}

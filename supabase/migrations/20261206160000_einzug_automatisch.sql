@@ -264,11 +264,13 @@ begin
     (jsonb_build_object('ereignis', 'einzug_automatisch', 'einzug', v_tag))::text, true);
 
   -- Offen oder angekündigt ohne Posten; Rückläufer nicht. Eine Forderung
-  -- mit späterer Fälligkeit wartet auf ihren Einzug.
+  -- mit späterer Fälligkeit wartet auf ihren Einzug. Von Hand angekündigt
+  -- für einen eigenen Termin, der noch kommt, gehört sie dem Kassenwart.
   v_alle := array(
     select c.id from public.charges c
-     where private.einziehbar(c) and c.status in ('open', 'notified')
-       and (c.due_date is null or c.due_date <= v_tag));
+     where private.einziehbar(c)
+       and (   (c.status = 'open' and (c.due_date is null or c.due_date <= v_tag))
+            or (c.status = 'notified' and (c.due_date is null or c.due_date < p_heute or c.due_date = v_tag))));
   if cardinality(v_alle) = 0 then
     return null;
   end if;
@@ -281,10 +283,11 @@ begin
     return null;
   end if;
 
-  -- Eine alte Ankündigung ohne Posten gilt nicht für diesen Tag.
+  -- Eine alte Ankündigung ohne Posten gilt nicht für diesen Tag; eine für
+  -- genau diesen Tag bleibt, wie sie ist, und geht kein zweites Mal raus.
   update public.charges c
      set status = 'open', notified_at = null, due_date = null
-   where c.id = any (v_faehig) and c.status = 'notified';
+   where c.id = any (v_faehig) and c.status = 'notified' and c.due_date is distinct from v_tag;
 
   -- Ankündigen wie announce_charges: eine Nachricht je Zahler.
   with aktualisiert as (

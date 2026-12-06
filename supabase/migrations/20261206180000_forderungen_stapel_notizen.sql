@@ -153,35 +153,58 @@ create policy member_note_entries_admin_lesen on public.member_note_entries
 revoke all on public.member_note_entries from anon, authenticated;
 grant select on public.member_note_entries to authenticated;
 
+-- Übernahme aus members.notes. Zeilen im Format von notizAnhaengen
+-- („TT.MM.JJJJ HH:MM · Name: Text“) werden je ein Eintrag mit Zeit (Berliner
+-- Zeit) und Name; alles andere eines Mitglieds wird ein Eintrag ohne
+-- Verfasser zum Anlagezeitpunkt des Mitglieds, Zeilen bleiben Zeilen. Eine
+-- Zeile mit unmöglichem Datum (31.02., 25:00) zählt zum Rest, statt die
+-- Migration abzubrechen.
+create function private.notizzeile_zeit(p_zeile text)
+returns timestamptz
+language plpgsql
+immutable
+set search_path = ''
+as $$
+declare
+  t text[] := regexp_match(p_zeile, '^(\d\d)\.(\d\d)\.(\d{4}) (\d\d):(\d\d) · ([^:]+): (.+)$');
+begin
+  if t is null then
+    return null;
+  end if;
+  return make_timestamptz(t[3]::int, t[2]::int, t[1]::int, t[4]::int, t[5]::int, 0, 'Europe/Berlin');
+exception
+  when datetime_field_overflow or invalid_datetime_format or invalid_parameter_value then
+    return null;
+end;
+$$;
+
+revoke all on function private.notizzeile_zeit(text) from public, anon, authenticated;
+
+create temporary table notiz_uebernahme on commit drop as
+select m.id as member_id, m.created_at, z.nr, z.zeile,
+       private.notizzeile_zeit(z.zeile) as zeit,
+       regexp_match(z.zeile, '^[^·]+ · ([^:]+): (.+)$') as t
+  from public.members m
+ cross join lateral regexp_split_to_table(m.notes, E'\n') with ordinality as z(zeile, nr)
+ where m.notes is not null and btrim(z.zeile) <> '';
+
+insert into public.member_note_entries (member_id, body, author_name, created_at)
+select member_id, left(btrim(t[2]), 2000), btrim(t[1]), zeit
+  from notiz_uebernahme
+ where zeit is not null and btrim(t[2]) <> '';
+
+insert into public.member_note_entries (member_id, body, created_at)
+select member_id, left(string_agg(btrim(zeile), E'\n' order by nr), 2000), created_at
+  from notiz_uebernahme
+ where zeit is null
+ group by member_id, created_at;
+
 -- Ins Protokoll: wer wann zu wem eine Notiz angelegt oder gelöscht hat, nie
--- der Text: im diff steht nur der Name des Verfassers.
+-- der Text: im diff steht nur der Name des Verfassers. Der Trigger kommt erst
+-- nach der Übernahme, damit sie nicht als neue Notizen im Protokoll steht.
 create trigger member_note_entries_log_change
   after insert or delete on public.member_note_entries
   for each row execute function private.log_change('member_id', '=author_name', '');
-
--- Übernahme aus members.notes. Zeilen im Format von notizAnhaengen werden je
--- ein Eintrag mit Zeit (Berliner Zeit) und Name; alles andere eines
--- Mitglieds wird ein Eintrag ohne Verfasser zum Anlagezeitpunkt des
--- Mitglieds. Die Übernahme läuft ohne angemeldete Person und landet deshalb
--- nicht im Protokoll.
-insert into public.member_note_entries (member_id, body, author_name, created_at)
-select m.id,
-       left(t[7], 2000),
-       btrim(t[6]),
-       make_timestamptz(t[3]::int, t[2]::int, t[1]::int, t[4]::int, t[5]::int, 0, 'Europe/Berlin')
-  from public.members m
- cross join lateral regexp_split_to_table(m.notes, E'\n') as z(zeile)
- cross join lateral regexp_match(z.zeile, '^(\d\d)\.(\d\d)\.(\d{4}) (\d\d):(\d\d) · ([^:]+): (.+)$') as t
- where m.notes is not null and btrim(t[7]) <> '';
-
-insert into public.member_note_entries (member_id, body, created_at)
-select m.id, left(string_agg(btrim(z.zeile), ' ' order by z.nr), 2000), m.created_at
-  from public.members m
- cross join lateral regexp_split_to_table(m.notes, E'\n') with ordinality as z(zeile, nr)
- where m.notes is not null
-   and btrim(z.zeile) <> ''
-   and z.zeile !~ '^(\d\d)\.(\d\d)\.(\d{4}) (\d\d):(\d\d) · ([^:]+): (.+)$'
- group by m.id, m.created_at;
 
 create or replace function public.add_member_note(p_member_id uuid, p_body text)
 returns uuid

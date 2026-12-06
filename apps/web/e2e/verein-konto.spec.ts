@@ -37,18 +37,19 @@ test.describe("Verein und Konto im iOS-Stil (TCM-42)", () => {
     await page.waitForURL(/\/verein\/arbeitsdienst$/);
     await expect(segment.getByRole("link", { name: "Arbeitsdienst" })).toHaveAttribute("aria-current", "page");
     const jahr = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Berlin" }).format(new Date()).slice(0, 4);
-    // Dein Stand (nur mit Soll) → Kommende Einsätze → Geleistet
+    // Board Arbeitsdienst: Dein Stand (nur mit Soll) → Geleistet → Kommende Einsätze
     const reihe = await koepfe(page);
     const einsaetze = reihe.findIndex((k) => /^Kommende Einsätze/.test(k));
     expect(einsaetze, reihe.join(" | ")).toBeGreaterThanOrEqual(0);
-    expect(reihe.indexOf(`Geleistet ${jahr}`), reihe.join(" | ")).toBeGreaterThan(einsaetze);
+    const geleistet = reihe.indexOf(`Geleistet ${jahr}`);
+    expect(geleistet, reihe.join(" | ")).toBeGreaterThanOrEqual(0);
+    expect(geleistet, reihe.join(" | ")).toBeLessThan(einsaetze);
     const stand = reihe.findIndex((k) => /^Dein Stand/.test(k));
-    if (stand >= 0) expect(stand).toBeLessThan(einsaetze);
+    if (stand >= 0) expect(stand).toBeLessThan(geleistet);
 
-    // Vergangene Einsätze als Zeile in blue-ink und zurück
-    await page.getByRole("link", { name: "Vergangene Einsätze" }).click();
-    await page.waitForURL(/\/verein\/arbeitsdienst\?vergangen=1$/);
-    await expect(page.getByRole("link", { name: "Kommende Einsätze" })).toBeVisible();
+    // Vergangene Einsätze stehen als Liste darunter, nicht hinter einem Link.
+    const vergangen = reihe.indexOf("Vergangene Einsätze");
+    if (vergangen >= 0) expect(vergangen).toBeGreaterThan(einsaetze);
 
     await page.goto("/verein");
     await expect(page).toHaveURL(/\/verein\/arbeitsdienst$/);
@@ -149,7 +150,7 @@ test.describe("Verein und Konto im iOS-Stil (TCM-42)", () => {
 
     // Board Konto: Profil, Abrechnung, Persönlich, Rechtliches, Abmelden, Kündigen
     const main = page.locator("main");
-    const bereiche = await main.locator(":scope > section[aria-labelledby], :scope > section[aria-label], :scope > nav").evaluateAll((els) =>
+    const bereiche = await main.locator("section[aria-labelledby], section[aria-label]").evaluateAll((els) =>
       els.map((el) => el.getAttribute("aria-label") ?? document.getElementById(el.getAttribute("aria-labelledby") ?? "")?.textContent?.trim() ?? ""),
     );
     const erwartet = ["Profil", "Abrechnung", "Persönlich", "Rechtliches", "Abmelden"];

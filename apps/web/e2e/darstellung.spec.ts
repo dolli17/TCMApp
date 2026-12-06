@@ -698,11 +698,17 @@ test.describe("Start und Plätze im iOS-Stil (TCM-40)", () => {
       expect(rechts!.x).toBeGreaterThan(liste!.x + liste!.width);
 
       await page.goto("/verein/arbeitsdienst");
-      const geleistet = await page.locator(".dienst-geleistet").boundingBox();
-      const einsaetze = await page.locator(".dienst-einsaetze").boundingBox();
-      // Geleistet steht oben rechts, die Einsätze darunter über die volle Breite
+      // Board Arbeitsdienst: Stand und Geleistet oben nebeneinander, die
+      // Einsätze darunter über die volle Breite.
+      const geleistet = await page.locator(".ad-geleistet").boundingBox();
+      const einsaetze = await page.locator("section.ad-abschnitt", { has: page.locator("#h-kommend") }).boundingBox();
       expect(geleistet!.y).toBeLessThan(einsaetze!.y);
       expect(einsaetze!.width).toBeGreaterThan(geleistet!.width * 1.5);
+      if (await page.locator(".ad-stand").count()) {
+        const stand = await page.locator(".ad-stand").boundingBox();
+        expect(Math.abs(stand!.y - geleistet!.y)).toBeLessThan(4);
+        expect(geleistet!.x).toBeGreaterThan(stand!.x + stand!.width);
+      }
     });
 
     test("Meine & offene Spiele stehen am Schreibtisch nebeneinander", async ({ page }) => {

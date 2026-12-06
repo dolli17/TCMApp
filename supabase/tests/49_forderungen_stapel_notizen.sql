@@ -12,6 +12,8 @@
 --      kommt nicht ins Protokoll.
 --   4. Anonymisieren löscht die Notizen über das Mitglied und nimmt den Namen
 --      aus Notizen, die es selbst verfasst hat.
+--   5. Die Übernahme aus members.notes liest die Zeit einer Zeile nur, wenn es
+--      sie gibt; ein unmögliches Datum bricht die Migration nicht ab.
 --
 -- Fixtures aus 02_rls.sql (fixture_user, act_as) und 24_einzug.sql
 -- (fixture_offen).
@@ -184,6 +186,21 @@ begin
   return next ok(
     (select author_id is null and author_name is null from public.member_note_entries where id = v_von_adm2),
     'seine eigenen Notizen über andere bleiben, ohne Namen');
+end; $f$;
+
+create or replace function tests.test_notizen_uebernahme_zeit()
+returns setof text language plpgsql as $f$
+begin
+  return next is(
+    private.notizzeile_zeit('06.12.2026 14:30 · Uwe Engel: zahlt bar'),
+    '2026-12-06 14:30:00+01'::timestamptz,
+    'Eine Zeile von notizAnhaengen bekommt ihre Zeit in Berliner Zeit');
+  return next is(private.notizzeile_zeit('31.02.2026 10:00 · Uwe Engel: x'), null::timestamptz,
+    'Ein unmöglicher Tag bricht nichts ab, die Zeile zählt zum Rest');
+  return next is(private.notizzeile_zeit('06.12.2026 25:00 · Uwe Engel: x'), null::timestamptz,
+    'eine unmögliche Uhrzeit auch');
+  return next is(private.notizzeile_zeit('Zahlt künftig bar'), null::timestamptz,
+    'Freitext hat keine Zeit');
 end; $f$;
 
 select extensions.plan(1);

@@ -65,7 +65,11 @@ export default async function VeranstaltungSeite({ params }: { params: Promise<{
         <div>
           <p className="brotkrumen"><Link href="/admin/veranstaltungen">Veranstaltungen</Link> / {e.title}</p>
           <h1 className="pagetitle">{e.title}</h1>
-          <p className="unterzeile"><span className={`statusmarke ${marke.ton}`}>{marke.text}</span> {unter}</p>
+          <p className="unterzeile">
+            {/* Entwurf, Veröffentlicht und Abgesagt zeigen die Aktionen rechts;
+                hier steht nur, wie es um die Anmeldung steht. */}
+            {e.status === "published" && <span className={`statusmarke ${marke.ton}`}>{marke.text}</span>} {unter}
+          </p>
         </div>
         <VeranstaltungsAktionen id={id} status={e.status} loeschbar={e.status === "draft" && teilnehmer.length === 0} />
       </header>

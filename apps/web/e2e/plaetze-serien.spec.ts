@@ -122,7 +122,8 @@ test.describe("Serien", () => {
     await expect(page.locator(".plan-raster")).toBeVisible();
     await expect(block(page, titel)).toHaveCount(0);
     await page.goto("/admin/plaetze?ansicht=serien");
-    await expect(zeile).not.toContainText(`–${alsDatum(zweiter)}`);
+    // Beendet steht sie nicht mehr unter „Laufend“.
+    await expect(zeile).toHaveCount(0);
   });
 
   test("ein normales Mitglied kann einen Serientermin nicht absagen", async ({ page }) => {
@@ -216,7 +217,7 @@ test.describe("Plätze und Buchungsarten", () => {
 
     // Ändern: der Code steht fest; Name, Dauer und „aktiv“ lassen sich pflegen.
     await zeile.getByRole("button", { name: / bearbeiten$/ }).click();
-    let fenster = blatt(page);
+    const fenster = blatt(page);
     await expect(fenster.getByLabel("Code")).toBeDisabled();
     await expect(fenster.getByLabel("Code")).toHaveValue(BUCHUNGSART.code);
     await fenster.getByLabel("Name").fill(name);
@@ -312,20 +313,23 @@ test.describe("Veranstaltungen: Entwurf, Veröffentlichen, Abmelden", () => {
     await page.getByLabel("Mitglied nachtragen").fill("Mitspiel, Mia");
     await page.getByRole("button", { name: "Anmelden", exact: true }).click();
     await expect(page.getByRole("status")).toContainText("Angemeldet", { timeout: 20_000 });
-    const zeile = page.locator("tr", { hasText: "Mitspiel, Mia" });
+    const liste = page.getByRole("list", { name: "Teilnehmer" });
+    const zeile = liste.locator("> li").filter({ hasText: "Mia Mitspiel" });
     await expect(zeile).toHaveCount(1);
 
-    await zeile.getByRole("button", { name: "Mitspiel, Mia abmelden" }).click();
+    await zeile.getByLabel("Aktionen für Mitspiel, Mia").click();
+    await zeile.getByRole("menuitem", { name: "Mitspiel, Mia abmelden" }).click();
     await zeile.getByRole("button", { name: "Ja, abmelden" }).click();
     await expect(page.getByRole("status")).toContainText("Abgemeldet", { timeout: 20_000 });
-    // Die Zeile bleibt als Beleg stehen, aber abgemeldet und ohne weitere Knöpfe.
-    await expect(zeile).toContainText("abgemeldet");
-    await expect(zeile.getByRole("button", { name: "Mitspiel, Mia abmelden" })).toHaveCount(0);
+    // Die Anmeldung bleibt als Beleg unter „Abgemeldet“ stehen, ohne Aktionen.
+    await page.getByRole("navigation", { name: "Teilnehmer filtern" }).getByRole("button", { name: /^Abgemeldet/ }).click();
+    await expect(zeile).toHaveCount(1);
+    await expect(zeile.getByLabel("Aktionen für Mitspiel, Mia")).toHaveCount(0);
 
     // Aufräumen: absagen (löschen geht nach dem Veröffentlichen nicht mehr).
     await page.getByRole("button", { name: "Absagen" }).click();
     await page.getByRole("button", { name: "Ja, absagen" }).click();
-    await expect(page.getByText("Abgesagt", { exact: true })).toBeVisible({ timeout: 20_000 });
+    await expect(page.locator(".verwaltung-kopf .statusmarke")).toHaveText(["Abgesagt"], { timeout: 20_000 });
     expect(id).toMatch(/^[0-9a-f-]{36}$/);
   });
 });

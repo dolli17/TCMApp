@@ -2253,7 +2253,7 @@ dialog.fenster.blatt-neu .serien-daten, .serien-daten { margin: 0 0 12px; displa
 .konto-fuss { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .konto-fuss .gruppen-abschnitt { flex: none; }
 .konto-fuss .abmelden-gruppe { border-radius: 999px !important; }
-.konto-kuendigen { color: #B3372D; font-weight: 600; text-decoration: none; }
+.konto-kuendigen { color: var(--red-ink); font-weight: 600; text-decoration: none; }
 @media (max-width: 1023px) { .konto-fuss { flex-direction: column; align-items: stretch; } .konto-kuendigen { text-align: center; padding: 8px; } }
 @media (min-width: 1024px) {
   .profil-inhalt .unterseite-kopf .pagetitle { font-size: 30px !important; line-height: 1.15; }

@@ -88,17 +88,20 @@ test.describe("Veranstaltungen verwalten", () => {
     const { data: profil } = await mitglied
       .from("members").select("first_name, last_name").eq("email", NUTZER.mitglied).single();
     await page.reload();
-    const zeile = page.locator("tr", { hasText: `${profil!.last_name}, ${profil!.first_name}` });
+    // Board VwVeranstaltung: eine Zeile je Anmeldung, Aktionen hinter „···“
+    const zeile = page.getByRole("list", { name: "Teilnehmer" }).locator("> li")
+      .filter({ hasText: `${profil!.first_name} ${profil!.last_name}` });
     await expect(zeile).toContainText("vegetarisch");
-    await expect(zeile).toContainText("2");
-    await expect(zeile).toContainText("25,00");
+    await expect(zeile).toContainText("+1 Begleitung");
+    await expect(zeile).toContainText(/25(,00)?\s€/);
 
     // Der Vorstand korrigiert: keine Begleitperson.
-    await zeile.getByRole("button", { name: /ändern$/ }).click();
+    await zeile.getByLabel(/^Aktionen für/).click();
+    await zeile.getByRole("menuitem", { name: /ändern$/ }).click();
     await zeile.getByLabel(/^Begleitpersonen von/).fill("0");
     await page.getByRole("button", { name: "Sichern" }).click();
     await expect(page.getByRole("status")).toContainText("Geändert");
-    await expect(zeile).toContainText("12,50");
+    await expect(zeile).toContainText(/12,50\s€/);
 
     // Vor dem Anmeldeschluss steht das Fest noch nicht im Einzug.
     await page.goto("/admin/finanzen/einzuege/neu");
@@ -107,7 +110,7 @@ test.describe("Veranstaltungen verwalten", () => {
     // Die Liste zeigt das Fest unter Kommend.
     await page.goto("/admin/veranstaltungen");
     const listenzeile = page.getByRole("link", { name: new RegExp(titel) });
-    await expect(listenzeile).toContainText("1 von 10");
+    await expect(listenzeile).toContainText("1 / 10 angemeldet");
 
     // Export als CSV.
     await page.goto(`/admin/veranstaltungen/${id}`);
@@ -120,7 +123,7 @@ test.describe("Veranstaltungen verwalten", () => {
     await page.getByRole("button", { name: "Absagen" }).click();
     await page.getByRole("button", { name: "Ja, absagen" }).click();
     await expect(page.getByRole("status")).toContainText("Abgesagt");
-    await expect(page.getByText("Abgesagt", { exact: true })).toBeVisible();
+    await expect(page.locator(".verwaltung-kopf .statusmarke")).toHaveText(["Abgesagt"]);
     const { data: danach } = await mitglied.from("charges").select("id").eq("event_id", id);
     expect(danach ?? []).toHaveLength(0);
   });
@@ -158,24 +161,24 @@ test.describe("Veranstaltungen verwalten", () => {
 
     try {
       // Das Mitglied sieht den Einsatz im Reiter Arbeitsdienst (TCM-42): unter
-      // „Vergangene Einsätze“ und gutgeschrieben unter „Geleistet“, nicht
-      // aber unter den Veranstaltungen.
+      // „Vergangene Einsätze“ und gutgeschrieben unter „Geleistet“. Seit dem
+      // Board Veranstaltungen steht er auch dort in der Liste.
       await anmelden(page, NUTZER.mitglied);
       await page.goto("/verein/arbeitsdienst?vergangen=1");
       await expect(page.getByRole("navigation", { name: "Bereich" }).getByRole("link", { name: "Arbeitsdienst" }))
         .toHaveAttribute("aria-current", "page");
       await expect(page.getByRole("heading", { name: /^Vergangene Einsätze/ })).toBeVisible();
-      await expect(page.locator(".event-zeile", { hasText: titel })).toHaveAttribute("href", `/verein/veranstaltungen/${id}`);
+      await expect(page.getByRole("link", { name: new RegExp(titel) })).toHaveAttribute("href", `/verein/veranstaltungen/${id}`);
       const jahr = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Berlin" }).format(new Date()).slice(0, 4);
       const geleistet = page.getByRole("region", { name: `Geleistet ${jahr}` });
-      const zeile = geleistet.locator(".geleistet-zeile", { hasText: titel });
+      const zeile = geleistet.locator("li", { hasText: titel });
       await expect(zeile).toContainText("3 h");
       await expect(zeile).toContainText(/· bestätigt( von|$)/);
       await expect(zeile).not.toHaveClass(/\boffen\b/);
 
       await page.goto("/verein/veranstaltungen?vergangen=1");
       await expect(page.getByRole("heading", { level: 1, name: "Verein" })).toBeVisible();
-      await expect(page.getByText(titel)).toHaveCount(0);
+      await expect(page.getByRole("link", { name: new RegExp(titel) })).toContainText("3 Std. Arbeitsdienst");
     } finally {
       // Aufräumen: Stunden wieder entfernen, Dienst absagen.
       await admin.rpc("delete_work_duty", { p_entry_id: eintraege![0]!.id });
@@ -257,7 +260,7 @@ test.describe("Veranstaltungen für Mitglieder", () => {
 
       // Im Konto unter den offenen Posten der Abrechnung
       await page.goto("/konto");
-      await page.getByRole("link", { name: /^Offen/ }).click();
+      await page.getByRole("region", { name: "Abrechnung" }).getByRole("link", { name: "Abrechnung ansehen" }).click();
       await page.waitForURL(/\/konto\/abrechnung$/);
       const forderung = page.locator("li.forderung", { hasText: titel });
       await expect(forderung).toContainText("Veranstaltung");
