@@ -20,6 +20,8 @@ export interface TeilnehmerZeileVoll {
   cancelled_at: string | null;
   charge_cents: number | null;
   charge_gesperrt: boolean;
+  /** Stand der Forderung: open, notified, submitted, settled, returned … */
+  charge_status?: string | null;
   gutgeschrieben: boolean;
 }
 
@@ -107,154 +109,181 @@ export function TeilnehmerVerwaltung({
     return "–";
   }
 
+  const [reiter, setReiter] = useState<EventRegistrationStatus>("registered");
+  const [suche, setSuche] = useState("");
+  const zahl = (s: EventRegistrationStatus) => zeilen.filter((z) => z.status === s).length;
+  const sichtbar = zeilen.filter((z) => z.status === reiter && z.member_name.toLowerCase().includes(suche.trim().toLowerCase()));
+  const kuerzel = (n: string) => {
+    const [nach, vor] = n.split(",").map((x) => x.trim());
+    return `${(vor ?? "").charAt(0)}${(nach ?? "").charAt(0)}`.toUpperCase();
+  };
+  const anzeigeName = (n: string) => {
+    const [nach, vor] = n.split(",").map((x) => x.trim());
+    return vor ? `${vor} ${nach}` : n;
+  };
+  function zahlung(z: TeilnehmerZeileVoll): { text: string; ton: string } | null {
+    if (z.charge_cents == null) {
+      const b = betrag(z);
+      return b === "–" ? null : { text: b, ton: "grau" };
+    }
+    const geld = formatCents(z.charge_cents).replace(",00", "");
+    switch (z.charge_status) {
+      case "settled": return { text: `${geld} bezahlt`, ton: "gruen" };
+      case "notified": return { text: `${geld} angekündigt`, ton: "blau" };
+      case "submitted": return { text: `${geld} im Einzug`, ton: "blau" };
+      case "returned": return { text: `${geld} zurückgebucht`, ton: "rot" };
+      default: return { text: `${geld} offen`, ton: "gelb" };
+    }
+  }
+
   return (
-    <section className="karte gross teilnehmer" aria-labelledby="h-tn">
-      <div className="abschnittskopf">
-        <h2 id="h-tn" className="dpl">Teilnehmer</h2>
-        <span className="unterzeile">Mitglieder sehen nur die Anzahl, nicht die Namen.</span>
+    <section className="va-karte teilnehmer" aria-labelledby="h-tn">
+      <div className="tn-kopf">
+        <h2 id="h-tn">Teilnehmer</h2>
+        <nav className="serien-reiter" aria-label="Teilnehmer filtern">
+          {([["registered", "Angemeldet"], ["waitlisted", "Warteliste"], ["cancelled", "Abgemeldet"]] as const).map(([s, l]) => (
+            <button key={s} type="button" aria-current={reiter === s ? "page" : undefined} onClick={() => setReiter(s)}>
+              {l} <span>{zahl(s)}</span>
+            </button>
+          ))}
+        </nav>
+        <label className="tn-suche">
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg>
+          <input value={suche} onChange={(e) => setSuche(e.target.value)} placeholder="Name" aria-label="Teilnehmer suchen" />
+        </label>
       </div>
+      <p className="tn-hinweis">Mitglieder sehen nur die Anzahl, nicht die Namen.</p>
 
       {meldung && (
         <div className={`hinweis ${meldung.ok ? "erfolg" : "fehler"}`} role="status">{meldung.text}</div>
       )}
 
-      {zeilen.length === 0 ? (
-        <p className="leer-klein">Noch niemand angemeldet.</p>
+      {sichtbar.length === 0 ? (
+        <p className="leer-klein">{zeilen.length === 0 ? "Noch niemand angemeldet." : "Hier steht niemand."}</p>
       ) : (
-        <div className="tabellenhuelle">
-          <table className="liste teilnehmer-tabelle">
-            <thead>
-              <tr>
-                <th>Mitglied</th><th>Personen</th><th>Bemerkung</th><th>Angemeldet</th><th>Da</th>
-                <th className="zahl">Betrag</th><th><span className="sr-only">Aktionen</span></th>
-              </tr>
-            </thead>
-            <tbody>
-              {zeilen.map((z) => {
-                const imBearbeiten = bearbeiten?.id === z.registration_id;
-                return (
-                  <tr key={z.registration_id} className={z.status === "cancelled" ? "abgemeldet" : z.status === "waitlisted" ? "wartend" : undefined}>
-                    <td><b>{z.member_name}</b></td>
-                    <td className="tnum">
-                      {imBearbeiten && mitBegleitung ? (
-                        <>
-                          <input
-                            className="klein-zahl" inputMode="numeric" value={bearbeiten.begleitung}
-                            aria-label={`Begleitpersonen von ${z.member_name}`}
-                            onChange={(e) => setBearbeiten({ ...bearbeiten, begleitung: e.target.value })}
-                          />
-                          <small> Begl.</small>
-                        </>
-                      ) : (
-                        1 + z.companions
-                      )}
-                    </td>
-                    <td>
-                      {imBearbeiten ? (
+        <ul className="tn-liste teilnehmer-tabelle" aria-label="Teilnehmer">
+          {sichtbar.map((z) => {
+            const imBearbeiten = bearbeiten?.id === z.registration_id;
+            const geld = zahlung(z);
+            return (
+              <li key={z.registration_id} className={z.status === "cancelled" ? "abgemeldet" : z.status === "waitlisted" ? "wartend" : undefined}>
+                <span className="avatar" aria-hidden="true">{kuerzel(z.member_name)}</span>
+                <span className="tn-name">
+                  <b>{anzeigeName(z.member_name)}</b>
+                  <small>{z.status === "registered" ? `angemeldet ${seit(z)}` : seit(z)}</small>
+                </span>
+                <span className="tn-mit">
+                  {imBearbeiten ? (
+                    <span className="tn-bearbeiten">
+                      {mitBegleitung && (
                         <input
-                          value={bearbeiten.bemerkung} maxLength={500}
-                          aria-label={`Bemerkung von ${z.member_name}`}
-                          onChange={(e) => setBearbeiten({ ...bearbeiten, bemerkung: e.target.value })}
+                          className="klein-zahl" inputMode="numeric" value={bearbeiten.begleitung}
+                          aria-label={`Begleitpersonen von ${z.member_name}`}
+                          onChange={(e) => setBearbeiten({ ...bearbeiten, begleitung: e.target.value })}
                         />
-                      ) : (
-                        z.note ?? <span className="leise">–</span>
                       )}
-                    </td>
-                    <td>{seit(z)}</td>
-                    <td>
-                      {z.status === "registered" && begonnen && !abgesagt ? (
-                        <input
-                          type="checkbox"
-                          checked={da[z.registration_id] ?? z.attended}
-                          disabled={laeuft || z.gutgeschrieben}
-                          aria-label={`${z.member_name} war da`}
-                          onChange={(e) => {
-                            const an = e.target.checked;
-                            // Der Haken steht sofort; schlaegt das Speichern fehl, springt er zurueck.
-                            setDa((alt) => ({ ...alt, [z.registration_id]: an }));
-                            tue(
-                              () => anwesenheitSetzen(eventId, z.registration_id, an),
-                              undefined,
-                              () => setDa((alt) => ({ ...alt, [z.registration_id]: !an })),
-                            );
-                          }}
-                        />
-                      ) : z.attended ? "✓" : null}
-                      {z.gutgeschrieben && <small className="leise"> Std. ✓</small>}
-                    </td>
-                    <td className="zahl">{betrag(z)}</td>
-                    <td className="zeilen-knoepfe">
-                      {abgesagt ? null : imBearbeiten ? (
-                        <>
+                      <input
+                        value={bearbeiten.bemerkung} maxLength={500} placeholder="Bemerkung"
+                        aria-label={`Bemerkung von ${z.member_name}`}
+                        onChange={(e) => setBearbeiten({ ...bearbeiten, bemerkung: e.target.value })}
+                      />
+                    </span>
+                  ) : (
+                    [z.companions > 0 ? `+${z.companions} Begleitung` : null, z.note].filter(Boolean).join(" · ") || "–"
+                  )}
+                </span>
+                <span className="tn-geld">
+                  {geld && <span className={`statusmarke ${geld.ton}`}>{geld.text}</span>}
+                  {z.status === "registered" && begonnen && !abgesagt && (
+                    <label className="tn-da">
+                      <input
+                        type="checkbox"
+                        checked={da[z.registration_id] ?? z.attended}
+                        disabled={laeuft || z.gutgeschrieben}
+                        aria-label={`${z.member_name} war da`}
+                        onChange={(e) => {
+                          const an = e.target.checked;
+                          setDa((alt) => ({ ...alt, [z.registration_id]: an }));
+                          tue(
+                            () => anwesenheitSetzen(eventId, z.registration_id, an),
+                            undefined,
+                            () => setDa((alt) => ({ ...alt, [z.registration_id]: !an })),
+                          );
+                        }}
+                      />
+                      da{z.gutgeschrieben ? " · Std. ✓" : ""}
+                    </label>
+                  )}
+                  {!(z.status === "registered" && begonnen && !abgesagt) && z.attended && <small className="leise">war da</small>}
+                </span>
+                <span className="zeilen-knoepfe">
+                  {abgesagt || z.status === "cancelled" ? null : imBearbeiten ? (
+                    <>
+                      <button
+                        type="button" className="knopf klein" disabled={laeuft}
+                        onClick={() => tue(
+                          () => teilnahmeAendern({
+                            eventId, anmeldungId: z.registration_id,
+                            begleitpersonen: Number(bearbeiten.begleitung) || 0, bemerkung: bearbeiten.bemerkung,
+                          }),
+                          () => setBearbeiten(null),
+                        )}
+                      >
+                        Sichern
+                      </button>
+                      <button type="button" className="knopf leise klein" onClick={() => setBearbeiten(null)}>Abbrechen</button>
+                    </>
+                  ) : abmelden === z.registration_id ? (
+                    <>
+                      <button
+                        type="button" className="knopf gefahr klein" disabled={laeuft}
+                        onClick={() => tue(() => teilnahmeAbmelden(eventId, z.registration_id), () => setAbmelden(null))}
+                      >
+                        Ja, abmelden
+                      </button>
+                      <button type="button" className="knopf leise klein" onClick={() => setAbmelden(null)}>Nein</button>
+                    </>
+                  ) : (
+                    <details className="mehr-menue">
+                      <summary aria-label={`Aktionen für ${z.member_name}`}><span aria-hidden="true">···</span></summary>
+                      <div role="menu">
+                        {z.status === "waitlisted" && (
                           <button
-                            type="button" className="knopf klein" disabled={laeuft}
-                            onClick={() => tue(
-                              () => teilnahmeAendern({
-                                eventId, anmeldungId: z.registration_id,
-                                begleitpersonen: Number(bearbeiten.begleitung) || 0, bemerkung: bearbeiten.bemerkung,
-                              }),
-                              () => setBearbeiten(null),
-                            )}
+                            type="button" role="menuitem" disabled={laeuft}
+                            onClick={() => tue(() => teilnehmerHinzufuegen({
+                              eventId, mitgliedId: z.member_id, begleitpersonen: z.companions, bemerkung: z.note ?? "",
+                            }))}
                           >
-                            Sichern
+                            Aufnehmen
                           </button>
-                          <button type="button" className="knopf leise klein" onClick={() => setBearbeiten(null)}>
-                            Abbrechen
-                          </button>
-                        </>
-                      ) : abmelden === z.registration_id ? (
-                        <>
-                          <button
-                            type="button" className="knopf gefahr klein" disabled={laeuft}
-                            onClick={() => tue(() => teilnahmeAbmelden(eventId, z.registration_id), () => setAbmelden(null))}
-                          >
-                            Ja, abmelden
-                          </button>
-                          <button type="button" className="knopf leise klein" onClick={() => setAbmelden(null)}>
-                            Nein
-                          </button>
-                        </>
-                      ) : z.status === "cancelled" ? null : (
-                        <>
-                          {z.status === "waitlisted" && (
-                            <button
-                              type="button" className="knopf leise klein" disabled={laeuft}
-                              onClick={() => tue(() => teilnehmerHinzufuegen({
-                                eventId, mitgliedId: z.member_id, begleitpersonen: z.companions, bemerkung: z.note ?? "",
-                              }))}
-                            >
-                              Aufnehmen
-                            </button>
-                          )}
-                          <button
-                            type="button" className="knopf leise klein" disabled={laeuft}
-                            aria-label={`${z.member_name} ändern`}
-                            onClick={() => setBearbeiten({
-                              id: z.registration_id, begleitung: String(z.companions), bemerkung: z.note ?? "",
-                            })}
-                          >
-                            Ändern
-                          </button>
-                          <button
-                            type="button" className="knopf gefahr-leise klein" disabled={laeuft}
-                            aria-label={`${z.member_name} abmelden`}
-                            onClick={() => setAbmelden(z.registration_id)}
-                          >
-                            Abmelden
-                          </button>
-                        </>
-                      )}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+                        )}
+                        <button
+                          type="button" role="menuitem" disabled={laeuft}
+                          aria-label={`${z.member_name} ändern`}
+                          onClick={() => setBearbeiten({ id: z.registration_id, begleitung: String(z.companions), bemerkung: z.note ?? "" })}
+                        >
+                          Ändern
+                        </button>
+                        <button
+                          type="button" role="menuitem" className="gefahr" disabled={laeuft}
+                          aria-label={`${z.member_name} abmelden`}
+                          onClick={() => setAbmelden(z.registration_id)}
+                        >
+                          Abmelden
+                        </button>
+                      </div>
+                    </details>
+                  )}
+                </span>
+              </li>
+            );
+          })}
+        </ul>
       )}
 
       {!abgesagt && (
         <form
+          id="nachtragen"
           className="teilnehmer-hinzu"
           onSubmit={(e) => { e.preventDefault(); hinzufuegen(); }}
           aria-label="Teilnehmer nachtragen"
@@ -276,7 +305,7 @@ export function TeilnehmerVerwaltung({
             <span>Bemerkung</span>
             <input value={bemerkung} onChange={(e) => setBemerkung(e.target.value)} maxLength={500} />
           </label>
-          <button type="submit" className="knopf leise" disabled={laeuft}>Anmelden</button>
+          <button type="submit" className="knopf haupt" disabled={laeuft}>Anmelden</button>
           <small className="unterzeile">
             Der Vorstand darf auch nach dem Anmeldeschluss und über die Plätze hinaus nachtragen.
           </small>

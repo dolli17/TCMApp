@@ -14,13 +14,14 @@ import { Rueckfrage } from "./Rueckfrage";
  * im Knopf selbst, nicht in einem Browser-Dialog.
  */
 export function VeranstaltungsAktionen({
-  id, status, loeschbar, mitAnmeldung,
+  id, status, loeschbar,
 }: {
   id: string;
   status: "draft" | "published" | "cancelled";
   /** Entwurf ohne Anmeldungen */
   loeschbar: boolean;
-  mitAnmeldung: boolean;
+  /** Früher für „Liste exportieren“ im Kopf; die steht jetzt bei den Aktionen. */
+  mitAnmeldung?: boolean;
 }) {
   const router = useRouter();
   const [frage, setFrage] = useState<"absagen" | "loeschen" | null>(null);
@@ -43,11 +44,11 @@ export function VeranstaltungsAktionen({
   return (
     <div className="veranstaltung-aktionen">
       <div className="knopfreihe">
-        {status !== "cancelled" && (
-          <Link className="knopf leise" href={`/admin/veranstaltungen/${id}/bearbeiten`}>Bearbeiten</Link>
-        )}
-        {mitAnmeldung && (
-          <a className="knopf leise" href={`/admin/veranstaltungen/${id}/export`} download>Liste exportieren</a>
+        <span className={`statusmarke ${status === "published" ? "gruen" : status === "draft" ? "grau" : "rot"}`}>
+          {status === "published" ? "Veröffentlicht" : status === "draft" ? "Entwurf" : "Abgesagt"}
+        </span>
+        {status !== "draft" && (
+          <Link className="knopf leise" href={`/verein/veranstaltungen/${id}`}>Seite ansehen</Link>
         )}
         {status === "draft" && (
           <>

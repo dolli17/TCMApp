@@ -1,8 +1,9 @@
 import Link from "next/link";
 import {
-  adminTodos, blockingLabel, einzugGruppeTitel, formatCents, type ChargeKind, type DebitBatchStatus,
+  adminTodos, blockingLabel, einzugGruppeTitel, eventTodos, formatCents, type ChargeKind, type DebitBatchStatus,
 } from "@tcm/core";
 import { createServerSupabase, getCurrentMember } from "@/lib/supabase/server";
+import { alsEvent } from "@/lib/veranstaltungen";
 import { Gruppenkopf, Listenzeile } from "@/components/Listenzeile";
 import { Symbol } from "@/components/Navigation";
 
@@ -28,6 +29,7 @@ function aufgabenArt(key: string): { symbol: string; ton: string } {
   if (key.startsWith("lauf") || key === "ankuendigung") return { symbol: "datei", ton: "gelb" };
   if (key === "antraege") return { symbol: "person-plus", ton: "blau" };
   if (key.startsWith("getraenke")) return { symbol: "becher", ton: "blau" };
+  if (key.startsWith("event-")) return { symbol: "kalender", ton: "gelb" };
   return { symbol: "euro", ton: "blau" };
 }
 
@@ -75,7 +77,7 @@ export default async function VerwaltungSeite() {
   const jahresbeginn = `${heute.slice(0, 4)}-01-01`;
   const [
     antraegeRes, mitgliederRes, plaetzeRes, planRes, forderungenRes, laeufeRes, monateRes,
-    neuRes, mandateRes, aktiveRes, eventRes, angemeldet,
+    neuRes, mandateRes, aktiveRes, eventRes, angemeldet, verwaltungEventsRes,
   ] = await Promise.all([
     supabase
       .from("membership_applications")
@@ -108,6 +110,7 @@ export default async function VerwaltungSeite() {
       .limit(1)
       .maybeSingle(),
     getCurrentMember(),
+    supabase.rpc("event_verwaltung"),
   ]);
 
   // --- Kennzahlen ----------------------------------------------------------
@@ -159,6 +162,16 @@ export default async function VerwaltungSeite() {
     openDrinkMonths: (monateRes.data ?? []).filter((m) => m.status === "open"),
     closedDrinkMonths: (monateRes.data ?? []).filter((m) => m.status === "closed"),
   });
+  // Veranstaltungen: einziehen, Stunden gutschreiben (früher „Zu tun“ auf der Veranstaltungsseite)
+  const eventAufgaben = eventTodos((verwaltungEventsRes.data ?? []).map(alsEvent), new Date()).map((t) => ({
+    key: `event-${t.key}`,
+    title: t.title,
+    text: t.text,
+    urgent: false,
+    href: `/admin/veranstaltungen/${t.eventId}`,
+    action: t.marke,
+  }));
+  aufgaben.push(...eventAufgaben);
   const aufgabenFehler = antraegeRes.error ?? forderungenRes.error ?? monateRes.error;
 
   // --- Kennzahlen (Board Eingang) -----------------------------------------
