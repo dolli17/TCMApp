@@ -41,6 +41,30 @@
     "output": "belegt"
   },
   {
+    "name": "eingetragen, Suche voll",
+    "input": {
+      "b": {
+        "kind": "booking",
+        "partner_wanted": true,
+        "frei": 0,
+        "bin_dabei": true
+      }
+    },
+    "output": "eigen"
+  },
+  {
+    "name": "eingetragen, Suche noch offen",
+    "input": {
+      "b": {
+        "kind": "booking",
+        "partner_wanted": true,
+        "frei": 1,
+        "bin_dabei": true
+      }
+    },
+    "output": "eigen"
+  },
+  {
     "name": "Sperrung",
     "input": {
       "b": {

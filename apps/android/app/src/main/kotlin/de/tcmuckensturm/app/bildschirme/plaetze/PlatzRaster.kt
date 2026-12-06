@@ -49,6 +49,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -222,11 +223,19 @@ private fun Tag(m: PlaetzeModell, jetzt: Instant, jetztMin: Int?, spalte: Dp, ho
     val f = TcmTheme.farben
     val oeffnung = m.oeffnung
     val schluss = m.schluss
+    val heute = Zeit.berlinDay(jetzt)
+    val vorbeiBis = PlaetzeLogik.vorbeiBis(m.datum, heute, Zeit.localMinutes(jetzt), oeffnung, schluss)
+    val schleier = vorbeiFarbe(f.ink)
     Row(
         Modifier
             .height(hoehe)
             .drawWithContent {
                 drawContent()
+                // Was vorbei ist, leicht abgedunkelt: dort wird nicht mehr gebucht.
+                // Nur gezeichnet, nicht antippbar - vergangene Spiele bleiben offen.
+                if (vorbeiBis > oeffnung) {
+                    drawRect(schleier, size = Size(size.width, RasterMass.px(vorbeiBis - oeffnung).toPx()))
+                }
                 // Rot wie die Jetzt-Linie der Kalender-App, links ein Punkt; ueber den Bloecken.
                 if (jetztMin != null && jetztMin in oeffnung..schluss) {
                     val y = RasterMass.px(jetztMin - oeffnung).toPx()
@@ -392,6 +401,7 @@ fun RasterLegende() {
     Legende(
         listOf(
             "frei" to Modifier.background(f.surf, ecke).border(1.dp, f.line2, ecke),
+            "vorbei" to Modifier.background(f.surf, ecke).background(vorbeiFarbe(f.ink), ecke).border(1.dp, f.line2, ecke),
             "belegt" to Modifier.belegungsFlaeche(TimelineKind.BELEGT, f, 5.dp),
             "Du" to Modifier.belegungsFlaeche(TimelineKind.EIGEN, f, 5.dp),
             "sucht Mitspieler" to Modifier.belegungsFlaeche(TimelineKind.SUCHT, f, 5.dp),
@@ -402,3 +412,6 @@ fun RasterLegende() {
         hoehe = 18.dp,
     )
 }
+
+/** Schleier ueber vergangener Zeit (im Web --vorbei: 5 % Textfarbe) */
+private fun vorbeiFarbe(ink: Color): Color = ink.copy(alpha = 0.07f)

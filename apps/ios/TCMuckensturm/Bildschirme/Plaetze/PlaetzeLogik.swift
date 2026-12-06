@@ -102,6 +102,17 @@ enum PlaetzeLogik {
         Startseite.occupancyKind(b) == .gesperrt ? darfPlaetze : true
     }
 
+    /**
+     * Bis zu welcher Minute der Tag im Raster vorbei ist (wie vorbeiBis im Web):
+     * an frueheren Tagen ganz, heute bis jetzt, an spaeteren gar nicht.
+     * Die Flaeche bis dahin ist abgedunkelt, damit sie nicht wie freie Zeit aussieht.
+     */
+    static func vorbeiBis(tag: String, heute: String, jetztMin: Int, oeffnung: Int, schluss: Int) -> Int {
+        if tag < heute { return schluss }
+        if tag == heute { return min(max(jetztMin, oeffnung), schluss) }
+        return oeffnung
+    }
+
     /// Die Startzeiten im Anzeigeblock (bei 60 Minuten 17:00-18:00), die canStartAt bestehen.
     static func startzeiten(
         tag: String, courtId: String, stunde: Int, anzeige: Int, raster: Int, dauer: Int, schluss: Int,

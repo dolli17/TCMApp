@@ -9,8 +9,10 @@ import de.tcmuckensturm.kern.BookingTypeInfo
 import de.tcmuckensturm.kern.Geld
 import de.tcmuckensturm.kern.Platzplan
 import de.tcmuckensturm.kern.PostgresFehler
+import de.tcmuckensturm.kern.Startseite
 import de.tcmuckensturm.kern.SuchFuer
 import de.tcmuckensturm.kern.Suchfilter
+import de.tcmuckensturm.kern.TimelineKind
 import de.tcmuckensturm.kern.Zeit
 import java.time.Duration
 import java.time.Instant
@@ -114,6 +116,29 @@ class PlaetzeLogikTest {
         assertTrue(PlaetzeLogik.oeffnebar(belegung(), darfPlaetze = false))
         // Ein Training ist eine Serie, keine Sperrung: ansehen darf jeder.
         assertTrue(PlaetzeLogik.oeffnebar(belegung("kind" to "blocking", "series_id" to "s"), darfPlaetze = false))
+    }
+
+    @Test
+    fun eingetragenIstEigen() {
+        // Mitspieler gesucht, man hat sich eingetragen: im Plan "Du", nicht fremd.
+        val voll = belegung("partner_wanted" to true, "frei" to 0, "bin_dabei" to true, "is_own" to false)
+        assertEquals(TimelineKind.EIGEN, Startseite.occupancyKind(voll))
+        assertEquals("Du", Platzplan.occupancyLabel(voll).title)
+        val offen = belegung("partner_wanted" to true, "frei" to 1, "bin_dabei" to true, "is_own" to false)
+        assertEquals(TimelineKind.EIGEN, Startseite.occupancyKind(offen))
+        assertEquals(TimelineKind.BELEGT, Startseite.occupancyKind(belegung("bin_dabei" to false)))
+    }
+
+    @Test
+    fun vorbeiBis() {
+        // 08:00 bis 21:00, jetzt 14:10
+        fun bis(tag: String, jetztMin: Int = 850) = PlaetzeLogik.vorbeiBis(tag, "2026-10-29", jetztMin, 480, 1260)
+        assertEquals(1260, bis("2026-10-28"))
+        assertEquals(850, bis("2026-10-29"))
+        assertEquals(480, bis("2026-10-30"))
+        // Vor der Oeffnung nichts, nach Schluss alles
+        assertEquals(480, bis("2026-10-29", 400))
+        assertEquals(1260, bis("2026-10-29", 1300))
     }
 
     @Test

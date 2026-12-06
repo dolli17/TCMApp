@@ -106,12 +106,13 @@ final class KernGoldenTests: XCTestCase {
         struct Merkmale: Decodable, Belegungsmerkmale {
             let kind: String?
             let isOwn: Bool?
+            let binDabei: Bool?
             let partnerWanted: Bool?
             let frei: Int?
             let seriesId: String?
             enum CodingKeys: String, CodingKey {
                 case kind, frei
-                case isOwn = "is_own", partnerWanted = "partner_wanted", seriesId = "series_id"
+                case isOwn = "is_own", binDabei = "bin_dabei", partnerWanted = "partner_wanted", seriesId = "series_id"
             }
         }
         struct In: Decodable { let b: Merkmale }

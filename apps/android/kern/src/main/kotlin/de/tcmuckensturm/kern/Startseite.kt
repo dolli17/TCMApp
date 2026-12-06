@@ -24,6 +24,8 @@ interface Zeitraum {
 interface Belegungsmerkmale {
     val kind: String?
     val isOwn: Boolean?
+    /** Als Mitspieler eingetragen (day_schedule.bin_dabei); wer es nicht kennt, ist nicht eingetragen. */
+    val binDabei: Boolean? get() = null
     val partnerWanted: Boolean?
     val frei: Int?
     val seriesId: String?
@@ -156,7 +158,7 @@ object Startseite {
     fun occupancyKind(b: Belegungsmerkmale): TimelineKind = when {
         !b.seriesId.isNullOrEmpty() -> TimelineKind.SERIE
         b.kind == "blocking" -> TimelineKind.GESPERRT
-        b.isOwn == true -> TimelineKind.EIGEN
+        b.isOwn == true || b.binDabei == true -> TimelineKind.EIGEN
         b.partnerWanted == true && (b.frei ?: 0) > 0 -> TimelineKind.SUCHT
         else -> TimelineKind.BELEGT
     }

@@ -337,6 +337,8 @@ const occupancyKindFaelle: GoldenEingabe[] = [
   { name: "eigene Buchung", input: { b: { kind: "booking", is_own: true } } },
   { name: "sucht Mitspieler mit freiem Platz", input: { b: { kind: "booking", partner_wanted: true, frei: 1 } } },
   { name: "sucht, aber kein Platz frei", input: { b: { kind: "booking", partner_wanted: true, frei: 0 } } },
+  { name: "eingetragen, Suche voll", input: { b: { kind: "booking", partner_wanted: true, frei: 0, bin_dabei: true } } },
+  { name: "eingetragen, Suche noch offen", input: { b: { kind: "booking", partner_wanted: true, frei: 1, bin_dabei: true } } },
   { name: "Sperrung", input: { b: { kind: "blocking" } } },
   { name: "Serie: blocking mit series_id", input: { b: { kind: "blocking", series_id: "s1" } } },
   { name: "Serie bleibt Serie, auch wenn sie dem Mitglied gehoert", input: { b: { kind: "booking", series_id: "s1", is_own: true } } },

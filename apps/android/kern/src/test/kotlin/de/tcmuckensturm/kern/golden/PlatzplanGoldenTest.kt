@@ -40,6 +40,7 @@ class PlatzplanGoldenTest {
         override val endsAt get() = roh.text("ends_at") ?: ""
         override val kind get() = roh.text("kind")
         override val isOwn get() = (roh["is_own"] as? JsonPrimitive)?.booleanOrNull
+        override val binDabei get() = (roh["bin_dabei"] as? JsonPrimitive)?.booleanOrNull
         override val partnerWanted get() = (roh["partner_wanted"] as? JsonPrimitive)?.booleanOrNull
         override val frei get() = (roh["frei"] as? JsonPrimitive)?.intOrNull
         override val seriesId get() = roh.text("series_id")
