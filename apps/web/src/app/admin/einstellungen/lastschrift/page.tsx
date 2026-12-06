@@ -7,7 +7,9 @@ import { Fehlerzustand } from "@/components/Fehlerzustand";
 export const dynamic = "force-dynamic";
 
 /** Erst das Konto, dann das Freiwillige: nach Schlüssel käme die BIC vor der IBAN. */
-const ZUERST = ["sepa.creditor_name", "sepa.creditor_iban", "sepa.creditor_bic", "sepa.creditor_id"];
+const ZUERST = ["sepa.creditor_name", "sepa.creditor_id", "sepa.creditor_iban", "sepa.creditor_bic"];
+const EINZUG = ["sepa.auto_collection", "sepa.collection_day", "sepa.prenotification_days", "sepa.return_deadline_days", "sepa.pain_version"];
+const nach = (liste: string[]) => (a: { key: string }, b: { key: string }) => liste.indexOf(a.key) - liste.indexOf(b.key);
 const rang = (k: string) => (ZUERST.includes(k) ? ZUERST.indexOf(k) : ZUERST.length);
 
 export default async function LastschriftSeite() {
@@ -22,9 +24,10 @@ export default async function LastschriftSeite() {
 
   return (
     <div className="verwaltung einstellungen-seite">
-      <EinstellungenKopf titel="Lastschrift & Bank" unterzeile="Das Vereinskonto, die Gläubiger-ID und wie eingezogen wird." />
-      <EinstellungsGruppe titel="Vereinskonto" text="Auf dieses Konto gehen alle Einzüge." eintraege={alle.filter((e) => rang(e.key) < ZUERST.length)} />
-      <EinstellungsGruppe titel="Einzug" text="Format, Vorabankündigung und Fristen." eintraege={alle.filter((e) => rang(e.key) === ZUERST.length)} />
+      <EinstellungenKopf titel="Lastschrift & Bank" unterzeile="Was für jeden SEPA-Einzug gilt" />
+      <EinstellungsGruppe titel="Verein als Zahlungsempfänger" text="Steht so auf jeder Lastschrift und in der Bankdatei." eintraege={alle.filter((e) => rang(e.key) < ZUERST.length)} />
+      <EinstellungsGruppe titel="Einzug" text="Wann und wie gesammelt eingezogen wird." eintraege={alle.filter((e) => EINZUG.includes(e.key)).sort(nach(EINZUG))} />
+      <EinstellungsGruppe titel="SEPA-Mandat" text="Der Text, dem Mitglieder in der App zustimmen." eintraege={alle.filter((e) => rang(e.key) === ZUERST.length && !EINZUG.includes(e.key))} />
     </div>
   );
 }
