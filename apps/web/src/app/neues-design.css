@@ -2028,3 +2028,81 @@ dialog.fenster.blatt-neu .serien-daten, .serien-daten { margin: 0 0 12px; displa
 .va-karte.teilnehmer .teilnehmer-hinzu, .va-karte.teilnehmer .stunden-gutschreiben { margin: 0; padding: 16px 20px; border-top: 1px solid var(--line); }
 @media (max-width: 1100px) { .va-oben { grid-template-columns: 1fr; } }
 .tn-hinweis { margin: -6px 20px 10px; } .va-karte.teilnehmer .teilnehmer-hinzu .knopf.haupt { align-self: end; height: 46px; }
+
+/* --- Finanzen (Board VwFinanzen) --------------------------------------------- */
+.verwaltung.kasse .verwaltung-kopf .knopf.leise { height: 44px; padding: 0 18px; border: 1px solid var(--line-2); border-radius: 999px; background: var(--surf); color: var(--ink); font-weight: 600; }
+.verwaltung.kasse .naechster-einzug { display: flex; align-items: center; gap: 18px; padding: 16px 22px; border-radius: 22px; background: var(--blue-soft); margin-bottom: 24px; }
+.verwaltung.kasse .naechster-einzug .datums-kachel { width: 56px; height: 60px; border-radius: 14px; background: var(--surf); display: grid; place-content: center; text-align: center; }
+.verwaltung.kasse .naechster-einzug .datums-kachel small { font-size: 11px; font-weight: 700; text-transform: uppercase; color: var(--ink-2); }
+.verwaltung.kasse .naechster-einzug .datums-kachel b { font-family: var(--font-display); font-size: 24px; line-height: 1; color: var(--blue-ink); }
+.verwaltung.kasse .naechster-einzug .text { flex: 1; display: flex; flex-direction: column; gap: 2px; }
+.verwaltung.kasse .naechster-einzug .text b { font-family: var(--font-display); font-size: 18px; color: var(--ink); }
+.verwaltung.kasse .naechster-einzug .text span { font-size: 15px; color: var(--ink-2); }
+.verwaltung.kasse .naechster-einzug .knopf { height: 44px; padding: 0 20px; border-radius: 999px; }
+.stand-kennzahlen { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; margin-bottom: 24px; }
+.stand-karte { display: flex; flex-direction: column; gap: 6px; padding: 18px; border: 1px solid var(--line); border-radius: 20px; background: var(--surf); color: inherit; text-decoration: none; min-width: 0; }
+.stand-karte:hover { background: var(--surf-2); }
+.stand-karte b { font-family: var(--font-display); font-size: 24px; color: var(--ink); white-space: nowrap; }
+.stand-karte small { font-size: 13px; color: var(--muted); }
+.stand-label { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 600; }
+.stand-label::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.stand-label.gelb { color: #B08100; } .stand-label.blau { color: #1466A8; } .stand-label.rot { color: #C4433A; } .stand-label.gruen { color: #1E7A45; }
+.fz-rahmen { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; align-items: start; }
+.fz-rahmen.mit-detail { grid-template-columns: minmax(0, 1fr) 360px; }
+.fz-karte { background: var(--surf); border: 1px solid var(--line); border-radius: 24px; overflow: hidden; }
+.fz-leiste { display: flex; align-items: center; gap: 10px; padding: 14px 18px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.fz-suche { display: flex; align-items: center; gap: 8px; height: 40px; flex: 0 1 300px; padding: 0 14px; border: 1px solid var(--line-2); border-radius: 999px; }
+.fz-suche svg { width: 16px; height: 16px; color: var(--muted); flex: none; }
+.fz-suche input { flex: 1; min-width: 0; height: 30px; padding: 0; border: 0 !important; background: none !important; box-shadow: none !important; font-size: 14px; }
+.fz-wahl { display: inline-flex; align-items: center; gap: 4px; height: 36px; padding: 0 6px 0 12px; border-radius: 999px; background: var(--surf-2); font-size: 14px; font-weight: 600; color: var(--ink); }
+.fz-wahl select { height: 32px !important; padding: 0 22px 0 2px !important; border: 0 !important; background-color: transparent !important; box-shadow: none !important; font-weight: 600; font-size: 14px; min-width: 0; width: auto; }
+.fz-csv { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px; border: 0; border-radius: 999px; background: var(--surf-2); font: inherit; font-size: 14px; font-weight: 600; color: var(--ink); cursor: pointer; }
+.fz-csv svg { width: 16px; height: 16px; }
+.fz-tabelle { width: 100%; border-collapse: collapse; }
+.fz-tabelle th { padding: 10px 18px; font-size: 12px; font-weight: 600; color: var(--muted); text-align: left; border-bottom: 1px solid var(--line); }
+.fz-tabelle td { padding: 12px 18px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+.fz-tabelle :is(th, td).zahl { text-align: right; white-space: nowrap; }
+.fz-tabelle tbody tr { cursor: pointer; }
+.fz-tabelle tbody tr:hover, .fz-tabelle tbody tr[aria-selected="true"] { background: var(--blue-soft); }
+.fz-tabelle td > span, .fz-tabelle td b { display: block; font-size: 15px; color: var(--ink); }
+.fz-tabelle td small { display: block; font-size: 13px; color: var(--muted); }
+.fz-tabelle td small.ohne { color: #B3372D; }
+.fz-name { padding: 0; border: 0; background: none; font: inherit; text-align: left; cursor: pointer; }
+.fz-leer { padding: 24px 18px; color: var(--muted); margin: 0; }
+.fz-fuss { margin: 0; padding: 14px 18px; font-size: 13px; color: var(--muted); }
+.fz-detail { position: sticky; top: 20px; padding: 20px; border: 1px solid var(--line); border-radius: 24px; background: var(--surf); box-shadow: 0 12px 30px rgba(15, 30, 50, .06); }
+.fz-detail-kopf { display: flex; justify-content: space-between; align-items: center; }
+.fz-zu { width: 34px; height: 34px; border: 0; border-radius: 50%; background: var(--surf-2); font-size: 20px; line-height: 1; color: var(--ink); cursor: pointer; }
+.fz-betrag { margin: 10px 0 2px; font-family: var(--font-display); font-size: 32px; color: var(--ink); }
+.fz-wofuer { margin: 0 0 16px; font-size: 15px; color: var(--ink); }
+.fz-wofuer a { color: var(--blue); text-decoration: none; }
+.fz-verlauf { list-style: none; margin: 0 0 18px; padding: 0; }
+.fz-verlauf li { position: relative; padding: 0 0 14px 22px; }
+.fz-verlauf li::before { content: ""; position: absolute; left: 0; top: 5px; width: 10px; height: 10px; border-radius: 50%; background: #2E9E5B; }
+.fz-verlauf li:not(:last-child)::after { content: ""; position: absolute; left: 4.5px; top: 18px; bottom: 2px; width: 1px; background: var(--line-2); }
+.fz-verlauf li.rot::before { background: #C4433A; } .fz-verlauf li.rot b { color: #C4433A; }
+.fz-verlauf li.grau::before { background: var(--line-2); }
+.fz-verlauf b { display: block; font-size: 15px; color: var(--ink); }
+.fz-verlauf small { font-size: 13px; color: var(--muted); }
+.fz-weiter { margin: 0; padding: 16px; border: 0; border-radius: 18px; background: var(--surf-2); display: flex; flex-direction: column; gap: 6px; }
+.fz-weiter.rot { background: #FBEAE8; }
+.fz-weiter legend { float: left; width: 100%; margin-bottom: 6px; font-family: var(--font-display); font-weight: 700; font-size: 16px; color: var(--ink); }
+.fz-weiter.rot legend { color: #B3372D; }
+.fz-weiter label { display: flex; gap: 10px; padding: 10px 12px; border-radius: 12px; cursor: pointer; }
+.fz-weiter label.an { background: var(--surf); }
+.fz-weiter label input { margin-top: 3px; accent-color: #1466A8; }
+.fz-weiter label b { display: block; font-size: 14px; color: var(--ink); }
+.fz-weiter label small { font-size: 13px; color: var(--ink-2); }
+.fz-weiter .fz-grund { height: 40px; }
+.fz-weiter .knopf.breit { width: 100%; height: 46px; margin-top: 8px; border-radius: 999px; }
+@media (max-width: 1200px) { .stand-kennzahlen { grid-template-columns: repeat(3, minmax(0, 1fr)); } .fz-rahmen.mit-detail { grid-template-columns: 1fr; } }
+.fz-wahl select { appearance: none; -webkit-appearance: none; background-image: none !important; width: auto !important; field-sizing: content; padding: 0 4px 0 2px !important; }
+.fz-wahl::after { content: "▾"; font-size: 11px; margin-right: 8px; color: var(--ink-2); }
+.fz-wahl span { font-weight: 600; }
+.fz-leiste { flex-wrap: nowrap; }
+.fz-suche { flex: 1 1 220px; }
+.fz-tabelle .statusmarke { font-size: 12px; padding: 3px 9px; line-height: 1.4; border-radius: 999px; }
+.fz-detail .fz-detail-kopf .statusmarke { font-size: 12px; padding: 3px 9px; }
+.fz-weiter input[type="radio"] { width: 16px !important; height: 16px !important; min-height: 0 !important; padding: 0 !important; flex: none; margin: 3px 0 0; }
+.stand-kennzahlen + .fz-rahmen { margin-top: 0; }
+.fz-wahl span { margin: 0 !important; line-height: 1; display: inline; }

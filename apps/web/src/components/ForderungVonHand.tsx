@@ -28,8 +28,8 @@ export function ForderungVonHand({
   return (
     <>
       {alsKnopf ? (
-        <button type="button" className="knopf" onClick={() => setOffen(true)}>
-          Forderung anlegen
+        <button type="button" className="knopf haupt" onClick={() => setOffen(true)}>
+          <span aria-hidden="true">+</span> Forderung anlegen
         </button>
       ) : (
         <Listenzeile
