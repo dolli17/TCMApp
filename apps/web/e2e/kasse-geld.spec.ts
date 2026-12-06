@@ -2,7 +2,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { anmelden, MITGLIED_ID, NUTZER, PASSWORT, testName, ZAHLERIN } from "./hilfen";
 import { istLokalerStack, sqlLokal } from "./lokale-db";
 import {
-  alsKonto, blatt, diesesJahr, forderungAnlegen, forderungOeffnen, mitgliedAnlegen, mitgliedBeenden, zeileIn,
+  alsKonto, blatt, diesesJahr, forderungAnlegen, forderungErledigen, forderungOeffnen, mitgliedAnlegen, mitgliedBeenden, zeileIn,
 } from "./verwaltung-hilfen";
 
 /**
@@ -118,7 +118,7 @@ async function einzugAusSonstigem(page: Page): Promise<string> {
   await page.getByRole("button", { name: "Ankündigen und Einzug anlegen" }).click();
   await page.getByRole("dialog", { name: "Rückfrage" }).getByRole("button", { name: "Ja, ankündigen" }).click();
   await page.waitForURL(/\/admin\/finanzen\/einzuege\/[0-9a-f-]{36}$/, { timeout: 20_000 });
-  await expect(page.locator(".lauf-titel .statusmarke")).toHaveText("Angekündigt");
+  await expect(page.locator(".lauf-arten .statusmarke")).toHaveText("Angekündigt");
   return page.url().split("/").pop()!;
 }
 
@@ -195,22 +195,18 @@ test.describe("Kasse: Beitragsarten und Jahresbeiträge", () => {
 
     // Die Forderung steht offen in der Kasse, mit dem Jahr als Zeitraum.
     let fenster = await forderungOeffnen(page, { art: "fee", stand: "open" }, nachname);
-    await expect(fenster.locator("dl.angaben")).toContainText(String(BEITRAGSJAHR));
-    await expect(fenster.locator("dl.angaben")).toContainText("offen");
+    await expect(fenster.getByRole("list", { name: "Verlauf" })).toContainText(String(BEITRAGSJAHR));
+    await expect(fenster.locator(".statusmarke")).toHaveText("Offen");
 
     // Überwiesen statt eingezogen: von Hand als bezahlt vermerken.
-    await fenster.getByRole("button", { name: /Als bezahlt vermerken/ }).click();
-    await expect(erfolg(page)).toHaveText("Die Forderung ist als bezahlt vermerkt.", { timeout: 20_000 });
-    await expect(zeileIn(page, "Forderungen", nachname)).toHaveCount(0);
+    await forderungErledigen(fenster, "bezahlt");
+    await expect(fenster.locator(".hinweis.erfolg")).toHaveText("Die Forderung ist als bezahlt vermerkt.", { timeout: 20_000 });
 
-    await page.goto("/admin/finanzen?abschnitt=forderungen&art=fee&stand=settled");
-    const bezahlt = zeileIn(page, "Forderungen", nachname);
-    await expect(bezahlt.locator(".statusmarke")).toHaveText("bezahlt");
-    // Bezahltes lässt sich nicht mehr öffnen - kein zweites Abhaken, kein Erlassen.
-    await expect(bezahlt.getByRole("button")).toHaveCount(0);
-
-    fenster = blatt(page);
-    await expect(fenster).toHaveCount(0);
+    // Bezahltes zeigt nur noch den Verlauf - kein zweites Abhaken, kein Erlassen.
+    fenster = await forderungOeffnen(page, { art: "fee", stand: "settled" }, nachname);
+    await expect(fenster.locator(".statusmarke")).toHaveText("Bezahlt");
+    await expect(fenster.getByRole("radio")).toHaveCount(0);
+    await expect(fenster.getByRole("button", { name: "Übernehmen" })).toHaveCount(0);
     await mitgliedBeenden(page, adresse, nachname);
   });
 });
@@ -312,10 +308,8 @@ test.describe("Arbeitsdienst", () => {
     await expect(fenster).toContainText(`Arbeitsdienst ${vorjahr}: 4 von 6 Stunden nicht geleistet`);
 
     // Aufräumen: Forderung erlassen, Mitglied archivieren und anonymisieren.
-    await fenster.getByRole("button", { name: "Erlassen" }).click();
-    await fenster.getByLabel("Grund").fill("ZZTest Aufräumen");
-    await fenster.getByRole("button", { name: "Wirklich erlassen" }).click();
-    await expect(erfolg(page)).toContainText("erlassen", { timeout: 20_000 });
+    await forderungErledigen(fenster, "erlassen");
+    await expect(fenster.locator(".hinweis.erfolg")).toContainText("erlassen", { timeout: 20_000 });
     await mitgliedBeenden(page, adresse, nachname);
   });
 });
@@ -336,7 +330,7 @@ test.describe("Einzug: herausnehmen, löschen, abschließen", () => {
       "Das Mitglied ist aus dem Einzug genommen. Seine Forderungen sind wieder offen.",
       { timeout: 20_000 },
     );
-    await expect(page.locator(".lauf-titel .statusmarke")).toHaveText("Leer");
+    await expect(page.locator(".lauf-arten .statusmarke")).toHaveText("Leer");
     await expect(page.getByText("In diesem Einzug steht keine Lastschrift.")).toBeVisible();
 
     // Ein leerer Einzug lässt sich löschen; seine Seite gibt es danach nicht mehr.
@@ -346,10 +340,8 @@ test.describe("Einzug: herausnehmen, löschen, abschließen", () => {
 
     // Die Forderung ist wieder da und nicht mehr angekündigt. Aufräumen: erlassen.
     const fenster = await forderungOeffnen(page, { art: "misc", stand: "open" }, beschreibung);
-    await fenster.getByRole("button", { name: "Erlassen" }).click();
-    await fenster.getByLabel("Grund").fill("ZZTest Aufräumen");
-    await fenster.getByRole("button", { name: "Wirklich erlassen" }).click();
-    await expect(erfolg(page)).toContainText("erlassen", { timeout: 20_000 });
+    await forderungErledigen(fenster, "erlassen");
+    await expect(fenster.locator(".hinweis.erfolg")).toContainText("erlassen", { timeout: 20_000 });
   });
 
   test("nach der Rückbuchungsfrist abschließen: die Forderung gilt als bezahlt", async ({ page }) => {
@@ -361,7 +353,7 @@ test.describe("Einzug: herausnehmen, löschen, abschließen", () => {
     await forderungAnlegen(page, { mitglied: ZAHLERIN, art: "misc", betrag: "9,40", beschreibung });
     const id = await einzugAusSonstigem(page);
 
-    const marke = page.locator(".lauf-titel .statusmarke");
+    const marke = page.locator(".lauf-arten .statusmarke");
     const rueckfrage = page.getByRole("dialog", { name: "Rückfrage" });
     await page.getByRole("button", { name: "Bankdatei erzeugen" }).click();
     await rueckfrage.getByRole("button", { name: "Ja, Bankdatei erzeugen" }).click();
@@ -389,12 +381,13 @@ test.describe("Einzug: herausnehmen, löschen, abschließen", () => {
     await page.getByRole("button", { name: "Einzug abschließen" }).click();
     await expect(erfolg(page)).toHaveText("Einzug abgeschlossen: 1 eingezogen.", { timeout: 20_000 });
     await expect(marke).toHaveText("Abgeschlossen");
-    await expect(page.getByText("Abgeschlossen. Die Bankdatei bleibt als Beleg am Einzug")).toBeVisible();
+    const naechster = page.getByRole("complementary", { name: "Abgeschlossen" });
+    await expect(naechster).toContainText("Die Bankdatei bleibt als Beleg am Einzug.");
     await expect(zeileIn(page, "Je Mitglied", ZAHLERIN).locator(".statusmarke")).toHaveText("eingezogen");
 
     // Die Forderung ist damit bezahlt.
-    await page.goto("/admin/finanzen?abschnitt=forderungen&art=misc&stand=settled");
-    await expect(zeileIn(page, "Forderungen", beschreibung).locator(".statusmarke")).toHaveText("bezahlt");
+    const fenster = await forderungOeffnen(page, { art: "misc", stand: "settled" }, beschreibung);
+    await expect(fenster.locator(".statusmarke")).toHaveText("Bezahlt");
   });
 });
 
@@ -453,7 +446,8 @@ test.describe("Getränkemonat", () => {
 
     try {
       await anmelden(page, NUTZER.admin);
-      await page.goto("/admin/finanzen?abschnitt=uebersicht");
+      // Die Getränkemonate stehen bei den Getränken (Board VwGetraenke).
+      await page.goto("/admin/getraenke");
       const zeile = zeileIn(page, "Getränkemonate", m.titel);
       await expect(zeile).toContainText("1 Entnahmen · 1 Mitglieder");
       await expect(zeile).toContainText(/3,00\s€/);
@@ -488,7 +482,7 @@ test.describe("Getränkemonat", () => {
       );
       const fenster = await forderungOeffnen(page, { art: "drinks", stand: "open" }, `${m.label} (1 Entnahmen)`);
       await expect(fenster).toContainText(ZAHLERIN);
-      await expect(fenster.locator("dl.angaben")).toContainText(/3,00\s€/);
+      await expect(fenster.locator(".fz-betrag")).toHaveText(/3,00\s€/);
     } finally {
       wegraeumen(m);
     }

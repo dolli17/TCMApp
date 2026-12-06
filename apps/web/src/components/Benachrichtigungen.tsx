@@ -103,8 +103,8 @@ export function Benachrichtigungen({ ungelesen, label }: { ungelesen: number; la
         <dialog
           ref={dialog}
           className="fenster blatt nachrichten"
-          onClose={() => setOffen(false)}
-          onCancel={() => setOffen(false)}
+          onClose={(e) => { if (e.target === dialog.current) setOffen(false); }}
+          onCancel={(e) => { if (e.target === dialog.current) setOffen(false); }}
           onClick={(e) => {
             if (e.target === dialog.current) dialog.current?.close();
           }}

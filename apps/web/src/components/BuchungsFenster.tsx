@@ -113,8 +113,9 @@ export function BuchungsFenster(props: Props) {
     <dialog
       ref={dialog}
       className="fenster blatt blatt-neu"
-      onClose={props.onSchliessen}
-      onCancel={props.onSchliessen}
+      // Nur das eigene Schließen zählt, nicht das einer Rückfrage darin.
+      onClose={(e) => { if (e.target === dialog.current) props.onSchliessen(); }}
+      onCancel={(e) => { if (e.target === dialog.current) props.onSchliessen(); }}
       onKeyDown={(e) => {
         // Ein nicht modaler Dialog schliesst nicht von selbst mit Escape.
         if (e.key === "Escape" && seitlich.current && !e.defaultPrevented) {

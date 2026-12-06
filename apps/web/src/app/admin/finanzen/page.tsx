@@ -47,8 +47,6 @@ const ALIAS: Record<string, string> = {
   lastschriften: "einzuege",
   lastschrift: "einzuege",
   abrechnen: "forderungen",
-  getraenkemonate: "uebersicht",
-  getraenke: "uebersicht",
   lauf: "beitraege",
   einstellungen: "",
 };
@@ -95,6 +93,9 @@ export default async function FinanzenSeite({
 }) {
   const parameter = await searchParams;
   const { abschnitt, jahr: jahrParam, stand: standParam, art: artParam } = parameter;
+
+  // Die Getränkemonate stehen seit dem neuen Design bei den Getränken.
+  if (abschnitt === "getraenke" || abschnitt === "getraenkemonate") redirect("/admin/getraenke#getraenkemonate");
 
   if (abschnitt !== undefined && abschnitt in ALIAS) {
     const ziel = new URLSearchParams();

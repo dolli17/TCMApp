@@ -254,6 +254,9 @@ function ForderungDetail({ f, onSchliessen }: { f: ForderungZeile; onSchliessen:
             <input type="radio" name="weg" checked={weg === "erlassen"} onChange={() => setWeg("erlassen")} />
             <span><b>Erlassen</b><small>Die Forderung wird geschlossen, bleibt aber als Beleg</small></span>
           </label>
+          {f.status === "notified" && weg !== "weiter" && (
+            <p className="fz-hinweis">Steckt die Forderung in einem Einzug ohne Bankdatei, wird sie dort herausgenommen.</p>
+          )}
           {weg === "erlassen" && (
             <input className="fz-grund" value={grund} onChange={(e) => setGrund(e.target.value)} placeholder="Grund, z. B. Austritt" aria-label="Grund" />
           )}

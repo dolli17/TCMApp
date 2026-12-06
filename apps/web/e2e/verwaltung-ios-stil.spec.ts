@@ -347,7 +347,7 @@ test.describe("Verwaltung im iOS-Stil (TCM-44)", () => {
       await page.waitForURL(/\/admin\/finanzen\/einzuege\/[0-9a-f-]{36}$/, { timeout: 20_000 });
       await hell(page);
 
-      const marke = page.locator(".lauf-titel .statusmarke");
+      const marke = page.locator(".lauf-arten .statusmarke");
       await expect(marke).toHaveText("Angekündigt");
       await expect(page.getByRole("button", { name: "Bankdatei erzeugen" })).toHaveCSS("height", "44px");
       await page.getByRole("button", { name: "Bankdatei erzeugen" }).click();

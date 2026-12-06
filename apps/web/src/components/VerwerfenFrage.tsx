@@ -33,7 +33,11 @@ export function useVerwerfenFrage(dialog: RefObject<HTMLDialogElement | null>, o
   }
 
   const fenster = {
-    onClose: () => {
+    onClose: (e: SyntheticEvent) => {
+      // React reicht „close“ wie ein sprudelndes Ereignis weiter: schließt
+      // eine Rückfrage im Fenster, käme es sonst hier an und schlösse das
+      // Fenster mit.
+      if (e.target !== dialog.current) return;
       // Das nächste Öffnen beginnt leer.
       geaendert.current = false;
       setFrage(false);

@@ -455,7 +455,7 @@ body .neu .plan-segmente a[aria-current="page"] {
   flex: none; display: grid; justify-items: center; align-content: center; width: 60px; height: 64px;
   border-radius: 14px; background: var(--surf-2); border: 0;
 }
-.plaetze.neu .datum-kachel.klein small { font-size: 11px; font-weight: 700; letter-spacing: .04em; color: var(--blue); }
+.plaetze.neu .datum-kachel.klein small { font-size: 11px; font-weight: 700; letter-spacing: .04em; color: var(--blue-ink); }
 .plaetze.neu .datum-kachel.klein b { font-family: var(--font-display); font-size: 26px; font-weight: 700; line-height: 1.05; color: var(--ink); }
 .plaetze.neu .spiel-karte .spiel-text { flex: 1 1 auto; min-width: 0; display: grid; gap: 4px; }
 .plaetze.neu .spiel-karte .kopf { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
@@ -956,7 +956,7 @@ dialog.fenster.blatt-neu .fenster-kopf.blatt-kopf {
 dialog.fenster.blatt-neu .blatt-kopf-zeile { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 40px; }
 dialog.fenster.blatt-neu .blatt-kopf-knoepfe { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; }
 dialog.fenster.blatt-neu .blatt-kicker {
-  margin: 0; font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--blue);
+  margin: 0; font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--blue-ink);
 }
 dialog.fenster.blatt-neu .blatt-marke {
   display: inline-flex; align-items: center; height: 26px; padding: 0 10px; border-radius: 999px;
@@ -999,7 +999,7 @@ dialog.fenster.blatt-neu .blatt-abschnitt.mit-linie { padding-bottom: 8px; borde
 dialog.fenster.blatt-neu .blatt-abschnitt-kopf { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
 dialog.fenster.blatt-neu .blatt-abschnitt-kopf > span { font-size: 14px; color: var(--muted); }
 dialog.fenster.blatt-neu .alle-keinen { display: inline-flex; gap: 12px; }
-dialog.fenster.blatt-neu .alle-keinen .textknopf { font-size: 14px; font-weight: 600; color: var(--blue); }
+dialog.fenster.blatt-neu .alle-keinen .textknopf { font-size: 14px; font-weight: 600; color: var(--blue-ink); }
 
 /* Wahl: Kapseln (Beginn) und Karten (Spielform) */
 dialog.fenster.blatt-neu .wahl-raster { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
@@ -1030,7 +1030,7 @@ dialog.fenster.blatt-neu .mitspieler { display: grid; gap: 12px; padding: 0; bac
 dialog.fenster.blatt-neu .spieler-kreise { display: flex; flex-wrap: wrap; gap: 14px; margin: 0; padding: 0; list-style: none; }
 dialog.fenster.blatt-neu .kreis { display: grid; justify-items: center; gap: 6px; }
 dialog.fenster.blatt-neu .kreis small { font-size: 12px; color: var(--muted); }
-dialog.fenster.blatt-neu .kreis.frei small { color: var(--blue); }
+dialog.fenster.blatt-neu .kreis.frei small { color: var(--blue-ink); }
 dialog.fenster.blatt-neu .avatar {
   display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; flex: none;
   background: var(--blue-soft); color: var(--blue-ink); border: 0; padding: 0;
@@ -1078,7 +1078,7 @@ dialog.fenster.blatt-neu .trefferliste .avatar { width: 30px; height: 30px; font
 dialog.fenster.blatt-neu .trefferliste .leer { padding: 8px 10px; color: var(--muted); }
 dialog.fenster.blatt-neu .gast-link {
   appearance: none; justify-self: start; border: 0; background: none; padding: 0; cursor: pointer;
-  font: inherit; font-size: 15px; font-weight: 600; color: var(--blue);
+  font: inherit; font-size: 15px; font-weight: 600; color: var(--blue-ink);
 }
 dialog.fenster.blatt-neu .gasthinweis { margin: 0; font-size: 13px; color: var(--muted); }
 
@@ -1207,7 +1207,7 @@ dialog.fenster.blatt-neu .blatt-feld.fehler + .sperrgrund, dialog.fenster.blatt-
 dialog.fenster.blatt-neu .knopf-paar { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 dialog.fenster.blatt-neu .knopf-paar .knopf { min-height: 48px; }
 dialog.fenster.blatt-neu .fussnote { margin: 0; text-align: center; font-size: 13px; color: var(--muted); }
-dialog.fenster.blatt-neu .textknopf.zurueck { justify-self: center; font-size: 14px; font-weight: 600; color: var(--blue); }
+dialog.fenster.blatt-neu .textknopf.zurueck { justify-self: center; font-size: 14px; font-weight: 600; color: var(--blue-ink); }
 
 /* Am Telefon: Blatt von unten, sonst gleich */
 @media (max-width: 767px) {
@@ -1234,7 +1234,7 @@ dialog.fenster.blatt-neu .textknopf.zurueck { justify-self: center; font-size: 1
 .eingang-karte-kopf { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 18px 20px; border-bottom: 1px solid var(--line); }
 .eingang-karte-kopf h2 { margin: 0; font-family: var(--font-display); font-size: 20px; font-weight: 700; color: var(--ink); }
 .eingang-karte-kopf > span { font-size: 14px; color: var(--muted); }
-.eingang-karte-kopf > a { font-size: 15px; font-weight: 600; color: var(--blue); text-decoration: none; }
+.eingang-karte-kopf > a { font-size: 15px; font-weight: 600; color: var(--blue-ink); text-decoration: none; }
 .eingang-leer { margin: 0; padding: 18px 20px; color: var(--muted); }
 .zu-erledigen .aufgaben { list-style: none; margin: 0; padding: 0; }
 .zu-erledigen .aufgaben li { display: flex; align-items: center; gap: 16px; padding: 16px 20px; border-top: 1px solid var(--line); }
@@ -1243,12 +1243,12 @@ dialog.fenster.blatt-neu .textknopf.zurueck { justify-self: center; font-size: 1
 .aufgabe-symbol svg { width: 20px; height: 20px; }
 .aufgabe-symbol.rot { background: #FBEAE8; color: #C4433A; }
 .aufgabe-symbol.gelb { background: #FFF6D1; color: #8A6A00; }
-.aufgabe-symbol.blau { background: var(--blue-soft); color: var(--blue); }
+.aufgabe-symbol.blau { background: var(--blue-soft); color: var(--blue-ink); }
 .aufgabe-text { flex: 1 1 auto; min-width: 0; display: grid; gap: 2px; }
 .aufgabe-text b { font-size: 16px; font-weight: 600; color: var(--ink); display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .aufgabe-text small { font-size: 14px; color: var(--muted); }
 .aufgabe-text .dringend { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: 999px; background: #FBEAE8; color: #B3372D; font-size: 12px; font-weight: 600; }
-.aufgabe-link { flex: none; display: inline-flex; align-items: center; gap: 4px; font-size: 15px; font-weight: 600; color: var(--blue); text-decoration: none; }
+.aufgabe-link { flex: none; display: inline-flex; align-items: center; gap: 4px; font-size: 15px; font-weight: 600; color: var(--blue-ink); text-decoration: none; }
 .aufgabe-link svg { width: 16px; height: 16px; }
 .schnell { display: grid; gap: 12px; }
 .schnell h2 { margin: 0; font-family: var(--font-display); font-size: 18px; font-weight: 700; color: var(--ink); }
@@ -1279,7 +1279,7 @@ dialog.fenster.blatt-neu .textknopf.zurueck { justify-self: center; font-size: 1
 .mitglieder-neu > .verwaltung-kopf .pagetitle { font-family: var(--font-display); font-size: 36px; font-weight: 700; letter-spacing: -.02em; }
 .mitglieder-neu > .verwaltung-kopf .unterzeile { margin: 6px 0 0; color: var(--muted); font-size: 16px; }
 .mitglieder-neu > .verwaltung-kopf .unterzeile a { color: inherit; text-decoration: none; }
-.mitglieder-neu > .verwaltung-kopf .unterzeile a:hover { color: var(--blue); }
+.mitglieder-neu > .verwaltung-kopf .unterzeile a:hover { color: var(--blue-ink); }
 .kopf-aktionen { display: flex; gap: 12px; align-items: center; }
 .kopf-aktionen .knopf { height: 44px; padding: 0 20px; border-radius: 999px; font-size: 16px; font-weight: 600; display: inline-flex; align-items: center; gap: 10px; }
 .kopf-aktionen .knopf svg { width: 18px; height: 18px; }
@@ -1307,7 +1307,7 @@ dialog.fenster.blatt-neu .textknopf.zurueck { justify-self: center; font-size: 1
 .filter-menue > summary::-webkit-details-marker { display: none; }
 .filter-menue > summary svg { width: 14px; height: 14px; }
 .filter-menue > summary:hover { background: var(--surf-2); }
-.filter-menue.aktiv > summary { padding: 0 14px; border: 1px solid var(--blue); background: var(--blue-soft); color: var(--blue); }
+.filter-menue.aktiv > summary { padding: 0 14px; border: 1px solid var(--blue); background: var(--blue-soft); color: var(--blue-ink); }
 .filter-liste {
   position: absolute; z-index: 30; top: calc(100% + 8px); left: 0; min-width: 276px; padding: 8px 0 0;
   border: 1px solid var(--line); border-radius: 16px; background: var(--surf); box-shadow: 0 18px 40px rgba(15, 23, 42, .14);
@@ -1319,7 +1319,7 @@ dialog.fenster.blatt-neu .textknopf.zurueck { justify-self: center; font-size: 1
 .filter-liste > label small { font-size: 13px; color: var(--muted); }
 .filter-fuss { display: flex; justify-content: space-between; margin-top: 6px; padding: 12px 18px; border-top: 1px solid var(--line); }
 .textknopf { border: 0; background: none; padding: 0; font: inherit; font-size: 15px; font-weight: 600; color: var(--ink-2); cursor: pointer; }
-.textknopf.blau { color: var(--blue); }
+.textknopf.blau { color: var(--blue-ink); }
 .mitglieder-tabelle { border: 1px solid var(--line); border-radius: 20px; background: var(--surf); overflow: hidden; }
 .mitglieder-tabelle .tabellen-kopf,
 .mitglieder-tabelle .liste-gruppe > li {
@@ -1339,7 +1339,7 @@ dialog.fenster.blatt-neu .textknopf.zurueck { justify-self: center; font-size: 1
 .mitglieder-tabelle .person .wer { display: grid; min-width: 0; }
 .mitglieder-tabelle .person .titel { font-size: 16px; font-weight: 600; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mitglieder-tabelle .person small { font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.mitglieder-tabelle .person:hover .titel { color: var(--blue); }
+.mitglieder-tabelle .person:hover .titel { color: var(--blue-ink); }
 .mitglieder-tabelle .spalte { font-size: 15px; color: var(--ink-2); min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mitglieder-tabelle .rechts { text-align: right; }
 .mitglieder-tabelle .spalte.rechts { font-weight: 700; color: var(--ink); }
@@ -1372,7 +1372,7 @@ dialog.fenster.blatt-neu .textknopf.zurueck { justify-self: center; font-size: 1
 /* --- Verwaltung: ein Mitglied (Board VwMitglied) ------------------------------- */
 .mitglied-akte { display: grid; gap: 24px; }
 .akte-kopf .brotkrumen { display: flex; gap: 4px; font-size: 14px; color: var(--ink-2); margin: 0 0 6px; }
-.akte-kopf .brotkrumen .zurueck { color: var(--blue); text-decoration: none; font-size: 14px; padding: 0; min-height: 0; }
+.akte-kopf .brotkrumen .zurueck { color: var(--blue-ink); text-decoration: none; font-size: 14px; padding: 0; min-height: 0; }
 .akte-kopf .pagetitle { font-family: var(--font-display); font-size: 36px; font-weight: 700; letter-spacing: -.02em; margin: 0; }
 .akte-kopf .unterzeile { margin: 6px 0 0; font-size: 16px; color: var(--muted); }
 .akte-raster { display: grid; grid-template-columns: 300px minmax(0, 1fr) 300px; gap: 20px; align-items: start; }
@@ -1380,12 +1380,12 @@ dialog.fenster.blatt-neu .textknopf.zurueck { justify-self: center; font-size: 1
 .akte-karte { border: 1px solid var(--line); border-radius: 20px; background: var(--surf); padding: 20px; }
 .akte-karte h2 { margin: 0; font-family: var(--font-display); font-size: 17px; font-weight: 700; color: var(--ink); }
 .akte-karte .karte-kopf { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
-.akte-karte .karte-kopf a { font-size: 14px; font-weight: 600; color: var(--blue); text-decoration: none; }
+.akte-karte .karte-kopf a { font-size: 14px; font-weight: 600; color: var(--blue-ink); text-decoration: none; }
 .akte-karte .stift { color: var(--muted); display: grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; }
-.akte-karte .stift:hover { background: var(--surf-2); color: var(--blue); }
+.akte-karte .stift:hover { background: var(--surf-2); color: var(--blue-ink); }
 .akte-karte .stift svg { width: 15px; height: 15px; }
 .mitglied-profil.akte-karte { display: grid; justify-items: center; gap: 14px; padding: 24px 16px 18px; }
-.mitglied-profil .avatar.gross { display: grid; place-items: center; width: 72px; height: 72px; border-radius: 50%; background: var(--blue-soft); color: var(--blue); font-family: var(--font-display); font-size: 24px; font-weight: 700; }
+.mitglied-profil .avatar.gross { display: grid; place-items: center; width: 72px; height: 72px; border-radius: 50%; background: var(--blue-soft); color: var(--blue-ink); font-family: var(--font-display); font-size: 24px; font-weight: 700; }
 .mitglied-profil .marken-reihe { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
 .mitglied-profil .statusmarke { height: 24px; padding: 0 9px; border-radius: 999px; background: var(--chip); color: var(--ink-2); font-size: 12px; font-weight: 600; display: inline-flex; align-items: center; }
 .mitglied-profil .statusmarke.gruen { background: #E3F5EA; color: #1E7A45; }
@@ -1393,7 +1393,7 @@ dialog.fenster.blatt-neu .textknopf.zurueck { justify-self: center; font-size: 1
 .akte-aktionen { display: flex; justify-content: center; gap: 8px; width: 100%; }
 .akte-aktion { flex: 1 1 0; display: grid; justify-items: center; gap: 6px; font-size: 12px; color: var(--ink-2); text-decoration: none; cursor: pointer; list-style: none; }
 .akte-aktion::-webkit-details-marker { display: none; }
-.akte-aktion .kreis { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--blue-soft); color: var(--blue); }
+.akte-aktion .kreis { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--blue-soft); color: var(--blue-ink); }
 .akte-aktion .kreis svg { width: 17px; height: 17px; }
 .akte-aktion:hover .kreis { background: var(--blue); color: #fff; }
 .akte-aktion.aus { opacity: .45; cursor: default; }
@@ -1419,7 +1419,7 @@ dialog.fenster.blatt-neu .textknopf.zurueck { justify-self: center; font-size: 1
 .verlauf-eintrag { position: relative; display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; gap: 12px; padding: 8px 0; }
 .verlauf-eintrag::before { content: ""; position: absolute; left: 15px; top: 44px; bottom: -4px; width: 2px; background: var(--line); }
 .verlauf-eintrag:last-child::before { display: none; }
-.verlauf-symbol { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--blue-soft); color: var(--blue); }
+.verlauf-symbol { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--blue-soft); color: var(--blue-ink); }
 .verlauf-symbol svg { width: 15px; height: 15px; }
 .art-notiz .verlauf-symbol, .art-getraenk .verlauf-symbol { background: #FFF6D1; color: #8A6A00; }
 .art-aenderung .verlauf-symbol { background: var(--chip); color: var(--ink-2); }
@@ -1430,7 +1430,7 @@ dialog.fenster.blatt-neu .textknopf.zurueck { justify-self: center; font-size: 1
 .verlauf-notiz { margin: 8px 0 0; padding: 12px 14px; border-radius: 12px; background: #FFF6D1; font-size: 14px; color: var(--ink); }
 .verlauf-eintrag time { font-size: 13px; color: var(--muted); padding-top: 2px; }
 .verlauf-leer { margin: 18px 0 0; color: var(--muted); }
-.verlauf-mehr { justify-self: start; margin-top: 16px; font-size: 14px; font-weight: 600; color: var(--blue); text-decoration: none; }
+.verlauf-mehr { justify-self: start; margin-top: 16px; font-size: 14px; font-weight: 600; color: var(--blue-ink); text-decoration: none; }
 .geld-summe { margin: 0; font-family: var(--font-display); font-size: 30px; font-weight: 700; color: var(--ink); }
 .geld-summe.offen { color: #C4433A; }
 .geld-info { margin: 4px 0 12px; font-size: 14px; color: var(--ink-2); }
@@ -1476,7 +1476,7 @@ dialog.fenster.blatt-neu .textknopf.zurueck { justify-self: center; font-size: 1
 .antrag-marke.gelb { background: #FFF6D1; color: #7A5C00; }
 .antrag-akte { border: 1px solid var(--line); border-radius: 20px; background: var(--surf); padding: 28px; }
 .antrag-kopf { display: flex; align-items: flex-start; gap: 16px; margin-bottom: 20px; }
-.antrag-kopf .avatar.gross { flex: none; display: grid; place-items: center; width: 64px; height: 64px; border-radius: 50%; background: var(--blue-soft); color: var(--blue); font-family: var(--font-display); font-size: 22px; font-weight: 700; }
+.antrag-kopf .avatar.gross { flex: none; display: grid; place-items: center; width: 64px; height: 64px; border-radius: 50%; background: var(--blue-soft); color: var(--blue-ink); font-family: var(--font-display); font-size: 22px; font-weight: 700; }
 .antrag-kopf > div { flex: 1; min-width: 0; }
 .antrag-kopf h2 { margin: 4px 0 2px; font-family: var(--font-display); font-size: 26px; font-weight: 700; color: var(--ink); }
 .antrag-kopf p { margin: 0; color: var(--ink-2); font-size: 15px; }
@@ -1531,9 +1531,9 @@ dialog.fenster.blatt-neu .textknopf.zurueck { justify-self: center; font-size: 1
 .jahr-menue .filter-liste { min-width: 140px; right: 0; left: auto; padding: 6px; }
 .jahr-menue .filter-liste a { display: block; padding: 8px 12px; border-radius: 9px; color: var(--ink); text-decoration: none; font-size: 15px; }
 .jahr-menue .filter-liste a:hover { background: var(--surf-2); }
-.jahr-menue .filter-liste a[aria-current="true"] { color: var(--blue); font-weight: 700; }
+.jahr-menue .filter-liste a[aria-current="true"] { color: var(--blue-ink); font-weight: 700; }
 .jahres-band { display: flex; align-items: center; gap: 18px; padding: 18px 22px; border-radius: 20px; background: var(--blue-soft); }
-.band-symbol { flex: none; display: grid; place-items: center; width: 46px; height: 46px; border-radius: 14px; background: var(--surf); color: var(--blue); }
+.band-symbol { flex: none; display: grid; place-items: center; width: 46px; height: 46px; border-radius: 14px; background: var(--surf); color: var(--blue-ink); }
 .band-symbol svg { width: 22px; height: 22px; }
 .band-text { flex: 1; min-width: 0; display: grid; gap: 2px; }
 .band-text b { font-family: var(--font-display); font-size: 18px; font-weight: 700; color: var(--ink); }
@@ -1634,11 +1634,11 @@ label.dienst-feld:focus-within { border-color: var(--blue); }
 .einstellungen-seite { max-width: 1180px; display: flex; flex-direction: column; gap: 24px; }
 .einstellungen-kopf { padding-right: 64px; }
 .einstellungen-kopf .brotkrumen { margin: 0 0 4px; font-size: 14px; color: var(--muted); }
-.einstellungen-kopf .brotkrumen a { color: var(--blue); text-decoration: none; font-weight: 500; }
+.einstellungen-kopf .brotkrumen a { color: var(--blue-ink); text-decoration: none; font-weight: 500; }
 .inhalt .einstellungen-kopf h1.pagetitle { margin: 0; font-size: 36px; letter-spacing: -.02em; }
 .einstellungen-kopf .unterzeile { margin: 6px 0 0; font-size: 16px; color: var(--muted); }
 .einstellungen-verweis { margin: 0; font-size: 15px; color: var(--ink-2); }
-.einstellungen-verweis a { color: var(--blue); font-weight: 600; }
+.einstellungen-verweis a { color: var(--blue-ink); font-weight: 600; }
 .einstellungen-seite > .liste-abschnitt,
 .einstellungen-karte {
   background: var(--surf); border: 1px solid var(--line); border-radius: 24px; padding: 24px;
@@ -1663,7 +1663,7 @@ label.dienst-feld:focus-within { border-color: var(--blue); }
   display: inline-flex; align-items: center; height: 40px; border: 1px solid var(--line-2); border-radius: 999px; padding: 0 4px;
 }
 .regeln-karte .stepper button {
-  width: 30px; height: 30px; border: 0; border-radius: 50%; background: none; color: var(--blue); font-size: 18px; font-weight: 700; cursor: pointer;
+  width: 30px; height: 30px; border: 0; border-radius: 50%; background: none; color: var(--blue-ink); font-size: 18px; font-weight: 700; cursor: pointer;
 }
 .regeln-karte .stepper button:hover { background: var(--blue-soft); }
 .regeln-karte .stepper input {
@@ -1951,7 +1951,7 @@ dialog.fenster.blatt-neu .serien-daten, .serien-daten { margin: 0 0 12px; displa
 
 /* --- Veranstaltung (Board VwVeranstaltung) ----------------------------------- */
 .va-detail .brotkrumen { margin: 0 0 4px; font-size: 14px; color: var(--muted); }
-.va-detail .brotkrumen a { color: var(--blue); text-decoration: none; font-weight: 500; }
+.va-detail .brotkrumen a { color: var(--blue-ink); text-decoration: none; font-weight: 500; }
 .va-detail .veranstaltung-aktionen .knopfreihe { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .va-detail .veranstaltung-aktionen .knopf.leise { height: 44px; padding: 0 18px; border: 1px solid var(--line-2); border-radius: 999px; background: var(--surf); color: var(--ink); font-weight: 600; }
 .va-reiter { display: flex; gap: 24px; margin: -4px 0 24px; border-bottom: 1px solid var(--line); }
@@ -2075,7 +2075,7 @@ dialog.fenster.blatt-neu .serien-daten, .serien-daten { margin: 0 0 12px; displa
 .fz-zu { width: 34px; height: 34px; border: 0; border-radius: 50%; background: var(--surf-2); font-size: 20px; line-height: 1; color: var(--ink); cursor: pointer; }
 .fz-betrag { margin: 10px 0 2px; font-family: var(--font-display); font-size: 32px; color: var(--ink); }
 .fz-wofuer { margin: 0 0 16px; font-size: 15px; color: var(--ink); }
-.fz-wofuer a { color: var(--blue); text-decoration: none; }
+.fz-wofuer a { color: var(--blue-ink); text-decoration: none; }
 .fz-verlauf { list-style: none; margin: 0 0 18px; padding: 0; }
 .fz-verlauf li { position: relative; padding: 0 0 14px 22px; }
 .fz-verlauf li::before { content: ""; position: absolute; left: 0; top: 5px; width: 10px; height: 10px; border-radius: 50%; background: #2E9E5B; }
@@ -2109,7 +2109,7 @@ dialog.fenster.blatt-neu .serien-daten, .serien-daten { margin: 0 0 12px; displa
 
 /* --- Einzug (Board VwEinzug) ------------------------------------------------- */
 .ez .brotkrumen { margin: 0 0 4px; font-size: 14px; color: var(--muted); }
-.ez .brotkrumen a { color: var(--blue); text-decoration: none; font-weight: 500; }
+.ez .brotkrumen a { color: var(--blue-ink); text-decoration: none; font-weight: 500; }
 .ez-kopf .knopf.leise { display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 18px; border: 1px solid var(--line-2); border-radius: 999px; background: var(--surf); color: var(--ink); font-weight: 600; }
 .ez .lauf-arten .statusmarke { font-size: 12px; padding: 2px 9px; vertical-align: 1px; }
 .ez-stufen { display: flex; gap: 8px; list-style: none; margin: 0 0 22px; padding: 0; }
@@ -2344,11 +2344,11 @@ dialog.fenster.blatt-neu .serien-daten, .serien-daten { margin: 0 0 12px; displa
   .nur-telefon { display: none !important; }
   .verein.neu .getraenke-monat > .gruppen-abschnitt { display: none; }
   .monat-karte { display: flex; flex-direction: column; gap: 8px; padding: 22px 24px; border-radius: 24px; background: var(--blue); color: #fff; }
-  .monat-karte .kicker { font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; opacity: .85; }
+  .monat-karte .kicker { font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
   .monat-karte .zeile { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
   .monat-karte .zeile b { font-family: var(--font-display); font-size: 18px; }
   .monat-karte .summe { font-family: var(--font-display); font-size: 36px; font-weight: 700; }
-  .monat-karte small { font-size: 14px; opacity: .9; }
+  .monat-karte small { font-size: 14px; }
   .verein.neu .getraenke-spalten .korb-karte { grid-column: 2; grid-row: 2; }
   .verein.neu .getraenke-spalten #zuletzt { grid-row: 3; }
   .korb-karte { padding: 20px; border: 1px solid var(--line); border-radius: 24px; background: var(--surf); }
@@ -2363,25 +2363,25 @@ dialog.fenster.blatt-neu .serien-daten, .serien-daten { margin: 0 0 12px; displa
   .karte-kopfzeile { display: flex; justify-content: space-between; align-items: baseline; }
   .karte-kopfzeile > span { font-size: 13px; color: var(--ink-2); }
   .verein.neu .getraenke-liste .gruppen-zeile { gap: 14px; }
-  .artikel-symbol { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--surf-2); color: var(--blue); flex: none; }
+  .artikel-symbol { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--surf-2); color: var(--blue-ink); flex: none; }
   .artikel-symbol svg { width: 20px; height: 20px; }
   .artikel-symbol svg path { stroke-width: 1.8; }
   .verein.neu .getraenke-liste .gruppen-zeile.gewaehlt .artikel-symbol { background: var(--surf); }
   .verein.neu .getraenke-liste .gruppen-zeile .titel { font-weight: 700; }
   .verein.neu .getraenke-liste .stepper { display: inline-flex !important; align-items: center; gap: 4px; height: 40px; padding: 0 6px; border: 1px solid var(--line-2); border-radius: 999px; background: var(--surf); }
   .verein.neu .getraenke-liste .gewaehlt .stepper { border-color: var(--blue); }
-  .verein.neu .getraenke-liste .stepper :is(button, .weniger-leer) { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%; background: none !important; color: var(--blue); box-shadow: none; }
+  .verein.neu .getraenke-liste .stepper :is(button, .weniger-leer) { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%; background: none !important; color: var(--blue-ink); box-shadow: none; }
   .verein.neu .getraenke-liste .stepper :is(button, .weniger-leer) svg { width: 14px; height: 14px; }
-  .verein.neu .getraenke-liste .stepper .weniger-leer { color: var(--blue); }
+  .verein.neu .getraenke-liste .stepper .weniger-leer { color: var(--blue-ink); }
   .verein.neu .getraenke-liste .stepper output, .verein.neu .getraenke-liste .stepper .null-anzeige > span:last-child { min-width: 18px; text-align: center; font-weight: 700; font-family: var(--font-display); color: var(--ink); }
   .verein.neu .getraenke-liste .stepper .null-anzeige { display: inline-flex; align-items: center; gap: 4px; }
   #zuletzt .gruppe.zuletzt { border-radius: 24px; }
 }
 @media (max-width: 1023px) { .artikel-symbol, .null-anzeige { display: none !important; } }
 @media (min-width: 1024px) {
-  .verein.neu .getraenke-liste .stepper button.mehr { background: none !important; color: var(--blue) !important; width: 28px !important; height: 28px !important; box-shadow: none !important; }
-  .verein.neu .getraenke-liste .stepper button.mehr svg { color: var(--blue) !important; stroke: currentColor; }
-  .monat-karte .kicker { color: #fff !important; opacity: .8; }
+  .verein.neu .getraenke-liste .stepper button.mehr { background: none !important; color: var(--blue-ink) !important; width: 28px !important; height: 28px !important; box-shadow: none !important; }
+  .verein.neu .getraenke-liste .stepper button.mehr svg { color: var(--blue-ink) !important; stroke: currentColor; }
+  .monat-karte .kicker { color: #fff !important; opacity: 1; }
 }
 
 /* --- Veranstaltungen im Verein (Board Verein Veranstaltungen) ---------------- */
@@ -2406,7 +2406,7 @@ dialog.fenster.blatt-neu .serien-daten, .serien-daten { margin: 0 0 12px; displa
 .event-zeile .neben-marke:not(.rot) { background: var(--chip); color: var(--ink-2); }
 
 /* --- Veranstaltung für Mitglieder (Board Verein Veranstaltung) --------------- */
-.veranstaltung-mitglied .rueck-text { display: inline-block; margin: 4px 0 14px; color: var(--blue); font-weight: 600; text-decoration: none; font-size: 15px; }
+.veranstaltung-mitglied .rueck-text { display: inline-block; margin: 4px 0 14px; color: var(--blue-ink); font-weight: 600; text-decoration: none; font-size: 15px; }
 .event-titelzeile { display: flex; align-items: center; gap: 20px; }
 .va-datum-kachel { display: none; }
 @media (min-width: 1024px) {
@@ -2424,7 +2424,7 @@ dialog.fenster.blatt-neu .serien-daten, .serien-daten { margin: 0 0 12px; displa
 .eck-liste dd { margin: 0; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .eck-liste dd b { font-size: 16px; font-weight: 700; color: var(--ink); }
 .eck-liste dd small { font-size: 14px; color: var(--ink-2); }
-.eck-liste dd a { color: var(--blue); font-weight: 600; font-size: 14px; text-decoration: none; }
+.eck-liste dd a { color: var(--blue-ink); font-weight: 600; font-size: 14px; text-decoration: none; }
 .eck-liste .beleg-kopf { display: flex; justify-content: space-between; }
 .eck-liste .balken { display: block; height: 7px; margin: 6px 0 4px; border-radius: 4px; background: var(--line); overflow: hidden; }
 .eck-liste .balken i { display: block; height: 100%; background: #1466A8; border-radius: 4px; }
@@ -2523,3 +2523,4 @@ dialog.fenster.blatt-neu .kreis.frei .avatar.leer { font-size: 20px; font-weight
 .sperr-text .hinweis { margin-top: 6px; }
 .sperr-knoepfe { display: flex; gap: 8px; flex-shrink: 0; }
 .fz-stapel-erfolg { margin: 12px 18px 0; }
+.fz-weiter .fz-hinweis { margin: 0; font-size: 13px; color: var(--muted); }

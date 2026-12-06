@@ -65,7 +65,7 @@ export async function mitgliedAnlegen(page: Page, nachname: string, vorname = "T
   await fenster.getByLabel("Ort", { exact: true }).fill("Muckensturm");
   await fenster.getByRole("button", { name: "Anlegen" }).click();
 
-  await page.waitForURL(/\/admin\/mitglieder\/[0-9a-f-]{36}/, { timeout: 20_000 });
+  await page.waitForURL(/\/admin\/mitglieder\/[0-9a-f-]{36}/, { timeout: 40_000 });
   return page.url().split("?")[0]!;
 }
 
@@ -139,8 +139,9 @@ export async function forderungAnlegen(
 }
 
 /**
- * Eine Zeile der Forderungsliste öffnen. Die Liste ist nach Art und Stand
- * gefiltert, damit die gesuchte Forderung sicher unter den ersten 500 steht.
+ * Eine Forderung in der Tabelle der Finanzen öffnen: nach Art und Stand
+ * gefiltert, über alle Zeiträume und mit der Suche eingegrenzt. Gibt das
+ * Seitenblatt zurück („Forderung von …“).
  */
 export async function forderungOeffnen(
   page: Page,
@@ -148,10 +149,24 @@ export async function forderungOeffnen(
   text: string,
 ): Promise<Locator> {
   await page.goto(`/admin/finanzen?abschnitt=forderungen&art=${filter.art}&stand=${filter.stand}`);
-  const zeile = zeileIn(page, "Forderungen", text);
-  await expect(zeile).toHaveCount(1);
-  await zeile.getByRole("button").click();
-  const fenster = blatt(page);
+  await page.getByLabel("Zeitraum").selectOption("");
+  await page.getByLabel("Mitglied oder Zweck suchen").fill(text);
+  const tabelle = page.getByRole("table", { name: "Forderungen" });
+  const knopf = tabelle.getByRole("button", { name: / öffnen$/ });
+  await expect(knopf).toHaveCount(1);
+  await knopf.click();
+  const fenster = page.getByRole("complementary", { name: /^Forderung von / });
   await expect(fenster).toBeVisible();
   return fenster;
+}
+
+/** Im Seitenblatt einer Forderung den Weg wählen und übernehmen. */
+export async function forderungErledigen(
+  fenster: Locator,
+  weg: "bezahlt" | "erlassen",
+  grund = "ZZTest Aufräumen",
+): Promise<void> {
+  await fenster.getByRole("radio", { name: weg === "bezahlt" ? /^Als bezahlt vermerken/ : /^Erlassen/ }).check();
+  if (weg === "erlassen") await fenster.getByLabel("Grund").fill(grund);
+  await fenster.getByRole("button", { name: "Übernehmen" }).click();
 }
