@@ -1316,7 +1316,7 @@ test.describe("Verwaltung", () => {
       await expect(fehlt).toHaveCount(1);
       await expect(fehlt).toContainText(/Gläubiger|IBAN/);
       await fehlt.getByRole("link", { name: "Jetzt eintragen" }).click();
-      await expect(page).toHaveURL(/abschnitt=regeln#(iban|glaeubiger-id)$/);
+      await expect(page).toHaveURL(/\/admin\/einstellungen\/lastschrift#(iban|glaeubiger-id)$/);
       await expect(page.locator(":focus")).toHaveAttribute("id", /^(iban|glaeubiger-id)$/);
     }
   });

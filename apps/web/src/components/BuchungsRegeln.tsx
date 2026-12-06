@@ -104,7 +104,7 @@ export function BuchungsRegeln({ werte, heute }: { werte: RegelWerte; heute: str
           <small>Öffnungs- und Schließzeit</small>
         </div>
         <div className="satz">
-          <p>Gebucht wird im Raster von {auswahl("raster", "Buchungsraster in Minuten")}, der Belegungsplan zeigt {auswahl("anzeige", "Raster der Belegung in Minuten")}.</p>
+          <p>Gebucht wird im Raster von {auswahl("raster", "Buchungsraster in Minuten")}, die Belegung zeigt {auswahl("anzeige", "Raster der Belegung in Minuten")}.</p>
           <small>Buchungsraster und Raster der Belegung</small>
         </div>
         <div className="satz">

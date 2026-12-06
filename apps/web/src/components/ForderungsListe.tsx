@@ -145,7 +145,7 @@ export function ForderungsListe({
                 pfeil={false}
                 onClick={laeuft ? undefined : () =>
                   starte(async () => {
-                    const e = await forderungAbhaken(gewaehlt.id, "per Ueberweisung");
+                    const e = await forderungAbhaken(gewaehlt.id, "von Hand als bezahlt vermerkt");
                     setMeldung({ ok: e.ok, text: e.meldung });
                     if (e.ok) setGewaehlt(null);
                   })

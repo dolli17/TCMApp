@@ -453,7 +453,7 @@ test.describe("Getränkemonat", () => {
       await expect(zeile).toContainText(/3,00\s€/);
 
       // Ein Knopf statt „Monat schließen“ und „Forderungen erzeugen“ (TCM-66).
-      await zeile.getByRole("button", { name: new RegExp(`${m.name} abrechnen$`) }).click();
+      await zeile.getByRole("button", { name: /Abrechnen$/ }).click();
       const fenster0 = blatt(page);
       await expect(fenster0.getByRole("button", { name: "Monat schließen" })).toHaveCount(0);
       await expect(fenster0.getByRole("button", { name: "Forderungen erzeugen" })).toHaveCount(0);
@@ -475,7 +475,7 @@ test.describe("Getränkemonat", () => {
       await expect(zeile).toContainText("1 Forderungen");
 
       // Die Forderung nennt Monat und Entnahmen; als Nächstes steht der Einzug an.
-      await zeile.getByRole("button", { name: /Einzug vorbereiten$/ }).click();
+      await zeile.getByRole("button", { name: /Einziehen$/ }).click();
       await expect(blatt(page).getByRole("link", { name: "Einzug vorbereiten" })).toHaveAttribute(
         "href",
         new RegExp(`/admin/finanzen/einzuege/neu\\?gruppe=drinks.*${m.label}`),

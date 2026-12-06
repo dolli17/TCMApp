@@ -132,7 +132,7 @@ export function LastschriftLauf({
   const fruehestens = angekuendigtAm ? isoPlusTage(angekuendigtAm, fristTage) : null;
 
   function csv() {
-    const zeilen = [["Mitglied", "Mandat", "Kennung", "Posten", "Betrag", "Stand"]].concat(
+    const zeilen = [["Mitglied", "Mandat", "Kennung", "Forderungen", "Betrag", "Stand"]].concat(
       posten.map((p) => [
         p.payer_name, p.mandate_reference, p.end_to_end_id, String(p.positionen),
         (p.amount_cents / 100).toFixed(2).replace(".", ","),

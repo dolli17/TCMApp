@@ -49,9 +49,9 @@ const BEREICHE = [
   { href: "/admin/veranstaltungen", label: "Veranstaltungen", symbol: "veranstaltung" },
   { href: "/admin/arbeitsdienst", label: "Arbeitsdienst", symbol: "dienst" },
   { href: "/admin/finanzen", label: "Finanzen", symbol: "kasse" },
-  { href: "/admin/plaetze", label: "Plätze & Serien", symbol: "serie" },
+  { href: "/admin/plaetze", label: "Plätze", symbol: "serie" },
   { href: "/admin/getraenke", label: "Getränke", symbol: "getraenk" },
-  { href: "/admin/system", label: "System", symbol: "system" },
+  { href: "/admin/einstellungen", label: "Einstellungen", symbol: "system" },
 ] as const;
 
 function heuteInBerlin(): string {
@@ -225,7 +225,7 @@ export default async function VerwaltungSeite() {
     {
       label: "Offene Forderungen",
       wert: forderungenRes.error ? "–" : formatCents(offenSumme),
-      info: `${forderungen.length} ${forderungen.length === 1 ? "Posten" : "Posten"}`,
+      info: `${forderungen.length} ${forderungen.length === 1 ? "Forderung" : "Forderungen"}`,
       href: "/admin/finanzen?abschnitt=forderungen",
     },
     {

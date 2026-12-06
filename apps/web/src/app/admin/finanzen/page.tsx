@@ -226,7 +226,7 @@ export default async function FinanzenSeite({
             <div className="hinweis gold">
               Es fehlt noch {fehlend.map((f) => f.text).join(" und ")}. Ohne diese Angabe lässt sich
               keine Bankdatei erzeugen.{" "}
-              <Link href="/admin/einstellungen/lastschrift">Jetzt eintragen</Link>
+              <Link href={`/admin/einstellungen/lastschrift#${fehlend[0]!.anker}`}>Jetzt eintragen</Link>
             </div>
           )}
 

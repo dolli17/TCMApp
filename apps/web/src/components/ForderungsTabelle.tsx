@@ -176,7 +176,7 @@ export function ForderungsTabelle({
           </table>
         )}
         {stapelMeldung && <div className="hinweis erfolg fz-stapel-erfolg" role="status">{stapelMeldung}</div>}
-        <p className="fz-fuss">{sichtbar.length} angezeigt · Rückläufer und offene Posten zuerst</p>
+        <p className="fz-fuss">{sichtbar.length} angezeigt · Rückläufer und offene Forderungen zuerst</p>
         {markierteZeilen.length > 0 && (
           <StapelLeiste
             zeilen={markierteZeilen}
@@ -215,7 +215,7 @@ function ForderungDetail({ f, onSchliessen }: { f: ForderungZeile; onSchliessen:
   function uebernehmen() {
     if (weg === "weiter") { onSchliessen(); return; }
     starte(async () => {
-      const e = weg === "bezahlt" ? await forderungAbhaken(f.id, "per Ueberweisung") : await forderungErlassen(f.id, grund);
+      const e = weg === "bezahlt" ? await forderungAbhaken(f.id, "von Hand als bezahlt vermerkt") : await forderungErlassen(f.id, grund);
       setMeldung({ ok: e.ok, text: e.meldung });
     });
   }

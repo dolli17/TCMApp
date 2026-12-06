@@ -247,7 +247,7 @@ export async function forderungenAbhaken(ids: string[]): Promise<AktionsErgebnis
   const supabase = await createServerSupabase();
   const { data, error } = await supabase.rpc("settle_charges_manually", {
     p_charge_ids: ids,
-    p_note: "per Ueberweisung",
+    p_note: "von Hand als bezahlt vermerkt",
   });
   if (error) return { ok: false, meldung: translateDbError(error) };
   frisch();

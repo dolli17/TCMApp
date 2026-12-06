@@ -12,8 +12,9 @@
 --      Forderungen an, die eingezogen werden können, und legt den Einzug für
 --      diesen Tag an. Was nicht geht (kein Mandat, unter dem Mindestbetrag),
 --      bleibt offen, mit derselben Prüfung wie von Hand (einzug_pruefung).
---      Rückläufer bleiben draußen: sie brauchen einen Blick, bevor sie noch
---      einmal abgebucht werden.
+--      Rückläufer kommen wie im Einzug von Hand mit in den nächsten Einzug
+--      (Entscheidung vom 06.12.2026: kein zweiter Zahlungsweg) und werden
+--      dafür wie dort neu angekündigt.
 --      Forderungen mit einer späteren Fälligkeit (due_date, etwa aus dem
 --      Beitragslauf) warten auf den Einzug, der auf oder nach ihr liegt.
 --   3. Ein automatisch angelegter, eingereichter Einzug gilt nach der Frist
@@ -263,13 +264,13 @@ begin
   perform set_config('tcm.protokoll_sammel',
     (jsonb_build_object('ereignis', 'einzug_automatisch', 'einzug', v_tag))::text, true);
 
-  -- Offen oder angekündigt ohne Posten; Rückläufer nicht. Eine Forderung
+  -- Offen, Rückläufer oder angekündigt ohne Posten. Eine Forderung
   -- mit späterer Fälligkeit wartet auf ihren Einzug. Von Hand angekündigt
   -- für einen eigenen Termin, der noch kommt, gehört sie dem Kassenwart.
   v_alle := array(
     select c.id from public.charges c
      where private.einziehbar(c)
-       and (   (c.status = 'open' and (c.due_date is null or c.due_date <= v_tag))
+       and (   (c.status in ('open', 'returned') and (c.due_date is null or c.due_date <= v_tag))
             or (c.status = 'notified' and (c.due_date is null or c.due_date < p_heute or c.due_date = v_tag))));
   if cardinality(v_alle) = 0 then
     return null;
@@ -285,9 +286,11 @@ begin
 
   -- Eine alte Ankündigung ohne Posten gilt nicht für diesen Tag; eine für
   -- genau diesen Tag bleibt, wie sie ist, und geht kein zweites Mal raus.
+  -- Ein Rückläufer wird wie im Einzug von Hand neu angekündigt.
   update public.charges c
      set status = 'open', notified_at = null, due_date = null
-   where c.id = any (v_faehig) and c.status = 'notified' and c.due_date is distinct from v_tag;
+   where c.id = any (v_faehig)
+     and (c.status = 'returned' or (c.status = 'notified' and c.due_date is distinct from v_tag));
 
   -- Ankündigen wie announce_charges: eine Nachricht je Zahler.
   with aktualisiert as (

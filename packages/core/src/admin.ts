@@ -131,7 +131,7 @@ export function adminTodos(input: AdminTodoInput): AdminTodo[] {
       text: input.details?.returnedNames?.length
         ? `Lastschriften von ${namenListe(input.details.returnedNames)} kamen zurück`
           + (input.details.returnedTotalCents !== undefined ? ` · ${formatCents(input.details.returnedTotalCents)}` : "")
-        : "Zurückgebuchte Lastschriften klären und den Betrag neu fordern.",
+        : "Zurückgebuchte Lastschriften ansehen; sie kommen in den nächsten Einzug.",
       action: "Rückläufer ansehen",
       href: "/admin/finanzen?abschnitt=forderungen&stand=returned",
       urgent: true,

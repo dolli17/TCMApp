@@ -7,7 +7,8 @@
 --      Vorabankündigung noch erreichbar ist.
 --   2. Ausgeschaltet tut die Automatik nichts.
 --   3. Am Tag der Ankündigung kündigt sie an, wer eingezogen werden kann, und
---      legt den Einzug an - einmal. Ohne Mandat und Rückläufer bleiben offen.
+--      legt den Einzug an - einmal. Ohne Mandat bleibt offen; Rückläufer
+--      kommen mit.
 --   4. Nach der Frist für Rückläufer schließt sie eingereichte Einzüge ab;
 --      eingetragene Rückläufer bleiben zurückgebucht.
 --   5. Kein Client kann die Automatik selbst auslösen.
@@ -109,8 +110,13 @@ begin
   return next is((select count(*)::integer from public.notifications
                    where member_id = ohne.member_id and kind = 'charge_announced'), 0,
     'und es geht keine Ankündigung raus');
-  return next is((select status::text from public.charges where id = v_rueck), 'returned',
-    'Ein Rückläufer bleibt draußen');
+  return next ok(exists (select 1 from public.debit_items where batch_id = v_batch and charge_id = v_rueck),
+    'Ein Rückläufer kommt mit in den nächsten Einzug');
+  return next is((select due_date from public.charges where id = v_rueck), v_tag,
+    'neu angekündigt zum Einzugstag');
+  return next is((select count(*)::integer from public.notifications
+                   where member_id = zurueck.member_id and kind = 'charge_announced'), 1,
+    'Sein Zahler bekommt die Ankündigung');
 
   return next is(private.einzug_automatisch_anlegen(v_heute), null,
     'Ein zweiter Lauf am selben Tag legt nichts mehr an');

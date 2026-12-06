@@ -56,15 +56,7 @@ test.describe("Verwaltung im iOS-Stil (TCM-44)", () => {
 
   });
 
-  test.describe("dunkel", () => {
-    test.use({ viewport: { width: 1440, height: 900 }, colorScheme: "dark" });
 
-  });
-
-  test.describe("am Telefon", () => {
-    test.use({ viewport: { width: 390, height: 844 } });
-
-  });
 });
 
 test.describe("Verwaltung im iOS-Stil, Teil 3 (TCM-44)", () => {
@@ -114,8 +106,4 @@ test.describe("Verwaltung im iOS-Stil, Teil 3 (TCM-44)", () => {
     });
   });
 
-  test.describe("dunkel", () => {
-    test.use({ viewport: { width: 1440, height: 900 }, colorScheme: "dark" });
-
-  });
 });

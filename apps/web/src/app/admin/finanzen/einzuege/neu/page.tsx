@@ -71,7 +71,7 @@ export default async function EinzugSeite({
         <div className="hinweis gold">
           Es fehlt noch {fehlend.map((f) => f.text).join(" und ")}. Ankündigen geht trotzdem, aber
           ohne diese Angabe lässt sich danach keine Bankdatei erzeugen.{" "}
-          <Link href={`/admin/finanzen?abschnitt=regeln#${fehlend[0]!.anker}`}>Jetzt eintragen</Link>
+          <Link href={`/admin/einstellungen/lastschrift#${fehlend[0]!.anker}`}>Jetzt eintragen</Link>
         </div>
       )}
       {gruppenRes.error && <div className="hinweis fehler">Die Forderungen ließen sich nicht laden.</div>}

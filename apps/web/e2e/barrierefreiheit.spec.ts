@@ -83,12 +83,30 @@ for (const schema of ["light", "dark"] as const) {
     });
 
     test("Verwaltung", async ({ page }) => {
+      test.slow();
       await anmelden(page, NUTZER.admin);
       await pruefe(page, "/admin");
       // Übersicht und Mitglieder im iOS-Stil (TCM-44)
       await pruefe(page, "/admin/mitglieder");
       await pruefe(page, "/admin/mitglieder/antraege");
       await pruefe(page, "/admin/mitglieder/mannschaften");
+      // Die Seiten nach dem Board „TCM Web – neues Design“
+      for (const pfad of [
+        "/admin/finanzen",
+        "/admin/finanzen?abschnitt=forderungen",
+        "/admin/finanzen?abschnitt=einzuege",
+        "/admin/arbeitsdienst",
+        "/admin/veranstaltungen",
+        "/admin/plaetze",
+        "/admin/plaetze?ansicht=serien",
+        "/admin/plaetze?ansicht=sperrungen",
+        "/admin/getraenke",
+        "/admin/einstellungen",
+        "/admin/einstellungen/buchen",
+        "/admin/einstellungen/lastschrift",
+      ]) {
+        await pruefe(page, pfad);
+      }
     });
   });
 }

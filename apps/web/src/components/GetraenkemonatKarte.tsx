@@ -138,14 +138,15 @@ export function GetraenkemonatKarte({
                       {/* Der nächste Schritt sieht aus wie ein Knopf, der Stand wie eine
                           Marke - vorher lagen „schließen“ und „offen“ gleich da (U51). */}
                       {schritt ? (
-                        <span className="knopf leise klein" aria-hidden="true">{schritt.marke}</span>
+                        <span className="knopf leise klein">{schritt.marke}</span>
                       ) : (
                         <span className={`statusmarke ${STAND_TON[m.status]}`}>{STAND[m.status]}</span>
                       )}
                     </span>
                   }
                   pfeil={false}
-                  label={schritt ? `${MONAT.format(new Date(m.year, m.month - 1, 1))}, ${formatCents(m.summe_cents)}: ${schritt.knopf}` : undefined}
+                  /* Kein eigenes aria-label: der Name ist der sichtbare Text samt
+                     Schritt, sonst widerspricht er ihm (WCAG 2.5.3). */
                   onClick={schritt ? () => setGewaehlt(m) : undefined}
                 />
               </li>

@@ -44,7 +44,7 @@ export default async function LaufSeite({
   const summe = (z: { amount_cents: number }[]) => z.reduce((s, f) => s + f.amount_cents, 0);
   const nichtDabei: NichtDabei[] = [
     { text: "Ohne SEPA-Mandat – brauchen eine Überweisung", anzahl: ohneMandat.length, summe_cents: summe(ohneMandat), ton: "gelb" as const, href: "/admin/finanzen?abschnitt=forderungen&stand=open" },
-    { text: "Rückläufer – warten auf den nächsten Einzug oder eine Überweisung", anzahl: rueck.length, summe_cents: summe(rueck), ton: "rot" as const, href: "/admin/finanzen?abschnitt=forderungen&stand=returned" },
+    { text: "Rückläufer – kommen in den nächsten Einzug", anzahl: rueck.length, summe_cents: summe(rueck), ton: "rot" as const, href: "/admin/finanzen?abschnitt=forderungen&stand=returned" },
   ].filter((n) => n.anzahl > 0);
 
   const angekuendigt = (ankuendigungRes.data ?? [])

@@ -378,7 +378,7 @@ function Platzliste({
       <header className="karte-kopf">
         <div>
           <h2 id="h-plaetze">Plätze</h2>
-          <p className="unterzeile">Reihenfolge wie im Belegungsplan. Ziehen zum Sortieren.</p>
+          <p className="unterzeile">Reihenfolge wie in der Belegung. Ziehen zum Sortieren.</p>
         </div>
         <button type="button" className="knopf leise klein" onClick={() => oeffnen(null)}>
           <span aria-hidden="true">+</span> Platz
