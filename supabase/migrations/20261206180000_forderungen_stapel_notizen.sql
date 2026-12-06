@@ -320,6 +320,10 @@ begin
             || coalesce(': ' || nullif(btrim(coalesce(p_reason, '')), ''), '')
   where id = p_member_id;
 
+  -- Den Vermerk sieht die Akte nur noch als Eintrag, ohne Verfasser.
+  insert into public.member_note_entries (member_id, body)
+  select m.id, left(m.notes, 2000) from public.members m where m.id = p_member_id;
+
   delete from public.member_roles where member_id = p_member_id and role = 'admin';
 end;
 $function$;

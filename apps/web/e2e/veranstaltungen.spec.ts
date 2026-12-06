@@ -202,6 +202,47 @@ test.describe("Veranstaltungen verwalten", () => {
 test.describe("Veranstaltungen für Mitglieder", () => {
   test.skip(!NUTZER.admin || !NUTZER.mitglied || !PASSWORT, "Testkonten fehlen in .env.local");
 
+  test("Start: wer auf der Warteliste steht, sieht „Warteliste“, nicht „Angemeldet“", async ({ page }) => {
+    const titel = testName("Warteliste");
+    const admin = await alsKonto(NUTZER.admin);
+    // In drei Stunden: so steht es sicher unter „Demnächst im Verein“.
+    const beginn = new Date(Date.now() + 3 * 3_600_000);
+    const { data: id, error } = await admin.rpc("event_speichern", {
+      p_id: null as unknown as string,
+      p_kind: "fest",
+      p_title: titel,
+      p_description: "",
+      p_location: "Clubhaus",
+      p_starts_at: beginn.toISOString(),
+      p_ends_at: new Date(beginn.getTime() + 2 * 3_600_000).toISOString(),
+      p_registration_enabled: true,
+      p_registration_deadline: new Date(beginn.getTime() - 3_600_000).toISOString(),
+      p_max_participants: 1,
+      p_companions_allowed: false,
+      p_fee_cents: 0,
+      p_work_hours: null as unknown as number,
+      p_veroeffentlichen: true,
+    });
+    expect(error).toBeNull();
+
+    try {
+      // Der Vorstand nimmt den einen Platz, das Mitglied landet auf der Warteliste.
+      const { data: erster } = await admin.rpc("event_anmelden", { p_event_id: id, p_companions: 0, p_note: "" });
+      expect(erster).toBe("registered");
+      const mitglied = await alsKonto(NUTZER.mitglied);
+      const { data: zweiter } = await mitglied.rpc("event_anmelden", { p_event_id: id, p_companions: 0, p_note: "" });
+      expect(zweiter).toBe("waitlisted");
+
+      await anmelden(page, NUTZER.mitglied);
+      await page.goto("/");
+      const kachel = page.locator(".event-kachel", { hasText: titel });
+      await expect(kachel.locator(".dabei-marke")).toHaveText("Warteliste");
+      await expect(kachel.locator(".dabei-marke")).toHaveClass(/\bgelb\b/);
+    } finally {
+      await admin.rpc("event_absagen", { p_id: id });
+    }
+  });
+
   test("anmelden mit Begleitperson, ändern, Forderung im Konto, abmelden", async ({ page }) => {
     const titel = testName("Sommerfest");
     const admin = await alsKonto(NUTZER.admin);

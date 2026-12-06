@@ -10,8 +10,9 @@
 --      abgewiesen. Das Protokoll bekommt einen Sammeleintrag.
 --   3. Notizen: nur Administratoren legen an, lesen und löschen; der Text
 --      kommt nicht ins Protokoll.
---   4. Anonymisieren löscht die Notizen über das Mitglied und nimmt den Namen
---      aus Notizen, die es selbst verfasst hat.
+--   4. Anonymisieren löscht die Notizen über das Mitglied, legt den Vermerk
+--      als Eintrag an und nimmt den Namen aus Notizen, die es selbst
+--      verfasst hat.
 --   5. Die Übernahme aus members.notes liest die Zeit einer Zeile nur, wenn es
 --      sie gibt; ein unmögliches Datum bricht die Migration nicht ab.
 --
@@ -177,12 +178,17 @@ begin
 
   perform set_config('role', 'postgres', true);
   perform tests.act_as(adm.auth_id);
-  perform public.anonymize_member(adm2.member_id, null);
+  perform public.anonymize_member(adm2.member_id, 'Austritt');
   perform set_config('role', 'postgres', true);
 
   return next is(
-    (select count(*)::integer from public.member_note_entries where member_id = adm2.member_id), 0,
+    (select count(*)::integer from public.member_note_entries
+      where member_id = adm2.member_id and body not like 'Anonymisiert am %'), 0,
     'Notizen über ein anonymisiertes Mitglied sind weg');
+  return next ok(
+    (select body like '%: Austritt' and author_id is null from public.member_note_entries
+      where member_id = adm2.member_id and body like 'Anonymisiert am %'),
+    'an ihrer Stelle steht der Vermerk mit Grund, ohne Verfasser');
   return next ok(
     (select author_id is null and author_name is null from public.member_note_entries where id = v_von_adm2),
     'seine eigenen Notizen über andere bleiben, ohne Namen');

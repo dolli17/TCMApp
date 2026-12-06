@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import {
-  bookingKicker, dayTag, eventDemnaechst, eventIchDabei, eventKartenZeit, formatCents, freeCourtsNow,
+  bookingKicker, dayTag, eventDemnaechst, eventKartenZeit, eventMeineMarke, formatCents, freeCourtsNow,
   minutesOf, minutesToTime, partnerFilterAusZeile, partnerFilterText, timeToMinutes, upcomingBookings,
 } from "@tcm/core";
 import { createServerSupabase, getCurrentMember } from "@/lib/supabase/server";
@@ -259,7 +259,11 @@ export default async function Start() {
                       <b>{e.title}</b>
                       <small>{eventKartenZeit(e)}</small>
                     </span>
-                    {eventIchDabei(e) && <span className="dabei-marke">Angemeldet</span>}
+                    {(() => {
+                      // Warteliste ist nicht „Angemeldet“ (eventMeineMarke wie in iOS)
+                      const marke = eventMeineMarke(e, jetzt);
+                      return marke && <span className={`dabei-marke ${marke.ton}`}>{marke.text}</span>;
+                    })()}
                     <ZeilenPfeil />
                   </Link>
                 ))}

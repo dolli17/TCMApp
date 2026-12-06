@@ -305,6 +305,8 @@ body:has(.neu) { background: var(--bg); font-family: var(--font-text); }
   background: var(--gold-soft); border: 1px solid var(--gold-line); color: var(--gold-ink);
   font-family: var(--font-display); font-size: 13px; font-weight: 600; white-space: nowrap;
 }
+/* Warteliste: sichtbar anders als „Angemeldet“, kein sicherer Platz */
+.dabei-marke.gelb { background: var(--surf); border: 1px dashed var(--gold-line); color: var(--ink-2); }
 
 /* Pfeil rechts in Karten und Kacheln */
 .neu svg.pfeil { width: 20px; height: 20px; flex: 0 0 auto; }
