@@ -7,6 +7,21 @@ import {
 import { createServerSupabase, getCurrentMember } from "@/lib/supabase/server";
 import { alsMitgliedEvent } from "@/lib/veranstaltungen";
 import { EventAnmeldung } from "@/components/EventAnmeldung";
+import { VereinSegmente } from "@/components/VereinSegmente";
+
+const TAG = new Intl.DateTimeFormat("de-DE", { weekday: "long", day: "numeric", month: "long", timeZone: "Europe/Berlin" });
+const UHR = new Intl.DateTimeFormat("de-DE", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Berlin" });
+const MON = new Intl.DateTimeFormat("de-DE", { month: "short", timeZone: "Europe/Berlin" });
+const TAGZAHL = new Intl.DateTimeFormat("de-DE", { day: "2-digit", timeZone: "Europe/Berlin" });
+
+/** Ein Symbol links an der Zeile der Eckdaten (Board Veranstaltung). */
+function Zeichen({ d }: { d: string }) {
+  return (
+    <svg className="eck-symbol" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path d={d} fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
 
 export const dynamic = "force-dynamic";
 
@@ -42,47 +57,70 @@ export default async function VeranstaltungSeite({ params }: { params: Promise<{
   const anteil = eventBelegungAnteil(e);
   const dienst = e.kind === "arbeitsdienst" && e.work_hours != null;
 
+  const start = new Date(e.starts_at);
+  const ende = e.ends_at ? new Date(e.ends_at) : null;
+  const uhr = `${UHR.format(start)}${ende ? `–${UHR.format(ende)}` : ""} Uhr`;
+  const zurueck = e.kind === "arbeitsdienst" ? "/verein/arbeitsdienst" : "/verein/veranstaltungen";
+
   return (
-    <div className="veranstaltung-mitglied neu">
-      {/* Entwurf "Veranstaltung": runder Rückweg, Marke, Titel - ohne farbige Fläche.
-          Tag und Uhrzeit stehen in der Tabelle darunter. */}
+    <div className="veranstaltung-mitglied neu verein">
+      <div className="nur-rechner">
+        <VereinSegmente aktiv={e.kind === "arbeitsdienst" ? "arbeitsdienst" : "veranstaltungen"} unter={e.kind === "arbeitsdienst" ? "Arbeitsdienst" : "Veranstaltung"} />
+      </div>
       <header className="event-kopf">
         <Link
-          href={e.kind === "arbeitsdienst" ? "/verein/arbeitsdienst" : "/verein/veranstaltungen"}
-          className="rueck-kreis"
+          href={zurueck}
+          className="rueck-kreis nur-telefon"
           aria-label={e.kind === "arbeitsdienst" ? "Zurück zum Arbeitsdienst" : "Zurück zu den Veranstaltungen"}
         >
           <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
             <path d="m14.5 6-6 6 6 6" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
         </Link>
-        <div className="event-marken">
-          <span className={`marke-klein ${EVENT_KIND_TON[e.kind]}`}>{EVENT_KIND_LABEL[e.kind]}</span>
-          {(e.status === "cancelled" || marke.text === "Abgeschlossen") && (
-            <span className={`marke-klein ${marke.ton}`}>{marke.text}</span>
-          )}
+        <Link href={zurueck} className="rueck-text nur-rechner">
+          ‹ {e.kind === "arbeitsdienst" ? "Zurück zum Arbeitsdienst" : "Zurück zu den Veranstaltungen"}
+        </Link>
+        <div className="event-titelzeile">
+          <span className={`event-kachel${e.mein_status === "registered" ? " deins" : ""}`} aria-hidden="true">
+            <small>{MON.format(start).replace(".", "").toUpperCase()}</small>
+            <b>{TAGZAHL.format(start)}</b>
+          </span>
+          <div>
+            <div className="event-marken">
+              <span className={`marke-klein ${EVENT_KIND_TON[e.kind]}`}>{EVENT_KIND_LABEL[e.kind]}</span>
+              {(e.status === "cancelled" || marke.text === "Abgeschlossen") && (
+                <span className={`marke-klein ${marke.ton}`}>{marke.text}</span>
+              )}
+            </div>
+            <h1 className="pagetitle">{e.title}</h1>
+            <p className="nur-telefon">{eventLangeZeit(e.starts_at, e.ends_at)}</p>
+          </div>
         </div>
-        <h1 className="pagetitle">{e.title}</h1>
-        <p>{eventLangeZeit(e.starts_at, e.ends_at)}</p>
       </header>
 
       <div className="event-raster">
         <div className="event-haupt">
-          <section className="karte eckdaten" aria-label="Eckdaten">
+          <section className="eck-liste" aria-label="Eckdaten">
             <dl>
               <div>
-                <dt>Wann</dt>
-                <dd>{eventZeitText(e.starts_at, e.ends_at)}</dd>
+                <Zeichen d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3 2" />
+                <dt className="sr-only">Wann</dt>
+                <dd><b>{TAG.format(start)}</b><small>{uhr}</small><span className="sr-only">{eventZeitText(e.starts_at, e.ends_at)}</span></dd>
               </div>
               {e.location && (
                 <div>
-                  <dt>Ort</dt>
-                  <dd>{e.location}</dd>
+                  <Zeichen d="M12 21s-7-6.5-7-12a7 7 0 0 1 14 0c0 5.5-7 12-7 12zM12 11.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z" />
+                  <dt className="sr-only">Ort</dt>
+                  <dd>
+                    <b>{e.location}</b>
+                    <a href={`https://www.openstreetmap.org/search?query=${encodeURIComponent(e.location)}`} target="_blank" rel="noreferrer">In Karten öffnen</a>
+                  </dd>
                 </div>
               )}
               {e.fee_cents ? (
                 <div>
-                  <dt>Preis</dt>
+                  <Zeichen d="M17 6.5A6 6 0 1 0 17 17.5M4 10h9M4 14h9" />
+                  <dt className="sr-only">Preis</dt>
                   <dd>
                     <b>{formatCents(e.fee_cents)} pro Person</b>
                     <small>
@@ -94,7 +132,8 @@ export default async function VeranstaltungSeite({ params }: { params: Promise<{
               ) : null}
               {dienst && (
                 <div>
-                  <dt>Stunden</dt>
+                  <Zeichen d="M14 6l4 4M4 20l9-9M12 4l8 8-3 3-8-8z" />
+                  <dt className="sr-only">Stunden</dt>
                   <dd>
                     <b>{stundenText(e.work_hours!)} Std. Arbeitsdienst</b>
                     <small>Werden nach dem Termin für alle Anwesenden gutgeschrieben.</small>
@@ -103,32 +142,43 @@ export default async function VeranstaltungSeite({ params }: { params: Promise<{
               )}
               {e.registration_enabled && (
                 <div>
-                  <dt>Anmeldeschluss</dt>
+                  <Zeichen d="M7 3h10M7 21h10M8 3c0 5 8 5 8 9s-8 4-8 9M16 3c0 5-8 5-8 9" />
+                  <dt className="sr-only">Anmeldeschluss</dt>
                   <dd>
-                    <b>{eventTagKurz(eventSchluss(e))}</b>
+                    <b>Anmeldeschluss {eventTagKurz(eventSchluss(e))}</b>
                     {e.fee_cents ? <small>Wer sich danach abmeldet, zahlt trotzdem.</small> : null}
                   </dd>
                 </div>
               )}
               {e.registration_enabled && (
                 <div className="belegung">
-                  <dt>Belegung</dt>
+                  <Zeichen d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z" />
+                  <dt className="sr-only">Belegung</dt>
                   <dd>
-                    <b>{eventBelegungText(e)}</b>
+                    <span className="beleg-kopf"><b>Belegung</b><span className="tnum">{e.max_participants ? `${e.personen} von ${e.max_participants}` : `${e.personen}`}</span></span>
+                    {anteil != null && (
+                      <span className="balken" aria-hidden="true"><i style={{ width: `${Math.round(anteil * 100)}%` }} /></span>
+                    )}
+                    <small>{eventBelegungText(e)}</small>
                   </dd>
-                  {anteil != null && (
-                    <dd className="balken" aria-hidden="true">
-                      <i style={{ width: `${Math.round(anteil * 100)}%` }} />
-                    </dd>
-                  )}
                 </div>
               )}
             </dl>
           </section>
 
           {e.description && (
-            <section className="beschreibung event-text" aria-label="Beschreibung">
+            <section className="beschreibung event-text" aria-labelledby="h-beschreibung">
+              <h2 id="h-beschreibung">Beschreibung</h2>
               <p>{e.description}</p>
+            </section>
+          )}
+          {e.registration_enabled && (
+            <section className="wer-kommt" aria-labelledby="h-wer">
+              <h2 id="h-wer">Wer kommt</h2>
+              <p>
+                {e.mein_status === "registered" && <span className="du-kreis" aria-hidden="true">Du</span>}
+                {e.personen} angemeldet
+              </p>
             </section>
           )}
         </div>

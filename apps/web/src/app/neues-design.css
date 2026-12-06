@@ -2383,3 +2383,54 @@ dialog.fenster.blatt-neu .serien-daten, .serien-daten { margin: 0 0 12px; displa
   .verein.neu .getraenke-liste .stepper button.mehr svg { color: var(--blue) !important; stroke: currentColor; }
   .monat-karte .kicker { color: #fff !important; opacity: .8; }
 }
+
+/* --- Veranstaltungen im Verein (Board Verein Veranstaltungen) ---------------- */
+.zeitraum-segmente { align-self: flex-start; display: inline-flex; }
+.event-zeile.abgesagt .titel b { text-decoration: line-through; color: var(--ink-2); }
+.neben-marke.rot { background: #FBEAE8 !important; color: #B3372D !important; }
+.event-zeile.deins .kalender-kachel { background: #FFF6D1 !important; }
+.event-zeile.deins .kalender-kachel small { color: #7A5C00 !important; }
+.va-legende { list-style: none; margin: 16px 4px 0; padding: 0; display: flex; flex-direction: column; gap: 8px; font-size: 14px; color: var(--ink-2); }
+.va-legende li { display: flex; align-items: center; gap: 8px; }
+.va-legende li::before { content: ""; width: 12px; height: 12px; border-radius: 3px; }
+.va-legende li.gelb::before { background: #E8C547; }
+.va-legende li.blau::before { border: 1.5px solid #1466A8; background: var(--blue-soft); }
+@media (min-width: 1024px) {
+  .verein-veranstaltungen .verein-haupt .gruppe { border: 0 !important; background: none !important; }
+  .verein-veranstaltungen .verein-haupt .gruppe > li::before { display: none !important; }
+  .verein-veranstaltungen .verein-haupt .event-zeile { padding-left: 0 !important; padding-right: 0 !important; }
+  .verein-veranstaltungen .verein-haupt .gruppen-kopf { padding-left: 0; }
+}
+.event-zeile :is(.neben-marke, .dein-marker, .stunden-marke) { display: inline-flex; align-items: center; height: 26px; padding: 0 10px; border-radius: 999px; font-size: 12px; font-weight: 700; white-space: nowrap; }
+.event-zeile .stunden-marke { background: var(--blue-soft); color: var(--blue-ink); }
+.event-zeile .neben-marke:not(.rot) { background: var(--chip); color: var(--ink-2); }
+
+/* --- Veranstaltung für Mitglieder (Board Verein Veranstaltung) --------------- */
+.veranstaltung-mitglied .rueck-text { display: inline-block; margin: 4px 0 14px; color: var(--blue); font-weight: 600; text-decoration: none; font-size: 15px; }
+.event-titelzeile { display: flex; align-items: center; gap: 20px; }
+.event-kachel { display: none; }
+@media (min-width: 1024px) {
+  .event-kachel { display: grid; place-content: center; text-align: center; width: 84px; height: 88px; border-radius: 22px; background: var(--blue-soft); flex: none; }
+  .event-kachel small { font-size: 13px; font-weight: 700; color: var(--blue-ink); }
+  .event-kachel b { font-family: var(--font-display); font-size: 36px; line-height: 1; color: var(--ink); }
+  .event-kachel.deins { background: #FFF6D1; } .event-kachel.deins small { color: #7A5C00; }
+  .veranstaltung-mitglied .event-kopf .pagetitle { font-size: 40px; margin: 4px 0 0; }
+  .veranstaltung-mitglied .event-raster { margin-top: 20px; }
+}
+.eck-liste dl { margin: 0; display: flex; flex-direction: column; }
+.eck-liste dl > div { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 16px; padding: 18px 0; border-top: 1px solid var(--line); }
+.eck-liste dl > div:last-child { border-bottom: 1px solid var(--line); }
+.eck-symbol { width: 22px; height: 22px; color: var(--ink-2); margin-top: 1px; }
+.eck-liste dd { margin: 0; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.eck-liste dd b { font-size: 16px; font-weight: 700; color: var(--ink); }
+.eck-liste dd small { font-size: 14px; color: var(--ink-2); }
+.eck-liste dd a { color: var(--blue); font-weight: 600; font-size: 14px; text-decoration: none; }
+.eck-liste .beleg-kopf { display: flex; justify-content: space-between; }
+.eck-liste .balken { display: block; height: 7px; margin: 6px 0 4px; border-radius: 4px; background: var(--line); overflow: hidden; }
+.eck-liste .balken i { display: block; height: 100%; background: #1466A8; border-radius: 4px; }
+.veranstaltung-mitglied .event-text h2, .wer-kommt h2 { margin: 24px 0 8px; font-family: var(--font-display); font-size: 20px; font-weight: 700; color: var(--ink); }
+.veranstaltung-mitglied .event-text p { margin: 0; font-size: 16px; color: var(--ink); }
+.wer-kommt p { display: flex; align-items: center; gap: 10px; margin: 0; font-size: 15px; color: var(--ink); }
+.du-kreis { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: #FFF6D1; color: #7A5C00; box-shadow: inset 0 0 0 2px #E8C547; font-size: 13px; font-weight: 700; }
+.event-kachel small, .event-kachel b { display: block; }
+@media (min-width: 1024px) { .veranstaltung-mitglied .event-kopf { margin-bottom: 0; } .veranstaltung-mitglied .event-raster { margin-top: 8px !important; } }

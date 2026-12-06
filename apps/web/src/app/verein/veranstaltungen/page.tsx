@@ -25,17 +25,22 @@ export default async function VeranstaltungenSeite({
   const supabase = await createServerSupabase();
   const { data, error } = await supabase.rpc("events_fuer_mitglied");
   const jetzt = new Date();
-  const liste = (data ?? []).map(alsMitgliedEvent).filter((e) => e.kind !== "arbeitsdienst");
+  // Wie im Board stehen Arbeitsdienste mit in der Liste, rechts mit ihren Stunden.
+  const liste = (data ?? []).map(alsMitgliedEvent);
   const gruppen = eventMonatsGruppen(liste, jetzt, vergangen);
   // Seitenspalte am Rechner (Board Veranstaltungen): wofür ich angemeldet bin
   const meine = liste.filter((e) => e.mein_status === "registered" && e.status !== "cancelled" && !eventVorbei(e, jetzt));
 
   return (
     <div className="verein-veranstaltungen verein neu">
-      <VereinSegmente aktiv="veranstaltungen" unter="Feste, Turniere und Termine" />
+      <VereinSegmente aktiv="veranstaltungen" unter={vergangen ? "Vergangene Veranstaltungen" : "Kommende Veranstaltungen"} />
 
       <div className="verein-spalten">
       <div className="verein-haupt">
+      <nav className="segtoggle plan-segmente zeitraum-segmente nur-rechner" aria-label="Zeitraum wählen">
+        <Link href="/verein/veranstaltungen" aria-current={vergangen ? undefined : "page"}>Kommende</Link>
+        <Link href="/verein/veranstaltungen?vergangen=1" aria-current={vergangen ? "page" : undefined}>Vergangene</Link>
+      </nav>
       {error ? (
         <Fehlerzustand kompakt titel="Die Veranstaltungen ließen sich nicht laden." text={translateDbError(error)} />
       ) : gruppen.length === 0 ? (
@@ -58,12 +63,14 @@ export default async function VeranstaltungenSeite({
         ))
       )}
 
+      <div className="nur-telefon">
       <Gruppe als="nav" label="Zeitraum">
         <GruppenZeile
           href={vergangen ? "/verein/veranstaltungen" : "/verein/veranstaltungen?vergangen=1"}
           titel={<span className="link-text">{vergangen ? "Kommende Veranstaltungen" : "Vergangene Veranstaltungen"}</span>}
         />
       </Gruppe>
+      </div>
       </div>
 
       {!error && (
@@ -88,6 +95,10 @@ export default async function VeranstaltungenSeite({
               </ul>
             )}
           </section>
+          <ul className="va-legende" aria-label="Legende">
+            <li className="gelb">Du bist angemeldet</li>
+            <li className="blau">Arbeitsdienst, mit Stunden</li>
+          </ul>
         </aside>
       )}
       </div>

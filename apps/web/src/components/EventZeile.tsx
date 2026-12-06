@@ -17,14 +17,19 @@ export function EventZeile({ e, jetzt }: { e: MitgliedEvent; jetzt: Date }) {
   const marke = eventMeineMarke(e, jetzt);
   const zeile = eventKartenZeile(e, jetzt);
   return (
-    <Link href={`/verein/veranstaltungen/${e.id}`} className={`gruppen-zeile event-zeile${vorbei ? " vorbei" : ""}`}>
+    <Link
+      href={`/verein/veranstaltungen/${e.id}`}
+      className={`gruppen-zeile event-zeile${vorbei ? " vorbei" : ""}${e.status === "cancelled" ? " abgesagt" : ""}${e.mein_status === "registered" && !vorbei ? " deins" : ""}`}
+    >
       <DatumsKachel startsAt={e.starts_at} leise={vorbei} />
       <span className="titel">
         <b>{e.title}</b>
         <span className="zeit">{eventKartenZeit(e)}</span>
         {zeile && <small>{zeile}</small>}
       </span>
-      {e.mein_status === "registered" && marke ? (
+      {e.status === "cancelled" ? (
+        <span className="neben-marke rot">Abgesagt</span>
+      ) : e.mein_status === "registered" && marke ? (
         <span className="dein-marker">{marke.text}</span>
       ) : marke ? (
         <span className="neben-marke">{marke.text}</span>
