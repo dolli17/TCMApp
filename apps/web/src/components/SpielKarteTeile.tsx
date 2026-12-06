@@ -22,7 +22,7 @@ export function relativerTag(d: Date, jetzt: Date, kurz = false): string {
   const tag = TAG_ISO.format(d);
   if (tag === heute) return "Heute";
   if (tag === morgen) return "Morgen";
-  return kurz ? WOCHENTAG.format(d) : `${WOCHENTAG.format(d)}, ${DATUM_KURZ.format(d)}.`;
+  return kurz ? WOCHENTAG.format(d) : `${WOCHENTAG.format(d)}, ${DATUM_KURZ.format(d)}`;
 }
 
 export function DatumKachel({ d }: { d: Date }) {

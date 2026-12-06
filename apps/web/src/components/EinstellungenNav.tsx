@@ -1,0 +1,50 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+
+/** Die zweite Navigation der Einstellungen (Board VwBuchen) */
+export const EINSTELLUNGEN = [
+  { gruppe: "Verein", eintraege: [
+    { href: "/admin/einstellungen/allgemein", label: "Allgemein" },
+    { href: "/admin/einstellungen/rollen", label: "Rollen & Zugang" },
+    { href: "/admin/einstellungen/mitgliederfelder", label: "Mitgliederfelder" },
+  ] },
+  { gruppe: "Plätze", eintraege: [{ href: "/admin/einstellungen/buchen", label: "Buchen & Plätze" }] },
+  { gruppe: "Geld", eintraege: [
+    { href: "/admin/einstellungen/beitraege", label: "Beiträge & Preise" },
+    { href: "/admin/einstellungen/lastschrift", label: "Lastschrift & Bank" },
+    { href: "/admin/einstellungen/getraenke", label: "Getränke" },
+    { href: "/admin/einstellungen/arbeitsdienst", label: "Arbeitsdienst" },
+  ] },
+  { gruppe: "Kommunikation", eintraege: [{ href: "/admin/einstellungen/benachrichtigungen", label: "Benachrichtigungen" }] },
+  { gruppe: "System", eintraege: [{ href: "/admin/einstellungen/protokoll", label: "Protokoll" }] },
+] as const;
+
+export function EinstellungenNav() {
+  const pfad = usePathname();
+  return (
+    <nav className="einstellungen-nav" aria-label="Einstellungen">
+      <p className="einstellungen-titel" aria-hidden="true">Einstellungen</p>
+      {EINSTELLUNGEN.map((g) => (
+        <div key={g.gruppe} className="einstellungen-gruppe">
+          <h2>{g.gruppe}</h2>
+          {g.eintraege.map((e) => (
+            <Link key={e.href} href={e.href} aria-current={pfad.startsWith(e.href) ? "page" : undefined}>{e.label}</Link>
+          ))}
+        </div>
+      ))}
+    </nav>
+  );
+}
+
+/** Der Kopf einer Einstellungsseite: Pfad, Titel, Unterzeile */
+export function EinstellungenKopf({ titel, unterzeile }: { titel: string; unterzeile?: string }) {
+  return (
+    <header className="einstellungen-kopf">
+      <p className="brotkrumen"><Link href="/admin/einstellungen">Einstellungen</Link> / {titel}</p>
+      <h1 className="pagetitle">{titel}</h1>
+      {unterzeile && <p className="unterzeile">{unterzeile}</p>}
+    </header>
+  );
+}

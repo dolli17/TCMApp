@@ -6,7 +6,7 @@ import {
   buchungsartSpeichern, platzSpeichern, platzUmschalten, plaetzeSortieren, sperren,
 } from "@/app/admin/plaetze/aktionen";
 import { FensterKnopf } from "@/components/FensterKnopf";
-import { Gruppenkopf, Listenzeile } from "@/components/Listenzeile";
+import { Listenzeile } from "@/components/Listenzeile";
 import { SperrGrund } from "@/components/SperrGrund";
 import { KapselFeld } from "./KapselFeld";
 
@@ -57,6 +57,8 @@ export function PlatzVerwaltung(props: Props) {
         </div>
       )}
 
+      <Artenliste arten={props.arten} laeuft={laeuft} starte={starte} melde={melde} />
+
       <Platzliste
         plaetze={props.plaetze}
         zustand={props.zustand}
@@ -64,8 +66,6 @@ export function PlatzVerwaltung(props: Props) {
         starte={starte}
         melde={melde}
       />
-
-      <Artenliste arten={props.arten} laeuft={laeuft} starte={starte} melde={melde} />
     </>
   );
 }
@@ -317,35 +317,75 @@ function Platzliste({
     setOffen(true);
   }
 
-  return (
-    // Der Segmentschalter darüber heißt schon „Plätze“: keine zweite Überschrift (U63)
-    <section className="liste-abschnitt" aria-label="Plätze">
-      <p className="unterzeile">
-        Die Reihenfolge bestimmt, wie die Spalten in der Belegung stehen. Ein stillgelegter
-        Platz verschwindet aus dem Plan; seine bisherigen Buchungen bleiben erhalten.
-      </p>
+  // Ziehen zum Sortieren (Board VwBuchen); die Pfeile im Fenster bleiben für die Tastatur.
+  const [gezogen, setGezogen] = useState<number | null>(null);
+  function ablegen(ziel: number) {
+    if (gezogen === null || gezogen === ziel) return;
+    const neu = [...plaetze];
+    const [p] = neu.splice(gezogen, 1);
+    neu.splice(ziel, 0, p!);
+    setGezogen(null);
+    starte(async () => melde(await plaetzeSortieren(neu.map((x) => x.id))));
+  }
 
-      <ul className="liste-gruppe" aria-label="Plätze">
-        {plaetze.map((p) => {
+  function zeile(p: PlatzZeile, i: number) {
           const heute = zustand[p.id];
+          const zusatz = [
+            p.subline,
+            heute ? heute.text : null,
+            p.offene_buchungen > 0 ? `${p.offene_buchungen} offene Buchungen` : null,
+          ].filter(Boolean).join(" · ");
           return (
-            <li key={p.id}>
-              <Listenzeile
-                symbol={p.short_name}
-                titel={p.name}
-                kontext={[p.subline, p.offene_buchungen > 0 ? `${p.offene_buchungen} offene Buchungen` : null]
-                  .filter(Boolean).join(" · ") || undefined}
-                hinweis={!p.active ? "stillgelegt" : heute ? heute.text : "im Plan"}
-                hinweisTon={!p.active ? "leise" : heute ? (heute.art === "gesperrt" ? "rot" : "gold") : "gruen"}
-                onClick={() => oeffnen(p)}
+            <li
+              key={p.id}
+              className={p.active ? undefined : "still"}
+              draggable={!laeuft}
+              onDragStart={() => setGezogen(i)}
+              onDragOver={(e) => e.preventDefault()}
+              onDrop={() => ablegen(i)}
+            >
+              <span className="griff" aria-hidden="true">⠿</span>
+              <span className="kurz">{p.short_name}</span>
+              <span className="text">
+                <b className="titel">{p.name}</b>
+                {zusatz && <small>{zusatz}</small>}
+              </span>
+              <Schalter
+                an={p.active}
+                label={`${p.name} im Plan`}
+                gesperrt={laeuft}
+                umschalten={() => starte(async () => melde(await platzUmschalten(p.id, !p.active)))}
               />
+              <button type="button" className="knopf leise klein" onClick={() => oeffnen(p)} aria-label={`${p.name} bearbeiten`}>
+                Bearbeiten
+              </button>
             </li>
           );
-        })}
-        <li>
-          <Listenzeile titel="Neuen Platz anlegen" onClick={() => oeffnen(null)} />
-        </li>
+  }
+
+  return (
+    <section className="einstellungen-karte" aria-labelledby="h-plaetze">
+      <header className="karte-kopf">
+        <div>
+          <h2 id="h-plaetze">Plätze</h2>
+          <p className="unterzeile">Reihenfolge wie im Belegungsplan. Ziehen zum Sortieren.</p>
+        </div>
+        <button type="button" className="knopf leise klein" onClick={() => oeffnen(null)}>
+          <span aria-hidden="true">+</span> Platz
+        </button>
+      </header>
+
+      <ul className="platz-tabelle" aria-label="Plätze">
+        {plaetze.map((p, i) => (p.active ? zeile(p, i) : null))}
       </ul>
+      {plaetze.some((p) => !p.active) && (
+        <details className="still-plaetze">
+          <summary>{plaetze.filter((p) => !p.active).length} stillgelegte Plätze</summary>
+          <ul className="platz-tabelle" aria-label="Stillgelegte Plätze">
+            {plaetze.map((p, i) => (p.active ? null : zeile(p, i)))}
+          </ul>
+        </details>
+      )}
 
       {offen && (
         <FensterKnopf
@@ -425,22 +465,6 @@ function Platzliste({
   );
 }
 
-/** "2–4 Spieler", "2 Spieler" – Blockungen haben keine, dort steht nichts (U49). */
-function spielerText(min: number, max: number): string | null {
-  if (max <= 0) return null;
-  return min === max || min <= 0 ? `${max} Spieler` : `${min}–${max} Spieler`;
-}
-
-/** Eine Zeile zur Art, ohne den Code: der steht im Bearbeiten-Fenster. */
-function artKontext(a: ArtZeile): string {
-  return [
-    a.applies_to === "booking" ? "Buchung" : "Blockung",
-    `${a.duration_minutes} min`,
-    a.applies_to === "booking" ? spielerText(a.min_players, a.max_players) : null,
-    a.applies_to === "booking" ? (a.counts_towards_quota ? "zählt aufs Kontingent" : "zählt nicht aufs Kontingent") : null,
-  ].filter(Boolean).join(" · ");
-}
-
 const LEERE_ART = {
   code: "",
   name: "",
@@ -480,28 +504,63 @@ function Artenliste({
   }
 
   return (
-    <section className="liste-abschnitt" aria-labelledby="h-arten">
-      <Gruppenkopf titel="Buchungsarten" id="h-arten" />
-      <p className="unterzeile">
-        Der Code bleibt nach dem Anlegen fest – er steht in bestehenden Buchungen. Wer ihn ändern
-        will, legt eine neue Art an und stellt die alte still.
-      </p>
+    <section className="einstellungen-karte" aria-labelledby="h-arten">
+      <header className="karte-kopf">
+        <div>
+          <h2 id="h-arten">Buchungsarten</h2>
+          <p className="unterzeile">Der Code bleibt nach dem Anlegen fest – er steht in bestehenden Buchungen.</p>
+        </div>
+        <button type="button" className="knopf leise klein" onClick={() => oeffnen(null)}>
+          <span aria-hidden="true">+</span> Buchungsart
+        </button>
+      </header>
 
-      <ul className="liste-gruppe" aria-label="Buchungsarten">
-        {arten.map((a) => (
-          <li key={a.code}>
-            <Listenzeile
-              titel={a.name}
-              kontext={artKontext(a)}
-              hinweis={a.active ? undefined : "still"}
-              onClick={() => oeffnen(a)}
-            />
-          </li>
-        ))}
-        <li>
-          <Listenzeile titel="Neue Buchungsart" onClick={() => oeffnen(null)} />
-        </li>
-      </ul>
+      <table className="arten-tabelle" aria-label="Buchungsarten">
+        <thead>
+          <tr>
+            <th scope="col">Name</th>
+            <th scope="col">Für</th>
+            <th scope="col">Dauer</th>
+            <th scope="col">Spieler</th>
+            <th scope="col">Partner</th>
+            <th scope="col">Kontingent</th>
+            <th scope="col">Aktiv</th>
+            <th scope="col"><span className="sr-only">Bearbeiten</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          {arten.map((a) => {
+            const buchung = a.applies_to === "booking";
+            return (
+              <tr key={a.code} className={a.active ? undefined : "still"}>
+                <th scope="row">{a.name}</th>
+                <td><span className={`art-marke ${buchung ? "blau" : "grau"}`}>{buchung ? "Mitglieder" : "Sperre"}</span></td>
+                <td className="tnum">{a.duration_minutes} Min.</td>
+                <td className="tnum">{buchung ? (a.min_players === a.max_players || a.min_players <= 0 ? a.max_players : `${a.min_players}–${a.max_players}`) : "–"}</td>
+                <td>{buchung ? (a.requires_partner ? "nötig" : "frei") : "–"}</td>
+                <td>{buchung && a.counts_towards_quota ? "zählt" : "zählt nicht"}</td>
+                <td>
+                  <Schalter
+                    an={a.active}
+                    label={`${a.name} aktiv`}
+                    gesperrt={laeuft}
+                    umschalten={() => starte(async () => melde(await buchungsartSpeichern({
+                      code: a.code, name: a.name, art: a.applies_to, dauer: a.duration_minutes,
+                      minSpieler: a.min_players, maxSpieler: a.max_players, brauchtPartner: a.requires_partner,
+                      zaehltAufKontingent: a.counts_towards_quota, aktiv: !a.active,
+                    })))}
+                  />
+                </td>
+                <td>
+                  <button type="button" className="knopf leise klein" onClick={() => oeffnen(a)} aria-label={`${a.name} bearbeiten`}>
+                    Bearbeiten
+                  </button>
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
 
       {offen && (
         <FensterKnopf
@@ -612,5 +671,22 @@ function Artenliste({
         </FensterKnopf>
       )}
     </section>
+  );
+}
+
+/** Ein Ein-/Aus-Schalter wie im Board: role="switch", sofort wirksam. */
+function Schalter({ an, label, gesperrt, umschalten }: { an: boolean; label: string; gesperrt: boolean; umschalten: () => void }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={an}
+      aria-label={label}
+      className="schalter-knopf"
+      disabled={gesperrt}
+      onClick={umschalten}
+    >
+      <span aria-hidden="true" />
+    </button>
   );
 }

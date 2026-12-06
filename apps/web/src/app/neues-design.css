@@ -1608,3 +1608,187 @@ label.dienst-feld:focus-within { border-color: var(--blue); }
 .dienst-tabelle .fortschritt { gap: 10px; }
 .dienst-tabelle .liste-gruppe > li > a > * { background: none; border: 0; box-shadow: none; }
 .dienst-tabelle .liste-gruppe > li > a { border: 0; border-radius: 0; box-shadow: none; }
+
+/* --- Einstellungen (Board VwBuchen) ------------------------------------------ */
+.verwaltung-rahmen.neu:has(.einstellungen-rahmen) { max-width: none; }
+.einstellungen-rahmen {
+  display: grid; grid-template-columns: 236px minmax(0, 1fr);
+  margin: -24px -32px -48px; min-height: 100vh;
+}
+.einstellungen-nav {
+  position: sticky; top: 0; align-self: start; min-height: 100vh;
+  padding: 36px 12px 24px; border-right: 1px solid var(--line); background: var(--surf);
+}
+.einstellungen-titel { margin: 0 10px 22px; font-family: var(--font-display); font-size: 20px; font-weight: 700; color: var(--ink); }
+.einstellungen-gruppe { display: flex; flex-direction: column; gap: 2px; margin-bottom: 18px; }
+.einstellungen-gruppe h2 {
+  margin: 0 10px 6px; font-family: var(--font-text) !important; font-size: 12px; font-weight: 600;
+  letter-spacing: .06em; text-transform: uppercase; color: var(--muted);
+}
+.einstellungen-gruppe a {
+  display: block; padding: 8px 10px; border-radius: 10px; font-size: 14px; color: var(--ink-2); text-decoration: none;
+}
+.einstellungen-gruppe a:hover { background: var(--surf-2); }
+.einstellungen-gruppe a[aria-current="page"] { background: var(--blue-soft); color: var(--blue-ink); font-weight: 600; }
+.einstellungen-inhalt { padding: 32px 48px 56px; min-width: 0; }
+.einstellungen-seite { max-width: 1180px; display: flex; flex-direction: column; gap: 24px; }
+.einstellungen-kopf { padding-right: 64px; }
+.einstellungen-kopf .brotkrumen { margin: 0 0 4px; font-size: 14px; color: var(--muted); }
+.einstellungen-kopf .brotkrumen a { color: var(--blue); text-decoration: none; font-weight: 500; }
+.inhalt .einstellungen-kopf h1.pagetitle { margin: 0; font-size: 36px; letter-spacing: -.02em; }
+.einstellungen-kopf .unterzeile { margin: 6px 0 0; font-size: 16px; color: var(--muted); }
+.einstellungen-verweis { margin: 0; font-size: 15px; color: var(--ink-2); }
+.einstellungen-verweis a { color: var(--blue); font-weight: 600; }
+.einstellungen-seite > .liste-abschnitt,
+.einstellungen-karte {
+  background: var(--surf); border: 1px solid var(--line); border-radius: 24px; padding: 24px;
+}
+.einstellungen-karte > header, .einstellungen-karte .karte-kopf { margin-bottom: 8px; }
+.einstellungen-karte .karte-kopf { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.einstellungen-karte h2 { margin: 0; font-size: 20px; font-weight: 700; color: var(--ink); }
+.einstellungen-karte .unterzeile { margin: 4px 0 0; font-size: 14px; color: var(--muted); }
+.einstellungen-karte .leer { margin: 12px 0 0; color: var(--muted); font-size: 14px; }
+.knopf.klein { min-height: 36px; padding: 0 14px; font-size: 14px; border-radius: 999px; }
+
+/* Regeln als Sätze */
+.regeln-raster { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 24px; align-items: start; }
+.regeln-karte .satz { padding: 16px 0; border-top: 1px solid var(--line); }
+.regeln-karte header + .satz, .regeln-karte .hinweis + .satz { margin-top: 8px; }
+.regeln-karte .satz p {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0;
+  font-size: 17px; color: var(--ink); line-height: 1.6;
+}
+.regeln-karte .satz small { display: block; margin-top: 6px; font-size: 13px; color: var(--blue-ink); opacity: .8; }
+.regeln-karte .stepper {
+  display: inline-flex; align-items: center; height: 40px; border: 1px solid var(--line-2); border-radius: 999px; padding: 0 4px;
+}
+.regeln-karte .stepper button {
+  width: 30px; height: 30px; border: 0; border-radius: 50%; background: none; color: var(--blue); font-size: 18px; font-weight: 700; cursor: pointer;
+}
+.regeln-karte .stepper button:hover { background: var(--blue-soft); }
+.regeln-karte .stepper input {
+  width: 44px; height: 32px; padding: 0; border: 0 !important; background: none !important; box-shadow: none !important;
+  text-align: center; font-family: var(--font-display); font-size: 17px; font-weight: 700; color: var(--ink); -moz-appearance: textfield;
+}
+.regeln-karte .stepper input::-webkit-inner-spin-button { -webkit-appearance: none; }
+.regeln-karte .satz-feld, .regeln-karte .satz-wahl {
+  width: auto; min-width: 0; height: 40px; padding: 0 16px; margin: 0;
+  border: 1px solid var(--line-2) !important; border-radius: 999px !important; background: var(--surf) !important; box-shadow: none !important;
+  font-family: var(--font-display); font-size: 16px; font-weight: 700; color: var(--ink); text-align: center;
+}
+.regeln-karte input.satz-feld[type="time"] { width: 96px; }
+.regeln-karte .satz-euro { display: inline-flex; align-items: center; gap: 4px; font-weight: 700; }
+.regeln-karte .satz-euro input { width: 92px; }
+.regeln-karte .regeln-fuss { padding-top: 16px; border-top: 1px solid var(--line); }
+.mitglied-vorschau { background: var(--surf-2); padding: 20px; }
+.mitglied-vorschau h2 { font-size: 17px; }
+.mini-kalender { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin: 14px 0; text-align: center; }
+.mini-kalender b { font-size: 11px; font-weight: 600; color: var(--muted); }
+.mini-kalender span {
+  display: grid; place-items: center; height: 30px; border-radius: 8px; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums;
+}
+.mini-kalender span.vorbei { opacity: .45; }
+.mini-kalender span.buchbar { background: var(--blue-soft); color: var(--blue-ink); font-weight: 600; }
+.mini-kalender span.heute { background: var(--blue); color: #fff; font-weight: 700; }
+.vorschau-fuss { display: flex; flex-direction: column; gap: 2px; margin: 0; font-size: 14px; color: var(--ink-2); }
+.vorschau-fuss b { font-size: 15px; color: var(--ink); }
+
+/* Buchungsarten */
+.arten-tabelle { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 15px; }
+.arten-tabelle thead th {
+  padding: 10px 8px; border-bottom: 1px solid var(--line); text-align: left; font-size: 13px; font-weight: 600; color: var(--muted);
+}
+.arten-tabelle tbody :is(th, td) { padding: 12px 8px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: middle; }
+.arten-tabelle tbody tr:last-child :is(th, td) { border-bottom: 0; }
+.arten-tabelle tbody th { font-weight: 600; color: var(--ink); }
+.arten-tabelle tbody td { color: var(--ink-2); }
+.arten-tabelle th:first-child { width: 34%; }
+.arten-tabelle td:last-child { text-align: right; }
+.arten-tabelle tr.still :is(th, td:not(:nth-last-child(-n+2))) { opacity: .5; }
+.art-marke.grau { background: var(--chip); color: var(--ink-2); }
+
+/* Schalter */
+.schalter-knopf {
+  position: relative; width: 46px; height: 28px; flex: none; padding: 0; border: 0; border-radius: 999px;
+  background: var(--line-2); cursor: pointer; transition: background .15s;
+}
+.schalter-knopf span {
+  position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, .2); transition: transform .15s;
+}
+.schalter-knopf[aria-checked="true"] { background: var(--blue); }
+.schalter-knopf[aria-checked="true"] span { transform: translateX(18px); }
+.schalter-knopf:disabled { opacity: .6; cursor: default; }
+
+/* Plätze */
+.platz-tabelle { list-style: none; margin: 8px 0 0; padding: 0; }
+.platz-tabelle li {
+  display: grid; grid-template-columns: 20px 40px minmax(0, 1fr) auto auto; align-items: center; gap: 14px;
+  padding: 10px 0; border-top: 1px solid var(--line);
+}
+.platz-tabelle .griff { color: var(--muted); cursor: grab; font-size: 16px; text-align: center; }
+.platz-tabelle .kurz {
+  display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px;
+  background: var(--blue-soft); color: var(--blue-ink); font-size: 14px; font-weight: 700;
+}
+.platz-tabelle .text { display: flex; flex-direction: column; min-width: 0; }
+.platz-tabelle .titel { font-size: 15px; color: var(--ink); }
+.platz-tabelle small { font-size: 13px; color: var(--muted); }
+.platz-tabelle li.still :is(.kurz, .text) { opacity: .5; }
+
+/* Rollen */
+.rollen-liste { list-style: none; margin: 12px 0 0; padding: 0; }
+.rollen-liste li { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
+.rollen-liste .name { flex: 1; font-weight: 500; }
+.avatar.klein {
+  display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%;
+  background: var(--blue-soft); color: var(--blue-ink); font-size: 12px; font-weight: 700;
+}
+@media (max-width: 1100px) {
+  .regeln-raster { grid-template-columns: 1fr; }
+  .einstellungen-rahmen { grid-template-columns: 200px minmax(0, 1fr); }
+  .einstellungen-inhalt { padding: 28px 24px 48px; }
+}
+.regeln-karte .satz p { display: block; line-height: 2.6; }
+.regeln-karte .satz p > :is(.stepper, .satz-feld, .satz-wahl, .satz-euro) { vertical-align: middle; margin: 0 4px; }
+.regeln-karte input.satz-feld[type="time"] { width: 124px; padding: 0 12px; }
+.einstellungen-nav { position: static; align-self: stretch; }
+.einstellungen-nav > * { position: relative; }
+.einstellungen-karte .knopf.leise.klein {
+  background: var(--chip); color: var(--ink); border: 0; font-weight: 600; min-height: 36px; padding: 0 14px;
+}
+.einstellungen-karte .knopf.leise.klein:hover { background: var(--line); }
+.arten-tabelle :is(td, th) { white-space: nowrap; }
+.arten-tabelle tbody th { font-size: 15px; }
+.still-plaetze { margin-top: 4px; border-top: 1px solid var(--line); }
+.still-plaetze > summary { padding: 12px 0 4px; font-size: 14px; font-weight: 600; color: var(--muted); cursor: pointer; list-style: none; }
+.still-plaetze > summary::after { content: none !important; }
+.still-plaetze > summary::-webkit-details-marker { display: none; }
+.arten-tabelle th:first-child { width: auto; }
+.arten-tabelle :is(thead th, tbody th, tbody td) { padding-left: 0; padding-right: 12px; }
+.arten-tabelle td:last-child { padding-right: 0; }
+.einstellungen-karte .arten-tabelle tbody th { font-size: 16px !important; font-weight: 600 !important; color: var(--ink) !important; text-transform: none; letter-spacing: 0; }
+.einstellungen-karte .arten-tabelle thead th { font-size: 13px !important; text-transform: none; letter-spacing: 0; }
+
+/* Blatt: Von/Bis schlicht im Rahmen, Kategorie weiß mit Rand (Board Buchungsblätter 10/11) */
+dialog.fenster.blatt-neu .blatt-feld .kapsel-feld {
+  display: flex; width: 100%; height: 26px; min-height: 0; padding: 0; margin: 0;
+  background: none; border: 0; border-radius: 0; font-size: 16px; font-weight: 400; color: var(--ink); justify-content: flex-start;
+}
+dialog.fenster.blatt-neu .kapsel-wahl[role="radiogroup"] .kapsel > span:not(.x) {
+  background: var(--surf); box-shadow: inset 0 0 0 1px var(--line-2); color: var(--ink);
+}
+dialog.fenster.blatt-neu .kapsel-wahl[role="radiogroup"] .kapsel input:checked + span:not(.x) {
+  background: var(--blue-soft); color: var(--blue-ink); box-shadow: inset 0 0 0 1.5px #1466A8;
+}
+
+/* Board Spiele: Karten mit Abstand, freie Plätze als Kreise, Stornieren in der Spielerzeile */
+.plaetze.neu .terminliste.gruppe { display: flex; flex-direction: column; gap: 14px; }
+.plaetze.neu .avatare .avatar.leer { width: 36px; height: 36px; flex: none; aspect-ratio: 1; }
+.plaetze.neu .spiel-karte.termin .spiel-text { grid-template-columns: minmax(0, 1fr) auto; }
+.plaetze.neu .spiel-karte.termin .spiel-text > :is(.kopf, .wo) { grid-column: 1 / -1; }
+.plaetze.neu .spiel-karte.termin .spiel-text > .fuss { align-self: end; margin-top: 8px; }
+.plaetze.neu .avatare .avatar.leer, dialog.fenster.blatt-neu .avatar.leer { padding: 0; }
+@media (min-width: 1024px) {
+  .plaetze.neu .jetzt-linie span { left: calc(-1 * var(--zeitspalte) + 2px); top: -10px; padding: 1px 5px; }
+}

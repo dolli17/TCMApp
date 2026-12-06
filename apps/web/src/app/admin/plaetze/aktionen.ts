@@ -21,6 +21,7 @@ export interface AktionsErgebnis {
 
 function frisch() {
   revalidatePath("/admin/plaetze");
+  revalidatePath("/admin/einstellungen/buchen");
   revalidatePath("/plan");
 }
 

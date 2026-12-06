@@ -17,11 +17,22 @@ export const dynamic = "force-dynamic";
 export default async function SpieleSeite() {
   const supabase = await createServerSupabase();
   const jetzt = new Date().toISOString();
-  const [meineRes, offenRes, angemeldet] = await Promise.all([
+  const [meineRes, offenRes, angemeldet, einstellungRes, quotaRes, plaetzeRes] = await Promise.all([
     supabase.rpc("my_bookings", {}),
     supabase.rpc("open_matches", {}),
     getCurrentMember(),
+    supabase.rpc("booking_settings"),
+    supabase.rpc("my_booking_quota"),
+    supabase.from("courts").select("id", { count: "exact", head: true }).eq("active", true),
   ]);
+  // Dieselbe Unterzeile wie in der Belegung (Board Spiele)
+  const einstellungen = einstellungRes.data?.[0];
+  const quota = quotaRes.data?.[0];
+  const erlaubt = quota?.allowed ?? einstellungen?.max_open_bookings ?? 0;
+  const eckdaten = einstellungen
+    ? `${plaetzeRes.count ?? 0} Plätze · ${String(einstellungen.opening_time).slice(0, 2)} bis ${String(einstellungen.closing_time).slice(0, 2)} Uhr` +
+      (erlaubt > 0 ? ` · Kontingent: ${quota?.used ?? 0} von ${erlaubt} offenen Buchungen` : "")
+    : null;
   const ich = angemeldet?.member ? `${angemeldet.member.first_name} ${angemeldet.member.last_name}` : null;
   const anzahl = (meineRes.data ?? []).length;
 
@@ -32,6 +43,7 @@ export default async function SpieleSeite() {
       <header className="plan-kopf plaetze-kopf">
         <div className="kopf-text">
           <h1 className="pagetitle">Plätze</h1>
+          {eckdaten && <p className="unterzeile plan-eckdaten">{eckdaten}</p>}
         </div>
         <PlanSegmente aktiv="spiele" />
       </header>
