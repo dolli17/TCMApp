@@ -7,7 +7,8 @@ import {
   CHARGE_KIND_LABEL,
   type ChargeKind,
 } from "@tcm/core";
-import { createServerSupabase } from "@/lib/supabase/server";
+import Link from "next/link";
+import { createServerSupabase, getCurrentMember } from "@/lib/supabase/server";
 import { KontoUnterseite } from "@/components/KontoUnterseite";
 import { Fehlerzustand } from "@/components/Fehlerzustand";
 
@@ -34,10 +35,23 @@ const MONAT = new Intl.DateTimeFormat("de-DE", { month: "long", timeZone: "Europ
  */
 export default async function AbrechnungSeite() {
   const supabase = await createServerSupabase();
-  const [forderungenRes, getraenkeRes] = await Promise.all([
+  const angemeldet = await getCurrentMember();
+  const meineId = angemeldet?.member?.id;
+  const [forderungenRes, getraenkeRes, mandatRes] = await Promise.all([
     supabase.rpc("my_charges"),
     supabase.rpc("my_drink_purchases"),
+    meineId
+      ? supabase
+          .from("sepa_mandates")
+          .select("status, bank_accounts(iban_last4)")
+          .eq("member_id", meineId)
+          .eq("status", "active")
+          .limit(1)
+          .maybeSingle()
+      : Promise.resolve({ data: null }),
   ]);
+  const mandat = mandatRes.data;
+  const konto = mandat ? (Array.isArray(mandat.bank_accounts) ? mandat.bank_accounts[0] : mandat.bank_accounts) : null;
 
   // Eine gescheiterte Abfrage ist nicht "Nichts offen" (B14).
   const fehler = forderungenRes.error ?? getraenkeRes.error;
@@ -50,8 +64,34 @@ export default async function AbrechnungSeite() {
   const getraenkeLaufend = sumOpenDrinks(getraenkeRes.data ?? []);
   const summe = offen.reduce((s, f) => s + f.amount_cents, 0) + getraenkeLaufend;
 
+  const einzug = offen.filter((f) => f.status === "notified" && f.due_date).map((f) => f.due_date as string).sort()[0];
+  const posten = offen.length + (getraenkeLaufend > 0 ? 1 : 0);
+
   return (
-    <KontoUnterseite titel="Abrechnung">
+    <KontoUnterseite reiter="abrechnung" titel="Abrechnung">
+      <div className="abr-raster">
+      <div className="abr-links">
+        {!fehler && (
+          <section className="konto-geld" aria-label="Summe">
+            <p className="geld-kicker">{posten === 0 ? "Nichts offen" : `Offen · ${posten} Posten`}</p>
+            <p className="geld-summe tnum">{formatCents(summe)}</p>
+            {posten > 0 && (
+              <p className="geld-einzug">
+                {einzug ? `Einzug am ${DATUM.format(new Date(einzug)).slice(0, 6)} per Lastschrift` : mandat ? "Per Lastschrift beim nächsten Einzug" : "Ohne Mandat: bitte überweisen"}
+              </p>
+            )}
+          </section>
+        )}
+        <Link href="/konto/bank" className="abr-mandat">
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 10h18M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18M12 3l9 5H3z" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" /></svg>
+          <span>
+            <b>SEPA-Lastschrift</b>
+            <small>{mandat ? `Mandat aktiv${konto?.iban_last4 ? ` · IBAN •••• ${konto.iban_last4}` : ""}` : "Noch kein Mandat erteilt"}</small>
+          </span>
+          <span aria-hidden="true" className="pfeil">›</span>
+        </Link>
+      </div>
+      <div className="abr-rechts">
       <section className="gruppen-abschnitt" aria-labelledby="h-offen">
         <h2 className="gruppen-kopf" id="h-offen">Offen</h2>
         {fehler && (
@@ -120,6 +160,8 @@ export default async function AbrechnungSeite() {
           </ul>
         </section>
       )}
+      </div>
+      </div>
     </KontoUnterseite>
   );
 }

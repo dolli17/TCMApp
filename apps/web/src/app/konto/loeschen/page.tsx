@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 /** Mitgliedschaft kündigen beantragen (O9, U44) - dieselben Sätze wie im Konto-Tab der App. */
 export default function KontoLoeschenSeite() {
   return (
-    <KontoUnterseite titel={KONTOLOESCHUNG_TEXT.titel}>
+    <KontoUnterseite zuProfil pfad="/konto/loeschen" titel={KONTOLOESCHUNG_TEXT.titel}>
       <KontoloeschungFormular aktion={kontoloeschungBeantragen} />
     </KontoUnterseite>
   );

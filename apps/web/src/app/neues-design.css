@@ -2200,3 +2200,140 @@ dialog.fenster.blatt-neu .serien-daten, .serien-daten { margin: 0 0 12px; displa
 .einstellungen-inhalt .einstellungs-felder .einstellung > select { text-align-last: left; }
 .einstellungen-inhalt .einstellungs-raster { display: block !important; }
 .einstellungen-inhalt .matrix-karte { border: 0 !important; border-radius: 0 0 24px 24px !important; margin: 0 !important; }
+
+/* --- Konto mit Reitern (Boards Konto, Profil, Abrechnung, Mannschaft) -------- */
+.konto-reiter-kopf .pagetitle { margin: 0; font-family: var(--font-display); font-size: 44px; font-weight: 700; line-height: 1.05; color: var(--ink); letter-spacing: -.02em; }
+@media (max-width: 1023px) {
+  .konto-segmente { display: none !important; }
+  .konto-unterseite.neu > .konto-reiter-kopf { display: none; }
+}
+@media (min-width: 1024px) {
+  .konto-unterseite.neu { max-width: 1120px; }
+  .konto-unterseite.neu .unterseite-kopf .zurueck { display: none; }
+  .konto-unterseite.neu:not(.mit-profil-nav) > .unterseite-kopf { display: none; }
+  .profil-rahmen { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 48px; align-items: start; }
+  .profil-inhalt { display: flex; flex-direction: column; gap: 20px; min-width: 0; max-width: 720px; }
+  .profil-inhalt .unterseite-kopf { padding-right: 0 !important; }
+  .profil-inhalt .unterseite-kopf .pagetitle { font-size: 30px; }
+  .konto-unterseite.neu[data-pfad="/konto/profil"] .profil-inhalt > .gruppen-abschnitt:first-of-type { display: none; }
+}
+@media (max-width: 1023px) { .profil-nav { display: none; } }
+.profil-nav { display: flex; flex-direction: column; gap: 2px; position: sticky; top: 24px; }
+.profil-nav a { display: flex; align-items: center; gap: 12px; height: 44px; padding: 0 14px; border-radius: 12px; color: var(--ink); text-decoration: none; font-size: 15px; font-weight: 500; }
+.profil-nav a svg { width: 20px; height: 20px; color: var(--ink-2); flex: none; }
+.profil-nav a:hover { background: var(--surf-2); }
+.profil-nav a[aria-current="page"] { background: var(--blue-soft); color: var(--blue-ink); font-weight: 600; }
+.profil-nav a[aria-current="page"] svg { color: var(--blue-ink); }
+.profil-nav a.gefahr, .profil-nav a.gefahr svg { color: #B3372D; }
+
+.konto-profil { display: flex; align-items: center; gap: 20px; }
+.konto-avatar { position: relative; display: grid; place-items: center; width: 88px; height: 88px; border-radius: 50%; background: var(--blue-soft); color: var(--blue-ink); text-decoration: none; font-family: var(--font-display); font-size: 30px; font-weight: 700; flex: none; }
+.konto-avatar .stift { position: absolute; right: -2px; bottom: -2px; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--blue); color: #fff; border: 3px solid var(--surf); }
+.konto-avatar .stift svg { width: 14px; height: 14px; }
+.konto-profil h2 { margin: 0; font-family: var(--font-display); font-size: 30px; font-weight: 700; letter-spacing: -.01em; color: var(--ink); }
+.konto-profil p { margin: 4px 0 0; font-size: 16px; color: var(--ink-2); }
+.konto-geld {
+  padding: 26px 28px; border-radius: 28px; color: #fff;
+  background: linear-gradient(135deg, var(--blue), color-mix(in srgb, var(--blue) 60%, #fff));
+  box-shadow: 0 16px 40px color-mix(in srgb, var(--blue) 25%, transparent);
+}
+.konto-geld p { margin: 0; }
+.konto-geld .geld-kicker { font-weight: 700; font-size: 16px; }
+.konto-geld .geld-summe { margin: 4px 0; font-family: var(--font-display); font-size: 52px; font-weight: 700; line-height: 1.05; }
+.konto-geld .geld-einzug { font-size: 15px; opacity: .92; }
+.konto-geld .geld-zurueck { margin-bottom: 10px; padding: 8px 12px; border-radius: 12px; background: rgba(255, 255, 255, .18); font-size: 14px; }
+.konto-geld .geld-knopf { display: inline-flex; align-items: center; height: 44px; margin-top: 18px; padding: 0 20px; border: 1.5px solid rgba(255, 255, 255, .85); border-radius: 999px; color: #fff; text-decoration: none; font-weight: 700; font-size: 15px; }
+.konto-geld .geld-knopf:hover { background: rgba(255, 255, 255, .12); }
+.konto-dienst { position: relative; display: flex; flex-direction: column; gap: 6px; padding: 20px 48px 20px 20px; border: 1px solid var(--line); border-radius: 22px; background: var(--surf); color: inherit; text-decoration: none; }
+.konto-dienst:hover { background: var(--surf-2); }
+.konto-dienst .dienst-kicker { font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-2); }
+.konto-dienst b { font-family: var(--font-display); font-size: 22px; color: var(--ink); }
+.konto-dienst > svg, .konto-dienst > .zeilen-pfeil { position: absolute; right: 20px; top: 50%; transform: translateY(-50%); }
+.konto-uebersicht .konto-rechts .gruppen-kopf { font-size: 13px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-2); }
+.konto-fuss { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.konto-fuss .gruppen-abschnitt { flex: none; }
+.konto-fuss .abmelden-gruppe { border-radius: 999px !important; }
+.konto-kuendigen { color: #B3372D; font-weight: 600; text-decoration: none; }
+@media (max-width: 1023px) { .konto-fuss { flex-direction: column; align-items: stretch; } .konto-kuendigen { text-align: center; padding: 8px; } }
+@media (min-width: 1024px) {
+  .profil-inhalt .unterseite-kopf .pagetitle { font-size: 30px !important; line-height: 1.15; }
+  .profil-inhalt .unterseite-kopf .unterzeile { font-size: 15px; }
+  .profil-inhalt .karte.einstellungen { padding: 0 !important; border: 0 !important; background: none !important; box-shadow: none !important; }
+  .profil-inhalt .karte.einstellungen .formraster { display: grid !important; grid-template-columns: repeat(6, minmax(0, 1fr)) !important; gap: 12px !important; border: 0 !important; background: none !important; padding: 0 !important; }
+  .profil-inhalt .karte.einstellungen .formraster > label { grid-column: span 6; display: flex !important; flex-direction: column; gap: 2px; min-height: 0 !important; padding: 10px 16px !important; border: 1px solid var(--line-2) !important; border-radius: 14px !important; background: var(--surf) !important; }
+  .profil-inhalt .karte.einstellungen .formraster > label::before { content: none !important; }
+  .profil-inhalt .karte.einstellungen .formraster > label.halb { grid-column: span 3; }
+  .profil-inhalt .karte.einstellungen .formraster > label:has(input[name="wert:postcode"]) { grid-column: span 2; }
+  .profil-inhalt .karte.einstellungen .formraster > label:has(input[name="wert:city"]) { grid-column: span 4; }
+  .profil-inhalt .karte.einstellungen .formraster > label > span:first-child { width: auto !important; font-size: 12px !important; color: var(--ink-2) !important; }
+  .profil-inhalt .karte.einstellungen .formraster > label :is(input, select) { width: 100% !important; height: 26px !important; padding: 0 !important; border: 0 !important; background: none !important; box-shadow: none !important; text-align: left !important; font-size: 16px !important; color: var(--ink) !important; }
+  .profil-inhalt .karte.einstellungen .formraster > label.schalter-zeile { flex-direction: row; align-items: center; justify-content: space-between; }
+  .profil-inhalt .karte.einstellungen .knopf.haupt { width: auto !important; align-self: flex-end; margin-left: auto; display: flex; height: 48px !important; padding: 0 28px !important; border-radius: 999px; }
+  .profil-inhalt .karte.einstellungen form { display: flex; flex-direction: column; gap: 16px; }
+}
+.vorstand-feld h2 { margin: 8px 0 8px; font-size: 13px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-2); }
+.gesperrt-feld { position: relative; display: flex; flex-direction: column; gap: 2px; padding: 10px 48px 10px 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--surf-2); }
+.gesperrt-feld span { font-size: 12px; color: var(--ink-2); }
+.gesperrt-feld b { font-weight: 500; font-size: 16px; color: var(--ink); }
+.gesperrt-feld svg { position: absolute; right: 16px; top: 50%; width: 18px; height: 18px; transform: translateY(-50%); color: var(--muted); }
+.konto-uebersicht .konto-rechts .icon-kachel { background: transparent !important; color: var(--ink) !important; }
+@media (min-width: 1024px) {
+  .profil-inhalt .karte.einstellungen .formraster > label > span:first-child { text-align: left !important; align-self: stretch !important; margin: 0 !important; }
+  .profil-inhalt .karte.einstellungen .formraster > label { justify-content: center; min-height: 62px !important; align-items: stretch !important; }
+  .profil-inhalt .karte.einstellungen .formraster > label:is(:has(input[name="wert:phone"]), :has(input[name="wert:mobile"])) { grid-column: span 3; }
+}
+.konto-segmente { flex: none !important; width: auto !important; }
+/* Abrechnung (Board Konto Abrechnung) */
+.abr-raster { display: flex; flex-direction: column; gap: 20px; }
+.abr-links { display: flex; flex-direction: column; gap: 16px; }
+.abr-mandat { display: flex; align-items: center; gap: 14px; padding: 16px 20px; border: 1px solid var(--line); border-radius: 20px; background: var(--surf); color: inherit; text-decoration: none; }
+.abr-mandat:hover { background: var(--surf-2); }
+.abr-mandat svg { width: 22px; height: 22px; color: var(--ink-2); flex: none; }
+.abr-mandat span:not(.pfeil) { flex: 1; display: flex; flex-direction: column; }
+.abr-mandat b { font-size: 15px; color: var(--ink); }
+.abr-mandat small { font-size: 13px; color: var(--ink-2); }
+.abr-mandat .pfeil { color: var(--muted); }
+@media (min-width: 1024px) {
+  .abr-raster { display: grid; grid-template-columns: 380px minmax(0, 1fr); gap: 40px; align-items: start; }
+  .abr-rechts { display: flex; flex-direction: column; gap: 28px; }
+  .abr-rechts .gruppen-kopf { font-family: var(--font-display); font-size: 22px; font-weight: 700; text-transform: none; letter-spacing: 0; color: var(--ink); }
+  .abr-rechts .forderung { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 20px !important; }
+  .abr-rechts .forderung .was { display: flex; flex-direction: column; gap: 4px; }
+  .abr-rechts .forderung .was b { font-family: var(--font-display); font-size: 16px; }
+  .abr-rechts .forderung .was-zeile { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--ink-2); }
+  .abr-rechts .forderung .betrag { font-family: var(--font-display); font-weight: 700; font-size: 16px; }
+  .abr-rechts .summe { display: flex; justify-content: space-between; padding: 16px 20px; background: var(--surf-2); font-weight: 700; }
+  .abr-rechts .summe .betrag { font-size: 20px; }
+  .abr-rechts .frueher .betrag { color: var(--ink-2); }
+}
+/* Mannschaft (Board Konto Mannschaft) */
+.mannschaft-raster { display: flex; flex-direction: column; gap: 20px; }
+.mannschaft-haupt { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+.mannschaft-kopf { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.mannschaft-kopf h2 { margin: 0; font-family: var(--font-display); font-size: 30px; font-weight: 700; color: var(--ink); }
+.mannschaft-kopf p { margin: 2px 0 0; font-size: 16px; color: var(--ink-2); }
+.mannschaft-kopf .knopf.haupt { display: inline-flex; align-items: center; gap: 8px; height: 46px; padding: 0 22px; border-radius: 999px; text-decoration: none; }
+.mannschaft-karte { border: 1px solid var(--line); border-radius: 22px; background: var(--surf); overflow: hidden; }
+.mannschaft-karte .karte-kopf { display: flex; justify-content: space-between; align-items: center; padding: 16px 20px; border-bottom: 1px solid var(--line); }
+.mannschaft-karte .karte-kopf h2 { margin: 0; font-family: var(--font-display); font-size: 18px; font-weight: 700; color: var(--ink); }
+.mannschaft-karte .karte-kopf span { color: var(--ink-2); }
+.mannschaft-karte > .gruppe { border: 0 !important; border-radius: 0 !important; margin: 0 !important; }
+.mannschaft-zeile .avatar.mf { background: #FFF6D1; color: #7A5C00; box-shadow: inset 0 0 0 2px #E8C547; }
+.telefon-knopf { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--blue-soft); color: var(--blue-ink); flex: none; }
+.telefon-knopf svg { width: 18px; height: 18px; }
+.mannschaft-einladen { padding: 22px; border: 1px solid var(--line); border-radius: 24px; background: var(--surf); box-shadow: 0 12px 30px rgba(15, 30, 50, .08); }
+.mannschaft-einladen > h2 { margin: 0 0 14px; font-family: var(--font-display); font-size: 22px; font-weight: 700; color: var(--ink); }
+.mannschaft-einladen .gruppe { border: 0 !important; background: none !important; margin: 10px 0 0 !important; }
+@media (min-width: 1024px) {
+  .mannschaft-raster { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 32px; align-items: start; }
+  .mannschaft-einladen { position: sticky; top: 24px; }
+}
+.neu .konto-segmente { display: inline-flex; gap: 2px; }
+.neu .konto-segmente a { padding: 0 16px; display: inline-flex; align-items: center; }
+@media (min-width: 1024px) {
+  .abr-rechts .forderung .was { display: flex !important; flex-direction: column !important; align-items: flex-start !important; text-align: left !important; }
+  .abr-rechts .forderung .was b { margin: 0 !important; }
+  .abr-rechts .forderung .was-zeile { display: flex !important; flex-direction: row !important; align-items: center !important; gap: 8px; margin: 0 !important; }
+  .abr-rechts .forderung .was-zeile small { margin: 0 !important; }
+}
+.abr-rechts .forderung .was-zeile > small { display: inline !important; }

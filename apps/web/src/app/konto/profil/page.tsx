@@ -42,7 +42,7 @@ export default async function ProfilSeite() {
   const mannschaftSichtbar = mannschaftEintragSichtbar(mannschaft, offeneEinladungen);
 
   return (
-    <KontoUnterseite titel={name}>
+    <KontoUnterseite zuProfil pfad="/konto/profil" titel={name}>
       <Gruppe kopf="Persönlich" id="h-persoenlich" als="nav" label="Persönlich">
         <Eintrag href="/konto/daten" titel="Meine Daten" symbol="person" />
         <Eintrag href="/konto/notfall" titel="Notfallkontakt" symbol="notfall" />

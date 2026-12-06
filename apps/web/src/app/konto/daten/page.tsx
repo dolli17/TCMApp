@@ -34,7 +34,7 @@ export default async function MeineDatenSeite() {
     : [];
 
   return (
-    <KontoUnterseite
+    <KontoUnterseite pfad="/konto/daten"
       zuProfil
       titel="Meine Daten"
       text="Adresse und Rufnummern pflegst du selbst. E-Mail und Geburtsdatum ändert der Vorstand – sie hängen am Zugang und an den Beiträgen."
@@ -47,6 +47,16 @@ export default async function MeineDatenSeite() {
           felder={felder}
           aktion={eigeneDatenSpeichern}
         />
+      )}
+      {angemeldet?.member?.email && (
+        <section className="vorstand-feld" aria-labelledby="h-vorstand">
+          <h2 id="h-vorstand">Ändert der Vorstand</h2>
+          <div className="gesperrt-feld">
+            <span>E-Mail</span>
+            <b>{angemeldet.member.email}</b>
+            <svg viewBox="0 0 24 24" aria-label="gesperrt" role="img"><path d="M7 11V8a5 5 0 0 1 10 0v3M6 11h12v9H6z" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" /></svg>
+          </div>
+        </section>
       )}
       <p className="beschreibung">Jede Änderung wird protokolliert und ist für den Vorstand einsehbar.</p>
     </KontoUnterseite>
