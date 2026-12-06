@@ -1036,7 +1036,8 @@ test.describe("Mitgliederverwaltung", () => {
 
     // Annehmen - eingeladen wird immer, eine Wahl gibt es nicht mehr
     await zeilen.locator("button.listenzeile").click();
-    const fenster = page.locator("dialog.fenster");
+    // Antrag und Entscheidung stehen nebeneinander (Board VwAntraege).
+    const fenster = page.locator(".antrag-raster");
     await expect(fenster).toContainText(email);
     await expect(fenster).toContainText("divers");
     await expect(fenster).toContainText("Hauptstraße 1");
@@ -1092,7 +1093,7 @@ test.describe("Mitgliederverwaltung", () => {
     const zeile = page.locator('.liste-gruppe[aria-label="Anträge"] li').filter({ hasText: nachname });
     await zeile.locator("button.listenzeile").click();
 
-    const fenster = page.locator("dialog.fenster");
+    const fenster = page.locator(".antrag-raster");
     await fenster.getByRole("button", { name: "Aufnehmen" }).click();
     await expect(fenster.locator(".hinweis.fehler")).toContainText("nicht angenommen", {
       timeout: 25_000,
@@ -1108,7 +1109,7 @@ test.describe("Mitgliederverwaltung", () => {
     // Aufräumen: als Spam kennzeichnen, dann ist er erledigt.
     await zeile.locator("button.listenzeile").click();
     await fenster.getByRole("button", { name: "Spam" }).click();
-    await expect(fenster).toBeHidden({ timeout: 20_000 });
+    await expect(zeile).toHaveCount(0, { timeout: 20_000 });
   });
 
   test("Antrag ablehnen und als Spam kennzeichnen", async ({ page }) => {
@@ -1130,16 +1131,14 @@ test.describe("Mitgliederverwaltung", () => {
     const zeile = page.locator('.liste-gruppe[aria-label="Anträge"] li').filter({ hasText: nachname });
     await zeile.locator("button.listenzeile").click();
 
-    const fenster = page.locator("dialog.fenster");
-    await fenster.getByRole("button", { name: "Ablehnen" }).click();
+    const fenster = page.locator(".antrag-raster");
+    await fenster.getByRole("button", { name: /^Ablehnen/ }).click();
     await fenster.getByLabel("Grund (nur für die Akte)").fill("Testlauf");
     await fenster.getByRole("button", { name: "Wirklich ablehnen" }).click();
-    // Auf das Schliessen warten: das Fenster geht erst zu, wenn die Server-Aktion
-    // zurueck ist. Ohne diese Zeile laedt der naechste Aufruf unter Last die
-    // Liste, bevor der Status ueberhaupt gesetzt wurde.
-    await expect(fenster).toBeHidden({ timeout: 20_000 });
+    // Erst wenn die Server-Aktion zurück ist, verschwindet die Zeile aus „Neu“.
+    await expect(zeile).toHaveCount(0, { timeout: 20_000 });
 
-    await page.goto("/admin/mitglieder/antraege?filter=erledigt");
+    await page.goto("/admin/mitglieder/antraege?filter=abgelehnt");
     await expect(
       page.locator('.liste-gruppe[aria-label="Anträge"] li').filter({ hasText: nachname }),
     ).toContainText("abgelehnt");
@@ -1154,7 +1153,7 @@ test.describe("Mitgliederverwaltung", () => {
       .getByRole("link", { name: /^Anträge/ })
       .click();
     await expect(page).toHaveURL(/\/admin\/mitglieder\/antraege/);
-    await expect(page.getByRole("heading", { name: "Aufnahmeanträge" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Anträge", level: 1 })).toBeVisible();
   });
 
   test("ein normales Mitglied kommt nicht an die Detailseite", async ({ page }) => {
