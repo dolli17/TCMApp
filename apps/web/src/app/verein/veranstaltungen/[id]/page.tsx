@@ -183,7 +183,7 @@ export default async function VeranstaltungSeite({ params }: { params: Promise<{
           )}
         </div>
 
-        <div className="event-seite">
+        <div className="event-seite" id="anmeldung">
           <EventAnmeldung
             e={e}
             jetztIso={jetzt.toISOString()}

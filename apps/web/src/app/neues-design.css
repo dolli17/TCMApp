@@ -2434,3 +2434,49 @@ dialog.fenster.blatt-neu .serien-daten, .serien-daten { margin: 0 0 12px; displa
 .du-kreis { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: #FFF6D1; color: #7A5C00; box-shadow: inset 0 0 0 2px #E8C547; font-size: 13px; font-weight: 700; }
 .event-kachel small, .event-kachel b { display: block; }
 @media (min-width: 1024px) { .veranstaltung-mitglied .event-kopf { margin-bottom: 0; } .veranstaltung-mitglied .event-raster { margin-top: 8px !important; } }
+
+/* --- Arbeitsdienst im Verein (Board Verein Arbeitsdienst) -------------------- */
+.verein-arbeitsdienst .ad-oben { display: grid; gap: 16px; }
+.ad-karte { padding: 22px 24px; border: 1px solid var(--line); border-radius: 24px; background: var(--surf); }
+.ad-karte h2 { margin: 0 0 8px; font-family: var(--font-display); font-size: 18px; font-weight: 700; color: var(--ink); }
+.ad-karte h2.ad-kicker { font-family: inherit; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--blue-ink); }
+.ad-stand { background: var(--blue-soft); border-color: transparent; }
+.ad-zahl { display: flex; align-items: baseline; gap: 6px; margin: 4px 0 14px; color: var(--ink); }
+.ad-zahl b { font-family: var(--font-display); font-size: 52px; line-height: 1; }
+.ad-zahl > span { font-family: var(--font-display); font-size: 22px; color: var(--ink-2); }
+.ad-zahl .erledigt { display: inline-flex; align-items: center; gap: 6px; margin-left: 12px; font-size: 15px; color: #1E7A45; }
+.ad-zahl .erledigt svg { width: 18px; height: 18px; }
+.ad-text { margin: 14px 0 0; font-size: 15px; color: var(--ink); }
+.ad-text .leise { color: var(--ink-2); font-size: 13px; }
+.ad-geleistet ul { list-style: none; margin: 0; padding: 0; }
+.ad-geleistet li { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); }
+.ad-geleistet .titel { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ad-geleistet .titel b { font-size: 15px; color: var(--ink); }
+.ad-geleistet .titel small { font-size: 13px; color: var(--ink-2); }
+.ad-geleistet .stunden { font-family: var(--font-display); font-weight: 700; color: var(--ink); }
+.ad-geleistet li.offen .stunden { color: var(--ink-2); }
+.ad-leer { margin: 0; font-size: 14px; color: var(--ink-2); }
+.ad-leer.karte { padding: 18px 20px; border: 1px solid var(--line); border-radius: 20px; }
+.ad-abschnitt { margin-top: 28px; }
+.ad-abschnitt > h2 { margin: 0 0 12px; font-family: var(--font-display); font-size: 22px; font-weight: 700; color: var(--ink); }
+.ad-einsaetze { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
+.ad-einsaetze > li { display: flex; flex-direction: column; gap: 16px; padding: 18px 20px; border: 1px solid var(--line); border-radius: 22px; background: var(--surf); }
+.ad-einsaetze > li.deins { border-color: #E8C547; background: #FFFBEA; }
+.ad-einsatz-kopf { display: flex; align-items: center; gap: 14px; color: inherit; text-decoration: none; }
+.ad-einsatz-kopf .titel, .ad-vergangen .titel { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ad-einsatz-kopf .titel b { font-family: var(--font-display); font-size: 18px; color: var(--ink); }
+.ad-einsatz-kopf .titel small, .ad-vergangen .titel small { font-size: 14px; color: var(--ink-2); }
+.ad-einsatz-kopf .stunden-marke { display: inline-flex; align-items: center; height: 26px; padding: 0 10px; border-radius: 999px; background: var(--blue-soft); color: var(--blue-ink); font-size: 12px; font-weight: 700; }
+.ad-einsatz-fuss { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.ad-einsatz-fuss small { font-size: 13px; color: var(--ink-2); }
+.ad-einsatz-fuss .knopf { border-radius: 999px; padding: 0 20px; height: 42px; }
+.ad-einsatz-fuss .dein-marker, .ad-einsatz-fuss .neben-marke { display: inline-flex; align-items: center; height: 28px; padding: 0 12px; border-radius: 999px; font-size: 13px; font-weight: 700; }
+.ad-einsatz-fuss .dein-marker { background: #FFF6D1; color: #7A5C00; }
+.ad-vergangen { list-style: none; margin: 0; padding: 0; }
+.ad-vergangen a { display: flex; align-items: center; gap: 14px; padding: 10px 0; color: inherit; text-decoration: none; }
+.ad-vergangen .titel b { font-size: 16px; color: var(--ink); }
+.ad-vergangen .vorbei { font-size: 13px; font-weight: 600; color: var(--ink-2); }
+@media (min-width: 1024px) {
+  .verein-arbeitsdienst .ad-oben { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; align-items: stretch; }
+  .ad-einsaetze { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
