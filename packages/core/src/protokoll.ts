@@ -31,6 +31,7 @@ export const PROTOKOLL_BEREICHE: Record<ProtokollBereich, { titel: string; tabel
       "bank_accounts",
       "sepa_mandates",
       "member_attribute_values",
+      "member_note_entries",
       "membership_applications",
       "account_deletion_requests",
     ],
@@ -165,6 +166,9 @@ function gegenstand(tabelle: string, k: Werte, name: Namen): string {
       return verbinde("SEPA-Mandat", text(k.reference));
     case "member_attribute_values":
       return verbinde("Merkmal", zitat(name(text(k.attribute_type_id)) ?? ""));
+    case "member_note_entries":
+      // Der Text der Notiz kommt nie ins Protokoll.
+      return "Notiz";
     case "membership_applications":
       return verbinde("Mitgliedsantrag von", verbinde(text(k.first_name), text(k.last_name)));
     case "account_deletion_requests":
@@ -280,6 +284,11 @@ export function protokollVorgang(e: ProtokollEintrag, name: Namen = () => undefi
     const anzahl = zahl(k.anzahl) ?? 0;
     const [eins, viele] = MEHRZAHL[e.table_name] ?? ["Eintrag", "Einträge"];
     const summe = zahl(k.betrag_cents) ? ` (zusammen ${euro(k.betrag_cents)})` : "";
+    // Mehrere Forderungen auf einmal aus der Liste der Finanzen
+    if (e.ereignis === "forderungen_abhaken" || e.ereignis === "forderungen_erlassen") {
+      const was = e.ereignis === "forderungen_abhaken" ? "als bezahlt vermerkt" : "erlassen";
+      return `${anzahl} ${anzahl === 1 ? eins : viele}${summe} auf einmal ${was}`;
+    }
     const was = verb({ ...e, action: text(k.aktion) }, {});
     return `${lauf(k, text(e.ereignis), name)} ${anzahl} ${anzahl === 1 ? eins : viele}${summe} ${was}`;
   }

@@ -59,6 +59,101 @@ insert into public.settings (key, value, value_type, label, description) values
    'schließt sie ihn ab.')
 on conflict (key) do nothing;
 
+-- Für frische Datenbanken (der Seed leert settings und ruft diese Funktion):
+-- die drei Einstellungen von oben gehören zu den Standardwerten.
+create or replace function public.ensure_default_settings()
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_before integer;
+  v_after  integer;
+begin
+  select count(*) into v_before from public.settings;
+
+  insert into public.settings (key, value, value_type, label, description) values
+    ('booking.max_open_bookings', '0'::jsonb, 'integer', 'Maximale offene Buchungen',
+     'Wie viele künftige Buchungen ein Mitglied gleichzeitig haben darf. '
+     'Mitspieler zählen mit. 0 bedeutet unbegrenzt.'),
+    ('booking.lead_days', '7'::jsonb, 'integer', 'Buchungsvorlauf in Tagen',
+     'Rollierend: buchbar ist alles innerhalb der nächsten X Tage.'),
+    ('booking.opening_time', '"08:00"'::jsonb, 'time', 'Öffnungszeit',
+     'Früheste Startzeit einer Buchung.'),
+    ('booking.closing_time', '"21:00"'::jsonb, 'time', 'Schließzeit',
+     'Späteste Endzeit einer Buchung.'),
+    ('booking.slot_minutes', '30'::jsonb, 'integer', 'Raster in Minuten',
+     'Startzeiten müssen auf dieses Raster fallen (30 = :00 und :30).'),
+    ('booking.display_minutes', '60'::jsonb, 'integer', 'Raster der Plananzeige',
+     'In welchen Schritten der Belegungsplan Zeilen zeigt. Gebucht wird im '
+     'feineren Raster aus booking.slot_minutes.'),
+    ('booking.guest_fee_cents', '1000'::jsonb, 'integer', 'Gastgebühr in Cent',
+     '0 = keine Gebühr. Sonst wird sie je Gast dem buchenden Mitglied '
+     'berechnet und mit der nächsten Lastschrift eingezogen.'),
+    ('notifications.mail_kinds',
+     '"booking_displaced,booking_cancelled,booking_removed,application_new,charge_announced,charge_returned,booking_moved,event_promoted,event_cancelled,event_changed,account_deletion_requested"'::jsonb,
+     'text', 'Benachrichtigungen, die auch per E-Mail gehen',
+     'Kommagetrennte Liste. Wer bei "E-Mails zu Buchungen" auf "Alle" steht, '
+     'bekommt jede Art; alle anderen nur diese hier.'),
+    ('drinks.min_debit_cents', '500'::jsonb, 'integer', 'Mindestbetrag Lastschrift',
+     'Beträge darunter werden nicht eingezogen, sondern beim nächsten Lauf '
+     'mitgenommen. Die Schwelle gilt je Zahler über alle offenen Forderungen.'),
+    ('drinks.void_window_minutes', '15'::jsonb, 'integer', 'Storno-Fenster Getränke',
+     'So lange darf ein Mitglied eine eigene Fehlbuchung selbst zurücknehmen.'),
+    ('sepa.creditor_id', '""'::jsonb, 'text', 'Gläubiger-Identifikationsnummer',
+     'Aus dem eBuSy-Backend übernehmen. Muss unverändert bleiben, damit die '
+     'Bestandsmandate gültig bleiben.'),
+    ('sepa.creditor_iban', '""'::jsonb, 'text', 'IBAN des Vereinskontos',
+     'Auf dieses Konto werden die Lastschriften gutgeschrieben. Ohne sie lässt '
+     'sich keine Datei erzeugen.'),
+    ('sepa.creditor_bic', '""'::jsonb, 'text', 'BIC des Vereinskontos',
+     'Optional. Fehlt sie, trägt die Datei NOTPROVIDED - das reicht innerhalb '
+     'des SEPA-Raums.'),
+    ('sepa.pain_version', '"pain.008.001.08"'::jsonb, 'text', 'Format der Lastschriftdatei',
+     'Mit der Hausbank abklären.'),
+    ('sepa.prenotification_days', '14'::jsonb, 'integer', 'Vorabankündigung in Tagen',
+     'Pflicht vor jedem Einzug. So viele Tage müssen zwischen Ankündigung '
+     'und Fälligkeit liegen.'),
+    ('sepa.creditor_name', '"TC Muckensturm e.V."'::jsonb, 'text', 'Name des Zahlungsempfängers',
+     'Erscheint auf dem Kontoauszug der Mitglieder.'),
+    ('sepa.mandate_text_version', '1'::jsonb, 'integer', 'Version des Mandatstexts',
+     'Fassung des Textes, mit dem Mitglieder ihr SEPA-Mandat online erteilen. '
+     'Wird hochgezählt, wenn sich der Text in private.sepa_mandatstext ändert.'),
+    ('fees.annual_run_month', '1'::jsonb, 'integer', 'Monat des Beitragslaufs',
+     'Der Lauf wird trotzdem manuell gestartet.'),
+    ('fees.annual_run_day', '15'::jsonb, 'integer', 'Tag des Beitragslaufs',
+     'Fälligkeitsdatum der Jahresbeitrags-Lastschrift.'),
+    ('work_duty.hourly_rate_cents', '1500'::jsonb, 'integer', 'Stundensatz Arbeitsdienst',
+     'Womit nicht geleistete Stunden zum Jahresende abgerechnet werden. Platzhalter.'),
+    ('privacy.change_log_days', '1095'::jsonb, 'integer',
+     'Aufbewahrung des Änderungsprotokolls in Tagen',
+     'Ältere Einträge werden beim Aufräumlauf entfernt. 1095 Tage sind drei Jahre.'),
+    ('notifications.push_kinds',
+     '"booking_displaced,booking_cancelled,booking_removed,booking_added,player_joined,player_left,application_new,booking_moved,event_published,event_promoted,event_cancelled,event_changed,event_reminder,account_deletion_requested,team_invited,team_invitation_answered,team_removed,team_left"'::jsonb,
+     'text', 'Benachrichtigungen, die auch als Push gehen',
+     'Kommagetrennte Liste. Getrennt von den E-Mail-Arten, weil ein Push sofort '
+     'da ist und auch Erfreuliches melden darf, das als Mail nur Lärm wäre.'),
+    ('sepa.collection_day', '15'::jsonb, 'integer', 'Einzugstag',
+     'Fester Tag im Monat (1 bis 28), an dem gesammelt eingezogen wird. '
+     'Angekündigte Forderungen mit Mandat kommen automatisch in diesen Einzug.'),
+    ('sepa.return_deadline_days', '56'::jsonb, 'integer', 'Frist für Rückläufer in Tagen',
+     'So viele Tage nach dem Einzugstag gilt ein automatisch angelegter, '
+     'eingereichter Einzug als abgeschlossen und alle Forderungen ohne '
+     'Rückläufer als bezahlt. Rücklastschriften kommen bis zu acht Wochen.'),
+    ('sepa.auto_collection', 'false'::jsonb, 'boolean', 'Einzug automatisch',
+     'Wenn an: am Tag der Vorabankündigung kündigt die App alle einziehbaren '
+     'Forderungen an und legt den Einzug an; nach der Frist für Rückläufer '
+     'schließt sie ihn ab.')
+  on conflict (key) do nothing;
+
+  select count(*) into v_after from public.settings;
+  return v_after - v_before;
+end;
+$$;
+
+revoke execute on function public.ensure_default_settings() from public, anon, authenticated;
+
 -- Der Einzugstag muss in jedem Monat vorkommen.
 -- Nur genau true schaltet ein; ein ungültiger Wert lässt den Lauf nicht abbrechen.
 create or replace function private.einzug_automatisch_an()

@@ -32,6 +32,27 @@ describe("protokollSatz", () => {
     ).toBe("Kira Kasse hat Forderung „Gastgebühr 12,00\u00a0€“ für Max Muster angelegt");
   });
 
+  it("Notiz ohne ihren Text", () => {
+    const e = { table_name: "member_note_entries", member_id: "m-max", changed_by: "m-kira", kenn: null };
+    expect(protokollSatz({ ...e, action: "insert" }, "Kira Kasse", name)).toBe(
+      "Kira Kasse hat Notiz für Max Muster angelegt",
+    );
+    expect(protokollSatz({ ...e, action: "delete" }, "Kira Kasse", name)).toBe(
+      "Kira Kasse hat Notiz für Max Muster gelöscht",
+    );
+    expect(protokollBereich("member_note_entries")).toBe("mitglieder");
+  });
+
+  it("Forderungen auf einmal abgehakt und erlassen", () => {
+    const e = { table_name: "charges", action: "event", member_id: null, changed_by: "m-kira" };
+    expect(
+      protokollSatz({ ...e, ereignis: "forderungen_abhaken", kenn: { aktion: "update", anzahl: 3, betrag_cents: 4500 } }, "Kira Kasse", name),
+    ).toBe("Kira Kasse hat 3 Forderungen (zusammen 45,00\u00a0€) auf einmal als bezahlt vermerkt");
+    expect(
+      protokollSatz({ ...e, ereignis: "forderungen_erlassen", kenn: { aktion: "update", anzahl: 1, betrag_cents: 1000 } }, "Kira Kasse", name),
+    ).toBe("Kira Kasse hat 1 Forderung (zusammen 10,00\u00a0€) auf einmal erlassen");
+  });
+
   it("Storno und Sperrung mit Platz und Zeit in Berliner Zeit", () => {
     const kenn = {
       kind: "booking",

@@ -2,7 +2,7 @@
 
 import { useMemo, useState, useTransition } from "react";
 import { CHARGE_KIND_LABEL, CHARGE_KINDS, formatCents, type ChargeKind } from "@tcm/core";
-import { forderungAbhaken, forderungErlassen } from "@/app/admin/finanzen/aktionen";
+import { forderungAbhaken, forderungenAbhaken, forderungenErlassen, forderungErlassen } from "@/app/admin/finanzen/aktionen";
 import type { ForderungZeile } from "@/components/ForderungsListe";
 
 const STAND: Record<ForderungZeile["status"], { text: string; ton: string }> = {
@@ -29,6 +29,10 @@ const jahrVon = (f: ForderungZeile) => (f.due_date ?? f.created_at).slice(0, 4);
  * mit den beiden Handgriffen, die es gibt: als bezahlt vermerken (für
  * Überweiser) und erlassen. Ein Rückläufer kommt ohne Zutun als eigene Gruppe
  * in den nächsten Einzug.
+ *
+ * Mit den Kästchen lassen sich mehrere wählen: als bezahlt vermerken und
+ * erlassen gehen dann in einem Zug (alle oder keine), Exportieren nimmt genau
+ * die Auswahl.
  */
 export function ForderungsTabelle({
   forderungen, jahr, artVorwahl, standVorwahl,
@@ -43,6 +47,8 @@ export function ForderungsTabelle({
   const [stand, setStand] = useState<string>(standVorwahl ?? "");
   const [zeitraum, setZeitraum] = useState<string>(String(jahr));
   const [gewaehlt, setGewaehlt] = useState<string | null>(null);
+  const [markiert, setMarkiert] = useState<Set<string>>(new Set());
+  const [stapelMeldung, setStapelMeldung] = useState<string | null>(null);
 
   const jahre = useMemo(
     () => [...new Set([String(jahr), ...forderungen.map(jahrVon)])].sort().reverse(),
@@ -57,9 +63,21 @@ export function ForderungsTabelle({
   }, [forderungen, suche, art, stand, zeitraum]);
   const auswahl = forderungen.find((f) => f.id === gewaehlt) ?? null;
 
-  function csv() {
+  // Nur was in der Ansicht steht, zählt zur Auswahl.
+  const markierteZeilen = sichtbar.filter((f) => markiert.has(f.id));
+  const alleMarkiert = sichtbar.length > 0 && markierteZeilen.length === sichtbar.length;
+
+  function umschalten(id: string) {
+    setMarkiert((m) => {
+      const neu = new Set(m);
+      if (neu.has(id)) neu.delete(id); else neu.add(id);
+      return neu;
+    });
+  }
+
+  function csv(zeilenAuswahl: ForderungZeile[] = sichtbar) {
     const zeilen = [["Mitglied", "Wofür", "Art", "Fällig", "Betrag", "Stand", "Mandat"]].concat(
-      sichtbar.map((f) => [
+      zeilenAuswahl.map((f) => [
         f.member_name, f.description, CHARGE_KIND_LABEL[f.kind], f.due_date ?? "",
         (f.amount_cents / 100).toFixed(2).replace(".", ","), STAND[f.status].text, f.hat_mandat ? "ja" : "nein",
       ]),
@@ -102,7 +120,7 @@ export function ForderungsTabelle({
               {jahre.map((j) => <option key={j} value={j}>{j}</option>)}
             </select>
           </label>
-          <button type="button" className="fz-csv" onClick={csv}>
+          <button type="button" className="fz-csv" onClick={() => csv()}>
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 4v11M7 10l5 5 5-5M5 20h14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>
             CSV
           </button>
@@ -113,7 +131,17 @@ export function ForderungsTabelle({
         ) : (
           <table className="fz-tabelle" aria-label="Forderungen">
             <thead>
-              <tr><th>Mitglied</th><th>Wofür</th><th className="zahl">Betrag</th><th className="zahl">Stand</th></tr>
+              <tr>
+                <th className="fz-haken">
+                  <input
+                    type="checkbox"
+                    aria-label="Alle in dieser Ansicht auswählen"
+                    checked={alleMarkiert}
+                    onChange={() => setMarkiert(alleMarkiert ? new Set() : new Set(sichtbar.map((f) => f.id)))}
+                  />
+                </th>
+                <th>Mitglied</th><th>Wofür</th><th className="zahl">Betrag</th><th className="zahl">Stand</th>
+              </tr>
             </thead>
             <tbody>
               {sichtbar.map((f) => (
@@ -122,6 +150,14 @@ export function ForderungsTabelle({
                   aria-selected={f.id === gewaehlt}
                   onClick={() => setGewaehlt(f.id === gewaehlt ? null : f.id)}
                 >
+                  <td className="fz-haken" onClick={(e) => e.stopPropagation()}>
+                    <input
+                      type="checkbox"
+                      aria-label={`${f.member_name}, ${f.description} auswählen`}
+                      checked={markiert.has(f.id)}
+                      onChange={() => { setStapelMeldung(null); umschalten(f.id); }}
+                    />
+                  </td>
                   <td>
                     <button type="button" className="fz-name" aria-label={`${f.member_name}, ${f.description} öffnen`}>
                       <b>{f.member_name}</b>
@@ -139,7 +175,15 @@ export function ForderungsTabelle({
             </tbody>
           </table>
         )}
+        {stapelMeldung && <div className="hinweis erfolg fz-stapel-erfolg" role="status">{stapelMeldung}</div>}
         <p className="fz-fuss">{sichtbar.length} angezeigt · Rückläufer und offene Posten zuerst</p>
+        {markierteZeilen.length > 0 && (
+          <StapelLeiste
+            zeilen={markierteZeilen}
+            onExport={() => csv(markierteZeilen)}
+            onFertig={(text) => { setMarkiert(new Set()); setStapelMeldung(text); }}
+          />
+        )}
       </section>
 
       {auswahl && <ForderungDetail key={auswahl.id} f={auswahl} onSchliessen={() => setGewaehlt(null)} />}
@@ -199,7 +243,7 @@ function ForderungDetail({ f, onSchliessen }: { f: ForderungZeile; onSchliessen:
           {f.status === "returned" && (
             <label className={weg === "weiter" ? "an" : undefined}>
               <input type="radio" name="weg" checked={weg === "weiter"} onChange={() => setWeg("weiter")} />
-              <span><b>Im nächsten Einzug erneut</b><small>Nur wenn das Mitglied ein neues Konto angegeben hat</small></span>
+              <span><b>Im nächsten Einzug erneut</b><small>Kommt automatisch in den nächsten Einzug</small></span>
             </label>
           )}
           <label className={weg === "bezahlt" ? "an" : undefined}>
@@ -223,5 +267,64 @@ function ForderungDetail({ f, onSchliessen }: { f: ForderungZeile; onSchliessen:
         </fieldset>
       )}
     </aside>
+  );
+}
+
+/**
+ * Leiste unter der Tabelle, sobald etwas ausgewählt ist. Abhaken und Erlassen
+ * gehen nur bei offenen Posten (offen, angekündigt, Rückläufer); was schon
+ * bezahlt, erlassen oder im Einzug ist, wird übersprungen und so benannt.
+ */
+function StapelLeiste({ zeilen, onExport, onFertig }: {
+  zeilen: ForderungZeile[];
+  onExport: () => void;
+  onFertig: (meldung: string) => void;
+}) {
+  const [erlassen, setErlassen] = useState(false);
+  const [grund, setGrund] = useState("");
+  const [meldung, setMeldung] = useState<{ ok: boolean; text: string } | null>(null);
+  const [laeuft, starte] = useTransition();
+  const moeglich = zeilen.filter(offen);
+  const uebersprungen = zeilen.length - moeglich.length;
+  const summe = zeilen.reduce((s, f) => s + f.amount_cents, 0);
+  const ids = moeglich.map((f) => f.id);
+
+  function ausfuehren(was: "bezahlt" | "erlassen") {
+    starte(async () => {
+      const r = was === "bezahlt" ? await forderungenAbhaken(ids) : await forderungenErlassen(ids, grund);
+      setMeldung({ ok: r.ok, text: r.meldung });
+      if (r.ok) { setErlassen(false); setGrund(""); onFertig(r.meldung); }
+    });
+  }
+
+  return (
+    <div className="fz-stapel" role="region" aria-label="Auswahl">
+      <p className="fz-stapel-zahl">
+        <span><b>{zeilen.length} ausgewählt</b> · <span className="tnum">{formatCents(summe)}</span></span>
+        {uebersprungen > 0 && (
+          <small>{uebersprungen} {uebersprungen === 1 ? "ist" : "sind"} nicht mehr offen und {uebersprungen === 1 ? "bleibt" : "bleiben"} beim Abhaken und Erlassen außen vor</small>
+        )}
+      </p>
+      {meldung && <div className={`hinweis ${meldung.ok ? "erfolg" : "fehler"}`} role="status">{meldung.text}</div>}
+      {erlassen ? (
+        <div className="fz-stapel-knoepfe">
+          <input className="fz-grund" value={grund} onChange={(e) => setGrund(e.target.value)} placeholder="Grund für alle, z. B. Austritt" aria-label="Grund für alle" />
+          <button type="button" className="knopf leise" onClick={() => setErlassen(false)}>Zurück</button>
+          <button type="button" className="knopf gefahr" disabled={laeuft || grund.trim() === "" || ids.length === 0} onClick={() => ausfuehren("erlassen")}>
+            {ids.length} erlassen
+          </button>
+        </div>
+      ) : (
+        <div className="fz-stapel-knoepfe">
+          <button type="button" className="knopf leise" disabled={laeuft || ids.length === 0} onClick={() => ausfuehren("bezahlt")}>
+            Als bezahlt vermerken
+          </button>
+          <button type="button" className="knopf leise" disabled={laeuft || ids.length === 0} onClick={() => { setMeldung(null); setErlassen(true); }}>
+            Erlassen …
+          </button>
+          <button type="button" className="knopf leise" onClick={onExport}>Exportieren</button>
+        </div>
+      )}
+    </div>
   );
 }

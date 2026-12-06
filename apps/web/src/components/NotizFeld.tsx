@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState, useTransition } from "react";
-import { notizAnhaengen } from "@/app/admin/mitglieder/[id]/aktionen";
+import { notizAnhaengen, notizLoeschen } from "@/app/admin/mitglieder/[id]/aktionen";
 
 /** „Notiz für den Vorstand schreiben“ über dem Verlauf (Board VwMitglied). */
 export function NotizFeld({ mitglied }: { mitglied: string }) {
@@ -28,7 +28,7 @@ export function NotizFeld({ mitglied }: { mitglied: string }) {
         name="notiz"
         aria-label="Notiz für den Vorstand"
         placeholder="Notiz für den Vorstand schreiben …"
-        maxLength={500}
+        maxLength={2000}
         autoComplete="off"
       />
       <button type="submit" className="knopf klein" disabled={laeuft}>{laeuft ? "Speichert …" : "Speichern"}</button>
@@ -36,5 +36,42 @@ export function NotizFeld({ mitglied }: { mitglied: string }) {
         <p className={`notiz-meldung${meldung.ok ? "" : " fehler"}`} role={meldung.ok ? "status" : "alert"}>{meldung.text}</p>
       )}
     </form>
+  );
+}
+
+/**
+ * „Löschen“ an einer Notiz im Verlauf. Erst der zweite Klick löscht; ein
+ * Browser-Dialog bliebe auf dem Handy leicht hängen.
+ */
+export function NotizLoeschen({ mitglied, notiz }: { mitglied: string; notiz: string }) {
+  const [gefragt, setGefragt] = useState(false);
+  const [fehler, setFehler] = useState<string | null>(null);
+  const [laeuft, starte] = useTransition();
+
+  return (
+    <span className="notiz-loeschen">
+      {gefragt ? (
+        <>
+          <button type="button" className="notiz-knopf" onClick={() => setGefragt(false)}>Behalten</button>
+          <button
+            type="button"
+            className="notiz-knopf gefahr"
+            disabled={laeuft}
+            onClick={() => starte(async () => {
+              const r = await notizLoeschen(mitglied, notiz);
+              if (!r.ok) setFehler(r.meldung);
+              setGefragt(false);
+            })}
+          >
+            Wirklich löschen
+          </button>
+        </>
+      ) : (
+        <button type="button" className="notiz-knopf" aria-label="Notiz löschen" onClick={() => { setFehler(null); setGefragt(true); }}>
+          Löschen
+        </button>
+      )}
+      {fehler && <span className="notiz-meldung fehler" role="alert">{fehler}</span>}
+    </span>
   );
 }

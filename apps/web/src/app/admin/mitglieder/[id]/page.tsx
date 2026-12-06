@@ -199,7 +199,6 @@ export default async function MitgliedSeite({
     rollenRes,
     adminZahlRes,
     mannschaftenRes,
-    notizenRes,
   ] =
     await Promise.all([
       supabase
@@ -217,11 +216,9 @@ export default async function MitgliedSeite({
       supabase.from("member_roles").select("role").eq("member_id", id),
       supabase.from("member_roles").select("member_id").in("role", ["admin", "board"]),
       supabase.from("teams").select("id, name, active").order("sort_order").order("name"),
-      // Die Notizen liest ein Client nicht direkt aus members (S17).
-      supabase.rpc("member_notes", { p_member_id: id }),
     ]);
 
-  const m = mitgliedRes.data ? { ...mitgliedRes.data, notes: notizenRes.data ?? null } : null;
+  const m = mitgliedRes.data;
   if (!m) notFound();
 
   const mitgliedschaften = mitgliedschaftenRes.data ?? [];
@@ -287,10 +284,6 @@ export default async function MitgliedSeite({
     },
   ];
 
-  const internfelder: Feld[] = [
-    { name: "notes", label: "Notizen", art: "text", wert: m.notes, breit: true },
-  ];
-
   return (
     <div className="verwaltung mitglied-detail">
       <header className="unterseite-kopf">
@@ -338,13 +331,6 @@ export default async function MitgliedSeite({
             titel="Sport"
             text="Leistungsklasse und Spielberechtigung für die Verbandsmeldung. Trainer steht unter Mitgliedschaft bei den Rollen."
             felder={sportfelder}
-            versteckt={{ mitglied: id }}
-            aktion={stammdatenSpeichern}
-          />
-          <Stammdatenkarte
-            titel="Intern"
-            text="Nur für den Vorstand sichtbar."
-            felder={internfelder}
             versteckt={{ mitglied: id }}
             aktion={stammdatenSpeichern}
           />

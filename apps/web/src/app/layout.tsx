@@ -107,7 +107,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           href: "/admin/plaetze", label: "Plätze", kurz: "Plätze", symbol: "platzNeu",
           unter: [
             { href: "/admin/plaetze", label: "Belegung" },
-            { href: "/admin/plaetze?ansicht=serien", label: "Serien" },
+            { href: "/admin/plaetze?ansicht=serien", label: "Serien" }, { href: "/admin/plaetze?ansicht=sperrungen", label: "Sperrungen" },
           ],
         },
         { href: "/admin/veranstaltungen", label: "Veranstaltungen", kurz: "Termine", symbol: "kalender" },
@@ -127,7 +127,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       ? [{ href: "/admin/plaetze", label: "Plätze", kurz: "Plätze", symbol: "platzNeu",
            unter: [
              { href: "/admin/plaetze", label: "Belegung" },
-             { href: "/admin/plaetze?ansicht=serien", label: "Serien" },
+             { href: "/admin/plaetze?ansicht=serien", label: "Serien" }, { href: "/admin/plaetze?ansicht=sperrungen", label: "Sperrungen" },
            ] }]
       : [];
   const telefon: NavEintrag[] = admin

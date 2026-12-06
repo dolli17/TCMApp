@@ -2495,3 +2495,31 @@ dialog.fenster.blatt-neu label.platz-kreis:has(input:checked) > span { color: #f
 dialog.fenster.blatt-neu .platz-kreis > span { line-height: 1; }
 dialog.fenster.blatt-neu .knopf-paar .knopf:not(.rand) { white-space: nowrap; padding-inline: 12px; }
 dialog.fenster.blatt-neu .kreis.frei .avatar.leer { font-size: 20px; font-weight: 500; color: #1466A8; line-height: 1; }
+
+/* Notiz der Verwaltung: Löschen unter dem gelben Kasten */
+.verlauf-text .notiz-loeschen { display: flex; gap: 14px; align-items: center; margin-top: 4px; }
+.notiz-knopf { padding: 2px 0; border: 0; background: none; font: inherit; font-size: 13px; font-weight: 600; color: var(--muted); cursor: pointer; }
+.notiz-knopf:hover { color: var(--ink-2); }
+.notiz-knopf.gefahr { color: #B3372D; }
+
+/* Finanzen: Auswahl mehrerer Forderungen */
+.fz-tabelle :is(th, td).fz-haken { width: 44px; padding-right: 0; }
+.fz-haken input { width: 18px; height: 18px; accent-color: var(--blue); cursor: pointer; }
+.fz-stapel { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 18px; border-top: 1px solid var(--line); background: var(--surface, #fff); }
+.fz-stapel-zahl { margin: 0; display: grid; gap: 2px; font-size: 15px; color: var(--ink); }
+.fz-stapel-zahl small { font-size: 13px; color: var(--muted); }
+.fz-stapel .hinweis { flex-basis: 100%; margin: 0; }
+.fz-stapel-knoepfe { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.fz-stapel-knoepfe .fz-grund { min-width: 240px; height: 40px; }
+
+/* Plätze › Sperrungen */
+.sperr-gruppen { display: grid; gap: 22px; max-width: 860px; }
+.sperr-gruppe h2 { margin: 0 0 8px; font-size: 17px; font-weight: 600; color: var(--ink); }
+.sperr-gruppe h2 span { margin-left: 4px; font-weight: 500; color: var(--muted); }
+.sperr-zeile { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 12px 16px; }
+.sperr-text { display: grid; gap: 2px; min-width: 0; }
+.sperr-text b { font-size: 15px; font-weight: 600; color: var(--ink); }
+.sperr-text small { font-size: 13px; color: var(--muted); }
+.sperr-text .hinweis { margin-top: 6px; }
+.sperr-knoepfe { display: flex; gap: 8px; flex-shrink: 0; }
+.fz-stapel-erfolg { margin: 12px 18px 0; }

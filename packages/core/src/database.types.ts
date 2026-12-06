@@ -1363,6 +1363,48 @@ export type Database = {
           },
         ]
       }
+      member_note_entries: {
+        Row: {
+          author_id: string | null
+          author_name: string | null
+          body: string
+          created_at: string
+          id: string
+          member_id: string
+        }
+        Insert: {
+          author_id?: string | null
+          author_name?: string | null
+          body: string
+          created_at?: string
+          id?: string
+          member_id: string
+        }
+        Update: {
+          author_id?: string | null
+          author_name?: string | null
+          body?: string
+          created_at?: string
+          id?: string
+          member_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "member_note_entries_author_id_fkey"
+            columns: ["author_id"]
+            isOneToOne: false
+            referencedRelation: "members"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "member_note_entries_member_id_fkey"
+            columns: ["member_id"]
+            isOneToOne: false
+            referencedRelation: "members"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       member_roles: {
         Row: {
           granted_at: string
@@ -2257,6 +2299,10 @@ export type Database = {
           uebersprungen: number
         }[]
       }
+      add_member_note: {
+        Args: { p_body: string; p_member_id: string }
+        Returns: string
+      }
       am_i_admin: { Args: never; Returns: boolean }
       announce_charges: {
         Args: {
@@ -2684,6 +2730,7 @@ export type Database = {
         Args: { p_code: string }
         Returns: undefined
       }
+      delete_member_note: { Args: { p_note_id: string }; Returns: undefined }
       delete_team: { Args: { p_id: string }; Returns: undefined }
       delete_work_duty: { Args: { p_entry_id: string }; Returns: undefined }
       disable_push_token: { Args: { p_token: string }; Returns: undefined }
@@ -3635,6 +3682,10 @@ export type Database = {
         Args: { p_charge_id: string; p_note?: string }
         Returns: undefined
       }
+      settle_charges_manually: {
+        Args: { p_charge_ids: string[]; p_note?: string }
+        Returns: number
+      }
       submit_membership_application: {
         Args: { p_data: Json; p_ip?: string; p_user_agent?: string }
         Returns: undefined
@@ -3789,6 +3840,10 @@ export type Database = {
       waive_charge: {
         Args: { p_charge_id: string; p_reason: string }
         Returns: undefined
+      }
+      waive_charges: {
+        Args: { p_charge_ids: string[]; p_reason: string }
+        Returns: number
       }
       work_duty_entries_for: {
         Args: { p_member_id: string; p_year?: number }

@@ -359,33 +359,25 @@ export async function mannschaftSetzen(
 }
 
 /**
- * Eine Notiz für den Vorstand an die Notizen des Mitglieds hängen
- * (Board VwMitglied, „Notiz für den Vorstand schreiben“).
- *
- * Die Notizen sind ein Textfeld am Mitglied. Jede neue steht als eigene Zeile
- * obenauf: „TT.MM.JJJJ HH:MM · Name: Text“. Der Verlauf liest die Zeilen
- * wieder als einzelne Einträge.
+ * Eine Notiz für den Vorstand anlegen (Board VwMitglied, „Notiz für den
+ * Vorstand schreiben“). Jede Notiz ist ein eigener Eintrag mit Verfasser und
+ * Zeit (add_member_note); der Verlauf zeigt sie gelb.
  */
 export async function notizAnhaengen(id: string, text: string): Promise<AktionsErgebnis> {
-  const notiz = text.replace(/\s+/g, " ").trim().slice(0, 500);
+  const notiz = text.trim();
   if (!notiz) return { ok: false, meldung: "Erst eine Notiz schreiben." };
   const supabase = await createServerSupabase();
-  const [{ data: bisher, error: lesen }, ich] = await Promise.all([
-    supabase.rpc("member_notes", { p_member_id: id }),
-    supabase.auth.getUser().then(async ({ data }) =>
-      data.user
-        ? (await supabase.from("members").select("first_name, last_name").eq("auth_user_id", data.user.id).maybeSingle()).data
-        : null,
-    ),
-  ]);
-  if (lesen) return { ok: false, meldung: translateDbError(lesen) };
-  const stempel = new Intl.DateTimeFormat("de-DE", {
-    timeZone: "Europe/Berlin", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit",
-  }).format(new Date()).replace(",", "");
-  const wer = ich ? `${ich.first_name} ${ich.last_name}` : "Vorstand";
-  const neu = [`${stempel} · ${wer}: ${notiz}`, (bisher ?? "").trim()].filter(Boolean).join("\n");
-  const { error } = await supabase.rpc("update_member", { p_member_id: id, p_patch: { notes: neu } });
+  const { error } = await supabase.rpc("add_member_note", { p_member_id: id, p_body: notiz });
   if (error) return { ok: false, meldung: translateDbError(error) };
   neuLaden(id);
   return { ok: true, meldung: "Notiz gespeichert." };
+}
+
+/** Eine einzelne Notiz löschen (delete_member_note). */
+export async function notizLoeschen(mitgliedId: string, notizId: string): Promise<AktionsErgebnis> {
+  const supabase = await createServerSupabase();
+  const { error } = await supabase.rpc("delete_member_note", { p_note_id: notizId });
+  if (error) return { ok: false, meldung: translateDbError(error) };
+  neuLaden(mitgliedId);
+  return { ok: true, meldung: "Notiz gelöscht." };
 }

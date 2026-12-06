@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { CHARGE_KIND_LABEL, EINLADUNGS_STATUS_TEXT, formatCents, PROTOKOLL_BEREICHE, protokollBereich, rollenMarken } from "@tcm/core";
 import { ladeEinladungsstatus } from "@/lib/einladungen";
 import { createServerSupabase } from "@/lib/supabase/server";
-import { NotizFeld } from "@/components/NotizFeld";
+import { NotizFeld, NotizLoeschen } from "@/components/NotizFeld";
 
 /** Die Unterseiten eines Mitglieds (?teil=…) */
 export type MitgliedTeil =
@@ -34,6 +34,8 @@ interface Eintrag {
   titel: string;
   text?: string;
   notiz?: string;
+  /** Notiz der Verwaltung: lässt sich einzeln löschen */
+  notizId?: string;
   ton?: "rot";
 }
 
@@ -83,23 +85,15 @@ function tagTitel(schluessel: string, heute: string, gestern: string): string {
   return new Intl.DateTimeFormat("de-DE", { weekday: "long", day: "numeric", month: "long", year: mitJahr ? "numeric" : undefined }).format(d);
 }
 
-/** Notizen: jede Zeile „TT.MM.JJJJ HH:MM · Name: Text“ wird ein Eintrag (notizAnhaengen). */
-function notizEintraege(notes: string | null, angelegt: string): Eintrag[] {
-  if (!notes?.trim()) return [];
-  const aus: Eintrag[] = [];
-  const rest: string[] = [];
-  for (const zeile of notes.split("\n")) {
-    const m = zeile.match(/^(\d\d)\.(\d\d)\.(\d{4}) (\d\d):(\d\d) · ([^:]+): (.*)$/);
-    if (m) {
-      const wann = new Date(`${m[3]}-${m[2]}-${m[1]}T${m[4]}:${m[5]}:00`);
-      // Die Zeit steht in Berliner Zeit; ein Versatz von einer Stunde fällt im Verlauf nicht auf.
-      aus.push({ art: "notiz", wann: wann.toISOString(), titel: `Notiz von ${m[6]}`, notiz: m[7] });
-    } else if (zeile.trim()) {
-      rest.push(zeile.trim());
-    }
-  }
-  if (rest.length) aus.push({ art: "notiz", wann: angelegt, ganztags: true, titel: "Notiz", notiz: rest.join(" ") });
-  return aus;
+/** Notizen der Verwaltung, je Notiz ein Eintrag (member_note_entries). */
+function notizEintraege(notizen: { id: string; body: string; author_name: string | null; created_at: string }[]): Eintrag[] {
+  return notizen.map((n) => ({
+    art: "notiz",
+    wann: n.created_at,
+    titel: n.author_name ? `Notiz von ${n.author_name}` : "Notiz",
+    notiz: n.body,
+    notizId: n.id,
+  }));
 }
 
 /**
@@ -134,8 +128,9 @@ export async function MitgliedAkte({ id, herkunft, reiter }: {
     supabase.rpc("work_duty_overview", { p_year: jahr }),
     supabase.from("work_duty_entries").select("worked_on, hours, description").eq("member_id", id).order("worked_on", { ascending: false }).limit(10),
     supabase.rpc("member_login_state", { p_member_id: id }),
-    supabase.from("change_log").select("id, table_name, action, diff, changed_at").eq("member_id", id).order("changed_at", { ascending: false }).limit(30),
-    supabase.rpc("member_notes", { p_member_id: id }),
+    // Notizen stehen schon als eigene Einträge im Verlauf.
+    supabase.from("change_log").select("id, table_name, action, diff, changed_at").eq("member_id", id).neq("table_name", "member_note_entries").order("changed_at", { ascending: false }).limit(30),
+    supabase.from("member_note_entries").select("id, body, author_name, created_at").eq("member_id", id).order("created_at", { ascending: false }).limit(100),
     supabase.from("booking_players").select("booking_id, bookings(slot, status, kind, title, courts(name), booking_players(member_id, guest_name, members(first_name, last_name)))").eq("member_id", id).order("created_at", { ascending: false }).limit(60),
     supabase.from("bookings").select("id, slot, status, kind, title, created_at, courts(name)").eq("member_id", id).order("created_at", { ascending: false }).limit(60),
     supabase.from("drink_purchases").select("created_at, quantity, total_cents, unit_price_cents, voided_at, drink_items(name)").eq("member_id", id).gte("created_at", jahresbeginn).order("created_at", { ascending: false }).limit(200),
@@ -203,7 +198,7 @@ export async function MitgliedAkte({ id, herkunft, reiter }: {
 
   const alle: Eintrag[] = [
     ...buchungen.values(),
-    ...notizEintraege(notizenRes.data ?? null, m.created_at),
+    ...notizEintraege(notizenRes.data ?? []),
     ...getraenke.slice(0, 15).map((g): Eintrag => ({
       art: "getraenk",
       wann: g.created_at,
@@ -372,6 +367,7 @@ export async function MitgliedAkte({ id, herkunft, reiter }: {
                         <b>{e.titel}</b>
                         {e.text && <span>{e.text}</span>}
                         {e.notiz && <p className="verlauf-notiz">{e.notiz}</p>}
+                        {e.notizId && <NotizLoeschen mitglied={id} notiz={e.notizId} />}
                       </div>
                       {!e.ganztags && <time dateTime={e.wann}>{uhrzeit(e.wann)}</time>}
                     </li>

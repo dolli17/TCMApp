@@ -266,7 +266,7 @@ begin
     array['add_charges_to_debit_batch', 'announce_charges', 'charge_billing_period',
           'complete_debit_batch', 'create_series', 'einzug_vorbereiten', 'end_series',
           'fee_run_execute', 'mark_debit_batch_generated', 'mark_debit_batch_submitted',
-          'update_series', 'work_duty_settle_year'],
+          'settle_charges_manually', 'update_series', 'waive_charges', 'work_duty_settle_year'],
     'Nur die Massenläufe setzen den Sammelmodus');
   return next ok(
     not exists (select 1 from pg_proc p

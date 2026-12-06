@@ -7,6 +7,7 @@ import { Belegungsplan, Legende } from "@/components/Belegungsplan";
 import { PlanAbo } from "@/components/PlanAbo";
 import { SerienFormular } from "@/components/SerienFormular";
 import { SerienListe, type SerienZeile } from "@/components/SerienListe";
+import { SperrungenListe, type SperrungGruppe, type SperrungZeile } from "@/components/SperrungenListe";
 import { Fehlerzustand } from "@/components/Fehlerzustand";
 
 export const dynamic = "force-dynamic";
@@ -32,7 +33,7 @@ const LANG = new Intl.DateTimeFormat("de-DE", { weekday: "long", day: "numeric",
 export default async function PlaetzeSeite({
   searchParams,
 }: {
-  searchParams: Promise<{ ansicht?: string; sperren?: string; tag?: string; stand?: string; neu?: string }>;
+  searchParams: Promise<{ ansicht?: string; sperren?: string; tag?: string; stand?: string; neu?: string; zeit?: string }>;
 }) {
   const p = await searchParams;
   const supabase = await createServerSupabase();
@@ -94,6 +95,8 @@ export default async function PlaetzeSeite({
       </div>
     );
   }
+
+  if (p.ansicht === "sperrungen") return <Sperrungen zeit={p.zeit} />;
 
   // --- Belegung ------------------------------------------------------------
   const datum = p.tag && /^\d{4}-\d{2}-\d{2}$/.test(p.tag) ? p.tag : heute;
@@ -183,5 +186,101 @@ function Symbol({ d }: { d: string }) {
     <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false">
       <path d={d} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
+  );
+}
+
+const ZEITEN = [
+  { wert: "7", label: "7 Tage", tage: 7 },
+  { wert: "30", label: "30 Tage", tage: 30 },
+  { wert: "alle", label: "Alle kommenden", tage: null },
+] as const;
+
+/** Der Bereich einer Buchung aus der Range der Datenbank */
+function grenzen(slot: unknown): { von: string; bis: string } | null {
+  const m = typeof slot === "string" ? slot.match(/^[[(]"?([^",]+)"?,"?([^")]+)"?[\])]$/) : null;
+  if (!m) return null;
+  const iso = (s: string) => new Date(s.trim().replace(" ", "T").replace(/([+-]\d\d)$/, "$1:00")).toISOString();
+  return { von: iso(m[1]!), bis: iso(m[2]!) };
+}
+
+/**
+ * Plätze › Sperrungen (Board VwSperrungen): alle kommenden Sperrungen nach
+ * Kategorie, eine Zeile je Sperrung, auch über mehrere Plätze. Termine von
+ * Serien stehen unter Serien, sonst füllte ein wöchentliches Training die
+ * Liste.
+ */
+async function Sperrungen({ zeit }: { zeit?: string }) {
+  const supabase = await createServerSupabase();
+  const wahl = ZEITEN.find((z) => z.wert === zeit) ?? ZEITEN[1];
+  const jetzt = new Date();
+  const ende = wahl.tage === null ? "infinity" : new Date(jetzt.getTime() + wahl.tage * 864e5).toISOString();
+  const { data, error } = await supabase
+    .from("bookings")
+    .select("id, slot, title, booking_type_id, booking_types(name, sort_order), courts(name, position)")
+    .eq("kind", "blocking")
+    .neq("status", "cancelled")
+    .is("series_id", null)
+    .filter("slot", "ov", `[${jetzt.toISOString()},${ende})`)
+    .limit(2000);
+  if (error) return <Fehlerzustand titel="Die Sperrungen ließen sich nicht laden." text={translateDbError(error)} />;
+
+  // Eine Sperrung über mehrere Plätze sind mehrere Buchungen mit gleicher Art,
+  // gleichem Titel und gleicher Zeit.
+  const sperrungen = new Map<string, SperrungZeile & { art: string; rang: number; pos: number[] }>();
+  for (const b of data ?? []) {
+    const g = grenzen(b.slot);
+    if (!g) continue;
+    const art = b.booking_types?.name ?? "Sperrung";
+    const schluessel = `${b.booking_type_id}|${b.title ?? ""}|${g.von}|${g.bis}`;
+    const z = sperrungen.get(schluessel) ?? {
+      ids: [], titel: b.title?.trim() || art, plaetze: [], von: g.von, bis: g.bis, art, rang: b.booking_types?.sort_order ?? 0, pos: [],
+    };
+    z.ids.push(b.id);
+    z.plaetze.push(b.courts?.name ?? "Platz");
+    z.pos.push(b.courts?.position ?? 0);
+    sperrungen.set(schluessel, z);
+  }
+  const gruppen = new Map<string, SperrungGruppe & { rang: number }>();
+  for (const z of [...sperrungen.values()].sort((a, b) => a.von.localeCompare(b.von))) {
+    const reihenfolge = z.pos.map((p, i) => [p, z.plaetze[i]!] as const).sort((a, b) => a[0] - b[0]);
+    z.plaetze = reihenfolge.map(([, n]) => n);
+    const gruppe = gruppen.get(z.art) ?? { art: z.art, zeilen: [], rang: z.rang };
+    gruppe.zeilen.push({ ids: z.ids, titel: z.titel, plaetze: z.plaetze, von: z.von, bis: z.bis });
+    gruppen.set(z.art, gruppe);
+  }
+  const liste = [...gruppen.values()].sort((a, b) => a.rang - b.rang || a.art.localeCompare(b.art));
+  const anzahl = sperrungen.size;
+
+  return (
+    <div className="verwaltung sperrungen-seite">
+      <header className="verwaltung-kopf">
+        <div>
+          <h1 className="pagetitle">Sperrungen</h1>
+          <p className="unterzeile">Was in nächster Zeit gesperrt ist. Serien stehen unter Serien.</p>
+        </div>
+        <div className="aktionen">
+          <Link className="knopf leise" href="/admin/plaetze">
+            <Symbol d="M4 6h16v14H4zM4 10h16M9 3v4M15 3v4" />
+            Belegung
+          </Link>
+          <Link className="knopf haupt" href="/admin/plaetze?sperren=1">
+            <Symbol d="M12 5v14M5 12h14" />
+            Plätze sperren
+          </Link>
+        </div>
+      </header>
+      <nav className="serien-reiter" aria-label="Zeitraum">
+        {ZEITEN.map((z) => (
+          <Link key={z.wert} href={`/admin/plaetze?ansicht=sperrungen&zeit=${z.wert}`} aria-current={z === wahl ? "page" : undefined}>
+            {z.label}{z === wahl && <span> {anzahl}</span>}
+          </Link>
+        ))}
+      </nav>
+      {anzahl === 0 ? (
+        <p className="verlauf-leer">In diesem Zeitraum ist kein Platz gesperrt.</p>
+      ) : (
+        <SperrungenListe gruppen={liste} />
+      )}
+    </div>
   );
 }

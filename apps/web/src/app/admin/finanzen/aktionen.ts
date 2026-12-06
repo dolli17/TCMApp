@@ -237,3 +237,30 @@ export async function forderungAnlegen(daten: {
   frisch();
   return { ok: true, meldung: "Die Forderung ist angelegt." };
 }
+
+// ---------------------------------------------------------------------------
+// Mehrere Forderungen auf einmal (Auswahl in der Liste)
+// ---------------------------------------------------------------------------
+
+/** Alle gewählten als bezahlt vermerken - alle oder keine (settle_charges_manually). */
+export async function forderungenAbhaken(ids: string[]): Promise<AktionsErgebnis> {
+  const supabase = await createServerSupabase();
+  const { data, error } = await supabase.rpc("settle_charges_manually", {
+    p_charge_ids: ids,
+    p_note: "per Ueberweisung",
+  });
+  if (error) return { ok: false, meldung: translateDbError(error) };
+  frisch();
+  const n = data ?? ids.length;
+  return { ok: true, meldung: `${n} ${n === 1 ? "Forderung ist" : "Forderungen sind"} als bezahlt vermerkt.` };
+}
+
+/** Alle gewählten mit einem Grund erlassen - alle oder keine (waive_charges). */
+export async function forderungenErlassen(ids: string[], grund: string): Promise<AktionsErgebnis> {
+  const supabase = await createServerSupabase();
+  const { data, error } = await supabase.rpc("waive_charges", { p_charge_ids: ids, p_reason: grund });
+  if (error) return { ok: false, meldung: translateDbError(error) };
+  frisch();
+  const n = data ?? ids.length;
+  return { ok: true, meldung: `${n} ${n === 1 ? "Forderung ist" : "Forderungen sind"} erlassen.` };
+}
