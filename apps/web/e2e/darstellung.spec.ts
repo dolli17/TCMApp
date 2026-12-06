@@ -347,8 +347,8 @@ test.describe("Grundgerüst im iOS-Stil (TCM-35)", () => {
 
     test("grauer Grund, Systemschrift und kein Kicker über dem Titel", async ({ page }) => {
       await anmelden(page);
-      // Start ist schon im neuen Design (eigener Test unten); die übrigen folgen.
-      for (const pfad of ["/plan", "/verein/getraenke", "/konto"]) {
+      // Start und Plätze sind schon im neuen Design (eigene Tests unten); die übrigen folgen.
+      for (const pfad of ["/verein/getraenke", "/konto"]) {
         await page.goto(pfad);
         await hell(page);
         const stil = await page.evaluate(() => {
@@ -622,6 +622,46 @@ test.describe("Start und Plätze im iOS-Stil (TCM-40)", () => {
       const kacheln = page.locator(".home-aktionen a");
       const [a, b] = await Promise.all([kacheln.nth(0).boundingBox(), kacheln.nth(1).boundingBox()]);
       expect(Math.abs(a!.y - b!.y)).toBeLessThan(2);
+    });
+
+    test("Plätze im neuen Design: Segment neben dem Titel, Tage als Kacheln, Raster als weiße Karte", async ({ page }) => {
+      await anmelden(page);
+      await page.goto(`/plan?tag=${morgen()}`);
+      await hell(page);
+      expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe("rgb(255, 255, 255)");
+
+      // Segment rechts neben Titel und Unterzeile, nicht darunter
+      const [titel, segment] = await Promise.all([
+        page.locator(".plaetze-kopf .kopf-text").boundingBox(),
+        page.locator(".plan-segmente").boundingBox(),
+      ]);
+      expect(segment!.x).toBeGreaterThan(titel!.x + titel!.width);
+      expect(segment!.y).toBeLessThan(titel!.y + titel!.height);
+
+      // Der gewählte Tag ist eine blaue Kachel 56 × 64, kein Kreis
+      const tag = page.locator('.datums-kacheln a[aria-current="date"]');
+      const kachel = await tag.evaluate((el) => ({
+        grund: getComputedStyle(el).backgroundColor,
+        breite: Math.round(el.getBoundingClientRect().width),
+        hoehe: Math.round(el.getBoundingClientRect().height),
+      }));
+      expect(kachel).toEqual({ grund: "rgb(20, 102, 168)", breite: 56, hoehe: 64 });
+
+      // Raster: weiß mit Rand, Radius der Karte
+      const raster = page.locator(".plan-raster .raster");
+      await expect(raster).toHaveCSS("background-color", "rgb(255, 255, 255)");
+      await expect(raster).toHaveCSS("border-top-left-radius", "24px");
+    });
+
+    test("Meine & offene Spiele stehen am Schreibtisch nebeneinander", async ({ page }) => {
+      await anmelden(page);
+      await page.goto("/plan/spiele");
+      const [meine, offen] = await Promise.all([
+        page.locator(".spiele-abschnitt.meine").boundingBox(),
+        page.locator(".spiele-abschnitt.offen").boundingBox(),
+      ]);
+      expect(offen!.x).toBeGreaterThan(meine!.x + meine!.width);
+      expect(Math.abs(offen!.y - meine!.y)).toBeLessThan(4);
     });
 
     test("Start nutzt am Schreibtisch zwei Spalten", async ({ page }) => {

@@ -23,14 +23,17 @@ export default async function SpieleSeite() {
   ]);
 
   return (
-    <>
+    <div className="plaetze neu">
       {/* Wie in iOS (SpieleBildschirm.swift): derselbe Titel wie die Belegung,
-          die Sicht wählt das Segment (TCM-40). */}
+          die Sicht wählt das Segment. Am Rechner zwei Spalten (Board Plätze). */}
       <header className="plan-kopf plaetze-kopf">
-        <h1 className="pagetitle">Plätze</h1>
+        <div className="kopf-text">
+          <h1 className="pagetitle">Plätze</h1>
+        </div>
+        <PlanSegmente aktiv="spiele" />
       </header>
 
-      <PlanSegmente aktiv="spiele" />
+      <div className="spiele-spalten">
 
       <section className="spiele-abschnitt meine gruppen-abschnitt" aria-labelledby="h-meine">
         <h2 id="h-meine" className="gruppen-kopf">
@@ -60,6 +63,7 @@ export default async function SpieleSeite() {
           />
         )}
       </section>
-    </>
+      </div>
+    </div>
   );
 }

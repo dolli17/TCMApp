@@ -114,22 +114,24 @@ export default async function PlanSeite({
   const schliesst = String(einstellungen.closing_time).slice(0, 2);
 
   return (
-    <>
-      {/* iOS-Stil (docs/design/ios-stil.md, Abschnitt 4; TCM-40): Titel mit
-          Unterzeile, Segment, Datumsleiste, Kontingent, Legende, Raster. */}
+    <div className="plaetze neu">
+      {/* Neues Webdesign (Board Plätze), am Telefon wie PlaetzeBildschirm.swift:
+          Titel mit Unterzeile, rechts das Segment; Datumsleiste, Kontingent,
+          Legende, Raster. */}
       <header className="plan-kopf plaetze-kopf">
-        <h1 className="pagetitle">Plätze</h1>
-        <p className="unterzeile plan-eckdaten">
-          {anzahlPlaetze} Plätze · {oeffnet} bis {schliesst} Uhr
-        </p>
-        {/* Nur ab Tablet; am Telefon erklärt sich das Raster durch Antippen. */}
-        <p className="plan-hinweis">
-          Eine freie Zeit wählen, dann unten buchen · {dauer} Minuten, Start zur vollen oder
-          halben Stunde
-        </p>
+        <div className="kopf-text">
+          <h1 className="pagetitle">Plätze</h1>
+          <p className="unterzeile plan-eckdaten">
+            {anzahlPlaetze} Plätze · {oeffnet} bis {schliesst} Uhr
+          </p>
+          {/* Nur ab Tablet; am Telefon erklärt sich das Raster durch Antippen. */}
+          <p className="plan-hinweis">
+            Eine freie Zeit wählen, dann unten buchen · {dauer} Minuten, Start zur vollen oder
+            halben Stunde
+          </p>
+        </div>
+        <PlanSegmente aktiv="plan" />
       </header>
-
-      <PlanSegmente aktiv="plan" />
 
       <nav className="datums-kacheln" aria-label="Tag wählen">
         {tage.map((t) => {
@@ -193,6 +195,6 @@ export default async function PlanSeite({
         gastgebuehrCents={einstellungen.guest_fee_cents ?? 0}
         darfPlaetze={darfPlaetze(angemeldet?.roles ?? [])}
       />
-    </>
+    </div>
   );
 }
