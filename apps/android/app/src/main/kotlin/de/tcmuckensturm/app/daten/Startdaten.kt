@@ -85,7 +85,7 @@ data class TagesBelegung(
     @SerialName("owner_member_id") val ownerMemberId: String? = null,
     @SerialName("owner_name") override val ownerName: String? = null,
     @SerialName("is_own") override val isOwn: Boolean? = null,
-    @SerialName("bin_dabei") val binDabei: Boolean? = null,
+    @SerialName("bin_dabei") override val binDabei: Boolean? = null,
     @SerialName("partner_wanted") override val partnerWanted: Boolean? = null,
     override val frei: Int? = null,
     val players: List<String?>? = null,

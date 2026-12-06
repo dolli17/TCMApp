@@ -154,6 +154,7 @@ data class WidgetSchnappschuss(
                     partnerWanted = b.partnerWanted,
                     frei = b.frei,
                     seriesId = b.seriesId,
+                    binDabei = b.binDabei,
                 )
             },
         )
@@ -187,6 +188,8 @@ data class WidgetBelegung(
     override val partnerWanted: Boolean? = null,
     override val frei: Int? = null,
     override val seriesId: String? = null,
+    /** Als Mitspieler eingetragen; fehlt in Schnappschuessen aelterer Versionen. */
+    override val binDabei: Boolean? = null,
 ) : BelegterSlot, Belegungsmerkmale
 
 /** Die Belegung eines Berliner Tages mit den Regeln aus booking_settings. */

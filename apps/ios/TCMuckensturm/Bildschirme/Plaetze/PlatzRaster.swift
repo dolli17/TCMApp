@@ -64,7 +64,11 @@ struct PlatzRaster: View {
         // Jede Minute neu: die Linie fuer jetzt und die freien Flaechen ruecken mit der Uhr.
         TimelineView(.everyMinute) { kontext in
             let jetzt = kontext.date
-            let jetztMin = m.datum == Zeit.berlinDay(jetzt) ? Zeit.localMinutes(jetzt) : nil
+            let heute = Zeit.berlinDay(jetzt)
+            let jetztMin = m.datum == heute ? Zeit.localMinutes(jetzt) : nil
+            let vorbeiBis = PlaetzeLogik.vorbeiBis(
+                tag: m.datum, heute: heute, jetztMin: Zeit.localMinutes(jetzt), oeffnung: m.oeffnung, schluss: m.schluss
+            )
             let spalten = VStack(alignment: .leading, spacing: 0) {
                 if !fest {
                     Self.kopf(m, spalte: spalte)
@@ -73,6 +77,16 @@ struct PlatzRaster: View {
                 HStack(alignment: .top, spacing: 0) {
                     ForEach(m.plaetze) { p in
                         platzSpalte(m, platz: p, breite: spalte, hoehe: hoehe, jetzt: jetzt)
+                    }
+                }
+                .overlay(alignment: .topLeading) {
+                    // Was vorbei ist, leicht abgedunkelt: dort wird nicht mehr gebucht.
+                    // Ueber Zellen und Bloecken, aber nicht antippbar - vergangene Spiele bleiben offen.
+                    if vorbeiBis > m.oeffnung {
+                        PlatzRaster.vorbeiFarbe
+                            .frame(height: Mass.px(vorbeiBis - m.oeffnung))
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
                     }
                 }
                 .overlay(alignment: .topLeading) {
@@ -117,6 +131,9 @@ struct PlatzRaster: View {
     }
 
     static let jetztMarke = "raster-jetzt"
+
+    /// Schleier ueber vergangener Zeit (im Web --vorbei: 5 % Textfarbe)
+    static let vorbeiFarbe = Farbe.ink.opacity(0.07)
 
     /// Steht der Kopf fest ueber dem Raster (PlatzRasterKopf)? Nur wenn alle Plaetze nebeneinander passen.
     static func kopfFest(breite: CGFloat, anzahl: Int) -> Bool { Mass.passt(breite: breite, anzahl: anzahl) }
@@ -363,6 +380,7 @@ struct RasterLegende: View {
         let form = RoundedRectangle(cornerRadius: 5, style: .continuous)
         Legende(eintraege: [
             ("frei", AnyView(form.fill(Farbe.surf).overlay(form.strokeBorder(Farbe.line2, lineWidth: 1)))),
+            ("vorbei", AnyView(form.fill(Farbe.surf).overlay(form.fill(PlatzRaster.vorbeiFarbe)).overlay(form.strokeBorder(Farbe.line2, lineWidth: 1)))),
             ("belegt", AnyView(BelegungsStil(.belegt).flaeche(form))),
             ("Du", AnyView(BelegungsStil(.eigen).flaeche(form))),
             ("sucht Mitspieler", AnyView(BelegungsStil(.sucht).flaeche(form))),
