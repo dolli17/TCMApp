@@ -1,8 +1,7 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { createServerSupabase } from "@/lib/supabase/server";
 import {
-  LastschriftLauf, type ArtSumme, type LaufKopf, type PostenZeile,
+  LastschriftLauf, type ArtSumme, type LaufKopf, type NichtDabei, type PostenZeile,
 } from "@/components/LastschriftLauf";
 
 export const dynamic = "force-dynamic";
@@ -25,7 +24,7 @@ export default async function LaufSeite({
 
   if (!lauf) notFound();
 
-  const [postenRes, jeArtRes, ankuendigungRes, fristRes] = await Promise.all([
+  const [postenRes, jeArtRes, ankuendigungRes, fristRes, offenRes] = await Promise.all([
     supabase.rpc("debit_batch_items", { p_batch_id: id }),
     supabase.rpc("debit_batch_kinds", { p_batch_id: id }),
     // Wann die Mitglieder informiert wurden. Ein Einzug kündigt alles in
@@ -35,7 +34,18 @@ export default async function LaufSeite({
       .select("charges(notified_at)")
       .eq("batch_id", id),
     supabase.from("settings").select("value").eq("key", "sepa.prenotification_days").maybeSingle(),
+    // Für „Nicht dabei“: was offen ist, aber in keinem Einzug steckt
+    supabase.rpc("charge_overview", { p_limit: 2000 }),
   ]);
+
+  const offenAlle = (offenRes.data ?? []).filter((f) => f.status === "open" || f.status === "returned");
+  const ohneMandat = offenAlle.filter((f) => f.status === "open" && !f.hat_mandat);
+  const rueck = offenAlle.filter((f) => f.status === "returned");
+  const summe = (z: { amount_cents: number }[]) => z.reduce((s, f) => s + f.amount_cents, 0);
+  const nichtDabei: NichtDabei[] = [
+    { text: "Ohne SEPA-Mandat – brauchen eine Überweisung", anzahl: ohneMandat.length, summe_cents: summe(ohneMandat), ton: "gelb" as const, href: "/admin/finanzen?abschnitt=forderungen&stand=open" },
+    { text: "Rückläufer – warten auf den nächsten Einzug oder eine Überweisung", anzahl: rueck.length, summe_cents: summe(rueck), ton: "rot" as const, href: "/admin/finanzen?abschnitt=forderungen&stand=returned" },
+  ].filter((n) => n.anzahl > 0);
 
   const angekuendigt = (ankuendigungRes.data ?? [])
     .map((z) => (z.charges as { notified_at: string | null } | null)?.notified_at)
@@ -44,11 +54,8 @@ export default async function LaufSeite({
 
   return (
     <>
-      <Link href="/admin/finanzen?abschnitt=einzuege" className="zurueck">
-        ‹ Einzüge
-      </Link>
-
       <LastschriftLauf
+        nichtDabei={lauf.status === "draft" ? nichtDabei : []}
         lauf={lauf as unknown as LaufKopf}
         posten={(postenRes.data ?? []) as unknown as PostenZeile[]}
         jeArt={(jeArtRes.data ?? []) as unknown as ArtSumme[]}

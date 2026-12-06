@@ -10,7 +10,6 @@ import {
 } from "@/app/admin/finanzen/einzuege/aktionen";
 import { ArtMarken } from "@/components/ArtMarke";
 import { FensterKnopf } from "@/components/FensterKnopf";
-import { Geldweg } from "@/components/Geldweg";
 import { Gruppenkopf, Listenzeile } from "@/components/Listenzeile";
 import { Rueckfrage } from "./Rueckfrage";
 
@@ -48,6 +47,18 @@ export interface ArtSumme {
 
 const AUSSCHNITT = 25;
 
+const ART_TON: Record<string, string> = { fee: "blau", drinks: "gelb", event: "gruen", work_duty: "gruen", guest: "blau", deposit: "grau", misc: "grau" };
+const ART_ZEICHEN: Record<string, string> = { fee: "€", drinks: "◫", event: "▦", work_duty: "⚒", guest: "◎", deposit: "↺", misc: "·" };
+
+/** Was nicht im Einzug steckt und warum (Board VwEinzug „Nicht dabei“) */
+export interface NichtDabei {
+  text: string;
+  anzahl: number;
+  summe_cents: number;
+  ton: "gelb" | "rot" | "grau";
+  href: string;
+}
+
 /**
  * Ein Einzug (Entwurf Kasse neu, Ansicht 3).
  *
@@ -65,8 +76,9 @@ const AUSSCHNITT = 25;
  * Rückbuchungsfrist; Rückläufer lassen sich auch danach noch erfassen (U9).
  */
 export function LastschriftLauf({
-  lauf, posten, jeArt, angekuendigtAm, fristTage, heute,
+  lauf, posten, jeArt, angekuendigtAm, fristTage, heute, nichtDabei,
 }: {
+  nichtDabei?: NichtDabei[];
   lauf: LaufKopf;
   posten: PostenZeile[];
   jeArt: ArtSumme[];
@@ -111,21 +123,62 @@ export function LastschriftLauf({
     });
   }
 
+  const tagLang = (iso: string) =>
+    new Intl.DateTimeFormat("de-DE", { day: "numeric", month: "long", timeZone: "UTC" }).format(new Date(`${iso.slice(0, 10)}T12:00:00Z`));
+  const lastschriften = jeArt.reduce((s, a) => s + a.positionen, 0);
+  const arten = sortChargeKinds(lauf.kinds ?? jeArt.map((a) => a.kind));
+  const artenText = arten.map((k) => CHARGE_KIND_LABEL[k as keyof typeof CHARGE_KIND_LABEL] ?? k);
+  const stufe = lauf.status === "draft" ? 1 : lauf.status === "completed" ? 3 : 2;
+  const fruehestens = angekuendigtAm ? isoPlusTage(angekuendigtAm, fristTage) : null;
+
+  function csv() {
+    const zeilen = [["Mitglied", "Mandat", "Kennung", "Posten", "Betrag", "Stand"]].concat(
+      posten.map((p) => [
+        p.payer_name, p.mandate_reference, p.end_to_end_id, String(p.positionen),
+        (p.amount_cents / 100).toFixed(2).replace(".", ","),
+        p.result === "returned" ? "zurückgebucht" : p.result === "settled" ? "eingezogen" : "Lastschrift",
+      ]),
+    );
+    const text = zeilen.map((z) => z.map((w) => `"${String(w).replace(/"/g, '""')}"`).join(";")).join("\n");
+    const url = URL.createObjectURL(new Blob(["\ufeff" + text], { type: "text/csv;charset=utf-8" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `einzug-${lauf.collection_date}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
   return (
-    <div className="verwaltung lastschriftlauf">
-      <header className="lauf-titel">
-        <div className="titelzeile">
-          <h1 className="pagetitle">{lauf.title}</h1>
-          <span className={`statusmarke gross ${stand.ton}`}>{stand.label}</span>
+    <div className="verwaltung lastschriftlauf ez">
+      <header className="verwaltung-kopf ez-kopf">
+        <div>
+          <p className="brotkrumen"><a href="/admin/finanzen">Finanzen</a> / <a href="/admin/finanzen?abschnitt=einzuege">Einzüge</a></p>
+          <h1 className="pagetitle">Einzug am {tagLang(lauf.collection_date)}</h1>
+          <p className="unterzeile lauf-arten">
+            {lauf.title} · Lastschriften für {artenText.length > 1 ? `${artenText.slice(0, -1).join(", ")} und ${artenText.at(-1)}` : artenText[0] ?? "alles Offene"}
+            {" "}<span className={`statusmarke ${stand.ton}`}>{stand.label}</span>
+          </p>
         </div>
-        <p className="unterzeile lauf-arten">
-          <ArtMarken arten={lauf.kinds ?? jeArt.map((a) => a.kind)} />{" "}
-          <span className="tnum">
-            {lauf.item_count} {lauf.item_count === 1 ? "Mitglied" : "Mitglieder"} ·{" "}
-            {formatCents(lauf.total_cents)} · Abbuchung am <b>{isoDateLabel(lauf.collection_date)}</b>
-          </span>
-        </p>
+        <div className="knopfreihe">
+          {lauf.storage_path && (
+            <a className="knopf leise" href={`/admin/finanzen/einzuege/${lauf.id}/datei`}>Bankdatei herunterladen</a>
+          )}
+          {posten.length > 0 && (
+            <button type="button" className="knopf leise" onClick={csv}>
+              <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><path d="M12 4v11M7 10l5 5 5-5M5 20h14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>
+              Liste als CSV
+            </button>
+          )}
+        </div>
       </header>
+
+      <ol className="ez-stufen" aria-label="Stand">
+        {["Prüfen", "Bei der Bank", "Erledigt"].map((s, i) => (
+          <li key={s} aria-current={stufe === i + 1 ? "step" : undefined} className={stufe > i + 1 ? "fertig" : undefined}>
+            <span>{stufe > i + 1 ? "✓" : i + 1}</span> {s}
+          </li>
+        ))}
+      </ol>
 
       {meldung && (
         <div className={`hinweis ${meldung.ok ? "erfolg" : "fehler"}`} role="status">
@@ -133,24 +186,148 @@ export function LastschriftLauf({
         </div>
       )}
 
-      {stand.naechster && (
-        <section className="naechster-schritt" aria-labelledby="h-naechster">
-          <svg className="linien" viewBox="0 0 350 196" preserveAspectRatio="xMaxYMin slice" aria-hidden="true">
-            <path d="M170 196 L225 0 M350 55 L225 196 M200 95 H350 M218 36 H350" />
-          </svg>
-          <div className="kicker" id="h-naechster">Nächster Schritt</div>
-          <b className="titel">{stand.naechster.titel}</b>
-          <p>{stand.naechster.text}</p>
-          <div className="knopfreihe">
+      <div className="ez-raster">
+        <div className="ez-links">
+          <section className="ez-karte" aria-label="Summe">
+            <p className="ez-kicker">Am {tagLang(lauf.collection_date)} ziehen wir ein</p>
+            <p className="ez-summe tnum">{formatCents(lauf.total_cents)}</p>
+            <p className="ez-unter">
+              von {posten.length} {posten.length === 1 ? "Mitglied" : "Mitgliedern"}, in {lastschriften}{" "}
+              {lastschriften === 1 ? "Lastschrift" : "Lastschriften"}
+            </p>
+            <ul className="ez-arten" aria-label="Je Art">
+              {sortChargeKinds(jeArt.map((a) => a.kind)).map((k) => {
+                const a = jeArt.find((x) => x.kind === k)!;
+                return (
+                  <li key={k}>
+                    <span className={`ez-symbol ${ART_TON[k] ?? "grau"}`} aria-hidden="true">{ART_ZEICHEN[k] ?? "€"}</span>
+                    <span className="ez-art"><b>{CHARGE_KIND_LABEL[k as keyof typeof CHARGE_KIND_LABEL] ?? k}</b><small>{lauf.title}</small></span>
+                    <span className="ez-anzahl tnum">{a.positionen} ×</span>
+                    <b className="ez-betrag tnum">{formatCents(a.summe_cents)}</b>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+
+          {nichtDabei && nichtDabei.length > 0 && (
+            <section className="ez-karte" aria-labelledby="h-nicht-dabei">
+              <h2 id="h-nicht-dabei">Nicht dabei</h2>
+              <ul className="ez-nicht">
+                {nichtDabei.map((n) => (
+                  <li key={n.text}>
+                    <a href={n.href}>
+                      <span className={`ez-zahl ${n.ton}`}>{n.anzahl}</span>
+                      <span>{n.text}</span>
+                      <b className="tnum">{formatCents(n.summe_cents)}</b>
+                      <span aria-hidden="true" className="pfeil">›</span>
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+
+          <section className="ez-karte je-zahler" aria-labelledby="h-zahler">
+            <Gruppenkopf
+              titel="Je Mitglied"
+              id="h-zahler"
+              neben={`${posten.length} · ${formatCents(lauf.total_cents)}`}
+            />
+            <p className="unterzeile">
+              Eine Lastschrift je Mitglied, jedes mit eigenem Mandat.
+              {offen ? " Bis zur Bankdatei lässt sich ein Mitglied noch herausnehmen." : ""}
+            </p>
+            {posten.length === 0 ? (
+              <p className="leer-klein">In diesem Einzug steht keine Lastschrift.</p>
+            ) : (
+              <ul className="liste-gruppe" aria-label="Je Mitglied">
+                {zeige.map((p) => {
+                  // Rückläufer erst nach dem Einreichen: vorher ist noch nichts
+                  // unterwegs, das zurückkommen könnte. Auch nach dem Abschluss
+                  // noch - eine Bank meldet manches erst spät (U9).
+                  const kannZurueck =
+                    p.result !== "returned" && (lauf.status === "submitted" || lauf.status === "completed");
+                  const klickbar = (offen || kannZurueck) && !laeuft;
+                  return (
+                    <li key={p.end_to_end_id}>
+                      <Listenzeile
+                        titel={p.payer_name}
+                        kontext={
+                          <>
+                            <ArtMarken arten={p.kinds} />{" "}
+                            {p.positionen > 1 ? `${p.positionen} Posten · ` : ""}Mandat {p.mandate_reference}
+                            <br />
+                            <span className="kennung">{p.end_to_end_id}</span>
+                          </>
+                        }
+                        neben={
+                          <span className="neben">
+                            <span className="betrag tnum">{formatCents(p.amount_cents)}</span>
+                            {p.result === "returned" ? (
+                              <span className="statusmarke rot" title={p.return_reason ?? undefined}>zurückgebucht</span>
+                            ) : (
+                              <span className="statusmarke gruen">{p.result === "settled" ? "eingezogen" : "Lastschrift"}</span>
+                            )}
+                          </span>
+                        }
+                        label={
+                          offen
+                            ? `${p.payer_name}: aus dem Einzug nehmen`
+                            : kannZurueck ? `${p.payer_name}: Rücklastschrift erfassen` : undefined
+                        }
+                        onClick={klickbar ? () => { setGewaehlt(p.end_to_end_id); setGrund(""); } : undefined}
+                      />
+                    </li>
+                  );
+                })}
+                {posten.length > zeige.length && (
+                  <li>
+                    <Listenzeile
+                      titel={`Alle ${posten.length} zeigen`}
+                      hinweis={`${posten.length - zeige.length} weitere`}
+                      onClick={() => setAlle(true)}
+                    />
+                  </li>
+                )}
+              </ul>
+            )}
+          </section>
+        </div>
+
+        <aside className="ez-karte ez-bereit" aria-labelledby="h-naechster">
+          <h2 id="h-naechster">{stand.naechster ? (offen && lauf.item_count > 0 ? "Alles bereit" : stand.naechster.titel) : "Abgeschlossen"}</h2>
+          <p className="ez-text">
+            {stand.naechster
+              ? offen && lauf.item_count > 0 ? "Prüfe die Summe links. Wenn sie stimmt, erstelle die Bankdatei." : stand.naechster.text
+              : "Die Bankdatei bleibt als Beleg am Einzug."}
+          </p>
+          <ul className="ez-pruefung">
+            {angekuendigtAm && (
+              <li className="ok"><b>Angekündigt am {tagLang(angekuendigtAm)}</b><small>{fristTage} Tage vorher, wie vorgeschrieben</small></li>
+            )}
+            <li className="ok"><b>Alle {posten.length} Mandate gültig</b><small>Jede Lastschrift hat ihr eigenes Mandat</small></li>
+            {fruehestens && (
+              <li className={heute >= fruehestens ? "ok" : "warte"}>
+                <b>Einzug frühestens am {isoDateLabel(fruehestens)}</b>
+                <small>Abbuchung am {isoDateLabel(lauf.collection_date)}</small>
+              </li>
+            )}
+            <li className={lauf.status === "completed" ? "ok" : "warte"}>
+              <b>Rückläufer möglich bis {isoDateLabel(stand.ruecklaeuferBis)}</b>
+              <small>Danach lässt sich der Einzug abschließen</small>
+            </li>
+          </ul>
+          <div className="ez-knoepfe">
             {offen && lauf.item_count > 0 && frage !== "datei" && (
-              <button type="button" className="knopf haupt" disabled={laeuft} onClick={() => setFrage("datei")}>
+              <button type="button" className="knopf haupt breit" disabled={laeuft} onClick={() => setFrage("datei")}>
                 Bankdatei erzeugen
               </button>
             )}
             {offen && lauf.item_count === 0 && (
               <button
                 type="button"
-                className="knopf auf-blau"
+                className="knopf leise breit"
                 disabled={laeuft}
                 onClick={() =>
                   starte(async () => {
@@ -164,27 +341,20 @@ export function LastschriftLauf({
               </button>
             )}
             {lauf.status === "generated" && frage !== "eingereicht" && (
-              <button type="button" className="knopf haupt" disabled={laeuft} onClick={() => setFrage("eingereicht")}>
+              <button type="button" className="knopf haupt breit" disabled={laeuft} onClick={() => setFrage("eingereicht")}>
                 Im Onlinebanking eingereicht
               </button>
             )}
             {lauf.status === "submitted" && (
-              // Erst abschließen, wenn nichts mehr zurückkommt; wer zu früh
-              // abhakt, hält Geld für da, das noch unterwegs ist. Der Server
-              // prüft dieselbe Frist.
+              // Erst abschließen, wenn nichts mehr zurückkommt; der Server prüft dieselbe Frist.
               <button
                 type="button"
-                className={`knopf ${nachFrist ? "haupt" : "auf-blau"}`}
+                className={`knopf breit ${nachFrist ? "haupt" : "leise"}`}
                 disabled={laeuft || !nachFrist}
                 onClick={() => starte(async () => melde(await laufAbschliessen(lauf.id)))}
               >
                 {nachFrist ? "Einzug abschließen" : `Abschließen ab ${isoDateLabel(stand.abschliessbarAb)}`}
               </button>
-            )}
-            {lauf.storage_path && (
-              <a className="knopf auf-blau" href={`/admin/finanzen/einzuege/${lauf.id}/datei`}>
-                Bankdatei herunterladen
-              </a>
             )}
           </div>
           {frage && (
@@ -206,113 +376,10 @@ export function LastschriftLauf({
               </span>
             </Rueckfrage>
           )}
-        </section>
-      )}
-      {!stand.naechster && lauf.storage_path && (
-        <p className="mit">
-          Abgeschlossen. Die Bankdatei bleibt als Beleg am Einzug:{" "}
-          <a href={`/admin/finanzen/einzuege/${lauf.id}/datei`}>herunterladen</a>.
-        </p>
-      )}
-
-      <section className="karte gross" aria-labelledby="h-stand">
-        <h2 className="dpl" id="h-stand">Stand</h2>
-        <Geldweg schritte={stand.schritte} />
-        <dl className="einzug-termine">
-          {angekuendigtAm && (
-            <>
-              <div><dt>Informiert</dt><dd className="tnum">{isoDateLabel(angekuendigtAm)}</dd></div>
-              <div><dt>Frühestens abbuchbar</dt><dd className="tnum">{isoDateLabel(isoPlusTage(angekuendigtAm, fristTage))}</dd></div>
-            </>
+          {offen && (
+            <p className="ez-fuss">Wer nicht mitgezogen werden soll, nimmst du unten bei „Je Mitglied“ heraus, bevor du die Datei erstellst.</p>
           )}
-          <div><dt>Abbuchung</dt><dd className="tnum">{isoDateLabel(lauf.collection_date)}</dd></div>
-          <div><dt>Rückläufer möglich bis</dt><dd className="tnum">{isoDateLabel(stand.ruecklaeuferBis)}</dd></div>
-        </dl>
-      </section>
-
-      <div className="verwaltung-raster">
-        <section className="je-zahler" aria-labelledby="h-zahler">
-          <Gruppenkopf
-            titel="Je Mitglied"
-            id="h-zahler"
-            neben={`${posten.length} · ${formatCents(lauf.total_cents)}`}
-          />
-          <p className="unterzeile">
-            Eine Lastschrift je Mitglied, jedes mit eigenem Mandat.
-            {offen ? " Bis zur Bankdatei lässt sich ein Mitglied noch herausnehmen." : ""}
-          </p>
-
-          {posten.length === 0 ? (
-            <p className="leer-klein">In diesem Einzug steht keine Lastschrift.</p>
-          ) : (
-            <ul className="liste-gruppe" aria-label="Je Mitglied">
-              {zeige.map((p) => {
-                // Rückläufer erst nach dem Einreichen: vorher ist noch nichts
-                // unterwegs, das zurückkommen könnte. Auch nach dem Abschluss
-                // noch - eine Bank meldet manches erst spät (U9).
-                const kannZurueck =
-                  p.result !== "returned" && (lauf.status === "submitted" || lauf.status === "completed");
-                const klickbar = (offen || kannZurueck) && !laeuft;
-                return (
-                  <li key={p.end_to_end_id}>
-                    <Listenzeile
-                      titel={p.payer_name}
-                      kontext={
-                        <>
-                          <ArtMarken arten={p.kinds} />{" "}
-                          {p.positionen > 1 ? `${p.positionen} Posten · ` : ""}Mandat {p.mandate_reference}
-                          <br />
-                          <span className="kennung">{p.end_to_end_id}</span>
-                        </>
-                      }
-                      neben={
-                        <span className="neben">
-                          <span className="betrag tnum">{formatCents(p.amount_cents)}</span>
-                          {p.result === "returned" ? (
-                            <span className="statusmarke rot" title={p.return_reason ?? undefined}>zurückgebucht</span>
-                          ) : (
-                            <span className="statusmarke gruen">{p.result === "settled" ? "eingezogen" : "Lastschrift"}</span>
-                          )}
-                        </span>
-                      }
-                      label={
-                        offen
-                          ? `${p.payer_name}: aus dem Einzug nehmen`
-                          : kannZurueck ? `${p.payer_name}: Rücklastschrift erfassen` : undefined
-                      }
-                      onClick={klickbar ? () => { setGewaehlt(p.end_to_end_id); setGrund(""); } : undefined}
-                    />
-                  </li>
-                );
-              })}
-              {posten.length > zeige.length && (
-                <li>
-                  <Listenzeile
-                    titel={`Alle ${posten.length} zeigen`}
-                    hinweis={`${posten.length - zeige.length} weitere`}
-                    onClick={() => setAlle(true)}
-                  />
-                </li>
-              )}
-            </ul>
-          )}
-        </section>
-
-        <dl className="karte gross zusammenfassung">
-          <div><dt>Mitglieder</dt><dd className="dpl tnum">{posten.length}</dd></div>
-          <div><dt>Summe</dt><dd className="dpl tnum">{formatCents(lauf.total_cents)}</dd></div>
-          <div><dt>Abbuchung</dt><dd className="dpl tnum">{isoDateLabel(lauf.collection_date)}</dd></div>
-          {/* Aufschlüsselung: was davon Beitrag, was Getränke, was Arbeitsdienst ist */}
-          {sortChargeKinds(jeArt.map((a) => a.kind)).map((k) => {
-            const a = jeArt.find((x) => x.kind === k)!;
-            return (
-              <div key={k}>
-                <dt>{CHARGE_KIND_LABEL[k]}</dt>
-                <dd className="dpl tnum">{formatCents(a.summe_cents)}</dd>
-              </div>
-            );
-          })}
-        </dl>
+        </aside>
       </div>
 
       {auswahl && offen && (
