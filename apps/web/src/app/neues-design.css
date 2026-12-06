@@ -2337,3 +2337,49 @@ dialog.fenster.blatt-neu .serien-daten, .serien-daten { margin: 0 0 12px; displa
   .abr-rechts .forderung .was-zeile small { margin: 0 !important; }
 }
 .abr-rechts .forderung .was-zeile > small { display: inline !important; }
+
+/* --- Getränke (Board Verein Getränke) ---------------------------------------- */
+@media (max-width: 1023px) { .nur-rechner { display: none !important; } }
+@media (min-width: 1024px) {
+  .nur-telefon { display: none !important; }
+  .verein.neu .getraenke-monat > .gruppen-abschnitt { display: none; }
+  .monat-karte { display: flex; flex-direction: column; gap: 8px; padding: 22px 24px; border-radius: 24px; background: var(--blue); color: #fff; }
+  .monat-karte .kicker { font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; opacity: .85; }
+  .monat-karte .zeile { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+  .monat-karte .zeile b { font-family: var(--font-display); font-size: 18px; }
+  .monat-karte .summe { font-family: var(--font-display); font-size: 36px; font-weight: 700; }
+  .monat-karte small { font-size: 14px; opacity: .9; }
+  .verein.neu .getraenke-spalten .korb-karte { grid-column: 2; grid-row: 2; }
+  .verein.neu .getraenke-spalten #zuletzt { grid-row: 3; }
+  .korb-karte { padding: 20px; border: 1px solid var(--line); border-radius: 24px; background: var(--surf); }
+  .korb-kopf { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 10px; }
+  .korb-kopf h2 { margin: 0; font-family: var(--font-display); font-size: 18px; font-weight: 700; color: var(--ink); }
+  .korb-kopf span { font-size: 13px; color: var(--ink-2); }
+  .korb-karte ul { list-style: none; margin: 0 0 14px; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+  .korb-karte li { display: flex; justify-content: space-between; font-size: 15px; color: var(--ink); }
+  .korb-karte li > span b { font-weight: 700; }
+  .korb-leer { margin: 0 0 14px; font-size: 14px; color: var(--ink-2); }
+  .korb-karte .knopf.breit { width: 100%; height: 50px; border-radius: 999px; justify-content: center; }
+  .karte-kopfzeile { display: flex; justify-content: space-between; align-items: baseline; }
+  .karte-kopfzeile > span { font-size: 13px; color: var(--ink-2); }
+  .verein.neu .getraenke-liste .gruppen-zeile { gap: 14px; }
+  .artikel-symbol { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--surf-2); color: var(--blue); flex: none; }
+  .artikel-symbol svg { width: 20px; height: 20px; }
+  .artikel-symbol svg path { stroke-width: 1.8; }
+  .verein.neu .getraenke-liste .gruppen-zeile.gewaehlt .artikel-symbol { background: var(--surf); }
+  .verein.neu .getraenke-liste .gruppen-zeile .titel { font-weight: 700; }
+  .verein.neu .getraenke-liste .stepper { display: inline-flex !important; align-items: center; gap: 4px; height: 40px; padding: 0 6px; border: 1px solid var(--line-2); border-radius: 999px; background: var(--surf); }
+  .verein.neu .getraenke-liste .gewaehlt .stepper { border-color: var(--blue); }
+  .verein.neu .getraenke-liste .stepper :is(button, .weniger-leer) { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%; background: none !important; color: var(--blue); box-shadow: none; }
+  .verein.neu .getraenke-liste .stepper :is(button, .weniger-leer) svg { width: 14px; height: 14px; }
+  .verein.neu .getraenke-liste .stepper .weniger-leer { color: var(--blue); }
+  .verein.neu .getraenke-liste .stepper output, .verein.neu .getraenke-liste .stepper .null-anzeige > span:last-child { min-width: 18px; text-align: center; font-weight: 700; font-family: var(--font-display); color: var(--ink); }
+  .verein.neu .getraenke-liste .stepper .null-anzeige { display: inline-flex; align-items: center; gap: 4px; }
+  #zuletzt .gruppe.zuletzt { border-radius: 24px; }
+}
+@media (max-width: 1023px) { .artikel-symbol, .null-anzeige { display: none !important; } }
+@media (min-width: 1024px) {
+  .verein.neu .getraenke-liste .stepper button.mehr { background: none !important; color: var(--blue) !important; width: 28px !important; height: 28px !important; box-shadow: none !important; }
+  .verein.neu .getraenke-liste .stepper button.mehr svg { color: var(--blue) !important; stroke: currentColor; }
+  .monat-karte .kicker { color: #fff !important; opacity: .8; }
+}
