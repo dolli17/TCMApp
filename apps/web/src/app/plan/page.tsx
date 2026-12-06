@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { TagImBlick } from "@/components/TagImBlick";
 import { berlinDay, translateDbError } from "@tcm/core";
 import { createServerSupabase, darfPlaetze, getCurrentMember } from "@/lib/supabase/server";
 import { Belegungsplan, Legende } from "@/components/Belegungsplan";
@@ -158,6 +159,7 @@ export default async function PlanSeite({
           );
         })}
       </nav>
+      <TagImBlick datum={datum} />
         {datum < verschiebe(heute, einstellungen.lead_days) ? (
           <Link className="tag-pfeil" href={`/plan?tag=${verschiebe(datum, 1)}`} aria-label="Nächster Tag">
             <Pfeil />

@@ -378,13 +378,16 @@ export function Belegungsplan(props: Props) {
    * Wer darf eine bestehende Buchung anfassen?
    *
    * Neben Bucher und Platzrechten auch jeder, dem sie offensteht: eine
-   * ausgeschriebene Buchung ist eine Einladung, und die muss anklickbar sein.
-   * Fremde Buchungen bleiben fuer Mitglieder reine Anzeige.
+   * ausgeschriebene Buchung ist eine Einladung, und die muss anklickbar sein,
+   * ebenso ein Spiel, in dem man eingetragen ist. Andere fremde Buchungen
+   * bleiben fuer Mitglieder reine Anzeige.
    */
   function verwaltbar(b: Belegung): boolean {
     if (props.darfPlaetze) return true;
     if (vergangen(lokaleMinuten(b.starts_at)) || b.kind !== "booking") return false;
-    return b.is_own || (b.partner_wanted && b.frei > 0 && !b.bin_dabei);
+    // Wer eingetragen ist, öffnet sein Spiel wie der Bucher: Blatt „Du bist dabei“
+    // mit „Mich austragen“ (Board Buchungsblätter, 5).
+    return b.is_own || b.bin_dabei || (b.partner_wanted && b.frei > 0);
   }
 
   /** Wer oder was steht im Block. */
@@ -402,7 +405,8 @@ export function Belegungsplan(props: Props) {
   function kurz(b: Belegung): string {
     if (b.series_id) return b.title ?? b.type_name;
     if (b.kind === "blocking") return "";
-    const name = b.is_own ? "Du" : (b.owner_name?.trim().split(/\s+/).at(-1) ?? "belegt");
+    // Wie occupancyKind (#203): wer eingetragen ist, sieht sein Spiel als „Du“.
+    const name = b.is_own || b.bin_dabei ? "Du" : (b.owner_name?.trim().split(/\s+/).at(-1) ?? "belegt");
     return b.partner_wanted && b.frei > 0 ? `${name} · ${b.frei} gesucht` : name;
   }
 

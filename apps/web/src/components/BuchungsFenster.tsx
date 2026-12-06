@@ -931,7 +931,7 @@ function VerwaltenInhalt(props: Props & { fenster: Extract<Fenster, { modus: "ve
               ))}
               {Array.from({ length: b.frei }, (_, i) => (
                 <li key={`f${i}`} className="kreis frei">
-                  <span className="avatar leer" aria-hidden="true"><PersonPlus /></span>
+                  <span className="avatar leer" aria-hidden="true">+</span>
                   <small>frei</small>
                 </li>
               ))}
@@ -1076,15 +1076,6 @@ function BallSymbol() {
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" focusable="false">
       <circle cx="12" cy="12" r="8.5" />
       <path d="M5.2 6.8c2.6 2.9 2.6 7.5 0 10.4M18.8 6.8c-2.6 2.9-2.6 7.5 0 10.4" />
-    </svg>
-  );
-}
-
-function PersonPlus() {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" focusable="false">
-      <circle cx="10" cy="8.5" r="3.2" />
-      <path d="M4 19c.6-3.2 3-5 6-5s5.4 1.8 6 5M18.5 6.5v5M16 9h5" />
     </svg>
   );
 }

@@ -2480,3 +2480,18 @@ dialog.fenster.blatt-neu .serien-daten, .serien-daten { margin: 0 0 12px; displa
   .verein-arbeitsdienst .ad-oben { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; align-items: stretch; }
   .ad-einsaetze { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* --- Buchungsblätter, Feinschliff nach dem Board (9 Umsetzen, 10/11 Sperren) -- */
+dialog.fenster.blatt-neu .fenster-kopf.blatt-kopf h2.blatt-zeit.satz { font-size: 30px; line-height: 1.15; max-width: 300px; }
+/* Tage: nur die Kachel 44×50 zählt, die äußere Kapsel aus globals.css fällt weg */
+dialog.fenster.blatt-neu .tage-leiste .segment.tag,
+body dialog.fenster.blatt-neu .tage-leiste .segment.tag:has(input:checked) {
+  width: auto; height: auto; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none;
+}
+dialog.fenster.blatt-neu .tage-leiste .segment.tag > span { gap: 2px; }
+/* Plätze 44 px wie im Board, die gewählte Zahl weiß */
+dialog.fenster.blatt-neu .platz-kreis { width: 44px; height: 44px; }
+dialog.fenster.blatt-neu label.platz-kreis:has(input:checked) > span { color: #fff; }
+dialog.fenster.blatt-neu .platz-kreis > span { line-height: 1; }
+dialog.fenster.blatt-neu .knopf-paar .knopf:not(.rand) { white-space: nowrap; padding-inline: 12px; }
+dialog.fenster.blatt-neu .kreis.frei .avatar.leer { font-size: 20px; font-weight: 500; color: #1466A8; line-height: 1; }
