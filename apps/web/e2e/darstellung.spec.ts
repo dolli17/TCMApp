@@ -287,7 +287,7 @@ test.describe("Layout", () => {
       await page.goto("/");
 
       // Am späten Abend ist heute nichts mehr frei - dann gibt es keine Karte.
-      // Ab 768 px stehen nur die ersten vier Karten da.
+      // Am Telefon liegen die Kapseln in einer Reihe zum Wischen.
       const karten = page.locator(".frei-reihe a:visible");
       test.skip((await karten.count()) === 0, "heute ist kein Platz mehr frei");
       const karte = karten.last();
@@ -347,7 +347,8 @@ test.describe("Grundgerüst im iOS-Stil (TCM-35)", () => {
 
     test("grauer Grund, Systemschrift und kein Kicker über dem Titel", async ({ page }) => {
       await anmelden(page);
-      for (const pfad of ["/", "/plan", "/verein/getraenke", "/konto"]) {
+      // Start ist schon im neuen Design (eigener Test unten); die übrigen folgen.
+      for (const pfad of ["/plan", "/verein/getraenke", "/konto"]) {
         await page.goto(pfad);
         await hell(page);
         const stil = await page.evaluate(() => {
@@ -400,7 +401,7 @@ test.describe("Grundgerüst im iOS-Stil (TCM-35)", () => {
       expect(stil.wahl).toBe("rgb(255, 255, 255)");
     });
 
-    test("im Kopf steht nur die Glocke, ohne Kreis", async ({ page }) => {
+    test("im Kopf steht nur die Glocke, als grauer Kreis", async ({ page }) => {
       await anmelden(page);
       await page.goto("/");
       await hell(page);
@@ -410,10 +411,13 @@ test.describe("Grundgerüst im iOS-Stil (TCM-35)", () => {
       await expect(glocke).toBeVisible();
       const stil = await glocke.evaluate((el) => {
         const s = getComputedStyle(el);
-        return { flaeche: s.backgroundColor, rand: s.borderTopWidth };
+        return { flaeche: s.backgroundColor, rand: s.borderTopWidth, breite: s.width, radius: s.borderTopLeftRadius };
       });
-      expect(stil.flaeche).toBe("rgba(0, 0, 0, 0)");
+      // chip hell: #F1F5F9 (neues Design)
+      expect(stil.flaeche).toBe("rgb(241, 245, 249)");
       expect(stil.rand).toBe("0px");
+      expect(stil.breite).toBe("48px");
+      expect(stil.radius).toBe("50%");
     });
   });
 
@@ -443,14 +447,16 @@ test.describe("Grundgerüst im iOS-Stil (TCM-35)", () => {
       await expect(blatt).toHaveCount(0);
     });
 
-    test("die Seitenleiste markiert den Eintrag blau", async ({ page }) => {
+    test("die Seitenleiste markiert den Eintrag hellblau", async ({ page }) => {
       await anmelden(page);
       await page.goto("/konto");
       await hell(page);
       const aktiv = page.locator('.seitenleiste .menue a[aria-current="page"]');
       await expect(aktiv).toHaveCount(1);
-      // blue hell: #1466A8
-      expect(await aktiv.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe("rgb(20, 102, 168)");
+      // nav-aktiv hell: #E8F1F8, Schrift nav-aktiv-ink #1466A8 (neues Design)
+      const stil = await aktiv.evaluate((el) => ({ flaeche: getComputedStyle(el).backgroundColor, farbe: getComputedStyle(el).color }));
+      expect(stil.flaeche).toBe("rgb(232, 241, 248)");
+      expect(stil.farbe).toBe("rgb(20, 102, 168)");
     });
   });
 });
@@ -466,11 +472,12 @@ test.describe("Start und Plätze im iOS-Stil (TCM-40)", () => {
   test.describe("Telefon (390px)", () => {
     test.use({ viewport: { width: 390, height: 844 } });
 
-    test("Start: Titel mit Datum, zwei Knöpfe, höchstens drei freie Plätze", async ({ page }) => {
+    test("Start: Datum über dem Titel, zwei Kacheln, höchstens sechs freie Plätze", async ({ page }) => {
       await anmelden(page);
       await page.goto("/");
       await expect(page.getByRole("heading", { level: 1, name: /^Hallo, / })).toBeVisible();
-      await expect(page.locator(".home-kopf .unterzeile")).toHaveText(/^\S+, \d{1,2}\. \S+ · TC Muckensturm$/);
+      // Das Datum steht klein über dem Gruß; Großbuchstaben macht die CSS.
+      await expect(page.locator(".home-kopf .kicker-datum")).toHaveText(/^\S+, \d{1,2}\. \S+$/);
 
       // Reihenfolge der Abschnitte wie in iOS
       // textContent statt innerText: liest den Text unabhängig von CSS.
@@ -484,13 +491,13 @@ test.describe("Start und Plätze im iOS-Stil (TCM-40)", () => {
       await expect(aktionen.getByRole("link", { name: "Platz buchen" })).toBeVisible();
       await expect(aktionen.getByRole("link", { name: "Getränk eintragen" })).toBeVisible();
 
-      expect(await page.locator(".frei-reihe a").count()).toBeLessThanOrEqual(3);
-      // Sind mehr als drei frei, führt „Alle N anzeigen“ zur Belegung.
+      expect(await page.locator(".frei-reihe a").count()).toBeLessThanOrEqual(6);
+      // Sind mehr als sechs frei, führt „Alle N anzeigen“ zur Belegung.
       // allTextContents wartet nicht: am Abend ist nichts frei und der Zusatz fehlt.
       const zusatz = (await page.locator("#h-frei .kopf-zusatz").allTextContents()).join("");
       const anzahl = Number(/(\d+)/.exec(zusatz)?.[1] ?? 0);
       const alle = page.getByRole("link", { name: /^Alle \d+ anzeigen$/ });
-      if (anzahl > 3) await expect(alle).toHaveAttribute("href", "/plan");
+      if (anzahl > 6) await expect(alle).toHaveAttribute("href", "/plan");
       else await expect(alle).toHaveCount(0);
     });
 
@@ -588,6 +595,34 @@ test.describe("Start und Plätze im iOS-Stil (TCM-40)", () => {
 
   test.describe("Rechner (1440px)", () => {
     test.use({ viewport: { width: 1440, height: 900 } });
+
+    test("Start im neuen Design: weißer Grund, DM Sans, Titel in Space Grotesk, Glocke neben dem Gruß", async ({ page }) => {
+      await anmelden(page);
+      await page.goto("/");
+      await hell(page);
+      const stil = await page.evaluate(() => ({
+        grund: getComputedStyle(document.body).backgroundColor,
+        text: getComputedStyle(document.body).fontFamily,
+        titel: getComputedStyle(document.querySelector(".home h1")!).fontFamily,
+      }));
+      expect(stil.grund).toBe("rgb(255, 255, 255)");
+      expect(stil.text).toMatch(/^"?DM Sans/);
+      expect(stil.titel).toMatch(/^"?Space Grotesk/);
+
+      // Die Glocke steht rechts in der Höhe des Kopfs, nicht in einer Zeile darüber.
+      const [kopf, glocke] = await Promise.all([
+        page.locator(".home-kopf").boundingBox(),
+        page.locator(".seitenkopf .glocke").boundingBox(),
+      ]);
+      expect(glocke!.y).toBeGreaterThanOrEqual(kopf!.y - 1);
+      expect(glocke!.y).toBeLessThan(kopf!.y + kopf!.height);
+      expect(glocke!.x).toBeGreaterThan(kopf!.x + kopf!.width / 2);
+
+      // Die zwei Kacheln stehen nebeneinander.
+      const kacheln = page.locator(".home-aktionen a");
+      const [a, b] = await Promise.all([kacheln.nth(0).boundingBox(), kacheln.nth(1).boundingBox()]);
+      expect(Math.abs(a!.y - b!.y)).toBeLessThan(2);
+    });
 
     test("Start nutzt am Schreibtisch zwei Spalten", async ({ page }) => {
       await anmelden(page);

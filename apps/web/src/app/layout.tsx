@@ -13,6 +13,8 @@ import "./ios-stil-knoepfe.css";
 import "./ios-stil-reste.css";
 // Anmeldung, Passwort, Antrag und Onboarding im iOS-Stil, zuletzt, weil auf .auth begrenzt (TCM-56)
 import "./ios-stil-anmeldung.css";
+// Neues Webdesign: Rahmen für alle, Inhalt für Seiten mit der Klasse "neu"
+import "./neues-design.css";
 import type { Metadata, Viewport } from "next";
 import { headers } from "next/headers";
 import Image from "next/image";

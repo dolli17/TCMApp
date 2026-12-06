@@ -49,7 +49,7 @@ test.describe("Reste im iOS-Stil (TCM-57)", () => {
       await expect(page.locator(".seitenleiste .nutzerkarte .abmelden")).toHaveCSS("color", await token(page, "--red-ink"));
 
       await page.goto("/");
-      for (const k of await page.locator(".home .gruppen-kopf").all()) {
+      for (const k of await page.locator(".home h2").all()) {
         await expect(k).toHaveCSS("text-transform", "none");
       }
     });

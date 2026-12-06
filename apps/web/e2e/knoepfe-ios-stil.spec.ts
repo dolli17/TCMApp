@@ -89,7 +89,7 @@ test.describe("Knöpfe und Rückfragen im iOS-Stil (TCM-55)", () => {
       expect(s["knopf gefahr-leise"]!.farbe).toBe(await token(page, "--red-ink"));
     });
 
-    test("„Platz buchen“ in der Seitenleiste ist eine Kapsel in der Systemschrift", async ({ page }) => {
+    test("„Platz buchen“ in der Seitenleiste ist eine Kapsel in Space Grotesk", async ({ page }) => {
       await anmelden(page, NUTZER.mitglied);
       await page.goto("/konto");
       const buchen = page.locator(".seitenleiste .buchen-gross");
@@ -97,7 +97,8 @@ test.describe("Knöpfe und Rückfragen im iOS-Stil (TCM-55)", () => {
       await expect(buchen).toHaveCSS("border-top-left-radius", "999px");
       await expect(buchen).toHaveCSS("height", "50px");
       await expect(buchen).toHaveCSS("font-weight", "600");
-      expect(await buchen.evaluate((e) => getComputedStyle(e).fontFamily)).toMatch(/^system-ui/);
+      // Neues Design: Knöpfe und Titel in Space Grotesk
+      expect(await buchen.evaluate((e) => getComputedStyle(e).fontFamily)).toMatch(/^"?Space Grotesk/);
     });
 
     test("Abmelden fragt in einem kleinen Blatt in der Mitte", async ({ page }) => {

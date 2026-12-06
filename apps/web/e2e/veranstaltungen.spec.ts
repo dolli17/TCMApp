@@ -268,8 +268,9 @@ test.describe("Veranstaltungen für Mitglieder", () => {
       await expect(page).toHaveURL(/\/verein\/veranstaltungen$/);
       await expect(page.getByRole("link", { name: new RegExp(titel) })).toContainText("Angemeldet");
       await page.goto("/");
-      // Die Startseite zeigt die nächste Veranstaltung als Streifen.
-      await expect(page.locator(".event-streifen")).toBeVisible();
+      // Die Startseite zeigt die nächsten zwei Veranstaltungen als Kacheln.
+      // Welche, hängt von den übrigen Festen im Bestand ab.
+      await expect(page.locator(".event-kachel").first()).toBeVisible();
 
       // Abmelden vor dem Anmeldeschluss: kostenlos, die Forderung ist weg.
       await page.goto(`/verein/veranstaltungen/${id}`);

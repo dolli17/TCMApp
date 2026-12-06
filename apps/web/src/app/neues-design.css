@@ -1,0 +1,301 @@
+/* ===========================================================================
+   Neues Webdesign
+
+   Vorlage: Canvas „TCM Web – neues Design“, am Telefon die iOS-App nach #198.
+   Lädt nach allen ios-stil-Dateien.
+
+   Der Rahmen (Seitenleiste, Glocke) gilt für alle Seiten. Der Inhalt nur für
+   Seiten, deren äußeres Element die Klasse `neu` trägt: weißer Grund,
+   DM Sans für Text, Space Grotesk für Titel und Zahlen, Karten mit Rand
+   statt grauer Gruppen. Die übrigen Seiten ziehen PR für PR nach; danach
+   entfallen die alten Regeln in globals.css und ios-stil*.css.
+   =========================================================================== */
+
+/* --- Rahmen: Seitenleiste --------------------------------------------------- */
+@media (min-width: 768px) {
+  .seitenleiste {
+    width: 248px; flex: 0 0 248px;
+    background: var(--surf); border-right: 1px solid var(--line);
+  }
+  .seitenleiste .menue a {
+    height: 44px; padding: 0 12px; border-radius: 12px;
+    font-family: var(--font-text); font-size: 15px; font-weight: 500; color: var(--ink-2);
+  }
+  .seitenleiste .menue.klein a { height: 40px; font-size: 14.5px; }
+  .seitenleiste .menue svg { color: currentColor; }
+  .seitenleiste .menue a:hover { background: var(--surf-2); color: var(--ink); }
+  .seitenleiste .menue a[aria-current="page"] {
+    background: var(--nav-aktiv); color: var(--nav-aktiv-ink); font-weight: 600;
+  }
+  .seitenleiste .menue a[aria-current="page"] svg { color: var(--nav-aktiv-ink); }
+  .seitenleiste .menue-abschnitt {
+    font-family: var(--font-display); font-size: 13px; font-weight: 600; color: var(--muted);
+  }
+  .seitenleiste .buchen-gross { font-family: var(--font-display); }
+  .nutzerkarte { background: var(--surf-2); border-radius: 16px; }
+}
+
+/* --- Rahmen: Glocke als Kreis, Zahl in blau --------------------------------- */
+.glocke {
+  width: 48px; height: 48px; border-radius: 50%;
+  background: var(--chip); color: var(--ink);
+}
+.glocke:hover { background: var(--surf-3); }
+.glocke svg { width: 22px; height: 22px; }
+.glocke-zahl {
+  top: -2px; right: -2px; min-width: 20px; height: 20px; padding: 0 5px;
+  border: 2px solid var(--bg); border-radius: 99px;
+  background: var(--blue); color: var(--on-brand);
+  font-family: var(--font-display); font-size: 11px; font-weight: 700; line-height: 16px;
+}
+
+/* --- Seiten im neuen Design: Grund, Schrift, Kopf --------------------------- */
+body:has(.neu) { background: var(--bg); font-family: var(--font-text); }
+
+/* Die Glocke steht in der Zeile des Titels, nicht darüber. */
+.inhalt:has(.neu) { position: relative; max-width: none; }
+.inhalt:has(.neu) .seitenkopf {
+  position: absolute; top: 16px; right: var(--space-rand); margin: 0; z-index: 2;
+}
+@media (min-width: 768px) {
+  .inhalt:has(.neu) { padding: 40px clamp(20px, 4vw, 56px) 56px; }
+  .inhalt:has(.neu) .seitenkopf { top: 40px; right: clamp(20px, 4vw, 56px); }
+}
+
+/* .inhalt h1.pagetitle aus ios-stil.css ist spezifischer, daher hier ebenso */
+.neu .pagetitle,
+.inhalt .neu h1.pagetitle {
+  margin: 0; font-family: var(--font-display); font-size: 34px; font-weight: 700;
+  line-height: 1.05; letter-spacing: -.02em;
+}
+@media (min-width: 768px) { .neu .pagetitle, .inhalt .neu h1.pagetitle { font-size: 44px; } }
+
+.kicker-datum {
+  margin: 0 0 6px; font-family: var(--font-display); font-size: 13px; font-weight: 600;
+  letter-spacing: var(--tracking-kicker); text-transform: uppercase; color: var(--muted);
+}
+
+/* Abschnitt: fetter Titel links, blauer Verweis rechts */
+.neu .abschnitt-kopf {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
+}
+.neu .abschnitt-kopf h2 {
+  margin: 0; font-family: var(--font-display); font-size: 20px; font-weight: 700; color: var(--ink);
+}
+@media (min-width: 768px) { .neu .abschnitt-kopf h2 { font-size: 22px; } }
+.neu .abschnitt-kopf .kopf-zusatz { font-weight: 500; color: var(--muted); }
+.neu .kopf-verweis {
+  font-family: var(--font-text); font-size: 15px; font-weight: 500; color: var(--blue-ink);
+}
+
+.neu .leerzustand {
+  background: var(--surf-2); border-radius: var(--radius-karte); padding: 14px 20px;
+}
+.neu .leerzustand p { font-size: 15px; color: var(--ink-2); }
+.neu .leerzustand .knopf { font-family: var(--font-text); font-size: 15px; font-weight: 600; }
+
+.neu .fehler-zeile {
+  display: flex; align-items: center; gap: 10px; padding: 14px 20px;
+  border-radius: var(--radius-karte); background: var(--surf-2); color: var(--red-ink); font-size: 15px;
+}
+.neu .fehler-zeile svg { width: 20px; height: 20px; flex: 0 0 auto; }
+
+.neu .dein-marker {
+  min-height: 28px; padding: 0 12px; font-family: var(--font-display); font-size: 13px; font-weight: 600;
+}
+
+/* Datumskachel: Monat klein in blau, Tag groß */
+.datums-kachel {
+  width: 52px; height: 56px; flex: 0 0 auto; border-radius: 14px;
+  display: inline-flex; flex-direction: column; align-items: center; justify-content: center;
+  background: var(--blue-soft); font-family: var(--font-display);
+}
+.datums-kachel small { font-size: 11px; font-weight: 700; letter-spacing: .04em; color: var(--blue-ink); }
+.datums-kachel b { font-size: 22px; font-weight: 700; line-height: 1.05; color: var(--ink); }
+.datums-kachel.gross { width: 64px; height: 68px; border-radius: 18px; background: var(--surf); }
+.datums-kachel.gross small { font-size: 12px; }
+.datums-kachel.gross b { font-size: 28px; }
+@media (min-width: 768px) {
+  .datums-kachel.gross { width: 76px; height: 80px; }
+  .datums-kachel.gross small { font-size: 13px; }
+  .datums-kachel.gross b { font-size: 34px; }
+}
+
+/* --- Start ------------------------------------------------------------------- */
+.home.neu {
+  max-width: 1120px; margin: 0 auto;
+  display: flex; flex-direction: column; gap: 28px;
+}
+@media (min-width: 768px) { .home.neu { gap: 32px; } }
+/* Rechts steht die Glocke; der Gruß bricht vorher um. */
+.home.neu .home-kopf { margin: 0; padding-right: 60px; }
+
+.home.neu .home-spalten {
+  display: flex; flex-wrap: wrap; gap: 28px 40px; align-items: flex-start;
+}
+.home.neu .home-spalte { min-width: 0; display: flex; flex-direction: column; gap: 28px; }
+.home.neu .home-spalte:first-child { flex: 3 1 420px; }
+.home.neu .home-spalte:last-child { flex: 2 1 340px; }
+@media (min-width: 768px) { .home.neu .home-spalte { gap: 32px; } }
+.home.neu .home-abschnitt { display: flex; flex-direction: column; gap: 12px; margin: 0; }
+
+/* Der nächste Termin: hellblaue Karte */
+.termin-karte {
+  display: flex; flex-direction: column; gap: 16px; padding: 18px;
+  border-radius: var(--radius-karte); background: var(--blue-soft); color: var(--ink);
+  text-decoration: none;
+}
+.termin-karte:hover { text-decoration: none; background: color-mix(in srgb, var(--blue) 14%, var(--surf)); }
+.termin-karte:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+@media (min-width: 768px) { .termin-karte { padding: 24px; gap: 18px; } }
+.termin-oben { display: flex; align-items: center; gap: 16px; }
+@media (min-width: 768px) { .termin-oben { gap: 20px; } }
+.termin-karte .termin-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.termin-wann { font-size: 15px; font-weight: 600; color: var(--blue-ink); }
+.termin-wann.laeuft { color: var(--green-ink); display: inline-flex; align-items: center; gap: 6px; }
+.termin-wann.laeuft::before {
+  content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--green);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--green) 25%, transparent);
+}
+.termin-zeit {
+  font-family: var(--font-display); font-size: 26px; font-weight: 700; letter-spacing: -.01em;
+  line-height: 1.15; white-space: nowrap;
+}
+@media (min-width: 768px) { .termin-zeit { font-size: 32px; } }
+.termin-art { font-size: 15px; color: var(--ink-2); }
+@media (min-width: 768px) { .termin-art { font-size: 16px; } }
+.termin-karte .pfeil { color: var(--blue-ink); flex: 0 0 auto; }
+.termin-fortschritt {
+  display: block; height: 6px; border-radius: 99px; background: var(--surf); overflow: hidden;
+}
+.termin-fortschritt span { display: block; height: 100%; border-radius: 99px; background: var(--green); }
+.termin-unten { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.termin-mit { flex: 1 1 auto; min-width: 0; font-size: 15px; color: var(--ink-2); }
+@media (min-width: 768px) { .termin-mit { font-size: 16px; } }
+.avatare { display: inline-flex; }
+.avatar-klein {
+  width: 34px; height: 34px; border-radius: 50%; flex: 0 0 auto;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--surf); border: 2px solid var(--blue-soft); color: var(--blue-ink);
+  font-family: var(--font-display); font-size: 12px; font-weight: 700;
+}
+.avatar-klein + .avatar-klein { margin-left: -8px; }
+.avatar-klein.dein { background: var(--gold-soft); border-color: var(--gold); color: var(--gold-ink); }
+.weitere-termine { align-self: flex-start; font-size: 15px; color: var(--ink-2); text-decoration: none; }
+.weitere-termine:hover { color: var(--ink); }
+
+.termin-leer {
+  display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 32px 24px;
+  border-radius: var(--radius-karte); background: var(--surf-2); text-align: center;
+}
+.termin-leer p { margin: 0; font-size: 15px; color: var(--muted); }
+.termin-leer .titel { font-family: var(--font-display); font-size: 19px; font-weight: 700; color: var(--ink); }
+.termin-leer .knopf { margin-top: 8px; font-family: var(--font-display); }
+
+/* Die zwei Kacheln */
+.home.neu .home-aktionen {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 0;
+}
+@media (min-width: 768px) { .home.neu .home-aktionen { gap: 16px; } }
+@media (max-width: 319px) { .home.neu .home-aktionen { grid-template-columns: 1fr; } }
+.aktion-kachel {
+  display: flex; align-items: center; gap: 14px; min-height: 44px; padding: 16px;
+  border: 1px solid var(--line); border-radius: var(--radius-karte); background: var(--surf);
+  color: var(--ink); text-decoration: none;
+}
+@media (min-width: 768px) { .aktion-kachel { padding: 20px; gap: 16px; } }
+/* Am Telefon Symbol über dem Text, damit zwei nebeneinander passen (wie iOS) */
+@media (max-width: 767px) {
+  .aktion-kachel { flex-direction: column; align-items: flex-start; gap: 12px; }
+  .aktion-symbol { width: 44px; height: 44px; border-radius: 12px; }
+}
+.aktion-kachel:hover { text-decoration: none; border-color: var(--line-2); background: var(--surf-2); }
+.aktion-kachel:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.aktion-symbol {
+  width: 48px; height: 48px; border-radius: 14px; flex: 0 0 auto;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--blue-soft); color: var(--blue-ink);
+}
+.aktion-symbol svg { width: 22px; height: 22px; }
+.aktion-text { min-width: 0; display: flex; flex-direction: column; }
+.aktion-text b { font-family: var(--font-display); font-size: 17px; font-weight: 700; }
+@media (min-width: 768px) { .aktion-text b { font-size: 18px; } }
+.aktion-text small { font-size: 14px; color: var(--muted); }
+
+/* Jetzt frei: Kapseln mit grünem Punkt */
+.home.neu .frei-reihe { display: flex; flex-wrap: wrap; gap: 10px; padding: 0; background: none; }
+.frei-kapsel {
+  display: inline-flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 18px;
+  border: 1px solid var(--line); border-radius: 99px; background: var(--surf);
+  color: var(--ink); font-size: 15px; text-decoration: none;
+}
+.frei-kapsel:hover { text-decoration: none; border-color: var(--line-2); background: var(--surf-2); }
+.frei-kapsel:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+/* Am Telefon eine Reihe zum Wischen bis an den Rand, wie in iOS */
+@media (max-width: 767px) {
+  .home.neu .frei-reihe {
+    flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none;
+    margin: 0 calc(-1 * var(--space-rand)); padding: 0 var(--space-rand);
+  }
+  .home.neu .frei-reihe::-webkit-scrollbar { display: none; }
+  .frei-kapsel { flex: 0 0 auto; gap: 8px; padding: 0 16px; font-size: 14px; }
+}
+.frei-kapsel i { width: 8px; height: 8px; border-radius: 50%; background: var(--green); }
+.frei-kapsel b { font-family: var(--font-display); font-weight: 600; }
+.frei-kapsel span { color: var(--muted); }
+
+/* Offene Spiele: eine Karte mit Linien */
+.home.neu .offen-liste {
+  list-style: none; margin: 0; padding: 0 20px;
+  border: 1px solid var(--line); border-radius: var(--radius-karte); background: var(--surf);
+}
+.home.neu .offen-zeile {
+  display: flex; align-items: center; gap: 14px; padding: 16px 0; min-height: 44px;
+}
+.home.neu .offen-zeile + .offen-zeile { border-top: 1px solid var(--line); }
+.offen-zeit { width: 52px; flex: 0 0 auto; display: flex; flex-direction: column; font-family: var(--font-display); }
+.offen-zeit b { font-size: 18px; font-weight: 700; }
+.offen-zeit small { font-size: 12px; color: var(--muted); }
+.home.neu .offen-zeile .titel { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
+.home.neu .offen-zeile .titel b { font-family: var(--font-display); font-size: 16px; font-weight: 700; }
+.home.neu .offen-zeile .titel small { font-size: 14px; color: var(--muted); }
+.home.neu .offen-zeile .titel small.offen-filter { margin-top: 2px; font-size: 13px; font-weight: 600; color: var(--blue-ink); }
+.home.neu .offen-zeile .knopf {
+  flex: 0 0 auto; min-height: 44px; padding: 0 16px; border-radius: 99px;
+  font-family: var(--font-display); font-size: 14px; font-weight: 600;
+}
+
+/* Demnächst im Verein: Kacheln mit Datum */
+.event-liste { display: flex; flex-direction: column; gap: 10px; }
+/* Am Telefon steht die Marke unter dem Titel, am Rechner rechts davon. */
+.event-kachel {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas: "kachel titel pfeil" "kachel marke pfeil";
+  align-items: center; gap: 4px 14px; padding: 14px 16px;
+  border: 1px solid var(--line); border-radius: 20px; background: var(--surf);
+  color: var(--ink); text-decoration: none;
+}
+.event-kachel:hover { text-decoration: none; border-color: var(--line-2); background: var(--surf-2); }
+.event-kachel:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.event-kachel .datums-kachel { grid-area: kachel; }
+.event-kachel .titel { grid-area: titel; }
+.event-kachel .pfeil { grid-area: pfeil; }
+.event-kachel .dabei-marke { grid-area: marke; justify-self: start; }
+@media (min-width: 768px) {
+  .event-kachel {
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    grid-template-areas: "kachel titel marke pfeil"; gap: 16px;
+  }
+}
+.event-kachel .titel { min-width: 0; display: flex; flex-direction: column; }
+.event-kachel .titel b { font-family: var(--font-display); font-size: 16px; font-weight: 700; }
+.event-kachel .titel small { font-size: 14px; color: var(--muted); }
+.event-kachel .pfeil { color: var(--line-2); flex: 0 0 auto; }
+.dabei-marke {
+  flex: 0 0 auto; padding: 4px 12px; border-radius: 99px;
+  background: var(--gold-soft); border: 1px solid var(--gold-line); color: var(--gold-ink);
+  font-family: var(--font-display); font-size: 13px; font-weight: 600; white-space: nowrap;
+}
+
+/* Pfeil rechts in Karten und Kacheln */
+.neu svg.pfeil { width: 20px; height: 20px; flex: 0 0 auto; }
