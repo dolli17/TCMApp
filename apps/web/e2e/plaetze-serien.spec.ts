@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { anmelden, NUTZER, PASSWORT, tagIn, testName } from "./hilfen";
-import { blatt, zeileIn } from "./verwaltung-hilfen";
+import { blatt } from "./verwaltung-hilfen";
 
 /**
  * Plätze, Serien und Veranstaltungen: was bisher kein Test auslöste.
@@ -23,14 +23,9 @@ function erfolg(page: Page): Locator {
   return page.locator(".hinweis.erfolg");
 }
 
-/**
- * "2026-11-18" als "18.11.2026", wie die Serienliste das Enddatum zeigt
- * (SerienListe.tsx: Intl.DateTimeFormat("de-DE") ohne Optionen). Also ohne
- * führende Null: "2026-12-01" ist "1.12.2026". Mit "2-digit" scheiterte der
- * Test an jedem Tag, dessen übernächste Woche auf den 1. bis 9. fällt.
- */
+/** "2026-11-18" als "18.11.", wie die Serientabelle den Zeitraum zeigt. */
 function alsDatum(tag: string): string {
-  return new Intl.DateTimeFormat("de-DE", { timeZone: "UTC" }).format(new Date(`${tag}T12:00:00Z`));
+  return `${tag.slice(8, 10)}.${tag.slice(5, 7)}.`;
 }
 
 function wochentag(tag: string): string {
@@ -42,12 +37,17 @@ function block(page: Page, titel: string): Locator {
   return page.locator(`.plan-raster .spalte[aria-label="${SERIE.platz}"] .beleg`, { hasText: titel });
 }
 
-/** Die laufende Serie in der Liste öffnen und beenden. */
+/** Die Zeile einer Serie in der Tabelle (Board VwSerien). */
+function serienZeile(page: Page, titel: string | RegExp): Locator {
+  return page.getByRole("table", { name: "Serien" }).locator("tbody tr").filter({ hasText: titel });
+}
+
+/** Die laufende Serie in der Tabelle öffnen und beenden. */
 async function serieBeenden(page: Page, zeile: Locator) {
-  await zeile.locator("button.listenzeile").click();
+  await zeile.getByRole("button", { name: / bearbeiten$/ }).click();
   const fenster = page.getByRole("dialog", { name: "Serie bearbeiten" });
   await fenster.getByRole("button", { name: "Serie beenden" }).click();
-  await fenster.getByRole("button", { name: /^\d+ Termine absagen$/ }).click();
+  await page.getByRole("dialog", { name: "Serie beenden" }).getByRole("button", { name: /^\d+ Termine absagen$/ }).click();
 }
 
 test.describe("Serien", () => {
@@ -63,42 +63,37 @@ test.describe("Serien", () => {
     await page.goto("/admin/plaetze?ansicht=serien");
 
     // Was ein abgebrochener Lauf von heute liegen ließ, stünde im Weg: erst beenden.
-    const reste = zeileIn(page, "Serien", /^ZZTestSerie/).filter({ hasText: `bis ${alsDatum(zweiter)}` });
+    const reste = serienZeile(page, /ZZTestSerie/).filter({ hasText: `–${alsDatum(zweiter)}` });
     while ((await reste.count()) > 0) {
       await serieBeenden(page, reste.first());
       await expect(erfolg(page)).toContainText("Serie beendet", { timeout: 20_000 });
       await page.reload();
     }
 
-    // Formular: ohne Titel keine Vorschau, mit Titel nennt sie die Zahl der Termine.
-    await page.getByRole("button", { name: "Serie anlegen" }).click();
-    const formular = page.locator(".serienformular");
-    await expect(formular.getByRole("button", { name: "Vorschau" })).toBeDisabled();
+    // Formular im Seitenblatt: ohne Titel kein Anlegen; der Satz darunter
+    // rechnet beim Tippen mit und nennt die Zahl der Termine.
+    await page.getByRole("link", { name: "Neue Serie" }).click();
+    const formular = page.getByRole("complementary", { name: "Neue Serie" });
+    await expect(formular.getByRole("button", { name: "Serie anlegen" })).toBeDisabled();
     await formular.getByLabel("Titel").fill(titel);
+    await formular.getByRole("combobox", { name: "Platz", exact: true }).selectOption({ label: SERIE.platz });
     await formular.getByRole("button", { name: wochentag(erster), exact: true }).click();
     await formular.getByLabel("Von").fill(SERIE.von);
-    await formular.getByLabel("Bis").first().fill(SERIE.bis);
-    await formular.getByRole("button", { name: SERIE.platz, exact: true }).click();
+    await formular.getByLabel("Bis", { exact: true }).fill(SERIE.bis);
     await formular.getByLabel("Ab").fill(erster);
-    await formular.getByLabel("Bis").last().fill(zweiter);
+    await formular.getByLabel("Bis einschließlich").fill(zweiter);
+    await expect(formular.getByRole("status").first()).toContainText("Das sind 2 Termine.", { timeout: 20_000 });
 
-    await formular.getByRole("button", { name: "Vorschau" }).click();
-    await expect(formular.locator(".folgen")).toContainText("2 Termine, nichts im Weg.", { timeout: 20_000 });
-
-    // Wer nach der Vorschau etwas ändert, muss neu prüfen.
-    await formular.getByLabel("Titel").fill(`${titel} `);
-    await expect(formular.locator(".folgen")).toHaveCount(0);
-    await formular.getByLabel("Titel").fill(titel);
-    await formular.getByRole("button", { name: "Vorschau" }).click();
-
-    await formular.getByRole("button", { name: "Serie anlegen · 2 Termine" }).click();
+    await formular.getByRole("button", { name: "2 Termine anlegen" }).click();
     await expect(formular.locator(".hinweis.erfolg")).toBeVisible({ timeout: 20_000 });
 
-    // In der Liste steht sie mit Wochentag, Zeit, Platz und Enddatum.
+    // In der Tabelle steht sie mit Wochentag, Zeit, Platz und Zeitraum.
     await page.goto("/admin/plaetze?ansicht=serien");
-    const zeile = zeileIn(page, "Serien", titel);
-    await expect(zeile).toContainText(`${wochentag(erster)} · ${SERIE.von} – ${SERIE.bis}`);
-    await expect(zeile).toContainText(`${SERIE.platz} · bis ${alsDatum(zweiter)}`);
+    const zeile = serienZeile(page, titel);
+    await expect(zeile).toContainText(wochentag(erster));
+    await expect(zeile).toContainText(`${SERIE.von}–${SERIE.bis}`);
+    await expect(zeile).toContainText(SERIE.platz);
+    await expect(zeile).toContainText(`${alsDatum(erster)}–${alsDatum(zweiter)}`);
 
     // Im Plan liegt sie an beiden Tagen, und die Stunde ist nicht mehr buchbar.
     for (const tag of [erster, zweiter]) {
@@ -127,7 +122,7 @@ test.describe("Serien", () => {
     await expect(page.locator(".plan-raster")).toBeVisible();
     await expect(block(page, titel)).toHaveCount(0);
     await page.goto("/admin/plaetze?ansicht=serien");
-    await expect(zeile).not.toContainText(`bis ${alsDatum(zweiter)}`);
+    await expect(zeile).not.toContainText(`–${alsDatum(zweiter)}`);
   });
 
   test("ein normales Mitglied kann einen Serientermin nicht absagen", async ({ page }) => {
@@ -153,35 +148,34 @@ test.describe("Plätze und Buchungsarten", () => {
 
   test("die Reihenfolge der Plätze ändern", async ({ page }) => {
     await anmelden(page, NUTZER.admin);
-    await page.goto("/admin/plaetze");
+    // Plätze und Buchungsarten stehen in den Einstellungen (Board VwBuchen).
+    await page.goto("/admin/einstellungen/buchen");
+    const abschnitt = page.getByRole("region", { name: "Plätze", exact: true });
 
     // Ein eigener Platz, damit die Spalten der echten Plätze stehen bleiben.
     const name = `ZZPlatz${Date.now().toString().slice(-6)}`;
-    await page.getByRole("button", { name: "Neuen Platz anlegen" }).click();
-    await blatt(page).getByLabel("Name", { exact: true }).fill(name);
-    await blatt(page).getByLabel("Kurzname").fill("ZZ");
-    await blatt(page).getByRole("button", { name: "Platz anlegen" }).click();
+    await abschnitt.getByRole("button", { name: "Platz", exact: true }).click();
+    const anlegen = page.getByRole("dialog", { name: "Neuen Platz anlegen" });
+    await anlegen.getByLabel("Name", { exact: true }).fill(name);
+    await anlegen.getByLabel("Kurzname").fill("ZZ");
+    await anlegen.getByRole("button", { name: "Platz anlegen" }).click();
     await expect(erfolg(page)).toContainText("angelegt", { timeout: 15_000 });
-    // Die Liste kommt erst nach der Meldung neu vom Server.
-    await expect(zeileIn(page, "Plätze", name)).toHaveCount(1, { timeout: 15_000 });
 
-    // Die Zeilen der Plätze; die letzte Zeile der Liste ist „Neuen Platz anlegen“.
     const namen = async () =>
-      (await page.locator('.liste-gruppe[aria-label="Plätze"] > li .titel').allTextContents())
-        .map((t) => t.trim())
-        .filter((t) => t !== "Neuen Platz anlegen");
-    // Die Liste lädt nach der Meldung neu; erst lesen, wenn der Platz darin steht.
-    await expect
-      .poll(async () => (await namen()).includes(name), { timeout: 15_000 })
-      .toBe(true);
+      (await abschnitt.getByRole("list", { name: "Plätze" }).locator("> li .titel").allTextContents()).map((t) => t.trim());
+    // Die Liste kommt erst nach der Meldung neu vom Server.
+    await expect.poll(async () => (await namen()).includes(name), { timeout: 15_000 }).toBe(true);
     const vorher = await namen();
     const stelle = vorher.indexOf(name);
     expect(stelle).toBeGreaterThan(0);
 
+    const oeffnen = async () => {
+      await abschnitt.getByRole("button", { name: `${name} bearbeiten` }).click();
+      return page.getByRole("dialog", { name });
+    };
+
     // Eins nach vorne: der Platz tauscht mit seinem Nachbarn.
-    const zeile = zeileIn(page, "Plätze", name);
-    await zeile.locator("button.listenzeile").click();
-    await blatt(page).getByRole("button", { name: "Im Plan weiter nach vorne" }).click();
+    await (await oeffnen()).getByRole("button", { name: "Im Plan weiter nach vorne" }).click();
     await expect(erfolg(page)).toHaveText("Reihenfolge gespeichert.", { timeout: 15_000 });
     await page.reload();
     const getauscht = [...vorher];
@@ -189,29 +183,28 @@ test.describe("Plätze und Buchungsarten", () => {
     expect(await namen()).toEqual(getauscht);
 
     // Und zurück: der Plan steht wieder wie vorher.
-    await zeile.locator("button.listenzeile").click();
-    await blatt(page).getByRole("button", { name: "Im Plan weiter nach hinten" }).click();
+    await (await oeffnen()).getByRole("button", { name: "Im Plan weiter nach hinten" }).click();
     await expect(erfolg(page)).toHaveText("Reihenfolge gespeichert.", { timeout: 15_000 });
     await page.reload();
     expect(await namen()).toEqual(vorher);
 
     // Aufräumen: löschen lässt sich ein Platz nicht, also stilllegen.
-    await zeile.locator("button.listenzeile").click();
-    await blatt(page).getByRole("button", { name: "Stilllegen" }).click();
+    await (await oeffnen()).getByRole("button", { name: "Stilllegen" }).click();
     await expect(erfolg(page)).toContainText("stillgelegt", { timeout: 15_000 });
   });
 
   test("Buchungsart anlegen oder ändern, stilllegen", async ({ page }) => {
     await anmelden(page, NUTZER.admin);
-    await page.goto("/admin/plaetze");
-    const liste = page.locator('.liste-gruppe[aria-label="Buchungsarten"]');
-    const zeile = liste.locator("> li").filter({ hasText: BUCHUNGSART.name });
+    await page.goto("/admin/einstellungen/buchen");
+    const abschnitt = page.getByRole("region", { name: "Buchungsarten" });
+    const tabelle = abschnitt.getByRole("table", { name: "Buchungsarten" });
+    const zeile = tabelle.locator("tbody tr").filter({ hasText: BUCHUNGSART.name });
     const name = `${BUCHUNGSART.name} ${Date.now().toString().slice(-6)}`;
 
     // Erster Lauf: anlegen. Jeder weitere: dieselbe Art wieder öffnen.
     if ((await zeile.count()) === 0) {
-      await liste.getByRole("button", { name: "Neue Buchungsart" }).click();
-      const neu = blatt(page);
+      await abschnitt.getByRole("button", { name: "Buchungsart", exact: true }).click();
+      const neu = page.getByRole("dialog", { name: "Neue Buchungsart" });
       await expect(neu.getByRole("button", { name: "Speichern" })).toBeDisabled();
       await neu.getByLabel("Code").fill(BUCHUNGSART.code);
       await neu.getByLabel("Name").fill(BUCHUNGSART.name);
@@ -222,7 +215,7 @@ test.describe("Plätze und Buchungsarten", () => {
     await expect(zeile).toHaveCount(1);
 
     // Ändern: der Code steht fest; Name, Dauer und „aktiv“ lassen sich pflegen.
-    await zeile.locator("button.listenzeile").click();
+    await zeile.getByRole("button", { name: / bearbeiten$/ }).click();
     let fenster = blatt(page);
     await expect(fenster.getByLabel("Code")).toBeDisabled();
     await expect(fenster.getByLabel("Code")).toHaveValue(BUCHUNGSART.code);
@@ -231,21 +224,20 @@ test.describe("Plätze und Buchungsarten", () => {
     await fenster.getByLabel(/^Aktiv/).check();
     await fenster.getByRole("button", { name: "Speichern" }).click();
     await expect(erfolg(page)).toHaveText("Buchungsart gespeichert.", { timeout: 15_000 });
-    await expect(zeile.locator(".titel")).toHaveText(name);
-    await expect(zeile).toContainText("90");
-    await expect(zeile.locator(".hinweis-rechts", { hasText: "still" })).toHaveCount(0);
+    await expect(zeile.locator("th")).toHaveText(name);
+    await expect(zeile).toContainText("90 Min.");
+    await expect(zeile.getByRole("switch", { name: `${name} aktiv` })).toBeChecked();
 
     // Stilllegen: die Art bleibt für alte Buchungen stehen, wird aber nicht mehr angeboten.
-    await zeile.locator("button.listenzeile").click();
-    fenster = blatt(page);
-    await fenster.getByLabel(/^Aktiv/).uncheck();
-    await fenster.getByRole("button", { name: "Speichern" }).click();
+    await zeile.getByRole("switch", { name: `${name} aktiv` }).click();
     await expect(erfolg(page)).toHaveText("Buchungsart gespeichert.", { timeout: 15_000 });
-    await expect(zeile.locator(".hinweis-rechts")).toHaveText("still");
+    await expect(zeile.getByRole("switch", { name: `${name} aktiv` })).not.toBeChecked();
 
     await page.goto("/admin/plaetze?ansicht=serien");
-    await page.getByRole("button", { name: "Serie anlegen" }).click();
-    await expect(page.locator(".serienformular").getByLabel("Art").locator("option", { hasText: BUCHUNGSART.name })).toHaveCount(0);
+    await page.getByRole("link", { name: "Neue Serie" }).click();
+    await expect(
+      page.getByRole("complementary", { name: "Neue Serie" }).getByLabel("Art").locator("option", { hasText: BUCHUNGSART.name }),
+    ).toHaveCount(0);
   });
 });
 

@@ -176,7 +176,7 @@ test.describe("Mitgliederverwaltung", () => {
     const name = ((await erste.locator(".titel").textContent()) ?? "").trim();
     await erste.locator("a.person").click();
     await expect(page).toHaveURL(/\/admin\/mitglieder\/[0-9a-f-]{36}/);
-    await expect(page.locator("h2#detail-name, h1")).toContainText(name.split(" ").at(-1)!);
+    await expect(page.locator("h1.pagetitle")).toContainText(name.split(" ").at(-1)!);
   });
 
   test("am Telefon zeigt die Verwaltung einen Hinweis, die Plätze bleiben offen", async ({ page }) => {
@@ -277,7 +277,7 @@ test.describe("Mitgliederverwaltung", () => {
     await expect(page.locator(".mitglied-profil .marken-reihe")).toContainText("aktiv");
 
     // Der Login entsteht mit dem Mitglied.
-    await expect(page.locator("section#zugang .statusmarke")).toHaveText(/aktiv|eingeladen/);
+    await expect(page.locator("section#zugang .statusmarke")).toHaveText(/aktiv|eingeladen|Onboarding offen/);
 
     // Ändern - die Stammdaten sind eine Unterseite des Mitglieds
     await page.goto(`${adresse.split("?")[0]}?teil=stammdaten`);
@@ -1108,7 +1108,7 @@ test.describe("Mitgliederverwaltung", () => {
 
     // Aufräumen: als Spam kennzeichnen, dann ist er erledigt.
     await zeile.locator("button.listenzeile").click();
-    await fenster.getByRole("button", { name: "Spam" }).click();
+    await page.getByRole("complementary", { name: "Entscheidung" }).getByRole("button", { name: "Spam", exact: true }).click();
     await expect(zeile).toHaveCount(0, { timeout: 20_000 });
   });
 

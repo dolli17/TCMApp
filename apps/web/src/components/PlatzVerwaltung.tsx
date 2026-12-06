@@ -304,10 +304,20 @@ function Platzliste({
     });
   }
 
+  /** Der nächste Platz derselben Liste (aktiv bzw. stillgelegt) in dieser Richtung. */
+  function nachbar(i: number, richtung: -1 | 1): number {
+    for (let j = i + richtung; j >= 0 && j < plaetze.length; j += richtung) {
+      if (plaetze[j]!.active === plaetze[i]!.active) return j;
+    }
+    return -1;
+  }
+
   function verschieben(i: number, richtung: -1 | 1) {
     const neu = [...plaetze];
-    const ziel = i + richtung;
-    if (ziel < 0 || ziel >= neu.length) return;
+    // Stillgelegte Plätze stehen in einer eigenen Liste; ein Tausch mit
+    // einem von ihnen änderte am Plan nichts Sichtbares.
+    const ziel = nachbar(i, richtung);
+    if (ziel < 0) return;
     [neu[i], neu[ziel]] = [neu[ziel]!, neu[i]!];
     starte(async () => melde(await plaetzeSortieren(neu.map((p) => p.id))));
   }
@@ -439,12 +449,12 @@ function Platzliste({
               <Listenzeile
                 titel="Im Plan weiter nach vorne"
                 pfeil={false}
-                onClick={laeuft || index <= 0 ? undefined : () => verschieben(index, -1)}
+                onClick={laeuft || nachbar(index, -1) < 0 ? undefined : () => verschieben(index, -1)}
               />
               <Listenzeile
                 titel="Im Plan weiter nach hinten"
                 pfeil={false}
-                onClick={laeuft || index >= plaetze.length - 1 ? undefined : () => verschieben(index, 1)}
+                onClick={laeuft || nachbar(index, 1) < 0 ? undefined : () => verschieben(index, 1)}
               />
               <Listenzeile
                 titel={bearbeitet.active ? "Stilllegen" : "Aktivieren"}

@@ -77,8 +77,10 @@ export default async function MitgliederSeite({
 }) {
   const p = await searchParams;
   const { q, filter, seite } = p;
-  const ansichtWahl: Ansicht = ([...ANSICHTEN.map((a) => a.wert), ...WEITERE_ANSICHTEN] as string[]).includes(p.art ?? "")
-    ? ((p.art ?? "") as Ansicht)
+  // Ohne ?art= entscheidet die Rolle aus ?filter= (Trainer, Vorstand, …);
+  // die leere Ansicht „Alle aktiven“ darf sie nicht verdecken.
+  const ansichtWahl: Ansicht = p.art && ([...ANSICHTEN.map((a) => a.wert), ...WEITERE_ANSICHTEN] as string[]).includes(p.art)
+    ? (p.art as Ansicht)
     : ROLLEN.find((r) => r === filter) ?? "";
   // „Ausgetreten“ braucht die archivierten Datensätze, sonst gilt der Bestand.
   const gewaehlt = ansichtWahl === "ausgetreten" ? "archiviert" : (BESTAND as readonly string[]).includes(filter ?? "") ? filter! : "aktiv";

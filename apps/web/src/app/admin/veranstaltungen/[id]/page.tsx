@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import {
-  EVENT_KIND_LABEL, einzugGruppeSchluessel, eventBegonnen, eventSchluss, eventSchlussVorbei, eventTagKurz,
+  EVENT_KIND_LABEL, einzugGruppeSchluessel, eventBegonnen, eventStatusMarke, eventSchluss, eventSchlussVorbei, eventTagKurz,
   formatCents, stundenText, type EventRegistrationStatus,
 } from "@tcm/core";
 import { createServerSupabase } from "@/lib/supabase/server";
@@ -47,6 +47,7 @@ export default async function VeranstaltungSeite({ params }: { params: Promise<{
     name: `${m.last_name ?? ""}, ${m.first_name ?? ""}`.replace(/^, |, $/g, ""),
   }));
 
+  const marke = eventStatusMarke(e, jetzt);
   const start = new Date(e.starts_at);
   const ende = e.ends_at ? new Date(e.ends_at) : null;
   const unter = [
@@ -64,7 +65,7 @@ export default async function VeranstaltungSeite({ params }: { params: Promise<{
         <div>
           <p className="brotkrumen"><Link href="/admin/veranstaltungen">Veranstaltungen</Link> / {e.title}</p>
           <h1 className="pagetitle">{e.title}</h1>
-          <p className="unterzeile">{unter}</p>
+          <p className="unterzeile"><span className={`statusmarke ${marke.ton}`}>{marke.text}</span> {unter}</p>
         </div>
         <VeranstaltungsAktionen id={id} status={e.status} loeschbar={e.status === "draft" && teilnehmer.length === 0} />
       </header>

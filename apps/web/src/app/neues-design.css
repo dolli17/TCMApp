@@ -1202,8 +1202,8 @@ dialog.fenster.blatt-neu .knopf.gefahr-sanft:hover { background: #F6DAD6; }
 dialog.fenster.blatt-neu .knopf.sanft { background: var(--blue-soft); color: var(--blue-ink); border: 0; }
 dialog.fenster.blatt-neu .knopf.leise { background: var(--surf); color: var(--ink); border: 1px solid var(--line); }
 dialog.fenster.blatt-neu .knopf.gefahr { background: #C4433A; border-color: #C4433A; color: #fff; }
-dialog.fenster.blatt-neu .knopf.gefahr.rand { background: var(--surf); color: #B3372D; border: 1.5px solid #C4433A; }
-dialog.fenster.blatt-neu .blatt-feld.fehler + .sperrgrund, dialog.fenster.blatt-neu .blatt-gruppe .sperrgrund { margin: 0; color: #B3372D; font-size: 14px; font-weight: 600; text-align: left; }
+dialog.fenster.blatt-neu .knopf.gefahr.rand { background: var(--surf); color: var(--red-ink); border: 1.5px solid #C4433A; }
+dialog.fenster.blatt-neu .blatt-feld.fehler + .sperrgrund, dialog.fenster.blatt-neu .blatt-gruppe .sperrgrund { margin: 0; color: var(--red-ink); font-size: 14px; font-weight: 600; text-align: left; }
 dialog.fenster.blatt-neu .knopf-paar { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 dialog.fenster.blatt-neu .knopf-paar .knopf { min-height: 48px; }
 dialog.fenster.blatt-neu .fussnote { margin: 0; text-align: center; font-size: 13px; color: var(--muted); }
@@ -1413,7 +1413,7 @@ dialog.fenster.blatt-neu .textknopf.zurueck { justify-self: center; font-size: 1
 .notiz-feld input { flex: 1 1 200px; min-width: 0; height: 44px; border: 0; outline: 0; background: none; font: inherit; font-size: 15px; color: var(--ink); }
 .notiz-feld .knopf { height: 40px; padding: 0 16px; border-radius: 12px; background: var(--surf-2); border: 0; color: var(--ink); font-weight: 600; }
 .notiz-meldung { flex-basis: 100%; margin: 0 0 4px; font-size: 13px; color: #1E7A45; }
-.notiz-meldung.fehler { color: #B3372D; }
+.notiz-meldung.fehler { color: var(--red-ink); }
 .verlauf-tag h3 { margin: 18px 0 6px; font-size: 13px; font-weight: 700; color: var(--ink-2); }
 .verlauf-tag ol { list-style: none; margin: 0; padding: 0; }
 .verlauf-eintrag { position: relative; display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; gap: 12px; padding: 8px 0; }
@@ -1502,7 +1502,7 @@ dialog.fenster.blatt-neu .textknopf.zurueck { justify-self: center; font-size: 1
 .antrag-knoepfe { display: grid !important; grid-template-columns: 1fr auto; gap: 10px !important; }
 .antrag-knoepfe .knopf { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 44px; padding: 0 18px; border-radius: 999px; border: 1px solid var(--line); background: var(--surf); color: var(--ink); font-weight: 600; }
 .antrag-knoepfe .knopf svg { width: 16px; height: 16px; }
-.antrag-knoepfe .gefahr-text { color: #C4433A; }
+.antrag-knoepfe .gefahr-text { color: var(--red-ink); }
 .antrag-knoepfe .knopf.gefahr { background: #C4433A; border-color: #C4433A; color: #fff; }
 .antrag-knoepfe .knopf.haupt { background: var(--blue); border-color: var(--blue); color: #fff; }
 .antrag-entscheidung .tasten { margin: 0; padding-top: 12px; border-top: 1px solid var(--line); display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink-2); }
@@ -1818,7 +1818,7 @@ dialog.fenster.blatt-neu .kapsel-wahl[role="radiogroup"] .kapsel input:checked +
 }
 .belegung-seite .beleg.serie { background: #1466A8; color: #fff; }
 .belegung-seite .beleg.serie .zeit, .belegung-seite .beleg.serie .mit { color: rgba(255, 255, 255, .85); }
-.belegung-seite .beleg.gesperrt { color: #B3372D; box-shadow: inset 2px 0 0 #C4433A; }
+.belegung-seite .beleg.gesperrt { color: var(--red-ink); box-shadow: inset 2px 0 0 #C4433A; }
 
 /* --- Serien (Board VwSerien) ----------------------------------------------- */
 .serien-raster { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; align-items: start; }
@@ -1911,7 +1911,7 @@ dialog.fenster.blatt-neu .serien-daten, .serien-daten { margin: 0 0 12px; displa
   .belegung-seite.plaetze.neu .beleg.belegt, .belegung-seite.plaetze.neu .beleg.eigen, .belegung-seite.plaetze.neu .beleg.sucht {
     background: var(--blue-soft); color: var(--ink); border: 0; box-shadow: inset 3px 0 0 #1466A8;
   }
-  .belegung-seite.plaetze.neu .beleg.gesperrt { color: #B3372D; }
+  .belegung-seite.plaetze.neu .beleg.gesperrt { color: var(--red-ink); }
   .belegung-seite.plaetze.neu .raster-zeiten .stunde { font-size: 12px; font-weight: 500; }
 }
 
@@ -2024,7 +2024,7 @@ dialog.fenster.blatt-neu .serien-daten, .serien-daten { margin: 0 0 12px; displa
 }
 .mehr-menue > div button { padding: 9px 12px; border: 0; border-radius: 10px; background: none; text-align: left; font: inherit; font-size: 14px; color: var(--ink); cursor: pointer; }
 .mehr-menue > div button:hover { background: var(--surf-2); }
-.mehr-menue > div button.gefahr { color: #B3372D; }
+.mehr-menue > div button.gefahr { color: var(--red-ink); }
 .va-karte.teilnehmer .teilnehmer-hinzu, .va-karte.teilnehmer .stunden-gutschreiben { margin: 0; padding: 16px 20px; border-top: 1px solid var(--line); }
 @media (max-width: 1100px) { .va-oben { grid-template-columns: 1fr; } }
 .tn-hinweis { margin: -6px 20px 10px; } .va-karte.teilnehmer .teilnehmer-hinzu .knopf.haupt { align-self: end; height: 46px; }
@@ -2224,7 +2224,7 @@ dialog.fenster.blatt-neu .serien-daten, .serien-daten { margin: 0 0 12px; displa
 .profil-nav a:hover { background: var(--surf-2); }
 .profil-nav a[aria-current="page"] { background: var(--blue-soft); color: var(--blue-ink); font-weight: 600; }
 .profil-nav a[aria-current="page"] svg { color: var(--blue-ink); }
-.profil-nav a.gefahr, .profil-nav a.gefahr svg { color: #B3372D; }
+.profil-nav a.gefahr, .profil-nav a.gefahr svg { color: var(--red-ink); }
 
 .konto-profil { display: flex; align-items: center; gap: 20px; }
 .konto-avatar { position: relative; display: grid; place-items: center; width: 88px; height: 88px; border-radius: 50%; background: var(--blue-soft); color: var(--blue-ink); text-decoration: none; font-family: var(--font-display); font-size: 30px; font-weight: 700; flex: none; }

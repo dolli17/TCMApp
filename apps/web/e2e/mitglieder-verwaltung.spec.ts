@@ -239,15 +239,16 @@ test.describe("Anträge: Spam", () => {
 
     await anmelden(page, NUTZER.admin);
     await page.goto("/admin/mitglieder/antraege");
-    await zeileIn(page, "Anträge", nachname).locator("button.listenzeile").click();
-    const fenster = page.locator("dialog.fenster");
-    await fenster.getByRole("button", { name: "Spam", exact: true }).click();
-    await expect(fenster).toBeHidden({ timeout: 20_000 });
+    // Board VwAntraege: links die Liste, in der Mitte der Antrag, rechts die Entscheidung.
+    const antraege = page.getByRole("list", { name: "Anträge" });
+    await antraege.getByRole("button", { name: new RegExp(nachname) }).click();
+    await expect(page.getByRole("region", { name: new RegExp(`Antrag von .*${nachname}`) })).toBeVisible();
+    await page.getByRole("complementary", { name: "Entscheidung" }).getByRole("button", { name: "Spam", exact: true }).click();
 
-    // Aus den offenen verschwunden, unter Erledigt als Spam geführt, und es ist kein Mitglied entstanden.
-    await expect(zeileIn(page, "Anträge", nachname)).toHaveCount(0);
-    await page.goto("/admin/mitglieder/antraege?filter=erledigt");
-    await expect(zeileIn(page, "Anträge", nachname)).toContainText("Spam");
+    // Aus den neuen verschwunden, unter „Spam“ geführt, und es ist kein Mitglied entstanden.
+    await expect(antraege.getByRole("button", { name: new RegExp(nachname) })).toHaveCount(0, { timeout: 20_000 });
+    await page.goto("/admin/mitglieder/antraege?filter=spam");
+    await expect(page.getByRole("list", { name: "Anträge" })).toContainText(nachname);
     await page.goto(`/admin/mitglieder?q=${nachname}`);
     await expect(page.getByRole("link", { name: new RegExp(nachname) })).toHaveCount(0);
   });
