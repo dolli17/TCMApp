@@ -7,7 +7,7 @@ import {
   minutesToTime, nextSlotMinute, occupancyKind, timeToMinutes, type PartnerFilter, type TimelineKind,
 } from "@tcm/core";
 import {
-  belegungAm, buchen, mitspielen, mitspielerAendern, mitspielerSuchen, serienterminAbsagen,
+  austragen, belegungAm, buchen, mitspielen, mitspielerAendern, mitspielerSuchen, serienterminAbsagen,
   sperreAendern, sperreAufheben, stornieren, stundeSperren, umsetzen,
 } from "@/app/plan/aktionen";
 import { BuchungsFenster } from "@/components/BuchungsFenster";
@@ -271,17 +271,17 @@ export function Belegungsplan(props: Props) {
    * statt still zu verdraengen.
    */
   async function sperren(
-    courtId: string, minute: number, typCode: string, grund: string, verdraengen: boolean,
+    platzIds: string[], von: number, bis: number, typCode: string, grund: string, verdraengen: boolean,
   ): Promise<number | null> {
     const e = await stundeSperren({
-      platzId: courtId,
-      von: zeitpunkt(minute).toISOString(),
-      bis: zeitpunkt(minute + props.anzeigeMinuten).toISOString(),
+      platzIds,
+      von: zeitpunkt(von).toISOString(),
+      bis: zeitpunkt(bis).toISOString(),
       typCode,
       grund,
       verdraengen,
     });
-    return kollisionOderErgebnis(e, { courtId, startsAt: zeitpunkt(minute).getTime() });
+    return kollisionOderErgebnis(e, platzIds[0] ? { courtId: platzIds[0], startsAt: zeitpunkt(von).getTime() } : undefined);
   }
 
   /** Eine Sperrung aendern - Minuten am Tag des Plans, zweistufig wie sperren. */
@@ -324,6 +324,10 @@ export function Belegungsplan(props: Props) {
     starte(async () => ergebnis(await mitspielerSuchen(bookingId, gesucht, filter, nurFilter), { bookingId }));
   }
 
+  function austragenAus(bookingId: string) {
+    starte(async () => ergebnis(await austragen(bookingId)));
+  }
+
   function beitreten(bookingId: string) {
     starte(async () => ergebnis(await mitspielen(bookingId), { bookingId }));
   }
@@ -343,6 +347,12 @@ export function Belegungsplan(props: Props) {
       return;
     }
     setAuswahl({ courtId, minute });
+    // Board Plätze: am Rechner steht das Blatt rechts neben dem Plan und
+    // öffnet sich mit der Wahl; die Leiste unten gibt es nur am Telefon.
+    if (window.matchMedia("(min-width: 1024px)").matches) {
+      oeffneBuchen(courtId, minute);
+      return;
+    }
     requestAnimationFrame(() => buchenKnopf.current?.focus());
   }
 
@@ -379,6 +389,17 @@ export function Belegungsplan(props: Props) {
     // Sperrung: oben die Kategorie, der Grund steht darunter (siehe unten).
     if (b.kind === "blocking") return blockingLabel(b).kategorie;
     return b.owner_name ?? "belegt";
+  }
+
+  /**
+   * Kurzform im Raster am Rechner (Board Plätze): „Du“, der Nachname,
+   * „Becker · 1 gesucht“, der Titel einer Serie; Sperrungen bleiben leer.
+   */
+  function kurz(b: Belegung): string {
+    if (b.series_id) return b.title ?? b.type_name;
+    if (b.kind === "blocking") return "";
+    const name = b.is_own ? "Du" : (b.owner_name?.trim().split(/\s+/).at(-1) ?? "belegt");
+    return b.partner_wanted && b.frei > 0 ? `${name} · ${b.frei} gesucht` : name;
   }
 
   /** Gehoert diese Belegung zur letzten erfolgreichen Aktion? */
@@ -466,7 +487,7 @@ export function Belegungsplan(props: Props) {
   }
 
   return (
-    <>
+    <div className={`plan-buehne${fenster ? " mit-blatt" : ""}`}>
       <Toast meldung={meldung} onSchliessen={() => setMeldung(null)} />
 
       {/* --- Das Raster: Bloecke ueber die ganze Dauer ----------------------- */}
@@ -476,6 +497,7 @@ export function Belegungsplan(props: Props) {
           if (e.key === "Escape" && auswahl && !fenster) verwerfen();
         }}
       >
+        {/* Am Rechner steht die Legende rechts neben der Datumsleiste (Seite). */}
         <div className="raster-oben">{legende}</div>
 
         {/* Passen nicht alle Plätze (Spalten mindestens 34), wischt man
@@ -534,7 +556,7 @@ export function Belegungsplan(props: Props) {
                   className={`stunde tnum${istHeute && verdecktVonJetzt(m, lokaleJetzt(jetzt)) ? " verdeckt" : ""}`}
                   style={{ top: hoehe(m - oeffnungMin) }}
                 >
-                  {alsUhrzeit(m)}
+                  {String(Math.floor(m / 60)).padStart(2, "0")}
                 </span>
               ))}
             </div>
@@ -562,6 +584,14 @@ export function Belegungsplan(props: Props) {
 
               return (
                 <div key={platz.id} className="spalte" role="group" aria-label={platz.name}>
+                  {stundenmarken(oeffnungMin, schlussMin).map((m) => (
+                    <i
+                      key={`k${m}`}
+                      className="stunden-kachel"
+                      style={{ top: hoehe(m - oeffnungMin, 3), height: hoehe(Math.min(60, schlussMin - m), -6) }}
+                      aria-hidden="true"
+                    />
+                  ))}
                   {luecken.map((l) => (
                     <div
                       key={`l${l.from}`}
@@ -598,6 +628,7 @@ export function Belegungsplan(props: Props) {
                     const stil = { top: hoehe(von - oeffnungMin, 2), height: `max(${hoehe(bis - von, -4)}, 18px)` };
                     const inhalt = (
                       <>
+                        <span className="kurz" aria-hidden="true">{kurz(b)}</span>
                         <span className="zeit tnum">
                           {alsUhrzeit(lokaleMinuten(b.starts_at))}–{alsUhrzeit(lokaleMinuten(b.ends_at))}
                         </span>
@@ -662,6 +693,7 @@ export function Belegungsplan(props: Props) {
 
       {fenster && (
         <BuchungsFenster
+          key={fenster.modus === "buchen" ? `b${fenster.courtId}${fenster.start}` : `v${fenster.belegung.booking_id}`}
           fenster={fenster}
           datum={props.datum}
           plaetze={props.plaetze}
@@ -696,15 +728,17 @@ export function Belegungsplan(props: Props) {
           onSperreAufheben={aufheben}
           onAusschreiben={ausschreiben}
           onBeitreten={beitreten}
+          onAustragen={austragenAus}
           onSchliessen={() => {
             setFenster(null);
             setFensterFehler(null);
+            if (window.matchMedia("(min-width: 1024px)").matches) setAuswahl(null);
             // Die Leiste kommt zurueck; der Fokus geht auf "Buchen" statt auf body.
             requestAnimationFrame(() => buchenKnopf.current?.focus());
           }}
         />
       )}
-    </>
+    </div>
   );
 }
 
@@ -765,15 +799,15 @@ function BuchenLeiste({ platz, von, bis, freiBis, knopf, onBuchen, onVerwerfen }
 
 /* --- Legende --------------------------------------------------------------- */
 
-function Legende() {
+export function Legende() {
   const eintraege: { name: string; art: TimelineKind | "frei" | "vorbei" }[] = [
-    { name: "Frei", art: "frei" },
-    { name: "Belegt", art: "belegt" },
-    { name: "Dein Spiel", art: "eigen" },
-    { name: "Mitspieler gesucht", art: "sucht" },
+    { name: "frei", art: "frei" },
+    { name: "belegt", art: "belegt" },
+    { name: "Du", art: "eigen" },
+    { name: "sucht Mitspieler", art: "sucht" },
     { name: "Training", art: "serie" },
-    { name: "Gesperrt", art: "gesperrt" },
-    { name: "Vorbei", art: "vorbei" },
+    { name: "gesperrt", art: "gesperrt" },
+    { name: "vorbei", art: "vorbei" },
   ];
   return (
     <ul className="legende" aria-label="Legende">

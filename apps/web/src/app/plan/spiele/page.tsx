@@ -1,4 +1,4 @@
-import { createServerSupabase } from "@/lib/supabase/server";
+import { createServerSupabase, getCurrentMember } from "@/lib/supabase/server";
 import { MeineBuchungen, type MeineBuchung } from "@/components/MeineBuchungen";
 import { OffeneSpiele, type OffenesSpiel } from "@/components/OffeneSpiele";
 import { PlanSegmente } from "@/components/PlanSegmente";
@@ -17,10 +17,13 @@ export const dynamic = "force-dynamic";
 export default async function SpieleSeite() {
   const supabase = await createServerSupabase();
   const jetzt = new Date().toISOString();
-  const [meineRes, offenRes] = await Promise.all([
+  const [meineRes, offenRes, angemeldet] = await Promise.all([
     supabase.rpc("my_bookings", {}),
     supabase.rpc("open_matches", {}),
+    getCurrentMember(),
   ]);
+  const ich = angemeldet?.member ? `${angemeldet.member.first_name} ${angemeldet.member.last_name}` : null;
+  const anzahl = (meineRes.data ?? []).length;
 
   return (
     <div className="plaetze neu">
@@ -36,23 +39,35 @@ export default async function SpieleSeite() {
       <div className="spiele-spalten">
 
       <section className="spiele-abschnitt meine gruppen-abschnitt" aria-labelledby="h-meine">
-        <h2 id="h-meine" className="gruppen-kopf">
-          Deine Termine
-          {!meineRes.error && (meineRes.data ?? []).length > 0 && (
-            <span className="kopf-zusatz">
-              {" · "}{(meineRes.data ?? []).length} {(meineRes.data ?? []).length === 1 ? "Buchung" : "Buchungen"}
-            </span>
+        {/* Board Spiele: links der Titel, rechts klein die Zahl */}
+        <div className="spiele-kopf">
+          <h2 id="h-meine" className="gruppen-kopf">
+            Deine Termine
+            {!meineRes.error && anzahl > 0 && (
+              <span className="sr-only"> · {anzahl} {anzahl === 1 ? "Buchung" : "Buchungen"}</span>
+            )}
+          </h2>
+          {!meineRes.error && anzahl > 0 && (
+            <span className="kopf-zusatz" aria-hidden="true">{anzahl} {anzahl === 1 ? "Buchung" : "Buchungen"}</span>
           )}
-        </h2>
+        </div>
         {meineRes.error ? (
           <Fehlerzustand kompakt titel="Deine Buchungen konnten nicht geladen werden." text={translateDbError(meineRes.error)} />
         ) : (
-          <MeineBuchungen buchungen={(meineRes.data ?? []) as MeineBuchung[]} jetzt={jetzt} />
+          <MeineBuchungen
+            buchungen={(meineRes.data ?? []) as MeineBuchung[]}
+            jetzt={jetzt}
+            ich={ich}
+            gesucht={(offenRes.data ?? []).map((o) => o.booking_id)}
+          />
         )}
       </section>
 
       <section className="spiele-abschnitt offen gruppen-abschnitt" aria-labelledby="h-offen">
-        <h2 id="h-offen" className="gruppen-kopf">Offene Spiele</h2>
+        <div className="spiele-kopf">
+          <h2 id="h-offen" className="gruppen-kopf">Offene Spiele</h2>
+          <span className="kopf-zusatz" aria-hidden="true">Mitspieler gesucht</span>
+        </div>
         {offenRes.error ? (
           <Fehlerzustand kompakt titel="Die offenen Spiele konnten nicht geladen werden." text={translateDbError(offenRes.error)} />
         ) : (
@@ -60,6 +75,7 @@ export default async function SpieleSeite() {
             spiele={(offenRes.data ?? []) as OffenesSpiel[]}
             eigene={(meineRes.data ?? []).filter((b) => b.bin_bucher).map((b) => b.booking_id)}
             jetzt={jetzt}
+            ich={ich}
           />
         )}
       </section>

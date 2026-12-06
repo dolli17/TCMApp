@@ -50,7 +50,7 @@ export function zeileIn(page: Page, liste: string, text: string | RegExp): Locat
  */
 export async function mitgliedAnlegen(page: Page, nachname: string, vorname = "Test"): Promise<string> {
   await page.goto("/admin/mitglieder");
-  await page.getByRole("button", { name: "Mitglied anlegen" }).click();
+  await page.getByRole("button", { name: "Neues Mitglied" }).click();
 
   const fenster = blatt(page);
   await expect(fenster).toBeVisible();

@@ -105,10 +105,12 @@ export function freieStunde(page: Page, platz: string, uhr: string): Locator {
  */
 export async function waehleUndBuche(page: Page, zelle: Locator) {
   await zelle.click();
-  const leiste = page.getByRole("region", { name: "Auswahl" });
-  await expect(leiste).toBeVisible();
-  await leiste.getByRole("button", { name: /buchen$/ }).click();
   const fenster = page.locator("dialog.fenster");
+  // Am Rechner öffnet die Wahl das Blatt direkt rechts neben dem Plan (Board
+  // Plätze); am Telefon kommt erst die Leiste mit „Buchen“.
+  const leiste = page.getByRole("region", { name: "Auswahl" });
+  await expect(fenster.or(leiste)).toBeVisible();
+  if (!(await fenster.isVisible())) await leiste.getByRole("button", { name: /buchen$/ }).click();
   await expect(fenster).toBeVisible();
   return fenster;
 }
@@ -130,7 +132,7 @@ export async function mitspielerWaehlen(fenster: Locator, name: string) {
   if (!(await feld.isVisible())) await fenster.getByRole("button", { name: "Mitglied" }).click();
   await feld.fill(name);
   const [vorname, nachname] = name.split(" ");
-  const treffer = fenster.locator(".trefferliste li button").filter({ hasText: `${nachname}, ${vorname}` });
+  const treffer = fenster.locator(".trefferliste li button").filter({ hasText: `${vorname} ${nachname}` });
   await expect(treffer).toHaveCount(1);
   await treffer.click();
 }

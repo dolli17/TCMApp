@@ -125,6 +125,26 @@ export const EINSTELLUNGS_TEXTE: Readonly<Record<string, EinstellungsText>> = {
     label: "Vorabankündigung in Tagen",
     beschreibung: "Pflicht vor jedem Einzug: So viele Tage liegen mindestens zwischen Ankündigung und Abbuchung.",
   },
+  "sepa.collection_day": {
+    label: "Einzugstag",
+    beschreibung:
+      "Fester Tag im Monat (1 bis 28). Angekündigte Forderungen mit Mandat kommen automatisch in diesen Einzug.",
+  },
+  "sepa.return_deadline_days": {
+    label: "Frist für Rückläufer in Tagen",
+    beschreibung:
+      "Danach gilt ein automatisch angelegter, eingereichter Einzug als abgeschlossen und alle Forderungen ohne Rückläufer als bezahlt. Rücklastschriften kommen bis zu acht Wochen.",
+  },
+  "sepa.auto_collection": {
+    label: "Einzug automatisch",
+    beschreibung:
+      "Wenn an, kündigt die App am Tag der Vorabankündigung alle einziehbaren Forderungen an, legt den Einzug an und schließt ihn nach der Frist für Rückläufer ab.",
+    art: "auswahl",
+    optionen: [
+      { wert: "false", label: "Aus" },
+      { wert: "true", label: "An" },
+    ],
+  },
   "sepa.creditor_name": {
     label: "Name des Zahlungsempfängers",
     beschreibung: "Erscheint auf dem Kontoauszug der Mitglieder.",

@@ -79,13 +79,18 @@ export default async function KontoSeite() {
   ].filter(Boolean);
 
   return (
-    <div className="konto listenbreite">
-      <header className="plan-kopf konto-kopf">
-        <div>
+    <div className="konto neu">
+      <header className="plan-kopf plaetze-kopf konto-kopf">
+        <div className="kopf-text">
           <h1 className="pagetitle">Konto</h1>
+          <p className="unterzeile">Persönliches und Einstellungen</p>
         </div>
       </header>
 
+      {/* Am Rechner (Board Konto): links Profil, Abrechnung und Arbeitsdienst,
+          rechts Rechtliches und Abmelden. Am Telefon untereinander wie in iOS. */}
+      <div className="konto-spalten">
+      <div className="konto-links">
       {/* --- Profilzeile --------------------------------------------------- */}
       <Gruppe als="nav" label="Profil">
         <Link href="/konto/profil" className="gruppen-zeile profil-zeile">
@@ -147,7 +152,9 @@ export default async function KontoSeite() {
           </Link>
         </Gruppe>
       ) : null}
+      </div>
 
+      <div className="konto-rechts">
       {/* --- Rechtliches --------------------------------------------------- */}
       <Gruppe als="nav" label="Rechtliches">
         <GruppenZeile
@@ -173,6 +180,8 @@ export default async function KontoSeite() {
       <Gruppe als="nav" label={KONTOLOESCHUNG_TEXT.titel}>
         <GruppenZeile href="/konto/loeschen" titel={KONTOLOESCHUNG_TEXT.titel} gefahr />
       </Gruppe>
+      </div>
+      </div>
     </div>
   );
 }

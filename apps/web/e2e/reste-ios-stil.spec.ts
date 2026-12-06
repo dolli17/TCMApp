@@ -44,9 +44,7 @@ test.describe("Reste im iOS-Stil (TCM-57)", () => {
       expect(Math.abs(k!.x - (u!.x + parseFloat(await unterzeile.evaluate((e) => getComputedStyle(e).paddingLeft))))).toBeLessThan(1);
 
       // Kopf der Seitenleiste „Verwaltung“ ebenso.
-      await expect(page.locator(".seitenleiste .menue-abschnitt")).toHaveCSS("text-transform", "none");
-      // Abmelden als Zeile mit rotem Text.
-      await expect(page.locator(".seitenleiste .nutzerkarte .abmelden")).toHaveCSS("color", await token(page, "--red-ink"));
+      await expect(page.locator(".seitenleiste .verwaltung-titel")).toHaveCSS("text-transform", "none");
 
       await page.goto("/");
       for (const k of await page.locator(".home h2").all()) {
@@ -57,7 +55,7 @@ test.describe("Reste im iOS-Stil (TCM-57)", () => {
     test("Mitglied anlegen: Abbrechen links, kleiner Titel, kein ✕", async ({ page }) => {
       await anmelden(page, NUTZER.admin);
       await page.goto("/admin/mitglieder");
-      await page.getByRole("button", { name: "Mitglied anlegen" }).first().click();
+      await page.getByRole("button", { name: "Neues Mitglied" }).first().click();
       const blatt = page.getByRole("dialog", { name: "Mitglied anlegen" });
       const kopf = blatt.locator(".blatt-kopf");
       await expect(kopf.locator(".blatt-abbrechen")).toHaveText("Abbrechen");

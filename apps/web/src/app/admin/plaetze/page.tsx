@@ -32,9 +32,12 @@ export const dynamic = "force-dynamic";
 export default async function PlaetzeSeite({
   searchParams,
 }: {
-  searchParams: Promise<{ ansicht?: string }>;
+  searchParams: Promise<{ ansicht?: string; sperren?: string }>;
 }) {
-  const serienAnsicht = (await searchParams).ansicht === "serien";
+  const parameter = await searchParams;
+  const serienAnsicht = parameter.ansicht === "serien";
+  // ?sperren=1 aus „Schnell“ im Eingang: das Fenster steht gleich offen.
+  const sperrenOffen = parameter.sperren === "1";
   const supabase = await createServerSupabase();
   const vollRechte = isAdmin((await getCurrentMember())?.roles ?? []);
 
@@ -107,7 +110,7 @@ export default async function PlaetzeSeite({
             <SerienFormular plaetze={aktivePlaetzeRes.data ?? []} arten={blockungsarten} />
           </FensterKnopf>
         ) : (
-          <FensterKnopf titel="Plätze sperren" knopf="Plätze sperren" knopfKurz="Sperren" breit>
+          <FensterKnopf titel="Plätze sperren" knopf="Plätze sperren" knopfKurz="Sperren" breit offen={sperrenOffen}>
             <PlatzSperren plaetze={plaetze} arten={blockungsarten} oeffnung={oeffnung} schluss={schluss} />
           </FensterKnopf>
         )}

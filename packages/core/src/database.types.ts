@@ -597,6 +597,7 @@ export type Database = {
       }
       debit_batches: {
         Row: {
+          automatisch: boolean
           collection_date: string
           created_at: string
           created_by: string | null
@@ -612,6 +613,7 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          automatisch?: boolean
           collection_date: string
           created_at?: string
           created_by?: string | null
@@ -627,6 +629,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          automatisch?: boolean
           collection_date?: string
           created_at?: string
           created_by?: string | null
@@ -3329,6 +3332,7 @@ export type Database = {
           worked_on: string
         }[]
       }
+      naechster_einzugstag: { Args: { p_ab?: string }; Returns: string }
       onboarding_accept_documents: {
         Args: { p_codes: string[] }
         Returns: undefined

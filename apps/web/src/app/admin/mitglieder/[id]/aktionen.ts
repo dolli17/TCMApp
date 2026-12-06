@@ -357,3 +357,35 @@ export async function mannschaftSetzen(
         : "Mannschaft gespeichert.",
   };
 }
+
+/**
+ * Eine Notiz für den Vorstand an die Notizen des Mitglieds hängen
+ * (Board VwMitglied, „Notiz für den Vorstand schreiben“).
+ *
+ * Die Notizen sind ein Textfeld am Mitglied. Jede neue steht als eigene Zeile
+ * obenauf: „TT.MM.JJJJ HH:MM · Name: Text“. Der Verlauf liest die Zeilen
+ * wieder als einzelne Einträge.
+ */
+export async function notizAnhaengen(id: string, text: string): Promise<AktionsErgebnis> {
+  const notiz = text.replace(/\s+/g, " ").trim().slice(0, 500);
+  if (!notiz) return { ok: false, meldung: "Erst eine Notiz schreiben." };
+  const supabase = await createServerSupabase();
+  const [{ data: bisher, error: lesen }, ich] = await Promise.all([
+    supabase.rpc("member_notes", { p_member_id: id }),
+    supabase.auth.getUser().then(async ({ data }) =>
+      data.user
+        ? (await supabase.from("members").select("first_name, last_name").eq("auth_user_id", data.user.id).maybeSingle()).data
+        : null,
+    ),
+  ]);
+  if (lesen) return { ok: false, meldung: translateDbError(lesen) };
+  const stempel = new Intl.DateTimeFormat("de-DE", {
+    timeZone: "Europe/Berlin", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit",
+  }).format(new Date()).replace(",", "");
+  const wer = ich ? `${ich.first_name} ${ich.last_name}` : "Vorstand";
+  const neu = [`${stempel} · ${wer}: ${notiz}`, (bisher ?? "").trim()].filter(Boolean).join("\n");
+  const { error } = await supabase.rpc("update_member", { p_member_id: id, p_patch: { notes: neu } });
+  if (error) return { ok: false, meldung: translateDbError(error) };
+  neuLaden(id);
+  return { ok: true, meldung: "Notiz gespeichert." };
+}

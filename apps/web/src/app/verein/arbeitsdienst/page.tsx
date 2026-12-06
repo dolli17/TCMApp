@@ -45,9 +45,13 @@ export default async function ArbeitsdienstSeite({
   const einsaetzeKopf = vergangen ? "Vergangene Einsätze" : "Kommende Einsätze";
 
   return (
-    <div className="verein-arbeitsdienst listenbreite">
-      <VereinSegmente aktiv="arbeitsdienst" />
+    <div className="verein-arbeitsdienst verein neu">
+      <VereinSegmente aktiv="arbeitsdienst" unter={`Einsätze und Stunden ${jahr}`} />
 
+      {/* Am Rechner (Board Arbeitsdienst): Stand und Geleistet nebeneinander,
+          die Einsätze darunter. Die Reihenfolge im Dokument bleibt wie in iOS. */}
+      <div className="dienst-raster">
+      <div className="dienst-stand-ort">
       {/* --- Dein Stand ---------------------------------------------------- */}
       {standRes.error ? (
         <Gruppe kopf="Dein Stand" id="h-stand" als="div">
@@ -68,7 +72,9 @@ export default async function ArbeitsdienstSeite({
           </div>
         </Gruppe>
       ) : null}
+      </div>
 
+      <div className="dienst-einsaetze">
       {/* --- Einsätze ------------------------------------------------------ */}
       {eventsRes.error ? (
         <Gruppe kopf="Einsätze" id="h-einsaetze" als="div">
@@ -99,8 +105,10 @@ export default async function ArbeitsdienstSeite({
           titel={<span className="link-text">{vergangen ? "Kommende Einsätze" : "Vergangene Einsätze"}</span>}
         />
       </Gruppe>
+      </div>
 
       {/* --- Geleistet ----------------------------------------------------- */}
+      <div className="dienst-geleistet">
       <Gruppe kopf={`Geleistet ${jahr}`} id="h-geleistet">
         {eintraegeRes.error ? (
           <li>
@@ -123,6 +131,8 @@ export default async function ArbeitsdienstSeite({
           ))
         )}
       </Gruppe>
+      </div>
+      </div>
     </div>
   );
 }

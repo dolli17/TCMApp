@@ -184,9 +184,8 @@ test.describe("Ein Konto pro Browser", () => {
     await anmelden(page, NUTZER.mitglied);
     const tab2 = await context.newPage();
     await tab2.goto("/konto");
-    // Die Nutzerkarte der Seitenleiste fragt einmal nach (U28).
+    // Die rote Zeile am Ende des Kontos meldet gleich ab (Board KontoStart).
     await tab2.getByRole("button", { name: "Abmelden" }).first().click();
-    await tab2.getByRole("dialog", { name: "Wirklich abmelden?" }).getByRole("button", { name: "Abmelden" }).click();
     await expect(tab2).toHaveURL(/\/login/);
 
     await expect(page).toHaveURL(/\/login\?grund=abgemeldet/, { timeout: 10_000 });
@@ -290,7 +289,7 @@ test.describe("Platzbuchung", () => {
 
     // Mitspieler durch Tippen finden statt aus 300 Namen zu scrollen
     await mitspielerWaehlen(fenster, MITSPIELER.mia);
-    await expect(fenster.locator(".marken li")).toHaveCount(1);
+    await expect(fenster.locator(".spieler-kreise .gewaehlt")).toHaveCount(1);
 
     await fenster.getByRole("button", { name: /buchen/i }).click();
     await expect(page.locator(".hinweis.erfolg")).toContainText("gebucht", { timeout: 15_000 });
@@ -307,9 +306,10 @@ test.describe("Platzbuchung", () => {
 
     const verwalten = await oeffneBuchung(page, "Platz 1", "11:00");
     // Mia entfernen. Beim Einzel ist genau ein Mitspieler erlaubt, deshalb
-    // muss erst Platz gemacht werden.
-    await expect(verwalten.locator(".marken li")).toContainText(MITSPIELER.mia);
-    await verwalten.locator(".marken li button").first().click();
+    // muss erst Platz gemacht werden. Die Spieler ändert man unter „Bearbeiten“.
+    await verwalten.getByRole("button", { name: "Bearbeiten" }).click();
+    await expect(verwalten.locator(".spieler-zeilen")).toContainText(MITSPIELER.mia);
+    await verwalten.getByRole("button", { name: `${MITSPIELER.mia} entfernen` }).click();
 
     // Ein anderer Mitspieler als der eben entfernte - sonst aendert sich
     // nichts und der Speichern-Knopf bleibt zu Recht gesperrt.
@@ -339,8 +339,8 @@ test.describe("Platzbuchung", () => {
 
     const zeiten = page.locator(".raster-zeiten .stunde");
     await expect(zeiten).toHaveCount(13);
-    await expect(zeiten.first()).toHaveText("08:00");
-    await expect(zeiten.last()).toHaveText("20:00");
+    await expect(zeiten.first()).toHaveText("08");
+    await expect(zeiten.last()).toHaveText("20");
   });
 
   /**
@@ -611,14 +611,15 @@ test.describe("Meine Buchungen und Benachrichtigungen", () => {
   test("eingetragen werden, benachrichtigt werden, austragen storniert die Buchung", async ({
     page,
   }) => {
-    // 1. Wie heisst das Testmitglied? Der Name steht in der Seitenleiste.
+    // 1. Wie heisst das Testmitglied? Der Name steht im Konto oben.
     await anmelden(page, NUTZER.mitglied);
-    const name = ((await page.locator(".seitenleiste .nutzerkarte .name").textContent()) ?? "").trim();
+    await page.goto("/konto");
+    const name = ((await page.locator(".profil-zeile .titel b").textContent()) ?? "").trim();
     expect(name.length, "Der Name des Testmitglieds ist nicht lesbar").toBeGreaterThan(2);
     // Voller Name, nicht nur der Nachname: "Bauer" gibt es im Testbestand
     // mehrfach, und der erste Treffer waere die falsche Person.
     const [vorname, ...rest] = name.split(" ");
-    const alsListenzeile = `${rest.join(" ")}, ${vorname}`;
+    const alsListenzeile = `${vorname} ${rest.join(" ")}`;
 
     // 2. Der Admin bucht und traegt das Mitglied als Mitspieler ein.
     await anmelden(page, NUTZER.admin);
@@ -632,7 +633,7 @@ test.describe("Meine Buchungen und Benachrichtigungen", () => {
       .first();
     await expect(treffer).toBeVisible();
     await treffer.click();
-    await expect(fenster.locator(".marken li")).toContainText(name);
+    await expect(fenster.getByRole("button", { name: `${name} entfernen` })).toBeVisible();
 
     const platz = "Platz 3";
     const startzeit = "11:00";
@@ -725,8 +726,8 @@ test.describe("Offene Spiele und Gäste", () => {
     // Doppel: vier Plätze, damit nach Bucher, Gast und Beitretendem noch Luft
     // bleibt und die Buchung ausgeschrieben werden kann.
     await fenster.getByRole("radio", { name: "Doppel" }).check();
-    await fenster.getByRole("button", { name: /Gast hinzufügen/ }).click();
-    await expect(fenster.locator(".marken li.gast")).toHaveCount(1);
+    await fenster.getByRole("button", { name: /Gast mitbringen/ }).click();
+    await expect(fenster.locator(".spieler-kreise .avatar.gast")).toHaveCount(1);
     await expect(fenster.locator(".gasthinweis")).toContainText("10,00 €");
 
     await fenster.getByLabel("Mitspieler gesucht").check();
@@ -989,7 +990,7 @@ test.describe("Serien ändern, sperren, Gründe nennen", () => {
 
     // Sperren ohne Grund, nur mit Kategorie: im Block steht die Kategorie.
     await fenster.getByRole("button", { name: "Stattdessen sperren" }).click();
-    await fenster.getByLabel("Kategorie").selectOption({ label: "Verbandsspiel" });
+    await fenster.getByRole("radio", { name: "Verbandsspiel" }).check();
     await fenster.getByRole("button", { name: "Sperren", exact: true }).click();
     await expect(page.locator(".hinweis.erfolg")).toContainText("gesperrt", { timeout: 15_000 });
     const blockung = page.locator(".plan-raster button.beleg.gesperrt", { hasText: "Verbandsspiel" }).first();
@@ -998,8 +999,8 @@ test.describe("Serien ändern, sperren, Gründe nennen", () => {
     // Bearbeiten: andere Kategorie, ein Grund, eine halbe Stunde länger.
     await blockung.click();
     const blatt = page.locator("dialog.fenster");
-    await blatt.getByRole("button", { name: "Sperrung bearbeiten" }).click();
-    await blatt.getByLabel("Kategorie").selectOption({ label: "Platzpflege" });
+    await blatt.getByRole("button", { name: "Bearbeiten" }).click();
+    await blatt.getByRole("radio", { name: "Platzpflege" }).check();
     await blatt.getByLabel("Grund (freiwillig)").fill("ZZTest Nässe");
     const bis = blatt.getByLabel("Bis");
     const [h, m] = (await bis.inputValue()).split(":").map(Number);
@@ -1068,21 +1069,20 @@ test.describe("Serien ändern, sperren, Gründe nennen", () => {
  * Sache stehen.
  */
 test.describe("Verwaltung", () => {
-  test("die Seitenleiste führt in sieben Bereiche, ohne zweites Menü", async ({ page }) => {
+  test("die Seitenleiste führt in fünf Bereiche, Einstellungen unten", async ({ page }) => {
     await anmelden(page, NUTZER.admin);
+    await page.goto("/admin/mitglieder");
 
-    // Ein Menü statt drei (docs/design/clubhaus/verwaltung, Regel 1): die
-    // Seitenleiste fuehrt die Bereiche einzeln, ein Reiterband gibt es nicht mehr.
+    // Board „TCM Web – neues Design“, Verwaltung: fünf Bereiche, im aktiven
+    // die Unterpunkte; die Einstellungen stehen unten für sich.
     const nav = page.getByRole("navigation", { name: "Verwaltungsmenü" });
-    await nav.getByRole("link", { name: "Übersicht" }).click();
-    await page.waitForURL(/\/admin$/);
-
-    for (const name of [
-      "Übersicht", "Mitglieder", "Arbeitsdienst", "Finanzen", "Plätze & Serien", "Getränke", "System",
-    ]) {
+    for (const name of ["Eingang", "Mitglieder", "Plätze", "Veranstaltungen", "Finanzen"]) {
       await expect(nav.getByRole("link", { name: new RegExp(`^${name}`) })).toBeVisible();
     }
-    await expect(page.getByRole("navigation", { name: "Verwaltung", exact: true })).toHaveCount(0);
+    await expect(nav.getByRole("link", { name: "Arbeitsdienst" })).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "Einstellungen" }).getByRole("link", { name: "Einstellungen" })).toBeVisible();
+    await nav.getByRole("link", { name: /^Eingang/ }).click();
+    await page.waitForURL(/\/admin$/);
   });
 
   test("die Buchungsregeln stehen bei den Plätzen", async ({ page }) => {
@@ -1131,7 +1131,7 @@ test.describe("Verwaltung", () => {
     await expect(segmente.getByRole("link", { name: "Übersicht" })).toHaveAttribute("aria-current", "page");
     await expect(page.getByRole("heading", { name: "Finanzen", level: 1 })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Zu tun" })).toBeVisible();
-    await expect(page.getByText("Noch nicht eingezogen")).toBeVisible();
+    await expect(page.getByText("Noch nicht eingezogen", { exact: true })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Getränkemonate" })).toBeVisible();
 
     // Im Kopf: ein zweiter Knopf öffnet das Formular für eine Forderung von Hand
@@ -1229,7 +1229,8 @@ test.describe("Verwaltung", () => {
 
   test("der Arbeitsdienst ist ein eigener Bereich", async ({ page }) => {
     await anmelden(page, NUTZER.admin);
-    await page.goto("/admin");
+    // Der Arbeitsdienst steht in der Seitenleiste unter „Mitglieder“ (Board Verwaltung).
+    await page.goto("/admin/mitglieder");
 
     await page.getByRole("navigation", { name: "Verwaltungsmenü" }).getByRole("link", { name: "Arbeitsdienst" }).click();
     await page.waitForURL(/\/admin\/arbeitsdienst$/);
@@ -1405,7 +1406,7 @@ test.describe("Verwaltung", () => {
     const zuTun = page.locator('.liste-gruppe[aria-label="Zu tun"]');
     await zuTun.getByRole("link", { name: /Pfand · noch nicht eingezogen/ }).click();
     await page.waitForURL(/\/admin\/finanzen\/einzuege\/neu\?gruppe=/);
-    await expect(page.getByRole("checkbox", { name: /Pfand/ })).toBeChecked();
+    await expect(page.getByRole("checkbox", { name: /^Pfand/ })).toBeChecked();
 
     // Ein Tag, ein Name, eine Vorschau
     await expect(page.getByLabel("Bezeichnung")).toHaveValue("Pfand");
@@ -1448,7 +1449,7 @@ test.describe("Verwaltung", () => {
     await expect(fenster.locator(".hinweis.erfolg")).toBeVisible({ timeout: 20_000 });
 
     await page.goto("/admin/finanzen/einzuege/neu");
-    await page.getByRole("checkbox", { name: /Pfand/ }).first().check();
+    await page.getByRole("checkbox", { name: /^Pfand/ }).first().check();
     const wer = page.locator("section", { has: page.getByRole("heading", { name: "Wer ist dabei?" }) });
     await expect(wer.locator(".kachel.gruen")).toContainText("Lastschrift", { timeout: 20_000 });
     await page.getByRole("button", { name: "Ankündigen und Einzug anlegen" }).click();
@@ -1496,7 +1497,7 @@ test.describe("Verwaltung", () => {
     await expect(fenster.locator(".hinweis.erfolg")).toBeVisible({ timeout: 20_000 });
 
     await page.goto("/admin/finanzen/einzuege/neu");
-    await page.getByRole("checkbox", { name: /Pfand/ }).first().check();
+    await page.getByRole("checkbox", { name: /^Pfand/ }).first().check();
     const tag = await page.getByLabel("Abbuchungstag").inputValue();
     const abbuchung = tag.split("-").reverse().join(".");
     const wer = page.locator("section", { has: page.getByRole("heading", { name: "Wer ist dabei?" }) });
@@ -1675,7 +1676,7 @@ test.describe("Buchung umsetzen", () => {
 
     // Das Blatt im ersten Tab weiß davon nichts – die Datenbank schon.
     await fenster.getByRole("button", { name: "Hierhin umsetzen" }).click();
-    await expect(fenster.locator(".hinweis.fehler")).toContainText("bereits belegt", { timeout: 15_000 });
+    await expect(fenster.locator(".blatt-fehler")).toContainText("bereits belegt", { timeout: 15_000 });
 
     // Aufräumen: beide Buchungen wieder weg.
     await storniere(zweiter, ziel.platz, ziel.zeit);

@@ -5,6 +5,7 @@ import { bookingActions } from "@tcm/core";
 import { austragen, stornieren } from "@/app/plan/aktionen";
 import { Leerzustand } from "@/components/Leerzustand";
 import { Rueckfrage } from "./Rueckfrage";
+import { Avatare, DatumKachel, LANGDATUM, UHR, relativerTag } from "./SpielKarteTeile";
 
 export interface MeineBuchung {
   booking_id: string;
@@ -20,19 +21,6 @@ export interface MeineBuchung {
   bin_bucher: boolean;
 }
 
-const TAG = new Intl.DateTimeFormat("de-DE", {
-  weekday: "long",
-  day: "2-digit",
-  month: "long",
-  timeZone: "Europe/Berlin",
-});
-
-const UHR = new Intl.DateTimeFormat("de-DE", {
-  hour: "2-digit",
-  minute: "2-digit",
-  timeZone: "Europe/Berlin",
-});
-
 /**
  * Die eigenen Termine als Liste.
  *
@@ -42,10 +30,14 @@ const UHR = new Intl.DateTimeFormat("de-DE", {
  * verstecken waere die Einladung, versehentlich vier Leuten den Platz zu
  * nehmen.
  */
-export function MeineBuchungen({ buchungen, jetzt }: {
+export function MeineBuchungen({ buchungen, jetzt, ich = null, gesucht = [] }: {
   buchungen: MeineBuchung[];
   /** Zeitpunkt der Seite als ISO-Zeitstempel - ab Spielbeginn gibt es nichts mehr zu stornieren. */
   jetzt: string;
+  /** Voller Name des Mitglieds - in der Liste der Mitspieler steht dafür „Du“. */
+  ich?: string | null;
+  /** Buchungen, die gerade Mitspieler suchen (open_matches). */
+  gesucht?: string[];
 }) {
   const [meldung, setMeldung] = useState<{ ok: boolean; text: string } | null>(null);
   const [nachfrage, setNachfrage] = useState<string | null>(null);
@@ -95,25 +87,41 @@ export function MeineBuchungen({ buchungen, jetzt }: {
 
           return (
             <li key={b.booking_id} className="karte spiel-karte termin">
-              {/* Entwurf "Meine & offene Spiele": groß die Zeit, rechts die Marke,
-                  darunter Tag, Platz und Mitspieler; im Fuß die eine Handlung. */}
-              <div className="kopf">
-                <b className="zeit dpl tnum">{UHR.format(von)} – {UHR.format(bis)}</b>
-                <span className="dein-marker">{b.bin_bucher ? "Dein Spiel" : "Du bist dabei"}</span>
-              </div>
-              <p className="wo">
-                <strong>{TAG.format(von)}</strong> · {b.court_name ?? "Platz"} ·{" "}
-                {b.kind === "blocking" ? (b.title ?? b.type_name) : b.type_name}
-                {!b.bin_bucher && b.owner_name ? ` · gebucht von ${b.owner_name}` : ""}
-                {b.players.length > 0 ? ` · mit ${b.players.join(", ")}` : ""}
-              </p>
-
+              {/* Board Spiele: Datumskachel, Zeit groß, rechts die Marke,
+                  darunter Tag, Platz, Spielform und die Spieler. */}
+              <DatumKachel d={von} />
+              <div className="spiel-text">
+                <div className="kopf">
+                  <b className="zeit dpl tnum">{UHR.format(von)} – {UHR.format(bis)}</b>
+                  <span className="dein-marker">{b.bin_bucher ? "Dein Spiel" : "Du bist dabei"}</span>
+                </div>
+                <p className="wo">
+                  <span className="sr-only">{LANGDATUM.format(von)} · </span>
+                  <span aria-hidden="true">{relativerTag(von, new Date(jetzt))} · </span>
+                  {b.court_name ?? "Platz"} · {b.kind === "blocking" ? (b.title ?? b.type_name) : b.type_name}
+                </p>
+                <div className="spieler-zeile">
+                  <Avatare
+                    ich
+                    eng
+                    namen={[
+                      ...(!b.bin_bucher && b.owner_name ? [b.owner_name] : []),
+                      ...b.players.filter((p) => p !== ich),
+                    ]}
+                  />
+                  <span className="mit-wem">
+                    {b.bin_bucher
+                      ? b.players.length > 0
+                        ? `mit ${b.players.join(", ")}`
+                        : gesucht.includes(b.booking_id) ? "Mitspieler gesucht" : "noch ohne Mitspieler"
+                      : `gebucht von ${b.owner_name ?? "unbekannt"}`}
+                  </span>
+                </div>
               <div className="fuss">
                 {!moeglich ? (
                   <span className="mit">{vorbei ? "Vorbei" : "Läuft"}</span>
                 ) : (
                   <>
-                    <span className="mit">{b.bin_bucher ? "Stornieren geht bis Spielbeginn" : ""}</span>
                     <button
                       type="button"
                       className="leise-rot"
@@ -155,6 +163,7 @@ export function MeineBuchungen({ buchungen, jetzt }: {
                     )}
                   </>
                 )}
+              </div>
               </div>
             </li>
           );

@@ -266,7 +266,11 @@ test.describe("Veranstaltungen für Mitglieder", () => {
       // "Verein" merkt sich den Reiter; die Startseite zeigt den Stand.
       await page.goto("/verein");
       await expect(page).toHaveURL(/\/verein\/veranstaltungen$/);
-      await expect(page.getByRole("link", { name: new RegExp(titel) })).toContainText("Angemeldet");
+      await expect(page.locator(".event-zeile", { hasText: titel })).toContainText("Angemeldet");
+      // Am Schreibtisch steht sie auch rechts unter „Deine Anmeldungen“.
+      await expect(
+        page.getByRole("complementary", { name: "Deine Anmeldungen" }).getByRole("link", { name: new RegExp(titel) }),
+      ).toBeVisible();
       await page.goto("/");
       // Die Startseite zeigt die nächsten zwei Veranstaltungen als Kacheln.
       // Welche, hängt von den übrigen Festen im Bestand ab.

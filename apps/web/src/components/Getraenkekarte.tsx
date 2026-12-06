@@ -219,6 +219,7 @@ export function Getraenkekarte({
         </Rueckfrage>
       )}
 
+      <div className="getraenke-haupt">
       {abschnitte.map((g, i) => (
         <section key={g.titel} className="gruppen-abschnitt" aria-labelledby={`h-karte-${i}`}>
           <h2 className="gruppen-kopf" id={`h-karte-${i}`}>{g.titel}</h2>
@@ -271,6 +272,7 @@ export function Getraenkekarte({
           )}
         </section>
       ))}
+      </div>
 
       <section className="gruppen-abschnitt" id="zuletzt" aria-labelledby="h-zuletzt">
         <h2 className="gruppen-kopf" id="h-zuletzt">Zuletzt</h2>

@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { bookingActions, offenesSpielText, partnerFilterAusZeile, partnerFilterText } from "@tcm/core";
 import { mitspielen } from "@/app/plan/aktionen";
 import { Leerzustand } from "@/components/Leerzustand";
+import { Avatare, LANGDATUM, UHR, relativerTag } from "./SpielKarteTeile";
 
 export interface OffenesSpiel {
   booking_id: string;
@@ -23,15 +24,6 @@ export interface OffenesSpiel {
   fuer?: string | null;
 }
 
-const WOCHENTAG = new Intl.DateTimeFormat("de-DE", { weekday: "long", timeZone: "Europe/Berlin" });
-const DATUM = new Intl.DateTimeFormat("de-DE", { day: "2-digit", month: "long", timeZone: "Europe/Berlin" });
-
-const UHR = new Intl.DateTimeFormat("de-DE", {
-  hour: "2-digit",
-  minute: "2-digit",
-  timeZone: "Europe/Berlin",
-});
-
 /**
  * Wer noch jemanden zum Spielen sucht.
  *
@@ -44,12 +36,15 @@ export function OffeneSpiele({
   spiele,
   eigene = [],
   jetzt,
+  ich = null,
 }: {
   spiele: OffenesSpiel[];
   /** Buchungen, die das angemeldete Mitglied selbst gebucht hat */
   eigene?: string[];
   /** Zeitpunkt der Seite als ISO-Zeitstempel - ab Spielbeginn nimmt join_booking niemanden mehr. */
   jetzt: string;
+  /** Voller Name des Mitglieds - in den Avataren steht dafür „Du“. */
+  ich?: string | null;
 }) {
   const [meldung, setMeldung] = useState<{ ok: boolean; text: string } | null>(null);
   const [laeuft, starte] = useTransition();
@@ -92,35 +87,48 @@ export function OffeneSpiele({
 
           return (
             <li key={s.booking_id} className="karte offen-karte termin">
-              {/* Wie auf der Startseite: Tag und Zeit mit Spielform, darunter Platz und wer sucht */}
-              <div className="text">
+              {/* Board Spiele: „Morgen, 18:00“, Platz und Spielform, rechts die
+                  LK; darunter die Spieler mit freien Plätzen, unten wer sucht. */}
+              <div className="kopf">
                 <div className="wann">
-                  <b className="tnum">{WOCHENTAG.format(von)}, {DATUM.format(von)}</b>
-                  <span className="marke-klein">{s.type_name}</span>
+                  <b className="dpl tnum">
+                    <span className="sr-only">{LANGDATUM.format(von)}, </span>
+                    <span aria-hidden="true">{relativerTag(von, new Date(jetzt), true)}, </span>
+                    {UHR.format(von)}
+                    <span className="sr-only"> bis {UHR.format(bis)}</span>
+                  </b>
+                  <small>{s.court_name ?? "Platz"} · {s.type_name}</small>
                 </div>
-                <strong>{text.kopf}</strong>
-                <small>
-                  {s.court_name ?? "Platz"} ·{" "}
-                  <span className="tnum">
-                    {UHR.format(von)}–{UHR.format(bis)}
-                  </span>
-                </small>
-                {zusatz && <small className="offen-filter">{zusatz}</small>}
-                {text.dabei && <small>{text.dabei}</small>}
+                {zusatz ? (
+                  <span className="lk-marke offen-filter">{zusatz}</span>
+                ) : (
+                  <span className="lk-marke">alle LK</span>
+                )}
               </div>
-
-              {s.bin_dabei ? (
-                <span className="dein-marker">Du bist dabei</span>
-              ) : !darf.join ? null : (
-                <button
-                  type="button"
-                  className="knopf klein"
-                  disabled={laeuft}
-                  onClick={() => beitreten(s.booking_id)}
-                >
-                  Mitspielen
-                </button>
-              )}
+              <Avatare
+                ich={s.bin_dabei || eigenes}
+                namen={[
+                  ...(!eigenes && s.owner_name ? [s.owner_name] : []),
+                  ...s.players.filter((p) => p && p !== ich),
+                ]}
+                frei={s.frei}
+              />
+              <div className="fuss">
+                <strong>{text.kopf}</strong>
+                {text.dabei && <span className="sr-only">{text.dabei}</span>}
+                {s.bin_dabei || eigenes ? (
+                  <span className="dein-marker">Du bist dabei</span>
+                ) : !darf.join ? null : (
+                  <button
+                    type="button"
+                    className="knopf haupt klein"
+                    disabled={laeuft}
+                    onClick={() => beitreten(s.booking_id)}
+                  >
+                    Mitspielen
+                  </button>
+                )}
+              </div>
             </li>
           );
         })}

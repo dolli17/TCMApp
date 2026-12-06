@@ -35,9 +35,14 @@ export default async function GetraenkeSeite() {
   const monat = new Intl.DateTimeFormat("de-DE", { month: "long", timeZone: "Europe/Berlin" }).format(new Date());
 
   return (
-    <div className="verein-getraenke listenbreite">
-      <VereinSegmente aktiv="getraenke" />
+    <div className="verein-getraenke verein neu">
+      <VereinSegmente aktiv="getraenke" unter={`Getränke im ${monat}`} />
 
+      {/* Am Rechner: links die Karte, rechts Dein Monat und Zuletzt
+          (Board Getränke). Die Reihenfolge im Dokument bleibt Monat, Karte,
+          Zuletzt; die Spalten legt das Grid fest. */}
+      <div className="getraenke-spalten">
+      <div className="getraenke-monat">
       <Gruppe kopf="Dein Monat" id="h-monat" als="nav" label={`Getränke im ${monat}`} fuss="Wird mit der Monatsabrechnung eingezogen.">
         <a
           href="#zuletzt"
@@ -56,6 +61,7 @@ export default async function GetraenkeSeite() {
           <ZeilenPfeil />
         </a>
       </Gruppe>
+      </div>
 
       <Getraenkekarte
         artikel={karteRes.data ?? []}
@@ -63,6 +69,7 @@ export default async function GetraenkeSeite() {
         stornoFensterMinuten={stornoFenster}
         kontoId={nutzerRes.data.user?.id ?? "anonym"}
       />
+      </div>
     </div>
   );
 }

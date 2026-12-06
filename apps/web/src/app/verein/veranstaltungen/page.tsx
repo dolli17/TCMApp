@@ -1,4 +1,5 @@
-import { eventMonatsGruppen, translateDbError } from "@tcm/core";
+import { eventDatumKachel, eventKartenZeit, eventMonatsGruppen, eventVorbei, translateDbError } from "@tcm/core";
+import Link from "next/link";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { alsMitgliedEvent } from "@/lib/veranstaltungen";
 import { EventZeile } from "@/components/EventZeile";
@@ -26,11 +27,15 @@ export default async function VeranstaltungenSeite({
   const jetzt = new Date();
   const liste = (data ?? []).map(alsMitgliedEvent).filter((e) => e.kind !== "arbeitsdienst");
   const gruppen = eventMonatsGruppen(liste, jetzt, vergangen);
+  // Seitenspalte am Rechner (Board Veranstaltungen): wofür ich angemeldet bin
+  const meine = liste.filter((e) => e.mein_status === "registered" && e.status !== "cancelled" && !eventVorbei(e, jetzt));
 
   return (
-    <div className="verein-veranstaltungen listenbreite">
-      <VereinSegmente aktiv="veranstaltungen" />
+    <div className="verein-veranstaltungen verein neu">
+      <VereinSegmente aktiv="veranstaltungen" unter="Feste, Turniere und Termine" />
 
+      <div className="verein-spalten">
+      <div className="verein-haupt">
       {error ? (
         <Fehlerzustand kompakt titel="Die Veranstaltungen ließen sich nicht laden." text={translateDbError(error)} />
       ) : gruppen.length === 0 ? (
@@ -59,6 +64,33 @@ export default async function VeranstaltungenSeite({
           titel={<span className="link-text">{vergangen ? "Kommende Veranstaltungen" : "Vergangene Veranstaltungen"}</span>}
         />
       </Gruppe>
+      </div>
+
+      {!error && (
+        <aside className="verein-seite" aria-labelledby="h-meine">
+          <section className="seiten-karte">
+            <h2 id="h-meine">Deine Anmeldungen</h2>
+            {meine.length === 0 ? (
+              <p className="leer-klein">Du bist für nichts angemeldet.</p>
+            ) : (
+              <ul className="meine-anmeldungen">
+                {meine.map((e) => {
+                  const k = eventDatumKachel(e.starts_at);
+                  return (
+                    <li key={e.id}>
+                      <Link href={`/verein/veranstaltungen/${e.id}`}>
+                        <span className="mini-kachel" aria-hidden="true"><small>{k.monat}</small><b>{k.tag}</b></span>
+                        <span className="titel"><b>{e.title}</b><small>{eventKartenZeit(e)}</small></span>
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </section>
+        </aside>
+      )}
+      </div>
     </div>
   );
 }

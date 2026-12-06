@@ -78,14 +78,14 @@ test.describe("Buchungsregeln im Plan", () => {
     await fenster.getByRole("radio", { name: "Doppel" }).check();
 
     await mitspielerWaehlen(fenster, MITSPIELER.mia);
-    await expect(fenster.locator(".marken li")).toHaveCount(1);
+    await expect(fenster.locator(".spieler-kreise .gewaehlt")).toHaveCount(1);
 
     // Vorher liess der Knopf das zu, und erst die Datenbank lehnte ab.
     const knopf = fenster.getByRole("button", { name: /buchen/i });
     await expect(knopf).toBeDisabled();
     await expect(fenster.locator(".hinweis.besetzung")).toContainText("Noch 1 Mitspieler wählen");
     await expect(knopf).toHaveAccessibleDescription(/Noch 1 Mitspieler wählen/);
-    await expect(fenster.locator(".fussnote")).toHaveText("Stornieren geht bis Spielbeginn");
+    await expect(fenster.locator(".fussnote")).toHaveText("Stornieren geht bis Spielbeginn.");
 
     // Der gesperrte Knopf bucht nicht, sondern fuehrt zur Mitspielersuche (U40).
     // force: Playwright wartet sonst, bis der Knopf nicht mehr aria-disabled ist.
@@ -96,7 +96,7 @@ test.describe("Buchungsregeln im Plan", () => {
     await fenster.getByRole("switch").check();
     await expect(knopf).toBeEnabled();
     await expect(fenster.locator(".hinweis.besetzung")).toHaveCount(0);
-    await expect(fenster.locator(".fussnote")).toHaveText("Stornieren geht bis Spielbeginn");
+    await expect(fenster.locator(".fussnote")).toHaveText("Stornieren geht bis Spielbeginn.");
   });
 
   test("eine begonnene Buchung bietet kein Stornieren mehr an (B13)", async ({ page }) => {

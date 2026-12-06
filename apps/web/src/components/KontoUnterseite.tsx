@@ -23,7 +23,7 @@ export async function KontoUnterseite({
   const angemeldet = zuProfil ? await getCurrentMember() : null;
   const name = [angemeldet?.member?.first_name, angemeldet?.member?.last_name].filter(Boolean).join(" ") || "Zurück";
   return (
-    <div className="konto-unterseite">
+    <div className="konto-unterseite neu">
       <header className="unterseite-kopf">
         {zuProfil ? (
           <Link href="/konto/profil" className="zurueck">‹ {name}</Link>

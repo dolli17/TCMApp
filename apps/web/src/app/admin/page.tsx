@@ -1,13 +1,10 @@
 import Link from "next/link";
 import {
-  adminTodos, einzugGruppeTitel, einzugStand, formatCents, localMinutes, timeToMinutes, timelinePosition,
-  timelineSegments, type ChargeKind, type DebitBatchStatus,
+  adminTodos, blockingLabel, einzugGruppeTitel, formatCents, type ChargeKind, type DebitBatchStatus,
 } from "@tcm/core";
-import { createServerSupabase } from "@/lib/supabase/server";
-import { Geldweg } from "@/components/Geldweg";
+import { createServerSupabase, getCurrentMember } from "@/lib/supabase/server";
 import { Gruppenkopf, Listenzeile } from "@/components/Listenzeile";
 import { Symbol } from "@/components/Navigation";
-import { MiniZeitleiste } from "@/components/MiniZeitleiste";
 
 export const dynamic = "force-dynamic";
 
@@ -15,6 +12,34 @@ const BERLIN = "Europe/Berlin";
 const HEUTE_LANG = new Intl.DateTimeFormat("de-DE", {
   weekday: "long", day: "numeric", month: "long", timeZone: BERLIN,
 });
+const UHR = new Intl.DateTimeFormat("de-DE", { hour: "2-digit", minute: "2-digit", timeZone: BERLIN });
+const TAG_MONAT = new Intl.DateTimeFormat("de-DE", { day: "2-digit", month: "2-digit", timeZone: BERLIN });
+const STUNDE = new Intl.DateTimeFormat("de-DE", { hour: "numeric", hourCycle: "h23", timeZone: BERLIN });
+
+/** Guten Morgen bis 11 Uhr, Guten Tag bis 18 Uhr, danach Guten Abend. */
+function gruss(d: Date): string {
+  const h = Number(STUNDE.format(d));
+  return h < 11 ? "Guten Morgen" : h < 18 ? "Guten Tag" : "Guten Abend";
+}
+
+/** Symbol und Farbe einer Aufgabe nach ihrer Art (Board Eingang). */
+function aufgabenArt(key: string): { symbol: string; ton: string } {
+  if (key === "ruecklaeufer") return { symbol: "warnung", ton: "rot" };
+  if (key.startsWith("lauf") || key === "ankuendigung") return { symbol: "datei", ton: "gelb" };
+  if (key === "antraege") return { symbol: "person-plus", ton: "blau" };
+  if (key.startsWith("getraenke")) return { symbol: "becher", ton: "blau" };
+  return { symbol: "euro", ton: "blau" };
+}
+
+/** "Platz 3", "Platz 3–6" oder "Platz 1, 4" aus den Nummern der Plätze. */
+function platzText(namen: string[]): string {
+  const nummern = namen.map((n) => Number(/(\d+)/.exec(n)?.[1] ?? NaN));
+  if (nummern.some((n) => !Number.isFinite(n))) return namen.join(", ");
+  const s = [...nummern].sort((a, b) => a - b);
+  if (s.length === 1) return `Platz ${s[0]}`;
+  const lueckenlos = s.every((n, i) => i === 0 || n === s[i - 1]! + 1);
+  return lueckenlos ? `Platz ${s[0]}–${s.at(-1)}` : `Platz ${s.join(", ")}`;
+}
 
 /** Die Bereiche als Liste - am Telefon, wo keine Seitenleiste steht. */
 const BEREICHE = [
@@ -47,8 +72,10 @@ export default async function VerwaltungSeite() {
   const supabase = await createServerSupabase();
   const heute = heuteInBerlin();
 
+  const jahresbeginn = `${heute.slice(0, 4)}-01-01`;
   const [
-    antraegeRes, mitgliederRes, plaetzeRes, planRes, einstellungRes, forderungenRes, laeufeRes, monateRes,
+    antraegeRes, mitgliederRes, plaetzeRes, planRes, forderungenRes, laeufeRes, monateRes,
+    neuRes, mandateRes, aktiveRes, eventRes, angemeldet,
   ] = await Promise.all([
     supabase
       .from("membership_applications")
@@ -60,45 +87,45 @@ export default async function VerwaltungSeite() {
       .eq("status", "active"),
     supabase.from("courts").select("id, name").eq("active", true).order("position"),
     supabase.rpc("day_schedule", { p_date: heute }),
-    supabase.rpc("booking_settings"),
     supabase
       .from("charges")
       .select("kind, period_label, event_id, amount_cents, status, due_date, debit_items(result), events(title)")
       .in("status", ["open", "notified", "returned"]),
     supabase.rpc("debit_batch_overview", { p_limit: 6 }),
     supabase.from("billing_periods").select("year, month, status").in("status", ["open", "closed"]),
+    supabase
+      .from("memberships")
+      .select("id", { count: "exact", head: true })
+      .gte("started_on", jahresbeginn),
+    supabase.from("sepa_mandates").select("member_id").eq("status", "active"),
+    supabase.from("members").select("id").eq("status", "active"),
+    supabase
+      .from("events")
+      .select("id, title, starts_at, max_participants, event_registrations(id, cancelled_at)")
+      .eq("status", "published")
+      .gte("starts_at", new Date().toISOString())
+      .order("starts_at")
+      .limit(1)
+      .maybeSingle(),
+    getCurrentMember(),
   ]);
 
   // --- Kennzahlen ----------------------------------------------------------
   const offeneAntraege = antraegeRes.count ?? 0;
   const plaetze = plaetzeRes.data ?? [];
   const belegung = planRes.data ?? [];
-  const buchungen = belegung.filter((b) => b.kind === "booking");
-  const gebuchtePlaetze = new Set(buchungen.map((b) => b.court_id)).size;
   const forderungen = forderungenRes.data ?? [];
   const offenSumme = forderungen.reduce((s, f) => s + f.amount_cents, 0);
 
   // --- Der laufende Einzug -----------------------------------------------
-  // Der juengste, der noch nicht abgeschlossen ist und etwas enthaelt; ein
-  // leerer Entwurf laeuft nicht. Die Liste kommt neueste zuerst.
   const offeneLaeufe = (laeufeRes.data ?? []).filter((l) => l.status !== "completed" && l.item_count > 0);
   const lauf = offeneLaeufe[0] ?? null;
-  const stand = lauf
-    ? einzugStand({
-        status: lauf.status as DebitBatchStatus,
-        collectionDate: lauf.collection_date,
-        itemCount: lauf.item_count,
-        returned: lauf.zurueck,
-        today: heute,
-      })
-    : null;
   const laufHref = lauf ? `/admin/finanzen/einzuege/${lauf.id}` : "/admin/finanzen?abschnitt=einzuege";
 
   // Was in keinem Einzug steckt und noch eingezogen werden kann.
   const imEinzug = (f: (typeof forderungen)[number]) =>
     (f.debit_items ?? []).some((i) => i.result === "pending" || i.result === "settled");
   const ohneEinzug = forderungen.filter((f) => f.status !== "returned" && !imEinzug(f));
-  const ohneEinzugSumme = ohneEinzug.reduce((s, f) => s + f.amount_cents, 0);
 
   // Fuer "Heute zu tun" zaehlt der Einzug, bei dem etwas zu tun ist - nicht
   // der juengste.
@@ -134,184 +161,162 @@ export default async function VerwaltungSeite() {
   });
   const aufgabenFehler = antraegeRes.error ?? forderungenRes.error ?? monateRes.error;
 
-  // --- Die Anlage heute ----------------------------------------------------
-  const einstellungen = einstellungRes.data?.[0];
-  const auf = timeToMinutes(String(einstellungen?.opening_time ?? "08:00"));
-  const zu = timeToMinutes(String(einstellungen?.closing_time ?? "21:00"));
-  const jetzt = timelinePosition(localMinutes(new Date()), auf, zu);
-  const anlageFehler = plaetzeRes.error ?? planRes.error ?? einstellungRes.error;
+  // --- Kennzahlen (Board Eingang) -----------------------------------------
+  const mitMandat = new Set((mandateRes.data ?? []).map((m) => m.member_id));
+  const ohneMandat = (aktiveRes.data ?? []).filter((m) => !mitMandat.has(m.id)).length;
+  const naechste = eventRes.data;
+  const angemeldete = (naechste?.event_registrations ?? []).filter((r) => !r.cancelled_at).length;
 
   const kennzahlen = [
     {
-      label: "Mitglieder",
+      label: "Aktive Mitglieder",
       wert: mitgliederRes.error ? "–" : String(mitgliederRes.count ?? 0),
-      info: "aktiv",
+      info: neuRes.error ? "" : `+${neuRes.count ?? 0} seit Jahresbeginn`,
       href: "/admin/mitglieder",
     },
     {
-      label: "Heute gebucht",
-      wert: planRes.error ? "–" : String(buchungen.length),
-      info: `auf ${gebuchtePlaetze} von ${plaetze.length} Plätzen`,
-      href: "/plan",
-    },
-    {
-      label: "Offen",
+      label: "Offene Forderungen",
       wert: forderungenRes.error ? "–" : formatCents(offenSumme),
-      info: "alle Forderungen",
+      info: `${forderungen.length} ${forderungen.length === 1 ? "Posten" : "Posten"}`,
       href: "/admin/finanzen?abschnitt=forderungen",
     },
     {
-      label: "Anträge",
-      wert: antraegeRes.error ? "–" : String(offeneAntraege),
-      info: offeneAntraege === 0 ? "nichts zu prüfen" : "warten auf Prüfung",
-      href: "/admin/mitglieder/antraege",
+      label: "Ohne Mandat",
+      wert: mandateRes.error || aktiveRes.error ? "–" : String(ohneMandat),
+      info: "aktive ohne SEPA-Mandat",
+      href: "/admin/mitglieder?art=ohne-mandat",
+    },
+    {
+      label: "Nächste Veranstaltung",
+      wert: naechste ? `${TAG_MONAT.format(new Date(naechste.starts_at))}` : "–",
+      info: naechste
+        ? `${naechste.title} · ${angemeldete}${naechste.max_participants ? ` von ${naechste.max_participants}` : " angemeldet"}`
+        : "keine geplant",
+      href: naechste ? `/admin/veranstaltungen/${naechste.id}` : "/admin/veranstaltungen",
     },
   ];
 
-  // Die dringendste Aufgabe als grosse Karte, die uebrigen als Zeilen.
-  const erste = aufgaben[0]?.urgent ? aufgaben[0] : null;
-  const weitere = erste ? aufgaben.slice(1) : aufgaben;
-  const nr = stand ? stand.schritte.findIndex((x) => x.state === "aktuell") + 1 : 0;
+  // --- Heute auf den Plätzen: gleiche Zeit und gleiche Art zusammen --------
+  const platzName = new Map(plaetze.map((p) => [p.id, p.name]));
+  const gruppen = new Map<string, { von: string; bis: string; art: string; ton: string; text: string; plaetze: string[]; anzahl: number }>();
+  for (const b of belegung) {
+    const serie = b.series_id !== null;
+    const sperre = b.kind === "blocking" && !serie;
+    const art = serie ? "Serie" : sperre ? blockingLabel(b).kategorie : "Buchung";
+    const ton = serie ? "blau" : sperre ? (art === "Verbandsspiel" ? "gelb" : "rot") : "grau";
+    const text = serie ? (b.title ?? b.type_name) : sperre ? (blockingLabel(b).grund ?? art) : "";
+    const schluessel = `${b.starts_at}|${b.ends_at}|${art}|${text}`;
+    const g = gruppen.get(schluessel) ?? {
+      von: b.starts_at, bis: b.ends_at, art, ton, text, plaetze: [], anzahl: 0,
+    };
+    const name = platzName.get(b.court_id);
+    if (name && !g.plaetze.includes(name)) g.plaetze.push(name);
+    g.anzahl += 1;
+    gruppen.set(schluessel, g);
+  }
+  const heutePlaetze = [...gruppen.values()].sort((a, b) => a.von.localeCompare(b.von));
+  const anlageFehler = plaetzeRes.error ?? planRes.error;
+
+  const vorname = angemeldet?.member?.first_name ?? "";
 
   return (
-    <div className="verwaltung uebersicht">
-      {/* Großer Titel, darunter das Datum (iOS-Stil, TCM-44) */}
+    <div className="verwaltung uebersicht eingang">
+      {/* Board Eingang: Gruß mit Namen, darunter Datum und „das steht heute an“ */}
       <header>
-        <h1 className="pagetitle">Verwaltung</h1>
-        <p className="unterzeile">{HEUTE_LANG.format(new Date())}</p>
+        <h1 className="pagetitle">{gruss(new Date())}{vorname ? `, ${vorname}` : ""}</h1>
+        <p className="unterzeile">{HEUTE_LANG.format(new Date())} · das steht heute an</p>
       </header>
 
-      <div className="uebersicht-raster">
-        <div className="uebersicht-spalte">
-          {/* --- Heute zu tun (Regel 7) ------------------------------------ */}
-          <section className="liste-abschnitt" aria-labelledby="h-zutun">
-            <Gruppenkopf
-              titel="Heute zu tun"
-              id="h-zutun"
-              neben={aufgaben.length > 0 ? `${aufgaben.length} offen` : undefined}
-            />
-            {aufgabenFehler ? (
-              <div className="hinweis fehler">Die offenen Punkte konnten nicht geladen werden.</div>
-            ) : aufgaben.length === 0 ? (
-              <div className="liste-gruppe">
-                <Listenzeile punkt="info" titel="Alles erledigt" kontext="Heute liegt nichts an." />
-              </div>
-            ) : (
-              <>
-                {erste && (
-                  <div className="aufgabe-gross">
-                    <div className="kicker">Zuerst</div>
-                    <b className="titel">{erste.title}</b>
-                    <p>{erste.text}</p>
-                    <Link href={erste.href} className="knopf haupt">
-                      {erste.action}
+      <div className="eingang-kennzahlen">
+        {kennzahlen.map((k) => (
+          <Link key={k.label} href={k.href} className="kennzahl">
+            <span className="label">{k.label}</span>
+            <span className="wert dpl tnum">{k.wert}</span>
+            <span className="info">{k.info}</span>
+          </Link>
+        ))}
+      </div>
+
+      <div className="eingang-raster">
+        {/* --- Zu erledigen ------------------------------------------------- */}
+        <section className="eingang-karte zu-erledigen" aria-labelledby="h-zutun">
+          <div className="eingang-karte-kopf">
+            <h2 id="h-zutun">Zu erledigen</h2>
+            {aufgaben.length > 0 && <span>{aufgaben.length} {aufgaben.length === 1 ? "Aufgabe" : "Aufgaben"}</span>}
+          </div>
+          {aufgabenFehler ? (
+            <div className="hinweis fehler">Die offenen Punkte konnten nicht geladen werden.</div>
+          ) : aufgaben.length === 0 ? (
+            <p className="eingang-leer">Alles erledigt. Heute liegt nichts an.</p>
+          ) : (
+            <ul className="aufgaben">
+              {aufgaben.map((x) => {
+                const a = aufgabenArt(x.key);
+                return (
+                  <li key={x.key}>
+                    <span className={`aufgabe-symbol ${a.ton}`} aria-hidden="true"><EingangSymbol name={a.symbol} /></span>
+                    <span className="aufgabe-text">
+                      <b>
+                        {x.title}
+                        {x.urgent && <span className="dringend">dringend</span>}
+                      </b>
+                      <small>{x.text}</small>
+                    </span>
+                    <Link href={x.href} className="aufgabe-link">
+                      {x.action}
+                      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m9 6 6 6-6 6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>
                     </Link>
-                  </div>
-                )}
-                {weitere.length > 0 && (
-                  <ul className="liste-gruppe aufgaben" aria-label="Weitere Aufgaben">
-                    {weitere.map((x) => (
-                      <li key={x.key}>
-                        <Listenzeile
-                          href={x.href}
-                          punkt={x.urgent ? "dringend" : "info"}
-                          titel={x.title}
-                          kontext={x.text}
-                          hinweis={x.action}
-                          hinweisTon="blau"
-                        />
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </>
-            )}
-          </section>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
 
-          {/* --- Einzug ----------------------------------------------------- */}
-          <section className="liste-abschnitt" aria-labelledby="h-geldweg">
-            <Gruppenkopf
-              titel={lauf ? `Einzug · ${lauf.title}` : "Einzug"}
-              id="h-geldweg"
-              neben={<Link href={laufHref}>{lauf ? "Öffnen" : "Einzüge"}</Link>}
-            />
-            {forderungenRes.error || laeufeRes.error ? (
-              <div className="hinweis fehler">Der Stand der Einzüge konnte nicht geladen werden.</div>
-            ) : lauf && stand ? (
-              <Link href={laufHref} className="karte geldweg-karte">
-                <ol className="geldweg-balken" aria-hidden="true">
-                  {stand.schritte.map((x) => <li key={x.key} className={x.state} />)}
-                </ol>
-                <span className="zeile">
-                  <b>{nr > 0 ? `Stand ${nr} von 4 · ${stand.schritte[nr - 1]!.name}` : "Abgeschlossen"}</b>
-                  <span className={`statusmarke ${stand.ton}`}>{stand.label}</span>
-                </span>
-                <small>
-                  {formatCents(lauf.total_cents)} · {lauf.item_count} {lauf.item_count === 1 ? "Mitglied" : "Mitglieder"}
-                  {stand.naechster ? ` · Als Nächstes: ${stand.naechster.titel}` : ""}
-                </small>
-                {/* Am Desktop steht der Weg zusätzlich ausgeschrieben */}
-                <span className="nur-breit">
-                  <Geldweg schritte={stand.schritte} />
-                </span>
-              </Link>
-            ) : (
-              <div className="liste-gruppe">
-                <Listenzeile
-                  href={ohneEinzug.length > 0 ? "/admin/finanzen/einzuege/neu" : "/admin/finanzen?abschnitt=einzuege"}
-                  punkt="info"
-                  titel="Gerade läuft kein Einzug"
-                  kontext={
-                    ohneEinzug.length > 0
-                      ? `${ohneEinzug.length} ${ohneEinzug.length === 1 ? "Forderung" : "Forderungen"} über ${formatCents(ohneEinzugSumme)} noch nicht eingezogen.`
-                      : "Alles ist eingezogen."
-                  }
-                  hinweis={ohneEinzug.length > 0 ? "Einzug vorbereiten" : undefined}
-                  hinweisTon="blau"
-                />
-              </div>
-            )}
-          </section>
-        </div>
-
-        <div className="uebersicht-spalte">
-          {/* --- Auf einen Blick ------------------------------------------- */}
-          <section className="liste-abschnitt" aria-labelledby="h-blick">
-            <Gruppenkopf titel="Auf einen Blick" id="h-blick" />
-            <div className="kennzahlen zwei">
-              {kennzahlen.map((k) => (
-                <Link key={k.label} href={k.href} className="kennzahl">
-                  <span className="label">{k.label}</span>
-                  <span className="wert dpl tnum">{k.wert}</span>
-                  <span className="info">{k.info}</span>
+        <div className="eingang-rechts">
+          {/* --- Schnell -------------------------------------------------- */}
+          <section className="schnell" aria-labelledby="h-schnell">
+            <h2 id="h-schnell">Schnell</h2>
+            <nav aria-label="Schnell">
+              {[
+                { href: "/admin/mitglieder?neu=1", label: "Neues Mitglied", symbol: "person-plus" },
+                { href: "/admin/plaetze?sperren=1", label: "Platz sperren", symbol: "verbot" },
+                { href: "/admin/veranstaltungen/neu", label: "Veranstaltung anlegen", symbol: "kalender" },
+                { href: "/admin/finanzen?abschnitt=forderungen&neu=1", label: "Forderung anlegen", symbol: "euro" },
+              ].map((s) => (
+                <Link key={s.label} href={s.href} className="schnell-karte">
+                  <span className="aufgabe-symbol blau" aria-hidden="true"><EingangSymbol name={s.symbol} /></span>
+                  {s.label}
                 </Link>
               ))}
-            </div>
+            </nav>
           </section>
 
-          {/* --- Heute auf der Anlage (Desktop) ----------------------------- */}
-          <section className="liste-abschnitt nur-breit" aria-labelledby="h-anlage">
-            <Gruppenkopf titel="Heute auf der Anlage" id="h-anlage" neben={<Link href="/plan">Plan</Link>} />
-            <div className="karte">
-              {anlageFehler ? (
-                <div className="hinweis fehler">Die Belegung konnte nicht geladen werden.</div>
-              ) : (
-                <ul className="anlage-heute">
-                  {plaetze.map((p) => (
-                    <li key={p.id}>
-                      <span>{p.name}</span>
-                      <MiniZeitleiste
-                        segmente={timelineSegments(belegung.filter((b) => b.court_id === p.id), auf, zu)}
-                        markierung={jetzt}
-                        gross
-                      />
-                    </li>
-                  ))}
-                </ul>
-              )}
+          {/* --- Heute auf den Plätzen ------------------------------------- */}
+          <section className="eingang-karte heute-plaetze" aria-labelledby="h-anlage">
+            <div className="eingang-karte-kopf">
+              <h2 id="h-anlage">Heute auf den Plätzen</h2>
+              <Link href="/admin/plaetze">Belegung</Link>
             </div>
+            {anlageFehler ? (
+              <div className="hinweis fehler">Die Belegung konnte nicht geladen werden.</div>
+            ) : heutePlaetze.length === 0 ? (
+              <p className="eingang-leer">Heute ist nichts eingetragen.</p>
+            ) : (
+              <ul>
+                {heutePlaetze.map((g) => (
+                  <li key={`${g.von}${g.art}${g.text}`}>
+                    <b className="tnum">{UHR.format(new Date(g.von))}–{UHR.format(new Date(g.bis))}</b>
+                    <span>
+                      {platzText(g.plaetze)} ·{" "}
+                      {g.art === "Buchung" ? `${g.anzahl} ${g.anzahl === 1 ? "Buchung" : "Buchungen"}` : g.text}
+                    </span>
+                    <span className={`art-marke ${g.ton}`}>{g.art}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
           </section>
-
           {/* --- Bereiche (nur Telefon; am Desktop führt die Seitenleiste) -- */}
           <section className="liste-abschnitt nur-schmal" aria-labelledby="h-bereiche">
             <Gruppenkopf titel="Bereiche" id="h-bereiche" />
@@ -331,5 +336,22 @@ export default async function VerwaltungSeite() {
         </div>
       </div>
     </div>
+  );
+}
+
+function EingangSymbol({ name }: { name: string }) {
+  const pfade: Record<string, string> = {
+    warnung: "M12 4 2.5 20h19zM12 10v4.5M12 17.2v.3",
+    datei: "M7 3h7l4 4v14H7zM14 3v4h4M12 11v6M9.5 14.5 12 17l2.5-2.5",
+    "person-plus": "M10 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM3 21a7 7 0 0 1 12-5M18 14v6M15 17h6",
+    becher: "M7 4h10l-1.5 16h-7zM7.5 9h9",
+    euro: "M17 6.5A6.5 6.5 0 1 0 17 17.5M4 10.5h9M4 13.5h9",
+    verbot: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM5.6 5.6l12.8 12.8",
+    kalender: "M5 5h14v15H5zM5 10h14M9 3v4M15 3v4",
+  };
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" focusable="false">
+      <path d={pfade[name] ?? pfade.euro} />
+    </svg>
   );
 }

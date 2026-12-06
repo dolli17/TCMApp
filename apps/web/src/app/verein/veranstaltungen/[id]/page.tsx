@@ -43,7 +43,7 @@ export default async function VeranstaltungSeite({ params }: { params: Promise<{
   const dienst = e.kind === "arbeitsdienst" && e.work_hours != null;
 
   return (
-    <div className="veranstaltung-mitglied">
+    <div className="veranstaltung-mitglied neu">
       {/* Entwurf "Veranstaltung": runder Rückweg, Marke, Titel - ohne farbige Fläche.
           Tag und Uhrzeit stehen in der Tabelle darunter. */}
       <header className="event-kopf">

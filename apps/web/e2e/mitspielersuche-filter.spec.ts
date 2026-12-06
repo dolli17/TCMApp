@@ -101,6 +101,8 @@ test.describe("Mitspielersuche mit Filter", () => {
     // Der Bucher lockert die Suche auf 1–25 und Alle.
     await anmelden(page, NUTZER.admin);
     const eigen = await oeffneBuchung(page);
+    // Der Filter steht unter „Bearbeiten“ bei den Spielern (Board Buchungsblätter).
+    await eigen.getByRole("button", { name: "Bearbeiten" }).click();
     const block = eigen.locator(".suchfilter-block");
     await expect(block.getByLabel("LK von")).toHaveValue("10");
     await expect(block.getByLabel("LK bis")).toHaveValue("16");

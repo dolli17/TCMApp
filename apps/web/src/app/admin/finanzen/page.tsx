@@ -95,7 +95,7 @@ const KEINE = Promise.resolve({ data: null, error: null });
 export default async function FinanzenSeite({
   searchParams,
 }: {
-  searchParams: Promise<{ abschnitt?: string; jahr?: string; stand?: string; art?: string; monat?: string }>;
+  searchParams: Promise<{ abschnitt?: string; jahr?: string; stand?: string; art?: string; monat?: string; neu?: string; mitglied?: string }>;
 }) {
   const parameter = await searchParams;
   const { abschnitt, jahr: jahrParam, stand: standParam, art: artParam, monat } = parameter;
@@ -122,7 +122,7 @@ export default async function FinanzenSeite({
 
   const [
     vorschauRes, einstellungRes, monateRes, forderungenRes, artenRes, laeufeRes,
-    mitgliederRes, gastRes, gruppenRes, getraenkeRes,
+    mitgliederRes, gastRes, gruppenRes, getraenkeRes, einzugstagRes,
   ] = await Promise.all([
     gewaehlt === "beitraege" ? supabase.rpc("fee_run_preview", { p_year: jahr }) : KEINE,
     supabase
@@ -154,6 +154,7 @@ export default async function FinanzenSeite({
     segment
       ? supabase.from("billing_periods").select("year, month, status").in("status", ["open", "closed"])
       : KEINE,
+    gewaehlt === "uebersicht" ? supabase.rpc("naechster_einzugstag", {}) : KEINE,
   ]);
 
   // Eine gescheiterte Abfrage darf nicht wie "alles erledigt" oder "kein
@@ -162,7 +163,7 @@ export default async function FinanzenSeite({
   const ladefehler =
     vorschauRes.error ?? einstellungRes.error ?? monateRes.error ?? forderungenRes.error ??
     artenRes.error ?? laeufeRes.error ?? mitgliederRes.error ?? gastRes.error ??
-    gruppenRes.error ?? getraenkeRes.error;
+    gruppenRes.error ?? getraenkeRes.error ?? einzugstagRes.error;
 
   const einstellungen = einstellungRes.data ?? [];
   const glaeubigerId = String(
@@ -215,7 +216,7 @@ export default async function FinanzenSeite({
             unterzeile="Abrechnen, ankündigen, einziehen – Beiträge, Getränke, Arbeitsdienst und Gastgebühren."
           >
             {hauptaktion}
-            {!ladefehler && <ForderungVonHand mitglieder={mitglieder} alsKnopf />}
+            {!ladefehler && <ForderungVonHand mitglieder={mitglieder} alsKnopf anfangsOffen={parameter.neu === "1"} vorwahl={parameter.mitglied} />}
           </VerwaltungsKopf>
 
           <BereichSegmente
@@ -246,6 +247,14 @@ export default async function FinanzenSeite({
 
           {!ladefehler && (
             <>
+              {typeof einzugstagRes.data === "string" && (
+                <NaechsterEinzug
+                  tag={einzugstagRes.data}
+                  heute={heute}
+                  frist={Number(wert("sepa.prenotification_days") || 14)}
+                  automatisch={wert("sepa.auto_collection") === "true"}
+                />
+              )}
               <ZuTun todos={todos} imKopf={einziehbar ? undefined : naechste?.key} />
               <KassenKennzahlen />
               <GetraenkemonatKarte
@@ -644,5 +653,38 @@ function ForderungsFilter({ art, stand }: { art: ChargeKind | null; stand: strin
         </label>
       </form>
     </div>
+  );
+}
+
+/**
+ * Der nächste Einzug als Band oben in der Übersicht (Board Finanzen): wann
+ * er ist und ob die App ihn von selbst ankündigt (sepa.auto_collection).
+ */
+function NaechsterEinzug({
+  tag, heute, frist, automatisch,
+}: { tag: string; heute: string; frist: number; automatisch: boolean }) {
+  const tage = Math.round((Date.parse(`${tag}T12:00:00Z`) - Date.parse(`${heute}T12:00:00Z`)) / 86_400_000);
+  const datum = new Date(`${tag}T12:00:00Z`);
+  const monat = new Intl.DateTimeFormat("de-DE", { month: "short", timeZone: "UTC" }).format(datum).replace(".", "");
+  const ankuendigung = new Intl.DateTimeFormat("de-DE", { day: "numeric", month: "long", timeZone: "UTC" })
+    .format(new Date(Date.parse(`${tag}T12:00:00Z`) - frist * 86_400_000));
+  return (
+    <section className="naechster-einzug" aria-label="Nächster Einzug">
+      <span className="datums-kachel gross" aria-hidden="true">
+        <small>{monat}</small>
+        <b>{datum.getUTCDate()}</b>
+      </span>
+      <span className="text">
+        <b>{tage <= 0 ? "Einzug heute" : tage === 1 ? "Nächster Einzug morgen" : `Nächster Einzug in ${tage} Tagen`}</b>
+        <span>
+          {automatisch
+            ? `Die App kündigt ihn am ${ankuendigung} an und legt ihn von selbst an.`
+            : "Die Automatik ist aus. Bereite den Einzug von Hand vor oder schalte sie in den Regeln ein."}
+        </span>
+      </span>
+      <Link className="knopf" href={automatisch ? "/admin/finanzen?abschnitt=einzuege" : "/admin/finanzen?abschnitt=regeln#einstellungen"}>
+        {automatisch ? "Einzüge ansehen" : "Zu den Regeln"}
+      </Link>
+    </section>
   );
 }

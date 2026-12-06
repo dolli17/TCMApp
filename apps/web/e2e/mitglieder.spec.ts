@@ -54,7 +54,7 @@ async function antragBestaetigen(page: Page, email: string) {
 /** Öffnet das Fenster „Mitglied anlegen“ und füllt Vor- und Nachnamen. */
 async function anlegeFenster(page: Page, nachname: string, vorname = "Test"): Promise<Locator> {
   await page.goto("/admin/mitglieder");
-  await page.getByRole("button", { name: "Mitglied anlegen" }).click();
+  await page.getByRole("button", { name: "Neues Mitglied" }).click();
 
   const fenster = page.locator("dialog.fenster");
   await expect(fenster).toBeVisible();
@@ -149,78 +149,99 @@ test.describe("Mitgliederverwaltung", () => {
 
     // Jedes Mitglied hat einen Login - einen Filter "Ohne Zugang" gibt es
     // nicht mehr.
-    await page.getByRole("link", { name: "Trainer", exact: true }).click();
-    await expect(page).toHaveURL(/art=trainer/);
+    // Die Ansichten über der Tabelle tragen ihre Anzahl (Board VwMitglieder).
+    const ansichten = page.getByRole("navigation", { name: "Ansichten" });
+    await ansichten.getByRole("link", { name: /^Ohne Mandat/ }).click();
+    await expect(page).toHaveURL(/art=ohne-mandat/);
+    await expect(ansichten.getByRole("link", { name: /^Ohne Mandat/ })).toHaveAttribute("aria-current", "true");
     await expect(page.getByRole("link", { name: "Ohne Zugang", exact: true })).toHaveCount(0);
   });
 
-  test("am Desktop stehen Liste und Mitglied nebeneinander", async ({ page }) => {
-    // Regel 6 der Verwaltung v2: ab 1100 px wählt ein Klick per ?id= aus,
-    // ohne die Seite zu wechseln; die Liste bleibt stehen.
+  test("die Tabelle führt zur Seite des Mitglieds, Häkchen öffnen die Sammelleiste", async ({ page }) => {
+    // Board VwMitglieder: eine Zeile führt zum Mitglied; wer Häkchen setzt,
+    // bekommt unten E-Mail und Export.
     await page.setViewportSize({ width: 1440, height: 900 });
     await anmelden(page, NUTZER.admin);
     await page.goto("/admin/mitglieder");
 
     const liste = page.locator('.liste-gruppe[aria-label="Mitglieder"]');
-    const zeile = liste.locator("li a").first();
-    const name = ((await zeile.locator(".titel").textContent()) ?? "").split(",")[0]!.trim();
-    await zeile.click();
+    const erste = liste.locator("li").first();
+    await erste.getByRole("checkbox").check();
+    const leiste = page.getByRole("region", { name: "Auswahl" });
+    await expect(leiste).toContainText("1 Mitglied");
+    await expect(leiste.getByRole("button", { name: "Exportieren" })).toBeVisible();
+    await leiste.getByRole("button", { name: "Auswahl aufheben" }).click();
+    await expect(leiste).toHaveCount(0);
 
-    await expect(page).toHaveURL(/\/admin\/mitglieder\?(.*&)?id=[0-9a-f-]{36}/);
-    await expect(page.locator(".mitglieder-detailseite h2#detail-name")).toContainText(name);
-    await expect(liste).toBeVisible();
-    await expect(liste.locator('a[aria-current="true"]')).toHaveCount(1);
+    const name = ((await erste.locator(".titel").textContent()) ?? "").trim();
+    await erste.locator("a.person").click();
+    await expect(page).toHaveURL(/\/admin\/mitglieder\/[0-9a-f-]{36}/);
+    await expect(page.locator("h2#detail-name, h1")).toContainText(name.split(" ").at(-1)!);
   });
 
-  test("am Telefon führt die Zeile auf die Seite des Mitglieds", async ({ page }) => {
+  test("am Telefon zeigt die Verwaltung einen Hinweis, die Plätze bleiben offen", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await anmelden(page, NUTZER.admin);
     await page.goto("/admin/mitglieder");
-    await page.locator('.liste-gruppe[aria-label="Mitglieder"] li a').first().click();
-    await page.waitForURL(/\/admin\/mitglieder\/[0-9a-f-]{36}$/);
-    await expect(page.locator(".mitglied-profil h1")).toBeVisible();
+    const hinweis = page.getByRole("region", { name: "Verwaltung" });
+    await expect(hinweis).toContainText("für größere Bildschirme");
+    await expect(page.locator('.liste-gruppe[aria-label="Mitglieder"]')).toBeHidden();
+    await hinweis.getByRole("link", { name: "Zu den Plätzen" }).click();
+    await page.waitForURL(/\/admin\/plaetze/);
+    await expect(page.getByRole("region", { name: "Verwaltung" })).toHaveCount(0);
   });
 
-  test("die Seite des Mitglieds hat vier Abschnitte, Geld nennt die Summe offen (TCM-68)", async ({ page }) => {
+  test("die Seite des Mitglieds steht in drei Spalten mit Verlauf (Board VwMitglied)", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
     await anmelden(page, NUTZER.admin);
     await page.goto(`/admin/mitglieder/${MITGLIED_ID.mitglied}`);
 
-    const titel = page.locator(".mitglied-gruppen > section > .gruppenkopf h2");
-    await expect(titel).toHaveText(["Person", "Mitgliedschaft", "Geld", "Zugang & Verlauf"]);
+    // Links Profil, Person, Kontakt, Tennis
+    for (const name of ["Person", "Kontakt", "Tennis"]) {
+      await expect(page.getByRole("region", { name, exact: true })).toBeVisible();
+    }
+    await expect(page.getByRole("link", { name: "Person bearbeiten" })).toHaveAttribute("href", /teil=stammdaten/);
 
-    // Neben dem Titel „Geld“ steht die Summe der offenen Forderungen.
+    // In der Mitte der Verlauf mit Reitern und Notiz
+    const verlauf = page.getByRole("region", { name: "Verlauf" });
+    const reiter = verlauf.getByRole("navigation", { name: "Verlauf filtern" }).getByRole("link");
+    await expect(reiter).toHaveText(["Alles", "Geld", "Buchungen", "Notizen", "Änderungen"]);
+    await expect(verlauf.getByLabel("Notiz für den Vorstand")).toBeVisible();
+    await expect(verlauf.getByRole("link", { name: "Ganzes Änderungsprotokoll" })).toHaveAttribute("href", /teil=protokoll/);
+
+    // Rechts Geld mit der offenen Summe, Zugang, Dieses Jahr, Beenden
     const geld = page.locator("section#geld");
-    await expect(geld.locator(".gruppenkopf .neben")).toHaveText(/^(\d{1,3}(\.\d{3})*,\d{2}\s€ offen|nichts offen)$/);
-    await expect(geld.locator("h3.unterkopf")).toHaveText(["Bank und Mandat", "Offen", "Bisher"]);
-    await expect(geld.getByRole("link", { name: /Beitragsarten/ })).toBeVisible();
+    await expect(geld.locator(".geld-summe")).toHaveText(/^\d{1,3}(\.\d{3})*,\d{2}\s€$/);
+    await expect(page.locator("section#zugang")).toContainText("Zugang zur App");
+    await expect(page.getByRole("region", { name: "Dieses Jahr" })).toContainText("Buchungen");
+    await expect(page.getByRole("link", { name: /Mitgliedschaft beenden/ })).toHaveAttribute("href", /teil=austritt/);
 
-    // Austritt steht als letzte Zeile der Mitgliedschaft, rot.
-    const letzte = page.locator('section#mitgliedschaft nav[aria-label="Mitgliedschaft"] .listenzeile').last();
-    await expect(letzte).toContainText("Austritt erfassen");
-    await expect(letzte).toHaveClass(/gefahr/);
+    // Ohne Herkunft führt der Pfad zur Liste.
+    await expect(page.locator(".kopfleiste .zurueck").first()).toHaveText("Mitglieder");
+  });
 
-    // Verlauf führt ins Änderungsprotokoll.
-    await expect(page.locator("section#zugang").getByRole("link", { name: /Verlauf.*Eintr(ag|äge) ansehen/ })).toHaveAttribute(
-      "href",
-      new RegExp(`teil=protokoll`),
-    );
-
-    // Ohne Herkunft führt Zurück zur Liste.
-    await expect(page.locator(".kopfleiste .zurueck").first()).toHaveText("‹ Mitglieder");
+  test("eine Notiz steht danach im Verlauf", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await anmelden(page, NUTZER.admin);
+    await page.goto(`/admin/mitglieder/${MITGLIED_ID.mitglied}?verlauf=notizen`);
+    const text = `Testnotiz ${Date.now()}`;
+    await page.getByLabel("Notiz für den Vorstand").fill(text);
+    await page.getByRole("button", { name: "Speichern" }).click();
+    await expect(page.locator(".notiz-meldung")).toContainText("Notiz gespeichert", { timeout: 15_000 });
+    await expect(page.locator(".verlauf-notiz").filter({ hasText: text })).toBeVisible();
   });
 
   test("von den Forderungen aus führt Zurück zu den Forderungen (TCM-68)", async ({ page }) => {
     await anmelden(page, NUTZER.admin);
     await page.goto(`/admin/mitglieder/${MITGLIED_ID.mitglied}?von=forderungen#geld`);
     const zurueck = page.locator(".kopfleiste .zurueck").first();
-    await expect(zurueck).toHaveText("‹ Forderungen");
+    await expect(zurueck).toHaveText("Forderungen");
     await expect(zurueck).toHaveAttribute("href", "/admin/finanzen?abschnitt=forderungen");
-    // Der Anker #geld öffnet den Abschnitt direkt.
     await expect(page.locator("section#geld")).toBeVisible();
 
     // Ein unbekannter Wert ändert nichts.
     await page.goto(`/admin/mitglieder/${MITGLIED_ID.mitglied}?von=irgendwo`);
-    await expect(page.locator(".kopfleiste .zurueck").first()).toHaveText("‹ Mitglieder");
+    await expect(page.locator(".kopfleiste .zurueck").first()).toHaveText("Mitglieder");
   });
 
   test("die Suche filtert schon beim Tippen und behält den Chip", async ({ page }) => {
@@ -251,11 +272,12 @@ test.describe("Mitgliederverwaltung", () => {
     const adresse = await mitgliedAnlegen(page, nachname);
 
     await expect(page.getByRole("heading", { name: new RegExp(nachname) })).toBeVisible();
-    // Aktive Mitglieder tragen keine Statusmarke, nur inaktive und archivierte
+    // Ein neues Mitglied ist aktiv (Board VwMitglied: Marke „aktiv“).
     await expect(page.locator(".mitglied-profil .marken-reihe")).not.toContainText(/inaktiv|archiviert/);
+    await expect(page.locator(".mitglied-profil .marken-reihe")).toContainText("aktiv");
 
     // Der Login entsteht mit dem Mitglied.
-    await expect(page.locator(".mitglied-profil .marken-reihe")).toContainText("App-Zugang aktiv");
+    await expect(page.locator("section#zugang .statusmarke")).toHaveText(/aktiv|eingeladen/);
 
     // Ändern - die Stammdaten sind eine Unterseite des Mitglieds
     await page.goto(`${adresse.split("?")[0]}?teil=stammdaten`);
@@ -777,7 +799,7 @@ test.describe("Mitgliederverwaltung", () => {
     await page.goto("/admin/mitglieder?art=onboarding&q=" + encodeURIComponent(nachname));
     const zeile = page.locator('.liste-gruppe[aria-label="Mitglieder"] li');
     await expect(zeile).toHaveCount(1);
-    await expect(zeile).toContainText("Einladung ausstehend");
+    await expect(zeile).toContainText("eingeladen");
 
     await page.goto(`${adresse.split("?")[0]}?teil=zugang`);
     const karte = page.locator('section[aria-label="Zugang"]');
@@ -1128,8 +1150,8 @@ test.describe("Mitgliederverwaltung", () => {
     await page.goto("/admin/mitglieder");
 
     await page
-      .getByRole("navigation", { name: "Mitglieder", exact: true })
-      .getByRole("link", { name: /Anträge/ })
+      .getByRole("navigation", { name: "Verwaltungsmenü" })
+      .getByRole("link", { name: /^Anträge/ })
       .click();
     await expect(page).toHaveURL(/\/admin\/mitglieder\/antraege/);
     await expect(page.getByRole("heading", { name: "Aufnahmeanträge" })).toBeVisible();

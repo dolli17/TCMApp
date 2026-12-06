@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { berlinDay, translateDbError } from "@tcm/core";
 import { createServerSupabase, darfPlaetze, getCurrentMember } from "@/lib/supabase/server";
-import { Belegungsplan } from "@/components/Belegungsplan";
+import { Belegungsplan, Legende } from "@/components/Belegungsplan";
 import { PlanAbo } from "@/components/PlanAbo";
 import { PlanSegmente } from "@/components/PlanSegmente";
 import { Fehlerzustand } from "@/components/Fehlerzustand";
@@ -123,16 +123,21 @@ export default async function PlanSeite({
           <h1 className="pagetitle">Plätze</h1>
           <p className="unterzeile plan-eckdaten">
             {anzahlPlaetze} Plätze · {oeffnet} bis {schliesst} Uhr
-          </p>
-          {/* Nur ab Tablet; am Telefon erklärt sich das Raster durch Antippen. */}
-          <p className="plan-hinweis">
-            Eine freie Zeit wählen, dann unten buchen · {dauer} Minuten, Start zur vollen oder
-            halben Stunde
+            {!unbegrenzt && <span className="plan-gross"> · Kontingent: {belegt} von {erlaubt} offenen Buchungen</span>}
           </p>
         </div>
         <PlanSegmente aktiv="plan" />
       </header>
 
+      <div className="plan-leiste">
+      <div className="tag-wahl">
+        {datum > heute ? (
+          <Link className="tag-pfeil" href={verschiebe(datum, -1) === heute ? "/plan" : `/plan?tag=${verschiebe(datum, -1)}`} aria-label="Vorheriger Tag">
+            <Pfeil links />
+          </Link>
+        ) : (
+          <span className="tag-pfeil" aria-hidden="true"><Pfeil links /></span>
+        )}
       <nav className="datums-kacheln" aria-label="Tag wählen">
         {tage.map((t) => {
           const [j, m, d] = t.split("-").map(Number);
@@ -153,6 +158,16 @@ export default async function PlanSeite({
           );
         })}
       </nav>
+        {datum < verschiebe(heute, einstellungen.lead_days) ? (
+          <Link className="tag-pfeil" href={`/plan?tag=${verschiebe(datum, 1)}`} aria-label="Nächster Tag">
+            <Pfeil />
+          </Link>
+        ) : (
+          <span className="tag-pfeil" aria-hidden="true"><Pfeil /></span>
+        )}
+      </div>
+      <div className="plan-gross plan-legende"><Legende /></div>
+      </div>
 
       <PlanAbo datum={datum} />
 
@@ -163,7 +178,7 @@ export default async function PlanSeite({
         </p>
       )}
       {!unbegrenzt && (
-        <p className="unterzeile plan-kontingent">
+        <p className="unterzeile plan-kontingent plan-klein">
           Kontingent: {belegt} von {erlaubt} offenen Buchungen. Buchungen, bei denen du als
           Mitspieler eingetragen bist, zählen mit.
         </p>
@@ -196,5 +211,13 @@ export default async function PlanSeite({
         darfPlaetze={darfPlaetze(angemeldet?.roles ?? [])}
       />
     </div>
+  );
+}
+
+function Pfeil({ links }: { links?: boolean }) {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path d={links ? "m15 6-6 6 6 6" : "m9 6 6 6-6 6"} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
   );
 }
