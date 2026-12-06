@@ -218,12 +218,19 @@ test.describe("Kasse: Beitragsarten und Jahresbeiträge", () => {
 test.describe("Arbeitsdienst", () => {
   test.skip(!NUTZER.admin || !PASSWORT, "Testkonten fehlen in .env.local");
 
-  /** Die Zeile der Test-Beitragsart in „Soll-Stunden je Beitragsart“. */
+  /** Die Zeile der Test-Beitragsart im Fenster „Soll je Beitragsart“. */
   function sollZeile(page: Page, jahr: number): Locator {
     return zeileIn(page, `Soll-Stunden ${jahr}`, ART.name);
   }
 
+  /** „Soll je Beitragsart“ im Kopf öffnen (Board VwArbeitsdienst). */
+  async function sollOeffnen(page: Page) {
+    if ((await blatt(page).count()) === 0) await page.getByRole("button", { name: "Soll je Beitragsart" }).click();
+    await expect(blatt(page)).toBeVisible();
+  }
+
   async function sollSetzen(page: Page, jahr: number, stunden: string) {
+    await sollOeffnen(page);
     await sollZeile(page, jahr).locator("button.listenzeile").click();
     const fenster = blatt(page);
     await fenster.getByLabel(`Soll-Stunden für ${ART.name}`).fill(stunden);
@@ -248,11 +255,10 @@ test.describe("Arbeitsdienst", () => {
     await expect(erfolg(page)).toHaveText("Diese Beitragsart leistet keinen Arbeitsdienst mehr.", { timeout: 20_000 });
     await expect(sollZeile(page, jahr).locator(".hinweis-rechts")).not.toHaveText("5 h", { timeout: 20_000 });
 
-    // Vorjahr: dort hat nur die Test-Beitragsart ein Soll. Nach der ersten
-    // Abrechnung eines Jahres sperrt die Datenbank dessen Regeln; ein späterer
-    // Lauf findet die 6 Stunden dann schon vor.
-    await page.getByRole("navigation", { name: "Jahr" }).getByRole("link", { name: `‹ ${vorjahr}` }).click();
-    await expect(page).toHaveURL(new RegExp(`jahr=${vorjahr}`));
+    // Vorjahr über die Jahreswahl im Kopf
+    await page.goto(`/admin/arbeitsdienst?jahr=${vorjahr}`);
+    await expect(page.getByRole("heading", { name: `Arbeitsdienst ${vorjahr}`, level: 1 })).toBeVisible();
+    await sollOeffnen(page);
     if ((await sollZeile(page, vorjahr).locator(".hinweis-rechts").textContent())?.trim() !== "6 h") {
       await sollSetzen(page, vorjahr, "6");
       await expect(erfolg(page)).toHaveText("Soll auf 6 Stunden gesetzt.", { timeout: 20_000 });
@@ -263,44 +269,46 @@ test.describe("Arbeitsdienst", () => {
     const adresse = await mitgliedAnlegen(page, nachname);
     await beitragZuordnen(page, adresse, vorjahr, new RegExp(ART.name));
 
-    await page.goto(`/admin/arbeitsdienst?jahr=${vorjahr}&q=${nachname}`);
+    await page.goto(`/admin/arbeitsdienst?jahr=${vorjahr}&stand=alle&q=${nachname}`);
     const zeile = zeileIn(page, `Arbeitsdienst ${vorjahr}`, nachname);
-    await expect(zeile).toContainText("0 von 6 h");
-    await expect(zeile.locator(".betrag")).toHaveText("6 h");
+    await expect(zeile).toContainText("0 / 6 Std");
+    await expect(zeile.locator(".betrag")).toHaveText("6 Std");
 
-    // Einsatz eintragen: das Jahr ergibt sich aus dem Tag, also ein Tag im Vorjahr.
-    await zeile.getByRole("button", { name: /Einsatz eintragen$/ }).click();
-    let fenster = blatt(page);
-    await fenster.getByLabel("Stunden").fill("2");
-    await fenster.getByLabel("Am").fill(`${vorjahr}-06-14`);
-    await fenster.getByLabel("Was wurde gemacht").fill("ZZTest Platzaufbau");
-    await fenster.getByRole("button", { name: "Eintragen" }).click();
+    // Einsatz eintragen rechts neben der Tabelle: das Jahr ergibt sich aus dem Tag.
+    await zeile.getByRole("link").click();
+    const mitglied = page.getByRole("complementary", { name: /^Arbeitsdienst von / });
+    await expect(mitglied).toContainText(nachname);
+    await mitglied.getByLabel("Stunden").fill("2");
+    await mitglied.getByLabel("Am").fill(`${vorjahr}-06-14`);
+    await mitglied.getByLabel("Was wurde gemacht").fill("ZZTest Platzaufbau");
+    await mitglied.getByRole("button", { name: "Eintragen" }).click();
     await expect(erfolg(page)).toHaveText("2 Stunden eingetragen.", { timeout: 20_000 });
-    await expect(zeile).toContainText("2 von 6 h · 1 Einsatz");
-    await expect(zeile.locator(".betrag")).toHaveText("4 h");
+    await expect(zeile).toContainText("2 / 6 Std");
+    await expect(zeile.locator(".betrag")).toHaveText("4 Std");
+    await expect(mitglied.getByRole("list", { name: "Einsätze" })).toContainText("ZZTest Platzaufbau");
 
     // Jahresausgleich: erst die Rückfrage, dann wird aus den vier Stunden eine Forderung.
     await page.goto(`/admin/arbeitsdienst?jahr=${vorjahr}`);
-    const ausgleich = page.locator("section.karte", { hasText: `Jahresausgleich ${vorjahr}` });
+    const ausgleich = page.getByRole("region", { name: `Jahresausgleich ${vorjahr}` });
     const bestaetigen = ausgleich.getByRole("button", { name: /^\d+ Forderung(en)? über [\d.]+,\d\d\s€ erzeugen$/ });
-    await ausgleich.getByRole("button", { name: "Jahr abrechnen" }).click();
+    await ausgleich.getByRole("button", { name: "Jahr abrechnen …" }).click();
     await expect(bestaetigen).toBeVisible();
     await ausgleich.getByRole("button", { name: "Doch nicht" }).click();
     await expect(bestaetigen).toHaveCount(0);
-    await ausgleich.getByRole("button", { name: "Jahr abrechnen" }).click();
+    await ausgleich.getByRole("button", { name: "Jahr abrechnen …" }).click();
     await bestaetigen.click();
     await expect(erfolg(page)).toContainText(/^\d+ Mitglied(er)? abgerechnet, \d+ Forderung(en)? entstanden\.$/, {
       timeout: 20_000,
     });
     await expect(ausgleich).toContainText(`Für ${vorjahr} ist bereits alles abgerechnet.`);
 
-    // Abgerechnet heißt eingefroren: die Zeile nimmt keinen Einsatz mehr an.
-    await page.goto(`/admin/arbeitsdienst?jahr=${vorjahr}&q=${nachname}`);
+    // Abgerechnet heißt eingefroren: das Mitglied nimmt keinen Einsatz mehr an.
+    await page.goto(`/admin/arbeitsdienst?jahr=${vorjahr}&stand=alle&q=${nachname}`);
     await expect(zeile.locator(".statusmarke")).toHaveText("abgerechnet");
-    await expect(zeile.getByRole("button")).toHaveCount(0);
+    await expect(page.getByRole("complementary", { name: /^Arbeitsdienst von / }).getByRole("button", { name: "Eintragen" })).toHaveCount(0);
 
     // Die Forderung steht in der Kasse und nennt die fehlenden Stunden.
-    fenster = await forderungOeffnen(page, { art: "work_duty", stand: "open" }, nachname);
+    const fenster = await forderungOeffnen(page, { art: "work_duty", stand: "open" }, nachname);
     await expect(fenster).toContainText(`Arbeitsdienst ${vorjahr}: 4 von 6 Stunden nicht geleistet`);
 
     // Aufräumen: Forderung erlassen, Mitglied archivieren und anonymisieren.
