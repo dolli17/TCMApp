@@ -42,6 +42,19 @@ describe("einstellungsText", () => {
       expect(`${t.label} ${t.beschreibung}`).not.toMatch(/[a-z_]+\.[a-z_]+|Cent|Backend|Kommagetrennt/);
     }
   });
+
+  it("nennt bei der Lastschrift die Einschränkungen, die fachlich gelten", () => {
+    const text = (key: string) => einstellungsText({ key, label: null, description: null }).beschreibung ?? "";
+    // Abgeschlossen werden nur automatisch angelegte Einzüge, bezahlt nur Forderungen ohne Rückläufer.
+    expect(text("sepa.return_deadline_days")).toMatch(/automatisch angelegt/);
+    expect(text("sepa.return_deadline_days")).toMatch(/ohne Rückläufer/);
+    // Eine neue Gläubiger-ID macht die bestehenden Mandate ungültig.
+    expect(text("sepa.creditor_id")).toMatch(/eBuSy/);
+    expect(text("sepa.creditor_id")).toMatch(/Mandate/);
+    // Ob die Ankündigung als E-Mail kommt, hängt an den Benachrichtigungen.
+    expect(text("sepa.prenotification_days")).toMatch(/Ankündigung/);
+    expect(text("sepa.prenotification_days")).not.toMatch(/E-Mail/);
+  });
 });
 
 describe("Euro-Eingabe", () => {

@@ -38,7 +38,8 @@ export default async function ArbeitsdienstEinstellungen({ searchParams }: { sea
           </nav>
         </details>
       </EinstellungenKopf>
-      <SollJeBeitragsart key={`${jahr}:${arten.map((a) => `${a.id}=${a.soll_stunden}`).join("|")}`} arten={arten} jahr={jahr} />
+      {/* Nur das Jahr im key: nach dem Speichern lädt die Seite neu, Eingaben und eine Fehlermeldung sollen stehen bleiben. */}
+      <SollJeBeitragsart key={jahr} arten={arten} jahr={jahr} />
       <EinstellungsGruppe titel="Abrechnung" text="Was am Jahresende für eine fehlende Stunde in Rechnung gestellt wird." eintraege={einstellungRes.data ?? []} />
       <p className="einstellungen-verweis"><Link href={`/admin/arbeitsdienst?jahr=${jahr}`}>Zum Arbeitsdienst {jahr}</Link> – Stunden eintragen und das Jahr abrechnen.</p>
     </div>

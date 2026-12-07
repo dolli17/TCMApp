@@ -232,6 +232,35 @@ test.describe("Arbeitsdienst", () => {
     await expect(sollFeld(page, jahr)).toHaveValue(stunden, { timeout: 20_000 });
   }
 
+  test("Soll: scheitert eine Beitragsart nach einer gespeicherten, bleiben Fehler und Eingabe stehen", async ({ page }) => {
+    test.setTimeout(90_000);
+    const jahr = diesesJahr();
+    await anmelden(page, NUTZER.admin);
+    await beitragsartBereitstellen(page);
+    await page.goto(`/admin/einstellungen/arbeitsdienst?jahr=${jahr}`);
+    const karte = page.getByRole("region", { name: `Soll je Beitragsart ${jahr}` });
+    const leiste = karte.getByRole("region", { name: "Ungespeicherte Änderungen" });
+    // Die erste Beitragsart wird gespeichert, die Test-Beitragsart danach scheitert (über 200 Stunden).
+    const erste = karte.getByRole("spinbutton").first();
+    test.skip((await erste.getAttribute("aria-label")) === `Soll-Stunden für ${ART.name}`, "Test-Beitragsart steht vorn");
+    const vorher = await erste.inputValue();
+    await erste.fill(String(Number(vorher) + 0.5));
+    await sollFeld(page, jahr).evaluate((el) => el.removeAttribute("max"));
+    await sollFeld(page, jahr).fill("300");
+    await leiste.getByRole("button", { name: "Speichern" }).click();
+    await expect(karte.locator(".hinweis.fehler")).toContainText(`${ART.name}:`, { timeout: 20_000 });
+    // Auch nachdem die Seite die gespeicherte erste Beitragsart neu geladen hat
+    await page.waitForTimeout(1500);
+    await expect(karte.locator(".hinweis.fehler")).toContainText(`${ART.name}:`);
+    await expect(sollFeld(page, jahr)).toHaveValue("300");
+
+    // Aufräumen: erste Beitragsart zurück, die Test-Beitragsart unverändert
+    await page.goto(`/admin/einstellungen/arbeitsdienst?jahr=${jahr}`);
+    await erste.fill(vorher);
+    await leiste.getByRole("button", { name: "Speichern" }).click();
+    await expect(erfolg(page)).toBeVisible({ timeout: 20_000 });
+  });
+
   test("Soll-Stunden setzen, Einsatz eintragen, Vorjahr abrechnen", async ({ page }) => {
     test.setTimeout(150_000);
     const nachname = testName("Dienst");

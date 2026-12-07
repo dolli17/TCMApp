@@ -247,6 +247,8 @@ test.describe("Layout", () => {
 
       await expect(page.locator(".seitenleiste")).toBeVisible();
       await expect(page.locator(".schwebeleiste")).toBeHidden();
+      // Das Logo oben sagt, wohin es führt.
+      await expect(page.locator(".seitenleiste").getByRole("link", { name: "TC Muckensturm, zur Startseite" })).toHaveAttribute("href", "/");
     });
 
     test("der Belegungsplan zeigt das volle Raster", async ({ page }) => {

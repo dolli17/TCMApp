@@ -30,7 +30,8 @@ Aussehen nach dieser Datei. Einstieg und Abgrenzung: `README.md`.
 
 ## 2. Rahmen
 
-- **Schreibtisch (ab 768 px):** Seitenleiste links, 248 breit, Marke „TC“ oben.
+- **Schreibtisch (ab 768 px):** Seitenleiste links, 248 breit, oben das
+  Vereinslogo als Link zur Startseite (im Dunkeln die weiße Fassung).
   Mitglieder sehen fünf Einträge (Start, Plätze, Verein, Konto, Verwaltung mit
   Rechten). In `/admin` zeigt sie nur die Bereiche der Verwaltung mit
   Unterpunkten, oben „Zur App“, unten abgesetzt „Einstellungen“ und wer
@@ -43,7 +44,8 @@ Aussehen nach dieser Datei. Einstieg und Abgrenzung: `README.md`.
   auf der Anlage arbeiten kann (`.ueberall` in `VerwaltungRahmen`). Das ist nur
   Darstellung; die Rechte prüft die Datenbank.
 - **Einstellungen** sind ein eigener Bereich mit zweiter Spalte
-  (`EinstellungenNav`), Gruppen Verein, Plätze, Finanzen, Kommunikation, System.
+  (`EinstellungenNav`), Gruppen Verein, Plätze, Geld, Kommunikation, System
+  (`EINSTELLUNGEN` in `EinstellungenNav.tsx`).
 - **Kein `loading.tsx`.** Es macht jeden Prefetch zum vollen Render des Layouts.
 
 ## 3. Bausteine

@@ -108,7 +108,8 @@ export const EINSTELLUNGS_TEXTE: Readonly<Record<string, EinstellungsText>> = {
   },
   "sepa.creditor_id": {
     label: "Gläubiger-ID",
-    beschreibung: "Von der Bundesbank vergeben. Ohne sie gibt es keinen Einzug.",
+    beschreibung:
+      "Von der Bundesbank vergeben, aus eBuSy übernommen. Nicht ändern: Mit einer anderen ID gelten die bestehenden Mandate nicht mehr.",
     anker: "glaeubiger-id",
   },
   "sepa.creditor_iban": {
@@ -128,7 +129,7 @@ export const EINSTELLUNGS_TEXTE: Readonly<Record<string, EinstellungsText>> = {
   },
   "sepa.prenotification_days": {
     label: "Vorabankündigung",
-    beschreibung: "So viele Tage vor dem Einzug bekommt jedes Mitglied eine E-Mail mit Betrag und Datum.",
+    beschreibung: "So viele Tage vor dem Einzug geht jedem Mitglied die Ankündigung mit Betrag und Datum zu (Pflicht vor jedem Einzug).",
   },
   "sepa.collection_day": {
     label: "Einzugstag",
@@ -138,7 +139,8 @@ export const EINSTELLUNGS_TEXTE: Readonly<Record<string, EinstellungsText>> = {
   },
   "sepa.return_deadline_days": {
     label: "Frist für Rückläufer",
-    beschreibung: "Danach gilt ein Einzug als abgeschlossen und alle Forderungen als bezahlt.",
+    beschreibung:
+      "Danach gilt ein automatisch angelegter, eingereichter Einzug als abgeschlossen und jede Forderung ohne Rückläufer als bezahlt. Rückläufer kommen bis zu acht Wochen.",
   },
   "sepa.auto_collection": {
     label: "Einzug automatisch",

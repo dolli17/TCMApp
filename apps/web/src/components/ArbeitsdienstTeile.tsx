@@ -143,19 +143,23 @@ export function DienstMitglied({ zeile, vorname, eintraege, jahr }: {
  * über die dunkle Leiste, nur was sich geändert hat.
  */
 export function SollJeBeitragsart({ arten, jahr }: { arten: SollZeile[]; jahr: number }) {
-  const anfang = () => Object.fromEntries(arten.map((a) => [a.id, String(Number(a.soll_stunden ?? 0))]));
-  const [werte, setWerte] = useState<Record<string, string>>(anfang);
+  // Nur geänderte Felder stehen in `werte`; alle anderen zeigen den Stand aus der Datenbank,
+  // auch nachdem die Seite nach dem Speichern neu geladen hat.
+  const gespeichert = (a: SollZeile) => String(Number(a.soll_stunden ?? 0));
+  const [werte, setWerte] = useState<Record<string, string>>({});
   const [meldung, setMeldung] = useState<Meldung>(null);
   const [laeuft, starte] = useTransition();
-  const geaendert = arten.filter((a) => werte[a.id] !== String(Number(a.soll_stunden ?? 0)));
+  const wert = (a: SollZeile) => werte[a.id] ?? gespeichert(a);
+  const geaendert = arten.filter((a) => wert(a) !== gespeichert(a));
 
   function speichern(ev: FormEvent) {
     ev.preventDefault();
     starte(async () => {
       for (const a of geaendert) {
-        const r = await sollStundenSetzen({ artId: a.id, jahr, stunden: Number((werte[a.id] ?? "0").replace(",", ".")) });
+        const r = await sollStundenSetzen({ artId: a.id, jahr, stunden: Number(wert(a).replace(",", ".")) });
         if (!r.ok) { setMeldung({ ok: false, text: `${a.name}: ${r.meldung}` }); return; }
       }
+      setWerte({});
       setMeldung({ ok: true, text: geaendert.length === 1 ? "Das Soll ist gespeichert." : "Die Soll-Stunden sind gespeichert." });
     });
   }
@@ -174,7 +178,7 @@ export function SollJeBeitragsart({ arten, jahr }: { arten: SollZeile[]; jahr: n
               <span className="feld-einheit">
                 <input
                   type="number" min={0} max={200} step={0.5}
-                  value={werte[a.id] ?? "0"}
+                  value={wert(a)}
                   onChange={(e) => { setWerte({ ...werte, [a.id]: e.target.value }); setMeldung(null); }}
                   aria-label={`Soll-Stunden für ${a.name}`}
                 />
@@ -185,7 +189,7 @@ export function SollJeBeitragsart({ arten, jahr }: { arten: SollZeile[]; jahr: n
         </div>
         <div className={`ungespeichert-leiste${geaendert.length > 0 ? " an" : ""}`} role="region" aria-label="Ungespeicherte Änderungen" hidden={geaendert.length === 0}>
           <span>Du hast Änderungen, die noch nicht gespeichert sind.</span>
-          <button type="button" className="verwerfen" onClick={() => { setWerte(anfang()); setMeldung(null); }} disabled={laeuft}>Verwerfen</button>
+          <button type="button" className="verwerfen" onClick={() => { setWerte({}); setMeldung(null); }} disabled={laeuft}>Verwerfen</button>
           <button className="speichern" disabled={laeuft}><KnopfInhalt laedt={laeuft} ladetext="Wird gespeichert…" erfolg={meldung?.ok}>Speichern</KnopfInhalt></button>
         </div>
       </form>
