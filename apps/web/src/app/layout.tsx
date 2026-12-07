@@ -27,6 +27,7 @@ import { NONCE_KOPF } from "@/lib/sicherheit";
 import { Benachrichtigungen } from "@/components/Benachrichtigungen";
 import { Inaktivitaet } from "@/components/Inaktivitaet";
 import { KontoWaechter } from "@/components/KontoWaechter";
+import { MenueSchliessen } from "@/components/MenueSchliessen";
 import { Fussmenue, Seitenmenue, type NavEintrag } from "@/components/Navigation";
 import { THEME_SKRIPT } from "@/components/ThemeUmschalter";
 
@@ -154,6 +155,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         {/* Erstes fokussierbares Element: an Seitenleiste und Menü vorbei
             direkt zum Inhalt. Sichtbar erst bei Fokus (U57). */}
         <a href="#inhalt" className="sprunglink">Zum Inhalt springen</a>
+        <MenueSchliessen />
         {/* Ein Konto pro Browser (lib/konto-kanal.ts) - auch am Kiosk. Nicht
             auf den Anmeldeseiten: dort findet der Wechsel gerade statt. */}
         {angemeldet && !ANMELDESEITEN.includes(pfad) && <KontoWaechter kontoId={angemeldet.user.id} />}

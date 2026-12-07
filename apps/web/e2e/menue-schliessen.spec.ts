@@ -1,0 +1,50 @@
+import { expect, test } from "@playwright/test";
+import { anmelden, NUTZER, PASSWORT } from "./hilfen";
+
+/**
+ * Aufgeklappte Menüs schließen sich wieder: ein Klick daneben oder Escape
+ * genügt. Vorher blieben die Treffer der Suche und die Aufklappmenüs
+ * (Mehr am Mitglied, Filter) stehen, bis man die Seite verließ.
+ */
+test.describe("Menüs schließen bei Klick daneben", () => {
+  test.skip(!NUTZER.admin || !PASSWORT, "Testkonten fehlen in .env.local");
+  test.use({ viewport: { width: 1280, height: 900 } });
+
+  test("Treffer der Suche verschwinden bei Klick daneben und mit Escape", async ({ page }) => {
+    await anmelden(page, NUTZER.admin);
+    await page.goto("/admin");
+    const suche = page.getByRole("searchbox", { name: "Suchen oder springen" });
+    const treffer = page.locator(".verwaltung-suche-treffer");
+
+    await suche.fill("n");
+    await expect(treffer).toBeVisible();
+    await page.locator("main").click({ position: { x: 600, y: 600 } });
+    await expect(treffer).toBeHidden();
+
+    // Zurück ins Feld: die Treffer kommen wieder
+    await suche.click();
+    await expect(treffer).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(treffer).toBeHidden();
+  });
+
+  test("Mehr am Mitglied schließt bei Klick daneben", async ({ page }) => {
+    await anmelden(page, NUTZER.admin);
+    await page.goto("/admin/mitglieder/e2e00000-0000-4000-8000-000000000002");
+    const mehr = page.locator("details.akte-mehr");
+    await mehr.locator("summary").click();
+    await expect(mehr).toHaveAttribute("open", "");
+    await page.locator("main h1:visible").first().click();
+    await expect(mehr).not.toHaveAttribute("open", "");
+  });
+
+  test("Filter in der Mitgliederliste schließt bei Klick daneben", async ({ page }) => {
+    await anmelden(page, NUTZER.admin);
+    await page.goto("/admin/mitglieder");
+    const filter = page.locator("details.filter-menue").first();
+    await filter.locator("summary").click();
+    await expect(filter).toHaveAttribute("open", "");
+    await page.locator("main h1:visible").first().click();
+    await expect(filter).not.toHaveAttribute("open", "");
+  });
+});
