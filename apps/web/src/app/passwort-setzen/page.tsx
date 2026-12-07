@@ -197,7 +197,7 @@ export default function PasswortSetzenSeite() {
   }
 
   return (
-    <AnmeldeBuehne titel="Passwort festlegen" unterzeile="Danach kannst du Plätze buchen und deine Daten selbst pflegen.">
+    <AnmeldeBuehne karte titel="Passwort festlegen" unterzeile="Danach kannst du Plätze buchen und deine Daten selbst pflegen.">
       {!bereit ? (
         <p className="leer">Einen Moment…</p>
       ) : !gueltig ? (
@@ -230,13 +230,12 @@ export default function PasswortSetzenSeite() {
           <div className="anmelde-gruppe">
             <div className="anmelde-zeile">
               <label>
-                <span className="sr-only">Neues Passwort</span>
+                <span className="anmelde-etikett">Neues Passwort</span>
                 <input
                   type={zeigen ? "text" : "password"}
                   value={passwort}
                   onChange={(e) => setPasswort(e.target.value)}
                   autoComplete="new-password"
-                  placeholder="Neues Passwort"
                   aria-describedby="passwort-hinweis"
                   required
                   minLength={8}
@@ -247,13 +246,12 @@ export default function PasswortSetzenSeite() {
             </div>
             <div className="anmelde-zeile">
               <label>
-                <span className="sr-only">Noch einmal</span>
+                <span className="anmelde-etikett">Noch einmal</span>
                 <input
                   type={zeigen ? "text" : "password"}
                   value={wiederholung}
                   onChange={(e) => setWiederholung(e.target.value)}
                   autoComplete="new-password"
-                  placeholder="Noch einmal"
                   required
                 />
               </label>

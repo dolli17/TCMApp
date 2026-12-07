@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
+import { meldungZeigen } from "@/components/Rueckmeldung";
 
 /** Höchstens ein Neuladen pro Sekunde. */
 const DROSSEL_MS = 1000;
@@ -19,20 +20,37 @@ const DROSSEL_MS = 1000;
  *    Tag betrifft. Wer den Montag ansieht, während jemand für Freitag bucht,
  *    soll keinen Hinweis bekommen.
  *
- * Der sichtbare Hinweis ist Absicht: ein Slot, der wortlos unter dem Finger
+ * Der sichtbare Hinweis ist Absicht (unten als Toast, wie jede Rückmeldung): ein Slot, der wortlos unter dem Finger
  * verschwindet, ist schlimmer als einer, der belegt ist.
  */
 export function PlanAbo({ datum }: { datum: string }) {
   const router = useRouter();
-  const [geaendert, setGeaendert] = useState(false);
+  const gezeigt = useRef(0);
+  const selbst = useRef(0);
   const letzte = useRef(0);
   const wartet = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Eigene Aktionen (Klick, Taste) zählen nicht als fremde Änderung: wer
+  // eben selbst gebucht hat, bekommt dafür schon seine eigene Rückmeldung.
+  useEffect(() => {
+    const merke = () => { selbst.current = Date.now(); };
+    window.addEventListener("pointerdown", merke, true);
+    window.addEventListener("keydown", merke, true);
+    return () => {
+      window.removeEventListener("pointerdown", merke, true);
+      window.removeEventListener("keydown", merke, true);
+    };
+  }, []);
 
   useEffect(() => {
     const supabase = createClient();
 
     function auffrischen() {
-      setGeaendert(true);
+      // Kommen mehrere Änderungen kurz nacheinander, reicht ein Hinweis.
+      if (Date.now() - gezeigt.current > 4000 && Date.now() - selbst.current > 8000) {
+        gezeigt.current = Date.now();
+        meldungZeigen({ ok: true, text: "Der Plan wurde aktualisiert." });
+      }
 
       const jetzt = Date.now();
       const rest = DROSSEL_MS - (jetzt - letzte.current);
@@ -80,14 +98,5 @@ export function PlanAbo({ datum }: { datum: string }) {
     };
   }, [datum, router]);
 
-  if (!geaendert) return null;
-
-  return (
-    <div className="hinweis" role="status">
-      Der Plan wurde aktualisiert.{" "}
-      <button type="button" className="knopf leise klein" onClick={() => setGeaendert(false)}>
-        Verstanden
-      </button>
-    </div>
-  );
+  return null;
 }

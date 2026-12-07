@@ -73,7 +73,7 @@ function Formular() {
   }
 
   return (
-    <AnmeldeBuehne titel="Willkommen zurück auf dem Platz." unterzeile="Melde dich mit deiner Vereins-E-Mail an.">
+    <AnmeldeBuehne karte titel="Willkommen zurück auf dem Platz." unterzeile="Melde dich mit deiner Vereins-E-Mail an.">
       <form onSubmit={anmelden}>
         {hinweis && !fehler && (
           <div className="hinweis" role="status">
@@ -99,12 +99,12 @@ function Formular() {
           />
           {fehler && <AnmeldeHinweis>{fehler}</AnmeldeHinweis>}
         </div>
+        <Link className="leiser-verweis vergessen" href="/passwort-vergessen">Passwort vergessen?</Link>
 
         <div className="anmelde-knoepfe">
           <button className="knopf haupt gross block" disabled={laeuft}>
             <KnopfInhalt laedt={laeuft} ladetext="Anmelden…">Anmelden</KnopfInhalt>
           </button>
-          <Link className="leiser-verweis" href="/passwort-vergessen">Passwort vergessen?</Link>
           <p className="anmelde-fusszeile">
             Noch kein Mitglied? <Link href="/antrag">Antrag stellen</Link>
           </p>

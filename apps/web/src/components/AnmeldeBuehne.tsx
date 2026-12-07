@@ -23,8 +23,11 @@ export function AnmeldeBuehne({
   klasse,
   vorspann,
   rechtliches = true,
+  karte = false,
   children,
 }: {
+  /** Neues Design (Login, Passwort): Logo, Titel und Felder in einer weißen Karte. */
+  karte?: boolean;
   /** Steht anstelle des Logos über dem Titel, etwa Schritt und Fortschritt des Onboardings. */
   vorspann?: React.ReactNode;
   titel: string;
@@ -38,7 +41,8 @@ export function AnmeldeBuehne({
   children: React.ReactNode;
 }) {
   return (
-    <div className={`auth${breit ? " antragsseite" : ""}${vorspann ? " mit-vorspann" : ""}`}>
+    <div className={`auth${breit ? " antragsseite" : ""}${vorspann ? " mit-vorspann" : ""}${karte ? " auth-karte" : ""}`}>
+      <Rahmen karte={karte}>
       <header className="buehne">
         {vorspann ?? (
           <div className="anmelde-logo">
@@ -57,6 +61,11 @@ export function AnmeldeBuehne({
           </p>
         )}
       </div>
+      </Rahmen>
     </div>
   );
+}
+
+function Rahmen({ karte, children }: { karte: boolean; children: React.ReactNode }) {
+  return karte ? <div className="auth-kasten">{children}</div> : <>{children}</>;
 }

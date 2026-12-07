@@ -48,8 +48,8 @@ for (const schema of ["light", "dark"] as const) {
       ]) await pruefe(page, pfad);
     });
 
-    // Mit einer anstehenden Buchung steht über dem Plan ein Link im Text
-    // („Zu deinen Spielen“) - ohne sie prüfte axe ihn gar nicht (U58).
+    // Mit einer anstehenden Buchung steht über dem Plan eine Kapsel zu den
+    // eigenen Spielen - ohne sie prüfte axe sie gar nicht (U58).
     // Fester Termin im Fenster des Seeds (T3, ablaeufe.spec.ts): Tag +1,
     // Platz 3, hell um 13:00 und dunkel um 14:00, damit sich beide Läufe
     // nicht in die Quere kommen.
@@ -76,7 +76,8 @@ for (const schema of ["light", "dark"] as const) {
       try {
         await anmelden(page, NUTZER.mitglied);
         await pruefe(page, "/plan");
-        await expect(page.locator(".unterzeile a")).toHaveCSS("text-decoration-line", "underline");
+        // Der Weg zu den eigenen Spielen ist eine Kapsel (neues Design), kein Link im Fließtext.
+        await expect(page.locator("a.plan-anstehend")).toHaveAttribute("href", "/plan/spiele");
       } finally {
         await supabase.rpc("cancel_booking", { p_booking_id: buchungId as string });
       }

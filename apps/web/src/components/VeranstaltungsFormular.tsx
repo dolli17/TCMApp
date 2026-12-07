@@ -60,7 +60,7 @@ export function VeranstaltungsFormular({
 
   return (
     <form
-      className="veranstaltungs-formular"
+      className="veranstaltungs-formular kasten-felder"
       onSubmit={(e) => {
         e.preventDefault();
         absenden(entwurf);
@@ -92,11 +92,11 @@ export function VeranstaltungsFormular({
             <span>Beschreibung</span>
             <textarea rows={3} value={f.description} onChange={(e) => setze("description", e.target.value)} />
           </label>
-          <label>
+          <label className="halb">
             <span>Beginn</span>
             <KapselFeld type="datetime-local" value={f.start} onChange={(e) => setze("start", e.target.value)} required />
           </label>
-          <label>
+          <label className="halb">
             <span>Ende</span>
             <KapselFeld type="datetime-local" value={f.ende} onChange={(e) => setze("ende", e.target.value)} />
           </label>
@@ -116,12 +116,12 @@ export function VeranstaltungsFormular({
         {f.anmeldung && (
           <>
             <div className="formraster">
-              <label>
+              <label className="halb">
                 <span>Anmeldeschluss</span>
                 <KapselFeld type="datetime-local" value={f.schluss} onChange={(e) => setze("schluss", e.target.value)} />
                 <small>Leer: bis zum Beginn.</small>
               </label>
-              <label>
+              <label className="halb">
                 <span>Plätze höchstens</span>
                 <input inputMode="numeric" value={f.plaetze} onChange={(e) => setze("plaetze", e.target.value)} />
                 <small>

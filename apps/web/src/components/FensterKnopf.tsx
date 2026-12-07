@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { BlattKopf } from "@/components/BlattKopf";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useVerwerfenFrage } from "@/components/VerwerfenFrage";
 
@@ -87,25 +88,12 @@ export function FensterKnopf({
       {offen && (
         <dialog
           ref={dialog}
-          className={`fenster blatt${breit ? " breit" : ""}`}
+          className={`fenster blatt blatt-neu kasten-felder${breit ? " breit" : ""}`}
           aria-label={titel}
           {...fenster}
         >
           <span className="griff" aria-hidden="true" />
-          {/* Kopf wie das iOS-Blatt (docs/design/ios-stil.md, Abschnitt 6):
-              Abbrechen links, Titel klein in der Mitte. Bestätigt wird mit
-              dem Haupt-Knopf unten im Formular. Die leere dritte Spalte
-              hält den Titel in der Mitte. */}
-          <div className="fenster-kopf blatt-kopf">
-            <button type="button" className="blatt-abbrechen" onClick={() => dialog.current?.close()}>
-              Abbrechen
-            </button>
-            <div className="blatt-kopf-titel">
-              <h2>{titel}</h2>
-              {unterzeile && <p>{unterzeile}</p>}
-            </div>
-            <span aria-hidden="true" />
-          </div>
+          <BlattKopf titel={titel} unterzeile={unterzeile} onSchliessen={() => dialog.current?.close()} />
           {rueckfrage}
           <div className="fenster-inhalt">{children}</div>
         </dialog>

@@ -31,6 +31,7 @@ async function thema(page: Page, wert: "hell" | "dunkel") {
   }, wert);
 }
 
+const KARTE = ["/login", "/passwort-vergessen", "/passwort-setzen"];
 const OEFFENTLICH = ["/login", "/passwort-vergessen", "/passwort-setzen", "/antrag", "/antrag/danke", "/antrag/bestaetigen", "/kein-zugang"];
 
 for (const [geraet, viewport] of [
@@ -52,7 +53,8 @@ for (const [geraet, viewport] of [
         }
         await expect(page.locator(".auth .kicker"), pfad).toHaveCount(0);
         const titel = page.getByRole("heading", { level: 1 });
-        await expect(titel, pfad).toHaveCSS("font-family", /^system-ui/);
+        // Login und Passwort tragen das neue Design (Titel in der Anzeigeschrift).
+        if (!KARTE.includes(pfad)) await expect(titel, pfad).toHaveCSS("font-family", /^system-ui/);
         await expect(titel, pfad).toHaveCSS("font-weight", "700");
         await expect(titel, pfad).toHaveCSS("text-align", "center");
         const fuss = page.locator(".auth .rechtliches");
@@ -64,19 +66,19 @@ for (const [geraet, viewport] of [
       }
     });
 
-    test("Anmelden: Felder als Zeilen einer Gruppe, Auge, breiter Knopf, leise Verweise", async ({ page }) => {
+    test("Anmelden: jedes Feld ein Kasten mit Beschriftung, Auge, breiter Knopf, leise Verweise", async ({ page }) => {
       await page.goto("/login");
       const gruppe = page.locator(".anmelde-gruppe");
       const email = gruppe.getByLabel("E-Mail");
       const passwort = gruppe.getByLabel("Passwort", { exact: true });
-      await expect(email).toHaveAttribute("placeholder", "E-Mail");
-      await expect(passwort).toHaveAttribute("placeholder", "Passwort");
-      // Die Beschriftung steht nur im Feld, darüber nur für Screenreader.
-      await expect(gruppe.getByText("E-Mail", { exact: true })).toHaveClass("sr-only");
-      // Felder ohne eigene Fläche und Rand, die Gruppe trägt beides.
+      // Die Beschriftung steht sichtbar oben im Kasten, nicht als Platzhalter.
+      await expect(gruppe.getByText("E-Mail", { exact: true })).toBeVisible();
+      await expect(email).not.toHaveAttribute("placeholder");
+      // Das Feld selbst ohne Rand, der Kasten (Zeile) trägt Fläche und Rand.
       await expect(email).toHaveCSS("border-top-width", "0px");
-      await expect(email).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
-      await expect(gruppe).toHaveCSS("background-color", await token(page, "--surf"));
+      const kasten = gruppe.locator(".anmelde-zeile").first();
+      await expect(kasten).toHaveCSS("background-color", await token(page, "--surf"));
+      await expect(kasten).toHaveCSS("border-top-width", "1px");
 
       // Das Auge zeigt das Passwort und verbirgt es wieder.
       const auge = gruppe.getByRole("button", { name: "Passwort anzeigen" });
@@ -117,7 +119,7 @@ for (const [geraet, viewport] of [
 
     test("Passwort vergessen: ein Feld, Haupt-Knopf, Rückweg als Text", async ({ page }) => {
       await page.goto("/passwort-vergessen");
-      await expect(page.locator(".anmelde-gruppe").getByLabel("E-Mail")).toHaveAttribute("placeholder", "E-Mail");
+      await expect(page.locator(".anmelde-gruppe").getByLabel("E-Mail")).toBeVisible();
       await expect(page.getByRole("button", { name: "Link anfordern" })).toHaveCSS("background-color", await token(page, "--blue"));
       await expect(page.getByRole("link", { name: "Zurück zur Anmeldung" })).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
     });

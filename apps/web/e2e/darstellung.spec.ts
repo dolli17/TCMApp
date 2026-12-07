@@ -427,26 +427,25 @@ test.describe("Grundgerüst im iOS-Stil (TCM-35)", () => {
   test.describe("Rechner (1440px)", () => {
     test.use({ viewport: { width: 1440, height: 900 } });
 
-    test("ein Blatt hat Abbrechen oben links und den Titel in der Mitte", async ({ page }) => {
+    test("ein Blatt hat den Titel groß links und das ✕ oben rechts", async ({ page }) => {
       await anmelden(page, ADMIN);
       await page.goto("/admin/plaetze");
       await page.getByRole("button", { name: "Plätze sperren" }).click();
       const blatt = page.getByRole("dialog", { name: "Plätze sperren" });
       await expect(blatt).toBeVisible();
 
-      const abbrechen = blatt.locator(".blatt-kopf").getByRole("button", { name: "Abbrechen" });
+      const zu = blatt.locator(".blatt-kopf").getByRole("button", { name: "Schließen" });
       const titel = blatt.locator(".blatt-kopf h2");
       const [knopf, kopf, ueberschrift] = await Promise.all([
-        abbrechen.boundingBox(),
+        zu.boundingBox(),
         blatt.locator(".blatt-kopf").boundingBox(),
         titel.boundingBox(),
       ]);
-      expect(knopf!.x - kopf!.x).toBeLessThan(8);
-      const mitteTitel = ueberschrift!.x + ueberschrift!.width / 2;
-      const mitteKopf = kopf!.x + kopf!.width / 2;
-      expect(Math.abs(mitteTitel - mitteKopf)).toBeLessThan(4);
+      expect(ueberschrift!.x - kopf!.x).toBeLessThan(4);
+      expect(kopf!.x + kopf!.width - (knopf!.x + knopf!.width)).toBeLessThan(4);
+      await expect(titel).toHaveCSS("font-size", "24px");
 
-      await abbrechen.click();
+      await zu.click();
       await expect(blatt).toHaveCount(0);
     });
 

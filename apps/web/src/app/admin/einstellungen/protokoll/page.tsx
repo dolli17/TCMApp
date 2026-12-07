@@ -3,7 +3,7 @@ import { createServerSupabase } from "@/lib/supabase/server";
 import { EinstellungenKopf } from "@/components/EinstellungenNav";
 import { Fehlerzustand } from "@/components/Fehlerzustand";
 import { Leerzustand } from "@/components/Leerzustand";
-import { Listenzeile } from "@/components/Listenzeile";
+import { avatarTon } from "@tcm/ui";
 import {
   berlinTagesbeginn,
   PROTOKOLL_BEREICHE,
@@ -20,11 +20,21 @@ const JE_SEITE = 50;
 const TAG = /^\d{4}-\d{2}-\d{2}$/;
 const UUID = /^[0-9a-f-]{36}$/i;
 
-const ZEIT = new Intl.DateTimeFormat("de-DE", {
-  timeZone: "Europe/Berlin",
-  dateStyle: "short",
-  timeStyle: "short",
-});
+const UHR = new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin", hour: "2-digit", minute: "2-digit" });
+const TAGESSCHLUESSEL = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Berlin" });
+const TAGTEXT = new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin", weekday: "long", day: "numeric", month: "long" });
+const TAGTEXT_JAHR = new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin", weekday: "long", day: "numeric", month: "long", year: "numeric" });
+
+/** Überschrift eines Tages: „Heute“, „Gestern“ oder „Montag, 5. Dezember“. */
+function tagUeberschrift(zeit: string, heute: string): string {
+  const d = new Date(zeit);
+  const tag = TAGESSCHLUESSEL.format(d);
+  if (tag === heute) return "Heute";
+  const gestern = new Date(`${heute}T12:00:00Z`);
+  gestern.setUTCDate(gestern.getUTCDate() - 1);
+  if (tag === gestern.toISOString().slice(0, 10)) return "Gestern";
+  return (tag.slice(0, 4) === heute.slice(0, 4) ? TAGTEXT : TAGTEXT_JAHR).format(d);
+}
 
 /** "2026-10-24" -> "2026-10-25" */
 function folgetag(tag: string): string {
@@ -125,6 +135,14 @@ export default async function ProtokollSeite({
   const auswahl = [...verwaltende.entries()].sort((a, b) => a[1].localeCompare(b[1], "de"));
 
   const gefiltert = Boolean(bereich || person || von || bis);
+  const heute = TAGESSCHLUESSEL.format(new Date());
+  const tage: [string, typeof eintraege][] = [];
+  for (const e of eintraege) {
+    const t = tagUeberschrift(e.changed_at, heute);
+    const letzter = tage[tage.length - 1];
+    if (letzter && letzter[0] === t) letzter[1].push(e);
+    else tage.push([t, [e]]);
+  }
   function link(neueSeite: number): string {
     const p = new URLSearchParams();
     if (bereich) p.set("bereich", bereich);
@@ -143,10 +161,12 @@ export default async function ProtokollSeite({
         unterzeile="Wer in der Verwaltung was getan hat. Eigene Buchungen und Käufe der Mitglieder stehen nicht darin, Läufe als ein Eintrag."
       />
 
-      <form key={`${bereich ?? ""}|${person ?? ""}|${von ?? ""}|${bis ?? ""}`} className="formraster eng protokoll-filter" aria-label="Protokoll filtern">
-        <label>
-          <span>Bereich</span>
-          <select name="bereich" defaultValue={bereich ?? ""}>
+      {/* Filter als Leiste aus Kapseln (wie die Protokolle bei Railway oder
+          PlanetScale): alles in einer Zeile über der Liste, Anzeigen rechts. */}
+      <form key={`${bereich ?? ""}|${person ?? ""}|${von ?? ""}|${bis ?? ""}`} className="protokoll-filter" aria-label="Protokoll filtern">
+        <label className="filter-kapsel">
+          <span className="sr-only">Bereich</span>
+          <select className="filter-wahl" name="bereich" defaultValue={bereich ?? ""}>
             <option value="">Alle Bereiche</option>
             {Object.entries(PROTOKOLL_BEREICHE).map(([wert, b]) => (
               <option key={wert} value={wert}>
@@ -155,9 +175,9 @@ export default async function ProtokollSeite({
             ))}
           </select>
         </label>
-        <label>
-          <span>Person</span>
-          <select name="person" defaultValue={person ?? ""}>
+        <label className="filter-kapsel">
+          <span className="sr-only">Person</span>
+          <select className="filter-wahl" name="person" defaultValue={person ?? ""}>
             <option value="">Alle Personen</option>
             {auswahl.map(([id, n]) => (
               <option key={id} value={id}>
@@ -166,21 +186,24 @@ export default async function ProtokollSeite({
             ))}
           </select>
         </label>
-        <label>
-          <span>Von</span>
-          <KapselFeld type="date" name="von" defaultValue={von ?? ""} />
-        </label>
-        <label>
-          <span>Bis</span>
-          <KapselFeld type="date" name="bis" defaultValue={bis ?? ""} />
-        </label>
-        <div className="formular-fuss">
+        <div className="filter-zeitraum">
+          <label>
+            <span>Von</span>
+            <KapselFeld type="date" name="von" defaultValue={von ?? ""} />
+          </label>
+          <span aria-hidden="true">–</span>
+          <label>
+            <span>Bis</span>
+            <KapselFeld type="date" name="bis" defaultValue={bis ?? ""} />
+          </label>
+        </div>
+        <div className="filter-knoepfe">
           {gefiltert && (
-            <Link className="knopf leise" href="/admin/einstellungen/protokoll">
+            <Link className="knopf leise klein" href="/admin/einstellungen/protokoll">
               Zurücksetzen
             </Link>
           )}
-          <button type="submit" className="knopf">
+          <button type="submit" className="knopf haupt klein">
             Anzeigen
           </button>
         </div>
@@ -192,32 +215,36 @@ export default async function ProtokollSeite({
           aktion={gefiltert ? { href: "/admin/einstellungen/protokoll", label: "Filter zurücksetzen" } : undefined}
         />
       ) : (
-        <section aria-label="Protokolleinträge">
-          {/* Eine Zeile je Eintrag statt Tabelle: der Satz braucht die Breite,
-              am Telefon wäre eine Spalte dafür zu schmal. */}
-          <ul className="liste-gruppe protokoll-liste">
-            {eintraege.map((e) => {
-              const b = protokollBereich(e.table_name);
-              const wer = e.changed_by ? (namen.get(e.changed_by) ?? "Unbekannt") : "System";
-              const kurz = e.changed_by
-                ? wer.split(" ").map((t) => t[0] ?? "").join("").slice(0, 2)
-                : "S";
-              return (
-                <li key={e.id}>
-                  <Listenzeile
-                    avatar={{ kurz, id: e.changed_by ?? "system" }}
-                    titel={protokollSatz(e, wer, name)}
-                    kontext={
-                      <>
-                        <time dateTime={e.changed_at}>{ZEIT.format(new Date(e.changed_at))}</time>
-                        {b ? ` · ${PROTOKOLL_BEREICHE[b].titel}` : ""}
-                      </>
-                    }
-                  />
-                </li>
-              );
-            })}
-          </ul>
+        <section aria-label="Protokolleinträge" className="protokoll-tage">
+          {/* Nach Tagen gruppiert, je Eintrag eine Zeile: wer (fett) und was als
+              Satz, rechts die Uhrzeit, darunter der Bereich. */}
+          {tage.map(([ueberschrift, zeilen]) => (
+            <section key={ueberschrift} className="protokoll-tag" aria-label={ueberschrift}>
+              <h2>{ueberschrift}</h2>
+              <ul className="protokoll-liste">
+                {zeilen.map((e) => {
+                  const b = protokollBereich(e.table_name);
+                  const wer = e.changed_by ? (namen.get(e.changed_by) ?? "Unbekannt") : "System";
+                  const kurz = e.changed_by
+                    ? wer.split(" ").map((t) => t[0] ?? "").join("").slice(0, 2)
+                    : "S";
+                  const satz = protokollSatz(e, wer, name);
+                  return (
+                    <li key={e.id} className="protokoll-eintrag">
+                      <span className={`avatar ton-${avatarTon(e.changed_by ?? "system")}`} aria-hidden="true">{kurz}</span>
+                      <div className="protokoll-text">
+                        <p>
+                          {satz.startsWith(wer) ? (<><b>{wer}</b>{satz.slice(wer.length)}</>) : satz}
+                        </p>
+                        {b && <span className="protokoll-bereich">{PROTOKOLL_BEREICHE[b].titel}</span>}
+                      </div>
+                      <time dateTime={e.changed_at} className="tnum">{UHR.format(new Date(e.changed_at))}</time>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          ))}
           <div className="tabellenfuss">
             <span>Seite {seite}</span>
             {(seite > 1 || weiter) && (

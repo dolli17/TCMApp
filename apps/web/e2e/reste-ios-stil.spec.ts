@@ -53,18 +53,19 @@ test.describe("Reste im iOS-Stil (TCM-57)", () => {
       }
     });
 
-    test("Mitglied anlegen: Abbrechen links, kleiner Titel, kein ✕", async ({ page }) => {
+    test("Mitglied anlegen: Titel groß links, rundes ✕ rechts (neues Design)", async ({ page }) => {
       await anmelden(page, NUTZER.admin);
       await page.goto("/admin/mitglieder");
       await page.getByRole("button", { name: "Neues Mitglied" }).first().click();
       const blatt = page.getByRole("dialog", { name: "Mitglied anlegen" });
       const kopf = blatt.locator(".blatt-kopf");
-      await expect(kopf.locator(".blatt-abbrechen")).toHaveText("Abbrechen");
-      await expect(kopf.locator("h2")).toHaveCSS("font-size", "17px");
-      await expect(blatt.locator(".fenster-zu")).toHaveCount(0);
-      const [knopf, kopfBox] = await Promise.all([kopf.locator(".blatt-abbrechen").boundingBox(), kopf.boundingBox()]);
-      expect(knopf!.x - kopfBox!.x).toBeLessThan(24);
-      await kopf.locator(".blatt-abbrechen").click();
+      await expect(kopf.locator("h2")).toHaveCSS("font-size", "24px");
+      await expect(kopf.locator("h2")).toHaveCSS("text-align", "left");
+      await expect(kopf.getByRole("button", { name: "Abbrechen" })).toHaveCount(0);
+      const zu = kopf.getByRole("button", { name: "Schließen" });
+      const [knopf, kopfBox] = await Promise.all([zu.boundingBox(), kopf.boundingBox()]);
+      expect(kopfBox!.x + kopfBox!.width - (knopf!.x + knopf!.width)).toBeLessThan(4);
+      await zu.click();
       await expect(blatt).toHaveCount(0);
     });
 

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useTransition } from "react";
+import { BlattKopf } from "@/components/BlattKopf";
 import { serieAendern, serieBeenden } from "@/app/admin/plaetze/aktionen";
 import { Leerzustand } from "@/components/Leerzustand";
 import { Listenzeile } from "@/components/Listenzeile";
@@ -178,25 +179,16 @@ function SerienFenster({
   return (
     <dialog
       ref={dialog}
-      className="fenster blatt"
+      className="fenster blatt blatt-neu kasten-felder"
       {...fenster}
       aria-label="Serie bearbeiten"
     >
       <span className="griff" aria-hidden="true" />
-      {/* Kopf wie das iOS-Blatt (docs/design/ios-stil.md, Abschnitt 6):
-          Abbrechen links, Titel klein in der Mitte, bestätigt wird unten. */}
-      <div className="fenster-kopf blatt-kopf">
-        <button type="button" className="blatt-abbrechen" onClick={() => dialog.current?.close()}>
-          Abbrechen
-        </button>
-        <div className="blatt-kopf-titel">
-          <h2>{serie.title}</h2>
-          <p>
-            {serie.court_name} · {WOCHENTAGE[serie.weekday]} · {serie.type_name}
-          </p>
-        </div>
-        <span aria-hidden="true" />
-      </div>
+      <BlattKopf
+        titel={serie.title ?? "Serie"}
+        unterzeile={`${serie.court_name} · ${WOCHENTAGE[serie.weekday]} · ${serie.type_name}`}
+        onSchliessen={() => dialog.current?.close()}
+      />
       {rueckfrage}
 
       <div className="fenster-inhalt">

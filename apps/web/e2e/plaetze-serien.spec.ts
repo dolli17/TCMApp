@@ -225,7 +225,7 @@ test.describe("Plätze und Buchungsarten", () => {
     await fenster.getByLabel(/^Aktiv/).check();
     await fenster.getByRole("button", { name: "Speichern" }).click();
     await expect(erfolg(page)).toHaveText("Buchungsart gespeichert.", { timeout: 15_000 });
-    await expect(zeile.locator("th")).toHaveText(name);
+    await expect(zeile.locator("th .arten-name")).toHaveText(name);
     await expect(zeile).toContainText("90 Min.");
     await expect(zeile.getByRole("switch", { name: `${name} aktiv` })).toBeChecked();
 

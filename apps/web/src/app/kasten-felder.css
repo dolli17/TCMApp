@@ -1,0 +1,302 @@
+/* ===========================================================================
+   Neues Design für Formulare (Vorlage: Stammdaten am Mitglied, Meine Daten)
+
+   Jedes Feld ist ein eigener Kasten: die Beschriftung klein oben im Kasten,
+   der Wert darunter, beim Tippen ein blauer Ring um den Kasten. Gilt in
+   allen Blättern (.kasten-felder) und auf Formularseiten, die diese Klasse
+   tragen. Ersetzt dort die Gruppe mit Zeilen aus dem iOS-Stil.
+   =========================================================================== */
+
+/* --- Kopf des Blatts: Titel groß links, rundes ✕ rechts ------------------- */
+dialog.fenster.blatt-neu .blatt-kopf-neu { display: block; padding: 0 0 18px; background: none; border: 0; }
+dialog.fenster.blatt-neu .blatt-kopf-titelzeile { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+dialog.fenster.blatt-neu .blatt-kopf-titelzeile > div { min-width: 0; }
+dialog.fenster.blatt-neu .blatt-kopf-neu h2 {
+  margin: 4px 0 0; font-family: var(--font-display); font-size: 24px; font-weight: 700;
+  letter-spacing: -.01em; line-height: 1.2; color: var(--ink); text-align: left; overflow-wrap: anywhere;
+}
+dialog.fenster.blatt-neu .blatt-kopf-neu p { margin: 4px 0 0; font-size: 15px; color: var(--muted); }
+dialog.fenster.blatt-neu .blatt-kopf-neu .blatt-zu { flex: none; }
+dialog.fenster.blatt-neu.kasten-felder .blatt-einleitung { margin: -6px 0 16px; padding: 0; font-size: 14px; color: var(--ink-2); }
+
+/* --- Die Gruppe wird zum Raster aus Kästen --------------------------------- */
+body .kasten-felder .formraster.formraster {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px;
+  margin: 0 0 16px; padding: 0; border: 0; border-radius: 0; background: none; overflow: visible;
+}
+body .kasten-felder .formraster > * { grid-column: 1 / -1; padding: 0; }
+body .kasten-felder .formraster > *::before { content: none; }
+@media (min-width: 560px) {
+  body .kasten-felder .formraster > .halb { grid-column: span 1; }
+}
+
+/* Ein Feld: label (oder .feld > label) als Kasten */
+body .kasten-felder .formraster > label:not(.schalter, .schalter-zeile),
+body .kasten-felder .formraster > .feld > label {
+  display: flex; flex-direction: column; justify-content: center; align-items: stretch; gap: 2px;
+  min-height: 58px; margin: 0; padding: 8px 14px;
+  border: 1px solid var(--line-2); border-radius: 14px; background: var(--surf);
+  text-align: left; transition: border-color .15s ease, box-shadow .15s ease;
+}
+body .kasten-felder .formraster > label:not(.schalter, .schalter-zeile):hover,
+body .kasten-felder .formraster > .feld > label:hover { border-color: var(--rahmen); }
+body .kasten-felder .formraster > label:not(.schalter, .schalter-zeile):focus-within,
+body .kasten-felder .formraster > .feld > label:focus-within {
+  border-color: var(--blue); box-shadow: 0 0 0 3px var(--blue-soft);
+}
+body .kasten-felder .formraster.formraster > label:not(.schalter, .schalter-zeile) > span:first-child,
+body .kasten-felder .formraster.formraster > .feld > label > span:first-child {
+  min-width: 0; width: auto; margin: 0; text-align: left; align-self: flex-start;
+  font-family: var(--font-text); font-size: 12px; font-weight: 500; color: var(--muted); hyphens: manual;
+}
+body .kasten-felder .formraster.formraster > label > :is(input:not([type="checkbox"], [type="radio"], [type="hidden"]), select, textarea),
+body .kasten-felder .formraster.formraster > .feld > label > :is(input:not([type="checkbox"], [type="radio"], [type="hidden"]), select, textarea) {
+  width: 100%; height: auto; min-height: 24px; margin: 0; padding: 0;
+  border: 0; border-radius: 0; background-color: transparent; box-shadow: none; outline: none;
+  justify-self: stretch; text-align: left; text-align-last: left;
+  font-family: var(--font-text); font-size: 15px; color: var(--ink);
+}
+body .kasten-felder .formraster.formraster > label > :is(input, select, textarea):focus,
+body .kasten-felder .formraster.formraster > .feld > label > :is(input, select, textarea):focus { outline: none; box-shadow: none; }
+body .kasten-felder .formraster.formraster > label > select:not([multiple]),
+body .kasten-felder .formraster.formraster > .feld > label > select:not([multiple]) {
+  padding-right: 24px; color: var(--ink); background-position: right 0 center;
+}
+body .kasten-felder .formraster.formraster > label > textarea { min-height: 64px; resize: vertical; }
+body .kasten-felder .formraster > label:has(> textarea) { justify-content: flex-start; padding-top: 10px; }
+/* Hinweise und Fehler stehen im Kasten unter dem Wert */
+body .kasten-felder .formraster > label > :is(.beschreibung, small),
+body .kasten-felder .formraster > .feld > :is(.feldhinweis, .feldfehler, small) {
+  margin: 2px 0 0; font-size: 12px; line-height: 1.35; color: var(--muted); text-align: left;
+}
+body .kasten-felder .formraster > .feld > :is(.feldhinweis, .feldfehler) { padding: 0 4px; }
+body .kasten-felder .formraster > .feld > .feldfehler { color: var(--red-ink); }
+body .kasten-felder .formraster > label:has([aria-invalid="true"]),
+body .kasten-felder .formraster > .feld > label:has([aria-invalid="true"]) { border-color: var(--red); }
+/* Datum und Uhrzeit (Kapsel) und Feldpaare stehen links im Kasten */
+body .kasten-felder .formraster > label > .kapsel-feld,
+body .kasten-felder .formraster > .feld > label > .kapsel-feld { justify-self: start; align-self: flex-start; margin: 2px 0 0; }
+body .kasten-felder .formraster > label > .feldpaar { margin: 0; }
+/* Zwei Kästen nebeneinander (PLZ | Ort, Von | Bis) */
+body .kasten-felder .formraster > :is(.plz-ort, .feldreihe) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
+body .kasten-felder .formraster > :is(.plz-ort, .feldreihe) > label {
+  display: flex; flex-direction: column; gap: 2px; min-height: 58px; padding: 8px 14px;
+  border: 1px solid var(--line-2); border-radius: 14px; background: var(--surf);
+}
+body .kasten-felder .formraster > :is(.plz-ort, .feldreihe) > label:focus-within { border-color: var(--blue); box-shadow: 0 0 0 3px var(--blue-soft); }
+body .kasten-felder .formraster > :is(.plz-ort, .feldreihe) > label > span:first-child { font-size: 12px; color: var(--muted); }
+body .kasten-felder .formraster > :is(.plz-ort, .feldreihe) > label > :is(input, select) {
+  width: 100%; min-height: 24px; padding: 0; border: 0; background: transparent; box-shadow: none; outline: none; font-size: 15px; color: var(--ink);
+}
+
+/* Ja/Nein: Kasten mit Text links, Schalter rechts */
+body .kasten-felder .formraster > :is(.schalter, .schalter-zeile) {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  min-height: 58px; padding: 10px 14px; border: 1px solid var(--line-2); border-radius: 14px; background: var(--surf);
+}
+body .kasten-felder .formraster > :is(.schalter, .schalter-zeile) :is(b, span) { font-size: 15px; font-weight: 500; color: var(--ink); }
+body .kasten-felder .formraster > :is(.schalter, .schalter-zeile) small { display: block; font-size: 12px; color: var(--muted); font-weight: 400; }
+/* Knöpfe am Ende der Gruppe */
+body .kasten-felder .formraster > .formular-fuss { display: flex; justify-content: flex-end; gap: 8px; padding: 0; }
+
+/* Abschnitte im Blatt: Überschrift ohne Grau, Abstand wie in den Stammdaten */
+dialog.fenster.blatt-neu.kasten-felder :is(h3, .gruppen-kopf) {
+  margin: 8px 0 10px; font-family: var(--font-display); font-size: 17px; font-weight: 700;
+  letter-spacing: normal; text-transform: none; color: var(--ink);
+}
+dialog.fenster.blatt-neu.kasten-felder .fenster-inhalt { gap: 0; }
+dialog.fenster.blatt-neu.kasten-felder .fenster-inhalt form + :is(form, section, div) { margin-top: 8px; }
+dialog.fenster.blatt-neu.kasten-felder .knopf.haupt:not(.klein) { width: 100%; height: 48px; border-radius: 999px; }
+
+/* --- Bearbeiten in Listen und Tabellen: runder Stift statt Textknopf ------ */
+.zeilen-stift {
+  appearance: none; flex: none; display: inline-grid; place-items: center; width: 36px; height: 36px;
+  border: 0; border-radius: 50%; background: var(--chip); color: var(--ink-2); cursor: pointer;
+  transition: background-color .15s ease, color .15s ease;
+}
+.zeilen-stift:hover { background: var(--blue-soft); color: var(--blue-ink); }
+.zeilen-stift:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.zeilen-stift svg { width: 17px; height: 17px; }
+/* Buchungsarten: der Name darf umbrechen, die letzte Spalte bleibt schmal */
+.einstellungen-karte .arten-tabelle tbody th { white-space: normal; }
+.arten-tabelle td:last-child { width: 1%; }
+
+/* Datum/Uhrzeit im Kasten: der Wert schlicht, ohne Kapsel */
+body .kasten-felder .formraster label > .kapsel-feld {
+  display: flex; width: 100%; height: auto; min-height: 24px; margin: 0; padding: 0;
+  border: 0; border-radius: 0; background: none; color: var(--ink); font-size: 15px; justify-content: flex-start;
+}
+body .kasten-felder .formraster label > .kapsel-feld[data-leer] { color: var(--muted); }
+body .kasten-felder .formraster label > .kapsel-feld:has(> input:focus-visible) { outline: none; }
+
+/* Veranstaltung: Abschnitte als weiße Karten, Art als Segmente */
+.kasten-felder.veranstaltungs-formular { max-width: 760px; gap: 16px; }
+.kasten-felder.veranstaltungs-formular .abschnitt { gap: 16px; padding: 24px; border-radius: 20px; }
+.kasten-felder.veranstaltungs-formular .abschnitt h2 { font-size: 20px; }
+.kasten-felder.veranstaltungs-formular .formraster { margin: 0; }
+body .kasten-felder .art-wahl-veranstaltung legend {
+  margin-bottom: 8px; font-size: 12px; font-weight: 500; letter-spacing: normal; text-transform: none; color: var(--muted);
+}
+body .kasten-felder .art-wahl-veranstaltung > div {
+  display: inline-flex; flex-wrap: wrap; gap: 4px; padding: 4px; border-radius: 999px; background: var(--chip);
+}
+body .kasten-felder .art-wahl-veranstaltung button {
+  height: 38px; padding: 0 18px; border: 0; border-radius: 999px; background: none;
+  font-size: 15px; font-weight: 600; color: var(--ink-2); cursor: pointer;
+  transition: background-color .15s ease, color .15s ease, box-shadow .15s ease;
+}
+body .kasten-felder .art-wahl-veranstaltung button[aria-pressed="true"] {
+  background: var(--surf); color: var(--ink); box-shadow: 0 1px 3px rgba(13, 27, 39, .12);
+}
+/* Schalter als Kasten wie in den Stammdaten */
+body .kasten-felder.veranstaltungs-formular label.schalter {
+  min-height: 58px; padding: 10px 14px; border: 1px solid var(--line-2); border-radius: 14px; background: var(--surf);
+}
+body .kasten-felder.veranstaltungs-formular label.schalter > span { font-size: 15px; }
+body .kasten-felder.veranstaltungs-formular .formular-fuss { display: flex; flex-direction: row; justify-content: flex-end; gap: 8px; }
+body .kasten-felder.veranstaltungs-formular .formular-fuss > .knopf { min-height: 48px; padding: 0 24px; border-radius: 999px; }
+
+/* Getränk: Preis im Blatt des Getränks */
+.getraenk-preis { display: grid; gap: 12px; margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--line); }
+dialog.fenster.blatt-neu.kasten-felder .getraenk-preis h3 { margin: 0; }
+.getraenk-preis .formraster.formraster { margin: 0; }
+.getraenk-preis-jetzt { display: flex; align-items: baseline; justify-content: space-between; margin: 0; font-size: 15px; color: var(--ink-2); }
+.getraenk-preis-jetzt b { font-family: var(--font-display); font-size: 22px; color: var(--ink); }
+.getraenk-preis .mit { margin: 0; font-size: 13px; color: var(--muted); }
+.getraenk-preis-geplant {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 10px 10px 10px 14px; border-radius: 14px; background: var(--blue-soft); color: var(--blue-ink); font-size: 14px;
+}
+dialog.fenster.blatt-neu .liste-gruppe { margin-top: 20px; }
+
+/* ===========================================================================
+   Verwaltungsprotokoll: Filterleiste aus Kapseln, Einträge nach Tagen
+   =========================================================================== */
+body .protokoll-filter {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+  margin: 0 0 24px; padding: 0; border: 0; background: none;
+}
+body .protokoll-filter .filter-kapsel { display: inline-flex; margin: 0; padding: 0; border: 0; }
+body .verwaltung-rahmen .protokoll-filter .filter-kapsel select.filter-wahl, body .protokoll-filter .filter-kapsel select {
+  height: 38px; min-height: 0; padding: 0 34px 0 14px; border: 1px solid var(--line-2); border-radius: 999px;
+  background-color: var(--surf); background-position: right 12px center;
+  font-size: 14px; font-weight: 600; color: var(--ink); text-align: left; text-align-last: left; cursor: pointer;
+}
+body .protokoll-filter .filter-kapsel select:hover { border-color: var(--rahmen); }
+body .protokoll-filter .filter-zeitraum {
+  display: inline-flex; align-items: center; gap: 6px; height: 38px; padding: 0 6px 0 4px;
+  border: 1px solid var(--line-2); border-radius: 999px; background: var(--surf); color: var(--muted); font-size: 14px;
+}
+body .protokoll-filter .filter-zeitraum label { display: inline-flex; align-items: center; gap: 0; margin: 0; padding: 0; border: 0; }
+body .protokoll-filter .filter-zeitraum label > span:first-child {
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+}
+body .protokoll-filter .filter-zeitraum .kapsel-feld {
+  min-height: 30px; padding: 0 10px; border-radius: 999px; background: none; font-size: 14px; font-weight: 600; color: var(--ink);
+}
+body .protokoll-filter .filter-zeitraum .kapsel-feld[data-leer] { color: var(--muted); font-weight: 500; }
+body .protokoll-filter .filter-zeitraum .kapsel-feld:hover { background: var(--chip); }
+body .protokoll-filter .filter-knoepfe { display: inline-flex; gap: 8px; margin-left: auto; }
+body .protokoll-filter .filter-knoepfe .knopf { height: 38px; border-radius: 999px; }
+
+.protokoll-tage { display: grid; gap: 24px; }
+.protokoll-tag h2 {
+  margin: 0 0 8px; font-family: var(--font-display); font-size: 15px; font-weight: 700; color: var(--ink);
+}
+.protokoll-liste {
+  margin: 0; padding: 4px 0; list-style: none; border: 1px solid var(--line); border-radius: 18px; background: var(--surf);
+}
+.protokoll-eintrag {
+  display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; align-items: start; gap: 12px;
+  padding: 12px 16px; position: relative;
+}
+.protokoll-eintrag + .protokoll-eintrag::before {
+  content: ""; position: absolute; top: 0; left: 64px; right: 16px; border-top: 1px solid var(--line);
+}
+.protokoll-eintrag .avatar { width: 36px; height: 36px; font-size: 13px; }
+.protokoll-text { display: grid; gap: 4px; min-width: 0; }
+.protokoll-text p { margin: 0; font-size: 15px; line-height: 1.4; color: var(--ink-2); overflow-wrap: anywhere; }
+.protokoll-text p b { font-weight: 600; color: var(--ink); }
+.protokoll-bereich {
+  justify-self: start; padding: 1px 8px; border-radius: 999px; background: var(--chip);
+  font-size: 12px; font-weight: 600; color: var(--ink-2);
+}
+.protokoll-eintrag time { padding-top: 2px; font-size: 13px; color: var(--muted); }
+@media (max-width: 640px) {
+  body .protokoll-filter .filter-knoepfe { margin-left: 0; }
+  .protokoll-eintrag { grid-template-columns: 32px minmax(0, 1fr) auto; gap: 10px; padding: 12px 14px; }
+  .protokoll-eintrag .avatar { width: 32px; height: 32px; font-size: 12px; }
+  .protokoll-eintrag + .protokoll-eintrag::before { left: 56px; }
+}
+
+/* ===========================================================================
+   Anmelden und Passwort im neuen Design (Vorbilder auf Mobbin: Descript,
+   Toggl, Komoot): am Desktop eine weiße Karte in der Mitte, am Telefon ohne
+   Karte. Jedes Feld ein eigener Kasten mit der Beschriftung oben im Kasten.
+   =========================================================================== */
+.auth.auth-karte { justify-content: center; }
+.auth-karte .auth-kasten {
+  box-sizing: border-box; width: 100%; max-width: 460px; margin: 0 auto;
+  display: flex; flex-direction: column; flex: 1 0 auto;
+}
+.auth-karte .buehne { padding-top: max(32px, 5vh); gap: 8px; }
+.auth-karte .anmelde-logo img { width: min(170px, 55vw); }
+.auth-karte .buehne h1 { font-family: var(--font-display); font-size: 26px; font-weight: 700; letter-spacing: -.01em; }
+.auth-karte .buehne > p { font-size: 15px; color: var(--muted); }
+.auth-karte .sheet { padding-top: 24px; gap: 16px; }
+.auth-karte .sheet > form { gap: 16px; }
+@media (min-width: 640px) {
+  .auth.auth-karte { padding: 48px 16px 24px; }
+  .auth-karte .auth-kasten {
+    flex: 0 0 auto; padding: 8px 32px 12px; border: 1px solid var(--line); border-radius: 28px;
+    background: var(--surf); box-shadow: 0 1px 2px rgba(13, 27, 39, .04), 0 18px 48px -18px rgba(13, 27, 39, .18);
+  }
+  .auth-karte .buehne, .auth-karte .sheet { padding-left: 0; padding-right: 0; }
+  .auth-karte .sheet { padding-bottom: 8px; }
+}
+
+/* Felder: einzelne Kästen statt Zeilen einer Gruppe */
+.auth-karte .anmelde-gruppe { gap: 12px; border: 0; border-radius: 0; background: none; }
+.auth-karte .anmelde-gruppe > * { padding: 0; }
+.auth-karte .anmelde-gruppe > * + *::before { content: none; }
+.auth-karte .anmelde-zeile {
+  min-height: 60px; padding: 0 6px 0 16px; border: 1px solid var(--line-2); border-radius: 16px; background: var(--surf);
+  transition: border-color .15s ease, box-shadow .15s ease;
+}
+.auth-karte .anmelde-zeile:hover { border-color: var(--rahmen); }
+.auth-karte .anmelde-zeile:focus-within,
+.auth-karte .anmelde-gruppe > .anmelde-zeile:first-child:focus-within {
+  border-color: var(--blue); border-radius: 16px; box-shadow: 0 0 0 3px var(--blue-soft);
+}
+.auth-karte .anmelde-zeile > label { display: flex; flex-direction: column; gap: 2px; padding: 9px 0; }
+.auth-karte .anmelde-etikett { font-size: 12px; font-weight: 500; color: var(--muted); }
+body .auth-karte .anmelde-zeile input { min-height: 24px; padding: 0; font-size: 16px; }
+.auth-karte .passwort-auge { margin-right: 0; }
+.auth-karte .anmelde-hinweis { padding: 2px 4px; font-size: 14px; }
+/* Erfolg und Ablauf als getönte Fläche */
+.auth-karte .anmelde-gruppe > .anmelde-hinweis:only-child { padding: 14px 16px; border-radius: 16px; }
+.auth-karte .anmelde-gruppe > .anmelde-hinweis.fehler:only-child { background: color-mix(in srgb, var(--red) 10%, var(--surf)); }
+.auth-karte .anmelde-gruppe > .anmelde-hinweis.erfolg:only-child { background: color-mix(in srgb, var(--green) 12%, var(--surf)); }
+.auth-karte .sheet .anmelde-fuss { margin: -8px 0 0; padding: 0 4px; }
+.auth-karte .leiser-verweis.vergessen { align-self: flex-end; min-height: 32px; margin: -8px -8px -4px 0; font-size: 14px; }
+.auth-karte .knopf.haupt.gross { height: 52px; border-radius: 999px; font-size: 16px; }
+.auth-karte .sheet .anmelde-fusszeile { min-height: 36px; }
+.auth-karte .sheet .rechtliches { margin-top: auto; }
+@media (min-width: 640px) {
+  .auth-karte .sheet .rechtliches { position: fixed; left: 0; right: 0; bottom: 12px; margin: 0; }
+}
+/* Buchungsarten: passt in die Karte; wird es doch zu eng, rollt die Tabelle in sich */
+.arten-rahmen { max-width: 100%; overflow-x: auto; }
+.einstellungen-karte .arten-tabelle :is(thead th, tbody td) { white-space: normal; padding-right: 10px; font-size: 14px; }
+.einstellungen-karte .arten-tabelle tbody th { min-width: 96px; font-size: 15px !important; }
+.einstellungen-karte .arten-tabelle td:nth-child(3) { white-space: nowrap; }
+.einstellungen-karte .arten-tabelle td:last-child { padding-right: 0; }
+/* Protokoll: Anzeigen bleibt in der Zeile, solange Platz ist */
+body .protokoll-filter .filter-knoepfe { margin-left: 0; }
+/* Die Zeilenansicht gibt dem Wert eine Breite als flex-basis; in der Spalte wäre das die Höhe. */
+body .kasten-felder .formraster.formraster label > :is(input, select, textarea, .kapsel-feld, .feldpaar) { flex: 0 0 auto; }
+body .kasten-felder .formraster > :is(.schalter, .schalter-zeile) > span { flex: 1 1 auto; align-self: center; margin: 0; padding: 0; line-height: 1.35; }
+body .kasten-felder .formraster > :is(.schalter, .schalter-zeile) > input { flex: none; margin: 0; }
+.einstellungen-karte .arten-tabelle tbody th .arten-name { display: block; }
+.einstellungen-karte .arten-tabelle tbody th .art-marke { display: inline-block; margin-top: 4px; font-size: 12px; }
+.einstellungen-karte .arten-tabelle td:nth-child(2) { white-space: nowrap; }

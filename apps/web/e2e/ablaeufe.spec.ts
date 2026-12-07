@@ -1254,7 +1254,6 @@ test.describe("Verwaltung", () => {
 
     await page.goto("/admin/einstellungen/getraenke");
     await expect(page.getByRole("heading", { name: "Getränkekarte" })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Preis ändern" })).toBeVisible();
     await expect(page.getByRole("region", { name: "Strichliste" })).toBeVisible();
 
     // Ein neues Getränk ohne Preis waere unsichtbar und unbuchbar - der Knopf
@@ -1265,38 +1264,37 @@ test.describe("Verwaltung", () => {
     await expect(fenster.getByRole("button", { name: "Getränk anlegen" })).toBeDisabled();
   });
 
-  test("ein geplanter Preis ist sichtbar und lässt sich zurücknehmen", async ({ page }) => {
+  test("ein geplanter Preis steht im Blatt des Getränks und lässt sich zurücknehmen", async ({ page }) => {
     await anmelden(page, NUTZER.admin);
     await page.goto("/admin/einstellungen/getraenke");
 
-    const karte = page.locator("section.karte", { hasText: "Preis ändern" });
-    const getraenk = await karte.locator("select").first().inputValue();
+    // Das erste Getränk der Karte öffnen: der Preis wird direkt dort geändert.
+    const liste = page.locator('.liste-gruppe[aria-label="Getränke"]');
+    const zeile = liste.locator("li").first();
+    const preisVorher = await zeile.locator(".betrag").innerText();
+    await zeile.getByRole("button").first().click();
+    const blatt = page.locator("dialog.fenster[open]");
+    const preis = blatt.getByRole("region", { name: "Preis" });
 
     // Zehn Tage voraus: die Erhoehung darf heute noch nichts kosten.
     const stichtag = new Date(Date.now() + 10 * 86_400_000).toISOString().slice(0, 10);
-    await karte.getByLabel("Neuer Preis").fill("9,99");
-    await karte.getByLabel("Gültig ab").fill(stichtag);
-    await karte.getByRole("button", { name: "Preis setzen" }).click();
-
-    await expect(page.locator(".hinweis.erfolg")).toContainText("gilt ab", { timeout: 20_000 });
+    await preis.getByLabel("Neuer Preis").fill("9,99");
+    await preis.getByLabel("Gültig ab").fill(stichtag);
+    await preis.getByRole("button", { name: "Preis setzen" }).click();
+    await expect(preis.locator(".hinweis.erfolg")).toContainText("gilt ab", { timeout: 20_000 });
 
     // Ohne diese Zeile bliebe eine terminierte Erhoehung bis zum Stichtag
     // unsichtbar - und wuerde ein zweites Mal eingetragen.
-    const geplant = page.locator("li.termin", { hasText: "9,99" });
-    await expect(geplant).toBeVisible();
-
+    const geplant = preis.locator(".getraenk-preis-geplant");
+    await expect(geplant).toContainText("9,99");
     await geplant.getByRole("button", { name: "Zurücknehmen" }).click();
-    await expect(page.locator(".hinweis.erfolg")).toContainText("zurückgenommen", {
-      timeout: 20_000,
-    });
-    await expect(page.locator("li.termin", { hasText: "9,99" })).toHaveCount(0);
+    await expect(preis.locator(".hinweis.erfolg")).toContainText("zurückgenommen", { timeout: 20_000 });
+    await expect(geplant).toHaveCount(0);
 
     // Der heutige Preis war zu keinem Zeitpunkt betroffen.
-    await expect(karte.locator("select").first()).toHaveValue(getraenk);
-    // Die Seite zeigt auch die Getränkemonate als Tabelle - gemeint ist die Karte.
-    await expect(
-      page.locator('.liste-gruppe[aria-label="Getränke"]'),
-    ).not.toContainText("9,99");
+    await blatt.getByRole("button", { name: "Schließen" }).click();
+    await expect(zeile.locator(".betrag")).toHaveText(preisVorher);
+    await expect(liste).not.toContainText("9,99");
   });
 
   test("die Einzüge sagen, was zum Einziehen noch fehlt", async ({ page }) => {

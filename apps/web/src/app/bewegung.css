@@ -206,3 +206,14 @@ details:is(.filter-menue, .akte-mehr, .mehr-menue)[open] > :not(summary) {
   .gebucht-haken path { animation: none; stroke-dashoffset: 0; }
   .gebucht-ball { display: none; }
 }
+
+/* Plan: anstehende Buchungen als Kapsel, die zu den eigenen Spielen führt. */
+.plan-anstehend {
+  align-self: flex-start; display: inline-flex; align-items: center; gap: 8px; width: fit-content;
+  height: 40px; padding: 0 12px 0 14px; border-radius: 999px;
+  background: var(--blue-soft); color: var(--blue-ink); font-size: 15px; font-weight: 600; text-decoration: none;
+  transition: background-color .15s ease;
+}
+.plan-anstehend:hover { background: color-mix(in srgb, var(--blue-soft) 70%, var(--blue) 12%); }
+.plan-anstehend svg { width: 18px; height: 18px; flex: none; }
+.plan-anstehend .pfeil { width: 16px; height: 16px; opacity: .7; }

@@ -364,8 +364,10 @@ function Platzliste({
                 gesperrt={laeuft}
                 umschalten={() => starte(async () => melde(await platzUmschalten(p.id, !p.active)))}
               />
-              <button type="button" className="knopf leise klein" onClick={() => oeffnen(p)} aria-label={`${p.name} bearbeiten`}>
-                Bearbeiten
+              <button type="button" className="zeilen-stift" onClick={() => oeffnen(p)} aria-label={`${p.name} bearbeiten`}>
+                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                  <path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
+                </svg>
               </button>
             </li>
           );
@@ -523,11 +525,11 @@ function Artenliste({
         </button>
       </header>
 
+      <div className="arten-rahmen">
       <table className="arten-tabelle" aria-label="Buchungsarten">
         <thead>
           <tr>
             <th scope="col">Name</th>
-            <th scope="col">Für</th>
             <th scope="col">Dauer</th>
             <th scope="col">Spieler</th>
             <th scope="col">Partner</th>
@@ -541,8 +543,10 @@ function Artenliste({
             const buchung = a.applies_to === "booking";
             return (
               <tr key={a.code} className={a.active ? undefined : "still"}>
-                <th scope="row">{a.name}</th>
-                <td><span className={`art-marke ${buchung ? "blau" : "grau"}`}>{buchung ? "Mitglieder" : "Sperre"}</span></td>
+                <th scope="row">
+                  <span className="arten-name">{a.name}</span>
+                  <span className={`art-marke ${buchung ? "blau" : "grau"}`}>{buchung ? "Mitglieder" : "Sperre"}</span>
+                </th>
                 <td className="tnum">{a.duration_minutes} Min.</td>
                 <td className="tnum">{buchung ? (a.min_players === a.max_players || a.min_players <= 0 ? a.max_players : `${a.min_players}–${a.max_players}`) : "–"}</td>
                 <td>{buchung ? (a.requires_partner ? "nötig" : "frei") : "–"}</td>
@@ -560,8 +564,10 @@ function Artenliste({
                   />
                 </td>
                 <td>
-                  <button type="button" className="knopf leise klein" onClick={() => oeffnen(a)} aria-label={`${a.name} bearbeiten`}>
-                    Bearbeiten
+                  <button type="button" className="zeilen-stift" onClick={() => oeffnen(a)} aria-label={`${a.name} bearbeiten`}>
+                    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                      <path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
+                    </svg>
                   </button>
                 </td>
               </tr>
@@ -569,6 +575,7 @@ function Artenliste({
           })}
         </tbody>
       </table>
+      </div>
 
       {offen && (
         <FensterKnopf

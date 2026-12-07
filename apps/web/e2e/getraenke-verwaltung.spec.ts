@@ -63,14 +63,19 @@ test.describe("Getränkekarte pflegen", () => {
     }
     await expect(zeile(page).locator(".statusmarke")).toHaveCount(0);
 
-    // Ändern: Beschreibung und Preis; der neue Preis gilt sofort.
+    // Ändern: der Preis direkt im Blatt des Getränks, ab heute.
     const cent = (Date.now() % 80) + 10;
     const beschreibung = `0,33 Liter, Lauf ${Date.now().toString().slice(-6)}`;
     let fenster = await oeffnen(page);
+    const preis = fenster.getByRole("region", { name: "Preis" });
+    await preis.getByLabel("Neuer Preis").fill(`1,${cent}`);
+    await preis.getByRole("button", { name: "Preis setzen" }).click();
+    await expect(preis.locator(".hinweis.erfolg")).toContainText("Preis geändert", { timeout: 20_000 });
+    await expect(preis.locator(".getraenk-preis-jetzt b")).toHaveText(new RegExp(`^1,${cent}\\s€$`));
+
+    // Dann die Beschreibung; das Blatt schließt sich nach dem Speichern.
     await fenster.getByLabel("Beschreibung").fill(beschreibung);
-    await fenster.getByLabel(/^Preis/).fill(`1,${cent}`);
     await fenster.getByRole("button", { name: "Änderungen speichern" }).click();
-    // Das Blatt schließt sich nach dem Speichern; die Zeile zeigt das Ergebnis.
     await expect(fenster).toBeHidden({ timeout: 20_000 });
     await expect(zeile(page)).toContainText(beschreibung);
     await expect(zeile(page).locator(".betrag")).toHaveText(new RegExp(`^1,${cent}\\s€$`));

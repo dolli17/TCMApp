@@ -48,7 +48,7 @@ export default function PasswortVergessenSeite() {
   }
 
   return (
-    <AnmeldeBuehne titel="Passwort vergessen" unterzeile="Wir schicken dir einen Link, mit dem du ein neues festlegen kannst.">
+    <AnmeldeBuehne karte titel="Passwort vergessen" unterzeile="Wir schicken dir einen Link, mit dem du ein neues festlegen kannst.">
       {abgeschickt ? (
         <>
           <div className="anmelde-gruppe">

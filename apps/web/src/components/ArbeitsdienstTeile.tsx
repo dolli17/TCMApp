@@ -101,7 +101,9 @@ export function DienstMitglied({ zeile, vorname, eintraege, jahr }: {
             <span>Was</span>
             <input aria-label="Was wurde gemacht" value={was} placeholder="z. B. Laub rechen" onChange={(e) => setWas(e.target.value)} />
           </label>
-          <button data-laden className="knopf haupt breit" disabled={laeuft || amTag === "" || Number(stunden) <= 0}>Eintragen</button>
+          <button className="knopf haupt breit" disabled={laeuft || amTag === "" || Number(stunden) <= 0}>
+            <KnopfInhalt laedt={laeuft} ladetext="Wird eingetragen…" erfolg={meldung?.ok} erfolgtext="Eingetragen">Eintragen</KnopfInhalt>
+          </button>
         </form>
       )}
 

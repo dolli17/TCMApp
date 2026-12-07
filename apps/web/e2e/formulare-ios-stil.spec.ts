@@ -33,37 +33,9 @@ async function token(page: Page, name: string): Promise<string> {
   }, name);
 }
 
-/** Eine Zeile: Etikett links (17, ink, ohne Versalien), Feld rechts daneben ohne Fläche und Rand. */
-async function istZeile(page: Page, zeile: Locator, feld: Locator) {
-  const etikett = zeile.locator("> span").first();
-  await expect(etikett).toHaveCSS("font-size", "17px");
-  await expect(etikett).toHaveCSS("text-transform", "none");
-  await expect(etikett).toHaveCSS("color", await token(page, "--ink"));
-  expect(await etikett.evaluate((e) => getComputedStyle(e).fontFamily)).toMatch(/^system-ui/);
-
-  await expect(feld).toHaveCSS("border-top-width", "0px");
-  await expect(feld).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
-
-  // Etikett und Feld stehen nebeneinander, nicht übereinander.
-  const a = (await etikett.boundingBox())!;
-  const b = (await feld.boundingBox())!;
-  expect(b.x).toBeGreaterThan(a.x + a.width - 1);
-  expect(Math.abs(a.y + a.height / 2 - (b.y + b.height / 2))).toBeLessThan(12);
-}
-
-/** Das Formular als Gruppe: Fläche surf, Rand 1 in rahmen, Radius der Gruppe. */
-async function istFormGruppe(page: Page, gruppe: Locator) {
-  await expect(gruppe).toHaveCSS("border-top-width", "1px");
-  await expect(gruppe).toHaveCSS("border-top-color", await token(page, "--rahmen"));
-  await expect(gruppe).toHaveCSS("border-top-left-radius", "25px");
-}
-
-/** Eine Kapsel für Datum oder Uhrzeit: grau, rund, Text in deutscher Schreibweise. */
-async function istKapsel(kapsel: Locator, text: string | RegExp) {
+/** Datum im neuen Design (Kastenfeld, Kapselleiste): deutscher Wert, natives Feld unsichtbar darüber. */
+async function istDatumswert(kapsel: Locator, text: string | RegExp) {
   await expect(kapsel).toHaveAttribute("data-wert", text);
-  await expect(kapsel).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
-  await expect(kapsel).toHaveCSS("border-top-left-radius", "17px");
-  // Das native Feld liegt unsichtbar darüber.
   await expect(kapsel.locator("input")).toHaveCSS("opacity", "0");
 }
 
@@ -83,29 +55,31 @@ test.describe("Formularfelder im iOS-Stil (TCM-54)", () => {
   test.describe("Schreibtisch", () => {
     test.use({ viewport: { width: 1440, height: 900 } });
 
-    test("Neue Veranstaltung: Datum und Uhrzeit als Kapsel mit deutschem Wert", async ({ page }) => {
+    test("Neue Veranstaltung: Kastenfelder, Datum mit deutschem Wert", async ({ page }) => {
       await anmelden(page, NUTZER.admin);
       await page.goto("/admin/veranstaltungen/neu");
       await hell(page);
 
-      // Titel und Beschreibung stehen jetzt mit Beginn, Ende und Ort in einer Gruppe.
+      // Neues Design: jedes Feld ein Kasten mit Rand, die Beschriftung oben darin.
       const gruppe = page.locator("main .formraster").first();
-      await istFormGruppe(page, gruppe);
-      await istZeile(page, gruppe.locator("label", { hasText: "Titel" }), page.getByLabel("Titel"));
+      const titelKasten = gruppe.locator("label", { hasText: "Titel" });
+      await expect(titelKasten).toHaveCSS("border-top-width", "1px");
+      await expect(titelKasten).toHaveCSS("border-top-left-radius", "14px");
+      await expect(page.getByLabel("Titel")).toHaveCSS("text-align", "left");
 
       const beginn = gruppe.locator("label", { hasText: "Beginn" }).locator(".kapsel-feld");
-      await istKapsel(beginn, "Datum wählen");
+      await istDatumswert(beginn, "Datum wählen");
       await expect(beginn).toHaveCSS("color", await token(page, "--muted"));
       await page.getByLabel("Beginn", { exact: true }).fill("2026-12-18T18:30");
-      await istKapsel(beginn, "18.12.2026, 18:30");
+      await istDatumswert(beginn, "18.12.2026, 18:30");
       await expect(beginn).toHaveCSS("color", await token(page, "--ink"));
       // Das native Feld trägt den Wert weiter im Format des Browsers.
       await expect(page.getByLabel("Beginn", { exact: true })).toHaveValue("2026-12-18T18:30");
 
-      // Die Kapsel steht rechts in der Zeile.
-      const zeile = (await gruppe.locator("label", { hasText: "Beginn" }).boundingBox())!;
-      const kapsel = (await beginn.boundingBox())!;
-      expect(zeile.x + zeile.width - (kapsel.x + kapsel.width)).toBeLessThan(24);
+      // Beginn und Ende stehen am Schreibtisch nebeneinander.
+      const b = (await gruppe.locator("label", { hasText: "Beginn" }).boundingBox())!;
+      const e = (await gruppe.locator("label", { hasText: "Ende" }).boundingBox())!;
+      expect(Math.abs(b.y - e.y)).toBeLessThan(2);
 
       // Ja/Nein: Schalter rechts vom Text, keine eckigen Häkchen.
       const schalter = page.getByRole("switch", { name: "Mitglieder melden sich an" });
@@ -115,26 +89,26 @@ test.describe("Formularfelder im iOS-Stil (TCM-54)", () => {
       await expect(schalter).toHaveCSS("width", "44px");
     });
 
-    test("Protokoll: Auswahl als Menüzeile, Datum als Kapsel, auch aus der Adresse", async ({ page }) => {
+    test("Protokoll: Auswahl als Kapsel, Datum mit deutschem Wert, auch aus der Adresse", async ({ page }) => {
       await anmelden(page, NUTZER.admin);
       await page.goto("/admin/einstellungen/protokoll?von=2026-11-01");
       await hell(page);
 
       const bereich = page.getByLabel("Bereich");
-      await expect(bereich).toHaveCSS("color", await token(page, "--muted"));
-      await expect(bereich).toHaveCSS("text-align", "right");
-      await expect(bereich).toHaveCSS("border-top-width", "0px");
+      await expect(bereich).toHaveCSS("color", await token(page, "--ink"));
+      await expect(bereich).toHaveCSS("border-top-width", "1px");
+      await expect(bereich).toHaveCSS("border-top-left-radius", "999px");
 
       // Der Wert aus der Adresse steht deutsch in der Kapsel (ungesteuertes Feld).
       const von = page.locator("label", { hasText: "Von" }).locator(".kapsel-feld");
-      await istKapsel(von, "01.11.2026");
+      await istDatumswert(von, "01.11.2026");
       await page.getByLabel("Bis").fill("2026-11-30");
-      await istKapsel(page.locator("label", { hasText: "Bis" }).locator(".kapsel-feld"), "30.11.2026");
+      await istDatumswert(page.locator("label", { hasText: "Bis" }).locator(".kapsel-feld"), "30.11.2026");
 
       // Zurücksetzen leert Feld und Kapsel, auch ohne neues Laden der Seite.
       await page.getByRole("link", { name: "Zurücksetzen" }).click();
       await page.waitForURL((u) => !u.search.includes("von="));
-      await istKapsel(page.locator("label", { hasText: "Von" }).locator(".kapsel-feld"), "Datum wählen");
+      await istDatumswert(page.locator("label", { hasText: "Von" }).locator(".kapsel-feld"), "Datum wählen");
       await expect(page.getByRole("textbox", { name: "Von" })).toHaveValue("");
     });
 
