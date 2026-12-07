@@ -54,16 +54,22 @@ export function ThemeUmschalter() {
     { wert: "dunkel", label: "Dunkel" },
   ];
 
+  // Drei Kacheln mit einer kleinen Vorschau (wie Slite, Claude, Amplitude);
+  // gewählt ist die mit blauem Rand und Haken.
   return (
-    <div className="segtoggle" role="group" aria-label="Erscheinungsbild">
+    <div className="theme-wahl" role="group" aria-label="Erscheinungsbild">
       {optionen.map((o) => (
         <button
           key={o.wert}
           type="button"
+          className="theme-kachel"
           aria-pressed={wahl === o.wert}
           onClick={() => waehle(o.wert)}
         >
-          {o.label}
+          <span className={`theme-vorschau ${o.wert}`} aria-hidden="true">
+            <span className="seite"><i /><i /><i /></span>
+          </span>
+          <span className="theme-name">{o.label}</span>
         </button>
       ))}
     </div>

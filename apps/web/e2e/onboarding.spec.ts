@@ -120,11 +120,10 @@ test.describe("Onboarding", () => {
 
     // Was im Onboarding gewählt wurde, steht danach im Konto.
     await page.goto("/konto/einwilligungen");
-    const gewaehlt = (merkmal: string) => page.getByLabel(merkmal).getByRole("button", { pressed: true });
-    await expect(gewaehlt("Fotos und Veröffentlichung")).toHaveText("Ja");
-    await expect(gewaehlt("Vereinsnachrichten per E-Mail")).toHaveText("Nein");
-    const mails = page.getByRole("group", { name: "E-Mails zu Buchungen" });
-    await expect(mails.getByRole("button", { name: "Keine E-Mails" })).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByRole("switch", { name: "Fotos und Veröffentlichung" })).toBeChecked();
+    await expect(page.getByRole("switch", { name: "Vereinsnachrichten per E-Mail" })).not.toBeChecked();
+    const mails = page.getByRole("combobox", { name: "E-Mails zu Buchungen" });
+    await expect(mails.locator("option:checked")).toHaveText("Keine E-Mails");
 
     await page.goto("/konto/tennis");
     const tennis = page.locator('section[aria-label="Tennis"]');

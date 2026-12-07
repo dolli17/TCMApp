@@ -111,7 +111,8 @@ test.describe("Formularfelder im iOS-Stil (TCM-54)", () => {
       const schalter = page.getByRole("switch", { name: "Mitglieder melden sich an" });
       const text = page.locator("label.schalter", { hasText: "Mitglieder melden sich an" }).locator("span");
       expect((await schalter.boundingBox())!.x).toBeGreaterThan((await text.boundingBox())!.x);
-      await expect(schalter).toHaveCSS("border-top-left-radius", "16px");
+      await expect(schalter).toHaveCSS("border-top-left-radius", "13px");
+      await expect(schalter).toHaveCSS("width", "44px");
     });
 
     test("Protokoll: Auswahl als Menüzeile, Datum als Kapsel, auch aus der Adresse", async ({ page }) => {

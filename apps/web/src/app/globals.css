@@ -1317,20 +1317,6 @@ fieldset.suchfilter { border: 0; padding: 0; margin: 0; min-width: 0; display: g
 .suchfilter-block > fieldset { justify-self: stretch; }
 .offen-filter { font-weight: 700; color: var(--blue-ink); }
 .gesucht-karte small { font-size: 14px; font-weight: 400; line-height: 1.5; color: var(--ink-2); }
-.schalter-feld {
-  appearance: none; -webkit-appearance: none; position: relative; flex: 0 0 auto;
-  width: 52px; height: 32px; margin: 0; border-radius: 16px; cursor: pointer;
-  background: var(--surf-3); box-shadow: inset 0 0 0 1.5px var(--line-2);
-}
-.schalter-feld::after {
-  content: ""; position: absolute; top: 3px; left: 3px; width: 26px; height: 26px;
-  border-radius: 13px; background: var(--on-brand); box-shadow: 0 2px 6px rgba(0,0,0,.3);
-  transition: left .15s ease;
-}
-.schalter-feld:checked { background: var(--blue); box-shadow: none; }
-.schalter-feld:checked::after { left: 23px; }
-.schalter-feld:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
-.schalter-feld:disabled { opacity: .5; cursor: not-allowed; }
 
 .blatt-fuss { display: grid; gap: 10px; border-top: 1px solid var(--line); margin: 4px -20px 0; padding: 16px 20px 0; }
 /* Der Fuß bleibt stehen, der Inhalt läuft darunter durch (Entwürfe der Blätter).
@@ -1621,21 +1607,6 @@ details.frueher .gruppe { margin-top: 8px; }
 /* Rückweg als runder Knopf mit Text wie im Entwurf */
 .unterseite-kopf .zurueck { gap: 6px; font-family: var(--font-display); }
 
-/* Einwilligungen (Entwurf): je Einwilligung eine Karte, Ja/Nein klein rechts oben */
-.karte.einstellungen.einwilligungs-karten { border: 0; box-shadow: none; padding: 0; background: transparent; border-radius: 0; display: grid; gap: 14px; }
-.karte.einstellungen.einwilligungs-karten > .einstellung {
-  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 14px; align-items: start;
-  margin: 0; padding: 20px 22px; border: 1px solid var(--line); border-radius: var(--radius-karte); background: var(--surf);
-}
-.einwilligungs-karten > .einstellung > * { grid-column: 1 / -1; }
-.einwilligungs-karten > .einstellung > .titel { grid-column: 1; grid-row: 1; font-family: var(--font-display); font-size: 17px; font-weight: 600; line-height: 1.3; }
-.einwilligungs-karten > .einstellung > .titel { align-self: center; }
-.einwilligungs-karten > .einstellung > .titel + .beschreibung { margin: 0; font-size: 15px; line-height: 1.45; color: var(--ink-2); }
-.einwilligungs-karten > .einstellung > .segtoggle:not(.mehrere) { grid-column: 2; grid-row: 1; width: auto; margin: 0; padding: 3px; }
-.einwilligungs-karten > .einstellung > .segtoggle:not(.mehrere) button { min-width: 52px; min-height: 44px; padding: 0 14px; font-size: 14px; }
-.einwilligungs-karten > .einstellung > .segtoggle.mehrere { margin: 8px 0 0; }
-.einwilligungs-karten > .einstellung > .beschreibung.erteilt { margin: 8px 0 0; padding-top: 12px; border-top: 1px solid var(--line); font-size: 13.5px; color: var(--muted); }
-.einwilligungs-karten > .einstellung > .zeilen-meldung:empty { display: none; }
 
 /* Bank und Mandat (Entwurf): Tabelle mit Kicker links, Wert rechts */
 dl.angaben.mandat { box-shadow: none; }
@@ -2622,7 +2593,6 @@ fieldset.geschlecht[aria-invalid="true"] .segment { border-color: var(--red); }
 .wahlkarte:has(input:checked) { background: var(--blue-soft); border-color: var(--blue); }
 .wahlkarte:has(input:focus-visible) { outline: 2px solid var(--blue); outline-offset: 2px; }
 .wahlkarten .beschreibung { margin: 0; }
-label.schalter > .schalter-feld, .auth .sheet label.schalter > .schalter-feld { flex: 0 0 auto; width: 52px; height: 32px; min-height: 0; margin: 0; padding: 0; }
 
 /* --- Verwaltung · Übersicht (Entwurf "Übersicht Desktop") ------------------
    Eine Spalte in der Reihenfolge des Entwurfs: Heute zu tun, Einzug, vier

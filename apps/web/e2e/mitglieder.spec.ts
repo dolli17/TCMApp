@@ -512,13 +512,13 @@ test.describe("Mitgliederverwaltung", () => {
     await page.goto(`${adresse.split("?")[0]}?teil=merkmale`);
 
     const karte = page.locator('section[aria-label="Merkmale"]');
-    // Eine Liste mit einem Wert ist eine Wahl aus Segmenten (U71).
-    const wahl = karte.getByRole("group", { name });
-    await wahl.getByRole("button", { name: "Rot" }).click();
+    // Eine Liste mit einem Wert ist ein Auswahlfeld, das zeigt, was gilt (U71).
+    const wahl = karte.getByRole("combobox", { name });
+    await wahl.selectOption({ label: "Rot" });
     await expect(karte.locator(".hinweis.erfolg")).toContainText("Gespeichert");
 
     await page.reload();
-    await expect(wahl.getByRole("button", { name: "Rot" })).toHaveAttribute("aria-pressed", "true");
+    await expect(wahl.locator("option:checked")).toHaveText("Rot");
 
     // Und im Protokoll
     await page.goto(`${adresse.split("?")[0]}?teil=protokoll`);
@@ -612,27 +612,26 @@ test.describe("Mitgliederverwaltung", () => {
     const karte = page.locator('section[aria-label="Einwilligungen"]');
     await expect(karte).toBeVisible();
 
-    const gruppe = karte.getByRole("group", { name: "Fotos und Veröffentlichung" });
-    await gruppe.getByRole("button", { name: "Ja" }).click();
+    // Ja/Nein ist ein Schalter wie überall im System.
+    const schalter = karte.getByRole("switch", { name: "Fotos und Veröffentlichung" });
+    if (await schalter.isChecked()) {
+      await schalter.click();
+      await expect(karte.locator(".hinweis.erfolg")).toContainText("Entfernt");
+    }
+    await schalter.click();
     await expect(karte.locator(".hinweis.erfolg")).toContainText("Gespeichert");
 
     await page.reload();
-    await expect(gruppe.getByRole("button", { name: "Ja" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
+    await expect(schalter).toBeChecked();
     // Der Nachweis, wann die Einwilligung erteilt wurde.
     await expect(karte).toContainText("Erteilt am");
 
     // Widerrufen
-    await gruppe.getByRole("button", { name: "Nein" }).click();
+    await schalter.click();
     await expect(karte.locator(".hinweis.erfolg")).toContainText("Entfernt");
 
     await page.reload();
-    await expect(gruppe.getByRole("button", { name: "Nein" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
+    await expect(schalter).not.toBeChecked();
   });
 
   test("ein Mitglied kann interne Merkmale nicht selbst setzen", async ({ page }) => {
@@ -1179,25 +1178,26 @@ test.describe("E-Mails zu Buchungen", () => {
     const karte = page.locator(".karte", { hasText: "E-Mails zu Buchungen" }).first();
     await expect(karte).toBeVisible();
 
-    // Ein Listen-Merkmal mit einem Wert ist eine Wahl wie Ja/Nein (U71):
-    // Segmente, von denen eines gedrückt ist - kein Auswahlfeld.
-    const gruppe = karte.getByRole("group", { name: "E-Mails zu Buchungen" });
-    // Hat ein abgebrochener Lauf „Keine E-Mails“ stehen lassen, löst ein
-    // Klick darauf nichts aus - erst zurückstellen.
-    if ((await gruppe.getByRole("button", { name: "Keine E-Mails" }).getAttribute("aria-pressed")) === "true") {
-      await gruppe.getByRole("button", { name: "Nur Wichtiges" }).click();
-      await expect(gruppe.getByRole("button", { name: "Nur Wichtiges" })).toHaveAttribute("aria-pressed", "true", { timeout: 15_000 });
+    // Ein Listen-Merkmal mit einem Wert ist ein Auswahlfeld, das zeigt, was
+    // gilt (U71) - wie die Auswahlfelder in den Einstellungen.
+    const wahl = karte.getByRole("combobox", { name: "E-Mails zu Buchungen" });
+    const wert = (label: string) => wahl.locator("option", { hasText: label }).getAttribute("value");
+    const keine = (await wert("Keine E-Mails"))!;
+    const wichtig = (await wert("Nur Wichtiges"))!;
+    // Hat ein abgebrochener Lauf „Keine E-Mails“ stehen lassen, erst zurückstellen.
+    if ((await wahl.inputValue()) === keine) {
+      await wahl.selectOption(wichtig);
+      await expect(wahl).toHaveValue(wichtig, { timeout: 15_000 });
     }
-    await gruppe.getByRole("button", { name: "Keine E-Mails" }).click();
+    await wahl.selectOption(keine);
     await expect(page.locator(".hinweis.erfolg")).toBeVisible({ timeout: 15_000 });
 
     await page.reload();
-    await expect(gruppe.getByRole("button", { name: "Keine E-Mails" })).toHaveAttribute("aria-pressed", "true");
-    await expect(gruppe.getByRole("button", { name: "Nur Wichtiges" })).toHaveAttribute("aria-pressed", "false");
+    await expect(wahl).toHaveValue(keine);
 
     // Zurück auf „Nur Wichtiges“ - das gilt auch ohne Wert, der nächste Lauf
     // findet also dasselbe Verhalten vor.
-    await gruppe.getByRole("button", { name: "Nur Wichtiges" }).click();
+    await wahl.selectOption(wichtig);
     await expect(page.locator(".hinweis.erfolg")).toBeVisible({ timeout: 15_000 });
   });
 });

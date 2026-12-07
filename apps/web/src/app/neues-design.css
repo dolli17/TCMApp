@@ -2153,18 +2153,6 @@ dialog.fenster.blatt-neu .serien-daten, .serien-daten { margin: 0 0 12px; displa
 /* Schalter wie im Board (VwLastschrift): 44 × 26, an blau, aus grau */
 .einstellungen-inhalt .schalter-zeile .titel { cursor: pointer; }
 .einstellungen-inhalt .schalter-platz { grid-column: 2; grid-row: 1 / span 2; justify-self: end; display: flex; align-items: center; }
-input.einstellung-schalter {
-  appearance: none; -webkit-appearance: none; margin: 0; width: 44px; height: 26px; border-radius: 99px; padding: 3px; cursor: pointer;
-  background: #CBD5E1; position: relative; flex: none; transition: background .15s;
-}
-input.einstellung-schalter::after {
-  content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%;
-  background: #fff; box-shadow: 0 1px 2px rgba(10, 22, 36, .2); transition: transform .15s;
-}
-input.einstellung-schalter:checked { background: var(--blue); }
-input.einstellung-schalter:checked::after { transform: translateX(18px); }
-input.einstellung-schalter:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
-@media (prefers-reduced-motion: reduce) { input.einstellung-schalter, input.einstellung-schalter::after { transition: none; } }
 .einstellungen-inhalt .einstellung.liste .haken-raster { grid-column: 1; grid-row: 3; margin-top: 10px; }
 .ungespeichert-leiste[hidden] { display: none !important; }
 .ungespeichert-leiste {
@@ -2199,7 +2187,7 @@ input.einstellung-schalter:focus-visible { outline: 2px solid var(--blue); outli
   .profil-inhalt .unterseite-kopf .pagetitle { font-size: 30px; }
   .konto-unterseite.neu[data-pfad="/konto/profil"] .profil-inhalt > .gruppen-abschnitt:first-of-type { display: none; }
 }
-@media (max-width: 1023px) { .profil-nav { display: none; } }
+@media (max-width: 1023px) { .profil-nav.profil-nav { display: none; } }
 .profil-nav { display: flex; flex-direction: column; gap: 2px; position: sticky; top: 24px; }
 .profil-nav a { display: flex; align-items: center; gap: 12px; height: 44px; padding: 0 14px; border-radius: 12px; color: var(--ink); text-decoration: none; font-size: 15px; font-weight: 500; }
 .profil-nav a svg { width: 20px; height: 20px; color: var(--ink-2); flex: none; }
@@ -2249,7 +2237,7 @@ input.einstellung-schalter:focus-visible { outline: 2px solid var(--blue); outli
   .profil-inhalt .karte.einstellungen .formraster > label:has(input[name="wert:postcode"]) { grid-column: span 2; }
   .profil-inhalt .karte.einstellungen .formraster > label:has(input[name="wert:city"]) { grid-column: span 4; }
   .profil-inhalt .karte.einstellungen .formraster > label > span:first-child { width: auto !important; font-size: 12px !important; color: var(--ink-2) !important; }
-  .profil-inhalt .karte.einstellungen .formraster > label :is(input, select) { width: 100% !important; height: 26px !important; padding: 0 !important; border: 0 !important; background: none !important; box-shadow: none !important; text-align: left !important; font-size: 16px !important; color: var(--ink) !important; }
+  .profil-inhalt .karte.einstellungen .formraster > label :is(input:not([type="checkbox"], [type="radio"], [type="hidden"]), select) { width: 100% !important; height: 26px !important; padding: 0 !important; border: 0 !important; background: none !important; box-shadow: none !important; text-align: left !important; font-size: 16px !important; color: var(--ink) !important; }
   .profil-inhalt .karte.einstellungen .formraster > label.schalter-zeile { flex-direction: row; align-items: center; justify-content: space-between; }
   .profil-inhalt .karte.einstellungen .knopf.haupt { width: auto !important; align-self: flex-end; margin-left: auto; display: flex; height: 48px !important; padding: 0 28px !important; border-radius: 999px; }
   .profil-inhalt .karte.einstellungen form { display: flex; flex-direction: column; gap: 16px; }
