@@ -196,3 +196,58 @@ a[class]:hover, .textknopf:hover, .blatt-abbrechen:hover, .kopf-verweis:hover, .
 /* Die Profilseiten nehmen Karten Rand und Fläche; die Einwilligungen bleiben eine Gruppe. */
 .profil-inhalt .karte.einstellungen.einwilligungs-karten { border: 1px solid var(--line) !important; background: var(--surf) !important; }
 .einwilligungs-karten > .einstellung > .wahl-feld { font-size: 15px; }
+
+/* --- Vereinslogo oben in der Seitenleiste ---------------------------------- */
+.marke-neu.marke-logo { padding: 4px 12px 22px; }
+.marke-neu.marke-logo img { display: block; width: 168px; height: auto; }
+
+/* --- Stammdaten in der Verwaltung (Square, Shopify) ------------------------ */
+/* Jeder Abschnitt eine Karte; die Felder sind Kästen mit der Beschriftung im
+   Feld, zwei oder drei nebeneinander; Speichern unten rechts. Dasselbe Muster
+   wie „Meine Daten“ im Konto. */
+@media (min-width: 768px) {
+  .verwaltung.mitglied-detail .karte.einstellungen {
+    padding: 22px 24px !important; border: 1px solid var(--line) !important; border-radius: 20px !important;
+    background: var(--surf) !important; box-shadow: none !important;
+  }
+  .verwaltung.mitglied-detail .karte.einstellungen > h2 {
+    margin: 0; font-family: var(--font-system); font-size: 17px; font-weight: 600; letter-spacing: normal;
+  }
+  .verwaltung.mitglied-detail .karte.einstellungen > .unterzeile { margin: 4px 0 0; font-size: 14px; line-height: 1.45; color: var(--muted); }
+  .verwaltung.mitglied-detail .karte.einstellungen form { display: flex; flex-direction: column; gap: 16px; margin-top: 16px; }
+  .verwaltung.mitglied-detail .karte.einstellungen .formraster {
+    display: grid !important; grid-template-columns: repeat(6, minmax(0, 1fr)) !important; gap: 12px !important;
+    margin: 0 !important; padding: 0 !important; border: 0 !important; border-radius: 0 !important; background: none !important;
+  }
+  .verwaltung.mitglied-detail .karte.einstellungen .formraster > label {
+    grid-column: span 3; display: flex !important; flex-direction: column; justify-content: center; align-items: stretch; gap: 2px; text-align: left !important;
+    min-height: 56px !important; margin: 0 !important; padding: 8px 14px !important;
+    border: 1px solid var(--line-2) !important; border-radius: 14px !important; background: var(--surf) !important;
+    transition: border-color .15s ease, box-shadow .15s ease;
+  }
+  .verwaltung.mitglied-detail .karte.einstellungen .formraster > label::before { content: none !important; }
+  .verwaltung.mitglied-detail .karte.einstellungen .formraster > label:hover { border-color: var(--rahmen) !important; }
+  .verwaltung.mitglied-detail .karte.einstellungen .formraster > label:focus-within {
+    border-color: var(--blue) !important; box-shadow: 0 0 0 3px var(--blue-soft);
+  }
+  .verwaltung.mitglied-detail .karte.einstellungen .formraster > label > span:first-child {
+    width: auto !important; margin: 0 !important; text-align: left !important; align-self: flex-start; font-size: 12px !important; font-weight: 500; color: var(--muted) !important;
+  }
+  .verwaltung.mitglied-detail .karte.einstellungen .formraster > label :is(input:not([type="checkbox"], [type="radio"], [type="hidden"]), select) {
+    width: 100% !important; height: 24px !important; min-height: 0 !important; padding: 0 !important; margin: 0 !important;
+    border: 0 !important; border-radius: 0 !important; background-color: transparent !important; box-shadow: none !important;
+    outline: none !important; text-align: left !important; text-align-last: left !important;
+    font-size: 15px !important; color: var(--ink) !important; justify-self: stretch !important;
+  }
+  .verwaltung.mitglied-detail .karte.einstellungen .formraster > label > select { padding-right: 24px !important; background-position: right 0 center !important; }
+  .verwaltung.mitglied-detail .karte.einstellungen .formraster > label > .beschreibung { margin: 2px 0 0 !important; text-align: left !important; align-self: flex-start; font-size: 12px; line-height: 1.35; color: var(--muted); }
+  .verwaltung.mitglied-detail .karte.einstellungen .formraster > label.breit { grid-column: span 6; }
+  .verwaltung.mitglied-detail .karte.einstellungen .formraster > label:has(:is([name="wert:title"], [name="wert:salutation"], [name="wert:gender"])) { grid-column: span 2; }
+  .verwaltung.mitglied-detail .karte.einstellungen .formraster > label:has([name="wert:postcode"]) { grid-column: span 2; }
+  .verwaltung.mitglied-detail .karte.einstellungen .formraster > label:has([name="wert:city"]) { grid-column: span 3; }
+  .verwaltung.mitglied-detail .karte.einstellungen .formraster > label:has([name="wert:country_code"]) { grid-column: span 1; }
+  .verwaltung.mitglied-detail .karte.einstellungen .formraster > label:has([name="wert:emergency_contact_relation"]) { grid-column: span 6; }
+  .verwaltung.mitglied-detail .karte.einstellungen form > .knopf.haupt { align-self: flex-end; }
+  .verwaltung.mitglied-detail .karte.einstellungen form > .hinweis { align-self: stretch; margin: 0; }
+  .verwaltung.mitglied-detail > .karte.einstellungen + .karte.einstellungen { margin-top: 16px; }
+}

@@ -1,6 +1,9 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
+import logo from "@tcm/ui/logo.png";
+import logoWeiss from "@tcm/ui/logo-weiss.png";
 import { usePathname, useSearchParams } from "next/navigation";
 import { VerwaltungSuche } from "@/components/VerwaltungSuche";
 
@@ -239,7 +242,11 @@ export function Seitenmenue({
     : eintraege;
   return (
     <>
-      <Link href="/" className="marke-neu"><span className="marke-tc" aria-hidden="true">TC</span>TC Muckensturm</Link>
+      <Link href="/" className="marke-neu marke-logo" aria-label="TC Muckensturm, zur Startseite">
+        {/* Das Vereinslogo statt „TC“ und Name; im Dunkeln die weiße Fassung. */}
+        <Image src={logo} alt="" width={168} priority className="logo-hell" />
+        <Image src={logoWeiss} alt="" width={168} priority className="logo-dunkel" />
+      </Link>
       <nav className="menue" aria-label="Hauptmenü">
         <Eintraege eintraege={haupt} />
       </nav>
