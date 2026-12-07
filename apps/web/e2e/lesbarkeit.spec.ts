@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { anmelden, NUTZER, PASSWORT, testName } from "./hilfen";
-import { alsKonto, mitgliedAnlegen, mitgliedLoeschen } from "./verwaltung-hilfen";
+import { alsKonto, mitgliedAnlegen, mitgliedBeenden } from "./verwaltung-hilfen";
 
 /**
  * Kleine Fehler der Oberfläche aus TCM-90: Uhrzeit in Safari nicht wählbar,
@@ -67,7 +67,9 @@ test.describe("Lesbarkeit und Bedienung (TCM-90)", () => {
     await expect(page.getByLabel("Beginn", { exact: true })).toHaveValue("2026-12-18T20:15");
     const kasten = page.locator("label", { hasText: "Beginn" });
     await expect(kasten.locator(".kapsel-feld:not(.kapsel-zeit)")).toHaveAttribute("data-wert", "18.12.2026");
-    await expect(kasten.locator(".kapsel-zeit")).toHaveAttribute("data-wert", "20:15");
+    // Sichtbar und groß genug zum Tippen.
+    await expect(zeit).toHaveCSS("opacity", "1");
+    expect((await zeit.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   });
 
   test("Notiz für den Vorstand ist im Dunkeln lesbar", async ({ page }) => {
@@ -84,7 +86,8 @@ test.describe("Lesbarkeit und Bedienung (TCM-90)", () => {
       await dunkel(page);
       expect(await kontrast(notiz)).toBeGreaterThanOrEqual(4.5);
     } finally {
-      await mitgliedLoeschen(page, adresse, nachname);
+      // Mit Notiz hat das Mitglied eine Geschichte: beenden statt löschen.
+      await mitgliedBeenden(page, adresse, nachname);
     }
   });
 
@@ -136,5 +139,10 @@ test.describe("Lesbarkeit und Bedienung (TCM-90)", () => {
     const f = (await feld.boundingBox())!;
     const l = (await liste.boundingBox())!;
     expect(l.y).toBeGreaterThanOrEqual(f.y + f.height);
+
+    // Aufräumen
+    await formular.getByRole("button", { name: "Mannschaft löschen" }).click();
+    await formular.getByRole("button", { name: "Wirklich löschen" }).click();
+    await page.waitForURL(/\/admin\/mitglieder\/mannschaften$/, { timeout: 20_000 });
   });
 });

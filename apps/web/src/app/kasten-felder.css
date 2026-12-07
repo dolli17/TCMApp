@@ -312,3 +312,5 @@ body .kasten-felder .formraster label > .kapsel-paar > .kapsel-feld {
 }
 body .kasten-felder .formraster label > .kapsel-paar > .kapsel-feld[data-leer] { color: var(--muted); }
 body .kasten-felder .formraster label > .kapsel-paar > .kapsel-feld:has(> input:focus-visible) { outline: none; text-decoration: underline; text-underline-offset: 3px; }
+/* Tippziel der Uhrzeit mindestens 44 hoch, ohne den Kasten zu vergrößern. */
+body .kasten-felder .formraster label > .kapsel-paar > .kapsel-zeit > input { min-height: 44px; margin: -10px 0; padding: 0 4px; font-size: 15px; }

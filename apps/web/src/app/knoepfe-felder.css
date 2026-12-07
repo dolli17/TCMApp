@@ -291,3 +291,10 @@ body :is(.notiz-feld, .suchfeld, .tippfeld, .verwaltung-suche, .blatt-feld, .ant
    Auswahlfenster (TCM-90). */
 .kapsel-paar { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; max-width: 100%; }
 label > .kapsel-paar { display: flex; width: max-content; }
+/* Die Uhrzeit bleibt ein sichtbares natives Feld: Safari bedient es nur im Feld selbst. */
+.kapsel-paar > .kapsel-zeit::before { content: none; }
+body .kapsel-paar > .kapsel-zeit > input {
+  position: static; width: auto; min-width: 5.5em; height: auto; min-height: 34px; opacity: 1; cursor: text;
+  border: 0; background: none; color: inherit; font: inherit; font-variant-numeric: tabular-nums;
+}
+body .kapsel-paar > .kapsel-zeit > input:disabled { cursor: not-allowed; }
