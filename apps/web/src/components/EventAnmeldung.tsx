@@ -9,6 +9,7 @@ import {
 } from "@tcm/core";
 import { abmelden, anmelden, anmeldungAendern } from "@/app/verein/veranstaltungen/aktionen";
 import { Rueckfrage } from "./Rueckfrage";
+import { Rueckmeldung } from "@/components/Rueckmeldung";
 
 const MAX_BEGLEITUNG = 20;
 
@@ -51,7 +52,7 @@ export function EventAnmeldung({
 
   const gebuehr = eventGebuehrHinweis(e);
   const hinweis = meldung && (
-    <div className={`hinweis ${meldung.ok ? "erfolg" : "fehler"}`} role="status">{meldung.text}</div>
+    <Rueckmeldung meldung={meldung} />
   );
 
   const formular = (aendern: boolean) => (
@@ -103,7 +104,7 @@ export function EventAnmeldung({
       )}
       {/* Was es kostet, steht vor dem Knopf und nicht erst danach. */}
       {!aendern && gebuehr && <p className="unterzeile gebuehr-hinweis">{gebuehr}</p>}
-      <button type="submit" className="knopf haupt block" disabled={laeuft}>
+      <button data-laden type="submit" className="knopf haupt block" disabled={laeuft}>
         {aendern
           ? e.fee_cents && e.mein_status === "registered"
             ? `Änderung sichern · ${formatCents(eventGebuehrCents(e.fee_cents, begleitung))}`
@@ -159,7 +160,7 @@ export function EventAnmeldung({
                     ? "Der Anmeldeschluss ist vorbei – die Gebühr bleibt trotzdem fällig. Wirklich abmelden?"
                     : "Wirklich abmelden?"}
                 </p>
-                <button
+                <button data-laden
                   type="button" className="knopf gefahr" disabled={laeuft}
                   onClick={() => tue(() => abmelden(e.id), () => {
                     setAbmeldenFrage(false);

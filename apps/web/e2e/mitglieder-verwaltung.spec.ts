@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { MANNSCHAFT_TEXT } from "@tcm/core";
-import { anmelden, MITSPIELER, NUTZER, PASSWORT, testName } from "./hilfen";
+import { anmelden, MITSPIELER, NUTZER, PASSWORT, testName, erfolgIn } from "./hilfen";
 import { antragsLink, warteAufMails } from "./mailpit";
 import { gefahrenzone, mitgliedAnlegen, mitgliedLoeschen, zeileIn } from "./verwaltung-hilfen";
 
@@ -28,11 +28,11 @@ test.describe("Mitglied: Bank, Zugang und Datensatz beenden", () => {
     await karte.getByRole("button", { name: "Bankverbindung hinzufügen" }).click();
     await karte.getByLabel("IBAN").fill("DE89370400440532013000");
     await karte.getByRole("button", { name: "Speichern" }).click();
-    await expect(karte.locator(".hinweis.erfolg")).toContainText("Bankverbindung gespeichert", { timeout: 20_000 });
+    await expect(erfolgIn(karte)).toContainText("Bankverbindung gespeichert", { timeout: 20_000 });
     await expect(karte).toContainText("IBAN •••• 3000");
 
     await karte.getByRole("button", { name: "Bankverbindung stilllegen" }).click();
-    await expect(karte.locator(".hinweis.erfolg")).toHaveText("Bankverbindung stillgelegt.", { timeout: 20_000 });
+    await expect(erfolgIn(karte)).toHaveText("Bankverbindung stillgelegt.", { timeout: 20_000 });
 
     // Stillgelegt heißt: kein Mandat mehr darauf, und der Knopf ist weg.
     await page.reload();
@@ -61,7 +61,7 @@ test.describe("Mitglied: Bank, Zugang und Datensatz beenden", () => {
 
     await karte.getByRole("button", { name: "Zugang sperren" }).click();
     await frage.getByRole("button", { name: "Wirklich sperren" }).click();
-    await expect(karte.locator(".hinweis.erfolg")).toBeVisible({ timeout: 20_000 });
+    await expect(erfolgIn(karte)).toBeVisible({ timeout: 20_000 });
     await expect(status).toContainText("gesperrt");
     await expect(karte).toContainText("Gesperrt seit");
 
@@ -85,7 +85,7 @@ test.describe("Mitglied: Bank, Zugang und Datensatz beenden", () => {
     await expect(frage).toContainText("Die Mitgliedschaft läuft noch");
     await frage.getByLabel("Grund").fill("ZZTest Austritt");
     await frage.getByRole("button", { name: "Wirklich archivieren" }).click();
-    await expect(zone.locator(".hinweis.erfolg")).toContainText("Mitglied archiviert.", { timeout: 20_000 });
+    await expect(erfolgIn(zone)).toContainText("Mitglied archiviert.", { timeout: 20_000 });
     await expect(zone.locator(".marke-klein", { hasText: "Archiviert" })).toBeVisible();
 
     // Archiviert: aus der laufenden Liste verschwunden, der Zugang gesperrt.
@@ -100,7 +100,7 @@ test.describe("Mitglied: Bank, Zugang und Datensatz beenden", () => {
     const zurueck = zone.getByRole("dialog", { name: "Reaktivieren bestätigen" });
     await expect(zurueck).toContainText("Der Zugang bleibt gesperrt");
     await zurueck.getByRole("button", { name: "Wirklich reaktivieren" }).click();
-    await expect(zone.locator(".hinweis.erfolg")).toBeVisible({ timeout: 20_000 });
+    await expect(erfolgIn(zone)).toBeVisible({ timeout: 20_000 });
     await expect(zone.getByRole("button", { name: "Archivieren" })).toBeVisible();
     await page.goto(`/admin/mitglieder?q=${nachname}`);
     await expect(page.getByRole("link", { name: new RegExp(nachname) })).toHaveCount(1);
@@ -111,7 +111,7 @@ test.describe("Mitglied: Bank, Zugang und Datensatz beenden", () => {
     frage = zone.getByRole("dialog", { name: "Archivieren bestätigen" });
     await frage.getByLabel("Grund").fill("ZZTest Löschersuchen");
     await frage.getByRole("button", { name: "Wirklich archivieren" }).click();
-    await expect(zone.locator(".hinweis.erfolg")).toContainText("Mitglied archiviert.", { timeout: 20_000 });
+    await expect(erfolgIn(zone)).toContainText("Mitglied archiviert.", { timeout: 20_000 });
 
     await zone.getByRole("button", { name: "Anonymisieren" }).click();
     const anonym = zone.getByRole("dialog", { name: "Anonymisieren bestätigen" });
@@ -163,7 +163,7 @@ test.describe("Mannschaften: Aufstellung", () => {
     await expect(aufstellung).toContainText("Noch niemand eingetragen.");
     await aufstellung.getByLabel("Mitglied", { exact: true }).fill(nachname);
     await aufstellung.getByRole("listbox", { name: "Gefundene Mitglieder" }).getByRole("button", { name: new RegExp(nachname) }).click();
-    await expect(aufstellung.locator(".hinweis.erfolg")).toHaveText("Eingetragen.", { timeout: 20_000 });
+    await expect(erfolgIn(aufstellung)).toHaveText("Eingetragen.", { timeout: 20_000 });
     const zeile = aufstellung.locator(".liste-gruppe li").filter({ hasText: `${nachname}, Test` });
     await expect(zeile).toHaveCount(1);
     await expect(zeile.locator(".hinweis-rechts")).toHaveCount(0);
@@ -172,7 +172,7 @@ test.describe("Mannschaften: Aufstellung", () => {
     await zeile.locator("button.listenzeile").click();
     const aktionen = aufstellung.locator(`.liste-gruppe[aria-label="Aktionen für Test ${nachname}"]`);
     await aktionen.getByRole("button", { name: /Zum Mannschaftsführer machen/ }).click();
-    await expect(aufstellung.locator(".hinweis.erfolg")).toHaveText("Als Mannschaftsführer eingetragen.", {
+    await expect(erfolgIn(aufstellung)).toHaveText("Als Mannschaftsführer eingetragen.", {
       timeout: 20_000,
     });
     await expect(zeile.locator(".hinweis-rechts")).toHaveText("Mannschaftsführer");
@@ -180,7 +180,7 @@ test.describe("Mannschaften: Aufstellung", () => {
     // Herausnehmen
     if ((await aktionen.count()) === 0) await zeile.locator("button.listenzeile").click();
     await aktionen.getByRole("button", { name: "Herausnehmen" }).click();
-    await expect(aufstellung.locator(".hinweis.erfolg")).toHaveText("Aus der Mannschaft genommen.", {
+    await expect(erfolgIn(aufstellung)).toHaveText("Aus der Mannschaft genommen.", {
       timeout: 20_000,
     });
     await expect(aufstellung).toContainText("Noch niemand eingetragen.");
@@ -190,7 +190,7 @@ test.describe("Mannschaften: Aufstellung", () => {
     const karte = page.locator('section[aria-label="Mannschaft"]');
     await karte.getByLabel("Mannschaft", { exact: true }).selectOption({ label: mannschaft });
     await karte.getByRole("button", { name: "Speichern" }).click();
-    await expect(karte.locator(".hinweis.erfolg")).toBeVisible({ timeout: 20_000 });
+    await expect(erfolgIn(karte)).toBeVisible({ timeout: 20_000 });
     await page.goto(mannschaftsAdresse);
     await expect(zeile).toHaveCount(1);
 
@@ -198,7 +198,7 @@ test.describe("Mannschaften: Aufstellung", () => {
     await page.goto(`${adresse}?teil=mitgliedschaft`);
     await karte.getByLabel("Mannschaft", { exact: true }).selectOption("");
     await karte.getByRole("button", { name: "Speichern" }).click();
-    await expect(karte.locator(".hinweis.erfolg")).toBeVisible({ timeout: 20_000 });
+    await expect(erfolgIn(karte)).toBeVisible({ timeout: 20_000 });
     await page.goto(mannschaftsAdresse);
     await expect(aufstellung).toContainText("Noch niemand eingetragen.");
 

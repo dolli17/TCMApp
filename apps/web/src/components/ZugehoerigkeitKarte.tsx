@@ -4,6 +4,8 @@ import { useState, useTransition } from "react";
 import { ROLLEN, hatVolleRechte, type AppRole, type RollenInfo } from "@tcm/core";
 import { rolleSetzen, trainerSetzen } from "@/app/admin/mitglieder/[id]/aktionen";
 import { Rueckfrage } from "./Rueckfrage";
+import { KnopfInhalt } from "@/components/KnopfInhalt";
+import { Rueckmeldung } from "@/components/Rueckmeldung";
 
 interface Props {
   mitgliedId: string;
@@ -94,11 +96,11 @@ export function ZugehoerigkeitKarte(props: Props) {
               </button>
               {frage.erteilen ? (
                 <button className="knopf klein" disabled={laeuft} onClick={() => rolle(r.rolle, true)}>
-                  {laeuft ? "Wird erteilt…" : "Wirklich erteilen"}
+                  <KnopfInhalt laedt={laeuft} ladetext="Wird erteilt…">Wirklich erteilen</KnopfInhalt>
                 </button>
               ) : (
                 <button className="knopf gefahr klein" disabled={laeuft} onClick={() => rolle(r.rolle, false)}>
-                  {laeuft ? "Wird entzogen…" : "Wirklich entziehen"}
+                  <KnopfInhalt laedt={laeuft} ladetext="Wird entzogen…">Wirklich entziehen</KnopfInhalt>
                 </button>
               )}
             </span>
@@ -130,9 +132,7 @@ export function ZugehoerigkeitKarte(props: Props) {
       <h2 className="dpl">Rollen</h2>
 
       {meldung && (
-        <div className={`hinweis ${meldung.ok ? "erfolg" : "fehler"}`} role="status">
-          {meldung.text}
-        </div>
+        <Rueckmeldung meldung={meldung} />
       )}
 
       <div className="einstellung">

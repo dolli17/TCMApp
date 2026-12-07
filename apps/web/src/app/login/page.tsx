@@ -9,6 +9,7 @@ import { AnmeldeFeld, AnmeldeHinweis } from "@/components/AnmeldeFeld";
 import { aktivitaetMerken } from "@/lib/inaktivitaet";
 import { kontoGewechselt } from "@/lib/konto-kanal";
 import { createClient } from "@/lib/supabase/client";
+import { KnopfInhalt } from "@/components/KnopfInhalt";
 
 function Formular() {
   const router = useRouter();
@@ -101,7 +102,7 @@ function Formular() {
 
         <div className="anmelde-knoepfe">
           <button className="knopf haupt gross block" disabled={laeuft}>
-            {laeuft ? "Anmelden…" : "Anmelden"}
+            <KnopfInhalt laedt={laeuft} ladetext="Anmelden…">Anmelden</KnopfInhalt>
           </button>
           <Link className="leiser-verweis" href="/passwort-vergessen">Passwort vergessen?</Link>
           <p className="anmelde-fusszeile">

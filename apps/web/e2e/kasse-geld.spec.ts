@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { anmelden, MITGLIED_ID, NUTZER, PASSWORT, testName, ZAHLERIN } from "./hilfen";
+import { anmelden, MITGLIED_ID, NUTZER, PASSWORT, testName, ZAHLERIN, erfolgIn } from "./hilfen";
 import { istLokalerStack, sqlLokal } from "./lokale-db";
 import {
   alsKonto, blatt, diesesJahr, forderungAnlegen, forderungErledigen, forderungOeffnen, mitgliedAnlegen, mitgliedBeenden, zeileIn,
@@ -27,8 +27,9 @@ const ART = { code: "zztest_e2e", name: "ZZTest Beitragsart" };
 /** Vier Jahre voraus: dort hat außer dem Testmitglied niemand eine Beitragsart. */
 const BEITRAGSJAHR = diesesJahr() + 4;
 
+/** Die neueste Erfolgsmeldung: am Formular, wenn sie dort bleibt, sonst im Toast. */
 function erfolg(page: Page): Locator {
-  return page.locator(".hinweis.erfolg");
+  return page.locator(".hinweis.erfolg").last();
 }
 
 /** Die Zeile der Test-Beitragsart unter Kasse › Beitragsarten. */
@@ -85,7 +86,7 @@ async function beitragZuordnen(page: Page, adresse: string, jahr: number, art: R
   const wert = await auswahl.locator("option", { hasText: art }).first().getAttribute("value");
   await auswahl.selectOption(wert!);
   await karte.getByRole("button", { name: "Zuordnen" }).click();
-  await expect(karte.locator(".hinweis.erfolg")).toContainText("zugeordnet", { timeout: 20_000 });
+  await expect(erfolgIn(karte)).toContainText("zugeordnet", { timeout: 20_000 });
 }
 
 /** Eine Gläubiger-IBAN, falls keine gesetzt ist: ohne sie entsteht keine Bankdatei. */
@@ -186,7 +187,7 @@ test.describe("Kasse: Beitragsarten und Jahresbeiträge", () => {
 
     await karte.getByRole("button", { name: "Forderungen erzeugen" }).click();
     await bestaetigen.click();
-    await expect(karte.locator(".hinweis.erfolg")).toContainText(/^\d+ Forderung(en)? erzeugt/, { timeout: 20_000 });
+    await expect(erfolgIn(karte)).toContainText(/^\d+ Forderung(en)? erzeugt/, { timeout: 20_000 });
 
     // Ein zweiter Lauf fände nichts mehr: die Karte bietet ihn gar nicht erst an.
     await page.reload();
@@ -200,7 +201,7 @@ test.describe("Kasse: Beitragsarten und Jahresbeiträge", () => {
 
     // Überwiesen statt eingezogen: von Hand als bezahlt vermerken.
     await forderungErledigen(fenster, "bezahlt");
-    await expect(fenster.locator(".hinweis.erfolg")).toHaveText("Die Forderung ist als bezahlt vermerkt.", { timeout: 20_000 });
+    await expect(erfolgIn(fenster)).toHaveText("Die Forderung ist als bezahlt vermerkt.", { timeout: 20_000 });
 
     // Bezahltes zeigt nur noch den Verlauf - kein zweites Abhaken, kein Erlassen.
     fenster = await forderungOeffnen(page, { art: "fee", stand: "settled" }, nachname);
@@ -301,7 +302,7 @@ test.describe("Arbeitsdienst", () => {
 
     // Aufräumen: Forderung erlassen, Mitglied archivieren und anonymisieren.
     await forderungErledigen(fenster, "erlassen");
-    await expect(fenster.locator(".hinweis.erfolg")).toContainText("erlassen", { timeout: 20_000 });
+    await expect(erfolgIn(fenster)).toContainText("erlassen", { timeout: 20_000 });
     await mitgliedBeenden(page, adresse, nachname);
   });
 });
@@ -333,7 +334,7 @@ test.describe("Einzug: herausnehmen, löschen, abschließen", () => {
     // Die Forderung ist wieder da und nicht mehr angekündigt. Aufräumen: erlassen.
     const fenster = await forderungOeffnen(page, { art: "misc", stand: "open" }, beschreibung);
     await forderungErledigen(fenster, "erlassen");
-    await expect(fenster.locator(".hinweis.erfolg")).toContainText("erlassen", { timeout: 20_000 });
+    await expect(erfolgIn(fenster)).toContainText("erlassen", { timeout: 20_000 });
   });
 
   test("nach der Rückbuchungsfrist abschließen: die Forderung gilt als bezahlt", async ({ page }) => {

@@ -5,6 +5,8 @@ import { useState, useTransition, type FormEvent } from "react";
 import { berlinDay, formatCents } from "@tcm/core";
 import { antragEinreichen } from "@/app/antrag/aktionen";
 import { KapselFeld } from "@/components/KapselFeld";
+import { KnopfInhalt } from "@/components/KnopfInhalt";
+import { Rueckmeldung } from "@/components/Rueckmeldung";
 
 export interface FormularOption {
   art: string;
@@ -261,13 +263,11 @@ export function Antragsformular({ optionen }: { optionen: FormularOption[] }) {
 
       {/* Die Meldung steht am Knopf: wer unten absendet, sieht sie sofort. */}
       {meldung && (
-        <div className={`hinweis ${meldung.ok ? "erfolg" : "fehler"}`} role="alert">
-          {meldung.text}
-        </div>
+        <Rueckmeldung meldung={meldung} rolle="alert" />
       )}
 
       <button className="knopf haupt gross block" disabled={laeuft}>
-        {laeuft ? "Wird gesendet…" : "Antrag absenden"}
+        <KnopfInhalt laedt={laeuft} ladetext="Wird gesendet…">Antrag absenden</KnopfInhalt>
       </button>
 
       <p className="beschreibung" style={{ marginTop: 12 }}>

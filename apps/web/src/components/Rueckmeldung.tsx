@@ -1,0 +1,148 @@
+"use client";
+
+import { useEffect, useRef, useState, type Ref } from "react";
+
+export interface Meldung { ok: boolean; text: string }
+
+/** Eine Aktion im Toast, etwa „Rückgängig“. Gibt die Meldung danach zurück. */
+export interface ToastAktion {
+  label: string;
+  ausfuehren: () => Promise<Meldung | void> | Meldung | void;
+}
+
+interface Eintrag extends Meldung { id: number; aktion?: ToastAktion }
+
+/** So lange bleibt eine Erfolgsmeldung stehen; mit „Rückgängig“ etwas länger. */
+const ERFOLG_MS = 4000;
+const MIT_AKTION_MS = 8000;
+/** Dauer des Ausblendens, wie in bewegung.css */
+const RAUS_MS = 160;
+
+let naechsteId = 1;
+const hoerer = new Set<(e: Eintrag) => void>();
+
+/**
+ * Zeigt eine Meldung unten als Toast – eine Stelle für die ganze App.
+ * Erfolg geht nach 4 s (mit Aktion nach 8 s) von selbst, ein Fehler bleibt
+ * stehen, bis man ihn antippt oder Escape drückt (WCAG 2.2.1).
+ */
+export function meldungZeigen(meldung: Meldung, aktion?: ToastAktion) {
+  const eintrag: Eintrag = { ...meldung, aktion, id: naechsteId++ };
+  hoerer.forEach((h) => h(eintrag));
+}
+
+/**
+ * Der Ort der Toasts, einmal im Root-Layout. Eine Live-Region, die immer da
+ * ist: eine Region, die erst mit dem Text entsteht, lesen manche
+ * Screenreader nicht vor. Die Klassen hinweis toast erfolg/fehler bleiben,
+ * damit Aussehen und Tests gleich bleiben.
+ */
+export function ToastOrt() {
+  const [eintrag, setEintrag] = useState<Eintrag | null>(null);
+  const [geht, setGeht] = useState(false);
+  const [aktionLaeuft, setAktionLaeuft] = useState(false);
+  const uhr = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+
+  useEffect(() => {
+    const h = (e: Eintrag) => { setGeht(false); setAktionLaeuft(false); setEintrag(e); };
+    hoerer.add(h);
+    return () => { hoerer.delete(h); };
+  }, []);
+
+  function schliessen() {
+    setGeht(true);
+    clearTimeout(uhr.current);
+    uhr.current = setTimeout(() => { setEintrag(null); setGeht(false); }, RAUS_MS);
+  }
+
+  useEffect(() => {
+    if (!eintrag) return;
+    clearTimeout(uhr.current);
+    if (eintrag.ok) uhr.current = setTimeout(schliessen, eintrag.aktion ? MIT_AKTION_MS : ERFOLG_MS);
+    const taste = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !document.querySelector("dialog[open]")) schliessen();
+    };
+    window.addEventListener("keydown", taste);
+    return () => { clearTimeout(uhr.current); window.removeEventListener("keydown", taste); };
+  }, [eintrag]);
+
+  async function aktionAusfuehren(a: ToastAktion) {
+    setAktionLaeuft(true);
+    clearTimeout(uhr.current);
+    try {
+      const ergebnis = await a.ausfuehren();
+      if (ergebnis) meldungZeigen(ergebnis);
+      else schliessen();
+    } catch {
+      meldungZeigen({ ok: false, text: "Das hat nicht geklappt. Bitte versuch es noch einmal." });
+    }
+  }
+
+  return (
+    <div className="toast-ort" role="status" aria-live="polite">
+      {eintrag && (
+        <div
+          key={eintrag.id}
+          className={`hinweis toast ${eintrag.ok ? "erfolg" : "fehler"}${geht ? " geht" : ""}`}
+          onClick={schliessen}
+        >
+          <svg className="toast-symbol" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            {eintrag.ok ? (
+              <>
+                <circle cx="12" cy="12" r="10" fill="currentColor" />
+                <path className="toast-haken" d="M7.5 12.5l3 3 6-6.5" fill="none" stroke="var(--surf)" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+              </>
+            ) : (
+              <>
+                <path d="M12 2.8 1.9 20.5h20.2z" fill="currentColor" strokeLinejoin="round" />
+                <path d="M12 9.5v5M12 17.4v.1" fill="none" stroke="var(--surf)" strokeWidth="2.2" strokeLinecap="round" />
+              </>
+            )}
+          </svg>
+          <span>{eintrag.text}</span>
+          {eintrag.aktion && (
+            <button
+              type="button"
+              className="toast-aktion"
+              disabled={aktionLaeuft}
+              onClick={(e) => { e.stopPropagation(); void aktionAusfuehren(eintrag.aktion!); }}
+            >
+              {eintrag.aktion.label}
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Die Rückmeldung eines Formulars: Erfolg kommt unten als Toast, ein Fehler
+ * bleibt am Formular stehen, dort, wo man ihn beheben kann.
+ *
+ * Steht das Formular in einem offenen Fenster (dialog), bleibt auch der
+ * Erfolg im Fenster: ein modales Fenster liegt über allem, der Toast wäre
+ * dahinter nicht zu sehen. Mit `bleibt` steht auch der Erfolg am Formular,
+ * für Meldungen, die man lesen muss (neue Mitgliedsnummer, Warnungen).
+ */
+export function Rueckmeldung({ meldung, rolle = "status", aktion, bleibt = false }: {
+  meldung: Meldung | null | undefined;
+  rolle?: "status" | "alert";
+  aktion?: ToastAktion;
+  bleibt?: boolean;
+}) {
+  const ort = useRef<HTMLSpanElement>(null);
+  const [imFenster, setImFenster] = useState(bleibt);
+  useEffect(() => {
+    const drin = bleibt || !!ort.current?.closest("dialog[open]");
+    setImFenster(drin);
+    if (meldung?.ok && !drin) meldungZeigen(meldung, aktion);
+  }, [meldung]);
+  if (!meldung) return null;
+  if (meldung.ok && !imFenster) return <span ref={ort} hidden />;
+  return (
+    <div ref={ort as unknown as Ref<HTMLDivElement>} className={`hinweis ${meldung.ok ? "erfolg" : "fehler"} einblenden`} role={rolle}>
+      {meldung.text}
+    </div>
+  );
+}

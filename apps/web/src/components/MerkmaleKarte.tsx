@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { merkmalBeschreibung } from "@tcm/core";
 import { merkmalEntfernen, merkmalSetzen } from "@/app/merkmale-aktionen";
+import { Rueckmeldung } from "@/components/Rueckmeldung";
 
 export interface MerkmalZeile {
   code: string;
@@ -192,7 +193,7 @@ export function MerkmaleKarte(props: Props) {
                       <li key={w.option ?? w.text}>
                         <span>{w.label ?? w.option}</span>
                         {m.darfIch && (
-                          <button
+                          <button data-laden
                             type="button"
                             aria-label={`${w.label ?? w.option} entfernen`}
                             disabled={laeuft}
@@ -241,7 +242,7 @@ export function MerkmaleKarte(props: Props) {
                   onChange={(e) => setEntwuerfe({ ...entwuerfe, [m.code]: e.target.value })}
                 />
                 {m.darfIch && (
-                  <button
+                  <button data-laden
                     className="knopf klein"
                     disabled={laeuft || (entwuerfe[m.code] ?? "") === (m.werte[0]?.text ?? "")}
                     onClick={() =>
@@ -262,7 +263,7 @@ export function MerkmaleKarte(props: Props) {
 
             <div className="zeilen-meldung" role="status">
               {meldung?.code === m.code && (
-                <span className={`hinweis ${meldung.ok ? "erfolg" : "fehler"}`}>{meldung.text}</span>
+                <Rueckmeldung meldung={meldung} />
               )}
             </div>
           </div>

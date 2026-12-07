@@ -7,6 +7,7 @@ import {
   veranstaltungAbsagen, veranstaltungLoeschen, veranstaltungVeroeffentlichen,
 } from "@/app/admin/veranstaltungen/aktionen";
 import { Rueckfrage } from "./Rueckfrage";
+import { Rueckmeldung } from "@/components/Rueckmeldung";
 
 /**
  * Die Knöpfe im Kopf einer Veranstaltung: Bearbeiten, Liste exportieren,
@@ -56,18 +57,18 @@ export function VeranstaltungsAktionen({
               <input type="checkbox" role="switch" className="schalter-feld" checked={benachrichtigen} onChange={(e) => setBenachrichtigen(e.target.checked)} />
               <span>Mitglieder benachrichtigen</span>
             </label>
-            <button type="button" className="knopf haupt" disabled={laeuft} onClick={() => tue("veroeffentlichen")}>
+            <button data-laden type="button" className="knopf haupt" disabled={laeuft} onClick={() => tue("veroeffentlichen")}>
               Veröffentlichen
             </button>
           </>
         )}
         {status === "published" && frage !== "absagen" && (
-          <button type="button" className="knopf leise" disabled={laeuft} onClick={() => setFrage("absagen")}>
+          <button data-laden type="button" className="knopf leise" disabled={laeuft} onClick={() => setFrage("absagen")}>
             Absagen
           </button>
         )}
         {loeschbar && frage !== "loeschen" && (
-          <button type="button" className="knopf gefahr-leise" disabled={laeuft} onClick={() => setFrage("loeschen")}>
+          <button data-laden type="button" className="knopf gefahr-leise" disabled={laeuft} onClick={() => setFrage("loeschen")}>
             Löschen
           </button>
         )}
@@ -80,7 +81,7 @@ export function VeranstaltungsAktionen({
               : "Den Entwurf endgültig löschen?"}
           </span>
           <span className="knopfreihe">
-            <button type="button" className="knopf gefahr klein" disabled={laeuft} onClick={() => tue(frage)}>
+            <button data-laden type="button" className="knopf gefahr klein" disabled={laeuft} onClick={() => tue(frage)}>
               {frage === "absagen" ? "Ja, absagen" : "Ja, löschen"}
             </button>
             <button type="button" className="knopf leise klein" disabled={laeuft} onClick={() => setFrage(null)}>
@@ -90,7 +91,7 @@ export function VeranstaltungsAktionen({
         </Rueckfrage>
       )}
       {meldung && (
-        <div className={`hinweis ${meldung.ok ? "erfolg" : "fehler"}`} role="status">{meldung.text}</div>
+        <Rueckmeldung meldung={meldung} />
       )}
     </div>
   );

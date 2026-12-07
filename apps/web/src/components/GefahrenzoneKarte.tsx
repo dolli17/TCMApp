@@ -10,6 +10,8 @@ import {
   mitgliedReaktivieren,
 } from "@/app/admin/mitglieder/[id]/aktionen";
 import { Rueckfrage } from "./Rueckfrage";
+import { KnopfInhalt } from "@/components/KnopfInhalt";
+import { Rueckmeldung } from "@/components/Rueckmeldung";
 
 export interface Loeschfolgen {
   charges: number;
@@ -142,9 +144,7 @@ export function GefahrenzoneKarte(props: Props) {
       <p className="unterzeile">Drei Wege, vom schonendsten zum endgültigen.</p>
 
       {meldung && (
-        <div className={`hinweis ${meldung.ok ? "erfolg" : "fehler"}`} role="status">
-          {meldung.text}
-        </div>
+        <Rueckmeldung meldung={meldung} />
       )}
 
       {/* 1. Archivieren */}
@@ -169,7 +169,7 @@ export function GefahrenzoneKarte(props: Props) {
         ) : props.archiviert && !reaktivOffen ? (
           <>
             <span className="marke-klein grau">Archiviert</span>
-            <button className="knopf leise klein" disabled={laeuft} onClick={() => setReaktivOffen(true)}>
+            <button data-laden className="knopf leise klein" disabled={laeuft} onClick={() => setReaktivOffen(true)}>
               Reaktivieren
             </button>
           </>
@@ -186,12 +186,12 @@ export function GefahrenzoneKarte(props: Props) {
                 Abbrechen
               </button>
               <button className="knopf klein" disabled={laeuft} onClick={reaktivieren}>
-                {laeuft ? "Wird reaktiviert…" : "Wirklich reaktivieren"}
+                <KnopfInhalt laedt={laeuft} ladetext="Wird reaktiviert…">Wirklich reaktivieren</KnopfInhalt>
               </button>
             </span>
           </Rueckfrage>
         ) : !archivOffen ? (
-          <button className="knopf leise klein" disabled={laeuft} onClick={() => setArchivOffen(true)}>
+          <button data-laden className="knopf leise klein" disabled={laeuft} onClick={() => setArchivOffen(true)}>
             Archivieren
           </button>
         ) : (
@@ -228,7 +228,7 @@ export function GefahrenzoneKarte(props: Props) {
                 disabled={laeuft}
                 onClick={() => archivieren(offeneForderungen)}
               >
-                {laeuft ? "Wird archiviert…" : "Wirklich archivieren"}
+                <KnopfInhalt laedt={laeuft} ladetext="Wird archiviert…">Wirklich archivieren</KnopfInhalt>
               </button>
             </span>
           </Rueckfrage>
@@ -245,7 +245,7 @@ export function GefahrenzoneKarte(props: Props) {
         </span>
 
         {!anonOffen ? (
-          <button className="knopf leise klein" disabled={laeuft} onClick={() => setAnonOffen(true)}>
+          <button data-laden className="knopf leise klein" disabled={laeuft} onClick={() => setAnonOffen(true)}>
             Anonymisieren
           </button>
         ) : (
@@ -270,7 +270,7 @@ export function GefahrenzoneKarte(props: Props) {
                 disabled={laeuft || !stimmt(anonName)}
                 onClick={anonymisieren}
               >
-                {laeuft ? "Wird anonymisiert…" : "Wirklich anonymisieren"}
+                <KnopfInhalt laedt={laeuft} ladetext="Wird anonymisiert…">Wirklich anonymisieren</KnopfInhalt>
               </button>
             </span>
           </Rueckfrage>
@@ -297,7 +297,7 @@ export function GefahrenzoneKarte(props: Props) {
             <NachnameBestaetigen nachname={props.nachname} wert={tippName} setWert={setTippName} />
             <span className="knopfreihe">
               <button className="knopf gefahr klein" disabled={laeuft || !stimmt(tippName)} onClick={loeschen}>
-                {laeuft ? "Wird gelöscht…" : "Endgültig löschen"}
+                <KnopfInhalt laedt={laeuft} ladetext="Wird gelöscht…">Endgültig löschen</KnopfInhalt>
               </button>
             </span>
           </div>

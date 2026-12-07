@@ -3,6 +3,8 @@
 import { useState, useTransition } from "react";
 import { mannschaftsfuehrerHinweis } from "@tcm/core";
 import { mannschaftSetzen } from "@/app/admin/mitglieder/[id]/aktionen";
+import { KnopfInhalt } from "@/components/KnopfInhalt";
+import { Rueckmeldung } from "@/components/Rueckmeldung";
 
 interface Props {
   mitgliedId: string;
@@ -55,9 +57,7 @@ export function MannschaftKarte(props: Props) {
       )}
 
       {meldung && (
-        <div className={`hinweis ${meldung.ok ? "erfolg" : "fehler"}`} role="status">
-          {meldung.text}
-        </div>
+        <Rueckmeldung meldung={meldung} />
       )}
 
       <div className="einstellung">
@@ -113,7 +113,7 @@ export function MannschaftKarte(props: Props) {
             (wahl === (props.mannschaftId ?? "") && fuehrer === props.mannschaftsfuehrer)
           }
         >
-          {laeuft ? "Wird gespeichert…" : "Speichern"}
+          <KnopfInhalt laedt={laeuft} ladetext="Wird gespeichert…" erfolg={meldung?.ok}>Speichern</KnopfInhalt>
         </button>
       </div>
     </section>

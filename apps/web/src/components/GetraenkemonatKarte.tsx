@@ -8,6 +8,8 @@ import { monatAbrechnen } from "@/app/admin/finanzen/aktionen";
 import { FensterKnopf } from "@/components/FensterKnopf";
 import { Gruppenkopf, Listenzeile } from "@/components/Listenzeile";
 import { Rueckfrage } from "@/components/Rueckfrage";
+import { KnopfInhalt } from "@/components/KnopfInhalt";
+import { Rueckmeldung } from "@/components/Rueckmeldung";
 
 export interface MonatZeile {
   id: string;
@@ -115,9 +117,7 @@ export function GetraenkemonatKarte({
       </p>
 
       {meldung && (
-        <div className={`hinweis ${meldung.ok ? "erfolg" : "fehler"}`} role="status">
-          {meldung.text}
-        </div>
+        <Rueckmeldung meldung={meldung} />
       )}
 
       {monate.length === 0 ? (
@@ -176,7 +176,7 @@ export function GetraenkemonatKarte({
               <Link className="knopf haupt block" href={schritt.href}>{schritt.knopf}</Link>
             )}
             {schritt?.frage && (
-              <button type="button" className="knopf haupt block" disabled={laeuft} onClick={() => setFrage(true)}>
+              <button data-laden type="button" className="knopf haupt block" disabled={laeuft} onClick={() => setFrage(true)}>
                 {schritt.knopf}
               </button>
             )}
@@ -200,7 +200,7 @@ export function GetraenkemonatKarte({
                       })
                     }
                   >
-                    {laeuft ? "Wird abgerechnet…" : "Ja, abrechnen"}
+                    <KnopfInhalt laedt={laeuft} ladetext="Wird abgerechnet…">Ja, abrechnen</KnopfInhalt>
                   </button>
                   <button type="button" className="knopf leise klein" disabled={laeuft} onClick={() => setFrage(false)}>
                     Abbrechen

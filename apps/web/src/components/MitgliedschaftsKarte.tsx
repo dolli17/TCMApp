@@ -7,6 +7,8 @@ import {
   mitgliedschaftWiederaufnehmen,
 } from "@/app/admin/mitglieder/[id]/aktionen";
 import { KapselFeld } from "./KapselFeld";
+import { KnopfInhalt } from "@/components/KnopfInhalt";
+import { Rueckmeldung } from "@/components/Rueckmeldung";
 
 interface Props {
   mitgliedId: string;
@@ -64,9 +66,7 @@ export function MitgliedschaftsKarte(props: Props) {
       <h2 className="dpl">Mitgliedschaft</h2>
 
       {meldung && (
-        <div className={`hinweis ${meldung.ok ? "erfolg" : "fehler"}`} role="status">
-          {meldung.text}
-        </div>
+        <Rueckmeldung bleibt meldung={meldung} />
       )}
 
       {props.laufend ? (
@@ -77,7 +77,7 @@ export function MitgliedschaftsKarte(props: Props) {
           </p>
 
           {!beendenOffen ? (
-            <button
+            <button data-laden
               className="knopf leise"
               disabled={laeuft || props.archiviert}
               onClick={() => setBeendenOffen(true)}
@@ -126,7 +126,7 @@ export function MitgliedschaftsKarte(props: Props) {
                   Abbrechen
                 </button>
                 <button className="knopf gefahr" disabled={laeuft}>
-                  {laeuft ? "Wird beendet…" : ende ? `Zum ${isoDateLabel(ende)} beenden` : "Wirklich beenden"}
+                  <KnopfInhalt laedt={laeuft} ladetext="Wird beendet…">{ende ? `Zum ${isoDateLabel(ende)} beenden` : "Wirklich beenden"}</KnopfInhalt>
                 </button>
               </div>
             </form>
@@ -142,7 +142,7 @@ export function MitgliedschaftsKarte(props: Props) {
                 : `Keine laufende Mitgliedschaft. Zuletzt Nummer ${props.letzte.number}, beendet ${datum(props.letzte.ended_on)}${grund}.`}
           </p>
           <button className="knopf" disabled={laeuft || props.archiviert} onClick={wiederaufnehmen}>
-            {laeuft ? "Wird aufgenommen…" : "Wieder aufnehmen"}
+            <KnopfInhalt laedt={laeuft} ladetext="Wird aufgenommen…">Wieder aufnehmen</KnopfInhalt>
           </button>
           {props.archiviert && (
             <p className="beschreibung">

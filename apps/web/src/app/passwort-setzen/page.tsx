@@ -8,6 +8,7 @@ import { AnmeldeHinweis, PasswortAuge } from "@/components/AnmeldeFeld";
 import { aktivitaetVergessen } from "@/lib/inaktivitaet";
 import { kontoGewechselt } from "@/lib/konto-kanal";
 import { createClient } from "@/lib/supabase/client";
+import { KnopfInhalt } from "@/components/KnopfInhalt";
 
 /**
  * Passwort festlegen.
@@ -263,7 +264,7 @@ export default function PasswortSetzenSeite() {
 
           <div className="anmelde-knoepfe">
             <button className="knopf haupt gross block" disabled={laeuft}>
-              {laeuft ? "Wird gespeichert…" : "Passwort speichern"}
+              <KnopfInhalt laedt={laeuft} ladetext="Wird gespeichert…">Passwort speichern</KnopfInhalt>
             </button>
           </div>
         </form>

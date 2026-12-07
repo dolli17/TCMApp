@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { createClient } from "@supabase/supabase-js";
-import { anmelden, NUTZER, PASSWORT, testName } from "./hilfen";
+import { anmelden, NUTZER, PASSWORT, testName, erfolgIn } from "./hilfen";
 
 /**
  * Mitgliedschaft kündigen beantragen (O9, Apple-Regel 5.1.1(v); U44).
@@ -34,7 +34,7 @@ test.describe("Mitgliedschaft kündigen beantragen", () => {
 
     await karte.getByRole("button", { name: "Kündigung beantragen" }).click();
     await karte.getByRole("button", { name: "Ja, beantragen" }).click();
-    await expect(karte.locator(".hinweis.erfolg")).toHaveText(
+    await expect(erfolgIn(karte)).toHaveText(
       "Dein Antrag ist eingegangen. Der Vorstand meldet sich bei dir.",
       { timeout: 15_000 },
     );
@@ -57,7 +57,7 @@ test.describe("Mitgliedschaft kündigen beantragen", () => {
     await page.reload();
     await karte.getByRole("button", { name: "Kündigung beantragen" }).click();
     await karte.getByRole("button", { name: "Ja, beantragen" }).click();
-    await expect(karte.locator(".hinweis.erfolg")).toHaveText(
+    await expect(erfolgIn(karte)).toHaveText(
       "Dein Antrag liegt schon vor. Der Vorstand kümmert sich darum.",
       { timeout: 15_000 },
     );

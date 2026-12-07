@@ -4,6 +4,8 @@ import { useEffect, useState, useTransition } from "react";
 import { berlinDay } from "@tcm/core";
 import { useRouter } from "next/navigation";
 import { serieAnlegen, serieVorschau, type Kollision } from "@/app/admin/plaetze/aktionen";
+import { KnopfInhalt } from "@/components/KnopfInhalt";
+import { Rueckmeldung } from "@/components/Rueckmeldung";
 
 const TAGE = [
   { wert: 1, kurz: "Mo", lang: "Montag" }, { wert: 2, kurz: "Di", lang: "Dienstag" },
@@ -159,10 +161,10 @@ export function SerienFormular({
         </div>
       )}
 
-      {meldung && <div className={`hinweis ${meldung.ok ? "erfolg" : "fehler"}`} role="status">{meldung.text}</div>}
+      {meldung && <Rueckmeldung meldung={meldung} />}
 
       <button type="button" className="knopf haupt block gross" disabled={laeuft || !vorschau || sperrgrund !== null} onClick={anlegen}>
-        {laeuft ? "Wird angelegt…" : vorschau ? `${vorschau.length} ${vorschau.length === 1 ? "Termin" : "Termine"} anlegen` : "Serie anlegen"}
+        <KnopfInhalt laedt={laeuft} ladetext="Wird angelegt…">{vorschau ? `${vorschau.length} ${vorschau.length === 1 ? "Termin" : "Termine"} anlegen` : "Serie anlegen"}</KnopfInhalt>
       </button>
       {sperrgrund && <p className="sf-grund">{sperrgrund}</p>}
     </div>

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import { sperrungenAufheben } from "@/app/admin/plaetze/aktionen";
+import { Rueckmeldung } from "@/components/Rueckmeldung";
 
 export interface SperrungZeile {
   /** Alle Buchungen dieser Sperrung, eine je Platz */
@@ -70,13 +71,13 @@ function SperrungEintrag({ z }: { z: SperrungZeile }) {
       <div className="sperr-text">
         <b>{z.titel}</b>
         <small>{plaetzeText(z.plaetze)} · {zeitraum(z.von, z.bis)}</small>
-        {meldung && <span className={`hinweis ${meldung.ok ? "erfolg" : "fehler"}`} role="status">{meldung.text}</span>}
+        {meldung && <Rueckmeldung meldung={meldung} />}
       </div>
       <div className="sperr-knoepfe">
         {gefragt ? (
           <>
             <button type="button" className="knopf leise klein" onClick={() => setGefragt(false)}>Behalten</button>
-            <button
+            <button data-laden
               type="button"
               className="knopf gefahr klein"
               disabled={laeuft}

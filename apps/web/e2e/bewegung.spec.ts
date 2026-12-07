@@ -1,0 +1,129 @@
+import { expect, test, type Page } from "@playwright/test";
+import { anmelden, NUTZER, PASSWORT } from "./hilfen";
+
+/**
+ * Bewegung und Rückmeldung (Pakete 1 und 2):
+ * - Knöpfe laden mit Kreisel und zeigen danach ein Häkchen
+ * - Erfolg kommt unten als Toast, mit „Rückgängig“, wo es geht
+ * - Ladebalken beim Seitenwechsel, die neue Seite blendet ein
+ * - die Markierung eines Reiters gleitet zum neuen Eintrag
+ *
+ * Was nur kurz zu sehen ist, zeichnet ein Beobachter in der Seite auf, damit
+ * der Test nicht vom genauen Zeitpunkt abhängt.
+ */
+
+/** Zeichnet Ladebalken, Einblenden und Reiter-Geist auf, bevor die Seite lädt. */
+async function aufzeichnen(page: Page) {
+  await page.addInitScript(() => {
+    const w = window as unknown as { spur: string[] };
+    w.spur = [];
+    const animiere = Element.prototype.animate;
+    Element.prototype.animate = function (this: Element, ...args: Parameters<Element["animate"]>) {
+      if (this.parentElement?.id === "inhalt") w.spur.push("einblenden");
+      return animiere.apply(this, args);
+    };
+    new MutationObserver((liste) => {
+      for (const m of liste) {
+        const el = m.target as Element;
+        if (m.type === "attributes" && el.classList?.contains("ladebalken")) w.spur.push(`balken:${el.getAttribute("data-stand")}`);
+        m.addedNodes.forEach((n) => { if ((n as Element).classList?.contains("reiter-geist")) w.spur.push("geist"); });
+      }
+    }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-stand"] });
+  });
+}
+const spur = (page: Page) => page.evaluate(() => (window as unknown as { spur: string[] }).spur);
+
+test.describe("Bewegung und Rückmeldung", () => {
+  test.skip(!NUTZER.admin || !NUTZER.mitglied || !PASSWORT, "Testkonten fehlen in .env.local");
+  test.use({ viewport: { width: 1280, height: 900 } });
+
+  test("Seitenwechsel: Ladebalken läuft und füllt sich, die Seite blendet ein", async ({ page }) => {
+    await aufzeichnen(page);
+    await anmelden(page, NUTZER.mitglied);
+    await page.goto("/");
+    await page.locator(".seitenleiste").getByRole("link", { name: "Verein" }).click();
+    await expect(page).toHaveURL(/\/verein/);
+    await expect.poll(() => spur(page)).toEqual(expect.arrayContaining(["balken:laeuft", "balken:fertig", "einblenden"]));
+    await expect(page.locator(".ladebalken")).toHaveAttribute("data-stand", "aus");
+  });
+
+  test("Reiter: die Markierung gleitet zum neuen Eintrag", async ({ page }) => {
+    await aufzeichnen(page);
+    await anmelden(page, NUTZER.mitglied);
+    await page.goto("/verein/getraenke");
+    const reiter = page.locator("nav.verein-segmente");
+    await reiter.locator('a:not([aria-current="page"])').first().click();
+    await expect(reiter.locator('[aria-current="page"]')).toHaveCount(1);
+    await expect.poll(() => spur(page)).toContain("geist");
+    await expect(page.locator(".reiter-geist")).toHaveCount(0);
+  });
+
+  test("Speichern: Kreisel im Knopf, danach Häkchen und Toast", async ({ page }) => {
+    await anmelden(page, NUTZER.admin);
+    await page.goto("/admin/mitglieder/e2e00000-0000-4000-8000-000000000002?teil=stammdaten");
+    await page.route("**/admin/mitglieder/**", async (route) => {
+      if (route.request().method() === "POST") await new Promise((r) => setTimeout(r, 800));
+      await route.continue();
+    });
+    const karte = page.getByRole("region", { name: "Notfallkontakt" });
+    const feld = karte.getByLabel("Verhältnis");
+    const alt = await feld.inputValue();
+    await feld.fill(alt === "Mutter" ? "Vater" : "Mutter");
+    const knopf = karte.locator("button.knopf.haupt");
+    const breite = (await knopf.boundingBox())!.width;
+    await knopf.click();
+
+    await expect(knopf.locator(".knopf-inhalt")).toHaveAttribute("data-zustand", "laedt");
+    await expect(knopf).toHaveAccessibleName("Wird gespeichert…");
+    expect(Math.abs((await knopf.boundingBox())!.width - breite)).toBeLessThan(1);
+
+    await expect(knopf.locator(".knopf-inhalt")).toHaveAttribute("data-zustand", "fertig", { timeout: 15_000 });
+    await expect(knopf).toHaveAccessibleName("Gespeichert");
+    await expect(page.locator(".toast-ort .hinweis.erfolg")).toBeVisible();
+    // Nach gut einer Sekunde steht wieder „Speichern“ im Knopf
+    await expect(knopf).toHaveAccessibleName("Speichern", { timeout: 5_000 });
+  });
+
+  test("Getränk: „Rückgängig“ im Toast nimmt die Buchung zurück", async ({ page }) => {
+    await anmelden(page, NUTZER.mitglied);
+    await page.goto("/verein/getraenke");
+    const vorher = await page.locator(".zuletzt li").count();
+    await page.getByRole("button", { name: /eins mehr/ }).first().click();
+    await page.getByRole("button", { name: "Eintragen" }).click();
+
+    const toast = page.locator(".toast-ort .hinweis.erfolg");
+    await expect(toast).toContainText("Eingetragen", { timeout: 15_000 });
+    await expect(page.locator(".zuletzt li")).toHaveCount(vorher + 1);
+    await toast.getByRole("button", { name: "Rückgängig" }).click();
+    await expect(toast).toContainText("Zurückgenommen", { timeout: 15_000 });
+    // Die zurückgenommene Zeile bleibt sichtbar, lässt sich aber nicht mehr zurücknehmen
+    await expect(page.locator(".zuletzt li").first().getByRole("button", { name: "Zurücknehmen" })).toHaveCount(0, { timeout: 15_000 });
+  });
+
+  test("Aktion mit data-laden: nur der gedrückte Knopf zeigt den Kreisel", async ({ page }) => {
+    await anmelden(page, NUTZER.admin);
+    await page.goto("/admin/mitglieder/e2e00000-0000-4000-8000-000000000002");
+    await page.route("**/admin/mitglieder/**", async (route) => {
+      if (route.request().method() === "POST") await new Promise((r) => setTimeout(r, 800));
+      await route.continue();
+    });
+    // Eine Notiz anlegen und wieder löschen: „Wirklich löschen“ lädt mit Kreisel
+    const text = `Bewegungstest ${Date.now()}`;
+    await page.getByLabel("Notiz für den Vorstand").fill(text);
+    await page.locator(".notiz-feld").getByRole("button").click();
+    await expect(page.locator(".toast-ort .hinweis.erfolg")).toContainText("Notiz gespeichert", { timeout: 15_000 });
+    const eintrag = page.locator(".verlauf-eintrag", { hasText: text });
+    await eintrag.getByRole("button", { name: "Notiz löschen" }).click();
+    const loeschen = eintrag.getByRole("button", { name: "Wirklich löschen" });
+    await loeschen.click();
+    await expect(loeschen).toHaveAttribute("data-laedt", "");
+    await expect(loeschen).toHaveAttribute("aria-busy", "true");
+    await expect(page.locator(".toast-ort .hinweis.erfolg")).toContainText("Notiz gelöscht", { timeout: 15_000 });
+    await expect(page.locator(".verlauf-eintrag", { hasText: text })).toHaveCount(0);
+
+    // „Rückgängig“ legt sie wieder an
+    await page.locator(".toast-ort").getByRole("button", { name: "Rückgängig" }).click();
+    await expect(page.locator(".toast-ort .hinweis.erfolg")).toContainText("Notiz wiederhergestellt", { timeout: 15_000 });
+    await expect(page.locator(".verlauf-eintrag", { hasText: text })).toHaveCount(1, { timeout: 15_000 });
+  });
+});

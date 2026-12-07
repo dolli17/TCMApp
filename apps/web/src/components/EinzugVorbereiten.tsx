@@ -14,6 +14,8 @@ import { Listenzeile } from "@/components/Listenzeile";
 import { SperrGrund } from "@/components/SperrGrund";
 import { KapselFeld } from "./KapselFeld";
 import { Rueckfrage } from "./Rueckfrage";
+import { KnopfInhalt } from "@/components/KnopfInhalt";
+import { Rueckmeldung } from "@/components/Rueckmeldung";
 
 export interface GruppeZeile extends EinzugGruppe {
   anzahl: number;
@@ -102,9 +104,7 @@ export function EinzugVorbereiten({
   return (
     <>
       {meldung && (
-        <div className={`hinweis ${meldung.ok ? "erfolg" : "fehler"}`} role="status">
-          {meldung.text}
-        </div>
+        <Rueckmeldung meldung={meldung} />
       )}
 
       <section className="karte gross einzug-schritt" aria-labelledby="h-was">
@@ -250,7 +250,7 @@ export function EinzugVorbereiten({
           <p>Danach kannst du die Datei sofort erzeugen.</p>
         </div>
         {!frage && (
-          <button type="button" className="knopf haupt" disabled={!bereit || sendet} onClick={() => setFrage(true)}>
+          <button data-laden type="button" className="knopf haupt" disabled={!bereit || sendet} onClick={() => setFrage(true)}>
             Ankündigen und Einzug anlegen
           </button>
         )}
@@ -294,7 +294,7 @@ export function EinzugVorbereiten({
                   })
                 }
               >
-                {sendet ? "Wird angekündigt…" : "Ja, ankündigen"}
+                <KnopfInhalt laedt={sendet} ladetext="Wird angekündigt…">Ja, ankündigen</KnopfInhalt>
               </button>
               <button type="button" className="knopf leise klein" disabled={sendet} onClick={() => setFrage(false)}>
                 Abbrechen

@@ -5,6 +5,8 @@ import { EINLADUNGS_STATUS_TEXT, type EinladungsStatus } from "@tcm/core";
 import { loginVerwalten } from "@/app/admin/mitglieder/[id]/login-aktionen";
 import type { LoginAktion } from "@/lib/supabase/member-login";
 import { Rueckfrage } from "./Rueckfrage";
+import { KnopfInhalt } from "@/components/KnopfInhalt";
+import { Rueckmeldung } from "@/components/Rueckmeldung";
 
 export interface LoginZustand {
   hat_zugang: boolean;
@@ -74,9 +76,7 @@ export function LoginKarte({
       </p>
 
       {meldung && (
-        <div className={`hinweis ${meldung.ok ? "erfolg" : "fehler"}`} role="status">
-          {meldung.text}
-        </div>
+        <Rueckmeldung meldung={meldung} />
       )}
 
       <div className="einstellung">
@@ -122,22 +122,22 @@ export function LoginKarte({
       {zustand.hat_zugang && frage === null && (
         <div className="detailkopf aktionen">
           {einladung && !gesperrt && (
-            <button className="knopf" disabled={laeuft} onClick={() => fuehreAus("einladung_erneut")}>
+            <button data-laden className="knopf" disabled={laeuft} onClick={() => fuehreAus("einladung_erneut")}>
               Einladung erneut senden
             </button>
           )}
-          <button className="knopf leise" disabled={laeuft} onClick={() => setFrage("zuruecksetzen")}>
+          <button data-laden className="knopf leise" disabled={laeuft} onClick={() => setFrage("zuruecksetzen")}>
             Passwort zurücksetzen lassen
           </button>
 
           {selbst ? (
             <span className="beschreibung">Den eigenen Zugang kannst du hier nicht sperren.</span>
           ) : gesperrt ? (
-            <button className="knopf leise" disabled={laeuft} onClick={() => fuehreAus("login_aktivieren")}>
+            <button data-laden className="knopf leise" disabled={laeuft} onClick={() => fuehreAus("login_aktivieren")}>
               Sperre aufheben
             </button>
           ) : (
-            <button className="knopf gefahr-leise" disabled={laeuft} onClick={() => setFrage("sperren")}>
+            <button data-laden className="knopf gefahr-leise" disabled={laeuft} onClick={() => setFrage("sperren")}>
               Zugang sperren
             </button>
           )}
@@ -154,7 +154,7 @@ export function LoginKarte({
               Abbrechen
             </button>
             <button className="knopf klein" disabled={laeuft} onClick={() => fuehreAus("passwort_zuruecksetzen")}>
-              {laeuft ? "Wird gesendet…" : "Mail senden"}
+              <KnopfInhalt laedt={laeuft} ladetext="Wird gesendet…">Mail senden</KnopfInhalt>
             </button>
           </span>
         </Rueckfrage>
@@ -171,7 +171,7 @@ export function LoginKarte({
               Abbrechen
             </button>
             <button className="knopf gefahr klein" disabled={laeuft} onClick={() => fuehreAus("login_deaktivieren")}>
-              {laeuft ? "Wird gesperrt…" : "Wirklich sperren"}
+              <KnopfInhalt laedt={laeuft} ladetext="Wird gesperrt…">Wirklich sperren</KnopfInhalt>
             </button>
           </span>
         </Rueckfrage>

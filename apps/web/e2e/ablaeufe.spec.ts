@@ -21,6 +21,7 @@ import {
   tagIn,
   waehleUndBuche,
   ZAHLERIN,
+  erfolgIn,
 } from "./hilfen";
 import { FREMDE_BUCHUNG } from "./testbestand-zuruecksetzen";
 
@@ -174,7 +175,7 @@ test.describe("Ein Konto pro Browser", () => {
     await anmelden(tab2, NUTZER.admin);
 
     await expect(page).toHaveURL(/\/login\?grund=anderes-konto/, { timeout: 10_000 });
-    await expect(page.getByRole("status")).toContainText("anderes Konto");
+    await expect(page.locator("main").getByRole("status")).toContainText("anderes Konto");
     // Tab 2 bleibt im neuen Konto
     await tab2.goto("/admin");
     await expect(tab2.getByRole("navigation", { name: "Verwaltungsmenü" })).toBeVisible();
@@ -208,7 +209,7 @@ test.describe("Abmelden nach Inaktivität", () => {
     await page.clock.fastForward("31:00");
 
     await expect(page).toHaveURL(/\/login\?grund=inaktiv/);
-    await expect(page.getByRole("status")).toContainText("ohne Aktivität abgemeldet");
+    await expect(page.locator("main").getByRole("status")).toContainText("ohne Aktivität abgemeldet");
     // Auch wirklich abgemeldet, nicht nur umgeleitet
     await page.goto("/plan");
     await expect(page).toHaveURL(/\/login/);
@@ -806,7 +807,7 @@ test.describe("Plätze und Sperrungen", () => {
     await anlegen.getByLabel("Name", { exact: true }).fill(name);
     await anlegen.getByLabel("Kurzname").fill("ZZ");
     await anlegen.getByRole("button", { name: "Platz anlegen" }).click();
-    await expect(page.locator(".hinweis.erfolg")).toContainText("angelegt", { timeout: 15_000 });
+    await expect(page.locator(".hinweis.erfolg").last()).toContainText("angelegt", { timeout: 15_000 });
 
     // Jeder Platz ist eine Zeile; der Schalter nimmt ihn aus dem Plan.
     const zeile = abschnitt.getByRole("list", { name: "Plätze" }).getByRole("listitem").filter({ hasText: name });
@@ -904,7 +905,7 @@ test.describe("Der Plan aktualisiert sich von selbst", () => {
       const fenster = await oeffneFreieStunde(seiteB, tag, "Platz 6", "11:00");
       await mitspielerWaehlen(fenster, MITSPIELER.max);
       await fenster.getByRole("button", { name: /buchen/i }).click();
-      await expect(seiteB.locator(".hinweis.erfolg")).toContainText("gebucht", { timeout: 15_000 });
+      await expect(erfolgIn(seiteB)).toContainText("gebucht", { timeout: 15_000 });
 
       // Ohne jede Interaktion auf Seite A: der Hinweis erscheint und der Plan
       // zeigt eine Belegung mehr.
@@ -1389,7 +1390,7 @@ test.describe("Verwaltung", () => {
     await fenster.getByLabel("Betrag in Euro").fill("12,50");
     await fenster.getByLabel("Beschreibung").fill("ZZTest Pfand Einzug");
     await fenster.getByRole("button", { name: "Forderung anlegen" }).click();
-    await expect(fenster.locator(".hinweis.erfolg")).toBeVisible({ timeout: 20_000 });
+    await expect(erfolgIn(fenster)).toBeVisible({ timeout: 20_000 });
 
     // „Einzug vorbereiten“ bietet sie als eigene Gruppe an
     await page.goto("/admin/finanzen/einzuege/neu");
@@ -1413,7 +1414,7 @@ test.describe("Verwaltung", () => {
     // Bis zur Datei lässt sich ein Mitglied herausnehmen; die Forderung ist dann wieder offen
     await page.getByRole("button", { name: `${ZAHLERIN}: aus dem Einzug nehmen` }).click();
     await page.locator("dialog.fenster").getByRole("button", { name: "Aus dem Einzug nehmen" }).click();
-    await expect(page.locator(".hinweis.erfolg")).toContainText("wieder offen", { timeout: 20_000 });
+    await expect(page.locator(".hinweis.erfolg").last()).toContainText("wieder offen", { timeout: 20_000 });
     await expect(page.locator(".lauf-arten .statusmarke")).toHaveText("Leer");
 
     // Ein leerer Einzug lässt sich löschen
@@ -1433,7 +1434,7 @@ test.describe("Verwaltung", () => {
     await fenster.getByLabel("Betrag in Euro").fill("13,70");
     await fenster.getByLabel("Beschreibung").fill(beschreibung);
     await fenster.getByRole("button", { name: "Forderung anlegen" }).click();
-    await expect(fenster.locator(".hinweis.erfolg")).toBeVisible({ timeout: 20_000 });
+    await expect(erfolgIn(fenster)).toBeVisible({ timeout: 20_000 });
 
     await page.goto("/admin/finanzen/einzuege/neu");
     await page.getByRole("checkbox", { name: /^Pfand/ }).first().check();
@@ -1482,7 +1483,7 @@ test.describe("Verwaltung", () => {
     await fenster.getByLabel("Betrag in Euro").fill("7,50");
     await fenster.getByLabel("Beschreibung").fill("ZZTest Pfand Rückfrage");
     await fenster.getByRole("button", { name: "Forderung anlegen" }).click();
-    await expect(fenster.locator(".hinweis.erfolg")).toBeVisible({ timeout: 20_000 });
+    await expect(erfolgIn(fenster)).toBeVisible({ timeout: 20_000 });
 
     await page.goto("/admin/finanzen/einzuege/neu");
     await page.getByRole("checkbox", { name: /^Pfand/ }).first().check();
@@ -1513,7 +1514,7 @@ test.describe("Verwaltung", () => {
     await expect(marke).toHaveText("Angekündigt");
     await page.getByRole("button", { name: "Bankdatei erzeugen" }).click();
     await rueckfrage.getByRole("button", { name: "Ja, Bankdatei erzeugen" }).click();
-    await expect(page.locator(".hinweis.erfolg")).toContainText("Die Datei ist erzeugt", { timeout: 20_000 });
+    await expect(page.locator(".hinweis.erfolg").last()).toContainText("Die Datei ist erzeugt", { timeout: 20_000 });
     await expect(marke).toHaveText("Bankdatei erzeugt");
 
     // Eingereicht: ebenfalls erst nach Rückfrage
@@ -1535,7 +1536,7 @@ test.describe("Verwaltung", () => {
     const blatt = page.locator("dialog.fenster");
     await blatt.getByLabel("Grund der Rückgabe").fill("ZZTest Konto nicht gedeckt");
     await blatt.getByRole("button", { name: "Als zurückgebucht vermerken" }).click();
-    await expect(page.locator(".hinweis.erfolg")).toContainText("Zurückgebucht", { timeout: 20_000 });
+    await expect(page.locator(".hinweis.erfolg").last()).toContainText("Zurückgebucht", { timeout: 20_000 });
   });
 
   test("die Lastschriftdatei ist keinem normalen Mitglied zugänglich", async ({ page }) => {
@@ -1580,7 +1581,7 @@ test.describe("Buchung umsetzen", () => {
     const fenster = await oeffneFreieStunde(page, tag, platz, zeit);
     await mitspielerWaehlen(fenster, mitspieler);
     await fenster.getByRole("button", { name: /buchen/i }).click();
-    await expect(page.locator(".hinweis.erfolg")).toContainText("gebucht", { timeout: 15_000 });
+    await expect(page.locator(".hinweis.erfolg").last()).toContainText("gebucht", { timeout: 15_000 });
     return { platz, zeit };
   }
 
@@ -1660,7 +1661,7 @@ test.describe("Buchung umsetzen", () => {
     const buchen = zweiter.locator("dialog.fenster");
     await mitspielerWaehlen(buchen, MITSPIELER.max);
     await buchen.getByRole("button", { name: /buchen/i }).click();
-    await expect(zweiter.locator(".hinweis.erfolg")).toContainText("gebucht", { timeout: 15_000 });
+    await expect(erfolgIn(zweiter)).toContainText("gebucht", { timeout: 15_000 });
 
     // Das Blatt im ersten Tab weiß davon nichts – die Datenbank schon.
     await fenster.getByRole("button", { name: "Hierhin umsetzen" }).click();

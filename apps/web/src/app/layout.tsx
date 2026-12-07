@@ -17,6 +17,8 @@ import "./ios-stil-anmeldung.css";
 import "./neues-design.css";
 // Knöpfe, Zurück-Knopf und Auswahlfelder aus einer Quelle, ganz zuletzt
 import "./knoepfe-felder.css";
+// Bewegung und Rückmeldung (Kreisel, Toast, Ladebalken, Reiter), ganz zuletzt
+import "./bewegung.css";
 import type { Metadata, Viewport } from "next";
 import { Suspense } from "react";
 import { headers } from "next/headers";
@@ -28,6 +30,8 @@ import { Benachrichtigungen } from "@/components/Benachrichtigungen";
 import { Inaktivitaet } from "@/components/Inaktivitaet";
 import { KontoWaechter } from "@/components/KontoWaechter";
 import { MenueSchliessen } from "@/components/MenueSchliessen";
+import { Bewegung } from "@/components/Bewegung";
+import { ToastOrt } from "@/components/Rueckmeldung";
 import { Fussmenue, Seitenmenue, type NavEintrag } from "@/components/Navigation";
 import { THEME_SKRIPT } from "@/components/ThemeUmschalter";
 
@@ -156,6 +160,11 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             direkt zum Inhalt. Sichtbar erst bei Fokus (U57). */}
         <a href="#inhalt" className="sprunglink">Zum Inhalt springen</a>
         <MenueSchliessen />
+        {/* Ladebalken, Einblenden, gleitende Reiter; ein Toast-Ort für alle */}
+        <Suspense>
+          <Bewegung />
+        </Suspense>
+        <ToastOrt />
         {/* Ein Konto pro Browser (lib/konto-kanal.ts) - auch am Kiosk. Nicht
             auf den Anmeldeseiten: dort findet der Wechsel gerade statt. */}
         {angemeldet && !ANMELDESEITEN.includes(pfad) && <KontoWaechter kontoId={angemeldet.user.id} />}

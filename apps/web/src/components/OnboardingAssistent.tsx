@@ -33,6 +33,7 @@ import {
 import { AbmeldeKnopf } from "@/components/AbmeldeKnopf";
 import { AnmeldeBuehne } from "@/components/AnmeldeBuehne";
 import { KapselFeld } from "@/components/KapselFeld";
+import { KnopfInhalt } from "@/components/KnopfInhalt";
 
 type Schritt = OnboardingSchritt & { erreichbar: boolean };
 
@@ -273,7 +274,7 @@ function Knoepfe({
   return (
     <div className="onboarding-knoepfe">
       <button className="knopf haupt gross block" disabled={laeuft || deaktiviert}>
-        {laeuft ? "Wird gespeichert…" : text}
+        <KnopfInhalt laedt={laeuft} ladetext="Wird gespeichert…">{text}</KnopfInhalt>
       </button>
       {(zurueck || ueberspringen) && (
         <div className="onboarding-textknoepfe">

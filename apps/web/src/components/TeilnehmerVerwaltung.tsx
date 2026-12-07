@@ -6,6 +6,7 @@ import { eventTagKurz, formatCents, stundenText, type EventRegistrationStatus } 
 import {
   anwesenheitSetzen, stundenGutschreiben, teilnahmeAbmelden, teilnahmeAendern, teilnehmerHinzufuegen,
 } from "@/app/admin/veranstaltungen/aktionen";
+import { Rueckmeldung } from "@/components/Rueckmeldung";
 
 export interface TeilnehmerZeileVoll {
   registration_id: string;
@@ -155,7 +156,7 @@ export function TeilnehmerVerwaltung({
       <p className="tn-hinweis">Mitglieder sehen nur die Anzahl, nicht die Namen.</p>
 
       {meldung && (
-        <div className={`hinweis ${meldung.ok ? "erfolg" : "fehler"}`} role="status">{meldung.text}</div>
+        <Rueckmeldung meldung={meldung} />
       )}
 
       {sichtbar.length === 0 ? (
@@ -219,7 +220,7 @@ export function TeilnehmerVerwaltung({
                 <span className="zeilen-knoepfe">
                   {abgesagt || z.status === "cancelled" ? null : imBearbeiten ? (
                     <>
-                      <button
+                      <button data-laden
                         type="button" className="knopf klein" disabled={laeuft}
                         onClick={() => tue(
                           () => teilnahmeAendern({
@@ -235,7 +236,7 @@ export function TeilnehmerVerwaltung({
                     </>
                   ) : abmelden === z.registration_id ? (
                     <>
-                      <button
+                      <button data-laden
                         type="button" className="knopf gefahr klein" disabled={laeuft}
                         onClick={() => tue(() => teilnahmeAbmelden(eventId, z.registration_id), () => setAbmelden(null))}
                       >
@@ -248,7 +249,7 @@ export function TeilnehmerVerwaltung({
                       <summary aria-label={`Aktionen für ${z.member_name}`}><span aria-hidden="true">···</span></summary>
                       <div role="menu">
                         {z.status === "waitlisted" && (
-                          <button
+                          <button data-laden
                             type="button" role="menuitem" disabled={laeuft}
                             onClick={() => tue(() => teilnehmerHinzufuegen({
                               eventId, mitgliedId: z.member_id, begleitpersonen: z.companions, bemerkung: z.note ?? "",
@@ -257,14 +258,14 @@ export function TeilnehmerVerwaltung({
                             Aufnehmen
                           </button>
                         )}
-                        <button
+                        <button data-laden
                           type="button" role="menuitem" disabled={laeuft}
                           aria-label={`${z.member_name} ändern`}
                           onClick={() => setBearbeiten({ id: z.registration_id, begleitung: String(z.companions), bemerkung: z.note ?? "" })}
                         >
                           Ändern
                         </button>
-                        <button
+                        <button data-laden
                           type="button" role="menuitem" className="gefahr" disabled={laeuft}
                           aria-label={`${z.member_name} abmelden`}
                           onClick={() => setAbmelden(z.registration_id)}
@@ -305,7 +306,7 @@ export function TeilnehmerVerwaltung({
             <span>Bemerkung</span>
             <input value={bemerkung} onChange={(e) => setBemerkung(e.target.value)} maxLength={500} />
           </label>
-          <button type="submit" className="knopf haupt" disabled={laeuft}>Anmelden</button>
+          <button data-laden type="submit" className="knopf haupt" disabled={laeuft}>Anmelden</button>
           <small className="unterzeile">
             Der Vorstand darf auch nach dem Anmeldeschluss und über die Plätze hinaus nachtragen.
           </small>
@@ -326,7 +327,7 @@ export function TeilnehmerVerwaltung({
                 : "Möglich, sobald der Arbeitsdienst begonnen hat."}
             </span>
           </div>
-          <button
+          <button data-laden
             type="button" className="knopf haupt" disabled={laeuft || !begonnen || offeneStunden === 0}
             onClick={() => tue(() => stundenGutschreiben(eventId))}
           >

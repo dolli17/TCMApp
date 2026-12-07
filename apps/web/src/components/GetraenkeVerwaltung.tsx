@@ -10,6 +10,7 @@ import { FensterKnopf } from "@/components/FensterKnopf";
 import { Gruppenkopf, Listenzeile } from "@/components/Listenzeile";
 import { SperrGrund } from "@/components/SperrGrund";
 import { KapselFeld } from "./KapselFeld";
+import { Rueckmeldung } from "@/components/Rueckmeldung";
 
 export interface GetraenkZeile {
   id: string;
@@ -79,9 +80,7 @@ export function GetraenkeVerwaltung({ getraenke }: { getraenke: GetraenkZeile[] 
   return (
     <>
       {meldung && (
-        <div className={`hinweis ${meldung.ok ? "erfolg" : "fehler"}`} role="status">
-          {meldung.text}
-        </div>
+        <Rueckmeldung bleibt meldung={meldung} />
       )}
 
       <Kartenliste getraenke={getraenke} laeuft={laeuft} starte={starte} melde={melde} />
@@ -220,9 +219,7 @@ export function GetraenkFormular({
   return (
     <>
       {meldung && (
-        <div className={`hinweis ${meldung.ok ? "erfolg" : "fehler"}`} role="status">
-          {meldung.text}
-        </div>
+        <Rueckmeldung bleibt meldung={meldung} />
       )}
       <div className="formraster">
         <label>
@@ -271,7 +268,7 @@ export function GetraenkFormular({
           Ein neues Getränk braucht einen Preis – ohne ihn taucht es in der Karte gar nicht auf.
         </p>
       )}
-      <button
+      <button data-laden
         type="button"
         className="knopf haupt block gross"
         disabled={laeuft || form.name.trim() === "" || (neu && form.preis.trim() === "")}
@@ -343,7 +340,7 @@ function Preisbereich({
       </div>
 
       <div className="fenster-fuss">
-        <button
+        <button data-laden
           type="button"
           className="knopf"
           disabled={laeuft || itemId === "" || preis.trim() === ""}
@@ -376,7 +373,7 @@ function Preisbereich({
                   <div className="mit">ab {DATUM.format(new Date(g.naechster_preis_ab!))}</div>
                 </div>
                 <div className="termin-tat">
-                  <button
+                  <button data-laden
                     type="button"
                     className="knopf leise klein"
                     disabled={laeuft}

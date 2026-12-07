@@ -7,6 +7,8 @@ import { mitgliedAnlegen } from "@/app/admin/mitglieder/aktionen";
 import type { Beitragsart } from "@/lib/beitragsarten";
 import { useVerwerfenFrage } from "@/components/VerwerfenFrage";
 import { KapselFeld } from "./KapselFeld";
+import { KnopfInhalt } from "@/components/KnopfInhalt";
+import { Rueckmeldung } from "@/components/Rueckmeldung";
 
 /**
  * Neues Mitglied anlegen.
@@ -80,9 +82,7 @@ export function MitgliedAnlegenFenster({
       <form action={abschicken}>
         <div className="fenster-inhalt">
           {meldung && (
-            <div className={`hinweis ${meldung.ok ? "erfolg" : "fehler"}`} role="status">
-              {meldung.text}
-            </div>
+            <Rueckmeldung meldung={meldung} />
           )}
 
           <div className="formraster">
@@ -169,7 +169,7 @@ export function MitgliedAnlegenFenster({
             Abbrechen
           </button>
           <button className="knopf" disabled={laeuft}>
-            {laeuft ? "Wird angelegt…" : email.trim() ? "Anlegen und einladen" : "Anlegen"}
+            <KnopfInhalt laedt={laeuft} ladetext="Wird angelegt…">{email.trim() ? "Anlegen und einladen" : "Anlegen"}</KnopfInhalt>
           </button>
         </div>
       </form>

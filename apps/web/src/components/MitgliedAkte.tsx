@@ -366,7 +366,7 @@ export async function MitgliedAkte({ id, herkunft, reiter }: {
                         <b>{e.titel}</b>
                         {e.text && <span>{e.text}</span>}
                         {e.notiz && <p className="verlauf-notiz">{e.notiz}</p>}
-                        {e.notizId && <NotizLoeschen mitglied={id} notiz={e.notizId} />}
+                        {e.notizId && <NotizLoeschen mitglied={id} notiz={e.notizId} text={e.notiz ?? ""} />}
                       </div>
                       {!e.ganztags && <time dateTime={e.wann}>{uhrzeit(e.wann)}</time>}
                     </li>

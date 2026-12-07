@@ -2,6 +2,8 @@
 
 import { useState, useTransition } from "react";
 import type { AktionsErgebnis } from "@/app/admin/mitglieder/[id]/aktionen";
+import { KnopfInhalt } from "@/components/KnopfInhalt";
+import { Rueckmeldung } from "@/components/Rueckmeldung";
 
 export type FeldArt = "text" | "email" | "tel" | "datum" | "auswahl" | "schalter";
 
@@ -151,14 +153,12 @@ export function Stammdatenkarte(props: Props) {
         {/* Die Rückmeldung steht am Knopf, nicht über dem Formular - am
             Telefon wäre sie dort längst aus dem Bild (U56). */}
         {meldung && (
-          <div className={`hinweis ${meldung.ok ? "erfolg" : "fehler"}`} role="status">
-            {meldung.text}
-          </div>
+          <Rueckmeldung meldung={meldung} />
         )}
 
         {!props.gesperrt && !props.sofort && (
           <button className={props.hauptaktion ? "knopf haupt gross block" : "knopf haupt"} disabled={laeuft}>
-            {laeuft ? "Wird gespeichert…" : "Speichern"}
+            <KnopfInhalt laedt={laeuft} ladetext="Wird gespeichert…" erfolg={meldung?.ok}>Speichern</KnopfInhalt>
           </button>
         )}
       </form>

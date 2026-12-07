@@ -3,6 +3,8 @@
 import { useState, useTransition, type FormEvent } from "react";
 import { formatCents } from "@tcm/core";
 import { jahrAbrechnen, sollStundenSetzen, stundenEintragen, stundenEntfernen } from "@/app/admin/arbeitsdienst/aktionen";
+import { KnopfInhalt } from "@/components/KnopfInhalt";
+import { Rueckmeldung } from "@/components/Rueckmeldung";
 
 export interface DienstZeile {
   member_id: string;
@@ -34,7 +36,7 @@ type Meldung = { ok: boolean; text: string } | null;
 
 function Meldezeile({ meldung }: { meldung: Meldung }) {
   return meldung ? (
-    <div className={`hinweis ${meldung.ok ? "erfolg" : "fehler"}`} role="status">{meldung.text}</div>
+    <Rueckmeldung meldung={meldung} />
   ) : null;
 }
 
@@ -99,7 +101,7 @@ export function DienstMitglied({ zeile, vorname, eintraege, jahr }: {
             <span>Was</span>
             <input aria-label="Was wurde gemacht" value={was} placeholder="z. B. Laub rechen" onChange={(e) => setWas(e.target.value)} />
           </label>
-          <button className="knopf haupt breit" disabled={laeuft || amTag === "" || Number(stunden) <= 0}>Eintragen</button>
+          <button data-laden className="knopf haupt breit" disabled={laeuft || amTag === "" || Number(stunden) <= 0}>Eintragen</button>
         </form>
       )}
 
@@ -111,7 +113,7 @@ export function DienstMitglied({ zeile, vorname, eintraege, jahr }: {
               <span className="was">{e.description || "Arbeitsdienst"}</span>
               <b className="tnum">{std(e.hours)}</b>
               {!zeile.abgerechnet && (
-                <button
+                <button data-laden
                   type="button"
                   className="weg"
                   aria-label={`Einsatz vom ${e.worked_on} entfernen`}
@@ -182,7 +184,7 @@ export function SollJeBeitragsart({ arten, jahr }: { arten: SollZeile[]; jahr: n
         <div className={`ungespeichert-leiste${geaendert.length > 0 ? " an" : ""}`} role="region" aria-label="Ungespeicherte Änderungen" hidden={geaendert.length === 0}>
           <span>Du hast Änderungen, die noch nicht gespeichert sind.</span>
           <button type="button" className="verwerfen" onClick={() => { setWerte(anfang()); setMeldung(null); }} disabled={laeuft}>Verwerfen</button>
-          <button className="speichern" disabled={laeuft}>{laeuft ? "Wird gespeichert…" : "Speichern"}</button>
+          <button className="speichern" disabled={laeuft}><KnopfInhalt laedt={laeuft} ladetext="Wird gespeichert…" erfolg={meldung?.ok}>Speichern</KnopfInhalt></button>
         </div>
       </form>
     </section>
@@ -208,7 +210,7 @@ export function JahrAbrechnen({ jahr, anzahl, summeCents, moeglich, erledigt }: 
       {erledigt ? null : gefragt ? (
         <>
           <button type="button" className="knopf leise" onClick={() => setGefragt(false)}>Doch nicht</button>
-          <button
+          <button data-laden
             type="button"
             className="knopf gefahr"
             disabled={laeuft}
@@ -222,7 +224,7 @@ export function JahrAbrechnen({ jahr, anzahl, summeCents, moeglich, erledigt }: 
           </button>
         </>
       ) : (
-        <button
+        <button data-laden
           type="button"
           className="knopf haupt"
           disabled={laeuft || !moeglich}

@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { createClient } from "@supabase/supabase-js";
-import { anmelden, MITGLIED_ID, NUTZER, testName } from "./hilfen";
+import { anmelden, MITGLIED_ID, NUTZER, testName, erfolgIn } from "./hilfen";
 import { sqlLokal } from "./lokale-db";
 import { antragsLink, leerePostfach, mailLink, mailsAn, warteAufMails } from "./mailpit";
 
@@ -227,7 +227,7 @@ test.describe("Mitgliederverwaltung", () => {
     const text = `Testnotiz ${Date.now()}`;
     await page.getByLabel("Notiz für den Vorstand").fill(text);
     await page.getByRole("button", { name: "Speichern" }).click();
-    await expect(page.locator(".notiz-meldung")).toContainText("Notiz gespeichert", { timeout: 15_000 });
+    await expect(page.locator(".toast-ort .hinweis.erfolg")).toContainText("Notiz gespeichert", { timeout: 15_000 });
     await expect(page.locator(".verlauf-notiz").filter({ hasText: text })).toBeVisible();
   });
 
@@ -284,7 +284,7 @@ test.describe("Mitgliederverwaltung", () => {
     const karte = page.locator('section[aria-label="Person und Kontakt"]');
     await karte.getByLabel("Mobil").fill("0170 1234567");
     await karte.getByRole("button", { name: "Speichern" }).click();
-    await expect(karte.locator(".hinweis.erfolg")).toContainText("Gespeichert");
+    await expect(erfolgIn(karte)).toContainText("Gespeichert");
 
     // Neu laden: der Wert muss stehen
     await page.reload();
@@ -322,7 +322,7 @@ test.describe("Mitgliederverwaltung", () => {
     await page.goto(`${adresse.split("?")[0]}?teil=mitgliedschaft`);
     const rollen = page.locator('section[aria-label="Rollen"]');
     await rollen.getByLabel("Trainer").check();
-    await expect(rollen.locator(".hinweis.erfolg")).toContainText("Trainer vergeben");
+    await expect(erfolgIn(rollen)).toContainText("Trainer vergeben");
 
     await page.reload();
     await expect(page.locator(".marken-reihe")).toContainText("Trainer");
@@ -355,7 +355,7 @@ test.describe("Mitgliederverwaltung", () => {
     await expect(karte.getByLabel("Vorstand")).not.toBeChecked();
 
     await karte.getByLabel("Platzwart").check();
-    await expect(karte.locator(".hinweis.erfolg")).toContainText("Platzwart vergeben");
+    await expect(erfolgIn(karte)).toContainText("Platzwart vergeben");
     await page.reload();
     await expect(page.locator(".marken-reihe")).toContainText("Platzwart");
 
@@ -389,13 +389,13 @@ test.describe("Mitgliederverwaltung", () => {
     await expect(karte.getByRole("button", { name: "zum Jahresende" })).toHaveAttribute("aria-pressed", "true");
     await karte.getByLabel("Grund").fill("Testlauf");
     await karte.getByRole("button", { name: /^Zum 31\.12\.\d{4} beenden$/ }).click();
-    await expect(karte.locator(".hinweis.erfolg")).toContainText("Mitgliedschaft beendet");
+    await expect(erfolgIn(karte)).toContainText("Mitgliedschaft beendet");
 
     await page.reload();
     await expect(page.locator(".marken-reihe")).toContainText("inaktiv");
 
     await karte.getByRole("button", { name: "Wieder aufnehmen" }).click();
-    await expect(karte.locator(".hinweis.erfolg")).toContainText("Wieder aufgenommen");
+    await expect(erfolgIn(karte)).toContainText("Wieder aufgenommen");
 
     await page.reload();
     await expect(page.locator(".marken-reihe")).toContainText("aktiv");
@@ -443,7 +443,7 @@ test.describe("Mitgliederverwaltung", () => {
     await karte.getByLabel("PLZ").fill(plz || "70376");
     await karte.getByLabel("Ort").fill(ort);
     await karte.getByRole("button", { name: "Speichern" }).click();
-    await expect(karte.locator(".hinweis.erfolg")).toContainText("Gespeichert");
+    await expect(erfolgIn(karte)).toContainText("Gespeichert");
 
     await page.reload();
     await expect(karte.getByLabel("Ort")).toHaveValue(ort);
@@ -478,7 +478,7 @@ test.describe("Mitgliederverwaltung", () => {
     await karte.getByLabel("Name").fill("Erika Mustermann");
     await karte.getByLabel("Verhältnis").fill("Mutter");
     await karte.getByRole("button", { name: "Speichern" }).click();
-    await expect(karte.locator(".hinweis.erfolg")).toContainText("gespeichert");
+    await expect(erfolgIn(karte)).toContainText("gespeichert");
 
     await page.reload();
     await expect(karte.getByLabel("Name")).toHaveValue("Erika Mustermann");
@@ -515,7 +515,7 @@ test.describe("Mitgliederverwaltung", () => {
     // Eine Liste mit einem Wert ist ein Auswahlfeld, das zeigt, was gilt (U71).
     const wahl = karte.getByRole("combobox", { name });
     await wahl.selectOption({ label: "Rot" });
-    await expect(karte.locator(".hinweis.erfolg")).toContainText("Gespeichert");
+    await expect(erfolgIn(karte)).toContainText("Gespeichert");
 
     await page.reload();
     await expect(wahl.locator("option:checked")).toHaveText("Rot");
@@ -561,7 +561,7 @@ test.describe("Mitgliederverwaltung", () => {
     await karte.getByLabel("Mannschaft", { exact: true }).selectOption({ label: mannschaft });
     await karte.getByLabel("Mannschaftsführer").check();
     await karte.getByRole("button", { name: "Speichern" }).click();
-    await expect(karte.locator(".hinweis.erfolg")).toContainText("Mannschaftsführer");
+    await expect(erfolgIn(karte)).toContainText("Mannschaftsführer");
 
     // Die Marke im Kopf und die Aufstellung zeigen es
     await page.reload();
@@ -616,10 +616,10 @@ test.describe("Mitgliederverwaltung", () => {
     const schalter = karte.getByRole("switch", { name: "Fotos und Veröffentlichung" });
     if (await schalter.isChecked()) {
       await schalter.click();
-      await expect(karte.locator(".hinweis.erfolg")).toContainText("Entfernt");
+      await expect(erfolgIn(karte)).toContainText("Entfernt");
     }
     await schalter.click();
-    await expect(karte.locator(".hinweis.erfolg")).toContainText("Gespeichert");
+    await expect(erfolgIn(karte)).toContainText("Gespeichert");
 
     await page.reload();
     await expect(schalter).toBeChecked();
@@ -628,7 +628,7 @@ test.describe("Mitgliederverwaltung", () => {
 
     // Widerrufen
     await schalter.click();
-    await expect(karte.locator(".hinweis.erfolg")).toContainText("Entfernt");
+    await expect(erfolgIn(karte)).toContainText("Entfernt");
 
     await page.reload();
     await expect(schalter).not.toBeChecked();
@@ -666,7 +666,7 @@ test.describe("Mitgliederverwaltung", () => {
     await feld.fill("DE89370400440532013000");
     await expect(karte).toContainText("Prüfziffer stimmt: DE89 3704 0044 0532 0130 00");
     await karte.getByRole("button", { name: "Speichern" }).click();
-    await expect(karte.locator(".hinweis.erfolg")).toContainText("Bankverbindung gespeichert");
+    await expect(erfolgIn(karte)).toContainText("Bankverbindung gespeichert");
 
     // Danach steht dort nur noch die maskierte Form.
     await page.reload();
@@ -676,7 +676,7 @@ test.describe("Mitgliederverwaltung", () => {
     // Mandat erteilen
     await karte.getByRole("button", { name: "Mandat erteilen" }).first().click();
     await karte.getByRole("button", { name: "Mandat erteilen" }).last().click();
-    await expect(karte.locator(".hinweis.erfolg")).toContainText("Mandat TCM-");
+    await expect(erfolgIn(karte)).toContainText("Mandat TCM-");
 
     await page.reload();
     await expect(karte.locator(".liste-gruppe")).toContainText("unterschrieben");
@@ -690,7 +690,7 @@ test.describe("Mitgliederverwaltung", () => {
     // Widerrufen, zweistufig
     await karte.getByRole("button", { name: "Widerrufen", exact: true }).click();
     await karte.getByRole("button", { name: "Wirklich widerrufen" }).click();
-    await expect(karte.locator(".hinweis.erfolg")).toContainText("Mandat widerrufen");
+    await expect(erfolgIn(karte)).toContainText("Mandat widerrufen");
 
     await aufraeumen(page, adresse, nachname);
   });
@@ -707,7 +707,7 @@ test.describe("Mitgliederverwaltung", () => {
     await karte.getByRole("button", { name: "Beitragsart zuordnen" }).click();
     await waehleBeitragsart(karte, "Erwachsener");
     await karte.getByRole("button", { name: "Zuordnen" }).click();
-    await expect(karte.locator(".hinweis.erfolg")).toContainText("zugeordnet");
+    await expect(erfolgIn(karte)).toContainText("zugeordnet");
 
     await page.reload();
     await expect(karte.locator(".liste-gruppe")).toContainText("Erwachsener");
@@ -718,7 +718,7 @@ test.describe("Mitgliederverwaltung", () => {
     await karte.getByLabel("Sonderbetrag").fill("0,00");
     await karte.getByLabel("Notiz").fill("Schlüssel bereits bezahlt");
     await karte.getByRole("button", { name: "Zuordnen" }).click();
-    await expect(karte.locator(".hinweis.erfolg")).toContainText("zugeordnet");
+    await expect(erfolgIn(karte)).toContainText("zugeordnet");
 
     await page.reload();
     await expect(karte.locator(".liste-gruppe")).toContainText("Schlüssel bereits bezahlt");
@@ -727,7 +727,7 @@ test.describe("Mitgliederverwaltung", () => {
     // Wieder lösen
     await karte.locator(".liste-gruppe li button.listenzeile").first().click();
     await karte.getByRole("button", { name: "Entfernen" }).click();
-    await expect(karte.locator(".hinweis.erfolg")).toContainText("entfernt");
+    await expect(erfolgIn(karte)).toContainText("entfernt");
 
     await aufraeumen(page, adresse, nachname);
   });
@@ -751,11 +751,11 @@ test.describe("Mitgliederverwaltung", () => {
     await karte.getByRole("button", { name: "Zugang sperren" }).click();
     await expect(karte.getByRole("dialog", { name: "Zugang sperren" })).toContainText("nicht mehr anmelden");
     await karte.getByRole("button", { name: "Wirklich sperren" }).click();
-    await expect(karte.locator(".hinweis.erfolg")).toContainText("gesperrt", { timeout: 20_000 });
+    await expect(erfolgIn(karte)).toContainText("gesperrt", { timeout: 20_000 });
     await page.reload();
     await expect(karte.locator(".marke-klein.rot")).toContainText("gesperrt");
     await karte.getByRole("button", { name: "Sperre aufheben" }).click();
-    await expect(karte.locator(".hinweis.erfolg")).toContainText("freigegeben", { timeout: 20_000 });
+    await expect(erfolgIn(karte)).toContainText("freigegeben", { timeout: 20_000 });
 
     // Löschen nimmt den Login mit (über die Edge Function).
     await aufraeumen(page, adresse, nachname);
@@ -804,7 +804,7 @@ test.describe("Mitgliederverwaltung", () => {
     const karte = page.locator('section[aria-label="Zugang"]');
     await expect(karte).toContainText("Einladung ausstehend");
     await karte.getByRole("button", { name: "Einladung erneut senden" }).click();
-    await expect(karte.locator(".hinweis.erfolg")).toContainText("neuer Einladungslink", { timeout: 20_000 });
+    await expect(erfolgIn(karte)).toContainText("neuer Einladungslink", { timeout: 20_000 });
 
     // Zwei Einladungen in Mailpit; nur der jüngste Link gilt.
     const links = (await warteAufMails(email, 2)).map((m) => mailLink(m, "invite"));

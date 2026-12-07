@@ -9,6 +9,8 @@ import { FensterKnopf } from "@/components/FensterKnopf";
 import { Listenzeile } from "@/components/Listenzeile";
 import { SperrGrund } from "@/components/SperrGrund";
 import { KapselFeld } from "./KapselFeld";
+import { KnopfInhalt } from "@/components/KnopfInhalt";
+import { Rueckmeldung } from "@/components/Rueckmeldung";
 
 export interface PlatzZeile {
   id: string;
@@ -52,9 +54,7 @@ export function PlatzVerwaltung(props: Props) {
   return (
     <>
       {meldung && (
-        <div className={`hinweis ${meldung.ok ? "erfolg" : "fehler"}`} role="status">
-          {meldung.text}
-        </div>
+        <Rueckmeldung bleibt meldung={meldung} />
       )}
 
       <Artenliste arten={props.arten} laeuft={laeuft} starte={starte} melde={melde} />
@@ -91,9 +91,7 @@ export function PlatzSperren(props: {
   return (
     <>
       {meldung && (
-        <div className={`hinweis ${meldung.ok ? "erfolg" : "fehler"}`} role="status">
-          {meldung.text}
-        </div>
+        <Rueckmeldung bleibt meldung={meldung} />
       )}
       <Sperrformular
         {...props}
@@ -259,7 +257,7 @@ function Sperrformular({
             disabled={laeuft || !vollstaendig}
             onClick={() => absenden(false)}
           >
-            {laeuft ? "Wird gesperrt…" : "Sperren"}
+            <KnopfInhalt laedt={laeuft} ladetext="Wird gesperrt…">Sperren</KnopfInhalt>
           </button>
           {!laeuft && (
             <SperrGrund grund={gewaehlt.length === 0 ? "Erst einen Platz wählen." : tag === "" ? "Erst einen Tag wählen." : null} />
@@ -267,7 +265,7 @@ function Sperrformular({
         </>
       ) : (
         <div className="fenster-fuss">
-          <button type="button" className="knopf gefahr" disabled={laeuft} onClick={() => absenden(true)}>
+          <button data-laden type="button" className="knopf gefahr" disabled={laeuft} onClick={() => absenden(true)}>
             {kollisionen} {kollisionen === 1 ? "Buchung" : "Buchungen"} verdrängen
           </button>
           <button type="button" className="knopf leise" onClick={() => setKollisionen(null)}>
@@ -430,7 +428,7 @@ function Platzliste({
               />
             </label>
           </div>
-          <button
+          <button data-laden
             type="button"
             className="knopf haupt block gross"
             disabled={laeuft || form.name.trim() === "" || form.kurzname.trim() === ""}
@@ -659,7 +657,7 @@ function Artenliste({
               <span>Aktiv – wird zur Auswahl angeboten</span>
             </label>
           </div>
-          <button
+          <button data-laden
             type="button"
             className="knopf haupt block gross"
             disabled={laeuft || form.code.trim() === "" || form.name.trim() === ""}

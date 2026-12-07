@@ -6,6 +6,8 @@ import {
   mannschaftLoeschen,
   mannschaftSpeichern,
 } from "@/app/admin/mitglieder/mannschaften/aktionen";
+import { KnopfInhalt } from "@/components/KnopfInhalt";
+import { Rueckmeldung } from "@/components/Rueckmeldung";
 
 export interface Mannschaft {
   id: string;
@@ -61,9 +63,7 @@ export function MannschaftsFormular({ vorhanden }: { vorhanden?: Mannschaft }) {
       <h2 className="dpl">{vorhanden ? vorhanden.name : "Neue Mannschaft"}</h2>
 
       {meldung && (
-        <div className={`hinweis ${meldung.ok ? "erfolg" : "fehler"}`} role="status">
-          {meldung.text}
-        </div>
+        <Rueckmeldung meldung={meldung} />
       )}
 
       {vorhanden && <input type="hidden" name="id" value={vorhanden.id} />}
@@ -104,7 +104,7 @@ export function MannschaftsFormular({ vorhanden }: { vorhanden?: Mannschaft }) {
 
       <div className="detailkopf aktionen">
         <button className="knopf haupt" disabled={laeuft}>
-          {laeuft ? "Wird gespeichert…" : "Speichern"}
+          <KnopfInhalt laedt={laeuft} ladetext="Wird gespeichert…" erfolg={meldung?.ok}>Speichern</KnopfInhalt>
         </button>
 
         {vorhanden &&
@@ -125,12 +125,12 @@ export function MannschaftsFormular({ vorhanden }: { vorhanden?: Mannschaft }) {
               >
                 Abbrechen
               </button>
-              <button type="button" className="knopf gefahr" disabled={laeuft} onClick={loeschen}>
+              <button data-laden type="button" className="knopf gefahr" disabled={laeuft} onClick={loeschen}>
                 Wirklich löschen
               </button>
             </>
           ) : (
-            <button
+            <button data-laden
               type="button"
               className="knopf leise"
               disabled={laeuft}

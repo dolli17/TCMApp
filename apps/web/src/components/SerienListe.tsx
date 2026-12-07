@@ -7,6 +7,8 @@ import { Listenzeile } from "@/components/Listenzeile";
 import { useVerwerfenFrage } from "@/components/VerwerfenFrage";
 import { KapselFeld } from "./KapselFeld";
 import { Rueckfrage } from "./Rueckfrage";
+import { Rueckmeldung } from "@/components/Rueckmeldung";
+import { KnopfInhalt } from "@/components/KnopfInhalt";
 
 export interface SerienZeile {
   id: string;
@@ -53,9 +55,7 @@ export function SerienListe({ serien }: { serien: SerienZeile[] }) {
   return (
     <>
       {meldung && (
-        <div className={`hinweis ${meldung.ok ? "erfolg" : "fehler"}`} role="status">
-          {meldung.text}
-        </div>
+        <Rueckmeldung meldung={meldung} />
       )}
 
       <div className="serien-tabelle">
@@ -91,7 +91,7 @@ export function SerienListe({ serien }: { serien: SerienZeile[] }) {
                   </span>
                 </td>
                 <td>
-                  <button
+                  <button data-laden
                     type="button"
                     className="mehr-knopf"
                     aria-label={`${s.title}, ${WOCHENTAGE[s.weekday]} ${String(s.start_time).slice(0, 5)} bearbeiten`}
@@ -231,11 +231,11 @@ function SerienFenster({
             disabled={laeuft || titel.trim() === ""}
             onClick={() => speichern(kollisionen !== null)}
           >
-            {kollisionen === null
-              ? laeuft
-                ? "Wird gespeichert…"
-                : "Änderung speichern"
-              : `${kollisionen} ${kollisionen === 1 ? "Buchung" : "Buchungen"} verdrängen`}
+            <KnopfInhalt laedt={laeuft} ladetext="Wird gespeichert…">
+              {kollisionen === null
+                ? "Änderung speichern"
+                : `${kollisionen} ${kollisionen === 1 ? "Buchung" : "Buchungen"} verdrängen`}
+            </KnopfInhalt>
           </button>
         </div>
 
@@ -246,7 +246,7 @@ function SerienFenster({
             <Rueckfrage name="Serie beenden" gefahr onAbbrechen={() => setBeendenFrage(false)}>
               <span>Die künftigen Termine der Serie werden abgesagt. Vergangene bleiben stehen.</span>
               <span className="knopfreihe">
-                <button type="button" className="knopf gefahr klein" disabled={laeuft} onClick={onBeenden}>
+                <button data-laden type="button" className="knopf gefahr klein" disabled={laeuft} onClick={onBeenden}>
                   {serie.kuenftige} Termine absagen
                 </button>
                 <button type="button" className="knopf leise klein" onClick={() => setBeendenFrage(false)}>

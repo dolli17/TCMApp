@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { anmelden, NUTZER, PASSWORT, tagIn, testName } from "./hilfen";
+import { anmelden, NUTZER, PASSWORT, tagIn, testName, erfolgIn } from "./hilfen";
 import { blatt } from "./verwaltung-hilfen";
 
 /**
@@ -85,7 +85,7 @@ test.describe("Serien", () => {
     await expect(formular.getByRole("status").first()).toContainText("Das sind 2 Termine.", { timeout: 20_000 });
 
     await formular.getByRole("button", { name: "2 Termine anlegen" }).click();
-    await expect(formular.locator(".hinweis.erfolg")).toBeVisible({ timeout: 20_000 });
+    await expect(erfolgIn(formular)).toBeVisible({ timeout: 20_000 });
 
     // In der Tabelle steht sie mit Wochentag, Zeit, Platz und Zeitraum.
     await page.goto("/admin/plaetze?ansicht=serien");

@@ -9,7 +9,9 @@ import {
 import { getraenkBuchen, getraenkStornieren } from "@/app/verein/getraenke/aktionen";
 import { Rueckfrage } from "@/components/Rueckfrage";
 import { Toast, type Meldung } from "@/components/Toast";
+import { meldungZeigen } from "@/components/Rueckmeldung";
 import { kartenAbschnitte } from "@/lib/verein";
+import { KnopfInhalt } from "@/components/KnopfInhalt";
 
 interface Artikel {
   id: string;
@@ -176,14 +178,23 @@ export function Getraenkekarte({
   function eintragen() {
     const vorher = new Set(buchungen.map((b) => b.id));
     starte(async () => {
-      const ergebnisse: (DrinkBatchResult & { id: string })[] = [];
+      const ergebnisse: (DrinkBatchResult & { id: string; buchung?: string })[] = [];
       // Nacheinander, in der Reihenfolge der Karte - so liest sich auch die Meldung.
       for (const a of gewaehlt) {
         const menge = korb[a.id] ?? 0;
         const r = await getraenkBuchen(a.id, menge);
-        ergebnisse.push({ id: a.id, name: a.name, quantity: menge, ok: r.ok, message: r.meldung });
+        ergebnisse.push({ id: a.id, name: a.name, quantity: menge, ok: r.ok, message: r.meldung, buchung: "id" in r ? r.id : undefined });
       }
-      setMeldung(drinkBatchReport(ergebnisse));
+      // Was geklappt hat, lässt sich im Toast mit „Rückgängig“ zurücknehmen.
+      const neu = ergebnisse.flatMap((e) => (e.ok && e.buchung ? [e.buchung] : []));
+      meldungZeigen(drinkBatchReport(ergebnisse), neu.length ? {
+        label: "Rückgängig",
+        ausfuehren: async () => {
+          const r = await Promise.all(neu.map((id) => getraenkStornieren(id)));
+          const fehler = r.find((x) => !x.ok);
+          return fehler ? { ok: false, text: fehler.meldung } : { ok: true, text: "Zurückgenommen." };
+        },
+      } : undefined);
       if (ergebnisse.some((e) => e.ok)) setMarkiert({ vorher });
       // Was geklappt hat, verlaesst den Korb; was nicht, bleibt fuer einen neuen Versuch.
       setKorb(basketAfterBatch(ergebnisse));
@@ -300,7 +311,7 @@ export function Getraenkekarte({
           </ul>
         )}
         <button type="button" className="knopf haupt breit" onClick={eintragen} disabled={laeuft || stueck === 0}>
-          {laeuft ? "Wird eingetragen…" : stueck > 0 ? `Eintragen · ${formatCents(betrag)}` : "Eintragen"}
+          <KnopfInhalt laedt={laeuft} ladetext="Wird eingetragen…">{stueck > 0 ? `Eintragen · ${formatCents(betrag)}` : "Eintragen"}</KnopfInhalt>
         </button>
       </section>
 
@@ -345,7 +356,7 @@ export function Getraenkekarte({
                     </small>
                   </span>
                   {stornierbar && (
-                    <button
+                    <button data-laden
                       type="button"
                       className="leise-rot"
                       onClick={() => zuruecknehmen(b.id)}
@@ -376,7 +387,7 @@ export function Getraenkekarte({
             <small className="offen">Noch nicht eingetragen</small>
           </div>
           <button type="button" className="knopf haupt" onClick={eintragen} disabled={laeuft}>
-            {laeuft ? "Wird eingetragen…" : "Eintragen"}
+            <KnopfInhalt laedt={laeuft} ladetext="Wird eingetragen…">Eintragen</KnopfInhalt>
           </button>
         </div>
       )}

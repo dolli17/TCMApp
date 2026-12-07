@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import { anmelden, NUTZER, PASSWORT } from "./hilfen";
+import { anmelden, NUTZER, PASSWORT, erfolgIn } from "./hilfen";
 
 /**
  * Die Einstellungen der Verwaltung (Board VwLastschrift): eine zweite Spalte
@@ -43,7 +43,7 @@ function karte(page: Page, titel: string): Locator {
 
 async function speichern(k: Locator, knopf = "Speichern") {
   await k.getByRole("region", { name: "Ungespeicherte Änderungen" }).getByRole("button", { name: knopf }).click();
-  await expect(k.locator(".hinweis.erfolg")).toContainText("gespeichert", { timeout: 15_000 });
+  await expect(erfolgIn(k)).toContainText("gespeichert", { timeout: 15_000 });
 }
 
 test.describe("Einstellungen der Verwaltung", () => {
@@ -180,7 +180,7 @@ test.describe("Einstellungen der Verwaltung", () => {
     const warAn = await haken.isChecked();
     await haken.setChecked(!warAn);
     await page.getByRole("button", { name: "Alle Änderungen speichern" }).click();
-    await expect(page.locator(".einstellungs-formular .hinweis.erfolg")).toContainText("gespeichert", { timeout: 15_000 });
+    await expect(erfolgIn(page.locator(".einstellungs-formular"))).toContainText("gespeichert", { timeout: 15_000 });
 
     const liste = String(await wert(admin, PUSH_ARTEN)).split(",");
     expect(liste.includes("event_reminder")).toBe(!warAn);

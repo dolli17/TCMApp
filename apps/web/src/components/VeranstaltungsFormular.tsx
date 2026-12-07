@@ -203,13 +203,13 @@ export function VeranstaltungsFormular({
       <div className="formular-fuss">
         {entwurf ? (
           <>
-            <button type="button" className="knopf leise" disabled={laeuft} onClick={() => absenden(false)}>
+            <button data-laden type="button" className="knopf leise" disabled={laeuft} onClick={() => absenden(false)}>
               Als Entwurf speichern
             </button>
-            <button type="submit" className="knopf haupt" disabled={laeuft}>Veröffentlichen</button>
+            <button data-laden type="submit" className="knopf haupt" disabled={laeuft}>Veröffentlichen</button>
           </>
         ) : (
-          <button type="submit" className="knopf haupt" disabled={laeuft}>Speichern</button>
+          <button data-laden type="submit" className="knopf haupt" disabled={laeuft}>Speichern</button>
         )}
       </div>
     </form>

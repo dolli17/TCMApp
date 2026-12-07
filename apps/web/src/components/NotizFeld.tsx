@@ -2,6 +2,8 @@
 
 import { useRef, useState, useTransition } from "react";
 import { notizAnhaengen, notizLoeschen } from "@/app/admin/mitglieder/[id]/aktionen";
+import { KnopfInhalt } from "@/components/KnopfInhalt";
+import { meldungZeigen, Rueckmeldung } from "@/components/Rueckmeldung";
 
 /** „Notiz für den Vorstand schreiben“ über dem Verlauf (Board VwMitglied). */
 export function NotizFeld({ mitglied }: { mitglied: string }) {
@@ -31,10 +33,9 @@ export function NotizFeld({ mitglied }: { mitglied: string }) {
         maxLength={2000}
         autoComplete="off"
       />
-      <button type="submit" className="knopf klein" disabled={laeuft}>{laeuft ? "Speichert …" : "Speichern"}</button>
-      {meldung && (
-        <p className={`notiz-meldung${meldung.ok ? "" : " fehler"}`} role={meldung.ok ? "status" : "alert"}>{meldung.text}</p>
-      )}
+      <button type="submit" className="knopf klein" disabled={laeuft}><KnopfInhalt laedt={laeuft} ladetext="Speichert …" erfolg={meldung?.ok}>Speichern</KnopfInhalt></button>
+      {meldung && !meldung.ok && <p className="notiz-meldung fehler einblenden" role="alert">{meldung.text}</p>}
+      <Rueckmeldung meldung={meldung?.ok ? meldung : null} />
     </form>
   );
 }
@@ -43,7 +44,7 @@ export function NotizFeld({ mitglied }: { mitglied: string }) {
  * „Löschen“ an einer Notiz im Verlauf. Erst der zweite Klick löscht; ein
  * Browser-Dialog bliebe auf dem Handy leicht hängen.
  */
-export function NotizLoeschen({ mitglied, notiz }: { mitglied: string; notiz: string }) {
+export function NotizLoeschen({ mitglied, notiz, text }: { mitglied: string; notiz: string; text: string }) {
   const [gefragt, setGefragt] = useState(false);
   const [fehler, setFehler] = useState<string | null>(null);
   const [laeuft, starte] = useTransition();
@@ -53,13 +54,21 @@ export function NotizLoeschen({ mitglied, notiz }: { mitglied: string; notiz: st
       {gefragt ? (
         <>
           <button type="button" className="notiz-knopf" onClick={() => setGefragt(false)}>Behalten</button>
-          <button
+          <button data-laden
             type="button"
             className="notiz-knopf gefahr"
             disabled={laeuft}
             onClick={() => starte(async () => {
               const r = await notizLoeschen(mitglied, notiz);
               if (!r.ok) setFehler(r.meldung);
+              // „Rückgängig“ legt die Notiz mit demselben Text wieder an
+              else meldungZeigen({ ok: true, text: r.meldung }, text ? {
+                label: "Rückgängig",
+                ausfuehren: async () => {
+                  const n = await notizAnhaengen(mitglied, text);
+                  return { ok: n.ok, text: n.ok ? "Notiz wiederhergestellt." : n.meldung };
+                },
+              } : undefined);
               setGefragt(false);
             })}
           >

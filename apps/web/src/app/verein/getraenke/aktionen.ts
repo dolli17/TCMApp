@@ -7,7 +7,7 @@ import { createServerSupabase } from "@/lib/supabase/server";
 export async function getraenkBuchen(itemId: string, menge: number) {
   const supabase = await createServerSupabase();
 
-  const { error } = await supabase.rpc("record_drink_purchase", {
+  const { data, error } = await supabase.rpc("record_drink_purchase", {
     p_item_id: itemId,
     p_quantity: menge,
   });
@@ -15,7 +15,8 @@ export async function getraenkBuchen(itemId: string, menge: number) {
   if (error) return { ok: false, meldung: translateDbError(error) };
 
   revalidatePath("/verein/getraenke");
-  return { ok: true, meldung: "Gebucht." };
+  // Die Id der Buchung: „Rückgängig“ im Toast nimmt genau sie zurück.
+  return { ok: true, meldung: "Gebucht.", id: data as string };
 }
 
 export async function getraenkStornieren(purchaseId: string) {

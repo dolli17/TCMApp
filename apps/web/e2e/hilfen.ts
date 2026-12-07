@@ -136,3 +136,12 @@ export async function mitspielerWaehlen(fenster: Locator, name: string) {
   await expect(treffer).toHaveCount(1);
   await treffer.click();
 }
+
+/**
+ * Die Erfolgsmeldung nach einer Aktion: unten im Toast, oder im offenen
+ * Fenster, wenn die Aktion dort lief (components/Rueckmeldung.tsx).
+ */
+export function erfolgIn(bereich: Page | Locator): Locator {
+  const seite = "goto" in bereich ? bereich : bereich.page();
+  return seite.locator(".toast-ort .hinweis.erfolg").or(bereich.locator(".hinweis.erfolg"));
+}

@@ -5,6 +5,8 @@ import { centsAlsEingabe, einstellungsText, listeAusWert, listenOptionen } from 
 import { einstellungenSpeichern } from "@/app/admin/einstellungs-aktionen";
 import { KapselFeld } from "@/components/KapselFeld";
 import { Gruppenkopf } from "@/components/Listenzeile";
+import { KnopfInhalt } from "@/components/KnopfInhalt";
+import { Rueckmeldung } from "@/components/Rueckmeldung";
 
 export interface Einstellung {
   key: string;
@@ -213,15 +215,13 @@ function useSpeichern() {
   }
 
   const hinweis = meldung && (
-    <div className={`hinweis ${meldung.ok ? "erfolg" : "fehler"}`} role="status">
-      {meldung.text}
-    </div>
+    <Rueckmeldung meldung={meldung} />
   );
   const leiste = (text = "Speichern") => (
     <div className={`ungespeichert-leiste${geaendert ? " an" : ""}`} role="region" aria-label="Ungespeicherte Änderungen" hidden={!geaendert}>
       <span>Du hast Änderungen, die noch nicht gespeichert sind.</span>
       <button type="button" className="verwerfen" onClick={verwerfen} disabled={laeuft}>Verwerfen</button>
-      <button className="speichern" disabled={laeuft}>{laeuft ? "Wird gespeichert…" : text}</button>
+      <button className="speichern" disabled={laeuft}><KnopfInhalt laedt={laeuft} ladetext="Wird gespeichert…" erfolg={meldung?.ok}>{text}</KnopfInhalt></button>
     </div>
   );
   const merken = () => setGeaendert(true);

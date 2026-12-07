@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { spielerEntfernen, spielerSetzen } from "@/app/admin/mitglieder/mannschaften/aktionen";
 import { Listenzeile } from "@/components/Listenzeile";
 import { Personensuche, type Person } from "@/components/Personensuche";
+import { Rueckmeldung } from "@/components/Rueckmeldung";
 
 export interface Aufstellungszeile {
   member_id: string;
@@ -71,9 +72,7 @@ export function AufstellungKarte(props: Props) {
       <h2 className="dpl">Aufstellung</h2>
 
       {meldung && (
-        <div className={`hinweis ${meldung.ok ? "erfolg" : "fehler"}`} role="status">
-          {meldung.text}
-        </div>
+        <Rueckmeldung meldung={meldung} />
       )}
 
       {props.zeilen.length === 0 ? (

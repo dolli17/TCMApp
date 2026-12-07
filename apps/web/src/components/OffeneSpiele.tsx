@@ -5,6 +5,7 @@ import { bookingActions, offenesSpielText, partnerFilterAusZeile, partnerFilterT
 import { mitspielen } from "@/app/plan/aktionen";
 import { Leerzustand } from "@/components/Leerzustand";
 import { Avatare, LANGDATUM, UHR, relativerTag } from "./SpielKarteTeile";
+import { Rueckmeldung } from "@/components/Rueckmeldung";
 
 export interface OffenesSpiel {
   booking_id: string;
@@ -68,9 +69,7 @@ export function OffeneSpiele({
   return (
     <>
       {meldung && (
-        <div className={`hinweis ${meldung.ok ? "erfolg" : "fehler"}`} role="status">
-          {meldung.text}
-        </div>
+        <Rueckmeldung meldung={meldung} />
       )}
 
       <ul className="terminliste gruppe">
@@ -119,7 +118,7 @@ export function OffeneSpiele({
                 {s.bin_dabei || eigenes ? (
                   <span className="dein-marker">Du bist dabei</span>
                 ) : !darf.join ? null : (
-                  <button
+                  <button data-laden
                     type="button"
                     className="knopf haupt klein"
                     disabled={laeuft}

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import { anmelden, NUTZER, PASSWORT, testName } from "./hilfen";
+import { anmelden, NUTZER, PASSWORT, testName, erfolgIn } from "./hilfen";
 
 /**
  * Veranstaltungen in der Verwaltung: anlegen, Anmeldungen mit Forderung,
@@ -286,7 +286,7 @@ test.describe("Veranstaltungen für Mitglieder", () => {
       await page.getByRole("button", { name: "Eine Begleitperson mehr" }).click();
       await page.getByLabel("Bemerkung").fill("vegetarisch");
       await page.getByRole("button", { name: /^Verbindlich anmelden · 25,00/ }).click();
-      await expect(page.locator(".hinweis[role=status]")).toContainText("Du bist angemeldet");
+      await expect(erfolgIn(page)).toContainText("Du bist angemeldet");
       await expect(page.getByText("Du + 1 Begleitperson")).toBeVisible();
       await expect(page.getByText("2 angemeldet · noch 8 frei")).toBeVisible();
       await expect(page.locator(".event-mein .betrag")).toContainText("25,00");
@@ -295,7 +295,7 @@ test.describe("Veranstaltungen für Mitglieder", () => {
       await page.getByRole("button", { name: "Anmeldung ändern" }).click();
       await page.getByRole("button", { name: "Eine Begleitperson weniger" }).click();
       await page.getByRole("button", { name: /^Änderung sichern/ }).click();
-      await expect(page.locator(".hinweis[role=status]")).toContainText("geändert");
+      await expect(erfolgIn(page)).toContainText("geändert");
       await expect(page.getByText("Du allein")).toBeVisible();
       await expect(page.locator(".event-mein .betrag")).toContainText("12,50");
 
@@ -324,7 +324,7 @@ test.describe("Veranstaltungen für Mitglieder", () => {
       await page.goto(`/verein/veranstaltungen/${id}`);
       await page.getByRole("button", { name: /^Abmelden \(bis .* kostenlos\)/ }).click();
       await page.getByRole("button", { name: "Ja, abmelden" }).click();
-      await expect(page.locator(".hinweis[role=status]")).toContainText("abgemeldet");
+      await expect(erfolgIn(page)).toContainText("abgemeldet");
       await expect(page.getByRole("heading", { name: "Anmelden" })).toBeVisible();
 
       const mitglied = await alsKonto(NUTZER.mitglied);
