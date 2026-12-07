@@ -100,123 +100,175 @@ export function Mitspielersuche(props: Props) {
   }
 
   const gebuehr = props.gastgebuehrCents > 0 ? euro(props.gastgebuehrCents) : null;
+  const frei = Math.max(props.maxWeitere - props.mitglieder.length - props.gaeste.length, 0);
+  const kopf = props.kopf ?? { initialen: "Du", name: "Du", gelb: true };
 
-  return (
-    <div className={`mitspieler${props.zeilen ? " zeilen" : ""}`} role="group" aria-labelledby={titelId}>
-      <p className="feldname" id={titelId}>
-        Wer spielt mit?{props.umfang && <span className="umfang"> · {props.umfang}</span>}
-      </p>
+  const sucheFeld = voll ? null : (
+    <>
+      <div className={`suche${props.gefragt ? " gefragt" : ""}`}>
+        <svg className="lupe" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-3.8-3.8" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+        </svg>
+        <input
+          id={feldId}
+          ref={feld}
+          type="text"
+          value={suche}
+          autoComplete="off"
+          placeholder="Namen tippen …"
+          aria-label="Mitspieler suchen"
+          aria-expanded={treffer.length > 0}
+          onChange={(e) => setSuche(e.target.value)}
+          onKeyDown={(e) => {
+            // Enter im Suchfeld darf nicht das ganze Formular abschicken -
+            // sonst bucht ein Tippfehler den Platz.
+            if (e.key === "Enter") {
+              e.preventDefault();
+              const erster = treffer[0];
+              if (erster) mitgliedHinzu(erster.id);
+            }
+            if (e.key === "Escape" && suche !== "") {
+              // Escape leert erst das Feld, bevor es das Blatt schliesst.
+              e.preventDefault();
+              e.stopPropagation();
+              setSuche("");
+            }
+          }}
+        />
 
-      {(props.kopf || gewaehlteMitglieder.length > 0 || props.gaeste.length > 0) && (
-        <div className="chips">
-          {props.kopf && (
-            <span className={`chip${props.kopf.gelb ? " ich" : ""}`}>
-              <span className="avatar" aria-hidden="true">{props.kopf.initialen}</span>
-              <span className="name">{props.kopf.name}</span>
-            </span>
-          )}
-          {(gewaehlteMitglieder.length > 0 || props.gaeste.length > 0) && (
-            <ul className="marken" aria-label="Gewählte Mitspieler">
-              {gewaehlteMitglieder.map((m) => (
-                <li key={m.id} className="chip">
-                  {props.zeilen && <span className="avatar" aria-hidden="true">{initialen(m.first_name, m.last_name)}</span>}
-                  <span className="name">{m.first_name} {m.last_name}</span>
-                  <button
-                    type="button"
-                    aria-label={`${m.first_name} ${m.last_name} entfernen`}
-                    onClick={() => props.onMitglieder(props.mitglieder.filter((x) => x !== m.id))}
-                  >
-                    ×
+        {suche.trim().length > 0 && (
+          <ul className="trefferliste" role="listbox" aria-label="Gefundene Mitglieder">
+            {treffer.length === 0 ? (
+              <li className="leer">Niemand gefunden.</li>
+            ) : (
+              treffer.map((m) => (
+                <li key={m.id}>
+                  <button type="button" onClick={() => mitgliedHinzu(m.id)}>
+                    <span className="avatar" aria-hidden="true">{initialen(m.first_name, m.last_name)}</span>
+                    {m.first_name} {m.last_name}
                   </button>
                 </li>
-              ))}
-              {props.gaeste.map((g, i) => (
-                <li key={`g${i}`} className="chip gast">
-                  {props.zeilen && <span className="avatar" aria-hidden="true">G</span>}
-                  <span className="name">{g}</span>
-                  <button
-                    type="button"
-                    aria-label={`Gast ${i + 1} entfernen`}
-                    onClick={() => props.onGaeste(props.gaeste.filter((_, k) => k !== i))}
-                  >
-                    ×
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      )}
-
-      {voll ? (
-        <p className="mit" style={{ color: "var(--muted)", margin: 0 }}>
-          Für diese Spielform sind alle Plätze besetzt.
-        </p>
-      ) : (
-        <>
-          <div className={`suche${props.gefragt ? " gefragt" : ""}`}>
-            <svg className="lupe" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-              <path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-3.8-3.8" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-            </svg>
-            <input
-              id={feldId}
-              ref={feld}
-              type="text"
-              value={suche}
-              autoComplete="off"
-              placeholder="Namen tippen…"
-              aria-label="Mitspieler suchen"
-              aria-expanded={treffer.length > 0}
-              onChange={(e) => setSuche(e.target.value)}
-              onKeyDown={(e) => {
-                // Enter im Suchfeld darf nicht das ganze Formular abschicken -
-                // sonst bucht ein Tippfehler den Platz.
-                if (e.key === "Enter") {
-                  e.preventDefault();
-                  const erster = treffer[0];
-                  if (erster) mitgliedHinzu(erster.id);
-                }
-                if (e.key === "Escape" && suche !== "") {
-                  // Escape leert erst das Feld, bevor es das Blatt schliesst.
-                  e.preventDefault();
-                  setSuche("");
-                }
-              }}
-            />
-
-            {suche.trim().length > 0 && (
-              <ul className="trefferliste" role="listbox" aria-label="Gefundene Mitglieder">
-                {treffer.length === 0 ? (
-                  <li className="leer">Niemand gefunden.</li>
-                ) : (
-                  treffer.map((m) => (
-                    <li key={m.id}>
-                      <button type="button" onClick={() => mitgliedHinzu(m.id)}>
-                        {m.last_name}, {m.first_name}
-                      </button>
-                    </li>
-                  ))
-                )}
-              </ul>
+              ))
             )}
-          </div>
-          <button
-            type="button"
-            className="gast-link"
-            aria-label={gebuehr ? `Gast hinzufügen, ${gebuehr}` : "Gast hinzufügen"}
-            onClick={gastHinzu}
-          >
-            <Plus /> Gast hinzufügen{gebuehr ? ` · ${gebuehr}` : ""}
-          </button>
-        </>
-      )}
+          </ul>
+        )}
+      </div>
+      <button type="button" className="gast-link" onClick={gastHinzu}>
+        + Gast mitbringen{gebuehr ? ` · ${gebuehr}` : ""}
+      </button>
+    </>
+  );
 
+  // Blatt „Wer spielt mit?“ (Board Buchungsblätter, 12): jede Person als Zeile.
+  if (props.zeilen) {
+    return (
+      <div className="mitspieler zeilen" role="group" aria-labelledby={titelId}>
+        <p className="sr-only" id={titelId}>Wer spielt mit?{props.umfang ? ` · ${props.umfang}` : ""}</p>
+        <ul className="spieler-zeilen" aria-label="Gewählte Mitspieler">
+          <li>
+            <span className={`avatar${kopf.gelb ? " ich" : ""}`} aria-hidden="true">{kopf.initialen}</span>
+            <span className="wer"><b>{kopf.name}</b><small>hat gebucht</small></span>
+          </li>
+          {gewaehlteMitglieder.map((m) => (
+            <li key={m.id}>
+              <span className="avatar" aria-hidden="true">{initialen(m.first_name, m.last_name)}</span>
+              <span className="wer"><b>{m.first_name} {m.last_name}</b></span>
+              <button
+                type="button"
+                className="entfernen"
+                aria-label={`${m.first_name} ${m.last_name} entfernen`}
+                onClick={() => props.onMitglieder(props.mitglieder.filter((x) => x !== m.id))}
+              >
+                <Minus />
+              </button>
+            </li>
+          ))}
+          {props.gaeste.map((g, i) => (
+            <li key={`g${i}`} className="gast">
+              <span className="avatar gast" aria-hidden="true">G</span>
+              <span className="wer">
+                <b>{g}</b>
+                {gebuehr && <small>{gebuehr} · steht in deinem Konto</small>}
+              </span>
+              <button
+                type="button"
+                className="entfernen"
+                aria-label={`Gast ${i + 1} entfernen`}
+                onClick={() => props.onGaeste(props.gaeste.filter((_, k) => k !== i))}
+              >
+                <Minus />
+              </button>
+            </li>
+          ))}
+        </ul>
+        {sucheFeld}
+      </div>
+    );
+  }
+
+  // Blatt „Neue Buchung“ (Board Buchungsblätter, 1): Kreise mit Du, den
+  // Gewählten und den freien Plätzen, darunter Suche und Gast.
+  return (
+    <div className="mitspieler kreise" role="group" aria-labelledby={titelId}>
+      <div className="blatt-abschnitt-kopf">
+        <p className="blatt-abschnitt" id={titelId}>Spieler</p>
+        <span>{frei > 0 ? `noch ${frei} frei` : "alle dabei"}</span>
+      </div>
+      <ul className="spieler-kreise" aria-label="Gewählte Mitspieler">
+        <li className="kreis">
+          <span className={`avatar${kopf.gelb ? " ich" : ""}`} aria-hidden="true">{kopf.initialen}</span>
+          <small>{props.kopf ? kopf.name.split(" ")[0] : "bucht"}</small>
+        </li>
+        {gewaehlteMitglieder.map((m) => (
+          <li key={m.id} className="kreis gewaehlt">
+            <button
+              type="button"
+              className="avatar"
+              aria-label={`${m.first_name} ${m.last_name} entfernen`}
+              title={`${m.first_name} ${m.last_name} entfernen`}
+              onClick={() => props.onMitglieder(props.mitglieder.filter((x) => x !== m.id))}
+            >
+              {initialen(m.first_name, m.last_name)}
+            </button>
+            <small>{m.first_name}</small>
+          </li>
+        ))}
+        {props.gaeste.map((g, i) => (
+          <li key={`g${i}`} className="kreis gewaehlt">
+            <button
+              type="button"
+              className="avatar gast"
+              aria-label={`Gast ${i + 1} entfernen`}
+              title={`Gast ${i + 1} entfernen`}
+              onClick={() => props.onGaeste(props.gaeste.filter((_, k) => k !== i))}
+            >
+              G
+            </button>
+            <small>{g}</small>
+          </li>
+        ))}
+        {Array.from({ length: frei }, (_, i) => (
+          <li key={`f${i}`} className="kreis frei" aria-hidden="true">
+            <span className="avatar leer" onClick={() => feld.current?.focus()}><Plus /></span>
+            <small>frei</small>
+          </li>
+        ))}
+      </ul>
+      {sucheFeld}
       {props.gaeste.length > 0 && gebuehr && (
         <p className="mit gasthinweis">
           Für jeden Gast werden {gebuehr} berechnet und mit der nächsten Lastschrift eingezogen.
         </p>
       )}
     </div>
+  );
+}
+
+function Minus() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path d="M6 12h12" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
+    </svg>
   );
 }
 

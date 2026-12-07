@@ -1,23 +1,25 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import {
-  EVENT_KIND_LABEL, EVENT_KIND_TON, einzugGruppeSchluessel, eventBegonnen, eventSchluss, eventSchlussVorbei, eventSchritte,
-  eventStatusMarke, eventTagKurz, eventZeitText, formatCents, stundenText, type EventRegistrationStatus,
+  EVENT_KIND_LABEL, einzugGruppeSchluessel, eventBegonnen, eventStatusMarke, eventSchluss, eventSchlussVorbei, eventTagKurz,
+  formatCents, stundenText, type EventRegistrationStatus,
 } from "@tcm/core";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { alsEvent } from "@/lib/veranstaltungen";
-import { Geldweg } from "@/components/Geldweg";
 import { TeilnehmerVerwaltung, type TeilnehmerZeileVoll } from "@/components/TeilnehmerVerwaltung";
 import { VeranstaltungsAktionen } from "@/components/VeranstaltungsAktionen";
 
 export const dynamic = "force-dynamic";
 
+const BERLIN = "Europe/Berlin";
+const TAG_LANG = new Intl.DateTimeFormat("de-DE", { weekday: "short", day: "numeric", month: "long", timeZone: BERLIN });
+const UHR = new Intl.DateTimeFormat("de-DE", { hour: "2-digit", minute: "2-digit", timeZone: BERLIN });
+
 /**
- * Eine Veranstaltung in der Verwaltung (Entwurf AdminDetail)
- *
- * Stand, Kennzahlen, Teilnehmer mit Anwesenheit und darunter, wohin das Geld
- * bzw. die Stunden gehen. Die Zahlen kommen aus event_verwaltung, die Namen
- * aus event_teilnehmer - beides nur für den Vorstand.
+ * Eine Veranstaltung in der Verwaltung (Board VwVeranstaltung): Kopf mit
+ * Status, Reiter Teilnehmer/Bearbeiten, „Auf einen Blick“ mit Balken, rechts
+ * die häufigen Aktionen, darunter die Teilnehmer. Die Zahlen kommen aus
+ * event_verwaltung, die Namen aus event_teilnehmer – beides nur für den Vorstand.
  */
 export default async function VeranstaltungSeite({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -26,20 +28,13 @@ export default async function VeranstaltungSeite({ params }: { params: Promise<{
   const [listeRes, teilnehmerRes, mitgliederRes] = await Promise.all([
     supabase.rpc("event_verwaltung"),
     supabase.rpc("event_teilnehmer", { p_event_id: id }),
-    supabase
-      .from("members")
-      .select("id, first_name, last_name")
-      .eq("status", "active")
-      .order("last_name")
-      .order("first_name"),
+    supabase.from("members").select("id, first_name, last_name").eq("status", "active").order("last_name").order("first_name"),
   ]);
 
   const zeile = (listeRes.data ?? []).find((z) => z.id === id);
   if (!zeile) notFound();
   const e = alsEvent(zeile);
   const jetzt = new Date();
-  const marke = eventStatusMarke(e, jetzt);
-  const schritte = eventSchritte(e, e, jetzt);
   const schlussVorbei = eventSchlussVorbei(e, jetzt);
   const dienst = e.kind === "arbeitsdienst" && e.work_hours != null;
 
@@ -52,77 +47,87 @@ export default async function VeranstaltungSeite({ params }: { params: Promise<{
     name: `${m.last_name ?? ""}, ${m.first_name ?? ""}`.replace(/^, |, $/g, ""),
   }));
 
+  const marke = eventStatusMarke(e, jetzt);
+  const start = new Date(e.starts_at);
+  const ende = e.ends_at ? new Date(e.ends_at) : null;
   const unter = [
-    eventZeitText(e.starts_at, e.ends_at),
+    EVENT_KIND_LABEL[e.kind],
+    `${TAG_LANG.format(start).replace(".,", ",")}, ${UHR.format(start)}${ende ? `–${UHR.format(ende)}` : ""}`,
     e.location,
-    e.fee_cents ? `${formatCents(e.fee_cents)} pro Person` : null,
-    dienst ? `${stundenText(e.work_hours!)} Std. je Teilnahme` : null,
   ].filter(Boolean).join(" · ");
+  const anteil = e.max_participants ? Math.min(1, e.personen / e.max_participants) : 0;
+  const offeneGelder = Math.max(0, e.forderungen - teilnehmer.filter((t) => t.charge_status === "settled").length);
+  const einzugHref = `/admin/finanzen/einzuege/neu?gruppe=${encodeURIComponent(einzugGruppeSchluessel({ kind: "event", period_label: null, ruecklaeufer: false, event_id: id }))}`;
 
   return (
-    <div className="verwaltung veranstaltung-detail">
-      <Link href="/admin/veranstaltungen" className="zurueck">‹ Veranstaltungen</Link>
-
+    <div className="verwaltung veranstaltung-detail va-detail">
       <header className="verwaltung-kopf">
         <div>
-          <div className="event-marken">
-            <span className={`marke-klein ${EVENT_KIND_TON[e.kind]}`}>{EVENT_KIND_LABEL[e.kind]}</span>
-            <span className={`statusmarke ${marke.ton}`}>{marke.text}</span>
-          </div>
+          <p className="brotkrumen"><Link href="/admin/veranstaltungen">Veranstaltungen</Link> / {e.title}</p>
           <h1 className="pagetitle">{e.title}</h1>
-          <p className="unterzeile">{unter}</p>
-          {zeile.description && <p className="beschreibung">{zeile.description}</p>}
+          <p className="unterzeile">
+            {/* Entwurf, Veröffentlicht und Abgesagt zeigen die Aktionen rechts;
+                hier steht nur, wie es um die Anmeldung steht. */}
+            {e.status === "published" && <span className={`statusmarke ${marke.ton}`}>{marke.text}</span>} {unter}
+          </p>
         </div>
-        <VeranstaltungsAktionen
-          id={id}
-          status={e.status}
-          loeschbar={e.status === "draft" && teilnehmer.length === 0}
-          mitAnmeldung={e.registration_enabled}
-        />
+        <VeranstaltungsAktionen id={id} status={e.status} loeschbar={e.status === "draft" && teilnehmer.length === 0} />
       </header>
 
-      <section className="karte gross" aria-label="Stand">
-        <Geldweg schritte={schritte} />
-      </section>
+      <nav className="va-reiter" aria-label="Ansicht">
+        <Link href={`/admin/veranstaltungen/${id}`} aria-current="page">Teilnehmer</Link>
+        {e.status !== "cancelled" && <Link href={`/admin/veranstaltungen/${id}/bearbeiten`}>Bearbeiten</Link>}
+      </nav>
 
-      {e.registration_enabled && (
-        <div className="kennzahlen vier">
-          <div className="kennzahl">
-            <span className="label">Anmeldungen</span>
-            <span className="wert dpl tnum">{e.anmeldungen}</span>
-            <span className="info">Mitglieder</span>
-          </div>
-          <div className="kennzahl">
-            <span className="label">Personen</span>
-            <span className="wert dpl tnum">
-              {e.max_participants != null ? `${e.personen} / ${e.max_participants}` : e.personen}
-            </span>
-            <span className="info">inkl. {zeile.begleitpersonen} Begleitpersonen</span>
-          </div>
-          {dienst ? (
-            <div className="kennzahl">
-              <span className="label">Anwesend</span>
-              <span className="wert dpl tnum">{e.anwesend}</span>
-              <span className="info">{e.gutgeschrieben} mit Stunden gutgeschrieben</span>
-            </div>
+      <div className="va-oben">
+        <section className="va-karte blick" aria-labelledby="h-blick">
+          <h2 id="h-blick">Auf einen Blick</h2>
+          {e.registration_enabled ? (
+            <>
+              <p className="blick-zahl tnum">
+                <b>{e.personen}</b>
+                <span>{e.max_participants ? `von ${e.max_participants} Plätzen` : e.personen === 1 ? "Person angemeldet" : "Personen angemeldet"}</span>
+              </p>
+              {e.max_participants ? <span className="blick-balken" aria-hidden="true"><i style={{ width: `${anteil * 100}%` }} /></span> : null}
+              <ul className="blick-punkte">
+                <li className="gelb">{e.warteliste} auf der Warteliste</li>
+                {e.fee_cents ? <li className="blau">{offeneGelder} {offeneGelder === 1 ? "Startgeld" : "Startgelder"} offen</li> : null}
+                {dienst ? <li className="blau">{e.anwesend} anwesend · {stundenText(e.work_hours!)} Std. je Teilnahme</li> : null}
+                <li className="grau">Anmeldeschluss {eventTagKurz(eventSchluss(e))}{schlussVorbei ? " (vorbei)" : ""}</li>
+              </ul>
+            </>
           ) : (
-            <div className="kennzahl">
-              <span className="label">Gebühr</span>
-              <span className="wert dpl tnum">{formatCents(e.forderungen_cents)}</span>
-              <span className="info">
-                {e.fee_cents
-                  ? `${e.forderungen} ${e.forderungen === 1 ? "Forderung" : "Forderungen"} in den Finanzen`
-                  : "keine Gebühr"}
-              </span>
-            </div>
+            <p className="unterzeile">Ohne Anmeldung. {zeile.description ?? ""}</p>
           )}
-          <div className="kennzahl">
-            <span className="label">Warteliste</span>
-            <span className="wert dpl tnum">{e.warteliste}</span>
-            <span className="info">{schlussVorbei ? "rückt nicht mehr nach" : "rückt bei Absage nach"}</span>
-          </div>
+        </section>
+
+        <div className="va-aktionen">
+          {e.registration_enabled && e.status !== "cancelled" && (
+            <a className="va-aktion" href="#nachtragen">
+              <span className="symbol blau"><Svg d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0" /></span>
+              <span><b>Mitglied anmelden</b><small>Geht vor die Warteliste</small></span>
+            </a>
+          )}
+          {e.einziehbar > 0 && (
+            <Link className="va-aktion" href={einzugHref}>
+              <span className="symbol gelb"><Svg d="M12 3v18M17 7H9.5a3 3 0 0 0 0 6h5a3 3 0 0 1 0 6H6" /></span>
+              <span><b>Einzug vorbereiten</b><small>{e.einziehbar} {e.einziehbar === 1 ? "Forderung" : "Forderungen"} über {formatCents(e.einziehbar_cents)}</small></span>
+            </Link>
+          )}
+          {e.fee_cents && e.einziehbar === 0 ? (
+            <Link className="va-aktion" href="/admin/finanzen?abschnitt=forderungen">
+              <span className="symbol gelb"><Svg d="M12 3v18M17 7H9.5a3 3 0 0 0 0 6h5a3 3 0 0 1 0 6H6" /></span>
+              <span><b>In den Finanzen ansehen</b><small>{e.forderungen} {e.forderungen === 1 ? "Forderung" : "Forderungen"} über {formatCents(e.forderungen_cents)}</small></span>
+            </Link>
+          ) : null}
+          {e.registration_enabled && (
+            <a className="va-aktion" href={`/admin/veranstaltungen/${id}/export`} download>
+              <span className="symbol grau"><Svg d="M12 4v11M7 10l5 5 5-5M5 20h14" /></span>
+              <span><b>Liste exportieren</b><small>Als CSV, mit Notizen</small></span>
+            </a>
+          )}
         </div>
-      )}
+      </div>
 
       {teilnehmerRes.error && <div className="hinweis fehler">Die Teilnehmer ließen sich nicht laden.</div>}
 
@@ -138,33 +143,14 @@ export default async function VeranstaltungSeite({ params }: { params: Promise<{
           stunden={dienst ? e.work_hours : null}
         />
       )}
-
-      {e.fee_cents ? (
-        <section className="karte gross forderungen-hinweis" aria-label="Forderungen">
-          <div>
-            <b>
-              {e.forderungen} {e.forderungen === 1 ? "Forderung" : "Forderungen"} über {formatCents(e.forderungen_cents)}{" "}
-              {e.forderungen === 1 ? "liegt" : "liegen"} in den Finanzen
-            </b>
-            <p className="unterzeile">
-              Jede Anmeldung erzeugt sofort ihre Forderung (Art „Veranstaltung“, Begleitpersonen inklusive) und
-              ändert sie mit.{" "}
-              {schlussVorbei
-                ? `Seit dem Anmeldeschluss am ${eventTagKurz(eventSchluss(e))} stehen sie fest und erscheinen unter „Einzug vorbereiten“ als Gruppe „${e.title}“.`
-                : `Bis zum Anmeldeschluss am ${eventTagKurz(eventSchluss(e))} sind sie noch beweglich, danach fest – dann erscheinen sie unter „Einzug vorbereiten“ als Gruppe „${e.title}“.`}
-              {e.im_einzug > 0 ? ` ${e.im_einzug} ${e.im_einzug === 1 ? "steckt" : "stecken"} schon in einem Einzug.` : ""}
-            </p>
-          </div>
-          <Link
-            className="knopf leise"
-            href={e.einziehbar > 0
-              ? `/admin/finanzen/einzuege/neu?gruppe=${encodeURIComponent(einzugGruppeSchluessel({ kind: "event", period_label: null, ruecklaeufer: false, event_id: id }))}`
-              : "/admin/finanzen?abschnitt=forderungen"}
-          >
-            {e.einziehbar > 0 ? "Einzug vorbereiten" : "In den Finanzen ansehen"}
-          </Link>
-        </section>
-      ) : null}
     </div>
+  );
+}
+
+function Svg({ d }: { d: string }) {
+  return (
+    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false">
+      <path d={d} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
   );
 }

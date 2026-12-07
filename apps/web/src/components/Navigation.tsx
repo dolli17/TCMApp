@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
+import { VerwaltungSuche } from "@/components/VerwaltungSuche";
 
 /**
  * Dieselben Einträge in Seitenleiste und schwebender Leiste. Welche davon
@@ -22,6 +23,22 @@ export interface NavEintrag {
   zahl?: number;
   /** Aktiv für alles unter href, auch für href selbst (der Tab „Verwaltung“) */
   bereich?: boolean;
+  /** Unterpunkte in der Seitenleiste der Verwaltung, sichtbar im aktiven Bereich */
+  unter?: Unterpunkt[];
+  /** Weitere Pfade, unter denen der Eintrag aktiv ist */
+  auch?: string[];
+}
+
+export interface Unterpunkt {
+  href: string;
+  label: string;
+  zahl?: number;
+}
+
+export interface Nutzer {
+  initialen: string;
+  name: string;
+  rolle: string;
 }
 
 const SYMBOLE = {
@@ -68,6 +85,32 @@ const SYMBOLE = {
     <path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2v.1a2 2 0 1 1-4 0v-.2a1.7 1.7 0 0 0-3-1.1l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0-1.2-2.9H3a2 2 0 1 1 0-4h.2a1.7 1.7 0 0 0 1.1-3l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 2.9-1.2V3a2 2 0 1 1 4 0v.2a1.7 1.7 0 0 0 3 1.1l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0 1.2 2.9H21a2 2 0 1 1 0 4h-.2a1.7 1.7 0 0 0-1.5 1z" strokeWidth="1.6" fill="none" strokeLinecap="round" strokeLinejoin="round" />
   ),
   plus: <path d="M12 5v14M5 12h14" strokeWidth="2.4" fill="none" strokeLinecap="round" />,
+  // Board „TCM Web – neues Design“: Verein als zwei Personen, Plätze als
+  // geteiltes Feld, Verwaltung als Regler, Eingang als Ablage, Geld als Euro.
+  vereinNeu: (
+    <path d="M6 8a3 3 0 1 0 6 0a3 3 0 1 0-6 0M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M15 14.5c3 0 6 1.8 6 5.5M14.5 9a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0" strokeWidth="1.8" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+  ),
+  platzNeu: (
+    <path d="M6 3h12a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM4 12h16M12 3v18" strokeWidth="1.8" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+  ),
+  homeNeu: (
+    <path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" strokeWidth="1.8" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+  ),
+  kontoNeu: (
+    <path d="M8 8a4 4 0 1 0 8 0a4 4 0 1 0-8 0M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8" strokeWidth="1.8" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+  ),
+  regler: (
+    <path d="M4 6h16M4 12h16M4 18h16M8 4v4M16 10v4M10 16v4" strokeWidth="1.8" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+  ),
+  eingang: (
+    <path d="M4 13l2.5-8h11L20 13M4 13v6h16v-6M4 13h5l1 2h4l1-2h5" strokeWidth="1.8" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+  ),
+  kalender: (
+    <path d="M5 5h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM4 10h16M8 3v4M16 3v4" strokeWidth="1.8" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+  ),
+  euro: (
+    <path d="M17 6.5A7 7 0 1 0 17 17.5M4 10h9M4 14h9" strokeWidth="1.8" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+  ),
 } as const;
 
 export function Symbol({ name }: { name: keyof typeof SYMBOLE }) {
@@ -85,7 +128,26 @@ export function Symbol({ name }: { name: keyof typeof SYMBOLE }) {
  */
 function istAktiv(pfad: string, e: NavEintrag): boolean {
   if (e.href === "/admin" && !e.bereich) return pfad === "/admin";
+  if (e.auch?.some((a) => pfad === a || pfad.startsWith(a + "/"))) return true;
   return pfad === e.href || pfad.startsWith(e.href + "/");
+}
+
+/**
+ * Ein Unterpunkt ist aktiv, wenn Pfad und alle seine Parameter passen. Unter
+ * mehreren Treffern gewinnt der genaueste (mit den meisten Parametern).
+ */
+function aktiverUnterpunkt(pfad: string, suche: URLSearchParams, unter: Unterpunkt[]): string | null {
+  let bester: { href: string; gewicht: number } | null = null;
+  for (const u of unter) {
+    const [p = "", q = ""] = u.href.split("?");
+    const params = new URLSearchParams(q);
+    const pfadPasst = pfad === p || (p !== "/admin/finanzen" && pfad.startsWith(p + "/"));
+    if (!pfadPasst) continue;
+    if ([...params].some(([k, v]) => suche.get(k) !== v)) continue;
+    const gewicht = p.length * 10 + [...params].length;
+    if (!bester || gewicht > bester.gewicht) bester = { href: u.href, gewicht };
+  }
+  return bester?.href ?? null;
 }
 
 function Eintraege({ eintraege, kurz }: { eintraege: NavEintrag[]; kurz?: boolean }) {
@@ -102,21 +164,85 @@ function Eintraege({ eintraege, kurz }: { eintraege: NavEintrag[]; kurz?: boolea
 }
 
 export function Seitenmenue({
-  eintraege, verwaltung,
-}: { eintraege: NavEintrag[]; verwaltung: NavEintrag[] }) {
+  eintraege, verwaltung, verwaltungHref, nutzer,
+}: {
+  eintraege: NavEintrag[];
+  verwaltung: NavEintrag[];
+  /** Ziel des einen Eintrags „Verwaltung“ im Hauptmenü, null ohne Rechte */
+  verwaltungHref: string | null;
+  nutzer: Nutzer;
+}) {
+  const pfad = usePathname();
+  const suche = useSearchParams();
+  // Board Verwaltung: in der Verwaltung hat die Seitenleiste nur ihre
+  // Bereiche, oben der Weg zurück in die App und die Suche, unten
+  // Einstellungen und wer angemeldet ist.
+  if (verwaltung.length > 0 && (pfad === "/admin" || pfad.startsWith("/admin/"))) {
+    const haupt = verwaltung.filter((e) => e.href !== "/admin/einstellungen");
+    const einstellungen = verwaltung.find((e) => e.href === "/admin/einstellungen");
+    return (
+      <>
+        <Link href="/" className="zur-app">
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <path d="M15 6l-6 6 6 6" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+          Zur App
+        </Link>
+        <p className="marke-neu verwaltung-titel" aria-hidden="true"><span className="marke-tc">TC</span>Verwaltung</p>
+        {haupt.length > 1 && <VerwaltungSuche eintraege={verwaltung} />}
+        <nav className="menue verwaltung-menue" aria-label="Verwaltungsmenü">
+          {haupt.map((e) => {
+            const aktiv = istAktiv(pfad, e);
+            const aktivUnter = aktiv && e.unter ? aktiverUnterpunkt(pfad, suche, e.unter) : null;
+            return (
+              <div key={e.href} className="menue-gruppe">
+                <Link href={e.href} aria-current={aktiv && !aktivUnter ? "page" : undefined} className={aktiv ? "im-bereich" : undefined}>
+                  <Symbol name={e.symbol} />
+                  <span className="text">{e.label}</span>
+                  {e.zahl ? <span className="menue-zahl" aria-label={`${e.zahl} offen`}>{e.zahl}</span> : null}
+                </Link>
+                {aktiv && e.unter && e.unter.length > 0 && (
+                  <div className="menue-unter">
+                    {e.unter.map((u) => (
+                      <Link key={u.href} href={u.href} aria-current={aktivUnter === u.href ? "page" : undefined}>
+                        <span className="text">{u.label}</span>
+                        {u.zahl ? <span className="menue-zahl" aria-label={`${u.zahl} offen`}>{u.zahl}</span> : null}
+                      </Link>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </nav>
+        <span className="menue-luecke" aria-hidden="true" />
+        {einstellungen && (
+          <nav className="menue verwaltung-fuss" aria-label="Einstellungen">
+            <Link href={einstellungen.href} aria-current={istAktiv(pfad, einstellungen) ? "page" : undefined}>
+              <Symbol name="einstellung" />
+              <span className="text">Einstellungen</span>
+            </Link>
+          </nav>
+        )}
+        <div className="nutzer-zeile">
+          <span className="avatar" aria-hidden="true">{nutzer.initialen}</span>
+          <span className="wer">
+            <b>{nutzer.name}</b>
+            <span>{nutzer.rolle}</span>
+          </span>
+        </div>
+      </>
+    );
+  }
+  const haupt: NavEintrag[] = verwaltungHref
+    ? [...eintraege, { href: verwaltungHref, label: "Verwaltung", kurz: "Verwaltung", symbol: "regler", bereich: true }]
+    : eintraege;
   return (
     <>
+      <Link href="/" className="marke-neu"><span className="marke-tc" aria-hidden="true">TC</span>TC Muckensturm</Link>
       <nav className="menue" aria-label="Hauptmenü">
-        <Eintraege eintraege={eintraege} />
+        <Eintraege eintraege={haupt} />
       </nav>
-      {verwaltung.length > 0 && (
-        <>
-          <p className="kicker menue-abschnitt" aria-hidden="true">Verwaltung</p>
-          <nav className="menue klein" aria-label="Verwaltungsmenü">
-            <Eintraege eintraege={verwaltung} />
-          </nav>
-        </>
-      )}
     </>
   );
 }

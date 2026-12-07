@@ -17,12 +17,13 @@ test.describe("Getränke-Korb", () => {
     await anmelden(page, NUTZER.mitglied);
     await page.goto("/verein/getraenke");
 
-    const leiste = page.getByRole("region", { name: "Gewählte Getränke" });
+    // Am Rechner steht der Korb rechts als Karte (Board Getränke); die
+    // Leiste unten gibt es nur am Telefon.
+    const leiste = page.getByRole("region", { name: "Noch nicht eingetragen" });
     const mehr = page.getByRole("button", { name: /eins mehr/ }).first();
     await mehr.click();
     await mehr.click();
-    await expect(leiste).toContainText("2 Getränke");
-    await expect(leiste).toContainText("Noch nicht eingetragen");
+    await expect(leiste).toContainText("2×");
 
     const veranstaltungen = page.getByRole("navigation", { name: "Bereich" }).getByRole("link", { name: "Veranstaltungen" });
 
@@ -40,7 +41,7 @@ test.describe("Getränke-Korb", () => {
     await frage.getByRole("button", { name: "Weiter auswählen" }).click();
     await expect(frage).toHaveCount(0);
     await expect(page).toHaveURL(/\/verein\/getraenke$/);
-    await expect(leiste).toContainText("2 Getränke");
+    await expect(leiste).toContainText("2×");
 
     // Escape schließt das Blatt ebenfalls, ohne die Seite zu verlassen.
     await veranstaltungen.click();
@@ -57,14 +58,13 @@ test.describe("Getränke-Korb", () => {
 
     await page.getByRole("navigation", { name: "Bereich" }).getByRole("link", { name: "Getränke" }).click();
     await expect(page).toHaveURL(/\/verein\/getraenke$/);
-    await expect(leiste).toContainText("2 Getränke");
-    await expect(leiste).toContainText("Noch nicht eingetragen");
+    await expect(leiste).toContainText("2×");
 
     // Aufräumen: leerer Korb, keine Rückfrage mehr.
     const weniger = page.getByRole("button", { name: /eins weniger/ }).first();
     await weniger.click();
     await weniger.click();
-    await expect(leiste).toHaveCount(0);
+    await expect(leiste).toContainText("Wähle links mit +");
     await veranstaltungen.click();
     await expect(page).toHaveURL(/\/verein\/veranstaltungen$/);
     await expect(frage, "Ohne Korb darf es keine Rückfrage geben").toHaveCount(0);

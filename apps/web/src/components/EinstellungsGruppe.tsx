@@ -110,6 +110,21 @@ function EinstellungsFeld({ e }: { e: Einstellung }) {
         aria-label={t.label}
       />
     );
+  } else if (e.value_type === "integer" && /_days$/.test(e.key)) {
+    eingabe = (
+      <span className="feld-einheit">
+        <input
+          ref={feld}
+          id={t.anker}
+          type="number"
+          name={`wert:${e.key}`}
+          defaultValue={wert}
+          min={0}
+          aria-label={t.label}
+        />
+        <span aria-hidden="true">{e.key.includes("prenotification") ? "Tage vorher" : "Tage"}</span>
+      </span>
+    );
   } else {
     eingabe = (
       <input
@@ -147,6 +162,7 @@ function EinstellungsFeld({ e }: { e: Einstellung }) {
 function useSpeichern() {
   const [meldung, setMeldung] = useState<{ ok: boolean; text: string } | null>(null);
   const [stand, setStand] = useState(0);
+  const [geaendert, setGeaendert] = useState(false);
   const [laeuft, starte] = useTransition();
 
   function abschicken(ev: FormEvent<HTMLFormElement>) {
@@ -155,8 +171,15 @@ function useSpeichern() {
     starte(async () => {
       const e = await einstellungenSpeichern(fd);
       setMeldung({ ok: e.ok, text: e.meldung });
-      if (e.ok) setStand((n) => n + 1);
+      if (e.ok) { setStand((n) => n + 1); setGeaendert(false); }
     });
+  }
+
+  /** „Verwerfen“: das Formular baut sich mit den gespeicherten Werten neu auf. */
+  function verwerfen() {
+    setStand((n) => n + 1);
+    setGeaendert(false);
+    setMeldung(null);
   }
 
   const hinweis = meldung && (
@@ -164,7 +187,15 @@ function useSpeichern() {
       {meldung.text}
     </div>
   );
-  return { abschicken, stand, laeuft, hinweis };
+  const leiste = (text = "Speichern") => (
+    <div className={`ungespeichert-leiste${geaendert ? " an" : ""}`} role="region" aria-label="Ungespeicherte Änderungen" hidden={!geaendert}>
+      <span>Du hast Änderungen, die noch nicht gespeichert sind.</span>
+      <button type="button" className="verwerfen" onClick={verwerfen} disabled={laeuft}>Verwerfen</button>
+      <button className="speichern" disabled={laeuft}>{laeuft ? "Wird gespeichert…" : text}</button>
+    </div>
+  );
+  const merken = () => setGeaendert(true);
+  return { abschicken, stand, laeuft, hinweis, leiste, merken };
 }
 
 /**
@@ -199,19 +230,18 @@ export function EinstellungsGruppe({
   text: string;
   eintraege: Einstellung[];
 }) {
-  const { abschicken, stand, laeuft, hinweis } = useSpeichern();
+  const { abschicken, stand, hinweis, leiste, merken } = useSpeichern();
 
+  // Gespeichert wird über die dunkle Leiste, sobald sich etwas geändert hat (Board VwLastschrift).
   return (
     <section className="liste-abschnitt einstellungen" aria-label={titel}>
       <Gruppenkopf titel={titel} />
       <p className="unterzeile">{text}</p>
       {hinweis}
 
-      <form key={`${stand}:${fassung(eintraege)}`} onSubmit={abschicken}>
+      <form key={`${stand}:${fassung(eintraege)}`} onSubmit={abschicken} onChange={merken} onInput={merken}>
         <Felder eintraege={eintraege} />
-        <button className="knopf haupt" disabled={laeuft}>
-          {laeuft ? "Wird gespeichert…" : "Speichern"}
-        </button>
+        {leiste()}
       </form>
     </section>
   );
@@ -327,13 +357,15 @@ export function EinstellungsFormular({
 }: {
   gruppen: { titel: string; text: string; eintraege: Einstellung[] }[];
 }) {
-  const { abschicken, stand, laeuft, hinweis } = useSpeichern();
+  const { abschicken, stand, hinweis, leiste, merken } = useSpeichern();
   const istListe = (e: Einstellung) => einstellungsText(e).art === "liste";
 
   return (
     <form
       key={`${stand}:${fassung(gruppen.flatMap((g) => g.eintraege))}`}
       onSubmit={abschicken}
+      onChange={merken}
+      onInput={merken}
       className="einstellungs-formular"
     >
       <div className="einstellungs-raster">
@@ -355,14 +387,8 @@ export function EinstellungsFormular({
           );
         })}
       </div>
-      <div className="einstellungs-fuss">
-        <div className="meldung">
-          {hinweis ?? <span className="still">Änderungen wirken nach dem Speichern sofort für alle.</span>}
-        </div>
-        <button className="knopf haupt" disabled={laeuft}>
-          {laeuft ? "Wird gespeichert…" : "Alle Änderungen speichern"}
-        </button>
-      </div>
+      {hinweis}
+      {leiste("Alle Änderungen speichern")}
     </form>
   );
 }

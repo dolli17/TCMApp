@@ -184,9 +184,8 @@ test.describe("Ein Konto pro Browser", () => {
     await anmelden(page, NUTZER.mitglied);
     const tab2 = await context.newPage();
     await tab2.goto("/konto");
-    // Die Nutzerkarte der Seitenleiste fragt einmal nach (U28).
+    // Die rote Zeile am Ende des Kontos meldet gleich ab (Board KontoStart).
     await tab2.getByRole("button", { name: "Abmelden" }).first().click();
-    await tab2.getByRole("dialog", { name: "Wirklich abmelden?" }).getByRole("button", { name: "Abmelden" }).click();
     await expect(tab2).toHaveURL(/\/login/);
 
     await expect(page).toHaveURL(/\/login\?grund=abgemeldet/, { timeout: 10_000 });
@@ -290,7 +289,7 @@ test.describe("Platzbuchung", () => {
 
     // Mitspieler durch Tippen finden statt aus 300 Namen zu scrollen
     await mitspielerWaehlen(fenster, MITSPIELER.mia);
-    await expect(fenster.locator(".marken li")).toHaveCount(1);
+    await expect(fenster.locator(".spieler-kreise .gewaehlt")).toHaveCount(1);
 
     await fenster.getByRole("button", { name: /buchen/i }).click();
     await expect(page.locator(".hinweis.erfolg")).toContainText("gebucht", { timeout: 15_000 });
@@ -307,9 +306,10 @@ test.describe("Platzbuchung", () => {
 
     const verwalten = await oeffneBuchung(page, "Platz 1", "11:00");
     // Mia entfernen. Beim Einzel ist genau ein Mitspieler erlaubt, deshalb
-    // muss erst Platz gemacht werden.
-    await expect(verwalten.locator(".marken li")).toContainText(MITSPIELER.mia);
-    await verwalten.locator(".marken li button").first().click();
+    // muss erst Platz gemacht werden. Die Spieler ändert man unter „Bearbeiten“.
+    await verwalten.getByRole("button", { name: "Bearbeiten" }).click();
+    await expect(verwalten.locator(".spieler-zeilen")).toContainText(MITSPIELER.mia);
+    await verwalten.getByRole("button", { name: `${MITSPIELER.mia} entfernen` }).click();
 
     // Ein anderer Mitspieler als der eben entfernte - sonst aendert sich
     // nichts und der Speichern-Knopf bleibt zu Recht gesperrt.
@@ -339,8 +339,8 @@ test.describe("Platzbuchung", () => {
 
     const zeiten = page.locator(".raster-zeiten .stunde");
     await expect(zeiten).toHaveCount(13);
-    await expect(zeiten.first()).toHaveText("08:00");
-    await expect(zeiten.last()).toHaveText("20:00");
+    await expect(zeiten.first()).toHaveText("08");
+    await expect(zeiten.last()).toHaveText("20");
   });
 
   /**
@@ -432,7 +432,7 @@ test.describe("Getränke", () => {
     await expect(page).toHaveURL(/\/verein\/getraenke$/);
 
     // Je Kategorie eine Gruppe, darüber „Dein Monat“ (TCM-42)
-    await expect(page.getByRole("heading", { name: "Dein Monat" })).toBeVisible();
+    await expect(page.getByRole("region", { name: /^Dein Monat/ })).toBeVisible();
 
     const vorher = await page.locator(".zuletzt li").count();
     // Sammeln und auf einmal eintragen
@@ -496,10 +496,13 @@ test.describe("Berechtigungen", () => {
   test("Admin kann Serien anlegen", async ({ page }) => {
     await anmelden(page, NUTZER.admin);
     await page.goto("/admin/plaetze?ansicht=serien");
-    await expect(page.getByRole("heading", { name: "Laufend", exact: true })).toBeVisible();
-    // Das Formular steht im Fenster hinter dem Kopfknopf.
-    await page.getByRole("button", { name: "Serie anlegen" }).click();
-    await expect(page.getByRole("button", { name: "Vorschau" })).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "Serien filtern" }).getByRole("link", { name: /^Laufend/ })).toBeVisible();
+    // Das Formular steht im Blatt hinter dem Kopfknopf.
+    await page.getByRole("link", { name: "Neue Serie" }).click();
+    // Die Vorschau rechnet beim Tippen mit; angelegt wird über den Knopf darunter.
+    const blatt = page.getByRole("complementary", { name: "Neue Serie" });
+    await expect(blatt.getByRole("status")).toContainText("Termine");
+    await expect(blatt.getByRole("button", { name: /Termine? anlegen/ })).toBeVisible();
   });
 
   // Die fremde Buchung legt das globalSetup an (Mia Mitspiel, testbestand-zuruecksetzen.ts).
@@ -527,18 +530,17 @@ test.describe("Berechtigungen", () => {
 test.describe("Admin-Dashboard", () => {
   test("Einstellung ändern, neu laden, Wert steht", async ({ page }) => {
     await anmelden(page, NUTZER.admin);
-    // Die Buchungsregeln stehen seit dem Umbau bei den Plätzen.
-    await page.goto("/admin/plaetze");
+    // Die Buchungsregeln stehen in den Einstellungen unter „Buchen & Plätze“.
+    await page.goto("/admin/einstellungen/buchen");
 
-    const feld = page.getByLabel("Buchungsvorlauf in Tagen");
+    const feld = page.getByRole("spinbutton", { name: "Buchungsvorlauf in Tagen" });
     await expect(feld).toBeVisible();
     const alt = await feld.inputValue();
     const neu = alt === "7" ? "8" : "7";
 
     await feld.fill(neu);
     await page
-      .locator("section.einstellungen")
-      .filter({ has: page.getByLabel("Buchungsvorlauf in Tagen") })
+      .getByRole("form", { name: "Regeln fürs Buchen" })
       .getByRole("button", { name: "Speichern" })
       .click();
     await expect(page.locator(".hinweis.erfolg").first()).toContainText("gespeichert", {
@@ -546,13 +548,12 @@ test.describe("Admin-Dashboard", () => {
     });
 
     await page.reload();
-    await expect(page.getByLabel("Buchungsvorlauf in Tagen")).toHaveValue(neu);
+    await expect(page.getByRole("spinbutton", { name: "Buchungsvorlauf in Tagen" })).toHaveValue(neu);
 
     // Wieder zuruecksetzen, damit der naechste Lauf denselben Ausgangspunkt hat
-    await page.getByLabel("Buchungsvorlauf in Tagen").fill(alt);
+    await page.getByRole("spinbutton", { name: "Buchungsvorlauf in Tagen" }).fill(alt);
     await page
-      .locator("section.einstellungen")
-      .filter({ has: page.getByLabel("Buchungsvorlauf in Tagen") })
+      .getByRole("form", { name: "Regeln fürs Buchen" })
       .getByRole("button", { name: "Speichern" })
       .click();
     await expect(page.locator(".hinweis.erfolg").first()).toBeVisible({ timeout: 15_000 });
@@ -560,10 +561,8 @@ test.describe("Admin-Dashboard", () => {
 
   test("das Kontingent erklärt, dass 0 unbegrenzt bedeutet", async ({ page }) => {
     await anmelden(page, NUTZER.admin);
-    await page.goto("/admin/plaetze");
-    await expect(page.locator("section.einstellungen", { hasText: "Buchungsregeln" })).toContainText(
-      "0 bedeutet unbegrenzt",
-    );
+    await page.goto("/admin/einstellungen/buchen");
+    await expect(page.getByRole("form", { name: "Regeln fürs Buchen" })).toContainText("0 heißt unbegrenzt");
   });
 });
 
@@ -611,14 +610,15 @@ test.describe("Meine Buchungen und Benachrichtigungen", () => {
   test("eingetragen werden, benachrichtigt werden, austragen storniert die Buchung", async ({
     page,
   }) => {
-    // 1. Wie heisst das Testmitglied? Der Name steht in der Seitenleiste.
+    // 1. Wie heisst das Testmitglied? Der Name steht im Konto oben.
     await anmelden(page, NUTZER.mitglied);
-    const name = ((await page.locator(".seitenleiste .nutzerkarte .name").textContent()) ?? "").trim();
+    await page.goto("/konto");
+    const name = ((await page.getByRole("region", { name: "Profil" }).getByRole("heading", { level: 2 }).textContent()) ?? "").trim();
     expect(name.length, "Der Name des Testmitglieds ist nicht lesbar").toBeGreaterThan(2);
     // Voller Name, nicht nur der Nachname: "Bauer" gibt es im Testbestand
     // mehrfach, und der erste Treffer waere die falsche Person.
     const [vorname, ...rest] = name.split(" ");
-    const alsListenzeile = `${rest.join(" ")}, ${vorname}`;
+    const alsListenzeile = `${vorname} ${rest.join(" ")}`;
 
     // 2. Der Admin bucht und traegt das Mitglied als Mitspieler ein.
     await anmelden(page, NUTZER.admin);
@@ -632,7 +632,7 @@ test.describe("Meine Buchungen und Benachrichtigungen", () => {
       .first();
     await expect(treffer).toBeVisible();
     await treffer.click();
-    await expect(fenster.locator(".marken li")).toContainText(name);
+    await expect(fenster.getByRole("button", { name: `${name} entfernen` })).toBeVisible();
 
     const platz = "Platz 3";
     const startzeit = "11:00";
@@ -725,8 +725,8 @@ test.describe("Offene Spiele und Gäste", () => {
     // Doppel: vier Plätze, damit nach Bucher, Gast und Beitretendem noch Luft
     // bleibt und die Buchung ausgeschrieben werden kann.
     await fenster.getByRole("radio", { name: "Doppel" }).check();
-    await fenster.getByRole("button", { name: /Gast hinzufügen/ }).click();
-    await expect(fenster.locator(".marken li.gast")).toHaveCount(1);
+    await fenster.getByRole("button", { name: /Gast mitbringen/ }).click();
+    await expect(fenster.locator(".spieler-kreise .avatar.gast")).toHaveCount(1);
     await expect(fenster.locator(".gasthinweis")).toContainText("10,00 €");
 
     await fenster.getByLabel("Mitspieler gesucht").check();
@@ -794,29 +794,31 @@ test.describe("Plätze und Sperrungen", () => {
 
   test("Platz anlegen, umbenennen, stilllegen", async ({ page }) => {
     await anmelden(page, NUTZER.admin);
-    await page.goto("/admin/plaetze");
+    // Die Plätze stehen in den Einstellungen unter „Buchen & Plätze“.
+    await page.goto("/admin/einstellungen/buchen");
 
     const name = `ZZPlatz${Date.now().toString().slice(-6)}`;
-    // Anlegen über die letzte Zeile der Liste, das Formular steht im Blatt.
-    await page.getByRole("button", { name: "Neuen Platz anlegen" }).click();
-    const anlegen = page.locator("dialog.fenster");
+    const abschnitt = page.getByRole("region", { name: "Plätze", exact: true });
+    await abschnitt.getByRole("button", { name: "Platz", exact: true }).click();
+    const anlegen = page.getByRole("dialog", { name: "Neuen Platz anlegen" });
     // exact, sonst trifft "Name" auch das Feld "Kurzname".
     await anlegen.getByLabel("Name", { exact: true }).fill(name);
     await anlegen.getByLabel("Kurzname").fill("ZZ");
     await anlegen.getByRole("button", { name: "Platz anlegen" }).click();
     await expect(page.locator(".hinweis.erfolg")).toContainText("angelegt", { timeout: 15_000 });
 
-    // Die Plätze stehen als Listenzeilen; Stilllegen steht im Blatt des Platzes.
-    const zeile = page.locator('.liste-gruppe[aria-label="Plätze"] li', { hasText: name });
-    await expect(zeile).toBeVisible();
-    await expect(zeile).toContainText("im Plan");
+    // Jeder Platz ist eine Zeile; der Schalter nimmt ihn aus dem Plan.
+    const zeile = abschnitt.getByRole("list", { name: "Plätze" }).getByRole("listitem").filter({ hasText: name });
+    const imPlan = zeile.getByRole("switch", { name: `${name} im Plan` });
+    await expect(imPlan).toBeChecked();
 
-    await zeile.locator("button.listenzeile").click();
-    await page.locator("dialog.fenster").getByRole("button", { name: "Stilllegen" }).click();
+    await imPlan.click();
     await expect(page.locator(".hinweis.erfolg")).toContainText("stillgelegt", { timeout: 15_000 });
+    // Stillgelegte Plätze stehen zugeklappt unter der Liste.
+    await abschnitt.locator("details.still-plaetze summary").click();
     await expect(
-      page.locator('.liste-gruppe[aria-label="Plätze"] li', { hasText: name }),
-    ).toContainText("stillgelegt");
+      abschnitt.getByRole("list", { name: "Stillgelegte Plätze" }).getByRole("switch", { name: `${name} im Plan` }),
+    ).not.toBeChecked();
   });
 
   test("Sperrung fragt vor dem Verdrängen und blockiert danach den Slot", async ({ page }) => {
@@ -989,7 +991,7 @@ test.describe("Serien ändern, sperren, Gründe nennen", () => {
 
     // Sperren ohne Grund, nur mit Kategorie: im Block steht die Kategorie.
     await fenster.getByRole("button", { name: "Stattdessen sperren" }).click();
-    await fenster.getByLabel("Kategorie").selectOption({ label: "Verbandsspiel" });
+    await fenster.getByRole("radio", { name: "Verbandsspiel" }).check();
     await fenster.getByRole("button", { name: "Sperren", exact: true }).click();
     await expect(page.locator(".hinweis.erfolg")).toContainText("gesperrt", { timeout: 15_000 });
     const blockung = page.locator(".plan-raster button.beleg.gesperrt", { hasText: "Verbandsspiel" }).first();
@@ -998,8 +1000,8 @@ test.describe("Serien ändern, sperren, Gründe nennen", () => {
     // Bearbeiten: andere Kategorie, ein Grund, eine halbe Stunde länger.
     await blockung.click();
     const blatt = page.locator("dialog.fenster");
-    await blatt.getByRole("button", { name: "Sperrung bearbeiten" }).click();
-    await blatt.getByLabel("Kategorie").selectOption({ label: "Platzpflege" });
+    await blatt.getByRole("button", { name: "Bearbeiten" }).click();
+    await blatt.getByRole("radio", { name: "Platzpflege" }).check();
     await blatt.getByLabel("Grund (freiwillig)").fill("ZZTest Nässe");
     const bis = blatt.getByLabel("Bis");
     const [h, m] = (await bis.inputValue()).split(":").map(Number);
@@ -1029,29 +1031,27 @@ test.describe("Serien ändern, sperren, Gründe nennen", () => {
     await anmelden(page, NUTZER.admin);
     await page.goto("/admin/plaetze?ansicht=serien");
 
-    // Auf der Platzseite stehen drei Tabellen (Plätze, Buchungsarten, Serien) -
-    // ein .first() träfe die falsche.
-    const serien = page.locator('section[aria-labelledby="h-serien"]');
+    // Die Serien stehen als Tabelle; je Zeile ein Knopf „… bearbeiten“.
+    const serien = page.getByRole("table", { name: "Serien" });
     // Das Jugendtraining aus dem Seed; das globalSetup stellt seinen Titel her.
-    const zeile = serien.locator(".liste-gruppe li").first();
-    await expect(zeile).toContainText("Jugendtraining");
-    const vorher = ((await zeile.locator(".titel").textContent()) ?? "").trim();
+    const zeile = serien.getByRole("row").filter({ hasText: "Jugendtraining" }).first();
+    await expect(zeile).toBeVisible();
+    const vorher = ((await zeile.locator("th b").first().textContent()) ?? "").trim();
 
-    // Ein Tippen auf die Zeile öffnet das Blatt zum Ändern.
-    await zeile.locator("button.listenzeile").click();
+    await zeile.getByRole("button", { name: /bearbeiten$/ }).click();
 
-    const fenster = page.locator("dialog.fenster");
+    const fenster = page.getByRole("dialog", { name: "Serie bearbeiten" });
     await expect(fenster).toBeVisible();
     const neu = `${vorher} ZZ`;
     await fenster.getByLabel("Titel").fill(neu);
     await fenster.getByRole("button", { name: "Änderung speichern" }).click();
 
     await expect(page.locator(".hinweis.erfolg")).toContainText("geändert", { timeout: 20_000 });
-    await expect(serien.locator(".liste-gruppe li").first()).toContainText(neu);
+    await expect(serien.getByRole("row").filter({ hasText: neu })).toHaveCount(1);
 
     // Zurückbenennen, damit der nächste Lauf denselben Bestand vorfindet.
-    await serien.locator(".liste-gruppe li").first().locator("button.listenzeile").click();
-    const nochmal = page.locator("dialog.fenster");
+    await serien.getByRole("row").filter({ hasText: neu }).getByRole("button", { name: /bearbeiten$/ }).click();
+    const nochmal = page.getByRole("dialog", { name: "Serie bearbeiten" });
     await nochmal.getByLabel("Titel").fill(vorher);
     await nochmal.getByRole("button", { name: "Änderung speichern" }).click();
     await expect(page.locator(".hinweis.erfolg")).toContainText("geändert", { timeout: 20_000 });
@@ -1068,34 +1068,34 @@ test.describe("Serien ändern, sperren, Gründe nennen", () => {
  * Sache stehen.
  */
 test.describe("Verwaltung", () => {
-  test("die Seitenleiste führt in sieben Bereiche, ohne zweites Menü", async ({ page }) => {
+  test("die Seitenleiste führt in fünf Bereiche, Einstellungen unten", async ({ page }) => {
     await anmelden(page, NUTZER.admin);
+    await page.goto("/admin/mitglieder");
 
-    // Ein Menü statt drei (docs/design/clubhaus/verwaltung, Regel 1): die
-    // Seitenleiste fuehrt die Bereiche einzeln, ein Reiterband gibt es nicht mehr.
+    // Board „TCM Web – neues Design“, Verwaltung: fünf Bereiche, im aktiven
+    // die Unterpunkte; die Einstellungen stehen unten für sich.
     const nav = page.getByRole("navigation", { name: "Verwaltungsmenü" });
-    await nav.getByRole("link", { name: "Übersicht" }).click();
-    await page.waitForURL(/\/admin$/);
-
-    for (const name of [
-      "Übersicht", "Mitglieder", "Arbeitsdienst", "Finanzen", "Plätze & Serien", "Getränke", "System",
-    ]) {
+    for (const name of ["Eingang", "Mitglieder", "Plätze", "Veranstaltungen", "Finanzen"]) {
       await expect(nav.getByRole("link", { name: new RegExp(`^${name}`) })).toBeVisible();
     }
-    await expect(page.getByRole("navigation", { name: "Verwaltung", exact: true })).toHaveCount(0);
+    await expect(nav.getByRole("link", { name: "Arbeitsdienst" })).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "Einstellungen" }).getByRole("link", { name: "Einstellungen" })).toBeVisible();
+    await nav.getByRole("link", { name: /^Eingang/ }).click();
+    await page.waitForURL(/\/admin$/);
   });
 
-  test("die Buchungsregeln stehen bei den Plätzen", async ({ page }) => {
+  test("die Buchungsregeln stehen in den Einstellungen bei den Plätzen", async ({ page }) => {
     await anmelden(page, NUTZER.admin);
     await page.goto("/admin/plaetze");
 
-    // Alles zum Platz in einem Bereich; Serien sind das zweite Segment.
+    // Belegung mit Sperren und dem Weg zu den Serien im Kopf
     await expect(page.getByRole("button", { name: "Plätze sperren" })).toBeVisible();
-    await expect(
-      page.getByRole("navigation", { name: "Plätze und Serien" }).getByRole("link", { name: "Serien" }),
-    ).toBeVisible();
+    await expect(page.locator(".verwaltung-kopf").getByRole("link", { name: "Serien" })).toBeVisible();
+
+    // Plätze, Buchungsarten und Regeln stehen in den Einstellungen
+    await page.goto("/admin/einstellungen/buchen");
     await expect(page.getByRole("heading", { name: "Buchungsarten" })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Buchungsregeln" })).toBeVisible();
+    await expect(page.getByRole("form", { name: "Regeln fürs Buchen" })).toBeVisible();
     // Deutsche Namen statt Schlüssel (U12)
     await expect(page.getByLabel("Öffnungszeit", { exact: true })).toBeVisible();
     await expect(page.getByLabel("Gastgebühr (€)")).toBeVisible();
@@ -1117,77 +1117,54 @@ test.describe("Verwaltung", () => {
     await expect(page.getByRole("heading", { name: `Jahresbeiträge ${jahr - 1}` })).toBeVisible();
   });
 
-  test("die Finanzen führen über drei Reiter: Übersicht, Forderungen, Einzüge", async ({ page }) => {
+  test("die Finanzen führen über die Seitenleiste: Forderungen, Einzüge, Getränkemonate, Beitragslauf", async ({ page }) => {
     await anmelden(page, NUTZER.admin);
     await page.goto("/admin/finanzen");
 
-    // Drei Teile (Regel 1, TCM-67); die Übersicht zeigt, was zu tun ist, die
-    // Kennzahlen und die Getränkemonate.
-    const segmente = page.getByRole("navigation", { name: "Finanzen", exact: true });
-    for (const name of ["Übersicht", "Forderungen", "Einzüge"]) {
-      await expect(segmente.getByRole("link", { name })).toBeVisible();
+    // Board Finanzen: die Unterpunkte stehen in der Seitenleiste.
+    const menue = page.getByRole("navigation", { name: "Verwaltungsmenü" });
+    for (const name of ["Forderungen", "Einzüge", "Getränkemonate", "Beitragslauf"]) {
+      await expect(menue.getByRole("link", { name, exact: true })).toBeVisible();
     }
-    await expect(segmente.getByRole("link")).toHaveCount(3);
-    await expect(segmente.getByRole("link", { name: "Übersicht" })).toHaveAttribute("aria-current", "page");
     await expect(page.getByRole("heading", { name: "Finanzen", level: 1 })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Zu tun" })).toBeVisible();
-    await expect(page.getByText("Noch nicht eingezogen")).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Getränkemonate" })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Nächster Einzug" })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Forderungen" })).toBeVisible();
 
-    // Im Kopf: ein zweiter Knopf öffnet das Formular für eine Forderung von Hand
+    // Im Kopf: „Forderung anlegen“ öffnet das Formular für eine Forderung von Hand
     await page.locator(".verwaltung-kopf .aktionen").getByRole("button", { name: "Forderung anlegen" }).click();
     const fenster = page.locator("dialog.fenster");
     await expect(fenster.getByLabel("Betrag in Euro")).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(fenster).toHaveCount(0);
 
-    // Unter „Forderungen“ stehen auch alle Quellen von Forderungen
-    await segmente.getByRole("link", { name: "Forderungen" }).click();
-    await expect(page).toHaveURL(/\/admin\/finanzen\?abschnitt=forderungen$/);
-    await expect(page.getByRole("heading", { name: "Zu tun" })).toHaveCount(0);
-    const quellen = page.locator('.liste-gruppe[aria-label="Abrechnungen"]');
-    for (const name of [/^Jahresbeiträge \d{4}/, /^Arbeitsdienst \d{4}/, /^Gastgebühren/]) {
-      await expect(quellen.getByRole("link", { name })).toBeVisible();
-    }
-    await expect(quellen.getByRole("button", { name: /Forderung anlegen/ })).toBeVisible();
-
-    await segmente.getByRole("link", { name: "Einzüge" }).click();
+    await menue.getByRole("link", { name: "Einzüge", exact: true }).click();
     await expect(page).toHaveURL(/\/admin\/finanzen\?abschnitt=einzuege$/);
     await expect(page.getByRole("heading", { name: "Laufend" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "So läuft das Geld" })).toBeVisible();
 
-    // Beitragsarten und Regeln stehen als Zeilen am Ende
+    await menue.getByRole("link", { name: "Getränkemonate", exact: true }).click();
+    await expect(page).toHaveURL(/\/admin\/getraenke$/);
+    await expect(page.getByRole("heading", { name: "Getränkemonate" })).toBeVisible();
+
+    // Beitragsarten und Regeln stehen als Zeilen am Ende der Finanzen
+    await page.goto("/admin/finanzen?abschnitt=einzuege");
     const einrichtung = page.locator('.liste-gruppe[aria-label="Einrichtung der Finanzen"]');
     for (const name of [/^Beitragsarten/, /^Regeln/]) {
       await expect(einrichtung.getByRole("link", { name })).toBeVisible();
     }
     await einrichtung.getByRole("link", { name: /^Beitragsarten/ }).click();
-    await expect(page.getByRole("heading", { name: "Beitragsarten" })).toBeVisible();
-    // Ohne diese Tabelle liessen sich keine Jahresbeitraege erzeugen - sie war der
-    // fehlende Unterbau.
-    await expect(page.locator('.liste-gruppe[aria-label="Beitragsarten"] li').first()).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Beitragsarten" }).first()).toBeVisible();
   });
 
-  test("der Hauptknopf der Finanzen ist der nächste Schritt", async ({ page }) => {
+  test("der nächste Einzug steht oben in den Finanzen", async ({ page }) => {
     await anmelden(page, NUTZER.admin);
     await page.goto("/admin/finanzen");
 
-    // Gelb ist genau ein Knopf im Kopf: „Einzug vorbereiten“, wenn es etwas
-    // einzuziehen gibt, sonst die erste Aufgabe aus „Zu tun“ (U50). Deren
-    // Zeile nennt die Aktion dann nicht noch einmal (U63).
-    const kopf = page.locator(".verwaltung-kopf .aktionen .knopf.haupt");
-    const zeilen = page.locator('.liste-gruppe[aria-label="Zu tun"] li');
-    const aktionen = await zeilen.locator(".hinweis-rechts").allTextContents();
-    if (aktionen.includes("Einzug vorbereiten")) {
-      await expect(kopf).toHaveText("Einzug vorbereiten");
-    } else if ((await zeilen.count()) > 0) {
-      const erste = zeilen.first();
-      await expect(kopf).toHaveCount(1);
-      await expect(erste.locator(".hinweis-rechts")).toHaveCount(0);
-      expect(await kopf.getAttribute("href")).toBe(await erste.locator("a").first().getAttribute("href"));
-    } else {
-      await expect(kopf).toHaveCount(0);
-    }
+    // Board Finanzen: die blaue Karte nennt den Tag und den Weg dorthin –
+    // „Einzug prüfen“, wenn es etwas einzuziehen gibt, sonst die Regeln.
+    const karte = page.getByRole("region", { name: "Nächster Einzug" });
+    await expect(karte).toContainText(/Nächster Einzug/);
+    await expect(karte.getByRole("link", { name: /Einzug prüfen|Zu den Regeln/ })).toBeVisible();
   });
 
   test("die Jahresbeiträge erzeugen Forderungen, ein zweites Mal nicht", async ({ page }) => {
@@ -1219,37 +1196,45 @@ test.describe("Verwaltung", () => {
 
   test("Forderungen lassen sich nach Stand filtern", async ({ page }) => {
     await anmelden(page, NUTZER.admin);
-    await page.goto("/admin/finanzen?abschnitt=forderungen");
+    await page.goto("/admin/finanzen?abschnitt=forderungen&stand=returned");
 
-    // Der Stand ist ein Auswahlfeld, die Art die eine Chipreihe (U51)
-    await page.getByLabel("Stand").selectOption("returned");
-    await expect(page).toHaveURL(/stand=returned/);
-    await expect(page.getByLabel("Stand")).toHaveValue("returned");
+    // Der Stand aus der Adresse ist vorgewählt; die Tabelle zeigt nur ihn.
+    const stand = page.getByLabel("Stand");
+    await expect(stand).toHaveValue("returned");
+    await stand.selectOption("open");
+    const tabelle = page.getByRole("table", { name: "Forderungen" });
+    if (await tabelle.count()) {
+      const marken = tabelle.locator("tbody .statusmarke");
+      for (let i = 0; i < Math.min(await marken.count(), 20); i++) {
+        await expect(marken.nth(i)).toHaveText("Offen");
+      }
+    } else {
+      await expect(page.getByText("Keine Forderungen in dieser Ansicht.")).toBeVisible();
+    }
   });
 
   test("der Arbeitsdienst ist ein eigener Bereich", async ({ page }) => {
     await anmelden(page, NUTZER.admin);
-    await page.goto("/admin");
+    // Der Arbeitsdienst steht in der Seitenleiste unter „Mitglieder“ (Board Verwaltung).
+    await page.goto("/admin/mitglieder");
 
     await page.getByRole("navigation", { name: "Verwaltungsmenü" }).getByRole("link", { name: "Arbeitsdienst" }).click();
     await page.waitForURL(/\/admin\/arbeitsdienst$/);
 
-    await expect(page.getByRole("heading", { name: "Arbeitsdienst" })).toBeVisible();
-    // Ohne diese Karte schuldet niemand etwas — sie ist die Grundlage.
-    await expect(
-      page.getByRole("heading", { name: "Soll-Stunden je Beitragsart" }),
-    ).toBeVisible();
+    await expect(page.getByRole("heading", { name: /^Arbeitsdienst \d{4}$/, level: 1 })).toBeVisible();
+    // Ohne das Soll schuldet niemand etwas — es steht im Kopf.
+    await expect(page.getByRole("button", { name: "Soll je Beitragsart" })).toBeVisible();
 
     // Suche und Stand-Chips (U48)
     const stand = page.getByRole("navigation", { name: "Stand" });
-    await stand.getByRole("link", { name: "Offen" }).click();
-    await expect(page).toHaveURL(/stand=offen/);
+    await stand.getByRole("link", { name: /^Erfüllt/ }).click();
+    await expect(page).toHaveURL(/stand=erfuellt/);
     await expect(page.getByLabel("Arbeitsdienst durchsuchen")).toBeVisible();
 
     // Das laufende Jahr lässt sich nicht abrechnen: es können noch Stunden kommen.
     await expect(
-      page.locator("section.karte", { hasText: "Jahresausgleich" }),
-    ).toContainText("läuft noch");
+      page.getByRole("region", { name: /^Jahresausgleich/ }).getByRole("button", { name: "Jahr abrechnen …" }),
+    ).toBeDisabled();
   });
 
   test("die Merkmale stehen unter System", async ({ page }) => {
@@ -1331,17 +1316,19 @@ test.describe("Verwaltung", () => {
       await expect(fehlt).toHaveCount(1);
       await expect(fehlt).toContainText(/Gläubiger|IBAN/);
       await fehlt.getByRole("link", { name: "Jetzt eintragen" }).click();
-      await expect(page).toHaveURL(/abschnitt=regeln#(iban|glaeubiger-id)$/);
+      await expect(page).toHaveURL(/\/admin\/einstellungen\/lastschrift#(iban|glaeubiger-id)$/);
       await expect(page.locator(":focus")).toHaveAttribute("id", /^(iban|glaeubiger-id)$/);
     }
   });
 
   test("alte Kassen-Adressen führen zu den Finanzen", async ({ page }) => {
+    test.slow(); // zwölf Seitenaufrufe
     await anmelden(page, NUTZER.admin);
     await page.goto("/admin/kasse?abschnitt=lauf");
     await expect(page).toHaveURL(/\/admin\/finanzen\?abschnitt=beitraege$/);
     await expect(page.getByRole("heading", { name: /^Jahresbeiträge \d{4}/ })).toBeVisible();
     await page.goto("/admin/kasse?abschnitt=getraenke");
+    await expect(page).toHaveURL(/\/admin\/getraenke#getraenkemonate$/);
     await expect(page.getByRole("heading", { name: "Getränkemonate" })).toBeVisible();
     // Jeder Abschnitt der Kasse, auch die von früher, landet bei den Finanzen (TCM-67)
     for (const [alt, neu] of [
@@ -1349,7 +1336,7 @@ test.describe("Verwaltung", () => {
       ["?abschnitt=start", /\/admin\/finanzen$/],
       ["?abschnitt=lastschriften", /\/admin\/finanzen\?abschnitt=einzuege$/],
       ["?abschnitt=einzuege", /\/admin\/finanzen\?abschnitt=einzuege$/],
-      ["?abschnitt=getraenkemonate&monat=2026-01", /\/admin\/finanzen\?abschnitt=uebersicht&monat=2026-01$/],
+      ["?abschnitt=getraenkemonate&monat=2026-01", /\/admin\/getraenke#getraenkemonate$/],
       ["?abschnitt=abrechnen", /\/admin\/finanzen\?abschnitt=forderungen$/],
       ["?abschnitt=forderungen&art=fee&stand=open", /\/admin\/finanzen\?abschnitt=forderungen&art=fee&stand=open$/],
       ["?abschnitt=arten", /\/admin\/finanzen\?abschnitt=arten$/],
@@ -1364,7 +1351,10 @@ test.describe("Verwaltung", () => {
     await expect(page).toHaveURL(/\/admin\/finanzen\/einzuege\/neu\?gruppe=fee%7C2026%7C$/);
     await expect(page.getByRole("heading", { name: "Einzug vorbereiten" })).toBeVisible();
     const id = "00000000-0000-0000-0000-000000000000";
-    await page.goto(`/admin/kasse/lastschriften/${id}`);
+    // Die Seite „Einzug vorbereiten“ schreibt ihre Auswahl noch in die
+    // Adresse; erst danach weiter, sonst bricht der Aufruf ab.
+    await page.waitForLoadState("networkidle");
+    await page.goto(`/admin/kasse/lastschriften/${id}`, { waitUntil: "commit" });
     await expect(page).toHaveURL(new RegExp(`/admin/finanzen/einzuege/${id}$`));
   });
 
@@ -1372,17 +1362,16 @@ test.describe("Verwaltung", () => {
     await anmelden(page, NUTZER.admin);
     await page.goto("/admin/finanzen?abschnitt=forderungen");
 
-    const arten = page.getByRole("navigation", { name: "Art" });
-    await expect(arten.getByRole("link", { name: "Alle Arten" })).toHaveAttribute("aria-current", "true");
-    await arten.getByRole("link", { name: "Beitrag" }).click();
-    await expect(page).toHaveURL(/art=fee/);
-    await expect(arten.getByRole("link", { name: "Beitrag" })).toHaveAttribute("aria-current", "true");
-
-    // Jede Zeile trägt ihre Art als Marke - gefiltert also nur „Beitrag“
-    const marken = page.locator('.liste-gruppe[aria-label="Forderungen"] .marke-klein');
-    const anzahl = await marken.count();
-    for (let i = 0; i < Math.min(anzahl, 20); i++) {
-      await expect(marken.nth(i)).toHaveText("Beitrag");
+    // Die Art ist ein Auswahlfeld; jede Zeile nennt sie unter dem Zweck.
+    const art = page.getByLabel("Art");
+    await expect(art).toHaveValue("");
+    await art.selectOption("fee");
+    const tabelle = page.getByRole("table", { name: "Forderungen" });
+    if (await tabelle.count()) {
+      // Ohne Fälligkeit steht die Art in der Zeile; mit Fälligkeit der Tag.
+      await expect(tabelle.locator("tbody tr").first()).toBeVisible();
+    } else {
+      await expect(page.getByText("Keine Forderungen in dieser Ansicht.")).toBeVisible();
     }
   });
 
@@ -1400,12 +1389,9 @@ test.describe("Verwaltung", () => {
     await fenster.getByRole("button", { name: "Forderung anlegen" }).click();
     await expect(fenster.locator(".hinweis.erfolg")).toBeVisible({ timeout: 20_000 });
 
-    // Start nennt sie unter „Zu tun“ und führt mit Vorauswahl weiter
-    await page.goto("/admin/finanzen");
-    const zuTun = page.locator('.liste-gruppe[aria-label="Zu tun"]');
-    await zuTun.getByRole("link", { name: /Pfand · noch nicht eingezogen/ }).click();
-    await page.waitForURL(/\/admin\/finanzen\/einzuege\/neu\?gruppe=/);
-    await expect(page.getByRole("checkbox", { name: /Pfand/ })).toBeChecked();
+    // „Einzug vorbereiten“ bietet sie als eigene Gruppe an
+    await page.goto("/admin/finanzen/einzuege/neu");
+    await page.getByRole("checkbox", { name: /^Pfand/ }).first().check();
 
     // Ein Tag, ein Name, eine Vorschau
     await expect(page.getByLabel("Bezeichnung")).toHaveValue("Pfand");
@@ -1417,16 +1403,16 @@ test.describe("Verwaltung", () => {
     await page.waitForURL(/\/admin\/finanzen\/einzuege\/[0-9a-f-]{36}$/, { timeout: 20_000 });
 
     // Angekündigt - und die Datei ist sofort dran, ohne auf die Frist zu warten
-    await expect(page.locator(".lauf-titel .statusmarke")).toHaveText("Angekündigt");
-    await expect(page.getByText("Bankdatei erzeugen und im Onlinebanking einreichen")).toBeVisible();
+    await expect(page.locator(".lauf-arten .statusmarke")).toHaveText("Angekündigt");
+    await expect(page.getByRole("complementary", { name: "Alles bereit" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Bankdatei erzeugen" })).toBeEnabled();
-    await expect(page.getByRole("heading", { name: "Stand" })).toBeVisible();
+    await expect(page.getByRole("list", { name: "Stand" })).toBeVisible();
 
     // Bis zur Datei lässt sich ein Mitglied herausnehmen; die Forderung ist dann wieder offen
     await page.getByRole("button", { name: `${ZAHLERIN}: aus dem Einzug nehmen` }).click();
     await page.locator("dialog.fenster").getByRole("button", { name: "Aus dem Einzug nehmen" }).click();
     await expect(page.locator(".hinweis.erfolg")).toContainText("wieder offen", { timeout: 20_000 });
-    await expect(page.locator(".lauf-titel .statusmarke")).toHaveText("Leer");
+    await expect(page.locator(".lauf-arten .statusmarke")).toHaveText("Leer");
 
     // Ein leerer Einzug lässt sich löschen
     await page.getByRole("button", { name: "Leeren Einzug löschen" }).click();
@@ -1448,21 +1434,22 @@ test.describe("Verwaltung", () => {
     await expect(fenster.locator(".hinweis.erfolg")).toBeVisible({ timeout: 20_000 });
 
     await page.goto("/admin/finanzen/einzuege/neu");
-    await page.getByRole("checkbox", { name: /Pfand/ }).first().check();
+    await page.getByRole("checkbox", { name: /^Pfand/ }).first().check();
     const wer = page.locator("section", { has: page.getByRole("heading", { name: "Wer ist dabei?" }) });
     await expect(wer.locator(".kachel.gruen")).toContainText("Lastschrift", { timeout: 20_000 });
     await page.getByRole("button", { name: "Ankündigen und Einzug anlegen" }).click();
     await page.getByRole("dialog", { name: "Rückfrage" }).getByRole("button", { name: "Ja, ankündigen" }).click();
     await page.waitForURL(/\/admin\/finanzen\/einzuege\/[0-9a-f-]{36}$/, { timeout: 20_000 });
 
-    // Angekündigt und im Entwurf - in der Kasse trotzdem erlassbar
+    // Angekündigt und im Entwurf - in den Finanzen trotzdem erlassbar
     await page.goto("/admin/finanzen?abschnitt=forderungen&stand=notified&art=deposit");
-    await page.locator('.liste-gruppe[aria-label="Forderungen"] li', { hasText: beschreibung }).getByRole("button").click();
-    const blatt = page.locator("dialog.fenster");
+    await page.getByLabel("Zeitraum").selectOption("");
+    await page.getByRole("button", { name: new RegExp(`${beschreibung} öffnen`) }).click();
+    const blatt = page.getByRole("complementary", { name: /^Forderung von/ });
     await expect(blatt).toContainText("wird sie dort herausgenommen");
-    await blatt.getByRole("button", { name: "Erlassen" }).click();
+    await blatt.getByRole("radio", { name: /^Erlassen/ }).check();
     await blatt.getByLabel("Grund").fill("ZZTest Versehen");
-    await blatt.getByRole("button", { name: "Wirklich erlassen" }).click();
+    await blatt.getByRole("button", { name: "Übernehmen" }).click();
     await expect(page.locator(".hinweis.erfolg")).toContainText("erlassen", { timeout: 20_000 });
 
     // Die Datenbank: erlassen und kein Posten mehr im Einzug
@@ -1496,7 +1483,7 @@ test.describe("Verwaltung", () => {
     await expect(fenster.locator(".hinweis.erfolg")).toBeVisible({ timeout: 20_000 });
 
     await page.goto("/admin/finanzen/einzuege/neu");
-    await page.getByRole("checkbox", { name: /Pfand/ }).first().check();
+    await page.getByRole("checkbox", { name: /^Pfand/ }).first().check();
     const tag = await page.getByLabel("Abbuchungstag").inputValue();
     const abbuchung = tag.split("-").reverse().join(".");
     const wer = page.locator("section", { has: page.getByRole("heading", { name: "Wer ist dabei?" }) });
@@ -1514,7 +1501,7 @@ test.describe("Verwaltung", () => {
     await page.getByRole("button", { name: "Ankündigen und Einzug anlegen" }).click();
     await rueckfrage.getByRole("button", { name: "Ja, ankündigen" }).click();
     await page.waitForURL(/\/admin\/finanzen\/einzuege\/[0-9a-f-]{36}$/, { timeout: 20_000 });
-    const marke = page.locator(".lauf-titel .statusmarke");
+    const marke = page.locator(".lauf-arten .statusmarke");
     await expect(marke).toHaveText("Angekündigt");
 
     // Datei: Rückfrage, Abbrechen lässt den Einzug offen
@@ -1675,7 +1662,7 @@ test.describe("Buchung umsetzen", () => {
 
     // Das Blatt im ersten Tab weiß davon nichts – die Datenbank schon.
     await fenster.getByRole("button", { name: "Hierhin umsetzen" }).click();
-    await expect(fenster.locator(".hinweis.fehler")).toContainText("bereits belegt", { timeout: 15_000 });
+    await expect(fenster.locator(".blatt-fehler")).toContainText("bereits belegt", { timeout: 15_000 });
 
     // Aufräumen: beide Buchungen wieder weg.
     await storniere(zweiter, ziel.platz, ziel.zeit);

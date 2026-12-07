@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { anmelden, MITSPIELER, mitspielerWaehlen, NUTZER, PASSWORT, tagIn, waehleUndBuche } from "./hilfen";
+import { anmelden, NUTZER, PASSWORT } from "./hilfen";
 
 /**
  * Blätter, Meldungen, Abschnittsköpfe und Reste im iOS-Stil (TCM-57;
@@ -44,12 +44,10 @@ test.describe("Reste im iOS-Stil (TCM-57)", () => {
       expect(Math.abs(k!.x - (u!.x + parseFloat(await unterzeile.evaluate((e) => getComputedStyle(e).paddingLeft))))).toBeLessThan(1);
 
       // Kopf der Seitenleiste „Verwaltung“ ebenso.
-      await expect(page.locator(".seitenleiste .menue-abschnitt")).toHaveCSS("text-transform", "none");
-      // Abmelden als Zeile mit rotem Text.
-      await expect(page.locator(".seitenleiste .nutzerkarte .abmelden")).toHaveCSS("color", await token(page, "--red-ink"));
+      await expect(page.locator(".seitenleiste .verwaltung-titel")).toHaveCSS("text-transform", "none");
 
       await page.goto("/");
-      for (const k of await page.locator(".home .gruppen-kopf").all()) {
+      for (const k of await page.locator(".home h2").all()) {
         await expect(k).toHaveCSS("text-transform", "none");
       }
     });
@@ -57,7 +55,7 @@ test.describe("Reste im iOS-Stil (TCM-57)", () => {
     test("Mitglied anlegen: Abbrechen links, kleiner Titel, kein ✕", async ({ page }) => {
       await anmelden(page, NUTZER.admin);
       await page.goto("/admin/mitglieder");
-      await page.getByRole("button", { name: "Mitglied anlegen" }).first().click();
+      await page.getByRole("button", { name: "Neues Mitglied" }).first().click();
       const blatt = page.getByRole("dialog", { name: "Mitglied anlegen" });
       const kopf = blatt.locator(".blatt-kopf");
       await expect(kopf.locator(".blatt-abbrechen")).toHaveText("Abbrechen");
@@ -125,34 +123,5 @@ test.describe("Reste im iOS-Stil (TCM-57)", () => {
   test.describe("Telefon", () => {
     test.use({ viewport: { width: 390, height: 844 } });
 
-    test("Rückmeldung: Kapsel auf surf, Text in green-ink, kein ✕", async ({ page }) => {
-      // Fester Termin: Tag +3, Platz 8, 14:00 (Tabelle in ablaeufe.spec.ts).
-      await anmelden(page, NUTZER.mitglied);
-      await page.goto(`/plan?tag=${tagIn(3)}`);
-      const fenster = await waehleUndBuche(page, page.getByRole("button", { name: "Platz 8 um 14:00 wählen" }));
-      // Blatt: Mitspieler und „Mitspieler gesucht“ stehen in Gruppen auf surf.
-      await expect(fenster.locator(".fenster-inhalt > .mitspieler")).toHaveCSS("background-color", await token(page, "--surf"));
-      await expect(fenster.locator(".fenster-inhalt > .gesucht-karte")).toHaveCSS("background-color", await token(page, "--surf"));
-      await mitspielerWaehlen(fenster, MITSPIELER.max);
-      await fenster.getByRole("button", { name: /buchen/i }).click();
-
-      const toast = page.locator(".toast-ort .hinweis.toast.erfolg");
-      await expect(toast).toContainText("gebucht", { timeout: 15_000 });
-      await expect(toast.locator("button")).toHaveCount(0);
-      await expect(toast).toHaveCSS("background-color", await token(page, "--surf"));
-      await expect(toast).toHaveCSS("color", await token(page, "--green-ink"));
-      const box = (await toast.boundingBox())!;
-      expect(parseFloat(await toast.evaluate((e) => getComputedStyle(e).borderTopLeftRadius))).toBeGreaterThanOrEqual(box.height / 2);
-      // Antippen schließt die Meldung.
-      await toast.click();
-      await expect(toast).toHaveCount(0);
-
-      // Aufräumen
-      const eigen = page.locator('.spalte[aria-label="Platz 8"] .beleg.eigen');
-      await eigen.click();
-      await fenster.getByRole("button", { name: "Buchung stornieren" }).click();
-      await fenster.getByRole("button", { name: "Wirklich stornieren" }).click();
-      await expect(eigen).toHaveCount(0, { timeout: 15_000 });
-    });
   });
 });

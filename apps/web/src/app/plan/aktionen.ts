@@ -157,7 +157,7 @@ function kollisionenAus(meldung: string): number | undefined {
  * das Verwaltungsmenue zu suchen. Die Kategorie ist Pflicht, der Grund nicht.
  */
 export async function stundeSperren(daten: {
-  platzId: string;
+  platzIds: string[];
   von: string;
   bis: string;
   typCode: string;
@@ -167,7 +167,7 @@ export async function stundeSperren(daten: {
   const supabase = await createServerSupabase();
 
   const { error } = await supabase.rpc("create_blocking", {
-    p_court_ids: [daten.platzId],
+    p_court_ids: daten.platzIds,
     p_von: daten.von,
     p_bis: daten.bis,
     p_type_code: daten.typCode,
@@ -181,7 +181,10 @@ export async function stundeSperren(daten: {
 
   revalidatePath("/plan");
   revalidatePath("/admin/plaetze");
-  return { ok: true, meldung: "Die Stunde ist gesperrt." };
+  return {
+    ok: true,
+    meldung: daten.platzIds.length === 1 ? "Der Platz ist gesperrt." : `${daten.platzIds.length} Plätze sind gesperrt.`,
+  };
 }
 
 /**

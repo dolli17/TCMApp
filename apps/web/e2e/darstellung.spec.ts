@@ -255,7 +255,7 @@ test.describe("Layout", () => {
       await expect(page.locator(".plan-raster .raster")).toBeVisible();
     });
 
-    test("freie Zeit zeigt sich auch beim Tastatur-Fokus, Enter wählt und bucht über die Leiste", async ({ page }) => {
+    test("eine freie Zeit mit der Tastatur wählen öffnet das Blatt rechts neben dem Plan", async ({ page }) => {
       await anmelden(page);
       // Morgen statt heute: am Abend ist heute keine Stunde mehr frei.
       await page.goto(`/plan?tag=${morgen()}`);
@@ -264,22 +264,25 @@ test.describe("Layout", () => {
       const frei = freieStunde(page, "Platz 1", uhr);
       await expect(frei).toBeVisible();
 
-      // Wer mit der Tastatur kommt, sieht denselben gestrichelten Block wie mit der Maus.
+      // Enter wählt die Zeit; am Rechner steht das Blatt sofort daneben (Board Plätze).
       await frei.focus();
-      await expect(frei.locator(".vorschau")).toBeVisible();
-      await expect(frei.locator(".vorschau")).toHaveText(`+ ${uhr}`);
-
-      // Enter wählt die Zeit; der Fokus springt auf „Buchen“ in der Leiste (TCM-40).
       await page.keyboard.press("Enter");
       await expect(frei).toHaveAttribute("aria-pressed", "true");
-      const buchen = page.getByRole("region", { name: "Auswahl" }).getByRole("button", { name: `Platz 1 um ${uhr} Uhr buchen` });
-      await expect(buchen).toBeFocused();
-      await page.keyboard.press("Enter");
       const fenster = page.locator("dialog.fenster");
       await expect(fenster).toBeVisible();
       await expect(fenster.locator(".fenster-kopf h2")).toContainText(uhr);
+      await expect(page.getByRole("region", { name: "Auswahl" })).toBeHidden();
+
+      // Rechts neben dem Raster, nicht darüber
+      const [raster, blatt] = await Promise.all([
+        page.locator(".plan-raster .raster").boundingBox(),
+        fenster.boundingBox(),
+      ]);
+      expect(blatt!.x).toBeGreaterThanOrEqual(raster!.x + raster!.width);
+
       await page.keyboard.press("Escape");
       await expect(fenster).toHaveCount(0);
+      await expect(frei).toHaveAttribute("aria-pressed", "false");
     });
 
     test("„Jetzt frei“ öffnet das Blatt für genau diesen Platz (U68)", async ({ page }) => {
@@ -287,7 +290,7 @@ test.describe("Layout", () => {
       await page.goto("/");
 
       // Am späten Abend ist heute nichts mehr frei - dann gibt es keine Karte.
-      // Ab 768 px stehen nur die ersten vier Karten da.
+      // Am Telefon liegen die Kapseln in einer Reihe zum Wischen.
       const karten = page.locator(".frei-reihe a:visible");
       test.skip((await karten.count()) === 0, "heute ist kein Platz mehr frei");
       const karte = karten.last();
@@ -345,18 +348,18 @@ test.describe("Grundgerüst im iOS-Stil (TCM-35)", () => {
   test.describe("Telefon (390px)", () => {
     test.use({ viewport: { width: 390, height: 844 } });
 
-    test("grauer Grund, Systemschrift und kein Kicker über dem Titel", async ({ page }) => {
+    test("weißer Grund, DM Sans und kein Kicker über dem Titel", async ({ page }) => {
       await anmelden(page);
-      for (const pfad of ["/", "/plan", "/verein/getraenke", "/konto"]) {
+      // Neues Webdesign: alle Seiten des Mitglieds auf weißem Grund in DM Sans.
+      for (const pfad of ["/verein/getraenke", "/konto", "/konto/profil"]) {
         await page.goto(pfad);
         await hell(page);
         const stil = await page.evaluate(() => {
           const s = getComputedStyle(document.body);
           return { grund: s.backgroundColor, schrift: s.fontFamily };
         });
-        // gruppenGrund hell: #F1F4F8 (packages/ui/src/tokens.ts)
-        expect(stil.grund, pfad).toBe("rgb(241, 244, 248)");
-        expect(stil.schrift, pfad).toMatch(/^system-ui/);
+        expect(stil.grund, pfad).toBe("rgb(255, 255, 255)");
+        expect(stil.schrift, pfad).toMatch(/^"?DM Sans/);
         await expect(page.locator("main").getByText("TC Muckensturm", { exact: true }), pfad).toHaveCount(0);
       }
     });
@@ -395,12 +398,12 @@ test.describe("Grundgerüst im iOS-Stil (TCM-35)", () => {
         schiene: getComputedStyle(el).backgroundColor,
         wahl: getComputedStyle(el.querySelector('a[aria-current="page"]')!).backgroundColor,
       }));
-      // surf-3 hell #E2E8F0, surf hell #FFFFFF
-      expect(stil.schiene).toBe("rgb(226, 232, 240)");
+      // Neues Webdesign: chip hell #F1F5F9, surf hell #FFFFFF
+      expect(stil.schiene).toBe("rgb(241, 245, 249)");
       expect(stil.wahl).toBe("rgb(255, 255, 255)");
     });
 
-    test("im Kopf steht nur die Glocke, ohne Kreis", async ({ page }) => {
+    test("im Kopf steht nur die Glocke, als grauer Kreis", async ({ page }) => {
       await anmelden(page);
       await page.goto("/");
       await hell(page);
@@ -410,10 +413,13 @@ test.describe("Grundgerüst im iOS-Stil (TCM-35)", () => {
       await expect(glocke).toBeVisible();
       const stil = await glocke.evaluate((el) => {
         const s = getComputedStyle(el);
-        return { flaeche: s.backgroundColor, rand: s.borderTopWidth };
+        return { flaeche: s.backgroundColor, rand: s.borderTopWidth, breite: s.width, radius: s.borderTopLeftRadius };
       });
-      expect(stil.flaeche).toBe("rgba(0, 0, 0, 0)");
+      // chip hell: #F1F5F9 (neues Design)
+      expect(stil.flaeche).toBe("rgb(241, 245, 249)");
       expect(stil.rand).toBe("0px");
+      expect(stil.breite).toBe("48px");
+      expect(stil.radius).toBe("50%");
     });
   });
 
@@ -443,14 +449,16 @@ test.describe("Grundgerüst im iOS-Stil (TCM-35)", () => {
       await expect(blatt).toHaveCount(0);
     });
 
-    test("die Seitenleiste markiert den Eintrag blau", async ({ page }) => {
+    test("die Seitenleiste markiert den Eintrag hellblau", async ({ page }) => {
       await anmelden(page);
       await page.goto("/konto");
       await hell(page);
       const aktiv = page.locator('.seitenleiste .menue a[aria-current="page"]');
       await expect(aktiv).toHaveCount(1);
-      // blue hell: #1466A8
-      expect(await aktiv.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe("rgb(20, 102, 168)");
+      // nav-aktiv hell: #E8F1F8, Schrift nav-aktiv-ink #1466A8 (neues Design)
+      const stil = await aktiv.evaluate((el) => ({ flaeche: getComputedStyle(el).backgroundColor, farbe: getComputedStyle(el).color }));
+      expect(stil.flaeche).toBe("rgb(232, 241, 248)");
+      expect(stil.farbe).toBe("rgb(20, 102, 168)");
     });
   });
 });
@@ -466,11 +474,12 @@ test.describe("Start und Plätze im iOS-Stil (TCM-40)", () => {
   test.describe("Telefon (390px)", () => {
     test.use({ viewport: { width: 390, height: 844 } });
 
-    test("Start: Titel mit Datum, zwei Knöpfe, höchstens drei freie Plätze", async ({ page }) => {
+    test("Start: Datum über dem Titel, zwei Kacheln, höchstens sechs freie Plätze", async ({ page }) => {
       await anmelden(page);
       await page.goto("/");
       await expect(page.getByRole("heading", { level: 1, name: /^Hallo, / })).toBeVisible();
-      await expect(page.locator(".home-kopf .unterzeile")).toHaveText(/^\S+, \d{1,2}\. \S+ · TC Muckensturm$/);
+      // Das Datum steht klein über dem Gruß; Großbuchstaben macht die CSS.
+      await expect(page.locator(".home-kopf .kicker-datum")).toHaveText(/^\S+, \d{1,2}\. \S+$/);
 
       // Reihenfolge der Abschnitte wie in iOS
       // textContent statt innerText: liest den Text unabhängig von CSS.
@@ -484,13 +493,13 @@ test.describe("Start und Plätze im iOS-Stil (TCM-40)", () => {
       await expect(aktionen.getByRole("link", { name: "Platz buchen" })).toBeVisible();
       await expect(aktionen.getByRole("link", { name: "Getränk eintragen" })).toBeVisible();
 
-      expect(await page.locator(".frei-reihe a").count()).toBeLessThanOrEqual(3);
-      // Sind mehr als drei frei, führt „Alle N anzeigen“ zur Belegung.
+      expect(await page.locator(".frei-reihe a").count()).toBeLessThanOrEqual(6);
+      // Sind mehr als sechs frei, führt „Alle N anzeigen“ zur Belegung.
       // allTextContents wartet nicht: am Abend ist nichts frei und der Zusatz fehlt.
       const zusatz = (await page.locator("#h-frei .kopf-zusatz").allTextContents()).join("");
       const anzahl = Number(/(\d+)/.exec(zusatz)?.[1] ?? 0);
       const alle = page.getByRole("link", { name: /^Alle \d+ anzeigen$/ });
-      if (anzahl > 3) await expect(alle).toHaveAttribute("href", "/plan");
+      if (anzahl > 6) await expect(alle).toHaveAttribute("href", "/plan");
       else await expect(alle).toHaveCount(0);
     });
 
@@ -521,7 +530,8 @@ test.describe("Start und Plätze im iOS-Stil (TCM-40)", () => {
       await anmelden(page);
       await page.goto(`/plan?tag=${morgen()}`);
       const legende = page.getByRole("list", { name: "Legende" });
-      for (const art of ["Frei", "Belegt", "Dein Spiel", "Mitspieler gesucht", "Training", "Gesperrt", "Vorbei"]) {
+      // Wörter wie im Board Plätze
+      for (const art of ["frei", "belegt", "Du", "sucht Mitspieler", "Training", "gesperrt", "vorbei"]) {
         await expect(legende.getByText(art, { exact: true })).toBeVisible();
       }
       const breiten = await page.locator(".raster .spalten-kopf").evaluateAll((els) =>
@@ -561,18 +571,20 @@ test.describe("Start und Plätze im iOS-Stil (TCM-40)", () => {
       await expect.poll(async () => (await kopf.boundingBox())!.y).toBeLessThan(2);
     });
 
-    test("Buchungsblatt: Abbrechen oben links, „Platz N buchen“ unten", async ({ page }) => {
+    test("Buchungsblatt wie im Board: Kicker, Zeit groß, Schließen rechts, „Platz N buchen“ unten", async ({ page }) => {
       await anmelden(page);
       await page.goto(`/plan?tag=${morgen()}`);
       const fenster = await waehleUndBuche(page, page.locator(".plan-raster button.frei-slot").first());
       const kopf = fenster.locator(".blatt-kopf");
-      const abbrechen = kopf.getByRole("button", { name: "Abbrechen" });
-      const [knopf, kopfBox] = await Promise.all([abbrechen.boundingBox(), kopf.boundingBox()]);
-      expect(knopf!.x - kopfBox!.x).toBeLessThan(24);
-      await expect(fenster.locator(".fenster-zu")).toHaveCount(0);
+      await expect(kopf.locator(".blatt-kicker")).toHaveText("Neue Buchung");
+      await expect(kopf.locator("h2")).toHaveText(/^\d{2}:\d{2} – \d{2}:\d{2}$/);
+      const zu = kopf.getByRole("button", { name: "Schließen" });
+      const [knopf, kopfBox] = await Promise.all([zu.boundingBox(), kopf.boundingBox()]);
+      expect(kopfBox!.x + kopfBox!.width - (knopf!.x + knopf!.width)).toBeLessThan(4);
       await expect(fenster.locator(".blatt-fuss").getByRole("button", { name: /^Platz \d+ buchen$/ })).toBeVisible();
+      await expect(fenster.locator(".blatt-fuss")).toContainText("Stornieren geht bis Spielbeginn.");
 
-      await abbrechen.click();
+      await zu.click();
       await expect(fenster).toHaveCount(0);
     });
 
@@ -588,6 +600,127 @@ test.describe("Start und Plätze im iOS-Stil (TCM-40)", () => {
 
   test.describe("Rechner (1440px)", () => {
     test.use({ viewport: { width: 1440, height: 900 } });
+
+    test("Start im neuen Design: weißer Grund, DM Sans, Titel in Space Grotesk, Glocke neben dem Gruß", async ({ page }) => {
+      await anmelden(page);
+      await page.goto("/");
+      await hell(page);
+      const stil = await page.evaluate(() => ({
+        grund: getComputedStyle(document.body).backgroundColor,
+        text: getComputedStyle(document.body).fontFamily,
+        titel: getComputedStyle(document.querySelector(".home h1")!).fontFamily,
+      }));
+      expect(stil.grund).toBe("rgb(255, 255, 255)");
+      expect(stil.text).toMatch(/^"?DM Sans/);
+      expect(stil.titel).toMatch(/^"?Space Grotesk/);
+
+      // Die Glocke steht rechts in der Höhe des Kopfs, nicht in einer Zeile darüber.
+      const [kopf, glocke] = await Promise.all([
+        page.locator(".home-kopf").boundingBox(),
+        page.locator(".seitenkopf .glocke").boundingBox(),
+      ]);
+      expect(glocke!.y).toBeGreaterThanOrEqual(kopf!.y - 1);
+      expect(glocke!.y).toBeLessThan(kopf!.y + kopf!.height);
+      expect(glocke!.x).toBeGreaterThan(kopf!.x + kopf!.width / 2);
+
+      // Die zwei Kacheln stehen nebeneinander.
+      const kacheln = page.locator(".home-aktionen a");
+      const [a, b] = await Promise.all([kacheln.nth(0).boundingBox(), kacheln.nth(1).boundingBox()]);
+      expect(Math.abs(a!.y - b!.y)).toBeLessThan(2);
+    });
+
+    test("Plätze im neuen Design: Segment neben dem Titel, Tage als Kacheln, Raster als weiße Karte", async ({ page }) => {
+      await anmelden(page);
+      await page.goto(`/plan?tag=${morgen()}`);
+      await hell(page);
+      expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe("rgb(255, 255, 255)");
+
+      // Segment rechts neben Titel und Unterzeile, nicht darunter
+      const [titel, segment] = await Promise.all([
+        page.locator(".plaetze-kopf .kopf-text").boundingBox(),
+        page.locator(".plan-segmente").boundingBox(),
+      ]);
+      expect(segment!.x).toBeGreaterThan(titel!.x + titel!.width);
+      expect(segment!.y).toBeLessThan(titel!.y + titel!.height);
+
+      // Der gewählte Tag ist eine blaue Kachel 56 × 64, kein Kreis
+      const tag = page.locator('.datums-kacheln a[aria-current="date"]');
+      const kachel = await tag.evaluate((el) => ({
+        grund: getComputedStyle(el).backgroundColor,
+        breite: Math.round(el.getBoundingClientRect().width),
+        hoehe: Math.round(el.getBoundingClientRect().height),
+      }));
+      expect(kachel).toEqual({ grund: "rgb(20, 102, 168)", breite: 56, hoehe: 64 });
+
+      // Raster: weiß mit Rand, Radius der Karte
+      const raster = page.locator(".plan-raster .raster");
+      await expect(raster).toHaveCSS("background-color", "rgb(255, 255, 255)");
+      await expect(raster).toHaveCSS("border-top-left-radius", "24px");
+    });
+
+    test("Verein im neuen Design: Segment neben dem Titel, Getränke als Kacheln, Monat und Zuletzt rechts", async ({ page }) => {
+      await anmelden(page);
+      await page.goto("/verein/getraenke");
+      await hell(page);
+      expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe("rgb(255, 255, 255)");
+
+      const [titel, segment] = await Promise.all([
+        page.locator(".plaetze-kopf .kopf-text").boundingBox(),
+        page.getByRole("navigation", { name: "Bereich" }).boundingBox(),
+      ]);
+      expect(segment!.x).toBeGreaterThan(titel!.x + titel!.width);
+      expect(segment!.y).toBeLessThan(titel!.y + titel!.height);
+
+      // Die Karte links in zwei Spalten, Dein Monat und Zuletzt rechts daneben
+      const [erste, zweite] = await Promise.all([
+        page.locator(".getraenke-liste li").nth(0).boundingBox(),
+        page.locator(".getraenke-liste li").nth(1).boundingBox(),
+      ]);
+      expect(Math.round(zweite!.y)).toBe(Math.round(erste!.y));
+      const monat = await page.locator(".getraenke-monat").boundingBox();
+      const zuletzt = await page.locator("#zuletzt").boundingBox();
+      expect(monat!.x).toBeGreaterThan(zweite!.x + zweite!.width);
+      expect(zuletzt!.x).toBe(monat!.x);
+      expect(zuletzt!.y).toBeGreaterThan(monat!.y);
+      // Dein Monat als blaue Fläche
+      await expect(page.locator(".getraenke-monat .gruppe")).toHaveCSS("background-color", "rgb(20, 102, 168)");
+    });
+
+    test("Veranstaltungen: Deine Anmeldungen rechts, Arbeitsdienst mit Stand und Geleistet nebeneinander", async ({ page }) => {
+      await anmelden(page);
+      await page.goto("/verein/veranstaltungen");
+      const seite = page.getByRole("complementary", { name: "Deine Anmeldungen" });
+      await expect(seite).toBeVisible();
+      const [liste, rechts] = await Promise.all([
+        page.locator(".verein-haupt").boundingBox(),
+        seite.boundingBox(),
+      ]);
+      expect(rechts!.x).toBeGreaterThan(liste!.x + liste!.width);
+
+      await page.goto("/verein/arbeitsdienst");
+      // Board Arbeitsdienst: Stand und Geleistet oben nebeneinander, die
+      // Einsätze darunter über die volle Breite.
+      const geleistet = await page.locator(".ad-geleistet").boundingBox();
+      const einsaetze = await page.locator("section.ad-abschnitt", { has: page.locator("#h-kommend") }).boundingBox();
+      expect(geleistet!.y).toBeLessThan(einsaetze!.y);
+      expect(einsaetze!.width).toBeGreaterThan(geleistet!.width * 1.5);
+      if (await page.locator(".ad-stand").count()) {
+        const stand = await page.locator(".ad-stand").boundingBox();
+        expect(Math.abs(stand!.y - geleistet!.y)).toBeLessThan(4);
+        expect(geleistet!.x).toBeGreaterThan(stand!.x + stand!.width);
+      }
+    });
+
+    test("Meine & offene Spiele stehen am Schreibtisch nebeneinander", async ({ page }) => {
+      await anmelden(page);
+      await page.goto("/plan/spiele");
+      const [meine, offen] = await Promise.all([
+        page.locator(".spiele-abschnitt.meine").boundingBox(),
+        page.locator(".spiele-abschnitt.offen").boundingBox(),
+      ]);
+      expect(offen!.x).toBeGreaterThan(meine!.x + meine!.width);
+      expect(Math.abs(offen!.y - meine!.y)).toBeLessThan(4);
+    });
 
     test("Start nutzt am Schreibtisch zwei Spalten", async ({ page }) => {
       await anmelden(page);

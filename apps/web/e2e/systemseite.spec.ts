@@ -35,7 +35,7 @@ async function wert(supabase: SupabaseClient, key: string): Promise<unknown> {
 
 async function speichern(page: Page) {
   await page.getByRole("button", { name: "Alle Änderungen speichern" }).click();
-  await expect(page.locator(".einstellungs-fuss .hinweis.erfolg")).toContainText("gespeichert", {
+  await expect(page.locator(".einstellungs-formular .hinweis.erfolg")).toContainText("gespeichert", {
     timeout: 15_000,
   });
 }
@@ -64,7 +64,11 @@ test.describe("Systemseite", () => {
     await expect(page.getByRole("columnheader", { name: "E-Mail" })).toBeVisible();
     const text = (await page.locator(".einstellungs-formular").textContent()) ?? "";
     expect(text).not.toMatch(/\b(work_duty|notifications|privacy)\.|_cents|booking_\w+|Kommagetrennt/);
-    await expect(page.locator(".einstellungs-formular button")).toHaveCount(1);
+    // Ein Speichern-Knopf in der Leiste, die erst mit einer Änderung erscheint
+    // (dazu „Verwerfen“); kein Knopf je Gruppe.
+    await expect(page.locator(".einstellungs-formular button.speichern")).toHaveCount(1);
+    await expect(page.locator(".einstellungs-formular button:not(.speichern, .verwerfen)")).toHaveCount(0);
+    await expect(page.getByRole("region", { name: "Ungespeicherte Änderungen" })).toBeHidden();
   });
 
   test("Euro-Eingabe speichert Cent", async ({ page }) => {
@@ -94,11 +98,11 @@ test.describe("Systemseite", () => {
     await tage.fill("999");
     await page.getByLabel("Stundensatz Arbeitsdienst (€)").fill("15,001");
     await page.getByRole("button", { name: "Alle Änderungen speichern" }).click();
-    await expect(page.locator(".einstellungs-fuss .hinweis.fehler")).toContainText(
+    await expect(page.locator(".einstellungs-formular .hinweis.fehler")).toContainText(
       "Stundensatz Arbeitsdienst: Bitte einen Betrag in Euro",
       { timeout: 15_000 },
     );
-    await expect(page.locator(".einstellungs-fuss .hinweis.fehler")).toContainText("Nichts wurde gespeichert");
+    await expect(page.locator(".einstellungs-formular .hinweis.fehler")).toContainText("Nichts wurde gespeichert");
     // Auch der gültige Wert daneben ist nicht gespeichert ...
     expect(await wert(admin, STUNDENSATZ)).toBe(davor);
     expect(await wert(admin, PROTOKOLL_TAGE)).toBe(tageDavor);

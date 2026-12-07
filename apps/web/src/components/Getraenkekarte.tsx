@@ -219,14 +219,19 @@ export function Getraenkekarte({
         </Rueckfrage>
       )}
 
+      <div className="getraenke-haupt">
       {abschnitte.map((g, i) => (
         <section key={g.titel} className="gruppen-abschnitt" aria-labelledby={`h-karte-${i}`}>
-          <h2 className="gruppen-kopf" id={`h-karte-${i}`}>{g.titel}</h2>
+          <div className="karte-kopfzeile">
+            <h2 className="gruppen-kopf" id={`h-karte-${i}`}>{g.titel}</h2>
+            {i === 0 && <span className="nur-rechner">Mit + auswählen, rechts eintragen</span>}
+          </div>
           <ul className="gruppe getraenke-liste">
             {g.artikel.map((a) => {
               const menge = korb[a.id] ?? 0;
               return (
                 <li key={a.id} className={`gruppen-zeile${menge > 0 ? " gewaehlt" : ""}`}>
+                  <span className="artikel-symbol" aria-hidden="true"><Zeichen d={artikelSymbol(a.name, g.titel)} /></span>
                   <span className="titel">
                     {a.name}
                     <small>
@@ -238,7 +243,7 @@ export function Getraenkekarte({
                       Das Plus bleibt dasselbe Element, damit der Fokus beim
                       ersten Tippen nicht verloren geht. */}
                   <span className={`stepper${menge > 0 ? " an" : ""}`}>
-                    {menge > 0 && (
+                    {menge > 0 ? (
                       <>
                         <button
                           type="button"
@@ -251,6 +256,9 @@ export function Getraenkekarte({
                         </button>
                         <output aria-label={`${menge} gewählt, noch nicht eingetragen`}>{menge}</output>
                       </>
+                    ) : (
+                      // Am Rechner steht die Kapsel immer da (Board Getränke), mit 0
+                      <span className="null-anzeige" aria-hidden="true"><span className="weniger-leer"><Zeichen d="M6 12h12" /></span><span>0</span></span>
                     )}
                     <button
                       type="button"
@@ -267,10 +275,34 @@ export function Getraenkekarte({
             })}
           </ul>
           {i === abschnitte.length - 1 && (
-            <p className="gruppen-fuss">Mit + sammelst du. Gebucht ist erst, was du unten einträgst.</p>
+            <p className="gruppen-fuss nur-telefon">Mit + sammelst du. Gebucht ist erst, was du unten einträgst.</p>
           )}
         </section>
       ))}
+      </div>
+
+      {/* Am Rechner rechts: was gewählt, aber noch nicht eingetragen ist (Board Getränke) */}
+      <section className="korb-karte nur-rechner" aria-labelledby="h-korb">
+        <div className="korb-kopf">
+          <h2 id="h-korb">Noch nicht eingetragen</h2>
+          <span>{gewaehlt.length} gewählt</span>
+        </div>
+        {gewaehlt.length === 0 ? (
+          <p className="korb-leer">Wähle links mit +, was du genommen hast.</p>
+        ) : (
+          <ul>
+            {gewaehlt.map((a) => (
+              <li key={a.id}>
+                <span><b>{korb[a.id] ?? 0}×</b> {a.name}</span>
+                <b className="tnum">{formatCents((korb[a.id] ?? 0) * (a.price_cents ?? 0))}</b>
+              </li>
+            ))}
+          </ul>
+        )}
+        <button type="button" className="knopf haupt breit" onClick={eintragen} disabled={laeuft || stueck === 0}>
+          {laeuft ? "Wird eingetragen…" : stueck > 0 ? `Eintragen · ${formatCents(betrag)}` : "Eintragen"}
+        </button>
+      </section>
 
       <section className="gruppen-abschnitt" id="zuletzt" aria-labelledby="h-zuletzt">
         <h2 className="gruppen-kopf" id="h-zuletzt">Zuletzt</h2>
@@ -336,7 +368,7 @@ export function Getraenkekarte({
 
       {/* Die Leiste zum Eintragen - am Telefon ueber der schwebenden Leiste */}
       {stueck > 0 && (
-        <div className="eintragen-leiste" role="region" aria-label="Gewählte Getränke">
+        <div className="eintragen-leiste nur-telefon" role="region" aria-label="Gewählte Getränke">
           <div aria-live="polite">
             <b>
               {stueck} {stueck === 1 ? "Getränk" : "Getränke"} · {formatCents(betrag)}
@@ -358,4 +390,13 @@ function Zeichen({ d }: { d: string }) {
       <path d={d} fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" />
     </svg>
   );
+}
+
+/** Ein Symbol je Artikel: Kaffee, Bier, Snack oder Glas. */
+function artikelSymbol(name: string, abschnitt: string): string {
+  const n = name.toLowerCase();
+  if (/kaffee|tee|cappuccino|espresso/.test(n)) return "M5 9h11v5a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5zM16 11h1.5a2 2 0 0 1 0 4H16M8 4v2M11 4v2";
+  if (/bier|radler|wein|sekt/.test(n)) return "M8 3h8l-1 8a3 3 0 0 1-6 0zM12 14v6M9 20h6";
+  if (/snack|essen/i.test(abschnitt) || /riegel|brezel|wurst|kuchen/.test(n)) return "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM9 9l6 6M15 9l-6 6";
+  return "M7 3h10l-1.5 17h-7zM7.5 8h9";
 }

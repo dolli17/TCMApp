@@ -77,25 +77,6 @@ test.describe("Formularfelder im iOS-Stil (TCM-54)", () => {
     test.describe(`${geraet}`, () => {
       test.use({ viewport });
 
-      test("Meine Daten: Gruppe mit Zeilen, Etikett links, keine Kicker", async ({ page }) => {
-        await anmelden(page, NUTZER.mitglied);
-        await page.goto("/konto/daten");
-        await hell(page);
-
-        const gruppe = page.locator("main .formraster").first();
-        await istFormGruppe(page, gruppe);
-        const zeile = gruppe.locator("label", { hasText: "Vorname" });
-        await istZeile(page, zeile, page.getByLabel("Vorname"));
-        await istZeile(page, gruppe.locator("label", { hasText: "Ort" }), page.getByLabel("Ort"));
-
-        // Keine 52er-Pille mehr: die Zeile ist mindestens 44 hoch, das Feld darin flacher.
-        expect((await zeile.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-        expect((await page.getByLabel("Vorname").boundingBox())!.height).toBeLessThan(52);
-
-        // Fokus bleibt sichtbar.
-        await page.getByLabel("Vorname").focus();
-        await expect(page.getByLabel("Vorname")).toHaveCSS("outline-style", "solid");
-      });
     });
   }
 
@@ -154,31 +135,6 @@ test.describe("Formularfelder im iOS-Stil (TCM-54)", () => {
       await page.waitForURL((u) => !u.search.includes("von="));
       await istKapsel(page.locator("label", { hasText: "Von" }).locator(".kapsel-feld"), "Datum wählen");
       await expect(page.getByRole("textbox", { name: "Von" })).toHaveValue("");
-    });
-
-    test("Suche: graue Fläche ohne Rand, das Feld darin ohne eigenen Abstand", async ({ page }) => {
-      await anmelden(page, NUTZER.admin);
-      await page.goto("/admin/mitglieder");
-      await hell(page);
-
-      const suche = page.locator("main .suchfeld").first();
-      await expect(suche).toHaveCSS("border-top-width", "0px");
-      await expect(suche).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
-      const feld = suche.locator("input");
-      await expect(feld).toHaveCSS("padding-left", "0px");
-      await expect(feld).toHaveCSS("border-top-width", "0px");
-    });
-
-    test("Buchungsregeln: Uhrzeit als Kapsel, Feld rechts ohne Rand", async ({ page }) => {
-      await anmelden(page, NUTZER.admin);
-      await page.goto("/admin/plaetze");
-      await hell(page);
-
-      const oeffnung = page.locator(".einstellung", { hasText: "Öffnungszeit" }).locator(".kapsel-feld");
-      await istKapsel(oeffnung, /^\d{2}:\d{2}$/);
-      const raster = page.getByLabel("Buchungsraster in Minuten");
-      await expect(raster).toHaveCSS("border-top-width", "0px");
-      await expect(raster).toHaveCSS("text-align", "right");
     });
 
     test("Feldfehler: roter Fußtext ohne roten Rand", async ({ page }) => {

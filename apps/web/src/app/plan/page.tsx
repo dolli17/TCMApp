@@ -1,7 +1,8 @@
 import Link from "next/link";
+import { TagImBlick } from "@/components/TagImBlick";
 import { berlinDay, translateDbError } from "@tcm/core";
 import { createServerSupabase, darfPlaetze, getCurrentMember } from "@/lib/supabase/server";
-import { Belegungsplan } from "@/components/Belegungsplan";
+import { Belegungsplan, Legende } from "@/components/Belegungsplan";
 import { PlanAbo } from "@/components/PlanAbo";
 import { PlanSegmente } from "@/components/PlanSegmente";
 import { Fehlerzustand } from "@/components/Fehlerzustand";
@@ -114,23 +115,30 @@ export default async function PlanSeite({
   const schliesst = String(einstellungen.closing_time).slice(0, 2);
 
   return (
-    <>
-      {/* iOS-Stil (docs/design/ios-stil.md, Abschnitt 4; TCM-40): Titel mit
-          Unterzeile, Segment, Datumsleiste, Kontingent, Legende, Raster. */}
+    <div className="plaetze neu">
+      {/* Neues Webdesign (Board Plätze), am Telefon wie PlaetzeBildschirm.swift:
+          Titel mit Unterzeile, rechts das Segment; Datumsleiste, Kontingent,
+          Legende, Raster. */}
       <header className="plan-kopf plaetze-kopf">
-        <h1 className="pagetitle">Plätze</h1>
-        <p className="unterzeile plan-eckdaten">
-          {anzahlPlaetze} Plätze · {oeffnet} bis {schliesst} Uhr
-        </p>
-        {/* Nur ab Tablet; am Telefon erklärt sich das Raster durch Antippen. */}
-        <p className="plan-hinweis">
-          Eine freie Zeit wählen, dann unten buchen · {dauer} Minuten, Start zur vollen oder
-          halben Stunde
-        </p>
+        <div className="kopf-text">
+          <h1 className="pagetitle">Plätze</h1>
+          <p className="unterzeile plan-eckdaten">
+            {anzahlPlaetze} Plätze · {oeffnet} bis {schliesst} Uhr
+            {!unbegrenzt && <span className="plan-gross"> · Kontingent: {belegt} von {erlaubt} offenen Buchungen</span>}
+          </p>
+        </div>
+        <PlanSegmente aktiv="plan" />
       </header>
 
-      <PlanSegmente aktiv="plan" />
-
+      <div className="plan-leiste">
+      <div className="tag-wahl">
+        {datum > heute ? (
+          <Link className="tag-pfeil" href={verschiebe(datum, -1) === heute ? "/plan" : `/plan?tag=${verschiebe(datum, -1)}`} aria-label="Vorheriger Tag">
+            <Pfeil links />
+          </Link>
+        ) : (
+          <span className="tag-pfeil" aria-hidden="true"><Pfeil links /></span>
+        )}
       <nav className="datums-kacheln" aria-label="Tag wählen">
         {tage.map((t) => {
           const [j, m, d] = t.split("-").map(Number);
@@ -151,6 +159,17 @@ export default async function PlanSeite({
           );
         })}
       </nav>
+      <TagImBlick datum={datum} />
+        {datum < verschiebe(heute, einstellungen.lead_days) ? (
+          <Link className="tag-pfeil" href={`/plan?tag=${verschiebe(datum, 1)}`} aria-label="Nächster Tag">
+            <Pfeil />
+          </Link>
+        ) : (
+          <span className="tag-pfeil" aria-hidden="true"><Pfeil /></span>
+        )}
+      </div>
+      <div className="plan-gross plan-legende"><Legende /></div>
+      </div>
 
       <PlanAbo datum={datum} />
 
@@ -161,7 +180,7 @@ export default async function PlanSeite({
         </p>
       )}
       {!unbegrenzt && (
-        <p className="unterzeile plan-kontingent">
+        <p className="unterzeile plan-kontingent plan-klein">
           Kontingent: {belegt} von {erlaubt} offenen Buchungen. Buchungen, bei denen du als
           Mitspieler eingetragen bist, zählen mit.
         </p>
@@ -193,6 +212,14 @@ export default async function PlanSeite({
         gastgebuehrCents={einstellungen.guest_fee_cents ?? 0}
         darfPlaetze={darfPlaetze(angemeldet?.roles ?? [])}
       />
-    </>
+    </div>
+  );
+}
+
+function Pfeil({ links }: { links?: boolean }) {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path d={links ? "m15 6-6 6 6 6" : "m9 6 6 6-6 6"} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
   );
 }

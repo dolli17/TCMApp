@@ -35,14 +35,16 @@ export default async function GetraenkeSeite() {
   const monat = new Intl.DateTimeFormat("de-DE", { month: "long", timeZone: "Europe/Berlin" }).format(new Date());
 
   return (
-    <div className="verein-getraenke listenbreite">
-      <VereinSegmente aktiv="getraenke" />
+    <div className="verein-getraenke verein neu">
+      <VereinSegmente aktiv="getraenke" unter={`Getränke im ${monat}`} />
 
+      {/* Am Rechner: links die Karte, rechts Dein Monat und Zuletzt
+          (Board Getränke). Die Reihenfolge im Dokument bleibt Monat, Karte,
+          Zuletzt; die Spalten legt das Grid fest. */}
+      <div className="getraenke-spalten">
+      <div className="getraenke-monat">
       <Gruppe kopf="Dein Monat" id="h-monat" als="nav" label={`Getränke im ${monat}`} fuss="Wird mit der Monatsabrechnung eingezogen.">
-        <a
-          href="#zuletzt"
-          className="gruppen-zeile monats-zeile"
-        >
+        <a href="#zuletzt" className="gruppen-zeile monats-zeile">
           <IconKachel>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" focusable="false">
               <path d="M5 8h11v6a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5V8zM16 10h1.5a2.5 2.5 0 0 1 0 5H16M8 3v2M11 3v2" />
@@ -56,6 +58,16 @@ export default async function GetraenkeSeite() {
           <ZeilenPfeil />
         </a>
       </Gruppe>
+      {/* Am Rechner als blaue Karte (Board Getränke) */}
+      <section className="monat-karte nur-rechner" aria-label={`Dein Monat: ${monat}`}>
+        <span className="kicker">Dein Monat</span>
+        <div className="zeile">
+          <b>{monat} · läuft noch</b>
+          <span className="summe tnum">{formatCents(summe)}</span>
+        </div>
+        <small>{entnahmen} {entnahmen === 1 ? "Entnahme" : "Entnahmen"} · Wird mit der Monatsabrechnung eingezogen.</small>
+      </section>
+      </div>
 
       <Getraenkekarte
         artikel={karteRes.data ?? []}
@@ -63,6 +75,7 @@ export default async function GetraenkeSeite() {
         stornoFensterMinuten={stornoFenster}
         kontoId={nutzerRes.data.user?.id ?? "anonym"}
       />
+      </div>
     </div>
   );
 }

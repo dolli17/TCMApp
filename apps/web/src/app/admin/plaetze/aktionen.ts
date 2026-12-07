@@ -21,6 +21,7 @@ export interface AktionsErgebnis {
 
 function frisch() {
   revalidatePath("/admin/plaetze");
+  revalidatePath("/admin/einstellungen/buchen");
   revalidatePath("/plan");
 }
 
@@ -327,4 +328,31 @@ export async function serieAnlegen(daten: {
         ? `, ${zeile.displaced_count} bestehende Buchungen verdrängt und die Betroffenen benachrichtigt.`
         : "."),
   };
+}
+
+// ---------------------------------------------------------------------------
+// Sperrungen (Liste unter Plätze › Sperrungen)
+// ---------------------------------------------------------------------------
+
+/**
+ * Eine Sperrung über mehrere Plätze aufheben. Jeder Platz ist eine eigene
+ * Buchung; cancel_booking wie beim Aufheben im Plan, nacheinander. Scheitert
+ * eine, sagt die Meldung, wie viele schon aufgehoben sind.
+ */
+export async function sperrungenAufheben(ids: string[]): Promise<AktionsErgebnis> {
+  const supabase = await createServerSupabase();
+  let fertig = 0;
+  for (const id of ids) {
+    const { error } = await supabase.rpc("cancel_booking", { p_booking_id: id });
+    if (error) {
+      revalidatePath("/admin/plaetze");
+      revalidatePath("/plan");
+      const meldung = translateDbError(error);
+      return { ok: false, meldung: fertig > 0 ? `${fertig} von ${ids.length} Plätzen freigegeben, dann: ${meldung}` : meldung };
+    }
+    fertig += 1;
+  }
+  revalidatePath("/admin/plaetze");
+  revalidatePath("/plan");
+  return { ok: true, meldung: ids.length === 1 ? "Die Sperrung ist aufgehoben." : `Die Sperrung ist auf ${ids.length} Plätzen aufgehoben.` };
 }

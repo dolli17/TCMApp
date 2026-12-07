@@ -13,21 +13,19 @@ import "./ios-stil-knoepfe.css";
 import "./ios-stil-reste.css";
 // Anmeldung, Passwort, Antrag und Onboarding im iOS-Stil, zuletzt, weil auf .auth begrenzt (TCM-56)
 import "./ios-stil-anmeldung.css";
+// Neues Webdesign: Rahmen für alle, Inhalt für Seiten mit der Klasse "neu"
+import "./neues-design.css";
 import type { Metadata, Viewport } from "next";
+import { Suspense } from "react";
 import { headers } from "next/headers";
-import Image from "next/image";
-import Link from "next/link";
-import logo from "@tcm/ui/logo.png";
-import logoWeiss from "@tcm/ui/logo-weiss.png";
 import { ROLLEN } from "@tcm/core";
 import { createServerSupabase, darfPlaetze, getCurrentMember, isAdmin } from "@/lib/supabase/server";
 import { ANMELDESEITEN, OHNE_RAHMEN, PFAD_KOPF } from "@/lib/pfad";
 import { NONCE_KOPF } from "@/lib/sicherheit";
-import { AbmeldeKnopf } from "@/components/AbmeldeKnopf";
 import { Benachrichtigungen } from "@/components/Benachrichtigungen";
 import { Inaktivitaet } from "@/components/Inaktivitaet";
 import { KontoWaechter } from "@/components/KontoWaechter";
-import { Fussmenue, Seitenmenue, Symbol, type NavEintrag } from "@/components/Navigation";
+import { Fussmenue, Seitenmenue, type NavEintrag } from "@/components/Navigation";
 import { THEME_SKRIPT } from "@/components/ThemeUmschalter";
 
 export const metadata: Metadata = {
@@ -68,10 +66,10 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   }
 
   const eintraege: NavEintrag[] = [
-    { href: "/", label: "Start", kurz: "Start", symbol: "home" },
-    { href: "/plan", label: "Plätze", kurz: "Plätze", symbol: "platz" },
-    { href: "/verein", label: "Verein", kurz: "Verein", symbol: "verein", bereich: true },
-    { href: "/konto", label: "Konto", kurz: "Konto", symbol: "konto" },
+    { href: "/", label: "Start", kurz: "Start", symbol: "homeNeu" },
+    { href: "/plan", label: "Plätze", kurz: "Plätze", symbol: "platzNeu" },
+    { href: "/verein", label: "Verein", kurz: "Verein", symbol: "vereinNeu", bereich: true },
+    { href: "/konto", label: "Konto", kurz: "Konto", symbol: "kontoNeu" },
   ];
 
   // Die Bereiche der Vorstandsverwaltung (docs/design/clubhaus/verwaltung,
@@ -90,22 +88,47 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       .eq("status", "new");
     offeneAntraege = count ?? 0;
   }
+  // Board „TCM Web – neues Design“, Verwaltung: fünf Bereiche, im aktiven
+  // die Unterpunkte; Einstellungen stehen unten für sich.
   const verwaltung: NavEintrag[] = admin
     ? [
-        { href: "/admin", label: "Übersicht", kurz: "Übersicht", symbol: "uebersicht" },
+        { href: "/admin", label: "Eingang", kurz: "Eingang", symbol: "eingang" },
         {
-          href: "/admin/mitglieder", label: "Mitglieder", kurz: "Mitglieder", symbol: "mitglieder",
-          zahl: offeneAntraege || undefined,
+          href: "/admin/mitglieder", label: "Mitglieder", kurz: "Mitglieder", symbol: "vereinNeu",
+          auch: ["/admin/arbeitsdienst"],
+          unter: [
+            { href: "/admin/mitglieder", label: "Alle Mitglieder" },
+            { href: "/admin/mitglieder/antraege", label: "Anträge", zahl: offeneAntraege || undefined },
+            { href: "/admin/mitglieder/mannschaften", label: "Mannschaften" },
+            { href: "/admin/arbeitsdienst", label: "Arbeitsdienst" },
+          ],
         },
-        { href: "/admin/veranstaltungen", label: "Veranstaltungen", kurz: "Termine", symbol: "veranstaltung" },
-        { href: "/admin/arbeitsdienst", label: "Arbeitsdienst", kurz: "Dienst", symbol: "dienst" },
-        { href: "/admin/finanzen", label: "Finanzen", kurz: "Finanzen", symbol: "kasse" },
-        { href: "/admin/plaetze", label: "Plätze & Serien", kurz: "Plätze", symbol: "serie" },
-        { href: "/admin/getraenke", label: "Getränke", kurz: "Getränke", symbol: "getraenk" },
-        { href: "/admin/system", label: "System", kurz: "System", symbol: "system" },
+        {
+          href: "/admin/plaetze", label: "Plätze", kurz: "Plätze", symbol: "platzNeu",
+          unter: [
+            { href: "/admin/plaetze", label: "Belegung" },
+            { href: "/admin/plaetze?ansicht=serien", label: "Serien" }, { href: "/admin/plaetze?ansicht=sperrungen", label: "Sperrungen" },
+          ],
+        },
+        { href: "/admin/veranstaltungen", label: "Veranstaltungen", kurz: "Termine", symbol: "kalender" },
+        {
+          href: "/admin/finanzen", label: "Finanzen", kurz: "Finanzen", symbol: "euro",
+          auch: ["/admin/getraenke", "/admin/kasse"],
+          unter: [
+            { href: "/admin/finanzen?abschnitt=forderungen", label: "Forderungen" },
+            { href: "/admin/finanzen?abschnitt=einzuege", label: "Einzüge" },
+            { href: "/admin/getraenke", label: "Getränkemonate" },
+            { href: "/admin/finanzen?abschnitt=beitraege", label: "Beitragslauf" },
+          ],
+        },
+        { href: "/admin/einstellungen", label: "Einstellungen", kurz: "Einstellungen", symbol: "einstellung", auch: ["/admin/system"] },
       ]
     : platzwart
-      ? [{ href: "/admin/plaetze", label: "Plätze & Serien", kurz: "Plätze", symbol: "serie" }]
+      ? [{ href: "/admin/plaetze", label: "Plätze", kurz: "Plätze", symbol: "platzNeu",
+           unter: [
+             { href: "/admin/plaetze", label: "Belegung" },
+             { href: "/admin/plaetze?ansicht=serien", label: "Serien" }, { href: "/admin/plaetze?ansicht=sperrungen", label: "Sperrungen" },
+           ] }]
       : [];
   const telefon: NavEintrag[] = admin
     ? [...eintraege, { href: "/admin", label: "Verwaltung", kurz: "Verwaltung", symbol: "admin", bereich: true }]
@@ -135,30 +158,21 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         {mitRahmen ? (
           <div className="huelle">
             <aside className="seitenleiste">
-              {/* Zwei Logos, die CSS zeigt das passende: auf dunklem Grund die
-                  weisse Variante mit gelbem Ball. */}
-              <Link href="/" className="marke">
-                <Image src={logo} alt="TC Muckensturm" height={34} priority className="logo-hell" />
-                <Image src={logoWeiss} alt="TC Muckensturm" height={34} priority className="logo-dunkel" />
-              </Link>
-
-              <Link href="/plan?buchen=jetzt" className="knopf block buchen-gross">
-                <Symbol name="plus" />
-                Platz buchen
-              </Link>
-
-              <Seitenmenue eintraege={eintraege} verwaltung={verwaltung} />
-
-              <div className="nutzerkarte">
-                <span className="avatar" aria-hidden="true">{initialen}</span>
-                <span className="wer">
-                  <span className="name">
-                    {vorname} {nachname}
-                  </span>
-                  <span className="rolle">{ROLLEN.find((r) => rollen.includes(r.rolle))?.label ?? "Mitglied"}</span>
-                </span>
-                <AbmeldeKnopf />
-              </div>
+              {/* Board „TCM Web – neues Design“: Marke, Menü; in der Verwaltung
+                  dazu Suche, Einstellungen und wer angemeldet ist. Abmelden
+                  steht im Konto. */}
+              <Suspense>
+                <Seitenmenue
+                  eintraege={eintraege}
+                  verwaltung={verwaltung}
+                  verwaltungHref={admin ? "/admin" : platzwart ? "/admin/plaetze" : null}
+                  nutzer={{
+                    initialen,
+                    name: `${vorname} ${nachname}`.trim(),
+                    rolle: ROLLEN.find((r) => rollen.includes(r.rolle))?.label ?? "Mitglied",
+                  }}
+                />
+              </Suspense>
             </aside>
 
             <div className="inhalt">

@@ -1,7 +1,6 @@
 import { createServerSupabase } from "@/lib/supabase/server";
 import { FensterKnopf } from "@/components/FensterKnopf";
 import { Listenzeile } from "@/components/Listenzeile";
-import { MitgliederSegmente } from "@/components/MitgliederSegmente";
 import { VerwaltungsKopf } from "@/components/VerwaltungsKopf";
 import { AufstellungKarte, type Aufstellungszeile } from "@/components/AufstellungKarte";
 import { MannschaftsFormular, type Mannschaft } from "@/components/MannschaftsFormular";
@@ -52,7 +51,6 @@ export default async function MannschaftenSeite({
         </FensterKnopf>
       </VerwaltungsKopf>
       {/* Unter dem Schalter, damit er nicht springt (U63) */}
-      <MitgliederSegmente aktiv="/admin/mitglieder/mannschaften" />
       <p className="unterzeile">
         Wer spielt in welcher Mannschaft, und wer führt sie. Ein Spieler steht in höchstens einer
         Mannschaft – die meisten Mitglieder in keiner.

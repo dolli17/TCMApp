@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { getCurrentMember } from "@/lib/supabase/server";
+import { KontoReiter, ProfilNav, type KontoReiterName } from "@/components/KontoReiter";
 
 /**
  * Kopf einer Unterseite des Kontos: zurück zum Konto (oder mit `zuProfil`
@@ -11,8 +12,14 @@ export async function KontoUnterseite({
   titel,
   text,
   zuProfil = false,
+  reiter,
+  pfad,
   children,
 }: {
+  /** Der Reiter im Kopf am Rechner; ohne Angabe „profil“ bei zuProfil */
+  reiter?: KontoReiterName;
+  /** Der eigene Pfad, damit links in der Profil-Navigation der Eintrag markiert ist */
+  pfad?: string;
   titel: string;
   text?: string;
   /** Die Seite liegt hinter dem Profil (Persönlich, Einstellungen). */
@@ -22,18 +29,35 @@ export async function KontoUnterseite({
   // Zurück geht es zu der Seite, die den Namen des Mitglieds trägt (docs/begriffe.md).
   const angemeldet = zuProfil ? await getCurrentMember() : null;
   const name = [angemeldet?.member?.first_name, angemeldet?.member?.last_name].filter(Boolean).join(" ") || "Zurück";
+  const aktiv: KontoReiterName = reiter ?? (zuProfil ? "profil" : "uebersicht");
+  const kopf = (
+    <header className="unterseite-kopf">
+      {zuProfil ? (
+        <Link href="/konto/profil" className="zurueck">‹ {name}</Link>
+      ) : (
+        <Link href="/konto" className="zurueck">‹ Konto</Link>
+      )}
+      <h1 className="pagetitle">{titel}</h1>
+      {text && <p className="unterzeile">{text}</p>}
+    </header>
+  );
   return (
-    <div className="konto-unterseite">
-      <header className="unterseite-kopf">
-        {zuProfil ? (
-          <Link href="/konto/profil" className="zurueck">‹ {name}</Link>
-        ) : (
-          <Link href="/konto" className="zurueck">‹ Konto</Link>
-        )}
-        <h1 className="pagetitle">{titel}</h1>
-        {text && <p className="unterzeile">{text}</p>}
-      </header>
-      {children}
+    <div className={`konto-unterseite neu reiter-${aktiv}${zuProfil ? " mit-profil-nav" : ""}`} data-pfad={pfad}>
+      <KontoReiter aktiv={aktiv} />
+      {zuProfil ? (
+        <div className="profil-rahmen">
+          <ProfilNav aktiv={pfad ?? ""} />
+          <div className="profil-inhalt">
+            {kopf}
+            {children}
+          </div>
+        </div>
+      ) : (
+        <>
+          {kopf}
+          {children}
+        </>
+      )}
     </div>
   );
 }

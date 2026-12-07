@@ -1,4 +1,5 @@
-import { eventMonatsGruppen, translateDbError } from "@tcm/core";
+import { eventDatumKachel, eventKartenZeit, eventMonatsGruppen, eventVorbei, translateDbError } from "@tcm/core";
+import Link from "next/link";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { alsMitgliedEvent } from "@/lib/veranstaltungen";
 import { EventZeile } from "@/components/EventZeile";
@@ -12,8 +13,9 @@ export const dynamic = "force-dynamic";
  * Veranstaltungen für Mitglieder (docs/design/ios-stil.md, Abschnitt 4)
  *
  * Kommendes in Gruppen je Monat, darunter die Zeile „Vergangene
- * Veranstaltungen“ (?vergangen=1). Arbeitsdienste stehen im eigenen Reiter,
- * wie in iOS. Entwürfe liefert events_fuer_mitglied gar nicht erst.
+ * Veranstaltungen“ (?vergangen=1). Arbeitsdienste stehen wie im Board mit in
+ * der Liste und zusätzlich im eigenen Reiter. Entwürfe liefert
+ * events_fuer_mitglied gar nicht erst.
  */
 export default async function VeranstaltungenSeite({
   searchParams,
@@ -24,13 +26,22 @@ export default async function VeranstaltungenSeite({
   const supabase = await createServerSupabase();
   const { data, error } = await supabase.rpc("events_fuer_mitglied");
   const jetzt = new Date();
-  const liste = (data ?? []).map(alsMitgliedEvent).filter((e) => e.kind !== "arbeitsdienst");
+  // Wie im Board stehen Arbeitsdienste mit in der Liste, rechts mit ihren Stunden.
+  const liste = (data ?? []).map(alsMitgliedEvent);
   const gruppen = eventMonatsGruppen(liste, jetzt, vergangen);
+  // Seitenspalte am Rechner (Board Veranstaltungen): wofür ich angemeldet bin
+  const meine = liste.filter((e) => e.mein_status === "registered" && e.status !== "cancelled" && !eventVorbei(e, jetzt));
 
   return (
-    <div className="verein-veranstaltungen listenbreite">
-      <VereinSegmente aktiv="veranstaltungen" />
+    <div className="verein-veranstaltungen verein neu">
+      <VereinSegmente aktiv="veranstaltungen" unter={vergangen ? "Vergangene Veranstaltungen" : "Kommende Veranstaltungen"} />
 
+      <div className="verein-spalten">
+      <div className="verein-haupt">
+      <nav className="segtoggle plan-segmente zeitraum-segmente nur-rechner" aria-label="Zeitraum wählen">
+        <Link href="/verein/veranstaltungen" aria-current={vergangen ? undefined : "page"}>Kommende</Link>
+        <Link href="/verein/veranstaltungen?vergangen=1" aria-current={vergangen ? "page" : undefined}>Vergangene</Link>
+      </nav>
       {error ? (
         <Fehlerzustand kompakt titel="Die Veranstaltungen ließen sich nicht laden." text={translateDbError(error)} />
       ) : gruppen.length === 0 ? (
@@ -53,12 +64,45 @@ export default async function VeranstaltungenSeite({
         ))
       )}
 
+      <div className="nur-telefon">
       <Gruppe als="nav" label="Zeitraum">
         <GruppenZeile
           href={vergangen ? "/verein/veranstaltungen" : "/verein/veranstaltungen?vergangen=1"}
           titel={<span className="link-text">{vergangen ? "Kommende Veranstaltungen" : "Vergangene Veranstaltungen"}</span>}
         />
       </Gruppe>
+      </div>
+      </div>
+
+      {!error && (
+        <aside className="verein-seite" aria-labelledby="h-meine">
+          <section className="seiten-karte">
+            <h2 id="h-meine">Deine Anmeldungen</h2>
+            {meine.length === 0 ? (
+              <p className="leer-klein">Du bist für nichts angemeldet.</p>
+            ) : (
+              <ul className="meine-anmeldungen">
+                {meine.map((e) => {
+                  const k = eventDatumKachel(e.starts_at);
+                  return (
+                    <li key={e.id}>
+                      <Link href={`/verein/veranstaltungen/${e.id}`}>
+                        <span className="mini-kachel" aria-hidden="true"><small>{k.monat}</small><b>{k.tag}</b></span>
+                        <span className="titel"><b>{e.title}</b><small>{eventKartenZeit(e)}</small></span>
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </section>
+          <ul className="va-legende" aria-label="Legende">
+            <li className="gelb">Du bist angemeldet</li>
+            <li className="blau">Arbeitsdienst, mit Stunden</li>
+          </ul>
+        </aside>
+      )}
+      </div>
     </div>
   );
 }

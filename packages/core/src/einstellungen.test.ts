@@ -102,3 +102,15 @@ describe("einstellungsEingabeFehler", () => {
     expect(einstellungsEingabeFehler("date", "morgen")).toMatch(/Datum/);
   });
 });
+
+describe("Einstellungen des automatischen Einzugs", () => {
+  it("der Schalter ist eine Auswahl An/Aus, Einzugstag und Frist sind Zahlen", () => {
+    const schalter = einstellungsText({ key: "sepa.auto_collection", label: null, description: null });
+    expect(schalter.label).toBe("Einzug automatisch");
+    expect(schalter.art).toBe("auswahl");
+    expect(schalter.optionen?.map((o) => o.wert)).toEqual(["false", "true"]);
+    expect(einstellungsText({ key: "sepa.collection_day", label: null, description: null }).label).toBe("Einzugstag");
+    expect(einstellungsText({ key: "sepa.return_deadline_days", label: null, description: null }).label)
+      .toBe("Frist für Rückläufer in Tagen");
+  });
+});

@@ -1,24 +1,20 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import {
-  CHARGE_KINDS, CHARGE_KIND_LABEL, einzugGruppeSchluessel, formatCents, kasseTodos, translateDbError,
-  type ChargeKind, type DebitBatchStatus, type KasseTodo,
+  CHARGE_KINDS, einzugGruppeSchluessel, formatCents, kasseTodos, translateDbError,
+  type ChargeKind, type DebitBatchStatus,
 } from "@tcm/core";
 import { createServerSupabase } from "@/lib/supabase/server";
-import { AuswahlSofort } from "@/components/AuswahlSofort";
 import { EinstellungsGruppe } from "@/components/EinstellungsGruppe";
 import { Fehlerzustand } from "@/components/Fehlerzustand";
-import { KassenKennzahlen } from "@/components/KassenKennzahlen";
 import { LaufListe, type LaufZeile } from "@/components/LaufListe";
 import { Gruppenkopf, Listenzeile } from "@/components/Listenzeile";
-import { BereichSegmente } from "@/components/BereichSegmente";
 import { VerwaltungsKopf } from "@/components/VerwaltungsKopf";
 import { ForderungVonHand } from "@/components/ForderungVonHand";
 import { BeitragslaufKarte } from "@/components/BeitragslaufKarte";
 import { BeitragsartenPflege, type BeitragsartZeile } from "@/components/BeitragsartenPflege";
-import { ForderungsListe, type ForderungZeile } from "@/components/ForderungsListe";
-import { GetraenkemonatKarte, type MonatZeile } from "@/components/GetraenkemonatKarte";
-import { Leerzustand } from "@/components/Leerzustand";
+import { type ForderungZeile } from "@/components/ForderungsListe";
+import { ForderungsTabelle } from "@/components/ForderungsTabelle";
 
 export const dynamic = "force-dynamic";
 
@@ -51,8 +47,6 @@ const ALIAS: Record<string, string> = {
   lastschriften: "einzuege",
   lastschrift: "einzuege",
   abrechnen: "forderungen",
-  getraenkemonate: "uebersicht",
-  getraenke: "uebersicht",
   lauf: "beitraege",
   einstellungen: "",
 };
@@ -95,10 +89,13 @@ const KEINE = Promise.resolve({ data: null, error: null });
 export default async function FinanzenSeite({
   searchParams,
 }: {
-  searchParams: Promise<{ abschnitt?: string; jahr?: string; stand?: string; art?: string; monat?: string }>;
+  searchParams: Promise<{ abschnitt?: string; jahr?: string; stand?: string; art?: string; monat?: string; neu?: string; mitglied?: string }>;
 }) {
   const parameter = await searchParams;
-  const { abschnitt, jahr: jahrParam, stand: standParam, art: artParam, monat } = parameter;
+  const { abschnitt, jahr: jahrParam, stand: standParam, art: artParam } = parameter;
+
+  // Die Getränkemonate stehen seit dem neuen Design bei den Getränken.
+  if (abschnitt === "getraenke" || abschnitt === "getraenkemonate") redirect("/admin/getraenke#getraenkemonate");
 
   if (abschnitt !== undefined && abschnitt in ALIAS) {
     const ziel = new URLSearchParams();
@@ -122,7 +119,7 @@ export default async function FinanzenSeite({
 
   const [
     vorschauRes, einstellungRes, monateRes, forderungenRes, artenRes, laeufeRes,
-    mitgliederRes, gastRes, gruppenRes, getraenkeRes,
+    mitgliederRes, gastRes, gruppenRes, getraenkeRes, einzugstagRes,
   ] = await Promise.all([
     gewaehlt === "beitraege" ? supabase.rpc("fee_run_preview", { p_year: jahr }) : KEINE,
     supabase
@@ -130,13 +127,9 @@ export default async function FinanzenSeite({
       .select("key, value, value_type, label, description, updated_at")
       .or("key.like.sepa.%,key.like.fees.%")
       .order("key"),
-    gewaehlt === "uebersicht" ? supabase.rpc("billing_period_overview", { p_limit: 18 }) : KEINE,
-    gewaehlt === "forderungen"
-      ? supabase.rpc("charge_overview", {
-          p_status: (stand || undefined) as never,
-          p_kind: art ?? undefined,
-          p_limit: 500,
-        })
+    KEINE,
+    gewaehlt === "forderungen" || gewaehlt === "uebersicht"
+      ? supabase.rpc("charge_overview", { p_limit: 2000 })
       : KEINE,
     gewaehlt === "arten" ? supabase.rpc("fee_type_overview", { p_year: jahr }) : KEINE,
     segment ? supabase.rpc("debit_batch_overview", { p_limit: 24 }) : KEINE,
@@ -149,11 +142,12 @@ export default async function FinanzenSeite({
           .order("last_name")
           .order("first_name")
       : KEINE,
-    gewaehlt === "forderungen" ? supabase.rpc("announceable_charges", { p_kind: "guest" }) : KEINE,
+    KEINE,
     segment || gewaehlt === "beitraege" ? supabase.rpc("einzug_gruppen") : KEINE,
     segment
       ? supabase.from("billing_periods").select("year, month, status").in("status", ["open", "closed"])
       : KEINE,
+    gewaehlt === "uebersicht" || gewaehlt === "forderungen" ? supabase.rpc("naechster_einzugstag", {}) : KEINE,
   ]);
 
   // Eine gescheiterte Abfrage darf nicht wie "alles erledigt" oder "kein
@@ -162,7 +156,7 @@ export default async function FinanzenSeite({
   const ladefehler =
     vorschauRes.error ?? einstellungRes.error ?? monateRes.error ?? forderungenRes.error ??
     artenRes.error ?? laeufeRes.error ?? mitgliederRes.error ?? gastRes.error ??
-    gruppenRes.error ?? getraenkeRes.error;
+    gruppenRes.error ?? getraenkeRes.error ?? einzugstagRes.error;
 
   const einstellungen = einstellungRes.data ?? [];
   const glaeubigerId = String(
@@ -173,7 +167,6 @@ export default async function FinanzenSeite({
 
   const laeufe = (laeufeRes.data ?? []) as LaufZeile[];
   const gruppen = gruppenRes.data ?? [];
-  const gast = (gastRes.data as { anzahl: number; summe_cents: number }[] | null)?.[0];
   const todos = segment && !ladefehler
     ? kasseTodos({
         today: heute,
@@ -195,6 +188,8 @@ export default async function FinanzenSeite({
   ) : naechste ? (
     <Link className="knopf haupt" href={naechste.href}>{naechste.action}</Link>
   ) : null;
+  const forderungen = (forderungenRes.data ?? []) as unknown as ForderungZeile[];
+  const laufend = laeufe.find((l) => l.status !== "completed" && l.item_count > 0) ?? null;
   const mitglieder = (mitgliederRes.data ?? []).map((m) => ({
     id: m.id,
     name: `${m.first_name ?? ""} ${m.last_name ?? ""}`.trim(),
@@ -202,108 +197,55 @@ export default async function FinanzenSeite({
 
   return (
     <div className="verwaltung kasse">
-      {unterseite ? (
+      {unterseite || gewaehlt === "einzuege" ? (
         <VerwaltungsKopf
           // Das Jahr steht im Titel statt in einer zweiten Überschrift darunter (U63)
-          titel={gewaehlt === "beitraege" ? `${unterseite.label} ${jahr}` : unterseite.label}
+          titel={unterseite ? (gewaehlt === "beitraege" ? `${unterseite.label} ${jahr}` : unterseite.label) : "Einzüge"}
           zurueck={{ href: ZURUECK[gewaehlt] ?? "/admin/finanzen", text: "Finanzen" }}
-        />
+        >
+          {gewaehlt === "einzuege" && hauptaktion}
+        </VerwaltungsKopf>
       ) : (
-        <>
-          <VerwaltungsKopf
-            titel="Finanzen"
-            unterzeile="Abrechnen, ankündigen, einziehen – Beiträge, Getränke, Arbeitsdienst und Gastgebühren."
-          >
-            {hauptaktion}
-            {!ladefehler && <ForderungVonHand mitglieder={mitglieder} alsKnopf />}
-          </VerwaltungsKopf>
-
-          <BereichSegmente
-            label="Finanzen"
-            aktiv={`/admin/finanzen?abschnitt=${gewaehlt}`}
-            eintraege={SEGMENTE.map((wert) => ({
-              href: `/admin/finanzen?abschnitt=${wert}`,
-              label: ABSCHNITTE.find((a) => a.wert === wert)!.label,
-            }))}
-          />
-        </>
+        <VerwaltungsKopf
+          titel="Finanzen"
+          unterzeile="Jede Forderung mit ihrem Stand, vom Anlegen bis zum Geld auf dem Konto"
+        >
+          <Link className="knopf leise" href={`/admin/finanzen?abschnitt=beitraege&jahr=${jahr + 1}`}>Beitragslauf {jahr + 1} …</Link>
+          {!ladefehler && <ForderungVonHand mitglieder={mitglieder} alsKnopf anfangsOffen={parameter.neu === "1"} vorwahl={parameter.mitglied} />}
+        </VerwaltungsKopf>
       )}
 
       {ladefehler && (
         <Fehlerzustand titel="Die Finanzen ließen sich nicht laden." text={translateDbError(ladefehler)} />
       )}
 
-      {gewaehlt === "uebersicht" && (
+      {(gewaehlt === "uebersicht" || gewaehlt === "forderungen") && (
         <>
           {/* Mit dem Weg direkt ins Feld (U50) */}
           {fehlend.length > 0 && (
             <div className="hinweis gold">
               Es fehlt noch {fehlend.map((f) => f.text).join(" und ")}. Ohne diese Angabe lässt sich
               keine Bankdatei erzeugen.{" "}
-              <Link href={`/admin/finanzen?abschnitt=regeln#${fehlend[0]!.anker}`}>Jetzt eintragen</Link>
+              <Link href={`/admin/einstellungen/lastschrift#${fehlend[0]!.anker}`}>Jetzt eintragen</Link>
             </div>
           )}
 
           {!ladefehler && (
             <>
-              <ZuTun todos={todos} imKopf={einziehbar ? undefined : naechste?.key} />
-              <KassenKennzahlen />
-              <GetraenkemonatKarte
-                monate={(monateRes.data ?? []) as unknown as MonatZeile[]}
-                vorgewaehlt={monat}
-              />
+              {typeof einzugstagRes.data === "string" && (
+                <NaechsterEinzug
+                  tag={einzugstagRes.data}
+                  heute={heute}
+                  frist={Number(wert("sepa.prenotification_days") || 14)}
+                  automatisch={wert("sepa.auto_collection") === "true"}
+                  angekuendigt={forderungen.filter((f) => f.status === "notified")}
+                  href={laufend ? `/admin/finanzen/einzuege/${laufend.id}` : einziehbar ? "/admin/finanzen/einzuege/neu" : null}
+                />
+              )}
+              <StandKennzahlen forderungen={forderungen} jahr={jahr} einzugstag={typeof einzugstagRes.data === "string" ? einzugstagRes.data : null} />
+              <ForderungsTabelle forderungen={forderungen} jahr={jahr} artVorwahl={art} standVorwahl={stand} />
             </>
           )}
-        </>
-      )}
-
-      {!ladefehler && gewaehlt === "forderungen" && (
-        <>
-          <section className="liste-abschnitt" aria-labelledby="h-quellen">
-            <Gruppenkopf titel="Woraus Forderungen entstehen" id="h-quellen" />
-            <p className="unterzeile">
-              Abgebucht wird hier noch nichts – das geschieht danach über einen Einzug.
-            </p>
-            <ul className="liste-gruppe" aria-label="Abrechnungen">
-              <li>
-                <Listenzeile
-                  href="/admin/finanzen?abschnitt=beitraege"
-                  titel={`Jahresbeiträge ${jahr}`}
-                  kontext="Einmal im Jahr · Vorschau prüfen, Forderungen erzeugen"
-                />
-              </li>
-              <li>
-                <Listenzeile
-                  href="/admin/arbeitsdienst"
-                  titel={`Arbeitsdienst ${jahr}`}
-                  kontext="Nach Saisonende · nicht geleistete Stunden abrechnen"
-                />
-              </li>
-              <li>
-                <Listenzeile
-                  href="/admin/finanzen?abschnitt=forderungen&art=guest"
-                  titel="Gastgebühren"
-                  kontext={
-                    gast && gast.anzahl > 0
-                      ? `Entstehen beim Buchen mit Gast · ${gast.anzahl} offen über ${formatCents(gast.summe_cents)}`
-                      : "Entstehen beim Buchen mit Gast · nichts offen"
-                  }
-                />
-              </li>
-              <li>
-                <ForderungVonHand mitglieder={mitglieder} />
-              </li>
-            </ul>
-          </section>
-
-          <section className="liste-abschnitt" aria-labelledby="h-forderungen">
-            <Gruppenkopf titel="Wer schuldet was" id="h-forderungen" />
-            <ForderungsFilter art={art} stand={stand} />
-            <ForderungsListe
-              forderungen={(forderungenRes.data ?? []) as unknown as ForderungZeile[]}
-              gefiltert={Boolean(art || stand)}
-            />
-          </section>
         </>
       )}
 
@@ -396,38 +338,6 @@ export default async function FinanzenSeite({
   );
 }
 
-/** Was gerade auf den Vorstand wartet, über alle Arten (kasseTodos). */
-function ZuTun({ todos, imKopf }: { todos: KasseTodo[]; imKopf?: string }) {
-  return (
-    <section className="liste-abschnitt" aria-labelledby="h-zutun">
-      <Gruppenkopf titel="Zu tun" id="h-zutun" neben="Alles, was gerade wartet – über alle Arten" />
-      {todos.length === 0 ? (
-        <Leerzustand text="Alles erledigt. Gerade wartet nichts in den Finanzen." />
-      ) : (
-        <ul className="liste-gruppe zu-tun" aria-label="Zu tun">
-          {todos.map((t) => (
-            <li key={t.key}>
-              <Listenzeile
-                href={t.href}
-                punkt={t.urgent ? "dringend" : "info"}
-                titel={
-                  <>
-                    <span className={`marke-klein ${t.marke.ton}`}>{t.marke.text}</span> {t.title}
-                  </>
-                }
-                kontext={t.text}
-                // Steht die Aufgabe schon als gelber Knopf im Kopf, nennt die
-                // Zeile sie nicht ein zweites Mal (U63).
-                hinweis={t.key === imKopf ? undefined : t.action}
-                hinweisTon={t.urgent ? "gold" : "leise"}
-              />
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
-  );
-}
 
 /** Die vier Schritte als Erklärung für alle, die die Finanzen nicht kennen. */
 function GeldErklaerung() {
@@ -608,41 +518,77 @@ const STAENDE = [
   { wert: "returned", label: "Zurückgebucht" },
 ] as const;
 
-function forderungsLink(stand: string, art: string | null) {
-  return `/admin/finanzen?abschnitt=forderungen${stand ? `&stand=${stand}` : ""}${art ? `&art=${art}` : ""}`;
-}
+
 
 /**
- * Eine Chipreihe für die Art, der Stand als Auswahlfeld daneben (U51, wie
- * U32 bei den Mitgliedern). Zwei Chipreihen mit vierzehn Chips waren am
- * Telefon ein halber Bildschirm. Die Frage „welche Getränke sind noch
- * offen?“ beantworten beide zusammen.
+ * Der nächste Einzug als Band oben in der Übersicht (Board Finanzen): wann
+ * er ist und ob die App ihn von selbst ankündigt (sepa.auto_collection).
  */
-function ForderungsFilter({ art, stand }: { art: ChargeKind | null; stand: string }) {
+function NaechsterEinzug({
+  tag, heute, frist, automatisch, angekuendigt, href,
+}: {
+  tag: string; heute: string; frist: number; automatisch: boolean;
+  angekuendigt: ForderungZeile[];
+  /** Der laufende Einzug oder „Einzug vorbereiten“; null, wenn es nichts einzuziehen gibt */
+  href: string | null;
+}) {
+  const tage = Math.round((Date.parse(`${tag}T12:00:00Z`) - Date.parse(`${heute}T12:00:00Z`)) / 86_400_000);
+  const datum = new Date(`${tag}T12:00:00Z`);
+  const monat = new Intl.DateTimeFormat("de-DE", { month: "short", timeZone: "UTC" }).format(datum).replace(".", "");
+  const ankuendigung = new Intl.DateTimeFormat("de-DE", { day: "numeric", month: "long", timeZone: "UTC" })
+    .format(new Date(Date.parse(`${tag}T12:00:00Z`) - frist * 86_400_000));
+  const summe = angekuendigt.reduce((s, f) => s + f.amount_cents, 0);
+  const personen = new Set(angekuendigt.map((f) => f.member_id)).size;
   return (
-    <div className="forderungs-filter">
-      <nav className="filterchips" aria-label="Art">
-        <Link href={forderungsLink(stand, null)} aria-current={art === null ? "true" : undefined}>
-          Alle Arten
+    <section className="naechster-einzug" aria-label="Nächster Einzug">
+      <span className="datums-kachel gross" aria-hidden="true">
+        <small>{monat}</small>
+        <b>{datum.getUTCDate()}</b>
+      </span>
+      <span className="text">
+        <b>{tage <= 0 ? "Einzug heute" : tage === 1 ? "Nächster Einzug morgen" : `Nächster Einzug in ${tage} Tagen`}</b>
+        <span>
+          {angekuendigt.length > 0
+            ? `${formatCents(summe)} von ${personen} ${personen === 1 ? "Mitglied" : "Mitgliedern"} · angekündigt${automatisch ? ` am ${ankuendigung}` : ""}`
+            : automatisch
+              ? `Die App kündigt ihn am ${ankuendigung} an und legt ihn von selbst an.`
+              : "Die Automatik ist aus. Bereite den Einzug von Hand vor oder schalte sie in den Einstellungen ein."}
+        </span>
+      </span>
+      {href ? (
+        <Link className="knopf haupt" href={href}>Einzug prüfen <span aria-hidden="true">›</span></Link>
+      ) : (
+        <Link className="knopf" href="/admin/einstellungen/lastschrift">Zu den Regeln</Link>
+      )}
+    </section>
+  );
+}
+
+/** Fünf Karten, eine je Stand (Board Finanzen); ein Klick filtert die Tabelle. */
+function StandKennzahlen({ forderungen, jahr, einzugstag }: { forderungen: ForderungZeile[]; jahr: number; einzugstag: string | null }) {
+  const von = (s: ForderungZeile["status"]) => forderungen.filter((f) => f.status === s);
+  const summe = (z: ForderungZeile[]) => formatCents(z.reduce((s, f) => s + f.amount_cents, 0));
+  const n = (z: ForderungZeile[]) => `${z.length} ${z.length === 1 ? "Forderung" : "Forderungen"}`;
+  const offen = von("open");
+  const ohne = offen.filter((f) => !f.hat_mandat).length;
+  const bezahlt = von("settled").filter((f) => (f.due_date ?? f.created_at).startsWith(String(jahr)));
+  const tag = einzugstag ? new Intl.DateTimeFormat("de-DE", { day: "2-digit", month: "2-digit", timeZone: "UTC" }).format(new Date(`${einzugstag}T12:00:00Z`)) : null;
+  const karten = [
+    { s: "open", label: "Offen", ton: "gelb", z: offen, info: `${n(offen)}${ohne ? ` · ${ohne} ohne Mandat` : ""}` },
+    { s: "notified", label: "Angekündigt", ton: "blau", z: von("notified"), info: `${n(von("notified"))}${tag ? ` · Einzug ${tag}` : ""}` },
+    { s: "submitted", label: "Im Einzug", ton: "blau", z: von("submitted"), info: von("submitted").length ? n(von("submitted")) : "gerade kein Einzug offen" },
+    { s: "returned", label: "Rückläufer", ton: "rot", z: von("returned"), info: n(von("returned")) },
+    { s: "settled", label: "Bezahlt", ton: "gruen", z: bezahlt, info: `in ${jahr}` },
+  ];
+  return (
+    <div className="stand-kennzahlen">
+      {karten.map((k) => (
+        <Link key={k.s} href={`/admin/finanzen?abschnitt=forderungen&stand=${k.s}`} className="stand-karte">
+          <span className={`stand-label ${k.ton}`}>{k.label}</span>
+          <b className="tnum">{summe(k.z)}</b>
+          <small>{k.info}</small>
         </Link>
-        {CHARGE_KINDS.map((k) => (
-          <Link key={k} href={forderungsLink(stand, k)} aria-current={k === art ? "true" : undefined}>
-            {CHARGE_KIND_LABEL[k]}
-          </Link>
-        ))}
-      </nav>
-      <form>
-        <input type="hidden" name="abschnitt" value="forderungen" />
-        {art && <input type="hidden" name="art" value={art} />}
-        <label className="bestand-wahl">
-          <span>Stand</span>
-          <AuswahlSofort name="stand" defaultValue={stand}>
-            {STAENDE.map((s) => (
-              <option key={s.wert || "alle"} value={s.wert}>{s.label}</option>
-            ))}
-          </AuswahlSofort>
-        </label>
-      </form>
+      ))}
     </div>
   );
 }

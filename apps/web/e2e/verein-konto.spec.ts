@@ -37,18 +37,19 @@ test.describe("Verein und Konto im iOS-Stil (TCM-42)", () => {
     await page.waitForURL(/\/verein\/arbeitsdienst$/);
     await expect(segment.getByRole("link", { name: "Arbeitsdienst" })).toHaveAttribute("aria-current", "page");
     const jahr = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Berlin" }).format(new Date()).slice(0, 4);
-    // Dein Stand (nur mit Soll) → Kommende Einsätze → Geleistet
+    // Board Arbeitsdienst: Dein Stand (nur mit Soll) → Geleistet → Kommende Einsätze
     const reihe = await koepfe(page);
     const einsaetze = reihe.findIndex((k) => /^Kommende Einsätze/.test(k));
     expect(einsaetze, reihe.join(" | ")).toBeGreaterThanOrEqual(0);
-    expect(reihe.indexOf(`Geleistet ${jahr}`), reihe.join(" | ")).toBeGreaterThan(einsaetze);
+    const geleistet = reihe.indexOf(`Geleistet ${jahr}`);
+    expect(geleistet, reihe.join(" | ")).toBeGreaterThanOrEqual(0);
+    expect(geleistet, reihe.join(" | ")).toBeLessThan(einsaetze);
     const stand = reihe.findIndex((k) => /^Dein Stand/.test(k));
-    if (stand >= 0) expect(stand).toBeLessThan(einsaetze);
+    if (stand >= 0) expect(stand).toBeLessThan(geleistet);
 
-    // Vergangene Einsätze als Zeile in blue-ink und zurück
-    await page.getByRole("link", { name: "Vergangene Einsätze" }).click();
-    await page.waitForURL(/\/verein\/arbeitsdienst\?vergangen=1$/);
-    await expect(page.getByRole("link", { name: "Kommende Einsätze" })).toBeVisible();
+    // Vergangene Einsätze stehen als Liste darunter, nicht hinter einem Link.
+    const vergangen = reihe.indexOf("Vergangene Einsätze");
+    if (vergangen >= 0) expect(vergangen).toBeGreaterThan(einsaetze);
 
     await page.goto("/verein");
     await expect(page).toHaveURL(/\/verein\/arbeitsdienst$/);
@@ -67,7 +68,7 @@ test.describe("Verein und Konto im iOS-Stil (TCM-42)", () => {
     // Der Name beginnt mit dem sichtbaren Text (WCAG 2.5.3).
     const monat = new Intl.DateTimeFormat("de-DE", { month: "long", timeZone: "Europe/Berlin" }).format(new Date());
     await expect(page.getByRole("link", { name: new RegExp(`^${monat} · läuft noch`) })).toHaveAttribute("href", "#zuletzt");
-    await expect(page.getByText("Wird mit der Monatsabrechnung eingezogen.")).toBeVisible();
+    await expect(page.getByText("Wird mit der Monatsabrechnung eingezogen.").first()).toBeVisible();
 
     // Ohne Menge nur das Plus, mit Menge die Kapsel −/Zahl/+ in blueSoft
     const zeile = page.locator("main .getraenke-liste li").first();
@@ -147,58 +148,47 @@ test.describe("Verein und Konto im iOS-Stil (TCM-42)", () => {
     await page.goto("/konto");
     await expect(page.getByRole("heading", { level: 1, name: "Konto" })).toBeVisible();
 
-    // Reihenfolge der Links und Knöpfe im Inhalt
+    // Board Konto: Profil, Abrechnung, Persönlich, Rechtliches, Abmelden, Kündigen
     const main = page.locator("main");
-    const ziele = await main.locator("a.gruppen-zeile, button.gruppen-zeile").evaluateAll((els) =>
-      els.map((el) => el.getAttribute("href") ?? el.textContent?.trim() ?? ""),
+    const bereiche = await main.locator("section[aria-labelledby], section[aria-label]").evaluateAll((els) =>
+      els.map((el) => el.getAttribute("aria-label") ?? document.getElementById(el.getAttribute("aria-labelledby") ?? "")?.textContent?.trim() ?? ""),
     );
-    const erwartet = ["/konto/profil", "/konto/abrechnung", "/datenschutz", "/impressum", "Abmelden", "/konto/loeschen"];
-    const gefunden = ziele.filter((z) => erwartet.includes(z) || z === "/verein/arbeitsdienst");
-    // Der Arbeitsdienst steht zwischen Abrechnung und Datenschutz, wenn es ein Soll gibt.
-    expect(gefunden.filter((z) => z !== "/verein/arbeitsdienst")).toEqual(erwartet);
-    if (gefunden.includes("/verein/arbeitsdienst")) {
-      expect(gefunden.indexOf("/verein/arbeitsdienst")).toBe(2);
+    const erwartet = ["Profil", "Abrechnung", "Persönlich", "Rechtliches", "Abmelden"];
+    expect(bereiche.filter((b) => erwartet.includes(b))).toEqual(erwartet);
+    const persoenlich = page.getByRole("navigation", { name: "Persönlich" });
+    for (const name of [/^Meine Daten/, /^Notfallkontakt/, /^Tennis/, /^Bankverbindung/, /^Einwilligungen/, /^Einstellungen/]) {
+      await expect(persoenlich.getByRole("link", { name })).toBeVisible();
     }
+    const rechtliches = page.getByRole("navigation", { name: "Rechtliches" });
+    for (const href of ["/datenschutz", "/impressum"]) {
+      await expect(rechtliches.locator(`a[href="${href}"]`)).toBeVisible();
+    }
+    await expect(page.getByRole("region", { name: "Abmelden" }).getByRole("button", { name: "Abmelden" })).toBeVisible();
+    await expect(main.locator('a[href="/konto/loeschen"]').last()).toBeVisible();
 
-    // Profilzeile: Avatar 60
-    const avatar = await main.locator(".profil-zeile .avatar").boundingBox();
-    expect(Math.round(avatar!.width)).toBe(60);
-    expect(Math.round(avatar!.height)).toBe(60);
-
-    // Abrechnung: eine Zeile „Offen · N Posten“ oder „Nichts offen“
-    await expect(page.getByRole("heading", { name: "Abrechnung" })).toBeVisible();
-    await expect(main.locator('a[href="/konto/abrechnung"]')).toHaveText(/^(Offen\s*\d+ Posten|Nichts offen)/);
-    await main.locator('a[href="/konto/abrechnung"]').click();
+    // Abrechnung: „Offen · N Posten“ oder „Nichts offen“, und der Weg zur Übersicht
+    const abrechnung = page.getByRole("region", { name: "Abrechnung" });
+    await expect(abrechnung).toContainText(/Offen · \d+ Posten|Nichts offen/);
+    await abrechnung.getByRole("link", { name: "Abrechnung ansehen" }).click();
     await page.waitForURL(/\/konto\/abrechnung$/);
     await expect(page.getByRole("heading", { level: 1, name: "Abrechnung" })).toBeVisible();
     await expect(page.locator("main .forderungen").first()).toContainText(/Zusammen|Nichts offen\./);
     await expect(page.getByRole("link", { name: "‹ Konto" })).toBeVisible();
 
-    // Die Profilzeile führt zu Persönlich und Einstellungen; die Seite trägt
-    // den Namen des Mitglieds (docs/begriffe.md), die Unterseiten führen dorthin zurück.
+    // Die Profilkarte führt zu den Einstellungen; die Seite trägt den Namen
+    // des Mitglieds (docs/begriffe.md).
     await page.goto("/konto");
-    const titel = ((await main.locator(".profil-zeile .titel b").textContent()) ?? "").trim();
+    const profil = page.getByRole("region", { name: "Profil" });
+    const titel = ((await profil.getByRole("heading", { level: 2 }).textContent()) ?? "").trim();
     expect(titel.length).toBeGreaterThan(0);
-    await main.locator('a[href="/konto/profil"]').click();
+    await profil.getByRole("link", { name: "Persönliches und Einstellungen" }).click();
     await page.waitForURL(/\/konto\/profil$/);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(titel);
-    expect(await koepfe(page)).toEqual(["Persönlich", "Einstellungen"]);
-    await expect(page.getByRole("group", { name: "Erscheinungsbild" })).toBeVisible();
-    // Bei 390 passt der Umschalter nicht neben den Titel: er steht als eigene
-    // Zeile darunter, bündig mit dem Text und ganz innerhalb der Gruppe.
-    const lage = await page.locator(".erscheinungsbild-zeile").evaluate((el) => {
-      const zeile = el.getBoundingClientRect();
-      const titel = el.querySelector(".titel")!.getBoundingClientRect();
-      const umschalter = el.querySelector(".segtoggle")!.getBoundingClientRect();
-      return { titelLinks: titel.left, titelUnten: titel.bottom, links: umschalter.left, oben: umschalter.top, rechts: umschalter.right, zeileRechts: zeile.right, zeileUnten: zeile.bottom, unten: umschalter.bottom };
-    });
-    expect(lage.oben).toBeGreaterThanOrEqual(lage.titelUnten);
-    expect(Math.round(lage.links)).toBe(Math.round(lage.titelLinks));
-    expect(lage.rechts).toBeLessThanOrEqual(lage.zeileRechts - 12);
-    expect(lage.unten).toBeLessThanOrEqual(lage.zeileUnten);
-    await page.getByRole("link", { name: "Meine Daten" }).click();
-    await page.waitForURL(/\/konto\/daten$/);
-    await page.getByRole("link", { name: `‹ ${titel}` }).click();
-    await page.waitForURL(/\/konto\/profil$/);
+    const erscheinungsbild = page.getByRole("group", { name: "Erscheinungsbild" });
+    await expect(erscheinungsbild).toBeVisible();
+    // Bei 390 passt der Umschalter ganz auf den Bildschirm.
+    const lage = await erscheinungsbild.boundingBox();
+    expect(lage!.x).toBeGreaterThanOrEqual(0);
+    expect(lage!.x + lage!.width).toBeLessThanOrEqual(390);
   });
 });

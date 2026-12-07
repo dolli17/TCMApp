@@ -357,3 +357,27 @@ export async function mannschaftSetzen(
         : "Mannschaft gespeichert.",
   };
 }
+
+/**
+ * Eine Notiz für den Vorstand anlegen (Board VwMitglied, „Notiz für den
+ * Vorstand schreiben“). Jede Notiz ist ein eigener Eintrag mit Verfasser und
+ * Zeit (add_member_note); der Verlauf zeigt sie gelb.
+ */
+export async function notizAnhaengen(id: string, text: string): Promise<AktionsErgebnis> {
+  const notiz = text.trim();
+  if (!notiz) return { ok: false, meldung: "Erst eine Notiz schreiben." };
+  const supabase = await createServerSupabase();
+  const { error } = await supabase.rpc("add_member_note", { p_member_id: id, p_body: notiz });
+  if (error) return { ok: false, meldung: translateDbError(error) };
+  neuLaden(id);
+  return { ok: true, meldung: "Notiz gespeichert." };
+}
+
+/** Eine einzelne Notiz löschen (delete_member_note). */
+export async function notizLoeschen(mitgliedId: string, notizId: string): Promise<AktionsErgebnis> {
+  const supabase = await createServerSupabase();
+  const { error } = await supabase.rpc("delete_member_note", { p_note_id: notizId });
+  if (error) return { ok: false, meldung: translateDbError(error) };
+  neuLaden(mitgliedId);
+  return { ok: true, meldung: "Notiz gelöscht." };
+}

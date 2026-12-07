@@ -1,10 +1,13 @@
-import { berlinDay, eventMonatsGruppen, stundenText, translateDbError } from "@tcm/core";
+import Link from "next/link";
+import {
+  berlinDay, eventKartenZeit, eventMonatsGruppen, eventSchluss, eventSchlussVorbei, eventTagKurz, stundenText,
+  translateDbError,
+} from "@tcm/core";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { alsMitgliedEvent } from "@/lib/veranstaltungen";
 import { dienstStand } from "@/lib/konto";
 import { DienstBalken } from "@/components/DienstBalken";
-import { EventZeile } from "@/components/EventZeile";
-import { Gruppe, GruppenZeile } from "@/components/Gruppe";
+import { DatumsKachel } from "@/components/EventZeile";
 import { VereinSegmente } from "@/components/VereinSegmente";
 import { Fehlerzustand } from "@/components/Fehlerzustand";
 
@@ -21,12 +24,7 @@ export const dynamic = "force-dynamic";
  *
  * Jede Quelle lädt für sich: schlägt eine fehl, steht dort der Fehler.
  */
-export default async function ArbeitsdienstSeite({
-  searchParams,
-}: {
-  searchParams: Promise<{ vergangen?: string }>;
-}) {
-  const vergangen = (await searchParams).vergangen === "1";
+export default async function ArbeitsdienstSeite() {
   const supabase = await createServerSupabase();
   const jahr = Number(berlinDay(new Date()).slice(0, 4));
 
@@ -40,89 +38,126 @@ export default async function ArbeitsdienstSeite({
   const dienst = standRes.data?.[0];
   const stand = dienst ? dienstStand(dienst) : null;
   const einsaetze = (eventsRes.data ?? []).map(alsMitgliedEvent).filter((e) => e.kind === "arbeitsdienst");
-  const gruppen = eventMonatsGruppen(einsaetze, jetzt, vergangen);
+  // Wie im Board: kommende als Karten, vergangene als Liste darunter
+  const kommende = eventMonatsGruppen(einsaetze, jetzt, false).flatMap((g) => g.events);
+  const vergangene = eventMonatsGruppen(einsaetze, jetzt, true).flatMap((g) => g.events);
   const eintraege = eintraegeRes.data ?? [];
-  const einsaetzeKopf = vergangen ? "Vergangene Einsätze" : "Kommende Einsätze";
+  const fehlt = stand ? Math.max(0, stand.soll - stand.ist) : 0;
 
   return (
-    <div className="verein-arbeitsdienst listenbreite">
-      <VereinSegmente aktiv="arbeitsdienst" />
+    <div className="verein-arbeitsdienst verein neu">
+      <VereinSegmente aktiv="arbeitsdienst" unter={`Dein Stand ${jahr}`} />
 
-      {/* --- Dein Stand ---------------------------------------------------- */}
-      {standRes.error ? (
-        <Gruppe kopf="Dein Stand" id="h-stand" als="div">
-          <Fehlerzustand kompakt titel="Dein Arbeitsdienst ließ sich nicht laden." text={translateDbError(standRes.error)} />
-        </Gruppe>
-      ) : stand && dienst ? (
-        <Gruppe kopf={`Dein Stand ${dienst.year}`} id="h-stand" als="div" fuss={stand.text}>
-          <div className="dienst-stand">
-            <div className="dienst-stand-kopf">
-              <span className="grosse-zahl tnum">{stand.wert}</span>
-              {stand.erledigt && (
-                <span className="erledigt">
-                  <HakenKreis /> Erledigt
-                </span>
-              )}
-            </div>
+      <div className="ad-oben">
+        {/* --- Dein Stand -------------------------------------------------- */}
+        {standRes.error ? (
+          <section className="ad-karte" aria-labelledby="h-stand">
+            <h2 id="h-stand" className="ad-kicker">Dein Stand</h2>
+            <Fehlerzustand kompakt titel="Dein Arbeitsdienst ließ sich nicht laden." text={translateDbError(standRes.error)} />
+          </section>
+        ) : stand && dienst ? (
+          <section className="ad-karte ad-stand" aria-labelledby="h-stand">
+            <h2 id="h-stand" className="ad-kicker">Dein Stand {dienst.year}</h2>
+            <p className="ad-zahl tnum">
+              <b>{stundenText(stand.ist)}</b>
+              {stand.soll > 0 && <span> / {stundenText(stand.soll)} h</span>}
+              {stand.soll === 0 && <span> h</span>}
+              {stand.erledigt && <span className="erledigt"><HakenKreis /> Erledigt</span>}
+            </p>
             {stand.soll > 0 && <DienstBalken ist={stand.ist} soll={stand.soll} />}
-          </div>
-        </Gruppe>
-      ) : null}
+            <p className="ad-text">
+              {stand.soll > 0 && !stand.erledigt
+                ? `Noch ${stundenText(fehlt)} ${fehlt === 1 ? "Stunde" : "Stunden"} bis zum Jahresende. `
+                : ""}
+              <span className="leise">{stand.text}</span>
+            </p>
+          </section>
+        ) : null}
 
-      {/* --- Einsätze ------------------------------------------------------ */}
-      {eventsRes.error ? (
-        <Gruppe kopf="Einsätze" id="h-einsaetze" als="div">
-          <Fehlerzustand kompakt titel="Die Einsätze ließen sich nicht laden." text={translateDbError(eventsRes.error)} />
-        </Gruppe>
-      ) : gruppen.length === 0 ? (
-        <Gruppe kopf={einsaetzeKopf} id="h-einsaetze">
-          <li className="gruppen-zeile leer-zeile">
-            {vergangen ? "Noch keine vergangenen Einsätze." : "Gerade ist kein Arbeitsdienst geplant."}
-          </li>
-        </Gruppe>
-      ) : (
-        gruppen.map((g, i) => (
-          <Gruppe
-            key={g.schluessel}
-            kopf={i === 0 ? `${einsaetzeKopf} · ${g.titel}` : g.titel}
-            id={`h-${g.schluessel}`}
-          >
-            {g.events.map((e) => (
-              <li key={e.id}><EventZeile e={e} jetzt={jetzt} /></li>
-            ))}
-          </Gruppe>
-        ))
-      )}
-      <Gruppe als="nav" label="Zeitraum der Einsätze">
-        <GruppenZeile
-          href={vergangen ? "/verein/arbeitsdienst" : "/verein/arbeitsdienst?vergangen=1"}
-          titel={<span className="link-text">{vergangen ? "Kommende Einsätze" : "Vergangene Einsätze"}</span>}
-        />
-      </Gruppe>
-
-      {/* --- Geleistet ----------------------------------------------------- */}
-      <Gruppe kopf={`Geleistet ${jahr}`} id="h-geleistet">
-        {eintraegeRes.error ? (
-          <li>
+        {/* --- Geleistet --------------------------------------------------- */}
+        <section className="ad-karte ad-geleistet" aria-labelledby="h-geleistet">
+          <h2 id="h-geleistet">Geleistet {jahr}</h2>
+          {eintraegeRes.error ? (
             <Fehlerzustand kompakt titel="Deine Einsätze ließen sich nicht laden." text={translateDbError(eintraegeRes.error)} />
-          </li>
-        ) : eintraege.length === 0 ? (
-          <li className="gruppen-zeile leer-zeile">Noch keine Stunden eingetragen.</li>
+          ) : eintraege.length === 0 ? (
+            <p className="ad-leer">Noch keine Stunden eingetragen.</p>
+          ) : (
+            <ul>
+              {eintraege.map((e) => (
+                <li key={e.id} className={e.bestaetigt ? undefined : "offen"}>
+                  <span className="titel">
+                    <b>{e.description?.trim() || "Arbeitsdienst"}</b>
+                    <small>{geleistetZeile(e)}</small>
+                  </span>
+                  <span className="stunden tnum">{stundenText(Number(e.hours))} h</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      </div>
+
+      {/* --- Kommende Einsätze --------------------------------------------- */}
+      <section className="ad-abschnitt" aria-labelledby="h-kommend">
+        <h2 id="h-kommend">Kommende Einsätze</h2>
+        {eventsRes.error ? (
+          <Fehlerzustand kompakt titel="Die Einsätze ließen sich nicht laden." text={translateDbError(eventsRes.error)} />
+        ) : kommende.length === 0 ? (
+          <p className="ad-leer karte">Gerade ist kein Arbeitsdienst geplant.</p>
         ) : (
-          eintraege.map((e) => (
-            <li key={e.id} className={`gruppen-zeile geleistet-zeile${e.bestaetigt ? "" : " offen"}`}>
-              <span className="geleistet-symbol" aria-hidden="true">
-                {e.bestaetigt ? <HakenKreis /> : <Uhr />}
-              </span>
-              <span className="titel">
-                {e.description?.trim() || "Arbeitsdienst"}
-                <small>{geleistetZeile(e)}</small>
-              </span>
-              <span className="stunden tnum">{stundenText(Number(e.hours))} h</span>
-            </li>
-          ))
+          <ul className="ad-einsaetze">
+            {kommende.map((e) => {
+              const angemeldet = e.mein_status === "registered";
+              const zu = e.status === "cancelled" || eventSchlussVorbei(e, jetzt);
+              return (
+                <li key={e.id} className={angemeldet ? "deins" : undefined}>
+                  <Link href={`/verein/veranstaltungen/${e.id}`} className="ad-einsatz-kopf">
+                    <DatumsKachel startsAt={e.starts_at} />
+                    <span className="titel"><b>{e.title}</b><small>{eventKartenZeit(e)}</small></span>
+                    {e.work_hours ? <span className="stunden-marke">+{stundenText(e.work_hours)} h</span> : null}
+                  </Link>
+                  <div className="ad-einsatz-fuss">
+                    <small>
+                      {e.personen} angemeldet
+                      {e.registration_enabled ? ` · Anmeldeschluss ${eventTagKurz(eventSchluss(e))}` : ""}
+                    </small>
+                    {angemeldet ? (
+                      <span className="dein-marker">Angemeldet</span>
+                    ) : e.status === "cancelled" ? (
+                      <span className="neben-marke rot">Abgesagt</span>
+                    ) : e.registration_enabled && !zu ? (
+                      <Link href={`/verein/veranstaltungen/${e.id}#anmeldung`} className="knopf haupt klein" aria-label={`Für ${e.title} anmelden`}>
+                        Anmelden
+                      </Link>
+                    ) : null}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
         )}
-      </Gruppe>
+      </section>
+
+      {/* --- Vergangene Einsätze ------------------------------------------- */}
+      {vergangene.length > 0 && (
+        <section className="ad-abschnitt" aria-labelledby="h-vergangen">
+          <h2 id="h-vergangen">Vergangene Einsätze</h2>
+          <ul className="ad-vergangen">
+            {vergangene.map((e) => (
+              <li key={e.id}>
+                <Link href={`/verein/veranstaltungen/${e.id}`}>
+                  <DatumsKachel startsAt={e.starts_at} leise />
+                  <span className="titel">
+                    <b>{e.title}</b>
+                    <small>{eventKartenZeit(e)}{e.work_hours ? ` · ${stundenText(e.work_hours)} Stunden` : ""}</small>
+                  </span>
+                  <span className="vorbei">{e.status === "cancelled" ? "Abgesagt" : "Vorbei"}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </div>
   );
 }
@@ -142,15 +177,6 @@ function HakenKreis() {
     <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
       <circle cx="12" cy="12" r="10" fill="currentColor" />
       <path d="m7.5 12.5 3 3 6-6.5" fill="none" stroke="var(--surf)" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
-}
-
-function Uhr() {
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-      <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" strokeWidth="1.8" />
-      <path d="M12 7v5l3 2" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
     </svg>
   );
 }

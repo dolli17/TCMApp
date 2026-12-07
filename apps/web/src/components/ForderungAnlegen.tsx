@@ -24,8 +24,8 @@ export interface MitgliedWahl {
  * Die Forderung entsteht offen; angekündigt und eingezogen wird sie wie jede
  * andere über „Zur Ankündigung bereit“ und den Lastschriftlauf.
  */
-export function ForderungAnlegen({ mitglieder }: { mitglieder: MitgliedWahl[] }) {
-  const [name, setName] = useState("");
+export function ForderungAnlegen({ mitglieder, vorwahl }: { mitglieder: MitgliedWahl[]; vorwahl?: string }) {
+  const [name, setName] = useState(() => mitglieder.find((m) => m.id === vorwahl)?.name ?? "");
   const [art, setArt] = useState<HandArt>("misc");
   const [betrag, setBetrag] = useState("");
   const [beschreibung, setBeschreibung] = useState("");

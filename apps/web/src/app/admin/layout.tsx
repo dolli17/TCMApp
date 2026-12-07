@@ -1,6 +1,7 @@
 import { headers } from "next/headers";
 import { darfPlaetze, getCurrentMember, isAdmin } from "@/lib/supabase/server";
 import { PFAD_KOPF } from "@/lib/pfad";
+import { VerwaltungRahmen } from "@/components/VerwaltungRahmen";
 
 /** Was der Platzwart unter /admin sehen darf: Plaetze & Serien. */
 const PLATZ_BEREICH = "/admin/plaetze";
@@ -28,12 +29,13 @@ const PLATZ_BEREICH = "/admin/plaetze";
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   const angemeldet = await getCurrentMember();
   const rollen = angemeldet?.roles ?? [];
-
-  if (angemeldet && isAdmin(rollen)) return children;
-
   const pfad = (await headers()).get(PFAD_KOPF) ?? "";
   const imPlatzBereich = pfad === PLATZ_BEREICH || pfad.startsWith(`${PLATZ_BEREICH}/`);
-  if (angemeldet && darfPlaetze(rollen) && imPlatzBereich) return children;
+
+  if (angemeldet && (isAdmin(rollen) || (darfPlaetze(rollen) && imPlatzBereich))) {
+    // Nur Darstellung - die Rechte prüfen weiter die RPCs.
+    return <VerwaltungRahmen platzBereich={PLATZ_BEREICH}>{children}</VerwaltungRahmen>;
+  }
 
   return <div className="hinweis fehler">Dieser Bereich der Verwaltung ist dem Vorstand und den App Admins vorbehalten.</div>;
 }

@@ -2,8 +2,8 @@
 
 import { useEffect, useRef, useState, useTransition } from "react";
 import { serieAendern, serieBeenden } from "@/app/admin/plaetze/aktionen";
-import { Listenzeile } from "@/components/Listenzeile";
 import { Leerzustand } from "@/components/Leerzustand";
+import { Listenzeile } from "@/components/Listenzeile";
 import { useVerwerfenFrage } from "@/components/VerwerfenFrage";
 import { KapselFeld } from "./KapselFeld";
 import { Rueckfrage } from "./Rueckfrage";
@@ -22,8 +22,15 @@ export interface SerienZeile {
 }
 
 const WOCHENTAGE = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
-const KURZ = ["SO", "MO", "DI", "MI", "DO", "FR", "SA"];
-const DATUM = new Intl.DateTimeFormat("de-DE");
+const KURZDATUM = new Intl.DateTimeFormat("de-DE", { day: "2-digit", month: "2-digit" });
+
+/** Farbe des Balkens nach Art: Training blau, Spiele gold, Pflege und Sperren rot (Board VwSerien). */
+function artTon(art: string): string {
+  const a = art.toLowerCase();
+  if (a.includes("spiel")) return "gold";
+  if (a.includes("pflege") || a.includes("sperr")) return "rot";
+  return "blau";
+}
 
 /**
  * Angelegte Serien als Listenzeilen (docs/design/clubhaus/verwaltung, VwSerien):
@@ -51,28 +58,55 @@ export function SerienListe({ serien }: { serien: SerienZeile[] }) {
         </div>
       )}
 
-      <ul className="liste-gruppe" aria-label="Serien">
-        {serien.map((s) => (
-          <li key={s.id}>
-            <Listenzeile
-              symbol={<span className="serien-kachel">{KURZ[s.weekday]}</span>}
-              titel={s.title}
-              kontext={
-                <>
-                  <span className="zeit tnum">
-                    {WOCHENTAGE[s.weekday]} · {String(s.start_time).slice(0, 5)} – {String(s.end_time).slice(0, 5)}
+      <div className="serien-tabelle">
+        <table aria-label="Serien">
+          <thead>
+            <tr>
+              <th scope="col">Serie</th>
+              <th scope="col">Tag</th>
+              <th scope="col">Zeit</th>
+              <th scope="col">Platz</th>
+              <th scope="col">Zeitraum</th>
+              <th scope="col">Noch</th>
+              <th scope="col"><span className="sr-only">Bearbeiten</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            {serien.map((s) => (
+              <tr key={s.id}>
+                <th scope="row">
+                  <span className={`serien-balken ${artTon(s.type_name)}`} aria-hidden="true" />
+                  <span className="serien-name">
+                    <b>{s.title}</b>
+                    <small>{s.type_name}</small>
                   </span>
-                  <br />
-                  {s.type_name} · {s.court_name} · bis {DATUM.format(new Date(s.valid_to))}
-                </>
-              }
-              hinweis={`${s.kuenftige} offen`}
-              label={`${s.title}, ${WOCHENTAGE[s.weekday]} ${String(s.start_time).slice(0, 5)}`}
-              onClick={laeuft ? undefined : () => setBearbeitet(s)}
-            />
-          </li>
-        ))}
-      </ul>
+                </th>
+                <td>{WOCHENTAGE[s.weekday]}</td>
+                <td className="tnum zeit">{String(s.start_time).slice(0, 5)}–{String(s.end_time).slice(0, 5)}</td>
+                <td>{s.court_name}</td>
+                <td className="tnum">{KURZDATUM.format(new Date(s.valid_from))}–{KURZDATUM.format(new Date(s.valid_to))}</td>
+                <td>
+                  <span className={`art-marke ${s.kuenftige > 0 ? "blau" : "grau"}`}>
+                    {s.kuenftige > 0 ? `${s.kuenftige} ${s.kuenftige === 1 ? "Termin" : "Termine"}` : "beendet"}
+                  </span>
+                </td>
+                <td>
+                  <button
+                    type="button"
+                    className="mehr-knopf"
+                    aria-label={`${s.title}, ${WOCHENTAGE[s.weekday]} ${String(s.start_time).slice(0, 5)} bearbeiten`}
+                    disabled={laeuft}
+                    onClick={() => setBearbeitet(s)}
+                  >
+                    <span aria-hidden="true">···</span>
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="serien-fuss">Eine Serie beenden löscht nur künftige Termine. Was schon war, bleibt in der Belegung.</p>
 
       {bearbeitet && (
         <SerienFenster

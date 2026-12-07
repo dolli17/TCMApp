@@ -49,6 +49,30 @@ export interface AdminTodoInput {
    * (Altfall aus der Zeit der zwei Schritte, TCM-66)
    */
   closedDrinkMonths?: { year: number; month: number }[];
+  /**
+   * Genauer als die Zahlen oben (Board VwEingang): wer zurückgebucht wurde,
+   * seit wann der älteste Antrag wartet, was im Einzug steckt, was im
+   * Getränkemonat entnommen wurde. Fehlt etwas, bleibt der allgemeine Satz.
+   */
+  details?: {
+    returnedNames?: string[];
+    returnedTotalCents?: number;
+    oldestApplicationDays?: number;
+    batch?: { collectionDate: string; count: number; totalCents: number };
+    drinkMonths?: { year: number; month: number; entries: number; members?: number; totalCents?: number }[];
+  };
+}
+
+/** "Tim Wagner und Eva Schulz", ab drei Namen "Tim Wagner, Eva Schulz und 3 weiteren" */
+function namenListe(namen: string[]): string {
+  if (namen.length <= 2) return namen.join(" und ");
+  return `${namen.slice(0, 2).join(", ")} und ${namen.length - 2} weiteren`;
+}
+
+/** "15.12." */
+function tagMonat(iso: string): string {
+  const [, m, t] = iso.slice(0, 10).split("-");
+  return `${t}.${m}.`;
 }
 
 export interface AdminTodo {
@@ -88,7 +112,11 @@ export function adminTodos(input: AdminTodoInput): AdminTodo[] {
     liste.push({
       key: "antraege",
       title: n === 1 ? "1 Mitgliedsantrag" : `${n} Mitgliedsanträge`,
-      text: "Prüfen, Mitgliedschaft zuordnen, Zugang anlegen.",
+      text: input.details?.oldestApplicationDays !== undefined
+        ? input.details.oldestApplicationDays === 0
+          ? "Der älteste ist von heute."
+          : `Ältester seit ${input.details.oldestApplicationDays} ${input.details.oldestApplicationDays === 1 ? "Tag" : "Tagen"} offen`
+        : "Prüfen, Mitgliedschaft zuordnen, Zugang anlegen.",
       action: "Anträge prüfen",
       href: "/admin/mitglieder/antraege",
       urgent: true,
@@ -100,7 +128,10 @@ export function adminTodos(input: AdminTodoInput): AdminTodo[] {
     liste.push({
       key: "ruecklaeufer",
       title: n === 1 ? "1 Rückläufer offen" : `${n} Rückläufer offen`,
-      text: "Zurückgebuchte Lastschriften klären und den Betrag neu fordern.",
+      text: input.details?.returnedNames?.length
+        ? `Lastschriften von ${namenListe(input.details.returnedNames)} kamen zurück`
+          + (input.details.returnedTotalCents !== undefined ? ` · ${formatCents(input.details.returnedTotalCents)}` : "")
+        : "Zurückgebuchte Lastschriften ansehen; sie kommen in den nächsten Einzug.",
       action: "Rückläufer ansehen",
       href: "/admin/finanzen?abschnitt=forderungen&stand=returned",
       urgent: true,
@@ -116,10 +147,16 @@ export function adminTodos(input: AdminTodoInput): AdminTodo[] {
   ].sort((a, b) => a.year * 12 + a.month - (b.year * 12 + b.month));
   for (const p of vorbei) {
     const name = MONATE[p.month - 1];
+    const d = input.details?.drinkMonths?.find((x) => x.year === p.year && x.month === p.month);
     liste.push({
       key: `getraenke-${p.year}-${p.month}`,
       title: `Getränkemonat ${name} abrechnen`,
-      text: "Der Monat ist vorbei. Abrechnen macht daraus die Forderungen, damit sie in den Einzug können.",
+      text: d
+        ? [
+            `${d.entries} ${d.entries === 1 ? "Entnahme" : "Entnahmen"}${d.members !== undefined ? ` von ${d.members} ${d.members === 1 ? "Mitglied" : "Mitgliedern"}` : ""}`,
+            d.totalCents !== undefined ? formatCents(d.totalCents) : null,
+          ].filter(Boolean).join(" · ")
+        : "Der Monat ist vorbei. Abrechnen macht daraus die Forderungen, damit sie in den Einzug können.",
       action: `${name} abrechnen`,
       href: getraenkemonatHref(p),
       urgent: true,
@@ -133,8 +170,12 @@ export function adminTodos(input: AdminTodoInput): AdminTodo[] {
   if (input.batchStatus === "draft") {
     liste.push({
       key: "lauf-datei",
-      title: "Einzug: Bankdatei erzeugen",
-      text: "Die Bankdatei kannst du schon jetzt erzeugen und einreichen. Abgebucht wird erst am Abbuchungstag.",
+      title: input.details?.batch
+        ? `Einzug am ${Number(input.details.batch.collectionDate.slice(8, 10))}. ${MONATE[Number(input.details.batch.collectionDate.slice(5, 7)) - 1]} prüfen`
+        : "Einzug: Bankdatei erzeugen",
+      text: input.details?.batch
+        ? `Abbuchung am ${tagMonat(input.details.batch.collectionDate)} · ${input.details.batch.count} ${input.details.batch.count === 1 ? "Lastschrift" : "Lastschriften"} · ${formatCents(input.details.batch.totalCents)}`
+        : "Die Bankdatei kannst du schon jetzt erzeugen und einreichen. Abgebucht wird erst am Abbuchungstag.",
       action: "Zum Einzug",
       href: input.batchHref,
       urgent: true,

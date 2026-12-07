@@ -21,6 +21,29 @@ describe("adminTodos", () => {
     expect(adminTodos({ ...leer, today: "2026-09-10" })).toEqual([]);
   });
 
+  it("mit Details stehen Namen, Alter, Einzug und Entnahmen im Text (Board VwEingang)", () => {
+    const t = adminTodos({
+      ...leer, today: "2026-12-04", openApplications: 3, returnedCharges: 2, batchStatus: "draft", batchHref: "/x",
+      openDrinkMonths: [{ year: 2026, month: 11 }, { year: 2026, month: 12 }],
+      details: {
+        returnedNames: ["Tim Wagner", "Eva Schulz"], returnedTotalCents: 17990, oldestApplicationDays: 6,
+        batch: { collectionDate: "2026-12-15", count: 219, totalCents: 1834000 },
+        drinkMonths: [{ year: 2026, month: 11, entries: 61, members: 24, totalCents: 41240 }],
+      },
+    });
+    const text = Object.fromEntries(t.map((x) => [x.key, x]));
+    expect(text.antraege!.text).toBe("Ältester seit 6 Tagen offen");
+    expect(text.ruecklaeufer!.text).toBe("Lastschriften von Tim Wagner und Eva Schulz kamen zurück · 179,90\u00a0€");
+    expect(text["getraenke-2026-11"]!.text).toBe("61 Entnahmen von 24 Mitgliedern · 412,40\u00a0€");
+    expect(text["lauf-datei"]!.title).toBe("Einzug am 15. Dezember prüfen");
+    expect(text["lauf-datei"]!.text).toBe("Abbuchung am 15.12. · 219 Lastschriften · 18.340,00\u00a0€");
+  });
+
+  it("ab drei Namen werden die Rückläufer zusammengefasst", () => {
+    const t = adminTodos({ ...leer, today: "2026-09-10", returnedCharges: 4, details: { returnedNames: ["A B", "C D", "E F", "G H"] } });
+    expect(t[0]!.text).toBe("Lastschriften von A B, C D und 2 weiteren kamen zurück");
+  });
+
   it("Antraege und Ruecklaeufer sind zu handeln, mit Zahl im Titel", () => {
     const t = adminTodos({ ...leer, today: "2026-09-10", openApplications: 2, returnedCharges: 1 });
     expect(t.map((x) => x.title)).toEqual(["2 Mitgliedsanträge", "1 Rückläufer offen"]);

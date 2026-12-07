@@ -123,8 +123,8 @@ test.describe("Konto › Mannschaft", () => {
       kontexte.push(eingeladener);
 
       // --- MF lädt ein ---------------------------------------------------
-      await mf.goto("/konto/profil");
-      await mf.getByRole("link", { name: /^Mannschaft/ }).click();
+      await mf.goto("/konto");
+      await mf.getByRole("region", { name: "Persönlich" }).getByRole("link", { name: /^Mannschaft/ }).click();
       await mf.waitForURL(/\/konto\/mannschaft/);
       await mf.getByLabel(MANNSCHAFT_TEXT.sucheLabel).fill(vorher.last_name);
       const kandidat = mf.getByTestId("kandidat").filter({ hasText: name });
@@ -135,8 +135,10 @@ test.describe("Konto › Mannschaft", () => {
       await expect(kandidat.getByRole("button", { name: "Eingeladen" })).toBeDisabled();
 
       // --- Mitglied nimmt an, mit Telefon --------------------------------
-      await eingeladener.goto("/konto/profil");
-      await expect(eingeladener.getByRole("link", { name: /^Mannschaft/ })).toContainText("neue Einladung");
+      await eingeladener.goto("/konto");
+      await expect(
+        eingeladener.getByRole("region", { name: "Persönlich" }).getByRole("link", { name: /^Mannschaft/ }),
+      ).toContainText("neue Einladung");
       await eingeladener.goto("/konto/mannschaft");
       const einladung = eingeladener.getByTestId("einladung").filter({ hasText: mannschaft });
       await expect(einladung).toContainText(`lädt dich in die Mannschaft ${mannschaft} ein.`);
@@ -205,7 +207,8 @@ test.describe("Konto › Mannschaft", () => {
       test("Unterseite Mannschaft als Mannschaftsführer", async ({ page }) => {
         await anmelden(page, NUTZER.mitglied);
         await page.goto("/konto/mannschaft");
-        await expect(page.getByRole("heading", { name: MANNSCHAFT_TEXT.hinzufuegenTitel })).toBeVisible();
+        // Im Web heißt der Abschnitt wie im Board „Spieler einladen“.
+        await expect(page.getByRole("heading", { name: "Spieler einladen" })).toBeVisible();
         await axePruefen(page);
       });
     });

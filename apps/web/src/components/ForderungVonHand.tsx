@@ -13,17 +13,23 @@ import { Listenzeile } from "@/components/Listenzeile";
 export function ForderungVonHand({
   mitglieder,
   alsKnopf = false,
+  anfangsOffen = false,
+  vorwahl,
 }: {
   mitglieder: MitgliedWahl[];
   alsKnopf?: boolean;
+  /** Beim Laden schon offen (?neu=1 aus Eingang oder Mitgliedsseite) */
+  anfangsOffen?: boolean;
+  /** Das Mitglied steht schon im Feld (?mitglied=…) */
+  vorwahl?: string;
 }) {
-  const [offen, setOffen] = useState(false);
+  const [offen, setOffen] = useState(anfangsOffen);
 
   return (
     <>
       {alsKnopf ? (
-        <button type="button" className="knopf" onClick={() => setOffen(true)}>
-          Forderung anlegen
+        <button type="button" className="knopf haupt" onClick={() => setOffen(true)}>
+          <span aria-hidden="true">+</span> Forderung anlegen
         </button>
       ) : (
         <Listenzeile
@@ -34,7 +40,7 @@ export function ForderungVonHand({
       )}
       {offen && (
         <FensterKnopf titel="Forderung von Hand" offen onSchliessen={() => setOffen(false)}>
-          <ForderungAnlegen mitglieder={mitglieder} />
+          <ForderungAnlegen mitglieder={mitglieder} vorwahl={vorwahl} />
         </FensterKnopf>
       )}
     </>

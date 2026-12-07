@@ -118,6 +118,12 @@ Reihenfolge der Abschnitte. Die Texte stehen in `docs/begriffe.md`.
 
 ### Nur im Web
 
+> **Abgelöst für das Web am Schreibtisch (Dezember 2026):** Seiten der
+> Mitglieder und die Verwaltung folgen dem Board „TCM Web – neues Design“
+> (Seitenleiste mit Unterpunkten, Tabellen mit Seitenblatt, Einstellungen als
+> eigene Seiten). Was unten steht, gilt weiter für den Kiosk und für das Web
+> am Telefon, das sich nach iOS richtet.
+
 Verwaltung am Schreibtisch und Kiosk gibt es in der App nicht. Sie übernehmen die
 Bausteine aus Abschnitt 2:
 

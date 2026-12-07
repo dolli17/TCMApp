@@ -15,7 +15,12 @@ import { initialen, Mitspielersuche, type MitspielerHandle } from "@/components/
 import { SperrGrund } from "@/components/SperrGrund";
 import { KapselFeld } from "./KapselFeld";
 
+/** Eine Serie, wie die Verwaltung sie im Blatt eines Serientermins zeigt (Board VwBelegung). */
+export interface SerieKurz { id: string; weekday: number; valid_to: string; kuenftige: number; court_name: string }
+
 interface Props {
+  /** Nur in der Verwaltung: Serien, damit ein Serientermin Wiederholung und Rest zeigt. */
+  serien?: SerieKurz[];
   fenster: Fenster;
   datum: string;
   plaetze: Platz[];
@@ -54,7 +59,7 @@ interface Props {
   onTagLaden: (tag: string) => Promise<AktionsErgebnis & { belegung?: TagesBelegung[] }>;
   /** Gibt die Zahl der Kollisionen zurueck, wenn ohne Verdraengen abgebrochen wurde. */
   onSperren: (
-    courtId: string, minute: number, typCode: string, grund: string, verdraengen: boolean,
+    platzIds: string[], von: number, bis: number, typCode: string, grund: string, verdraengen: boolean,
   ) => Promise<number | null>;
   /** Wie onSperren, fuer eine bestehende Sperrung. Minuten am Tag des Plans. */
   onSperreAendern: (
@@ -65,6 +70,8 @@ interface Props {
   /** nurFilter: die Suche lief schon, nur "Nur für …" aendert sich. */
   onAusschreiben: (bookingId: string, gesucht: boolean, filter?: PartnerFilter, nurFilter?: boolean) => void;
   onBeitreten: (bookingId: string) => void;
+  /** Als Mitspieler austragen (leave_booking). */
+  onAustragen: (bookingId: string) => void;
   onSchliessen: () => void;
 }
 
@@ -86,22 +93,40 @@ const tagText = (tag: string) => TAG.format(new Date(`${tag}T12:00:00Z`));
  */
 export function BuchungsFenster(props: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const seitlich = useRef(false);
 
   useEffect(() => {
     const el = dialog.current;
-    if (el && !el.open) el.showModal();
+    if (!el || el.open) return;
+    // Board Plätze: am Rechner steht das Blatt rechts neben dem Plan, der Plan
+    // bleibt bedienbar. Am Telefon faehrt es als Blatt von unten herein.
+    seitlich.current = window.matchMedia("(min-width: 1024px)").matches;
+    if (seitlich.current) {
+      el.show();
+      el.querySelector<HTMLElement>(".blatt-zu")?.focus({ preventScroll: true });
+    } else {
+      el.showModal();
+    }
   }, []);
 
   return (
     <dialog
       ref={dialog}
-      className="fenster blatt"
-      onClose={props.onSchliessen}
-      onCancel={props.onSchliessen}
+      className="fenster blatt blatt-neu"
+      // Nur das eigene Schließen zählt, nicht das einer Rückfrage darin.
+      onClose={(e) => { if (e.target === dialog.current) props.onSchliessen(); }}
+      onCancel={(e) => { if (e.target === dialog.current) props.onSchliessen(); }}
+      onKeyDown={(e) => {
+        // Ein nicht modaler Dialog schliesst nicht von selbst mit Escape.
+        if (e.key === "Escape" && seitlich.current && !e.defaultPrevented) {
+          e.preventDefault();
+          props.onSchliessen();
+        }
+      }}
       onClick={(e) => {
         // Klick auf die Flaeche neben dem Fenster schliesst es. Das Ziel ist
         // nur dann der Dialog selbst, wenn wirklich daneben geklickt wurde.
-        if (e.target === dialog.current) dialog.current?.close();
+        if (e.target === dialog.current && !seitlich.current) dialog.current?.close();
       }}
       aria-label={props.fenster.modus === "buchen" ? "Platz buchen" : "Buchung verwalten"}
     >
@@ -115,35 +140,55 @@ export function BuchungsFenster(props: Props) {
   );
 }
 
-function Kopf({ kicker, titel, marke, onSchliessen, zu = "Abbrechen" }: {
-  kicker: string; titel: string; marke?: ReactNode; onSchliessen: () => void;
-  /** "Schließen", wo nichts bearbeitet wird (Buchungsblatt.swift) */
-  zu?: "Abbrechen" | "Schließen";
+/**
+ * Kopf eines Blatts (Board Buchungsblätter): oben links Kicker oder Marke,
+ * rechts „Bearbeiten“ und Schließen; darunter groß die Zeit, klein der Ort.
+ */
+function Kopf({ kicker, marke, titel, ort, onBearbeiten, onSchliessen, klein }: {
+  kicker?: string; marke?: ReactNode; titel: string; ort?: string;
+  onBearbeiten?: () => void; onSchliessen: () => void;
+  /** Ein Satz statt einer Zeit („Anderer Platz oder andere Zeit“) */
+  klein?: boolean;
 }) {
   return (
-    // iOS-Stil (docs/design/ios-stil.md, Abschnitt 6; TCM-40): Abbrechen
-    // oben links, Zeit und Ort klein in der Mitte, bestätigt wird unten.
-    <div className="fenster-kopf blatt-kopf buchungs-kopf">
-      <button type="button" className="blatt-abbrechen" onClick={onSchliessen}>
-        {zu}
-      </button>
-      <div className="blatt-kopf-titel">
-        <div className="blatt-titel">
-          <h2 className="tnum">{titel}</h2>
-          {marke}
-        </div>
-        <p className="blatt-wo">{kicker}</p>
+    <div className="fenster-kopf blatt-kopf">
+      <div className="blatt-kopf-zeile">
+        {marke ?? (kicker ? <p className="blatt-kicker">{kicker}</p> : <span />)}
+        <span className="blatt-kopf-knoepfe">
+          {onBearbeiten && (
+            <button type="button" className="blatt-bearbeiten" onClick={onBearbeiten}>Bearbeiten</button>
+          )}
+          <button type="button" className="blatt-zu" aria-label="Schließen" onClick={onSchliessen}>
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
+            </svg>
+          </button>
+        </span>
       </div>
-      <span aria-hidden="true" />
+      <h2 className={`blatt-zeit tnum${klein ? " satz" : ""}`}>{titel}</h2>
+      {ort && <p className="blatt-ort">{ort}</p>}
     </div>
   );
 }
 
+const MARKE = {
+  dein: <span className="blatt-marke gelb">Dein Spiel</span>,
+  dabei: <span className="blatt-marke gelb">Du bist dabei</span>,
+  sucht: <span className="blatt-marke blau">Mitspieler gesucht</span>,
+};
+
 function SperrSymbol() {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" focusable="false">
-      <circle cx="12" cy="12" r="8.5" />
-      <path d="m6 18 12-12" />
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" focusable="false">
+      <path d="M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3" />
+    </svg>
+  );
+}
+
+function SerienSymbol() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" focusable="false">
+      <path d="M4 9h13l-3-3M20 15H7l3 3" />
     </svg>
   );
 }
@@ -151,7 +196,14 @@ function SperrSymbol() {
 /** Fehler der Datenbank - ueber dem Hauptknopf, damit man ihn beim Klicken sieht. */
 function Fehler({ text }: { text: string | null }) {
   if (!text) return null;
-  return <div className="hinweis fehler" role="alert">{text}</div>;
+  return (
+    <div className="blatt-fehler" role="alert">
+      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+        <path d="M12 4 2.5 20h19zM12 10v4.5M12 17.2v.3" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+      <span>{text}</span>
+    </div>
+  );
 }
 
 /** "Mitspieler gesucht" als Schalter mit Erklaerung - ohne sie raet man, was das bewirkt. */
@@ -173,6 +225,71 @@ function GesuchtKarte({ an, onWechsel, deaktiviert }: {
         onChange={(e) => onWechsel(e.target.checked)}
       />
     </label>
+  );
+}
+
+/** Ein Feld mit kleinem Namen im Rahmen (Board: „Grund (freiwillig)“, „Von“). */
+function BlattFeld({ name, fehler, children }: { name: string; fehler?: boolean; children: ReactNode }) {
+  return (
+    <label className={`blatt-feld${fehler ? " fehler" : ""}`}>
+      <span>{name}</span>
+      {children}
+    </label>
+  );
+}
+
+/** Kategorie einer Sperrung als Kapseln (Board: Training, Verbandsspiel, Platzpflege). */
+function KategorieWahl({ arten, wert, onWert }: {
+  arten: { code: string; name: string }[]; wert: string; onWert: (code: string) => void;
+}) {
+  const kennung = useId();
+  return (
+    <fieldset className="blatt-gruppe">
+      <legend className="blatt-abschnitt">Kategorie</legend>
+      <div className="kapsel-wahl" role="radiogroup" aria-label="Kategorie">
+        {arten.map((a) => (
+          <label key={a.code} className="kapsel">
+            <input type="radio" name={`${kennung}-kategorie`} value={a.code} checked={wert === a.code} onChange={() => onWert(a.code)} />
+            <span>{a.name}</span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
+/** Plätze als Kreise mit Alle/Keinen (Board: Platz sperren, Sperrung bearbeiten). */
+function PlatzKreise({ plaetze, gewaehlt, onWahl }: {
+  plaetze: Platz[]; gewaehlt: string[]; onWahl: (ids: string[]) => void;
+}) {
+  const kennung = useId();
+  return (
+    <div className="blatt-gruppe" role="group" aria-labelledby={`${kennung}-plaetze`}>
+      <div className="blatt-abschnitt-kopf">
+        <span className="blatt-abschnitt" id={`${kennung}-plaetze`}>Plätze</span>
+        <span className="alle-keinen">
+          <button type="button" className="textknopf" onClick={() => onWahl(plaetze.map((p) => p.id))}>Alle</button>
+          <button type="button" className="textknopf" onClick={() => onWahl([])}>Keinen</button>
+        </span>
+      </div>
+      <div className="platz-kreise">
+        {plaetze.map((p) => {
+          const an = gewaehlt.includes(p.id);
+          return (
+            <button
+              key={p.id}
+              type="button"
+              className="dpl platz-kreis"
+              aria-pressed={an}
+              aria-label={p.name}
+              onClick={() => onWahl(an ? gewaehlt.filter((x) => x !== p.id) : [...gewaehlt, p.id])}
+            >
+              {p.short_name.replace(/^P/, "")}
+            </button>
+          );
+        })}
+      </div>
+    </div>
   );
 }
 
@@ -208,46 +325,45 @@ function SuchFilter({ felder, onFelder, mitNamen, deaktiviert }: {
 }) {
   const kennung = useId();
   return (
-    <fieldset className="suchfilter" disabled={deaktiviert}>
-      <legend>Nur für …</legend>
-      <div className="segment-leiste" role="radiogroup" aria-label="Für wen">
-        {FUER_AUSWAHL.map((a) => (
-          <label key={a.wert} className="segment">
-            <input
-              type="radio"
-              name={mitNamen ? "partnerFuer" : `${kennung}-fuer`}
-              value={a.wert}
-              checked={felder.fuer === a.wert}
-              onChange={() => onFelder({ ...felder, fuer: a.wert })}
-            />
-            <span>{a.text}</span>
-          </label>
-        ))}
-      </div>
-      <div className="lk-bereich">
-        <label>
-          <span>LK von</span>
+    <fieldset className="suchfilter blatt-gruppe" disabled={deaktiviert}>
+      <legend className="blatt-abschnitt">Gesucht</legend>
+      <div className="kapsel-wahl">
+        <span className="kapsel lk-kapsel">
+          <span aria-hidden="true">LK</span>
           <input
             type="text"
             inputMode="decimal"
+            aria-label="LK von"
             name={mitNamen ? "lkVon" : undefined}
             value={felder.von}
             maxLength={6}
             onChange={(e) => onFelder({ ...felder, von: e.target.value })}
           />
-        </label>
-        <span className="lk-strich" aria-hidden="true">–</span>
-        <label>
-          <span>LK bis</span>
+          <span aria-hidden="true">–</span>
           <input
             type="text"
             inputMode="decimal"
+            aria-label="LK bis"
             name={mitNamen ? "lkBis" : undefined}
             value={felder.bis}
             maxLength={6}
             onChange={(e) => onFelder({ ...felder, bis: e.target.value })}
           />
-        </label>
+        </span>
+        <span className="kapsel-gruppe" role="radiogroup" aria-label="Für wen">
+          {FUER_AUSWAHL.map((a) => (
+            <label key={a.wert} className="kapsel">
+              <input
+                type="radio"
+                name={mitNamen ? "partnerFuer" : `${kennung}-fuer`}
+                value={a.wert}
+                checked={felder.fuer === a.wert}
+                onChange={() => onFelder({ ...felder, fuer: a.wert })}
+              />
+              <span>{a.text}</span>
+            </label>
+          ))}
+        </span>
       </div>
       <small className="suchfilter-hinweis">1 ist die beste LK, 25 die schwächste. 1 bis 25 heißt: alle.</small>
     </fieldset>
@@ -272,12 +388,7 @@ function BuchenInhalt(props: Props & { fenster: Extract<Fenster, { modus: "buche
   const [gaeste, setGaeste] = useState<string[]>([]);
   const [sucheMitspieler, setSucheMitspieler] = useState(false);
   const [filter, setFilter] = useState<FilterFelder>(() => filterFelder({ lkVon: null, lkBis: null, fuer: null }));
-  const [sperrgrund, setSperrgrund] = useState<string | null>(null);
-  // Vorgabe bleibt die Platzpflege, wie vor der Kategoriewahl; sonst die erste.
-  const [sperrart, setSperrart] = useState(
-    props.blockungsarten.find((a) => a.code === "platzpflege")?.code ?? props.blockungsarten[0]?.code ?? "platzpflege",
-  );
-  const [sperrKollisionen, setSperrKollisionen] = useState<number | null>(null);
+  const [sperre, setSperre] = useState<true | null>(null);
 
   const gewaehlt = props.arten.find((a) => a.code === art);
   const dauer = gewaehlt?.duration_minutes ?? 60;
@@ -319,96 +430,21 @@ function BuchenInhalt(props: Props & { fenster: Extract<Fenster, { modus: "buche
     setGaeste(gaeste.slice(0, Math.max(0, max - m.length)));
   }
 
-  // Sperren ist eine eigene Ansicht des Blatts (Entwurf "Plätze sperren"):
-  // Titel, Kategorie, Grund und unten die beiden Knöpfe.
-  if (sperrgrund !== null) {
-    return (
-      <>
-        <Kopf
-          titel="Platz sperren"
-          kicker={`${platz?.name ?? "Platz"} · ${tagText(props.datum)}`}
-          onSchliessen={props.onSchliessen}
-        />
-        <div className="fenster-inhalt">
-          <div className="formraster">
-            <label>
-              <span>Kategorie</span>
-              <select
-                value={sperrart}
-                onChange={(e) => {
-                  setSperrart(e.target.value);
-                  setSperrKollisionen(null);
-                }}
-              >
-                {props.blockungsarten.map((a) => (
-                  <option key={a.code} value={a.code}>{a.name}</option>
-                ))}
-              </select>
-            </label>
-            <label>
-              <span>Grund (freiwillig)</span>
-              <input
-                type="text"
-                value={sperrgrund}
-                placeholder="z. B. nach Regen"
-                onChange={(e) => setSperrgrund(e.target.value)}
-              />
-            </label>
-          </div>
-          <p className="blatt-info">
-            <span className="symbolkreis" aria-hidden="true"><SperrSymbol /></span>
-            <span className="tnum">
-              Gesperrt wird {alsUhrzeit(stunde)}–{alsUhrzeit(stunde + props.anzeigeMinuten)} Uhr
-              auf {platz?.name ?? "diesem Platz"}.
-            </span>
-          </p>
-          {sperrKollisionen !== null && <Verdraengt anzahl={sperrKollisionen} />}
-          <div className="blatt-fuss">
-            <Fehler text={props.fehler} />
-            <div className="knopf-paar">
-              <button
-                type="button"
-                className={sperrKollisionen === null ? "knopf haupt" : "knopf gefahr"}
-                disabled={props.laeuft}
-                onClick={async () => {
-                  const offen = await props.onSperren(
-                    props.fenster.courtId,
-                    stunde,
-                    sperrart,
-                    sperrgrund,
-                    sperrKollisionen !== null,
-                  );
-                  setSperrKollisionen(offen);
-                }}
-              >
-                {sperrKollisionen === null
-                  ? "Sperren"
-                  : `${sperrKollisionen} ${
-                      sperrKollisionen === 1 ? "Buchung" : "Buchungen"
-                    } verdrängen`}
-              </button>
-              <button
-                type="button"
-                className="knopf leise"
-                onClick={() => {
-                  setSperrgrund(null);
-                  setSperrKollisionen(null);
-                }}
-              >
-                Doch nicht
-              </button>
-            </div>
-          </div>
-        </div>
-      </>
-    );
+  // Sperren ist eine eigene Ansicht des Blatts (Board Buchungsblätter, 10):
+  // Plätze, Von/Bis, Kategorie, Grund, darunter der Knopf.
+  if (sperre !== null) {
+    return <SperrenAnsicht {...props} start={{ platzIds: [props.fenster.courtId], von: stunde, bis: stunde + props.anzeigeMinuten }} onZu={() => setSperre(null)} />;
   }
+
+  const ort = `${platz?.name ?? "Platz"} · ${tagText(props.datum)}`;
+  const blockiert = sperrHinweis !== null && !props.laeuft;
 
   return (
     <>
       <Kopf
-        kicker={`${platz?.name ?? "Platz"} · ${tagText(props.datum)}`}
+        kicker="Neue Buchung"
         titel={`${alsUhrzeit(start)} – ${alsUhrzeit(start + dauer)}`}
+        ort={ort}
         onSchliessen={props.onSchliessen}
       />
 
@@ -421,14 +457,14 @@ function BuchenInhalt(props: Props & { fenster: Extract<Fenster, { modus: "buche
           <input type="hidden" name="partnerWanted" value="1" />
         )}
 
-        <div className="segment-stapel">
-          <fieldset className="segmente startwahl">
-            <legend>Beginn</legend>
-            <div className="segment-leiste">
+        {haelften.length > 1 && (
+          <fieldset className="blatt-gruppe startwahl">
+            <legend className="blatt-abschnitt">Beginn</legend>
+            <div className="wahl-raster">
               {haelften.map((m) => {
                 const frei = props.startzeiten.includes(m);
                 return (
-                  <label key={m} className="segment" title={frei ? undefined : "Zu dieser Zeit ist der Platz nicht mehr frei"}>
+                  <label key={m} className="wahl-kapsel" title={frei ? undefined : "Zu dieser Zeit ist der Platz nicht mehr frei"}>
                     <input
                       type="radio"
                       name={`${kennung}-beginn`}
@@ -443,25 +479,28 @@ function BuchenInhalt(props: Props & { fenster: Extract<Fenster, { modus: "buche
               })}
             </div>
           </fieldset>
+        )}
 
-          <fieldset className="segmente">
-            <legend>Spielform</legend>
-            <div className="segment-leiste">
-              {props.arten.map((a) => (
-                <label key={a.code} className="segment">
-                  <input
-                    type="radio"
-                    name="bookingType"
-                    value={a.code}
-                    checked={art === a.code}
-                    onChange={() => spielformWechseln(a.code)}
-                  />
-                  <span>{a.name}</span>
-                </label>
-              ))}
-            </div>
-          </fieldset>
-        </div>
+        <fieldset className="blatt-gruppe">
+          <legend className="blatt-abschnitt">Spielform</legend>
+          <div className="wahl-raster">
+            {props.arten.map((a) => (
+              <label key={a.code} className="wahl-karte">
+                <input
+                  type="radio"
+                  name="bookingType"
+                  value={a.code}
+                  checked={art === a.code}
+                  onChange={() => spielformWechseln(a.code)}
+                />
+                <span>
+                  <b>{a.name}</b>
+                  <small>{a.max_players} Spieler · {a.duration_minutes} Min</small>
+                </span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
 
         {/* Sich selbst mitzunehmen weist die Datenbank ab - der Bucher zaehlt
             ohnehin mit. */}
@@ -481,16 +520,30 @@ function BuchenInhalt(props: Props & { fenster: Extract<Fenster, { modus: "buche
         {nochPlatz && <GesuchtKarte an={sucheMitspieler} onWechsel={setSucheMitspieler} />}
         {nochPlatz && sucheMitspieler && <SuchFilter felder={filter} onFelder={setFilter} mitNamen />}
 
+        {/* Sperren ist keine Buchung: der Knopf schickt das Formular nicht ab. */}
+        {props.darfPlaetze && (
+          <button type="button" className="blatt-zeile" onClick={() => setSperre(true)}>
+            <span className="symbolkreis" aria-hidden="true"><SperrSymbol /></span>
+            <span className="text">
+              <b>Stattdessen sperren</b>
+              <small>Nur mit Platzrechten</small>
+            </span>
+            <svg className="pfeil" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path d="m9 6 6 6-6 6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </button>
+        )}
+
         <div className="blatt-fuss">
           <Fehler text={props.fehler} />
-          {sperrHinweis && !props.laeuft && <p className="hinweis besetzung" id={hinweisId}>{sperrHinweis}</p>}
+          {blockiert && <p className="hinweis besetzung" id={hinweisId}>{sperrHinweis}</p>}
           {/* aria-disabled statt disabled: ein gesperrter Knopf nimmt dann noch
               Klicks an und fuehrt zur Mitspielersuche, statt stumm zu bleiben. */}
           <button
-            className="knopf haupt gross block"
+            className={`knopf haupt gross block${blockiert ? " wartet" : ""}`}
             disabled={props.laeuft}
             aria-disabled={sperrHinweis !== null || undefined}
-            aria-describedby={sperrHinweis && !props.laeuft ? hinweisId : undefined}
+            aria-describedby={blockiert ? hinweisId : undefined}
             onClick={(e) => {
               if (sperrHinweis === null) return;
               e.preventDefault();
@@ -499,34 +552,99 @@ function BuchenInhalt(props: Props & { fenster: Extract<Fenster, { modus: "buche
           >
             {props.laeuft ? "Wird gebucht…" : `${platz?.name ?? "Platz"} buchen`}
           </button>
-          <p className="fussnote">Stornieren geht bis Spielbeginn</p>
+          <p className="fussnote">Stornieren geht bis Spielbeginn.</p>
         </div>
       </form>
+    </>
+  );
+}
 
-      {/* Sperren steht ausserhalb des Formulars: es ist keine Buchung, und ein
-          Knopf darin wuerde beim Enter im Suchfeld mitfeuern. */}
-      {props.darfPlaetze && (
-        <div className="fenster-inhalt sperrbereich">
-          <button type="button" className="textknopf" onClick={() => setSperrgrund("")}>
-            Stattdessen sperren
-          </button>
+/**
+ * Platz sperren (Board Buchungsblätter, 10): mehrere Plätze, Von und Bis,
+ * Kategorie und Grund. Liegen Buchungen im Weg, nennt der erste Versuch ihre
+ * Zahl, und erst der zweite verdraengt sie.
+ */
+function SperrenAnsicht(props: Props & { start: { platzIds: string[]; von: number; bis: number }; onZu: () => void }) {
+  const [plaetze, setPlaetze] = useState(props.start.platzIds);
+  const [von, setVon] = useState(alsUhrzeit(props.start.von));
+  const [bis, setBis] = useState(alsUhrzeit(Math.min(props.start.bis, 24 * 60 - 1)));
+  // Vorgabe bleibt die Platzpflege, wie vor der Kategoriewahl; sonst die erste.
+  const [art, setArt] = useState(
+    props.blockungsarten.find((a) => a.code === "platzpflege")?.code ?? props.blockungsarten[0]?.code ?? "platzpflege",
+  );
+  const [grund, setGrund] = useState("");
+  const [kollisionen, setKollisionen] = useState<number | null>(null);
+
+  const vonMin = von ? timeToMinutes(von) : NaN;
+  const bisMin = bis ? timeToMinutes(bis) : NaN;
+  const zeitOk = Number.isFinite(vonMin) && Number.isFinite(bisMin) && bisMin > vonMin;
+
+  function neu<T>(setzen: (w: T) => void) {
+    return (w: T) => {
+      setzen(w);
+      setKollisionen(null);
+    };
+  }
+
+  return (
+    <>
+      <Kopf
+        kicker="Platz sperren"
+        titel={zeitOk ? `${von} – ${bis}` : "Platz sperren"}
+        ort={tagText(props.datum)}
+        onSchliessen={props.onSchliessen}
+      />
+      <div className="fenster-inhalt">
+        <PlatzKreise plaetze={props.plaetze} gewaehlt={plaetze} onWahl={neu(setPlaetze)} />
+        <div className="blatt-zwei">
+          <BlattFeld name="Von">
+            <KapselFeld type="time" step={props.rasterMinuten * 60} value={von} onChange={(e) => neu(setVon)(e.target.value)} />
+          </BlattFeld>
+          <BlattFeld name="Bis">
+            <KapselFeld type="time" step={props.rasterMinuten * 60} value={bis} onChange={(e) => neu(setBis)(e.target.value)} />
+          </BlattFeld>
         </div>
-      )}
+        <KategorieWahl arten={props.blockungsarten} wert={art} onWert={neu(setArt)} />
+        <BlattFeld name="Grund (freiwillig)">
+          <input type="text" value={grund} placeholder="z. B. nach Regen" onChange={(e) => setGrund(e.target.value)} />
+        </BlattFeld>
+        {kollisionen !== null && <Verdraengt anzahl={kollisionen} />}
+        <div className="blatt-fuss">
+          <Fehler text={props.fehler} />
+          <button
+            type="button"
+            className={`knopf ${kollisionen === null ? "haupt" : "gefahr"} gross block`}
+            disabled={props.laeuft || plaetze.length === 0 || !zeitOk}
+            onClick={async () => {
+              setKollisionen(await props.onSperren(plaetze, vonMin, bisMin, art, grund, kollisionen !== null));
+            }}
+          >
+            {kollisionen === null
+              ? "Sperren"
+              : `${kollisionen} ${kollisionen === 1 ? "Buchung" : "Buchungen"} verdrängen`}
+          </button>
+          <button type="button" className="textknopf zurueck" onClick={props.onZu}>Zurück zur Buchung</button>
+          {!props.laeuft && kollisionen === null && (
+            <SperrGrund
+              grund={plaetze.length === 0 ? "Erst einen Platz wählen." : !zeitOk ? "Das Ende muss nach dem Beginn liegen." : null}
+            />
+          )}
+        </div>
+      </div>
     </>
   );
 }
 
 function VerwaltenInhalt(props: Props & { fenster: Extract<Fenster, { modus: "verwalten" }> }) {
   const b = props.fenster.belegung;
-  const kennung = useId();
   const platz = props.plaetze.find((p) => p.id === b.court_id);
 
   const [mitglieder, setMitglieder] = useState<string[]>(b.player_member_ids ?? []);
   const [gaeste, setGaeste] = useState<string[]>(b.guest_names ?? []);
+  const [ansicht, setAnsicht] = useState<"haupt" | "spieler" | "umsetzen" | "sperre">("haupt");
   const [stornoOffen, setStornoOffen] = useState(false);
-  const [umsetzOffen, setUmsetzOffen] = useState(false);
-  const [bearbeitenOffen, setBearbeitenOffen] = useState(false);
   const [grund, setGrund] = useState("");
+  const [geteilt, setGeteilt] = useState(false);
   const gespeicherterFilter = partnerFilterAusZeile({
     lk_von: b.partner_lk_von, lk_bis: b.partner_lk_bis, fuer: b.partner_fuer,
   });
@@ -538,16 +656,18 @@ function VerwaltenInhalt(props: Props & { fenster: Extract<Fenster, { modus: "ve
 
   const art = props.arten.find((a) => a.code === b.type_code);
   const maxWeitere = Math.max((art?.max_players ?? 4) - 1, 0);
-  const laeuftSchon = new Date(b.starts_at).getTime() <= props.jetzt.getTime();
+  const anfang = new Date(b.starts_at).getTime();
+  const ende = new Date(b.ends_at).getTime();
+  const laeuftSchon = anfang <= props.jetzt.getTime();
+  const laeuftGerade = laeuftSchon && ende > props.jetzt.getTime();
 
   // Eine Blockung hat keine Mitspieler - dort bleibt nur das Aufheben.
   const nurStorno = b.kind === "blocking";
 
-  // Drei Rollen an demselben Fenster: der Bucher verwaltet, wer
-  // Platzrechte hat, verwaltet fremd, und wer nur eingeladen ist, kann ausschliesslich
-  // mitspielen. Ohne diese Trennung koennte ein Fremder ueber die
-  // Mitspielersuche die Besetzung des Buchers umwerfen. Ab Spielbeginn
-  // bleibt nur, wer Platzrechte hat - so eng wie die RPCs (bookingActions).
+  // Drei Rollen an demselben Blatt: der Bucher verwaltet, wer Platzrechte
+  // hat, verwaltet fremd, und wer nur eingeladen ist, kann ausschliesslich
+  // mitspielen oder sich austragen. Ab Spielbeginn bleibt nur, wer
+  // Platzrechte hat - so eng wie die RPCs (bookingActions).
   const darf = bookingActions({
     startsAt: b.starts_at,
     own: b.is_own,
@@ -558,22 +678,22 @@ function VerwaltenInhalt(props: Props & { fenster: Extract<Fenster, { modus: "ve
     now: props.jetzt,
   });
   const darfVerwalten = darf.cancel;
-  const kannMitspielen = darf.join;
 
   // Ein Serientermin faellt aus, eine Blockung wird aufgehoben, eine fremde
   // Buchung wird storniert - drei Vorgaenge mit drei verschiedenen Folgen. Nur
-  // beim Storno einer fremden Buchung ist ein Grund Pflicht: dort sitzt jemand,
-  // der eine Erklaerung verdient. Hinter einer Blockung sitzt niemand.
+  // beim Storno einer fremden Buchung und beim Absagen eines Serientermins
+  // ist ein Grund Pflicht: dort sitzt jemand, der eine Erklaerung verdient.
   const istSerientermin = b.series_id !== null;
   // Umsetzen nur fuer normale Buchungen, die noch nicht vorbei sind - so
   // eng wie move_booking. Sperrungen und Serientermine haben eigene Wege.
   const kannUmsetzen =
-    props.darfPlaetze && b.kind === "booking" && !istSerientermin &&
-    new Date(b.ends_at).getTime() > props.jetzt.getTime();
+    props.darfPlaetze && b.kind === "booking" && !istSerientermin && ende > props.jetzt.getTime();
   const grundNoetig = props.darfPlaetze && !b.is_own && b.kind === "booking";
+  const grundPflicht = grundNoetig || (istSerientermin && darfVerwalten);
   // Eine Sperrung aendert, wer sperren darf (update_blocking). Serientermine
   // gehoeren zur Serie und werden dort geaendert.
   const kannSperreAendern = props.darfPlaetze && nurStorno && !istSerientermin;
+  const kannSpielerAendern = darf.editPlayers && !nurStorno && !istSerientermin;
   const sperre = blockingLabel(b);
   const geaendert =
     JSON.stringify([...mitglieder].sort()) !== JSON.stringify([...(b.player_member_ids ?? [])].sort()) ||
@@ -581,58 +701,37 @@ function VerwaltenInhalt(props: Props & { fenster: Extract<Fenster, { modus: "ve
 
   const [vorname, ...rest] = (b.owner_name ?? "").split(" ");
   const bucher = {
-    initialen: initialen(vorname, rest.at(-1)),
+    initialen: b.is_own ? "Du" : initialen(vorname, rest.at(-1)),
     name: b.is_own ? "Du" : (b.owner_name ?? "Bucher"),
     gelb: b.is_own,
   };
 
-  if (umsetzOffen && kannUmsetzen) {
-    return <UmsetzBereich {...props} belegung={b} onZu={() => setUmsetzOffen(false)} />;
-  }
-  if (bearbeitenOffen && kannSperreAendern) {
-    return <SperreBearbeiten {...props} sperre={b} onZu={() => setBearbeitenOffen(false)} />;
-  }
-
+  const zeit = `${alsUhrzeit(lokaleMinuten(b.starts_at))} – ${alsUhrzeit(lokaleMinuten(b.ends_at))}`;
+  const ort = `${platz?.name ?? "Platz"} · ${tagText(props.datum)}`;
   const eigenesSpiel = b.is_own && !nurStorno && !istSerientermin;
   const sucht = b.partner_wanted && b.frei > 0;
+  const marke = eigenesSpiel ? MARKE.dein : b.bin_dabei ? MARKE.dabei : sucht ? MARKE.sucht : undefined;
 
-  return (
-    <>
-      <Kopf
-        zu="Schließen"
-        kicker={`${platz?.name ?? "Platz"} · ${tagText(props.datum)}${eigenesSpiel ? ` · ${b.type_name}` : ""}`}
-        titel={`${alsUhrzeit(lokaleMinuten(b.starts_at))} – ${alsUhrzeit(lokaleMinuten(b.ends_at))}`}
-        marke={
-          eigenesSpiel
-            ? <span className="dein-marker">Dein Spiel</span>
-            : sucht ? <span className="sucht-pille">Mitspieler gesucht</span> : null
-        }
-        onSchliessen={props.onSchliessen}
-      />
+  if (ansicht === "umsetzen" && kannUmsetzen) {
+    return <UmsetzBereich {...props} belegung={b} onZu={() => setAnsicht("haupt")} />;
+  }
+  if (ansicht === "sperre" && kannSperreAendern) {
+    return <SperreBearbeiten {...props} sperre={b} onZu={() => setAnsicht("haupt")} />;
+  }
 
-      <div className="fenster-inhalt">
-        {/* Entwurf "Offenes Spiel": Spielform und Bucher als eigene Zeile mit Symbol.
-            Beim eigenen Spiel sagt das die Marke "Dein Spiel", die Spielform steht im Kopf. */}
-        {!eigenesSpiel && <p className="blatt-info">
-          <span className="symbolkreis" aria-hidden="true"><BallSymbol /></span>
-          <span>
-            {istSerientermin
-              ? `${b.title ?? b.type_name} · Serientermin`
-              : nurStorno
-                ? `Gesperrt · ${sperre.kategorie}`
-                : `${b.type_name} · gebucht von ${b.is_own ? "dir" : (b.owner_name ?? "unbekannt")}`}
-          </span>
-        </p>}
-        {nurStorno && !istSerientermin && sperre.grund && <p className="mit">{sperre.grund}</p>}
-
-        {props.darfPlaetze && !b.is_own && !nurStorno && (
-          <p className="hinweis">Du bearbeitest eine fremde Buchung mit Platzrechten.</p>
-        )}
-        {laeuftSchon && (
-          <p className="hinweis">Die Spielzeit läuft bereits – Änderungen nur mit Platzrechten.</p>
-        )}
-
-        {!nurStorno && darfVerwalten && (
+  // Mitspieler ändern (Board Buchungsblätter, 12): wer spielt mit, Gast,
+  // die Suche nach Mitspielern und ihr Filter.
+  if (ansicht === "spieler" && kannSpielerAendern) {
+    return (
+      <>
+        <Kopf
+          marke={eigenesSpiel ? MARKE.dein : MARKE.sucht}
+          titel="Wer spielt mit?"
+          klein
+          ort={`${ort} · ${b.type_name}`}
+          onSchliessen={props.onSchliessen}
+        />
+        <div className="fenster-inhalt">
           <Mitspielersuche
             zeilen
             kopf={bucher}
@@ -645,199 +744,331 @@ function VerwaltenInhalt(props: Props & { fenster: Extract<Fenster, { modus: "ve
             onMitglieder={setMitglieder}
             onGaeste={setGaeste}
           />
-        )}
 
-        {!nurStorno && !darfVerwalten && (
-          <div className="mitspieler zeilen">
-            <p className="feldname">Wer spielt mit?</p>
-            <div className="chips">
-              <span className={`chip${bucher.gelb ? " ich" : ""}`}>
-                <span className="avatar" aria-hidden="true">{bucher.initialen}</span>
-                <span className="name">{bucher.name}</span>
-              </span>
-              {b.players.map((p, i) => {
-                const [v, ...n] = p.split(" ");
-                return (
-                  <span key={`${p}${i}`} className="chip">
-                    <span className="avatar" aria-hidden="true">{initialen(v, n.at(-1))}</span>
-                    <span className="name">{p}</span>
-                  </span>
-                );
-              })}
-              {Array.from({ length: b.frei }, (_, i) => (
-                <span key={`frei${i}`} className="chip leer">
-                  <span className="avatar" aria-hidden="true"><PersonPlus /></span>
-                  <span className="name">frei</span>
-                </span>
-              ))}
+          {(b.frei > 0 || b.partner_wanted) && (
+            <GesuchtKarte
+              an={b.partner_wanted}
+              deaktiviert={props.laeuft}
+              onWechsel={(an) =>
+                props.onAusschreiben(b.booking_id, an, an && filterPruefung.ok ? filterPruefung.filter : undefined)
+              }
+            />
+          )}
+
+          {/* Den Filter einer laufenden Suche zeigen und aendern. Vor dem
+              Einschalten bleibt er verborgen: dann gilt, was beim Schalten in
+              den Feldern steht - Standard 1–25 und Alle. */}
+          {b.partner_wanted && (
+            <div className="suchfilter-block">
+              <SuchFilter felder={filter} onFelder={setFilter} deaktiviert={props.laeuft} />
+              {!filterPruefung.ok && <p className="hinweis fehler" role="alert">{filterPruefung.meldung}</p>}
+              {filterGeaendert && (
+                <button
+                  type="button"
+                  className="knopf klein"
+                  disabled={props.laeuft}
+                  onClick={() =>
+                    filterPruefung.ok && props.onAusschreiben(b.booking_id, true, filterPruefung.filter, true)
+                  }
+                >
+                  Suche anpassen
+                </button>
+              )}
             </div>
-          </div>
-        )}
+          )}
 
-        {sucht && (
-          <p className="gesucht-text">
-            <InfoSymbol />
-            <span>
-              Hier {b.frei === 1 ? "wird noch ein Mitspieler" : `werden noch ${b.frei} Mitspieler`} gesucht
-              {filterZusatz ? ` (${filterZusatz})` : ""}.
-            </span>
+          <div className="blatt-fuss">
+            <Fehler text={props.fehler} />
+            <button
+              type="button"
+              className="knopf haupt gross block"
+              disabled={props.laeuft || !geaendert}
+              onClick={() => props.onSpeichern(b.booking_id, mitglieder, gaeste)}
+            >
+              {props.laeuft ? "Wird gespeichert…" : "Mitspieler speichern"}
+            </button>
+            <button type="button" className="textknopf zurueck" onClick={() => setAnsicht("haupt")}>Zurück</button>
+          </div>
+        </div>
+      </>
+    );
+  }
+
+  async function teilen() {
+    const text = `${platz?.name ?? "Platz"} · ${tagText(props.datum)}, ${zeit}`;
+    const url = `${window.location.origin}/plan?tag=${props.datum}`;
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: "TC Muckensturm", text, url });
+        return;
+      }
+      await navigator.clipboard.writeText(`${text}\n${url}`);
+      setGeteilt(true);
+    } catch {
+      // Abgebrochen - nichts zu tun.
+    }
+  }
+
+  const artText = istSerientermin
+    ? `${b.title ?? b.type_name} · Serientermin`
+    : nurStorno
+      ? `Gesperrt · ${sperre.kategorie}`
+      : `${b.type_name} · gebucht von ${b.is_own ? "dir" : (b.owner_name ?? "unbekannt")}`;
+  const restMinuten = laeuftGerade ? Math.ceil((ende - props.jetzt.getTime()) / 60_000) : 0;
+  const zeigeKreise = !nurStorno && !istSerientermin && (sucht || darf.join);
+  const zeigeListe = !nurStorno && !istSerientermin && !zeigeKreise;
+  const kreise = [
+    { k: bucher.initialen, name: bucher.name.split(" ")[0] ?? "", gelb: bucher.gelb },
+    ...b.players.map((p) => {
+      const [v, ...n] = p.split(" ");
+      return { k: initialen(v, n.at(-1)), name: v ?? p, gelb: false };
+    }),
+  ];
+  const gesamt = kreise.length + b.frei;
+  const mitWem = b.players.join(", ");
+
+  const serie = istSerientermin ? props.serien?.find((s) => s.id === b.series_id) : undefined;
+  const gefahrText = istSerientermin
+    ? serie ? "Nur diesen Termin absagen" : "Fällt diese Woche aus"
+    : nurStorno
+      ? "Sperrung aufheben"
+      : darfVerwalten
+        ? "Buchung stornieren"
+        : "Mich austragen";
+  const darfGefahr = darfVerwalten || darf.leave;
+
+  if (serie && !stornoOffen) {
+    const WOCHE = ["sonntags", "montags", "dienstags", "mittwochs", "donnerstags", "freitags", "samstags"];
+    const kurzTag = new Intl.DateTimeFormat("de-DE", { weekday: "short", day: "numeric", month: "numeric", timeZone: "UTC" })
+      .format(new Date(`${props.datum}T12:00:00Z`));
+    return (
+      <>
+        <Kopf
+          marke={<span className="blatt-marke blau">Serie</span>}
+          titel={b.title ?? b.type_name}
+          klein
+          ort={`${kurzTag} · ${zeit.replace(" – ", "–")}`}
+          onSchliessen={props.onSchliessen}
+        />
+        <div className="fenster-inhalt">
+          <dl className="serien-daten">
+            <div><dt>Platz</dt><dd>{platz?.name ?? serie.court_name}</dd></div>
+            <div><dt>Wiederholt</dt><dd>{WOCHE[serie.weekday]} bis {new Intl.DateTimeFormat("de-DE").format(new Date(`${String(serie.valid_to).slice(0, 10)}T12:00:00Z`))}</dd></div>
+            <div><dt>Noch</dt><dd>{serie.kuenftige} {serie.kuenftige === 1 ? "Termin" : "Termine"}</dd></div>
+          </dl>
+          <a className="knopf leise block serie-oeffnen" href="/admin/plaetze?ansicht=serien">
+            <SerienSymbol />
+            Ganze Serie öffnen
+          </a>
+          <div className="blatt-fuss">
+            <Fehler text={props.fehler} />
+            <button type="button" className="knopf gefahr-sanft gross block" disabled={props.laeuft} onClick={() => setStornoOffen(true)}>
+              Nur diesen Termin absagen
+            </button>
+            <p className="fussnote">Die Serie läuft danach weiter.</p>
+          </div>
+        </div>
+      </>
+    );
+  }
+
+  return (
+    <>
+      <Kopf
+        marke={marke}
+        titel={zeit}
+        ort={laeuftGerade ? `${platz?.name ?? "Platz"} · Heute, ${tagText(props.datum).split(",")[0]}` : ort}
+        onBearbeiten={
+          kannSpielerAendern ? () => setAnsicht("spieler") : kannSperreAendern ? () => setAnsicht("sperre") : undefined
+        }
+        onSchliessen={props.onSchliessen}
+      />
+
+      <div className="fenster-inhalt">
+        {laeuftGerade && (
+          <p className="laeuft-marke"><span aria-hidden="true" />Läuft · noch {restMinuten} Min</p>
+        )}
+        {!laeuftGerade && (
+          <p className="blatt-art">
+            <span aria-hidden="true">{istSerientermin ? <SerienSymbol /> : nurStorno ? <SperrSymbol /> : <BallSymbol />}</span>
+            {artText}
           </p>
         )}
-
-        {!nurStorno && darfVerwalten && (b.frei > 0 || b.partner_wanted) && (
-          <GesuchtKarte
-            an={b.partner_wanted}
-            deaktiviert={props.laeuft}
-            onWechsel={(an) =>
-              props.onAusschreiben(b.booking_id, an, an && filterPruefung.ok ? filterPruefung.filter : undefined)
-            }
-          />
+        {nurStorno && !istSerientermin && sperre.grund && <p className="blatt-notiz">{sperre.grund}</p>}
+        {props.darfPlaetze && !b.is_own && !nurStorno && !istSerientermin && (
+          <p className="blatt-notiz">Du bearbeitest eine fremde Buchung mit Platzrechten.</p>
+        )}
+        {laeuftSchon && !nurStorno && (
+          <p className="blatt-hinweis">Die Spielzeit läuft bereits – Änderungen nur mit Platzrechten.</p>
         )}
 
-        {/* Den Filter einer laufenden Suche zeigen und aendern. Vor dem
-            Einschalten bleibt er verborgen: dann gilt, was beim Schalten in
-            den Feldern steht - Standard 1–25 und Alle. */}
-        {!nurStorno && darfVerwalten && b.partner_wanted && (
-          <div className="suchfilter-block">
-            <SuchFilter felder={filter} onFelder={setFilter} deaktiviert={props.laeuft} />
-            {!filterPruefung.ok && <p className="hinweis fehler" role="alert">{filterPruefung.meldung}</p>}
-            {filterGeaendert && (
-              <button
-                type="button"
-                className="knopf klein"
-                disabled={props.laeuft}
-                onClick={() =>
-                  filterPruefung.ok && props.onAusschreiben(b.booking_id, true, filterPruefung.filter, true)
-                }
-              >
-                Suche anpassen
+        {!nurStorno && !istSerientermin && !stornoOffen && !laeuftGerade && (
+          <div className="blatt-aktionen">
+            <button type="button" className="blatt-aktion" onClick={() => void teilen()}>
+              <TeilenSymbol />
+              {geteilt ? "Link kopiert" : "Teilen"}
+            </button>
+            {kannUmsetzen && (
+              <button type="button" className="blatt-aktion" onClick={() => setAnsicht("umsetzen")}>
+                <UmsetzSymbol />
+                Umsetzen
               </button>
             )}
           </div>
         )}
 
-        {/* Umsetzen ist die Ausnahme, wenn ein Platz ausfaellt: eine eigene
-            Zeile, die das Blatt "Umsetzen" oeffnet (Entwurf "Eigenes Spiel"). */}
-        {kannUmsetzen && (
-          <button
-            type="button"
-            className="blatt-zeile"
-            aria-label="Umsetzen"
-            aria-describedby={`${kennung}-umsetzen`}
-            onClick={() => {
-              setUmsetzOffen(true);
-              setStornoOffen(false);
-            }}
-          >
-            <span className="symbolkreis" aria-hidden="true"><UmsetzSymbol /></span>
-            <span className="text">
-              <b>Umsetzen</b>
-              <small id={`${kennung}-umsetzen`}>Anderer Platz oder andere Zeit</small>
-            </span>
-            <svg className="pfeil" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-              <path d="m9 6 6 6-6 6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
-          </button>
+        {zeigeKreise && !stornoOffen && (
+          <section className="blatt-gruppe" aria-label="Spieler">
+            <div className="blatt-abschnitt-kopf">
+              <p className="blatt-abschnitt">Spieler</p>
+              <span>{kreise.length} von {gesamt} dabei</span>
+            </div>
+            <ul className="spieler-kreise">
+              {kreise.map((p, i) => (
+                <li key={i} className="kreis">
+                  <span className={`avatar${p.gelb ? " ich" : ""}`} aria-hidden="true">{p.k}</span>
+                  <small>{p.name}</small>
+                </li>
+              ))}
+              {Array.from({ length: b.frei }, (_, i) => (
+                <li key={`f${i}`} className="kreis frei">
+                  <span className="avatar leer" aria-hidden="true">+</span>
+                  <small>frei</small>
+                </li>
+              ))}
+            </ul>
+          </section>
         )}
 
-        {darfVerwalten && stornoOffen && !(nurStorno && !istSerientermin) && (
-          <label>
-            <span>Grund{grundNoetig ? "" : " (freiwillig)"}</span>
-            <input
-              type="text"
-              value={grund}
-              placeholder={
-                istSerientermin ? "z. B. Ferien" : "Steht in der Nachricht an die Betroffenen"
-              }
-              onChange={(e) => setGrund(e.target.value)}
-            />
-          </label>
+        {zeigeListe && !stornoOffen && (
+          <section className="blatt-gruppe" aria-label="Spieler">
+            <p className="blatt-abschnitt mit-linie">Spieler</p>
+            <ul className="spieler-zeilen">
+              <li>
+                <span className={`avatar${bucher.gelb ? " ich" : ""}`} aria-hidden="true">{bucher.initialen}</span>
+                <span className="wer"><b>{bucher.name}</b></span>
+                <small className="rolle">hat gebucht</small>
+              </li>
+              {b.players.map((p, i) => {
+                const [v, ...n] = p.split(" ");
+                const ich = props.meineId !== null && b.player_member_ids?.[i] === props.meineId;
+                return (
+                  <li key={`${p}${i}`}>
+                    <span className={`avatar${ich ? " ich" : ""}`} aria-hidden="true">{ich ? "Du" : initialen(v, n.at(-1))}</span>
+                    <span className="wer"><b>{ich ? "Du" : p}</b></span>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        )}
+
+        {sucht && !stornoOffen && (
+          <section className="blatt-gruppe" aria-label="Gesucht">
+            <p className="blatt-abschnitt">Gesucht</p>
+            <p className="kapsel-wahl"><span className="kapsel an">{filterZusatz ?? "alle LK"}</span></p>
+          </section>
+        )}
+
+        {zeigeListe && !laeuftGerade && !stornoOffen && (
+          <section className="blatt-gruppe" aria-label="Details">
+            <p className="blatt-abschnitt mit-linie">Details</p>
+            <p className="blatt-detail"><span>Spielform</span><span>{b.type_name}</span></p>
+          </section>
+        )}
+
+        {/* Zweiter Schritt im Blatt, kein eigenes Fenster (Board 13 und 14). */}
+        {stornoOffen && (
+          <div className="blatt-gruppe">
+            {!nurStorno && !istSerientermin && b.players.length > 0 && darfVerwalten && (
+              <p className="blatt-satz">
+                Mit {mitWem}. {b.players.length === 1 ? `${b.players[0]} bekommt` : "Alle bekommen"} eine Nachricht mit deinem Grund.
+              </p>
+            )}
+            {!darfVerwalten && darf.leave && (
+              <p className="blatt-satz">Wenn du dich austrägst, ist die ganze Buchung storniert. Alle bekommen Bescheid.</p>
+            )}
+            {darfVerwalten && !(nurStorno && !istSerientermin) && (
+              <BlattFeld name={`Grund${grundPflicht ? "" : " (freiwillig)"}`} fehler={grundPflicht && grund.trim() === ""}>
+                <input
+                  type="text"
+                  value={grund}
+                  placeholder={istSerientermin ? "z. B. Ferien" : "Steht in der Nachricht an die Betroffenen"}
+                  onChange={(e) => setGrund(e.target.value)}
+                />
+              </BlattFeld>
+            )}
+            {grundPflicht && grund.trim() === "" && !props.laeuft && <SperrGrund grund="Erst einen Grund eingeben." />}
+          </div>
         )}
 
         <div className="blatt-fuss">
           <Fehler text={props.fehler} />
 
-          {kannSperreAendern && !stornoOffen && (
-            <button
-              type="button"
-              className="knopf haupt gross block"
-              disabled={props.laeuft}
-              onClick={() => setBearbeitenOffen(true)}
-            >
-              Sperrung bearbeiten
-            </button>
-          )}
-
-          {kannMitspielen && (
-            <button
-              type="button"
-              className="knopf haupt gross block"
-              disabled={props.laeuft}
-              onClick={() => props.onBeitreten(b.booking_id)}
-            >
-              {props.laeuft ? "Wird eingetragen…" : "Mitspielen"}
-            </button>
-          )}
-
-          {/* Erst wenn sich an der Besetzung etwas geaendert hat, gibt es
-              etwas zu speichern (Entwurf "Mitspieler entfernt"). */}
-          {!nurStorno && darfVerwalten && geaendert && !stornoOffen && (
-            <button
-              type="button"
-              className="knopf haupt gross block"
-              disabled={props.laeuft}
-              onClick={() => props.onSpeichern(b.booking_id, mitglieder, gaeste)}
-            >
-              {props.laeuft ? "Wird gespeichert…" : "Mitspieler speichern"}
-            </button>
-          )}
-
-          {!darfVerwalten ? null : stornoOffen ? (
+          {stornoOffen ? (
             <div className="knopf-paar">
-              <button
-                type="button"
-                className="knopf gefahr"
-                disabled={props.laeuft || (grundNoetig && grund.trim() === "")}
-                onClick={() =>
-                  istSerientermin
-                    ? props.onTerminAbsagen(b.booking_id, grund)
-                    : nurStorno
-                      ? props.onSperreAufheben(b.booking_id)
-                      : props.onStornieren(b.booking_id, grund)
-                }
-              >
-                {istSerientermin ? "Termin wirklich absagen" : nurStorno ? "Wirklich aufheben" : "Wirklich stornieren"}
-              </button>
               <button type="button" className="knopf leise" disabled={props.laeuft} onClick={() => setStornoOffen(false)}>
                 Doch nicht
               </button>
+              <button
+                type="button"
+                className={`knopf gefahr${istSerientermin ? " rand" : ""}`}
+                disabled={props.laeuft || (grundPflicht && grund.trim() === "")}
+                onClick={() =>
+                  !darfVerwalten
+                    ? props.onAustragen(b.booking_id)
+                    : istSerientermin
+                      ? props.onTerminAbsagen(b.booking_id, grund)
+                      : nurStorno
+                        ? props.onSperreAufheben(b.booking_id)
+                        : props.onStornieren(b.booking_id, grund)
+                }
+              >
+                {!darfVerwalten
+                  ? "Wirklich austragen"
+                  : istSerientermin ? "Termin wirklich absagen" : nurStorno ? "Wirklich aufheben" : "Wirklich stornieren"}
+              </button>
             </div>
           ) : (
-            <button
-              type="button"
-              className="gefahr-link"
-              disabled={props.laeuft}
-              onClick={() => setStornoOffen(true)}
-            >
-              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" strokeWidth="1.8" />
-                <path d="m9 9 6 6M15 9l-6 6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-              </svg>
-              {istSerientermin
-                ? "Fällt diese Woche aus"
-                : nurStorno
-                  ? "Sperrung aufheben"
-                  : "Buchung stornieren"}
-            </button>
-          )}
-          {stornoOffen && grundNoetig && grund.trim() === "" && !props.laeuft && (
-            <SperrGrund grund="Erst einen Grund eingeben." />
+            <>
+              {darfGefahr && (!laeuftGerade || props.darfPlaetze) && (
+                <button type="button" className="knopf gefahr-sanft gross block" disabled={props.laeuft} onClick={() => setStornoOffen(true)}>
+                  {gefahrText}
+                </button>
+              )}
+              {darf.join && (
+                <button
+                  type="button"
+                  className="knopf haupt gross block"
+                  disabled={props.laeuft}
+                  onClick={() => props.onBeitreten(b.booking_id)}
+                >
+                  {props.laeuft ? "Wird eingetragen…" : "Mitspielen"}
+                </button>
+              )}
+              {laeuftGerade && !nurStorno && (
+                <button type="button" className="knopf sanft gross block" onClick={() => void teilen()}>
+                  {geteilt ? "Link kopiert" : "Teilen"}
+                </button>
+              )}
+            </>
           )}
 
-          {b.is_own && !nurStorno && !laeuftSchon && <p className="fussnote">Stornieren geht bis Spielbeginn</p>}
+          {darf.join && !stornoOffen && <p className="fussnote">Hier fehlt noch jemand. Ein Tipp genügt.</p>}
+          {b.is_own && !nurStorno && !laeuftSchon && (stornoOffen || !darf.join) && (
+            <p className="fussnote">Stornieren geht bis Spielbeginn.</p>
+          )}
         </div>
       </div>
     </>
+  );
+}
+
+function TeilenSymbol() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+      <path d="M12 3v12M8 7l4-4 4 4M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6" />
+    </svg>
   );
 }
 
@@ -846,15 +1077,6 @@ function BallSymbol() {
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" focusable="false">
       <circle cx="12" cy="12" r="8.5" />
       <path d="M5.2 6.8c2.6 2.9 2.6 7.5 0 10.4M18.8 6.8c-2.6 2.9-2.6 7.5 0 10.4" />
-    </svg>
-  );
-}
-
-function PersonPlus() {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" focusable="false">
-      <circle cx="10" cy="8.5" r="3.2" />
-      <path d="M4 19c.6-3.2 3-5 6-5s5.4 1.8 6 5M18.5 6.5v5M16 9h5" />
     </svg>
   );
 }
@@ -891,7 +1113,6 @@ function Verdraengt({ anzahl }: { anzahl: number }) {
  */
 function SperreBearbeiten(props: Props & { sperre: Belegung; onZu: () => void }) {
   const b = props.sperre;
-  const kennung = useId();
   const anfangVon = lokaleMinuten(b.starts_at);
   const dauer = Math.round((new Date(b.ends_at).getTime() - new Date(b.starts_at).getTime()) / 60_000);
   const [plaetze, setPlaetze] = useState<string[]>([b.court_id]);
@@ -924,85 +1145,46 @@ function SperreBearbeiten(props: Props & { sperre: Belegung; onZu: () => void })
 
   return (
     <>
-      <Kopf titel="Sperrung bearbeiten" kicker={`${platzName} · ${tagText(props.datum)}`} onSchliessen={props.onSchliessen} />
+      <Kopf
+        kicker="Sperrung bearbeiten"
+        titel={platzName}
+        ort={tagText(props.datum)}
+        onSchliessen={props.onSchliessen}
+      />
       <div className="fenster-inhalt sperre-bearbeiten">
-        <div className="chipwahl" role="group" aria-labelledby={`${kennung}-plaetze`} style={{ ["--spalten" as string]: 4 }}>
-          <div className="chipwahl-kopf">
-            <span className="legende-text" id={`${kennung}-plaetze`}>Plätze</span>
-            <span>
-              <button type="button" className="textknopf" onClick={() => neu(setPlaetze)(props.plaetze.map((p) => p.id))}>Alle</button>
-              <button type="button" className="textknopf" onClick={() => neu(setPlaetze)([])}>Keinen</button>
-            </span>
-          </div>
-          <div>
-            {props.plaetze.map((p) => {
-              const an = plaetze.includes(p.id);
-              return (
-                <button
-                  key={p.id}
-                  type="button"
-                  className="dpl"
-                  aria-pressed={an}
-                  aria-label={p.name}
-                  onClick={() => neu(setPlaetze)(an ? plaetze.filter((x) => x !== p.id) : [...plaetze, p.id])}
-                >
-                  {p.short_name.replace(/^P/, "")}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        <div className="formraster">
-          <label>
-            <span>Von</span>
+        <PlatzKreise plaetze={props.plaetze} gewaehlt={plaetze} onWahl={neu(setPlaetze)} />
+        <div className="blatt-zwei">
+          <BlattFeld name="Von">
             <KapselFeld type="time" step={props.rasterMinuten * 60} value={von} onChange={(e) => neu(setVon)(e.target.value)} />
-          </label>
-          <label>
-            <span>Bis</span>
+          </BlattFeld>
+          <BlattFeld name="Bis">
             <KapselFeld type="time" step={props.rasterMinuten * 60} value={bis} onChange={(e) => neu(setBis)(e.target.value)} />
-          </label>
+          </BlattFeld>
         </div>
-
-        <div className="formraster">
-          <label>
-            <span>Kategorie</span>
-            <select value={art} onChange={(e) => neu(setArt)(e.target.value)}>
-              {arten.map((a) => (
-                <option key={a.code} value={a.code}>{a.name}</option>
-              ))}
-            </select>
-          </label>
-          <label>
-            <span>Grund (freiwillig)</span>
-            <input type="text" value={grund} placeholder="z. B. nach Regen" onChange={(e) => setGrund(e.target.value)} />
-          </label>
-        </div>
+        <KategorieWahl arten={arten} wert={art} onWert={neu(setArt)} />
+        <BlattFeld name="Grund (freiwillig)">
+          <input type="text" value={grund} placeholder="z. B. nach Regen" onChange={(e) => setGrund(e.target.value)} />
+        </BlattFeld>
 
         {kollisionen !== null && <Verdraengt anzahl={kollisionen} />}
 
         <div className="blatt-fuss">
           <Fehler text={props.fehler} />
-          {!zeitOk && <p className="fussnote">Das Ende muss nach dem Beginn liegen.</p>}
-          <div className="knopf-paar">
-            {kollisionen === null ? (
-              <button
-                type="button"
-                className="knopf haupt"
-                disabled={props.laeuft || plaetze.length === 0 || !zeitOk}
-                onClick={() => void speichern(false)}
-              >
-                {props.laeuft ? "Wird gespeichert…" : "Änderungen speichern"}
-              </button>
-            ) : (
-              <button type="button" className="knopf gefahr" disabled={props.laeuft} onClick={() => void speichern(true)}>
-                {kollisionen} {kollisionen === 1 ? "Buchung" : "Buchungen"} verdrängen
-              </button>
-            )}
-            <button type="button" className="knopf leise" onClick={props.onZu}>
-              Doch nicht
+          {kollisionen === null ? (
+            <button
+              type="button"
+              className="knopf haupt gross block"
+              disabled={props.laeuft || plaetze.length === 0 || !zeitOk}
+              onClick={() => void speichern(false)}
+            >
+              {props.laeuft ? "Wird gespeichert…" : "Änderungen speichern"}
             </button>
-          </div>
+          ) : (
+            <button type="button" className="knopf gefahr gross block" disabled={props.laeuft} onClick={() => void speichern(true)}>
+              {kollisionen} {kollisionen === 1 ? "Buchung" : "Buchungen"} verdrängen
+            </button>
+          )}
+          <button type="button" className="textknopf zurueck" onClick={props.onZu}>Doch nicht</button>
           {kollisionen === null && !props.laeuft && (
             <SperrGrund
               grund={plaetze.length === 0 ? "Erst einen Platz wählen." : !zeitOk ? "Das Ende muss nach dem Beginn liegen." : null}
@@ -1014,9 +1196,6 @@ function SperreBearbeiten(props: Props & { sperre: Belegung; onZu: () => void })
   );
 }
 
-const KURZTAG = new Intl.DateTimeFormat("de-DE", {
-  weekday: "short", day: "2-digit", month: "2-digit", timeZone: "UTC",
-});
 const WOCHENTAG_KURZ = new Intl.DateTimeFormat("de-DE", { weekday: "short", timeZone: "UTC" });
 const berlinTag = (d: Date) =>
   new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Berlin" }).format(d);
@@ -1097,27 +1276,34 @@ function UmsetzBereich(props: Props & { belegung: Belegung; onZu: () => void }) 
     minuteWahl !== null && zeiten.includes(minuteWahl)
       ? minuteWahl
       : zeiten.includes(eigeneMinute) ? eigeneMinute : (zeiten[0] ?? null);
-  const dauer = lokaleMinuten(b.ends_at) - eigeneMinute;
-
   const grundNoetig = !b.is_own;
   const bereit = platz !== undefined && minute !== null && !(grundNoetig && grund.trim() === "");
 
-  const bisherTag = new Intl.DateTimeFormat("de-DE", { weekday: "long", timeZone: "Europe/Berlin" }).format(new Date(b.starts_at));
   const bisherPlatz = props.plaetze.find((p) => p.id === b.court_id)?.name ?? "Platz";
 
   return (
     <>
-      <Kopf
-        titel="Umsetzen"
-        kicker={`Bisher: ${bisherPlatz} · ${bisherTag}, ${alsUhrzeit(eigeneMinute)} – ${alsUhrzeit(eigeneMinute + dauer)}`}
-        onSchliessen={props.onSchliessen}
-      />
+      <Kopf kicker="Umsetzen" titel="Anderer Platz oder andere Zeit" klein onSchliessen={props.onSchliessen} />
       <div className="fenster-inhalt">
+        <div className="umsetz-vergleich">
+          <div className="umsetz-karte">
+            <small>Bisher</small>
+            <b className="tnum">{bisherPlatz} · {WOCHENTAG_KURZ.format(new Date(b.starts_at)).replace(".", "")} {alsUhrzeit(eigeneMinute)}</b>
+          </div>
+          <div className="umsetz-karte neu" aria-live="polite">
+            <small>Neu</small>
+            <b className="tnum">
+              {platz && minute !== null
+                ? `${platz.name} · ${WOCHENTAG_KURZ.format(new Date(`${tag}T12:00:00Z`)).replace(".", "")} ${alsUhrzeit(minute)}`
+                : "noch wählen"}
+            </b>
+          </div>
+        </div>
         {laeuftSchon ? (
           <p className="mit">Die Buchung läuft schon – sie kann nur noch den Platz wechseln.</p>
         ) : (
-          <fieldset className="segmente umsetz-tage">
-            <legend>Tag</legend>
+          <fieldset className="blatt-gruppe umsetz-tage">
+            <legend className="blatt-abschnitt">Tag</legend>
             <div className="tage-leiste">
               {tage.map((t) => {
                 const d = new Date(`${t}T12:00:00Z`);
@@ -1150,13 +1336,13 @@ function UmsetzBereich(props: Props & { belegung: Belegung; onZu: () => void }) 
           <p className="mit">An diesem Tag ist kein Platz frei, auf den die Buchung passt.</p>
         ) : (
           <>
-            <fieldset className="segmente umsetz-plaetze">
-              <legend>Platz</legend>
-              <div className="segment-leiste">
+            <fieldset className="blatt-gruppe umsetz-plaetze">
+              <legend className="blatt-abschnitt">Platz</legend>
+              <div className="platz-kreise">
                 {props.plaetze.map((p) => {
                   const frei = mitZiel.includes(p);
                   return (
-                    <label key={p.id} className="segment" title={frei ? p.name : `${p.name} ist zu keiner passenden Zeit frei`}>
+                    <label key={p.id} className="platz-kreis" title={frei ? p.name : `${p.name} ist zu keiner passenden Zeit frei`}>
                       <input
                         type="radio"
                         name={`${kennung}-platz`}
@@ -1166,18 +1352,18 @@ function UmsetzBereich(props: Props & { belegung: Belegung; onZu: () => void }) 
                         aria-label={p.name}
                         onChange={() => setPlatzWahl(p.id)}
                       />
-                      <span>{p.name || p.short_name}</span>
+                      <span>{p.short_name.replace(/^P/, "")}</span>
                     </label>
                   );
                 })}
               </div>
             </fieldset>
 
-            <fieldset className="segmente umsetz-zeiten">
-              <legend>Beginn</legend>
-              <div className="segment-leiste">
+            <fieldset className="blatt-gruppe umsetz-zeiten">
+              <legend className="blatt-abschnitt">Beginn</legend>
+              <div className="wahl-raster vier">
                 {zeiten.map((m) => (
-                  <label key={m} className="segment">
+                  <label key={m} className="wahl-kapsel">
                     <input
                       type="radio"
                       name={`${kennung}-beginn`}
@@ -1193,35 +1379,20 @@ function UmsetzBereich(props: Props & { belegung: Belegung; onZu: () => void }) 
           </>
         )}
 
-        <label>
-          <span>Grund{grundNoetig ? "" : " (freiwillig)"}</span>
+        <BlattFeld name={`Grund${grundNoetig ? "" : " (freiwillig)"}`}>
           <input
             type="text"
             value={grund}
             placeholder="z. B. Platz 3 steht unter Wasser"
             onChange={(e) => setGrund(e.target.value)}
           />
-        </label>
-
-        {platz && minute !== null && (
-          <div className="blatt-info neu">
-            <span className="symbolkreis" aria-hidden="true"><UmsetzSymbol /></span>
-            <p className="tnum">
-              <b>
-                Neu: {platz.name} · {KURZTAG.format(new Date(`${tag}T12:00:00Z`))} ·{" "}
-                {alsUhrzeit(minute)}–{alsUhrzeit(minute + dauer)} Uhr.
-              </b>{" "}
-              Bucher und Mitspieler werden benachrichtigt.
-            </p>
-          </div>
-        )}
+        </BlattFeld>
 
         <div className="blatt-fuss">
           <Fehler text={props.fehler} />
-          <div className="knopf-paar">
-            <button
+          <button
               type="button"
-              className="knopf haupt"
+              className="knopf haupt gross block"
               disabled={props.laeuft || !bereit}
               onClick={() => {
                 if (!platz || minute === null) return;
@@ -1230,10 +1401,8 @@ function UmsetzBereich(props: Props & { belegung: Belegung; onZu: () => void }) 
             >
               {props.laeuft ? "Wird umgesetzt…" : "Hierhin umsetzen"}
             </button>
-            <button type="button" className="knopf leise" onClick={props.onZu}>
-              Doch nicht
-            </button>
-          </div>
+          <p className="fussnote">Die Mitspieler bekommen Bescheid.</p>
+          <button type="button" className="textknopf zurueck" onClick={props.onZu}>Doch nicht</button>
           {!props.laeuft && (
             <SperrGrund
               grund={

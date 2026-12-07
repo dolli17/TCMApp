@@ -12,25 +12,27 @@ import { VEREIN_REITER, VEREIN_REITER_COOKIE, type VereinReiter } from "@/lib/ve
  * Merkt sich den Reiter, auf dem man steht: /verein führt beim nächsten Mal
  * wieder hierher.
  */
-export function VereinSegmente({ aktiv }: { aktiv: VereinReiter }) {
+export function VereinSegmente({ aktiv, unter }: { aktiv: VereinReiter; unter?: string }) {
   useEffect(() => {
     document.cookie = `${VEREIN_REITER_COOKIE}=${aktiv}; path=/; max-age=31536000; samesite=lax`;
   }, [aktiv]);
 
   return (
     <>
-      <header className="plan-kopf">
-        <div>
+      {/* Neues Webdesign (Boards Verein): Titel links, Segment rechts daneben */}
+      <header className="plan-kopf plaetze-kopf">
+        <div className="kopf-text">
           <h1 className="pagetitle">Verein</h1>
+          {unter && <p className="unterzeile">{unter}</p>}
         </div>
+        <nav className="segtoggle plan-segmente verein-segmente" aria-label="Bereich">
+          {VEREIN_REITER.map(({ reiter, label }) => (
+            <Link key={reiter} href={`/verein/${reiter}`} aria-current={aktiv === reiter ? "page" : undefined}>
+              {label}
+            </Link>
+          ))}
+        </nav>
       </header>
-      <nav className="segtoggle plan-segmente verein-segmente" aria-label="Bereich">
-        {VEREIN_REITER.map(({ reiter, label }) => (
-          <Link key={reiter} href={`/verein/${reiter}`} aria-current={aktiv === reiter ? "page" : undefined}>
-            {label}
-          </Link>
-        ))}
-      </nav>
     </>
   );
 }

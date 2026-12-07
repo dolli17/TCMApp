@@ -25,7 +25,7 @@ import { Leerzustand } from "@/components/Leerzustand";
 import { Stammdatenkarte, type Feld } from "@/components/Stammdatenkarte";
 import { ZugehoerigkeitKarte } from "@/components/ZugehoerigkeitKarte";
 import { MannschaftKarte } from "@/components/MannschaftKarte";
-import { MITGLIED_HERKUNFT, MitgliedUebersicht, type MitgliedTeil } from "@/components/MitgliedUebersicht";
+import { MITGLIED_HERKUNFT, MitgliedAkte, VERLAUF_REITER, type MitgliedTeil, type VerlaufReiter } from "@/components/MitgliedAkte";
 import { stammdatenSpeichern } from "./aktionen";
 import { Fehlerzustand } from "@/components/Fehlerzustand";
 
@@ -164,10 +164,10 @@ export default async function MitgliedSeite({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ abschnitt?: string; teil?: string; jahr?: string; von?: string }>;
+  searchParams: Promise<{ abschnitt?: string; teil?: string; jahr?: string; von?: string; verlauf?: string }>;
 }) {
   const { id } = await params;
-  const { abschnitt: alt, teil: gewaehlt, jahr: jahrParam, von } = await searchParams;
+  const { abschnitt: alt, teil: gewaehlt, jahr: jahrParam, von, verlauf } = await searchParams;
   if (alt && ALT[alt]) {
     redirect(`/admin/mitglieder/${id}?teil=${ALT[alt]}${jahrParam ? `&jahr=${jahrParam}` : ""}`);
   }
@@ -177,13 +177,10 @@ export default async function MitgliedSeite({
   if (!teil) {
     // Kommt der Link von außen (?von=forderungen), führt Zurück dorthin.
     const herkunft = (von && MITGLIED_HERKUNFT[von]) || { href: "/admin/mitglieder", text: "Mitglieder" };
+    const reiter = (VERLAUF_REITER.find((r) => r.wert === verlauf)?.wert ?? "") as VerlaufReiter;
     return (
-      <div className="verwaltung mitglied-detail">
-        <div className="kopfleiste">
-          <Link href={herkunft.href} className="zurueck">‹ {herkunft.text}</Link>
-          <Link href={`/admin/mitglieder/${id}?teil=stammdaten`} className="zurueck">Bearbeiten</Link>
-        </div>
-        <MitgliedUebersicht id={id} />
+      <div className="verwaltung mitglied-detail akte">
+        <MitgliedAkte id={id} herkunft={herkunft} reiter={reiter} />
       </div>
     );
   }
@@ -202,7 +199,6 @@ export default async function MitgliedSeite({
     rollenRes,
     adminZahlRes,
     mannschaftenRes,
-    notizenRes,
   ] =
     await Promise.all([
       supabase
@@ -220,11 +216,9 @@ export default async function MitgliedSeite({
       supabase.from("member_roles").select("role").eq("member_id", id),
       supabase.from("member_roles").select("member_id").in("role", ["admin", "board"]),
       supabase.from("teams").select("id, name, active").order("sort_order").order("name"),
-      // Die Notizen liest ein Client nicht direkt aus members (S17).
-      supabase.rpc("member_notes", { p_member_id: id }),
     ]);
 
-  const m = mitgliedRes.data ? { ...mitgliedRes.data, notes: notizenRes.data ?? null } : null;
+  const m = mitgliedRes.data;
   if (!m) notFound();
 
   const mitgliedschaften = mitgliedschaftenRes.data ?? [];
@@ -290,10 +284,6 @@ export default async function MitgliedSeite({
     },
   ];
 
-  const internfelder: Feld[] = [
-    { name: "notes", label: "Notizen", art: "text", wert: m.notes, breit: true },
-  ];
-
   return (
     <div className="verwaltung mitglied-detail">
       <header className="unterseite-kopf">
@@ -341,13 +331,6 @@ export default async function MitgliedSeite({
             titel="Sport"
             text="Leistungsklasse und Spielberechtigung für die Verbandsmeldung. Trainer steht unter Mitgliedschaft bei den Rollen."
             felder={sportfelder}
-            versteckt={{ mitglied: id }}
-            aktion={stammdatenSpeichern}
-          />
-          <Stammdatenkarte
-            titel="Intern"
-            text="Nur für den Vorstand sichtbar."
-            felder={internfelder}
             versteckt={{ mitglied: id }}
             aktion={stammdatenSpeichern}
           />
