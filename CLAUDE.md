@@ -14,6 +14,7 @@ Vereins-App des TC Muckensturm: Plätze buchen, Getränke, Beiträge mit SEPA, V
 | `supabase` | Migrationen, RPCs, Edge Functions, pgTAP. Details: `supabase/CLAUDE.md` |
 | `tools/import` | Import aus dem Altsystem eBuSy |
 | `docs` | `begriffe.md` (Wörter der Oberfläche), `goLive.md` (Fahrplan Dev/Prod), `testphase-befunde.md` (Archiv der Befunde bis 25.11.2026), `native/` (API der Apps) |
+| `docs/design` | Vorgaben für die Oberfläche: `README.md` (was wo gilt), `web.md` (Web), `ios-stil.md` (Apps, Web am Telefon) |
 
 Die Supabase-Skills sind in `skills-lock.json` gepinnt und werden nicht eingecheckt. Einrichten mit `npx skills add supabase/agent-skills`. Eigene Skills des Projekts dürfen unter `.claude/skills/` ins Repo.
 
@@ -39,6 +40,7 @@ Nach einer Änderung an Logik, die die Apps nachbauen: `pnpm --filter @tcm/core 
 - **Datenbank:** Schemaänderungen nur als neue Datei in `supabase/migrations/`, abwärtskompatibel. Eine gemergte Migration wird nie geändert. Ausrollen tut der Deploy-Workflow.
 - **Bugfix:** zuerst ein Test, der den Fehler zeigt, dann die Korrektur.
 - **Sprache:** Bezeichner, Kommentare und Commit-Nachrichten auf Deutsch. Texte der Oberfläche nach `docs/begriffe.md`.
+- **Oberfläche:** Vor jeder Änderung an einer Oberfläche zuerst `docs/design/README.md` lesen. Im Web gilt `docs/design/web.md`, der Skill `webdesign` führt durch die Arbeit. Neue Bausteine und Entscheidungen zum Design kommen im selben PR in `web.md`.
 - **Apps mitziehen:** Ändert sich ein RPC oder eine Regel in `packages/core`, die die Apps nutzen, gehören Golden Files, iOS und Android in denselben PR. Geht das nicht, steht im PR, was offen bleibt.
 - **Parallel arbeiten:** Die lokale Supabase gibt es nur einmal für alle Worktrees. Höchstens eine Aufgabe mit Migrationen gleichzeitig, und nur sie führt `db:reset`, `db:test` oder E2E aus (`CONTRIBUTING.md`, „Parallel arbeiten“).
 
