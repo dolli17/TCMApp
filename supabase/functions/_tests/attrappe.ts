@@ -2,7 +2,7 @@
  * Eine Edge Function ohne Supabase und ohne Netz aufrufen.
  *
  * Die Functions rufen beim Laden Deno.serve auf und sprechen danach nur über
- * fetch mit Auth, PostgREST und Resend. Beides fängt diese Attrappe ab:
+ * fetch mit Auth, PostgREST und Brevo. Beides fängt diese Attrappe ab:
  * Deno.serve merkt sich den Handler, statt einen Port zu öffnen, und fetch geht
  * an einen Router, der je Pfad eine vorbereitete Antwort gibt und jede Anfrage
  * mitschreibt. So bleibt die Function, wie sie ist - getestet wird genau der
@@ -152,7 +152,7 @@ export async function ladeFunction(
     ...umgebung,
   };
   const vorher = [
-    "RESEND_API_KEY",
+    "BREVO_API_KEY",
     "MAIL_FROM",
     "MAILPIT_URL",
     "PUSH_AKTIV",

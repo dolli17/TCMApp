@@ -14,11 +14,11 @@
 --
 --   1. Merkmal "E-Mails zu Buchungen" pruefen (legt die Migration
 --      20260808100100 an; im Admin-Dashboard unter Einstellungen sichtbar)
---   2. Absenderdomain bei Resend verifizieren - SPF, DKIM, DMARC. Ohne das
+--   2. Absenderdomain bei Brevo authentifizieren - DKIM, DMARC. Ohne das
 --      landen die Mails im Spam-Ordner, und niemand merkt es
---   3. supabase secrets set RESEND_API_KEY=... MAIL_FROM=... SITE_URL=...
+--   3. supabase secrets set BREVO_API_KEY=... MAIL_FROM=... SITE_URL=...
 --   4. Erst von Hand pruefen: als Admin die Funktion aufrufen und die Antwort
---      lesen. Ohne RESEND_API_KEY zeigt sie im Trockenlauf den fertigen
+--      lesen. Ohne BREVO_API_KEY zeigt sie im Trockenlauf den fertigen
 --      Mailtext, ohne etwas zu verschicken
 --   5. Dann dieses Schnipsel ausfuehren
 --

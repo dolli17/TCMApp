@@ -13,7 +13,7 @@
  *      legt den Antrag unbestätigt an. Keine Zeile zurück heißt: keine Mail
  *      (schon bestätigt, Sperrfrist, genug Mails). Die Antwort nach außen ist
  *      dann trotzdem dieselbe.
- *   2. Die Mail geht über Resend raus, ohne `RESEND_API_KEY` an Mailpit
+ *   2. Die Mail geht über Brevo raus, ohne `BREVO_API_KEY` an Mailpit
  *      (`MAILPIT_URL`, nur im lokalen Stack gesetzt, supabase/config.toml).
  *      Gibt es keins von beiden, sagt die Function das, statt still zu
  *      verwerfen: ein Antrag ohne Mail käme nie beim Vorstand an.
@@ -33,11 +33,13 @@ import {
   antragsmailHtml,
   antragsmailText,
 } from "./antragsmail.ts";
+// Symlink auf packages/core/src/brevo.ts, dort unter Test.
+import { beiBrevoSenden, type Mail } from "./brevo.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const SITE_URL = Deno.env.get("SITE_URL") ?? "http://localhost:3000";
-const RESEND_API_KEY = Deno.env.get("RESEND_API_KEY") ?? "";
+const BREVO_API_KEY = Deno.env.get("BREVO_API_KEY") ?? "";
 const MAILPIT_URL = (Deno.env.get("MAILPIT_URL") ?? "").replace(/\/$/, "");
 const MAIL_FROM = Deno.env.get("MAIL_FROM") ?? "TC Muckensturm <noreply@example.org>";
 
@@ -49,13 +51,6 @@ interface Eingang {
   email: string;
   first_name: string | null;
   token: string;
-}
-
-interface Mail {
-  to: string;
-  subject: string;
-  html: string;
-  text: string;
 }
 
 function antwort(ok: boolean, meldung: string, status = 200, zusatz: Record<string, unknown> = {}): Response {
@@ -72,22 +67,8 @@ function absender(von: string): { Email: string; Name?: string } {
 }
 
 async function senden(mail: Mail): Promise<void> {
-  if (RESEND_API_KEY) {
-    const res = await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${RESEND_API_KEY}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        from: MAIL_FROM,
-        to: [mail.to],
-        subject: mail.subject,
-        html: mail.html,
-        text: mail.text,
-      }),
-    });
-    if (!res.ok) throw new Error(`Resend antwortete mit ${res.status}: ${await res.text()}`);
+  if (BREVO_API_KEY) {
+    await beiBrevoSenden(fetch, BREVO_API_KEY, [mail], MAIL_FROM);
     return;
   }
 
@@ -120,8 +101,8 @@ Deno.serve(async (req) => {
     return antwort(false, "Die Anfrage ist unvollständig.", 400);
   }
 
-  if (!RESEND_API_KEY && !MAILPIT_URL) {
-    console.error("mitgliedsantrag: weder RESEND_API_KEY noch MAILPIT_URL gesetzt");
+  if (!BREVO_API_KEY && !MAILPIT_URL) {
+    console.error("mitgliedsantrag: weder BREVO_API_KEY noch MAILPIT_URL gesetzt");
     return antwort(false, NICHT_VERSCHICKT, 503);
   }
 
