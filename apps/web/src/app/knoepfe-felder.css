@@ -198,8 +198,15 @@ a[class]:hover, .textknopf:hover, .blatt-abbrechen:hover, .kopf-verweis:hover, .
 .einwilligungs-karten > .einstellung > .wahl-feld { font-size: 15px; }
 
 /* --- Vereinslogo oben in der Seitenleiste ---------------------------------- */
-.marke-neu.marke-logo { padding: 4px 12px 22px; }
-.marke-neu.marke-logo img { display: block; width: 168px; height: auto; }
+.marke-neu.marke-logo { padding: 2px 12px 20px; }
+.marke-neu.marke-logo img { display: block; width: 112px; height: auto; }
+/* Verwaltung: kleines Logo, daneben nach einem Strich der Bereich. */
+.marke-neu.marke-logo.verwaltung-titel { gap: 12px; padding: 8px 10px 14px; }
+.marke-neu.marke-logo.verwaltung-titel img { width: 92px; }
+.marke-bereich {
+  padding-left: 12px; border-left: 1px solid var(--line-2);
+  font-family: var(--font-system); font-size: 15px; font-weight: 600; color: var(--ink-2);
+}
 
 /* --- Stammdaten in der Verwaltung (Square, Shopify) ------------------------ */
 /* Jeder Abschnitt eine Karte; die Felder sind Kästen mit der Beschriftung im
