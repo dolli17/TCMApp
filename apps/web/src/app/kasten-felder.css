@@ -11,7 +11,7 @@
 dialog.fenster.blatt-neu .blatt-kopf-neu { display: block; padding: 0 0 18px; background: none; border: 0; }
 dialog.fenster.blatt-neu .blatt-kopf-titelzeile { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 dialog.fenster.blatt-neu .blatt-kopf-titelzeile > div { min-width: 0; }
-dialog.fenster.blatt-neu .blatt-kopf-neu h2 {
+dialog.fenster.blatt-neu .fenster-kopf.blatt-kopf-neu h2, dialog.fenster.blatt-neu .blatt-kopf-neu h2 {
   margin: 4px 0 0; font-family: var(--font-display); font-size: 24px; font-weight: 700;
   letter-spacing: -.01em; line-height: 1.2; color: var(--ink); text-align: left; overflow-wrap: anywhere;
 }
@@ -300,3 +300,6 @@ body .kasten-felder .formraster > :is(.schalter, .schalter-zeile) > input { flex
 .einstellungen-karte .arten-tabelle tbody th .arten-name { display: block; }
 .einstellungen-karte .arten-tabelle tbody th .art-marke { display: inline-block; margin-top: 4px; font-size: 12px; }
 .einstellungen-karte .arten-tabelle td:nth-child(2) { white-space: nowrap; }
+dialog.fenster.blatt-neu .blatt-kopf-titelzeile > div.blatt-kopf-neben { margin-left: auto; display: flex; align-items: center; min-height: 40px; }
+dialog.fenster.blatt-neu .blatt-kopf-titelzeile > div:first-child { flex: 1 1 auto; }
+dialog.fenster.blatt-neu .blatt-kopf-neben + .blatt-zu { margin-left: 0; }

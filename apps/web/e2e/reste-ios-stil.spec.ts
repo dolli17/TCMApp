@@ -69,14 +69,15 @@ test.describe("Reste im iOS-Stil (TCM-57)", () => {
       await expect(blatt).toHaveCount(0);
     });
 
-    test("Benachrichtigungen: Schließen links, Titel in der Mitte, kein ✕", async ({ page }) => {
+    test("Benachrichtigungen: Titel groß links, rundes ✕ rechts (neues Design)", async ({ page }) => {
       await anmelden(page, NUTZER.mitglied);
       await page.goto("/plan/meine");
       await page.locator(".seitenkopf button.glocke").first().click();
       const blatt = page.getByRole("dialog", { name: "Benachrichtigungen" });
       const kopf = blatt.locator(".blatt-kopf");
-      await expect(kopf.locator(".blatt-abbrechen").first()).toHaveText("Schließen");
-      await expect(kopf.locator("h2")).toHaveCSS("text-align", "center");
+      await expect(kopf.locator("h2")).toHaveCSS("text-align", "left");
+      await expect(kopf.locator("h2")).toHaveCSS("font-size", "24px");
+      await expect(kopf.locator(".blatt-zu")).toHaveAccessibleName("Schließen");
       await expect(blatt.locator(".fenster-zu")).toHaveCount(0);
       await kopf.getByRole("button", { name: "Schließen" }).click();
       await expect(blatt).toHaveCount(0);

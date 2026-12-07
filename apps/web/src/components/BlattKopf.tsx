@@ -3,9 +3,11 @@
  * links, rechts das runde ✕. Bestätigt wird mit dem Hauptknopf unten im
  * Formular.
  */
-export function BlattKopf({ titel, unterzeile, onSchliessen }: {
+export function BlattKopf({ titel, unterzeile, neben, onSchliessen }: {
   titel: string;
   unterzeile?: string;
+  /** Eine leise Aktion links neben dem ✕, etwa „Alle als gelesen“. */
+  neben?: React.ReactNode;
   onSchliessen: () => void;
 }) {
   return (
@@ -15,6 +17,7 @@ export function BlattKopf({ titel, unterzeile, onSchliessen }: {
           <h2>{titel}</h2>
           {unterzeile && <p>{unterzeile}</p>}
         </div>
+        {neben && <div className="blatt-kopf-neben">{neben}</div>}
         <button type="button" className="blatt-zu" aria-label="Schließen" onClick={onSchliessen}>
           <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
             <path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
