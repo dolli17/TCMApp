@@ -65,7 +65,8 @@ test.describe("Lesbarkeit und Bedienung (TCM-90)", () => {
 
     await zeit.fill("20:15");
     await expect(page.getByLabel("Beginn", { exact: true })).toHaveValue("2026-12-18T20:15");
-    const kasten = page.locator("label", { hasText: "Beginn" });
+    // Genau „Beginn“: das Label des Anmeldeschlusses sagt „bis zum Beginn“.
+    const kasten = page.locator("label").filter({ has: page.getByText("Beginn", { exact: true }) });
     await expect(kasten.locator(".kapsel-feld:not(.kapsel-zeit)")).toHaveAttribute("data-wert", "18.12.2026");
     // Sichtbar und groß genug zum Tippen.
     await expect(zeit).toHaveCSS("opacity", "1");
