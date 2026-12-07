@@ -258,3 +258,29 @@ a[class]:hover, .textknopf:hover, .blatt-abbrechen:hover, .kopf-verweis:hover, .
   .verwaltung.mitglied-detail .karte.einstellungen form > .hinweis { align-self: stretch; margin: 0; }
   .verwaltung.mitglied-detail > .karte.einstellungen + .karte.einstellungen { margin-top: 16px; }
 }
+
+/* --- Fokus in Eingabefeldern: ein Rahmen, kein Hof im Hof ------------------ */
+/* Wie in den Stammdaten: beim Tippen wird der Rand blau, darum ein leichter
+   Hof. Sitzt das Feld in einer umrahmten Hülle (Notiz, Suche, Blatt), zeigt
+   nur die Hülle den Fokus; das Feld darin bleibt ohne Rahmen. Vorher zog die
+   allgemeine Regel einen zweiten Ring ins Innere. */
+:where(input:not([type="checkbox"], [type="radio"], [type="range"], [type="hidden"], [type="submit"], [type="button"]), select, textarea):not([aria-invalid="true"]):focus {
+  outline: none !important; border-color: var(--blue); box-shadow: 0 0 0 3px var(--blue-soft) !important;
+}
+body :is(.notiz-feld, .suchfeld, .tippfeld, .verwaltung-suche, .blatt-feld, .antrag-feld, .sf-feld, .dienst-feld, .kapsel-feld, .lk-kapsel, .stepper, .tn-suche, .fz-suche, .fz-wahl, .feld-einheit, .bestand-wahl, .anmelde-zeile, .kiosk-suche) :is(input, select, textarea):focus {
+  outline: none !important; box-shadow: none !important;
+}
+body :is(.notiz-feld, .suchfeld, .tippfeld, .verwaltung-suche, .blatt-feld, .antrag-feld, .sf-feld, .dienst-feld, .kapsel-feld, .lk-kapsel, .stepper, .tn-suche, .fz-suche, .fz-wahl, .feld-einheit, .bestand-wahl):focus-within {
+  outline: none !important; border-color: var(--blue) !important; box-shadow: 0 0 0 3px var(--blue-soft) !important;
+}
+/* Kästen mit Beschriftung im Feld (Konto ab 1024 px, Stammdaten ab 768 px):
+   der Kasten ist der Rahmen, das Feld darin bleibt ohne Ring. */
+@media (min-width: 768px) {
+  .verwaltung.mitglied-detail .karte.einstellungen .formraster > label :is(input, select, textarea):focus { outline: none !important; box-shadow: none !important; }
+}
+@media (min-width: 1024px) {
+  .profil-inhalt .karte.einstellungen .formraster > label :is(input, select, textarea):focus { outline: none !important; box-shadow: none !important; }
+  .profil-inhalt .karte.einstellungen .formraster > label:not(.schalter-zeile):focus-within {
+    border-color: var(--blue) !important; box-shadow: 0 0 0 3px var(--blue-soft) !important;
+  }
+}

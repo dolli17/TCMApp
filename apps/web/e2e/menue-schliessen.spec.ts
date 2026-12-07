@@ -48,3 +48,23 @@ test.describe("Menüs schließen bei Klick daneben", () => {
     await expect(filter).not.toHaveAttribute("open", "");
   });
 });
+
+/**
+ * Beim Tippen nur ein Rahmen: sitzt ein Feld in einer umrahmten Hülle
+ * (Notiz, Suche), zeigt die Hülle den Fokus, das Feld selbst keinen Ring.
+ */
+test.describe("Fokus ohne Ring im Ring", () => {
+  test.skip(!NUTZER.admin || !PASSWORT, "Testkonten fehlen in .env.local");
+  test.use({ viewport: { width: 1280, height: 900 } });
+
+  test("Notiz und Suche: Ring an der Hülle, nicht am Feld", async ({ page }) => {
+    await anmelden(page, NUTZER.admin);
+    await page.goto("/admin/mitglieder/e2e00000-0000-4000-8000-000000000002");
+    for (const [huelle, feld] of [[".notiz-feld", ".notiz-feld input"], [".verwaltung-suche", ".verwaltung-suche input"]]) {
+      await page.locator(feld).focus();
+      await expect(page.locator(feld)).toHaveCSS("box-shadow", "none");
+      await expect(page.locator(feld)).toHaveCSS("outline-style", "none");
+      await expect(page.locator(huelle)).not.toHaveCSS("box-shadow", "none");
+    }
+  });
+});

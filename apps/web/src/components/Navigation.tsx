@@ -246,7 +246,7 @@ export function Seitenmenue({
     : eintraege;
   return (
     <>
-      <Link href="/" className="marke-neu marke-logo" aria-label="TC Muckensturm, zur Startseite">
+      <Link href="/" className="marke-neu marke-logo" aria-label="TC Muckensturm">
         {/* Das Vereinslogo statt „TC“ und Name; im Dunkeln die weiße Fassung. */}
         <Image src={logo} alt="" width={112} priority className="logo-hell" />
         <Image src={logoWeiss} alt="" width={112} priority className="logo-dunkel" />
