@@ -34,12 +34,13 @@ test.describe("Reste im iOS-Stil (TCM-57)", () => {
 
     test("Abschnittsköpfe ohne Versalien, Unterzeile auf der Flucht des Kopfs", async ({ page }) => {
       await anmelden(page, NUTZER.admin);
-      await page.goto("/admin/finanzen?abschnitt=regeln");
+      // Karten der Einstellungen wie im Board (VwLastschrift): Titel 20 px
+      await page.goto("/admin/einstellungen/lastschrift");
       const abschnitt = page.locator("section.liste-abschnitt.einstellungen").first();
       const kopf = abschnitt.locator(".gruppenkopf h2");
       const unterzeile = abschnitt.locator(".gruppenkopf + .unterzeile");
       await expect(kopf).toHaveCSS("text-transform", "none");
-      await expect(kopf).toHaveCSS("font-size", "13px");
+      await expect(kopf).toHaveCSS("font-size", "20px");
       const [k, u] = await Promise.all([kopf.boundingBox(), unterzeile.boundingBox()]);
       expect(Math.abs(k!.x - (u!.x + parseFloat(await unterzeile.evaluate((e) => getComputedStyle(e).paddingLeft))))).toBeLessThan(1);
 

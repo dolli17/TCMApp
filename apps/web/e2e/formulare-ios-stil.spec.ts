@@ -116,7 +116,7 @@ test.describe("Formularfelder im iOS-Stil (TCM-54)", () => {
 
     test("Protokoll: Auswahl als Menüzeile, Datum als Kapsel, auch aus der Adresse", async ({ page }) => {
       await anmelden(page, NUTZER.admin);
-      await page.goto("/admin/system/protokoll?von=2026-11-01");
+      await page.goto("/admin/einstellungen/protokoll?von=2026-11-01");
       await hell(page);
 
       const bereich = page.getByLabel("Bereich");

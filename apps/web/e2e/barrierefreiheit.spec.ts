@@ -104,6 +104,10 @@ for (const schema of ["light", "dark"] as const) {
         "/admin/einstellungen",
         "/admin/einstellungen/buchen",
         "/admin/einstellungen/lastschrift",
+        "/admin/einstellungen/getraenke",
+        "/admin/einstellungen/arbeitsdienst",
+        "/admin/einstellungen/mitgliederfelder",
+        "/admin/einstellungen/protokoll",
       ]) {
         await pruefe(page, pfad);
       }

@@ -121,7 +121,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             { href: "/admin/finanzen?abschnitt=beitraege", label: "Beitragslauf" },
           ],
         },
-        { href: "/admin/einstellungen", label: "Einstellungen", kurz: "Einstellungen", symbol: "einstellung", auch: ["/admin/system"] },
+        { href: "/admin/einstellungen", label: "Einstellungen", kurz: "Einstellungen", symbol: "einstellung" },
       ]
     : platzwart
       ? [{ href: "/admin/plaetze", label: "Plätze", kurz: "Plätze", symbol: "platzNeu",

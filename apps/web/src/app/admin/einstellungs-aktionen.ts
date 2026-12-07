@@ -33,10 +33,11 @@ function auffrischen() {
 /**
  * Speichert alle geänderten Werte einer Gruppe.
  *
- * Die Felder kommen in drei Formen (EinstellungsGruppe): `wert:` wie
+ * Die Felder kommen in vier Formen (EinstellungsGruppe): `wert:` wie
  * gespeichert (mit `typ:` für die Prüfung), `euro:` als Eurobetrag für einen
- * Wert in Cent, und `liste:` als Marke für eine Kommaliste, deren angehakte
- * Arten als `art:` kommen - ein leeres Häkchenfeld schickt sonst gar nichts.
+ * Wert in Cent, `schalter:` als Marke für Ja/Nein (angehakt kommt dazu `an:`)
+ * und `liste:` als Marke für eine Kommaliste, deren angehakte Arten als `art:`
+ * kommen - ein leeres Häkchenfeld schickt sonst gar nichts.
  *
  * Erst wird alles geprüft, dann gespeichert: ein unsinniger Wert hält die
  * ganze Gruppe auf, bevor etwas in der Datenbank steht. Scheitert trotzdem
@@ -60,6 +61,9 @@ export async function einstellungenSpeichern(formData: FormData): Promise<Aktion
         };
       }
       eintraege.push([schluessel, cents]);
+    } else if (feld.startsWith("schalter:")) {
+      const schluessel = feld.slice("schalter:".length);
+      eintraege.push([schluessel, formData.has(`an:${schluessel}`) ? "true" : "false"]);
     } else if (feld.startsWith("liste:")) {
       const schluessel = feld.slice("liste:".length);
       eintraege.push([schluessel, formData.getAll(`art:${schluessel}`).map(String).join(",")]);

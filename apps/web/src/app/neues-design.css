@@ -1638,7 +1638,8 @@ label.dienst-feld:focus-within { border-color: var(--blue); }
 .einstellungen-gruppe a[aria-current="page"] { background: var(--blue-soft); color: var(--blue-ink); font-weight: 600; }
 .einstellungen-inhalt { padding: 32px 48px 56px; min-width: 0; }
 .einstellungen-seite { max-width: 1180px; display: flex; flex-direction: column; gap: 24px; }
-.einstellungen-kopf { padding-right: 64px; }
+.einstellungen-kopf { padding-right: 64px; display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.einstellungen-kopf .kopf-aktionen { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .einstellungen-kopf .brotkrumen { margin: 0 0 4px; font-size: 14px; color: var(--muted); }
 .einstellungen-kopf .brotkrumen a { color: var(--blue-ink); text-decoration: none; font-weight: 500; }
 .inhalt .einstellungen-kopf h1.pagetitle { margin: 0; font-size: 36px; letter-spacing: -.02em; }
@@ -2169,26 +2170,41 @@ dialog.fenster.blatt-neu .serien-daten, .serien-daten { margin: 0 0 12px; displa
 .einstellungen-inhalt .liste-abschnitt.einstellungen > .gruppenkopf,
 .einstellungen-inhalt .liste-abschnitt.einstellungen > h2,
 .einstellungen-inhalt .liste-abschnitt.einstellungen > :first-child { margin: 0; padding: 22px 22px 0; font-family: var(--font-display); font-size: 20px; font-weight: 700; color: var(--ink); text-transform: none; letter-spacing: 0; }
-.einstellungen-inhalt .liste-abschnitt.einstellungen > .unterzeile { margin: 4px 0 0; padding: 0 22px 16px; border-bottom: 1px solid var(--line); font-size: 14px; color: var(--ink-2); }
+.einstellungen-inhalt .liste-abschnitt.einstellungen > .unterzeile { margin: 4px 0 0; padding: 0 22px 14px; border-bottom: 1px solid var(--line); font-size: 14px; color: var(--muted); }
 .einstellungen-inhalt .liste-abschnitt.einstellungen > .hinweis { margin: 12px 22px 0; }
 .einstellungen-inhalt .einstellungs-felder { border: 0 !important; border-radius: 0 !important; background: none !important; box-shadow: none !important; margin: 0 !important; }
 .einstellungen-inhalt .einstellungs-felder .einstellung {
-  display: grid !important; grid-template-columns: minmax(0, 1fr) 300px; grid-template-rows: auto auto; column-gap: 28px; align-items: center;
-  padding: 18px 22px !important; border-top: 1px solid var(--line); background: none !important;
+  display: grid !important; grid-template-columns: minmax(0, 1fr) 300px; grid-template-rows: auto auto; column-gap: 24px; row-gap: 0; align-items: center;
+  padding: 18px 22px !important; border-top: 1px solid var(--chip); background: none !important;
 }
 .einstellungen-inhalt .einstellungs-felder .einstellung:first-child { border-top: 0; }
-.einstellungen-inhalt .einstellungs-felder .einstellung .titel { grid-column: 1; grid-row: 1; font-weight: 700; font-size: 15px; color: var(--ink); }
-.einstellungen-inhalt .einstellungs-felder .einstellung .beschreibung { grid-column: 1; grid-row: 2; font-size: 14px; color: var(--ink-2); }
+.einstellungen-inhalt .einstellungs-felder .einstellung .titel { grid-column: 1; grid-row: 1; align-self: end; font-weight: 600; font-size: 15px; color: var(--ink); }
+.einstellungen-inhalt .einstellungs-felder .einstellung .beschreibung { grid-column: 1; grid-row: 2; align-self: start; margin-top: 3px; font-size: 14px; line-height: 1.45; color: var(--muted); }
 .einstellungen-inhalt .einstellungs-felder .einstellung > :is(input, select, .feld-einheit, .kapsel-feld) { grid-column: 2; grid-row: 1 / span 2; justify-self: stretch; }
 .einstellungen-inhalt .einstellungs-felder .einstellung > :is(input, select),
 .einstellungen-inhalt .einstellungs-felder .feld-einheit {
-  height: 46px !important; padding: 0 16px !important; border: 1px solid var(--line-2) !important; border-radius: 12px !important;
+  height: 44px !important; padding: 0 14px !important; border: 1px solid var(--rahmen) !important; border-radius: 14px !important;
   background: var(--surf) !important; text-align: left !important; font-size: 15px !important; font-weight: 500; color: var(--ink) !important; box-shadow: none !important;
 }
 .einstellungen-inhalt .feld-einheit { display: flex; align-items: center; gap: 8px; }
 .einstellungen-inhalt .feld-einheit input { flex: 1; min-width: 0; height: 40px; padding: 0 !important; border: 0 !important; background: none !important; box-shadow: none !important; font-size: 15px; text-align: left !important; }
 .einstellungen-inhalt .feld-einheit span { font-size: 14px; color: var(--muted); white-space: nowrap; }
 .einstellungen-inhalt .einstellung.liste { grid-template-columns: 1fr !important; }
+/* Schalter wie im Board (VwLastschrift): 44 × 26, an blau, aus grau */
+.einstellungen-inhalt .schalter-zeile .titel { cursor: pointer; }
+.einstellungen-inhalt .schalter-platz { grid-column: 2; grid-row: 1 / span 2; justify-self: end; display: flex; align-items: center; }
+input.einstellung-schalter {
+  appearance: none; -webkit-appearance: none; margin: 0; width: 44px; height: 26px; border-radius: 99px; padding: 3px; cursor: pointer;
+  background: #CBD5E1; position: relative; flex: none; transition: background .15s;
+}
+input.einstellung-schalter::after {
+  content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%;
+  background: #fff; box-shadow: 0 1px 2px rgba(10, 22, 36, .2); transition: transform .15s;
+}
+input.einstellung-schalter:checked { background: var(--blue); }
+input.einstellung-schalter:checked::after { transform: translateX(18px); }
+input.einstellung-schalter:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { input.einstellung-schalter, input.einstellung-schalter::after { transition: none; } }
 .einstellungen-inhalt .einstellung.liste .haken-raster { grid-column: 1; grid-row: 3; margin-top: 10px; }
 .ungespeichert-leiste[hidden] { display: none !important; }
 .ungespeichert-leiste {
@@ -2201,7 +2217,7 @@ dialog.fenster.blatt-neu .serien-daten, .serien-daten { margin: 0 0 12px; displa
 .ungespeichert-leiste .speichern { background: #fff; color: #0F1B2D; }
 .einstellungs-formular > .ungespeichert-leiste { margin: 0; }
 .einstellungen-inhalt .einstellungs-felder > :not(:first-child)::before { content: none !important; }
-.einstellungen-inhalt .liste-abschnitt.einstellungen > .gruppenkopf { padding: 22px 22px 0 !important; margin: 0 !important; }
+.einstellungen-inhalt .liste-abschnitt.einstellungen > .gruppenkopf { padding: 20px 22px 0 !important; margin: 0 !important; min-height: 0 !important; }
 .einstellungen-inhalt .liste-abschnitt.einstellungen > .gruppenkopf h2 { margin: 0; font-family: var(--font-display); font-size: 20px !important; font-weight: 700 !important; color: var(--ink) !important; text-transform: none !important; letter-spacing: 0 !important; }
 .einstellungen-inhalt .einstellungs-felder .einstellung > select { text-align-last: left; }
 .einstellungen-inhalt .einstellungs-raster { display: block !important; }
@@ -2245,6 +2261,7 @@ dialog.fenster.blatt-neu .serien-daten, .serien-daten { margin: 0 0 12px; displa
 }
 .konto-geld p { margin: 0; }
 .konto-geld .geld-kicker { font-weight: 700; font-size: 16px; }
+.konto-geld .geld-summe, .konto-geld .geld-summe.offen { color: inherit; }
 .konto-geld .geld-summe { margin: 4px 0; font-family: var(--font-display); font-size: 52px; font-weight: 700; line-height: 1.05; }
 .konto-geld .geld-einzug { font-size: 15px; opacity: .92; }
 .konto-geld .geld-zurueck { margin-bottom: 10px; padding: 8px 12px; border-radius: 12px; background: rgba(255, 255, 255, .18); font-size: 14px; }
@@ -2374,18 +2391,21 @@ dialog.fenster.blatt-neu .serien-daten, .serien-daten { margin: 0 0 12px; displa
   .artikel-symbol svg path { stroke-width: 1.8; }
   .verein.neu .getraenke-liste .gruppen-zeile.gewaehlt .artikel-symbol { background: var(--surf); }
   .verein.neu .getraenke-liste .gruppen-zeile .titel { font-weight: 700; }
-  .verein.neu .getraenke-liste .stepper { display: inline-flex !important; align-items: center; gap: 4px; height: 40px; padding: 0 6px; border: 1px solid var(--line-2); border-radius: 999px; background: var(--surf); }
+  /* Board VereinGetraenke: immer die helle Kapsel − Zahl +, je Knopf 40 × 40 */
+  .verein.neu .getraenke-liste .stepper { display: inline-flex !important; align-items: center; gap: 0; height: 40px; padding: 0; border: 1px solid var(--line); border-radius: 999px; background: var(--surf); }
   .verein.neu .getraenke-liste .gewaehlt .stepper { border-color: var(--blue); }
-  .verein.neu .getraenke-liste .stepper :is(button, .weniger-leer) { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%; background: none !important; color: var(--blue-ink); box-shadow: none; }
+  .verein.neu .getraenke-liste .stepper :is(button, .weniger-leer) { display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; background: none !important; color: var(--blue-ink); box-shadow: none; }
   .verein.neu .getraenke-liste .stepper :is(button, .weniger-leer) svg { width: 14px; height: 14px; }
-  .verein.neu .getraenke-liste .stepper .weniger-leer { color: var(--blue-ink); }
+  .verein.neu .getraenke-liste .stepper .weniger-leer { color: var(--line-2); }
   .verein.neu .getraenke-liste .stepper output, .verein.neu .getraenke-liste .stepper .null-anzeige > span:last-child { min-width: 18px; text-align: center; font-weight: 700; font-family: var(--font-display); color: var(--ink); }
   .verein.neu .getraenke-liste .stepper .null-anzeige { display: inline-flex; align-items: center; gap: 4px; }
   #zuletzt .gruppe.zuletzt { border-radius: 24px; }
 }
 @media (max-width: 1023px) { .artikel-symbol, .null-anzeige { display: none !important; } }
 @media (min-width: 1024px) {
-  .verein.neu .getraenke-liste .stepper button.mehr { background: none !important; color: var(--blue-ink) !important; width: 28px !important; height: 28px !important; box-shadow: none !important; }
+  .verein.neu .getraenke-liste .stepper button.mehr { background: none !important; color: var(--blue-ink) !important; width: 40px !important; height: 40px !important; box-shadow: none !important; }
+  /* Kein gefüllter Kreis wie am Telefon (ios-stil-verein-konto.css) */
+  .verein.neu .getraenke-liste .stepper .mehr::before { content: none; }
   .verein.neu .getraenke-liste .stepper button.mehr svg { color: var(--blue-ink) !important; stroke: currentColor; }
   .monat-karte .kicker { color: #fff !important; opacity: 1; }
 }

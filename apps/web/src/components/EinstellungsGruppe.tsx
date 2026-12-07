@@ -74,17 +74,47 @@ function EinstellungsFeld({ e }: { e: Einstellung }) {
     );
   }
 
+  if (t.art === "schalter") {
+    // Schalter wie im Board (VwLastschrift): eine Checkbox mit role="switch".
+    // Nicht angehakt fehlt sie in den Formulardaten; die Marke `schalter:`
+    // sagt der Aktion, dass dann "false" gemeint ist.
+    const id = `einstellung-${e.key.replace(/\W/g, "-")}`;
+    return (
+      <div className="einstellung schalter-zeile">
+        <label className="titel" htmlFor={id}>{t.label}</label>
+        {t.beschreibung && <span className="beschreibung">{t.beschreibung}</span>}
+        <span className="schalter-platz">
+          <input
+            ref={feld}
+            id={id}
+            type="checkbox"
+            role="switch"
+            className="einstellung-schalter"
+            name={`an:${e.key}`}
+            value="true"
+            defaultChecked={wert === "true"}
+          />
+        </span>
+        <input type="hidden" name={`schalter:${e.key}`} value="" />
+        {alt}
+      </div>
+    );
+  }
+
   let eingabe;
   if (t.art === "euro") {
     eingabe = (
-      <input
-        type="text"
-        inputMode="decimal"
-        name={`euro:${e.key}`}
-        defaultValue={centsAlsEingabe(e.value)}
-        placeholder="0,00"
-        aria-label={`${t.label} (€)`}
-      />
+      <span className="feld-einheit">
+        <input
+          type="text"
+          inputMode="decimal"
+          name={`euro:${e.key}`}
+          defaultValue={centsAlsEingabe(e.value)}
+          placeholder="0,00"
+          aria-label={t.label}
+        />
+        <span aria-hidden="true">€</span>
+      </span>
     );
   } else if (t.art === "auswahl" && t.optionen) {
     const optionen = t.optionen.some((o) => o.wert === wert)
@@ -144,7 +174,7 @@ function EinstellungsFeld({ e }: { e: Einstellung }) {
 
   return (
     <label className="einstellung">
-      <span className="titel">{t.art === "euro" ? `${t.label} (€)` : t.label}</span>
+      <span className="titel">{t.label}</span>
       {t.beschreibung && <span className="beschreibung">{t.beschreibung}</span>}
       {eingabe}
       {alt}

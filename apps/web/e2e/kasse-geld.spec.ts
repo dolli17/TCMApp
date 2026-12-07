@@ -50,7 +50,7 @@ async function artOeffnen(page: Page): Promise<Locator> {
  * Gibt zurück, ob sie neu angelegt wurde.
  */
 async function beitragsartBereitstellen(page: Page): Promise<boolean> {
-  await page.goto("/admin/finanzen?abschnitt=arten");
+  await page.goto("/admin/einstellungen/beitraege");
   await expect(page.getByRole("heading", { name: "Arten und Preise" })).toBeVisible();
 
   let neu = false;
@@ -174,7 +174,7 @@ test.describe("Kasse: Beitragsarten und Jahresbeiträge", () => {
 
     // Die Vorschau nennt das Mitglied, der Knopf fragt mit Anzahl und Summe nach.
     await page.goto(`/admin/finanzen?abschnitt=beitraege&jahr=${BEITRAGSJAHR}`);
-    await expect(page.getByRole("heading", { name: `Jahresbeiträge ${BEITRAGSJAHR}` })).toBeVisible();
+    await expect(page.getByRole("heading", { name: `Beitragslauf ${BEITRAGSJAHR}` })).toBeVisible();
     await expect(page.getByText(nachname).first()).toBeVisible();
     const karte = page.locator("section.karte", { hasText: "Forderungen erzeugen" });
     const bestaetigen = karte.getByRole("button", { name: /^\d+ Forderung(en)? über [\d.]+,\d\d\s€ erzeugen$/ });
@@ -214,23 +214,21 @@ test.describe("Kasse: Beitragsarten und Jahresbeiträge", () => {
 test.describe("Arbeitsdienst", () => {
   test.skip(!NUTZER.admin || !PASSWORT, "Testkonten fehlen in .env.local");
 
-  /** Die Zeile der Test-Beitragsart im Fenster „Soll je Beitragsart“. */
-  function sollZeile(page: Page, jahr: number): Locator {
-    return zeileIn(page, `Soll-Stunden ${jahr}`, ART.name);
+  /** Das Feld der Test-Beitragsart unter Einstellungen › Arbeitsdienst. */
+  function sollFeld(page: Page, jahr: number): Locator {
+    return page.getByRole("region", { name: `Soll je Beitragsart ${jahr}` }).getByLabel(`Soll-Stunden für ${ART.name}`);
   }
 
-  /** „Soll je Beitragsart“ im Kopf öffnen (Board VwArbeitsdienst). */
-  async function sollOeffnen(page: Page) {
-    if ((await blatt(page).count()) === 0) await page.getByRole("button", { name: "Soll je Beitragsart" }).click();
-    await expect(blatt(page)).toBeVisible();
-  }
-
+  /** Das Soll steht in den Einstellungen (Board: „Soll je Beitragsart“ im Kopf führt dorthin). */
   async function sollSetzen(page: Page, jahr: number, stunden: string) {
-    await sollOeffnen(page);
-    await sollZeile(page, jahr).locator("button.listenzeile").click();
-    const fenster = blatt(page);
-    await fenster.getByLabel(`Soll-Stunden für ${ART.name}`).fill(stunden);
-    await fenster.getByRole("button", { name: "Setzen" }).click();
+    await page.goto(`/admin/einstellungen/arbeitsdienst?jahr=${jahr}`);
+    const karte = page.getByRole("region", { name: `Soll je Beitragsart ${jahr}` });
+    if ((await sollFeld(page, jahr).inputValue()) === stunden) return;
+    await sollFeld(page, jahr).fill(stunden);
+    await karte.getByRole("region", { name: "Ungespeicherte Änderungen" }).getByRole("button", { name: "Speichern" }).click();
+    await expect(erfolg(page)).toHaveText("Das Soll ist gespeichert.", { timeout: 20_000 });
+    await page.reload();
+    await expect(sollFeld(page, jahr)).toHaveValue(stunden, { timeout: 20_000 });
   }
 
   test("Soll-Stunden setzen, Einsatz eintragen, Vorjahr abrechnen", async ({ page }) => {
@@ -242,24 +240,18 @@ test.describe("Arbeitsdienst", () => {
     await anmelden(page, NUTZER.admin);
     await beitragsartBereitstellen(page);
 
-    // Laufendes Jahr: Soll setzen und wieder auf 0 - die Zeile zeigt beides.
+    // Der Knopf im Kopf des Arbeitsdienstes führt in die Einstellungen.
     await page.goto("/admin/arbeitsdienst");
-    await sollSetzen(page, jahr, "5");
-    await expect(erfolg(page)).toHaveText("Soll auf 5 Stunden gesetzt.", { timeout: 20_000 });
-    await expect(sollZeile(page, jahr).locator(".hinweis-rechts")).toHaveText("5 h", { timeout: 20_000 });
-    await sollSetzen(page, jahr, "0");
-    await expect(erfolg(page)).toHaveText("Diese Beitragsart leistet keinen Arbeitsdienst mehr.", { timeout: 20_000 });
-    await expect(sollZeile(page, jahr).locator(".hinweis-rechts")).not.toHaveText("5 h", { timeout: 20_000 });
+    await page.getByRole("link", { name: "Soll je Beitragsart" }).click();
+    await expect(page).toHaveURL(new RegExp(`/admin/einstellungen/arbeitsdienst\\?jahr=${jahr}$`));
 
-    // Vorjahr über die Jahreswahl im Kopf
-    await page.goto(`/admin/arbeitsdienst?jahr=${vorjahr}`);
-    await expect(page.getByRole("heading", { name: `Arbeitsdienst ${vorjahr}`, level: 1 })).toBeVisible();
-    await sollOeffnen(page);
-    if ((await sollZeile(page, vorjahr).locator(".hinweis-rechts").textContent())?.trim() !== "6 h") {
-      await sollSetzen(page, vorjahr, "6");
-      await expect(erfolg(page)).toHaveText("Soll auf 6 Stunden gesetzt.", { timeout: 20_000 });
-    }
-    await expect(sollZeile(page, vorjahr).locator(".hinweis-rechts")).toHaveText("6 h", { timeout: 20_000 });
+    // Laufendes Jahr: Soll setzen und wieder auf 0.
+    await sollSetzen(page, jahr, "5");
+    await sollSetzen(page, jahr, "0");
+
+    // Vorjahr
+    await page.goto(`/admin/einstellungen/arbeitsdienst?jahr=${vorjahr}`);
+    if ((await sollFeld(page, vorjahr).inputValue()) !== "6") await sollSetzen(page, vorjahr, "6");
 
     // Ein Mitglied mit dieser Beitragsart im Vorjahr schuldet die 6 Stunden.
     const adresse = await mitgliedAnlegen(page, nachname);
@@ -446,7 +438,7 @@ test.describe("Getränkemonat", () => {
 
     try {
       await anmelden(page, NUTZER.admin);
-      // Die Getränkemonate stehen bei den Getränken (Board VwGetraenke).
+      // Die Getränkemonate stehen unter Finanzen (Board: Finanzen › Getränkemonate).
       await page.goto("/admin/getraenke");
       const zeile = zeileIn(page, "Getränkemonate", m.titel);
       await expect(zeile).toContainText("1 Entnahmen · 1 Mitglieder");

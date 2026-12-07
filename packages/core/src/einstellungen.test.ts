@@ -104,13 +104,16 @@ describe("einstellungsEingabeFehler", () => {
 });
 
 describe("Einstellungen des automatischen Einzugs", () => {
-  it("der Schalter ist eine Auswahl An/Aus, Einzugstag und Frist sind Zahlen", () => {
+  it("Einzug automatisch ist ein Schalter, der Einzugstag eine Auswahl 1. bis 28. des Monats", () => {
     const schalter = einstellungsText({ key: "sepa.auto_collection", label: null, description: null });
     expect(schalter.label).toBe("Einzug automatisch");
-    expect(schalter.art).toBe("auswahl");
-    expect(schalter.optionen?.map((o) => o.wert)).toEqual(["false", "true"]);
-    expect(einstellungsText({ key: "sepa.collection_day", label: null, description: null }).label).toBe("Einzugstag");
+    expect(schalter.art).toBe("schalter");
+    const tag = einstellungsText({ key: "sepa.collection_day", label: null, description: null });
+    expect(tag.label).toBe("Einzugstag");
+    expect(tag.art).toBe("auswahl");
+    expect(tag.optionen?.map((o) => o.wert)).toEqual(Array.from({ length: 28 }, (_, i) => String(i + 1)));
+    expect(tag.optionen?.[14]?.label).toBe("15. des Monats");
     expect(einstellungsText({ key: "sepa.return_deadline_days", label: null, description: null }).label)
-      .toBe("Frist für Rückläufer in Tagen");
+      .toBe("Frist für Rückläufer");
   });
 });

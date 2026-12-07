@@ -84,7 +84,7 @@ test.describe("Verwaltung im iOS-Stil, Teil 3 (TCM-44)", () => {
 
     test("Merkmal anlegen: Speichern als Haupt-Knopf über die ganze Breite", async ({ page }) => {
       await anmelden(page, NUTZER.admin);
-      await page.goto("/admin/system/merkmale");
+      await page.goto("/admin/einstellungen/mitgliederfelder");
       await page.getByRole("button", { name: "Merkmal anlegen" }).click();
       const blatt = page.locator("dialog.blatt[open]");
       const speichern = blatt.getByRole("button", { name: "Speichern" });
@@ -96,7 +96,7 @@ test.describe("Verwaltung im iOS-Stil, Teil 3 (TCM-44)", () => {
 
     test("Protokoll: der Knopf im Filter ist ein Zweit-Knopf in der Systemschrift", async ({ page }) => {
       await anmelden(page, NUTZER.admin);
-      await page.goto("/admin/system/protokoll");
+      await page.goto("/admin/einstellungen/protokoll");
       // Seit TCM-55 sind alle Knöpfe 17/600 in der Systemschrift; der Filter
       // bleibt getönt (Zweit), nicht gefüllt.
       const anzeigen = page.getByRole("button", { name: "Anzeigen" });

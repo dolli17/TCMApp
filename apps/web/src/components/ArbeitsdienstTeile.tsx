@@ -1,9 +1,8 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState, useTransition, type FormEvent } from "react";
 import { formatCents } from "@tcm/core";
 import { jahrAbrechnen, sollStundenSetzen, stundenEintragen, stundenEntfernen } from "@/app/admin/arbeitsdienst/aktionen";
-import { FensterKnopf } from "@/components/FensterKnopf";
 
 export interface DienstZeile {
   member_id: string;
@@ -134,74 +133,59 @@ export function DienstMitglied({ zeile, vorname, eintraege, jahr }: {
 }
 
 /** „Soll je Beitragsart“ im Kopf: wer überhaupt Arbeitsdienst schuldet. */
-export function SollFenster({ arten, jahr }: { arten: SollZeile[]; jahr: number }) {
-  const [offen, setOffen] = useState(false);
-  const [gewaehlt, setGewaehlt] = useState<SollZeile | null>(null);
-  const [wert, setWert] = useState("");
+/**
+ * Soll-Stunden je Beitragsart als Zeilen der Einstellungen (Board
+ * VwLastschrift): links die Beitragsart, rechts die Stunden. Gespeichert wird
+ * über die dunkle Leiste, nur was sich geändert hat.
+ */
+export function SollJeBeitragsart({ arten, jahr }: { arten: SollZeile[]; jahr: number }) {
+  const anfang = () => Object.fromEntries(arten.map((a) => [a.id, String(Number(a.soll_stunden ?? 0))]));
+  const [werte, setWerte] = useState<Record<string, string>>(anfang);
   const [meldung, setMeldung] = useState<Meldung>(null);
   const [laeuft, starte] = useTransition();
+  const geaendert = arten.filter((a) => werte[a.id] !== String(Number(a.soll_stunden ?? 0)));
+
+  function speichern(ev: FormEvent) {
+    ev.preventDefault();
+    starte(async () => {
+      for (const a of geaendert) {
+        const r = await sollStundenSetzen({ artId: a.id, jahr, stunden: Number((werte[a.id] ?? "0").replace(",", ".")) });
+        if (!r.ok) { setMeldung({ ok: false, text: `${a.name}: ${r.meldung}` }); return; }
+      }
+      setMeldung({ ok: true, text: geaendert.length === 1 ? "Das Soll ist gespeichert." : "Die Soll-Stunden sind gespeichert." });
+    });
+  }
 
   return (
-    <>
-      <button type="button" className="knopf leise" onClick={() => setOffen(true)}>
-        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-          <path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />
-        </svg>
-        Soll je Beitragsart
-      </button>
-      {offen && (
-        <FensterKnopf
-          titel={gewaehlt ? gewaehlt.name : "Soll je Beitragsart"}
-          unterzeile={`Soll-Stunden ${jahr}`}
-          offen
-          onSchliessen={() => { setOffen(false); setGewaehlt(null); setMeldung(null); }}
-        >
-          <Meldezeile meldung={meldung} />
-          {gewaehlt ? (
-            <div className="soll-bearbeiten">
-              <label className="dienst-feld">
-                <span>Stunden</span>
+    <section className="liste-abschnitt einstellungen" aria-label={`Soll je Beitragsart ${jahr}`}>
+      <h2>Soll je Beitragsart {jahr}</h2>
+      <p className="unterzeile">0 heißt: keine Pflicht. Gehört ein Mitglied zu mehreren Beitragsarten, gilt das höchste Soll.</p>
+      <Meldezeile meldung={meldung} />
+      <form onSubmit={speichern}>
+        <div className="liste-gruppe einstellungs-felder">
+          {arten.map((a) => (
+            <label key={a.id} className="einstellung">
+              <span className="titel">{a.name}</span>
+              <span className="beschreibung">{a.mitglieder === 1 ? "1 Mitglied" : `${a.mitglieder} Mitglieder`}</span>
+              <span className="feld-einheit">
                 <input
                   type="number" min={0} max={200} step={0.5}
-                  aria-label={`Soll-Stunden für ${gewaehlt.name}`}
-                  value={wert}
-                  onChange={(e) => setWert(e.target.value)}
+                  value={werte[a.id] ?? "0"}
+                  onChange={(e) => { setWerte({ ...werte, [a.id]: e.target.value }); setMeldung(null); }}
+                  aria-label={`Soll-Stunden für ${a.name}`}
                 />
-              </label>
-              <div className="knopfreihe">
-                <button type="button" className="knopf leise" onClick={() => setGewaehlt(null)}>Zurück</button>
-                <button
-                  type="button"
-                  className="knopf haupt"
-                  disabled={laeuft}
-                  onClick={() => starte(async () => {
-                    const r = await sollStundenSetzen({ artId: gewaehlt.id, jahr, stunden: Number(wert) });
-                    setMeldung({ ok: r.ok, text: r.meldung });
-                    if (r.ok) setGewaehlt(null);
-                  })}
-                >
-                  Setzen
-                </button>
-              </div>
-            </div>
-          ) : (
-            <>
-              <p className="unterzeile">0 bedeutet: diese Beitragsart leistet keinen Arbeitsdienst. Das Soll eines Mitglieds ist die höchste Regel seiner Beitragsarten, nicht ihre Summe.</p>
-              <ul className="liste-gruppe soll-liste" aria-label={`Soll-Stunden ${jahr}`}>
-                {arten.map((a) => (
-                  <li key={a.id}>
-                    <button type="button" className="listenzeile" onClick={() => { setGewaehlt(a); setWert(String(a.soll_stunden ?? 0)); setMeldung(null); }}>
-                      <span className="text"><b className="titel">{a.name}</b><small>{a.mitglieder} Mitglieder</small></span>
-                      <span className={`hinweis-rechts${a.soll_stunden ? " gold" : ""}`}>{a.soll_stunden === null ? "—" : `${Number(a.soll_stunden)} h`}</span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
-        </FensterKnopf>
-      )}
-    </>
+                <span aria-hidden="true">Stunden</span>
+              </span>
+            </label>
+          ))}
+        </div>
+        <div className={`ungespeichert-leiste${geaendert.length > 0 ? " an" : ""}`} role="region" aria-label="Ungespeicherte Änderungen" hidden={geaendert.length === 0}>
+          <span>Du hast Änderungen, die noch nicht gespeichert sind.</span>
+          <button type="button" className="verwerfen" onClick={() => { setWerte(anfang()); setMeldung(null); }} disabled={laeuft}>Verwerfen</button>
+          <button className="speichern" disabled={laeuft}>{laeuft ? "Wird gespeichert…" : "Speichern"}</button>
+        </div>
+      </form>
+    </section>
   );
 }
 

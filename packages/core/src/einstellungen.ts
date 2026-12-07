@@ -23,7 +23,9 @@ export type EinstellungsArt =
   /** Kommaliste von Benachrichtigungsarten, als Haekchen */
   | "liste"
   /** Ein Wert aus einer festen Auswahl */
-  | "auswahl";
+  | "auswahl"
+  /** Ja oder nein, als Schalter */
+  | "schalter";
 
 export interface EinstellungsText {
   label: string;
@@ -35,9 +37,15 @@ export interface EinstellungsText {
 }
 
 const PAIN_VERSIONEN: readonly { wert: PainVersion; label: string }[] = [
-  { wert: "pain.008.001.08", label: "Aktuelle Fassung (pain.008.001.08)" },
-  { wert: "pain.008.001.02", label: "Ältere Fassung (pain.008.001.02)" },
+  { wert: "pain.008.001.08", label: "pain.008.001.08" },
+  { wert: "pain.008.001.02", label: "pain.008.001.02" },
 ];
+
+/** Der Einzugstag steht als Zahl 1 bis 28 in der Tabelle (Board VwLastschrift). */
+const EINZUGSTAGE: readonly { wert: string; label: string }[] = Array.from({ length: 28 }, (_, i) => ({
+  wert: String(i + 1),
+  label: `${i + 1}. des Monats`,
+}));
 
 /** Der Monat steht als Zahl in der Tabelle, gewählt wird er beim Namen. */
 const MONATE: readonly { wert: string; label: string }[] = [
@@ -90,9 +98,8 @@ export const EINSTELLUNGS_TEXTE: Readonly<Record<string, EinstellungsText>> = {
     art: "liste",
   },
   "drinks.min_debit_cents": {
-    label: "Mindestbetrag Lastschrift",
-    beschreibung:
-      "Kleinere Beträge werden nicht eingezogen, sondern beim nächsten Einzug mitgenommen. Die Grenze gilt je Zahler über alle offenen Forderungen.",
+    label: "Mindestbetrag",
+    beschreibung: "Kleinere Beträge warten auf den nächsten Einzug, damit die Bankgebühr nicht höher ist als der Betrag.",
     art: "euro",
   },
   "drinks.void_window_minutes": {
@@ -100,59 +107,52 @@ export const EINSTELLUNGS_TEXTE: Readonly<Record<string, EinstellungsText>> = {
     beschreibung: "So lange darf ein Mitglied eine eigene Fehlbuchung selbst zurücknehmen.",
   },
   "sepa.creditor_id": {
-    label: "Gläubiger-Identifikationsnummer",
-    beschreibung:
-      "Aus dem bisherigen Vereinsprogramm eBuSy übernehmen. Sie muss unverändert bleiben, damit die bestehenden Mandate gültig bleiben.",
-
+    label: "Gläubiger-ID",
+    beschreibung: "Von der Bundesbank vergeben. Ohne sie gibt es keinen Einzug.",
     anker: "glaeubiger-id",
   },
   "sepa.creditor_iban": {
-    label: "IBAN des Vereinskontos",
-    beschreibung: "Auf dieses Konto gehen die Lastschriften. Ohne sie lässt sich keine Bankdatei erzeugen.",
+    label: "IBAN des Vereins",
+    beschreibung: "Auf dieses Konto geht das Geld.",
     anker: "iban",
   },
   "sepa.creditor_bic": {
-    label: "BIC des Vereinskontos",
-    beschreibung: "Freiwillig. Innerhalb des SEPA-Raums reicht die IBAN.",
+    label: "BIC",
+    beschreibung: "Wird bei deutschen Konten meist nicht mehr gebraucht.",
   },
   "sepa.pain_version": {
     label: "Format der Bankdatei",
-    beschreibung: "Welche Fassung die Hausbank annimmt. Nur nach Rücksprache mit der Bank ändern.",
+    beschreibung: "Fragt im Zweifel bei der Bank nach. Die meisten Sparkassen nehmen .08.",
     art: "auswahl",
     optionen: PAIN_VERSIONEN,
   },
   "sepa.prenotification_days": {
-    label: "Vorabankündigung in Tagen",
-    beschreibung: "Pflicht vor jedem Einzug: So viele Tage liegen mindestens zwischen Ankündigung und Abbuchung.",
+    label: "Vorabankündigung",
+    beschreibung: "So viele Tage vor dem Einzug bekommt jedes Mitglied eine E-Mail mit Betrag und Datum.",
   },
   "sepa.collection_day": {
     label: "Einzugstag",
-    beschreibung:
-      "Fester Tag im Monat (1 bis 28). Angekündigte Forderungen mit Mandat kommen automatisch in diesen Einzug.",
+    beschreibung: "Fester Tag im Monat. Angekündigte Forderungen mit Mandat kommen automatisch in diesen Einzug.",
+    art: "auswahl",
+    optionen: EINZUGSTAGE,
   },
   "sepa.return_deadline_days": {
-    label: "Frist für Rückläufer in Tagen",
-    beschreibung:
-      "Danach gilt ein automatisch angelegter, eingereichter Einzug als abgeschlossen und alle Forderungen ohne Rückläufer als bezahlt. Rücklastschriften kommen bis zu acht Wochen.",
+    label: "Frist für Rückläufer",
+    beschreibung: "Danach gilt ein Einzug als abgeschlossen und alle Forderungen als bezahlt.",
   },
   "sepa.auto_collection": {
     label: "Einzug automatisch",
     beschreibung:
-      "Wenn an, kündigt die App am Tag der Vorabankündigung alle einziehbaren Forderungen an, legt den Einzug an und schließt ihn nach der Frist für Rückläufer ab.",
-    art: "auswahl",
-    optionen: [
-      { wert: "false", label: "Aus" },
-      { wert: "true", label: "An" },
-    ],
+      "Die App kündigt am Tag der Vorabankündigung alle einziehbaren Forderungen an, legt den Einzug an und schließt ihn nach der Frist für Rückläufer ab.",
+    art: "schalter",
   },
   "sepa.creditor_name": {
-    label: "Name des Zahlungsempfängers",
-    beschreibung: "Erscheint auf dem Kontoauszug der Mitglieder.",
+    label: "Zahlungsempfänger",
+    beschreibung: "Name, den Mitglieder auf dem Kontoauszug sehen.",
   },
   "sepa.mandate_text_version": {
     label: "Fassung des Mandatstexts",
-    beschreibung:
-      "Nummer des Textes, mit dem Mitglieder ihr SEPA-Mandat online erteilen. Wird erhöht, wenn sich der Text ändert.",
+    beschreibung: "Nummer des Textes, dem Mitglieder in der App zustimmen. Wird erhöht, wenn sich der Text ändert.",
   },
   "fees.annual_run_month": {
     label: "Monat des Beitragslaufs",

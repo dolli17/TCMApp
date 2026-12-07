@@ -39,7 +39,7 @@ test.describe("Getränkekarte pflegen", () => {
   test("anlegen, ändern, verschieben, stilllegen und wieder anbieten", async ({ page }) => {
     test.setTimeout(90_000);
     await anmelden(page, NUTZER.admin);
-    await page.goto("/admin/getraenke");
+    await page.goto("/admin/einstellungen/getraenke");
     await expect(page.getByRole("heading", { name: "Getränkekarte" })).toBeVisible();
 
     // Erster Lauf: anlegen, mit Preis - ohne Preis wäre es unbuchbar.

@@ -192,3 +192,44 @@ test.describe("Verein und Konto im iOS-Stil (TCM-42)", () => {
     expect(lage!.x + lage!.width).toBeLessThanOrEqual(390);
   });
 });
+
+test.describe("Verein und Konto am Rechner (Boards VereinGetraenke, KontoStart)", () => {
+  test.skip(!NUTZER.mitglied || !PASSWORT, "Testkonten fehlen in .env.local");
+  test.use({ viewport: { width: 1440, height: 900 } });
+
+  test("Getränke: die helle Kapsel − 0 + steht von Anfang an, ohne gefüllten Kreis", async ({ page }) => {
+    await anmelden(page, NUTZER.mitglied);
+    await page.goto("/verein/getraenke");
+    await hell(page);
+
+    const zeile = page.locator("main .getraenke-liste li").first();
+    const kapsel = zeile.locator(".stepper");
+    const mehr = zeile.getByRole("button", { name: /eins mehr/ });
+    // Weiße Kapsel mit Rand, das Plus ohne Fläche (kein blauer Kreis)
+    expect(await kapsel.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe("rgb(255, 255, 255)");
+    expect(await kapsel.evaluate((el) => getComputedStyle(el).borderTopStyle)).toBe("solid");
+    expect(await mehr.evaluate((el) => getComputedStyle(el, "::before").content)).toBe("none");
+    expect(await mehr.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe("rgba(0, 0, 0, 0)");
+    await expect(kapsel).toContainText("0");
+    expect((await mehr.boundingBox())!.width).toBe(40);
+
+    // Mit Menge wird der Rand blau, das Minus ist ein Knopf.
+    await mehr.click();
+    await expect(zeile.getByLabel("1 gewählt, noch nicht eingetragen")).toBeVisible();
+    expect(await kapsel.evaluate((el) => getComputedStyle(el).borderTopColor)).toBe("rgb(20, 102, 168)");
+    await zeile.getByRole("button", { name: /eins weniger/ }).click();
+    await expect(page.getByRole("region", { name: "Gewählte Getränke" })).toHaveCount(0);
+  });
+
+  test("Konto: in der blauen Karte ist auch der Betrag weiß", async ({ page }) => {
+    await anmelden(page, NUTZER.mitglied);
+    await page.goto("/konto");
+    await hell(page);
+
+    const karte = page.locator(".konto-geld");
+    await expect(karte).toBeVisible();
+    for (const el of await karte.locator("p, .geld-summe").all()) {
+      expect(await el.evaluate((e) => getComputedStyle(e).color)).toBe("rgb(255, 255, 255)");
+    }
+  });
+});
