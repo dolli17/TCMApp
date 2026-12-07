@@ -1,6 +1,6 @@
+import Link from "next/link";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { FensterKnopf } from "@/components/FensterKnopf";
-import { Listenzeile } from "@/components/Listenzeile";
 import { VerwaltungsKopf } from "@/components/VerwaltungsKopf";
 import { AufstellungKarte, type Aufstellungszeile } from "@/components/AufstellungKarte";
 import { MannschaftsFormular, type Mannschaft } from "@/components/MannschaftsFormular";
@@ -42,36 +42,49 @@ export default async function MannschaftenSeite({
   }
 
   return (
-    <div className="verwaltung listenbreite">
+    <div className="verwaltung mannschaften-neu">
       <VerwaltungsKopf
         titel="Mannschaften"
+        unterzeile="Wer spielt in welcher Mannschaft, und wer führt sie. Ein Spieler steht in höchstens einer Mannschaft – die meisten Mitglieder in keiner."
       >
         <FensterKnopf titel="Mannschaft anlegen" knopf="Mannschaft anlegen">
           <MannschaftsFormular key="neu" />
         </FensterKnopf>
       </VerwaltungsKopf>
-      {/* Unter dem Schalter, damit er nicht springt (U63) */}
-      <p className="unterzeile">
-        Wer spielt in welcher Mannschaft, und wer führt sie. Ein Spieler steht in höchstens einer
-        Mannschaft – die meisten Mitglieder in keiner.
-      </p>
 
       {mannschaften.length === 0 ? (
         <Leerzustand text="Noch keine Mannschaften angelegt. Die erste legst du oben über „Mannschaft anlegen“ an." />
       ) : (
-        <ul className="liste-gruppe" aria-label="Mannschaften">
-          {mannschaften.map((m) => (
-            <li key={m.id}>
-              <Listenzeile
-                href={`/admin/mitglieder/mannschaften?bearbeiten=${m.id}`}
-                symbol={m.name.replace(/[^A-ZÄÖÜ0-9]/g, "").slice(0, 3) || m.name.slice(0, 2)}
-                titel={m.name}
-                kontext={`${m.member_count} Spieler${m.captain_name ? ` · Führer: ${m.captain_name}` : ""}`}
-                hinweis={m.active ? undefined : "stillgelegt"}
-              />
-            </li>
-          ))}
-        </ul>
+        <div className="mannschaften-tabelle">
+          <div className="mannschaften-spalten" aria-hidden="true">
+            <span>Mannschaft</span>
+            <span>Spieler</span>
+            <span>Mannschaftsführer</span>
+            <span />
+          </div>
+          <ul className="liste-gruppe" aria-label="Mannschaften">
+            {mannschaften.map((m) => (
+              <li key={m.id}>
+                <Link className="mannschaft-zeile" href={`/admin/mitglieder/mannschaften?bearbeiten=${m.id}`}>
+                  <span className="mannschaft-name">
+                    <span className="mannschaft-zeichen" aria-hidden="true">
+                      {m.name.replace(/[^A-ZÄÖÜ0-9]/g, "").slice(0, 3) || m.name.slice(0, 2)}
+                    </span>
+                    <b>{m.name}</b>
+                    {!m.active && <span className="marke-klein">stillgelegt</span>}
+                  </span>
+                  <span className="mannschaft-zahl">
+                    {m.member_count} Spieler
+                  </span>
+                  <span className={`mannschaft-fuehrer${m.captain_name ? "" : " ohne"}`}>
+                    {m.captain_name ? <><span className="sr-only">Führer: </span>{m.captain_name}</> : "Noch niemand"}
+                  </span>
+                  <svg className="mannschaft-pfeil" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m9 18 6-6-6-6" /></svg>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
 
       {inBearbeitung && (

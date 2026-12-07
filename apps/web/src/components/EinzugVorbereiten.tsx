@@ -148,13 +148,13 @@ export function EinzugVorbereiten({
         )}
       </section>
 
-      <section className="karte gross einzug-schritt" aria-labelledby="h-wann">
+      <section className="karte gross einzug-schritt kasten-felder" aria-labelledby="h-wann">
         <div className="einzug-kopf">
           <span className="nr" aria-hidden="true">2</span>
           <h2 className="dpl" id="h-wann">Wann wird abgebucht?</h2>
         </div>
         <div className="formraster einzug-wann">
-          <label>
+          <label className="halb">
             <span>Abbuchungstag</span>
             <KapselFeld
               type="date"
@@ -163,7 +163,7 @@ export function EinzugVorbereiten({
               onChange={(e) => setAbbuchung(e.target.value)}
             />
           </label>
-          <label>
+          <label className="halb">
             <span>Bezeichnung</span>
             <input
               type="text"
@@ -240,7 +240,7 @@ export function EinzugVorbereiten({
         )}
       </section>
 
-      <section className="naechster-schritt quer" aria-label="Ankündigen">
+      <section className="naechster-schritt quer einzug-fuss" aria-label="Ankündigen">
         <div>
           <b className="titel">
             {dabei.length > 0

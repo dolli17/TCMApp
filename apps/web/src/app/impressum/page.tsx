@@ -1,5 +1,4 @@
-import Link from "next/link";
-import { AnmeldeBuehne } from "@/components/AnmeldeBuehne";
+import { Rechtsseite } from "@/components/Rechtsseite";
 
 export const metadata = {
   title: "Impressum – TC Muckensturm",
@@ -12,7 +11,7 @@ export const metadata = {
  */
 export default function ImpressumSeite() {
   return (
-    <AnmeldeBuehne titel="Impressum." unterzeile="Wer hinter dieser App steht." breit klasse="rechtstext" rechtliches={false}>
+    <Rechtsseite pfad="/impressum" titel="Impressum." unterzeile="Wer hinter dieser App steht.">
       <h2>Anbieter</h2>
       <p>
         Tennisclub Muckensturm e.&nbsp;V.
@@ -40,9 +39,6 @@ export default function ImpressumSeite() {
       <h2>Verantwortlich für den Inhalt</h2>
       <p>[[Name, Anschrift wie oben]]</p>
 
-      <p className="beschreibung" style={{ marginTop: 24 }}>
-        <Link href="/datenschutz">Datenschutz</Link> · <Link href="/login">Zur Anmeldung</Link>
-      </p>
-    </AnmeldeBuehne>
+    </Rechtsseite>
   );
 }

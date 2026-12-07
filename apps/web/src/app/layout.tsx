@@ -18,6 +18,7 @@ import "./neues-design.css";
 // Knöpfe, Zurück-Knopf und Auswahlfelder aus einer Quelle, ganz zuletzt
 import "./knoepfe-felder.css";
 import "./kasten-felder.css";
+import "./neue-seiten.css";
 // Bewegung und Rückmeldung (Kreisel, Toast, Ladebalken, Reiter), ganz zuletzt
 import "./bewegung.css";
 import type { Metadata, Viewport } from "next";

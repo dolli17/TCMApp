@@ -41,13 +41,15 @@ test.describe("Onboarding", () => {
     await page.goto("/onboarding");
     await schritt(page, "Deine Daten");
     await expect(page.getByLabel("Vorname")).toHaveValue("Nora");
-    // iOS-Stil (TCM-56): "Schritt n von m" als Titel der Leiste, ein Stück
-    // Fortschritt je Schritt, Inhalte in Gruppen, kein Kicker, Titel in der Systemschrift.
+    // Wie der Assistent in iOS: oben die Fortschrittslinie mit einem Stück je
+    // Schritt, darüber klein "Konto einrichten · Schritt n von m", der Titel
+    // groß links, jedes Feld ein Kasten.
+    await expect(page.locator(".onboarding-kicker")).toHaveText("Konto einrichten · Schritt 1 von 4");
     await expect(page.locator(".onboarding-leiste-titel")).toHaveText("Schritt 1 von 4");
     await expect(page.locator(".onboarding-schritte li")).toHaveCount(4);
-    await expect(page.locator(".auth .kicker")).toHaveCount(0);
-    await expect(page.getByRole("heading", { level: 1 })).toHaveCSS("font-family", /^system-ui/);
-    await expect(page.locator(".auth .formraster").getByLabel("Vorname")).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveCSS("text-align", "left");
+    const kasten = page.locator(".onboarding-inhalt .formraster label", { has: page.getByLabel("Vorname") });
+    await expect(kasten).toHaveCSS("border-top-width", "1px");
     // Im ersten Schritt gibt es kein "Zurück".
     await expect(page.getByRole("link", { name: "Zurück", exact: true })).toHaveCount(0);
     await page.getByRole("button", { name: "Daten bestätigen" }).click();
@@ -63,7 +65,7 @@ test.describe("Onboarding", () => {
 
     // Schritt: Notfallkontakt - bei Erwachsenen freiwillig.
     await schritt(page, "Notfallkontakt");
-    // "Zurück" und "Überspringen" als Textknöpfe ohne Fläche.
+    // "Zurück" rund oben links, "Überspringen" als Textknopf ohne Fläche.
     await expect(page.getByRole("link", { name: "Zurück", exact: true })).toHaveAttribute("href", "/onboarding?schritt=rechtliches");
     await expect(page.getByRole("button", { name: "Überspringen" })).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
     await page.getByRole("button", { name: "Überspringen" }).click();

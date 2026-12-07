@@ -130,7 +130,7 @@ export function Antragsformular({ optionen }: { optionen: FormularOption[] }) {
   }
 
   return (
-    <form onSubmit={absenden} onChange={nachpruefen} noValidate>
+    <form className="kasten-felder antrag-formular" onSubmit={absenden} onChange={nachpruefen} noValidate>
       {/* Honigtopf: für Menschen unsichtbar, für Programme verlockend. */}
       <div aria-hidden="true" style={{ position: "absolute", left: "-9999px" }}>
         <label>
@@ -139,10 +139,9 @@ export function Antragsformular({ optionen }: { optionen: FormularOption[] }) {
         </label>
       </div>
 
-      <p className="beschreibung" style={{ margin: 0 }}>Alle Angaben brauchen wir, außer denen mit „freiwillig“.</p>
-
       {/* Der Fehler steht neben dem label, nicht darin: sonst wäre er Teil
           des Feldnamens und würde zweimal vorgelesen. */}
+      <h2 className="gruppen-kopf">Über dich</h2>
       <div className="formraster">
         <div className="feld halb">
           <label>
@@ -158,7 +157,7 @@ export function Antragsformular({ optionen }: { optionen: FormularOption[] }) {
           </label>
           {fehlerText("last_name")}
         </div>
-        <div className="feld">
+        <div className="feld halb">
           <label>
             <span>Geburtstag</span>
             <KapselFeld type="date" {...pflicht("birthday")} autoComplete="bday" max={berlinDay(new Date())} />
@@ -166,7 +165,7 @@ export function Antragsformular({ optionen }: { optionen: FormularOption[] }) {
           {fehlerText("birthday")}
         </div>
         {/* Drei Möglichkeiten sind Pillen, kein Auswahlfeld (Entwurf "Antrag") */}
-        <div className="feld">
+        <div className="feld halb">
           <fieldset
             className="segmente geschlecht"
             aria-invalid={fehler.gender ? true : undefined}
@@ -184,6 +183,10 @@ export function Antragsformular({ optionen }: { optionen: FormularOption[] }) {
           </fieldset>
           {fehlerText("gender")}
         </div>
+      </div>
+
+      <h2 className="gruppen-kopf">So erreichen wir dich</h2>
+      <div className="formraster">
         <div className="feld">
           <label>
             <span>E-Mail</span>
@@ -198,7 +201,7 @@ export function Antragsformular({ optionen }: { optionen: FormularOption[] }) {
           </label>
           {fehlerText("mobile")}
         </div>
-        <div className="feld breit">
+        <div className="feld">
           <label>
             <span>Straße und Hausnummer</span>
             <input {...pflicht("street")} autoComplete="street-address" />

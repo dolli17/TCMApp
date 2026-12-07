@@ -230,7 +230,7 @@ export function KioskOberflaeche({
   }
 
   return (
-    <div className="kiosk immer-dunkel">
+    <div className="kiosk">
       <header className="kiosk-kopf">
         <div>
           <Image src={logo} alt="TC Muckensturm" height={36} priority className="logo-hell" />

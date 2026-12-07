@@ -13,7 +13,7 @@ export const metadata = {
  */
 export default function DankeSeite() {
   return (
-    <AnmeldeBuehne titel="Fast geschafft." unterzeile="Bitte bestätige deine E-Mail-Adresse." breit>
+    <AnmeldeBuehne titel="Fast geschafft." unterzeile="Bitte bestätige deine E-Mail-Adresse." karte>
         <div className="anmelde-gruppe">
             <AnmeldeHinweis ok>
           Wir haben dir eine E-Mail mit einem Link geschickt. Erst wenn du ihn öffnest und

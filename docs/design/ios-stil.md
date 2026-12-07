@@ -121,8 +121,9 @@ Reihenfolge der Abschnitte. Die Texte stehen in `docs/begriffe.md`.
 > **Abgelöst für das Web am Schreibtisch (Dezember 2026):** Seiten der
 > Mitglieder und die Verwaltung folgen dem Board „TCM Web – neues Design“
 > (Seitenleiste mit Unterpunkten, Tabellen mit Seitenblatt, Einstellungen als
-> eigene Seiten). Was unten steht, gilt weiter für den Kiosk und für das Web
-> am Telefon, das sich nach iOS richtet.
+> eigene Seiten). Seit dem 07.12.2026 auch der Kiosk: hell wie die übrigen
+> Seiten (Kacheln und Kasse als weiße Karten mit Rand). Was unten steht, gilt
+> weiter für das Web am Telefon, das sich nach iOS richtet.
 
 Verwaltung am Schreibtisch und Kiosk gibt es in der App nicht. Sie übernehmen die
 Bausteine aus Abschnitt 2:
@@ -130,8 +131,8 @@ Bausteine aus Abschnitt 2:
 - **Verwaltung:** großer Titel, gruppierte Listen statt Karten, Segment statt
   Reiter, Tabellen als Gruppe mit Zeilen. Breite Inhalte (Tabellen, Raster)
   dürfen die volle Breite nutzen, Listen höchstens 720.
-- **Kiosk:** bleibt immer dunkel und dreispaltig, Kacheln und Knöpfe in den
-  Formen von Abschnitt 2.
+- **Kiosk:** dreispaltig, Kacheln und Knöpfe in den Formen von Abschnitt 2.
+  Bis Dezember 2026 immer dunkel, jetzt im hellen neuen Design.
 - **Schreibtisch allgemein:** Seitenleiste wie die Seitenleiste von iPadOS
   (gruppierte Liste auf dem Grund), Inhalt mittig mit höchstens 720 Breite,
   wo es nur Listen sind.

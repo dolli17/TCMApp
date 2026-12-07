@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { createContext, useContext, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
 import {
   LK_FELD_FEHLER,
   LK_FELD_HINWEIS,
@@ -31,7 +31,6 @@ import {
   type AktionsErgebnis,
 } from "@/app/onboarding/aktionen";
 import { AbmeldeKnopf } from "@/components/AbmeldeKnopf";
-import { AnmeldeBuehne } from "@/components/AnmeldeBuehne";
 import { KapselFeld } from "@/components/KapselFeld";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
 
@@ -108,48 +107,51 @@ export function OnboardingAssistent({
       ? "Freiwillig – du kannst jeden Schritt überspringen."
       : "Ein paar Angaben, dann kannst du loslegen.";
 
+  const anteil = sichtbar.length > 1 ? position / sichtbar.length : 1;
+
   return (
-    <AnmeldeBuehne
-      titel={`${schritt.titel}.`}
-      unterzeile={unterzeile}
-      breit
-      vorspann={
-        /* Wie ein Einrichtungs-Assistent von iOS (OnboardingRahmen): oben
-           "Schritt n von m" als Titel der Leiste, rechts Abmelden, darunter
-           der Fortschritt mit einem Stück je Schritt. Erreichbare Schritte
-           bleiben Links. */
-        <div className="onboarding-vorspann">
-          <div className="onboarding-kopf">
-            <span className="onboarding-leiste-titel">
-              Schritt {position} von {sichtbar.length}
-            </span>
-            <AbmeldeKnopf alsText />
-          </div>
-          <ol className="onboarding-schritte" aria-label="Fortschritt">
-            {sichtbar.map((s) => {
-              const klasse = s.key === aktuell ? "aktuell" : s.erledigt ? "erledigt" : "";
-              const inhalt = (
-                <span className="sr-only">
-                  {s.titel}
-                  {!s.pflicht && " (optional)"}
-                  {s.erledigt && s.key !== aktuell && " – erledigt"}
-                </span>
-              );
-              return (
-                <li key={s.key} className={klasse} aria-current={s.key === aktuell ? "step" : undefined}>
-                  {s.erreichbar && s.key !== aktuell ? (
-                    <Link href={`/onboarding?schritt=${s.key}`} title={s.titel}>{inhalt}</Link>
-                  ) : (
-                    <span>{inhalt}</span>
-                  )}
-                </li>
-              );
-            })}
-          </ol>
+    /* Wie der Assistent in iOS (OnboardingRahmen): oben rund "Zurück", die
+       Fortschrittslinie mit einem Stück je Schritt und rechts "Abmelden";
+       darunter klein und blau "Konto einrichten · Schritt n von m", der
+       Titel groß links. Felder sind Kästen, die Knöpfe stehen unten fest. */
+    <div className="onboarding-seite">
+      <header className="onboarding-leiste">
+        {zurueck ? (
+          <Link className="onboarding-zurueck" href={zurueck} aria-label="Zurück">
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="m15 18-6-6 6-6" /></svg>
+          </Link>
+        ) : null}
+        <ol className="onboarding-schritte" aria-label="Fortschritt" style={{ "--anteil": anteil } as React.CSSProperties}>
+          {sichtbar.map((s) => {
+            const klasse = s.key === aktuell ? "aktuell" : s.erledigt ? "erledigt" : "";
+            const inhalt = (
+              <span className="sr-only">
+                {s.titel}
+                {!s.pflicht && " (optional)"}
+                {s.erledigt && s.key !== aktuell && " – erledigt"}
+              </span>
+            );
+            return (
+              <li key={s.key} className={klasse} aria-current={s.key === aktuell ? "step" : undefined}>
+                {s.erreichbar && s.key !== aktuell ? (
+                  <Link href={`/onboarding?schritt=${s.key}`} title={s.titel}>{inhalt}</Link>
+                ) : (
+                  <span>{inhalt}</span>
+                )}
+              </li>
+            );
+          })}
+        </ol>
+        <AbmeldeKnopf alsText />
+      </header>
+      <div className="onboarding-inhalt kasten-felder">
+        <div className="onboarding-titel">
+          <p className="onboarding-kicker">
+            Konto einrichten · <span className="onboarding-leiste-titel">Schritt {position} von {sichtbar.length}</span>
+          </p>
+          <h1>{`${schritt.titel}.`}</h1>
+          <p className="onboarding-unterzeile">{unterzeile}</p>
         </div>
-      }
-    >
-      <ZurueckZiel.Provider value={zurueck}>
       {meldung && (
         <div className="hinweis fehler" role="alert">
           {meldung}
@@ -210,8 +212,12 @@ export function OnboardingAssistent({
           ueberspringen={() => weiter(null)}
         />
       )}
-      </ZurueckZiel.Provider>
-    </AnmeldeBuehne>
+        <p className="onboarding-rechtliches">
+          <Link href="/datenschutz">Datenschutz</Link>
+          <Link href="/impressum">Impressum</Link>
+        </p>
+      </div>
+    </div>
   );
 }
 
@@ -241,10 +247,11 @@ function Formular({ onSubmit, children }: { onSubmit: () => void; children: Reac
 function Feld({
   label,
   beschreibung,
+  halb = false,
   ...rest
-}: { label: string; beschreibung?: string } & React.InputHTMLAttributes<HTMLInputElement>) {
+}: { label: string; beschreibung?: string; halb?: boolean } & React.InputHTMLAttributes<HTMLInputElement>) {
   return (
-    <label>
+    <label className={halb ? "halb" : undefined}>
       <span>{label}</span>
       <input {...rest} />
       {beschreibung && <span className="beschreibung">{beschreibung}</span>}
@@ -252,12 +259,10 @@ function Feld({
   );
 }
 
-/** Ziel von "Zurück" im aktuellen Schritt; null im ersten Schritt. */
-const ZurueckZiel = createContext<string | null>(null);
-
 /**
- * Die Aktionen eines Schritts: der breite Haupt-Knopf, darunter "Zurück" und
- * "Überspringen" als Textknöpfe (OnboardingAktionen in iOS).
+ * Die Aktionen eines Schritts: der breite Haupt-Knopf, darunter
+ * "Überspringen" als Textknopf (OnboardingAktionen in iOS). "Zurück" steht
+ * wie dort rund oben links.
  */
 function Knoepfe({
   laeuft,
@@ -270,27 +275,15 @@ function Knoepfe({
   ueberspringen?: () => void;
   deaktiviert?: boolean;
 }) {
-  const zurueck = useContext(ZurueckZiel);
   return (
     <div className="onboarding-knoepfe">
       <button className="knopf haupt gross block" disabled={laeuft || deaktiviert}>
         <KnopfInhalt laedt={laeuft} ladetext="Wird gespeichert…">{text}</KnopfInhalt>
       </button>
-      {(zurueck || ueberspringen) && (
-        <div className="onboarding-textknoepfe">
-          {zurueck ? (
-            <Link className="leiser-verweis" href={zurueck}>
-              Zurück
-            </Link>
-          ) : (
-            <span />
-          )}
-          {ueberspringen && (
-            <button type="button" className="leiser-verweis" disabled={laeuft} onClick={ueberspringen}>
-              Überspringen
-            </button>
-          )}
-        </div>
+      {ueberspringen && (
+        <button type="button" className="leiser-verweis" disabled={laeuft} onClick={ueberspringen}>
+          Überspringen
+        </button>
       )}
     </div>
   );
@@ -325,14 +318,14 @@ function Stammdaten({
         bei Bedarf korrigieren.
       </p>
       <div className="formraster">
-        <Feld label="Vorname" required autoComplete="given-name" {...feld("first_name")} />
-        <Feld label="Nachname" required autoComplete="family-name" {...feld("last_name")} />
-        <label>
+        <Feld label="Vorname" halb required autoComplete="given-name" {...feld("first_name")} />
+        <Feld label="Nachname" halb required autoComplete="family-name" {...feld("last_name")} />
+        <label className="halb">
           <span>Geburtstag</span>
           <KapselFeld type="date" required {...feld("birthday")} />
         </label>
         {/* Drei Möglichkeiten sind Pillen, kein Auswahlfeld (Entwurf "Deine Daten") */}
-        <fieldset className="segmente geschlecht">
+        <fieldset className="segmente geschlecht halb">
           <legend>Geschlecht</legend>
           <div className="segment-leiste">
             {([["female", "weiblich"], ["male", "männlich"], ["diverse", "divers"]] as const).map(([wert, text]) => (
@@ -346,11 +339,11 @@ function Stammdaten({
             ))}
           </div>
         </fieldset>
-        <Feld label="Mobil" type="tel" autoComplete="tel" {...feld("mobile")} />
-        <Feld label="Festnetz" type="tel" {...feld("phone")} beschreibung="Eine der beiden Nummern genügt." />
+        <Feld label="Mobil" halb type="tel" autoComplete="tel" {...feld("mobile")} />
+        <Feld label="Festnetz" halb type="tel" {...feld("phone")} beschreibung="Eine der beiden Nummern genügt." />
         <Feld label="Straße und Hausnummer" required autoComplete="street-address" {...feld("street")} />
-        <Feld label="PLZ" required autoComplete="postal-code" inputMode="numeric" {...feld("postcode")} />
-        <Feld label="Ort" required autoComplete="address-level2" {...feld("city")} />
+        <Feld label="PLZ" halb required autoComplete="postal-code" inputMode="numeric" {...feld("postcode")} />
+        <Feld label="Ort" halb required autoComplete="address-level2" {...feld("city")} />
         <label>
           <span>E-Mail</span>
           <input value={s.email ?? ""} readOnly aria-readonly="true" />
