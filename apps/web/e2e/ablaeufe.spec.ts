@@ -21,8 +21,7 @@ import {
   tagIn,
   waehleUndBuche,
   ZAHLERIN,
-  erfolgIn,
-} from "./hilfen";
+  erfolgIn, gebuchtFertig } from "./hilfen";
 import { FREMDE_BUCHUNG } from "./testbestand-zuruecksetzen";
 
 /*
@@ -47,6 +46,7 @@ import { FREMDE_BUCHUNG } from "./testbestand-zuruecksetzen";
  *   Tag +5  Platz 2 11:30  angebrochene Stunden (11:30 und 12:30)
  *           Platz 7 11:00  einzelne Stunde sperren
  *           Platz 6 12:00  Umsetzen auf belegtes Ziel
+ *           Platz 8 13:00  Bestätigung nach dem Buchen (bewegung.spec.ts)
  *   Tag +6  Platz 3 11:00  Meine Buchungen und Glocke
  *           Platz 4 11:00  offene Spiele und Gäste
  *           Platz 8 11:00  Sperrung bearbeiten
@@ -293,7 +293,7 @@ test.describe("Platzbuchung", () => {
     await expect(fenster.locator(".spieler-kreise .gewaehlt")).toHaveCount(1);
 
     await fenster.getByRole("button", { name: /buchen/i }).click();
-    await expect(page.locator(".hinweis.erfolg")).toContainText("gebucht", { timeout: 15_000 });
+    await gebuchtFertig(page);
 
     await storniere(page, "Platz 1", "11:30");
   });
@@ -303,7 +303,7 @@ test.describe("Platzbuchung", () => {
     const fenster = await oeffneFreieStunde(page, tagIn(4), "Platz 1", "11:00");
     await mitspielerWaehlen(fenster, MITSPIELER.mia);
     await fenster.getByRole("button", { name: /buchen/i }).click();
-    await expect(page.locator(".hinweis.erfolg")).toContainText("gebucht", { timeout: 15_000 });
+    await gebuchtFertig(page);
 
     const verwalten = await oeffneBuchung(page, "Platz 1", "11:00");
     // Mia entfernen. Beim Einzel ist genau ein Mitspieler erlaubt, deshalb
@@ -368,7 +368,7 @@ test.describe("Platzbuchung", () => {
       await fenster.getByRole("radio", { name: uhrzeit }).check();
       await mitspielerWaehlen(fenster, MITSPIELER.mia);
       await fenster.getByRole("button", { name: /buchen/i }).click();
-      await expect(page.locator(".hinweis.erfolg")).toContainText("gebucht", { timeout: 15_000 });
+      await gebuchtFertig(page);
     }
 
     await oeffneFreieStunde(page, tagIn(5), platz, "11:00");
@@ -639,7 +639,7 @@ test.describe("Meine Buchungen und Benachrichtigungen", () => {
     const platz = "Platz 3";
     const startzeit = "11:00";
     await fenster.getByRole("button", { name: /buchen/i }).click();
-    await expect(page.locator(".hinweis.erfolg")).toContainText("gebucht", { timeout: 15_000 });
+    await gebuchtFertig(page);
 
     // 3. Das Mitglied sieht die Glocke und findet die Buchung bei sich.
     await anmelden(page, NUTZER.mitglied);
@@ -733,7 +733,7 @@ test.describe("Offene Spiele und Gäste", () => {
 
     await fenster.getByLabel("Mitspieler gesucht").check();
     await fenster.getByRole("button", { name: /buchen/i }).click();
-    await expect(page.locator(".hinweis.erfolg")).toContainText("gebucht", { timeout: 15_000 });
+    await gebuchtFertig(page);
 
     // Der Plan markiert die Buchung als offen. Fuer den Bucher bleibt sie
     // "Deine Buchung" (gelb) und traegt die Marke "sucht 1".
@@ -830,7 +830,7 @@ test.describe("Plätze und Sperrungen", () => {
     const fenster = await oeffneFreieStunde(page, tag, "Platz 5", "11:00");
     await mitspielerWaehlen(fenster, MITSPIELER.max);
     await fenster.getByRole("button", { name: /buchen/i }).click();
-    await expect(page.locator(".hinweis.erfolg")).toContainText("gebucht", { timeout: 15_000 });
+    await gebuchtFertig(page);
 
     // Jetzt den ganzen Tag auf allen Plätzen sperren.
     await anmelden(page, NUTZER.admin);
@@ -905,7 +905,7 @@ test.describe("Der Plan aktualisiert sich von selbst", () => {
       const fenster = await oeffneFreieStunde(seiteB, tag, "Platz 6", "11:00");
       await mitspielerWaehlen(fenster, MITSPIELER.max);
       await fenster.getByRole("button", { name: /buchen/i }).click();
-      await expect(erfolgIn(seiteB)).toContainText("gebucht", { timeout: 15_000 });
+      await gebuchtFertig(seiteB);
 
       // Ohne jede Interaktion auf Seite A: der Hinweis erscheint und der Plan
       // zeigt eine Belegung mehr.
@@ -942,7 +942,7 @@ test.describe("Serien ändern, sperren, Gründe nennen", () => {
     const fenster = await oeffneFreieStunde(page, tag, "Platz 2", "11:00");
     await mitspielerWaehlen(fenster, MITSPIELER.max);
     await fenster.getByRole("button", { name: /buchen/i }).click();
-    await expect(page.locator(".hinweis.erfolg")).toContainText("gebucht", { timeout: 15_000 });
+    await gebuchtFertig(page);
 
     // Der Admin storniert sie mit Grund.
     await anmelden(page, NUTZER.admin);
@@ -1581,7 +1581,7 @@ test.describe("Buchung umsetzen", () => {
     const fenster = await oeffneFreieStunde(page, tag, platz, zeit);
     await mitspielerWaehlen(fenster, mitspieler);
     await fenster.getByRole("button", { name: /buchen/i }).click();
-    await expect(page.locator(".hinweis.erfolg").last()).toContainText("gebucht", { timeout: 15_000 });
+    await gebuchtFertig(page);
     return { platz, zeit };
   }
 
@@ -1661,7 +1661,7 @@ test.describe("Buchung umsetzen", () => {
     const buchen = zweiter.locator("dialog.fenster");
     await mitspielerWaehlen(buchen, MITSPIELER.max);
     await buchen.getByRole("button", { name: /buchen/i }).click();
-    await expect(erfolgIn(zweiter)).toContainText("gebucht", { timeout: 15_000 });
+    await gebuchtFertig(zweiter);
 
     // Das Blatt im ersten Tab weiß davon nichts – die Datenbank schon.
     await fenster.getByRole("button", { name: "Hierhin umsetzen" }).click();

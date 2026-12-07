@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { createClient } from "@supabase/supabase-js";
-import { alsListendatum, anmelden, NUTZER, oeffneFreieStunde, PASSWORT, tagIn } from "./hilfen";
+import { alsListendatum, anmelden, NUTZER, oeffneFreieStunde, PASSWORT, tagIn, gebuchtFertig } from "./hilfen";
 
 /**
  * Mitspielersuche mit „Nur für …“ (Vereinsentscheidung vom 02.11.2026).
@@ -74,7 +74,7 @@ test.describe("Mitspielersuche mit Filter", () => {
     await filter.getByLabel("LK bis").fill("16");
     await filter.getByRole("radio", { name: "Herren" }).check();
     await fenster.getByRole("button", { name: /buchen/i }).click();
-    await expect(page.locator(".hinweis.erfolg")).toContainText("gebucht", { timeout: 15_000 });
+    await gebuchtFertig(page);
 
     // Der Bucher sieht seine Suche mit dem Zusatz.
     await page.goto("/plan/spiele");

@@ -242,6 +242,167 @@ function KnopfLaden() {
   return null;
 }
 
+/* ---------------------------------------------------------------------------
+   Paket 3: Zeilen, die nach einer Aktion dazukommen oder verschwinden
+   --------------------------------------------------------------------------- */
+
+const ZEILE = "li, tr, .verlauf-notiz";
+/** Listen, die sich beim Tippen oder Blättern ändern, nicht durch eine Aktion. */
+const OHNE_ZEILEN = ".trefferliste, .toast-ort, .plan-raster, .tagesleiste, [role=listbox], details, nav, .zeile-geist, .blatt-geist, .gebucht";
+const AKTION_MS = 6000;
+
+/**
+ * Nach einer Aktion (Klick, Absenden): eine neue Zeile leuchtet kurz auf,
+ * eine entfernte klappt zu, statt schlagartig zu verschwinden. Ändert sich
+ * die Adresse (Seite, Filter), passiert nichts; ebenso, wenn mehr als zwei
+ * Zeilen auf einmal kommen oder gehen – dann ist es ein Neuaufbau.
+ */
+function ListenBewegung() {
+  useEffect(() => {
+    if (wenigBewegung()) return;
+    let aktion = 0;
+    let adresse = location.href;
+    const merken = () => { aktion = Date.now(); };
+    const taste = (e: KeyboardEvent) => { if (e.key === "Enter" || e.key === " ") merken(); };
+    document.addEventListener("pointerdown", merken, true);
+    document.addEventListener("submit", merken, true);
+    document.addEventListener("keydown", taste, true);
+
+    const leuchten = (el: HTMLElement) => {
+      el.classList.add("neu-leuchten");
+      el.addEventListener("animationend", () => el.classList.remove("neu-leuchten"), { once: true });
+    };
+    const zuklappen = (alt: HTMLElement, eltern: Element, danach: Node | null) => {
+      if (!eltern.isConnected) return;
+      const geist = alt.cloneNode(true) as HTMLElement;
+      geist.classList.remove("neu-leuchten");
+      geist.classList.add("zeile-geist");
+      geist.setAttribute("aria-hidden", "true");
+      geist.inert = true;
+      geist.removeAttribute("id");
+      geist.querySelectorAll("[id]").forEach((e) => e.removeAttribute("id"));
+      eltern.insertBefore(geist, danach && danach.parentNode === eltern ? danach : null);
+      const h = geist.offsetHeight;
+      if (!h) { geist.remove(); return; }
+      const a = geist.animate(
+        [
+          { height: `${h}px`, opacity: 1 },
+          { height: "0px", opacity: 0, paddingTop: "0px", paddingBottom: "0px", marginTop: "0px", marginBottom: "0px", borderWidth: "0px" },
+        ],
+        { duration: 220, easing: EASE },
+      );
+      a.onfinish = a.oncancel = () => geist.remove();
+    };
+
+    const mo = new MutationObserver((eintraege) => {
+      if (location.href !== adresse) { adresse = location.href; return; }
+      if (Date.now() - aktion > AKTION_MS) return;
+      const neu: HTMLElement[] = [];
+      const weg: { el: HTMLElement; eltern: Element; danach: Node | null }[] = [];
+      for (const e of eintraege) {
+        const eltern = e.target;
+        if (!(eltern instanceof Element) || !eltern.closest("main, dialog") || eltern.closest(OHNE_ZEILEN)) continue;
+        e.addedNodes.forEach((n) => {
+          if (n instanceof HTMLElement && n.matches(ZEILE) && !n.classList.contains("zeile-geist")) neu.push(n);
+        });
+        e.removedNodes.forEach((n) => {
+          if (n instanceof HTMLLIElement && !n.classList.contains("zeile-geist")) weg.push({ el: n, eltern, danach: e.nextSibling });
+        });
+      }
+      if (neu.length > 0 && neu.length <= 2 && weg.length === 0) neu.forEach(leuchten);
+      if (weg.length > 0 && weg.length <= 2 && neu.length === 0) weg.forEach((w) => zuklappen(w.el, w.eltern, w.danach));
+    });
+    mo.observe(document.body, { childList: true, subtree: true });
+    return () => {
+      mo.disconnect();
+      document.removeEventListener("pointerdown", merken, true);
+      document.removeEventListener("submit", merken, true);
+      document.removeEventListener("keydown", taste, true);
+    };
+  }, []);
+  return null;
+}
+
+/**
+ * Blätter und Fenster gleiten beim Schließen hinaus, statt zu verschwinden.
+ * Viele Fenster nimmt React einfach aus dem DOM; deshalb merkt sich das hier
+ * bei jedem Klick und jeder Taste Lage und Aussehen der offenen Fenster und
+ * lässt beim Schließen ein Abbild an derselben Stelle hinausgleiten: am
+ * Telefon nach unten, sonst blendet es aus.
+ */
+function BlattGeist() {
+  useEffect(() => {
+    if (wenigBewegung()) return;
+    type Lage = { rect: DOMRect; modal: boolean; scroll: number; stil: string };
+    const lagen = new WeakMap<HTMLDialogElement, Lage>();
+    const zuletzt = new WeakMap<HTMLDialogElement, number>();
+    const merken = () => {
+      document.querySelectorAll<HTMLDialogElement>("dialog[open]").forEach((d) => {
+        const cs = getComputedStyle(d);
+        lagen.set(d, {
+          rect: d.getBoundingClientRect(),
+          modal: d.matches(":modal"),
+          scroll: d.scrollTop,
+          stil: `padding:${cs.padding};border-radius:${cs.borderRadius};background:${cs.backgroundColor};`
+            + `box-shadow:${cs.boxShadow};border:${cs.border};color:${cs.color};`,
+        });
+      });
+    };
+    const geist = (d: HTMLDialogElement) => {
+      const l = lagen.get(d);
+      if (!l || l.rect.width === 0 || Date.now() - (zuletzt.get(d) ?? 0) < 600) return;
+      zuletzt.set(d, Date.now());
+      const r = l.rect;
+      const g = document.createElement("div");
+      g.className = `${d.className} blatt-geist`;
+      g.setAttribute("aria-hidden", "true");
+      g.inert = true;
+      d.childNodes.forEach((c) => g.appendChild(c.cloneNode(true)));
+      g.querySelectorAll("[id]").forEach((e) => e.removeAttribute("id"));
+      g.style.cssText = `${l.stil}left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;max-height:none;`;
+      let grund: HTMLDivElement | null = null;
+      if (l.modal) {
+        grund = document.createElement("div");
+        grund.className = "blatt-geist-grund";
+        document.body.appendChild(grund);
+      }
+      document.body.appendChild(g);
+      g.scrollTop = l.scroll;
+      const unten = r.bottom >= innerHeight - 2 && r.width >= innerWidth - 2;
+      const dauer = unten ? 240 : 160;
+      const a = g.animate(
+        unten
+          ? [{ transform: "none" }, { transform: "translateY(100%)" }]
+          : [{ opacity: 1, transform: "none" }, { opacity: 0, transform: "translateY(6px) scale(.97)" }],
+        { duration: dauer, easing: unten ? "cubic-bezier(.4, 0, 1, 1)" : "ease-in" },
+      );
+      grund?.animate([{ opacity: 1 }, { opacity: 0 }], { duration: dauer, easing: "ease-in" });
+      a.onfinish = a.oncancel = () => { g.remove(); grund?.remove(); };
+    };
+    const zu = (e: Event) => { if (e.target instanceof HTMLDialogElement) geist(e.target); };
+    const mo = new MutationObserver((eintraege) => {
+      for (const e of eintraege) {
+        e.removedNodes.forEach((n) => {
+          if (!(n instanceof Element)) return;
+          const ds = n.matches("dialog[open]") ? [n] : [...n.querySelectorAll("dialog[open]")];
+          ds.forEach((d) => geist(d as HTMLDialogElement));
+        });
+      }
+    });
+    document.addEventListener("pointerdown", merken, true);
+    document.addEventListener("keydown", merken, true);
+    document.addEventListener("close", zu, true);
+    mo.observe(document.body, { childList: true, subtree: true });
+    return () => {
+      mo.disconnect();
+      document.removeEventListener("pointerdown", merken, true);
+      document.removeEventListener("keydown", merken, true);
+      document.removeEventListener("close", zu, true);
+    };
+  }, []);
+  return null;
+}
+
 export function Bewegung() {
   return (
     <>
@@ -249,6 +410,8 @@ export function Bewegung() {
       <SeitenEinblendung />
       <ReiterGleiten />
       <KnopfLaden />
+      <ListenBewegung />
+      <BlattGeist />
     </>
   );
 }

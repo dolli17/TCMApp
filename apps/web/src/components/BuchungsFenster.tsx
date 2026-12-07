@@ -15,6 +15,7 @@ import { initialen, Mitspielersuche, type MitspielerHandle } from "@/components/
 import { SperrGrund } from "@/components/SperrGrund";
 import { KapselFeld } from "./KapselFeld";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
+import { GebuchtAnsicht, type Gebucht } from "@/components/GebuchtAnsicht";
 
 /** Eine Serie, wie die Verwaltung sie im Blatt eines Serientermins zeigt (Board VwBelegung). */
 export interface SerieKurz { id: string; weekday: number; valid_to: string; kuenftige: number; court_name: string }
@@ -74,6 +75,10 @@ interface Props {
   /** Als Mitspieler austragen (leave_booking). */
   onAustragen: (bookingId: string) => void;
   onSchliessen: () => void;
+  /** Nach dem Buchen: die Bestätigung statt des Formulars. */
+  gebucht?: Gebucht | null;
+  onGebuchtFertig?: () => void;
+  onGebuchtMitspieler?: () => void;
 }
 
 const TAG = new Intl.DateTimeFormat("de-DE", {
@@ -129,10 +134,16 @@ export function BuchungsFenster(props: Props) {
         // nur dann der Dialog selbst, wenn wirklich daneben geklickt wurde.
         if (e.target === dialog.current && !seitlich.current) dialog.current?.close();
       }}
-      aria-label={props.fenster.modus === "buchen" ? "Platz buchen" : "Buchung verwalten"}
+      aria-label={props.gebucht ? "Gebucht" : props.fenster.modus === "buchen" ? "Platz buchen" : "Buchung verwalten"}
     >
       <div className="griff" aria-hidden="true" />
-      {props.fenster.modus === "buchen" ? (
+      {props.gebucht ? (
+        <GebuchtAnsicht
+          gebucht={props.gebucht}
+          onFertig={() => props.onGebuchtFertig?.()}
+          onMitspieler={() => props.onGebuchtMitspieler?.()}
+        />
+      ) : props.fenster.modus === "buchen" ? (
         <BuchenInhalt {...props} fenster={props.fenster} />
       ) : (
         <VerwaltenInhalt {...props} fenster={props.fenster} />

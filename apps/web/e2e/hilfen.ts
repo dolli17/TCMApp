@@ -145,3 +145,14 @@ export function erfolgIn(bereich: Page | Locator): Locator {
   const seite = "goto" in bereich ? bereich : bereich.page();
   return seite.locator(".toast-ort .hinweis.erfolg").or(bereich.locator(".hinweis.erfolg"));
 }
+
+/**
+ * Nach dem Buchen: das Blatt zeigt die Bestätigung (wie in der iOS-App);
+ * „Fertig“ schließt es.
+ */
+export async function gebuchtFertig(page: Page) {
+  const fenster = page.locator("dialog.fenster");
+  await expect(fenster.getByRole("heading", { name: /ist gebucht$/ })).toBeVisible({ timeout: 15_000 });
+  await fenster.getByRole("button", { name: "Fertig", exact: true }).click();
+  await expect(fenster).toHaveCount(0);
+}

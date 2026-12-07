@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { anmelden, NUTZER, PASSWORT } from "./hilfen";
+import { anmelden, NUTZER, oeffneFreieStunde, PASSWORT, tagIn } from "./hilfen";
 
 /**
  * Bewegung und Rückmeldung (Pakete 1 und 2):
@@ -7,6 +7,9 @@ import { anmelden, NUTZER, PASSWORT } from "./hilfen";
  * - Erfolg kommt unten als Toast, mit „Rückgängig“, wo es geht
  * - Ladebalken beim Seitenwechsel, die neue Seite blendet ein
  * - die Markierung eines Reiters gleitet zum neuen Eintrag
+ * Pakete 3 und 4:
+ * - eine neue Zeile leuchtet auf, der Monatsbetrag zählt hoch
+ * - nach dem Buchen zeigt das Blatt die Bestätigung wie in der iOS-App
  *
  * Was nur kurz zu sehen ist, zeichnet ein Beobachter in der Seite auf, damit
  * der Test nicht vom genauen Zeitpunkt abhängt.
@@ -26,9 +29,10 @@ async function aufzeichnen(page: Page) {
       for (const m of liste) {
         const el = m.target as Element;
         if (m.type === "attributes" && el.classList?.contains("ladebalken")) w.spur.push(`balken:${el.getAttribute("data-stand")}`);
+        if (m.type === "attributes" && m.attributeName === "class" && el.classList?.contains("neu-leuchten")) w.spur.push("leuchten");
         m.addedNodes.forEach((n) => { if ((n as Element).classList?.contains("reiter-geist")) w.spur.push("geist"); });
       }
-    }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-stand"] });
+    }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-stand", "class"] });
   });
 }
 const spur = (page: Page) => page.evaluate(() => (window as unknown as { spur: string[] }).spur);
@@ -85,15 +89,22 @@ test.describe("Bewegung und Rückmeldung", () => {
   });
 
   test("Getränk: „Rückgängig“ im Toast nimmt die Buchung zurück", async ({ page }) => {
+    await aufzeichnen(page);
     await anmelden(page, NUTZER.mitglied);
     await page.goto("/verein/getraenke");
     const vorher = await page.locator(".zuletzt li").count();
+    const summe = page.locator(".monat-karte .summe");
+    const betrag = async () => Number((await summe.innerText()).replace(/[^\d]/g, ""));
+    const summeVorher = await betrag();
     await page.getByRole("button", { name: /eins mehr/ }).first().click();
     await page.getByRole("button", { name: "Eintragen" }).click();
 
     const toast = page.locator(".toast-ort .hinweis.erfolg");
     await expect(toast).toContainText("Eingetragen", { timeout: 15_000 });
     await expect(page.locator(".zuletzt li")).toHaveCount(vorher + 1);
+    // Die neue Zeile leuchtet auf, der Monatsbetrag zählt auf den neuen Wert hoch
+    await expect.poll(() => spur(page)).toContain("leuchten");
+    await expect.poll(betrag).toBeGreaterThan(summeVorher);
     await toast.getByRole("button", { name: "Rückgängig" }).click();
     await expect(toast).toContainText("Zurückgenommen", { timeout: 15_000 });
     // Die zurückgenommene Zeile bleibt sichtbar, lässt sich aber nicht mehr zurücknehmen
@@ -125,5 +136,23 @@ test.describe("Bewegung und Rückmeldung", () => {
     await page.locator(".toast-ort").getByRole("button", { name: "Rückgängig" }).click();
     await expect(page.locator(".toast-ort .hinweis.erfolg")).toContainText("Notiz wiederhergestellt", { timeout: 15_000 });
     await expect(page.locator(".verlauf-eintrag", { hasText: text })).toHaveCount(1, { timeout: 15_000 });
+  });
+
+  test("Buchen: das Blatt zeigt die Bestätigung, „Mitspieler eintragen“ öffnet die Buchung", async ({ page }) => {
+    // Fester Termin: Tag +5, Platz 8, 13:00 (Liste in ablaeufe.spec.ts)
+    await anmelden(page, NUTZER.mitglied);
+    const fenster = await oeffneFreieStunde(page, tagIn(5), "Platz 8", "13:00");
+    await fenster.getByLabel("Mitspieler gesucht").check();
+    await fenster.getByRole("button", { name: /buchen/i }).click();
+
+    await expect(fenster.getByRole("heading", { name: "Platz 8 ist gebucht" })).toBeFocused({ timeout: 15_000 });
+    await expect(fenster.locator(".gebucht-zeile")).toContainText("13:00 – 14:00");
+    await expect(fenster.locator(".gebucht-art")).toContainText("ist noch frei");
+    await expect(fenster.locator(".gebucht-haken path")).toHaveCSS("stroke-dashoffset", "0px");
+    // Kein Toast: die Bestätigung steht im Blatt
+    await expect(page.locator(".toast-ort .hinweis")).toHaveCount(0);
+
+    await fenster.getByRole("button", { name: "Mitspieler eintragen" }).click();
+    await expect(page.getByRole("dialog", { name: "Buchung verwalten" })).toBeVisible();
   });
 });

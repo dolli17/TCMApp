@@ -127,7 +127,7 @@ test.describe("Layout", () => {
       });
     }
 
-    test("nach dem Buchen steht die Bestätigung unten im Bild, die Zeile ist markiert (U16)", async ({ page }) => {
+    test("nach dem Buchen steht die Bestätigung im Blatt, nach „Fertig“ ist die Zeile markiert (U16)", async ({ page }) => {
       // Fester Termin: Tag +3, Platz 7, 14:00 - im Fenster, das der Seed frei
       // hält, und von keinem anderen Test belegt (siehe ablaeufe.spec.ts).
       await anmelden(page);
@@ -139,11 +139,12 @@ test.describe("Layout", () => {
       await mitspielerWaehlen(fenster, MITSPIELER.max);
       await fenster.getByRole("button", { name: /buchen/i }).click();
 
-      // Die Meldung steht unten, wo der Daumen war - vorher oben ausser Sicht.
-      const toast = page.locator(".toast-ort .hinweis.erfolg");
-      await expect(toast).toContainText("gebucht", { timeout: 15_000 });
-      await expect(toast).toBeInViewport();
-      expect((await toast.boundingBox())!.y).toBeGreaterThan(844 / 2);
+      // Das Blatt zeigt die Bestätigung im Bild, „Fertig“ steht unten am Daumen.
+      const fertig = fenster.getByRole("button", { name: "Fertig", exact: true });
+      await expect(fenster.getByRole("heading", { name: "Platz 7 ist gebucht" })).toBeInViewport({ timeout: 15_000 });
+      await expect(fertig).toBeInViewport();
+      expect((await fertig.boundingBox())!.y).toBeGreaterThan(844 / 2);
+      await fertig.click();
       await expect(eigen).toHaveClass(/markiert/);
       // Der Fokus steht auf der neuen Buchung, nicht auf body (TCM-40).
       await expect(eigen).toBeFocused();
@@ -152,7 +153,7 @@ test.describe("Layout", () => {
       await eigen.click();
       await fenster.getByRole("button", { name: "Buchung stornieren" }).click();
       await fenster.getByRole("button", { name: "Wirklich stornieren" }).click();
-      await expect(toast).toContainText("storniert", { timeout: 15_000 });
+      await expect(page.locator(".toast-ort .hinweis.erfolg")).toContainText("storniert", { timeout: 15_000 });
       await expect(eigen).toHaveCount(0);
     });
 

@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { createClient } from "@supabase/supabase-js";
 import { berlinTime } from "@tcm/core";
-import { anmelden, mitspielerWaehlen, MITSPIELER, NUTZER, oeffneFreieStunde, PASSWORT, tagIn } from "./hilfen";
+import { anmelden, mitspielerWaehlen, MITSPIELER, NUTZER, oeffneFreieStunde, PASSWORT, tagIn, gebuchtFertig } from "./hilfen";
 
 /**
  * Buchungsregeln im Client (B11, B12, B13): der Plan bietet nur an, was
@@ -111,7 +111,7 @@ test.describe("Buchungsregeln im Plan", () => {
     const fenster = await oeffneFreieStunde(page, tag, platz, uhrzeit);
     await mitspielerWaehlen(fenster, MITSPIELER.max);
     await fenster.getByRole("button", { name: /buchen/i }).click();
-    await expect(page.locator(".hinweis.erfolg")).toContainText("gebucht", { timeout: 15_000 });
+    await gebuchtFertig(page);
 
     const buchung = await eigeneBuchung(tag, minuteAusLabel(uhrzeit));
     expect(buchung, "Die Buchung steht nicht in my_bookings").not.toBeNull();
