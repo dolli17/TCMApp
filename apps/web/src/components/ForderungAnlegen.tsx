@@ -6,6 +6,8 @@ import {
 } from "@tcm/core";
 import { forderungAnlegen } from "@/app/admin/finanzen/aktionen";
 import { SperrGrund } from "@/components/SperrGrund";
+import { KnopfInhalt } from "@/components/KnopfInhalt";
+import { Rueckmeldung } from "@/components/Rueckmeldung";
 
 /** Veranstaltungsgebuehren entstehen nur mit der Anmeldung, nie von Hand. */
 type HandArt = Exclude<ChargeKind, "event">;
@@ -66,9 +68,7 @@ export function ForderungAnlegen({ mitglieder, vorwahl }: { mitglieder: Mitglied
       </p>
 
       {meldung && (
-        <div className={`hinweis ${meldung.ok ? "erfolg" : "fehler"}`} role="status">
-          {meldung.text}
-        </div>
+        <Rueckmeldung meldung={meldung} />
       )}
 
       <div className="formraster">
@@ -106,7 +106,7 @@ export function ForderungAnlegen({ mitglieder, vorwahl }: { mitglieder: Mitglied
           disabled={laeuft || name.trim() === "" || betrag.trim() === "" || beschreibung.trim() === ""}
           onClick={anlegen}
         >
-          {laeuft ? "Wird angelegt…" : "Forderung anlegen"}
+          <KnopfInhalt laedt={laeuft} ladetext="Wird angelegt…">Forderung anlegen</KnopfInhalt>
         </button>
         {!laeuft && (
           <SperrGrund

@@ -14,6 +14,8 @@ import {
 import { initialen, Mitspielersuche, type MitspielerHandle } from "@/components/Mitspielersuche";
 import { SperrGrund } from "@/components/SperrGrund";
 import { KapselFeld } from "./KapselFeld";
+import { KnopfInhalt } from "@/components/KnopfInhalt";
+import { GebuchtAnsicht, type Gebucht } from "@/components/GebuchtAnsicht";
 
 /** Eine Serie, wie die Verwaltung sie im Blatt eines Serientermins zeigt (Board VwBelegung). */
 export interface SerieKurz { id: string; weekday: number; valid_to: string; kuenftige: number; court_name: string }
@@ -73,6 +75,10 @@ interface Props {
   /** Als Mitspieler austragen (leave_booking). */
   onAustragen: (bookingId: string) => void;
   onSchliessen: () => void;
+  /** Nach dem Buchen: die Bestätigung statt des Formulars. */
+  gebucht?: Gebucht | null;
+  onGebuchtFertig?: () => void;
+  onGebuchtMitspieler?: () => void;
 }
 
 const TAG = new Intl.DateTimeFormat("de-DE", {
@@ -128,10 +134,16 @@ export function BuchungsFenster(props: Props) {
         // nur dann der Dialog selbst, wenn wirklich daneben geklickt wurde.
         if (e.target === dialog.current && !seitlich.current) dialog.current?.close();
       }}
-      aria-label={props.fenster.modus === "buchen" ? "Platz buchen" : "Buchung verwalten"}
+      aria-label={props.gebucht ? "Gebucht" : props.fenster.modus === "buchen" ? "Platz buchen" : "Buchung verwalten"}
     >
       <div className="griff" aria-hidden="true" />
-      {props.fenster.modus === "buchen" ? (
+      {props.gebucht ? (
+        <GebuchtAnsicht
+          gebucht={props.gebucht}
+          onFertig={() => props.onGebuchtFertig?.()}
+          onMitspieler={() => props.onGebuchtMitspieler?.()}
+        />
+      ) : props.fenster.modus === "buchen" ? (
         <BuchenInhalt {...props} fenster={props.fenster} />
       ) : (
         <VerwaltenInhalt {...props} fenster={props.fenster} />
@@ -550,7 +562,7 @@ function BuchenInhalt(props: Props & { fenster: Extract<Fenster, { modus: "buche
               suche.current?.suchen();
             }}
           >
-            {props.laeuft ? "Wird gebucht…" : `${platz?.name ?? "Platz"} buchen`}
+            <KnopfInhalt laedt={props.laeuft} ladetext="Wird gebucht…">{`${platz?.name ?? "Platz"} buchen`}</KnopfInhalt>
           </button>
           <p className="fussnote">Stornieren geht bis Spielbeginn.</p>
         </div>
@@ -611,7 +623,7 @@ function SperrenAnsicht(props: Props & { start: { platzIds: string[]; von: numbe
         {kollisionen !== null && <Verdraengt anzahl={kollisionen} />}
         <div className="blatt-fuss">
           <Fehler text={props.fehler} />
-          <button
+          <button data-laden
             type="button"
             className={`knopf ${kollisionen === null ? "haupt" : "gefahr"} gross block`}
             disabled={props.laeuft || plaetze.length === 0 || !zeitOk}
@@ -763,7 +775,7 @@ function VerwaltenInhalt(props: Props & { fenster: Extract<Fenster, { modus: "ve
               <SuchFilter felder={filter} onFelder={setFilter} deaktiviert={props.laeuft} />
               {!filterPruefung.ok && <p className="hinweis fehler" role="alert">{filterPruefung.meldung}</p>}
               {filterGeaendert && (
-                <button
+                <button data-laden
                   type="button"
                   className="knopf klein"
                   disabled={props.laeuft}
@@ -785,7 +797,7 @@ function VerwaltenInhalt(props: Props & { fenster: Extract<Fenster, { modus: "ve
               disabled={props.laeuft || !geaendert}
               onClick={() => props.onSpeichern(b.booking_id, mitglieder, gaeste)}
             >
-              {props.laeuft ? "Wird gespeichert…" : "Mitspieler speichern"}
+              <KnopfInhalt laedt={props.laeuft} ladetext="Wird gespeichert…">Mitspieler speichern</KnopfInhalt>
             </button>
             <button type="button" className="textknopf zurueck" onClick={() => setAnsicht("haupt")}>Zurück</button>
           </div>
@@ -862,7 +874,7 @@ function VerwaltenInhalt(props: Props & { fenster: Extract<Fenster, { modus: "ve
           </a>
           <div className="blatt-fuss">
             <Fehler text={props.fehler} />
-            <button type="button" className="knopf gefahr-sanft gross block" disabled={props.laeuft} onClick={() => setStornoOffen(true)}>
+            <button data-laden type="button" className="knopf gefahr-sanft gross block" disabled={props.laeuft} onClick={() => setStornoOffen(true)}>
               Nur diesen Termin absagen
             </button>
             <p className="fussnote">Die Serie läuft danach weiter.</p>
@@ -1010,7 +1022,7 @@ function VerwaltenInhalt(props: Props & { fenster: Extract<Fenster, { modus: "ve
               <button type="button" className="knopf leise" disabled={props.laeuft} onClick={() => setStornoOffen(false)}>
                 Doch nicht
               </button>
-              <button
+              <button data-laden
                 type="button"
                 className={`knopf gefahr${istSerientermin ? " rand" : ""}`}
                 disabled={props.laeuft || (grundPflicht && grund.trim() === "")}
@@ -1032,7 +1044,7 @@ function VerwaltenInhalt(props: Props & { fenster: Extract<Fenster, { modus: "ve
           ) : (
             <>
               {darfGefahr && (!laeuftGerade || props.darfPlaetze) && (
-                <button type="button" className="knopf gefahr-sanft gross block" disabled={props.laeuft} onClick={() => setStornoOffen(true)}>
+                <button data-laden type="button" className="knopf gefahr-sanft gross block" disabled={props.laeuft} onClick={() => setStornoOffen(true)}>
                   {gefahrText}
                 </button>
               )}
@@ -1043,7 +1055,7 @@ function VerwaltenInhalt(props: Props & { fenster: Extract<Fenster, { modus: "ve
                   disabled={props.laeuft}
                   onClick={() => props.onBeitreten(b.booking_id)}
                 >
-                  {props.laeuft ? "Wird eingetragen…" : "Mitspielen"}
+                  <KnopfInhalt laedt={props.laeuft} ladetext="Wird eingetragen…">Mitspielen</KnopfInhalt>
                 </button>
               )}
               {laeuftGerade && !nurStorno && (
@@ -1177,10 +1189,10 @@ function SperreBearbeiten(props: Props & { sperre: Belegung; onZu: () => void })
               disabled={props.laeuft || plaetze.length === 0 || !zeitOk}
               onClick={() => void speichern(false)}
             >
-              {props.laeuft ? "Wird gespeichert…" : "Änderungen speichern"}
+              <KnopfInhalt laedt={props.laeuft} ladetext="Wird gespeichert…">Änderungen speichern</KnopfInhalt>
             </button>
           ) : (
-            <button type="button" className="knopf gefahr gross block" disabled={props.laeuft} onClick={() => void speichern(true)}>
+            <button data-laden type="button" className="knopf gefahr gross block" disabled={props.laeuft} onClick={() => void speichern(true)}>
               {kollisionen} {kollisionen === 1 ? "Buchung" : "Buchungen"} verdrängen
             </button>
           )}
@@ -1399,7 +1411,7 @@ function UmsetzBereich(props: Props & { belegung: Belegung; onZu: () => void }) 
                 props.onUmsetzen(b.booking_id, platz.id, berlinTime(tag, minute).toISOString(), grund);
               }}
             >
-              {props.laeuft ? "Wird umgesetzt…" : "Hierhin umsetzen"}
+              <KnopfInhalt laedt={props.laeuft} ladetext="Wird umgesetzt…">Hierhin umsetzen</KnopfInhalt>
             </button>
           <p className="fussnote">Die Mitspieler bekommen Bescheid.</p>
           <button type="button" className="textknopf zurueck" onClick={props.onZu}>Doch nicht</button>

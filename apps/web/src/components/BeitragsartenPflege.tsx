@@ -8,6 +8,7 @@ import {
 import { FensterKnopf } from "@/components/FensterKnopf";
 import { Gruppenkopf, Listenzeile } from "@/components/Listenzeile";
 import { SperrGrund } from "@/components/SperrGrund";
+import { Rueckmeldung } from "@/components/Rueckmeldung";
 
 export interface BeitragsartZeile {
   id: string;
@@ -81,9 +82,7 @@ export function BeitragsartenPflege({
       </p>
 
       {meldung && (
-        <div className={`hinweis ${meldung.ok ? "erfolg" : "fehler"}`} role="status">
-          {meldung.text}
-        </div>
+        <Rueckmeldung bleibt meldung={meldung} />
       )}
 
       <ul className="liste-gruppe" aria-label="Beitragsarten">
@@ -151,7 +150,7 @@ export function BeitragsartenPflege({
               />
             </label>
           </div>
-          <button
+          <button data-laden
             type="button"
             className="knopf haupt block gross"
             disabled={laeuft || form.name.trim() === "" || (neu && form.code.trim() === "")}
@@ -196,7 +195,7 @@ export function BeitragsartenPflege({
                   />
                 </label>
               </div>
-              <button
+              <button data-laden
                 type="button"
                 className="knopf leise block"
                 disabled={laeuft || preis.trim() === ""}

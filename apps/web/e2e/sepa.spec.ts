@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
 import { createClient } from "@supabase/supabase-js";
-import { anmelden, NUTZER, PASSWORT, ZAHLERIN } from "./hilfen";
+import { anmelden, NUTZER, PASSWORT, ZAHLERIN, erfolgIn } from "./hilfen";
 
 /**
  * Die SEPA-Datei Ende zu Ende (T5).
@@ -157,7 +157,7 @@ test.describe("SEPA-Datei", () => {
     await fenster.getByLabel("Betrag in Euro").fill("23,45");
     await fenster.getByLabel("Beschreibung").fill(beschreibung);
     await fenster.getByRole("button", { name: "Forderung anlegen" }).click();
-    await expect(fenster.locator(".hinweis.erfolg")).toBeVisible({ timeout: 20_000 });
+    await expect(erfolgIn(fenster)).toBeVisible({ timeout: 20_000 });
 
     // Einzug: Pfand wählen, Tag merken, Rückfrage mit Anzahl und Summe lesen
     await page.goto("/admin/finanzen/einzuege/neu");
@@ -180,7 +180,7 @@ test.describe("SEPA-Datei", () => {
     // Datei erzeugen und über den Knopf herunterladen, wie die Kasse es tut
     await page.getByRole("button", { name: "Bankdatei erzeugen" }).click();
     await rueckfrage.getByRole("button", { name: "Ja, Bankdatei erzeugen" }).click();
-    await expect(page.locator(".hinweis.erfolg")).toContainText("Die Datei ist erzeugt", { timeout: 20_000 });
+    await expect(page.locator(".hinweis.erfolg").last()).toContainText("Die Datei ist erzeugt", { timeout: 20_000 });
 
     const [download] = await Promise.all([
       page.waitForEvent("download"),

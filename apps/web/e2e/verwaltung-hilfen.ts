@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import { PASSWORT } from "./hilfen";
+import { PASSWORT, erfolgIn } from "./hilfen";
 
 /**
  * Rüstzeug für die Abläufe der Verwaltung (kasse-geld, mitglieder-verwaltung,
@@ -108,7 +108,7 @@ export async function mitgliedBeenden(page: Page, adresse: string, nachname: str
       const frage = zone.getByRole("dialog", { name: "Archivieren bestätigen" });
       await frage.getByLabel("Grund").fill("ZZTest Aufräumen");
       await frage.getByRole("button", { name: "Wirklich archivieren" }).click();
-      await expect(zone.locator(".hinweis.erfolg")).toContainText("archiviert", { timeout: 20_000 });
+      await expect(erfolgIn(zone)).toContainText("archiviert", { timeout: 20_000 });
     }
     await zone.getByRole("button", { name: "Anonymisieren" }).click();
     const frage = zone.getByRole("dialog", { name: "Anonymisieren bestätigen" });
@@ -135,7 +135,7 @@ export async function forderungAnlegen(
   await fenster.getByLabel("Betrag in Euro").fill(daten.betrag);
   await fenster.getByLabel("Beschreibung").fill(daten.beschreibung);
   await fenster.getByRole("button", { name: "Forderung anlegen" }).click();
-  await expect(fenster.locator(".hinweis.erfolg")).toBeVisible({ timeout: 20_000 });
+  await expect(erfolgIn(fenster)).toBeVisible({ timeout: 20_000 });
 }
 
 /**

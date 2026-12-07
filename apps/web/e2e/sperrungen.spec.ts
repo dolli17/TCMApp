@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { anmelden, NUTZER } from "./hilfen";
+import { anmelden, NUTZER, erfolgIn } from "./hilfen";
 import { alsKonto } from "./verwaltung-hilfen";
 
 /**
@@ -45,7 +45,7 @@ test.describe("Sperrungen", () => {
 
       await zeile.getByRole("button", { name: `${titel} aufheben` }).click();
       await zeile.getByRole("button", { name: "Wirklich aufheben" }).click();
-      await expect(zeile.getByRole("status")).toBeVisible({ timeout: 20_000 });
+      await expect(erfolgIn(zeile)).toBeVisible({ timeout: 20_000 });
 
       const { data: offen } = await admin
         .from("bookings").select("id").eq("title", titel).neq("status", "cancelled");

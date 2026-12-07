@@ -7,6 +7,7 @@ import { ArtMarke } from "@/components/ArtMarke";
 import { FensterKnopf } from "@/components/FensterKnopf";
 import { Listenzeile } from "@/components/Listenzeile";
 import { Leerzustand } from "@/components/Leerzustand";
+import { Rueckmeldung } from "@/components/Rueckmeldung";
 
 export interface ForderungZeile {
   id: string;
@@ -69,9 +70,7 @@ export function ForderungsListe({
   return (
     <>
       {meldung && !gewaehlt && (
-        <div className={`hinweis ${meldung.ok ? "erfolg" : "fehler"}`} role="status">
-          {meldung.text}
-        </div>
+        <Rueckmeldung meldung={meldung} />
       )}
 
       {forderungen.length === 0 ? (
@@ -171,7 +170,7 @@ export function ForderungsListe({
                 </label>
               </div>
               <div className="fenster-fuss">
-                <button
+                <button data-laden
                   type="button"
                   className="knopf gefahr"
                   disabled={laeuft || grund.trim() === ""}

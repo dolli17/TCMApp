@@ -6,10 +6,10 @@ import { useState } from "react";
  * Eingabezeile der Anmeldeseiten (TCM-56, Vorlage AnmeldeFeld in
  * apps/ios/…/Anmeldung/AnmeldeSeite.swift)
  *
- * Steht als Zeile in einer .anmelde-gruppe. Die Beschriftung ist der
- * Platzhalter; für Screenreader bleibt sie als unsichtbares Etikett erhalten,
- * damit das Feld weiter über seinen Namen erreichbar ist. Mit `passwort`
- * verdeckt die Zeile die Eingabe und trägt rechts ein Auge zum Anzeigen.
+ * Steht in einer .anmelde-gruppe als eigener Kasten: die Beschriftung klein
+ * oben im Kasten, darunter die Eingabe (wie die Felder der übrigen Seiten im
+ * neuen Design). Mit `passwort` verdeckt das Feld die Eingabe und trägt
+ * rechts ein Auge zum Anzeigen.
  */
 export function AnmeldeFeld({
   beschriftung,
@@ -25,8 +25,8 @@ export function AnmeldeFeld({
   return (
     <div className="anmelde-zeile">
       <label>
-        <span className="sr-only">{beschriftung}</span>
-        <input {...rest} type={typ} placeholder={beschriftung} />
+        <span className="anmelde-etikett">{beschriftung}</span>
+        <input {...rest} type={typ} />
       </label>
       {passwort && <PasswortAuge sichtbar={sichtbar} umschalten={() => setSichtbar((s) => !s)} />}
     </div>

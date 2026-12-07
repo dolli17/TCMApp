@@ -16,7 +16,8 @@ geplant“).
 
 ## Design „Stitch“
 
-Die App folgt den Entwürfen in `docs/design/stitch` (Repo-Wurzel); die Farben und Größen kommen aus
+Der Name stammt von den Entwürfen „Stitch“ (inzwischen gelöscht). Maßstab ist heute die App selbst,
+beschrieben in `docs/design/ios-stil.md` (Repo-Wurzel); die Farben und Größen kommen aus
 `packages/ui` (`Tokens.swift`). Die Regeln, die über jedem einzelnen Entwurf stehen:
 
 - **Weißer Grund**, auch auf den Anmeldeseiten; hell oder dunkel folgt dem Erscheinungsbild.

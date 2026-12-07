@@ -1,5 +1,4 @@
-import Link from "next/link";
-import { AnmeldeBuehne } from "@/components/AnmeldeBuehne";
+import { Rechtsseite } from "@/components/Rechtsseite";
 import { fassung, ladeRechtstext } from "@/components/Rechtstext";
 
 export const dynamic = "force-dynamic";
@@ -26,9 +25,14 @@ export const metadata = {
 export default async function DatenschutzSeite() {
   const dokument = await ladeRechtstext("datenschutz");
   return (
-    <AnmeldeBuehne titel="Datenschutz." unterzeile="Was die Vereins-App über dich speichert – und was nicht." breit klasse="rechtstext" rechtliches={false}>
-      <p className="unterzeile">
-        {dokument ? `${fassung(dokument)}. ` : "Stand: [[Datum]]. "}Diese Erklärung gilt für die Web-App und die iOS-/Android-App des
+    <Rechtsseite
+      pfad="/datenschutz"
+      titel="Datenschutz."
+      unterzeile="Was die Vereins-App über dich speichert – und was nicht."
+      fassung={dokument ? fassung(dokument) : "Stand: [[Datum]]"}
+    >
+      <p>
+        Diese Erklärung gilt für die Web-App und die iOS-/Android-App des
         TC Muckensturm.
       </p>
 
@@ -153,9 +157,6 @@ export default async function DatenschutzSeite() {
         mit Einwilligung der Erziehungsberechtigten, die bei der Einrichtung des Kontos erklärt wird.
       </p>
 
-      <p className="beschreibung" style={{ marginTop: 24 }}>
-        <Link href="/impressum">Impressum</Link> · <Link href="/login">Zur Anmeldung</Link>
-      </p>
-    </AnmeldeBuehne>
+    </Rechtsseite>
   );
 }

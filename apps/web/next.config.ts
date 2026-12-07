@@ -62,15 +62,14 @@ const config: NextConfig = {
    */
   async redirects() {
     return [
-      { source: "/admin/einstellungen", destination: "/admin/system", permanent: true },
-      {
-        source: "/admin/einstellungen/merkmale",
-        destination: "/admin/system/merkmale",
-        permanent: true,
-      },
-      // Verwaltung v2 (docs/design/clubhaus/verwaltung): Merkmale gehören zu
-      // System, der Arbeitsdienst ist ein eigener Bereich.
-      { source: "/admin/mitglieder/merkmale", destination: "/admin/system/merkmale", permanent: true },
+      // Neues Design: alles, was man einmal einrichtet, steht unter
+      // Einstellungen mit der zweiten Spalte. Die frühere Seite „System“ und
+      // ihre Unterseiten gibt es nicht mehr.
+      { source: "/admin/system", destination: "/admin/einstellungen/allgemein", permanent: true },
+      { source: "/admin/system/merkmale", destination: "/admin/einstellungen/mitgliederfelder", permanent: true },
+      { source: "/admin/system/protokoll", destination: "/admin/einstellungen/protokoll", permanent: true },
+      { source: "/admin/einstellungen/merkmale", destination: "/admin/einstellungen/mitgliederfelder", permanent: true },
+      { source: "/admin/mitglieder/merkmale", destination: "/admin/einstellungen/mitgliederfelder", permanent: true },
       { source: "/admin/mitglieder/arbeitsdienst", destination: "/admin/arbeitsdienst", permanent: true },
       // Die Läufe sind der Reiter „Einzüge“ der Finanzen.
       {

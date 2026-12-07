@@ -65,44 +65,45 @@ test.describe("Verwaltung im iOS-Stil, Teil 3 (TCM-44)", () => {
   test.describe("am Schreibtisch", () => {
     test.use({ viewport: { width: 1440, height: 900 } });
 
-    test("Serie bearbeiten: Blatt mit Abbrechen oben links und Haupt-Knopf unten", async ({ page }) => {
+    test("Serie bearbeiten: Blatt mit ✕ oben rechts und Haupt-Knopf unten", async ({ page }) => {
       await anmelden(page, NUTZER.admin);
       await page.goto("/admin/plaetze?ansicht=serien");
       const zeile = page.locator("button.listenzeile").first();
       test.skip((await zeile.count()) === 0, "Keine Serie im Bestand");
       await zeile.click();
       const blatt = page.getByRole("dialog", { name: "Serie bearbeiten" });
-      await expect(blatt.locator(".blatt-kopf .blatt-abbrechen")).toHaveText("Abbrechen");
-      await expect(blatt.getByRole("button", { name: "Abbrechen" })).toHaveCount(1);
-      await expect(blatt.getByRole("button", { name: "Schließen" })).toHaveCount(0);
+      await expect(blatt.locator(".blatt-kopf .blatt-zu")).toHaveAccessibleName("Schließen");
+      await expect(blatt.getByRole("button", { name: "Abbrechen" })).toHaveCount(0);
       const speichern = blatt.getByRole("button", { name: "Änderung speichern" });
       await expect(speichern).toHaveClass(/\bhaupt\b/);
-      await expect(speichern).toHaveCSS("height", "52px");
-      await blatt.getByRole("button", { name: "Abbrechen" }).click();
+      await expect(speichern).toHaveCSS("height", "48px");
+      await blatt.getByRole("button", { name: "Schließen" }).click();
       await expect(blatt).toHaveCount(0);
     });
 
     test("Merkmal anlegen: Speichern als Haupt-Knopf über die ganze Breite", async ({ page }) => {
       await anmelden(page, NUTZER.admin);
-      await page.goto("/admin/system/merkmale");
+      await page.goto("/admin/einstellungen/mitgliederfelder");
       await page.getByRole("button", { name: "Merkmal anlegen" }).click();
       const blatt = page.locator("dialog.blatt[open]");
       const speichern = blatt.getByRole("button", { name: "Speichern" });
       await expect(speichern).toHaveClass(/\bhaupt\b/);
       const breite = (await blatt.locator(".detailkopf.aktionen").boundingBox())!.width;
       expect((await speichern.boundingBox())!.width).toBe(breite);
-      await blatt.getByRole("button", { name: "Abbrechen" }).click();
+      await blatt.getByRole("button", { name: "Schließen" }).click();
     });
 
-    test("Protokoll: der Knopf im Filter ist ein Zweit-Knopf in der Systemschrift", async ({ page }) => {
+    test("Protokoll: Filter als Kapselleiste, Anzeigen als Haupt-Knopf, Einträge nach Tagen", async ({ page }) => {
       await anmelden(page, NUTZER.admin);
-      await page.goto("/admin/system/protokoll");
-      // Seit TCM-55 sind alle Knöpfe 17/600 in der Systemschrift; der Filter
-      // bleibt getönt (Zweit), nicht gefüllt.
+      await page.goto("/admin/einstellungen/protokoll");
       const anzeigen = page.getByRole("button", { name: "Anzeigen" });
-      await expect(anzeigen).toHaveCSS("font-size", "17px");
-      expect(await anzeigen.evaluate((e) => getComputedStyle(e).fontFamily)).toMatch(/^system-ui/);
-      await expect(anzeigen).toHaveCSS("background-color", await token(page, "--blue-soft"));
+      await expect(anzeigen).toHaveCSS("background-color", await token(page, "--blue"));
+      // Bereich und Person als runde Kapseln in einer Leiste
+      await expect(page.getByLabel("Bereich")).toHaveCSS("border-top-left-radius", "999px");
+      // Einträge stehen unter einer Tagesüberschrift, die Uhrzeit rechts
+      const tag = page.locator(".protokoll-tag").first();
+      await expect(tag.locator("h2")).toBeVisible();
+      await expect(tag.locator(".protokoll-eintrag time").first()).toHaveText(/^\d{2}:\d{2}$/);
     });
   });
 

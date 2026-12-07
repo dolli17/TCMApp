@@ -325,7 +325,7 @@ Für parallele Spuren gilt:
   Quellverzeichnis eingebunden, nicht kopiert), Hell/Dunkel/System in einem DataStore
   (`erscheinungsbild`), Space Grotesk (Titel, Zahlen, Knöpfe) und DM Sans (Fließtext) unter `res/font` (Lizenz:
   `assets/lizenzen/OFL-Schriften.txt`).
-- **Design „Stitch“** (`docs/design/stitch`): weißer Grund, kräftiges Blau einmal je Screen (die
+- **Design „Stitch“** (Entwürfe gelöscht, Maßstab heute `docs/design/ios-stil.md`): weißer Grund, kräftiges Blau einmal je Screen (die
   Hauptaktion, der gewählte Tag, ein Fortschrittsbalken), Hellblau für Zweitknöpfe und Ausgewähltes,
   Gelb nur für „deins“ (`DeinMarker`, eigener Block im Plan, Zähler an der Glocke), Rot nur
   destruktiv. Alle Knöpfe kommen aus `bildschirme/Bausteine.kt`: `Knopf` mit `Knopfstufe`

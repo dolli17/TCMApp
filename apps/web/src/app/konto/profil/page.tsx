@@ -56,15 +56,13 @@ export default async function ProfilSeite() {
           />
         )}
         <Eintrag href="/konto/bank" titel="Bankverbindung & Mandat" symbol="karte" />
+        <Eintrag href="/konto/einwilligungen" titel="Einwilligungen" symbol="hand" />
       </Gruppe>
 
       <Gruppe kopf="Einstellungen" id="h-einstellungen" als="div">
-        <nav aria-label="Einstellungen">
-          <Eintrag href="/konto/einwilligungen" titel="Einwilligungen" symbol="hand" />
-        </nav>
-        <div className="gruppen-zeile erscheinungsbild-zeile">
-          <IconKachel><KontoSymbol name="halbkreis" /></IconKachel>
-          <span className="titel">Erscheinungsbild</span>
+        <div className="erscheinungsbild-zeile">
+          <span className="titel" id="erscheinungsbild-titel">Erscheinungsbild</span>
+          <span className="beschreibung">Hell, dunkel oder so, wie dein Gerät eingestellt ist.</span>
           <ThemeUmschalter />
         </div>
       </Gruppe>

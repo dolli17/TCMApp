@@ -173,7 +173,7 @@ test.describe("Verein und Konto im iOS-Stil (TCM-42)", () => {
     await page.waitForURL(/\/konto\/abrechnung$/);
     await expect(page.getByRole("heading", { level: 1, name: "Abrechnung" })).toBeVisible();
     await expect(page.locator("main .forderungen").first()).toContainText(/Zusammen|Nichts offen\./);
-    await expect(page.getByRole("link", { name: "‹ Konto" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Zurück zum Konto" })).toBeVisible();
 
     // Die Profilkarte führt zu den Einstellungen; die Seite trägt den Namen
     // des Mitglieds (docs/begriffe.md).
@@ -190,5 +190,67 @@ test.describe("Verein und Konto im iOS-Stil (TCM-42)", () => {
     const lage = await erscheinungsbild.boundingBox();
     expect(lage!.x).toBeGreaterThanOrEqual(0);
     expect(lage!.x + lage!.width).toBeLessThanOrEqual(390);
+    // Einwilligungen stehen bei Persönlich; unter Einstellungen bleibt das Erscheinungsbild.
+    await expect(page.getByRole("link", { name: "Einwilligungen" })).toHaveCount(1);
+    // Die Navigation des Rechners steht am Telefon nicht zusätzlich über der Seite.
+    await expect(page.getByRole("navigation", { name: "Profil" })).toBeHidden();
+  });
+});
+
+test.describe("Verein und Konto am Rechner (Boards VereinGetraenke, KontoStart)", () => {
+  test.skip(!NUTZER.mitglied || !PASSWORT, "Testkonten fehlen in .env.local");
+  test.use({ viewport: { width: 1440, height: 900 } });
+
+  test("Getränke: die helle Kapsel − 0 + steht von Anfang an, ohne gefüllten Kreis", async ({ page }) => {
+    await anmelden(page, NUTZER.mitglied);
+    await page.goto("/verein/getraenke");
+    await hell(page);
+
+    const zeile = page.locator("main .getraenke-liste li").first();
+    const kapsel = zeile.locator(".stepper");
+    const mehr = zeile.getByRole("button", { name: /eins mehr/ });
+    // Weiße Kapsel mit Rand, das Plus ohne Fläche (kein blauer Kreis)
+    expect(await kapsel.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe("rgb(255, 255, 255)");
+    expect(await kapsel.evaluate((el) => getComputedStyle(el).borderTopStyle)).toBe("solid");
+    expect(await mehr.evaluate((el) => getComputedStyle(el, "::before").content)).toBe("none");
+    expect(await mehr.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe("rgba(0, 0, 0, 0)");
+    await expect(kapsel).toContainText("0");
+    expect((await mehr.boundingBox())!.width).toBe(40);
+
+    // Mit Menge wird der Rand blau, das Minus ist ein Knopf.
+    await mehr.click();
+    await expect(zeile.getByLabel("1 gewählt, noch nicht eingetragen")).toBeVisible();
+    expect(await kapsel.evaluate((el) => getComputedStyle(el).borderTopColor)).toBe("rgb(20, 102, 168)");
+    await zeile.getByRole("button", { name: /eins weniger/ }).click();
+    await expect(page.getByRole("region", { name: "Gewählte Getränke" })).toHaveCount(0);
+  });
+
+  test("Tennis und Einwilligungen: Ja/Nein ist überall derselbe Schalter (44 × 26)", async ({ page }) => {
+    await anmelden(page, NUTZER.mitglied);
+    await page.goto("/konto/tennis");
+    const interesse = page.getByRole("switch", { name: /Interesse an einer Mannschaft/ });
+    await expect(interesse).toHaveCSS("width", "44px");
+    await expect(interesse).toHaveCSS("height", "26px");
+    // Der Text steht in einer Zeile neben dem Schalter, nicht zerquetscht darunter.
+    const zeile = page.locator("label.schalter-zeile", { hasText: "Interesse an einer Mannschaft" });
+    expect((await zeile.boundingBox())!.height).toBeLessThan(90);
+
+    await page.goto("/konto/einwilligungen");
+    const fotos = page.getByRole("switch", { name: "Fotos und Veröffentlichung" });
+    await expect(fotos).toHaveCSS("width", "44px");
+    await expect(page.getByRole("combobox", { name: "E-Mails zu Buchungen" })).toBeVisible();
+    await expect(page.locator(".einwilligungs-karten .segtoggle")).toHaveCount(0);
+  });
+
+  test("Konto: in der blauen Karte ist auch der Betrag weiß", async ({ page }) => {
+    await anmelden(page, NUTZER.mitglied);
+    await page.goto("/konto");
+    await hell(page);
+
+    const karte = page.locator(".konto-geld");
+    await expect(karte).toBeVisible();
+    for (const el of await karte.locator("p, .geld-summe").all()) {
+      expect(await el.evaluate((e) => getComputedStyle(e).color)).toBe("rgb(255, 255, 255)");
+    }
   });
 });

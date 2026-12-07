@@ -1,6 +1,9 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
+import logo from "@tcm/ui/logo.png";
+import logoWeiss from "@tcm/ui/logo-weiss.png";
 import { usePathname, useSearchParams } from "next/navigation";
 import { VerwaltungSuche } from "@/components/VerwaltungSuche";
 
@@ -188,7 +191,11 @@ export function Seitenmenue({
           </svg>
           Zur App
         </Link>
-        <p className="marke-neu verwaltung-titel" aria-hidden="true"><span className="marke-tc">TC</span>Verwaltung</p>
+        <p className="marke-neu marke-logo verwaltung-titel">
+          <Image src={logo} alt="TC Muckensturm" width={92} priority className="logo-hell" />
+          <Image src={logoWeiss} alt="TC Muckensturm" width={92} priority className="logo-dunkel" />
+          <span className="marke-bereich">Verwaltung</span>
+        </p>
         {haupt.length > 1 && <VerwaltungSuche eintraege={verwaltung} />}
         <nav className="menue verwaltung-menue" aria-label="Verwaltungsmenü">
           {haupt.map((e) => {
@@ -239,7 +246,11 @@ export function Seitenmenue({
     : eintraege;
   return (
     <>
-      <Link href="/" className="marke-neu"><span className="marke-tc" aria-hidden="true">TC</span>TC Muckensturm</Link>
+      <Link href="/" className="marke-neu marke-logo" aria-label="TC Muckensturm, zur Startseite">
+        {/* Das Vereinslogo statt „TC“ und Name; im Dunkeln die weiße Fassung. */}
+        <Image src={logo} alt="" width={112} priority className="logo-hell" />
+        <Image src={logoWeiss} alt="" width={112} priority className="logo-dunkel" />
+      </Link>
       <nav className="menue" aria-label="Hauptmenü">
         <Eintraege eintraege={haupt} />
       </nav>

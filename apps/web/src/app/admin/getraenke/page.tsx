@@ -1,8 +1,5 @@
 import Link from "next/link";
 import { createServerSupabase } from "@/lib/supabase/server";
-import { EinstellungsGruppe } from "@/components/EinstellungsGruppe";
-import { FensterKnopf } from "@/components/FensterKnopf";
-import { GetraenkFormular, GetraenkeVerwaltung, type GetraenkZeile } from "@/components/GetraenkeVerwaltung";
 import { GetraenkemonatKarte, type MonatZeile } from "@/components/GetraenkemonatKarte";
 import { VerwaltungsKopf } from "@/components/VerwaltungsKopf";
 import { translateDbError } from "@tcm/core";
@@ -34,24 +31,12 @@ function naechsterSchritt(monate: MonatZeile[], heute: string): { titel: string;
 export const dynamic = "force-dynamic";
 
 /**
- * Die Getränkekarte und was dazugehört.
- *
- * Bis hierher war die Karte nur über die Datenbank zu pflegen - es gab
- * Einstellungen zu Getränken, aber keine Möglichkeit, ein Getränk anzulegen
- * oder einen Preis zu ändern.
+ * Die Getränkemonate unter Finanzen: was die Theke gebucht hat, abrechnen und
+ * einziehen. Die Karte mit ihren Preisen steht in den Einstellungen.
  */
-export default async function GetraenkeSeite() {
+export default async function GetraenkemonateSeite() {
   const supabase = await createServerSupabase();
-
-  const [karteRes, einstellungRes, monateRes] = await Promise.all([
-    supabase.rpc("drink_item_overview"),
-    supabase
-      .from("settings")
-      .select("key, value, value_type, label, description, updated_at")
-      .like("key", "drinks.%")
-      .order("key"),
-    supabase.rpc("billing_period_overview", { p_limit: 12 }),
-  ]);
+  const monateRes = await supabase.rpc("billing_period_overview", { p_limit: 12 });
 
   const monate = (monateRes.data ?? []) as unknown as MonatZeile[];
   const heute = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Berlin" }).format(new Date());
@@ -60,42 +45,26 @@ export default async function GetraenkeSeite() {
   return (
     <div className="verwaltung">
       <VerwaltungsKopf
-        titel="Getränke"
-        unterzeile="Die Karte an der Theke und die Regeln, nach denen abgerechnet wird."
+        titel="Getränkemonate"
+        unterzeile="Was an der Theke gebucht wurde, Monat für Monat abgerechnet"
       >
-        <FensterKnopf titel="Getränk anlegen" knopf="Getränk anlegen" knopfKurz="Anlegen">
-          <GetraenkFormular />
-        </FensterKnopf>
+        <Link className="knopf leise" href="/admin/einstellungen/getraenke">Getränkekarte</Link>
       </VerwaltungsKopf>
 
-      {karteRes.error && (
-        <Fehlerzustand kompakt titel="Die Getränkekarte konnte nicht geladen werden." text={translateDbError(karteRes.error)} />
-      )}
-
-      <section className="naechster-schritt quer" aria-labelledby="h-abrechnung">
-        <div>
-          <div className="kicker" id="h-abrechnung">Nächster Schritt · Abrechnung</div>
-          <b className="titel">{schritt.titel}</b>
-          <p>{schritt.text}</p>
-        </div>
-        <Link className="knopf auf-blau" href="#getraenkemonate">
-          Zu den Getränkemonaten
-        </Link>
-      </section>
-
-      <GetraenkeVerwaltung getraenke={(karteRes.data ?? []) as unknown as GetraenkZeile[]} />
-
       {monateRes.error ? (
-        <div className="hinweis fehler">Die Getränkemonate konnten nicht geladen werden.</div>
+        <Fehlerzustand kompakt titel="Die Getränkemonate konnten nicht geladen werden." text={translateDbError(monateRes.error)} />
       ) : (
-        <GetraenkemonatKarte monate={monate} />
+        <>
+          <section className="naechster-schritt quer" aria-labelledby="h-abrechnung">
+            <div>
+              <div className="kicker" id="h-abrechnung">Nächster Schritt · Abrechnung</div>
+              <b className="titel">{schritt.titel}</b>
+              <p>{schritt.text}</p>
+            </div>
+          </section>
+          <GetraenkemonatKarte monate={monate} />
+        </>
       )}
-
-      <EinstellungsGruppe
-        titel="Abrechnung"
-        text="Storno-Fenster und Mindestbetrag."
-        eintraege={einstellungRes.data ?? []}
-      />
     </div>
   );
 }

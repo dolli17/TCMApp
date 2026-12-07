@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { anmelden, MITGLIED_ID, NUTZER, PASSWORT, testName, ZAHLERIN } from "./hilfen";
+import { anmelden, MITGLIED_ID, NUTZER, PASSWORT, testName, ZAHLERIN, erfolgIn } from "./hilfen";
 import { istLokalerStack, sqlLokal } from "./lokale-db";
 import {
   alsKonto, blatt, diesesJahr, forderungAnlegen, forderungErledigen, forderungOeffnen, mitgliedAnlegen, mitgliedBeenden, zeileIn,
@@ -27,8 +27,9 @@ const ART = { code: "zztest_e2e", name: "ZZTest Beitragsart" };
 /** Vier Jahre voraus: dort hat außer dem Testmitglied niemand eine Beitragsart. */
 const BEITRAGSJAHR = diesesJahr() + 4;
 
+/** Die neueste Erfolgsmeldung: am Formular, wenn sie dort bleibt, sonst im Toast. */
 function erfolg(page: Page): Locator {
-  return page.locator(".hinweis.erfolg");
+  return page.locator(".hinweis.erfolg").last();
 }
 
 /** Die Zeile der Test-Beitragsart unter Kasse › Beitragsarten. */
@@ -50,7 +51,7 @@ async function artOeffnen(page: Page): Promise<Locator> {
  * Gibt zurück, ob sie neu angelegt wurde.
  */
 async function beitragsartBereitstellen(page: Page): Promise<boolean> {
-  await page.goto("/admin/finanzen?abschnitt=arten");
+  await page.goto("/admin/einstellungen/beitraege");
   await expect(page.getByRole("heading", { name: "Arten und Preise" })).toBeVisible();
 
   let neu = false;
@@ -85,7 +86,7 @@ async function beitragZuordnen(page: Page, adresse: string, jahr: number, art: R
   const wert = await auswahl.locator("option", { hasText: art }).first().getAttribute("value");
   await auswahl.selectOption(wert!);
   await karte.getByRole("button", { name: "Zuordnen" }).click();
-  await expect(karte.locator(".hinweis.erfolg")).toContainText("zugeordnet", { timeout: 20_000 });
+  await expect(erfolgIn(karte)).toContainText("zugeordnet", { timeout: 20_000 });
 }
 
 /** Eine Gläubiger-IBAN, falls keine gesetzt ist: ohne sie entsteht keine Bankdatei. */
@@ -174,7 +175,7 @@ test.describe("Kasse: Beitragsarten und Jahresbeiträge", () => {
 
     // Die Vorschau nennt das Mitglied, der Knopf fragt mit Anzahl und Summe nach.
     await page.goto(`/admin/finanzen?abschnitt=beitraege&jahr=${BEITRAGSJAHR}`);
-    await expect(page.getByRole("heading", { name: `Jahresbeiträge ${BEITRAGSJAHR}` })).toBeVisible();
+    await expect(page.getByRole("heading", { name: `Beitragslauf ${BEITRAGSJAHR}` })).toBeVisible();
     await expect(page.getByText(nachname).first()).toBeVisible();
     const karte = page.locator("section.karte", { hasText: "Forderungen erzeugen" });
     const bestaetigen = karte.getByRole("button", { name: /^\d+ Forderung(en)? über [\d.]+,\d\d\s€ erzeugen$/ });
@@ -186,7 +187,7 @@ test.describe("Kasse: Beitragsarten und Jahresbeiträge", () => {
 
     await karte.getByRole("button", { name: "Forderungen erzeugen" }).click();
     await bestaetigen.click();
-    await expect(karte.locator(".hinweis.erfolg")).toContainText(/^\d+ Forderung(en)? erzeugt/, { timeout: 20_000 });
+    await expect(erfolgIn(karte)).toContainText(/^\d+ Forderung(en)? erzeugt/, { timeout: 20_000 });
 
     // Ein zweiter Lauf fände nichts mehr: die Karte bietet ihn gar nicht erst an.
     await page.reload();
@@ -200,7 +201,7 @@ test.describe("Kasse: Beitragsarten und Jahresbeiträge", () => {
 
     // Überwiesen statt eingezogen: von Hand als bezahlt vermerken.
     await forderungErledigen(fenster, "bezahlt");
-    await expect(fenster.locator(".hinweis.erfolg")).toHaveText("Die Forderung ist als bezahlt vermerkt.", { timeout: 20_000 });
+    await expect(erfolgIn(fenster)).toHaveText("Die Forderung ist als bezahlt vermerkt.", { timeout: 20_000 });
 
     // Bezahltes zeigt nur noch den Verlauf - kein zweites Abhaken, kein Erlassen.
     fenster = await forderungOeffnen(page, { art: "fee", stand: "settled" }, nachname);
@@ -214,24 +215,51 @@ test.describe("Kasse: Beitragsarten und Jahresbeiträge", () => {
 test.describe("Arbeitsdienst", () => {
   test.skip(!NUTZER.admin || !PASSWORT, "Testkonten fehlen in .env.local");
 
-  /** Die Zeile der Test-Beitragsart im Fenster „Soll je Beitragsart“. */
-  function sollZeile(page: Page, jahr: number): Locator {
-    return zeileIn(page, `Soll-Stunden ${jahr}`, ART.name);
+  /** Das Feld der Test-Beitragsart unter Einstellungen › Arbeitsdienst. */
+  function sollFeld(page: Page, jahr: number): Locator {
+    return page.getByRole("region", { name: `Soll je Beitragsart ${jahr}` }).getByLabel(`Soll-Stunden für ${ART.name}`);
   }
 
-  /** „Soll je Beitragsart“ im Kopf öffnen (Board VwArbeitsdienst). */
-  async function sollOeffnen(page: Page) {
-    if ((await blatt(page).count()) === 0) await page.getByRole("button", { name: "Soll je Beitragsart" }).click();
-    await expect(blatt(page)).toBeVisible();
-  }
-
+  /** Das Soll steht in den Einstellungen (Board: „Soll je Beitragsart“ im Kopf führt dorthin). */
   async function sollSetzen(page: Page, jahr: number, stunden: string) {
-    await sollOeffnen(page);
-    await sollZeile(page, jahr).locator("button.listenzeile").click();
-    const fenster = blatt(page);
-    await fenster.getByLabel(`Soll-Stunden für ${ART.name}`).fill(stunden);
-    await fenster.getByRole("button", { name: "Setzen" }).click();
+    await page.goto(`/admin/einstellungen/arbeitsdienst?jahr=${jahr}`);
+    const karte = page.getByRole("region", { name: `Soll je Beitragsart ${jahr}` });
+    if ((await sollFeld(page, jahr).inputValue()) === stunden) return;
+    await sollFeld(page, jahr).fill(stunden);
+    await karte.getByRole("region", { name: "Ungespeicherte Änderungen" }).getByRole("button", { name: "Speichern" }).click();
+    await expect(erfolg(page)).toHaveText("Das Soll ist gespeichert.", { timeout: 20_000 });
+    await page.reload();
+    await expect(sollFeld(page, jahr)).toHaveValue(stunden, { timeout: 20_000 });
   }
+
+  test("Soll: scheitert eine Beitragsart nach einer gespeicherten, bleiben Fehler und Eingabe stehen", async ({ page }) => {
+    test.setTimeout(90_000);
+    const jahr = diesesJahr();
+    await anmelden(page, NUTZER.admin);
+    await beitragsartBereitstellen(page);
+    await page.goto(`/admin/einstellungen/arbeitsdienst?jahr=${jahr}`);
+    const karte = page.getByRole("region", { name: `Soll je Beitragsart ${jahr}` });
+    const leiste = karte.getByRole("region", { name: "Ungespeicherte Änderungen" });
+    // Die erste Beitragsart wird gespeichert, die Test-Beitragsart danach scheitert (über 200 Stunden).
+    const erste = karte.getByRole("spinbutton").first();
+    test.skip((await erste.getAttribute("aria-label")) === `Soll-Stunden für ${ART.name}`, "Test-Beitragsart steht vorn");
+    const vorher = await erste.inputValue();
+    await erste.fill(String(Number(vorher) + 0.5));
+    await sollFeld(page, jahr).evaluate((el) => el.removeAttribute("max"));
+    await sollFeld(page, jahr).fill("300");
+    await leiste.getByRole("button", { name: "Speichern" }).click();
+    await expect(karte.locator(".hinweis.fehler")).toContainText(`${ART.name}:`, { timeout: 20_000 });
+    // Auch nachdem die Seite die gespeicherte erste Beitragsart neu geladen hat
+    await page.waitForTimeout(1500);
+    await expect(karte.locator(".hinweis.fehler")).toContainText(`${ART.name}:`);
+    await expect(sollFeld(page, jahr)).toHaveValue("300");
+
+    // Aufräumen: erste Beitragsart zurück, die Test-Beitragsart unverändert
+    await page.goto(`/admin/einstellungen/arbeitsdienst?jahr=${jahr}`);
+    await erste.fill(vorher);
+    await leiste.getByRole("button", { name: "Speichern" }).click();
+    await expect(erfolg(page)).toBeVisible({ timeout: 20_000 });
+  });
 
   test("Soll-Stunden setzen, Einsatz eintragen, Vorjahr abrechnen", async ({ page }) => {
     test.setTimeout(150_000);
@@ -242,24 +270,18 @@ test.describe("Arbeitsdienst", () => {
     await anmelden(page, NUTZER.admin);
     await beitragsartBereitstellen(page);
 
-    // Laufendes Jahr: Soll setzen und wieder auf 0 - die Zeile zeigt beides.
+    // Der Knopf im Kopf des Arbeitsdienstes führt in die Einstellungen.
     await page.goto("/admin/arbeitsdienst");
-    await sollSetzen(page, jahr, "5");
-    await expect(erfolg(page)).toHaveText("Soll auf 5 Stunden gesetzt.", { timeout: 20_000 });
-    await expect(sollZeile(page, jahr).locator(".hinweis-rechts")).toHaveText("5 h", { timeout: 20_000 });
-    await sollSetzen(page, jahr, "0");
-    await expect(erfolg(page)).toHaveText("Diese Beitragsart leistet keinen Arbeitsdienst mehr.", { timeout: 20_000 });
-    await expect(sollZeile(page, jahr).locator(".hinweis-rechts")).not.toHaveText("5 h", { timeout: 20_000 });
+    await page.getByRole("link", { name: "Soll je Beitragsart" }).click();
+    await expect(page).toHaveURL(new RegExp(`/admin/einstellungen/arbeitsdienst\\?jahr=${jahr}$`));
 
-    // Vorjahr über die Jahreswahl im Kopf
-    await page.goto(`/admin/arbeitsdienst?jahr=${vorjahr}`);
-    await expect(page.getByRole("heading", { name: `Arbeitsdienst ${vorjahr}`, level: 1 })).toBeVisible();
-    await sollOeffnen(page);
-    if ((await sollZeile(page, vorjahr).locator(".hinweis-rechts").textContent())?.trim() !== "6 h") {
-      await sollSetzen(page, vorjahr, "6");
-      await expect(erfolg(page)).toHaveText("Soll auf 6 Stunden gesetzt.", { timeout: 20_000 });
-    }
-    await expect(sollZeile(page, vorjahr).locator(".hinweis-rechts")).toHaveText("6 h", { timeout: 20_000 });
+    // Laufendes Jahr: Soll setzen und wieder auf 0.
+    await sollSetzen(page, jahr, "5");
+    await sollSetzen(page, jahr, "0");
+
+    // Vorjahr
+    await page.goto(`/admin/einstellungen/arbeitsdienst?jahr=${vorjahr}`);
+    if ((await sollFeld(page, vorjahr).inputValue()) !== "6") await sollSetzen(page, vorjahr, "6");
 
     // Ein Mitglied mit dieser Beitragsart im Vorjahr schuldet die 6 Stunden.
     const adresse = await mitgliedAnlegen(page, nachname);
@@ -309,7 +331,7 @@ test.describe("Arbeitsdienst", () => {
 
     // Aufräumen: Forderung erlassen, Mitglied archivieren und anonymisieren.
     await forderungErledigen(fenster, "erlassen");
-    await expect(fenster.locator(".hinweis.erfolg")).toContainText("erlassen", { timeout: 20_000 });
+    await expect(erfolgIn(fenster)).toContainText("erlassen", { timeout: 20_000 });
     await mitgliedBeenden(page, adresse, nachname);
   });
 });
@@ -341,7 +363,7 @@ test.describe("Einzug: herausnehmen, löschen, abschließen", () => {
     // Die Forderung ist wieder da und nicht mehr angekündigt. Aufräumen: erlassen.
     const fenster = await forderungOeffnen(page, { art: "misc", stand: "open" }, beschreibung);
     await forderungErledigen(fenster, "erlassen");
-    await expect(fenster.locator(".hinweis.erfolg")).toContainText("erlassen", { timeout: 20_000 });
+    await expect(erfolgIn(fenster)).toContainText("erlassen", { timeout: 20_000 });
   });
 
   test("nach der Rückbuchungsfrist abschließen: die Forderung gilt als bezahlt", async ({ page }) => {
@@ -446,7 +468,7 @@ test.describe("Getränkemonat", () => {
 
     try {
       await anmelden(page, NUTZER.admin);
-      // Die Getränkemonate stehen bei den Getränken (Board VwGetraenke).
+      // Die Getränkemonate stehen unter Finanzen (Board: Finanzen › Getränkemonate).
       await page.goto("/admin/getraenke");
       const zeile = zeileIn(page, "Getränkemonate", m.titel);
       await expect(zeile).toContainText("1 Entnahmen · 1 Mitglieder");

@@ -45,9 +45,9 @@ test.describe("Verwaltungsprotokoll", () => {
     const satz = `${ADMIN_NAME} hat Mannschaft „${mannschaft}“ angelegt`;
 
     await anmelden(page, NUTZER.admin);
-    await page.goto("/admin/system");
-    await page.getByRole("link", { name: "Protokoll", exact: true }).click();
-    await expect(page).toHaveURL(/\/admin\/system\/protokoll$/);
+    await page.goto("/admin/einstellungen/allgemein");
+    await page.locator("main").getByRole("navigation", { name: "Einstellungen" }).getByRole("link", { name: "Protokoll", exact: true }).click();
+    await expect(page).toHaveURL(/\/admin\/einstellungen\/protokoll$/);
     await expect(page.getByText(satz, { exact: true })).toBeVisible();
 
     // Anderer Bereich: der Eintrag verschwindet.

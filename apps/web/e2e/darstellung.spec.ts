@@ -127,7 +127,7 @@ test.describe("Layout", () => {
       });
     }
 
-    test("nach dem Buchen steht die Bestätigung unten im Bild, die Zeile ist markiert (U16)", async ({ page }) => {
+    test("nach dem Buchen steht die Bestätigung im Blatt, nach „Fertig“ ist die Zeile markiert (U16)", async ({ page }) => {
       // Fester Termin: Tag +3, Platz 7, 14:00 - im Fenster, das der Seed frei
       // hält, und von keinem anderen Test belegt (siehe ablaeufe.spec.ts).
       await anmelden(page);
@@ -139,11 +139,12 @@ test.describe("Layout", () => {
       await mitspielerWaehlen(fenster, MITSPIELER.max);
       await fenster.getByRole("button", { name: /buchen/i }).click();
 
-      // Die Meldung steht unten, wo der Daumen war - vorher oben ausser Sicht.
-      const toast = page.locator(".toast-ort .hinweis.erfolg");
-      await expect(toast).toContainText("gebucht", { timeout: 15_000 });
-      await expect(toast).toBeInViewport();
-      expect((await toast.boundingBox())!.y).toBeGreaterThan(844 / 2);
+      // Das Blatt zeigt die Bestätigung im Bild, „Fertig“ steht unten am Daumen.
+      const fertig = fenster.getByRole("button", { name: "Fertig", exact: true });
+      await expect(fenster.getByRole("heading", { name: "Platz 7 ist gebucht" })).toBeInViewport({ timeout: 15_000 });
+      await expect(fertig).toBeInViewport();
+      expect((await fertig.boundingBox())!.y).toBeGreaterThan(844 / 2);
+      await fertig.click();
       await expect(eigen).toHaveClass(/markiert/);
       // Der Fokus steht auf der neuen Buchung, nicht auf body (TCM-40).
       await expect(eigen).toBeFocused();
@@ -152,7 +153,7 @@ test.describe("Layout", () => {
       await eigen.click();
       await fenster.getByRole("button", { name: "Buchung stornieren" }).click();
       await fenster.getByRole("button", { name: "Wirklich stornieren" }).click();
-      await expect(toast).toContainText("storniert", { timeout: 15_000 });
+      await expect(page.locator(".toast-ort .hinweis.erfolg")).toContainText("storniert", { timeout: 15_000 });
       await expect(eigen).toHaveCount(0);
     });
 
@@ -246,6 +247,8 @@ test.describe("Layout", () => {
 
       await expect(page.locator(".seitenleiste")).toBeVisible();
       await expect(page.locator(".schwebeleiste")).toBeHidden();
+      // Das Logo oben sagt, wohin es führt.
+      await expect(page.locator(".seitenleiste").getByRole("link", { name: "TC Muckensturm, zur Startseite" })).toHaveAttribute("href", "/");
     });
 
     test("der Belegungsplan zeigt das volle Raster", async ({ page }) => {
@@ -426,26 +429,25 @@ test.describe("Grundgerüst im iOS-Stil (TCM-35)", () => {
   test.describe("Rechner (1440px)", () => {
     test.use({ viewport: { width: 1440, height: 900 } });
 
-    test("ein Blatt hat Abbrechen oben links und den Titel in der Mitte", async ({ page }) => {
+    test("ein Blatt hat den Titel groß links und das ✕ oben rechts", async ({ page }) => {
       await anmelden(page, ADMIN);
       await page.goto("/admin/plaetze");
       await page.getByRole("button", { name: "Plätze sperren" }).click();
       const blatt = page.getByRole("dialog", { name: "Plätze sperren" });
       await expect(blatt).toBeVisible();
 
-      const abbrechen = blatt.locator(".blatt-kopf").getByRole("button", { name: "Abbrechen" });
+      const zu = blatt.locator(".blatt-kopf").getByRole("button", { name: "Schließen" });
       const titel = blatt.locator(".blatt-kopf h2");
       const [knopf, kopf, ueberschrift] = await Promise.all([
-        abbrechen.boundingBox(),
+        zu.boundingBox(),
         blatt.locator(".blatt-kopf").boundingBox(),
         titel.boundingBox(),
       ]);
-      expect(knopf!.x - kopf!.x).toBeLessThan(8);
-      const mitteTitel = ueberschrift!.x + ueberschrift!.width / 2;
-      const mitteKopf = kopf!.x + kopf!.width / 2;
-      expect(Math.abs(mitteTitel - mitteKopf)).toBeLessThan(4);
+      expect(ueberschrift!.x - kopf!.x).toBeLessThan(4);
+      expect(kopf!.x + kopf!.width - (knopf!.x + knopf!.width)).toBeLessThan(4);
+      await expect(titel).toHaveCSS("font-size", "24px");
 
-      await abbrechen.click();
+      await zu.click();
       await expect(blatt).toHaveCount(0);
     });
 

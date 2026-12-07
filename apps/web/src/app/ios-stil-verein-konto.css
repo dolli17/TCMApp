@@ -207,16 +207,3 @@
 }
 .forderungen .statusmarke { font-family: var(--font-display); height: 24px; border-radius: 12px; }
 
-/* Profil: Erscheinungsbild. Am Telefon passt das Segment nicht neben den
-   Titel; dann steht es als eigene Zeile darunter, bündig mit dem Text und
-   über die volle Breite. Ab 480 rechts in derselben Zeile. */
-.erscheinungsbild-zeile { cursor: default; flex-wrap: wrap; gap: 10px 14px; padding-top: 10px; padding-bottom: 12px; }
-.erscheinungsbild-zeile:hover { background: transparent; }
-.erscheinungsbild-zeile .titel { flex: 1 1 auto; }
-.erscheinungsbild-zeile .segtoggle { margin: 0; flex: 1 1 100%; display: flex; margin-left: 43px; }
-.erscheinungsbild-zeile .segtoggle button { flex: 1 1 0; }
-@media (min-width: 480px) {
-  .erscheinungsbild-zeile { flex-wrap: nowrap; padding-top: 8px; padding-bottom: 8px; }
-  .erscheinungsbild-zeile .segtoggle { flex: 0 0 auto; margin-left: 0; }
-  .erscheinungsbild-zeile .segtoggle button { flex: 0 0 auto; }
-}

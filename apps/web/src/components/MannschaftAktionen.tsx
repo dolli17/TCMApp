@@ -6,6 +6,7 @@ import type { AktionsErgebnis } from "@/app/konto/aktionen";
 import { einladungBeantworten } from "@/app/konto/mannschaft/aktionen";
 import { SperrGrund } from "./SperrGrund";
 import { Toast, type Meldung } from "./Toast";
+import { KnopfInhalt } from "@/components/KnopfInhalt";
 
 /**
  * Die Knöpfe der Seite Konto › Mannschaft.
@@ -63,7 +64,7 @@ export function BestaetigterKnopf({
     <div className="mannschaft-frage" role="group" aria-label={label}>
       <p>{frage}</p>
       <div className="knopfreihe">
-        <button
+        <button data-laden
           type="button"
           className="knopf klein gefahr"
           disabled={laeuft}
@@ -75,7 +76,7 @@ export function BestaetigterKnopf({
             })
           }
         >
-          {laeuft ? "Einen Moment…" : bestaetigen}
+          <KnopfInhalt laedt={laeuft} ladetext="Einen Moment…">{bestaetigen}</KnopfInhalt>
         </button>
         <button type="button" className="knopf klein leise" disabled={laeuft} onClick={() => setOffen(false)}>
           Abbrechen
@@ -102,7 +103,7 @@ export function AktionsKnopf({
   const melden = useContext(MeldungKontext);
   const [laeuft, starte] = useTransition();
   return (
-    <button
+    <button data-laden
       type="button"
       className={rot ? "leise-rot" : `knopf klein${leise ? " leise" : ""}`}
       disabled={laeuft || gesperrt}
@@ -113,7 +114,7 @@ export function AktionsKnopf({
         })
       }
     >
-      {laeuft ? "Einen Moment…" : label}
+      <KnopfInhalt laedt={laeuft} ladetext="Einen Moment…">{label}</KnopfInhalt>
     </button>
   );
 }
@@ -147,8 +148,8 @@ export function EinladungAntwort({ einladung }: { einladung: MeineMannschaftsEin
           <button type="button" className="knopf klein" disabled>
             Annehmen
           </button>
-          <button type="button" className="knopf klein leise" disabled={laeuft} onClick={() => antworten(false)}>
-            {laeuft ? "Einen Moment…" : "Ablehnen"}
+          <button data-laden type="button" className="knopf klein leise" disabled={laeuft} onClick={() => antworten(false)}>
+            Ablehnen
           </button>
         </div>
       </div>
@@ -161,8 +162,8 @@ export function EinladungAntwort({ einladung }: { einladung: MeineMannschaftsEin
         <button type="button" className="knopf klein" onClick={() => setOffen(true)}>
           Annehmen
         </button>
-        <button type="button" className="knopf klein leise" disabled={laeuft} onClick={() => antworten(false)}>
-          {laeuft ? "Einen Moment…" : "Ablehnen"}
+        <button data-laden type="button" className="knopf klein leise" disabled={laeuft} onClick={() => antworten(false)}>
+          Ablehnen
         </button>
       </div>
     );
@@ -179,8 +180,8 @@ export function EinladungAntwort({ einladung }: { einladung: MeineMannschaftsEin
         </span>
       </label>
       <div className="knopfreihe">
-        <button type="button" className="knopf klein" disabled={laeuft} onClick={() => antworten(true)}>
-          {laeuft ? "Einen Moment…" : `In ${einladung.team_name} eintreten`}
+        <button data-laden type="button" className="knopf klein" disabled={laeuft} onClick={() => antworten(true)}>
+          {`In ${einladung.team_name} eintreten`}
         </button>
         <button type="button" className="knopf klein leise" disabled={laeuft} onClick={() => setOffen(false)}>
           Abbrechen

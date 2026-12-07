@@ -1,0 +1,219 @@
+/* ==========================================================================
+   Bewegung und Rückmeldung (Pakete 1 und 2): Knöpfe geben nach, laden mit
+   Kreisel und zeigen ein Häkchen; Toasts gleiten rein und raus; Ladebalken,
+   Einblenden der Seite und gleitende Reiter (components/Bewegung.tsx).
+   Kurz (100–260 ms), am Ende weich. „Bewegung reduzieren“ lässt nur das
+   Überblenden übrig. Wird ganz zuletzt geladen.
+   ========================================================================== */
+
+:root { --ease-weich: cubic-bezier(.2, .8, .2, 1); }
+
+/* --- 1. Knöpfe geben nach ------------------------------------------------- */
+.knopf, .rueck-kreis, .toast-aktion {
+  transition: background-color .15s ease, border-color .15s ease, color .15s ease, transform .1s ease-out, opacity .1s ease-out;
+}
+:is(.knopf, .rueck-kreis, .toast-aktion):not(:disabled, [aria-disabled="true"]):active { transform: scale(.97); }
+/* Alles andere, was man drückt, wird kurz etwas blasser (wie iOS, 0.82) */
+:where(button, summary, [role="button"], a.akte-aktion):not(.knopf, .rueck-kreis, .toast-aktion, :disabled):active { opacity: .82; }
+
+/* --- 2. Laden und Erfolg im Knopf (components/KnopfInhalt.tsx) ------------- */
+.knopf-inhalt { display: inline-grid; place-items: center; vertical-align: middle; }
+.knopf-inhalt > :not(.sr-only) { grid-area: 1 / 1; }
+.knopf-kreisel {
+  width: 18px; height: 18px; border-radius: 50%; visibility: hidden;
+  border: 2px solid currentColor; border-right-color: transparent;
+}
+.knopf-fertig { visibility: hidden; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.knopf-fertig svg { width: 18px; height: 18px; flex: none; }
+.knopf-inhalt[data-zustand] > .knopf-label { visibility: hidden; }
+.knopf-inhalt[data-zustand="laedt"] > .knopf-kreisel { visibility: visible; animation: knopf-kreisel .7s linear infinite; }
+.knopf-inhalt[data-zustand="fertig"] > .knopf-fertig { visibility: visible; animation: knopf-fertig .2s var(--ease-weich); }
+.knopf-inhalt[data-zustand="fertig"] > .knopf-fertig path { stroke-dasharray: 24; stroke-dashoffset: 24; animation: haken-zeichnen .32s .06s var(--ease-weich) forwards; }
+@keyframes knopf-kreisel { to { transform: rotate(360deg); } }
+@keyframes knopf-fertig { from { opacity: 0; transform: scale(.92); } to { opacity: 1; transform: none; } }
+@keyframes haken-zeichnen { to { stroke-dashoffset: 0; } }
+
+/* Während der Knopf lädt, ist er gesperrt, behält aber seine Farbe: der
+   Kreisel zeigt, dass es weitergeht, nicht dass der Knopf nicht geht. */
+.knopf:disabled:has(> .knopf-inhalt[data-zustand="laedt"]),
+button:disabled:has(> .knopf-inhalt[data-zustand="laedt"]) { cursor: progress; }
+.knopf:disabled:has(> .knopf-inhalt[data-zustand="laedt"]) { background: var(--surf); border-color: var(--line); color: var(--ink); }
+.knopf.haupt:disabled:has(> .knopf-inhalt[data-zustand="laedt"]) { background: var(--blue); border-color: transparent; color: var(--on-brand); }
+.knopf.klein:disabled:has(> .knopf-inhalt[data-zustand="laedt"]) { background: var(--chip); border-color: transparent; color: var(--ink); }
+.knopf.haupt.klein:disabled:has(> .knopf-inhalt[data-zustand="laedt"]) { background: var(--blue); color: var(--on-brand); }
+.knopf.gefahr:disabled:has(> .knopf-inhalt[data-zustand="laedt"]) { background: var(--red); border-color: transparent; color: var(--on-brand); }
+:is(.knopf.gefahr.klein, .knopf.gefahr-leise, .knopf.gefahr-sanft):disabled:has(> .knopf-inhalt[data-zustand="laedt"]) {
+  background: color-mix(in srgb, var(--red) 10%, var(--surf)); color: var(--red-ink);
+}
+
+/* --- 3. Toast: rein, raus, Häkchen, Rückgängig ----------------------------- */
+.hinweis.toast { animation: toast-rein .22s var(--ease-weich); }
+.hinweis.toast.geht { animation: toast-raus .16s ease-in forwards; }
+.hinweis.toast.erfolg .toast-haken { stroke-dasharray: 16; stroke-dashoffset: 16; animation: haken-zeichnen .3s .12s var(--ease-weich) forwards; }
+@keyframes toast-raus { to { transform: translateY(8px); opacity: 0; } }
+.hinweis.toast .toast-aktion {
+  width: auto; height: 36px; padding: 0 14px; border-radius: 999px;
+  background: color-mix(in srgb, currentColor 12%, transparent); color: inherit;
+  font: inherit; font-size: 14px; font-weight: 600; white-space: nowrap;
+}
+.hinweis.toast .toast-aktion:hover { background: color-mix(in srgb, currentColor 18%, transparent); }
+.hinweis.toast .toast-aktion:disabled { opacity: .6; cursor: progress; }
+
+/* Ein Fehler am Formular blendet ein, statt hart dazustehen */
+:is(.hinweis, .notiz-meldung).einblenden { animation: hinweis-rein .2s var(--ease-weich); }
+@keyframes hinweis-rein { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+
+/* --- 4. Ladebalken oben ----------------------------------------------------- */
+.ladebalken {
+  position: fixed; z-index: 1000; top: 0; left: 0; height: 3px; width: 0;
+  background: var(--blue); border-radius: 0 3px 3px 0; opacity: 0; pointer-events: none;
+}
+.ladebalken[data-stand="laeuft"] { opacity: 1; animation: balken-laeuft 8s cubic-bezier(.1, .7, .2, 1) forwards; }
+.ladebalken[data-stand="fertig"] { width: 100%; opacity: 0; transition: opacity .3s ease .15s; }
+@keyframes balken-laeuft { 0% { width: 0; } 8% { width: 35%; } 100% { width: 90%; } }
+
+/* --- 5. Reiter: die Markierung gleitet (components/Bewegung.tsx) ----------- */
+.reiter-gleitet { position: relative; }
+.reiter-geist { position: absolute; z-index: 0; pointer-events: none; }
+.reiter-gleitet > :not(.reiter-geist) { position: relative; z-index: 1; }
+.reiter-gleitet [aria-current="page"] {
+  background-color: transparent !important; border-bottom-color: transparent !important; box-shadow: none !important;
+}
+
+/* --- Bewegung reduzieren --------------------------------------------------- */
+@media (prefers-reduced-motion: reduce) {
+  :is(.knopf, .rueck-kreis, .toast-aktion):not(:disabled):active { transform: none; }
+  .hinweis.toast, .hinweis.toast.geht, .hinweis.fehler.einblenden, .knopf-inhalt[data-zustand="fertig"] > .knopf-fertig { animation-name: nur-blenden; }
+  .ladebalken[data-stand="laeuft"] { animation: none; width: 60%; }
+  .knopf-inhalt[data-zustand="laedt"] > .knopf-kreisel { animation-duration: 1.4s; }
+}
+@keyframes nur-blenden { from { opacity: 0; } to { opacity: 1; } }
+
+/* --- Kreisel in Knöpfen mit data-laden (components/Bewegung.tsx) ----------- */
+/* Die Beschriftung bleibt im Fluss, nur unsichtbar: die Breite bleibt. */
+button[data-laedt] { position: relative; cursor: progress; }
+button[data-laedt] > *, button[data-laedt] { color: transparent !important; }
+button[data-laedt] > * { visibility: hidden; }
+button[data-laedt]::after {
+  content: ""; position: absolute; inset: 0; margin: auto; width: 18px; height: 18px; border-radius: 50%;
+  border: 2px solid var(--muted); border-right-color: transparent; animation: knopf-kreisel .7s linear infinite;
+}
+.knopf[data-laedt]:disabled { background: var(--surf); border-color: var(--line); }
+.knopf[data-laedt]:disabled::after { border-color: var(--ink); border-right-color: transparent; }
+.knopf.klein[data-laedt]:disabled { background: var(--chip); border-color: transparent; }
+:is(.knopf.haupt, .knopf.gefahr:not(.klein))[data-laedt]:disabled { background: var(--blue); border-color: transparent; }
+.knopf.gefahr:not(.klein)[data-laedt]:disabled { background: var(--red); }
+:is(.knopf.haupt, .knopf.gefahr:not(.klein))[data-laedt]:disabled::after { border-color: var(--on-brand); border-right-color: transparent; }
+:is(.knopf.gefahr.klein, .knopf.gefahr-leise, .knopf.gefahr-sanft)[data-laedt]:disabled { background: color-mix(in srgb, var(--red) 10%, var(--surf)); }
+:is(.knopf.gefahr.klein, .knopf.gefahr-leise, .knopf.gefahr-sanft)[data-laedt]:disabled::after { border-color: var(--red-ink); border-right-color: transparent; }
+@media (prefers-reduced-motion: reduce) { button[data-laedt]::after { animation-duration: 1.4s; } }
+
+/* Verlauf am Mitglied: die Spalte der Karte wuchs mit ihrem breitesten
+   Inhalt (bei 1280 px auf 381 statt 278 px) und schob Notizfeld und Knopf
+   unter die rechte Spalte. Jetzt bleibt alles in der Karte; die Reiter
+   lassen sich waagerecht schieben, der Knopf bricht unter die Eingabe um. */
+.akte-verlauf { grid-template-columns: minmax(0, 1fr); }
+.verlauf-reiter { overflow-x: auto; scrollbar-width: none; }
+.notiz-feld { box-sizing: border-box; min-width: 0; }
+.notiz-feld input { flex: 1 1 140px; }
+
+/* ===========================================================================
+   Paket 4: Bestätigung nach dem Buchen (iOS: GebuchtAnsicht)
+   Kreis wächst (Feder .45 s), Platz steigt auf (.4 s, +.15 s), Haken springt
+   auf (+.45 s) und zeichnet sich, Ball fliegt ein und tippt auf, Text kommt
+   von unten (+.35 s).
+   =========================================================================== */
+.gebucht {
+  display: flex; flex-direction: column; align-items: center;
+  min-height: min(520px, 70dvh); padding: 8px 4px 0; text-align: center;
+}
+.gebucht-bild { position: relative; width: 190px; height: 190px; margin: 16px 0 20px; flex: none; }
+.gebucht-bild > * { position: absolute; left: 50%; top: 50%; }
+.gebucht-kreis {
+  width: 150px; height: 150px; margin: -75px 0 0 -75px; border-radius: 50%;
+  background: var(--blue-soft);
+  animation: gebucht-kreis .45s cubic-bezier(.34, 1.45, .64, 1) both;
+}
+.gebucht-platz {
+  width: 64px; height: 44px; margin: -22px 0 0 -32px; color: var(--blue);
+  animation: gebucht-steigen .4s var(--ease-weich) .15s both;
+}
+.gebucht-haken {
+  width: 46px; height: 46px; margin: -23px 0 0 -23px; border-radius: 50%;
+  background: var(--green); box-shadow: 0 0 0 4px var(--surf);
+  display: grid; place-items: center;
+  translate: 52px 50px;
+  animation: gebucht-springen .4s cubic-bezier(.34, 1.7, .64, 1) .45s both;
+}
+.gebucht-haken svg { width: 26px; height: 26px; fill: none; stroke: #fff; stroke-width: 3.2; stroke-linecap: round; stroke-linejoin: round; }
+.gebucht-haken path { stroke-dasharray: 1; stroke-dashoffset: 1; animation: gebucht-zeichnen .32s ease-out .62s forwards; }
+.gebucht-ball { width: 23px; height: 23px; margin: -11.5px 0 0 -11.5px; translate: 54px -56px; }
+.gebucht-ball svg { display: block; width: 100%; height: 100%; animation: gebucht-ball 1.3s linear both; }
+.gebucht-text { display: grid; gap: 8px; animation: gebucht-steigen-text .4s var(--ease-weich) .35s both; }
+.gebucht-text h2 { margin: 0; font-size: 28px; font-weight: 800; color: var(--ink); line-height: 1.15; outline: none; }
+.gebucht-zeile { margin: 0; font-size: 17px; color: var(--ink-2); }
+.gebucht-art { margin: 0; font-size: 15px; color: var(--muted); }
+.gebucht-knoepfe { display: grid; gap: 8px; width: 100%; margin-top: auto; padding-top: 28px; }
+
+@keyframes gebucht-kreis { from { transform: scale(.6); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes gebucht-steigen { from { transform: translateY(10px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes gebucht-steigen-text { from { transform: translateY(12px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes gebucht-springen { from { transform: scale(0); } to { transform: none; } }
+@keyframes gebucht-zeichnen { to { stroke-dashoffset: 0; } }
+/* Wie die Keyframes in iOS: .5 s warten, in .45 s einfliegen, auf -12 px hoch, landen. */
+@keyframes gebucht-ball {
+  0%, 38% { transform: translate(-70px, -60px); opacity: 0; animation-timing-function: cubic-bezier(.4, 0, .6, 1); }
+  38.5% { opacity: 1; }
+  73% { transform: translate(0, 0); opacity: 1; animation-timing-function: ease-out; }
+  85% { transform: translate(0, -12px); animation-timing-function: ease-in; }
+  100% { transform: translate(0, 0); opacity: 1; }
+}
+
+/* ===========================================================================
+   Paket 3: Inhalte, die sich ändern
+   =========================================================================== */
+
+/* Neue Zeile leuchtet kurz hellblau auf (Bewegung.tsx: ListenBewegung). */
+.neu-leuchten { animation: neu-leuchten 1.1s ease-out; }
+@keyframes neu-leuchten { from { background-color: var(--blue-soft); } }
+/* Die entfernte Zeile als Abbild, das zuklappt. */
+.zeile-geist { overflow: hidden; pointer-events: none; }
+
+/* Aufklappmenüs gehen vom Knopf aus auf. */
+details:is(.filter-menue, .akte-mehr, .mehr-menue)[open] > :not(summary) {
+  transform-origin: top right;
+  animation: menue-auf .14s var(--ease-weich);
+}
+@keyframes menue-auf { from { opacity: 0; transform: translateY(-4px) scale(.96); } to { opacity: 1; transform: none; } }
+
+/* Fehler im Feld: das Feld wackelt kurz. */
+:is(input, select, textarea)[aria-invalid="true"] { animation: feld-wackeln .32s ease-in-out; }
+@keyframes feld-wackeln {
+  0%, 100% { translate: 0; }
+  20% { translate: -5px; } 40% { translate: 4px; } 60% { translate: -3px; } 80% { translate: 2px; }
+}
+
+/* Blätter gleiten beim Schließen hinaus (Bewegung.tsx: BlattGeist). */
+.blatt-geist { position: fixed; margin: 0; z-index: 2147483000; pointer-events: none; overflow: hidden; }
+/* Das Abbild zeigt den letzten Stand, ohne die Einblend-Animationen erneut. */
+.blatt-geist, .blatt-geist *, .zeile-geist, .zeile-geist * { animation: none !important; transition: none !important; }
+.blatt-geist .gebucht-haken path { stroke-dashoffset: 0; }
+.blatt-geist-grund { position: fixed; inset: 0; z-index: 2147482999; pointer-events: none; background: rgba(3,8,14,.62); }
+
+@media (prefers-reduced-motion: reduce) {
+  .gebucht-kreis, .gebucht-platz, .gebucht-haken, .gebucht-text, .neu-leuchten,
+  details[open] > :not(summary), :is(input, select, textarea)[aria-invalid="true"] { animation: none; }
+  .gebucht-haken path { animation: none; stroke-dashoffset: 0; }
+  .gebucht-ball { display: none; }
+}
+
+/* Plan: anstehende Buchungen als Kapsel, die zu den eigenen Spielen führt. */
+.plan-anstehend {
+  align-self: flex-start; display: inline-flex; align-items: center; gap: 8px; width: fit-content;
+  height: 40px; padding: 0 12px 0 14px; border-radius: 999px;
+  background: var(--blue-soft); color: var(--blue-ink); font-size: 15px; font-weight: 600; text-decoration: none;
+  transition: background-color .15s ease;
+}
+.plan-anstehend:hover { background: color-mix(in srgb, var(--blue-soft) 70%, var(--blue) 12%); }
+.plan-anstehend svg { width: 18px; height: 18px; flex: none; }
+.plan-anstehend .pfeil { width: 16px; height: 16px; opacity: .7; }

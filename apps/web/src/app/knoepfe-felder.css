@@ -1,0 +1,286 @@
+/* ---------------------------------------------------------------------------
+   Knöpfe, Zurück-Knopf und Auswahlfelder: eine Quelle für das ganze Web
+
+   Lädt als letzte Datei. Vorlage ist das Board (.knopf, .knopf2, .knopf3,
+   .feld); die Mobbin-Referenzen bestätigen die Aufteilung:
+
+     .knopf.haupt        Haupt: blau gefüllt, 44 hoch
+     .knopf, .leise      Zweit: weiß mit Rand, 44 hoch
+     .knopf.klein        Klein: grau getönt ohne Rand, 36 hoch
+     .knopf.gefahr       rot gefüllt; klein, leise oder sanft: rot getönt
+     .gross              48 hoch (Hauptknopf unten im Blatt)
+     .block, .breit      über die ganze Breite
+
+   Alle sind Kapseln in der Systemschrift, 15/600. Beim Darüberfahren
+   ändert sich die Fläche, nie die Unterstreichung.
+   --------------------------------------------------------------------------- */
+
+.knopf {
+  appearance: none; line-height: 1.2;
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 44px; padding: 0 18px; border: 1px solid var(--line); border-radius: 999px;
+  background: var(--surf); color: var(--ink);
+  font-family: var(--font-system); font-size: 15px; font-weight: 600; letter-spacing: normal;
+  text-decoration: none; cursor: pointer;
+  transition: background-color .15s ease, border-color .15s ease, color .15s ease;
+}
+.knopf:hover { background: var(--chip); border-color: var(--line-2); color: var(--ink); text-decoration: none; }
+.knopf:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.knopf svg { width: 18px; height: 18px; flex: none; }
+
+.knopf.leise { background: var(--surf); border-color: var(--line); color: var(--ink); font-size: 15px; font-weight: 600; }
+.knopf.leise:hover { background: var(--chip); border-color: var(--line-2); color: var(--ink); }
+
+.knopf.haupt { padding: 0 20px; border-color: transparent; background: var(--blue); color: var(--on-brand); }
+.knopf.haupt:hover { background: color-mix(in srgb, var(--blue) 86%, #000); border-color: transparent; color: var(--on-brand); }
+
+.knopf.klein { min-height: 36px; padding: 0 14px; border-color: transparent; background: var(--chip); color: var(--ink); font-size: 14px; font-weight: 600; }
+.knopf.klein:hover { background: var(--line); border-color: transparent; }
+.knopf.klein svg { width: 16px; height: 16px; }
+.knopf.haupt.klein { background: var(--blue); color: var(--on-brand); }
+.knopf.haupt.klein:hover { background: color-mix(in srgb, var(--blue) 86%, #000); }
+
+.knopf.gross { min-height: 48px; padding: 0 24px; font-size: 16px; }
+.knopf.block, .knopf.breit { display: flex; width: 100%; }
+
+/* Gefahr: gefüllt nur als großer Knopf, sonst rot getönt. */
+.knopf.gefahr { border-color: transparent; background: var(--red); color: var(--on-brand); }
+.knopf.gefahr:hover { background: color-mix(in srgb, var(--red) 86%, #000); color: var(--on-brand); }
+.knopf.gefahr.klein, .knopf.gefahr-leise, .knopf.gefahr-sanft {
+  border-color: transparent; background: color-mix(in srgb, var(--red) 10%, var(--surf)); color: var(--red-ink); box-shadow: none;
+}
+.knopf.gefahr.klein:hover, .knopf.gefahr-leise:hover, .knopf.gefahr-sanft:hover {
+  background: color-mix(in srgb, var(--red) 16%, var(--surf)); color: var(--red-ink);
+}
+.knopf.gefahr:focus-visible, .knopf.gefahr-leise:focus-visible, .knopf.gefahr-sanft:focus-visible { outline-color: var(--red); }
+
+/* Gesperrt: blass, aber lesbar (U26). */
+.knopf:disabled, .knopf[aria-disabled="true"],
+.knopf:disabled:hover, .knopf[aria-disabled="true"]:hover {
+  border-color: transparent; background: var(--surf-3); color: var(--muted); opacity: 1; cursor: not-allowed;
+}
+
+/* --- Zurück ---------------------------------------------------------------- */
+/* Ein runder Knopf mit Pfeil links neben dem Titel (Wise, Square). */
+.rueck-kreis {
+  flex: none; width: 40px; height: 40px; margin: 0; padding: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  border: 0; border-radius: 50%; background: var(--chip); color: var(--ink);
+  text-decoration: none; transition: background-color .15s ease;
+}
+.rueck-kreis:hover { background: var(--line); color: var(--ink); text-decoration: none; }
+.rueck-kreis:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.rueck-kreis svg { width: 20px; height: 20px; }
+@media (max-width: 767px) { .rueck-kreis.nur-telefon { display: inline-flex !important; } }
+.event-kopf > .event-zurueck { margin-bottom: 12px; }
+.titel-mit-zurueck { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.titel-mit-zurueck > .pagetitle, .titel-mit-zurueck > .titelzeile { margin: 0; min-width: 0; }
+
+/* --- Auswahlfelder und Textfelder ------------------------------------------ */
+/* Frei stehende Felder: 44 hoch, Radius 14, Rand in rahmen. Die Auswahl hat
+   denselben Rahmen wie ein Textfeld und rechts ein Chevron. Zeilen in einer
+   Gruppe (.formraster, .einstellungs-felder) bleiben ohne Rahmen. */
+:is(input:where(:not([type="checkbox"], [type="radio"], [type="file"], [type="range"], [type="hidden"])), select, textarea):not(:where(.kiosk) *) {
+  border-radius: 14px;
+}
+select:not([multiple]):not(:where(.kiosk) *) {
+  padding-right: 40px; background-position: right 14px center; background-size: 16px; background-repeat: no-repeat;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23596A7D' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  cursor: pointer;
+}
+[data-theme="dunkel"] select:not([multiple]):not(:where(.kiosk) *) {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23879AAE' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="hell"]) select:not([multiple]):not(:where(.kiosk) *) {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23879AAE' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  }
+}
+select:not([multiple]):not(:where(.kiosk) *):hover { border-color: var(--ink-2, var(--ink)); }
+
+/* --- Links ----------------------------------------------------------------- */
+/* Links mit eigener Klasse (Knöpfe, Zeilen, Verweise) unterstreichen sich
+   beim Darüberfahren nicht; sie werden dunkler. Links im Fließtext bleiben
+   immer unterstrichen (globals.css, U58). */
+a[class]:hover, .textknopf:hover, .blatt-abbrechen:hover, .kopf-verweis:hover, .leerzustand .knopf:hover {
+  text-decoration: none;
+}
+:is(.textknopf, .blatt-abbrechen, .kopf-verweis, a.zurueck):hover {
+  color: color-mix(in srgb, var(--blue-ink) 75%, var(--ink));
+}
+.leerzustand .knopf:hover { background: transparent; border-color: transparent; color: color-mix(in srgb, var(--blue-ink) 75%, var(--ink)); }
+
+/* --- Schalter -------------------------------------------------------------- */
+/* Ja/Nein ist überall derselbe Schalter wie im Board (VwLastschrift):
+   44 × 26, an blau, aus grau. Einwilligungen, Tennis, Formulare, Einstellungen. */
+:is(input.schalter-feld, input.einstellung-schalter, label.schalter > input[type="checkbox"]) {
+  appearance: none; -webkit-appearance: none; position: relative; flex: 0 0 auto;
+  width: 44px; height: 26px; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 13px;
+  background: var(--line-2); box-shadow: none; cursor: pointer; transition: background-color .15s ease;
+}
+:is(input.schalter-feld, input.einstellung-schalter, label.schalter > input[type="checkbox"])::after {
+  content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%;
+  background: #fff; box-shadow: 0 1px 2px rgba(10, 22, 36, .25); transition: transform .15s ease;
+}
+:is(input.schalter-feld, input.einstellung-schalter, label.schalter > input[type="checkbox"]):checked { background: var(--blue); }
+:is(input.schalter-feld, input.einstellung-schalter, label.schalter > input[type="checkbox"]):checked::after { transform: translateX(18px); }
+:is(input.schalter-feld, input.einstellung-schalter, label.schalter > input[type="checkbox"]):focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+:is(input.schalter-feld, input.einstellung-schalter, label.schalter > input[type="checkbox"]):disabled { opacity: .5; cursor: not-allowed; }
+@media (prefers-reduced-motion: reduce) {
+  :is(input.schalter-feld, input.einstellung-schalter, label.schalter > input[type="checkbox"]),
+  :is(input.schalter-feld, input.einstellung-schalter, label.schalter > input[type="checkbox"])::after { transition: none; }
+}
+
+/* --- Einwilligungen: eine Gruppe, Zeilen wie in den Einstellungen ---------- */
+/* Titel und Erklärung links, rechts Schalter oder Auswahl (Revolut, KAYAK). */
+.karte.einstellungen.einwilligungs-karten {
+  display: block; padding: 0; overflow: hidden;
+  border: 1px solid var(--line); border-radius: 20px; background: var(--surf); box-shadow: none;
+}
+.einwilligungs-karten > .einstellung {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 24px; row-gap: 3px; align-items: center;
+  margin: 0; padding: 18px 22px; border: 0; border-radius: 0; background: none; box-shadow: none;
+}
+.einwilligungs-karten > .einstellung + .einstellung { border-top: 1px solid var(--chip); }
+.einwilligungs-karten > .einstellung > * { grid-column: 1; }
+.einwilligungs-karten > .einstellung > .titel { grid-row: 1; font-family: var(--font-system); font-size: 15px; font-weight: 600; color: var(--ink); }
+.einwilligungs-karten > .einstellung > .titel + .beschreibung { grid-row: 2; margin: 0; font-size: 14px; line-height: 1.45; color: var(--muted); }
+.einwilligungs-karten > .einstellung > :is(.schalter-platz, .wahl-feld) { grid-column: 2; grid-row: 1 / span 2; justify-self: end; }
+.einwilligungs-karten > .einstellung > .schalter-platz { display: flex; align-items: center; }
+.einwilligungs-karten > .einstellung > .wahl-feld { width: auto; min-width: 210px; min-height: 44px; }
+.einwilligungs-karten > .einstellung > .beschreibung.erteilt { margin: 2px 0 0; font-size: 13px; color: var(--muted); }
+.einwilligungs-karten > .einstellung > .zeilen-meldung:empty { display: none; }
+@media (max-width: 559px) {
+  .einwilligungs-karten > .einstellung > .wahl-feld { grid-column: 1 / -1; grid-row: auto; justify-self: stretch; width: 100%; margin-top: 8px; }
+}
+
+/* --- Erscheinungsbild: drei Kacheln mit Vorschau (Slite, Claude) ---------- */
+.erscheinungsbild-zeile { display: grid; gap: 3px; padding: 18px 22px; }
+.erscheinungsbild-zeile > .titel { font-size: 15px; font-weight: 600; color: var(--ink); }
+.erscheinungsbild-zeile > .beschreibung { font-size: 14px; line-height: 1.45; color: var(--muted); }
+.theme-wahl { display: grid; grid-template-columns: repeat(3, minmax(0, 140px)); gap: 14px; margin-top: 12px; }
+.theme-kachel {
+  display: grid; gap: 8px; padding: 0; margin: 0; border: 0; background: none; cursor: pointer;
+  font-family: var(--font-system); font-size: 14px; font-weight: 600; color: var(--ink); text-align: center;
+}
+.theme-vorschau {
+  position: relative; display: block; aspect-ratio: 16 / 10; overflow: hidden;
+  border: 1px solid var(--line-2); border-radius: 12px; background: #F1F5F9;
+  transition: border-color .15s ease, box-shadow .15s ease;
+}
+.theme-kachel:hover .theme-vorschau { border-color: var(--rahmen); }
+.theme-kachel[aria-pressed="true"] .theme-vorschau { border-color: var(--blue); box-shadow: 0 0 0 2px var(--blue); }
+.theme-kachel[aria-pressed="true"] .theme-name { color: var(--blue-ink); }
+.theme-kachel:focus-visible { outline: none; }
+.theme-kachel:focus-visible .theme-vorschau { outline: 2px solid var(--blue); outline-offset: 3px; }
+.theme-vorschau .seite {
+  position: absolute; inset: 22% 0 0 16%; display: grid; align-content: start; gap: 6px; padding: 12% 14%;
+  border-radius: 8px 0 0 0; background: #FFFFFF; box-shadow: 0 1px 3px rgba(10, 22, 36, .12);
+}
+.theme-vorschau .seite i { display: block; height: 6px; border-radius: 3px; background: #CBD5E1; }
+.theme-vorschau .seite i:nth-child(1) { width: 55%; background: #1466A8; }
+.theme-vorschau .seite i:nth-child(2) { width: 90%; }
+.theme-vorschau .seite i:nth-child(3) { width: 70%; }
+.theme-vorschau.dunkel { background: #0A1624; }
+.theme-vorschau.dunkel .seite { background: #152538; box-shadow: none; }
+.theme-vorschau.dunkel .seite i { background: rgba(255, 255, 255, .18); }
+.theme-vorschau.dunkel .seite i:nth-child(1) { background: #2478BE; }
+.theme-vorschau.system { background: linear-gradient(90deg, #F1F5F9 50%, #0A1624 50%); }
+.theme-vorschau.system .seite { background: linear-gradient(90deg, #FFFFFF 42%, #152538 42%); }
+.theme-vorschau.system .seite i { background: linear-gradient(90deg, #CBD5E1 50%, rgba(255, 255, 255, .18) 50%); }
+.theme-vorschau.system .seite i:nth-child(1) { background: #1466A8; }
+
+/* Der Schalter einer Einstellung steht rechts, wie das Feld (Verwaltung: Merkmale). */
+.einstellung > .schalter-platz { display: flex; align-items: center; justify-content: flex-end; }
+@media (min-width: 640px) { .einstellung > .schalter-platz { grid-column: 2; grid-row: 1 / span 3; } }
+/* Die Profilseiten nehmen Karten Rand und Fläche; die Einwilligungen bleiben eine Gruppe. */
+.profil-inhalt .karte.einstellungen.einwilligungs-karten { border: 1px solid var(--line) !important; background: var(--surf) !important; }
+.einwilligungs-karten > .einstellung > .wahl-feld { font-size: 15px; }
+
+/* --- Vereinslogo oben in der Seitenleiste ---------------------------------- */
+.marke-neu.marke-logo { padding: 2px 12px 20px; }
+.marke-neu.marke-logo img { display: block; width: 112px; height: auto; }
+/* Verwaltung: kleines Logo, daneben nach einem Strich der Bereich. */
+.marke-neu.marke-logo.verwaltung-titel { gap: 12px; padding: 8px 10px 14px; }
+.marke-neu.marke-logo.verwaltung-titel img { width: 92px; }
+.marke-bereich {
+  padding-left: 12px; border-left: 1px solid var(--line-2);
+  font-family: var(--font-system); font-size: 15px; font-weight: 600; color: var(--ink-2);
+}
+
+/* --- Stammdaten in der Verwaltung (Square, Shopify) ------------------------ */
+/* Jeder Abschnitt eine Karte; die Felder sind Kästen mit der Beschriftung im
+   Feld, zwei oder drei nebeneinander; Speichern unten rechts. Dasselbe Muster
+   wie „Meine Daten“ im Konto. */
+@media (min-width: 768px) {
+  .verwaltung.mitglied-detail .karte.einstellungen {
+    padding: 22px 24px !important; border: 1px solid var(--line) !important; border-radius: 20px !important;
+    background: var(--surf) !important; box-shadow: none !important;
+  }
+  .verwaltung.mitglied-detail .karte.einstellungen > h2 {
+    margin: 0; font-family: var(--font-system); font-size: 17px; font-weight: 600; letter-spacing: normal;
+  }
+  .verwaltung.mitglied-detail .karte.einstellungen > .unterzeile { margin: 4px 0 0; font-size: 14px; line-height: 1.45; color: var(--muted); }
+  .verwaltung.mitglied-detail .karte.einstellungen form { display: flex; flex-direction: column; gap: 16px; margin-top: 16px; }
+  .verwaltung.mitglied-detail .karte.einstellungen .formraster {
+    display: grid !important; grid-template-columns: repeat(6, minmax(0, 1fr)) !important; gap: 12px !important;
+    margin: 0 !important; padding: 0 !important; border: 0 !important; border-radius: 0 !important; background: none !important;
+  }
+  .verwaltung.mitglied-detail .karte.einstellungen .formraster > label {
+    grid-column: span 3; display: flex !important; flex-direction: column; justify-content: center; align-items: stretch; gap: 2px; text-align: left !important;
+    min-height: 56px !important; margin: 0 !important; padding: 8px 14px !important;
+    border: 1px solid var(--line-2) !important; border-radius: 14px !important; background: var(--surf) !important;
+    transition: border-color .15s ease, box-shadow .15s ease;
+  }
+  .verwaltung.mitglied-detail .karte.einstellungen .formraster > label::before { content: none !important; }
+  .verwaltung.mitglied-detail .karte.einstellungen .formraster > label:hover { border-color: var(--rahmen) !important; }
+  .verwaltung.mitglied-detail .karte.einstellungen .formraster > label:focus-within {
+    border-color: var(--blue) !important; box-shadow: 0 0 0 3px var(--blue-soft);
+  }
+  .verwaltung.mitglied-detail .karte.einstellungen .formraster > label > span:first-child {
+    width: auto !important; margin: 0 !important; text-align: left !important; align-self: flex-start; font-size: 12px !important; font-weight: 500; color: var(--muted) !important;
+  }
+  .verwaltung.mitglied-detail .karte.einstellungen .formraster > label :is(input:not([type="checkbox"], [type="radio"], [type="hidden"]), select) {
+    width: 100% !important; height: 24px !important; min-height: 0 !important; padding: 0 !important; margin: 0 !important;
+    border: 0 !important; border-radius: 0 !important; background-color: transparent !important; box-shadow: none !important;
+    outline: none !important; text-align: left !important; text-align-last: left !important;
+    font-size: 15px !important; color: var(--ink) !important; justify-self: stretch !important;
+  }
+  .verwaltung.mitglied-detail .karte.einstellungen .formraster > label > select { padding-right: 24px !important; background-position: right 0 center !important; }
+  .verwaltung.mitglied-detail .karte.einstellungen .formraster > label > .beschreibung { margin: 2px 0 0 !important; text-align: left !important; align-self: flex-start; font-size: 12px; line-height: 1.35; color: var(--muted); }
+  .verwaltung.mitglied-detail .karte.einstellungen .formraster > label.breit { grid-column: span 6; }
+  .verwaltung.mitglied-detail .karte.einstellungen .formraster > label:has(:is([name="wert:title"], [name="wert:salutation"], [name="wert:gender"])) { grid-column: span 2; }
+  .verwaltung.mitglied-detail .karte.einstellungen .formraster > label:has([name="wert:postcode"]) { grid-column: span 2; }
+  .verwaltung.mitglied-detail .karte.einstellungen .formraster > label:has([name="wert:city"]) { grid-column: span 3; }
+  .verwaltung.mitglied-detail .karte.einstellungen .formraster > label:has([name="wert:country_code"]) { grid-column: span 1; }
+  .verwaltung.mitglied-detail .karte.einstellungen .formraster > label:has([name="wert:emergency_contact_relation"]) { grid-column: span 6; }
+  .verwaltung.mitglied-detail .karte.einstellungen form > .knopf.haupt { align-self: flex-end; }
+  .verwaltung.mitglied-detail .karte.einstellungen form > .hinweis { align-self: stretch; margin: 0; }
+  .verwaltung.mitglied-detail > .karte.einstellungen + .karte.einstellungen { margin-top: 16px; }
+}
+
+/* --- Fokus in Eingabefeldern: ein Rahmen, kein Hof im Hof ------------------ */
+/* Wie in den Stammdaten: beim Tippen wird der Rand blau, darum ein leichter
+   Hof. Sitzt das Feld in einer umrahmten Hülle (Notiz, Suche, Blatt), zeigt
+   nur die Hülle den Fokus; das Feld darin bleibt ohne Rahmen. Vorher zog die
+   allgemeine Regel einen zweiten Ring ins Innere. */
+:where(input:not([type="checkbox"], [type="radio"], [type="range"], [type="hidden"], [type="submit"], [type="button"]), select, textarea):not([aria-invalid="true"]):focus {
+  outline: none !important; border-color: var(--blue); box-shadow: 0 0 0 3px var(--blue-soft) !important;
+}
+body :is(.notiz-feld, .suchfeld, .tippfeld, .verwaltung-suche, .blatt-feld, .antrag-feld, .sf-feld, .dienst-feld, .kapsel-feld, .lk-kapsel, .stepper, .tn-suche, .fz-suche, .fz-wahl, .feld-einheit, .bestand-wahl, .anmelde-zeile, .kiosk-suche) :is(input, select, textarea):focus {
+  outline: none !important; box-shadow: none !important;
+}
+body :is(.notiz-feld, .suchfeld, .tippfeld, .verwaltung-suche, .blatt-feld, .antrag-feld, .sf-feld, .dienst-feld, .kapsel-feld, .lk-kapsel, .stepper, .tn-suche, .fz-suche, .fz-wahl, .feld-einheit, .bestand-wahl):focus-within {
+  outline: none !important; border-color: var(--blue) !important; box-shadow: 0 0 0 3px var(--blue-soft) !important;
+}
+/* Kästen mit Beschriftung im Feld (Konto ab 1024 px, Stammdaten ab 768 px):
+   der Kasten ist der Rahmen, das Feld darin bleibt ohne Ring. */
+@media (min-width: 768px) {
+  .verwaltung.mitglied-detail .karte.einstellungen .formraster > label :is(input, select, textarea):focus { outline: none !important; box-shadow: none !important; }
+}
+@media (min-width: 1024px) {
+  .profil-inhalt .karte.einstellungen .formraster > label :is(input, select, textarea):focus { outline: none !important; box-shadow: none !important; }
+  .profil-inhalt .karte.einstellungen .formraster > label:not(.schalter-zeile):focus-within {
+    border-color: var(--blue) !important; box-shadow: 0 0 0 3px var(--blue-soft) !important;
+  }
+}

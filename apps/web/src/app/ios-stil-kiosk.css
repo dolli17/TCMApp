@@ -1,13 +1,14 @@
 /* ===========================================================================
    Kiosk im iOS-Stil (TCM-45)
 
-   Vorgabe: docs/design/ios-stil.md, „Nur im Web“: Der Kiosk bleibt immer
-   dunkel und dreispaltig, Kacheln, Listen, Knöpfe und Stepper haben die
-   Formen aus Abschnitt 2, Schrift ist die Systemschrift.
+   Vorgabe: docs/design/ios-stil.md, „Nur im Web“: Der Kiosk ist dreispaltig,
+   Kacheln, Listen, Knöpfe und Stepper haben die Formen aus Abschnitt 2.
+   Seit Dezember 2026 hell im neuen Design (Abschnitt am Ende der Datei):
+   weiße Karten mit Rand, Titel in der Anzeigeschrift.
 
    Die Datei lädt nur mit /kiosk (app/kiosk/page.tsx) und ersetzt die alten
    Kiosk-Regeln aus globals.css. Alles hängt an .kiosk; die Farben kommen aus
-   .immer-dunkel (tokens.css), unabhängig vom Schema des Tablets.
+   den Tokens und folgen dem Schema des Tablets.
 
    Getippt wird mit dem Finger: jedes Ziel ist mindestens 44 hoch (Zeile in
    iOS), Namen und Knöpfe 48 bis 64.
@@ -20,9 +21,6 @@
   font-family: var(--font-system); letter-spacing: normal;
 }
 .kiosk :is(button, input, output) { font-family: inherit; }
-/* Auf dem dunklen Grund immer das weiße Logo, auch wenn das Tablet hell ist. */
-.kiosk .logo-hell { display: none !important; }
-.kiosk .logo-dunkel { display: block !important; }
 
 /* --- Kopf: großer Titel, rechts ein Zweit-Knopf als Pille ------------------ */
 .kiosk-kopf { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
@@ -255,3 +253,56 @@
   padding: 28px 18px; font-size: var(--font-size-rolle-wichtige-zeile); font-weight: 600; line-height: 1.4;
 }
 .kiosk .kiosk-fertig svg { width: 56px; height: 56px; }
+
+/* ===========================================================================
+   Neues Design (Dezember 2026, Vorlage: Kassen wie Fresha und Square)
+
+   Hell wie die übrigen Seiten: Grund in gruppen-grund, Kacheln, Trefferliste
+   und Kasse als weiße Karten mit feinem Rand. Der Name einer Kachel steht
+   oben über die ganze Breite, Preis und Plus teilen sich die untere Zeile –
+   so überdeckt das Plus nie den Preis, und Namen brechen nicht mitten im
+   Wort, auch wenn die Seitenleiste daneben steht.
+   =========================================================================== */
+.kiosk { font-family: var(--font-text); gap: 18px; }
+.kiosk-kopf h1 { font-family: var(--font-display); font-size: 30px; font-weight: 700; letter-spacing: -.02em; }
+.kiosk-kopf img { height: 34px; }
+.kiosk-knopf { min-height: 52px; padding: 0 20px; border: 1px solid var(--line); border-radius: 999px; background: var(--surf); color: var(--ink); font-size: 15px; font-weight: 600; }
+.kiosk-knopf:hover { background: var(--chip); }
+.kiosk-spalten { grid-template-columns: minmax(220px, 300px) minmax(320px, 1fr) minmax(250px, 320px); }
+.kiosk h2 { font-family: var(--font-display); font-size: 19px; font-weight: 700; letter-spacing: -.01em; }
+.kiosk .schritt { width: 28px; height: 28px; background: var(--ink); color: var(--surf); font-size: 14px; }
+.kiosk-wer, .kiosk-was { padding-top: 8px; }
+.kiosk-suche { height: 54px; border: 1px solid var(--line-2); border-radius: 16px; background: var(--surf); }
+.kiosk-suche:focus-within { outline: 0; border-color: var(--blue); box-shadow: 0 0 0 3px var(--blue-soft); }
+.kiosk .kiosk-suche input { font-size: 17px; }
+.kiosk-treffer:has(> button) { border: 1px solid var(--line); border-radius: 20px; }
+.kiosk-treffer button { min-height: 60px; }
+.kiosk-treffer .name { font-size: 17px; }
+.kiosk-treffer .avatar { width: 40px; height: 40px; font-family: var(--font-text); font-size: 14px; }
+.kiosk-zuletzt button { height: 44px; border: 1px solid var(--line); font-size: 15px; }
+.kiosk-zuletzt button[aria-pressed="true"] { border-color: var(--blue); }
+.kiosk-kacheln .kachel-knopf {
+  justify-content: flex-start; gap: 2px; padding: 14px 16px 64px;
+  border: 1px solid var(--line); border-radius: 20px; background: var(--surf);
+  transition: border-color .15s ease, box-shadow .15s ease;
+}
+.kiosk-kacheln .kachel-knopf:hover:not(:disabled) { border-color: var(--rahmen); }
+.kiosk-kacheln li.an .kachel-knopf { border-color: var(--blue); box-shadow: inset 0 0 0 1px var(--blue); background: color-mix(in srgb, var(--blue-soft) 45%, var(--surf)); }
+.kiosk-kacheln .name { font-size: 17px; line-height: 1.25; overflow-wrap: break-word; hyphens: manual; padding-right: 0; }
+.kiosk-kacheln .preis { position: absolute; left: 17px; bottom: 21px; font-size: 15px; font-weight: 500; color: var(--ink-2); pointer-events: none; }
+.kiosk-plus, .kiosk-stepper { bottom: 10px; right: 10px; }
+.kiosk-stepper { background: var(--blue); color: var(--on-brand); }
+.kiosk-stepper .zahl { color: var(--on-brand); font-size: 19px; }
+.kiosk-stepper .weniger:hover { background: color-mix(in srgb, var(--surf) 18%, transparent); }
+/* Mit Stepper rückt der Preis nach oben, damit die Kapsel ihn nicht verdeckt. */
+.kiosk-kacheln li:has(.kiosk-stepper) .preis { bottom: 60px; }
+.kiosk-kacheln li:has(.kiosk-stepper) .kachel-knopf { padding-bottom: 84px; }
+.kiosk-mehr button { border: 1px solid var(--line); background: var(--surf); color: var(--ink); box-shadow: 0 8px 24px -12px rgba(13, 27, 39, .3); }
+.kiosk-eintragen { border: 1px solid var(--line); border-radius: 24px; box-shadow: 0 1px 2px rgba(13, 27, 39, .04); }
+.kiosk-eintragen .wer { font-family: var(--font-display); font-size: 22px; font-weight: 700; }
+.kiosk-eintragen .posten li { border-top-color: var(--line); font-size: 15px; }
+.kiosk-eintragen .zusammen { border-top-color: var(--line); }
+.kiosk-eintragen .zusammen b { font-family: var(--font-display); font-size: 36px; font-weight: 700; letter-spacing: -.02em; }
+.kiosk .kiosk-los { font-family: var(--font-text); font-size: 16px; font-weight: 600; border-radius: 999px; }
+/* Ohne Farbübergang: wird der Knopf frei, steht sofort Weiß auf Blau (sonst kurz Weiß auf Grau). */
+.kiosk .kiosk-los { transition: transform .15s ease; }

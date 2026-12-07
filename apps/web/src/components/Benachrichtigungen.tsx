@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { BlattKopf } from "@/components/BlattKopf";
 import { useEffect, useRef, useState, useTransition } from "react";
 import {
   groupNotifications, notificationSymbol, notificationWebZiel, relativeTimeLabel, type NotificationSymbol,
@@ -102,7 +103,7 @@ export function Benachrichtigungen({ ungelesen, label }: { ungelesen: number; la
       {offen && (
         <dialog
           ref={dialog}
-          className="fenster blatt nachrichten"
+          className="fenster blatt blatt-neu nachrichten"
           onClose={(e) => { if (e.target === dialog.current) setOffen(false); }}
           onCancel={(e) => { if (e.target === dialog.current) setOffen(false); }}
           onClick={(e) => {
@@ -111,23 +112,17 @@ export function Benachrichtigungen({ ungelesen, label }: { ungelesen: number; la
           aria-label="Benachrichtigungen"
         >
           <div className="griff" aria-hidden="true" />
-          {/* Kopf wie Glocke.swift (TCM-57): Schließen links (hier wird nichts
-              bearbeitet), Titel klein in der Mitte, „Alle als gelesen“ rechts. */}
-          <div className="fenster-kopf blatt-kopf">
-            <button type="button" className="blatt-abbrechen" onClick={() => dialog.current?.close()}>
-              Schließen
-            </button>
-            <div className="blatt-kopf-titel">
-              <h2>Benachrichtigungen</h2>
-            </div>
-            {!alleGesehen && liste?.some((n) => n.read_at === null) ? (
-              <button type="button" className="blatt-abbrechen blatt-rechts" onClick={alleGelesen}>
+          {/* Kopf im neuen Design: Titel groß links, rechts „Alle als gelesen“
+              (nur bei Ungelesenem) und das runde ✕. */}
+          <BlattKopf
+            titel="Benachrichtigungen"
+            onSchliessen={() => dialog.current?.close()}
+            neben={!alleGesehen && liste?.some((n) => n.read_at === null) ? (
+              <button type="button" className="knopf leise klein" onClick={alleGelesen}>
                 Alle als gelesen
               </button>
-            ) : (
-              <span aria-hidden="true" />
-            )}
-          </div>
+            ) : undefined}
+          />
 
           <div className="fenster-inhalt">
             {liste === null || laeuft ? (

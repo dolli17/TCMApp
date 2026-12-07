@@ -11,6 +11,7 @@ import {
   sperreAendern, sperreAufheben, stornieren, stundeSperren, umsetzen,
 } from "@/app/plan/aktionen";
 import { BuchungsFenster, type SerieKurz } from "@/components/BuchungsFenster";
+import { gebuchtAus, type Gebucht } from "@/components/GebuchtAnsicht";
 import { Toast, type Meldung } from "@/components/Toast";
 
 export interface Platz { id: string; name: string; short_name: string }
@@ -154,6 +155,8 @@ export function Belegungsplan(props: Props) {
   const buchenKnopf = useRef<HTMLButtonElement>(null);
   // Nach einer erfolgreichen Aktion: Fokus auf den Block statt auf body.
   const fokusNachAktion = useRef(false);
+  /** Nach dem Buchen: die Bestätigung im Blatt (iOS: GebuchtAnsicht). */
+  const [gebucht, setGebucht] = useState<Gebucht | null>(null);
   const rasterRef = useRef<HTMLDivElement>(null);
   useEffect(() => setAuswahl(null), [props.datum]);
 
@@ -244,12 +247,60 @@ export function Belegungsplan(props: Props) {
     }
   }
 
+  /**
+   * Buchen: klappt es, wechselt das Blatt zur Bestätigung (wie in der
+   * iOS-App) statt zu schließen; erst „Fertig“ schließt es, dann leuchtet die
+   * Buchung im Plan auf. Scheitert es, steht der Grund über dem Knopf.
+   */
   function abschicken(fd: FormData) {
     const ziel = {
       courtId: String(fd.get("courtId") ?? ""),
       startsAt: Date.parse(String(fd.get("startsAt") ?? "")),
     };
-    starte(async () => ergebnis(await buchen(fd), ziel));
+    const art = props.arten.find((a) => a.code === String(fd.get("bookingType") ?? "einzel"));
+    const startMin = lokaleMinuten(String(fd.get("startsAt") ?? ""));
+    const bestaetigung = gebuchtAus({
+      platzName: props.plaetze.find((p) => p.id === ziel.courtId)?.name,
+      datum: props.datum,
+      startMin,
+      dauerMin: art?.duration_minutes ?? props.anzeigeMinuten,
+      artName: art?.name,
+      maxSpieler: art?.max_players ?? 2,
+      mitspieler: fd.getAll("mitspieler").filter((v) => String(v).length > 0).length,
+      gaeste: fd.getAll("gast").filter((v) => String(v).trim().length > 0).length,
+      ...ziel,
+    });
+    starte(async () => {
+      const e = await buchen(fd);
+      if (e.ok) {
+        setFensterFehler(null);
+        setGebucht(bestaetigung);
+      } else {
+        setFensterFehler(e.meldung);
+      }
+    });
+  }
+
+  /** „Fertig“ in der Bestätigung: Blatt zu, die neue Buchung leuchtet auf. */
+  function gebuchtFertig() {
+    const g = gebucht;
+    setGebucht(null);
+    setFenster(null);
+    setAuswahl(null);
+    if (g) {
+      setMarkiert({ courtId: g.courtId, startsAt: g.startsAt });
+      fokusNachAktion.current = true;
+    }
+  }
+
+  /** „Mitspieler eintragen“: dieselbe Buchung im Blatt zum Verwalten öffnen. */
+  function gebuchtMitspieler() {
+    const g = gebucht;
+    const b = g && props.belegungen.find((x) => x.court_id === g.courtId && Date.parse(x.starts_at) === g.startsAt);
+    if (!b) { gebuchtFertig(); return; }
+    setGebucht(null);
+    setFensterFehler(null);
+    setFenster({ modus: "verwalten", belegung: b });
   }
 
   function speichern(bookingId: string, mitgliedIds: string[], gaeste: string[]) {
@@ -765,7 +816,11 @@ export function Belegungsplan(props: Props) {
           onAusschreiben={ausschreiben}
           onBeitreten={beitreten}
           onAustragen={austragenAus}
+          gebucht={gebucht}
+          onGebuchtFertig={gebuchtFertig}
+          onGebuchtMitspieler={gebuchtMitspieler}
           onSchliessen={() => {
+            if (gebucht) { gebuchtFertig(); return; }
             setFenster(null);
             setFensterFehler(null);
             if (window.matchMedia("(min-width: 1024px)").matches) setAuswahl(null);

@@ -28,7 +28,7 @@ Stand: 02.12.2026 (U7, U11, TCM-65). Web und App nennen dieselbe Sache gleich. W
 | Begriff | Wofür | Nicht |
 |---|---|---|
 | **Bankdatei** | Die Datei mit den Lastschriften, die im Onlinebanking hochgeladen wird. Knopf: „Bankdatei erzeugen“. | pain.008, Lastschriftdatei, SEPA-XML |
-| **Format der Bankdatei** | Die Einstellung `sepa.pain_version`. Die Fassungsnummer steht nur in Klammern daneben. | pain-Version |
+| **Format der Bankdatei** | Die Einstellung `sepa.pain_version`. Zur Auswahl stehen die Fassungsnummern selbst (`pain.008.001.08`), wie im Board „Lastschrift & Bank“. | pain-Version |
 | **Forderung** | Was ein Mitglied dem Verein schuldet. Sie entsteht beim Abrechnen oder von Hand und wird mit einem Einzug bezahlt. Stände in der Oberfläche: offen, im Einzug, bezahlt, Rückläufer, erlassen. | Posten, Rechnung |
 | **Abrechnen** | Aus einer Quelle (Getränkemonat, Jahresbeiträge, Arbeitsdienst) Forderungen erzeugen. Bucht noch nichts ab. | Forderungen erzeugen, Monat schließen |
 | **Einzug** | Ein Lauf mit Abbuchungstag, von „Angekündigt“ bis „Abgeschlossen“. Auch der Reiter und die Liste in den Finanzen heißen „Einzüge“. Die einzelne Abbuchung darin bleibt eine „Lastschrift“. | Batch, Lastschriftlauf, Lastschriften (als Name eines Reiters) |

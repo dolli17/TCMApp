@@ -5,6 +5,8 @@ import { useState, useTransition } from "react";
 import { KONTOLOESCHUNG_NACHRICHT_MAX, KONTOLOESCHUNG_TEXT as T } from "@tcm/core";
 import type { AktionsErgebnis } from "@/app/konto/aktionen";
 import { Rueckfrage } from "./Rueckfrage";
+import { KnopfInhalt } from "@/components/KnopfInhalt";
+import { Rueckmeldung } from "@/components/Rueckmeldung";
 
 /**
  * Erklärung, freiwillige Nachricht, dann eine Rückfrage auf der Seite selbst
@@ -39,9 +41,7 @@ export function KontoloeschungFormular({ aktion }: { aktion: (fd: FormData) => P
       </div>
 
       {meldung && (
-        <div className={`hinweis ${meldung.ok ? "erfolg" : "fehler"}`} role="status">
-          {meldung.text}
-        </div>
+        <Rueckmeldung meldung={meldung} />
       )}
 
       {!fertig && (
@@ -61,9 +61,9 @@ export function KontoloeschungFormular({ aktion }: { aktion: (fd: FormData) => P
             <Rueckfrage name="Rückfrage" gefahr onAbbrechen={() => setRueckfrage(false)}>
               <p><b>{T.bestaetigungFrage}</b></p>
               <button type="button" className="knopf gefahr gross block" onClick={senden} disabled={laeuft}>
-                {laeuft ? "Wird gesendet…" : T.bestaetigen}
+                <KnopfInhalt laedt={laeuft} ladetext="Wird gesendet…">{T.bestaetigen}</KnopfInhalt>
               </button>
-              <button type="button" className="knopf leise gross block" onClick={() => setRueckfrage(false)} disabled={laeuft}>
+              <button data-laden type="button" className="knopf leise gross block" onClick={() => setRueckfrage(false)} disabled={laeuft}>
                 {T.abbrechen}
               </button>
             </Rueckfrage>

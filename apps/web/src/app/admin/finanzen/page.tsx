@@ -5,14 +5,12 @@ import {
   type ChargeKind, type DebitBatchStatus,
 } from "@tcm/core";
 import { createServerSupabase } from "@/lib/supabase/server";
-import { EinstellungsGruppe } from "@/components/EinstellungsGruppe";
 import { Fehlerzustand } from "@/components/Fehlerzustand";
 import { LaufListe, type LaufZeile } from "@/components/LaufListe";
 import { Gruppenkopf, Listenzeile } from "@/components/Listenzeile";
 import { VerwaltungsKopf } from "@/components/VerwaltungsKopf";
 import { ForderungVonHand } from "@/components/ForderungVonHand";
 import { BeitragslaufKarte } from "@/components/BeitragslaufKarte";
-import { BeitragsartenPflege, type BeitragsartZeile } from "@/components/BeitragsartenPflege";
 import { type ForderungZeile } from "@/components/ForderungsListe";
 import { ForderungsTabelle } from "@/components/ForderungsTabelle";
 
@@ -22,10 +20,17 @@ const ABSCHNITTE = [
   { wert: "uebersicht", label: "Übersicht" },
   { wert: "forderungen", label: "Forderungen" },
   { wert: "einzuege", label: "Einzüge" },
-  { wert: "beitraege", label: "Jahresbeiträge" },
-  { wert: "arten", label: "Beitragsarten" },
-  { wert: "regeln", label: "Regeln" },
+  { wert: "beitraege", label: "Beitragslauf" },
 ] as const;
+
+/**
+ * Was man einmal einrichtet, steht in den Einstellungen der Verwaltung
+ * (Board VwLastschrift). Die früheren Unterseiten leiten dorthin um.
+ */
+const IN_DEN_EINSTELLUNGEN: Record<string, string> = {
+  arten: "/admin/einstellungen/beitraege",
+  regeln: "/admin/einstellungen/lastschrift",
+};
 
 /**
  * Die drei Reiter des Segment-Schalters (docs/design/clubhaus/verwaltung,
@@ -54,25 +59,13 @@ const ALIAS: Record<string, string> = {
 /** Unterseiten führen dorthin zurück, wo sie verlinkt sind. */
 const ZURUECK: Record<string, string> = {
   beitraege: "/admin/finanzen?abschnitt=forderungen",
-  arten: "/admin/finanzen#einstellungen",
-  regeln: "/admin/finanzen#einstellungen",
 };
 
-/** Die fehlende Angabe und das Feld unter Regeln, das sie aufnimmt. */
+/** Die fehlende Angabe und das Feld unter Lastschrift & Bank, das sie aufnimmt. */
 const PFLICHT = [
   { key: "sepa.creditor_id", text: "die Gläubiger-Identifikationsnummer", anker: "glaeubiger-id" },
   { key: "sepa.creditor_iban", text: "die IBAN des Vereinskontos", anker: "iban" },
 ] as const;
-
-/**
- * Die Lastschriftfelder kommen nach Schlüssel sortiert, die BIC also vor der
- * IBAN. Gelesen wird andersherum: erst das Konto, dann das Freiwillige.
- */
-const LASTSCHRIFT_ZUERST = ["sepa.creditor_iban", "sepa.creditor_bic"];
-function lastschriftRang(key: string): number {
-  const i = LASTSCHRIFT_ZUERST.indexOf(key);
-  return i === -1 ? LASTSCHRIFT_ZUERST.length : i;
-}
 
 function heuteInBerlin(): string {
   return new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Berlin" }).format(new Date());
@@ -83,8 +76,8 @@ const KEINE = Promise.resolve({ data: null, error: null });
 /**
  * Alles, was Geld betrifft, an einem Ort (früher „Kasse“). Drei Reiter:
  * Übersicht (was zu tun ist, Kennzahlen, Getränkemonate), Forderungen
- * (nachschlagen und entstehen lassen) und Einzüge. Die Einstellungen stehen
- * am Ende.
+ * (nachschlagen und entstehen lassen) und Einzüge. Was man einmal einrichtet,
+ * steht in den Einstellungen.
  */
 export default async function FinanzenSeite({
   searchParams,
@@ -95,7 +88,8 @@ export default async function FinanzenSeite({
   const { abschnitt, jahr: jahrParam, stand: standParam, art: artParam } = parameter;
 
   // Die Getränkemonate stehen seit dem neuen Design bei den Getränken.
-  if (abschnitt === "getraenke" || abschnitt === "getraenkemonate") redirect("/admin/getraenke#getraenkemonate");
+  if (abschnitt === "getraenke" || abschnitt === "getraenkemonate") redirect("/admin/getraenke");
+  if (abschnitt !== undefined && abschnitt in IN_DEN_EINSTELLUNGEN) redirect(IN_DEN_EINSTELLUNGEN[abschnitt]!);
 
   if (abschnitt !== undefined && abschnitt in ALIAS) {
     const ziel = new URLSearchParams();
@@ -104,7 +98,7 @@ export default async function FinanzenSeite({
       if (k !== "abschnitt" && typeof v === "string") ziel.set(k, v);
     }
     const suche = ziel.toString();
-    redirect(`/admin/finanzen${suche ? `?${suche}` : ""}${abschnitt === "einstellungen" ? "#einstellungen" : ""}`);
+    redirect(`/admin/finanzen${suche ? `?${suche}` : ""}`);
   }
 
   const gewaehlt = ABSCHNITTE.some((a) => a.wert === abschnitt) ? abschnitt! : "uebersicht";
@@ -131,7 +125,7 @@ export default async function FinanzenSeite({
     gewaehlt === "forderungen" || gewaehlt === "uebersicht"
       ? supabase.rpc("charge_overview", { p_limit: 2000 })
       : KEINE,
-    gewaehlt === "arten" ? supabase.rpc("fee_type_overview", { p_year: jahr }) : KEINE,
+    KEINE,
     segment ? supabase.rpc("debit_batch_overview", { p_limit: 24 }) : KEINE,
     // Für „Forderung anlegen“: im Kopf jedes Reiters und unter den Quellen
     segment
@@ -288,52 +282,6 @@ export default async function FinanzenSeite({
         />
       )}
 
-      {!ladefehler && gewaehlt === "arten" && (
-        <BeitragsartenPflege
-          arten={(artenRes.data ?? []) as unknown as BeitragsartZeile[]}
-          jahr={jahr}
-        />
-      )}
-
-      {!ladefehler && gewaehlt === "regeln" && (
-        <>
-          <EinstellungsGruppe
-            titel="Fälligkeit"
-            text="Wann der Jahresbeitrag eingezogen wird."
-            eintraege={einstellungen.filter((e) => e.key.startsWith("fees."))}
-          />
-          <EinstellungsGruppe
-            titel="Lastschrift"
-            text="Gläubiger-ID, Format und Vorabankündigung."
-            eintraege={einstellungen
-              .filter((e) => e.key.startsWith("sepa."))
-              .sort((a, b) => lastschriftRang(a.key) - lastschriftRang(b.key))}
-          />
-        </>
-      )}
-
-      {/* Die Einrichtung braucht man selten: Zeilen am Ende statt eines Teils im Schalter */}
-      {segment && (
-        <section className="liste-abschnitt" id="einstellungen" aria-labelledby="h-einstellungen">
-          <Gruppenkopf titel="Einstellungen" id="h-einstellungen" />
-          <ul className="liste-gruppe" aria-label="Einrichtung der Finanzen">
-            <li>
-              <Listenzeile
-                href="/admin/finanzen?abschnitt=arten"
-                titel="Beitragsarten"
-                kontext="Was ein Mitglied im Jahr zahlt"
-              />
-            </li>
-            <li>
-              <Listenzeile
-                href="/admin/finanzen?abschnitt=regeln"
-                titel="Regeln"
-                kontext="Fälligkeit, Gläubiger-ID, IBAN und Bankdatei"
-              />
-            </li>
-          </ul>
-        </section>
-      )}
     </div>
   );
 }
@@ -558,7 +506,7 @@ function NaechsterEinzug({
       {href ? (
         <Link className="knopf haupt" href={href}>Einzug prüfen <span aria-hidden="true">›</span></Link>
       ) : (
-        <Link className="knopf" href="/admin/einstellungen/lastschrift">Zu den Regeln</Link>
+        <Link className="knopf" href="/admin/einstellungen/lastschrift">Zu den Einstellungen</Link>
       )}
     </section>
   );

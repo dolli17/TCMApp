@@ -4,6 +4,8 @@ import { useState, useTransition } from "react";
 import { formatCents } from "@tcm/core";
 import { beitragslaufStarten } from "@/app/admin/finanzen/aktionen";
 import { KapselFeld } from "./KapselFeld";
+import { Rueckmeldung } from "@/components/Rueckmeldung";
+import { KnopfInhalt } from "@/components/KnopfInhalt";
 
 /**
  * Der Knopf, der aus der Vorschau Forderungen macht.
@@ -39,9 +41,7 @@ export function BeitragslaufKarte({
       </p>
 
       {meldung && (
-        <div className={`hinweis ${meldung.ok ? "erfolg" : "fehler"}`} role="status">
-          {meldung.text}
-        </div>
+        <Rueckmeldung meldung={meldung} />
       )}
 
       {offen === 0 ? (
@@ -77,11 +77,9 @@ export function BeitragslaufKarte({
                     })
                   }
                 >
-                  {laeuft
-                    ? "Wird erzeugt…"
-                    : `${offen} ${offen === 1 ? "Forderung" : "Forderungen"} über ${formatCents(
-                        summeCents,
-                      )} erzeugen`}
+                  <KnopfInhalt laedt={laeuft} ladetext="Wird erzeugt…">
+                    {`${offen} ${offen === 1 ? "Forderung" : "Forderungen"} über ${formatCents(summeCents)} erzeugen`}
+                  </KnopfInhalt>
                 </button>
                 <button
                   type="button"
@@ -93,7 +91,7 @@ export function BeitragslaufKarte({
                 </button>
               </>
             ) : (
-              <button
+              <button data-laden
                 type="button"
                 className="knopf"
                 disabled={laeuft || faellig === ""}

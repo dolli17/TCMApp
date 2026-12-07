@@ -2,7 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { createClient } from "@supabase/supabase-js";
 import { LK_FELD_FEHLER, LK_FELD_LABEL, MANNSCHAFT_INTERESSE_TEXT } from "@tcm/core";
-import { anmelden, NUTZER, PASSWORT } from "./hilfen";
+import { anmelden, NUTZER, PASSWORT, erfolgIn } from "./hilfen";
 
 /**
  * Konto › Tennis: LK, nuLiga-ID und Mannschaftsinteresse nach dem Onboarding
@@ -66,7 +66,7 @@ test.describe("Konto › Tennis", () => {
       await karte.getByLabel("nuLiga-ID").fill("e2e-12345678");
       await interesse.check();
       await karte.getByRole("button", { name: "Speichern" }).click();
-      await expect(karte.locator(".hinweis.erfolg")).toHaveText("Gespeichert.");
+      await expect(erfolgIn(karte)).toHaveText("Gespeichert.");
 
       await page.reload();
       await expect(lk).toHaveValue("LK14,5");

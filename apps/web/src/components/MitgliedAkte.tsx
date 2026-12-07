@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ZurueckKnopf } from "@/components/ZurueckKnopf";
 import type { ReactNode } from "react";
 import { CHARGE_KIND_LABEL, EINLADUNGS_STATUS_TEXT, formatCents, PROTOKOLL_BEREICHE, protokollBereich, rollenMarken } from "@tcm/core";
 import { ladeEinladungsstatus } from "@/lib/einladungen";
@@ -266,12 +267,10 @@ export async function MitgliedAkte({ id, herkunft, reiter }: {
   return (
     <div className="mitglied-akte">
       <header className="akte-kopf">
-        <nav className="kopfleiste brotkrumen" aria-label="Pfad">
-          <Link href={herkunft.href} className="zurueck">{herkunft.text}</Link>
-          <span aria-hidden="true"> / </span>
-          <span>{name}</span>
-        </nav>
-        <h1 className="pagetitle">{name}</h1>
+        <div className="titel-mit-zurueck">
+          <ZurueckKnopf href={herkunft.href} label={`Zurück zu ${herkunft.text}`} />
+          <h1 className="pagetitle">{name}</h1>
+        </div>
         <p className="unterzeile">
           {[s?.number ? `Nr. ${s.number}` : null, s?.started_on ? `Mitglied seit ${s.started_on.slice(0, 4)}` : null].filter(Boolean).join(" · ")}
         </p>
@@ -367,7 +366,7 @@ export async function MitgliedAkte({ id, herkunft, reiter }: {
                         <b>{e.titel}</b>
                         {e.text && <span>{e.text}</span>}
                         {e.notiz && <p className="verlauf-notiz">{e.notiz}</p>}
-                        {e.notizId && <NotizLoeschen mitglied={id} notiz={e.notizId} />}
+                        {e.notizId && <NotizLoeschen mitglied={id} notiz={e.notizId} text={e.notiz ?? ""} />}
                       </div>
                       {!e.ganztags && <time dateTime={e.wann}>{uhrzeit(e.wann)}</time>}
                     </li>

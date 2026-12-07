@@ -10,6 +10,8 @@ import {
 } from "@/app/admin/mitglieder/[id]/finanz-aktionen";
 import { Listenzeile } from "@/components/Listenzeile";
 import { KapselFeld } from "./KapselFeld";
+import { KnopfInhalt } from "@/components/KnopfInhalt";
+import { Rueckmeldung } from "@/components/Rueckmeldung";
 
 export interface FinanzZeile {
   bank_account_id: string;
@@ -128,9 +130,7 @@ export function BankUndMandatKarte({
       </p>
 
       {meldung && (
-        <div className={`hinweis ${meldung.ok ? "erfolg" : "fehler"}`} role="status">
-          {meldung.text}
-        </div>
+        <Rueckmeldung meldung={meldung} />
       )}
 
       {konten.length === 0 && (
@@ -183,7 +183,7 @@ export function BankUndMandatKarte({
                     {aktiv && !m.im_einzug &&
                       (widerrufOffen === m.mandate_id ? (
                         <div className="zeilen-aktionen">
-                          <button
+                          <button data-laden
                             className="knopf gefahr klein"
                             disabled={laeuft}
                             onClick={() => fuehreAus(() => mandatWiderrufen(mitgliedId, m.mandate_id!))}
@@ -216,7 +216,7 @@ export function BankUndMandatKarte({
           {k.aktiv && (
             <div className="detailkopf aktionen" style={{ marginTop: 10 }}>
               {mandatFuer === k.id ? null : (
-                <button
+                <button data-laden
                   className="knopf klein"
                   disabled={laeuft}
                   onClick={() => setMandatFuer(k.id)}
@@ -225,7 +225,7 @@ export function BankUndMandatKarte({
                 </button>
               )}
               {k.mandate.every((m) => m.mandat_status !== "active") && (
-                <button
+                <button data-laden
                   className="knopf leise klein"
                   disabled={laeuft}
                   onClick={() => fuehreAus(() => bankverbindungStilllegen(mitgliedId, k.id))}
@@ -263,7 +263,7 @@ export function BankUndMandatKarte({
                   Abbrechen
                 </button>
                 <button className="knopf klein" disabled={laeuft}>
-                  {laeuft ? "Wird erteilt…" : "Mandat erteilen"}
+                  <KnopfInhalt laedt={laeuft} ladetext="Wird erteilt…">Mandat erteilen</KnopfInhalt>
                 </button>
               </div>
             </form>
@@ -272,7 +272,7 @@ export function BankUndMandatKarte({
       ))}
 
       {!kontoOffen ? (
-        <button className="knopf" disabled={laeuft} onClick={() => setKontoOffen(true)}>
+        <button data-laden className="knopf" disabled={laeuft} onClick={() => setKontoOffen(true)}>
           Bankverbindung hinzufügen
         </button>
       ) : (
@@ -329,7 +329,7 @@ export function BankUndMandatKarte({
               Abbrechen
             </button>
             <button className="knopf haupt" disabled={laeuft || ibanGeprueft !== true}>
-              {laeuft ? "Wird gespeichert…" : "Speichern"}
+              <KnopfInhalt laedt={laeuft} ladetext="Wird gespeichert…" erfolg={meldung?.ok}>Speichern</KnopfInhalt>
             </button>
           </div>
         </form>

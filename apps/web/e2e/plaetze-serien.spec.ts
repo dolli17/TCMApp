@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { anmelden, NUTZER, PASSWORT, tagIn, testName } from "./hilfen";
+import { anmelden, NUTZER, PASSWORT, tagIn, testName, erfolgIn } from "./hilfen";
 import { blatt } from "./verwaltung-hilfen";
 
 /**
@@ -85,7 +85,7 @@ test.describe("Serien", () => {
     await expect(formular.getByRole("status").first()).toContainText("Das sind 2 Termine.", { timeout: 20_000 });
 
     await formular.getByRole("button", { name: "2 Termine anlegen" }).click();
-    await expect(formular.locator(".hinweis.erfolg")).toBeVisible({ timeout: 20_000 });
+    await expect(erfolgIn(formular)).toBeVisible({ timeout: 20_000 });
 
     // In der Tabelle steht sie mit Wochentag, Zeit, Platz und Zeitraum.
     await page.goto("/admin/plaetze?ansicht=serien");
@@ -225,7 +225,7 @@ test.describe("Plätze und Buchungsarten", () => {
     await fenster.getByLabel(/^Aktiv/).check();
     await fenster.getByRole("button", { name: "Speichern" }).click();
     await expect(erfolg(page)).toHaveText("Buchungsart gespeichert.", { timeout: 15_000 });
-    await expect(zeile.locator("th")).toHaveText(name);
+    await expect(zeile.locator("th .arten-name")).toHaveText(name);
     await expect(zeile).toContainText("90 Min.");
     await expect(zeile.getByRole("switch", { name: `${name} aktiv` })).toBeChecked();
 

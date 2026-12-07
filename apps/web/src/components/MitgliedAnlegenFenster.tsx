@@ -1,12 +1,15 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { BlattKopf } from "@/components/BlattKopf";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { berlinDay, formatCents } from "@tcm/core";
 import { mitgliedAnlegen } from "@/app/admin/mitglieder/aktionen";
 import type { Beitragsart } from "@/lib/beitragsarten";
 import { useVerwerfenFrage } from "@/components/VerwerfenFrage";
 import { KapselFeld } from "./KapselFeld";
+import { KnopfInhalt } from "@/components/KnopfInhalt";
+import { Rueckmeldung } from "@/components/Rueckmeldung";
 
 /**
  * Neues Mitglied anlegen.
@@ -54,21 +57,12 @@ export function MitgliedAnlegenFenster({
   return (
     <dialog
       ref={dialog}
-      className="fenster blatt breit"
+      className="fenster blatt blatt-neu kasten-felder breit"
       {...fenster}
       aria-label="Mitglied anlegen"
     >
       <span className="griff" aria-hidden="true" />
-      {/* Kopf wie das iOS-Blatt (TCM-57): Abbrechen links, Titel klein in der Mitte. */}
-      <div className="fenster-kopf blatt-kopf">
-        <button type="button" className="blatt-abbrechen" onClick={() => dialog.current?.close()}>
-          Abbrechen
-        </button>
-        <div className="blatt-kopf-titel">
-          <h2>Mitglied anlegen</h2>
-        </div>
-        <span aria-hidden="true" />
-      </div>
+      <BlattKopf titel="Mitglied anlegen" onSchliessen={() => dialog.current?.close()} />
       {/* Kurz, damit die Beitragsart am Desktop ohne Rollen sichtbar bleibt (U61).
           Nummer und Eintritt erklären sich über "freiwillig" und den Platzhalter. */}
       <p className="gruppen-fuss blatt-einleitung">
@@ -80,9 +74,7 @@ export function MitgliedAnlegenFenster({
       <form action={abschicken}>
         <div className="fenster-inhalt">
           {meldung && (
-            <div className={`hinweis ${meldung.ok ? "erfolg" : "fehler"}`} role="status">
-              {meldung.text}
-            </div>
+            <Rueckmeldung meldung={meldung} />
           )}
 
           <div className="formraster">
@@ -169,7 +161,7 @@ export function MitgliedAnlegenFenster({
             Abbrechen
           </button>
           <button className="knopf" disabled={laeuft}>
-            {laeuft ? "Wird angelegt…" : email.trim() ? "Anlegen und einladen" : "Anlegen"}
+            <KnopfInhalt laedt={laeuft} ladetext="Wird angelegt…">{email.trim() ? "Anlegen und einladen" : "Anlegen"}</KnopfInhalt>
           </button>
         </div>
       </form>

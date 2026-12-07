@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { createClient } from "@supabase/supabase-js";
-import { anmelden, MITGLIED_ID, NUTZER, testName } from "./hilfen";
+import { anmelden, MITGLIED_ID, NUTZER, testName, erfolgIn } from "./hilfen";
 import { sqlLokal } from "./lokale-db";
 import { antragsLink, leerePostfach, mailLink, mailsAn, warteAufMails } from "./mailpit";
 
@@ -217,7 +217,7 @@ test.describe("Mitgliederverwaltung", () => {
     await expect(page.getByRole("link", { name: /Mitgliedschaft beenden/ })).toHaveAttribute("href", /teil=austritt/);
 
     // Ohne Herkunft führt der Pfad zur Liste.
-    await expect(page.locator(".kopfleiste .zurueck").first()).toHaveText("Mitglieder");
+    await expect(page.locator(".akte-kopf .rueck-kreis")).toHaveAccessibleName("Zurück zu Mitglieder");
   });
 
   test("eine Notiz steht danach im Verlauf", async ({ page }) => {
@@ -227,21 +227,21 @@ test.describe("Mitgliederverwaltung", () => {
     const text = `Testnotiz ${Date.now()}`;
     await page.getByLabel("Notiz für den Vorstand").fill(text);
     await page.getByRole("button", { name: "Speichern" }).click();
-    await expect(page.locator(".notiz-meldung")).toContainText("Notiz gespeichert", { timeout: 15_000 });
+    await expect(page.locator(".toast-ort .hinweis.erfolg")).toContainText("Notiz gespeichert", { timeout: 15_000 });
     await expect(page.locator(".verlauf-notiz").filter({ hasText: text })).toBeVisible();
   });
 
   test("von den Forderungen aus führt Zurück zu den Forderungen (TCM-68)", async ({ page }) => {
     await anmelden(page, NUTZER.admin);
     await page.goto(`/admin/mitglieder/${MITGLIED_ID.mitglied}?von=forderungen#geld`);
-    const zurueck = page.locator(".kopfleiste .zurueck").first();
-    await expect(zurueck).toHaveText("Forderungen");
+    const zurueck = page.locator(".akte-kopf .rueck-kreis");
+    await expect(zurueck).toHaveAccessibleName("Zurück zu Forderungen");
     await expect(zurueck).toHaveAttribute("href", "/admin/finanzen?abschnitt=forderungen");
     await expect(page.locator("section#geld")).toBeVisible();
 
     // Ein unbekannter Wert ändert nichts.
     await page.goto(`/admin/mitglieder/${MITGLIED_ID.mitglied}?von=irgendwo`);
-    await expect(page.locator(".kopfleiste .zurueck").first()).toHaveText("Mitglieder");
+    await expect(page.locator(".akte-kopf .rueck-kreis")).toHaveAccessibleName("Zurück zu Mitglieder");
   });
 
   test("die Suche filtert schon beim Tippen und behält den Chip", async ({ page }) => {
@@ -284,7 +284,7 @@ test.describe("Mitgliederverwaltung", () => {
     const karte = page.locator('section[aria-label="Person und Kontakt"]');
     await karte.getByLabel("Mobil").fill("0170 1234567");
     await karte.getByRole("button", { name: "Speichern" }).click();
-    await expect(karte.locator(".hinweis.erfolg")).toContainText("Gespeichert");
+    await expect(erfolgIn(karte)).toContainText("Gespeichert");
 
     // Neu laden: der Wert muss stehen
     await page.reload();
@@ -322,7 +322,7 @@ test.describe("Mitgliederverwaltung", () => {
     await page.goto(`${adresse.split("?")[0]}?teil=mitgliedschaft`);
     const rollen = page.locator('section[aria-label="Rollen"]');
     await rollen.getByLabel("Trainer").check();
-    await expect(rollen.locator(".hinweis.erfolg")).toContainText("Trainer vergeben");
+    await expect(erfolgIn(rollen)).toContainText("Trainer vergeben");
 
     await page.reload();
     await expect(page.locator(".marken-reihe")).toContainText("Trainer");
@@ -355,7 +355,7 @@ test.describe("Mitgliederverwaltung", () => {
     await expect(karte.getByLabel("Vorstand")).not.toBeChecked();
 
     await karte.getByLabel("Platzwart").check();
-    await expect(karte.locator(".hinweis.erfolg")).toContainText("Platzwart vergeben");
+    await expect(erfolgIn(karte)).toContainText("Platzwart vergeben");
     await page.reload();
     await expect(page.locator(".marken-reihe")).toContainText("Platzwart");
 
@@ -389,13 +389,13 @@ test.describe("Mitgliederverwaltung", () => {
     await expect(karte.getByRole("button", { name: "zum Jahresende" })).toHaveAttribute("aria-pressed", "true");
     await karte.getByLabel("Grund").fill("Testlauf");
     await karte.getByRole("button", { name: /^Zum 31\.12\.\d{4} beenden$/ }).click();
-    await expect(karte.locator(".hinweis.erfolg")).toContainText("Mitgliedschaft beendet");
+    await expect(erfolgIn(karte)).toContainText("Mitgliedschaft beendet");
 
     await page.reload();
     await expect(page.locator(".marken-reihe")).toContainText("inaktiv");
 
     await karte.getByRole("button", { name: "Wieder aufnehmen" }).click();
-    await expect(karte.locator(".hinweis.erfolg")).toContainText("Wieder aufgenommen");
+    await expect(erfolgIn(karte)).toContainText("Wieder aufgenommen");
 
     await page.reload();
     await expect(page.locator(".marken-reihe")).toContainText("aktiv");
@@ -443,7 +443,7 @@ test.describe("Mitgliederverwaltung", () => {
     await karte.getByLabel("PLZ").fill(plz || "70376");
     await karte.getByLabel("Ort").fill(ort);
     await karte.getByRole("button", { name: "Speichern" }).click();
-    await expect(karte.locator(".hinweis.erfolg")).toContainText("Gespeichert");
+    await expect(erfolgIn(karte)).toContainText("Gespeichert");
 
     await page.reload();
     await expect(karte.getByLabel("Ort")).toHaveValue(ort);
@@ -478,7 +478,7 @@ test.describe("Mitgliederverwaltung", () => {
     await karte.getByLabel("Name").fill("Erika Mustermann");
     await karte.getByLabel("Verhältnis").fill("Mutter");
     await karte.getByRole("button", { name: "Speichern" }).click();
-    await expect(karte.locator(".hinweis.erfolg")).toContainText("gespeichert");
+    await expect(erfolgIn(karte)).toContainText("gespeichert");
 
     await page.reload();
     await expect(karte.getByLabel("Name")).toHaveValue("Erika Mustermann");
@@ -495,7 +495,7 @@ test.describe("Mitgliederverwaltung", () => {
     // zwei Merkmale gleichen Namens, und der Test greift ins Leere.
     const name = `E2E-Kennzeichnung ${code}`;
 
-    await page.goto("/admin/system/merkmale");
+    await page.goto("/admin/einstellungen/mitgliederfelder");
     await page.getByRole("button", { name: "Merkmal anlegen" }).click();
     await page.getByLabel("Schlüssel").fill(code);
     await page.getByLabel("Name").fill(name);
@@ -512,13 +512,13 @@ test.describe("Mitgliederverwaltung", () => {
     await page.goto(`${adresse.split("?")[0]}?teil=merkmale`);
 
     const karte = page.locator('section[aria-label="Merkmale"]');
-    // Eine Liste mit einem Wert ist eine Wahl aus Segmenten (U71).
-    const wahl = karte.getByRole("group", { name });
-    await wahl.getByRole("button", { name: "Rot" }).click();
-    await expect(karte.locator(".hinweis.erfolg")).toContainText("Gespeichert");
+    // Eine Liste mit einem Wert ist ein Auswahlfeld, das zeigt, was gilt (U71).
+    const wahl = karte.getByRole("combobox", { name });
+    await wahl.selectOption({ label: "Rot" });
+    await expect(erfolgIn(karte)).toContainText("Gespeichert");
 
     await page.reload();
-    await expect(wahl.getByRole("button", { name: "Rot" })).toHaveAttribute("aria-pressed", "true");
+    await expect(wahl.locator("option:checked")).toHaveText("Rot");
 
     // Und im Protokoll
     await page.goto(`${adresse.split("?")[0]}?teil=protokoll`);
@@ -528,10 +528,10 @@ test.describe("Mitgliederverwaltung", () => {
     // nicht - ein Merkmal mit zugeordneten Werten lässt sich nicht löschen.
     await aufraeumen(page, adresse, nachname);
 
-    await page.goto(`/admin/system/merkmale?bearbeiten=${code}`);
+    await page.goto(`/admin/einstellungen/mitgliederfelder?bearbeiten=${code}`);
     await page.getByRole("button", { name: "Merkmal löschen" }).click();
     await page.getByRole("button", { name: "Wirklich löschen" }).click();
-    await page.waitForURL(/\/admin\/system\/merkmale$/, { timeout: 20_000 });
+    await page.waitForURL(/\/admin\/einstellungen\/mitgliederfelder$/, { timeout: 20_000 });
     await expect(page.locator('.liste-gruppe[aria-label="Merkmale"]')).not.toContainText(code);
   });
 
@@ -561,7 +561,7 @@ test.describe("Mitgliederverwaltung", () => {
     await karte.getByLabel("Mannschaft", { exact: true }).selectOption({ label: mannschaft });
     await karte.getByLabel("Mannschaftsführer").check();
     await karte.getByRole("button", { name: "Speichern" }).click();
-    await expect(karte.locator(".hinweis.erfolg")).toContainText("Mannschaftsführer");
+    await expect(erfolgIn(karte)).toContainText("Mannschaftsführer");
 
     // Die Marke im Kopf und die Aufstellung zeigen es
     await page.reload();
@@ -593,7 +593,7 @@ test.describe("Mitgliederverwaltung", () => {
 
   test("ein benutztes Merkmal lässt sich nicht löschen", async ({ page }) => {
     await anmelden(page, NUTZER.admin);
-    await page.goto("/admin/system/merkmale?bearbeiten=foto");
+    await page.goto("/admin/einstellungen/mitgliederfelder?bearbeiten=foto");
 
     // "foto" ist eine Einwilligung aus dem Bestand. Sobald jemand sie erteilt
     // hat, steht statt des Knopfes die Begründung.
@@ -612,27 +612,26 @@ test.describe("Mitgliederverwaltung", () => {
     const karte = page.locator('section[aria-label="Einwilligungen"]');
     await expect(karte).toBeVisible();
 
-    const gruppe = karte.getByRole("group", { name: "Fotos und Veröffentlichung" });
-    await gruppe.getByRole("button", { name: "Ja" }).click();
-    await expect(karte.locator(".hinweis.erfolg")).toContainText("Gespeichert");
+    // Ja/Nein ist ein Schalter wie überall im System.
+    const schalter = karte.getByRole("switch", { name: "Fotos und Veröffentlichung" });
+    if (await schalter.isChecked()) {
+      await schalter.click();
+      await expect(erfolgIn(karte)).toContainText("Entfernt");
+    }
+    await schalter.click();
+    await expect(erfolgIn(karte)).toContainText("Gespeichert");
 
     await page.reload();
-    await expect(gruppe.getByRole("button", { name: "Ja" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
+    await expect(schalter).toBeChecked();
     // Der Nachweis, wann die Einwilligung erteilt wurde.
     await expect(karte).toContainText("Erteilt am");
 
     // Widerrufen
-    await gruppe.getByRole("button", { name: "Nein" }).click();
-    await expect(karte.locator(".hinweis.erfolg")).toContainText("Entfernt");
+    await schalter.click();
+    await expect(erfolgIn(karte)).toContainText("Entfernt");
 
     await page.reload();
-    await expect(gruppe.getByRole("button", { name: "Nein" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
+    await expect(schalter).not.toBeChecked();
   });
 
   test("ein Mitglied kann interne Merkmale nicht selbst setzen", async ({ page }) => {
@@ -667,7 +666,7 @@ test.describe("Mitgliederverwaltung", () => {
     await feld.fill("DE89370400440532013000");
     await expect(karte).toContainText("Prüfziffer stimmt: DE89 3704 0044 0532 0130 00");
     await karte.getByRole("button", { name: "Speichern" }).click();
-    await expect(karte.locator(".hinweis.erfolg")).toContainText("Bankverbindung gespeichert");
+    await expect(erfolgIn(karte)).toContainText("Bankverbindung gespeichert");
 
     // Danach steht dort nur noch die maskierte Form.
     await page.reload();
@@ -677,7 +676,7 @@ test.describe("Mitgliederverwaltung", () => {
     // Mandat erteilen
     await karte.getByRole("button", { name: "Mandat erteilen" }).first().click();
     await karte.getByRole("button", { name: "Mandat erteilen" }).last().click();
-    await expect(karte.locator(".hinweis.erfolg")).toContainText("Mandat TCM-");
+    await expect(erfolgIn(karte)).toContainText("Mandat TCM-");
 
     await page.reload();
     await expect(karte.locator(".liste-gruppe")).toContainText("unterschrieben");
@@ -691,7 +690,7 @@ test.describe("Mitgliederverwaltung", () => {
     // Widerrufen, zweistufig
     await karte.getByRole("button", { name: "Widerrufen", exact: true }).click();
     await karte.getByRole("button", { name: "Wirklich widerrufen" }).click();
-    await expect(karte.locator(".hinweis.erfolg")).toContainText("Mandat widerrufen");
+    await expect(erfolgIn(karte)).toContainText("Mandat widerrufen");
 
     await aufraeumen(page, adresse, nachname);
   });
@@ -708,7 +707,7 @@ test.describe("Mitgliederverwaltung", () => {
     await karte.getByRole("button", { name: "Beitragsart zuordnen" }).click();
     await waehleBeitragsart(karte, "Erwachsener");
     await karte.getByRole("button", { name: "Zuordnen" }).click();
-    await expect(karte.locator(".hinweis.erfolg")).toContainText("zugeordnet");
+    await expect(erfolgIn(karte)).toContainText("zugeordnet");
 
     await page.reload();
     await expect(karte.locator(".liste-gruppe")).toContainText("Erwachsener");
@@ -719,7 +718,7 @@ test.describe("Mitgliederverwaltung", () => {
     await karte.getByLabel("Sonderbetrag").fill("0,00");
     await karte.getByLabel("Notiz").fill("Schlüssel bereits bezahlt");
     await karte.getByRole("button", { name: "Zuordnen" }).click();
-    await expect(karte.locator(".hinweis.erfolg")).toContainText("zugeordnet");
+    await expect(erfolgIn(karte)).toContainText("zugeordnet");
 
     await page.reload();
     await expect(karte.locator(".liste-gruppe")).toContainText("Schlüssel bereits bezahlt");
@@ -728,7 +727,7 @@ test.describe("Mitgliederverwaltung", () => {
     // Wieder lösen
     await karte.locator(".liste-gruppe li button.listenzeile").first().click();
     await karte.getByRole("button", { name: "Entfernen" }).click();
-    await expect(karte.locator(".hinweis.erfolg")).toContainText("entfernt");
+    await expect(erfolgIn(karte)).toContainText("entfernt");
 
     await aufraeumen(page, adresse, nachname);
   });
@@ -752,11 +751,11 @@ test.describe("Mitgliederverwaltung", () => {
     await karte.getByRole("button", { name: "Zugang sperren" }).click();
     await expect(karte.getByRole("dialog", { name: "Zugang sperren" })).toContainText("nicht mehr anmelden");
     await karte.getByRole("button", { name: "Wirklich sperren" }).click();
-    await expect(karte.locator(".hinweis.erfolg")).toContainText("gesperrt", { timeout: 20_000 });
+    await expect(erfolgIn(karte)).toContainText("gesperrt", { timeout: 20_000 });
     await page.reload();
     await expect(karte.locator(".marke-klein.rot")).toContainText("gesperrt");
     await karte.getByRole("button", { name: "Sperre aufheben" }).click();
-    await expect(karte.locator(".hinweis.erfolg")).toContainText("freigegeben", { timeout: 20_000 });
+    await expect(erfolgIn(karte)).toContainText("freigegeben", { timeout: 20_000 });
 
     // Löschen nimmt den Login mit (über die Edge Function).
     await aufraeumen(page, adresse, nachname);
@@ -805,7 +804,7 @@ test.describe("Mitgliederverwaltung", () => {
     const karte = page.locator('section[aria-label="Zugang"]');
     await expect(karte).toContainText("Einladung ausstehend");
     await karte.getByRole("button", { name: "Einladung erneut senden" }).click();
-    await expect(karte.locator(".hinweis.erfolg")).toContainText("neuer Einladungslink", { timeout: 20_000 });
+    await expect(erfolgIn(karte)).toContainText("neuer Einladungslink", { timeout: 20_000 });
 
     // Zwei Einladungen in Mailpit; nur der jüngste Link gilt.
     const links = (await warteAufMails(email, 2)).map((m) => mailLink(m, "invite"));
@@ -1179,25 +1178,26 @@ test.describe("E-Mails zu Buchungen", () => {
     const karte = page.locator(".karte", { hasText: "E-Mails zu Buchungen" }).first();
     await expect(karte).toBeVisible();
 
-    // Ein Listen-Merkmal mit einem Wert ist eine Wahl wie Ja/Nein (U71):
-    // Segmente, von denen eines gedrückt ist - kein Auswahlfeld.
-    const gruppe = karte.getByRole("group", { name: "E-Mails zu Buchungen" });
-    // Hat ein abgebrochener Lauf „Keine E-Mails“ stehen lassen, löst ein
-    // Klick darauf nichts aus - erst zurückstellen.
-    if ((await gruppe.getByRole("button", { name: "Keine E-Mails" }).getAttribute("aria-pressed")) === "true") {
-      await gruppe.getByRole("button", { name: "Nur Wichtiges" }).click();
-      await expect(gruppe.getByRole("button", { name: "Nur Wichtiges" })).toHaveAttribute("aria-pressed", "true", { timeout: 15_000 });
+    // Ein Listen-Merkmal mit einem Wert ist ein Auswahlfeld, das zeigt, was
+    // gilt (U71) - wie die Auswahlfelder in den Einstellungen.
+    const wahl = karte.getByRole("combobox", { name: "E-Mails zu Buchungen" });
+    const wert = (label: string) => wahl.locator("option", { hasText: label }).getAttribute("value");
+    const keine = (await wert("Keine E-Mails"))!;
+    const wichtig = (await wert("Nur Wichtiges"))!;
+    // Hat ein abgebrochener Lauf „Keine E-Mails“ stehen lassen, erst zurückstellen.
+    if ((await wahl.inputValue()) === keine) {
+      await wahl.selectOption(wichtig);
+      await expect(wahl).toHaveValue(wichtig, { timeout: 15_000 });
     }
-    await gruppe.getByRole("button", { name: "Keine E-Mails" }).click();
+    await wahl.selectOption(keine);
     await expect(page.locator(".hinweis.erfolg")).toBeVisible({ timeout: 15_000 });
 
     await page.reload();
-    await expect(gruppe.getByRole("button", { name: "Keine E-Mails" })).toHaveAttribute("aria-pressed", "true");
-    await expect(gruppe.getByRole("button", { name: "Nur Wichtiges" })).toHaveAttribute("aria-pressed", "false");
+    await expect(wahl).toHaveValue(keine);
 
     // Zurück auf „Nur Wichtiges“ - das gilt auch ohne Wert, der nächste Lauf
     // findet also dasselbe Verhalten vor.
-    await gruppe.getByRole("button", { name: "Nur Wichtiges" }).click();
+    await wahl.selectOption(wichtig);
     await expect(page.locator(".hinweis.erfolg")).toBeVisible({ timeout: 15_000 });
   });
 });

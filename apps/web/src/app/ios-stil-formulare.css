@@ -100,20 +100,6 @@ label.schalter:has(> input[type="checkbox"]) {
   flex-direction: row-reverse; justify-content: space-between; align-items: center;
   gap: 16px; min-height: var(--size-zeile); margin-top: 0;
 }
-label.schalter > input[type="checkbox"]:not(.schalter-feld) {
-  appearance: none; -webkit-appearance: none; position: relative; flex: 0 0 auto;
-  width: 52px; height: 32px; margin: 0; padding: 0; border: 0; border-radius: 16px; cursor: pointer;
-  background: var(--surf-3); box-shadow: inset 0 0 0 1.5px var(--line-2);
-}
-label.schalter > input[type="checkbox"]:not(.schalter-feld)::after {
-  content: ""; position: absolute; top: 3px; left: 3px; width: 26px; height: 26px;
-  border-radius: 13px; background: var(--on-brand); box-shadow: 0 2px 6px rgba(0,0,0,.3);
-  transition: left .15s ease;
-}
-label.schalter > input[type="checkbox"]:not(.schalter-feld):checked { background: var(--blue); box-shadow: none; }
-label.schalter > input[type="checkbox"]:not(.schalter-feld):checked::after { left: 23px; }
-label.schalter > input[type="checkbox"]:not(.schalter-feld):focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
-label.schalter > input[type="checkbox"]:not(.schalter-feld):disabled { opacity: .5; cursor: not-allowed; }
 label.schalter > span { flex: 1 1 auto; min-width: 0; font-weight: 400; font-size: var(--font-size-rolle-zeile); }
 label.schalter > span small { font-size: var(--font-size-rolle-nebentext-klein); color: var(--muted); }
 .schalter-zeile .text b { font-family: var(--font-system); font-size: var(--font-size-rolle-zeile); font-weight: 400; }

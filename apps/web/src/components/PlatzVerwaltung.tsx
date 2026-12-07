@@ -9,6 +9,8 @@ import { FensterKnopf } from "@/components/FensterKnopf";
 import { Listenzeile } from "@/components/Listenzeile";
 import { SperrGrund } from "@/components/SperrGrund";
 import { KapselFeld } from "./KapselFeld";
+import { KnopfInhalt } from "@/components/KnopfInhalt";
+import { Rueckmeldung } from "@/components/Rueckmeldung";
 
 export interface PlatzZeile {
   id: string;
@@ -52,9 +54,7 @@ export function PlatzVerwaltung(props: Props) {
   return (
     <>
       {meldung && (
-        <div className={`hinweis ${meldung.ok ? "erfolg" : "fehler"}`} role="status">
-          {meldung.text}
-        </div>
+        <Rueckmeldung bleibt meldung={meldung} />
       )}
 
       <Artenliste arten={props.arten} laeuft={laeuft} starte={starte} melde={melde} />
@@ -91,9 +91,7 @@ export function PlatzSperren(props: {
   return (
     <>
       {meldung && (
-        <div className={`hinweis ${meldung.ok ? "erfolg" : "fehler"}`} role="status">
-          {meldung.text}
-        </div>
+        <Rueckmeldung bleibt meldung={meldung} />
       )}
       <Sperrformular
         {...props}
@@ -259,7 +257,7 @@ function Sperrformular({
             disabled={laeuft || !vollstaendig}
             onClick={() => absenden(false)}
           >
-            {laeuft ? "Wird gesperrt…" : "Sperren"}
+            <KnopfInhalt laedt={laeuft} ladetext="Wird gesperrt…">Sperren</KnopfInhalt>
           </button>
           {!laeuft && (
             <SperrGrund grund={gewaehlt.length === 0 ? "Erst einen Platz wählen." : tag === "" ? "Erst einen Tag wählen." : null} />
@@ -267,7 +265,7 @@ function Sperrformular({
         </>
       ) : (
         <div className="fenster-fuss">
-          <button type="button" className="knopf gefahr" disabled={laeuft} onClick={() => absenden(true)}>
+          <button data-laden type="button" className="knopf gefahr" disabled={laeuft} onClick={() => absenden(true)}>
             {kollisionen} {kollisionen === 1 ? "Buchung" : "Buchungen"} verdrängen
           </button>
           <button type="button" className="knopf leise" onClick={() => setKollisionen(null)}>
@@ -366,8 +364,10 @@ function Platzliste({
                 gesperrt={laeuft}
                 umschalten={() => starte(async () => melde(await platzUmschalten(p.id, !p.active)))}
               />
-              <button type="button" className="knopf leise klein" onClick={() => oeffnen(p)} aria-label={`${p.name} bearbeiten`}>
-                Bearbeiten
+              <button type="button" className="zeilen-stift" onClick={() => oeffnen(p)} aria-label={`${p.name} bearbeiten`}>
+                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                  <path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
+                </svg>
               </button>
             </li>
           );
@@ -430,7 +430,7 @@ function Platzliste({
               />
             </label>
           </div>
-          <button
+          <button data-laden
             type="button"
             className="knopf haupt block gross"
             disabled={laeuft || form.name.trim() === "" || form.kurzname.trim() === ""}
@@ -525,11 +525,11 @@ function Artenliste({
         </button>
       </header>
 
+      <div className="arten-rahmen">
       <table className="arten-tabelle" aria-label="Buchungsarten">
         <thead>
           <tr>
             <th scope="col">Name</th>
-            <th scope="col">Für</th>
             <th scope="col">Dauer</th>
             <th scope="col">Spieler</th>
             <th scope="col">Partner</th>
@@ -543,8 +543,10 @@ function Artenliste({
             const buchung = a.applies_to === "booking";
             return (
               <tr key={a.code} className={a.active ? undefined : "still"}>
-                <th scope="row">{a.name}</th>
-                <td><span className={`art-marke ${buchung ? "blau" : "grau"}`}>{buchung ? "Mitglieder" : "Sperre"}</span></td>
+                <th scope="row">
+                  <span className="arten-name">{a.name}</span>
+                  <span className={`art-marke ${buchung ? "blau" : "grau"}`}>{buchung ? "Mitglieder" : "Sperre"}</span>
+                </th>
                 <td className="tnum">{a.duration_minutes} Min.</td>
                 <td className="tnum">{buchung ? (a.min_players === a.max_players || a.min_players <= 0 ? a.max_players : `${a.min_players}–${a.max_players}`) : "–"}</td>
                 <td>{buchung ? (a.requires_partner ? "nötig" : "frei") : "–"}</td>
@@ -562,8 +564,10 @@ function Artenliste({
                   />
                 </td>
                 <td>
-                  <button type="button" className="knopf leise klein" onClick={() => oeffnen(a)} aria-label={`${a.name} bearbeiten`}>
-                    Bearbeiten
+                  <button type="button" className="zeilen-stift" onClick={() => oeffnen(a)} aria-label={`${a.name} bearbeiten`}>
+                    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                      <path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
+                    </svg>
                   </button>
                 </td>
               </tr>
@@ -571,6 +575,7 @@ function Artenliste({
           })}
         </tbody>
       </table>
+      </div>
 
       {offen && (
         <FensterKnopf
@@ -659,7 +664,7 @@ function Artenliste({
               <span>Aktiv – wird zur Auswahl angeboten</span>
             </label>
           </div>
-          <button
+          <button data-laden
             type="button"
             className="knopf haupt block gross"
             disabled={laeuft || form.code.trim() === "" || form.name.trim() === ""}

@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useTransition } from "react";
+import { KnopfInhalt } from "@/components/KnopfInhalt";
 
 /**
  * Etwas ließ sich nicht laden (U1, B14).
@@ -59,7 +60,7 @@ export function Fehlerzustand({
       <p className="titel">{titel}</p>
       <p>{text}</p>
       <button type="button" className={kompakt ? "knopf leise klein" : "knopf leise"} onClick={nochmal} disabled={laeuft}>
-        {laeuft ? "Wird geladen…" : "Erneut versuchen"}
+        <KnopfInhalt laedt={laeuft} ladetext="Wird geladen…">Erneut versuchen</KnopfInhalt>
       </button>
     </div>
   );

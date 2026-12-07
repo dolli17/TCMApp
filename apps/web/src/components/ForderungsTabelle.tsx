@@ -4,6 +4,7 @@ import { useMemo, useState, useTransition } from "react";
 import { CHARGE_KIND_LABEL, CHARGE_KINDS, formatCents, type ChargeKind } from "@tcm/core";
 import { forderungAbhaken, forderungenAbhaken, forderungenErlassen, forderungErlassen } from "@/app/admin/finanzen/aktionen";
 import type { ForderungZeile } from "@/components/ForderungsListe";
+import { Rueckmeldung } from "@/components/Rueckmeldung";
 
 const STAND: Record<ForderungZeile["status"], { text: string; ton: string }> = {
   open: { text: "Offen", ton: "gelb" },
@@ -235,7 +236,7 @@ function ForderungDetail({ f, onSchliessen }: { f: ForderungZeile; onSchliessen:
         ))}
       </ol>
 
-      {meldung && <div className={`hinweis ${meldung.ok ? "erfolg" : "fehler"}`} role="status">{meldung.text}</div>}
+      {meldung && <Rueckmeldung meldung={meldung} />}
 
       {offen(f) && !meldung?.ok && (
         <fieldset className={`fz-weiter ${f.status === "returned" ? "rot" : ""}`}>
@@ -260,7 +261,7 @@ function ForderungDetail({ f, onSchliessen }: { f: ForderungZeile; onSchliessen:
           {weg === "erlassen" && (
             <input className="fz-grund" value={grund} onChange={(e) => setGrund(e.target.value)} placeholder="Grund, z. B. Austritt" aria-label="Grund" />
           )}
-          <button
+          <button data-laden
             type="button" className="knopf haupt breit"
             disabled={laeuft || (weg === "erlassen" && grund.trim() === "")}
             onClick={uebernehmen}
@@ -308,18 +309,18 @@ function StapelLeiste({ zeilen, onExport, onFertig }: {
           <small>{uebersprungen} {uebersprungen === 1 ? "ist" : "sind"} nicht mehr offen und {uebersprungen === 1 ? "bleibt" : "bleiben"} beim Abhaken und Erlassen außen vor</small>
         )}
       </p>
-      {meldung && <div className={`hinweis ${meldung.ok ? "erfolg" : "fehler"}`} role="status">{meldung.text}</div>}
+      {meldung && <Rueckmeldung meldung={meldung} />}
       {erlassen ? (
         <div className="fz-stapel-knoepfe">
           <input className="fz-grund" value={grund} onChange={(e) => setGrund(e.target.value)} placeholder="Grund für alle, z. B. Austritt" aria-label="Grund für alle" />
           <button type="button" className="knopf leise" onClick={() => setErlassen(false)}>Zurück</button>
-          <button type="button" className="knopf gefahr" disabled={laeuft || grund.trim() === "" || ids.length === 0} onClick={() => ausfuehren("erlassen")}>
+          <button data-laden type="button" className="knopf gefahr" disabled={laeuft || grund.trim() === "" || ids.length === 0} onClick={() => ausfuehren("erlassen")}>
             {ids.length} erlassen
           </button>
         </div>
       ) : (
         <div className="fz-stapel-knoepfe">
-          <button type="button" className="knopf leise" disabled={laeuft || ids.length === 0} onClick={() => ausfuehren("bezahlt")}>
+          <button data-laden type="button" className="knopf leise" disabled={laeuft || ids.length === 0} onClick={() => ausfuehren("bezahlt")}>
             Als bezahlt vermerken
           </button>
           <button type="button" className="knopf leise" disabled={laeuft || ids.length === 0} onClick={() => { setMeldung(null); setErlassen(true); }}>

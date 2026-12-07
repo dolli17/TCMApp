@@ -9,6 +9,7 @@ import {
   type DrinkBasket, type DrinkBatchResult,
 } from "@tcm/core";
 import { kioskBuchen } from "@/app/verein/getraenke/aktionen";
+import { KnopfInhalt } from "@/components/KnopfInhalt";
 
 /** Plus und Minus der Stepper, wie GetraenkeAnsicht.swift in iOS. */
 const PLUS = "M12 5v14M5 12h14";
@@ -229,7 +230,7 @@ export function KioskOberflaeche({
   }
 
   return (
-    <div className="kiosk immer-dunkel">
+    <div className="kiosk">
       <header className="kiosk-kopf">
         <div>
           <Image src={logo} alt="TC Muckensturm" height={36} priority className="logo-hell" />
@@ -326,7 +327,7 @@ export function KioskOberflaeche({
                 const menge = korb[a.id] ?? 0;
                 return (
                   <li key={a.id} className={menge > 0 ? "an" : undefined}>
-                    <button
+                    <button data-laden
                       type="button"
                       className="kachel-knopf"
                       disabled={laeuft || menge >= MAX_DRINK_QUANTITY}
@@ -432,11 +433,9 @@ export function KioskOberflaeche({
                 disabled={laeuft || !gewaehlt || positionen.length === 0}
                 onClick={eintragen}
               >
-                {laeuft
-                  ? "Wird eingetragen…"
-                  : gewaehlt
-                    ? `Für ${gewaehlt.first_name} eintragen`
-                    : "Erst den Namen wählen"}
+                <KnopfInhalt laedt={laeuft} ladetext="Wird eingetragen…">
+                  {gewaehlt ? `Für ${gewaehlt.first_name} eintragen` : "Erst den Namen wählen"}
+                </KnopfInhalt>
               </button>
               <div className="fussnote">Wird mit der Monatsabrechnung eingezogen</div>
             </>

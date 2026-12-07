@@ -42,6 +42,19 @@ describe("einstellungsText", () => {
       expect(`${t.label} ${t.beschreibung}`).not.toMatch(/[a-z_]+\.[a-z_]+|Cent|Backend|Kommagetrennt/);
     }
   });
+
+  it("nennt bei der Lastschrift die Einschränkungen, die fachlich gelten", () => {
+    const text = (key: string) => einstellungsText({ key, label: null, description: null }).beschreibung ?? "";
+    // Abgeschlossen werden nur automatisch angelegte Einzüge, bezahlt nur Forderungen ohne Rückläufer.
+    expect(text("sepa.return_deadline_days")).toMatch(/automatisch angelegt/);
+    expect(text("sepa.return_deadline_days")).toMatch(/ohne Rückläufer/);
+    // Eine neue Gläubiger-ID macht die bestehenden Mandate ungültig.
+    expect(text("sepa.creditor_id")).toMatch(/eBuSy/);
+    expect(text("sepa.creditor_id")).toMatch(/Mandate/);
+    // Ob die Ankündigung als E-Mail kommt, hängt an den Benachrichtigungen.
+    expect(text("sepa.prenotification_days")).toMatch(/Ankündigung/);
+    expect(text("sepa.prenotification_days")).not.toMatch(/E-Mail/);
+  });
 });
 
 describe("Euro-Eingabe", () => {
@@ -104,13 +117,16 @@ describe("einstellungsEingabeFehler", () => {
 });
 
 describe("Einstellungen des automatischen Einzugs", () => {
-  it("der Schalter ist eine Auswahl An/Aus, Einzugstag und Frist sind Zahlen", () => {
+  it("Einzug automatisch ist ein Schalter, der Einzugstag eine Auswahl 1. bis 28. des Monats", () => {
     const schalter = einstellungsText({ key: "sepa.auto_collection", label: null, description: null });
     expect(schalter.label).toBe("Einzug automatisch");
-    expect(schalter.art).toBe("auswahl");
-    expect(schalter.optionen?.map((o) => o.wert)).toEqual(["false", "true"]);
-    expect(einstellungsText({ key: "sepa.collection_day", label: null, description: null }).label).toBe("Einzugstag");
+    expect(schalter.art).toBe("schalter");
+    const tag = einstellungsText({ key: "sepa.collection_day", label: null, description: null });
+    expect(tag.label).toBe("Einzugstag");
+    expect(tag.art).toBe("auswahl");
+    expect(tag.optionen?.map((o) => o.wert)).toEqual(Array.from({ length: 28 }, (_, i) => String(i + 1)));
+    expect(tag.optionen?.[14]?.label).toBe("15. des Monats");
     expect(einstellungsText({ key: "sepa.return_deadline_days", label: null, description: null }).label)
-      .toBe("Frist für Rückläufer in Tagen");
+      .toBe("Frist für Rückläufer");
   });
 });

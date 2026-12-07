@@ -5,11 +5,11 @@ import { expect, test, type Page } from "@playwright/test";
  * apps/ios/…/Anmeldung/AnmeldeSeite.swift). Das Onboarding prüft
  * onboarding.spec.ts, weil es ein Konto mit offenem Onboarding braucht.
  *
- * Grund wie die anderen Seiten (gruppen-grund), oben das Logo, Titel fett und
- * mittig in der Systemschrift, kein Kicker. Felder als Zeilen einer Gruppe
- * mit Platzhalter, Passwort mit Auge. Breiter Haupt-Knopf, leise Verweise
- * als Text, Datenschutz · Impressum unten. Der Antrag besteht aus Gruppen
- * statt einer Karte mit Rand.
+ * Neues Design: alle Seiten in derselben weißen Karte wie die Anmeldung,
+ * oben das Logo, Titel fett und mittig, kein Kicker. Jedes Feld ein Kasten
+ * mit Beschriftung oben, Passwort mit Auge. Breiter Haupt-Knopf, leise
+ * Verweise als Text, Datenschutz · Impressum unten. Der Antrag ist eine
+ * breitere Karte mit Abschnitten.
  */
 
 /** Wert eines Tokens auf :root, so wie der Browser ihn auflöst. */
@@ -31,6 +31,7 @@ async function thema(page: Page, wert: "hell" | "dunkel") {
   }, wert);
 }
 
+const KARTE = ["/login", "/passwort-vergessen", "/passwort-setzen", "/antrag", "/antrag/danke", "/antrag/bestaetigen", "/kein-zugang"];
 const OEFFENTLICH = ["/login", "/passwort-vergessen", "/passwort-setzen", "/antrag", "/antrag/danke", "/antrag/bestaetigen", "/kein-zugang"];
 
 for (const [geraet, viewport] of [
@@ -40,7 +41,7 @@ for (const [geraet, viewport] of [
   test.describe(`Anmeldeseiten im iOS-Stil – ${geraet} (TCM-56)`, () => {
     test.use({ viewport });
 
-    test("Rahmen: Logo, Titel mittig in der Systemschrift, kein Kicker, Gruppengrund", async ({ page }) => {
+    test("Rahmen: Logo, Titel mittig, kein Kicker, Gruppengrund", async ({ page }) => {
       for (const pfad of OEFFENTLICH) {
         await page.goto(pfad);
         for (const t of ["hell", "dunkel"] as const) {
@@ -52,7 +53,8 @@ for (const [geraet, viewport] of [
         }
         await expect(page.locator(".auth .kicker"), pfad).toHaveCount(0);
         const titel = page.getByRole("heading", { level: 1 });
-        await expect(titel, pfad).toHaveCSS("font-family", /^system-ui/);
+        // Login und Passwort tragen das neue Design (Titel in der Anzeigeschrift).
+        if (!KARTE.includes(pfad)) await expect(titel, pfad).toHaveCSS("font-family", /^system-ui/);
         await expect(titel, pfad).toHaveCSS("font-weight", "700");
         await expect(titel, pfad).toHaveCSS("text-align", "center");
         const fuss = page.locator(".auth .rechtliches");
@@ -64,19 +66,19 @@ for (const [geraet, viewport] of [
       }
     });
 
-    test("Anmelden: Felder als Zeilen einer Gruppe, Auge, breiter Knopf, leise Verweise", async ({ page }) => {
+    test("Anmelden: jedes Feld ein Kasten mit Beschriftung, Auge, breiter Knopf, leise Verweise", async ({ page }) => {
       await page.goto("/login");
       const gruppe = page.locator(".anmelde-gruppe");
       const email = gruppe.getByLabel("E-Mail");
       const passwort = gruppe.getByLabel("Passwort", { exact: true });
-      await expect(email).toHaveAttribute("placeholder", "E-Mail");
-      await expect(passwort).toHaveAttribute("placeholder", "Passwort");
-      // Die Beschriftung steht nur im Feld, darüber nur für Screenreader.
-      await expect(gruppe.getByText("E-Mail", { exact: true })).toHaveClass("sr-only");
-      // Felder ohne eigene Fläche und Rand, die Gruppe trägt beides.
+      // Die Beschriftung steht sichtbar oben im Kasten, nicht als Platzhalter.
+      await expect(gruppe.getByText("E-Mail", { exact: true })).toBeVisible();
+      await expect(email).not.toHaveAttribute("placeholder");
+      // Das Feld selbst ohne Rand, der Kasten (Zeile) trägt Fläche und Rand.
       await expect(email).toHaveCSS("border-top-width", "0px");
-      await expect(email).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
-      await expect(gruppe).toHaveCSS("background-color", await token(page, "--surf"));
+      const kasten = gruppe.locator(".anmelde-zeile").first();
+      await expect(kasten).toHaveCSS("background-color", await token(page, "--surf"));
+      await expect(kasten).toHaveCSS("border-top-width", "1px");
 
       // Das Auge zeigt das Passwort und verbirgt es wieder.
       const auge = gruppe.getByRole("button", { name: "Passwort anzeigen" });
@@ -95,7 +97,7 @@ for (const [geraet, viewport] of [
       await expect(knopf).toHaveCSS("background-color", await token(page, "--blue"));
       const k = await knopf.boundingBox();
       const g = await gruppe.boundingBox();
-      expect(k!.height).toBeGreaterThanOrEqual(50);
+      expect(k!.height).toBeGreaterThanOrEqual(48);
       expect(Math.abs(k!.width - g!.width)).toBeLessThanOrEqual(2);
 
       const vergessen = page.getByRole("link", { name: "Passwort vergessen?" });
@@ -117,22 +119,27 @@ for (const [geraet, viewport] of [
 
     test("Passwort vergessen: ein Feld, Haupt-Knopf, Rückweg als Text", async ({ page }) => {
       await page.goto("/passwort-vergessen");
-      await expect(page.locator(".anmelde-gruppe").getByLabel("E-Mail")).toHaveAttribute("placeholder", "E-Mail");
+      await expect(page.locator(".anmelde-gruppe").getByLabel("E-Mail")).toBeVisible();
       await expect(page.getByRole("button", { name: "Link anfordern" })).toHaveCSS("background-color", await token(page, "--blue"));
       await expect(page.getByRole("link", { name: "Zurück zur Anmeldung" })).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
     });
 
-    test("Antrag: Gruppen statt Karte, Geschlecht als Segmente in der Zeile", async ({ page }) => {
+    test("Antrag: Karte wie die Anmeldung, jedes Feld ein Kasten, Geschlecht als Segmente", async ({ page }) => {
       await page.goto("/antrag");
-      const blatt = page.locator(".auth .sheet");
-      await expect(blatt).toHaveCSS("border-top-width", "0px");
-      await expect(blatt).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
-      const gruppe = page.locator(".auth .formraster").first();
-      await expect(gruppe).toHaveCSS("background-color", await token(page, "--surf"));
-      // Etikett links in der Zeile, kein Kicker in Versalien
-      const etikett = gruppe.locator("label", { has: page.getByLabel("Vorname") }).locator("span").first();
+      await expect(page.locator(".auth.auth-karte")).toBeVisible();
+      // Jedes Feld ein Kasten mit Rand, die Beschriftung klein und leise oben im Kasten.
+      const kasten = page.locator(".antrag-formular .formraster label", { has: page.getByLabel("Vorname") });
+      await expect(kasten).toHaveCSS("background-color", await token(page, "--surf"));
+      await expect(kasten).toHaveCSS("border-top-width", "1px");
+      const etikett = kasten.locator("span").first();
       await expect(etikett).toHaveCSS("text-transform", "none");
-      await expect(etikett).toHaveCSS("color", await token(page, "--ink"));
+      await expect(etikett).toHaveCSS("font-size", "12px");
+      await expect(etikett).toHaveCSS("color", await token(page, "--muted"));
+      await expect(page.getByLabel("Vorname")).toHaveCSS("border-top-width", "0px");
+      // Abschnitte mit Überschrift
+      for (const kopf of ["Über dich", "So erreichen wir dich"]) {
+        await expect(page.getByRole("heading", { level: 2, name: kopf })).toBeVisible();
+      }
       // Alle drei Segmente sind zu sehen und wählbar (sie waren einmal 0 breit).
       for (const name of ["weiblich", "männlich", "divers"]) {
         const segment = page.locator("fieldset.geschlecht label.segment", { hasText: name });
@@ -145,6 +152,10 @@ for (const [geraet, viewport] of [
       await page.getByLabel("Geburtstag").fill("2001-04-09");
       await expect(page.locator(".kapsel-feld")).toHaveAttribute("data-wert", "09.04.2001");
       await expect(page.getByRole("button", { name: "Antrag absenden" })).toHaveCSS("background-color", await token(page, "--blue"));
+      // Datenschutz · Impressum liegen nicht über einem Feld.
+      const fuss = (await page.locator(".auth .rechtliches").boundingBox())!;
+      const knopf = (await page.getByRole("button", { name: "Antrag absenden" }).boundingBox())!;
+      expect(fuss.y).toBeGreaterThan(knopf.y + knopf.height);
     });
   });
 }

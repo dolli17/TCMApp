@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { anmelden, NUTZER, PASSWORT } from "./hilfen";
+import { anmelden, NUTZER, PASSWORT, erfolgIn } from "./hilfen";
 import { blatt, zeileIn } from "./verwaltung-hilfen";
 
 /**
@@ -39,7 +39,7 @@ test.describe("Getränkekarte pflegen", () => {
   test("anlegen, ändern, verschieben, stilllegen und wieder anbieten", async ({ page }) => {
     test.setTimeout(90_000);
     await anmelden(page, NUTZER.admin);
-    await page.goto("/admin/getraenke");
+    await page.goto("/admin/einstellungen/getraenke");
     await expect(page.getByRole("heading", { name: "Getränkekarte" })).toBeVisible();
 
     // Erster Lauf: anlegen, mit Preis - ohne Preis wäre es unbuchbar.
@@ -50,7 +50,7 @@ test.describe("Getränkekarte pflegen", () => {
       await expect(neu.getByRole("button", { name: "Getränk anlegen" })).toBeDisabled();
       await neu.getByLabel("Preis").fill("1,10");
       await neu.getByRole("button", { name: "Getränk anlegen" }).click();
-      await expect(neu.locator(".hinweis.erfolg")).toHaveText("Getränk angelegt.", { timeout: 20_000 });
+      await expect(erfolgIn(neu)).toHaveText("Getränk angelegt.", { timeout: 20_000 });
       await page.reload();
     }
     await expect(zeile(page)).toHaveCount(1);
@@ -63,14 +63,19 @@ test.describe("Getränkekarte pflegen", () => {
     }
     await expect(zeile(page).locator(".statusmarke")).toHaveCount(0);
 
-    // Ändern: Beschreibung und Preis; der neue Preis gilt sofort.
+    // Ändern: der Preis direkt im Blatt des Getränks, ab heute.
     const cent = (Date.now() % 80) + 10;
     const beschreibung = `0,33 Liter, Lauf ${Date.now().toString().slice(-6)}`;
     let fenster = await oeffnen(page);
+    const preis = fenster.getByRole("region", { name: "Preis" });
+    await preis.getByLabel("Neuer Preis").fill(`1,${cent}`);
+    await preis.getByRole("button", { name: "Preis setzen" }).click();
+    await expect(preis.locator(".hinweis.erfolg")).toContainText("Preis geändert", { timeout: 20_000 });
+    await expect(preis.locator(".getraenk-preis-jetzt b")).toHaveText(new RegExp(`^1,${cent}\\s€$`));
+
+    // Dann die Beschreibung; das Blatt schließt sich nach dem Speichern.
     await fenster.getByLabel("Beschreibung").fill(beschreibung);
-    await fenster.getByLabel(/^Preis/).fill(`1,${cent}`);
     await fenster.getByRole("button", { name: "Änderungen speichern" }).click();
-    // Das Blatt schließt sich nach dem Speichern; die Zeile zeigt das Ergebnis.
     await expect(fenster).toBeHidden({ timeout: 20_000 });
     await expect(zeile(page)).toContainText(beschreibung);
     await expect(zeile(page).locator(".betrag")).toHaveText(new RegExp(`^1,${cent}\\s€$`));

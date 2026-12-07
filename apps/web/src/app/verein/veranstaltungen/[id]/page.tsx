@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { ZurueckKnopf } from "@/components/ZurueckKnopf";
 import { notFound } from "next/navigation";
 import {
   EVENT_KIND_LABEL, EVENT_KIND_TON, eventBelegungAnteil, eventBelegungText, eventLangeZeit, eventSchluss,
@@ -68,18 +68,11 @@ export default async function VeranstaltungSeite({ params }: { params: Promise<{
         <VereinSegmente aktiv={e.kind === "arbeitsdienst" ? "arbeitsdienst" : "veranstaltungen"} unter={e.kind === "arbeitsdienst" ? "Arbeitsdienst" : "Veranstaltung"} />
       </div>
       <header className="event-kopf">
-        <Link
+        <ZurueckKnopf
           href={zurueck}
-          className="rueck-kreis nur-telefon"
-          aria-label={e.kind === "arbeitsdienst" ? "Zurück zum Arbeitsdienst" : "Zurück zu den Veranstaltungen"}
-        >
-          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-            <path d="m14.5 6-6 6 6 6" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
-        </Link>
-        <Link href={zurueck} className="rueck-text nur-rechner">
-          ‹ {e.kind === "arbeitsdienst" ? "Zurück zum Arbeitsdienst" : "Zurück zu den Veranstaltungen"}
-        </Link>
+          label={e.kind === "arbeitsdienst" ? "Zurück zum Arbeitsdienst" : "Zurück zu den Veranstaltungen"}
+          className="event-zurueck"
+        />
         <div className="event-titelzeile">
           <span className={`va-datum-kachel${e.mein_status === "registered" ? " deins" : ""}`} aria-hidden="true">
             <small>{MON.format(start).replace(".", "").toUpperCase()}</small>

@@ -6,6 +6,7 @@ import { aktivitaetVergessen } from "@/lib/inaktivitaet";
 import { abmeldungInDiesemTab, kontoGewechselt } from "@/lib/konto-kanal";
 import { createClient } from "@/lib/supabase/client";
 import { Rueckfrage } from "./Rueckfrage";
+import { KnopfInhalt } from "@/components/KnopfInhalt";
 
 /**
  * Abmelden. Als Knopf mit Rückfrage in der Nutzerkarte der Seitenleiste; mit alsZeile als
@@ -33,7 +34,7 @@ export function AbmeldeKnopf({
   if (alsZeile) {
     return (
       <button type="button" className="gruppen-zeile rot" onClick={abmelden} disabled={laeuft}>
-        {laeuft ? "Wird abgemeldet…" : "Abmelden"}
+        <KnopfInhalt laedt={laeuft} ladetext="Wird abgemeldet…">Abmelden</KnopfInhalt>
       </button>
     );
   }
@@ -41,7 +42,7 @@ export function AbmeldeKnopf({
   if (alsText) {
     return (
       <button type="button" className="knopf leise klein" onClick={abmelden} disabled={laeuft}>
-        {laeuft ? "Wird abgemeldet…" : "Abmelden"}
+        <KnopfInhalt laedt={laeuft} ladetext="Wird abgemeldet…">Abmelden</KnopfInhalt>
       </button>
     );
   }
@@ -53,7 +54,7 @@ export function AbmeldeKnopf({
       <Rueckfrage beschriftetVon="abmelden-frage" onAbbrechen={() => setFrage(false)}>
         <p id="abmelden-frage">Wirklich abmelden?</p>
         <button type="button" className="knopf gefahr klein" onClick={abmelden} disabled={laeuft} autoFocus>
-          {laeuft ? "Wird abgemeldet…" : "Abmelden"}
+          <KnopfInhalt laedt={laeuft} ladetext="Wird abgemeldet…">Abmelden</KnopfInhalt>
         </button>
         <button type="button" className="knopf leise klein" onClick={() => setFrage(false)} disabled={laeuft}>
           Abbrechen

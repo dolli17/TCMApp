@@ -10,6 +10,8 @@ import { FensterKnopf } from "@/components/FensterKnopf";
 import { Gruppenkopf, Listenzeile } from "@/components/Listenzeile";
 import { SperrGrund } from "@/components/SperrGrund";
 import { KapselFeld } from "./KapselFeld";
+import { Rueckmeldung } from "@/components/Rueckmeldung";
+import { KnopfInhalt } from "@/components/KnopfInhalt";
 
 export interface GetraenkZeile {
   id: string;
@@ -79,13 +81,10 @@ export function GetraenkeVerwaltung({ getraenke }: { getraenke: GetraenkZeile[] 
   return (
     <>
       {meldung && (
-        <div className={`hinweis ${meldung.ok ? "erfolg" : "fehler"}`} role="status">
-          {meldung.text}
-        </div>
+        <Rueckmeldung bleibt meldung={meldung} />
       )}
 
       <Kartenliste getraenke={getraenke} laeuft={laeuft} starte={starte} melde={melde} />
-      <Preisbereich getraenke={getraenke} laeuft={laeuft} starte={starte} melde={melde} />
     </>
   );
 }
@@ -107,6 +106,8 @@ function Kartenliste({
   }
 
   const index = gewaehlt ? getraenke.findIndex((g) => g.id === gewaehlt.id) : -1;
+  // Nach dem Speichern kommt die Karte neu vom Server: das Blatt zeigt den frischen Stand.
+  const aktuell = gewaehlt ? (getraenke[index] ?? gewaehlt) : null;
 
   return (
     <section className="liste-abschnitt" aria-labelledby="h-getraenkekarte">
@@ -145,6 +146,7 @@ function Kartenliste({
       {gewaehlt && (
         <FensterKnopf titel={gewaehlt.name} unterzeile="Getränk bearbeiten" offen onSchliessen={() => setGewaehlt(null)}>
           <GetraenkFormular key={gewaehlt.id} vorhanden={gewaehlt} onFertig={() => setGewaehlt(null)} />
+          {aktuell && <PreisImBlatt getraenk={aktuell} />}
           <div className="liste-gruppe">
             <Listenzeile
               titel="Weiter nach oben"
@@ -220,9 +222,7 @@ export function GetraenkFormular({
   return (
     <>
       {meldung && (
-        <div className={`hinweis ${meldung.ok ? "erfolg" : "fehler"}`} role="status">
-          {meldung.text}
-        </div>
+        <Rueckmeldung bleibt meldung={meldung} />
       )}
       <div className="formraster">
         <label>
@@ -246,16 +246,18 @@ export function GetraenkFormular({
             <option value="other">Sonstiges</option>
           </select>
         </label>
-        <label>
-          <span>{neu ? "Preis" : "Preis (leer = unverändert)"}</span>
-          <input
-            type="text"
-            inputMode="decimal"
-            value={form.preis}
-            placeholder="2,50"
-            onChange={(e) => setForm({ ...form, preis: e.target.value })}
-          />
-        </label>
+        {neu && (
+          <label>
+            <span>Preis in €</span>
+            <input
+              type="text"
+              inputMode="decimal"
+              value={form.preis}
+              placeholder="2,50"
+              onChange={(e) => setForm({ ...form, preis: e.target.value })}
+            />
+          </label>
+        )}
         <label className="breit">
           <span>Beschreibung</span>
           <input
@@ -271,7 +273,7 @@ export function GetraenkFormular({
           Ein neues Getränk braucht einen Preis – ohne ihn taucht es in der Karte gar nicht auf.
         </p>
       )}
-      <button
+      <button data-laden
         type="button"
         className="knopf haupt block gross"
         disabled={laeuft || form.name.trim() === "" || (neu && form.preis.trim() === "")}
@@ -289,111 +291,81 @@ export function GetraenkFormular({
 }
 
 /**
- * Preise ändern und geplante Erhöhungen zurücknehmen.
+ * Der Preis eines Getränks, im Blatt des Getränks: neuen Preis setzen und
+ * eine geplante Änderung zurücknehmen.
  *
  * „Gültig ab" kann in der Zukunft liegen: die Preishistorie kennt kein
  * Enddatum, ein späterer Eintrag löst den früheren von selbst ab. Damit lässt
  * sich eine Erhöhung zum Monatsersten heute schon eintragen.
  */
-function Preisbereich({
-  getraenke, laeuft, starte, melde,
-}: { getraenke: GetraenkZeile[]; laeuft: boolean; starte: Starter; melde: Melder }) {
+function PreisImBlatt({ getraenk: g }: { getraenk: GetraenkZeile }) {
   const heute = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Berlin" }).format(new Date());
-  const [itemId, setItemId] = useState(getraenke[0]?.id ?? "");
   const [preis, setPreis] = useState("");
   const [ab, setAb] = useState(heute);
-
-  const geplante = getraenke.filter(
-    (g) => g.naechster_preis_cents !== null && g.naechster_preis_ab !== null,
-  );
+  const [meldung, setMeldung] = useState<{ ok: boolean; text: string } | null>(null);
+  const [laeuft, starte] = useTransition();
+  const geplant = g.naechster_preis_cents !== null && g.naechster_preis_ab !== null;
 
   return (
-    <section className="karte">
-      <h2 className="dpl">Preis ändern</h2>
-      <p className="unterzeile">
-        Bereits gebuchte Getränke behalten ihren Preis – er wird beim Buchen festgehalten. Eine
-        Änderung wirkt nur auf das, was danach über die Theke geht.
+    <section className="getraenk-preis" aria-labelledby={`h-preis-${g.id}`}>
+      <h3 id={`h-preis-${g.id}`}>Preis</h3>
+      <p className="getraenk-preis-jetzt">
+        <span>Aktuell</span>
+        <b className="tnum">{g.price_cents === null ? "—" : formatCents(g.price_cents)}</b>
       </p>
-
       <div className="formraster">
-        <label>
-          <span>Getränk</span>
-          <select value={itemId} onChange={(e) => setItemId(e.target.value)}>
-            {getraenke.map((g) => (
-              <option key={g.id} value={g.id}>
-                {g.name}
-                {g.price_cents !== null ? ` (${formatCents(g.price_cents)})` : ""}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
+        <label className="halb">
           <span>Neuer Preis in €</span>
-          <input
-            type="text"
-            inputMode="decimal"
-            value={preis}
-            onChange={(e) => setPreis(e.target.value)}
-          />
+          <input type="text" inputMode="decimal" value={preis} placeholder="2,50" onChange={(e) => setPreis(e.target.value)} />
         </label>
-        <label>
+        <label className="halb">
           <span>Gültig ab</span>
           <KapselFeld type="date" min={heute} value={ab} onChange={(e) => setAb(e.target.value)} />
         </label>
       </div>
-
-      <div className="fenster-fuss">
-        <button
-          type="button"
-          className="knopf"
-          disabled={laeuft || itemId === "" || preis.trim() === ""}
-          onClick={() => {
-            const cents = inCents(preis);
-            if (cents === null) {
-              melde(KEIN_BETRAG);
-              return;
+      <p className="mit">
+        Bereits gebuchte Getränke behalten ihren Preis – er wird beim Buchen festgehalten.
+      </p>
+      {geplant && (
+        <div className="getraenk-preis-geplant">
+          <span>
+            Geplant: <b className="tnum">{formatCents(g.naechster_preis_cents!)}</b> ab {DATUM.format(new Date(g.naechster_preis_ab!))}
+          </span>
+          <button data-laden
+            type="button"
+            className="knopf leise klein"
+            disabled={laeuft}
+            onClick={() =>
+              starte(async () => {
+                const e = await geplantenPreisEntfernen(g.id, g.naechster_preis_ab!);
+                setMeldung({ ok: e.ok, text: e.meldung });
+              })
             }
-            starte(async () => {
-              const e = await preisSetzen({ itemId, preisCents: cents, gueltigAb: ab });
-              melde(e);
-              if (e.ok) setPreis("");
-            });
-          }}
-        >
-          Preis setzen
-        </button>
-      </div>
-
-      {geplante.length > 0 && (
-        <>
-          <h3 className="dpl">Geplante Preise</h3>
-          <ul className="terminliste">
-            {geplante.map((g) => (
-              <li key={g.id} className="mcard termin">
-                <div className="termin-text">
-                  <strong>{g.name}</strong>{" "}
-                  <span className="tnum">{formatCents(g.naechster_preis_cents!)}</span>
-                  <div className="mit">ab {DATUM.format(new Date(g.naechster_preis_ab!))}</div>
-                </div>
-                <div className="termin-tat">
-                  <button
-                    type="button"
-                    className="knopf leise klein"
-                    disabled={laeuft}
-                    onClick={() =>
-                      starte(async () =>
-                        melde(await geplantenPreisEntfernen(g.id, g.naechster_preis_ab!)),
-                      )
-                    }
-                  >
-                    Zurücknehmen
-                  </button>
-                </div>
-              </li>
-            ))}
-          </ul>
-        </>
+          >
+            Zurücknehmen
+          </button>
+        </div>
       )}
+      {meldung && <Rueckmeldung bleibt meldung={meldung} />}
+      <button
+        type="button"
+        className="knopf haupt block gross"
+        disabled={laeuft || preis.trim() === ""}
+        onClick={() => {
+          const cents = inCents(preis);
+          if (cents === null) {
+            setMeldung({ ok: false, text: KEIN_BETRAG.meldung });
+            return;
+          }
+          starte(async () => {
+            const e = await preisSetzen({ itemId: g.id, preisCents: cents, gueltigAb: ab });
+            setMeldung({ ok: e.ok, text: e.meldung });
+            if (e.ok) setPreis("");
+          });
+        }}
+      >
+        <KnopfInhalt laedt={laeuft} ladetext="Wird gesetzt…" erfolg={meldung?.ok} erfolgtext="Gesetzt">Preis setzen</KnopfInhalt>
+      </button>
     </section>
   );
 }

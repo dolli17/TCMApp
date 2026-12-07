@@ -13,6 +13,8 @@ export function VerwaltungSuche({ eintraege }: { eintraege: NavEintrag[] }) {
   const router = useRouter();
   const feld = useRef<HTMLInputElement>(null);
   const [text, setText] = useState("");
+  // Treffer nur, solange man im Feld ist: Klick daneben oder Escape blendet sie aus.
+  const [offen, setOffen] = useState(false);
   const liste = useId();
 
   useEffect(() => {
@@ -32,12 +34,18 @@ export function VerwaltungSuche({ eintraege }: { eintraege: NavEintrag[] }) {
     ...(e.unter ?? []).filter((u) => u.label !== e.label).map((u) => ({ href: u.href, label: u.label })),
   ]);
   const t = text.trim().toLowerCase();
-  const treffer = t ? ziele.filter((z) => z.label.toLowerCase().includes(t)).slice(0, 6) : [];
+  const treffer = t && offen ? ziele.filter((z) => z.label.toLowerCase().includes(t)).slice(0, 6) : [];
 
   return (
     <form
       className="verwaltung-suche"
       role="search"
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOffen(false);
+      }}
+      onKeyDown={(e) => {
+        if (e.key === "Escape" && offen) { e.preventDefault(); setOffen(false); }
+      }}
       onSubmit={(e) => {
         e.preventDefault();
         if (!t) return;
@@ -54,7 +62,9 @@ export function VerwaltungSuche({ eintraege }: { eintraege: NavEintrag[] }) {
         ref={feld}
         type="search"
         value={text}
-        onChange={(e) => setText(e.target.value)}
+        onChange={(e) => { setText(e.target.value); setOffen(true); }}
+        onFocus={() => setOffen(true)}
+        onClick={() => setOffen(true)}
         placeholder="Suchen oder springen"
         aria-label="Suchen oder springen"
         aria-controls={treffer.length ? liste : undefined}

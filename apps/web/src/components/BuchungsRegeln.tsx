@@ -2,6 +2,8 @@
 
 import { useState, useTransition, type FormEvent } from "react";
 import { einstellungenSpeichern } from "@/app/admin/einstellungs-aktionen";
+import { KnopfInhalt } from "@/components/KnopfInhalt";
+import { Rueckmeldung } from "@/components/Rueckmeldung";
 
 export interface RegelWerte {
   vorlauf: number;
@@ -83,7 +85,7 @@ export function BuchungsRegeln({ werte, heute }: { werte: RegelWerte; heute: str
           <h2 id="h-regeln">Regeln fürs Buchen</h2>
           <p className="unterzeile">Gelten für alle Mitglieder in Web und Apps. Vorstand und Platzwart sind ausgenommen.</p>
         </header>
-        {meldung && <div className={`hinweis ${meldung.ok ? "erfolg" : "fehler"}`} role="status">{meldung.text}</div>}
+        {meldung && <Rueckmeldung meldung={meldung} />}
 
         <div className="satz">
           <p>Mitglieder können bis zu {zahl("vorlauf", "Buchungsvorlauf in Tagen", 365)} Tage im Voraus buchen.</p>
@@ -118,7 +120,7 @@ export function BuchungsRegeln({ werte, heute }: { werte: RegelWerte; heute: str
           <small>Gastgebühr · wird als Forderung beim buchenden Mitglied angelegt</small>
         </div>
         <div className="regeln-fuss">
-          <button className="knopf haupt" disabled={laeuft}>{laeuft ? "Wird gespeichert…" : "Speichern"}</button>
+          <button className="knopf haupt" disabled={laeuft}><KnopfInhalt laedt={laeuft} ladetext="Wird gespeichert…" erfolg={meldung?.ok}>Speichern</KnopfInhalt></button>
         </div>
       </form>
 

@@ -2,7 +2,9 @@
 
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { merkmalLoeschen, merkmalSpeichern } from "@/app/admin/system/merkmale/aktionen";
+import { merkmalLoeschen, merkmalSpeichern } from "@/app/admin/einstellungen/mitgliederfelder/aktionen";
+import { KnopfInhalt } from "@/components/KnopfInhalt";
+import { Rueckmeldung } from "@/components/Rueckmeldung";
 
 export interface MerkmalsDefinition {
   id: string;
@@ -60,7 +62,7 @@ export function MerkmalsFormular({
     starte(async () => {
       const e = await merkmalLoeschen(vorhanden.code);
       if (e.ok) {
-        router.push("/admin/system/merkmale");
+        router.push("/admin/einstellungen/mitgliederfelder");
         return;
       }
       setMeldung({ ok: false, text: e.meldung });
@@ -77,9 +79,7 @@ export function MerkmalsFormular({
       <h2 className="dpl">{vorhanden ? vorhanden.name : "Neues Merkmal"}</h2>
 
       {meldung && (
-        <div className={`hinweis ${meldung.ok ? "erfolg" : "fehler"}`} role="status">
-          {meldung.text}
-        </div>
+        <Rueckmeldung meldung={meldung} />
       )}
 
       <div className="formraster">
@@ -205,7 +205,7 @@ export function MerkmalsFormular({
       <div className="detailkopf aktionen">
         {/* Haupt-Knopf über die ganze Breite, Löschen leise darunter (ios-stil.md, Abschnitt 6) */}
         <button className="knopf haupt" disabled={laeuft}>
-          {laeuft ? "Wird gespeichert…" : "Speichern"}
+          <KnopfInhalt laedt={laeuft} ladetext="Wird gespeichert…" erfolg={meldung?.ok}>Speichern</KnopfInhalt>
         </button>
 
         {vorhanden &&
@@ -224,12 +224,12 @@ export function MerkmalsFormular({
               >
                 Abbrechen
               </button>
-              <button type="button" className="knopf gefahr" disabled={laeuft} onClick={loeschen}>
+              <button data-laden type="button" className="knopf gefahr" disabled={laeuft} onClick={loeschen}>
                 Wirklich löschen
               </button>
             </>
           ) : (
-            <button
+            <button data-laden
               type="button"
               className="knopf leise"
               disabled={laeuft}

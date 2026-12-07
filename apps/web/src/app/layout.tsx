@@ -15,6 +15,12 @@ import "./ios-stil-reste.css";
 import "./ios-stil-anmeldung.css";
 // Neues Webdesign: Rahmen für alle, Inhalt für Seiten mit der Klasse "neu"
 import "./neues-design.css";
+// Knöpfe, Zurück-Knopf und Auswahlfelder aus einer Quelle, ganz zuletzt
+import "./knoepfe-felder.css";
+import "./kasten-felder.css";
+import "./neue-seiten.css";
+// Bewegung und Rückmeldung (Kreisel, Toast, Ladebalken, Reiter), ganz zuletzt
+import "./bewegung.css";
 import type { Metadata, Viewport } from "next";
 import { Suspense } from "react";
 import { headers } from "next/headers";
@@ -25,6 +31,9 @@ import { NONCE_KOPF } from "@/lib/sicherheit";
 import { Benachrichtigungen } from "@/components/Benachrichtigungen";
 import { Inaktivitaet } from "@/components/Inaktivitaet";
 import { KontoWaechter } from "@/components/KontoWaechter";
+import { MenueSchliessen } from "@/components/MenueSchliessen";
+import { Bewegung } from "@/components/Bewegung";
+import { ToastOrt } from "@/components/Rueckmeldung";
 import { Fussmenue, Seitenmenue, type NavEintrag } from "@/components/Navigation";
 import { THEME_SKRIPT } from "@/components/ThemeUmschalter";
 
@@ -121,7 +130,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             { href: "/admin/finanzen?abschnitt=beitraege", label: "Beitragslauf" },
           ],
         },
-        { href: "/admin/einstellungen", label: "Einstellungen", kurz: "Einstellungen", symbol: "einstellung", auch: ["/admin/system"] },
+        { href: "/admin/einstellungen", label: "Einstellungen", kurz: "Einstellungen", symbol: "einstellung" },
       ]
     : platzwart
       ? [{ href: "/admin/plaetze", label: "Plätze", kurz: "Plätze", symbol: "platzNeu",
@@ -152,6 +161,12 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         {/* Erstes fokussierbares Element: an Seitenleiste und Menü vorbei
             direkt zum Inhalt. Sichtbar erst bei Fokus (U57). */}
         <a href="#inhalt" className="sprunglink">Zum Inhalt springen</a>
+        <MenueSchliessen />
+        {/* Ladebalken, Einblenden, gleitende Reiter; ein Toast-Ort für alle */}
+        <Suspense>
+          <Bewegung />
+        </Suspense>
+        <ToastOrt />
         {/* Ein Konto pro Browser (lib/konto-kanal.ts) - auch am Kiosk. Nicht
             auf den Anmeldeseiten: dort findet der Wechsel gerade statt. */}
         {angemeldet && !ANMELDESEITEN.includes(pfad) && <KontoWaechter kontoId={angemeldet.user.id} />}

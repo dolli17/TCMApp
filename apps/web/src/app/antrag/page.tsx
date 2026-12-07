@@ -23,14 +23,15 @@ export default async function AntragSeite() {
   const { data } = await supabase.rpc("application_form_options");
 
   return (
-    <AnmeldeBuehne titel="Mitglied werden." unterzeile="Acht Sandplätze, rund 300 Mitglieder und ein Platz für dich." breit>
-        <p className="unterzeile">
+    <AnmeldeBuehne titel="Mitglied werden." unterzeile="Acht Sandplätze, rund 300 Mitglieder und ein Platz für dich." breit karte>
+        <p className="antrag-einleitung">
           Fülle den Antrag aus – der Vorstand meldet sich bei dir. Es ist noch nichts verbindlich.
+          Alle Angaben brauchen wir, außer denen mit „freiwillig“.
         </p>
 
         <Antragsformular optionen={(data ?? []) as FormularOption[]} />
 
-        <p className="beschreibung" style={{ marginTop: 20 }}>
+        <p className="anmelde-fusszeile">
           Schon Mitglied? <Link href="/login">Hier geht es zur Anmeldung.</Link>
         </p>
     </AnmeldeBuehne>

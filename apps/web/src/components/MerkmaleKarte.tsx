@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { merkmalBeschreibung } from "@tcm/core";
 import { merkmalEntfernen, merkmalSetzen } from "@/app/merkmale-aktionen";
+import { Rueckmeldung } from "@/components/Rueckmeldung";
 
 export interface MerkmalZeile {
   code: string;
@@ -142,47 +143,47 @@ export function MerkmaleKarte(props: Props) {
 
             {m.art === "boolean" ? (
               <>
-                <div className="segtoggle" role="group" aria-label={m.name}>
-                  <button
-                    type="button"
-                    aria-pressed={gesetzt}
+                {/* Ja/Nein ist überall derselbe Schalter (knoepfe-felder.css). */}
+                <span className="schalter-platz">
+                  <input
+                    type="checkbox"
+                    role="switch"
+                    className="schalter-feld"
+                    aria-label={m.name}
+                    checked={gesetzt}
                     disabled={laeuft || !m.darfIch}
-                    onClick={() => fuehreAus(m.code, () => merkmalSetzen(props.mitgliedId, m.code))}
-                  >
-                    Ja
-                  </button>
-                  <button
-                    type="button"
-                    aria-pressed={!gesetzt}
-                    disabled={laeuft || !m.darfIch}
-                    onClick={() => fuehreAus(m.code, () => merkmalEntfernen(props.mitgliedId, m.code))}
-                  >
-                    Nein
-                  </button>
-                </div>
+                    onChange={() =>
+                      fuehreAus(m.code, () =>
+                        gesetzt ? merkmalEntfernen(props.mitgliedId, m.code) : merkmalSetzen(props.mitgliedId, m.code),
+                      )
+                    }
+                  />
+                </span>
                 {gesetzt && m.werte[0]?.seit && (
                   <span className="beschreibung erteilt">Erteilt am {datum(m.werte[0].seit)}</span>
                 )}
               </>
             ) : einzelwahl ? (
               <>
-                <div className={`segtoggle${m.optionen.length > 2 ? " mehrere" : ""}`} role="group" aria-label={m.name}>
+                {/* Eine Wahl aus wenigen Möglichkeiten: dasselbe Auswahlfeld wie in
+                    den Einstellungen, rechts in der Zeile; es zeigt, was gilt (U71). */}
+                <select
+                  className="wahl-feld"
+                  aria-label={m.name}
+                  value={m.werte[0]?.option ?? ""}
+                  disabled={laeuft || !m.darfIch}
+                  onChange={(e) => {
+                    const wert = e.target.value;
+                    if (wert && wert !== m.werte[0]?.option) fuehreAus(m.code, () => merkmalSetzen(props.mitgliedId, m.code, wert));
+                  }}
+                >
+                  {!gesetzt && <option value="">Noch nichts gewählt</option>}
                   {m.optionen.map((o) => (
-                    <button
-                      key={o.value}
-                      type="button"
-                      aria-pressed={m.werte[0]?.option === o.value}
-                      disabled={laeuft || !m.darfIch}
-                      onClick={() =>
-                        m.werte[0]?.option !== o.value &&
-                        fuehreAus(m.code, () => merkmalSetzen(props.mitgliedId, m.code, o.value))
-                      }
-                    >
+                    <option key={o.value} value={o.value}>
                       {o.label}
-                    </button>
+                    </option>
                   ))}
-                </div>
-                {!gesetzt && <span className="beschreibung">Noch nichts gewählt.</span>}
+                </select>
               </>
             ) : m.art === "list" ? (
               <>
@@ -192,7 +193,7 @@ export function MerkmaleKarte(props: Props) {
                       <li key={w.option ?? w.text}>
                         <span>{w.label ?? w.option}</span>
                         {m.darfIch && (
-                          <button
+                          <button data-laden
                             type="button"
                             aria-label={`${w.label ?? w.option} entfernen`}
                             disabled={laeuft}
@@ -241,7 +242,7 @@ export function MerkmaleKarte(props: Props) {
                   onChange={(e) => setEntwuerfe({ ...entwuerfe, [m.code]: e.target.value })}
                 />
                 {m.darfIch && (
-                  <button
+                  <button data-laden
                     className="knopf klein"
                     disabled={laeuft || (entwuerfe[m.code] ?? "") === (m.werte[0]?.text ?? "")}
                     onClick={() =>
@@ -262,7 +263,7 @@ export function MerkmaleKarte(props: Props) {
 
             <div className="zeilen-meldung" role="status">
               {meldung?.code === m.code && (
-                <span className={`hinweis ${meldung.ok ? "erfolg" : "fehler"}`}>{meldung.text}</span>
+                <Rueckmeldung meldung={meldung} />
               )}
             </div>
           </div>

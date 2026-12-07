@@ -1,6 +1,5 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
-import { AnmeldeBuehne } from "@/components/AnmeldeBuehne";
+import { Rechtsseite } from "@/components/Rechtsseite";
 import { createServerSupabase } from "@/lib/supabase/server";
 
 export type RechtstextCode = "satzung" | "beitragsordnung" | "datenschutz";
@@ -80,13 +79,8 @@ export async function RechtstextSeite({ code, unterzeile }: { code: RechtstextCo
   if (!d) notFound();
 
   return (
-    <AnmeldeBuehne titel={`${d.title}.`} unterzeile={unterzeile} breit klasse="rechtstext" rechtliches={false}>
-      <p className="unterzeile">{fassung(d)}</p>
+    <Rechtsseite pfad={`/${code}` as "/satzung" | "/beitragsordnung"} titel={`${d.title}.`} unterzeile={unterzeile} fassung={fassung(d)}>
       <MarkdownText md={d.body_md} ohneTitel />
-      <p className="beschreibung" style={{ marginTop: 24 }}>
-        <Link href="/datenschutz">Datenschutz</Link> · <Link href="/impressum">Impressum</Link> ·{" "}
-        <Link href="/">Zur App</Link>
-      </p>
-    </AnmeldeBuehne>
+    </Rechtsseite>
   );
 }

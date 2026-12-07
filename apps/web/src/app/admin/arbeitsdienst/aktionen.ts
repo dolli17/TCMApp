@@ -11,6 +11,7 @@ export interface AktionsErgebnis {
 
 function frisch() {
   revalidatePath("/admin/arbeitsdienst");
+  revalidatePath("/admin/einstellungen/arbeitsdienst");
   revalidatePath("/admin/finanzen");
   revalidatePath("/konto");
 }

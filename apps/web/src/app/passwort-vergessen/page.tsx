@@ -6,6 +6,7 @@ import { authStoerungText } from "@tcm/core";
 import { AnmeldeBuehne } from "@/components/AnmeldeBuehne";
 import { AnmeldeFeld, AnmeldeHinweis } from "@/components/AnmeldeFeld";
 import { createClient } from "@/lib/supabase/client";
+import { KnopfInhalt } from "@/components/KnopfInhalt";
 
 /**
  * Passwort vergessen.
@@ -47,7 +48,7 @@ export default function PasswortVergessenSeite() {
   }
 
   return (
-    <AnmeldeBuehne titel="Passwort vergessen" unterzeile="Wir schicken dir einen Link, mit dem du ein neues festlegen kannst.">
+    <AnmeldeBuehne karte titel="Passwort vergessen" unterzeile="Wir schicken dir einen Link, mit dem du ein neues festlegen kannst.">
       {abgeschickt ? (
         <>
           <div className="anmelde-gruppe">
@@ -81,7 +82,7 @@ export default function PasswortVergessenSeite() {
 
           <div className="anmelde-knoepfe">
             <button className="knopf haupt gross block" disabled={laeuft}>
-              {laeuft ? "Wird verschickt…" : "Link anfordern"}
+              <KnopfInhalt laedt={laeuft} ladetext="Wird verschickt…">Link anfordern</KnopfInhalt>
             </button>
             <Link className="leiser-verweis" href="/login">Zurück zur Anmeldung</Link>
           </div>

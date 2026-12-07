@@ -6,6 +6,8 @@ import { berlinDay, formatCents } from "@tcm/core";
 import { antragAblehnen, antragAlsSpam, antragAnnehmen } from "@/app/admin/mitglieder/antraege/aktionen";
 import type { Beitragsart } from "@/lib/beitragsarten";
 import { Leerzustand } from "@/components/Leerzustand";
+import { KnopfInhalt } from "@/components/KnopfInhalt";
+import { Rueckmeldung } from "@/components/Rueckmeldung";
 
 export interface Antrag {
   id: string;
@@ -220,7 +222,7 @@ function AntragsInhalt({ antrag, nummer, gesamt, beitragsarten, jahr, onNaechste
 
       <aside className="antrag-akte antrag-entscheidung" aria-label="Entscheidung">
         {meldung && (
-          <div className={`hinweis ${meldung.ok ? "erfolg" : "fehler"}`} role="status">{meldung.text}</div>
+          <Rueckmeldung bleibt meldung={meldung} />
         )}
         {!offen ? (
           <>
@@ -262,11 +264,11 @@ function AntragsInhalt({ antrag, nummer, gesamt, beitragsarten, jahr, onNaechste
             <p className="beschreibung klein">Das neue Mitglied bekommt sofort eine Einladung zur App an {antrag.email}.</p>
             <button className="knopf haupt breit" disabled={laeuft}>
               <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m5 12 5 5 9-10" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></svg>
-              {laeuft ? "Wird aufgenommen…" : "Aufnehmen"}
+              <KnopfInhalt laedt={laeuft} ladetext="Wird aufgenommen…">Aufnehmen</KnopfInhalt>
             </button>
             <div className="antrag-knoepfe">
-              <button type="button" className="knopf leise gefahr-text" disabled={laeuft} onClick={() => setAblehnenOffen(true)}>Ablehnen …</button>
-              <button type="button" className="knopf leise" disabled={laeuft} onClick={spam}>
+              <button data-laden type="button" className="knopf leise gefahr-text" disabled={laeuft} onClick={() => setAblehnenOffen(true)}>Ablehnen …</button>
+              <button data-laden type="button" className="knopf leise" disabled={laeuft} onClick={spam}>
                 <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9 9l6 6M15 9l-6 6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>
                 Spam
               </button>
@@ -282,9 +284,9 @@ function AntragsInhalt({ antrag, nummer, gesamt, beitragsarten, jahr, onNaechste
             </label>
             <p className="beschreibung klein">Es geht keine automatische Absage raus – die schreibt der Vorstand persönlich.</p>
             <div className="antrag-knoepfe">
-              <button type="button" className="knopf leise" disabled={laeuft} onClick={() => setAblehnenOffen(false)}>Zurück</button>
+              <button data-laden type="button" className="knopf leise" disabled={laeuft} onClick={() => setAblehnenOffen(false)}>Zurück</button>
               <button type="button" className="knopf gefahr" disabled={laeuft} onClick={ablehnen}>
-                {laeuft ? "Wird abgelehnt…" : "Wirklich ablehnen"}
+                <KnopfInhalt laedt={laeuft} ladetext="Wird abgelehnt…">Wirklich ablehnen</KnopfInhalt>
               </button>
             </div>
           </div>

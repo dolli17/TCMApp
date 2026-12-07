@@ -57,7 +57,7 @@ export function ProfilNav({ aktiv }: { aktiv: string }) {
     { href: "/konto/tennis", label: "Tennis", d: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM6 5.5c3 3 3 10 0 13M18 5.5c-3 3-3 10 0 13" },
     { href: "/konto/bank", label: "Bankverbindung & Mandat", d: "M3 10h18M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18M12 3l9 5H3z" },
     { href: "/konto/einwilligungen", label: "Einwilligungen", d: "M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6zM9 12l2 2 4-4" },
-    { href: "/konto/profil", label: "Einstellungen", d: "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15l1.1 2-2 3.4-2.2-.6a7 7 0 0 1-2 1.2L14 23h-4l-.3-2a7 7 0 0 1-2-1.2l-2.2.6-2-3.4 1.1-2a7 7 0 0 1 0-2.4l-1.1-2 2-3.4 2.2.6a7 7 0 0 1 2-1.2L10 1h4l.3 2a7 7 0 0 1 2 1.2l2.2-.6 2 3.4-1.1 2a7 7 0 0 1 0 2.4z" },
+    { href: "/konto/profil", label: "Einstellungen", d: "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2v.1a2 2 0 1 1-4 0v-.2a1.7 1.7 0 0 0-3-1.1l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0-1.2-2.9H3a2 2 0 1 1 0-4h.2a1.7 1.7 0 0 0 1.1-3l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 2.9-1.2V3a2 2 0 1 1 4 0v.2a1.7 1.7 0 0 0 3 1.1l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0 1.2 2.9H21a2 2 0 1 1 0 4h-.2a1.7 1.7 0 0 0-1.5 1z" },
   ];
   return (
     <nav className="profil-nav" aria-label="Profil">

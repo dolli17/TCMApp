@@ -34,7 +34,7 @@ export default async function BestaetigenSeite({
 
   if (stand === "already_confirmed") {
     return (
-      <AnmeldeBuehne titel="Bestätigt." unterzeile="Dein Antrag ist beim Vorstand angekommen." breit>
+      <AnmeldeBuehne titel="Bestätigt." unterzeile="Dein Antrag ist beim Vorstand angekommen." karte>
           <div className="anmelde-gruppe">
             <AnmeldeHinweis ok>
             Danke! Deine E-Mail-Adresse ist bestätigt.
@@ -54,7 +54,7 @@ export default async function BestaetigenSeite({
 
   if (stand === "pending" || stand === "fehler") {
     return (
-      <AnmeldeBuehne titel="Antrag bestätigen." unterzeile="Ein Klick, dann geht dein Antrag an den Vorstand." breit>
+      <AnmeldeBuehne titel="Antrag bestätigen." unterzeile="Ein Klick, dann geht dein Antrag an den Vorstand." karte>
           <form action={antragBestaetigen}>
             <input type="hidden" name="token" value={token} />
 
@@ -77,7 +77,7 @@ export default async function BestaetigenSeite({
   }
 
   return (
-    <AnmeldeBuehne titel="Link abgelaufen." unterzeile="Dieser Bestätigungslink gilt nicht mehr." breit>
+    <AnmeldeBuehne titel="Link abgelaufen." unterzeile="Dieser Bestätigungslink gilt nicht mehr." karte>
         <div className="anmelde-gruppe">
             <AnmeldeHinweis>
           Ein Bestätigungslink gilt 24 Stunden, und immer nur der neueste aus deinem Postfach.

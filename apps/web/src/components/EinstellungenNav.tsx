@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
@@ -39,12 +40,14 @@ export function EinstellungenNav() {
 }
 
 /** Der Kopf einer Einstellungsseite: Pfad, Titel, Unterzeile */
-export function EinstellungenKopf({ titel, unterzeile }: { titel: string; unterzeile?: string }) {
+export function EinstellungenKopf({ titel, unterzeile, children }: { titel: string; unterzeile?: string; children?: ReactNode }) {
   return (
     <header className="einstellungen-kopf">
-      <p className="brotkrumen"><Link href="/admin/einstellungen">Einstellungen</Link> / {titel}</p>
-      <h1 className="pagetitle">{titel}</h1>
-      {unterzeile && <p className="unterzeile">{unterzeile}</p>}
+      <div>
+        <h1 className="pagetitle">{titel}</h1>
+        {unterzeile && <p className="unterzeile">{unterzeile}</p>}
+      </div>
+      {children && <div className="kopf-aktionen">{children}</div>}
     </header>
   );
 }

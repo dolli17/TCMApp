@@ -1,5 +1,6 @@
 "use client";
 
+import { ZurueckKnopf } from "@/components/ZurueckKnopf";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import {
@@ -12,6 +13,8 @@ import { ArtMarken } from "@/components/ArtMarke";
 import { FensterKnopf } from "@/components/FensterKnopf";
 import { Gruppenkopf, Listenzeile } from "@/components/Listenzeile";
 import { Rueckfrage } from "./Rueckfrage";
+import { Rueckmeldung } from "@/components/Rueckmeldung";
+import { KnopfInhalt } from "@/components/KnopfInhalt";
 
 export interface PostenZeile {
   end_to_end_id: string;
@@ -152,8 +155,10 @@ export function LastschriftLauf({
     <div className="verwaltung lastschriftlauf ez">
       <header className="verwaltung-kopf ez-kopf">
         <div>
-          <p className="brotkrumen"><a href="/admin/finanzen">Finanzen</a> / <a href="/admin/finanzen?abschnitt=einzuege">Einzüge</a></p>
-          <h1 className="pagetitle">Einzug am {tagLang(lauf.collection_date)}</h1>
+          <div className="titel-mit-zurueck">
+            <ZurueckKnopf href="/admin/finanzen?abschnitt=einzuege" label="Zurück zu den Einzügen" />
+            <h1 className="pagetitle">Einzug am {tagLang(lauf.collection_date)}</h1>
+          </div>
           <p className="unterzeile lauf-arten">
             {lauf.title} · Lastschriften für {artenText.length > 1 ? `${artenText.slice(0, -1).join(", ")} und ${artenText.at(-1)}` : artenText[0] ?? "alles Offene"}
             {" "}<span className={`statusmarke ${stand.ton}`}>{stand.label}</span>
@@ -181,9 +186,7 @@ export function LastschriftLauf({
       </ol>
 
       {meldung && (
-        <div className={`hinweis ${meldung.ok ? "erfolg" : "fehler"}`} role="status">
-          {meldung.text}
-        </div>
+        <Rueckmeldung bleibt meldung={meldung} />
       )}
 
       <div className="ez-raster">
@@ -320,12 +323,12 @@ export function LastschriftLauf({
           </ul>
           <div className="ez-knoepfe">
             {offen && lauf.item_count > 0 && frage !== "datei" && (
-              <button type="button" className="knopf haupt breit" disabled={laeuft} onClick={() => setFrage("datei")}>
+              <button data-laden type="button" className="knopf haupt breit" disabled={laeuft} onClick={() => setFrage("datei")}>
                 Bankdatei erzeugen
               </button>
             )}
             {offen && lauf.item_count === 0 && (
-              <button
+              <button data-laden
                 type="button"
                 className="knopf leise breit"
                 disabled={laeuft}
@@ -341,13 +344,13 @@ export function LastschriftLauf({
               </button>
             )}
             {lauf.status === "generated" && frage !== "eingereicht" && (
-              <button type="button" className="knopf haupt breit" disabled={laeuft} onClick={() => setFrage("eingereicht")}>
+              <button data-laden type="button" className="knopf haupt breit" disabled={laeuft} onClick={() => setFrage("eingereicht")}>
                 Im Onlinebanking eingereicht
               </button>
             )}
             {lauf.status === "submitted" && (
               // Erst abschließen, wenn nichts mehr zurückkommt; der Server prüft dieselbe Frist.
-              <button
+              <button data-laden
                 type="button"
                 className={`knopf breit ${nachFrist ? "haupt" : "leise"}`}
                 disabled={laeuft || !nachFrist}
@@ -366,9 +369,9 @@ export function LastschriftLauf({
               </span>
               <span className="knopfreihe">
                 <button type="button" className="knopf haupt klein" disabled={laeuft} onClick={() => bestaetigt(frage)}>
-                  {laeuft
-                    ? frage === "datei" ? "Wird erzeugt…" : "Wird vermerkt…"
-                    : frage === "datei" ? "Ja, Bankdatei erzeugen" : "Ja, eingereicht"}
+                  <KnopfInhalt laedt={laeuft} ladetext={frage === "datei" ? "Wird erzeugt…" : "Wird vermerkt…"}>
+                    {frage === "datei" ? "Ja, Bankdatei erzeugen" : "Ja, eingereicht"}
+                  </KnopfInhalt>
                 </button>
                 <button type="button" className="knopf leise klein" disabled={laeuft} onClick={() => setFrage(null)}>
                   Abbrechen
@@ -393,7 +396,7 @@ export function LastschriftLauf({
             Die Forderungen werden wieder offen. Angekündigt war der{" "}
             {isoDateLabel(lauf.collection_date)} – ein späterer Einzug kündigt neu an.
           </p>
-          <button
+          <button data-laden
             type="button"
             className="knopf gefahr block gross"
             disabled={laeuft}
@@ -433,7 +436,7 @@ export function LastschriftLauf({
               />
             </label>
           </div>
-          <button
+          <button data-laden
             type="button"
             className="knopf gefahr block gross"
             disabled={laeuft || grund.trim() === ""}

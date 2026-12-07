@@ -3,10 +3,11 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { anmelden, NUTZER, PASSWORT } from "./hilfen";
 
 /**
- * Kiosk im iOS-Stil (TCM-45; docs/design/ios-stil.md, „Nur im Web“).
+ * Kiosk im neuen Design (TCM-45; docs/design/ios-stil.md, „Nur im Web“).
  *
- * Der Kiosk bleibt immer dunkel und dreispaltig, Kacheln, Listen, Knöpfe und
- * Stepper haben die Formen aus Abschnitt 2, Schrift ist die Systemschrift.
+ * Dreispaltig und seit Dezember 2026 hell wie die übrigen Seiten: Kacheln,
+ * Trefferliste und Kasse sind weiße Karten mit feinem Rand, Titel in der
+ * Anzeigeschrift. Stepper und Fingerziele wie in iOS.
  * Was der Kiosk tut (Namen suchen, buchen, danach leer), prüfen ablaeufe und
  * getraenke-korb.
  *
@@ -14,13 +15,17 @@ import { anmelden, NUTZER, PASSWORT } from "./hilfen";
  * steht.
  */
 
-// Farben aus .immer-dunkel (packages/ui/src/tokens.css), wie der Browser sie ausgibt.
-const DUNKEL = {
-  grund: "rgb(7, 17, 29)",
-  surf: "rgb(14, 26, 41)",
-  blue: "rgb(36, 120, 190)",
-  blueSoft: "rgba(58, 155, 224, 0.18)",
-};
+/** Wert eines Tokens auf :root, so wie der Browser ihn auflöst. */
+async function token(page: Page, name: string): Promise<string> {
+  return page.evaluate((n) => {
+    const probe = document.createElement("span");
+    probe.style.color = `var(${n})`;
+    document.body.appendChild(probe);
+    const farbe = getComputedStyle(probe).color;
+    probe.remove();
+    return farbe;
+  }, name);
+}
 
 async function kioskOeffnen(page: Page) {
   await anmelden(page, NUTZER.kiosk);
@@ -28,37 +33,27 @@ async function kioskOeffnen(page: Page) {
   await expect(page.locator(".kiosk")).toBeVisible();
 }
 
-/** Eine Gruppe: Fläche in surf ohne Rand und Schatten, Radius der Gruppe (25). */
-async function istGruppe(gruppe: Locator) {
-  await expect(gruppe).toHaveCSS("background-color", DUNKEL.surf);
-  await expect(gruppe).toHaveCSS("border-top-width", "0px");
-  await expect(gruppe).toHaveCSS("box-shadow", "none");
-  await expect(gruppe).toHaveCSS("border-top-left-radius", "25px");
+/** Eine Karte: Fläche in surf mit feinem Rand, ohne harten Schatten. */
+async function istKarte(page: Page, karte: Locator) {
+  await expect(karte).toHaveCSS("background-color", await token(page, "--surf"));
+  await expect(karte).toHaveCSS("border-top-width", "1px");
+  expect(parseFloat(await karte.evaluate((e) => getComputedStyle(e).borderTopLeftRadius))).toBeGreaterThanOrEqual(16);
 }
 
-test.describe("Kiosk im iOS-Stil (TCM-45)", () => {
+test.describe("Kiosk im neuen Design (TCM-45)", () => {
   test.skip(!NUTZER.kiosk || !PASSWORT, "Testkonten fehlen in .env.local");
   test.use({ viewport: { width: 1180, height: 820 }, hasTouch: true });
 
-  for (const schema of ["light", "dark"] as const) {
-    test(`bleibt dunkel, auch wenn das Tablet ${schema === "light" ? "hell" : "dunkel"} ist`, async ({ page }) => {
-      await page.emulateMedia({ colorScheme: schema });
-      await kioskOeffnen(page);
-      // Auch die ausdrückliche Wahl „hell“ ändert am Kiosk nichts.
-      await page.evaluate(() => document.documentElement.setAttribute("data-theme", "hell"));
+  test("hell wie die übrigen Seiten, Kasse als Karte", async ({ page }) => {
+    await page.emulateMedia({ colorScheme: "light" });
+    await kioskOeffnen(page);
+    const kiosk = page.locator(".kiosk");
+    await expect(kiosk).toHaveCSS("background-color", await token(page, "--gruppen-grund"));
+    await expect(page.locator(".kiosk-kopf .logo-hell")).toBeVisible();
+    await istKarte(page, page.locator(".kiosk-eintragen"));
+  });
 
-      const kiosk = page.locator(".kiosk");
-      await expect(kiosk).toHaveCSS("background-color", DUNKEL.grund);
-      await expect(kiosk).toHaveCSS("color-scheme", "dark");
-      // Auf dunklem Grund das weiße Logo
-      await expect(page.locator(".kiosk-kopf .logo-dunkel")).toBeVisible();
-      await expect(page.locator(".kiosk-kopf .logo-hell")).toBeHidden();
-      // Auch die Spalte „Eintragen“ ist dunkel, keine helle Insel mehr.
-      await istGruppe(page.locator(".kiosk-eintragen"));
-    });
-  }
-
-  test("drei Spalten nebeneinander, großer Titel in der Systemschrift", async ({ page }) => {
+  test("drei Spalten nebeneinander, großer Titel in der Anzeigeschrift", async ({ page }) => {
     await kioskOeffnen(page);
 
     const spalten = [page.locator(".kiosk-wer"), page.locator(".kiosk-was"), page.locator(".kiosk-eintragen")];
@@ -71,30 +66,39 @@ test.describe("Kiosk im iOS-Stil (TCM-45)", () => {
     expect(eintragen.x + eintragen.width).toBeLessThanOrEqual(1180);
 
     const titel = page.getByRole("heading", { level: 1, name: "Getränke an der Theke" });
-    await expect(titel).toHaveCSS("font-size", "34px");
+    await expect(titel).toHaveCSS("font-size", "30px");
     await expect(titel).toHaveCSS("font-weight", "700");
-    for (const el of [titel, page.locator(".kiosk-kacheln .name").first(), page.getByPlaceholder("Name eingeben…")]) {
-      expect(await el.evaluate((e) => getComputedStyle(e).fontFamily)).toMatch(/^system-ui/);
-    }
+    expect(await titel.evaluate((e) => getComputedStyle(e).fontFamily)).toMatch(/Space Grotesk/);
 
-    // „Von vorn“ ist ein Zweit-Knopf als Pille (blueSoft, ohne Rand).
+    // Namen brechen nicht mitten im Wort: jede Kachel ist breit genug für ihren Namen.
+    for (const name of await page.locator(".kiosk-kacheln .name").all()) {
+      const passt = await name.evaluate((e) => e.scrollWidth <= e.clientWidth + 1);
+      expect(passt, await name.textContent() ?? "").toBe(true);
+    }
+    // Das Plus deckt den Preis nicht zu.
+    const erste = page.locator(".kiosk-kacheln li").first();
+    const preis = (await erste.locator(".preis").boundingBox())!;
+    const plus = (await erste.locator(".kiosk-plus").boundingBox())!;
+    expect(preis.x + preis.width).toBeLessThanOrEqual(plus.x);
+
+    // „Von vorn“ ist ein Zweit-Knopf als Pille mit Rand.
     const vonVorn = page.getByRole("button", { name: "Von vorn" });
-    await expect(vonVorn).toHaveCSS("background-color", DUNKEL.blueSoft);
-    await expect(vonVorn).toHaveCSS("border-top-width", "0px");
+    await expect(vonVorn).toHaveCSS("background-color", await token(page, "--surf"));
+    await expect(vonVorn).toHaveCSS("border-top-width", "1px");
     expect((await vonVorn.boundingBox())!.height).toBeGreaterThanOrEqual(48);
   });
 
-  test("Suche ohne Rand, Treffer als gruppierte Liste, gewählt in blue", async ({ page }) => {
+  test("Suche als Kasten, Treffer als Karte, gewählt in blue", async ({ page }) => {
     await kioskOeffnen(page);
 
     const feld = page.locator(".kiosk-suche");
-    await expect(feld).toHaveCSS("border-top-width", "0px");
+    await expect(feld).toHaveCSS("border-top-width", "1px");
     await page.getByPlaceholder("Name eingeben…").fill("Mitspiel");
 
     const liste = page.locator(".kiosk-treffer");
     const zeilen = liste.locator("button");
     await expect(zeilen.first()).toBeVisible();
-    await istGruppe(liste);
+    await istKarte(page, liste);
     // Zeilen ohne eigenen Rand und mindestens 48 hoch (Finger)
     await expect(zeilen.first()).toHaveCSS("border-top-width", "0px");
     expect((await zeilen.first().boundingBox())!.height).toBeGreaterThanOrEqual(48);
@@ -107,20 +111,20 @@ test.describe("Kiosk im iOS-Stil (TCM-45)", () => {
     const max = zeilen.filter({ hasText: "Max" });
     await max.click();
     await expect(max).toHaveAttribute("aria-pressed", "true");
-    await expect(max.locator(".avatar")).toHaveCSS("background-color", DUNKEL.blue);
+    await expect(max.locator(".avatar")).toHaveCSS("background-color", await token(page, "--blue"));
   });
 
-  test("Kacheln ohne Rand, Stepper wie in iOS: Plus, dann Kapsel −/Zahl/+", async ({ page }) => {
+  test("Kacheln als Karten, Stepper wie in iOS: Plus, dann Kapsel −/Zahl/+", async ({ page }) => {
     await kioskOeffnen(page);
 
     const eintrag = page.locator(".kiosk-kacheln li").first();
     const kachel = eintrag.locator(".kachel-knopf");
-    await istGruppe(kachel);
+    await istKarte(page, kachel);
 
     // Ohne Menge: ein gefülltes Plus in blue, kein Minus
     const plus = eintrag.locator(".kiosk-plus");
     await expect(plus).toBeVisible();
-    await expect(plus).toHaveCSS("background-color", DUNKEL.blue);
+    await expect(plus).toHaveCSS("background-color", await token(page, "--blue"));
     await expect(eintrag.getByRole("button", { name: /eins weniger/ })).toHaveCount(0);
 
     // Tippen auf das Plus zählt eins dazu: es lässt den Klick zur Kachel
@@ -128,10 +132,10 @@ test.describe("Kiosk im iOS-Stil (TCM-45)", () => {
     await plus.click({ force: true });
     const kapsel = eintrag.locator(".kiosk-stepper");
     await expect(kapsel).toBeVisible();
-    await expect(kapsel).toHaveCSS("background-color", DUNKEL.blueSoft);
+    await expect(kapsel).toHaveCSS("background-color", await token(page, "--blue"));
     await expect(kapsel.locator(".zahl")).toHaveText("1");
     await expect(plus).toHaveCount(0);
-    // Gewählt: Ring in blue, die Kachel behält ihre Größe
+    // Gewählt: Rand und Ring in blue
     await expect(kachel).toHaveCSS("box-shadow", /inset/);
 
     // Das Plus der Kapsel zählt weiter, das Minus nimmt weg.
@@ -197,13 +201,13 @@ test.describe("Kiosk im iOS-Stil (TCM-45)", () => {
     expect((await posten.first().boundingBox())!.height).toBeGreaterThanOrEqual(44);
 
     const summe = spalte.locator(".zusammen b");
-    await expect(summe).toHaveCSS("font-size", "34px");
+    await expect(summe).toHaveCSS("font-size", "36px");
     await expect(summe).toHaveCSS("font-variant-numeric", "tabular-nums");
     await expect(spalte.locator(".zusammen span")).toHaveCSS("text-transform", "none");
 
     const los = page.getByRole("button", { name: /^Für .+ eintragen$/ });
     await expect(los).toBeEnabled();
-    await expect(los).toHaveCSS("background-color", DUNKEL.blue);
+    await expect(los).toHaveCSS("background-color", await token(page, "--blue"));
     const box = (await los.boundingBox())!;
     expect(box.height).toBeGreaterThanOrEqual(56);
     // Pille: Radius mindestens die halbe Höhe

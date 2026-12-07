@@ -8,6 +8,8 @@ import {
   beitragsartZuordnen,
 } from "@/app/admin/mitglieder/[id]/finanz-aktionen";
 import { Listenzeile } from "@/components/Listenzeile";
+import { KnopfInhalt } from "@/components/KnopfInhalt";
+import { Rueckmeldung } from "@/components/Rueckmeldung";
 
 export interface BeitragsZeile {
   fee_type_id: string;
@@ -91,9 +93,7 @@ export function BeitragsartenKarte({
       </div>
 
       {meldung && (
-        <div className={`hinweis ${meldung.ok ? "erfolg" : "fehler"}`} role="status">
-          {meldung.text}
-        </div>
+        <Rueckmeldung meldung={meldung} />
       )}
 
       {zugeordnet.length > 0 && (
@@ -135,7 +135,7 @@ export function BeitragsartenKarte({
       )}
 
       {!offen ? (
-        <button
+        <button data-laden
           className="knopf"
           disabled={laeuft || verfuegbar.length === 0}
           onClick={() => setOffen(true)}
@@ -182,7 +182,7 @@ export function BeitragsartenKarte({
               Abbrechen
             </button>
             <button className="knopf" disabled={laeuft}>
-              {laeuft ? "Wird zugeordnet…" : "Zuordnen"}
+              <KnopfInhalt laedt={laeuft} ladetext="Wird zugeordnet…">Zuordnen</KnopfInhalt>
             </button>
           </div>
         </form>

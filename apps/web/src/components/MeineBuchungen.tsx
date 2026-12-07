@@ -6,6 +6,7 @@ import { austragen, stornieren } from "@/app/plan/aktionen";
 import { Leerzustand } from "@/components/Leerzustand";
 import { Rueckfrage } from "./Rueckfrage";
 import { Avatare, DatumKachel, LANGDATUM, UHR, relativerTag } from "./SpielKarteTeile";
+import { Rueckmeldung } from "@/components/Rueckmeldung";
 
 export interface MeineBuchung {
   booking_id: string;
@@ -54,9 +55,7 @@ export function MeineBuchungen({ buchungen, jetzt, ich = null, gesucht = [] }: {
   return (
     <>
       {meldung && (
-        <div className={`hinweis ${meldung.ok ? "erfolg" : "fehler"}`} role="status">
-          {meldung.text}
-        </div>
+        <Rueckmeldung meldung={meldung} />
       )}
 
       {/*
@@ -122,7 +121,7 @@ export function MeineBuchungen({ buchungen, jetzt, ich = null, gesucht = [] }: {
                   <span className="mit">{vorbei ? "Vorbei" : "Läuft"}</span>
                 ) : (
                   <>
-                    <button
+                    <button data-laden
                       type="button"
                       className="leise-rot"
                       disabled={laeuft}
@@ -142,7 +141,7 @@ export function MeineBuchungen({ buchungen, jetzt, ich = null, gesucht = [] }: {
                             : "Trägst du dich aus, wird die ganze Buchung storniert. Alle Beteiligten werden benachrichtigt."}
                         </span>
                         <span className="knopfreihe">
-                          <button
+                          <button data-laden
                             type="button"
                             className="knopf gefahr klein"
                             disabled={laeuft}

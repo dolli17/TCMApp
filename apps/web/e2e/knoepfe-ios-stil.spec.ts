@@ -46,7 +46,7 @@ test.describe("Knöpfe und Rückfragen im iOS-Stil (TCM-55)", () => {
       const verlassen = blatt.getByRole("button", { name: "Seite verlassen" });
       const weiter = blatt.getByRole("button", { name: "Weiter auswählen" });
       expect((await verlassen.boundingBox())!.y).toBeLessThan((await weiter.boundingBox())!.y);
-      await expect(weiter).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+      await expect(weiter).toHaveCSS("background-color", "rgb(255, 255, 255)");
       // Der Fokus steht auf dem harmlosen Knopf.
       await expect(weiter).toBeFocused();
 
