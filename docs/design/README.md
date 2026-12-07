@@ -1,7 +1,8 @@
 # Design – hier anfangen
 
 Stand 07.12.2026. Wer eine Oberfläche baut oder ändert, liest zuerst diese Seite
-und dann die Datei, die für die Oberfläche gilt.
+und dann die Datei, die für die Oberfläche gilt. Für das Web führt der Skill
+`.claude/skills/webdesign` Schritt für Schritt durch die Arbeit.
 
 ## Was gilt
 

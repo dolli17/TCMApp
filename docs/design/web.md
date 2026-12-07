@@ -131,7 +131,8 @@ global auf Elemente.
 
 1. Die Seite trägt `neu` und nutzt die Bausteine aus Abschnitt 3; es gibt keinen
    zweiten Baustein für dasselbe.
-2. Angesehen bei 1280 und 390 px Breite, hell und dunkel. Nichts ragt seitlich
+2. Angesehen bei 1280 und 390 px Breite, hell und dunkel
+   (`node apps/web/scripts/fotos.mjs --wer admin /pfad`). Nichts ragt seitlich
    heraus, nichts bricht mitten im Wort um.
 3. Barrierefreiheit: `e2e/barrierefreiheit.spec.ts` (axe) ohne schwere
    Verstöße, Kontrast mindestens 4,5:1, Tippziele mindestens 44, Icon-Knöpfe mit
