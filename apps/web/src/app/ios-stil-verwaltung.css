@@ -135,7 +135,7 @@
   font-size: var(--font-size-rolle-summe, 22px); font-weight: 700; letter-spacing: normal; line-height: 1.2;
 }
 .verwaltung .aufgabe-gross p { font-size: var(--font-size-rolle-nebentext); color: var(--ink-2); }
-.verwaltung .aufgabe-gross .knopf { margin-top: 12px; min-height: 44px; border-radius: 22px; font-weight: 600; }
+.verwaltung .aufgabe-gross .knopf { margin-top: 12px; }
 @media (min-width: 1100px) {
   .verwaltung .aufgabe-gross { min-height: 0; padding: 18px 20px; border-radius: var(--radius-gruppe); }
   .verwaltung .aufgabe-gross .titel { font-size: var(--font-size-rolle-summe, 22px); }
@@ -292,9 +292,7 @@
 }
 .verwaltung .naechster-schritt p { font-size: var(--font-size-rolle-nebentext); }
 /* Nur die Knöpfe des Schritts; die kleinen Knöpfe der Rückfrage behalten ihre Größe. */
-.verwaltung .naechster-schritt .knopf:not(.rueckfrage .knopf) {
-  height: 44px; min-height: 44px; border-radius: 22px; font-weight: 600;
-}
+
 /* „auf Blau“ war für die blaue Karte gedacht; auf surf ein ruhiger Knopf,
    der wie vorher beim Darüberfahren eine Stufe dunkler wird. */
 .verwaltung .naechster-schritt .knopf.auf-blau { background: var(--surf-2); }
@@ -345,7 +343,6 @@
 }
 .verwaltung .einstellung > .beschreibung { font-size: var(--font-size-rolle-nebentext-klein); color: var(--muted); }
 .verwaltung .einstellungs-fuss { font-family: var(--font-system); }
-.verwaltung .einstellungs-fuss .knopf { height: 44px; min-height: 44px; border-radius: 22px; font-family: var(--font-system); }
 
 /* Art der Veranstaltung: Kapseln wie die Filter (gewählt blue, sonst Rand). */
 .verwaltung .art-wahl-veranstaltung button {
@@ -364,11 +361,7 @@
 .verwaltung .veranstaltungs-formular label small { font-size: var(--font-size-rolle-nebentext-klein); }
 .verwaltung .veranstaltungs-formular > :is(.unterzeile, .schalter) { padding: 0 var(--space-gruppen-rand); }
 .verwaltung .veranstaltungs-formular .formular-fuss { flex-direction: column-reverse; align-items: stretch; gap: 8px; }
-.verwaltung .veranstaltungs-formular .formular-fuss > .knopf {
-  height: 52px; min-height: 52px; border-radius: 26px; font-family: var(--font-system); font-size: var(--font-size-rolle-zeile);
-}
-.verwaltung .veranstaltungs-formular .formular-fuss > .knopf.leise { border-color: transparent; background: transparent; color: var(--blue-ink); }
-.verwaltung .veranstaltungs-formular .formular-fuss > .knopf.leise:hover:not(:disabled) { background: color-mix(in srgb, var(--ink) 6%, transparent); }
+.verwaltung .veranstaltungs-formular .formular-fuss > .knopf { min-height: 48px; }
 
 /* Veranstaltung: die Kopfzeile mit Art und Stand gehört zum Titel, der
    Rückweg sieht aus wie im VerwaltungsKopf. */
@@ -385,4 +378,4 @@
 
 /* Blatt „Merkmal“: Speichern als Haupt-Knopf über die ganze Breite,
    Löschen und Rückfrage leise darunter. */
-.verwaltung .blatt .detailkopf.aktionen > .knopf.haupt { flex: 1 1 100%; min-height: 52px; }
+.verwaltung .blatt .detailkopf.aktionen > .knopf.haupt { flex: 1 1 100%; min-height: 48px; }

@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { ZurueckKnopf } from "@/components/ZurueckKnopf";
 import { getCurrentMember } from "@/lib/supabase/server";
 import { KontoReiter, ProfilNav, type KontoReiterName } from "@/components/KontoReiter";
 
@@ -32,12 +32,14 @@ export async function KontoUnterseite({
   const aktiv: KontoReiterName = reiter ?? (zuProfil ? "profil" : "uebersicht");
   const kopf = (
     <header className="unterseite-kopf">
-      {zuProfil ? (
-        <Link href="/konto/profil" className="zurueck">‹ {name}</Link>
-      ) : (
-        <Link href="/konto" className="zurueck">‹ Konto</Link>
-      )}
-      <h1 className="pagetitle">{titel}</h1>
+      <div className="titel-mit-zurueck">
+        {zuProfil ? (
+          <ZurueckKnopf href="/konto/profil" label={`Zurück zu ${name}`} />
+        ) : (
+          <ZurueckKnopf href="/konto" label="Zurück zum Konto" />
+        )}
+        <h1 className="pagetitle">{titel}</h1>
+      </div>
       {text && <p className="unterzeile">{text}</p>}
     </header>
   );

@@ -95,7 +95,7 @@ for (const [geraet, viewport] of [
       await expect(knopf).toHaveCSS("background-color", await token(page, "--blue"));
       const k = await knopf.boundingBox();
       const g = await gruppe.boundingBox();
-      expect(k!.height).toBeGreaterThanOrEqual(50);
+      expect(k!.height).toBeGreaterThanOrEqual(48);
       expect(Math.abs(k!.width - g!.width)).toBeLessThanOrEqual(2);
 
       const vergessen = page.getByRole("link", { name: "Passwort vergessen?" });

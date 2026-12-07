@@ -185,40 +185,10 @@ a.avatar:hover { text-decoration: none; }
      .knopf        hellblau - alles Zweite ("Getränk buchen", "Mitspielen")
      .knopf.leise  weiss mit Linie - neutral ("Doch nicht", "Abbrechen")
    Gelb ist kein Knopf. */
-.knopf {
-  appearance: none; cursor: pointer;
-  font-family: var(--font-display); font-weight: 600; font-size: 16px; line-height: 1.2;
-  border-radius: var(--radius-knopf); padding: 0 20px; min-height: 52px;
-  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-  background: var(--blue-soft); color: var(--blue-ink);
-  border: 1px solid color-mix(in srgb, var(--blue) 22%, transparent);
-  text-decoration: none;
-}
-.knopf:hover { background: color-mix(in srgb, var(--blue) 16%, var(--surf)); text-decoration: none; }
-.knopf:disabled { opacity: .5; cursor: not-allowed; }
-.knopf.haupt { background: var(--blue); color: var(--on-brand); border-color: transparent; }
-/* Abdunkeln statt blue-ink: das ist im Dunkeln ein helles Blau, auf dem die
-   weisse Schrift verschwand. */
-.knopf.haupt:hover { background: color-mix(in srgb, var(--blue) 86%, #000); }
-.knopf.leise {
-  background: var(--surf); color: var(--ink);
-  border: 1px solid var(--line-2);
-}
-.knopf.leise:hover { border-color: var(--blue); color: var(--blue-ink); background: var(--surf); }
-/* Gesperrt ist neutral statt blassblau: ein ausgewaschener Hauptknopf sieht aus wie
-   "gleich geht's" und nicht wie "es fehlt noch etwas" (U26). Der Grund steht
-   daneben (SperrGrund). */
-.knopf.haupt:disabled,
-.knopf.haupt[aria-disabled="true"] {
-  background: var(--surf-3); color: var(--muted); opacity: 1; border-color: transparent;
-}
+/* Die Knöpfe selbst stehen in knoepfe-felder.css. */
 .sperrgrund { margin: 8px 0 0; font-size: 14px; line-height: 1.4; color: var(--ink-2); }
 .fenster-fuss > .sperrgrund { flex: 1 1 180px; align-self: center; margin: 0; }
 .blatt-fuss > .sperrgrund { margin: 0; text-align: center; }
-.knopf.klein {
-  font-size: 14px; padding: 0 14px; min-height: 40px;
-}
-.knopf.block { width: 100%; }
 
 /* ---------------------------------------------------------------------------
    Formulare
@@ -654,8 +624,6 @@ ul.marken:not(:has(.chip)) { margin-bottom: 9px; gap: 6px; }
 
 .gasthinweis { margin: 8px 0 0; color: var(--ink-2); }
 
-.knopf.gefahr { background: var(--red); border-color: var(--red); color: var(--on-brand); }
-.knopf.gefahr:hover { background: color-mix(in srgb, var(--red) 86%, #000); }
 
 /* --- Admin-Dashboard: Einstellungen --------------------------------------- */
 .karte.einstellungen { margin-bottom: 20px; }
@@ -892,7 +860,7 @@ a.heute-karte:hover { text-decoration: none; border-color: var(--line-2); }
 .heute-karte.ohne b { font-family: var(--font-display); font-size: 22px; margin-top: 6px; }
 
 .home-aktionen { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 16px; }
-.home-aktionen .knopf { min-height: 56px; padding: 0 12px; font-size: 15.5px; white-space: nowrap; }
+.home-aktionen .knopf { white-space: nowrap; }
 .home-aktionen svg { width: 20px; height: 20px; flex: 0 0 auto; }
 @media (max-width: 359px) { .home-aktionen { grid-template-columns: 1fr; } }
 
@@ -1223,7 +1191,7 @@ dialog.fenster.blatt.breit { width: min(680px, calc(100vw - 24px)); }
 .gesucht-text svg { width: 18px; height: 18px; flex: 0 0 auto; margin-top: 1px; }
 /* Zwei Knöpfe nebeneinander im Fuß: die Entscheidung und "Doch nicht" */
 .knopf-paar { display: flex; gap: 10px; }
-.knopf-paar .knopf { flex: 1 1 auto; min-width: 0; min-height: 56px; padding: 0 14px; text-align: center; }
+.knopf-paar .knopf { flex: 1 1 auto; min-width: 0; min-height: 48px; padding: 0 14px; text-align: center; }
 /* Zerstörendes vor der Rückfrage: roter Text mit Symbol, keine Fläche */
 .gefahr-link {
   justify-self: center; display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px;
@@ -1239,7 +1207,6 @@ dialog.fenster.blatt.breit { width: min(680px, calc(100vw - 24px)); }
   background: transparent; cursor: pointer; text-decoration: none;
   font-family: var(--font-display); font-size: 15px; font-weight: 600; color: var(--blue-ink);
 }
-.textknopf:hover { text-decoration: underline; }
 .textknopf:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 .blatt .sperrbereich { justify-items: center; }
 .blatt .fenster-inhalt > .hinweis { margin: 0; }
@@ -1376,13 +1343,6 @@ fieldset.suchfilter { border: 0; padding: 0; margin: 0; min-width: 0; display: g
 /* Der nächste Schritt über dem gesperrten Knopf: in Schrift, nicht im
    Grau des Knopfs, damit klar ist, was fehlt (U65). */
 .blatt-fuss .hinweis.besetzung { font-size: 15px; font-weight: 600; line-height: 1.4; color: var(--ink); }
-.knopf.gross { min-height: 56px; font-size: 16px; }
-.knopf.gefahr-leise {
-  min-height: 52px; background: transparent; color: var(--red-ink); box-shadow: none;
-  border: 1.5px solid color-mix(in srgb, var(--red) 40%, transparent);
-}
-.knopf.gefahr-leise:hover { background: color-mix(in srgb, var(--red) 8%, transparent); }
-.knopf.gefahr.block { min-height: 52px; }
 /* 14 statt 12,5 px: "Stornieren geht bis Spielbeginn" gehört zur Entscheidung (U65) */
 .fussnote { margin: 0; text-align: center; font-size: 14px; color: var(--muted); }
 
@@ -1534,7 +1494,7 @@ fieldset.suchfilter { border: 0; padding: 0; margin: 0; min-width: 0; display: g
 }
 .eintragen-leiste b { display: block; font-family: var(--font-display); font-size: 16px; }
 .eintragen-leiste small { display: block; font-family: var(--font-display); font-size: 11px; letter-spacing: var(--tracking-kicker); text-transform: uppercase; color: var(--muted); }
-.eintragen-leiste .knopf { min-height: 52px; padding: 0 24px; }
+.eintragen-leiste .knopf { min-height: 48px; padding: 0 24px; }
 /* Am Telefon liegt die Leiste über dem Inhalt: unten so viel Platz mehr, dass
    die letzten Zeilen darüber zu stehen kommen (U72). */
 @media (max-width: 767px) {
@@ -2004,7 +1964,7 @@ dl.angaben dd { margin: 0; font-weight: 600; text-align: right; }
 .naechster-schritt .kicker { color: var(--blue-ink); }
 .naechster-schritt .titel { font-size: 24px; font-weight: 800; letter-spacing: -.3px; line-height: 1.15; }
 .naechster-schritt p { margin: 0; font-size: 14px; line-height: 1.5; color: var(--ink-2); }
-.naechster-schritt .knopf { height: 50px; padding: 0 16px; border-radius: 14px; font-size: 15px; text-decoration: none; }
+
 .naechster-schritt .knopf.haupt { box-shadow: none; }
 /* Auf Blau in Weiss wie der übrige Text der Karte, als eigene Zeile. */
 .naechster-schritt .sperrgrund { color: inherit; flex-basis: 100%; }
@@ -2168,7 +2128,6 @@ dl.angaben dd { margin: 0; font-weight: 600; text-align: right; }
 .serienformular, .blatt .sperrformular { display: grid; gap: 16px; }
 .blatt .sperrformular > .fenster-fuss { margin-top: 0; padding-top: 0; border-top: 0; }
 .folgen-liste { margin: 8px 0 0; padding-left: 18px; font-size: 13.5px; }
-.knopf.gross { min-height: 56px; font-size: 16px; }
 /* Chips statt Auswahlliste bei bis zu acht Optionen */
 .chipwahl { border: 0; margin: 0; padding: 0; }
 .chipwahl legend, .chipwahl .legende-text {
@@ -2207,7 +2166,7 @@ dl.angaben dd { margin: 0; font-weight: 600; text-align: right; }
 .aufgabe-gross .kicker { color: var(--blue-ink); }
 .aufgabe-gross .titel { font-size: 28px; font-weight: 800; letter-spacing: -.4px; line-height: 1.08; margin-top: 2px; }
 .aufgabe-gross p { margin: 0; font-size: 14.5px; color: var(--ink-2); }
-.aufgabe-gross .knopf { margin-top: auto; align-self: flex-start; min-height: 44px; padding: 0 18px; border-radius: 22px; font-family: var(--font-text); font-size: 15px; font-weight: 800; text-decoration: none; }
+.aufgabe-gross .knopf { margin-top: auto; align-self: flex-start; }
 @media (min-width: 1100px) {
   .aufgabe-gross { min-height: 200px; padding: 26px 28px; border-radius: 28px; }
   .aufgabe-gross .titel { font-size: 34px; }
@@ -2248,17 +2207,11 @@ dl.angaben dd { margin: 0; font-weight: 600; text-align: right; }
   .verwaltung-kopf .zurueck { color: var(--blue-ink); font-size: 15px; font-weight: 600; margin-bottom: 2px; }
   .verwaltung-kopf.unterseite .zurueck { margin: 0; }
   .verwaltung-kopf .pagetitle { font-size: 34px; }
-  .verwaltung-kopf .aktionen .knopf.haupt {
-    min-height: 40px; padding: 0 14px 0 10px;
-    font-size: 14.5px; white-space: nowrap;
-  }
-  .verwaltung-kopf .aktionen .knopf.haupt svg { width: 16px; height: 16px; }
+  .verwaltung-kopf .aktionen .knopf.haupt { white-space: nowrap; }
   /* Ein zweiter, leiser Knopf (Finanzen: „Forderung anlegen“, TCM-67) steht
      kompakt unter dem gelben, statt den Titel zu quetschen. */
   .kasse > .verwaltung-kopf .aktionen { flex-direction: column; align-items: flex-end; gap: 6px; }
-  .kasse > .verwaltung-kopf .aktionen .knopf:not(.haupt) {
-    min-height: 40px; padding: 0 12px; font-size: 14.5px; white-space: nowrap;
-  }
+  .kasse > .verwaltung-kopf .aktionen .knopf:not(.haupt) { white-space: nowrap; }
   .verwaltung-kopf .unterzeile { display: none; }
 }
 
@@ -2335,7 +2288,6 @@ dl.angaben dd { margin: 0; font-weight: 600; text-align: right; }
 .kompakt .mitglied-profil .schnell { width: auto; display: flex; gap: 8px; }
 .kompakt .schnellaktion { width: 48px; min-height: 48px; border-radius: 16px; background: var(--surf-2); border: 0; box-shadow: none; }
 .kompakt .schnellaktion span { display: none; }
-.kompakt .mitglied-profil .knopf.leise { min-height: 48px; border-radius: 16px; background: var(--surf-2); border: 0; }
 .kompakt .mitglied-gruppen { gap: 18px; align-items: start; }
 @container (min-width: 640px) {
   .kompakt .mitglied-gruppen { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -2590,13 +2542,6 @@ dialog.fenster:not(.blatt) > .fenster-rueckfrage { margin: 8px 22px 0; }
 .event-vergangen-link { margin: 4px 0 0; text-align: center; font-weight: 600; }
 
 .event-kopf { margin: 0 0 18px; }
-.rueck-kreis {
-  width: 44px; height: 44px; border-radius: 22px; margin-bottom: 14px;
-  display: inline-flex; align-items: center; justify-content: center;
-  background: var(--surf-2); border: 1px solid var(--line); color: var(--ink);
-}
-.rueck-kreis:hover { background: var(--chip); text-decoration: none; }
-.rueck-kreis svg { width: 20px; height: 20px; }
 .event-kopf .event-marken .marke-klein:first-child { background: var(--chip); color: var(--ink-2); font-size: 12px; padding: 3px 10px; }
 .event-kopf .pagetitle { margin: 10px 0 4px; overflow-wrap: anywhere; }
 .event-kopf p { margin: 0; color: var(--ink-2); font-size: 15px; }

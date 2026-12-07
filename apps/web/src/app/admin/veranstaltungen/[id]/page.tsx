@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ZurueckKnopf } from "@/components/ZurueckKnopf";
 import { notFound } from "next/navigation";
 import {
   EVENT_KIND_LABEL, einzugGruppeSchluessel, eventBegonnen, eventStatusMarke, eventSchluss, eventSchlussVorbei, eventTagKurz,
@@ -63,8 +64,10 @@ export default async function VeranstaltungSeite({ params }: { params: Promise<{
     <div className="verwaltung veranstaltung-detail va-detail">
       <header className="verwaltung-kopf">
         <div>
-          <p className="brotkrumen"><Link href="/admin/veranstaltungen">Veranstaltungen</Link> / {e.title}</p>
-          <h1 className="pagetitle">{e.title}</h1>
+          <div className="titel-mit-zurueck">
+            <ZurueckKnopf href="/admin/veranstaltungen" label="Zurück zu den Veranstaltungen" />
+            <h1 className="pagetitle">{e.title}</h1>
+          </div>
           <p className="unterzeile">
             {/* Entwurf, Veröffentlicht und Abgesagt zeigen die Aktionen rechts;
                 hier steht nur, wie es um die Anmeldung steht. */}

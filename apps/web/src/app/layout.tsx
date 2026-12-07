@@ -15,6 +15,8 @@ import "./ios-stil-reste.css";
 import "./ios-stil-anmeldung.css";
 // Neues Webdesign: Rahmen für alle, Inhalt für Seiten mit der Klasse "neu"
 import "./neues-design.css";
+// Knöpfe, Zurück-Knopf und Auswahlfelder aus einer Quelle, ganz zuletzt
+import "./knoepfe-felder.css";
 import type { Metadata, Viewport } from "next";
 import { Suspense } from "react";
 import { headers } from "next/headers";

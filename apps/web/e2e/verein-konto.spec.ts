@@ -173,7 +173,7 @@ test.describe("Verein und Konto im iOS-Stil (TCM-42)", () => {
     await page.waitForURL(/\/konto\/abrechnung$/);
     await expect(page.getByRole("heading", { level: 1, name: "Abrechnung" })).toBeVisible();
     await expect(page.locator("main .forderungen").first()).toContainText(/Zusammen|Nichts offen\./);
-    await expect(page.getByRole("link", { name: "‹ Konto" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Zurück zum Konto" })).toBeVisible();
 
     // Die Profilkarte führt zu den Einstellungen; die Seite trägt den Namen
     // des Mitglieds (docs/begriffe.md).

@@ -44,7 +44,6 @@ export function EinstellungenKopf({ titel, unterzeile, children }: { titel: stri
   return (
     <header className="einstellungen-kopf">
       <div>
-        <p className="brotkrumen"><Link href="/admin/einstellungen">Einstellungen</Link> / {titel}</p>
         <h1 className="pagetitle">{titel}</h1>
         {unterzeile && <p className="unterzeile">{unterzeile}</p>}
       </div>

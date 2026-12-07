@@ -1,0 +1,111 @@
+/* ---------------------------------------------------------------------------
+   Knöpfe, Zurück-Knopf und Auswahlfelder: eine Quelle für das ganze Web
+
+   Lädt als letzte Datei. Vorlage ist das Board (.knopf, .knopf2, .knopf3,
+   .feld); die Mobbin-Referenzen bestätigen die Aufteilung:
+
+     .knopf.haupt        Haupt: blau gefüllt, 44 hoch
+     .knopf, .leise      Zweit: weiß mit Rand, 44 hoch
+     .knopf.klein        Klein: grau getönt ohne Rand, 36 hoch
+     .knopf.gefahr       rot gefüllt; klein, leise oder sanft: rot getönt
+     .gross              48 hoch (Hauptknopf unten im Blatt)
+     .block, .breit      über die ganze Breite
+
+   Alle sind Kapseln in der Systemschrift, 15/600. Beim Darüberfahren
+   ändert sich die Fläche, nie die Unterstreichung.
+   --------------------------------------------------------------------------- */
+
+.knopf {
+  appearance: none; line-height: 1.2;
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 44px; padding: 0 18px; border: 1px solid var(--line); border-radius: 999px;
+  background: var(--surf); color: var(--ink);
+  font-family: var(--font-system); font-size: 15px; font-weight: 600; letter-spacing: normal;
+  text-decoration: none; cursor: pointer;
+  transition: background-color .15s ease, border-color .15s ease, color .15s ease;
+}
+.knopf:hover { background: var(--chip); border-color: var(--line-2); color: var(--ink); text-decoration: none; }
+.knopf:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.knopf svg { width: 18px; height: 18px; flex: none; }
+
+.knopf.leise { background: var(--surf); border-color: var(--line); color: var(--ink); font-size: 15px; font-weight: 600; }
+.knopf.leise:hover { background: var(--chip); border-color: var(--line-2); color: var(--ink); }
+
+.knopf.haupt { padding: 0 20px; border-color: transparent; background: var(--blue); color: var(--on-brand); }
+.knopf.haupt:hover { background: color-mix(in srgb, var(--blue) 86%, #000); border-color: transparent; color: var(--on-brand); }
+
+.knopf.klein { min-height: 36px; padding: 0 14px; border-color: transparent; background: var(--chip); color: var(--ink); font-size: 14px; font-weight: 600; }
+.knopf.klein:hover { background: var(--line); border-color: transparent; }
+.knopf.klein svg { width: 16px; height: 16px; }
+.knopf.haupt.klein { background: var(--blue); color: var(--on-brand); }
+.knopf.haupt.klein:hover { background: color-mix(in srgb, var(--blue) 86%, #000); }
+
+.knopf.gross { min-height: 48px; padding: 0 24px; font-size: 16px; }
+.knopf.block, .knopf.breit { display: flex; width: 100%; }
+
+/* Gefahr: gefüllt nur als großer Knopf, sonst rot getönt. */
+.knopf.gefahr { border-color: transparent; background: var(--red); color: var(--on-brand); }
+.knopf.gefahr:hover { background: color-mix(in srgb, var(--red) 86%, #000); color: var(--on-brand); }
+.knopf.gefahr.klein, .knopf.gefahr-leise, .knopf.gefahr-sanft {
+  border-color: transparent; background: color-mix(in srgb, var(--red) 10%, var(--surf)); color: var(--red-ink); box-shadow: none;
+}
+.knopf.gefahr.klein:hover, .knopf.gefahr-leise:hover, .knopf.gefahr-sanft:hover {
+  background: color-mix(in srgb, var(--red) 16%, var(--surf)); color: var(--red-ink);
+}
+.knopf.gefahr:focus-visible, .knopf.gefahr-leise:focus-visible, .knopf.gefahr-sanft:focus-visible { outline-color: var(--red); }
+
+/* Gesperrt: blass, aber lesbar (U26). */
+.knopf:disabled, .knopf[aria-disabled="true"],
+.knopf:disabled:hover, .knopf[aria-disabled="true"]:hover {
+  border-color: transparent; background: var(--surf-3); color: var(--muted); opacity: 1; cursor: not-allowed;
+}
+
+/* --- Zurück ---------------------------------------------------------------- */
+/* Ein runder Knopf mit Pfeil links neben dem Titel (Wise, Square). */
+.rueck-kreis {
+  flex: none; width: 40px; height: 40px; margin: 0; padding: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  border: 0; border-radius: 50%; background: var(--chip); color: var(--ink);
+  text-decoration: none; transition: background-color .15s ease;
+}
+.rueck-kreis:hover { background: var(--line); color: var(--ink); text-decoration: none; }
+.rueck-kreis:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.rueck-kreis svg { width: 20px; height: 20px; }
+@media (max-width: 767px) { .rueck-kreis.nur-telefon { display: inline-flex !important; } }
+.event-kopf > .event-zurueck { margin-bottom: 12px; }
+.titel-mit-zurueck { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.titel-mit-zurueck > .pagetitle, .titel-mit-zurueck > .titelzeile { margin: 0; min-width: 0; }
+
+/* --- Auswahlfelder und Textfelder ------------------------------------------ */
+/* Frei stehende Felder: 44 hoch, Radius 14, Rand in rahmen. Die Auswahl hat
+   denselben Rahmen wie ein Textfeld und rechts ein Chevron. Zeilen in einer
+   Gruppe (.formraster, .einstellungs-felder) bleiben ohne Rahmen. */
+:is(input:where(:not([type="checkbox"], [type="radio"], [type="file"], [type="range"], [type="hidden"])), select, textarea):not(:where(.kiosk) *) {
+  border-radius: 14px;
+}
+select:not([multiple]):not(:where(.kiosk) *) {
+  padding-right: 40px; background-position: right 14px center; background-size: 16px; background-repeat: no-repeat;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23596A7D' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  cursor: pointer;
+}
+[data-theme="dunkel"] select:not([multiple]):not(:where(.kiosk) *) {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23879AAE' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="hell"]) select:not([multiple]):not(:where(.kiosk) *) {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23879AAE' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  }
+}
+select:not([multiple]):not(:where(.kiosk) *):hover { border-color: var(--ink-2, var(--ink)); }
+
+/* --- Links ----------------------------------------------------------------- */
+/* Links mit eigener Klasse (Knöpfe, Zeilen, Verweise) unterstreichen sich
+   beim Darüberfahren nicht; sie werden dunkler. Links im Fließtext bleiben
+   immer unterstrichen (globals.css, U58). */
+a[class]:hover, .textknopf:hover, .blatt-abbrechen:hover, .kopf-verweis:hover, .leerzustand .knopf:hover {
+  text-decoration: none;
+}
+:is(.textknopf, .blatt-abbrechen, .kopf-verweis, a.zurueck):hover {
+  color: color-mix(in srgb, var(--blue-ink) 75%, var(--ink));
+}
+.leerzustand .knopf:hover { background: transparent; border-color: transparent; color: color-mix(in srgb, var(--blue-ink) 75%, var(--ink)); }

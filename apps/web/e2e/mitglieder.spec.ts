@@ -217,7 +217,7 @@ test.describe("Mitgliederverwaltung", () => {
     await expect(page.getByRole("link", { name: /Mitgliedschaft beenden/ })).toHaveAttribute("href", /teil=austritt/);
 
     // Ohne Herkunft führt der Pfad zur Liste.
-    await expect(page.locator(".kopfleiste .zurueck").first()).toHaveText("Mitglieder");
+    await expect(page.locator(".akte-kopf .rueck-kreis")).toHaveAccessibleName("Zurück zu Mitglieder");
   });
 
   test("eine Notiz steht danach im Verlauf", async ({ page }) => {
@@ -234,14 +234,14 @@ test.describe("Mitgliederverwaltung", () => {
   test("von den Forderungen aus führt Zurück zu den Forderungen (TCM-68)", async ({ page }) => {
     await anmelden(page, NUTZER.admin);
     await page.goto(`/admin/mitglieder/${MITGLIED_ID.mitglied}?von=forderungen#geld`);
-    const zurueck = page.locator(".kopfleiste .zurueck").first();
-    await expect(zurueck).toHaveText("Forderungen");
+    const zurueck = page.locator(".akte-kopf .rueck-kreis");
+    await expect(zurueck).toHaveAccessibleName("Zurück zu Forderungen");
     await expect(zurueck).toHaveAttribute("href", "/admin/finanzen?abschnitt=forderungen");
     await expect(page.locator("section#geld")).toBeVisible();
 
     // Ein unbekannter Wert ändert nichts.
     await page.goto(`/admin/mitglieder/${MITGLIED_ID.mitglied}?von=irgendwo`);
-    await expect(page.locator(".kopfleiste .zurueck").first()).toHaveText("Mitglieder");
+    await expect(page.locator(".akte-kopf .rueck-kreis")).toHaveAccessibleName("Zurück zu Mitglieder");
   });
 
   test("die Suche filtert schon beim Tippen und behält den Chip", async ({ page }) => {

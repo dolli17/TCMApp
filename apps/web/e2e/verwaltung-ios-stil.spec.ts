@@ -77,7 +77,7 @@ test.describe("Verwaltung im iOS-Stil, Teil 3 (TCM-44)", () => {
       await expect(blatt.getByRole("button", { name: "Schließen" })).toHaveCount(0);
       const speichern = blatt.getByRole("button", { name: "Änderung speichern" });
       await expect(speichern).toHaveClass(/\bhaupt\b/);
-      await expect(speichern).toHaveCSS("height", "52px");
+      await expect(speichern).toHaveCSS("height", "48px");
       await blatt.getByRole("button", { name: "Abbrechen" }).click();
       await expect(blatt).toHaveCount(0);
     });
@@ -97,12 +97,13 @@ test.describe("Verwaltung im iOS-Stil, Teil 3 (TCM-44)", () => {
     test("Protokoll: der Knopf im Filter ist ein Zweit-Knopf in der Systemschrift", async ({ page }) => {
       await anmelden(page, NUTZER.admin);
       await page.goto("/admin/einstellungen/protokoll");
-      // Seit TCM-55 sind alle Knöpfe 17/600 in der Systemschrift; der Filter
-      // bleibt getönt (Zweit), nicht gefüllt.
+      // Alle Knöpfe sind 15/600 in der Systemschrift (knoepfe-felder.css);
+      // der Filter ist weiß mit Rand (Zweit), nicht gefüllt.
       const anzeigen = page.getByRole("button", { name: "Anzeigen" });
-      await expect(anzeigen).toHaveCSS("font-size", "17px");
+      await expect(anzeigen).toHaveCSS("font-size", "15px");
       expect(await anzeigen.evaluate((e) => getComputedStyle(e).fontFamily)).toMatch(/^system-ui/);
-      await expect(anzeigen).toHaveCSS("background-color", await token(page, "--blue-soft"));
+      await expect(anzeigen).toHaveCSS("background-color", await token(page, "--surf"));
+      await expect(anzeigen).toHaveCSS("border-top-width", "1px");
     });
   });
 

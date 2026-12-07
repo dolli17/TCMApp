@@ -270,8 +270,7 @@ body:has(.neu) { background: var(--bg); font-family: var(--font-text); }
 .home.neu .offen-zeile .titel small { font-size: 14px; color: var(--muted); }
 .home.neu .offen-zeile .titel small.offen-filter { margin-top: 2px; font-size: 13px; font-weight: 600; color: var(--blue-ink); }
 .home.neu .offen-zeile .knopf {
-  flex: 0 0 auto; min-height: 44px; padding: 0 16px; border-radius: 99px;
-  font-family: var(--font-display); font-size: 14px; font-weight: 600;
+  flex: 0 0 auto;
 }
 
 /* Demnächst im Verein: Kacheln mit Datum */
@@ -500,11 +499,6 @@ body .neu .plan-segmente a[aria-current="page"] {
 }
 .plaetze.neu .offen-karte .fuss { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .plaetze.neu .offen-karte strong { font-size: 15px; font-weight: 400; color: var(--ink-2); }
-.plaetze.neu .offen-karte .knopf {
-  min-height: 44px; padding: 0 20px; border-radius: 99px; border-color: transparent;
-  background: var(--blue); color: var(--on-brand); font-family: var(--font-display); font-size: 15px; font-weight: 700;
-}
-.plaetze.neu .offen-karte .knopf:hover { background: color-mix(in srgb, var(--blue) 86%, #000); }
 
 /* --- Verein: Getränke, Veranstaltungen, Arbeitsdienst ------------------------
    Boards Verein. Am Telefon bleiben die Gruppen wie in iOS (GetraenkeAnsicht,
@@ -1199,14 +1193,8 @@ dialog.fenster.blatt-neu .blatt-fehler {
 }
 dialog.fenster.blatt-neu .blatt-fehler svg { width: 18px; height: 18px; flex: none; margin-top: 1px; }
 dialog.fenster.blatt-neu .hinweis.besetzung { font-weight: 400; margin: 0; padding: 0; border: 0; background: none; text-align: center; font-size: 14px; color: var(--ink-2); }
-dialog.fenster.blatt-neu .knopf { border-radius: 999px; font-family: var(--font-display); font-weight: 700; }
-dialog.fenster.blatt-neu .knopf.gross { min-height: 52px; font-size: 16px; }
 dialog.fenster.blatt-neu .knopf.haupt.wartet { background: var(--surf); color: var(--ink); border: 1px solid #76869A; }
-dialog.fenster.blatt-neu .knopf.gefahr-sanft { background: #FBEAE8; color: #B3372D; border: 0; }
-dialog.fenster.blatt-neu .knopf.gefahr-sanft:hover { background: #F6DAD6; }
 dialog.fenster.blatt-neu .knopf.sanft { background: var(--blue-soft); color: var(--blue-ink); border: 0; }
-dialog.fenster.blatt-neu .knopf.leise { background: var(--surf); color: var(--ink); border: 1px solid var(--line); }
-dialog.fenster.blatt-neu .knopf.gefahr { background: #C4433A; border-color: #C4433A; color: #fff; }
 dialog.fenster.blatt-neu .knopf.gefahr.rand { background: var(--surf); color: var(--red-ink); border: 1.5px solid #C4433A; }
 dialog.fenster.blatt-neu .blatt-feld.fehler + .sperrgrund, dialog.fenster.blatt-neu .blatt-gruppe .sperrgrund { margin: 0; color: var(--red-ink); font-size: 14px; font-weight: 600; text-align: left; }
 dialog.fenster.blatt-neu .knopf-paar { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
@@ -1286,10 +1274,6 @@ dialog.fenster.blatt-neu .textknopf.zurueck { justify-self: center; font-size: 1
 .mitglieder-neu > .verwaltung-kopf .unterzeile a { color: inherit; text-decoration: none; }
 .mitglieder-neu > .verwaltung-kopf .unterzeile a:hover { color: var(--blue-ink); }
 .kopf-aktionen { display: flex; gap: 12px; align-items: center; }
-.kopf-aktionen .knopf { height: 44px; padding: 0 20px; border-radius: 999px; font-size: 16px; font-weight: 600; display: inline-flex; align-items: center; gap: 10px; }
-.kopf-aktionen .knopf svg { width: 18px; height: 18px; }
-.kopf-aktionen .knopf.leise { background: var(--surf); border: 1px solid var(--line); color: var(--ink); }
-.kopf-aktionen .knopf.haupt { background: var(--blue); color: #fff; border: 0; }
 .ansichten { display: flex; flex-wrap: wrap; gap: 10px; }
 .ansichten a {
   display: inline-flex; align-items: center; gap: 10px; height: 38px; padding: 0 14px; border: 1px solid var(--line); border-radius: 999px;
@@ -1417,7 +1401,6 @@ dialog.fenster.blatt-neu .textknopf.zurueck { justify-self: center; font-size: 1
 .notiz-feld { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 18px 0 8px; padding: 6px 6px 6px 18px; border: 1px solid var(--line-2, #CBD5E1); border-radius: 16px; }
 .notiz-feld input { flex: 1 1 200px; min-width: 0; height: 44px; border: 0; outline: 0; background: none; font: inherit; font-size: 15px; color: var(--ink); }
 .notiz-feld:focus-within { border-color: var(--blue); box-shadow: 0 0 0 1px var(--blue); }
-.notiz-feld .knopf { height: 40px; padding: 0 16px; border-radius: 12px; background: var(--surf-2); border: 0; color: var(--ink); font-weight: 600; }
 .notiz-meldung { flex-basis: 100%; margin: 0 0 4px; font-size: 13px; color: var(--green-ink); }
 .notiz-meldung.fehler { color: var(--red-ink); }
 .verlauf-tag h3 { margin: 18px 0 6px; font-size: 13px; font-weight: 700; color: var(--ink-2); }
@@ -1443,7 +1426,6 @@ dialog.fenster.blatt-neu .textknopf.zurueck { justify-self: center; font-size: 1
 .geld-mandat { margin: 0 0 12px; padding: 10px 14px; border-radius: 12px; font-size: 14px; }
 .geld-mandat.warnung { background: #FFF6D1; color: #7A5C00; }
 .geld-mandat.ok { background: #E3F5EA; color: #1E7A45; }
-.geld-karte .knopf.haupt.breit { display: flex; justify-content: center; align-items: center; height: 44px; border-radius: 999px; background: var(--blue); color: #fff; font-weight: 600; text-decoration: none; }
 .zugang-karte h2, .jahr-karte h2 { margin-bottom: 12px; }
 .zugang-stand { display: flex; align-items: flex-start; gap: 10px; font-size: 14px; color: var(--ink-2); }
 .zugang-stand .statusmarke { flex: none; height: 24px; padding: 0 9px; border-radius: 999px; display: inline-flex; align-items: center; font-size: 12px; font-weight: 600; background: var(--chip); color: var(--ink-2); }
@@ -1467,7 +1449,6 @@ dialog.fenster.blatt-neu .textknopf.zurueck { justify-self: center; font-size: 1
 .antraege-neu > .verwaltung-kopf { display: flex; align-items: flex-start; justify-content: space-between; gap: 24px; max-width: none; width: 100%; }
 .antraege-neu > .verwaltung-kopf .pagetitle { font-family: var(--font-display); font-size: 36px; font-weight: 700; letter-spacing: -.02em; }
 .antraege-neu > .verwaltung-kopf .unterzeile { margin: 6px 0 0; color: var(--muted); font-size: 16px; }
-.antraege-neu .kopf-aktionen .knopf.leise { text-decoration: none; display: inline-flex; align-items: center; }
 .antrag-raster { display: grid; grid-template-columns: 300px minmax(0, 1fr) 340px; gap: 20px; align-items: start; }
 .antrag-liste.liste-gruppe { list-style: none; margin: 0; padding: 10px; border: 1px solid var(--line); border-radius: 20px; background: var(--surf); display: grid; gap: 2px; }
 .antrag-liste > li { border: 0; }
@@ -1503,14 +1484,8 @@ dialog.fenster.blatt-neu .textknopf.zurueck { justify-self: center; font-size: 1
 .antrag-entscheidung .antrag-feld:focus-within { border-color: var(--blue); box-shadow: 0 0 0 3px var(--blue-soft); }
 .antrag-entscheidung .antrag-feld span { font-size: 12px; color: var(--ink-2); }
 .antrag-entscheidung .antrag-feld input, .antrag-entscheidung .antrag-feld select { border: 0; outline: 0; padding: 0; min-height: 26px; background: none; font: inherit; font-size: 16px; color: var(--ink); }
-.antrag-entscheidung .knopf.haupt.breit { display: flex; align-items: center; justify-content: center; gap: 8px; height: 46px; border: 0; border-radius: 999px; background: var(--blue); color: #fff; font-size: 16px; font-weight: 600; }
-.antrag-entscheidung .knopf.haupt.breit svg { width: 18px; height: 18px; }
 .antrag-knoepfe { display: grid !important; grid-template-columns: 1fr auto; gap: 10px !important; }
-.antrag-knoepfe .knopf { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 44px; padding: 0 18px; border-radius: 999px; border: 1px solid var(--line); background: var(--surf); color: var(--ink); font-weight: 600; }
-.antrag-knoepfe .knopf svg { width: 16px; height: 16px; }
 .antrag-knoepfe .gefahr-text { color: var(--red-ink); }
-.antrag-knoepfe .knopf.gefahr { background: #C4433A; border-color: #C4433A; color: #fff; }
-.antrag-knoepfe .knopf.haupt { background: var(--blue); border-color: var(--blue); color: #fff; }
 .antrag-entscheidung .tasten { margin: 0; padding-top: 12px; border-top: 1px solid var(--line); display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink-2); }
 .antrag-entscheidung .tasten kbd { display: inline-grid; place-items: center; min-width: 20px; height: 20px; border-radius: 6px; background: var(--chip); font: inherit; font-size: 11px; font-weight: 700; }
 .antrag-entscheidung .tasten kbd + * { margin-right: 8px; }
@@ -1532,7 +1507,6 @@ dialog.fenster.blatt-neu .textknopf.zurueck { justify-self: center; font-size: 1
 .arbeitsdienst-neu > .verwaltung-kopf { display: flex; align-items: flex-start; justify-content: space-between; gap: 24px; max-width: none; width: 100%; }
 .arbeitsdienst-neu > .verwaltung-kopf .pagetitle { font-family: var(--font-display); font-size: 36px; font-weight: 700; letter-spacing: -.02em; }
 .arbeitsdienst-neu > .verwaltung-kopf .unterzeile { margin: 6px 0 0; color: var(--muted); font-size: 16px; }
-.arbeitsdienst-neu .kopf-aktionen .knopf.leise svg { width: 17px; height: 17px; }
 .jahr-menue > summary { height: 44px; padding: 0 16px; border: 1px solid var(--line); border-radius: 999px; background: var(--surf); color: var(--ink); font-size: 16px; }
 .jahr-menue .filter-liste { min-width: 140px; right: 0; left: auto; padding: 6px; }
 .jahr-menue .filter-liste a { display: block; padding: 8px 12px; border-radius: 9px; color: var(--ink); text-decoration: none; font-size: 15px; }
@@ -1545,14 +1519,8 @@ dialog.fenster.blatt-neu .textknopf.zurueck { justify-self: center; font-size: 1
 .band-text b { font-family: var(--font-display); font-size: 18px; font-weight: 700; color: var(--ink); }
 .band-text span { font-size: 15px; color: var(--ink-2); }
 .band-text strong { color: var(--ink); }
-.jahres-band > .knopf.leise { flex: none; height: 44px; padding: 0 18px; display: inline-flex; align-items: center; border-radius: 999px; background: var(--surf); border: 1px solid var(--line); color: var(--ink); font-weight: 600; text-decoration: none; }
 .jahr-abrechnen { flex: none; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 10px; max-width: 520px; }
 .jahr-abrechnen .hinweis { flex-basis: 100%; margin: 0; }
-.jahr-abrechnen .knopf { height: 44px; padding: 0 20px; border-radius: 999px; font-weight: 600; border: 0; }
-.jahr-abrechnen .knopf.haupt { background: var(--blue); color: #fff; }
-.jahr-abrechnen .knopf.haupt:disabled { opacity: .55; }
-.jahr-abrechnen .knopf.gefahr { background: #C4433A; color: #fff; }
-.jahr-abrechnen .knopf.leise { background: var(--surf); border: 1px solid var(--line); color: var(--ink); }
 .dienst-raster { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 20px; align-items: start; }
 .dienst-tabelle { border: 1px solid var(--line); border-radius: 20px; background: var(--surf); overflow: hidden; }
 .dienst-leiste { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 18px; border-bottom: 1px solid var(--line); }
@@ -1592,7 +1560,6 @@ label.dienst-feld { display: grid; gap: 2px; margin: 0; padding: 7px 12px; borde
 label.dienst-feld > span { font-size: 12px; color: var(--ink-2); position: static; transform: none; }
 label.dienst-feld > input { width: 100%; min-width: 0; height: 26px; min-height: 0; padding: 0; margin: 0; border: 0; border-radius: 0; background: none; box-shadow: none; font: inherit; font-size: 15px; color: var(--ink); outline: 0; }
 label.dienst-feld:focus-within { border-color: var(--blue); }
-.dienst-eintragen .knopf.haupt.breit { height: 44px; border: 0; border-radius: 999px; background: var(--blue); color: #fff; font-weight: 600; }
 .dienst-abgerechnet { margin: 0; font-size: 14px; color: var(--ink-2); }
 .dienst-einsaetze { list-style: none; margin: 6px 0 0; padding: 0; }
 .dienst-einsaetze li { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto 24px; align-items: center; gap: 10px; padding: 12px 0; border-top: 1px solid var(--line); font-size: 14px; }
@@ -1655,7 +1622,6 @@ label.dienst-feld:focus-within { border-color: var(--blue); }
 .einstellungen-karte h2 { margin: 0; font-size: 20px; font-weight: 700; color: var(--ink); }
 .einstellungen-karte .unterzeile { margin: 4px 0 0; font-size: 14px; color: var(--muted); }
 .einstellungen-karte .leer { margin: 12px 0 0; color: var(--muted); font-size: 14px; }
-.knopf.klein { min-height: 36px; padding: 0 14px; font-size: 14px; border-radius: 999px; }
 
 /* Regeln als Sätze */
 .regeln-raster { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 24px; align-items: start; }
@@ -1960,7 +1926,6 @@ dialog.fenster.blatt-neu .serien-daten, .serien-daten { margin: 0 0 12px; displa
 .va-detail .brotkrumen { margin: 0 0 4px; font-size: 14px; color: var(--muted); }
 .va-detail .brotkrumen a { color: var(--blue-ink); text-decoration: none; font-weight: 500; }
 .va-detail .veranstaltung-aktionen .knopfreihe { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.va-detail .veranstaltung-aktionen .knopf.leise { height: 44px; padding: 0 18px; border: 1px solid var(--line-2); border-radius: 999px; background: var(--surf); color: var(--ink); font-weight: 600; }
 .va-reiter { display: flex; gap: 24px; margin: -4px 0 24px; border-bottom: 1px solid var(--line); }
 .va-reiter a { padding: 10px 0; font-weight: 600; font-size: 15px; color: var(--muted); text-decoration: none; border-bottom: 2px solid transparent; margin-bottom: -1px; }
 .va-reiter a[aria-current="page"] { color: var(--ink); border-color: var(--blue); }
@@ -2034,10 +1999,9 @@ dialog.fenster.blatt-neu .serien-daten, .serien-daten { margin: 0 0 12px; displa
 .mehr-menue > div button.gefahr { color: var(--red-ink); }
 .va-karte.teilnehmer .teilnehmer-hinzu, .va-karte.teilnehmer .stunden-gutschreiben { margin: 0; padding: 16px 20px; border-top: 1px solid var(--line); }
 @media (max-width: 1100px) { .va-oben { grid-template-columns: 1fr; } }
-.tn-hinweis { margin: -6px 20px 10px; } .va-karte.teilnehmer .teilnehmer-hinzu .knopf.haupt { align-self: end; height: 46px; }
+.tn-hinweis { margin: -6px 20px 10px; } .va-karte.teilnehmer .teilnehmer-hinzu .knopf.haupt { align-self: end; }
 
 /* --- Finanzen (Board VwFinanzen) --------------------------------------------- */
-.verwaltung.kasse .verwaltung-kopf .knopf.leise { height: 44px; padding: 0 18px; border: 1px solid var(--line-2); border-radius: 999px; background: var(--surf); color: var(--ink); font-weight: 600; }
 .verwaltung.kasse .naechster-einzug { display: flex; align-items: center; gap: 18px; padding: 16px 22px; border-radius: 22px; background: var(--blue-soft); margin-bottom: 24px; }
 .verwaltung.kasse .naechster-einzug .datums-kachel { width: 56px; height: 60px; border-radius: 14px; background: var(--surf); display: grid; place-content: center; text-align: center; }
 .verwaltung.kasse .naechster-einzug .datums-kachel small { font-size: 11px; font-weight: 700; text-transform: uppercase; color: var(--ink-2); }
@@ -2045,7 +2009,6 @@ dialog.fenster.blatt-neu .serien-daten, .serien-daten { margin: 0 0 12px; displa
 .verwaltung.kasse .naechster-einzug .text { flex: 1; display: flex; flex-direction: column; gap: 2px; }
 .verwaltung.kasse .naechster-einzug .text b { font-family: var(--font-display); font-size: 18px; color: var(--ink); }
 .verwaltung.kasse .naechster-einzug .text span { font-size: 15px; color: var(--ink-2); }
-.verwaltung.kasse .naechster-einzug .knopf { height: 44px; padding: 0 20px; border-radius: 999px; }
 .stand-kennzahlen { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; margin-bottom: 24px; }
 .stand-karte { display: flex; flex-direction: column; gap: 6px; padding: 18px; border: 1px solid var(--line); border-radius: 20px; background: var(--surf); color: inherit; text-decoration: none; min-width: 0; }
 .stand-karte:hover { background: var(--surf-2); }
@@ -2101,7 +2064,6 @@ dialog.fenster.blatt-neu .serien-daten, .serien-daten { margin: 0 0 12px; displa
 .fz-weiter label b { display: block; font-size: 14px; color: var(--ink); }
 .fz-weiter label small { font-size: 13px; color: var(--ink-2); }
 .fz-weiter .fz-grund { height: 40px; }
-.fz-weiter .knopf.breit { width: 100%; height: 46px; margin-top: 8px; border-radius: 999px; }
 @media (max-width: 1200px) { .stand-kennzahlen { grid-template-columns: repeat(3, minmax(0, 1fr)); } .fz-rahmen.mit-detail { grid-template-columns: 1fr; } }
 .fz-wahl select { appearance: none; -webkit-appearance: none; background-image: none !important; width: auto !important; field-sizing: content; padding: 0 4px 0 2px !important; }
 .fz-wahl::after { content: "▾"; font-size: 11px; margin-right: 8px; color: var(--ink-2); }
@@ -2117,7 +2079,6 @@ dialog.fenster.blatt-neu .serien-daten, .serien-daten { margin: 0 0 12px; displa
 /* --- Einzug (Board VwEinzug) ------------------------------------------------- */
 .ez .brotkrumen { margin: 0 0 4px; font-size: 14px; color: var(--muted); }
 .ez .brotkrumen a { color: var(--blue-ink); text-decoration: none; font-weight: 500; }
-.ez-kopf .knopf.leise { display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 18px; border: 1px solid var(--line-2); border-radius: 999px; background: var(--surf); color: var(--ink); font-weight: 600; }
 .ez .lauf-arten .statusmarke { font-size: 12px; padding: 2px 9px; vertical-align: 1px; }
 .ez-stufen { display: flex; gap: 8px; list-style: none; margin: 0 0 22px; padding: 0; }
 .ez-stufen li { display: inline-flex; align-items: center; gap: 10px; height: 40px; padding: 0 16px 0 6px; border-radius: 999px; background: var(--surf-2); font-weight: 600; font-size: 15px; color: var(--ink-2); }
@@ -2160,7 +2121,6 @@ dialog.fenster.blatt-neu .serien-daten, .serien-daten { margin: 0 0 12px; displa
 .ez-pruefung b { display: block; font-size: 14px; color: var(--ink); }
 .ez-pruefung small { font-size: 13px; color: var(--ink-2); }
 .ez-knoepfe { display: flex; flex-direction: column; gap: 8px; }
-.ez-knoepfe .knopf.breit { width: 100%; height: 46px; border-radius: 999px; justify-content: center; }
 .ez-fuss { margin: 14px 0 0; font-size: 13px; color: var(--ink-2); }
 .ez-karte.je-zahler .liste-gruppe { margin-top: 8px; }
 @media (max-width: 1100px) { .ez-raster { grid-template-columns: 1fr; } }
@@ -2231,7 +2191,7 @@ input.einstellung-schalter:focus-visible { outline: 2px solid var(--blue); outli
 }
 @media (min-width: 1024px) {
   .konto-unterseite.neu { max-width: 1120px; }
-  .konto-unterseite.neu .unterseite-kopf .zurueck { display: none; }
+  .konto-unterseite.neu .unterseite-kopf .rueck-kreis { display: none; }
   .konto-unterseite.neu:not(.mit-profil-nav) > .unterseite-kopf { display: none; }
   .profil-rahmen { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 48px; align-items: start; }
   .profil-inhalt { display: flex; flex-direction: column; gap: 20px; min-width: 0; max-width: 720px; }
@@ -2335,7 +2295,6 @@ input.einstellung-schalter:focus-visible { outline: 2px solid var(--blue); outli
 .mannschaft-kopf { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
 .mannschaft-kopf h2 { margin: 0; font-family: var(--font-display); font-size: 30px; font-weight: 700; color: var(--ink); }
 .mannschaft-kopf p { margin: 2px 0 0; font-size: 16px; color: var(--ink-2); }
-.mannschaft-kopf .knopf.haupt { display: inline-flex; align-items: center; gap: 8px; height: 46px; padding: 0 22px; border-radius: 999px; text-decoration: none; }
 .mannschaft-karte { border: 1px solid var(--line); border-radius: 22px; background: var(--surf); overflow: hidden; }
 .mannschaft-karte .karte-kopf { display: flex; justify-content: space-between; align-items: center; padding: 16px 20px; border-bottom: 1px solid var(--line); }
 .mannschaft-karte .karte-kopf h2 { margin: 0; font-family: var(--font-display); font-size: 18px; font-weight: 700; color: var(--ink); }
@@ -2432,7 +2391,6 @@ input.einstellung-schalter:focus-visible { outline: 2px solid var(--blue); outli
 .event-zeile .neben-marke:not(.rot) { background: var(--chip); color: var(--ink-2); }
 
 /* --- Veranstaltung für Mitglieder (Board Verein Veranstaltung) --------------- */
-.veranstaltung-mitglied .rueck-text { display: inline-block; margin: 4px 0 14px; color: var(--blue-ink); font-weight: 600; text-decoration: none; font-size: 15px; }
 .event-titelzeile { display: flex; align-items: center; gap: 20px; }
 .va-datum-kachel { display: none; }
 @media (min-width: 1024px) {
@@ -2495,7 +2453,6 @@ input.einstellung-schalter:focus-visible { outline: 2px solid var(--blue); outli
 .ad-einsatz-kopf .stunden-marke { display: inline-flex; align-items: center; height: 26px; padding: 0 10px; border-radius: 999px; background: var(--blue-soft); color: var(--blue-ink); font-size: 12px; font-weight: 700; }
 .ad-einsatz-fuss { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .ad-einsatz-fuss small { font-size: 13px; color: var(--ink-2); }
-.ad-einsatz-fuss .knopf { border-radius: 999px; padding: 0 20px; height: 42px; }
 .ad-einsatz-fuss .dein-marker, .ad-einsatz-fuss .neben-marke { display: inline-flex; align-items: center; height: 28px; padding: 0 12px; border-radius: 999px; font-size: 13px; font-weight: 700; }
 .ad-einsatz-fuss .dein-marker { background: #FFF6D1; color: #7A5C00; }
 .ad-vergangen { list-style: none; margin: 0; padding: 0; }

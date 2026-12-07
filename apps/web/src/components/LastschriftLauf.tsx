@@ -1,5 +1,6 @@
 "use client";
 
+import { ZurueckKnopf } from "@/components/ZurueckKnopf";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import {
@@ -152,8 +153,10 @@ export function LastschriftLauf({
     <div className="verwaltung lastschriftlauf ez">
       <header className="verwaltung-kopf ez-kopf">
         <div>
-          <p className="brotkrumen"><a href="/admin/finanzen">Finanzen</a> / <a href="/admin/finanzen?abschnitt=einzuege">Einzüge</a></p>
-          <h1 className="pagetitle">Einzug am {tagLang(lauf.collection_date)}</h1>
+          <div className="titel-mit-zurueck">
+            <ZurueckKnopf href="/admin/finanzen?abschnitt=einzuege" label="Zurück zu den Einzügen" />
+            <h1 className="pagetitle">Einzug am {tagLang(lauf.collection_date)}</h1>
+          </div>
           <p className="unterzeile lauf-arten">
             {lauf.title} · Lastschriften für {artenText.length > 1 ? `${artenText.slice(0, -1).join(", ")} und ${artenText.at(-1)}` : artenText[0] ?? "alles Offene"}
             {" "}<span className={`statusmarke ${stand.ton}`}>{stand.label}</span>

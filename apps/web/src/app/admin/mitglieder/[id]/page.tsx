@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ZurueckKnopf } from "@/components/ZurueckKnopf";
 import { notFound, redirect } from "next/navigation";
 import {
   berlinDay,
@@ -287,10 +288,10 @@ export default async function MitgliedSeite({
   return (
     <div className="verwaltung mitglied-detail">
       <header className="unterseite-kopf">
-        <Link href={`/admin/mitglieder/${id}`} className="zurueck">
-          ‹ {m.first_name} {m.last_name}
-        </Link>
-        <h1 className="pagetitle">{TEILE[teil]}</h1>
+        <div className="titel-mit-zurueck">
+          <ZurueckKnopf href={`/admin/mitglieder/${id}`} label={`Zurück zu ${m.first_name} ${m.last_name}`} />
+          <h1 className="pagetitle">{TEILE[teil]}</h1>
+        </div>
         {/* Die Marken bleiben sichtbar: wer hier etwas ändert, sieht, an wem */}
         <div className="marken-reihe">
           <span className={`statusmarke ${m.status === "active" ? "gruen" : m.status === "archived" ? "rot" : ""}`}>

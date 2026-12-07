@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { ZurueckKnopf } from "@/components/ZurueckKnopf";
 import type { ReactNode } from "react";
 
 /**
@@ -34,17 +34,13 @@ export function VerwaltungsKopf({
   return (
     <header className={`verwaltung-kopf${zurueck ? " unterseite" : ""}`}>
       <div>
-        {ohneZurueck ? null : zurueck ? (
-          <Link href={zurueck.href} className="zurueck">
-            ‹ {zurueck.text}
-          </Link>
-        ) : (
-          // Am Telefon fehlt die Seitenleiste: der Weg zurück zur Übersicht
-          <Link href="/admin" className="zurueck nur-telefon">
-            ‹ Verwaltung
-          </Link>
-        )}
-        <div className="titelzeile">
+        <div className="titelzeile titel-mit-zurueck">
+          {ohneZurueck ? null : zurueck ? (
+            <ZurueckKnopf href={zurueck.href} label={`Zurück zu ${zurueck.text}`} />
+          ) : (
+            // Am Telefon fehlt die Seitenleiste: der Weg zurück zur Übersicht
+            <ZurueckKnopf href="/admin" label="Zurück zur Verwaltung" className="nur-telefon" />
+          )}
           <h1 className="pagetitle">{titel}</h1>
           {marke}
         </div>
