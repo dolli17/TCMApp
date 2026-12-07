@@ -284,3 +284,10 @@ body :is(.notiz-feld, .suchfeld, .tippfeld, .verwaltung-suche, .blatt-feld, .ant
     border-color: var(--blue) !important; box-shadow: 0 0 0 3px var(--blue-soft) !important;
   }
 }
+
+/* --- Datum und Uhrzeit als zwei Kapseln (KapselFeld, datetime-local) ------- */
+/* Wie der DatePicker in iOS: links das Datum, rechts die Uhrzeit, jede mit
+   eigenem nativen Feld. Safari kennt für datetime-local keine Uhrzeit im
+   Auswahlfenster (TCM-90). */
+.kapsel-paar { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; max-width: 100%; }
+label > .kapsel-paar { display: flex; width: max-content; }

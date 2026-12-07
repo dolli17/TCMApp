@@ -73,7 +73,7 @@ Erst nachsehen, ob es den Baustein gibt. Komponenten liegen in
 | Blatt | `FensterKnopf` + `BlattKopf`, Klasse `blatt-neu kasten-felder` | Anlegen und Bearbeiten. Titel groß links, rundes ✕ rechts, Hauptknopf unten, der sagt, was passiert („Speichern“, „Platz 2 buchen“) |
 | Rückfrage | `Rueckfrage`, `VerwerfenFrage` | vor Zerstörendem. Nie `window.confirm` |
 | Formularfelder | Kästen: `.kasten-felder .formraster`, je Feld ein Kasten, `halb` für zwei nebeneinander (`kasten-felder.css`) | jedes Formular, im Blatt und auf der Seite. Beschriftung klein oben im Kasten, blauer Ring beim Tippen |
-| Datum und Zeit | `KapselFeld` | statt eines nackten `type="date"`/`"time"` |
+| Datum und Zeit | `KapselFeld` | statt eines nackten `type="date"`/`"time"`. `datetime-local` zeigt wie iOS zwei Kapseln, Datum und Uhrzeit, jede mit eigenem Feld (Safari wählt sonst keine Uhrzeit, TCM-90) |
 | Ja/Nein | `label.schalter > input[type=checkbox]` | Schalter, auch für Einwilligungen; keine eckigen Häkchen |
 | Rückmeldung | `meldungZeigen` (Toast über `ToastOrt`); im Blatt `Rueckmeldung` inline | nach jeder Aktion; kein Banner über der Seite |
 | Leer / Fehler | `Leerzustand`, `Fehlerzustand` | ein Satz und, wenn es eine gibt, die eine Handlung, die weiterführt |

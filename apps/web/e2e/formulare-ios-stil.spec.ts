@@ -67,11 +67,13 @@ test.describe("Formularfelder im iOS-Stil (TCM-54)", () => {
       await expect(titelKasten).toHaveCSS("border-top-left-radius", "14px");
       await expect(page.getByLabel("Titel")).toHaveCSS("text-align", "left");
 
-      const beginn = gruppe.locator("label", { hasText: "Beginn" }).locator(".kapsel-feld");
+      // Datum und Uhrzeit als zwei Werte wie in iOS (TCM-90).
+      const beginn = gruppe.locator("label", { hasText: "Beginn" }).locator(".kapsel-feld:not(.kapsel-zeit)");
       await istDatumswert(beginn, "Datum wählen");
       await expect(beginn).toHaveCSS("color", await token(page, "--muted"));
       await page.getByLabel("Beginn", { exact: true }).fill("2026-12-18T18:30");
-      await istDatumswert(beginn, "18.12.2026, 18:30");
+      await istDatumswert(beginn, "18.12.2026");
+      await istDatumswert(gruppe.locator("label", { hasText: "Beginn" }).locator(".kapsel-zeit"), "18:30");
       await expect(beginn).toHaveCSS("color", await token(page, "--ink"));
       // Das native Feld trägt den Wert weiter im Format des Browsers.
       await expect(page.getByLabel("Beginn", { exact: true })).toHaveValue("2026-12-18T18:30");

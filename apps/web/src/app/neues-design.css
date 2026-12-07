@@ -869,7 +869,7 @@ body .verwaltung-rahmen.neu .bereich-segmente a[aria-current="page"] {
   .plaetze.neu .legende i.eigen { background: #FFD21F; border: 0; }
   .plaetze.neu .legende i.sucht { background: var(--surf); border: 1.5px dashed #1466A8; }
   .plaetze.neu .legende i.serie { background: #1466A8; border: 0; }
-  .plaetze.neu .legende i.gesperrt { background: repeating-linear-gradient(135deg, #E2E8F0 0 3px, var(--surf) 3px 6px); border: 1px solid #E2E8F0; }
+  .plaetze.neu .legende i.gesperrt { background: repeating-linear-gradient(135deg, var(--surf-3) 0 3px, var(--surf) 3px 6px); border: 1px solid var(--surf-3); }
   .plaetze.neu .legende i.vorbei { background: #E2E8F0; border: 0; }
 
   /* Plan und Blatt nebeneinander */
@@ -920,8 +920,8 @@ body .verwaltung-rahmen.neu .bereich-segmente a[aria-current="page"] {
   .plaetze.neu .beleg.sucht { background: var(--surf); color: var(--blue-ink); border: 1.5px dashed #1466A8; }
   .plaetze.neu .beleg.serie { background: #1466A8; color: #fff; }
   .plaetze.neu .beleg.gesperrt {
-    background: repeating-linear-gradient(135deg, #E2E8F0 0 4px, var(--surf) 4px 9px);
-    color: var(--muted); border: 1px solid #E2E8F0;
+    background: repeating-linear-gradient(135deg, var(--surf-3) 0 4px, var(--surf) 4px 9px);
+    color: var(--muted); border: 1px solid var(--surf-3);
   }
 
   /* Vergangene Zeit grau überdeckt, Jetzt als rote Linie mit Kapsel */
@@ -1075,6 +1075,10 @@ dialog.fenster.blatt-neu .trefferliste button {
 dialog.fenster.blatt-neu .trefferliste button:hover, dialog.fenster.blatt-neu .trefferliste button:focus-visible { background: var(--surf-2); }
 dialog.fenster.blatt-neu .trefferliste .avatar { width: 30px; height: 30px; font-size: 11px; }
 dialog.fenster.blatt-neu .trefferliste .leer { padding: 8px 10px; color: var(--muted); }
+/* Personensuche (eine Person wählen): die Liste steht im Fluss unter dem Feld.
+   Absolut lag sie am nächsten positionierten Vorfahren, also unten im Blatt,
+   und verdeckte das Suchfeld (TCM-90). Mitspielersuche hat .suche als Anker. */
+dialog.fenster.blatt-neu .mitspieler > .trefferliste { position: static; box-shadow: none; }
 dialog.fenster.blatt-neu .gast-link {
   appearance: none; justify-self: start; border: 0; background: none; padding: 0; cursor: pointer;
   font: inherit; font-size: 15px; font-weight: 600; color: var(--blue-ink);
@@ -1410,13 +1414,14 @@ dialog.fenster.blatt-neu .textknopf.zurueck { justify-self: center; font-size: 1
 .verlauf-eintrag:last-child::before { display: none; }
 .verlauf-symbol { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--blue-soft); color: var(--blue-ink); }
 .verlauf-symbol svg { width: 15px; height: 15px; }
-.art-notiz .verlauf-symbol, .art-getraenk .verlauf-symbol { background: #FFF6D1; color: #8A6A00; }
+.art-notiz .verlauf-symbol, .art-getraenk .verlauf-symbol { background: var(--gold-soft); color: var(--gold-ink); }
 .art-aenderung .verlauf-symbol { background: var(--chip); color: var(--ink-2); }
 .verlauf-eintrag.rot .verlauf-symbol, .art-dienst .verlauf-symbol { background: #FBEAE8; color: #C4433A; }
 .verlauf-text { display: grid; gap: 2px; min-width: 0; }
 .verlauf-text b { font-size: 15px; font-weight: 600; color: var(--ink); }
 .verlauf-text span { font-size: 14px; color: var(--ink-2); }
-.verlauf-notiz { margin: 8px 0 0; padding: 12px 14px; border-radius: 12px; background: #FFF6D1; font-size: 14px; color: var(--ink); }
+/* Fläche und Schrift aus Tokens: mit festem Hellgelb stand im Dunkeln helle Schrift auf hellem Grund (TCM-90). */
+.verlauf-notiz { margin: 8px 0 0; padding: 12px 14px; border-radius: 12px; background: var(--gold-soft); font-size: 14px; color: var(--ink); }
 .verlauf-eintrag time { font-size: 13px; color: var(--muted); padding-top: 2px; }
 .verlauf-leer { margin: 18px 0 0; color: var(--muted); }
 .verlauf-mehr { justify-self: start; margin-top: 16px; font-size: 14px; font-weight: 600; color: var(--blue-ink); text-decoration: none; }
@@ -1886,6 +1891,12 @@ dialog.fenster.blatt-neu .serien-daten, .serien-daten { margin: 0 0 12px; displa
   }
   .belegung-seite.plaetze.neu .beleg.gesperrt { color: var(--red-ink); }
   .belegung-seite.plaetze.neu .raster-zeiten .stunde { font-size: 12px; font-weight: 500; }
+}
+/* Schrift einer Sperrung auf eigener Fläche: auf den Streifen wechselt der
+   Grund alle paar Pixel zwischen hell und dunkel, im Dunkeln war der Grund
+   der Sperrung nicht zu lesen (TCM-90). */
+.plaetze.neu .beleg.gesperrt :is(.kurz, .v-titel, .v-zeit) {
+  width: fit-content; max-width: 100%; box-sizing: border-box; padding: 0 4px; border-radius: 4px; background: var(--surf);
 }
 
 /* --- Veranstaltungen (Board VwVeranstaltungen) ------------------------------- */
