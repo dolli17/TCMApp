@@ -21,7 +21,7 @@ Für den Rollout an den ganzen Verein soll Prod geschützt sein. Entwickeln und 
 | Daten | `seed.sql` | Testkonten + Seed-artige Daten | nur echte Vereinsdaten (eBuSy-Import), **nie Seed** |
 | Web | localhost:3000 | `dev.tennisclub-muckensturm.de` (Container `tcm-web-dev`) | `app.tennisclub-muckensturm.de` (Container `tcm-web-prod`) |
 | iOS | Simulator / Personal Team | „TCM Dev“ `de.tcmuckensturm.app.dev`, Scheme `tcmdev`, TestFlight | „TCM“ `de.tcmuckensturm.app`, TestFlight → App Store |
-| Mail | Mailpit | Resend, Absender `dev-noreply@…`, Betreff „[DEV]“ | Resend, `noreply@…` |
+| Mail | Mailpit | Brevo, Absender `dev-noreply@…`, Betreff „[DEV]“ | Brevo, `noreply@…` |
 | Deploy | — | Actions bei Merge auf `main` | Actions bei Merge auf `production`, nach Freigabe |
 
 **Warum drei Stufen (lokal, Dev, Prod):** Lokal ist die Werkbank. Dort darf `db reset` alles löschen, dort laufen pgTAP und E2E, und neue Migrationen werden dort zuerst ausprobiert. Dev ist der gemeinsame Probelauf mit den Testern; deren Konten und Daten bleiben bestehen. Prod ist der Verein.
@@ -38,7 +38,9 @@ Grundregeln:
 - **Kennzeichnung:** Projekt im Dashboard in „TCMApp **Dev**“ umbenennen. `.mcp.json` und `supabase link` zeigen nur auf Dev.
 - **Auth:** Redirect-URLs und Site-URL auf `https://dev.tennisclub-muckensturm.de` sowie `tcmdev://passwort-setzen` stellen.
 - **Selbstregistrierung aus (S1):** Dashboard → Authentication → Sign In / Providers → „Allow new users to sign up“ ausschalten. Sonst kann sich jemand mit der Adresse eines künftigen Mitglieds registrieren, und `loginAnlegen` übernimmt dieses Konto beim Anlegen. Lokal steht `enable_signup = false` unter `[auth]` in `supabase/config.toml`, die Cloud übernimmt das nicht von selbst. Den Provider „Email“ **nicht** abschalten, ebenso wenig `[auth.email] enable_signup`: Das sperrt alle Passwort-Anmeldungen (`email_provider_disabled`). Prüfen: `POST /auth/v1/signup` mit dem Publishable Key antwortet mit `signup_disabled`. *Dev: am 21.10.2026 ausgeschaltet.*
-- **Edge-Secrets:** `SITE_URL`, `MAIL_FROM=dev-noreply@…`, einen eigenen Resend-Key für Dev. Ohne `RESEND_API_KEY` nimmt das Antragsformular keine Anträge mehr an, weil die Bestätigungsmail nicht rausgeht (S22, Edge Function `mitgliedsantrag`).
+- **Edge-Secrets:** `SITE_URL`, `MAIL_FROM=TC Muckensturm <dev-noreply@…>`, einen eigenen Brevo-API-Schlüssel für Dev (`BREVO_API_KEY`). Ohne ihn nimmt das Antragsformular keine Anträge mehr an, weil die Bestätigungsmail nicht rausgeht (S22, Edge Function `mitgliedsantrag`). *Dev: `BREVO_API_KEY` am 07.12.2026 gesetzt.*
+- **Mail über Brevo (seit 07.12.2026, vorher Resend):** Ein Brevo-Konto (Login `info@…`) für Dev und Prod; die Domain ist dort authentifiziert (DKIM `brevo1`/`brevo2._domainkey`, DMARC), die Absender `dev-noreply@` und `noreply@` sind angelegt. Je Umgebung ein eigener API-Schlüssel (nur „Transaktions-E-Mails“) für die Edge Functions und ein eigener SMTP-Schlüssel für Auth. Die IP-Sperre für API- und SMTP-Schlüssel muss aus bleiben: weder Edge Functions noch Auth haben feste Adressen. Dev und Prod teilen sich das Tageskontingent des Kontos (kostenlos 300 Mails).
+- **Auth-SMTP:** Host `smtp-relay.brevo.com`, Port 587, Benutzer ist der SMTP-Login aus Brevo (Einstellungen → SMTP & API), Passwort der SMTP-Schlüssel der Umgebung, Absender `dev-noreply@…` bzw. `noreply@…`.
 - **Cloud-Mailvorlagen auf token_hash umstellen, danach Fragment-Zweig in App und Web entfernen (S20).** Dashboard → Authentication → Email Templates: „Invite user“ und „Reset password“ mit dem Text aus `supabase/templates/einladung.html` bzw. `passwort.html` (Link `{{ .RedirectTo }}?token_hash={{ .TokenHash }}&type=…`). App und Web nehmen seit PR #53 beide Formen an, die Reihenfolge von Vorlage und App-Build ist also egal. Erst wenn Dev **und** Prod umgestellt sind und keine alten Links mehr gelten (24 Stunden), den `#access_token`-Zweig in den nativen Apps (`apps/ios/TCMuckensturm/App/Passwortlink.swift`, `apps/android/…/start/Passwortlink.kt`) und in `apps/web/src/app/passwort-setzen/page.tsx` gemeinsam entfernen.
 
 ### 2. Konfiguration als Code
@@ -58,12 +60,12 @@ Grundregeln:
 - Schema über `supabase link --project-ref <prod>` und `supabase db push` einspielen. **Kein** `db reset`, **kein** Seed.
 - Den Vault-Eintrag `iban_encryption_key` erzeugen. Den Schlüssel **zusätzlich im Passwortmanager sichern**: ohne ihn sind IBANs auch aus einem Backup nicht lesbar.
 - **Schlüssel:** nur neue `sb_publishable_…`/`sb_secret_…`, Legacy-JWT-Keys deaktivieren. Damit ist O1 für Prod erledigt; Dev bekommt ebenfalls neue Keys.
-- **Auth:** Resend-SMTP mit eigenem Prod-API-Key, Signup aus („Allow new users to sign up“ im Dashboard, siehe S1 unter Schritt 1), Leaked-Password-Schutz an (Pro), Redirect-URLs `https://app…/passwort-setzen` und `tcm://passwort-setzen`. Mailvorlagen gleich mit token_hash anlegen (siehe Schritt 1).
-- **Edge Functions** `member-login`, `mitgliedsantrag`, `notification-mails` und `notification-pushes` deployen. Die Secrets setzen (`SITE_URL`, `MAIL_FROM`, `RESEND_API_KEY` – ohne Resend nimmt das Antragsformular nichts an, S22), bei Push mit `PUSH_AKTIV=true`, sobald der APNs-Key da ist (O5).
+- **Auth:** SMTP über Brevo mit eigenem Prod-SMTP-Schlüssel (siehe Schritt 1), Signup aus („Allow new users to sign up“ im Dashboard, siehe S1 unter Schritt 1), Leaked-Password-Schutz an (Pro), Redirect-URLs `https://app…/passwort-setzen` und `tcm://passwort-setzen`. Mailvorlagen gleich mit token_hash anlegen (siehe Schritt 1).
+- **Edge Functions** `member-login`, `mitgliedsantrag`, `notification-mails` und `notification-pushes` deployen. Die Secrets setzen (`SITE_URL`, `MAIL_FROM`, `BREVO_API_KEY` – ohne ihn nimmt das Antragsformular nichts an, S22), bei Push mit `PUSH_AKTIV=true`, sobald der APNs-Key da ist (O5).
 - Zeitpläne und Vault-Einträge per Snippet einrichten, dann SEPA-Gläubigerdaten und Kiosk-Gerät.
 - **Erstes Admin-Konto** (Vorstand) per Einladung anlegen.
 - **Backups:** Pro-Tagesbackups (7 Tage). Zusätzlich ein nächtlicher `pg_dump` auf den Server per Cron und Root-Skript `deploy/db/sicherung.sh`, verschlüsselt, mit 30 Tagen Aufbewahrung. Einmal eine Wiederherstellung in ein Wegwerf-Projekt testen.
-- AV-Vertrag (DPA) mit Supabase und Resend abschließen (README).
+- AV-Vertrag (DPA) mit Supabase und Brevo abschließen (README).
 
 ### 4. Web: zwei Container auf dem Server
 - **Erledigt (13.10.2026):** `deploy/web/server-deploy.sh` (auf dem Server `/usr/local/bin/tcm-deploy`) baut einen Commit je Umgebung, aufgerufen vom Workflow „Deploy“; `deploy.sh dev|prod [ref]` bleibt als Notfall-Weg. Offen sind noch die Punkte darunter, die über das Skript hinausgehen – vor allem eigene Router-Namen und Image-Tags in der Compose-Datei, sonst stören sich Dev und Prod in Traefik.
@@ -148,7 +150,7 @@ Die Expo-App ist abgelöst (10.11.2026). Die nativen Apps haben Dev und Prod sch
 - In Prod beim Aufbau im Dashboard „Allow new users to sign up“ ausschalten (S1). Dev ist seit 21.10.2026 erledigt.
 - DNS-Eintrag `dev` bei IONOS.
 - Zweite App in App Store Connect anlegen; geht auch per API, wenn du mich lässt.
-- Zwei neue Resend-Keys erzeugen.
+- Prod-Schlüssel in Brevo erzeugen (API und SMTP), den alten Resend-Schlüssel widerrufen.
 - Passwortmanager-Einträge anlegen.
 - AV-Verträge abschließen.
 

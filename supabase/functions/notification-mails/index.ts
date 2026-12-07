@@ -3,7 +3,7 @@
  *
  * Warum eine Edge Function und keine Server Action: hier laufen zwei
  * Schlüssel zusammen, die die Serverseite nie verlassen dürfen — der
- * Dienstschlüssel und der Resend-Schlüssel. Beide gehören an genau einen eng
+ * Dienstschlüssel und der Brevo-Schlüssel. Beide gehören an genau einen eng
  * umrissenen Ort.
  *
  * Der Ablauf ist bewusst „erst abhaken, dann senden":
@@ -21,7 +21,7 @@
  *      versucht es erneut. Was in einem früheren Stapel rausging, bleibt
  *      abgehakt (B9).
  *
- * Ohne `RESEND_API_KEY` läuft alles bis auf Schritt 3 — der Trockenlauf, den
+ * Ohne `BREVO_API_KEY` läuft alles bis auf Schritt 3 — der Trockenlauf, den
  * .env.example seit jeher zusagt. So lässt sich die Funktion lokal gefahrlos
  * aufrufen, und ein vergessener Schlüssel führt nicht zu einer Fehlerlawine.
  */
@@ -36,18 +36,20 @@ import { betreff, html, text, type Posten } from "./mailvorlage.ts";
 import { istDienstschluessel } from "./dienstschluessel.ts";
 // Symlink auf packages/core/src/versandstapel.ts, dort unter Test.
 import { inStapelnSenden } from "./versandstapel.ts";
+// Symlink auf packages/core/src/brevo.ts, dort unter Test.
+import { beiBrevoSenden, type Mail } from "./brevo.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY")!;
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const SITE_URL = Deno.env.get("SITE_URL") ?? "http://localhost:3000";
-const RESEND_API_KEY = Deno.env.get("RESEND_API_KEY") ?? "";
+const BREVO_API_KEY = Deno.env.get("BREVO_API_KEY") ?? "";
 const MAIL_FROM = Deno.env.get("MAIL_FROM") ?? "TC Muckensturm <noreply@example.org>";
 
 /** Wie viele Benachrichtigungen ein Lauf höchstens anfasst. */
 const JE_LAUF = 200;
 
-/** Resend nimmt bis zu 100 Mails je Stapel. */
+/** So viele Mails gehen als messageVersions in einen Aufruf an Brevo. */
 const STAPEL = 100;
 
 interface Empfaenger {
@@ -124,9 +126,8 @@ Deno.serve(async (req) => {
     return antwort({ ok: true, meldung: "Nichts zu versenden.", empfaenger: 0 });
   }
 
-  const mails = empfaenger.map((e) => ({
-    from: MAIL_FROM,
-    to: [e.email],
+  const mails: Mail[] = empfaenger.map((e) => ({
+    to: e.email,
     subject: betreff(e.items),
     html: html(e.first_name, e.items, SITE_URL),
     text: text(e.first_name, e.items, SITE_URL),
@@ -135,7 +136,7 @@ Deno.serve(async (req) => {
 
   const benachrichtigungen = empfaenger.reduce((s, e) => s + e.notification_ids.length, 0);
 
-  if (!RESEND_API_KEY) {
+  if (!BREVO_API_KEY) {
     // Trockenlauf: nichts verschicken, aber zeigen, was rausgegangen wäre.
     // Freigegeben wird trotzdem nicht - sonst liefe der nächste Lauf in
     // dieselbe Ausgabe, und lokal entstünde eine Endlosschleife.
@@ -143,12 +144,12 @@ Deno.serve(async (req) => {
     // und ein Trockenlauf ist genau das - ein Hinweis, dass hier nichts
     // wirklich rausgeht.
     console.warn(
-      `Trockenlauf: ${mails.length} Mails an ${mails.map((m) => m.to[0]).join(", ")}`,
+      `Trockenlauf: ${mails.length} Mails an ${mails.map((m) => m.to).join(", ")}`,
     );
     return antwort({
       ok: true,
       trockenlauf: true,
-      meldung: "Kein RESEND_API_KEY gesetzt - es wurde nichts verschickt.",
+      meldung: "Kein BREVO_API_KEY gesetzt - es wurde nichts verschickt.",
       empfaenger: empfaenger.length,
       benachrichtigungen,
       mails,
@@ -158,24 +159,11 @@ Deno.serve(async (req) => {
   // 3.: Senden. Ein Fehlschlag gibt frei, was noch nicht draußen ist - lieber
   // fünf Minuten später noch einmal als eine Nachricht, die niemand je
   // bekommt. Was ein früherer Stapel schon verschickt hat, bleibt abgehakt.
-  const lauf = crypto.randomUUID();
-
-  const { fehler, freizugeben } = await inStapelnSenden(sendungen, STAPEL, async (teil, i) => {
-    const res = await fetch("https://api.resend.com/emails/batch", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${RESEND_API_KEY}`,
-        "Content-Type": "application/json",
-        // Wiederholt pg_net die Anfrage, entstehen keine zweiten Mails.
-        "Idempotency-Key": `${lauf}-${i}`,
-      },
-      body: JSON.stringify(teil),
-    });
-
-    if (!res.ok) {
-      throw new Error(`Resend antwortete mit ${res.status}: ${await res.text()}`);
-    }
-  });
+  // Jeder Stapel trägt einen eigenen Idempotenzschlüssel: Kommt derselbe
+  // Aufruf doppelt bei Brevo an, verschickt Brevo ihn nur einmal.
+  const { fehler, freizugeben } = await inStapelnSenden(sendungen, STAPEL, (teil) =>
+    beiBrevoSenden(fetch, BREVO_API_KEY, teil, MAIL_FROM, crypto.randomUUID())
+  );
 
   if (fehler !== null) {
     await alsDienst.rpc("release_notification_mails", { p_ids: freizugeben });

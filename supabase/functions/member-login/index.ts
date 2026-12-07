@@ -28,6 +28,8 @@ import { createClient } from "jsr:@supabase/supabase-js@2";
 // Symlink auf packages/core/src/adresshinweis.ts, dort unter Test - wie
 // mailvorlage.ts in notification-mails.
 import { ADRESSHINWEIS_BETREFF, adresshinweisHtml, adresshinweisText } from "./adresshinweis.ts";
+// Symlink auf packages/core/src/brevo.ts, dort unter Test.
+import { beiBrevoSenden } from "./brevo.ts";
 
 type Aktion =
   | "anlegen"
@@ -96,7 +98,7 @@ const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const SITE_URL = Deno.env.get("SITE_URL") ?? "http://localhost:3000";
 // Derselbe Versandweg wie notification-mails: Auth verschickt beim Ändern der
 // Adresse durch einen Admin selbst keinen Hinweis (adminUserUpdate).
-const RESEND_API_KEY = Deno.env.get("RESEND_API_KEY") ?? "";
+const BREVO_API_KEY = Deno.env.get("BREVO_API_KEY") ?? "";
 const MAIL_FROM = Deno.env.get("MAIL_FROM") ?? "TC Muckensturm <noreply@example.org>";
 
 /** Ein Bann, der praktisch nie abläuft – gesperrt bleibt gesperrt, bis jemand aufhebt. */
@@ -730,27 +732,18 @@ async function hinweisAnAlteAdresse(
   try {
     if (await istTestadresse(alsDienst, alt)) return null;
 
-    if (!RESEND_API_KEY) {
+    if (!BREVO_API_KEY) {
       // Trockenlauf wie in notification-mails: lokal geht nichts raus.
       console.warn(`Trockenlauf: Hinweis zur geänderten Adresse an ${alt}`);
       return "Der Hinweis an die alte Adresse ging nicht raus: Der Mailversand ist nicht eingerichtet.";
     }
 
-    const res = await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${RESEND_API_KEY}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        from: MAIL_FROM,
-        to: [alt],
-        subject: ADRESSHINWEIS_BETREFF,
-        html: adresshinweisHtml(mitglied.name, SITE_URL),
-        text: adresshinweisText(mitglied.name, SITE_URL),
-      }),
-    });
-    if (!res.ok) throw new Error(`Resend antwortete mit ${res.status}: ${await res.text()}`);
+    await beiBrevoSenden(fetch, BREVO_API_KEY, [{
+      to: alt,
+      subject: ADRESSHINWEIS_BETREFF,
+      html: adresshinweisHtml(mitglied.name, SITE_URL),
+      text: adresshinweisText(mitglied.name, SITE_URL),
+    }], MAIL_FROM);
     return null;
   } catch (fehler) {
     const grund = fehler instanceof Error ? fehler.message : String(fehler);
@@ -767,7 +760,7 @@ const TESTADRESSE =
  * Geht an diese Adresse keine Mail? Dieselbe Regel wie beim Versand der
  * Benachrichtigungen (public.ist_testadresse, Migration 20260812130000):
  * Mails an reservierte Test-Domains kommen garantiert zurück, und eine hohe
- * Rücklaufquote gefährdet das Absenderkonto bei Resend.
+ * Rücklaufquote gefährdet das Absenderkonto bei Brevo.
  */
 async function istTestadresse(
   client: ReturnType<typeof createClient>,

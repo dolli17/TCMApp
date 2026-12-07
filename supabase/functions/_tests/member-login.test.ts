@@ -339,43 +339,51 @@ function emailRouter(): Router {
   return vorgaben()
     .rpc("update_member", () => ({ json: null }))
     .route("PUT", `/auth/v1/admin/users/${KIRA_LOGIN}`, () => ({ json: benutzer(KIRA_LOGIN) }))
-    .route("POST", "/emails", () => ({ json: { id: "mail-1" } }));
+    .route("POST", "/v3/smtp/email", () => ({ status: 201, json: { messageId: "<b-1@brevo>" } }));
 }
 
-const RESEND = { RESEND_API_KEY: "re_test", MAIL_FROM: "TC <noreply@tcm.test>" };
+const BREVO = { BREVO_API_KEY: "xkeysib-test", MAIL_FROM: "TC <noreply@tcm.test>" };
+const SENDEN = "/v3/smtp/email";
 
 Deno.test("email_aendern: Hinweis an die alte Adresse, ohne die neue zu nennen (S18)", async () => {
   const router = emailRouter();
-  const r = await rufe(router, { aktion: "email_aendern", memberId: "m-1", email: "neu@tcm.test" }, undefined, RESEND);
+  const r = await rufe(router, { aktion: "email_aendern", memberId: "m-1", email: "neu@tcm.test" }, undefined, BREVO);
   assertEquals(r.status, 200);
   assertEquals(r.koerper.meldung, "E-Mail-Adresse gespeichert, auch für die Anmeldung.");
   assertEquals(r.koerper.teilweise, undefined);
-  const [mail] = router.an("/emails");
-  assertEquals(mail.authorization, "Bearer re_test");
-  const koerper = mail.koerper as { from: string; to: string[]; subject: string; html: string; text: string };
-  assertEquals(koerper.from, "TC <noreply@tcm.test>");
-  assertEquals(koerper.to, [MITGLIED.email]);
+  const [mail] = router.an(SENDEN);
+  assertEquals(mail.host, "api.brevo.com");
+  assertEquals(mail.kopf.get("api-key"), "xkeysib-test");
+  const koerper = mail.koerper as {
+    sender: unknown;
+    to: unknown;
+    subject: string;
+    htmlContent: string;
+    textContent: string;
+  };
+  assertEquals(koerper.sender, { name: "TC", email: "noreply@tcm.test" });
+  assertEquals(koerper.to, [{ email: MITGLIED.email }]);
   assertMatch(koerper.subject, /geändert/);
-  assertMatch(koerper.text, /Hallo Kira Kasse,/);
-  assert(!koerper.html.includes("neu@tcm.test") && !koerper.text.includes("neu@tcm.test"));
+  assertMatch(koerper.textContent, /Hallo Kira Kasse,/);
+  assert(!koerper.htmlContent.includes("neu@tcm.test") && !koerper.textContent.includes("neu@tcm.test"));
   // Erst nach der Änderung: Datenbank und Login sind schon durch.
-  const reihenfolge = router.aufrufe.map((a) => a.pfad).filter((p) => /update_member|admin\/users|emails/.test(p));
-  assertEquals(reihenfolge, ["/rest/v1/rpc/update_member", `/auth/v1/admin/users/${KIRA_LOGIN}`, "/emails"]);
+  const reihenfolge = router.aufrufe.map((a) => a.pfad).filter((p) => /update_member|admin\/users|smtp\/email/.test(p));
+  assertEquals(reihenfolge, ["/rest/v1/rpc/update_member", `/auth/v1/admin/users/${KIRA_LOGIN}`, SENDEN]);
 });
 
 Deno.test("email_aendern: auch ohne Login geht der Hinweis raus", async () => {
   const router = emailRouter().rpc("member_for_login_admin", () => ({
     json: [{ ...MITGLIED, auth_user_id: null }],
   }));
-  const r = await rufe(router, { aktion: "email_aendern", memberId: "m-1", email: "neu@tcm.test" }, undefined, RESEND);
+  const r = await rufe(router, { aktion: "email_aendern", memberId: "m-1", email: "neu@tcm.test" }, undefined, BREVO);
   assertEquals(r.koerper.meldung, "E-Mail-Adresse gespeichert.");
   assertEquals(router.an(/admin\/users/), []);
-  assertEquals(router.an("/emails").length, 1);
+  assertEquals(router.an(SENDEN).length, 1);
 });
 
 Deno.test("email_aendern: scheitert nur der Hinweis, ist die Adresse trotzdem gespeichert (B20)", async () => {
-  const router = emailRouter().route("POST", "/emails", () => ({ status: 500, json: { message: "kaputt" } }));
-  const r = await rufe(router, { aktion: "email_aendern", memberId: "m-1", email: "neu@tcm.test" }, undefined, RESEND);
+  const router = emailRouter().route("POST", SENDEN, () => ({ status: 500, json: { message: "kaputt" } }));
+  const r = await rufe(router, { aktion: "email_aendern", memberId: "m-1", email: "neu@tcm.test" }, undefined, BREVO);
   assertEquals(r.status, 200);
   assertEquals(r.koerper.ok, true);
   assertEquals(r.koerper.teilweise, true);
@@ -385,22 +393,22 @@ Deno.test("email_aendern: scheitert nur der Hinweis, ist die Adresse trotzdem ge
   assertEquals(router.an("/rest/v1/rpc/update_member").length, 1);
 });
 
-Deno.test("email_aendern: ohne RESEND_API_KEY sagt die Meldung, dass kein Hinweis rausging", async () => {
+Deno.test("email_aendern: ohne BREVO_API_KEY sagt die Meldung, dass kein Hinweis rausging", async () => {
   const router = emailRouter();
   const r = await rufe(router, { aktion: "email_aendern", memberId: "m-1", email: "neu@tcm.test" });
   assertEquals(r.status, 200);
   assertEquals(r.koerper.teilweise, true);
   assertMatch(String(r.koerper.meldung), /Mailversand ist nicht eingerichtet/);
-  assertEquals(router.an("/emails"), []);
+  assertEquals(router.an(SENDEN), []);
 });
 
 Deno.test("email_aendern: an eine alte Testadresse geht kein Hinweis", async () => {
   const router = emailRouter().rpc("member_for_login_admin", () => ({
     json: [{ ...MITGLIED, email: "kira@example.org" }],
   }));
-  const r = await rufe(router, { aktion: "email_aendern", memberId: "m-1", email: "neu@tcm.test" }, undefined, RESEND);
+  const r = await rufe(router, { aktion: "email_aendern", memberId: "m-1", email: "neu@tcm.test" }, undefined, BREVO);
   assertEquals(r.koerper.meldung, "E-Mail-Adresse gespeichert, auch für die Anmeldung.");
-  assertEquals(router.an("/emails"), []);
+  assertEquals(router.an(SENDEN), []);
 });
 
 Deno.test("email_aendern: scheitern Login und Rückweg, sagt die Meldung, wo was steht (B20)", async () => {
@@ -408,11 +416,11 @@ Deno.test("email_aendern: scheitern Login und Rückweg, sagt die Meldung, wo was
   const router = emailRouter()
     .rpc("update_member", () => (++aufruf === 1 ? { json: null } : pgFehler("weg")))
     .route("PUT", `/auth/v1/admin/users/${KIRA_LOGIN}`, () => authFehler("email_exists"));
-  const r = await rufe(router, { aktion: "email_aendern", memberId: "m-1", email: "neu@tcm.test" }, undefined, RESEND);
+  const r = await rufe(router, { aktion: "email_aendern", memberId: "m-1", email: "neu@tcm.test" }, undefined, BREVO);
   assertEquals(r.status, 400);
   assertEquals(r.koerper.teilweise, true);
   assertMatch(String(r.koerper.meldung), /steht jetzt beim Mitglied, die Anmeldung läuft aber weiter über die alte/);
-  assertEquals(router.an("/emails"), []);
+  assertEquals(router.an(SENDEN), []);
 });
 
 Deno.test("email_aendern: gleiche oder leere Adresse", async () => {

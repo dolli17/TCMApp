@@ -101,8 +101,9 @@ export default async function DatenschutzSeite() {
           Frankfurt am Main (EU). [[AV-Vertrag abgeschlossen am …]]
         </li>
         <li>
-          <strong>Resend Inc.</strong> – Versand der E-Mail-Benachrichtigungen (Empfängeradresse,
-          Betreff, Nachrichtentext). [[Standort/AV-Vertrag]]
+          <strong>Brevo SAS</strong> (Paris, Frankreich) – Versand der E-Mails der App, etwa
+          Einladung, Passwortlink und Benachrichtigungen (Empfängeradresse, Betreff,
+          Nachrichtentext). Verarbeitung in der EU. [[AV-Vertrag abgeschlossen am …]]
         </li>
         <li>
           <strong>Expo (650 Industries Inc.)</strong> – Zustellung der Push-Nachrichten an

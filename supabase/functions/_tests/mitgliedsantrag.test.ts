@@ -1,5 +1,5 @@
 /**
- * mitgliedsantrag gegen nachgebildetes PostgREST, Resend und Mailpit (S22).
+ * mitgliedsantrag gegen nachgebildetes PostgREST, Brevo und Mailpit (S22).
  *
  * Geprüft wird, dass das Token nur in der Mail landet und nie in der Antwort,
  * dass ohne Zeile keine Mail rausgeht und die Antwort trotzdem gleich lautet,
@@ -22,7 +22,7 @@ function vorgaben(zeilen: unknown[] = eingang()): Router {
   return new Router()
     .rpc("begin_membership_application", () => ({ json: zeilen }))
     .rpc("release_membership_application_mail", () => ({ json: null }))
-    .route("POST", "/emails", () => ({ json: { id: "re-1" } }))
+    .route("POST", "/v3/smtp/email", () => ({ status: 201, json: { messageId: "<b-1@brevo>" } }))
     .route("POST", "/api/v1/send", () => ({ json: { ID: "mp-1" } }));
 }
 
@@ -84,14 +84,33 @@ Deno.test("keine Zeile: keine Mail, dieselbe Antwort", async () => {
   assertEquals(router.an("/api/v1/send"), []);
 });
 
-Deno.test("mit Resend-Schlüssel geht die Mail an Resend, nicht an Mailpit", async () => {
+Deno.test("mit Brevo-Schlüssel geht die Mail an Brevo, nicht an Mailpit", async () => {
   const router = vorgaben();
-  const r = await rufe(router, { umgebung: { RESEND_API_KEY: "re_test", MAILPIT_URL: "http://mailpit.test" } });
+  const r = await rufe(router, {
+    umgebung: {
+      BREVO_API_KEY: "xkeysib-test",
+      MAILPIT_URL: "http://mailpit.test",
+      MAIL_FROM: "TC Muckensturm <dev-noreply@tcm.test>",
+    },
+  });
   assertEquals(r.status, 200);
   assertEquals(router.an("/api/v1/send"), []);
-  const [mail] = router.an("/emails");
-  assertEquals(mail.authorization, "Bearer re_test");
-  assertEquals((mail.koerper as { to: string[] }).to, ["anna@example.org"]);
+  const [mail] = router.an("/v3/smtp/email");
+  assertEquals(mail.host, "api.brevo.com");
+  assertEquals(mail.kopf.get("api-key"), "xkeysib-test");
+  const k = mail.koerper as { sender: unknown; to: unknown; subject: string; textContent: string };
+  assertEquals(k.sender, { name: "TC Muckensturm", email: "dev-noreply@tcm.test" });
+  assertEquals(k.to, [{ email: "anna@example.org" }]);
+  assertEquals(k.subject, "Bitte bestätige deinen Mitgliedsantrag");
+  assertStringIncludes(k.textContent, `https://tcm.test/antrag/bestaetigen?token=${TOKEN}`);
+});
+
+Deno.test("Brevo lehnt ab: Sperrfrist zurück, Fehler an den Absender", async () => {
+  const router = vorgaben().route("POST", "/v3/smtp/email", () => ({ status: 401, json: { code: "unauthorized" } }));
+  const r = await rufe(router, { umgebung: { BREVO_API_KEY: "xkeysib-test" } });
+  assertEquals(r.status, 502);
+  const [frei] = router.an("/rest/v1/rpc/release_membership_application_mail");
+  assertEquals(frei.koerper, { p_application_id: "app-1" });
 });
 
 Deno.test("Versand scheitert: Sperrfrist zurück, Fehler an den Absender", async () => {

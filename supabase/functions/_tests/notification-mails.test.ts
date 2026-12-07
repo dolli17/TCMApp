@@ -1,8 +1,8 @@
 /**
- * notification-mails gegen nachgebildetes Auth, PostgREST und Resend (T6).
+ * notification-mails gegen nachgebildetes Auth, PostgREST und Brevo (T6).
  *
  * Geprüft wird das Tor (Zeitgeber oder Administrator), der Trockenlauf ohne
- * Resend-Schlüssel und der Versand in Stapeln: was ein gescheiterter Stapel
+ * Brevo-Schlüssel und der Versand in Stapeln: was ein gescheiterter Stapel
  * nicht zugestellt hat, wird wieder freigegeben, was schon draußen ist, nicht
  * (B9). Die Vorlage und die Stapellogik selbst stehen in packages/core unter
  * Vitest.
@@ -25,7 +25,15 @@ import {
 } from "./attrappe.ts";
 
 const MODUL = new URL("../notification-mails/index.ts", import.meta.url);
-const RESEND = "re_test";
+const BREVO = "xkeysib-test";
+const SENDEN = "/v3/smtp/email";
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+
+interface Koerper {
+  to?: { email: string }[];
+  messageVersions?: { to: { email: string }[] }[];
+  headers?: { idempotencyKey: string };
+}
 
 /** Ein Empfänger mit einer Benachrichtigung je Nummer. */
 function empfaenger(n: number) {
@@ -44,14 +52,14 @@ function vorgaben(abzuholen: unknown[] = [empfaenger(1)]): Router {
     .rpc("am_i_admin", () => ({ json: true }))
     .rpc("claim_notification_mails", () => ({ json: abzuholen }))
     .rpc("release_notification_mails", () => ({ json: null }))
-    .route("POST", "/emails/batch", () => ({ json: { data: [] } }));
+    .route("POST", SENDEN, () => ({ status: 201, json: { messageIds: [] } }));
 }
 
 async function rufe(
   router: Router,
-  { token = NUTZER, methode = "POST", resend = "" }: { token?: string | null; methode?: string; resend?: string } = {},
+  { token = NUTZER, methode = "POST", brevo = "" }: { token?: string | null; methode?: string; brevo?: string } = {},
 ) {
-  const handler = await ladeFunction(MODUL, router, resend ? { RESEND_API_KEY: resend } : {});
+  const handler = await ladeFunction(MODUL, router, brevo ? { BREVO_API_KEY: brevo } : {});
   // Der Trockenlauf meldet sich per console.warn; im Test nur Rauschen.
   const warn = console.warn;
   console.warn = () => {};
@@ -134,24 +142,24 @@ Deno.test("Abholen scheitert: 500", async () => {
 
 Deno.test("nichts offen: nichts zu versenden", async () => {
   const router = vorgaben([]);
-  const r = await rufe(router, { resend: RESEND });
+  const r = await rufe(router, { brevo: BREVO });
   assertEquals(r.koerper, { ok: true, meldung: "Nichts zu versenden.", empfaenger: 0 });
-  assertEquals(router.an("/emails/batch"), []);
+  assertEquals(router.an(SENDEN), []);
 });
 
-Deno.test("Trockenlauf ohne RESEND_API_KEY: zeigt die Mails, schickt und gibt nichts frei", async () => {
+Deno.test("Trockenlauf ohne BREVO_API_KEY: zeigt die Mails, schickt und gibt nichts frei", async () => {
   const router = vorgaben([empfaenger(1), { ...empfaenger(2), notification_ids: ["n-2", "n-3"] }]);
   const r = await rufe(router);
   assertEquals(r.status, 200);
   assertEquals(r.koerper.trockenlauf, true);
   assertEquals(r.koerper.empfaenger, 2);
   assertEquals(r.koerper.benachrichtigungen, 3);
-  const mails = r.koerper.mails as { to: string[]; subject: string; html: string; text: string }[];
-  assertEquals(mails.map((m) => m.to), [["mitglied1@tcm.test"], ["mitglied2@tcm.test"]]);
+  const mails = r.koerper.mails as { to: string; subject: string; html: string; text: string }[];
+  assertEquals(mails.map((m) => m.to), ["mitglied1@tcm.test", "mitglied2@tcm.test"]);
   assertEquals(mails[0].subject, "Hinweis 1");
   assertMatch(mails[0].text, /Vorname1/);
   assertMatch(mails[0].html, /https:\/\/tcm\.test/);
-  assertEquals(router.an("/emails/batch"), []);
+  assertEquals(router.an(SENDEN), []);
   assertEquals(router.an("/rest/v1/rpc/release_notification_mails"), []);
 });
 
@@ -159,34 +167,47 @@ Deno.test("Trockenlauf ohne RESEND_API_KEY: zeigt die Mails, schickt und gibt ni
 // Versand
 // ---------------------------------------------------------------------------
 
-Deno.test("Versand in Stapeln zu 100 mit Idempotenzschlüssel", async () => {
+Deno.test("Versand in Stapeln zu 100 an Brevo, je Stapel ein eigener Idempotenzschlüssel", async () => {
   const alle = Array.from({ length: 150 }, (_, i) => empfaenger(i));
   const router = vorgaben(alle);
-  const r = await rufe(router, { resend: RESEND });
+  const r = await rufe(router, { brevo: BREVO });
   assertEquals(r.status, 200);
   assertEquals(r.koerper.meldung, "150 Mails verschickt.");
 
-  const stapel = router.an("/emails/batch");
-  assertEquals(stapel.map((s) => (s.koerper as unknown[]).length), [100, 50]);
-  for (const s of stapel) assertEquals(s.authorization, `Bearer ${RESEND}`);
-  const schluessel = stapel.map((s) => s.kopf.get("Idempotency-Key") ?? "");
-  assertMatch(schluessel[0], /-0$/);
-  assertMatch(schluessel[1], /-100$/);
-  // Derselbe Lauf, verschiedene Stapel.
-  assertEquals(schluessel[0].replace(/-0$/, ""), schluessel[1].replace(/-100$/, ""));
+  const stapel = router.an(SENDEN);
+  assertEquals(stapel.map((s) => s.host), ["api.brevo.com", "api.brevo.com"]);
+  const koerper = stapel.map((s) => s.koerper as Koerper);
+  assertEquals(koerper.map((k) => k.messageVersions?.length), [100, 50]);
+  assertEquals(koerper[0].messageVersions?.[0].to, [{ email: "mitglied0@tcm.test" }]);
+  assertEquals(koerper[1].messageVersions?.[0].to, [{ email: "mitglied100@tcm.test" }]);
+  for (const s of stapel) assertEquals(s.kopf.get("api-key"), BREVO);
+  const schluessel = koerper.map((k) => k.headers?.idempotencyKey ?? "");
+  assertMatch(schluessel[0], UUID);
+  assertMatch(schluessel[1], UUID);
+  assert(schluessel[0] !== schluessel[1]);
   assertEquals(router.an("/rest/v1/rpc/release_notification_mails"), []);
+});
+
+Deno.test("eine einzige Mail geht ohne messageVersions raus", async () => {
+  const router = vorgaben([empfaenger(1)]);
+  const r = await rufe(router, { brevo: BREVO });
+  assertEquals(r.status, 200);
+  const [aufruf] = router.an(SENDEN);
+  const k = aufruf.koerper as Koerper;
+  assertEquals(k.to, [{ email: "mitglied1@tcm.test" }]);
+  assertEquals(k.messageVersions, undefined);
 });
 
 Deno.test("scheitert ein Stapel, wird nur freigegeben, was nicht draußen ist (B9)", async () => {
   const alle = Array.from({ length: 150 }, (_, i) => empfaenger(i));
   let n = 0;
-  const router = vorgaben(alle).route("POST", "/emails/batch", () =>
-    ++n === 1 ? { json: { data: [] } } : { status: 500, json: { message: "Resend ist weg" } }
+  const router = vorgaben(alle).route("POST", SENDEN, () =>
+    ++n === 1 ? { status: 201, json: { messageIds: [] } } : { status: 500, json: { message: "Brevo ist weg" } }
   );
-  const r = await rufe(router, { resend: RESEND });
+  const r = await rufe(router, { brevo: BREVO });
   assertEquals(r.status, 502);
   assertMatch(String(r.koerper.meldung), /50 Nachrichten stehen wieder an/);
-  assertMatch(String(r.koerper.meldung), /Resend antwortete mit 500/);
+  assertMatch(String(r.koerper.meldung), /Brevo antwortete mit 500/);
 
   const [freigabe] = router.an("/rest/v1/rpc/release_notification_mails");
   const ids = (freigabe.koerper as { p_ids: string[] }).p_ids;
