@@ -1,0 +1,153 @@
+# Design: das Web
+
+Stand 07.12.2026 (#206, #207). Gilt für alle Seiten von `apps/web`. Am Telefon
+richten sich Gliederung und Bedienung nach der iOS-App (`ios-stil.md`), das
+Aussehen nach dieser Datei. Einstieg und Abgrenzung: `README.md`.
+
+## 1. Grundsätze
+
+- **Hell und ruhig.** Grund `bg` (weiß bzw. im Dunkeln fast schwarz), Inhalte in
+  Karten `surf` mit einer feinen Linie `line`, ohne Schatten. Radius 20 bis 24
+  für Karten und Gruppen, Kapseln für Knöpfe, Marken und Reiter.
+- **Vereinsblau ist der einzige Akzent.** `blue` für die eine Hauptaktion einer
+  Seite, `blueSoft`/`blueInk` für Ausgewähltes, Zweites und Hinweise.
+  **Gelb (`gold`) heißt „das ist deins“** (eigenes Spiel, eigene Anmeldung) und
+  ist nie Knopf, Auswahl oder Schmuck. Rot nur für Fehler, Rückläufer und
+  zerstörende Aktionen, Grün nur für Erledigtes.
+- **Zwei Schriften.** Space Grotesk (`--font-display`) für Titel, Abschnittsköpfe
+  und große Zahlen; DM Sans (`--font-text`) für alles andere, auch für Knöpfe und
+  Feldbeschriftungen. Keine Versalien außer im kleinen Kicker über dem Titel.
+- **Eine Aktion vorn.** Je Seite oder Blatt höchstens ein Hauptknopf. Alles
+  andere ist Zweitknopf, leiser Verweis oder steht im Blatt der Zeile.
+- **Bearbeiten im Blatt.** Seiten zeigen; geändert wird in einem Blatt (Dialog),
+  das ein Knopf oder ein Klick auf die Zeile öffnet. Ausnahmen: Einstellungen
+  und Assistenten, die selbst Formulare sind.
+- **Werte nur aus Tokens.** Farben, Schriften, Radien und Abstände kommen aus
+  `packages/ui/src/tokens.ts` (im CSS als `var(--…)`). Ein fehlender Wert wird
+  Token, bevor er benutzt wird, und dann auch in iOS und Android verfügbar.
+- **Texte nach `docs/begriffe.md`.** Kurze Sätze, Du-Form, Datum deutsch
+  („18.11.2026“, „18:30“).
+
+## 2. Rahmen
+
+- **Schreibtisch (ab 768 px):** Seitenleiste links, 248 breit, Marke „TC“ oben.
+  Mitglieder sehen fünf Einträge (Start, Plätze, Verein, Konto, Verwaltung mit
+  Rechten). In `/admin` zeigt sie nur die Bereiche der Verwaltung mit
+  Unterpunkten, oben „Zur App“, unten abgesetzt „Einstellungen“ und wer
+  angemeldet ist (`components/Navigation.tsx`).
+- **Telefon:** Leiste unten wie die Tab-Leiste in iOS.
+- **Glocke** als runder Knopf oben rechts in der Zeile des Titels, Zahl als
+  blaue Kapsel.
+- **Verwaltung am Telefon:** unter 1024 px steht statt der Verwaltung ein
+  Hinweis. Ausgenommen sind die Plätze (Belegung, Sperren), damit der Platzwart
+  auf der Anlage arbeiten kann (`.ueberall` in `VerwaltungRahmen`). Das ist nur
+  Darstellung; die Rechte prüft die Datenbank.
+- **Einstellungen** sind ein eigener Bereich mit zweiter Spalte
+  (`EinstellungenNav`), Gruppen Verein, Plätze, Finanzen, Kommunikation, System.
+- **Kein `loading.tsx`.** Es macht jeden Prefetch zum vollen Render des Layouts.
+
+## 3. Bausteine
+
+Erst nachsehen, ob es den Baustein gibt. Komponenten liegen in
+`apps/web/src/components`.
+
+| Baustein | Komponente / Klasse | Wann |
+|---|---|---|
+| Seite im neuen Design | äußeres Element mit Klasse `neu` (Verwaltung: kommt über `VerwaltungRahmen`) | jede Seite. Ohne `neu` greifen alte Regeln. |
+| Großer Titel | `h1.pagetitle` | 34, am Schreibtisch 44, in der Verwaltung 36. Darüber höchstens `.kicker-datum`. |
+| Kopf der Verwaltung | `VerwaltungsKopf` | Titel, Unterzeile, rechts die Aktionen; mit `zurueck` für Unterseiten |
+| Abschnittskopf | `.abschnitt-kopf` mit `h2` und `.kopf-verweis` | Titel 20/22 links, blauer Verweis rechts („Alle anzeigen“) |
+| Karte / Gruppe | `.karte`, `.liste-gruppe`, `.gruppe` | Inhalt auf weißer Fläche mit Rand |
+| Listenzeile | `Listenzeile` in `.liste-gruppe`, `Gruppenkopf` | Liste von Dingen, die ganze Zeile ist das Ziel |
+| Tabelle | `<table>` in `.verwaltung-rahmen.neu` | viele Zeilen mit Spalten; Kopf 12 `muted`, Zeilen 14 |
+| Detail rechts | `<aside>` neben der Tabelle, Vorbild `ForderungsTabelle` (`.fz-detail`) | Klick auf eine Zeile zeigt Stand und Aktionen, ohne die Seite zu verlassen |
+| Reiter | `BereichSegmente` (graue Schiene, weiße Kapsel) | Bereiche einer Seite, z. B. Finanzen |
+| Ansichten / Filter | `.ansichten` (Kapseln mit Zahl, gewählt in `ink`), `.filter-menue`, `.suchfeld` | Vorbild Mitgliederliste |
+| Kennzahlen | `.kennzahlen` mit `.kennzahl` | Summen oben auf einer Übersicht, Zahl in Space Grotesk 32 |
+| Marke | `.statusmarke` mit `gelb`/`blau`/`rot`/`gruen`/`grau` | Stand einer Sache. Farben wie in `begriffe.md` |
+| Datumskachel | `.datums-kachel` (`.gross`) | Termine, Veranstaltungen, nächster Einzug |
+| Knopf | `.knopf` mit `haupt`, `klein`, `gefahr`, `gross`, `block` (`knoepfe-felder.css`) | Haupt blau gefüllt, Zweit weiß mit Rand, Klein grau getönt; alle Kapseln 15/600 |
+| Knopf mit Laden und Erfolg | `KnopfInhalt` | jeder Knopf, der etwas speichert |
+| Blatt | `FensterKnopf` + `BlattKopf`, Klasse `blatt-neu kasten-felder` | Anlegen und Bearbeiten. Titel groß links, rundes ✕ rechts, Hauptknopf unten, der sagt, was passiert („Speichern“, „Platz 2 buchen“) |
+| Rückfrage | `Rueckfrage`, `VerwerfenFrage` | vor Zerstörendem. Nie `window.confirm` |
+| Formularfelder | Kästen: `.kasten-felder .formraster`, je Feld ein Kasten, `halb` für zwei nebeneinander (`kasten-felder.css`) | jedes Formular, im Blatt und auf der Seite. Beschriftung klein oben im Kasten, blauer Ring beim Tippen |
+| Datum und Zeit | `KapselFeld` | statt eines nackten `type="date"`/`"time"` |
+| Ja/Nein | `label.schalter > input[type=checkbox]` | Schalter, auch für Einwilligungen; keine eckigen Häkchen |
+| Rückmeldung | `meldungZeigen` (Toast über `ToastOrt`); im Blatt `Rueckmeldung` inline | nach jeder Aktion; kein Banner über der Seite |
+| Leer / Fehler | `Leerzustand`, `Fehlerzustand` | ein Satz und, wenn es eine gibt, die eine Handlung, die weiterführt |
+| Öffentliche Seite | `AnmeldeBuehne` mit `karte` (`breit` für Formulare) | Anmelden, Passwort, Antrag, Kein Zugang |
+| Rechtstext | `Rechtsseite` | Satzung, Beitragsordnung, Datenschutz, Impressum |
+| Bewegung | `Bewegung`, `bewegung.css` | Blätter fahren ein, Listen blenden ein; `prefers-reduced-motion` schaltet ab |
+
+## 4. Seitentypen
+
+Je Typ gibt es eine Seite, die als Vorbild gilt. Eine neue Seite derselben Art
+wird nach dem Vorbild gebaut.
+
+| Typ | Vorbild | Aufbau |
+|---|---|---|
+| Mitgliederseite | Start `app/page.tsx` | `neu`, Kicker mit Datum, großer Titel, dann Abschnitte mit `.abschnitt-kopf`. Am Schreibtisch zwei Spalten, wo es passt (Konto, Verein) |
+| Übersicht der Verwaltung | `/admin/finanzen` | `VerwaltungsKopf`, Reiter, Band oder Kennzahlen oben, darunter die Tabelle |
+| Tabelle mit Detail | `/admin/finanzen` (Forderungen), `/admin/arbeitsdienst` | Filter über der Tabelle, Klick auf die Zeile öffnet das Detail rechts, Stapelaktionen in einer Leiste |
+| Einfache Liste | `/admin/mitglieder/mannschaften` | Kopf mit Unterzeile, eine Karte mit Kopfzeile und Zeilen als Links |
+| Einzelnes Ding | `/admin/mitglieder/[id]` | Rückweg im Kopf, Abschnitte als Karten, Bearbeiten im Blatt |
+| Einstellungen | `/admin/einstellungen/buchen` | `EinstellungsSeite` bzw. Karten mit Feld rechts, ein Knopf speichert nur Geändertes; rechts eine Vorschau, wo sie hilft |
+| Formular im Blatt | Mitglied anlegen (`MitgliedAnlegenFenster`) | `FensterKnopf`, `BlattKopf`, Kästen, Hauptknopf unten |
+| Öffentliche Seite | `/login`, `/antrag` | `AnmeldeBuehne karte`, Logo oben, Titel, Kästen, breiter Hauptknopf, leise Verweise unten |
+| Assistent | `/onboarding` (`OnboardingAssistent`) | Leiste mit Zurück und Schritten, Kicker „Schritt n von m“, Titel, Kästen, Hauptknopf unten (am Telefon klebend). Vorlage ist der Assistent der iOS-App |
+| Kiosk | `/kiosk` (`KioskOberflaeche`) | hell, drei Spalten (Mitglieder, Kacheln, Kasse als Karte), Tippziele mindestens 52 |
+
+## 5. Telefon
+
+- Keine eigenen Entwürfe. Die Seite folgt dem passenden iOS-Bildschirm:
+  Reihenfolge der Abschnitte (`ios-stil.md`, Abschnitt 4), Blätter von unten,
+  Hauptknopf unten im Blatt, Leiste unten.
+- Spalten fallen untereinander, Tabellen werden zu Listen oder wischen
+  waagerecht, das Detail rechts wird zum Blatt.
+- Tippziele mindestens 44, Text mindestens 15.
+
+## 6. CSS: wohin neue Regeln gehören
+
+Die Dateien laden in dieser Reihenfolge (`app/layout.tsx`): `globals.css`,
+`ios-stil*.css`, `neues-design.css`, `knoepfe-felder.css`, `kasten-felder.css`,
+`neue-seiten.css`, `bewegung.css`. Spätere gewinnen.
+
+| Regel für | Datei |
+|---|---|
+| Rahmen, Mitgliederseiten, Verwaltung, Einstellungen (je Seite ein Abschnitt, Kommentar mit dem Namen der Seite) | `neues-design.css` |
+| Knöpfe, Eingabefelder, Schalter | `knoepfe-felder.css` |
+| Formulare als Kästen, Blätter | `kasten-felder.css` |
+| Öffentliche Seiten, Rechtstexte, Onboarding, einzelne neue Verwaltungsseiten | `neue-seiten.css` |
+| Kiosk | `ios-stil-kiosk.css` (Abschnitt „Neues Design“) |
+| Bewegung | `bewegung.css` |
+
+**Nicht** in `globals.css` und den übrigen `ios-stil*.css` erweitern: Das sind
+ältere Schichten, die später entfernt werden. Wer dort eine Regel ändern muss,
+überschreibt sie in der passenden Datei oben. Regeln gelten nur unter der
+Klasse ihrer Seite (`.neu`, `.verwaltung-rahmen.neu`, `.kasten-felder` …), nie
+global auf Elemente.
+
+## 7. Fertig heißt (zusätzlich zu `CLAUDE.md`)
+
+1. Die Seite trägt `neu` und nutzt die Bausteine aus Abschnitt 3; es gibt keinen
+   zweiten Baustein für dasselbe.
+2. Angesehen bei 1280 und 390 px Breite, hell und dunkel. Nichts ragt seitlich
+   heraus, nichts bricht mitten im Wort um.
+3. Barrierefreiheit: `e2e/barrierefreiheit.spec.ts` (axe) ohne schwere
+   Verstöße, Kontrast mindestens 4,5:1, Tippziele mindestens 44, Icon-Knöpfe mit
+   `aria-label`, Fokus sichtbar.
+4. Ein E2E-Test hält das Aussehen fest (Schrift des Titels, Rand der Karte,
+   Kästen statt Zeilen). Die Tests heißen aus der Zeit davor noch
+   `*-ios-stil.spec.ts`; neue Prüfungen kommen in den passenden.
+5. Fotos vom Schreibtisch und vom Telefon in der PR-Beschreibung.
+
+## 8. Entschieden
+
+- **04.12.2026:** Das Web am Telefon folgt der iOS-App; es gibt keine eigenen
+  Entwürfe für schmale Bildschirme.
+- **06.12.2026:** Verwaltung am Telefon gesperrt außer Plätze.
+- **07.12.2026:** Der Kiosk ist hell wie die übrigen Seiten, nicht mehr immer
+  dunkel.
+- **07.12.2026:** Einwilligungen im Onboarding sind Schalter wie in iOS.
+- **07.12.2026:** Die Entwürfe „Clubhaus“ und „Stitch“ sind gelöscht; Maßstab
+  ist diese Datei.

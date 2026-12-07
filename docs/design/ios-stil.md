@@ -2,8 +2,8 @@
 
 Stand 02.12.2026. Maßstab für iOS, Android und Web ist die iOS-App, wie sie seit
 PR #146 („App im nativen Apple-Stil“) gebaut ist. Diese Datei beschreibt sie und
-legt fest, wie Android und Web sie übernehmen. Sie ersetzt `clubhaus/HANDOFF.md`
-und `stitch/` als Vorgabe; beide bleiben als Archiv liegen.
+legt fest, wie Android und das Web am Telefon sie übernehmen. Für das Web am
+Schreibtisch gilt `web.md`; Einstieg ist `README.md`.
 
 Grundsatz: **gleiches Aussehen, gleiche Gliederung, Bedienung der Plattform.**
 Android behält Zurück-Geste, Systemleisten und Rückmeldung beim Antippen. Das Web
@@ -118,6 +118,8 @@ Reihenfolge der Abschnitte. Die Texte stehen in `docs/begriffe.md`.
 
 ### Nur im Web
 
+> Maßgeblich für das Web ist jetzt `web.md`. Der Abschnitt bleibt als Hintergrund.
+
 > **Abgelöst für das Web am Schreibtisch (Dezember 2026):** Seiten der
 > Mitglieder und die Verwaltung folgen dem Board „TCM Web – neues Design“
 > (Seitenleiste mit Unterpunkten, Tabellen mit Seitenblatt, Einstellungen als
@@ -173,5 +175,5 @@ sobald Android und Web umgestellt sind.
 
 - iOS: UI-Tests mit `TEST_RUNNER_TCM_SCREENSHOTS`, siehe `apps/ios/README.md`.
 - Android: `./gradlew :app:recordRoborazziLokalDebug`, Bilder in `apps/android/docs`.
-- Web: noch keine. Jeder PR der Angleichung legt Fotos vom Telefon und vom
+- Web: keine festen Fotos (siehe `web.md`, Abschnitt 7). Jeder PR legt Fotos vom Telefon und vom
   Schreibtisch, hell und dunkel, in die PR-Beschreibung.

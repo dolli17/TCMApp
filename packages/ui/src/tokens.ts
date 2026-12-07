@@ -1,7 +1,7 @@
 /**
  * Design-Tokens des TC Muckensturm
  *
- * Nach den Stitch-Entwürfen vom November 2026 (docs/design/stitch/README.md).
+ * Regeln für ihren Einsatz: docs/design/README.md (web.md, ios-stil.md).
  * Die Vereinsfarben stammen aus dem Logo. Vereinsblau ist der einzige Akzent
  * und kommt in zwei Tönen vor: kräftig (blue) für die eine Hauptaktion eines
  * Screens, hell (blueSoft) für alles Zweite und alles Ausgewählte. Ballgelb
