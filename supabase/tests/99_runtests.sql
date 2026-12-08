@@ -12,6 +12,13 @@
 --
 -- Die Datei heisst 99_, weil pg_prove alphabetisch laeuft: erst definieren,
 -- dann ausfuehren.
+--
+-- Umbau des Datenmodells: Die alten Testdateien liegen in alt/ und laufen
+-- nicht. "supabase test db" ohne Pfad geht auch in Unterordner und spielte
+-- sie ein; deshalb nennt "pnpm db:test" nur die Dateien dieser Ebene
+-- (supabase test db supabase/tests/*.sql). Wer die CLI von Hand aufruft,
+-- gibt den Pfad ebenso an. Ist alt/ einmal eingespielt worden, bleiben die
+-- alten Testfunktionen im Schema tests liegen: dann "pnpm db:reset".
 -- ===========================================================================
 
 set search_path = extensions, public, tests;
