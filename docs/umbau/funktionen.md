@@ -94,7 +94,7 @@ Neu in Paket 1, ohne Vorgänger: `private.anmeldung` (das angemeldete Konto, nur
 | `private.unbestaetigte_antraege_loeschen` | H | person | `private.unbestaetigte_antraege_loeschen` |
 | `public.accept_membership_application` | R | person | `antragsperson_annehmen` |
 | `public.add_member_note` | R | person | `notiz_anlegen` |
-| `public.application_form_options` | A | beitrag, person | entfällt (die Beitragsarten für das Formular liefert Paket 3) |
+| `public.application_form_options` | A | beitrag, person | `antrag_optionen` (Paket 3) |
 | `public.begin_membership_application` | H | person | `antrag_beginnen` |
 | `public.complete_onboarding` | R | person | `onboarding_abschliessen` |
 | `public.confirm_membership_application` | A | person, sonstiges | `antrag_bestaetigen` |
@@ -128,15 +128,17 @@ Neu in Paket 2, ohne Vorgänger: `meine_zustimmungen`, `rechtstext_aendern`, `an
 
 | Alt | Art | Tabellen | Neu |
 |---|---|---|---|
-| `public.fee_run_execute` | R | beitrag, geld, person |  |
-| `public.fee_run_preview` | R | beitrag, geld, person |  |
-| `public.fee_type_overview` | R | arbeitsdienst, beitrag |  |
-| `public.member_fee_overview` | R | beitrag |  |
-| `public.remove_member_fee` | R | beitrag |  |
-| `public.set_fee_price` | R | beitrag, geld |  |
-| `public.set_fee_type_active` | R | beitrag |  |
-| `public.set_member_fee` | R | beitrag, geld |  |
-| `public.upsert_fee_type` | R | beitrag |  |
+| `public.fee_run_execute` | R | beitrag, geld, person | `beitraege_nachziehen_jetzt` (der Lauf selbst ist `private.beitraege_nachziehen`, täglich über pg_cron) |
+| `public.fee_run_preview` | R | beitrag, geld, person | `beitraege_vorschau` (führt den Lauf aus und rollt ihn zurück; „ohne Mandat“ ergänzt Paket 4) |
+| `public.fee_type_overview` | R | arbeitsdienst, beitrag | `beitragsarten_uebersicht` (ohne Arbeitsdienst; den ergänzt Paket 7) |
+| `public.member_fee_overview` | R | beitrag | `beitragszuordnungen` |
+| `public.remove_member_fee` | R | beitrag | `beitragszuordnung_entfernen` (nur künftige Zuordnungen) |
+| `public.set_fee_price` | R | beitrag, geld | `beitragspreis_setzen` |
+| `public.set_fee_type_active` | R | beitrag | `beitragsart_aktiv_setzen` |
+| `public.set_member_fee` | R | beitrag, geld | `beitragsart_zuordnen` (erste Zuordnung, Wechsel zum 01.01., Korrektur), `beitragszuordnung_aendern` (Hinweis) |
+| `public.upsert_fee_type` | R | beitrag | `beitragsart_speichern` |
+
+Neu in Paket 3, ohne Vorgänger: `beitragsstaffel_setzen`, `mein_beitrag`, `antrag_optionen` (ersetzt `application_form_options` aus Paket 2), `beitragsgemeinschaft_bilden`, `beitragsgemeinschaft_aufloesen`, `schluessel_setzen`, `pfand_erledigen`, `pfand_hinweise`; in `private`: `beitragspreis`, `staffel_von`, `euro`, `zuordnung_am`, `zuordnung_setzen`, `zu_alt_fuer` (Altersgrenze beim Zuordnen), `sieht_abrechnung_der_mitgliedschaft`, `abrechnung_fuer`, `json_ganzzahl`, `beitragsart_nachfolge_pruefen` (Trigger), `forderung_bezahlt` und `forderung_stornieren` (Paket 4 erweitert beide), `beitrag_berechnen`, `wechsel_faellig`, `beitragsarten_wechsel`, `beitraege_nachziehen` (täglich über pg_cron), `austritte_bis` (Austritte zum Stichtag des Laufs), `beitragsgemeinschaft_aufloesen`, `pfand_zurueck`. Ersetzt per `create or replace`: `private.antragsperson_pruefen` (Beitragsart wählbar), `public.antragsperson_annehmen` (erste Zuordnung, Schlüssel `beitragsart_id`), `private.austritt_vollziehen` (Gemeinschaft auflösen, Zuordnungen enden mit der Mitgliedschaft, Pfand).
 
 ## Paket 4
 

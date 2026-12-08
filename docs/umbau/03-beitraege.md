@@ -101,7 +101,7 @@ Wer nichts zahlt, bekommt eine dieser Arten mit dem Preis 0. Sie wird einmal zug
 | `beitragsart_id` | uuid, Pflicht, restrict | |
 | `gueltig_ab` | date, Pflicht | |
 | `gueltig_bis` | date | leer: bis auf Weiteres |
-| `hinweis` | text, höchstens 500 | bisher `note` |
+| `hinweis` | text, höchstens 500 | bisher `note`; interner Vermerk des Vorstands |
 | `berechnet_bis` | date | bis zu diesem Tag ist die Zuordnung abgerechnet |
 | `wechsel_gemeldet_am` | timestamptz | die Nachricht zum Wechsel mit dem Alter ist raus |
 | `angelegt_am`, `geaendert_am`, `angelegt_von` | | |
@@ -112,6 +112,7 @@ Wer nichts zahlt, bekommt eine dieser Arten mit dem Preis 0. Sie wird einmal zug
 - Je Mitgliedschaft überschneiden sich keine zwei Zuordnungen (Ausschlussregel über `daterange`). Es gibt also zu jedem Tag höchstens eine Beitragsart.
 - `gueltig_ab` ist der Beginn der Mitgliedschaft oder ein 01.01. `gueltig_bis` ist ein 31.12. oder das Ende der Mitgliedschaft. Diese Regel prüfen die RPCs, nicht die Tabelle.
 - Lesen: wer für die Person der Mitgliedschaft handeln darf, ihr Zahler (`sieht_abrechnung_von`), und volle Rechte.
+- `hinweis` ist ein interner Vermerk (Entscheidung 11, Frage 8). `authenticated` hat das Leserecht nur auf die übrigen Spalten; die Verwaltung liest den Hinweis über `beitragszuordnungen(…)`, `mein_beitrag` liefert ihn nicht. Anders `forderungen.storno_grund`: Er ist eine Auskunft an das Mitglied und bleibt für Person und Zahler lesbar.
 
 ### 2.5 `beitragsgemeinschaften` (neu)
 
@@ -153,7 +154,7 @@ Wer nichts zahlt, bekommt eine dieser Arten mit dem Preis 0. Sie wird einmal zug
 
 | Tabelle | Änderung |
 |---|---|
-| `mitgliedschaften` | Fremdschlüssel für `beitragsgemeinschaft_id`; neue Spalte `pfand_rueckgabe_am date` |
+| `mitgliedschaften` | Fremdschlüssel für `beitragsgemeinschaft_id`; neue Spalten `pfand_rueckgabe_am date` und `pfand_vor_app boolean not null default false` (Altbestand: Pfand vor der App bezahlt, Berichtigung in PR #218) |
 | `antragspersonen` | Fremdschlüssel für `gewuenschte_beitragsart_id`, `on delete set null` |
 
 Neue Einstellung: `schluessel.pfand_cent` (Vorgabe 5000). Die alten Einstellungen `fees.annual_run_month` und `fees.annual_run_day` gibt es nicht mehr.
@@ -191,7 +192,8 @@ Zwei Fehler von heute sind damit behoben: Die Preissperre galt für alle Arten z
 - Die Art ist aktiv und hat `gemeinschaft = 'keine'`. Paar-Arten vergibt nur 5.1. Meldung: „Diese Beitragsart gibt es nicht oder sie ist stillgelegt.“ beziehungsweise „Diese Beitragsart gibt es nur für Paare. Bitte eine Beitragsgemeinschaft bilden.“
 - **Erste Zuordnung** der Mitgliedschaft: `gueltig_ab` ist ihr Beginn. `ab` wird nicht angenommen.
 - **Wechsel** (es gibt eine gültige Zuordnung): `ab` ist ein 01.01. nach heute, Vorgabe der nächste. Die bisherige Zuordnung bekommt `gueltig_bis` am Tag davor. Eine schon geplante spätere Zuordnung wird ersetzt.
-- **Korrektur** (`korrektur: true`): Die heute gültige Zuordnung bekommt die neue Art, rückwirkend ab ihrem `gueltig_ab`. Ihre Forderung des laufenden Jahres wird über `private.forderung_stornieren` storniert, `berechnet_bis` geleert, und der Lauf erzeugt sie neu. Für den Fall, dass die falsche Art vergeben wurde.
+- **Korrektur** (`korrektur: true`): gilt ab dem laufenden Jahr (Entscheidung 11). Die heute gültige Zuordnung (vor dem Beginn der Mitgliedschaft die erste) bekommt die neue Art. Beginnt sie in einem früheren Jahr, wird sie geteilt: Sie behält ihre Art und endet am 31.12. des Vorjahres, die neue beginnt am 01.01. des laufenden Jahres. Die Forderung des laufenden Jahres wird über `private.forderung_stornieren` storniert, und der Lauf erzeugt sie neu; frühere Jahre bleiben. Für den Fall, dass die falsche Art vergeben wurde.
+- **Altersgrenze** (Entscheidung 11): Hat die Art eine Altersgrenze und hat die Person sie am 31.12. vor dem Jahr, ab dem die neue Zuordnung gilt, schon überschritten, wird abgewiesen: „Die Person ist für diese Beitragsart zu alt.“ Dieselbe Regel wie beim Wechsel mit dem Alter (6.2), dieselbe Prüfung bei der Annahme (4.3) und bei der gewünschten Art im Antrag (gemessen am laufenden Jahr). Ohne Geburtsdatum erlaubt.
 - Ist die Mitgliedschaft in einer Beitragsgemeinschaft, wird abgewiesen: „Die Mitgliedschaft ist in einer Beitragsgemeinschaft. Bitte zuerst die Gemeinschaft auflösen.“
 
 ### 4.3 Im Antrag
@@ -274,22 +276,22 @@ Vorschau und Lauf können nicht mehr auseinanderlaufen, weil beide `private.beit
 | RPC | Was |
 |---|---|
 | `schluessel_setzen(p_mitgliedschaft_id uuid, p_schluessel boolean, p_ohne_forderung boolean default false)` | siehe unten |
-| `pfand_erledigen(p_mitgliedschaft_id uuid)` | hakt den Hinweis ab: `pfand_erledigt_am = now()`, `schluessel = false` |
-| `pfand_hinweise()` → table | offene Hinweise: Person, Mitgliedsnummer, Betrag, Zahler, seit wann |
+| `pfand_erledigen(p_mitgliedschaft_id uuid)` | hakt den Hinweis ab, beide Arten: `pfand_erledigt_am = now()`, `schluessel = false`, `pfand_vor_app = false`, auch bei beendeter Mitgliedschaft |
+| `pfand_hinweise()` → table | offene Hinweise: Person, Mitgliedsnummer, Art (`zurueckzahlen` oder `zurueckfordern`), Betrag, Zahler, seit wann |
 
 Alle für volle Rechte.
 
-**Auf „ja“:** `schluessel = true`, `pfand_rueckgabe_am` und `pfand_erledigt_am` leeren. Es entsteht eine Forderung `art = 'schluesselpfand'`, Bezeichnung „Schlüsselpfand“, Betrag aus `schluessel.pfand_cent`, fällig heute. Mit `p_ohne_forderung = true` entsteht keine; das ist für Schlüssel, deren Pfand vor der App bezahlt wurde. Ist der Betrag 0, entsteht ebenfalls keine.
+**Auf „ja“:** `schluessel = true`, `pfand_rueckgabe_am` und `pfand_erledigt_am` leeren. War ein Hinweis offen (Schlüssel zurückgegeben, Pfand noch nicht ausgezahlt), entfällt er, und es entsteht keine neue Forderung: Das Pfand bleibt beim Verein (Entscheidung 11). Sonst entsteht eine Forderung `art = 'schluesselpfand'`, Bezeichnung „Schlüsselpfand“, Betrag aus `schluessel.pfand_cent`, fällig heute. Mit `p_ohne_forderung = true` entsteht keine, und `pfand_vor_app` wird gesetzt; das ist für Schlüssel, deren Pfand vor der App bezahlt wurde. Ein „ja“ mit Forderung leert `pfand_vor_app`. Ist der Betrag 0, entsteht keine Forderung.
 
 **Auf „nein“** (Rückgabe ohne Austritt):
 
 - Ist die Pfandforderung nicht bezahlt (`private.forderung_bezahlt`), wird sie storniert. Kein Hinweis.
-- Ist sie bezahlt oder gab es keine Forderung, entsteht der Hinweis: `pfand_rueckgabe_am = private.heute()`.
+- Ist sie bezahlt oder ist `pfand_vor_app` gesetzt (Altbestand), entsteht der Hinweis „zurückzahlen“: `pfand_rueckgabe_am = private.heute()`.
 - `schluessel = false`.
 
-**Beim Austritt:** `private.austritt_vollziehen` wird ergänzt. Steht `schluessel` auf „ja“, gilt dasselbe wie bei „nein“, nur bleibt `schluessel` bis zum Abhaken auf „ja“.
+**Beim Austritt:** `private.austritt_vollziehen` wird ergänzt. Steht `schluessel` auf „ja“, wird eine unbezahlte Pfandforderung storniert, und es entsteht **immer** der Hinweis (Entscheidung 11). `schluessel` bleibt bis zum Abhaken auf „ja“.
 
-**Offen** ist ein Hinweis, wenn `pfand_rueckgabe_am` gesetzt und `pfand_erledigt_am` leer ist. Der Betrag ist der der letzten nicht stornierten Pfandforderung der Mitgliedschaft, sonst die Einstellung. Die Rückzahlung geschieht außerhalb des Systems, es entsteht keine Buchung.
+**Offen** ist ein Hinweis, wenn `pfand_rueckgabe_am` gesetzt und `pfand_erledigt_am` leer ist. „Zurückzahlen“ ist er, wenn es eine bezahlte, nicht stornierte Pfandforderung gibt (Betrag der Forderung) oder `pfand_vor_app` gesetzt ist (Betrag aus `schluessel.pfand_cent`). „Zurückfordern“ mit Betrag 0 bleibt nur für den Fall „Pfand gefordert, nie bezahlt, storniert“: Es ist nichts zurückzuzahlen, aber der Schlüssel ist noch draußen. `pfand_erledigen` leert auch `pfand_vor_app`. Die Rückzahlung geschieht außerhalb des Systems, es entsteht keine Buchung.
 
 ## 8. Tests
 
@@ -348,3 +350,9 @@ Alle für volle Rechte.
 | Nachricht zum Wechsel | ab dem 01.12. vor dem Wechsel |
 | Schlüssel im Altbestand | ohne neue Forderung eintragen (`p_ohne_forderung`) |
 | Preise 2027 | im Seed die von 2026; die echten trägt der Vorstand ein |
+| Schlüssel beim Austritt (PR #218, berichtigt) | immer ein Hinweis. Zurückzahlen bei bezahltem Pfand oder Altbestand (`pfand_vor_app`, Betrag aus der Einstellung), bei „nein“ und beim Austritt gleich. „Schlüssel zurückfordern“ mit Betrag 0 nur, wenn das Pfand gefordert, nie bezahlt und storniert ist. `pfand_erledigen` setzt `schluessel` auf „nein“, auch nach dem Ende |
+| Wieder ein Schlüssel bei offenem Hinweis (PR #218) | der Hinweis entfällt, keine neue Forderung, das Pfand bleibt beim Verein |
+| Korrektur (PR #218) | gilt nur ab dem laufenden Jahr; eine Zuordnung aus einem früheren Jahr wird geteilt |
+| Altersgrenze beim Zuordnen (PR #218) | `beitragsart_zuordnen`, Annahme und gewünschte Art im Antrag prüfen sie wie der Wechsel; ohne Geburtsdatum erlaubt |
+| Antrag aus dem Konto, `person_anlegen`, stillgelegte Wunschart (PR #218) | bleiben wie gebaut |
+| Interne Texte (PR #218) | `beitragszuordnungen.hinweis` ist intern; `forderungen.storno_grund` ist eine Auskunft an das Mitglied |

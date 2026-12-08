@@ -191,10 +191,10 @@ Eine Sperre durch den Vorstand ist ein eigenes Feld an der Person (`gesperrt_am`
 
 | Tabelle | Bisher | Inhalt |
 |---|---|---|
-| `beitragsarten` | `fee_types` | dazu **Art der Gemeinschaft** (keine, Paar; später Familie). |
+| `beitragsarten` | `fee_types` | dazu **Art der Gemeinschaft** (keine, Paar; später Familie), **Altersgrenze** (höchstes Alter am 01.01.), **Laufzeit** in Jahren und **Nachfolge**: die Art, die nach Altersgrenze, Laufzeit oder Ende der Gemeinschaft gilt. Die Nachfolge ist schlicht: selbst ohne Altersgrenze, Laufzeit, Gemeinschaft und Nachfolge. Beitragsarten zu Beginn: Erwachsener, Erwachsener passiv, Kinder und Jugendliche (bis 17, dann Erwachsener), Student, Paare (dann Erwachsener), Schnuppern (ein Jahr, dann Erwachsener), beitragsbefreit, **Ehrenmitglied** und Trainer; die letzten drei kosten nichts und stehen nicht im Antrag. |
 | `beitragspreise` | `fee_prices` | Preis je Beitragsart, gültig ab Jahr. |
 | `beitragsstaffeln` | neu | Je Beitragsart: Eintrittsmonat von bis, Anteil in Prozent. Leer heißt 100 %. |
-| `beitragszuordnungen` | `member_fees` | Mitgliedschaft, Beitragsart, gültig ab, gültig bis, abweichender Betrag, **berechnet bis**. |
+| `beitragszuordnungen` | `member_fees` | Mitgliedschaft, Beitragsart, gültig ab, gültig bis, Hinweis, **berechnet bis**. Einen abweichenden Betrag gibt es nicht: Wer anders zahlt, bekommt eine eigene Beitragsart. |
 | `beitragsgemeinschaften` | neu | Art, Mitgliedschaften darin. Später auch ein gemeinsamer Zahler und eine gemeinsame Forderung. |
 
 ### Beiträge nachziehen (täglich)
@@ -219,7 +219,8 @@ Das Schlüsselpfand ist keine Beitragsart mehr, sondern ein Merkmal der Mitglied
 ### Wechsel und Ende
 
 - **Wechsel der Beitragsart:** Die alte Zuordnung endet am 31.12., die neue beginnt am 01.01.
-- **Wechsel mit dem Alter:** Zum 01.01. nach dem 18. Geburtstag wechselt die Zuordnung von „Kinder und Jugendliche“ von selbst auf „Erwachsener“. Person und Vorstand bekommen vorher eine Nachricht; der Vorstand kann stattdessen eine andere Art wählen, etwa „Student“.
+- **Wechsel mit dem Alter:** Zum 01.01. nach dem 18. Geburtstag wechselt die Zuordnung von „Kinder und Jugendliche“ von selbst auf ihre Nachfolge „Erwachsener“. Allgemein: Hat eine Art eine Altersgrenze, gilt am ersten 01.01., an dem die Person älter ist, die Nachfolge. Person, Vertreter, Zahler und Vorstand bekommen ab dem 01.12. vorher eine Nachricht; der Vorstand kann stattdessen eine andere Art wählen, etwa „Student“.
+- **Wechsel nach der Laufzeit:** Hat eine Art eine Laufzeit (Schnuppern: ein Jahr), gilt nach so vielen Kalenderjahren ab Beginn der Zuordnung zum 01.01. die Nachfolge, auch wenn das erste Jahr wegen der Staffel wenig oder nichts gekostet hat.
 - **Austritt:** Die Mitgliedschaft bekommt ihr Ende. Im nächsten Jahr entsteht nichts, zurück gibt es nichts.
 - **Paar:** Endet eine der beiden Mitgliedschaften, löst sich die Gemeinschaft auf. Die Zuordnung des anderen wechselt zum nächsten 01.01. auf die Beitragsart ohne Gemeinschaft. Beide und der Kassenwart bekommen eine Nachricht. Eine Paar-Beitragsart lässt sich nur mit zwei Partnern vergeben.
 
