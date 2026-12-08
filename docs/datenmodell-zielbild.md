@@ -1,6 +1,6 @@
 # Zielbild Datenmodell
 
-Stand: 08.12.2026 · Status: **Entwurf, noch nicht freigegeben.** Dieses Dokument beschreibt, wohin das Datenmodell umgebaut wird. Es ändert selbst nichts. Jede Etappe unten ist ein eigener PR und braucht die Freigabe von Lucas.
+Stand: 08.12.2026 · Status: **Entwurf, noch nicht freigegeben.** Dieses Dokument beschreibt, wohin das Datenmodell umgebaut wird. Es ändert selbst nichts. Umgesetzt wird auf dem Branch `umbau` in Arbeitspaketen (Abschnitt „Umsetzung“); jedes ist ein eigener PR.
 
 ## Warum
 
@@ -15,7 +15,7 @@ Prod gibt es noch nicht, der Import aus eBuSy schreibt noch nichts. Der Umbau ko
 
 | Thema | Entscheidung |
 |---|---|
-| Umfang | Das ganze Modell wird umgebaut. Web, iOS und Android ziehen je Etappe gemeinsam um. |
+| Umfang | Das ganze Modell wird umgebaut. Zuerst entsteht die Datenbank als neue Grundlinie, danach ziehen Web, iOS und Android einmal um. |
 | Dev | Wird neu aufgesetzt. Testdaten werden nicht übernommen. |
 | Namen | Alles deutsch: Tabellen, Spalten, Funktionen und Werte. Regeln unter „Benennung“. |
 | Neu entwerfen | Person, Mitgliedschaft, Vertretung, Beiträge, Geld. |
@@ -373,26 +373,49 @@ LK und nuLiga-Kennung bleiben an der Person; sie sind Angaben zum Spieler, nicht
 - „Konto löschen“ kennt alle neuen Tabellen. Belege bleiben, der Personenbezug geht.
 - Die IBAN bleibt verschlüsselt in `bankverbindungen`, der Schlüssel im Vault.
 
-## Etappen
+## Umsetzung
 
-Jede Etappe ist ein PR mit Migration, pgTAP, Web, iOS, Android und Golden Files. Es läuft immer nur eine.
+Das neue Schema entsteht als **neue Grundlinie** und nicht als Umbau der bestehenden Tabellen. Niemand hängt an den Clients, also muss die App zwischendurch nicht laufen. Dafür wird das Schema so geschrieben, wie es entworfen ist, und die Clients ziehen nur einmal um, gegen eine fertige und getestete Schnittstelle.
 
-| Nr. | Inhalt |
-|---|---|
-| 1 | Personen, Mitgliedschaften, Rollen, Rechte: Umbenennung und ein Status. Mannschaften entfernen. Dev neu aufsetzen. |
-| 2 | Vertretung, Antrag mit mehreren Personen, Onboarding für Eltern und Kinder, Umschalter in den Clients. |
-| 3 | Beiträge: Zuordnungen, Staffel, Paare, Nachziehen. |
-| 4 | Geld: Forderungen, Zahlungen, Lastschriften, Einzüge, Rückgaben, Zahler. |
-| 5 | Mitgliederansicht der Abrechnung. |
-| 6 | Übrige Bereiche umbenennen und aufräumen (Buchungen, Getränke mit automatischem Monatsschluss, Veranstaltungen). Arbeitsdienst: Regeln mit „gültig ab“, Stunden je Person bestätigen. |
-| 7 | Import aus eBuSy auf das neue Modell. Mandate werden nicht übernommen, jede Person erteilt ihres im Onboarding neu. |
+Geprüft und verworfen wurde der schrittweise Umbau auf `main` mit einer Übergangsansicht `members`. Er funktioniert (Versuch am 08.12.2026 in der lokalen Datenbank), hält die App nach jedem Schritt lauffähig, kostet aber Brückencode und fasst jeden Client mehrfach an.
+
+### Branch
+
+- Gearbeitet wird auf dem Branch **`umbau`**, abgezweigt von `main`. Jedes Arbeitspaket ist ein PR nach `umbau`.
+- `main` und Dev bleiben auf dem alten Stand und ruhen. Die stündliche Routine pausiert so lange.
+- Am Ende geht ein PR von `umbau` nach `main`. Er durchläuft die volle CI mit E2E. Danach wird Dev neu aufgesetzt.
+
+### Phasen
+
+| Phase | Inhalt | Geprüft durch |
+|---|---|---|
+| 1 Datenbank | Die 94 alten Migrationen werden durch neue Dateien je Bereich ersetzt. Reihenfolge: Personen und Rechte, Vertretung und Antrag, Beiträge, Geld, Belegungen, Getränke, Veranstaltungen und Arbeitsdienst, Übriges, Seed. | pgTAP |
+| 2 Kern | `packages/core`: Typen, Geschäftslogik, Golden Files, `docs/native/app-api.json`. Edge Functions. | Vitest, Deno |
+| 3 Clients | Web, iOS und Android gegen die fertige Schnittstelle. Sie können parallel laufen, weil es keine Migrationen mehr gibt. | Typecheck, Lint, Tests der Apps |
+| 4 Gesamtprüfung | E2E, Durchsicht der Rechte, Probebetrieb auf Dev. | E2E, von Hand |
+| 5 Import | Übernahme aus eBuSy auf das neue Modell. Mandate werden nicht übernommen, jede Person erteilt ihres im Onboarding neu. | Probelauf |
+
+### Nichts vergessen
+
+- **Tests:** Die alten pgTAP-Dateien wandern in `supabase/tests/alt/` und laufen dort nicht. Jeder Bereich holt seine Dateien übersetzt zurück. Bei den Bereichen, die nur umbenannt werden, bleiben die Erwartungen gleich. Ist der Ordner leer, fehlt nichts.
+- **Funktionen:** Die Spezifikation führt alle 293 heutigen Funktionen in einer Liste, jede mit „neu als …“ oder „entfällt“.
+- **Rechte:** Für jede RPC gibt es einen Test, dass Unangemeldete und Fremde abgewiesen werden.
+
+### CI
+
+Die CI prüft auch PRs nach `umbau`. Was sie dort prüft, steht in `scripts/ci-lokal.sh` auf dem Branch und wächst mit den Phasen: in Phase 1 nur die Datenbank, ab Phase 2 und 3 wieder Typecheck, Lint und Tests. E2E läuft für PRs nach `umbau` nicht; es läuft im Schluss-PR nach `main`.
 
 ## Abweichung von den Projektregeln
 
-`CLAUDE.md` verlangt abwärtskompatible Schemaänderungen. Dieser Umbau bricht das Schema bewusst, weil es keine echten Nutzer gibt und Dev neu aufgesetzt wird. Ältere App-Versionen funktionieren nach einer Etappe nicht mehr; das ist hingenommen. Die Ausnahme gilt nur für die Etappen dieses Dokuments. Gemergte Migrationen werden weiterhin nicht geändert; der Umbau kommt als neue Migrationen dazu.
+Lucas hat am 08.12.2026 zwei Ausnahmen erteilt. Sie gelten nur für diesen Umbau.
+
+1. **Abwärtskompatibel:** `CLAUDE.md` verlangt abwärtskompatible Schemaänderungen. Dieser Umbau bricht das Schema bewusst. Ältere App-Versionen funktionieren danach nicht mehr; das ist hingenommen.
+2. **Gemergte Migrationen:** Die 94 bestehenden Dateien werden auf `umbau` entfernt und durch die neue Grundlinie ersetzt. Sie bleiben in der Git-Geschichte.
+
+Nach dem Merge von `umbau` gelten beide Regeln wieder ohne Ausnahme.
 
 ## Offen
 
-Fachlich ist das Zielbild entschieden. Zurückgestellt ist eine Frage, die erst vor Etappe 7 (Import) geklärt werden muss:
+Fachlich ist das Zielbild entschieden. Zurückgestellt ist eine Frage, die erst vor Phase 5 (Import) geklärt werden muss:
 
 - Wie kommen die bestehenden Mitglieder aus eBuSy ins neue System, und wie werden dabei Kinder mit ihren Eltern verbunden?
