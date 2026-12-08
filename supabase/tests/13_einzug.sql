@@ -288,7 +288,15 @@ begin
     array[v_f2], 'Der zweite Einzug nimmt nur die neue Forderung');
   return next throws_ok(format($$ insert into public.lastschrift_posten (lastschrift_id, forderung_id, betrag_cent)
                                   values (%L, %L, 1000) $$, tests.lastschrift(v_e2, a.person_id), a.forderung_id),
-    '23505', null, 'Auch an den RPCs vorbei steckt eine Forderung nicht in zwei lebenden Lastschriften');
+    '23514', 'Diese Forderung lässt sich nicht mehr einziehen.',
+    'Auch an den RPCs vorbei steckt eine Forderung nicht in zwei lebenden Lastschriften (Trigger)');
+  -- Die zweite Schicht: der eindeutige Index, auch ohne den Trigger (nur in
+  -- dieser zurückgerollten Transaktion abgeschaltet).
+  alter table public.lastschrift_posten disable trigger lastschrift_posten_einziehbar;
+  return next throws_ok(format($$ insert into public.lastschrift_posten (lastschrift_id, forderung_id, betrag_cent)
+                                  values (%L, %L, 1000) $$, tests.lastschrift(v_e2, a.person_id), a.forderung_id),
+    '23505', null, 'und ohne den Trigger hält der eindeutige Index');
+  alter table public.lastschrift_posten enable trigger lastschrift_posten_einziehbar;
   return next throws_ok(format($$ insert into public.lastschriften (einzug_id, zahler_id, betrag_cent, kennung, mandat_id,
                                     mandatsreferenz, mandat_erteilt_am, bankverbindung_id)
                                   select %L, zahler_id, 1, 'X', mandat_id, mandatsreferenz, mandat_erteilt_am, bankverbindung_id

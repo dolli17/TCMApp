@@ -207,6 +207,24 @@ create trigger bankverbindungen_schuetzen
   before update or delete on public.bankverbindungen
   for each row execute function private.bankverbindung_schuetzen();
 
+/**
+ * Für die Tabellen des Pakets, die nie gelöscht werden: auch nicht als
+ * Ganzes (truncate, auch nicht als Tabellenbesitzer).
+ */
+create function private.nicht_leeren()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  raise exception 'Die Tabelle % wird nie geleert.', TG_TABLE_NAME using errcode = 'check_violation';
+end;
+$$;
+
+create trigger bankverbindungen_nicht_leeren
+  before truncate on public.bankverbindungen
+  for each statement execute function private.nicht_leeren();
+
 -- Ohne IBAN und Fingerabdruck ins Protokoll; die letzten vier Zeichen als
 -- Kennfeld.
 create trigger bankverbindungen_protokollieren
@@ -318,6 +336,10 @@ $$;
 create trigger mandate_schuetzen
   before update or delete on public.mandate
   for each row execute function private.mandat_schuetzen();
+
+create trigger mandate_nicht_leeren
+  before truncate on public.mandate
+  for each statement execute function private.nicht_leeren();
 
 create trigger mandate_protokollieren
   after insert or update or delete on public.mandate

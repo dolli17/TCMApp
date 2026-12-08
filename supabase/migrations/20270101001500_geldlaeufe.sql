@@ -205,20 +205,29 @@ set search_path = ''
 as $$
 declare
   v_tage   integer := private.einstellung_zahl('einzug.eingezogen_nach_tagen', 5);
-  v_l      uuid;
+  v_l      record;
   v_anzahl integer := 0;
+  v_text   text;
 begin
   perform set_config('tcm.protokoll_sammel', jsonb_build_object('ereignis', 'lastschriften_eingezogen')::text, true);
   for v_l in
-    select l.id
+    select l.id, l.kennung
     from public.lastschriften l join public.einzuege e on e.id = l.einzug_id
     where l.stand = 'eingereicht'
       and private.bankarbeitstage_nach(e.einzugstag, v_tage) <= p_stichtag
       and e.einzugstag <= private.heute()
     order by e.einzugstag, l.kennung
   loop
-    perform private.lastschrift_schalten(v_l, 'eingezogen');
-    v_anzahl := v_anzahl + 1;
+    -- Je Lastschrift ein eigener Block: Eine fehlerhafte hält die anderen
+    -- nicht auf. Sie bleibt eingereicht, die Verwaltung erfährt es, und der
+    -- nächste Lauf versucht es wieder.
+    begin
+      perform private.lastschrift_schalten(v_l.id, 'eingezogen');
+      v_anzahl := v_anzahl + 1;
+    exception when others then
+      get stacked diagnostics v_text = message_text;
+      perform private.lauf_fehler('Täglicher Lauf', 'Einziehen ' || v_l.kennung, v_text);
+    end;
   end loop;
   perform set_config('tcm.protokoll_sammel', '', true);
   return v_anzahl;
@@ -397,7 +406,7 @@ begin
                         join public.forderungen f on f.id = x.forderung_id
                         join public.personen p on p.id = f.person_id
                         where x.lastschrift_id = l.id
-                          and (x.gilt or l.stand in ('verworfen', 'zurueckgegeben'))))
+                          and (x.gilt or (l.stand in ('verworfen', 'zurueckgegeben') and not x.herausgenommen))))
            order by e.einzugstag desc, l.angelegt_am desc)
     from public.lastschriften l
     join public.einzuege e on e.id = l.einzug_id
@@ -549,7 +558,8 @@ begin
                  'datum', r.datum, 'folge', r.folge, 'grund', r.grund, 'bankgebuehr_cent', r.bankgebuehr_cent,
                  'aufloesung', r.aufloesung, 'aufgeloest_am', r.aufgeloest_am)
         from public.rueckgaben r
-        where r.lastschrift_id in (select x.lastschrift_id from public.lastschrift_posten x where x.forderung_id = p_forderung)
+        where r.lastschrift_id in (select x.lastschrift_id from public.lastschrift_posten x
+                                    where x.forderung_id = p_forderung and not x.herausgenommen)
         union all
         select v_f.storniert_am, 4, jsonb_build_object('art', 'storniert', 'zeit', v_f.storniert_am, 'grund', v_f.storno_grund)
         where v_f.storniert_am is not null
@@ -607,10 +617,10 @@ begin
                'mandatsreferenz', l.mandatsreferenz,
                'personen', (select jsonb_agg(distinct private.person_name(f.person_id))
                             from public.lastschrift_posten x join public.forderungen f on f.id = x.forderung_id
-                            where x.lastschrift_id = l.id),
+                            where x.lastschrift_id = l.id and not x.herausgenommen),
                'arten', (select jsonb_agg(distinct f.art)
                          from public.lastschrift_posten x join public.forderungen f on f.id = x.forderung_id
-                         where x.lastschrift_id = l.id),
+                         where x.lastschrift_id = l.id and not x.herausgenommen),
                'rueckgabe', (select jsonb_build_object('id', r.id, 'datum', r.datum, 'folge', r.folge,
                                                        'aufloesung', r.aufloesung, 'grund', r.grund,
                                                        'bankgebuehr_cent', r.bankgebuehr_cent)

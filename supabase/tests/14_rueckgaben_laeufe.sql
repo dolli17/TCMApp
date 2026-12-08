@@ -808,6 +808,136 @@ begin
   return next is(private.pflichtmail_arten(), array['lastschrift_angekuendigt'], 'Pflicht-Art der Mail: die Vorabankündigung');
 end; $f$;
 
+-- ---------------------------------------------------------------------------
+-- Befunde des migrations-pruefer (vor dem PR)
+-- ---------------------------------------------------------------------------
+
+/** S1: Ein Posten entsteht nur für eine einziehbare Forderung (Wettlauf mit einer Zahlung von Hand). */
+create or replace function tests.test_posten_nur_einziehbar()
+returns setof text language plpgsql as $f$
+declare a record; b record; c record; v_e uuid; v_l uuid;
+begin
+  select * into a from tests.zahler('Anna', 1);
+  select * into b from tests.zahler('Bert', 2);
+  select * into c from tests.zahler('Cora', 3);
+  v_e := tests.einzug();
+  v_l := tests.lastschrift(v_e, a.person_id);
+  -- Bert bezahlt, Cora storniert, nachdem der Lauf sie ausgewählt hätte.
+  perform tests.bezahlen(b.forderung_id);
+  update public.forderungen set storniert_am = now(), storno_grund = 'Test' where id = c.forderung_id;
+
+  return next throws_ok(format($$ insert into public.lastschrift_posten (lastschrift_id, forderung_id, betrag_cent)
+                                  values (%L, %L, 1000) $$, v_l, b.forderung_id), '23514',
+    'Diese Forderung lässt sich nicht mehr einziehen.', 'Kein Posten für eine bezahlte Forderung');
+  return next throws_ok(format($$ insert into public.lastschrift_posten (lastschrift_id, forderung_id, betrag_cent)
+                                  values (%L, %L, 1000) $$, v_l, c.forderung_id), '23514',
+    'Diese Forderung lässt sich nicht mehr einziehen.', 'und keiner für eine stornierte');
+end; $f$;
+
+/** S4: Einreichen prüft das Mandat wie die Bankdatei. */
+create or replace function tests.test_einreichen_prueft_mandat()
+returns setof text language plpgsql as $f$
+declare v record; a record; v_e uuid; v_name text;
+begin
+  select * into v from tests.person('Vorstand', 'vorstand') limit 1;
+  select * into a from tests.zahler('Anna', 1);
+  v_e := tests.einzug();
+  update public.einzuege set stand = 'datei_erzeugt', datei_pfad = 'test/x.xml' where id = v_e;
+  perform private.mandat_sperren(a.mandat_id, 'Rücklastschrift', false);
+  v_name := private.person_name(a.person_id);
+
+  perform tests.act_as(v.auth_id);
+  return next throws_ok(format($$ select public.einzug_eingereicht(%L) $$, v_e), '23514',
+    format('Das Mandat von %s ist nicht mehr gültig. Bitte die Lastschrift verwerfen.', v_name),
+    'Mit gesperrtem Mandat lässt sich nicht einreichen');
+  perform set_config('role', 'postgres', true);
+  return next is((select stand::text from public.einzuege where id = v_e), 'datei_erzeugt', 'Der Einzug bleibt, wo er war');
+end; $f$;
+
+/** H2: Die Tabellen des Pakets lassen sich nicht leeren. */
+create or replace function tests.test_geld_nicht_leeren()
+returns setof text language plpgsql as $f$
+declare v_t text;
+begin
+  foreach v_t in array array['lastschrift_posten', 'lastschriften', 'einzuege', 'mandate', 'bankverbindungen'] loop
+    return next throws_ok(format('truncate public.%I cascade', v_t), '23514', null, 'Leeren scheitert: ' || v_t);
+  end loop;
+end; $f$;
+
+/** H3: aufgeloest_von nur mit einer Auflösung. */
+create or replace function tests.test_aufgeloest_von_nur_mit_aufloesung()
+returns setof text language plpgsql as $f$
+declare v record; a record; v_e uuid; v_r uuid;
+begin
+  select * into v from tests.person('Vorstand', 'vorstand') limit 1;
+  select * into a from tests.zahler('Anna', 1);
+  v_e := tests.einzug();
+  perform tests.einreichen(v_e);
+  v_r := tests.rueckgabe(tests.lastschrift(v_e, a.person_id), '{"folge": "erneut"}');
+  return next throws_ok(format($$ update public.rueckgaben set aufgeloest_von = %L where id = %L $$, v.person_id, v_r),
+    '23514', null, 'aufgeloest_von ohne Auflösung scheitert');
+end; $f$;
+
+/** H4: Eine fehlerhafte Lastschrift hält die anderen nicht auf. */
+create or replace function tests.test_einziehen_je_lastschrift()
+returns setof text language plpgsql as $f$
+declare v record; a record; b record; v_e uuid; v_tag date;
+begin
+  select * into v from tests.person('Vorstand', 'vorstand') limit 1;
+  select * into a from tests.zahler('Anna', 1);
+  select * into b from tests.zahler('Bert', 2);
+  v_e := tests.einzug();
+  perform tests.einreichen(v_e);
+  v_tag := private.heute() - 30;
+  update public.einzuege set einzugstag = v_tag, eingereicht_am = v_tag - 3 where id = v_e;
+  -- An allen Regeln vorbei: Annas Forderung ist schon bezahlt, ihre Lastschrift kann nicht eingezogen werden.
+  perform private.zahlung_buchen(a.forderung_id, 1000, 'ueberweisung', 'hand', v_tag, null);
+
+  perform private.geld_taeglich(private.heute());
+  return next is((select stand::text from public.lastschriften where id = tests.lastschrift(v_e, b.person_id)), 'eingezogen',
+    'Berts Lastschrift ist eingezogen');
+  return next is((select stand::text from public.lastschriften where id = tests.lastschrift(v_e, a.person_id)), 'eingereicht',
+    'Annas bleibt eingereicht');
+  return next ok(exists (select 1 from public.benachrichtigungen where empfaenger_id = v.person_id and art = 'lauf_gescheitert'),
+    'und die Verwaltung erfährt es');
+end; $f$;
+
+-- ---------------------------------------------------------------------------
+-- Befund des pruefer: herausgenommene Posten gehören nicht zur Rückgabe
+-- ---------------------------------------------------------------------------
+
+create or replace function tests.test_herausgenommen_nicht_in_klaerung()
+returns setof text language plpgsql as $f$
+declare v record; a record; v_f2 uuid; v_e uuid; v_l uuid; v_r uuid; d jsonb;
+begin
+  select * into v from tests.person('Vorstand', 'vorstand') limit 1;
+  select * into a from tests.zahler('Anna', 1);
+  v_f2 := tests.forderung(a.person_id, 2000);
+  v_e := tests.einzug();
+  v_l := tests.lastschrift(v_e, a.person_id);
+  perform tests.act_as(v.auth_id);
+  -- Die erste Forderung verlässt die Lastschrift im Entwurf.
+  perform public.zahlung_erfassen(a.forderung_id, 'bar');
+  perform set_config('role', 'postgres', true);
+  perform tests.einreichen(v_e);
+  v_r := tests.rueckgabe(v_l, '{"folge": "melden"}');
+
+  perform tests.act_as(v.auth_id);
+  perform public.zahlung_zuruecknehmen(a.forderung_id, 'Irrtum');
+  perform set_config('role', 'postgres', true);
+  return next is(private.forderung_stand(a.forderung_id), 'offen',
+    'Eine herausgenommene Forderung gerät nicht in die Klärung der Lastschrift');
+
+  perform tests.act_as(v.auth_id);
+  perform public.zahlung_erfassen(v_f2, 'bar');
+  perform set_config('role', 'postgres', true);
+  return next is((select aufloesung::text from public.rueckgaben where id = v_r), 'bezahlt',
+    'Die Klärung löst sich mit der letzten Forderung, die wirklich zurückkam');
+
+  return next ok(not exists (select 1 from jsonb_array_elements(public.forderung_akte(a.forderung_id) -> 'verlauf') e
+                              where e ->> 'art' = 'rueckgabe'), 'Die Akte der herausgenommenen Forderung zeigt keine Rückgabe');
+end; $f$;
+
 select extensions.plan(1);
 select extensions.pass('Tests der Rückgaben und Läufe sind eingespielt');
 select * from extensions.finish();

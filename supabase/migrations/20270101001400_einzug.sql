@@ -99,6 +99,10 @@ create trigger einzuege_schuetzen
   before update or delete on public.einzuege
   for each row execute function private.einzug_schuetzen();
 
+create trigger einzuege_nicht_leeren
+  before truncate on public.einzuege
+  for each statement execute function private.nicht_leeren();
+
 create trigger einzuege_protokollieren
   after insert or update or delete on public.einzuege
   for each row execute function private.protokollieren('', '=stand,datei_pfad,eingereicht_am,abbruch_grund', 'einzugstag,bezeichnung');
@@ -181,6 +185,10 @@ create trigger lastschriften_schuetzen
   before update or delete on public.lastschriften
   for each row execute function private.lastschrift_schuetzen();
 
+create trigger lastschriften_nicht_leeren
+  before truncate on public.lastschriften
+  for each statement execute function private.nicht_leeren();
+
 -- Ein Einzug schreibt einen Sammeleintrag mit Zahl und Summe (6.2, Schritt 6).
 create trigger lastschriften_protokollieren
   after insert or update or delete on public.lastschriften
@@ -198,7 +206,12 @@ create table public.lastschrift_posten (
   forderung_id   uuid not null references public.forderungen (id) on delete restrict,
   betrag_cent    integer not null,
   gilt           boolean not null default true,
-  constraint lastschrift_posten_betrag_positiv check (betrag_cent > 0)
+  -- Die Forderung hat die Lastschrift vor dem Einreichen verlassen (Zahlung,
+  -- Erlass oder Storno im Entwurf). Ein solcher Posten gehört nicht zu einer
+  -- späteren Rückgabe der Lastschrift.
+  herausgenommen boolean not null default false,
+  constraint lastschrift_posten_betrag_positiv check (betrag_cent > 0),
+  constraint lastschrift_posten_herausgenommen_gilt_nicht check (not (herausgenommen and gilt))
 );
 
 comment on table public.lastschrift_posten is
@@ -209,7 +222,7 @@ create unique index lastschrift_posten_forderung_gilt on public.lastschrift_post
 create index lastschrift_posten_lastschrift_idx on public.lastschrift_posten (lastschrift_id);
 create index lastschrift_posten_forderung_idx on public.lastschrift_posten (forderung_id);
 
-/** Nie löschen; nur gilt von true auf false. */
+/** Nie löschen; nur gilt von true auf false, herausgenommen von false auf true. */
 create function private.posten_schuetzen()
 returns trigger
 language plpgsql
@@ -220,7 +233,8 @@ begin
   if TG_OP = 'DELETE' then
     raise exception 'Ein Posten einer Lastschrift wird nie gelöscht.' using errcode = 'check_violation';
   end if;
-  if (to_jsonb(new) - 'gilt') <> (to_jsonb(old) - 'gilt') or (new.gilt and not old.gilt) then
+  if (to_jsonb(new) - 'gilt' - 'herausgenommen') <> (to_jsonb(old) - 'gilt' - 'herausgenommen')
+     or (new.gilt and not old.gilt) or (old.herausgenommen and not new.herausgenommen) then
     raise exception 'Ein Posten einer Lastschrift verliert nur seine Geltung.' using errcode = 'check_violation';
   end if;
   return new;
@@ -230,6 +244,35 @@ $$;
 create trigger lastschrift_posten_schuetzen
   before update or delete on public.lastschrift_posten
   for each row execute function private.posten_schuetzen();
+
+create trigger lastschrift_posten_nicht_leeren
+  before truncate on public.lastschrift_posten
+  for each statement execute function private.nicht_leeren();
+
+/**
+ * Ein Posten entsteht nur für eine Forderung, die jetzt noch einziehbar
+ * ist. Die Sperre wartet auf eine gleichzeitige Zahlung, einen Erlass oder
+ * ein Storno von Hand (private.forderung_hand_pruefen sperrt dieselbe
+ * Zeile); die Prüfung danach sieht deren Ergebnis.
+ */
+create function private.posten_einziehbar()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  perform 1 from public.forderungen where id = new.forderung_id for update;
+  if not private.forderung_einziehbar(new.forderung_id) then
+    raise exception 'Diese Forderung lässt sich nicht mehr einziehen.' using errcode = 'check_violation';
+  end if;
+  return new;
+end;
+$$;
+
+create trigger lastschrift_posten_einziehbar
+  before insert on public.lastschrift_posten
+  for each row execute function private.posten_einziehbar();
 
 alter table public.lastschrift_posten enable row level security;
 
@@ -257,7 +300,8 @@ create table public.rueckgaben (
   constraint rueckgaben_grund_laenge check (char_length(grund) <= 500),
   constraint rueckgaben_gebuehr_nicht_negativ check (bankgebuehr_cent >= 0),
   constraint rueckgaben_aufloesung_nur_bei_melden check (aufloesung is null or (folge = 'melden' and aufloesung <> 'melden')),
-  constraint rueckgaben_aufloesung_vollstaendig check ((aufloesung is null) = (aufgeloest_am is null))
+  constraint rueckgaben_aufloesung_vollstaendig check ((aufloesung is null) = (aufgeloest_am is null)),
+  constraint rueckgaben_aufgeloest_von_nur_mit_aufloesung check (aufgeloest_von is null or aufloesung is not null)
 );
 
 comment on table public.rueckgaben is
@@ -380,7 +424,7 @@ as $$
     select g.folge, g.aufloesung
     from public.rueckgaben g
     join public.lastschrift_posten p on p.lastschrift_id = g.lastschrift_id
-    where p.forderung_id = f.id
+    where p.forderung_id = f.id and not p.herausgenommen
     order by g.angelegt_am desc
     limit 1) r on true
   where f.id = p_id;
@@ -701,7 +745,7 @@ begin
 
   if exists (select 1 from public.lastschrift_posten x
               where x.lastschrift_id = v_l.id and x.gilt and x.id <> v_x.id) then
-    update public.lastschrift_posten set gilt = false where id = v_x.id;
+    update public.lastschrift_posten set gilt = false, herausgenommen = true where id = v_x.id;
     update public.lastschriften set betrag_cent = betrag_cent - v_x.betrag_cent where id = v_l.id;
     perform private.einzug_summen(v_e.id);
   else
@@ -727,7 +771,7 @@ begin
   select g.* into v_r
   from public.rueckgaben g
   join public.lastschrift_posten x on x.lastschrift_id = g.lastschrift_id
-  where x.forderung_id = p_forderung
+  where x.forderung_id = p_forderung and not x.herausgenommen
   order by g.angelegt_am desc
   limit 1;
 
@@ -735,7 +779,7 @@ begin
     return;
   end if;
   if exists (select 1 from public.lastschrift_posten x
-              where x.lastschrift_id = v_r.lastschrift_id
+              where x.lastschrift_id = v_r.lastschrift_id and not x.herausgenommen
                 and private.forderung_stand(x.forderung_id) = 'zur_klaerung') then
     return;
   end if;
@@ -797,7 +841,7 @@ begin
           using errcode = 'check_violation';
       end if;
       perform private.verwaltung_benachrichtigen(v_l.zahler_id, 'bankdatei_pruefen', 'Bankdatei prüfen',
-        format('Das SEPA-Mandat von %s ist gesperrt, eine schon erzeugte Bankdatei enthält aber noch eine Lastschrift über dieses Mandat. Bitte die Datei verwerfen und die Lastschrift herausnehmen.',
+        format('Das SEPA-Mandat von %s gilt nicht mehr, eine schon erzeugte Bankdatei enthält aber noch eine Lastschrift über dieses Mandat. Bitte die Datei verwerfen und die Lastschrift herausnehmen.',
                private.person_name(v_l.zahler_id)));
     else
       perform private.lastschrift_schalten(v_l.id, 'verworfen');
@@ -886,7 +930,7 @@ begin
        where id = v_l.id;
     else
       perform private.verwaltung_benachrichtigen(v_l.zahler_id, 'bankdatei_pruefen', 'Bankdatei prüfen',
-        format('%s hat ein neues SEPA-Mandat erteilt. Die erzeugte Bankdatei trägt noch das alte. Bitte die Datei verwerfen und neu erzeugen.',
+        format('%s hat ein neues SEPA-Mandat erteilt. Die erzeugte Bankdatei trägt noch das alte, das nicht mehr gilt. Bitte die Datei verwerfen und die Lastschrift herausnehmen; die Forderungen gehen in den nächsten Einzug.',
                private.person_name(v_l.zahler_id)));
     end if;
   end loop;
@@ -1285,13 +1329,24 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_am date := coalesce(p_am, private.heute());
-  v_l  uuid;
+  v_am   date := coalesce(p_am, private.heute());
+  v_l    uuid;
+  v_name text;
 begin
   perform private.pruefe_volle_rechte();
   perform private.einzug_im_stand(p_einzug, array['datei_erzeugt']::public.einzugsstand[]);
   if v_am > private.heute() then
     raise exception 'Der Tag des Einreichens darf nicht in der Zukunft liegen.' using errcode = 'invalid_parameter_value';
+  end if;
+  -- Wie beim Erzeugen der Datei: Seitdem kann ein Mandat gesperrt, erloschen
+  -- oder ersetzt sein (dann nur eine Nachricht an die Verwaltung).
+  select private.person_name(l.zahler_id) into v_name
+  from public.lastschriften l join public.mandate m on m.id = l.mandat_id
+  where l.einzug_id = p_einzug and l.stand = 'geplant' and m.stand <> 'aktiv'
+  order by private.person_name(l.zahler_id) limit 1;
+  if v_name is not null then
+    raise exception 'Das Mandat von % ist nicht mehr gültig. Bitte die Lastschrift verwerfen.', v_name
+      using errcode = 'check_violation';
   end if;
 
   update public.einzuege set stand = 'eingereicht', eingereicht_am = v_am where id = p_einzug;
@@ -1554,7 +1609,8 @@ begin
 
   select array_agg(x.forderung_id order by x.id) into v_ford
   from public.lastschrift_posten x
-  where x.lastschrift_id = v_r.lastschrift_id and private.forderung_stand(x.forderung_id) = 'zur_klaerung';
+  where x.lastschrift_id = v_r.lastschrift_id and not x.herausgenommen
+    and private.forderung_stand(x.forderung_id) = 'zur_klaerung';
 
   -- Erst die Auflösung, dann die Buchungen: So sind die Forderungen nicht
   -- mehr in Klärung, und Storno und Zahlung lösen nichts ein zweites Mal auf.

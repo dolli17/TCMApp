@@ -211,7 +211,9 @@ begin
   perform set_config('role', 'postgres', true);
   v_b3 := (select bankverbindung_id from public.mandate where id = v_3);
   return next isnt(v_b3, v_b1, 'Eine andere IBAN: eine neue Bankverbindung');
-  return next is((select array_agg(aktiv order by angelegt_am) from public.bankverbindungen where person_id = a.person_id),
+  -- Nicht nach angelegt_am sortieren: In einer Transaktion ist es gleich.
+  return next is((select array[(select aktiv from public.bankverbindungen where id = v_b1),
+                               (select aktiv from public.bankverbindungen where id = v_b3)]),
     array[false, true], 'die alte ist nicht mehr aktiv');
   return next is((select count(*)::integer from public.mandate where person_id = a.person_id and stand in ('aktiv', 'gesperrt')), 1,
     'Es bleibt ein laufendes Mandat');
