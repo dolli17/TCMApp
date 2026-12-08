@@ -29,10 +29,14 @@ Schema `tests` liegen, bis `pnpm db:reset` sie entfernt.
 | `08_beitraege.sql` | Beitragsarten (Stammdaten, Nachfolge, Pflege, stilllegen), Preise mit Sperre, Staffel, Übersicht, Zuordnung (erste, Wechsel zum 01.01., Korrektur, entfernen), eine Art je Zeitraum, doppelte Forderung, `mein_beitrag`, Beitragsart im Antrag, Lesen und Schreiben aller Tabellen des Pakets, jede RPC nur mit vollen Rechten; dazu die Helfer für Paket 3 |
 | `09_beitragsgemeinschaft_schluessel.sql` | Paar bilden und auflösen, Austritt eines Partners zum 30.06. und zum 31.12., Schlüssel mit Pfand (ja, nein, bezahlt, Austritt, abhaken) |
 | `10_beitragslauf.sql` | Beiträge nachziehen: je Mitgliedschaft eine Forderung, Neueintritt, Staffel und Rundung, Preis 0, fehlender Preis, Wechsel, Laufzeit, Alter mit Nachricht ab dem 01.12., Vorschau gleich Lauf, Sammeleintrag, Nachricht am 01.01., Cron |
+| `11_mandate.sql` | IBAN prüfen, Mandat vorschauen, erteilen (abgewiesene Fälle), ersetzen, Zahlen beenden, erfassen, widerrufen, sperren und entsperren, Bankverbindung und Mandat unveränderlich, `zahler_setzen`, `braucht_mandat`, `mein_mandat`, die IBAN liest niemand direkt, Protokoll ohne IBAN; dazu die Helfer für Paket 4 |
+| `12_forderungen_zahlungen.sql` | Stand ohne Lastschrift, Zahlungen nur anlegen, keine Teilzahlung, Zahlung, Erlass und Storno von Hand je Stand, Stapel alles oder nichts, Forderung anlegen, Zahlung zurücknehmen, Lesen, Protokoll, nur volle Rechte |
+| `13_einzug.sql` | Bankarbeitstage, Einzug anlegen und ankündigen (Mindestbetrag, Mandat, Zahler, eine lebende Lastschrift je Forderung), Stände schalten, Datei erzeugen, vermerken, verwerfen, einreichen, abbrechen, abgelehnt, Von Hand im Entwurf und nach der Datei, Mandat ersetzen oder sperren mit geplanten Lastschriften, Bucket `sepa`, Lesen und Rechte |
+| `14_rueckgaben_laeufe.sql` | Rückgabe mit allen Folgen vor und nach „eingezogen“, Gebühr und Sperre, Klärung auflösen, Rückläufer im nächsten Einzug, eingezogen nach fünf Bankarbeitstagen, Erlöschen, Monatslauf, Lese-RPCs für Zahler und Verwaltung, Rechte der Läufe, Ergänzungen an Onboarding, Konto löschen, `ich` und `beitraege_vorschau` |
 | `99_runtests.sql` | Führt die Suite aus |
 | `alt/` | Die Tests vor dem Umbau. Jedes Paket holt seine Dateien übersetzt zurück. Ist der Ordner leer, fehlt nichts. |
 
-Die Dateien `01` bis `10` **definieren nur Funktionen** `tests.test_…`.
+Die Dateien `01` bis `14` **definieren nur Funktionen** `tests.test_…`.
 Ausgeführt wird alles in `99_runtests.sql`, jede Funktion in einer eigenen
 Transaktion, die danach zurückgerollt wird.
 
@@ -69,6 +73,14 @@ schreibt und nur die eigenen Zeilen liest.
 | `tests.mitgliedschaft(person)`, `tests.zuordnen(person, art)` | jüngste Mitgliedschaft; Zuordnung ab ihrem Beginn, direkt |
 | `tests.lauf(stichtag)` | `private.beitraege_nachziehen` wie über pg_cron, ohne Anmeldung |
 | `tests.beitrag(person, jahr)`, `tests.beitraege(person, jahr)`, `tests.art_am(person, tag)` | Betrag und Zahl der Beitragsforderungen eines Jahres, gültige Art an einem Tag |
+| `tests.glaeubiger()`, `tests.ohne_glaeubiger()` | Gläubigerdaten setzen (erfunden) oder leeren; der Seed setzt sie |
+| `tests.iban(nr)` | erfundene deutsche IBAN mit gültiger Prüfziffer, Konto `nr` |
+| `tests.mandat(person, nr, erteilt_am)` | Mandat auf Papier, direkt über `private.mandat_anlegen` |
+| `tests.forderung(person, betrag, faellig, art)`, `tests.bezahlen(forderung, weg)` | Forderung ohne Mitgliedschaft; Zahlung von Hand über den vollen Betrag |
+| `tests.zahler(vorname, nr, betrag)` | Mitglied mit Mandat und einer einziehbaren Forderung |
+| `tests.einzug(tag, arten)`, `tests.lastschrift(einzug, zahler)` | Einzug von Hand anlegen (Vorgabe: frühester Tag); die lebende Lastschrift eines Zahlers |
+| `tests.einreichen(einzug)`, `tests.zurueckdatieren(einzug, tage)`, `tests.eingezogen(einzug, tage)` | Datei erzeugt und eingereicht an den RPCs vorbei; Einzugstag in die Vergangenheit; alles eingezogen |
+| `tests.rueckgabe(lastschrift, angaben)` | Rückgabe über `rueckgabe_erfassen` als Vorstand |
 
 Nach einem Wechsel auf `authenticated` oder `anon` besteht **kein** Zugriff
 mehr auf das Schema `tests`. Vor jedem weiteren Helfer deshalb zurück:
