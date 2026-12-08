@@ -191,10 +191,12 @@ begin
     and g.privilege_type in ('INSERT', 'UPDATE');
   return next is(v_recht, null, 'Kein Spaltenrecht zum Schreiben' || coalesce(' (' || v_recht || ')', ''));
 
-  select string_agg(format('%s %s', g.grantee, g.table_name), ', ') into v_recht
+  -- Paket 2: Die aktiven Rechtstexte braucht das Antragsformular.
+  select string_agg(format('%s %s %s', g.grantee, g.privilege_type, g.table_name), ', ') into v_recht
   from information_schema.role_table_grants g
   where g.table_schema = 'public' and g.grantee in ('anon', 'public');
-  return next is(v_recht, null, 'anon liest keine Tabelle' || coalesce(' (' || v_recht || ')', ''));
+  return next is(v_recht, 'anon SELECT rechtstexte',
+    'anon liest nur die Rechtstexte' || coalesce(' (' || v_recht || ')', ''));
 end; $f$;
 
 /**

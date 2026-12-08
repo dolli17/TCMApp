@@ -21,22 +21,41 @@ begin
   from pg_proc p
   where p.pronamespace = 'public'::regnamespace
     and has_function_privilege('anon', p.oid, 'execute');
-  return next is(v_liste, null, 'anon ruft keine RPC auf' || coalesce(' (' || v_liste || ')', ''));
+  -- Paket 2: Den Bestätigungslink aus der Antragsmail öffnen Besucher.
+  return next is(v_liste, 'antrag_bestaetigen, antrag_bestaetigung_stand',
+    'anon ruft nur die Bestätigung des Antrags auf');
 
   select string_agg(p.proname, ', ' order by p.proname) into v_liste
   from pg_proc p
   where p.pronamespace = 'public'::regnamespace
     and has_function_privilege('authenticated', p.oid, 'execute');
   return next is(v_liste,
-    'ich, mein_profil, mitgliedschaft_aendern, person_aendern, person_aendern_verwaltung, '
-    || 'person_akte, person_anlegen, person_sperren, personen_uebersicht, rolle_setzen, verzeichnis',
-    'authenticated ruft genau die RPCs für Person und Verwaltung auf');
+    'antraege_uebersicht, antrag_akte, antrag_als_spam, antrag_aus_konto, antrag_bestaetigen, '
+    || 'antrag_bestaetigung_stand, antrag_zurueckziehen, antragsperson_ablehnen, antragsperson_annehmen, '
+    || 'ich, kind_zugang_pausieren, kind_zugang_vorbereiten, konto_loeschen, konto_loeschen_pruefen, '
+    || 'konto_loeschen_verwaltung, kuendigen, kuendigung_bestaetigen, kuendigung_zuruecknehmen, '
+    || 'mein_onboarding, mein_profil, meine_antraege, meine_merkmale, meine_zustimmungen, '
+    || 'merkmal_entfernen, merkmal_entfernen_verwaltung, merkmal_setzen, merkmal_setzen_verwaltung, '
+    || 'merkmale_verwaltung, merkmalsart_loeschen, merkmalsart_speichern, merkmalsoptionen_setzen, '
+    || 'mitgliedschaft_aendern, mitgliedschaft_beenden, mitgliedschaft_ende_aufheben, '
+    || 'notiz_anlegen, notiz_loeschen, notizen, onboarding_abschliessen, onboarding_stammdaten_speichern, '
+    || 'person_aendern, person_aendern_verwaltung, person_akte, person_anlegen, person_sperren, '
+    || 'personen_uebersicht, rechtstext_aendern, rechtstext_anlegen, rechtstexte_zustimmen, rolle_setzen, '
+    || 'vertretung_beenden, vertretung_setzen, verzeichnis, zugang_protokollieren',
+    'authenticated ruft genau die RPCs für Person und Verwaltung auf (Pakete 1 und 2)');
 
   return next ok(
     has_function_privilege('service_role', 'public.anmeldung_verknuepfen(uuid, uuid)', 'execute')
     and has_function_privilege('service_role', 'public.person_fuer_anmeldung(uuid)', 'execute')
     and has_function_privilege('service_role', 'public.anmeldung_stand(uuid)', 'execute'),
     'Die RPCs für member-login ruft service_role auf');
+
+  return next ok(
+    has_function_privilege('service_role', 'public.antrag_beginnen(jsonb, text, text)', 'execute')
+    and has_function_privilege('service_role', 'public.antrag_mail_freigeben(uuid)', 'execute')
+    and not has_function_privilege('authenticated', 'public.antrag_beginnen(jsonb, text, text)', 'execute')
+    and not has_function_privilege('anon', 'public.antrag_beginnen(jsonb, text, text)', 'execute'),
+    'Die RPCs für die Edge Function mitgliedsantrag ruft nur service_role auf');
 end; $f$;
 
 -- ---------------------------------------------------------------------------
@@ -99,7 +118,7 @@ begin
   return next is(v_ich -> 'personen',
     jsonb_build_array(jsonb_build_object(
       'id', v.person_id, 'vorname', 'Vorstand', 'nachname', (select nachname from public.personen where id = v.person_id),
-      'minderjaehrig', false, 'mitglied', true, 'art', 'selbst')),
+      'minderjaehrig', false, 'mitglied', true, 'art', 'selbst', 'onboarding_offen', false)),
     'Die Liste enthält nur die Person selbst');
 
   perform set_config('role', 'postgres', true);
