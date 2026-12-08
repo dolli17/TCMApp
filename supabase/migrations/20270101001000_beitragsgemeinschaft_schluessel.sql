@@ -266,7 +266,7 @@ $$;
  * Hinweis. Ist sie bezahlt oder gab es keine, entsteht der Hinweis
  * (pfand_rueckgabe_am). Liefert true, wenn ein Hinweis entstanden ist.
  */
-create function private.pfand_zurueck(p_mitgliedschaft uuid, p_grund text)
+create function private.pfand_zurueck(p_mitgliedschaft uuid, p_grund text, p_austritt boolean default false)
 returns boolean
 language plpgsql
 security definer
@@ -282,6 +282,12 @@ begin
 
   if v_f.id is not null and not private.forderung_bezahlt(v_f.id) then
     perform private.forderung_stornieren(v_f.id, p_grund);
+    v_f := null;
+  end if;
+
+  -- Bezahltes Pfand: Hinweis zurückzahlen. Beim Austritt immer ein Hinweis;
+  -- ohne bezahltes Pfand heißt er "Schlüssel zurückfordern" (pfand_hinweise).
+  if v_f.id is null and not p_austritt then
     return false;
   end if;
 
@@ -298,8 +304,12 @@ $$;
  *   ja    Pfandforderung in Höhe von schluessel.pfand_cent, fällig heute.
  *         Mit p_ohne_forderung keine (Pfand vor der App bezahlt), bei einem
  *         Betrag von 0 ebenso nicht.
- *   nein  Rückgabe ohne Austritt: offene Pfandforderung stornieren, sonst
- *         der Hinweis "Pfand zurückzahlen".
+ *         Ist noch ein Hinweis zum Pfand offen (Schlüssel zurückgegeben, Pfand
+ *         noch nicht ausgezahlt), entfällt er, und es entsteht keine neue
+ *         Forderung: Das Pfand bleibt beim Verein.
+ *   nein  Rückgabe ohne Austritt: unbezahltes Pfand stornieren, kein
+ *         Hinweis; bezahltes Pfand ergibt den Hinweis "Pfand zurückzahlen".
+ *         Ohne Pfandforderung (Altbestand) ist nichts zurückzuzahlen.
  */
 create function public.schluessel_setzen(p_mitgliedschaft_id uuid, p_schluessel boolean, p_ohne_forderung boolean default false)
 returns void
@@ -335,6 +345,11 @@ begin
        set schluessel = true, pfand_rueckgabe_am = null, pfand_erledigt_am = null
      where id = v_m.id;
 
+    -- Offener Hinweis: Das Pfand liegt noch beim Verein und gilt weiter.
+    if v_m.pfand_rueckgabe_am is not null and v_m.pfand_erledigt_am is null then
+      return;
+    end if;
+
     if not coalesce(p_ohne_forderung, false) and v_betrag > 0 then
       insert into public.forderungen (person_id, mitgliedschaft_id, art, betrag_cent, bezeichnung, faellig_ab)
       values (v_m.person_id, v_m.id, 'schluesselpfand', v_betrag, 'Schlüsselpfand', private.heute());
@@ -350,7 +365,11 @@ begin
 end;
 $$;
 
-/** Hakt den Hinweis zum Pfand ab: Das Pfand ist zurückgezahlt. */
+/**
+ * Hakt den Hinweis zum Pfand ab: Das Pfand ist zurückgezahlt oder der
+ * Schlüssel zurückgefordert. Setzt den Schlüssel auf nein, auch bei
+ * beendeter Mitgliedschaft.
+ */
 create function public.pfand_erledigen(p_mitgliedschaft_id uuid)
 returns void
 language plpgsql
@@ -375,12 +394,17 @@ end;
 $$;
 
 /**
- * Offene Hinweise zum Pfand: Person, Mitgliedsnummer, Betrag (letzte nicht
- * stornierte Pfandforderung, sonst die Einstellung), Zahler, seit wann.
+ * Offene Hinweise zum Pfand: Person, Mitgliedsnummer, Art, Betrag, Zahler,
+ * seit wann.
+ *
+ *   zurueckzahlen   es gibt eine bezahlte, nicht stornierte Pfandforderung;
+ *                   Betrag ist ihr Betrag
+ *   zurueckfordern  nichts zurückzuzahlen (unbezahlt und storniert oder nie
+ *                   gefordert), Betrag 0; der Schlüssel ist noch draußen
  */
 create function public.pfand_hinweise()
 returns table (
-  mitgliedschaft_id uuid, person_id uuid, name text, nummer text, betrag_cent integer,
+  mitgliedschaft_id uuid, person_id uuid, name text, nummer text, art text, betrag_cent integer,
   zahler_id uuid, zahler_name text, seit date
 )
 language plpgsql
@@ -393,14 +417,17 @@ begin
 
   return query
     select m.id, m.person_id, private.person_name(m.person_id), m.nummer,
-           coalesce((select f.betrag_cent from public.forderungen f
-                      where f.mitgliedschaft_id = m.id and f.art = 'schluesselpfand' and f.storniert_am is null
-                      order by f.angelegt_am desc limit 1),
-                    private.einstellung_zahl('schluessel.pfand_cent', 5000)),
+           case when f.id is null then 'zurueckfordern' else 'zurueckzahlen' end,
+           coalesce(f.betrag_cent, 0),
            coalesce(m.zahler_id, m.person_id),
            private.person_name(coalesce(m.zahler_id, m.person_id)),
            m.pfand_rueckgabe_am
     from public.mitgliedschaften m
+    left join lateral (
+      select x.id, x.betrag_cent from public.forderungen x
+       where x.mitgliedschaft_id = m.id and x.art = 'schluesselpfand' and x.storniert_am is null
+         and private.forderung_bezahlt(x.id)
+       order by x.angelegt_am desc limit 1) f on true
     where m.pfand_rueckgabe_am is not null and m.pfand_erledigt_am is null
     order by m.pfand_rueckgabe_am, m.nummer;
 end;
@@ -417,8 +444,9 @@ $$;
  * Paket 3: Beitragszuordnungen enden mit der Mitgliedschaft, eine
  * Beitragsgemeinschaft löst sich zum Ende auf (der Partner zahlt ab dem
  * nächsten 01.01. die Nachfolge), und steht der Schlüssel auf ja, entsteht
- * der Hinweis zum Pfand oder die offene Pfandforderung wird storniert; der
- * Schlüssel bleibt bis zum Abhaken auf ja.
+ * immer der Hinweis zum Pfand (zurückzahlen oder zurückfordern), eine
+ * unbezahlte Pfandforderung wird storniert; der Schlüssel bleibt bis zum
+ * Abhaken auf ja.
  *
  * Später ergänzen hier: künftige Belegungen und Mitspielerplätze absagen
  * (Paket 5), Anmeldungen und Wartelistenplätze (Paket 7).
@@ -464,7 +492,7 @@ begin
 
   -- Paket 3: Schlüssel. Er bleibt bis zum Abhaken auf ja.
   if v_m.schluessel then
-    perform private.pfand_zurueck(v_m.id, 'Austritt');
+    perform private.pfand_zurueck(v_m.id, 'Austritt', true);
   end if;
 
   -- Nur bei frischen Austritten eine Nachricht. Liegt das Ende lange zurück

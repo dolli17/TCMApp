@@ -472,7 +472,9 @@ begin
 
   perform tests.act_as(v.auth_id);
   perform public.beitragszuordnung_aendern(v_z, 'Geändert');
+  perform set_config('role', 'postgres', true);
   return next is((select hinweis from public.beitragszuordnungen where id = v_z), 'Geändert', 'Der Hinweis lässt sich ändern');
+  perform tests.act_as(v.auth_id);
   return next throws_ok(format($$ select public.beitragszuordnung_aendern(%L, repeat('x', 501)) $$, v_z),
     '22023', null, 'höchstens 500 Zeichen');
   return next throws_ok($$ select public.beitragszuordnung_aendern(gen_random_uuid(), 'x') $$,
@@ -551,36 +553,111 @@ begin
   perform set_config('role', 'postgres', true);
 end; $f$;
 
-/** Pflichtpunkt 8 (Zuordnung): Die Korrektur ändert die Art rückwirkend und storniert die Forderung des Jahres. */
+/**
+ * Pflichtpunkt 8 (Zuordnung): Die Korrektur gilt ab dem laufenden Jahr
+ * (Entscheidung von Lucas zu Frage 3). Beginnt die Zuordnung früher, wird sie
+ * geteilt: Die alte behält ihre Art bis zum 31.12. des Vorjahres, die neue
+ * gilt ab dem 01.01. Storniert wird nur die Forderung des laufenden Jahres.
+ */
 create or replace function tests.test_zuordnen_korrektur()
 returns setof text language plpgsql as $f$
-declare v record; a record; v_alt uuid := tests.beitragsart(10000); v_neu uuid := tests.beitragsart(20000);
-        v_m uuid; v_z uuid; v_f uuid;
+declare v record; v_alt uuid := tests.beitragsart(10000); v_neu uuid := tests.beitragsart(20000);
+        v_p uuid; v_m uuid; v_z uuid; v_z2 uuid; v_f uuid; v_j integer := tests.jahr();
 begin
   select * into v from tests.person('Vorstand', 'vorstand') limit 1;
-  select * into a from tests.person() limit 1;
-  v_m := tests.mitgliedschaft(a.person_id);
-  v_z := tests.zuordnen(a.person_id, v_alt);
+  v_p := tests.mitglied_ab('Korrektur', make_date(v_j - 2, 3, 1));
+  v_m := tests.mitgliedschaft(v_p);
+  v_z := tests.zuordnen(v_p, v_alt);
+  perform tests.lauf(make_date(v_j - 1, 6, 1));
   perform tests.lauf(private.heute());
-  v_f := (select id from public.forderungen where beitragszuordnung_id = v_z);
-  return next is(tests.beitrag(a.person_id, tests.jahr()), 10000, 'Erst mit der falschen Art berechnet');
+  v_f := (select id from public.forderungen where beitragszuordnung_id = v_z and zeitraum = v_j::text);
+  return next is(tests.beitrag(v_p, v_j), 10000, 'Erst mit der falschen Art berechnet');
 
   perform tests.act_as(v.auth_id);
   return next throws_ok(format($$ select public.beitragsart_zuordnen(%L, %L, '{"korrektur": true, "ab": "2040-01-01"}') $$, v_m, v_neu),
     '22023', null, 'Eine Korrektur hat kein ab');
-  return next is(public.beitragsart_zuordnen(v_m, v_neu, '{"korrektur": true}'), v_z, 'Die Korrektur ändert die bestehende Zuordnung');
+  v_z2 := public.beitragsart_zuordnen(v_m, v_neu, '{"korrektur": true}');
   return next throws_ok(format($$ select public.beitragsart_zuordnen(%L, %L, '{"korrektur": true}') $$, v_m, v_neu),
     '23514', 'Die Mitgliedschaft hat diese Beitragsart schon.', 'Dieselbe Art noch einmal korrigieren geht nicht');
   perform set_config('role', 'postgres', true);
 
-  return next is((select array[beitragsart_id::text, coalesce(berechnet_bis::text, '-')] from public.beitragszuordnungen where id = v_z),
-    array[v_neu::text, '-'], 'mit der neuen Art und ohne berechnet_bis');
+  return next ok(v_z2 <> v_z, 'Die Korrektur teilt die Zuordnung aus einem früheren Jahr');
+  return next is((select array[beitragsart_id::text, gueltig_bis::text] from public.beitragszuordnungen where id = v_z),
+    array[v_alt::text, make_date(v_j - 1, 12, 31)::text], 'Die alte behält ihre Art bis zum 31.12. des Vorjahres');
+  return next is((select array[beitragsart_id::text, gueltig_ab::text, coalesce(gueltig_bis::text, '-'), coalesce(berechnet_bis::text, '-')]
+                    from public.beitragszuordnungen where id = v_z2),
+    array[v_neu::text, make_date(v_j, 1, 1)::text, '-', '-'], 'die neue gilt ab dem 01.01. mit der richtigen Art');
   return next ok((select storniert_am is not null and storno_grund = 'Korrektur der Beitragsart'
                     from public.forderungen where id = v_f),
     'Die Forderung des Jahres ist storniert');
+  return next is(tests.beitraege(v_p, v_j - 1), 1, 'die des Vorjahres bleibt');
   perform tests.lauf(private.heute());
-  return next is(tests.beitrag(a.person_id, tests.jahr()), 20000, 'Der Lauf erzeugt sie mit der neuen Art');
-  return next is(tests.beitraege(a.person_id, tests.jahr()), 1, 'genau einmal');
+  return next is(tests.beitrag(v_p, v_j), 20000, 'Der Lauf erzeugt sie mit der neuen Art');
+  return next is(tests.beitraege(v_p, v_j), 1, 'genau einmal');
+end; $f$;
+
+/** Korrektur einer Zuordnung, die im laufenden Jahr beginnt: ohne Teilung. */
+create or replace function tests.test_zuordnen_korrektur_im_selben_jahr()
+returns setof text language plpgsql as $f$
+declare v record; v_alt uuid := tests.beitragsart(10000); v_neu uuid := tests.beitragsart(20000);
+        v_p uuid; v_m uuid; v_z uuid;
+begin
+  select * into v from tests.person('Vorstand', 'vorstand') limit 1;
+  v_p := tests.mitglied_ab('Neu', make_date(tests.jahr(), 1, 1));
+  v_m := tests.mitgliedschaft(v_p);
+  v_z := tests.zuordnen(v_p, v_alt);
+  perform tests.act_as(v.auth_id);
+  return next is(public.beitragsart_zuordnen(v_m, v_neu, '{"korrektur": true}'), v_z, 'Dieselbe Zuordnung');
+  perform set_config('role', 'postgres', true);
+  return next is((select beitragsart_id from public.beitragszuordnungen where id = v_z), v_neu, 'mit der neuen Art');
+  return next is((select count(*)::integer from public.beitragszuordnungen where mitgliedschaft_id = v_m), 1, 'ohne Teilung');
+end; $f$;
+
+/** Entscheidung von Lucas zu Frage 4: Die Altersgrenze gilt auch beim Zuordnen. */
+create or replace function tests.test_zuordnen_altersgrenze()
+returns setof text language plpgsql as $f$
+declare v record; v_erw uuid := tests.beitragsart(19000); v_jug uuid; v_alt uuid; v_jung uuid; v_ohne uuid; v_wird18 uuid;
+        v_ma uuid; v_mj uuid; v_mo uuid; v_mw uuid; v_j integer := tests.jahr();
+begin
+  v_jug := tests.beitragsart(9000, jsonb_build_object('alter_hoechstens', 17, 'nachfolge_id', v_erw));
+  select * into v from tests.person('Vorstand', 'vorstand') limit 1;
+  v_alt := tests.mitglied_ab('Alt', make_date(v_j, 1, 1), make_date(v_j - 30, 5, 1));
+  v_jung := tests.mitglied_ab('Jung', make_date(v_j, 1, 1), make_date(v_j - 12, 5, 1));
+  v_ohne := tests.mitglied_ab('Ohne', make_date(v_j, 1, 1), null);
+  -- Wird im laufenden Jahr 18: dieses Jahr noch Jugend, ab dem 01.01. nicht mehr.
+  v_wird18 := tests.mitglied_ab('Achtzehn', make_date(v_j, 1, 1), make_date(v_j - 18, 6, 1));
+  v_ma := tests.mitgliedschaft(v_alt); v_mj := tests.mitgliedschaft(v_jung);
+  v_mo := tests.mitgliedschaft(v_ohne); v_mw := tests.mitgliedschaft(v_wird18);
+  perform tests.zuordnen(v_wird18, v_erw);
+
+  perform tests.act_as(v.auth_id);
+  return next throws_ok(format($$ select public.beitragsart_zuordnen(%L, %L) $$, v_ma, v_jug),
+    '23514', 'Die Person ist für diese Beitragsart zu alt.', 'Über der Altersgrenze abgewiesen');
+  return next lives_ok(format($$ select public.beitragsart_zuordnen(%L, %L) $$, v_mj, v_jug), 'Darunter erlaubt');
+  return next lives_ok(format($$ select public.beitragsart_zuordnen(%L, %L) $$, v_mo, v_jug), 'Ohne Geburtsdatum erlaubt');
+  return next lives_ok(format($$ select public.beitragsart_zuordnen(%L, %L, '{"korrektur": true}') $$, v_mw, v_jug),
+    'Wer dieses Jahr 18 wird, bekommt für dieses Jahr noch Jugend');
+  return next throws_ok(format($$ select public.beitragsart_zuordnen(%L, %L, '{"ab": "%s"}') $$, v_mw, v_jug, make_date(v_j + 1, 1, 1)),
+    '23514', 'Die Person ist für diese Beitragsart zu alt.', 'ab dem 01.01. danach nicht mehr');
+  perform set_config('role', 'postgres', true);
+end; $f$;
+
+/** Entscheidung von Lucas zu Frage 4: Die Altersgrenze gilt im Antrag und bei der Annahme. */
+create or replace function tests.test_antrag_altersgrenze()
+returns setof text language plpgsql as $f$
+declare v record; v_erw uuid := tests.beitragsart(19000); v_jug uuid; v_antrag uuid; v_zeile uuid;
+begin
+  v_jug := tests.beitragsart(9000, jsonb_build_object('alter_hoechstens', 17, 'nachfolge_id', v_erw));
+  select * into v from tests.person('Vorstand', 'vorstand') limit 1;
+  return next throws_ok(format($$ select * from tests.antrag_einreichen(jsonb_build_array(
+      tests.antrag_erwachsen('Alt', 'alt-jugend@example.com', true) || jsonb_build_object('gewuenschte_beitragsart_id', %L::text))) $$, v_jug),
+    '22023', null, 'Ein Erwachsener kann im Antrag keine Jugend wählen');
+  v_antrag := tests.antrag_bestaetigt(jsonb_build_array(tests.antrag_erwachsen('Alt', 'alt-annahme@example.com', true)));
+  v_zeile := tests.antragszeile(v_antrag, 'Alt');
+  perform tests.act_as(v.auth_id);
+  return next throws_ok(format($$ select * from public.antragsperson_annehmen(%L, jsonb_build_object('beitragsart_id', %L::text)) $$, v_zeile, v_jug),
+    '23514', 'Die Person ist für diese Beitragsart zu alt.', 'und die Verwaltung bei der Annahme auch nicht');
+  perform set_config('role', 'postgres', true);
 end; $f$;
 
 /** Die Übersicht der Zuordnungen einer Mitgliedschaft und mein_beitrag. */
@@ -817,6 +894,45 @@ begin
   perform tests.act_as_anon();
   return next throws_ok('select public.mein_beitrag()', '42501', null, 'Unangemeldet nicht');
   perform set_config('role', 'postgres', true);
+end; $f$;
+
+/**
+ * Entscheidung von Lucas zu Frage 8: Der Hinweis an der Zuordnung ist ein
+ * interner Vermerk. Der Stornogrund ist eine Auskunft an das Mitglied.
+ */
+create or replace function tests.test_beitraege_interne_texte()
+returns setof text language plpgsql as $f$
+declare a record; v record; v_m uuid; v_z uuid; v_f uuid; v_b jsonb;
+begin
+  select * into a from tests.person('Anna') limit 1;
+  select * into v from tests.person('Vorstand', 'vorstand') limit 1;
+  v_m := tests.mitgliedschaft(a.person_id);
+  v_z := tests.zuordnen(a.person_id, tests.beitragsart());
+  update public.beitragszuordnungen set hinweis = 'Nur intern' where id = v_z;
+  perform tests.lauf(private.heute());
+  v_f := (select id from public.forderungen where beitragszuordnung_id = v_z);
+  perform private.forderung_stornieren(v_f, 'Doppelt angelegt');
+
+  perform tests.act_as(a.auth_id);
+  return next throws_ok('select hinweis from public.beitragszuordnungen', '42501', null,
+    'Das Mitglied liest den Hinweis an der Zuordnung nicht');
+  return next lives_ok('select id, beitragsart_id, gueltig_ab, gueltig_bis, berechnet_bis from public.beitragszuordnungen',
+    'die übrigen Spalten schon');
+  return next is((select storno_grund from public.forderungen where id = v_f), 'Doppelt angelegt',
+    'Den Stornogrund liest das Mitglied');
+  v_b := public.mein_beitrag();
+  perform set_config('role', 'postgres', true);
+  return next ok(v_b::text not like '%Nur intern%', 'mein_beitrag liefert den Hinweis nicht');
+
+  perform tests.act_as(v.auth_id);
+  return next throws_ok('select hinweis from public.beitragszuordnungen', '42501', null,
+    'Auch der Vorstand liest ihn nicht direkt');
+  return next is((select z.hinweis from public.beitragszuordnungen(v_m) z where z.id = v_z), 'Nur intern',
+    'sondern über beitragszuordnungen()');
+  perform set_config('role', 'postgres', true);
+  return next ok(col_description('public.forderungen'::regclass,
+      (select attnum from pg_attribute where attrelid = 'public.forderungen'::regclass and attname = 'storno_grund')) like '%Auskunft%',
+    'Der Spaltenkommentar hält fest, dass der Stornogrund eine Auskunft an das Mitglied ist');
 end; $f$;
 
 /** Niemand schreibt direkt; anon liest nichts. */

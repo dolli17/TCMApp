@@ -281,11 +281,12 @@ begin
                     from public.mitgliedschaften where id = v_ma), array['false', '-'],
     'Der Schlüssel ist zurück, ohne Hinweis');
 
-  -- „nein“ ohne Pfandforderung (Altbestand): Hinweis zum Auszahlen.
+  -- „nein“ ohne Pfandforderung (Altbestand): Es ist nichts gefordert, also
+  -- nichts zurückzuzahlen (Folge der Entscheidung zu Frage 1).
   perform tests.act_as(v.auth_id);
   perform public.schluessel_setzen(v_mb, false);
-  return next is((select h.betrag_cent from public.pfand_hinweise() h where h.mitgliedschaft_id = v_mb), 5000,
-    'Ohne Pfandforderung entsteht der Hinweis');
+  return next is((select count(*)::integer from public.pfand_hinweise() h where h.mitgliedschaft_id = v_mb), 0,
+    'Ohne Pfandforderung kein Hinweis bei der Rückgabe');
   perform set_config('role', 'postgres', true);
 end; $f$;
 
@@ -325,6 +326,88 @@ begin
   perform set_config('role', 'postgres', true);
   return next ok((select pfand_erledigt_am is not null and not schluessel from public.mitgliedschaften where id = v_ma),
     'mit Zeitpunkt');
+end; $f$;
+
+/**
+ * Entscheidung von Lucas zu Frage 1: Austritt mit Schlüssel ergibt immer
+ * einen Hinweis. Ohne zurückzuzahlendes Pfand Betrag 0 und „zurückfordern“.
+ */
+create or replace function tests.test_schluessel_austritt_immer_hinweis()
+returns setof text language plpgsql as $f$
+declare v record; a record; b record; v_ma uuid; v_mb uuid; ha record; hb record;
+begin
+  select * into v from tests.person('Vorstand', 'vorstand') limit 1;
+  select * into a from tests.person('Unbezahlt') limit 1;
+  select * into b from tests.person('Altbestand') limit 1;
+  v_ma := tests.mitgliedschaft(a.person_id);
+  v_mb := tests.mitgliedschaft(b.person_id);
+  perform tests.act_as(v.auth_id);
+  perform public.schluessel_setzen(v_ma, true);
+  perform public.schluessel_setzen(v_mb, true, true);
+  perform set_config('role', 'postgres', true);
+  update public.mitgliedschaften set ende = private.heute() - 1 where id in (v_ma, v_mb);
+  perform private.austritte_lauf();
+
+  perform tests.act_as(v.auth_id);
+  select * into ha from public.pfand_hinweise() h where h.mitgliedschaft_id = v_ma;
+  select * into hb from public.pfand_hinweise() h where h.mitgliedschaft_id = v_mb;
+  perform set_config('role', 'postgres', true);
+  return next is(array[ha.art, ha.betrag_cent::text], array['zurueckfordern', '0'],
+    'Unbezahltes Pfand: storniert, Hinweis den Schlüssel zurückzufordern');
+  return next ok((select storniert_am is not null from public.forderungen where mitgliedschaft_id = v_ma and art = 'schluesselpfand'),
+    'das Pfand ist storniert');
+  return next is(array[hb.art, hb.betrag_cent::text], array['zurueckfordern', '0'], 'Nie gefordert: ebenso');
+
+  perform tests.act_as(v.auth_id);
+  perform public.pfand_erledigen(v_ma);
+  perform set_config('role', 'postgres', true);
+  return next is((select schluessel from public.mitgliedschaften where id = v_ma), false,
+    'Abhaken setzt den Schlüssel auch nach dem Ende auf nein');
+end; $f$;
+
+/** Austritt mit bezahltem Pfand: Hinweis zurückzahlen mit Betrag. */
+create or replace function tests.test_schluessel_austritt_bezahlt()
+returns setof text language plpgsql as $f$
+declare v record; a record; v_ma uuid; h record;
+begin
+  create or replace function private.forderung_bezahlt(p_id uuid)
+  returns boolean language sql stable security definer set search_path = '' as $b$ select true $b$;
+  select * into v from tests.person('Vorstand', 'vorstand') limit 1;
+  select * into a from tests.person('Bezahlt') limit 1;
+  v_ma := tests.mitgliedschaft(a.person_id);
+  perform tests.act_as(v.auth_id);
+  perform public.schluessel_setzen(v_ma, true);
+  perform set_config('role', 'postgres', true);
+  update public.mitgliedschaften set ende = private.heute() - 1 where id = v_ma;
+  perform private.austritte_lauf();
+  perform tests.act_as(v.auth_id);
+  select * into h from public.pfand_hinweise() x where x.mitgliedschaft_id = v_ma;
+  perform set_config('role', 'postgres', true);
+  return next is(array[h.art, h.betrag_cent::text], array['zurueckzahlen', '5000'], 'Hinweis: 50,00 € zurückzahlen');
+end; $f$;
+
+/** Entscheidung von Lucas zu Frage 2: Wieder ein Schlüssel bei offenem Hinweis, ohne neue Forderung. */
+create or replace function tests.test_schluessel_wieder_ja_bei_offenem_hinweis()
+returns setof text language plpgsql as $f$
+declare v record; a record; v_ma uuid;
+begin
+  create or replace function private.forderung_bezahlt(p_id uuid)
+  returns boolean language sql stable security definer set search_path = '' as $b$ select true $b$;
+  select * into v from tests.person('Vorstand', 'vorstand') limit 1;
+  select * into a from tests.person('Wieder') limit 1;
+  v_ma := tests.mitgliedschaft(a.person_id);
+  perform tests.act_as(v.auth_id);
+  perform public.schluessel_setzen(v_ma, true);
+  perform public.schluessel_setzen(v_ma, false);
+  return next is((select count(*)::integer from public.pfand_hinweise() h where h.mitgliedschaft_id = v_ma), 1,
+    'Nach der Rückgabe ist der Hinweis offen');
+  perform public.schluessel_setzen(v_ma, true);
+  return next is((select count(*)::integer from public.pfand_hinweise() h where h.mitgliedschaft_id = v_ma), 0,
+    'Wieder ein Schlüssel: Der Hinweis entfällt');
+  perform set_config('role', 'postgres', true);
+  return next is((select count(*)::integer from public.forderungen where mitgliedschaft_id = v_ma and art = 'schluesselpfand'), 1,
+    'und es entsteht kein zweites Pfand');
+  return next ok((select schluessel from public.mitgliedschaften where id = v_ma), 'Der Schlüssel steht auf ja');
 end; $f$;
 
 /** Austritt mit Schlüssel erzeugt den Hinweis; Abhaken schließt ihn und nimmt den Schlüssel. */

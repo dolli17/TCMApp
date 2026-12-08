@@ -220,6 +220,8 @@ create table public.beitragszuordnungen (
 
 comment on table public.beitragszuordnungen is
   'Welche Beitragsart eine Mitgliedschaft von wann bis wann hat. gueltig_ab ist der Beginn der Mitgliedschaft oder ein 01.01., gueltig_bis ein 31.12. oder das Ende der Mitgliedschaft (geprüft in den RPCs).';
+comment on column public.beitragszuordnungen.hinweis is
+  'Interner Vermerk des Vorstands. authenticated liest die Spalte nicht; die Verwaltung liest sie über beitragszuordnungen().';
 comment on column public.beitragszuordnungen.berechnet_bis is
   'Bis zu diesem Tag ist die Zuordnung abgerechnet. Der Lauf setzt es auf den 31.12., auch wenn keine Forderung entsteht.';
 comment on column public.beitragszuordnungen.wechsel_gemeldet_am is
@@ -270,6 +272,8 @@ comment on table public.forderungen is
   'Was eine Person schuldet. Kein Stand und kein Zahler: Der Stand wird in Paket 4 aus Zahlungen und Lastschriften berechnet, der Zahler ist private.zahler_von(person_id) zum Zeitpunkt des Einzugs.';
 comment on column public.forderungen.zeitraum is 'Beim Beitrag das Jahr, etwa 2027.';
 comment on column public.forderungen.beitragszuordnung_id is 'Herkunft einer Beitragsforderung.';
+comment on column public.forderungen.storno_grund is
+  'Auskunft an das Mitglied: Person und Zahler lesen den Grund mit. Kein interner Vermerk.';
 
 -- Je Zuordnung und Jahr eine Beitragsforderung, solange sie nicht storniert
 -- ist. Das trägt die Wiederholbarkeit des Laufs.
@@ -904,6 +908,26 @@ $$;
 -- ---------------------------------------------------------------------------
 
 /**
+ * Ist die Person für die Art zu alt, wenn diese ab p_ab gilt? Ja, wenn die
+ * Art eine Altersgrenze hat und die Person sie am 31.12. vor dem Jahr von
+ * p_ab schon überschritten hat; dieselbe Regel wie beim Wechsel mit dem
+ * Alter (private.wechsel_faellig). Ohne Geburtsdatum nie.
+ */
+create function private.zu_alt_fuer(p_beitragsart uuid, p_geburtsdatum date, p_ab date)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select coalesce((
+    select a.alter_hoechstens is not null and p_geburtsdatum is not null
+           and extract(year from age(make_date(extract(year from p_ab)::integer - 1, 12, 31), p_geburtsdatum))
+               > a.alter_hoechstens
+    from public.beitragsarten a where a.id = p_beitragsart), false);
+$$;
+
+/**
  * Ordnet einer Mitgliedschaft eine Beitragsart zu (Spezifikation 4.2). Der
  * gemeinsame Kern von beitragsart_zuordnen und beitragsgemeinschaft_bilden.
  *
@@ -911,10 +935,16 @@ $$;
  *   Wechsel           ab einem 01.01. nach heute (Vorgabe der nächste); die
  *                     bisherige endet am Tag davor, eine geplante spätere
  *                     wird ersetzt
- *   Korrektur         die heute gültige (vor dem Beginn: die erste)
- *                     Zuordnung bekommt die neue Art rückwirkend; ihre
- *                     Forderung des laufenden Jahres wird storniert und
- *                     entsteht im nächsten Lauf neu
+ *   Korrektur         gilt ab dem laufenden Jahr: Die heute gültige (vor
+ *                     dem Beginn: die erste) Zuordnung bekommt die neue Art.
+ *                     Beginnt sie in einem früheren Jahr, wird sie geteilt:
+ *                     Sie behält ihre Art bis zum 31.12. des Vorjahres, die
+ *                     neue gilt ab dem 01.01. Die Forderung des laufenden
+ *                     Jahres wird storniert und entsteht im nächsten Lauf
+ *                     neu; frühere Jahre bleiben.
+ *
+ * Die Altersgrenze der Art gilt ab dem Beginn der neuen Zuordnung
+ * (private.zu_alt_fuer).
  *
  * p_gemeinschaft: aufgerufen aus beitragsgemeinschaft_bilden. Dann darf die
  * Art eine Paar-Art sein und die Mitgliedschaft in einer Gemeinschaft.
@@ -938,6 +968,8 @@ declare
   v_z         public.beitragszuordnungen;
   v_f         uuid;
   v_id        uuid;
+  v_geburt    date;
+  v_jan       date := make_date(extract(year from private.heute())::integer, 1, 1);
 begin
   if p_angaben is not null and jsonb_typeof(p_angaben) not in ('object', 'null') then
     raise exception 'Die Angaben sind ungültig.' using errcode = 'invalid_parameter_value';
@@ -980,6 +1012,7 @@ begin
   if not v_art.aktiv then
     raise exception 'Diese Beitragsart gibt es nicht oder sie ist stillgelegt.' using errcode = 'check_violation';
   end if;
+  select p.geburtsdatum into v_geburt from public.personen p where p.id = v_m.person_id;
   if not p_gemeinschaft then
     if v_art.gemeinschaft <> 'keine' then
       raise exception 'Diese Beitragsart gibt es nur für Paare. Bitte eine Beitragsgemeinschaft bilden.'
@@ -1004,6 +1037,9 @@ begin
     if v_z.beitragsart_id = p_beitragsart then
       raise exception 'Die Mitgliedschaft hat diese Beitragsart schon.' using errcode = 'check_violation';
     end if;
+    if private.zu_alt_fuer(p_beitragsart, v_geburt, greatest(v_jan, v_z.gueltig_ab)) then
+      raise exception 'Die Person ist für diese Beitragsart zu alt.' using errcode = 'check_violation';
+    end if;
 
     for v_f in
       select f.id from public.forderungen f
@@ -1014,6 +1050,18 @@ begin
     loop
       perform private.forderung_stornieren(v_f, 'Korrektur der Beitragsart');
     end loop;
+
+    -- Beginnt die Zuordnung in einem früheren Jahr: teilen. Die früheren
+    -- Jahre behalten ihre Art und ihre Forderungen.
+    if v_z.gueltig_ab < v_jan then
+      update public.beitragszuordnungen set gueltig_bis = v_jan - 1 where id = v_z.id;
+      insert into public.beitragszuordnungen
+        (mitgliedschaft_id, beitragsart_id, gueltig_ab, gueltig_bis, hinweis, angelegt_von)
+      values (v_m.id, p_beitragsart, v_jan, v_z.gueltig_bis, coalesce(v_hinweis, v_z.hinweis),
+              private.handelnde_person())
+      returning id into v_id;
+      return v_id;
+    end if;
 
     update public.beitragszuordnungen set
       beitragsart_id      = p_beitragsart,
@@ -1030,6 +1078,9 @@ begin
       raise exception 'Die erste Beitragsart gilt ab dem Beginn der Mitgliedschaft, ohne ab.'
         using errcode = 'invalid_parameter_value';
     end if;
+    if private.zu_alt_fuer(p_beitragsart, v_geburt, v_m.beginn) then
+      raise exception 'Die Person ist für diese Beitragsart zu alt.' using errcode = 'check_violation';
+    end if;
     insert into public.beitragszuordnungen (mitgliedschaft_id, beitragsart_id, gueltig_ab, hinweis, angelegt_von)
     values (v_m.id, p_beitragsart, v_m.beginn, v_hinweis, private.handelnde_person())
     returning id into v_id;
@@ -1043,6 +1094,9 @@ begin
   end if;
   if v_m.ende is not null and v_ab > v_m.ende then
     raise exception 'Die Mitgliedschaft endet vorher.' using errcode = 'check_violation';
+  end if;
+  if private.zu_alt_fuer(p_beitragsart, v_geburt, v_ab) then
+    raise exception 'Die Person ist für diese Beitragsart zu alt.' using errcode = 'check_violation';
   end if;
 
   select * into v_z from public.beitragszuordnungen
@@ -1375,6 +1429,10 @@ begin
                       and a.aktiv and a.im_antrag) then
       perform private.antrag_fehler(p_praefix, 'Diese Beitragsart lässt sich im Antrag nicht wählen.');
     end if;
+    -- Altersgrenze, gemessen an einem Beginn im laufenden Jahr.
+    if private.zu_alt_fuer((p_p ->> 'gewuenschte_beitragsart_id')::uuid, v_geburt, private.heute()) then
+      perform private.antrag_fehler(p_praefix, 'Für diese Beitragsart ist die Person zu alt.');
+    end if;
   end if;
 
   return p_p || jsonb_build_object('anrede', coalesce(v_anrede, private.anrede_aus_geschlecht(v_geschlecht)));
@@ -1607,6 +1665,9 @@ begin
   -- Paket 3: erste Zuordnung ab dem Beginn. Bei einer Paar-Art keine; die
   -- Verwaltung bildet danach die Gemeinschaft. Ohne Art erscheint die
   -- Mitgliedschaft in der Vorschau unter "ohne Beitragsart".
+  if v_art is not null and private.zu_alt_fuer(v_art, v_p.geburtsdatum, v_beginn) then
+    raise exception 'Die Person ist für diese Beitragsart zu alt.' using errcode = 'check_violation';
+  end if;
   if v_art is not null and v_art_zeile.gemeinschaft = 'keine' then
     insert into public.beitragszuordnungen (mitgliedschaft_id, beitragsart_id, gueltig_ab, angelegt_von)
     values (v_mitgl, v_art, v_beginn, v_ich);
@@ -1673,7 +1734,11 @@ create policy beitragsstaffeln_lesen on public.beitragsstaffeln
          or exists (select 1 from public.beitragsarten a where a.id = beitragsart_id and a.aktiv));
 
 -- beitragszuordnungen: wer für die Person handeln darf, ihr Zahler, volle Rechte.
-grant select on public.beitragszuordnungen to authenticated;
+-- Ohne hinweis: Er ist ein interner Vermerk (Entscheidung von Lucas zu
+-- Frage 8). Die Verwaltung liest ihn über beitragszuordnungen().
+grant select (id, mitgliedschaft_id, beitragsart_id, gueltig_ab, gueltig_bis, berechnet_bis,
+              wechsel_gemeldet_am, angelegt_von, angelegt_am, geaendert_am)
+  on public.beitragszuordnungen to authenticated;
 create policy beitragszuordnungen_lesen on public.beitragszuordnungen
   for select to authenticated
   using ((select private.hat_volle_rechte()) or private.sieht_abrechnung_der_mitgliedschaft(mitgliedschaft_id));
