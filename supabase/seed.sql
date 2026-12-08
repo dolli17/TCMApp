@@ -1,5 +1,5 @@
 -- ===========================================================================
--- Testbestand für den lokalen Stack (Umbau, Stand Paket 4)
+-- Testbestand für den lokalen Stack (Umbau, Stand Paket 5)
 --
 -- Nur für Entwicklung und Tests. Alle Personen sind erfunden, alle Adressen
 -- enden auf @tcm.local. Das Passwort gilt nur lokal: tcm-lokal-2026.
@@ -47,6 +47,11 @@
 --                                         (erneut einziehen, Gebühr 3,50 Euro)
 --   ein Einzug im Entwurf                 Bernds Rückläufer und Gebühr, Kais
 --                                         Trainingsgruppe (zahlt Eva)
+--
+-- Paket 5 ergänzt (Belegungsarten stehen in der Migration):
+--
+--   acht Plätze                           Platz 1 bis Platz 8, P1 bis P8,
+--                                         Sandplatz
 --
 -- Die Ids sind fest, damit Tests von Hand und Aufrufe über die lokale API sie
 -- kennen: Personen 00000000-0000-4000-a000-0000000000xx, Anmeldungen
@@ -440,3 +445,11 @@ begin
                                     6000, 'Trainingsgruppe Herbst', null, current_date);
   perform private.einzug_anlegen(private.fruehester_einzugstag(), null, false, null);
 end $$;
+
+-- ---------------------------------------------------------------------------
+-- Plätze (Paket 5): Platz 1 bis Platz 8, Ids 00000000-0000-4000-c000-0000000000xx
+-- ---------------------------------------------------------------------------
+insert into public.plaetze (id, name, kurzname, zusatz, position)
+select ('00000000-0000-4000-c000-' || lpad(nr::text, 12, '0'))::uuid,
+       'Platz ' || nr, 'P' || nr, 'Sandplatz', nr
+from generate_series(1, 8) nr;

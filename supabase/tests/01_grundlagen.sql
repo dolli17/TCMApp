@@ -262,10 +262,12 @@ begin
   from pg_proc p
   where p.pronamespace = 'private'::regnamespace
     and has_function_privilege('authenticated', p.oid, 'execute');
+  -- Paket 5: belegung_sichtbar und darf_plaetze (Policies auf belegungen,
+  -- mitspieler, plaetze, belegungsarten, serien).
   -- Paket 3: sieht_abrechnung_von (Policy auf forderungen) und
   -- sieht_abrechnung_der_mitgliedschaft (Policy auf beitragszuordnungen).
   return next is(v_liste,
-    'betroffene_person, darf_handeln_fuer, handelnde_person, hat_volle_rechte, heute, ist_mitglied, ist_theke, '
+    'belegung_sichtbar, betroffene_person, darf_handeln_fuer, darf_plaetze, handelnde_person, hat_volle_rechte, heute, ist_mitglied, ist_theke, '
     || 'sieht_abrechnung_der_mitgliedschaft, sieht_abrechnung_von',
     'authenticated ruft aus private nur, was Policies brauchen');
 end; $f$;
