@@ -69,7 +69,11 @@ set search_path = ''
 as $$
   with ich as (select private.handelnde_person() as id)
   select coalesce(
-    p_person is not null and ich.id is not null and (
+    p_person is not null and ich.id is not null
+    -- Für eine gelöschte Person handelt niemand (Entscheidung Lucas zu
+    -- Frage 5, 08.12.2026). Die handelnde Person selbst ist nie gelöscht.
+    and not exists (select 1 from public.personen x where x.id = p_person and x.geloescht_am is not null)
+    and (
       p_person = ich.id
       or exists (
         select 1 from public.vertretungen v
@@ -162,6 +166,11 @@ as $$
   select coalesce((
     select p.onboarding_abgeschlossen_am is not null
            and private.mitgliedschaft_am(p.id) is not null
+           -- Die Sperre legt die Person im Verein still, auch wenn ein
+           -- Elternteil für sie handelt; die Mitgliedschaft läuft weiter.
+           -- Pausieren legt nur die eigene Anmeldung still (Entscheidung
+           -- Lucas zu Frage 5, 08.12.2026).
+           and p.gesperrt_am is null
     from public.personen p
     where p.id = p_person), false);
 $$;
@@ -245,10 +254,33 @@ as $$
 $$;
 
 /**
+ * Wer volle Rechte ausüben kann, je Rolle: Vorstand oder App Admin, mit
+ * Anmeldung, nicht gesperrt, nicht pausiert, nicht gelöscht, mit laufender
+ * Mitgliedschaft. Grundlage für aktive_admins_ohne und die Empfänger von
+ * Meldungen an die Verwaltung.
+ */
+create function private.personen_mit_vollen_rechten()
+returns table (person_id uuid, rolle public.rolle)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select r.person_id, r.rolle
+  from public.rollen r
+  join public.personen p on p.id = r.person_id
+  where r.rolle in ('vorstand', 'app_admin')
+    and p.auth_user_id is not null
+    and p.gesperrt_am is null
+    and p.zugang_pausiert_am is null
+    and p.geloescht_am is null
+    and private.mitgliedschaft_am(p.id) is not null;
+$$;
+
+/**
  * Wie viele Personen mit vollen Rechten blieben, nähme man p_person die Rolle
  * p_rolle (oder alle vollen Rollen, wenn p_rolle leer ist)? Es zählt nur, wer
- * die Rechte ausüben kann: mit Anmeldung, nicht gesperrt, pausiert oder
- * gelöscht, mit laufender Mitgliedschaft.
+ * die Rechte ausüben kann (personen_mit_vollen_rechten).
  */
 create function private.aktive_admins_ohne(p_person uuid, p_rolle public.rolle default null)
 returns integer
@@ -257,17 +289,10 @@ stable
 security definer
 set search_path = ''
 as $$
-  select count(distinct r.person_id)::integer
-  from public.rollen r
-  join public.personen p on p.id = r.person_id
-  where r.rolle in ('vorstand', 'app_admin')
-    and p.auth_user_id is not null
-    and p.gesperrt_am is null
-    and p.zugang_pausiert_am is null
-    and p.geloescht_am is null
-    and private.mitgliedschaft_am(p.id) is not null
-    and not (r.person_id is not distinct from p_person
-             and (p_rolle is null or r.rolle = p_rolle));
+  select count(distinct v.person_id)::integer
+  from private.personen_mit_vollen_rechten() v
+  where not (v.person_id is not distinct from p_person
+             and (p_rolle is null or v.rolle = p_rolle));
 $$;
 
 -- ---------------------------------------------------------------------------

@@ -174,7 +174,7 @@ Kündigung ──► Austrittsdatum ──► Konto bleibt ──► „Konto l�
 
 Von selbst wird nichts anonymisiert. Wird ein Konto nach dem Austritt eine einstellbare Zeit lang nicht benutzt, bekommt der Vorstand eine Erinnerung und löscht es von Hand. Ein Wiedereintritt vor dem Löschen ist eine neue Mitgliedschaft an derselben Person.
 
-Eine Sperre durch den Vorstand ist ein eigenes Feld an der Person (`gesperrt_am`) und ersetzt den bisherigen Stand „archiviert“.
+Eine Sperre durch den Vorstand ist ein eigenes Feld an der Person (`gesperrt_am`) und ersetzt den bisherigen Stand „archiviert“. Sie legt die Person im Verein still: Sie gilt nicht als Mitglied, auch wenn ein Elternteil für sie handelt, während Mitgliedschaft und Beitrag weiterlaufen und Eltern ihre Daten weiter sehen und pflegen. Pausieren (`zugang_pausiert_am`) legt dagegen nur die eigene Anmeldung still; die Person bleibt Mitglied, und der Elternteil bucht weiter für sie.
 
 ### Antrag und Onboarding
 

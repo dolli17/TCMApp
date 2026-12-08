@@ -136,7 +136,7 @@ Diese drei Tabellen braucht jeder Bereich. Sie werden hier angelegt, ihre übrig
 
 - Die Rolle `member` entfällt. Mitglied ist, wer eine laufende Mitgliedschaft hat.
 - Zuordnung: `board` → `vorstand`, `admin` → `app_admin`, `groundskeeper` → `platzwart`.
-- Die Regel „die letzte Person mit vollen Rechten kann sie nicht verlieren“ bleibt (`private.aktive_admins_ohne`).
+- Die Regel „die letzte Person mit vollen Rechten kann sie nicht verlieren“ bleibt (`private.aktive_admins_ohne`). Wer volle Rechte ausüben kann, bestimmt `private.personen_mit_vollen_rechten()`: Rolle, Anmeldung, nicht gesperrt, pausiert oder gelöscht, laufende Mitgliedschaft.
 - **Trainer:** Das Feld `is_trainer` entfällt ersatzlos; es war bei niemandem gesetzt und hat nichts gesteuert. Bekommen Trainer später eigene Rechte, ist das eine weitere Rolle `trainer` in dieser Tabelle, kein Feld an der Person. Die Beitragsart „Trainer“ regelt nur den Beitrag und ist davon unabhängig. Ein Trainer ohne Mitgliedschaft bräuchte dann eine Ausnahme in `hat_rolle`, die sonst eine laufende Mitgliedschaft verlangt; das wird entschieden, wenn die Rolle kommt.
 
 ### 2.5 `vertretungen` (neu)
@@ -165,7 +165,7 @@ Alle Funktionen liegen in `private`, sind `stable`, `security definer` und haben
 |---|---|
 | `handelnde_person()` → uuid | Die Person zu `auth.uid()`, sofern nicht gesperrt, nicht pausiert und nicht gelöscht. Sonst `null`. |
 | `betroffene_person()` → uuid | Für wen gehandelt wird, siehe unten. |
-| `darf_handeln_fuer(p_person uuid)` → boolean | `p_person = handelnde_person()` oder es gibt eine gültige Vertretung von der handelnden zur genannten Person. |
+| `darf_handeln_fuer(p_person uuid)` → boolean | `p_person = handelnde_person()` oder es gibt eine gültige Vertretung von der handelnden zur genannten Person. Für eine gelöschte Person (`geloescht_am`) immer `false`; eine gesperrte bleibt vertretbar, damit der Elternteil ihre Daten sehen und pflegen kann (Lucas, 08.12.2026). |
 | `pruefe_darf_handeln_fuer(p_person uuid)` | wirft `insufficient_privilege`, wenn nicht. |
 
 **`betroffene_person()`** liest den Kopf `x-tcm-person` der Anfrage:
@@ -185,7 +185,7 @@ Die Clients setzen den Kopf, wenn im Umschalter ein Kind gewählt ist. Dass Post
 | Funktion | Ergebnis |
 |---|---|
 | `mitgliedschaft_am(p_person uuid, p_tag date default private.heute())` → uuid | die an diesem Tag laufende Mitgliedschaft oder `null` |
-| `ist_mitglied(p_person uuid default private.betroffene_person())` → boolean | laufende Mitgliedschaft **und** `onboarding_abgeschlossen_am is not null` |
+| `ist_mitglied(p_person uuid default private.betroffene_person())` → boolean | laufende Mitgliedschaft **und** `onboarding_abgeschlossen_am is not null` **und** nicht gesperrt (`gesperrt_am is null`). Die Sperre legt die Person im Verein still, auch wenn ein Elternteil für sie handelt; die Mitgliedschaft läuft weiter. `zugang_pausiert_am` zählt hier nicht (Lucas, 08.12.2026). |
 | `pruefe_mitglied()` | wirft, wenn die betroffene Person kein Mitglied ist. Vor jeder Aktion im Verein (buchen, Getränke, anmelden). |
 | `hat_rolle(p_rolle public.rolle)` → boolean | Die **handelnde** Person hat die Rolle und eine laufende Mitgliedschaft. |
 | `hat_volle_rechte()` → boolean | `hat_rolle('vorstand') or hat_rolle('app_admin')` |
@@ -222,7 +222,7 @@ Die Einstellung `minderjaehrige.erlaubt` ist eine Liste von Schlüsseln. Startwe
 |---|---|---|
 | `ich()` → jsonb | Handelnde Person, ihre Rollen, ob sie Mitglied ist, Stand des Onboardings, und die Liste der Personen, für die sie handeln darf oder zahlt (je Person: id, Name, minderjährig, Mitglied, Art: selbst, vertretung, zahler). Grundlage des Umschalters. | `ich`, `mein_zugang`, `am_i_admin` |
 | `mein_profil()` → jsonb | Stammdaten und laufende oder letzte Mitgliedschaft der **betroffenen** Person | `mein_profil` |
-| `person_aendern(p_aenderung jsonb)` | Ändert Stammdaten der betroffenen Person. Erlaubte Schlüssel: alle Stammdaten aus 2.2 außer `email`, `auth_user_id` und den technischen Spalten. Unbekannte Schlüssel werden abgewiesen. Verlangt `darf_selbst('daten_aendern')`. Ändert sich das Geburtsdatum: Eintrag im Protokoll mit Ereignis `geburtsdatum_geaendert` und Benachrichtigung an alle mit vollen Rechten. Ein späteres Geburtsdatum kann eine Vertretung auch verlängern; das ist gewollt, die Meldung an den Vorstand ist die Kontrolle (Lucas, 08.12.2026). | `save_my_profile`, `save_my_notfallkontakt`, `save_my_tennis`, Trigger `guard_member_self_update` |
+| `person_aendern(p_aenderung jsonb)` | Ändert Stammdaten der betroffenen Person. Erlaubte Schlüssel: alle Stammdaten aus 2.2 außer `email`, `auth_user_id` und den technischen Spalten. Unbekannte Schlüssel werden abgewiesen. Verlangt `darf_selbst('daten_aendern')`. Ändert sich das Geburtsdatum: Eintrag im Protokoll mit Ereignis `geburtsdatum_geaendert` und Benachrichtigung an alle, die volle Rechte ausüben können (`personen_mit_vollen_rechten`), außer der Person, die geändert hat; der Eintrag im Protokoll entsteht immer (Lucas, 08.12.2026). Ein späteres Geburtsdatum kann eine Vertretung auch verlängern; das ist gewollt, die Meldung an den Vorstand ist die Kontrolle (Lucas, 08.12.2026). | `save_my_profile`, `save_my_notfallkontakt`, `save_my_tennis`, Trigger `guard_member_self_update` |
 | `verzeichnis(p_suche text default null)` → table (id, vorname, nachname) | Alle Personen mit laufender Mitgliedschaft, auch ohne Zugang. Gesperrte und gelöschte Personen stehen nicht darin; die Verwaltung findet sie über `personen_uebersicht` (Filter `gesperrt`) (Lucas, 08.12.2026). Aufrufen dürfen Mitglieder und die Theke. | `member_directory` |
 
 Die E-Mail-Adresse ändert die Person über Supabase Auth (Zielbild, „Eigene Daten ändern“). Der Trigger `private.email_uebernehmen()` auf `auth.users` schreibt eine bestätigte neue Adresse nach `personen.email`. Sonst schreibt nichts in diese Spalte außer der Verwaltung (4.2) und dem Antrag (Paket 2). Die Einstellung in `supabase/config.toml` dazu gehört nicht zu Paket 1.

@@ -128,13 +128,11 @@ begin
     private.handelnde_person(), private.anmeldung());
 
   for v_empfaenger in
-    select distinct r.person_id
-    from public.rollen r
-    join public.personen p on p.id = r.person_id
-    where r.rolle in ('vorstand', 'app_admin')
-      and p.gesperrt_am is null
-      and p.geloescht_am is null
-      and private.mitgliedschaft_am(p.id) is not null
+    -- Nur wer volle Rechte ausüben kann, und nicht, wer geändert hat
+    -- (Entscheidung Lucas zu Frage 6, 08.12.2026).
+    select distinct v.person_id
+    from private.personen_mit_vollen_rechten() v
+    where v.person_id is distinct from private.handelnde_person()
   loop
     perform private.benachrichtigen(
       v_empfaenger, p_person, 'geburtsdatum_geaendert',
@@ -294,7 +292,9 @@ begin
             and private.zahler_von(m.person_id) = v_ich
             and not private.darf_handeln_fuer(m.person_id)
         ) z
-        join public.personen p on p.id = z.id), '[]'::jsonb));
+        join public.personen p on p.id = z.id
+        -- Gelöschte Personen stehen nicht im Umschalter.
+        where p.geloescht_am is null), '[]'::jsonb));
 end;
 $$;
 

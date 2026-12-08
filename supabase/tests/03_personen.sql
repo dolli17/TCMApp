@@ -355,10 +355,8 @@ begin
   return next is(
     (select count(*)::integer from public.benachrichtigungen
       where art = 'geburtsdatum_geaendert' and betrifft_id = k.person_id),
-    (select count(distinct r.person_id)::integer from public.rollen r
-      where r.rolle in ('vorstand', 'app_admin') and private.mitgliedschaft_am(r.person_id) is not null
-        and (select gesperrt_am is null from public.personen where id = r.person_id)),
-    'genau eine je Person mit vollen Rechten, auch die aus dem Seed');
+    private.aktive_admins_ohne(null),
+    'genau eine je Person, die volle Rechte ausüben kann, auch die aus dem Seed');
   return next is((select gueltig_bis from public.vertretungen where vertretene_id = k.person_id),
     '2032-07-01'::date, 'Die Vertretung folgt dem neuen Geburtsdatum');
 
@@ -370,6 +368,51 @@ begin
   return next is((select count(*)::integer from public.protokoll
                    where betrifft_id = k.person_id and ereignis = 'geburtsdatum_geaendert'), 1,
     'Andere Änderungen melden nichts');
+end; $f$;
+
+create or replace function tests.test_geburtsdatum_meldung_empfaenger()
+returns setof text language plpgsql as $f$
+declare
+  v record; a record; p record; o record; g record; k record; v_vorher integer;
+begin
+  select * into v from tests.person('Vorstand', 'vorstand') limit 1;
+  select * into a from tests.person('Admin', 'app_admin') limit 1;
+  select * into p from tests.person('Pausiert', 'vorstand') limit 1;
+  update public.personen set zugang_pausiert_am = now() where id = p.person_id;
+  select * into o from tests.person('Ohnelogin', 'app_admin', false) limit 1;
+  select * into g from tests.person('Gesperrt', 'vorstand') limit 1;
+  update public.personen set gesperrt_am = now() where id = g.person_id;
+  select * into k from tests.person('Betroffen', null, false) limit 1;
+
+  perform set_config('role', 'postgres', true);
+  perform tests.act_as(v.auth_id);
+  perform public.person_aendern_verwaltung(k.person_id, '{"geburtsdatum": "1980-03-03"}'::jsonb);
+  perform set_config('role', 'postgres', true);
+
+  return next ok(exists (select 1 from public.benachrichtigungen
+                          where art = 'geburtsdatum_geaendert' and betrifft_id = k.person_id
+                            and empfaenger_id = a.person_id),
+    'Die anderen mit vollen Rechten bekommen die Nachricht');
+  return next is(
+    (select array_agg(empfaenger_id) from public.benachrichtigungen
+      where art = 'geburtsdatum_geaendert' and betrifft_id = k.person_id
+        and empfaenger_id in (v.person_id, p.person_id, o.person_id, g.person_id)),
+    null,
+    'nicht der Ändernde, nicht Pausierte, nicht ohne Anmeldung, nicht Gesperrte');
+
+  -- Ohne Empfänger entsteht der Eintrag im Protokoll trotzdem.
+  delete from public.rollen where person_id <> v.person_id;
+  select count(*)::integer into v_vorher from public.benachrichtigungen
+   where art = 'geburtsdatum_geaendert' and betrifft_id = k.person_id;
+  perform tests.act_as(v.auth_id);
+  perform public.person_aendern_verwaltung(k.person_id, '{"geburtsdatum": "1981-03-03"}'::jsonb);
+  perform set_config('role', 'postgres', true);
+  return next is((select count(*)::integer from public.benachrichtigungen
+                   where art = 'geburtsdatum_geaendert' and betrifft_id = k.person_id), v_vorher,
+    'Ist der Ändernde der Einzige, geht keine weitere Nachricht raus');
+  return next is((select count(*)::integer from public.protokoll
+                   where betrifft_id = k.person_id and ereignis = 'geburtsdatum_geaendert'), 2,
+    'der Eintrag im Protokoll entsteht trotzdem');
 end; $f$;
 
 -- ---------------------------------------------------------------------------

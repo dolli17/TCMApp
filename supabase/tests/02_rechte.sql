@@ -603,6 +603,93 @@ begin
   perform set_config('role', 'postgres', true);
 end; $f$;
 
+-- ---------------------------------------------------------------------------
+-- Sperre und Löschung beim Handeln für andere (Entscheidung Lucas zu
+-- Frage 5, 08.12.2026): Die Sperre legt die Person im Verein still, auch
+-- wenn ein Elternteil für sie handelt; Einsicht und Datenpflege bleiben.
+-- Pausieren legt nur die eigene Anmeldung still. Gelöschte sind nicht
+-- vertretbar.
+-- ---------------------------------------------------------------------------
+create or replace function tests.test_sperre_legt_im_verein_still()
+returns setof text language plpgsql as $f$
+declare e record; ohne record; mit record; v_ich jsonb;
+begin
+  select * into e from tests.person('Elternteil', null, true, false) limit 1;
+  select * into ohne from tests.kind(e.person_id) limit 1;
+  select * into mit from tests.kind(e.person_id, true) limit 1;
+  update public.personen set gesperrt_am = now() where id in (ohne.person_id, mit.person_id);
+
+  return next ok(not private.ist_mitglied(ohne.person_id), 'Gesperrtes Kind ohne Zugang ist kein Mitglied');
+  return next ok(not private.ist_mitglied(mit.person_id), 'Gesperrtes Kind mit Zugang ist kein Mitglied');
+  return next isnt(private.mitgliedschaft_am(ohne.person_id), null,
+    'Die Mitgliedschaft läuft weiter; die Sperre ist kein Austritt');
+
+  perform tests.als(e.auth_id, ohne.person_id::text);
+  return next ok(private.darf_handeln_fuer(ohne.person_id), 'Der Elternteil handelt weiter für das gesperrte Kind');
+  return next ok(not private.ist_mitglied(), 'über den Kopf ist es kein Mitglied');
+  return next throws_ok('select private.pruefe_mitglied()', '42501', null,
+    'pruefe_mitglied scheitert, egal wer es auslöst');
+  perform tests.als(e.auth_id, mit.person_id::text);
+  return next ok(not private.ist_mitglied(), 'auch beim Kind mit eigenem Zugang');
+  perform tests.als(null);
+
+  perform set_config('role', 'postgres', true);
+  perform tests.act_as_fuer(e.auth_id, ohne.person_id::text);
+  return next is(public.mein_profil() ->> 'id', ohne.person_id::text, 'Das Profil bleibt lesbar');
+  return next lives_ok($q$select public.person_aendern('{"mobil": "0170 9"}'::jsonb)$q$, 'und änderbar');
+  perform set_config('role', 'postgres', true);
+  perform tests.act_as(e.auth_id);
+  v_ich := public.ich();
+  perform set_config('role', 'postgres', true);
+  return next is(
+    (select x ->> 'mitglied' from jsonb_array_elements(v_ich -> 'personen') x where x ->> 'id' = ohne.person_id::text),
+    'false', 'Im Umschalter steht das gesperrte Kind, als Nichtmitglied');
+
+  update public.personen set gesperrt_am = null where id in (ohne.person_id, mit.person_id);
+  return next ok(private.ist_mitglied(ohne.person_id) and private.ist_mitglied(mit.person_id),
+    'Entsperrt ist alles wie vorher');
+end; $f$;
+
+create or replace function tests.test_pausiertes_kind_bleibt_mitglied()
+returns setof text language plpgsql as $f$
+declare e record; k record;
+begin
+  select * into e from tests.person('Elternteil', null, true, false) limit 1;
+  select * into k from tests.kind(e.person_id, true) limit 1;
+  update public.personen set zugang_pausiert_am = now() where id = k.person_id;
+
+  return next ok(private.ist_mitglied(k.person_id), 'Ein pausiertes Kind bleibt Mitglied');
+  perform tests.als(k.auth_id);
+  return next is(private.handelnde_person(), null, 'seine eigene Anmeldung ruht');
+  perform tests.als(e.auth_id, k.person_id::text);
+  return next ok(private.ist_mitglied(), 'der Elternteil handelt für es als Mitglied');
+  perform tests.als(null);
+end; $f$;
+
+create or replace function tests.test_geloeschtes_kind_nicht_vertretbar()
+returns setof text language plpgsql as $f$
+declare e record; k record; v_ich jsonb;
+begin
+  select * into e from tests.person('Elternteil', null, true, false) limit 1;
+  select * into k from tests.kind(e.person_id) limit 1;
+  update public.personen set geloescht_am = now() where id = k.person_id;
+
+  perform tests.als(e.auth_id);
+  return next ok(not private.darf_handeln_fuer(k.person_id), 'Für ein gelöschtes Kind handelt niemand');
+  perform tests.als(null);
+
+  perform set_config('role', 'postgres', true);
+  perform tests.act_as_fuer(e.auth_id, k.person_id::text);
+  return next throws_ok('select public.mein_profil()', '42501', null, 'auch nicht über den Kopf');
+  perform set_config('role', 'postgres', true);
+  perform tests.act_as(e.auth_id);
+  v_ich := public.ich();
+  perform set_config('role', 'postgres', true);
+  return next ok(not exists (select 1 from jsonb_array_elements(v_ich -> 'personen') x
+                              where x ->> 'id' = k.person_id::text),
+    'Im Umschalter steht es nicht mehr');
+end; $f$;
+
 select extensions.plan(1);
 select extensions.pass('Tests des Rechte-Kerns sind eingespielt');
 select * from extensions.finish();

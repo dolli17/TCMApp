@@ -74,7 +74,7 @@ Art: R = RPC für angemeldete Nutzer, A = auch unangemeldet, T = Trigger, H = Hi
 | `public.update_membership` | R | person | `mitgliedschaft_aendern` |
 | `public.upsert_team` | R | mannschaft | entfällt (Mannschaften) |
 
-Neu in Paket 1, ohne Vorgänger: `private.anmeldung` (das angemeldete Konto, nur für `ich()` und das Protokoll), `private.pruefe_darf_handeln_fuer`, `private.mitgliedschaft_am`, `private.pruefe_mitglied`, `private.pruefe_volle_rechte`, `private.zahler_von`, `private.sieht_abrechnung_von`, `private.darf_selbst`, `private.benachrichtigen`, `private.vertretung_nachfuehren` (Trigger), `private.email_uebernehmen` (Trigger auf `auth.users`), `private.person_eingabe`, `private.person_fehler`, `private.person_schreiben`, `private.geburtsdatum_melden`, `public.person_akte`.
+Neu in Paket 1, ohne Vorgänger: `private.anmeldung` (das angemeldete Konto, nur für `ich()` und das Protokoll), `private.pruefe_darf_handeln_fuer`, `private.mitgliedschaft_am`, `private.pruefe_mitglied`, `private.pruefe_volle_rechte`, `private.personen_mit_vollen_rechten`, `private.zahler_von`, `private.sieht_abrechnung_von`, `private.darf_selbst`, `private.benachrichtigen`, `private.vertretung_nachfuehren` (Trigger), `private.email_uebernehmen` (Trigger auf `auth.users`), `private.person_eingabe`, `private.person_fehler`, `private.person_schreiben`, `private.geburtsdatum_melden`, `public.person_akte`.
 
 ## Paket 2
 
