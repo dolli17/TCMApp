@@ -427,7 +427,9 @@ begin
   perform set_config('role', 'postgres', true);
 
   return next ok(r.erzeugt >= 2, 'Der Lauf von Hand erzeugt Forderungen');
-  return next is((select count(*)::integer from public.protokoll where tabelle = 'forderungen' and aktion <> 'ereignis'), 0,
+  -- Nur Einträge dieser Transaktion: Der Seed legt seit Paket 4 Forderungen an.
+  return next is((select count(*)::integer from public.protokoll where tabelle = 'forderungen' and aktion <> 'ereignis'
+                   and geaendert_am >= now()), 0,
     'Die einzelnen Forderungen stehen nicht im Protokoll');
   return next is((select count(*)::integer from public.protokoll where ereignis = 'beitragslauf'), 1,
     'sondern ein Sammeleintrag');

@@ -34,6 +34,13 @@ language sql as $f$
   update public.einstellungen set wert = '"DE82876543210000004711"' where schluessel = 'sepa.glaeubiger_iban';
 $f$;
 
+/** Leert die Gläubigerdaten. Der Seed setzt sie, einige Tests brauchen den Stand ohne. */
+create or replace function tests.ohne_glaeubiger()
+returns void
+language sql as $f$
+  update public.einstellungen set wert = '""' where schluessel in ('sepa.glaeubiger_id', 'sepa.glaeubiger_iban');
+$f$;
+
 /** Eine erfundene deutsche IBAN mit gültiger Prüfziffer (Bankleitzahl 12345678, Konto p_nr). */
 create or replace function tests.iban(p_nr bigint)
 returns text
@@ -83,6 +90,7 @@ returns setof text language plpgsql as $f$
 declare a record; v jsonb;
 begin
   select * into a from tests.person('Anna') limit 1;
+  perform tests.ohne_glaeubiger();
 
   perform tests.act_as(a.auth_id);
   v := public.mandat_vorschau();
@@ -138,6 +146,7 @@ begin
   select * into k from tests.kind(e.person_id, true, (private.heute() - interval '15 years')::date) limit 1;
   v_kurz := 'DE' || lpad((98 - ('1234567800000001131400'::numeric % 97))::text, 2, '0') || '1234567800000001';
   v_ohne := tests.anmeldung();
+  perform tests.ohne_glaeubiger();
 
   perform tests.act_as(a.auth_id);
   return next throws_ok(format($$ select public.mandat_erteilen(%L, null, true) $$, v_iban),
