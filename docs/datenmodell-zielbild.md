@@ -244,7 +244,7 @@ Der Zahler einer Forderung ist der Zahler der Mitgliedschaft, sonst die Person s
 
 | Stand | Wenn |
 |---|---|
-| storniert | `storniert_am` gesetzt. Zählt nicht, der Zeitraum ist wieder frei. |
+| storniert | `storniert_am` gesetzt. Zählt nicht. Der Zeitraum ist nicht gesperrt; eine neue Forderung von Hand ist möglich. |
 | erlassen | Zahlung mit Weg „Erlass“. Der Zeitraum bleibt belegt. |
 | bezahlt | Summe der Zahlungen gleich Betrag. |
 | im Einzug | Lastschrift eingereicht. |
