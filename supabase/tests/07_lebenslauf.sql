@@ -257,8 +257,11 @@ begin
   perform tests.merkmalsarten();
   select * into vs from tests.person('Vorstand', 'vorstand') limit 1;
   select * into a from tests.person('Loeschbar') limit 1;
-  update public.personen set telefon = '07222 9', strasse = 'Geheimweg 1', plz = '77777', ort = 'Geheimstadt',
-                             notfall_name = 'Notfall', notfall_telefon = '0170 9', lk = 'LK 10'
+  update public.personen set telefon = '07222 9', mobil = '0170 8', strasse = 'Geheimweg 1', plz = '77777',
+                             ort = 'Geheimstadt', land = 'DE', titel = 'Dr.', geschlecht = 'weiblich', anrede = 'frau',
+                             staatsangehoerigkeit = 'DE', notfall_name = 'Notfall', notfall_telefon = '0170 9',
+                             notfall_beziehung = 'Bruder', lk = 'LK 10', nuliga_id = '123', ebusy_person_id = 4711,
+                             altdaten = '{"x":1}', import_hinweise = 'Hinweis', eingeladen_am = now()
    where id = a.person_id;
   v_nachname := (select nachname from public.personen where id = a.person_id);
   v_nummer := (select nummer from public.mitgliedschaften where person_id = a.person_id);
@@ -289,8 +292,11 @@ begin
   select * into v_p from public.personen where id = a.person_id;
   return next ok(v_p.geloescht_am is not null, 'Die Person ist gelöscht');
   return next ok(v_p.vorname = 'Gelöscht' and v_p.nachname like 'Person %', 'Der Name ist ersetzt');
-  return next ok(num_nonnulls(v_p.email, v_p.telefon, v_p.mobil, v_p.strasse, v_p.plz, v_p.ort, v_p.geburtsdatum,
-                              v_p.geschlecht, v_p.notfall_name, v_p.notfall_telefon, v_p.lk, v_p.auth_user_id) = 0,
+  return next ok(num_nonnulls(v_p.email, v_p.telefon, v_p.mobil, v_p.strasse, v_p.plz, v_p.ort, v_p.land, v_p.titel,
+                              v_p.geburtsdatum, v_p.geschlecht, v_p.anrede, v_p.staatsangehoerigkeit,
+                              v_p.notfall_name, v_p.notfall_telefon, v_p.notfall_beziehung, v_p.lk, v_p.nuliga_id,
+                              v_p.ebusy_person_id, v_p.altdaten, v_p.import_hinweise, v_p.eingeladen_am,
+                              v_p.auth_user_id) = 0,
     'Alle genannten Felder sind leer');
   return next is((select count(*)::integer from auth.users where id = a.auth_id), 0, 'Die Anmeldung ist weg');
   return next is((select nummer from public.mitgliedschaften where person_id = a.person_id), v_nummer,
@@ -403,8 +409,8 @@ begin
   perform set_config('role', 'postgres', true);
   return next ok((select geloescht_am is not null from public.personen where id = k.person_id),
     'Der Elternteil löscht es');
-  return next is((select count(*)::integer from public.vertretungen where vertretene_id = k.person_id), 0,
-    'Die Vertretung ist weg');
+  return next is((select count(*)::integer from public.vertretungen where vertretene_id = k.person_id), 1,
+    'Die gültige Vertretung bleibt; gelöscht werden nur beendete (7.5)');
   return next is((select kennung ->> 'grund' from public.protokoll
                    where betrifft_id = k.person_id and ereignis = 'konto_geloescht'), 'vertreter',
     'Grund: durch den Vertreter');
@@ -431,6 +437,97 @@ begin
     'Wer nie Mitglied war, wird nicht gemeldet');
   return next is((select geloescht_am from public.personen where id = alt.person_id), null, 'Gelöscht wird nichts');
   return next is((select count(*)::integer from cron.job where jobname = 'konto-erinnerung'), 1, 'Der Lauf ist eingeplant');
+end; $f$;
+
+/** Nach dem Löschen steht der Name in keiner Benachrichtigung an andere. */
+create or replace function tests.test_konto_loeschen_benachrichtigungen_anderer()
+returns setof text language plpgsql as $f$
+declare vs record; a record;
+begin
+  select * into vs from tests.person('Vorstand', 'vorstand') limit 1;
+  select * into a from tests.person('Kuendigt') limit 1;
+  perform tests.act_as(a.auth_id);
+  perform public.kuendigen();
+  perform set_config('role', 'postgres', true);
+  update public.mitgliedschaften set ende = private.heute() - 1 where person_id = a.person_id;
+  perform tests.act_as(vs.auth_id);
+  perform public.konto_loeschen_verwaltung(a.person_id);
+  perform set_config('role', 'postgres', true);
+  return next is((select count(*)::integer from public.benachrichtigungen where betrifft_id = a.person_id), 0,
+    'Benachrichtigungen über die Person sind weg');
+end; $f$;
+
+/** Protokolleinträge zu Antragszeilen der Person, entstanden vor ihrer Verknüpfung, enthalten keinen Namen mehr. */
+create or replace function tests.test_konto_loeschen_protokoll_antrag()
+returns setof text language plpgsql as $f$
+declare vs record; v_antrag uuid; z_anna uuid; z_kind uuid; v_person uuid;
+begin
+  select * into vs from tests.person('Vorstand', 'vorstand') limit 1;
+  v_antrag := tests.antrag_bestaetigt(jsonb_build_array(
+    tests.antrag_erwachsen('Annalena', 'annalena@example.com', true, true), tests.antrag_kind('Kind')));
+  z_anna := tests.antragszeile(v_antrag, 'Annalena');
+  z_kind := tests.antragszeile(v_antrag, 'Kind');
+  perform tests.act_as(vs.auth_id);
+  perform public.antragsperson_ablehnen(z_anna);
+  perform public.antragsperson_annehmen(z_kind);
+  perform set_config('role', 'postgres', true);
+  v_person := (select antragsteller_id from public.mitgliedsantraege where id = v_antrag);
+  -- Das Kind wird vertreten; für das Löschen des Elternteils endet das.
+  update public.vertretungen set beendet_am = now() where vertreter_id = v_person;
+  update public.mitgliedschaften set zahler_id = null where zahler_id = v_person;
+  perform tests.act_as(vs.auth_id);
+  perform public.konto_loeschen_verwaltung(v_person);
+  perform set_config('role', 'postgres', true);
+  return next is((select count(*)::integer from public.protokoll
+                   where (aenderung::text || coalesce(kennung::text, '')) like '%Annalena%'), 0,
+    'Kein Protokolleintrag nennt den Namen');
+end; $f$;
+
+/** Zwei Vorstände kündigen nacheinander: Der zweite darf nicht. */
+create or replace function tests.test_kuendigen_beide_letzten_volle_rechte()
+returns setof text language plpgsql as $f$
+declare a record; b record;
+begin
+  select * into a from tests.person('A', 'vorstand') limit 1;
+  select * into b from tests.person('B', 'vorstand') limit 1;
+  delete from public.rollen where person_id not in (a.person_id, b.person_id) and rolle in ('vorstand', 'app_admin');
+  perform tests.act_as(a.auth_id);
+  perform public.kuendigen();
+  perform set_config('role', 'postgres', true);
+  perform tests.act_as(b.auth_id);
+  return next throws_ok($$ select public.kuendigen() $$, '23514', null,
+    'Hat die andere Person schon gekündigt, kündigt die letzte nicht');
+  perform set_config('role', 'postgres', true);
+end; $f$;
+
+/** Beenden durch den Vorstand schützt die letzte Person mit vollen Rechten ohne festes Ende. */
+create or replace function tests.test_mitgliedschaft_beenden_letzte_volle_rechte()
+returns setof text language plpgsql as $f$
+declare a record; b record; v_b uuid;
+begin
+  select * into a from tests.person('A', 'vorstand') limit 1;
+  select * into b from tests.person('B', 'vorstand') limit 1;
+  delete from public.rollen where person_id not in (a.person_id, b.person_id) and rolle in ('vorstand', 'app_admin');
+  v_b := (select id from public.mitgliedschaften where person_id = b.person_id);
+  perform tests.act_as(a.auth_id);
+  perform public.kuendigen();
+  return next throws_ok(format($$ select public.mitgliedschaft_beenden(%L, %L) $$, v_b, private.heute() - 1), '23514', null,
+    'A hat gekündigt und beendet B nicht');
+  perform set_config('role', 'postgres', true);
+end; $f$;
+
+/** Ein lange zurückliegendes Ende wird still vollzogen, ohne Nachricht. */
+create or replace function tests.test_austritt_alt_ohne_nachricht()
+returns setof text language plpgsql as $f$
+declare a record;
+begin
+  select * into a from tests.person('Alt') limit 1;
+  update public.mitgliedschaften set beginn = private.heute() - 3000, ende = private.heute() - 700 where person_id = a.person_id;
+  perform private.austritte_lauf();
+  return next ok((select austritt_vollzogen_am is not null from public.mitgliedschaften where person_id = a.person_id),
+    'Vollzogen');
+  return next is((select count(*)::integer from public.benachrichtigungen where empfaenger_id = a.person_id and art = 'austritt'), 0,
+    'ohne Nachricht');
 end; $f$;
 
 select extensions.plan(1);

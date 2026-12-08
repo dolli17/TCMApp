@@ -80,7 +80,12 @@ as $$
   limit 1;
 $$;
 
-/** Wirft, wenn ohne p_person niemand mehr volle Rechte hätte. */
+/**
+ * Wirft, wenn p_person volle Rechte hat und ohne sie niemand bliebe, dessen
+ * Mitgliedschaft ohne festes Ende läuft. Ein schon feststehendes Ende zählt
+ * nicht mit: Sonst könnten zwei Vorstände nacheinander kündigen, und ab dem
+ * 1.1. hätte niemand mehr volle Rechte.
+ */
 create function private.pruefe_nicht_letzte_volle_rechte(p_person uuid, p_meldung text)
 returns void
 language plpgsql
@@ -90,7 +95,10 @@ set search_path = ''
 as $$
 begin
   if exists (select 1 from private.personen_mit_vollen_rechten() v where v.person_id = p_person)
-     and private.aktive_admins_ohne(p_person) = 0 then
+     and not exists (
+       select 1 from private.personen_mit_vollen_rechten() v
+       join public.mitgliedschaften m on m.id = private.mitgliedschaft_am(v.person_id)
+       where v.person_id <> p_person and m.ende is null) then
     raise exception '%', p_meldung using errcode = 'check_violation';
   end if;
 end;
@@ -127,9 +135,13 @@ begin
 
   delete from public.rollen r where r.person_id = v_m.person_id;
 
-  perform private.benachrichtigen(v_m.person_id, v_m.person_id, 'austritt', 'Mitgliedschaft beendet',
-    format('Deine Mitgliedschaft endete am %s. Dein Konto bleibt: Deine Daten und deine Abrechnung erreichst du weiter.',
-           to_char(v_m.ende, 'DD.MM.YYYY')));
+  -- Nur bei frischen Austritten eine Nachricht. Liegt das Ende lange zurück
+  -- (Altdaten, nachgetragenes Ende), wird still vollzogen.
+  if v_m.ende >= private.heute() - 7 then
+    perform private.benachrichtigen(v_m.person_id, v_m.person_id, 'austritt', 'Mitgliedschaft beendet',
+      format('Deine Mitgliedschaft endete am %s. Dein Konto bleibt: Deine Daten und deine Abrechnung erreichst du weiter.',
+             to_char(v_m.ende, 'DD.MM.YYYY')));
+  end if;
 
   update public.mitgliedschaften set austritt_vollzogen_am = now() where id = v_m.id;
 end;
@@ -343,9 +355,6 @@ begin
   if not found then
     raise exception 'Diese Mitgliedschaft gibt es nicht.' using errcode = 'no_data_found';
   end if;
-  -- Die eigene nicht: Wer beendet, hat volle Rechte und bleibt so im Amt.
-  -- Deshalb braucht es hier keine Prüfung auf die letzte Person mit vollen
-  -- Rechten.
   if v_m.person_id = v_ich then
     raise exception 'Die eigene Mitgliedschaft beendest du über die Kündigung.' using errcode = 'check_violation';
   end if;
@@ -355,6 +364,9 @@ begin
   if p_ende < v_m.beginn then
     raise exception 'Das Ende liegt vor dem Beginn.' using errcode = 'check_violation';
   end if;
+
+  perform private.pruefe_nicht_letzte_volle_rechte(v_m.person_id,
+    'Dann hätte niemand mehr volle Rechte ohne feststehendes Ende. Bitte zuerst eine weitere Person zum Vorstand oder App Admin machen.');
 
   begin
     update public.mitgliedschaften m set
@@ -479,12 +491,17 @@ begin
   where id = p_person;
 
   -- 2. Was an der Person hängt. Rollen gehen mit, auch wenn der Austritt
-  -- noch nicht vollzogen war. Vertretungen: als Vertreter gibt es keine
-  -- gültige mehr (Hindernis); als vertretenes Kind endet sie hier.
+  -- noch nicht vollzogen war. Vertretungen: nur beendete oder abgelaufene
+  -- (7.5). Eine gültige als Vertreter verhindert das Löschen; eine gültige
+  -- des gelöschten Kindes bleibt, wirkt aber nicht (darf_handeln_fuer).
   delete from public.merkmale where person_id = p_person;
   delete from public.notizen where person_id = p_person;
-  delete from public.benachrichtigungen where empfaenger_id = p_person;
-  delete from public.vertretungen where vertretene_id = p_person or vertreter_id = p_person;
+  -- Auch Benachrichtigungen an andere, die die Person betreffen: Ihr Text
+  -- nennt den Namen.
+  delete from public.benachrichtigungen where empfaenger_id = p_person or betrifft_id = p_person;
+  delete from public.vertretungen
+   where (vertretene_id = p_person or vertreter_id = p_person)
+     and (beendet_am is not null or gueltig_bis <= private.heute());
   delete from public.zustimmungen where person_id = p_person;
   delete from public.rollen where person_id = p_person;
 
@@ -517,8 +534,12 @@ begin
 
   -- 5. Protokoll: Zeit, Tabelle und Aktion bleiben, der Inhalt geht. Erst
   -- jetzt, damit auch die Einträge der Schritte oben leer sind.
+  -- Dazu Einträge zu den Antragszeilen der Person, die entstanden, bevor
+  -- die Zeile mit ihr verknüpft war (betrifft_id leer).
   update public.protokoll set aenderung = '{}'::jsonb, kennung = null
-  where betrifft_id = p_person;
+  where betrifft_id = p_person
+     or (tabelle = 'antragspersonen'
+         and zeile_id in (select ap.id from public.antragspersonen ap where ap.person_id = p_person));
 
   -- 8. Das Ereignis, mit Grund und ohne Namen.
   insert into public.protokoll

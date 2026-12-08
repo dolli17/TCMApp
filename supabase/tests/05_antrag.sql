@@ -7,7 +7,7 @@
 --
 -- Übernommen aus alt/04_mitglieder.sql (Annehmen, Ablehnen, Spam),
 -- alt/23_onboarding.sql (Pflichtfelder, "Bitte noch angeben: …"),
--- alt/34_antrag_missbrauch.sql (Grenzen, IP-Hash, Länge der Nachricht),
+-- alt/34_haertung_welle4.sql (Grenzen, IP-Hash, Länge der Nachricht),
 -- alt/38_verwaltungsprotokoll.sql (zugang_protokollieren) und
 -- alt/39_antrag_bestaetigung.sql (Link, 24 Stunden, Aufräumen).
 --
@@ -218,6 +218,25 @@ begin
   return next is(v_erg.nummer, 'T-999', 'mit der angegebenen Nummer');
   return next is((select beginn from public.mitgliedschaften where id = v_erg.mitgliedschaft_id), private.heute() + 30,
     'und dem angegebenen Beginn');
+end; $f$;
+
+/** Ein gesperrter Antragsteller, über die Adresse gefunden, wird nicht Vertreter. */
+create or replace function tests.test_antrag_gesperrter_antragsteller()
+returns setof text language plpgsql as $f$
+declare v record; g record; v_antrag uuid; z uuid;
+begin
+  select * into v from tests.person('Vorstand', 'vorstand') limit 1;
+  select * into g from tests.person('Gesperrt', null, true, false) limit 1;
+  update public.personen set email = 'gesperrt-antrag@example.com', gesperrt_am = now() where id = g.person_id;
+  v_antrag := tests.antrag_bestaetigt(jsonb_build_array(
+    tests.antrag_erwachsen('Gesine', 'gesperrt-antrag@example.com', true, false), tests.antrag_kind('Karl')));
+  z := tests.antragszeile(v_antrag, 'Karl');
+
+  perform set_config('role', 'postgres', true);
+  perform tests.act_as(v.auth_id);
+  return next throws_ok(format($$ select * from public.antragsperson_annehmen(%L) $$, z), '23514', null,
+    'Ein gesperrter Antragsteller wird nicht Vertreter und Zahler');
+  perform set_config('role', 'postgres', true);
 end; $f$;
 
 -- ---------------------------------------------------------------------------
@@ -497,7 +516,7 @@ create or replace function tests.test_antrag_aus_konto_kind()
 returns setof text language plpgsql as $f$
 declare e record; k record; f record; vs record; v_antrag uuid; v_erg record;
   v_neu jsonb := tests.antrag_kind('Neu'); v_noch jsonb := tests.antrag_kind('Noch');
-  v_gross jsonb := tests.antrag_erwachsen('Groß', 'gross@example.com'); z uuid;
+  v_gross jsonb := tests.antrag_erwachsen('Groß', 'gross@example.com') - 'ist_antragsteller' - 'wird_mitglied'; z uuid;
 begin
   select * into vs from tests.person('Vorstand', 'vorstand') limit 1;
   select * into e from tests.person('Elternteil') limit 1;
@@ -536,7 +555,7 @@ begin
     '42501', null, 'Eine fremde bestehende Person wird abgewiesen');
   return next throws_ok(format($$ select public.antrag_aus_konto(%L) $$, jsonb_build_object('personen',
       jsonb_build_array(v_gross))),
-    '22023', null, 'Erwachsene stellen ihren eigenen Antrag');
+    '23514', 'Groß Antrag: Erwachsene stellen ihren eigenen Antrag.', 'Erwachsene stellen ihren eigenen Antrag');
   return next throws_ok($$ select public.antrag_aus_konto('{"ich":true}') $$, '23514', null,
     'Wer Mitglied ist, tritt nicht noch einmal ein');
   perform set_config('role', 'postgres', true);
@@ -672,6 +691,67 @@ begin
   return next throws_ok(format($$ select public.zugang_protokollieren(%L, 'einladung') $$, m.person_id), '42501', null,
     'Unangemeldet abgewiesen');
   perform set_config('role', 'postgres', true);
+end; $f$;
+
+/** Erneutes Absenden ersetzt Personen und Nachricht des unbestätigten Antrags. */
+create or replace function tests.test_antrag_erneut_absenden_ersetzt()
+returns setof text language plpgsql as $f$
+declare v record; v2 record;
+begin
+  select * into v from tests.antrag_einreichen(jsonb_build_array(
+    tests.antrag_erwachsen('Erst', 'ersetzen@example.com', true))) limit 1;
+  update public.mitgliedsantraege set mail_gesendet_am = now() - interval '11 minutes' where id = v.antrag_id;
+  select * into v2 from tests.antrag_einreichen(jsonb_build_array(
+    tests.antrag_erwachsen('Zweit', 'ersetzen@example.com', true), tests.antrag_kind('Kim'))) limit 1;
+  return next is(v2.antrag_id, v.antrag_id, 'Derselbe Antrag');
+  return next is((select array_agg(vorname order by vorname) from public.antragspersonen where antrag_id = v.antrag_id),
+    array['Kim', 'Zweit'], 'mit den neuen Personen');
+  return next is(v2.vorname, 'Zweit', 'Die Mail nennt den neuen Vornamen');
+end; $f$;
+
+/** Aus dem Konto ohne eigene Mitgliedschaft: Die Zeile des Antragstellers wird mit angenommen. */
+create or replace function tests.test_antrag_aus_konto_zeile_antragsteller()
+returns setof text language plpgsql as $f$
+declare e record; vs record; v_antrag uuid; z uuid; v_kind jsonb := tests.antrag_kind('Lotte');
+begin
+  select * into vs from tests.person('Vorstand', 'vorstand') limit 1;
+  select * into e from tests.person('Elternteil', null, true, false) limit 1;
+  update public.personen set strasse = 'W', plz = '1', ort = 'O', mobil = '1' where id = e.person_id;
+  perform tests.act_as(e.auth_id);
+  v_antrag := public.antrag_aus_konto(jsonb_build_object('personen', jsonb_build_array(v_kind)));
+  perform set_config('role', 'postgres', true);
+  z := tests.antragszeile(v_antrag, 'Lotte');
+  perform tests.act_as(vs.auth_id);
+  perform public.antragsperson_annehmen(z);
+  perform set_config('role', 'postgres', true);
+  return next is((select stand from public.antragspersonen where antrag_id = v_antrag and ist_antragsteller),
+    'angenommen'::public.antragsstand, 'Die Zeile des Antragstellers ist angenommen');
+end; $f$;
+
+/** Ein über die Adresse gefundener minderjähriger Antragsteller wird nicht Vertreter. */
+create or replace function tests.test_antrag_minderjaehriger_antragsteller_bestand()
+returns setof text language plpgsql as $f$
+declare v record; j record; v_antrag uuid; z uuid;
+begin
+  select * into v from tests.person('Vorstand', 'vorstand') limit 1;
+  select * into j from tests.person('Jung', null, true, true, (private.heute() - interval '17 years')::date) limit 1;
+  update public.personen set email = 'jung-antrag@example.com' where id = j.person_id;
+  v_antrag := tests.antrag_bestaetigt(jsonb_build_array(
+    tests.antrag_erwachsen('Jung', 'jung-antrag@example.com', true, false), tests.antrag_kind('Geschwister')));
+  z := tests.antragszeile(v_antrag, 'Geschwister');
+  perform tests.act_as(v.auth_id);
+  return next throws_ok(format($$ select * from public.antragsperson_annehmen(%L) $$, z), '23514', null,
+    'Ein minderjähriger Antragsteller wird nicht Vertreter');
+  perform set_config('role', 'postgres', true);
+end; $f$;
+
+/** Zu lange Angaben geben eine lesbare Meldung, nicht die der Tabelle. */
+create or replace function tests.test_antrag_laengen()
+returns setof text language plpgsql as $f$
+begin
+  return next throws_ok(format($$ select * from tests.antrag_einreichen(%L) $$, jsonb_build_array(
+      tests.antrag_erwachsen('Anna', 'lang@example.com', true) || jsonb_build_object('mobil', repeat('1', 51)))),
+    '22023', 'Telefon und Mobil dürfen höchstens 50 Zeichen lang sein.', 'Zu langes Telefon');
 end; $f$;
 
 select extensions.plan(1);

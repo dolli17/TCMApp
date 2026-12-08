@@ -446,6 +446,17 @@ begin
     perform private.antrag_fehler(p_praefix, 'Bitte noch angeben: Geschlecht.');
   end if;
 
+  if char_length(p_p ->> 'titel') > 100 then
+    perform private.antrag_fehler(p_praefix, 'Der Titel darf höchstens 100 Zeichen lang sein.');
+  end if;
+  if char_length(p_p ->> 'telefon') > 50 or char_length(p_p ->> 'mobil') > 50 then
+    perform private.antrag_fehler(p_praefix, 'Telefon und Mobil dürfen höchstens 50 Zeichen lang sein.');
+  end if;
+  if char_length(p_p ->> 'strasse') > 200 or char_length(p_p ->> 'plz') > 20
+     or char_length(p_p ->> 'ort') > 200 or char_length(p_p ->> 'land') > 100 then
+    perform private.antrag_fehler(p_praefix, 'Die Adresse ist zu lang.');
+  end if;
+
   if p_p ->> 'email' is not null
      and (p_p ->> 'email' !~ '^[^@[:space:]]+@[^@[:space:]]+[.][^@[:space:]]+$'
           or char_length(p_p ->> 'email') > 254) then
@@ -763,17 +774,23 @@ begin
       return;
     end if;
 
+    -- Die neuen Angaben ersetzen die alten. Wer den Link bestätigt, bestätigt
+    -- so, was er zuletzt abgeschickt hat, und nicht den Inhalt eines Dritten.
     update public.mitgliedsantraege a set
+      nachricht        = v_nachricht,
+      ip_hash          = v_ip,
+      user_agent       = nullif(left(coalesce(p_user_agent, ''), 300), ''),
       token_hash       = v_hash,
       mail_gesendet_am = now(),
       mails            = a.mails + 1
     where a.id = v_offen.id;
 
-    return query
-      select v_offen.id, v_offen.email::text,
-             (select p.vorname from public.antragspersonen p
-               where p.antrag_id = v_offen.id and p.ist_antragsteller),
-             v_token;
+    delete from public.antragspersonen p where p.antrag_id = v_offen.id;
+    foreach v_p in array v_liste loop
+      perform private.antragsperson_anlegen(v_offen.id, v_p);
+    end loop;
+
+    return query select v_offen.id, v_offen.email::text, v_a ->> 'vorname', v_token;
     return;
   end if;
 
@@ -1411,6 +1428,11 @@ begin
       if exists (select 1 from public.personen x where x.id = v_steller_id and x.geloescht_am is not null) then
         raise exception 'Ein gelöschtes Konto lässt sich nicht aufnehmen.' using errcode = 'check_violation';
       end if;
+      -- Ein gesperrter Antragsteller würde sonst Vertreter und Zahler.
+      if exists (select 1 from public.personen x where x.id = v_steller_id and x.gesperrt_am is not null) then
+        raise exception 'Wer den Antrag stellt, ist gesperrt. Bitte zuerst die Sperre aufheben.'
+          using errcode = 'check_violation';
+      end if;
       if v_steller.id = v_zeile.id then
         v_bestand := true;
       end if;
@@ -1419,21 +1441,26 @@ begin
     end if;
 
     update public.mitgliedsantraege set antragsteller_id = v_steller_id where id = v_a.id;
-    update public.antragspersonen ap
-       set person_id      = v_steller_id,
-           stand          = case when ap.wird_mitglied then ap.stand else 'angenommen' end,
-           entschieden_am = case when ap.wird_mitglied then ap.entschieden_am else now() end,
-           entschieden_von = case when ap.wird_mitglied then ap.entschieden_von else v_ich end
-     where ap.id = v_steller.id;
+  end if;
 
-    if v_steller.id = v_zeile.id then
-      v_zeile.person_id := v_steller_id;
-    end if;
-  elsif v_steller.person_id is null then
-    update public.antragspersonen ap set person_id = v_steller_id where ap.id = v_steller.id;
-    if v_steller.id = v_zeile.id then
-      v_zeile.person_id := v_steller_id;
-    end if;
+  -- Wer den Antrag stellt, wird bei Kindern Vertreter und Zahler.
+  if private.ist_minderjaehrig(v_steller_id) then
+    raise exception 'Wer den Antrag stellt, ist minderjährig und kann niemanden vertreten.'
+      using errcode = 'check_violation';
+  end if;
+
+  -- Die Zeile des Antragstellers: verknüpfen, und ohne eigene
+  -- Mitgliedschaft mit der ersten Annahme angenommen (2.6).
+  update public.antragspersonen ap
+     set person_id       = v_steller_id,
+         stand           = case when ap.wird_mitglied then ap.stand else 'angenommen' end,
+         entschieden_am  = case when ap.wird_mitglied then ap.entschieden_am else now() end,
+         entschieden_von = case when ap.wird_mitglied then ap.entschieden_von else v_ich end
+   where ap.id = v_steller.id
+     and (ap.person_id is null or (not ap.wird_mitglied and ap.stand = 'neu'));
+
+  if v_steller.id = v_zeile.id then
+    v_zeile.person_id := v_steller_id;
   end if;
 
   -- 2. Person der Zeile.

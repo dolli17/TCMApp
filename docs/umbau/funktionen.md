@@ -122,6 +122,8 @@ Neu in Paket 1, ohne Vorgänger: `private.anmeldung` (das angemeldete Konto, nur
 | `public.submit_membership_application` | A |  | entfällt (ersetzt durch `antrag_beginnen` und `antrag_bestaetigen`) |
 | `public.upsert_member_attribute_type` | R | person | `merkmalsart_speichern` |
 
+Neu in Paket 2, ohne Vorgänger: `meine_zustimmungen`, `rechtstext_aendern`, `antrag_aus_konto`, `meine_antraege`, `antrag_zurueckziehen`, `antraege_uebersicht`, `antrag_akte`, `mein_onboarding` (ersetzt auch `my_onboarding`, Paket 4), `kind_zugang_vorbereiten`, `kind_zugang_pausieren`, `vertretung_setzen`, `vertretung_beenden`, `kuendigen`, `kuendigung_zuruecknehmen`, `kuendigung_bestaetigen`, `mitgliedschaft_ende_aufheben`, `konto_loeschen_pruefen`; in `private`: `offene_rechtstexte`, `hat_mitgliedschaft_ab_heute`, `merkmale_von`, `merkmal_schreiben`, `merkmal_loeschen`, `ip_hash`, `einstellung_zahl`, `volljaehrig_am`, `mitgliedsstand`, die Hilfen für den Antrag (`antrag_fehler`, `antragsperson_eingabe`, `antragsperson_pruefen`, `antragsperson_praefix`, `antragsperson_anlegen`, `moegliches_duplikat`, `antrag_neu_melden`, `antrag_offen_nachfuehren` mit seinen Triggern, `antrag_fuer_entscheidung`, `person_aus_antrag`), `onboarding_schritte`, `onboarding_fehlt`, `pruefe_vertreter`, `verwaltung_benachrichtigen`, `vertreter_von`, `pruefe_nicht_letzte_volle_rechte`, `austritt_vollziehen`, `konto_loeschen_hindernisse`, `konto_loeschen_ausfuehren` und die Läufe `volljaehrigkeit_lauf`, `austritte_lauf`, `konto_erinnerung_lauf`.
+
 ## Paket 3
 
 | Alt | Art | Tabellen | Neu |
@@ -162,7 +164,7 @@ Neu in Paket 1, ohne Vorgänger: `private.anmeldung` (das angemeldete Konto, nur
 | `private.guard_collection_date` | T | geld |  |
 | `private.guard_prenotification` | T | geld |  |
 | `private.next_mandate_reference` | H | geld, person |  |
-| `private.onboarding_status` | H | geld, person, sonstiges |  |
+| `private.onboarding_status` | H | geld, person, sonstiges | `private.onboarding_schritte` (Paket 2; den Schritt sepa ergänzt Paket 4) |
 | `private.sepa_mandatstext` | H |  |  |
 | `private.sync_guest_charges` | H | geld |  |
 | `private.waive_guest_charges` | H | geld |  |
@@ -203,7 +205,7 @@ Neu in Paket 1, ohne Vorgänger: `private.anmeldung` (das angemeldete Konto, nur
 | `public.mark_debit_batch_generated` | R | geld |  |
 | `public.mark_debit_batch_submitted` | R | geld |  |
 | `public.mein_mandat` | R | geld |  |
-| `public.member_delete_impact` | R | arbeitsdienst, geld, getraenke, plaetze |  |
+| `public.member_delete_impact` | R | arbeitsdienst, geld, getraenke, plaetze | `konto_loeschen_pruefen` (Paket 2; Belege verhindern das Löschen nicht mehr, sie bleiben ohne Personenbezug; offene Forderungen ergänzt Paket 4 in `private.konto_loeschen_hindernisse`) |
 | `public.member_finances` | R | geld |  |
 | `public.mod97` | H |  |  |
 | `public.move_booking` | R | geld, plaetze, sonstiges |  |

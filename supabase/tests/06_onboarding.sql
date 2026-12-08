@@ -312,6 +312,38 @@ begin
     'Der Lauf ist täglich eingeplant');
 end; $f$;
 
+/** Die Nachricht kommt frühestens 28 Tage vorher. */
+create or replace function tests.test_volljaehrig_nicht_zu_frueh()
+returns setof text language plpgsql as $f$
+declare e record; k28 record; k29 record;
+begin
+  select * into e from tests.person('Elternteil') limit 1;
+  select * into k28 from tests.kind(e.person_id, true, (private.heute() - interval '18 years')::date + 28) limit 1;
+  select * into k29 from tests.kind(e.person_id, true, (private.heute() - interval '18 years')::date + 29) limit 1;
+  perform private.volljaehrigkeit_lauf();
+  return next is((select count(*)::integer from public.benachrichtigungen
+                   where empfaenger_id = k28.person_id and art = 'volljaehrig_bald'), 1, '28 Tage vorher: Nachricht');
+  return next is((select count(*)::integer from public.benachrichtigungen
+                   where empfaenger_id = k29.person_id and art = 'volljaehrig_bald'), 0, '29 Tage vorher: noch nicht');
+end; $f$;
+
+/** Fiel der Lauf am Geburtstag aus, holt der nächste ihn nach, genau einmal. */
+create or replace function tests.test_volljaehrig_nachlauf()
+returns setof text language plpgsql as $f$
+declare e record; k record;
+begin
+  select * into e from tests.person('Elternteil') limit 1;
+  select * into k from tests.kind(e.person_id, true, (private.heute() - interval '18 years')::date - 2) limit 1;
+  update public.personen set zugang_pausiert_am = now() - interval '1 year' where id = k.person_id;
+
+  perform private.volljaehrigkeit_lauf();
+  perform private.volljaehrigkeit_lauf();
+  return next is((select zugang_pausiert_am from public.personen where id = k.person_id), null,
+    'Zwei Tage nach dem Geburtstag ist die Pause trotzdem weg');
+  return next is((select count(*)::integer from public.benachrichtigungen
+                   where empfaenger_id = k.person_id and art = 'volljaehrig'), 1, 'mit genau einer Nachricht');
+end; $f$;
+
 create or replace function tests.test_volljaehrig_am_geburtstag()
 returns setof text language plpgsql as $f$
 declare e record; k record; v_geb date := (private.heute() - interval '18 years')::date;
@@ -347,6 +379,26 @@ begin
   perform public.rechtstexte_zustimmen(array['t_satzung', 't_datenschutz']);
   perform set_config('role', 'postgres', true);
   return next is(private.offene_rechtstexte(k.person_id), '{}'::text[], 'Mit eigener Zustimmung ist nichts offen');
+end; $f$;
+
+/** Vertreter wird nur, wer nachweislich volljährig und nicht gesperrt ist. */
+create or replace function tests.test_vertretung_setzen_vertreter_pruefen()
+returns setof text language plpgsql as $f$
+declare vs record; e record; k record; o record; g record;
+begin
+  select * into vs from tests.person('Vorstand', 'vorstand') limit 1;
+  select * into e from tests.person('Elternteil') limit 1;
+  select * into k from tests.kind(e.person_id) limit 1;
+  select * into o from tests.person('Ohne', null, true, false) limit 1;
+  select * into g from tests.person('Gesperrt', null, true, false) limit 1;
+  update public.personen set geburtsdatum = null where id = o.person_id;
+  update public.personen set gesperrt_am = now() where id = g.person_id;
+  perform tests.act_as(vs.auth_id);
+  return next throws_ok(format($$ select public.vertretung_setzen(%L, %L) $$, k.person_id, o.person_id), '23514', null,
+    'Ohne Geburtsdatum kein Vertreter');
+  return next throws_ok(format($$ select public.vertretung_setzen(%L, %L) $$, k.person_id, g.person_id), '23514', null,
+    'Gesperrt kein Vertreter');
+  perform set_config('role', 'postgres', true);
 end; $f$;
 
 select extensions.plan(1);

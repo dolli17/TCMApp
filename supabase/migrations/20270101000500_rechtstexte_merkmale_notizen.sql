@@ -826,6 +826,14 @@ begin
 
   select * into v_bisher from public.merkmalsarten where code = v_code;
 
+  -- Werte, die ohne Einwilligung gesetzt wurden, würden sonst nachträglich
+  -- zu Einwilligungen, die niemand erteilt hat.
+  if found and not v_bisher.einwilligung and coalesce(p_einwilligung, false)
+     and exists (select 1 from public.merkmale where merkmalsart_id = v_bisher.id) then
+    raise exception 'Zu diesem Merkmal gibt es schon Werte. Eine Einwilligung braucht ein neues Merkmal.'
+      using errcode = 'check_violation';
+  end if;
+
   -- Die Art nachträglich zu wechseln machte die vorhandenen Werte
   -- bedeutungslos: aus einer Auswahl wird kein Datum.
   if found and v_bisher.wertart <> coalesce(p_wertart, 'liste') then

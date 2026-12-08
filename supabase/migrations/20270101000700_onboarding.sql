@@ -130,11 +130,11 @@ begin
                'onboarding_offen', x.onboarding_abgeschlossen_am is null)
              order by x.id <> v_ich, lower(x.nachname), lower(x.vorname))
       from public.personen x
-      where x.id = v_ich
-         or x.id in (select v.vertretene_id from public.vertretungen v
-                      where v.vertreter_id = v_ich and v.beendet_am is null
-                        and private.heute() < v.gueltig_bis)
-            and x.geloescht_am is null), '[]'::jsonb));
+      where (x.id = v_ich
+             or x.id in (select v.vertretene_id from public.vertretungen v
+                          where v.vertreter_id = v_ich and v.beendet_am is null
+                            and private.heute() < v.gueltig_bis))
+        and x.geloescht_am is null), '[]'::jsonb));
 end;
 $$;
 
@@ -457,8 +457,11 @@ begin
   if not private.ist_minderjaehrig(p_vertretene_id) then
     raise exception 'Vertreten wird nur, wer minderjährig ist.' using errcode = 'check_violation';
   end if;
-  if private.ist_minderjaehrig(p_vertreter_id) then
+  if v_vertreter.geburtsdatum is null or private.ist_minderjaehrig(p_vertreter_id) then
     raise exception 'Vertreter ist eine volljährige Person.' using errcode = 'check_violation';
+  end if;
+  if v_vertreter.gesperrt_am is not null then
+    raise exception 'Eine gesperrte Person kann niemanden vertreten.' using errcode = 'check_violation';
   end if;
 
   update public.vertretungen v
@@ -509,6 +512,10 @@ $$;
  * 2. Am Geburtstag: Die Vertretung endet über gueltig_bis von selbst. Die
  *    Pause fällt weg. Fehlt die eigene Zustimmung zu Rechtstexten, ist das
  *    Onboarding wieder offen. Nachricht an Person und bisherigen Vertreter.
+ *    Fiel der Lauf aus, holt ihn ein späterer innerhalb von sieben Tagen
+ *    nach. Erledigt ist der Schritt, sobald die Nachricht "volljaehrig" an die
+ *    Person ging; sonst bliebe ein pausiertes Kind ohne Vertreter dauerhaft
+ *    ausgesperrt.
  * 3. Der Zahler bleibt.
  */
 create function private.volljaehrigkeit_lauf()
@@ -558,12 +565,15 @@ begin
   for v_p in
     select p.id,
            (select v.vertreter_id from public.vertretungen v
-             where v.vertretene_id = p.id and v.beendet_am is null and v.gueltig_bis = v_heute
+             where v.vertretene_id = p.id and v.beendet_am is null
+               and v.gueltig_bis = (p.geburtsdatum + interval '18 years')::date
              limit 1) as vertreter
     from public.personen p
     where p.geloescht_am is null
       and p.geburtsdatum is not null
-      and (p.geburtsdatum + interval '18 years')::date = v_heute
+      and (p.geburtsdatum + interval '18 years')::date between v_heute - 7 and v_heute
+      and not exists (select 1 from public.benachrichtigungen b
+                       where b.empfaenger_id = p.id and b.betrifft_id = p.id and b.art = 'volljaehrig')
   loop
     update public.personen p
        set zugang_pausiert_am = null,
@@ -577,7 +587,7 @@ begin
 
     if v_p.vertreter is not null then
       perform private.benachrichtigen(v_p.vertreter, v_p.id, 'volljaehrig', 'Volljährig',
-        format('%s ist heute 18 geworden. Deine Vertretung ist damit beendet; du bleibst Zahler.',
+        format('%s ist 18 geworden. Deine Vertretung ist damit beendet; du bleibst Zahler.',
                private.person_name(v_p.id)));
     end if;
     v_anzahl := v_anzahl + 1;

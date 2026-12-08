@@ -5,8 +5,8 @@
 -- Pflichtpunkte aus Abschnitt 8: 8 (gilt_fuer) und 14 (Merkmale).
 --
 -- Übernommen aus alt/04_mitglieder.sql (Merkmale), alt/23_onboarding.sql
--- (Rechtstexte, Zustimmung), alt/35_rechtstexte.sql (Schutz einer Fassung)
--- und alt/49_notizen.sql.
+-- (Rechtstexte, Zustimmung), alt/35_haertung_welle5.sql (Schutz einer Fassung)
+-- und alt/49_forderungen_stapel_notizen.sql (Notizen).
 --
 -- Die Tests hängen nicht vom Seed ab: tests.texte() legt die Seed-Texte
 -- still und eigene an, tests.merkmalsarten() eigene Merkmale.
@@ -462,6 +462,23 @@ begin
   return next is((select count(*)::integer from public.notizen(m.person_id)), 0, 'Notiz gelöscht');
   return next throws_ok(format($$ select public.notiz_loeschen(%L) $$, v_id), 'P0002', null,
     'Eine gelöschte Notiz gibt es nicht mehr');
+  perform set_config('role', 'postgres', true);
+end; $f$;
+
+/** Ein benutztes Merkmal wird nicht nachträglich zur Einwilligung (Befund migrations-pruefer). */
+create or replace function tests.test_merkmalsart_einwilligung_nachtraeglich()
+returns setof text language plpgsql as $f$
+declare v record; m record;
+begin
+  perform tests.merkmalsarten();
+  select * into v from tests.person('Vorstand', 'vorstand') limit 1;
+  select * into m from tests.person('Mitglied') limit 1;
+  perform tests.act_as(m.auth_id);
+  perform public.merkmal_setzen('t_mail', 'alle');
+  perform set_config('role', 'postgres', true);
+  perform tests.act_as(v.auth_id);
+  return next throws_ok($$ select public.merkmalsart_speichern('t_mail', 'Testmail', 'Wie viele Mails', 'liste',
+      false, true, true) $$, '23514', null, 'Mit Werten wird ein Merkmal nicht zur Einwilligung');
   perform set_config('role', 'postgres', true);
 end; $f$;
 
