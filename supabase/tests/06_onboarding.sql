@@ -50,10 +50,10 @@ begin
   select * into k from tests.kind(e.person_id) limit 1;
 
   return next is((select array_agg(schluessel) from private.onboarding_schritte(a.person_id)),
-    array['passwort', 'stammdaten', 'rechtliches', 'notfallkontakt', 'einwilligungen', 'tennis'],
-    'Die Schritte in ihrer Reihenfolge');
-  return next is(private.onboarding_fehlt(a.person_id), array['passwort', 'stammdaten', 'rechtliches'],
-    'Für Erwachsene sind Passwort, Stammdaten und Rechtliches Pflicht');
+    array['passwort', 'stammdaten', 'rechtliches', 'notfallkontakt', 'mandat', 'einwilligungen', 'tennis'],
+    'Die Schritte in ihrer Reihenfolge (Paket 4: mandat nach notfallkontakt)');
+  return next is(private.onboarding_fehlt(a.person_id), array['passwort', 'stammdaten', 'rechtliches', 'mandat'],
+    'Für Erwachsene sind Passwort, Stammdaten und Rechtliches Pflicht, mit Paket 4 auch das Mandat');
   return next is(private.onboarding_fehlt(k.person_id), array['stammdaten', 'rechtliches', 'notfallkontakt'],
     'Für ein Kind ohne Zugang kein Passwort, dafür der Notfallkontakt');
 
@@ -70,9 +70,10 @@ end; $f$;
 -- ---------------------------------------------------------------------------
 create or replace function tests.test_onboarding_elternteil_fuer_sich_und_kind()
 returns setof text language plpgsql as $f$
-declare e record; k record; v_kopf text; v_stamm jsonb;
+declare e record; k record; v_kopf text; v_stamm jsonb; v_iban text := tests.iban(42);
 begin
   perform tests.texte();
+  perform tests.glaeubiger();
   select * into e from tests.person('Elternteil') limit 1;
   select * into k from tests.kind(e.person_id) limit 1;
   perform tests.onboarding_offen(e.person_id);
@@ -86,20 +87,22 @@ begin
   perform set_config('role', 'postgres', true);
   perform tests.act_as(e.auth_id);
   return next throws_ok($$ select public.onboarding_abschliessen() $$, '23514',
-    'Es fehlt noch: Stammdaten, Zustimmung zu den Rechtstexten.', 'Ohne Pflichtschritte kein Abschluss');
+    'Es fehlt noch: Stammdaten, Zustimmung zu den Rechtstexten, SEPA-Mandat.', 'Ohne Pflichtschritte kein Abschluss');
   begin
     perform public.onboarding_abschliessen();
   exception when check_violation then
     declare v_detail text;
     begin
       get stacked diagnostics v_detail = pg_exception_detail;
-      return next is(v_detail, 'stammdaten,rechtliches', 'Im detail stehen die Schlüssel');
+      return next is(v_detail, 'stammdaten,rechtliches,mandat', 'Im detail stehen die Schlüssel');
     end;
   end;
   return next throws_ok(format($$ select public.onboarding_stammdaten_speichern(%L) $$, v_stamm - 'strasse'),
     '22023', 'Bitte noch angeben: Straße.', 'Stammdaten mit Lücke werden abgewiesen');
   perform public.onboarding_stammdaten_speichern(v_stamm);
   perform public.rechtstexte_zustimmen(array['t_satzung', 't_datenschutz']);
+  -- Paket 4: Der Elternteil zahlt für das Kind und braucht ein Mandat.
+  perform public.mandat_erteilen(v_iban, null, true);
   return next ok(public.onboarding_abschliessen() is not null, 'Der Elternteil schließt für sich ab');
   return next is((public.ich() ->> 'onboarding_offen')::boolean, false, 'ich() meldet kein offenes Onboarding');
   return next is((select (x ->> 'onboarding_offen')::boolean from jsonb_array_elements(public.ich() -> 'personen') x

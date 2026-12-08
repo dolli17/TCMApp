@@ -3,6 +3,10 @@
 -- (Spezifikation Paket 3, Abschnitte 5 und 7)
 --
 -- Pflichtpunkte aus Abschnitt 8: 11 (Paar), 13 (Schlüssel).
+--
+-- Paket 4 (Pflichtpunkt 24): Die drei Tests mit bezahltem Pfand stellten die
+-- Zahlung nach, indem sie private.forderung_bezahlt ersetzten. Jetzt zahlen
+-- sie wirklich (tests.bezahlen aus 12_forderungen_zahlungen.sql).
 -- Die Helfer tests.beitragsart, tests.mitgliedschaft, tests.lauf,
 -- tests.beitrag und tests.art_am stehen in 08_beitraege.sql.
 -- ===========================================================================
@@ -306,10 +310,6 @@ create or replace function tests.test_schluessel_bezahltes_pfand()
 returns setof text language plpgsql as $f$
 declare v record; a record; v_ma uuid; v_f uuid; h record;
 begin
-  -- Bis Paket 4 ist nichts bezahlt; für diesen Test ist jede Forderung bezahlt.
-  create or replace function private.forderung_bezahlt(p_id uuid)
-  returns boolean language sql stable security definer set search_path = '' as $b$ select true $b$;
-
   select * into v from tests.person('Vorstand', 'vorstand') limit 1;
   select * into a from tests.person('Anna') limit 1;
   v_ma := tests.mitgliedschaft(a.person_id);
@@ -318,6 +318,8 @@ begin
   perform public.schluessel_setzen(v_ma, true);
   perform set_config('role', 'postgres', true);
   v_f := (select id from public.forderungen where mitgliedschaft_id = v_ma and art = 'schluesselpfand');
+  -- Paket 4: eine echte Zahlung statt des nachgestellten forderung_bezahlt.
+  perform tests.bezahlen(v_f);
 
   perform tests.act_as(v.auth_id);
   return next throws_ok(format($$ select public.pfand_erledigen(%L) $$, v_ma),
@@ -383,14 +385,14 @@ create or replace function tests.test_schluessel_austritt_bezahlt()
 returns setof text language plpgsql as $f$
 declare v record; a record; v_ma uuid; h record;
 begin
-  create or replace function private.forderung_bezahlt(p_id uuid)
-  returns boolean language sql stable security definer set search_path = '' as $b$ select true $b$;
   select * into v from tests.person('Vorstand', 'vorstand') limit 1;
   select * into a from tests.person('Bezahlt') limit 1;
   v_ma := tests.mitgliedschaft(a.person_id);
   perform tests.act_as(v.auth_id);
   perform public.schluessel_setzen(v_ma, true);
   perform set_config('role', 'postgres', true);
+  -- Paket 4: eine echte Zahlung statt des nachgestellten forderung_bezahlt.
+  perform tests.bezahlen((select id from public.forderungen where mitgliedschaft_id = v_ma and art = 'schluesselpfand'));
   update public.mitgliedschaften set ende = private.heute() - 1 where id = v_ma;
   perform private.austritte_lauf();
   perform tests.act_as(v.auth_id);
@@ -404,13 +406,15 @@ create or replace function tests.test_schluessel_wieder_ja_bei_offenem_hinweis()
 returns setof text language plpgsql as $f$
 declare v record; a record; v_ma uuid;
 begin
-  create or replace function private.forderung_bezahlt(p_id uuid)
-  returns boolean language sql stable security definer set search_path = '' as $b$ select true $b$;
   select * into v from tests.person('Vorstand', 'vorstand') limit 1;
   select * into a from tests.person('Wieder') limit 1;
   v_ma := tests.mitgliedschaft(a.person_id);
   perform tests.act_as(v.auth_id);
   perform public.schluessel_setzen(v_ma, true);
+  perform set_config('role', 'postgres', true);
+  -- Paket 4: eine echte Zahlung statt des nachgestellten forderung_bezahlt.
+  perform tests.bezahlen((select id from public.forderungen where mitgliedschaft_id = v_ma and art = 'schluesselpfand'));
+  perform tests.act_as(v.auth_id);
   perform public.schluessel_setzen(v_ma, false);
   return next is((select count(*)::integer from public.pfand_hinweise() h where h.mitgliedschaft_id = v_ma), 1,
     'Nach der Rückgabe ist der Hinweis offen');

@@ -235,8 +235,8 @@ Das Schlüsselpfand ist keine Beitragsart mehr, sondern ein Merkmal der Mitglied
 | `einzuege` | `debit_batches` | Einzugstag, automatisch, Stand, Bankdatei. |
 | `lastschriften` | neu | Einzug, Zahler, Betrag, Kennung, festgehalten: Mandatsreferenz, Mandatsdatum, Bankverbindung. Stand. |
 | `lastschrift_posten` | `debit_items` | Lastschrift, Forderung, Betrag. |
-| `rueckgaben` | neu | Lastschrift, Datum, Bankgebühr, **Folge**, wer erfasst hat. |
-| `bankverbindungen`, `mandate` | `bank_accounts`, `sepa_mandates` | wie bisher an der Person. Mandat mit Stand aktiv, gesperrt, widerrufen, erloschen. Eine Bankverbindung wird nie geändert, nur ersetzt. |
+| `rueckgaben` | neu | Lastschrift, Datum, Bankgebühr, **Folge**, wer erfasst hat. Bei „melden“ die **Auflösung** (Folge, wer, wann), einmal gesetzt. Sonst nur anlegen. |
+| `bankverbindungen`, `mandate` | `bank_accounts`, `sepa_mandates` | wie bisher an der Person. Mandat mit Stand aktiv, gesperrt, widerrufen, erloschen. Eine Bankverbindung wird nie geändert, nur ersetzt. **Kein Sequenztyp:** jede Lastschrift geht als `RCUR`. |
 
 Der Zahler einer Forderung ist der Zahler der Mitgliedschaft, sonst die Person selbst. Einen Zahler gibt es vorerst nur zwischen Elternteil und Kind; Erwachsene, auch Paare, zahlen selbst. Alle Forderungen eines Zahlers ergeben je Einzug eine Lastschrift.
 
@@ -244,12 +244,12 @@ Der Zahler einer Forderung ist der Zahler der Mitgliedschaft, sonst die Person s
 
 | Stand | Wenn |
 |---|---|
-| storniert | `storniert_am` gesetzt. Zählt nicht, der Zeitraum ist wieder frei. |
+| storniert | `storniert_am` gesetzt. Zählt nicht. Der Zeitraum ist nicht gesperrt; eine neue Forderung von Hand ist möglich. |
 | erlassen | Zahlung mit Weg „Erlass“. Der Zeitraum bleibt belegt. |
 | bezahlt | Summe der Zahlungen gleich Betrag. |
 | im Einzug | Lastschrift eingereicht. |
 | angekündigt | Lastschrift geplant. |
-| zur Klärung | Letzte Rückgabe mit Folge „melden“, noch nicht aufgelöst. |
+| zur Klärung | Letzte Rückgabe mit Folge „melden“, noch nicht aufgelöst. Die Auflösung steht an der Rückgabe. |
 | Rückläufer | Letzte Rückgabe mit Folge „erneut einziehen“. |
 | offen | sonst. |
 
@@ -257,6 +257,7 @@ Der Zahler einer Forderung ist der Zahler der Mitgliedschaft, sonst die Person s
 
 ```
 Einzug       entwurf → datei_erzeugt → eingereicht → abgeschlossen
+             datei_erzeugt → entwurf („Datei verwerfen“, die Ankündigung gilt weiter)
              jeder Stand vor „abgeschlossen“ → abgebrochen
 
 Lastschrift  geplant → eingereicht → eingezogen
@@ -270,7 +271,7 @@ Eine einzige Funktion schaltet den Stand einer Lastschrift und prüft gegen dies
 ### Ablauf
 
 1. **Am 1. des Monats** (Cron, in dieser Reihenfolge): Getränkemonat schließen und abrechnen, Beiträge nachziehen, dann ankündigen: Einzug und Lastschriften für alles Fällige anlegen, eine Vorabankündigung je Zahler. Die Ankündigung geht immer per Mail, auch an Ausgetretene und an Mitglieder, die Mails abbestellt haben.
-2. **Kassenwart:** Bankdatei erzeugen, hochladen, „eingereicht“.
+2. **Kassenwart:** Bankdatei erzeugen, hochladen, „eingereicht“. Ist die Datei falsch, führt „Datei verwerfen“ zurück in den Entwurf.
 3. **5 Bankarbeitstage nach dem Einzugstag** (Cron): Lastschriften „eingezogen“, je Forderung eine Zahlung. Gilt auch für Einzüge, die von Hand vorbereitet wurden. Bankarbeitstage ohne Wochenenden und TARGET-Feiertage.
 4. **Rückgabe:** Der Kassenwart wählt die Lastschrift, Datum, Bankgebühr und die Folge. Die Folge gilt für alle Forderungen der Lastschrift, auch wenn sie mehrere Personen betrifft:
    - im nächsten Einzug erneut einziehen
@@ -281,7 +282,7 @@ Eine einzige Funktion schaltet den Stand einer Lastschrift und prüft gegen dies
    Mit einem Haken gibt der Kassenwart die Bankgebühr als eigene Forderung an den Zahler weiter.
 5. **Wenn etwas schiefgeht:** „Einzug abbrechen“ vor dem Einreichen. „Bank hat die Datei abgelehnt“ danach, solange keine Lastschrift eingezogen ist; die Mitglieder bekommen dabei keine Nachricht über eine Rücklastschrift.
 
-Von Hand an einer Forderung: Zahlung erfassen, erlassen, stornieren. Keins davon geht, solange die Forderung in einer eingereichten Lastschrift steckt.
+Von Hand an einer Forderung: Zahlung erfassen, erlassen, stornieren. Im Entwurf geht das, die Forderung verlässt dann die Lastschrift. Sobald die Datei erzeugt ist, geht keins davon, bis die Lastschrift eingezogen oder zurückgegeben ist.
 
 ### Forderungen ohne Mandat
 

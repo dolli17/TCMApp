@@ -1,5 +1,5 @@
 -- ===========================================================================
--- Testbestand für den lokalen Stack (Umbau, Stand Paket 1)
+-- Testbestand für den lokalen Stack (Umbau, Stand Paket 4)
 --
 -- Nur für Entwicklung und Tests. Alle Personen sind erfunden, alle Adressen
 -- enden auf @tcm.local. Das Passwort gilt nur lokal: tcm-lokal-2026.
@@ -35,6 +35,18 @@
 --                                         Pfandforderung, Pfand vor der App
 --                                         bezahlt (pfand_vor_app)
 --   der offene Antrag wünscht für Finn    jugend
+--
+-- Paket 4 ergänzt:
+--
+--   Gläubigerdaten des Vereins            DE13ZZZ00000012345, erfunden
+--   Mandate auf Papier                    Vera, Adam, Paul, Anna, Bernd und
+--                                         Eva (zahlt für die Kinder); Clara
+--                                         hat keins
+--   ein abgeschlossener Einzug            Umlage Platzpflege für Anna und
+--                                         Bernd, Bernds Lastschrift kam zurück
+--                                         (erneut einziehen, Gebühr 3,50 Euro)
+--   ein Einzug im Entwurf                 Bernds Rückläufer und Gebühr, Kais
+--                                         Trainingsgruppe (zahlt Eva)
 --
 -- Die Ids sind fest, damit Tests von Hand und Aufrufe über die lokale API sie
 -- kennen: Personen 00000000-0000-4000-a000-0000000000xx, Anmeldungen
@@ -351,3 +363,80 @@ update public.mitgliedschaften set schluessel = true, pfand_vor_app = true
 update public.antragspersonen
    set gewuenschte_beitragsart_id = (select id from public.beitragsarten where code = 'jugend')
  where antrag_id = '00000000-0000-4000-c000-000000000001' and vorname = 'Finn';
+
+-- ===========================================================================
+-- Paket 4: Geld
+-- ===========================================================================
+
+-- ---------------------------------------------------------------------------
+-- Gläubigerdaten des Vereins. Erfunden, mit gültigen Prüfziffern.
+-- ---------------------------------------------------------------------------
+update public.einstellungen set wert = '"DE13ZZZ00000012345"' where schluessel = 'sepa.glaeubiger_id';
+update public.einstellungen set wert = '"DE82876543210000004711"' where schluessel = 'sepa.glaeubiger_iban';
+
+-- ---------------------------------------------------------------------------
+-- Mandate auf Papier für die Erwachsenen 1 bis 5 und Eva (7), die für die
+-- Kinder zahlt. Die IBANs sind erfunden: Bankleitzahl 12345678, Konto gleich
+-- der Nummer der Person, Prüfziffer gerechnet (DE17…01 bis DE76…07).
+-- Clara (6) hat keins: Sie steht in "Ohne Mandat".
+-- ---------------------------------------------------------------------------
+select private.mandat_anlegen(
+         ('00000000-0000-4000-a000-' || lpad(nr::text, 12, '0'))::uuid,
+         'DE' || lpad((98 - (('12345678' || lpad(nr::text, 10, '0') || '131400')::numeric % 97))::text, 2, '0')
+              || '12345678' || lpad(nr::text, 10, '0'),
+         null, current_date - 60, false)
+from unnest(array[1, 2, 3, 4, 5, 7]) nr;
+
+-- ---------------------------------------------------------------------------
+-- Ein abgeschlossener Einzug mit einer Rückgabe und ein Einzug im Entwurf.
+--
+-- Anna und Bernd zahlen die Umlage für die Platzpflege. Der Einzug lief vor
+-- drei Wochen, beide Lastschriften sind eingezogen. Bernds kam zurück: Die
+-- Bank hat 3,50 Euro Gebühr berechnet, die er trägt, und die Umlage wird
+-- erneut eingezogen.
+--
+-- Danach bekommt Eva eine Forderung für Kais Trainingsgruppe. Der Einzug im
+-- Entwurf enthält sie, Bernds Rückläufer und seine Gebühr.
+--
+-- Die Rückgabe erfasst Vera (Vorstand); dafür steht ihre Anmeldung kurz in
+-- den Claims.
+-- ---------------------------------------------------------------------------
+do $$
+declare
+  v_anna  uuid := '00000000-0000-4000-a000-000000000004';
+  v_bernd uuid := '00000000-0000-4000-a000-000000000005';
+  v_eva   uuid := '00000000-0000-4000-a000-000000000007';
+  v_kai   uuid := '00000000-0000-4000-a000-000000000008';
+  v_e     uuid;
+  v_tag   date;
+  v_l     uuid;
+begin
+  perform private.forderung_anlegen(p, (select id from public.mitgliedschaften where person_id = p), 'sonstiges', 2500,
+                                    'Umlage Platzpflege', null, current_date - 40)
+  from unnest(array[v_anna, v_bernd]) p;
+
+  v_e := private.einzug_anlegen(private.fruehester_einzugstag(), array['sonstiges']::public.forderungsart[], false,
+                                'Umlage Platzpflege');
+  update public.einzuege set stand = 'datei_erzeugt', datei_pfad = 'seed/' || v_e || '.xml' where id = v_e;
+  update public.einzuege set stand = 'eingereicht', eingereicht_am = current_date where id = v_e;
+  for v_l in select id from public.lastschriften where einzug_id = v_e loop
+    perform private.lastschrift_schalten(v_l, 'eingereicht');
+  end loop;
+  v_tag := private.naechster_bankarbeitstag(current_date - 21);
+  update public.einzuege set einzugstag = v_tag, eingereicht_am = v_tag - 3 where id = v_e;
+  for v_l in select id from public.lastschriften where einzug_id = v_e loop
+    perform private.lastschrift_schalten(v_l, 'eingezogen');
+  end loop;
+
+  perform set_config('request.jwt.claims',
+    json_build_object('sub', '00000000-0000-4000-b000-000000000001', 'role', 'authenticated')::text, true);
+  perform public.rueckgabe_erfassen(
+    (select id from public.lastschriften where einzug_id = v_e and zahler_id = v_bernd),
+    jsonb_build_object('datum', v_tag + 3, 'grund', 'MD06 Rückgabe auf Verlangen des Zahlers', 'folge', 'erneut',
+                       'bankgebuehr_cent', 350, 'gebuehr_weitergeben', true));
+  perform set_config('request.jwt.claims', null, true);
+
+  perform private.forderung_anlegen(v_kai, (select id from public.mitgliedschaften where person_id = v_kai), 'sonstiges',
+                                    6000, 'Trainingsgruppe Herbst', null, current_date);
+  perform private.einzug_anlegen(private.fruehester_einzugstag(), null, false, null);
+end $$;

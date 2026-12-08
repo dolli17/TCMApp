@@ -30,25 +30,36 @@ begin
   from pg_proc p
   where p.pronamespace = 'public'::regnamespace
     and has_function_privilege('authenticated', p.oid, 'execute');
+  -- Paket 4: Mandate (11_mandate.sql) und die übrigen RPCs zum Geld.
   return next is(v_liste,
-    'antraege_uebersicht, antrag_akte, antrag_als_spam, antrag_aus_konto, antrag_bestaetigen, '
-    || 'antrag_bestaetigung_stand, antrag_optionen, antrag_zurueckziehen, antragsperson_ablehnen, antragsperson_annehmen, '
-    || 'beitraege_nachziehen_jetzt, beitraege_vorschau, beitragsart_aktiv_setzen, beitragsart_speichern, '
-    || 'beitragsart_zuordnen, beitragsarten_uebersicht, beitragsgemeinschaft_aufloesen, beitragsgemeinschaft_bilden, '
-    || 'beitragspreis_setzen, beitragsstaffel_setzen, beitragszuordnung_aendern, beitragszuordnung_entfernen, '
-    || 'beitragszuordnungen, '
-    || 'ich, kind_zugang_pausieren, kind_zugang_vorbereiten, konto_loeschen, konto_loeschen_pruefen, '
-    || 'konto_loeschen_verwaltung, kuendigen, kuendigung_bestaetigen, kuendigung_zuruecknehmen, '
-    || 'mein_beitrag, mein_onboarding, mein_profil, meine_antraege, meine_merkmale, meine_zustimmungen, '
-    || 'merkmal_entfernen, merkmal_entfernen_verwaltung, merkmal_setzen, merkmal_setzen_verwaltung, '
-    || 'merkmale_verwaltung, merkmalsart_loeschen, merkmalsart_speichern, merkmalsoptionen_setzen, '
-    || 'mitgliedschaft_aendern, mitgliedschaft_beenden, mitgliedschaft_ende_aufheben, '
-    || 'notiz_anlegen, notiz_loeschen, notizen, onboarding_abschliessen, onboarding_stammdaten_speichern, '
-    || 'person_aendern, person_aendern_verwaltung, person_akte, person_anlegen, person_sperren, '
-    || 'personen_uebersicht, pfand_erledigen, pfand_hinweise, rechtstext_aendern, rechtstext_anlegen, '
-    || 'rechtstexte_zustimmen, rolle_setzen, schluessel_setzen, '
-    || 'vertretung_beenden, vertretung_setzen, verzeichnis, zugang_protokollieren',
-    'authenticated ruft genau die RPCs für Person und Verwaltung auf (Pakete 1 bis 3)');
+    (select string_agg(n, ', ' order by n collate "C") from unnest(array[
+      'antraege_uebersicht', 'antrag_akte', 'antrag_als_spam', 'antrag_aus_konto', 'antrag_bestaetigen',
+      'antrag_bestaetigung_stand', 'antrag_optionen', 'antrag_zurueckziehen', 'antragsperson_ablehnen', 'antragsperson_annehmen',
+      'beitraege_nachziehen_jetzt', 'beitraege_vorschau', 'beitragsart_aktiv_setzen', 'beitragsart_speichern', 'beitragsart_zuordnen',
+      'beitragsarten_uebersicht', 'beitragsgemeinschaft_aufloesen', 'beitragsgemeinschaft_bilden', 'beitragspreis_setzen', 'beitragsstaffel_setzen',
+      'beitragszuordnung_aendern', 'beitragszuordnung_entfernen', 'beitragszuordnungen', 'ich', 'kind_zugang_pausieren',
+      'kind_zugang_vorbereiten', 'konto_loeschen', 'konto_loeschen_pruefen', 'konto_loeschen_verwaltung', 'kuendigen',
+      'kuendigung_bestaetigen', 'kuendigung_zuruecknehmen', 'mein_beitrag', 'mein_onboarding', 'mein_profil',
+      'meine_antraege', 'meine_merkmale', 'meine_zustimmungen', 'merkmal_entfernen', 'merkmal_entfernen_verwaltung',
+      'merkmal_setzen', 'merkmal_setzen_verwaltung', 'merkmale_verwaltung', 'merkmalsart_loeschen', 'merkmalsart_speichern',
+      'merkmalsoptionen_setzen', 'mitgliedschaft_aendern', 'mitgliedschaft_beenden', 'mitgliedschaft_ende_aufheben', 'notiz_anlegen',
+      'notiz_loeschen', 'notizen', 'onboarding_abschliessen', 'onboarding_stammdaten_speichern', 'person_aendern',
+      'person_aendern_verwaltung', 'person_akte', 'person_anlegen', 'person_sperren', 'personen_uebersicht',
+      'pfand_erledigen', 'pfand_hinweise', 'rechtstext_aendern', 'rechtstext_anlegen', 'rechtstexte_zustimmen',
+      'rolle_setzen', 'schluessel_setzen', 'vertretung_beenden', 'vertretung_setzen', 'verzeichnis',
+      'zugang_protokollieren',
+      -- Paket 4
+      'mandat_entsperren', 'mandat_erfassen', 'mandat_erteilen', 'mandat_sperren', 'mandat_vorschau',
+      'mandat_widerrufen', 'mein_mandat', 'zahlen_beenden', 'zahler_setzen',
+      'forderung_anlegen', 'forderung_erlassen', 'forderung_stornieren', 'forderungen_erlassen',
+      'zahlung_erfassen', 'zahlung_zuruecknehmen', 'zahlungen_erfassen',
+      'naechster_einzugstag', 'einzug_vorschau', 'einzug_vorbereiten', 'lastschrift_verwerfen',
+      'einzug_datei_daten', 'einzug_datei_vermerken', 'einzug_datei_verwerfen', 'einzug_eingereicht',
+      'einzug_abbrechen', 'einzug_abgelehnt', 'rueckgabe_erfassen', 'rueckgabe_aufloesen',
+      'monatslauf_jetzt', 'meine_forderungen', 'meine_lastschriften', 'forderungen_uebersicht', 'person_finanzen',
+      'forderung_akte', 'einzuege_uebersicht', 'einzug', 'ohne_mandat', 'klaerungen'
+    ]) n),
+    'authenticated ruft genau die RPCs für Person und Verwaltung auf (Pakete 1 bis 4)');
 
   return next ok(
     has_function_privilege('service_role', 'public.anmeldung_verknuepfen(uuid, uuid)', 'execute')

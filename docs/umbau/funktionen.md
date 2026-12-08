@@ -144,85 +144,87 @@ Neu in Paket 3, ohne Vorgänger: `beitragsstaffel_setzen`, `mein_beitrag`, `antr
 
 | Alt | Art | Tabellen | Neu |
 |---|---|---|---|
-| `private.cent_text` | H |  |  |
-| `private.decrypt_iban` | H |  |  |
-| `private.einziehbar` | H | events, geld, plaetze |  |
-| `private.einzuege_automatisch_abschliessen` | H | geld |  |
-| `private.einzug_automatisch_an` | H | sonstiges |  |
-| `private.einzug_automatisch_anlegen` | H | geld, sonstiges |  |
-| `private.einzug_forderungen` | H | geld |  |
-| `private.einzug_protokoll` | H | geld, sonstiges |  |
-| `private.einzug_pruefe_posten` | H | geld, person |  |
-| `private.einzug_pruefung` | H | geld, person |  |
-| `private.einzug_taeglich` | H |  |  |
-| `private.encrypt_iban` | H |  |  |
-| `private.event_aenderung_melden` | T | events, geld, sonstiges |  |
-| `private.event_forderung_abgleichen` | H | events, geld |  |
-| `private.fingerprint_iban` | H |  |  |
-| `private.forderung_aus_entwurf` | H | geld |  |
-| `private.forderung_gesperrt` | H | geld |  |
-| `private.forderung_wem` | H | geld, person |  |
-| `private.gastgebuehr_entfallen` | H | geld |  |
-| `private.guard_collection_date` | T | geld |  |
-| `private.guard_prenotification` | T | geld |  |
-| `private.next_mandate_reference` | H | geld, person |  |
-| `private.onboarding_status` | H | geld, person, sonstiges | `private.onboarding_schritte` (Paket 2; den Schritt sepa ergänzt Paket 4) |
-| `private.sepa_mandatstext` | H |  |  |
-| `private.sync_guest_charges` | H | geld |  |
-| `private.waive_guest_charges` | H | geld |  |
-| `public.add_bank_account` | R | geld, person |  |
-| `public.add_charges_to_debit_batch` | R | geld |  |
-| `public.announce_charges` | R | geld, sonstiges |  |
-| `public.announceable_charges` | R | geld |  |
-| `public.anonymize_member` | R | geld, person | `konto_loeschen_verwaltung` (Paket 2; Bankverbindungen und Mandate ergänzt Paket 4) |
+| `private.cent_text` | H |  | `private.betrag_text` |
+| `private.decrypt_iban` | H |  | `private.iban_entschluesseln` |
+| `private.einziehbar` | H | events, geld, plaetze | `private.forderung_einziehbar` (die Frist einer Veranstaltung oder Buchung kommt über `faellig_ab` aus `private.forderung_anlegen`, Pakete 5 und 7) |
+| `private.einzuege_automatisch_abschliessen` | H | geld | `private.lastschriften_einziehen` (eingezogen fünf Bankarbeitstage nach dem Einzugstag statt Abschluss nach 56 Tagen) |
+| `private.einzug_automatisch_an` | H | sonstiges | entfällt (Einstellung `einzug.automatisch` über `private.einstellung_wahr`) |
+| `private.einzug_automatisch_anlegen` | H | geld, sonstiges | `private.monatslauf_einzug` |
+| `private.einzug_forderungen` | H | geld | entfällt (die Auswahl nach Gruppen entfällt, Abschnitt 13; die Forderungen wählt `private.einzug_gruppen`) |
+| `private.einzug_protokoll` | H | geld, sonstiges | entfällt (Sammeleintrag über `tcm.protokoll_sammel` in `private.einzug_anlegen` und `private.lastschriften_einziehen`) |
+| `private.einzug_pruefe_posten` | H | geld, person | entfällt (von Hand nach der Datei gesperrt in `private.forderung_hand_pruefen`; im Entwurf verlässt die Forderung die Lastschrift) |
+| `private.einzug_pruefung` | H | geld, person | `private.einzug_gruppen` |
+| `private.einzug_taeglich` | H |  | `private.geld_taeglich` |
+| `private.encrypt_iban` | H |  | `private.iban_verschluesseln` |
+| `private.event_aenderung_melden` | T | events, geld, sonstiges | verschoben nach Paket 7 (Veranstaltungen) |
+| `private.event_forderung_abgleichen` | H | events, geld | verschoben nach Paket 7 (nutzt `private.forderung_anlegen` und `private.forderung_stornieren`) |
+| `private.fingerprint_iban` | H |  | `private.iban_fingerabdruck` |
+| `private.forderung_aus_entwurf` | H | geld | `private.forderung_aus_lastschrift` |
+| `private.forderung_gesperrt` | H | geld | `private.forderung_einzugsstand` mit `private.forderung_hand_pruefen` |
+| `private.forderung_wem` | H | geld, person | `private.forderung_person_name` |
+| `private.gastgebuehr_entfallen` | H | geld | verschoben nach Paket 5 (Gastgebühr) |
+| `private.guard_collection_date` | T | geld | `private.einzug_schuetzen` (Einzugstag und Stände) |
+| `private.guard_prenotification` | T | geld | `private.einzugstag_pruefen` (Frist der Vorabankündigung beim Anlegen) |
+| `private.next_mandate_reference` | H | geld, person | `private.naechste_mandatsreferenz` |
+| `private.onboarding_status` | H | geld, person, sonstiges | `private.onboarding_schritte` (Paket 2; den Schritt `mandat` ergänzt Paket 4) |
+| `private.sepa_mandatstext` | H |  | `private.mandatstext` |
+| `private.sync_guest_charges` | H | geld | verschoben nach Paket 5 (Gastgebühr) |
+| `private.waive_guest_charges` | H | geld | verschoben nach Paket 5 (Gastgebühr) |
+| `public.add_bank_account` | R | geld, person | `mandat_erteilen` (Konto), `mandat_erfassen` (Verwaltung); eine Bankverbindung entsteht nur mit einem Mandat |
+| `public.add_charges_to_debit_batch` | R | geld | entfällt (Einzug von Hand über `einzug_vorbereiten` mit Tag und Arten) |
+| `public.announce_charges` | R | geld, sonstiges | `einzug_vorbereiten` (die Vorabankündigung entsteht mit dem Einzug) |
+| `public.announceable_charges` | R | geld | `einzug_vorschau` |
+| `public.anonymize_member` | R | geld, person | `konto_loeschen_verwaltung` (Paket 2; Bankverbindungen und Mandate leert Paket 4 in `private.konto_loeschen_ausfuehren`) |
 | `public.archive_member` | R | events, geld, person, plaetze, sonstiges | `mitgliedschaft_beenden` (Paket 2; was am Austritt hängt, ergänzen die Pakete 3, 5, 7 in `private.austritt_vollziehen`) |
-| `public.billing_period_overview` | R | geld, getraenke |  |
-| `public.charge_billing_period` | R | geld, getraenke |  |
-| `public.charge_overview` | R | geld, person |  |
-| `public.close_and_charge_billing_period` | R | getraenke |  |
-| `public.complete_debit_batch` | R | geld |  |
-| `public.create_debit_batch` | R | geld |  |
-| `public.create_manual_charge` | R | geld, person |  |
-| `public.create_my_sepa_mandate` | R | geld, person |  |
-| `public.create_sepa_mandate` | R | geld |  |
-| `public.deactivate_bank_account` | R | geld |  |
-| `public.debit_batch_candidates` | R | geld, person |  |
-| `public.debit_batch_items` | R | geld, person |  |
-| `public.debit_batch_kinds` | R | geld |  |
-| `public.debit_batch_overview` | R | geld |  |
-| `public.debit_batch_payload` | R | geld, person, sonstiges |  |
-| `public.einzug_gruppen` | R | events, geld |  |
-| `public.einzug_loeschen` | R | geld |  |
-| `public.einzug_mitglied_entfernen` | R | geld |  |
-| `public.einzug_vorbereiten` | R | geld |  |
-| `public.einzug_vorschau` | R |  |  |
+| `public.billing_period_overview` | R | geld, getraenke | verschoben nach Paket 6 (Getränkemonat) |
+| `public.charge_billing_period` | R | geld, getraenke | verschoben nach Paket 6 (Getränkemonat) |
+| `public.charge_overview` | R | geld, person | `forderungen_uebersicht` |
+| `public.close_and_charge_billing_period` | R | getraenke | verschoben nach Paket 6 (Getränkemonat; der Monatslauf hat dafür `private.monatslauf_vorab`) |
+| `public.complete_debit_batch` | R | geld | entfällt (der Einzug schließt sich selbst ab: `private.lastschrift_schalten`, `private.lastschriften_einziehen`) |
+| `public.create_debit_batch` | R | geld | `einzug_vorbereiten` |
+| `public.create_manual_charge` | R | geld, person | `forderung_anlegen` |
+| `public.create_my_sepa_mandate` | R | geld, person | `mandat_erteilen` |
+| `public.create_sepa_mandate` | R | geld | `mandat_erfassen` |
+| `public.deactivate_bank_account` | R | geld | entfällt (ein neues Mandat setzt die alte Bankverbindung inaktiv; `mandat_widerrufen`) |
+| `public.debit_batch_candidates` | R | geld, person | `einzug_vorschau` |
+| `public.debit_batch_items` | R | geld, person | `einzug` |
+| `public.debit_batch_kinds` | R | geld | entfällt (Arten als Parameter von `einzug_vorschau` und `einzug_vorbereiten`) |
+| `public.debit_batch_overview` | R | geld | `einzuege_uebersicht` |
+| `public.debit_batch_payload` | R | geld, person, sonstiges | `einzug_datei_daten` |
+| `public.einzug_gruppen` | R | events, geld | entfällt (die Auswahl nach Gruppen entfällt, Abschnitt 13) |
+| `public.einzug_loeschen` | R | geld | `einzug_abbrechen` (ein Einzug wird nie gelöscht) |
+| `public.einzug_mitglied_entfernen` | R | geld | `lastschrift_verwerfen` |
+| `public.einzug_vorbereiten` | R | geld | `einzug_vorbereiten` (Tag und Arten statt Gruppen) |
+| `public.einzug_vorschau` | R |  | `einzug_vorschau` |
 | `public.end_membership` | R | geld, person, plaetze | `mitgliedschaft_beenden` (Paket 2) |
-| `public.event_absagen` | R | events, geld |  |
-| `public.event_teilnehmer` | R | arbeitsdienst, events, geld, person |  |
-| `public.event_verwaltung` | R | arbeitsdienst, events, geld |  |
-| `public.events_fuer_mitglied` | R | events, geld |  |
-| `public.iban_check_digits` | H |  |  |
-| `public.iban_is_valid` | R |  |  |
-| `public.iban_to_numeric` | H |  |  |
-| `public.mark_debit_batch_generated` | R | geld |  |
-| `public.mark_debit_batch_submitted` | R | geld |  |
-| `public.mein_mandat` | R | geld |  |
+| `public.event_absagen` | R | events, geld | verschoben nach Paket 7 |
+| `public.event_teilnehmer` | R | arbeitsdienst, events, geld, person | verschoben nach Paket 7 |
+| `public.event_verwaltung` | R | arbeitsdienst, events, geld | verschoben nach Paket 7 |
+| `public.events_fuer_mitglied` | R | events, geld | verschoben nach Paket 7 |
+| `public.iban_check_digits` | H |  | entfällt (in `private.iban_gueltig`) |
+| `public.iban_is_valid` | R |  | `private.iban_gueltig` (kein RPC mehr; `mandat_erteilen` und `mandat_erfassen` prüfen selbst) |
+| `public.iban_to_numeric` | H |  | entfällt (in `private.iban_gueltig`) |
+| `public.mark_debit_batch_generated` | R | geld | `einzug_datei_vermerken` |
+| `public.mark_debit_batch_submitted` | R | geld | `einzug_eingereicht` |
+| `public.mein_mandat` | R | geld | `mein_mandat` |
 | `public.member_delete_impact` | R | arbeitsdienst, geld, getraenke, plaetze | `konto_loeschen_pruefen` (Paket 2; Belege verhindern das Löschen nicht mehr, sie bleiben ohne Personenbezug; offene Forderungen ergänzt Paket 4 in `private.konto_loeschen_hindernisse`) |
-| `public.member_finances` | R | geld |  |
-| `public.mod97` | H |  |  |
-| `public.move_booking` | R | geld, plaetze, sonstiges |  |
-| `public.my_charges` | R | geld, person |  |
-| `public.my_onboarding` | R | beitrag, geld, person | `mein_onboarding` (Paket 2; den Schritt sepa ergänzt Paket 4) |
-| `public.naechster_einzugstag` | R | sonstiges |  |
-| `public.record_debit_return` | R | geld, sonstiges |  |
-| `public.remove_charge_from_debit_batch` | R | geld |  |
-| `public.revoke_sepa_mandate` | R | geld |  |
-| `public.settle_charge_manually` | R | geld |  |
-| `public.settle_charges_manually` | R |  |  |
-| `public.waive_charge` | R | geld |  |
-| `public.waive_charges` | R |  |  |
-| `public.work_duty_settle_year` | R | arbeitsdienst, geld |  |
-| `public.work_duty_settlement_preview` | R | arbeitsdienst, geld |  |
+| `public.member_finances` | R | geld | `person_finanzen` |
+| `public.mod97` | H |  | entfällt (in `private.iban_gueltig`) |
+| `public.move_booking` | R | geld, plaetze, sonstiges | verschoben nach Paket 5 (Belegungen) |
+| `public.my_charges` | R | geld, person | `meine_forderungen`, `meine_lastschriften` |
+| `public.my_onboarding` | R | beitrag, geld, person | `mein_onboarding` (Paket 2; `mandat_vorschau` ergänzt Paket 4) |
+| `public.naechster_einzugstag` | R | sonstiges | `naechster_einzugstag` (immer ein Bankarbeitstag) |
+| `public.record_debit_return` | R | geld, sonstiges | `rueckgabe_erfassen`; Klärung auflösen: `rueckgabe_aufloesen` |
+| `public.remove_charge_from_debit_batch` | R | geld | entfällt (im Entwurf verlässt eine Forderung die Lastschrift durch Zahlung, Erlass oder Storno; ganze Zahler über `lastschrift_verwerfen`) |
+| `public.revoke_sepa_mandate` | R | geld | `mandat_widerrufen` |
+| `public.settle_charge_manually` | R | geld | `zahlung_erfassen` |
+| `public.settle_charges_manually` | R |  | `zahlungen_erfassen` |
+| `public.waive_charge` | R | geld | `forderung_erlassen`; Storno getrennt: `forderung_stornieren` |
+| `public.waive_charges` | R |  | `forderungen_erlassen` |
+| `public.work_duty_settle_year` | R | arbeitsdienst, geld | verschoben nach Paket 7 (Arbeitsdienst) |
+| `public.work_duty_settlement_preview` | R | arbeitsdienst, geld | verschoben nach Paket 7 (Arbeitsdienst) |
+
+Neu in Paket 4, ohne Vorgänger: `mandat_vorschau`, `zahlen_beenden`, `mandat_sperren`, `mandat_entsperren`, `zahler_setzen`, `forderung_stornieren`, `zahlung_zuruecknehmen`, `lastschrift_verwerfen`, `einzug_datei_verwerfen`, `einzug_abbrechen`, `einzug_abgelehnt`, `rueckgabe_aufloesen`, `monatslauf_jetzt`, `forderung_akte`, `ohne_mandat`, `klaerungen`; in `private`: die Hilfen für IBAN und Mandat (`iban_normalisieren`, `iban_schluessel`, `glaeubiger_vollstaendig`, `laufendes_mandat`, `gueltiges_mandat`, `mandat_anlegen`, `mandat_zum_aendern`, `mandat_ersetzt`, `mandat_lastschriften_beenden`, `mandat_sperren`, `pruefe_ohne_kopf`, `braucht_mandat`, `forderung_zahler`), `einstellung_text`, `einstellung_wahr`, `forderung_anlegen` (auch für die Pakete 5 bis 7), der berechnete Stand (`forderung_stand`, `forderung_einzugsstand`), die Zahlungen (`zahlung_buchen`, `zahlung_von_hand`, `erlass_von_hand`, `zahlung_eingabe_pruefen`, `pflichttext`, `klaerung_nach_hand`), die Bankarbeitstage (`ostersonntag`, `ist_bankarbeitstag`, `naechster_bankarbeitstag`, `bankarbeitstage_nach`, `einzugstag_im_monat`, `fruehester_einzugstag`), der Einzug (`einzug_anlegen`, `einzug_im_stand`, `einzug_summen`, `einzugsstand_wort`, `tag_text`, `lastschrift_schalten`, `lastschrift_entfaellt`, `lastschrift_posten_text`, `verwendungszweck`), die Rückgabe (`rueckgabe_folge_anwenden`, `rueckgabe_weg_pruefen`), die Läufe (`monatslauf`, `monatslauf_vorab` als Erweiterungsstelle für Paket 6, `monatslauf_einzug`, `monatslauf_erinnerung`, `lauf_fehler`, `mandate_erloeschen`, `pflichtmail_arten`), das Lesen (`laufende_lastschrift`, `forderung_zeile`) und die Schutz-Trigger `bankverbindung_schuetzen`, `mandat_schuetzen`, `zahlung_nur_anlegen`, `zahlung_pruefen`, `einzug_schuetzen`, `lastschrift_schuetzen`, `posten_schuetzen`, `rueckgabe_schuetzen`. Ersetzt per `create or replace`: `private.forderung_bezahlt` und `private.forderung_stornieren` (aus Paket 3, jetzt über Zahlungen), `private.onboarding_schritte` (Schritt `mandat`), `public.onboarding_abschliessen` (Name des Schritts), `public.mein_onboarding` (`mandat_vorschau`), `public.ich` (`braucht_mandat`, `hat_mandat`), `private.konto_loeschen_hindernisse` (offene Forderungen), `private.konto_loeschen_ausfuehren` (Mandate widerrufen, IBAN leeren, Verweise auf die Person leeren), `public.beitraege_vorschau` (`ohne_mandat`), `private.zuordnung_setzen` (Korrektur der Beitragsart bei bezahltem Beitrag, mit der neuen Hilfe `private.beitrag_korrektur_melden`). Dazu die Trigger `private.nicht_leeren`, `private.posten_einziehbar` und `private.forderung_betrag_fest`.
 
 ## Paket 5
 
