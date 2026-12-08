@@ -308,12 +308,15 @@ create index mitgliedschaften_beitragsgemeinschaft_idx
   on public.mitgliedschaften (beitragsgemeinschaft_id) where beitragsgemeinschaft_id is not null;
 
 alter table public.mitgliedschaften add column pfand_rueckgabe_am date;
+alter table public.mitgliedschaften add column pfand_vor_app boolean not null default false;
 comment on column public.mitgliedschaften.pfand_rueckgabe_am is
-  'Der Schlüssel ist zurück oder die Mitgliedschaft beendet, das Pfand ist zurückzuzahlen. Offen, solange pfand_erledigt_am leer ist.';
+  'Hinweis zum Pfand (zurückzahlen oder Schlüssel zurückfordern, siehe pfand_hinweise). Offen, solange pfand_erledigt_am leer ist.';
+comment on column public.mitgliedschaften.pfand_vor_app is
+  'Altbestand: Das Pfand ist vor der App bezahlt (schluessel_setzen mit p_ohne_forderung) und wird bei der Rückgabe in Höhe von schluessel.pfand_cent zurückgezahlt.';
 comment on column public.mitgliedschaften.schluessel is
   'Schlüssel ja/nein. Auf ja entsteht die Pfandforderung (schluessel_setzen).';
 comment on column public.mitgliedschaften.beitragsgemeinschaft_id is 'Paar, später Familie.';
-grant select (pfand_rueckgabe_am) on public.mitgliedschaften to authenticated;
+grant select (pfand_rueckgabe_am, pfand_vor_app) on public.mitgliedschaften to authenticated;
 
 alter table public.antragspersonen
   add constraint antragspersonen_gewuenschte_beitragsart_id_fkey

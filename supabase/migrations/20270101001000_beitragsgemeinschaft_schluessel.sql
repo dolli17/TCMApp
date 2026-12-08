@@ -285,9 +285,11 @@ begin
     v_f := null;
   end if;
 
-  -- Bezahltes Pfand: Hinweis zurückzahlen. Beim Austritt immer ein Hinweis;
-  -- ohne bezahltes Pfand heißt er "Schlüssel zurückfordern" (pfand_hinweise).
-  if v_f.id is null and not p_austritt then
+  -- Bezahltes Pfand oder Pfand vor der App: Hinweis zurückzahlen. Beim
+  -- Austritt immer ein Hinweis; ohne zurückzuzahlendes Pfand heißt er
+  -- "Schlüssel zurückfordern" (pfand_hinweise).
+  if v_f.id is null and not p_austritt
+     and not (select m.pfand_vor_app from public.mitgliedschaften m where m.id = p_mitgliedschaft) then
     return false;
   end if;
 
@@ -302,14 +304,16 @@ $$;
  * Setzt den Schlüssel einer Mitgliedschaft (Spezifikation 7).
  *
  *   ja    Pfandforderung in Höhe von schluessel.pfand_cent, fällig heute.
- *         Mit p_ohne_forderung keine (Pfand vor der App bezahlt), bei einem
- *         Betrag von 0 ebenso nicht.
+ *         Mit p_ohne_forderung keine, dafür pfand_vor_app (Pfand vor der App
+ *         bezahlt, wird bei der Rückgabe zurückgezahlt). Bei einem Betrag
+ *         von 0 keine Forderung.
  *         Ist noch ein Hinweis zum Pfand offen (Schlüssel zurückgegeben, Pfand
  *         noch nicht ausgezahlt), entfällt er, und es entsteht keine neue
  *         Forderung: Das Pfand bleibt beim Verein.
  *   nein  Rückgabe ohne Austritt: unbezahltes Pfand stornieren, kein
  *         Hinweis; bezahltes Pfand ergibt den Hinweis "Pfand zurückzahlen".
- *         Ohne Pfandforderung (Altbestand) ist nichts zurückzuzahlen.
+ *         Altbestand (pfand_vor_app): Hinweis "zurückzahlen" in Höhe der
+ *         Einstellung.
  */
 create function public.schluessel_setzen(p_mitgliedschaft_id uuid, p_schluessel boolean, p_ohne_forderung boolean default false)
 returns void
@@ -350,6 +354,7 @@ begin
       return;
     end if;
 
+    update public.mitgliedschaften set pfand_vor_app = coalesce(p_ohne_forderung, false) where id = v_m.id;
     if not coalesce(p_ohne_forderung, false) and v_betrag > 0 then
       insert into public.forderungen (person_id, mitgliedschaft_id, art, betrag_cent, bezeichnung, faellig_ab)
       values (v_m.person_id, v_m.id, 'schluesselpfand', v_betrag, 'Schlüsselpfand', private.heute());
@@ -389,7 +394,8 @@ begin
     raise exception 'Zu dieser Mitgliedschaft gibt es keinen offenen Hinweis zum Pfand.' using errcode = 'check_violation';
   end if;
 
-  update public.mitgliedschaften set pfand_erledigt_am = now(), schluessel = false where id = v_m.id;
+  update public.mitgliedschaften set pfand_erledigt_am = now(), schluessel = false, pfand_vor_app = false
+   where id = v_m.id;
 end;
 $$;
 
@@ -397,10 +403,11 @@ $$;
  * Offene Hinweise zum Pfand: Person, Mitgliedsnummer, Art, Betrag, Zahler,
  * seit wann.
  *
- *   zurueckzahlen   es gibt eine bezahlte, nicht stornierte Pfandforderung;
- *                   Betrag ist ihr Betrag
- *   zurueckfordern  nichts zurückzuzahlen (unbezahlt und storniert oder nie
- *                   gefordert), Betrag 0; der Schlüssel ist noch draußen
+ *   zurueckzahlen   es gibt eine bezahlte, nicht stornierte Pfandforderung
+ *                   (Betrag ist ihr Betrag) oder das Pfand ist vor der App
+ *                   bezahlt (pfand_vor_app, Betrag aus schluessel.pfand_cent)
+ *   zurueckfordern  Pfand gefordert, nie bezahlt, storniert: Betrag 0; der
+ *                   Schlüssel ist noch draußen
  */
 create function public.pfand_hinweise()
 returns table (
@@ -417,8 +424,9 @@ begin
 
   return query
     select m.id, m.person_id, private.person_name(m.person_id), m.nummer,
-           case when f.id is null then 'zurueckfordern' else 'zurueckzahlen' end,
-           coalesce(f.betrag_cent, 0),
+           case when f.id is not null or m.pfand_vor_app then 'zurueckzahlen' else 'zurueckfordern' end,
+           coalesce(f.betrag_cent,
+                    case when m.pfand_vor_app then private.einstellung_zahl('schluessel.pfand_cent', 5000) else 0 end),
            coalesce(m.zahler_id, m.person_id),
            private.person_name(coalesce(m.zahler_id, m.person_id)),
            m.pfand_rueckgabe_am

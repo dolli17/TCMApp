@@ -32,7 +32,8 @@
 --   eine Staffel für erwachsener          Juli bis September 50 %,
 --                                         Oktober bis Dezember 0 %
 --   eine Mitgliedschaft mit Schlüssel     Vera Vorstand, Altbestand ohne
---                                         Pfandforderung
+--                                         Pfandforderung, Pfand vor der App
+--                                         bezahlt (pfand_vor_app)
 --   der offene Antrag wünscht für Finn    jugend
 --
 -- Die Ids sind fest, damit Tests von Hand und Aufrufe über die lokale API sie
@@ -341,7 +342,7 @@ join public.personen p on p.id = m.person_id;
 -- ---------------------------------------------------------------------------
 -- Schlüssel: Vera hat einen, das Pfand ist vor der App bezahlt.
 -- ---------------------------------------------------------------------------
-update public.mitgliedschaften set schluessel = true
+update public.mitgliedschaften set schluessel = true, pfand_vor_app = true
  where person_id = '00000000-0000-4000-a000-000000000001';
 
 -- ---------------------------------------------------------------------------

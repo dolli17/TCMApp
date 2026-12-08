@@ -154,7 +154,7 @@ Wer nichts zahlt, bekommt eine dieser Arten mit dem Preis 0. Sie wird einmal zug
 
 | Tabelle | Änderung |
 |---|---|
-| `mitgliedschaften` | Fremdschlüssel für `beitragsgemeinschaft_id`; neue Spalte `pfand_rueckgabe_am date` |
+| `mitgliedschaften` | Fremdschlüssel für `beitragsgemeinschaft_id`; neue Spalten `pfand_rueckgabe_am date` und `pfand_vor_app boolean not null default false` (Altbestand: Pfand vor der App bezahlt, Berichtigung in PR #218) |
 | `antragspersonen` | Fremdschlüssel für `gewuenschte_beitragsart_id`, `on delete set null` |
 
 Neue Einstellung: `schluessel.pfand_cent` (Vorgabe 5000). Die alten Einstellungen `fees.annual_run_month` und `fees.annual_run_day` gibt es nicht mehr.
@@ -276,23 +276,22 @@ Vorschau und Lauf können nicht mehr auseinanderlaufen, weil beide `private.beit
 | RPC | Was |
 |---|---|
 | `schluessel_setzen(p_mitgliedschaft_id uuid, p_schluessel boolean, p_ohne_forderung boolean default false)` | siehe unten |
-| `pfand_erledigen(p_mitgliedschaft_id uuid)` | hakt den Hinweis ab, beide Arten: `pfand_erledigt_am = now()`, `schluessel = false`, auch bei beendeter Mitgliedschaft |
+| `pfand_erledigen(p_mitgliedschaft_id uuid)` | hakt den Hinweis ab, beide Arten: `pfand_erledigt_am = now()`, `schluessel = false`, `pfand_vor_app = false`, auch bei beendeter Mitgliedschaft |
 | `pfand_hinweise()` → table | offene Hinweise: Person, Mitgliedsnummer, Art (`zurueckzahlen` oder `zurueckfordern`), Betrag, Zahler, seit wann |
 
 Alle für volle Rechte.
 
-**Auf „ja“:** `schluessel = true`, `pfand_rueckgabe_am` und `pfand_erledigt_am` leeren. War ein Hinweis offen (Schlüssel zurückgegeben, Pfand noch nicht ausgezahlt), entfällt er, und es entsteht keine neue Forderung: Das Pfand bleibt beim Verein (Entscheidung 11). Sonst entsteht eine Forderung `art = 'schluesselpfand'`, Bezeichnung „Schlüsselpfand“, Betrag aus `schluessel.pfand_cent`, fällig heute. Mit `p_ohne_forderung = true` entsteht keine; das ist für Schlüssel, deren Pfand vor der App bezahlt wurde. Ist der Betrag 0, entsteht ebenfalls keine.
+**Auf „ja“:** `schluessel = true`, `pfand_rueckgabe_am` und `pfand_erledigt_am` leeren. War ein Hinweis offen (Schlüssel zurückgegeben, Pfand noch nicht ausgezahlt), entfällt er, und es entsteht keine neue Forderung: Das Pfand bleibt beim Verein (Entscheidung 11). Sonst entsteht eine Forderung `art = 'schluesselpfand'`, Bezeichnung „Schlüsselpfand“, Betrag aus `schluessel.pfand_cent`, fällig heute. Mit `p_ohne_forderung = true` entsteht keine, und `pfand_vor_app` wird gesetzt; das ist für Schlüssel, deren Pfand vor der App bezahlt wurde. Ein „ja“ mit Forderung leert `pfand_vor_app`. Ist der Betrag 0, entsteht keine Forderung.
 
 **Auf „nein“** (Rückgabe ohne Austritt):
 
 - Ist die Pfandforderung nicht bezahlt (`private.forderung_bezahlt`), wird sie storniert. Kein Hinweis.
-- Ist sie bezahlt, entsteht der Hinweis „zurückzahlen“: `pfand_rueckgabe_am = private.heute()`.
-- Gab es keine Forderung (Altbestand), ist nichts zurückzuzahlen, und es entsteht kein Hinweis. (Folge aus Entscheidung 11 zum Austritt; zur Bestätigung im PR #218.)
+- Ist sie bezahlt oder ist `pfand_vor_app` gesetzt (Altbestand), entsteht der Hinweis „zurückzahlen“: `pfand_rueckgabe_am = private.heute()`.
 - `schluessel = false`.
 
 **Beim Austritt:** `private.austritt_vollziehen` wird ergänzt. Steht `schluessel` auf „ja“, wird eine unbezahlte Pfandforderung storniert, und es entsteht **immer** der Hinweis (Entscheidung 11). `schluessel` bleibt bis zum Abhaken auf „ja“.
 
-**Offen** ist ein Hinweis, wenn `pfand_rueckgabe_am` gesetzt und `pfand_erledigt_am` leer ist. Gibt es eine bezahlte, nicht stornierte Pfandforderung, ist er „zurückzahlen“ mit deren Betrag. Sonst ist er „zurückfordern“ mit Betrag 0: Es ist nichts zurückzuzahlen, aber der Schlüssel ist noch draußen. Die Rückzahlung geschieht außerhalb des Systems, es entsteht keine Buchung.
+**Offen** ist ein Hinweis, wenn `pfand_rueckgabe_am` gesetzt und `pfand_erledigt_am` leer ist. „Zurückzahlen“ ist er, wenn es eine bezahlte, nicht stornierte Pfandforderung gibt (Betrag der Forderung) oder `pfand_vor_app` gesetzt ist (Betrag aus `schluessel.pfand_cent`). „Zurückfordern“ mit Betrag 0 bleibt nur für den Fall „Pfand gefordert, nie bezahlt, storniert“: Es ist nichts zurückzuzahlen, aber der Schlüssel ist noch draußen. `pfand_erledigen` leert auch `pfand_vor_app`. Die Rückzahlung geschieht außerhalb des Systems, es entsteht keine Buchung.
 
 ## 8. Tests
 
@@ -351,7 +350,7 @@ Alle für volle Rechte.
 | Nachricht zum Wechsel | ab dem 01.12. vor dem Wechsel |
 | Schlüssel im Altbestand | ohne neue Forderung eintragen (`p_ohne_forderung`) |
 | Preise 2027 | im Seed die von 2026; die echten trägt der Vorstand ein |
-| Schlüssel beim Austritt (PR #218) | immer ein Hinweis; ohne zurückzuzahlendes Pfand Betrag 0 und „Schlüssel zurückfordern“; `pfand_erledigen` setzt `schluessel` auf „nein“, auch nach dem Ende |
+| Schlüssel beim Austritt (PR #218, berichtigt) | immer ein Hinweis. Zurückzahlen bei bezahltem Pfand oder Altbestand (`pfand_vor_app`, Betrag aus der Einstellung), bei „nein“ und beim Austritt gleich. „Schlüssel zurückfordern“ mit Betrag 0 nur, wenn das Pfand gefordert, nie bezahlt und storniert ist. `pfand_erledigen` setzt `schluessel` auf „nein“, auch nach dem Ende |
 | Wieder ein Schlüssel bei offenem Hinweis (PR #218) | der Hinweis entfällt, keine neue Forderung, das Pfand bleibt beim Verein |
 | Korrektur (PR #218) | gilt nur ab dem laufenden Jahr; eine Zuordnung aus einem früheren Jahr wird geteilt |
 | Altersgrenze beim Zuordnen (PR #218) | `beitragsart_zuordnen`, Annahme und gewünschte Art im Antrag prüfen sie wie der Wechsel; ohne Geburtsdatum erlaubt |

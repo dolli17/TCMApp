@@ -243,7 +243,7 @@ end; $f$;
 
 create or replace function tests.test_schluessel_ja_und_nein()
 returns setof text language plpgsql as $f$
-declare v record; a record; b record; v_ma uuid; v_mb uuid; v_f record;
+declare v record; a record; b record; v_ma uuid; v_mb uuid; v_f record; v_h record;
 begin
   select * into v from tests.person('Vorstand', 'vorstand') limit 1;
   select * into a from tests.person('Anna') limit 1;
@@ -281,13 +281,24 @@ begin
                     from public.mitgliedschaften where id = v_ma), array['false', '-'],
     'Der Schlüssel ist zurück, ohne Hinweis');
 
-  -- „nein“ ohne Pfandforderung (Altbestand): Es ist nichts gefordert, also
-  -- nichts zurückzuzahlen (Folge der Entscheidung zu Frage 1).
+  -- „nein“ im Altbestand (p_ohne_forderung): Das Pfand ist vor der App
+  -- bezahlt und wird zurückgezahlt (Berichtigung von Lucas zu Frage 1).
   perform tests.act_as(v.auth_id);
   perform public.schluessel_setzen(v_mb, false);
-  return next is((select count(*)::integer from public.pfand_hinweise() h where h.mitgliedschaft_id = v_mb), 0,
-    'Ohne Pfandforderung kein Hinweis bei der Rückgabe');
+  select * into v_h from public.pfand_hinweise() x where x.mitgliedschaft_id = v_mb;
   perform set_config('role', 'postgres', true);
+  return next is(array[v_h.art, v_h.betrag_cent::text], array['zurueckzahlen', '5000'],
+    'Altbestand gibt den Schlüssel zurück: Hinweis zurückzahlen in Höhe der Einstellung');
+  return next ok((select pfand_vor_app from public.mitgliedschaften where id = v_mb),
+    'p_ohne_forderung hat sich gemerkt: Pfand vor der App bezahlt');
+  return next ok(not (select pfand_vor_app from public.mitgliedschaften where id = v_ma),
+    'ein „ja“ mit Forderung nicht');
+
+  perform tests.act_as(v.auth_id);
+  perform public.pfand_erledigen(v_mb);
+  perform set_config('role', 'postgres', true);
+  return next ok(not (select pfand_vor_app from public.mitgliedschaften where id = v_mb),
+    'Abhaken leert pfand_vor_app');
 end; $f$;
 
 /** Bezahltes Pfand: Hinweis statt Storno; Abhaken schließt ihn. */
@@ -329,8 +340,9 @@ begin
 end; $f$;
 
 /**
- * Entscheidung von Lucas zu Frage 1: Austritt mit Schlüssel ergibt immer
- * einen Hinweis. Ohne zurückzuzahlendes Pfand Betrag 0 und „zurückfordern“.
+ * Entscheidung von Lucas zu Frage 1 mit Berichtigung: Austritt mit Schlüssel
+ * ergibt immer einen Hinweis. Altbestand (Pfand vor der App bezahlt):
+ * zurückzahlen. Gefordert, nie bezahlt, storniert: zurückfordern mit 0.
  */
 create or replace function tests.test_schluessel_austritt_immer_hinweis()
 returns setof text language plpgsql as $f$
@@ -353,10 +365,11 @@ begin
   select * into hb from public.pfand_hinweise() h where h.mitgliedschaft_id = v_mb;
   perform set_config('role', 'postgres', true);
   return next is(array[ha.art, ha.betrag_cent::text], array['zurueckfordern', '0'],
-    'Unbezahltes Pfand: storniert, Hinweis den Schlüssel zurückzufordern');
+    'Gefordert und unbezahlt: storniert, Hinweis den Schlüssel zurückzufordern, Betrag 0');
   return next ok((select storniert_am is not null from public.forderungen where mitgliedschaft_id = v_ma and art = 'schluesselpfand'),
     'das Pfand ist storniert');
-  return next is(array[hb.art, hb.betrag_cent::text], array['zurueckfordern', '0'], 'Nie gefordert: ebenso');
+  return next is(array[hb.art, hb.betrag_cent::text], array['zurueckzahlen', '5000'],
+    'Altbestand tritt aus: Hinweis zurückzahlen in Höhe der Einstellung (Berichtigung von Lucas)');
 
   perform tests.act_as(v.auth_id);
   perform public.pfand_erledigen(v_ma);
