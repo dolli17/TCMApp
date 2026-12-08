@@ -100,7 +100,7 @@ end; $f$;
 create or replace function tests.test_gastgebuehr_nach_spielbeginn()
 returns setof text language plpgsql as $f$
 declare a record; pw record; v record; v_storno uuid; v_tausch uuid; v_platz uuid := tests.platz();
-        v_beginn timestamptz := date_trunc('hour', now()) - interval '30 minutes';
+        v_beginn timestamptz := date_trunc('minute', now()) - interval '10 minutes';
         x_0 timestamptz := tests.slot(2, 10); x_1 timestamptz := tests.slot(2, 12);
 begin
   select * into a from tests.person() limit 1;

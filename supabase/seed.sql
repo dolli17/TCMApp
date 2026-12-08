@@ -57,6 +57,10 @@
 --                                         Doppel mit Suche (übermorgen 17 Uhr,
 --                                         P2), Kai mit Lina (in drei Tagen
 --                                         16 Uhr, P3)
+--   eine Sperrung                         P8 in vier Tagen 8 bis 12 Uhr,
+--                                         Platzpflege „Linien nachziehen“
+--   eine Serie                            Training mittwochs 18 bis 20 Uhr auf
+--                                         P4, acht Wochen
 --
 -- Die Ids sind fest, damit Tests von Hand und Aufrufe über die lokale API sie
 -- kennen: Personen 00000000-0000-4000-a000-0000000000xx, Anmeldungen
@@ -485,5 +489,24 @@ begin
     ((v_heute + 3) + time '16:00') at time zone 'Europe/Berlin', 'einzel',
     array['00000000-0000-4000-a000-000000000009']::uuid[]);
 
+  perform set_config('request.jwt.claims', null, true);
+end $$;
+
+-- ---------------------------------------------------------------------------
+-- Sperrung und Serie (Paket 5), angelegt vom Platzwart Paul: Platz 8 in vier
+-- Tagen vormittags gesperrt, Training jeden Mittwoch auf Platz 4 für acht
+-- Wochen.
+-- ---------------------------------------------------------------------------
+do $$
+declare
+  v_heute date := (now() at time zone 'Europe/Berlin')::date;
+begin
+  perform set_config('request.jwt.claims',
+    json_build_object('sub', '00000000-0000-4000-b000-000000000003', 'role', 'authenticated')::text, true);
+  perform public.sperrung_anlegen(array['00000000-0000-4000-c000-000000000008']::uuid[],
+    ((v_heute + 4) + time '08:00') at time zone 'Europe/Berlin',
+    ((v_heute + 4) + time '12:00') at time zone 'Europe/Berlin', 'platzpflege', 'Linien nachziehen');
+  perform public.serie_anlegen('00000000-0000-4000-c000-000000000004', 'training', 3, time '18:00', time '20:00',
+    v_heute, v_heute + 55, 'Mannschaftstraining Herren');
   perform set_config('request.jwt.claims', null, true);
 end $$;

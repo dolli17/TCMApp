@@ -105,7 +105,7 @@ begin
   select * into e from tests.person() limit 1;
   v_id := tests.buchung(v_platz, tests.slot(2, 10), a.person_id, 'einzel', array[b.person_id]);
   v_voll := tests.suche(a.auth_id, v_platz, tests.slot(2, 12), null, null, null, array[b.person_id, c.person_id]);
-  v_lauf := tests.buchung(v_platz, date_trunc('hour', now()) - interval '30 minutes', a.person_id, 'doppel', array[b.person_id]);
+  v_lauf := tests.buchung(v_platz, date_trunc('minute', now()) - interval '10 minutes', a.person_id, 'doppel', array[b.person_id]);
   update public.belegungen set sucht_mitspieler = true where id = v_lauf;
 
   perform tests.act_as(c.auth_id);
@@ -138,7 +138,7 @@ begin
   select * into c from tests.person() limit 1;
   select * into d from tests.person() limit 1;
   v_id := tests.buchung(v_platz, tests.slot(2, 10), a.person_id, 'doppel', array[b.person_id, c.person_id]);
-  v_lauf := tests.buchung(v_platz, date_trunc('hour', now()) - interval '30 minutes', a.person_id, 'doppel', array[b.person_id, c.person_id]);
+  v_lauf := tests.buchung(v_platz, date_trunc('minute', now()) - interval '10 minutes', a.person_id, 'doppel', array[b.person_id, c.person_id]);
 
   perform tests.act_as(b.auth_id);
   return next throws_ok(format('select public.buchung_suche_setzen(%L, true)', v_id),
@@ -543,7 +543,7 @@ begin
   select * into pw from tests.person('Platzwart', 'platzwart') limit 1;
   select * into v from tests.person('Vorstand', 'vorstand') limit 1;
   v_id := tests.buchung(v_platz, tests.slot(4, 16), a.person_id, 'einzel', array[b.person_id]);
-  v_lauf := tests.buchung(v_platz, date_trunc('hour', now()) - interval '30 minutes', a.person_id, 'einzel', array[b.person_id]);
+  v_lauf := tests.buchung(v_platz, date_trunc('minute', now()) - interval '10 minutes', a.person_id, 'einzel', array[b.person_id]);
 
   perform tests.act_as(pw.auth_id);
   return next lives_ok(format('select public.buchung_mitspieler_setzen(%L, array[%L]::uuid[])', v_id, c.person_id),

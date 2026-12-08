@@ -374,7 +374,7 @@ begin
 
   v_id := tests.buchung(v_platz, tests.slot(2, 10), a.person_id, 'einzel', array[b.person_id]);
   v_kind := tests.buchung(v_platz, tests.slot(2, 12), k.person_id, 'einzel', array[b.person_id]);
-  v_lauf := tests.buchung(v_platz, date_trunc('hour', now()) - interval '30 minutes', a.person_id, 'einzel', array[b.person_id]);
+  v_lauf := tests.buchung(v_platz, date_trunc('minute', now()) - interval '10 minutes', a.person_id, 'einzel', array[b.person_id]);
 
   perform tests.act_as(fremd.auth_id);
   return next throws_ok(format('select public.buchung_stornieren(%L)', v_id),
@@ -477,7 +477,7 @@ begin
   return next is((select count(*)::integer from public.benachrichtigungen where empfaenger_id = b.person_id), 0,
     'Der Austragende bekommt keine Nachricht');
 
-  v_lauf := tests.buchung(v_platz, date_trunc('hour', now()) - interval '30 minutes', a.person_id, 'einzel', array[b.person_id]);
+  v_lauf := tests.buchung(v_platz, date_trunc('minute', now()) - interval '10 minutes', a.person_id, 'einzel', array[b.person_id]);
   perform tests.act_as(b.auth_id);
   return next throws_ok(format('select public.buchung_austragen(%L)', v_lauf),
     '23514', 'Die Spielzeit hat bereits begonnen.', 'Nach Spielbeginn trägt sich niemand aus');

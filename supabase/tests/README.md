@@ -36,6 +36,7 @@ Schema `tests` liegen, bis `pnpm db:reset` sie entfernt.
 | `15_plaetze.sql` | Stammdaten der Arten und Einstellungen, keine Überschneidung auch als Tabellenbesitzer, Sorte der Art, Regeln der Belegung und der Mitspieler, Lesen und Schreiben der fünf Tabellen, Sichtbarkeit nach sieben Tagen und Spalten für Mitglieder, Plätze und Arten pflegen (nur volle Rechte), `plaetze_aktiv`, `belegungsarten_aktiv`, `belegung_text`, `belegung_melden`; dazu die Helfer für Paket 5 |
 | `16_buchungen.sql` | Anlegen mit allen Prüfungen (Zeit, Kontingent, Platz belegt oder stillgelegt, Mitspieler Mitglied und einmalig, `p_sucht` leer, Mengengrenze), Buchen und Stornieren für ein Kind, Stornieren und Austragen mit Nachrichten, Sperre der Zeile, `meine_buchungen`, `tagesplan`, Protokoll, Onboarding, `anon` und Theke |
 | `17_mitspieler_suche.sql` | Mitspielen, Suche ein und aus (Mindestbesetzung), `offene_spiele`, Suchfilter nach LK und Damen/Herren, Besetzung ändern (auch nach Spielbeginn), Mengengrenze der Besetzung, „spielt schon“ |
+| `18_platzverwaltung.sql` | Rechte der Platzverwaltung, Sperrungen anlegen, ändern und aufheben, Verdrängen (ein Wortlaut, Suche endet, Gastgebühr), Serien mit Vorschau, Ändern, Beenden und Absagen, Umsetzen, `plaetze_uebersicht`, Protokoll, Austritt |
 | `19_gastgebuehr.sql` | Gastgebühr je Gast, Zahler bei Kindern, folgt Besetzung und Storno, bleibt nach Spielbeginn, im Einzug und bezahlt, Gebühr 0, kein doppelter Abgleich |
 | `99_runtests.sql` | Führt die Suite aus |
 | `alt/` | Die Tests vor dem Umbau. Jedes Paket holt seine Dateien übersetzt zurück. Ist der Ordner leer, fehlt nichts. |
@@ -94,6 +95,7 @@ schreibt und nur die eigenen Zeilen liest.
 | `tests.sperrmodi(belegung)` | Sperrmodi auf der Zeile einer Belegung (pgrowlocks) |
 | `tests.spieler(lk, geschlecht, rolle)`, `tests.suche(...)`, `tests.sieht(auth, belegung)`, `tests.plan_zeile(auth, belegung)` | Suche anlegen und prüfen, wer sie sieht |
 | `tests.gastgebuehren(belegung)` | Zahl der nicht stornierten Gastgebühren |
+| `tests.wochentag(tage)` | Wochentag eines Tages ab heute, wie `serien.wochentag` zählt |
 
 Nach einem Wechsel auf `authenticated` oder `anon` besteht **kein** Zugriff
 mehr auf das Schema `tests`. Vor jedem weiteren Helfer deshalb zurück:

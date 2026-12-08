@@ -162,14 +162,14 @@ Neu in Paket 3, ohne Vorgänger: `beitragsstaffel_setzen`, `mein_beitrag`, `antr
 | `private.forderung_aus_entwurf` | H | geld | `private.forderung_aus_lastschrift` |
 | `private.forderung_gesperrt` | H | geld | `private.forderung_einzugsstand` mit `private.forderung_hand_pruefen` |
 | `private.forderung_wem` | H | geld, person | `private.forderung_person_name` |
-| `private.gastgebuehr_entfallen` | H | geld | verschoben nach Paket 5 (Gastgebühr) |
+| `private.gastgebuehr_entfallen` | H | geld | Paket 5: `private.gastgebuehr_abgleichen` (eine Stelle für die Gastgebühr) |
 | `private.guard_collection_date` | T | geld | `private.einzug_schuetzen` (Einzugstag und Stände) |
 | `private.guard_prenotification` | T | geld | `private.einzugstag_pruefen` (Frist der Vorabankündigung beim Anlegen) |
 | `private.next_mandate_reference` | H | geld, person | `private.naechste_mandatsreferenz` |
 | `private.onboarding_status` | H | geld, person, sonstiges | `private.onboarding_schritte` (Paket 2; den Schritt `mandat` ergänzt Paket 4) |
 | `private.sepa_mandatstext` | H |  | `private.mandatstext` |
-| `private.sync_guest_charges` | H | geld | verschoben nach Paket 5 (Gastgebühr) |
-| `private.waive_guest_charges` | H | geld | verschoben nach Paket 5 (Gastgebühr) |
+| `private.sync_guest_charges` | H | geld | Paket 5: `private.gastgebuehr_abgleichen` |
+| `private.waive_guest_charges` | H | geld | Paket 5: `private.gastgebuehr_abgleichen` |
 | `public.add_bank_account` | R | geld, person | `mandat_erteilen` (Konto), `mandat_erfassen` (Verwaltung); eine Bankverbindung entsteht nur mit einem Mandat |
 | `public.add_charges_to_debit_batch` | R | geld | entfällt (Einzug von Hand über `einzug_vorbereiten` mit Tag und Arten) |
 | `public.announce_charges` | R | geld, sonstiges | `einzug_vorbereiten` (die Vorabankündigung entsteht mit dem Einzug) |
@@ -210,7 +210,7 @@ Neu in Paket 3, ohne Vorgänger: `beitragsstaffel_setzen`, `mein_beitrag`, `antr
 | `public.member_delete_impact` | R | arbeitsdienst, geld, getraenke, plaetze | `konto_loeschen_pruefen` (Paket 2; Belege verhindern das Löschen nicht mehr, sie bleiben ohne Personenbezug; offene Forderungen ergänzt Paket 4 in `private.konto_loeschen_hindernisse`) |
 | `public.member_finances` | R | geld | `person_finanzen` |
 | `public.mod97` | H |  | entfällt (in `private.iban_gueltig`) |
-| `public.move_booking` | R | geld, plaetze, sonstiges | verschoben nach Paket 5 (Belegungen) |
+| `public.move_booking` | R | geld, plaetze, sonstiges | Paket 5: `public.buchung_umsetzen` |
 | `public.my_charges` | R | geld, person | `meine_forderungen`, `meine_lastschriften` |
 | `public.my_onboarding` | R | beitrag, geld, person | `mein_onboarding` (Paket 2; `mandat_vorschau` ergänzt Paket 4) |
 | `public.naechster_einzugstag` | R | sonstiges | `naechster_einzugstag` (immer ein Bankarbeitstag) |
@@ -230,45 +230,45 @@ Neu in Paket 4, ohne Vorgänger: `mandat_vorschau`, `zahlen_beenden`, `mandat_sp
 
 | Alt | Art | Tabellen | Neu |
 |---|---|---|---|
-| `private.booking_label` | H | plaetze |  |
-| `private.bookings_spielt_schon` | T | plaetze |  |
-| `private.buchung_sichtbar` | H | plaetze |  |
-| `private.buchung_stornieren` | H | plaetze, sonstiges |  |
-| `private.darf_plaetze` | H | person |  |
-| `private.lk_zahl` | H |  |  |
-| `private.open_booking_count` | H | plaetze |  |
-| `private.passt_zur_suche` | H | person |  |
-| `private.pruefe_spielt_schon` | H |  |  |
-| `private.series_occurrences` | H |  |  |
-| `private.spielt_schon` | H | plaetze |  |
-| `private.suchfilter_leeren` | T |  |  |
-| `private.suchfilter_pruefen` | H |  |  |
-| `public.booking_settings` | R |  |  |
-| `public.booking_types_aktiv` | R | plaetze |  |
-| `public.cancel_booking` | R | plaetze |  |
-| `public.cancel_series_occurrence` | R | plaetze |  |
-| `public.court_overview` | R | plaetze |  |
-| `public.courts_aktiv` | R | plaetze |  |
-| `public.create_blocking` | R | plaetze, sonstiges |  |
-| `public.create_booking` | R | person, plaetze, sonstiges |  |
-| `public.create_series` | R | plaetze, sonstiges |  |
-| `public.day_schedule` | R | person, plaetze |  |
-| `public.end_series` | R | plaetze |  |
-| `public.join_booking` | R | plaetze, sonstiges |  |
-| `public.leave_booking` | R | plaetze, sonstiges |  |
-| `public.my_booking_quota` | R |  |  |
-| `public.my_bookings` | R | person, plaetze |  |
-| `public.open_matches` | R | person, plaetze |  |
-| `public.preview_series` | R | person, plaetze |  |
-| `public.reorder_courts` | R | plaetze |  |
-| `public.series_overview` | R | plaetze |  |
-| `public.set_court_active` | R | plaetze |  |
-| `public.set_partner_wanted` | R | plaetze |  |
-| `public.update_blocking` | R | plaetze, sonstiges |  |
-| `public.update_booking_players` | R | person, plaetze, sonstiges |  |
-| `public.update_series` | R | plaetze, sonstiges |  |
-| `public.upsert_booking_type` | R | plaetze |  |
-| `public.upsert_court` | R | plaetze |  |
+| `private.booking_label` | H | plaetze | `private.belegung_text` |
+| `private.bookings_spielt_schon` | T | plaetze | `private.belegung_spielt_schon` (Trigger `belegungen_spielt_schon`) |
+| `private.buchung_sichtbar` | H | plaetze | `private.belegung_sichtbar` (Mitglieder sehen Mitspieler über die betroffene Person) |
+| `private.buchung_stornieren` | H | plaetze, sonstiges | `private.belegung_stornieren` (die eine Stelle für jedes Storno) |
+| `private.darf_plaetze` | H | person | `private.darf_plaetze` |
+| `private.lk_zahl` | H |  | `private.lk_zahl` |
+| `private.open_booking_count` | H | plaetze | `private.offene_buchungen` |
+| `private.passt_zur_suche` | H | person | `private.passt_zur_suche` |
+| `private.pruefe_spielt_schon` | H |  | `private.pruefe_spielt_schon` |
+| `private.series_occurrences` | H |  | `private.serientermine` |
+| `private.spielt_schon` | H | plaetze | `private.spielt_schon` |
+| `private.suchfilter_leeren` | T |  | `private.suchfilter_leeren` |
+| `private.suchfilter_pruefen` | H |  | `private.suchfilter_pruefen` (nur noch `weiblich` und `maennlich`) |
+| `public.booking_settings` | R |  | `public.buchungsregeln` (auch für die Theke) |
+| `public.booking_types_aktiv` | R | plaetze | `public.belegungsarten_aktiv` |
+| `public.cancel_booking` | R | plaetze | `public.buchung_stornieren` (nur Buchungen) und `public.sperrung_aufheben` (Sperrungen) |
+| `public.cancel_series_occurrence` | R | plaetze | `public.serientermin_absagen` |
+| `public.court_overview` | R | plaetze | `public.plaetze_uebersicht` |
+| `public.courts_aktiv` | R | plaetze | `public.plaetze_aktiv` |
+| `public.create_blocking` | R | plaetze, sonstiges | `public.sperrung_anlegen` |
+| `public.create_booking` | R | person, plaetze, sonstiges | `public.buchung_anlegen` |
+| `public.create_series` | R | plaetze, sonstiges | `public.serie_anlegen` |
+| `public.day_schedule` | R | person, plaetze | `public.tagesplan` |
+| `public.end_series` | R | plaetze | `public.serie_beenden` |
+| `public.join_booking` | R | plaetze, sonstiges | `public.buchung_mitspielen` |
+| `public.leave_booking` | R | plaetze, sonstiges | `public.buchung_austragen` |
+| `public.my_booking_quota` | R |  | `public.mein_kontingent` |
+| `public.my_bookings` | R | person, plaetze | `public.meine_buchungen` |
+| `public.open_matches` | R | person, plaetze | `public.offene_spiele` |
+| `public.preview_series` | R | person, plaetze | `public.serie_vorschau` |
+| `public.reorder_courts` | R | plaetze | `public.plaetze_sortieren` |
+| `public.series_overview` | R | plaetze | `public.serien_uebersicht` |
+| `public.set_court_active` | R | plaetze | `public.platz_aktiv_setzen` |
+| `public.set_partner_wanted` | R | plaetze | `public.buchung_suche_setzen` |
+| `public.update_blocking` | R | plaetze, sonstiges | `public.sperrung_aendern` |
+| `public.update_booking_players` | R | person, plaetze, sonstiges | `public.buchung_mitspieler_setzen` |
+| `public.update_series` | R | plaetze, sonstiges | `public.serie_aendern` |
+| `public.upsert_booking_type` | R | plaetze | `public.belegungsart_speichern` |
+| `public.upsert_court` | R | plaetze | `public.platz_speichern` |
 
 ## Paket 6
 

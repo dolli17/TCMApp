@@ -63,7 +63,10 @@ begin
       'plaetze_aktiv', 'belegungsarten_aktiv',
       'buchung_anlegen', 'buchung_stornieren', 'buchung_austragen', 'buchung_mitspielen',
       'buchung_suche_setzen', 'buchung_mitspieler_setzen', 'mein_kontingent', 'meine_buchungen',
-      'offene_spiele', 'tagesplan', 'buchungsregeln'
+      'offene_spiele', 'tagesplan', 'buchungsregeln',
+      'buchung_umsetzen', 'sperrung_anlegen', 'sperrung_aendern', 'sperrung_aufheben', 'serie_vorschau',
+      'serie_anlegen', 'serie_aendern', 'serie_beenden', 'serientermin_absagen', 'serien_uebersicht',
+      'plaetze_uebersicht'
     ]) n),
     'authenticated ruft genau die RPCs für Person und Verwaltung auf (Pakete 1 bis 5)');
 
