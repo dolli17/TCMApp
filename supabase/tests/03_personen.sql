@@ -60,7 +60,10 @@ begin
       'forderung_akte', 'einzuege_uebersicht', 'einzug', 'ohne_mandat', 'klaerungen',
       -- Paket 5
       'platz_speichern', 'platz_aktiv_setzen', 'plaetze_sortieren', 'belegungsart_speichern',
-      'plaetze_aktiv', 'belegungsarten_aktiv'
+      'plaetze_aktiv', 'belegungsarten_aktiv',
+      'buchung_anlegen', 'buchung_stornieren', 'buchung_austragen', 'buchung_mitspielen',
+      'buchung_suche_setzen', 'buchung_mitspieler_setzen', 'mein_kontingent', 'meine_buchungen',
+      'offene_spiele', 'tagesplan', 'buchungsregeln'
     ]) n),
     'authenticated ruft genau die RPCs für Person und Verwaltung auf (Pakete 1 bis 5)');
 
