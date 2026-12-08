@@ -24,6 +24,16 @@
 --       test_konto_loeschen_hindernisse_geld, test_konto_loeschen_geld,
 --       test_ich_mandat, test_beitraege_vorschau_ohne_mandat
 --
+-- Entscheidungen von Lucas zu PR #220: test_ruecklastschrift_grund_nicht_beim_mitglied (1),
+-- test_forderung_betrag_fest (2), test_korrektur_bezahlt,
+-- test_korrektur_im_einzug, test_korrektur_gemischt (4),
+-- test_mandat_gesperrt_nicht_selbst_ersetzen (5),
+-- test_minderjaehrig_ohne_zahler (6), test_zuletzt_genutzt_erst_eingezogen (7).
+-- Befunde der Prüfer vor dem PR: test_posten_nur_einziehbar,
+-- test_einreichen_prueft_mandat, test_geld_nicht_leeren,
+-- test_aufgeloest_von_nur_mit_aufloesung, test_einziehen_je_lastschrift,
+-- test_herausgenommen_nicht_in_klaerung.
+--
 -- Übernommen aus alt/14_ruecklaeufer.sql (Rücklastschrift mit Gebühr,
 -- erneut einziehen, Sperre), alt/48_einzug_automatisch.sql (Monatslauf
 -- legt einen Einzug an, kein zweiter, eingezogen nach Tagen, Erinnerung
@@ -99,7 +109,7 @@ begin
 
   perform tests.rueckgabe(tests.lastschrift(v_e, c.person_id), '{"folge": "storniert", "grund": "Kulanz"}');
   return next is((select array[private.forderung_stand(id), storno_grund] from public.forderungen where id = c.forderung_id),
-    array['storniert', 'Rücklastschrift: Kulanz'], 'storniert: Storno mit dem Grund');
+    array['storniert', 'Rücklastschrift'], 'storniert: Storno-Grund ohne den Freitext der Rückgabe (Entscheidung 1)');
 
   perform tests.rueckgabe(tests.lastschrift(v_e, d.person_id), '{"folge": "melden"}');
   return next is(private.forderung_stand(d.forderung_id), 'zur_klaerung', 'melden: zur Klärung');
@@ -936,6 +946,240 @@ begin
 
   return next ok(not exists (select 1 from jsonb_array_elements(public.forderung_akte(a.forderung_id) -> 'verlauf') e
                               where e ->> 'art' = 'rueckgabe'), 'Die Akte der herausgenommenen Forderung zeigt keine Rückgabe');
+end; $f$;
+
+-- ---------------------------------------------------------------------------
+-- Entscheidungen von Lucas zu PR #220 (08.12.2026)
+-- ---------------------------------------------------------------------------
+
+/** 1: Der Grund der Rückgabe erreicht das Mitglied nicht. */
+create or replace function tests.test_ruecklastschrift_grund_nicht_beim_mitglied()
+returns setof text language plpgsql as $f$
+declare a record; b record; v_e uuid; v_ra jsonb; v_rb jsonb;
+begin
+  select * into a from tests.zahler('Anna', 1);
+  select * into b from tests.zahler('Bert', 2);
+  v_e := tests.einzug();
+  perform tests.eingezogen(v_e);
+  perform tests.rueckgabe(tests.lastschrift(v_e, a.person_id), '{"folge": "storniert", "grund": "Insolvenz laut Bank"}');
+  perform tests.rueckgabe(tests.lastschrift(v_e, b.person_id), '{"folge": "erneut", "grund": "Insolvenz laut Bank"}');
+
+  perform tests.act_as(a.auth_id);
+  v_ra := public.meine_forderungen();
+  perform set_config('role', 'postgres', true);
+  perform tests.act_as(b.auth_id);
+  v_rb := public.meine_forderungen() || public.meine_lastschriften();
+  perform set_config('role', 'postgres', true);
+  return next is(v_ra -> 0 ->> 'storno_grund', 'Rücklastschrift', 'Das Mitglied sieht nur „Rücklastschrift“');
+  return next ok(v_ra::text not like '%Insolvenz%' and v_rb::text not like '%Insolvenz%',
+    'Der Freitext der Rückgabe steht in keiner Antwort an das Mitglied');
+end; $f$;
+
+/** 2: Der Betrag einer Forderung ist fest, sobald gezahlt oder eingezogen wird. */
+create or replace function tests.test_forderung_betrag_fest()
+returns setof text language plpgsql as $f$
+declare a record; b record; c record; v_e uuid;
+begin
+  select * into a from tests.zahler('Anna', 1);
+  select * into b from tests.zahler('Bert', 2);
+  select * into c from tests.person('Cora') limit 1;
+  perform tests.forderung(c.person_id);
+
+  update public.forderungen set betrag_cent = 1200 where person_id = c.person_id;
+  return next is((select betrag_cent from public.forderungen where person_id = c.person_id), 1200,
+    'Ohne Zahlung und Lastschrift lässt sich der Betrag ändern');
+
+  perform tests.bezahlen(a.forderung_id);
+  return next throws_ok(format($$ update public.forderungen set betrag_cent = 1200 where id = %L $$, a.forderung_id), '23514',
+    'Der Betrag einer Forderung lässt sich nicht mehr ändern, sobald gezahlt oder eingezogen wird.', 'Nach einer Zahlung nicht');
+
+  v_e := tests.einzug();
+  return next throws_ok(format($$ update public.forderungen set betrag_cent = 1200 where id = %L $$, b.forderung_id), '23514',
+    'Der Betrag einer Forderung lässt sich nicht mehr ändern, sobald gezahlt oder eingezogen wird.', 'In einer Lastschrift nicht');
+  return next lives_ok(format($$ update public.forderungen set bezeichnung = 'Neu' where id = %L $$, b.forderung_id),
+    'Andere Spalten bleiben änderbar');
+end; $f$;
+
+/** Helfer: Mitglied ab dem 01.01. (oder p_beginn) mit Beitragsart und der Forderung des laufenden Jahres. */
+create or replace function tests.beitragsmitglied(p_vorname text, p_art uuid, p_beginn date default null)
+returns table (person_id uuid, mitgliedschaft_id uuid, forderung_id uuid)
+language plpgsql as $f$
+begin
+  person_id := tests.mitglied_ab(p_vorname, coalesce(p_beginn, make_date(tests.jahr(), 1, 1)));
+  mitgliedschaft_id := tests.mitgliedschaft(person_id);
+  perform tests.zuordnen(person_id, p_art);
+  perform tests.lauf(private.heute());
+  select f.id into forderung_id from public.forderungen f
+   where f.person_id = beitragsmitglied.person_id and f.art = 'beitrag' and f.zeitraum = tests.jahr()::text
+     and f.storniert_am is null;
+  return next;
+end; $f$;
+
+/** 4: Korrektur bei bezahltem Beitrag: Er bleibt, keine neue Forderung, Nachricht mit beiden Beträgen. */
+create or replace function tests.test_korrektur_bezahlt()
+returns setof text language plpgsql as $f$
+declare v record; a record; v_alt uuid := tests.beitragsart(19000); v_neu uuid := tests.beitragsart(12000); v_text text;
+begin
+  select * into v from tests.person('Vorstand', 'vorstand') limit 1;
+  select * into a from tests.beitragsmitglied('Anna', v_alt);
+  perform tests.bezahlen(a.forderung_id);
+
+  perform tests.act_as(v.auth_id);
+  return next lives_ok(format($$ select public.beitragsart_zuordnen(%L, %L, '{"korrektur": true}') $$, a.mitgliedschaft_id, v_neu),
+    'Die Korrektur scheitert nicht mehr');
+  perform set_config('role', 'postgres', true);
+  return next is((select storniert_am from public.forderungen where id = a.forderung_id), null, 'Der bezahlte Beitrag bleibt stehen');
+  perform tests.lauf(private.heute());
+  return next is((select count(*)::integer from public.forderungen
+                   where person_id = a.person_id and art = 'beitrag' and zeitraum = tests.jahr()::text and storniert_am is null), 1,
+    'Für das Jahr entsteht keine neue Forderung');
+  select text into v_text from public.benachrichtigungen where empfaenger_id = v.person_id and art = 'beitrag_korrektur';
+  return next ok(v_text like '%' || private.person_name(a.person_id) || '%' and v_text like '%' || tests.jahr() || '%'
+                 and v_text like '%190,00 €%' and v_text like '%120,00 €%',
+    'Die Verwaltung erfährt Person, Zeitraum, alten und neuen Betrag');
+end; $f$;
+
+/** 4: Korrektur bei einem Beitrag im Einzug; im Entwurf wird wie bisher storniert. */
+create or replace function tests.test_korrektur_im_einzug()
+returns setof text language plpgsql as $f$
+declare v record; a record; b record; v_alt uuid := tests.beitragsart(19000); v_neu uuid := tests.beitragsart(12000);
+        v_e uuid; v_e2 uuid;
+begin
+  select * into v from tests.person('Vorstand', 'vorstand') limit 1;
+  select * into a from tests.beitragsmitglied('Anna', v_alt);
+  perform tests.mandat(a.person_id, 1, private.heute() - 30);
+  v_e := tests.einzug();
+  perform tests.einreichen(v_e);
+  select * into b from tests.beitragsmitglied('Bert', v_alt);
+  perform tests.mandat(b.person_id, 2, private.heute() - 30);
+  v_e2 := tests.einzug(private.naechster_bankarbeitstag(private.fruehester_einzugstag() + 7));
+
+  perform tests.act_as(v.auth_id);
+  perform public.beitragsart_zuordnen(a.mitgliedschaft_id, v_neu, '{"korrektur": true}');
+  perform public.beitragsart_zuordnen(b.mitgliedschaft_id, v_neu, '{"korrektur": true}');
+  perform set_config('role', 'postgres', true);
+  return next is(private.forderung_stand(a.forderung_id), 'im_einzug', 'Im Einzug bleibt der Beitrag stehen');
+  return next ok(exists (select 1 from public.benachrichtigungen where empfaenger_id = v.person_id and art = 'beitrag_korrektur'
+                          and text like '%' || private.person_name(a.person_id) || '%'), 'mit Nachricht');
+  return next is(private.forderung_stand(b.forderung_id), 'storniert', 'Angekündigt im Entwurf: storniert wie bisher');
+  perform tests.lauf(private.heute());
+  return next is((select betrag_cent from public.forderungen where person_id = b.person_id and art = 'beitrag' and storniert_am is null),
+    12000, 'und mit der neuen Art neu berechnet');
+end; $f$;
+
+/**
+ * 4: gemischt. Beiträge haben je Jahr genau eine Forderung; "gemischt" heißt
+ * hier: Das laufende Jahr ist bezahlt und bleibt, das folgende Jahr rechnet
+ * mit der neuen Art. Einmal mit Zuordnung ab diesem Jahr, einmal mit einer
+ * aus dem Vorjahr (die Korrektur teilt sie).
+ */
+create or replace function tests.test_korrektur_gemischt()
+returns setof text language plpgsql as $f$
+declare v record; a record; b record; v_alt uuid := tests.beitragsart(19000); v_neu uuid := tests.beitragsart(12000);
+        v_jahr integer := tests.jahr();
+begin
+  select * into v from tests.person('Vorstand', 'vorstand') limit 1;
+  select * into a from tests.beitragsmitglied('Anna', v_alt);
+  select * into b from tests.beitragsmitglied('Bert', v_alt, make_date(v_jahr - 1, 3, 1));
+  perform tests.bezahlen(a.forderung_id);
+  perform tests.bezahlen(b.forderung_id);
+
+  perform tests.act_as(v.auth_id);
+  perform public.beitragsart_zuordnen(a.mitgliedschaft_id, v_neu, '{"korrektur": true}');
+  perform public.beitragsart_zuordnen(b.mitgliedschaft_id, v_neu, '{"korrektur": true}');
+  perform set_config('role', 'postgres', true);
+
+  perform tests.lauf(private.heute());
+  perform tests.lauf(make_date(v_jahr + 1, 1, 1));
+  return next is((select array_agg(betrag_cent order by zeitraum) from public.forderungen
+                   where person_id = a.person_id and art = 'beitrag' and storniert_am is null and zeitraum >= v_jahr::text),
+    array[19000, 12000], 'Ohne Teilung: dieses Jahr bleibt, das nächste mit der neuen Art');
+  return next is((select array_agg(betrag_cent order by zeitraum) from public.forderungen
+                   where person_id = b.person_id and art = 'beitrag' and storniert_am is null and zeitraum >= v_jahr::text),
+    array[19000, 12000], 'Mit Teilung ebenso, ohne zweite Forderung für dieses Jahr');
+  return next is((select count(*)::integer from public.benachrichtigungen where empfaenger_id = v.person_id and art = 'beitrag_korrektur'),
+    2, 'Je bleibender Forderung eine Nachricht');
+end; $f$;
+
+/** 5: Ein gesperrtes Mandat ersetzt die Person nicht selbst, die Verwaltung schon. */
+create or replace function tests.test_mandat_gesperrt_nicht_selbst_ersetzen()
+returns setof text language plpgsql as $f$
+declare v record; a record; v_iban text := tests.iban(99); v_neu uuid;
+begin
+  select * into v from tests.person('Vorstand', 'vorstand') limit 1;
+  select * into a from tests.zahler('Anna', 1);
+  perform private.mandat_sperren(a.mandat_id, 'Rücklastschrift', true);
+
+  perform tests.act_as(a.auth_id);
+  return next throws_ok(format($$ select public.mandat_erteilen(%L, null, true) $$, v_iban), '23514',
+    'Dein Mandat ist gesperrt. Bitte wende dich an den Vorstand.', 'Die Person erteilt kein neues');
+  perform set_config('role', 'postgres', true);
+  perform tests.act_as(v.auth_id);
+  v_neu := public.mandat_erfassen(a.person_id, v_iban, null, private.heute());
+  perform set_config('role', 'postgres', true);
+  return next is((select array_agg(stand::text order by (id = v_neu)) from public.mandate where person_id = a.person_id),
+    array['widerrufen', 'aktiv'], 'Die Verwaltung ersetzt auch ein gesperrtes');
+end; $f$;
+
+/** 6: Minderjährige ohne Zahler. */
+create or replace function tests.test_minderjaehrig_ohne_zahler()
+returns setof text language plpgsql as $f$
+declare v record; e record; e2 record; k record; v_m uuid; d jsonb;
+begin
+  perform tests.glaeubiger();
+  select * into v from tests.person('Vorstand', 'vorstand') limit 1;
+  select * into e from tests.person('Elternteil', null, true, false) limit 1;
+  select * into e2 from tests.person('Oma', null, true, false) limit 1;
+  select * into k from tests.kind(e.person_id) limit 1;
+  v_m := tests.mitgliedschaft(k.person_id);
+
+  perform tests.act_as(v.auth_id);
+  return next throws_ok(format($$ select public.zahler_setzen(%L, null) $$, v_m), '23514',
+    'Für eine minderjährige Person muss jemand zahlen. Der Zahler lässt sich nur ersetzen.', 'Den Zahler eines Kindes leeren geht nicht');
+  return next lives_ok(format($$ select public.zahler_setzen(%L, %L) $$, v_m, e2.person_id), 'Ersetzen geht');
+  perform set_config('role', 'postgres', true);
+
+  -- Ohne Zahler, etwa aus dem Import.
+  update public.mitgliedschaften set zahler_id = null where id = v_m;
+  perform private.forderung_anlegen(k.person_id, v_m, 'beitrag', 4050, 'Beitrag', '2027', private.heute());
+  return next ok(not private.braucht_mandat(k.person_id), 'Das Kind braucht kein Mandat');
+  return next is((select pflicht from private.onboarding_schritte(k.person_id) where schluessel = 'mandat'), false,
+    'Der Schritt mandat entfällt');
+  perform tests.act_as(v.auth_id);
+  d := public.ohne_mandat();
+  perform set_config('role', 'postgres', true);
+  return next is((select x ->> 'kind_ohne_zahler' from jsonb_array_elements(d) x where x ->> 'zahler_id' = k.person_id::text), 'true',
+    'In „Ohne Mandat“ als Kind ohne Zahler erkennbar');
+  perform private.monatslauf_erinnerung(private.heute());
+  return next ok(not exists (select 1 from public.benachrichtigungen where empfaenger_id = k.person_id and art = 'mandat_fehlt'),
+    'Das Kind bekommt keine Erinnerung');
+  return next ok(private.forderung_stand((select id from public.forderungen where person_id = k.person_id)) = 'offen',
+    'Die Forderung wartet');
+end; $f$;
+
+/** 7: zuletzt_genutzt_am erst mit "eingezogen", nicht beim Einreichen. */
+create or replace function tests.test_zuletzt_genutzt_erst_eingezogen()
+returns setof text language plpgsql as $f$
+declare v record; a record; b record; v_e uuid; v_e2 uuid;
+begin
+  select * into v from tests.person('Vorstand', 'vorstand') limit 1;
+  select * into a from tests.zahler('Anna', 1);
+  v_e := tests.einzug();
+  perform tests.einreichen(v_e);
+  return next is((select zuletzt_genutzt_am from public.mandate where id = a.mandat_id), null, 'Beim Einreichen noch nicht');
+  perform tests.zurueckdatieren(v_e, 10);
+  perform private.lastschrift_schalten(tests.lastschrift(v_e, a.person_id), 'eingezogen');
+  return next is((select zuletzt_genutzt_am from public.mandate where id = a.mandat_id),
+    (select einzugstag from public.einzuege where id = v_e), 'Mit „eingezogen“ der Einzugstag');
+
+  select * into b from tests.zahler('Bert', 2);
+  v_e2 := tests.einzug();
+  perform tests.einreichen(v_e2);
+  perform tests.act_as(v.auth_id);
+  perform public.einzug_abgelehnt(v_e2, null);
+  perform set_config('role', 'postgres', true);
+  return next is((select zuletzt_genutzt_am from public.mandate where id = b.mandat_id), null,
+    'Eine abgelehnte Datei verlängert die Frist nicht');
 end; $f$;
 
 select extensions.plan(1);

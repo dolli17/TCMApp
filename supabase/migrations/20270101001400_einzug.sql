@@ -276,6 +276,32 @@ create trigger lastschrift_posten_einziehbar
 
 alter table public.lastschrift_posten enable row level security;
 
+/**
+ * Der Betrag einer Forderung ist fest, sobald es eine Zahlung oder einen
+ * Posten in einer Lastschrift gibt (Entscheidung Lucas zu PR #220, Frage 2).
+ * Sonst stimmte der berechnete Stand nicht mehr.
+ */
+create function private.forderung_betrag_fest()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if new.betrag_cent is distinct from old.betrag_cent
+     and (exists (select 1 from public.zahlungen z where z.forderung_id = old.id)
+          or exists (select 1 from public.lastschrift_posten x where x.forderung_id = old.id)) then
+    raise exception 'Der Betrag einer Forderung lässt sich nicht mehr ändern, sobald gezahlt oder eingezogen wird.'
+      using errcode = 'check_violation';
+  end if;
+  return new;
+end;
+$$;
+
+create trigger forderungen_betrag_fest
+  before update of betrag_cent on public.forderungen
+  for each row execute function private.forderung_betrag_fest();
+
 -- ---------------------------------------------------------------------------
 -- 2.7 rueckgaben
 -- ---------------------------------------------------------------------------
@@ -657,8 +683,6 @@ begin
   end if;
 
   if p_stand = 'eingereicht' then
-    update public.mandate set zuletzt_genutzt_am = greatest(coalesce(zuletzt_genutzt_am, v_e.einzugstag), v_e.einzugstag)
-     where id = v_l.mandat_id;
     update public.lastschriften set stand = 'eingereicht' where id = p_id;
 
   elsif p_stand = 'verworfen' then
@@ -667,6 +691,10 @@ begin
 
   elsif p_stand = 'eingezogen' then
     update public.lastschriften set stand = 'eingezogen', eingezogen_am = private.heute() where id = p_id;
+    -- Genutzt ist das Mandat erst, wenn eingezogen ist; eine abgelehnte
+    -- Datei verlängert die Frist nicht (Entscheidung Lucas zu PR #220, Frage 7).
+    update public.mandate set zuletzt_genutzt_am = greatest(coalesce(zuletzt_genutzt_am, v_e.einzugstag), v_e.einzugstag)
+     where id = v_l.mandat_id;
     for v_p in select x.forderung_id, x.betrag_cent from public.lastschrift_posten x where x.lastschrift_id = p_id and x.gilt loop
       perform private.zahlung_buchen(v_p.forderung_id, v_p.betrag_cent, 'lastschrift', 'lastschrift',
                                      v_e.einzugstag, null, p_id);
@@ -1438,7 +1466,7 @@ begin
                                      p_weg, 'hand', private.heute(), 'Nach Rücklastschrift', null, p_rueckgabe);
     elsif p_folge = 'storniert' then
       perform private.forderung_stornieren(v_f,
-        'Rücklastschrift' || coalesce(': ' || nullif(btrim(coalesce(p_grund, '')), ''), ''));
+        'Rücklastschrift');
     end if;
   end loop;
 end;

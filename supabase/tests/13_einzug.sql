@@ -351,12 +351,14 @@ begin
 
   -- geplant → eingereicht
   perform tests.einreichen(v_e);
-  return next is((select zuletzt_genutzt_am from public.mandate where id = a.mandat_id),
-    (select einzugstag from public.einzuege where id = v_e), 'geplant → eingereicht: Mandat zuletzt genutzt am Einzugstag');
+  return next is((select zuletzt_genutzt_am from public.mandate where id = a.mandat_id), null,
+    'geplant → eingereicht: das Mandat gilt noch nicht als genutzt (Entscheidung 7, PR #220)');
 
   -- eingereicht → eingezogen
   perform tests.zurueckdatieren(v_e, 8);
   perform private.lastschrift_schalten(v_la, 'eingezogen');
+  return next is((select zuletzt_genutzt_am from public.mandate where id = a.mandat_id), private.heute() - 8,
+    'eingereicht → eingezogen: Mandat zuletzt genutzt am Einzugstag');
   select * into z from public.zahlungen where forderung_id = a.forderung_id;
   return next is(array[z.betrag_cent::text, z.weg::text, z.quelle::text, z.datum::text, z.lastschrift_id::text],
     array['1000', 'lastschrift', 'lastschrift', (private.heute() - 8)::text, v_la::text],

@@ -276,7 +276,7 @@ comment on table public.mandate is
   'SEPA-Basislastschriftmandat einer Person. Stand aktiv, gesperrt, widerrufen, erloschen. Kein Sequenztyp: Jede Lastschrift ist RCUR.';
 comment on column public.mandate.referenz is 'TCM-<Jahr>-<laufende Nummer, fünfstellig>.';
 comment on column public.mandate.zuletzt_genutzt_am is
-  'Einzugstag der letzten eingereichten Lastschrift. 36 Monate danach (sonst nach erteilt_am) erlischt das Mandat.';
+  'Einzugstag der letzten eingezogenen Lastschrift. 36 Monate danach (sonst nach erteilt_am) erlischt das Mandat.';
 comment on column public.mandate.erteilt_online_am is 'Leer: vom Vorstand erfasst (Mandat auf Papier).';
 comment on column public.mandate.sperrgrund is 'Intern. Geht nicht an Mitglieder.';
 
@@ -614,7 +614,10 @@ stable
 security definer
 set search_path = ''
 as $$
-  select exists (select 1 from public.mitgliedschaften m
+  -- Eine minderjährige Person braucht nie selbst ein Mandat; ohne Zahler
+  -- warten ihre Forderungen (Entscheidung Lucas zu PR #220, Frage 6).
+  select not private.ist_minderjaehrig(p_person) and (
+         exists (select 1 from public.mitgliedschaften m
                   where m.person_id = p_person and m.zahler_id is null
                     and (m.ende is null or m.ende >= private.heute()))
       or exists (select 1 from public.mitgliedschaften m
@@ -625,7 +628,7 @@ as $$
                     and (f.person_id = p_person
                          or f.person_id in (select m.person_id from public.mitgliedschaften m where m.zahler_id = p_person))
                     and private.forderung_zahler(f.id) = p_person
-                    and private.forderung_einziehbar(f.id));
+                    and private.forderung_einziehbar(f.id)));
 $$;
 
 /**
@@ -867,6 +870,13 @@ begin
   -- 2.
   if not coalesce(p_zustimmung, false) then
     raise exception 'Bitte bestätige das Mandat ausdrücklich.' using errcode = 'invalid_parameter_value';
+  end if;
+
+  -- Ein gesperrtes Mandat ersetzt nur die Verwaltung (mandat_erfassen),
+  -- sonst hebelte ein neues Mandat die Sperre aus (Entscheidung Lucas zu
+  -- PR #220, Frage 5).
+  if exists (select 1 from public.mandate m where m.person_id = v_ich and m.stand = 'gesperrt') then
+    raise exception 'Dein Mandat ist gesperrt. Bitte wende dich an den Vorstand.' using errcode = 'check_violation';
   end if;
 
   -- 3. bis 9.
@@ -1129,6 +1139,10 @@ begin
     if not private.volljaehrig_am(v_z.geburtsdatum) then
       raise exception 'Der Zahler muss volljährig sein.' using errcode = 'check_violation';
     end if;
+  elsif v_m.zahler_id is not null and private.ist_minderjaehrig(v_m.person_id) then
+    -- Entscheidung Lucas zu PR #220, Frage 6: ersetzen ja, leeren nein.
+    raise exception 'Für eine minderjährige Person muss jemand zahlen. Der Zahler lässt sich nur ersetzen.'
+      using errcode = 'check_violation';
   end if;
 
   update public.mitgliedschaften set zahler_id = p_zahler where id = v_m.id;

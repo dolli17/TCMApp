@@ -105,6 +105,8 @@ begin
           where f.storniert_am is null and private.forderung_einziehbar(f.id)) x
     join public.personen p on p.id = x.zahler and p.geloescht_am is null
     where private.gueltiges_mandat(x.zahler, private.heute()) is null
+      -- Ein Kind ohne Zahler bekommt keine Erinnerung; es steht in ohne_mandat.
+      and not private.ist_minderjaehrig(x.zahler)
       and not exists (select 1 from public.mandate m where m.person_id = x.zahler and m.stand = 'gesperrt')
       and not exists (select 1 from public.benachrichtigungen b
                        where b.empfaenger_id = x.zahler and b.art = 'mandat_fehlt'
@@ -644,6 +646,8 @@ begin
     select jsonb_agg(jsonb_build_object(
              'zahler_id', x.zahler, 'name', private.person_name(x.zahler), 'summe_cent', x.summe, 'anzahl', x.anzahl,
              'aelteste_faelligkeit', x.aelteste,
+             -- Eine minderjährige Person zahlt nur selbst, wenn kein Zahler eingetragen ist.
+             'kind_ohne_zahler', private.ist_minderjaehrig(x.zahler),
              'mandat', coalesce((select m.stand::text from public.mandate m where m.person_id = x.zahler
                                  order by (m.stand in ('aktiv', 'gesperrt')) desc, m.angelegt_am desc limit 1), 'keins'))
            order by private.person_name(x.zahler))
@@ -1191,6 +1195,243 @@ $$;
 -- ---------------------------------------------------------------------------
 -- Rechte an den Funktionen
 -- ---------------------------------------------------------------------------
+
+-- ---------------------------------------------------------------------------
+-- Korrektur der Beitragsart bei bezahltem Beitrag (Entscheidung Lucas zu
+-- PR #220, Frage 4). Ersetzt private.zuordnung_setzen aus
+-- 20270101000900_beitraege.sql; geändert ist nur die Korrektur: Was
+-- bezahlt, erlassen, im Einzug oder nach der Datei angekündigt ist, bleibt
+-- stehen, und die Verwaltung bekommt je Forderung eine Nachricht.
+-- ---------------------------------------------------------------------------
+
+/** Je stehen gebliebener Forderung eine Nachricht mit Person, Zeitraum, altem und neuem Betrag. */
+create function private.beitrag_korrektur_melden(p_forderungen uuid[], p_zuordnung uuid)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_f     public.forderungen;
+  v_neu   integer;
+  v_stand text;
+begin
+  if coalesce(cardinality(p_forderungen), 0) = 0 then
+    return;
+  end if;
+  select b.betrag_cent into v_neu from private.beitrag_berechnen(p_zuordnung, private.heute()) b;
+  for v_f in select * from public.forderungen where id = any (p_forderungen) order by zeitraum loop
+    v_stand := private.forderung_stand(v_f.id);
+    perform private.verwaltung_benachrichtigen(v_f.person_id, 'beitrag_korrektur', 'Beitrag von Hand ausgleichen',
+      format('Die Beitragsart von %s ist korrigiert. Der Beitrag für %s ist %s und bleibt stehen: bisher %s, nach der neuen Beitragsart %s. Bitte den Unterschied von Hand ausgleichen.',
+             private.person_name(v_f.person_id), v_f.zeitraum,
+             case v_stand when 'bezahlt' then 'bezahlt' when 'erlassen' then 'erlassen' when 'im_einzug' then 'im Einzug'
+                          else 'schon in einer Bankdatei' end,
+             private.euro(v_f.betrag_cent),
+             case when v_neu is null then 'noch ohne Preis' else private.euro(v_neu) end));
+  end loop;
+end;
+$$;
+
+create or replace function private.zuordnung_setzen(
+  p_mitgliedschaft uuid, p_beitragsart uuid, p_angaben jsonb, p_gemeinschaft boolean default false
+)
+returns uuid
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_heute     date := private.heute();
+  v_feld      text;
+  v_ab        date;
+  v_hinweis   text;
+  v_korrektur boolean;
+  v_m         public.mitgliedschaften;
+  v_art       public.beitragsarten;
+  v_z         public.beitragszuordnungen;
+  v_f         uuid;
+  v_id        uuid;
+  v_geburt    date;
+  v_jan       date := make_date(extract(year from private.heute())::integer, 1, 1);
+  v_stand     text;
+  v_bleibt    uuid[] := '{}';
+begin
+  if p_angaben is not null and jsonb_typeof(p_angaben) not in ('object', 'null') then
+    raise exception 'Die Angaben sind ungültig.' using errcode = 'invalid_parameter_value';
+  end if;
+  for v_feld in select jsonb_object_keys(coalesce(nullif(p_angaben, 'null'::jsonb), '{}'::jsonb)) loop
+    if v_feld not in ('ab', 'hinweis', 'korrektur') then
+      raise exception 'Unbekanntes Feld: %.', v_feld using errcode = 'invalid_parameter_value';
+    end if;
+  end loop;
+  if jsonb_typeof(p_angaben -> 'korrektur') not in ('boolean', 'null') then
+    raise exception 'Das Feld korrektur braucht ja oder nein.' using errcode = 'invalid_parameter_value';
+  end if;
+  if jsonb_typeof(p_angaben -> 'hinweis') not in ('string', 'null')
+     or jsonb_typeof(p_angaben -> 'ab') not in ('string', 'null') then
+    raise exception 'Hinweis und ab brauchen einen Text.' using errcode = 'invalid_parameter_value';
+  end if;
+  v_korrektur := coalesce((p_angaben ->> 'korrektur')::boolean, false);
+  v_hinweis := nullif(btrim(coalesce(p_angaben ->> 'hinweis', '')), '');
+  if char_length(v_hinweis) > 500 then
+    raise exception 'Der Hinweis darf höchstens 500 Zeichen lang sein.' using errcode = 'invalid_parameter_value';
+  end if;
+  begin
+    v_ab := nullif(btrim(coalesce(p_angaben ->> 'ab', '')), '')::date;
+  exception when invalid_datetime_format or datetime_field_overflow then
+    raise exception 'Das Datum ab hat das falsche Format.' using errcode = 'invalid_parameter_value';
+  end;
+
+  select * into v_m from public.mitgliedschaften where id = p_mitgliedschaft for update;
+  if not found then
+    raise exception 'Diese Mitgliedschaft gibt es nicht.' using errcode = 'no_data_found';
+  end if;
+  if v_m.ende < v_heute then
+    raise exception 'Die Mitgliedschaft ist beendet.' using errcode = 'check_violation';
+  end if;
+
+  select * into v_art from public.beitragsarten where id = p_beitragsart;
+  if not found then
+    raise exception 'Diese Beitragsart gibt es nicht oder sie ist stillgelegt.' using errcode = 'no_data_found';
+  end if;
+  if not v_art.aktiv then
+    raise exception 'Diese Beitragsart gibt es nicht oder sie ist stillgelegt.' using errcode = 'check_violation';
+  end if;
+  select p.geburtsdatum into v_geburt from public.personen p where p.id = v_m.person_id;
+  if not p_gemeinschaft then
+    if v_art.gemeinschaft <> 'keine' then
+      raise exception 'Diese Beitragsart gibt es nur für Paare. Bitte eine Beitragsgemeinschaft bilden.'
+        using errcode = 'check_violation';
+    end if;
+    if v_m.beitragsgemeinschaft_id is not null then
+      raise exception 'Die Mitgliedschaft ist in einer Beitragsgemeinschaft. Bitte zuerst die Gemeinschaft auflösen.'
+        using errcode = 'check_violation';
+    end if;
+  end if;
+
+  -- Korrektur: die heute gültige Zuordnung, vor dem Beginn die erste.
+  if v_korrektur then
+    if v_ab is not null then
+      raise exception 'Eine Korrektur gilt ab dem Beginn der Zuordnung, ohne ab.' using errcode = 'invalid_parameter_value';
+    end if;
+    select * into v_z from public.beitragszuordnungen
+     where id = private.zuordnung_am(v_m.id, greatest(v_heute, v_m.beginn)) for update;
+    if not found then
+      raise exception 'Es gibt keine gültige Zuordnung, die sich korrigieren lässt.' using errcode = 'check_violation';
+    end if;
+    if v_z.beitragsart_id = p_beitragsart then
+      raise exception 'Die Mitgliedschaft hat diese Beitragsart schon.' using errcode = 'check_violation';
+    end if;
+    if private.zu_alt_fuer(p_beitragsart, v_geburt, greatest(v_jan, v_z.gueltig_ab)) then
+      raise exception 'Die Person ist für diese Beitragsart zu alt.' using errcode = 'check_violation';
+    end if;
+
+    for v_f in
+      select f.id from public.forderungen f
+      where f.beitragszuordnung_id = v_z.id
+        and f.art = 'beitrag'
+        and f.zeitraum = extract(year from v_heute)::integer::text
+        and f.storniert_am is null
+    loop
+      -- Paket 4 (Entscheidung Lucas zu PR #220, Frage 4): Bezahlt, erlassen,
+      -- im Einzug oder nach der Datei angekündigt bleibt die Forderung
+      -- stehen; für ihr Jahr entsteht keine neue. Die Verwaltung gleicht
+      -- den Unterschied von Hand aus.
+      v_stand := private.forderung_stand(v_f);
+      if v_stand in ('bezahlt', 'erlassen', 'im_einzug')
+         or (v_stand = 'angekuendigt' and private.forderung_einzugsstand(v_f) <> 'entwurf') then
+        v_bleibt := v_bleibt || v_f;
+      else
+        perform private.forderung_stornieren(v_f, 'Korrektur der Beitragsart');
+      end if;
+    end loop;
+
+    -- Beginnt die Zuordnung in einem früheren Jahr: teilen. Die früheren
+    -- Jahre behalten ihre Art und ihre Forderungen.
+    if v_z.gueltig_ab < v_jan then
+      update public.beitragszuordnungen set gueltig_bis = v_jan - 1 where id = v_z.id;
+      insert into public.beitragszuordnungen
+        (mitgliedschaft_id, beitragsart_id, gueltig_ab, gueltig_bis, hinweis, angelegt_von)
+      values (v_m.id, p_beitragsart, v_jan, v_z.gueltig_bis, coalesce(v_hinweis, v_z.hinweis),
+              private.handelnde_person())
+      returning id into v_id;
+      -- Die neue Zuordnung rechnet ein Jahr, dessen Forderung stehen blieb,
+      -- nicht noch einmal.
+      if cardinality(v_bleibt) > 0 then
+        update public.beitragszuordnungen set berechnet_bis = make_date(extract(year from v_heute)::integer, 12, 31)
+         where id = v_id;
+      end if;
+      perform private.beitrag_korrektur_melden(v_bleibt, v_id);
+      return v_id;
+    end if;
+
+    -- Eine stehen gebliebene Forderung belegt ihr Jahr weiter
+    -- (forderungen_eine_je_zuordnung_und_zeitraum); der Lauf legt dafür
+    -- nichts neu an.
+    update public.beitragszuordnungen set
+      beitragsart_id      = p_beitragsart,
+      berechnet_bis       = null,
+      wechsel_gemeldet_am = null,
+      hinweis             = coalesce(v_hinweis, hinweis)
+    where id = v_z.id;
+    perform private.beitrag_korrektur_melden(v_bleibt, v_z.id);
+    return v_z.id;
+  end if;
+
+  -- Erste Zuordnung: ab dem Beginn.
+  if not exists (select 1 from public.beitragszuordnungen z where z.mitgliedschaft_id = v_m.id) then
+    if v_ab is not null then
+      raise exception 'Die erste Beitragsart gilt ab dem Beginn der Mitgliedschaft, ohne ab.'
+        using errcode = 'invalid_parameter_value';
+    end if;
+    if private.zu_alt_fuer(p_beitragsart, v_geburt, v_m.beginn) then
+      raise exception 'Die Person ist für diese Beitragsart zu alt.' using errcode = 'check_violation';
+    end if;
+    insert into public.beitragszuordnungen (mitgliedschaft_id, beitragsart_id, gueltig_ab, hinweis, angelegt_von)
+    values (v_m.id, p_beitragsart, v_m.beginn, v_hinweis, private.handelnde_person())
+    returning id into v_id;
+    return v_id;
+  end if;
+
+  -- Wechsel zum 01.01.
+  v_ab := coalesce(v_ab, make_date(extract(year from v_heute)::integer + 1, 1, 1));
+  if extract(month from v_ab) <> 1 or extract(day from v_ab) <> 1 or v_ab <= v_heute then
+    raise exception 'Ein Wechsel gilt ab einem 01.01. nach heute.' using errcode = 'invalid_parameter_value';
+  end if;
+  if v_m.ende is not null and v_ab > v_m.ende then
+    raise exception 'Die Mitgliedschaft endet vorher.' using errcode = 'check_violation';
+  end if;
+  if private.zu_alt_fuer(p_beitragsart, v_geburt, v_ab) then
+    raise exception 'Die Person ist für diese Beitragsart zu alt.' using errcode = 'check_violation';
+  end if;
+
+  select * into v_z from public.beitragszuordnungen
+   where id = private.zuordnung_am(v_m.id, v_ab - 1) for update;
+  if not found then
+    raise exception 'Vor dem Beginn der Mitgliedschaft bitte korrigieren statt wechseln.' using errcode = 'check_violation';
+  end if;
+
+  -- Eine geplante spätere Zuordnung wird ersetzt.
+  delete from public.beitragszuordnungen z where z.mitgliedschaft_id = v_m.id and z.gueltig_ab >= v_ab;
+
+  -- Dieselbe Art wie bisher: Der Plan ist aufgehoben, die bisherige gilt
+  -- wieder bis auf Weiteres.
+  if v_z.beitragsart_id = p_beitragsart then
+    update public.beitragszuordnungen set gueltig_bis = null, hinweis = coalesce(v_hinweis, hinweis)
+     where id = v_z.id;
+    return v_z.id;
+  end if;
+
+  update public.beitragszuordnungen set gueltig_bis = v_ab - 1 where id = v_z.id;
+
+  insert into public.beitragszuordnungen (mitgliedschaft_id, beitragsart_id, gueltig_ab, hinweis, angelegt_von)
+  values (v_m.id, p_beitragsart, v_ab, v_hinweis, private.handelnde_person())
+  returning id into v_id;
+  return v_id;
+end;
+$$;
+
 revoke execute on all functions in schema private from public, anon, authenticated;
 revoke execute on function public.monatslauf_jetzt() from public, anon, authenticated;
 revoke execute on function public.meine_forderungen() from public, anon, authenticated;
