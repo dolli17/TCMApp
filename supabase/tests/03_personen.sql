@@ -52,7 +52,10 @@ begin
       'mandat_entsperren', 'mandat_erfassen', 'mandat_erteilen', 'mandat_sperren', 'mandat_vorschau',
       'mandat_widerrufen', 'mein_mandat', 'zahlen_beenden', 'zahler_setzen',
       'forderung_anlegen', 'forderung_erlassen', 'forderung_stornieren', 'forderungen_erlassen',
-      'zahlung_erfassen', 'zahlung_zuruecknehmen', 'zahlungen_erfassen'
+      'zahlung_erfassen', 'zahlung_zuruecknehmen', 'zahlungen_erfassen',
+      'naechster_einzugstag', 'einzug_vorschau', 'einzug_vorbereiten', 'lastschrift_verwerfen',
+      'einzug_datei_daten', 'einzug_datei_vermerken', 'einzug_datei_verwerfen', 'einzug_eingereicht',
+      'einzug_abbrechen', 'einzug_abgelehnt', 'rueckgabe_erfassen', 'rueckgabe_aufloesen'
     ]) n),
     'authenticated ruft genau die RPCs für Person und Verwaltung auf (Pakete 1 bis 4)');
 
