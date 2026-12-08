@@ -20,6 +20,11 @@
 -- Fixtures aus 02_rls.sql (fixture_user, act_as), 03_rpc_bookings.sql
 -- (naechster_slot), 13_lastschrift.sql (fixture_mandat), 24_einzug.sql
 -- (fixture_offen, einzug_tag) und 25_veranstaltungen.sql (fixture_event).
+--
+-- Umbau: test_zugang_wiedereintritt_ohne_alte_rollen ist in
+-- 07_lebenslauf.sql übernommen (Paket 2). Offen für spätere Pakete bleiben
+-- die Tests zum Aufräumen beim Austritt (B4, B5: Pakete 3, 4, 5, 7) und die
+-- Prüfung von Platzrechten und Bankverbindungen (Pakete 4, 5).
 -- ===========================================================================
 
 /** Eine Mitgliedschaft mit Austrittsdatum, das Mitglied steht auf inaktiv. */
@@ -178,24 +183,6 @@ begin
     format('select * from public.end_membership(%L)', a.member_id),
     '23514', null, 'Ein Admin beendet seine eigene Mitgliedschaft nicht selbst');
   perform set_config('role', 'postgres', true);
-end; $f$;
-
-create or replace function tests.test_zugang_wiedereintritt_ohne_alte_rollen()
-returns setof text language plpgsql as $f$
-declare a record; v record;
-begin
-  select * into a from tests.fixture_user('admin') limit 1;
-  select * into v from tests.fixture_user('board', 'Vorstand') limit 1;
-  -- Ausgetreten zum damals kuenftigen Datum, das inzwischen vorbei ist.
-  perform tests.fixture_ausgetreten(v.member_id, private.heute() - 10);
-
-  perform tests.act_as(a.auth_id);
-  perform public.reactivate_membership(v.member_id);
-  perform set_config('role', 'postgres', true);
-
-  return next is(
-    (select array_agg(role::text) from public.member_roles where member_id = v.member_id),
-    array['member'], 'Wer wieder eintritt, bekommt die alten Rollen nicht automatisch zurueck');
 end; $f$;
 
 -- ---------------------------------------------------------------------------

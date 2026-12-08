@@ -80,47 +80,49 @@ Neu in Paket 1, ohne Vorgänger: `private.anmeldung` (das angemeldete Konto, nur
 
 | Alt | Art | Tabellen | Neu |
 |---|---|---|---|
-| `private.anrede_aus_geschlecht` | H |  |  |
-| `private.darf_merkmal_setzen` | H |  |  |
-| `private.fehlende_stammdaten` | H |  |  |
-| `private.guard_single_attribute_value` | T | person |  |
-| `private.login_pruefen` | H | person, sonstiges |  |
-| `private.mail_zustellbar` | H | person |  |
-| `private.notification_mail_preference` | H | person |  |
-| `private.notizzeile_zeit` | H |  |  |
-| `private.onboarding_pflicht_fehlt` | H | person |  |
-| `private.pruefe_freigeschaltet` | H |  |  |
-| `private.rechtstext_fassung_schuetzen` | T | person |  |
-| `private.unbestaetigte_antraege_loeschen` | H | person |  |
-| `public.accept_membership_application` | R | person |  |
-| `public.add_member_note` | R | person |  |
-| `public.application_form_options` | A | beitrag, person |  |
-| `public.begin_membership_application` | H | person |  |
-| `public.complete_onboarding` | R | person |  |
-| `public.confirm_membership_application` | A | person, sonstiges |  |
-| `public.decline_membership_application` | R | person |  |
-| `public.delete_member` | R | person |  |
-| `public.delete_member_attribute_type` | R | person |  |
-| `public.delete_member_note` | R | person |  |
-| `public.ist_testadresse` | R |  |  |
-| `public.konto_loeschung_beantragen` | R | person, sonstiges |  |
-| `public.mark_application_spam` | R | person |  |
-| `public.member_attributes` | R | person |  |
-| `public.member_notes` | R | person |  |
-| `public.membership_application_confirmation_state` | A | person |  |
-| `public.onboarding_accept_documents` | R | person |  |
-| `public.onboarding_save_guardian` | R | person |  |
-| `public.onboarding_save_notfallkontakt` | R | person |  |
-| `public.onboarding_save_stammdaten` | R | person |  |
-| `public.protokoll_zugang` | R | person, sonstiges |  |
-| `public.reactivate_member` | R | person |  |
-| `public.reactivate_membership` | R | beitrag, person |  |
-| `public.release_membership_application_mail` | H | person |  |
-| `public.remove_member_attribute` | R | person |  |
-| `public.set_member_attribute` | R | person |  |
-| `public.set_member_attribute_options` | R | person |  |
-| `public.submit_membership_application` | A |  |  |
-| `public.upsert_member_attribute_type` | R | person |  |
+| `private.anrede_aus_geschlecht` | H |  | `private.anrede_aus_geschlecht` |
+| `private.darf_merkmal_setzen` | H |  | `private.darf_merkmal_selbst` |
+| `private.fehlende_stammdaten` | H |  | `private.fehlende_stammdaten` |
+| `private.guard_single_attribute_value` | T | person | `private.merkmal_einzeln` |
+| `private.login_pruefen` | H | person, sonstiges | entfällt (aufgegangen in `anmeldung_verknuepfen`, Paket 1) |
+| `private.mail_zustellbar` | H | person | Paket 8 (Zustellbarkeit von Mails) |
+| `private.notification_mail_preference` | H | person | Paket 8 (Mail-Vorliebe; das Merkmal `buchungsmail` liegt schon im Seed) |
+| `private.notizzeile_zeit` | H |  | entfällt (diente nur der Übernahme) |
+| `private.onboarding_pflicht_fehlt` | H | person | `private.onboarding_fehlt`, Schritte in `private.onboarding_schritte` |
+| `private.pruefe_freigeschaltet` | H |  | `private.pruefe_mitglied` (Paket 1) |
+| `private.rechtstext_fassung_schuetzen` | T | person | `private.rechtstext_fassung_schuetzen` |
+| `private.unbestaetigte_antraege_loeschen` | H | person | `private.unbestaetigte_antraege_loeschen` |
+| `public.accept_membership_application` | R | person | `antragsperson_annehmen` |
+| `public.add_member_note` | R | person | `notiz_anlegen` |
+| `public.application_form_options` | A | beitrag, person | entfällt (die Beitragsarten für das Formular liefert Paket 3) |
+| `public.begin_membership_application` | H | person | `antrag_beginnen` |
+| `public.complete_onboarding` | R | person | `onboarding_abschliessen` |
+| `public.confirm_membership_application` | A | person, sonstiges | `antrag_bestaetigen` |
+| `public.decline_membership_application` | R | person | `antragsperson_ablehnen` |
+| `public.delete_member` | R | person | `konto_loeschen_verwaltung` |
+| `public.delete_member_attribute_type` | R | person | `merkmalsart_loeschen` |
+| `public.delete_member_note` | R | person | `notiz_loeschen` |
+| `public.ist_testadresse` | R |  | Paket 8 |
+| `public.konto_loeschung_beantragen` | R | person, sonstiges | `konto_loeschen` (kein Antrag mehr, die Person löscht selbst) |
+| `public.mark_application_spam` | R | person | `antrag_als_spam` |
+| `public.member_attributes` | R | person | `meine_merkmale`, `merkmale_verwaltung` |
+| `public.member_notes` | R | person | `notizen` |
+| `public.membership_application_confirmation_state` | A | person | `antrag_bestaetigung_stand` |
+| `public.onboarding_accept_documents` | R | person | `rechtstexte_zustimmen` |
+| `public.onboarding_save_guardian` | R | person | entfällt (die Erziehungsberechtigten sind die Vertretung) |
+| `public.onboarding_save_notfallkontakt` | R | person | entfällt (Teil von `person_aendern`) |
+| `public.onboarding_save_stammdaten` | R | person | `onboarding_stammdaten_speichern` |
+| `public.protokoll_zugang` | R | person, sonstiges | `zugang_protokollieren` |
+| `public.reactivate_member` | R | person | entfällt (kein Stand „archiviert“ mehr; eine Sperre hebt `person_sperren` auf) |
+| `public.reactivate_membership` | R | beitrag, person | `antragsperson_annehmen` (Wiedereintritt über `antrag_aus_konto`) |
+| `public.release_membership_application_mail` | H | person | `antrag_mail_freigeben` |
+| `public.remove_member_attribute` | R | person | `merkmal_entfernen`, `merkmal_entfernen_verwaltung` |
+| `public.set_member_attribute` | R | person | `merkmal_setzen`, `merkmal_setzen_verwaltung` |
+| `public.set_member_attribute_options` | R | person | `merkmalsoptionen_setzen` |
+| `public.submit_membership_application` | A |  | entfällt (ersetzt durch `antrag_beginnen` und `antrag_bestaetigen`) |
+| `public.upsert_member_attribute_type` | R | person | `merkmalsart_speichern` |
+
+Neu in Paket 2, ohne Vorgänger: `meine_zustimmungen`, `rechtstext_aendern`, `antrag_aus_konto`, `meine_antraege`, `antrag_zurueckziehen`, `antraege_uebersicht`, `antrag_akte`, `mein_onboarding` (ersetzt auch `my_onboarding`, Paket 4), `kind_zugang_vorbereiten`, `kind_zugang_pausieren`, `vertretung_setzen`, `vertretung_beenden`, `kuendigen`, `kuendigung_zuruecknehmen`, `kuendigung_bestaetigen`, `mitgliedschaft_ende_aufheben`, `konto_loeschen_pruefen`; in `private`: `offene_rechtstexte`, `hat_mitgliedschaft_ab_heute`, `merkmale_von`, `merkmal_schreiben`, `merkmal_loeschen`, `ip_hash`, `einstellung_zahl`, `volljaehrig_am`, `mitgliedsstand`, die Hilfen für den Antrag (`antrag_fehler`, `antragsperson_eingabe`, `antragsperson_pruefen`, `antragsperson_praefix`, `antragsperson_anlegen`, `moegliches_duplikat`, `antrag_neu_melden`, `antrag_offen_nachfuehren` mit seinen Triggern, `antrag_fuer_entscheidung`, `person_aus_antrag`), `onboarding_schritte`, `onboarding_fehlt`, `pruefe_vertreter`, `verwaltung_benachrichtigen`, `vertreter_von`, `pruefe_nicht_letzte_volle_rechte`, `austritt_vollziehen`, `konto_loeschen_hindernisse`, `konto_loeschen_ausfuehren` und die Läufe `volljaehrigkeit_lauf`, `austritte_lauf`, `konto_erinnerung_lauf`, `antraege_aufraeumen_lauf`.
 
 ## Paket 3
 
@@ -162,7 +164,7 @@ Neu in Paket 1, ohne Vorgänger: `private.anmeldung` (das angemeldete Konto, nur
 | `private.guard_collection_date` | T | geld |  |
 | `private.guard_prenotification` | T | geld |  |
 | `private.next_mandate_reference` | H | geld, person |  |
-| `private.onboarding_status` | H | geld, person, sonstiges |  |
+| `private.onboarding_status` | H | geld, person, sonstiges | `private.onboarding_schritte` (Paket 2; den Schritt sepa ergänzt Paket 4) |
 | `private.sepa_mandatstext` | H |  |  |
 | `private.sync_guest_charges` | H | geld |  |
 | `private.waive_guest_charges` | H | geld |  |
@@ -170,8 +172,8 @@ Neu in Paket 1, ohne Vorgänger: `private.anmeldung` (das angemeldete Konto, nur
 | `public.add_charges_to_debit_batch` | R | geld |  |
 | `public.announce_charges` | R | geld, sonstiges |  |
 | `public.announceable_charges` | R | geld |  |
-| `public.anonymize_member` | R | geld, person |  |
-| `public.archive_member` | R | events, geld, person, plaetze, sonstiges |  |
+| `public.anonymize_member` | R | geld, person | `konto_loeschen_verwaltung` (Paket 2; Bankverbindungen und Mandate ergänzt Paket 4) |
+| `public.archive_member` | R | events, geld, person, plaetze, sonstiges | `mitgliedschaft_beenden` (Paket 2; was am Austritt hängt, ergänzen die Pakete 3, 5, 7 in `private.austritt_vollziehen`) |
 | `public.billing_period_overview` | R | geld, getraenke |  |
 | `public.charge_billing_period` | R | geld, getraenke |  |
 | `public.charge_overview` | R | geld, person |  |
@@ -192,7 +194,7 @@ Neu in Paket 1, ohne Vorgänger: `private.anmeldung` (das angemeldete Konto, nur
 | `public.einzug_mitglied_entfernen` | R | geld |  |
 | `public.einzug_vorbereiten` | R | geld |  |
 | `public.einzug_vorschau` | R |  |  |
-| `public.end_membership` | R | geld, person, plaetze |  |
+| `public.end_membership` | R | geld, person, plaetze | `mitgliedschaft_beenden` (Paket 2) |
 | `public.event_absagen` | R | events, geld |  |
 | `public.event_teilnehmer` | R | arbeitsdienst, events, geld, person |  |
 | `public.event_verwaltung` | R | arbeitsdienst, events, geld |  |
@@ -203,12 +205,12 @@ Neu in Paket 1, ohne Vorgänger: `private.anmeldung` (das angemeldete Konto, nur
 | `public.mark_debit_batch_generated` | R | geld |  |
 | `public.mark_debit_batch_submitted` | R | geld |  |
 | `public.mein_mandat` | R | geld |  |
-| `public.member_delete_impact` | R | arbeitsdienst, geld, getraenke, plaetze |  |
+| `public.member_delete_impact` | R | arbeitsdienst, geld, getraenke, plaetze | `konto_loeschen_pruefen` (Paket 2; Belege verhindern das Löschen nicht mehr, sie bleiben ohne Personenbezug; offene Forderungen ergänzt Paket 4 in `private.konto_loeschen_hindernisse`) |
 | `public.member_finances` | R | geld |  |
 | `public.mod97` | H |  |  |
 | `public.move_booking` | R | geld, plaetze, sonstiges |  |
 | `public.my_charges` | R | geld, person |  |
-| `public.my_onboarding` | R | beitrag, geld, person |  |
+| `public.my_onboarding` | R | beitrag, geld, person | `mein_onboarding` (Paket 2; den Schritt sepa ergänzt Paket 4) |
 | `public.naechster_einzugstag` | R | sonstiges |  |
 | `public.record_debit_return` | R | geld, sonstiges |  |
 | `public.remove_charge_from_debit_batch` | R | geld |  |
@@ -331,7 +333,7 @@ Neu in Paket 1, ohne Vorgänger: `private.anmeldung` (das angemeldete Konto, nur
 | `private.alte_benachrichtigungen_loeschen` | H | sonstiges |  |
 | `private.anfrage_ip` | H |  |  |
 | `private.benachrichtigung_rang` | H |  |  |
-| `private.hash_ip` | H |  |  |
+| `private.hash_ip` | H |  | `private.ip_hash` (Paket 2) |
 | `private.notification_mail_kinds` | H |  |  |
 | `private.notification_push_kinds` | H |  |  |
 | `private.push_zustellbar` | H | person, sonstiges |  |

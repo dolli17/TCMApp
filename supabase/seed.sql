@@ -14,6 +14,16 @@
 --   ein ausgetretenes Mitglied            Konto bleibt, Mitgliedschaft beendet
 --   eine gesperrte Person                 Sperre durch den Vorstand
 --
+-- Paket 2 ergänzt:
+--
+--   drei Rechtstexte (Satzung, Beitragsordnung, Datenschutz) und die
+--   Zustimmungen der Bestandspersonen, für die Kinder durch den Elternteil
+--   vier Merkmale: foto, newsletter, whatsapp (Einwilligungen), buchungsmail
+--   ein bestätigter offener Antrag: Elternteil ohne Mitgliedschaft und Kind
+--   ein unbestätigter Antrag              Token im Link: lokal-token-unbestaetigt
+--   eine Person mit offenem Onboarding    Nora Neu (nora@tcm.local)
+--   eine gekündigte Mitgliedschaft        Bernd Block zum 31.12.
+--
 -- Die Ids sind fest, damit Tests von Hand und Aufrufe über die lokale API sie
 -- kennen: Personen 00000000-0000-4000-a000-0000000000xx, Anmeldungen
 -- 00000000-0000-4000-b000-0000000000xx.
@@ -36,7 +46,8 @@ with konten (nr, email) as (
     (7, 'eltern@tcm.local'),
     (8, 'kai@tcm.local'),
     (10, 'ausgetreten@tcm.local'),
-    (11, 'gesperrt@tcm.local')
+    (11, 'gesperrt@tcm.local'),
+    (12, 'nora@tcm.local')
 ), passwort as (
   select extensions.crypt('tcm-lokal-2026', extensions.gen_salt('bf')) as hash
 ), angelegt as (
@@ -145,3 +156,132 @@ select '00000000-0000-4000-a000-000000000007', p.id,
        '00000000-0000-4000-a000-000000000001'
 from public.personen p
 where p.id in ('00000000-0000-4000-a000-000000000008', '00000000-0000-4000-a000-000000000009');
+
+-- ===========================================================================
+-- Paket 2: Rechtstexte, Merkmale, Anträge, Onboarding, Kündigung
+-- ===========================================================================
+
+-- ---------------------------------------------------------------------------
+-- Rechtstexte: Satzung und Beitragsordnung für Mitglieder, Datenschutz für
+-- alle (auch Eltern ohne Mitgliedschaft). Platzhaltertexte.
+-- ---------------------------------------------------------------------------
+insert into public.rechtstexte (code, fassung, titel, text_md, gilt_fuer) values
+  ('satzung', 1, 'Satzung',
+   E'# Satzung des TC Muckensturm e.V.\n\n[[Platzhalter: Der Text der Satzung folgt.]]', 'mitglieder'),
+  ('beitragsordnung', 1, 'Beitragsordnung',
+   E'# Beitragsordnung des TC Muckensturm e.V.\n\n[[Platzhalter: Der Text der Beitragsordnung folgt.]]', 'mitglieder'),
+  ('datenschutz', 1, 'Datenschutzerklärung',
+   E'# Datenschutzerklärung\n\n[[Platzhalter: Der Text der Datenschutzerklärung folgt.]]', 'alle');
+
+-- Die Bestandspersonen haben zugestimmt, für die Kinder der Elternteil.
+insert into public.zustimmungen (person_id, code, fassung, erteilt_von)
+select p.id, r.code, r.fassung,
+       case when p.id in ('00000000-0000-4000-a000-000000000008', '00000000-0000-4000-a000-000000000009')
+            then '00000000-0000-4000-a000-000000000007'::uuid else p.id end
+from public.personen p
+cross join public.rechtstexte r
+where p.id <> '00000000-0000-4000-a000-000000000011'
+  and (r.gilt_fuer = 'alle' or exists (
+        select 1 from public.mitgliedschaften m
+        where m.person_id = p.id and (m.ende is null or m.ende >= current_date)));
+
+-- ---------------------------------------------------------------------------
+-- Merkmale
+-- ---------------------------------------------------------------------------
+insert into public.merkmalsarten
+  (code, name, beschreibung, wertart, mehrfach, selbst_aenderbar, einwilligung, reihenfolge)
+values
+  ('foto', 'Fotos und Veröffentlichung',
+   'Darf die Person auf Fotos der Website, in Aushängen und in der Presse erscheinen? '
+   'Bei Minderjährigen erteilt der Elternteil die Einwilligung.',
+   'ja_nein', false, true, true, 10),
+  ('newsletter', 'Vereinsnachrichten per E-Mail',
+   'Rundmails zu Veranstaltungen und Neuigkeiten. Pflichtinformationen zu Beitrag und '
+   'Lastschrift gehen unabhängig davon hinaus.',
+   'ja_nein', false, true, true, 20),
+  ('whatsapp', 'Messenger-Gruppen',
+   'Aufnahme in die Gruppen des Vereins. Eigene Einwilligung, weil die Telefonnummer '
+   'dabei an einen Dritten gelangt.',
+   'ja_nein', false, true, true, 30),
+  ('buchungsmail', 'E-Mails zu Buchungen',
+   'Ob Änderungen an deinen Platzbuchungen zusätzlich per E-Mail kommen. '
+   'In der App siehst du sie in jedem Fall.',
+   'liste', false, true, false, 40);
+
+insert into public.merkmalsoptionen (merkmalsart_id, wert, bezeichnung, reihenfolge)
+select a.id, o.wert, o.bezeichnung, o.reihenfolge
+from public.merkmalsarten a
+cross join (values
+  ('alle',     'Alle Benachrichtigungen', 1),
+  ('wichtige', 'Nur Wichtiges',           2),
+  ('keine',    'Keine E-Mails',           3)
+) as o (wert, bezeichnung, reihenfolge)
+where a.code = 'buchungsmail';
+
+-- Anna hat der Veröffentlichung von Fotos zugestimmt, für Kai der Elternteil.
+insert into public.merkmale (person_id, merkmalsart_id, textwert, gesetzt_von)
+select p.person_id, a.id, 'ja', p.gesetzt_von
+from public.merkmalsarten a
+cross join (values
+  ('00000000-0000-4000-a000-000000000004'::uuid, '00000000-0000-4000-a000-000000000004'::uuid),
+  ('00000000-0000-4000-a000-000000000008'::uuid, '00000000-0000-4000-a000-000000000007'::uuid)
+) as p (person_id, gesetzt_von)
+where a.code = 'foto';
+
+-- ---------------------------------------------------------------------------
+-- Person mit offenem Onboarding: Antrag angenommen, Zugang angelegt, noch
+-- nichts bestätigt.
+-- ---------------------------------------------------------------------------
+insert into public.personen (
+  id, auth_user_id, vorname, nachname, geschlecht, anrede, geburtsdatum, email,
+  strasse, plz, ort, land, eingeladen_am
+) values (
+  '00000000-0000-4000-a000-000000000012', '00000000-0000-4000-b000-000000000012',
+  'Nora', 'Neu', 'weiblich', 'frau', '1995-02-14', 'nora@tcm.local',
+  'Teststraße 12', '77777', 'Musterstadt', 'DE', now()
+);
+
+insert into public.mitgliedschaften (person_id, nummer, beginn)
+values ('00000000-0000-4000-a000-000000000012', '11', current_date);
+
+-- ---------------------------------------------------------------------------
+-- Gekündigte Mitgliedschaft: Bernd zum Jahresende, noch nicht bestätigt.
+-- ---------------------------------------------------------------------------
+update public.mitgliedschaften
+   set gekuendigt_am = now(),
+       kuendigung_grund = 'Umzug',
+       ende = make_date(extract(year from current_date)::integer, 12, 31)
+ where person_id = '00000000-0000-4000-a000-000000000005';
+
+-- ---------------------------------------------------------------------------
+-- Anträge
+-- ---------------------------------------------------------------------------
+
+-- Bestätigt und offen: Frida Familie wird nicht selbst Mitglied, ihr Sohn
+-- Finn schon.
+insert into public.mitgliedsantraege (id, email, nachricht, eingegangen_am, bestaetigt_am, mail_gesendet_am, mails)
+values ('00000000-0000-4000-c000-000000000001', 'familie@tcm.local',
+        'Finn möchte gern im Training mitspielen.', now() - interval '2 days',
+        now() - interval '2 days', now() - interval '2 days', 1);
+
+insert into public.antragspersonen (
+  antrag_id, ist_antragsteller, wird_mitglied, vorname, nachname, geschlecht, anrede,
+  geburtsdatum, email, mobil, strasse, plz, ort, land
+) values
+  ('00000000-0000-4000-c000-000000000001', true, false, 'Frida', 'Familie', 'weiblich', 'frau',
+   '1984-03-21', 'familie@tcm.local', '0170 0000020', 'Antragsweg 1', '77777', 'Musterstadt', 'DE'),
+  ('00000000-0000-4000-c000-000000000001', false, true, 'Finn', 'Familie', 'maennlich', 'herr',
+   '2016-07-08', null, '0170 0000020', 'Antragsweg 1', '77777', 'Musterstadt', 'DE');
+
+-- Unbestätigt: Der Link enthält das Token lokal-token-unbestaetigt. Nach 24
+-- Stunden räumt der stündliche Lauf ihn ab.
+insert into public.mitgliedsantraege (id, email, token_hash, mail_gesendet_am, mails)
+values ('00000000-0000-4000-c000-000000000002', 'unbestaetigt@tcm.local',
+        encode(extensions.digest('lokal-token-unbestaetigt', 'sha256'), 'hex'), now(), 1);
+
+insert into public.antragspersonen (
+  antrag_id, ist_antragsteller, wird_mitglied, vorname, nachname, geschlecht, anrede,
+  geburtsdatum, email, telefon, strasse, plz, ort, land
+) values
+  ('00000000-0000-4000-c000-000000000002', true, true, 'Ulla', 'Unbestätigt', 'weiblich', 'frau',
+   '1999-10-10', 'unbestaetigt@tcm.local', '07222 000000', 'Wartegasse 2', '77777', 'Musterstadt', 'DE');

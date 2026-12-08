@@ -277,7 +277,7 @@ Alle drei verlangen volle Rechte und einen **bestätigten** Antrag, der kein Spa
    - `antragsteller_id` und die `person_id` seiner Zeile werden gesetzt. Hat seine Zeile `wird_mitglied = false`, wird ihr Stand `angenommen`.
 2. **Person der Zeile:** `person_id` der Zeile, sonst `p_angaben.person_id`, sonst eine neue Person aus der Zeile. Eine gelöschte oder gesperrte Person wird abgewiesen. Eine neue Person bekommt `onboarding_abgeschlossen_am = null`.
 3. **Mitgliedschaft** mit Nummer und Beginn. Hat die Person schon eine laufende oder künftige, wird abgewiesen: „Diese Person hat bereits eine laufende Mitgliedschaft.“
-4. **Ist die Person am Beginn minderjährig:**
+4. **Ist die Person am Tag der Annahme minderjährig** (auch wenn sie am Beginn schon 18 ist; die Vertretung endet regulär mit dem 18. Geburtstag):
    - **Vertretung:** Antragsteller vertritt die Person, `gueltig_bis` ist ihr 18. Geburtstag. Besteht schon eine gültige Vertretung durch den Antragsteller, bleibt sie. Besteht eine durch jemand anderen, wird abgewiesen: „Diese Person wird bereits von jemand anderem vertreten.“
    - **Zahler:** `zahler_id` der Mitgliedschaft ist der Antragsteller.
 5. **Wiedereintritt und bestehende Personen:** Fehlt der Person etwas im Onboarding (`private.onboarding_schritte`), wird `onboarding_abgeschlossen_am` geleert, damit sie es nachholt. Fehlt nichts, bleibt es.
@@ -371,7 +371,7 @@ Alle für die betroffene Person. Ein Elternteil erledigt das Onboarding seines K
 
 `private.austritt_vollziehen(p_mitgliedschaft_id uuid)` ist die einzige Stelle, die einen Austritt abarbeitet. In Paket 2:
 
-1. alle Rollen der Person löschen
+1. alle Rollen der Person löschen. Rollen erlöschen immer, wenn eine Mitgliedschaft endet, auch wenn direkt eine neue anschließt.
 2. Benachrichtigung `austritt` an die Person: Das Konto bleibt, Daten und Abrechnung sind weiter erreichbar
 3. `austritt_vollzogen_am` setzen
 
@@ -475,3 +475,15 @@ Paket 4 ergänzt Bankverbindungen und Mandate.
 | Zweiter Erwachsener im Antrag | bestätigt seine Adresse nicht selbst und bekommt nach der Annahme eine eigene Einladung |
 | Protokoll beim Löschen | Einträge über die Person bleiben mit Zeit und Aktion, der Inhalt wird geleert |
 | Erinnerung an ungenutzte Konten | nach 12 Monaten, einstellbar |
+
+### Nachträge zu PR #216 (08.12.2026)
+
+| Frage | Entscheidung |
+|---|---|
+| Name in `antrag_neu` | keiner: „Ein neuer Mitgliedsantrag ist eingegangen.“ |
+| Aufbewahrung von Anträgen | monatlicher Lauf löscht Spam 30 Tage nach `spam_am` und Anträge, deren Personen alle abgelehnt sind, 12 Monate nach der letzten Entscheidung, samt Protokollzeilen; einstellbar (`antrag.spam_tage`, `antrag.abgelehnt_monate`); Anträge mit einer angenommenen Person bleiben |
+| Adresse im Kopf beim Löschen | Platzhalter `geloescht-<id>@tcm.invalid`, der Antrag bleibt |
+| Gesperrte und „Konto löschen“ | löschen nicht selbst, das tut die Verwaltung |
+| Unbestätigter Formularantrag mit derselben Adresse | `antrag_aus_konto` geht vor und löscht ihn; ein bestätigter offener Antrag blockiert weiter |
+| Minderjährig am Beginn oder bei der Annahme | es zählt der Tag der Annahme (4.4, Schritt 4) |
+| Rollen bei anschließender Mitgliedschaft | erlöschen trotzdem (7.3) |

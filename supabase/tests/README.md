@@ -22,10 +22,14 @@ Schema `tests` liegen, bis `pnpm db:reset` sie entfernt.
 | `01_grundlagen.sql` | Helfer der Suite; RLS und Policy auf allen Tabellen; kein Schreibrecht für Clients auf den sieben Tabellen aus Paket 1; private Funktionen nur, wo Policies sie brauchen; `search_path` überall; `anon` sieht nichts; Einstellungen; Protokoll (Urheber, kein Leereintrag, ohne Notizen, nur volle Rechte, IBAN maskiert); Benachrichtigungen nur für den Empfänger |
 | `02_rechte.sql` | `betroffene_person()` mit dem Kopf `x-tcm-person`; Vertretung bis zum Tag vor dem 18. Geburtstag, beendet, nachgeführt; `ist_mitglied`; `hat_rolle` endet mit der Mitgliedschaft, gilt beim Handeln für das Kind, nicht für Gesperrte; keine überschneidenden Mitgliedschaften; Zahler; was Minderjährige selbst dürfen; Zugang nach dem Austritt; Sichtbarkeit der Tabellen |
 | `03_personen.sql` | RPCs aus Paket 1: `ich`, `mein_profil`, `person_aendern`, `verzeichnis`, die Verwaltung (`personen_uebersicht`, `person_akte`, `person_anlegen`, `person_aendern_verwaltung`, `person_sperren`, `mitgliedschaft_aendern`, `rolle_setzen`) und die RPCs für `member-login`; Regeln der Tabelle `personen`; E-Mail-Adresse aus Supabase Auth |
+| `04_rechtstexte_merkmale_notizen.sql` | Rechtstexte (Fassungen, Schutz einer Fassung mit Zustimmung, Sichtbarkeit, `gilt_fuer`), Zustimmungen (für das Kind durch den Elternteil), Merkmale (Einwilligung nur durch den Elternteil, Wertarten, Verwaltung, Pflege der Arten), Notizen; dazu die Helfer für Paket 2 |
+| `05_antrag.sql` | Mitgliedsantrag: Familie, einzeln entscheiden, bestehende Person, Regeln des Formulars, Grenzen gegen Missbrauch, Bestätigung und 24 Stunden, Spam, Akte mit Dubletten, Antrag aus dem Konto (geht einem unbestätigten Formularantrag vor), Wiedereintritt, Zurückziehen, Aufräumen alter Anträge, `zugang_protokollieren` |
+| `06_onboarding.sql` | Schritte des Onboardings, Abschluss für sich und das Kind, fehlende Stammdaten, `ich()` mit `onboarding_offen`, Zugang für das Kind, Vertretung durch die Verwaltung, 18. Geburtstag |
+| `07_lebenslauf.sql` | Kündigung, Beenden durch den Vorstand, Austritt, Konto löschen (Hindernisse, Anonymisierung, Verwaltung, Kind, Gesperrte), Erinnerung an ungenutzte Konten, Wiedereintritt ohne alte Rollen |
 | `99_runtests.sql` | Führt die Suite aus |
 | `alt/` | Die Tests vor dem Umbau. Jedes Paket holt seine Dateien übersetzt zurück. Ist der Ordner leer, fehlt nichts. |
 
-Die Dateien `01` bis `03` **definieren nur Funktionen** `tests.test_…`.
+Die Dateien `01` bis `07` **definieren nur Funktionen** `tests.test_…`.
 Ausgeführt wird alles in `99_runtests.sql`, jede Funktion in einer eigenen
 Transaktion, die danach zurückgerollt wird.
 
@@ -47,6 +51,14 @@ schreibt und nur die eigenen Zeilen liest.
 | `tests.act_as_fuer(auth_id, kopf)` | dazu der Kopf `x-tcm-person` |
 | `tests.act_as_anon()` | als Besucher, Rolle `anon` |
 | `tests.als(auth_id, kopf)` | nur die Anmeldung setzen, Rolle bleibt `postgres`; für Funktionen in `private`, die `authenticated` nicht aufrufen darf |
+| `tests.texte()` | legt alle Rechtstexte still und zwei eigene an: `t_satzung` (mitglieder), `t_datenschutz` (alle) |
+| `tests.zustimmen(person, von)` | Zustimmung zu allen aktiven Texten, erteilt von `von` (Vorgabe: die Person) |
+| `tests.merkmalsarten()` | legt alle Merkmale still und drei eigene an: `t_foto`, `t_mail`, `t_intern` |
+| `tests.antrag_erwachsen(…)`, `tests.antrag_kind(vorname)` | Personen für das Antragsformular |
+| `tests.antrag_einreichen(personen, ip)`, `tests.antrag_bestaetigt(personen)` | Formular einreichen wie die Edge Function, auf Wunsch gleich bestätigen |
+| `tests.antragszeile(antrag, vorname)` | ID einer Person im Antrag |
+| `tests.passwort(auth_id)`, `tests.onboarding_offen(person)` | Passwort setzen, Onboarding öffnen |
+| `tests.nur_noch(person)` | nur diese Person behält volle Rechte |
 
 Nach einem Wechsel auf `authenticated` oder `anon` besteht **kein** Zugriff
 mehr auf das Schema `tests`. Vor jedem weiteren Helfer deshalb zurück:
