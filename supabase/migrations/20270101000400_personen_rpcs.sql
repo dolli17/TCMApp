@@ -655,7 +655,7 @@ begin
   perform private.pruefe_volle_rechte();
 
   if p_gesperrt is null then
-    raise exception 'Sperren oder entsperren?' using errcode = 'invalid_parameter_value';
+    raise exception 'Es fehlt, ob gesperrt oder entsperrt werden soll.' using errcode = 'invalid_parameter_value';
   end if;
 
   if p_gesperrt and p_person_id = private.handelnde_person() then
@@ -688,8 +688,10 @@ declare
   v_wert  jsonb;
   v_norm  jsonb := '{}'::jsonb;
   v_regel text;
+  v_admins_vorher integer;
 begin
   perform private.pruefe_volle_rechte();
+  v_admins_vorher := private.aktive_admins_ohne(null);
 
   if p_aenderung is null or jsonb_typeof(p_aenderung) <> 'object' then
     raise exception 'Es fehlt, was geändert werden soll.' using errcode = 'invalid_parameter_value';
@@ -737,6 +739,13 @@ begin
       end if;
       raise exception 'Eine Angabe ist zu lang.' using errcode = 'invalid_parameter_value';
   end;
+
+  -- Wie bei rolle_setzen: Ein verschobener Beginn darf der letzten Person
+  -- mit vollen Rechten nicht die laufende Mitgliedschaft und damit die
+  -- Rechte nehmen.
+  if v_admins_vorher > 0 and private.aktive_admins_ohne(null) = 0 then
+    raise exception 'Dann hätte niemand mehr volle Rechte.' using errcode = 'check_violation';
+  end if;
 end;
 $$;
 
@@ -768,7 +777,7 @@ begin
     if v_voll and not exists (select 1 from public.personen
                                where id = p_person_id and auth_user_id is not null) then
       raise exception 'Vorstand oder App Admin wird nur, wer einen Zugang hat.'
-        using errcode = 'invalid_parameter_value';
+        using errcode = 'check_violation';
     end if;
 
     insert into public.rollen (person_id, rolle, erteilt_von)

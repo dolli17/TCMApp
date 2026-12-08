@@ -810,7 +810,7 @@ begin
   return next lives_ok(format($q$select public.rolle_setzen(%L, 'platzwart', true)$q$, x.person_id),
     'Ein zweites Mal ändert nichts');
   return next throws_ok(format($q$select public.rolle_setzen(%L, 'vorstand', true)$q$, v_ohne),
-    '22023', null, 'Ohne Zugang wird niemand Vorstand');
+    '23514', null, 'Ohne Zugang wird niemand Vorstand');
   return next lives_ok(format($q$select public.rolle_setzen(%L, 'platzwart', true)$q$, v_ohne),
     'Platzwart geht auch ohne Zugang');
   return next throws_ok(format($q$select public.rolle_setzen(%L, 'platzwart', true)$q$, gen_random_uuid()),
@@ -870,6 +870,29 @@ begin
   return next is(private.aktive_admins_ohne(null), 1, 'aktive_admins_ohne zählt nur, wer die Rechte ausüben kann');
 end; $f$;
 
+create or replace function tests.test_mitgliedschaft_letzte_person_mit_vollen_rechten()
+returns setof text language plpgsql as $f$
+declare v record; a record; v_ms uuid; v_heute date := private.heute();
+begin
+  select * into v from tests.person('Vorstand', 'vorstand') limit 1;
+  select * into a from tests.person('Admin', 'app_admin') limit 1;
+  delete from public.rollen
+   where rolle in ('vorstand', 'app_admin') and person_id not in (v.person_id, a.person_id);
+  select id into v_ms from public.mitgliedschaften where person_id = v.person_id;
+
+  perform set_config('role', 'postgres', true);
+  perform tests.act_as(v.auth_id);
+  return next lives_ok(
+    format($q$select public.mitgliedschaft_aendern(%L, '{"beginn": "%s"}'::jsonb)$q$,
+           (select id from public.mitgliedschaften where person_id = a.person_id), v_heute + 30),
+    'Solange ein anderer volle Rechte behält, lässt sich ein Beginn in die Zukunft legen');
+  return next throws_ok(
+    format($q$select public.mitgliedschaft_aendern(%L, '{"beginn": "%s"}'::jsonb)$q$, v_ms, v_heute + 30),
+    '23514', null, 'Die letzte Person mit vollen Rechten verliert ihre laufende Mitgliedschaft nicht');
+  perform set_config('role', 'postgres', true);
+  return next is(private.aktive_admins_ohne(null), 1, 'Der Vorstand behält seine Rechte');
+end; $f$;
+
 -- ---------------------------------------------------------------------------
 -- member-login: anmeldung_verknuepfen, person_fuer_anmeldung, anmeldung_stand
 --
@@ -896,6 +919,7 @@ begin
     'Die Anmeldung ist verknüpft, die Adresse kommt aus der Anmeldung');
   return next isnt((select eingeladen_am from public.personen where id = k.person_id), null,
     'Der Zeitpunkt der Einladung steht fest');
+  perform set_config('role', 'service_role', true);
   return next lives_ok(format('select public.anmeldung_verknuepfen(%L, %L)', k.person_id, v_login),
     'Dieselbe Verknüpfung noch einmal schadet nicht');
 
@@ -903,13 +927,14 @@ begin
     '23514', null, 'Eine Anmeldung gehört genau einer Person');
   return next throws_ok(format('select public.anmeldung_verknuepfen(%L, %L)', b.person_id, v_fremd),
     '23514', null, 'Und eine Person hat genau eine Anmeldung');
+  perform set_config('role', 'postgres', true);
   select person_id into v_ohne from tests.person('Ohne', null, false) limit 1;
   update public.personen set email = 'andere.adresse@example.com' where id = v_ohne;
+  perform set_config('role', 'service_role', true);
   return next throws_ok(format('select public.anmeldung_verknuepfen(%L, %L)', v_ohne, v_fremd),
     '22023', null, 'Anmeldung und Person gehören zur selben Adresse');
   return next throws_ok(format('select public.anmeldung_verknuepfen(%L, %L)', v_ohne, gen_random_uuid()),
     'P0002', null, 'Eine unbekannte Anmeldung');
-
   perform set_config('role', 'postgres', true);
 
   perform tests.als(a.auth_id);
