@@ -503,7 +503,9 @@ test.describe("Berechtigungen", () => {
     await page.getByRole("link", { name: "Neue Serie" }).click();
     // Die Vorschau rechnet beim Tippen mit; angelegt wird über den Knopf darunter.
     const blatt = page.getByRole("complementary", { name: "Neue Serie" });
-    await expect(blatt.getByRole("status")).toContainText("Termine");
+    // Vorbelegt ist heute bis heute, am Dienstag. Dienstags ist das genau ein
+    // Termin, an allen anderen Tagen keiner: Einzahl und Mehrzahl gelten beide.
+    await expect(blatt.getByRole("status")).toContainText(/Das sind \d+ Termine?\./);
     await expect(blatt.getByRole("button", { name: /Termine? anlegen/ })).toBeVisible();
   });
 
