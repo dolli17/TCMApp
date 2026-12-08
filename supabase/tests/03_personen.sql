@@ -50,7 +50,9 @@ begin
       'zugang_protokollieren',
       -- Paket 4
       'mandat_entsperren', 'mandat_erfassen', 'mandat_erteilen', 'mandat_sperren', 'mandat_vorschau',
-      'mandat_widerrufen', 'mein_mandat', 'zahlen_beenden', 'zahler_setzen'
+      'mandat_widerrufen', 'mein_mandat', 'zahlen_beenden', 'zahler_setzen',
+      'forderung_anlegen', 'forderung_erlassen', 'forderung_stornieren', 'forderungen_erlassen',
+      'zahlung_erfassen', 'zahlung_zuruecknehmen', 'zahlungen_erfassen'
     ]) n),
     'authenticated ruft genau die RPCs für Person und Verwaltung auf (Pakete 1 bis 4)');
 
