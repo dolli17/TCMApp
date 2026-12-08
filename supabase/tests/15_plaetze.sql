@@ -576,6 +576,28 @@ begin
     'Ein- und gleich wieder austragen hebt sich auf');
 end; $f$;
 
+/** Freitexte haben Grenzen (alt/34_haertung_welle4.sql). */
+create or replace function tests.test_freitext_grenzen()
+returns setof text language plpgsql as $f$
+declare a record; v_id uuid := null;
+begin
+  select * into a from tests.person() limit 1;
+  v_id := tests.buchung(tests.platz(), tests.slot(30, 10), a.person_id, 'einzel');
+  return next throws_ok(format($q$insert into public.mitspieler (belegung_id, gast_name) values (%L, repeat('g', 101))$q$, v_id),
+    '23514', null, 'Ein Gastname hat höchstens 100 Zeichen');
+  return next lives_ok(format($q$insert into public.mitspieler (belegung_id, gast_name) values (%L, repeat('g', 100))$q$, v_id), '100 gehen');
+  return next throws_ok(format($q$update public.belegungen set storniert_am = now(), storniert_von = %L, storno_grund = repeat('r', 501) where id = %L$q$,
+                               a.person_id, v_id),
+    '23514', null, 'Ein Storno-Grund hat höchstens 500 Zeichen');
+  return next throws_ok(format($q$insert into public.belegungen (platz_id, zeit, sorte, belegungsart_id, titel)
+                                  values (%L, tstzrange(%L, %L, '[)'), 'sperrung', %L, repeat('t', 201))$q$,
+                               tests.platz(), tests.slot(31, 10), tests.slot(31, 11), tests.art('platzpflege')),
+    '23514', null, 'Ein Titel höchstens 200');
+  perform private.belegung_stornieren(v_id, repeat('r', 600), null);
+  return next is((select char_length(storno_grund) from public.belegungen where id = v_id), 500,
+    'Die eine Stelle für das Storno kürzt einen zu langen Grund, statt zu scheitern');
+end; $f$;
+
 select extensions.plan(1);
 select extensions.pass('Tests der Plätze und Belegungen sind eingespielt');
 select * from extensions.finish();

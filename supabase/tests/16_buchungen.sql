@@ -735,6 +735,77 @@ begin
   perform set_config('role', 'postgres', true);
 end; $f$;
 
+/** alt/43_security_audit.sql: wer ungefragt eingetragen wurde, kommt raus und bucht selbst. */
+create or replace function tests.test_ungefragt_eingetragen_kommt_raus()
+returns setof text language plpgsql as $f$
+declare a record; opfer record; c record; v_p1 uuid := tests.platz(); v_p2 uuid := tests.platz(); v_id uuid; s1 timestamptz := tests.slot(2, 14);
+begin
+  select * into a from tests.person() limit 1;
+  select * into opfer from tests.person() limit 1;
+  select * into c from tests.person() limit 1;
+  perform tests.act_as(a.auth_id);
+  v_id := public.buchung_anlegen(v_p1, s1, 'doppel', array[opfer.person_id, c.person_id]);
+  perform set_config('role', 'postgres', true);
+  perform tests.act_as(opfer.auth_id);
+  return next lives_ok(format('select public.buchung_austragen(%L)', v_id), 'Wer ungefragt eingetragen wurde, trägt sich aus, auch unter der Untergrenze');
+  return next lives_ok(format('select public.buchung_anlegen(%L, %L, ''doppel'', ''{}''::uuid[], ''{}''::text[], true)', v_p2, s1),
+    'und bucht danach zur selben Zeit selbst');
+  perform set_config('role', 'postgres', true);
+end; $f$;
+
+/** alt/36_pgtap_luecken.sql: wer nur mitspielt, hat eine offene Buchung. */
+create or replace function tests.test_kontingent_als_mitspieler()
+returns setof text language plpgsql as $f$
+declare a record; b record;
+begin
+  select * into a from tests.person() limit 1;
+  select * into b from tests.person() limit 1;
+  perform tests.buchung(tests.platz(), tests.slot(2, 10), a.person_id, 'einzel', array[b.person_id]);
+  perform tests.buchung(tests.platz(), tests.slot(-2, 10), a.person_id, 'einzel', array[b.person_id]);
+  perform tests.act_as(b.auth_id);
+  return next is((select k.belegt from public.mein_kontingent() k), 1, 'Wer nur mitspielt, hat eine; Vergangenes zählt nicht');
+  perform set_config('role', 'postgres', true);
+end; $f$;
+
+/** alt/38_verwaltungsprotokoll.sql: Änderungen ohne Konto (Seed, Wartung) stehen bei Belegungen nicht im Protokoll. */
+create or replace function tests.test_protokoll_ohne_konto()
+returns setof text language plpgsql as $f$
+declare a record; v_id uuid;
+begin
+  select * into a from tests.person() limit 1;
+  perform set_config('request.jwt.claims', null, true);
+  v_id := tests.buchung(tests.platz(), tests.slot(5, 9), a.person_id, 'einzel');
+  return next is((select count(*)::integer from public.protokoll where zeile_id = v_id), 0,
+    'Eine Buchung ohne Konto steht nicht im Protokoll');
+end; $f$;
+
+/** alt/43_security_audit.sql: Belegungen, die länger als eine Woche vorbei sind, sehen nur Beteiligte. */
+create or replace function tests.test_tagesplan_alte_belegungen()
+returns setof text language plpgsql as $f$
+declare a record; b record; x record; pw record; v_platz uuid := tests.platz(); v_alt uuid; v_neu uuid;
+        v_tag_alt date := private.heute() - 30; v_tag_neu date := private.heute() - 3;
+begin
+  select * into a from tests.person() limit 1;
+  select * into b from tests.person() limit 1;
+  select * into x from tests.person() limit 1;
+  select * into pw from tests.person('Platzwart', 'platzwart') limit 1;
+  v_alt := tests.buchung(v_platz, tests.slot(-30, 12), a.person_id, 'einzel', array[b.person_id]);
+  v_neu := tests.buchung(v_platz, tests.slot(-3, 12), a.person_id, 'einzel', array[b.person_id]);
+
+  perform tests.act_as(x.auth_id);
+  return next is((select count(*)::integer from public.tagesplan(v_tag_alt) t where t.belegung_id = v_alt), 0,
+    'Ein Unbeteiligter sieht die Buchung von vor einem Monat nicht im Tagesplan');
+  return next is((select count(*)::integer from public.tagesplan(v_tag_neu) t where t.belegung_id = v_neu), 1,
+    'die von vor drei Tagen schon');
+  perform set_config('role', 'postgres', true);
+  perform tests.act_as(b.auth_id);
+  return next is((select count(*)::integer from public.tagesplan(v_tag_alt) t where t.belegung_id = v_alt), 1, 'Der Mitspieler sieht seine alte');
+  perform set_config('role', 'postgres', true);
+  perform tests.act_as(pw.auth_id);
+  return next is((select count(*)::integer from public.tagesplan(v_tag_alt) t where t.belegung_id = v_alt), 1, 'der Platzwart auch');
+  perform set_config('role', 'postgres', true);
+end; $f$;
+
 select extensions.plan(1);
 select extensions.pass('Tests des Buchens sind eingespielt');
 select * from extensions.finish();

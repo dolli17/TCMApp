@@ -219,6 +219,54 @@ begin
   return next is((select count(*)::integer from public.forderungen where belegung_id = v_id), 3, 'und storniert nichts');
 end; $f$;
 
+/**
+ * alt/31_forderungen_doppelt.sql: eine Gastgebühr in einer Lastschrift im
+ * Entwurf wird storniert und herausgenommen; in einer erzeugten Bankdatei
+ * bleibt sie stehen, die übrigen werden storniert.
+ */
+create or replace function tests.test_gastgebuehr_im_entwurf_und_in_der_datei()
+returns setof text language plpgsql as $f$
+declare a record; b record; v_entwurf uuid; v_datei uuid; v_f1 uuid; v_f2 uuid; v_e1 uuid; v_e2 uuid;
+        x_p uuid := tests.platz(); x_1 timestamptz := tests.slot(2, 10); x_2 timestamptz := tests.slot(2, 12);
+begin
+  select * into a from tests.person() limit 1;
+  select * into b from tests.person() limit 1;
+  perform tests.mandat(a.person_id);
+  perform tests.act_as(a.auth_id);
+  v_entwurf := public.buchung_anlegen(x_p, x_1, 'einzel', '{}'::uuid[], array['Gast']);
+  v_datei := public.buchung_anlegen(x_p, x_2, 'doppel', '{}'::uuid[], array['Gast A', 'Gast B', 'Gast C']);
+  perform set_config('role', 'postgres', true);
+
+  -- Je eine Gebühr schon fällig und in einem Einzug.
+  select id into v_f1 from public.forderungen where belegung_id = v_entwurf;
+  update public.forderungen set faellig_ab = private.heute() where id = v_f1;
+  v_e1 := tests.einzug(null, array['gastgebuehr']::public.forderungsart[]);
+  select id into v_f2 from public.forderungen where belegung_id = v_datei order by angelegt_am, id limit 1;
+  update public.forderungen set faellig_ab = private.heute() where id = v_f2;
+  v_e2 := tests.einzug(private.fruehester_einzugstag() + 7, array['gastgebuehr']::public.forderungsart[]);
+  update public.einzuege set stand = 'datei_erzeugt', datei_pfad = 'test/' || v_e2 || '.xml' where id = v_e2;
+  return next is(array[private.forderung_stand(v_f1), private.forderung_stand(v_f2)], array['angekuendigt', 'angekuendigt'],
+    'Beide Gebühren sind angekündigt');
+
+  perform tests.act_as(a.auth_id);
+  perform public.buchung_mitspieler_setzen(v_datei, '{}'::uuid[], array['Gast A', 'Gast B', 'Gast C']);
+  perform set_config('role', 'postgres', true);
+  return next is(tests.gastgebuehren(v_datei), 3, 'Angekündigte Gebühren entstehen beim Speichern nicht noch einmal');
+  perform tests.act_as(a.auth_id);
+  perform public.buchung_mitspieler_setzen(v_entwurf, array[b.person_id], '{}'::text[]);
+  perform public.buchung_stornieren(v_datei, 'Regen');
+  perform set_config('role', 'postgres', true);
+
+  return next ok((select storniert_am is not null from public.forderungen where id = v_f1), 'Die Gebühr im Entwurf ist storniert');
+  return next ok(not exists (select 1 from public.lastschrift_posten x join public.lastschriften l on l.id = x.lastschrift_id
+                             where x.forderung_id = v_f1 and x.gilt and l.stand <> 'verworfen'),
+    'und steckt in keiner Lastschrift mehr (die einzige ist verworfen)');
+  return next ok((select storniert_am is null from public.forderungen where id = v_f2), 'Eine Gebühr in der Bankdatei bleibt stehen');
+  return next is(tests.gastgebuehren(v_datei), 1, 'die beiden übrigen sind storniert');
+  return next ok(exists (select 1 from public.benachrichtigungen where art = 'storno_offen' and betrifft_id = a.person_id),
+    'Die Verwaltung bekommt storno_offen');
+end; $f$;
+
 select extensions.plan(1);
 select extensions.pass('Tests der Gastgebühr sind eingespielt');
 select * from extensions.finish();

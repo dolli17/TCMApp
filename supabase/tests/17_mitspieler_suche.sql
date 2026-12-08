@@ -675,6 +675,43 @@ begin
     'Er steht danach nicht in der Besetzung');
 end; $f$;
 
+/** alt/43_security_audit.sql: Verschicktes hebt sich nicht auf. */
+create or replace function tests.test_verschicktes_hebt_sich_nicht_auf()
+returns setof text language plpgsql as $f$
+declare a record; v1 record; v_id uuid := null;
+begin
+  select * into a from tests.person() limit 1;
+  select * into v1 from tests.person() limit 1;
+  v_id := tests.suche(a.auth_id, tests.platz(), tests.slot(2, 11), null, null, null, array[v1.person_id]);
+  return next is((select belegung_id from public.benachrichtigungen where empfaenger_id = v1.person_id and art = 'buchung_eingetragen'),
+    v_id, 'Die Nachricht kennt ihre Belegung');
+  update public.benachrichtigungen set gepusht_am = now() where empfaenger_id = v1.person_id and art = 'buchung_eingetragen';
+  perform tests.act_as(a.auth_id);
+  perform public.buchung_mitspieler_setzen(v_id, '{}'::uuid[]);
+  perform set_config('role', 'postgres', true);
+  return next is((select count(*)::integer from public.benachrichtigungen
+                   where empfaenger_id = v1.person_id and art in ('buchung_eingetragen', 'buchung_ausgetragen')), 2,
+    'Nach dem Push bleibt die Eintragung stehen, die Austragung kommt dazu');
+end; $f$;
+
+/** alt/38_verwaltungsprotokoll.sql: Wer einsteigt und damit die Suche beendet, steht nicht im Protokoll. */
+create or replace function tests.test_protokoll_mitspielen_ohne_eintrag()
+returns setof text language plpgsql as $f$
+declare a record; b record; c record; d record; v_id uuid := null;
+begin
+  select * into a from tests.person() limit 1;
+  select * into b from tests.person() limit 1;
+  select * into c from tests.person() limit 1;
+  select * into d from tests.person() limit 1;
+  v_id := tests.suche(a.auth_id, tests.platz(), tests.slot(3, 17), null, null, null, array[c.person_id, d.person_id]);
+  perform tests.act_as(b.auth_id);
+  perform public.buchung_mitspielen(v_id);
+  perform set_config('role', 'postgres', true);
+  return next is((select sucht_mitspieler from public.belegungen where id = v_id), false, 'Der Einstieg hat die Buchung geändert');
+  return next is((select count(*)::integer from public.protokoll where tabelle = 'belegungen' and zeile_id = v_id), 0,
+    'Ein Mitglied, das einsteigt, steht nicht im Protokoll');
+end; $f$;
+
 select extensions.plan(1);
 select extensions.pass('Tests zu Mitspielern und Suche sind eingespielt');
 select * from extensions.finish();

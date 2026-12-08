@@ -240,47 +240,6 @@ begin
   perform set_config('role', 'postgres', true);
 end; $f$;
 
-create or replace function tests.test_app_plaetze_und_arten()
-returns setof text language plpgsql as $f$
-declare a record; o record; v_court uuid; v_aktiv integer; v_n integer; v_falsch integer; v_arten integer;
-begin
-  select * into a from tests.fixture_user(null, 'Plan') limit 1;
-  select * into o from tests.fixture_user(null, 'Neu') limit 1;
-  update public.members set onboarding_completed_at = null where id = o.member_id;
-  v_court := tests.fixture_court();
-  update public.courts set active = false where id = v_court;
-  select count(*) into v_aktiv from public.courts where active;
-  select count(*) into v_arten from public.booking_types where active and applies_to = 'booking';
-
-  perform tests.act_as(a.auth_id);
-  select count(*) into v_n from public.courts_aktiv();
-  select count(*) into v_falsch from public.courts_aktiv() c where c.id = v_court;
-  perform set_config('role', 'postgres', true);
-  return next is(v_n, v_aktiv, 'courts_aktiv: alle aktiven Plätze');
-  return next is(v_falsch, 0, 'courts_aktiv: kein inaktiver Platz');
-
-  perform tests.act_as(a.auth_id);
-  select count(*) into v_n from public.booking_types_aktiv('booking');
-  select count(*) into v_falsch from public.booking_types_aktiv('blocking') t
-   where t.code in (select bt.code from public.booking_types bt where bt.applies_to = 'booking');
-  perform set_config('role', 'postgres', true);
-  return next is(v_n, v_arten, 'booking_types_aktiv: die aktiven Buchungsarten');
-  return next is(v_falsch, 0, 'booking_types_aktiv: Sperrarten getrennt von Buchungsarten');
-
-  perform tests.act_as(o.auth_id);
-  select count(*) into v_n from public.courts_aktiv();
-  select v_n + count(*) into v_n from public.booking_types_aktiv('booking');
-  perform set_config('role', 'postgres', true);
-  return next is(v_n, 0, 'courts_aktiv, booking_types_aktiv: vor dem Onboarding nichts, wie die Policies');
-
-  perform tests.act_as_anon();
-  return next throws_ok('select * from public.courts_aktiv()', '42501', null,
-    'courts_aktiv: ohne Anmeldung nicht aufrufbar');
-  return next throws_ok($$select * from public.booking_types_aktiv('booking')$$, '42501', null,
-    'booking_types_aktiv: ohne Anmeldung nicht aufrufbar');
-  perform set_config('role', 'postgres', true);
-end; $f$;
-
 create or replace function tests.test_app_stornofenster()
 returns setof text language plpgsql as $f$
 declare a record; r record; v integer;

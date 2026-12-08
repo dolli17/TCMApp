@@ -691,6 +691,38 @@ begin
   return next ok((select storniert_am is null from public.belegungen where id = v_id), 'Die Buchung bleibt');
 end; $f$;
 
+/** alt/29_zugang_ausgeschiedene.sql: Ein gesperrter Platzwart hat keine Platzrechte. */
+create or replace function tests.test_gesperrter_platzwart()
+returns setof text language plpgsql as $f$
+declare pw record; v_platz uuid := tests.platz(); s1 timestamptz := tests.slot(3, 9);
+begin
+  select * into pw from tests.person('Platzwart', 'platzwart') limit 1;
+  update public.personen set gesperrt_am = now() where id = pw.person_id;
+  perform tests.act_as(pw.auth_id);
+  return next ok(not private.darf_plaetze(), 'Gesperrt: keine Platzrechte');
+  return next throws_ok(format('select * from public.sperrung_anlegen(array[%L]::uuid[], %L, %L, ''platzpflege'')', v_platz, s1, s1 + interval '1 hour'),
+    '42501', null, 'Ein gesperrter Platzwart sperrt nicht');
+  return next throws_ok(format($q$select public.buchung_anlegen(%L, %L, 'einzel', '{}'::uuid[], array['Gast'])$q$, v_platz, s1),
+    '42501', null, 'und bucht nicht');
+  perform set_config('role', 'postgres', true);
+end; $f$;
+
+/** alt/38_verwaltungsprotokoll.sql: Den Sammelmodus setzen die RPCs erst nach der Prüfung der Rechte. */
+create or replace function tests.test_sammelmodus_erst_nach_rechten()
+returns setof text language plpgsql as $f$
+declare a record; v_platz uuid := tests.platz(); s1 timestamptz := tests.slot(3, 9); v_heute date := private.heute();
+begin
+  select * into a from tests.person() limit 1;
+  perform set_config('tcm.protokoll_sammel', '', true);
+  perform tests.act_as(a.auth_id);
+  return next throws_ok(format('select * from public.sperrung_anlegen(array[%L]::uuid[], %L, %L, ''platzpflege'')', v_platz, s1, s1 + interval '1 hour'),
+    '42501', null, 'Ein Mitglied sperrt nicht');
+  return next throws_ok(format('select * from public.serie_anlegen(%L, ''training'', 1, ''10:00'', ''11:00'', %L, %L, ''T'')', v_platz, v_heute, v_heute + 7),
+    '42501', null, 'und legt keine Serie an');
+  perform set_config('role', 'postgres', true);
+  return next is(nullif(current_setting('tcm.protokoll_sammel', true), ''), null, 'Nach dem abgewiesenen Aufruf ist kein Sammelmodus gesetzt');
+end; $f$;
+
 select extensions.plan(1);
 select extensions.pass('Tests der Platzverwaltung sind eingespielt');
 select * from extensions.finish();
