@@ -408,6 +408,10 @@ begin
     select p.id, p.vorname, p.nachname
     from public.personen p
     where private.mitgliedschaft_am(p.id) is not null
+      -- Gesperrte und gelöschte Personen stehen nicht darin; die Verwaltung
+      -- findet sie über personen_uebersicht (Entscheidung Lucas, 08.12.2026).
+      and p.gesperrt_am is null
+      and p.geloescht_am is null
       and (v_suche is null
            or strpos(lower(p.vorname || ' ' || p.nachname), v_suche) > 0
            or strpos(lower(p.nachname || ' ' || p.vorname), v_suche) > 0)
@@ -482,7 +486,9 @@ begin
     )
     select z.id, z.vorname, z.nachname, z.email, z.geburtsdatum, z.stand,
            z.nummer, z.beginn, z.ende, z.hat_zugang, z.gesperrt,
-           z.rollen && array['vorstand', 'app_admin']::public.rolle[],
+           -- Wie hat_volle_rechte(): Rolle und laufende Mitgliedschaft.
+           z.rollen && array['vorstand', 'app_admin']::public.rolle[]
+             and private.mitgliedschaft_am(z.id) is not null,
            z.rollen
     from zeilen z
     where case p_filter
@@ -912,8 +918,10 @@ begin
            p.eingeladen_am,
            p.gesperrt_am,
            u.last_sign_in_at,
+           -- Wie hat_volle_rechte(): Rolle und laufende Mitgliedschaft.
            exists (select 1 from public.rollen r
-                    where r.person_id = p.id and r.rolle in ('vorstand', 'app_admin')),
+                    where r.person_id = p.id and r.rolle in ('vorstand', 'app_admin'))
+             and private.mitgliedschaft_am(p.id) is not null,
            case
              when p.geloescht_am is not null then 'Gelöschte Konten bekommen keinen Zugang.'
              when p.email is null then 'Ohne E-Mail-Adresse gibt es keinen Zugang.'

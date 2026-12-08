@@ -450,6 +450,60 @@ begin
   perform set_config('role', 'postgres', true);
 end; $f$;
 
+create or replace function tests.test_verzeichnis_ohne_gesperrte_und_geloeschte()
+returns setof text language plpgsql as $f$
+declare m record; g record; l record; a record;
+begin
+  select * into m from tests.person('Mitglied') limit 1;
+  select * into g from tests.person('Gesperrt') limit 1;
+  select * into l from tests.person('Geloescht') limit 1;
+  select * into a from tests.person('Admin', 'vorstand') limit 1;
+  update public.personen set gesperrt_am = now(), gesperrt_von = a.person_id where id = g.person_id;
+  update public.personen set geloescht_am = now() where id = l.person_id;
+
+  perform set_config('role', 'postgres', true);
+  perform tests.act_as(m.auth_id);
+  return next ok(not exists (select 1 from public.verzeichnis() where id = g.person_id),
+    'Gesperrte stehen nicht im Verzeichnis, auch mit laufender Mitgliedschaft');
+  return next ok(not exists (select 1 from public.verzeichnis() where id = l.person_id),
+    'Gelöschte auch nicht');
+  return next ok(exists (select 1 from public.verzeichnis() where id = m.person_id),
+    'Alle anderen Mitglieder schon');
+  perform set_config('role', 'postgres', true);
+
+  perform tests.act_as(a.auth_id);
+  return next ok(exists (select 1 from public.personen_uebersicht('gesperrt') where id = g.person_id),
+    'Die Verwaltung findet Gesperrte weiter über personen_uebersicht');
+  perform set_config('role', 'postgres', true);
+end; $f$;
+
+create or replace function tests.test_volle_rechte_nur_mit_laufender_mitgliedschaft()
+returns setof text language plpgsql as $f$
+declare a record; aus record; v_heute date := private.heute();
+begin
+  select * into a from tests.person('Admin', 'app_admin') limit 1;
+  select * into aus from tests.person('Ehemalig', 'vorstand', true, false) limit 1;
+  insert into public.mitgliedschaften (person_id, nummer, beginn, ende)
+  values (aus.person_id, 'VR-1', v_heute - 400, v_heute - 1);
+
+  perform set_config('role', 'postgres', true);
+  perform tests.act_as(a.auth_id);
+  return next is((select row(volle_rechte, rollen::text[])::text from public.personen_uebersicht('alle') where id = aus.person_id),
+    row(false, array['vorstand'])::text,
+    'Übersicht: Ein ausgetretener Vorstand behält die Rolle, aber keine vollen Rechte');
+  return next is((select volle_rechte from public.personen_uebersicht('alle') where id = a.person_id), true,
+    'Übersicht: ein App Admin mit laufender Mitgliedschaft hat sie');
+  perform set_config('role', 'postgres', true);
+  perform tests.als(null);
+
+  perform set_config('role', 'service_role', true);
+  return next is((select volle_rechte from public.anmeldung_stand(aus.person_id)), false,
+    'anmeldung_stand: ausgetretener Vorstand ohne volle Rechte');
+  return next is((select volle_rechte from public.anmeldung_stand(a.person_id)), true,
+    'anmeldung_stand: App Admin mit laufender Mitgliedschaft mit vollen Rechten');
+  perform set_config('role', 'postgres', true);
+end; $f$;
+
 -- ---------------------------------------------------------------------------
 -- Verwaltung: personen_uebersicht
 -- ---------------------------------------------------------------------------

@@ -247,6 +247,9 @@ alter table public.vertretungen enable row level security;
 /**
  * Führt gueltig_bis offener Vertretungen nach, wenn sich das Geburtsdatum der
  * vertretenen Person ändert. Ohne Geburtsdatum bleibt der bisherige Wert.
+ * Ein späteres Geburtsdatum verlängert die Vertretung auch. Das ist gewollt
+ * (Entscheidung Lucas, 08.12.2026): Die Kontrolle ist die Meldung an alle
+ * mit vollen Rechten aus person_aendern.
  */
 create function private.vertretung_nachfuehren()
 returns trigger
