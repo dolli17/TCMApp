@@ -94,11 +94,11 @@ export function VeranstaltungsFormular({
           </label>
           <label className="halb">
             <span>Beginn</span>
-            <KapselFeld type="datetime-local" value={f.start} onChange={(e) => setze("start", e.target.value)} required />
+            <KapselFeld type="datetime-local" value={f.start} onChange={(e) => setze("start", e.target.value)} zeitLabel="Uhrzeit Beginn" required />
           </label>
           <label className="halb">
             <span>Ende</span>
-            <KapselFeld type="datetime-local" value={f.ende} onChange={(e) => setze("ende", e.target.value)} />
+            <KapselFeld type="datetime-local" value={f.ende} onChange={(e) => setze("ende", e.target.value)} zeitLabel="Uhrzeit Ende" />
           </label>
           <label>
             <span>Ort</span>
@@ -118,7 +118,7 @@ export function VeranstaltungsFormular({
             <div className="formraster">
               <label className="halb">
                 <span>Anmeldeschluss</span>
-                <KapselFeld type="datetime-local" value={f.schluss} onChange={(e) => setze("schluss", e.target.value)} />
+                <KapselFeld type="datetime-local" value={f.schluss} onChange={(e) => setze("schluss", e.target.value)} zeitLabel="Uhrzeit Schluss" />
                 <small>Leer: bis zum Beginn.</small>
               </label>
               <label className="halb">

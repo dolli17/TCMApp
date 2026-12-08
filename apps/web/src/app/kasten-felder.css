@@ -303,3 +303,14 @@ body .kasten-felder .formraster > :is(.schalter, .schalter-zeile) > input { flex
 dialog.fenster.blatt-neu .blatt-kopf-titelzeile > div.blatt-kopf-neben { margin-left: auto; display: flex; align-items: center; min-height: 40px; }
 dialog.fenster.blatt-neu .blatt-kopf-titelzeile > div:first-child { flex: 1 1 auto; }
 dialog.fenster.blatt-neu .blatt-kopf-neben + .blatt-zu { margin-left: 0; }
+/* Datum und Uhrzeit im Kasten (KapselFeld datetime-local, TCM-90): beide Werte
+   schlicht nebeneinander, jeder ein eigenes Ziel. */
+body .kasten-felder .formraster label > .kapsel-paar { display: flex; gap: 16px; width: 100%; margin: 0; flex: 0 0 auto; }
+body .kasten-felder .formraster label > .kapsel-paar > .kapsel-feld {
+  display: flex; width: auto; height: auto; min-height: 24px; margin: 0; padding: 0;
+  border: 0; border-radius: 0; background: none; color: var(--ink); font-size: 15px; justify-content: flex-start;
+}
+body .kasten-felder .formraster label > .kapsel-paar > .kapsel-feld[data-leer] { color: var(--muted); }
+body .kasten-felder .formraster label > .kapsel-paar > .kapsel-feld:has(> input:focus-visible) { outline: none; text-decoration: underline; text-underline-offset: 3px; }
+/* Tippziel der Uhrzeit mindestens 44 hoch, ohne den Kasten zu vergrößern. */
+body .kasten-felder .formraster label > .kapsel-paar > .kapsel-zeit > input { min-height: 44px; margin: -10px 0; padding: 0 4px; font-size: 15px; }
