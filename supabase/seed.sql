@@ -24,6 +24,17 @@
 --   eine Person mit offenem Onboarding    Nora Neu (nora@tcm.local)
 --   eine gekündigte Mitgliedschaft        Bernd Block zum 31.12.
 --
+-- Paket 3 ergänzt (Beitragsarten und Preise stehen in der Migration):
+--
+--   je Mitgliedschaft eine Beitragszuordnung ab ihrem Beginn: Kinder
+--   jugend, sonst erwachsener
+--   ein Paar mit Beitragsgemeinschaft     Anna Aufschlag und Clara Cross, paare
+--   eine Staffel für erwachsener          Juli bis September 50 %,
+--                                         Oktober bis Dezember 0 %
+--   eine Mitgliedschaft mit Schlüssel     Vera Vorstand, Altbestand ohne
+--                                         Pfandforderung
+--   der offene Antrag wünscht für Finn    jugend
+--
 -- Die Ids sind fest, damit Tests von Hand und Aufrufe über die lokale API sie
 -- kennen: Personen 00000000-0000-4000-a000-0000000000xx, Anmeldungen
 -- 00000000-0000-4000-b000-0000000000xx.
@@ -285,3 +296,57 @@ insert into public.antragspersonen (
 ) values
   ('00000000-0000-4000-c000-000000000002', true, true, 'Ulla', 'Unbestätigt', 'weiblich', 'frau',
    '1999-10-10', 'unbestaetigt@tcm.local', '07222 000000', 'Wartegasse 2', '77777', 'Musterstadt', 'DE');
+
+-- ===========================================================================
+-- Paket 3: Beiträge
+-- ===========================================================================
+
+-- ---------------------------------------------------------------------------
+-- Staffel für erwachsener: Eintritt Juli bis September die Hälfte, ab
+-- Oktober nichts mehr im ersten Jahr.
+-- ---------------------------------------------------------------------------
+insert into public.beitragsstaffeln (beitragsart_id, monat_von, monat_bis, anteil_prozent)
+select a.id, s.von, s.bis, s.anteil
+from public.beitragsarten a
+cross join (values (7, 9, 50), (10, 12, 0)) as s (von, bis, anteil)
+where a.code = 'erwachsener';
+
+-- ---------------------------------------------------------------------------
+-- Beitragsgemeinschaft: Anna (4) und Clara (6) als Paar.
+-- ---------------------------------------------------------------------------
+insert into public.beitragsgemeinschaften (id, art, angelegt_von)
+values ('00000000-0000-4000-d000-000000000001', 'paar', '00000000-0000-4000-a000-000000000001');
+
+update public.mitgliedschaften
+   set beitragsgemeinschaft_id = '00000000-0000-4000-d000-000000000001'
+ where person_id in ('00000000-0000-4000-a000-000000000004', '00000000-0000-4000-a000-000000000006');
+
+-- ---------------------------------------------------------------------------
+-- Zuordnungen: je Mitgliedschaft ab ihrem Beginn. Kinder jugend, das Paar
+-- paare, sonst erwachsener. Die beendete endet mit der Mitgliedschaft.
+-- ---------------------------------------------------------------------------
+insert into public.beitragszuordnungen (mitgliedschaft_id, beitragsart_id, gueltig_ab, gueltig_bis, angelegt_von)
+select m.id,
+       (select a.id from public.beitragsarten a
+         where a.code = case
+           when m.beitragsgemeinschaft_id is not null then 'paare'
+           when (p.geburtsdatum + interval '18 years')::date > current_date then 'jugend'
+           else 'erwachsener' end),
+       m.beginn,
+       case when m.ende < current_date then m.ende end,
+       '00000000-0000-4000-a000-000000000001'
+from public.mitgliedschaften m
+join public.personen p on p.id = m.person_id;
+
+-- ---------------------------------------------------------------------------
+-- Schlüssel: Vera hat einen, das Pfand ist vor der App bezahlt.
+-- ---------------------------------------------------------------------------
+update public.mitgliedschaften set schluessel = true
+ where person_id = '00000000-0000-4000-a000-000000000001';
+
+-- ---------------------------------------------------------------------------
+-- Der offene Antrag wünscht für Finn die Beitragsart jugend.
+-- ---------------------------------------------------------------------------
+update public.antragspersonen
+   set gewuenschte_beitragsart_id = (select id from public.beitragsarten where code = 'jugend')
+ where antrag_id = '00000000-0000-4000-c000-000000000001' and vorname = 'Finn';

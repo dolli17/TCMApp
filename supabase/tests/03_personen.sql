@@ -22,8 +22,9 @@ begin
   where p.pronamespace = 'public'::regnamespace
     and has_function_privilege('anon', p.oid, 'execute');
   -- Paket 2: Den Bestätigungslink aus der Antragsmail öffnen Besucher.
-  return next is(v_liste, 'antrag_bestaetigen, antrag_bestaetigung_stand',
-    'anon ruft nur die Bestätigung des Antrags auf');
+  -- Paket 3: Die Beitragsarten für das Formular liest jeder.
+  return next is(v_liste, 'antrag_bestaetigen, antrag_bestaetigung_stand, antrag_optionen',
+    'anon ruft nur die Bestätigung des Antrags und die Beitragsarten für das Formular auf');
 
   select string_agg(p.proname, ', ' order by p.proname) into v_liste
   from pg_proc p
@@ -31,18 +32,23 @@ begin
     and has_function_privilege('authenticated', p.oid, 'execute');
   return next is(v_liste,
     'antraege_uebersicht, antrag_akte, antrag_als_spam, antrag_aus_konto, antrag_bestaetigen, '
-    || 'antrag_bestaetigung_stand, antrag_zurueckziehen, antragsperson_ablehnen, antragsperson_annehmen, '
+    || 'antrag_bestaetigung_stand, antrag_optionen, antrag_zurueckziehen, antragsperson_ablehnen, antragsperson_annehmen, '
+    || 'beitraege_nachziehen_jetzt, beitraege_vorschau, beitragsart_aktiv_setzen, beitragsart_speichern, '
+    || 'beitragsart_zuordnen, beitragsarten_uebersicht, beitragsgemeinschaft_aufloesen, beitragsgemeinschaft_bilden, '
+    || 'beitragspreis_setzen, beitragsstaffel_setzen, beitragszuordnung_aendern, beitragszuordnung_entfernen, '
+    || 'beitragszuordnungen, '
     || 'ich, kind_zugang_pausieren, kind_zugang_vorbereiten, konto_loeschen, konto_loeschen_pruefen, '
     || 'konto_loeschen_verwaltung, kuendigen, kuendigung_bestaetigen, kuendigung_zuruecknehmen, '
-    || 'mein_onboarding, mein_profil, meine_antraege, meine_merkmale, meine_zustimmungen, '
+    || 'mein_beitrag, mein_onboarding, mein_profil, meine_antraege, meine_merkmale, meine_zustimmungen, '
     || 'merkmal_entfernen, merkmal_entfernen_verwaltung, merkmal_setzen, merkmal_setzen_verwaltung, '
     || 'merkmale_verwaltung, merkmalsart_loeschen, merkmalsart_speichern, merkmalsoptionen_setzen, '
     || 'mitgliedschaft_aendern, mitgliedschaft_beenden, mitgliedschaft_ende_aufheben, '
     || 'notiz_anlegen, notiz_loeschen, notizen, onboarding_abschliessen, onboarding_stammdaten_speichern, '
     || 'person_aendern, person_aendern_verwaltung, person_akte, person_anlegen, person_sperren, '
-    || 'personen_uebersicht, rechtstext_aendern, rechtstext_anlegen, rechtstexte_zustimmen, rolle_setzen, '
+    || 'personen_uebersicht, pfand_erledigen, pfand_hinweise, rechtstext_aendern, rechtstext_anlegen, '
+    || 'rechtstexte_zustimmen, rolle_setzen, schluessel_setzen, '
     || 'vertretung_beenden, vertretung_setzen, verzeichnis, zugang_protokollieren',
-    'authenticated ruft genau die RPCs für Person und Verwaltung auf (Pakete 1 und 2)');
+    'authenticated ruft genau die RPCs für Person und Verwaltung auf (Pakete 1 bis 3)');
 
   return next ok(
     has_function_privilege('service_role', 'public.anmeldung_verknuepfen(uuid, uuid)', 'execute')
