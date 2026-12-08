@@ -29,7 +29,7 @@ Art: R = RPC für angemeldete Nutzer, A = auch unangemeldet, T = Trigger, H = Hi
 | `private.hat_zugang` | H | person | entfällt (aufgegangen in `handelnde_person` und `ist_mitglied`) |
 | `private.heute` | H |  | `private.heute` |
 | `private.is_admin` | H | person | `private.hat_volle_rechte` |
-| `private.is_kiosk` | H | sonstiges | `private.ist_theke` |
+| `private.is_kiosk` | H | sonstiges | `private.ist_theke` (bis Paket 8 Platzhalter, liefert `false`) |
 | `private.is_member` | H | person | `private.ist_mitglied` |
 | `private.ist_mannschaftsfuehrer` | H | mannschaft, person | entfällt (Mannschaften) |
 | `private.ist_minderjaehrig` | H |  | `private.ist_minderjaehrig` |
@@ -43,7 +43,7 @@ Art: R = RPC für angemeldete Nutzer, A = auch unangemeldet, T = Trigger, H = Hi
 | `private.team_captain` | H | person | entfällt (Mannschaften) |
 | `private.team_label` | H | mannschaft | entfällt (Mannschaften) |
 | `public.am_i_admin` | R |  | `ich` |
-| `public.create_member` | R | beitrag, person | `person_anlegen` |
+| `public.create_member` | R | beitrag, person | `person_anlegen` (Beitragsarten kommen in Paket 3) |
 | `public.delete_team` | R | mannschaft, person | entfällt (Mannschaften) |
 | `public.guard_member_self_update` | T |  | entfällt (kein direktes Schreiben mehr; `person_aendern`) |
 | `public.ich` | R | person | `ich` |
@@ -53,7 +53,7 @@ Art: R = RPC für angemeldete Nutzer, A = auch unangemeldet, T = Trigger, H = Hi
 | `public.mannschaft_einladung_beantworten` | R | mannschaft, person, sonstiges | entfällt (Mannschaften) |
 | `public.mannschaft_einladung_zurueckziehen` | R | mannschaft | entfällt (Mannschaften) |
 | `public.mannschaft_kandidaten` | R | mannschaft, person | entfällt (Mannschaften) |
-| `public.mein_profil` | R | mannschaft, person | entfällt (Mannschaften) |
+| `public.mein_profil` | R | mannschaft, person | `mein_profil` (ohne die Mannschaftsfelder, für die betroffene Person) |
 | `public.mein_zugang` | R | person | `ich` |
 | `public.meine_mannschaft` | R | mannschaft, person | entfällt (Mannschaften) |
 | `public.meine_mannschaft_einladungen` | R | mannschaft, person | entfällt (Mannschaften) |
@@ -64,7 +64,7 @@ Art: R = RPC für angemeldete Nutzer, A = auch unangemeldet, T = Trigger, H = Hi
 | `public.save_my_notfallkontakt` | R | person | `person_aendern` |
 | `public.save_my_profile` | R | person | `person_aendern` |
 | `public.save_my_tennis` | R | person | `person_aendern` |
-| `public.set_login_disabled` | R | person | `person_sperren` |
+| `public.set_login_disabled` | R | person | `person_sperren` (Wartelisten räumen kommt mit Paket 7) |
 | `public.set_member_role` | R | person | `rolle_setzen` |
 | `public.set_member_team` | R | mannschaft, person | entfällt (Mannschaften) |
 | `public.set_team_phone_visible` | R | person | entfällt (Mannschaften) |
@@ -73,6 +73,8 @@ Art: R = RPC für angemeldete Nutzer, A = auch unangemeldet, T = Trigger, H = Hi
 | `public.update_member` | R | person | `person_aendern_verwaltung` |
 | `public.update_membership` | R | person | `mitgliedschaft_aendern` |
 | `public.upsert_team` | R | mannschaft | entfällt (Mannschaften) |
+
+Neu in Paket 1, ohne Vorgänger: `private.anmeldung` (das angemeldete Konto, nur für `ich()` und das Protokoll), `private.pruefe_darf_handeln_fuer`, `private.mitgliedschaft_am`, `private.pruefe_mitglied`, `private.pruefe_volle_rechte`, `private.personen_mit_vollen_rechten`, `private.zahler_von`, `private.sieht_abrechnung_von`, `private.darf_selbst`, `private.benachrichtigen`, `private.vertretung_nachfuehren` (Trigger), `private.email_uebernehmen` (Trigger auf `auth.users`), `private.person_eingabe`, `private.person_fehler`, `private.person_schreiben`, `private.geburtsdatum_melden`, `public.person_akte`.
 
 ## Paket 2
 

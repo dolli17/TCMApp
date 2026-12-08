@@ -18,6 +18,15 @@
 # Umgebung (setzt die CI, lokal reichen die Vorgaben):
 #   ZIEL    Branch, gegen den der PR geht      (Vorgabe: origin/main)
 #   QUELLE  Name des eigenen Branches          (Vorgabe: der ausgecheckte)
+#   UMBAU_PHASE  Phase des Datenmodell-Umbaus  (Vorgabe: 1)
+#
+# Umbau des Datenmodells (docs/datenmodell-zielbild.md, "Umsetzung"): Auf dem
+# Branch umbau wächst die Prüfung mit den Phasen. In Phase 1 entsteht nur die
+# Datenbank, Web und Apps bauen gegen das neue Schema noch nicht. Dann laufen
+# nur die Namen der Migrationen, db:reset und pgTAP. Ab UMBAU_PHASE=2 laufen
+# wieder Typecheck, Lint, Vitest, Deno und next build, und die Prüfung der
+# database.types.ts kommt zurück. Nach dem Merge von umbau nach main entfällt
+# die Unterscheidung wieder.
 
 set -euo pipefail
 
@@ -29,6 +38,7 @@ cd "$WURZEL"
 export TZ="${TZ:-Europe/Berlin}"
 
 ZIEL="${ZIEL:-origin/main}"
+UMBAU_PHASE="${UMBAU_PHASE:-1}"
 QUELLE="${QUELLE:-$(git branch --show-current)}"
 
 # In GitHub Actions je Abschnitt eine einklappbare Gruppe, lokal eine Überschrift.
@@ -92,6 +102,10 @@ echo "ok ($API_URL)"
 # Wer eine Migration anlegt und "pnpm db:types" vergisst, bekäme sonst einen
 # grünen Typecheck gegen veraltete Typen. Die CLI kommt aus dem Lockfile,
 # lokal und in der CI erzeugt also dieselbe Version die Datei.
+if [ "$UMBAU_PHASE" -lt 2 ]; then
+  abschnitt "database.types.ts passt zu den Migrationen"
+  echo "Umbau Phase $UMBAU_PHASE - ruht bis Phase 2."
+else
 abschnitt "database.types.ts passt zu den Migrationen"
 TYPEN="$(mktemp)"
 trap 'rm -f "$TYPEN"' EXIT
@@ -101,6 +115,7 @@ if ! diff -u packages/core/src/database.types.ts "$TYPEN"; then
   exit 1
 fi
 echo "ok"
+fi
 
 # --- Bash-Wächter der Agenten ------------------------------------------------
 # scripts/claude/bash-waechter.mjs hält Agenten von Befehlen gegen Dev und
@@ -119,6 +134,18 @@ abschnitt "Wackelnde E2E-Tests (scripts/e2e-flaky.mjs)"
 node scripts/e2e-flaky.test.mjs
 
 # --- 4. Typecheck, Lint, Vitest, pgTAP ---------------------------------------
+if [ "$UMBAU_PHASE" -lt 2 ]; then
+  # Phase 1: Web und Apps bauen gegen das neue Schema noch nicht. Geprüft
+  # wird die Datenbank aus dem Stand der Migrationen und des Seeds.
+  abschnitt "Datenbank neu aufsetzen (db:reset, Umbau Phase $UMBAU_PHASE)"
+  pnpm db:reset
+  abschnitt "pgTAP (db:test)"
+  pnpm db:test
+  [ "$OFFEN" = 1 ] && echo "::endgroup::"
+  printf '\nAlles grün (Umbau Phase %s: Typecheck, Lint, Vitest, Deno und next build ruhen).\n' "$UMBAU_PHASE"
+  exit 0
+fi
+
 abschnitt "pnpm verify (Typecheck, Lint, Vitest, pgTAP)"
 pnpm verify
 
