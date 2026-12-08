@@ -393,6 +393,9 @@ begin
   return next is((select count(*)::integer from public.benachrichtigungen
                    where empfaenger_id = vs.person_id and art = 'antrag_neu'), v_vorher + 1,
     'Der Vorstand erfährt vom Antrag');
+  return next is((select text from public.benachrichtigungen
+                   where empfaenger_id = vs.person_id and art = 'antrag_neu' order by angelegt_am desc limit 1),
+    'Ein neuer Mitgliedsantrag ist eingegangen.', 'ohne Namen (Entscheidung Lucas, Frage 1)');
   return next is((select count(*)::integer from tests.antrag_einreichen(jsonb_build_array(
       tests.antrag_erwachsen('Anna', 'bestaetigen@example.com', true)))), 0,
     'Zu einem bestätigten offenen Antrag kommt still kein zweiter');
@@ -752,6 +755,106 @@ begin
   return next throws_ok(format($$ select * from tests.antrag_einreichen(%L) $$, jsonb_build_array(
       tests.antrag_erwachsen('Anna', 'lang@example.com', true) || jsonb_build_object('mobil', repeat('1', 51)))),
     '22023', 'Telefon und Mobil dürfen höchstens 50 Zeichen lang sein.', 'Zu langes Telefon');
+end; $f$;
+
+-- ---------------------------------------------------------------------------
+-- Entscheidungen von Lucas zu PR #216
+-- ---------------------------------------------------------------------------
+
+/** Frage 2: Der monatliche Lauf löscht alten Spam und ganz abgelehnte Anträge samt Protokoll. */
+create or replace function tests.test_antraege_aufraeumen()
+returns setof text language plpgsql as $f$
+declare v_spam_alt uuid; v_spam_neu uuid; v_abg_alt uuid; v_abg_neu uuid; v_teil uuid;
+begin
+  v_spam_alt := tests.antrag_bestaetigt(jsonb_build_array(tests.antrag_erwachsen('S1', 'spam-alt@example.com', true)));
+  v_spam_neu := tests.antrag_bestaetigt(jsonb_build_array(tests.antrag_erwachsen('S2', 'spam-neu@example.com', true)));
+  v_abg_alt := tests.antrag_bestaetigt(jsonb_build_array(tests.antrag_erwachsen('A1', 'abg-alt@example.com', true)));
+  v_abg_neu := tests.antrag_bestaetigt(jsonb_build_array(tests.antrag_erwachsen('A2', 'abg-neu@example.com', true)));
+  v_teil := tests.antrag_bestaetigt(jsonb_build_array(
+    tests.antrag_erwachsen('T1', 'teil@example.com', true), tests.antrag_erwachsen('T2', 'teil2@example.com')));
+
+  update public.mitgliedsantraege set spam_am = now() - interval '31 days' where id = v_spam_alt;
+  update public.mitgliedsantraege set spam_am = now() - interval '29 days' where id = v_spam_neu;
+  update public.antragspersonen set stand = 'abgelehnt', entschieden_am = now() - interval '13 months'
+   where antrag_id = v_abg_alt;
+  update public.antragspersonen set stand = 'abgelehnt', entschieden_am = now() - interval '11 months'
+   where antrag_id = v_abg_neu;
+  update public.antragspersonen set stand = 'abgelehnt', entschieden_am = now() - interval '13 months'
+   where antrag_id = v_teil and vorname = 'T1';
+  update public.antragspersonen set stand = 'angenommen', entschieden_am = now() - interval '13 months'
+   where antrag_id = v_teil and vorname = 'T2';
+
+  perform private.antraege_aufraeumen_lauf();
+
+  return next is((select count(*)::integer from public.mitgliedsantraege where id in (v_spam_alt, v_abg_alt)), 0,
+    'Spam nach 30 Tagen und ganz abgelehnte Anträge nach 12 Monaten sind weg');
+  return next is((select count(*)::integer from public.mitgliedsantraege where id in (v_spam_neu, v_abg_neu, v_teil)), 3,
+    'Jüngere und solche mit einer angenommenen Person bleiben');
+  return next is((select count(*)::integer from public.protokoll
+                   where zeile_id = v_abg_alt
+                      or (tabelle = 'antragspersonen' and kennung ->> 'vorname' in ('S1', 'A1'))), 0,
+    'samt ihrer Protokollzeilen');
+  return next is((select count(*)::integer from public.einstellungen
+                   where schluessel in ('antrag.spam_tage', 'antrag.abgelehnt_monate')), 2, 'Beides ist einstellbar');
+  return next is((select count(*)::integer from cron.job where jobname = 'antraege-aufraeumen'), 1,
+    'Der Lauf ist monatlich eingeplant');
+end; $f$;
+
+/** Frage 5: Der Antrag aus dem Konto löscht einen unbestätigten Formularantrag derselben Adresse. */
+create or replace function tests.test_antrag_aus_konto_geht_vor()
+returns setof text language plpgsql as $f$
+declare e record; v_email text; v_form record; v_antrag uuid;
+begin
+  select * into e from tests.person('Ehemalig', null, true, false) limit 1;
+  update public.personen set strasse = 'W', plz = '1', ort = 'O', mobil = '1' where id = e.person_id;
+  v_email := (select email::text from public.personen where id = e.person_id);
+  select * into v_form from tests.antrag_einreichen(jsonb_build_array(tests.antrag_erwachsen('Fremd', v_email, true))) limit 1;
+
+  perform tests.act_as(e.auth_id);
+  v_antrag := public.antrag_aus_konto('{"ich":true}');
+  perform set_config('role', 'postgres', true);
+  return next ok(v_antrag is not null, 'Der Antrag aus dem Konto geht durch');
+  return next is((select count(*)::integer from public.mitgliedsantraege where id = v_form.antrag_id), 0,
+    'Der unbestätigte Formularantrag ist weg');
+end; $f$;
+
+/** Frage 5: Ein bestätigter offener Formularantrag derselben Adresse blockiert weiter. */
+create or replace function tests.test_antrag_aus_konto_bestaetigter_blockiert()
+returns setof text language plpgsql as $f$
+declare e record; v_email text;
+begin
+  select * into e from tests.person('Ehemalig', null, true, false) limit 1;
+  update public.personen set strasse = 'W', plz = '1', ort = 'O', mobil = '1' where id = e.person_id;
+  v_email := (select email::text from public.personen where id = e.person_id);
+  perform tests.antrag_bestaetigt(jsonb_build_array(tests.antrag_erwachsen('Fremd', v_email, true)));
+
+  perform tests.act_as(e.auth_id);
+  return next throws_ok($$ select public.antrag_aus_konto('{"ich":true}') $$, '23514',
+    'Es ist noch ein Antrag offen.', 'Ein bestätigter offener Antrag blockiert');
+  perform set_config('role', 'postgres', true);
+end; $f$;
+
+/** Frage 6: Minderjährig am Tag der Annahme zählt, auch wenn die Person am Beginn 18 ist. */
+create or replace function tests.test_antrag_minderjaehrig_am_tag_der_annahme()
+returns setof text language plpgsql as $f$
+declare v record; v_antrag uuid; z uuid; v_erg record; v_eltern uuid;
+  v_geb date := (private.heute() - interval '18 years')::date + 30;
+begin
+  select * into v from tests.person('Vorstand', 'vorstand') limit 1;
+  v_antrag := tests.antrag_bestaetigt(jsonb_build_array(
+    tests.antrag_erwachsen('Erna', 'erna-beginn@example.com', true, false),
+    tests.antrag_kind('Fast') || jsonb_build_object('geburtsdatum', v_geb)));
+  z := tests.antragszeile(v_antrag, 'Fast');
+
+  perform tests.act_as(v.auth_id);
+  select * into v_erg from public.antragsperson_annehmen(z, jsonb_build_object('beginn', private.heute() + 60));
+  perform set_config('role', 'postgres', true);
+  v_eltern := (select id from public.personen where email = 'erna-beginn@example.com');
+
+  return next is((select gueltig_bis from public.vertretungen where vertretene_id = v_erg.person_id and vertreter_id = v_eltern),
+    (v_geb + interval '18 years')::date, 'Vertretung bis zum 18. Geburtstag');
+  return next is((select zahler_id from public.mitgliedschaften where id = v_erg.mitgliedschaft_id), v_eltern,
+    'und der Antragsteller zahlt');
 end; $f$;
 
 select extensions.plan(1);

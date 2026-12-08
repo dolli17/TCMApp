@@ -15,6 +15,8 @@
 --   Verwaltung          antraege_uebersicht, antrag_akte,
 --                       antragsperson_annehmen, antragsperson_ablehnen,
 --                       antrag_als_spam, zugang_protokollieren
+--   Läufe               private.unbestaetigte_antraege_loeschen (stündlich),
+--                       private.antraege_aufraeumen_lauf (monatlich)
 --
 -- antragsperson_annehmen ruft private.onboarding_schritte auf, die erst in
 -- 20270101000700_onboarding.sql entsteht. PL/pgSQL löst Namen beim Aufruf
@@ -53,7 +55,13 @@ end $$;
 insert into public.einstellungen (schluessel, wert, art, bezeichnung, beschreibung) values
   ('antrag.personen_hoechstens', '8'::jsonb, 'ganzzahl',
    'Personen je Mitgliedsantrag',
-   'So viele Personen darf ein Antrag höchstens nennen, den Antragsteller eingeschlossen.');
+   'So viele Personen darf ein Antrag höchstens nennen, den Antragsteller eingeschlossen.'),
+  ('antrag.spam_tage', '30'::jsonb, 'ganzzahl',
+   'Spam löschen nach Tagen',
+   'So viele Tage nach der Markierung als Spam löscht der monatliche Lauf den Antrag samt Protokoll.'),
+  ('antrag.abgelehnt_monate', '12'::jsonb, 'ganzzahl',
+   'Abgelehnte Anträge löschen nach Monaten',
+   'So viele Monate nach der letzten Entscheidung löscht der monatliche Lauf Anträge, deren Personen alle abgelehnt sind, samt Protokoll.');
 
 -- ---------------------------------------------------------------------------
 -- 2.5 mitgliedsantraege (bisher membership_applications)
@@ -543,26 +551,13 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_name   text;
-  v_anzahl integer;
-  v_text   text;
   v_empfaenger uuid;
 begin
-  select btrim(p.vorname || ' ' || p.nachname) into v_name
-  from public.antragspersonen p where p.antrag_id = p_antrag and p.ist_antragsteller;
-
-  select count(*)::integer into v_anzahl
-  from public.antragspersonen p where p.antrag_id = p_antrag and p.wird_mitglied;
-
-  v_text := case
-    when v_anzahl = 1 and exists (select 1 from public.antragspersonen p
-                                   where p.antrag_id = p_antrag and p.ist_antragsteller and p.wird_mitglied)
-      then format('%s möchte dem Verein beitreten.', v_name)
-    else format('%s beantragt die Mitgliedschaft für %s Personen.', v_name, v_anzahl)
-  end;
-
+  -- Ohne Namen (Entscheidung Lucas zu PR #216, Frage 1): Die Nachricht
+  -- hängt an keiner Person und bliebe sonst nach "Konto löschen" stehen.
   for v_empfaenger in select distinct v.person_id from private.personen_mit_vollen_rechten() v loop
-    perform private.benachrichtigen(v_empfaenger, null, 'antrag_neu', 'Neuer Mitgliedsantrag', v_text);
+    perform private.benachrichtigen(v_empfaenger, null, 'antrag_neu', 'Neuer Mitgliedsantrag',
+      'Ein neuer Mitgliedsantrag ist eingegangen.');
   end loop;
 end;
 $$;
@@ -912,6 +907,55 @@ $$;
 select cron.schedule('unbestaetigte-antraege', '23 * * * *',
                      'select private.unbestaetigte_antraege_loeschen()');
 
+/**
+ * Monatlich (Entscheidung Lucas zu PR #216, Frage 2): löscht Spam nach
+ * antrag.spam_tage und Anträge, deren Personen alle abgelehnt sind, nach
+ * antrag.abgelehnt_monate seit der letzten Entscheidung, samt ihren
+ * Protokollzeilen. Anträge mit einer angenommenen Person bleiben.
+ */
+create function private.antraege_aufraeumen_lauf()
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_spam   interval := make_interval(days => private.einstellung_zahl('antrag.spam_tage', 30));
+  v_abgel  interval := make_interval(months => private.einstellung_zahl('antrag.abgelehnt_monate', 12));
+  v_ids    uuid[];
+  v_zeilen uuid[];
+begin
+  select coalesce(array_agg(a.id), '{}') into v_ids
+  from public.mitgliedsantraege a
+  where (a.spam_am is not null and a.spam_am <= now() - v_spam)
+     or (a.spam_am is null
+         and exists (select 1 from public.antragspersonen p where p.antrag_id = a.id and p.wird_mitglied)
+         and not exists (select 1 from public.antragspersonen p
+                          where p.antrag_id = a.id and p.wird_mitglied and p.stand <> 'abgelehnt')
+         and (select max(p.entschieden_am) from public.antragspersonen p
+               where p.antrag_id = a.id and p.wird_mitglied) <= now() - v_abgel);
+
+  if cardinality(v_ids) = 0 then
+    return 0;
+  end if;
+
+  select coalesce(array_agg(p.id), '{}') into v_zeilen
+  from public.antragspersonen p where p.antrag_id = any (v_ids);
+
+  delete from public.mitgliedsantraege where id = any (v_ids);
+
+  -- Erst danach: Das Löschen selbst schreibt Protokollzeilen.
+  delete from public.protokoll
+   where (tabelle = 'mitgliedsantraege' and zeile_id = any (v_ids))
+      or (tabelle = 'antragspersonen' and zeile_id = any (v_zeilen));
+
+  return cardinality(v_ids);
+end;
+$$;
+
+-- Am 2. jedes Monats um 5:00 UTC.
+select cron.schedule('antraege-aufraeumen', '0 5 2 * *', 'select private.antraege_aufraeumen_lauf()');
+
 -- ---------------------------------------------------------------------------
 -- 4.2 Aus dem Konto
 -- ---------------------------------------------------------------------------
@@ -1006,6 +1050,12 @@ begin
   if v_selbst and private.hat_mitgliedschaft_ab_heute(v_ich) then
     raise exception 'Du hast bereits eine laufende Mitgliedschaft.' using errcode = 'check_violation';
   end if;
+
+  -- Der Antrag aus dem Konto geht vor (Entscheidung Lucas zu PR #216,
+  -- Frage 5): Ein unbestätigter Formularantrag mit derselben Adresse wird
+  -- gelöscht. Ihn kann ein Dritter angelegt haben.
+  delete from public.mitgliedsantraege a
+   where a.email = v_i.email and a.bestaetigt_am is null and a.antragsteller_id is null;
 
   -- Höchstens ein offener Antrag je Antragsteller.
   if exists (select 1 from public.mitgliedsantraege a
@@ -1503,8 +1553,10 @@ begin
       raise exception 'Die Mitgliedsnummer ist zu lang.' using errcode = 'invalid_parameter_value';
   end;
 
-  -- 4. Minderjährig am Beginn: Vertretung und Zahler.
-  v_minder := v_p.geburtsdatum is not null and not private.volljaehrig_am(v_p.geburtsdatum, v_beginn);
+  -- 4. Minderjährig am Tag der Annahme: Vertretung und Zahler, auch wenn
+  -- die Person am Beginn schon 18 ist (Entscheidung Lucas zu PR #216,
+  -- Frage 6). Die Vertretung endet regulär mit dem 18. Geburtstag.
+  v_minder := v_p.geburtsdatum is not null and not private.volljaehrig_am(v_p.geburtsdatum);
   if v_minder and v_person <> v_steller_id then
     select * into v_vertretung from public.vertretungen v
      where v.vertretene_id = v_person and v.beendet_am is null and private.heute() < v.gueltig_bis;

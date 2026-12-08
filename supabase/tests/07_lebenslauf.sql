@@ -530,6 +530,64 @@ begin
     'ohne Nachricht');
 end; $f$;
 
+-- ---------------------------------------------------------------------------
+-- Entscheidungen von Lucas zu PR #216
+-- ---------------------------------------------------------------------------
+
+/** Frage 4: Gesperrte löschen ihr Konto nicht selbst, das tut die Verwaltung. */
+create or replace function tests.test_konto_loeschen_gesperrt()
+returns setof text language plpgsql as $f$
+declare g record; v_nachname text;
+begin
+  select * into g from tests.person('Gesperrt', null, true, false) limit 1;
+  update public.personen set gesperrt_am = now() where id = g.person_id;
+  v_nachname := (select nachname from public.personen where id = g.person_id);
+  perform tests.act_as(g.auth_id);
+  return next throws_ok(format($$ select public.konto_loeschen(%L) $$, v_nachname), '42501', null,
+    'Eine gesperrte Person löscht ihr Konto nicht selbst');
+  perform set_config('role', 'postgres', true);
+end; $f$;
+
+/** Frage 7, aus alt/29_zugang_ausgeschiedene.sql: Wer wieder eintritt, bekommt die alten Rollen nicht zurück. */
+create or replace function tests.test_zugang_wiedereintritt_ohne_alte_rollen()
+returns setof text language plpgsql as $f$
+declare vs record; a record; v_antrag uuid; z uuid;
+begin
+  select * into vs from tests.person('Vorstand', 'vorstand') limit 1;
+  select * into a from tests.person('Ehemals', 'vorstand') limit 1;
+  update public.mitgliedschaften set ende = private.heute() - 10 where person_id = a.person_id;
+  perform private.austritte_lauf();
+
+  perform tests.act_as(a.auth_id);
+  v_antrag := public.antrag_aus_konto('{"ich":true}');
+  perform set_config('role', 'postgres', true);
+  z := (select id from public.antragspersonen where antrag_id = v_antrag and ist_antragsteller);
+  perform tests.act_as(vs.auth_id);
+  perform public.antragsperson_annehmen(z);
+  perform set_config('role', 'postgres', true);
+
+  return next is((select count(*)::integer from public.mitgliedschaften where person_id = a.person_id), 2,
+    'Wieder eingetreten, mit einer zweiten Mitgliedschaft');
+  return next is((select count(*)::integer from public.rollen where person_id = a.person_id), 0,
+    'ohne die alten Rollen');
+end; $f$;
+
+/** Rollen erlöschen mit dem Ende einer Mitgliedschaft, auch wenn direkt eine neue anschließt (Spezifikation 7.3). */
+create or replace function tests.test_austritt_rollen_bei_anschliessender_mitgliedschaft()
+returns setof text language plpgsql as $f$
+declare a record;
+begin
+  select * into a from tests.person('Wechsel', 'platzwart') limit 1;
+  update public.mitgliedschaften set ende = private.heute() - 1 where person_id = a.person_id;
+  insert into public.mitgliedschaften (person_id, nummer, beginn)
+  values (a.person_id, 'W-' || substr(gen_random_uuid()::text, 1, 8), private.heute());
+
+  perform private.austritte_lauf();
+  return next is(private.ist_mitglied(a.person_id), true, 'Die neue Mitgliedschaft läuft');
+  return next is((select count(*)::integer from public.rollen where person_id = a.person_id), 0,
+    'die Rollen sind trotzdem erloschen');
+end; $f$;
+
 select extensions.plan(1);
 select extensions.pass('Tests zu Lebenslauf sind eingespielt');
 select * from extensions.finish();
