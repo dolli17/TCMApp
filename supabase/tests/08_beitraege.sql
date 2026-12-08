@@ -3,8 +3,8 @@
 -- Rechte (Spezifikation Paket 3, Abschnitte 2 bis 4)
 --
 -- Pflichtpunkte aus Abschnitt 8: 6 (eine Art je Zeitraum), 7 (Wechsel, die
--- Zuordnung; der Lauf in 10_beitragslauf.sql), 12 (Preissperre),
--- 14 (Antrag), 16 (Rechte).
+-- Zuordnung; der Lauf in 10_beitragslauf.sql), 8 (Korrektur), 12
+-- (Preissperre), 14 (Antrag), 16 (Rechte).
 --
 -- Übernommen aus alt/11_forderungen.sql (Code nur einmal, Preissperre,
 -- Übersicht mit Folgejahr), alt/46_ungetestete_rpcs.sql (Beitragsart
@@ -217,6 +217,7 @@ end; $f$;
 create or replace function tests.test_beitragsart_speichern()
 returns setof text language plpgsql as $f$
 declare v record; v_id uuid; v_erw uuid := tests.beitragsart(19000); v_jug uuid;
+        v_still uuid := tests.beitragsart(1, '{"aktiv": false}');
 begin
   select * into v from tests.person('Vorstand', 'vorstand') limit 1;
   perform tests.act_as(v.auth_id);
@@ -251,6 +252,9 @@ begin
     '22023', null, 'Mit Altersgrenze ohne Nachfolge abgewiesen');
   return next throws_ok(format($$ select public.beitragsart_speichern(null, '{"code": "t_b", "name": "B", "nachfolge_id": "%s"}') $$, v_jug),
     '23514', null, 'Eine Nachfolge mit Altersgrenze abgewiesen');
+  return next throws_ok(format($$ select public.beitragsart_speichern(null, jsonb_build_object('code', 't_e', 'name', 'E',
+      'alter_hoechstens', 17, 'nachfolge_id', %L)) $$, v_still),
+    '23514', 'Die Nachfolge ist stillgelegt.', 'Eine stillgelegte Art ist keine Nachfolge (Befund der Prüfung)');
   return next throws_ok($$ select public.beitragsart_speichern(null, '{"code": "t_c", "name": "C", "gemeinschaft": "familie"}') $$,
     '22023', null, 'Eine unbekannte Gemeinschaft abgewiesen');
   return next throws_ok($$ select public.beitragsart_speichern(null, '{"code": "t_d", "name": "D", "alter_hoechstens": "17"}') $$,
@@ -433,6 +437,8 @@ begin
     array[10000, 2039, 11000, 2041], 'Preis des Jahres mit seinem Jahr und der nächste mit seinem');
   return next is(z.staffel, '[{"monat_von": 7, "monat_bis": 12, "anteil_prozent": 50}]'::jsonb, 'mit der Staffel');
   return next is(z.zuordnungen, 1, 'und der Zahl der Zuordnungen am 31.12.');
+  return next throws_ok($$ select * from public.beitragsarten_uebersicht(-1) $$,
+    '22023', 'Das Jahr ist ungültig.', 'Ein ungültiges Jahr wird abgewiesen');
   return next is((select u.zuordnungen from public.beitragsarten_uebersicht(extract(year from private.heute())::integer) u where u.id = v_art), 1,
     'im laufenden Jahr heute');
   perform set_config('role', 'postgres', true);
@@ -594,6 +600,8 @@ begin
   return next is(array[z.beitragsart_name, z.preis_cent::text, z.betrag_cent::text, z.jahr::text],
     array['Alt', '10000', '10000', extract(year from private.heute())::text], 'Die Übersicht nennt Art, Preis und Betrag des Jahres');
   return next is((select count(*)::integer from public.beitragszuordnungen(v_m)), 2, 'mit allen Zuordnungen');
+  return next throws_ok($$ select * from public.beitragszuordnungen(gen_random_uuid()) $$,
+    'P0002', 'Diese Mitgliedschaft gibt es nicht.', 'Eine unbekannte Mitgliedschaft wird gemeldet');
   perform set_config('role', 'postgres', true);
 
   perform tests.act_as(a.auth_id);

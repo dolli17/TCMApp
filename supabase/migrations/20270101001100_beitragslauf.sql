@@ -91,9 +91,10 @@ $$;
  * gueltig_bis, die vor dem 01.01. beginnen und noch nicht für das Jahr
  * berechnet sind, an einer Mitgliedschaft, die am 01.01. läuft, und deren Art
  *
- *   alter      eine Altersgrenze hat, die die Person am 01.01. überschritten
- *              hat (Grenze 17: wer im Vorjahr 18 geworden ist). Ohne
- *              Geburtsdatum kein Wechsel.
+ *   alter      eine Altersgrenze hat, die die Person am 31.12. des
+ *              Vorjahres überschritten hat (Grenze 17: wer im Vorjahr 18
+ *              geworden ist; wer am 01.01. 18 wird, wechselt ein Jahr
+ *              später). Ohne Geburtsdatum kein Wechsel.
  *   laufzeit   eine Laufzeit hat, die mit dem Vorjahr endet
  *              (Jahr >= Jahr von gueltig_ab + laufzeit_jahre).
  *
@@ -112,7 +113,7 @@ set search_path = ''
 as $$
   select z.id, m.id, m.person_id, a.id, a.nachfolge_id,
          case when a.alter_hoechstens is not null and p.geburtsdatum is not null
-                   and extract(year from age(make_date(p_jahr, 1, 1), p.geburtsdatum)) > a.alter_hoechstens
+                   and extract(year from age(make_date(p_jahr - 1, 12, 31), p.geburtsdatum)) > a.alter_hoechstens
               then 'alter' else 'laufzeit' end,
          z.wechsel_gemeldet_am
   from public.beitragszuordnungen z
@@ -126,7 +127,7 @@ as $$
     and (m.ende is null or m.ende >= make_date(p_jahr, 1, 1))
     and a.nachfolge_id is not null
     and ((a.alter_hoechstens is not null and p.geburtsdatum is not null
-          and extract(year from age(make_date(p_jahr, 1, 1), p.geburtsdatum)) > a.alter_hoechstens)
+          and extract(year from age(make_date(p_jahr - 1, 12, 31), p.geburtsdatum)) > a.alter_hoechstens)
          or (a.laufzeit_jahre is not null
              and p_jahr >= extract(year from z.gueltig_ab)::integer + a.laufzeit_jahre));
 $$;
@@ -205,9 +206,38 @@ $$;
 -- ---------------------------------------------------------------------------
 
 /**
+ * Vollzieht die Austritte, deren Ende vor p_stichtag liegt; wie
+ * private.austritte_lauf (Paket 2), aber zum Stichtag des Laufs. So rechnen
+ * die Vorschau im Dezember und der Lauf am 01.01. mit derselben aufgelösten
+ * Gemeinschaft. Mit heute als Stichtag tut sie dasselbe wie austritte_lauf.
+ */
+create function private.austritte_bis(p_stichtag date)
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_id     uuid;
+  v_anzahl integer := 0;
+begin
+  for v_id in
+    select m.id from public.mitgliedschaften m
+    where m.ende < p_stichtag and m.austritt_vollzogen_am is null
+    order by m.ende
+  loop
+    perform private.austritt_vollziehen(v_id);
+    v_anzahl := v_anzahl + 1;
+  end loop;
+  return v_anzahl;
+end;
+$$;
+
+/**
  * Beiträge nachziehen (Spezifikation 6.1), in dieser Reihenfolge:
  *
- *   1. Austritte und aufgelöste Gemeinschaften (private.austritte_lauf)
+ *   1. Austritte bis zum Stichtag und aufgelöste Gemeinschaften
+ *      (private.austritte_bis)
  *   2. Wechsel mit dem Alter und nach der Laufzeit
  *   3. je Zuordnung, die am Stichtag gilt, an einer Mitgliedschaft, die am
  *      Stichtag läuft, und die für das Jahr noch nicht berechnet ist: die
@@ -241,7 +271,7 @@ begin
   perform pg_advisory_xact_lock(hashtext('beitraege_nachziehen'));
 
   -- 1. und 2.
-  perform private.austritte_lauf();
+  perform private.austritte_bis(v_stichtag);
   perform private.beitragsarten_wechsel(v_stichtag);
 
   -- 3.
@@ -390,6 +420,10 @@ begin
   v_tag := case when v_jahr = extract(year from v_heute)::integer then v_heute else make_date(v_jahr, 1, 1) end;
 
   begin
+    -- Austritte bis zum Stichtag, wie der Lauf sie vollzieht; danach steht
+    -- fest, welche Gemeinschaften sich auflösen.
+    perform private.austritte_bis(v_tag);
+
     -- Vor dem Lauf: was er wechseln wird, und die Wechsel durch aufgelöste
     -- Gemeinschaften zum 01.01. des Jahres.
     select coalesce(jsonb_agg(x.zeile order by x.name), '[]'::jsonb) into v_wechsel

@@ -80,6 +80,18 @@ begin
   loop
     v_neu := null;
 
+    -- Paar-Beiträge ab dem Jahr von v_jan sind falsch, wenn der Lauf sie
+    -- schon erzeugt hat (Austritt rückwirkend eingetragen). Storno; der
+    -- nächste Lauf erzeugt die Nachfolge.
+    perform private.forderung_stornieren(f.id, 'Beitragsgemeinschaft aufgelöst')
+    from public.forderungen f
+    join public.beitragszuordnungen z on z.id = f.beitragszuordnung_id
+    join public.beitragsarten a on a.id = z.beitragsart_id
+    where z.mitgliedschaft_id = v_m.id and a.gemeinschaft <> 'keine'
+      and f.art = 'beitrag' and f.storniert_am is null and f.zeitraum ~ '^[0-9]{4}$'
+      and f.zeitraum::integer >= extract(year from v_jan)::integer
+      and not private.forderung_bezahlt(f.id);
+
     -- Geplante Paar-Zuordnungen ab dem 01.01.: die erste der Mitgliedschaft
     -- (Beginn ab dem 01.01.) bekommt die Nachfolge, spätere entfallen.
     for v_z in
@@ -113,12 +125,13 @@ begin
           values (v_m.id, v_art.nachfolge_id, v_jan, 'Beitragsgemeinschaft aufgelöst', private.handelnde_person())
           returning id into v_neu;
         end if;
-      elsif v_z.gueltig_bis = v_jan - 1
+      elsif v_z.gueltig_bis is not null
             and not exists (select 1 from public.beitragszuordnungen z
-                             where z.mitgliedschaft_id = v_m.id and z.gueltig_ab >= v_jan) then
-        -- Die Gemeinschaft galt erst ab dem 01.01. und ist schon vorher
-        -- aufgelöst: Die bisherige Art gilt wieder bis auf Weiteres.
-        update public.beitragszuordnungen set gueltig_bis = null where id = v_z.id;
+                             where z.mitgliedschaft_id = v_m.id and z.gueltig_ab > v_z.gueltig_ab) then
+        -- Die Gemeinschaft sollte erst an einem späteren 01.01. gelten und
+        -- ist schon vorher aufgelöst: Die bisherige Art gilt wieder bis auf
+        -- Weiteres.
+        update public.beitragszuordnungen set gueltig_bis = v_m.ende where id = v_z.id;
         v_neu := v_z.id;
       end if;
     end if;
@@ -435,8 +448,14 @@ begin
   end if;
 
   -- Paket 3: Die Zuordnungen enden mit der Mitgliedschaft. Was erst danach
-  -- beginnen sollte, entfällt.
+  -- beginnen sollte, entfällt. Beiträge für Jahre nach dem Ende, die der
+  -- Lauf schon erzeugt hat (Ende rückwirkend eingetragen), werden storniert.
   if v_m.ende is not null then
+    perform private.forderung_stornieren(f.id, 'Austritt')
+    from public.forderungen f
+    where f.mitgliedschaft_id = v_m.id and f.art = 'beitrag' and f.storniert_am is null
+      and f.zeitraum ~ '^[0-9]{4}$' and f.zeitraum::integer > extract(year from v_m.ende)::integer
+      and not private.forderung_bezahlt(f.id);
     delete from public.beitragszuordnungen z
      where z.mitgliedschaft_id = v_m.id and z.gueltig_ab > v_m.ende;
     update public.beitragszuordnungen z set gueltig_bis = v_m.ende

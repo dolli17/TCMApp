@@ -617,6 +617,10 @@ begin
      and not exists (select 1 from public.beitragsarten a where a.id = v_neu.nachfolge_id) then
     raise exception 'Die Nachfolge gibt es nicht.' using errcode = 'no_data_found';
   end if;
+  if v_neu.nachfolge_id is not null
+     and not (select a.aktiv from public.beitragsarten a where a.id = v_neu.nachfolge_id) then
+    raise exception 'Die Nachfolge ist stillgelegt.' using errcode = 'check_violation';
+  end if;
 
   if p_id is not null and v_neu.gemeinschaft <> v_alt.gemeinschaft
      and exists (select 1 from public.beitragszuordnungen z where z.beitragsart_id = p_id) then

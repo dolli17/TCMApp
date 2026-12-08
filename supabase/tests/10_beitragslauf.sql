@@ -289,6 +289,37 @@ begin
   return next is(v_n, 2, 'Ein weiterer Lauf wechselt nicht noch einmal');
 end; $f$;
 
+/** Befund der Prüfung: Wer genau am 01.01. 18 wird, ist im Vorjahr noch nicht 18 geworden. */
+create or replace function tests.test_lauf_wechsel_alter_am_01_01()
+returns setof text language plpgsql as $f$
+declare v_erw uuid := tests.beitragsart(19000); v_jug uuid; v_p uuid; v_j integer := tests.jahr() + 1;
+begin
+  v_jug := tests.beitragsart(9000, jsonb_build_object('alter_hoechstens', 17, 'nachfolge_id', v_erw));
+  v_p := tests.mitglied_ab('Neujahr', make_date(v_j - 3, 1, 1), make_date(v_j - 18, 1, 1));
+  perform tests.zuordnen(v_p, v_jug);
+  perform tests.lauf(make_date(v_j, 1, 1));
+  return next is(tests.art_am(v_p, make_date(v_j, 1, 1)), v_jug, 'Am 18. Geburtstag selbst noch kein Wechsel');
+  perform tests.lauf(make_date(v_j + 1, 1, 1));
+  return next is(tests.art_am(v_p, make_date(v_j + 1, 1, 1)), v_erw, 'ein Jahr später schon');
+end; $f$;
+
+/** Befund der Prüfung: Ein nachgetragenes Ende im Vorjahr storniert den Beitrag des neuen Jahres. */
+create or replace function tests.test_lauf_austritt_rueckwirkend()
+returns setof text language plpgsql as $f$
+declare v_art uuid := tests.beitragsart(10000); v_p uuid; v_j integer := tests.jahr() + 1;
+begin
+  v_p := tests.mitglied_ab('Spaet', make_date(v_j - 3, 1, 1));
+  perform tests.zuordnen(v_p, v_art);
+  perform tests.lauf(make_date(v_j - 1, 6, 1));
+  perform tests.lauf(make_date(v_j, 1, 1));
+  update public.mitgliedschaften set ende = make_date(v_j - 1, 12, 31) where id = tests.mitgliedschaft(v_p);
+  perform private.austritt_vollziehen(tests.mitgliedschaft(v_p));
+  return next is(tests.beitraege(v_p, v_j), 0, 'Der Beitrag des Jahres nach dem Austritt ist storniert');
+  return next is(tests.beitraege(v_p, v_j - 1), 1, 'der des Austrittsjahres bleibt');
+  return next is((select storno_grund from public.forderungen where person_id = v_p and zeitraum = v_j::text),
+    'Austritt', 'mit Grund');
+end; $f$;
+
 -- ---------------------------------------------------------------------------
 -- Pflichtpunkt 15: Vorschau gleich Lauf
 -- ---------------------------------------------------------------------------
@@ -325,6 +356,40 @@ begin
   return next is(array[r.erzeugt, r.summe_cent],
     array[(v_vor2 #>> '{forderungen,anzahl}')::integer, (v_vor2 #>> '{forderungen,summe_cent}')::integer],
     'auch für das nächste Jahr zum 01.01.');
+end; $f$;
+
+/**
+ * Befund der Prüfung: Austritt eines Partners zum 31.12. Vorschau im Dezember
+ * und Lauf am 01.01. vollziehen den Austritt beide zum Stichtag und rechnen
+ * gleich: der Partner mit der Nachfolge.
+ */
+create or replace function tests.test_vorschau_gleich_lauf_paar_austritt()
+returns setof text language plpgsql as $f$
+declare v record; t record; v_a uuid; v_b uuid; v_ma uuid; v_mb uuid; v_vor jsonb; r record; v_j integer := tests.jahr();
+begin
+  select * into t from tests.paarart() limit 1;
+  select * into v from tests.person('Vorstand', 'vorstand') limit 1;
+  v_a := tests.mitglied_ab('Anna', make_date(v_j - 1, 3, 1));
+  v_b := tests.mitglied_ab('Bert', make_date(v_j - 1, 3, 1));
+  v_ma := tests.mitgliedschaft(v_a);
+  v_mb := tests.mitgliedschaft(v_b);
+  perform tests.act_as(v.auth_id);
+  perform public.beitragsgemeinschaft_bilden(v_ma, v_mb, t.paar);
+  perform set_config('role', 'postgres', true);
+  update public.mitgliedschaften set ende = make_date(v_j, 12, 31) where id = v_mb;
+
+  perform tests.act_as(v.auth_id);
+  v_vor := public.beitraege_vorschau(v_j + 1);
+  perform set_config('role', 'postgres', true);
+  return next ok(jsonb_path_exists(v_vor, '$.wechsel[*] ? (@.person_id == $p && @.grund == "gemeinschaft")',
+                   jsonb_build_object('p', v_a)),
+    'Die Vorschau nennt Annas Wechsel durch die aufgelöste Gemeinschaft');
+
+  select * into r from tests.lauf(make_date(v_j + 1, 1, 1));
+  return next is(tests.beitrag(v_a, v_j + 1), 19000, 'Der Lauf am 01.01. rechnet für Anna die Nachfolge');
+  return next is(array[r.erzeugt, r.summe_cent],
+    array[(v_vor #>> '{forderungen,anzahl}')::integer, (v_vor #>> '{forderungen,summe_cent}')::integer],
+    'Vorschau und Lauf stimmen überein');
 end; $f$;
 
 /** Die Vorschau nennt die anstehenden Wechsel. */

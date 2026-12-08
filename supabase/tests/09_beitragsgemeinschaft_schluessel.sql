@@ -157,6 +157,61 @@ begin
   return next is(tests.beitrag(v_a, v_j), 19000, 'und der Lauf rechnet sie');
 end; $f$;
 
+/**
+ * Befund der Prüfung: Ein Austritt, der nach dem Lauf des neuen Jahres
+ * rückwirkend zum 31.12. eingetragen wird. Der verbleibende Partner zahlt im
+ * neuen Jahr nur die Nachfolge, der Ausgetretene nichts.
+ */
+create or replace function tests.test_paar_austritt_rueckwirkend_nach_dem_lauf()
+returns setof text language plpgsql as $f$
+declare v record; t record; v_a uuid; v_b uuid; v_ma uuid; v_mb uuid; v_j integer := tests.jahr() + 1;
+begin
+  select * into t from tests.paarart() limit 1;
+  select * into v from tests.person('Vorstand', 'vorstand') limit 1;
+  v_a := tests.mitglied_ab('Anna', make_date(v_j - 2, 3, 1));
+  v_b := tests.mitglied_ab('Bert', make_date(v_j - 2, 3, 1));
+  v_ma := tests.mitgliedschaft(v_a);
+  v_mb := tests.mitgliedschaft(v_b);
+  perform tests.act_as(v.auth_id);
+  perform public.beitragsgemeinschaft_bilden(v_ma, v_mb, t.paar);
+  perform set_config('role', 'postgres', true);
+  perform tests.lauf(make_date(v_j, 1, 1));
+  return next is(tests.beitrag(v_a, v_j), 15000, 'Erst entsteht für Anna der Paarbeitrag des neuen Jahres');
+
+  update public.mitgliedschaften set ende = make_date(v_j - 1, 12, 31) where id = v_mb;
+  perform private.austritt_vollziehen(v_mb);
+  perform tests.lauf(make_date(v_j, 1, 10));
+
+  return next is(tests.beitraege(v_a, v_j), 1, 'Anna hat danach genau eine Beitragsforderung im neuen Jahr');
+  return next is(tests.beitrag(v_a, v_j), 19000, 'über die Nachfolge');
+  return next is(tests.beitraege(v_b, v_j), 0, 'Bert hat im Jahr nach seinem Austritt keine');
+end; $f$;
+
+/** Befund der Prüfung: Ein später geplanter Paar-Wechsel hinterlässt beim Auflösen keine Lücke. */
+create or replace function tests.test_paar_aufloesen_spaeter_geplant()
+returns setof text language plpgsql as $f$
+declare v record; t record; a record; b record; v_erw uuid := tests.beitragsart(19000); v_ma uuid; v_mb uuid; v_g uuid;
+        v_j integer := tests.jahr();
+begin
+  select * into t from tests.paarart() limit 1;
+  select * into v from tests.person('Vorstand', 'vorstand') limit 1;
+  select * into a from tests.person('Anna') limit 1;
+  select * into b from tests.person('Bert') limit 1;
+  perform tests.zuordnen(a.person_id, v_erw);
+  perform tests.zuordnen(b.person_id, v_erw);
+  v_ma := tests.mitgliedschaft(a.person_id);
+  v_mb := tests.mitgliedschaft(b.person_id);
+
+  perform tests.act_as(v.auth_id);
+  v_g := public.beitragsgemeinschaft_bilden(v_ma, v_mb, t.paar, jsonb_build_object('ab', make_date(v_j + 2, 1, 1)));
+  perform public.beitragsgemeinschaft_aufloesen(v_g);
+  perform set_config('role', 'postgres', true);
+
+  return next is(tests.art_am(a.person_id, make_date(v_j + 2, 1, 1)), v_erw, 'Nach dem Auflösen gilt die bisherige Art weiter');
+  return next is((select gueltig_bis from public.beitragszuordnungen where mitgliedschaft_id = v_ma), null,
+    'bis auf Weiteres');
+end; $f$;
+
 /** Von Hand auflösen: Ab dem nächsten 01.01. die Nachfolge, beide bekommen sie. */
 create or replace function tests.test_paar_aufloesen_von_hand()
 returns setof text language plpgsql as $f$
@@ -293,6 +348,28 @@ begin
     'Abhaken schließt ihn');
   perform set_config('role', 'postgres', true);
   return next is((select schluessel from public.mitgliedschaften where id = v_ma), false, 'und der Schlüssel ist zurück');
+end; $f$;
+
+/** Aus alt/38_verwaltungsprotokoll.sql: Eine Forderung von Hand steht im Protokoll, wenn sie eine andere Person betrifft, die eigene nicht. */
+create or replace function tests.test_forderung_protokoll_fremd_und_eigen()
+returns setof text language plpgsql as $f$
+declare v record; a record; v_ma uuid; v_mv uuid;
+begin
+  select * into v from tests.person('Vorstand', 'vorstand') limit 1;
+  select * into a from tests.person('Anna') limit 1;
+  v_ma := tests.mitgliedschaft(a.person_id);
+  v_mv := tests.mitgliedschaft(v.person_id);
+  perform tests.act_as(v.auth_id);
+  perform public.schluessel_setzen(v_ma, true);
+  perform public.schluessel_setzen(v_mv, true);
+  perform set_config('role', 'postgres', true);
+
+  return next is((select count(*)::integer from public.protokoll
+                   where tabelle = 'forderungen' and betrifft_id = a.person_id and aktion = 'angelegt'), 1,
+    'Das Pfand für Anna steht im Protokoll');
+  return next is((select count(*)::integer from public.protokoll
+                   where tabelle = 'forderungen' and betrifft_id = v.person_id), 0,
+    'das eigene des Vorstands nicht');
 end; $f$;
 
 select extensions.plan(1);

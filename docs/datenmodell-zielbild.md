@@ -220,7 +220,7 @@ Das Schlüsselpfand ist keine Beitragsart mehr, sondern ein Merkmal der Mitglied
 
 - **Wechsel der Beitragsart:** Die alte Zuordnung endet am 31.12., die neue beginnt am 01.01.
 - **Wechsel mit dem Alter:** Zum 01.01. nach dem 18. Geburtstag wechselt die Zuordnung von „Kinder und Jugendliche“ von selbst auf ihre Nachfolge „Erwachsener“. Allgemein: Hat eine Art eine Altersgrenze, gilt am ersten 01.01., an dem die Person älter ist, die Nachfolge. Person, Vertreter, Zahler und Vorstand bekommen ab dem 01.12. vorher eine Nachricht; der Vorstand kann stattdessen eine andere Art wählen, etwa „Student“.
-- **Wechsel nach der Laufzeit:** Hat eine Art eine Laufzeit (Schnuppern: ein Jahr), gilt nach so vielen Jahresbeiträgen ab dem 01.01. die Nachfolge.
+- **Wechsel nach der Laufzeit:** Hat eine Art eine Laufzeit (Schnuppern: ein Jahr), gilt nach so vielen Kalenderjahren ab Beginn der Zuordnung zum 01.01. die Nachfolge, auch wenn das erste Jahr wegen der Staffel wenig oder nichts gekostet hat.
 - **Austritt:** Die Mitgliedschaft bekommt ihr Ende. Im nächsten Jahr entsteht nichts, zurück gibt es nichts.
 - **Paar:** Endet eine der beiden Mitgliedschaften, löst sich die Gemeinschaft auf. Die Zuordnung des anderen wechselt zum nächsten 01.01. auf die Beitragsart ohne Gemeinschaft. Beide und der Kassenwart bekommen eine Nachricht. Eine Paar-Beitragsart lässt sich nur mit zwei Partnern vergeben.
 

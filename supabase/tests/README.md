@@ -62,6 +62,13 @@ schreibt und nur die eigenen Zeilen liest.
 | `tests.antragszeile(antrag, vorname)` | ID einer Person im Antrag |
 | `tests.passwort(auth_id)`, `tests.onboarding_offen(person)` | Passwort setzen, Onboarding öffnen |
 | `tests.nur_noch(person)` | nur diese Person behält volle Rechte |
+| `tests.jahr()` | das laufende Jahr in Europe/Berlin |
+| `tests.beitragsart(preis, angaben)` | eigene Beitragsart, Preis ab 1970 (null: ohne Preis); `angaben` wie `name`, `gemeinschaft`, `alter_hoechstens`, `laufzeit_jahre`, `nachfolge_id`, `im_antrag`, `aktiv` |
+| `tests.paarart(preis, nachfolge_preis)` | Paar-Art mit eigener Nachfolge |
+| `tests.mitglied_ab(vorname, beginn, geburtsdatum)` | Mitglied ohne Zugang mit Beginn an einem bestimmten Tag |
+| `tests.mitgliedschaft(person)`, `tests.zuordnen(person, art)` | jüngste Mitgliedschaft; Zuordnung ab ihrem Beginn, direkt |
+| `tests.lauf(stichtag)` | `private.beitraege_nachziehen` wie über pg_cron, ohne Anmeldung |
+| `tests.beitrag(person, jahr)`, `tests.beitraege(person, jahr)`, `tests.art_am(person, tag)` | Betrag und Zahl der Beitragsforderungen eines Jahres, gültige Art an einem Tag |
 
 Nach einem Wechsel auf `authenticated` oder `anon` besteht **kein** Zugriff
 mehr auf das Schema `tests`. Vor jedem weiteren Helfer deshalb zurück:
@@ -75,10 +82,3 @@ perform set_config('role', 'postgres', true);
 `create or replace` legt die neue Funktion an, löscht die alte aber nicht. Sie
 läuft in der Suite weiter mit. Nach jedem Umbenennen oder Löschen einer
 Testfunktion deshalb `pnpm db:reset`.
-| `tests.jahr()` | das laufende Jahr in Europe/Berlin |
-| `tests.beitragsart(preis, angaben)` | eigene Beitragsart, Preis ab 1970 (null: ohne Preis); `angaben` wie `name`, `gemeinschaft`, `alter_hoechstens`, `laufzeit_jahre`, `nachfolge_id`, `im_antrag`, `aktiv` |
-| `tests.paarart(preis, nachfolge_preis)` | Paar-Art mit eigener Nachfolge |
-| `tests.mitglied_ab(vorname, beginn, geburtsdatum)` | Mitglied ohne Zugang mit Beginn an einem bestimmten Tag |
-| `tests.mitgliedschaft(person)`, `tests.zuordnen(person, art)` | jüngste Mitgliedschaft; Zuordnung ab ihrem Beginn, direkt |
-| `tests.lauf(stichtag)` | `private.beitraege_nachziehen` wie über pg_cron, ohne Anmeldung |
-| `tests.beitrag(person, jahr)`, `tests.beitraege(person, jahr)`, `tests.art_am(person, tag)` | Betrag und Zahl der Beitragsforderungen eines Jahres, gültige Art an einem Tag |
