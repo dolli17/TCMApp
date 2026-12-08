@@ -8,7 +8,7 @@ Wer umsetzt, liest zuerst: `CLAUDE.md`, `supabase/CLAUDE.md`, das Zielbild, dann
 
 ### 1.1 Branch und Ablauf
 
-- Basis ist der Branch `umbau`. Jedes Arbeitspaket ist ein Branch `umbau/<nr>-<thema>` und ein PR nach `umbau`.
+- Basis ist der Branch `umbau`. Jedes Arbeitspaket ist ein Branch `feature/umbau-<nr>-<thema>` und ein PR nach `umbau`. (Ein Name `umbau/…` geht nicht, weil es den Branch `umbau` gibt.)
 - Es läuft immer nur ein Paket der Phase 1, weil es die lokale Datenbank nur einmal gibt.
 - Kein Merge, kein Push nach `main` oder `production`, kein Schreibzugriff auf Dev oder Prod. Die Grenzen aus `CLAUDE.md` gelten unverändert.
 - Für den Umbau gelten zwei Ausnahmen (Zielbild, „Abweichung von den Projektregeln“): Das Schema muss nicht abwärtskompatibel sein, und die bestehenden Migrationen werden ersetzt.
@@ -296,7 +296,7 @@ Was aus einer Datei noch nicht zurückgeholt ist, bleibt in `alt/`. Eine Datei w
 
 In dieser Reihenfolge:
 
-1. Branch `umbau/01-personen-rechte` von `origin/umbau`.
+1. Branch `feature/umbau-01-personen-rechte` von `origin/umbau`.
 2. **Aufräumen:** alle Dateien unter `supabase/migrations/` löschen; `supabase/tests/*.sql` außer `99_runtests.sql` nach `supabase/tests/alt/` verschieben; `supabase/seed.sql` nach `supabase/tests/alt/seed.sql`. `99_runtests.sql` so anpassen, dass `alt/` nicht läuft.
 3. **`scripts/ci-lokal.sh`** auf Phase 1 stellen: Prüfung der Migrationsnamen, `db:reset`, pgTAP. Typecheck, Lint, Vitest, Deno-Tests und `next build` bleiben im Skript, laufen aber nur, wenn die Umgebungsvariable `UMBAU_PHASE` mindestens `2` ist. Vorgabe ist `1`. Die Prüfung „`database.types.ts` passt zu den Migrationen“ ruht bis Phase 2.
 4. **Migrationen:** `20270101000100_grundlagen.sql` (Erweiterungen, Enums, `private.heute()`, `einstellungen`, `protokoll` mit Trigger, `benachrichtigungen` mit `private.benachrichtigen`), `20270101000200_personen.sql` (Tabellen aus 2.2 bis 2.5), `20270101000300_rechte.sql` (Abschnitt 3 und 5), `20270101000400_personen_rpcs.sql` (Abschnitt 4).
