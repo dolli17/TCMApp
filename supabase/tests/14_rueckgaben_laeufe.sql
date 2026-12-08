@@ -28,7 +28,9 @@
 -- test_forderung_betrag_fest (2), test_korrektur_bezahlt,
 -- test_korrektur_im_einzug, test_korrektur_gemischt (4),
 -- test_mandat_gesperrt_nicht_selbst_ersetzen (5),
--- test_minderjaehrig_ohne_zahler (6), test_zuletzt_genutzt_erst_eingezogen (7).
+-- test_minderjaehrig_ohne_zahler, test_ich_kind_ohne_zahler (6),
+-- test_zuletzt_genutzt_erst_eingezogen (7); dazu aus der zweiten Prüfung
+-- test_korrektur_zweimal und test_erloeschen_nicht_waehrend_einzug.
 -- Befunde der Prüfer vor dem PR: test_posten_nur_einziehbar,
 -- test_einreichen_prueft_mandat, test_geld_nicht_leeren,
 -- test_aufgeloest_von_nur_mit_aufloesung, test_einziehen_je_lastschrift,
@@ -1180,6 +1182,80 @@ begin
   perform set_config('role', 'postgres', true);
   return next is((select zuletzt_genutzt_am from public.mandate where id = b.mandat_id), null,
     'Eine abgelehnte Datei verlängert die Frist nicht');
+end; $f$;
+
+-- ---------------------------------------------------------------------------
+-- Befunde des migrations-pruefer zu den Entscheidungen
+-- ---------------------------------------------------------------------------
+
+/** B1: Zwei Korrekturen im selben Jahr nach einer Teilung ergeben keine zweite Forderung. */
+create or replace function tests.test_korrektur_zweimal()
+returns setof text language plpgsql as $f$
+declare v record; b record; v_a uuid := tests.beitragsart(19000); v_b uuid := tests.beitragsart(12000);
+        v_c uuid := tests.beitragsart(15000); v_jahr integer := tests.jahr();
+begin
+  select * into v from tests.person('Vorstand', 'vorstand') limit 1;
+  select * into b from tests.beitragsmitglied('Bert', v_a, make_date(v_jahr - 1, 3, 1));
+  perform tests.bezahlen(b.forderung_id);
+
+  perform tests.act_as(v.auth_id);
+  perform public.beitragsart_zuordnen(b.mitgliedschaft_id, v_b, '{"korrektur": true}');
+  perform public.beitragsart_zuordnen(b.mitgliedschaft_id, v_c, '{"korrektur": true}');
+  perform set_config('role', 'postgres', true);
+  perform tests.lauf(private.heute());
+
+  return next is((select array_agg(betrag_cent) from public.forderungen
+                   where person_id = b.person_id and art = 'beitrag' and zeitraum = v_jahr::text and storniert_am is null),
+    array[19000], 'Für das Jahr bleibt genau die bezahlte Forderung');
+  return next is((select count(*)::integer from public.benachrichtigungen where empfaenger_id = v.person_id and art = 'beitrag_korrektur'),
+    2, 'Beide Korrekturen melden den Unterschied');
+  perform tests.lauf(make_date(v_jahr + 1, 1, 1));
+  return next is((select betrag_cent from public.forderungen
+                   where person_id = b.person_id and art = 'beitrag' and zeitraum = (v_jahr + 1)::text and storniert_am is null),
+    15000, 'Das Folgejahr rechnet mit der zuletzt gewählten Art');
+end; $f$;
+
+/** S1: Ein Mandat erlischt nicht, solange eine Lastschrift darüber eingereicht oder in einer Datei ist. */
+create or replace function tests.test_erloeschen_nicht_waehrend_einzug()
+returns setof text language plpgsql as $f$
+declare a record; b record; c record; v_alt date := (private.heute() - interval '40 months')::date;
+        v_ma uuid; v_mb uuid; v_mc uuid; v_e uuid; v_e2 uuid;
+begin
+  select * into a from tests.person('Anna') limit 1;
+  select * into b from tests.person('Bert') limit 1;
+  select * into c from tests.person('Cora') limit 1;
+  v_ma := tests.mandat(a.person_id, 1, v_alt);
+  perform tests.forderung(a.person_id);
+  v_e := tests.einzug();
+  perform tests.einreichen(v_e);
+  v_mb := tests.mandat(b.person_id, 2, v_alt);
+  perform tests.forderung(b.person_id);
+  v_e2 := tests.einzug(private.naechster_bankarbeitstag(private.fruehester_einzugstag() + 7));
+  update public.einzuege set stand = 'datei_erzeugt', datei_pfad = 'test/y.xml' where id = v_e2;
+  v_mc := tests.mandat(c.person_id, 3, v_alt);
+
+  perform private.geld_taeglich(private.heute());
+  return next is((select stand::text from public.mandate where id = v_ma), 'aktiv',
+    'Mit eingereichter Lastschrift erlischt das Mandat nicht');
+  return next is((select stand::text from public.mandate where id = v_mb), 'aktiv',
+    'mit einer Lastschrift in einer erzeugten Datei auch nicht');
+  return next is((select stand::text from public.mandate where id = v_mc), 'erloschen', 'ohne laufende Lastschrift schon');
+  return next ok(not exists (select 1 from public.benachrichtigungen where empfaenger_id in (a.person_id, b.person_id)
+                              and art = 'mandat_erloschen'), 'Wer gerade eingezogen wird, bekommt keine Nachricht');
+end; $f$;
+
+/** H6: ich() eines Kindes ohne Zahler meldet kein nötiges Mandat. */
+create or replace function tests.test_ich_kind_ohne_zahler()
+returns setof text language plpgsql as $f$
+declare e record; k record; v jsonb;
+begin
+  select * into e from tests.person('Elternteil', null, true, false) limit 1;
+  select * into k from tests.kind(e.person_id, true, (private.heute() - interval '15 years')::date) limit 1;
+  update public.mitgliedschaften set zahler_id = null where person_id = k.person_id;
+  perform tests.act_as(k.auth_id);
+  v := public.ich();
+  perform set_config('role', 'postgres', true);
+  return next is(v ->> 'braucht_mandat', 'false', 'ich(): ein Kind ohne Zahler braucht kein Mandat');
 end; $f$;
 
 select extensions.plan(1);

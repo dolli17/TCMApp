@@ -14,7 +14,10 @@
 --               mein_onboarding (mandat_vorschau), onboarding_abschliessen
 --               (Name des Schritts), private.konto_loeschen_hindernisse,
 --               private.konto_loeschen_ausfuehren, beitraege_vorschau
---               (ohne_mandat), ich (braucht_mandat, hat_mandat). Jede
+--               (ohne_mandat), ich (braucht_mandat, hat_mandat),
+--               private.zuordnung_setzen (Korrektur der Beitragsart bei
+--               bezahltem Beitrag, mit private.beitrag_korrektur_melden;
+--               Entscheidung Lucas zu PR #220, Frage 4). Jede
 --               Fassung ist die aus Paket 2 oder 3 mit den Zusätzen; nichts
 --               fällt weg.
 --
@@ -256,6 +259,12 @@ begin
     select * from public.mandate m
     where m.stand in ('aktiv', 'gesperrt')
       and (coalesce(m.zuletzt_genutzt_am, m.erteilt_am) + interval '36 months')::date <= p_stichtag
+      -- Genutzt gilt ein Mandat erst mit „eingezogen“. Solange eine
+      -- Lastschrift darüber eingereicht ist oder in einer erzeugten Datei
+      -- steckt, wird es gerade genutzt und erlischt nicht.
+      and not exists (select 1 from public.lastschriften l join public.einzuege e on e.id = l.einzug_id
+                       where l.mandat_id = m.id
+                         and (l.stand = 'eingereicht' or (l.stand = 'geplant' and e.stand = 'datei_erzeugt')))
     order by m.erteilt_am
   loop
     perform private.mandat_lastschriften_beenden(v_m.id, false);
@@ -1193,10 +1202,6 @@ $$;
 
 
 -- ---------------------------------------------------------------------------
--- Rechte an den Funktionen
--- ---------------------------------------------------------------------------
-
--- ---------------------------------------------------------------------------
 -- Korrektur der Beitragsart bei bezahltem Beitrag (Entscheidung Lucas zu
 -- PR #220, Frage 4). Ersetzt private.zuordnung_setzen aus
 -- 20270101000900_beitraege.sql; geändert ist nur die Korrektur: Was
@@ -1327,9 +1332,13 @@ begin
       raise exception 'Die Person ist für diese Beitragsart zu alt.' using errcode = 'check_violation';
     end if;
 
+    -- Über die Mitgliedschaft, nicht nur die heutige Zuordnung: Nach einer
+    -- früheren Korrektur mit Teilung hängt die Forderung des Jahres an der
+    -- alten Zuordnung.
     for v_f in
       select f.id from public.forderungen f
-      where f.beitragszuordnung_id = v_z.id
+      where f.mitgliedschaft_id = v_m.id
+        and f.beitragszuordnung_id is not null
         and f.art = 'beitrag'
         and f.zeitraum = extract(year from v_heute)::integer::text
         and f.storniert_am is null
@@ -1369,9 +1378,13 @@ begin
     -- Eine stehen gebliebene Forderung belegt ihr Jahr weiter
     -- (forderungen_eine_je_zuordnung_und_zeitraum); der Lauf legt dafür
     -- nichts neu an.
+    -- Blieb eine Forderung für das Jahr stehen, rechnet der Lauf das Jahr
+    -- nicht noch einmal (sie kann an einer anderen Zuordnung hängen, dann
+    -- hielte der eindeutige Index nicht).
     update public.beitragszuordnungen set
       beitragsart_id      = p_beitragsart,
-      berechnet_bis       = null,
+      berechnet_bis       = case when cardinality(v_bleibt) > 0
+                                 then make_date(extract(year from v_heute)::integer, 12, 31) end,
       wechsel_gemeldet_am = null,
       hinweis             = coalesce(v_hinweis, hinweis)
     where id = v_z.id;
@@ -1431,6 +1444,10 @@ begin
   return v_id;
 end;
 $$;
+
+-- ---------------------------------------------------------------------------
+-- Rechte an den Funktionen
+-- ---------------------------------------------------------------------------
 
 revoke execute on all functions in schema private from public, anon, authenticated;
 revoke execute on function public.monatslauf_jetzt() from public, anon, authenticated;

@@ -453,7 +453,7 @@ Regeln:
 `private.geld_taeglich(p_stichtag date default private.heute())`, über `pg_cron` täglich um 04:30 UTC:
 
 1. **Einziehen:** Jede Lastschrift mit Stand `eingereicht`, deren Einzugstag mindestens `einzug.eingezogen_nach_tagen` Bankarbeitstage zurückliegt, wird `eingezogen`. Das gilt für automatische und von Hand vorbereitete Einzüge. Jede Lastschrift läuft in einem eigenen Ausnahmeblock; scheitert eine, bleibt sie eingereicht, und die Verwaltung bekommt `lauf_gescheitert`.
-2. **Erlöschen:** Mandate, die seit 36 Monaten ungenutzt sind, werden `erloschen`. Die Person bekommt eine Nachricht, wenn `private.braucht_mandat` wahr ist. Geplante Lastschriften im Entwurf werden verworfen; steckt eine schon in einer Datei, bekommt die Verwaltung `bankdatei_pruefen`.
+2. **Erlöschen:** Mandate, die seit 36 Monaten ungenutzt sind, werden `erloschen`. Ausgenommen sind Mandate mit einer eingereichten Lastschrift oder einer geplanten in einer erzeugten Datei; sie werden gerade genutzt. Die Person bekommt eine Nachricht, wenn `private.braucht_mandat` wahr ist. Geplante Lastschriften im Entwurf werden verworfen; steckt eine schon in einer Datei, bekommt die Verwaltung `bankdatei_pruefen`.
 
 ### 7.3 Rückgabe
 
@@ -520,7 +520,7 @@ Per `create or replace` in den neuen Migrationen; kein Verhalten der Pakete 2 un
 - **Austritt:** ändert an Mandat und Bankverbindung nichts. Offene Forderungen gehen in den nächsten Einzug.
 - **`beitraege_vorschau`:** zusätzlich `ohne_mandat`: Zahler der Forderungen des Laufs ohne gültiges Mandat, mit Summe.
 - **`ich()`:** zusätzlich `braucht_mandat` und `hat_mandat`.
-- **Korrektur der Beitragsart** (`private.zuordnung_setzen`, Entscheidung 4): Ein Beitrag des laufenden Jahres, der `bezahlt`, `erlassen`, `im_einzug` oder nach der Datei `angekuendigt` ist, bleibt stehen; für sein Jahr entsteht keine neue Forderung. Alle übrigen werden storniert und mit der neuen Art neu berechnet. Je stehen gebliebener Forderung bekommt die Verwaltung die Nachricht `beitrag_korrektur` mit Person, Zeitraum, altem und neuem Betrag und gleicht von Hand aus. Die Korrektur scheitert daran nicht. Beiträge haben je Jahr eine Forderung; die Korrektur wirkt deshalb ab dem folgenden Jahr, wenn das laufende stehen bleibt.
+- **Korrektur der Beitragsart** (`private.zuordnung_setzen`, Entscheidung 4): Ein Beitrag des laufenden Jahres, der `bezahlt`, `erlassen`, `im_einzug` oder nach der Datei `angekuendigt` ist, bleibt stehen; für sein Jahr entsteht keine neue Forderung. Alle übrigen werden storniert und mit der neuen Art neu berechnet. Gesucht wird über die Mitgliedschaft, nicht nur über die heutige Zuordnung, damit auch eine zweite Korrektur im selben Jahr die stehen gebliebene Forderung findet. Je stehen gebliebener Forderung bekommt die Verwaltung die Nachricht `beitrag_korrektur` mit Person, Zeitraum, altem und neuem Betrag und gleicht von Hand aus. Die Korrektur scheitert daran nicht. Beiträge haben je Jahr eine Forderung; die Korrektur wirkt deshalb ab dem folgenden Jahr, wenn das laufende stehen bleibt.
 
 ## 10. Tests
 
