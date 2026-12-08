@@ -1,4 +1,8 @@
 # Prüft jeden Pull Request, bevor er nach main oder production darf.
+# Für die Dauer des Datenmodell-Umbaus (docs/datenmodell-zielbild.md) auch PRs
+# nach umbau. Was dort geprüft wird, bestimmt scripts/ci-lokal.sh auf dem
+# Branch; E2E läuft erst im Schluss-PR von umbau nach main. Nach dem Merge von
+# umbau beides wieder entfernen.
 # Die Jobnamen "verify", "e2e" und "release-check" sind in den Rulesets als
 # Pflicht-Checks eingetragen - beim Umbenennen dort mitändern.
 # "android" und "ios" laufen nur, wenn der PR die jeweilige App berührt.
@@ -7,7 +11,7 @@ name: CI
 
 on:
   pull_request:
-    branches: [main, production]
+    branches: [main, production, umbau]
 
 concurrency:
   group: ci-${{ github.event.pull_request.number }}
@@ -55,6 +59,7 @@ jobs:
   # Anders als in verify laufen hier Edge Runtime (member-login) und Mailpit
   # (Einladungsmails) mit. Der Ablauf selbst ist scripts/e2e.sh wie lokal.
   e2e:
+    if: github.base_ref != 'umbau'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
