@@ -44,27 +44,6 @@ as $$
   order by 1;
 $$;
 
-/** Ein Platz, der sich sperren, belegen oder mit einer Serie versehen lässt. */
-create function private.pruefe_platz_aktiv(p_platz uuid)
-returns void
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
-declare
-  v_aktiv boolean;
-begin
-  select aktiv into v_aktiv from public.plaetze where id = p_platz;
-  if not found then
-    raise exception 'Diesen Platz gibt es nicht.' using errcode = 'no_data_found';
-  end if;
-  if not v_aktiv then
-    raise exception 'Dieser Platz ist stillgelegt.' using errcode = 'check_violation';
-  end if;
-end;
-$$;
-
 /** Eine Art für Sperrungen, nach Schlüssel. */
 create function private.sperrart(p_schluessel text)
 returns public.belegungsarten
@@ -204,7 +183,7 @@ begin
 
   v_text := format('Die Buchung am %s wurde verlegt: neu am %s.', v_alt, private.belegung_text(p_id));
   if nullif(btrim(coalesce(p_grund, '')), '') is not null then
-    v_text := v_text || ' Grund: ' || btrim(p_grund);
+    v_text := v_text || ' Grund: ' || left(btrim(p_grund), 500);
   end if;
   for v_person in
     select v_b.person_id
@@ -510,6 +489,7 @@ begin
   if not found then
     raise exception 'Diese Serie gibt es nicht.' using errcode = 'no_data_found';
   end if;
+  perform private.pruefe_platz_aktiv(v_s.platz_id);
   if p_beginn is null or p_ende is null or p_ende <= p_beginn then
     raise exception 'Die Endzeit muss nach der Startzeit liegen.' using errcode = 'invalid_parameter_value';
   end if;
@@ -781,7 +761,6 @@ $$;
 
 revoke execute on function
   private.serientermine(integer, time, time, date, date),
-  private.pruefe_platz_aktiv(uuid),
   private.sperrart(text),
   private.plaetze_der_sperrung(uuid[])
 from public, anon, authenticated;

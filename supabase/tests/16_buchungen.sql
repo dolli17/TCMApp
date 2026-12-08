@@ -806,6 +806,40 @@ begin
   perform set_config('role', 'postgres', true);
 end; $f$;
 
+/** Befund pruefer: Auch beim Ändern der Besetzung muss der Platz aktiv sein (4.5, Prüfung 2 aus 4.1). */
+create or replace function tests.test_mitspieler_setzen_stillgelegt()
+returns setof text language plpgsql as $f$
+declare a record; b record; v_platz uuid := tests.platz(); v_id uuid; s1 timestamptz := tests.slot(2, 10);
+begin
+  select * into a from tests.person() limit 1;
+  select * into b from tests.person() limit 1;
+  v_id := tests.buchung(v_platz, s1, a.person_id, 'einzel', array[b.person_id]);
+  update public.plaetze set aktiv = false where id = v_platz;
+  perform tests.act_as(a.auth_id);
+  return next throws_ok(format('select public.buchung_mitspieler_setzen(%L, ''{}''::uuid[], array[''Gast''])', v_id),
+    '23514', 'Dieser Platz ist stillgelegt.', 'Auf einem stillgelegten Platz ändert sich die Besetzung nicht');
+  perform set_config('role', 'postgres', true);
+end; $f$;
+
+/** Befund pruefer: pruefe_darf_buchen hält ein Kind ab, solange plaetze_buchen nicht erlaubt ist. */
+create or replace function tests.test_kind_ohne_buchrecht()
+returns setof text language plpgsql as $f$
+declare eltern record; k record; v_platz uuid := tests.platz(); s1 timestamptz := tests.slot(2, 10);
+begin
+  select * into eltern from tests.person() limit 1;
+  select * into k from tests.kind(eltern.person_id, true) limit 1;
+  update public.einstellungen set wert = wert - 'plaetze_buchen' where schluessel = 'minderjaehrige.erlaubt';
+  perform tests.act_as(k.auth_id);
+  return next throws_ok(format('select public.buchung_anlegen(%L, %L, ''einzel'', ''{}''::uuid[], array[''Gast''])', v_platz, s1),
+    '42501', 'Plätze bucht für dich dein Elternteil.', 'Ohne plaetze_buchen bucht ein Kind nicht selbst');
+  perform set_config('role', 'postgres', true);
+  update public.einstellungen set wert = wert || '["plaetze_buchen"]'::jsonb where schluessel = 'minderjaehrige.erlaubt';
+  perform tests.act_as(k.auth_id);
+  return next lives_ok(format('select public.buchung_anlegen(%L, %L, ''einzel'', ''{}''::uuid[], array[''Gast''])', v_platz, s1),
+    'mit dem Recht schon');
+  perform set_config('role', 'postgres', true);
+end; $f$;
+
 select extensions.plan(1);
 select extensions.pass('Tests des Buchens sind eingespielt');
 select * from extensions.finish();

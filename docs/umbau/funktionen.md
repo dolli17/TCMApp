@@ -270,6 +270,8 @@ Neu in Paket 4, ohne Vorgänger: `mandat_vorschau`, `zahlen_beenden`, `mandat_sp
 | `public.upsert_booking_type` | R | plaetze | `public.belegungsart_speichern` |
 | `public.upsert_court` | R | plaetze | `public.platz_speichern` |
 
+Neu in Paket 5, ohne Vorgänger: `sperrung_aufheben` (Teil von `cancel_booking`); in `private`: `pruefe_platzverwaltung`, `belegung_melden` (die eine Stelle für Benachrichtigungen des Pakets), `belegungen_verdraengen` (die eine Stelle fürs Verdrängen), `einstellung_uhrzeit`, `pruefe_platz_aktiv`, `sperrart`, `plaetze_der_sperrung`, `pruefe_darf_buchen`, `mitspieler_pruefen`, `gaeste_pruefen`, `pruefe_kontingent`, `pruefe_spielzeit`, `pruefe_mindestbesetzung`, `besetzung_vermerken`, `gastgebuehr_abgleichen` (ersetzt `sync_guest_charges`, `waive_guest_charges`, `gastgebuehr_entfallen`). Ersetzt per `create or replace`: `private.protokollieren` (Sammelmodus nur bei `fremd_oder_sperre`, Tabelle `belegungen`), `private.austritt_vollziehen` (künftige eigene Buchungen stornieren, aus fremden austragen).
+
 ## Paket 6
 
 | Alt | Art | Tabellen | Neu |

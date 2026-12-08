@@ -267,6 +267,58 @@ begin
     'Die Verwaltung bekommt storno_offen');
 end; $f$;
 
+/** Befund migrations-pruefer: Umsetzen ändert eine Gebühr in einer erzeugten Bankdatei nicht mehr. */
+create or replace function tests.test_umsetzen_gebuehr_in_der_datei_bleibt()
+returns setof text language plpgsql as $f$
+declare a record; pw record; v_b uuid; v_f uuid; v_e uuid; v_vorher record;
+        x_p uuid := tests.platz(); x_1 timestamptz := tests.slot(2, 10); x_2 timestamptz := tests.slot(9, 10);
+begin
+  select * into a from tests.person() limit 1;
+  select * into pw from tests.person('Platzwart', 'platzwart') limit 1;
+  perform tests.mandat(a.person_id);
+  perform tests.act_as(a.auth_id);
+  v_b := public.buchung_anlegen(x_p, x_1, 'einzel', '{}'::uuid[], array['Gast']);
+  perform set_config('role', 'postgres', true);
+  select id into v_f from public.forderungen where belegung_id = v_b;
+  update public.forderungen set faellig_ab = private.heute() where id = v_f;
+  v_e := tests.einzug(null, array['gastgebuehr']::public.forderungsart[]);
+  update public.einzuege set stand = 'datei_erzeugt', datei_pfad = 'test/' || v_e || '.xml' where id = v_e;
+  select bezeichnung, faellig_ab into v_vorher from public.forderungen where id = v_f;
+  perform tests.act_as(pw.auth_id);
+  perform public.buchung_umsetzen(v_b, x_p, x_2, 'Regen');
+  perform set_config('role', 'postgres', true);
+  return next is((select bezeichnung from public.forderungen where id = v_f), v_vorher.bezeichnung,
+    'Die Bezeichnung einer Gebühr in der Bankdatei bleibt');
+  return next is((select faellig_ab from public.forderungen where id = v_f), v_vorher.faellig_ab, 'ebenso ihre Fälligkeit');
+end; $f$;
+
+/** Befund pruefer: gastgebuehr_pruefen kennt seine Belegung und kommt je Belegung einmal. */
+create or replace function tests.test_gastgebuehr_pruefen_einmal()
+returns setof text language plpgsql as $f$
+declare a record; b record; c record; v_id uuid; v_f uuid;
+        x_0 uuid := tests.platz(); x_1 timestamptz := tests.slot(2, 10);
+begin
+  select * into a from tests.person() limit 1;
+  select * into b from tests.person() limit 1;
+  select * into c from tests.person() limit 1;
+  perform tests.act_as(a.auth_id);
+  v_id := public.buchung_anlegen(x_0, x_1, 'einzel', '{}'::uuid[], array['Gast']);
+  perform set_config('role', 'postgres', true);
+  select id into v_f from public.forderungen where belegung_id = v_id;
+  perform tests.bezahlen(v_f);
+  perform tests.act_as(a.auth_id);
+  perform public.buchung_mitspieler_setzen(v_id, array[b.person_id], '{}'::text[]);
+  perform public.buchung_mitspieler_setzen(v_id, array[c.person_id], '{}'::text[]);
+  perform set_config('role', 'postgres', true);
+  return next ok(exists (select 1 from public.benachrichtigungen where art = 'gastgebuehr_pruefen' and betrifft_id = a.person_id),
+    'Die Verwaltung bekommt gastgebuehr_pruefen');
+  return next ok(not exists (select 1 from public.benachrichtigungen where art = 'gastgebuehr_pruefen' and betrifft_id = a.person_id
+                              and belegung_id is distinct from v_id), 'mit der Belegung');
+  return next is((select max(n)::integer from (select count(*) n from public.benachrichtigungen
+                   where art = 'gastgebuehr_pruefen' and belegung_id = v_id group by empfaenger_id) x), 1,
+    'Ein weiterer Abgleich meldet dieselbe Gebühr nicht noch einmal');
+end; $f$;
+
 select extensions.plan(1);
 select extensions.pass('Tests der Gastgebühr sind eingespielt');
 select * from extensions.finish();

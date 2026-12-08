@@ -723,6 +723,69 @@ begin
   return next is(nullif(current_setting('tcm.protokoll_sammel', true), ''), null, 'Nach dem abgewiesenen Aufruf ist kein Sammelmodus gesetzt');
 end; $f$;
 
+/** Befund migrations-pruefer: auch serie_aendern legt keine Termine auf einen stillgelegten Platz. */
+create or replace function tests.test_serie_aendern_stillgelegt()
+returns setof text language plpgsql as $f$
+declare pw record; v_platz uuid := tests.platz(); v_heute date := private.heute(); v_serie uuid; v_wt integer := tests.wochentag(2);
+begin
+  select * into pw from tests.person('Platzwart', 'platzwart') limit 1;
+  perform tests.act_as(pw.auth_id);
+  select s.serie_id into v_serie from public.serie_anlegen(v_platz, 'training', v_wt, '10:00', '11:00', v_heute, v_heute + 20, 'T') s;
+  perform set_config('role', 'postgres', true);
+  update public.plaetze set aktiv = false where id = v_platz;
+  perform tests.act_as(pw.auth_id);
+  return next throws_ok(format('select * from public.serie_aendern(%L, ''12:00'', ''13:00'', ''T'')', v_serie),
+    '23514', 'Dieser Platz ist stillgelegt.', 'Eine Serie auf einem stillgelegten Platz lässt sich nicht ändern');
+  perform set_config('role', 'postgres', true);
+  return next is((select count(*)::integer from public.belegungen where serie_id = v_serie and storniert_am is null
+                   and (lower(zeit) at time zone 'Europe/Berlin')::time = '12:00'), 0, 'Es entstehen keine neuen Termine');
+end; $f$;
+
+/** Befund migrations-pruefer: ein sehr langer Grund lässt Storno und Umsetzen nicht scheitern. */
+create or replace function tests.test_langer_grund()
+returns setof text language plpgsql as $f$
+declare a record; pw record; v_b1 uuid; v_b2 uuid; x_p uuid := tests.platz(); x_1 timestamptz := tests.slot(2, 10); x_2 timestamptz := tests.slot(2, 12); x_3 timestamptz := tests.slot(3, 12);
+begin
+  select * into a from tests.person() limit 1;
+  select * into pw from tests.person('Platzwart', 'platzwart') limit 1;
+  v_b1 := tests.buchung(x_p, x_1, a.person_id, 'einzel', array[pw.person_id]);
+  v_b2 := tests.buchung(x_p, x_2, a.person_id, 'einzel', array[pw.person_id]);
+  perform tests.act_as(pw.auth_id);
+  return next lives_ok(format('select public.buchung_umsetzen(%L, %L, %L, %L)', v_b2, x_p, x_3, repeat('r', 5000)), 'Umsetzen mit sehr langem Grund geht');
+  return next lives_ok(format('select public.buchung_stornieren(%L, %L)', v_b1, repeat('r', 5000)), 'Stornieren mit sehr langem Grund geht');
+  perform set_config('role', 'postgres', true);
+  return next ok((select max(char_length(text)) from public.benachrichtigungen where belegung_id in (v_b1, v_b2)) < 700, 'Die Nachricht nennt den Grund gekürzt');
+end; $f$;
+
+/** Befund pruefer (alt/38 test_protokoll_sperre_immer): auch Ändern, Aufheben und Beenden stehen im Protokoll, Serientermine gesammelt. */
+create or replace function tests.test_protokoll_aendern_und_beenden()
+returns setof text language plpgsql as $f$
+declare pw record; v_p uuid := tests.platz(); v_heute date := private.heute(); v_wt integer := tests.wochentag(2);
+        s1 timestamptz := tests.slot(4, 8); v_sp uuid; v_r record;
+begin
+  select * into pw from tests.person('Platzwart', 'platzwart') limit 1;
+  perform tests.act_as(pw.auth_id);
+  perform public.sperrung_anlegen(array[v_p], s1, s1 + interval '1 hour', 'platzpflege', 'Walzen');
+  perform set_config('role', 'postgres', true);
+  select id into v_sp from public.belegungen where platz_id = v_p and sorte = 'sperrung';
+  perform tests.act_as(pw.auth_id);
+  perform public.sperrung_aendern(v_sp, array[v_p], s1, s1 + interval '2 hours', 'platzpflege', 'Walzen länger');
+  perform public.sperrung_aufheben(v_sp, 'fertig');
+  select * into v_r from public.serie_anlegen(v_p, 'training', v_wt, '07:00', '08:00', v_heute, v_heute + 20, 'Protokollserie');
+  perform public.serie_aendern(v_r.serie_id, '07:30', '08:30', 'Protokollserie');
+  perform public.serie_beenden(v_r.serie_id, v_heute);
+  perform set_config('role', 'postgres', true);
+  return next ok(exists (select 1 from public.protokoll where tabelle = 'belegungen' and ereignis = 'sperrung_aendern'
+                          and kennung ->> 'belegung_id' = v_sp::text and gehandelt_von = pw.person_id), 'Das Ändern einer Sperrung steht im Protokoll');
+  return next ok(exists (select 1 from public.protokoll where tabelle = 'belegungen' and zeile_id = v_sp and gehandelt_von = pw.person_id),
+    'das Aufheben auch');
+  return next ok(exists (select 1 from public.protokoll where tabelle = 'belegungen' and ereignis = 'serie_aendern'), 'Das Ändern der Serie steht gesammelt im Protokoll');
+  return next ok(exists (select 1 from public.protokoll where tabelle = 'belegungen' and ereignis = 'serie_beenden'), 'das Beenden auch');
+  return next is((select count(*)::integer from public.protokoll p join public.belegungen b on b.id = p.zeile_id where b.serie_id = v_r.serie_id), 0,
+    'Serientermine nie einzeln');
+  return next ok((select count(*) from public.protokoll where tabelle = 'serien' and zeile_id = v_r.serie_id) >= 2, 'Die Serie selbst steht einzeln drin');
+end; $f$;
+
 select extensions.plan(1);
 select extensions.pass('Tests der Platzverwaltung sind eingespielt');
 select * from extensions.finish();

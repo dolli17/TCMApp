@@ -62,6 +62,7 @@ declare
   v_text    text;
   v_tag     date;
   v_grund   text;
+  v_empfaenger uuid;
   v_mitgl   uuid;
   v_id      uuid;
   v_f       record;
@@ -78,13 +79,15 @@ begin
   v_text := 'Gastgebühr ' || private.belegung_text(p_belegung);
   v_tag  := (lower(v_b.zeit) at time zone 'Europe/Berlin')::date;
 
-  -- Umsetzen: Was noch nicht eingezogen oder bezahlt ist, nennt den neuen
-  -- Termin und wird erst an dessen Tag fällig.
+  -- Umsetzen: Was noch nicht in einer Bankdatei steckt oder bezahlt ist,
+  -- nennt den neuen Termin und wird erst an dessen Tag fällig.
   update public.forderungen f
      set bezeichnung = v_text, faellig_ab = v_tag
    where f.belegung_id = p_belegung and f.art = 'gastgebuehr' and f.storniert_am is null
      and (f.bezeichnung is distinct from v_text or f.faellig_ab is distinct from v_tag)
-     and private.forderung_stand(f.id) in ('offen', 'ruecklaeufer', 'zur_klaerung', 'angekuendigt');
+     and (private.forderung_stand(f.id) in ('offen', 'ruecklaeufer', 'zur_klaerung')
+          -- Steckt sie schon in einer Bankdatei, bleibt sie, wie sie dort steht.
+          or (private.forderung_stand(f.id) = 'angekuendigt' and private.forderung_einzugsstand(f.id) = 'entwurf'));
 
   select case when v_b.storniert_am is not null then 0
               else count(*) filter (where m.gast_name is not null)::integer end
@@ -119,9 +122,18 @@ begin
     loop
       exit when v_zuviel = 0;
       if v_f.stand in ('bezahlt', 'erlassen') then
-        perform private.verwaltung_benachrichtigen(v_b.person_id, 'gastgebuehr_pruefen', 'Gastgebühr prüfen',
-          format('Die Gastgebühr von %s für %s ist bezahlt, der Gast spielt aber nicht mit. Bitte von Hand ausgleichen.',
-                 private.person_name(v_b.person_id), private.belegung_text(p_belegung)));
+        -- An die Verwaltung, mit der Belegung (2.6), und je Belegung nur
+        -- einmal, solange die Nachricht ungelesen ist: Jeder weitere Abgleich
+        -- sieht dieselbe bezahlte Gebühr wieder.
+        for v_empfaenger in select distinct v.person_id from private.personen_mit_vollen_rechten() v loop
+          continue when exists (select 1 from public.benachrichtigungen n
+                                 where n.belegung_id = p_belegung and n.empfaenger_id = v_empfaenger
+                                   and n.art = 'gastgebuehr_pruefen' and n.gelesen_am is null);
+          v_id := private.benachrichtigen(v_empfaenger, v_b.person_id, 'gastgebuehr_pruefen', 'Gastgebühr prüfen',
+            format('Die Gastgebühr von %s für %s ist bezahlt, der Gast spielt aber nicht mit. Bitte von Hand ausgleichen.',
+                   private.person_name(v_b.person_id), private.belegung_text(p_belegung)));
+          update public.benachrichtigungen set belegung_id = p_belegung where id = v_id;
+        end loop;
       else
         -- Steckt sie in einer Bankdatei oder einer eingereichten Lastschrift,
         -- bleibt sie stehen, und die Verwaltung bekommt storno_offen.
@@ -136,6 +148,27 @@ $$;
 -- ---------------------------------------------------------------------------
 -- Hilfen der Buchungs-RPCs
 -- ---------------------------------------------------------------------------
+
+/** Ein Platz, der sich sperren, belegen oder mit einer Serie versehen lässt. */
+create function private.pruefe_platz_aktiv(p_platz uuid)
+returns void
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_aktiv boolean;
+begin
+  select aktiv into v_aktiv from public.plaetze where id = p_platz;
+  if not found then
+    raise exception 'Diesen Platz gibt es nicht.' using errcode = 'no_data_found';
+  end if;
+  if not v_aktiv then
+    raise exception 'Dieser Platz ist stillgelegt.' using errcode = 'check_violation';
+  end if;
+end;
+$$;
 
 /** Wirft, wenn eine minderjährige Person selbst bucht und das nicht darf (Teil 1, 3.4). */
 create function private.pruefe_darf_buchen()
@@ -326,7 +359,6 @@ as $$
 declare
   v_ich        uuid;
   v_art        public.belegungsarten;
-  v_platz      public.plaetze;
   v_sucht      boolean := coalesce(p_sucht, false);
   v_vorlauf    integer := private.einstellung_zahl('buchung.vorlauf_tage', 7);
   v_ende       timestamptz;
@@ -351,13 +383,7 @@ begin
       using errcode = 'invalid_parameter_value';
   end if;
 
-  select * into v_platz from public.plaetze where id = p_platz;
-  if not found then
-    raise exception 'Diesen Platz gibt es nicht.' using errcode = 'no_data_found';
-  end if;
-  if not v_platz.aktiv then
-    raise exception 'Dieser Platz ist stillgelegt.' using errcode = 'check_violation';
-  end if;
+  perform private.pruefe_platz_aktiv(p_platz);
 
   v_ende := p_beginn + make_interval(mins => v_art.dauer_minuten);
   v_zeit := tstzrange(p_beginn, v_ende, '[)');
@@ -483,7 +509,7 @@ begin
 
   v_text := format('Die Buchung am %s wurde storniert.', private.belegung_text(p_id));
   if nullif(btrim(coalesce(p_grund, '')), '') is not null then
-    v_text := v_text || ' Grund: ' || btrim(p_grund);
+    v_text := v_text || ' Grund: ' || left(btrim(p_grund), 500);
   end if;
 
   perform private.belegung_stornieren(p_id, p_grund, v_text);
@@ -729,6 +755,11 @@ begin
   end if;
   if v_b.person_id is distinct from v_ich and not private.darf_plaetze() then
     raise exception 'Du kannst nur deine eigenen Buchungen ändern.' using errcode = 'insufficient_privilege';
+  end if;
+  -- Prüfung 2 aus 4.1. Nach Spielbeginn nicht mehr: Der Vorstand berichtigt
+  -- dann noch die Besetzung, auch wenn der Platz inzwischen stillgelegt ist.
+  if lower(v_b.zeit) > now() then
+    perform private.pruefe_platz_aktiv(v_b.platz_id);
   end if;
   -- Nach Spielbeginn hängen an der Besetzung Gastgebühren, die feststehen.
   -- Sie zu ändern ist Finanzsache und volle Rechte vorbehalten (Audit 3.5).
@@ -1032,6 +1063,7 @@ end;
 $$;
 
 revoke execute on function
+  private.pruefe_platz_aktiv(uuid),
   private.pruefe_darf_buchen(),
   private.mitspieler_pruefen(uuid[]),
   private.gaeste_pruefen(text[]),
