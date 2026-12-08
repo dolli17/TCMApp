@@ -249,7 +249,9 @@ create table public.rueckgaben (
   aufgeloest_von       uuid references public.personen (id) on delete set null,
   aufloesung           public.rueckgabefolge,
   erfasst_von          uuid references public.personen (id) on delete set null,
-  angelegt_am          timestamptz not null default now(),
+  -- clock_timestamp: "die jüngste Rückgabe" (Stand der Forderung) ist auch
+  -- innerhalb einer Transaktion eindeutig.
+  angelegt_am          timestamptz not null default clock_timestamp(),
   constraint rueckgaben_eine_je_lastschrift unique (lastschrift_id),
   constraint rueckgaben_datum_nicht_kuenftig check (datum <= (now() at time zone 'Europe/Berlin')::date),
   constraint rueckgaben_grund_laenge check (char_length(grund) <= 500),
