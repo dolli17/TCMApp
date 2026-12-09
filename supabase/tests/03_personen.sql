@@ -71,9 +71,14 @@ begin
       'entnahme_buchen', 'entnahme_buchen_fuer', 'entnahme_stornieren', 'getraenkekarte',
       'meine_entnahmen', 'meine_getraenke_summe', 'entnahmen_zur_forderung',
       'getraenk_speichern', 'getraenk_aktiv_setzen', 'getraenke_sortieren', 'getraenkepreis_setzen',
-      'getraenkepreis_entfernen', 'getraenke_uebersicht', 'getraenkepreis_verlauf', 'getraenkemonate'
+      'getraenkepreis_entfernen', 'getraenke_uebersicht', 'getraenkepreis_verlauf', 'getraenkemonate',
+      -- Paket 7
+      'veranstaltungen_fuer_mich', 'mein_wartelistenplatz', 'veranstaltung_anmelden', 'anmeldung_aendern',
+      'veranstaltung_abmelden', 'veranstaltung_speichern', 'veranstaltung_veroeffentlichen', 'veranstaltung_absagen',
+      'veranstaltung_loeschen', 'veranstaltung_ankuendigen', 'veranstaltungen_uebersicht', 'veranstaltung_teilnehmer',
+      'anmeldung_anlegen', 'anmeldung_setzen', 'anmeldung_abmelden'
     ]) n),
-    'authenticated ruft genau die RPCs für Person und Verwaltung auf (Pakete 1 bis 6)');
+    'authenticated ruft genau die RPCs für Person und Verwaltung auf (Pakete 1 bis 7)');
 
   return next ok(
     has_function_privilege('service_role', 'public.anmeldung_verknuepfen(uuid, uuid)', 'execute')

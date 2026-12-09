@@ -6,8 +6,7 @@
 --      20_getraenkekarte.sql (Paket 6).
 --   2. B16: Keine Funktion, kein Standardwert und keine Pruefung nimmt
 --      current_date als "heute".
---   3. B17: Wird der Anmeldeschluss nach hinten verschoben, wird erneut
---      erinnert. Nach vorne verschoben nicht.
+--   3. B17: übernommen nach 23_veranstaltungen.sql (Paket 7).
 --   4. S18a: Die letzte Person mit vollen Rechten zaehlt nur, wenn sie sie
 --      auch ausueben kann: Login, nicht gesperrt, Zugang (wie is_admin).
 --   5. S23: Der Text einer Fassung, der jemand zugestimmt hat, bleibt.
@@ -46,46 +45,6 @@ begin
       where connamespace in ('public'::regnamespace, 'private'::regnamespace)
         and pg_get_constraintdef(oid) ~* '\mcurrent_date\M'),
     null, 'Keine Pruefung');
-end; $f$;
-
--- ---------------------------------------------------------------------------
--- B17: Schluss verschoben, neue Erinnerung
--- ---------------------------------------------------------------------------
-
-create or replace function tests.test_event_erinnerung_nach_verschieben()
-returns setof text language plpgsql as $f$
-declare v_event uuid := tests.fixture_event(1800); v_schluss timestamptz; frei record;
-begin
-  select * into frei from tests.fixture_user() limit 1;
-  select private.event_schluss(e) into v_schluss from public.events e where e.id = v_event;
-
-  perform private.event_erinnerungen(v_schluss - interval '47 hours');
-  return next ok((select reminder_sent_at is not null from public.events where id = v_event),
-    'Erinnert');
-
-  update public.events set registration_deadline = v_schluss - interval '1 hour' where id = v_event;
-  return next ok((select reminder_sent_at is not null from public.events where id = v_event),
-    'Schluss nach vorne: bleibt erinnert');
-
-  update public.events set title = 'ZZTest Fest neu' where id = v_event;
-  return next ok((select reminder_sent_at is not null from public.events where id = v_event),
-    'Andere Aenderung: bleibt erinnert');
-
-  update public.events set registration_deadline = v_schluss + interval '12 hours' where id = v_event;
-  return next ok((select reminder_sent_at is null from public.events where id = v_event),
-    'Schluss nach hinten: wieder offen');
-
-  perform private.event_erinnerungen(v_schluss + interval '12 hours' - interval '47 hours');
-  return next is((select count(*)::integer from tests.event_nachrichten(v_event, frei.member_id, 'event_reminder')), 2,
-    'und es kommt eine zweite Erinnerung');
-
-  -- Ohne eigenen Schluss gilt der Beginn.
-  update public.events set registration_deadline = null where id = v_event;
-  update public.events set reminder_sent_at = now() where id = v_event;
-  update public.events set starts_at = starts_at + interval '1 week',
-                           ends_at = ends_at + interval '1 week' where id = v_event;
-  return next ok((select reminder_sent_at is null from public.events where id = v_event),
-    'Beginn spaeter ohne eigenen Schluss: wieder offen');
 end; $f$;
 
 -- ---------------------------------------------------------------------------

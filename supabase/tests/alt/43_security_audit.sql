@@ -130,43 +130,6 @@ end; $f$;
 -- 3.3 Nachruecken ohne Zugang
 -- ---------------------------------------------------------------------------
 
-create or replace function tests.test_audit_nachruecken_nur_mit_zugang()
-returns setof text language plpgsql as $f$
-declare v_event uuid := tests.fixture_event(1000, 1); a record; gesperrt record; c record;
-begin
-  select * into a from tests.fixture_user() limit 1;
-  select * into gesperrt from tests.fixture_user() limit 1;
-  select * into c from tests.fixture_user() limit 1;
-
-  perform tests.act_as(a.auth_id);
-  perform public.event_anmelden(v_event, 0);
-  perform set_config('role', 'postgres', true);
-  perform tests.act_as(gesperrt.auth_id);
-  perform public.event_anmelden(v_event, 0);
-  perform set_config('role', 'postgres', true);
-  perform tests.act_as(c.auth_id);
-  perform public.event_anmelden(v_event, 0);
-  perform set_config('role', 'postgres', true);
-
-  -- Gesperrt, ohne dass die Warteliste geraeumt wurde (Altbestand). Ohne
-  -- Anmeldung, sonst greift die Selbstpflege-Sperre.
-  perform set_config('request.jwt.claims', null, true);
-  update public.members set login_disabled_at = now() where id = gesperrt.member_id;
-
-  perform tests.act_as(a.auth_id);
-  perform public.event_abmelden(v_event);
-  perform set_config('role', 'postgres', true);
-
-  return next is(
-    (select status::text from public.event_registrations where event_id = v_event and member_id = gesperrt.member_id),
-    'waitlisted', 'Wer keinen Zugang hat, rueckt nicht nach');
-  return next is((tests.event_forderung(v_event, gesperrt.member_id)).id, null,
-    'und bekommt keine Forderung');
-  return next is(
-    (select status::text from public.event_registrations where event_id = v_event and member_id = c.member_id),
-    'registered', 'Der Naechste mit Zugang rueckt nach');
-end; $f$;
-
 create or replace function tests.test_audit_sperre_und_austritt_raeumen_warteliste()
 returns setof text language plpgsql as $f$
 declare v_event uuid := tests.fixture_event(1000, 1); adm record; a record; b record; c record;

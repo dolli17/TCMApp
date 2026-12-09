@@ -4,7 +4,8 @@
 --   1. Eigene Buchungen, eigene Gastgebuehren und eigene Arbeitsstunden
 --      erzeugen keinen Eintrag; dieselbe Aktion durch einen Admin fuer ein
 --      anderes Mitglied schon, mit dem Admin als Urheber. Sperrungen immer.
---      Ohne Verwaltungsrolle (Einstieg ins offene Spiel, Nachruecken) und
+--      Ohne Verwaltungsrolle (Einstieg ins offene Spiel; Nachrücken: übernommen
+--      nach 23_veranstaltungen.sql, Paket 7) und
 --      ganz ohne Konto (Seed, Wartung) auch an fremden Zeilen nicht.
 --   2. Ein Massenlauf schreibt je Tabelle einen Sammeleintrag mit Anzahl und
 --      Summe statt einer Zeile je Forderung.
@@ -85,33 +86,6 @@ begin
   return next is(v_eintrag.changed_by, adm.member_id, 'sondern in einem Sammeleintrag des Admins');
   return next is((v_eintrag.kenn ->> 'anzahl')::integer, v_lauf.erzeugt, 'mit der Anzahl');
   return next is((v_eintrag.kenn ->> 'betrag_cents')::integer, v_lauf.summe_cents, 'und der Summe');
-end; $f$;
-
-create or replace function tests.test_protokoll_nachruecken_ohne_eintrag()
-returns setof text language plpgsql as $f$
-declare v_event uuid := tests.fixture_event(1000, 2); a record; b record;
-begin
-  select * into a from tests.fixture_user() limit 1;
-  select * into b from tests.fixture_user() limit 1;
-  perform set_config('role', 'postgres', true);
-  perform tests.act_as(a.auth_id);
-  perform public.event_anmelden(v_event, 1);
-  perform set_config('role', 'postgres', true);
-  perform tests.act_as(b.auth_id);
-  perform public.event_anmelden(v_event, 0);
-  perform set_config('role', 'postgres', true);
-
-  -- A meldet sich ab, B rueckt nach und bekommt die Gebuehr.
-  perform tests.act_as(a.auth_id);
-  perform public.event_abmelden(v_event);
-  perform set_config('role', 'postgres', true);
-
-  return next is((tests.event_forderung(v_event, b.member_id)).amount_cents, 1000,
-    'B ist nachgerueckt und hat die Forderung');
-  return next is(
-    (select count(*)::integer from public.change_log
-      where table_name = 'charges' and member_id in (a.member_id, b.member_id)),
-    0, 'Abmeldung und Nachruecken stehen nicht im Protokoll');
 end; $f$;
 
 create or replace function tests.test_protokoll_ohne_konto_nicht_in_modus_tabellen()
