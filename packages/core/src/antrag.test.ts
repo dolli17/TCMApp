@@ -125,7 +125,7 @@ describe("antragAusKontoEingabe", () => {
 
   it("Kinder als person_id, dann die neuen Personen", () => {
     expect(antragAusKontoEingabe({
-      ich: false, kinder: [KAI, KAI],
+      ich: false, kinder: [KAI],
       neue: [{ vorname: "Mia", nachname: "Neu", geburtsdatum: "2018-02-02", email: "" }],
     })).toEqual({
       ok: true,

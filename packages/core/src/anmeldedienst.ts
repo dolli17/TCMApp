@@ -109,6 +109,8 @@ export const ANMELDEDIENST_TEXT = {
   gesperrt: "Diese Person ist gesperrt.",
   /** Wortgleich mit anmeldung_stand.grund für gelöschte Personen. */
   geloescht: "Gelöschte Konten bekommen keinen Zugang.",
+  /** Wortgleich mit anmeldung_stand.grund für Personen ohne Adresse. */
+  ohneEmail: "Ohne E-Mail-Adresse gibt es keinen Zugang.",
   testadresse:
     "Das ist eine Testadresse (z. B. @example.org) – dorthin wird keine Mail verschickt. " +
     "Bitte zuerst eine echte E-Mail-Adresse bei der Person eintragen.",

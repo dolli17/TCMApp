@@ -304,7 +304,7 @@ async function einladenEine(
     if (person.gesperrt) return nein(T.gesperrt);
     if (stand?.grund) return nein(stand.grund);
     const email = (person.email ?? "").trim().toLowerCase();
-    if (!email) return nein(T.unvollstaendig);
+    if (!email) return nein(T.ohneEmail);
 
     // 3.
     if (alsAufrufer) {
@@ -353,17 +353,25 @@ interface Konto {
  */
 async function kontoAnlegen(alsDienst: Client, email: string): Promise<Konto> {
   const test = await istTestadresse(alsDienst, email);
+  // Vorher nachsehen: Für ein vorhandenes, unbestätigtes Konto meldet auch
+  // inviteUserByEmail Erfolg. Als neu (und beim Scheitern zu löschen) gilt nur
+  // ein Konto, das es vorher nicht gab.
+  const vorher = await findeBenutzer(alsDienst, email);
   const { data, error } = test
     ? await alsDienst.auth.admin.createUser({ email, email_confirm: true })
     : await alsDienst.auth.admin.inviteUserByEmail(email, { redirectTo: `${SITE_URL}/passwort-setzen` });
 
   if (!error && data?.user) {
-    return { id: data.user.id, neu: true, meldung: test ? S.testadresseEingerichtet(email) : S.eingeladen(email) };
+    return {
+      id: data.user.id,
+      neu: vorher === null,
+      meldung: test ? S.testadresseEingerichtet(email) : S.eingeladen(email),
+    };
   }
 
   // Gibt es das Konto schon, aber ohne Person? Dann übernehmen statt neu
   // einzuladen; das ist der häufigste Fall beim Umzug von eBuSy.
-  const vorhanden = await findeBenutzer(alsDienst, email);
+  const vorhanden = vorher ?? await findeBenutzer(alsDienst, email);
   if (vorhanden) return { id: vorhanden, neu: false, meldung: T.zugangUebernommen };
 
   throw new Error(S.einladungGescheitert(error?.message ?? "unbekannt"));

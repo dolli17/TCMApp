@@ -166,7 +166,8 @@ export function antragAusKontoEingabe(formular: {
   kinder?: readonly string[];
   neue?: readonly AntragFormularPerson[];
 }): AntragEingabeErgebnis<AntragAusKontoEingabe> {
-  const kinder = [...new Set(formular.kinder ?? [])];
+  // Doppelte Kinder bleiben stehen: Die Datenbank weist sie mit Namen ab.
+  const kinder = [...(formular.kinder ?? [])];
   const neue = (formular.neue ?? []).map((p) => textfelder(p, ANTRAG_KONTO_PERSON_FELDER));
   if (!formular.ich && kinder.length + neue.length === 0) {
     return { ok: false, meldung: ANTRAG_TEXT.keinMitglied };

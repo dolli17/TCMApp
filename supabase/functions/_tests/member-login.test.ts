@@ -282,6 +282,7 @@ Deno.test("einladen: echte Adresse bekommt eine Einladung, in der erwarteten Rei
     "POST rpc:person_fuer_anmeldung",
     "POST rpc:anmeldung_stand",
     "POST rpc:zugang_protokollieren",
+    "GET /auth/v1/admin/users",
     "POST /auth/v1/invite",
     "POST rpc:anmeldung_verknuepfen",
   ]);
@@ -354,6 +355,19 @@ Deno.test("einladen: scheitert anmeldung_verknuepfen, verschwindet ein neues Kon
   const r2 = await rufe(alt, { aktion: "einladen", personIds: [NINA] });
   assertEquals(r2.koerper.meldung, satz);
   assertEquals(alt.an(/\/auth\/v1\/admin\/users\/.+/, "DELETE"), []);
+});
+
+Deno.test("einladen: ein vorhandenes, unbestätigtes Konto gilt nicht als neu und wird beim Scheitern nicht gelöscht", async () => {
+  // inviteUserByEmail meldet für ein unbestätigtes Konto Erfolg; es gab es aber schon.
+  const router = vorgaben()
+    .route("POST", "/auth/v1/invite", () => ({ json: benutzer(ALT_LOGIN, { email: "nina@tcm.test" }) }))
+    .route("GET", "/auth/v1/admin/users", () => ({
+      json: { users: [benutzer(ALT_LOGIN, { email: "nina@tcm.test" })], aud: "authenticated" },
+    }))
+    .rpc("anmeldung_verknuepfen", () => pgFehler("Dieser Zugang gehört bereits zu einer anderen Person.", "23514"));
+  const r = await rufe(router, { aktion: "einladen", personIds: [NINA] });
+  assertEquals(r.koerper.meldung, "Dieser Zugang gehört bereits zu einer anderen Person.");
+  assertEquals(router.an(/^\/auth\/v1\/admin\/users\/.+/, "DELETE"), []);
 });
 
 Deno.test("einladen: lässt sich das neue Konto nicht löschen, sagt die Meldung das", async () => {
@@ -452,6 +466,7 @@ Deno.test("kind_einladen: der Vertreter lädt sein Kind ein, ohne Protokoll", as
     "POST rpc:mein_profil",
     "POST rpc:person_fuer_anmeldung",
     "POST rpc:anmeldung_stand",
+    "GET /auth/v1/admin/users",
     "POST /auth/v1/invite",
     "POST rpc:anmeldung_verknuepfen",
   ]);
@@ -808,4 +823,12 @@ Deno.test("theke_passwort: unbekanntes Gerät, zu kurzes Passwort", async () => 
 
 Deno.test("die Prüfung der RPC-Namen gilt für alle Functions", () => {
   assertEquals(OHNE_NAMENSPRUEFUNG.size, 0);
+});
+
+Deno.test("der Kopf heißt wie HANDELN_KOPF in packages/core/src/ich.ts", () => {
+  const ich = Deno.readTextFileSync(new URL("../../../packages/core/src/ich.ts", import.meta.url));
+  const fn = Deno.readTextFileSync(MODUL);
+  const name = /HANDELN_KOPF = "([^"]+)"/;
+  assertEquals(name.exec(fn)?.[1], name.exec(ich)?.[1]);
+  assert(name.exec(ich));
 });

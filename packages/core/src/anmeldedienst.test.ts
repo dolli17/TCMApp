@@ -159,6 +159,9 @@ describe("Sätze, die die Datenbank genauso sagt", () => {
   it("gelöschte Konten wie anmeldung_stand.grund", () => {
     expect(SQL).toContain(`'${ANMELDEDIENST_TEXT.geloescht}'`);
   });
+  it("fehlende Adresse wie anmeldung_stand.grund", () => {
+    expect(SQL).toContain(`'${ANMELDEDIENST_TEXT.ohneEmail}'`);
+  });
   it("fehlende Person wie person_akte und anmeldung_verknuepfen", () => {
     expect(SQL).toContain(`'${ANMELDEDIENST_TEXT.personFehlt}'`);
   });
