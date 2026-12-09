@@ -253,6 +253,11 @@ begin
   update public.personen set email = null where id = e.person_id;
   return next ok(not private.mail_zustellbar(e.person_id, 'lastschrift_angekuendigt', now()), '1. ohne Adresse: nie');
 
+  update public.personen set email = 'anna@verein' where id = a.person_id;
+  return next ok(not private.mail_zustellbar(a.person_id, 'buchung_storniert', now()), '1. Adresse in ungültiger Form: nie');
+  return next ok(not private.mail_zustellbar(a.person_id, 'lastschrift_angekuendigt', now()), '1. auch keine Pflichtmail');
+  perform tests.mailadresse(a.person_id);
+
   update public.personen set geloescht_am = now() where id = a.person_id;
   return next ok(not private.mail_zustellbar(a.person_id, 'lastschrift_angekuendigt', now()), '1. gelöscht: nie');
 end; $f$;
@@ -341,7 +346,7 @@ end; $f$;
 
 create or replace function tests.test_vertreter_keine_doppel()
 returns setof text language plpgsql as $f$
-declare e record; k record; m record; v_id1 uuid; v_id2 uuid; v_rund integer;
+declare e record; k record; m record; v_id1 uuid; v_id2 uuid; v_rund integer; v_bel uuid;
 begin
   select * into e from tests.person('Eva') limit 1;                 -- Mitglied
   select * into k from tests.kind(e.person_id) limit 1;            -- ohne Zugang
@@ -354,16 +359,19 @@ begin
   return next is((select count(*)::integer from public.benachrichtigungen where text = 'Text'), 1, 'eine Zeile');
 
   -- belegung_melden (Paket 5) mit Kind ohne Zugang: eine Nachricht an den Vertreter.
+  v_bel := tests.buchung(tests.platz(), tests.slot(2, 10), m.person_id);
   perform tests.als(m.auth_id);
-  perform private.belegung_melden(null, k.person_id, 'buchung_eingetragen', 'Eingetragen', 'Belegung');
+  perform private.belegung_melden(v_bel, k.person_id, 'buchung_eingetragen', 'Eingetragen', 'Belegung');
   perform tests.als(null);
   return next is((select array_agg(array[empfaenger_id, betrifft_id]) from public.benachrichtigungen where text = 'Belegung'),
     array[array[e.person_id, k.person_id]], 'belegung_melden: eine Nachricht beim Vertreter, betrifft das Kind');
 
   -- ... und das Gegenstück hebt sie auf.
   perform tests.als(m.auth_id);
-  perform private.belegung_melden(null, k.person_id, 'buchung_ausgetragen', 'Ausgetragen', 'Belegung zurück');
+  perform private.belegung_melden(v_bel, k.person_id, 'buchung_ausgetragen', 'Ausgetragen', 'Belegung zurück');
   perform tests.als(null);
+  return next is((select count(*)::integer from public.benachrichtigungen where text in ('Belegung', 'Belegung zurück')), 0,
+    'Das Gegenstück hebt die Nachricht beim Vertreter auf');
 
   -- Handelt der Vertreter selbst, bekommt er nichts.
   perform tests.als(e.auth_id);

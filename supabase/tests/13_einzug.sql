@@ -875,10 +875,6 @@ begin
   end loop;
 end; $f$;
 
-select extensions.plan(1);
-select extensions.pass('Tests des Einzugs sind eingespielt');
-select * from extensions.finish();
-
 -- ---------------------------------------------------------------------------
 -- Aus alt/ übernommen (Paket 8, Abschluss der Phase 1)
 -- ---------------------------------------------------------------------------
@@ -1040,3 +1036,7 @@ begin
          else private.einzugstag_im_monat((private.heute() + interval '1 month')::date) end,
     'Der nächste Einzugstag liegt mindestens den Vorlauf entfernt');
 end; $f$;
+
+select extensions.plan(1);
+select extensions.pass('Tests des Einzugs sind eingespielt');
+select * from extensions.finish();

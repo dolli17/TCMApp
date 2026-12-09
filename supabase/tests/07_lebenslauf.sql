@@ -588,10 +588,6 @@ begin
     'die Rollen sind trotzdem erloschen');
 end; $f$;
 
-select extensions.plan(1);
-select extensions.pass('Tests zu Lebenslauf sind eingespielt');
-select * from extensions.finish();
-
 -- ---------------------------------------------------------------------------
 -- Aus alt/ übernommen (Paket 8, Abschluss der Phase 1)
 -- ---------------------------------------------------------------------------
@@ -626,3 +622,7 @@ begin
   perform set_config('role', 'postgres', true);
   return next is((select verfasser_name from public.notizen where id = v_notiz), null, 'Auch der Name des Verfassers ist geleert');
 end; $f$;
+
+select extensions.plan(1);
+select extensions.pass('Tests zu Lebenslauf sind eingespielt');
+select * from extensions.finish();

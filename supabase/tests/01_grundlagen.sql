@@ -280,8 +280,8 @@ begin
   select string_agg(n.nspname || '.' || p.proname, ', ' order by n.nspname, p.proname) into v_ohne
   from pg_proc p join pg_namespace n on n.oid = p.pronamespace
   where n.nspname in ('public', 'private')
-    and not exists (select 1 from unnest(coalesce(p.proconfig, '{}')) c where c like 'search_path=%');
-  return next is(v_ohne, null, 'Alle Funktionen haben einen search_path' || coalesce(' (ohne: ' || v_ohne || ')', ''));
+    and not exists (select 1 from unnest(coalesce(p.proconfig, '{}')) c where c in ('search_path=""', 'search_path='));
+  return next is(v_ohne, null, 'Alle Funktionen haben den leeren search_path' || coalesce(' (ohne: ' || v_ohne || ')', ''));
 
   select string_agg(p.proname, ', ' order by p.proname) into v_ohne
   from pg_proc p

@@ -482,10 +482,6 @@ begin
   perform set_config('role', 'postgres', true);
 end; $f$;
 
-select extensions.plan(1);
-select extensions.pass('Tests zu Rechtstexte, Merkmale und Notizen sind eingespielt');
-select * from extensions.finish();
-
 -- ---------------------------------------------------------------------------
 -- Aus alt/ übernommen (Paket 8, Abschluss der Phase 1)
 -- ---------------------------------------------------------------------------
@@ -599,3 +595,7 @@ begin
   return next is((select array_agg(aktion order by id) from public.protokoll where tabelle = 'notizen' and zeile_id = v_id),
     array['angelegt', 'geloescht'], 'Anlegen und Löschen stehen im Protokoll');
 end; $f$;
+
+select extensions.plan(1);
+select extensions.pass('Tests zu Rechtstexte, Merkmale und Notizen sind eingespielt');
+select * from extensions.finish();

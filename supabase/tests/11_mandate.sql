@@ -568,10 +568,6 @@ begin
   end loop;
 end; $f$;
 
-select extensions.plan(1);
-select extensions.pass('Tests der Mandate sind eingespielt');
-select * from extensions.finish();
-
 -- ---------------------------------------------------------------------------
 -- Aus alt/ übernommen (Paket 8, Abschluss der Phase 1)
 -- ---------------------------------------------------------------------------
@@ -630,3 +626,7 @@ begin
                                 c.person_id, v_ma), '23503', null,
     'Ein Mandat auf die Bankverbindung einer anderen Person geht nicht');
 end; $f$;
+
+select extensions.plan(1);
+select extensions.pass('Tests der Mandate sind eingespielt');
+select * from extensions.finish();

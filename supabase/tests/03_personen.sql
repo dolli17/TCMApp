@@ -1178,10 +1178,6 @@ begin
     'Eine unbestätigte Änderung nicht');
 end; $f$;
 
-select extensions.plan(1);
-select extensions.pass('Tests der Personen-RPCs sind eingespielt');
-select * from extensions.finish();
-
 -- ---------------------------------------------------------------------------
 -- Aus alt/ übernommen (Paket 8, Abschluss der Phase 1)
 -- ---------------------------------------------------------------------------
@@ -1228,3 +1224,7 @@ begin
   return next tests.als_lebt(v.auth_id, format($q$select public.rolle_setzen(%L, 'vorstand', false)$q$, v.person_id),
     'dann geht das Abgeben');
 end; $f$;
+
+select extensions.plan(1);
+select extensions.pass('Tests der Personen-RPCs sind eingespielt');
+select * from extensions.finish();

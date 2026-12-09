@@ -278,6 +278,8 @@ declare
   v_name  text := nullif(btrim(coalesce(p_geraetename, '')), '');
   v_alt   public.push_geraete;
 begin
+  p_anbieter := btrim(p_anbieter);
+  p_plattform := btrim(p_plattform);
   if v_ich is null then
     raise exception 'Bitte melde dich an.' using errcode = 'insufficient_privilege';
   end if;

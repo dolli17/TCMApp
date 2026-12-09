@@ -404,10 +404,6 @@ begin
   perform set_config('role', 'postgres', true);
 end; $f$;
 
-select extensions.plan(1);
-select extensions.pass('Tests zu Onboarding sind eingespielt');
-select * from extensions.finish();
-
 -- ---------------------------------------------------------------------------
 -- Aus alt/ übernommen (Paket 8, Abschluss der Phase 1)
 -- ---------------------------------------------------------------------------
@@ -447,3 +443,7 @@ begin
   return next is((select count(*)::integer from public.personen where id = n.person_id), 1, 'Die eigene Zeile ist lesbar');
   perform set_config('role', 'postgres', true);
 end; $f$;
+
+select extensions.plan(1);
+select extensions.pass('Tests zu Onboarding sind eingespielt');
+select * from extensions.finish();

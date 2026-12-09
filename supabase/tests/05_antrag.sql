@@ -857,10 +857,6 @@ begin
     'und der Antragsteller zahlt');
 end; $f$;
 
-select extensions.plan(1);
-select extensions.pass('Tests zu Antrag sind eingespielt');
-select * from extensions.finish();
-
 -- ---------------------------------------------------------------------------
 -- Aus alt/ übernommen (Paket 8, Abschluss der Phase 1)
 -- ---------------------------------------------------------------------------
@@ -961,3 +957,7 @@ begin
   return next ok((select count(*) from public.antragspersonen where email = 'lesen@example.com') = 1, 'Der Vorstand schon');
   perform set_config('role', 'postgres', true);
 end; $f$;
+
+select extensions.plan(1);
+select extensions.pass('Tests zu Antrag sind eingespielt');
+select * from extensions.finish();

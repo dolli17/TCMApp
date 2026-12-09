@@ -1258,10 +1258,6 @@ begin
   return next is(v ->> 'braucht_mandat', 'false', 'ich(): ein Kind ohne Zahler braucht kein Mandat');
 end; $f$;
 
-select extensions.plan(1);
-select extensions.pass('Tests der Rückgaben und Läufe sind eingespielt');
-select * from extensions.finish();
-
 -- ---------------------------------------------------------------------------
 -- Aus alt/ übernommen (Paket 8, Abschluss der Phase 1)
 -- ---------------------------------------------------------------------------
@@ -1372,3 +1368,7 @@ begin
   return next tests.als_wirft(v.auth_id, format($$select public.einzug(%L)$$, gen_random_uuid()),
     'P0002', 'Diesen Einzug gibt es nicht.', 'Unbekannter Einzug');
 end; $f$;
+
+select extensions.plan(1);
+select extensions.pass('Tests der Rückgaben und Läufe sind eingespielt');
+select * from extensions.finish();

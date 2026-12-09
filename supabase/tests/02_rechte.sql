@@ -690,10 +690,6 @@ begin
     'Im Umschalter steht es nicht mehr');
 end; $f$;
 
-select extensions.plan(1);
-select extensions.pass('Tests des Rechte-Kerns sind eingespielt');
-select * from extensions.finish();
-
 -- ---------------------------------------------------------------------------
 -- Aus alt/ übernommen (Paket 8, Abschluss der Phase 1)
 -- ---------------------------------------------------------------------------
@@ -712,3 +708,7 @@ begin
   return next tests.als_lebt(v.auth_id, $$select * from public.personen_uebersicht()$$, 'Die Verwaltung geht');
   return next tests.als_wirft(v.auth_id, $$select * from public.verzeichnis()$$, '42501', null, 'das Verzeichnis nicht');
 end; $f$;
+
+select extensions.plan(1);
+select extensions.pass('Tests des Rechte-Kerns sind eingespielt');
+select * from extensions.finish();
