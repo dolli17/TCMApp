@@ -204,7 +204,7 @@ begin
     -- 1. Schlüssel bekannt.
     select * into v_e from public.einstellungen e where e.schluessel = v_schluessel for update;
     if not found then
-      raise exception 'Unbekannte Einstellung: %', v_schluessel using errcode = 'invalid_parameter_value';
+      raise exception 'Unbekannte Einstellung: %.', v_schluessel using errcode = 'invalid_parameter_value';
     end if;
     -- 2. bis 4.
     v_neu := v_neu || jsonb_build_object(v_schluessel, private.einstellung_pruefen(v_e, v_wert));

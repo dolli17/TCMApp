@@ -911,6 +911,20 @@ begin
   return next ok(not exists (select 1 from pg_trigger where tgname = 'anmeldungen_nachgerueckt'), 'Es gibt keinen Trigger dafür');
 end; $f$;
 
+/** Durchsicht Lucas (09.12.2026): Erinnerung für ein Kind ohne Zugang geht an den Vertreter. */
+create or replace function tests.test_erinnerung_kind_ohne_zugang()
+returns setof text language plpgsql as $f$
+declare q record; qk record; v uuid := tests.veranstaltung(p_beginn => now() + interval '5 days', p_schluss => now() + interval '1 day');
+begin
+  select * into q from tests.person('Quirin', null, true, false) limit 1;
+  select * into qk from tests.kind(q.person_id) limit 1;       -- ohne Zugang
+  perform private.veranstaltungen_erinnern();
+  return next is(tests.nachrichten(v, qk.person_id, 'veranstaltung_erinnerung'), 0, 'Das Kind ohne Zugang bekommt nichts');
+  return next is((select array_agg(betrifft_id) from public.benachrichtigungen
+                   where veranstaltung_id = v and empfaenger_id = q.person_id and art = 'veranstaltung_erinnerung'),
+    array[qk.person_id], 'Der Vertreter bekommt eine Erinnerung, die das Kind betrifft');
+end; $f$;
+
 select extensions.plan(1);
 select extensions.pass('Tests der Veranstaltungen sind eingespielt');
 select * from extensions.finish();

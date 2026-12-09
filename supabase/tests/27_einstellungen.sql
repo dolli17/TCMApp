@@ -143,7 +143,7 @@ begin
   return next tests.setzen_wirft(a.auth_id, '{}', 'Es fehlt, was geändert werden soll.', 'Ohne Werte nichts');
   return next tests.setzen_wirft(a.auth_id, '[1]', 'Es fehlt, was geändert werden soll.', 'Kein Objekt');
   -- 1. Schlüssel
-  return next tests.setzen_wirft(a.auth_id, '{"buchung.gibtsnicht": 1}', 'Unbekannte Einstellung: buchung.gibtsnicht',
+  return next tests.setzen_wirft(a.auth_id, '{"buchung.gibtsnicht": 1}', 'Unbekannte Einstellung: buchung.gibtsnicht.',
     '1. Unbekannter Schlüssel');
   -- 2. Art
   return next tests.setzen_wirft(a.auth_id, '{"buchung.raster_minuten": 30.5}',

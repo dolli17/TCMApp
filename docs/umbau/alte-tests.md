@@ -6,8 +6,8 @@ Diese Tabelle nennt die 307 Testfunktionen, die zu Beginn von Paket 8 noch in `a
 
 | Ergebnis | Bedeutung | Anzahl |
 |---|---|---|
-| schon getestet | Ein Test aus den Paketen 1 bis 8 prüft dieselbe Regel. | 163 |
-| übernommen | Paket 8 hat einen Test ergänzt oder einen vorhandenen erweitert. | 68 |
+| schon getestet | Ein Test aus den Paketen 1 bis 8 prüft dieselbe Regel. | 162 |
+| übernommen | Paket 8 hat einen Test ergänzt oder einen vorhandenen erweitert. | 69 |
 | entfällt | Die Regel gibt es nach der Spezifikation nicht mehr; der Grund steht in der Zeile. | 76 |
 
 Die Zahl vor dem Testnamen ist die Nummer der neuen Testdatei, etwa 28 für `28_benachrichtigungen.sql`. „Teil 4, 2.1“ verweist auf `docs/umbau/04-geld.md`, Abschnitt 2.1.
@@ -148,9 +148,9 @@ Die Zahl vor dem Testnamen ist die Nummer der neuen Testdatei, etwa 28 für `28_
 | 13 | `test_entwurf_nicht_einreichbar` | schon getestet | `test_datei_vermerken_verwerfen` (13) |
 | 13 | `test_erloschenes_mandat_faellt_heraus` | übernommen | 14 `test_erloschenes_mandat_im_einzug` |
 | 13 | `test_erzeugter_lauf_ist_unveraenderlich` | schon getestet | `test_datei_vermerken_verwerfen` (13). Die Forderung bleibt bis „eingereicht“ angekündigt (04 §1, Teil der alten Regel entfällt) |
-| 13 | `test_faelligkeit_nicht_vorziehbar` | entfällt | Keine RPC ändert `einzugstag`, und Clients schreiben nicht in die Tabelle. Frage im PR |
+| 13 | `test_faelligkeit_nicht_vorziehbar` | entfällt | Keine RPC ändert `einzugstag`, und Clients schreiben nicht in die Tabelle (Entscheidung 12 in Teil 8) |
 | 13 | `test_falsche_summe_wird_abgewiesen` | schon getestet | `test_datei_vermerken_verwerfen` (13) |
-| 13 | `test_frist_ist_nicht_zu_umgehen` | schon getestet | `test_einzugstag_abgewiesen`, `test_einzug_tabellen_lesen` (13: kein Schreibrecht). Frage im PR |
+| 13 | `test_frist_ist_nicht_zu_umgehen` | schon getestet | `test_einzugstag_abgewiesen`, `test_einzug_tabellen_lesen` (13: kein Schreibrecht); Entscheidung 12 in Teil 8 |
 | 13 | `test_keine_direkten_schreibrechte` | schon getestet | `test_einzug_tabellen_lesen` (13), `test_kein_schreibrecht_fuer_clients` (01) |
 | 13 | `test_kennung_bleibt_kurz_und_eindeutig` | schon getestet | `test_einzug_anlegen` (Regex `TCM-<12>-<12>`, also 29 Zeichen) und der eindeutige Index auf `kennung` |
 | 13 | `test_lauf_nur_fuer_beitraege` | übernommen | 13 `test_einzug_nach_arten` |
@@ -200,7 +200,7 @@ Die Zahl vor dem Testnamen ist die Nummer der neuen Testdatei, etwa 28 für `28_
 | 23 | `test_onboarding_abgeschlossen_schaltet_frei` | schon getestet | `test_ist_mitglied` (02), `test_onboarding_elternteil_fuer_sich_und_kind` (06) |
 | 23 | `test_onboarding_abschluss_erwachsen` | schon getestet | `test_onboarding_elternteil_fuer_sich_und_kind`, `test_onboarding_schon_abgeschlossen` und `test_onboarding_schritte` (06) |
 | 23 | `test_onboarding_abschluss_kind` | schon getestet | `test_onboarding_elternteil_fuer_sich_und_kind` und `test_onboarding_schritte` (06). Der Schritt „Erziehungsberechtigte“ entfällt (Spez. 02 §5.1) |
-| 23 | `test_onboarding_admin_und_kiosk_unberuehrt` | übernommen | 02 `test_volle_rechte_mit_offenem_onboarding` (Frage im PR), 26 `test_theke_liest` |
+| 23 | `test_onboarding_admin_und_kiosk_unberuehrt` | übernommen | 02 `test_volle_rechte_mit_offenem_onboarding` (Entscheidung 14 in Teil 8), 26 `test_theke_liest` |
 | 23 | `test_onboarding_antrag_beitragswahl` | schon getestet | `test_antrag_annahme_zuordnung` (08); „keine“ ist jetzt `beitragsart_id: null`, Zeile 798 |
 | 23 | `test_onboarding_antrag_pflichtfelder` | übernommen | 05 `test_antrag_regeln`, `test_antrag_geschlecht_pflicht` |
 | 23 | `test_onboarding_bestand_ist_freigeschaltet` | entfällt | Es gibt keinen Standardwert mehr, und das Flag des Seeds ist keine Regel. Der Import kommt erst in Phase 5 (Zielbild, Zeile 398) |
@@ -211,7 +211,7 @@ Die Zahl vor dem Testnamen ist die Nummer der neuen Testdatei, etwa 28 für `28_
 | 23 | `test_onboarding_mandat_erteilen` | schon getestet | `test_mandat_erteilen`, `test_mandat_erteilen_abgewiesen` und `test_mandat_ersetzen` (11), `test_onboarding_schritt_mandat` (14). FRST entfällt (Zielbild, Zeile 239: kein Sequenztyp). „Ein zweites aktives Mandat wird abgewiesen“ wird zum Ersetzen |
 | 23 | `test_onboarding_mandat_vorhanden_oder_ohne_glaeubiger` | schon getestet | `test_onboarding_schritt_mandat` (14), `test_mandat_vorschau` und `test_mandat_erteilen_abgewiesen` (11). „Vorhandenes Mandat wird nicht ersetzt“ ist jetzt Ersetzen (`test_mandat_ersetzen`, `test_mandat_gesperrt_nicht_selbst_ersetzen`) |
 | 23 | `test_onboarding_mandatstext` | übernommen | 11 `test_mandatstext_wortgleich` |
-| 23 | `test_onboarding_notfallkontakt` | schon getestet | `test_onboarding_schritte` (06), `test_person_aendern` (03: Nummer ohne Namen). „Name ohne Telefon“ entfällt mit `onboarding_save_notfallkontakt` (Spez. 02 §5.2), Frage im PR |
+| 23 | `test_onboarding_notfallkontakt` | übernommen | `test_onboarding_schritte` (06), 03 `test_notfallkontakt_zusammen` (Name und Telefon nur zusammen, Entscheidung 15 in Teil 8) |
 | 23 | `test_onboarding_offen_sperrt` | übernommen | 06 `test_onboarding_offen_was_geht`, 28 `test_meine_benachrichtigungen` |
 | 23 | `test_onboarding_passwort_ist_pflicht` | schon getestet | `test_onboarding_schritte` (06) |
 | 23 | `test_onboarding_rechtstexte` | übernommen | 04 `test_rechtstexte_neue_fassung` |
@@ -306,7 +306,7 @@ Die Zahl vor dem Testnamen ist die Nummer der neuen Testdatei, etwa 28 für `28_
 | 46 | `test_push_freigeben_erlaubt_neuen_versuch` | übernommen | 29 `test_pushes_freigeben` |
 | 46 | `test_push_freigeben_nur_dienst_oder_admin` | übernommen | 29 `test_abholen_rechte`: der Admin ist jetzt abgewiesen (Teil 8, 6.1) |
 | 46 | `test_push_geraet_stilllegen` | übernommen | 29 `test_push_geraet_stilllegen` |
-| 46 | `test_push_geraet_stilllegen_nur_dienst_oder_admin` | übernommen | 29 `test_push_geraet_stilllegen`, `test_abholen_rechte`: der Admin ist jetzt abgewiesen (Teil 8, 6.1; Frage im PR) |
+| 46 | `test_push_geraet_stilllegen_nur_dienst_oder_admin` | übernommen | 29 `test_push_geraet_stilllegen`, `test_abholen_rechte`: der Admin ist jetzt abgewiesen (Teil 8, 6.1; Entscheidung 13) |
 | 48 | `test_einzug_automatisch_achtet_ankuendigung_von_hand` | entfällt | Eine Ankündigung ohne Einzug gibt es nicht mehr (04 §6.2, „zwei Einzugswege → einer“). Nichts doppelt: `test_eine_lebende_lastschrift` |
 | 48 | `test_einzug_automatisch_aus_tut_nichts` | schon getestet | `test_monatslauf` (14) |
 | 48 | `test_einzug_automatisch_kuendigt_an_und_legt_an` | schon getestet | `test_monatslauf` (14), dazu `test_einzug_anlegen` und `test_ruecklaeufer_naechster_einzug` (gleiche Funktion `einzug_anlegen`). „Tag der Ankündigung“ entfällt (Monatslauf am 1., 04 §7.1) |
@@ -315,9 +315,9 @@ Die Zahl vor dem Testnamen ist die Nummer der neuen Testdatei, etwa 28 für `28_
 | 48 | `test_einzug_automatisch_wartet_auf_faelligkeit` | schon getestet | `test_einzug_anlegen` (noch nicht fällig, unter Mindestbetrag, Sammeleintrag), `test_monatslauf` (`angelegt_von` leer) |
 | 48 | `test_einzug_automatisch_zeitgeber` | schon getestet | `test_laeufe_nicht_fuer_clients` (14: `monatslauf`, `geld-taeglich`) |
 | 48 | `test_einzug_naechster_einzugstag` | übernommen | 13 `test_einzugstag_im_monat` |
-| 49 | `test_forderungen_stapel_abhaken` | übernommen | 12 `test_stapel_alles_oder_nichts`, `test_stapel_notiz`; doppelte Ids und Sammeleintrag: Frage im PR |
+| 49 | `test_forderungen_stapel_abhaken` | übernommen | 12 `test_stapel_alles_oder_nichts`, `test_stapel_notiz`, `test_stapel_doppelte_id`; kein Sammeleintrag (Entscheidung 11 in Teil 8) |
 | 49 | `test_forderungen_stapel_erlassen` | schon getestet | `test_stapel_alles_oder_nichts` (12) |
-| 49 | `test_forderungen_stapel_rechte` | schon getestet | Rechte: `test_forderung_rpcs_nur_volle_rechte` (12). Eine leere Auswahl gibt jetzt 0 zurück statt eines Fehlers → Frage im PR |
+| 49 | `test_forderungen_stapel_rechte` | schon getestet | Rechte: `test_forderung_rpcs_nur_volle_rechte` (12). Eine leere Auswahl gibt jetzt 0 zurück statt eines Fehlers (Entscheidung 11 in Teil 8) |
 | 49 | `test_notizen_anonymisieren` | übernommen | 07 `test_konto_loeschen`, `test_konto_loeschen_verfasser_name`; der Vermerk entfällt (Teil 2) |
 | 49 | `test_notizen_eintraege` | übernommen | 04 `test_notizen`, `test_notizen_einzelheiten` |
 | 49 | `test_notizen_uebernahme_zeit` | entfällt | `funktionen.md` Z. 90: `notizzeile_zeit` entfällt (diente nur der Übernahme), 02 Z. 82 |

@@ -652,6 +652,33 @@ begin
     'Ein stillgelegtes Gerät zählt nicht, wie in mein_onboarding');
 end; $f$;
 
+/**
+ * Durchsicht Lucas (09.12.2026): Wer bekommt die umgeleitete Nachricht bei zwei
+ * Vertretern? Zwei laufende Vertretungen eines Kindes verhindert der Index
+ * vertretungen_eine_je_person; vertreter_von sortiert trotzdem fest.
+ */
+create or replace function tests.test_vertreter_reihenfolge()
+returns setof text language plpgsql as $f$
+declare e1 record; e2 record; k record; v_id uuid;
+begin
+  select * into e1 from tests.person('Erster', null, true, false) limit 1;
+  select * into e2 from tests.person('Zweiter', null, true, false) limit 1;
+  select * into k from tests.kind(e1.person_id) limit 1;      -- ohne Zugang
+  return next throws_ok(format($$insert into public.vertretungen (vertreter_id, vertretene_id, gueltig_bis)
+                                 values (%L, %L, private.heute() + 100)$$, e2.person_id, k.person_id),
+    '23505', null, 'Ein Kind hat höchstens eine laufende Vertretung');
+  return next ok(pg_get_functiondef('private.vertreter_von(uuid)'::regprocedure) ~ 'order by v\.angelegt_am, v\.id',
+    'vertreter_von sortiert nach dem Eintrag, dann der Id');
+
+  update public.vertretungen set beendet_am = now() where vertretene_id = k.person_id;
+  insert into public.vertretungen (vertreter_id, vertretene_id, gueltig_bis)
+  values (e2.person_id, k.person_id, private.heute() + 100);
+  return next is(private.vertreter_von(k.person_id), e2.person_id, 'Nach dem Wechsel der neue Vertreter');
+  v_id := private.benachrichtigen(k.person_id, k.person_id, 'austritt', 'Austritt', 'Reihenfolge');
+  return next is((select empfaenger_id from public.benachrichtigungen where id = v_id), e2.person_id,
+    'und er bekommt die umgeleitete Nachricht');
+end; $f$;
+
 select extensions.plan(1);
 select extensions.pass('Tests der Benachrichtigungen sind eingespielt');
 select * from extensions.finish();

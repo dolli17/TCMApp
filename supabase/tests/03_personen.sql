@@ -1225,6 +1225,32 @@ begin
     'dann geht das Abgeben');
 end; $f$;
 
+/** Entscheidung Lucas (09.12.2026): Name und Telefon des Notfallkontakts nur zusammen. */
+create or replace function tests.test_notfallkontakt_zusammen()
+returns setof text language plpgsql as $f$
+declare a record; vs record; v_m constant text := 'Zum Notfallkontakt gehören Name und Telefonnummer, beides oder keins.';
+begin
+  select * into a from tests.person('Anna') limit 1;
+  select * into vs from tests.person('Vorstand', 'vorstand') limit 1;
+  return next tests.als_wirft(a.auth_id, $$select public.person_aendern('{"notfall_name": "Oma"}')$$,
+    '22023', v_m, 'Name ohne Telefon');
+  return next tests.als_wirft(a.auth_id, $$select public.person_aendern('{"notfall_telefon": "0170 1"}')$$,
+    '22023', v_m, 'Telefon ohne Name');
+  return next tests.als_wirft(a.auth_id, $$select public.person_aendern('{"notfall_name": "Oma", "notfall_telefon": " "}')$$,
+    '22023', v_m, 'Leeres Telefon zählt als keins');
+  return next tests.als_lebt(a.auth_id, $$select public.person_aendern('{"notfall_name": "Oma", "notfall_telefon": "0170 1"}')$$,
+    'Beides geht');
+  return next tests.als_lebt(a.auth_id, $$select public.person_aendern('{"notfall_name": null, "notfall_telefon": null}')$$,
+    'Keins geht auch');
+  -- Altdaten (Import): ein Name ohne Telefon bleibt stehen, solange niemand den Kontakt ändert.
+  update public.personen set notfall_name = 'Opa', notfall_telefon = null where id = a.person_id;
+  return next tests.als_lebt(a.auth_id, $$select public.person_aendern('{"ort": "Anderswo"}')$$,
+    'Andere Änderungen gehen trotz unvollständiger Altdaten');
+  return next tests.als_wirft(vs.auth_id,
+    $$select public.person_anlegen('{"vorname": "Neu", "nachname": "Person", "notfall_name": "Oma"}')$$,
+    '22023', v_m, 'auch beim Anlegen');
+end; $f$;
+
 select extensions.plan(1);
 select extensions.pass('Tests der Personen-RPCs sind eingespielt');
 select * from extensions.finish();
