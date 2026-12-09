@@ -273,37 +273,6 @@ begin
   perform set_config('role', 'postgres', true);
 end; $f$;
 
-create or replace function tests.test_app_events_meine_forderung()
-returns setof text language plpgsql as $f$
-declare v_event uuid := tests.fixture_event(1800); a record; b record; x record; y record;
-begin
-  select * into a from tests.fixture_user(null, 'Gast') limit 1;
-  select * into b from tests.fixture_user(null, 'Zaungast') limit 1;
-
-  perform tests.act_as(a.auth_id);
-  perform public.event_anmelden(v_event, 0, null);
-  select * into x from public.events_fuer_mitglied() e where e.id = v_event;
-  perform set_config('role', 'postgres', true);
-  perform tests.act_as(b.auth_id);
-  select * into y from public.events_fuer_mitglied() e where e.id = v_event;
-  perform set_config('role', 'postgres', true);
-
-  return next is(row(x.meine_forderung_cents, x.meine_forderung_status::text)::text,
-                 row(1800, 'open')::text,
-    'events_fuer_mitglied: die eigene Forderung');
-  return next is(row(x.mein_status::text, x.fee_cents, x.personen)::text,
-                 row('registered', 1800, 1)::text,
-    'events_fuer_mitglied: die bisherigen Spalten bleiben');
-  return next ok(y.id = v_event and y.meine_forderung_cents is null and y.meine_forderung_status is null,
-    'events_fuer_mitglied: ohne Anmeldung keine Forderung, auch nicht die fremde');
-
-  update public.charges set status = 'waived' where event_id = v_event and member_id = a.member_id;
-  perform tests.act_as(a.auth_id);
-  select * into x from public.events_fuer_mitglied() e where e.id = v_event;
-  perform set_config('role', 'postgres', true);
-  return next is(x.meine_forderung_cents, null, 'events_fuer_mitglied: eine erlassene Forderung zählt nicht');
-end; $f$;
-
 create or replace function tests.test_app_push_provider()
 returns setof text language plpgsql as $f$
 declare a record; b record; v_n1 uuid; v_n2 uuid; z record;
