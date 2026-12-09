@@ -346,10 +346,22 @@ describe("validateBatch: jede verbliebene Prüfung", () => {
   it("Mandat: Referenz fehlt, zu lang, falsche Zeichen, Datum ungültig", () => {
     expect(fehler(lauf({ items: [posten({ mandate: mandat({ reference: "" }) })] }))).toEqual(["Die Mandatsreferenz fehlt."]);
     expect(fehler(lauf({ items: [posten({ mandate: mandat({ reference: "R".repeat(36) }) })] }))[0]).toMatch(/länger als 35/);
-    expect(fehler(lauf({ items: [posten({ mandate: mandat({ reference: "TCM 1" }) })] }))[0]).toMatch(/nicht annimmt/);
+    expect(fehler(lauf({ items: [posten({ mandate: mandat({ reference: "TCM_1" }) })] }))[0]).toMatch(/nicht annimmt/);
     expect(fehler(lauf({ items: [posten({ mandate: mandat({ signedOn: "gestern" }) })] }))).toEqual([
       "Das Datum des Mandats von Max Mustermann ist ungültig.",
     ]);
+  });
+
+  it("Leerzeichen in der Mandatsreferenz sind erlaubt und kommen so in die Datei", () => {
+    const b = lauf({ items: [posten({ mandate: mandat({ reference: "TCM 2019 017" }) })] });
+    expect(fehler(b)).toEqual([]);
+    expect(buildPain008(b, HEUTE)).toContain("<MndtId>TCM 2019 017</MndtId>");
+  });
+
+  it("Kennung, Nachrichtenkennung und Kennung des Zahlungsblocks bleiben ohne Leerzeichen", () => {
+    expect(fehler(lauf({ messageId: "TCM 1" }))[0]).toMatch(/nicht annimmt/);
+    expect(fehler(lauf({ paymentInfoId: "TCM PMT" }))[0]).toMatch(/nicht annimmt/);
+    expect(fehler(lauf({ items: [posten({ endToEndId: "TCM 1" })] }))[0]).toMatch(/nicht annimmt/);
   });
 
   it("ein Mandat wird nicht auf Stand und Verfall geprüft, das tut die Datenbank", () => {

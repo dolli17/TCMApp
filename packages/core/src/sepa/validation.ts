@@ -17,6 +17,14 @@ import type { DirectDebitBatch, DebtorItem, ValidationIssue } from "./types";
 /** Zeichen, die eine Kennung in der Datei haben darf (SEPA-Grundzeichensatz ohne Leerzeichen). */
 const KENNUNG = /^[A-Za-z0-9/\-?:().,'+]+$/;
 
+/**
+ * Zeichen einer Mandatsreferenz: derselbe Zeichensatz, dazu Leerzeichen.
+ * SEPA erlaubt sie, die Datenbank prueft nur die Laenge, und eine von Hand
+ * erfasste oder importierte Referenz wie "TCM 2019 017" soll die Bankdatei
+ * nicht blockieren (Entscheidung Lucas, PR #233).
+ */
+const MANDATSREFERENZ = /^[A-Za-z0-9/\-?:().,'+ ]+$/;
+
 export function validateBatch(
   batch: DirectDebitBatch,
   reference: Date = new Date(),
@@ -98,7 +106,7 @@ export function validateBatch(
       add("error", "Die Mandatsreferenz fehlt.", item);
     } else if (referenz.length > 35) {
       add("error", `Die Mandatsreferenz „${referenz}“ ist länger als 35 Zeichen.`, item);
-    } else if (!KENNUNG.test(referenz)) {
+    } else if (!MANDATSREFERENZ.test(referenz)) {
       add("error", `Die Mandatsreferenz „${referenz}“ enthält Zeichen, die die Bank nicht annimmt.`, item);
     }
     if (Number.isNaN(new Date(item.mandate.signedOn).getTime())) {
