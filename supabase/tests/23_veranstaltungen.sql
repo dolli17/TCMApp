@@ -893,6 +893,24 @@ begin
   return next is(tests.anmeldestand(v, c.person_id), 'angemeldet'::public.anmeldestand, 'der Nächste schon');
 end; $f$;
 
+/** Entscheidung von Lucas zu PR 226, Punkt 4: „nachgerückt“ nur beim echten Nachrücken. */
+create or replace function tests.test_nachgerueckt_nur_beim_nachruecken()
+returns setof text language plpgsql as $f$
+declare a record; b record; vs record; v uuid := tests.veranstaltung(p_plaetze => 1);
+begin
+  select * into a from tests.person() limit 1;
+  select * into b from tests.person() limit 1;
+  select * into vs from tests.person('Vera', 'vorstand') limit 1;
+  perform tests.anmelden(a.auth_id, v);
+  perform tests.anmelden(b.auth_id, v);   -- wartet
+  perform tests.act_as(vs.auth_id);
+  perform public.anmeldung_anlegen(v, b.person_id);
+  perform set_config('role', 'postgres', true);
+  return next is(tests.anmeldestand(v, b.person_id), 'angemeldet'::public.anmeldestand, 'Die Verwaltung meldet die Wartende an');
+  return next is(tests.nachrichten(v, b.person_id, 'veranstaltung_nachgerueckt'), 0, 'ohne Nachricht „nachgerückt“');
+  return next ok(not exists (select 1 from pg_trigger where tgname = 'anmeldungen_nachgerueckt'), 'Es gibt keinen Trigger dafür');
+end; $f$;
+
 select extensions.plan(1);
 select extensions.pass('Tests der Veranstaltungen sind eingespielt');
 select * from extensions.finish();

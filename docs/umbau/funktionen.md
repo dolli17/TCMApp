@@ -130,7 +130,7 @@ Neu in Paket 2, ohne Vorgänger: `meine_zustimmungen`, `rechtstext_aendern`, `an
 |---|---|---|---|
 | `public.fee_run_execute` | R | beitrag, geld, person | `beitraege_nachziehen_jetzt` (der Lauf selbst ist `private.beitraege_nachziehen`, täglich über pg_cron) |
 | `public.fee_run_preview` | R | beitrag, geld, person | `beitraege_vorschau` (führt den Lauf aus und rollt ihn zurück; „ohne Mandat“ ergänzt Paket 4) |
-| `public.fee_type_overview` | R | arbeitsdienst, beitrag | `beitragsarten_uebersicht` (ohne Arbeitsdienst; die Pflichtstunden stehen in `arbeitsdienst_regeln`, Frage an Lucas im PR von Paket 7) |
+| `public.fee_type_overview` | R | arbeitsdienst, beitrag | `beitragsarten_uebersicht` (mit den Pflichtstunden: geltende und nächste Regel aus `arbeitsdienst_regeln`, ergänzt in Paket 7; gepflegt über `arbeitsdienst_regel_speichern` und `arbeitsdienst_regel_entfernen`) |
 | `public.member_fee_overview` | R | beitrag | `beitragszuordnungen` |
 | `public.remove_member_fee` | R | beitrag | `beitragszuordnung_entfernen` (nur künftige Zuordnungen) |
 | `public.set_fee_price` | R | beitrag, geld | `beitragspreis_setzen` |
@@ -297,7 +297,7 @@ Neu in Paket 6, ohne Vorgänger: `entnahmen_zur_forderung`; in `private`: `monat
 | `private.event_belegt` | H | events | `private.veranstaltung_belegt` |
 | `private.event_erinnerung_bei_neuem_schluss` | T |  | `private.veranstaltung_erinnerung_zuruecksetzen` |
 | `private.event_erinnerungen` | H | events, person, sonstiges | `private.veranstaltungen_erinnern` (stündlich über pg_cron; nimmt aus, wer in den letzten 24 Stunden `veranstaltung_neu` bekam) |
-| `private.event_nachgerueckt_melden` | T | events, sonstiges | `private.anmeldung_nachgerueckt_melden` |
+| `private.event_nachgerueckt_melden` | T | events, sonstiges | `private.anmeldung_nachgerueckt_melden` (kein Trigger mehr; nur aus `private.veranstaltung_nachruecken`) |
 | `private.event_nachruecken` | H | events, person | `private.veranstaltung_nachruecken` (nur wer nachrücken kann: laufende Mitgliedschaft, nicht gesperrt) |
 | `private.event_schluss` | H |  | `private.veranstaltung_schluss` |
 | `private.event_wann` | H |  | `private.veranstaltung_wann` |
@@ -326,7 +326,7 @@ Neu in Paket 6, ohne Vorgänger: `entnahmen_zur_forderung`; in `private`: `monat
 | `public.work_duty_entries_for` | R | arbeitsdienst | entfällt (die Verwaltung und die Platzverwaltung lesen `arbeitsstunden`) |
 | `public.work_duty_overview` | R | arbeitsdienst, beitrag, person | `arbeitsdienst_uebersicht` |
 | `private.event_aenderung_melden` | T | events, geld, sonstiges | `private.veranstaltung_aenderung_melden` (aus Paket 4 hierher verschoben) |
-| `private.event_forderung_abgleichen` | H | events, geld | `private.anmeldung_gebuehr_abgleichen` (erst ab dem Schluss; davor gibt es keine Gebühr) (aus Paket 4 hierher verschoben) |
+| `private.event_forderung_abgleichen` | H | events, geld | `private.anmeldung_gebuehr_abgleichen` (erst ab dem Schluss, davor gibt es keine Gebühr; bezahlte und in einer Bankdatei bleiben, Nachtrag oder Erstatten über den Unterschied) (aus Paket 4 hierher verschoben) |
 | `public.event_absagen` | R | events, geld | `veranstaltung_absagen` (Gebühren über `private.veranstaltung_gebuehren_absagen`) (aus Paket 4 hierher verschoben) |
 | `public.event_teilnehmer` | R | arbeitsdienst, events, geld, person | `veranstaltung_teilnehmer` (aus Paket 4 hierher verschoben) |
 | `public.event_verwaltung` | R | arbeitsdienst, events, geld | `veranstaltungen_uebersicht` (aus Paket 4 hierher verschoben) |
@@ -334,7 +334,7 @@ Neu in Paket 6, ohne Vorgänger: `entnahmen_zur_forderung`; in `private`: `monat
 | `public.work_duty_settle_year` | R | arbeitsdienst, geld | `arbeitsdienst_abrechnen` (aus Paket 4 hierher verschoben) |
 | `public.work_duty_settlement_preview` | R | arbeitsdienst, geld | entfällt (`arbeitsdienst_uebersicht` zeigt den Betrag) (aus Paket 4 hierher verschoben) |
 
-Neu in Paket 7, ohne Vorgänger: `arbeitseinsatz_bestaetigen`, `arbeitseinsatz_bestaetigung_zuruecknehmen`, `arbeitseinsatz_nachtragen`, `arbeitseinsaetze`; in `private`: `anmeldung_pruefen` (Trigger: Stunden nur beim Arbeitseinsatz), `anmeldung_person_pruefen`, `veranstaltung_melden`, `veranstaltung_rundnachricht` (Empfänger der Rundnachrichten), `anmeldung_protokollieren` (ausdrückliche Einträge statt Trigger), `veranstaltung_gebuehr_text`, `veranstaltung_erstatten_melden`, `veranstaltungsgebuehren_erzeugen` (Lauf alle 15 Minuten), `veranstaltung_gebuehren_nachholen` (die Gebühren einer Veranstaltung, für den Lauf und für Abmelden oder Austritt zwischen Schluss und Lauf), `veranstaltung_gebuehren_absagen`, `arbeitsdienst_soll` und `arbeitsdienst_ist` (die einen Stellen), `arbeitsdienst_abgerechnet`, `arbeitsdienst_jahr_sperren` (Advisory-Lock je Jahr für Abrechnung und alle schreibenden RPCs), `arbeitsdienst_regel_pruefen`, `arbeitsdienst_offene_jahre`, `mitgliedschaft_im_jahr`, `dieses_jahr` und der Schutz-Trigger `arbeitsdienst_abrechnung_schuetzen`. Ersetzt per `create or replace`: `private.austritt_vollziehen` (meldet von künftigen Veranstaltungen ab), `private.konto_loeschen_hindernisse` (nicht abgerechneter Arbeitsdienst).
+Neu in Paket 7, ohne Vorgänger: `arbeitseinsatz_bestaetigen`, `arbeitseinsatz_bestaetigung_zuruecknehmen`, `arbeitseinsatz_nachtragen`, `arbeitseinsaetze`; in `private`: `anmeldung_pruefen` (Trigger: Stunden nur beim Arbeitseinsatz), `anmeldung_person_pruefen`, `veranstaltung_melden`, `veranstaltung_rundnachricht` (Empfänger der Rundnachrichten), `anmeldung_protokollieren` (ausdrückliche Einträge statt Trigger; eigene Stunden mit `p_auch_selbst`), `veranstaltung_gebuehr_text`, `veranstaltung_erstatten_melden`, `veranstaltungsgebuehren_erzeugen` (Lauf alle 15 Minuten), `veranstaltung_gebuehren_nachholen` (die Gebühren einer Veranstaltung, für den Lauf und für Abmelden oder Austritt zwischen Schluss und Lauf), `veranstaltung_gebuehren_absagen`, `anmeldung_gebuehren` (Gebühren einer Anmeldung mit Klasse bezahlt, einzug, erlassen, offen für den Abgleich), `arbeitsdienst_soll` und `arbeitsdienst_ist` (die einen Stellen), `arbeitsdienst_abgerechnet`, `arbeitsdienst_jahr_sperren` (Advisory-Lock je Jahr für Abrechnung und alle schreibenden RPCs), `arbeitsdienst_regel_pruefen`, `arbeitsdienst_offene_jahre`, `mitgliedschaft_im_jahr`, `dieses_jahr` und der Schutz-Trigger `arbeitsdienst_abrechnung_schuetzen`. Ersetzt per `create or replace`: `private.austritt_vollziehen` (meldet von künftigen Veranstaltungen ab), `private.konto_loeschen_hindernisse` (nicht abgerechneter Arbeitsdienst). Neu angelegt (drop und create, weil der Rückgabetyp wächst): `public.beitragsarten_uebersicht` mit den Pflichtstunden.
 
 ## Paket 8
 

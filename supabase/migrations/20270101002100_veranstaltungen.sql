@@ -95,7 +95,7 @@ comment on column public.veranstaltungen.plaetze is 'Personen samt Begleitperson
 comment on column public.veranstaltungen.gebuehr_cent is 'Je Person, auch je Begleitperson. Leer: keine Gebühr.';
 comment on column public.veranstaltungen.stunden is 'Nur beim Arbeitseinsatz: Vorgabe der Stunden je Person beim Bestätigen.';
 comment on column public.veranstaltungen.gebuehren_am is
-  'Wann der Lauf private.veranstaltungsgebuehren_erzeugen die Gebühren erzeugt hat, auch ohne Gebühr. Leer: noch nicht. Danach stehen Gebühr und Anmeldeschluss fest.';
+  'Wann die Gebühren erzeugt wurden (Lauf oder private.veranstaltung_gebuehren_nachholen). Nur bei Veranstaltungen mit Gebühr; ohne Gebühr bleibt es leer.';
 
 create index veranstaltungen_beginn_idx on public.veranstaltungen (beginn);
 create index veranstaltungen_angelegt_von_idx on public.veranstaltungen (angelegt_von);
@@ -379,8 +379,13 @@ $$;
  * abmeldet oder Stunden bestätigt. Was jemand für sich selbst oder ein
  * Elternteil für sein Kind tut, und das Nachrücken nicht; anmeldungen hat
  * deshalb keinen Protokoll-Trigger.
+ *
+ * p_auch_selbst (Entscheidung von Lucas zu PR 226): Eigene Stunden, also
+ * bestätigen, berichtigen, zurücknehmen oder sich selbst nachtragen, stehen
+ * auch dann im Protokoll, wenn die handelnde Person die betroffene ist. Für
+ * das eigene Kind bleibt es ohne Eintrag.
  */
-create function private.anmeldung_protokollieren(p_anmeldung uuid, p_ereignis text)
+create function private.anmeldung_protokollieren(p_anmeldung uuid, p_ereignis text, p_auch_selbst boolean default false)
 returns void
 language plpgsql
 security definer
@@ -391,7 +396,14 @@ declare
   v_a   public.anmeldungen;
 begin
   select * into v_a from public.anmeldungen where id = p_anmeldung;
-  if not found or v_ich is null or v_a.person_id = v_ich or private.darf_handeln_fuer(v_a.person_id) then
+  if not found or v_ich is null then
+    return;
+  end if;
+  if v_a.person_id = v_ich then
+    if not p_auch_selbst then
+      return;
+    end if;
+  elsif private.darf_handeln_fuer(v_a.person_id) then
     return;
   end if;
   insert into public.protokoll
@@ -496,6 +508,7 @@ begin
     continue when not private.ist_mitglied(v_w.person_id);
     if v_v.plaetze is null or v_belegt + v_w.personen <= v_v.plaetze then
       update public.anmeldungen set stand = 'angemeldet', wartend_seit = null where id = v_w.id;
+      perform private.anmeldung_nachgerueckt_melden(v_w.id);
       v_belegt := v_belegt + v_w.personen;
       v_anzahl := v_anzahl + 1;
     end if;
@@ -506,44 +519,39 @@ end;
 $$;
 
 -- ---------------------------------------------------------------------------
--- 6. Nachrichten per Trigger
+-- 6. Nachrichten
 -- ---------------------------------------------------------------------------
 
 /**
- * Nachgerückt (wartend → angemeldet): an die Person und ihren Vertreter. Vor
- * dem Schluss gibt es noch keine Forderung; der Text nennt den Betrag, der
- * mit dem Schluss entsteht.
+ * Nachgerückt: an die Person und ihren Vertreter. Nur aus
+ * private.veranstaltung_nachruecken, also beim echten Nachrücken; meldet die
+ * Verwaltung eine wartende Person an oder trägt sie nach, gibt es keine
+ * Nachricht (Entscheidung von Lucas zu PR 226). Nachrücken gibt es nur vor
+ * dem Schluss, eine Forderung also noch nicht; der Text nennt den Betrag,
+ * der mit dem Schluss entsteht.
  */
-create function private.anmeldung_nachgerueckt_melden()
-returns trigger
+create function private.anmeldung_nachgerueckt_melden(p_anmeldung uuid)
+returns void
 language plpgsql
 security definer
 set search_path = ''
 as $$
 declare
+  v_a      public.anmeldungen;
   v_v      public.veranstaltungen;
   v_betrag integer;
 begin
-  select * into v_v from public.veranstaltungen where id = new.veranstaltung_id;
-  if v_v.stand <> 'veroeffentlicht' then
-    return null;
-  end if;
-  v_betrag := coalesce(v_v.gebuehr_cent, 0) * (1 + new.begleitpersonen);
-  perform private.veranstaltung_melden(v_v.id, new.person_id, 'veranstaltung_nachgerueckt', 'Du bist nachgerückt',
+  select * into v_a from public.anmeldungen where id = p_anmeldung;
+  select * into v_v from public.veranstaltungen where id = v_a.veranstaltung_id;
+  v_betrag := coalesce(v_v.gebuehr_cent, 0) * (1 + v_a.begleitpersonen);
+  perform private.veranstaltung_melden(v_v.id, v_a.person_id, 'veranstaltung_nachgerueckt', 'Du bist nachgerückt',
     format('Für %s %s ist ein Platz frei geworden - du bist jetzt angemeldet.',
            v_v.titel, private.veranstaltung_wann(v_v.beginn, v_v.ende, v_v.ort))
     || case when v_betrag > 0
          then format(' Die Gebühr von %s kommt mit dem Anmeldeschluss in dein Konto.', private.euro(v_betrag))
          else '' end);
-  return null;
 end;
 $$;
-
-create trigger anmeldungen_nachgerueckt
-  after update of stand on public.anmeldungen
-  for each row
-  when (old.stand = 'wartend' and new.stand = 'angemeldet')
-  execute function private.anmeldung_nachgerueckt_melden();
 
 /**
  * Abgesagt: an Angemeldete und Wartende. Der Trigger läuft, bevor die Absage
@@ -968,8 +976,9 @@ $$;
 /**
  * Anlegen (p_id leer) oder ändern. Prüfungen und Wortlaut wie
  * event_speichern, anders (4.2): Weniger Plätze nur, wenn die Zahl sinkt;
- * die Art steht mit der ersten Anmeldung fest; nach dem Lauf der Gebühren
- * stehen Gebühr und Anmeldeschluss fest; ein Arbeitseinsatz hat weder
+ * die Art steht mit der ersten Anmeldung fest; ist der Schluss erreicht,
+ * steht die Gebühr fest, bei einer Veranstaltung mit Gebühr auch der
+ * Anmeldeschluss; ein Arbeitseinsatz hat weder
  * Gebühr noch Begleitpersonen.
  */
 create function public.veranstaltung_speichern(
@@ -1103,14 +1112,21 @@ begin
       using errcode = 'invalid_parameter_value';
   end if;
 
-  -- Neu: Hat der Lauf die Gebühren erzeugt, stehen Gebühr und Schluss fest.
-  -- Ohne eigenen Schluss ist es der Beginn; der Schluss darf sich auch dann
-  -- nicht verschieben.
-  if v_alt.gebuehren_am is not null
-     and (v_gebuehr is distinct from v_alt.gebuehr_cent
-          or coalesce(v_schluss, p_beginn) is distinct from private.veranstaltung_schluss(v_alt)) then
-    raise exception 'Der Anmeldeschluss ist vorbei. Gebühr und Anmeldeschluss stehen fest.'
-      using errcode = 'invalid_parameter_value';
+  -- Ist der alte Schluss erreicht, steht die Gebühr fest, auch wenn der Lauf
+  -- noch aussteht und auch bei einer bisher kostenlosen Veranstaltung. Der
+  -- Schluss steht nur bei einer Veranstaltung mit Gebühr fest; ohne eigenen
+  -- Schluss ist es der Beginn (Entscheidungen von Lucas zu PR 226).
+  if v_alt.stand = 'veroeffentlicht' and now() >= private.veranstaltung_schluss(v_alt) then
+    if coalesce(v_alt.gebuehr_cent, 0) > 0
+       and (v_gebuehr is distinct from v_alt.gebuehr_cent
+            or coalesce(v_schluss, p_beginn) is distinct from private.veranstaltung_schluss(v_alt)) then
+      raise exception 'Der Anmeldeschluss ist vorbei. Gebühr und Anmeldeschluss stehen fest.'
+        using errcode = 'invalid_parameter_value';
+    end if;
+    if v_gebuehr is distinct from v_alt.gebuehr_cent then
+      raise exception 'Der Anmeldeschluss ist vorbei. Die Gebühr steht fest.'
+        using errcode = 'invalid_parameter_value';
+    end if;
   end if;
 
   update public.veranstaltungen set
@@ -1583,12 +1599,12 @@ revoke execute on function
   private.anmeldung_person_pruefen(uuid),
   private.veranstaltung_melden(uuid, uuid, text, text, text),
   private.veranstaltung_rundnachricht(uuid, text, text, text, boolean, timestamptz),
-  private.anmeldung_protokollieren(uuid, text),
+  private.anmeldung_protokollieren(uuid, text, boolean),
   private.anmeldung_gebuehr_abgleichen(uuid),
   private.veranstaltung_gebuehren_nachholen(uuid),
   private.veranstaltung_gebuehren_absagen(uuid),
   private.veranstaltung_nachruecken(uuid),
-  private.anmeldung_nachgerueckt_melden(),
+  private.anmeldung_nachgerueckt_melden(uuid),
   private.veranstaltung_aenderung_melden(),
   private.veranstaltung_erinnerung_zuruecksetzen(),
   private.veranstaltungen_erinnern(timestamptz)

@@ -18,6 +18,9 @@
 --                 arbeitsdienst_regel_speichern, arbeitsdienst_regel_entfernen,
 --                 arbeitsdienst_uebersicht, arbeitsdienst_abrechnen
 --   Mitglieder    mein_arbeitsdienst, meine_arbeitsstunden
+--   Beitragsarten beitragsarten_uebersicht neu angelegt (drop und create,
+--                 Fassung aus 20270101000900_beitraege.sql) mit den
+--                 Pflichtstunden (Entscheidung von Lucas zu PR 226)
 --   Ergänzt       private.austritt_vollziehen per create or replace (Fassung
 --                 aus 20270101001800_platzverwaltung.sql, dazu die
 --                 Anmeldungen), private.konto_loeschen_hindernisse per create
@@ -352,7 +355,7 @@ begin
   values (v_a.person_id, v_tag, v_stunden, left(v_v.titel, 500), p_anmeldung, private.handelnde_person())
   on conflict (anmeldung_id) do update set stunden = excluded.stunden, tag = excluded.tag;
 
-  perform private.anmeldung_protokollieren(p_anmeldung, 'stunden_bestaetigt');
+  perform private.anmeldung_protokollieren(p_anmeldung, 'stunden_bestaetigt', true);
 end;
 $$;
 
@@ -394,7 +397,7 @@ begin
   delete from public.arbeitsstunden where anmeldung_id = p_anmeldung;
   update public.anmeldungen set stunden = null, bestaetigt_am = null, bestaetigt_von = null where id = p_anmeldung;
 
-  perform private.anmeldung_protokollieren(p_anmeldung, 'bestaetigung_zurueckgenommen');
+  perform private.anmeldung_protokollieren(p_anmeldung, 'bestaetigung_zurueckgenommen', true);
 end;
 $$;
 
@@ -448,7 +451,7 @@ begin
            angemeldet_am = case when stand = 'abgemeldet' then now() else angemeldet_am end
      where id = v_id;
   end if;
-  perform private.anmeldung_protokollieren(v_id, 'anmeldung_angelegt');
+  perform private.anmeldung_protokollieren(v_id, 'anmeldung_angelegt', true);
 
   perform public.arbeitseinsatz_bestaetigen(v_id, p_stunden);
   return v_id;
@@ -896,6 +899,85 @@ begin
     order by s.tag desc, s.angelegt_am desc;
 end;
 $$;
+
+-- ---------------------------------------------------------------------------
+-- 7.3 Pflichtstunden in der Übersicht der Beitragsarten (Entscheidung von
+-- Lucas zu PR 226, Frage 2)
+--
+-- beitragsarten_uebersicht (20270101000900_beitraege.sql) liefert zusätzlich
+-- die Regel des Arbeitsdiensts, die im Jahr der Übersicht gilt, und die
+-- nächste künftige. Die übrigen Spalten bleiben, wie sie sind. Der
+-- Rückgabetyp wächst, deshalb drop und create statt create or replace.
+-- Gepflegt wird weiter nur über arbeitsdienst_regel_speichern und
+-- arbeitsdienst_regel_entfernen.
+-- ---------------------------------------------------------------------------
+drop function public.beitragsarten_uebersicht(integer);
+
+create function public.beitragsarten_uebersicht(p_jahr integer)
+returns table (
+  id uuid, code text, name text, beschreibung text, gemeinschaft public.gemeinschaftsart,
+  alter_hoechstens integer, laufzeit_jahre integer, nachfolge_id uuid, nachfolge_name text,
+  im_antrag boolean, aktiv boolean, reihenfolge integer,
+  preis_cent integer, preis_ab_jahr integer, naechster_preis_cent integer, naechster_preis_ab_jahr integer,
+  staffel jsonb, zuordnungen integer,
+  pflichtstunden numeric, pflichtstunden_erstes_jahr numeric, arbeitsdienst_gueltig_ab_jahr integer,
+  arbeitsdienst_naechste jsonb
+)
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_jahr integer := coalesce(p_jahr, extract(year from private.heute())::integer);
+  v_tag  date;
+begin
+  perform private.pruefe_volle_rechte();
+
+  if v_jahr not between 1970 and 2200 then
+    raise exception 'Das Jahr ist ungültig.' using errcode = 'invalid_parameter_value';
+  end if;
+  v_tag := case when v_jahr = extract(year from private.heute())::integer then private.heute()
+                else make_date(v_jahr, 12, 31) end;
+
+  return query
+    select a.id, a.code, a.name, a.beschreibung, a.gemeinschaft,
+           a.alter_hoechstens, a.laufzeit_jahre, a.nachfolge_id, n.name,
+           a.im_antrag, a.aktiv, a.reihenfolge,
+           jetzt.betrag_cent, jetzt.gueltig_ab_jahr, spaeter.betrag_cent, spaeter.gueltig_ab_jahr,
+           private.staffel_von(a.id),
+           (select count(*)::integer from public.beitragszuordnungen z
+             where z.beitragsart_id = a.id and z.gueltig_ab <= v_tag
+               and (z.gueltig_bis is null or z.gueltig_bis >= v_tag)),
+           rj.pflichtstunden, rj.pflichtstunden_erstes_jahr, rj.gueltig_ab_jahr,
+           case when rs.gueltig_ab_jahr is not null then
+             jsonb_build_object('pflichtstunden', rs.pflichtstunden,
+                                'pflichtstunden_erstes_jahr', rs.pflichtstunden_erstes_jahr,
+                                'arbeitsdienst_gueltig_ab_jahr', rs.gueltig_ab_jahr) end
+    from public.beitragsarten a
+    left join public.beitragsarten n on n.id = a.nachfolge_id
+    left join lateral (
+      select p.betrag_cent, p.gueltig_ab_jahr from public.beitragspreise p
+      where p.beitragsart_id = a.id and p.gueltig_ab_jahr <= v_jahr
+      order by p.gueltig_ab_jahr desc limit 1) jetzt on true
+    left join lateral (
+      select p.betrag_cent, p.gueltig_ab_jahr from public.beitragspreise p
+      where p.beitragsart_id = a.id and p.gueltig_ab_jahr > v_jahr
+      order by p.gueltig_ab_jahr limit 1) spaeter on true
+    left join lateral (
+      select r.pflichtstunden, r.pflichtstunden_erstes_jahr, r.gueltig_ab_jahr from public.arbeitsdienst_regeln r
+      where r.beitragsart_id = a.id and r.gueltig_ab_jahr <= v_jahr
+      order by r.gueltig_ab_jahr desc limit 1) rj on true
+    left join lateral (
+      select r.pflichtstunden, r.pflichtstunden_erstes_jahr, r.gueltig_ab_jahr from public.arbeitsdienst_regeln r
+      where r.beitragsart_id = a.id and r.gueltig_ab_jahr > v_jahr
+      order by r.gueltig_ab_jahr limit 1) rs on true
+    order by a.reihenfolge, a.name;
+end;
+$$;
+
+revoke execute on function public.beitragsarten_uebersicht(integer) from public, anon;
+grant execute on function public.beitragsarten_uebersicht(integer) to authenticated;
 
 -- ---------------------------------------------------------------------------
 -- 8. Austritt und Konto löschen

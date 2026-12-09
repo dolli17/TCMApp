@@ -7,13 +7,16 @@
 --      Absage: test_gebuehr_vor_dem_schluss_keine
 --   6  Lauf: je Anmeldung genau eine Forderung mit Betrag, Bezeichnung,
 --      Mitgliedschaft und Fälligkeit; zweimal ohne Doppel; Wartende und
---      Abgemeldete keine; ohne Gebühr nur markiert: test_gebuehr_lauf,
---      test_gebuehr_lauf_ohne_gebuehr
+--      Abgemeldete keine; ohne Gebühr fasst der Lauf nichts an (Entscheidung
+--      von Lucas zu PR 226): test_gebuehr_lauf, test_gebuehr_lauf_ohne_gebuehr
 --   7  nach dem Schluss jede Zeile aus 5.3, Bankdatei, erlassen:
 --      test_gebuehr_nach_dem_schluss, test_gebuehr_in_der_bankdatei,
---      test_gebuehr_bezahlt_und_erlassen
+--      test_gebuehr_bezahlt_und_erlassen; bezahlt und geänderte
+--      Begleitpersonen nur mit dem Unterschied (PR 226):
+--      test_gebuehr_bezahlt_nur_differenz
 --   8  Absage nach dem Schluss: test_gebuehr_absage
---   9  Punkt 3 der Liste in 4.2: test_gebuehr_steht_fest
+--   9  Punkt 3 der Liste in 4.2: test_gebuehr_steht_fest,
+--      test_gebuehr_steht_fest_ohne_gebuehr
 --
 -- Übernommen aus alt/25_veranstaltungen.sql (Forderung, Schluss, Einzug,
 -- Absage), alt/42_app_rpcs.sql (test_app_events_meine_forderung) und
@@ -161,7 +164,7 @@ begin
   perform tests.anmelden(a.auth_id, v);
   perform tests.schluss_vorbei(v);
   perform tests.gebuehrenlauf();
-  return next ok((select gebuehren_am is not null from public.veranstaltungen where id = v), 'Ohne Gebühr wird die Veranstaltung nur markiert');
+  return next ok((select gebuehren_am is null from public.veranstaltungen where id = v), 'Ohne Gebühr fasst der Lauf die Veranstaltung nicht an');
   return next is(tests.gebuehren(v, a.person_id), 0, 'keine Forderung');
 
   -- Wessen Zeile gerade gesperrt ist, den nimmt der nächste Lauf (skip locked).
@@ -244,7 +247,12 @@ begin
   return next is((select array_agg(f.betrag_cent order by f.betrag_cent) from public.forderungen f
                     join public.anmeldungen x on x.id = f.anmeldung_id
                    where x.veranstaltung_id = v and x.person_id = b.person_id and f.storniert_am is null),
-                 array[1000, 2000], 'die neue hat den neuen Betrag');
+                 array[1000, 1000], 'Die neue ist ein Nachtrag über den Unterschied (PR 226)');
+  return next ok(exists (select 1 from public.forderungen f join public.anmeldungen x on x.id = f.anmeldung_id
+                          where x.veranstaltung_id = v and x.person_id = b.person_id and f.storniert_am is null
+                            and f.bezeichnung like '% (Nachtrag, 1 Person)'), 'Bezeichnung als Nachtrag');
+  return next ok(not exists (select 1 from public.benachrichtigungen where art = 'storno_offen' and betrifft_id = b.person_id),
+    'Die Forderung in der Datei bleibt ohne storno_offen, sie zählt mit');
 end; $f$;
 
 create or replace function tests.test_gebuehr_bezahlt_und_erlassen()
@@ -377,6 +385,92 @@ begin
   return next ok((select gebuehren_am is not null from public.veranstaltungen where id = v), 'Die Veranstaltung ist erfasst');
   perform tests.gebuehrenlauf();
   return next ok(tests.gebuehren(v, a.person_id) = 1 and tests.gebuehren(v, b.person_id) = 1, 'Der Lauf danach legt nichts doppelt an');
+end; $f$;
+
+/** Entscheidung von Lucas zu PR 226, Punkt 5: bezahlt bleibt, nur der Unterschied. */
+create or replace function tests.test_gebuehr_bezahlt_nur_differenz()
+returns setof text language plpgsql as $f$
+declare a record; vs record; v2 record; v uuid := tests.veranstaltung(p_gebuehr => 1000, p_begl => true, p_schluss => now() + interval '1 day');
+        v_an uuid; v_f1 uuid; v_n uuid;
+begin
+  select * into a from tests.person() limit 1;
+  select * into vs from tests.person('Vera', 'vorstand') limit 1;
+  select * into v2 from tests.person('Adam', 'app_admin') limit 1;
+  perform tests.anmelden(a.auth_id, v);
+  v_an := (select id from public.anmeldungen where veranstaltung_id = v and person_id = a.person_id);
+  perform tests.schluss_vorbei(v);
+  perform tests.gebuehrenlauf();
+  v_f1 := (tests.gebuehr(v, a.person_id)).id;
+  perform tests.bezahlen(v_f1);
+
+  -- Mehr: Nachtrag über den Mehrbetrag.
+  perform tests.act_as(vs.auth_id);
+  perform public.anmeldung_setzen(v_an, 2);
+  perform set_config('role', 'postgres', true);
+  return next ok((select storniert_am is null from public.forderungen where id = v_f1), 'Die bezahlte Gebühr bleibt stehen');
+  select id into v_n from public.forderungen where anmeldung_id = v_an and storniert_am is null and id <> v_f1;
+  return next ok((select betrag_cent = 2000 and bezeichnung like '% (Nachtrag, 2 Personen)' from public.forderungen where id = v_n),
+    'Ein Nachtrag über 20 Euro (zwei Begleitpersonen)');
+
+  -- Ein zweiter Abgleich mit demselben Soll legt nichts an.
+  perform tests.act_as(vs.auth_id);
+  perform public.anmeldung_setzen(v_an, 2, 'Bringt Salat');
+  perform set_config('role', 'postgres', true);
+  return next is(tests.gebuehren(v, a.person_id), 2, 'Gleiches Soll: nichts Neues');
+
+  -- Weniger, der Nachtrag ist offen: er wird ersetzt.
+  perform tests.act_as(vs.auth_id);
+  perform public.anmeldung_setzen(v_an, 1);
+  perform set_config('role', 'postgres', true);
+  return next ok((select storniert_am is not null from public.forderungen where id = v_n), 'Der offene Nachtrag wird storniert');
+  return next is((select array_agg(betrag_cent order by betrag_cent) from public.forderungen where anmeldung_id = v_an and storniert_am is null),
+    array[1000, 1000], 'und durch einen über den neuen Unterschied ersetzt');
+  perform tests.bezahlen(f.id) from public.forderungen f where f.anmeldung_id = v_an and f.storniert_am is null and f.id <> v_f1;
+
+  -- Weniger als bezahlt: keine neue Forderung, Erstatten mit dem Unterschied.
+  perform tests.act_as(vs.auth_id);
+  perform public.anmeldung_setzen(v_an, 0);
+  perform set_config('role', 'postgres', true);
+  return next is(tests.gebuehren(v, a.person_id), 2, 'Weniger als bezahlt: keine neue Forderung');
+  return next ok((select text from public.benachrichtigungen where art = 'veranstaltung_erstatten' and veranstaltung_id = v
+                    and empfaenger_id = v2.person_id and betrifft_id = a.person_id) like '%Bitte 10,00 € von Hand erstatten.',
+    'Die Verwaltung erstattet den Unterschied');
+
+  -- Ganz abgemeldet: der volle bezahlte Betrag.
+  update public.benachrichtigungen set gelesen_am = now() where art = 'veranstaltung_erstatten' and veranstaltung_id = v;
+  perform tests.act_as(vs.auth_id);
+  perform public.anmeldung_abmelden(v_an);
+  perform set_config('role', 'postgres', true);
+  return next ok((select text from public.benachrichtigungen where art = 'veranstaltung_erstatten' and veranstaltung_id = v
+                    and empfaenger_id = v2.person_id and betrifft_id = a.person_id and gelesen_am is null) like '%Bitte 20,00 € von Hand erstatten.',
+    'Abgemeldet: der volle bezahlte Betrag');
+end; $f$;
+
+/** Entscheidung von Lucas zu PR 226, Punkt 6: kostenlose Veranstaltungen. */
+create or replace function tests.test_gebuehr_steht_fest_ohne_gebuehr()
+returns setof text language plpgsql as $f$
+declare vs record; v uuid := tests.veranstaltung(p_schluss => now() + interval '1 day');
+        w uuid := tests.veranstaltung(p_gebuehr => 1000, p_schluss => now() + interval '1 day'); v_v public.veranstaltungen; v_w public.veranstaltungen;
+begin
+  select * into vs from tests.person('Vera', 'vorstand') limit 1;
+  perform tests.schluss_vorbei(v);
+  perform tests.schluss_vorbei(w);
+  select * into v_v from public.veranstaltungen where id = v;
+  select * into v_w from public.veranstaltungen where id = w;
+  -- Ohne Gebühr: keine Gebühr nachträglich, der Schluss bleibt änderbar.
+  return next tests.als_wirft(vs.auth_id, tests.speichern_sql(v, p_gebuehr => 500, p_beginn => v_v.beginn, p_schluss => v_v.anmeldeschluss), '22023',
+    'Der Anmeldeschluss ist vorbei. Die Gebühr steht fest.', 'Ohne Gebühr: keine Gebühr nachträglich');
+  return next tests.als_lebt(vs.auth_id, tests.speichern_sql(v, p_beginn => v_v.beginn, p_schluss => now() + interval '2 days'),
+    'Ohne Gebühr: der Schluss lässt sich verlängern');
+  return next ok((select anmeldeschluss > now() from public.veranstaltungen where id = v), 'verlängert');
+  -- Mit Gebühr: fest, auch wenn der Lauf noch aussteht.
+  return next ok(v_w.gebuehren_am is null, 'Der Lauf steht noch aus');
+  return next tests.als_wirft(vs.auth_id, tests.speichern_sql(w, p_gebuehr => 2000, p_beginn => v_w.beginn, p_schluss => v_w.anmeldeschluss), '22023',
+    'Der Anmeldeschluss ist vorbei. Gebühr und Anmeldeschluss stehen fest.', 'Mit Gebühr: Gebühr fest vor dem Lauf');
+  return next tests.als_wirft(vs.auth_id, tests.speichern_sql(w, p_gebuehr => 1000, p_beginn => v_w.beginn, p_schluss => now() + interval '2 days'), '22023',
+    'Der Anmeldeschluss ist vorbei. Gebühr und Anmeldeschluss stehen fest.', 'Mit Gebühr: Schluss fest vor dem Lauf');
+  perform tests.gebuehrenlauf();
+  return next ok((select gebuehren_am is null from public.veranstaltungen where id = v), 'Ohne Gebühr bleibt gebuehren_am leer');
 end; $f$;
 
 select extensions.plan(1);

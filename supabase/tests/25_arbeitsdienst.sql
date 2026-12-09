@@ -679,6 +679,71 @@ begin
                    where x.veranstaltung_id = v and f.storniert_am is null), 1, 'Die Gebühr ist da, obwohl der Lauf noch nicht lief');
 end; $f$;
 
+/** Entscheidung von Lucas zu PR 226, Punkt 3: eigene Stunden im Protokoll, das eigene Kind nicht. */
+create or replace function tests.test_eigene_stunden_im_protokoll()
+returns setof text language plpgsql as $f$
+declare pw record; vs record; k record; v uuid := tests.einsatz(); w uuid := tests.einsatz(); v_a uuid; v_k uuid; v_s uuid;
+begin
+  select * into pw from tests.person('Paul', 'platzwart') limit 1;
+  select * into vs from tests.person('Vera', 'vorstand') limit 1;
+  select * into k from tests.kind(vs.person_id) limit 1;
+  v_a := tests.anmeldung_direkt(v, pw.person_id);
+  perform tests.act_as(pw.auth_id);
+  perform public.arbeitseinsatz_bestaetigen(v_a);
+  perform public.arbeitseinsatz_bestaetigen(v_a, 2);
+  perform public.arbeitseinsatz_bestaetigung_zuruecknehmen(v_a);
+  perform set_config('role', 'postgres', true);
+  return next is((select array_agg(ereignis::text order by geaendert_am, id) from public.protokoll
+                   where tabelle = 'anmeldungen' and zeile_id = v_a and gehandelt_von = pw.person_id and betrifft_id = pw.person_id),
+    array['stunden_bestaetigt', 'stunden_bestaetigt', 'bestaetigung_zurueckgenommen'], 'Der Platzwart: eigenes Bestätigen, Berichtigen und Zurücknehmen stehen im Protokoll');
+
+  perform tests.act_as(vs.auth_id);
+  v_s := public.arbeitseinsatz_nachtragen(w, vs.person_id);
+  v_k := public.arbeitseinsatz_nachtragen(w, k.person_id);
+  perform set_config('role', 'postgres', true);
+  return next is((select count(*)::integer from public.protokoll where tabelle = 'anmeldungen' and zeile_id = v_s
+                   and ereignis in ('anmeldung_angelegt', 'stunden_bestaetigt')), 2, 'Der Vorstand trägt sich selbst nach: im Protokoll');
+  return next is((select count(*)::integer from public.protokoll where tabelle = 'anmeldungen' and zeile_id = v_k), 0,
+    'Für das eigene Kind: kein Eintrag');
+end; $f$;
+
+/** Punkt 4: Nachtragen einer Wartenden schickt kein „nachgerückt“. */
+create or replace function tests.test_nachtragen_ohne_nachgerueckt()
+returns setof text language plpgsql as $f$
+declare a record; vs record; v uuid := tests.einsatz();
+begin
+  select * into a from tests.person() limit 1;
+  select * into vs from tests.person('Vera', 'vorstand') limit 1;
+  perform tests.anmeldung_direkt(v, a.person_id, 'wartend');
+  perform tests.act_as(vs.auth_id);
+  perform public.arbeitseinsatz_nachtragen(v, a.person_id);
+  perform set_config('role', 'postgres', true);
+  return next is(tests.nachrichten(v, a.person_id, 'veranstaltung_nachgerueckt'), 0, 'Nachgetragen: keine Nachricht „nachgerückt“');
+end; $f$;
+
+/** Entscheidung von Lucas zu PR 226, Frage 2: Pflichtstunden in der Übersicht der Beitragsarten. */
+create or replace function tests.test_beitragsarten_uebersicht_pflichtstunden()
+returns setof text language plpgsql as $f$
+declare j integer := tests.jahr(); vs record; v_art uuid := tests.dienstart(8, 4); v_ohne uuid := tests.beitragsart(); u record;
+begin
+  select * into vs from tests.person('Vera', 'vorstand') limit 1;
+  insert into public.arbeitsdienst_regeln values (v_art, j + 1, 10, 5);
+  perform tests.act_as(vs.auth_id);
+  select * into u from public.beitragsarten_uebersicht(null) x where x.id = v_art;
+  return next ok(u.pflichtstunden = 8 and u.pflichtstunden_erstes_jahr = 4 and u.arbeitsdienst_gueltig_ab_jahr = 2000,
+    'Die Regel, die im laufenden Jahr gilt');
+  return next is(u.arbeitsdienst_naechste,
+    jsonb_build_object('pflichtstunden', 10.00, 'pflichtstunden_erstes_jahr', 5.00, 'arbeitsdienst_gueltig_ab_jahr', j + 1),
+    'und die nächste künftige');
+  select * into u from public.beitragsarten_uebersicht(j + 1) x where x.id = v_art;
+  return next ok(u.pflichtstunden = 10 and u.arbeitsdienst_naechste is null, 'Im Jahr der neuen Regel: sie gilt, keine weitere');
+  select * into u from public.beitragsarten_uebersicht(null) x where x.id = v_ohne;
+  return next ok(u.pflichtstunden is null and u.arbeitsdienst_gueltig_ab_jahr is null and u.arbeitsdienst_naechste is null, 'Ohne Regel leer');
+  perform set_config('role', 'postgres', true);
+  return next ok(has_function_privilege('authenticated', 'public.beitragsarten_uebersicht(integer)', 'execute')
+                 and not has_function_privilege('anon', 'public.beitragsarten_uebersicht(integer)', 'execute'), 'Rechte wie bisher');
+end; $f$;
+
 select extensions.plan(1);
 select extensions.pass('Tests des Arbeitsdiensts sind eingespielt');
 select * from extensions.finish();
