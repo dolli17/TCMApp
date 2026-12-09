@@ -253,7 +253,7 @@ begin
   return next throws_ok(format('select public.veranstaltung_anmelden(%L, 21)', v_ok), '22023', 'Begleitpersonen: zwischen 0 und 20.', 'zu viele Begleitpersonen');
   return next throws_ok(format('select public.veranstaltung_anmelden(%L, -1)', v_ok), '22023', 'Begleitpersonen: zwischen 0 und 20.', 'negative Begleitpersonen');
   return next throws_ok(format('select public.veranstaltung_anmelden(%L, 1)', v_ohne_begl), '22023', 'Bei dieser Veranstaltung sind keine Begleitpersonen vorgesehen.', 'Begleitpersonen nicht vorgesehen');
-  return next throws_ok(format('select public.veranstaltung_anmelden(%L, 0, %L)', v_ok, repeat('x', 501)), '22023', null, 'Bemerkung zu lang');
+  return next throws_ok(format('select public.veranstaltung_anmelden(%L, 0, %L)', v_ok, repeat('x', 501)), '22023', 'Die Bemerkung ist zu lang (höchstens 500 Zeichen).', 'Bemerkung zu lang');
   return next is(public.veranstaltung_anmelden(v_ok, 2, 'Bringe Kuchen'), 'angemeldet'::public.anmeldestand, 'Anmelden mit zwei Begleitpersonen');
   return next throws_ok(format('select public.veranstaltung_anmelden(%L)', v_ok), '23505', 'Du bist schon angemeldet.', 'doppelt');
 
@@ -439,7 +439,7 @@ begin
   update public.veranstaltungen set anmeldeschluss = now() - interval '1 minute' where id = v;
   perform tests.act_as(a.auth_id);
   perform public.veranstaltung_abmelden(v);
-  return next throws_ok(format('select public.anmeldung_aendern(%L, 0)', v), null, null, 'abgemeldet: ändern geht nicht');
+  return next throws_ok(format('select public.anmeldung_aendern(%L, 0)', v), 'P0002', 'Du bist nicht angemeldet.', 'abgemeldet: ändern geht nicht');
   perform set_config('role', 'postgres', true);
   return next is(tests.anmeldestand(v, b.person_id), 'wartend'::public.anmeldestand, 'nach dem Schluss rückt niemand nach');
   perform tests.act_as(b.auth_id);
@@ -724,7 +724,7 @@ end; $f$;
 
 create or replace function tests.test_protokoll_anmeldungen()
 returns setof text language plpgsql as $f$
-declare vs record; a record; b record; k record; v uuid := tests.veranstaltung(p_plaetze => 1); v_a uuid;
+declare vs record; a record; b record; k record; v uuid := tests.veranstaltung(p_plaetze => 3); v_a uuid;
 begin
   select * into vs from tests.person('Vera', 'vorstand') limit 1;
   select * into a from tests.person() limit 1;
@@ -748,9 +748,149 @@ begin
   perform set_config('role', 'postgres', true);
   return next is((select count(*)::integer from public.protokoll where tabelle = 'anmeldungen' and betrifft_id = a.person_id
                    and ereignis in ('anmeldung_geaendert', 'anmeldung_abgemeldet')), 2, 'ändern und abmelden: je ein Eintrag');
+  return next is(tests.anmeldestand(v, b.person_id), 'angemeldet'::public.anmeldestand, 'b ist nachgerückt');
   return next is((select count(*)::integer from public.protokoll where tabelle = 'anmeldungen' and betrifft_id = b.person_id), 0,
     'Anmelden selbst und Nachrücken: kein Eintrag');
   return next is((select gehandelt_von from public.protokoll where tabelle = 'anmeldungen' and betrifft_id = a.person_id order by id limit 1), vs.person_id, 'gehandelt_von ist der Vorstand');
+end; $f$;
+
+-- ---------------------------------------------------------------------------
+-- Ergänzt nach der Prüfung (Pflichtpunkte 10 und 11, alte Tests)
+-- ---------------------------------------------------------------------------
+
+/** Geändert und abgesagt: Kind und Vertreter, betrifft das Kind. */
+create or replace function tests.test_nachricht_kind_vertreter()
+returns setof text language plpgsql as $f$
+declare e record; k record; vs record; v uuid := tests.veranstaltung(); v_beginn timestamptz;
+begin
+  select beginn into v_beginn from public.veranstaltungen where id = v;
+  select * into e from tests.person('Eva') limit 1;
+  select * into k from tests.kind(e.person_id) limit 1;
+  select * into vs from tests.person('Vera', 'vorstand') limit 1;
+  perform tests.anmelden(e.auth_id, v, 0, k.person_id::text);
+  perform tests.act_as(vs.auth_id);
+  perform public.veranstaltung_speichern(v, 'fest', 'Sommerfest Test', null, 'Halle', v_beginn, v_beginn + interval '4 hours', true, null, null, false, null, null);
+  perform set_config('role', 'postgres', true);
+  return next is(tests.nachrichten(v, k.person_id, 'veranstaltung_geaendert'), 1, 'Geändert: das Kind');
+  return next is(tests.nachrichten(v, e.person_id, 'veranstaltung_geaendert'), 1, 'und der Elternteil');
+  return next is((select array_agg(distinct betrifft_id) from public.benachrichtigungen where veranstaltung_id = v and art = 'veranstaltung_geaendert'),
+    array[k.person_id], 'betrifft das Kind');
+  perform tests.act_as(vs.auth_id);
+  perform public.veranstaltung_absagen(v);
+  perform set_config('role', 'postgres', true);
+  return next is(tests.nachrichten(v, k.person_id, 'veranstaltung_abgesagt'), 1, 'Abgesagt: das Kind');
+  return next is(tests.nachrichten(v, e.person_id, 'veranstaltung_abgesagt'), 1, 'und der Elternteil');
+  return next is((select array_agg(distinct betrifft_id) from public.benachrichtigungen where veranstaltung_id = v and art = 'veranstaltung_abgesagt'),
+    array[k.person_id], 'betrifft das Kind');
+end; $f$;
+
+/** Erinnerung an Kind und Vertreter ohne Mitgliedschaft. */
+create or replace function tests.test_erinnerung_vertreter()
+returns setof text language plpgsql as $f$
+declare q record; qk record; v uuid := tests.veranstaltung(p_beginn => now() + interval '5 days', p_schluss => now() + interval '1 day');
+begin
+  select * into q from tests.person('Quirin', null, true, false) limit 1;
+  select * into qk from tests.kind(q.person_id) limit 1;
+  perform private.veranstaltungen_erinnern();
+  return next is(tests.nachrichten(v, qk.person_id, 'veranstaltung_erinnerung'), 1, 'Das Kind wird erinnert');
+  return next is(tests.nachrichten(v, q.person_id, 'veranstaltung_erinnerung'), 1, 'der Elternteil ohne Mitgliedschaft auch');
+  return next is((select betrifft_id from public.benachrichtigungen where veranstaltung_id = v and empfaenger_id = q.person_id), qk.person_id,
+    'betrifft das Kind');
+end; $f$;
+
+/** Keine Erinnerung bei Entwurf, Absage, ohne Anmeldung und nach dem Schluss (aus alt/28). */
+create or replace function tests.test_erinnerung_nicht()
+returns setof text language plpgsql as $f$
+declare b record;
+        v_entwurf uuid := tests.veranstaltung(p_schluss => now() + interval '1 day', p_stand => 'entwurf');
+        v_abgesagt uuid := tests.veranstaltung(p_schluss => now() + interval '1 day');
+        v_ohne uuid := tests.veranstaltung(p_beginn => now() + interval '1 day');
+        v_vorbei uuid := tests.veranstaltung(p_schluss => now() - interval '1 hour');
+begin
+  select * into b from tests.person() limit 1;
+  update public.veranstaltungen set stand = 'abgesagt', abgesagt_am = now() where id = v_abgesagt;
+  update public.veranstaltungen set mit_anmeldung = false where id = v_ohne;
+  perform private.veranstaltungen_erinnern();
+  return next is((select count(*)::integer from public.benachrichtigungen
+                   where art = 'veranstaltung_erinnerung' and veranstaltung_id in (v_entwurf, v_abgesagt, v_ohne, v_vorbei)), 0,
+    'Entwurf, abgesagt, ohne Anmeldung, nach dem Schluss: keine Erinnerung');
+  return next ok((select bool_and(erinnert_am is null) from public.veranstaltungen where id in (v_entwurf, v_abgesagt, v_ohne, v_vorbei)),
+    'und keine wird als erinnert vermerkt');
+end; $f$;
+
+/** Wann die Erinnerung zurückgesetzt wird (aus alt/35). */
+create or replace function tests.test_erinnerung_nach_verschieben()
+returns setof text language plpgsql as $f$
+declare v uuid := tests.veranstaltung(p_beginn => now() + interval '5 days', p_schluss => now() + interval '1 day');
+        w uuid := tests.veranstaltung(p_beginn => now() + interval '1 day');
+begin
+  perform tests.person();
+  perform private.veranstaltungen_erinnern();
+  return next ok((select bool_and(erinnert_am is not null) from public.veranstaltungen where id in (v, w)), 'Beide sind erinnert');
+  update public.veranstaltungen set anmeldeschluss = now() + interval '12 hours' where id = v;
+  return next ok((select erinnert_am is not null from public.veranstaltungen where id = v), 'Schluss nach vorn: bleibt erinnert');
+  update public.veranstaltungen set ort = 'Halle', titel = 'Anders' where id = v;
+  return next ok((select erinnert_am is not null from public.veranstaltungen where id = v), 'andere Änderung: bleibt erinnert');
+  update public.veranstaltungen set beginn = now() + interval '6 days', ende = null where id = w;
+  return next ok((select erinnert_am is null from public.veranstaltungen where id = w), 'Beginn später ohne eigenen Schluss: zurückgesetzt');
+end; $f$;
+
+/** Entwurf: keine Ankündigung, mit Anmeldungen nicht löschbar (aus alt/27 und alt/36). */
+create or replace function tests.test_entwurf_ankuendigen_loeschen()
+returns setof text language plpgsql as $f$
+declare a record; vs record; v uuid := tests.veranstaltung(p_stand => 'entwurf');
+begin
+  select * into a from tests.person() limit 1;
+  select * into vs from tests.person('Vera', 'vorstand') limit 1;
+  perform tests.act_as(vs.auth_id);
+  return next is(public.veranstaltung_ankuendigen(v), 0, 'Ein Entwurf wird nicht angekündigt');
+  perform set_config('role', 'postgres', true);
+  return next is((select count(*)::integer from public.benachrichtigungen where veranstaltung_id = v), 0, 'keine Nachricht');
+  insert into public.anmeldungen (veranstaltung_id, person_id) values (v, a.person_id);
+  return next tests.als_wirft(vs.auth_id, format('select public.veranstaltung_loeschen(%L)', v), '22023',
+    'Nur ein Entwurf ohne Anmeldungen lässt sich löschen.', 'Entwurf mit Anmeldungen nicht löschen');
+end; $f$;
+
+/** veranstaltungen_fuer_mich: eigene Forderung, auch erlassen; keine fremde (aus alt/42). */
+create or replace function tests.test_fuer_mich_forderung()
+returns setof text language plpgsql as $f$
+declare a record; b record; v uuid := tests.veranstaltung(p_gebuehr => 1000, p_schluss => now() + interval '1 day'); v_fa uuid; v_fb uuid;
+begin
+  select * into a from tests.person() limit 1;
+  select * into b from tests.person() limit 1;
+  perform tests.anmelden(a.auth_id, v);
+  perform tests.anmelden(b.auth_id, v);
+  update public.veranstaltungen set anmeldeschluss = now() - interval '1 minute' where id = v;
+  perform private.veranstaltungsgebuehren_erzeugen();
+  select f.id into v_fa from public.forderungen f join public.anmeldungen x on x.id = f.anmeldung_id where x.veranstaltung_id = v and x.person_id = a.person_id;
+  select f.id into v_fb from public.forderungen f join public.anmeldungen x on x.id = f.anmeldung_id where x.veranstaltung_id = v and x.person_id = b.person_id;
+  perform tests.bezahlen(v_fa, 'erlass');
+  perform tests.act_as(a.auth_id);
+  return next ok((select x.meine_forderung_id = v_fa and x.meine_forderung_stand = 'erlassen' and x.meine_gebuehr_cent = 1000
+                    from public.veranstaltungen_fuer_mich() x where x.id = v), 'Eine erlassene Gebühr steht mit Stand erlassen da (neu)');
+  perform set_config('role', 'postgres', true);
+  perform tests.act_as(b.auth_id);
+  return next is((select x.meine_forderung_id from public.veranstaltungen_fuer_mich() x where x.id = v), v_fb, 'b sieht nur seine eigene Forderung');
+  perform set_config('role', 'postgres', true);
+end; $f$;
+
+/** Wer ausgetreten ist, aber noch nicht abgearbeitet, rückt nicht nach (aus alt/29). */
+create or replace function tests.test_beendete_mitgliedschaft_rueckt_nicht_nach()
+returns setof text language plpgsql as $f$
+declare a record; b record; c record; v uuid := tests.veranstaltung(p_plaetze => 1);
+begin
+  select * into a from tests.person() limit 1;
+  select * into b from tests.person() limit 1;
+  select * into c from tests.person() limit 1;
+  perform tests.anmelden(a.auth_id, v);
+  perform tests.anmelden(b.auth_id, v);
+  perform tests.anmelden(c.auth_id, v);
+  update public.mitgliedschaften set ende = private.heute() - 1 where person_id = b.person_id;
+  perform tests.act_as(a.auth_id);
+  perform public.veranstaltung_abmelden(v);
+  perform set_config('role', 'postgres', true);
+  return next is(tests.anmeldestand(v, b.person_id), 'wartend'::public.anmeldestand, 'Die beendete Mitgliedschaft rückt nicht nach');
+  return next is(tests.anmeldestand(v, c.person_id), 'angemeldet'::public.anmeldestand, 'der Nächste schon');
 end; $f$;
 
 select extensions.plan(1);

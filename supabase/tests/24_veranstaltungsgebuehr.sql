@@ -57,12 +57,13 @@ $f$;
 
 create or replace function tests.test_gebuehr_vor_dem_schluss_keine()
 returns setof text language plpgsql as $f$
-declare a record; b record; c record; vs record; v uuid := tests.veranstaltung(p_plaetze => 4, p_gebuehr => 1500, p_begl => true,
+declare a record; b record; c record; d record; vs record; v uuid := tests.veranstaltung(p_plaetze => 4, p_gebuehr => 1500, p_begl => true,
                                                                               p_schluss => now() + interval '1 day');
 begin
   select * into a from tests.person() limit 1;
   select * into b from tests.person() limit 1;
   select * into c from tests.person() limit 1;
+  select * into d from tests.person() limit 1;
   select * into vs from tests.person('Vera', 'vorstand') limit 1;
   perform tests.anmelden(a.auth_id, v);
   perform tests.anmelden(b.auth_id, v);
@@ -70,9 +71,11 @@ begin
   perform tests.act_as(a.auth_id);
   perform public.anmeldung_aendern(v, 1);
   perform set_config('role', 'postgres', true);
+  perform tests.anmelden(d.auth_id, v);   -- voll: wartet
   perform tests.act_as(b.auth_id);
   perform public.veranstaltung_abmelden(v);
   perform set_config('role', 'postgres', true);
+  return next is(tests.anmeldestand(v, d.person_id), 'angemeldet'::public.anmeldestand, 'd rückt nach');
   perform tests.act_as(vs.auth_id);
   perform public.anmeldung_setzen((select id from public.anmeldungen where veranstaltung_id = v and person_id = c.person_id), 0);
   perform public.anmeldung_abmelden((select id from public.anmeldungen where veranstaltung_id = v and person_id = a.person_id));
@@ -123,6 +126,7 @@ begin
   v_f := tests.gebuehr(v, a.person_id);
   return next is(v_f.betrag_cent, 3750, 'Drei Personen: dreimal die Gebühr');
   return next is(v_f.bezeichnung, 'Grillfest für Groß & Klein am ' || to_char(v_beginn at time zone 'Europe/Berlin', 'DD.MM.YYYY') || ' (3 Personen)', 'Bezeichnung wie bisher');
+  return next isnt(v_f.mitgliedschaft_id, null::uuid, 'Die Forderung hat eine Mitgliedschaft');
   return next is(v_f.mitgliedschaft_id, private.mitgliedschaft_am(a.person_id, (v_beginn at time zone 'Europe/Berlin')::date), 'Mitgliedschaft am Tag der Veranstaltung');
   return next is(v_f.faellig_ab, private.heute(), 'fällig ab dem Tag des Laufs');
   return next is(v_f.art, 'veranstaltung'::public.forderungsart, 'Art veranstaltung');

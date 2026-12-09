@@ -247,7 +247,7 @@ begin
   return next tests.als_wirft(pw.auth_id, format('select public.arbeitseinsatz_bestaetigen(%L)', gen_random_uuid()), 'P0002',
     'Diese Anmeldung gibt es nicht.', 'unbekannt');
   return next throws_ok(format('update public.anmeldungen set stunden = 2, bestaetigt_am = now() where veranstaltung_id = %L', v_fest),
-    '23514', 'Stunden gibt es nur bei einem Arbeitseinsatz.', 'Auch die Tabelle nimmt bei einem Fest keine Stunden');
+    '23514', 'Stunden gibt es nur beim Arbeitseinsatz.', 'Auch die Tabelle nimmt bei einem Fest keine Stunden');
 end; $f$;
 
 create or replace function tests.test_einsatz_nachtragen()
@@ -319,7 +319,7 @@ begin
   return next tests.als_wirft(vs.auth_id, format('select public.arbeitsstunden_eintragen(%L, 2, %L)', v_neu, make_date(j - 1, 6, 1)), '22023',
     format('%s war %s kein Mitglied.', private.person_name(v_neu), j - 1), 'ohne Mitgliedschaft im Jahr');
   return next tests.als_wirft(vs.auth_id, format('select public.arbeitsstunden_eintragen(%L, 2, %L, %L)', a.person_id, private.heute(), repeat('x', 501)), '22023',
-    null, 'Beschreibung zu lang');
+    'Die Beschreibung ist zu lang (höchstens 500 Zeichen).', 'Beschreibung zu lang');
 
   perform tests.act_as(vs.auth_id);
   v_id := public.arbeitsstunden_eintragen(a.person_id, 2.5, private.heute(), 'Hecke geschnitten');
@@ -444,6 +444,8 @@ begin
   return next tests.als_lebt(vs.auth_id, format('select public.arbeitsdienst_regel_speichern(%L, %s, 10, 5)', v_art, j), 'Regel ab dem laufenden Jahr geht');
   return next is((select pflichtstunden from public.arbeitsdienst_regeln where beitragsart_id = v_art and gueltig_ab_jahr = j), 10.00, 'und gilt');
   return next tests.als_lebt(vs.auth_id, format('select public.arbeitsdienst_regel_entfernen(%L, %s)', v_art, j), 'und lässt sich entfernen');
+  return next is(private.arbeitsdienst_soll(p1.person_id, j), 8.00, 'Danach gilt wieder die ältere Regel');
+  return next is((select count(*)::integer from public.arbeitsdienst_regeln where beitragsart_id = v_art and gueltig_ab_jahr = j), 0, 'Die Regel ist weg');
   return next tests.als_wirft(vs.auth_id, format('select public.arbeitsdienst_regel_speichern(%L, %s, 201, 5)', v_art, j), '22023',
     'Die Stundenzahl muss zwischen 0 und 200 liegen.', 'Stunden über 200');
   return next tests.als_wirft(vs.auth_id, format('select public.arbeitsdienst_regel_speichern(%L, %s, 8, 4)', gen_random_uuid(), j), 'P0002',

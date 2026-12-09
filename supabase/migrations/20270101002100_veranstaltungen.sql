@@ -169,7 +169,7 @@ as $$
 begin
   if new.stunden is not null
      and (select v.art from public.veranstaltungen v where v.id = new.veranstaltung_id) <> 'arbeitseinsatz' then
-    raise exception 'Stunden gibt es nur bei einem Arbeitseinsatz.' using errcode = 'check_violation';
+    raise exception 'Stunden gibt es nur beim Arbeitseinsatz.' using errcode = 'check_violation';
   end if;
   return new;
 end;
