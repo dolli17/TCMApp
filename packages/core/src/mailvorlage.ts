@@ -7,7 +7,11 @@
  * und sie ist der Teil mit dem meisten Text — Pluralformen, Maskierung,
  * Kürzung. Genau dort entstehen die Fehler, die man sonst erst im Postfach
  * sieht. Neben der Function liegt ein Symlink hierher — eine Kopie wären zwei
- * Wahrheiten, und getestet würde die falsche.
+ * Wahrheiten, und getestet würde die falsche. Deshalb keine Importe.
+ *
+ * Wer welche Mail bekommt, hat die Datenbank schon entschieden
+ * (mails_abholen, private.mail_zustellbar). Die Vorlage filtert nicht, sie
+ * beschriftet: Einleitung, Knopf und Ziel nach der Gruppe der Einträge.
  *
  * Bewusst nicht in supabase/templates/: dort liegen die Go-Vorlagen, die
  * Supabase Auth selbst rendert. Eine Datei dort hätte die Erwartung geweckt,
@@ -17,13 +21,175 @@
  * Mailprogramme mit einem <style>-Block bis heute unzuverlässig umgehen.
  */
 
+/** Ein Eintrag aus mails_abholen.eintraege. Felder heißen wie in der Datenbank. */
 export interface Posten {
-  kind: string;
-  title: string;
-  body: string;
-  created_at: string;
-  /** Veranstaltung, um die es geht (Schritt 3 der Veranstaltungen) */
-  event_id?: string | null;
+  art: string;
+  /** buchung, veranstaltung, geld, mitgliedschaft oder verwaltung; Unbekanntes bleibt stehen */
+  gruppe: string;
+  titel: string;
+  text: string;
+  angelegt_am: string;
+  /** Gesetzt, wenn die Mail an den Vertreter geht und eine andere Person betrifft */
+  betrifft_name: string | null;
+  veranstaltung_id: string | null;
+  belegung_id: string | null;
+}
+
+function textOderLeer(wert: unknown): string {
+  return typeof wert === "string" ? wert : "";
+}
+
+function textOderNull(wert: unknown): string | null {
+  return typeof wert === "string" ? wert : null;
+}
+
+/** Liest mails_abholen.eintraege. Wirft nie; Fehlendes wird "" oder null. */
+export function postenLesen(json: unknown): Posten[] {
+  if (!Array.isArray(json)) return [];
+  return json.map((e) => {
+    const o = (typeof e === "object" && e !== null && !Array.isArray(e) ? e : {}) as Record<string, unknown>;
+    return {
+      art: textOderLeer(o.art),
+      gruppe: textOderLeer(o.gruppe),
+      titel: textOderLeer(o.titel),
+      text: textOderLeer(o.text),
+      angelegt_am: textOderLeer(o.angelegt_am),
+      betrifft_name: textOderNull(o.betrifft_name),
+      veranstaltung_id: textOderNull(o.veranstaltung_id),
+      belegung_id: textOderNull(o.belegung_id),
+    };
+  });
+}
+
+/**
+ * Arten, die immer als Mail kommen (benachrichtigungsarten.pflichtmail).
+ * eintraege trägt das Feld nicht mit; ein Test hält die Liste beim Katalog.
+ */
+export const PFLICHTMAIL_ARTEN: readonly string[] = ["lastschrift_angekuendigt"];
+
+export type MailGruppe = "buchung" | "veranstaltung" | "geld" | "mitgliedschaft" | "verwaltung";
+
+interface MailText {
+  ueberschrift: string;
+  einleitung: string;
+  knopf: string;
+  /** Linktext im Textteil */
+  kurz: string;
+  pfad: string;
+}
+
+/**
+ * Sind alle Einträge aus einer Gruppe, gelten ihr Satz und ihr Knopf; sonst
+ * der allgemeine. Veranstaltungen führen auf die eine Veranstaltung, wenn alle
+ * Einträge dieselbe nennen (mailZiel).
+ */
+export const MAIL_GRUPPEN: Record<MailGruppe, MailText> = {
+  buchung: {
+    ueberschrift: "Neues zu deinen Platzbuchungen",
+    einleitung: "an deinen Platzbuchungen hat sich etwas geändert:",
+    knopf: "Meine Buchungen ansehen",
+    kurz: "Meine Buchungen",
+    pfad: "/plan/meine",
+  },
+  veranstaltung: {
+    ueberschrift: "Neues zu Veranstaltungen",
+    einleitung: "es gibt Neues zu Veranstaltungen im Verein:",
+    knopf: "Veranstaltungen ansehen",
+    kurz: "Veranstaltungen",
+    pfad: "/verein/veranstaltungen",
+  },
+  geld: {
+    ueberschrift: "Zu deinem Beitragskonto",
+    einleitung: "das betrifft dein Konto beim Verein:",
+    knopf: "Konto ansehen",
+    kurz: "Konto",
+    pfad: "/konto",
+  },
+  mitgliedschaft: {
+    ueberschrift: "Neues zu deiner Mitgliedschaft",
+    einleitung: "es gibt Neues zu deiner Mitgliedschaft:",
+    knopf: "Konto ansehen",
+    kurz: "Konto",
+    pfad: "/konto",
+  },
+  verwaltung: {
+    ueberschrift: "Aus der Verwaltung",
+    einleitung: "in der Verwaltung gibt es etwas zu tun:",
+    knopf: "Zur Verwaltung",
+    kurz: "Zur Verwaltung",
+    pfad: "/admin",
+  },
+};
+
+const GEMISCHT: MailText = {
+  ueberschrift: "Neues aus dem Verein",
+  einleitung: "es gibt Neues aus dem Verein:",
+  knopf: "In der App ansehen",
+  kurz: "Zur App",
+  pfad: "",
+};
+
+/** Die eine Gruppe aller Einträge, sonst null (gemischt, leer oder unbekannt). */
+function eineGruppe(posten: Posten[]): MailGruppe | null {
+  const gruppen = new Set(posten.map((p) => p.gruppe));
+  const [g] = [...gruppen];
+  return gruppen.size === 1 && g !== undefined && Object.hasOwn(MAIL_GRUPPEN, g) ? (g as MailGruppe) : null;
+}
+
+function mailText(posten: Posten[]): MailText {
+  const g = eineGruppe(posten);
+  if (!g) return GEMISCHT;
+  const t = MAIL_GRUPPEN[g];
+  // Wie bisher: bei einer einzelnen Buchung in der Einzahl.
+  if (g === "buchung" && posten.length === 1) {
+    return { ...t, einleitung: "an deiner Platzbuchung hat sich etwas geändert:" };
+  }
+  return t;
+}
+
+/** Wohin der Knopf führt, mit Beschriftung im HTML (knopf) und im Text (kurz). */
+export function mailZiel(posten: Posten[], siteUrl: string): { href: string; knopf: string; kurz: string } {
+  const g = eineGruppe(posten);
+  if (g === "veranstaltung") {
+    const ids = new Set(posten.map((p) => p.veranstaltung_id ?? ""));
+    const [id] = [...ids];
+    if (ids.size === 1 && id) {
+      return { href: `${siteUrl}/verein/veranstaltungen/${id}`, knopf: "Veranstaltung ansehen", kurz: "Zur Veranstaltung" };
+    }
+  }
+  const t = mailText(posten);
+  return { href: `${siteUrl}${t.pfad}`, knopf: t.knopf, kurz: t.kurz };
+}
+
+/** Der Titel mit dem Namen der betroffenen Person davor, wie benachrichtigungTitel. */
+export function postenTitel(p: { titel: string; betrifft_name?: string | null }): string {
+  const name = p.betrifft_name?.trim();
+  return name ? `${name}: ${p.titel}` : p.titel;
+}
+
+/** Welche Fußzeile: nur Pflichtmails, gemischt oder gewöhnlich. */
+export type Fussart = "pflicht" | "gemischt" | "gewoehnlich";
+
+export function fussart(posten: Posten[]): Fussart {
+  const pflicht = posten.filter((p) => PFLICHTMAIL_ARTEN.includes(p.art)).length;
+  if (pflicht === 0) return "gewoehnlich";
+  return pflicht === posten.length ? "pflicht" : "gemischt";
+}
+
+const FUSS_PFLICHT = "Diese E-Mail bekommst du immer: Eine Lastschrift müssen wir dir vorher ankündigen.";
+const FUSS_GEMISCHT_ZUSATZ = "Die Ankündigung einer Lastschrift kommt immer per E-Mail.";
+const FUSS_WEG = "Konto → Einwilligungen → E-Mail-Benachrichtigungen";
+
+function fussHtml(art: Fussart): string {
+  if (art === "pflicht") return FUSS_PFLICHT;
+  const satz = `Welche E-Mails du bekommst, stellst du unter <em>${FUSS_WEG}</em> ein. In der App stehen immer alle.`;
+  return art === "gemischt" ? `${satz} ${FUSS_GEMISCHT_ZUSATZ}` : satz;
+}
+
+function fussText(art: Fussart): string {
+  if (art === "pflicht") return FUSS_PFLICHT;
+  const satz = `Welche E-Mails du bekommst, stellst du unter ${FUSS_WEG} ein. In der App stehen immer alle.`;
+  return art === "gemischt" ? `${satz} ${FUSS_GEMISCHT_ZUSATZ}` : satz;
 }
 
 const ZEIT = new Intl.DateTimeFormat("de-DE", {
@@ -34,53 +200,13 @@ const ZEIT = new Intl.DateTimeFormat("de-DE", {
   timeZone: "Europe/Berlin",
 });
 
+function zeit(iso: string): string {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? "" : `${ZEIT.format(d)} Uhr`;
+}
+
 /** Höchstens so viele Einzelposten in einer Mail; der Rest wird gezählt. */
 const HOECHSTENS = 20;
-
-/**
- * Geht es wirklich um Platzbuchungen?
- *
- * Über dieselbe Tabelle läuft auch `application_new` — der Hinweis an den
- * Vorstand, dass jemand dem Verein beitreten möchte. „An deinen
- * Platzbuchungen hat sich etwas geändert" wäre dort schlicht falsch, und ein
- * Knopf „Meine Buchungen ansehen" führte ins Leere.
- */
-function nurBuchungen(posten: Posten[]): boolean {
-  return posten.every((p) => p.kind.startsWith("booking_") || p.kind.startsWith("player_"));
-}
-
-/**
- * Geht es ums Geld?
- *
- * Eine angekündigte Lastschrift ist kein „Neues aus dem Verein": sie verlangt
- * eine Handlung, nämlich Deckung auf dem Konto. Und der Knopf muss ins Konto
- * führen, wo Betrag und Fälligkeit stehen — nicht auf die Startseite.
- */
-function nurForderungen(posten: Posten[]): boolean {
-  return posten.every((p) => p.kind.startsWith("charge_"));
-}
-
-/** Geht es nur um Veranstaltungen? Dann führt der Knopf dorthin. */
-function nurVeranstaltungen(posten: Posten[]): boolean {
-  return posten.every((p) => p.kind.startsWith("event_"));
-}
-
-/**
- * Wohin der Knopf führt. Bei Veranstaltungen auf die eine Veranstaltung, wenn
- * alle Posten dieselbe betreffen, sonst auf die Liste.
- */
-export function mailZiel(posten: Posten[], siteUrl: string): { href: string; knopf: string; kurz: string } {
-  if (nurBuchungen(posten)) return { href: `${siteUrl}/plan/meine`, knopf: "Meine Buchungen ansehen", kurz: "Meine Buchungen" };
-  if (nurForderungen(posten)) return { href: `${siteUrl}/konto`, knopf: "Konto ansehen", kurz: "Konto" };
-  if (nurVeranstaltungen(posten)) {
-    const ids = new Set(posten.map((p) => p.event_id ?? ""));
-    const [id] = [...ids];
-    return ids.size === 1 && id
-      ? { href: `${siteUrl}/verein/veranstaltungen/${id}`, knopf: "Veranstaltung ansehen", kurz: "Zur Veranstaltung" }
-      : { href: `${siteUrl}/verein/veranstaltungen`, knopf: "Veranstaltungen ansehen", kurz: "Veranstaltungen" };
-  }
-  return { href: siteUrl, knopf: "In der App ansehen", kurz: "Zur App" };
-}
 
 function escape(text: string): string {
   return text
@@ -97,55 +223,35 @@ function escape(text: string): string {
  * aufgehoben" sagt im Posteingang mehr als „1 Hinweis vom TC Muckensturm".
  */
 export function betreff(posten: Posten[]): string {
-  if (posten.length === 1) return posten[0]!.title;
+  if (posten.length === 1) return postenTitel(posten[0]!);
   return `${posten.length} Hinweise vom TC Muckensturm`;
 }
 
 export function html(vorname: string | null, posten: Posten[], siteUrl: string): string {
   const gezeigt = posten.slice(0, HOECHSTENS);
   const rest = posten.length - gezeigt.length;
-  const buchungen = nurBuchungen(posten);
-  const geld = nurForderungen(posten);
-  const veranstaltungen = nurVeranstaltungen(posten);
+  const t = mailText(posten);
   const ziel = mailZiel(posten, siteUrl);
 
   const zeilen = gezeigt
     .map(
       (p) => `
       <li style="margin-bottom: 14px;">
-        <strong>${escape(p.title)}</strong><br>
-        <span>${escape(p.body)}</span><br>
+        <strong>${escape(postenTitel(p))}</strong><br>
+        <span>${escape(p.text)}</span><br>
         <span style="color: #5b6b7a; font-size: 13px;">
-          ${ZEIT.format(new Date(p.created_at))} Uhr
+          ${zeit(p.angelegt_am)}
         </span>
       </li>`,
     )
     .join("");
 
   return `<div style="font-family: Helvetica, Arial, sans-serif; font-size: 16px; line-height: 1.5; color: #16222e; max-width: 520px;">
-  <h2 style="font-size: 20px; margin: 0 0 16px;">${
-    buchungen
-      ? "Neues zu deinen Platzbuchungen"
-      : geld
-        ? "Zu deinem Beitragskonto"
-        : veranstaltungen
-          ? "Neues zu Veranstaltungen"
-          : "Neues aus dem Verein"
-  }</h2>
+  <h2 style="font-size: 20px; margin: 0 0 16px;">${t.ueberschrift}</h2>
 
   <p>Hallo${vorname ? ` ${escape(vorname)}` : ""},</p>
 
-  <p>${
-    geld
-      ? "das betrifft dein Konto beim Verein:"
-      : veranstaltungen
-        ? "es gibt Neues zu Veranstaltungen im Verein:"
-        : !buchungen
-          ? "es gibt Neues aus dem Verein:"
-        : posten.length === 1
-          ? "an deiner Platzbuchung hat sich etwas geändert:"
-          : "an deinen Platzbuchungen hat sich etwas geändert:"
-  }</p>
+  <p>${t.einleitung}</p>
 
   <ul style="padding-left: 20px; margin: 20px 0;">${zeilen}
   </ul>
@@ -155,7 +261,7 @@ ${
     : ""
 }
   <p style="margin: 24px 0;">
-    <a href="${ziel.href}"
+    <a href="${escape(ziel.href)}"
        style="background: #1f4e79; color: #ffffff; text-decoration: none;
               padding: 12px 20px; border-radius: 14px; display: inline-block;">
       ${ziel.knopf}
@@ -163,8 +269,7 @@ ${
   </p>
 
   <p style="color: #5b6b7a; font-size: 14px;">
-    Diese Hinweise kannst du unter <em>Konto → Einwilligungen → E-Mails zu
-    Buchungen</em> abstellen. In der App siehst du sie dann weiterhin.
+    ${fussHtml(fussart(posten))}
   </p>
 
   <p style="margin-top: 32px;">Sportliche Grüße<br>TC Muckensturm</p>
@@ -180,33 +285,24 @@ ${
 export function text(vorname: string | null, posten: Posten[], siteUrl: string): string {
   const gezeigt = posten.slice(0, HOECHSTENS);
   const rest = posten.length - gezeigt.length;
-  const buchungen = nurBuchungen(posten);
-  const geld = nurForderungen(posten);
-  const veranstaltungen = nurVeranstaltungen(posten);
+  const t = mailText(posten);
   const ziel = mailZiel(posten, siteUrl);
 
   const zeilen = gezeigt
-    .map((p) => `- ${p.title}\n  ${p.body}\n  ${ZEIT.format(new Date(p.created_at))} Uhr`)
+    .map((p) => `- ${postenTitel(p)}\n  ${p.text}\n  ${zeit(p.angelegt_am)}`)
     .join("\n\n");
 
   return [
     `Hallo${vorname ? ` ${vorname}` : ""},`,
     "",
-    buchungen
-      ? "an deinen Platzbuchungen hat sich etwas geändert:"
-      : geld
-        ? "das betrifft dein Konto beim Verein:"
-        : veranstaltungen
-          ? "es gibt Neues zu Veranstaltungen im Verein:"
-          : "es gibt Neues aus dem Verein:",
+    t.einleitung,
     "",
     zeilen,
     rest > 0 ? `\n… und ${rest} weitere. Alle stehen in der App.` : "",
     "",
     `${ziel.kurz}: ${ziel.href}`,
     "",
-    "Diese Hinweise kannst du unter Konto → Einwilligungen → E-Mails zu",
-    "Buchungen abstellen. In der App siehst du sie dann weiterhin.",
+    fussText(fussart(posten)),
     "",
     "Sportliche Grüße",
     "TC Muckensturm",
