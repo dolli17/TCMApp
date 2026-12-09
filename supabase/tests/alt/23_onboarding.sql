@@ -158,7 +158,6 @@ end; $f$;
 create or replace function tests.test_onboarding_offen_sperrt()
 returns setof text language plpgsql as $f$
 declare n record; v_court uuid := tests.fixture_court(); v_start timestamptz := tests.naechster_slot(2, 10);
-        v_drink uuid := tests.fixture_getraenk('Onboarding-Wasser');
 begin
   select * into n from tests.fixture_neu() limit 1;
   insert into public.notifications (member_id, kind, title, body)
@@ -168,14 +167,10 @@ begin
   return next ok(not private.is_member(), 'is_member() ist false, solange das Onboarding offen ist');
   return next is((select count(*)::integer from public.courts), 0, 'Keine Plaetze sichtbar');
   return next is((select count(*)::integer from public.bookings), 0, 'Kein Belegungsplan');
-  return next is((select count(*)::integer from public.drink_items), 0, 'Keine Getraenkekarte');
   return next is((select count(*)::integer from public.member_directory()), 0, 'Kein Verzeichnis');
   return next throws_ok(
     format($q$select public.create_booking(%L, %L, 'einzel', array[]::uuid[], array['Gast'])$q$, v_court, v_start),
     '42501', 'Bitte schließe zuerst die Einrichtung deines Kontos ab.', 'Buchen ist gesperrt');
-  return next throws_ok(
-    format($q$select public.record_drink_purchase(%L)$q$, v_drink),
-    '42501', 'Bitte schließe zuerst die Einrichtung deines Kontos ab.', 'Getraenke buchen ist gesperrt');
 
   -- Was offen bleibt
   return next is((select count(*)::integer from public.members), 1, 'Die eigenen Stammdaten sind lesbar');
@@ -227,8 +222,7 @@ begin
 
   perform set_config('role', 'postgres', true);
   perform tests.act_as(v_kiosk);
-  return next ok((select count(*)::integer from public.drink_items) > 0, 'Der Kiosk sieht die Getraenkekarte');
-  return next ok((select count(*)::integer from public.member_directory()) > 0, 'und das Verzeichnis');
+  return next ok((select count(*)::integer from public.member_directory()) > 0, 'Der Kiosk sieht das Verzeichnis');
 
   perform set_config('role', 'postgres', true);
 end; $f$;

@@ -2,9 +2,8 @@
 -- Haertung Welle 5: Datum, Erinnerung, Rechtstexte, Reaktivieren, Admins
 -- (B15, B16, B17, S18a, S23, B26)
 --
---   1. B15: current_drink_price nimmt das Berliner Datum, nicht das der
---      Sitzungszeitzone. Getestet mit zwei Zeitzonen weit weg von Berlin:
---      eine davon liegt zu jeder Uhrzeit auf einem anderen Tag.
+--   1. B15 (Preis nach Berliner Datum): uebernommen nach
+--      20_getraenkekarte.sql (Paket 6).
 --   2. B16: Keine Funktion, kein Standardwert und keine Pruefung nimmt
 --      current_date als "heute".
 --   3. B17: Wird der Anmeldeschluss nach hinten verschoben, wird erneut
@@ -15,32 +14,9 @@
 --   6. B26: reactivate_member holt ein archiviertes Mitglied zurueck, ohne
 --      Zugang und mit offenem Onboarding.
 --
--- Fixtures aus 02_rls.sql (fixture_user, act_as), 10_getraenkekarte.sql
--- (fixture_getraenk), 25_veranstaltungen.sql (fixture_event).
+-- Fixtures aus 02_rls.sql (fixture_user, act_as), 25_veranstaltungen.sql
+-- (fixture_event).
 -- ===========================================================================
-
--- ---------------------------------------------------------------------------
--- B15: Preis nach Berliner Datum
--- ---------------------------------------------------------------------------
-
-create or replace function tests.test_getraenkepreis_berliner_datum()
-returns setof text language plpgsql as $f$
-declare v_item uuid := tests.fixture_getraenk('ZZ Datumstest', 100); v_tz text;
-begin
-  insert into public.drink_prices (drink_item_id, valid_from, price_cents) values
-    (v_item, private.heute(), 200),
-    (v_item, private.heute() + 1, 300)
-  on conflict (drink_item_id, valid_from) do update set price_cents = excluded.price_cents;
-
-  -- UTC+14 ist ab Berliner Mittag schon morgen, UTC-12 bis Berliner 14 Uhr
-  -- noch gestern. Zusammen fallen sie zu jeder Uhrzeit auf.
-  foreach v_tz in array array['Etc/GMT-14', 'Etc/GMT+12'] loop
-    perform set_config('timezone', v_tz, true);
-    return next is(private.current_drink_price(v_item), 200,
-      'Es gilt der Preis ab dem Berliner Heute (' || v_tz || ')');
-  end loop;
-  perform set_config('timezone', 'UTC', true);
-end; $f$;
 
 -- ---------------------------------------------------------------------------
 -- B16: heute heisst Berlin

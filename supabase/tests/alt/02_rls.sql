@@ -119,21 +119,6 @@ begin
   perform set_config('role', 'postgres', true);
 end; $f$;
 
-create or replace function tests.test_rls_fremde_getraenke_unsichtbar() returns setof text language plpgsql as $f$
-declare a record; b record; v_item uuid; v_count integer;
-begin
-  select * into a from tests.fixture_user() limit 1;
-  select * into b from tests.fixture_user() limit 1;
-  insert into public.drink_items (name) values ('RLS-Test ' || gen_random_uuid()::text)
-  returning id into v_item;
-  insert into public.drink_purchases (member_id, drink_item_id, quantity, unit_price_cents)
-  values (b.member_id, v_item, 1, 250);
-  perform tests.act_as(a.auth_id);
-  select count(*) into v_count from public.drink_purchases where member_id = b.member_id;
-  return next is(v_count, 0, 'Mitglied A sieht die Getraenkebuchungen von B nicht');
-  perform set_config('role', 'postgres', true);
-end; $f$;
-
 -- ---------------------------------------------------------------------------
 -- Bankdaten
 -- ---------------------------------------------------------------------------
@@ -200,39 +185,27 @@ begin
 end; $f$;
 
 -- ---------------------------------------------------------------------------
--- Kiosk: buchen ja, lesen nein
+-- Kiosk: lesen nein (Buchen, Preis und Getraenkebuchungen: uebernommen nach
+-- 21_entnahmen.sql, Paket 6)
 -- ---------------------------------------------------------------------------
 create or replace function tests.test_kiosk_kann_buchen_aber_nichts_lesen() returns setof text language plpgsql as $f$
 declare
   v_auth uuid := gen_random_uuid();
-  opfer record; v_item uuid; v_count integer; v_purchase uuid;
+  v_count integer;
 begin
   insert into auth.users (id, email, aud, role)
   values (v_auth, 'kiosk-' || substr(v_auth::text,1,8) || '@example.org',
           'authenticated', 'authenticated');
   insert into public.kiosk_devices (auth_user_id, name) values (v_auth, 'Theke Test');
-  select * into opfer from tests.fixture_user() limit 1;
-  insert into public.drink_items (name) values ('Kiosk-Test ' || gen_random_uuid()::text)
-  returning id into v_item;
-  insert into public.drink_prices (drink_item_id, valid_from, price_cents)
-  values (v_item, current_date - 1, 250);
 
   perform tests.act_as(v_auth);
   select count(*) into v_count from public.members;
   return next is(v_count, 0, 'Kiosk sieht keine Mitgliederdaten');
-  select count(*) into v_count from public.drink_purchases;
-  return next is(v_count, 0, 'Kiosk sieht keine Getraenkebuchungen');
   select count(*) into v_count from public.bookings;
   return next is(v_count, 0, 'Kiosk sieht keine Platzbuchungen');
   select count(*) into v_count from public.member_directory();
   return next cmp_ok(v_count, '>', 0, 'Kiosk sieht das Namensverzeichnis');
-  select public.record_drink_purchase_for(opfer.member_id, v_item, 2) into v_purchase;
-  return next isnt(v_purchase, null, 'Kiosk kann eine Getraenkebuchung anlegen');
-
   perform set_config('role', 'postgres', true);
-  select count(*) into v_count from public.drink_purchases
-   where id = v_purchase and source = 'kiosk' and unit_price_cents = 250;
-  return next is(v_count, 1, 'Buchung ist als Kiosk markiert und hat den Preis aus der Liste');
 end; $f$;
 
 -- ---------------------------------------------------------------------------

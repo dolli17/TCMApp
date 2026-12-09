@@ -1,5 +1,5 @@
 -- ===========================================================================
--- Testbestand für den lokalen Stack (Umbau, Stand Paket 5)
+-- Testbestand für den lokalen Stack (Umbau, Stand Paket 6)
 --
 -- Nur für Entwicklung und Tests. Alle Personen sind erfunden, alle Adressen
 -- enden auf @tcm.local. Das Passwort gilt nur lokal: tcm-lokal-2026.
@@ -65,9 +65,23 @@
 --   eine Serie                            Training mittwochs 18 bis 20 Uhr auf
 --                                         P4, acht Wochen
 --
+-- Paket 6 ergänzt:
+--
+--   neun Getränke und zwei Speisen        Wasser still bis Kaffee, Schokoriegel
+--     mit Preisen                         und Brezel, Preise seit 1.1.2026;
+--                                         Kaffee in 30 Tagen 1,40 Euro
+--   ein abgerechneter Vormonat            Clara (Bier, Wasser von der Theke)
+--                                         und Gerd (Radler, vor der Sperre),
+--                                         je eine offene Getränkeforderung
+--                                         ohne Mandat
+--   Entnahmen im laufenden Monat          Anna zwei Bier, Lina eine
+--                                         Apfelschorle (gebucht von Eva),
+--                                         Bernd ein Radler, zurückgenommen,
+--                                         Clara zwei Wasser (Nachtrag von Vera)
+--
 -- Die Ids sind fest, damit Tests von Hand und Aufrufe über die lokale API sie
 -- kennen: Personen 00000000-0000-4000-a000-0000000000xx, Anmeldungen
--- 00000000-0000-4000-b000-0000000000xx.
+-- 00000000-0000-4000-b000-0000000000xx, Getränke 00000000-0000-4000-e000-0000000000xx.
 -- ===========================================================================
 
 -- ---------------------------------------------------------------------------
@@ -512,5 +526,88 @@ begin
     ((v_heute + 4) + time '12:00') at time zone 'Europe/Berlin', 'platzpflege', 'Linien nachziehen');
   perform public.serie_anlegen('00000000-0000-4000-c000-000000000004', 'training', 3, time '18:00', time '20:00',
     v_heute, v_heute + 55, 'Mannschaftstraining Herren');
+  perform set_config('request.jwt.claims', null, true);
+end $$;
+
+-- ---------------------------------------------------------------------------
+-- Getränkekarte (Paket 6): die neun Getränke und zwei Speisen des alten
+-- Bestands mit Preisen seit 1.1.2026, Kaffee wird in 30 Tagen teurer.
+-- Schokoriegel und Brezel: Entscheidung 11.11 der Spezifikation.
+-- ---------------------------------------------------------------------------
+insert into public.getraenke (id, name, beschreibung, kategorie, position) values
+  ('00000000-0000-4000-e000-000000000001', 'Wasser still',       '0,5 l',  'getraenk', 1),
+  ('00000000-0000-4000-e000-000000000002', 'Wasser spritzig',    '0,5 l',  'getraenk', 2),
+  ('00000000-0000-4000-e000-000000000003', 'Apfelschorle',       '0,5 l',  'getraenk', 3),
+  ('00000000-0000-4000-e000-000000000004', 'Cola',               '0,33 l', 'getraenk', 4),
+  ('00000000-0000-4000-e000-000000000005', 'Iso-Getränk',        '0,5 l',  'getraenk', 5),
+  ('00000000-0000-4000-e000-000000000006', 'Bier',               '0,33 l', 'getraenk', 6),
+  ('00000000-0000-4000-e000-000000000007', 'Alkoholfreies Bier', '0,33 l', 'getraenk', 7),
+  ('00000000-0000-4000-e000-000000000008', 'Radler',             '0,33 l', 'getraenk', 8),
+  ('00000000-0000-4000-e000-000000000009', 'Kaffee',             'Tasse',  'getraenk', 9),
+  ('00000000-0000-4000-e000-000000000010', 'Schokoriegel',       null,     'speise',   10),
+  ('00000000-0000-4000-e000-000000000011', 'Brezel',             null,     'speise',   11);
+
+insert into public.getraenkepreise (getraenk_id, gueltig_ab, preis_cent)
+select id, date '2026-01-01',
+  case name
+    when 'Wasser still'       then 150
+    when 'Wasser spritzig'    then 150
+    when 'Apfelschorle'       then 180
+    when 'Cola'               then 180
+    when 'Iso-Getränk'        then 200
+    when 'Bier'               then 250
+    when 'Alkoholfreies Bier' then 250
+    when 'Radler'             then 250
+    when 'Kaffee'             then 120
+    when 'Schokoriegel'       then 100
+    when 'Brezel'             then 130
+  end
+from public.getraenke;
+
+insert into public.getraenkepreise (getraenk_id, gueltig_ab, preis_cent)
+values ('00000000-0000-4000-e000-000000000009', (now() at time zone 'Europe/Berlin')::date + 30, 140);
+
+-- ---------------------------------------------------------------------------
+-- Entnahmen (Paket 6). Im Vormonat: Clara und Gerd, abgerechnet durch den
+-- Lauf wie im Monatslauf. Beide haben kein Mandat, ihre Forderungen bleiben
+-- also offen und geraten in keinen Einzug (die Tests aus Paket 4 rechnen mit
+-- dem Einzugsbestand des Seeds). Im laufenden Monat über die RPCs: Anna bucht
+-- zwei Bier, Eva bucht für Lina eine Apfelschorle, Bernd bucht ein Radler und
+-- nimmt es zurück, die Verwaltung (Vera) trägt für Clara zwei Wasser nach.
+-- ---------------------------------------------------------------------------
+do $$
+declare
+  v_vormonat date := (date_trunc('month', now() at time zone 'Europe/Berlin') - interval '1 month')::date;
+  v_zeit timestamptz;
+  v_storno uuid;
+begin
+  v_zeit := ((v_vormonat + 9) + time '19:00') at time zone 'Europe/Berlin';
+  insert into public.entnahmen (person_id, getraenk_id, menge, einzelpreis_cent, quelle, eingetragen_von, angelegt_am) values
+    ('00000000-0000-4000-a000-000000000006', '00000000-0000-4000-e000-000000000006', 3, 250, 'app',
+     '00000000-0000-4000-a000-000000000006', v_zeit),
+    ('00000000-0000-4000-a000-000000000006', '00000000-0000-4000-e000-000000000001', 1, 150, 'theke', null, v_zeit + interval '7 days'),
+    ('00000000-0000-4000-a000-000000000011', '00000000-0000-4000-e000-000000000008', 2, 250, 'app',
+     '00000000-0000-4000-a000-000000000011', v_zeit + interval '3 days');
+  perform private.getraenke_abrechnen((now() at time zone 'Europe/Berlin')::date);
+
+  perform set_config('request.jwt.claims',
+    json_build_object('sub', '00000000-0000-4000-b000-000000000004', 'role', 'authenticated')::text, true);
+  perform public.entnahme_buchen('00000000-0000-4000-e000-000000000006', 2);
+
+  perform set_config('request.jwt.claims',
+    json_build_object('sub', '00000000-0000-4000-b000-000000000007', 'role', 'authenticated')::text, true);
+  perform set_config('request.headers', json_build_object('x-tcm-person', '00000000-0000-4000-a000-000000000009')::text, true);
+  perform public.entnahme_buchen('00000000-0000-4000-e000-000000000003', 1);
+  perform set_config('request.headers', null, true);
+
+  perform set_config('request.jwt.claims',
+    json_build_object('sub', '00000000-0000-4000-b000-000000000005', 'role', 'authenticated')::text, true);
+  v_storno := public.entnahme_buchen('00000000-0000-4000-e000-000000000008', 1);
+  perform public.entnahme_stornieren(v_storno, 'Falsch getippt');
+
+  perform set_config('request.jwt.claims',
+    json_build_object('sub', '00000000-0000-4000-b000-000000000001', 'role', 'authenticated')::text, true);
+  perform public.entnahme_buchen_fuer('00000000-0000-4000-a000-000000000006', '00000000-0000-4000-e000-000000000001', 2);
+
   perform set_config('request.jwt.claims', null, true);
 end $$;

@@ -240,31 +240,6 @@ begin
   perform set_config('role', 'postgres', true);
 end; $f$;
 
-create or replace function tests.test_app_stornofenster()
-returns setof text language plpgsql as $f$
-declare a record; r record; v integer;
-begin
-  select * into a from tests.fixture_user(null, 'Durst') limit 1;
-  select * into r from tests.fixture_user(null, 'Gesperrt') limit 1;
-  update public.members set login_disabled_at = now() where id = r.member_id;
-  update public.settings set value = '20'::jsonb where key = 'drinks.void_window_minutes';
-
-  perform tests.act_as(a.auth_id);
-  v := public.drink_void_window_minutes();
-  perform set_config('role', 'postgres', true);
-  return next is(v, 20, 'drink_void_window_minutes: der eingestellte Wert');
-
-  perform tests.act_as(r.auth_id);
-  v := public.drink_void_window_minutes();
-  perform set_config('role', 'postgres', true);
-  return next is(v, null, 'drink_void_window_minutes: ohne Zugang null');
-
-  perform tests.act_as_anon();
-  return next throws_ok('select public.drink_void_window_minutes()', '42501', null,
-    'drink_void_window_minutes: ohne Anmeldung nicht aufrufbar');
-  perform set_config('role', 'postgres', true);
-end; $f$;
-
 create or replace function tests.test_app_push_token_aktiv()
 returns setof text language plpgsql as $f$
 declare a record; b record; adm record; v_eigen boolean; v_fremd boolean; v_aus boolean; v_admin boolean;

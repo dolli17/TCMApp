@@ -249,7 +249,7 @@ Dateien: `20_getraenkekarte.sql`, `21_entnahmen.sql`, `22_getraenkemonat.sql`. A
 2. **Migrationen,** jeweils neu, je Datei ein Commit mit ihren Tests:
    - `20270101001900_getraenke.sql`: Abschnitte 2, 3 und 5 ohne `getraenkemonate`
    - `20270101002000_getraenkemonat.sql`: Abschnitt 4, `getraenkemonate`, `private.monatslauf_vorab` per `create or replace`
-3. **Seed:** die neun Getränke des alten Seeds mit Preisen, ein geplanter Preis, Entnahmen im laufenden Monat für einige Personen (eine eines Kindes, eine storniert), ein abgerechneter Vormonat.
+3. **Seed:** die neun Getränke des alten Seeds mit Preisen, dazu Schokoriegel und Brezel als Speise (Entscheidung 11), ein geplanter Preis, Entnahmen im laufenden Monat für einige Personen (eine eines Kindes, eine storniert), ein abgerechneter Vormonat.
 4. **Tests** nach Abschnitt 7.
 5. **`docs/umbau/funktionen.md`:** Paket 6 füllen, dazu die drei aus Paket 4 hierher verschobenen Zeilen.
 6. `pnpm db:reset && pnpm db:test` grün, vorher `migrations-pruefer` und `pruefer`, dann PR nach `umbau` nach der Vorlage. Im PR steht eine Tabelle „alte Meldung, neue Meldung“ für jeden geänderten Wortlaut.
@@ -296,3 +296,14 @@ Den `migrations-pruefer` ausdrücklich ansetzen auf: (a) Entnahme oder Storno gl
 4. **Jugendschutz** (Kennzeichnung für Alkohol, Altersprüfung): nicht in diesem Paket, eigenes Ticket.
 5. **Sperre des Monats:** ab der Abrechnung im Monatslauf am 1., nicht um 00:05. Bis dahin storniert die Verwaltung noch.
 6. **Offenes Onboarding:** Theke und Verwaltung buchen auch auf Personen mit offenem Onboarding. Selbst buchen verlangt ein abgeschlossenes.
+
+Zur Umsetzung (PR 224, 09.12.2026):
+
+7. **Ohne eigenes Konto:** `meine_entnahmen` und `meine_getraenke_summe` werfen für eine Anmeldung ohne Person (die Theke) „Das geht nur mit einem eigenen Konto.“, statt leer zu antworten. Bleibt.
+8. **Abgerechneter Monat bleibt abgerechnet:** Der Schutz-Trigger auf `abrechnungsmonate` weist Ändern und Löschen ab, auch für den Tabellenbesitzer („Ein abgerechneter Monat bleibt abgerechnet.“), dazu `nicht_leeren` auf `entnahmen` und `abrechnungsmonate`. Bleibt.
+9. **Protokoll beim eigenen Kind:** Nachtrag oder Storno der Verwaltung für ihr eigenes Kind gilt als „für sich“ (`darf_handeln_fuer`) und steht nicht im Protokoll. Bleibt.
+10. **Ohne Anmeldung:** `entnahme_stornieren` meldet „Bitte melde dich an.“ wie die Pakete 1 bis 5, nicht mehr „Nicht angemeldet.“
+11. **Seed:** Schokoriegel (1,00 Euro) und Brezel (1,30 Euro) aus dem alten Seed kommen als Kategorie `speise` dazu.
+12. **`getraenkemonate`:** findet die Forderungen nur über `entnahmen.forderung_id`; eine nach 4.2 von Hand angelegte Ersatzforderung zählt dort nicht. Monate mit nur stornierten Entnahmen erscheinen mit `entnahmen = 0`. Bleibt.
+13. **`entnahmen_zur_forderung`:** Eine fremde oder unsichtbare Forderung meldet „Diese Forderung gibt es nicht.“ (`P0002`), keinen Rechte-Fehler. Bleibt.
+14. **Abweichungen aus PR 224 angenommen:** keine Ausnahme der Sperre für die Abrechnung (sie setzt `forderung_id`, bevor sie den Monat anlegt), kein Protokoll-Trigger auf `entnahmen` (die zwei Ereignisse aus 3.4 schreibt `private.entnahme_protokollieren`), Advisory-Sperre je Monat, die Theke bucht auch auf ein Kind ohne Zugang, Spalten der Übersichten auf Deutsch, im Seed hat den abgerechneten Vormonat Clara und Gerd (ohne Mandat).
