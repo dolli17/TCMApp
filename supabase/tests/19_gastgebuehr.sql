@@ -341,6 +341,24 @@ begin
     'die Verwaltung bekommt kein gastgebuehr_pruefen, es ist nichts auszugleichen');
 end; $f$;
 
+/** Frage 5: Nach einem Austritt gilt die Mitgliedschaft vom Spieltag. */
+create or replace function tests.test_gastgebuehr_mitgliedschaft_vom_spieltag()
+returns setof text language plpgsql as $f$
+declare x record; v record; v_id uuid; v_mitgl uuid;
+begin
+  select * into x from tests.person('Ausgetreten') limit 1;
+  select * into v from tests.person('Vorstand', 'vorstand') limit 1;
+  v_id := tests.buchung(tests.platz(), tests.slot(-3, 10), x.person_id, 'einzel', array[v.person_id]);
+  select id into v_mitgl from public.mitgliedschaften where person_id = x.person_id;
+  update public.mitgliedschaften set ende = private.heute() - 1 where id = v_mitgl;
+
+  perform tests.act_as(v.auth_id);
+  perform public.buchung_mitspieler_setzen(v_id, '{}'::uuid[], array['Gast']);
+  perform set_config('role', 'postgres', true);
+  return next is((select mitgliedschaft_id from public.forderungen where belegung_id = v_id and art = 'gastgebuehr'), v_mitgl,
+    'Die Gastgebühr gehört zur Mitgliedschaft vom Spieltag, nicht zu der von heute');
+end; $f$;
+
 select extensions.plan(1);
 select extensions.pass('Tests der Gastgebühr sind eingespielt');
 select * from extensions.finish();

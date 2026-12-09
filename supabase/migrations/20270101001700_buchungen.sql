@@ -43,7 +43,7 @@
  * stornieren lässt zuerst, darin die jüngste. Was sich nicht stornieren
  * lässt, bleibt; die Verwaltung erfährt es (storno_offen aus
  * private.forderung_stornieren oder, wenn bezahlt, gastgebuehr_pruefen). Eine
- * erlassene bleibt still. Nach Spielbeginn
+ * erlassene bleibt still. Die Mitgliedschaft ist die vom Spieltag. Nach Spielbeginn
  * gleicht nur ab, wer volle Rechte hat, und ein Storno lässt die Gebühr
  * stehen. Bezeichnung und Fälligkeit nicht bezahlter Gebühren folgen dem
  * Termin.
@@ -101,7 +101,9 @@ begin
   where f.belegung_id = p_belegung and f.art = 'gastgebuehr' and f.storniert_am is null;
 
   if v_ist < v_soll and v_gebuehr > 0 then
-    v_mitgl := private.mitgliedschaft_am(v_b.person_id);
+    -- Die Mitgliedschaft vom Spieltag, auch wenn die Person inzwischen
+    -- ausgetreten ist und der Vorstand eine vergangene Buchung ändert.
+    v_mitgl := private.mitgliedschaft_am(v_b.person_id, v_tag);
     for i in 1 .. v_soll - v_ist loop
       v_id := private.forderung_anlegen(v_b.person_id, v_mitgl, 'gastgebuehr', v_gebuehr, v_text, null, v_tag);
       update public.forderungen set belegung_id = p_belegung where id = v_id;
