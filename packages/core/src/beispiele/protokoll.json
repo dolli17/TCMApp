@@ -1,0 +1,1862 @@
+[
+  {
+    "id": 1,
+    "tabelle": "einstellungen",
+    "zeile_id": null,
+    "betrifft_id": null,
+    "aktion": "angelegt",
+    "aenderung": {
+      "wert": {
+        "alt": null,
+        "neu": [
+          "plaetze_buchen",
+          "getraenke",
+          "veranstaltungen"
+        ]
+      },
+      "schluessel": {
+        "alt": null,
+        "neu": "minderjaehrige.erlaubt"
+      },
+      "bezeichnung": {
+        "alt": null,
+        "neu": "Was Minderjährige selbst dürfen"
+      }
+    },
+    "ereignis": null,
+    "kennung": {
+      "schluessel": "minderjaehrige.erlaubt",
+      "bezeichnung": "Was Minderjährige selbst dürfen"
+    },
+    "gehandelt_von": null,
+    "gehandelt_als": null,
+    "geaendert_am": "2026-12-09T18:45:25.111069+00:00"
+  },
+  {
+    "id": 7,
+    "tabelle": "beitragsarten",
+    "zeile_id": "63054c60-d3d1-49db-8561-0488d96ca5aa",
+    "betrifft_id": null,
+    "aktion": "angelegt",
+    "aenderung": {
+      "id": {
+        "alt": null,
+        "neu": "63054c60-d3d1-49db-8561-0488d96ca5aa"
+      },
+      "code": {
+        "alt": null,
+        "neu": "erwachsener"
+      },
+      "name": {
+        "alt": null,
+        "neu": "Erwachsener"
+      },
+      "aktiv": {
+        "alt": null,
+        "neu": true
+      },
+      "im_antrag": {
+        "alt": null,
+        "neu": true
+      },
+      "angelegt_am": {
+        "alt": null,
+        "neu": "2026-12-09T18:45:25.37012+00:00"
+      },
+      "reihenfolge": {
+        "alt": null,
+        "neu": 10
+      },
+      "beschreibung": {
+        "alt": null,
+        "neu": null
+      },
+      "gemeinschaft": {
+        "alt": null,
+        "neu": "keine"
+      },
+      "nachfolge_id": {
+        "alt": null,
+        "neu": null
+      },
+      "laufzeit_jahre": {
+        "alt": null,
+        "neu": null
+      },
+      "alter_hoechstens": {
+        "alt": null,
+        "neu": null
+      }
+    },
+    "ereignis": null,
+    "kennung": {
+      "code": "erwachsener",
+      "name": "Erwachsener"
+    },
+    "gehandelt_von": null,
+    "gehandelt_als": null,
+    "geaendert_am": "2026-12-09T18:45:25.37012+00:00"
+  },
+  {
+    "id": 16,
+    "tabelle": "beitragspreise",
+    "zeile_id": null,
+    "betrifft_id": null,
+    "aktion": "angelegt",
+    "aenderung": {
+      "angelegt_am": {
+        "alt": null,
+        "neu": "2026-12-09T18:45:25.37012+00:00"
+      },
+      "betrag_cent": {
+        "alt": null,
+        "neu": 19000
+      },
+      "beitragsart_id": {
+        "alt": null,
+        "neu": "63054c60-d3d1-49db-8561-0488d96ca5aa"
+      },
+      "gueltig_ab_jahr": {
+        "alt": null,
+        "neu": 2026
+      }
+    },
+    "ereignis": null,
+    "kennung": {
+      "beitragsart_id": "63054c60-d3d1-49db-8561-0488d96ca5aa",
+      "gueltig_ab_jahr": 2026
+    },
+    "gehandelt_von": null,
+    "gehandelt_als": null,
+    "geaendert_am": "2026-12-09T18:45:25.37012+00:00"
+  },
+  {
+    "id": 44,
+    "tabelle": "belegungsarten",
+    "zeile_id": "d8b4519f-4738-4e36-9e59-ad1cd005b85a",
+    "betrifft_id": null,
+    "aktion": "angelegt",
+    "aenderung": {
+      "id": {
+        "alt": null,
+        "neu": "d8b4519f-4738-4e36-9e59-ad1cd005b85a"
+      },
+      "name": {
+        "alt": null,
+        "neu": "Einzel"
+      },
+      "aktiv": {
+        "alt": null,
+        "neu": true
+      },
+      "sorte": {
+        "alt": null,
+        "neu": "buchung"
+      },
+      "position": {
+        "alt": null,
+        "neu": 1
+      },
+      "schluessel": {
+        "alt": null,
+        "neu": "einzel"
+      },
+      "max_spieler": {
+        "alt": null,
+        "neu": 2
+      },
+      "min_spieler": {
+        "alt": null,
+        "neu": 2
+      },
+      "dauer_minuten": {
+        "alt": null,
+        "neu": 60
+      },
+      "zaehlt_kontingent": {
+        "alt": null,
+        "neu": true
+      },
+      "mitspieler_pflicht": {
+        "alt": null,
+        "neu": true
+      }
+    },
+    "ereignis": null,
+    "kennung": {
+      "name": "Einzel"
+    },
+    "gehandelt_von": null,
+    "gehandelt_als": null,
+    "geaendert_am": "2026-12-09T18:45:25.632808+00:00"
+  },
+  {
+    "id": 58,
+    "tabelle": "einstellungen",
+    "zeile_id": null,
+    "betrifft_id": null,
+    "aktion": "geaendert",
+    "aenderung": {
+      "nur_verwaltung": {
+        "alt": false,
+        "neu": true
+      }
+    },
+    "ereignis": null,
+    "kennung": {
+      "schluessel": "antrag.personen_hoechstens",
+      "bezeichnung": "Personen je Mitgliedsantrag"
+    },
+    "gehandelt_von": null,
+    "gehandelt_als": null,
+    "geaendert_am": "2026-12-09T18:45:25.848303+00:00"
+  },
+  {
+    "id": 100,
+    "tabelle": "merkmalsarten",
+    "zeile_id": "bbb29970-1875-4466-bdb6-067235a4201a",
+    "betrifft_id": null,
+    "aktion": "angelegt",
+    "aenderung": {
+      "id": {
+        "alt": null,
+        "neu": "bbb29970-1875-4466-bdb6-067235a4201a"
+      },
+      "code": {
+        "alt": null,
+        "neu": "mailbenachrichtigung"
+      },
+      "name": {
+        "alt": null,
+        "neu": "E-Mail-Benachrichtigungen"
+      },
+      "aktiv": {
+        "alt": null,
+        "neu": true
+      },
+      "wertart": {
+        "alt": null,
+        "neu": "liste"
+      },
+      "mehrfach": {
+        "alt": null,
+        "neu": false
+      },
+      "angelegt_am": {
+        "alt": null,
+        "neu": "2026-12-09T18:45:25.866694+00:00"
+      },
+      "reihenfolge": {
+        "alt": null,
+        "neu": 40
+      },
+      "beschreibung": {
+        "alt": null,
+        "neu": "Welche Benachrichtigungen zusätzlich per E-Mail kommen. In der App stehen alle. Die Ankündigung einer Lastschrift kommt immer per E-Mail."
+      },
+      "einwilligung": {
+        "alt": null,
+        "neu": false
+      },
+      "selbst_aenderbar": {
+        "alt": null,
+        "neu": true
+      }
+    },
+    "ereignis": null,
+    "kennung": {
+      "code": "mailbenachrichtigung",
+      "name": "E-Mail-Benachrichtigungen"
+    },
+    "gehandelt_von": null,
+    "gehandelt_als": null,
+    "geaendert_am": "2026-12-09T18:45:25.866694+00:00"
+  },
+  {
+    "id": 101,
+    "tabelle": "personen",
+    "zeile_id": "00000000-0000-4000-a000-000000000001",
+    "betrifft_id": "00000000-0000-4000-a000-000000000001",
+    "aktion": "angelegt",
+    "aenderung": {
+      "id": {
+        "alt": null,
+        "neu": "00000000-0000-4000-a000-000000000001"
+      },
+      "lk": {
+        "alt": null,
+        "neu": null
+      },
+      "ort": {
+        "alt": null,
+        "neu": "Musterstadt"
+      },
+      "plz": {
+        "alt": null,
+        "neu": "77777"
+      },
+      "land": {
+        "alt": null,
+        "neu": "DE"
+      },
+      "email": {
+        "alt": null,
+        "neu": "vorstand@tcm.local"
+      },
+      "mobil": {
+        "alt": null,
+        "neu": "0170 00000001"
+      },
+      "titel": {
+        "alt": null,
+        "neu": null
+      },
+      "anrede": {
+        "alt": null,
+        "neu": "frau"
+      },
+      "strasse": {
+        "alt": null,
+        "neu": "Teststraße 1"
+      },
+      "telefon": {
+        "alt": null,
+        "neu": null
+      },
+      "vorname": {
+        "alt": null,
+        "neu": "Vera"
+      },
+      "herkunft": {
+        "alt": null,
+        "neu": "app"
+      },
+      "nachname": {
+        "alt": null,
+        "neu": "Vorstand"
+      },
+      "nuliga_id": {
+        "alt": null,
+        "neu": null
+      },
+      "geschlecht": {
+        "alt": null,
+        "neu": "weiblich"
+      },
+      "angelegt_am": {
+        "alt": null,
+        "neu": "2026-12-09T18:45:25.94564+00:00"
+      },
+      "gesperrt_am": {
+        "alt": null,
+        "neu": null
+      },
+      "auth_user_id": {
+        "alt": null,
+        "neu": "00000000-0000-4000-b000-000000000001"
+      },
+      "geburtsdatum": {
+        "alt": null,
+        "neu": "1970-03-14"
+      },
+      "geloescht_am": {
+        "alt": null,
+        "neu": null
+      },
+      "gesperrt_von": {
+        "alt": null,
+        "neu": null
+      },
+      "notfall_name": {
+        "alt": null,
+        "neu": null
+      },
+      "eingeladen_am": {
+        "alt": null,
+        "neu": "2026-12-09T18:45:25.94564+00:00"
+      },
+      "importiert_am": {
+        "alt": null,
+        "neu": null
+      },
+      "ebusy_person_id": {
+        "alt": null,
+        "neu": null
+      },
+      "notfall_telefon": {
+        "alt": null,
+        "neu": null
+      },
+      "notfall_beziehung": {
+        "alt": null,
+        "neu": null
+      },
+      "zugang_pausiert_am": {
+        "alt": null,
+        "neu": null
+      },
+      "loesch_erinnerung_am": {
+        "alt": null,
+        "neu": null
+      },
+      "staatsangehoerigkeit": {
+        "alt": null,
+        "neu": null
+      },
+      "volljaehrig_gemeldet_am": {
+        "alt": null,
+        "neu": null
+      },
+      "onboarding_stammdaten_am": {
+        "alt": null,
+        "neu": "2026-12-09T18:45:25.94564+00:00"
+      },
+      "onboarding_abgeschlossen_am": {
+        "alt": null,
+        "neu": "2026-12-09T18:45:25.94564+00:00"
+      }
+    },
+    "ereignis": null,
+    "kennung": {
+      "vorname": "Vera",
+      "nachname": "Vorstand"
+    },
+    "gehandelt_von": null,
+    "gehandelt_als": null,
+    "geaendert_am": "2026-12-09T18:45:25.94564+00:00"
+  },
+  {
+    "id": 113,
+    "tabelle": "personen",
+    "zeile_id": "00000000-0000-4000-a000-000000000011",
+    "betrifft_id": "00000000-0000-4000-a000-000000000011",
+    "aktion": "geaendert",
+    "aenderung": {
+      "gesperrt_am": {
+        "alt": null,
+        "neu": "2026-12-09T18:45:25.94564+00:00"
+      },
+      "gesperrt_von": {
+        "alt": null,
+        "neu": "00000000-0000-4000-a000-000000000001"
+      }
+    },
+    "ereignis": null,
+    "kennung": {
+      "vorname": "Gerd",
+      "nachname": "Gesperrt"
+    },
+    "gehandelt_von": null,
+    "gehandelt_als": null,
+    "geaendert_am": "2026-12-09T18:45:25.94564+00:00"
+  },
+  {
+    "id": 114,
+    "tabelle": "mitgliedschaften",
+    "zeile_id": "f3aa6b4b-5a14-46a2-881e-30470d1f4f0d",
+    "betrifft_id": "00000000-0000-4000-a000-000000000001",
+    "aktion": "angelegt",
+    "aenderung": {
+      "id": {
+        "alt": null,
+        "neu": "f3aa6b4b-5a14-46a2-881e-30470d1f4f0d"
+      },
+      "ende": {
+        "alt": null,
+        "neu": null
+      },
+      "beginn": {
+        "alt": null,
+        "neu": "1995-04-01"
+      },
+      "nummer": {
+        "alt": null,
+        "neu": "1"
+      },
+      "ebusy_id": {
+        "alt": null,
+        "neu": null
+      },
+      "herkunft": {
+        "alt": null,
+        "neu": "app"
+      },
+      "person_id": {
+        "alt": null,
+        "neu": "00000000-0000-4000-a000-000000000001"
+      },
+      "zahler_id": {
+        "alt": null,
+        "neu": null
+      },
+      "schluessel": {
+        "alt": null,
+        "neu": false
+      },
+      "spielrecht": {
+        "alt": null,
+        "neu": "eigener_verein"
+      },
+      "angelegt_am": {
+        "alt": null,
+        "neu": "2026-12-09T18:45:25.94564+00:00"
+      },
+      "gekuendigt_am": {
+        "alt": null,
+        "neu": null
+      },
+      "importiert_am": {
+        "alt": null,
+        "neu": null
+      },
+      "pfand_vor_app": {
+        "alt": null,
+        "neu": false
+      },
+      "spielrecht_seit": {
+        "alt": null,
+        "neu": null
+      },
+      "kuendigung_grund": {
+        "alt": null,
+        "neu": null
+      },
+      "pfand_erledigt_am": {
+        "alt": null,
+        "neu": null
+      },
+      "pfand_rueckgabe_am": {
+        "alt": null,
+        "neu": null
+      },
+      "austritt_vollzogen_am": {
+        "alt": null,
+        "neu": null
+      },
+      "beitragsgemeinschaft_id": {
+        "alt": null,
+        "neu": null
+      },
+      "kuendigung_bestaetigt_am": {
+        "alt": null,
+        "neu": null
+      },
+      "kuendigung_bestaetigt_von": {
+        "alt": null,
+        "neu": null
+      }
+    },
+    "ereignis": null,
+    "kennung": {
+      "nummer": "1"
+    },
+    "gehandelt_von": null,
+    "gehandelt_als": null,
+    "geaendert_am": "2026-12-09T18:45:25.94564+00:00"
+  },
+  {
+    "id": 125,
+    "tabelle": "rollen",
+    "zeile_id": null,
+    "betrifft_id": "00000000-0000-4000-a000-000000000001",
+    "aktion": "angelegt",
+    "aenderung": {
+      "rolle": {
+        "alt": null,
+        "neu": "vorstand"
+      },
+      "person_id": {
+        "alt": null,
+        "neu": "00000000-0000-4000-a000-000000000001"
+      },
+      "erteilt_am": {
+        "alt": null,
+        "neu": "2026-12-09T18:45:25.94564+00:00"
+      },
+      "erteilt_von": {
+        "alt": null,
+        "neu": null
+      }
+    },
+    "ereignis": null,
+    "kennung": {
+      "rolle": "vorstand"
+    },
+    "gehandelt_von": null,
+    "gehandelt_als": null,
+    "geaendert_am": "2026-12-09T18:45:25.94564+00:00"
+  },
+  {
+    "id": 128,
+    "tabelle": "vertretungen",
+    "zeile_id": "f056cff4-2bc1-40b2-85a4-a427996cd3bd",
+    "betrifft_id": "00000000-0000-4000-a000-000000000008",
+    "aktion": "angelegt",
+    "aenderung": {
+      "id": {
+        "alt": null,
+        "neu": "f056cff4-2bc1-40b2-85a4-a427996cd3bd"
+      },
+      "art": {
+        "alt": null,
+        "neu": "erziehungsberechtigt"
+      },
+      "beendet_am": {
+        "alt": null,
+        "neu": null
+      },
+      "angelegt_am": {
+        "alt": null,
+        "neu": "2026-12-09T18:45:25.94564+00:00"
+      },
+      "beendet_von": {
+        "alt": null,
+        "neu": null
+      },
+      "gueltig_bis": {
+        "alt": null,
+        "neu": "2031-05-10"
+      },
+      "angelegt_von": {
+        "alt": null,
+        "neu": "00000000-0000-4000-a000-000000000001"
+      },
+      "vertreter_id": {
+        "alt": null,
+        "neu": "00000000-0000-4000-a000-000000000007"
+      },
+      "vertretene_id": {
+        "alt": null,
+        "neu": "00000000-0000-4000-a000-000000000008"
+      }
+    },
+    "ereignis": null,
+    "kennung": {
+      "gueltig_bis": "2031-05-10",
+      "vertreter_id": "00000000-0000-4000-a000-000000000007"
+    },
+    "gehandelt_von": null,
+    "gehandelt_als": null,
+    "geaendert_am": "2026-12-09T18:45:25.94564+00:00"
+  },
+  {
+    "id": 130,
+    "tabelle": "rechtstexte",
+    "zeile_id": "b56fe601-04b3-4203-ba84-d268b7a14cea",
+    "betrifft_id": null,
+    "aktion": "angelegt",
+    "aenderung": {
+      "id": {
+        "alt": null,
+        "neu": "b56fe601-04b3-4203-ba84-d268b7a14cea"
+      },
+      "code": {
+        "alt": null,
+        "neu": "satzung"
+      },
+      "aktiv": {
+        "alt": null,
+        "neu": true
+      },
+      "titel": {
+        "alt": null,
+        "neu": "Satzung"
+      },
+      "fassung": {
+        "alt": null,
+        "neu": 1
+      },
+      "gilt_fuer": {
+        "alt": null,
+        "neu": "mitglieder"
+      },
+      "gueltig_ab": {
+        "alt": null,
+        "neu": "2026-12-09"
+      },
+      "angelegt_am": {
+        "alt": null,
+        "neu": "2026-12-09T18:45:25.94564+00:00"
+      }
+    },
+    "ereignis": null,
+    "kennung": {
+      "code": "satzung",
+      "titel": "Satzung",
+      "fassung": 1
+    },
+    "gehandelt_von": null,
+    "gehandelt_als": null,
+    "geaendert_am": "2026-12-09T18:45:25.94564+00:00"
+  },
+  {
+    "id": 133,
+    "tabelle": "zustimmungen",
+    "zeile_id": "471913c8-5655-4eaf-8953-11fc9e8faafc",
+    "betrifft_id": "00000000-0000-4000-a000-000000000001",
+    "aktion": "angelegt",
+    "aenderung": {
+      "id": {
+        "alt": null,
+        "neu": "471913c8-5655-4eaf-8953-11fc9e8faafc"
+      },
+      "code": {
+        "alt": null,
+        "neu": "satzung"
+      },
+      "fassung": {
+        "alt": null,
+        "neu": 1
+      },
+      "person_id": {
+        "alt": null,
+        "neu": "00000000-0000-4000-a000-000000000001"
+      },
+      "erteilt_am": {
+        "alt": null,
+        "neu": "2026-12-09T18:45:25.94564+00:00"
+      },
+      "erteilt_von": {
+        "alt": null,
+        "neu": "00000000-0000-4000-a000-000000000001"
+      }
+    },
+    "ereignis": null,
+    "kennung": {
+      "code": "satzung",
+      "fassung": 1
+    },
+    "gehandelt_von": null,
+    "gehandelt_als": null,
+    "geaendert_am": "2026-12-09T18:45:25.94564+00:00"
+  },
+  {
+    "id": 165,
+    "tabelle": "merkmale",
+    "zeile_id": "d7a02f8c-e33f-4113-9106-3b0794ab715b",
+    "betrifft_id": "00000000-0000-4000-a000-000000000004",
+    "aktion": "angelegt",
+    "aenderung": {
+      "id": {
+        "alt": null,
+        "neu": "d7a02f8c-e33f-4113-9106-3b0794ab715b"
+      },
+      "textwert": {
+        "alt": null,
+        "neu": "ja"
+      },
+      "option_id": {
+        "alt": null,
+        "neu": null
+      },
+      "person_id": {
+        "alt": null,
+        "neu": "00000000-0000-4000-a000-000000000004"
+      },
+      "gesetzt_am": {
+        "alt": null,
+        "neu": "2026-12-09T18:45:25.94564+00:00"
+      },
+      "gesetzt_von": {
+        "alt": null,
+        "neu": "00000000-0000-4000-a000-000000000004"
+      },
+      "merkmalsart_id": {
+        "alt": null,
+        "neu": "0829d60a-2e4c-4e04-bd21-ef51f5dc3807"
+      }
+    },
+    "ereignis": null,
+    "kennung": {
+      "merkmalsart_id": "0829d60a-2e4c-4e04-bd21-ef51f5dc3807"
+    },
+    "gehandelt_von": null,
+    "gehandelt_als": null,
+    "geaendert_am": "2026-12-09T18:45:25.94564+00:00"
+  },
+  {
+    "id": 169,
+    "tabelle": "mitgliedschaften",
+    "zeile_id": "ebf236eb-a241-4e21-95a9-6ca59e7e2a85",
+    "betrifft_id": "00000000-0000-4000-a000-000000000005",
+    "aktion": "geaendert",
+    "aenderung": {
+      "ende": {
+        "alt": null,
+        "neu": "2026-12-31"
+      },
+      "gekuendigt_am": {
+        "alt": null,
+        "neu": "2026-12-09T18:45:25.94564+00:00"
+      },
+      "kuendigung_grund": {
+        "alt": null,
+        "neu": "Umzug"
+      }
+    },
+    "ereignis": null,
+    "kennung": {
+      "nummer": "5"
+    },
+    "gehandelt_von": null,
+    "gehandelt_als": null,
+    "geaendert_am": "2026-12-09T18:45:25.94564+00:00"
+  },
+  {
+    "id": 170,
+    "tabelle": "beitragsstaffeln",
+    "zeile_id": "746eac9b-49f9-4d84-9fb5-07de06700d02",
+    "betrifft_id": null,
+    "aktion": "angelegt",
+    "aenderung": {
+      "id": {
+        "alt": null,
+        "neu": "746eac9b-49f9-4d84-9fb5-07de06700d02"
+      },
+      "monat_bis": {
+        "alt": null,
+        "neu": 9
+      },
+      "monat_von": {
+        "alt": null,
+        "neu": 7
+      },
+      "angelegt_am": {
+        "alt": null,
+        "neu": "2026-12-09T18:45:25.94564+00:00"
+      },
+      "anteil_prozent": {
+        "alt": null,
+        "neu": 50
+      },
+      "beitragsart_id": {
+        "alt": null,
+        "neu": "63054c60-d3d1-49db-8561-0488d96ca5aa"
+      }
+    },
+    "ereignis": null,
+    "kennung": {
+      "monat_bis": 9,
+      "monat_von": 7,
+      "anteil_prozent": 50,
+      "beitragsart_id": "63054c60-d3d1-49db-8561-0488d96ca5aa"
+    },
+    "gehandelt_von": null,
+    "gehandelt_als": null,
+    "geaendert_am": "2026-12-09T18:45:25.94564+00:00"
+  },
+  {
+    "id": 172,
+    "tabelle": "beitragsgemeinschaften",
+    "zeile_id": "00000000-0000-4000-d000-000000000001",
+    "betrifft_id": null,
+    "aktion": "angelegt",
+    "aenderung": {
+      "id": {
+        "alt": null,
+        "neu": "00000000-0000-4000-d000-000000000001"
+      },
+      "art": {
+        "alt": null,
+        "neu": "paar"
+      },
+      "angelegt_am": {
+        "alt": null,
+        "neu": "2026-12-09T18:45:25.94564+00:00"
+      },
+      "angelegt_von": {
+        "alt": null,
+        "neu": "00000000-0000-4000-a000-000000000001"
+      },
+      "aufgeloest_am": {
+        "alt": null,
+        "neu": null
+      }
+    },
+    "ereignis": null,
+    "kennung": {
+      "art": "paar"
+    },
+    "gehandelt_von": null,
+    "gehandelt_als": null,
+    "geaendert_am": "2026-12-09T18:45:25.94564+00:00"
+  },
+  {
+    "id": 175,
+    "tabelle": "beitragszuordnungen",
+    "zeile_id": "d251566b-34da-451f-90f8-c52484fa505d",
+    "betrifft_id": null,
+    "aktion": "angelegt",
+    "aenderung": {
+      "id": {
+        "alt": null,
+        "neu": "d251566b-34da-451f-90f8-c52484fa505d"
+      },
+      "hinweis": {
+        "alt": null,
+        "neu": null
+      },
+      "gueltig_ab": {
+        "alt": null,
+        "neu": "1995-04-01"
+      },
+      "angelegt_am": {
+        "alt": null,
+        "neu": "2026-12-09T18:45:25.94564+00:00"
+      },
+      "gueltig_bis": {
+        "alt": null,
+        "neu": null
+      },
+      "angelegt_von": {
+        "alt": null,
+        "neu": "00000000-0000-4000-a000-000000000001"
+      },
+      "beitragsart_id": {
+        "alt": null,
+        "neu": "63054c60-d3d1-49db-8561-0488d96ca5aa"
+      },
+      "mitgliedschaft_id": {
+        "alt": null,
+        "neu": "f3aa6b4b-5a14-46a2-881e-30470d1f4f0d"
+      }
+    },
+    "ereignis": null,
+    "kennung": {
+      "gueltig_ab": "1995-04-01",
+      "beitragsart_id": "63054c60-d3d1-49db-8561-0488d96ca5aa",
+      "mitgliedschaft_id": "f3aa6b4b-5a14-46a2-881e-30470d1f4f0d"
+    },
+    "gehandelt_von": null,
+    "gehandelt_als": null,
+    "geaendert_am": "2026-12-09T18:45:25.94564+00:00"
+  },
+  {
+    "id": 190,
+    "tabelle": "bankverbindungen",
+    "zeile_id": "f4ff3be6-71e6-4e85-9851-9c4b605b6272",
+    "betrifft_id": "00000000-0000-4000-a000-000000000001",
+    "aktion": "angelegt",
+    "aenderung": {
+      "id": {
+        "alt": null,
+        "neu": "f4ff3be6-71e6-4e85-9851-9c4b605b6272"
+      },
+      "aktiv": {
+        "alt": null,
+        "neu": true
+      },
+      "inhaber": {
+        "alt": null,
+        "neu": "Vera Vorstand"
+      },
+      "bank_name": {
+        "alt": null,
+        "neu": null
+      },
+      "iban_ende": {
+        "alt": null,
+        "neu": "0001"
+      },
+      "person_id": {
+        "alt": null,
+        "neu": "00000000-0000-4000-a000-000000000001"
+      },
+      "angelegt_am": {
+        "alt": null,
+        "neu": "2026-12-09T18:45:25.94564+00:00"
+      },
+      "angelegt_von": {
+        "alt": null,
+        "neu": null
+      }
+    },
+    "ereignis": null,
+    "kennung": {
+      "iban_ende": "0001"
+    },
+    "gehandelt_von": null,
+    "gehandelt_als": null,
+    "geaendert_am": "2026-12-09T18:45:25.94564+00:00"
+  },
+  {
+    "id": 191,
+    "tabelle": "mandate",
+    "zeile_id": "f19b1e2d-b5d1-4951-8d5b-1e2bcb74d92e",
+    "betrifft_id": "00000000-0000-4000-a000-000000000001",
+    "aktion": "angelegt",
+    "aenderung": {
+      "id": {
+        "alt": null,
+        "neu": "f19b1e2d-b5d1-4951-8d5b-1e2bcb74d92e"
+      },
+      "stand": {
+        "alt": null,
+        "neu": "aktiv"
+      },
+      "referenz": {
+        "alt": null,
+        "neu": "TCM-2026-00001"
+      },
+      "person_id": {
+        "alt": null,
+        "neu": "00000000-0000-4000-a000-000000000001"
+      },
+      "beendet_am": {
+        "alt": null,
+        "neu": null
+      },
+      "erteilt_am": {
+        "alt": null,
+        "neu": "2026-10-10"
+      },
+      "sperrgrund": {
+        "alt": null,
+        "neu": null
+      },
+      "angelegt_am": {
+        "alt": null,
+        "neu": "2026-12-09T18:45:25.94564+00:00"
+      },
+      "gesperrt_am": {
+        "alt": null,
+        "neu": null
+      },
+      "angelegt_von": {
+        "alt": null,
+        "neu": null
+      },
+      "gesperrt_von": {
+        "alt": null,
+        "neu": null
+      },
+      "bankverbindung_id": {
+        "alt": null,
+        "neu": "f4ff3be6-71e6-4e85-9851-9c4b605b6272"
+      },
+      "erteilt_online_am": {
+        "alt": null,
+        "neu": null
+      },
+      "inhaber_bestaetigt": {
+        "alt": null,
+        "neu": null
+      },
+      "zuletzt_genutzt_am": {
+        "alt": null,
+        "neu": null
+      }
+    },
+    "ereignis": null,
+    "kennung": {
+      "referenz": "TCM-2026-00001"
+    },
+    "gehandelt_von": null,
+    "gehandelt_als": null,
+    "geaendert_am": "2026-12-09T18:45:25.94564+00:00"
+  },
+  {
+    "id": 202,
+    "tabelle": "einzuege",
+    "zeile_id": "4f9963c7-e041-48a4-bcc4-1285451b288f",
+    "betrifft_id": null,
+    "aktion": "angelegt",
+    "aenderung": {
+      "stand": {
+        "alt": null,
+        "neu": "entwurf"
+      },
+      "datei_pfad": {
+        "alt": null,
+        "neu": null
+      },
+      "abbruch_grund": {
+        "alt": null,
+        "neu": null
+      },
+      "eingereicht_am": {
+        "alt": null,
+        "neu": null
+      }
+    },
+    "ereignis": null,
+    "kennung": {
+      "einzugstag": "2026-12-23",
+      "bezeichnung": "Umlage Platzpflege"
+    },
+    "gehandelt_von": null,
+    "gehandelt_als": null,
+    "geaendert_am": "2026-12-09T18:45:25.94564+00:00"
+  },
+  {
+    "id": 203,
+    "tabelle": "lastschriften",
+    "zeile_id": null,
+    "betrifft_id": null,
+    "aktion": "ereignis",
+    "aenderung": {},
+    "ereignis": "einzug_angelegt",
+    "kennung": {
+      "txid": "1400/4f9963c7-e041-48a4-bcc4-1285451b288f",
+      "aktion": "angelegt",
+      "anzahl": 2,
+      "einzug_id": "4f9963c7-e041-48a4-bcc4-1285451b288f",
+      "betrag_cent": 5000
+    },
+    "gehandelt_von": null,
+    "gehandelt_als": null,
+    "geaendert_am": "2026-12-09T18:45:25.94564+00:00"
+  },
+  {
+    "id": 204,
+    "tabelle": "einzuege",
+    "zeile_id": "4f9963c7-e041-48a4-bcc4-1285451b288f",
+    "betrifft_id": null,
+    "aktion": "geaendert",
+    "aenderung": {
+      "stand": {
+        "alt": "entwurf",
+        "neu": "datei_erzeugt"
+      },
+      "datei_pfad": {
+        "alt": null,
+        "neu": "seed/4f9963c7-e041-48a4-bcc4-1285451b288f.xml"
+      }
+    },
+    "ereignis": null,
+    "kennung": {
+      "einzugstag": "2026-12-23",
+      "bezeichnung": "Umlage Platzpflege"
+    },
+    "gehandelt_von": null,
+    "gehandelt_als": null,
+    "geaendert_am": "2026-12-09T18:45:25.94564+00:00"
+  },
+  {
+    "id": 206,
+    "tabelle": "lastschriften",
+    "zeile_id": "6524d61a-97b0-42d0-8f1a-b6a9f2455720",
+    "betrifft_id": "00000000-0000-4000-a000-000000000004",
+    "aktion": "geaendert",
+    "aenderung": {
+      "stand": {
+        "alt": "geplant",
+        "neu": "eingereicht"
+      }
+    },
+    "ereignis": null,
+    "kennung": {
+      "kennung": "TCM-4F9963C7E041-6524D61A97B0",
+      "betrag_cent": 2500
+    },
+    "gehandelt_von": null,
+    "gehandelt_als": null,
+    "geaendert_am": "2026-12-09T18:45:25.94564+00:00"
+  },
+  {
+    "id": 210,
+    "tabelle": "mandate",
+    "zeile_id": "db752df8-3950-443f-8248-0a53717dd517",
+    "betrifft_id": "00000000-0000-4000-a000-000000000004",
+    "aktion": "geaendert",
+    "aenderung": {
+      "zuletzt_genutzt_am": {
+        "alt": null,
+        "neu": "2026-11-18"
+      }
+    },
+    "ereignis": null,
+    "kennung": {
+      "referenz": "TCM-2026-00004"
+    },
+    "gehandelt_von": null,
+    "gehandelt_als": null,
+    "geaendert_am": "2026-12-09T18:45:25.94564+00:00"
+  },
+  {
+    "id": 211,
+    "tabelle": "zahlungen",
+    "zeile_id": "928fc020-297d-47d5-a22a-a7c6112c9603",
+    "betrifft_id": null,
+    "aktion": "angelegt",
+    "aenderung": {
+      "id": {
+        "alt": null,
+        "neu": "928fc020-297d-47d5-a22a-a7c6112c9603"
+      },
+      "weg": {
+        "alt": null,
+        "neu": "lastschrift"
+      },
+      "datum": {
+        "alt": null,
+        "neu": "2026-11-18"
+      },
+      "quelle": {
+        "alt": null,
+        "neu": "lastschrift"
+      },
+      "angelegt_am": {
+        "alt": null,
+        "neu": "2026-12-09T18:45:26.044339+00:00"
+      },
+      "betrag_cent": {
+        "alt": null,
+        "neu": 2500
+      },
+      "gebucht_von": {
+        "alt": null,
+        "neu": null
+      },
+      "forderung_id": {
+        "alt": null,
+        "neu": "933cdb6a-c1fb-416e-86a7-d713ba55d3b2"
+      },
+      "rueckgabe_id": {
+        "alt": null,
+        "neu": null
+      },
+      "lastschrift_id": {
+        "alt": null,
+        "neu": "6524d61a-97b0-42d0-8f1a-b6a9f2455720"
+      }
+    },
+    "ereignis": null,
+    "kennung": {
+      "weg": "lastschrift",
+      "betrag_cent": 2500,
+      "forderung_id": "933cdb6a-c1fb-416e-86a7-d713ba55d3b2"
+    },
+    "gehandelt_von": null,
+    "gehandelt_als": null,
+    "geaendert_am": "2026-12-09T18:45:25.94564+00:00"
+  },
+  {
+    "id": 216,
+    "tabelle": "forderungen",
+    "zeile_id": "c34faf1c-d463-4ce3-a64c-8fe143c1f97b",
+    "betrifft_id": "00000000-0000-4000-a000-000000000005",
+    "aktion": "angelegt",
+    "aenderung": {
+      "id": {
+        "alt": null,
+        "neu": "c34faf1c-d463-4ce3-a64c-8fe143c1f97b"
+      },
+      "art": {
+        "alt": null,
+        "neu": "bankgebuehr"
+      },
+      "zeitraum": {
+        "alt": null,
+        "neu": null
+      },
+      "person_id": {
+        "alt": null,
+        "neu": "00000000-0000-4000-a000-000000000005"
+      },
+      "faellig_ab": {
+        "alt": null,
+        "neu": "2026-12-09"
+      },
+      "angelegt_am": {
+        "alt": null,
+        "neu": "2026-12-09T18:45:25.94564+00:00"
+      },
+      "belegung_id": {
+        "alt": null,
+        "neu": null
+      },
+      "betrag_cent": {
+        "alt": null,
+        "neu": 350
+      },
+      "bezeichnung": {
+        "alt": null,
+        "neu": "Bankgebühr zur Rücklastschrift vom 21.11.2026"
+      },
+      "anmeldung_id": {
+        "alt": null,
+        "neu": null
+      },
+      "storniert_am": {
+        "alt": null,
+        "neu": null
+      },
+      "storno_grund": {
+        "alt": null,
+        "neu": null
+      },
+      "storniert_von": {
+        "alt": null,
+        "neu": null
+      },
+      "mitgliedschaft_id": {
+        "alt": null,
+        "neu": null
+      },
+      "beitragszuordnung_id": {
+        "alt": null,
+        "neu": null
+      }
+    },
+    "ereignis": null,
+    "kennung": {
+      "zeitraum": null,
+      "betrag_cent": 350,
+      "bezeichnung": "Bankgebühr zur Rücklastschrift vom 21.11.2026"
+    },
+    "gehandelt_von": "00000000-0000-4000-a000-000000000001",
+    "gehandelt_als": "00000000-0000-4000-b000-000000000001",
+    "geaendert_am": "2026-12-09T18:45:25.94564+00:00"
+  },
+  {
+    "id": 217,
+    "tabelle": "rueckgaben",
+    "zeile_id": "aac9c905-6b33-4738-9291-953a78909623",
+    "betrifft_id": null,
+    "aktion": "angelegt",
+    "aenderung": {
+      "id": {
+        "alt": null,
+        "neu": "aac9c905-6b33-4738-9291-953a78909623"
+      },
+      "datum": {
+        "alt": null,
+        "neu": "2026-11-21"
+      },
+      "folge": {
+        "alt": null,
+        "neu": "erneut"
+      },
+      "aufloesung": {
+        "alt": null,
+        "neu": null
+      },
+      "angelegt_am": {
+        "alt": null,
+        "neu": "2026-12-09T18:45:26.052522+00:00"
+      },
+      "erfasst_von": {
+        "alt": null,
+        "neu": "00000000-0000-4000-a000-000000000001"
+      },
+      "aufgeloest_am": {
+        "alt": null,
+        "neu": null
+      },
+      "aufgeloest_von": {
+        "alt": null,
+        "neu": null
+      },
+      "lastschrift_id": {
+        "alt": null,
+        "neu": "55a0abe1-202f-429f-8633-3fdd46f0f16a"
+      },
+      "mandat_gesperrt": {
+        "alt": null,
+        "neu": false
+      },
+      "bankgebuehr_cent": {
+        "alt": null,
+        "neu": 350
+      },
+      "gebuehr_forderung_id": {
+        "alt": null,
+        "neu": "c34faf1c-d463-4ce3-a64c-8fe143c1f97b"
+      }
+    },
+    "ereignis": null,
+    "kennung": {
+      "folge": "erneut",
+      "lastschrift_id": "55a0abe1-202f-429f-8633-3fdd46f0f16a"
+    },
+    "gehandelt_von": "00000000-0000-4000-a000-000000000001",
+    "gehandelt_als": "00000000-0000-4000-b000-000000000001",
+    "geaendert_am": "2026-12-09T18:45:25.94564+00:00"
+  },
+  {
+    "id": 222,
+    "tabelle": "plaetze",
+    "zeile_id": "00000000-0000-4000-c000-000000000001",
+    "betrifft_id": null,
+    "aktion": "angelegt",
+    "aenderung": {
+      "id": {
+        "alt": null,
+        "neu": "00000000-0000-4000-c000-000000000001"
+      },
+      "name": {
+        "alt": null,
+        "neu": "Platz 1"
+      },
+      "aktiv": {
+        "alt": null,
+        "neu": true
+      },
+      "zusatz": {
+        "alt": null,
+        "neu": "Sandplatz"
+      },
+      "ebusy_id": {
+        "alt": null,
+        "neu": null
+      },
+      "kurzname": {
+        "alt": null,
+        "neu": "P1"
+      },
+      "position": {
+        "alt": null,
+        "neu": 1
+      }
+    },
+    "ereignis": null,
+    "kennung": {
+      "name": "Platz 1"
+    },
+    "gehandelt_von": null,
+    "gehandelt_als": null,
+    "geaendert_am": "2026-12-09T18:45:25.94564+00:00"
+  },
+  {
+    "id": 230,
+    "tabelle": "belegungen",
+    "zeile_id": null,
+    "betrifft_id": null,
+    "aktion": "ereignis",
+    "aenderung": {},
+    "ereignis": "sperrung_anlegen",
+    "kennung": {
+      "txid": "1400",
+      "titel": "Linien nachziehen",
+      "aktion": "angelegt",
+      "anzahl": 1,
+      "betrag_cent": 0
+    },
+    "gehandelt_von": "00000000-0000-4000-a000-000000000003",
+    "gehandelt_als": "00000000-0000-4000-b000-000000000003",
+    "geaendert_am": "2026-12-09T18:45:25.94564+00:00"
+  },
+  {
+    "id": 231,
+    "tabelle": "serien",
+    "zeile_id": "d3272657-3c32-4948-b956-dbd2fd9f0ed1",
+    "betrifft_id": null,
+    "aktion": "angelegt",
+    "aenderung": {
+      "id": {
+        "alt": null,
+        "neu": "d3272657-3c32-4948-b956-dbd2fd9f0ed1"
+      },
+      "ende": {
+        "alt": null,
+        "neu": "20:00:00"
+      },
+      "titel": {
+        "alt": null,
+        "neu": "Mannschaftstraining Herren"
+      },
+      "beginn": {
+        "alt": null,
+        "neu": "18:00:00"
+      },
+      "platz_id": {
+        "alt": null,
+        "neu": "00000000-0000-4000-c000-000000000004"
+      },
+      "wochentag": {
+        "alt": null,
+        "neu": 3
+      },
+      "gueltig_ab": {
+        "alt": null,
+        "neu": "2026-12-09"
+      },
+      "gueltig_bis": {
+        "alt": null,
+        "neu": "2027-02-02"
+      },
+      "angelegt_von": {
+        "alt": null,
+        "neu": "00000000-0000-4000-a000-000000000003"
+      },
+      "belegungsart_id": {
+        "alt": null,
+        "neu": "5424d178-ec61-4dfd-ab48-d1cf4c8e46c2"
+      }
+    },
+    "ereignis": null,
+    "kennung": {
+      "ende": "20:00:00",
+      "titel": "Mannschaftstraining Herren",
+      "beginn": "18:00:00",
+      "platz_id": "00000000-0000-4000-c000-000000000004",
+      "wochentag": 3
+    },
+    "gehandelt_von": "00000000-0000-4000-a000-000000000003",
+    "gehandelt_als": "00000000-0000-4000-b000-000000000003",
+    "geaendert_am": "2026-12-09T18:45:25.94564+00:00"
+  },
+  {
+    "id": 232,
+    "tabelle": "belegungen",
+    "zeile_id": null,
+    "betrifft_id": null,
+    "aktion": "ereignis",
+    "aenderung": {},
+    "ereignis": "serie_anlegen",
+    "kennung": {
+      "txid": "1400",
+      "titel": "Mannschaftstraining Herren",
+      "aktion": "angelegt",
+      "anzahl": 7,
+      "betrag_cent": 0
+    },
+    "gehandelt_von": "00000000-0000-4000-a000-000000000003",
+    "gehandelt_als": "00000000-0000-4000-b000-000000000003",
+    "geaendert_am": "2026-12-09T18:45:25.94564+00:00"
+  },
+  {
+    "id": 233,
+    "tabelle": "getraenke",
+    "zeile_id": "00000000-0000-4000-e000-000000000001",
+    "betrifft_id": null,
+    "aktion": "angelegt",
+    "aenderung": {
+      "id": {
+        "alt": null,
+        "neu": "00000000-0000-4000-e000-000000000001"
+      },
+      "name": {
+        "alt": null,
+        "neu": "Wasser still"
+      },
+      "aktiv": {
+        "alt": null,
+        "neu": true
+      },
+      "position": {
+        "alt": null,
+        "neu": 1
+      },
+      "kategorie": {
+        "alt": null,
+        "neu": "getraenk"
+      },
+      "beschreibung": {
+        "alt": null,
+        "neu": "0,5 l"
+      }
+    },
+    "ereignis": null,
+    "kennung": {
+      "name": "Wasser still"
+    },
+    "gehandelt_von": null,
+    "gehandelt_als": null,
+    "geaendert_am": "2026-12-09T18:45:25.94564+00:00"
+  },
+  {
+    "id": 244,
+    "tabelle": "getraenkepreise",
+    "zeile_id": null,
+    "betrifft_id": null,
+    "aktion": "angelegt",
+    "aenderung": {
+      "gueltig_ab": {
+        "alt": null,
+        "neu": "2026-01-01"
+      },
+      "preis_cent": {
+        "alt": null,
+        "neu": 150
+      },
+      "getraenk_id": {
+        "alt": null,
+        "neu": "00000000-0000-4000-e000-000000000001"
+      }
+    },
+    "ereignis": null,
+    "kennung": {
+      "gueltig_ab": "2026-01-01",
+      "preis_cent": 150,
+      "getraenk_id": "00000000-0000-4000-e000-000000000001"
+    },
+    "gehandelt_von": null,
+    "gehandelt_als": null,
+    "geaendert_am": "2026-12-09T18:45:25.94564+00:00"
+  },
+  {
+    "id": 256,
+    "tabelle": "forderungen",
+    "zeile_id": null,
+    "betrifft_id": null,
+    "aktion": "ereignis",
+    "aenderung": {},
+    "ereignis": "getraenke_abgerechnet",
+    "kennung": {
+      "txid": "1400/2026-11",
+      "monat": "2026-11",
+      "aktion": "angelegt",
+      "anzahl": 2,
+      "entnahmen": 3,
+      "betrag_cent": 1400
+    },
+    "gehandelt_von": null,
+    "gehandelt_als": null,
+    "geaendert_am": "2026-12-09T18:45:25.94564+00:00"
+  },
+  {
+    "id": 257,
+    "tabelle": "entnahmen",
+    "zeile_id": "d3670feb-4c0c-42c8-bfa3-6d9b5b3ac2ce",
+    "betrifft_id": "00000000-0000-4000-a000-000000000006",
+    "aktion": "ereignis",
+    "aenderung": {},
+    "ereignis": "entnahme_nachgetragen",
+    "kennung": {
+      "grund": null,
+      "menge": 2,
+      "monat": "2026-12",
+      "getraenk": "Wasser still",
+      "summe_cent": 300,
+      "getraenk_id": "00000000-0000-4000-e000-000000000001"
+    },
+    "gehandelt_von": "00000000-0000-4000-a000-000000000001",
+    "gehandelt_als": "00000000-0000-4000-b000-000000000001",
+    "geaendert_am": "2026-12-09T18:45:25.94564+00:00"
+  },
+  {
+    "id": 258,
+    "tabelle": "arbeitsdienst_regeln",
+    "zeile_id": null,
+    "betrifft_id": null,
+    "aktion": "angelegt",
+    "aenderung": {
+      "beitragsart_id": {
+        "alt": null,
+        "neu": "63054c60-d3d1-49db-8561-0488d96ca5aa"
+      },
+      "pflichtstunden": {
+        "alt": null,
+        "neu": 8
+      },
+      "gueltig_ab_jahr": {
+        "alt": null,
+        "neu": 2025
+      },
+      "pflichtstunden_erstes_jahr": {
+        "alt": null,
+        "neu": 4
+      }
+    },
+    "ereignis": null,
+    "kennung": {
+      "beitragsart_id": "63054c60-d3d1-49db-8561-0488d96ca5aa",
+      "pflichtstunden": 8,
+      "gueltig_ab_jahr": 2025,
+      "pflichtstunden_erstes_jahr": 4
+    },
+    "gehandelt_von": null,
+    "gehandelt_als": null,
+    "geaendert_am": "2026-12-09T18:45:25.94564+00:00"
+  },
+  {
+    "id": 261,
+    "tabelle": "veranstaltungen",
+    "zeile_id": "748a9cd9-e287-422f-9db1-b52ffea491e1",
+    "betrifft_id": null,
+    "aktion": "angelegt",
+    "aenderung": {
+      "id": {
+        "alt": null,
+        "neu": "748a9cd9-e287-422f-9db1-b52ffea491e1"
+      },
+      "art": {
+        "alt": null,
+        "neu": "fest"
+      },
+      "ort": {
+        "alt": null,
+        "neu": "Clubhaus"
+      },
+      "ende": {
+        "alt": null,
+        "neu": "2027-01-08T21:00:00+00:00"
+      },
+      "stand": {
+        "alt": null,
+        "neu": "veroeffentlicht"
+      },
+      "titel": {
+        "alt": null,
+        "neu": "Sommerfest"
+      },
+      "beginn": {
+        "alt": null,
+        "neu": "2027-01-08T14:00:00+00:00"
+      },
+      "plaetze": {
+        "alt": null,
+        "neu": 4
+      },
+      "stunden": {
+        "alt": null,
+        "neu": null
+      },
+      "abgesagt_am": {
+        "alt": null,
+        "neu": null
+      },
+      "angelegt_von": {
+        "alt": null,
+        "neu": "00000000-0000-4000-a000-000000000001"
+      },
+      "beschreibung": {
+        "alt": null,
+        "neu": "Grillen und Doppel-Turnier für alle."
+      },
+      "gebuehr_cent": {
+        "alt": null,
+        "neu": 2000
+      },
+      "mit_anmeldung": {
+        "alt": null,
+        "neu": true
+      },
+      "anmeldeschluss": {
+        "alt": null,
+        "neu": "2027-01-03T22:59:00+00:00"
+      },
+      "veroeffentlicht_am": {
+        "alt": null,
+        "neu": "2026-12-09T18:45:25.94564+00:00"
+      },
+      "begleitpersonen_erlaubt": {
+        "alt": null,
+        "neu": true
+      }
+    },
+    "ereignis": null,
+    "kennung": {
+      "titel": "Sommerfest",
+      "beginn": "2027-01-08T14:00:00+00:00"
+    },
+    "gehandelt_von": "00000000-0000-4000-a000-000000000001",
+    "gehandelt_als": "00000000-0000-4000-b000-000000000001",
+    "geaendert_am": "2026-12-09T18:45:25.94564+00:00"
+  },
+  {
+    "id": 266,
+    "tabelle": "anmeldungen",
+    "zeile_id": "4ae4a8e8-26ca-42f9-8265-d957900d5790",
+    "betrifft_id": "00000000-0000-4000-a000-000000000004",
+    "aktion": "ereignis",
+    "aenderung": {},
+    "ereignis": "stunden_bestaetigt",
+    "kennung": {
+      "stand": "angemeldet",
+      "titel": "Hecke schneiden",
+      "beginn": "2026-11-19T08:00:00+00:00",
+      "stunden": 3,
+      "begleitpersonen": 0,
+      "veranstaltung_id": "96f7eff9-c826-43df-8eaf-10e292755b43"
+    },
+    "gehandelt_von": "00000000-0000-4000-a000-000000000003",
+    "gehandelt_als": "00000000-0000-4000-b000-000000000003",
+    "geaendert_am": "2026-12-09T18:45:25.94564+00:00"
+  },
+  {
+    "id": 275,
+    "tabelle": "forderungen",
+    "zeile_id": null,
+    "betrifft_id": null,
+    "aktion": "ereignis",
+    "aenderung": {},
+    "ereignis": "arbeitsdienst_abgerechnet",
+    "kennung": {
+      "jahr": 2025,
+      "txid": "1400/arbeitsdienst/2025",
+      "aktion": "angelegt",
+      "anzahl": 2,
+      "betrag_cent": 19500,
+      "abrechnungen": 8
+    },
+    "gehandelt_von": "00000000-0000-4000-a000-000000000001",
+    "gehandelt_als": "00000000-0000-4000-b000-000000000001",
+    "geaendert_am": "2026-12-09T18:45:25.94564+00:00"
+  },
+  {
+    "id": 276,
+    "tabelle": "kiosk_geraete",
+    "zeile_id": "22770775-4878-4fb4-a921-88e3beed80c5",
+    "betrifft_id": null,
+    "aktion": "angelegt",
+    "aenderung": {
+      "id": {
+        "alt": null,
+        "neu": "22770775-4878-4fb4-a921-88e3beed80c5"
+      },
+      "ort": {
+        "alt": null,
+        "neu": "Clubheim"
+      },
+      "name": {
+        "alt": null,
+        "neu": "Theke Clubheim"
+      },
+      "aktiv": {
+        "alt": null,
+        "neu": true
+      },
+      "angelegt_von": {
+        "alt": null,
+        "neu": "00000000-0000-4000-a000-000000000001"
+      }
+    },
+    "ereignis": null,
+    "kennung": {
+      "name": "Theke Clubheim"
+    },
+    "gehandelt_von": null,
+    "gehandelt_als": null,
+    "geaendert_am": "2026-12-09T18:45:25.94564+00:00"
+  },
+  {
+    "id": 6640,
+    "tabelle": "einzuege",
+    "zeile_id": "462e6ffd-bb24-4521-b9ed-13c71ceff1cc",
+    "betrifft_id": null,
+    "aktion": "ereignis",
+    "aenderung": {},
+    "ereignis": "bankdatei_erzeugt",
+    "kennung": {
+      "anzahl": 2,
+      "betrag_cent": 8850
+    },
+    "gehandelt_von": "00000000-0000-4000-a000-000000000001",
+    "gehandelt_als": "00000000-0000-4000-b000-000000000001",
+    "geaendert_am": "2026-12-09T19:36:17.098459+00:00"
+  },
+  {
+    "id": 64,
+    "tabelle": "einstellungen",
+    "zeile_id": null,
+    "betrifft_id": null,
+    "aktion": "geaendert",
+    "aenderung": {
+      "nur_verwaltung": {
+        "alt": false,
+        "neu": true
+      }
+    },
+    "ereignis": null,
+    "kennung": {
+      "schluessel": "sepa.glaeubiger_iban",
+      "bezeichnung": "IBAN des Vereins"
+    },
+    "gehandelt_von": null,
+    "gehandelt_als": null,
+    "geaendert_am": "2026-12-09T18:45:25.848303+00:00"
+  }
+]

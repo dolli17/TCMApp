@@ -1,0 +1,22 @@
+[
+  {
+    "id": "462e6ffd-bb24-4521-b9ed-13c71ceff1cc",
+    "stand": "entwurf",
+    "anzahl": 2,
+    "einzugstag": "2026-12-23",
+    "rueckgaben": 0,
+    "summe_cent": 8850,
+    "automatisch": false,
+    "bezeichnung": "Einzug 23.12.2026"
+  },
+  {
+    "id": "4f9963c7-e041-48a4-bcc4-1285451b288f",
+    "stand": "abgeschlossen",
+    "anzahl": 2,
+    "einzugstag": "2026-11-18",
+    "rueckgaben": 1,
+    "summe_cent": 5000,
+    "automatisch": false,
+    "bezeichnung": "Umlage Platzpflege"
+  }
+]

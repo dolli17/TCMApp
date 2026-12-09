@@ -2,6 +2,7 @@
  * Golden Files, Bereich geld: Geld (money.test.ts, forderungen.test.ts). Paket 2.
  */
 
+import { Constants } from "../../database.types";
 import { type GoldenEingabe } from "../hilfen";
 
 const formatCentsFaelle: GoldenEingabe[] = [
@@ -10,7 +11,8 @@ const formatCentsFaelle: GoldenEingabe[] = [
   { name: "Cent", input: { cents: 5 } },
 ];
 
-const chargeKindFaelle: GoldenEingabe[] = ["fee", "drinks", "work_duty", "event", "guest", "deposit", "misc"].map(
+// Je Wert des Enums forderungsart ein Fall, in der Reihenfolge des Enums.
+const chargeKindFaelle: GoldenEingabe[] = Constants.public.Enums.forderungsart.map(
   (kind) => ({ name: kind, input: { kind } }),
 );
 

@@ -139,7 +139,7 @@ Die Tabelle `protokoll` trägt `tabelle`, `zeile_id`, `betrifft_id`, `aktion`, `
 - `ProtokollEintrag` mit diesen Feldern.
 - `PROTOKOLL_BEREICHE` mit den neuen Tabellennamen. Test: Jede Tabelle in `public` aus `database.types.ts` steht in genau einem Bereich oder in einer ausdrücklichen Liste „ohne Protokoll“.
 - `protokollVorgang` und `protokollSatz`: Sätze je Tabelle, Aktion und Ereignis. Die Ereignisse kommen aus den Migrationen (alle Aufrufe, die ein Ereignis ins Protokoll schreiben, etwa über `private.protokollieren` oder die Helfer `*_protokollieren`). Der PR führt die Liste der Ereignisse mit ihrem Satz auf. Ein unbekanntes Ereignis ergibt einen allgemeinen Satz mit dem Namen des Ereignisses, keinen Fehler.
-- `gehandelt_als` (für wen gehandelt wurde, wenn ein Vertreter handelt): Der Satz nennt beide („Eva Elternteil für Kai Elternteil“).
+- Wer gehandelt hat: Subjekt des Satzes ist die Person aus `gehandelt_von`, ohne Person das Konto aus `gehandelt_als` (etwa die Theke), ohne beides „Die App“. `gehandelt_als` ist das Konto in `auth.users`, mit dem gehandelt wurde, nicht die vertretene Person. Für wen gehandelt wurde, steht in `betrifft_id`; der Satz nennt es („Eva Elternteil hat Buchung „Training“ für Kai Elternteil angelegt“). Berichtigt nach Entscheidung von Lucas (PR #233); vorher stand hier, `gehandelt_als` nenne die vertretene Person.
 - Feldnamen in `aenderung` bekommen eine Beschriftung für die häufigen Felder; die übrigen erscheinen mit ihrem Namen.
 - `berlinTagesbeginn` bleibt.
 
@@ -153,7 +153,7 @@ Die Tabelle `protokoll` trägt `tabelle`, `zeile_id`, `betrifft_id`, `aktion`, `
 6. `buildPain008` für beide Fassungen, mit und ohne BIC; `validateBatch` für jede verbliebene Prüfung.
 7. `kasseTodos`, `adminTodos`: jeder Eintrag aus 6.2 einzeln, die Reihenfolge, und nichts bei leeren Eingaben.
 8. Einstellungen: Gruppen gegen die Migrationen, Vorprüfung, `einstellungenAenderung` (nur Geändertes, Betrag in Cent).
-9. Protokoll: Bereiche gegen die Tabellen, Sätze für Anlegen, Ändern, Löschen, Lesen und mindestens fünf Ereignisse, `gehandelt_als`.
+9. Protokoll: Bereiche gegen die Tabellen, Sätze für Anlegen, Ändern, Löschen, Lesen und mindestens fünf Ereignisse, die Handelnden (Person, Konto, App).
 10. Golden-Test grün; `pnpm --filter @tcm/core typecheck` und `test`, ESLint über `packages`.
 
 ## 10. Was der PR nennt

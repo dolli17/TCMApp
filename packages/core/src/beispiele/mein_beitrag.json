@@ -1,0 +1,17 @@
+{
+  "partner": {
+    "name": "Clara Cross"
+  },
+  "naechste": null,
+  "person_id": "00000000-0000-4000-a000-000000000004",
+  "beitragsart": {
+    "id": "fa327b2e-a33b-49ee-8792-d5dec639c81d",
+    "jahr": 2026,
+    "name": "Erwachsener Paare",
+    "gueltig_ab": "2015-04-01",
+    "betrag_cent": 15000,
+    "gueltig_bis": null,
+    "anteil_prozent": 100
+  },
+  "mitgliedschaft_id": "26aa609f-a04a-4277-be49-271556d65a98"
+}

@@ -1,0 +1,20 @@
+[
+  {
+    "name": "Clara Cross",
+    "anzahl": 2,
+    "mandat": "keins",
+    "zahler_id": "00000000-0000-4000-a000-000000000006",
+    "summe_cent": 8400,
+    "kind_ohne_zahler": false,
+    "aelteste_faelligkeit": "2026-12-09"
+  },
+  {
+    "name": "Gerd Gesperrt",
+    "anzahl": 2,
+    "mandat": "keins",
+    "zahler_id": "00000000-0000-4000-a000-000000000011",
+    "summe_cent": 12500,
+    "kind_ohne_zahler": false,
+    "aelteste_faelligkeit": "2026-12-09"
+  }
+]

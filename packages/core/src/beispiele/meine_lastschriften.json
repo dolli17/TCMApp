@@ -1,0 +1,37 @@
+[
+  {
+    "id": "494b4e5b-28f2-40f0-9af3-3f2a98a7fa68",
+    "stand": "geplant",
+    "posten": [
+      {
+        "vorname": "Bernd",
+        "betrag_cent": 2500,
+        "bezeichnung": "Umlage Platzpflege"
+      },
+      {
+        "vorname": "Bernd",
+        "betrag_cent": 350,
+        "bezeichnung": "Bankgebühr zur Rücklastschrift vom 21.11.2026"
+      }
+    ],
+    "einzugstag": "2026-12-23",
+    "betrag_cent": 2850,
+    "mandatsreferenz": "TCM-2026-00005",
+    "rueckgabe_datum": null
+  },
+  {
+    "id": "55a0abe1-202f-429f-8633-3fdd46f0f16a",
+    "stand": "zurueckgegeben",
+    "posten": [
+      {
+        "vorname": "Bernd",
+        "betrag_cent": 2500,
+        "bezeichnung": "Umlage Platzpflege"
+      }
+    ],
+    "einzugstag": "2026-11-18",
+    "betrag_cent": 2500,
+    "mandatsreferenz": "TCM-2026-00005",
+    "rueckgabe_datum": "2026-11-21"
+  }
+]

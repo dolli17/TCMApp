@@ -1,7 +1,7 @@
 /**
  * pain.008 erzeugen
  *
- * Unterstuetzt zwei Versionen, weil die deutsche Kreditwirtschaft gerade von
+ * Unterstuetzt zwei Fassungen, weil die deutsche Kreditwirtschaft gerade von
  * .02 auf .08 umstellt und beide je nach Bank noch akzeptiert werden. Welche
  * eure Bank beim Upload nimmt, steht in den Einstellungen unter
  * sepa.pain_version - falsch geraten heisst, die Datei wird ohne brauchbare
@@ -82,8 +82,12 @@ export function painNamespace(version: PainVersion): string {
 /**
  * Erzeugt die Lastschriftdatei.
  *
- * Bricht ab, wenn die Pruefung Fehler meldet - eine Datei mit einem
- * erloschenen Mandat oder einer falschen IBAN darf gar nicht erst entstehen.
+ * Bricht ab, wenn die Pruefung Fehler meldet - eine Datei mit einer falschen
+ * IBAN darf gar nicht erst entstehen. Ob die Mandate gelten, hat die
+ * Datenbank schon in einzug_datei_daten geprueft.
+ *
+ * Ohne BIC (bic undefined) schreibt sie den Zweig <Othr><Id>NOTPROVIDED</Id>,
+ * nie NOTPROVIDED als BIC.
  */
 export function buildPain008(
   batch: DirectDebitBatch,
@@ -105,9 +109,10 @@ export function buildPain008(
   const ctrlSum = centsToAmountString(sumCents(batch.items.map((i) => i.amountCents)));
   const anzahl = batch.items.length;
 
-  // Alle Posten teilen sich einen Sequenztyp; gemischte Typen muessten in
-  // getrennte PmtInf-Bloecke. Bei durchgehendem RCUR ist das kein Thema.
-  const seqTyp = batch.items[0]?.mandate.sequenceType ?? "RCUR";
+  // Ein Block fuer alle Lastschriften: Seit November 2016 darf auch die erste
+  // Lastschrift eines Mandats RCUR sein, einen anderen Sequenztyp gibt es
+  // nicht mehr (Teil 4, Abschnitt 2.2).
+  const seqTyp = "RCUR";
 
   const transaktionen = batch.items
     .map((item) => {
@@ -208,6 +213,16 @@ export function buildPain008(
   );
 }
 
+/**
+ * Summe und Zahl der Lastschriften der Datei, fuer
+ * einzug_datei_vermerken(p_einzug, p_pfad, p_summe_cent, p_anzahl). Die
+ * Datenbank vergleicht sie mit dem Einzug und weist eine Datei ab, die nicht
+ * passt.
+ */
+export function dateiSummen(batch: DirectDebitBatch): { summe_cent: number; anzahl: number } {
+  return { summe_cent: sumCents(batch.items.map((i) => i.amountCents)), anzahl: batch.items.length };
+}
+
 /** Dateiname nach dem Muster TCM-Lastschrift-2026-01-15.xml */
 export function pain008Filename(batch: DirectDebitBatch): string {
   return `TCM-Lastschrift-${isoDate(batch.collectionDate)}.xml`;
@@ -220,7 +235,7 @@ export function pain008Filename(batch: DirectDebitBatch): string {
  * Überschreiben, eine abgelegte Datei ist ein Beleg. Scheitert nach dem
  * Ablegen etwas, etwa das Abhaken des Laufs, lief ein zweiter Versuch unter
  * demselben Pfad sonst für immer gegen das fehlende Änderungsrecht. Welche
- * Datei gilt, steht danach in debit_batches.storage_path.
+ * Datei gilt, steht danach in einzuege.datei_pfad (einzug_datei_vermerken).
  */
 export function lastschriftPfad(batchId: string, dateiname: string, versuch: string): string {
   return `${batchId}/${versuch}/${dateiname}`;
