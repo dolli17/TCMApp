@@ -162,14 +162,14 @@ Neu in Paket 3, ohne Vorgänger: `beitragsstaffel_setzen`, `mein_beitrag`, `antr
 | `private.forderung_aus_entwurf` | H | geld | `private.forderung_aus_lastschrift` |
 | `private.forderung_gesperrt` | H | geld | `private.forderung_einzugsstand` mit `private.forderung_hand_pruefen` |
 | `private.forderung_wem` | H | geld, person | `private.forderung_person_name` |
-| `private.gastgebuehr_entfallen` | H | geld | Paket 5: `private.gastgebuehr_abgleichen` (eine Stelle für die Gastgebühr) |
+| `private.gastgebuehr_entfallen` | H | geld | Paket 5: entfällt; die Gastgebühr entsteht erst mit Spielbeginn (`private.gastgebuehren_erzeugen`), danach berichtigt `private.gastgebuehr_abgleichen` |
 | `private.guard_collection_date` | T | geld | `private.einzug_schuetzen` (Einzugstag und Stände) |
 | `private.guard_prenotification` | T | geld | `private.einzugstag_pruefen` (Frist der Vorabankündigung beim Anlegen) |
 | `private.next_mandate_reference` | H | geld, person | `private.naechste_mandatsreferenz` |
 | `private.onboarding_status` | H | geld, person, sonstiges | `private.onboarding_schritte` (Paket 2; den Schritt `mandat` ergänzt Paket 4) |
 | `private.sepa_mandatstext` | H |  | `private.mandatstext` |
-| `private.sync_guest_charges` | H | geld | Paket 5: `private.gastgebuehr_abgleichen` |
-| `private.waive_guest_charges` | H | geld | Paket 5: `private.gastgebuehr_abgleichen` |
+| `private.sync_guest_charges` | H | geld | Paket 5: Lauf `private.gastgebuehren_erzeugen` (ab Spielbeginn) und `private.gastgebuehr_abgleichen` (Berichtigung mit vollen Rechten) |
+| `private.waive_guest_charges` | H | geld | Paket 5: entfällt; vor Spielbeginn gibt es keine Gebühr, danach `private.gastgebuehr_abgleichen` |
 | `public.add_bank_account` | R | geld, person | `mandat_erteilen` (Konto), `mandat_erfassen` (Verwaltung); eine Bankverbindung entsteht nur mit einem Mandat |
 | `public.add_charges_to_debit_batch` | R | geld | entfällt (Einzug von Hand über `einzug_vorbereiten` mit Tag und Arten) |
 | `public.announce_charges` | R | geld, sonstiges | `einzug_vorbereiten` (die Vorabankündigung entsteht mit dem Einzug) |
@@ -270,7 +270,7 @@ Neu in Paket 4, ohne Vorgänger: `mandat_vorschau`, `zahlen_beenden`, `mandat_sp
 | `public.upsert_booking_type` | R | plaetze | `public.belegungsart_speichern` |
 | `public.upsert_court` | R | plaetze | `public.platz_speichern` |
 
-Neu in Paket 5, ohne Vorgänger: `sperrung_aufheben` (Teil von `cancel_booking`); in `private`: `pruefe_platzverwaltung`, `belegung_melden` (die eine Stelle für Benachrichtigungen des Pakets), `belegungen_verdraengen` (die eine Stelle fürs Verdrängen), `einstellung_uhrzeit`, `pruefe_platz_aktiv`, `sperrart`, `plaetze_der_sperrung`, `pruefe_darf_buchen`, `mitspieler_pruefen`, `gaeste_pruefen`, `pruefe_kontingent`, `pruefe_spielzeit`, `pruefe_mindestbesetzung`, `besetzung_vermerken`, `gastgebuehr_abgleichen` (ersetzt `sync_guest_charges`, `waive_guest_charges`, `gastgebuehr_entfallen`). Ersetzt per `create or replace`: `private.protokollieren` (Sammelmodus nur bei `fremd_oder_sperre`, Tabelle `belegungen`), `private.austritt_vollziehen` (künftige eigene Buchungen stornieren, aus fremden austragen).
+Neu in Paket 5, ohne Vorgänger: `sperrung_aufheben` (Teil von `cancel_booking`); in `private`: `pruefe_platzverwaltung`, `belegung_melden` (die eine Stelle für Benachrichtigungen des Pakets), `belegungen_verdraengen` (die eine Stelle fürs Verdrängen), `einstellung_uhrzeit`, `pruefe_platz_aktiv`, `sperrart`, `plaetze_der_sperrung`, `pruefe_darf_buchen`, `mitspieler_pruefen`, `gaeste_pruefen`, `pruefe_kontingent`, `pruefe_spielzeit`, `pruefe_mindestbesetzung`, `besetzung_vermerken`, `gastgebuehren_erzeugen` (Lauf, pg_cron `gastgebuehren` alle 15 Minuten, Entscheidung vom 09.12.2026), `gastgebuehren_anlegen`, `gastgebuehr_abgleichen` (zusammen ersetzen sie `sync_guest_charges`, `waive_guest_charges`, `gastgebuehr_entfallen`). Ersetzt per `create or replace`: `private.protokollieren` (Sammelmodus nur bei `fremd_oder_sperre`, Tabelle `belegungen`), `private.austritt_vollziehen` (künftige eigene Buchungen stornieren, aus fremden austragen).
 
 ## Paket 6
 

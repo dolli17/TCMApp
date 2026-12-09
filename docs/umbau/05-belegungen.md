@@ -92,6 +92,7 @@ Buchungen und Sperrungen in einer Tabelle. Ein Serientermin ist eine Sperrung mi
 | `angelegt_von` | uuid | `created_by` | die handelnde Person; set null |
 | `angelegt_am` | timestamptz | | |
 | `ebusy_id` | bigint | | eindeutig, nur Import |
+| `gastgebuehr_am` | timestamptz | | wann der Lauf die Gastgebühren dieser Buchung erzeugt hat, auch ohne Gäste; leer = noch nicht (7). Nicht für `authenticated` lesbar |
 
 - **Keine Überschneidung:** `exclude using gist (platz_id with =, zeit with &&) where (storniert_am is null)`. Das gilt zwischen Buchung, Sperrung und Serientermin.
 - Der Trigger, der die Filter leert, wenn die Suche endet, bleibt. Ein Storno beendet die Suche immer.
@@ -245,13 +246,15 @@ Wie bisher: Ohne `p_verdraengen` bricht die RPC ab, wenn etwas im Weg liegt, und
 1. Jeder Platz muss aktiv sein. Doppelte Plätze in der Liste zählen einmal.
 2. Verdrängt wird über `private.belegungen_verdraengen`. Grund ist der Titel, sonst der Name der Art.
 3. Raster, Öffnungszeiten und Vorlauf gelten für Sperrungen weiterhin nicht.
+4. Laufende Buchungen (begonnen, nicht beendet) werden verdrängt. Liegt eine schon beendete geltende Belegung (`upper(zeit) <= now()`) im Zeitraum, wird die Sperrung abgewiesen, auch mit `p_verdraengen`: „Im Zeitraum liegen Buchungen, die schon gespielt sind. Beginne die Sperrung später.“ Bei `sperrung_aendern` zählt die geänderte Sperrung selbst nicht (Entscheidung vom 09.12.2026).
 
 ### 5.2 Serien
 
 Wie bisher. Anders:
 
-1. `serie_anlegen` verlangt einen Titel, einen aktiven Platz, einen Wochentag von 0 bis 6 und `gueltig_bis >= gueltig_ab`, jeweils mit eigener Meldung. Termine entstehen erst ab heute; `gueltig_ab` darf zurückliegen.
-2. `serie_beenden` storniert nur Termine ab heute. Ein `p_ab` vor heute gilt als heute.
+1. `serie_anlegen` verlangt einen Titel, einen aktiven Platz, einen Wochentag von 0 bis 6 und `gueltig_bis >= gueltig_ab`, jeweils mit eigener Meldung. Termine entstehen nur, wenn sie noch nicht begonnen haben (`lower(zeit) > now()`); `gueltig_ab` darf zurückliegen.
+2. `serie_beenden` storniert nur Termine ab `p_ab`, die noch nicht begonnen haben. Ein `p_ab` vor heute gilt als heute.
+2a. `serie_aendern` sagt nur Termine ab, die noch nicht begonnen haben, und legt nur solche neu; ein neuer Termin, der einen laufenden eigenen überschneidet, entsteht nicht. `serie_vorschau` zeigt ebenso nur Termine, die noch nicht begonnen haben. Ein heutiger Termin, der schon begonnen hat, entsteht nicht und wird nicht storniert (Entscheidung vom 09.12.2026).
 3. Verdrängt wird über `private.belegungen_verdraengen`, Grund ist der Titel.
 4. Die Sammeleinträge im Protokoll bleiben (`serie_anlegen`, `serie_aendern`, `serie_beenden`). `sperrung_anlegen` und `sperrung_aendern` sammeln ebenso.
 
@@ -270,15 +273,24 @@ Eine Sperre der Person (`gesperrt_am`) storniert nichts. „Konto löschen“ br
 
 ## 7. Gastgebühr
 
-Eine Stelle: **`private.gastgebuehr_abgleichen(p_belegung)`**. Sie läuft nach jedem Anlegen, jeder Änderung der Besetzung, jedem Storno, jedem Verdrängen und jedem Umsetzen.
+**Die Gastgebühr entsteht erst mit Spielbeginn** (Entscheidung vom 09.12.2026). Bis dahin kann sich die Besetzung ändern und die Buchung storniert werden. Entsteht die Forderung erst danach, steckt vor Spielbeginn keine Gebühr in einer Bankdatei, die wieder weg müsste. `private.forderung_stornieren` aus Teil 4 bleibt unverändert.
 
-1. **Soll:** die Zahl der Gäste; 0, wenn die Belegung storniert ist.
-2. **Ist:** die nicht stornierten Forderungen mit `art = 'gastgebuehr'` und dieser `belegung_id`.
-3. **Zu wenige:** je fehlendem Gast `private.forderung_anlegen` für den Bucher und seine laufende Mitgliedschaft: Betrag aus `buchung.gastgebuehr_cent`, Bezeichnung „Gastgebühr <belegung_text>“, `faellig_ab` = Tag des Spiels, danach `belegung_id` setzen. Bei Gebühr 0 entsteht nichts.
-4. **Zu viele:** überzählige stornieren über `private.forderung_stornieren`, Grund „Gast ausgetragen“ oder „Buchung storniert“. Reihenfolge: offene zuerst, dann die jüngste. Der Abbau läuft auch, wenn die Gebühr inzwischen 0 ist.
-5. **Nach Spielbeginn** läuft der Abgleich nur, wenn jemand mit vollen Rechten handelt. Ein Storno oder Verdrängen nach Spielbeginn lässt die Gebühr stehen.
-6. **Was sich nicht stornieren lässt** (im Einzug, in einer Bankdatei, bezahlt), bleibt stehen. Die Änderung der Besetzung oder das Storno scheitert daran nicht. Die Verwaltung bekommt die Nachricht aus Teil 4 (`storno_offen`) oder, bei einer bezahlten Forderung, `gastgebuehr_pruefen`: „Die Gastgebühr von <Name> für <belegung_text> ist bezahlt, der Gast spielt aber nicht mit. Bitte von Hand ausgleichen.“
-7. **Umsetzen:** Bei nicht bezahlten Forderungen folgen Bezeichnung und `faellig_ab` dem neuen Termin.
+**Der Lauf `private.gastgebuehren_erzeugen()`**, per `pg_cron` alle 15 Minuten (Job `gastgebuehren`, Muster wie die Läufe in Teil 4):
+
+1. Er nimmt jede geltende Buchung mit `lower(zeit) <= now()` und `gastgebuehr_am is null`, sperrt ihre Zeile und prüft erneut. Hält jemand die Zeile gerade, nimmt sie der nächste Lauf.
+2. Je Gast legt er über `private.forderung_anlegen` eine Forderung an: für den Bucher und seine Mitgliedschaft vom Spieltag, Betrag aus `buchung.gastgebuehr_cent` zum Zeitpunkt des Laufs, Bezeichnung „Gastgebühr <belegung_text>“, `faellig_ab` = Tag des Spiels, danach `belegung_id`. Bei Gebühr 0 entsteht nichts.
+3. Er setzt `gastgebuehr_am`, auch ohne Gäste und bei Gebühr 0. Einmal je Buchung: Eine vom Vorstand stornierte Gebühr entsteht nicht neu.
+4. Jede Buchung läuft in einem eigenen Ausnahmeblock. Scheitert eine, bekommt die Verwaltung `lauf_gescheitert`, die übrigen laufen.
+
+**Vor dem Lauf** berühren Storno, Austragen, Verdrängen, Umsetzen und Austritt keine Forderung. Wird eine laufende Buchung storniert, bevor der Lauf sie erfasst hat, entsteht keine Gebühr. Das Mitglied sieht die Gebühr vor dem Spiel nicht in seiner Abrechnung; den Hinweis beim Buchen gibt `buchungsregeln().gastgebuehr_cent`.
+
+**Die Berichtigung `private.gastgebuehr_abgleichen(p_belegung)`**: Sie wird nach jedem Anlegen, jeder Änderung der Besetzung, jedem Storno, jedem Verdrängen und jedem Umsetzen aufgerufen, wirkt aber nur, wenn `gastgebuehr_am` gesetzt ist, die Buchung gilt und jemand mit vollen Rechten handelt. Ein Storno nach Spielbeginn lässt die Gebühr stehen; der Platzwart ändert nach Beginn nichts.
+
+1. **Soll:** die Zahl der Gäste. **Ist:** die nicht stornierten Forderungen mit `art = 'gastgebuehr'` und dieser `belegung_id`.
+2. **Zu wenige:** wie im Lauf.
+3. **Zu viele:** überzählige stornieren über `private.forderung_stornieren`, Grund „Gast ausgetragen“. Reihenfolge: was sich stornieren lässt zuerst, darin die jüngste. Der Abbau läuft auch, wenn die Gebühr inzwischen 0 ist.
+4. **Was sich nicht stornieren lässt** (im Einzug, in einer Bankdatei, bezahlt, erlassen), bleibt stehen. Die Änderung scheitert daran nicht. Die Verwaltung bekommt die Nachricht aus Teil 4 (`storno_offen`) oder, bei einer bezahlten Forderung, `gastgebuehr_pruefen` (je Belegung einmal, solange ungelesen): „Die Gastgebühr von <Name> für <belegung_text> ist bezahlt, der Gast spielt aber nicht mit. Bitte von Hand ausgleichen.“ Eine erlassene bleibt still.
+5. **Umsetzen:** Bei Forderungen, die weder bezahlt sind noch in einer Bankdatei stecken, folgen Bezeichnung und `faellig_ab` dem neuen Termin.
 
 Wer zahlt, entscheidet Teil 4: der Zahler der Mitgliedschaft. Bucht ein Kind mit Gast, zahlt der Elternteil.
 
@@ -301,13 +313,13 @@ Pflichtpunkte, die über die alten Tests hinausgehen:
 11. Jede RPC der Mitglieder weist ein Konto ohne abgeschlossenes Onboarding ab.
 12. Der Platzwart sieht Belegungen, die älter als 7 Tage sind; ein Mitglied nur eigene.
 13. Jede RPC aus Abschnitt 5 weist ein Mitglied mit dem einen Text ab; die vier Stammdaten-RPCs weisen den Platzwart ab.
-14. Verdrängen: derselbe Text bei Sperrung und Serie, die Suche endet, die Gastgebühr ist storniert.
+14. Verdrängen: derselbe Text bei Sperrung und Serie, die Suche endet, eine Gastgebühr entsteht nicht.
 15. `serie_beenden` mit einem Tag in der Vergangenheit lässt vergangene Termine stehen.
-16. Gastgebühr: je Gast eine Forderung mit `belegung_id`, `faellig_ab` = Spieltag, zahlbar vom Zahler der Mitgliedschaft.
-17. Gastgebühr: weniger Gäste, Storno und Verdrängen vor Spielbeginn stornieren die Forderung; nach Spielbeginn bleibt sie.
-18. Gastgebühr: Eine Forderung im Einzug oder eine bezahlte bleibt stehen, die Aktion gelingt, die Verwaltung bekommt die Nachricht.
-19. Gastgebühr: Umsetzen ändert Bezeichnung und `faellig_ab`; vor dem Spieltag ist die Forderung nicht einziehbar (`private.forderung_einziehbar`).
-20. Gastgebühr: Steht die Einstellung auf 0, entsteht nichts, und bestehende werden beim Austragen trotzdem storniert.
+16. Gastgebühr: Vor Spielbeginn gibt es keine Forderung. Der Lauf legt je Gast genau eine an, mit `belegung_id`, `faellig_ab` = Spieltag, zahlbar vom Zahler der Mitgliedschaft; zweimal gelaufen, entsteht nichts doppelt.
+17. Gastgebühr: Gast vor Beginn ausgetragen, Buchung storniert oder verdrängt: danach keine Forderung. Nach Spielbeginn bleibt die erzeugte. Eine vom Vorstand stornierte entsteht nicht neu.
+18. Gastgebühr: Berichtigung durch den Vorstand nach dem Lauf (Gast dazu, Gast weg); eine Forderung im Einzug, in einer Bankdatei oder eine bezahlte bleibt stehen, die Aktion gelingt, die Verwaltung bekommt die Nachricht. Der Platzwart ändert nach Beginn nichts.
+19. Gastgebühr: Umsetzen durch den Vorstand nach dem Lauf ändert die Bezeichnung; eine Forderung in einer Bankdatei bleibt, wie sie ist.
+20. Gastgebühr: Steht die Einstellung auf 0, entsteht nichts, und bestehende werden bei einer Berichtigung trotzdem storniert.
 21. Austritt: eigene künftige Buchungen sind storniert, fremde bleiben ohne die Person, vergangene bleiben unberührt.
 22. `anon` führt keine RPC aus und liest keine Tabelle; die Theke liest nur `buchungsregeln()`.
 
@@ -347,11 +359,13 @@ Jeder Punkt behebt eine Lücke des alten Stands. Die Regel selbst ändert sich n
 | Verdrängen viermal ausgeschrieben, zwei Wortlaute | eine Stelle, ein Wortlaut |
 | Storno beim Archivieren ließ die Suche stehen | jedes Storno beendet die Suche |
 | Der Platzwart sah Buchungen nach 7 Tagen nicht mehr | sieht alle |
-| `end_series` mit altem Datum stornierte Vergangenes | nur ab heute |
-| `create_series` ohne Titel möglich, legte Termine in der Vergangenheit an | Titel Pflicht, Termine ab heute |
+| `end_series` mit altem Datum stornierte Vergangenes | nur Termine, die noch nicht begonnen haben |
+| `create_series` ohne Titel möglich, legte Termine in der Vergangenheit an | Titel Pflicht, nur Termine, die noch nicht begonnen haben |
+| Eine Sperrung über schon Gespieltes stornierte es und meldete „fällt aus“ | abgewiesen; laufende werden verdrängt |
 | Gastgebühr fiel mal durch Löschen, mal durch Erlass weg | immer Storno |
 | Gast austragen scheiterte, wenn die Gebühr in einer Bankdatei steckte; ein Storno ließ sie still stehen | beides gelingt, die Verwaltung erfährt es |
 | Bei Gebühr 0 wurden alte Forderungen nicht mehr abgebaut | Abbau läuft immer |
+| Gastgebühr entstand beim Buchen und folgte jeder Änderung | entsteht mit Spielbeginn durch einen Lauf; danach berichtigen nur volle Rechte |
 | Einziehbar ab Spielbeginn (Uhrzeit) | fällig ab dem Spieltag |
 | Sperrung aufheben lief über das Storno einer Buchung | eigene RPC |
 | Übersichten antworteten ohne Recht leer | werfen |
@@ -364,3 +378,13 @@ Jeder Punkt behebt eine Lücke des alten Stands. Die Regel selbst ändert sich n
 3. **Austritt eines Mitspielers:** Die fremde Buchung bleibt bestehen, der Bucher bekommt eine Nachricht (6). Wer sich selbst austrägt, storniert weiterhin die ganze Buchung.
 4. **Gastgebühr, die schon eingezogen wird:** Austragen und Storno gelingen, die Gebühr bleibt, die Verwaltung gleicht von Hand aus (7, Punkt 6).
 5. **Sperre einer Person:** Ihre künftigen Buchungen bleiben stehen; die Platzverwaltung storniert von Hand.
+
+### Entscheidungen von Lucas (09.12.2026, zu PR 222)
+
+6. **Unbekannte Buchungsart:** „Die Buchungsart "<Schlüssel>" gibt es nicht.“ in `buchung_anlegen` und `private.sperrart`, damit `translateDbError` die Meldung durchreicht.
+7. **Gastgebühr entsteht erst mit Spielbeginn** durch den Lauf `private.gastgebuehren_erzeugen` (7). Das ersetzt die Frage nach dem wiederholten `storno_offen`; `private.forderung_stornieren` aus Teil 4 bleibt unverändert.
+8. **Erlassene überzählige Gastgebühr:** bleibt still; `gastgebuehr_pruefen` nur bei Stand `bezahlt` (7).
+9. **Serien:** `serie_anlegen`, `serie_aendern`, `serie_beenden` und `serie_vorschau` fassen nur Termine an, die noch nicht begonnen haben (5.2).
+10. **Gastgebühr nach Austritt:** Es gilt die Mitgliedschaft vom Spieltag (7).
+11. **Reste in `alt/`:** Der Umlaut-Test zur Gastgebühr aus `alt/37` gehört zu Paket 5; `alt/04` (`booking.*`) und `alt/41` bleiben für Paket 8.
+12. **Sperrung mit Beginn in der Vergangenheit:** Schon Gespieltes im Zeitraum weist die Sperrung ab, laufende Buchungen werden verdrängt (5.1).
