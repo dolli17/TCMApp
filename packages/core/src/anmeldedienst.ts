@@ -147,6 +147,8 @@ export const anmeldedienstSatz = {
   hinweisGescheitert: (alt: string) =>
     `Der Hinweis an die alte Adresse ${alt} ließ sich nicht verschicken. Bitte die Person selbst informieren.`,
   thekeAngelegt: (name: string) => `Das Thekengerät „${name}“ ist angelegt.`,
+  /** Hängt an die Meldung, wenn ein eben angelegtes Konto nach einem Fehler nicht wieder verschwand. */
+  kontoBleibt: (grund: string) => `Das eben angelegte Konto ließ sich nicht wieder löschen: ${grund}`,
 } as const;
 
 export type AnfrageGelesen = { ok: true; anfrage: AnmeldedienstAnfrage } | { ok: false; meldung: string };

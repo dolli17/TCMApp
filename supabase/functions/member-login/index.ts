@@ -1,115 +1,78 @@
 /**
- * Login-Verwaltung für Mitglieder.
+ * Der Anmeldedienst: Zugänge in auth.users (Teil 14, Abschnitt 5).
  *
- * Jedes Mitglied hat einen Login (CHECK members_login_pflicht). Deshalb läuft
- * hier auch das Anlegen und das Annehmen eines Antrags (zuerst der Login, dann
- * das Mitglied), das Ändern der E-Mail (Mitglied und Login gleich halten) und
- * das Löschen bzw. Anonymisieren (der Login geht mit).
+ * Seit dem Umbau entsteht zuerst die Person, danach der Zugang. Personen
+ * anlegen, Anträge annehmen, sperren und Konten löschen tut der Client direkt
+ * über die RPCs (person_anlegen, antragsperson_annehmen, person_sperren,
+ * konto_loeschen, konto_loeschen_verwaltung). Hier bleibt nur, was den
+ * Dienstschlüssel braucht: Konten in auth.users anlegen, einladen, Passwörter
+ * zurücksetzen, die Adresse in auth ändern, Konten für die Theke anlegen und
+ * den Stand der Anmeldung lesen. Der Dienstschlüssel darf die Serverseite nie
+ * verlassen; deshalb dieser eine, eng umrissene Ort.
  *
- * Alles, was diese Funktion tut, könnte auch eine Server Action tun — bis auf
- * eines: Konten in `auth.users` anlegen, einladen, sperren und löschen geht nur
- * mit dem Service-Schlüssel. Und der darf die Serverseite nie verlassen, schon
- * gar nicht in ein Next.js-Bundle. Deshalb dieser eine, eng umrissene Ort.
+ * Der Vertrag (Aktionen, Felder, Antwort, Sätze) steht in
+ * packages/core/src/anmeldedienst.ts; daneben liegt ein Symlink.
  *
- * Die Reihenfolge ist wesentlich:
+ * Das Tor, in dieser Reihenfolge:
  *
- *   1. Das mitgeschickte Token an einen gewöhnlichen Anon-Client geben und
- *      `getUser()` aufrufen. Das prüft Signatur und Ablauf serverseitig. Ein
- *      selbst dekodiertes Token würde nichts beweisen.
- *   2. Mit demselben Client `am_i_admin()` aufrufen — die Berechtigung
- *      entscheidet die Datenbank, nicht eine Liste in dieser Datei.
- *   3. Erst danach den Service-Client erzeugen.
+ *   1. Nur POST, sonst 405. Ohne Authorization 401.
+ *   2. getUser() mit dem Token des Aufrufers an einem Anon-Client. Das prüft
+ *      Signatur und Ablauf serverseitig; ein selbst dekodiertes Token würde
+ *      nichts beweisen. Sonst 401.
+ *   3. anfrageLesen, sonst 400.
+ *   4. ich() mit dem Token des Aufrufers. Alle Aktionen außer kind_einladen
+ *      verlangen zugang und volle_rechte streng true. kind_einladen verlangt
+ *      zugang und ein vertretenes, minderjähriges Kind (kindPruefen). Sonst
+ *      403. Die Berechtigung entscheidet die Datenbank, nicht eine Liste in
+ *      dieser Datei.
+ *   5. Erst danach entsteht der Client mit dem Dienstschlüssel.
  *
- * Der Kommentar ist auf Deutsch wie der übrige App-Code; die Bezeichner sind
- * englisch wie überall an der Schnittstelle zur Infrastruktur.
+ * Die E-Mail-Adresse kommt immer aus der Datenbank (person_fuer_anmeldung),
+ * nie aus der Anfrage, außer bei email_aendern und theke_anlegen, wo sie der
+ * Gegenstand ist. Sonst könnte jemand mit vollen Rechten eine Einladung an
+ * eine beliebige Adresse schicken und hätte damit Zugang zu einer fremden
+ * Person.
+ *
+ * Kein Bann in auth: Eine gesperrte Person bekommt von der Datenbank nichts
+ * mehr (ich() liefert grund gesperrt). Ein zweiter Schalter in auth könnte
+ * nur auseinanderlaufen (Teil 14, Abschnitt 2).
  */
 
 import { createClient } from "jsr:@supabase/supabase-js@2";
-// Symlink auf packages/core/src/adresshinweis.ts, dort unter Test - wie
-// mailvorlage.ts in notification-mails.
+// Symlinks auf packages/core/src, dort unter Test.
 import { ADRESSHINWEIS_BETREFF, adresshinweisHtml, adresshinweisText } from "./adresshinweis.ts";
-// Symlink auf packages/core/src/brevo.ts, dort unter Test.
+import {
+  anfrageLesen,
+  ANMELDEDIENST_TEXT as T,
+  anmeldedienstSatz as S,
+  type AnmeldedienstAnfrage,
+  type AnmeldungStand,
+  type EinladenErgebnis,
+  thekePasswortPruefen,
+} from "./anmeldedienst.ts";
 import { beiBrevoSenden } from "./brevo.ts";
-
-type Aktion =
-  | "anlegen"
-  | "antrag_annehmen"
-  | "passwort_zuruecksetzen"
-  | "login_deaktivieren"
-  | "login_aktivieren"
-  | "email_aendern"
-  | "loeschen"
-  | "einladung_erneut"
-  | "einladung_status";
-
-interface Anfrage {
-  aktion: Aktion;
-  /** Bei allen Aktionen außer `anlegen` und `antrag_annehmen`. */
-  memberId?: string;
-  /** `anlegen`: die Parameter für create_member. */
-  daten?: Record<string, unknown>;
-  /** `antrag_annehmen`: der Antrag und die Wahl des Vorstands. */
-  antrag?: {
-    id: string;
-    nummer?: string;
-    beitragsart?: string;
-    eintritt?: string;
-  };
-  /** `email_aendern`: die neue Adresse. */
-  email?: string;
-  /** `loeschen`: endgültig löschen oder anonymisieren. */
-  art?: "loeschen" | "anonymisieren";
-  /** `loeschen` mit art `loeschen`: der Nachname als Bestätigung. */
-  nachname?: string;
-  /** `loeschen` mit art `anonymisieren`: der Grund fürs Protokoll. */
-  grund?: string;
-  /** `einladung_status`: die Mitglieder, deren Einladung interessiert. */
-  memberIds?: string[];
-}
-
-/**
- * Was beim Anlegen an create_member durchgereicht wird. Alles andere im
- * Anfragekörper fällt weg, insbesondere p_auth_user_id: den Login legt diese
- * Funktion selbst an.
- */
-const ANLEGE_PARAMETER = [
-  "p_first_name",
-  "p_last_name",
-  "p_email",
-  "p_birthday",
-  "p_gender",
-  "p_salutation",
-  "p_title",
-  "p_phone",
-  "p_mobile",
-  "p_street",
-  "p_postcode",
-  "p_city",
-  "p_country_code",
-  "p_notes",
-  "p_number",
-  "p_started_on",
-  "p_fee_type_ids",
-] as const;
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY")!;
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const SITE_URL = Deno.env.get("SITE_URL") ?? "http://localhost:3000";
 // Derselbe Versandweg wie notification-mails: Auth verschickt beim Ändern der
-// Adresse durch einen Admin selbst keinen Hinweis (adminUserUpdate).
+// Adresse durch die Verwaltung selbst keinen Hinweis (adminUserUpdate).
 const BREVO_API_KEY = Deno.env.get("BREVO_API_KEY") ?? "";
 const MAIL_FROM = Deno.env.get("MAIL_FROM") ?? "TC Muckensturm <noreply@example.org>";
 
-/** Ein Bann, der praktisch nie abläuft – gesperrt bleibt gesperrt, bis jemand aufhebt. */
-const BANN_DAUER = "876000h";
+/** Der Kopf, mit dem der Client für eine vertretene Person handelt (HANDELN_KOPF in packages/core/src/ich.ts). */
+const HANDELN_KOPF = "x-tcm-person";
 
-function antwort(
-  ok: boolean,
-  meldung: string,
-  status = 200,
-  zusatz: Record<string, unknown> = {},
-): Response {
+type Client = ReturnType<typeof createClient>;
+
+interface DbFehler {
+  message: string;
+  code?: string;
+  details?: string | null;
+}
+
+function antwort(ok: boolean, meldung: string, status = 200, zusatz: Record<string, unknown> = {}): Response {
   return new Response(JSON.stringify({ ok, meldung, ...zusatz }), {
     status,
     headers: { "Content-Type": "application/json" },
@@ -118,701 +81,548 @@ function antwort(
 
 /**
  * Ein Fehler aus einer RPC, die mit dem Token des Aufrufers lief. Code und
- * Details gehen mit, damit das Web sie wie einen direkten RPC-Fehler
+ * Details gehen mit, damit der Client ihn wie einen direkten RPC-Fehler
  * übersetzen kann (translateDbError).
  */
-function dbFehler(error: { message: string; code?: string; details?: string | null }): Response {
+function dbFehler(error: DbFehler): Response {
   return antwort(false, error.message, 400, { code: error.code, details: error.details });
 }
 
+function istObjekt(wert: unknown): wert is Record<string, unknown> {
+  return typeof wert === "object" && wert !== null && !Array.isArray(wert);
+}
+
+function grundVon(fehler: unknown): string {
+  return fehler instanceof Error ? fehler.message : String(fehler);
+}
+
 Deno.serve(async (req) => {
-  if (req.method !== "POST") {
-    return antwort(false, "Nur POST.", 405);
-  }
-
+  // Tor 1
+  if (req.method !== "POST") return antwort(false, T.nurPost, 405);
   const token = req.headers.get("Authorization");
-  if (!token) {
-    return antwort(false, "Nicht angemeldet.", 401);
-  }
+  if (!token) return antwort(false, T.nichtAngemeldet, 401);
 
-  // 1. + 2.: Identität und Berechtigung prüfen – beides ohne Service-Schlüssel.
+  // Tor 2: ohne Dienstschlüssel.
   const alsAufrufer = createClient(SUPABASE_URL, ANON_KEY, {
     global: { headers: { Authorization: token } },
     auth: { persistSession: false },
   });
-
   const { data: benutzer, error: authFehler } = await alsAufrufer.auth.getUser();
-  if (authFehler || !benutzer?.user) {
-    return antwort(false, "Nicht angemeldet.", 401);
-  }
+  if (authFehler || !benutzer?.user) return antwort(false, T.nichtAngemeldet, 401);
 
-  const { data: istAdmin, error: rolleFehler } = await alsAufrufer.rpc("am_i_admin");
-  if (rolleFehler || istAdmin !== true) {
-    return antwort(false, "Zugänge verwalten dürfen nur Administratoren.", 403);
-  }
-
-  let anfrage: Anfrage;
+  // Tor 3
+  let json: unknown;
   try {
-    anfrage = await req.json();
+    json = await req.json();
   } catch {
-    return antwort(false, "Die Anfrage ist unvollständig.", 400);
+    return antwort(false, T.unvollstaendig, 400);
+  }
+  const gelesen = anfrageLesen(json);
+  if (!gelesen.ok) return antwort(false, gelesen.meldung, 400);
+  const anfrage = gelesen.anfrage;
+
+  // Tor 4: ich() mit dem Token des Aufrufers, ohne Kopf.
+  const { data: ich, error: ichFehler } = await alsAufrufer.rpc("ich");
+  const mitZugang = !ichFehler && istObjekt(ich) && ich.zugang === true;
+  if (anfrage.aktion === "kind_einladen") {
+    if (!mitZugang || !(await kindPruefen(token, ich, anfrage.personId))) {
+      return antwort(false, T.nurVertretenesKind, 403);
+    }
+  } else if (!mitZugang || ich.volle_rechte !== true) {
+    return antwort(false, T.keineVollenRechte, 403);
   }
 
-  const { aktion, memberId } = anfrage;
-  if (!aktion) {
-    return antwort(false, "Die Anfrage ist unvollständig.", 400);
-  }
-
-  // 3.: Ab hier mit Service-Schlüssel.
+  // Tor 5: ab hier mit Dienstschlüssel.
   const alsDienst = createClient(SUPABASE_URL, SERVICE_KEY, {
     auth: { persistSession: false },
   });
 
-  if (aktion === "einladung_status") {
-    try {
-      return await einladungStatus(alsDienst, anfrage.memberIds ?? []);
-    } catch (fehler) {
-      return antwort(false, fehler instanceof Error ? fehler.message : String(fehler), 400);
-    }
-  }
-
-  // Anlegen und Annehmen haben noch kein Mitglied, das sich nachlesen ließe.
-  if (aktion === "anlegen" || aktion === "antrag_annehmen") {
-    try {
-      return aktion === "anlegen"
-        ? await anlegen(alsAufrufer, alsDienst, anfrage.daten ?? {})
-        : await antragAnnehmen(alsAufrufer, alsDienst, anfrage.antrag);
-    } catch (fehler) {
-      return antwort(false, fehler instanceof Error ? fehler.message : String(fehler), 400);
-    }
-  }
-
-  if (!memberId) {
-    return antwort(false, "Die Anfrage ist unvollständig.", 400);
-  }
-
-  // Die E-Mail kommt aus der Datenbank, nie aus dem Anfragekörper: sonst
-  // könnte ein Admin eine Einladung an eine beliebige Adresse schicken und
-  // hätte damit einen Zugang zu einem fremden Mitgliedsdatensatz. (Beim
-  // Ändern der Adresse schreibt die Funktion sie zuerst über update_member in
-  // die Datenbank, mit den Rechten des Aufrufers.)
-  //
-  // Gelesen wird über eine RPC statt über die Tabelle: der Service-Schlüssel
-  // hat auf `members` bewusst kein SELECT – die Rechtehärtung des Projekts
-  // gibt neuen Tabellen erst einmal gar nichts frei. Die Funktion liefert
-  // genau die vier Felder, die hier gebraucht werden.
-  const mitglied = await mitgliedLesen(alsDienst, memberId);
-  if (!mitglied) {
-    return antwort(false, "Dieses Mitglied gibt es nicht.", 404);
-  }
-
   try {
-    switch (aktion) {
-      case "passwort_zuruecksetzen": {
-        if (!mitglied.auth_user_id || !mitglied.email) {
-          return antwort(false, "Dieses Mitglied hat keinen Zugang.", 400);
-        }
-        if (await istTestadresse(alsDienst, mitglied.email)) {
-          return antwort(false, TESTADRESSE, 400);
-        }
-
-        await protokolliere(alsAufrufer, mitglied.id, aktion);
-        const { error } = await alsDienst.auth.resetPasswordForEmail(mitglied.email, {
-          redirectTo: `${SITE_URL}/passwort-setzen`,
-        });
-        if (error) return antwort(false, error.message, 400);
-
-        return antwort(true, `Der Link zum Zurücksetzen ging an ${mitglied.email}.`);
-      }
-
-      case "einladung_erneut": {
-        if (!mitglied.auth_user_id || !mitglied.email) {
-          return antwort(false, "Dieses Mitglied hat keinen Zugang.", 400);
-        }
-        if (await istTestadresse(alsDienst, mitglied.email)) {
-          return antwort(false, TESTADRESSE, 400);
-        }
-
-        // Nur, solange das Onboarding offen ist. Danach ist das ein ganz
-        // normales Konto, und für ein vergessenes Passwort gibt es
-        // "Passwort zurücksetzen". Gelesen mit dem Token des Aufrufers: der
-        // Service-Schlüssel hat auf members kein SELECT.
-        const { data: zeile, error: leseFehler } = await alsAufrufer
-          .from("members")
-          .select("onboarding_completed_at")
-          .eq("id", mitglied.id)
-          .maybeSingle();
-        if (leseFehler) return dbFehler(leseFehler);
-        if ((zeile as { onboarding_completed_at: string | null } | null)?.onboarding_completed_at) {
-          return antwort(
-            false,
-            "Dieses Mitglied hat sein Konto schon eingerichtet. Für ein neues Passwort gibt es „Passwort zurücksetzen lassen“.",
-            400,
-          );
-        }
-
-        const { data: konto, error: kontoFehler } = await alsDienst.auth.admin.getUserById(
-          mitglied.auth_user_id,
-        );
-        if (kontoFehler || !konto?.user) {
-          return antwort(false, kontoFehler?.message ?? "Den Login gibt es nicht mehr.", 400);
-        }
-
-        // Der Login bleibt, wie er ist (Login-Pflicht): kein Löschen und neu
-        // Anlegen. Lokal mit Mailpit geprüft:
-        //  - Unbestätigt (Link nie geöffnet): inviteUserByEmail schickt für
-        //    den bestehenden Login eine neue Einladung. Der alte Link verfällt.
-        //  - Bestätigt, aber nicht fertig (Link geöffnet, kein Passwort oder
-        //    Onboarding abgebrochen): eine zweite Einladung lehnt Supabase ab
-        //    ("already been registered"). Dann ein Recovery-Link, der auf
-        //    dieselbe Seite /passwort-setzen führt.
-        const bestaetigt = Boolean(konto.user.email_confirmed_at);
-        await protokolliere(alsAufrufer, mitglied.id, aktion);
-        const { error } = bestaetigt
-          ? await alsDienst.auth.resetPasswordForEmail(mitglied.email, {
-              redirectTo: `${SITE_URL}/passwort-setzen`,
-            })
-          : await alsDienst.auth.admin.inviteUserByEmail(mitglied.email, {
-              redirectTo: `${SITE_URL}/passwort-setzen`,
-            });
-        if (error) return antwort(false, error.message, 400);
-
-        return antwort(
-          true,
-          `Ein neuer Einladungslink ging an ${mitglied.email}. Der bisherige Link gilt nicht mehr.`,
-        );
-      }
-
-      case "login_deaktivieren":
-      case "login_aktivieren": {
-        if (!mitglied.auth_user_id) {
-          return antwort(false, "Dieses Mitglied hat keinen Zugang.", 400);
-        }
-
-        const sperren = aktion === "login_deaktivieren";
-        if (sperren && !(await bleibtEinAdmin(alsAufrufer, mitglied.id))) {
-          return antwort(false, LETZTER_ADMIN, 400);
-        }
-
-        // Gesperrt wird, nicht gelöscht: eine Sperre lässt sich zurücknehmen,
-        // ein gelöschtes Konto nicht.
-        const { error } = await alsDienst.auth.admin.updateUserById(mitglied.auth_user_id, {
-          ban_duration: sperren ? BANN_DAUER : "none",
-        });
-        if (error) return antwort(false, error.message, 400);
-
-        // Mit dem Token des Aufrufers, damit das Protokoll den Admin als
-        // Urheber festhält (O27).
-        await rpc(alsAufrufer, "set_login_disabled", {
-          p_member_id: mitglied.id,
-          p_disabled: sperren,
-        });
-
-        return antwort(true, sperren ? "Zugang gesperrt." : "Zugang wieder freigegeben.");
-      }
-
-      case "email_aendern": {
-        const neu = (anfrage.email ?? "").trim().toLowerCase();
-        if (!neu) {
-          return antwort(false, "Ohne E-Mail-Adresse geht es nicht.", 400);
-        }
-        if (neu === (mitglied.email ?? "").toLowerCase()) {
-          return antwort(true, "Die E-Mail-Adresse ist unverändert.");
-        }
-
-        // Erst die Datenbank: dort sitzen Rechte, Eindeutigkeit und die
-        // E-Mail-Pflicht. Was sie ablehnt, erreicht den Login gar nicht.
-        const { error: dbError } = await alsAufrufer.rpc("update_member", {
-          p_member_id: mitglied.id,
-          p_patch: { email: neu },
-        });
-        if (dbError) return dbFehler(dbError);
-
-        if (mitglied.auth_user_id) {
-          const { error } = await alsDienst.auth.admin.updateUserById(mitglied.auth_user_id, {
-            email: neu,
-            email_confirm: true,
-          });
-
-          if (error) {
-            // Zurück auf die alte Adresse, damit Mitglied und Login nicht
-            // auseinanderlaufen – genau das soll diese Aktion verhindern.
-            const { error: zurueckFehler } = await alsAufrufer.rpc("update_member", {
-              p_member_id: mitglied.id,
-              p_patch: { email: mitglied.email },
-            });
-            if (zurueckFehler) {
-              // B20: Dann stimmen beide nicht mehr überein, und genau das
-              // muss der Admin erfahren.
-              return antwort(
-                false,
-                `Die neue Adresse steht jetzt beim Mitglied, die Anmeldung läuft aber weiter über die alte. ` +
-                  `Bitte die Adresse noch einmal speichern. (${error.message}; ${zurueckFehler.message})`,
-                400,
-                { teilweise: true },
-              );
-            }
-            return antwort(
-              false,
-              `Die Adresse ließ sich im Login nicht ändern, deshalb bleibt die alte: ${error.message}`,
-              400,
-            );
-          }
-        }
-
-        // Ohne Login sind nur Archivierte: dort gibt es keine Anmeldung.
-        const gespeichert = mitglied.auth_user_id
-          ? "E-Mail-Adresse gespeichert, auch für die Anmeldung."
-          : "E-Mail-Adresse gespeichert.";
-
-        // S18: Die alte Adresse erfährt davon. Die Änderung selbst ist da schon
-        // durch; scheitert nur der Hinweis, sagt die Meldung genau das (B20).
-        const hinweis = await hinweisAnAlteAdresse(alsDienst, mitglied);
-        if (hinweis === null) return antwort(true, gespeichert);
-        return antwort(true, `${gespeichert} ${hinweis}`, 200, { teilweise: true, hinweis });
-      }
-
-      case "loeschen": {
-        const anonymisieren = anfrage.art === "anonymisieren";
-        if (!(await bleibtEinAdmin(alsAufrufer, mitglied.id))) {
-          return antwort(false, LETZTER_ADMIN, 400);
-        }
-
-        // Die Datenbank entscheidet, ob das geht: Rechte, Bestätigung über den
-        // Nachnamen, Buchhaltung. Erst danach geht der Login.
-        const { error: dbError } = anonymisieren
-          ? await alsAufrufer.rpc("anonymize_member", {
-              p_member_id: mitglied.id,
-              p_reason: anfrage.grund || undefined,
-            })
-          : await alsAufrufer.rpc("delete_member", {
-              p_member_id: mitglied.id,
-              p_confirm_name: anfrage.nachname ?? "",
-            });
-        if (dbError) return dbFehler(dbError);
-
-        const erledigt = anonymisieren
-          ? "Mitglied anonymisiert. Die Buchhaltung bleibt vollständig."
-          : "Mitglied gelöscht.";
-
-        if (mitglied.auth_user_id) {
-          const { error } = await alsDienst.auth.admin.deleteUser(mitglied.auth_user_id);
-          if (error) {
-            return antwort(
-              false,
-              `${erledigt} Der Login ließ sich aber nicht löschen: ${error.message}`,
-              400,
-            );
-          }
-        }
-
-        return antwort(true, erledigt);
-      }
-
-      default:
-        return antwort(false, "Unbekannte Aktion.", 400);
-    }
+    return await ausfuehren(anfrage, alsAufrufer, alsDienst);
   } catch (fehler) {
-    const meldung = fehler instanceof Error ? fehler.message : String(fehler);
-    return antwort(false, meldung, 400);
+    return antwort(false, grundVon(fehler), 400);
   }
 });
 
-interface Mitglied {
+function ausfuehren(anfrage: AnmeldedienstAnfrage, alsAufrufer: Client, alsDienst: Client): Promise<Response> {
+  switch (anfrage.aktion) {
+    case "einladen":
+      return einladen(alsAufrufer, alsDienst, anfrage.personIds);
+    case "kind_einladen":
+      return kindEinladen(alsDienst, anfrage.personId);
+    case "einladung_erneut":
+    case "passwort_zuruecksetzen":
+      return erneutOderZuruecksetzen(alsAufrufer, alsDienst, anfrage.aktion, anfrage.personId);
+    case "email_aendern":
+      return emailAendern(alsAufrufer, alsDienst, anfrage.personId, anfrage.email);
+    case "stand":
+      return stand(alsDienst, anfrage.personIds);
+    case "theke_anlegen":
+      return thekeAnlegen(alsAufrufer, alsDienst, anfrage.email, anfrage.passwort, anfrage.name, anfrage.ort);
+    case "theke_passwort":
+      return thekePasswort(alsAufrufer, alsDienst, anfrage.geraetId, anfrage.passwort);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// kind_einladen: Prüfung im Tor
+// ---------------------------------------------------------------------------
+
+/**
+ * Darf der Aufrufer für dieses Kind einen Zugang anstoßen? Ein Client mit
+ * dem Token des Aufrufers und dem Kopf x-tcm-person ruft mein_profil(); die
+ * Datenbank lässt das nur für Personen zu, für die der Aufrufer handeln darf
+ * (private.betroffene_person). Verlangt: das Profil ist die genannte Person,
+ * sie ist minderjährig, und sie ist nicht die eigene Person (ich().person.id,
+ * wie Ich in packages/core/src/ich.ts).
+ */
+async function kindPruefen(token: string, ich: unknown, personId: string): Promise<boolean> {
+  if (!istObjekt(ich) || !istObjekt(ich.person)) return false;
+  const eigene = ich.person.id;
+  if (typeof eigene !== "string" || eigene.toLowerCase() === personId) return false;
+
+  const alsVertreter = createClient(SUPABASE_URL, ANON_KEY, {
+    global: { headers: { Authorization: token, [HANDELN_KOPF]: personId } },
+    auth: { persistSession: false },
+  });
+  const { data: profil, error } = await alsVertreter.rpc("mein_profil");
+  return !error && istObjekt(profil) && profil.id === personId && profil.minderjaehrig === true;
+}
+
+// ---------------------------------------------------------------------------
+// Lesen über den Dienstschlüssel
+// ---------------------------------------------------------------------------
+
+interface PersonFuerAnmeldung {
   id: string;
   email: string | null;
   auth_user_id: string | null;
-  status: string;
   name: string;
+  gesperrt: boolean;
+  geloescht: boolean;
 }
 
-async function mitgliedLesen(
-  client: ReturnType<typeof createClient>,
-  memberId: string,
-): Promise<Mitglied | null> {
-  const { data, error } = await client.rpc("member_for_login_admin", { p_member_id: memberId });
-  if (error || !Array.isArray(data) || !data[0]) return null;
-  return data[0] as Mitglied;
+interface StandZeile {
+  hat_zugang: boolean;
+  email: string | null;
+  eingeladen_am: string | null;
+  gesperrt_am: string | null;
+  letzte_anmeldung: string | null;
+  volle_rechte: boolean;
+  grund: string | null;
+}
+
+/** Ruft eine RPC auf und wirft, wenn sie einen Fehler meldet. */
+async function rpc<R = unknown>(client: Client, name: string, args: Record<string, unknown>): Promise<R | null> {
+  const { data, error } = await client.rpc(name, args);
+  if (error) throw new Error(error.message);
+  return (data ?? null) as R | null;
+}
+
+/** Die erste Zeile einer RPC, die eine Tabelle liefert. */
+async function ersteZeile<R>(client: Client, name: string, args: Record<string, unknown>): Promise<R | null> {
+  const zeilen = await rpc<R[]>(client, name, args);
+  return Array.isArray(zeilen) && zeilen[0] ? zeilen[0] : null;
+}
+
+function personLesen(alsDienst: Client, personId: string): Promise<PersonFuerAnmeldung | null> {
+  return ersteZeile<PersonFuerAnmeldung>(alsDienst, "person_fuer_anmeldung", { p_person_id: personId });
+}
+
+function standLesen(alsDienst: Client, personId: string): Promise<StandZeile | null> {
+  return ersteZeile<StandZeile>(alsDienst, "anmeldung_stand", { p_person_id: personId });
 }
 
 /**
- * Mitglied anlegen, und zwar nur zusammen mit seinem Login.
- *
- * Zuerst entsteht der Login, dann ruft die Funktion create_member mit dem
- * Token des Aufrufers und gibt den Login als p_auth_user_id mit. Rechte und
- * Prüfungen (Pflichtfelder, Eindeutigkeit, Login-Pflicht) bleiben so in der
- * Datenbank, und ein Mitglied ohne Login entsteht nie. Scheitert
- * create_member, wird ein hier neu angelegter Login wieder gelöscht.
+ * Geht an diese Adresse keine Mail? Dieselbe Regel wie beim Versand der
+ * Benachrichtigungen (public.ist_testadresse): Mails an reservierte
+ * Test-Domains kommen garantiert zurück, und eine hohe Rücklaufquote
+ * gefährdet das Absenderkonto bei Brevo.
  */
-async function anlegen(
-  alsAufrufer: ReturnType<typeof createClient>,
-  alsDienst: ReturnType<typeof createClient>,
-  daten: Record<string, unknown>,
-): Promise<Response> {
-  const parameter: Record<string, unknown> = {};
-  for (const name of ANLEGE_PARAMETER) {
-    if (daten[name] !== undefined && daten[name] !== null && daten[name] !== "") {
-      parameter[name] = daten[name];
+async function istTestadresse(alsDienst: Client, email: string): Promise<boolean> {
+  return (await rpc<boolean>(alsDienst, "ist_testadresse", { p_email: email })) === true;
+}
+
+/**
+ * Ein Eintrag im Protokoll für einen Zugang, den die Verwaltung anstößt. Mit
+ * dem Token des Aufrufers: Die Datenbank nimmt den Urheber selbst daraus und
+ * verlangt volle Rechte. Geschrieben wird vor dem Versand; ohne Eintrag geht
+ * nichts raus. Gibt den Fehler zurück, sonst null.
+ */
+async function protokollieren(
+  alsAufrufer: Client,
+  personId: string,
+  ereignis: "einladung" | "einladung_erneut" | "passwort_zuruecksetzen",
+): Promise<DbFehler | null> {
+  const { error } = await alsAufrufer.rpc("zugang_protokollieren", { p_person_id: personId, p_ereignis: ereignis });
+  return error ?? null;
+}
+
+// ---------------------------------------------------------------------------
+// einladen, kind_einladen
+// ---------------------------------------------------------------------------
+
+async function einladen(alsAufrufer: Client, alsDienst: Client, personIds: string[]): Promise<Response> {
+  // Der Reihe nach: Ein Fehler bei einer Person hält die anderen nicht auf.
+  const ergebnisse: EinladenErgebnis[] = [];
+  for (const personId of personIds) {
+    ergebnisse.push({ personId, ...(await einladenEine(alsDienst, personId, alsAufrufer)) });
+  }
+
+  const alle = ergebnisse.every((e) => e.ok);
+  const meldung = ergebnisse.length === 1
+    ? ergebnisse[0]!.meldung
+    : alle ? T.alleEingeladen : T.teilweiseEingeladen;
+  return antwort(alle, meldung, 200, alle ? { ergebnisse } : { ergebnisse, teilweise: true });
+}
+
+async function kindEinladen(alsDienst: Client, personId: string): Promise<Response> {
+  // Ohne Protokoll: zugang_protokollieren verlangt volle Rechte. Für die
+  // Sammel-Migration vorgemerkt (Teil 14, 5.3).
+  const r = await einladenEine(alsDienst, personId, null);
+  return antwort(r.ok, r.meldung, r.ok ? 200 : 400);
+}
+
+/**
+ * Eine Person einladen (5.2). Mit `alsAufrufer` wird der Versand vorher
+ * protokolliert, ohne (kind_einladen) nicht. Wirft nie.
+ */
+async function einladenEine(
+  alsDienst: Client,
+  personId: string,
+  alsAufrufer: Client | null,
+): Promise<{ ok: boolean; meldung: string }> {
+  const nein = (meldung: string) => ({ ok: false, meldung });
+  try {
+    // 1. und 2.
+    const person = await personLesen(alsDienst, personId);
+    if (!person) return nein(T.personFehlt);
+    const stand = await standLesen(alsDienst, personId);
+    if (person.geloescht) return nein(stand?.grund ?? T.geloescht);
+    if (person.auth_user_id) return nein(T.schonZugang);
+    // Eine gesperrte Person bekäme einen Zugang, mit dem sie nichts sieht.
+    if (person.gesperrt) return nein(T.gesperrt);
+    if (stand?.grund) return nein(stand.grund);
+    const email = (person.email ?? "").trim().toLowerCase();
+    if (!email) return nein(T.unvollstaendig);
+
+    // 3.
+    if (alsAufrufer) {
+      const fehler = await protokollieren(alsAufrufer, personId, "einladung");
+      if (fehler) return nein(fehler.message);
     }
-  }
 
-  // Was die Datenbank ohnehin ablehnen würde, prüfen wir vor der Einladung:
-  // sonst ginge eine Mail für ein Mitglied raus, das es nie gibt.
-  const email = String(parameter.p_email ?? "").trim().toLowerCase();
-  if (!email) return antwort(false, "Ohne E-Mail-Adresse kann kein Mitglied angelegt werden.", 400);
-  if (!String(parameter.p_first_name ?? "").trim() || !String(parameter.p_last_name ?? "").trim()) {
-    return antwort(false, "Vor- und Nachname sind Pflicht.", 400);
-  }
-  parameter.p_email = email;
+    // 4.
+    let konto: Konto;
+    try {
+      konto = await kontoAnlegen(alsDienst, email);
+    } catch (fehler) {
+      return nein(grundVon(fehler));
+    }
 
-  let login: Login;
-  try {
-    login = await loginAnlegen(alsAufrufer, alsDienst, email);
+    // 5. Die Datenbank prüft: gleiche Adresse, kein Konto der Theke, Person
+    // ohne anderen Zugang, Konto bei keiner anderen Person.
+    const { error } = await alsDienst.rpc("anmeldung_verknuepfen", {
+      p_person_id: personId,
+      p_auth_user_id: konto.id,
+    });
+    if (error) {
+      const bleibt = await kontoVerwerfen(alsDienst, konto);
+      return nein(bleibt ? `${error.message} ${S.kontoBleibt(bleibt)}` : error.message);
+    }
+    return { ok: true, meldung: konto.meldung };
   } catch (fehler) {
-    const grund = fehler instanceof Error ? fehler.message : String(fehler);
-    return antwort(false, `Das Mitglied wurde nicht angelegt, weil der Login nicht eingerichtet werden konnte: ${grund}`, 400);
+    return nein(grundVon(fehler));
   }
-
-  const { data: id, error } = await alsAufrufer.rpc("create_member", {
-    ...parameter,
-    p_auth_user_id: login.id,
-  });
-
-  if (error || typeof id !== "string") {
-    await loginVerwerfen(alsDienst, login);
-    return error ? dbFehler(error) : antwort(false, "Das Mitglied wurde nicht angelegt.", 400);
-  }
-
-  return antwort(true, login.meldung, 200, { id });
 }
 
-/**
- * Einen Mitgliedsantrag annehmen, samt Login.
- *
- * Dieselbe Reihenfolge wie beim Anlegen: zuerst der Login, dann
- * accept_membership_application mit p_auth_user_id. Die RPC läuft in einer
- * Transaktion. Scheitert sie, bleibt der Antrag offen, es gibt kein Mitglied
- * und keine übertragenen Einwilligungen, und der Login wird wieder gelöscht.
- */
-async function antragAnnehmen(
-  alsAufrufer: ReturnType<typeof createClient>,
-  alsDienst: ReturnType<typeof createClient>,
-  antrag: Anfrage["antrag"],
-): Promise<Response> {
-  if (!antrag?.id) return antwort(false, "Die Anfrage ist unvollständig.", 400);
-
-  // Die Adresse kommt aus dem Antrag in der Datenbank, nicht aus der Anfrage.
-  // Gelesen mit dem Token des Aufrufers (RLS: nur Administratoren). Ein schon
-  // bearbeiteter Antrag fällt hier auf, bevor irgendeine Mail rausgeht.
-  const { data: gelesen, error: leseFehler } = await alsAufrufer
-    .from("membership_applications")
-    .select("email, status")
-    .eq("id", antrag.id)
-    .maybeSingle();
-  if (leseFehler) return dbFehler(leseFehler);
-  const offen = gelesen as { email: string | null; status: string } | null;
-  if (!offen) return antwort(false, "Diesen Antrag gibt es nicht.", 404);
-  if (offen.status !== "new") return antwort(false, "Dieser Antrag wurde bereits bearbeitet.", 400);
-  const email = String(offen.email ?? "").trim().toLowerCase();
-  if (!email) return antwort(false, "Der Antrag hat keine E-Mail-Adresse.", 400);
-
-  let login: Login;
-  try {
-    login = await loginAnlegen(alsAufrufer, alsDienst, email);
-  } catch (fehler) {
-    const grund = fehler instanceof Error ? fehler.message : String(fehler);
-    return antwort(
-      false,
-      `Der Antrag wurde nicht angenommen, weil der Login nicht eingerichtet werden konnte: ${grund}. Der Antrag bleibt offen.`,
-      400,
-    );
-  }
-
-  const { data, error } = await alsAufrufer.rpc("accept_membership_application", {
-    p_application_id: antrag.id,
-    p_number: antrag.nummer || undefined,
-    // Ein leeres Array heißt „später festlegen“, ohne Angabe nähme die RPC den Wunsch aus dem Antrag.
-    p_fee_type_ids: antrag.beitragsart ? [antrag.beitragsart] : [],
-    p_started_on: antrag.eintritt || undefined,
-    p_auth_user_id: login.id,
-  });
-
-  const zeile = Array.isArray(data) ? data[0] : null;
-  if (error || !zeile?.member_id) {
-    await loginVerwerfen(alsDienst, login);
-    return error ? dbFehler(error) : antwort(false, "Der Antrag wurde nicht angenommen.", 400);
-  }
-
-  return antwort(
-    true,
-    `Aufgenommen unter der Nummer ${zeile.membership_number ?? "—"}. ${login.meldung}`,
-    200,
-    { id: zeile.member_id },
-  );
-}
-
-/**
- * Wo die Einladung der genannten Mitglieder steht: bestätigt, letzte
- * Anmeldung und wann der letzte Link (Einladung oder Recovery) rausging.
- * Das steht nur in auth.users, und dorthin kommt nur der Service-Schlüssel.
- * Die Verwaltung fragt das nur für Mitglieder mit offenem Onboarding ab -
- * im Alltag eine Handvoll.
- */
-async function einladungStatus(
-  alsDienst: ReturnType<typeof createClient>,
-  memberIds: string[],
-): Promise<Response> {
-  if (!Array.isArray(memberIds) || memberIds.length > 200) {
-    return antwort(false, "Die Anfrage ist unvollständig.", 400);
-  }
-  const status: Record<
-    string,
-    { bestaetigt: boolean; angemeldet_am: string | null; gesendet_am: string | null }
-  > = {};
-
-  await Promise.all(
-    memberIds.map(async (id) => {
-      const mitglied = await mitgliedLesen(alsDienst, id);
-      if (!mitglied?.auth_user_id) return;
-      const { data } = await alsDienst.auth.admin.getUserById(mitglied.auth_user_id);
-      const u = data?.user;
-      if (!u) return;
-      const zeiten = [u.invited_at, u.recovery_sent_at, u.confirmation_sent_at].filter(
-        (z): z is string => Boolean(z),
-      );
-      status[id] = {
-        bestaetigt: Boolean(u.email_confirmed_at),
-        angemeldet_am: u.last_sign_in_at ?? null,
-        gesendet_am: zeiten.sort().at(-1) ?? null,
-      };
-    }),
-  );
-
-  return antwort(true, "Erledigt.", 200, { status });
-}
-
-interface Login {
+interface Konto {
   id: string;
-  /** Neu angelegt (und damit beim Scheitern wieder zu löschen)? */
+  /** Eben angelegt und deshalb beim Scheitern wieder zu löschen? */
   neu: boolean;
   meldung: string;
 }
 
 /**
- * Den Login zu einer Adresse anlegen.
- *
- * Echte Adressen bekommen eine Einladung. An Testadressen (z. B.
- * @example.org) geht keine Mail: dort entsteht das Konto still und bestätigt,
- * ohne Passwort. So lässt sich auch lokal und mit dem Seed jedes Mitglied
- * anlegen, ohne dass die Rücklaufquote beim Mailversand leidet.
- *
- * Gibt es zur Adresse schon ein Konto, wird es übernommen, sofern es kein
- * Kiosk-Gerät ist (O25). Ob es schon einem anderen Mitglied gehört, prüft
- * create_member. Wirft, wenn kein Login zustande kommt.
+ * Das Konto zu einer Adresse anlegen. Echte Adressen bekommen eine
+ * Einladung. An Testadressen geht keine Mail: Dort entsteht das Konto still
+ * und bestätigt, ohne Passwort. Gibt es zur Adresse schon ein Konto, wird es
+ * übernommen; ob das erlaubt ist (kein Konto der Theke, keiner anderen
+ * Person), prüft danach anmeldung_verknuepfen. Wirft, wenn kein Konto
+ * zustande kommt.
  */
-async function loginAnlegen(
-  alsAufrufer: ReturnType<typeof createClient>,
-  alsDienst: ReturnType<typeof createClient>,
-  email: string,
-): Promise<Login> {
+async function kontoAnlegen(alsDienst: Client, email: string): Promise<Konto> {
   const test = await istTestadresse(alsDienst, email);
-
   const { data, error } = test
     ? await alsDienst.auth.admin.createUser({ email, email_confirm: true })
-    : await alsDienst.auth.admin.inviteUserByEmail(email, {
-        redirectTo: `${SITE_URL}/passwort-setzen`,
-      });
+    : await alsDienst.auth.admin.inviteUserByEmail(email, { redirectTo: `${SITE_URL}/passwort-setzen` });
 
   if (!error && data?.user) {
-    return {
-      id: data.user.id,
-      neu: true,
-      meldung: test
-        ? `Zugang für ${email} eingerichtet. Das ist eine Testadresse, deshalb ging keine Einladung raus.`
-        : `Einladung an ${email} verschickt.`,
-    };
+    return { id: data.user.id, neu: true, meldung: test ? S.testadresseEingerichtet(email) : S.eingeladen(email) };
   }
 
-  // Gibt es das Konto schon, aber ohne Mitglied? Dann übernehmen statt neu
-  // einzuladen – das ist der häufigste Stolperstein beim Umzug von eBuSy.
+  // Gibt es das Konto schon, aber ohne Person? Dann übernehmen statt neu
+  // einzuladen; das ist der häufigste Fall beim Umzug von eBuSy.
   const vorhanden = await findeBenutzer(alsDienst, email);
-  if (vorhanden) {
-    if (await istKiosk(alsAufrufer, vorhanden)) {
-      throw new Error("Zu dieser Adresse gibt es ein Kiosk-Konto. Es lässt sich keinem Mitglied zuordnen.");
-    }
-    return {
-      id: vorhanden,
-      neu: false,
-      meldung: "Zu dieser Adresse gab es bereits einen Zugang – er ist jetzt mit dem Mitglied verbunden.",
-    };
+  if (vorhanden) return { id: vorhanden, neu: false, meldung: T.zugangUebernommen };
+
+  throw new Error(S.einladungGescheitert(error?.message ?? "unbekannt"));
+}
+
+/** Ein eben angelegtes Konto wieder löschen, ein übernommenes nicht. Gibt den Grund zurück, wenn das Löschen scheitert. */
+async function kontoVerwerfen(alsDienst: Client, konto: Konto): Promise<string | null> {
+  if (!konto.neu) return null;
+  const { error } = await alsDienst.auth.admin.deleteUser(konto.id);
+  if (!error) return null;
+  console.error("member-login: Konto ließ sich nicht wieder löschen:", konto.id, error.message);
+  return error.message;
+}
+
+// ---------------------------------------------------------------------------
+// einladung_erneut, passwort_zuruecksetzen
+// ---------------------------------------------------------------------------
+
+async function erneutOderZuruecksetzen(
+  alsAufrufer: Client,
+  alsDienst: Client,
+  aktion: "einladung_erneut" | "passwort_zuruecksetzen",
+  personId: string,
+): Promise<Response> {
+  const person = await personLesen(alsDienst, personId);
+  if (!person) return antwort(false, T.personFehlt, 404);
+  if (person.geloescht) return antwort(false, T.geloescht, 400);
+  if (person.gesperrt) return antwort(false, T.gesperrt, 400);
+  if (!person.auth_user_id || !person.email) return antwort(false, T.keinZugang, 400);
+  if (await istTestadresse(alsDienst, person.email)) return antwort(false, T.testadresse, 400);
+
+  const redirectTo = `${SITE_URL}/passwort-setzen`;
+
+  if (aktion === "passwort_zuruecksetzen") {
+    const fehler = await protokollieren(alsAufrufer, person.id, aktion);
+    if (fehler) return dbFehler(fehler);
+    const { error } = await alsDienst.auth.resetPasswordForEmail(person.email, { redirectTo });
+    if (error) return antwort(false, error.message, 400);
+    return antwort(true, S.zuruecksetzenVerschickt(person.email));
   }
 
-  throw new Error(`Die Einladung konnte nicht verschickt werden: ${error?.message ?? "unbekannt"}`);
+  // Nur, solange das Onboarding offen ist. Danach ist das ein gewöhnliches
+  // Konto, und für ein vergessenes Passwort gibt es „Passwort zurücksetzen“.
+  // Gelesen mit dem Token des Aufrufers: Die Policy personen_lesen lässt
+  // volle Rechte lesen, der Dienstschlüssel liest keine Tabelle.
+  const { data: zeile, error: leseFehler } = await alsAufrufer
+    .from("personen")
+    .select("onboarding_abgeschlossen_am")
+    .eq("id", person.id)
+    .maybeSingle();
+  if (leseFehler) return dbFehler(leseFehler);
+  if ((zeile as { onboarding_abgeschlossen_am: string | null } | null)?.onboarding_abgeschlossen_am) {
+    return antwort(false, T.kontoEingerichtet, 400);
+  }
+
+  const { data: konto, error: kontoFehler } = await alsDienst.auth.admin.getUserById(person.auth_user_id);
+  if (kontoFehler || !konto?.user) return antwort(false, kontoFehler?.message ?? T.kontoFehlt, 400);
+
+  const fehler = await protokollieren(alsAufrufer, person.id, aktion);
+  if (fehler) return dbFehler(fehler);
+
+  // Das Konto bleibt, wie es ist:
+  //  - Unbestätigt (Link nie geöffnet): inviteUserByEmail schickt für das
+  //    bestehende Konto eine neue Einladung. Der alte Link verfällt.
+  //  - Bestätigt, aber nicht fertig: Eine zweite Einladung lehnt Supabase ab
+  //    („already been registered“). Dann ein Recovery-Link auf dieselbe Seite.
+  // personen.eingeladen_am hält nur den ersten Versand fest. Einen Weg, den
+  // letzten festzuhalten, bringt die Sammel-Migration (Paket 5).
+  const { error } = konto.user.email_confirmed_at
+    ? await alsDienst.auth.resetPasswordForEmail(person.email, { redirectTo })
+    : await alsDienst.auth.admin.inviteUserByEmail(person.email, { redirectTo });
+  if (error) return antwort(false, error.message, 400);
+  return antwort(true, S.einladungErneut(person.email));
 }
 
-/** Einen Login wieder löschen, aber nur, wenn er eben erst entstanden ist. */
-async function loginVerwerfen(
-  alsDienst: ReturnType<typeof createClient>,
-  login: Login,
-): Promise<void> {
-  if (login.neu) await alsDienst.auth.admin.deleteUser(login.id);
+// ---------------------------------------------------------------------------
+// email_aendern
+// ---------------------------------------------------------------------------
+
+async function emailAendern(alsAufrufer: Client, alsDienst: Client, personId: string, neu: string): Promise<Response> {
+  const person = await personLesen(alsDienst, personId);
+  if (!person) return antwort(false, T.personFehlt, 404);
+  if (neu === (person.email ?? "").toLowerCase()) return antwort(true, T.emailUnveraendert);
+
+  // Erst die Datenbank: Dort sitzen Rechte, Format und Eindeutigkeit. Was sie
+  // ablehnt, erreicht auth gar nicht.
+  const { error: dbError } = await alsAufrufer.rpc("person_aendern_verwaltung", {
+    p_person_id: person.id,
+    p_aenderung: { email: neu },
+  });
+  if (dbError) return dbFehler(dbError);
+
+  if (person.auth_user_id) {
+    // Der Auslöser personen_email_uebernehmen auf auth.users schreibt dabei
+    // dieselbe Adresse noch einmal in personen; er ändert nichts, weil sie
+    // dort schon steht.
+    const { error } = await alsDienst.auth.admin.updateUserById(person.auth_user_id, {
+      email: neu,
+      email_confirm: true,
+    });
+    if (error) {
+      // Zurück auf die alte Adresse, damit Person und Anmeldung nicht
+      // auseinanderlaufen.
+      const { error: zurueck } = await alsAufrufer.rpc("person_aendern_verwaltung", {
+        p_person_id: person.id,
+        p_aenderung: { email: person.email },
+      });
+      if (zurueck) {
+        return antwort(false, S.emailAuseinander(error.message, zurueck.message), 400, { teilweise: true });
+      }
+      return antwort(false, S.emailAuthGescheitert(error.message), 400);
+    }
+  }
+
+  // Eine Person ohne Zugang bekommt nur die Änderung in der Datenbank.
+  const gespeichert = person.auth_user_id ? T.emailGespeichertMitZugang : T.emailGespeichert;
+
+  // Die alte Adresse erfährt davon. Die Änderung ist da schon durch; scheitert
+  // nur der Hinweis, sagt die Meldung genau das.
+  const hinweis = await hinweisAnAlteAdresse(alsDienst, person);
+  if (hinweis === null) return antwort(true, gespeichert);
+  return antwort(true, `${gespeichert} ${hinweis}`, 200, { teilweise: true, hinweis });
 }
 
 /**
- * Gehört das Konto einem Kiosk-Gerät? (O25) Gelesen mit dem Token des
- * Aufrufers: Administratoren sehen die Geräte, der Service-Schlüssel hat auf
- * public-Tabellen bewusst kein SELECT. link_auth_user und create_member
- * weisen Kiosk-Konten zusätzlich selbst ab.
+ * Der Hinweis an die bisherige Adresse, dass sie nicht mehr gilt. Gibt null
+ * zurück, wenn er rausging oder nicht nötig war, sonst den Satz für die
+ * Meldung. Wirft nie: Die Adresse ist da schon geändert.
  */
-async function istKiosk(
-  alsAufrufer: ReturnType<typeof createClient>,
-  authUserId: string,
-): Promise<boolean> {
-  const { data, error } = await alsAufrufer
-    .from("kiosk_devices")
-    .select("id")
-    .eq("auth_user_id", authUserId)
-    .limit(1);
-  if (error) throw new Error(error.message);
-  return (data ?? []).length > 0;
-}
-
-const LETZTER_ADMIN = "Es muss mindestens ein Admin bleiben.";
-
-/**
- * Bleibt nach dem Sperren oder Entfernen dieses Mitglieds noch jemand, der
- * den Verein verwalten kann? (S18) Gezählt wird, wer volle Rechte hat
- * (admin oder board, wie private.has_full_rights) und sich auch anmelden
- * kann: mit Login, nicht gesperrt, nicht archiviert. Ist das Mitglied selbst
- * keiner davon, ändert sich an der Zahl nichts.
- *
- * Gelesen mit dem Token des Aufrufers: Administratoren sehen Rollen und
- * Mitglieder, der Service-Schlüssel hat auf public-Tabellen kein SELECT.
- * Fehler werfen, statt im Zweifel zu sperren.
- */
-async function bleibtEinAdmin(
-  alsAufrufer: ReturnType<typeof createClient>,
-  memberId: string,
-): Promise<boolean> {
-  const { data: rollen, error: rollenFehler } = await alsAufrufer
-    .from("member_roles")
-    .select("member_id")
-    .in("role", ["admin", "board"]);
-  if (rollenFehler) throw new Error(rollenFehler.message);
-
-  const ids = [...new Set((rollen ?? []).map((r) => (r as { member_id: string }).member_id))];
-  if (!ids.includes(memberId)) return true;
-
-  const { data: aktive, error } = await alsAufrufer
-    .from("members")
-    .select("id")
-    .in("id", ids)
-    .not("auth_user_id", "is", null)
-    .is("login_disabled_at", null)
-    .neq("status", "archived");
-  if (error) throw new Error(error.message);
-
-  const zugang = (aktive ?? []).map((m) => (m as { id: string }).id);
-  if (!zugang.includes(memberId)) return true;
-  return zugang.some((id) => id !== memberId);
-}
-
-/**
- * Der Hinweis an die bisherige Adresse, dass sie nicht mehr gilt (S18).
- * Gibt null zurück, wenn er rausging oder nicht nötig war, sonst den Satz
- * für die Meldung an den Admin. Wirft nie: die Adresse ist da schon geändert.
- */
-async function hinweisAnAlteAdresse(
-  alsDienst: ReturnType<typeof createClient>,
-  mitglied: Mitglied,
-): Promise<string | null> {
-  const alt = (mitglied.email ?? "").trim();
+async function hinweisAnAlteAdresse(alsDienst: Client, person: PersonFuerAnmeldung): Promise<string | null> {
+  const alt = (person.email ?? "").trim();
   if (!alt) return null;
 
   try {
     if (await istTestadresse(alsDienst, alt)) return null;
 
     if (!BREVO_API_KEY) {
-      // Trockenlauf wie in notification-mails: lokal geht nichts raus.
+      // Trockenlauf wie in notification-mails: Lokal geht nichts raus.
       console.warn(`Trockenlauf: Hinweis zur geänderten Adresse an ${alt}`);
-      return "Der Hinweis an die alte Adresse ging nicht raus: Der Mailversand ist nicht eingerichtet.";
+      return T.hinweisNichtEingerichtet;
     }
 
     await beiBrevoSenden(fetch, BREVO_API_KEY, [{
       to: alt,
       subject: ADRESSHINWEIS_BETREFF,
-      html: adresshinweisHtml(mitglied.name, SITE_URL),
-      text: adresshinweisText(mitglied.name, SITE_URL),
+      html: adresshinweisHtml(person.name, SITE_URL),
+      text: adresshinweisText(person.name, SITE_URL),
     }], MAIL_FROM);
     return null;
   } catch (fehler) {
-    const grund = fehler instanceof Error ? fehler.message : String(fehler);
-    console.error("Hinweis an die alte Adresse gescheitert:", grund);
-    return `Der Hinweis an die alte Adresse ${alt} ließ sich nicht verschicken. Bitte das Mitglied selbst informieren.`;
+    console.error("Hinweis an die alte Adresse gescheitert:", grundVon(fehler));
+    return S.hinweisGescheitert(alt);
   }
 }
 
-const TESTADRESSE =
-  "Das ist eine Testadresse (z. B. @example.org) – dorthin wird keine Mail verschickt. " +
-  "Bitte zuerst eine echte E-Mail-Adresse beim Mitglied eintragen.";
+// ---------------------------------------------------------------------------
+// stand
+// ---------------------------------------------------------------------------
+
+/** Stand der Anmeldung je Person aus anmeldung_stand. Kein Aufruf der Admin-API. */
+async function stand(alsDienst: Client, personIds: string[]): Promise<Response> {
+  const ergebnis: Record<string, AnmeldungStand> = {};
+  await Promise.all(personIds.map(async (id) => {
+    const z = await standLesen(alsDienst, id);
+    if (!z) return;
+    // email und volle_rechte aus der RPC gehen bewusst nicht mit.
+    ergebnis[id] = {
+      hat_zugang: z.hat_zugang === true,
+      eingeladen_am: z.eingeladen_am ?? null,
+      letzte_anmeldung: z.letzte_anmeldung ?? null,
+      gesperrt: Boolean(z.gesperrt_am),
+      grund: z.grund ?? null,
+    };
+  }));
+  return antwort(true, T.standGeliefert, 200, { stand: ergebnis });
+}
+
+// ---------------------------------------------------------------------------
+// Theke
+// ---------------------------------------------------------------------------
 
 /**
- * Geht an diese Adresse keine Mail? Dieselbe Regel wie beim Versand der
- * Benachrichtigungen (public.ist_testadresse, Migration 20260812130000):
- * Mails an reservierte Test-Domains kommen garantiert zurück, und eine hohe
- * Rücklaufquote gefährdet das Absenderkonto bei Brevo.
+ * Ein Konto für ein Thekengerät. Das Passwort wählt der Vorstand; es steht
+ * in keiner Antwort und in keinem Log. Gibt es zur Adresse schon ein Konto,
+ * wird nichts übernommen.
  */
-async function istTestadresse(
-  client: ReturnType<typeof createClient>,
+async function thekeAnlegen(
+  alsAufrufer: Client,
+  alsDienst: Client,
   email: string,
-): Promise<boolean> {
-  return (await rpc<boolean>(client, "ist_testadresse", { p_email: email })) === true;
-}
-
-/**
- * Ein Eintrag im Verwaltungsprotokoll für Aktionen, die keine Zeile ändern
- * (O27). Mit dem Token des Aufrufers: die Datenbank nimmt den Urheber selbst
- * daraus. Geschrieben wird vor dem Versand, ohne Eintrag geht nichts raus.
- */
-async function protokolliere(
-  alsAufrufer: ReturnType<typeof createClient>,
-  memberId: string,
-  ereignis: "passwort_zuruecksetzen" | "einladung_erneut",
-): Promise<void> {
-  await rpc(alsAufrufer, "protokoll_zugang", { p_member_id: memberId, p_ereignis: ereignis });
-}
-
-/** Ruft eine RPC auf und wirft, wenn sie einen Fehler meldet. */
-async function rpc<T = unknown>(
-  client: ReturnType<typeof createClient>,
+  passwort: string,
   name: string,
-  args: Record<string, unknown>,
-): Promise<T | null> {
-  const { data, error } = await client.rpc(name, args);
-  if (error) throw new Error(error.message);
-  return (data ?? null) as T | null;
+  ort: string | null,
+): Promise<Response> {
+  const zuKurz = thekePasswortPruefen(passwort);
+  if (zuKurz) return antwort(false, zuKurz, 400);
+
+  const { data, error } = await alsDienst.auth.admin.createUser({ email, password: passwort, email_confirm: true });
+  if (error || !data?.user) {
+    if (await findeBenutzer(alsDienst, email)) return antwort(false, T.thekeKontoVorhanden, 400);
+    return antwort(false, error?.message ?? T.thekeKontoVorhanden, 400);
+  }
+  const konto: Konto = { id: data.user.id, neu: true, meldung: "" };
+
+  // Mit dem Token des Aufrufers: Die RPC verlangt volle Rechte und trägt den
+  // Anleger ein.
+  const { data: id, error: geraetFehler } = await alsAufrufer.rpc("kiosk_geraet_anlegen", {
+    p_anmeldung: konto.id,
+    p_name: name,
+    p_ort: ort,
+  });
+  if (geraetFehler || typeof id !== "string") {
+    const bleibt = await kontoVerwerfen(alsDienst, konto);
+    const fehler: DbFehler = geraetFehler ?? { message: T.thekeGeraetFehlt };
+    return bleibt
+      ? antwort(false, `${fehler.message} ${S.kontoBleibt(bleibt)}`, 400, {
+        code: fehler.code, details: fehler.details, teilweise: true,
+      })
+      : dbFehler(fehler);
+  }
+  return antwort(true, S.thekeAngelegt(name), 200, { id });
 }
 
+async function thekePasswort(alsAufrufer: Client, alsDienst: Client, geraetId: string, passwort: string): Promise<Response> {
+  const zuKurz = thekePasswortPruefen(passwort);
+  if (zuKurz) return antwort(false, zuKurz, 400);
+
+  // Mit dem Token des Aufrufers: Die Policy kiosk_geraete_lesen lässt volle
+  // Rechte lesen, der Dienstschlüssel liest keine Tabelle.
+  const { data: zeile, error } = await alsAufrufer
+    .from("kiosk_geraete")
+    .select("anmeldung_id")
+    .eq("id", geraetId)
+    .maybeSingle();
+  if (error) return dbFehler(error);
+  const anmeldung = (zeile as { anmeldung_id: string | null } | null)?.anmeldung_id;
+  if (!anmeldung) return antwort(false, T.thekeGeraetFehlt, 404);
+
+  const { error: authError } = await alsDienst.auth.admin.updateUserById(anmeldung, { password: passwort });
+  if (authError) return antwort(false, authError.message, 400);
+  return antwort(true, T.thekePasswortGesetzt);
+}
+
+// ---------------------------------------------------------------------------
+// Hilfen
+// ---------------------------------------------------------------------------
+
 /**
- * Einen Zugang über seine E-Mail-Adresse finden.
- *
- * Die Admin-API hat keinen direkten Filter dafür; sie liefert Seiten. Bei
- * dreihundert Mitgliedern reichen wenige davon, und der Aufruf passiert nur,
- * wenn das Anlegen eines Logins scheitert.
+ * Ein Konto über seine E-Mail-Adresse finden. Die Admin-API hat keinen
+ * direkten Filter dafür; sie liefert Seiten. Bei dreihundert Personen reichen
+ * wenige davon, und der Aufruf passiert nur, wenn das Anlegen scheitert.
  */
-async function findeBenutzer(
-  client: ReturnType<typeof createClient>,
-  email: string,
-): Promise<string | null> {
+async function findeBenutzer(alsDienst: Client, email: string): Promise<string | null> {
   const gesucht = email.trim().toLowerCase();
-
   for (let seite = 1; seite <= 20; seite++) {
-    const { data, error } = await client.auth.admin.listUsers({ page: seite, perPage: 200 });
+    const { data, error } = await alsDienst.auth.admin.listUsers({ page: seite, perPage: 200 });
     if (error || !data?.users?.length) return null;
-
     const treffer = data.users.find((u) => (u.email ?? "").toLowerCase() === gesucht);
     if (treffer) return treffer.id;
-
     if (data.users.length < 200) return null;
   }
   return null;
