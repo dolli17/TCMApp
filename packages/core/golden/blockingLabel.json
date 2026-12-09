@@ -3,8 +3,8 @@
     "name": "Kategorie und Grund, getrimmt",
     "input": {
       "b": {
-        "type_name": "Platzpflege",
-        "title": " Regen "
+        "art_name": "Platzpflege",
+        "titel": " Regen "
       }
     },
     "output": {
@@ -16,8 +16,8 @@
     "name": "leerer Grund faellt weg",
     "input": {
       "b": {
-        "type_name": "Verbandsspiel",
-        "title": "  "
+        "art_name": "Verbandsspiel",
+        "titel": "  "
       }
     },
     "output": {
@@ -29,8 +29,8 @@
     "name": "ohne Kategorie",
     "input": {
       "b": {
-        "type_name": null,
-        "title": null
+        "art_name": null,
+        "titel": null
       }
     },
     "output": {
