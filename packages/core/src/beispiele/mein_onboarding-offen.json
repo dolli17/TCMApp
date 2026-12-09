@@ -1,0 +1,73 @@
+{
+  "personen": [
+    {
+      "id": "00000000-0000-4000-a000-000000000012",
+      "vorname": "Nora",
+      "nachname": "Neu",
+      "onboarding_offen": true
+    }
+  ],
+  "schritte": [
+    {
+      "pflicht": true,
+      "erledigt": true,
+      "schluessel": "passwort"
+    },
+    {
+      "pflicht": true,
+      "erledigt": false,
+      "schluessel": "stammdaten"
+    },
+    {
+      "pflicht": true,
+      "erledigt": false,
+      "schluessel": "rechtliches"
+    },
+    {
+      "pflicht": false,
+      "erledigt": false,
+      "schluessel": "notfallkontakt"
+    },
+    {
+      "pflicht": true,
+      "erledigt": false,
+      "schluessel": "mandat"
+    },
+    {
+      "pflicht": false,
+      "erledigt": false,
+      "schluessel": "einwilligungen"
+    },
+    {
+      "pflicht": false,
+      "erledigt": false,
+      "schluessel": "tennis"
+    },
+    {
+      "pflicht": false,
+      "erledigt": false,
+      "schluessel": "einstellungen"
+    }
+  ],
+  "person_id": "00000000-0000-4000-a000-000000000012",
+  "push_geraet": false,
+  "minderjaehrig": false,
+  "mandat_vorschau": {
+    "inhaber": "Nora Neu",
+    "moeglich": true,
+    "mandatstext": "SEPA-Lastschriftmandat (SEPA-Basislastschrift)\n\nZahlungsempfänger: TC Muckensturm e.V.\nGläubiger-Identifikationsnummer: DE13ZZZ00000012345\nMandatsreferenz: wird mit dem Erteilen vergeben\nZahlungsart: Wiederkehrende Zahlungen\n\nIch ermächtige TC Muckensturm e.V., Zahlungen von meinem Konto mittels Lastschrift einzuziehen. Zugleich weise ich mein Kreditinstitut an, die von TC Muckensturm e.V. auf mein Konto gezogenen Lastschriften einzulösen.\n\nHinweis: Ich kann innerhalb von acht Wochen, beginnend mit dem Belastungsdatum, die Erstattung des belasteten Betrages verlangen. Es gelten dabei die mit meinem Kreditinstitut vereinbarten Bedingungen.",
+    "volljaehrig": true,
+    "glaeubiger_id": "DE13ZZZ00000012345",
+    "glaeubiger_name": "TC Muckensturm e.V."
+  },
+  "abgeschlossen_am": null,
+  "offene_rechtstexte": [
+    "beitragsordnung",
+    "datenschutz",
+    "satzung"
+  ],
+  "fehlende_stammdaten": [
+    "Telefon"
+  ],
+  "mailbenachrichtigung": null
+}

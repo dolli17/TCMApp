@@ -36,6 +36,7 @@ export * from "./onboarding";
 export * from "./einladung";
 export * from "./kontoloeschung";
 export * from "./merkmaltexte";
+export * from "./profil";
 export * from "./schemas";
 export * from "./veranstaltungen";
 export * from "./veranstaltungen-mitglieder";
