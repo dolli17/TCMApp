@@ -29,7 +29,7 @@ Art: R = RPC für angemeldete Nutzer, A = auch unangemeldet, T = Trigger, H = Hi
 | `private.hat_zugang` | H | person | entfällt (aufgegangen in `handelnde_person` und `ist_mitglied`) |
 | `private.heute` | H |  | `private.heute` |
 | `private.is_admin` | H | person | `private.hat_volle_rechte` |
-| `private.is_kiosk` | H | sonstiges | `private.ist_theke` (bis Paket 8 Platzhalter, liefert `false`) |
+| `private.is_kiosk` | H | sonstiges | `private.ist_theke` (Paket 8: angemeldet mit einem aktiven Gerät aus `kiosk_geraete`) |
 | `private.is_member` | H | person | `private.ist_mitglied` |
 | `private.ist_mannschaftsfuehrer` | H | mannschaft, person | entfällt (Mannschaften) |
 | `private.ist_minderjaehrig` | H |  | `private.ist_minderjaehrig` |
@@ -85,8 +85,8 @@ Neu in Paket 1, ohne Vorgänger: `private.anmeldung` (das angemeldete Konto, nur
 | `private.fehlende_stammdaten` | H |  | `private.fehlende_stammdaten` |
 | `private.guard_single_attribute_value` | T | person | `private.merkmal_einzeln` |
 | `private.login_pruefen` | H | person, sonstiges | entfällt (aufgegangen in `anmeldung_verknuepfen`, Paket 1) |
-| `private.mail_zustellbar` | H | person | Paket 8 (Zustellbarkeit von Mails) |
-| `private.notification_mail_preference` | H | person | Paket 8 (Mail-Vorliebe; das Merkmal `buchungsmail` liegt schon im Seed) |
+| `private.mail_zustellbar` | H | person | `private.mail_zustellbar` (Paket 8) |
+| `private.notification_mail_preference` | H | person | `private.mail_vorliebe` (Paket 8; Merkmal `mailbenachrichtigung` in der Migration) |
 | `private.notizzeile_zeit` | H |  | entfällt (diente nur der Übernahme) |
 | `private.onboarding_pflicht_fehlt` | H | person | `private.onboarding_fehlt`, Schritte in `private.onboarding_schritte` |
 | `private.pruefe_freigeschaltet` | H |  | `private.pruefe_mitglied` (Paket 1) |
@@ -102,7 +102,7 @@ Neu in Paket 1, ohne Vorgänger: `private.anmeldung` (das angemeldete Konto, nur
 | `public.delete_member` | R | person | `konto_loeschen_verwaltung` |
 | `public.delete_member_attribute_type` | R | person | `merkmalsart_loeschen` |
 | `public.delete_member_note` | R | person | `notiz_loeschen` |
-| `public.ist_testadresse` | R |  | Paket 8 |
+| `public.ist_testadresse` | R |  | `ist_testadresse` (Paket 8, für den Dienst und die Edge Functions) |
 | `public.konto_loeschung_beantragen` | R | person, sonstiges | `konto_loeschen` (kein Antrag mehr, die Person löscht selbst) |
 | `public.mark_application_spam` | R | person | `antrag_als_spam` |
 | `public.member_attributes` | R | person | `meine_merkmale`, `merkmale_verwaltung` |
@@ -265,25 +265,25 @@ Neu in Paket 5, ohne Vorgänger: `sperrung_aufheben` (Teil von `cancel_booking`)
 
 | Alt | Art | Tabellen | Neu |
 |---|---|---|---|
-| `private.current_drink_price` | H | getraenke | | `private.getraenkepreis` (Preis am Berliner Tag) |
-| `private.record_purchase` | H | getraenke, person | | `private.entnahme_anlegen` (die eine Stelle; Person mit laufender Mitgliedschaft, nicht gesperrt) |
-| `public.assign_billing_period` | T | getraenke | | entfällt (den Monat setzt `private.entnahme_pruefen` aus `angelegt_am`) |
-| `public.close_billing_period` | R | getraenke | | entfällt (der Monatslauf rechnet ab: `private.getraenke_abrechnen` über `private.monatslauf_vorab`, von Hand `monatslauf_jetzt`) |
-| `public.drink_item_overview` | R | getraenke | | `getraenke_uebersicht` |
-| `public.drink_menu` | R | getraenke | | `getraenkekarte` |
-| `public.drink_price_history` | R | getraenke | | `getraenkepreis_verlauf` |
-| `public.drink_void_window_minutes` | R | sonstiges | | entfällt (`stornierbar_bis` je Zeile in `meine_entnahmen`; Einstellung `getraenke.storno_minuten` über `private.getraenke_storno_minuten`) |
-| `public.guard_closed_billing_period` | T | getraenke | | `private.entnahme_pruefen` (Sperre des abgerechneten Monats, auch beim Verschieben heraus; geteilte Sperre des Monats) |
-| `public.my_drink_purchases` | R | getraenke | | `meine_entnahmen` |
-| `public.my_drink_summary` | R | getraenke | | `meine_getraenke_summe` |
-| `public.record_drink_purchase` | R |  | | `entnahme_buchen` |
-| `public.record_drink_purchase_for` | R | sonstiges | | `entnahme_buchen_fuer` (Theke und volle Rechte) |
-| `public.remove_drink_price` | R | getraenke | | `getraenkepreis_entfernen` |
-| `public.reorder_drink_items` | R | getraenke | | `getraenke_sortieren` |
-| `public.set_drink_item_active` | R | getraenke | | `getraenk_aktiv_setzen` |
-| `public.set_drink_price` | R | getraenke | | `getraenkepreis_setzen` |
-| `public.upsert_drink_item` | R | getraenke | | `getraenk_speichern` |
-| `public.void_drink_purchase` | R | getraenke | | `entnahme_stornieren` |
+| `private.current_drink_price` | H | getraenke | `private.getraenkepreis` (Preis am Berliner Tag) |
+| `private.record_purchase` | H | getraenke, person | `private.entnahme_anlegen` (die eine Stelle; Person mit laufender Mitgliedschaft, nicht gesperrt) |
+| `public.assign_billing_period` | T | getraenke | entfällt (den Monat setzt `private.entnahme_pruefen` aus `angelegt_am`) |
+| `public.close_billing_period` | R | getraenke | entfällt (der Monatslauf rechnet ab: `private.getraenke_abrechnen` über `private.monatslauf_vorab`, von Hand `monatslauf_jetzt`) |
+| `public.drink_item_overview` | R | getraenke | `getraenke_uebersicht` |
+| `public.drink_menu` | R | getraenke | `getraenkekarte` |
+| `public.drink_price_history` | R | getraenke | `getraenkepreis_verlauf` |
+| `public.drink_void_window_minutes` | R | sonstiges | entfällt (`stornierbar_bis` je Zeile in `meine_entnahmen`; Einstellung `getraenke.storno_minuten` über `private.getraenke_storno_minuten`) |
+| `public.guard_closed_billing_period` | T | getraenke | `private.entnahme_pruefen` (Sperre des abgerechneten Monats, auch beim Verschieben heraus; geteilte Sperre des Monats) |
+| `public.my_drink_purchases` | R | getraenke | `meine_entnahmen` |
+| `public.my_drink_summary` | R | getraenke | `meine_getraenke_summe` |
+| `public.record_drink_purchase` | R |  | `entnahme_buchen` |
+| `public.record_drink_purchase_for` | R | sonstiges | `entnahme_buchen_fuer` (Theke und volle Rechte) |
+| `public.remove_drink_price` | R | getraenke | `getraenkepreis_entfernen` |
+| `public.reorder_drink_items` | R | getraenke | `getraenke_sortieren` |
+| `public.set_drink_item_active` | R | getraenke | `getraenk_aktiv_setzen` |
+| `public.set_drink_price` | R | getraenke | `getraenkepreis_setzen` |
+| `public.upsert_drink_item` | R | getraenke | `getraenk_speichern` |
+| `public.void_drink_purchase` | R | getraenke | `entnahme_stornieren` |
 | `public.billing_period_overview` | R | geld, getraenke | `getraenkemonate` (aus Paket 4 hierher verschoben; Forderungen über `entnahmen.forderung_id`, auch offene Monate) |
 | `public.charge_billing_period` | R | geld, getraenke | entfällt (aus Paket 4 hierher verschoben; `private.getraenkemonat_abrechnen` je Monat im Monatslauf) |
 | `public.close_and_charge_billing_period` | R | getraenke | entfällt (aus Paket 4 hierher verschoben; `private.getraenke_abrechnen` über `private.monatslauf_vorab`, von Hand `monatslauf_jetzt`) |
@@ -340,26 +340,30 @@ Neu in Paket 7, ohne Vorgänger: `arbeitseinsatz_bestaetigen`, `arbeitseinsatz_b
 
 | Alt | Art | Tabellen | Neu |
 |---|---|---|---|
-| `private.alte_benachrichtigungen_loeschen` | H | sonstiges |  |
-| `private.anfrage_ip` | H |  |  |
-| `private.benachrichtigung_rang` | H |  |  |
+| `private.alte_benachrichtigungen_loeschen` | H | sonstiges | `private.benachrichtigungen_aufraeumen` (drei Monate, täglich über pg_cron) |
+| `private.anfrage_ip` | H |  | entfällt (die Herkunft kommt nur aus `p_ip` der Edge Function, Paket 2; ein Kopf zählt nicht) |
+| `private.benachrichtigung_rang` | H |  | entfällt (Spalte `rang` in `benachrichtigungsarten`) |
 | `private.hash_ip` | H |  | `private.ip_hash` (Paket 2) |
-| `private.notification_mail_kinds` | H |  |  |
-| `private.notification_push_kinds` | H |  |  |
-| `private.push_zustellbar` | H | person, sonstiges |  |
-| `public.claim_notification_mails` | R | person, sonstiges |  |
-| `public.claim_notification_pushes` | R | person, sonstiges |  |
-| `public.disable_push_token` | R | sonstiges |  |
-| `public.ensure_default_settings` | H | sonstiges |  |
-| `public.mark_notifications_read` | R | sonstiges |  |
-| `public.my_notifications` | R | sonstiges |  |
-| `public.my_unread_notification_count` | R | sonstiges |  |
-| `public.push_token_aktiv` | R | sonstiges |  |
-| `public.register_push_token` | R | person, sonstiges |  |
-| `public.release_notification_mails` | R | sonstiges |  |
-| `public.release_notification_pushes` | R | sonstiges |  |
-| `public.remove_push_token` | R | sonstiges |  |
-| `public.set_setting` | R | sonstiges |  |
-| `public.setting_int` | H | sonstiges |  |
-| `public.setting_text` | H | sonstiges |  |
-| `public.setting_time` | H | sonstiges |  |
+| `private.notification_mail_kinds` | H |  | entfällt (Spalte `mail` in `benachrichtigungsarten`) |
+| `private.notification_push_kinds` | H |  | entfällt (Spalte `push` in `benachrichtigungsarten`) |
+| `private.push_zustellbar` | H | person, sonstiges | `private.push_zustellbar` |
+| `public.claim_notification_mails` | R | person, sonstiges | `mails_abholen` (nur der Dienst) |
+| `public.claim_notification_pushes` | R | person, sonstiges | `pushes_abholen` (nur der Dienst) |
+| `public.disable_push_token` | R | sonstiges | `push_geraet_stilllegen` (nur der Dienst) |
+| `public.ensure_default_settings` | H | sonstiges | entfällt (Startwerte stehen in den Migrationen; der Seed leert `einstellungen` nicht) |
+| `public.mark_notifications_read` | R | sonstiges | `benachrichtigungen_gelesen` |
+| `public.my_notifications` | R | sonstiges | `meine_benachrichtigungen` |
+| `public.my_unread_notification_count` | R | sonstiges | `meine_ungelesenen` |
+| `public.push_token_aktiv` | R | sonstiges | `push_geraet_aktiv` |
+| `public.register_push_token` | R | person, sonstiges | `push_geraet_anmelden` |
+| `public.release_notification_mails` | R | sonstiges | `mails_freigeben` (nur der Dienst, innerhalb einer Stunde) |
+| `public.release_notification_pushes` | R | sonstiges | `pushes_freigeben` (nur der Dienst, innerhalb einer Stunde) |
+| `public.remove_push_token` | R | sonstiges | `push_geraet_abmelden` |
+| `public.set_setting` | R | sonstiges | `einstellungen_setzen` (mehrere auf einmal, alles oder nichts, mit Grenzen) |
+| `public.setting_int` | H | sonstiges | `private.einstellung_zahl` (Paket 1) |
+| `public.setting_text` | H | sonstiges | `private.einstellung_text` (Paket 1) |
+| `public.setting_time` | H | sonstiges | `private.einstellung_uhrzeit` (Paket 1) |
+
+Neu in Paket 8, ohne Vorgänger: die Tabellen `kiosk_geraete`, `benachrichtigungsarten` und `push_geraete`; `kiosk_geraet_anlegen`, `kiosk_geraet_speichern`, `kiosk_geraet_aktiv_setzen`, `kiosk_geraete`, `theke_melden`, `benachrichtigungsart_setzen`; in `private`: `theke_geraet` (das Gerät der Anmeldung), `kiosk_geraet_pruefen` (Trigger: die Anmeldung gehört keiner Person), `einstellung_pruefen`, `protokoll_aufraeumen` (monatlich, Aufbewahrung `protokoll.aufbewahrung_tage`), `mail_vorliebe`, `push_geraete_beim_loeschen` (Trigger: mit `geloescht_am` gehen die Geräte), `versand_anstossen` (pg_net an die Edge Functions, Ziel und Schlüssel aus dem Vault), `nachricht_empfaenger` (Umleitung an den Vertreter). Ersetzt per `create or replace`: `private.ist_theke`, `private.pflichtmail_arten` (liest den Katalog), `private.benachrichtigen` (keine Doppel in einer Transaktion), `private.belegung_melden`, `private.veranstaltung_melden`, `private.veranstaltung_rundnachricht`, `private.entnahme_anlegen` und `public.entnahme_stornieren` (Gerät an der Entnahme), `private.onboarding_schritte` und `public.mein_onboarding` (Schritt `einstellungen`), `public.anmeldung_verknuepfen` (weist Thekenanmeldungen ab). Neu angelegt (drop und create): `public.entnahmen_zur_forderung` (mit dem Gerät).
+
+Damit hat jede der 293 alten Funktionen einen Nachfolger oder den Vermerk „entfällt“.
