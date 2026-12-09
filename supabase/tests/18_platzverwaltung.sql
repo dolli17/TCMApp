@@ -786,6 +786,104 @@ begin
   return next ok((select count(*) from public.protokoll where tabelle = 'serien' and zeile_id = v_r.serie_id) >= 2, 'Die Serie selbst steht einzeln drin');
 end; $f$;
 
+-- ---------------------------------------------------------------------------
+-- Entscheidungen von Lucas zu PR 222 (09.12.2026)
+-- ---------------------------------------------------------------------------
+
+/**
+ * Ein heutiger Termin der Serie, der schon begonnen hat, so wie ihn die Serie
+ * gestern gelegt hätte: heute 00:00 bis 23:59.
+ */
+create or replace function tests.heutiger_serientermin(p_serie uuid)
+returns uuid
+language plpgsql as $f$
+declare v_s public.serien; v_id uuid;
+begin
+  select * into v_s from public.serien where id = p_serie;
+  update public.serien set gueltig_ab = private.heute() where id = p_serie;
+  insert into public.belegungen (platz_id, zeit, sorte, belegungsart_id, serie_id, titel)
+  values (v_s.platz_id, tstzrange(tests.slot(0, 0), tests.slot(0, 0) + interval '23 hours 59 minutes', '[)'), 'sperrung',
+          v_s.belegungsart_id, p_serie, v_s.titel)
+  returning id into v_id;
+  return v_id;
+end; $f$;
+
+/** Frage 4: serie_anlegen und serie_vorschau rechnen ab jetzt, nicht ab heute 00:00. */
+create or replace function tests.test_serie_anlegen_ab_jetzt()
+returns setof text language plpgsql as $f$
+declare a record; pw record; v_p uuid := tests.platz(); v_p2 uuid := tests.platz(); v_heute date := private.heute();
+        v_wt integer := tests.wochentag(0); v_r record; v_gespielt uuid; v_vorschau integer;
+begin
+  select * into a from tests.person() limit 1;
+  select * into pw from tests.person('Platzwart', 'platzwart') limit 1;
+  -- Heute schon gespielt.
+  v_gespielt := tests.buchung(v_p, date_trunc('minute', now()) - interval '62 minutes', a.person_id);
+  perform tests.act_as(pw.auth_id);
+  select count(*)::integer into v_vorschau from public.serie_vorschau(v_p2, v_wt, '00:00', '23:59', v_heute, v_heute + 7);
+  return next lives_ok(format($$ select * from public.serie_anlegen(%L, 'training', %s, '00:00', '23:59', %L, %L, 'Heute') $$,
+                              v_p, v_wt, v_heute, v_heute + 7),
+    'Eine schon gespielte Buchung von heute liegt einer Serie ab heute nicht im Weg');
+  perform set_config('role', 'postgres', true);
+  select id into v_r from public.serien where platz_id = v_p;
+  return next is((select count(*)::integer from public.belegungen where serie_id = v_r.id), 1,
+    'Der heutige Termin hat schon begonnen und entsteht nicht, nur der nächste');
+  return next ok((select lower(zeit) > now() from public.belegungen where serie_id = v_r.id), 'der nächste liegt in der Zukunft');
+  return next ok((select storniert_am is null from public.belegungen where id = v_gespielt), 'Die gespielte Buchung bleibt');
+  return next is(v_vorschau, 1, 'Die Vorschau zeigt den heutigen, schon begonnenen Termin nicht');
+end; $f$;
+
+/** Frage 4: serie_aendern lässt einen heutigen Termin, der schon begonnen hat, stehen. */
+create or replace function tests.test_serie_aendern_ab_jetzt()
+returns setof text language plpgsql as $f$
+declare pw record; v_p uuid := tests.platz(); v_heute date := private.heute(); v_wt integer := tests.wochentag(0);
+        v_r record; v_a record; v_laeuft uuid; v_spaet boolean := (now() at time zone 'Europe/Berlin')::time >= '22:30';
+begin
+  select * into pw from tests.person('Platzwart', 'platzwart') limit 1;
+  perform tests.act_as(pw.auth_id);
+  select * into v_r from public.serie_anlegen(v_p, 'training', v_wt, '00:00', '23:59', v_heute + 1, v_heute + 7, 'Training');
+  perform set_config('role', 'postgres', true);
+  v_laeuft := tests.heutiger_serientermin(v_r.serie_id);
+
+  perform tests.act_as(pw.auth_id);
+  select * into v_a from public.serie_aendern(v_r.serie_id, '00:00', '23:58', 'Training');
+  perform set_config('role', 'postgres', true);
+  return next is(row(v_a.angelegt, v_a.abgesagt)::text, '(1,1)', 'Nur der künftige Termin wird abgesagt und neu gelegt');
+  return next ok((select storniert_am is null from public.belegungen where id = v_laeuft), 'Der laufende Termin bleibt');
+
+  -- Eine neue Lage, die heute noch beginnt, verdrängt den laufenden eigenen Termin nicht.
+  if v_spaet then
+    return next pass('Nach 22:30 Uhr gibt es heute keine spätere Lage mehr');
+    return next pass('übersprungen');
+  else
+    perform tests.act_as(pw.auth_id);
+    select * into v_a from public.serie_aendern(v_r.serie_id, '23:00', '23:59', 'Training');
+    perform set_config('role', 'postgres', true);
+    return next ok((select storniert_am is null from public.belegungen where id = v_laeuft),
+      'Eine neue Lage später am Tag verdrängt den laufenden Termin nicht');
+    return next is((select count(*)::integer from public.belegungen where serie_id = v_r.serie_id and storniert_am is null), 2,
+      'heute entsteht kein zweiter Termin, nur der nächste');
+  end if;
+end; $f$;
+
+/** Frage 4: serie_beenden lässt einen heutigen Termin, der schon begonnen hat, stehen. */
+create or replace function tests.test_serie_beenden_ab_jetzt()
+returns setof text language plpgsql as $f$
+declare pw record; v_p uuid := tests.platz(); v_heute date := private.heute(); v_wt integer := tests.wochentag(0);
+        v_r record; v_laeuft uuid; v_anzahl integer;
+begin
+  select * into pw from tests.person('Platzwart', 'platzwart') limit 1;
+  perform tests.act_as(pw.auth_id);
+  select * into v_r from public.serie_anlegen(v_p, 'training', v_wt, '00:00', '23:59', v_heute + 1, v_heute + 7, 'Training');
+  perform set_config('role', 'postgres', true);
+  v_laeuft := tests.heutiger_serientermin(v_r.serie_id);
+
+  perform tests.act_as(pw.auth_id);
+  v_anzahl := public.serie_beenden(v_r.serie_id, v_heute);
+  perform set_config('role', 'postgres', true);
+  return next is(v_anzahl, 1, 'Nur der künftige Termin wird abgesagt');
+  return next ok((select storniert_am is null from public.belegungen where id = v_laeuft), 'Der laufende Termin bleibt');
+end; $f$;
+
 select extensions.plan(1);
 select extensions.pass('Tests der Platzverwaltung sind eingespielt');
 select * from extensions.finish();

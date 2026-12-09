@@ -366,7 +366,7 @@ $$;
 -- 5.2 Serien
 -- ---------------------------------------------------------------------------
 
-/** Die Termine, die eine Serie ab heute hätte, und was ihnen im Weg liegt. */
+/** Die Termine, die eine Serie ab jetzt hätte (noch nicht begonnen), und was ihnen im Weg liegt. */
 create function public.serie_vorschau(
   p_platz uuid, p_wochentag integer, p_beginn time, p_ende time, p_gueltig_ab date, p_gueltig_bis date
 )
@@ -385,13 +385,14 @@ begin
     from private.serientermine(p_wochentag, p_beginn, p_ende, greatest(p_gueltig_ab, private.heute()), p_gueltig_bis) t
     left join public.belegungen b
       on b.platz_id = p_platz and b.storniert_am is null and b.zeit && tstzrange(t.beginn, t.ende, '[)')
+    where t.beginn > now()
     order by t.beginn;
 end;
 $$;
 
 /**
- * Legt eine Serie mit ihren Terminen an. Termine entstehen erst ab heute;
- * gueltig_ab darf zurückliegen. Ohne p_verdraengen bricht sie bei
+ * Legt eine Serie mit ihren Terminen an. Termine entstehen nur, wenn sie noch
+ * nicht begonnen haben; gueltig_ab darf zurückliegen. Ohne p_verdraengen bricht sie bei
  * Kollisionen ab.
  */
 create function public.serie_anlegen(
@@ -435,7 +436,8 @@ begin
   select count(*)::integer into v_im_weg
   from private.serientermine(p_wochentag, p_beginn, p_ende, v_ab, p_gueltig_bis) t
   join public.belegungen b
-    on b.platz_id = p_platz and b.storniert_am is null and b.zeit && tstzrange(t.beginn, t.ende, '[)');
+    on b.platz_id = p_platz and b.storniert_am is null and b.zeit && tstzrange(t.beginn, t.ende, '[)')
+  where t.beginn > now();
   if v_im_weg > 0 and not coalesce(p_verdraengen, false) then
     raise exception '% Termine kollidieren mit bestehenden Buchungen. Vorschau ansehen und Verdrängen bestätigen.', v_im_weg
       using errcode = 'exclusion_violation';
@@ -445,7 +447,8 @@ begin
   values (p_platz, v_art.id, p_wochentag, p_beginn, p_ende, p_gueltig_ab, p_gueltig_bis, v_titel, private.handelnde_person())
   returning id into v_id;
 
-  for v_t in select * from private.serientermine(p_wochentag, p_beginn, p_ende, v_ab, p_gueltig_bis) loop
+  for v_t in select * from private.serientermine(p_wochentag, p_beginn, p_ende, v_ab, p_gueltig_bis) t
+             where t.beginn > now() loop
     v_weg := v_weg + private.belegungen_verdraengen(p_platz, tstzrange(v_t.beginn, v_t.ende, '[)'), null, v_titel);
     insert into public.belegungen (platz_id, zeit, sorte, belegungsart_id, serie_id, titel, angelegt_von)
     values (p_platz, tstzrange(v_t.beginn, v_t.ende, '[)'), 'sperrung', v_art.id, v_id, v_titel, private.handelnde_person());
@@ -458,8 +461,10 @@ end;
 $$;
 
 /**
- * Ändert Zeit, Titel und Ende einer Serie. Wie update_series: die künftigen
- * Termine (ab heute) werden abgesagt und neu gelegt, vergangene bleiben.
+ * Ändert Zeit, Titel und Ende einer Serie. Wie update_series: die Termine,
+ * die noch nicht begonnen haben, werden abgesagt und neu gelegt; vergangene
+ * und laufende bleiben. Ein neuer Termin, der einen laufenden eigenen
+ * überschneidet, entsteht nicht.
  */
 create function public.serie_aendern(
   p_id uuid, p_beginn time, p_ende time, p_titel text, p_gueltig_bis date default null,
@@ -507,17 +512,20 @@ begin
   from private.serientermine(v_s.wochentag, p_beginn, p_ende, greatest(v_s.gueltig_ab, v_ab), v_bis) t
   join public.belegungen b
     on b.platz_id = v_s.platz_id and b.storniert_am is null and b.zeit && tstzrange(t.beginn, t.ende, '[)')
-   and b.serie_id is distinct from p_id;
+   and b.serie_id is distinct from p_id
+  where t.beginn > now()
+    and not exists (select 1 from public.belegungen e
+                     where e.serie_id = p_id and e.storniert_am is null and lower(e.zeit) <= now()
+                       and e.zeit && tstzrange(t.beginn, t.ende, '[)'));
   if v_im_weg > 0 and not coalesce(p_verdraengen, false) then
     raise exception '% Termine kollidieren mit bestehenden Buchungen. Vorschau ansehen und Verdrängen bestätigen.', v_im_weg
       using errcode = 'exclusion_violation';
   end if;
 
-  -- Erst die künftigen Termine räumen, dann neu legen.
+  -- Erst die Termine räumen, die noch nicht begonnen haben, dann neu legen.
   for v_b in
     select b.id from public.belegungen b
-    where b.serie_id = p_id and b.storniert_am is null
-      and lower(b.zeit) >= (v_ab::timestamp) at time zone 'Europe/Berlin'
+    where b.serie_id = p_id and b.storniert_am is null and lower(b.zeit) > now()
   loop
     perform private.belegung_stornieren(v_b, 'Serie geändert', null);
     v_abgesagt := v_abgesagt + 1;
@@ -525,7 +533,12 @@ begin
 
   update public.serien set beginn = p_beginn, ende = p_ende, titel = v_titel, gueltig_bis = v_bis where id = p_id;
 
-  for v_t in select * from private.serientermine(v_s.wochentag, p_beginn, p_ende, greatest(v_s.gueltig_ab, v_ab), v_bis) loop
+  for v_t in select * from private.serientermine(v_s.wochentag, p_beginn, p_ende, greatest(v_s.gueltig_ab, v_ab), v_bis) t
+             where t.beginn > now() loop
+    -- Ein laufender eigener Termin bleibt; heute entsteht dann kein zweiter.
+    continue when exists (select 1 from public.belegungen e
+                           where e.serie_id = p_id and e.storniert_am is null
+                             and e.zeit && tstzrange(v_t.beginn, v_t.ende, '[)'));
     v_weg := v_weg + private.belegungen_verdraengen(v_s.platz_id, tstzrange(v_t.beginn, v_t.ende, '[)'), null, v_titel);
     insert into public.belegungen (platz_id, zeit, sorte, belegungsart_id, serie_id, titel, angelegt_von)
     values (v_s.platz_id, tstzrange(v_t.beginn, v_t.ende, '[)'), 'sperrung', v_s.belegungsart_id, p_id, v_titel,
@@ -538,7 +551,10 @@ begin
 end;
 $$;
 
-/** Beendet eine Serie ab einem Tag. Nur Termine ab heute werden storniert; ein Tag vor heute gilt als heute. */
+/**
+ * Beendet eine Serie ab einem Tag. Storniert werden nur Termine ab diesem Tag,
+ * die noch nicht begonnen haben; ein Tag vor heute gilt als heute.
+ */
 create function public.serie_beenden(p_id uuid, p_ab date default null)
 returns integer
 language plpgsql
@@ -563,6 +579,7 @@ begin
     select b.id from public.belegungen b
     where b.serie_id = p_id and b.storniert_am is null
       and lower(b.zeit) >= (v_ab::timestamp) at time zone 'Europe/Berlin'
+      and lower(b.zeit) > now()
   loop
     perform private.belegung_stornieren(v_b, 'Serie beendet', null);
     v_anzahl := v_anzahl + 1;
