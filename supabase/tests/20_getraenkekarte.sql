@@ -43,17 +43,26 @@ begin
 end; $f$;
 
 /**
- * Ein Konto der Theke: eine Anmeldung ohne Person. Die Theke kommt erst mit
- * Paket 8; bis dahin ersetzt der Test private.ist_theke() für die Dauer der
- * Transaktion (wie in 16_buchungen.sql).
+ * Ein Thekengerät: eine Anmeldung ohne Person mit einer aktiven Zeile in
+ * kiosk_geraete (Paket 8). Liefert das Konto.
  */
-create or replace function tests.theke()
+create or replace function tests.theke(p_name text default null)
 returns uuid
 language plpgsql as $f$
 declare v_theke uuid := tests.anmeldung();
 begin
-  execute format($q$create or replace function private.ist_theke() returns boolean language sql stable
-                    security definer set search_path = '' as $b$ select private.anmeldung() = %L::uuid $b$$q$, v_theke);
+  insert into public.kiosk_geraete (anmeldung_id, name)
+  values (v_theke, coalesce(p_name, 'T-Theke ' || substr(v_theke::text, 1, 8)));
+  return v_theke;
+end; $f$;
+
+/** Ein neues Thekengerät und gleich als dieses handeln. Liefert das Konto. */
+create or replace function tests.als_theke(p_name text default null)
+returns uuid
+language plpgsql as $f$
+declare v_theke uuid := tests.theke(p_name);
+begin
+  perform tests.act_as(v_theke);
   return v_theke;
 end; $f$;
 

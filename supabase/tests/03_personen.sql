@@ -80,9 +80,11 @@ begin
       'arbeitseinsatz_bestaetigen', 'arbeitseinsatz_bestaetigung_zuruecknehmen', 'arbeitseinsatz_nachtragen',
       'arbeitseinsaetze', 'arbeitsstunden_eintragen', 'arbeitsstunden_loeschen', 'arbeitsdienst_regel_speichern',
       'arbeitsdienst_regel_entfernen', 'arbeitsdienst_uebersicht', 'arbeitsdienst_abrechnen',
-      'mein_arbeitsdienst', 'meine_arbeitsstunden'
+      'mein_arbeitsdienst', 'meine_arbeitsstunden',
+      -- Paket 8
+      'kiosk_geraet_anlegen', 'kiosk_geraet_speichern', 'kiosk_geraet_aktiv_setzen', 'kiosk_geraete', 'theke_melden'
     ]) n),
-    'authenticated ruft genau die RPCs für Person und Verwaltung auf (Pakete 1 bis 7)');
+    'authenticated ruft genau die RPCs für Person und Verwaltung auf (Pakete 1 bis 8)');
 
   return next ok(
     has_function_privilege('service_role', 'public.anmeldung_verknuepfen(uuid, uuid)', 'execute')
