@@ -1,10 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { buildPain008, escapeXml, lastschriftPfad, painNamespace, sepaText } from "./pain008";
-import {
-  hasErrors,
-  isMandateExpired,
-  validateBatch,
-} from "./validation";
+import { buildPain008, dateiSummen, escapeXml, lastschriftPfad, painNamespace, sepaText } from "./pain008";
+import { hasErrors, validateBatch } from "./validation";
 import { ibanCheckDigits } from "../iban";
 import type { DirectDebitBatch, DebtorItem, Mandate } from "./types";
 
@@ -20,9 +16,6 @@ function mandat(over: Partial<Mandate> = {}): Mandate {
   return {
     reference: "TCM-00001",
     signedOn: "2025-03-01",
-    lastUsedOn: "2026-01-15",
-    sequenceType: "RCUR",
-    status: "active",
     ...over,
   };
 }
@@ -34,7 +27,6 @@ function posten(over: Partial<DebtorItem> = {}): DebtorItem {
     debtorIban: iban("370400440532013000"),
     amountCents: 19000,
     remittanceInfo: "Jahresbeitrag 2026",
-    kind: "fee",
     mandate: mandat(),
     ...over,
   };
@@ -222,28 +214,7 @@ describe("Abbruchbedingungen", () => {
   it("bricht bei ungueltiger IBAN ab", () => {
     expect(() =>
       buildPain008(lauf({ items: [posten({ debtorIban: "DE00000000000000000000" })] }), HEUTE),
-    ).toThrow(/ungueltig/);
-  });
-
-  it("bricht bei erloschenem Mandat ab", () => {
-    expect(() =>
-      buildPain008(
-        lauf({
-          items: [
-            posten({ mandate: mandat({ signedOn: "2020-01-01", lastUsedOn: "2021-01-01" }) }),
-          ],
-        }),
-        HEUTE,
-      ),
-    ).toThrow(/36/);
-  });
-
-  it("ein Mandat traegt jede Forderungsart", () => {
-    // Es gibt keinen Umfang mehr: der Mandatstext nennt alle Zahlungen an den
-    // Verein. Auch guest muss durchgehen - der Wert fehlte einmal in ChargeKind.
-    for (const kind of ["fee", "drinks", "deposit", "work_duty", "guest", "misc"] as const) {
-      expect(() => buildPain008(lauf({ items: [posten({ kind })] }), HEUTE)).not.toThrow();
-    }
+    ).toThrow(/ungültig/);
   });
 
   it("bricht bei doppelter Mandatsreferenz ab", () => {
@@ -261,8 +232,8 @@ describe("Abbruchbedingungen", () => {
     ).toThrow(/mehrfach/);
   });
 
-  it("bricht bei leerem Lauf ab", () => {
-    expect(() => buildPain008(lauf({ items: [] }), HEUTE)).toThrow(/keine Posten/);
+  it("bricht bei leerem Einzug ab", () => {
+    expect(() => buildPain008(lauf({ items: [] }), HEUTE)).toThrow(/keine Lastschrift/);
   });
 
   it("bricht bei zu langer Kennung ab, statt sie zu kuerzen", () => {
@@ -278,32 +249,13 @@ describe("Abbruchbedingungen", () => {
   it("bricht bei Betrag null ab", () => {
     expect(() =>
       buildPain008(lauf({ items: [posten({ amountCents: 0 })] }), HEUTE),
-    ).toThrow(/groesser als null/);
+    ).toThrow(/größer als null/);
   });
 
-  it("bricht bei Faelligkeit in der Vergangenheit ab", () => {
+  it("bricht bei einem Abbuchungstag in der Vergangenheit ab", () => {
     expect(() =>
       buildPain008(lauf({ collectionDate: "2020-01-01" }), HEUTE),
     ).toThrow(/Vergangenheit/);
-  });
-});
-
-describe("isMandateExpired", () => {
-  it("rechnet ab der letzten Nutzung", () => {
-    expect(
-      isMandateExpired({ signedOn: "2015-01-01", lastUsedOn: "2026-01-15" }, HEUTE),
-    ).toBe(false);
-  });
-
-  it("rechnet ab der Unterschrift, wenn nie benutzt", () => {
-    // Die 49 Mandate im Bestand ohne lastUsedDate fallen in diesen Fall.
-    expect(isMandateExpired({ signedOn: "2026-01-01", lastUsedOn: null }, HEUTE)).toBe(false);
-    expect(isMandateExpired({ signedOn: "2022-01-01", lastUsedOn: null }, HEUTE)).toBe(true);
-  });
-
-  it("die Grenze liegt bei genau 36 Monaten", () => {
-    expect(isMandateExpired({ signedOn: "2023-08-03", lastUsedOn: null }, HEUTE)).toBe(false);
-    expect(isMandateExpired({ signedOn: "2023-08-02", lastUsedOn: null }, HEUTE)).toBe(true);
   });
 });
 
@@ -323,6 +275,112 @@ describe("validateBatch", () => {
       HEUTE,
     );
     expect(issues.some((i) => i.debtorName === "Erika Beispiel")).toBe(true);
+  });
+});
+
+describe("Sequenztyp und Block (Teil 11, 5.3)", () => {
+  it("schreibt einen Zahlungsblock mit RCUR für alle Lastschriften", () => {
+    const xml = buildPain008(
+      lauf({
+        items: [
+          posten({ endToEndId: "A", mandate: mandat({ reference: "R1", signedOn: "2026-12-01" }) }),
+          posten({ endToEndId: "B", mandate: mandat({ reference: "R2" }) }),
+        ],
+      }),
+      HEUTE,
+    );
+    expect(xml.match(/<PmtInf>/g)).toHaveLength(1);
+    expect(xml.match(/<SeqTp>RCUR<\/SeqTp>/g)).toHaveLength(1);
+    expect(xml).not.toMatch(/FRST|OOFF|FNAL/);
+  });
+});
+
+describe("BIC des Gläubigers (Teil 9, 1.4)", () => {
+  it.each(["pain.008.001.08", "pain.008.001.02"] as const)("%s: mit BIC im Element, ohne BIC der Zweig NOTPROVIDED", (v) => {
+    const tag = v === "pain.008.001.02" ? "BIC" : "BICFI";
+    const mit = buildPain008(lauf({ painVersion: v, creditor: { ...lauf().creditor, bic: "GENODEF1S02" } }), HEUTE);
+    expect(mit).toContain(`<${tag}>GENODEF1S02</${tag}>`);
+    const ohne = buildPain008(lauf({ painVersion: v }), HEUTE);
+    expect(ohne).not.toMatch(/<BICFI>|<BIC>/);
+    expect(ohne).toContain("<CdtrAgt>\n        <FinInstnId>\n          <Othr>\n            <Id>NOTPROVIDED</Id>");
+    for (const xml of [mit, ohne]) {
+      expect(xml).not.toContain("<BICFI>NOTPROVIDED</BICFI>");
+      expect(xml).not.toContain("<BIC>NOTPROVIDED</BIC>");
+    }
+  });
+});
+
+describe("validateBatch: jede verbliebene Prüfung", () => {
+  const fehler = (b: DirectDebitBatch) => validateBatch(b, HEUTE).filter((i) => i.severity === "error").map((i) => i.message);
+
+  it("ein gültiger Einzug hat keinen Befund", () => {
+    expect(validateBatch(lauf(), HEUTE)).toEqual([]);
+  });
+
+  it("Gläubiger: ID fehlt, ID im falschen Format, Name fehlt, IBAN ungültig", () => {
+    expect(fehler(lauf({ creditor: { ...lauf().creditor, creditorId: " " } }))[0]).toMatch(/Gläubiger-Identifikationsnummer fehlt/);
+    expect(fehler(lauf({ creditor: { ...lauf().creditor, creditorId: "XYZ" } }))).toEqual(["Die Gläubiger-ID „XYZ“ hat kein gültiges Format."]);
+    expect(fehler(lauf({ creditor: { ...lauf().creditor, name: "" } }))).toEqual(["Der Name des Zahlungsempfängers fehlt."]);
+    expect(fehler(lauf({ creditor: { ...lauf().creditor, iban: "DE00" } }))).toEqual(["Die IBAN des Vereinskontos ist ungültig."]);
+  });
+
+  it("Kopf: Nachrichtenkennung fehlt, zu lang, falsche Zeichen", () => {
+    expect(fehler(lauf({ messageId: "" }))).toEqual(["Die Nachrichtenkennung fehlt."]);
+    expect(fehler(lauf({ messageId: "M".repeat(36) }))[0]).toMatch(/länger als 35/);
+    expect(fehler(lauf({ paymentInfoId: "P#1" }))[0]).toMatch(/Zeichen, die die Bank nicht annimmt/);
+  });
+
+  it("Abbuchungstag: ungültig oder vergangen", () => {
+    expect(fehler(lauf({ collectionDate: "morgen" }))).toEqual(["Der Abbuchungstag ist ungültig."]);
+    expect(fehler(lauf({ collectionDate: "2026-08-02" }))).toEqual(["Der Abbuchungstag liegt in der Vergangenheit."]);
+    expect(fehler(lauf({ collectionDate: "2026-08-03" }))).toEqual([]);
+  });
+
+  it("Lastschrift: Betrag, Cent, IBAN, Name", () => {
+    expect(fehler(lauf({ items: [posten({ amountCents: -1 })] }))).toEqual(["Der Betrag muss größer als null sein."]);
+    expect(fehler(lauf({ items: [posten({ amountCents: 10.5 })] }))).toEqual(["Der Betrag muss ganzzahlig in Cent vorliegen."]);
+    expect(fehler(lauf({ items: [posten({ debtorIban: "DE00" })] }))).toEqual(["Die IBAN von Max Mustermann ist ungültig."]);
+    expect(fehler(lauf({ items: [posten({ debtorName: " " })] }))).toEqual(["Der Name des Kontoinhabers fehlt."]);
+  });
+
+  it("Mandat: Referenz fehlt, zu lang, falsche Zeichen, Datum ungültig", () => {
+    expect(fehler(lauf({ items: [posten({ mandate: mandat({ reference: "" }) })] }))).toEqual(["Die Mandatsreferenz fehlt."]);
+    expect(fehler(lauf({ items: [posten({ mandate: mandat({ reference: "R".repeat(36) }) })] }))[0]).toMatch(/länger als 35/);
+    expect(fehler(lauf({ items: [posten({ mandate: mandat({ reference: "TCM 1" }) })] }))[0]).toMatch(/nicht annimmt/);
+    expect(fehler(lauf({ items: [posten({ mandate: mandat({ signedOn: "gestern" }) })] }))).toEqual([
+      "Das Datum des Mandats von Max Mustermann ist ungültig.",
+    ]);
+  });
+
+  it("ein Mandat wird nicht auf Stand und Verfall geprüft, das tut die Datenbank", () => {
+    expect(fehler(lauf({ items: [posten({ mandate: mandat({ signedOn: "2015-01-01" }) })] }))).toEqual([]);
+  });
+
+  it("Kennung: fehlt, zu lang, falsche Zeichen, doppelt", () => {
+    expect(fehler(lauf({ items: [posten({ endToEndId: " " })] }))).toEqual(["Die Kennung fehlt."]);
+    expect(fehler(lauf({ items: [posten({ endToEndId: "K".repeat(36) })] }))[0]).toMatch(/36 Zeichen lang/);
+    expect(fehler(lauf({ items: [posten({ endToEndId: "TCM_1" })] }))[0]).toMatch(/nicht annimmt/);
+    expect(fehler(lauf({
+      items: [posten({ endToEndId: "A", mandate: mandat({ reference: "R1" }) }), posten({ endToEndId: "A", mandate: mandat({ reference: "R2" }) })],
+    }))).toEqual(["Die Kennung „A“ kommt mehrfach vor."]);
+  });
+
+  it("Warnungen: Verwendungszweck zu lang, IBAN des Vereins", () => {
+    const w = validateBatch(lauf({ items: [posten({ debtorIban: VEREINS_IBAN })] }), HEUTE);
+    expect(w).toEqual([expect.objectContaining({ severity: "warning", message: "Der Zahlungspflichtige hat dieselbe IBAN wie der Verein." })]);
+  });
+});
+
+describe("dateiSummen", () => {
+  it("Summe und Zahl der Lastschriften für einzug_datei_vermerken", () => {
+    const b = lauf({
+      items: [
+        posten({ endToEndId: "A", amountCents: 2850, mandate: mandat({ reference: "R1" }) }),
+        posten({ endToEndId: "B", amountCents: 6000, mandate: mandat({ reference: "R2" }) }),
+      ],
+    });
+    expect(dateiSummen(b)).toEqual({ summe_cent: 8850, anzahl: 2 });
+    expect(dateiSummen(lauf({ items: [] }))).toEqual({ summe_cent: 0, anzahl: 0 });
   });
 });
 

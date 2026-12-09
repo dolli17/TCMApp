@@ -1,0 +1,62 @@
+{
+  "id": "4f9963c7-e041-48a4-bcc4-1285451b288f",
+  "arten": [
+    "sonstiges"
+  ],
+  "stand": "abgeschlossen",
+  "anzahl": 2,
+  "datei_pfad": "seed/4f9963c7-e041-48a4-bcc4-1285451b288f.xml",
+  "einzugstag": "2026-11-18",
+  "summe_cent": 5000,
+  "angelegt_am": "2026-12-09T18:45:25.94564+00:00",
+  "automatisch": false,
+  "bezeichnung": "Umlage Platzpflege",
+  "angelegt_von": null,
+  "pain_version": null,
+  "abbruch_grund": null,
+  "glaeubiger_id": null,
+  "lastschriften": [
+    {
+      "id": "6524d61a-97b0-42d0-8f1a-b6a9f2455720",
+      "arten": [
+        "sonstiges"
+      ],
+      "stand": "eingezogen",
+      "zahler": "Anna Aufschlag",
+      "kennung": "TCM-4F9963C7E041-6524D61A97B0",
+      "personen": [
+        "Anna Aufschlag"
+      ],
+      "rueckgabe": null,
+      "zahler_id": "00000000-0000-4000-a000-000000000004",
+      "betrag_cent": 2500,
+      "mandatsreferenz": "TCM-2026-00004"
+    },
+    {
+      "id": "55a0abe1-202f-429f-8633-3fdd46f0f16a",
+      "arten": [
+        "sonstiges"
+      ],
+      "stand": "zurueckgegeben",
+      "zahler": "Bernd Block",
+      "kennung": "TCM-4F9963C7E041-55A0ABE1202F",
+      "personen": [
+        "Bernd Block"
+      ],
+      "rueckgabe": {
+        "id": "aac9c905-6b33-4738-9291-953a78909623",
+        "datum": "2026-11-21",
+        "folge": "erneut",
+        "grund": "MD06 Rückgabe auf Verlangen des Zahlers",
+        "aufloesung": null,
+        "bankgebuehr_cent": 350
+      },
+      "zahler_id": "00000000-0000-4000-a000-000000000005",
+      "betrag_cent": 2500,
+      "mandatsreferenz": "TCM-2026-00005"
+    }
+  ],
+  "abgebrochen_am": null,
+  "eingereicht_am": "2026-11-15",
+  "abgeschlossen_am": "2026-12-09T18:45:25.94564+00:00"
+}

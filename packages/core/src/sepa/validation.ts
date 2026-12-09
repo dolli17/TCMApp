@@ -1,51 +1,21 @@
 /**
- * Pruefungen vor dem Erzeugen einer Lastschriftdatei
+ * Pruefungen vor dem Erzeugen einer Bankdatei
  *
  * Was hier durchrutscht, faellt spaetestens der Bank auf - dann aber als
  * abgelehnte Sammeleinreichung, oft ohne brauchbare Fehlermeldung und mit
  * Gebuehren. Deshalb wird lieber hier abgebrochen.
+ *
+ * Geprueft wird nur die Form der Datei: IBAN, Betrag, Laengen und erlaubte
+ * Zeichen, Glaeubiger-ID, Einzugstag, doppelte Kennungen. Ob ein Mandat gilt
+ * (Stand, Verfall, Datum), prueft die Datenbank in einzug_datei_daten und
+ * einzug_eingereicht (Teil 11, Abschnitt 5.3).
  */
 
 import { isValidIban, normalizeIban } from "../iban";
 import type { DirectDebitBatch, DebtorItem, ValidationIssue } from "./types";
 
-/** Mandate verfallen, wenn sie 36 Monate lang nicht benutzt wurden. */
-export const MANDATE_EXPIRY_MONTHS = 36;
-
-/**
- * Ist das Mandat noch gueltig?
- *
- * Gerechnet wird ab der letzten Nutzung, und wenn es nie benutzt wurde, ab
- * dem Unterschriftsdatum.
- *
- * Der Vergleich laeuft bewusst auf Tagesebene: eine Frist, die von der
- * Tageszeit abhaengt, gaebe es rechtlich nicht. Ohne die Normalisierung waere
- * dasselbe Mandat am Stichtag um neun Uhr noch gueltig und um vierzehn Uhr
- * erloschen, je nachdem wann der Beitragslauf gestartet wird.
- *
- * Am Stichtag selbst ist das Mandat noch gueltig; erloschen ist es ab dem
- * Folgetag.
- */
-export function isMandateExpired(
-  mandate: { signedOn: string; lastUsedOn?: string | null },
-  reference: Date = new Date(),
-): boolean {
-  const basis = new Date(mandate.lastUsedOn ?? mandate.signedOn);
-  if (Number.isNaN(basis.getTime())) return true;
-
-  const grenze = new Date(
-    Date.UTC(basis.getUTCFullYear(), basis.getUTCMonth(), basis.getUTCDate()),
-  );
-  grenze.setUTCMonth(grenze.getUTCMonth() + MANDATE_EXPIRY_MONTHS);
-
-  const heute = Date.UTC(
-    reference.getUTCFullYear(),
-    reference.getUTCMonth(),
-    reference.getUTCDate(),
-  );
-
-  return heute > grenze.getTime();
-}
+/** Zeichen, die eine Kennung in der Datei haben darf (SEPA-Grundzeichensatz ohne Leerzeichen). */
+const KENNUNG = /^[A-Za-z0-9/\-?:().,'+]+$/;
 
 export function validateBatch(
   batch: DirectDebitBatch,
@@ -76,88 +46,96 @@ export function validateBatch(
   } else if (!/^[A-Z]{2}\d{2}[A-Z0-9]{3}[A-Z0-9]{1,28}$/.test(
     batch.creditor.creditorId.replace(/\s/g, "").toUpperCase(),
   )) {
-    add("error", `Die Glaeubiger-ID "${batch.creditor.creditorId}" hat kein gueltiges Format.`);
+    add("error", `Die Gläubiger-ID „${batch.creditor.creditorId}“ hat kein gültiges Format.`);
   }
 
   if (!batch.creditor.name?.trim()) {
-    add("error", "Der Name des Zahlungsempfaengers fehlt.");
+    add("error", "Der Name des Zahlungsempfängers fehlt.");
   }
 
   if (!isValidIban(batch.creditor.iban)) {
-    add("error", "Die IBAN des Vereinskontos ist ungueltig.");
+    add("error", "Die IBAN des Vereinskontos ist ungültig.");
   }
 
-  // --- Faelligkeit ---
+  // --- Kopf ---
+  for (const [was, wert] of [["Nachrichtenkennung", batch.messageId], ["Kennung des Zahlungsblocks", batch.paymentInfoId]] as const) {
+    if (!wert?.trim()) add("error", `Die ${was} fehlt.`);
+    else if (wert.length > 35) add("error", `Die ${was} „${wert}“ ist länger als 35 Zeichen.`);
+    else if (!KENNUNG.test(wert)) add("error", `Die ${was} „${wert}“ enthält Zeichen, die die Bank nicht annimmt.`);
+  }
+
+  // --- Einzugstag ---
   const faellig = new Date(batch.collectionDate);
   if (Number.isNaN(faellig.getTime())) {
-    add("error", "Das Faelligkeitsdatum ist ungueltig.");
+    add("error", "Der Abbuchungstag ist ungültig.");
   } else if (faellig < startOfDay(reference)) {
-    add("error", "Das Faelligkeitsdatum liegt in der Vergangenheit.");
+    add("error", "Der Abbuchungstag liegt in der Vergangenheit.");
   }
 
-  // --- Posten ---
+  // --- Lastschriften ---
   if (batch.items.length === 0) {
-    add("error", "Der Lauf enthaelt keine Posten.");
+    add("error", "Der Einzug enthält keine Lastschrift.");
   }
 
-  const gesehen = new Set<string>();
+  const kennungen = new Set<string>();
+  const referenzen = new Set<string>();
   for (const item of batch.items) {
     if (item.amountCents <= 0) {
-      add("error", "Betrag muss groesser als null sein.", item);
+      add("error", "Der Betrag muss größer als null sein.", item);
     }
     if (!Number.isInteger(item.amountCents)) {
-      add("error", "Betrag muss ganzzahlig in Cent vorliegen.", item);
+      add("error", "Der Betrag muss ganzzahlig in Cent vorliegen.", item);
     }
     if (!isValidIban(item.debtorIban)) {
-      add("error", `IBAN von ${item.debtorName} ist ungueltig.`, item);
+      add("error", `Die IBAN von ${item.debtorName} ist ungültig.`, item);
     }
     if (!item.debtorName?.trim()) {
-      add("error", "Name des Zahlungspflichtigen fehlt.", item);
-    }
-    if (!item.mandate.reference?.trim()) {
-      add("error", "Mandatsreferenz fehlt.", item);
-    }
-    if (item.mandate.status !== "active") {
-      add("error", `Mandat von ${item.debtorName} ist ${item.mandate.status}.`, item);
-    }
-    if (isMandateExpired(item.mandate, reference)) {
-      add(
-        "error",
-        `Mandat von ${item.debtorName} ist seit ueber ${MANDATE_EXPIRY_MONTHS} ` +
-          "Monaten ungenutzt und damit erloschen. Es muss neu eingeholt werden.",
-        item,
-      );
-    }
-    if (new Date(item.mandate.signedOn) > reference) {
-      add("error", `Mandatsdatum von ${item.debtorName} liegt in der Zukunft.`, item);
+      add("error", "Der Name des Kontoinhabers fehlt.", item);
     }
 
-    // Doppelte Referenz im selben Lauf: die Bank kann Rueckgaben dann nicht
-    // eindeutig zuordnen.
-    const key = item.mandate.reference.trim().toUpperCase();
-    if (gesehen.has(key)) {
-      add("error", `Die Mandatsreferenz "${item.mandate.reference}" kommt mehrfach vor.`, item);
+    const referenz = item.mandate.reference?.trim() ?? "";
+    if (!referenz) {
+      add("error", "Die Mandatsreferenz fehlt.", item);
+    } else if (referenz.length > 35) {
+      add("error", `Die Mandatsreferenz „${referenz}“ ist länger als 35 Zeichen.`, item);
+    } else if (!KENNUNG.test(referenz)) {
+      add("error", `Die Mandatsreferenz „${referenz}“ enthält Zeichen, die die Bank nicht annimmt.`, item);
     }
-    gesehen.add(key);
+    if (Number.isNaN(new Date(item.mandate.signedOn).getTime())) {
+      add("error", `Das Datum des Mandats von ${item.debtorName} ist ungültig.`, item);
+    }
 
-    // Eine zu lange Kennung wird beim Schreiben gekuerzt - und zwar am Ende,
+    // Doppelte Mandatsreferenz in einer Datei: die Bank kann Rueckgaben dann
+    // nicht eindeutig zuordnen.
+    const ref = referenz.toUpperCase();
+    if (ref && referenzen.has(ref)) {
+      add("error", `Die Mandatsreferenz „${item.mandate.reference}“ kommt mehrfach vor.`, item);
+    }
+    referenzen.add(ref);
+
+    // Eine zu lange Kennung wuerde beim Schreiben gekuerzt - und zwar am Ende,
     // wo das Unterscheidende steht. Aus 300 Lastschriften wuerden 300 mit
     // derselben Kennung, ohne dass es jemandem auffiele. Deshalb ein Fehler
     // und keine Warnung.
-    if (item.endToEndId.length > 35) {
-      add(
-        "error",
-        `Die Kennung "${item.endToEndId}" ist ${item.endToEndId.length} Zeichen lang. ` +
-          "Erlaubt sind 35; laengere wuerden gekuerzt und damit mehrdeutig.",
-        item,
-      );
-    }
     if (!item.endToEndId.trim()) {
       add("error", "Die Kennung fehlt.", item);
+    } else if (item.endToEndId.length > 35) {
+      add(
+        "error",
+        `Die Kennung „${item.endToEndId}“ ist ${item.endToEndId.length} Zeichen lang. ` +
+          "Erlaubt sind 35; längere würden gekürzt und damit mehrdeutig.",
+        item,
+      );
+    } else if (!KENNUNG.test(item.endToEndId)) {
+      add("error", `Die Kennung „${item.endToEndId}“ enthält Zeichen, die die Bank nicht annimmt.`, item);
     }
+    if (item.endToEndId.trim() && kennungen.has(item.endToEndId)) {
+      add("error", `Die Kennung „${item.endToEndId}“ kommt mehrfach vor.`, item);
+    }
+    kennungen.add(item.endToEndId);
 
     if (item.remittanceInfo.length > 140) {
-      add("warning", "Der Verwendungszweck wird auf 140 Zeichen gekuerzt.", item);
+      add("warning", "Der Verwendungszweck wird auf 140 Zeichen gekürzt.", item);
     }
     if (normalizeIban(item.debtorIban) === normalizeIban(batch.creditor.iban)) {
       add("warning", "Der Zahlungspflichtige hat dieselbe IBAN wie der Verein.", item);

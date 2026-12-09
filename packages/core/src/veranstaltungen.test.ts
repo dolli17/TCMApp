@@ -5,7 +5,6 @@ import {
   csvFeld, teilnehmerCsv, type EventFormular, type EventInfo, type EventZahlen,
 } from "./veranstaltungen";
 import { formatCents } from "./money";
-import { einzugGruppeAuswahl, einzugGruppeSchluessel, einzugGruppeTitel } from "./einzug";
 
 const fest: EventInfo = {
   kind: "fest",
@@ -176,21 +175,5 @@ describe("Export", () => {
       attended: false, registered_at: "2026-10-02T10:00:00Z", cancelled_at: null, charge_cents: null,
     }]);
     expect(csv).toContain("'=1+1;1;0;angemeldet;'@cmd;02.10.2026;;;");
-  });
-});
-
-describe("Einzug-Gruppe einer Veranstaltung", () => {
-  const g = { kind: "event" as const, period_label: null, ruecklaeufer: false, event_id: "e1", titel: "Saisonabschlussfest" };
-
-  it("heisst wie die Veranstaltung", () => {
-    expect(einzugGruppeTitel(g)).toBe("Saisonabschlussfest");
-    expect(einzugGruppeTitel({ ...g, ruecklaeufer: true })).toBe("Rückläufer · Saisonabschlussfest");
-    expect(einzugGruppeTitel({ ...g, titel: null })).toBe("Veranstaltung");
-  });
-
-  it("hat einen eigenen Schluessel je Veranstaltung, alte Schluessel bleiben", () => {
-    expect(einzugGruppeSchluessel(g)).toBe("event|||e1");
-    expect(einzugGruppeSchluessel({ kind: "fee", period_label: "2027", ruecklaeufer: false })).toBe("fee|2027|");
-    expect(einzugGruppeAuswahl(g)).toEqual({ kind: "event", period: null, returned: false, event: "e1" });
   });
 });
