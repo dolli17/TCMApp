@@ -1,69 +1,91 @@
 /**
- * Veranstaltungen: Arbeitsdienste, Feste und Termine
+ * Veranstaltungen: Feste, Termine und Arbeitseinsaetze
  * (Entwurf "Veranstaltungen", AdminListe, AdminDetail, AdminFormular)
  *
- * Reine Darstellung und Formularlogik. Ob jemand sich anmelden darf, ob eine
- * Forderung noch beweglich ist und wer nachrueckt, entscheidet die Datenbank
- * (private.event_forderung_abgleichen, private.event_nachruecken). Hier wird
- * nur dieselbe Regel fuer die Anzeige nachgezeichnet: der Anmeldeschluss,
- * ohne Angabe der Beginn.
+ * Reine Darstellung und Formularlogik. Die Zeilen kommen aus
+ * veranstaltungen_fuer_mich() (Mitglieder, veranstaltungen-mitglieder.ts),
+ * veranstaltungen_uebersicht() und veranstaltung_teilnehmer() (Verwaltung);
+ * gespeichert wird ueber veranstaltung_speichern. Ob jemand sich anmelden
+ * darf, wer nachrueckt und wann die Gebuehr faellig wird, entscheidet die
+ * Datenbank (private.veranstaltung_nachruecken, der Lauf
+ * private.veranstaltungsgebuehren_erzeugen nach dem Schluss). Hier wird nur
+ * dieselbe Regel fuer die Anzeige nachgezeichnet: der Schluss ist der
+ * Anmeldeschluss, ohne Angabe der Beginn (private.veranstaltung_schluss).
  */
 
 import { isoDateLabel } from "./admin";
 import { berlinTime } from "./booking";
+import type { Enums } from "./client";
+import type { Database } from "./database.types";
 import { formatCents } from "./money";
 
-export type EventKind = "arbeitsdienst" | "fest" | "termin";
-export type EventStatus = "draft" | "published" | "cancelled";
-export type EventRegistrationStatus = "registered" | "waitlisted" | "cancelled";
+/** Enum veranstaltungsart. */
+export type EventKind = Enums<"veranstaltungsart">;
+/** Enum veranstaltungsstand. */
+export type EventStatus = Enums<"veranstaltungsstand">;
+/** Enum anmeldestand. */
+export type EventRegistrationStatus = Enums<"anmeldestand">;
 
-export const EVENT_KINDS: readonly EventKind[] = ["arbeitsdienst", "fest", "termin"];
+/** Reihenfolge wie im Enum veranstaltungsart. */
+export const EVENT_KINDS: readonly EventKind[] = ["fest", "termin", "arbeitseinsatz"];
 
 export const EVENT_KIND_LABEL: Record<EventKind, string> = {
-  arbeitsdienst: "Arbeitsdienst",
   fest: "Fest",
   termin: "Termin",
+  arbeitseinsatz: "Arbeitseinsatz",
 };
 
 export type EventTon = "gelb" | "gruen" | "blau" | "grau" | "rot";
 
 export const EVENT_KIND_TON: Record<EventKind, EventTon> = {
-  arbeitsdienst: "grau",
   fest: "gelb",
   termin: "blau",
+  arbeitseinsatz: "grau",
 };
 
 export const REGISTRATION_STATUS_LABEL: Record<EventRegistrationStatus, string> = {
-  registered: "angemeldet",
-  waitlisted: "Warteliste",
-  cancelled: "abgemeldet",
+  angemeldet: "angemeldet",
+  wartend: "Warteliste",
+  abgemeldet: "abgemeldet",
 };
 
-/** Was Liste und Detail von einer Veranstaltung brauchen (event_verwaltung). */
-export interface EventInfo {
-  kind: EventKind;
-  status: EventStatus;
-  starts_at: string;
-  ends_at: string | null;
-  registration_enabled: boolean;
-  registration_deadline: string | null;
-  max_participants: number | null;
-  fee_cents: number | null;
-  work_hours: number | null;
-}
+/** Zeile einer RPC, die eine Tabelle liefert, aus database.types.ts. */
+type RpcZeile<N extends keyof Database["public"]["Functions"]> =
+  Database["public"]["Functions"][N]["Returns"] extends readonly (infer Z)[] ? Z : never;
 
-export interface EventZahlen {
-  anmeldungen: number;
-  personen: number;
-  warteliste: number;
-  forderungen: number;
-  forderungen_cents: number;
-  im_einzug: number;
-  einziehbar: number;
-  einziehbar_cents: number;
-  anwesend: number;
-  gutgeschrieben: number;
-}
+/**
+ * Die erzeugten Typen kennen bei RPCs, die eine Tabelle liefern, kein null.
+ * Welche Spalten leer sein koennen, steht hier nach dem SQL der Funktion.
+ */
+export type MitNull<T, K extends keyof T> = Omit<T, K> & { [P in K]: T[P] | null };
+
+/** Zeile von veranstaltungen_fuer_mich(). */
+export type MitgliedEventZeile = MitNull<
+  RpcZeile<"veranstaltungen_fuer_mich">,
+  | "beschreibung" | "ort" | "ende" | "anmeldeschluss" | "plaetze" | "gebuehr_cent" | "stunden" | "mein_stand"
+  | "meine_begleitpersonen" | "meine_bemerkung" | "meine_stunden" | "meine_gebuehr_cent" | "meine_forderung_id"
+  | "meine_forderung_stand"
+>;
+
+/** Zeile von veranstaltungen_uebersicht() (Verwaltung). */
+export type VerwaltungEvent = MitNull<
+  RpcZeile<"veranstaltungen_uebersicht">,
+  | "beschreibung" | "ort" | "ende" | "anmeldeschluss" | "plaetze" | "gebuehr_cent" | "stunden" | "gebuehren_am"
+  | "veroeffentlicht_am" | "abgesagt_am" | "angekuendigt_am" | "erinnert_am"
+>;
+
+/** Was Liste und Detail von einer Veranstaltung brauchen; beide Zeilen haben es. */
+export type EventInfo = Pick<
+  MitgliedEventZeile,
+  "art" | "stand" | "beginn" | "ende" | "mit_anmeldung" | "anmeldeschluss" | "plaetze" | "gebuehr_cent" | "stunden"
+>;
+
+/** Die Zahlen der Verwaltung aus veranstaltungen_uebersicht(). */
+export type EventZahlen = Pick<
+  VerwaltungEvent,
+  | "anmeldungen" | "personen" | "begleitpersonen" | "warteliste" | "abgemeldet" | "bestaetigt" | "forderungen"
+  | "forderungen_cent" | "offen" | "offen_cent" | "gebuehren_am" | "angekuendigt_am" | "erinnert_am"
+>;
 
 const BERLIN = "Europe/Berlin";
 const WOCHENTAG = new Intl.DateTimeFormat("de-DE", { weekday: "short", timeZone: BERLIN });
@@ -83,21 +105,21 @@ function uhrText(d: Date): string {
 }
 
 /** Ab wann die Anmeldung feststeht: Anmeldeschluss, sonst Beginn. */
-export function eventSchluss(e: Pick<EventInfo, "registration_deadline" | "starts_at">): string {
-  return e.registration_deadline ?? e.starts_at;
+export function eventSchluss(e: Pick<EventInfo, "anmeldeschluss" | "beginn">): string {
+  return e.anmeldeschluss ?? e.beginn;
 }
 
 /** Vorbei ist eine Veranstaltung mit ihrem Ende, ohne Ende mit dem Beginn. */
-export function eventVorbei(e: Pick<EventInfo, "starts_at" | "ends_at">, now: Date): boolean {
-  return new Date(e.ends_at ?? e.starts_at).getTime() < now.getTime();
+export function eventVorbei(e: Pick<EventInfo, "beginn" | "ende">, now: Date): boolean {
+  return new Date(e.ende ?? e.beginn).getTime() < now.getTime();
 }
 
-export function eventBegonnen(e: Pick<EventInfo, "starts_at">, now: Date): boolean {
-  return new Date(e.starts_at).getTime() <= now.getTime();
+export function eventBegonnen(e: Pick<EventInfo, "beginn">, now: Date): boolean {
+  return new Date(e.beginn).getTime() <= now.getTime();
 }
 
 export function eventSchlussVorbei(
-  e: Pick<EventInfo, "registration_deadline" | "starts_at">, now: Date,
+  e: Pick<EventInfo, "anmeldeschluss" | "beginn">, now: Date,
 ): boolean {
   return new Date(eventSchluss(e)).getTime() <= now.getTime();
 }
@@ -110,8 +132,8 @@ export function eventGebuehrCents(feeCents: number | null | undefined, begleitpe
 export type EventReiter = "kommend" | "entwuerfe" | "vergangen";
 
 /** Entwuerfe fuer sich, sonst nach dem Datum. Abgesagte bleiben, wo ihr Datum sie hinstellt. */
-export function eventReiter(e: Pick<EventInfo, "status" | "starts_at" | "ends_at">, now: Date): EventReiter {
-  if (e.status === "draft") return "entwuerfe";
+export function eventReiter(e: Pick<EventInfo, "stand" | "beginn" | "ende">, now: Date): EventReiter {
+  if (e.stand === "entwurf") return "entwuerfe";
   return eventVorbei(e, now) ? "vergangen" : "kommend";
 }
 
@@ -122,30 +144,30 @@ export interface EventMarke {
 
 /** Die Statusmarke: "Entwurf", "Anmeldung offen", "Abgeschlossen" … */
 export function eventStatusMarke(e: EventInfo, now: Date): EventMarke {
-  if (e.status === "draft") return { text: "Entwurf", ton: "grau" };
-  if (e.status === "cancelled") return { text: "Abgesagt", ton: "rot" };
+  if (e.stand === "entwurf") return { text: "Entwurf", ton: "grau" };
+  if (e.stand === "abgesagt") return { text: "Abgesagt", ton: "rot" };
   if (eventVorbei(e, now)) return { text: "Abgeschlossen", ton: "gruen" };
   if (eventBegonnen(e, now)) return { text: "Läuft", ton: "gelb" };
-  if (!e.registration_enabled) return { text: "Veröffentlicht", ton: "grau" };
+  if (!e.mit_anmeldung) return { text: "Veröffentlicht", ton: "grau" };
   return eventSchlussVorbei(e, now)
     ? { text: "Anmeldung geschlossen", ton: "gelb" }
     : { text: "Anmeldung offen", ton: "blau" };
 }
 
 /** Datum fuer die Kachel links: { tag: "06", monat: "Nov" }. */
-export function eventDatumKachel(startsAt: string): { tag: string; monat: string } {
-  const d = new Date(startsAt);
+export function eventDatumKachel(beginn: string): { tag: string; monat: string } {
+  const d = new Date(beginn);
   return { tag: TAG.format(d), monat: MONAT_KURZ.format(d).replace(".", "") };
 }
 
 /**
  * "Fr 06.11.2026 · 19–23:30 Uhr", mehrtaegig "Fr 06.11.2026, 19 Uhr – Sa 07.11.2026, 2 Uhr".
  */
-export function eventZeitText(startsAt: string, endsAt: string | null): string {
-  const a = new Date(startsAt);
+export function eventZeitText(beginn: string, ende: string | null): string {
+  const a = new Date(beginn);
   const tagA = `${WOCHENTAG.format(a).replace(".", "")} ${DATUM.format(a)}`;
-  if (!endsAt) return `${tagA} · ${uhrText(a)} Uhr`;
-  const b = new Date(endsAt);
+  if (!ende) return `${tagA} · ${uhrText(a)} Uhr`;
+  const b = new Date(ende);
   if (BERLIN_TAG.format(a) === BERLIN_TAG.format(b)) {
     return `${tagA} · ${uhrText(a)}–${uhrText(b)} Uhr`;
   }
@@ -171,14 +193,14 @@ export function stundenText(h: number): string {
 
 /** Die Unterzeile in der Liste: "Sa 9–13 Uhr · Anlage · 18,00 € p. P. · Anmeldung bis 30.10." */
 export function eventListenText(
-  e: EventInfo & { location: string | null },
+  e: EventInfo & { ort: string | null },
 ): string {
-  const teile: string[] = [eventZeitText(e.starts_at, e.ends_at)];
-  if (e.location) teile.push(e.location);
-  if (e.fee_cents) teile.push(`${formatCents(e.fee_cents)} p. P.`);
-  if (e.kind === "arbeitsdienst" && e.work_hours) teile.push(`${stundenText(e.work_hours)} Std. je Teilnahme`);
-  if (e.registration_enabled && e.registration_deadline) {
-    teile.push(`Anmeldung bis ${eventTagKurz(e.registration_deadline)}`);
+  const teile: string[] = [eventZeitText(e.beginn, e.ende)];
+  if (e.ort) teile.push(e.ort);
+  if (e.gebuehr_cent) teile.push(`${formatCents(e.gebuehr_cent)} p. P.`);
+  if (e.art === "arbeitseinsatz" && e.stunden) teile.push(`${stundenText(e.stunden)} Std. je Teilnahme`);
+  if (e.mit_anmeldung && e.anmeldeschluss) {
+    teile.push(`Anmeldung bis ${eventTagKurz(e.anmeldeschluss)}`);
   }
   return teile.join(" · ");
 }
@@ -190,81 +212,85 @@ export function eventListenText(
 export type EventSchrittState = "erledigt" | "aktuell" | "offen";
 
 export interface EventSchritt {
-  key: "angelegt" | "veroeffentlicht" | "schluss" | "einziehen" | "stunden" | "termin";
+  key: "angelegt" | "veroeffentlicht" | "schluss" | "termin" | "gebuehren" | "einziehen" | "stunden";
   name: string;
   info: string;
   state: EventSchrittState;
 }
 
 /**
- * Die vier Staende: angelegt, veroeffentlicht, Anmeldeschluss (bzw. Termin)
- * und was danach zu tun ist - einziehen bei einer Gebuehr, Stunden bei einem
- * Arbeitsdienst, sonst der Termin selbst.
+ * Die Staende einer Veranstaltung: angelegt, veroeffentlicht, Anmeldeschluss
+ * (ohne Anmeldung der Termin) und was danach geschieht.
+ *
+ *   Gebuehr          faellig       der Lauf legt die Forderungen nach dem
+ *                                 Schluss an (gebuehren_am), niemand von Hand
+ *                    einziehen     erledigt, wenn keine Gebuehr mehr offen ist
+ *   Arbeitseinsatz   stunden       die Verwaltung bestaetigt die Stunden je
+ *                                 Person (arbeitseinsatz_bestaetigen)
+ *
+ * Bei einer Absage gibt es keinen aktuellen Schritt mehr.
  */
 export function eventSchritte(
-  e: EventInfo & { created_at: string; published_at: string | null },
-  z: Pick<EventZahlen, "forderungen" | "einziehbar" | "im_einzug" | "anwesend" | "gutgeschrieben">,
+  e: EventInfo & Pick<VerwaltungEvent, "angelegt_am" | "veroeffentlicht_am">,
+  z: Pick<EventZahlen, "anmeldungen" | "bestaetigt" | "forderungen" | "offen" | "gebuehren_am">,
   now: Date,
 ): EventSchritt[] {
   const schluss = eventSchluss(e);
-  const schlussVorbei = eventSchlussVorbei(e, now);
-  const fertig = {
+  const schlussTag = `${WOCHENTAG.format(new Date(schluss)).replace(".", "")} ${eventTagKurz(schluss)}`;
+  const fertig: Partial<Record<EventSchritt["key"], boolean>> = {
     angelegt: true,
-    veroeffentlicht: e.status !== "draft",
-    schluss: schlussVorbei,
+    veroeffentlicht: e.stand !== "entwurf",
+    schluss: eventSchlussVorbei(e, now),
+    termin: eventVorbei(e, now),
   };
 
   const schritte: Omit<EventSchritt, "state">[] = [
-    { key: "angelegt", name: "Angelegt", info: `am ${eventTagKurz(e.created_at)}` },
+    { key: "angelegt", name: "Angelegt", info: `am ${eventTagKurz(e.angelegt_am)}` },
     {
       key: "veroeffentlicht", name: "Veröffentlicht",
-      info: e.published_at ? `am ${eventTagKurz(e.published_at)}` : "noch Entwurf",
+      info: e.veroeffentlicht_am ? `am ${eventTagKurz(e.veroeffentlicht_am)}` : "noch Entwurf",
     },
   ];
 
-  if (e.registration_enabled) {
-    schritte.push({
-      key: "schluss", name: "Anmeldeschluss",
-      info: `${WOCHENTAG.format(new Date(schluss)).replace(".", "")} ${eventTagKurz(schluss)}${
-        e.registration_deadline ? "" : " (Beginn)"
-      }`,
-    });
+  if (e.mit_anmeldung) {
+    schritte.push({ key: "schluss", name: "Anmeldeschluss", info: `${schlussTag}${e.anmeldeschluss ? "" : " (Beginn)"}` });
   } else {
-    schritte.push({ key: "termin", name: "Termin", info: eventTagKurz(e.starts_at) });
+    schritte.push({ key: "termin", name: "Termin", info: eventTagKurz(e.beginn) });
   }
 
-  let letzterFertig = false;
-  if (e.kind === "arbeitsdienst" && e.work_hours) {
-    letzterFertig = z.anwesend > 0 && z.gutgeschrieben >= z.anwesend;
+  if (e.art === "arbeitseinsatz") {
+    fertig.stunden = z.anmeldungen > 0 && z.bestaetigt >= z.anmeldungen;
     schritte.push({
-      key: "stunden", name: "Stunden gutschreiben",
-      info: letzterFertig
-        ? `${z.gutgeschrieben} gutgeschrieben`
-        : eventBegonnen(e, now) ? "Anwesende abhaken" : `ab ${eventTagKurz(e.starts_at)}`,
+      key: "stunden", name: "Stunden bestätigen",
+      info: fertig.stunden
+        ? `${z.bestaetigt} bestätigt`
+        : eventBegonnen(e, now)
+          ? `${z.bestaetigt} von ${z.anmeldungen} bestätigt`
+          : `ab ${eventTagKurz(e.beginn)}`,
     });
-  } else if (e.fee_cents) {
-    letzterFertig = z.forderungen > 0 && z.im_einzug >= z.forderungen;
+  } else if (e.gebuehr_cent) {
+    fertig.gebuehren = z.gebuehren_am != null;
+    fertig.einziehen = fertig.gebuehren && z.offen === 0;
+    schritte.push({
+      key: "gebuehren", name: "Gebühren fällig",
+      info: z.gebuehren_am
+        ? `am ${eventTagKurz(z.gebuehren_am)}, ${z.forderungen} ${z.forderungen === 1 ? "Forderung" : "Forderungen"}`
+        : `nach dem Anmeldeschluss am ${eventTagKurz(schluss)}, von selbst`,
+    });
     schritte.push({
       key: "einziehen", name: "Einziehen",
-      info: letzterFertig
-        ? "alle Forderungen im Einzug"
-        : schlussVorbei
-          ? "in der Kasse unter „Einzug vorbereiten“"
-          : `ab ${eventTagKurz(schluss)} in der Kasse unter „Einzug vorbereiten“`,
+      info: fertig.einziehen
+        ? "keine Gebühr mehr offen"
+        : fertig.gebuehren
+          ? `${z.offen} offen, mit dem nächsten Einzug`
+          : "mit dem nächsten Einzug nach der Fälligkeit",
     });
   }
 
-  const istFertig = (k: EventSchritt["key"]): boolean =>
-    k === "angelegt" ? fertig.angelegt
-      : k === "veroeffentlicht" ? fertig.veroeffentlicht
-        : k === "schluss" ? fertig.schluss
-          : k === "termin" ? eventVorbei(e, now)
-            : letzterFertig;
-
-  const aktuell = e.status === "cancelled" ? null : schritte.find((s) => !istFertig(s.key))?.key ?? null;
+  const aktuell = e.stand === "abgesagt" ? null : schritte.find((s) => !fertig[s.key])?.key ?? null;
   return schritte.map((s) => ({
     ...s,
-    state: istFertig(s.key) ? "erledigt" : s.key === aktuell ? "aktuell" : "offen",
+    state: fertig[s.key] ? "erledigt" : s.key === aktuell ? "aktuell" : "offen",
   }));
 }
 
@@ -281,39 +307,52 @@ export interface EventTodo {
 }
 
 /**
- * Was bei den Veranstaltungen wartet: Gebuehren, die eingezogen werden
- * koennen, und Arbeitsdienste, deren Stunden noch nicht gutgeschrieben sind.
+ * Was bei den Veranstaltungen wartet:
+ *
+ *   einziehen   faellige Gebuehren, die noch offen sind (auch Ruecklaeufer
+ *               und Klaerungen); sie gehen mit dem naechsten Einzug
+ *   stunden     ein begonnener Arbeitseinsatz mit Anmeldungen ohne
+ *               bestaetigte Stunden
+ *   erstatten   eine abgesagte Veranstaltung, an der noch Gebuehren haengen
+ *               (bezahlt oder schon im Einzug; die offenen hat die Absage
+ *               storniert). Bis die Veranstaltung vorbei waere.
  */
 export function eventTodos(
-  liste: readonly (EventInfo & EventZahlen & { id: string; title: string })[],
+  liste: readonly (EventInfo & EventZahlen & { id: string; titel: string })[],
   now: Date,
 ): EventTodo[] {
   const todos: EventTodo[] = [];
   for (const e of liste) {
-    if (e.status !== "published") continue;
-    if (e.einziehbar > 0) {
-      const n = e.einziehbar;
+    if (e.stand === "abgesagt") {
+      if (e.gebuehr_cent && e.forderungen > 0 && !eventVorbei(e, now)) {
+        const n = e.forderungen;
+        todos.push({
+          key: `erstatten-${e.id}`, eventId: e.id,
+          title: `${e.titel} · Gebühren erstatten`,
+          text: `Abgesagt · ${n} ${n === 1 ? "Gebühr ist" : "Gebühren sind"} schon bezahlt oder im Einzug · von Hand erstatten`,
+          marke: "Abgesagt",
+        });
+      }
+      continue;
+    }
+    if (e.stand !== "veroeffentlicht") continue;
+    if (e.gebuehren_am && e.offen > 0) {
+      const n = e.offen;
       todos.push({
         key: `einziehen-${e.id}`, eventId: e.id,
-        title: `${e.title} · einziehen`,
-        text: `${n} ${n === 1 ? "Forderung" : "Forderungen"} über ${formatCents(e.einziehbar_cents)} in der Kasse · Anmeldeschluss vorbei`,
+        title: `${e.titel} · einziehen`,
+        text: `${n} ${n === 1 ? "Gebühr" : "Gebühren"} über ${formatCents(e.offen_cent)} offen · gehen mit dem nächsten Einzug`,
         marke: "Noch nicht eingezogen",
       });
     }
-    if (e.kind === "arbeitsdienst" && e.work_hours && eventBegonnen(e, now)) {
-      const offen = e.anwesend - e.gutgeschrieben;
+    if (e.art === "arbeitseinsatz" && eventBegonnen(e, now)) {
+      const offen = Math.max(0, e.anmeldungen - e.bestaetigt);
       if (offen > 0) {
         todos.push({
           key: `stunden-${e.id}`, eventId: e.id,
-          title: `${e.title} · Stunden gutschreiben`,
-          text: `${offen} ${offen === 1 ? "Anwesender" : "Anwesende"} ohne Gutschrift · je ${stundenText(e.work_hours)} Std.`,
-          marke: "Stunden offen",
-        });
-      } else if (e.anwesend === 0 && e.anmeldungen > 0 && eventVorbei(e, now)) {
-        todos.push({
-          key: `abhaken-${e.id}`, eventId: e.id,
-          title: `${e.title} · Anwesende abhaken`,
-          text: `${e.anmeldungen} angemeldet · je ${stundenText(e.work_hours)} Std.`,
+          title: `${e.titel} · Stunden bestätigen`,
+          text: `${offen} ${offen === 1 ? "Anmeldung" : "Anmeldungen"} ohne bestätigte Stunden`
+            + (e.stunden ? ` · je ${stundenText(e.stunden)} Std.` : ""),
           marke: "Stunden offen",
         });
       }
@@ -326,6 +365,7 @@ export function eventTodos(
 // Formular
 // ---------------------------------------------------------------------------
 
+/** Die Felder des Formulars, eine eigene Form des Kerns. */
 export interface EventFormular {
   kind: EventKind;
   title: string;
@@ -345,21 +385,11 @@ export interface EventFormular {
   stunden: string;
 }
 
-/** Was event_speichern bekommt, ohne Id und Veroeffentlichen. */
-export interface EventSpeichernDaten {
-  kind: EventKind;
-  title: string;
-  description: string | null;
-  location: string | null;
-  startsAt: string;
-  endsAt: string | null;
-  registrationEnabled: boolean;
-  registrationDeadline: string | null;
-  maxParticipants: number | null;
-  companionsAllowed: boolean;
-  feeCents: number | null;
-  workHours: number | null;
-}
+/** Die Argumente von veranstaltung_speichern; leer kann sein, was die Funktion als null nimmt. */
+export type EventSpeichernDaten = MitNull<
+  Required<Database["public"]["Functions"]["veranstaltung_speichern"]["Args"]>,
+  "p_id" | "p_beschreibung" | "p_ort" | "p_ende" | "p_anmeldeschluss" | "p_plaetze" | "p_gebuehr_cent" | "p_stunden"
+>;
 
 /** "2026-11-06T19:00" in Berliner Zeit -> ISO in UTC (ueber berlinTime, wie bei Buchungen). */
 export function berlinLokalZuIso(wert: string): string | null {
@@ -391,76 +421,105 @@ function preisCents(text: string): number | null {
   return Number(euro) * 100 + Number(cent.padEnd(2, "0"));
 }
 
+/** Saetze der Datenbank (veranstaltung_speichern), die das Formular vorher prueft. */
+export const EVENT_FORMULAR_FEHLER = {
+  titel: "Der Titel ist Pflicht.",
+  zuLang: "Titel, Beschreibung oder Ort sind zu lang.",
+  beginn: "Der Beginn ist Pflicht.",
+  endeVorBeginn: "Das Ende liegt vor dem Beginn.",
+  schlussNachBeginn: "Der Anmeldeschluss liegt nach dem Beginn.",
+  arbeitseinsatz: "Ein Arbeitseinsatz hat keine Gebühr und keine Begleitpersonen.",
+  stunden: "Die Stundenzahl muss zwischen 0,25 und 24 liegen.",
+  artFest: "Es gibt schon Anmeldungen. Die Art lässt sich nicht mehr ändern.",
+} as const;
+
 /**
- * Das Formular pruefen und in die Parameter von event_speichern uebersetzen.
+ * Das Formular pruefen und in die Argumente von veranstaltung_speichern
+ * uebersetzen.
  *
- * Dieselben Regeln wie in der Datenbank, nur frueher: damit ein Tippfehler
- * nicht erst nach dem Absenden auffaellt. Stunden gibt es nur beim
- * Arbeitsdienst, Gebuehr und Plaetze nur mit Anmeldung.
+ * Dieselben Regeln wie in der Datenbank, nur frueher, damit ein Tippfehler
+ * nicht erst nach dem Absenden auffaellt: Stunden gibt es nur beim
+ * Arbeitseinsatz, Gebuehr, Plaetze und Begleitpersonen nur mit Anmeldung, ein
+ * Arbeitseinsatz hat weder Gebuehr noch Begleitpersonen. Mit bisher (der
+ * gespeicherten Veranstaltung) prueft es auch, dass sich die Art mit
+ * Anmeldungen nicht mehr aendert.
  */
 export function eventFormularPruefen(
   f: EventFormular,
+  optionen: {
+    id?: string | null;
+    veroeffentlichen?: boolean;
+    bisher?: { art: EventKind; anmeldungen: number } | null;
+  } = {},
 ): { ok: true; daten: EventSpeichernDaten } | { ok: false; fehler: string } {
-  const title = f.title.trim();
-  if (!title) return { ok: false, fehler: "Der Titel ist Pflicht." };
+  const F = EVENT_FORMULAR_FEHLER;
+  const titel = f.title.trim();
+  if (!titel) return { ok: false, fehler: F.titel };
+  const beschreibung = f.description.trim() || null;
+  const ort = f.location.trim() || null;
+  if (titel.length > 200 || (beschreibung?.length ?? 0) > 4000 || (ort?.length ?? 0) > 200) {
+    return { ok: false, fehler: F.zuLang };
+  }
 
-  const startsAt = berlinLokalZuIso(f.start);
-  if (!startsAt) return { ok: false, fehler: "Bitte den Beginn angeben." };
-  const endsAt = f.ende.trim() ? berlinLokalZuIso(f.ende) : null;
-  if (f.ende.trim() && !endsAt) return { ok: false, fehler: "Das Ende ist kein gültiger Zeitpunkt." };
-  if (endsAt && endsAt < startsAt) return { ok: false, fehler: "Das Ende liegt vor dem Beginn." };
+  const b = optionen.bisher;
+  if (b && b.anmeldungen > 0 && b.art !== f.kind) return { ok: false, fehler: F.artFest };
 
-  let registrationDeadline: string | null = null;
-  let maxParticipants: number | null = null;
-  let feeCents: number | null = null;
+  const beginn = berlinLokalZuIso(f.start);
+  if (!beginn) return { ok: false, fehler: F.beginn };
+  const ende = f.ende.trim() ? berlinLokalZuIso(f.ende) : null;
+  if (f.ende.trim() && !ende) return { ok: false, fehler: "Das Ende ist kein gültiger Zeitpunkt." };
+  if (ende && ende < beginn) return { ok: false, fehler: F.endeVorBeginn };
+
+  let anmeldeschluss: string | null = null;
+  let plaetze: number | null = null;
+  let gebuehrCent: number | null = null;
   if (f.anmeldung) {
+    if (f.kind === "arbeitseinsatz" && (f.gebuehr || f.begleitung)) return { ok: false, fehler: F.arbeitseinsatz };
     if (f.schluss.trim()) {
-      registrationDeadline = berlinLokalZuIso(f.schluss);
-      if (!registrationDeadline) return { ok: false, fehler: "Der Anmeldeschluss ist kein gültiger Zeitpunkt." };
-      if (registrationDeadline > startsAt) {
-        return { ok: false, fehler: "Der Anmeldeschluss liegt nach dem Beginn." };
-      }
+      anmeldeschluss = berlinLokalZuIso(f.schluss);
+      if (!anmeldeschluss) return { ok: false, fehler: "Der Anmeldeschluss ist kein gültiger Zeitpunkt." };
+      if (anmeldeschluss > beginn) return { ok: false, fehler: F.schlussNachBeginn };
     }
-    const plaetze = zahl(f.plaetze);
-    if (plaetze != null) {
-      if (!Number.isInteger(plaetze) || plaetze < 1) {
+    const p = zahl(f.plaetze);
+    if (p != null) {
+      if (!Number.isInteger(p) || p < 1) {
         return { ok: false, fehler: "Plätze: eine ganze Zahl ab 1, oder leer für unbegrenzt." };
       }
-      maxParticipants = plaetze;
+      plaetze = p;
     }
     if (f.gebuehr) {
       const cents = preisCents(f.preis);
       if (cents == null || Number.isNaN(cents) || cents <= 0 || cents > 100000) {
         return { ok: false, fehler: "Bitte einen Preis zwischen 0,01 € und 1.000,00 € angeben." };
       }
-      feeCents = cents;
+      gebuehrCent = cents;
     }
   }
 
-  let workHours: number | null = null;
-  if (f.kind === "arbeitsdienst" && f.stunden.trim()) {
+  let stunden: number | null = null;
+  if (f.kind === "arbeitseinsatz" && f.stunden.trim()) {
     const h = zahl(f.stunden);
-    if (h == null || Number.isNaN(h) || h <= 0 || h > 24) {
-      return { ok: false, fehler: "Die Stunden je Teilnahme müssen zwischen 0,25 und 24 liegen." };
-    }
-    workHours = h;
+    if (h == null || Number.isNaN(h) || h <= 0 || h > 24) return { ok: false, fehler: F.stunden };
+    stunden = h;
   }
 
   return {
     ok: true,
     daten: {
-      kind: f.kind,
-      title,
-      description: f.description.trim() || null,
-      location: f.location.trim() || null,
-      startsAt,
-      endsAt,
-      registrationEnabled: f.anmeldung,
-      registrationDeadline,
-      maxParticipants,
-      companionsAllowed: f.anmeldung && f.begleitung,
-      feeCents,
-      workHours,
+      p_id: optionen.id ?? null,
+      p_art: f.kind,
+      p_titel: titel,
+      p_beschreibung: beschreibung,
+      p_ort: ort,
+      p_beginn: beginn,
+      p_ende: ende,
+      p_mit_anmeldung: f.anmeldung,
+      p_anmeldeschluss: anmeldeschluss,
+      p_plaetze: plaetze,
+      p_begleitpersonen_erlaubt: f.anmeldung && f.begleitung,
+      p_gebuehr_cent: gebuehrCent,
+      p_stunden: stunden,
+      p_veroeffentlichen: optionen.veroeffentlichen ?? false,
     },
   };
 }
@@ -475,16 +534,12 @@ export function centsZuPreisText(cents: number | null | undefined): string {
 // Export
 // ---------------------------------------------------------------------------
 
-export interface TeilnehmerZeile {
-  member_name: string;
-  companions: number;
-  note: string | null;
-  status: EventRegistrationStatus;
-  attended: boolean;
-  registered_at: string;
-  cancelled_at: string | null;
-  charge_cents: number | null;
-}
+/** Zeile von veranstaltung_teilnehmer(p_veranstaltung). */
+export type TeilnehmerZeile = MitNull<
+  RpcZeile<"veranstaltung_teilnehmer">,
+  | "bemerkung" | "wartend_seit" | "abgemeldet_am" | "stunden" | "bestaetigt_am" | "forderung_id" | "forderung_cent"
+  | "forderung_stand"
+>;
 
 /**
  * Ein Feld fuer die CSV. Beginnt ein Wert mit = + - @, Tab oder CR, liest
@@ -499,20 +554,21 @@ export function csvFeld(wert: string): string {
 
 /**
  * Die Teilnehmerliste als CSV fuer Excel: Semikolon, deutsches Komma,
- * BOM vorneweg, damit Umlaute richtig ankommen.
+ * BOM vorneweg, damit Umlaute richtig ankommen. Anwesend heisst: die
+ * Verwaltung hat die Teilnahme bestaetigt (bestaetigt_am).
  */
 export function teilnehmerCsv(zeilen: readonly TeilnehmerZeile[]): string {
   const kopf = ["Mitglied", "Personen", "Begleitpersonen", "Status", "Bemerkung", "Angemeldet", "Abgemeldet", "Anwesend", "Betrag"];
   const reihen = zeilen.map((z) => [
-    z.member_name,
-    String(1 + z.companions),
-    String(z.companions),
-    REGISTRATION_STATUS_LABEL[z.status],
-    z.note ?? "",
-    isoDateLabel(BERLIN_TAG.format(new Date(z.registered_at))),
-    z.cancelled_at ? isoDateLabel(BERLIN_TAG.format(new Date(z.cancelled_at))) : "",
-    z.attended ? "ja" : "",
-    z.charge_cents != null ? (z.charge_cents / 100).toFixed(2).replace(".", ",") : "",
+    z.name,
+    String(1 + z.begleitpersonen),
+    String(z.begleitpersonen),
+    REGISTRATION_STATUS_LABEL[z.stand] ?? z.stand,
+    z.bemerkung ?? "",
+    isoDateLabel(BERLIN_TAG.format(new Date(z.angemeldet_am))),
+    z.abgemeldet_am ? isoDateLabel(BERLIN_TAG.format(new Date(z.abgemeldet_am))) : "",
+    z.bestaetigt_am ? "ja" : "",
+    z.forderung_cent != null ? (z.forderung_cent / 100).toFixed(2).replace(".", ",") : "",
   ]);
-  return "﻿" + [kopf, ...reihen].map((r) => r.map(csvFeld).join(";")).join("\r\n") + "\r\n";
+  return "\ufeff" + [kopf, ...reihen].map((r) => r.map(csvFeld).join(";")).join("\r\n") + "\r\n";
 }
