@@ -223,7 +223,7 @@ end; $f$;
 /** Theke und Verwaltung buchen auf eine andere Person (Pflichtpunkt 5; alt/02, alt/32). */
 create or replace function tests.test_buchen_fuer()
 returns setof text language plpgsql as $f$
-declare n record; adm record; a record; k record; aus record; ges record; ohne record;
+declare n record; adm record; a record; k record; aus record; ges record; ohne record; eltern record; kind record;
         v_theke uuid := tests.theke(); v_id uuid := tests.getraenk(null, 250); v_kauf uuid; v_e public.entnahmen;
 begin
   select * into n from tests.person('Neu') limit 1;
@@ -237,6 +237,8 @@ begin
   select * into ges from tests.person('Gesperrt') limit 1;
   update public.personen set gesperrt_am = now() where id = ges.person_id;
   select * into ohne from tests.person('Ohne', null, false, false) limit 1;
+  select * into eltern from tests.person('Elternteil', null, true, false) limit 1;
+  select * into kind from tests.kind(eltern.person_id) limit 1;
 
   perform tests.act_as(v_theke);
   v_kauf := public.entnahme_buchen_fuer(n.person_id, v_id, 2);
@@ -250,7 +252,16 @@ begin
   return next ok(not exists (select 1 from public.benachrichtigungen where empfaenger_id = n.person_id),
     'und benachrichtigt niemanden');
 
+  -- Paket 8 könnte der Theke eine Person geben: Quelle theke bleibt ohne eingetragen_von (2.4).
+  perform tests.als(adm.auth_id);
+  v_kauf := private.entnahme_anlegen(n.person_id, v_id, 1, 'theke');
+  perform tests.als(null);
+  return next is((select eingetragen_von from public.entnahmen where id = v_kauf), null,
+    'Quelle theke: eingetragen_von bleibt leer, auch wenn die Anmeldung eine Person hat');
+
   perform tests.act_as(v_theke);
+  return next lives_ok(format('select public.entnahme_buchen_fuer(%L, %L)', kind.person_id, v_id),
+    'Die Theke bucht auf ein Kind ohne eigenen Zugang');
   return next lives_ok(format('select public.entnahme_buchen_fuer(%L, %L)', k.person_id, v_id),
     'Bis zum Austritt zu einem künftigen Tag bucht die Theke für die Person');
   return next throws_ok(format('select public.entnahme_buchen_fuer(%L, %L)', aus.person_id, v_id),
@@ -371,12 +382,19 @@ end; $f$;
 
 create or replace function tests.test_storno_fremd_abgewiesen()
 returns setof text language plpgsql as $f$
-declare a record; b record; pw record; v_id uuid := tests.getraenk(); v_kauf uuid;
+declare a record; b record; pw record; v_id uuid := tests.getraenk(); v_kauf uuid; v_storno uuid;
 begin
   select * into a from tests.person() limit 1;
   select * into b from tests.person() limit 1;
   select * into pw from tests.person('Platzwart', 'platzwart') limit 1;
   v_kauf := tests.entnahme(a.person_id, v_id);
+  v_storno := tests.entnahme(a.person_id, v_id);
+  update public.entnahmen set storniert_am = now() where id = v_storno;
+
+  perform tests.act_as(b.auth_id);
+  return next throws_ok(format('select public.entnahme_stornieren(%L)', v_storno), '42501',
+    'Du kannst nur eigene Buchungen zurückgeben.', 'Auch eine schon zurückgenommene fremde Entnahme: abgewiesen, nicht still');
+  perform set_config('role', 'postgres', true);
 
   foreach v_id in array array[b.auth_id, pw.auth_id] loop
     perform tests.act_as(v_id);
@@ -408,6 +426,15 @@ begin
   perform set_config('role', 'postgres', true);
   perform tests.act_as(v_theke);
   return next throws_ok(format('select public.entnahme_stornieren(%L)', v_theke_kauf), '23514', null, 'die Theke auch nicht');
+  perform set_config('role', 'postgres', true);
+
+  -- alt/42: ein eingestellter Wert, etwa 20 Minuten.
+  perform tests.setze('getraenke.storno_minuten', '20'::jsonb);
+  v_zehn := tests.entnahme(a.person_id, v_id, now() - interval '18 minutes');
+  perform tests.act_as(a.auth_id);
+  return next ok((select m.stornierbar_bis = m.angelegt_am + interval '20 minutes' from public.meine_entnahmen() m where m.id = v_zehn),
+    'Mit 20 Minuten: stornierbar_bis ist angelegt_am plus 20 Minuten');
+  return next lives_ok(format('select public.entnahme_stornieren(%L)', v_zehn), 'und nach 18 Minuten geht es noch');
   perform set_config('role', 'postgres', true);
 
   delete from public.einstellungen where schluessel = 'getraenke.storno_minuten';
@@ -583,7 +610,9 @@ begin
   perform set_config('role', 'postgres', true);
   perform tests.act_as(v_theke);
   return next throws_ok('select * from public.meine_entnahmen()', '42501', 'Das geht nur mit einem eigenen Konto.',
-    'Die Theke hat keine eigenen Entnahmen');
+    'Die Theke hat keine eigenen Entnahmen (bisher leer)');
+  return next throws_ok('select * from public.meine_getraenke_summe()', '42501', 'Das geht nur mit einem eigenen Konto.',
+    'und keine Summe (bisher leer)');
   perform set_config('role', 'postgres', true);
 end; $f$;
 

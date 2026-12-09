@@ -120,8 +120,7 @@ begin
   return next is(tests.abrechnen(), 0, 'Danach rechnet der Lauf nichts ab (bisher entstand die erlassene neu)');
   perform tests.abrechnen((date_trunc('month', private.heute()) + interval '1 month')::date);
   return next is((select count(*)::integer from tests.getraenkeforderungen(a.person_id)), 2,
-    'auch nicht, wenn im nächsten Monat der laufende abgerechnet wird');
-  return next is((select count(*)::integer from tests.getraenkeforderungen(a.person_id)), 2, 'Es bleibt bei zwei Forderungen');
+    'auch nicht, wenn im nächsten Monat der laufende abgerechnet wird: es bleibt bei zwei Forderungen');
   return next is((select count(*)::integer from public.entnahmen where person_id = a.person_id and forderung_id is null), 0,
     'Die Entnahmen hängen weiter an ihren Forderungen');
 end; $f$;
@@ -281,8 +280,9 @@ begin
   perform tests.act_as(v.auth_id);
   perform public.monatslauf_jetzt();
   perform set_config('role', 'postgres', true);
-  return next is((select count(*)::integer from tests.getraenkeforderungen(a.person_id)), 2, 'monatslauf_jetzt holt nach');
-  return next is((select count(*)::integer from tests.getraenkeforderungen(a.person_id)), 2, 'und rechnet den ersten Monat nicht noch einmal ab');
+  return next is((select array_agg(zeitraum order by zeitraum) from tests.getraenkeforderungen(a.person_id)),
+    array[to_char(tests.monat_vor(3), 'YYYY-MM'), to_char(v_monat, 'YYYY-MM')],
+    'monatslauf_jetzt holt den älteren Monat nach und rechnet den ersten nicht noch einmal ab');
 end; $f$;
 
 -- ---------------------------------------------------------------------------
@@ -291,7 +291,7 @@ end; $f$;
 
 create or replace function tests.test_entnahmen_zur_forderung()
 returns setof text language plpgsql as $f$
-declare x record; z record; e record; k record; fremd record; adm record; v_id uuid := tests.getraenk('T-Cola', 180);
+declare x record; z record; e record; k record; fremd record; adm record; v_theke uuid := tests.theke(); v_id uuid := tests.getraenk('T-Cola', 180);
         v_monat date := tests.monat_vor(2); v_f uuid; v_fk uuid; v_storno uuid; v_zeilen text[];
 begin
   select * into x from tests.person('Xaver') limit 1;
@@ -335,6 +335,10 @@ begin
   return next throws_ok(format('select * from public.entnahmen_zur_forderung(%L)', v_f), 'P0002',
     'Diese Forderung gibt es nicht.', 'Eine fremde Person nicht');
   perform set_config('role', 'postgres', true);
+  perform tests.act_as(v_theke);
+  return next throws_ok(format('select * from public.entnahmen_zur_forderung(%L)', v_f), 'P0002',
+    'Diese Forderung gibt es nicht.', 'Die Theke nicht');
+  perform set_config('role', 'postgres', true);
   perform tests.act_as_anon();
   return next throws_ok(format('select * from public.entnahmen_zur_forderung(%L)', v_f), '42501', null, 'anon nicht');
   perform set_config('role', 'postgres', true);
@@ -366,6 +370,7 @@ begin
   perform tests.abrechnen();
   perform tests.entnahme(a.person_id, v_id, tests.mitte(v_vier), 1);
   select id into v_fa from tests.getraenkeforderungen(a.person_id);
+  perform tests.entnahme(b.person_id, v_id, now(), 2);
 
   perform tests.act_as(adm.auth_id);
   perform public.forderung_erlassen(v_fa, 'Helferfest');
@@ -377,8 +382,8 @@ begin
   select * into v_r from public.getraenkemonate(24) m where m.monat = v_vier;
   return next is(array[v_r.entnahmen, v_r.forderungen, v_r.offen], array[1, 0, 0], 'Ein offener Monat mit Entnahmen steht darin');
   return next is(v_r.abgerechnet_am, null, 'ohne abgerechnet_am');
-  return next ok(exists (select 1 from public.getraenkemonate() m where m.monat = v_lauf) or not exists (select 1 from public.entnahmen where monat = v_lauf),
-    'Der laufende Monat steht darin, wenn es Entnahmen gibt');
+  return next ok(exists (select 1 from public.getraenkemonate() m where m.monat = v_lauf and m.abgerechnet_am is null and m.entnahmen >= 1),
+    'Der laufende Monat steht offen darin');
   return next is((select array_agg(m.monat order by m.monat desc) = array_agg(m.monat) from public.getraenkemonate(24) m), true, 'neueste zuerst');
   return next is((select count(*)::integer from public.getraenkemonate(1)), 1, 'p_anzahl begrenzt');
   perform set_config('role', 'postgres', true);

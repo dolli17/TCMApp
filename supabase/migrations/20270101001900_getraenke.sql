@@ -384,7 +384,8 @@ begin
   end if;
 
   insert into public.entnahmen (person_id, getraenk_id, menge, einzelpreis_cent, quelle, eingetragen_von)
-  values (p_person, p_getraenk, p_menge, v_preis, p_quelle, private.handelnde_person())
+  values (p_person, p_getraenk, p_menge, v_preis, p_quelle,
+          case when p_quelle = 'theke' then null else private.handelnde_person() end)
   returning id into v_id;
   return v_id;
 end;
@@ -508,10 +509,6 @@ begin
   perform private.getraenkemonat_sperren(v_monat, false);
   select * into v_e from public.entnahmen e where e.id = p_id for update;
 
-  if v_e.storniert_am is not null then
-    return;
-  end if;
-
   if v_theke then
     if v_e.quelle <> 'theke' then
       raise exception 'An der Theke lassen sich nur Buchungen der Theke zurücknehmen.'
@@ -539,6 +536,11 @@ begin
     end if;
   else
     raise exception 'Du kannst nur eigene Buchungen zurückgeben.' using errcode = 'insufficient_privilege';
+  end if;
+
+  -- Erst nach den Rechten: Wer nicht darf, erfährt auch nicht, dass sie schon zurückgenommen ist.
+  if v_e.storniert_am is not null then
+    return;
   end if;
 
   update public.entnahmen

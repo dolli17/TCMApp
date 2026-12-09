@@ -410,6 +410,8 @@ begin
   v_id := public.getraenk_speichern(null, ' T-Brezel ', ' frisch ', 'speise', 130);
   v_zweit := public.getraenk_speichern(null, 'T-Hinten', null, 'getraenk', 100);
   perform public.getraenk_speichern(v_id, 'T-Laugenbrezel', '', 'speise');
+  return next throws_ok(format('select public.getraenk_speichern(%L, %L, null, null)', v_id, 'T-Laugenbrezel'), '22023',
+    'Bitte eine Kategorie wählen.', 'Ändern ohne Kategorie wird abgewiesen (bisher wurde sie zurückgesetzt)');
   perform set_config('role', 'postgres', true);
 
   select * into v_g from public.getraenke where id = v_id;
