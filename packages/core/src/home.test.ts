@@ -28,8 +28,8 @@ describe("berlinDay", () => {
 
 describe("upcomingBookings", () => {
   const t = (von: string, bis: string, tag = TAG) => ({
-    starts_at: um(tag, von).toISOString(),
-    ends_at: um(tag, bis).toISOString(),
+    beginn: um(tag, von).toISOString(),
+    ende: um(tag, bis).toISOString(),
   });
 
   it("laesst Vergangenes weg und behaelt, was gerade laeuft", () => {
@@ -99,7 +99,7 @@ describe("relativeTimeLabel", () => {
 describe("startseitenNeuigkeiten", () => {
   const vorTagen = (tage: number) => new Date(JETZT.getTime() - tage * 86_400_000).toISOString();
   const n = (id: string, alterTage: number, gelesen: boolean) => ({
-    id, created_at: vorTagen(alterTage), read_at: gelesen ? JETZT.toISOString() : null,
+    id, angelegt_am: vorTagen(alterTage), gelesen_am: gelesen ? JETZT.toISOString() : null,
   });
 
   it("zeigt Gelesenes nur aus den letzten sieben Tagen", () => {
@@ -126,9 +126,9 @@ describe("sumOpenDrinks", () => {
   it("zaehlt Zurueckgenommenes nicht mit", () => {
     expect(
       sumOpenDrinks([
-        { total_cents: 250, voided_at: null },
-        { total_cents: 180, voided_at: "2026-09-01T10:00:00Z" },
-        { total_cents: 120, voided_at: null },
+        { summe_cent: 250, storniert_am: null },
+        { summe_cent: 180, storniert_am: "2026-09-01T10:00:00Z" },
+        { summe_cent: 120, storniert_am: null },
       ]),
     ).toBe(370);
   });
@@ -138,9 +138,9 @@ describe("timelineSegments", () => {
   const AUF = timeToMinutes("08:00");
   const ZU = timeToMinutes("21:00");
   const b = (von: string, bis: string, mehr: object = {}) => ({
-    starts_at: um(TAG, von).toISOString(),
-    ends_at: um(TAG, bis).toISOString(),
-    kind: "booking",
+    beginn: um(TAG, von).toISOString(),
+    ende: um(TAG, bis).toISOString(),
+    sorte: "buchung",
     ...mehr,
   });
 
@@ -159,12 +159,12 @@ describe("timelineSegments", () => {
     const arten = timelineSegments(
       [
         b("09:00", "10:00"),
-        b("10:00", "11:00", { is_own: true }),
-        b("11:00", "12:00", { partner_wanted: true, frei: 1 }),
-        b("12:00", "13:00", { partner_wanted: true, frei: 0 }),
-        b("13:00", "14:00", { kind: "blocking" }),
-        // So legt die Datenbank Serientermine an: kind blocking plus series_id
-        b("14:00", "15:00", { kind: "blocking", series_id: "s1" }),
+        b("10:00", "11:00", { ist_eigene: true }),
+        b("11:00", "12:00", { sucht_mitspieler: true, frei: 1 }),
+        b("12:00", "13:00", { sucht_mitspieler: true, frei: 0 }),
+        b("13:00", "14:00", { sorte: "sperrung" }),
+        // So legt die Datenbank Serientermine an: sorte sperrung plus serie_id
+        b("14:00", "15:00", { sorte: "sperrung", serie_id: "s1" }),
       ],
       AUF,
       ZU,
@@ -177,9 +177,9 @@ describe("timelineSegments", () => {
     const arten = timelineSegments(
       [
         // Mitspieler gesucht, voll geworden: ohne bin_dabei waere das "belegt"
-        b("10:00", "11:00", { partner_wanted: true, frei: 0, bin_dabei: true }),
+        b("10:00", "11:00", { sucht_mitspieler: true, frei: 0, bin_dabei: true }),
         // Es sucht weiter, man ist aber schon dabei
-        b("11:00", "12:00", { partner_wanted: true, frei: 1, bin_dabei: true }),
+        b("11:00", "12:00", { sucht_mitspieler: true, frei: 1, bin_dabei: true }),
       ],
       AUF,
       ZU,
@@ -188,7 +188,7 @@ describe("timelineSegments", () => {
   });
 
   it("eine Serie bleibt Serie, auch wenn sie dem Mitglied selbst gehoert", () => {
-    const [s] = timelineSegments([b("16:00", "19:00", { series_id: "s1", is_own: true })], AUF, ZU);
+    const [s] = timelineSegments([b("16:00", "19:00", { serie_id: "s1", ist_eigene: true })], AUF, ZU);
     expect(s!.art).toBe("serie");
   });
 });
@@ -203,8 +203,8 @@ describe("timelinePosition", () => {
 
 describe("blockingLabel", () => {
   it("Kategorie aus der Buchungsart, Grund freiwillig", () => {
-    expect(blockingLabel({ type_name: "Platzpflege", title: " Regen " })).toEqual({ kategorie: "Platzpflege", grund: "Regen" });
-    expect(blockingLabel({ type_name: "Verbandsspiel", title: "  " })).toEqual({ kategorie: "Verbandsspiel", grund: null });
-    expect(blockingLabel({ type_name: null, title: null })).toEqual({ kategorie: "Gesperrt", grund: null });
+    expect(blockingLabel({ art_name: "Platzpflege", titel: " Regen " })).toEqual({ kategorie: "Platzpflege", grund: "Regen" });
+    expect(blockingLabel({ art_name: "Verbandsspiel", titel: "  " })).toEqual({ kategorie: "Verbandsspiel", grund: null });
+    expect(blockingLabel({ art_name: null, titel: null })).toEqual({ kategorie: "Gesperrt", grund: null });
   });
 });

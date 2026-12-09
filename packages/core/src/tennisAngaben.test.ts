@@ -3,31 +3,35 @@ import { LK_FELD_FEHLER } from "./mitspielerFilter";
 import { NULIGA_ID_FEHLER, tennisEingabePruefen, tennisKurzfassung } from "./tennisAngaben";
 
 describe("tennisEingabePruefen", () => {
-  it("normalisiert die LK und schickt immer alle drei Werte", () => {
-    expect(tennisEingabePruefen({ tennis_lk: "lk 14.5", nuliga_id: " 12345678 ", mannschaft_interesse: true })).toEqual({
+  it("normalisiert die LK und schickt beide Werte als Änderung für person_aendern", () => {
+    expect(tennisEingabePruefen({ lk: "lk 14.5", nuliga_id: " 12345678 " })).toEqual({
       ok: true,
-      args: { p_tennis_lk: "LK14,5", p_nuliga_id: "12345678", p_mannschaft_interesse: true },
+      aenderung: { lk: "LK14,5", nuliga_id: "12345678" },
     });
   });
 
-  it("leere Felder werden leerer Text, das Interesse bleibt mitgeschickt", () => {
-    expect(tennisEingabePruefen({ tennis_lk: "  ", nuliga_id: null, mannschaft_interesse: false })).toEqual({
+  it("leere Eingaben werden null", () => {
+    expect(tennisEingabePruefen({ lk: "  ", nuliga_id: null })).toEqual({
       ok: true,
-      args: { p_tennis_lk: "", p_nuliga_id: "", p_mannschaft_interesse: false },
+      aenderung: { lk: null, nuliga_id: null },
+    });
+    expect(tennisEingabePruefen({ lk: undefined, nuliga_id: "   " })).toEqual({
+      ok: true,
+      aenderung: { lk: null, nuliga_id: null },
     });
   });
 
   it("weist eine ungültige LK mit dem Text des Feldes ab", () => {
-    expect(tennisEingabePruefen({ tennis_lk: "30", nuliga_id: "", mannschaft_interesse: false })).toEqual({
+    expect(tennisEingabePruefen({ lk: "30", nuliga_id: "" })).toEqual({
       ok: false,
       meldung: LK_FELD_FEHLER,
     });
-    expect(tennisEingabePruefen({ tennis_lk: "14,55", nuliga_id: "", mannschaft_interesse: false }).ok).toBe(false);
+    expect(tennisEingabePruefen({ lk: "14,55", nuliga_id: "" }).ok).toBe(false);
   });
 
   it("weist eine zu lange nuLiga-ID ab", () => {
-    expect(tennisEingabePruefen({ tennis_lk: "", nuliga_id: "x".repeat(40), mannschaft_interesse: false }).ok).toBe(true);
-    expect(tennisEingabePruefen({ tennis_lk: "", nuliga_id: "x".repeat(41), mannschaft_interesse: false })).toEqual({
+    expect(tennisEingabePruefen({ lk: "", nuliga_id: "x".repeat(40) }).ok).toBe(true);
+    expect(tennisEingabePruefen({ lk: "", nuliga_id: "x".repeat(41) })).toEqual({
       ok: false,
       meldung: NULIGA_ID_FEHLER,
     });
@@ -36,14 +40,13 @@ describe("tennisEingabePruefen", () => {
 
 describe("tennisKurzfassung", () => {
   it("nennt, was gesetzt ist", () => {
-    expect(tennisKurzfassung({ tennis_lk: "LK14,5", nuliga_id: "12345678", mannschaft_interesse: true })).toBe(
-      "LK14,5 · nuLiga 12345678 · Interesse an Mannschaft",
-    );
-    expect(tennisKurzfassung({ tennis_lk: "LK7,0", nuliga_id: null, mannschaft_interesse: false })).toBe("LK7,0");
+    expect(tennisKurzfassung({ lk: "LK14,5", nuliga_id: "12345678" })).toBe("LK14,5 · nuLiga 12345678");
+    expect(tennisKurzfassung({ lk: "LK7,0", nuliga_id: null })).toBe("LK7,0");
+    expect(tennisKurzfassung({ lk: null, nuliga_id: "12345678" })).toBe("nuLiga 12345678");
   });
 
   it("sagt, wenn nichts da ist", () => {
-    expect(tennisKurzfassung({ tennis_lk: null, nuliga_id: " ", mannschaft_interesse: false })).toBe("Noch keine Angaben");
+    expect(tennisKurzfassung({ lk: null, nuliga_id: " " })).toBe("Noch keine Angaben");
     expect(tennisKurzfassung(null)).toBe("Noch keine Angaben");
   });
 });

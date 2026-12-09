@@ -59,13 +59,13 @@ describe("partnerFilterAusEingabe", () => {
   });
 
   it("übernimmt Grenzen und Geschlecht", () => {
-    expect(partnerFilterAusEingabe("10", "16,5", "male")).toEqual({
+    expect(partnerFilterAusEingabe("10", "16,5", "maennlich")).toEqual({
       ok: true,
-      filter: { lkVon: 10, lkBis: 16.5, fuer: "male" },
+      filter: { lkVon: 10, lkBis: 16.5, fuer: "maennlich" },
     });
-    expect(partnerFilterAusEingabe("1", "16", "female")).toEqual({
+    expect(partnerFilterAusEingabe("1", "16", "weiblich")).toEqual({
       ok: true,
-      filter: { lkVon: null, lkBis: 16, fuer: "female" },
+      filter: { lkVon: null, lkBis: 16, fuer: "weiblich" },
     });
   });
 
@@ -78,16 +78,37 @@ describe("partnerFilterAusEingabe", () => {
   it("ignoriert unbekannte Werte für „für wen“", () => {
     const e = partnerFilterAusEingabe("", "", "diverse");
     expect(e.ok && e.filter.fuer).toBeNull();
+    // Die alten englischen Werte gibt es nicht mehr.
+    const alt = partnerFilterAusEingabe("", "", "female");
+    expect(alt.ok && alt.filter.fuer).toBeNull();
   });
 });
 
 describe("partnerFilterAusZeile", () => {
   it("liest Zahl, Text und null", () => {
-    expect(partnerFilterAusZeile({ lk_von: 10, lk_bis: "16.0", fuer: "male" })).toEqual({
-      lkVon: 10, lkBis: 16, fuer: "male",
+    expect(partnerFilterAusZeile({ lk_von: 10, lk_bis: "16.0", fuer: "maennlich" })).toEqual({
+      lkVon: 10, lkBis: 16, fuer: "maennlich",
     });
     expect(partnerFilterAusZeile({})).toEqual(KEIN_FILTER);
     expect(partnerFilterAusZeile({ lk_von: null, lk_bis: null, fuer: null })).toEqual(KEIN_FILTER);
+  });
+
+  it("liest die Form aus tagesplan (suche_lk_von, suche_lk_bis, suche_fuer)", () => {
+    expect(partnerFilterAusZeile({ suche_lk_von: "10.0", suche_lk_bis: 16, suche_fuer: "weiblich" })).toEqual({
+      lkVon: 10, lkBis: 16, fuer: "weiblich",
+    });
+    expect(partnerFilterAusZeile({ suche_lk_von: null, suche_lk_bis: null, suche_fuer: null })).toEqual(KEIN_FILTER);
+  });
+
+  it("nimmt die Form aus offene_spiele, wenn beide da sind", () => {
+    expect(
+      partnerFilterAusZeile({
+        lk_von: 8, lk_bis: 12, fuer: "maennlich",
+        suche_lk_von: 10, suche_lk_bis: 16, suche_fuer: "weiblich",
+      }),
+    ).toEqual({ lkVon: 8, lkBis: 12, fuer: "maennlich" });
+    // Auch ein leerer Wert der ersten Form gilt als da.
+    expect(partnerFilterAusZeile({ lk_von: null, suche_lk_von: 10 }).lkVon).toBeNull();
   });
 
   it("behandelt die Ränder 1 und 25 als offen", () => {
@@ -98,10 +119,10 @@ describe("partnerFilterAusZeile", () => {
 
 describe("partnerFilterText", () => {
   it("beschriftet wie im Vertrag", () => {
-    expect(partnerFilterText({ lkVon: 10, lkBis: 16, fuer: "male" })).toBe("LK 10–16 · Herren");
+    expect(partnerFilterText({ lkVon: 10, lkBis: 16, fuer: "maennlich" })).toBe("LK 10–16 · Herren");
     expect(partnerFilterText({ lkVon: null, lkBis: 16, fuer: null })).toBe("bis LK 16");
     expect(partnerFilterText({ lkVon: 10, lkBis: null, fuer: null })).toBe("ab LK 10");
-    expect(partnerFilterText({ lkVon: null, lkBis: null, fuer: "female" })).toBe("Damen");
+    expect(partnerFilterText({ lkVon: null, lkBis: null, fuer: "weiblich" })).toBe("Damen");
     expect(partnerFilterText({ lkVon: 8.5, lkBis: 12.5, fuer: null })).toBe("LK 8,5–12,5");
     expect(partnerFilterText({ lkVon: 12, lkBis: 12, fuer: null })).toBe("LK 12");
   });
@@ -111,7 +132,7 @@ describe("partnerFilterText", () => {
   });
 });
 
-describe("join_booking lehnt ab", () => {
+describe("buchung_mitspielen lehnt ab", () => {
   it("die Meldung aus der Datenbank kommt unverändert an", () => {
     expect(
       translateDbError({

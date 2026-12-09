@@ -49,35 +49,35 @@ const timeToMinutesFaelle: GoldenEingabe[] = [
 export const HOME_JETZT = um("2026-09-28", "14:00");
 
 const dayLabelFaelle: GoldenEingabe[] = [
-  { name: "heute", input: { startsAt: um("2026-09-28", "17:00"), now: HOME_JETZT } },
-  { name: "morgen", input: { startsAt: um("2026-09-29", "17:00"), now: HOME_JETZT } },
-  { name: "danach Wochentag und Datum", input: { startsAt: um("2026-10-01", "19:00"), now: HOME_JETZT } },
+  { name: "heute", input: { beginn: um("2026-09-28", "17:00"), now: HOME_JETZT } },
+  { name: "morgen", input: { beginn: um("2026-09-29", "17:00"), now: HOME_JETZT } },
+  { name: "danach Wochentag und Datum", input: { beginn: um("2026-10-01", "19:00"), now: HOME_JETZT } },
   // Zeitumstellung: der Tag zaehlt nach Berliner Kalender, nicht nach 24 Stunden
   {
     name: "Zeitumstellung: Samstag spaet, Termin Sonntag frueh",
-    input: { startsAt: um("2026-10-25", "09:00"), now: um("2026-10-24", "23:30") },
+    input: { beginn: um("2026-10-25", "09:00"), now: um("2026-10-24", "23:30") },
   },
   {
     name: "Zeitumstellung: Samstag, Termin Montag",
-    input: { startsAt: um("2026-10-26", "09:00"), now: um("2026-10-24", "23:30") },
+    input: { beginn: um("2026-10-26", "09:00"), now: um("2026-10-24", "23:30") },
   },
   {
     name: "Zeitumstellung: kurz nach Mitternacht Berlin, in UTC noch der Vortag",
-    input: { startsAt: um("2026-03-29", "10:00"), now: um("2026-03-29", "00:30") },
+    input: { beginn: um("2026-03-29", "10:00"), now: um("2026-03-29", "00:30") },
   },
 ];
 
 const dayTagFaelle: GoldenEingabe[] = [
-  { name: "heute", input: { startsAt: um("2026-09-28", "17:00"), now: HOME_JETZT } },
-  { name: "morgen", input: { startsAt: um("2026-09-29", "17:00"), now: HOME_JETZT } },
-  { name: "danach der Wochentag", input: { startsAt: um("2026-09-30", "17:00"), now: HOME_JETZT } },
+  { name: "heute", input: { beginn: um("2026-09-28", "17:00"), now: HOME_JETZT } },
+  { name: "morgen", input: { beginn: um("2026-09-29", "17:00"), now: HOME_JETZT } },
+  { name: "danach der Wochentag", input: { beginn: um("2026-09-30", "17:00"), now: HOME_JETZT } },
   {
     name: "Zeitumstellung: Samstag spaet, Termin Sonntag frueh",
-    input: { startsAt: um("2026-10-25", "09:00"), now: um("2026-10-24", "23:30") },
+    input: { beginn: um("2026-10-25", "09:00"), now: um("2026-10-24", "23:30") },
   },
   {
     name: "Zeitumstellung: Samstag, Termin Montag",
-    input: { startsAt: um("2026-10-26", "09:00"), now: um("2026-10-24", "23:30") },
+    input: { beginn: um("2026-10-26", "09:00"), now: um("2026-10-24", "23:30") },
   },
 ];
 

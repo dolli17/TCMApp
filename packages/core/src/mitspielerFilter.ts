@@ -2,7 +2,8 @@
  * Mitspielersuche mit LK-Bereich und "für wen" (Vereinsentscheidung vom
  * 02.11.2026, Vertrag in docs: LK 1,0 ist die beste, 25,0 die schwaechste).
  *
- * Durchgesetzt wird alles in der Datenbank (open_matches, join_booking). Hier
+ * Durchgesetzt wird alles in der Datenbank (offene_spiele, tagesplan,
+ * buchung_mitspielen, private.suchfilter_pruefen). Hier
  * steht nur, was die Oberflaechen gleich machen muessen: die LK lesen und
  * normalisieren, den Filter vor dem Senden pruefen und ihn kurz beschriften.
  */
@@ -17,13 +18,17 @@ export const LK_FELD_HINWEIS = "Keine offizielle LK? Schätz dich ein – 1 ist 
 /** Fehlertext, wenn die Eingabe keine LK ist. */
 export const LK_FELD_FEHLER = "Bitte eine LK zwischen 1 und 25 angeben, höchstens eine Nachkommastelle (z. B. 14,5).";
 
-/** Fuer wen eine Suche gilt; null heisst alle. */
-export type PartnerFuer = "female" | "male";
+/** Fuer wen eine Suche gilt (Enum geschlecht ohne divers); null heisst alle. */
+export type PartnerFuer = "weiblich" | "maennlich";
 
 export const PARTNER_FUER_TEXT: Record<PartnerFuer, string> = {
-  female: "Damen",
-  male: "Herren",
+  weiblich: "Damen",
+  maennlich: "Herren",
 };
+
+function partnerFuer(wert: string | null | undefined): PartnerFuer | null {
+  return wert === "weiblich" || wert === "maennlich" ? wert : null;
+}
 
 /** "LK 14,5", "lk14.5", "14", " 3,0 " - Zahl mit hoechstens einer Nachkommastelle. */
 const LK_MUSTER = /^(?:lk\s*)?(\d{1,2})(?:[.,](\d))?$/i;
@@ -49,7 +54,7 @@ export type LkEingabe = { ok: true; wert: string | null } | { ok: false; meldung
 
 /**
  * Eingabe aus dem LK-Feld pruefen und so normalisieren, wie sie in
- * members.tennis_lk steht: "LK14,5". Leer bleibt erlaubt (null).
+ * personen.lk steht: "LK14,5". Leer bleibt erlaubt (null).
  */
 export function lkNormalisieren(eingabe: string | null | undefined): LkEingabe {
   const t = (eingabe ?? "").trim();
@@ -96,27 +101,34 @@ export function partnerFilterAusEingabe(
   if (von !== null && bis !== null && von > bis) {
     return { ok: false, meldung: "„Von“ muss die bessere LK sein, also die kleinere Zahl." };
   }
-  const f = fuer === "female" || fuer === "male" ? fuer : null;
-  return { ok: true, filter: { lkVon: von, lkBis: bis, fuer: f } };
+  return { ok: true, filter: { lkVon: von, lkBis: bis, fuer: partnerFuer(fuer) } };
 }
 
-/** Werte aus day_schedule bzw. open_matches; numeric kommt als Zahl oder Text. */
+/**
+ * Der Filter einer Zeile; numeric kommt als Zahl oder Text. Liest beide
+ * Formen: lk_von, lk_bis, fuer aus offene_spiele und suche_lk_von,
+ * suche_lk_bis, suche_fuer aus tagesplan. Sind beide da, gilt die erste.
+ */
 export function partnerFilterAusZeile(zeile: {
   lk_von?: number | string | null;
   lk_bis?: number | string | null;
   fuer?: string | null;
+  suche_lk_von?: number | string | null;
+  suche_lk_bis?: number | string | null;
+  suche_fuer?: string | null;
 }): PartnerFilter {
   const zahl = (w: number | string | null | undefined) => {
     if (w === null || w === undefined || w === "") return null;
     const n = typeof w === "number" ? w : Number(w);
     return Number.isFinite(n) ? n : null;
   };
-  const von = zahl(zeile.lk_von);
-  const bis = zahl(zeile.lk_bis);
+  const da = (w: unknown) => w !== undefined;
+  const von = zahl(da(zeile.lk_von) ? zeile.lk_von : zeile.suche_lk_von);
+  const bis = zahl(da(zeile.lk_bis) ? zeile.lk_bis : zeile.suche_lk_bis);
   return {
     lkVon: von === LK_MIN ? null : von,
     lkBis: bis === LK_MAX ? null : bis,
-    fuer: zeile.fuer === "female" || zeile.fuer === "male" ? zeile.fuer : null,
+    fuer: partnerFuer(da(zeile.fuer) ? zeile.fuer : zeile.suche_fuer),
   };
 }
 

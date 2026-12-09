@@ -2,8 +2,8 @@
  * Buchungsregeln fuer die Oberflaeche
  *
  * WICHTIG: Das hier ist keine Absicherung. Durchgesetzt werden die Regeln
- * ausschliesslich in public.create_booking - es gibt bewusst keine
- * INSERT-Policy auf bookings, an der ein Client vorbeikommen koennte.
+ * ausschliesslich in public.buchung_anlegen - es gibt bewusst kein
+ * Schreibrecht auf belegungen, an dem ein Client vorbeikommen koennte.
  *
  * Diese Funktionen dienen nur dazu, belegte oder unzulaessige Slots gar nicht
  * erst anklickbar zu machen und dem Mitglied den Grund zu nennen, bevor es
@@ -16,6 +16,43 @@ export interface BookingRules {
   openingTime: string; // "08:00"
   closingTime: string; // "21:00"
   slotMinutes: number;
+  /** Wie lange eine Zeile im Plan dauert (buchung.anzeige_minuten) */
+  anzeigeMinuten: number;
+  /** Gastgebuehr je Gast in Cent, Hinweis beim Buchen (buchung.gastgebuehr_cent) */
+  gastgebuehrCent: number;
+}
+
+/** "08:00:00" oder "08:00" -> "08:00"; alles andere ergibt "". */
+function uhrzeitLesen(wert: unknown): string {
+  if (typeof wert !== "string") return "";
+  const treffer = /^(\d{2}):(\d{2})(?::\d{2}(?:\.\d+)?)?$/.exec(wert.trim());
+  return treffer ? `${treffer[1]}:${treffer[2]}` : "";
+}
+
+function ganzzahlLesen(wert: unknown): number {
+  return typeof wert === "number" && Number.isInteger(wert) ? wert : 0;
+}
+
+/**
+ * Die Zeile von buchungsregeln() als BookingRules. Die RPC liefert eine
+ * Tabelle mit einer Zeile (max_offen, vorlauf_tage, oeffnung, schluss,
+ * raster_minuten, anzeige_minuten, gastgebuehr_cent); die Uhrzeiten kommen
+ * als "HH:MM:SS". Wirft nie: Fehlt die Zeile, ergibt das null. Fehlt ein
+ * Feld oder hat es den falschen Typ, steht 0 bzw. "" da.
+ */
+export function buchungsregelnLesen(json: unknown): BookingRules | null {
+  const zeile = Array.isArray(json) ? json[0] : json;
+  if (zeile === null || typeof zeile !== "object" || Array.isArray(zeile)) return null;
+  const z = zeile as Record<string, unknown>;
+  return {
+    maxOpenBookings: ganzzahlLesen(z.max_offen),
+    leadDays: ganzzahlLesen(z.vorlauf_tage),
+    openingTime: uhrzeitLesen(z.oeffnung),
+    closingTime: uhrzeitLesen(z.schluss),
+    slotMinutes: ganzzahlLesen(z.raster_minuten),
+    anzeigeMinuten: ganzzahlLesen(z.anzeige_minuten),
+    gastgebuehrCent: ganzzahlLesen(z.gastgebuehr_cent),
+  };
 }
 
 export interface BookingTypeInfo {
@@ -27,24 +64,24 @@ export interface BookingTypeInfo {
   requiresPartner: boolean;
 }
 
-/** Eine Zeile aus booking_types, wie Web und App sie laden. */
+/** Eine Zeile aus belegungsarten_aktiv('buchung'), wie Web und App sie laden. */
 export interface BookingTypeRow {
-  code: string;
+  schluessel: string;
   name: string;
-  duration_minutes: number;
-  min_players: number;
-  max_players: number;
-  requires_partner: boolean;
+  dauer_minuten: number;
+  min_spieler: number;
+  max_spieler: number;
+  mitspieler_pflicht: boolean;
 }
 
 export function bookingTypeInfo(row: BookingTypeRow): BookingTypeInfo {
   return {
-    code: row.code,
+    code: row.schluessel,
     name: row.name,
-    durationMinutes: row.duration_minutes,
-    minPlayers: row.min_players,
-    maxPlayers: row.max_players,
-    requiresPartner: row.requires_partner,
+    durationMinutes: row.dauer_minuten,
+    minPlayers: row.min_spieler,
+    maxPlayers: row.max_spieler,
+    requiresPartner: row.mitspieler_pflicht,
   };
 }
 
@@ -145,8 +182,8 @@ export function berlinTime(dayIso: string, minutes: number): Date {
 }
 
 /**
- * Der spaeteste Beginn, den create_booking jetzt noch annimmt: now() plus
- * lead_days Tage.
+ * Der spaeteste Beginn, den buchung_anlegen jetzt noch annimmt: now() plus
+ * buchung.vorlauf_tage Tage.
  *
  * Die Datenbank rechnet in UTC, ein Tag sind dort immer 24 Stunden. Ueber
  * eine Zeitumstellung hinweg verschiebt sich die Grenze deshalb auf der
@@ -170,7 +207,7 @@ export function checkSlot(
   if (startsAt.getTime() > latestStart(rules.leadDays, now).getTime()) {
     return {
       ok: false,
-      reason: `Es kann hoechstens ${rules.leadDays} Tage im Voraus gebucht werden.`,
+      reason: `Es kann höchstens ${rules.leadDays} Tage im Voraus gebucht werden.`,
     };
   }
 
@@ -195,8 +232,8 @@ export function checkSlot(
 
 /**
  * Wie viele Mitspieler fehlen noch bis zur Untergrenze? Der Bucher zaehlt
- * mit; eine Spielform mit requires_partner braucht mindestens zwei Leute,
- * auch wenn min_players niedriger steht.
+ * mit; eine Spielform mit mitspieler_pflicht braucht mindestens zwei Leute,
+ * auch wenn min_spieler niedriger steht.
  */
 export function missingPlayers(
   type: BookingTypeInfo,
@@ -211,7 +248,7 @@ export function missingPlayers(
 /**
  * Wie viele Leute neben dem Bucher mitspielen, fuer die Ueberschrift
  * "Wer spielt mit?": "1 weitere Person" beim Einzel, "2–3 weitere Personen"
- * beim Doppel. Untergrenze wie missingPlayers, Obergrenze aus max_players.
+ * beim Doppel. Untergrenze wie missingPlayers, Obergrenze aus max_spieler.
  */
 export function otherPlayersLabel(type: BookingTypeInfo): string {
   const bis = type.maxPlayers - 1;
@@ -222,7 +259,7 @@ export function otherPlayersLabel(type: BookingTypeInfo): string {
 }
 
 /**
- * Passt die Besetzung zur Spielform? Dieselben Grenzen wie create_booking:
+ * Passt die Besetzung zur Spielform? Dieselben Grenzen wie buchung_anlegen:
  * wer Mitspieler sucht, darf unterbesetzt buchen, die Obergrenze gilt immer.
  */
 export function checkPlayers(
@@ -248,6 +285,10 @@ export function checkPlayers(
   return { ok: true };
 }
 
+/**
+ * Reicht das Kontingent fuer eine weitere Buchung? Die Zahlen kommen aus
+ * mein_kontingent(): used ist belegt, allowed ist erlaubt.
+ */
 export function checkQuota(used: number, allowed: number): BookingCheck {
   if (used >= allowed) {
     return {
@@ -276,11 +317,11 @@ export function slotsForDay(
   return out;
 }
 
-/** Eine Belegung, wie day_schedule sie liefert - nur was die Frei-Rechnung braucht. */
+/** Eine Belegung, wie tagesplan sie liefert - nur was die Frei-Rechnung braucht. */
 export interface OccupiedSlot {
-  court_id: string;
-  starts_at: string;
-  ends_at: string;
+  platz_id: string;
+  beginn: string;
+  ende: string;
 }
 
 /**
@@ -300,7 +341,7 @@ export function canStartAt(opts: {
   durationMinutes: number;
   closingMinutes: number;
   occupied: readonly OccupiedSlot[];
-  /** Buchungsvorlauf wie lead_days; ohne Angabe keine Grenze (Umsetzen kennt keinen). */
+  /** Buchungsvorlauf wie buchung.vorlauf_tage; ohne Angabe keine Grenze (Umsetzen kennt keinen). */
   leadDays?: number | undefined;
   now?: Date;
 }): boolean {
@@ -311,9 +352,9 @@ export function canStartAt(opts: {
   if (opts.minute + opts.durationMinutes > opts.closingMinutes) return false;
   return !opts.occupied.some(
     (b) =>
-      b.court_id === opts.courtId &&
-      minutesOf(b.starts_at) < opts.minute + opts.durationMinutes &&
-      minutesOf(b.ends_at) > opts.minute,
+      b.platz_id === opts.courtId &&
+      minutesOf(b.beginn) < opts.minute + opts.durationMinutes &&
+      minutesOf(b.ende) > opts.minute,
   );
 }
 
@@ -383,8 +424,8 @@ export function freeCourtsNow(opts: {
     if (!frei) continue;
 
     const naechste = opts.occupied
-      .filter((b) => b.court_id === courtId && minutesOf(b.ends_at) > ab)
-      .map((b) => minutesOf(b.starts_at));
+      .filter((b) => b.platz_id === courtId && minutesOf(b.ende) > ab)
+      .map((b) => minutesOf(b.beginn));
     out.push({ courtId, fromMinute: ab, untilMinute: Math.min(opts.closingMinutes, ...naechste) });
   }
 
@@ -394,9 +435,9 @@ export function freeCourtsNow(opts: {
     .map(({ f }) => f);
 }
 
-/** Eine Buchung, die umgesetzt werden soll - wie day_schedule sie liefert. */
+/** Eine Buchung, die umgesetzt werden soll - wie tagesplan sie liefert. */
 export interface UmsetzBuchung extends OccupiedSlot {
-  booking_id: string;
+  belegung_id: string;
 }
 
 export interface UmsetzZiel {
@@ -421,7 +462,7 @@ const berlinTag = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Berlin" }
  * Umsetzen nicht.
  *
  * Wie bei canStartAt: occupied ist die Belegung des Zieltags, courtIds sind
- * die aktiven Plaetze. Durchgesetzt wird alles in public.move_booking.
+ * die aktiven Plaetze. Durchgesetzt wird alles in public.buchung_umsetzen.
  */
 export function umsetzZiele(opts: {
   booking: UmsetzBuchung;
@@ -430,23 +471,23 @@ export function umsetzZiele(opts: {
   openingMinutes: number;
   closingMinutes: number;
   slotMinutes: number;
-  occupied: readonly (OccupiedSlot & { booking_id?: string | null })[];
+  occupied: readonly (OccupiedSlot & { belegung_id?: string | null })[];
   now?: Date;
 }): UmsetzZiel[] {
   const jetzt = opts.now ?? new Date();
-  const beginn = new Date(opts.booking.starts_at);
-  const ende = new Date(opts.booking.ends_at);
+  const beginn = new Date(opts.booking.beginn);
+  const ende = new Date(opts.booking.ende);
   if (ende.getTime() <= jetzt.getTime()) return [];
 
   const dauer = Math.round((ende.getTime() - beginn.getTime()) / 60_000);
-  const andere = opts.occupied.filter((b) => b.booking_id !== opts.booking.booking_id);
+  const andere = opts.occupied.filter((b) => b.belegung_id !== opts.booking.belegung_id);
   const out: UmsetzZiel[] = [];
 
   if (beginn.getTime() <= jetzt.getTime()) {
     if (opts.day !== berlinTag.format(beginn)) return [];
-    const minute = minutesOf(opts.booking.starts_at);
+    const minute = minutesOf(opts.booking.beginn);
     for (const courtId of opts.courtIds) {
-      if (courtId === opts.booking.court_id) continue;
+      if (courtId === opts.booking.platz_id) continue;
       // Die Zeit steht schon fest: weder Vergangenheit noch Schluss sind hier
       // eine Frage, nur ob der Platz frei ist.
       const frei = canStartAt({
@@ -468,7 +509,7 @@ export function umsetzZiele(opts: {
   for (const courtId of opts.courtIds) {
     for (let minute = erste; minute + dauer <= opts.closingMinutes; minute += opts.slotMinutes) {
       const dortSchon =
-        courtId === opts.booking.court_id &&
+        courtId === opts.booking.platz_id &&
         berlinTime(opts.day, minute).getTime() === beginn.getTime();
       if (dortSchon) continue;
       const frei = canStartAt({
@@ -488,13 +529,13 @@ export function umsetzZiele(opts: {
 
 /** Was der Betrachter an einer Buchung tun darf. */
 export interface BookingActions {
-  /** Stornieren (cancel_booking) */
+  /** Stornieren (buchung_stornieren) */
   cancel: boolean;
-  /** Mitspieler aendern (update_booking_players) */
+  /** Mitspieler aendern (buchung_mitspieler_setzen) */
   editPlayers: boolean;
-  /** Sich als Mitspieler austragen (leave_booking, storniert die ganze Buchung) */
+  /** Sich als Mitspieler austragen (buchung_austragen, storniert die ganze Buchung) */
   leave: boolean;
-  /** Sich als Mitspieler eintragen (join_booking) */
+  /** Sich als Mitspieler eintragen (buchung_mitspielen) */
   join: boolean;
 }
 
@@ -502,12 +543,12 @@ export interface BookingActions {
  * Welche Knoepfe eine Buchung bekommt - abgelesen aus den RPCs, damit Web
  * und App nichts anbieten, was die Datenbank ablehnt.
  *
- * Begonnen ist eine Buchung ab ihrem Beginn (lower(slot) <= now()). Danach
- * duerfen nur noch Platzrechte (darf_plaetze) stornieren und die Besetzung
+ * Begonnen ist eine Buchung ab ihrem Beginn (lower(zeit) <= now()). Danach
+ * duerfen nur noch Platzrechte (private.darf_plaetze) stornieren und die Besetzung
  * aendern - etwa wenn ein Platz waehrend der Spielzeit gesperrt wird.
  * Austragen und Mitspielen enden mit dem Beginn fuer alle.
  *
- * Austragen storniert die ganze Buchung (leave_booking), eine Untergrenze
+ * Austragen storniert die ganze Buchung (buchung_austragen), eine Untergrenze
  * spielt dabei keine Rolle. Nicht geprueft wird, was die Liste nicht weiss:
  * ob das Kontingent reicht. Das sagt die Datenbank beim Absenden.
  */
@@ -518,9 +559,9 @@ export function bookingActions(opts: {
   /** Der Betrachter ist als Mitspieler eingetragen. */
   joined?: boolean;
   partnerWanted?: boolean;
-  /** Freie Plaetze bis max_players */
+  /** Freie Plaetze bis max_spieler */
   free?: number;
-  /** Platzrechte: Admin oder Platzwart */
+  /** Platzrechte: private.darf_plaetze (Platzwart oder volle Rechte) */
   managesCourts?: boolean;
   now?: Date;
 }): BookingActions {

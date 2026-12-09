@@ -9,6 +9,6 @@ export const aufrufe: Record<string, Aufruf> = {
   minutesOf: (i) => minutesOf(i.iso as string),
   minutesToTime: (i) => minutesToTime(i.minutes as number),
   timeToMinutes: (i) => timeToMinutes(i.value as string),
-  dayLabel: (i) => dayLabel(i.startsAt as string, new Date(i.now as string)),
-  dayTag: (i) => dayTag(i.startsAt as string, new Date(i.now as string)),
+  dayLabel: (i) => dayLabel(i.beginn as string, new Date(i.now as string)),
+  dayTag: (i) => dayTag(i.beginn as string, new Date(i.now as string)),
 };

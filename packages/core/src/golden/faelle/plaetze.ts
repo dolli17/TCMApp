@@ -9,7 +9,7 @@ import { timeToMinutes } from "../../booking";
 import { type GoldenEingabe, um } from "../hilfen";
 import { HOME_JETZT } from "./zeit";
 
-const termin = (tag: string, von: string, bis: string) => ({ starts_at: um(tag, von), ends_at: um(tag, bis) });
+const termin = (tag: string, von: string, bis: string) => ({ beginn: um(tag, von), ende: um(tag, bis) });
 
 const upcomingBookingsFaelle: GoldenEingabe[] = [
   {
@@ -38,9 +38,9 @@ const upcomingBookingsFaelle: GoldenEingabe[] = [
 
 const PLATZ_TAG = "2026-06-15";
 const belegt = (tag: string, court: string, von: string, bis: string) => ({
-  court_id: court,
-  starts_at: um(tag, von),
-  ends_at: um(tag, bis),
+  platz_id: court,
+  beginn: um(tag, von),
+  ende: um(tag, bis),
 });
 
 const pruefe = (name: string, minute: string, occupied: unknown[], jetztUm = "10:00"): GoldenEingabe => ({
@@ -145,8 +145,8 @@ const freeCourtsNowFaelle: GoldenEingabe[] = [
 const RASTER_TAG = "2026-09-28";
 const slot = (court: string, von: string, bis: string, mehr: Record<string, unknown> = {}, typ = "Doppel") => ({
   ...belegt(RASTER_TAG, court, von, bis),
-  kind: "booking",
-  type_name: typ,
+  sorte: "buchung",
+  art_name: typ,
   ...mehr,
 });
 
@@ -189,8 +189,8 @@ const freeSlotsOfDayFaelle: GoldenEingabe[] = [
   zeilen(
     "Status je Platz: eigen, sucht, frei",
     [
-      slot("p1", "17:00", "18:00", { is_own: true }),
-      slot("p2", "17:00", "18:00", { partner_wanted: true, frei: 1 }),
+      slot("p1", "17:00", "18:00", { ist_eigene: true }),
+      slot("p2", "17:00", "18:00", { sucht_mitspieler: true, frei: 1 }),
     ],
     um(RASTER_TAG, "16:10"),
   ),
@@ -215,18 +215,18 @@ const courtStatusAtFaelle: GoldenEingabe[] = [
   status("frei bis zur naechsten Belegung", "17:00", [slot("p1", "18:00", "19:00", {}, "Einzel")]),
   status("frei bis zum Schluss", "17:00", [slot("p1", "09:00", "10:00", {}, "Einzel")]),
   status("belegt bis zum Ende der Buchung", "17:30", [slot("p1", "17:00", "19:00", {}, "Einzel")]),
-  status("die eigene Buchung", "17:00", [slot("p1", "17:00", "18:00", { is_own: true }, "Einzel")]),
+  status("die eigene Buchung", "17:00", [slot("p1", "17:00", "18:00", { ist_eigene: true }, "Einzel")]),
   status("ein Spiel, das Mitspieler sucht", "17:30", [
-    slot("p1", "17:00", "18:00", { partner_wanted: true, frei: 1 }, "Doppel"),
+    slot("p1", "17:00", "18:00", { sucht_mitspieler: true, frei: 1 }, "Doppel"),
   ]),
   status("gesperrt mit Kategorie und Grund", "17:00", [
-    slot("p1", "08:00", "21:00", { kind: "blocking", title: "Regen" }, "Platzpflege"),
+    slot("p1", "08:00", "21:00", { sorte: "sperrung", titel: "Regen" }, "Platzpflege"),
   ]),
   status("gesperrt ohne Grund", "17:00", [
-    slot("p1", "08:00", "21:00", { kind: "blocking", title: " " }, "Verbandsspiel"),
+    slot("p1", "08:00", "21:00", { sorte: "sperrung", titel: " " }, "Verbandsspiel"),
   ]),
   status("Training einer Serie", "17:00", [
-    slot("p1", "16:00", "19:00", { kind: "blocking", series_id: "s1", title: "Training" }, "Einzel"),
+    slot("p1", "16:00", "19:00", { sorte: "sperrung", serie_id: "s1", titel: "Training" }, "Einzel"),
   ]),
   status("knapp: frei zur Minute, aber die Stunde passt nicht", "17:00", [
     slot("p1", "17:30", "18:30", {}, "Einzel"),
@@ -241,15 +241,15 @@ const courtStatusAtFaelle: GoldenEingabe[] = [
 
 // home.test.ts, timelineSegments: "unterscheidet die Arten nach der Statustabelle"
 const occupancyKindFaelle: GoldenEingabe[] = [
-  { name: "Buchung", input: { b: { kind: "booking" } } },
-  { name: "eigene Buchung", input: { b: { kind: "booking", is_own: true } } },
-  { name: "sucht Mitspieler mit freiem Platz", input: { b: { kind: "booking", partner_wanted: true, frei: 1 } } },
-  { name: "sucht, aber kein Platz frei", input: { b: { kind: "booking", partner_wanted: true, frei: 0 } } },
-  { name: "eingetragen, Suche voll", input: { b: { kind: "booking", partner_wanted: true, frei: 0, bin_dabei: true } } },
-  { name: "eingetragen, Suche noch offen", input: { b: { kind: "booking", partner_wanted: true, frei: 1, bin_dabei: true } } },
-  { name: "Sperrung", input: { b: { kind: "blocking" } } },
-  { name: "Serie: blocking mit series_id", input: { b: { kind: "blocking", series_id: "s1" } } },
-  { name: "Serie bleibt Serie, auch wenn sie dem Mitglied gehoert", input: { b: { kind: "booking", series_id: "s1", is_own: true } } },
+  { name: "Buchung", input: { b: { sorte: "buchung" } } },
+  { name: "eigene Buchung", input: { b: { sorte: "buchung", ist_eigene: true } } },
+  { name: "sucht Mitspieler mit freiem Platz", input: { b: { sorte: "buchung", sucht_mitspieler: true, frei: 1 } } },
+  { name: "sucht, aber kein Platz frei", input: { b: { sorte: "buchung", sucht_mitspieler: true, frei: 0 } } },
+  { name: "eingetragen, Suche voll", input: { b: { sorte: "buchung", sucht_mitspieler: true, frei: 0, bin_dabei: true } } },
+  { name: "eingetragen, Suche noch offen", input: { b: { sorte: "buchung", sucht_mitspieler: true, frei: 1, bin_dabei: true } } },
+  { name: "Sperrung", input: { b: { sorte: "sperrung" } } },
+  { name: "Serie: blocking mit series_id", input: { b: { sorte: "sperrung", serie_id: "s1" } } },
+  { name: "Serie bleibt Serie, auch wenn sie dem Mitglied gehoert", input: { b: { sorte: "buchung", serie_id: "s1", ist_eigene: true } } },
 ];
 
 // booking.test.ts, B13. 10:00 Berlin am 25.10.2026 (Winterzeit)
@@ -329,18 +329,18 @@ const beschriftung = (name: string, mehr: Record<string, unknown>): GoldenEingab
 });
 
 const occupancyLabelFaelle: GoldenEingabe[] = [
-  beschriftung("eigene Buchung", { is_own: true, type_name: "Einzel" }),
-  beschriftung("fremde Buchung mit Namen", { owner_name: "Eva Muster" }),
-  beschriftung("sucht Mitspieler", { partner_wanted: true, frei: 2 }),
-  beschriftung("Training einer Serie", { kind: "blocking", series_id: "s", title: "Training" }),
-  beschriftung("Sperrung mit Grund", { kind: "blocking", type_name: "Platzpflege", title: "Regen" }),
-  beschriftung("Sperrung ohne Grund", { kind: "blocking", type_name: "Verbandsspiel", title: null }),
+  beschriftung("eigene Buchung", { ist_eigene: true, art_name: "Einzel" }),
+  beschriftung("fremde Buchung mit Namen", { bucher_name: "Eva Muster" }),
+  beschriftung("sucht Mitspieler", { sucht_mitspieler: true, frei: 2 }),
+  beschriftung("Training einer Serie", { sorte: "sperrung", serie_id: "s", titel: "Training" }),
+  beschriftung("Sperrung mit Grund", { sorte: "sperrung", art_name: "Platzpflege", titel: "Regen" }),
+  beschriftung("Sperrung ohne Grund", { sorte: "sperrung", art_name: "Verbandsspiel", titel: null }),
 ];
 
 const blockingLabelFaelle: GoldenEingabe[] = [
-  { name: "Kategorie und Grund, getrimmt", input: { b: { type_name: "Platzpflege", title: " Regen " } } },
-  { name: "leerer Grund faellt weg", input: { b: { type_name: "Verbandsspiel", title: "  " } } },
-  { name: "ohne Kategorie", input: { b: { type_name: null, title: null } } },
+  { name: "Kategorie und Grund, getrimmt", input: { b: { art_name: "Platzpflege", titel: " Regen " } } },
+  { name: "leerer Grund faellt weg", input: { b: { art_name: "Verbandsspiel", titel: "  " } } },
+  { name: "ohne Kategorie", input: { b: { art_name: null, titel: null } } },
 ];
 
 // booking.test.ts: EINZEL und DOPPEL
@@ -391,7 +391,7 @@ const otherPlayersLabelFaelle: GoldenEingabe[] = [
 
 // booking.test.ts, umsetzZiele: Platz 1, 14 bis 15 Uhr am 15.06.2026
 const umsetzSlot = (court: string, von: string, bis: string, id = "fremd") => ({
-  booking_id: id,
+  belegung_id: id,
   ...belegt(PLATZ_TAG, court, von, bis),
 });
 const UMSETZ_BUCHUNG = umsetzSlot("p1", "14:00", "15:00", "meine");
@@ -431,17 +431,17 @@ const sumOpenDrinksFaelle: GoldenEingabe[] = [
     name: "zaehlt Zurueckgenommenes nicht mit",
     input: {
       kaeufe: [
-        { total_cents: 250, voided_at: null },
-        { total_cents: 180, voided_at: "2026-09-01T10:00:00Z" },
-        { total_cents: 120, voided_at: null },
+        { summe_cent: 250, storniert_am: null },
+        { summe_cent: 180, storniert_am: "2026-09-01T10:00:00Z" },
+        { summe_cent: 120, storniert_am: null },
       ],
     },
   },
 ];
 
-const spiel = (frei: number, players: string[] = [], owner_name: string | null = "Robin Heinzler") => ({
-  owner_name,
-  players,
+const spiel = (frei: number, spieler: string[] = [], bucher_name: string | null = "Robin Heinzler") => ({
+  bucher_name,
+  spieler,
   frei,
 });
 

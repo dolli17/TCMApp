@@ -12,7 +12,7 @@ import { jetzt, type Aufruf } from "../hilfen";
 
 export const aufrufe: Record<string, Aufruf> = {
   upcomingBookings: (i) =>
-    upcomingBookings(i.termine as { starts_at: string; ends_at: string }[], new Date(i.now as string)),
+    upcomingBookings(i.termine as { beginn: string; ende: string }[], new Date(i.now as string)),
   canStartAt: (i) => canStartAt({ ...(i as Parameters<typeof canStartAt>[0]), ...jetzt(i) }),
   freeCourtsNow: (i) => freeCourtsNow({ ...(i as Parameters<typeof freeCourtsNow>[0]), ...jetzt(i) }),
   freeSlotsOfDay: (i) =>

@@ -1,8 +1,12 @@
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
   berlinTime,
   bookingActions,
   bookingTypeInfo,
+  buchungsregelnLesen,
   canStartAt,
   checkPlayers,
   checkQuota,
@@ -28,6 +32,8 @@ const REGELN: BookingRules = {
   openingTime: "08:00",
   closingTime: "21:00",
   slotMinutes: 30,
+  anzeigeMinuten: 60,
+  gastgebuehrCent: 1000,
 };
 
 const EINZEL: BookingTypeInfo = {
@@ -134,7 +140,7 @@ describe("checkPlayers", () => {
     expect(checkPlayers(DOPPEL, 1, 1).ok).toBe(true);
   });
 
-  // B12: ein Doppel mit einem Mitspieler lehnt create_booking ab. Die
+  // B12: ein Doppel mit einem Mitspieler lehnt buchung_anlegen ab. Die
   // Meldung soll sagen, wie viele noch fehlen - nicht nur die Untergrenze.
   it("sagt beim Doppel mit einem Mitspieler, dass noch einer fehlt", () => {
     const r = checkPlayers(DOPPEL, 1, 0);
@@ -148,7 +154,7 @@ describe("checkPlayers", () => {
     if (!r.ok) expect(r.reason).toBe("„Doppel“ braucht mindestens 3 Spieler – es fehlen noch 2 Mitspieler.");
   });
 
-  it("laesst mit „Mitspieler gesucht“ unterbesetzt buchen, wie create_booking", () => {
+  it("laesst mit „Mitspieler gesucht“ unterbesetzt buchen, wie buchung_anlegen", () => {
     expect(checkPlayers(DOPPEL, 1, 0, true).ok).toBe(true);
     expect(checkPlayers(EINZEL, 0, 0, true).ok).toBe(true);
     // Die Obergrenze gilt trotzdem.
@@ -156,11 +162,62 @@ describe("checkPlayers", () => {
   });
 });
 
+/**
+ * beispiele/buchungsregeln.json ist die echte Antwort von public.buchungsregeln(),
+ * geholt vom lokalen Stack (Seed, 09.12.2026) mit dem Konto anna@tcm.local.
+ */
+describe("buchungsregelnLesen", () => {
+  const beispiel: unknown = JSON.parse(
+    readFileSync(join(dirname(fileURLToPath(import.meta.url)), "beispiele", "buchungsregeln.json"), "utf-8"),
+  );
+
+  it("liest die Antwort der RPC (Tabelle mit einer Zeile)", () => {
+    expect(buchungsregelnLesen(beispiel)).toEqual({
+      maxOpenBookings: 0,
+      leadDays: 7,
+      openingTime: "08:00",
+      closingTime: "21:00",
+      slotMinutes: 30,
+      anzeigeMinuten: 60,
+      gastgebuehrCent: 1000,
+    });
+  });
+
+  it("liest auch die Zeile allein, Uhrzeit mit und ohne Sekunden", () => {
+    const r = buchungsregelnLesen({ oeffnung: "07:30", schluss: "22:00:00", raster_minuten: 15 });
+    expect(r?.openingTime).toBe("07:30");
+    expect(r?.closingTime).toBe("22:00");
+    expect(r?.slotMinutes).toBe(15);
+  });
+
+  it("ohne Zeile null", () => {
+    expect(buchungsregelnLesen(null)).toBeNull();
+    expect(buchungsregelnLesen(undefined)).toBeNull();
+    expect(buchungsregelnLesen([])).toBeNull();
+    expect(buchungsregelnLesen("Regeln")).toBeNull();
+  });
+
+  it("setzt fuer fehlende und falsche Felder die Vorgaben und wirft nicht", () => {
+    const leer = {
+      maxOpenBookings: 0, leadDays: 0, openingTime: "", closingTime: "", slotMinutes: 0,
+      anzeigeMinuten: 0, gastgebuehrCent: 0,
+    };
+    expect(buchungsregelnLesen({})).toEqual(leer);
+    expect(buchungsregelnLesen([{}])).toEqual(leer);
+    expect(
+      buchungsregelnLesen({
+        max_offen: "2", vorlauf_tage: 7.5, oeffnung: "8 Uhr", schluss: 2100, raster_minuten: null,
+        anzeige_minuten: true, gastgebuehr_cent: [],
+      }),
+    ).toEqual(leer);
+  });
+});
+
 describe("bookingTypeInfo", () => {
   it("macht aus der Tabellenzeile die Spielform", () => {
     expect(
       bookingTypeInfo({
-        code: "doppel", name: "Doppel", duration_minutes: 90, min_players: 3, max_players: 4, requires_partner: true,
+        schluessel: "doppel", name: "Doppel", dauer_minuten: 90, min_spieler: 3, max_spieler: 4, mitspieler_pflicht: true,
       }),
     ).toEqual(DOPPEL);
   });
@@ -175,7 +232,7 @@ describe("missingPlayers", () => {
     expect(missingPlayers(EINZEL, 0, 1)).toBe(0);
   });
 
-  it("verlangt einen Partner auch dann, wenn min_players 1 waere", () => {
+  it("verlangt einen Partner auch dann, wenn min_spieler 1 waere", () => {
     expect(missingPlayers({ ...EINZEL, minPlayers: 1 }, 0, 0)).toBe(1);
     expect(missingPlayers({ ...EINZEL, minPlayers: 1, requiresPartner: false }, 0, 0)).toBe(0);
   });
@@ -272,9 +329,9 @@ describe("canStartAt und freeCourtsNow", () => {
   const TAG = "2026-06-15";
   const um = (hhmm: string) => berlinTime(TAG, timeToMinutes(hhmm));
   const belegt = (court: string, von: string, bis: string): OccupiedSlot => ({
-    court_id: court,
-    starts_at: um(von).toISOString(),
-    ends_at: um(bis).toISOString(),
+    platz_id: court,
+    beginn: um(von).toISOString(),
+    ende: um(bis).toISOString(),
   });
   const basis = {
     day: TAG,
@@ -326,7 +383,7 @@ describe("canStartAt und freeCourtsNow", () => {
     });
   });
 
-  // B11: create_booking lehnt ab, was nach now() + lead_days Tagen beginnt.
+  // B11: buchung_anlegen lehnt ab, was nach now() + buchung.vorlauf_tage Tagen beginnt.
   // Die Datenbank rechnet in UTC, ein Tag sind dort genau 24 Stunden.
   describe("canStartAt mit Vorlauf", () => {
     const frei = (tag: string, zeit: string, jetzt: Date, leadDays = 7) =>
@@ -441,10 +498,10 @@ describe("umsetzZiele", () => {
   const TAG = "2026-06-15";
   const um = (hhmm: string, tag = TAG) => berlinTime(tag, timeToMinutes(hhmm));
   const belegt = (court: string, von: string, bis: string, id = "fremd") => ({
-    booking_id: id,
-    court_id: court,
-    starts_at: um(von).toISOString(),
-    ends_at: um(bis).toISOString(),
+    belegung_id: id,
+    platz_id: court,
+    beginn: um(von).toISOString(),
+    ende: um(bis).toISOString(),
   });
   // Die Buchung, die umgesetzt wird: Platz 1, 14 bis 15 Uhr.
   const BUCHUNG: UmsetzBuchung = belegt("p1", "14:00", "15:00", "meine");
@@ -520,8 +577,8 @@ describe("umsetzZiele", () => {
   });
 });
 
-// B13: Was die RPCs bei einer Buchung erlauben - cancel_booking,
-// update_booking_players, leave_booking und join_booking.
+// B13: Was die RPCs bei einer Buchung erlauben - buchung_stornieren,
+// buchung_mitspieler_setzen, buchung_austragen und buchung_mitspielen.
 describe("bookingActions", () => {
   const JETZT_B = new Date("2026-10-25T09:00:00Z"); // 10:00 Berlin, Winterzeit
   const spaeter = "2026-10-25T10:00:00Z";

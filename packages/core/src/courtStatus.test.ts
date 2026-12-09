@@ -7,11 +7,11 @@ const um = (hhmm: string) => berlinTime(TAG, timeToMinutes(hhmm));
 const JETZT = um("14:10");
 
 const belegt = (von: string, bis: string, mehr: Partial<CourtSlot> = {}): CourtSlot => ({
-  court_id: "p1",
-  starts_at: um(von).toISOString(),
-  ends_at: um(bis).toISOString(),
-  kind: "booking",
-  type_name: "Einzel",
+  platz_id: "p1",
+  beginn: um(von).toISOString(),
+  ende: um(bis).toISOString(),
+  sorte: "buchung",
+  art_name: "Einzel",
   ...mehr,
 });
 
@@ -48,7 +48,7 @@ describe("courtStatusAt", () => {
   });
 
   it("die eigene Buchung", () => {
-    expect(status("17:00", [belegt("17:00", "18:00", { is_own: true })])).toMatchObject({
+    expect(status("17:00", [belegt("17:00", "18:00", { ist_eigene: true })])).toMatchObject({
       art: "eigen",
       text: "Deine Buchung · 17:00",
     });
@@ -56,26 +56,26 @@ describe("courtStatusAt", () => {
 
   it("ein Spiel, das Mitspieler sucht", () => {
     expect(
-      status("17:30", [belegt("17:00", "18:00", { type_name: "Doppel", partner_wanted: true, frei: 1 })]),
+      status("17:30", [belegt("17:00", "18:00", { art_name: "Doppel", sucht_mitspieler: true, frei: 1 })]),
     ).toMatchObject({ art: "sucht", text: "Doppel sucht 1 · 17:00" });
   });
 
   it("gesperrt mit Kategorie und Grund", () => {
     expect(
-      status("17:00", [belegt("08:00", "21:00", { kind: "blocking", type_name: "Platzpflege", title: "Regen" })]),
+      status("17:00", [belegt("08:00", "21:00", { sorte: "sperrung", art_name: "Platzpflege", titel: "Regen" })]),
     ).toMatchObject({ art: "gesperrt", text: "gesperrt · Platzpflege, Regen" });
   });
 
   it("gesperrt ohne Grund nennt nur die Kategorie", () => {
     expect(
-      status("17:00", [belegt("08:00", "21:00", { kind: "blocking", type_name: "Verbandsspiel", title: " " })]).text,
+      status("17:00", [belegt("08:00", "21:00", { sorte: "sperrung", art_name: "Verbandsspiel", titel: " " })]).text,
     ).toBe("gesperrt · Verbandsspiel");
   });
 
   it("Training einer Serie", () => {
     expect(
-      // Serientermine stehen in der Datenbank als kind blocking mit series_id
-      status("17:00", [belegt("16:00", "19:00", { kind: "blocking", series_id: "s1", title: "Training" })]),
+      // Serientermine stehen in der Datenbank als sorte sperrung mit serie_id
+      status("17:00", [belegt("16:00", "19:00", { sorte: "sperrung", serie_id: "s1", titel: "Training" })]),
     ).toMatchObject({ art: "serie", text: "Training bis 19:00" });
   });
 
@@ -90,7 +90,7 @@ describe("courtStatusAt", () => {
   });
 
   it("sieht nur den eigenen Platz", () => {
-    expect(status("17:00", [{ ...belegt("17:00", "18:00"), court_id: "p2" }]).art).toBe("frei");
+    expect(status("17:00", [{ ...belegt("17:00", "18:00"), platz_id: "p2" }]).art).toBe("frei");
   });
 });
 

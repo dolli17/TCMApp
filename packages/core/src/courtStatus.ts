@@ -4,7 +4,7 @@
  * Die Statuszeile der Platzliste ("frei 17:00 – 18:00", "belegt bis 19:00",
  * "Deine Buchung · 17:00", "Doppel sucht 1 · 17:00", "gesperrt · Kategorie, Grund").
  * Ob gebucht werden kann, entscheidet dieselbe Regel wie ueberall:
- * canStartAt. Durchgesetzt wird sie weiterhin nur in create_booking.
+ * canStartAt. Durchgesetzt wird sie weiterhin nur in buchung_anlegen.
  */
 
 import {
@@ -28,10 +28,11 @@ export type CourtStatusKind =
   /** Liegt hinter dem Buchungsvorlauf, ist also noch nicht buchbar. */
   | "vorlauf";
 
+/** Eine Zeile aus tagesplan, soweit Status und Beschriftung sie brauchen. */
 export type CourtSlot = OccupiedSlot &
   OccupancyFlags & {
-    title?: string | null;
-    type_name?: string | null;
+    titel?: string | null;
+    art_name?: string | null;
   };
 
 export interface CourtStatus<T extends CourtSlot = CourtSlot> {
@@ -48,25 +49,25 @@ export function courtStatusAt<T extends CourtSlot>(opts: {
   durationMinutes: number;
   closingMinutes: number;
   occupied: readonly T[];
-  /** Buchungsvorlauf wie lead_days, siehe canStartAt. */
+  /** Buchungsvorlauf wie buchung.vorlauf_tage, siehe canStartAt. */
   leadDays?: number | undefined;
   now?: Date;
 }): CourtStatus<T> {
   const jetzt = opts.now ?? new Date();
   const eigene = opts.occupied
-    .filter((b) => b.court_id === opts.courtId)
+    .filter((b) => b.platz_id === opts.courtId)
     .slice()
-    .sort((a, b) => a.starts_at.localeCompare(b.starts_at));
+    .sort((a, b) => a.beginn.localeCompare(b.beginn));
 
   // Liegt zu dieser Minute etwas auf dem Platz?
   const jetztDa = eigene.find(
-    (b) => minutesOf(b.starts_at) <= opts.minute && minutesOf(b.ends_at) > opts.minute,
+    (b) => minutesOf(b.beginn) <= opts.minute && minutesOf(b.ende) > opts.minute,
   );
   if (jetztDa) return beschreibe(jetztDa);
 
   if (canStartAt({ ...opts, now: jetzt })) {
-    const naechste = eigene.find((b) => minutesOf(b.starts_at) >= opts.minute);
-    const bis = naechste ? minutesOf(naechste.starts_at) : opts.closingMinutes;
+    const naechste = eigene.find((b) => minutesOf(b.beginn) >= opts.minute);
+    const bis = naechste ? minutesOf(naechste.beginn) : opts.closingMinutes;
     return {
       art: "frei",
       text:
@@ -95,12 +96,12 @@ export function courtStatusAt<T extends CourtSlot>(opts: {
     };
   }
   const gleichDanach = eigene.find(
-    (b) => minutesOf(b.starts_at) > opts.minute && minutesOf(b.starts_at) < opts.minute + opts.durationMinutes,
+    (b) => minutesOf(b.beginn) > opts.minute && minutesOf(b.beginn) < opts.minute + opts.durationMinutes,
   );
   if (!gleichDanach) return { art: "knapp", text: "nicht frei" };
   return {
     art: "knapp",
-    text: `belegt ab ${minutesToTime(minutesOf(gleichDanach.starts_at))}`,
+    text: `belegt ab ${minutesToTime(minutesOf(gleichDanach.beginn))}`,
     belegung: gleichDanach,
   };
 }
@@ -108,8 +109,8 @@ export function courtStatusAt<T extends CourtSlot>(opts: {
 const berlinTag = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Berlin" });
 
 function beschreibe<T extends CourtSlot>(b: T): CourtStatus<T> {
-  const von = minutesToTime(minutesOf(b.starts_at));
-  const bis = minutesToTime(minutesOf(b.ends_at));
+  const von = minutesToTime(minutesOf(b.beginn));
+  const bis = minutesToTime(minutesOf(b.ende));
   const art = occupancyKind(b);
   switch (art) {
     case "gesperrt":
@@ -118,11 +119,11 @@ function beschreibe<T extends CourtSlot>(b: T): CourtStatus<T> {
       return { art, text: `gesperrt · ${grund ? `${kategorie}, ${grund}` : kategorie}`, belegung: b };
     }
     case "serie":
-      return { art, text: `${b.title?.trim() || b.type_name || "Serie"} bis ${bis}`, belegung: b };
+      return { art, text: `${b.titel?.trim() || b.art_name || "Serie"} bis ${bis}`, belegung: b };
     case "eigen":
       return { art, text: `Deine Buchung · ${von}`, belegung: b };
     case "sucht":
-      return { art, text: `${b.type_name ?? "Spiel"} sucht ${b.frei ?? 1} · ${von}`, belegung: b };
+      return { art, text: `${b.art_name ?? "Spiel"} sucht ${b.frei ?? 1} · ${von}`, belegung: b };
     default:
       return { art: "belegt", text: `belegt bis ${bis}`, belegung: b };
   }
