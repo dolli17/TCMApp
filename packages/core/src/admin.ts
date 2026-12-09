@@ -1,14 +1,19 @@
 /**
- * Verwaltung: was heute zu tun ist (Entwurf AdminUebersicht,
- * docs/design/clubhaus). Den Stand eines Einzugs rechnet einzug.ts.
+ * Verwaltung: was heute zu tun ist, und die Leser der Finanzen (Teil 11,
+ * Abschnitte 3 und 6; Teil 4, Abschnitt 8.2).
  *
- * Reine Darstellung. Ob eine Forderung eingezogen werden darf, entscheidet
- * weiter die Datenbank - keine Frist wird nachgerechnet.
+ * Die Aufgaben des Geldwegs stehen in der Kasse (kasseTodos, einzug.ts) und
+ * auf dem Start der Verwaltung (adminTodos) gleich; die Verwaltung zeigt
+ * davor die Mitgliedsantraege. Reine Darstellung: Was einziehbar ist und wer
+ * ohne Mandat ist, rechnet die Datenbank.
  */
 
+import type { Enums } from "./client";
+import { forderungZeileLesen, type ForderungZeile } from "./abrechnung";
 import { formatCents } from "./money";
-
-export type DebitBatchStatus = "draft" | "generated" | "submitted" | "completed";
+import {
+  objekt, objektListe, objektOderNull, text, textOderNull, wahr, zahl, zahlOderNull, type Objekt,
+} from "./geld-leser";
 
 /** "2026-10-12" -> "12.10.2026" - ohne Date, also ohne Zeitzonenfalle. */
 export function isoDateLabel(iso: string): string {
@@ -17,62 +22,452 @@ export function isoDateLabel(iso: string): string {
 }
 
 // ---------------------------------------------------------------------------
-// Heute zu tun
+// Leser der Finanzen
 // ---------------------------------------------------------------------------
 
-export interface AdminTodoInput {
-  /** Heute in Berlin, ISO (YYYY-MM-DD) */
-  today: string;
-  openApplications: number;
-  /**
-   * Angekuendigte Forderungen, die in keinem Einzug stecken (aus der alten
-   * Kasse, in der Ankuendigung und Lauf getrennt waren), oder null
-   */
-  notice: {
-    count: number;
-    totalCents: number;
-    /** Der spaeteste angekuendigte Faelligkeitstag, ISO */
-    dueDate: string;
-    /** Wie die Gruppen heissen, etwa "Jahresbeiträge 2026" */
-    groups: string[];
-  } | null;
-  /** Der juengste noch nicht abgeschlossene Lastschriftlauf */
-  batchStatus: DebitBatchStatus | null;
-  /** Wohin "Lauf ansehen" fuehrt */
-  batchHref: string;
-  /** Zurueckgebuchte Forderungen, die noch offen sind */
-  returnedCharges: number;
-  /** Getraenkemonate, die noch offen sind (auch der laufende) */
-  openDrinkMonths: { year: number; month: number }[];
-  /**
-   * Getraenkemonate, die geschlossen, aber noch nicht abgerechnet sind
-   * (Altfall aus der Zeit der zwei Schritte, TCM-66)
-   */
-  closedDrinkMonths?: { year: number; month: number }[];
-  /**
-   * Genauer als die Zahlen oben (Board VwEingang): wer zurückgebucht wurde,
-   * seit wann der älteste Antrag wartet, was im Einzug steckt, was im
-   * Getränkemonat entnommen wurde. Fehlt etwas, bleibt der allgemeine Satz.
-   */
-  details?: {
-    returnedNames?: string[];
-    returnedTotalCents?: number;
-    oldestApplicationDays?: number;
-    batch?: { collectionDate: string; count: number; totalCents: number };
-    drinkMonths?: { year: number; month: number; entries: number; members?: number; totalCents?: number }[];
+/** Eine Zeile von forderungen_uebersicht: wie im Konto, dazu der Zahler. */
+export interface ForderungUebersichtZeile extends ForderungZeile {
+  zahler_id: string;
+  /** Name des Zahlers, auch wenn die Person selbst zahlt. */
+  zahler: string;
+  /** Der Zahler hat heute ein gueltiges Mandat. */
+  hat_mandat: boolean;
+}
+
+/** Antwort von forderungen_uebersicht(p_filter). */
+export function forderungenUebersichtLesen(json: unknown): ForderungUebersichtZeile[] {
+  return objektListe(json, (o) => ({
+    ...forderungZeileLesen(o),
+    zahler_id: text(o.zahler_id),
+    zahler: text(o.zahler),
+    hat_mandat: wahr(o.hat_mandat),
+  }));
+}
+
+export interface PersonFinanzen {
+  /** Ohne IBAN; nur die letzten vier Zeichen. */
+  bankverbindungen: {
+    id: string;
+    iban_ende: string | null;
+    inhaber: string | null;
+    bank_name: string | null;
+    aktiv: boolean;
+    angelegt_am: string;
+  }[];
+  mandate: {
+    id: string;
+    referenz: string;
+    stand: Enums<"mandatsstand"> | string;
+    erteilt_am: string;
+    /** Online erteilt; sonst vom Vorstand auf Papier erfasst. */
+    online: boolean;
+    beendet_am: string | null;
+    sperrgrund: string | null;
+    zuletzt_genutzt_am: string | null;
+    bankverbindung_id: string;
+  }[];
+  /** Wer fuer die Person zahlt, wenn nicht sie selbst. */
+  zahler: { id: string; name: string } | null;
+  zahlt_fuer: { id: string; name: string }[];
+  braucht_mandat: boolean;
+  /** Lastschriften, die geplant oder eingereicht sind. */
+  lastschriften: {
+    id: string;
+    einzug_id: string;
+    einzugstag: string;
+    betrag_cent: number;
+    stand: Enums<"lastschriftstand"> | string;
+    mandatsreferenz: string;
+  }[];
+}
+
+/** Antwort von person_finanzen(p_person). */
+export function personFinanzenLesen(json: unknown): PersonFinanzen {
+  const o = objekt(json);
+  const idName = (x: Objekt) => ({ id: text(x.id), name: text(x.name) });
+  return {
+    bankverbindungen: objektListe(o.bankverbindungen, (b) => ({
+      id: text(b.id),
+      iban_ende: textOderNull(b.iban_ende),
+      inhaber: textOderNull(b.inhaber),
+      bank_name: textOderNull(b.bank_name),
+      aktiv: wahr(b.aktiv),
+      angelegt_am: text(b.angelegt_am),
+    })),
+    mandate: objektListe(o.mandate, (m) => ({
+      id: text(m.id),
+      referenz: text(m.referenz),
+      stand: text(m.stand),
+      erteilt_am: text(m.erteilt_am),
+      online: wahr(m.online),
+      beendet_am: textOderNull(m.beendet_am),
+      sperrgrund: textOderNull(m.sperrgrund),
+      zuletzt_genutzt_am: textOderNull(m.zuletzt_genutzt_am),
+      bankverbindung_id: text(m.bankverbindung_id),
+    })),
+    zahler: objektOderNull(o.zahler, idName),
+    zahlt_fuer: objektListe(o.zahlt_fuer, idName),
+    braucht_mandat: wahr(o.braucht_mandat),
+    lastschriften: objektListe(o.lastschriften, (l) => ({
+      id: text(l.id),
+      einzug_id: text(l.einzug_id),
+      einzugstag: text(l.einzugstag),
+      betrag_cent: zahl(l.betrag_cent),
+      stand: text(l.stand),
+      mandatsreferenz: text(l.mandatsreferenz),
+    })),
   };
 }
 
+/**
+ * Ein Eintrag im Verlauf einer Forderung. `art` sagt, welche Felder gesetzt
+ * sind: angelegt (nur zeit), zahlung, lastschrift, rueckgabe, storniert. Was
+ * zur Art nicht gehoert, ist null.
+ */
+export interface ForderungVerlaufEintrag {
+  art: "angelegt" | "zahlung" | "lastschrift" | "rueckgabe" | "storniert" | string;
+  zeit: string;
+  id: string | null;
+  /** zahlung: plus oder minus (Gegenzahlung). */
+  betrag_cent: number | null;
+  /** zahlung, rueckgabe */
+  datum: string | null;
+  weg: Enums<"zahlungsweg"> | string | null;
+  quelle: Enums<"zahlungsquelle"> | string | null;
+  notiz: string | null;
+  lastschrift_id: string | null;
+  rueckgabe_id: string | null;
+  gebucht_von: string | null;
+  /** lastschrift */
+  einzug_id: string | null;
+  einzugstag: string | null;
+  stand: Enums<"lastschriftstand"> | string | null;
+  gilt: boolean | null;
+  zahler: string | null;
+  kennung: string | null;
+  /** rueckgabe */
+  folge: Enums<"rueckgabefolge"> | string | null;
+  aufloesung: Enums<"rueckgabefolge"> | string | null;
+  aufgeloest_am: string | null;
+  bankgebuehr_cent: number | null;
+  /** rueckgabe, storniert */
+  grund: string | null;
+}
+
+export interface ForderungAkte extends ForderungZeile {
+  mitgliedschaft_id: string | null;
+  storniert_am: string | null;
+  storniert_von: string | null;
+  verlauf: ForderungVerlaufEintrag[];
+}
+
+function verlaufLesen(v: Objekt): ForderungVerlaufEintrag {
+  return {
+    art: text(v.art),
+    zeit: text(v.zeit),
+    id: textOderNull(v.id),
+    betrag_cent: zahlOderNull(v.betrag_cent),
+    datum: textOderNull(v.datum),
+    weg: textOderNull(v.weg),
+    quelle: textOderNull(v.quelle),
+    notiz: textOderNull(v.notiz),
+    lastschrift_id: textOderNull(v.lastschrift_id),
+    rueckgabe_id: textOderNull(v.rueckgabe_id),
+    gebucht_von: textOderNull(v.gebucht_von),
+    einzug_id: textOderNull(v.einzug_id),
+    einzugstag: textOderNull(v.einzugstag),
+    stand: textOderNull(v.stand),
+    gilt: typeof v.gilt === "boolean" ? v.gilt : null,
+    zahler: textOderNull(v.zahler),
+    kennung: textOderNull(v.kennung),
+    folge: textOderNull(v.folge),
+    aufloesung: textOderNull(v.aufloesung),
+    aufgeloest_am: textOderNull(v.aufgeloest_am),
+    bankgebuehr_cent: zahlOderNull(v.bankgebuehr_cent),
+    grund: textOderNull(v.grund),
+  };
+}
+
+/** Antwort von forderung_akte(p_forderung). */
+export function forderungAkteLesen(json: unknown): ForderungAkte {
+  const o = objekt(json);
+  return {
+    ...forderungZeileLesen(o),
+    mitgliedschaft_id: textOderNull(o.mitgliedschaft_id),
+    storniert_am: textOderNull(o.storniert_am),
+    storniert_von: textOderNull(o.storniert_von),
+    verlauf: objektListe(o.verlauf, verlaufLesen),
+  };
+}
+
+/** Eine Zeile von ohne_mandat(). */
+export interface OhneMandatZeile {
+  zahler_id: string;
+  name: string;
+  summe_cent: number;
+  anzahl: number;
+  aelteste_faelligkeit: string;
+  /** Eine minderjaehrige Person ohne Zahler. */
+  kind_ohne_zahler: boolean;
+  /** Stand des juengsten Mandats oder "keins". */
+  mandat: Enums<"mandatsstand"> | "keins" | string;
+}
+
+/** Antwort von ohne_mandat(). */
+export function ohneMandatLesen(json: unknown): OhneMandatZeile[] {
+  return objektListe(json, (o) => ({
+    zahler_id: text(o.zahler_id),
+    name: text(o.name),
+    summe_cent: zahl(o.summe_cent),
+    anzahl: zahl(o.anzahl),
+    aelteste_faelligkeit: text(o.aelteste_faelligkeit),
+    kind_ohne_zahler: wahr(o.kind_ohne_zahler),
+    mandat: text(o.mandat) || "keins",
+  }));
+}
+
+/** Eine Zeile von klaerungen(): Rueckgabe mit Folge melden, nicht aufgeloest. */
+export interface Klaerung {
+  id: string;
+  lastschrift_id: string;
+  zahler_id: string;
+  zahler: string;
+  betrag_cent: number;
+  datum: string;
+  grund: string | null;
+}
+
+/** Antwort von klaerungen(). */
+export function klaerungenLesen(json: unknown): Klaerung[] {
+  return objektListe(json, (o) => ({
+    id: text(o.id),
+    lastschrift_id: text(o.lastschrift_id),
+    zahler_id: text(o.zahler_id),
+    zahler: text(o.zahler),
+    betrag_cent: zahl(o.betrag_cent),
+    datum: text(o.datum),
+    grund: textOderNull(o.grund),
+  }));
+}
+
+/** Mitgliedschaft in einer Liste der Beitragsvorschau. */
+export interface BeitragsvorschauPerson {
+  mitgliedschaft_id: string;
+  person_id: string;
+  name: string;
+  nummer: string | null;
+  zuordnung_id: string | null;
+  beitragsart: string | null;
+}
+
+export interface BeitraegeVorschau {
+  jahr: number;
+  stichtag: string;
+  forderungen: { anzahl: number; summe_cent: number };
+  uebersprungen: number;
+  ohne_beitragsart: BeitragsvorschauPerson[];
+  ohne_preis: BeitragsvorschauPerson[];
+  wechsel: {
+    mitgliedschaft_id: string;
+    person_id: string;
+    name: string;
+    alte_art: string | null;
+    neue_art: string | null;
+    grund: string;
+  }[];
+  ohne_geburtsdatum: BeitragsvorschauPerson[];
+  paar_unvollstaendig: BeitragsvorschauPerson[];
+  ohne_mandat: { zahler_id: string; name: string; anzahl: number; summe_cent: number }[];
+}
+
+function vorschauPerson(o: Objekt): BeitragsvorschauPerson {
+  return {
+    mitgliedschaft_id: text(o.mitgliedschaft_id),
+    person_id: text(o.person_id),
+    name: text(o.name),
+    nummer: textOderNull(o.nummer),
+    zuordnung_id: textOderNull(o.zuordnung_id),
+    beitragsart: textOderNull(o.beitragsart),
+  };
+}
+
+/** Antwort von beitraege_vorschau(p_jahr). */
+export function beitraegeVorschauLesen(json: unknown): BeitraegeVorschau {
+  const o = objekt(json);
+  const f = objekt(o.forderungen);
+  return {
+    jahr: zahl(o.jahr),
+    stichtag: text(o.stichtag),
+    forderungen: { anzahl: zahl(f.anzahl), summe_cent: zahl(f.summe_cent) },
+    uebersprungen: zahl(o.uebersprungen),
+    ohne_beitragsart: objektListe(o.ohne_beitragsart, vorschauPerson),
+    ohne_preis: objektListe(o.ohne_preis, vorschauPerson),
+    wechsel: objektListe(o.wechsel, (w) => ({
+      mitgliedschaft_id: text(w.mitgliedschaft_id),
+      person_id: text(w.person_id),
+      name: text(w.name),
+      alte_art: textOderNull(w.alte_art),
+      neue_art: textOderNull(w.neue_art),
+      grund: text(w.grund),
+    })),
+    ohne_geburtsdatum: objektListe(o.ohne_geburtsdatum, vorschauPerson),
+    paar_unvollstaendig: objektListe(o.paar_unvollstaendig, vorschauPerson),
+    ohne_mandat: objektListe(o.ohne_mandat, (z) => ({
+      zahler_id: text(z.zahler_id), name: text(z.name), anzahl: zahl(z.anzahl), summe_cent: zahl(z.summe_cent),
+    })),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Aufgaben des Geldwegs (Kasse und Start der Verwaltung)
+// ---------------------------------------------------------------------------
+
+export type AufgabeTon = "blau" | "gold" | "grau" | "rot" | "gelb";
+
+/** Eine Aufgabe mit Marke, wie die Kasse sie zeigt. */
+export interface GeldAufgabe {
+  key: string;
+  /** Marke vor dem Titel: ein Vorgang. */
+  marke: { text: string; ton: AufgabeTon };
+  title: string;
+  text: string;
+  action: string;
+  href: string;
+  /** true = es muss jemand handeln; false = zur Kenntnis. */
+  urgent: boolean;
+}
+
+/**
+ * Eingaben der Aufgaben, je mit den Feldern der RPC, aus der sie stammen
+ * (Teil 9, Regel 2).
+ */
+export interface GeldAufgabenInput {
+  /** Heute in Berlin, ISO (YYYY-MM-DD). */
+  heute: string;
+  /** einzuege_uebersicht(): die laufenden zaehlen, die uebrigen fallen heraus. */
+  einzuege: readonly { id: string; bezeichnung: string; stand: string; einzugstag: string }[];
+  /** klaerungen() */
+  klaerungen: readonly Pick<Klaerung, "id" | "zahler" | "betrag_cent">[];
+  /** ohne_mandat() */
+  ohne_mandat: readonly Pick<OhneMandatZeile, "zahler_id" | "name" | "summe_cent" | "kind_ohne_zahler">[];
+  /** Einstellung einzug.automatisch. */
+  einzug_automatisch: boolean;
+  /** naechster_einzugstag(); null, wenn unbekannt. */
+  naechster_einzugstag: string | null;
+  /** einzug_vorschau(naechster_einzugstag()): je Zahler, grund leer = wird eingezogen. */
+  einzug_vorschau: readonly { zahler_id: string; summe_cent: number; grund: string | null }[];
+  /** pfand_hinweise() */
+  pfand_hinweise: readonly { mitgliedschaft_id: string; name: string; art: string; betrag_cent: number }[];
+}
+
 /** "Tim Wagner und Eva Schulz", ab drei Namen "Tim Wagner, Eva Schulz und 3 weiteren" */
-function namenListe(namen: string[]): string {
+function namenListe(namen: readonly string[]): string {
   if (namen.length <= 2) return namen.join(" und ");
   return `${namen.slice(0, 2).join(", ")} und ${namen.length - 2} weiteren`;
 }
 
-/** "15.12." */
-function tagMonat(iso: string): string {
-  const [, m, t] = iso.slice(0, 10).split("-");
-  return `${t}.${m}.`;
+function summe(werte: readonly { summe_cent?: number; betrag_cent?: number }[]): number {
+  return werte.reduce((s, w) => s + (w.summe_cent ?? w.betrag_cent ?? 0), 0);
+}
+
+/**
+ * Die Aufgaben des Geldwegs in der Reihenfolge, in der sie zu tun sind:
+ * laufende Einzuege, Klaerungen, ohne Mandat, Einzug vorbereiten, Pfand
+ * (Teil 11, Abschnitt 6.2). Leer heisst: nichts zu tun.
+ */
+export function geldAufgaben(input: GeldAufgabenInput): GeldAufgabe[] {
+  const liste: GeldAufgabe[] = [];
+
+  for (const e of input.einzuege) {
+    const href = `/admin/finanzen/einzuege/${e.id}`;
+    const abbuchung = isoDateLabel(e.einzugstag);
+    if (e.stand === "entwurf") {
+      liste.push({
+        key: `einzug-${e.id}`, marke: { text: "Einzug", ton: "gelb" },
+        title: `${e.bezeichnung} · Bankdatei erzeugen`,
+        text: `Abbuchung am ${abbuchung}. Die Bankdatei kannst du schon jetzt erzeugen und einreichen.`,
+        action: "Bankdatei erzeugen", href, urgent: true,
+      });
+    } else if (e.stand === "datei_erzeugt") {
+      liste.push({
+        key: `einzug-${e.id}`, marke: { text: "Einzug", ton: "gelb" },
+        title: `${e.bezeichnung} · im Onlinebanking einreichen`,
+        text: `Die Bankdatei liegt bereit. Abbuchung am ${abbuchung}. Nach dem Hochladen hier vermerken.`,
+        action: "Zum Einzug", href, urgent: true,
+      });
+    }
+  }
+
+  if (input.klaerungen.length > 0) {
+    const n = input.klaerungen.length;
+    const namen = [...new Set(input.klaerungen.map((k) => k.zahler))];
+    liste.push({
+      key: "klaerungen", marke: { text: "Rückläufer", ton: "rot" },
+      title: n === 1 ? "1 Rückgabe klären" : `${n} Rückgaben klären`,
+      text: `${n === 1 ? "Die Lastschrift" : "Lastschriften"} von ${namenListe(namen)} ${n === 1 ? "kam" : "kamen"} zurück · ${formatCents(summe(input.klaerungen))}. Danach erneut einziehen, als bezahlt vermerken oder stornieren.`,
+      action: "Rückgaben klären",
+      href: "/admin/finanzen?abschnitt=forderungen&stand=zur_klaerung",
+      urgent: true,
+    });
+  }
+
+  if (input.ohne_mandat.length > 0) {
+    const n = input.ohne_mandat.length;
+    const kinder = input.ohne_mandat.filter((z) => z.kind_ohne_zahler).length;
+    liste.push({
+      key: "ohne-mandat", marke: { text: "Mandat", ton: "grau" },
+      title: n === 1 ? "1 Zahler ohne Mandat" : `${n} Zahler ohne Mandat`,
+      text: `${namenListe(input.ohne_mandat.map((z) => z.name))} · ${formatCents(summe(input.ohne_mandat))}. Die Forderungen warten, bis ein Mandat da ist.`
+        + (kinder === 0 ? "" : kinder === 1 ? " Darunter ein Kind ohne Zahler." : ` Darunter ${kinder} Kinder ohne Zahler.`),
+      action: "Forderungen ansehen",
+      href: "/admin/finanzen?abschnitt=forderungen",
+      urgent: false,
+    });
+  }
+
+  if (!input.einzug_automatisch && input.naechster_einzugstag) {
+    const bereit = input.einzug_vorschau.filter((z) => !z.grund);
+    if (bereit.length > 0) {
+      const n = bereit.length;
+      liste.push({
+        key: "einzug-vorbereiten", marke: { text: "Einzug", ton: "blau" },
+        title: "Einzug vorbereiten",
+        text: `${n === 1 ? "1 Zahler" : `${n} Zahler`} mit zusammen ${formatCents(summe(bereit))} ${n === 1 ? "kann" : "können"} zum ${isoDateLabel(input.naechster_einzugstag)} eingezogen werden. Der automatische Einzug ist aus.`,
+        action: "Einzug vorbereiten",
+        href: "/admin/finanzen/einzuege/neu",
+        urgent: false,
+      });
+    }
+  }
+
+  if (input.pfand_hinweise.length > 0) {
+    const zahlen = input.pfand_hinweise.filter((p) => p.art === "zurueckzahlen");
+    const fordern = input.pfand_hinweise.filter((p) => p.art !== "zurueckzahlen");
+    const n = input.pfand_hinweise.length;
+    const teile = [
+      zahlen.length > 0 ? `${namenListe(zahlen.map((p) => p.name))}: Pfand zurückzahlen (${formatCents(summe(zahlen))})` : null,
+      fordern.length > 0 ? `${namenListe(fordern.map((p) => p.name))}: Schlüssel zurückfordern` : null,
+    ].filter(Boolean);
+    liste.push({
+      key: "pfand", marke: { text: "Pfand", ton: "grau" },
+      title: n === 1 ? "1 Hinweis zum Schlüsselpfand" : `${n} Hinweise zum Schlüsselpfand`,
+      text: `${teile.join(". ")}. Danach den Hinweis abhaken.`,
+      action: "Hinweise ansehen",
+      href: "/admin/mitglieder",
+      urgent: false,
+    });
+  }
+
+  return liste;
+}
+
+// ---------------------------------------------------------------------------
+// Heute zu tun (Start der Verwaltung)
+// ---------------------------------------------------------------------------
+
+export interface AdminTodoInput extends GeldAufgabenInput {
+  /** antraege_uebersicht(): offen sind Antraege mit offenen Personen, die kein Spam sind. */
+  antraege: readonly { eingegangen_am: string; offene: number; spam: boolean }[];
 }
 
 export interface AdminTodo {
@@ -85,136 +480,52 @@ export interface AdminTodo {
   urgent: boolean;
 }
 
-const MONATE = [
-  "Januar", "Februar", "März", "April", "Mai", "Juni",
-  "Juli", "August", "September", "Oktober", "November", "Dezember",
-];
-
-/** Wie viele Tage vor Monatsende der laufende Getraenkemonat erwaehnt wird */
-export const DRINK_MONTH_NOTICE_DAYS = 3;
-
-/**
- * Nur echte offene Punkte, je mit einem Ziel. Was zu handeln ist, steht
- * vorn; was nur zur Kenntnis ist, danach. Leer heisst: alles erledigt.
- */
-/** Der Getränkemonat in der Kasse, mit offenem Blatt für seinen nächsten Schritt. */
-export function getraenkemonatHref(p: { year: number; month: number }): string {
-  return `/admin/finanzen?abschnitt=uebersicht&monat=${p.year}-${String(p.month).padStart(2, "0")}`;
+/** Ganze Tage zwischen zwei ISO-Tagen, ohne Zeitzonenfalle. */
+function tageZwischen(von: string, bis: string): number {
+  const tag = (iso: string) => {
+    const [j, m, t] = iso.slice(0, 10).split("-").map(Number) as [number, number, number];
+    return Date.UTC(j, m - 1, t);
+  };
+  return Math.round((tag(bis) - tag(von)) / 86_400_000);
 }
 
+/**
+ * Nur echte offene Punkte, je mit einem Ziel: die Mitgliedsantraege zuerst,
+ * dann die Aufgaben des Geldwegs wie in der Kasse. Leer heisst: alles
+ * erledigt.
+ */
 export function adminTodos(input: AdminTodoInput): AdminTodo[] {
-  const { today } = input;
-  const [jahr, monat, tag] = today.split("-").map(Number) as [number, number, number];
   const liste: AdminTodo[] = [];
 
-  if (input.openApplications > 0) {
-    const n = input.openApplications;
+  const offen = input.antraege.filter((a) => a.offene > 0 && !a.spam);
+  if (offen.length > 0) {
+    const n = offen.length;
+    // Eingangsdatum als Berliner Tag: Antraege kommen als Zeitstempel.
+    const aeltester = offen.map((a) => a.eingegangen_am).sort()[0]!;
+    const tage = Math.max(0, tageZwischen(berlinTag(aeltester), input.heute));
     liste.push({
       key: "antraege",
       title: n === 1 ? "1 Mitgliedsantrag" : `${n} Mitgliedsanträge`,
-      text: input.details?.oldestApplicationDays !== undefined
-        ? input.details.oldestApplicationDays === 0
-          ? "Der älteste ist von heute."
-          : `Ältester seit ${input.details.oldestApplicationDays} ${input.details.oldestApplicationDays === 1 ? "Tag" : "Tagen"} offen`
-        : "Prüfen, Mitgliedschaft zuordnen, Zugang anlegen.",
+      text: tage === 0 ? "Der älteste ist von heute." : `Ältester seit ${tage} ${tage === 1 ? "Tag" : "Tagen"} offen`,
       action: "Anträge prüfen",
       href: "/admin/mitglieder/antraege",
       urgent: true,
     });
   }
 
-  if (input.returnedCharges > 0) {
-    const n = input.returnedCharges;
-    liste.push({
-      key: "ruecklaeufer",
-      title: n === 1 ? "1 Rückläufer offen" : `${n} Rückläufer offen`,
-      text: input.details?.returnedNames?.length
-        ? `Lastschriften von ${namenListe(input.details.returnedNames)} kamen zurück`
-          + (input.details.returnedTotalCents !== undefined ? ` · ${formatCents(input.details.returnedTotalCents)}` : "")
-        : "Zurückgebuchte Lastschriften ansehen; sie kommen in den nächsten Einzug.",
-      action: "Rückläufer ansehen",
-      href: "/admin/finanzen?abschnitt=forderungen&stand=returned",
-      urgent: true,
-    });
+  for (const a of geldAufgaben(input)) {
+    liste.push({ key: a.key, title: a.title, text: a.text, action: a.action, href: a.href, urgent: a.urgent });
   }
-
-  // Ein vergangener Monat wird in einem Schritt geschlossen und abgerechnet
-  // (TCM-66). Ein schon geschlossener Monat gehoert genauso auf die Liste;
-  // frueher fiel er heraus, weil hier nur offene Monate ankamen.
-  const vorbei = [
-    ...input.openDrinkMonths.filter((p) => p.year * 12 + p.month < jahr * 12 + monat),
-    ...(input.closedDrinkMonths ?? []),
-  ].sort((a, b) => a.year * 12 + a.month - (b.year * 12 + b.month));
-  for (const p of vorbei) {
-    const name = MONATE[p.month - 1];
-    const d = input.details?.drinkMonths?.find((x) => x.year === p.year && x.month === p.month);
-    liste.push({
-      key: `getraenke-${p.year}-${p.month}`,
-      title: `Getränkemonat ${name} abrechnen`,
-      text: d
-        ? [
-            `${d.entries} ${d.entries === 1 ? "Entnahme" : "Entnahmen"}${d.members !== undefined ? ` von ${d.members} ${d.members === 1 ? "Mitglied" : "Mitgliedern"}` : ""}`,
-            d.totalCents !== undefined ? formatCents(d.totalCents) : null,
-          ].filter(Boolean).join(" · ")
-        : "Der Monat ist vorbei. Abrechnen macht daraus die Forderungen, damit sie in den Einzug können.",
-      action: `${name} abrechnen`,
-      href: getraenkemonatHref(p),
-      urgent: true,
-    });
-  }
-
-  // Nach der Ankuendigung ist sofort etwas zu tun: Lauf und Datei duerfen
-  // vor Ablauf der Frist entstehen, die Bank bucht erst am angekuendigten Tag
-  // ab. Frueher stand hier "Bis dahin ist nichts zu tun", und nach Ablauf der
-  // Frist verschwand der Punkt ganz, obwohl noch nichts eingezogen war.
-  if (input.batchStatus === "draft") {
-    liste.push({
-      key: "lauf-datei",
-      title: input.details?.batch
-        ? `Einzug am ${Number(input.details.batch.collectionDate.slice(8, 10))}. ${MONATE[Number(input.details.batch.collectionDate.slice(5, 7)) - 1]} prüfen`
-        : "Einzug: Bankdatei erzeugen",
-      text: input.details?.batch
-        ? `Abbuchung am ${tagMonat(input.details.batch.collectionDate)} · ${input.details.batch.count} ${input.details.batch.count === 1 ? "Lastschrift" : "Lastschriften"} · ${formatCents(input.details.batch.totalCents)}`
-        : "Die Bankdatei kannst du schon jetzt erzeugen und einreichen. Abgebucht wird erst am Abbuchungstag.",
-      action: "Zum Einzug",
-      href: input.batchHref,
-      urgent: true,
-    });
-  } else if (input.batchStatus === "generated") {
-    liste.push({
-      key: "lauf-einreichen",
-      title: "Bankdatei einreichen",
-      text: "Die Bankdatei im Onlinebanking hochladen und danach im Einzug vermerken.",
-      action: "Zum Einzug",
-      href: input.batchHref,
-      urgent: true,
-    });
-  } else if (input.notice) {
-    const { count, totalCents, dueDate, groups } = input.notice;
-    liste.push({
-      key: "ankuendigung",
-      title: `${count === 1 ? "1 angekündigte Forderung" : `${count} angekündigte Forderungen`} ohne Einzug`,
-      text: `${groups.join(", ")}: ${formatCents(totalCents)}, angekündigt zum ${isoDateLabel(dueDate)}, aber in keinem Einzug – abgebucht wird so nichts. Ein neuer Einzug kündigt sie mit seinem Abbuchungstag erneut an.`,
-      action: "Einzug vorbereiten",
-      href: "/admin/finanzen/einzuege/neu",
-      urgent: true,
-    });
-  }
-
-  const letzter = new Date(Date.UTC(jahr, monat, 0)).getUTCDate();
-  const laufend = input.openDrinkMonths.some((p) => p.year === jahr && p.month === monat);
-  if (laufend && letzter - tag < DRINK_MONTH_NOTICE_DAYS) {
-    liste.push({
-      key: "getraenkemonat",
-      title: `Getränkemonat ${MONATE[monat - 1]}`,
-      text: `Endet am ${String(letzter).padStart(2, "0")}.${String(monat).padStart(2, "0")}. Danach wird die Abrechnung erzeugt.`,
-      action: "Zur Getränkeabrechnung",
-      href: "/admin/finanzen?abschnitt=uebersicht",
-      urgent: false,
-    });
-  }
-
   return liste;
+}
+
+const BERLIN_TAG = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Berlin", year: "numeric", month: "2-digit", day: "2-digit" });
+
+/** Ein Zeitstempel als Berliner Tag (ISO); ein reines Datum bleibt, wie es ist. */
+function berlinTag(wert: string): string {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(wert)) return wert;
+  const d = new Date(wert);
+  return Number.isNaN(d.getTime()) ? wert.slice(0, 10) : BERLIN_TAG.format(d);
 }
 
 // ---------------------------------------------------------------------------
@@ -226,8 +537,9 @@ export type MemberCategory = "aktiv" | "jugend" | "passiv";
 /**
  * Die Beitragsarten eines Jahres grob eingeordnet, fuer die Filter der
  * Mitgliederliste. Beitragsarten legt der Vorstand selbst an; eingeordnet wird
- * deshalb nach Code und Name, nicht nach einer festen Liste. Hat jemand
- * mehrere (etwa Beitrag und Pfand), gewinnt passiv vor Jugend vor aktiv.
+ * deshalb nach Code und Name, nicht nach einer festen Liste. Seit Teil 3 hat
+ * eine Mitgliedschaft je Tag genau eine Beitragsart; bei mehreren (etwa ueber
+ * ein Jahr mit Wechsel) gewinnt passiv vor Jugend vor aktiv.
  */
 export function memberCategory(fees: readonly { code: string; name: string }[]): MemberCategory | null {
   if (fees.length === 0) return null;

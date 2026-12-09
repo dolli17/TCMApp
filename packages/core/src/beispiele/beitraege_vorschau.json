@@ -1,0 +1,34 @@
+{
+  "jahr": 2027,
+  "wechsel": [],
+  "stichtag": "2027-01-01",
+  "ohne_preis": [],
+  "forderungen": {
+    "anzahl": 10,
+    "summe_cent": 162000
+  },
+  "ohne_mandat": [
+    {
+      "name": "Clara Cross",
+      "anzahl": 1,
+      "zahler_id": "00000000-0000-4000-a000-000000000006",
+      "summe_cent": 15000
+    },
+    {
+      "name": "Gerd Gesperrt",
+      "anzahl": 1,
+      "zahler_id": "00000000-0000-4000-a000-000000000011",
+      "summe_cent": 19000
+    },
+    {
+      "name": "Nora Neu",
+      "anzahl": 1,
+      "zahler_id": "00000000-0000-4000-a000-000000000012",
+      "summe_cent": 19000
+    }
+  ],
+  "uebersprungen": 0,
+  "ohne_beitragsart": [],
+  "ohne_geburtsdatum": [],
+  "paar_unvollstaendig": []
+}

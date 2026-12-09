@@ -14,7 +14,7 @@
  */
 
 import type { Enums } from "./client";
-import { isoDateLabel } from "./admin";
+import { geldAufgaben, isoDateLabel, type GeldAufgabe, type GeldAufgabenInput } from "./admin";
 import type { Forderungsart } from "./forderungen";
 import { EINZUGSSTAND, beschriftung, type GeldTon } from "./forderungen";
 import {
@@ -476,4 +476,23 @@ export function einzugAktionen(einzug: {
     default:
       return [];
   }
+}
+
+// ---------------------------------------------------------------------------
+// Zu tun in der Kasse
+// ---------------------------------------------------------------------------
+
+/** Eine Aufgabe in der Kasse, mit Marke vor dem Titel. */
+export type KasseTodo = GeldAufgabe;
+
+/** Eingaben aus einzuege_uebersicht, klaerungen, ohne_mandat, einzug_vorschau, pfand_hinweise und der Einstellung einzug.automatisch. */
+export type KasseTodoInput = GeldAufgabenInput;
+
+/**
+ * Was in der Kasse gerade wartet, in der Reihenfolge, in der es zu tun ist:
+ * laufende Einzuege, Klaerungen, ohne Mandat, Einzug vorbereiten, Pfand.
+ * Dieselben Eintraege zeigt der Start der Verwaltung (adminTodos).
+ */
+export function kasseTodos(input: KasseTodoInput): KasseTodo[] {
+  return geldAufgaben(input);
 }
