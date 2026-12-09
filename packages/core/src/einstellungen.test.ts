@@ -135,6 +135,9 @@ describe("Euro-Eingabe", () => {
 describe("einstellungsEingabeFehler: Sätze wie private.einstellung_pruefen", () => {
   const pruefen = funktion("private.einstellung_pruefen")!;
 
+  // Ausgenommen sind die Grenzen der Euro-Felder (Schlüssel auf _cent): Die
+  // Datenbank nennt sie in Cent, die Vorprüfung in Euro, weil in Euro
+  // eingegeben wird (Entscheidung Lucas, PR #233). Den Test dazu gibt es unten.
   it("die Sätze stehen so in der Datenbank", () => {
     for (const satz of [
       "'\"%\" ist kein gültiger Wert für %.'",
@@ -166,11 +169,18 @@ describe("einstellungsEingabeFehler: Sätze wie private.einstellung_pruefen", ()
     expect(einstellungsEingabeFehler({ ...z, minimum: null, maximum: null }, "-3")).toBeNull();
   });
 
-  it("ganzzahl auf _cent: Eingabe in Euro, Grenzen in Cent wie in der Datenbank", () => {
-    const z = zeile({ schluessel: "buchung.gastgebuehr_cent", art: "ganzzahl", bezeichnung: "Gastgebühr in Cent", minimum: 0, maximum: 1000000 });
+  it("ganzzahl auf _cent: Eingabe und Grenzen in Euro, Bezeichnung aus der Tabelle", () => {
+    const z = zeile({ schluessel: "buchung.gastgebuehr_cent", art: "ganzzahl", bezeichnung: "Gastgebühr", minimum: 0, maximum: 1000000 });
     expect(einstellungsEingabeFehler(z, "10,00")).toBeNull();
-    expect(einstellungsEingabeFehler(z, "zehn")).toBe("\"zehn\" ist kein gültiger Wert für Gastgebühr in Cent.");
-    expect(einstellungsEingabeFehler(z, "10000,01")).toBe("Gastgebühr in Cent muss zwischen 0 und 1000000 liegen.");
+    expect(einstellungsEingabeFehler(z, "10000,00")).toBeNull();
+    expect(einstellungsEingabeFehler(z, "zehn")).toBe("\"zehn\" ist kein gültiger Wert für Gastgebühr.");
+    expect(einstellungsEingabeFehler(z, "10000,01")).toBe("Gastgebühr muss zwischen 0,00\u00a0€ und 10.000,00\u00a0€ liegen.");
+    expect(einstellungsEingabeFehler(z, "-0,01")).toBe("Gastgebühr muss zwischen 0,00\u00a0€ und 10.000,00\u00a0€ liegen.");
+    expect(einstellungsEingabeFehler({ ...z, maximum: null }, "-1")).toBe("Gastgebühr muss mindestens 0,00\u00a0€ sein.");
+    expect(einstellungsEingabeFehler({ ...z, minimum: null, maximum: 500 }, "5,01")).toBe("Gastgebühr darf höchstens 5,00\u00a0€ sein.");
+    // Die Bezeichnung bleibt, wie die Tabelle sie heute führt.
+    expect(einstellungsEingabeFehler({ ...z, bezeichnung: "Gastgebühr in Cent" }, "10000,01"))
+      .toBe("Gastgebühr in Cent muss zwischen 0,00\u00a0€ und 10.000,00\u00a0€ liegen.");
   });
 
   it("dezimal, wahrheitswert, uhrzeit, datum", () => {

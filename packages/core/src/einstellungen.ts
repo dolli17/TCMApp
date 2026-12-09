@@ -7,7 +7,8 @@
  * einstellungen_setzen.
  *
  * Die Vorpruefung nimmt dieselben Saetze wie private.einstellung_pruefen
- * (20270101002500_einstellungen.sql). Sie verhindert nur, dass ein
+ * (20270101002500_einstellungen.sql), ausser bei den Grenzen der
+ * Euro-Felder: Dort nennt sie Eurobetraege statt Cent. Sie verhindert nur, dass ein
  * offensichtlich falscher Wert erst in der Datenbank scheitert; was gilt,
  * entscheidet einstellungen_setzen.
  */
@@ -15,7 +16,7 @@
 import type { Json } from "./database.types";
 import type { Row } from "./client";
 import { isValidIban } from "./iban";
-import { parseAmountToCents } from "./money";
+import { formatCents, parseAmountToCents } from "./money";
 
 /** Eine Zeile der Tabelle einstellungen, so weit die Oberflaeche sie braucht. */
 export type EinstellungZeile = Pick<
@@ -233,11 +234,15 @@ function umwandeln(zeile: EinstellungZeile, eingabe: EinstellungsEingabeWert): U
       const n = cent === null ? NaN : Number(cent);
       if (!Number.isInteger(n) || Math.abs(n) > GANZZAHL_GRENZE) return kein(t, zeile);
       const { minimum: min, maximum: max } = zeile;
+      // Euro-Felder nennen die Grenzen in Euro, nicht in Cent wie die
+      // Datenbank (Entscheidung Lucas, PR #233); die Bezeichnung bleibt die
+      // der Tabelle.
+      const grenze = (g: number) => (e.feld === "euro" ? formatCents(g) : String(g));
       if (min !== null && max !== null && (n < min || n > max)) {
-        return { ok: false, meldung: `${zeile.bezeichnung} muss zwischen ${min} und ${max} liegen.` };
+        return { ok: false, meldung: `${zeile.bezeichnung} muss zwischen ${grenze(min)} und ${grenze(max)} liegen.` };
       }
-      if (min !== null && n < min) return { ok: false, meldung: `${zeile.bezeichnung} muss mindestens ${min} sein.` };
-      if (max !== null && n > max) return { ok: false, meldung: `${zeile.bezeichnung} darf höchstens ${max} sein.` };
+      if (min !== null && n < min) return { ok: false, meldung: `${zeile.bezeichnung} muss mindestens ${grenze(min)} sein.` };
+      if (max !== null && n > max) return { ok: false, meldung: `${zeile.bezeichnung} darf höchstens ${grenze(max)} sein.` };
       return { ok: true, wert: n };
     }
     case "kommazahl": {
