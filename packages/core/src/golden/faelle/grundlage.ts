@@ -1,5 +1,5 @@
 /**
- * Golden Files, Bereich grundlage: Grundlage (errors.test.ts, zugang.test.ts, weiterleitung.test.ts). Paket 0.
+ * Golden Files, Bereich grundlage: Grundlage (errors.test.ts, zugang.test.ts, weiterleitung.test.ts, ich.test.ts). Paket 0.
  */
 
 import { type GoldenEingabe } from "../hilfen";
@@ -8,18 +8,33 @@ const fehler = (name: string, error: unknown): GoldenEingabe => ({ name, input: 
 
 const translateDbErrorFaelle: GoldenEingabe[] = [
   fehler("Constraint am Namen in der Meldung", {
-    message: 'duplicate key value violates unique constraint "members_email_key"',
+    message: 'duplicate key value violates unique constraint "personen_email_key"',
     code: "23505",
   }),
   fehler("Constraint nur in details", {
     message: "irgendwas",
-    details: "Key (member_id)=(…) conflicts with memberships_one_open_per_member",
+    details: "Key (person_id)=(…) conflicts with mitgliedschaften_ohne_ueberschneidung",
   }),
-  fehler("nuLiga-Id", { message: "members_nuliga_id_key" }),
-  fehler("Notfallkontakt", { message: "members_emergency_contact_paarweise" }),
+  fehler("nuLiga-ID", { message: "personen_nuliga_id_key" }),
+  fehler("Vertretung schon vergeben", { message: "vertretungen_eine_je_person" }),
+  fehler("Doppelbelegung des Platzes am Ausschluss", {
+    message: 'conflicting key value violates exclusion constraint "belegungen_keine_ueberschneidung"',
+    code: "23P01",
+  }),
+  fehler("Mitspieler doppelt", { message: "mitspieler_person_einmal" }),
+  fehler("Anmeldung doppelt", { message: "anmeldungen_eine_je_person" }),
+  fehler("Forderung doppelt im Zeitraum", { message: "forderungen_eine_je_zuordnung_und_zeitraum" }),
+  fehler("Alter Name wird nicht mehr erkannt", {
+    message: 'duplicate key value violates unique constraint "members_email_key"',
+    code: "23505",
+  }),
   fehler("RPC-Meldung mit Punkt wird durchgereicht", {
-    message: "Der letzte Administrator kann die Rolle nicht abgeben.",
+    message: "Die letzte Person mit vollen Rechten kann die Rolle nicht abgeben.",
     code: "23514",
+  }),
+  fehler("Handeln abgelehnt wird durchgereicht", {
+    message: "Für diese Person darfst du nicht handeln.",
+    code: "42501",
   }),
   fehler("Doppelbelegung einer Person wird durchgereicht", {
     message: "Robin Heinzler spielt zu dieser Zeit schon auf Platz 2.",
@@ -33,31 +48,17 @@ const translateDbErrorFaelle: GoldenEingabe[] = [
     message: "Beim LK-Bereich darf „von“ nicht größer sein als „bis“.",
     code: "22023",
   }),
-  fehler("Doppelte Einladung in die Mannschaft", {
-    message: 'duplicate key value violates unique constraint "team_invitations_eine_offene"',
-    code: "23505",
-  }),
-  fehler("MF-Wechselsperre wird durchgereicht", {
-    message: "Du bist Mannschaftsführer von Herren 30. Das kann nur der Vorstand ändern.",
-    code: "23514",
-  }),
-  fehler("Abgelaufene Einladung wird durchgereicht", {
-    message: "Diese Einladung ist abgelaufen.",
-    code: "23514",
-  }),
   fehler("Meldung ohne Satzzeichen nicht", { message: "something went wrong", code: "23514" }),
   fehler("Meldung mit violates nicht", {
-    message: 'new row violates row-level security policy for table "members".',
+    message: 'new row violates row-level security policy for table "personen".',
     code: "42501",
   }),
-  fehler("Fehlercode 42501", { code: "42501" }),
-  fehler("Fehlercode 23P01", { code: "23P01" }),
-  fehler("Fehlercode P0002", { code: "P0002" }),
+  ...["22023", "23514", "P0002", "42501", "23505", "23P01"].map((code) => fehler(`Fehlercode ${code}`, { code })),
   fehler("technischer Text mit unbekanntem Code", {
     message: "Cannot coerce the result to a single JSON object",
     code: "PGRST116",
   }),
-  fehler("technischer Text ohne Code", { message: "permission denied for table members" }),
+  fehler("technischer Text ohne Code", { message: "permission denied for table personen" }),
   ...[
     "TypeError: fetch failed",
     "TypeError: Failed to fetch",
@@ -71,10 +72,13 @@ const translateDbErrorFaelle: GoldenEingabe[] = [
 ];
 
 const zugangsGrundFaelle: GoldenEingabe[] = [
-  ...["archiviert", "gesperrt", "ausgetreten", "unbekannt"].map((wert) => ({
+  ...["keine_person", "geloescht", "gesperrt", "pausiert", "unbekannt"].map((wert) => ({
     name: `übernimmt ${wert}`,
     input: { wert },
   })),
+  // Gruende von vor dem Umbau: ohne Mitgliedschaft bleibt der Zugang.
+  { name: "alter Grund archiviert", input: { wert: "archiviert" } },
+  { name: "alter Grund ausgetreten", input: { wert: "ausgetreten" } },
   { name: "null", input: { wert: null } },
   { name: "fehlt", input: {} },
   { name: "leer", input: { wert: "" } },
@@ -111,8 +115,48 @@ const sichererWeiterPfadFaelle: GoldenEingabe[] = [
   { name: "eigener Fallback", input: { wert: "//boese.example", fallback: "/home" } },
 ];
 
+// ich.test.ts: Eva vertritt Kai und zahlt fuer Lina, ohne sie zu vertreten.
+const umschalterPerson = (id: string, vorname: string, art: string) => ({
+  id,
+  vorname,
+  nachname: "Elternteil",
+  minderjaehrig: art !== "selbst",
+  mitglied: art !== "selbst",
+  art,
+  onboarding_offen: false,
+});
+const FAMILIE = {
+  zugang: true,
+  grund: null,
+  theke: false,
+  person: { id: "eva", vorname: "Eva", nachname: "Elternteil" },
+  rollen: [],
+  volle_rechte: false,
+  mitglied: false,
+  onboarding_offen: false,
+  braucht_mandat: true,
+  hat_mandat: true,
+  personen: [
+    umschalterPerson("eva", "Eva", "selbst"),
+    umschalterPerson("kai", "Kai", "vertretung"),
+    umschalterPerson("lina", "Lina", "zahler"),
+  ],
+};
+const THEKE = { ...FAMILIE, theke: true, person: null, braucht_mandat: false, hat_mandat: false, personen: [] };
+
+const umschalterFaelle: GoldenEingabe[] = [
+  { name: "eigene Person gewaehlt", input: { ich: FAMILIE, personId: "eva" } },
+  { name: "vertretene Person gewaehlt", input: { ich: FAMILIE, personId: "kai" } },
+  { name: "Zahler gewaehlt: zurueck auf die eigene Person", input: { ich: FAMILIE, personId: "lina" } },
+  { name: "unbekannte Person: zurueck auf die eigene", input: { ich: FAMILIE, personId: "fremd" } },
+  { name: "nichts gewaehlt", input: { ich: FAMILIE, personId: null } },
+  { name: "ohne Angabe", input: { ich: FAMILIE } },
+  { name: "Theke ohne Person", input: { ich: THEKE, personId: "kai" } },
+];
+
 export const faelle: Record<string, GoldenEingabe[]> = {
   translateDbError: translateDbErrorFaelle,
   zugangsGrund: zugangsGrundFaelle,
   sichererWeiterPfad: sichererWeiterPfadFaelle,
+  umschalter: umschalterFaelle,
 };

@@ -1,38 +1,44 @@
-export * from "./money";
-export * from "./iban";
-export * from "./fees";
-export * from "./drinks";
-export * from "./workDuty";
+// Grundlage (Paket 0)
+export type { Database, Json } from "./database.types";
+export * from "./client";
 export * from "./errors";
+export * from "./ich";
+export * from "./rollen";
+export * from "./zugang";
+export * from "./weiterleitung";
+export * from "./applinks";
 export * from "./anmeldefehler";
+
+// Plätze und Startseite (Paket 1)
 export * from "./booking";
 export * from "./home";
-export * from "./pushvorlage";
 export * from "./courtStatus";
 export * from "./freeSlots";
 export * from "./offeneSpiele";
 export * from "./mitspielerFilter";
 export * from "./tennisAngaben";
-export * from "./mannschaft";
-export * from "./admin";
-export * from "./rollen";
+
+// Geld (Paket 2)
+export * from "./money";
+export * from "./iban";
 export * from "./forderungen";
 export * from "./abrechnung";
 export * from "./einzug";
-export * from "./veranstaltungen";
-export * from "./veranstaltungen-mitglieder";
-export * from "./client";
-export * from "./schemas";
-export * from "./onboarding";
-export * from "./einladung";
-export * from "./weiterleitung";
-export * from "./kontoloeschung";
+export * from "./admin";
 export * from "./einstellungen";
-export * from "./merkmaltexte";
-export type { Database, Json } from "./database.types";
+export * from "./protokoll";
 export * from "./sepa/types";
 export * from "./sepa/validation";
 export * from "./sepa/pain008";
-export * from "./protokoll";
-export * from "./zugang";
-export * from "./applinks";
+
+// Mitgliedschaft und Verein (Paket 3)
+export * from "./onboarding";
+export * from "./einladung";
+export * from "./kontoloeschung";
+export * from "./merkmaltexte";
+export * from "./schemas";
+export * from "./veranstaltungen";
+export * from "./veranstaltungen-mitglieder";
+export * from "./drinks";
+export * from "./benachrichtigungen";
+export * from "./pushvorlage";

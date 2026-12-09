@@ -1,0 +1,45 @@
+{
+  "grund": null,
+  "theke": false,
+  "person": {
+    "id": "00000000-0000-4000-a000-000000000007",
+    "vorname": "Eva",
+    "nachname": "Elternteil"
+  },
+  "rollen": [],
+  "zugang": true,
+  "mitglied": false,
+  "personen": [
+    {
+      "id": "00000000-0000-4000-a000-000000000007",
+      "art": "selbst",
+      "vorname": "Eva",
+      "mitglied": false,
+      "nachname": "Elternteil",
+      "minderjaehrig": false,
+      "onboarding_offen": false
+    },
+    {
+      "id": "00000000-0000-4000-a000-000000000008",
+      "art": "vertretung",
+      "vorname": "Kai",
+      "mitglied": true,
+      "nachname": "Elternteil",
+      "minderjaehrig": true,
+      "onboarding_offen": false
+    },
+    {
+      "id": "00000000-0000-4000-a000-000000000009",
+      "art": "vertretung",
+      "vorname": "Lina",
+      "mitglied": true,
+      "nachname": "Elternteil",
+      "minderjaehrig": true,
+      "onboarding_offen": false
+    }
+  ],
+  "hat_mandat": true,
+  "volle_rechte": false,
+  "braucht_mandat": true,
+  "onboarding_offen": false
+}

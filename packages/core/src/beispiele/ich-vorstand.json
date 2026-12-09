@@ -1,0 +1,29 @@
+{
+  "grund": null,
+  "theke": false,
+  "person": {
+    "id": "00000000-0000-4000-a000-000000000001",
+    "vorname": "Vera",
+    "nachname": "Vorstand"
+  },
+  "rollen": [
+    "vorstand"
+  ],
+  "zugang": true,
+  "mitglied": true,
+  "personen": [
+    {
+      "id": "00000000-0000-4000-a000-000000000001",
+      "art": "selbst",
+      "vorname": "Vera",
+      "mitglied": true,
+      "nachname": "Vorstand",
+      "minderjaehrig": false,
+      "onboarding_offen": false
+    }
+  ],
+  "hat_mandat": true,
+  "volle_rechte": true,
+  "braucht_mandat": true,
+  "onboarding_offen": false
+}

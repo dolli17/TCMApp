@@ -112,10 +112,10 @@ describe("protokollSatz", () => {
 
   it("Rollen mit Bezeichnung statt Schlüssel (U49)", () => {
     const e = { table_name: "member_roles", action: "insert", member_id: "m-max" };
-    expect(protokollSatz({ ...e, kenn: { role: "admin" } }, "System", name))
+    expect(protokollSatz({ ...e, kenn: { role: "app_admin" } }, "System", name))
       .toBe("System hat Rolle „App Admin“ für Max Muster angelegt");
-    expect(protokollSatz({ ...e, kenn: { role: "member" } }, "System", name))
-      .toBe("System hat Rolle „Spieler“ für Max Muster angelegt");
+    expect(protokollSatz({ ...e, kenn: { role: "platzwart" } }, "System", name))
+      .toBe("System hat Rolle „Platzwart“ für Max Muster angelegt");
   });
 
   it("Ereignisse der Zugangsverwaltung", () => {

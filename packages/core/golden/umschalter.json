@@ -1,0 +1,406 @@
+[
+  {
+    "name": "eigene Person gewaehlt",
+    "input": {
+      "ich": {
+        "zugang": true,
+        "grund": null,
+        "theke": false,
+        "person": {
+          "id": "eva",
+          "vorname": "Eva",
+          "nachname": "Elternteil"
+        },
+        "rollen": [],
+        "volle_rechte": false,
+        "mitglied": false,
+        "onboarding_offen": false,
+        "braucht_mandat": true,
+        "hat_mandat": true,
+        "personen": [
+          {
+            "id": "eva",
+            "vorname": "Eva",
+            "nachname": "Elternteil",
+            "minderjaehrig": false,
+            "mitglied": false,
+            "art": "selbst",
+            "onboarding_offen": false
+          },
+          {
+            "id": "kai",
+            "vorname": "Kai",
+            "nachname": "Elternteil",
+            "minderjaehrig": true,
+            "mitglied": true,
+            "art": "vertretung",
+            "onboarding_offen": false
+          },
+          {
+            "id": "lina",
+            "vorname": "Lina",
+            "nachname": "Elternteil",
+            "minderjaehrig": true,
+            "mitglied": true,
+            "art": "zahler",
+            "onboarding_offen": false
+          }
+        ]
+      },
+      "personId": "eva"
+    },
+    "output": {
+      "handelbarePersonen": [
+        "eva",
+        "kai"
+      ],
+      "gewaehltePerson": "eva",
+      "handelnKopf": {},
+      "umschalterText": [
+        "Ich (Eva)",
+        "Kai Elternteil"
+      ]
+    }
+  },
+  {
+    "name": "vertretene Person gewaehlt",
+    "input": {
+      "ich": {
+        "zugang": true,
+        "grund": null,
+        "theke": false,
+        "person": {
+          "id": "eva",
+          "vorname": "Eva",
+          "nachname": "Elternteil"
+        },
+        "rollen": [],
+        "volle_rechte": false,
+        "mitglied": false,
+        "onboarding_offen": false,
+        "braucht_mandat": true,
+        "hat_mandat": true,
+        "personen": [
+          {
+            "id": "eva",
+            "vorname": "Eva",
+            "nachname": "Elternteil",
+            "minderjaehrig": false,
+            "mitglied": false,
+            "art": "selbst",
+            "onboarding_offen": false
+          },
+          {
+            "id": "kai",
+            "vorname": "Kai",
+            "nachname": "Elternteil",
+            "minderjaehrig": true,
+            "mitglied": true,
+            "art": "vertretung",
+            "onboarding_offen": false
+          },
+          {
+            "id": "lina",
+            "vorname": "Lina",
+            "nachname": "Elternteil",
+            "minderjaehrig": true,
+            "mitglied": true,
+            "art": "zahler",
+            "onboarding_offen": false
+          }
+        ]
+      },
+      "personId": "kai"
+    },
+    "output": {
+      "handelbarePersonen": [
+        "eva",
+        "kai"
+      ],
+      "gewaehltePerson": "kai",
+      "handelnKopf": {
+        "x-tcm-person": "kai"
+      },
+      "umschalterText": [
+        "Ich (Eva)",
+        "Kai Elternteil"
+      ]
+    }
+  },
+  {
+    "name": "Zahler gewaehlt: zurueck auf die eigene Person",
+    "input": {
+      "ich": {
+        "zugang": true,
+        "grund": null,
+        "theke": false,
+        "person": {
+          "id": "eva",
+          "vorname": "Eva",
+          "nachname": "Elternteil"
+        },
+        "rollen": [],
+        "volle_rechte": false,
+        "mitglied": false,
+        "onboarding_offen": false,
+        "braucht_mandat": true,
+        "hat_mandat": true,
+        "personen": [
+          {
+            "id": "eva",
+            "vorname": "Eva",
+            "nachname": "Elternteil",
+            "minderjaehrig": false,
+            "mitglied": false,
+            "art": "selbst",
+            "onboarding_offen": false
+          },
+          {
+            "id": "kai",
+            "vorname": "Kai",
+            "nachname": "Elternteil",
+            "minderjaehrig": true,
+            "mitglied": true,
+            "art": "vertretung",
+            "onboarding_offen": false
+          },
+          {
+            "id": "lina",
+            "vorname": "Lina",
+            "nachname": "Elternteil",
+            "minderjaehrig": true,
+            "mitglied": true,
+            "art": "zahler",
+            "onboarding_offen": false
+          }
+        ]
+      },
+      "personId": "lina"
+    },
+    "output": {
+      "handelbarePersonen": [
+        "eva",
+        "kai"
+      ],
+      "gewaehltePerson": "eva",
+      "handelnKopf": {},
+      "umschalterText": [
+        "Ich (Eva)",
+        "Kai Elternteil"
+      ]
+    }
+  },
+  {
+    "name": "unbekannte Person: zurueck auf die eigene",
+    "input": {
+      "ich": {
+        "zugang": true,
+        "grund": null,
+        "theke": false,
+        "person": {
+          "id": "eva",
+          "vorname": "Eva",
+          "nachname": "Elternteil"
+        },
+        "rollen": [],
+        "volle_rechte": false,
+        "mitglied": false,
+        "onboarding_offen": false,
+        "braucht_mandat": true,
+        "hat_mandat": true,
+        "personen": [
+          {
+            "id": "eva",
+            "vorname": "Eva",
+            "nachname": "Elternteil",
+            "minderjaehrig": false,
+            "mitglied": false,
+            "art": "selbst",
+            "onboarding_offen": false
+          },
+          {
+            "id": "kai",
+            "vorname": "Kai",
+            "nachname": "Elternteil",
+            "minderjaehrig": true,
+            "mitglied": true,
+            "art": "vertretung",
+            "onboarding_offen": false
+          },
+          {
+            "id": "lina",
+            "vorname": "Lina",
+            "nachname": "Elternteil",
+            "minderjaehrig": true,
+            "mitglied": true,
+            "art": "zahler",
+            "onboarding_offen": false
+          }
+        ]
+      },
+      "personId": "fremd"
+    },
+    "output": {
+      "handelbarePersonen": [
+        "eva",
+        "kai"
+      ],
+      "gewaehltePerson": "eva",
+      "handelnKopf": {},
+      "umschalterText": [
+        "Ich (Eva)",
+        "Kai Elternteil"
+      ]
+    }
+  },
+  {
+    "name": "nichts gewaehlt",
+    "input": {
+      "ich": {
+        "zugang": true,
+        "grund": null,
+        "theke": false,
+        "person": {
+          "id": "eva",
+          "vorname": "Eva",
+          "nachname": "Elternteil"
+        },
+        "rollen": [],
+        "volle_rechte": false,
+        "mitglied": false,
+        "onboarding_offen": false,
+        "braucht_mandat": true,
+        "hat_mandat": true,
+        "personen": [
+          {
+            "id": "eva",
+            "vorname": "Eva",
+            "nachname": "Elternteil",
+            "minderjaehrig": false,
+            "mitglied": false,
+            "art": "selbst",
+            "onboarding_offen": false
+          },
+          {
+            "id": "kai",
+            "vorname": "Kai",
+            "nachname": "Elternteil",
+            "minderjaehrig": true,
+            "mitglied": true,
+            "art": "vertretung",
+            "onboarding_offen": false
+          },
+          {
+            "id": "lina",
+            "vorname": "Lina",
+            "nachname": "Elternteil",
+            "minderjaehrig": true,
+            "mitglied": true,
+            "art": "zahler",
+            "onboarding_offen": false
+          }
+        ]
+      },
+      "personId": null
+    },
+    "output": {
+      "handelbarePersonen": [
+        "eva",
+        "kai"
+      ],
+      "gewaehltePerson": "eva",
+      "handelnKopf": {},
+      "umschalterText": [
+        "Ich (Eva)",
+        "Kai Elternteil"
+      ]
+    }
+  },
+  {
+    "name": "ohne Angabe",
+    "input": {
+      "ich": {
+        "zugang": true,
+        "grund": null,
+        "theke": false,
+        "person": {
+          "id": "eva",
+          "vorname": "Eva",
+          "nachname": "Elternteil"
+        },
+        "rollen": [],
+        "volle_rechte": false,
+        "mitglied": false,
+        "onboarding_offen": false,
+        "braucht_mandat": true,
+        "hat_mandat": true,
+        "personen": [
+          {
+            "id": "eva",
+            "vorname": "Eva",
+            "nachname": "Elternteil",
+            "minderjaehrig": false,
+            "mitglied": false,
+            "art": "selbst",
+            "onboarding_offen": false
+          },
+          {
+            "id": "kai",
+            "vorname": "Kai",
+            "nachname": "Elternteil",
+            "minderjaehrig": true,
+            "mitglied": true,
+            "art": "vertretung",
+            "onboarding_offen": false
+          },
+          {
+            "id": "lina",
+            "vorname": "Lina",
+            "nachname": "Elternteil",
+            "minderjaehrig": true,
+            "mitglied": true,
+            "art": "zahler",
+            "onboarding_offen": false
+          }
+        ]
+      }
+    },
+    "output": {
+      "handelbarePersonen": [
+        "eva",
+        "kai"
+      ],
+      "gewaehltePerson": "eva",
+      "handelnKopf": {},
+      "umschalterText": [
+        "Ich (Eva)",
+        "Kai Elternteil"
+      ]
+    }
+  },
+  {
+    "name": "Theke ohne Person",
+    "input": {
+      "ich": {
+        "zugang": true,
+        "grund": null,
+        "theke": true,
+        "person": null,
+        "rollen": [],
+        "volle_rechte": false,
+        "mitglied": false,
+        "onboarding_offen": false,
+        "braucht_mandat": false,
+        "hat_mandat": false,
+        "personen": []
+      },
+      "personId": "kai"
+    },
+    "output": {
+      "handelbarePersonen": [],
+      "gewaehltePerson": null,
+      "handelnKopf": {},
+      "umschalterText": []
+    }
+  }
+]

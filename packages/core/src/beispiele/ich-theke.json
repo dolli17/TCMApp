@@ -1,0 +1,11 @@
+{
+  "grund": null,
+  "theke": true,
+  "person": null,
+  "rollen": [],
+  "zugang": true,
+  "mitglied": false,
+  "personen": [],
+  "volle_rechte": false,
+  "onboarding_offen": false
+}
