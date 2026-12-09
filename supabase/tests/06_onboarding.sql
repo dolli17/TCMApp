@@ -407,3 +407,43 @@ end; $f$;
 select extensions.plan(1);
 select extensions.pass('Tests zu Onboarding sind eingespielt');
 select * from extensions.finish();
+
+-- ---------------------------------------------------------------------------
+-- Aus alt/ übernommen (Paket 8, Abschluss der Phase 1)
+-- ---------------------------------------------------------------------------
+
+/** alt/23 test_onboarding_create_member_laesst_es_offen: divers ergibt die Anrede keine. */
+create or replace function tests.test_onboarding_anrede_divers()
+returns setof text language plpgsql as $f$
+declare a record;
+begin
+  select * into a from tests.person('Anna') limit 1;
+  perform tests.onboarding_offen(a.person_id);
+  perform tests.act_as(a.auth_id);
+  perform public.onboarding_stammdaten_speichern(jsonb_build_object('geschlecht', 'divers', 'strasse', 'Weg 3',
+    'plz', '77777', 'ort', 'Musterstadt', 'mobil', '0170 3'));
+  perform set_config('role', 'postgres', true);
+  return next is((select anrede from public.personen where id = a.person_id), 'keine'::public.anrede, 'divers: Anrede keine');
+end; $f$;
+
+/** alt/23 test_onboarding_offen_sperrt: die eigenen Daten bleiben bei offenem Onboarding erreichbar. */
+create or replace function tests.test_onboarding_offen_was_geht()
+returns setof text language plpgsql as $f$
+declare n record;
+begin
+  perform tests.texte();
+  perform tests.merkmalsarten();
+  select * into n from tests.person('Neu') limit 1;
+  perform tests.onboarding_offen(n.person_id);
+
+  return next tests.als_lebt(n.auth_id, $$select public.ich()$$, 'ich()');
+  return next tests.als_lebt(n.auth_id, $$select * from public.mein_profil()$$, 'mein_profil()');
+  return next tests.als_lebt(n.auth_id, $$select public.mein_onboarding()$$, 'mein_onboarding()');
+  return next tests.als_lebt(n.auth_id, $$select public.person_aendern('{"ort": "Anderswo"}')$$, 'die eigenen Daten ändern');
+  return next tests.als_lebt(n.auth_id, $$select public.merkmal_setzen('t_mail', 'alle')$$, 'ein Merkmal setzen');
+  return next tests.als_lebt(n.auth_id, $$select public.rechtstexte_zustimmen(array['t_satzung', 't_datenschutz'])$$,
+    'den Rechtstexten zustimmen');
+  perform tests.act_as(n.auth_id);
+  return next is((select count(*)::integer from public.personen where id = n.person_id), 1, 'Die eigene Zeile ist lesbar');
+  perform set_config('role', 'postgres', true);
+end; $f$;

@@ -693,3 +693,22 @@ end; $f$;
 select extensions.plan(1);
 select extensions.pass('Tests des Rechte-Kerns sind eingespielt');
 select * from extensions.finish();
+
+-- ---------------------------------------------------------------------------
+-- Aus alt/ übernommen (Paket 8, Abschluss der Phase 1)
+-- ---------------------------------------------------------------------------
+
+/** alt/23 test_onboarding_admin_und_kiosk_unberuehrt: ein Vorstand mit offenem Onboarding behält seine Rechte. */
+create or replace function tests.test_volle_rechte_mit_offenem_onboarding()
+returns setof text language plpgsql as $f$
+declare v record;
+begin
+  select * into v from tests.person('Vorstand', 'vorstand') limit 1;
+  perform tests.onboarding_offen(v.person_id);
+  perform tests.als(v.auth_id);
+  return next ok(private.hat_volle_rechte(), 'Volle Rechte bleiben');
+  return next ok(not private.ist_mitglied(), 'Mitglied im Sinne des Vereinslebens ist er erst nach dem Onboarding');
+  perform tests.als(null);
+  return next tests.als_lebt(v.auth_id, $$select * from public.personen_uebersicht()$$, 'Die Verwaltung geht');
+  return next tests.als_wirft(v.auth_id, $$select * from public.verzeichnis()$$, '42501', null, 'das Verzeichnis nicht');
+end; $f$;

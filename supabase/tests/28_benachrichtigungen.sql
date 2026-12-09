@@ -274,6 +274,9 @@ begin
   update public.personen set gesperrt_am = now() where id = a.person_id;
   return next ok(not private.push_zustellbar(a.person_id, 'buchung_storniert', now()), 'gesperrt: nein');
   update public.personen set gesperrt_am = null where id = a.person_id;
+  update public.benachrichtigungsarten set push = false where art = 'buchung_storniert';
+  return next ok(not private.push_zustellbar(a.person_id, 'buchung_storniert', now()), 'Push im Katalog abgeschaltet: nein (alt/16)');
+  update public.benachrichtigungsarten set push = true where art = 'buchung_storniert';
   update public.push_geraete set stillgelegt_am = now() where token = v_token;
   return next ok(not private.push_zustellbar(a.person_id, 'buchung_storniert', now()), 'nur ein stillgelegtes Gerät: nein');
 end; $f$;
@@ -629,3 +632,7 @@ begin
   return next is(array[v_o ->> 'mailbenachrichtigung', v_o ->> 'push_geraet'], array[null, 'true'],
     'mein_onboarding: noch keine Wahl, aber ein Gerät');
 end; $f$;
+
+select extensions.plan(1);
+select extensions.pass('Tests der Benachrichtigungen sind eingespielt');
+select * from extensions.finish();

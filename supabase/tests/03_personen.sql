@@ -1181,3 +1181,50 @@ end; $f$;
 select extensions.plan(1);
 select extensions.pass('Tests der Personen-RPCs sind eingespielt');
 select * from extensions.finish();
+
+-- ---------------------------------------------------------------------------
+-- Aus alt/ übernommen (Paket 8, Abschluss der Phase 1)
+-- ---------------------------------------------------------------------------
+
+/** alt/32 test_welle3_austritt_kuenftig_im_verzeichnis_und_am_kiosk (Teil Verzeichnis). */
+create or replace function tests.test_verzeichnis_kuenftiger_austritt()
+returns setof text language plpgsql as $f$
+declare a record; k record; w record;
+begin
+  select * into a from tests.person('Anna') limit 1;
+  select * into k from tests.person('Kuenftig') limit 1;
+  select * into w from tests.person('Weg') limit 1;
+  update public.mitgliedschaften set ende = private.heute() + 60 where person_id = k.person_id;
+  update public.mitgliedschaften set ende = private.heute() - 1 where person_id = w.person_id;
+
+  perform tests.act_as(a.auth_id);
+  return next ok(exists (select 1 from public.verzeichnis() v where v.id = k.person_id), 'Wer künftig austritt, steht bis dahin darin');
+  return next ok(not exists (select 1 from public.verzeichnis() v where v.id = w.person_id), 'wer ausgetreten ist, nicht');
+  perform set_config('role', 'postgres', true);
+end; $f$;
+
+/** alt/35 test_letzter_admin_zaehlt_nur_mit_zugang. */
+create or replace function tests.test_letzte_volle_rechte_nur_mit_zugang()
+returns setof text language plpgsql as $f$
+declare v record; g record; o record; p record; l record;
+begin
+  select * into v from tests.person('Vorstand', 'vorstand') limit 1;
+  perform tests.nur_noch(v.person_id);
+  select * into g from tests.person('Gesperrt', 'app_admin') limit 1;
+  update public.personen set gesperrt_am = now() where id = g.person_id;
+  select * into o from tests.person('Ohne', 'app_admin', false) limit 1;
+  select * into p from tests.person('Pausiert', 'app_admin') limit 1;
+  update public.personen set zugang_pausiert_am = now() where id = p.person_id;
+  select * into l from tests.person('Geloescht', 'app_admin') limit 1;
+  update public.personen set geloescht_am = now() where id = l.person_id;
+
+  return next is(private.aktive_admins_ohne(v.person_id), 0,
+    'Gesperrt, ohne Anmeldung, pausiert und gelöscht zählen nicht');
+  return next tests.als_wirft(v.auth_id, format($q$select public.rolle_setzen(%L, 'vorstand', false)$q$, v.person_id),
+    '23514', null, 'Der Vorstand bleibt der letzte');
+
+  update public.personen set gesperrt_am = null where id = g.person_id;
+  return next is(private.aktive_admins_ohne(v.person_id), 1, 'Ein aktiver App Admin zählt');
+  return next tests.als_lebt(v.auth_id, format($q$select public.rolle_setzen(%L, 'vorstand', false)$q$, v.person_id),
+    'dann geht das Abgeben');
+end; $f$;

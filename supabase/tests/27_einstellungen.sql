@@ -275,3 +275,7 @@ begin
   return next ok(not has_function_privilege('authenticated', 'private.protokoll_aufraeumen()', 'execute'),
     'Clients rufen ihn nicht');
 end; $f$;
+
+select extensions.plan(1);
+select extensions.pass('Tests der Einstellungen sind eingespielt');
+select * from extensions.finish();

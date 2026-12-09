@@ -330,3 +330,24 @@ begin
     '23514', 'Dieser Zugang gehört zu einem Thekengerät und lässt sich keiner Person zuordnen.',
     'auch wenn das Gerät stillgelegt ist');
 end; $f$;
+
+/** alt/32 test_welle3_austritt_kuenftig_im_verzeichnis_und_am_kiosk (Teil Theke), alt/02 test_kiosk_kann_buchen_aber_nichts_lesen. */
+create or replace function tests.test_theke_verzeichnis_kuenftiger_austritt()
+returns setof text language plpgsql as $f$
+declare k record; w record; v_theke uuid := tests.theke();
+begin
+  select * into k from tests.person('Kuenftig') limit 1;
+  select * into w from tests.person('Weg') limit 1;
+  update public.mitgliedschaften set ende = private.heute() + 60 where person_id = k.person_id;
+  update public.mitgliedschaften set ende = private.heute() - 1 where person_id = w.person_id;
+  perform tests.act_as(v_theke);
+  return next ok(exists (select 1 from public.verzeichnis() v where v.id = k.person_id), 'An der Theke steht, wer künftig austritt');
+  return next ok(not exists (select 1 from public.verzeichnis() v where v.id = w.person_id), 'wer ausgetreten ist, nicht');
+  return next is((select count(*)::integer from public.mitgliedschaften), 0, 'Mitgliedschaften liest die Theke nicht');
+  return next is((select count(*)::integer from public.rollen), 0, 'Rollen auch nicht');
+  perform set_config('role', 'postgres', true);
+end; $f$;
+
+select extensions.plan(1);
+select extensions.pass('Tests der Theke sind eingespielt');
+select * from extensions.finish();

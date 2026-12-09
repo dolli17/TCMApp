@@ -1,7 +1,8 @@
 # Datenbank-Testsuite
 
-pgTAP-Tests für Tabellen, Rechte und RPCs. Während des Umbaus des Datenmodells
-(`docs/datenmodell-zielbild.md`) wächst die Suite je Arbeitspaket.
+pgTAP-Tests für Tabellen, Rechte und RPCs, aufgebaut im Umbau des Datenmodells
+(`docs/datenmodell-zielbild.md`, Pakete 1 bis 8). Was aus den Tests vor dem
+Umbau geworden ist, steht in `docs/umbau/alte-tests.md`.
 
 ## Ausführen
 
@@ -11,9 +12,8 @@ pnpm db:reset          # Migrationen und seed.sql neu einspielen
 pnpm db:test           # supabase test db supabase/tests/*.sql
 ```
 
-`pnpm db:test` nennt nur die Dateien dieser Ebene. Ohne Pfad ginge die CLI auch
-in `alt/` und spielte die alten Tests ein; ihre Funktionen blieben danach im
-Schema `tests` liegen, bis `pnpm db:reset` sie entfernt.
+`pnpm db:test` nennt nur die Dateien dieser Ebene. Ohne Pfad ginge die CLI
+auch in Unterordner.
 
 ## Aufbau
 
@@ -44,10 +44,14 @@ Schema `tests` liegen, bis `pnpm db:reset` sie entfernt.
 | `23_veranstaltungen.sql` | Stammdaten und Regeln der Tabellen, Speichern mit allen Prüfungen (auch nach dem Schluss), Veröffentlichen, Absagen, Löschen, Anmelden mit Gruppe und Warteliste, Ändern, Abmelden, Nachrücken nur für Mitglieder, `mein_wartelistenplatz`, Rundnachrichten (Empfänger, keine Doppel), Erinnerung (auch wann nicht und wann zurückgesetzt), Entwurf, eigene Forderung in `veranstaltungen_fuer_mich`, Verwaltung der Anmeldungen, „nachgerückt“ nur beim echten Nachrücken, Protokoll, Rechte; dazu die Helfer für Paket 7 |
 | `24_veranstaltungsgebuehr.sql` | Gebühr erst mit dem Schluss durch den Lauf, keine davor, eine je Anmeldung, Abmelden und Ändern danach (bezahlt, erlassen, in der Bankdatei), Absage mit Sammelnachricht, Lauf ohne Gebühr (fasst nichts an), Gebühr steht fest (auch vor dem Lauf und ohne Gebühr), bezahlt nur mit dem Unterschied (Nachtrag, Erstatten), Abmelden zwischen Schluss und Lauf |
 | `25_arbeitsdienst.sql` | Soll (Regel, erstes Jahr, Wiedereintritt, Wechsel, ohne Regel) und Ist, Einsatz bestätigen, berichtigen, zurücknehmen und nachtragen (eigene Stunden im Protokoll), Pflichtstunden in `beitragsarten_uebersicht`, abgewiesene Fälle, Abmelden mit bestätigten Stunden, Stunden ohne Einsatz, Regeln, Abrechnung (ausgetreten, gesperrt, erfüllt, Sammeleintrag, zweiter Lauf), Sperre nach der Abrechnung, `mein_arbeitsdienst` und `meine_arbeitsstunden`, Austritt meldet ab (auch zwischen Schluss und Lauf), Konto löschen, Verschieben nach der Abrechnung, Sperre des Jahres, Rechte und Sichtbarkeit, Lesen der Tabellen mit `x-tcm-person` |
+| `26_theke.sql` | Thekengeräte anlegen, stilllegen und auflisten, `ist_theke` nur mit aktivem Gerät, `ich` und Melden an der Theke, Rechte, Buchen und Stornieren mit dem Gerät an der Entnahme, was die Theke liest (Verzeichnis auch mit künftigem Austritt, keine Personen, Mitgliedschaften, Rollen), die Anmeldung eines Geräts lässt sich keiner Person zuordnen |
+| `27_einstellungen.sql` | Lesen nur für die Verwaltung (verborgene Gruppen), `einstellungen_setzen` mit Rechten, Normalfall, jeder Prüfung (Wertart, Länge, Grenzen, Liste, IBAN, Öffnung vor Schluss), alles oder nichts, Aufbewahrung des Protokolls |
+| `28_benachrichtigungen.sql` | Katalog (jede gemeldete Art steht darin, Kanäle, Fremdschlüssel, Setzen mit Pflichtmail), `ist_testadresse`, `mail_zustellbar` und `push_zustellbar`, Umleitung an den Vertreter ohne Doppel, `meine_benachrichtigungen`, Gelesen, Push-Geräte (anmelden, umziehen, abmelden, aktiv, lesen, beim Löschen des Kontos), Onboarding-Schritt `einstellungen` |
+| `29_versand.sql` | Abholen nur für den Dienst, Mails und Pushes abholen (Bündeln, je Empfänger höchstens 20, Pflichtmail verfällt nicht, Unzustellbares wird verworfen), Freigeben innerhalb einer Stunde, Gerät stilllegen, Zeitgeber in pg_cron, Aufräumen nach drei Monaten |
+| `30_schluss.sql` | Prüfungen über den ganzen Stand: `anon` wird überall abgewiesen (mit Ausnahmeliste), künftige Funktionen und Tabellen ohne Rechte, kein `current_date`, keine Umschreibungen ae/oe/ue/ss, jeder Freitext mit Längenregel, jede gelesene Einstellung gibt es, Sammelmodus nur in den Läufen |
 | `99_runtests.sql` | Führt die Suite aus |
-| `alt/` | Die Tests vor dem Umbau. Jedes Paket holt seine Dateien übersetzt zurück. Ist der Ordner leer, fehlt nichts. |
 
-Die Dateien `01` bis `22` **definieren nur Funktionen** `tests.test_…`.
+Die Dateien `01` bis `30` **definieren nur Funktionen** `tests.test_…`.
 Ausgeführt wird alles in `99_runtests.sql`, jede Funktion in einer eigenen
 Transaktion, die danach zurückgerollt wird.
 
@@ -107,7 +111,7 @@ schreibt und nur die eigenen Zeilen liest.
 | `tests.heutiger_serientermin(serie)` | legt einer Serie einen heutigen Termin an, der schon begonnen hat (00:00 bis 23:59) |
 | `tests.wochentag(tage)` | Wochentag eines Tages ab heute, wie `serien.wochentag` zählt |
 | `tests.getraenk(name, preis, kategorie)` | Getränk direkt in der Tabelle, Preis seit 30 Tagen (null: ohne Preis) |
-| `tests.theke()` | Anmeldung ohne Person, für die die Ersatzfassung von `private.ist_theke()` wahr ist (bis Paket 8, nur für die Transaktion) |
+| `tests.theke(name)` | Thekengerät: Anmeldung ohne Person mit aktiver Zeile in `kiosk_geraete` |
 | `tests.entnahme(person, getraenk, angelegt_am, menge, quelle)` | Entnahme direkt in der Tabelle, Preis 200; den Monat setzt der Trigger |
 | `tests.monat_vor(n)`, `tests.mitte(monat)` | Monatserster n Monate vor dem laufenden; Mitte eines Monats, 12 Uhr in Berlin |
 | `tests.sperrmodi_entnahme(id)` | Sperrmodi auf der Zeile einer Entnahme (pgrowlocks) |
@@ -124,6 +128,13 @@ schreibt und nur die eigenen Zeilen liest.
 | `tests.pflichtig(art, beginn, rolle)` | Person mit Zugang, Mitglied ab `beginn`, der Art zugeordnet |
 | `tests.einsatz(beginn)` | vergangener Arbeitseinsatz, drei Stunden |
 | `tests.anmeldung_direkt(veranstaltung, person, stand)`, `tests.stunden_direkt(person)` | Anmeldung und Stunden direkt in der Tabelle |
+| `tests.setzen_wirft(auth, werte, meldung, text)` | `einstellungen_setzen` als Konto, erwartet 22023 mit der Meldung |
+| `tests.mailadresse(person)`, `tests.mailwahl(person, wert)` | zustellbare Adresse (`@zztest-verein.de`, keine Testadresse); Merkmal `mailbenachrichtigung` setzen |
+| `tests.geraet(person, token, anbieter)` | Push-Gerät direkt in der Tabelle |
+| `tests.art_argumente()` | jede Art, die eine Funktion an die Melde-Hilfen übergibt (für den Abgleich mit dem Katalog) |
+| `tests.mails_abholen(limit)`, `tests.pushes_abholen(limit)` | Abholen wie der Dienst (`service_role`), Ergebnis als jsonb |
+| `tests.zeile(ergebnis, person)`, `tests.nachricht(person, art, alter, text)` | Zeile eines Empfängers im Ergebnis; Benachrichtigung direkt in der Tabelle, auf Wunsch älter |
+| `tests.ohne_kommentare(text)`, `tests.texte_der_funktionen()` | Quelltext ohne Kommentare; alle Zeichenketten in Funktionen, die wie Text für Menschen aussehen |
 
 Nach einem Wechsel auf `authenticated` oder `anon` besteht **kein** Zugriff
 mehr auf das Schema `tests`. Vor jedem weiteren Helfer deshalb zurück:

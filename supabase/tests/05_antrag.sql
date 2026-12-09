@@ -860,3 +860,104 @@ end; $f$;
 select extensions.plan(1);
 select extensions.pass('Tests zu Antrag sind eingespielt');
 select * from extensions.finish();
+
+-- ---------------------------------------------------------------------------
+-- Aus alt/ übernommen (Paket 8, Abschluss der Phase 1)
+-- ---------------------------------------------------------------------------
+
+/** alt/23 test_onboarding_antrag_pflichtfelder: das Geschlecht ist Pflicht. */
+create or replace function tests.test_antrag_geschlecht_pflicht()
+returns setof text language plpgsql as $f$
+begin
+  return next throws_ok(format($$ select * from tests.antrag_einreichen(%L) $$, jsonb_build_array(
+      tests.antrag_erwachsen('Anna', 'g1@example.com', true) - 'geschlecht')),
+    '22023', 'Bitte noch angeben: Geschlecht.', 'Ohne Geschlecht wird der Antrag abgewiesen');
+end; $f$;
+
+/** alt/34 test_welle4_antrag_herkunft_aus_dem_kopf: die Herkunft kommt nur aus p_ip. */
+create or replace function tests.test_antrag_herkunft_nur_aus_p_ip()
+returns setof text language plpgsql as $f$
+declare v record;
+begin
+  perform set_config('request.headers', '{"x-forwarded-for": "198.51.100.99"}', true);
+  select * into v from tests.antrag_einreichen(jsonb_build_array(tests.antrag_erwachsen('Anna', 'ip-a@example.com', true)),
+    '203.0.113.50') limit 1;
+  return next is((select ip_hash from public.mitgliedsantraege where id = v.antrag_id), private.ip_hash('203.0.113.50'),
+    'Die Herkunft kommt aus p_ip, nicht aus dem Kopf');
+  select * into v from tests.antrag_einreichen(jsonb_build_array(tests.antrag_erwachsen('Berta', 'ip-b@example.com', true))) limit 1;
+  return next is((select ip_hash from public.mitgliedsantraege where id = v.antrag_id), null, 'Ohne p_ip keine Herkunft');
+  perform set_config('request.headers', null, true);
+end; $f$;
+
+/** alt/38 test_protokoll_antrag_nur_entscheidung: im Protokoll steht nur, was die Verwaltung entscheidet. */
+create or replace function tests.test_antrag_protokoll_nur_entscheidung()
+returns setof text language plpgsql as $f$
+declare vs record; v_antrag uuid; v_zeile uuid; v_p public.protokoll;
+begin
+  select * into vs from tests.person('Vorstand', 'vorstand') limit 1;
+  v_antrag := tests.antrag_bestaetigt(jsonb_build_array(tests.antrag_erwachsen('Anna', 'prot@example.com', true)));
+  v_zeile := tests.antragszeile(v_antrag, 'Anna');
+  return next is((select count(*)::integer from public.protokoll
+                   where tabelle in ('mitgliedsantraege', 'antragspersonen') and zeile_id in (v_antrag, v_zeile)), 0,
+    'Einreichen und Bestätigen stehen nicht im Protokoll');
+
+  perform tests.act_as(vs.auth_id);
+  perform public.antragsperson_ablehnen(v_zeile, 'Kein Platz');
+  perform set_config('role', 'postgres', true);
+  select * into v_p from public.protokoll where tabelle = 'antragspersonen' and zeile_id = v_zeile;
+  return next is(array[v_p.aenderung -> 'stand' ->> 'neu', v_p.gehandelt_von::text, v_p.kennung ->> 'vorname'],
+    array['abgelehnt', vs.person_id::text, 'Anna'], 'Die Ablehnung steht darin, mit Urheber und Namen');
+  return next is((select count(*)::integer from jsonb_object_keys(v_p.aenderung) k
+                   where k not in ('stand', 'entschieden_am', 'entschieden_von', 'person_id', 'mitgliedschaft_id')), 0,
+    'ohne Angaben aus dem Antrag (Adresse, Hinweis, Nachricht)');
+end; $f$;
+
+/** alt/04 test_antrag_verraet_keine_bestehende_mail: gleicher Ausgang, Hinweis auf die Dublette. */
+create or replace function tests.test_antrag_adresse_eines_mitglieds()
+returns setof text language plpgsql as $f$
+declare m record; v_anzahl integer; v_antrag uuid;
+begin
+  select * into m from tests.person('Schon') limit 1;
+  update public.personen set email = 'schon-mitglied@example.com' where id = m.person_id;
+  select count(*)::integer into v_anzahl
+  from tests.antrag_einreichen(jsonb_build_array(tests.antrag_erwachsen('Schon', 'schon-mitglied@example.com', true))) x
+  where x.token is not null;
+  return next is(v_anzahl, 1, 'Der Antrag geht ein wie mit jeder anderen Adresse');
+  v_antrag := (select id from public.mitgliedsantraege where email = 'schon-mitglied@example.com');
+  return next is((select moegliches_duplikat from public.antragspersonen where antrag_id = v_antrag), true,
+    'Die Verwaltung sieht den Hinweis auf eine Dublette');
+end; $f$;
+
+/** alt/04 test_antrag_braucht_pflichtangaben. */
+create or replace function tests.test_antrag_name_und_adresse()
+returns setof text language plpgsql as $f$
+begin
+  return next throws_ok(format($$ select * from tests.antrag_einreichen(%L) $$, jsonb_build_array(
+      tests.antrag_erwachsen('Anna', 'p1@example.com', true) || '{"vorname": "  "}')),
+    '22023', 'Bitte Vor- und Nachnamen angeben.', 'Ein leerer Vorname');
+  return next throws_ok(format($$ select * from tests.antrag_einreichen(%L) $$, jsonb_build_array(
+      tests.antrag_erwachsen('Anna', 'keine-mail', true))),
+    '22023', 'Bitte eine gültige E-Mail-Adresse angeben.', 'Eine ungültige Adresse');
+end; $f$;
+
+/** alt/04 test_antraege_nur_fuer_admins: Mitglieder lesen keine Anträge. */
+create or replace function tests.test_antraege_lesen()
+returns setof text language plpgsql as $f$
+declare m record; p record; vs record;
+begin
+  perform tests.antrag_bestaetigt(jsonb_build_array(tests.antrag_erwachsen('Anna', 'lesen@example.com', true)));
+  select * into m from tests.person('Mitglied') limit 1;
+  select * into p from tests.person('Paul', 'platzwart') limit 1;
+  select * into vs from tests.person('Vorstand', 'vorstand') limit 1;
+  perform tests.act_as(m.auth_id);
+  return next is((select count(*)::integer from public.mitgliedsantraege) + (select count(*)::integer from public.antragspersonen), 0,
+    'Ein Mitglied liest keine Anträge');
+  perform set_config('role', 'postgres', true);
+  perform tests.act_as(p.auth_id);
+  return next is((select count(*)::integer from public.mitgliedsantraege) + (select count(*)::integer from public.antragspersonen), 0,
+    'Der Platzwart auch nicht');
+  perform set_config('role', 'postgres', true);
+  perform tests.act_as(vs.auth_id);
+  return next ok((select count(*) from public.antragspersonen where email = 'lesen@example.com') = 1, 'Der Vorstand schon');
+  perform set_config('role', 'postgres', true);
+end; $f$;

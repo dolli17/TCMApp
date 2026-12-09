@@ -436,3 +436,23 @@ end; $f$;
 select extensions.plan(1);
 select extensions.pass('Tests der Zahlungen sind eingespielt');
 select * from extensions.finish();
+
+-- ---------------------------------------------------------------------------
+-- Aus alt/ übernommen (Paket 8, Abschluss der Phase 1)
+-- ---------------------------------------------------------------------------
+
+/** alt/49 test_forderungen_stapel_abhaken (Teil Notiz). */
+create or replace function tests.test_stapel_notiz()
+returns setof text language plpgsql as $f$
+declare v record; a record; v1 uuid; v2 uuid;
+begin
+  select * into v from tests.person('Vorstand', 'vorstand') limit 1;
+  select * into a from tests.person('Anna') limit 1;
+  v1 := tests.forderung(a.person_id, 1000);
+  v2 := tests.forderung(a.person_id, 2000);
+  perform tests.act_as(v.auth_id);
+  perform public.zahlungen_erfassen(array[v1, v2], 'bar', null, 'bar bezahlt');
+  perform set_config('role', 'postgres', true);
+  return next is((select array_agg(distinct notiz) from public.zahlungen where forderung_id in (v1, v2)), array['bar bezahlt'],
+    'Die Notiz steht an jeder Zahlung des Stapels');
+end; $f$;
