@@ -1,92 +1,53 @@
 /**
- * Getraenkeabrechnung
+ * Getraenke: Korb, Storno und Bezeichnungen
  *
- * Der Einzelpreis steckt in jeder Buchung, nicht in der Preisliste. Eine
- * Preisaenderung mitten im Monat darf bereits erfasste Entnahmen nicht
- * nachtraeglich verteuern - dieselbe Flasche kostet fuer alle, die sie vor der
- * Erhoehung genommen haben, weiterhin den alten Preis.
+ * Gebucht wird je Getraenk einzeln (entnahme_buchen, an der Theke
+ * entnahme_buchen_fuer); den Einzelpreis haelt die Datenbank in jeder
+ * Entnahme fest. Summen je Monat liefert meine_getraenke_summe, den
+ * Mindestbetrag fuer den Einzug wendet der Einzug an, das Fenster fuer das
+ * Storno rechnet meine_entnahmen (stornierbar_bis). Hier bleibt, was Web, App
+ * und Theke gleich rechnen muessen: der Korb.
  */
 
-import { formatCents, sumCents } from "./money";
+import type { Enums } from "./client";
+import type { Beschriftung } from "./forderungen";
+import { formatCents } from "./money";
+import type { MitNull, RpcZeile } from "./rpc-zeilen";
 
-export interface DrinkPurchase {
-  id: string;
-  memberId: string;
-  drinkItemId: string;
-  quantity: number;
-  unitPriceCents: number;
-  voidedAt?: string | null;
-  createdAt: string;
-}
+/** Zeile von getraenkekarte(). Ohne Preis steht ein Getraenk nicht auf der Karte. */
+export type GetraenkekartenZeile = MitNull<RpcZeile<"getraenkekarte">, "beschreibung">;
 
-export interface MonthlySummaryLine {
-  drinkItemId: string;
-  quantity: number;
-  totalCents: number;
-}
+/** Zeile von meine_entnahmen(p_monat). */
+export type Entnahme = MitNull<RpcZeile<"meine_entnahmen">, "storniert_am" | "stornierbar_bis" | "forderung_id">;
 
-/** Stornierte Buchungen zaehlen nicht mit. */
-export function activePurchases(
-  purchases: readonly DrinkPurchase[],
-): DrinkPurchase[] {
-  return purchases.filter((p) => !p.voidedAt);
-}
+/** Enum getraenkekategorie. */
+export const GETRAENKEKATEGORIE: Record<Enums<"getraenkekategorie">, Beschriftung> = {
+  getraenk: { bezeichnung: "Getränk", ton: "blau" },
+  speise: { bezeichnung: "Speise", ton: "gold" },
+  sonstiges: { bezeichnung: "Sonstiges", ton: "grau" },
+};
 
-export function purchaseTotalCents(purchase: DrinkPurchase): number {
-  return purchase.quantity * purchase.unitPriceCents;
-}
-
-export function summarizeByItem(
-  purchases: readonly DrinkPurchase[],
-): MonthlySummaryLine[] {
-  const map = new Map<string, MonthlySummaryLine>();
-
-  for (const p of activePurchases(purchases)) {
-    const line = map.get(p.drinkItemId) ?? {
-      drinkItemId: p.drinkItemId,
-      quantity: 0,
-      totalCents: 0,
-    };
-    line.quantity += p.quantity;
-    line.totalCents += purchaseTotalCents(p);
-    map.set(p.drinkItemId, line);
-  }
-
-  return [...map.values()];
-}
-
-export function monthlyTotalCents(
-  purchases: readonly DrinkPurchase[],
-): number {
-  return sumCents(activePurchases(purchases).map(purchaseTotalCents));
-}
+/** Enum entnahmequelle: wo eine Entnahme gebucht wurde. */
+export const ENTNAHMEQUELLE: Record<Enums<"entnahmequelle">, Beschriftung> = {
+  app: { bezeichnung: "App", ton: "blau" },
+  theke: { bezeichnung: "Theke", ton: "gold" },
+  verwaltung: { bezeichnung: "Verwaltung", ton: "grau" },
+};
 
 /**
- * Darf das Mitglied diese Buchung noch selbst zuruecknehmen?
+ * Darf das Mitglied diese Entnahme noch selbst zuruecknehmen?
  *
- * Nach Ablauf des Fensters bleibt nur der Weg ueber den Vorstand. Die
- * Datenbank prueft dieselbe Regel noch einmal - das hier dient nur dazu, den
- * Knopf rechtzeitig auszublenden.
+ * meine_entnahmen liefert stornierbar_bis nur, solange das Storno geht
+ * (Fenster, offener Monat, eigenes Handeln). Ohne Grenze oder nach ihr bleibt
+ * nur der Weg ueber die Verwaltung. Die Datenbank prueft beim Stornieren noch
+ * einmal - das hier blendet nur den Knopf rechtzeitig aus.
  */
 export function canVoidSelf(
-  purchase: DrinkPurchase,
-  windowMinutes: number,
+  entnahme: Pick<Entnahme, "storniert_am" | "stornierbar_bis">,
   now: Date = new Date(),
 ): boolean {
-  if (purchase.voidedAt) return false;
-  const created = new Date(purchase.createdAt).getTime();
-  return now.getTime() - created <= windowMinutes * 60_000;
-}
-
-/**
- * Wird dieser Betrag eingezogen?
- *
- * Unterhalb der Grenze bleibt die Forderung offen und wird vorgetragen, statt
- * eine Lastschrift ueber achtzig Cent zu erzeugen - die kostet den Verein
- * Bankgebuehren und das Mitglied Verwirrung auf dem Kontoauszug.
- */
-export function isDebitable(totalCents: number, minDebitCents: number): boolean {
-  return totalCents >= minDebitCents;
+  if (entnahme.storniert_am || !entnahme.stornierbar_bis) return false;
+  return now.getTime() < new Date(entnahme.stornierbar_bis).getTime();
 }
 
 /** Hoechstmenge je Artikel und Eintragung - dieselbe Grenze in App und Web. */
@@ -103,7 +64,7 @@ export interface DrinkBatchResult {
 /**
  * Rueckmeldung nach dem gesammelten Eintragen.
  *
- * Gebucht wird je Artikel einzeln (record_drink_purchase), es gibt keinen
+ * Gebucht wird je Artikel einzeln (entnahme_buchen), es gibt keinen
  * Sammelauftrag. Schlaegt einer fehl, muss klar sein, welcher - und dass die
  * anderen trotzdem stehen.
  */
@@ -149,7 +110,7 @@ export function changeBasket(basket: DrinkBasket, itemId: string, delta: number)
  * Nur Artikel, die noch auf der Karte stehen, zaehlen mit - ein gemerkter
  * Korb kann einen inzwischen entfernten Artikel enthalten.
  */
-export function basketSummary<T extends { id: string; price_cents: number | null }>(
+export function basketSummary<T extends { id: string; preis_cent: number | null }>(
   items: readonly T[],
   basket: DrinkBasket,
 ): { lines: T[]; count: number; totalCents: number } {
@@ -157,7 +118,7 @@ export function basketSummary<T extends { id: string; price_cents: number | null
   return {
     lines,
     count: lines.reduce((s, a) => s + (basket[a.id] ?? 0), 0),
-    totalCents: lines.reduce((s, a) => s + (basket[a.id] ?? 0) * (a.price_cents ?? 0), 0),
+    totalCents: lines.reduce((s, a) => s + (basket[a.id] ?? 0) * (a.preis_cent ?? 0), 0),
   };
 }
 

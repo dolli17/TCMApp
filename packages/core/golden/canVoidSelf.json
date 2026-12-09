@@ -1,69 +1,56 @@
 [
   {
-    "name": "im Fenster",
+    "name": "vor der Grenze",
     "input": {
-      "purchase": {
-        "id": "k1",
-        "memberId": "m1",
-        "drinkItemId": "bier",
-        "quantity": 1,
-        "unitPriceCents": 250,
-        "createdAt": "2026-08-03T11:50:00.000Z",
-        "voidedAt": null
+      "entnahme": {
+        "storniert_am": null,
+        "stornierbar_bis": "2026-08-03T12:00:00.000Z"
       },
-      "windowMinutes": 15,
-      "now": "2026-08-03T12:00:00.000Z"
+      "now": "2026-08-03T11:59:59.000Z"
     },
     "output": true
   },
   {
-    "name": "nach Ablauf",
+    "name": "genau auf der Grenze nicht mehr",
     "input": {
-      "purchase": {
-        "id": "k1",
-        "memberId": "m1",
-        "drinkItemId": "bier",
-        "quantity": 1,
-        "unitPriceCents": 250,
-        "createdAt": "2026-08-03T11:40:00.000Z",
-        "voidedAt": null
+      "entnahme": {
+        "storniert_am": null,
+        "stornierbar_bis": "2026-08-03T12:00:00.000Z"
       },
-      "windowMinutes": 15,
       "now": "2026-08-03T12:00:00.000Z"
     },
     "output": false
   },
   {
-    "name": "genau auf der Grenze",
+    "name": "nach der Grenze",
     "input": {
-      "purchase": {
-        "id": "k1",
-        "memberId": "m1",
-        "drinkItemId": "bier",
-        "quantity": 1,
-        "unitPriceCents": 250,
-        "createdAt": "2026-08-03T11:45:00.000Z",
-        "voidedAt": null
+      "entnahme": {
+        "storniert_am": null,
+        "stornierbar_bis": "2026-08-03T12:00:00.000Z"
       },
-      "windowMinutes": 15,
-      "now": "2026-08-03T12:00:00.000Z"
+      "now": "2026-08-03T12:00:01.000Z"
     },
-    "output": true
+    "output": false
   },
   {
     "name": "schon storniert",
     "input": {
-      "purchase": {
-        "id": "k1",
-        "memberId": "m1",
-        "drinkItemId": "bier",
-        "quantity": 1,
-        "unitPriceCents": 250,
-        "createdAt": "2026-08-03T11:59:00.000Z",
-        "voidedAt": "2026-08-03T11:59:30.000Z"
+      "entnahme": {
+        "storniert_am": "2026-08-03T11:50:00.000Z",
+        "stornierbar_bis": "2026-08-03T12:00:00.000Z"
       },
-      "windowMinutes": 15,
-      "now": "2026-08-03T12:00:00.000Z"
+      "now": "2026-08-03T11:55:00.000Z"
+    },
+    "output": false
+  },
+  {
+    "name": "ohne Grenze",
+    "input": {
+      "entnahme": {
+        "storniert_am": null,
+        "stornierbar_bis": null
+      },
+      "now": "2026-08-03T11:55:00.000Z"
     },
     "output": false
   }

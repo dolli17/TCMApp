@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { Constants } from "./database.types";
 import {
   basketAfterBatch,
   basketReminder,
@@ -6,123 +7,46 @@ import {
   canVoidSelf,
   changeBasket,
   drinkBatchReport,
-  isDebitable,
+  ENTNAHMEQUELLE,
+  GETRAENKEKATEGORIE,
   MAX_DRINK_QUANTITY,
-  monthlyTotalCents,
   parseBasket,
-  summarizeByItem,
-  type DrinkPurchase,
 } from "./drinks";
+import { funktion } from "./geld-testhilfe";
 import { formatCents } from "./money";
 
-function kauf(over: Partial<DrinkPurchase> = {}): DrinkPurchase {
-  return {
-    id: crypto.randomUUID(),
-    memberId: "m1",
-    drinkItemId: "bier",
-    quantity: 1,
-    unitPriceCents: 250,
-    createdAt: new Date().toISOString(),
-    voidedAt: null,
-    ...over,
-  };
-}
-
-describe("monthlyTotalCents", () => {
-  it("summiert Menge mal Einzelpreis", () => {
-    expect(
-      monthlyTotalCents([
-        kauf({ quantity: 2, unitPriceCents: 250 }),
-        kauf({ quantity: 1, unitPriceCents: 150 }),
-      ]),
-    ).toBe(650);
-  });
-
-  it("laesst stornierte Buchungen weg", () => {
-    expect(
-      monthlyTotalCents([
-        kauf({ quantity: 2, unitPriceCents: 250 }),
-        kauf({ quantity: 5, unitPriceCents: 250, voidedAt: new Date().toISOString() }),
-      ]),
-    ).toBe(500);
-  });
-
-  it("eine Preisaenderung veraendert alte Buchungen nicht", () => {
-    // Der Preis steckt in der Buchung, nicht in der Preisliste. Wer vor der
-    // Erhoehung gekauft hat, zahlt weiterhin den alten Preis.
-    const vorher = kauf({ quantity: 1, unitPriceCents: 250 });
-    const nachher = kauf({ quantity: 1, unitPriceCents: 300 });
-    expect(monthlyTotalCents([vorher, nachher])).toBe(550);
-  });
-
-  it("leerer Monat ergibt null", () => {
-    expect(monthlyTotalCents([])).toBe(0);
-  });
-});
-
-describe("summarizeByItem", () => {
-  it("fasst je Artikel zusammen", () => {
-    const zeilen = summarizeByItem([
-      kauf({ drinkItemId: "bier", quantity: 2, unitPriceCents: 250 }),
-      kauf({ drinkItemId: "bier", quantity: 1, unitPriceCents: 250 }),
-      kauf({ drinkItemId: "wasser", quantity: 4, unitPriceCents: 150 }),
-    ]);
-
-    const bier = zeilen.find((z) => z.drinkItemId === "bier");
-    expect(bier?.quantity).toBe(3);
-    expect(bier?.totalCents).toBe(750);
-
-    const wasser = zeilen.find((z) => z.drinkItemId === "wasser");
-    expect(wasser?.quantity).toBe(4);
-    expect(wasser?.totalCents).toBe(600);
-  });
-
-  it("fasst auch bei unterschiedlichen Preisen desselben Artikels korrekt zusammen", () => {
-    const zeilen = summarizeByItem([
-      kauf({ drinkItemId: "bier", quantity: 1, unitPriceCents: 250 }),
-      kauf({ drinkItemId: "bier", quantity: 1, unitPriceCents: 300 }),
-    ]);
-    expect(zeilen[0]!.quantity).toBe(2);
-    expect(zeilen[0]!.totalCents).toBe(550);
-  });
-});
-
 describe("canVoidSelf", () => {
-  const jetzt = new Date("2026-08-03T12:00:00Z");
+  const grenze = "2026-08-03T12:00:00.000Z";
+  const e = (storniert_am: string | null, stornierbar_bis: string | null) => ({ storniert_am, stornierbar_bis });
 
-  it("erlaubt Storno innerhalb des Fensters", () => {
-    const k = kauf({ createdAt: new Date("2026-08-03T11:50:00Z").toISOString() });
-    expect(canVoidSelf(k, 15, jetzt)).toBe(true);
+  it("vor der Grenze ja", () => {
+    expect(canVoidSelf(e(null, grenze), new Date("2026-08-03T11:59:59Z"))).toBe(true);
   });
 
-  it("verweigert nach Ablauf", () => {
-    const k = kauf({ createdAt: new Date("2026-08-03T11:40:00Z").toISOString() });
-    expect(canVoidSelf(k, 15, jetzt)).toBe(false);
+  it("auf der Grenze nicht mehr, wie meine_entnahmen (Grenze > now)", () => {
+    expect(canVoidSelf(e(null, grenze), new Date(grenze))).toBe(false);
+    expect(funktion("public.meine_entnahmen")).toContain("e.angelegt_am + make_interval(mins => v_fenster) > now()");
   });
 
-  it("genau auf der Grenze ist noch erlaubt", () => {
-    const k = kauf({ createdAt: new Date("2026-08-03T11:45:00Z").toISOString() });
-    expect(canVoidSelf(k, 15, jetzt)).toBe(true);
+  it("nach der Grenze nicht", () => {
+    expect(canVoidSelf(e(null, grenze), new Date("2026-08-03T12:00:01Z"))).toBe(false);
   });
 
-  it("bereits storniert bleibt storniert", () => {
-    const k = kauf({
-      createdAt: new Date("2026-08-03T11:59:00Z").toISOString(),
-      voidedAt: new Date().toISOString(),
-    });
-    expect(canVoidSelf(k, 15, jetzt)).toBe(false);
+  it("storniert bleibt storniert", () => {
+    expect(canVoidSelf(e("2026-08-03T11:50:00Z", grenze), new Date("2026-08-03T11:55:00Z"))).toBe(false);
+  });
+
+  it("ohne Grenze nicht", () => {
+    expect(canVoidSelf(e(null, null), new Date("2026-08-03T11:55:00Z"))).toBe(false);
   });
 });
 
-describe("isDebitable", () => {
-  it("zieht erst ab dem Mindestbetrag ein", () => {
-    expect(isDebitable(499, 500)).toBe(false);
-    expect(isDebitable(500, 500)).toBe(true);
-    expect(isDebitable(1250, 500)).toBe(true);
-  });
-
-  it("null Euro wird nicht eingezogen", () => {
-    expect(isDebitable(0, 500)).toBe(false);
+describe("Bezeichnungen", () => {
+  it("jeder Wert der Enums hat eine, keiner zu viel", () => {
+    expect(Object.keys(GETRAENKEKATEGORIE)).toEqual([...Constants.public.Enums.getraenkekategorie]);
+    expect(Object.keys(ENTNAHMEQUELLE)).toEqual([...Constants.public.Enums.entnahmequelle]);
+    expect(Object.values(GETRAENKEKATEGORIE).map((b) => b.bezeichnung)).toEqual(["Getränk", "Speise", "Sonstiges"]);
+    expect(Object.values(ENTNAHMEQUELLE).map((b) => b.bezeichnung)).toEqual(["App", "Theke", "Verwaltung"]);
   });
 });
 
@@ -158,9 +82,9 @@ describe("drinkBatchReport", () => {
 
 describe("Getraenke-Korb", () => {
   const karte = [
-    { id: "bier", price_cents: 250 },
-    { id: "wasser", price_cents: 150 },
-    { id: "ohnePreis", price_cents: null },
+    { id: "bier", preis_cent: 250 },
+    { id: "wasser", preis_cent: 150 },
+    { id: "ohnePreis", preis_cent: null },
   ];
 
   it("zaehlt hoch und runter, bei 0 faellt der Artikel heraus", () => {
