@@ -1,51 +1,157 @@
 /**
- * Mitgliedschaft kündigen beantragen (Befund O9, Apple-Regel 5.1.1(v); U44)
+ * Kündigung und Konto löschen (Teil 8; Apple-Regel 5.1.1(v))
  *
- * Der Eintrag heißt nach der Kündigung, weil Mitglieder so danach suchen.
- * Die Erklärung muss trotzdem klar sagen, dass damit auch Konto und Login
- * gelöscht werden - darüber findet ein App-Prüfer die Kontolöschung.
+ * Zwei Wege, beide im Konto; ein Elternteil geht sie fuer sein Kind (Kopf
+ * x-tcm-person):
  *
- * App und Web zeigen dieselben Sätze und prüfen gleich. Gelöscht wird nicht
- * sofort: Die RPC konto_loeschung_beantragen benachrichtigt Vorstand und
- * Admins, die das Konto dann löschen oder anonymisieren. Was der Verein
- * aufbewahren muss (Beiträge, Lastschriften), bleibt.
+ *   Kuendigung      kuendigen(p_grund) reicht sie ein, immer zum 31.12. des
+ *                   laufenden Jahres. Der Vorstand bestaetigt in der
+ *                   Verwaltung (kuendigung_bestaetigen). Bis dahin nimmt die
+ *                   Person sie mit kuendigung_zuruecknehmen() zurueck, danach
+ *                   nur noch ueber den Vorstand. Kein Text hier darf so
+ *                   klingen, als sei die Kuendigung mit dem Einreichen
+ *                   erledigt.
+ *   Konto loeschen  tut die Person selbst: konto_loeschen_pruefen() nennt,
+ *                   was dagegen steht (fertige Saetze, gehen unveraendert
+ *                   durch), konto_loeschen(p_bestaetigung) verlangt den
+ *                   Nachnamen. Solange die Mitgliedschaft laeuft, steht sie
+ *                   selbst dagegen.
+ *
+ * Die Datenbank traegt das Ende schon beim Einreichen ein; die Bestaetigung
+ * aendert es nicht. Ob bestaetigt ist, steht in kuendigung_bestaetigt_am, das
+ * mein_profil() noch nicht liefert (profil.ts, Paket 5).
  */
 
-/** Grenze der RPC für die freiwillige Nachricht. */
-export const KONTOLOESCHUNG_NACHRICHT_MAX = 1000;
+import type { MeineMitgliedschaft } from "./profil";
 
-export const KONTOLOESCHUNG_TEXT = {
-  titel: "Mitgliedschaft kündigen beantragen",
+/** Grenze von kuendigen(p_grund). */
+export const KUENDIGUNG_GRUND_MAX = 500;
+
+export const KUENDIGUNG_TEXT = {
+  titel: "Mitgliedschaft kündigen",
   erklaerung: [
-    "Dein Antrag geht an den Vorstand. Er kümmert sich um die Kündigung deiner Mitgliedschaft und löscht dabei auch dein Konto samt Login für App und Web – oder anonymisiert es. Falls noch etwas zu klären ist, meldet er sich bei dir.",
-    "Daten, die der Verein aufbewahren muss – etwa Beiträge und Lastschriften –, bleiben so lange wie vorgeschrieben erhalten.",
+    "Die Kündigung gilt zum Jahresende, also zum 31.12. dieses Jahres. Bis dahin bleibst du Mitglied.",
+    "Der Vorstand bestätigt die Kündigung. Bis dahin kannst du sie hier zurücknehmen, danach nur noch über den Vorstand.",
   ],
-  nachrichtLabel: "Nachricht an den Vorstand (freiwillig)",
-  absenden: "Kündigung beantragen",
-  bestaetigungFrage: "Möchtest du die Kündigung deiner Mitgliedschaft und die Löschung deines Kontos wirklich beantragen?",
-  bestaetigen: "Ja, beantragen",
+  grundLabel: "Grund (freiwillig)",
+  absenden: "Kündigung einreichen",
+  bestaetigungFrage: "Möchtest du deine Mitgliedschaft wirklich zum Jahresende kündigen?",
+  bestaetigen: "Ja, Kündigung einreichen",
   abbrechen: "Abbrechen",
-  eingegangen: "Dein Antrag ist eingegangen. Der Vorstand meldet sich bei dir.",
-  liegtVor: "Dein Antrag liegt schon vor. Der Vorstand kümmert sich darum.",
+  eingereicht: "Deine Kündigung ist eingereicht. Der Vorstand bestätigt sie noch; bis dahin kannst du sie zurücknehmen.",
+  zuruecknehmen: "Kündigung zurücknehmen",
+  zuruecknehmenFrage: "Möchtest du deine Kündigung zurücknehmen? Deine Mitgliedschaft läuft dann weiter.",
+  zuruecknehmenBestaetigen: "Ja, zurücknehmen",
+  zurueckgenommen: "Deine Kündigung ist zurückgenommen. Deine Mitgliedschaft läuft weiter.",
 } as const;
 
-export type KontoloeschungEingabe =
-  | { ok: true; nachricht: string | null }
-  | { ok: false; meldung: string };
+export const KONTO_LOESCHEN_TEXT = {
+  titel: "Konto löschen",
+  erklaerung: [
+    "Damit löschst du dein Konto und deine Anmeldung für App und Web. Danach kannst du dich nicht mehr anmelden.",
+    "Was der Verein aufbewahren muss, etwa Beiträge und Lastschriften, bleibt so lange erhalten wie vorgeschrieben.",
+    "Solange deine Mitgliedschaft läuft, lässt sich das Konto nicht löschen. Kündige sie zuerst.",
+  ],
+  bestaetigungLabel: "Zur Bestätigung deinen Nachnamen eingeben",
+  absenden: "Konto löschen",
+  bestaetigungFrage: "Möchtest du dein Konto wirklich löschen? Das lässt sich nicht rückgängig machen.",
+  bestaetigen: "Ja, Konto löschen",
+  abbrechen: "Abbrechen",
+  geloescht: "Dein Konto ist gelöscht.",
+} as const;
 
-/** Leer heißt: keine Nachricht. Zu lang meldet sich vor dem Absenden. */
-export function kontoloeschungPruefen(nachricht: string | null | undefined): KontoloeschungEingabe {
-  const text = (nachricht ?? "").trim();
-  if (text.length > KONTOLOESCHUNG_NACHRICHT_MAX) {
-    return {
-      ok: false,
-      meldung: `Die Nachricht ist zu lang (höchstens ${KONTOLOESCHUNG_NACHRICHT_MAX} Zeichen).`,
-    };
-  }
-  return { ok: true, nachricht: text || null };
+/** Satz der Datenbank zu einem zu langen Grund. */
+export const KUENDIGUNG_GRUND_ZU_LANG = "Der Grund darf höchstens 500 Zeichen lang sein.";
+
+/** Satz der Datenbank, wenn der Nachname zur Bestätigung nicht passt. */
+export const KONTO_LOESCHEN_BESTAETIGUNG_FALSCH = "Zur Bestätigung bitte den Nachnamen eingeben.";
+
+export type KuendigungEingabe = { ok: true; grund: string | null } | { ok: false; meldung: string };
+
+/** Vorpruefung fuer kuendigen(p_grund): leer heisst kein Grund, hoechstens 500 Zeichen. */
+export function kuendigungPruefen(grund: string | null | undefined): KuendigungEingabe {
+  const t = (grund ?? "").trim();
+  if (t.length > KUENDIGUNG_GRUND_MAX) return { ok: false, meldung: KUENDIGUNG_GRUND_ZU_LANG };
+  return { ok: true, grund: t || null };
 }
 
-/** true: neu eingegangen; false: aus den letzten 24 Stunden liegt schon einer vor. */
-export function kontoloeschungMeldung(neu: boolean): string {
-  return neu ? KONTOLOESCHUNG_TEXT.eingegangen : KONTOLOESCHUNG_TEXT.liegtVor;
+/**
+ * Vorpruefung fuer konto_loeschen(p_bestaetigung) wie die Datenbank: der
+ * Nachname, ohne Ruecksicht auf Gross- und Kleinschreibung und Leerraum
+ * aussen.
+ */
+export function kontoLoeschenPruefen(
+  eingabe: string | null | undefined,
+  nachname: string,
+): { ok: true } | { ok: false; meldung: string } {
+  return (eingabe ?? "").trim().toLowerCase() === nachname.toLowerCase()
+    ? { ok: true }
+    : { ok: false, meldung: KONTO_LOESCHEN_BESTAETIGUNG_FALSCH };
+}
+
+export type KuendigungStandArt = "laeuft" | "eingereicht" | "bestaetigt" | "beendet";
+
+export interface KuendigungStand {
+  stand: KuendigungStandArt;
+  /** Zeile im Konto. */
+  text: string;
+  /** Die Person kann die Kuendigung selbst zuruecknehmen. */
+  zuruecknehmbar: boolean;
+  /** Die Person kann kuendigen. */
+  kuendbar: boolean;
+}
+
+const BERLIN_TAG = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Berlin" });
+
+function tag(wert: string | Date): string {
+  return typeof wert === "string" ? wert.slice(0, 10) : BERLIN_TAG.format(wert);
+}
+
+/** "2026-12-31" -> "31.12.2026" */
+function datum(iso: string): string {
+  const [j, m, t] = iso.slice(0, 10).split("-");
+  return `${t}.${m}.${j}`;
+}
+
+/**
+ * Der Stand der Kuendigung fuer die Zeile im Konto, aus
+ * mein_profil().mitgliedschaft. Ohne Mitgliedschaft null.
+ *
+ *   laeuft       kein Ende eingetragen, kuendbar
+ *   eingereicht  gekuendigt_am gesetzt, noch nicht bestaetigt, zuruecknehmbar
+ *   bestaetigt   vom Vorstand bestaetigt; auch ein Ende, das der Vorstand
+ *                ohne Kuendigung eingetragen hat
+ *   beendet      das Ende liegt vor heute (das Ende ist der letzte Tag)
+ */
+export function kuendigungStand(
+  mitgliedschaft: Pick<MeineMitgliedschaft, "ende" | "gekuendigt_am" | "kuendigung_bestaetigt_am"> | null,
+  heute: string | Date = new Date(),
+): KuendigungStand | null {
+  if (!mitgliedschaft) return null;
+  const { ende, gekuendigt_am, kuendigung_bestaetigt_am } = mitgliedschaft;
+  if (ende && ende.slice(0, 10) < tag(heute)) {
+    return { stand: "beendet", text: `Mitgliedschaft beendet am ${datum(ende)}`, zuruecknehmbar: false, kuendbar: false };
+  }
+  if (gekuendigt_am && !kuendigung_bestaetigt_am) {
+    return {
+      stand: "eingereicht",
+      text: ende
+        ? `Kündigung zum ${datum(ende)} eingereicht, der Vorstand bestätigt sie noch`
+        : "Kündigung eingereicht, der Vorstand bestätigt sie noch",
+      zuruecknehmbar: true,
+      kuendbar: false,
+    };
+  }
+  if (gekuendigt_am) {
+    return {
+      stand: "bestaetigt",
+      text: ende ? `Kündigung zum ${datum(ende)} vom Vorstand bestätigt` : "Kündigung vom Vorstand bestätigt",
+      zuruecknehmbar: false,
+      kuendbar: false,
+    };
+  }
+  if (ende) {
+    return { stand: "bestaetigt", text: `Mitgliedschaft endet am ${datum(ende)}`, zuruecknehmbar: false, kuendbar: false };
+  }
+  return { stand: "laeuft", text: "Nicht gekündigt", zuruecknehmbar: false, kuendbar: true };
 }
