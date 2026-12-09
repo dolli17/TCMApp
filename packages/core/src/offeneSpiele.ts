@@ -2,8 +2,8 @@
  * Texte einer Karte unter "Offene Spiele" (Befund O22): wer sucht, wie viele
  * fehlen noch und wer ist schon eingetragen. Web und App zeigen dasselbe.
  *
- * Die Daten kommen aus open_matches: owner_name ist der Bucher, players nennt
- * die Mitspieler ohne ihn, frei die noch offenen Plaetze.
+ * Die Daten kommen aus offene_spiele: bucher_name ist der Bucher, spieler
+ * nennt die Mitspieler ohne ihn, frei die noch offenen Plaetze.
  */
 
 export interface OffenesSpielText {
@@ -20,14 +20,14 @@ export function aufzaehlung(namen: readonly string[]): string {
 }
 
 export function offenesSpielText(
-  spiel: { owner_name: string | null; players: readonly string[]; frei: number },
+  spiel: { bucher_name: string | null; spieler: readonly string[]; frei: number },
   /** Die Buchung gehoert dem angemeldeten Mitglied */
   eigenes = false,
 ): OffenesSpielText {
-  const wer = eigenes ? "Du suchst" : `${spiel.owner_name?.trim() || "Jemand"} sucht`;
+  const wer = eigenes ? "Du suchst" : `${spiel.bucher_name?.trim() || "Jemand"} sucht`;
   // "Mitspieler" lautet im Plural gleich; die Zahl traegt den Unterschied
   const frei = Math.max(spiel.frei, 0);
-  const namen = spiel.players.map((p) => p?.trim()).filter((p): p is string => !!p);
+  const namen = spiel.spieler.map((p) => p?.trim()).filter((p): p is string => !!p);
 
   return {
     kopf: `${wer} ${frei === 1 ? "einen" : frei} Mitspieler`,

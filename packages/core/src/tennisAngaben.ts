@@ -1,69 +1,57 @@
 import { lkNormalisieren } from "./mitspielerFilter";
 
 /**
- * LK, nuLiga-ID und Mannschaftsinteresse - im Onboarding und danach im Konto
- * (Vereinsentscheidung vom 02.11.2026). Beide Stellen schreiben über
- * save_my_tennis und prüfen hier dasselbe vor dem Senden.
+ * LK und nuLiga-ID - im Onboarding und danach im Konto (Vereinsentscheidung
+ * vom 02.11.2026). Beide Stellen schreiben über person_aendern(p_aenderung)
+ * und prüfen hier dasselbe vor dem Senden.
  */
 
-/** Höchstlänge der nuLiga-ID, wie save_my_tennis sie prüft. */
+/** Höchstlänge der nuLiga-ID, wie personen_nuliga_id_laenge sie prüft. */
 export const NULIGA_ID_MAX = 40;
 
 export const NULIGA_ID_FEHLER = `Die nuLiga-ID darf höchstens ${NULIGA_ID_MAX} Zeichen haben.`;
 
-/** Der Schalter in Onboarding und Konto. */
-export const MANNSCHAFT_INTERESSE_TEXT = "Ich habe Interesse an einer Mannschaft";
-export const MANNSCHAFT_INTERESSE_HINWEIS = "Der Sportwart meldet sich bei dir.";
-
 /** Warum die LK zählt - steht im Konto über dem Formular. */
 export const LK_WICHTIG_TEXT = "Die LK bestimmt, welche Mitspielersuchen du siehst.";
 
+/** Die Tennis-Angaben einer Person, wie mein_profil sie liefert. */
 export interface TennisAngaben {
-  tennis_lk: string | null;
+  lk: string | null;
   nuliga_id: string | null;
-  mannschaft_interesse: boolean;
 }
 
-/** Die Argumente für save_my_tennis. Leerer Text heißt null. */
-export interface TennisRpcArgumente {
-  p_tennis_lk: string;
-  p_nuliga_id: string;
-  p_mannschaft_interesse: boolean;
+/** Die Änderung für person_aendern. Leere Eingabe heißt null. */
+export interface TennisAenderung {
+  lk: string | null;
+  nuliga_id: string | null;
 }
 
-export type TennisEingabe = { ok: true; args: TennisRpcArgumente } | { ok: false; meldung: string };
+export type TennisEingabe = { ok: true; aenderung: TennisAenderung } | { ok: false; meldung: string };
 
 /**
- * Eingaben prüfen und normalisieren. Es gehen immer alle drei Werte an die
- * Datenbank: p_mannschaft_interesse hat dort default false und löschte das
- * Interesse sonst stillschweigend.
+ * Eingaben prüfen und normalisieren. Es gehen immer beide Werte an die
+ * Datenbank; null löscht den Wert.
  */
 export function tennisEingabePruefen(eingabe: {
-  tennis_lk: string | null | undefined;
+  lk: string | null | undefined;
   nuliga_id: string | null | undefined;
-  mannschaft_interesse: boolean;
 }): TennisEingabe {
-  const lk = lkNormalisieren(eingabe.tennis_lk);
+  const lk = lkNormalisieren(eingabe.lk);
   if (!lk.ok) return { ok: false, meldung: lk.meldung };
   const nuliga = (eingabe.nuliga_id ?? "").trim();
   if (nuliga.length > NULIGA_ID_MAX) return { ok: false, meldung: NULIGA_ID_FEHLER };
   return {
     ok: true,
-    args: {
-      p_tennis_lk: lk.wert ?? "",
-      p_nuliga_id: nuliga,
-      p_mannschaft_interesse: eingabe.mannschaft_interesse,
-    },
+    aenderung: { lk: lk.wert, nuliga_id: nuliga === "" ? null : nuliga },
   };
 }
 
-/** "LK14,5 · nuLiga 12345678 · Interesse an Mannschaft" oder "Noch keine Angaben". */
+/** "LK14,5 · nuLiga 12345678" oder "Noch keine Angaben". */
 export function tennisKurzfassung(t: TennisAngaben | null | undefined): string {
   const teile: string[] = [];
-  const lk = t?.tennis_lk?.trim();
+  const lk = t?.lk?.trim();
   const nuliga = t?.nuliga_id?.trim();
   if (lk) teile.push(lk);
   if (nuliga) teile.push(`nuLiga ${nuliga}`);
-  if (t?.mannschaft_interesse) teile.push("Interesse an Mannschaft");
   return teile.length > 0 ? teile.join(" · ") : "Noch keine Angaben";
 }

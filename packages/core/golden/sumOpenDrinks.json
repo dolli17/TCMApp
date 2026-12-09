@@ -4,16 +4,16 @@
     "input": {
       "kaeufe": [
         {
-          "total_cents": 250,
-          "voided_at": null
+          "summe_cent": 250,
+          "storniert_am": null
         },
         {
-          "total_cents": 180,
-          "voided_at": "2026-09-01T10:00:00Z"
+          "summe_cent": 180,
+          "storniert_am": "2026-09-01T10:00:00Z"
         },
         {
-          "total_cents": 120,
-          "voided_at": null
+          "summe_cent": 120,
+          "storniert_am": null
         }
       ]
     },

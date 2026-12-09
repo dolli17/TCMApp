@@ -33,14 +33,14 @@ function kurzerWochentag(zeit: Date): string {
 }
 
 /** Termine, die noch nicht vorbei sind, der naechste zuerst. */
-export function upcomingBookings<T extends { starts_at: string; ends_at: string }>(
+export function upcomingBookings<T extends { beginn: string; ende: string }>(
   termine: readonly T[],
   now: Date = new Date(),
 ): T[] {
   return termine
-    .filter((t) => new Date(t.ends_at).getTime() > now.getTime())
+    .filter((t) => new Date(t.ende).getTime() > now.getTime())
     .slice()
-    .sort((a, b) => a.starts_at.localeCompare(b.starts_at));
+    .sort((a, b) => a.beginn.localeCompare(b.beginn));
 }
 
 /**
@@ -49,38 +49,38 @@ export function upcomingBookings<T extends { starts_at: string; ends_at: string 
  * Heute: wie lange noch ("Heute · in 3 Stunden", "Heute · läuft gerade").
  * Morgen: "Morgen". Danach Wochentag und Datum: "Mittwoch · 30.09.".
  */
-export function bookingKicker(startsAt: string, endsAt: string, now: Date = new Date()): string {
-  const beginn = new Date(startsAt);
-  const tage = tageZwischen(now, beginn);
+export function bookingKicker(beginn: string, ende: string, now: Date = new Date()): string {
+  const start = new Date(beginn);
+  const tage = tageZwischen(now, start);
 
   if (tage <= 0) {
-    if (beginn.getTime() <= now.getTime()) {
-      return new Date(endsAt).getTime() > now.getTime() ? "Heute · läuft gerade" : "Heute";
+    if (start.getTime() <= now.getTime()) {
+      return new Date(ende).getTime() > now.getTime() ? "Heute · läuft gerade" : "Heute";
     }
-    const minuten = Math.round((beginn.getTime() - now.getTime()) / 60_000);
+    const minuten = Math.round((start.getTime() - now.getTime()) / 60_000);
     if (minuten < 60) return `Heute · in ${minuten} ${minuten === 1 ? "Minute" : "Minuten"}`;
     const stunden = Math.round(minuten / 60);
     return `Heute · in ${stunden} ${stunden === 1 ? "Stunde" : "Stunden"}`;
   }
   if (tage === 1) return "Morgen";
-  return `${wochentagLang.format(beginn)} · ${tagMonat.format(beginn)}`;
+  return `${wochentagLang.format(start)} · ${tagMonat.format(start)}`;
 }
 
 /** Der Tag eines Termins in Worten: "Heute", "Morgen", "Donnerstag, 01.10." */
-export function dayLabel(startsAt: string, now: Date = new Date()): string {
-  const beginn = new Date(startsAt);
-  const tage = tageZwischen(now, beginn);
+export function dayLabel(beginn: string, now: Date = new Date()): string {
+  const start = new Date(beginn);
+  const tage = tageZwischen(now, start);
   if (tage === 0) return "Heute";
   if (tage === 1) return "Morgen";
-  return `${wochentagLang.format(beginn)}, ${tagMonat.format(beginn)}`;
+  return `${wochentagLang.format(start)}, ${tagMonat.format(start)}`;
 }
 
 /** Kurzer Tag fuer die Datumsmarke eines offenen Spiels: "HEUTE", "MORGEN", "MI". */
-export function dayTag(startsAt: string, now: Date = new Date()): string {
-  const tage = tageZwischen(now, new Date(startsAt));
+export function dayTag(beginn: string, now: Date = new Date()): string {
+  const tage = tageZwischen(now, new Date(beginn));
   if (tage <= 0) return "HEUTE";
   if (tage === 1) return "MORGEN";
-  return kurzerWochentag(new Date(startsAt)).toUpperCase();
+  return kurzerWochentag(new Date(beginn)).toUpperCase();
 }
 
 /**
@@ -108,68 +108,70 @@ export const NEUIGKEITEN_TAGE = 7;
 /**
  * Was die Startseite unter "Neuigkeiten" zeigt: Ungelesenes, egal wie alt,
  * und Gelesenes der letzten sieben Tage, hoechstens `max` Stueck. Die
- * Reihenfolge bleibt die der Liste (my_notifications: ungelesen zuerst, dann
- * die neuesten). Glocke und Nachrichtenliste zeigen weiter alles.
+ * Reihenfolge bleibt die der Liste (meine_benachrichtigungen: ungelesen
+ * zuerst, dann die neuesten). Glocke und Nachrichtenliste zeigen weiter alles.
  */
-export function startseitenNeuigkeiten<T extends { read_at: string | null; created_at: string }>(
+export function startseitenNeuigkeiten<T extends { gelesen_am: string | null; angelegt_am: string }>(
   liste: readonly T[],
   now: Date = new Date(),
   max = 3,
 ): T[] {
   const grenze = now.getTime() - NEUIGKEITEN_TAGE * 86_400_000;
   return liste
-    .filter((n) => n.read_at === null || new Date(n.created_at).getTime() >= grenze)
+    .filter((n) => n.gelesen_am === null || new Date(n.angelegt_am).getTime() >= grenze)
     .slice(0, max);
 }
 
-/** Summe der Getraenke, die nicht zurueckgenommen wurden. */
+/** Summe der Getraenke, die nicht zurueckgenommen wurden (Zeilen aus meine_entnahmen). */
 export function sumOpenDrinks(
-  kaeufe: readonly { total_cents: number | null; voided_at: string | null }[],
+  kaeufe: readonly { summe_cent: number | null; storniert_am: string | null }[],
 ): number {
-  return kaeufe.reduce((s, k) => s + (k.voided_at ? 0 : (k.total_cents ?? 0)), 0);
+  return kaeufe.reduce((s, k) => s + (k.storniert_am ? 0 : (k.summe_cent ?? 0)), 0);
 }
 
 export type TimelineKind = "belegt" | "eigen" | "sucht" | "serie" | "gesperrt";
 
 /** Was eine Belegung ausmacht, soweit es fuer ihre Einordnung zaehlt. */
 export interface OccupancyFlags {
-  kind?: string | null;
-  is_own?: boolean | null;
-  /** Als Mitspieler eingetragen (day_schedule.bin_dabei) */
+  /** Enum belegungssorte: "buchung" oder "sperrung" */
+  sorte?: string | null;
+  /** Ich bin der Bucher (tagesplan.ist_eigene) */
+  ist_eigene?: boolean | null;
+  /** Als Mitspieler eingetragen (tagesplan.bin_dabei) */
   bin_dabei?: boolean | null;
-  partner_wanted?: boolean | null;
+  sucht_mitspieler?: boolean | null;
   frei?: number | null;
-  series_id?: string | null;
+  serie_id?: string | null;
 }
 
 /**
  * Die Art einer Belegung nach der Statustabelle im Handoff. Die Reihenfolge
- * zaehlt: Serientermine (Training) legt die Datenbank als kind = "blocking"
- * mit series_id an - die Serie muss deshalb vor der Sperrung stehen, sonst
+ * zaehlt: Serientermine (Training) legt die Datenbank als sorte = "sperrung"
+ * mit serie_id an - die Serie muss deshalb vor der Sperrung stehen, sonst
  * sieht jedes Training aus wie eine Sperrung. Eine Sperrung ist nie "eigen",
  * und eine eigene Buchung, die Mitspieler sucht, bleibt fuer den Bucher
  * "eigen". Wer sich in ein Spiel eingetragen hat, spielt mit: auch das ist
  * "eigen", nicht "belegt" oder "sucht".
  */
 export function occupancyKind(b: OccupancyFlags): TimelineKind {
-  if (b.series_id) return "serie";
-  if (b.kind === "blocking") return "gesperrt";
-  if (b.is_own || b.bin_dabei) return "eigen";
-  if (b.partner_wanted && (b.frei ?? 0) > 0) return "sucht";
+  if (b.serie_id) return "serie";
+  if (b.sorte === "sperrung") return "gesperrt";
+  if (b.ist_eigene || b.bin_dabei) return "eigen";
+  if (b.sucht_mitspieler && (b.frei ?? 0) > 0) return "sucht";
   return "belegt";
 }
 
 /**
  * Kategorie und Grund einer Sperrung. Die Kategorie ist der Name der
- * Buchungsart ("Platzpflege", "Verbandsspiel"), der Grund ist freiwillig und
- * fehlt dann. Im Plan steht die Kategorie oben, der Grund darunter - in App
- * und Web gleich.
+ * Belegungsart ("Platzpflege", "Verbandsspiel", tagesplan.art_name), der Grund
+ * ist der freiwillige Titel und fehlt dann. Im Plan steht die Kategorie oben,
+ * der Grund darunter - in App und Web gleich.
  */
-export function blockingLabel(b: { title?: string | null; type_name?: string | null }): {
+export function blockingLabel(b: { titel?: string | null; art_name?: string | null }): {
   kategorie: string;
   grund: string | null;
 } {
-  return { kategorie: b.type_name?.trim() || "Gesperrt", grund: b.title?.trim() || null };
+  return { kategorie: b.art_name?.trim() || "Gesperrt", grund: b.titel?.trim() || null };
 }
 
 export interface TimelineSegment {
@@ -188,7 +190,7 @@ export interface TimelineSegment {
  * schraffiert, die Sperrung flach.
  */
 export function timelineSegments(
-  belegungen: readonly ({ starts_at: string; ends_at: string } & OccupancyFlags)[],
+  belegungen: readonly ({ beginn: string; ende: string } & OccupancyFlags)[],
   openingMinutes: number,
   closingMinutes: number,
 ): TimelineSegment[] {
@@ -196,8 +198,8 @@ export function timelineSegments(
   if (spanne <= 0) return [];
 
   return belegungen.flatMap((b) => {
-    const von = Math.max(openingMinutes, minutesOf(b.starts_at));
-    const bis = Math.min(closingMinutes, minutesOf(b.ends_at));
+    const von = Math.max(openingMinutes, minutesOf(b.beginn));
+    const bis = Math.min(closingMinutes, minutesOf(b.ende));
     if (bis <= von) return [];
 
     return [{

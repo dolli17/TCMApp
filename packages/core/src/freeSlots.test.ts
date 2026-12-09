@@ -7,11 +7,11 @@ const TAG = "2026-09-28";
 const um = (hhmm: string, tag = TAG) => berlinTime(tag, timeToMinutes(hhmm));
 
 const belegt = (court: string, von: string, bis: string, mehr: Partial<CourtSlot> = {}): CourtSlot => ({
-  court_id: court,
-  starts_at: um(von).toISOString(),
-  ends_at: um(bis).toISOString(),
-  kind: "booking",
-  type_name: "Doppel",
+  platz_id: court,
+  beginn: um(von).toISOString(),
+  ende: um(bis).toISOString(),
+  sorte: "buchung",
+  art_name: "Doppel",
   ...mehr,
 });
 
@@ -66,8 +66,8 @@ describe("freeSlotsOfDay", () => {
   it("Status je Platz in der Reihenfolge der Plaetze und die Zahl der freien", () => {
     const [z] = zeilen(
       [
-        belegt("p1", "17:00", "18:00", { is_own: true }),
-        belegt("p2", "17:00", "18:00", { partner_wanted: true, frei: 1 }),
+        belegt("p1", "17:00", "18:00", { ist_eigene: true }),
+        belegt("p2", "17:00", "18:00", { sucht_mitspieler: true, frei: 1 }),
       ],
       um("16:10"),
     ).filter((r) => r.minute === timeToMinutes("17:00"));
@@ -133,23 +133,23 @@ describe("startInGap", () => {
 
 describe("occupancyLabel", () => {
   it("beschriftet nach der Statustabelle", () => {
-    const l = (mehr: Partial<CourtSlot> & { owner_name?: string }) =>
+    const l = (mehr: Partial<CourtSlot> & { bucher_name?: string }) =>
       occupancyLabel(belegt("p1", "17:00", "19:00", mehr));
-    expect(l({ is_own: true, type_name: "Einzel" })).toMatchObject({ art: "eigen", title: "Du", detail: "Einzel" });
-    expect(l({ owner_name: "Eva Muster" })).toMatchObject({
+    expect(l({ ist_eigene: true, art_name: "Einzel" })).toMatchObject({ art: "eigen", title: "Du", detail: "Einzel" });
+    expect(l({ bucher_name: "Eva Muster" })).toMatchObject({
       art: "belegt", title: "Eva Muster", detail: "Doppel",
       spoken: "17:00 bis 19:00 Uhr, belegt von Eva Muster, Doppel",
     });
-    expect(l({ partner_wanted: true, frei: 2 })).toMatchObject({ art: "sucht", title: "sucht 2" });
-    expect(l({ kind: "blocking", series_id: "s", title: "Training" })).toMatchObject({
+    expect(l({ sucht_mitspieler: true, frei: 2 })).toMatchObject({ art: "sucht", title: "sucht 2" });
+    expect(l({ sorte: "sperrung", serie_id: "s", titel: "Training" })).toMatchObject({
       art: "serie", title: "Training", detail: "bis 19:00",
     });
-    expect(l({ kind: "blocking", type_name: "Platzpflege", title: "Regen" })).toMatchObject({
+    expect(l({ sorte: "sperrung", art_name: "Platzpflege", titel: "Regen" })).toMatchObject({
       art: "gesperrt", title: "Platzpflege", detail: "Regen",
       spoken: "17:00 bis 19:00 Uhr, gesperrt, Platzpflege, Regen",
     });
     // Der Grund ist freiwillig: dann steht nur die Kategorie im Block.
-    expect(l({ kind: "blocking", type_name: "Verbandsspiel", title: null })).toMatchObject({
+    expect(l({ sorte: "sperrung", art_name: "Verbandsspiel", titel: null })).toMatchObject({
       art: "gesperrt", title: "Verbandsspiel", detail: "",
       spoken: "17:00 bis 19:00 Uhr, gesperrt, Verbandsspiel",
     });

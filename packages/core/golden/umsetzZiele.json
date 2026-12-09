@@ -3,10 +3,10 @@
     "name": "freie Plaetze und Zeiten, ohne die eigene Lage",
     "input": {
       "booking": {
-        "booking_id": "meine",
-        "court_id": "p1",
-        "starts_at": "2026-06-15T12:00:00.000Z",
-        "ends_at": "2026-06-15T13:00:00.000Z"
+        "belegung_id": "meine",
+        "platz_id": "p1",
+        "beginn": "2026-06-15T12:00:00.000Z",
+        "ende": "2026-06-15T13:00:00.000Z"
       },
       "day": "2026-06-15",
       "courtIds": [
@@ -18,10 +18,10 @@
       "slotMinutes": 30,
       "occupied": [
         {
-          "booking_id": "meine",
-          "court_id": "p1",
-          "starts_at": "2026-06-15T12:00:00.000Z",
-          "ends_at": "2026-06-15T13:00:00.000Z"
+          "belegung_id": "meine",
+          "platz_id": "p1",
+          "beginn": "2026-06-15T12:00:00.000Z",
+          "ende": "2026-06-15T13:00:00.000Z"
         }
       ],
       "now": "2026-06-15T08:00:00.000Z"
@@ -197,10 +197,10 @@
     "name": "belegte Zeiten ueber die volle Dauer ausgelassen",
     "input": {
       "booking": {
-        "booking_id": "meine",
-        "court_id": "p1",
-        "starts_at": "2026-06-15T12:00:00.000Z",
-        "ends_at": "2026-06-15T13:00:00.000Z"
+        "belegung_id": "meine",
+        "platz_id": "p1",
+        "beginn": "2026-06-15T12:00:00.000Z",
+        "ende": "2026-06-15T13:00:00.000Z"
       },
       "day": "2026-06-15",
       "courtIds": [
@@ -212,16 +212,16 @@
       "slotMinutes": 30,
       "occupied": [
         {
-          "booking_id": "meine",
-          "court_id": "p1",
-          "starts_at": "2026-06-15T12:00:00.000Z",
-          "ends_at": "2026-06-15T13:00:00.000Z"
+          "belegung_id": "meine",
+          "platz_id": "p1",
+          "beginn": "2026-06-15T12:00:00.000Z",
+          "ende": "2026-06-15T13:00:00.000Z"
         },
         {
-          "booking_id": "fremd",
-          "court_id": "p2",
-          "starts_at": "2026-06-15T14:30:00.000Z",
-          "ends_at": "2026-06-15T15:30:00.000Z"
+          "belegung_id": "fremd",
+          "platz_id": "p2",
+          "beginn": "2026-06-15T14:30:00.000Z",
+          "ende": "2026-06-15T15:30:00.000Z"
         }
       ],
       "now": "2026-06-15T08:00:00.000Z"
@@ -385,10 +385,10 @@
     "name": "anderer Tag ohne Buchungsvorlauf",
     "input": {
       "booking": {
-        "booking_id": "meine",
-        "court_id": "p1",
-        "starts_at": "2026-06-15T12:00:00.000Z",
-        "ends_at": "2026-06-15T13:00:00.000Z"
+        "belegung_id": "meine",
+        "platz_id": "p1",
+        "beginn": "2026-06-15T12:00:00.000Z",
+        "ende": "2026-06-15T13:00:00.000Z"
       },
       "day": "2026-07-20",
       "courtIds": [
@@ -608,10 +608,10 @@
     "name": "laufende Buchung nur auf andere Plaetze zur selben Zeit",
     "input": {
       "booking": {
-        "booking_id": "meine",
-        "court_id": "p1",
-        "starts_at": "2026-06-15T12:00:00.000Z",
-        "ends_at": "2026-06-15T13:00:00.000Z"
+        "belegung_id": "meine",
+        "platz_id": "p1",
+        "beginn": "2026-06-15T12:00:00.000Z",
+        "ende": "2026-06-15T13:00:00.000Z"
       },
       "day": "2026-06-15",
       "courtIds": [
@@ -623,10 +623,10 @@
       "slotMinutes": 30,
       "occupied": [
         {
-          "booking_id": "meine",
-          "court_id": "p1",
-          "starts_at": "2026-06-15T12:00:00.000Z",
-          "ends_at": "2026-06-15T13:00:00.000Z"
+          "belegung_id": "meine",
+          "platz_id": "p1",
+          "beginn": "2026-06-15T12:00:00.000Z",
+          "ende": "2026-06-15T13:00:00.000Z"
         }
       ],
       "now": "2026-06-15T12:20:00.000Z"
@@ -642,10 +642,10 @@
     "name": "laufende Buchung, anderer Platz belegt",
     "input": {
       "booking": {
-        "booking_id": "meine",
-        "court_id": "p1",
-        "starts_at": "2026-06-15T12:00:00.000Z",
-        "ends_at": "2026-06-15T13:00:00.000Z"
+        "belegung_id": "meine",
+        "platz_id": "p1",
+        "beginn": "2026-06-15T12:00:00.000Z",
+        "ende": "2026-06-15T13:00:00.000Z"
       },
       "day": "2026-06-15",
       "courtIds": [
@@ -657,16 +657,16 @@
       "slotMinutes": 30,
       "occupied": [
         {
-          "booking_id": "meine",
-          "court_id": "p1",
-          "starts_at": "2026-06-15T12:00:00.000Z",
-          "ends_at": "2026-06-15T13:00:00.000Z"
+          "belegung_id": "meine",
+          "platz_id": "p1",
+          "beginn": "2026-06-15T12:00:00.000Z",
+          "ende": "2026-06-15T13:00:00.000Z"
         },
         {
-          "booking_id": "fremd",
-          "court_id": "p2",
-          "starts_at": "2026-06-15T12:30:00.000Z",
-          "ends_at": "2026-06-15T13:30:00.000Z"
+          "belegung_id": "fremd",
+          "platz_id": "p2",
+          "beginn": "2026-06-15T12:30:00.000Z",
+          "ende": "2026-06-15T13:30:00.000Z"
         }
       ],
       "now": "2026-06-15T12:20:00.000Z"
@@ -677,10 +677,10 @@
     "name": "laufende Buchung nicht an einem anderen Tag",
     "input": {
       "booking": {
-        "booking_id": "meine",
-        "court_id": "p1",
-        "starts_at": "2026-06-15T12:00:00.000Z",
-        "ends_at": "2026-06-15T13:00:00.000Z"
+        "belegung_id": "meine",
+        "platz_id": "p1",
+        "beginn": "2026-06-15T12:00:00.000Z",
+        "ende": "2026-06-15T13:00:00.000Z"
       },
       "day": "2026-06-16",
       "courtIds": [
@@ -699,10 +699,10 @@
     "name": "vergangene Buchung hat keine Ziele",
     "input": {
       "booking": {
-        "booking_id": "meine",
-        "court_id": "p1",
-        "starts_at": "2026-06-15T12:00:00.000Z",
-        "ends_at": "2026-06-15T13:00:00.000Z"
+        "belegung_id": "meine",
+        "platz_id": "p1",
+        "beginn": "2026-06-15T12:00:00.000Z",
+        "ende": "2026-06-15T13:00:00.000Z"
       },
       "day": "2026-06-15",
       "courtIds": [
@@ -714,10 +714,10 @@
       "slotMinutes": 30,
       "occupied": [
         {
-          "booking_id": "meine",
-          "court_id": "p1",
-          "starts_at": "2026-06-15T12:00:00.000Z",
-          "ends_at": "2026-06-15T13:00:00.000Z"
+          "belegung_id": "meine",
+          "platz_id": "p1",
+          "beginn": "2026-06-15T12:00:00.000Z",
+          "ende": "2026-06-15T13:00:00.000Z"
         }
       ],
       "now": "2026-06-15T13:00:00.000Z"
