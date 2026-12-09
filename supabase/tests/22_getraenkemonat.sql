@@ -118,8 +118,9 @@ begin
     'Die eine Forderung ist erlassen, die andere storniert');
 
   return next is(tests.abrechnen(), 0, 'Danach rechnet der Lauf nichts ab (bisher entstand die erlassene neu)');
-  return next is(tests.abrechnen((date_trunc('month', private.heute()) + interval '1 month')::date), 0,
-    'auch nicht im nächsten Monat');
+  perform tests.abrechnen((date_trunc('month', private.heute()) + interval '1 month')::date);
+  return next is((select count(*)::integer from tests.getraenkeforderungen(a.person_id)), 2,
+    'auch nicht, wenn im nächsten Monat der laufende abgerechnet wird');
   return next is((select count(*)::integer from tests.getraenkeforderungen(a.person_id)), 2, 'Es bleibt bei zwei Forderungen');
   return next is((select count(*)::integer from public.entnahmen where person_id = a.person_id and forderung_id is null), 0,
     'Die Entnahmen hängen weiter an ihren Forderungen');

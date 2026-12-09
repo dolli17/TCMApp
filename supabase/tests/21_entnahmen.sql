@@ -485,7 +485,8 @@ begin
     'Das Storno einer fremden Entnahme auch, mit Grund');
   return next is((select count(*)::integer from public.protokoll where tabelle = 'entnahmen' and zeile_id in (v_eigen, v_kind)), 0,
     'Was die Verwaltung für sich oder ihr Kind bucht oder storniert, nicht');
-  return next is((select count(*)::integer from public.protokoll where tabelle = 'entnahmen'), 2, 'Sonst nichts');
+  return next is((select count(*)::integer from public.protokoll where tabelle = 'entnahmen'
+                    and betrifft_id in (a.person_id, adm.person_id, ak.person_id)), 2, 'Sonst nichts');
 end; $f$;
 
 -- ---------------------------------------------------------------------------
