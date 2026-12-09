@@ -38,11 +38,10 @@ export interface Aufruf {
 }
 
 /**
- * Die Functions, die noch alte RPC-Namen rufen und deshalb ohne die Prüfung
- * laufen. Paket 4 des Umbaus stellt member-login und mitgliedsantrag um und
- * nimmt sie hier heraus; danach bleibt die Liste leer.
+ * Die Functions, die ohne die Prüfung der RPC-Namen laufen. Seit Paket 4 des
+ * Umbaus leer: Jede Function ruft nur noch RPCs aus database.types.ts.
  */
-export const OHNE_NAMENSPRUEFUNG: ReadonlySet<string> = new Set(["member-login", "mitgliedsantrag"]);
+export const OHNE_NAMENSPRUEFUNG: ReadonlySet<string> = new Set();
 
 const TYPEN = new URL("../../../packages/core/src/database.types.ts", import.meta.url);
 
