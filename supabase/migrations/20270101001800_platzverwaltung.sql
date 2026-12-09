@@ -233,6 +233,15 @@ begin
   v_art := private.sperrart(p_art);
   v_zeit := tstzrange(p_von, p_bis, '[)');
 
+  -- Schon Gespieltes fällt nicht mehr aus (Entscheidung zu PR 222, Punkt 7);
+  -- laufende Buchungen werden weiter verdrängt.
+  if exists (select 1 from public.belegungen b
+              where b.platz_id = any (v_plaetze) and b.storniert_am is null and b.zeit && v_zeit
+                and upper(b.zeit) <= now()) then
+    raise exception 'Im Zeitraum liegen Buchungen, die schon gespielt sind. Beginne die Sperrung später.'
+      using errcode = 'check_violation';
+  end if;
+
   select count(*)::integer into v_im_weg
   from public.belegungen b
   where b.platz_id = any (v_plaetze) and b.storniert_am is null and b.zeit && v_zeit;
@@ -303,6 +312,14 @@ begin
   v_art := private.sperrart(p_art);
   v_zeit := tstzrange(p_von, p_bis, '[)');
   v_eigen := case when v_s.platz_id = any (v_plaetze) then v_s.platz_id else v_plaetze[1] end;
+
+  -- Wie in sperrung_anlegen; die geänderte Sperrung selbst zählt nicht.
+  if exists (select 1 from public.belegungen b
+              where b.platz_id = any (v_plaetze) and b.storniert_am is null and b.zeit && v_zeit
+                and upper(b.zeit) <= now() and b.id <> p_id) then
+    raise exception 'Im Zeitraum liegen Buchungen, die schon gespielt sind. Beginne die Sperrung später.'
+      using errcode = 'check_violation';
+  end if;
 
   select count(*)::integer into v_im_weg
   from public.belegungen b

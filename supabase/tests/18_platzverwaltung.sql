@@ -884,6 +884,41 @@ begin
   return next ok((select storniert_am is null from public.belegungen where id = v_laeuft), 'Der laufende Termin bleibt');
 end; $f$;
 
+/** Befund 7: Eine Sperrung über schon gespielte Buchungen wird abgewiesen, laufende werden verdrängt. */
+create or replace function tests.test_sperrung_ueber_gespielte_buchungen()
+returns setof text language plpgsql as $f$
+declare a record; pw record; v_p uuid := tests.platz(); v_p2 uuid := tests.platz(); v_p3 uuid := tests.platz();
+        v_jetzt timestamptz := date_trunc('minute', now()); v_gespielt uuid; v_laeuft uuid; v_eigen uuid;
+        v_text text := 'Im Zeitraum liegen Buchungen, die schon gespielt sind. Beginne die Sperrung später.';
+begin
+  select * into a from tests.person() limit 1;
+  select * into pw from tests.person('Platzwart', 'platzwart') limit 1;
+  v_gespielt := tests.buchung(v_p, v_jetzt - interval '2 hours', a.person_id);
+  v_laeuft := tests.buchung(v_p2, v_jetzt - interval '10 minutes', a.person_id);
+  insert into public.belegungen (platz_id, zeit, sorte, belegungsart_id, titel)
+  values (v_p3, tstzrange(v_jetzt - interval '3 hours', v_jetzt - interval '2 hours', '[)'), 'sperrung', tests.art('platzpflege'), 'Walzen')
+  returning id into v_eigen;
+
+  perform tests.act_as(pw.auth_id);
+  return next throws_ok(format($$ select * from public.sperrung_anlegen(array[%L]::uuid[], %L, %L, 'platzpflege', 'Gewitter', true) $$,
+                               v_p, v_jetzt - interval '3 hours', v_jetzt + interval '1 hour'),
+    '23514', v_text, 'sperrung_anlegen weist eine schon gespielte Buchung ab, auch mit Verdrängen');
+  return next lives_ok(format($$ select * from public.sperrung_anlegen(array[%L]::uuid[], %L, %L, 'platzpflege', 'Gewitter', true) $$,
+                              v_p2, v_jetzt - interval '3 hours', v_jetzt + interval '1 hour'),
+    'Eine laufende Buchung wird weiter verdrängt');
+  return next lives_ok(format($$ select * from public.sperrung_aendern(%L, array[%L]::uuid[], %L, %L, 'platzpflege', 'Walzen länger') $$,
+                              v_eigen, v_p3, v_jetzt - interval '3 hours', v_jetzt + interval '1 hour'),
+    'sperrung_aendern: die geänderte Sperrung selbst zählt nicht');
+  return next throws_ok(format($$ select * from public.sperrung_aendern(%L, array[%L, %L]::uuid[], %L, %L, 'platzpflege', 'Walzen', true) $$,
+                               v_eigen, v_p3, v_p, v_jetzt - interval '3 hours', v_jetzt + interval '1 hour'),
+    '23514', v_text, 'sperrung_aendern weist eine schon gespielte Buchung ab, auch mit Verdrängen');
+  perform set_config('role', 'postgres', true);
+  return next ok((select storniert_am is null from public.belegungen where id = v_gespielt), 'Die gespielte Buchung bleibt');
+  return next ok((select storniert_am is not null from public.belegungen where id = v_laeuft), 'die laufende ist verdrängt');
+  return next is((select count(*)::integer from public.benachrichtigungen where belegung_id = v_gespielt), 0,
+    'Niemand bekommt für die gespielte Buchung „fällt aus“');
+end; $f$;
+
 select extensions.plan(1);
 select extensions.pass('Tests der Platzverwaltung sind eingespielt');
 select * from extensions.finish();
