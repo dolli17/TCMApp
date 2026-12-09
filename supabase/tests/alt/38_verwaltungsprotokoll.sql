@@ -1,7 +1,8 @@
 -- ===========================================================================
 -- Verwaltungsprotokoll (O27) und Notizen im Protokoll (S29)
 --
---   1. Eigene Buchungen, eigene Gastgebuehren und eigene Arbeitsstunden
+--   1. Eigene Buchungen und eigene Gastgebuehren (eigene Arbeitsstunden:
+--      übernommen nach 25_arbeitsdienst.sql, Paket 7)
 --      erzeugen keinen Eintrag; dieselbe Aktion durch einen Admin fuer ein
 --      anderes Mitglied schon, mit dem Admin als Urheber. Sperrungen immer.
 --      Ohne Verwaltungsrolle (Einstieg ins offene Spiel; Nachrücken: übernommen
@@ -40,25 +41,6 @@ begin
   return next is(
     (select count(*)::integer from public.change_log where table_name = 'charges' and row_id = v_eigen),
     0, 'Eine Forderung an sich selbst nicht');
-end; $f$;
-
-create or replace function tests.test_protokoll_arbeitsstunden_nur_fuer_andere()
-returns setof text language plpgsql as $f$
-declare b record; adm record; v_fremd uuid; v_eigen uuid;
-begin
-  select * into b   from tests.fixture_user() limit 1;
-  select * into adm from tests.fixture_user('admin', 'Admin') limit 1;
-  perform tests.act_as(adm.auth_id);
-  v_fremd := public.record_work_duty(b.member_id, 2, current_date - 1, 'Platzpflege');
-  v_eigen := public.record_work_duty(adm.member_id, 3, current_date - 1, 'Platzpflege');
-  perform set_config('role', 'postgres', true);
-
-  return next is(
-    (select changed_by from public.change_log where table_name = 'work_duty_entries' and row_id = v_fremd),
-    adm.member_id, 'Stunden für ein anderes Mitglied stehen im Protokoll');
-  return next is(
-    (select count(*)::integer from public.change_log where table_name = 'work_duty_entries' and row_id = v_eigen),
-    0, 'Eigene Stunden nicht');
 end; $f$;
 
 create or replace function tests.test_protokoll_sammeleintrag_beitragslauf()
@@ -126,7 +108,7 @@ begin
     array['add_charges_to_debit_batch', 'announce_charges', 'charge_billing_period',
           'complete_debit_batch', 'create_series', 'einzug_vorbereiten', 'end_series',
           'fee_run_execute', 'mark_debit_batch_generated', 'mark_debit_batch_submitted',
-          'settle_charges_manually', 'update_series', 'waive_charges', 'work_duty_settle_year'],
+          'settle_charges_manually', 'update_series', 'waive_charges'],
     'Nur die Massenläufe setzen den Sammelmodus');
   return next ok(
     not exists (select 1 from pg_proc p

@@ -127,46 +127,9 @@ end; $f$;
 -- ---------------------------------------------------------------------------
 
 -- ---------------------------------------------------------------------------
--- 3.3 Nachruecken ohne Zugang
+-- 3.3 Nachruecken ohne Zugang: übernommen nach 23_veranstaltungen.sql und
+-- 25_arbeitsdienst.sql (Paket 7)
 -- ---------------------------------------------------------------------------
-
-create or replace function tests.test_audit_sperre_und_austritt_raeumen_warteliste()
-returns setof text language plpgsql as $f$
-declare v_event uuid := tests.fixture_event(1000, 1); adm record; a record; b record; c record;
-        v_heute date := private.heute();
-begin
-  select * into adm from tests.fixture_user('admin') limit 1;
-  select * into a from tests.fixture_user() limit 1;
-  select * into b from tests.fixture_user() limit 1;
-  select * into c from tests.fixture_user() limit 1;
-  insert into public.memberships (member_id, number, started_on)
-  values (c.member_id, 'ZZ-' || substr(gen_random_uuid()::text, 1, 8), current_date - 100);
-
-  perform tests.act_as(a.auth_id);
-  perform public.event_anmelden(v_event, 0);
-  perform set_config('role', 'postgres', true);
-  perform tests.act_as(b.auth_id);
-  perform public.event_anmelden(v_event, 0);
-  perform set_config('role', 'postgres', true);
-  perform tests.act_as(c.auth_id);
-  perform public.event_anmelden(v_event, 0);
-  perform set_config('role', 'postgres', true);
-
-  perform tests.act_as(adm.auth_id);
-  perform public.set_login_disabled(b.member_id, true);
-  perform public.end_membership(c.member_id, v_heute);
-  perform set_config('role', 'postgres', true);
-
-  return next is(
-    (select status::text from public.event_registrations where event_id = v_event and member_id = b.member_id),
-    'cancelled', 'Sperren nimmt von der Warteliste');
-  return next is(
-    (select status::text from public.event_registrations where event_id = v_event and member_id = c.member_id),
-    'cancelled', 'Austritt zu heute auch');
-  return next is(
-    (select status::text from public.event_registrations where event_id = v_event and member_id = a.member_id),
-    'registered', 'Angemeldete bleiben angemeldet');
-end; $f$;
 
 -- ---------------------------------------------------------------------------
 -- 3.4 S15 in day_schedule, open_matches und booking_players

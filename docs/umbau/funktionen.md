@@ -64,7 +64,7 @@ Art: R = RPC für angemeldete Nutzer, A = auch unangemeldet, T = Trigger, H = Hi
 | `public.save_my_notfallkontakt` | R | person | `person_aendern` |
 | `public.save_my_profile` | R | person | `person_aendern` |
 | `public.save_my_tennis` | R | person | `person_aendern` |
-| `public.set_login_disabled` | R | person | `person_sperren` (Wartelisten räumen kommt mit Paket 7) |
+| `public.set_login_disabled` | R | person | `person_sperren` (Wartelisten räumen entfällt mit Paket 7: Gesperrte rücken nicht nach) |
 | `public.set_member_role` | R | person | `rolle_setzen` |
 | `public.set_member_team` | R | mannschaft, person | entfällt (Mannschaften) |
 | `public.set_team_phone_visible` | R | person | entfällt (Mannschaften) |
@@ -130,7 +130,7 @@ Neu in Paket 2, ohne Vorgänger: `meine_zustimmungen`, `rechtstext_aendern`, `an
 |---|---|---|---|
 | `public.fee_run_execute` | R | beitrag, geld, person | `beitraege_nachziehen_jetzt` (der Lauf selbst ist `private.beitraege_nachziehen`, täglich über pg_cron) |
 | `public.fee_run_preview` | R | beitrag, geld, person | `beitraege_vorschau` (führt den Lauf aus und rollt ihn zurück; „ohne Mandat“ ergänzt Paket 4) |
-| `public.fee_type_overview` | R | arbeitsdienst, beitrag | `beitragsarten_uebersicht` (ohne Arbeitsdienst; den ergänzt Paket 7) |
+| `public.fee_type_overview` | R | arbeitsdienst, beitrag | `beitragsarten_uebersicht` (ohne Arbeitsdienst; die Pflichtstunden stehen in `arbeitsdienst_regeln`, Frage an Lucas im PR von Paket 7) |
 | `public.member_fee_overview` | R | beitrag | `beitragszuordnungen` |
 | `public.remove_member_fee` | R | beitrag | `beitragszuordnung_entfernen` (nur künftige Zuordnungen) |
 | `public.set_fee_price` | R | beitrag, geld | `beitragspreis_setzen` |
@@ -156,8 +156,6 @@ Neu in Paket 3, ohne Vorgänger: `beitragsstaffel_setzen`, `mein_beitrag`, `antr
 | `private.einzug_pruefung` | H | geld, person | `private.einzug_gruppen` |
 | `private.einzug_taeglich` | H |  | `private.geld_taeglich` |
 | `private.encrypt_iban` | H |  | `private.iban_verschluesseln` |
-| `private.event_aenderung_melden` | T | events, geld, sonstiges | verschoben nach Paket 7 (Veranstaltungen) |
-| `private.event_forderung_abgleichen` | H | events, geld | verschoben nach Paket 7 (nutzt `private.forderung_anlegen` und `private.forderung_stornieren`) |
 | `private.fingerprint_iban` | H |  | `private.iban_fingerabdruck` |
 | `private.forderung_aus_entwurf` | H | geld | `private.forderung_aus_lastschrift` |
 | `private.forderung_gesperrt` | H | geld | `private.forderung_einzugsstand` mit `private.forderung_hand_pruefen` |
@@ -194,10 +192,6 @@ Neu in Paket 3, ohne Vorgänger: `beitragsstaffel_setzen`, `mein_beitrag`, `antr
 | `public.einzug_vorbereiten` | R | geld | `einzug_vorbereiten` (Tag und Arten statt Gruppen) |
 | `public.einzug_vorschau` | R |  | `einzug_vorschau` |
 | `public.end_membership` | R | geld, person, plaetze | `mitgliedschaft_beenden` (Paket 2) |
-| `public.event_absagen` | R | events, geld | verschoben nach Paket 7 |
-| `public.event_teilnehmer` | R | arbeitsdienst, events, geld, person | verschoben nach Paket 7 |
-| `public.event_verwaltung` | R | arbeitsdienst, events, geld | verschoben nach Paket 7 |
-| `public.events_fuer_mitglied` | R | events, geld | verschoben nach Paket 7 |
 | `public.iban_check_digits` | H |  | entfällt (in `private.iban_gueltig`) |
 | `public.iban_is_valid` | R |  | `private.iban_gueltig` (kein RPC mehr; `mandat_erteilen` und `mandat_erfassen` prüfen selbst) |
 | `public.iban_to_numeric` | H |  | entfällt (in `private.iban_gueltig`) |
@@ -218,8 +212,6 @@ Neu in Paket 3, ohne Vorgänger: `beitragsstaffel_setzen`, `mein_beitrag`, `antr
 | `public.settle_charges_manually` | R |  | `zahlungen_erfassen` |
 | `public.waive_charge` | R | geld | `forderung_erlassen`; Storno getrennt: `forderung_stornieren` |
 | `public.waive_charges` | R |  | `forderungen_erlassen` |
-| `public.work_duty_settle_year` | R | arbeitsdienst, geld | verschoben nach Paket 7 (Arbeitsdienst) |
-| `public.work_duty_settlement_preview` | R | arbeitsdienst, geld | verschoben nach Paket 7 (Arbeitsdienst) |
 
 Neu in Paket 4, ohne Vorgänger: `mandat_vorschau`, `zahlen_beenden`, `mandat_sperren`, `mandat_entsperren`, `zahler_setzen`, `forderung_stornieren`, `zahlung_zuruecknehmen`, `lastschrift_verwerfen`, `einzug_datei_verwerfen`, `einzug_abbrechen`, `einzug_abgelehnt`, `rueckgabe_aufloesen`, `monatslauf_jetzt`, `forderung_akte`, `ohne_mandat`, `klaerungen`; in `private`: die Hilfen für IBAN und Mandat (`iban_normalisieren`, `iban_schluessel`, `glaeubiger_vollstaendig`, `laufendes_mandat`, `gueltiges_mandat`, `mandat_anlegen`, `mandat_zum_aendern`, `mandat_ersetzt`, `mandat_lastschriften_beenden`, `mandat_sperren`, `pruefe_ohne_kopf`, `braucht_mandat`, `forderung_zahler`), `einstellung_text`, `einstellung_wahr`, `forderung_anlegen` (auch für die Pakete 5 bis 7), der berechnete Stand (`forderung_stand`, `forderung_einzugsstand`), die Zahlungen (`zahlung_buchen`, `zahlung_von_hand`, `erlass_von_hand`, `zahlung_eingabe_pruefen`, `pflichttext`, `klaerung_nach_hand`), die Bankarbeitstage (`ostersonntag`, `ist_bankarbeitstag`, `naechster_bankarbeitstag`, `bankarbeitstage_nach`, `einzugstag_im_monat`, `fruehester_einzugstag`), der Einzug (`einzug_anlegen`, `einzug_im_stand`, `einzug_summen`, `einzugsstand_wort`, `tag_text`, `lastschrift_schalten`, `lastschrift_entfaellt`, `lastschrift_posten_text`, `verwendungszweck`), die Rückgabe (`rueckgabe_folge_anwenden`, `rueckgabe_weg_pruefen`), die Läufe (`monatslauf`, `monatslauf_vorab` als Erweiterungsstelle für Paket 6, `monatslauf_einzug`, `monatslauf_erinnerung`, `lauf_fehler`, `mandate_erloeschen`, `pflichtmail_arten`), das Lesen (`laufende_lastschrift`, `forderung_zeile`) und die Schutz-Trigger `bankverbindung_schuetzen`, `mandat_schuetzen`, `zahlung_nur_anlegen`, `zahlung_pruefen`, `einzug_schuetzen`, `lastschrift_schuetzen`, `posten_schuetzen`, `rueckgabe_schuetzen`. Ersetzt per `create or replace`: `private.forderung_bezahlt` und `private.forderung_stornieren` (aus Paket 3, jetzt über Zahlungen), `private.onboarding_schritte` (Schritt `mandat`), `public.onboarding_abschliessen` (Name des Schritts), `public.mein_onboarding` (`mandat_vorschau`), `public.ich` (`braucht_mandat`, `hat_mandat`), `private.konto_loeschen_hindernisse` (offene Forderungen), `private.konto_loeschen_ausfuehren` (Mandate widerrufen, IBAN leeren, Verweise auf die Person leeren), `public.beitraege_vorschau` (`ohne_mandat`), `private.zuordnung_setzen` (Korrektur der Beitragsart bei bezahltem Beitrag, mit der neuen Hilfe `private.beitrag_korrektur_melden`). Dazu die Trigger `private.nicht_leeren`, `private.posten_einziehbar` und `private.forderung_betrag_fest`.
 
@@ -302,37 +294,47 @@ Neu in Paket 6, ohne Vorgänger: `entnahmen_zur_forderung`; in `private`: `monat
 
 | Alt | Art | Tabellen | Neu |
 |---|---|---|---|
-| `private.event_belegt` | H | events |  |
-| `private.event_erinnerung_bei_neuem_schluss` | T |  |  |
-| `private.event_erinnerungen` | H | events, person, sonstiges |  |
-| `private.event_nachgerueckt_melden` | T | events, sonstiges |  |
-| `private.event_nachruecken` | H | events, person |  |
-| `private.event_schluss` | H |  |  |
-| `private.event_wann` | H |  |  |
-| `private.pruefe_event_admin` | H |  |  |
-| `private.stunden_text` | H |  |  |
-| `private.wartelisten_raeumen` | H | events |  |
-| `public.delete_work_duty` | R | arbeitsdienst |  |
-| `public.event_abmelden` | R | events |  |
-| `public.event_admin_abmelden` | R | arbeitsdienst, events |  |
-| `public.event_admin_aendern` | R | events |  |
-| `public.event_admin_anmelden` | R | events, person |  |
-| `public.event_anmelden` | R | events |  |
-| `public.event_anmeldung_aendern` | R | events |  |
-| `public.event_anwesenheit_setzen` | R | arbeitsdienst, events |  |
-| `public.event_loeschen` | R | events |  |
-| `public.event_mein_wartelistenplatz` | R | events |  |
-| `public.event_mitglieder_benachrichtigen` | R | events, person, sonstiges |  |
-| `public.event_speichern` | R | events |  |
-| `public.event_stunden_gutschreiben` | R | arbeitsdienst, events |  |
-| `public.event_veroeffentlichen` | R | events |  |
-| `public.my_work_duty` | R | arbeitsdienst, beitrag |  |
-| `public.my_work_duty_entries` | R | arbeitsdienst |  |
-| `public.record_work_duty` | R | arbeitsdienst, person |  |
-| `public.remove_work_duty_rule` | R | arbeitsdienst |  |
-| `public.upsert_work_duty_rule` | R | arbeitsdienst, beitrag |  |
-| `public.work_duty_entries_for` | R | arbeitsdienst |  |
-| `public.work_duty_overview` | R | arbeitsdienst, beitrag, person |  |
+| `private.event_belegt` | H | events | `private.veranstaltung_belegt` |
+| `private.event_erinnerung_bei_neuem_schluss` | T |  | `private.veranstaltung_erinnerung_zuruecksetzen` |
+| `private.event_erinnerungen` | H | events, person, sonstiges | `private.veranstaltungen_erinnern` (stündlich über pg_cron; nimmt aus, wer in den letzten 24 Stunden `veranstaltung_neu` bekam) |
+| `private.event_nachgerueckt_melden` | T | events, sonstiges | `private.anmeldung_nachgerueckt_melden` |
+| `private.event_nachruecken` | H | events, person | `private.veranstaltung_nachruecken` (nur wer nachrücken kann: laufende Mitgliedschaft, nicht gesperrt) |
+| `private.event_schluss` | H |  | `private.veranstaltung_schluss` |
+| `private.event_wann` | H |  | `private.veranstaltung_wann` |
+| `private.pruefe_event_admin` | H |  | `private.pruefe_darf_veranstaltungen` (volle Rechte; beim Arbeitseinsatz die Platzverwaltung über `private.pruefe_platzverwaltung`) |
+| `private.stunden_text` | H |  | `private.stunden_text` |
+| `private.wartelisten_raeumen` | H | events | entfällt (die Sperre lässt Anmeldungen stehen, Gesperrte rücken nicht nach; der Austritt meldet in `private.austritt_vollziehen` ab) |
+| `public.delete_work_duty` | R | arbeitsdienst | `arbeitsstunden_loeschen` |
+| `public.event_abmelden` | R | events | `veranstaltung_abmelden` |
+| `public.event_admin_abmelden` | R | arbeitsdienst, events | `anmeldung_abmelden` |
+| `public.event_admin_aendern` | R | events | `anmeldung_setzen` |
+| `public.event_admin_anmelden` | R | events, person | `anmeldung_anlegen` |
+| `public.event_anmelden` | R | events | `veranstaltung_anmelden` |
+| `public.event_anmeldung_aendern` | R | events | `anmeldung_aendern` |
+| `public.event_anwesenheit_setzen` | R | arbeitsdienst, events | entfällt (`arbeitseinsatz_bestaetigen`, `arbeitseinsatz_bestaetigung_zuruecknehmen`) |
+| `public.event_loeschen` | R | events | `veranstaltung_loeschen` |
+| `public.event_mein_wartelistenplatz` | R | events | `mein_wartelistenplatz` |
+| `public.event_mitglieder_benachrichtigen` | R | events, person, sonstiges | `veranstaltung_ankuendigen` (Empfänger über `private.veranstaltung_rundnachricht`) |
+| `public.event_speichern` | R | events | `veranstaltung_speichern` |
+| `public.event_stunden_gutschreiben` | R | arbeitsdienst, events | entfällt (`arbeitseinsatz_bestaetigen`, `arbeitseinsatz_nachtragen`) |
+| `public.event_veroeffentlichen` | R | events | `veranstaltung_veroeffentlichen` |
+| `public.my_work_duty` | R | arbeitsdienst, beitrag | `mein_arbeitsdienst` |
+| `public.my_work_duty_entries` | R | arbeitsdienst | `meine_arbeitsstunden` |
+| `public.record_work_duty` | R | arbeitsdienst, person | `arbeitsstunden_eintragen` |
+| `public.remove_work_duty_rule` | R | arbeitsdienst | `arbeitsdienst_regel_entfernen` |
+| `public.upsert_work_duty_rule` | R | arbeitsdienst, beitrag | `arbeitsdienst_regel_speichern` (dazu `pflichtstunden_erstes_jahr`) |
+| `public.work_duty_entries_for` | R | arbeitsdienst | entfällt (die Verwaltung und die Platzverwaltung lesen `arbeitsstunden`) |
+| `public.work_duty_overview` | R | arbeitsdienst, beitrag, person | `arbeitsdienst_uebersicht` |
+| `private.event_aenderung_melden` | T | events, geld, sonstiges | `private.veranstaltung_aenderung_melden` (aus Paket 4 hierher verschoben) |
+| `private.event_forderung_abgleichen` | H | events, geld | `private.anmeldung_gebuehr_abgleichen` (erst ab dem Schluss; davor gibt es keine Gebühr) (aus Paket 4 hierher verschoben) |
+| `public.event_absagen` | R | events, geld | `veranstaltung_absagen` (Gebühren über `private.veranstaltung_gebuehren_absagen`) (aus Paket 4 hierher verschoben) |
+| `public.event_teilnehmer` | R | arbeitsdienst, events, geld, person | `veranstaltung_teilnehmer` (aus Paket 4 hierher verschoben) |
+| `public.event_verwaltung` | R | arbeitsdienst, events, geld | `veranstaltungen_uebersicht` (aus Paket 4 hierher verschoben) |
+| `public.events_fuer_mitglied` | R | events, geld | `veranstaltungen_fuer_mich` (aus Paket 4 hierher verschoben) |
+| `public.work_duty_settle_year` | R | arbeitsdienst, geld | `arbeitsdienst_abrechnen` (aus Paket 4 hierher verschoben) |
+| `public.work_duty_settlement_preview` | R | arbeitsdienst, geld | entfällt (`arbeitsdienst_uebersicht` zeigt den Betrag) (aus Paket 4 hierher verschoben) |
+
+Neu in Paket 7, ohne Vorgänger: `arbeitseinsatz_bestaetigen`, `arbeitseinsatz_bestaetigung_zuruecknehmen`, `arbeitseinsatz_nachtragen`, `arbeitseinsaetze`; in `private`: `anmeldung_pruefen` (Trigger: Stunden nur beim Arbeitseinsatz), `anmeldung_person_pruefen`, `veranstaltung_melden`, `veranstaltung_rundnachricht` (Empfänger der Rundnachrichten), `anmeldung_protokollieren` (ausdrückliche Einträge statt Trigger), `veranstaltung_gebuehr_text`, `veranstaltung_erstatten_melden`, `veranstaltungsgebuehren_erzeugen` (Lauf alle 15 Minuten), `veranstaltung_gebuehren_absagen`, `arbeitsdienst_soll` und `arbeitsdienst_ist` (die einen Stellen), `arbeitsdienst_abgerechnet`, `arbeitsdienst_regel_pruefen`, `arbeitsdienst_offene_jahre`, `mitgliedschaft_im_jahr`, `dieses_jahr` und der Schutz-Trigger `arbeitsdienst_abrechnung_schuetzen`. Ersetzt per `create or replace`: `private.austritt_vollziehen` (meldet von künftigen Veranstaltungen ab), `private.konto_loeschen_hindernisse` (nicht abgerechneter Arbeitsdienst).
 
 ## Paket 8
 

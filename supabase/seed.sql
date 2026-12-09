@@ -1,5 +1,5 @@
 -- ===========================================================================
--- Testbestand für den lokalen Stack (Umbau, Stand Paket 6)
+-- Testbestand für den lokalen Stack (Umbau, Stand Paket 7)
 --
 -- Nur für Entwicklung und Tests. Alle Personen sind erfunden, alle Adressen
 -- enden auf @tcm.local. Das Passwort gilt nur lokal: tcm-lokal-2026.
@@ -78,6 +78,24 @@
 --                                         Apfelschorle (gebucht von Eva),
 --                                         Bernd ein Radler, zurückgenommen,
 --                                         Clara zwei Wasser (Nachtrag von Vera)
+--
+-- Paket 7 ergänzt:
+--
+--   ein Sommerfest in 30 Tagen            20 Euro, Begleitpersonen erlaubt,
+--                                         vier Plätze: Anna mit einer
+--                                         Begleitperson, Clara, Kai über den
+--                                         Umschalter durch Eva; Bernd wartet
+--   ein Termin ohne Anmeldung             Mitgliederversammlung in 45 Tagen
+--   ein vergangener Arbeitseinsatz        vor 20 Tagen, 3 Stunden: Anna und
+--                                         Clara bestätigt
+--   ein künftiger Arbeitseinsatz          in 14 Tagen, Anna angemeldet
+--   Regeln für den Arbeitsdienst          erwachsener, paare und student je 8
+--                                         Stunden, im ersten Jahr 4, ab dem
+--                                         Vorjahr
+--   ein abgerechnetes Vorjahr             Saisonstart mit 8 Stunden: erfüllt
+--                                         für alle mit Mandat; Clara 3 Stunden
+--                                         und Gerd keine, je eine offene
+--                                         Forderung ohne Mandat
 --
 -- Die Ids sind fest, damit Tests von Hand und Aufrufe über die lokale API sie
 -- kennen: Personen 00000000-0000-4000-a000-0000000000xx, Anmeldungen
@@ -609,5 +627,87 @@ begin
     json_build_object('sub', '00000000-0000-4000-b000-000000000001', 'role', 'authenticated')::text, true);
   perform public.entnahme_buchen_fuer('00000000-0000-4000-a000-000000000006', '00000000-0000-4000-e000-000000000001', 2);
 
+  perform set_config('request.jwt.claims', null, true);
+end $$;
+
+-- ---------------------------------------------------------------------------
+-- Veranstaltungen und Arbeitsdienst (Paket 7). Die Verwaltung legt über die
+-- RPCs an; der vergangene Arbeitseinsatz und der im Vorjahr stehen direkt in
+-- der Tabelle, weil eine Veranstaltung in der Vergangenheit sich nicht
+-- veröffentlichen lässt. Die Abrechnung des Vorjahrs läuft über die RPC.
+-- ---------------------------------------------------------------------------
+insert into public.arbeitsdienst_regeln (beitragsart_id, gueltig_ab_jahr, pflichtstunden, pflichtstunden_erstes_jahr)
+select b.id, extract(year from now() at time zone 'Europe/Berlin')::integer - 1, 8, 4
+from public.beitragsarten b where b.code in ('erwachsener', 'paare', 'student');
+
+do $$
+declare
+  v_heute   date := (now() at time zone 'Europe/Berlin')::date;
+  v_vorjahr integer := extract(year from now() at time zone 'Europe/Berlin')::integer - 1;
+  v_fest    uuid;
+  v_einsatz uuid;
+  v_alt     uuid;
+  v_vj      uuid;
+begin
+  perform set_config('request.jwt.claims',
+    json_build_object('sub', '00000000-0000-4000-b000-000000000001', 'role', 'authenticated')::text, true);
+  v_fest := public.veranstaltung_speichern(null, 'fest', 'Sommerfest', 'Grillen und Doppel-Turnier für alle.', 'Clubhaus',
+    ((v_heute + 30) + time '15:00') at time zone 'Europe/Berlin', ((v_heute + 30) + time '22:00') at time zone 'Europe/Berlin',
+    true, ((v_heute + 25) + time '23:59') at time zone 'Europe/Berlin', 4, true, 2000, null, true);
+  perform public.veranstaltung_speichern(null, 'termin', 'Mitgliederversammlung', 'Tagesordnung folgt.', 'Clubhaus',
+    ((v_heute + 45) + time '19:00') at time zone 'Europe/Berlin', null, false, null, null, false, null, null, true);
+  v_einsatz := public.veranstaltung_speichern(null, 'arbeitseinsatz', 'Plätze herrichten', 'Bitte Arbeitshandschuhe mitbringen.', 'Anlage',
+    ((v_heute + 14) + time '09:00') at time zone 'Europe/Berlin', ((v_heute + 14) + time '12:00') at time zone 'Europe/Berlin',
+    true, null, 10, false, null, 3, true);
+
+  -- Anmeldungen: Anna mit Begleitung, Clara, Kai über Eva; Bernd wartet.
+  perform set_config('request.jwt.claims',
+    json_build_object('sub', '00000000-0000-4000-b000-000000000004', 'role', 'authenticated')::text, true);
+  perform public.veranstaltung_anmelden(v_fest, 1);
+  perform public.veranstaltung_anmelden(v_einsatz);
+  perform set_config('request.jwt.claims',
+    json_build_object('sub', '00000000-0000-4000-b000-000000000006', 'role', 'authenticated')::text, true);
+  perform public.veranstaltung_anmelden(v_fest);
+  perform set_config('request.jwt.claims',
+    json_build_object('sub', '00000000-0000-4000-b000-000000000007', 'role', 'authenticated')::text, true);
+  perform set_config('request.headers', json_build_object('x-tcm-person', '00000000-0000-4000-a000-000000000008')::text, true);
+  perform public.veranstaltung_anmelden(v_fest, 0, 'Bringt Kuchen mit');
+  perform set_config('request.headers', null, true);
+  perform set_config('request.jwt.claims',
+    json_build_object('sub', '00000000-0000-4000-b000-000000000005', 'role', 'authenticated')::text, true);
+  perform public.veranstaltung_anmelden(v_fest);
+
+  -- Vergangene Arbeitseinsätze: vor 20 Tagen und im Vorjahr.
+  perform set_config('request.jwt.claims', null, true);
+  insert into public.veranstaltungen (art, titel, ort, beginn, ende, stand, mit_anmeldung, stunden, veroeffentlicht_am, angelegt_von)
+  values ('arbeitseinsatz', 'Hecke schneiden', 'Anlage',
+          ((v_heute - 20) + time '09:00') at time zone 'Europe/Berlin', ((v_heute - 20) + time '12:00') at time zone 'Europe/Berlin',
+          'veroeffentlicht', true, 3, now() - interval '40 days', '00000000-0000-4000-a000-000000000001')
+  returning id into v_alt;
+  insert into public.veranstaltungen (art, titel, ort, beginn, ende, stand, mit_anmeldung, stunden, veroeffentlicht_am, angelegt_von)
+  values ('arbeitseinsatz', 'Saisonstart', 'Anlage',
+          make_timestamptz(v_vorjahr, 4, 12, 9, 0, 0, 'Europe/Berlin'), make_timestamptz(v_vorjahr, 4, 12, 17, 0, 0, 'Europe/Berlin'),
+          'veroeffentlicht', true, 8, make_timestamptz(v_vorjahr, 3, 1, 12, 0, 0, 'Europe/Berlin'), '00000000-0000-4000-a000-000000000001')
+  returning id into v_vj;
+  insert into public.anmeldungen (veranstaltung_id, person_id) values
+    (v_alt, '00000000-0000-4000-a000-000000000004'),
+    (v_alt, '00000000-0000-4000-a000-000000000006');
+  -- Im Vorjahr erfüllen alle mit Mandat ihr Soll beim Saisonstart; so
+  -- entsteht keine Forderung, die in einen Einzug geriete (die Tests aus
+  -- Paket 4 rechnen mit dem Einzugsbestand). Clara fehlen 5 Stunden, Gerd
+  -- alle 8.
+  insert into public.anmeldungen (veranstaltung_id, person_id)
+  select v_vj, ('00000000-0000-4000-a000-' || lpad(n::text, 12, '0'))::uuid
+  from unnest(array[1, 2, 3, 4, 5, 6, 10]) n;
+
+  -- Der Platzwart bestätigt, die Verwaltung rechnet das Vorjahr ab.
+  perform set_config('request.jwt.claims',
+    json_build_object('sub', '00000000-0000-4000-b000-000000000003', 'role', 'authenticated')::text, true);
+  perform public.arbeitseinsatz_bestaetigen(a.id,
+            case when a.person_id = '00000000-0000-4000-a000-000000000006' and a.veranstaltung_id = v_vj then 3 end)
+  from public.anmeldungen a where a.veranstaltung_id in (v_alt, v_vj);
+  perform set_config('request.jwt.claims',
+    json_build_object('sub', '00000000-0000-4000-b000-000000000001', 'role', 'authenticated')::text, true);
+  perform public.arbeitsdienst_abrechnen(v_vorjahr);
   perform set_config('request.jwt.claims', null, true);
 end $$;

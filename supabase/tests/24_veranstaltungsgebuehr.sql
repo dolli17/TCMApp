@@ -237,7 +237,10 @@ begin
   return next ok((select storniert_am is null from public.forderungen where id = v_fa), 'Die Gebühr in der Bankdatei bleibt stehen');
   return next ok(exists (select 1 from public.benachrichtigungen where art = 'storno_offen' and betrifft_id = a.person_id), 'Die Verwaltung bekommt storno_offen');
   return next is(tests.gebuehren(v, b.person_id), 2, 'Bei geänderten Begleitpersonen stehen die alte (in der Datei) und die neue nebeneinander');
-  return next is((tests.gebuehr(v, b.person_id)).betrag_cent, 2000, 'die neue hat den neuen Betrag');
+  return next is((select array_agg(f.betrag_cent order by f.betrag_cent) from public.forderungen f
+                    join public.anmeldungen x on x.id = f.anmeldung_id
+                   where x.veranstaltung_id = v and x.person_id = b.person_id and f.storniert_am is null),
+                 array[1000, 2000], 'die neue hat den neuen Betrag');
 end; $f$;
 
 create or replace function tests.test_gebuehr_bezahlt_und_erlassen()

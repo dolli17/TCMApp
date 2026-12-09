@@ -76,7 +76,11 @@ begin
       'veranstaltungen_fuer_mich', 'mein_wartelistenplatz', 'veranstaltung_anmelden', 'anmeldung_aendern',
       'veranstaltung_abmelden', 'veranstaltung_speichern', 'veranstaltung_veroeffentlichen', 'veranstaltung_absagen',
       'veranstaltung_loeschen', 'veranstaltung_ankuendigen', 'veranstaltungen_uebersicht', 'veranstaltung_teilnehmer',
-      'anmeldung_anlegen', 'anmeldung_setzen', 'anmeldung_abmelden'
+      'anmeldung_anlegen', 'anmeldung_setzen', 'anmeldung_abmelden',
+      'arbeitseinsatz_bestaetigen', 'arbeitseinsatz_bestaetigung_zuruecknehmen', 'arbeitseinsatz_nachtragen',
+      'arbeitseinsaetze', 'arbeitsstunden_eintragen', 'arbeitsstunden_loeschen', 'arbeitsdienst_regel_speichern',
+      'arbeitsdienst_regel_entfernen', 'arbeitsdienst_uebersicht', 'arbeitsdienst_abrechnen',
+      'mein_arbeitsdienst', 'meine_arbeitsstunden'
     ]) n),
     'authenticated ruft genau die RPCs für Person und Verwaltung auf (Pakete 1 bis 7)');
 
