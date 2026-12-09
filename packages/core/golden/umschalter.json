@@ -59,7 +59,13 @@
       "umschalterText": [
         "Ich (Eva)",
         "Kai Elternteil"
-      ]
+      ],
+      "abrechnungsPersonen": [
+        "eva",
+        "kai",
+        "lina"
+      ],
+      "abrechnungKopf": {}
     }
   },
   {
@@ -124,7 +130,15 @@
       "umschalterText": [
         "Ich (Eva)",
         "Kai Elternteil"
-      ]
+      ],
+      "abrechnungsPersonen": [
+        "eva",
+        "kai",
+        "lina"
+      ],
+      "abrechnungKopf": {
+        "x-tcm-person": "kai"
+      }
     }
   },
   {
@@ -187,7 +201,15 @@
       "umschalterText": [
         "Ich (Eva)",
         "Kai Elternteil"
-      ]
+      ],
+      "abrechnungsPersonen": [
+        "eva",
+        "kai",
+        "lina"
+      ],
+      "abrechnungKopf": {
+        "x-tcm-person": "lina"
+      }
     }
   },
   {
@@ -250,7 +272,13 @@
       "umschalterText": [
         "Ich (Eva)",
         "Kai Elternteil"
-      ]
+      ],
+      "abrechnungsPersonen": [
+        "eva",
+        "kai",
+        "lina"
+      ],
+      "abrechnungKopf": {}
     }
   },
   {
@@ -313,7 +341,13 @@
       "umschalterText": [
         "Ich (Eva)",
         "Kai Elternteil"
-      ]
+      ],
+      "abrechnungsPersonen": [
+        "eva",
+        "kai",
+        "lina"
+      ],
+      "abrechnungKopf": {}
     }
   },
   {
@@ -375,7 +409,13 @@
       "umschalterText": [
         "Ich (Eva)",
         "Kai Elternteil"
-      ]
+      ],
+      "abrechnungsPersonen": [
+        "eva",
+        "kai",
+        "lina"
+      ],
+      "abrechnungKopf": {}
     }
   },
   {
@@ -400,7 +440,129 @@
       "handelbarePersonen": [],
       "gewaehltePerson": null,
       "handelnKopf": {},
-      "umschalterText": []
+      "umschalterText": [],
+      "abrechnungsPersonen": [],
+      "abrechnungKopf": {}
+    }
+  },
+  {
+    "name": "nur Zahler: Abrechnung fuer Pia",
+    "input": {
+      "ich": {
+        "zugang": true,
+        "grund": null,
+        "theke": false,
+        "person": {
+          "id": "paul",
+          "vorname": "Paul",
+          "nachname": "Platzwart"
+        },
+        "rollen": [
+          "platzwart"
+        ],
+        "volle_rechte": false,
+        "mitglied": true,
+        "onboarding_offen": false,
+        "braucht_mandat": true,
+        "hat_mandat": true,
+        "personen": [
+          {
+            "id": "paul",
+            "vorname": "Paul",
+            "nachname": "Platzwart",
+            "minderjaehrig": false,
+            "mitglied": true,
+            "art": "selbst",
+            "onboarding_offen": false
+          },
+          {
+            "id": "pia",
+            "vorname": "Pia",
+            "nachname": "Platzwart",
+            "minderjaehrig": false,
+            "mitglied": true,
+            "art": "zahler",
+            "onboarding_offen": false
+          }
+        ]
+      },
+      "personId": "pia"
+    },
+    "output": {
+      "handelbarePersonen": [
+        "paul"
+      ],
+      "gewaehltePerson": "paul",
+      "handelnKopf": {},
+      "umschalterText": [
+        "Ich (Paul)"
+      ],
+      "abrechnungsPersonen": [
+        "paul",
+        "pia"
+      ],
+      "abrechnungKopf": {
+        "x-tcm-person": "pia"
+      }
+    }
+  },
+  {
+    "name": "nur Zahler: eigene Person",
+    "input": {
+      "ich": {
+        "zugang": true,
+        "grund": null,
+        "theke": false,
+        "person": {
+          "id": "paul",
+          "vorname": "Paul",
+          "nachname": "Platzwart"
+        },
+        "rollen": [
+          "platzwart"
+        ],
+        "volle_rechte": false,
+        "mitglied": true,
+        "onboarding_offen": false,
+        "braucht_mandat": true,
+        "hat_mandat": true,
+        "personen": [
+          {
+            "id": "paul",
+            "vorname": "Paul",
+            "nachname": "Platzwart",
+            "minderjaehrig": false,
+            "mitglied": true,
+            "art": "selbst",
+            "onboarding_offen": false
+          },
+          {
+            "id": "pia",
+            "vorname": "Pia",
+            "nachname": "Platzwart",
+            "minderjaehrig": false,
+            "mitglied": true,
+            "art": "zahler",
+            "onboarding_offen": false
+          }
+        ]
+      },
+      "personId": "paul"
+    },
+    "output": {
+      "handelbarePersonen": [
+        "paul"
+      ],
+      "gewaehltePerson": "paul",
+      "handelnKopf": {},
+      "umschalterText": [
+        "Ich (Paul)"
+      ],
+      "abrechnungsPersonen": [
+        "paul",
+        "pia"
+      ],
+      "abrechnungKopf": {}
     }
   }
 ]

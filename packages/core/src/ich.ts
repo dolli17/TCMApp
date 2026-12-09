@@ -11,6 +11,15 @@
  * und Personen mit art = vertretung. Fuer Personen mit art = zahler darf man
  * nicht handeln; man sieht nur ihre Abrechnung. Nennt der Kopf eine andere
  * Person, lehnt die Datenbank ab (istHandelnAbgelehnt in errors.ts).
+ *
+ * Welcher Kopf zu welchem Aufruf gehoert:
+ *
+ *   abrechnungKopf  alles, was private.abrechnung_fuer liest: heute
+ *                   mein_beitrag und meine_forderungen. Dort darf der Kopf
+ *                   auch eine Person mit art = zahler nennen.
+ *   handelnKopf     alle anderen Aufrufe (private.betroffene_person). Eine
+ *                   Person mit art = zahler bekommt dort keinen Kopf, sonst
+ *                   lehnte die Datenbank ab.
  */
 
 export type HandelnArt = "selbst" | "vertretung" | "zahler";
@@ -119,16 +128,48 @@ export function zahlerPersonen(ich: Ich): IchPerson[] {
   return ich.personen.filter((p) => p.art === "zahler");
 }
 
+/**
+ * Wessen Abrechnung man sehen kann: die eigene Person zuerst, dann die
+ * Vertretenen, dann die Personen mit art = zahler. Jede Person nur einmal.
+ */
+export function abrechnungsPersonen(ich: Ich): IchPerson[] {
+  const handelbar = handelbarePersonen(ich);
+  if (handelbar.length === 0) return [];
+  const gesehen = new Set(handelbar.map((p) => p.id));
+  const zahler = zahlerPersonen(ich).filter((p) => {
+    if (gesehen.has(p.id)) return false;
+    gesehen.add(p.id);
+    return true;
+  });
+  return [...handelbar, ...zahler];
+}
+
 /** Die gewaehlte Person, wenn sie erlaubt ist, sonst die eigene. Nie eine fremde. */
 export function gewaehltePerson(ich: Ich, personId: string | null | undefined): IchPerson | null {
   const erlaubt = handelbarePersonen(ich);
   return erlaubt.find((p) => p.id === personId) ?? erlaubt[0] ?? null;
 }
 
-/** Kopfzeilen fuer einen Aufruf: leer fuer die eigene Person, sonst der Kopf. */
+/**
+ * Kopfzeilen fuer einen Aufruf, der fuer die gewaehlte Person handelt: leer
+ * fuer die eigene Person, sonst der Kopf. Nur fuer handelbare Personen; fuer
+ * die Abrechnung gilt abrechnungKopf.
+ */
 export function handelnKopf(ich: Ich, personId: string | null | undefined): Record<string, string> {
   const selbst = eigenePerson(ich);
   const gewaehlt = handelbarePersonen(ich).find((p) => p.id === personId);
+  if (!gewaehlt || !selbst || gewaehlt.id === selbst.id) return {};
+  return { [HANDELN_KOPF]: gewaehlt.id };
+}
+
+/**
+ * Kopfzeilen fuer Aufrufe, die private.abrechnung_fuer lesen (mein_beitrag,
+ * meine_forderungen): der Kopf fuer eine Person aus abrechnungsPersonen, die
+ * nicht die eigene ist, sonst leer.
+ */
+export function abrechnungKopf(ich: Ich, personId: string | null | undefined): Record<string, string> {
+  const selbst = eigenePerson(ich);
+  const gewaehlt = abrechnungsPersonen(ich).find((p) => p.id === personId);
   if (!gewaehlt || !selbst || gewaehlt.id === selbst.id) return {};
   return { [HANDELN_KOPF]: gewaehlt.id };
 }

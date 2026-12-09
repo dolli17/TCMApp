@@ -3,8 +3,8 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
-  gewaehltePerson, HANDELN_KOPF, handelbarePersonen, handelnKopf, ichLesen, umschalterText, zahlerPersonen,
-  type Ich, type IchPerson,
+  abrechnungKopf, abrechnungsPersonen, gewaehltePerson, HANDELN_KOPF, handelbarePersonen, handelnKopf, ichLesen,
+  umschalterText, zahlerPersonen, type Ich, type IchPerson,
 } from "./ich";
 
 /**
@@ -16,6 +16,8 @@ import {
  *   ich-eltern.json    eltern@tcm.local    (Eva Elternteil, vertritt Kai und Lina)
  *   ich-theke.json     theke@tcm.local     (Thekengerät, keine Person)
  *   ich-gesperrt.json  gesperrt@tcm.local  (Gerd Gesperrt, kein Zugang)
+ *   ich-zahler.json    platzwart@tcm.local (Paul Platzwart, zahlt fuer Pia,
+ *                                           vertritt sie nicht)
  */
 const ordner = join(dirname(fileURLToPath(import.meta.url)), "beispiele");
 const beispiel = (name: string): unknown => JSON.parse(readFileSync(join(ordner, `ich-${name}.json`), "utf-8"));
@@ -24,6 +26,8 @@ const VERA = "00000000-0000-4000-a000-000000000001";
 const EVA = "00000000-0000-4000-a000-000000000007";
 const KAI = "00000000-0000-4000-a000-000000000008";
 const LINA = "00000000-0000-4000-a000-000000000009";
+const PAUL = "00000000-0000-4000-a000-000000000003";
+const PIA = "00000000-0000-4000-a000-000000000013";
 
 describe("ichLesen mit Antworten vom Stack", () => {
   it("Vorstand", () => {
@@ -72,6 +76,16 @@ describe("ichLesen mit Antworten vom Stack", () => {
       hat_mandat: false,
       personen: [],
     });
+  });
+
+  it("Zahler ohne Vertretung", () => {
+    const ich = ichLesen(beispiel("zahler"));
+    expect(ich.person?.id).toBe(PAUL);
+    expect(ich.rollen).toEqual(["platzwart"]);
+    expect(ich.personen.map((p) => [p.id, p.vorname, p.art, p.minderjaehrig])).toEqual([
+      [PAUL, "Paul", "selbst", false],
+      [PIA, "Pia", "zahler", false],
+    ]);
   });
 
   it("gesperrte Person: kein Zugang, mit Grund", () => {
@@ -128,6 +142,62 @@ const FAMILIE: Ich = {
   ...ichLesen(beispiel("eltern")),
   personen: [person(EVA, "Eva", "selbst"), person(KAI, "Kai", "vertretung"), person(LINA, "Lina", "zahler")],
 };
+
+/**
+ * Paul zahlt fuer Pia (echte Antwort vom Stack). Gegenprobe am Stack:
+ * mein_beitrag und meine_forderungen nehmen den Kopf mit Pia an, mein_profil
+ * lehnt ihn mit "Für diese Person darfst du nicht handeln." ab.
+ */
+describe("Zahler mit den echten Daten", () => {
+  const ich = ichLesen(beispiel("zahler"));
+
+  it("Pia steht nicht im Umschalter, aber in der Abrechnung", () => {
+    expect(handelbarePersonen(ich).map((p) => p.id)).toEqual([PAUL]);
+    expect(zahlerPersonen(ich).map((p) => p.id)).toEqual([PIA]);
+    expect(abrechnungsPersonen(ich).map((p) => p.id)).toEqual([PAUL, PIA]);
+  });
+
+  it("handelnKopf bleibt fuer Pia leer, abrechnungKopf nennt sie", () => {
+    expect(gewaehltePerson(ich, PIA)?.id).toBe(PAUL);
+    expect(handelnKopf(ich, PIA)).toEqual({});
+    expect(abrechnungKopf(ich, PIA)).toEqual({ [HANDELN_KOPF]: PIA });
+  });
+
+  it("abrechnungKopf leer fuer die eigene Person und Unbekannte", () => {
+    expect(abrechnungKopf(ich, PAUL)).toEqual({});
+    expect(abrechnungKopf(ich, "unbekannt")).toEqual({});
+    expect(abrechnungKopf(ich, null)).toEqual({});
+    expect(abrechnungKopf(ich, undefined)).toEqual({});
+  });
+});
+
+describe("Abrechnung", () => {
+  it("eigene Person, dann Vertretene, dann Zahler", () => {
+    expect(abrechnungsPersonen(FAMILIE).map((p) => p.vorname)).toEqual(["Eva", "Kai", "Lina"]);
+  });
+
+  it("jede Person nur einmal, auch wenn sie doppelt geliefert wird", () => {
+    const doppelt: Ich = {
+      ...FAMILIE,
+      personen: [...FAMILIE.personen, person(KAI, "Kai", "zahler"), person(LINA, "Lina", "zahler"), person(EVA, "Eva", "zahler")],
+    };
+    expect(abrechnungsPersonen(doppelt).map((p) => p.vorname)).toEqual(["Eva", "Kai", "Lina"]);
+  });
+
+  it("abrechnungKopf fuer Vertretene und Zahler, nicht fuer die eigene Person", () => {
+    expect(abrechnungKopf(FAMILIE, KAI)).toEqual({ [HANDELN_KOPF]: KAI });
+    expect(abrechnungKopf(FAMILIE, LINA)).toEqual({ [HANDELN_KOPF]: LINA });
+    expect(abrechnungKopf(FAMILIE, EVA)).toEqual({});
+  });
+
+  it("ohne Person (Theke, kein Zugang) gibt es niemanden", () => {
+    for (const name of ["theke", "gesperrt"]) {
+      const ich = ichLesen(beispiel(name));
+      expect(abrechnungsPersonen(ich)).toEqual([]);
+      expect(abrechnungKopf(ich, PIA)).toEqual({});
+    }
+  });
+});
 
 describe("Umschalter", () => {
   it("eigene Person zuerst, dann die Vertretenen; Zahler nicht", () => {

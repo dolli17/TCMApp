@@ -1,7 +1,9 @@
 /** Golden Files, Adapter des Bereichs grundlage (Paket 0). */
 
 import { translateDbError, type PostgresLikeError } from "../../errors";
-import { gewaehltePerson, handelbarePersonen, handelnKopf, ichLesen, umschalterText } from "../../ich";
+import {
+  abrechnungKopf, abrechnungsPersonen, gewaehltePerson, handelbarePersonen, handelnKopf, ichLesen, umschalterText,
+} from "../../ich";
 import { sichererWeiterPfad } from "../../weiterleitung";
 import { zugangsGrund } from "../../zugang";
 import type { Aufruf } from "../hilfen";
@@ -11,7 +13,7 @@ export const aufrufe: Record<string, Aufruf> = {
   zugangsGrund: (i) => zugangsGrund(i.wert as string | null | undefined),
   sichererWeiterPfad: (i) =>
     i.fallback === undefined ? sichererWeiterPfad(i.wert) : sichererWeiterPfad(i.wert, i.fallback as string),
-  // Ein Aufruf, vier Ergebnisse fuer dieselbe Eingabe. umschalterText steht
+  // Ein Aufruf, sechs Ergebnisse fuer dieselbe Eingabe. umschalterText steht
   // fuer jede handelbare Person in deren Reihenfolge.
   umschalter: (i) => {
     const ich = ichLesen(i.ich);
@@ -22,6 +24,8 @@ export const aufrufe: Record<string, Aufruf> = {
       gewaehltePerson: gewaehltePerson(ich, personId)?.id ?? null,
       handelnKopf: handelnKopf(ich, personId),
       umschalterText: handelbar.map((p) => umschalterText(ich, p)),
+      abrechnungsPersonen: abrechnungsPersonen(ich).map((p) => p.id),
+      abrechnungKopf: abrechnungKopf(ich, personId),
     };
   },
 };

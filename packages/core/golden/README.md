@@ -30,7 +30,7 @@ Was die Funktionen bedeuten, steht im Kommentar über der jeweiligen Funktion in
 
 - **`courtStatusAt.json`** deckt den Typ `CourtStatusKind` ab: jede Art (`frei`, `eigen`, `sucht`, `belegt`, `serie`, `gesperrt`, `knapp`, `vorbei`, `schluss`, `vorlauf`) kommt mit ihrem Text vor. `freeSlotsOfDay` benutzt dieselbe Funktion je Platz.
 - **`CHARGE_KIND_LABEL.json`** deckt den Typ `ChargeKind` ab: jede Forderungsart mit ihrer Bezeichnung, in der Reihenfolge von `CHARGE_KINDS`.
-- **`umschalter.json`** deckt die vier Funktionen des Umschalters aus `ich.ts` für dieselbe Eingabe ab. `input` ist `{ ich, personId }` (`ich` wie die Antwort von `public.ich()`), `output` ist `{ handelbarePersonen, gewaehltePerson, handelnKopf, umschalterText }`: die Ids der handelbaren Personen, die Id der gewählten Person (oder `null`), die Kopfzeilen und die Beschriftung jeder handelbaren Person in derselben Reihenfolge.
+- **`umschalter.json`** deckt die Funktionen des Umschalters aus `ich.ts` für dieselbe Eingabe ab. `input` ist `{ ich, personId }` (`ich` wie die Antwort von `public.ich()`), `output` ist `{ handelbarePersonen, gewaehltePerson, handelnKopf, umschalterText, abrechnungsPersonen, abrechnungKopf }`: die Ids der handelbaren Personen, die Id der gewählten Person (oder `null`), die Kopfzeilen und die Beschriftung jeder handelbaren Person in derselben Reihenfolge, dazu die Ids der Personen, deren Abrechnung man sieht (mit den Zahler-Personen), und die Kopfzeilen für Aufrufe, die die Abrechnung lesen (`mein_beitrag`, `meine_forderungen`).
 
 ## Woher die Fälle kommen
 

@@ -143,6 +143,17 @@ const FAMILIE = {
   ],
 };
 const THEKE = { ...FAMILIE, theke: true, person: null, braucht_mandat: false, hat_mandat: false, personen: [] };
+// beispiele/ich-zahler.json: Paul zahlt fuer Pia, vertritt sie aber nicht.
+const NUR_ZAHLER = {
+  ...FAMILIE,
+  person: { id: "paul", vorname: "Paul", nachname: "Platzwart" },
+  rollen: ["platzwart"],
+  mitglied: true,
+  personen: [
+    { ...umschalterPerson("paul", "Paul", "selbst"), nachname: "Platzwart", mitglied: true },
+    { ...umschalterPerson("pia", "Pia", "zahler"), nachname: "Platzwart", minderjaehrig: false },
+  ],
+};
 
 const umschalterFaelle: GoldenEingabe[] = [
   { name: "eigene Person gewaehlt", input: { ich: FAMILIE, personId: "eva" } },
@@ -152,6 +163,8 @@ const umschalterFaelle: GoldenEingabe[] = [
   { name: "nichts gewaehlt", input: { ich: FAMILIE, personId: null } },
   { name: "ohne Angabe", input: { ich: FAMILIE } },
   { name: "Theke ohne Person", input: { ich: THEKE, personId: "kai" } },
+  { name: "nur Zahler: Abrechnung fuer Pia", input: { ich: NUR_ZAHLER, personId: "pia" } },
+  { name: "nur Zahler: eigene Person", input: { ich: NUR_ZAHLER, personId: "paul" } },
 ];
 
 export const faelle: Record<string, GoldenEingabe[]> = {
