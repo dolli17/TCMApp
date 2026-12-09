@@ -40,10 +40,11 @@ Schema `tests` liegen, bis `pnpm db:reset` sie entfernt.
 | `19_gastgebuehr.sql` | Gastgebühr erst mit Spielbeginn durch den Lauf, je Gast eine, einmal je Buchung, Zahler bei Kindern und Mitgliedschaft vom Spieltag, Berichtigung nur mit vollen Rechten, im Einzug, bezahlt und erlassen, Gebühr 0 |
 | `20_getraenkekarte.sql` | Preise (eingefroren, nicht rückwirkend, geplant, Berliner Datum, zurücknehmen, Verlauf), Karte (aktiv mit Preis, stillgelegt, offenes Onboarding, Theke), Lesen und Schreiben der vier Tabellen, `getraenk_speichern` (Kategorie bleibt, doppelter Name, ohne Preis), Sortieren, Übersicht, jede RPC der Verwaltung nur mit vollen Rechten; dazu die Helfer für Paket 6 |
 | `21_entnahmen.sql` | Buchen mit jeder Prüfung, Regeln der Tabelle, selbst nur als Mitglied, Elternteil für Kind, Kind ohne Erlaubnis, Theke und Verwaltung buchen für andere, Storno je Rolle mit Fenster, Fenster 0 und fehlender Einstellung, Sperre von Monat und Zeile, Protokoll, `meine_entnahmen` und `meine_getraenke_summe`, Lesen, Sperre des abgerechneten Monats (auch Verschieben heraus) |
+| `22_getraenkemonat.sql` | Abrechnung des Getränkemonats (eine Forderung je Person, Sammeleintrag, Sperre), einmal je Monat auch nach Erlass und Storno, Nachholen, nur Stornierte, Ausgetretene und Gesperrte, ein Monat scheitert, Monatslauf mit Lastschrift, `entnahmen_zur_forderung`, `getraenkemonate`, Konto löschen, Rechte |
 | `99_runtests.sql` | Führt die Suite aus |
 | `alt/` | Die Tests vor dem Umbau. Jedes Paket holt seine Dateien übersetzt zurück. Ist der Ordner leer, fehlt nichts. |
 
-Die Dateien `01` bis `21` **definieren nur Funktionen** `tests.test_…`.
+Die Dateien `01` bis `22` **definieren nur Funktionen** `tests.test_…`.
 Ausgeführt wird alles in `99_runtests.sql`, jede Funktion in einer eigenen
 Transaktion, die danach zurückgerollt wird.
 
@@ -107,6 +108,8 @@ schreibt und nur die eigenen Zeilen liest.
 | `tests.entnahme(person, getraenk, angelegt_am, menge, quelle)` | Entnahme direkt in der Tabelle, Preis 200; den Monat setzt der Trigger |
 | `tests.monat_vor(n)`, `tests.mitte(monat)` | Monatserster n Monate vor dem laufenden; Mitte eines Monats, 12 Uhr in Berlin |
 | `tests.sperrmodi_entnahme(id)` | Sperrmodi auf der Zeile einer Entnahme (pgrowlocks) |
+| `tests.abrechnen(stichtag)` | `private.getraenke_abrechnen` wie im Monatslauf, ohne Anmeldung |
+| `tests.getraenkeforderungen(person)` | Getränkeforderungen einer Person, auch stornierte |
 
 Nach einem Wechsel auf `authenticated` oder `anon` besteht **kein** Zugriff
 mehr auf das Schema `tests`. Vor jedem weiteren Helfer deshalb zurück:

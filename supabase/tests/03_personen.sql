@@ -71,7 +71,7 @@ begin
       'entnahme_buchen', 'entnahme_buchen_fuer', 'entnahme_stornieren', 'getraenkekarte',
       'meine_entnahmen', 'meine_getraenke_summe', 'entnahmen_zur_forderung',
       'getraenk_speichern', 'getraenk_aktiv_setzen', 'getraenke_sortieren', 'getraenkepreis_setzen',
-      'getraenkepreis_entfernen', 'getraenke_uebersicht', 'getraenkepreis_verlauf'
+      'getraenkepreis_entfernen', 'getraenke_uebersicht', 'getraenkepreis_verlauf', 'getraenkemonate'
     ]) n),
     'authenticated ruft genau die RPCs für Person und Verwaltung auf (Pakete 1 bis 6)');
 
