@@ -52,8 +52,11 @@
 --
 --   acht Plätze                           Platz 1 bis Platz 8, P1 bis P8,
 --                                         Sandplatz
---   drei Buchungen der kommenden Woche    Anna mit Gast (morgen 18 Uhr, P1,
---                                         Gastgebühr), Bernd und Clara im
+--   drei Buchungen der kommenden Woche    Anna mit Gast (morgen 18 Uhr, P1;
+--                                         die Gastgebühr entsteht erst mit
+--                                         Spielbeginn durch den Lauf
+--                                         gastgebuehren_erzeugen, im Seed
+--                                         also keine), Bernd und Clara im
 --                                         Doppel mit Suche (übermorgen 17 Uhr,
 --                                         P2), Kai mit Lina (in drei Tagen
 --                                         16 Uhr, P3)
@@ -465,7 +468,8 @@ from generate_series(1, 8) nr;
 
 -- ---------------------------------------------------------------------------
 -- Buchungen (Paket 5) in der kommenden Woche, angelegt über die RPC als die
--- jeweilige Person: Anna mit Gast (Gastgebühr), Bernd mit Clara im Doppel
+-- jeweilige Person: Anna mit Gast (die Gastgebühr erzeugt erst der Lauf ab
+-- Spielbeginn; eine vergangene Buchung legt keine RPC an), Bernd mit Clara im Doppel
 -- mit Suche, Kai (Kind mit Zugang) mit Lina.
 -- ---------------------------------------------------------------------------
 do $$

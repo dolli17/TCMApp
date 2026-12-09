@@ -9,13 +9,14 @@
 --   13  jede RPC aus Abschnitt 5 weist ein Mitglied mit dem einen Text ab:
 --       test_platzverwaltung_rechte (die Stammdaten in 15_plaetze.sql)
 --   14  Verdrängen: derselbe Text bei Sperrung und Serie, die Suche endet,
---       die Gastgebühr ist storniert: test_verdraengen_gleich_bei_sperrung_und_serie
+--       eine Gastgebühr entsteht nicht: test_verdraengen_gleich_bei_sperrung_und_serie
 --   15  serie_beenden mit einem Tag in der Vergangenheit: test_serie_beenden
---   17  (Teil) Verdrängen vor Spielbeginn storniert die Gastgebühr, danach
---       bleibt sie: test_verdraengen_gleich_bei_sperrung_und_serie,
+--   17  (Teil) Verdrängen vor Spielbeginn: keine Gastgebühr; danach bleibt
+--       die erzeugte: test_verdraengen_gleich_bei_sperrung_und_serie,
 --       test_verdraengen_nach_spielbeginn
---   19  (Teil) Umsetzen ändert Bezeichnung und faellig_ab:
---       test_umsetzen_benachrichtigt_und_gastgebuehr
+--   19  (Teil) Umsetzen vor Spielbeginn berührt keine Forderung:
+--       test_umsetzen_benachrichtigt_und_gastgebuehr (nach dem Lauf:
+--       19_gastgebuehr.sql)
 --   21  Austritt: test_austritt
 --
 -- Übernommen aus alt/07_platzverwaltung.sql (Platzpflege und Arten stehen in
@@ -164,7 +165,8 @@ begin
   perform tests.act_as(b.auth_id);
   v_se := public.buchung_anlegen(v_p2, s1 + interval '2 hours', 'doppel', array[a.person_id], array['Gast'], true);
   perform set_config('role', 'postgres', true);
-  return next is(tests.gastgebuehren(v_sp) + tests.gastgebuehren(v_se), 2, 'Vorher sind die Gastgebühren offen');
+  return next is(tests.forderungen_der_belegung(v_sp) + tests.forderungen_der_belegung(v_se), 0,
+    'Vor Spielbeginn gibt es keine Gastgebühr');
 
   perform tests.act_as(pw.auth_id);
   perform public.sperrung_anlegen(array[v_p1], s1, s1 + interval '1 hour', 'platzpflege', 'Walzen', true);
@@ -179,7 +181,9 @@ begin
   return next is((select array_agg(storno_grund order by storno_grund) from public.belegungen where id in (v_sp, v_se)),
     array['Verdrängt: Training', 'Verdrängt: Walzen'], 'Storno-Grund „Verdrängt: <Grund>“');
   return next is((select bool_or(sucht_mitspieler) from public.belegungen where id in (v_sp, v_se)), false, 'Die Suche endet');
-  return next is(tests.gastgebuehren(v_sp) + tests.gastgebuehren(v_se), 0, 'Die Gastgebühren sind storniert');
+  perform tests.lauf();
+  return next is(tests.forderungen_der_belegung(v_sp) + tests.forderungen_der_belegung(v_se), 0,
+    'Verdrängt vor Spielbeginn: es entsteht keine Gastgebühr');
 end; $f$;
 
 /** Pflichtpunkt 17 (Teil): Verdrängen nach Spielbeginn lässt die Gebühr stehen. */
@@ -194,6 +198,7 @@ begin
   v_id := public.buchung_anlegen(v_platz, s1, 'einzel', '{}'::uuid[], array['Gast']);
   perform set_config('role', 'postgres', true);
   update public.belegungen set zeit = tstzrange(v_beginn, v_beginn + interval '1 hour', '[)') where id = v_id;
+  perform tests.lauf();
 
   perform tests.act_as(pw.auth_id);
   perform public.sperrung_anlegen(array[v_platz], now(), now() + interval '2 hours', 'platzpflege', 'Gewitter', true);
@@ -610,11 +615,7 @@ begin
     row('Deine Platzbuchung wurde verlegt',
         format('Die Buchung am %s wurde verlegt: neu am %s. Grund: Platz 1 unter Wasser', v_alt, private.belegung_text(v_id)))::text,
     'Titel und Text nennen alten und neuen Ort und den Grund');
-  select * into v_f from public.forderungen where belegung_id = v_id;
-  return next is(row(v_f.bezeichnung, v_f.faellig_ab, v_f.storniert_am is null)::text,
-    row('Gastgebühr ' || private.belegung_text(v_id), private.heute() + 5, true)::text,
-    'Die Gastgebühr bleibt, nennt den neuen Termin und wird an seinem Tag fällig');
-  return next ok(not private.forderung_einziehbar(v_f.id), 'vor dem Spieltag ist sie nicht einziehbar');
+  return next is(tests.forderungen_der_belegung(v_id), 0, 'Vor Spielbeginn berührt das Umsetzen keine Forderung, es gibt keine');
   return next is((select sucht_mitspieler from public.belegungen where id = v_id), true, 'Die Suche bleibt bestehen');
 end; $f$;
 
@@ -651,7 +652,6 @@ begin
   n_x := tests.name(x.person_id);
   v_eigen := tests.buchung(v_platz, tests.slot(2, 10), x.person_id, 'einzel', array[y.person_id]);
   insert into public.mitspieler (belegung_id, gast_name) values (v_eigen, 'Gast');
-  perform private.gastgebuehr_abgleichen(v_eigen);
   v_fremd := tests.buchung(v_platz, tests.slot(2, 12), z.person_id, 'doppel', array[x.person_id, y.person_id]);
   v_alt_eigen := tests.buchung(v_platz, tests.slot(-3, 10), x.person_id, 'einzel', array[y.person_id]);
   v_alt_fremd := tests.buchung(v_platz, tests.slot(-3, 12), z.person_id, 'einzel', array[x.person_id]);
@@ -662,7 +662,8 @@ begin
 
   return next is((select row(storniert_am is not null, storno_grund)::text from public.belegungen where id = v_eigen),
     '(t,"Mitgliedschaft beendet")', 'Eigene künftige Buchungen sind storniert');
-  return next is(tests.gastgebuehren(v_eigen), 0, 'mit ihnen die Gastgebühr');
+  perform tests.lauf();
+  return next is(tests.forderungen_der_belegung(v_eigen), 0, 'eine Gastgebühr entsteht für sie nicht');
   return next is((select text from public.benachrichtigungen where empfaenger_id = y.person_id and belegung_id = v_eigen),
     format('Die Buchung am %s ist storniert, weil %s nicht mehr Mitglied ist.', private.belegung_text(v_eigen), n_x),
     'Die Mitspieler erfahren es');

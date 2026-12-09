@@ -12,9 +12,14 @@
 --                 (my_bookings), offene_spiele (open_matches), tagesplan
 --                 (day_schedule), buchungsregeln (booking_settings, auch
 --                 für die Theke)
---   Gastgebühr    private.gastgebuehr_abgleichen ersetzt per create or
---                 replace die Erweiterungsstelle aus 20270101001600_plaetze.sql;
---                 sie ersetzt sync_guest_charges, waive_guest_charges und
+--   Gastgebühr    entsteht erst mit Spielbeginn (Entscheidung vom
+--                 09.12.2026): der Lauf private.gastgebuehren_erzeugen
+--                 (pg_cron 'gastgebuehren', alle 15 Minuten) erzeugt sie
+--                 einmal je Buchung; private.gastgebuehren_anlegen legt sie
+--                 an. private.gastgebuehr_abgleichen ersetzt per create or
+--                 replace die Erweiterungsstelle aus 20270101001600_plaetze.sql
+--                 und berichtigt danach nur mit vollen Rechten. Zusammen
+--                 ersetzen sie sync_guest_charges, waive_guest_charges und
 --                 gastgebuehr_entfallen.
 --
 -- Alle RPCs handeln für die betroffene Person (private.betroffene_person):
@@ -28,25 +33,132 @@
 
 -- ---------------------------------------------------------------------------
 -- 7. Gastgebühr
+--
+-- Entscheidung von Lucas vom 09.12.2026: Die Gastgebühr entsteht erst mit
+-- Spielbeginn. Bis dahin kann sich die Besetzung ändern und die Buchung
+-- storniert werden; entsteht die Forderung erst danach, steckt vor
+-- Spielbeginn keine Gebühr in einer Bankdatei, die wieder weg müsste.
+--
+--   private.gastgebuehren_erzeugen   der Lauf (pg_cron alle 15 Minuten),
+--                                    einmal je Buchung (gastgebuehr_am)
+--   private.gastgebuehr_abgleichen   danach die Berichtigung durch volle
+--                                    Rechte; vorher ohne Wirkung
 -- ---------------------------------------------------------------------------
 
 /**
- * DIE EINE STELLE für die Gastgebühr (Spezifikation 7). Läuft nach jedem
- * Anlegen, jeder Änderung der Besetzung, jedem Storno, jedem Verdrängen und
- * jedem Umsetzen. Die Aufrufer halten die Zeile der Belegung gesperrt.
+ * Legt p_anzahl Gastgebühren für eine Buchung an: für den Bucher und seine
+ * Mitgliedschaft vom Spieltag, fällig am Spieltag, mit dem Termin in der
+ * Bezeichnung, Betrag aus der Einstellung von jetzt. Bei Gebühr 0 keine.
+ * Der Aufrufer hält die Zeile der Belegung gesperrt.
+ */
+create function private.gastgebuehren_anlegen(p_belegung uuid, p_anzahl integer)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_b       public.belegungen;
+  v_gebuehr integer := private.einstellung_zahl('buchung.gastgebuehr_cent', 1000);
+  v_tag     date;
+  v_text    text;
+  v_mitgl   uuid;
+  v_id      uuid;
+begin
+  if coalesce(p_anzahl, 0) <= 0 or v_gebuehr <= 0 then
+    return;
+  end if;
+  select * into v_b from public.belegungen where id = p_belegung;
+  v_tag := (lower(v_b.zeit) at time zone 'Europe/Berlin')::date;
+  v_text := 'Gastgebühr ' || private.belegung_text(p_belegung);
+  -- Die Mitgliedschaft vom Spieltag, auch wenn die Person inzwischen
+  -- ausgetreten ist.
+  v_mitgl := private.mitgliedschaft_am(v_b.person_id, v_tag);
+  for i in 1 .. p_anzahl loop
+    v_id := private.forderung_anlegen(v_b.person_id, v_mitgl, 'gastgebuehr', v_gebuehr, v_text, null, v_tag);
+    update public.forderungen set belegung_id = p_belegung where id = v_id;
+  end loop;
+end;
+$$;
+
+/**
+ * Der Lauf (pg_cron alle 15 Minuten). Für jede geltende Buchung, die
+ * begonnen hat und noch nicht erfasst ist: je Gast eine Forderung, dann
+ * gastgebuehr_am setzen, auch ohne Gäste und bei Gebühr 0. Einmal je
+ * Buchung: Eine vom Vorstand stornierte Gebühr entsteht nicht neu.
  *
- *   Soll  die Zahl der Gäste; 0, wenn die Belegung storniert ist
+ * Eine Buchung, deren Zeile gerade jemand ändert, überspringt er; der
+ * nächste Lauf nimmt sie. Jede Buchung in einem eigenen Ausnahmeblock:
+ * Scheitert eine, bekommt die Verwaltung lauf_gescheitert, die übrigen
+ * laufen. Liefert die Zahl der erfassten Buchungen.
+ */
+create function private.gastgebuehren_erzeugen()
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_id     uuid;
+  v_gaeste integer;
+  v_zahl   integer := 0;
+  v_text   text;
+begin
+  -- Zwei Läufe gleichzeitig: der zweite wartet.
+  perform pg_advisory_xact_lock(hashtext('gastgebuehren_erzeugen'));
+
+  for v_id in
+    select b.id from public.belegungen b
+    where b.sorte = 'buchung' and b.storniert_am is null and b.gastgebuehr_am is null
+      and lower(b.zeit) <= now()
+    order by lower(b.zeit), b.id
+  loop
+    begin
+      -- Sperren und erneut prüfen: Inzwischen storniert oder erfasst, dann
+      -- nichts. Wer die Zeile gerade hält, ändert die Besetzung; dann der
+      -- nächste Lauf.
+      perform 1 from public.belegungen b
+       where b.id = v_id and b.storniert_am is null and b.gastgebuehr_am is null
+       for update skip locked;
+      continue when not found;
+
+      select count(*)::integer into v_gaeste
+      from public.mitspieler m where m.belegung_id = v_id and m.gast_name is not null;
+      perform private.gastgebuehren_anlegen(v_id, v_gaeste);
+      update public.belegungen set gastgebuehr_am = now() where id = v_id;
+      v_zahl := v_zahl + 1;
+    exception when others then
+      get stacked diagnostics v_text = message_text;
+      perform private.lauf_fehler('Gastgebühren', private.belegung_text(v_id), v_text);
+    end;
+  end loop;
+
+  return v_zahl;
+end;
+$$;
+
+select cron.schedule('gastgebuehren', '*/15 * * * *', 'select private.gastgebuehren_erzeugen()');
+
+/**
+ * DIE EINE STELLE für die Berichtigung der Gastgebühr (Spezifikation 7). Wird
+ * nach jedem Anlegen, jeder Änderung der Besetzung, jedem Storno, jedem
+ * Verdrängen und jedem Umsetzen aufgerufen; die Aufrufer halten die Zeile
+ * der Belegung gesperrt.
+ *
+ * Sie wirkt nur, wenn der Lauf die Buchung schon erfasst hat
+ * (gastgebuehr_am), die Buchung gilt und jemand mit vollen Rechten handelt.
+ * Sonst bleibt jede Forderung, wie sie ist: vor dem Lauf gibt es keine, ein
+ * Storno nach Spielbeginn lässt sie stehen, der Platzwart ändert nichts.
+ *
+ *   Soll  die Zahl der Gäste
  *   Ist   die nicht stornierten Gastgebühren dieser Belegung
  *
- * Zu wenige entstehen für den Bucher und seine laufende Mitgliedschaft,
- * fällig am Spieltag; bei Gebühr 0 keine. Zu viele werden storniert, was sich
+ * Zu wenige entstehen wie im Lauf. Zu viele werden storniert, was sich
  * stornieren lässt zuerst, darin die jüngste. Was sich nicht stornieren
  * lässt, bleibt; die Verwaltung erfährt es (storno_offen aus
  * private.forderung_stornieren oder, wenn bezahlt, gastgebuehr_pruefen). Eine
- * erlassene bleibt still. Die Mitgliedschaft ist die vom Spieltag. Nach Spielbeginn
- * gleicht nur ab, wer volle Rechte hat, und ein Storno lässt die Gebühr
- * stehen. Bezeichnung und Fälligkeit nicht bezahlter Gebühren folgen dem
- * Termin.
+ * erlassene bleibt still. Bezeichnung und Fälligkeit nicht bezahlter
+ * Gebühren folgen dem Termin, solange sie in keiner Bankdatei stecken.
  */
 create or replace function private.gastgebuehr_abgleichen(p_belegung uuid)
 returns void
@@ -56,24 +168,18 @@ set search_path = ''
 as $$
 declare
   v_b       public.belegungen;
-  v_gebuehr integer := private.einstellung_zahl('buchung.gastgebuehr_cent', 1000);
   v_soll    integer;
   v_ist     integer;
   v_zuviel  integer;
   v_text    text;
   v_tag     date;
-  v_grund   text;
   v_empfaenger uuid;
-  v_mitgl   uuid;
   v_id      uuid;
   v_f       record;
 begin
   select * into v_b from public.belegungen where id = p_belegung;
-  if not found or v_b.sorte <> 'buchung' then
-    return;
-  end if;
-
-  if lower(v_b.zeit) <= now() and (v_b.storniert_am is not null or not private.hat_volle_rechte()) then
+  if not found or v_b.sorte <> 'buchung' or v_b.gastgebuehr_am is null or v_b.storniert_am is not null
+     or not private.hat_volle_rechte() then
     return;
   end if;
 
@@ -81,7 +187,7 @@ begin
   v_tag  := (lower(v_b.zeit) at time zone 'Europe/Berlin')::date;
 
   -- Umsetzen: Was noch nicht in einer Bankdatei steckt oder bezahlt ist,
-  -- nennt den neuen Termin und wird erst an dessen Tag fällig.
+  -- nennt den neuen Termin.
   update public.forderungen f
      set bezeichnung = v_text, faellig_ab = v_tag
    where f.belegung_id = p_belegung and f.art = 'gastgebuehr' and f.storniert_am is null
@@ -90,9 +196,7 @@ begin
           -- Steckt sie schon in einer Bankdatei, bleibt sie, wie sie dort steht.
           or (private.forderung_stand(f.id) = 'angekuendigt' and private.forderung_einzugsstand(f.id) = 'entwurf'));
 
-  select case when v_b.storniert_am is not null then 0
-              else count(*) filter (where m.gast_name is not null)::integer end
-    into v_soll
+  select count(*) filter (where m.gast_name is not null)::integer into v_soll
   from public.mitspieler m where m.belegung_id = p_belegung;
   v_soll := coalesce(v_soll, 0);
 
@@ -100,17 +204,10 @@ begin
   from public.forderungen f
   where f.belegung_id = p_belegung and f.art = 'gastgebuehr' and f.storniert_am is null;
 
-  if v_ist < v_soll and v_gebuehr > 0 then
-    -- Die Mitgliedschaft vom Spieltag, auch wenn die Person inzwischen
-    -- ausgetreten ist und der Vorstand eine vergangene Buchung ändert.
-    v_mitgl := private.mitgliedschaft_am(v_b.person_id, v_tag);
-    for i in 1 .. v_soll - v_ist loop
-      v_id := private.forderung_anlegen(v_b.person_id, v_mitgl, 'gastgebuehr', v_gebuehr, v_text, null, v_tag);
-      update public.forderungen set belegung_id = p_belegung where id = v_id;
-    end loop;
+  if v_ist < v_soll then
+    perform private.gastgebuehren_anlegen(p_belegung, v_soll - v_ist);
   elsif v_ist > v_soll then
     v_zuviel := v_ist - v_soll;
-    v_grund := case when v_b.storniert_am is not null then 'Buchung storniert' else 'Gast ausgetragen' end;
 
     for v_f in
       select x.id, x.stand
@@ -143,7 +240,7 @@ begin
       else
         -- Steckt sie in einer Bankdatei oder einer eingereichten Lastschrift,
         -- bleibt sie stehen, und die Verwaltung bekommt storno_offen.
-        perform private.forderung_stornieren(v_f.id, v_grund);
+        perform private.forderung_stornieren(v_f.id, 'Gast ausgetragen');
       end if;
       v_zuviel := v_zuviel - 1;
     end loop;
@@ -1069,6 +1166,8 @@ end;
 $$;
 
 revoke execute on function
+  private.gastgebuehren_anlegen(uuid, integer),
+  private.gastgebuehren_erzeugen(),
   private.pruefe_platz_aktiv(uuid),
   private.pruefe_darf_buchen(),
   private.mitspieler_pruefen(uuid[]),

@@ -183,6 +183,7 @@ create table public.belegungen (
   angelegt_von     uuid references public.personen (id) on delete set null,
   angelegt_am      timestamptz not null default now(),
   ebusy_id         bigint unique,
+  gastgebuehr_am   timestamptz,
   -- Die Sorte der Art ist die Sorte der Belegung (Spezifikation 2.4). Ein
   -- Fremdschlüssel statt eines Triggers: Er gilt auch für den Tabellenbesitzer
   -- und lässt die Sorte einer benutzten Art nicht mehr wechseln.
@@ -220,6 +221,8 @@ comment on table public.belegungen is
 comment on column public.belegungen.person_id is 'Der Bucher; leer bei einer Sperrung.';
 comment on column public.belegungen.angelegt_von is 'Die handelnde Person; bei einem Elternteil für sein Kind der Elternteil.';
 comment on column public.belegungen.storno_grund is 'Nur über RPCs lesbar, nicht als Spalte für authenticated.';
+comment on column public.belegungen.gastgebuehr_am is
+  'Wann der Lauf private.gastgebuehren_erzeugen die Gastgebühren dieser Buchung erzeugt hat, auch ohne Gäste. Leer: noch nicht. Nicht für authenticated lesbar.';
 
 create index belegungen_platz_idx on public.belegungen (platz_id);
 create index belegungen_art_idx on public.belegungen (belegungsart_id, sorte);
@@ -228,6 +231,9 @@ create index belegungen_serie_idx on public.belegungen (serie_id);
 create index belegungen_storniert_von_idx on public.belegungen (storniert_von);
 create index belegungen_angelegt_von_idx on public.belegungen (angelegt_von);
 create index belegungen_zeit_idx on public.belegungen using gist (zeit);
+-- Für den Lauf der Gastgebühr: geltende Buchungen, die er noch nicht erfasst hat.
+create index belegungen_gastgebuehr_offen_idx on public.belegungen (lower(zeit))
+  where sorte = 'buchung' and storniert_am is null and gastgebuehr_am is null;
 
 -- Sperrungen immer; Buchungen nur, wenn die Platzverwaltung eine fremde
 -- anfasst (Spezifikation 5.3). Serie und Sperrung schreiben Sammeleinträge.
@@ -809,7 +815,7 @@ end;
 $$;
 
 /**
- * ERWEITERUNGSSTELLE. Gleicht die Gastgebühren einer Belegung ab
+ * ERWEITERUNGSSTELLE. Berichtigt die Gastgebühren einer Belegung
  * (Spezifikation 7). Hier ohne Wirkung; 20270101001700_buchungen.sql ersetzt
  * den Körper.
  */
@@ -962,7 +968,7 @@ create policy serien_lesen on public.serien
   for select to authenticated
   using ((select private.ist_mitglied()) or (select private.darf_plaetze()));
 
--- Storno-Grund, Filter der Suche und angelegt_von nur über RPCs.
+-- Storno-Grund, Filter der Suche, angelegt_von und gastgebuehr_am nur über RPCs.
 grant select (id, platz_id, zeit, sorte, belegungsart_id, person_id, serie_id, titel,
               storniert_am, sucht_mitspieler, angelegt_am)
   on public.belegungen to authenticated;
