@@ -37,4 +37,4 @@ Stand: 02.12.2026 (U7, U11, TCM-65). Web und App nennen dieselbe Sache gleich. W
 
 ## Einstellungen
 
-Namen und Erklärungen der Einstellungen stehen in `packages/core/src/einstellungen.ts`, nicht in `settings.label`/`settings.description`. Die Oberfläche zeigt nie den Schlüssel (`booking.lead_days`). Listen von Benachrichtigungsarten sind Häkchen mit deutschen Namen (`BENACHRICHTIGUNGS_ARTEN`). Kommt eine neue Einstellung oder Art dazu, gehört ihr Text dorthin.
+Namen und Erklärungen der Einstellungen stehen in der Tabelle `einstellungen` (`bezeichnung`, `beschreibung`); wer eine Einstellung per Migration anlegt, schreibt sie dort nach diesen Begriffen. `packages/core/src/einstellungen.ts` legt nur Reihenfolge und Gruppen der Seite fest (`EINSTELLUNGS_GRUPPEN`). Die Oberfläche zeigt nie den Schlüssel (`buchung.vorlauf_tage`). Beträge gibt man in Euro ein, auch wenn der Schlüssel auf `_cent` endet.

@@ -1,236 +1,182 @@
 /**
- * Einstellungen, wie die Oberflaeche sie zeigt
+ * Einstellungen, wie die Oberflaeche sie zeigt (Teil 11, Abschnitt 7)
  *
- * In der Tabelle settings stehen Schluessel wie "booking.guest_fee_cents",
- * Betraege in Cent und Listen als kommagetrennter Text. Das ist fuer die
- * Datenbank richtig, fuer den Vorstand aber nicht lesbar (U12). Hier steht,
- * wie jede bekannte Einstellung heisst, was sie bedeutet und wie sie
- * eingegeben wird. Label und Beschreibung aus der Datenbank gelten nur noch
- * fuer Schluessel, die hier (noch) fehlen.
+ * Bezeichnung und Beschreibung kommen aus der Tabelle einstellungen (Teil 9,
+ * Entscheidung 6). Hier stehen nur die Reihenfolge der Seite, welches Feld
+ * eine Einstellung bekommt, die Vorpruefung und das Objekt fuer
+ * einstellungen_setzen.
  *
- * Was gespeichert wird, bleibt dasselbe: Cent und Kommaliste. Umgerechnet
- * wird beim Anzeigen und beim Speichern, die Pruefung bleibt in set_setting.
+ * Die Vorpruefung nimmt dieselben Saetze wie private.einstellung_pruefen
+ * (20270101002500_einstellungen.sql). Sie verhindert nur, dass ein
+ * offensichtlich falscher Wert erst in der Datenbank scheitert; was gilt,
+ * entscheidet einstellungen_setzen.
  */
 
-import type { PainVersion } from "./sepa/types";
+import type { Json } from "./database.types";
+import type { Row } from "./client";
+import { isValidIban } from "./iban";
 import { parseAmountToCents } from "./money";
 
-export type EinstellungsArt =
-  /** Ganzzahl, Text, Uhrzeit oder Datum, wie value_type sagt */
-  | "einfach"
-  /** Betrag in Cent, eingegeben in Euro */
-  | "euro"
-  /** Kommaliste von Benachrichtigungsarten, als Haekchen */
-  | "liste"
-  /** Ein Wert aus einer festen Auswahl */
-  | "auswahl"
-  /** Ja oder nein, als Schalter */
-  | "schalter";
+/** Eine Zeile der Tabelle einstellungen, so weit die Oberflaeche sie braucht. */
+export type EinstellungZeile = Pick<
+  Row<"einstellungen">,
+  "schluessel" | "wert" | "art" | "bezeichnung" | "beschreibung" | "nur_verwaltung" | "minimum" | "maximum"
+>;
 
-export interface EinstellungsText {
-  label: string;
-  beschreibung?: string;
-  art?: EinstellungsArt;
-  optionen?: readonly { wert: string; label: string }[];
-  /** id des Felds, damit ein Hinweis direkt dorthin führt (?abschnitt=regeln#iban) */
-  anker?: string;
+// ---------------------------------------------------------------------------
+// Gruppen der Seite
+// ---------------------------------------------------------------------------
+
+export interface EinstellungsGruppe {
+  /** Der Teil des Schluessels vor dem Punkt. */
+  id: string;
+  titel: string;
+  /** Schluessel in der Reihenfolge der Anzeige. */
+  schluessel: readonly string[];
 }
 
-const PAIN_VERSIONEN: readonly { wert: PainVersion; label: string }[] = [
-  { wert: "pain.008.001.08", label: "pain.008.001.08" },
-  { wert: "pain.008.001.02", label: "pain.008.001.02" },
+/** Reihenfolge und Gruppierung der Seite. */
+export const EINSTELLUNGS_GRUPPEN: readonly EinstellungsGruppe[] = [
+  {
+    id: "buchung",
+    titel: "Platzbuchung",
+    schluessel: [
+      "buchung.vorlauf_tage", "buchung.max_offen", "buchung.oeffnung", "buchung.schluss",
+      "buchung.raster_minuten", "buchung.anzeige_minuten", "buchung.gastgebuehr_cent",
+    ],
+  },
+  {
+    id: "einzug",
+    titel: "Einzug",
+    schluessel: [
+      "einzug.automatisch", "einzug.tag", "einzug.vorlauf_tage", "einzug.mindestbetrag_cent", "einzug.eingezogen_nach_tagen",
+    ],
+  },
+  {
+    id: "sepa",
+    titel: "Lastschrift und Bankdatei",
+    schluessel: [
+      "sepa.glaeubiger_name", "sepa.glaeubiger_id", "sepa.glaeubiger_iban", "sepa.glaeubiger_bic", "sepa.pain_version",
+    ],
+  },
+  { id: "getraenke", titel: "Getränke", schluessel: ["getraenke.storno_minuten"] },
+  { id: "arbeitsdienst", titel: "Arbeitsdienst", schluessel: ["arbeitsdienst.stundensatz_cent"] },
+  { id: "schluessel", titel: "Schlüssel", schluessel: ["schluessel.pfand_cent"] },
+  {
+    id: "antrag",
+    titel: "Mitgliedsanträge",
+    schluessel: ["antrag.personen_hoechstens", "antrag.spam_tage", "antrag.abgelehnt_monate"],
+  },
+  { id: "konto", titel: "Konten", schluessel: ["konto.erinnerung_monate"] },
+  { id: "minderjaehrige", titel: "Minderjährige", schluessel: ["minderjaehrige.erlaubt"] },
+  { id: "protokoll", titel: "Protokoll", schluessel: ["protokoll.aufbewahrung_tage"] },
 ];
 
-/** Der Einzugstag steht als Zahl 1 bis 28 in der Tabelle (Board VwLastschrift). */
-const EINZUGSTAGE: readonly { wert: string; label: string }[] = Array.from({ length: 28 }, (_, i) => ({
-  wert: String(i + 1),
-  label: `${i + 1}. des Monats`,
-}));
-
-/** Der Monat steht als Zahl in der Tabelle, gewählt wird er beim Namen. */
-const MONATE: readonly { wert: string; label: string }[] = [
-  "Januar", "Februar", "März", "April", "Mai", "Juni",
-  "Juli", "August", "September", "Oktober", "November", "Dezember",
-].map((label, i) => ({ wert: String(i + 1), label }));
-
-export const EINSTELLUNGS_TEXTE: Readonly<Record<string, EinstellungsText>> = {
-  "booking.max_open_bookings": {
-    label: "Maximale offene Buchungen",
-    beschreibung:
-      "Wie viele künftige Buchungen ein Mitglied gleichzeitig haben darf. Mitspieler zählen mit. 0 bedeutet unbegrenzt.",
-  },
-  "booking.lead_days": {
-    label: "Buchungsvorlauf in Tagen",
-    beschreibung: "Buchbar ist alles innerhalb der nächsten so vielen Tage.",
-  },
-  "booking.opening_time": {
-    label: "Öffnungszeit",
-    beschreibung: "Früheste Startzeit einer Buchung.",
-  },
-  "booking.closing_time": {
-    label: "Schließzeit",
-    beschreibung: "Späteste Endzeit einer Buchung.",
-  },
-  "booking.slot_minutes": {
-    label: "Buchungsraster in Minuten",
-    beschreibung: "Buchungen beginnen nur auf diesem Raster (30 = zur vollen und zur halben Stunde).",
-  },
-  "booking.display_minutes": {
-    label: "Raster der Belegung in Minuten",
-    beschreibung: "In welchen Schritten die Belegung Zeilen zeigt. Gebucht wird im feineren Buchungsraster.",
-  },
-  "booking.guest_fee_cents": {
-    label: "Gastgebühr",
-    beschreibung:
-      "Je Gast, dem buchenden Mitglied berechnet und mit der nächsten Lastschrift eingezogen. 0,00 € = keine Gebühr.",
-    art: "euro",
-  },
-  "notifications.mail_kinds": {
-    label: "Auch per E-Mail",
-    beschreibung:
-      "Diese Benachrichtigungen gehen zusätzlich als E-Mail. Wer bei „E-Mails zu Buchungen“ auf „Alle“ steht, bekommt jede Art.",
-    art: "liste",
-  },
-  "notifications.push_kinds": {
-    label: "Auch als Push",
-    beschreibung:
-      "Diese Benachrichtigungen gehen zusätzlich als Push aufs Telefon. Ein Push darf auch Erfreuliches melden, das als E-Mail nur stören würde.",
-    art: "liste",
-  },
-  "drinks.min_debit_cents": {
-    label: "Mindestbetrag",
-    beschreibung: "Kleinere Beträge warten auf den nächsten Einzug, damit die Bankgebühr nicht höher ist als der Betrag.",
-    art: "euro",
-  },
-  "drinks.void_window_minutes": {
-    label: "Storno-Frist Getränke in Minuten",
-    beschreibung: "So lange darf ein Mitglied eine eigene Fehlbuchung selbst zurücknehmen.",
-  },
-  "sepa.creditor_id": {
-    label: "Gläubiger-ID",
-    beschreibung:
-      "Von der Bundesbank vergeben, aus eBuSy übernommen. Nicht ändern: Mit einer anderen ID gelten die bestehenden Mandate nicht mehr.",
-    anker: "glaeubiger-id",
-  },
-  "sepa.creditor_iban": {
-    label: "IBAN des Vereins",
-    beschreibung: "Auf dieses Konto geht das Geld.",
-    anker: "iban",
-  },
-  "sepa.creditor_bic": {
-    label: "BIC",
-    beschreibung: "Wird bei deutschen Konten meist nicht mehr gebraucht.",
-  },
-  "sepa.pain_version": {
-    label: "Format der Bankdatei",
-    beschreibung: "Fragt im Zweifel bei der Bank nach. Die meisten Sparkassen nehmen .08.",
-    art: "auswahl",
-    optionen: PAIN_VERSIONEN,
-  },
-  "sepa.prenotification_days": {
-    label: "Vorabankündigung",
-    beschreibung: "So viele Tage vor dem Einzug geht jedem Mitglied die Ankündigung mit Betrag und Datum zu (Pflicht vor jedem Einzug).",
-  },
-  "sepa.collection_day": {
-    label: "Einzugstag",
-    beschreibung: "Fester Tag im Monat. Angekündigte Forderungen mit Mandat kommen automatisch in diesen Einzug.",
-    art: "auswahl",
-    optionen: EINZUGSTAGE,
-  },
-  "sepa.return_deadline_days": {
-    label: "Frist für Rückläufer",
-    beschreibung:
-      "Danach gilt ein automatisch angelegter, eingereichter Einzug als abgeschlossen und jede Forderung ohne Rückläufer als bezahlt. Rückläufer kommen bis zu acht Wochen.",
-  },
-  "sepa.auto_collection": {
-    label: "Einzug automatisch",
-    beschreibung:
-      "Die App kündigt am Tag der Vorabankündigung alle einziehbaren Forderungen an, legt den Einzug an und schließt ihn nach der Frist für Rückläufer ab.",
-    art: "schalter",
-  },
-  "sepa.creditor_name": {
-    label: "Zahlungsempfänger",
-    beschreibung: "Name, den Mitglieder auf dem Kontoauszug sehen.",
-  },
-  "sepa.mandate_text_version": {
-    label: "Fassung des Mandatstexts",
-    beschreibung: "Nummer des Textes, dem Mitglieder in der App zustimmen. Wird erhöht, wenn sich der Text ändert.",
-  },
-  "fees.annual_run_month": {
-    label: "Monat des Beitragslaufs",
-    beschreibung: "Der Lauf wird trotzdem von Hand gestartet.",
-    art: "auswahl",
-    optionen: MONATE,
-  },
-  "fees.annual_run_day": {
-    label: "Tag des Beitragslaufs",
-    beschreibung: "Fälligkeitstag der Lastschrift für den Jahresbeitrag.",
-  },
-  "work_duty.hourly_rate_cents": {
-    label: "Stundensatz Arbeitsdienst",
-    beschreibung: "Womit nicht geleistete Stunden zum Jahresende abgerechnet werden.",
-    art: "euro",
-  },
-  "privacy.change_log_days": {
-    label: "Aufbewahrung des Änderungsprotokolls in Tagen",
-    beschreibung: "Ältere Einträge werden beim Aufräumen entfernt. 1095 Tage sind drei Jahre.",
-  },
-};
+/** Titel der Gruppe fuer Schluessel, die in keiner Gruppe stehen. */
+export const WEITERE_EINSTELLUNGEN = "Weitere";
 
 /**
- * Die Benachrichtigungsarten (notifications.kind) mit deutschem Namen, in der
- * Reihenfolge, in der die Haekchen stehen.
+ * Die Zeilen der Tabelle in Gruppen, wie die Seite sie zeigt. Gruppen ohne
+ * Zeile fallen weg (ein Mitglied sieht etwa sepa.* nicht). Was in keiner
+ * Gruppe steht, kommt am Ende unter „Weitere“, nach Schluessel sortiert; so
+ * fehlt nach einer neuen Migration nichts.
  */
-export const BENACHRICHTIGUNGS_ARTEN: readonly { kind: string; label: string }[] = [
-  { kind: "booking_displaced", label: "Buchung wegen Sperre oder Serie aufgehoben" },
-  { kind: "booking_cancelled", label: "Buchung storniert" },
-  { kind: "booking_moved", label: "Buchung auf anderen Platz umgesetzt" },
-  { kind: "booking_added", label: "Als Mitspieler eingetragen" },
-  { kind: "booking_removed", label: "Als Mitspieler ausgetragen" },
-  { kind: "player_joined", label: "Jemand spielt mit" },
-  { kind: "player_left", label: "Mitspieler hat abgesagt" },
-  { kind: "event_published", label: "Neue Veranstaltung" },
-  { kind: "event_changed", label: "Veranstaltung geändert" },
-  { kind: "event_cancelled", label: "Veranstaltung abgesagt" },
-  { kind: "event_promoted", label: "Von der Warteliste nachgerückt" },
-  { kind: "event_reminder", label: "Erinnerung an eine Veranstaltung" },
-  { kind: "team_invited", label: "Einladung in eine Mannschaft" },
-  { kind: "team_invitation_answered", label: "Einladung in die Mannschaft beantwortet (Mannschaftsführer)" },
-  { kind: "team_removed", label: "Aus der Mannschaft ausgetragen" },
-  { kind: "team_left", label: "Spieler hat die Mannschaft verlassen (Mannschaftsführer)" },
-  { kind: "charge_announced", label: "Lastschrift angekündigt" },
-  { kind: "charge_returned", label: "Lastschrift zurückgekommen" },
-  { kind: "application_new", label: "Neuer Aufnahmeantrag (Verwaltung)" },
-  { kind: "account_deletion_requested", label: "Kontolöschung beantragt (Verwaltung)" },
+export function einstellungenGruppieren<Z extends { schluessel: string }>(
+  zeilen: readonly Z[],
+): { id: string; titel: string; zeilen: Z[] }[] {
+  const nachSchluessel = new Map(zeilen.map((z) => [z.schluessel, z]));
+  const vergeben = new Set<string>();
+  const gruppen: { id: string; titel: string; zeilen: Z[] }[] = [];
+  for (const g of EINSTELLUNGS_GRUPPEN) {
+    const drin = g.schluessel.flatMap((s) => {
+      const z = nachSchluessel.get(s);
+      if (!z) return [];
+      vergeben.add(s);
+      return [z];
+    });
+    if (drin.length > 0) gruppen.push({ id: g.id, titel: g.titel, zeilen: drin });
+  }
+  const rest = zeilen
+    .filter((z) => !vergeben.has(z.schluessel))
+    .sort((a, b) => a.schluessel.localeCompare(b.schluessel));
+  if (rest.length > 0) gruppen.push({ id: "weitere", titel: WEITERE_EINSTELLUNGEN, zeilen: rest });
+  return gruppen;
+}
+
+// ---------------------------------------------------------------------------
+// Eingabefeld
+// ---------------------------------------------------------------------------
+
+/** Formate der Bankdatei, die einstellung_pruefen annimmt. */
+const PAIN_VERSIONEN = ["pain.008.001.08", "pain.008.001.02"] as const;
+
+/** Was Minderjaehrige selbst duerfen: die Werte, die einstellung_pruefen annimmt. */
+const MINDERJAEHRIGE_ERLAUBT: readonly { wert: string; bezeichnung: string }[] = [
+  { wert: "plaetze_buchen", bezeichnung: "Plätze buchen" },
+  { wert: "getraenke", bezeichnung: "Getränke buchen" },
+  { wert: "veranstaltungen", bezeichnung: "Zu Veranstaltungen anmelden" },
 ];
 
-export function einstellungsText(
-  e: { key: string; label: string | null; description: string | null },
-): Required<Pick<EinstellungsText, "label" | "art">> & EinstellungsText {
-  const bekannt = EINSTELLUNGS_TEXTE[e.key];
-  if (bekannt) return { art: "einfach", ...bekannt };
-  return {
-    label: e.label ?? e.key,
-    ...(e.description ? { beschreibung: e.description } : {}),
-    art: e.key.endsWith("_cents") ? "euro" : "einfach",
-  };
+export type EinstellungsEingabe =
+  /** Ganzzahl; Grenzen aus der Tabelle. */
+  | { feld: "zahl"; minimum: number | null; maximum: number | null }
+  /** Kommazahl (art dezimal). */
+  | { feld: "kommazahl" }
+  /** Betrag in Cent, eingegeben in Euro; Grenzen in Cent. */
+  | { feld: "euro"; minimum: number | null; maximum: number | null }
+  | { feld: "text" }
+  | { feld: "schalter" }
+  /** HH:MM */
+  | { feld: "uhrzeit" }
+  /** YYYY-MM-DD */
+  | { feld: "datum" }
+  /** Ein Wert aus einer festen Auswahl. */
+  | { feld: "auswahl"; optionen: readonly { wert: string; bezeichnung: string }[] }
+  /** Mehrere Werte; mit Optionen als Haekchen, ohne als freie Liste. */
+  | { feld: "liste"; optionen: readonly { wert: string; bezeichnung: string }[] | null };
+
+/** Welches Feld die Oberflaeche zeigt, aus art und Schluessel. */
+export function einstellungsEingabe(zeile: Pick<EinstellungZeile, "schluessel" | "art" | "minimum" | "maximum">): EinstellungsEingabe {
+  if (zeile.schluessel === "sepa.pain_version") {
+    return { feld: "auswahl", optionen: PAIN_VERSIONEN.map((v) => ({ wert: v, bezeichnung: v })) };
+  }
+  switch (zeile.art) {
+    case "ganzzahl":
+      return zeile.schluessel.endsWith("_cent")
+        ? { feld: "euro", minimum: zeile.minimum, maximum: zeile.maximum }
+        : { feld: "zahl", minimum: zeile.minimum, maximum: zeile.maximum };
+    case "dezimal":
+      return { feld: "kommazahl" };
+    case "wahrheitswert":
+      return { feld: "schalter" };
+    case "uhrzeit":
+      return { feld: "uhrzeit" };
+    case "datum":
+      return { feld: "datum" };
+    case "liste":
+      return { feld: "liste", optionen: zeile.schluessel === "minderjaehrige.erlaubt" ? MINDERJAEHRIGE_ERLAUBT : null };
+    default:
+      return { feld: "text" };
+  }
 }
 
-/** "a, b,,c" -> ["a", "b", "c"] */
-export function listeAusWert(wert: unknown): string[] {
-  if (typeof wert !== "string") return [];
-  return wert.split(",").map((s) => s.trim()).filter(Boolean);
-}
+/** Was ein Eingabefeld haelt: Text, Schalter oder Liste. */
+export type EinstellungsEingabeWert = string | boolean | readonly string[];
 
-/**
- * Die Haekchen einer Liste: alle bekannten Arten und dazu, was sonst noch im
- * Wert steht. Eine Art, die hier niemand eingetragen hat, faellt so beim
- * Speichern nicht still heraus.
- */
-export function listenOptionen(wert: unknown): { kind: string; label: string }[] {
-  const bekannt = new Set(BENACHRICHTIGUNGS_ARTEN.map((a) => a.kind));
-  const fremd = listeAusWert(wert).filter((k) => !bekannt.has(k));
-  return [...BENACHRICHTIGUNGS_ARTEN, ...fremd.map((kind) => ({ kind, label: kind }))];
+/** Der gespeicherte Wert als Wert fuer das Eingabefeld. */
+export function einstellungsEingabeWert(zeile: Pick<EinstellungZeile, "schluessel" | "art" | "wert" | "minimum" | "maximum">): EinstellungsEingabeWert {
+  const e = einstellungsEingabe(zeile);
+  const w = zeile.wert;
+  switch (e.feld) {
+    case "schalter":
+      return w === true;
+    case "liste":
+      return Array.isArray(w) ? w.filter((x): x is string => typeof x === "string") : [];
+    case "euro":
+      return centsAlsEingabe(w);
+    default:
+      return w === null || w === undefined ? "" : typeof w === "object" ? JSON.stringify(w) : String(w);
+  }
 }
 
 /** 1500 -> "15,00", fuer ein Eingabefeld ohne Waehrungszeichen */
@@ -251,25 +197,149 @@ export function euroEingabeAlsCents(eingabe: string): string | null {
   }
 }
 
+// ---------------------------------------------------------------------------
+// Vorpruefung und Aenderung
+// ---------------------------------------------------------------------------
+
+type Umwandlung = { ok: true; wert: Json } | { ok: false; meldung: string };
+
+const GANZZAHL_GRENZE = 2147483647;
+
+function kein(text: string, zeile: Pick<EinstellungZeile, "bezeichnung">): Umwandlung {
+  return { ok: false, meldung: `"${text}" ist kein gültiger Wert für ${zeile.bezeichnung}.` };
+}
+
+function alsText(eingabe: EinstellungsEingabeWert): string {
+  if (typeof eingabe === "string") return eingabe;
+  if (typeof eingabe === "boolean") return String(eingabe);
+  return JSON.stringify(eingabe);
+}
+
 /**
- * Prueft eine Eingabe nach value_type, bevor irgendetwas gespeichert wird.
- *
- * Dieselben Regeln wie in set_setting, nur frueher: scheitert der dritte von
- * fuenf Werten erst in der Datenbank, waeren die ersten beiden schon
- * geschrieben. null heisst gueltig, sonst steht da, was fehlt.
+ * Wandelt eine Eingabe in den Wert, den einstellungen_setzen erwartet, und
+ * prueft ihn wie private.einstellung_pruefen: erst die Art, dann die Laenge
+ * bei Text, dann die Grenzen, dann die Regeln einzelner Schluessel.
  */
-export function einstellungsEingabeFehler(valueType: string, wert: string): string | null {
-  const w = wert.trim();
-  switch (valueType) {
-    case "integer":
-      return /^\d+$/.test(w) && Number(w) <= 2147483647 ? null : "Bitte eine ganze Zahl ab 0 eingeben.";
-    case "time":
-      return /^([01]?\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/.test(w) ? null : "Bitte eine Uhrzeit eingeben, z. B. 08:00.";
-    case "date":
-      return /^\d{4}-\d{2}-\d{2}$/.test(w) && !Number.isNaN(Date.parse(w)) ? null : "Bitte ein Datum eingeben.";
-    case "boolean":
-      return /^(true|false)$/.test(w) ? null : "Bitte ja oder nein wählen.";
-    default:
-      return null;
+function umwandeln(zeile: EinstellungZeile, eingabe: EinstellungsEingabeWert): Umwandlung {
+  const e = einstellungsEingabe(zeile);
+  const roh = alsText(eingabe);
+  const t = typeof eingabe === "string" ? eingabe.trim() : roh;
+  let wert: Json;
+
+  switch (e.feld) {
+    case "zahl":
+    case "euro": {
+      const cent = e.feld === "euro" ? euroEingabeAlsCents(t) : /^-?\d+$/.test(t) ? t : null;
+      const n = cent === null ? NaN : Number(cent);
+      if (!Number.isInteger(n) || Math.abs(n) > GANZZAHL_GRENZE) return kein(t, zeile);
+      const { minimum: min, maximum: max } = zeile;
+      if (min !== null && max !== null && (n < min || n > max)) {
+        return { ok: false, meldung: `${zeile.bezeichnung} muss zwischen ${min} und ${max} liegen.` };
+      }
+      if (min !== null && n < min) return { ok: false, meldung: `${zeile.bezeichnung} muss mindestens ${min} sein.` };
+      if (max !== null && n > max) return { ok: false, meldung: `${zeile.bezeichnung} darf höchstens ${max} sein.` };
+      return { ok: true, wert: n };
+    }
+    case "kommazahl": {
+      const n = Number(t.replace(",", "."));
+      if (t === "" || !Number.isFinite(n)) return kein(t, zeile);
+      return { ok: true, wert: n };
+    }
+    case "schalter":
+      if (typeof eingabe === "boolean") return { ok: true, wert: eingabe };
+      if (t === "true" || t === "false") return { ok: true, wert: t === "true" };
+      return kein(t, zeile);
+    case "uhrzeit":
+      return /^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(t) ? { ok: true, wert: t } : kein(t, zeile);
+    case "datum": {
+      if (!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(t)) return kein(t, zeile);
+      const [j, m, d] = t.split("-").map(Number) as [number, number, number];
+      const tag = new Date(Date.UTC(j, m - 1, d));
+      const echt = tag.getUTCFullYear() === j && tag.getUTCMonth() === m - 1 && tag.getUTCDate() === d;
+      return echt ? { ok: true, wert: t } : kein(t, zeile);
+    }
+    case "liste": {
+      if (!Array.isArray(eingabe)) return kein(t, zeile);
+      const liste = eingabe as readonly string[];
+      if (e.optionen) {
+        const erlaubt = new Set(e.optionen.map((o) => o.wert));
+        const fremd = liste.find((x) => !erlaubt.has(x));
+        if (fremd !== undefined) return kein(fremd, zeile);
+        // Jeder Eintrag einmal, in fester Reihenfolge, wie die Datenbank speichert.
+        return { ok: true, wert: [...new Set(liste)].sort() };
+      }
+      return { ok: true, wert: [...liste] };
+    }
+    case "auswahl":
+      if (!e.optionen.some((o) => o.wert === t)) return kein(t, zeile);
+      wert = t;
+      break;
+    case "text":
+      if (typeof eingabe !== "string") return kein(roh, zeile);
+      if (t.length > 200) return { ok: false, meldung: `${zeile.bezeichnung} darf höchstens 200 Zeichen lang sein.` };
+      wert = t;
+      break;
   }
+
+  if (zeile.schluessel === "sepa.glaeubiger_iban") {
+    // Wie private.iban_normalisieren: ohne Leerraum, gross geschrieben; leer bleibt leer.
+    const iban = t.replace(/\s/g, "").toUpperCase();
+    if (iban === "") return { ok: true, wert: "" };
+    if (!isValidIban(iban)) return { ok: false, meldung: "Die IBAN des Vereins ist ungültig." };
+    return { ok: true, wert: iban };
+  }
+  return { ok: true, wert };
+}
+
+/**
+ * Vorpruefung einer Eingabe nach art, minimum und maximum, mit denselben
+ * Saetzen wie private.einstellung_pruefen. null heisst: gueltig.
+ */
+export function einstellungsEingabeFehler(zeile: EinstellungZeile, wert: EinstellungsEingabeWert): string | null {
+  const u = umwandeln(zeile, wert);
+  return u.ok ? null : u.meldung;
+}
+
+function gleich(a: Json | undefined, b: Json | undefined): boolean {
+  return JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+}
+
+export interface EinstellungenAenderung {
+  /** Fuer einstellungen_setzen(p_werte): nur die geaenderten Schluessel. Leer heisst: nichts zu speichern. */
+  werte: Record<string, Json>;
+  /** Je Schluessel der Satz, warum die Eingabe nicht passt. Ist hier etwas, nicht speichern. */
+  fehler: { schluessel: string; meldung: string }[];
+}
+
+/**
+ * Baut aus den Eingaben der Seite das Objekt fuer einstellungen_setzen: nur
+ * Schluessel, deren Wert sich geaendert hat, in der Form, die die Datenbank
+ * erwartet (Zahl, Wahrheitswert, Text, Liste; Euro als Cent). Eingaben zu
+ * unbekannten Schluesseln fallen weg. Prueft zuletzt, wie die Datenbank,
+ * dass die Oeffnung vor dem Schluss liegt.
+ */
+export function einstellungenAenderung(
+  zeilen: readonly EinstellungZeile[],
+  eingaben: Readonly<Record<string, EinstellungsEingabeWert>>,
+): EinstellungenAenderung {
+  const werte: Record<string, Json> = {};
+  const fehler: EinstellungenAenderung["fehler"] = [];
+  for (const zeile of zeilen) {
+    if (!Object.hasOwn(eingaben, zeile.schluessel)) continue;
+    const u = umwandeln(zeile, eingaben[zeile.schluessel]!);
+    if (!u.ok) fehler.push({ schluessel: zeile.schluessel, meldung: u.meldung });
+    else if (!gleich(u.wert, zeile.wert)) werte[zeile.schluessel] = u.wert;
+  }
+
+  const jetzt = (s: string) => {
+    if (Object.hasOwn(werte, s)) return werte[s];
+    return zeilen.find((z) => z.schluessel === s)?.wert;
+  };
+  const oeffnung = jetzt("buchung.oeffnung");
+  const schluss = jetzt("buchung.schluss");
+  const geaendert = Object.hasOwn(werte, "buchung.oeffnung") || Object.hasOwn(werte, "buchung.schluss");
+  if (geaendert && typeof oeffnung === "string" && typeof schluss === "string" && oeffnung >= schluss) {
+    fehler.push({ schluessel: "buchung.schluss", meldung: "Die Öffnung muss vor dem Schluss liegen." });
+  }
+  return { werte, fehler };
 }
