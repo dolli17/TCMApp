@@ -1,0 +1,33 @@
+{
+  "id": "00000000-0000-4000-a000-000000000004",
+  "lk": null,
+  "ort": "Musterstadt",
+  "plz": "77777",
+  "land": "DE",
+  "email": "anna@tcm.local",
+  "mobil": "0170 00000004",
+  "titel": null,
+  "anrede": "frau",
+  "strasse": "Teststraße 4",
+  "telefon": null,
+  "vorname": "Anna",
+  "mitglied": true,
+  "nachname": "Aufschlag",
+  "nuliga_id": null,
+  "geschlecht": "weiblich",
+  "hat_zugang": true,
+  "geburtsdatum": "1990-01-30",
+  "notfall_name": null,
+  "minderjaehrig": false,
+  "mitgliedschaft": {
+    "ende": null,
+    "beginn": "2015-04-01",
+    "nummer": "4",
+    "spielrecht": "eigener_verein",
+    "gekuendigt_am": null,
+    "spielrecht_seit": null
+  },
+  "notfall_telefon": null,
+  "notfall_beziehung": null,
+  "staatsangehoerigkeit": null
+}

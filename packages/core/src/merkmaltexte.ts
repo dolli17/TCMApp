@@ -1,59 +1,45 @@
 /**
- * Beschreibungen der Einwilligungen in der richtigen Anrede (U71).
+ * Beschreibungen der Merkmale in der richtigen Anrede (U71).
  *
- * Die Beschreibung eines Merkmals steht in der Datenbank und ist für beide
- * Sichten dieselbe. Das passt nicht: im Konto liest das Mitglied über sich
- * selbst und wird geduzt, in der Verwaltung liest der Vorstand über jemand
- * anderen. „Darf die Person …“ klang im Konto wie ein Formular über Dritte,
- * „deine Platzbuchungen“ in der Verwaltung, als ginge es um den Vorstand.
+ * Die Beschreibung eines Merkmals steht in der Datenbank
+ * (merkmalsarten.beschreibung, geliefert von meine_merkmale() und
+ * person_merkmale() als code und beschreibung) und ist fuer beide Sichten
+ * dieselbe. Das passt nicht immer: im Konto liest das Mitglied ueber sich
+ * selbst und wird geduzt, in der Verwaltung liest der Vorstand ueber jemand
+ * anderen.
  *
- * Für die Merkmale, die das Onboarding und die Benachrichtigungen kennen,
- * steht hier der Text je Sicht. Alles andere - auch was der Vorstand selbst
- * anlegt - zeigt weiter die Beschreibung aus der Datenbank. Ändert der
- * Vorstand den Text eines dieser Merkmale, gilt seiner, solange er nicht mehr
- * der Ausgangstext ist (siehe AUSGANG).
+ * Fuer die Merkmale, deren Ausgangstext eine Sicht nicht trifft, steht hier
+ * der Text je Sicht. Alles andere - auch was der Vorstand selbst anlegt -
+ * zeigt weiter die Beschreibung aus der Datenbank. Aendert der Vorstand den
+ * Text eines dieser Merkmale, gilt seiner, sobald er nicht mehr der
+ * Ausgangstext ist (siehe AUSGANG).
+ *
+ * mailbenachrichtigung (20270101002600_benachrichtigungen.sql) ist neutral
+ * geschrieben und passt fuer beide Sichten; es braucht keinen Ersatz.
  */
 
 export type MerkmalSicht = "mitglied" | "verwaltung";
 
-/** Die Ausgangstexte aus Seed und Migration, an denen ein Ersatz hängt. */
-const AUSGANG: Record<string, string> = {
+/** Die Ausgangstexte aus Seed und Migrationen, an denen ein Ersatz haengt. Der Test prueft sie. */
+export const MERKMAL_AUSGANG: Readonly<Record<string, string>> = {
   foto:
     "Darf die Person auf Fotos der Website, in Aushängen und in der Presse erscheinen? " +
-    "Bei Minderjährigen erteilen die Erziehungsberechtigten die Einwilligung.",
-  mannschaft_interesse: "Die Person möchte in einer Mannschaft spielen. Der Sportwart meldet sich.",
-  booking_mail:
-    "Ob Änderungen an deinen Platzbuchungen zusätzlich per E-Mail kommen. " +
-    "In der App siehst du sie in jedem Fall.",
+    "Bei Minderjährigen erteilt der Elternteil die Einwilligung.",
 };
 
 const ERSATZ: Record<string, Partial<Record<MerkmalSicht, string>>> = {
   foto: {
     mitglied:
       "Dürfen wir dich auf Fotos der Website, in Aushängen und in der Presse zeigen? " +
-      "Bei Minderjährigen willigen die Erziehungsberechtigten ein.",
-  },
-  mannschaft_interesse: {
-    mitglied: "Du möchtest in einer Mannschaft spielen. Der Sportwart meldet sich bei dir.",
-  },
-  booking_mail: {
-    verwaltung:
-      "Ob Änderungen an den Platzbuchungen des Mitglieds zusätzlich per E-Mail kommen. " +
-      "In der App sieht es sie in jedem Fall.",
+      "Bei Minderjährigen willigt der Elternteil ein.",
   },
 };
 
-/** Die Beschreibung eines Merkmals in der Anrede der Sicht. */
-export function merkmalBeschreibung(code: string, beschreibung: string, sicht: MerkmalSicht): string {
+/** Die Beschreibung eines Merkmals (code, beschreibung aus meine_merkmale) in der Anrede der Sicht. */
+export function merkmalBeschreibung(code: string, beschreibung: string | null, sicht: MerkmalSicht): string {
+  if (beschreibung == null) return "";
   const ersatz = ERSATZ[code]?.[sicht];
-  // Alte Datenbestände tragen den Text noch ohne Umlaute (vor 20261022120000).
-  const gleich = (a: string, b: string) => a.trim() === b || a.trim() === ohneUmlaute(b);
-  if (ersatz && AUSGANG[code] && gleich(beschreibung, AUSGANG[code])) return ersatz;
+  const ausgang = MERKMAL_AUSGANG[code];
+  if (ersatz && ausgang && beschreibung.trim() === ausgang) return ersatz;
   return beschreibung;
-}
-
-function ohneUmlaute(s: string): string {
-  return s
-    .replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue")
-    .replace(/Ä/g, "Ae").replace(/Ö/g, "Oe").replace(/Ü/g, "Ue").replace(/ß/g, "ss");
 }

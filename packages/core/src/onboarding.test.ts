@@ -1,64 +1,147 @@
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { funktion } from "./geld-testhilfe";
 import {
-  istMinderjaehrig,
-  mandatstext,
-  naechsterPflichtschritt,
-  onboardingSchritte,
-  type OnboardingSchrittKey,
+  FEHLENDE_STAMMDATEN, fehlendeStammdaten, istMinderjaehrig, meinOnboardingLesen, naechsterPflichtschritt,
+  ONBOARDING_SCHRITT_TITEL, ONBOARDING_SCHRITTE, onboardingSchritte,
 } from "./onboarding";
 
-const ALLES_OFFEN: Record<OnboardingSchrittKey, boolean> = {
-  passwort: true,
-  stammdaten: false,
-  rechtliches: false,
-  erziehungsberechtigte: false,
-  notfallkontakt: false,
-  sepa: false,
-  einwilligungen: false,
-  tennis: false,
-  einstellungen: false,
-};
+/**
+ * Die Beispiele unter beispiele/ sind echte Antworten von mein_onboarding()
+ * vom lokalen Stack mit den Konten aus supabase/seed.sql, ohne Kopf
+ * x-tcm-person:
+ *
+ *   mein_onboarding-offen.json    nora@tcm.local    (Onboarding offen)
+ *   mein_onboarding.json          anna@tcm.local    (fertig)
+ *   mein_onboarding-eltern.json   eltern@tcm.local  (Elternteil mit Kai und Lina)
+ */
+const ordner = join(dirname(fileURLToPath(import.meta.url)), "beispiele");
+const beispiel = (name: string): unknown => JSON.parse(readFileSync(join(ordner, `${name}.json`), "utf-8"));
+
+const kaputt: unknown[] = [null, undefined, 42, "text", [], {}];
+
+describe("meinOnboardingLesen", () => {
+  it("offenes Onboarding", () => {
+    const o = meinOnboardingLesen(beispiel("mein_onboarding-offen"));
+    expect(o.person_id).toBe("00000000-0000-4000-a000-000000000012");
+    expect(o.abgeschlossen_am).toBeNull();
+    expect(o.minderjaehrig).toBe(false);
+    expect(o.schritte.map((s) => [s.schluessel, s.pflicht, s.erledigt])).toEqual([
+      ["passwort", true, true], ["stammdaten", true, false], ["rechtliches", true, false],
+      ["notfallkontakt", false, false], ["mandat", true, false], ["einwilligungen", false, false],
+      ["tennis", false, false], ["einstellungen", false, false],
+    ]);
+    expect(o.fehlende_stammdaten).toEqual(["Telefon"]);
+    expect(o.offene_rechtstexte).toEqual(["beitragsordnung", "datenschutz", "satzung"]);
+    expect(o.mandat_vorschau?.moeglich).toBe(true);
+    expect(o.mandat_vorschau?.inhaber).toBe("Nora Neu");
+    expect(o.mailbenachrichtigung).toBeNull();
+    expect(o.push_geraet).toBe(false);
+    expect(o.personen).toEqual([
+      { id: "00000000-0000-4000-a000-000000000012", vorname: "Nora", nachname: "Neu", onboarding_offen: true },
+    ]);
+  });
+
+  it("fertiges Onboarding", () => {
+    const o = meinOnboardingLesen(beispiel("mein_onboarding"));
+    expect(o.abgeschlossen_am).not.toBeNull();
+    expect(o.fehlende_stammdaten).toEqual([]);
+    expect(o.offene_rechtstexte).toEqual([]);
+    expect(o.mailbenachrichtigung).toBe("alle");
+  });
+
+  it("Elternteil: sich selbst zuerst, dann die Kinder", () => {
+    const o = meinOnboardingLesen(beispiel("mein_onboarding-eltern"));
+    expect(o.personen.map((p) => [p.vorname, p.onboarding_offen])).toEqual([
+      ["Eva", false], ["Kai", false], ["Lina", false],
+    ]);
+  });
+
+  it("wirft nie und setzt Vorgaben", () => {
+    for (const k of kaputt) {
+      expect(meinOnboardingLesen(k)).toEqual({
+        person_id: "", abgeschlossen_am: null, minderjaehrig: false, schritte: [], fehlende_stammdaten: [],
+        offene_rechtstexte: [], mandat_vorschau: null, mailbenachrichtigung: null, push_geraet: false, personen: [],
+      });
+    }
+    const o = meinOnboardingLesen({
+      schritte: [null, { schluessel: 1, pflicht: "ja" }], fehlende_stammdaten: ["Ort", 3], personen: {},
+    });
+    expect(o.schritte).toEqual([{ schluessel: "", pflicht: false, erledigt: false }]);
+    expect(o.fehlende_stammdaten).toEqual(["Ort"]);
+    expect(o.personen).toEqual([]);
+  });
+});
 
 describe("onboardingSchritte", () => {
-  it("Erwachsene: ohne Erziehungsberechtigte, Notfallkontakt optional", () => {
-    const s = onboardingSchritte({ minderjaehrig: false, status: ALLES_OFFEN });
-    expect(s.map((x) => x.key)).toEqual([
-      "passwort", "stammdaten", "rechtliches", "notfallkontakt", "sepa",
-      "einwilligungen", "tennis", "einstellungen",
-    ]);
-    expect(s.filter((x) => x.pflicht).map((x) => x.key)).toEqual([
-      "passwort", "stammdaten", "rechtliches", "sepa",
-    ]);
-  });
-
-  it("Minderjährige: Erziehungsberechtigte und Notfallkontakt sind Pflicht", () => {
-    const s = onboardingSchritte({ minderjaehrig: true, status: ALLES_OFFEN });
-    expect(s.filter((x) => x.pflicht).map((x) => x.key)).toEqual([
-      "passwort", "stammdaten", "rechtliches", "erziehungsberechtigte", "notfallkontakt", "sepa",
+  it("die Schritte der Datenbank in ihrer Reihenfolge, mit Titel", () => {
+    const s = onboardingSchritte(meinOnboardingLesen(beispiel("mein_onboarding-offen")));
+    expect(s.map((x) => [x.schluessel, x.titel, x.pflicht, x.erledigt])).toEqual([
+      ["passwort", "Passwort", true, true],
+      ["stammdaten", "Deine Daten", true, false],
+      ["rechtliches", "Vereinsregeln und Datenschutz", true, false],
+      ["notfallkontakt", "Notfallkontakt", false, false],
+      ["mandat", "SEPA-Lastschriftmandat", true, false],
+      ["einwilligungen", "Einwilligungen", false, false],
+      ["tennis", "Tennis", false, false],
+      ["einstellungen", "Benachrichtigungen", false, false],
     ]);
   });
 
-  it("übernimmt den Erledigt-Status aus der Datenbank", () => {
-    const s = onboardingSchritte({ minderjaehrig: false, status: { ...ALLES_OFFEN, stammdaten: true } });
-    expect(s.find((x) => x.key === "stammdaten")?.erledigt).toBe(true);
-    expect(s.find((x) => x.key === "sepa")?.erledigt).toBe(false);
+  it("ein unbekannter Schluessel bleibt mit seinem Namen", () => {
+    const s = onboardingSchritte({ schritte: [{ schluessel: "foto_upload", pflicht: false, erledigt: false }] });
+    expect(s).toEqual([{ schluessel: "foto_upload", titel: "foto_upload", pflicht: false, erledigt: false }]);
+  });
+
+  it("die Schluessel sind die von private.onboarding_schritte, in derselben Reihenfolge", () => {
+    const sql = funktion("private.onboarding_schritte")!;
+    const db = [...sql.matchAll(/\(\d+(?:\.\d+)?, '(\w+)',/g)].map((m) => m[1]);
+    expect(db).toEqual([...ONBOARDING_SCHRITTE]);
+    expect(Object.keys(ONBOARDING_SCHRITT_TITEL)).toEqual([...ONBOARDING_SCHRITTE]);
   });
 });
 
 describe("naechsterPflichtschritt", () => {
-  it("liefert den ersten offenen Pflichtschritt", () => {
-    expect(naechsterPflichtschritt({ minderjaehrig: false, status: ALLES_OFFEN })).toBe("stammdaten");
+  it("der erste Pflichtschritt, der nicht erledigt ist", () => {
+    expect(naechsterPflichtschritt(meinOnboardingLesen(beispiel("mein_onboarding-offen")))?.schluessel)
+      .toBe("stammdaten");
   });
 
-  it("überspringt optionale Schritte", () => {
-    const status = { ...ALLES_OFFEN, stammdaten: true, rechtliches: true };
-    expect(naechsterPflichtschritt({ minderjaehrig: false, status })).toBe("sepa");
-    expect(naechsterPflichtschritt({ minderjaehrig: true, status })).toBe("erziehungsberechtigte");
+  it("ueberspringt Schritte ohne Pflicht", () => {
+    expect(naechsterPflichtschritt({
+      schritte: [
+        { schluessel: "passwort", pflicht: true, erledigt: true },
+        { schluessel: "notfallkontakt", pflicht: false, erledigt: false },
+        { schluessel: "mandat", pflicht: true, erledigt: false },
+      ],
+    })?.schluessel).toBe("mandat");
   });
 
   it("null, wenn alles Pflichtige erledigt ist", () => {
-    const status = { ...ALLES_OFFEN, stammdaten: true, rechtliches: true, sepa: true };
-    expect(naechsterPflichtschritt({ minderjaehrig: false, status })).toBeNull();
+    expect(naechsterPflichtschritt(meinOnboardingLesen(beispiel("mein_onboarding")))).toBeNull();
+    expect(naechsterPflichtschritt({ schritte: [] })).toBeNull();
+  });
+});
+
+describe("fehlendeStammdaten", () => {
+  it("Bezeichnung und Felder je Wort", () => {
+    expect(fehlendeStammdaten(meinOnboardingLesen(beispiel("mein_onboarding-offen")))).toEqual([
+      { wort: "Telefon", bezeichnung: "Telefon oder Mobilnummer", felder: ["telefon", "mobil"] },
+    ]);
+  });
+
+  it("ein unbekanntes Wort bleibt, ohne Feld", () => {
+    expect(fehlendeStammdaten({ fehlende_stammdaten: ["Beruf"] })).toEqual([
+      { wort: "Beruf", bezeichnung: "Beruf", felder: [] },
+    ]);
+  });
+
+  it("die Woerter sind die von private.fehlende_stammdaten", () => {
+    const sql = funktion("private.fehlende_stammdaten")!;
+    const db = [...sql.matchAll(/then '([^']+)' end/g)].map((m) => m[1]);
+    expect(Object.keys(FEHLENDE_STAMMDATEN)).toEqual(db);
   });
 });
 
@@ -71,9 +154,13 @@ describe("istMinderjaehrig", () => {
     expect(istMinderjaehrig("1990-06-15", "2026-10-14")).toBe(false);
   });
 
-  it("29. Februar: volljährig am 1. März eines Nicht-Schaltjahres", () => {
-    expect(istMinderjaehrig("2008-02-29", "2026-02-28")).toBe(true);
+  it("29. Februar: volljährig am 28. Februar eines Nicht-Schaltjahres, wie Postgres", () => {
+    expect(istMinderjaehrig("2008-02-29", "2026-02-27")).toBe(true);
+    expect(istMinderjaehrig("2008-02-29", "2026-02-28")).toBe(false);
     expect(istMinderjaehrig("2008-02-29", "2026-03-01")).toBe(false);
+    expect(istMinderjaehrig("2012-02-29", "2030-02-27")).toBe(true);
+    expect(istMinderjaehrig("2010-02-28", "2028-02-28")).toBe(false);
+    expect(funktion("private.ist_minderjaehrig")).toContain("(p.geburtsdatum + interval '18 years')::date > private.heute()");
   });
 
   it("ohne Geburtsdatum nicht minderjährig", () => {
@@ -83,28 +170,5 @@ describe("istMinderjaehrig", () => {
 
   it("nimmt auch Date-Objekte", () => {
     expect(istMinderjaehrig(new Date(2015, 4, 1), new Date(2026, 9, 14))).toBe(true);
-  });
-});
-
-describe("mandatstext", () => {
-  // Derselbe Text steht als Erwartung in supabase/tests/23_onboarding.sql
-  // (private.sepa_mandatstext). Ändert sich einer, muss der andere mit.
-  it("ist der Standardtext einer SEPA-Basislastschrift", () => {
-    expect(
-      mandatstext({ glaeubigerName: "TC Muckensturm e.V.", glaeubigerId: "DE98ZZZ09999999999", referenz: "TCM-0001-2026" }),
-    ).toBe(
-      "SEPA-Lastschriftmandat (SEPA-Basislastschrift)\n" +
-        "\n" +
-        "Zahlungsempfänger: TC Muckensturm e.V.\n" +
-        "Gläubiger-Identifikationsnummer: DE98ZZZ09999999999\n" +
-        "Mandatsreferenz: TCM-0001-2026\n" +
-        "Zahlungsart: Wiederkehrende Zahlungen\n" +
-        "\n" +
-        "Ich ermächtige TC Muckensturm e.V., Zahlungen von meinem Konto mittels Lastschrift einzuziehen. " +
-        "Zugleich weise ich mein Kreditinstitut an, die von TC Muckensturm e.V. auf mein Konto gezogenen Lastschriften einzulösen.\n" +
-        "\n" +
-        "Hinweis: Ich kann innerhalb von acht Wochen, beginnend mit dem Belastungsdatum, die Erstattung des belasteten Betrages verlangen. " +
-        "Es gelten dabei die mit meinem Kreditinstitut vereinbarten Bedingungen.",
-    );
   });
 });

@@ -5,27 +5,27 @@
       "liste": [
         {
           "id": "dez",
-          "status": "published",
-          "starts_at": "2026-12-11T18:00:00.000Z",
-          "ends_at": null
+          "stand": "veroeffentlicht",
+          "beginn": "2026-12-11T18:00:00.000Z",
+          "ende": null
         },
         {
           "id": "dienst",
-          "status": "published",
-          "starts_at": "2026-11-14T08:00:00.000Z",
-          "ends_at": "2026-11-14T12:00:00.000Z"
+          "stand": "veroeffentlicht",
+          "beginn": "2026-11-14T08:00:00.000Z",
+          "ende": "2026-11-14T12:00:00.000Z"
         },
         {
           "id": "fest",
-          "status": "published",
-          "starts_at": "2026-11-06T18:00:00.000Z",
-          "ends_at": "2026-11-06T22:30:00.000Z"
+          "stand": "veroeffentlicht",
+          "beginn": "2026-11-06T18:00:00.000Z",
+          "ende": "2026-11-06T22:30:00.000Z"
         },
         {
           "id": "okt",
-          "status": "published",
-          "starts_at": "2026-10-10T16:00:00.000Z",
-          "ends_at": null
+          "stand": "veroeffentlicht",
+          "beginn": "2026-10-10T16:00:00.000Z",
+          "ende": null
         }
       ],
       "now": "2026-10-20T10:00:00.000Z"
@@ -37,15 +37,15 @@
         "events": [
           {
             "id": "fest",
-            "status": "published",
-            "starts_at": "2026-11-06T18:00:00.000Z",
-            "ends_at": "2026-11-06T22:30:00.000Z"
+            "stand": "veroeffentlicht",
+            "beginn": "2026-11-06T18:00:00.000Z",
+            "ende": "2026-11-06T22:30:00.000Z"
           },
           {
             "id": "dienst",
-            "status": "published",
-            "starts_at": "2026-11-14T08:00:00.000Z",
-            "ends_at": "2026-11-14T12:00:00.000Z"
+            "stand": "veroeffentlicht",
+            "beginn": "2026-11-14T08:00:00.000Z",
+            "ende": "2026-11-14T12:00:00.000Z"
           }
         ]
       },
@@ -55,9 +55,9 @@
         "events": [
           {
             "id": "dez",
-            "status": "published",
-            "starts_at": "2026-12-11T18:00:00.000Z",
-            "ends_at": null
+            "stand": "veroeffentlicht",
+            "beginn": "2026-12-11T18:00:00.000Z",
+            "ende": null
           }
         ]
       }
@@ -69,21 +69,21 @@
       "liste": [
         {
           "id": "okt",
-          "status": "published",
-          "starts_at": "2026-10-10T16:00:00.000Z",
-          "ends_at": null
+          "stand": "veroeffentlicht",
+          "beginn": "2026-10-10T16:00:00.000Z",
+          "ende": null
         },
         {
           "id": "fest",
-          "status": "published",
-          "starts_at": "2026-11-06T18:00:00.000Z",
-          "ends_at": "2026-11-06T22:30:00.000Z"
+          "stand": "veroeffentlicht",
+          "beginn": "2026-11-06T18:00:00.000Z",
+          "ende": "2026-11-06T22:30:00.000Z"
         },
         {
           "id": "dienst",
-          "status": "published",
-          "starts_at": "2026-11-14T08:00:00.000Z",
-          "ends_at": "2026-11-14T12:00:00.000Z"
+          "stand": "veroeffentlicht",
+          "beginn": "2026-11-14T08:00:00.000Z",
+          "ende": "2026-11-14T12:00:00.000Z"
         }
       ],
       "now": "2026-11-08T10:00:00.000Z",
@@ -96,9 +96,9 @@
         "events": [
           {
             "id": "fest",
-            "status": "published",
-            "starts_at": "2026-11-06T18:00:00.000Z",
-            "ends_at": "2026-11-06T22:30:00.000Z"
+            "stand": "veroeffentlicht",
+            "beginn": "2026-11-06T18:00:00.000Z",
+            "ende": "2026-11-06T22:30:00.000Z"
           }
         ]
       },
@@ -108,9 +108,9 @@
         "events": [
           {
             "id": "okt",
-            "status": "published",
-            "starts_at": "2026-10-10T16:00:00.000Z",
-            "ends_at": null
+            "stand": "veroeffentlicht",
+            "beginn": "2026-10-10T16:00:00.000Z",
+            "ende": null
           }
         ]
       }
