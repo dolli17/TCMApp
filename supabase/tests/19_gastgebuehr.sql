@@ -359,6 +359,19 @@ begin
     'Die Gastgebühr gehört zur Mitgliedschaft vom Spieltag, nicht zu der von heute');
 end; $f$;
 
+/** Frage 6, aus alt/37_umlaute.sql (d): die Bezeichnung der Gastgebühr schreibt den Umlaut. */
+create or replace function tests.test_gastgebuehr_umlaut()
+returns setof text language plpgsql as $f$
+declare a record; v_id uuid; x_0 uuid := tests.platz(); x_1 timestamptz := tests.slot(2, 10);
+begin
+  select * into a from tests.person() limit 1;
+  perform tests.act_as(a.auth_id);
+  v_id := public.buchung_anlegen(x_0, x_1, 'einzel', '{}'::uuid[], array['Gast']);
+  perform set_config('role', 'postgres', true);
+  return next ok((select bezeichnung from public.forderungen where belegung_id = v_id and art = 'gastgebuehr') like 'Gastgebühr %',
+    'Gastgebühr mit Umlaut');
+end; $f$;
+
 select extensions.plan(1);
 select extensions.pass('Tests der Gastgebühr sind eingespielt');
 select * from extensions.finish();
