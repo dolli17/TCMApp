@@ -34,2233 +34,2683 @@ export type Database = {
   }
   public: {
     Tables: {
-      account_deletion_requests: {
+      abrechnungsmonate: {
         Row: {
-          created_at: string
-          id: string
-          member_id: string
-          message: string | null
+          abgerechnet_am: string
+          entnahmen: number
+          forderungen: number
+          monat: string
+          summe_cent: number
         }
         Insert: {
-          created_at?: string
-          id?: string
-          member_id: string
-          message?: string | null
+          abgerechnet_am?: string
+          entnahmen?: number
+          forderungen?: number
+          monat: string
+          summe_cent?: number
         }
         Update: {
-          created_at?: string
-          id?: string
-          member_id?: string
-          message?: string | null
-        }
-        Relationships: [
-          {
-            foreignKeyName: "account_deletion_requests_member_id_fkey"
-            columns: ["member_id"]
-            isOneToOne: false
-            referencedRelation: "members"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      bank_accounts: {
-        Row: {
-          active: boolean
-          bank_name: string | null
-          created_at: string
-          ebusy_id: number | null
-          holder: string
-          iban_encrypted: string
-          iban_fingerprint: string | null
-          iban_last4: string
-          id: string
-          member_id: string
-          source: Database["public"]["Enums"]["record_source"]
-          updated_at: string
-        }
-        Insert: {
-          active?: boolean
-          bank_name?: string | null
-          created_at?: string
-          ebusy_id?: number | null
-          holder: string
-          iban_encrypted: string
-          iban_fingerprint?: string | null
-          iban_last4: string
-          id?: string
-          member_id: string
-          source?: Database["public"]["Enums"]["record_source"]
-          updated_at?: string
-        }
-        Update: {
-          active?: boolean
-          bank_name?: string | null
-          created_at?: string
-          ebusy_id?: number | null
-          holder?: string
-          iban_encrypted?: string
-          iban_fingerprint?: string | null
-          iban_last4?: string
-          id?: string
-          member_id?: string
-          source?: Database["public"]["Enums"]["record_source"]
-          updated_at?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "bank_accounts_member_id_fkey"
-            columns: ["member_id"]
-            isOneToOne: false
-            referencedRelation: "members"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      billing_periods: {
-        Row: {
-          charged_at: string | null
-          closed_at: string | null
-          closed_by: string | null
-          created_at: string
-          id: string
-          month: number
-          status: Database["public"]["Enums"]["billing_period_status"]
-          year: number
-        }
-        Insert: {
-          charged_at?: string | null
-          closed_at?: string | null
-          closed_by?: string | null
-          created_at?: string
-          id?: string
-          month: number
-          status?: Database["public"]["Enums"]["billing_period_status"]
-          year: number
-        }
-        Update: {
-          charged_at?: string | null
-          closed_at?: string | null
-          closed_by?: string | null
-          created_at?: string
-          id?: string
-          month?: number
-          status?: Database["public"]["Enums"]["billing_period_status"]
-          year?: number
-        }
-        Relationships: [
-          {
-            foreignKeyName: "billing_periods_closed_by_fkey"
-            columns: ["closed_by"]
-            isOneToOne: false
-            referencedRelation: "members"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      booking_players: {
-        Row: {
-          booking_id: string
-          created_at: string
-          guest_name: string | null
-          id: string
-          member_id: string | null
-        }
-        Insert: {
-          booking_id: string
-          created_at?: string
-          guest_name?: string | null
-          id?: string
-          member_id?: string | null
-        }
-        Update: {
-          booking_id?: string
-          created_at?: string
-          guest_name?: string | null
-          id?: string
-          member_id?: string | null
-        }
-        Relationships: [
-          {
-            foreignKeyName: "booking_players_booking_id_fkey"
-            columns: ["booking_id"]
-            isOneToOne: false
-            referencedRelation: "bookings"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "booking_players_member_id_fkey"
-            columns: ["member_id"]
-            isOneToOne: false
-            referencedRelation: "members"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      booking_series: {
-        Row: {
-          booking_type_id: string
-          court_id: string
-          created_at: string
-          created_by: string | null
-          end_time: string
-          id: string
-          start_time: string
-          title: string
-          valid_from: string
-          valid_to: string
-          weekday: number
-        }
-        Insert: {
-          booking_type_id: string
-          court_id: string
-          created_at?: string
-          created_by?: string | null
-          end_time: string
-          id?: string
-          start_time: string
-          title: string
-          valid_from: string
-          valid_to: string
-          weekday: number
-        }
-        Update: {
-          booking_type_id?: string
-          court_id?: string
-          created_at?: string
-          created_by?: string | null
-          end_time?: string
-          id?: string
-          start_time?: string
-          title?: string
-          valid_from?: string
-          valid_to?: string
-          weekday?: number
-        }
-        Relationships: [
-          {
-            foreignKeyName: "booking_series_booking_type_id_fkey"
-            columns: ["booking_type_id"]
-            isOneToOne: false
-            referencedRelation: "booking_types"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "booking_series_court_id_fkey"
-            columns: ["court_id"]
-            isOneToOne: false
-            referencedRelation: "courts"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "booking_series_created_by_fkey"
-            columns: ["created_by"]
-            isOneToOne: false
-            referencedRelation: "members"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      booking_types: {
-        Row: {
-          active: boolean
-          allowed_roles: Database["public"]["Enums"]["app_role"][] | null
-          applies_to: Database["public"]["Enums"]["booking_kind"]
-          code: string
-          counts_towards_quota: boolean
-          created_at: string
-          duration_minutes: number
-          id: string
-          max_players: number
-          min_players: number
-          name: string
-          requires_partner: boolean
-          sort_order: number
-          updated_at: string
-        }
-        Insert: {
-          active?: boolean
-          allowed_roles?: Database["public"]["Enums"]["app_role"][] | null
-          applies_to?: Database["public"]["Enums"]["booking_kind"]
-          code: string
-          counts_towards_quota?: boolean
-          created_at?: string
-          duration_minutes: number
-          id?: string
-          max_players?: number
-          min_players?: number
-          name: string
-          requires_partner?: boolean
-          sort_order?: number
-          updated_at?: string
-        }
-        Update: {
-          active?: boolean
-          allowed_roles?: Database["public"]["Enums"]["app_role"][] | null
-          applies_to?: Database["public"]["Enums"]["booking_kind"]
-          code?: string
-          counts_towards_quota?: boolean
-          created_at?: string
-          duration_minutes?: number
-          id?: string
-          max_players?: number
-          min_players?: number
-          name?: string
-          requires_partner?: boolean
-          sort_order?: number
-          updated_at?: string
+          abgerechnet_am?: string
+          entnahmen?: number
+          forderungen?: number
+          monat?: string
+          summe_cent?: number
         }
         Relationships: []
       }
-      bookings: {
+      anmeldungen: {
         Row: {
-          booking_code: string | null
-          booking_type_id: string
-          cancellation_reason: string | null
-          cancelled_at: string | null
-          cancelled_by: string | null
-          court_id: string
-          created_at: string
-          created_by: string | null
+          abgemeldet_am: string | null
+          angelegt_von: string | null
+          angemeldet_am: string
+          begleitpersonen: number
+          bemerkung: string | null
+          bestaetigt_am: string | null
+          bestaetigt_von: string | null
+          geaendert_am: string
+          id: string
+          person_id: string
+          stand: Database["public"]["Enums"]["anmeldestand"]
+          stunden: number | null
+          veranstaltung_id: string
+          wartend_seit: string | null
+        }
+        Insert: {
+          abgemeldet_am?: string | null
+          angelegt_von?: string | null
+          angemeldet_am?: string
+          begleitpersonen?: number
+          bemerkung?: string | null
+          bestaetigt_am?: string | null
+          bestaetigt_von?: string | null
+          geaendert_am?: string
+          id?: string
+          person_id: string
+          stand?: Database["public"]["Enums"]["anmeldestand"]
+          stunden?: number | null
+          veranstaltung_id: string
+          wartend_seit?: string | null
+        }
+        Update: {
+          abgemeldet_am?: string | null
+          angelegt_von?: string | null
+          angemeldet_am?: string
+          begleitpersonen?: number
+          bemerkung?: string | null
+          bestaetigt_am?: string | null
+          bestaetigt_von?: string | null
+          geaendert_am?: string
+          id?: string
+          person_id?: string
+          stand?: Database["public"]["Enums"]["anmeldestand"]
+          stunden?: number | null
+          veranstaltung_id?: string
+          wartend_seit?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "anmeldungen_angelegt_von_fkey"
+            columns: ["angelegt_von"]
+            isOneToOne: false
+            referencedRelation: "personen"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "anmeldungen_bestaetigt_von_fkey"
+            columns: ["bestaetigt_von"]
+            isOneToOne: false
+            referencedRelation: "personen"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "anmeldungen_person_id_fkey"
+            columns: ["person_id"]
+            isOneToOne: false
+            referencedRelation: "personen"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "anmeldungen_veranstaltung_id_fkey"
+            columns: ["veranstaltung_id"]
+            isOneToOne: false
+            referencedRelation: "veranstaltungen"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      antragspersonen: {
+        Row: {
+          angelegt_am: string
+          anrede: Database["public"]["Enums"]["anrede"] | null
+          antrag_id: string
+          email: string | null
+          entschieden_am: string | null
+          entschieden_von: string | null
+          geburtsdatum: string | null
+          geschlecht: Database["public"]["Enums"]["geschlecht"] | null
+          gewuenschte_beitragsart_id: string | null
+          hinweis: string | null
+          id: string
+          ist_antragsteller: boolean
+          land: string | null
+          mitgliedschaft_id: string | null
+          mobil: string | null
+          moegliches_duplikat: boolean
+          nachname: string
+          ort: string | null
+          person_id: string | null
+          plz: string | null
+          stand: Database["public"]["Enums"]["antragsstand"]
+          strasse: string | null
+          telefon: string | null
+          titel: string | null
+          vorname: string
+          wird_mitglied: boolean
+        }
+        Insert: {
+          angelegt_am?: string
+          anrede?: Database["public"]["Enums"]["anrede"] | null
+          antrag_id: string
+          email?: string | null
+          entschieden_am?: string | null
+          entschieden_von?: string | null
+          geburtsdatum?: string | null
+          geschlecht?: Database["public"]["Enums"]["geschlecht"] | null
+          gewuenschte_beitragsart_id?: string | null
+          hinweis?: string | null
+          id?: string
+          ist_antragsteller?: boolean
+          land?: string | null
+          mitgliedschaft_id?: string | null
+          mobil?: string | null
+          moegliches_duplikat?: boolean
+          nachname: string
+          ort?: string | null
+          person_id?: string | null
+          plz?: string | null
+          stand?: Database["public"]["Enums"]["antragsstand"]
+          strasse?: string | null
+          telefon?: string | null
+          titel?: string | null
+          vorname: string
+          wird_mitglied?: boolean
+        }
+        Update: {
+          angelegt_am?: string
+          anrede?: Database["public"]["Enums"]["anrede"] | null
+          antrag_id?: string
+          email?: string | null
+          entschieden_am?: string | null
+          entschieden_von?: string | null
+          geburtsdatum?: string | null
+          geschlecht?: Database["public"]["Enums"]["geschlecht"] | null
+          gewuenschte_beitragsart_id?: string | null
+          hinweis?: string | null
+          id?: string
+          ist_antragsteller?: boolean
+          land?: string | null
+          mitgliedschaft_id?: string | null
+          mobil?: string | null
+          moegliches_duplikat?: boolean
+          nachname?: string
+          ort?: string | null
+          person_id?: string | null
+          plz?: string | null
+          stand?: Database["public"]["Enums"]["antragsstand"]
+          strasse?: string | null
+          telefon?: string | null
+          titel?: string | null
+          vorname?: string
+          wird_mitglied?: boolean
+        }
+        Relationships: [
+          {
+            foreignKeyName: "antragspersonen_antrag_id_fkey"
+            columns: ["antrag_id"]
+            isOneToOne: false
+            referencedRelation: "mitgliedsantraege"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "antragspersonen_entschieden_von_fkey"
+            columns: ["entschieden_von"]
+            isOneToOne: false
+            referencedRelation: "personen"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "antragspersonen_gewuenschte_beitragsart_id_fkey"
+            columns: ["gewuenschte_beitragsart_id"]
+            isOneToOne: false
+            referencedRelation: "beitragsarten"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "antragspersonen_mitgliedschaft_id_fkey"
+            columns: ["mitgliedschaft_id"]
+            isOneToOne: false
+            referencedRelation: "mitgliedschaften"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "antragspersonen_person_id_fkey"
+            columns: ["person_id"]
+            isOneToOne: false
+            referencedRelation: "personen"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      arbeitsdienst_abrechnungen: {
+        Row: {
+          abgerechnet_am: string
+          abgerechnet_von: string | null
+          betrag_cent: number
+          forderung_id: string | null
+          ist: number
+          jahr: number
+          person_id: string
+          soll: number
+          stundensatz_cent: number
+        }
+        Insert: {
+          abgerechnet_am?: string
+          abgerechnet_von?: string | null
+          betrag_cent: number
+          forderung_id?: string | null
+          ist: number
+          jahr: number
+          person_id: string
+          soll: number
+          stundensatz_cent: number
+        }
+        Update: {
+          abgerechnet_am?: string
+          abgerechnet_von?: string | null
+          betrag_cent?: number
+          forderung_id?: string | null
+          ist?: number
+          jahr?: number
+          person_id?: string
+          soll?: number
+          stundensatz_cent?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "arbeitsdienst_abrechnungen_abgerechnet_von_fkey"
+            columns: ["abgerechnet_von"]
+            isOneToOne: false
+            referencedRelation: "personen"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "arbeitsdienst_abrechnungen_forderung_id_fkey"
+            columns: ["forderung_id"]
+            isOneToOne: false
+            referencedRelation: "forderungen"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "arbeitsdienst_abrechnungen_person_id_fkey"
+            columns: ["person_id"]
+            isOneToOne: false
+            referencedRelation: "personen"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      arbeitsdienst_regeln: {
+        Row: {
+          angelegt_am: string
+          beitragsart_id: string
+          gueltig_ab_jahr: number
+          pflichtstunden: number
+          pflichtstunden_erstes_jahr: number
+        }
+        Insert: {
+          angelegt_am?: string
+          beitragsart_id: string
+          gueltig_ab_jahr: number
+          pflichtstunden: number
+          pflichtstunden_erstes_jahr: number
+        }
+        Update: {
+          angelegt_am?: string
+          beitragsart_id?: string
+          gueltig_ab_jahr?: number
+          pflichtstunden?: number
+          pflichtstunden_erstes_jahr?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "arbeitsdienst_regeln_beitragsart_id_fkey"
+            columns: ["beitragsart_id"]
+            isOneToOne: false
+            referencedRelation: "beitragsarten"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      arbeitsstunden: {
+        Row: {
+          angelegt_am: string
+          anmeldung_id: string | null
+          beschreibung: string | null
+          eingetragen_von: string | null
+          id: string
+          person_id: string
+          stunden: number
+          tag: string
+        }
+        Insert: {
+          angelegt_am?: string
+          anmeldung_id?: string | null
+          beschreibung?: string | null
+          eingetragen_von?: string | null
+          id?: string
+          person_id: string
+          stunden: number
+          tag: string
+        }
+        Update: {
+          angelegt_am?: string
+          anmeldung_id?: string | null
+          beschreibung?: string | null
+          eingetragen_von?: string | null
+          id?: string
+          person_id?: string
+          stunden?: number
+          tag?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "arbeitsstunden_anmeldung_id_fkey"
+            columns: ["anmeldung_id"]
+            isOneToOne: true
+            referencedRelation: "anmeldungen"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "arbeitsstunden_eingetragen_von_fkey"
+            columns: ["eingetragen_von"]
+            isOneToOne: false
+            referencedRelation: "personen"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "arbeitsstunden_person_id_fkey"
+            columns: ["person_id"]
+            isOneToOne: false
+            referencedRelation: "personen"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      bankverbindungen: {
+        Row: {
+          aktiv: boolean
+          angelegt_am: string
+          angelegt_von: string | null
+          bank_name: string | null
+          iban_ende: string | null
+          iban_fingerabdruck: string | null
+          iban_verschluesselt: string | null
+          id: string
+          inhaber: string | null
+          person_id: string
+        }
+        Insert: {
+          aktiv?: boolean
+          angelegt_am?: string
+          angelegt_von?: string | null
+          bank_name?: string | null
+          iban_ende?: string | null
+          iban_fingerabdruck?: string | null
+          iban_verschluesselt?: string | null
+          id?: string
+          inhaber?: string | null
+          person_id: string
+        }
+        Update: {
+          aktiv?: boolean
+          angelegt_am?: string
+          angelegt_von?: string | null
+          bank_name?: string | null
+          iban_ende?: string | null
+          iban_fingerabdruck?: string | null
+          iban_verschluesselt?: string | null
+          id?: string
+          inhaber?: string | null
+          person_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "bankverbindungen_angelegt_von_fkey"
+            columns: ["angelegt_von"]
+            isOneToOne: false
+            referencedRelation: "personen"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "bankverbindungen_person_id_fkey"
+            columns: ["person_id"]
+            isOneToOne: false
+            referencedRelation: "personen"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      beitragsarten: {
+        Row: {
+          aktiv: boolean
+          alter_hoechstens: number | null
+          angelegt_am: string
+          beschreibung: string | null
+          code: string
+          geaendert_am: string
+          gemeinschaft: Database["public"]["Enums"]["gemeinschaftsart"]
+          id: string
+          im_antrag: boolean
+          laufzeit_jahre: number | null
+          nachfolge_id: string | null
+          name: string
+          reihenfolge: number
+        }
+        Insert: {
+          aktiv?: boolean
+          alter_hoechstens?: number | null
+          angelegt_am?: string
+          beschreibung?: string | null
+          code: string
+          geaendert_am?: string
+          gemeinschaft?: Database["public"]["Enums"]["gemeinschaftsart"]
+          id?: string
+          im_antrag?: boolean
+          laufzeit_jahre?: number | null
+          nachfolge_id?: string | null
+          name: string
+          reihenfolge?: number
+        }
+        Update: {
+          aktiv?: boolean
+          alter_hoechstens?: number | null
+          angelegt_am?: string
+          beschreibung?: string | null
+          code?: string
+          geaendert_am?: string
+          gemeinschaft?: Database["public"]["Enums"]["gemeinschaftsart"]
+          id?: string
+          im_antrag?: boolean
+          laufzeit_jahre?: number | null
+          nachfolge_id?: string | null
+          name?: string
+          reihenfolge?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "beitragsarten_nachfolge_id_fkey"
+            columns: ["nachfolge_id"]
+            isOneToOne: false
+            referencedRelation: "beitragsarten"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      beitragsgemeinschaften: {
+        Row: {
+          angelegt_am: string
+          angelegt_von: string | null
+          art: Database["public"]["Enums"]["gemeinschaftsart"]
+          aufgeloest_am: string | null
+          id: string
+        }
+        Insert: {
+          angelegt_am?: string
+          angelegt_von?: string | null
+          art: Database["public"]["Enums"]["gemeinschaftsart"]
+          aufgeloest_am?: string | null
+          id?: string
+        }
+        Update: {
+          angelegt_am?: string
+          angelegt_von?: string | null
+          art?: Database["public"]["Enums"]["gemeinschaftsart"]
+          aufgeloest_am?: string | null
+          id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "beitragsgemeinschaften_angelegt_von_fkey"
+            columns: ["angelegt_von"]
+            isOneToOne: false
+            referencedRelation: "personen"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      beitragspreise: {
+        Row: {
+          angelegt_am: string
+          beitragsart_id: string
+          betrag_cent: number
+          gueltig_ab_jahr: number
+        }
+        Insert: {
+          angelegt_am?: string
+          beitragsart_id: string
+          betrag_cent: number
+          gueltig_ab_jahr: number
+        }
+        Update: {
+          angelegt_am?: string
+          beitragsart_id?: string
+          betrag_cent?: number
+          gueltig_ab_jahr?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "beitragspreise_beitragsart_id_fkey"
+            columns: ["beitragsart_id"]
+            isOneToOne: false
+            referencedRelation: "beitragsarten"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      beitragsstaffeln: {
+        Row: {
+          angelegt_am: string
+          anteil_prozent: number
+          beitragsart_id: string
+          id: string
+          monat_bis: number
+          monat_von: number
+        }
+        Insert: {
+          angelegt_am?: string
+          anteil_prozent: number
+          beitragsart_id: string
+          id?: string
+          monat_bis: number
+          monat_von: number
+        }
+        Update: {
+          angelegt_am?: string
+          anteil_prozent?: number
+          beitragsart_id?: string
+          id?: string
+          monat_bis?: number
+          monat_von?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "beitragsstaffeln_beitragsart_id_fkey"
+            columns: ["beitragsart_id"]
+            isOneToOne: false
+            referencedRelation: "beitragsarten"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      beitragszuordnungen: {
+        Row: {
+          angelegt_am: string
+          angelegt_von: string | null
+          beitragsart_id: string
+          berechnet_bis: string | null
+          geaendert_am: string
+          gueltig_ab: string
+          gueltig_bis: string | null
+          hinweis: string | null
+          id: string
+          mitgliedschaft_id: string
+          wechsel_gemeldet_am: string | null
+        }
+        Insert: {
+          angelegt_am?: string
+          angelegt_von?: string | null
+          beitragsart_id: string
+          berechnet_bis?: string | null
+          geaendert_am?: string
+          gueltig_ab: string
+          gueltig_bis?: string | null
+          hinweis?: string | null
+          id?: string
+          mitgliedschaft_id: string
+          wechsel_gemeldet_am?: string | null
+        }
+        Update: {
+          angelegt_am?: string
+          angelegt_von?: string | null
+          beitragsart_id?: string
+          berechnet_bis?: string | null
+          geaendert_am?: string
+          gueltig_ab?: string
+          gueltig_bis?: string | null
+          hinweis?: string | null
+          id?: string
+          mitgliedschaft_id?: string
+          wechsel_gemeldet_am?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "beitragszuordnungen_angelegt_von_fkey"
+            columns: ["angelegt_von"]
+            isOneToOne: false
+            referencedRelation: "personen"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "beitragszuordnungen_beitragsart_id_fkey"
+            columns: ["beitragsart_id"]
+            isOneToOne: false
+            referencedRelation: "beitragsarten"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "beitragszuordnungen_mitgliedschaft_id_fkey"
+            columns: ["mitgliedschaft_id"]
+            isOneToOne: false
+            referencedRelation: "mitgliedschaften"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      belegungen: {
+        Row: {
+          angelegt_am: string
+          angelegt_von: string | null
+          belegungsart_id: string
           ebusy_id: number | null
+          gastgebuehr_am: string | null
           id: string
-          kind: Database["public"]["Enums"]["booking_kind"]
-          member_id: string | null
-          partner_fuer: string | null
-          partner_lk_bis: number | null
-          partner_lk_von: number | null
-          partner_wanted: boolean
-          series_id: string | null
-          slot: unknown
-          source: Database["public"]["Enums"]["record_source"]
-          status: Database["public"]["Enums"]["booking_status"]
-          title: string | null
+          person_id: string | null
+          platz_id: string
+          serie_id: string | null
+          sorte: Database["public"]["Enums"]["belegungssorte"]
+          storniert_am: string | null
+          storniert_von: string | null
+          storno_grund: string | null
+          suche_fuer: Database["public"]["Enums"]["geschlecht"] | null
+          suche_lk_bis: number | null
+          suche_lk_von: number | null
+          sucht_mitspieler: boolean
+          titel: string | null
+          zeit: unknown
         }
         Insert: {
-          booking_code?: string | null
-          booking_type_id: string
-          cancellation_reason?: string | null
-          cancelled_at?: string | null
-          cancelled_by?: string | null
-          court_id: string
-          created_at?: string
-          created_by?: string | null
+          angelegt_am?: string
+          angelegt_von?: string | null
+          belegungsart_id: string
           ebusy_id?: number | null
+          gastgebuehr_am?: string | null
           id?: string
-          kind?: Database["public"]["Enums"]["booking_kind"]
-          member_id?: string | null
-          partner_fuer?: string | null
-          partner_lk_bis?: number | null
-          partner_lk_von?: number | null
-          partner_wanted?: boolean
-          series_id?: string | null
-          slot: unknown
-          source?: Database["public"]["Enums"]["record_source"]
-          status?: Database["public"]["Enums"]["booking_status"]
-          title?: string | null
+          person_id?: string | null
+          platz_id: string
+          serie_id?: string | null
+          sorte: Database["public"]["Enums"]["belegungssorte"]
+          storniert_am?: string | null
+          storniert_von?: string | null
+          storno_grund?: string | null
+          suche_fuer?: Database["public"]["Enums"]["geschlecht"] | null
+          suche_lk_bis?: number | null
+          suche_lk_von?: number | null
+          sucht_mitspieler?: boolean
+          titel?: string | null
+          zeit: unknown
         }
         Update: {
-          booking_code?: string | null
-          booking_type_id?: string
-          cancellation_reason?: string | null
-          cancelled_at?: string | null
-          cancelled_by?: string | null
-          court_id?: string
-          created_at?: string
-          created_by?: string | null
+          angelegt_am?: string
+          angelegt_von?: string | null
+          belegungsart_id?: string
           ebusy_id?: number | null
+          gastgebuehr_am?: string | null
           id?: string
-          kind?: Database["public"]["Enums"]["booking_kind"]
-          member_id?: string | null
-          partner_fuer?: string | null
-          partner_lk_bis?: number | null
-          partner_lk_von?: number | null
-          partner_wanted?: boolean
-          series_id?: string | null
-          slot?: unknown
-          source?: Database["public"]["Enums"]["record_source"]
-          status?: Database["public"]["Enums"]["booking_status"]
-          title?: string | null
+          person_id?: string | null
+          platz_id?: string
+          serie_id?: string | null
+          sorte?: Database["public"]["Enums"]["belegungssorte"]
+          storniert_am?: string | null
+          storniert_von?: string | null
+          storno_grund?: string | null
+          suche_fuer?: Database["public"]["Enums"]["geschlecht"] | null
+          suche_lk_bis?: number | null
+          suche_lk_von?: number | null
+          sucht_mitspieler?: boolean
+          titel?: string | null
+          zeit?: unknown
         }
         Relationships: [
           {
-            foreignKeyName: "bookings_booking_type_id_fkey"
-            columns: ["booking_type_id"]
+            foreignKeyName: "belegungen_angelegt_von_fkey"
+            columns: ["angelegt_von"]
             isOneToOne: false
-            referencedRelation: "booking_types"
+            referencedRelation: "personen"
             referencedColumns: ["id"]
           },
           {
-            foreignKeyName: "bookings_cancelled_by_fkey"
-            columns: ["cancelled_by"]
+            foreignKeyName: "belegungen_art_sorte"
+            columns: ["belegungsart_id", "sorte"]
             isOneToOne: false
-            referencedRelation: "members"
+            referencedRelation: "belegungsarten"
+            referencedColumns: ["id", "sorte"]
+          },
+          {
+            foreignKeyName: "belegungen_person_id_fkey"
+            columns: ["person_id"]
+            isOneToOne: false
+            referencedRelation: "personen"
             referencedColumns: ["id"]
           },
           {
-            foreignKeyName: "bookings_court_id_fkey"
-            columns: ["court_id"]
+            foreignKeyName: "belegungen_platz_id_fkey"
+            columns: ["platz_id"]
             isOneToOne: false
-            referencedRelation: "courts"
+            referencedRelation: "plaetze"
             referencedColumns: ["id"]
           },
           {
-            foreignKeyName: "bookings_created_by_fkey"
-            columns: ["created_by"]
+            foreignKeyName: "belegungen_serie_id_fkey"
+            columns: ["serie_id"]
             isOneToOne: false
-            referencedRelation: "members"
+            referencedRelation: "serien"
             referencedColumns: ["id"]
           },
           {
-            foreignKeyName: "bookings_member_id_fkey"
-            columns: ["member_id"]
+            foreignKeyName: "belegungen_storniert_von_fkey"
+            columns: ["storniert_von"]
             isOneToOne: false
-            referencedRelation: "members"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "bookings_series_id_fkey"
-            columns: ["series_id"]
-            isOneToOne: false
-            referencedRelation: "booking_series"
+            referencedRelation: "personen"
             referencedColumns: ["id"]
           },
         ]
       }
-      change_log: {
+      belegungsarten: {
         Row: {
-          action: string
-          changed_at: string
-          changed_by: string | null
-          changed_by_auth: string | null
-          diff: Json
-          ereignis: string | null
-          id: number
-          kenn: Json | null
-          member_id: string | null
-          row_id: string | null
-          table_name: string
-        }
-        Insert: {
-          action: string
-          changed_at?: string
-          changed_by?: string | null
-          changed_by_auth?: string | null
-          diff: Json
-          ereignis?: string | null
-          id?: never
-          kenn?: Json | null
-          member_id?: string | null
-          row_id?: string | null
-          table_name: string
-        }
-        Update: {
-          action?: string
-          changed_at?: string
-          changed_by?: string | null
-          changed_by_auth?: string | null
-          diff?: Json
-          ereignis?: string | null
-          id?: never
-          kenn?: Json | null
-          member_id?: string | null
-          row_id?: string | null
-          table_name?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "change_log_changed_by_fkey"
-            columns: ["changed_by"]
-            isOneToOne: false
-            referencedRelation: "members"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      charges: {
-        Row: {
-          amount_cents: number
-          booking_id: string | null
-          created_at: string
-          description: string
-          due_date: string | null
-          event_id: string | null
+          aktiv: boolean
+          angelegt_am: string
+          dauer_minuten: number | null
+          geaendert_am: string
           id: string
-          kind: Database["public"]["Enums"]["charge_kind"]
-          member_id: string
-          notified_at: string | null
-          payer_id: string
-          period_label: string | null
-          status: Database["public"]["Enums"]["charge_status"]
-          updated_at: string
-        }
-        Insert: {
-          amount_cents: number
-          booking_id?: string | null
-          created_at?: string
-          description: string
-          due_date?: string | null
-          event_id?: string | null
-          id?: string
-          kind: Database["public"]["Enums"]["charge_kind"]
-          member_id: string
-          notified_at?: string | null
-          payer_id: string
-          period_label?: string | null
-          status?: Database["public"]["Enums"]["charge_status"]
-          updated_at?: string
-        }
-        Update: {
-          amount_cents?: number
-          booking_id?: string | null
-          created_at?: string
-          description?: string
-          due_date?: string | null
-          event_id?: string | null
-          id?: string
-          kind?: Database["public"]["Enums"]["charge_kind"]
-          member_id?: string
-          notified_at?: string | null
-          payer_id?: string
-          period_label?: string | null
-          status?: Database["public"]["Enums"]["charge_status"]
-          updated_at?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "charges_booking_id_fkey"
-            columns: ["booking_id"]
-            isOneToOne: false
-            referencedRelation: "bookings"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "charges_event_id_fkey"
-            columns: ["event_id"]
-            isOneToOne: false
-            referencedRelation: "events"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "charges_member_id_fkey"
-            columns: ["member_id"]
-            isOneToOne: false
-            referencedRelation: "members"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "charges_payer_id_fkey"
-            columns: ["payer_id"]
-            isOneToOne: false
-            referencedRelation: "members"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      courts: {
-        Row: {
-          active: boolean
-          created_at: string
-          ebusy_id: number | null
-          id: string
+          max_spieler: number | null
+          min_spieler: number | null
+          mitspieler_pflicht: boolean | null
           name: string
           position: number
-          short_name: string
-          source: Database["public"]["Enums"]["record_source"]
-          subline: string | null
-          updated_at: string
+          schluessel: string
+          sorte: Database["public"]["Enums"]["belegungssorte"]
+          zaehlt_kontingent: boolean | null
         }
         Insert: {
-          active?: boolean
-          created_at?: string
-          ebusy_id?: number | null
+          aktiv?: boolean
+          angelegt_am?: string
+          dauer_minuten?: number | null
+          geaendert_am?: string
           id?: string
+          max_spieler?: number | null
+          min_spieler?: number | null
+          mitspieler_pflicht?: boolean | null
           name: string
           position?: number
-          short_name: string
-          source?: Database["public"]["Enums"]["record_source"]
-          subline?: string | null
-          updated_at?: string
+          schluessel: string
+          sorte: Database["public"]["Enums"]["belegungssorte"]
+          zaehlt_kontingent?: boolean | null
         }
         Update: {
-          active?: boolean
-          created_at?: string
-          ebusy_id?: number | null
+          aktiv?: boolean
+          angelegt_am?: string
+          dauer_minuten?: number | null
+          geaendert_am?: string
           id?: string
+          max_spieler?: number | null
+          min_spieler?: number | null
+          mitspieler_pflicht?: boolean | null
           name?: string
           position?: number
-          short_name?: string
-          source?: Database["public"]["Enums"]["record_source"]
-          subline?: string | null
-          updated_at?: string
+          schluessel?: string
+          sorte?: Database["public"]["Enums"]["belegungssorte"]
+          zaehlt_kontingent?: boolean | null
         }
         Relationships: []
       }
-      debit_batches: {
+      benachrichtigungen: {
         Row: {
+          angelegt_am: string
+          art: string
+          belegung_id: string | null
+          betrifft_id: string | null
+          empfaenger_id: string
+          gelesen_am: string | null
+          gemailt_am: string | null
+          gepusht_am: string | null
+          id: string
+          mail_verworfen_am: string | null
+          push_verworfen_am: string | null
+          text: string
+          titel: string
+          veranstaltung_id: string | null
+        }
+        Insert: {
+          angelegt_am?: string
+          art: string
+          belegung_id?: string | null
+          betrifft_id?: string | null
+          empfaenger_id: string
+          gelesen_am?: string | null
+          gemailt_am?: string | null
+          gepusht_am?: string | null
+          id?: string
+          mail_verworfen_am?: string | null
+          push_verworfen_am?: string | null
+          text: string
+          titel: string
+          veranstaltung_id?: string | null
+        }
+        Update: {
+          angelegt_am?: string
+          art?: string
+          belegung_id?: string | null
+          betrifft_id?: string | null
+          empfaenger_id?: string
+          gelesen_am?: string | null
+          gemailt_am?: string | null
+          gepusht_am?: string | null
+          id?: string
+          mail_verworfen_am?: string | null
+          push_verworfen_am?: string | null
+          text?: string
+          titel?: string
+          veranstaltung_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "benachrichtigungen_art_fkey"
+            columns: ["art"]
+            isOneToOne: false
+            referencedRelation: "benachrichtigungsarten"
+            referencedColumns: ["art"]
+          },
+          {
+            foreignKeyName: "benachrichtigungen_belegung_id_fkey"
+            columns: ["belegung_id"]
+            isOneToOne: false
+            referencedRelation: "belegungen"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "benachrichtigungen_betrifft_id_fkey"
+            columns: ["betrifft_id"]
+            isOneToOne: false
+            referencedRelation: "personen"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "benachrichtigungen_empfaenger_id_fkey"
+            columns: ["empfaenger_id"]
+            isOneToOne: false
+            referencedRelation: "personen"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "benachrichtigungen_veranstaltung_id_fkey"
+            columns: ["veranstaltung_id"]
+            isOneToOne: false
+            referencedRelation: "veranstaltungen"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      benachrichtigungsarten: {
+        Row: {
+          art: string
+          bezeichnung: string
+          gruppe: string
+          mail: boolean
+          pflichtmail: boolean
+          push: boolean
+          rang: number
+        }
+        Insert: {
+          art: string
+          bezeichnung: string
+          gruppe: string
+          mail?: boolean
+          pflichtmail?: boolean
+          push?: boolean
+          rang?: number
+        }
+        Update: {
+          art?: string
+          bezeichnung?: string
+          gruppe?: string
+          mail?: boolean
+          pflichtmail?: boolean
+          push?: boolean
+          rang?: number
+        }
+        Relationships: []
+      }
+      einstellungen: {
+        Row: {
+          art: string
+          beschreibung: string | null
+          bezeichnung: string
+          geaendert_am: string
+          geaendert_von: string | null
+          maximum: number | null
+          minimum: number | null
+          nur_verwaltung: boolean
+          schluessel: string
+          wert: Json
+        }
+        Insert: {
+          art: string
+          beschreibung?: string | null
+          bezeichnung: string
+          geaendert_am?: string
+          geaendert_von?: string | null
+          maximum?: number | null
+          minimum?: number | null
+          nur_verwaltung?: boolean
+          schluessel: string
+          wert: Json
+        }
+        Update: {
+          art?: string
+          beschreibung?: string | null
+          bezeichnung?: string
+          geaendert_am?: string
+          geaendert_von?: string | null
+          maximum?: number | null
+          minimum?: number | null
+          nur_verwaltung?: boolean
+          schluessel?: string
+          wert?: Json
+        }
+        Relationships: [
+          {
+            foreignKeyName: "einstellungen_geaendert_von_fkey"
+            columns: ["geaendert_von"]
+            isOneToOne: false
+            referencedRelation: "personen"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      einzuege: {
+        Row: {
+          abbruch_grund: string | null
+          abgebrochen_am: string | null
+          abgeschlossen_am: string | null
+          angelegt_am: string
+          angelegt_von: string | null
+          anzahl: number
+          arten: Database["public"]["Enums"]["forderungsart"][]
           automatisch: boolean
-          collection_date: string
-          created_at: string
-          created_by: string | null
-          creditor_id: string | null
+          bezeichnung: string
+          datei_pfad: string | null
+          eingereicht_am: string | null
+          einzugstag: string
+          glaeubiger_id: string | null
           id: string
-          item_count: number
-          kinds: Database["public"]["Enums"]["charge_kind"][] | null
           pain_version: string | null
-          status: Database["public"]["Enums"]["debit_batch_status"]
-          storage_path: string | null
-          title: string
-          total_cents: number
-          updated_at: string
+          stand: Database["public"]["Enums"]["einzugsstand"]
+          summe_cent: number
         }
         Insert: {
+          abbruch_grund?: string | null
+          abgebrochen_am?: string | null
+          abgeschlossen_am?: string | null
+          angelegt_am?: string
+          angelegt_von?: string | null
+          anzahl?: number
+          arten?: Database["public"]["Enums"]["forderungsart"][]
           automatisch?: boolean
-          collection_date: string
-          created_at?: string
-          created_by?: string | null
-          creditor_id?: string | null
+          bezeichnung: string
+          datei_pfad?: string | null
+          eingereicht_am?: string | null
+          einzugstag: string
+          glaeubiger_id?: string | null
           id?: string
-          item_count?: number
-          kinds?: Database["public"]["Enums"]["charge_kind"][] | null
           pain_version?: string | null
-          status?: Database["public"]["Enums"]["debit_batch_status"]
-          storage_path?: string | null
-          title: string
-          total_cents?: number
-          updated_at?: string
+          stand?: Database["public"]["Enums"]["einzugsstand"]
+          summe_cent?: number
         }
         Update: {
+          abbruch_grund?: string | null
+          abgebrochen_am?: string | null
+          abgeschlossen_am?: string | null
+          angelegt_am?: string
+          angelegt_von?: string | null
+          anzahl?: number
+          arten?: Database["public"]["Enums"]["forderungsart"][]
           automatisch?: boolean
-          collection_date?: string
-          created_at?: string
-          created_by?: string | null
-          creditor_id?: string | null
+          bezeichnung?: string
+          datei_pfad?: string | null
+          eingereicht_am?: string | null
+          einzugstag?: string
+          glaeubiger_id?: string | null
           id?: string
-          item_count?: number
-          kinds?: Database["public"]["Enums"]["charge_kind"][] | null
           pain_version?: string | null
-          status?: Database["public"]["Enums"]["debit_batch_status"]
-          storage_path?: string | null
-          title?: string
-          total_cents?: number
-          updated_at?: string
+          stand?: Database["public"]["Enums"]["einzugsstand"]
+          summe_cent?: number
         }
         Relationships: [
           {
-            foreignKeyName: "debit_batches_created_by_fkey"
-            columns: ["created_by"]
+            foreignKeyName: "einzuege_angelegt_von_fkey"
+            columns: ["angelegt_von"]
             isOneToOne: false
-            referencedRelation: "members"
+            referencedRelation: "personen"
             referencedColumns: ["id"]
           },
         ]
       }
-      debit_items: {
+      entnahmen: {
         Row: {
-          amount_cents: number
-          batch_id: string
-          charge_id: string
-          created_at: string
-          end_to_end_id: string | null
+          angelegt_am: string
+          eingetragen_von: string | null
+          einzelpreis_cent: number
+          forderung_id: string | null
+          getraenk_id: string
           id: string
-          mandate_id: string
-          mandate_reference: string
-          mandate_signed_on: string
-          result: Database["public"]["Enums"]["debit_item_result"]
-          return_reason: string | null
-          returned_on: string | null
-          sequence_type: Database["public"]["Enums"]["mandate_sequence"]
+          kiosk_geraet_id: string | null
+          menge: number
+          monat: string
+          person_id: string
+          quelle: Database["public"]["Enums"]["entnahmequelle"]
+          storniert_am: string | null
+          storniert_von: string | null
+          storno_grund: string | null
+          summe_cent: number | null
         }
         Insert: {
-          amount_cents: number
-          batch_id: string
-          charge_id: string
-          created_at?: string
-          end_to_end_id?: string | null
+          angelegt_am?: string
+          eingetragen_von?: string | null
+          einzelpreis_cent: number
+          forderung_id?: string | null
+          getraenk_id: string
           id?: string
-          mandate_id: string
-          mandate_reference: string
-          mandate_signed_on: string
-          result?: Database["public"]["Enums"]["debit_item_result"]
-          return_reason?: string | null
-          returned_on?: string | null
-          sequence_type: Database["public"]["Enums"]["mandate_sequence"]
+          kiosk_geraet_id?: string | null
+          menge: number
+          monat: string
+          person_id: string
+          quelle: Database["public"]["Enums"]["entnahmequelle"]
+          storniert_am?: string | null
+          storniert_von?: string | null
+          storno_grund?: string | null
+          summe_cent?: number | null
         }
         Update: {
-          amount_cents?: number
-          batch_id?: string
-          charge_id?: string
-          created_at?: string
-          end_to_end_id?: string | null
+          angelegt_am?: string
+          eingetragen_von?: string | null
+          einzelpreis_cent?: number
+          forderung_id?: string | null
+          getraenk_id?: string
           id?: string
-          mandate_id?: string
-          mandate_reference?: string
-          mandate_signed_on?: string
-          result?: Database["public"]["Enums"]["debit_item_result"]
-          return_reason?: string | null
-          returned_on?: string | null
-          sequence_type?: Database["public"]["Enums"]["mandate_sequence"]
+          kiosk_geraet_id?: string | null
+          menge?: number
+          monat?: string
+          person_id?: string
+          quelle?: Database["public"]["Enums"]["entnahmequelle"]
+          storniert_am?: string | null
+          storniert_von?: string | null
+          storno_grund?: string | null
+          summe_cent?: number | null
         }
         Relationships: [
           {
-            foreignKeyName: "debit_items_batch_id_fkey"
-            columns: ["batch_id"]
+            foreignKeyName: "entnahmen_eingetragen_von_fkey"
+            columns: ["eingetragen_von"]
             isOneToOne: false
-            referencedRelation: "debit_batches"
+            referencedRelation: "personen"
             referencedColumns: ["id"]
           },
           {
-            foreignKeyName: "debit_items_charge_id_fkey"
-            columns: ["charge_id"]
+            foreignKeyName: "entnahmen_forderung_id_fkey"
+            columns: ["forderung_id"]
             isOneToOne: false
-            referencedRelation: "charges"
+            referencedRelation: "forderungen"
             referencedColumns: ["id"]
           },
           {
-            foreignKeyName: "debit_items_mandate_id_fkey"
-            columns: ["mandate_id"]
+            foreignKeyName: "entnahmen_getraenk_id_fkey"
+            columns: ["getraenk_id"]
             isOneToOne: false
-            referencedRelation: "sepa_mandates"
+            referencedRelation: "getraenke"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "entnahmen_kiosk_geraet_id_fkey"
+            columns: ["kiosk_geraet_id"]
+            isOneToOne: false
+            referencedRelation: "kiosk_geraete"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "entnahmen_person_id_fkey"
+            columns: ["person_id"]
+            isOneToOne: false
+            referencedRelation: "personen"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "entnahmen_storniert_von_fkey"
+            columns: ["storniert_von"]
+            isOneToOne: false
+            referencedRelation: "personen"
             referencedColumns: ["id"]
           },
         ]
       }
-      drink_items: {
+      forderungen: {
         Row: {
-          active: boolean
-          category: Database["public"]["Enums"]["drink_category"]
-          created_at: string
-          description: string | null
+          angelegt_am: string
+          anmeldung_id: string | null
+          art: Database["public"]["Enums"]["forderungsart"]
+          beitragszuordnung_id: string | null
+          belegung_id: string | null
+          betrag_cent: number
+          bezeichnung: string
+          faellig_ab: string
+          geaendert_am: string
           id: string
-          name: string
-          sort_order: number
-          updated_at: string
+          mitgliedschaft_id: string | null
+          person_id: string
+          storniert_am: string | null
+          storniert_von: string | null
+          storno_grund: string | null
+          zeitraum: string | null
         }
         Insert: {
-          active?: boolean
-          category?: Database["public"]["Enums"]["drink_category"]
-          created_at?: string
-          description?: string | null
+          angelegt_am?: string
+          anmeldung_id?: string | null
+          art: Database["public"]["Enums"]["forderungsart"]
+          beitragszuordnung_id?: string | null
+          belegung_id?: string | null
+          betrag_cent: number
+          bezeichnung: string
+          faellig_ab: string
+          geaendert_am?: string
           id?: string
-          name: string
-          sort_order?: number
-          updated_at?: string
+          mitgliedschaft_id?: string | null
+          person_id: string
+          storniert_am?: string | null
+          storniert_von?: string | null
+          storno_grund?: string | null
+          zeitraum?: string | null
         }
         Update: {
-          active?: boolean
-          category?: Database["public"]["Enums"]["drink_category"]
-          created_at?: string
-          description?: string | null
+          angelegt_am?: string
+          anmeldung_id?: string | null
+          art?: Database["public"]["Enums"]["forderungsart"]
+          beitragszuordnung_id?: string | null
+          belegung_id?: string | null
+          betrag_cent?: number
+          bezeichnung?: string
+          faellig_ab?: string
+          geaendert_am?: string
           id?: string
+          mitgliedschaft_id?: string | null
+          person_id?: string
+          storniert_am?: string | null
+          storniert_von?: string | null
+          storno_grund?: string | null
+          zeitraum?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "forderungen_anmeldung_id_fkey"
+            columns: ["anmeldung_id"]
+            isOneToOne: false
+            referencedRelation: "anmeldungen"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "forderungen_beitragszuordnung_id_fkey"
+            columns: ["beitragszuordnung_id"]
+            isOneToOne: false
+            referencedRelation: "beitragszuordnungen"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "forderungen_belegung_id_fkey"
+            columns: ["belegung_id"]
+            isOneToOne: false
+            referencedRelation: "belegungen"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "forderungen_mitgliedschaft_id_fkey"
+            columns: ["mitgliedschaft_id"]
+            isOneToOne: false
+            referencedRelation: "mitgliedschaften"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "forderungen_person_id_fkey"
+            columns: ["person_id"]
+            isOneToOne: false
+            referencedRelation: "personen"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "forderungen_storniert_von_fkey"
+            columns: ["storniert_von"]
+            isOneToOne: false
+            referencedRelation: "personen"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      getraenke: {
+        Row: {
+          aktiv: boolean
+          angelegt_am: string
+          beschreibung: string | null
+          geaendert_am: string
+          id: string
+          kategorie: Database["public"]["Enums"]["getraenkekategorie"]
+          name: string
+          position: number
+        }
+        Insert: {
+          aktiv?: boolean
+          angelegt_am?: string
+          beschreibung?: string | null
+          geaendert_am?: string
+          id?: string
+          kategorie?: Database["public"]["Enums"]["getraenkekategorie"]
+          name: string
+          position?: number
+        }
+        Update: {
+          aktiv?: boolean
+          angelegt_am?: string
+          beschreibung?: string | null
+          geaendert_am?: string
+          id?: string
+          kategorie?: Database["public"]["Enums"]["getraenkekategorie"]
           name?: string
-          sort_order?: number
-          updated_at?: string
+          position?: number
         }
         Relationships: []
       }
-      drink_prices: {
+      getraenkepreise: {
         Row: {
-          created_at: string
-          drink_item_id: string
-          price_cents: number
-          valid_from: string
+          angelegt_am: string
+          getraenk_id: string
+          gueltig_ab: string
+          preis_cent: number
         }
         Insert: {
-          created_at?: string
-          drink_item_id: string
-          price_cents: number
-          valid_from: string
+          angelegt_am?: string
+          getraenk_id: string
+          gueltig_ab: string
+          preis_cent: number
         }
         Update: {
-          created_at?: string
-          drink_item_id?: string
-          price_cents?: number
-          valid_from?: string
+          angelegt_am?: string
+          getraenk_id?: string
+          gueltig_ab?: string
+          preis_cent?: number
         }
         Relationships: [
           {
-            foreignKeyName: "drink_prices_drink_item_id_fkey"
-            columns: ["drink_item_id"]
+            foreignKeyName: "getraenkepreise_getraenk_id_fkey"
+            columns: ["getraenk_id"]
             isOneToOne: false
-            referencedRelation: "drink_items"
+            referencedRelation: "getraenke"
             referencedColumns: ["id"]
           },
         ]
       }
-      drink_purchases: {
+      kiosk_geraete: {
         Row: {
-          billing_period_id: string
-          created_at: string
-          drink_item_id: string
-          id: string
-          member_id: string
-          quantity: number
-          recorded_by: string | null
-          source: Database["public"]["Enums"]["purchase_source"]
-          total_cents: number | null
-          unit_price_cents: number
-          void_reason: string | null
-          voided_at: string | null
-          voided_by: string | null
-        }
-        Insert: {
-          billing_period_id: string
-          created_at?: string
-          drink_item_id: string
-          id?: string
-          member_id: string
-          quantity: number
-          recorded_by?: string | null
-          source?: Database["public"]["Enums"]["purchase_source"]
-          total_cents?: number | null
-          unit_price_cents: number
-          void_reason?: string | null
-          voided_at?: string | null
-          voided_by?: string | null
-        }
-        Update: {
-          billing_period_id?: string
-          created_at?: string
-          drink_item_id?: string
-          id?: string
-          member_id?: string
-          quantity?: number
-          recorded_by?: string | null
-          source?: Database["public"]["Enums"]["purchase_source"]
-          total_cents?: number | null
-          unit_price_cents?: number
-          void_reason?: string | null
-          voided_at?: string | null
-          voided_by?: string | null
-        }
-        Relationships: [
-          {
-            foreignKeyName: "drink_purchases_billing_period_id_fkey"
-            columns: ["billing_period_id"]
-            isOneToOne: false
-            referencedRelation: "billing_periods"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "drink_purchases_drink_item_id_fkey"
-            columns: ["drink_item_id"]
-            isOneToOne: false
-            referencedRelation: "drink_items"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "drink_purchases_member_id_fkey"
-            columns: ["member_id"]
-            isOneToOne: false
-            referencedRelation: "members"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "drink_purchases_recorded_by_fkey"
-            columns: ["recorded_by"]
-            isOneToOne: false
-            referencedRelation: "members"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "drink_purchases_voided_by_fkey"
-            columns: ["voided_by"]
-            isOneToOne: false
-            referencedRelation: "members"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      event_registrations: {
-        Row: {
-          attended: boolean
-          cancelled_at: string | null
-          companions: number
-          event_id: string
-          id: string
-          member_id: string
-          note: string | null
-          registered_at: string
-          status: Database["public"]["Enums"]["event_registration_status"]
-          updated_at: string
-          waitlisted_at: string | null
-        }
-        Insert: {
-          attended?: boolean
-          cancelled_at?: string | null
-          companions?: number
-          event_id: string
-          id?: string
-          member_id: string
-          note?: string | null
-          registered_at?: string
-          status?: Database["public"]["Enums"]["event_registration_status"]
-          updated_at?: string
-          waitlisted_at?: string | null
-        }
-        Update: {
-          attended?: boolean
-          cancelled_at?: string | null
-          companions?: number
-          event_id?: string
-          id?: string
-          member_id?: string
-          note?: string | null
-          registered_at?: string
-          status?: Database["public"]["Enums"]["event_registration_status"]
-          updated_at?: string
-          waitlisted_at?: string | null
-        }
-        Relationships: [
-          {
-            foreignKeyName: "event_registrations_event_id_fkey"
-            columns: ["event_id"]
-            isOneToOne: false
-            referencedRelation: "events"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "event_registrations_member_id_fkey"
-            columns: ["member_id"]
-            isOneToOne: false
-            referencedRelation: "members"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      events: {
-        Row: {
-          cancelled_at: string | null
-          companions_allowed: boolean
-          created_at: string
-          created_by: string | null
-          description: string | null
-          ends_at: string | null
-          fee_cents: number | null
-          id: string
-          kind: Database["public"]["Enums"]["event_kind"]
-          location: string | null
-          max_participants: number | null
-          members_notified_at: string | null
-          published_at: string | null
-          registration_deadline: string | null
-          registration_enabled: boolean
-          reminder_sent_at: string | null
-          starts_at: string
-          status: Database["public"]["Enums"]["event_status"]
-          title: string
-          updated_at: string
-          work_hours: number | null
-        }
-        Insert: {
-          cancelled_at?: string | null
-          companions_allowed?: boolean
-          created_at?: string
-          created_by?: string | null
-          description?: string | null
-          ends_at?: string | null
-          fee_cents?: number | null
-          id?: string
-          kind: Database["public"]["Enums"]["event_kind"]
-          location?: string | null
-          max_participants?: number | null
-          members_notified_at?: string | null
-          published_at?: string | null
-          registration_deadline?: string | null
-          registration_enabled?: boolean
-          reminder_sent_at?: string | null
-          starts_at: string
-          status?: Database["public"]["Enums"]["event_status"]
-          title: string
-          updated_at?: string
-          work_hours?: number | null
-        }
-        Update: {
-          cancelled_at?: string | null
-          companions_allowed?: boolean
-          created_at?: string
-          created_by?: string | null
-          description?: string | null
-          ends_at?: string | null
-          fee_cents?: number | null
-          id?: string
-          kind?: Database["public"]["Enums"]["event_kind"]
-          location?: string | null
-          max_participants?: number | null
-          members_notified_at?: string | null
-          published_at?: string | null
-          registration_deadline?: string | null
-          registration_enabled?: boolean
-          reminder_sent_at?: string | null
-          starts_at?: string
-          status?: Database["public"]["Enums"]["event_status"]
-          title?: string
-          updated_at?: string
-          work_hours?: number | null
-        }
-        Relationships: [
-          {
-            foreignKeyName: "events_created_by_fkey"
-            columns: ["created_by"]
-            isOneToOne: false
-            referencedRelation: "members"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      fee_prices: {
-        Row: {
-          amount_cents: number
-          created_at: string
-          fee_type_id: string
-          valid_from_year: number
-        }
-        Insert: {
-          amount_cents: number
-          created_at?: string
-          fee_type_id: string
-          valid_from_year: number
-        }
-        Update: {
-          amount_cents?: number
-          created_at?: string
-          fee_type_id?: string
-          valid_from_year?: number
-        }
-        Relationships: [
-          {
-            foreignKeyName: "fee_prices_fee_type_id_fkey"
-            columns: ["fee_type_id"]
-            isOneToOne: false
-            referencedRelation: "fee_types"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      fee_types: {
-        Row: {
-          active: boolean
-          code: string
-          created_at: string
-          description: string | null
+          aktiv: boolean
+          angelegt_am: string
+          angelegt_von: string | null
+          anmeldung_id: string
           id: string
           name: string
-          sort_order: number
-          updated_at: string
+          ort: string | null
+          zuletzt_gesehen_am: string | null
         }
         Insert: {
-          active?: boolean
-          code: string
-          created_at?: string
-          description?: string | null
+          aktiv?: boolean
+          angelegt_am?: string
+          angelegt_von?: string | null
+          anmeldung_id: string
           id?: string
           name: string
-          sort_order?: number
-          updated_at?: string
+          ort?: string | null
+          zuletzt_gesehen_am?: string | null
         }
         Update: {
-          active?: boolean
-          code?: string
-          created_at?: string
-          description?: string | null
+          aktiv?: boolean
+          angelegt_am?: string
+          angelegt_von?: string | null
+          anmeldung_id?: string
           id?: string
           name?: string
-          sort_order?: number
-          updated_at?: string
-        }
-        Relationships: []
-      }
-      kiosk_devices: {
-        Row: {
-          active: boolean
-          auth_user_id: string
-          created_at: string
-          created_by: string | null
-          id: string
-          last_seen_at: string | null
-          location: string | null
-          name: string
-        }
-        Insert: {
-          active?: boolean
-          auth_user_id: string
-          created_at?: string
-          created_by?: string | null
-          id?: string
-          last_seen_at?: string | null
-          location?: string | null
-          name: string
-        }
-        Update: {
-          active?: boolean
-          auth_user_id?: string
-          created_at?: string
-          created_by?: string | null
-          id?: string
-          last_seen_at?: string | null
-          location?: string | null
-          name?: string
+          ort?: string | null
+          zuletzt_gesehen_am?: string | null
         }
         Relationships: [
           {
-            foreignKeyName: "kiosk_devices_created_by_fkey"
-            columns: ["created_by"]
+            foreignKeyName: "kiosk_geraete_angelegt_von_fkey"
+            columns: ["angelegt_von"]
             isOneToOne: false
-            referencedRelation: "members"
+            referencedRelation: "personen"
             referencedColumns: ["id"]
           },
         ]
       }
-      legal_documents: {
+      lastschrift_posten: {
         Row: {
-          active: boolean
-          body_md: string
-          code: string
-          created_at: string
+          betrag_cent: number
+          forderung_id: string
+          gilt: boolean
+          herausgenommen: boolean
           id: string
-          title: string
-          valid_from: string
-          version: number
+          lastschrift_id: string
         }
         Insert: {
-          active?: boolean
-          body_md: string
-          code: string
-          created_at?: string
+          betrag_cent: number
+          forderung_id: string
+          gilt?: boolean
+          herausgenommen?: boolean
           id?: string
-          title: string
-          valid_from?: string
-          version: number
+          lastschrift_id: string
         }
         Update: {
-          active?: boolean
-          body_md?: string
-          code?: string
-          created_at?: string
+          betrag_cent?: number
+          forderung_id?: string
+          gilt?: boolean
+          herausgenommen?: boolean
           id?: string
-          title?: string
-          valid_from?: string
-          version?: number
-        }
-        Relationships: []
-      }
-      member_attribute_options: {
-        Row: {
-          active: boolean
-          attribute_type_id: string
-          id: string
-          label: string
-          sort_order: number
-          value: string
-        }
-        Insert: {
-          active?: boolean
-          attribute_type_id: string
-          id?: string
-          label: string
-          sort_order?: number
-          value: string
-        }
-        Update: {
-          active?: boolean
-          attribute_type_id?: string
-          id?: string
-          label?: string
-          sort_order?: number
-          value?: string
+          lastschrift_id?: string
         }
         Relationships: [
           {
-            foreignKeyName: "member_attribute_options_attribute_type_id_fkey"
-            columns: ["attribute_type_id"]
+            foreignKeyName: "lastschrift_posten_forderung_id_fkey"
+            columns: ["forderung_id"]
             isOneToOne: false
-            referencedRelation: "member_attribute_types"
+            referencedRelation: "forderungen"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "lastschrift_posten_lastschrift_id_fkey"
+            columns: ["lastschrift_id"]
+            isOneToOne: false
+            referencedRelation: "lastschriften"
             referencedColumns: ["id"]
           },
         ]
       }
-      member_attribute_types: {
+      lastschriften: {
         Row: {
-          active: boolean
-          code: string
-          created_at: string
-          description: string
+          angekuendigt_am: string | null
+          angekuendigt_cent: number | null
+          angelegt_am: string
+          bankverbindung_id: string
+          betrag_cent: number
+          eingezogen_am: string | null
+          einzug_id: string
           id: string
-          in_application: boolean
-          multiple: boolean
-          name: string
-          self_editable: boolean
-          sort_order: number
-          updated_at: string
-          value_kind: Database["public"]["Enums"]["attribute_kind"]
+          kennung: string
+          mandat_erteilt_am: string
+          mandat_id: string
+          mandatsreferenz: string
+          stand: Database["public"]["Enums"]["lastschriftstand"]
+          zahler_id: string
         }
         Insert: {
-          active?: boolean
-          code: string
-          created_at?: string
-          description: string
+          angekuendigt_am?: string | null
+          angekuendigt_cent?: number | null
+          angelegt_am?: string
+          bankverbindung_id: string
+          betrag_cent: number
+          eingezogen_am?: string | null
+          einzug_id: string
           id?: string
-          in_application?: boolean
-          multiple?: boolean
-          name: string
-          self_editable?: boolean
-          sort_order?: number
-          updated_at?: string
-          value_kind?: Database["public"]["Enums"]["attribute_kind"]
+          kennung: string
+          mandat_erteilt_am: string
+          mandat_id: string
+          mandatsreferenz: string
+          stand?: Database["public"]["Enums"]["lastschriftstand"]
+          zahler_id: string
         }
         Update: {
-          active?: boolean
-          code?: string
-          created_at?: string
-          description?: string
+          angekuendigt_am?: string | null
+          angekuendigt_cent?: number | null
+          angelegt_am?: string
+          bankverbindung_id?: string
+          betrag_cent?: number
+          eingezogen_am?: string | null
+          einzug_id?: string
           id?: string
-          in_application?: boolean
-          multiple?: boolean
-          name?: string
-          self_editable?: boolean
-          sort_order?: number
-          updated_at?: string
-          value_kind?: Database["public"]["Enums"]["attribute_kind"]
+          kennung?: string
+          mandat_erteilt_am?: string
+          mandat_id?: string
+          mandatsreferenz?: string
+          stand?: Database["public"]["Enums"]["lastschriftstand"]
+          zahler_id?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "lastschriften_bankverbindung_id_fkey"
+            columns: ["bankverbindung_id"]
+            isOneToOne: false
+            referencedRelation: "bankverbindungen"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "lastschriften_einzug_id_fkey"
+            columns: ["einzug_id"]
+            isOneToOne: false
+            referencedRelation: "einzuege"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "lastschriften_mandat_id_fkey"
+            columns: ["mandat_id"]
+            isOneToOne: false
+            referencedRelation: "mandate"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "lastschriften_zahler_id_fkey"
+            columns: ["zahler_id"]
+            isOneToOne: false
+            referencedRelation: "personen"
+            referencedColumns: ["id"]
+          },
+        ]
       }
-      member_attribute_values: {
+      mandate: {
         Row: {
-          attribute_type_id: string
+          angelegt_am: string
+          angelegt_von: string | null
+          bankverbindung_id: string
+          beendet_am: string | null
+          erteilt_am: string
+          erteilt_online_am: string | null
+          gesperrt_am: string | null
+          gesperrt_von: string | null
           id: string
-          member_id: string
+          inhaber_bestaetigt: string | null
+          mandatstext: string | null
+          person_id: string
+          referenz: string
+          sperrgrund: string | null
+          stand: Database["public"]["Enums"]["mandatsstand"]
+          zuletzt_genutzt_am: string | null
+        }
+        Insert: {
+          angelegt_am?: string
+          angelegt_von?: string | null
+          bankverbindung_id: string
+          beendet_am?: string | null
+          erteilt_am: string
+          erteilt_online_am?: string | null
+          gesperrt_am?: string | null
+          gesperrt_von?: string | null
+          id?: string
+          inhaber_bestaetigt?: string | null
+          mandatstext?: string | null
+          person_id: string
+          referenz: string
+          sperrgrund?: string | null
+          stand?: Database["public"]["Enums"]["mandatsstand"]
+          zuletzt_genutzt_am?: string | null
+        }
+        Update: {
+          angelegt_am?: string
+          angelegt_von?: string | null
+          bankverbindung_id?: string
+          beendet_am?: string | null
+          erteilt_am?: string
+          erteilt_online_am?: string | null
+          gesperrt_am?: string | null
+          gesperrt_von?: string | null
+          id?: string
+          inhaber_bestaetigt?: string | null
+          mandatstext?: string | null
+          person_id?: string
+          referenz?: string
+          sperrgrund?: string | null
+          stand?: Database["public"]["Enums"]["mandatsstand"]
+          zuletzt_genutzt_am?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "mandate_angelegt_von_fkey"
+            columns: ["angelegt_von"]
+            isOneToOne: false
+            referencedRelation: "personen"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "mandate_bankverbindung_derselben_person"
+            columns: ["bankverbindung_id", "person_id"]
+            isOneToOne: false
+            referencedRelation: "bankverbindungen"
+            referencedColumns: ["id", "person_id"]
+          },
+          {
+            foreignKeyName: "mandate_gesperrt_von_fkey"
+            columns: ["gesperrt_von"]
+            isOneToOne: false
+            referencedRelation: "personen"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "mandate_person_id_fkey"
+            columns: ["person_id"]
+            isOneToOne: false
+            referencedRelation: "personen"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      merkmale: {
+        Row: {
+          gesetzt_am: string
+          gesetzt_von: string | null
+          id: string
+          merkmalsart_id: string
           option_id: string | null
-          set_at: string
-          set_by: string | null
-          text_value: string | null
+          person_id: string
+          textwert: string | null
         }
         Insert: {
-          attribute_type_id: string
+          gesetzt_am?: string
+          gesetzt_von?: string | null
           id?: string
-          member_id: string
+          merkmalsart_id: string
           option_id?: string | null
-          set_at?: string
-          set_by?: string | null
-          text_value?: string | null
+          person_id: string
+          textwert?: string | null
         }
         Update: {
-          attribute_type_id?: string
+          gesetzt_am?: string
+          gesetzt_von?: string | null
           id?: string
-          member_id?: string
+          merkmalsart_id?: string
           option_id?: string | null
-          set_at?: string
-          set_by?: string | null
-          text_value?: string | null
+          person_id?: string
+          textwert?: string | null
         }
         Relationships: [
           {
-            foreignKeyName: "member_attribute_values_attribute_type_id_fkey"
-            columns: ["attribute_type_id"]
+            foreignKeyName: "merkmale_gesetzt_von_fkey"
+            columns: ["gesetzt_von"]
             isOneToOne: false
-            referencedRelation: "member_attribute_types"
+            referencedRelation: "personen"
             referencedColumns: ["id"]
           },
           {
-            foreignKeyName: "member_attribute_values_member_id_fkey"
-            columns: ["member_id"]
+            foreignKeyName: "merkmale_merkmalsart_id_fkey"
+            columns: ["merkmalsart_id"]
             isOneToOne: false
-            referencedRelation: "members"
+            referencedRelation: "merkmalsarten"
             referencedColumns: ["id"]
           },
           {
-            foreignKeyName: "member_attribute_values_option_id_fkey"
+            foreignKeyName: "merkmale_option_id_fkey"
             columns: ["option_id"]
             isOneToOne: false
-            referencedRelation: "member_attribute_options"
+            referencedRelation: "merkmalsoptionen"
             referencedColumns: ["id"]
           },
           {
-            foreignKeyName: "member_attribute_values_set_by_fkey"
-            columns: ["set_by"]
+            foreignKeyName: "merkmale_person_id_fkey"
+            columns: ["person_id"]
             isOneToOne: false
-            referencedRelation: "members"
+            referencedRelation: "personen"
             referencedColumns: ["id"]
           },
         ]
       }
-      member_consents: {
+      merkmalsarten: {
         Row: {
-          accepted_at: string
-          document_code: string
+          aktiv: boolean
+          angelegt_am: string
+          beschreibung: string
+          code: string
+          einwilligung: boolean
+          geaendert_am: string
           id: string
-          member_id: string
-          version: number
+          mehrfach: boolean
+          name: string
+          reihenfolge: number
+          selbst_aenderbar: boolean
+          wertart: Database["public"]["Enums"]["wertart"]
         }
         Insert: {
-          accepted_at?: string
-          document_code: string
+          aktiv?: boolean
+          angelegt_am?: string
+          beschreibung: string
+          code: string
+          einwilligung?: boolean
+          geaendert_am?: string
           id?: string
-          member_id: string
-          version: number
+          mehrfach?: boolean
+          name: string
+          reihenfolge?: number
+          selbst_aenderbar?: boolean
+          wertart?: Database["public"]["Enums"]["wertart"]
         }
         Update: {
-          accepted_at?: string
-          document_code?: string
+          aktiv?: boolean
+          angelegt_am?: string
+          beschreibung?: string
+          code?: string
+          einwilligung?: boolean
+          geaendert_am?: string
           id?: string
-          member_id?: string
-          version?: number
+          mehrfach?: boolean
+          name?: string
+          reihenfolge?: number
+          selbst_aenderbar?: boolean
+          wertart?: Database["public"]["Enums"]["wertart"]
         }
-        Relationships: [
-          {
-            foreignKeyName: "member_consents_document_code_version_fkey"
-            columns: ["document_code", "version"]
-            isOneToOne: false
-            referencedRelation: "legal_documents"
-            referencedColumns: ["code", "version"]
-          },
-          {
-            foreignKeyName: "member_consents_member_id_fkey"
-            columns: ["member_id"]
-            isOneToOne: false
-            referencedRelation: "members"
-            referencedColumns: ["id"]
-          },
-        ]
+        Relationships: []
       }
-      member_fees: {
+      merkmalsoptionen: {
         Row: {
-          created_at: string
-          fee_type_id: string
-          member_id: string
-          note: string | null
-          override_amount_cents: number | null
-          year: number
-        }
-        Insert: {
-          created_at?: string
-          fee_type_id: string
-          member_id: string
-          note?: string | null
-          override_amount_cents?: number | null
-          year: number
-        }
-        Update: {
-          created_at?: string
-          fee_type_id?: string
-          member_id?: string
-          note?: string | null
-          override_amount_cents?: number | null
-          year?: number
-        }
-        Relationships: [
-          {
-            foreignKeyName: "member_fees_fee_type_id_fkey"
-            columns: ["fee_type_id"]
-            isOneToOne: false
-            referencedRelation: "fee_types"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "member_fees_member_id_fkey"
-            columns: ["member_id"]
-            isOneToOne: false
-            referencedRelation: "members"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      member_note_entries: {
-        Row: {
-          author_id: string | null
-          author_name: string | null
-          body: string
-          created_at: string
+          aktiv: boolean
+          bezeichnung: string
           id: string
-          member_id: string
+          merkmalsart_id: string
+          reihenfolge: number
+          wert: string
         }
         Insert: {
-          author_id?: string | null
-          author_name?: string | null
-          body: string
-          created_at?: string
+          aktiv?: boolean
+          bezeichnung: string
           id?: string
-          member_id: string
+          merkmalsart_id: string
+          reihenfolge?: number
+          wert: string
         }
         Update: {
-          author_id?: string | null
-          author_name?: string | null
-          body?: string
-          created_at?: string
+          aktiv?: boolean
+          bezeichnung?: string
           id?: string
-          member_id?: string
+          merkmalsart_id?: string
+          reihenfolge?: number
+          wert?: string
         }
         Relationships: [
           {
-            foreignKeyName: "member_note_entries_author_id_fkey"
-            columns: ["author_id"]
+            foreignKeyName: "merkmalsoptionen_merkmalsart_id_fkey"
+            columns: ["merkmalsart_id"]
             isOneToOne: false
-            referencedRelation: "members"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "member_note_entries_member_id_fkey"
-            columns: ["member_id"]
-            isOneToOne: false
-            referencedRelation: "members"
+            referencedRelation: "merkmalsarten"
             referencedColumns: ["id"]
           },
         ]
       }
-      member_roles: {
+      mitgliedsantraege: {
         Row: {
-          granted_at: string
-          granted_by: string | null
-          member_id: string
-          role: Database["public"]["Enums"]["app_role"]
-        }
-        Insert: {
-          granted_at?: string
-          granted_by?: string | null
-          member_id: string
-          role: Database["public"]["Enums"]["app_role"]
-        }
-        Update: {
-          granted_at?: string
-          granted_by?: string | null
-          member_id?: string
-          role?: Database["public"]["Enums"]["app_role"]
-        }
-        Relationships: [
-          {
-            foreignKeyName: "member_roles_granted_by_fkey"
-            columns: ["granted_by"]
-            isOneToOne: false
-            referencedRelation: "members"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "member_roles_member_id_fkey"
-            columns: ["member_id"]
-            isOneToOne: false
-            referencedRelation: "members"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      members: {
-        Row: {
-          auth_user_id: string | null
-          birthday: string | null
-          city: string | null
-          country_code: string | null
-          created_at: string
-          ebusy_person_id: number | null
-          email: string | null
-          emergency_contact_name: string | null
-          emergency_contact_phone: string | null
-          emergency_contact_relation: string | null
-          first_name: string
-          gender: Database["public"]["Enums"]["gender"] | null
-          guardian_consent_at: string | null
-          guardian_email: string | null
-          guardian_name: string | null
-          guardian_phone: string | null
-          id: string
-          import_notes: string | null
-          imported_at: string | null
-          invited_at: string | null
-          is_team_captain: boolean
-          is_trainer: boolean
-          last_name: string
-          legacy_data: Json | null
-          login_disabled_at: string | null
-          mobile: string | null
-          nationality_code: string | null
-          notes: string | null
-          nuliga_id: string | null
-          onboarding_completed_at: string | null
-          onboarding_stammdaten_at: string | null
-          phone: string | null
-          playing_right: Database["public"]["Enums"]["playing_right"]
-          playing_right_since: string | null
-          postcode: string | null
-          salutation: Database["public"]["Enums"]["salutation"] | null
-          source: Database["public"]["Enums"]["record_source"]
-          status: Database["public"]["Enums"]["member_status"]
-          street: string | null
-          team_id: string | null
-          team_phone_visible: boolean
-          tennis_lk: string | null
-          title: string | null
-          updated_at: string
-        }
-        Insert: {
-          auth_user_id?: string | null
-          birthday?: string | null
-          city?: string | null
-          country_code?: string | null
-          created_at?: string
-          ebusy_person_id?: number | null
-          email?: string | null
-          emergency_contact_name?: string | null
-          emergency_contact_phone?: string | null
-          emergency_contact_relation?: string | null
-          first_name: string
-          gender?: Database["public"]["Enums"]["gender"] | null
-          guardian_consent_at?: string | null
-          guardian_email?: string | null
-          guardian_name?: string | null
-          guardian_phone?: string | null
-          id?: string
-          import_notes?: string | null
-          imported_at?: string | null
-          invited_at?: string | null
-          is_team_captain?: boolean
-          is_trainer?: boolean
-          last_name: string
-          legacy_data?: Json | null
-          login_disabled_at?: string | null
-          mobile?: string | null
-          nationality_code?: string | null
-          notes?: string | null
-          nuliga_id?: string | null
-          onboarding_completed_at?: string | null
-          onboarding_stammdaten_at?: string | null
-          phone?: string | null
-          playing_right?: Database["public"]["Enums"]["playing_right"]
-          playing_right_since?: string | null
-          postcode?: string | null
-          salutation?: Database["public"]["Enums"]["salutation"] | null
-          source?: Database["public"]["Enums"]["record_source"]
-          status?: Database["public"]["Enums"]["member_status"]
-          street?: string | null
-          team_id?: string | null
-          team_phone_visible?: boolean
-          tennis_lk?: string | null
-          title?: string | null
-          updated_at?: string
-        }
-        Update: {
-          auth_user_id?: string | null
-          birthday?: string | null
-          city?: string | null
-          country_code?: string | null
-          created_at?: string
-          ebusy_person_id?: number | null
-          email?: string | null
-          emergency_contact_name?: string | null
-          emergency_contact_phone?: string | null
-          emergency_contact_relation?: string | null
-          first_name?: string
-          gender?: Database["public"]["Enums"]["gender"] | null
-          guardian_consent_at?: string | null
-          guardian_email?: string | null
-          guardian_name?: string | null
-          guardian_phone?: string | null
-          id?: string
-          import_notes?: string | null
-          imported_at?: string | null
-          invited_at?: string | null
-          is_team_captain?: boolean
-          is_trainer?: boolean
-          last_name?: string
-          legacy_data?: Json | null
-          login_disabled_at?: string | null
-          mobile?: string | null
-          nationality_code?: string | null
-          notes?: string | null
-          nuliga_id?: string | null
-          onboarding_completed_at?: string | null
-          onboarding_stammdaten_at?: string | null
-          phone?: string | null
-          playing_right?: Database["public"]["Enums"]["playing_right"]
-          playing_right_since?: string | null
-          postcode?: string | null
-          salutation?: Database["public"]["Enums"]["salutation"] | null
-          source?: Database["public"]["Enums"]["record_source"]
-          status?: Database["public"]["Enums"]["member_status"]
-          street?: string | null
-          team_id?: string | null
-          team_phone_visible?: boolean
-          tennis_lk?: string | null
-          title?: string | null
-          updated_at?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "members_team_id_fkey"
-            columns: ["team_id"]
-            isOneToOne: false
-            referencedRelation: "teams"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      membership_applications: {
-        Row: {
-          attribute_choices: Json
-          birthday: string
-          city: string | null
-          confirmation_mails: number
-          confirmation_sent_at: string | null
-          confirmation_token_hash: string | null
-          confirmed_at: string | null
-          country_code: string | null
-          created_member_id: string | null
-          decided_at: string | null
-          decided_by: string | null
-          decision_note: string | null
-          desired_fee_type_id: string | null
+          antragsteller_id: string | null
+          bestaetigt_am: string | null
+          eingegangen_am: string
           email: string
-          emergency_contact_name: string | null
-          emergency_contact_phone: string | null
-          emergency_contact_relation: string | null
-          first_name: string
-          gender: Database["public"]["Enums"]["gender"] | null
-          guardian_email: string | null
-          guardian_name: string | null
           id: string
           ip_hash: string | null
-          last_name: string
-          message: string | null
-          mobile: string | null
-          phone: string | null
-          possible_duplicate: boolean
-          postcode: string | null
-          salutation: Database["public"]["Enums"]["salutation"] | null
-          status: Database["public"]["Enums"]["application_status"]
-          street: string | null
-          submitted_at: string
-          title: string | null
+          mail_gesendet_am: string | null
+          mails: number
+          nachricht: string | null
+          offen: boolean
+          spam_am: string | null
+          spam_von: string | null
+          token_hash: string | null
           user_agent: string | null
         }
         Insert: {
-          attribute_choices?: Json
-          birthday: string
-          city?: string | null
-          confirmation_mails?: number
-          confirmation_sent_at?: string | null
-          confirmation_token_hash?: string | null
-          confirmed_at?: string | null
-          country_code?: string | null
-          created_member_id?: string | null
-          decided_at?: string | null
-          decided_by?: string | null
-          decision_note?: string | null
-          desired_fee_type_id?: string | null
+          antragsteller_id?: string | null
+          bestaetigt_am?: string | null
+          eingegangen_am?: string
           email: string
-          emergency_contact_name?: string | null
-          emergency_contact_phone?: string | null
-          emergency_contact_relation?: string | null
-          first_name: string
-          gender?: Database["public"]["Enums"]["gender"] | null
-          guardian_email?: string | null
-          guardian_name?: string | null
           id?: string
           ip_hash?: string | null
-          last_name: string
-          message?: string | null
-          mobile?: string | null
-          phone?: string | null
-          possible_duplicate?: boolean
-          postcode?: string | null
-          salutation?: Database["public"]["Enums"]["salutation"] | null
-          status?: Database["public"]["Enums"]["application_status"]
-          street?: string | null
-          submitted_at?: string
-          title?: string | null
+          mail_gesendet_am?: string | null
+          mails?: number
+          nachricht?: string | null
+          offen?: boolean
+          spam_am?: string | null
+          spam_von?: string | null
+          token_hash?: string | null
           user_agent?: string | null
         }
         Update: {
-          attribute_choices?: Json
-          birthday?: string
-          city?: string | null
-          confirmation_mails?: number
-          confirmation_sent_at?: string | null
-          confirmation_token_hash?: string | null
-          confirmed_at?: string | null
-          country_code?: string | null
-          created_member_id?: string | null
-          decided_at?: string | null
-          decided_by?: string | null
-          decision_note?: string | null
-          desired_fee_type_id?: string | null
+          antragsteller_id?: string | null
+          bestaetigt_am?: string | null
+          eingegangen_am?: string
           email?: string
-          emergency_contact_name?: string | null
-          emergency_contact_phone?: string | null
-          emergency_contact_relation?: string | null
-          first_name?: string
-          gender?: Database["public"]["Enums"]["gender"] | null
-          guardian_email?: string | null
-          guardian_name?: string | null
           id?: string
           ip_hash?: string | null
-          last_name?: string
-          message?: string | null
-          mobile?: string | null
-          phone?: string | null
-          possible_duplicate?: boolean
-          postcode?: string | null
-          salutation?: Database["public"]["Enums"]["salutation"] | null
-          status?: Database["public"]["Enums"]["application_status"]
-          street?: string | null
-          submitted_at?: string
-          title?: string | null
+          mail_gesendet_am?: string | null
+          mails?: number
+          nachricht?: string | null
+          offen?: boolean
+          spam_am?: string | null
+          spam_von?: string | null
+          token_hash?: string | null
           user_agent?: string | null
         }
         Relationships: [
           {
-            foreignKeyName: "membership_applications_created_member_id_fkey"
-            columns: ["created_member_id"]
+            foreignKeyName: "mitgliedsantraege_antragsteller_id_fkey"
+            columns: ["antragsteller_id"]
             isOneToOne: false
-            referencedRelation: "members"
+            referencedRelation: "personen"
             referencedColumns: ["id"]
           },
           {
-            foreignKeyName: "membership_applications_decided_by_fkey"
-            columns: ["decided_by"]
+            foreignKeyName: "mitgliedsantraege_spam_von_fkey"
+            columns: ["spam_von"]
             isOneToOne: false
-            referencedRelation: "members"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "membership_applications_desired_fee_type_id_fkey"
-            columns: ["desired_fee_type_id"]
-            isOneToOne: false
-            referencedRelation: "fee_types"
+            referencedRelation: "personen"
             referencedColumns: ["id"]
           },
         ]
       }
-      memberships: {
+      mitgliedschaften: {
         Row: {
-          cancellation_date: string | null
-          cancellation_reason: string | null
-          created_at: string
+          altdaten: Json | null
+          angelegt_am: string
+          austritt_vollzogen_am: string | null
+          beginn: string
+          beitragsgemeinschaft_id: string | null
           ebusy_id: number | null
-          ended_on: string | null
+          ende: string | null
+          geaendert_am: string
+          gekuendigt_am: string | null
+          herkunft: Database["public"]["Enums"]["herkunft"]
           id: string
-          import_notes: string | null
-          imported_at: string | null
-          legacy_data: Json | null
-          member_id: string
-          notes: string | null
-          number: string
-          source: Database["public"]["Enums"]["record_source"]
-          started_on: string
-          status: Database["public"]["Enums"]["membership_status"]
-          updated_at: string
+          import_hinweise: string | null
+          importiert_am: string | null
+          kuendigung_bestaetigt_am: string | null
+          kuendigung_bestaetigt_von: string | null
+          kuendigung_grund: string | null
+          notizen: string | null
+          nummer: string
+          person_id: string
+          pfand_erledigt_am: string | null
+          pfand_rueckgabe_am: string | null
+          pfand_vor_app: boolean
+          schluessel: boolean
+          spielrecht: Database["public"]["Enums"]["spielrecht"]
+          spielrecht_seit: string | null
+          zahler_id: string | null
         }
         Insert: {
-          cancellation_date?: string | null
-          cancellation_reason?: string | null
-          created_at?: string
+          altdaten?: Json | null
+          angelegt_am?: string
+          austritt_vollzogen_am?: string | null
+          beginn: string
+          beitragsgemeinschaft_id?: string | null
           ebusy_id?: number | null
-          ended_on?: string | null
+          ende?: string | null
+          geaendert_am?: string
+          gekuendigt_am?: string | null
+          herkunft?: Database["public"]["Enums"]["herkunft"]
           id?: string
-          import_notes?: string | null
-          imported_at?: string | null
-          legacy_data?: Json | null
-          member_id: string
-          notes?: string | null
-          number: string
-          source?: Database["public"]["Enums"]["record_source"]
-          started_on: string
-          status?: Database["public"]["Enums"]["membership_status"]
-          updated_at?: string
+          import_hinweise?: string | null
+          importiert_am?: string | null
+          kuendigung_bestaetigt_am?: string | null
+          kuendigung_bestaetigt_von?: string | null
+          kuendigung_grund?: string | null
+          notizen?: string | null
+          nummer: string
+          person_id: string
+          pfand_erledigt_am?: string | null
+          pfand_rueckgabe_am?: string | null
+          pfand_vor_app?: boolean
+          schluessel?: boolean
+          spielrecht?: Database["public"]["Enums"]["spielrecht"]
+          spielrecht_seit?: string | null
+          zahler_id?: string | null
         }
         Update: {
-          cancellation_date?: string | null
-          cancellation_reason?: string | null
-          created_at?: string
+          altdaten?: Json | null
+          angelegt_am?: string
+          austritt_vollzogen_am?: string | null
+          beginn?: string
+          beitragsgemeinschaft_id?: string | null
           ebusy_id?: number | null
-          ended_on?: string | null
+          ende?: string | null
+          geaendert_am?: string
+          gekuendigt_am?: string | null
+          herkunft?: Database["public"]["Enums"]["herkunft"]
           id?: string
-          import_notes?: string | null
-          imported_at?: string | null
-          legacy_data?: Json | null
-          member_id?: string
-          notes?: string | null
-          number?: string
-          source?: Database["public"]["Enums"]["record_source"]
-          started_on?: string
-          status?: Database["public"]["Enums"]["membership_status"]
-          updated_at?: string
+          import_hinweise?: string | null
+          importiert_am?: string | null
+          kuendigung_bestaetigt_am?: string | null
+          kuendigung_bestaetigt_von?: string | null
+          kuendigung_grund?: string | null
+          notizen?: string | null
+          nummer?: string
+          person_id?: string
+          pfand_erledigt_am?: string | null
+          pfand_rueckgabe_am?: string | null
+          pfand_vor_app?: boolean
+          schluessel?: boolean
+          spielrecht?: Database["public"]["Enums"]["spielrecht"]
+          spielrecht_seit?: string | null
+          zahler_id?: string | null
         }
         Relationships: [
           {
-            foreignKeyName: "memberships_member_id_fkey"
-            columns: ["member_id"]
+            foreignKeyName: "mitgliedschaften_beitragsgemeinschaft_id_fkey"
+            columns: ["beitragsgemeinschaft_id"]
             isOneToOne: false
-            referencedRelation: "members"
+            referencedRelation: "beitragsgemeinschaften"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "mitgliedschaften_kuendigung_bestaetigt_von_fkey"
+            columns: ["kuendigung_bestaetigt_von"]
+            isOneToOne: false
+            referencedRelation: "personen"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "mitgliedschaften_person_id_fkey"
+            columns: ["person_id"]
+            isOneToOne: false
+            referencedRelation: "personen"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "mitgliedschaften_zahler_id_fkey"
+            columns: ["zahler_id"]
+            isOneToOne: false
+            referencedRelation: "personen"
             referencedColumns: ["id"]
           },
         ]
       }
-      notifications: {
+      mitspieler: {
         Row: {
-          body: string
-          booking_id: string | null
-          created_at: string
-          event_id: string | null
+          angelegt_am: string
+          belegung_id: string
+          gast_name: string | null
           id: string
-          kind: string
-          mail_discarded_at: string | null
-          mailed_at: string | null
-          member_id: string
-          push_discarded_at: string | null
-          pushed_at: string | null
-          read_at: string | null
-          title: string
+          person_id: string | null
         }
         Insert: {
-          body: string
-          booking_id?: string | null
-          created_at?: string
-          event_id?: string | null
+          angelegt_am?: string
+          belegung_id: string
+          gast_name?: string | null
           id?: string
-          kind: string
-          mail_discarded_at?: string | null
-          mailed_at?: string | null
-          member_id: string
-          push_discarded_at?: string | null
-          pushed_at?: string | null
-          read_at?: string | null
-          title: string
+          person_id?: string | null
         }
         Update: {
-          body?: string
-          booking_id?: string | null
-          created_at?: string
-          event_id?: string | null
+          angelegt_am?: string
+          belegung_id?: string
+          gast_name?: string | null
           id?: string
-          kind?: string
-          mail_discarded_at?: string | null
-          mailed_at?: string | null
-          member_id?: string
-          push_discarded_at?: string | null
-          pushed_at?: string | null
-          read_at?: string | null
-          title?: string
+          person_id?: string | null
         }
         Relationships: [
           {
-            foreignKeyName: "notifications_booking_id_fkey"
-            columns: ["booking_id"]
+            foreignKeyName: "mitspieler_belegung_id_fkey"
+            columns: ["belegung_id"]
             isOneToOne: false
-            referencedRelation: "bookings"
+            referencedRelation: "belegungen"
             referencedColumns: ["id"]
           },
           {
-            foreignKeyName: "notifications_event_id_fkey"
-            columns: ["event_id"]
+            foreignKeyName: "mitspieler_person_id_fkey"
+            columns: ["person_id"]
             isOneToOne: false
-            referencedRelation: "events"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "notifications_member_id_fkey"
-            columns: ["member_id"]
-            isOneToOne: false
-            referencedRelation: "members"
+            referencedRelation: "personen"
             referencedColumns: ["id"]
           },
         ]
       }
-      push_tokens: {
+      notizen: {
         Row: {
-          created_at: string
-          device_name: string | null
-          disabled_at: string | null
+          angelegt_am: string
           id: string
-          last_seen_at: string
-          member_id: string
-          platform: string
-          provider: string
-          token: string
+          person_id: string
+          text: string
+          verfasser_name: string | null
+          verfasst_von: string | null
         }
         Insert: {
-          created_at?: string
-          device_name?: string | null
-          disabled_at?: string | null
+          angelegt_am?: string
           id?: string
-          last_seen_at?: string
-          member_id: string
-          platform: string
-          provider: string
-          token: string
+          person_id: string
+          text: string
+          verfasser_name?: string | null
+          verfasst_von?: string | null
         }
         Update: {
-          created_at?: string
-          device_name?: string | null
-          disabled_at?: string | null
+          angelegt_am?: string
           id?: string
-          last_seen_at?: string
-          member_id?: string
-          platform?: string
-          provider?: string
-          token?: string
+          person_id?: string
+          text?: string
+          verfasser_name?: string | null
+          verfasst_von?: string | null
         }
         Relationships: [
           {
-            foreignKeyName: "push_tokens_member_id_fkey"
-            columns: ["member_id"]
+            foreignKeyName: "notizen_person_id_fkey"
+            columns: ["person_id"]
             isOneToOne: false
-            referencedRelation: "members"
+            referencedRelation: "personen"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "notizen_verfasst_von_fkey"
+            columns: ["verfasst_von"]
+            isOneToOne: false
+            referencedRelation: "personen"
             referencedColumns: ["id"]
           },
         ]
       }
-      sepa_mandates: {
+      personen: {
         Row: {
-          accepted_holder: string | null
-          bank_account_id: string
-          created_at: string
+          altdaten: Json | null
+          angelegt_am: string
+          anrede: Database["public"]["Enums"]["anrede"] | null
+          auth_user_id: string | null
+          ebusy_person_id: number | null
+          eingeladen_am: string | null
+          email: string | null
+          geaendert_am: string
+          geburtsdatum: string | null
+          geloescht_am: string | null
+          geschlecht: Database["public"]["Enums"]["geschlecht"] | null
+          gesperrt_am: string | null
+          gesperrt_von: string | null
+          herkunft: Database["public"]["Enums"]["herkunft"]
+          id: string
+          import_hinweise: string | null
+          importiert_am: string | null
+          land: string | null
+          lk: string | null
+          loesch_erinnerung_am: string | null
+          mobil: string | null
+          nachname: string
+          notfall_beziehung: string | null
+          notfall_name: string | null
+          notfall_telefon: string | null
+          nuliga_id: string | null
+          onboarding_abgeschlossen_am: string | null
+          onboarding_stammdaten_am: string | null
+          ort: string | null
+          plz: string | null
+          staatsangehoerigkeit: string | null
+          strasse: string | null
+          telefon: string | null
+          titel: string | null
+          volljaehrig_gemeldet_am: string | null
+          vorname: string
+          zugang_pausiert_am: string | null
+        }
+        Insert: {
+          altdaten?: Json | null
+          angelegt_am?: string
+          anrede?: Database["public"]["Enums"]["anrede"] | null
+          auth_user_id?: string | null
+          ebusy_person_id?: number | null
+          eingeladen_am?: string | null
+          email?: string | null
+          geaendert_am?: string
+          geburtsdatum?: string | null
+          geloescht_am?: string | null
+          geschlecht?: Database["public"]["Enums"]["geschlecht"] | null
+          gesperrt_am?: string | null
+          gesperrt_von?: string | null
+          herkunft?: Database["public"]["Enums"]["herkunft"]
+          id?: string
+          import_hinweise?: string | null
+          importiert_am?: string | null
+          land?: string | null
+          lk?: string | null
+          loesch_erinnerung_am?: string | null
+          mobil?: string | null
+          nachname: string
+          notfall_beziehung?: string | null
+          notfall_name?: string | null
+          notfall_telefon?: string | null
+          nuliga_id?: string | null
+          onboarding_abgeschlossen_am?: string | null
+          onboarding_stammdaten_am?: string | null
+          ort?: string | null
+          plz?: string | null
+          staatsangehoerigkeit?: string | null
+          strasse?: string | null
+          telefon?: string | null
+          titel?: string | null
+          volljaehrig_gemeldet_am?: string | null
+          vorname: string
+          zugang_pausiert_am?: string | null
+        }
+        Update: {
+          altdaten?: Json | null
+          angelegt_am?: string
+          anrede?: Database["public"]["Enums"]["anrede"] | null
+          auth_user_id?: string | null
+          ebusy_person_id?: number | null
+          eingeladen_am?: string | null
+          email?: string | null
+          geaendert_am?: string
+          geburtsdatum?: string | null
+          geloescht_am?: string | null
+          geschlecht?: Database["public"]["Enums"]["geschlecht"] | null
+          gesperrt_am?: string | null
+          gesperrt_von?: string | null
+          herkunft?: Database["public"]["Enums"]["herkunft"]
+          id?: string
+          import_hinweise?: string | null
+          importiert_am?: string | null
+          land?: string | null
+          lk?: string | null
+          loesch_erinnerung_am?: string | null
+          mobil?: string | null
+          nachname?: string
+          notfall_beziehung?: string | null
+          notfall_name?: string | null
+          notfall_telefon?: string | null
+          nuliga_id?: string | null
+          onboarding_abgeschlossen_am?: string | null
+          onboarding_stammdaten_am?: string | null
+          ort?: string | null
+          plz?: string | null
+          staatsangehoerigkeit?: string | null
+          strasse?: string | null
+          telefon?: string | null
+          titel?: string | null
+          volljaehrig_gemeldet_am?: string | null
+          vorname?: string
+          zugang_pausiert_am?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "personen_gesperrt_von_fkey"
+            columns: ["gesperrt_von"]
+            isOneToOne: false
+            referencedRelation: "personen"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      plaetze: {
+        Row: {
+          aktiv: boolean
+          angelegt_am: string
           ebusy_id: number | null
-          granted_online_at: string | null
+          geaendert_am: string
           id: string
-          last_used_on: string | null
-          mandate_text: string | null
-          member_id: string
-          reference: string
-          reference_conflict: boolean
-          revoked_on: string | null
-          sequence_type: Database["public"]["Enums"]["mandate_sequence"]
-          signed_on: string
-          source: Database["public"]["Enums"]["record_source"]
-          status: Database["public"]["Enums"]["mandate_status"]
-          updated_at: string
-        }
-        Insert: {
-          accepted_holder?: string | null
-          bank_account_id: string
-          created_at?: string
-          ebusy_id?: number | null
-          granted_online_at?: string | null
-          id?: string
-          last_used_on?: string | null
-          mandate_text?: string | null
-          member_id: string
-          reference: string
-          reference_conflict?: boolean
-          revoked_on?: string | null
-          sequence_type?: Database["public"]["Enums"]["mandate_sequence"]
-          signed_on: string
-          source?: Database["public"]["Enums"]["record_source"]
-          status?: Database["public"]["Enums"]["mandate_status"]
-          updated_at?: string
-        }
-        Update: {
-          accepted_holder?: string | null
-          bank_account_id?: string
-          created_at?: string
-          ebusy_id?: number | null
-          granted_online_at?: string | null
-          id?: string
-          last_used_on?: string | null
-          mandate_text?: string | null
-          member_id?: string
-          reference?: string
-          reference_conflict?: boolean
-          revoked_on?: string | null
-          sequence_type?: Database["public"]["Enums"]["mandate_sequence"]
-          signed_on?: string
-          source?: Database["public"]["Enums"]["record_source"]
-          status?: Database["public"]["Enums"]["mandate_status"]
-          updated_at?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "sepa_mandates_bank_account_id_fkey"
-            columns: ["bank_account_id"]
-            isOneToOne: false
-            referencedRelation: "bank_accounts"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "sepa_mandates_member_id_fkey"
-            columns: ["member_id"]
-            isOneToOne: false
-            referencedRelation: "members"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      settings: {
-        Row: {
-          description: string | null
-          key: string
-          label: string
-          updated_at: string
-          updated_by: string | null
-          value: Json
-          value_type: string
-        }
-        Insert: {
-          description?: string | null
-          key: string
-          label: string
-          updated_at?: string
-          updated_by?: string | null
-          value: Json
-          value_type: string
-        }
-        Update: {
-          description?: string | null
-          key?: string
-          label?: string
-          updated_at?: string
-          updated_by?: string | null
-          value?: Json
-          value_type?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "settings_updated_by_fkey"
-            columns: ["updated_by"]
-            isOneToOne: false
-            referencedRelation: "members"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      team_invitations: {
-        Row: {
-          answered_at: string | null
-          created_at: string
-          expires_at: string
-          id: string
-          invited_by: string | null
-          member_id: string
-          status: string
-          team_id: string
-        }
-        Insert: {
-          answered_at?: string | null
-          created_at?: string
-          expires_at?: string
-          id?: string
-          invited_by?: string | null
-          member_id: string
-          status?: string
-          team_id: string
-        }
-        Update: {
-          answered_at?: string | null
-          created_at?: string
-          expires_at?: string
-          id?: string
-          invited_by?: string | null
-          member_id?: string
-          status?: string
-          team_id?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "team_invitations_invited_by_fkey"
-            columns: ["invited_by"]
-            isOneToOne: false
-            referencedRelation: "members"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "team_invitations_member_id_fkey"
-            columns: ["member_id"]
-            isOneToOne: false
-            referencedRelation: "members"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "team_invitations_team_id_fkey"
-            columns: ["team_id"]
-            isOneToOne: false
-            referencedRelation: "teams"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      teams: {
-        Row: {
-          active: boolean
-          created_at: string
-          id: string
+          kurzname: string
           name: string
-          sort_order: number
-          updated_at: string
+          position: number
+          zusatz: string | null
         }
         Insert: {
-          active?: boolean
-          created_at?: string
+          aktiv?: boolean
+          angelegt_am?: string
+          ebusy_id?: number | null
+          geaendert_am?: string
           id?: string
+          kurzname: string
           name: string
-          sort_order?: number
-          updated_at?: string
+          position?: number
+          zusatz?: string | null
         }
         Update: {
-          active?: boolean
-          created_at?: string
+          aktiv?: boolean
+          angelegt_am?: string
+          ebusy_id?: number | null
+          geaendert_am?: string
           id?: string
+          kurzname?: string
           name?: string
-          sort_order?: number
-          updated_at?: string
+          position?: number
+          zusatz?: string | null
         }
         Relationships: []
       }
-      work_duty_entries: {
+      protokoll: {
         Row: {
-          confirmed_at: string | null
-          confirmed_by: string | null
-          created_at: string
-          created_by: string | null
-          description: string | null
-          event_id: string | null
-          hours: number
+          aenderung: Json
+          aktion: string
+          betrifft_id: string | null
+          ereignis: string | null
+          geaendert_am: string
+          gehandelt_als: string | null
+          gehandelt_von: string | null
+          id: number
+          kennung: Json | null
+          tabelle: string
+          zeile_id: string | null
+        }
+        Insert: {
+          aenderung?: Json
+          aktion: string
+          betrifft_id?: string | null
+          ereignis?: string | null
+          geaendert_am?: string
+          gehandelt_als?: string | null
+          gehandelt_von?: string | null
+          id?: never
+          kennung?: Json | null
+          tabelle: string
+          zeile_id?: string | null
+        }
+        Update: {
+          aenderung?: Json
+          aktion?: string
+          betrifft_id?: string | null
+          ereignis?: string | null
+          geaendert_am?: string
+          gehandelt_als?: string | null
+          gehandelt_von?: string | null
+          id?: never
+          kennung?: Json | null
+          tabelle?: string
+          zeile_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "protokoll_gehandelt_von_fkey"
+            columns: ["gehandelt_von"]
+            isOneToOne: false
+            referencedRelation: "personen"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      push_geraete: {
+        Row: {
+          anbieter: string
+          angelegt_am: string
+          geraetename: string | null
           id: string
-          member_id: string
-          updated_at: string
-          worked_on: string
-          year: number
+          person_id: string
+          plattform: string
+          stillgelegt_am: string | null
+          token: string
+          zuletzt_gesehen_am: string
         }
         Insert: {
-          confirmed_at?: string | null
-          confirmed_by?: string | null
-          created_at?: string
-          created_by?: string | null
-          description?: string | null
-          event_id?: string | null
-          hours: number
+          anbieter: string
+          angelegt_am?: string
+          geraetename?: string | null
           id?: string
-          member_id: string
-          updated_at?: string
-          worked_on: string
-          year: number
+          person_id: string
+          plattform: string
+          stillgelegt_am?: string | null
+          token: string
+          zuletzt_gesehen_am?: string
         }
         Update: {
-          confirmed_at?: string | null
-          confirmed_by?: string | null
-          created_at?: string
-          created_by?: string | null
-          description?: string | null
-          event_id?: string | null
-          hours?: number
+          anbieter?: string
+          angelegt_am?: string
+          geraetename?: string | null
           id?: string
-          member_id?: string
-          updated_at?: string
-          worked_on?: string
-          year?: number
+          person_id?: string
+          plattform?: string
+          stillgelegt_am?: string | null
+          token?: string
+          zuletzt_gesehen_am?: string
         }
         Relationships: [
           {
-            foreignKeyName: "work_duty_entries_confirmed_by_fkey"
-            columns: ["confirmed_by"]
+            foreignKeyName: "push_geraete_person_id_fkey"
+            columns: ["person_id"]
             isOneToOne: false
-            referencedRelation: "members"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "work_duty_entries_created_by_fkey"
-            columns: ["created_by"]
-            isOneToOne: false
-            referencedRelation: "members"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "work_duty_entries_event_id_fkey"
-            columns: ["event_id"]
-            isOneToOne: false
-            referencedRelation: "events"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "work_duty_entries_member_id_fkey"
-            columns: ["member_id"]
-            isOneToOne: false
-            referencedRelation: "members"
+            referencedRelation: "personen"
             referencedColumns: ["id"]
           },
         ]
       }
-      work_duty_rules: {
+      rechtstexte: {
         Row: {
-          created_at: string
-          fee_type_id: string
-          required_hours: number
-          year: number
+          aktiv: boolean
+          angelegt_am: string
+          code: string
+          fassung: number
+          gilt_fuer: Database["public"]["Enums"]["rechtstext_kreis"]
+          gueltig_ab: string
+          id: string
+          text_md: string
+          titel: string
         }
         Insert: {
-          created_at?: string
-          fee_type_id: string
-          required_hours: number
-          year: number
+          aktiv?: boolean
+          angelegt_am?: string
+          code: string
+          fassung: number
+          gilt_fuer?: Database["public"]["Enums"]["rechtstext_kreis"]
+          gueltig_ab?: string
+          id?: string
+          text_md: string
+          titel: string
         }
         Update: {
-          created_at?: string
-          fee_type_id?: string
-          required_hours?: number
-          year?: number
+          aktiv?: boolean
+          angelegt_am?: string
+          code?: string
+          fassung?: number
+          gilt_fuer?: Database["public"]["Enums"]["rechtstext_kreis"]
+          gueltig_ab?: string
+          id?: string
+          text_md?: string
+          titel?: string
+        }
+        Relationships: []
+      }
+      rollen: {
+        Row: {
+          erteilt_am: string
+          erteilt_von: string | null
+          person_id: string
+          rolle: Database["public"]["Enums"]["rolle"]
+        }
+        Insert: {
+          erteilt_am?: string
+          erteilt_von?: string | null
+          person_id: string
+          rolle: Database["public"]["Enums"]["rolle"]
+        }
+        Update: {
+          erteilt_am?: string
+          erteilt_von?: string | null
+          person_id?: string
+          rolle?: Database["public"]["Enums"]["rolle"]
         }
         Relationships: [
           {
-            foreignKeyName: "work_duty_rules_fee_type_id_fkey"
-            columns: ["fee_type_id"]
+            foreignKeyName: "rollen_erteilt_von_fkey"
+            columns: ["erteilt_von"]
             isOneToOne: false
-            referencedRelation: "fee_types"
+            referencedRelation: "personen"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "rollen_person_id_fkey"
+            columns: ["person_id"]
+            isOneToOne: false
+            referencedRelation: "personen"
             referencedColumns: ["id"]
           },
         ]
       }
-      work_duty_settlements: {
+      rueckgaben: {
         Row: {
-          amount_cents: number
-          charge_id: string | null
-          completed_hours: number
-          hourly_rate_cents: number
-          member_id: string
-          missing_hours: number
-          required_hours: number
-          settled_at: string
-          settled_by: string | null
-          year: number
+          angelegt_am: string
+          aufgeloest_am: string | null
+          aufgeloest_von: string | null
+          aufloesung: Database["public"]["Enums"]["rueckgabefolge"] | null
+          bankgebuehr_cent: number
+          datum: string
+          erfasst_von: string | null
+          folge: Database["public"]["Enums"]["rueckgabefolge"]
+          gebuehr_forderung_id: string | null
+          grund: string | null
+          id: string
+          lastschrift_id: string
+          mandat_gesperrt: boolean
         }
         Insert: {
-          amount_cents: number
-          charge_id?: string | null
-          completed_hours: number
-          hourly_rate_cents: number
-          member_id: string
-          missing_hours: number
-          required_hours: number
-          settled_at?: string
-          settled_by?: string | null
-          year: number
+          angelegt_am?: string
+          aufgeloest_am?: string | null
+          aufgeloest_von?: string | null
+          aufloesung?: Database["public"]["Enums"]["rueckgabefolge"] | null
+          bankgebuehr_cent?: number
+          datum: string
+          erfasst_von?: string | null
+          folge: Database["public"]["Enums"]["rueckgabefolge"]
+          gebuehr_forderung_id?: string | null
+          grund?: string | null
+          id?: string
+          lastschrift_id: string
+          mandat_gesperrt?: boolean
         }
         Update: {
-          amount_cents?: number
-          charge_id?: string | null
-          completed_hours?: number
-          hourly_rate_cents?: number
-          member_id?: string
-          missing_hours?: number
-          required_hours?: number
-          settled_at?: string
-          settled_by?: string | null
-          year?: number
+          angelegt_am?: string
+          aufgeloest_am?: string | null
+          aufgeloest_von?: string | null
+          aufloesung?: Database["public"]["Enums"]["rueckgabefolge"] | null
+          bankgebuehr_cent?: number
+          datum?: string
+          erfasst_von?: string | null
+          folge?: Database["public"]["Enums"]["rueckgabefolge"]
+          gebuehr_forderung_id?: string | null
+          grund?: string | null
+          id?: string
+          lastschrift_id?: string
+          mandat_gesperrt?: boolean
         }
         Relationships: [
           {
-            foreignKeyName: "work_duty_settlements_charge_id_fkey"
-            columns: ["charge_id"]
+            foreignKeyName: "rueckgaben_aufgeloest_von_fkey"
+            columns: ["aufgeloest_von"]
             isOneToOne: false
-            referencedRelation: "charges"
+            referencedRelation: "personen"
             referencedColumns: ["id"]
           },
           {
-            foreignKeyName: "work_duty_settlements_member_id_fkey"
-            columns: ["member_id"]
+            foreignKeyName: "rueckgaben_erfasst_von_fkey"
+            columns: ["erfasst_von"]
             isOneToOne: false
-            referencedRelation: "members"
+            referencedRelation: "personen"
             referencedColumns: ["id"]
           },
           {
-            foreignKeyName: "work_duty_settlements_settled_by_fkey"
-            columns: ["settled_by"]
+            foreignKeyName: "rueckgaben_gebuehr_forderung_id_fkey"
+            columns: ["gebuehr_forderung_id"]
             isOneToOne: false
-            referencedRelation: "members"
+            referencedRelation: "forderungen"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "rueckgaben_lastschrift_id_fkey"
+            columns: ["lastschrift_id"]
+            isOneToOne: true
+            referencedRelation: "lastschriften"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      serien: {
+        Row: {
+          angelegt_am: string
+          angelegt_von: string | null
+          beginn: string
+          belegungsart_id: string
+          ende: string
+          gueltig_ab: string
+          gueltig_bis: string
+          id: string
+          platz_id: string
+          titel: string
+          wochentag: number
+        }
+        Insert: {
+          angelegt_am?: string
+          angelegt_von?: string | null
+          beginn: string
+          belegungsart_id: string
+          ende: string
+          gueltig_ab: string
+          gueltig_bis: string
+          id?: string
+          platz_id: string
+          titel: string
+          wochentag: number
+        }
+        Update: {
+          angelegt_am?: string
+          angelegt_von?: string | null
+          beginn?: string
+          belegungsart_id?: string
+          ende?: string
+          gueltig_ab?: string
+          gueltig_bis?: string
+          id?: string
+          platz_id?: string
+          titel?: string
+          wochentag?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "serien_angelegt_von_fkey"
+            columns: ["angelegt_von"]
+            isOneToOne: false
+            referencedRelation: "personen"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "serien_belegungsart_id_fkey"
+            columns: ["belegungsart_id"]
+            isOneToOne: false
+            referencedRelation: "belegungsarten"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "serien_platz_id_fkey"
+            columns: ["platz_id"]
+            isOneToOne: false
+            referencedRelation: "plaetze"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      veranstaltungen: {
+        Row: {
+          abgesagt_am: string | null
+          angekuendigt_am: string | null
+          angelegt_am: string
+          angelegt_von: string | null
+          anmeldeschluss: string | null
+          art: Database["public"]["Enums"]["veranstaltungsart"]
+          beginn: string
+          begleitpersonen_erlaubt: boolean
+          beschreibung: string | null
+          ende: string | null
+          erinnert_am: string | null
+          geaendert_am: string
+          gebuehr_cent: number | null
+          gebuehren_am: string | null
+          id: string
+          mit_anmeldung: boolean
+          ort: string | null
+          plaetze: number | null
+          stand: Database["public"]["Enums"]["veranstaltungsstand"]
+          stunden: number | null
+          titel: string
+          veroeffentlicht_am: string | null
+        }
+        Insert: {
+          abgesagt_am?: string | null
+          angekuendigt_am?: string | null
+          angelegt_am?: string
+          angelegt_von?: string | null
+          anmeldeschluss?: string | null
+          art: Database["public"]["Enums"]["veranstaltungsart"]
+          beginn: string
+          begleitpersonen_erlaubt?: boolean
+          beschreibung?: string | null
+          ende?: string | null
+          erinnert_am?: string | null
+          geaendert_am?: string
+          gebuehr_cent?: number | null
+          gebuehren_am?: string | null
+          id?: string
+          mit_anmeldung?: boolean
+          ort?: string | null
+          plaetze?: number | null
+          stand?: Database["public"]["Enums"]["veranstaltungsstand"]
+          stunden?: number | null
+          titel: string
+          veroeffentlicht_am?: string | null
+        }
+        Update: {
+          abgesagt_am?: string | null
+          angekuendigt_am?: string | null
+          angelegt_am?: string
+          angelegt_von?: string | null
+          anmeldeschluss?: string | null
+          art?: Database["public"]["Enums"]["veranstaltungsart"]
+          beginn?: string
+          begleitpersonen_erlaubt?: boolean
+          beschreibung?: string | null
+          ende?: string | null
+          erinnert_am?: string | null
+          geaendert_am?: string
+          gebuehr_cent?: number | null
+          gebuehren_am?: string | null
+          id?: string
+          mit_anmeldung?: boolean
+          ort?: string | null
+          plaetze?: number | null
+          stand?: Database["public"]["Enums"]["veranstaltungsstand"]
+          stunden?: number | null
+          titel?: string
+          veroeffentlicht_am?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "veranstaltungen_angelegt_von_fkey"
+            columns: ["angelegt_von"]
+            isOneToOne: false
+            referencedRelation: "personen"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      vertretungen: {
+        Row: {
+          angelegt_am: string
+          angelegt_von: string | null
+          art: Database["public"]["Enums"]["vertretungsart"]
+          beendet_am: string | null
+          beendet_von: string | null
+          gueltig_bis: string
+          id: string
+          vertretene_id: string
+          vertreter_id: string
+        }
+        Insert: {
+          angelegt_am?: string
+          angelegt_von?: string | null
+          art?: Database["public"]["Enums"]["vertretungsart"]
+          beendet_am?: string | null
+          beendet_von?: string | null
+          gueltig_bis: string
+          id?: string
+          vertretene_id: string
+          vertreter_id: string
+        }
+        Update: {
+          angelegt_am?: string
+          angelegt_von?: string | null
+          art?: Database["public"]["Enums"]["vertretungsart"]
+          beendet_am?: string | null
+          beendet_von?: string | null
+          gueltig_bis?: string
+          id?: string
+          vertretene_id?: string
+          vertreter_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "vertretungen_angelegt_von_fkey"
+            columns: ["angelegt_von"]
+            isOneToOne: false
+            referencedRelation: "personen"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "vertretungen_beendet_von_fkey"
+            columns: ["beendet_von"]
+            isOneToOne: false
+            referencedRelation: "personen"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "vertretungen_vertretene_id_fkey"
+            columns: ["vertretene_id"]
+            isOneToOne: false
+            referencedRelation: "personen"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "vertretungen_vertreter_id_fkey"
+            columns: ["vertreter_id"]
+            isOneToOne: false
+            referencedRelation: "personen"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      zahlungen: {
+        Row: {
+          angelegt_am: string
+          betrag_cent: number
+          datum: string
+          forderung_id: string
+          gebucht_von: string | null
+          id: string
+          lastschrift_id: string | null
+          notiz: string | null
+          quelle: Database["public"]["Enums"]["zahlungsquelle"]
+          rueckgabe_id: string | null
+          weg: Database["public"]["Enums"]["zahlungsweg"]
+        }
+        Insert: {
+          angelegt_am?: string
+          betrag_cent: number
+          datum: string
+          forderung_id: string
+          gebucht_von?: string | null
+          id?: string
+          lastschrift_id?: string | null
+          notiz?: string | null
+          quelle: Database["public"]["Enums"]["zahlungsquelle"]
+          rueckgabe_id?: string | null
+          weg: Database["public"]["Enums"]["zahlungsweg"]
+        }
+        Update: {
+          angelegt_am?: string
+          betrag_cent?: number
+          datum?: string
+          forderung_id?: string
+          gebucht_von?: string | null
+          id?: string
+          lastschrift_id?: string | null
+          notiz?: string | null
+          quelle?: Database["public"]["Enums"]["zahlungsquelle"]
+          rueckgabe_id?: string | null
+          weg?: Database["public"]["Enums"]["zahlungsweg"]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "zahlungen_forderung_id_fkey"
+            columns: ["forderung_id"]
+            isOneToOne: false
+            referencedRelation: "forderungen"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "zahlungen_gebucht_von_fkey"
+            columns: ["gebucht_von"]
+            isOneToOne: false
+            referencedRelation: "personen"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "zahlungen_lastschrift_fk"
+            columns: ["lastschrift_id"]
+            isOneToOne: false
+            referencedRelation: "lastschriften"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "zahlungen_rueckgabe_fk"
+            columns: ["rueckgabe_id"]
+            isOneToOne: false
+            referencedRelation: "rueckgaben"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      zustimmungen: {
+        Row: {
+          code: string
+          erteilt_am: string
+          erteilt_von: string | null
+          fassung: number
+          id: string
+          person_id: string
+        }
+        Insert: {
+          code: string
+          erteilt_am?: string
+          erteilt_von?: string | null
+          fassung: number
+          id?: string
+          person_id: string
+        }
+        Update: {
+          code?: string
+          erteilt_am?: string
+          erteilt_von?: string | null
+          fassung?: number
+          id?: string
+          person_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "zustimmungen_erteilt_von_fkey"
+            columns: ["erteilt_von"]
+            isOneToOne: false
+            referencedRelation: "personen"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "zustimmungen_person_id_fkey"
+            columns: ["person_id"]
+            isOneToOne: false
+            referencedRelation: "personen"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "zustimmungen_rechtstext_fkey"
+            columns: ["code", "fassung"]
+            isOneToOne: false
+            referencedRelation: "rechtstexte"
+            referencedColumns: ["code", "fassung"]
           },
         ]
       }
@@ -2269,1668 +2719,1389 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      accept_membership_application: {
+      anmeldung_abmelden: { Args: { p_anmeldung: string }; Returns: undefined }
+      anmeldung_aendern: {
         Args: {
-          p_application_id: string
-          p_auth_user_id?: string
-          p_fee_type_ids?: string[]
-          p_number?: string
-          p_started_on?: string
+          p_begleitpersonen: number
+          p_bemerkung?: string
+          p_veranstaltung: string
         }
-        Returns: {
-          member_id: string
-          membership_number: string
-        }[]
+        Returns: Database["public"]["Enums"]["anmeldestand"]
       }
-      add_bank_account: {
+      anmeldung_anlegen: {
         Args: {
-          p_bank_name?: string
-          p_holder?: string
-          p_iban: string
-          p_member_id: string
+          p_begleitpersonen?: number
+          p_bemerkung?: string
+          p_person: string
+          p_veranstaltung: string
         }
         Returns: string
       }
-      add_charges_to_debit_batch: {
-        Args: { p_batch_id: string; p_payer_ids?: string[] }
-        Returns: {
-          aufgenommen: number
-          summe_cents: number
-          uebersprungen: number
-        }[]
-      }
-      add_member_note: {
-        Args: { p_body: string; p_member_id: string }
-        Returns: string
-      }
-      am_i_admin: { Args: never; Returns: boolean }
-      announce_charges: {
+      anmeldung_setzen: {
         Args: {
-          p_charge_ids?: string[]
-          p_due_date: string
-          p_kind?: Database["public"]["Enums"]["charge_kind"]
-          p_period_label?: string
+          p_anmeldung: string
+          p_begleitpersonen: number
+          p_bemerkung?: string
         }
-        Returns: {
-          angekuendigt: number
-          empfaenger: number
-          faellig_am: string
-          summe_cents: number
-        }[]
-      }
-      announceable_charges: {
-        Args: {
-          p_kind?: Database["public"]["Enums"]["charge_kind"]
-          p_period_label?: string
-        }
-        Returns: {
-          anzahl: number
-          summe_cents: number
-          zahler: number
-        }[]
-      }
-      anonymize_member: {
-        Args: { p_member_id: string; p_reason?: string }
         Returns: undefined
       }
-      application_form_options: {
-        Args: never
+      anmeldung_stand: {
+        Args: { p_person_id: string }
         Returns: {
-          amount_cents: number
-          art: string
-          code: string
-          description: string
-          name: string
-        }[]
-      }
-      archive_member: {
-        Args: { p_force?: boolean; p_member_id: string; p_reason?: string }
-        Returns: {
-          cancelled_bookings: number
-          open_amount_cents: number
-          open_charges: number
-        }[]
-      }
-      begin_membership_application: {
-        Args: { p_data: Json; p_ip?: string; p_user_agent?: string }
-        Returns: {
-          application_id: string
+          eingeladen_am: string
           email: string
-          first_name: string
-          token: string
-        }[]
-      }
-      billing_period_overview: {
-        Args: { p_limit?: number }
-        Returns: {
-          buchungen: number
-          charged_at: string
-          closed_at: string
-          forderungen: number
-          id: string
-          mitglieder: number
-          month: number
-          offen: number
-          offen_cents: number
-          status: Database["public"]["Enums"]["billing_period_status"]
-          summe_cents: number
-          year: number
-        }[]
-      }
-      booking_settings: {
-        Args: never
-        Returns: {
-          closing_time: string
-          display_minutes: number
-          guest_fee_cents: number
-          lead_days: number
-          max_open_bookings: number
-          opening_time: string
-          slot_minutes: number
-        }[]
-      }
-      booking_types_aktiv: {
-        Args: { p_applies_to: Database["public"]["Enums"]["booking_kind"] }
-        Returns: {
-          code: string
-          duration_minutes: number
-          max_players: number
-          min_players: number
-          name: string
-          requires_partner: boolean
-          sort_order: number
-        }[]
-      }
-      cancel_booking: {
-        Args: { p_booking_id: string; p_reason?: string }
-        Returns: undefined
-      }
-      cancel_series_occurrence: {
-        Args: { p_booking_id: string; p_reason?: string }
-        Returns: undefined
-      }
-      charge_billing_period: {
-        Args: { p_due_date?: string; p_month: number; p_year: number }
-        Returns: {
-          erzeugt: number
-          summe_cents: number
-        }[]
-      }
-      charge_overview: {
-        Args: {
-          p_kind?: Database["public"]["Enums"]["charge_kind"]
-          p_limit?: number
-          p_status?: Database["public"]["Enums"]["charge_status"]
-        }
-        Returns: {
-          amount_cents: number
-          created_at: string
-          description: string
-          due_date: string
-          hat_mandat: boolean
-          id: string
-          kind: Database["public"]["Enums"]["charge_kind"]
-          member_id: string
-          member_name: string
-          notified_at: string
-          payer_id: string
-          payer_name: string
-          period_label: string
-          status: Database["public"]["Enums"]["charge_status"]
-        }[]
-      }
-      claim_notification_mails: {
-        Args: { p_limit?: number }
-        Returns: {
-          email: string
-          first_name: string
-          items: Json
-          member_id: string
-          notification_ids: string[]
-        }[]
-      }
-      claim_notification_pushes: {
-        Args: { p_limit?: number }
-        Returns: {
-          geraete: Json
-          items: Json
-          member_id: string
-          notification_ids: string[]
-        }[]
-      }
-      close_and_charge_billing_period: {
-        Args: { p_due_date?: string; p_month: number; p_year: number }
-        Returns: {
-          erzeugt: number
-          summe_cents: number
-        }[]
-      }
-      close_billing_period: {
-        Args: { p_month: number; p_year: number }
-        Returns: {
-          buchungen: number
-          mitglieder: number
-          summe_cents: number
-        }[]
-      }
-      complete_debit_batch: {
-        Args: { p_batch_id: string }
-        Returns: {
-          eingezogen: number
-          summe_cents: number
-          zurueck: number
-        }[]
-      }
-      complete_onboarding: { Args: never; Returns: string }
-      confirm_membership_application: {
-        Args: { p_token: string }
-        Returns: string
-      }
-      court_overview: {
-        Args: never
-        Returns: {
-          active: boolean
-          id: string
-          name: string
-          offene_buchungen: number
-          short_name: string
-          sort_position: number
-          subline: string
-        }[]
-      }
-      courts_aktiv: {
-        Args: never
-        Returns: {
-          id: string
-          name: string
-          position: number
-          short_name: string
-        }[]
-      }
-      create_blocking: {
-        Args: {
-          p_bis: string
-          p_court_ids: string[]
-          p_force?: boolean
-          p_title: string
-          p_type_code: string
-          p_von: string
-        }
-        Returns: {
-          created_count: number
-          displaced_count: number
-        }[]
-      }
-      create_booking: {
-        Args: {
-          p_booking_type_code: string
-          p_court_id: string
-          p_guest_names?: string[]
-          p_partner_fuer?: string
-          p_partner_lk_bis?: number
-          p_partner_lk_von?: number
-          p_partner_wanted?: boolean
-          p_player_member_ids?: string[]
-          p_starts_at: string
-        }
-        Returns: string
-      }
-      create_debit_batch: {
-        Args: {
-          p_collection_date: string
-          p_kinds?: Database["public"]["Enums"]["charge_kind"][]
-          p_title: string
-        }
-        Returns: string
-      }
-      create_manual_charge: {
-        Args: {
-          p_amount_cents: number
-          p_description: string
-          p_due_date?: string
-          p_kind: Database["public"]["Enums"]["charge_kind"]
-          p_member_id: string
-          p_period_label?: string
-        }
-        Returns: string
-      }
-      create_member: {
-        Args: {
-          p_auth_user_id?: string
-          p_birthday?: string
-          p_city?: string
-          p_country_code?: string
-          p_email?: string
-          p_fee_type_ids?: string[]
-          p_first_name: string
-          p_gender?: Database["public"]["Enums"]["gender"]
-          p_last_name: string
-          p_mobile?: string
-          p_notes?: string
-          p_number?: string
-          p_phone?: string
-          p_postcode?: string
-          p_salutation?: Database["public"]["Enums"]["salutation"]
-          p_started_on?: string
-          p_street?: string
-          p_title?: string
-        }
-        Returns: string
-      }
-      create_my_sepa_mandate: {
-        Args: { p_accept?: boolean; p_holder?: string; p_iban: string }
-        Returns: string
-      }
-      create_sepa_mandate: {
-        Args: {
-          p_bank_account_id: string
-          p_member_id: string
-          p_reference?: string
-          p_signed_on?: string
-        }
-        Returns: string
-      }
-      create_series: {
-        Args: {
-          p_booking_type_code: string
-          p_court_id: string
-          p_displace?: boolean
-          p_end_time: string
-          p_start_time: string
-          p_title: string
-          p_valid_from: string
-          p_valid_to: string
-          p_weekday: number
-        }
-        Returns: {
-          created_count: number
-          displaced_count: number
-          series_id: string
-        }[]
-      }
-      day_schedule: {
-        Args: { p_date: string }
-        Returns: {
-          bin_dabei: boolean
-          booking_id: string
-          court_id: string
-          ends_at: string
-          frei: number
-          guest_names: string[]
-          is_own: boolean
-          kind: Database["public"]["Enums"]["booking_kind"]
-          owner_member_id: string
-          owner_name: string
-          partner_fuer: string
-          partner_lk_bis: number
-          partner_lk_von: number
-          partner_wanted: boolean
-          player_member_ids: string[]
-          players: string[]
-          series_id: string
-          starts_at: string
-          title: string
-          type_code: string
-          type_name: string
-        }[]
-      }
-      deactivate_bank_account: {
-        Args: { p_bank_account_id: string }
-        Returns: undefined
-      }
-      debit_batch_candidates: {
-        Args: {
-          p_collection_date: string
-          p_kinds?: Database["public"]["Enums"]["charge_kind"][]
-        }
-        Returns: {
-          amount_cents: number
-          arten: string
-          charge_ids: string[]
-          einzugsfaehig: boolean
+          gesperrt_am: string
           grund: string
-          kinds: Database["public"]["Enums"]["charge_kind"][]
-          mandate_id: string
-          mandate_reference: string
-          payer_id: string
-          payer_name: string
-          positionen: number
+          hat_zugang: boolean
+          letzte_anmeldung: string
+          volle_rechte: boolean
         }[]
       }
-      debit_batch_items: {
-        Args: { p_batch_id: string }
-        Returns: {
-          amount_cents: number
-          end_to_end_id: string
-          kinds: Database["public"]["Enums"]["charge_kind"][]
-          mandate_reference: string
-          mitglieder: string
-          payer_name: string
-          positionen: number
-          result: Database["public"]["Enums"]["debit_item_result"]
-          return_reason: string
-          returned_on: string
-        }[]
-      }
-      debit_batch_kinds: {
-        Args: { p_batch_id: string }
-        Returns: {
-          kind: Database["public"]["Enums"]["charge_kind"]
-          positionen: number
-          summe_cents: number
-        }[]
-      }
-      debit_batch_overview: {
-        Args: { p_limit?: number }
-        Returns: {
-          collection_date: string
-          created_at: string
-          hat_datei: boolean
-          id: string
-          item_count: number
-          kinds: Database["public"]["Enums"]["charge_kind"][]
-          positionen: number
-          status: Database["public"]["Enums"]["debit_batch_status"]
-          title: string
-          total_cents: number
-          zurueck: number
-        }[]
-      }
-      debit_batch_payload: {
-        Args: { p_batch_id: string }
-        Returns: {
-          amount_cents: number
-          collection_date: string
-          creditor_bic: string
-          creditor_iban: string
-          creditor_id: string
-          creditor_name: string
-          debtor_iban: string
-          debtor_name: string
-          end_to_end_id: string
-          kind: Database["public"]["Enums"]["charge_kind"]
-          mandate_last_used_on: string
-          mandate_reference: string
-          mandate_signed_on: string
-          pain_version: string
-          remittance_info: string
-          sequence_type: Database["public"]["Enums"]["mandate_sequence"]
-          title: string
-        }[]
-      }
-      decline_membership_application: {
-        Args: { p_application_id: string; p_note?: string }
+      anmeldung_verknuepfen: {
+        Args: { p_auth_user_id: string; p_person_id: string }
         Returns: undefined
       }
-      delete_member: {
-        Args: { p_confirm_name: string; p_member_id: string }
+      antraege_uebersicht: {
+        Args: { p_filter?: string }
+        Returns: {
+          antrag_id: string
+          antragsteller: string
+          antragsteller_id: string
+          bestaetigt_am: string
+          eingegangen_am: string
+          email: string
+          offene: number
+          personen: number
+          spam: boolean
+        }[]
+      }
+      antrag_akte: { Args: { p_antrag_id: string }; Returns: Json }
+      antrag_als_spam: { Args: { p_antrag_id: string }; Returns: undefined }
+      antrag_aus_konto: { Args: { p_daten: Json }; Returns: string }
+      antrag_beginnen: {
+        Args: { p_daten: Json; p_ip?: string; p_user_agent?: string }
+        Returns: {
+          antrag_id: string
+          email: string
+          token: string
+          vorname: string
+        }[]
+      }
+      antrag_bestaetigen: { Args: { p_token: string }; Returns: string }
+      antrag_bestaetigung_stand: { Args: { p_token: string }; Returns: string }
+      antrag_mail_freigeben: {
+        Args: { p_antrag_id: string }
         Returns: undefined
       }
-      delete_member_attribute_type: {
-        Args: { p_code: string }
-        Returns: undefined
-      }
-      delete_member_note: { Args: { p_note_id: string }; Returns: undefined }
-      delete_team: { Args: { p_id: string }; Returns: undefined }
-      delete_work_duty: { Args: { p_entry_id: string }; Returns: undefined }
-      disable_push_token: { Args: { p_token: string }; Returns: undefined }
-      drink_item_overview: {
+      antrag_optionen: {
         Args: never
         Returns: {
-          active: boolean
-          buchungen: number
-          buchungen_offen: number
-          category: Database["public"]["Enums"]["drink_category"]
-          description: string
-          id: string
-          naechster_preis_ab: string
-          naechster_preis_cents: number
-          name: string
-          price_cents: number
-          price_valid_from: string
-          sort_order: number
-        }[]
-      }
-      drink_menu: {
-        Args: never
-        Returns: {
-          category: Database["public"]["Enums"]["drink_category"]
-          description: string
+          alter_hoechstens: number
+          beschreibung: string
+          gemeinschaft: Database["public"]["Enums"]["gemeinschaftsart"]
           id: string
           name: string
-          price_cents: number
-          sort_order: number
+          preis_cent: number
+          staffel: Json
         }[]
       }
-      drink_price_history: {
-        Args: { p_item_id: string }
+      antrag_zurueckziehen: {
+        Args: { p_antrag_id: string }
+        Returns: undefined
+      }
+      antragsperson_ablehnen: {
+        Args: { p_hinweis?: string; p_id: string }
+        Returns: undefined
+      }
+      antragsperson_annehmen: {
+        Args: { p_angaben?: Json; p_id: string }
         Returns: {
-          geplant: boolean
-          ist_aktuell: boolean
-          price_cents: number
-          valid_from: string
+          einladen: string[]
+          mitgliedschaft_id: string
+          nummer: string
+          person_id: string
         }[]
       }
-      drink_void_window_minutes: { Args: never; Returns: number }
-      einzug_gruppen: {
-        Args: never
+      arbeitsdienst_abrechnen: {
+        Args: { p_jahr: number }
         Returns: {
-          anzahl: number
-          event_id: string
-          kind: Database["public"]["Enums"]["charge_kind"]
-          mitglieder: number
-          period_label: string
-          ruecklaeufer: boolean
-          summe_cents: number
+          abgerechnet: number
+          forderungen: number
+          summe_cent: number
+        }[]
+      }
+      arbeitsdienst_regel_entfernen: {
+        Args: { p_beitragsart: string; p_gueltig_ab_jahr: number }
+        Returns: undefined
+      }
+      arbeitsdienst_regel_speichern: {
+        Args: {
+          p_beitragsart: string
+          p_gueltig_ab_jahr: number
+          p_pflichtstunden: number
+          p_pflichtstunden_erstes_jahr: number
+        }
+        Returns: undefined
+      }
+      arbeitsdienst_uebersicht: {
+        Args: { p_jahr?: number }
+        Returns: {
+          abgerechnet: boolean
+          ausgetreten: boolean
+          beitragsarten: string
+          betrag_cent: number
+          eintraege: number
+          fehlend: number
+          ist: number
+          name: string
+          person_id: string
+          soll: number
+        }[]
+      }
+      arbeitseinsaetze: {
+        Args: { p_jahr?: number }
+        Returns: {
+          abgesagt: boolean
+          angemeldet: number
+          beginn: string
+          bestaetigt: number
+          id: string
+          stunden: number
           titel: string
         }[]
       }
-      einzug_loeschen: { Args: { p_batch_id: string }; Returns: undefined }
-      einzug_mitglied_entfernen: {
-        Args: { p_batch_id: string; p_end_to_end_id: string }
+      arbeitseinsatz_bestaetigen: {
+        Args: { p_anmeldung: string; p_stunden?: number }
+        Returns: undefined
+      }
+      arbeitseinsatz_bestaetigung_zuruecknehmen: {
+        Args: { p_anmeldung: string }
+        Returns: undefined
+      }
+      arbeitseinsatz_nachtragen: {
+        Args: { p_person: string; p_stunden?: number; p_veranstaltung: string }
+        Returns: string
+      }
+      arbeitsstunden_eintragen: {
+        Args: {
+          p_beschreibung?: string
+          p_person: string
+          p_stunden: number
+          p_tag: string
+        }
+        Returns: string
+      }
+      arbeitsstunden_loeschen: { Args: { p_id: string }; Returns: undefined }
+      beitraege_nachziehen_jetzt: {
+        Args: never
+        Returns: {
+          erzeugt: number
+          summe_cent: number
+          uebersprungen: number
+        }[]
+      }
+      beitraege_vorschau: { Args: { p_jahr: number }; Returns: Json }
+      beitragsart_aktiv_setzen: {
+        Args: { p_aktiv: boolean; p_id: string }
+        Returns: number
+      }
+      beitragsart_speichern: {
+        Args: { p_daten: Json; p_id: string }
+        Returns: string
+      }
+      beitragsart_zuordnen: {
+        Args: {
+          p_angaben?: Json
+          p_beitragsart_id: string
+          p_mitgliedschaft_id: string
+        }
+        Returns: string
+      }
+      beitragsarten_uebersicht: {
+        Args: { p_jahr: number }
+        Returns: {
+          aktiv: boolean
+          alter_hoechstens: number
+          arbeitsdienst_gueltig_ab_jahr: number
+          arbeitsdienst_naechste: Json
+          beschreibung: string
+          code: string
+          gemeinschaft: Database["public"]["Enums"]["gemeinschaftsart"]
+          id: string
+          im_antrag: boolean
+          laufzeit_jahre: number
+          nachfolge_id: string
+          nachfolge_name: string
+          naechster_preis_ab_jahr: number
+          naechster_preis_cent: number
+          name: string
+          pflichtstunden: number
+          pflichtstunden_erstes_jahr: number
+          preis_ab_jahr: number
+          preis_cent: number
+          reihenfolge: number
+          staffel: Json
+          zuordnungen: number
+        }[]
+      }
+      beitragsgemeinschaft_aufloesen: {
+        Args: { p_id: string }
+        Returns: undefined
+      }
+      beitragsgemeinschaft_bilden: {
+        Args: {
+          p_angaben?: Json
+          p_beitragsart_id: string
+          p_mitgliedschaft_a: string
+          p_mitgliedschaft_b: string
+        }
+        Returns: string
+      }
+      beitragspreis_setzen: {
+        Args: {
+          p_beitragsart_id: string
+          p_betrag_cent: number
+          p_gueltig_ab_jahr: number
+        }
+        Returns: undefined
+      }
+      beitragsstaffel_setzen: {
+        Args: { p_beitragsart_id: string; p_staffel: Json }
+        Returns: undefined
+      }
+      beitragszuordnung_aendern: {
+        Args: { p_hinweis: string; p_id: string }
+        Returns: undefined
+      }
+      beitragszuordnung_entfernen: {
+        Args: { p_id: string }
+        Returns: undefined
+      }
+      beitragszuordnungen: {
+        Args: { p_mitgliedschaft_id: string }
+        Returns: {
+          anteil_prozent: number
+          beitragsart_id: string
+          beitragsart_name: string
+          berechnet_bis: string
+          betrag_cent: number
+          gemeinschaft: Database["public"]["Enums"]["gemeinschaftsart"]
+          gueltig_ab: string
+          gueltig_bis: string
+          hinweis: string
+          id: string
+          jahr: number
+          preis_cent: number
+        }[]
+      }
+      belegungsart_speichern: {
+        Args: {
+          p_aktiv?: boolean
+          p_dauer_minuten?: number
+          p_max_spieler?: number
+          p_min_spieler?: number
+          p_mitspieler_pflicht?: boolean
+          p_name: string
+          p_position?: number
+          p_schluessel: string
+          p_sorte: Database["public"]["Enums"]["belegungssorte"]
+          p_zaehlt_kontingent?: boolean
+        }
+        Returns: string
+      }
+      belegungsarten_aktiv: {
+        Args: { p_sorte: Database["public"]["Enums"]["belegungssorte"] }
+        Returns: {
+          dauer_minuten: number
+          max_spieler: number
+          min_spieler: number
+          mitspieler_pflicht: boolean
+          name: string
+          position: number
+          schluessel: string
+        }[]
+      }
+      benachrichtigungen_gelesen: {
+        Args: { p_ids?: string[] }
+        Returns: number
+      }
+      benachrichtigungsart_setzen: {
+        Args: { p_art: string; p_mail: boolean; p_push: boolean }
+        Returns: undefined
+      }
+      buchung_anlegen: {
+        Args: {
+          p_art: string
+          p_beginn: string
+          p_fuer?: string
+          p_gaeste?: string[]
+          p_lk_bis?: number
+          p_lk_von?: number
+          p_mitspieler?: string[]
+          p_platz: string
+          p_sucht?: boolean
+        }
+        Returns: string
+      }
+      buchung_austragen: { Args: { p_id: string }; Returns: undefined }
+      buchung_mitspielen: { Args: { p_id: string }; Returns: undefined }
+      buchung_mitspieler_setzen: {
+        Args: { p_gaeste?: string[]; p_id: string; p_mitspieler?: string[] }
+        Returns: undefined
+      }
+      buchung_stornieren: {
+        Args: { p_grund?: string; p_id: string }
+        Returns: undefined
+      }
+      buchung_suche_setzen: {
+        Args: {
+          p_fuer?: string
+          p_id: string
+          p_lk_bis?: number
+          p_lk_von?: number
+          p_sucht: boolean
+        }
+        Returns: undefined
+      }
+      buchung_umsetzen: {
+        Args: {
+          p_beginn: string
+          p_grund?: string
+          p_id: string
+          p_platz: string
+        }
+        Returns: undefined
+      }
+      buchungsregeln: {
+        Args: never
+        Returns: {
+          anzeige_minuten: number
+          gastgebuehr_cent: number
+          max_offen: number
+          oeffnung: string
+          raster_minuten: number
+          schluss: string
+          vorlauf_tage: number
+        }[]
+      }
+      einstellungen_setzen: { Args: { p_werte: Json }; Returns: number }
+      einzuege_uebersicht: { Args: { p_grenze?: number }; Returns: Json }
+      einzug: { Args: { p_id: string }; Returns: Json }
+      einzug_abbrechen: {
+        Args: { p_einzug: string; p_grund: string }
+        Returns: undefined
+      }
+      einzug_abgelehnt: {
+        Args: { p_einzug: string; p_grund: string }
+        Returns: undefined
+      }
+      einzug_datei_daten: { Args: { p_einzug: string }; Returns: Json }
+      einzug_datei_vermerken: {
+        Args: {
+          p_anzahl: number
+          p_einzug: string
+          p_pfad: string
+          p_summe_cent: number
+        }
+        Returns: undefined
+      }
+      einzug_datei_verwerfen: { Args: { p_einzug: string }; Returns: undefined }
+      einzug_eingereicht: {
+        Args: { p_am?: string; p_einzug: string }
         Returns: undefined
       }
       einzug_vorbereiten: {
-        Args: { p_collection_date: string; p_gruppen: Json; p_title?: string }
-        Returns: {
-          ausnahmen: number
-          batch_id: string
-          forderungen: number
-          lastschriften: number
-          summe_cents: number
-        }[]
+        Args: {
+          p_arten?: Database["public"]["Enums"]["forderungsart"][]
+          p_bezeichnung?: string
+          p_einzugstag: string
+        }
+        Returns: string
       }
       einzug_vorschau: {
-        Args: { p_collection_date: string; p_gruppen: Json }
+        Args: {
+          p_arten?: Database["public"]["Enums"]["forderungsart"][]
+          p_einzugstag: string
+        }
         Returns: {
-          amount_cents: number
-          arten: string
-          einzugsfaehig: boolean
+          anzahl: number
           grund: string
-          kinds: Database["public"]["Enums"]["charge_kind"][]
-          mandate_reference: string
-          member_id: string
-          member_name: string
-          positionen: number
-        }[]
-      }
-      end_membership: {
-        Args: {
-          p_cancellation_date?: string
-          p_ended_on?: string
-          p_member_id: string
-          p_reason?: string
-          p_set_inactive?: boolean
-        }
-        Returns: {
-          future_bookings: number
-          open_amount_cents: number
-          open_charges: number
-        }[]
-      }
-      end_series: {
-        Args: { p_ab?: string; p_series_id: string }
-        Returns: number
-      }
-      ensure_default_settings: { Args: never; Returns: number }
-      event_abmelden: { Args: { p_event_id: string }; Returns: undefined }
-      event_absagen: {
-        Args: { p_id: string }
-        Returns: {
-          geloescht: number
-          verbleibend: number
-        }[]
-      }
-      event_admin_abmelden: {
-        Args: { p_registration_id: string }
-        Returns: undefined
-      }
-      event_admin_aendern: {
-        Args: {
-          p_companions: number
-          p_note?: string
-          p_registration_id: string
-        }
-        Returns: undefined
-      }
-      event_admin_anmelden: {
-        Args: {
-          p_companions?: number
-          p_event_id: string
-          p_member_id: string
-          p_note?: string
-        }
-        Returns: string
-      }
-      event_anmelden: {
-        Args: { p_companions?: number; p_event_id: string; p_note?: string }
-        Returns: Database["public"]["Enums"]["event_registration_status"]
-      }
-      event_anmeldung_aendern: {
-        Args: { p_companions: number; p_event_id: string; p_note?: string }
-        Returns: Database["public"]["Enums"]["event_registration_status"]
-      }
-      event_anwesenheit_setzen: {
-        Args: { p_attended: boolean; p_registration_id: string }
-        Returns: undefined
-      }
-      event_loeschen: { Args: { p_id: string }; Returns: undefined }
-      event_mein_wartelistenplatz: {
-        Args: { p_event_id: string }
-        Returns: number
-      }
-      event_mitglieder_benachrichtigen: {
-        Args: { p_id: string }
-        Returns: number
-      }
-      event_speichern: {
-        Args: {
-          p_companions_allowed: boolean
-          p_description: string
-          p_ends_at: string
-          p_fee_cents: number
-          p_id: string
-          p_kind: Database["public"]["Enums"]["event_kind"]
-          p_location: string
-          p_max_participants: number
-          p_registration_deadline: string
-          p_registration_enabled: boolean
-          p_starts_at: string
-          p_title: string
-          p_veroeffentlichen?: boolean
-          p_work_hours: number
-        }
-        Returns: string
-      }
-      event_stunden_gutschreiben: {
-        Args: { p_event_id: string }
-        Returns: {
-          gutgeschrieben: number
-          uebersprungen: number
-        }[]
-      }
-      event_teilnehmer: {
-        Args: { p_event_id: string }
-        Returns: {
-          attended: boolean
-          cancelled_at: string
-          charge_cents: number
-          charge_gesperrt: boolean
-          charge_id: string
-          charge_status: Database["public"]["Enums"]["charge_status"]
-          companions: number
-          gutgeschrieben: boolean
-          member_id: string
-          member_name: string
-          note: string
-          registered_at: string
-          registration_id: string
-          status: Database["public"]["Enums"]["event_registration_status"]
-          waitlisted_at: string
-        }[]
-      }
-      event_veroeffentlichen: { Args: { p_id: string }; Returns: undefined }
-      event_verwaltung: {
-        Args: never
-        Returns: {
-          abgemeldet: number
-          anmeldungen: number
-          anwesend: number
-          begleitpersonen: number
-          cancelled_at: string
-          companions_allowed: boolean
-          created_at: string
-          description: string
-          einziehbar: number
-          einziehbar_cents: number
-          ends_at: string
-          fee_cents: number
-          forderungen: number
-          forderungen_cents: number
-          gutgeschrieben: number
-          id: string
-          im_einzug: number
-          kind: Database["public"]["Enums"]["event_kind"]
-          location: string
-          max_participants: number
-          personen: number
-          published_at: string
-          registration_deadline: string
-          registration_enabled: boolean
-          starts_at: string
-          status: Database["public"]["Enums"]["event_status"]
-          title: string
-          warteliste: number
-          work_hours: number
-        }[]
-      }
-      events_fuer_mitglied: {
-        Args: never
-        Returns: {
-          companions_allowed: boolean
-          description: string
-          ends_at: string
-          fee_cents: number
-          id: string
-          kind: Database["public"]["Enums"]["event_kind"]
-          location: string
-          max_participants: number
-          mein_status: Database["public"]["Enums"]["event_registration_status"]
-          meine_begleitpersonen: number
-          meine_bemerkung: string
-          meine_forderung_cents: number
-          meine_forderung_status: Database["public"]["Enums"]["charge_status"]
-          personen: number
-          registration_deadline: string
-          registration_enabled: boolean
-          starts_at: string
-          status: Database["public"]["Enums"]["event_status"]
-          title: string
-          warteliste: number
-          work_hours: number
-        }[]
-      }
-      fee_run_execute: {
-        Args: { p_due_date?: string; p_year: number }
-        Returns: {
-          erzeugt: number
-          summe_cents: number
-          uebersprungen: number
-        }[]
-      }
-      fee_run_preview: {
-        Args: { p_year: number }
-        Returns: {
-          already_charged: boolean
-          amount_cents: number
-          fee_types: string
-          has_mandate: boolean
-          member_id: string
-          member_name: string
-          payer_name: string
-        }[]
-      }
-      fee_type_overview: {
-        Args: { p_year?: number }
-        Returns: {
-          active: boolean
-          code: string
-          description: string
-          id: string
-          mitglieder: number
-          naechster_preis_ab_jahr: number
-          naechster_preis_cents: number
           name: string
-          preis_ab_jahr: number
-          preis_cents: number
-          soll_stunden: number
-          sort_order: number
+          personen: string[]
+          summe_cent: number
+          zahler_id: string
         }[]
       }
-      iban_check_digits: {
-        Args: { p_bban: string; p_country?: string }
+      entnahme_buchen: {
+        Args: { p_getraenk: string; p_menge?: number }
         Returns: string
       }
-      iban_is_valid: { Args: { p_iban: string }; Returns: boolean }
-      iban_to_numeric: { Args: { p_text: string }; Returns: string }
-      ich: {
-        Args: never
+      entnahme_buchen_fuer: {
+        Args: { p_getraenk: string; p_menge?: number; p_person: string }
+        Returns: string
+      }
+      entnahme_stornieren: {
+        Args: { p_grund?: string; p_id: string }
+        Returns: undefined
+      }
+      entnahmen_zur_forderung: {
+        Args: { p_forderung: string }
         Returns: {
-          admin: boolean
-          first_name: string
-          grund: string
-          kiosk: boolean
-          last_name: string
-          member_id: string
-          onboarding_offen: boolean
-          platz_rechte: boolean
-          roles: Database["public"]["Enums"]["app_role"][]
-          zugang: boolean
-        }[]
-      }
-      ist_testadresse: { Args: { p_email: string }; Returns: boolean }
-      join_booking: { Args: { p_booking_id: string }; Returns: undefined }
-      konto_loeschung_beantragen: {
-        Args: { p_nachricht?: string }
-        Returns: boolean
-      }
-      leave_booking: { Args: { p_booking_id: string }; Returns: undefined }
-      link_auth_user: {
-        Args: { p_auth_user_id: string; p_member_id: string }
-        Returns: undefined
-      }
-      mannschaft_austragen: {
-        Args: { p_member_id: string }
-        Returns: undefined
-      }
-      mannschaft_einladen: { Args: { p_member_id: string }; Returns: string }
-      mannschaft_einladung_beantworten: {
-        Args: {
-          p_annehmen: boolean
-          p_invitation_id: string
-          p_telefon_sichtbar?: boolean
-        }
-        Returns: undefined
-      }
-      mannschaft_einladung_zurueckziehen: {
-        Args: { p_invitation_id: string }
-        Returns: undefined
-      }
-      mannschaft_kandidaten: {
-        Args: { p_suche?: string }
-        Returns: {
-          aktuelle_mannschaft: string
-          eingeladen: boolean
-          first_name: string
-          last_name: string
-          mannschaft_interesse: boolean
-          member_id: string
-          tennis_lk: string
-        }[]
-      }
-      mark_application_spam: {
-        Args: { p_application_id: string }
-        Returns: undefined
-      }
-      mark_debit_batch_generated: {
-        Args: {
-          p_batch_id: string
-          p_item_count: number
-          p_storage_path: string
-          p_total_cents: number
-        }
-        Returns: undefined
-      }
-      mark_debit_batch_submitted: {
-        Args: { p_batch_id: string; p_submitted_on?: string }
-        Returns: undefined
-      }
-      mark_notifications_read: { Args: { p_ids?: string[] }; Returns: number }
-      mein_mandat: {
-        Args: never
-        Returns: {
-          bank_name: string
-          holder: string
-          iban_last4: string
-          reference: string
-          signed_on: string
-          status: Database["public"]["Enums"]["mandate_status"]
-        }[]
-      }
-      mein_profil: {
-        Args: never
-        Returns: {
-          city: string
-          emergency_contact_name: string
-          emergency_contact_phone: string
-          emergency_contact_relation: string
-          first_name: string
-          is_team_captain: boolean
-          last_name: string
-          member_since: string
-          membership_number: string
-          mobile: string
-          phone: string
-          postcode: string
-          street: string
-          team_name: string
-          title: string
-        }[]
-      }
-      mein_zugang: {
-        Args: never
-        Returns: {
-          grund: string
-          onboarding_offen: boolean
-          zugang: boolean
-        }[]
-      }
-      meine_mannschaft: { Args: never; Returns: Json }
-      meine_mannschaft_einladungen: {
-        Args: never
-        Returns: {
-          annehmen_moeglich: boolean
-          created_at: string
-          eingeladen_von: string
-          expires_at: string
-          hinweis: string
+          angelegt_am: string
+          einzelpreis_cent: number
+          forderung_id: string
+          getraenk_name: string
           id: string
-          team_id: string
-          team_name: string
-          wechsel_von: string
+          kiosk_geraet: string
+          menge: number
+          quelle: Database["public"]["Enums"]["entnahmequelle"]
+          storniert_am: string
+          summe_cent: number
         }[]
       }
-      member_attributes: {
-        Args: { p_member_id: string }
+      forderung_akte: { Args: { p_forderung: string }; Returns: Json }
+      forderung_anlegen: {
+        Args: {
+          p_angaben?: Json
+          p_art: Database["public"]["Enums"]["forderungsart"]
+          p_betrag_cent: number
+          p_bezeichnung: string
+          p_person: string
+        }
+        Returns: string
+      }
+      forderung_erlassen: {
+        Args: { p_forderung: string; p_grund: string }
+        Returns: undefined
+      }
+      forderung_stornieren: {
+        Args: { p_forderung: string; p_grund: string }
+        Returns: undefined
+      }
+      forderungen_erlassen: {
+        Args: { p_forderungen: string[]; p_grund: string }
+        Returns: number
+      }
+      forderungen_uebersicht: { Args: { p_filter?: Json }; Returns: Json }
+      getraenk_aktiv_setzen: {
+        Args: { p_aktiv: boolean; p_id: string }
+        Returns: number
+      }
+      getraenk_speichern: {
+        Args: {
+          p_beschreibung: string
+          p_id: string
+          p_kategorie: Database["public"]["Enums"]["getraenkekategorie"]
+          p_name: string
+          p_position?: number
+          p_preis_cent?: number
+        }
+        Returns: string
+      }
+      getraenke_sortieren: { Args: { p_ids: string[] }; Returns: number }
+      getraenke_uebersicht: {
+        Args: never
         Returns: {
+          aktiv: boolean
+          beschreibung: string
+          entnahmen: number
+          entnahmen_offen: number
+          id: string
+          kategorie: Database["public"]["Enums"]["getraenkekategorie"]
+          naechster_preis_ab: string
+          naechster_preis_cent: number
+          name: string
+          position: number
+          preis_ab: string
+          preis_cent: number
+        }[]
+      }
+      getraenkekarte: {
+        Args: never
+        Returns: {
+          beschreibung: string
+          id: string
+          kategorie: Database["public"]["Enums"]["getraenkekategorie"]
+          name: string
+          position: number
+          preis_cent: number
+        }[]
+      }
+      getraenkemonate: {
+        Args: { p_anzahl?: number }
+        Returns: {
+          abgerechnet_am: string
+          entnahmen: number
+          forderungen: number
+          monat: string
+          offen: number
+          offen_cent: number
+          personen: number
+          summe_cent: number
+        }[]
+      }
+      getraenkepreis_entfernen: {
+        Args: { p_getraenk: string; p_gueltig_ab: string }
+        Returns: undefined
+      }
+      getraenkepreis_setzen: {
+        Args: {
+          p_getraenk: string
+          p_gueltig_ab?: string
+          p_preis_cent: number
+        }
+        Returns: number
+      }
+      getraenkepreis_verlauf: {
+        Args: { p_getraenk: string }
+        Returns: {
+          aktuell: boolean
+          geplant: boolean
+          gueltig_ab: string
+          preis_cent: number
+        }[]
+      }
+      ich: { Args: never; Returns: Json }
+      ist_testadresse: { Args: { p_email: string }; Returns: boolean }
+      kind_zugang_pausieren: {
+        Args: { p_pausiert: boolean }
+        Returns: undefined
+      }
+      kind_zugang_vorbereiten: { Args: { p_email: string }; Returns: undefined }
+      kiosk_geraet_aktiv_setzen: {
+        Args: { p_aktiv: boolean; p_id: string }
+        Returns: undefined
+      }
+      kiosk_geraet_anlegen: {
+        Args: { p_anmeldung: string; p_name: string; p_ort?: string }
+        Returns: string
+      }
+      kiosk_geraet_speichern: {
+        Args: { p_id: string; p_name: string; p_ort?: string }
+        Returns: undefined
+      }
+      kiosk_geraete: {
+        Args: never
+        Returns: {
+          aktiv: boolean
+          angelegt_am: string
+          entnahmen_30_tage: number
+          id: string
+          name: string
+          ort: string
+          zuletzt_gesehen_am: string
+        }[]
+      }
+      klaerungen: { Args: never; Returns: Json }
+      konto_loeschen: { Args: { p_bestaetigung: string }; Returns: undefined }
+      konto_loeschen_pruefen: { Args: never; Returns: string[] }
+      konto_loeschen_verwaltung: {
+        Args: { p_grund?: string; p_person_id: string }
+        Returns: undefined
+      }
+      kuendigen: { Args: { p_grund?: string }; Returns: undefined }
+      kuendigung_bestaetigen: {
+        Args: { p_mitgliedschaft_id: string }
+        Returns: undefined
+      }
+      kuendigung_zuruecknehmen: { Args: never; Returns: undefined }
+      lastschrift_verwerfen: { Args: { p_id: string }; Returns: undefined }
+      mails_abholen: {
+        Args: { p_limit?: number }
+        Returns: {
+          eintraege: Json
+          email: string
+          empfaenger_id: string
+          ids: string[]
+          vorname: string
+        }[]
+      }
+      mails_freigeben: { Args: { p_ids: string[] }; Returns: number }
+      mandat_entsperren: { Args: { p_id: string }; Returns: undefined }
+      mandat_erfassen: {
+        Args: {
+          p_erteilt_am: string
+          p_iban: string
+          p_inhaber: string
+          p_person: string
+        }
+        Returns: string
+      }
+      mandat_erteilen: {
+        Args: { p_iban: string; p_inhaber: string; p_zustimmung: boolean }
+        Returns: string
+      }
+      mandat_sperren: {
+        Args: { p_grund: string; p_id: string }
+        Returns: undefined
+      }
+      mandat_vorschau: { Args: never; Returns: Json }
+      mandat_widerrufen: {
+        Args: { p_am?: string; p_id: string }
+        Returns: undefined
+      }
+      mein_arbeitsdienst: {
+        Args: { p_jahr?: number }
+        Returns: {
+          abgerechnet: boolean
+          betrag_cent: number
+          fehlend: number
+          forderung_id: string
+          ist: number
+          jahr: number
+          soll: number
+        }[]
+      }
+      mein_beitrag: { Args: never; Returns: Json }
+      mein_kontingent: {
+        Args: never
+        Returns: {
+          belegt: number
+          erlaubt: number
+        }[]
+      }
+      mein_mandat: { Args: never; Returns: Json }
+      mein_onboarding: { Args: never; Returns: Json }
+      mein_profil: { Args: never; Returns: Json }
+      mein_wartelistenplatz: {
+        Args: { p_veranstaltung: string }
+        Returns: number
+      }
+      meine_antraege: {
+        Args: never
+        Returns: {
+          antrag_id: string
+          antragsperson_id: string
+          eingegangen_am: string
+          entschieden_am: string
+          ist_antragsteller: boolean
+          nachname: string
+          nachricht: string
+          person_id: string
+          stand: Database["public"]["Enums"]["antragsstand"]
+          vorname: string
+          wird_mitglied: boolean
+        }[]
+      }
+      meine_arbeitsstunden: {
+        Args: { p_jahr?: number }
+        Returns: {
+          beschreibung: string
+          id: string
+          stunden: number
+          tag: string
+          veranstaltung_id: string
+        }[]
+      }
+      meine_benachrichtigungen: {
+        Args: { p_limit?: number }
+        Returns: {
+          angelegt_am: string
+          art: string
+          belegung_id: string
+          betrifft_id: string
+          betrifft_name: string
+          gelesen_am: string
+          gruppe: string
+          id: string
+          text: string
+          titel: string
+          veranstaltung_id: string
+        }[]
+      }
+      meine_buchungen: {
+        Args: { p_ab?: string }
+        Returns: {
+          art_name: string
+          art_schluessel: string
+          beginn: string
+          belegung_id: string
+          bin_bucher: boolean
+          bucher_name: string
+          ende: string
+          platz_name: string
+          sorte: Database["public"]["Enums"]["belegungssorte"]
+          spieler: string[]
+          titel: string
+        }[]
+      }
+      meine_entnahmen: {
+        Args: { p_monat?: string }
+        Returns: {
+          angelegt_am: string
+          einzelpreis_cent: number
+          forderung_id: string
+          getraenk_name: string
+          id: string
+          menge: number
+          quelle: Database["public"]["Enums"]["entnahmequelle"]
+          stornierbar_bis: string
+          storniert_am: string
+          summe_cent: number
+        }[]
+      }
+      meine_forderungen: { Args: never; Returns: Json }
+      meine_getraenke_summe: {
+        Args: { p_monat?: string }
+        Returns: {
+          getraenk_name: string
+          menge: number
+          summe_cent: number
+        }[]
+      }
+      meine_lastschriften: { Args: never; Returns: Json }
+      meine_merkmale: {
+        Args: never
+        Returns: {
+          beschreibung: string
           code: string
           darf_ich: boolean
-          description: string
-          multiple: boolean
+          einwilligung: boolean
+          gesetzt_am: string
+          gesetzt_von: string
+          mehrfach: boolean
           name: string
-          option_label: string
-          option_value: string
+          option_bezeichnung: string
+          option_wert: string
           optionen: Json
-          self_editable: boolean
-          set_at: string
-          text_value: string
-          value_kind: Database["public"]["Enums"]["attribute_kind"]
+          selbst_aenderbar: boolean
+          textwert: string
+          wertart: Database["public"]["Enums"]["wertart"]
         }[]
       }
-      member_delete_impact: {
-        Args: { p_member_id: string }
-        Returns: {
-          bank_accounts: number
-          booking_players: number
-          bookings: number
-          can_delete: boolean
-          charges: number
-          drink_purchases: number
-          mandates: number
-          reason: string
-          work_duty_entries: number
-        }[]
-      }
-      member_directory: {
-        Args: { p_query?: string }
-        Returns: {
-          first_name: string
-          id: string
-          last_name: string
-        }[]
-      }
-      member_fee_overview: {
-        Args: { p_member_id: string; p_year: number }
+      meine_ungelesenen: { Args: never; Returns: number }
+      meine_zustimmungen: {
+        Args: never
         Returns: {
           code: string
-          effektiv_cents: number
-          fee_type_id: string
-          name: string
-          note: string
-          override_amount_cents: number
-          preis_cents: number
-          zugeordnet: boolean
+          fassung: number
+          gilt_fuer: Database["public"]["Enums"]["rechtstext_kreis"]
+          offen: boolean
+          titel: string
+          zugestimmt_am: string
+          zugestimmt_von: string
         }[]
       }
-      member_finances: {
-        Args: { p_member_id: string }
+      merkmal_entfernen: {
+        Args: { p_code: string; p_option?: string }
+        Returns: undefined
+      }
+      merkmal_entfernen_verwaltung: {
+        Args: { p_code: string; p_option?: string; p_person_id: string }
+        Returns: undefined
+      }
+      merkmal_setzen: {
+        Args: { p_code: string; p_option?: string; p_textwert?: string }
+        Returns: undefined
+      }
+      merkmal_setzen_verwaltung: {
+        Args: {
+          p_code: string
+          p_option?: string
+          p_person_id: string
+          p_textwert?: string
+        }
+        Returns: undefined
+      }
+      merkmale_verwaltung: {
+        Args: { p_person_id: string }
         Returns: {
-          bank_account_id: string
-          bank_name: string
-          holder: string
-          iban_last4: string
-          im_einzug: boolean
-          konto_aktiv: boolean
-          last_used_on: string
-          mandat_status: Database["public"]["Enums"]["mandate_status"]
-          mandate_id: string
-          reference: string
-          reference_conflict: boolean
-          revoked_on: string
-          sequence_type: Database["public"]["Enums"]["mandate_sequence"]
-          signed_on: string
+          beschreibung: string
+          code: string
+          darf_ich: boolean
+          einwilligung: boolean
+          gesetzt_am: string
+          gesetzt_von: string
+          mehrfach: boolean
+          name: string
+          option_bezeichnung: string
+          option_wert: string
+          optionen: Json
+          selbst_aenderbar: boolean
+          textwert: string
+          wertart: Database["public"]["Enums"]["wertart"]
         }[]
       }
-      member_for_login_admin: {
-        Args: { p_member_id: string }
+      merkmalsart_loeschen: { Args: { p_code: string }; Returns: undefined }
+      merkmalsart_speichern: {
+        Args: {
+          p_aktiv?: boolean
+          p_beschreibung: string
+          p_code: string
+          p_einwilligung?: boolean
+          p_mehrfach?: boolean
+          p_name: string
+          p_reihenfolge?: number
+          p_selbst_aenderbar?: boolean
+          p_wertart?: Database["public"]["Enums"]["wertart"]
+        }
+        Returns: string
+      }
+      merkmalsoptionen_setzen: {
+        Args: { p_merkmalsart_id: string; p_optionen: Json }
+        Returns: number
+      }
+      mitgliedschaft_aendern: {
+        Args: { p_aenderung: Json; p_id: string }
+        Returns: undefined
+      }
+      mitgliedschaft_beenden: {
+        Args: { p_ende: string; p_grund?: string; p_id: string }
+        Returns: undefined
+      }
+      mitgliedschaft_ende_aufheben: {
+        Args: { p_id: string }
+        Returns: undefined
+      }
+      monatslauf_jetzt: { Args: never; Returns: undefined }
+      naechster_einzugstag: { Args: never; Returns: string }
+      notiz_anlegen: {
+        Args: { p_person_id: string; p_text: string }
+        Returns: string
+      }
+      notiz_loeschen: { Args: { p_id: string }; Returns: undefined }
+      notizen: {
+        Args: { p_person_id: string }
+        Returns: {
+          angelegt_am: string
+          id: string
+          text: string
+          verfasser_name: string
+          verfasst_von: string
+        }[]
+      }
+      offene_spiele: {
+        Args: { p_bis?: string; p_von?: string }
+        Returns: {
+          art_name: string
+          art_schluessel: string
+          beginn: string
+          belegung_id: string
+          bin_dabei: boolean
+          bucher_id: string
+          bucher_name: string
+          ende: string
+          frei: number
+          fuer: Database["public"]["Enums"]["geschlecht"]
+          ist_eigene: boolean
+          lk_bis: number
+          lk_von: number
+          platz_name: string
+          spieler: string[]
+        }[]
+      }
+      ohne_mandat: { Args: never; Returns: Json }
+      onboarding_abschliessen: { Args: never; Returns: string }
+      onboarding_stammdaten_speichern: {
+        Args: { p_daten: Json }
+        Returns: undefined
+      }
+      person_aendern: { Args: { p_aenderung: Json }; Returns: undefined }
+      person_aendern_verwaltung: {
+        Args: { p_aenderung: Json; p_person_id: string }
+        Returns: undefined
+      }
+      person_akte: { Args: { p_person_id: string }; Returns: Json }
+      person_anlegen: {
+        Args: { p_daten: Json; p_mitgliedschaft?: Json }
+        Returns: string
+      }
+      person_finanzen: { Args: { p_person: string }; Returns: Json }
+      person_fuer_anmeldung: {
+        Args: { p_person_id: string }
         Returns: {
           auth_user_id: string
           email: string
+          geloescht: boolean
+          gesperrt: boolean
           id: string
           name: string
-          status: Database["public"]["Enums"]["member_status"]
         }[]
       }
-      member_login_state: {
-        Args: { p_member_id: string }
+      person_sperren: {
+        Args: { p_gesperrt: boolean; p_person_id: string }
+        Returns: undefined
+      }
+      personen_uebersicht: {
+        Args: { p_filter?: string; p_limit?: number; p_suche?: string }
         Returns: {
-          disabled_at: string
+          beginn: string
           email: string
-          grund: string
+          ende: string
+          geburtsdatum: string
+          gesperrt: boolean
           hat_zugang: boolean
-          invited_at: string
-          ist_admin: boolean
-          last_sign_in: string
-        }[]
-      }
-      member_notes: { Args: { p_member_id: string }; Returns: string }
-      member_overview: {
-        Args: { p_filter?: string; p_limit?: number; p_query?: string }
-        Returns: {
-          birthday: string
-          email: string
-          ended_on: string
-          first_name: string
-          has_login: boolean
           id: string
-          is_admin: boolean
-          is_trainer: boolean
-          last_name: string
-          number: string
-          roles: Database["public"]["Enums"]["app_role"][]
-          started_on: string
-          status: Database["public"]["Enums"]["member_status"]
+          nachname: string
+          nummer: string
+          rollen: Database["public"]["Enums"]["rolle"][]
+          stand: string
+          volle_rechte: boolean
+          vorname: string
         }[]
       }
-      membership_application_confirmation_state: {
-        Args: { p_token: string }
-        Returns: string
-      }
-      mod97: { Args: { p_digits: string }; Returns: number }
-      move_booking: {
-        Args: {
-          p_booking_id: string
-          p_court_id: string
-          p_reason?: string
-          p_starts_at: string
-        }
+      pfand_erledigen: {
+        Args: { p_mitgliedschaft_id: string }
         Returns: undefined
       }
-      my_booking_quota: {
+      pfand_hinweise: {
         Args: never
         Returns: {
-          allowed: number
-          used: number
+          art: string
+          betrag_cent: number
+          mitgliedschaft_id: string
+          name: string
+          nummer: string
+          person_id: string
+          seit: string
+          zahler_id: string
+          zahler_name: string
         }[]
       }
-      my_bookings: {
-        Args: { p_ab?: string }
-        Returns: {
-          bin_bucher: boolean
-          booking_id: string
-          court_name: string
-          ends_at: string
-          kind: Database["public"]["Enums"]["booking_kind"]
-          owner_name: string
-          players: string[]
-          starts_at: string
-          title: string
-          type_code: string
-          type_name: string
-        }[]
-      }
-      my_charges: {
+      plaetze_aktiv: {
         Args: never
         Returns: {
-          amount_cents: number
-          description: string
-          due_date: string
           id: string
-          is_for_other: boolean
-          kind: Database["public"]["Enums"]["charge_kind"]
-          member_name: string
-          period_label: string
-          status: Database["public"]["Enums"]["charge_status"]
+          kurzname: string
+          name: string
+          position: number
+          zusatz: string
         }[]
       }
-      my_drink_purchases: {
+      plaetze_sortieren: { Args: { p_ids: string[] }; Returns: number }
+      plaetze_uebersicht: {
         Args: never
         Returns: {
-          created_at: string
+          aktiv: boolean
           id: string
-          item_name: string
-          quantity: number
-          source: Database["public"]["Enums"]["purchase_source"]
-          total_cents: number
-          unit_price_cents: number
-          voided_at: string
+          kurzname: string
+          name: string
+          offene_belegungen: number
+          position: number
+          zusatz: string
         }[]
       }
-      my_drink_summary: {
-        Args: { p_month?: number; p_year?: number }
-        Returns: {
-          item_name: string
-          quantity: number
-          total_cents: number
-        }[]
+      platz_aktiv_setzen: {
+        Args: { p_aktiv: boolean; p_id: string }
+        Returns: number
       }
-      my_notifications: {
-        Args: { p_limit?: number }
-        Returns: {
-          body: string
-          created_at: string
-          event_id: string
-          id: string
-          kind: string
-          read_at: string
-          title: string
-        }[]
-      }
-      my_onboarding: { Args: never; Returns: Json }
-      my_unread_notification_count: { Args: never; Returns: number }
-      my_work_duty: {
-        Args: { p_year?: number }
-        Returns: {
-          completed_hours: number
-          missing_hours: number
-          required_hours: number
-          year: number
-        }[]
-      }
-      my_work_duty_entries: {
-        Args: { p_year?: number }
-        Returns: {
-          bestaetigt: boolean
-          created_at: string
-          description: string
-          erfasst_von: string
-          hours: number
-          id: string
-          worked_on: string
-        }[]
-      }
-      naechster_einzugstag: { Args: { p_ab?: string }; Returns: string }
-      onboarding_accept_documents: {
-        Args: { p_codes: string[] }
-        Returns: undefined
-      }
-      onboarding_save_guardian: {
+      platz_speichern: {
         Args: {
-          p_consent?: boolean
-          p_email?: string
+          p_id: string
+          p_kurzname: string
           p_name: string
-          p_phone?: string
-        }
-        Returns: undefined
-      }
-      onboarding_save_notfallkontakt: {
-        Args: { p_name: string; p_phone: string; p_relation?: string }
-        Returns: undefined
-      }
-      onboarding_save_stammdaten: {
-        Args: {
-          p_birthday: string
-          p_city: string
-          p_country_code?: string
-          p_first_name: string
-          p_gender: Database["public"]["Enums"]["gender"]
-          p_last_name: string
-          p_mobile?: string
-          p_nationality_code?: string
-          p_phone?: string
-          p_postcode: string
-          p_salutation?: Database["public"]["Enums"]["salutation"]
-          p_street: string
-          p_title?: string
-        }
-        Returns: undefined
-      }
-      open_matches: {
-        Args: { p_bis?: string; p_von?: string }
-        Returns: {
-          bin_dabei: boolean
-          booking_id: string
-          court_name: string
-          ends_at: string
-          frei: number
-          fuer: string
-          lk_bis: number
-          lk_von: number
-          owner_member_id: string
-          owner_name: string
-          players: string[]
-          starts_at: string
-          type_code: string
-          type_name: string
-        }[]
-      }
-      preview_series: {
-        Args: {
-          p_court_id: string
-          p_end_time: string
-          p_start_time: string
-          p_valid_from: string
-          p_valid_to: string
-          p_weekday: number
-        }
-        Returns: {
-          conflict_booking_id: string
-          conflict_kind: Database["public"]["Enums"]["booking_kind"]
-          conflict_member_name: string
-          ends_at: string
-          starts_at: string
-        }[]
-      }
-      protokoll_zugang: {
-        Args: { p_ereignis: string; p_member_id: string }
-        Returns: undefined
-      }
-      push_token_aktiv: { Args: { p_token: string }; Returns: boolean }
-      reactivate_member: { Args: { p_member_id: string }; Returns: undefined }
-      reactivate_membership: {
-        Args: {
-          p_fee_type_ids?: string[]
-          p_member_id: string
-          p_number?: string
-          p_started_on?: string
+          p_position?: number
+          p_zusatz?: string
         }
         Returns: string
       }
-      record_debit_return: {
+      push_geraet_abmelden: { Args: { p_token: string }; Returns: boolean }
+      push_geraet_aktiv: { Args: { p_token: string }; Returns: boolean }
+      push_geraet_anmelden: {
         Args: {
-          p_end_to_end_id: string
-          p_reason: string
-          p_returned_on?: string
-        }
-        Returns: {
-          forderungen: number
-          payer_name: string
-          summe_cents: number
-        }[]
-      }
-      record_drink_purchase: {
-        Args: { p_item_id: string; p_quantity?: number }
-        Returns: string
-      }
-      record_drink_purchase_for: {
-        Args: { p_item_id: string; p_member_id: string; p_quantity?: number }
-        Returns: string
-      }
-      record_work_duty: {
-        Args: {
-          p_description?: string
-          p_hours: number
-          p_member_id: string
-          p_worked_on: string
-        }
-        Returns: string
-      }
-      register_push_token: {
-        Args: {
-          p_device_name?: string
-          p_platform: string
-          p_provider?: string
+          p_anbieter: string
+          p_geraetename?: string
+          p_plattform: string
           p_token: string
         }
         Returns: undefined
       }
-      release_membership_application_mail: {
-        Args: { p_application_id: string }
+      push_geraet_stilllegen: { Args: { p_token: string }; Returns: undefined }
+      pushes_abholen: {
+        Args: { p_limit?: number }
+        Returns: {
+          eintraege: Json
+          empfaenger_id: string
+          geraete: Json
+          ids: string[]
+        }[]
+      }
+      pushes_freigeben: { Args: { p_ids: string[] }; Returns: number }
+      rechtstext_aendern: {
+        Args: { p_id: string; p_text_md: string; p_titel: string }
         Returns: undefined
       }
-      release_notification_mails: { Args: { p_ids: string[] }; Returns: number }
-      release_notification_pushes: {
-        Args: { p_ids: string[] }
-        Returns: number
-      }
-      remove_charge_from_debit_batch: {
-        Args: { p_item_id: string }
-        Returns: undefined
-      }
-      remove_drink_price: {
-        Args: { p_item_id: string; p_valid_from: string }
-        Returns: undefined
-      }
-      remove_member_attribute: {
+      rechtstext_anlegen: {
         Args: {
-          p_member_id: string
-          p_option_value?: string
-          p_type_code: string
+          p_code: string
+          p_gilt_fuer?: Database["public"]["Enums"]["rechtstext_kreis"]
+          p_text_md: string
+          p_titel: string
+        }
+        Returns: string
+      }
+      rechtstexte_zustimmen: { Args: { p_codes: string[] }; Returns: undefined }
+      rolle_setzen: {
+        Args: {
+          p_erteilt: boolean
+          p_person_id: string
+          p_rolle: Database["public"]["Enums"]["rolle"]
         }
         Returns: undefined
       }
-      remove_member_fee: {
-        Args: { p_fee_type_id: string; p_member_id: string; p_year: number }
-        Returns: undefined
-      }
-      remove_push_token: { Args: { p_token: string }; Returns: undefined }
-      remove_work_duty_rule: {
-        Args: { p_fee_type_id: string; p_year: number }
-        Returns: undefined
-      }
-      reorder_courts: { Args: { p_ids: string[] }; Returns: number }
-      reorder_drink_items: { Args: { p_ids: string[] }; Returns: number }
-      revoke_sepa_mandate: {
-        Args: { p_mandate_id: string; p_revoked_on?: string }
-        Returns: undefined
-      }
-      save_my_notfallkontakt: {
-        Args: { p_name: string; p_phone: string; p_relation?: string }
-        Returns: undefined
-      }
-      save_my_profile: {
+      rueckgabe_aufloesen: {
         Args: {
-          p_city?: string
-          p_first_name?: string
-          p_last_name?: string
-          p_mobile?: string
-          p_phone?: string
-          p_postcode?: string
-          p_street?: string
-          p_title?: string
+          p_folge: Database["public"]["Enums"]["rueckgabefolge"]
+          p_id: string
+          p_weg?: Database["public"]["Enums"]["zahlungsweg"]
         }
         Returns: undefined
       }
-      save_my_tennis: {
+      rueckgabe_erfassen: {
+        Args: { p_angaben: Json; p_lastschrift: string }
+        Returns: string
+      }
+      schluessel_setzen: {
         Args: {
-          p_mannschaft_interesse?: boolean
-          p_nuliga_id?: string
-          p_tennis_lk?: string
+          p_mitgliedschaft_id: string
+          p_ohne_forderung?: boolean
+          p_schluessel: boolean
         }
         Returns: undefined
       }
-      series_overview: {
+      serie_aendern: {
+        Args: {
+          p_beginn: string
+          p_ende: string
+          p_gueltig_bis?: string
+          p_id: string
+          p_titel: string
+          p_verdraengen?: boolean
+        }
+        Returns: {
+          abgesagt: number
+          angelegt: number
+          verdraengt: number
+        }[]
+      }
+      serie_anlegen: {
+        Args: {
+          p_art: string
+          p_beginn: string
+          p_ende: string
+          p_gueltig_ab: string
+          p_gueltig_bis: string
+          p_platz: string
+          p_titel: string
+          p_verdraengen?: boolean
+          p_wochentag: number
+        }
+        Returns: {
+          angelegt: number
+          serie_id: string
+          verdraengt: number
+        }[]
+      }
+      serie_beenden: { Args: { p_ab?: string; p_id: string }; Returns: number }
+      serie_vorschau: {
+        Args: {
+          p_beginn: string
+          p_ende: string
+          p_gueltig_ab: string
+          p_gueltig_bis: string
+          p_platz: string
+          p_wochentag: number
+        }
+        Returns: {
+          beginn: string
+          belegt_von: string
+          belegung_id: string
+          ende: string
+          sorte: Database["public"]["Enums"]["belegungssorte"]
+        }[]
+      }
+      serien_uebersicht: {
         Args: never
         Returns: {
-          court_name: string
-          end_time: string
+          art_name: string
+          beginn: string
+          ende: string
+          gueltig_ab: string
+          gueltig_bis: string
           id: string
           kuenftige: number
-          start_time: string
-          title: string
-          type_name: string
-          valid_from: string
-          valid_to: string
-          weekday: number
+          platz_name: string
+          titel: string
+          wochentag: number
         }[]
       }
-      set_court_active: {
-        Args: { p_active: boolean; p_id: string }
-        Returns: number
+      serientermin_absagen: {
+        Args: { p_grund?: string; p_id: string }
+        Returns: undefined
       }
-      set_drink_item_active: {
-        Args: { p_active: boolean; p_id: string }
-        Returns: number
-      }
-      set_drink_price: {
+      sperrung_aendern: {
         Args: {
-          p_item_id: string
-          p_price_cents: number
-          p_valid_from?: string
-        }
-        Returns: number
-      }
-      set_fee_price: {
-        Args: {
-          p_amount_cents: number
-          p_fee_type_id: string
-          p_valid_from_year: number
-        }
-        Returns: undefined
-      }
-      set_fee_type_active: {
-        Args: { p_active: boolean; p_id: string }
-        Returns: number
-      }
-      set_login_disabled: {
-        Args: { p_disabled: boolean; p_member_id: string }
-        Returns: undefined
-      }
-      set_member_attribute: {
-        Args: {
-          p_member_id: string
-          p_option_value?: string
-          p_text_value?: string
-          p_type_code: string
-        }
-        Returns: undefined
-      }
-      set_member_attribute_options: {
-        Args: { p_options: Json; p_type_id: string }
-        Returns: number
-      }
-      set_member_fee: {
-        Args: {
-          p_fee_type_id: string
-          p_member_id: string
-          p_note?: string
-          p_override_amount_cents?: number
-          p_year: number
-        }
-        Returns: {
-          already_charged: boolean
-        }[]
-      }
-      set_member_role: {
-        Args: {
-          p_granted: boolean
-          p_member_id: string
-          p_role: Database["public"]["Enums"]["app_role"]
-        }
-        Returns: undefined
-      }
-      set_member_team: {
-        Args: {
-          p_is_captain?: boolean
-          p_member_id: string
-          p_team_id?: string
-        }
-        Returns: undefined
-      }
-      set_partner_wanted: {
-        Args: {
-          p_booking_id: string
-          p_fuer?: string
-          p_lk_bis?: number
-          p_lk_von?: number
-          p_wanted: boolean
-        }
-        Returns: undefined
-      }
-      set_setting: {
-        Args: { p_key: string; p_value: string }
-        Returns: undefined
-      }
-      set_team_phone_visible: {
-        Args: { p_visible: boolean }
-        Returns: undefined
-      }
-      setting_int: { Args: { p_key: string }; Returns: number }
-      setting_text: { Args: { p_key: string }; Returns: string }
-      setting_time: { Args: { p_key: string }; Returns: string }
-      settle_charge_manually: {
-        Args: { p_charge_id: string; p_note?: string }
-        Returns: undefined
-      }
-      settle_charges_manually: {
-        Args: { p_charge_ids: string[]; p_note?: string }
-        Returns: number
-      }
-      submit_membership_application: {
-        Args: { p_data: Json; p_ip?: string; p_user_agent?: string }
-        Returns: undefined
-      }
-      team_overview: {
-        Args: never
-        Returns: {
-          active: boolean
-          captain_name: string
-          id: string
-          member_count: number
-          name: string
-          sort_order: number
-        }[]
-      }
-      team_roster: {
-        Args: { p_team_id: string }
-        Returns: {
-          first_name: string
-          is_team_captain: boolean
-          last_name: string
-          member_id: string
-        }[]
-      }
-      update_blocking: {
-        Args: {
+          p_art: string
           p_bis: string
-          p_booking_id: string
-          p_court_ids: string[]
-          p_force?: boolean
-          p_title: string
-          p_type_code: string
+          p_id: string
+          p_plaetze: string[]
+          p_titel?: string
+          p_verdraengen?: boolean
           p_von: string
         }
         Returns: {
-          created_count: number
-          displaced_count: number
+          angelegt: number
+          verdraengt: number
         }[]
       }
-      update_booking_players: {
+      sperrung_anlegen: {
         Args: {
-          p_booking_id: string
-          p_guest_names?: string[]
-          p_member_ids?: string[]
-        }
-        Returns: undefined
-      }
-      update_member: {
-        Args: { p_member_id: string; p_patch: Json }
-        Returns: undefined
-      }
-      update_membership: {
-        Args: { p_membership_id: string; p_patch: Json }
-        Returns: undefined
-      }
-      update_series: {
-        Args: {
-          p_displace?: boolean
-          p_end_time: string
-          p_series_id: string
-          p_start_time: string
-          p_title: string
-          p_valid_to?: string
+          p_art: string
+          p_bis: string
+          p_plaetze: string[]
+          p_titel?: string
+          p_verdraengen?: boolean
+          p_von: string
         }
         Returns: {
-          cancelled_count: number
-          created_count: number
-          displaced_count: number
+          angelegt: number
+          verdraengt: number
         }[]
       }
-      upsert_booking_type: {
-        Args: {
-          p_active?: boolean
-          p_applies_to: Database["public"]["Enums"]["booking_kind"]
-          p_code: string
-          p_counts_towards_quota: boolean
-          p_duration_minutes: number
-          p_max_players: number
-          p_min_players: number
-          p_name: string
-          p_requires_partner: boolean
-          p_sort_order?: number
-        }
-        Returns: string
+      sperrung_aufheben: {
+        Args: { p_grund?: string; p_id: string }
+        Returns: undefined
       }
-      upsert_court: {
+      tagesplan: {
+        Args: { p_tag: string }
+        Returns: {
+          art_name: string
+          art_schluessel: string
+          beginn: string
+          belegung_id: string
+          bin_dabei: boolean
+          bucher_id: string
+          bucher_name: string
+          ende: string
+          frei: number
+          gaeste: string[]
+          ist_eigene: boolean
+          platz_id: string
+          serie_id: string
+          sorte: Database["public"]["Enums"]["belegungssorte"]
+          spieler: string[]
+          spieler_ids: string[]
+          suche_fuer: Database["public"]["Enums"]["geschlecht"]
+          suche_lk_bis: number
+          suche_lk_von: number
+          sucht_mitspieler: boolean
+          titel: string
+        }[]
+      }
+      theke_melden: { Args: never; Returns: undefined }
+      veranstaltung_abmelden: {
+        Args: { p_veranstaltung: string }
+        Returns: undefined
+      }
+      veranstaltung_absagen: {
+        Args: { p_id: string }
+        Returns: {
+          storniert: number
+          verbleibend: number
+        }[]
+      }
+      veranstaltung_ankuendigen: { Args: { p_id: string }; Returns: number }
+      veranstaltung_anmelden: {
         Args: {
+          p_begleitpersonen?: number
+          p_bemerkung?: string
+          p_veranstaltung: string
+        }
+        Returns: Database["public"]["Enums"]["anmeldestand"]
+      }
+      veranstaltung_loeschen: { Args: { p_id: string }; Returns: undefined }
+      veranstaltung_speichern: {
+        Args: {
+          p_anmeldeschluss: string
+          p_art: Database["public"]["Enums"]["veranstaltungsart"]
+          p_beginn: string
+          p_begleitpersonen_erlaubt: boolean
+          p_beschreibung: string
+          p_ende: string
+          p_gebuehr_cent: number
           p_id: string
-          p_name: string
-          p_position?: number
-          p_short_name: string
-          p_subline?: string
+          p_mit_anmeldung: boolean
+          p_ort: string
+          p_plaetze: number
+          p_stunden: number
+          p_titel: string
+          p_veroeffentlichen?: boolean
         }
         Returns: string
       }
-      upsert_drink_item: {
-        Args: {
-          p_category?: Database["public"]["Enums"]["drink_category"]
-          p_description?: string
-          p_id: string
-          p_name: string
-          p_price_cents?: number
-          p_sort_order?: number
-        }
+      veranstaltung_teilnehmer: {
+        Args: { p_veranstaltung: string }
+        Returns: {
+          abgemeldet_am: string
+          angemeldet_am: string
+          anmeldung_id: string
+          begleitpersonen: number
+          bemerkung: string
+          bestaetigt_am: string
+          forderung_cent: number
+          forderung_id: string
+          forderung_stand: string
+          name: string
+          person_id: string
+          stand: Database["public"]["Enums"]["anmeldestand"]
+          stunden: number
+          wartend_seit: string
+        }[]
+      }
+      veranstaltung_veroeffentlichen: {
+        Args: { p_id: string }
+        Returns: undefined
+      }
+      veranstaltungen_fuer_mich: {
+        Args: never
+        Returns: {
+          anmeldeschluss: string
+          art: Database["public"]["Enums"]["veranstaltungsart"]
+          beginn: string
+          begleitpersonen_erlaubt: boolean
+          beschreibung: string
+          ende: string
+          gebuehr_cent: number
+          id: string
+          mein_stand: Database["public"]["Enums"]["anmeldestand"]
+          meine_begleitpersonen: number
+          meine_bemerkung: string
+          meine_forderung_id: string
+          meine_forderung_stand: string
+          meine_gebuehr_cent: number
+          meine_stunden: number
+          mit_anmeldung: boolean
+          ort: string
+          personen: number
+          plaetze: number
+          stand: Database["public"]["Enums"]["veranstaltungsstand"]
+          stunden: number
+          titel: string
+          warteliste: number
+        }[]
+      }
+      veranstaltungen_uebersicht: {
+        Args: never
+        Returns: {
+          abgemeldet: number
+          abgesagt_am: string
+          angekuendigt_am: string
+          angelegt_am: string
+          anmeldeschluss: string
+          anmeldungen: number
+          art: Database["public"]["Enums"]["veranstaltungsart"]
+          beginn: string
+          begleitpersonen: number
+          begleitpersonen_erlaubt: boolean
+          beschreibung: string
+          bestaetigt: number
+          ende: string
+          erinnert_am: string
+          forderungen: number
+          forderungen_cent: number
+          gebuehr_cent: number
+          gebuehren_am: string
+          id: string
+          mit_anmeldung: boolean
+          offen: number
+          offen_cent: number
+          ort: string
+          personen: number
+          plaetze: number
+          stand: Database["public"]["Enums"]["veranstaltungsstand"]
+          stunden: number
+          titel: string
+          veroeffentlicht_am: string
+          warteliste: number
+        }[]
+      }
+      vertretung_beenden: { Args: { p_id: string }; Returns: undefined }
+      vertretung_setzen: {
+        Args: { p_vertretene_id: string; p_vertreter_id: string }
         Returns: string
       }
-      upsert_fee_type: {
-        Args: {
-          p_code: string
-          p_description?: string
-          p_id: string
-          p_name: string
-          p_sort_order?: number
-        }
-        Returns: string
+      verzeichnis: {
+        Args: { p_suche?: string }
+        Returns: {
+          id: string
+          nachname: string
+          vorname: string
+        }[]
       }
-      upsert_member_attribute_type: {
-        Args: {
-          p_active?: boolean
-          p_code: string
-          p_description: string
-          p_in_application?: boolean
-          p_multiple?: boolean
-          p_name: string
-          p_self_editable?: boolean
-          p_sort_order?: number
-          p_value_kind?: Database["public"]["Enums"]["attribute_kind"]
-        }
-        Returns: string
+      zahlen_beenden: { Args: { p_person: string }; Returns: undefined }
+      zahler_setzen: {
+        Args: { p_mitgliedschaft: string; p_zahler: string }
+        Returns: undefined
       }
-      upsert_team: {
+      zahlung_erfassen: {
         Args: {
-          p_active?: boolean
-          p_id?: string
-          p_name: string
-          p_sort_order?: number
-        }
-        Returns: string
-      }
-      upsert_work_duty_rule: {
-        Args: {
-          p_fee_type_id: string
-          p_required_hours: number
-          p_year: number
+          p_datum?: string
+          p_forderung: string
+          p_notiz?: string
+          p_weg: Database["public"]["Enums"]["zahlungsweg"]
         }
         Returns: undefined
       }
-      void_drink_purchase: {
-        Args: { p_purchase_id: string; p_reason?: string }
+      zahlung_zuruecknehmen: {
+        Args: { p_forderung: string; p_grund: string }
         Returns: undefined
       }
-      waive_charge: {
-        Args: { p_charge_id: string; p_reason: string }
-        Returns: undefined
-      }
-      waive_charges: {
-        Args: { p_charge_ids: string[]; p_reason: string }
+      zahlungen_erfassen: {
+        Args: {
+          p_datum?: string
+          p_forderungen: string[]
+          p_notiz?: string
+          p_weg: Database["public"]["Enums"]["zahlungsweg"]
+        }
         Returns: number
       }
-      work_duty_entries_for: {
-        Args: { p_member_id: string; p_year?: number }
-        Returns: {
-          bestaetigt: boolean
-          created_at: string
-          description: string
-          erfasst_von: string
-          hours: number
-          id: string
-          worked_on: string
-        }[]
-      }
-      work_duty_overview: {
-        Args: { p_year?: number }
-        Returns: {
-          abgerechnet: boolean
-          arten: string
-          betrag_cents: number
-          completed_hours: number
-          eintraege: number
-          member_id: string
-          member_name: string
-          missing_hours: number
-          required_hours: number
-        }[]
-      }
-      work_duty_settle_year: {
-        Args: { p_due_date?: string; p_year: number }
-        Returns: {
-          abgerechnet: number
-          forderungen: number
-          summe_cents: number
-        }[]
-      }
-      work_duty_settlement_preview: {
-        Args: { p_year: number }
-        Returns: {
-          amount_cents: number
-          completed_hours: number
-          has_mandate: boolean
-          hourly_rate_cents: number
-          member_id: string
-          member_name: string
-          missing_hours: number
-          required_hours: number
-          schon_abgerechnet: boolean
-        }[]
+      zugang_protokollieren: {
+        Args: { p_ereignis: string; p_person_id: string }
+        Returns: undefined
       }
     }
     Enums: {
-      app_role: "member" | "admin" | "board" | "groundskeeper"
-      application_status: "new" | "accepted" | "declined" | "spam"
-      attribute_kind: "list" | "text" | "date" | "boolean" | "number"
-      billing_period_status: "open" | "closed" | "charged"
-      booking_kind: "booking" | "blocking"
-      booking_status: "active" | "cancelled"
-      charge_kind:
-        | "fee"
-        | "drinks"
-        | "deposit"
-        | "work_duty"
-        | "misc"
-        | "guest"
-        | "event"
-      charge_status:
-        | "open"
-        | "notified"
-        | "submitted"
-        | "settled"
-        | "returned"
-        | "waived"
-      debit_batch_status: "draft" | "generated" | "submitted" | "completed"
-      debit_item_result: "pending" | "settled" | "returned"
-      drink_category: "drink" | "food" | "other"
-      event_kind: "arbeitsdienst" | "fest" | "termin"
-      event_registration_status: "registered" | "waitlisted" | "cancelled"
-      event_status: "draft" | "published" | "cancelled"
-      gender: "female" | "male" | "diverse"
-      mandate_sequence: "FRST" | "RCUR" | "OOFF" | "FNAL"
-      mandate_status: "active" | "revoked" | "expired"
-      member_status: "active" | "inactive" | "archived"
-      membership_status: "active" | "requested" | "declined" | "ended"
-      playing_right: "none" | "own_club" | "second_club"
-      purchase_source: "app" | "kiosk" | "bar_duty"
-      record_source: "app" | "ebusy_import"
-      salutation: "female" | "male" | "none"
+      anmeldestand: "angemeldet" | "wartend" | "abgemeldet"
+      anrede: "frau" | "herr" | "keine"
+      antragsstand: "neu" | "angenommen" | "abgelehnt"
+      belegungssorte: "buchung" | "sperrung"
+      einzugsstand:
+        | "entwurf"
+        | "datei_erzeugt"
+        | "eingereicht"
+        | "abgeschlossen"
+        | "abgebrochen"
+      entnahmequelle: "app" | "theke" | "verwaltung"
+      forderungsart:
+        | "beitrag"
+        | "schluesselpfand"
+        | "getraenke"
+        | "gastgebuehr"
+        | "veranstaltung"
+        | "arbeitsdienst"
+        | "bankgebuehr"
+        | "sonstiges"
+      gemeinschaftsart: "keine" | "paar"
+      geschlecht: "weiblich" | "maennlich" | "divers"
+      getraenkekategorie: "getraenk" | "speise" | "sonstiges"
+      herkunft: "app" | "ebusy"
+      lastschriftstand:
+        | "geplant"
+        | "eingereicht"
+        | "eingezogen"
+        | "zurueckgegeben"
+        | "verworfen"
+      mandatsstand: "aktiv" | "gesperrt" | "widerrufen" | "erloschen"
+      rechtstext_kreis: "alle" | "mitglieder"
+      rolle: "vorstand" | "app_admin" | "platzwart"
+      rueckgabefolge: "erneut" | "bezahlt" | "storniert" | "melden"
+      spielrecht: "keins" | "eigener_verein" | "zweitverein"
+      veranstaltungsart: "fest" | "termin" | "arbeitseinsatz"
+      veranstaltungsstand: "entwurf" | "veroeffentlicht" | "abgesagt"
+      vertretungsart: "erziehungsberechtigt"
+      wertart: "liste" | "text" | "datum" | "ja_nein" | "zahl"
+      zahlungsquelle: "lastschrift" | "rueckgabe" | "hand"
+      zahlungsweg: "lastschrift" | "ueberweisung" | "bar" | "erlass"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -4061,44 +4232,50 @@ export const Constants = {
   },
   public: {
     Enums: {
-      app_role: ["member", "admin", "board", "groundskeeper"],
-      application_status: ["new", "accepted", "declined", "spam"],
-      attribute_kind: ["list", "text", "date", "boolean", "number"],
-      billing_period_status: ["open", "closed", "charged"],
-      booking_kind: ["booking", "blocking"],
-      booking_status: ["active", "cancelled"],
-      charge_kind: [
-        "fee",
-        "drinks",
-        "deposit",
-        "work_duty",
-        "misc",
-        "guest",
-        "event",
+      anmeldestand: ["angemeldet", "wartend", "abgemeldet"],
+      anrede: ["frau", "herr", "keine"],
+      antragsstand: ["neu", "angenommen", "abgelehnt"],
+      belegungssorte: ["buchung", "sperrung"],
+      einzugsstand: [
+        "entwurf",
+        "datei_erzeugt",
+        "eingereicht",
+        "abgeschlossen",
+        "abgebrochen",
       ],
-      charge_status: [
-        "open",
-        "notified",
-        "submitted",
-        "settled",
-        "returned",
-        "waived",
+      entnahmequelle: ["app", "theke", "verwaltung"],
+      forderungsart: [
+        "beitrag",
+        "schluesselpfand",
+        "getraenke",
+        "gastgebuehr",
+        "veranstaltung",
+        "arbeitsdienst",
+        "bankgebuehr",
+        "sonstiges",
       ],
-      debit_batch_status: ["draft", "generated", "submitted", "completed"],
-      debit_item_result: ["pending", "settled", "returned"],
-      drink_category: ["drink", "food", "other"],
-      event_kind: ["arbeitsdienst", "fest", "termin"],
-      event_registration_status: ["registered", "waitlisted", "cancelled"],
-      event_status: ["draft", "published", "cancelled"],
-      gender: ["female", "male", "diverse"],
-      mandate_sequence: ["FRST", "RCUR", "OOFF", "FNAL"],
-      mandate_status: ["active", "revoked", "expired"],
-      member_status: ["active", "inactive", "archived"],
-      membership_status: ["active", "requested", "declined", "ended"],
-      playing_right: ["none", "own_club", "second_club"],
-      purchase_source: ["app", "kiosk", "bar_duty"],
-      record_source: ["app", "ebusy_import"],
-      salutation: ["female", "male", "none"],
+      gemeinschaftsart: ["keine", "paar"],
+      geschlecht: ["weiblich", "maennlich", "divers"],
+      getraenkekategorie: ["getraenk", "speise", "sonstiges"],
+      herkunft: ["app", "ebusy"],
+      lastschriftstand: [
+        "geplant",
+        "eingereicht",
+        "eingezogen",
+        "zurueckgegeben",
+        "verworfen",
+      ],
+      mandatsstand: ["aktiv", "gesperrt", "widerrufen", "erloschen"],
+      rechtstext_kreis: ["alle", "mitglieder"],
+      rolle: ["vorstand", "app_admin", "platzwart"],
+      rueckgabefolge: ["erneut", "bezahlt", "storniert", "melden"],
+      spielrecht: ["keins", "eigener_verein", "zweitverein"],
+      veranstaltungsart: ["fest", "termin", "arbeitseinsatz"],
+      veranstaltungsstand: ["entwurf", "veroeffentlicht", "abgesagt"],
+      vertretungsart: ["erziehungsberechtigt"],
+      wertart: ["liste", "text", "datum", "ja_nein", "zahl"],
+      zahlungsquelle: ["lastschrift", "rueckgabe", "hand"],
+      zahlungsweg: ["lastschrift", "ueberweisung", "bar", "erlass"],
     },
   },
 } as const
