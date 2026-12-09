@@ -19,9 +19,9 @@ const changeBasketFaelle: GoldenEingabe[] = [
 // ---------------------------------------------------------------------------
 
 const KORB_KARTE = [
-  { id: "bier", price_cents: 250 },
-  { id: "wasser", price_cents: 150 },
-  { id: "ohnePreis", price_cents: null },
+  { id: "bier", preis_cent: 250 },
+  { id: "wasser", preis_cent: 150 },
+  { id: "ohnePreis", preis_cent: null },
 ];
 
 const basketSummaryFaelle: GoldenEingabe[] = [
@@ -71,32 +71,21 @@ const drinkBatchReportFaelle: GoldenEingabe[] = [
   { name: "nichts geklappt", input: { results: [{ name: "Cola", quantity: 3, ok: false }] } },
 ];
 
-const STORNO_JETZT = "2026-08-03T12:00:00.000Z";
-const kaufVon = (createdAt: string, voidedAt: string | null = null) => ({
-  id: "k1",
-  memberId: "m1",
-  drinkItemId: "bier",
-  quantity: 1,
-  unitPriceCents: 250,
-  createdAt,
-  voidedAt,
+const STORNO_GRENZE = "2026-08-03T12:00:00.000Z";
+const entnahme = (stornierbar_bis: string | null, storniert_am: string | null = null) => ({
+  storniert_am,
+  stornierbar_bis,
 });
 
 const canVoidSelfFaelle: GoldenEingabe[] = [
-  { name: "im Fenster", input: { purchase: kaufVon("2026-08-03T11:50:00.000Z"), windowMinutes: 15, now: STORNO_JETZT } },
-  { name: "nach Ablauf", input: { purchase: kaufVon("2026-08-03T11:40:00.000Z"), windowMinutes: 15, now: STORNO_JETZT } },
-  {
-    name: "genau auf der Grenze",
-    input: { purchase: kaufVon("2026-08-03T11:45:00.000Z"), windowMinutes: 15, now: STORNO_JETZT },
-  },
+  { name: "vor der Grenze", input: { entnahme: entnahme(STORNO_GRENZE), now: "2026-08-03T11:59:59.000Z" } },
+  { name: "genau auf der Grenze nicht mehr", input: { entnahme: entnahme(STORNO_GRENZE), now: STORNO_GRENZE } },
+  { name: "nach der Grenze", input: { entnahme: entnahme(STORNO_GRENZE), now: "2026-08-03T12:00:01.000Z" } },
   {
     name: "schon storniert",
-    input: {
-      purchase: kaufVon("2026-08-03T11:59:00.000Z", "2026-08-03T11:59:30.000Z"),
-      windowMinutes: 15,
-      now: STORNO_JETZT,
-    },
+    input: { entnahme: entnahme(STORNO_GRENZE, "2026-08-03T11:50:00.000Z"), now: "2026-08-03T11:55:00.000Z" },
   },
+  { name: "ohne Grenze", input: { entnahme: entnahme(null), now: "2026-08-03T11:55:00.000Z" } },
 ];
 
 export const faelle: Record<string, GoldenEingabe[]> = {
