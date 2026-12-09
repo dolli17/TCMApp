@@ -287,10 +287,11 @@ export function checkPlayers(
 
 /**
  * Reicht das Kontingent fuer eine weitere Buchung? Die Zahlen kommen aus
- * mein_kontingent(): used ist belegt, allowed ist erlaubt.
+ * mein_kontingent(): used ist belegt, allowed ist erlaubt. Erlaubt 0 oder
+ * weniger heisst unbegrenzt, wie in private.pruefe_kontingent.
  */
 export function checkQuota(used: number, allowed: number): BookingCheck {
-  if (used >= allowed) {
+  if (allowed > 0 && used >= allowed) {
     return {
       ok: false,
       reason: `Du hast bereits ${allowed} offene Buchungen. Storniere eine, um neu zu buchen.`,

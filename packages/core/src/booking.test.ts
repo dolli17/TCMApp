@@ -262,6 +262,14 @@ describe("checkQuota", () => {
     expect(r.ok).toBe(false);
     if (!r.ok) expect(r.reason).toMatch(/Storniere/);
   });
+
+  // mein_kontingent() liefert erlaubt = 0, wenn buchung.max_offen nicht
+  // begrenzt; private.pruefe_kontingent prueft dann nicht (v_max <= 0).
+  it("gilt bei erlaubt 0 oder weniger als unbegrenzt", () => {
+    expect(checkQuota(0, 0).ok).toBe(true);
+    expect(checkQuota(25, 0).ok).toBe(true);
+    expect(checkQuota(3, -1).ok).toBe(true);
+  });
 });
 
 describe("slotsForDay", () => {
