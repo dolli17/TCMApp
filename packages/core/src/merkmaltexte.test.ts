@@ -29,6 +29,10 @@ describe("merkmalBeschreibung", () => {
     expect(merkmalBeschreibung("foto", FOTO, "verwaltung")).toBe(FOTO);
   });
 
+  it("ohne Beschreibung ein leerer Text", () => {
+    expect(merkmalBeschreibung("foto", null, "mitglied")).toBe("");
+  });
+
   it("behaelt einen Text, den der Vorstand geaendert hat", () => {
     expect(merkmalBeschreibung("foto", "Eigener Text.", "mitglied")).toBe("Eigener Text.");
   });

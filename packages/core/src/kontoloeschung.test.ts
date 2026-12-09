@@ -121,6 +121,7 @@ describe("Texte", () => {
     const e = KONTO_LOESCHEN_TEXT.erklaerung.join(" ");
     expect(e).toContain("Konto und deine Anmeldung für App und Web");
     expect(e).toContain("aufbewahren");
+    expect(e).toContain("wenn sie zum Jahresende geendet hat");
   });
 
   it("das Hindernis 'laeuft noch' steht so in der Datenbank, die Erklaerung passt dazu", () => {

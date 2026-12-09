@@ -25,7 +25,9 @@ describe("arbeitsdienstText", () => {
     });
     expect(arbeitsdienstText(zeile({ ist: 9.5, fehlend: 0.5, betrag_cent: 750 })).kurz).toBe("9,5 von 10 Stunden");
     expect(arbeitsdienstText(zeile({ soll: 1, ist: 0, fehlend: 1, betrag_cent: 1500 })).satz)
-      .toBe(`Für 2026 fehlen noch 1 Stunde. Bleiben sie offen, berechnet der Verein dafür ${formatCents(1500)}.`);
+      .toBe(`Für 2026 fehlt noch 1 Stunde. Bleibt sie offen, berechnet der Verein dafür ${formatCents(1500)}.`);
+    expect(arbeitsdienstText(zeile({ jahr: 2025, abgerechnet: true, soll: 1, ist: 0, fehlend: 1, betrag_cent: 1500 })).satz)
+      .toBe(`Der Arbeitsdienst für 2025 ist abgerechnet: 1 Stunde fehlte, dafür wurden ${formatCents(1500)} berechnet.`);
   });
 
   it("Soll erfuellt, auch uebererfuellt", () => {

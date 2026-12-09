@@ -139,6 +139,10 @@ describe("Staende", () => {
     expect(eventSchritte(einsatz, { ...null_zahlen, anmeldungen: 4, bestaetigt: 4 }, danach).at(-1)).toMatchObject({
       info: "4 bestätigt", state: "erledigt",
     });
+    expect(eventSchritte(einsatz, null_zahlen, vorher).at(-1)).toMatchObject({ state: "offen" });
+    expect(eventSchritte(einsatz, null_zahlen, danach).at(-1)).toMatchObject({
+      info: "keine Anmeldungen", state: "erledigt",
+    });
   });
 
   it("Entwurf und Absage", () => {
@@ -179,7 +183,7 @@ describe("Zu tun", () => {
     const abgesagt = zeile({ id: "z", titel: "Sommerfest", stand: "abgesagt", forderungen: 2 });
     expect(eventTodos([abgesagt], vorher)).toEqual([{
       key: "erstatten-z", eventId: "z", title: "Sommerfest · Gebühren erstatten",
-      text: "Abgesagt · 2 Gebühren sind schon bezahlt oder im Einzug · von Hand erstatten", marke: "Abgesagt",
+      text: "Abgesagt · 2 Gebühren bleiben stehen · bezahlte von Hand erstatten", marke: "Abgesagt",
     }]);
     expect(eventTodos([abgesagt], danach)).toEqual([]);
     expect(eventTodos([{ ...abgesagt, forderungen: 0 }], vorher)).toEqual([]);
@@ -249,9 +253,13 @@ describe("Formular", () => {
   });
 
   it("die Art laesst sich mit Anmeldungen nicht mehr aendern", () => {
-    expect(fehler({ kind: "termin" }, { bisher: { art: "fest", anmeldungen: 3 } })).toBe(EVENT_FORMULAR_FEHLER.artFest);
-    expect(fehler({ kind: "termin" }, { bisher: { art: "fest", anmeldungen: 0 } })).toBeNull();
-    expect(fehler({}, { bisher: { art: "fest", anmeldungen: 3 } })).toBeNull();
+    expect(fehler({ kind: "termin" }, { bisher: { art: "fest", hat_anmeldungen: true } })).toBe(EVENT_FORMULAR_FEHLER.artFest);
+    expect(fehler({ kind: "termin" }, { bisher: { art: "fest", hat_anmeldungen: false } })).toBeNull();
+    expect(fehler({}, { bisher: { art: "fest", hat_anmeldungen: true } })).toBeNull();
+    // Die Datenbank sperrt bei jeder Anmeldung, auch wartend oder abgemeldet.
+    expect(funktion("public.veranstaltung_speichern")).toContain(
+      "if p_art <> v_alt.art and exists (select 1 from public.anmeldungen a where a.veranstaltung_id = p_id) then",
+    );
   });
 
   it("nimmt Gebuehr und Plaetze nur mit Anmeldung, Stunden nur beim Arbeitseinsatz", () => {

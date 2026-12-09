@@ -250,11 +250,12 @@ export function eventSchritte(
   }
 
   if (e.art === "arbeitseinsatz") {
-    fertig.stunden = z.anmeldungen > 0 && z.bestaetigt >= z.anmeldungen;
+    // Ohne Anmeldungen gibt es nach dem Ende nichts zu bestaetigen.
+    fertig.stunden = z.anmeldungen > 0 ? z.bestaetigt >= z.anmeldungen : eventVorbei(e, now);
     schritte.push({
       key: "stunden", name: "Stunden bestätigen",
       info: fertig.stunden
-        ? `${z.bestaetigt} bestätigt`
+        ? z.anmeldungen > 0 ? `${z.bestaetigt} bestätigt` : "keine Anmeldungen"
         : eventBegonnen(e, now)
           ? `${z.bestaetigt} von ${z.anmeldungen} bestätigt`
           : `ab ${eventTagKurz(e.beginn)}`,
@@ -304,9 +305,10 @@ export interface EventTodo {
  *               und Klaerungen); sie gehen mit dem naechsten Einzug
  *   stunden     ein begonnener Arbeitseinsatz mit Anmeldungen ohne
  *               bestaetigte Stunden
- *   erstatten   eine abgesagte Veranstaltung, an der noch Gebuehren haengen
- *               (bezahlt oder schon im Einzug; die offenen hat die Absage
- *               storniert). Bis die Veranstaltung vorbei waere.
+ *   erstatten   eine abgesagte Veranstaltung, an der noch Gebuehren haengen.
+ *               Die offenen hat die Absage storniert; was bleibt, ist
+ *               bezahlt, im Einzug oder erlassen (die Zahl unterscheidet das
+ *               nicht). Bis die Veranstaltung vorbei waere.
  */
 export function eventTodos(
   liste: readonly (EventInfo & EventZahlen & { id: string; titel: string })[],
@@ -320,7 +322,7 @@ export function eventTodos(
         todos.push({
           key: `erstatten-${e.id}`, eventId: e.id,
           title: `${e.titel} · Gebühren erstatten`,
-          text: `Abgesagt · ${n} ${n === 1 ? "Gebühr ist" : "Gebühren sind"} schon bezahlt oder im Einzug · von Hand erstatten`,
+          text: `Abgesagt · ${n} ${n === 1 ? "Gebühr bleibt" : "Gebühren bleiben"} stehen · bezahlte von Hand erstatten`,
           marke: "Abgesagt",
         });
       }
@@ -433,14 +435,16 @@ export const EVENT_FORMULAR_FEHLER = {
  * Arbeitseinsatz, Gebuehr, Plaetze und Begleitpersonen nur mit Anmeldung, ein
  * Arbeitseinsatz hat weder Gebuehr noch Begleitpersonen. Mit bisher (der
  * gespeicherten Veranstaltung) prueft es auch, dass sich die Art mit
- * Anmeldungen nicht mehr aendert.
+ * Anmeldungen nicht mehr aendert. Dafuer zaehlt jede Anmeldung, auch
+ * wartend oder abgemeldet; aus veranstaltungen_uebersicht() also
+ * anmeldungen + warteliste + abgemeldet > 0.
  */
 export function eventFormularPruefen(
   f: EventFormular,
   optionen: {
     id?: string | null;
     veroeffentlichen?: boolean;
-    bisher?: { art: EventKind; anmeldungen: number } | null;
+    bisher?: { art: EventKind; hat_anmeldungen: boolean } | null;
   } = {},
 ): { ok: true; daten: EventSpeichernDaten } | { ok: false; fehler: string } {
   const F = EVENT_FORMULAR_FEHLER;
@@ -453,7 +457,7 @@ export function eventFormularPruefen(
   }
 
   const b = optionen.bisher;
-  if (b && b.anmeldungen > 0 && b.art !== f.kind) return { ok: false, fehler: F.artFest };
+  if (b && b.hat_anmeldungen && b.art !== f.kind) return { ok: false, fehler: F.artFest };
 
   const beginn = berlinLokalZuIso(f.start);
   if (!beginn) return { ok: false, fehler: F.beginn };

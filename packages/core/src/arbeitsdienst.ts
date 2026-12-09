@@ -51,7 +51,8 @@ export function arbeitsdienstText(
       fall: "abgerechnet",
       kurz: `${stand} · abgerechnet`,
       satz: betrag > 0
-        ? `Der Arbeitsdienst für ${jahr} ist abgerechnet: ${stundenAnzahl(fehlend)} fehlten, dafür wurden ${formatCents(betrag)} berechnet.`
+        ? `Der Arbeitsdienst für ${jahr} ist abgerechnet: ${stundenAnzahl(fehlend)} ${fehlend === 1 ? "fehlte" : "fehlten"}, `
+          + `dafür wurden ${formatCents(betrag)} berechnet.`
         : `Der Arbeitsdienst für ${jahr} ist abgerechnet, es fehlte keine Stunde.`,
     };
   }
@@ -74,6 +75,8 @@ export function arbeitsdienstText(
   return {
     fall: "fehlt",
     kurz: stand,
-    satz: `Für ${jahr} fehlen noch ${stundenAnzahl(fehlend)}. Bleiben sie offen, berechnet der Verein dafür ${formatCents(betrag)}.`,
+    satz: fehlend === 1
+      ? `Für ${jahr} fehlt noch 1 Stunde. Bleibt sie offen, berechnet der Verein dafür ${formatCents(betrag)}.`
+      : `Für ${jahr} fehlen noch ${stundenAnzahl(fehlend)}. Bleiben sie offen, berechnet der Verein dafür ${formatCents(betrag)}.`,
   };
 }

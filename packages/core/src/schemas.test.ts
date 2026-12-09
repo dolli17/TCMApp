@@ -20,7 +20,7 @@ const beispiel = (name: string): unknown =>
   JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), "beispiele", `${name}.json`), "utf-8"));
 
 import { Constants } from "./database.types";
-import { alleMigrationen, migrationen } from "./geld-testhilfe";
+import { alleMigrationen, funktion, migrationen } from "./geld-testhilfe";
 
 /** Der Block "create table public.personen ( ... );" aus den Migrationen. */
 function personenTabelle(): string {
@@ -66,7 +66,7 @@ describe("memberProfileSchema", () => {
   });
 
   it("die Felder sind die von private.person_eingabe ohne lk, nuliga_id und email", () => {
-    const f = /v_erlaubt text\[\] := array\[([^\]]+)\]/.exec(alleMigrationen().split("private.person_eingabe").at(-1)!)!;
+    const f = /v_erlaubt text\[\] := array\[([^\]]+)\]/.exec(funktion("private.person_eingabe")!)!;
     const db = [...f[1]!.matchAll(/'(\w+)'/g)].map((m) => m[1]);
     expect([...PROFIL_FELDER, "lk", "nuliga_id"]).toEqual(db);
   });

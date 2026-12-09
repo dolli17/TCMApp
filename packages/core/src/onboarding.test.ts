@@ -154,9 +154,13 @@ describe("istMinderjaehrig", () => {
     expect(istMinderjaehrig("1990-06-15", "2026-10-14")).toBe(false);
   });
 
-  it("29. Februar: volljährig am 1. März eines Nicht-Schaltjahres", () => {
-    expect(istMinderjaehrig("2008-02-29", "2026-02-28")).toBe(true);
+  it("29. Februar: volljährig am 28. Februar eines Nicht-Schaltjahres, wie Postgres", () => {
+    expect(istMinderjaehrig("2008-02-29", "2026-02-27")).toBe(true);
+    expect(istMinderjaehrig("2008-02-29", "2026-02-28")).toBe(false);
     expect(istMinderjaehrig("2008-02-29", "2026-03-01")).toBe(false);
+    expect(istMinderjaehrig("2012-02-29", "2030-02-27")).toBe(true);
+    expect(istMinderjaehrig("2010-02-28", "2028-02-28")).toBe(false);
+    expect(funktion("private.ist_minderjaehrig")).toContain("(p.geburtsdatum + interval '18 years')::date > private.heute()");
   });
 
   it("ohne Geburtsdatum nicht minderjährig", () => {

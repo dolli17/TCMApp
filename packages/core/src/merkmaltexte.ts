@@ -36,7 +36,8 @@ const ERSATZ: Record<string, Partial<Record<MerkmalSicht, string>>> = {
 };
 
 /** Die Beschreibung eines Merkmals (code, beschreibung aus meine_merkmale) in der Anrede der Sicht. */
-export function merkmalBeschreibung(code: string, beschreibung: string, sicht: MerkmalSicht): string {
+export function merkmalBeschreibung(code: string, beschreibung: string | null, sicht: MerkmalSicht): string {
+  if (beschreibung == null) return "";
   const ersatz = ERSATZ[code]?.[sicht];
   const ausgang = MERKMAL_AUSGANG[code];
   if (ersatz && ausgang && beschreibung.trim() === ausgang) return ersatz;
