@@ -563,6 +563,120 @@ begin
     'Erfülltes Soll hindert nicht');
 end; $f$;
 
+/** Befund der Prüfung: Verschieben eines Einsatzes umgeht die Sperre nicht. */
+create or replace function tests.test_einsatz_verschoben_nach_abrechnung()
+returns setof text language plpgsql as $f$
+declare j integer := tests.jahr(); v_art uuid := tests.dienstart(8, 4); vs record; pw record; p1 record; v_e uuid; v_a uuid;
+begin
+  delete from public.arbeitsdienst_regeln where beitragsart_id <> v_art;
+  select * into vs from tests.person('Vera', 'vorstand') limit 1;
+  select * into pw from tests.person('Paul', 'platzwart') limit 1;
+  select * into p1 from tests.pflichtig(v_art, make_date(j - 3, 1, 1)) limit 1;
+  v_e := tests.einsatz(make_timestamptz(j - 1, 12, 20, 10, 0, 0, 'Europe/Berlin'));
+  perform tests.act_as(vs.auth_id);
+  v_a := public.arbeitseinsatz_nachtragen(v_e, p1.person_id, 4);
+  perform public.arbeitsdienst_abrechnen(j - 1);
+  perform set_config('role', 'postgres', true);
+  -- Der Vorstand verlegt den Einsatz ins laufende Jahr (ohne Anmeldeschluss frei).
+  update public.veranstaltungen set beginn = now() - interval '1 hour', ende = null where id = v_e;
+
+  return next tests.als_wirft(pw.auth_id, format('select public.arbeitseinsatz_bestaetigung_zuruecknehmen(%L)', v_a), '22023',
+    format('Für %s ist bereits abgerechnet. Der Eintrag steckt in der Abrechnung und bleibt stehen.', j - 1),
+    'Zurücknehmen prüft das Jahr der gutgeschriebenen Stunden');
+  return next tests.als_wirft(pw.auth_id, format('select public.arbeitseinsatz_bestaetigen(%L, 4)', v_a), '22023',
+    format('Für %s ist der Arbeitsdienst dieses Mitglieds bereits abgerechnet. Eine Nachmeldung ginge ins Leere.', j - 1),
+    'Berichtigen verschiebt die Stunden nicht aus dem abgerechneten Jahr');
+  return next is((select tag from public.arbeitsstunden where anmeldung_id = v_a), make_date(j - 1, 12, 20), 'Die Zeile bleibt im Vorjahr');
+  return next is(private.arbeitsdienst_ist(p1.person_id, j), 0.00, 'und zählt nicht im laufenden Jahr');
+end; $f$;
+
+/** Befund der Prüfung: alle schreibenden RPCs nehmen die Sperre des Jahres. */
+create or replace function tests.test_arbeitsdienst_sperre_des_jahres()
+returns setof text language plpgsql as $f$
+declare v_rpc text;
+begin
+  foreach v_rpc in array array[
+    'public.arbeitseinsatz_bestaetigen(uuid, numeric)', 'public.arbeitseinsatz_bestaetigung_zuruecknehmen(uuid)',
+    'public.arbeitsstunden_eintragen(uuid, numeric, date, text)', 'public.arbeitsstunden_loeschen(uuid)',
+    'public.arbeitsdienst_abrechnen(integer)', 'private.arbeitsdienst_regel_pruefen(integer)']
+  loop
+    return next ok(pg_get_functiondef(v_rpc::regprocedure) like '%private.arbeitsdienst_jahr_sperren(%',
+      v_rpc || ' nimmt die Sperre des Jahres');
+  end loop;
+  -- Die Regel nimmt sie über regel_pruefen; die Sperre selbst gilt für die Transaktion.
+  perform private.arbeitsdienst_jahr_sperren(1999);
+  return next ok(exists (select 1 from pg_locks l where l.locktype = 'advisory' and l.pid = pg_backend_pid()
+                          and l.classid = hashtext('arbeitsdienst_abrechnen')::oid and l.objid = 1999 and l.mode = 'ExclusiveLock'),
+    'arbeitsdienst_jahr_sperren hält eine ausschließliche Advisory-Sperre');
+end; $f$;
+
+/** Befund der Prüfung: Ein Einsatz ohne Anmeldung bleibt nach dem Nachtragen speicherbar. */
+create or replace function tests.test_einsatz_ohne_anmeldung_nachtragen()
+returns setof text language plpgsql as $f$
+declare a record; vs record; v uuid := tests.einsatz(); v_beginn timestamptz;
+begin
+  select * into a from tests.person() limit 1;
+  select * into vs from tests.person('Vera', 'vorstand') limit 1;
+  update public.veranstaltungen set mit_anmeldung = false where id = v returning beginn into v_beginn;
+  perform tests.act_as(vs.auth_id);
+  perform public.arbeitseinsatz_nachtragen(v, a.person_id);
+  perform set_config('role', 'postgres', true);
+  return next tests.als_lebt(vs.auth_id,
+    tests.speichern_sql(v, 'arbeitseinsatz', p_beginn => v_beginn, p_stunden => 3, p_mit_anmeldung => false, p_titel => 'Hecke neu'),
+    'Titel ändern geht weiter ohne Anmeldung');
+  return next is((select titel from public.veranstaltungen where id = v), 'Hecke neu', 'gespeichert');
+end; $f$;
+
+/** Lesen der Tabellen mit dem Kopf x-tcm-person. */
+create or replace function tests.test_arbeitsdienst_lesen_mit_kopf()
+returns setof text language plpgsql as $f$
+declare j integer := tests.jahr(); v_art uuid := tests.dienstart(8, 4); e record; k record; f record; v uuid := tests.einsatz();
+begin
+  delete from public.arbeitsdienst_regeln where beitragsart_id <> v_art;
+  select * into e from tests.person('Eva') limit 1;
+  select * into k from tests.kind(e.person_id) limit 1;
+  select * into f from tests.person() limit 1;
+  update public.mitgliedschaften set beginn = make_date(j - 2, 1, 1) where person_id = k.person_id;
+  perform tests.zuordnen(k.person_id, v_art);
+  perform tests.anmeldung_direkt(v, k.person_id);
+  perform tests.anmeldung_direkt(v, f.person_id);
+  perform tests.stunden_direkt(k.person_id);
+  perform tests.stunden_direkt(f.person_id);
+  insert into public.arbeitsdienst_abrechnungen (person_id, jahr, soll, ist, stundensatz_cent, betrag_cent)
+  values (k.person_id, j - 1, 8, 8, 1500, 0), (f.person_id, j - 1, 8, 8, 1500, 0);
+
+  perform tests.act_as_fuer(e.auth_id, k.person_id::text);
+  return next is((select count(*)::integer from public.anmeldungen where veranstaltung_id = v), 1, 'Mit dem Kopf des Kindes: nur seine Anmeldung');
+  return next is((select array_agg(distinct person_id) from public.arbeitsstunden), array[k.person_id], 'nur seine Stunden');
+  return next is((select array_agg(person_id) from public.arbeitsdienst_abrechnungen), array[k.person_id], 'nur seine Abrechnung');
+  perform set_config('role', 'postgres', true);
+
+  perform tests.act_as(e.auth_id);
+  return next is((select count(*)::integer from public.arbeitsstunden), 0, 'Ohne Kopf sieht der Elternteil die Stunden des Kindes nicht');
+  perform set_config('role', 'postgres', true);
+
+  perform tests.act_as_fuer(e.auth_id, f.person_id::text);
+  return next throws_ok('select count(*) from public.arbeitsstunden', '42501', null, 'Kopf mit einer fremden Person: Ausnahme (Stunden)');
+  return next throws_ok('select count(*) from public.anmeldungen', '42501', null, 'und Anmeldungen');
+  return next throws_ok('select count(*) from public.arbeitsdienst_abrechnungen', '42501', null, 'und Abrechnungen');
+  perform set_config('role', 'postgres', true);
+end; $f$;
+
+/** Befund der Prüfung: Austritt zwischen Schluss und Lauf, die Gebühr bleibt. */
+create or replace function tests.test_austritt_nach_dem_schluss_gebuehr_bleibt()
+returns setof text language plpgsql as $f$
+declare a record; v uuid := tests.veranstaltung(p_gebuehr => 1000, p_schluss => now() + interval '1 day');
+begin
+  select * into a from tests.person() limit 1;
+  perform tests.anmelden(a.auth_id, v);
+  update public.veranstaltungen set anmeldeschluss = now() - interval '1 minute' where id = v;
+  update public.mitgliedschaften set ende = private.heute() - 1 where person_id = a.person_id;
+  perform private.austritt_vollziehen(tests.mitgliedschaft(a.person_id));
+  return next is(tests.anmeldestand(v, a.person_id), 'abgemeldet'::public.anmeldestand, 'abgemeldet');
+  return next is((select count(*)::integer from public.forderungen f join public.anmeldungen x on x.id = f.anmeldung_id
+                   where x.veranstaltung_id = v and f.storniert_am is null), 1, 'Die Gebühr ist da, obwohl der Lauf noch nicht lief');
+end; $f$;
+
 select extensions.plan(1);
 select extensions.pass('Tests des Arbeitsdiensts sind eingespielt');
 select * from extensions.finish();

@@ -355,6 +355,26 @@ begin
     'Der Beginn lässt sich verschieben, solange der Schluss bleibt');
 end; $f$;
 
+/** Befund der Prüfung: Abmelden zwischen Schluss und Lauf, die Gebühr bleibt (Entscheidung 2). */
+create or replace function tests.test_abmelden_zwischen_schluss_und_lauf()
+returns setof text language plpgsql as $f$
+declare a record; b record; v uuid := tests.veranstaltung(p_gebuehr => 1000, p_begl => true, p_schluss => now() + interval '1 day');
+begin
+  select * into a from tests.person() limit 1;
+  select * into b from tests.person() limit 1;
+  perform tests.anmelden(a.auth_id, v, 1);
+  perform tests.anmelden(b.auth_id, v);
+  perform tests.schluss_vorbei(v);
+  perform tests.act_as(a.auth_id);
+  perform public.veranstaltung_abmelden(v);
+  perform set_config('role', 'postgres', true);
+  return next is((tests.gebuehr(v, a.person_id)).betrag_cent, 2000, 'Die Gebühr des Abgemeldeten entsteht sofort');
+  return next is(tests.gebuehren(v, b.person_id), 1, 'die der anderen auch');
+  return next ok((select gebuehren_am is not null from public.veranstaltungen where id = v), 'Die Veranstaltung ist erfasst');
+  perform tests.gebuehrenlauf();
+  return next ok(tests.gebuehren(v, a.person_id) = 1 and tests.gebuehren(v, b.person_id) = 1, 'Der Lauf danach legt nichts doppelt an');
+end; $f$;
+
 select extensions.plan(1);
 select extensions.pass('Tests der Veranstaltungsgebühr sind eingespielt');
 select * from extensions.finish();

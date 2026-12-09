@@ -238,6 +238,20 @@ as $$
   select exists (select 1 from public.arbeitsdienst_abrechnungen a where a.person_id = p_person and a.jahr = p_jahr);
 $$;
 
+/**
+ * Die Sperre eines Jahres: die Abrechnung exklusiv, jede schreibende RPC
+ * des Arbeitsdiensts vor ihrer Prüfung. Sonst könnte eine Transaktion
+ * Stunden schreiben, während die Abrechnung das Ist schon gelesen hat und
+ * ihre Zeile noch nicht sichtbar ist.
+ */
+create function private.arbeitsdienst_jahr_sperren(p_jahr integer)
+returns void
+language sql
+set search_path = ''
+as $$
+  select pg_advisory_xact_lock(hashtext('arbeitsdienst_abrechnen'), p_jahr);
+$$;
+
 /** Die jüngste Mitgliedschaft der Person, die in das Jahr fällt. */
 create function private.mitgliedschaft_im_jahr(p_person uuid, p_jahr integer)
 returns uuid
@@ -285,6 +299,8 @@ declare
   v_a       public.anmeldungen;
   v_stunden numeric;
   v_tag     date;
+  v_alt_tag date;
+  v_jahr    integer;
 begin
   perform private.pruefe_platzverwaltung();
 
@@ -311,11 +327,22 @@ begin
   if v_stunden is null or v_stunden <= 0 or v_stunden > 24 then
     raise exception 'Die Stundenzahl muss zwischen 0,25 und 24 liegen.' using errcode = 'invalid_parameter_value';
   end if;
+  -- Geprüft werden das Jahr des Beginns und, bei einer Berichtigung, das
+  -- Jahr der vorhandenen Zeile. Wurde der Einsatz in ein anderes Jahr
+  -- verschoben, darf weder das alte abgerechnete Jahr Stunden verlieren noch
+  -- das neue sie doppelt bekommen.
   v_tag := (v_v.beginn at time zone 'Europe/Berlin')::date;
-  if private.arbeitsdienst_abgerechnet(v_a.person_id, extract(year from v_tag)::integer) then
-    raise exception 'Für % ist der Arbeitsdienst dieses Mitglieds bereits abgerechnet. Eine Nachmeldung ginge ins Leere.',
-      extract(year from v_tag)::integer using errcode = 'invalid_parameter_value';
-  end if;
+  select s.tag into v_alt_tag from public.arbeitsstunden s where s.anmeldung_id = p_anmeldung;
+  for v_jahr in
+    select distinct j from unnest(array[extract(year from v_tag)::integer, extract(year from v_alt_tag)::integer]) j
+    where j is not null order by j
+  loop
+    perform private.arbeitsdienst_jahr_sperren(v_jahr);
+    if private.arbeitsdienst_abgerechnet(v_a.person_id, v_jahr) then
+      raise exception 'Für % ist der Arbeitsdienst dieses Mitglieds bereits abgerechnet. Eine Nachmeldung ginge ins Leere.',
+        v_jahr using errcode = 'invalid_parameter_value';
+    end if;
+  end loop;
 
   update public.anmeldungen
      set stunden = v_stunden, bestaetigt_am = now(), bestaetigt_von = private.handelnde_person()
@@ -353,7 +380,12 @@ begin
   if v_a.bestaetigt_am is null then
     raise exception 'Diese Anmeldung ist nicht bestätigt.' using errcode = 'invalid_parameter_value';
   end if;
-  v_jahr := extract(year from (v_v.beginn at time zone 'Europe/Berlin'))::integer;
+  -- Das Jahr der gutgeschriebenen Zeile, nicht des (vielleicht verschobenen)
+  -- Beginns.
+  v_jahr := coalesce(
+    (select extract(year from s.tag)::integer from public.arbeitsstunden s where s.anmeldung_id = p_anmeldung),
+    extract(year from (v_v.beginn at time zone 'Europe/Berlin'))::integer);
+  perform private.arbeitsdienst_jahr_sperren(v_jahr);
   if private.arbeitsdienst_abgerechnet(v_a.person_id, v_jahr) then
     raise exception 'Für % ist bereits abgerechnet. Der Eintrag steckt in der Abrechnung und bleibt stehen.', v_jahr
       using errcode = 'invalid_parameter_value';
@@ -495,6 +527,7 @@ begin
   end if;
 
   v_jahr := extract(year from p_tag)::integer;
+  perform private.arbeitsdienst_jahr_sperren(v_jahr);
   if private.mitgliedschaft_im_jahr(p_person, v_jahr) is null then
     raise exception '% war % kein Mitglied.', private.person_name(p_person), v_jahr
       using errcode = 'invalid_parameter_value';
@@ -533,6 +566,7 @@ begin
       using errcode = 'invalid_parameter_value';
   end if;
   v_jahr := extract(year from v_s.tag)::integer;
+  perform private.arbeitsdienst_jahr_sperren(v_jahr);
   if private.arbeitsdienst_abgerechnet(v_s.person_id, v_jahr) then
     raise exception 'Für % ist bereits abgerechnet. Der Eintrag steckt in der Abrechnung und bleibt stehen.', v_jahr
       using errcode = 'invalid_parameter_value';
@@ -546,13 +580,17 @@ $$;
 create function private.arbeitsdienst_regel_pruefen(p_ab_jahr integer)
 returns void
 language plpgsql
-stable
 security definer
 set search_path = ''
 as $$
 declare
   v_jahr integer;
 begin
+  -- Abrechnen lässt sich nur ein abgeschlossenes Jahr: die Sperren aller
+  -- abgeschlossenen Jahre ab p_ab_jahr, aufsteigend.
+  for v_jahr in select generate_series(p_ab_jahr, private.dieses_jahr() - 1) loop
+    perform private.arbeitsdienst_jahr_sperren(v_jahr);
+  end loop;
   select max(a.jahr) into v_jahr from public.arbeitsdienst_abrechnungen a where a.jahr >= p_ab_jahr;
   if v_jahr is not null then
     raise exception 'Für % ist der Arbeitsdienst bereits abgerechnet. Lege die Regel ab einem späteren Jahr an.', v_jahr
@@ -719,7 +757,7 @@ begin
       coalesce(p_jahr, v_jetzt) using errcode = 'invalid_parameter_value';
   end if;
 
-  perform pg_advisory_xact_lock(hashtext('arbeitsdienst_abrechnen'), p_jahr);
+  perform private.arbeitsdienst_jahr_sperren(p_jahr);
 
   perform set_config('tcm.protokoll_sammel',
     jsonb_build_object('ereignis', 'arbeitsdienst_abgerechnet', 'jahr', p_jahr)::text, true);
@@ -879,7 +917,8 @@ $$;
  * Paket 7: Von allen künftigen, nicht abgesagten Veranstaltungen wird die
  * Person abgemeldet (angemeldet und wartend), danach rückt nach, wer
  * nachrücken kann. Vor dem Schluss gibt es keine Gebühr; nach dem Schluss
- * bleibt sie, wie bei der Abmeldung durch das Mitglied. Bestätigte Stunden
+ * bleibt sie, wie bei der Abmeldung durch das Mitglied (steht der Lauf noch
+ * aus, holt private.veranstaltung_gebuehren_nachholen sie nach). Bestätigte Stunden
  * und vergangene Anmeldungen bleiben.
  *
  * Der Austritt sperrt nicht, löscht keine Anmeldung, widerruft kein Mandat
@@ -892,9 +931,11 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_m    public.mitgliedschaften;
-  v_b    record;
-  v_name text;
+  v_m     public.mitgliedschaften;
+  v_b     record;
+  v_name  text;
+  v_anm   uuid;
+  v_stand public.anmeldestand;
 begin
   select * into v_m from public.mitgliedschaften where id = p_mitgliedschaft_id for update;
   if not found or v_m.austritt_vollzogen_am is not null then
@@ -957,19 +998,26 @@ begin
 
   -- Paket 7: von künftigen Veranstaltungen abmelden, dann nachrücken lassen.
   -- Die Gebühr bleibt, wie sie ist (vor dem Schluss gibt es keine).
+  -- Erst die Veranstaltung sperren, dann den Stand lesen.
   for v_b in
-    select a.id, a.veranstaltung_id, a.stand
+    select a.veranstaltung_id
     from public.anmeldungen a
     join public.veranstaltungen v on v.id = a.veranstaltung_id
     where a.person_id = v_m.person_id and a.stand in ('angemeldet', 'wartend')
       and v.stand <> 'abgesagt' and v.beginn > now()
-    order by v.beginn, a.id
+    order by v.beginn, a.veranstaltung_id
   loop
     perform 1 from public.veranstaltungen v where v.id = v_b.veranstaltung_id for update;
+    v_anm := null;
+    select a.id, a.stand into v_anm, v_stand from public.anmeldungen a
+     where a.veranstaltung_id = v_b.veranstaltung_id and a.person_id = v_m.person_id
+       and a.stand in ('angemeldet', 'wartend');
+    continue when v_anm is null;
+    perform private.veranstaltung_gebuehren_nachholen(v_b.veranstaltung_id);
     update public.anmeldungen
        set stand = 'abgemeldet', abgemeldet_am = now(), wartend_seit = null
-     where id = v_b.id;
-    if v_b.stand = 'angemeldet' then
+     where id = v_anm;
+    if v_stand = 'angemeldet' then
       perform private.veranstaltung_nachruecken(v_b.veranstaltung_id);
     end if;
   end loop;
@@ -1082,6 +1130,7 @@ revoke execute on function
   private.arbeitsdienst_abgerechnet(uuid, integer),
   private.mitgliedschaft_im_jahr(uuid, integer),
   private.dieses_jahr(),
+  private.arbeitsdienst_jahr_sperren(integer),
   private.arbeitsdienst_regel_pruefen(integer),
   private.arbeitsdienst_offene_jahre(uuid)
 from public, anon, authenticated;

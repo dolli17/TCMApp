@@ -68,6 +68,58 @@ $$;
 -- ---------------------------------------------------------------------------
 
 /**
+ * Die Gebühren einer Veranstaltung, deren Schluss erreicht ist: je
+ * Anmeldung mit Stand angemeldet eine Forderung (nur mit Gebühr), dann
+ * gebuehren_am, auch ohne Gebühr. Ohne Wirkung, wenn die Veranstaltung
+ * nicht veröffentlicht, ohne Anmeldung, schon erfasst oder vor dem Schluss
+ * ist. Der Aufrufer hält die Zeile gesperrt: der Lauf und das Abmelden
+ * durch das Mitglied (zwischen Schluss und Lauf, Entscheidung 2), ebenso
+ * der Austritt.
+ *
+ * Die Forderung: Person der Anmeldung, ihre Mitgliedschaft am Tag der
+ * Veranstaltung, Betrag gebuehr_cent * (1 + begleitpersonen), fällig ab
+ * heute.
+ */
+create or replace function private.veranstaltung_gebuehren_nachholen(p_veranstaltung uuid)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_v   public.veranstaltungen;
+  v_a   record;
+  v_f   uuid;
+  v_tag date;
+begin
+  select * into v_v from public.veranstaltungen v
+   where v.id = p_veranstaltung and v.stand = 'veroeffentlicht' and v.mit_anmeldung and v.gebuehren_am is null
+     and private.veranstaltung_schluss(v) <= now();
+  if not found then
+    return;
+  end if;
+
+  if coalesce(v_v.gebuehr_cent, 0) > 0 then
+    v_tag := (v_v.beginn at time zone 'Europe/Berlin')::date;
+    for v_a in
+      select a.id, a.person_id, 1 + a.begleitpersonen as personen
+      from public.anmeldungen a
+      where a.veranstaltung_id = p_veranstaltung and a.stand = 'angemeldet'
+      order by a.angemeldet_am, a.id
+    loop
+      v_f := private.forderung_anlegen(
+        v_a.person_id, private.mitgliedschaft_am(v_a.person_id, v_tag), 'veranstaltung',
+        v_v.gebuehr_cent * v_a.personen,
+        private.veranstaltung_gebuehr_text(v_v.titel, v_v.beginn, v_a.personen), null, private.heute());
+      update public.forderungen set anmeldung_id = v_a.id where id = v_f;
+    end loop;
+  end if;
+
+  update public.veranstaltungen set gebuehren_am = now() where id = p_veranstaltung;
+end;
+$$;
+
+/**
  * Der Lauf (pg_cron alle 15 Minuten). Für jede veröffentlichte Veranstaltung
  * mit Anmeldung, deren Schluss erreicht ist und die noch nicht erfasst ist:
  * Zeile sperren, je Anmeldung mit Stand angemeldet eine Forderung (nur mit
@@ -90,9 +142,6 @@ as $$
 declare
   v_id   uuid;
   v_v    public.veranstaltungen;
-  v_a    record;
-  v_f    uuid;
-  v_tag  date;
   v_zahl integer := 0;
   v_text text;
 begin
@@ -114,23 +163,7 @@ begin
        for update skip locked;
       continue when not found;
 
-      if coalesce(v_v.gebuehr_cent, 0) > 0 then
-        v_tag := (v_v.beginn at time zone 'Europe/Berlin')::date;
-        for v_a in
-          select a.id, a.person_id, 1 + a.begleitpersonen as personen
-          from public.anmeldungen a
-          where a.veranstaltung_id = v_id and a.stand = 'angemeldet'
-          order by a.angemeldet_am, a.id
-        loop
-          v_f := private.forderung_anlegen(
-            v_a.person_id, private.mitgliedschaft_am(v_a.person_id, v_tag), 'veranstaltung',
-            v_v.gebuehr_cent * v_a.personen,
-            private.veranstaltung_gebuehr_text(v_v.titel, v_v.beginn, v_a.personen), null, private.heute());
-          update public.forderungen set anmeldung_id = v_a.id where id = v_f;
-        end loop;
-      end if;
-
-      update public.veranstaltungen set gebuehren_am = now() where id = v_id;
+      perform private.veranstaltung_gebuehren_nachholen(v_id);
       v_zahl := v_zahl + 1;
     exception when others then
       get stacked diagnostics v_text = message_text;

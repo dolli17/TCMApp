@@ -28,6 +28,8 @@
 --                                            Verwaltung rufen sie schon
 --   private.veranstaltung_gebuehren_absagen  hier ohne Wirkung; die Absage
 --                                            ruft sie schon
+--   private.veranstaltung_gebuehren_nachholen hier ohne Wirkung; das Abmelden
+--                                            des Mitglieds ruft sie schon
 --
 -- Alle RPCs der Mitglieder handeln für die betroffene Person
 -- (private.betroffene_person): Ein Elternteil meldet über den Umschalter sein
@@ -409,6 +411,24 @@ $$;
  * 20270101002200_veranstaltungsgebuehr.sql ersetzt den Körper.
  */
 create function private.anmeldung_gebuehr_abgleichen(p_anmeldung uuid)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  null;
+end;
+$$;
+
+/**
+ * ERWEITERUNGSSTELLE. Ist der Schluss erreicht, der Lauf aber noch nicht da,
+ * erzeugt sie die Gebühren der Veranstaltung sofort. Sonst entginge einer
+ * Abmeldung zwischen Schluss und Lauf die Gebühr (Entscheidung 2). Der
+ * Aufrufer hält die Zeile gesperrt. Hier ohne Wirkung;
+ * 20270101002200_veranstaltungsgebuehr.sql ersetzt den Körper.
+ */
+create function private.veranstaltung_gebuehren_nachholen(p_veranstaltung uuid)
 returns void
 language plpgsql
 security definer
@@ -928,6 +948,9 @@ begin
     raise exception 'Die Stunden sind schon bestätigt.' using errcode = 'invalid_parameter_value';
   end if;
 
+  -- Nach dem Schluss bleibt die Gebühr, auch wenn der Lauf noch aussteht.
+  perform private.veranstaltung_gebuehren_nachholen(p_veranstaltung);
+
   update public.anmeldungen
      set stand = 'abgemeldet', abgemeldet_am = now(), wartend_seit = null
    where id = v_a.id;
@@ -1058,7 +1081,9 @@ begin
   end if;
 
   if exists (select 1 from public.anmeldungen a where a.veranstaltung_id = p_id and a.stand <> 'abgemeldet') then
-    if not v_anmeldung then
+    -- Nur das Abschalten ist gesperrt. Ein Arbeitseinsatz ohne Anmeldung
+    -- bekommt Anmeldungen über arbeitseinsatz_nachtragen und bleibt so.
+    if not v_anmeldung and v_alt.mit_anmeldung then
       raise exception 'Es gibt schon Anmeldungen. Die Anmeldung lässt sich nicht mehr abschalten.'
         using errcode = 'invalid_parameter_value';
     end if;
@@ -1560,6 +1585,7 @@ revoke execute on function
   private.veranstaltung_rundnachricht(uuid, text, text, text, boolean, timestamptz),
   private.anmeldung_protokollieren(uuid, text),
   private.anmeldung_gebuehr_abgleichen(uuid),
+  private.veranstaltung_gebuehren_nachholen(uuid),
   private.veranstaltung_gebuehren_absagen(uuid),
   private.veranstaltung_nachruecken(uuid),
   private.anmeldung_nachgerueckt_melden(),
