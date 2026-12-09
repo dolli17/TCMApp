@@ -176,10 +176,7 @@ Neu in Paket 3, ohne Vorgänger: `beitragsstaffel_setzen`, `mein_beitrag`, `antr
 | `public.announceable_charges` | R | geld | `einzug_vorschau` |
 | `public.anonymize_member` | R | geld, person | `konto_loeschen_verwaltung` (Paket 2; Bankverbindungen und Mandate leert Paket 4 in `private.konto_loeschen_ausfuehren`) |
 | `public.archive_member` | R | events, geld, person, plaetze, sonstiges | `mitgliedschaft_beenden` (Paket 2; was am Austritt hängt, ergänzen die Pakete 3, 5, 7 in `private.austritt_vollziehen`) |
-| `public.billing_period_overview` | R | geld, getraenke | verschoben nach Paket 6 (Getränkemonat) |
-| `public.charge_billing_period` | R | geld, getraenke | verschoben nach Paket 6 (Getränkemonat) |
 | `public.charge_overview` | R | geld, person | `forderungen_uebersicht` |
-| `public.close_and_charge_billing_period` | R | getraenke | verschoben nach Paket 6 (Getränkemonat; der Monatslauf hat dafür `private.monatslauf_vorab`) |
 | `public.complete_debit_batch` | R | geld | entfällt (der Einzug schließt sich selbst ab: `private.lastschrift_schalten`, `private.lastschriften_einziehen`) |
 | `public.create_debit_batch` | R | geld | `einzug_vorbereiten` |
 | `public.create_manual_charge` | R | geld, person | `forderung_anlegen` |
@@ -276,25 +273,30 @@ Neu in Paket 5, ohne Vorgänger: `sperrung_aufheben` (Teil von `cancel_booking`)
 
 | Alt | Art | Tabellen | Neu |
 |---|---|---|---|
-| `private.current_drink_price` | H | getraenke |  |
-| `private.record_purchase` | H | getraenke, person |  |
-| `public.assign_billing_period` | T | getraenke |  |
-| `public.close_billing_period` | R | getraenke |  |
-| `public.drink_item_overview` | R | getraenke |  |
-| `public.drink_menu` | R | getraenke |  |
-| `public.drink_price_history` | R | getraenke |  |
-| `public.drink_void_window_minutes` | R | sonstiges |  |
-| `public.guard_closed_billing_period` | T | getraenke |  |
-| `public.my_drink_purchases` | R | getraenke |  |
-| `public.my_drink_summary` | R | getraenke |  |
-| `public.record_drink_purchase` | R |  |  |
-| `public.record_drink_purchase_for` | R | sonstiges |  |
-| `public.remove_drink_price` | R | getraenke |  |
-| `public.reorder_drink_items` | R | getraenke |  |
-| `public.set_drink_item_active` | R | getraenke |  |
-| `public.set_drink_price` | R | getraenke |  |
-| `public.upsert_drink_item` | R | getraenke |  |
-| `public.void_drink_purchase` | R | getraenke |  |
+| `private.current_drink_price` | H | getraenke || `private.getraenkepreis` (Preis am Berliner Tag) |
+| `private.record_purchase` | H | getraenke, person || `private.entnahme_anlegen` (die eine Stelle; Person mit laufender Mitgliedschaft, nicht gesperrt) |
+| `public.assign_billing_period` | T | getraenke || entfällt (den Monat setzt `private.entnahme_pruefen` aus `angelegt_am`) |
+| `public.close_billing_period` | R | getraenke || entfällt (der Monatslauf rechnet ab: `private.getraenke_abrechnen` über `private.monatslauf_vorab`, von Hand `monatslauf_jetzt`) |
+| `public.drink_item_overview` | R | getraenke || `getraenke_uebersicht` |
+| `public.drink_menu` | R | getraenke || `getraenkekarte` |
+| `public.drink_price_history` | R | getraenke || `getraenkepreis_verlauf` |
+| `public.drink_void_window_minutes` | R | sonstiges || entfällt (`stornierbar_bis` je Zeile in `meine_entnahmen`; Einstellung `getraenke.storno_minuten` über `private.getraenke_storno_minuten`) |
+| `public.guard_closed_billing_period` | T | getraenke || `private.entnahme_pruefen` (Sperre des abgerechneten Monats, auch beim Verschieben heraus; geteilte Sperre des Monats) |
+| `public.my_drink_purchases` | R | getraenke || `meine_entnahmen` |
+| `public.my_drink_summary` | R | getraenke || `meine_getraenke_summe` |
+| `public.record_drink_purchase` | R |  || `entnahme_buchen` |
+| `public.record_drink_purchase_for` | R | sonstiges || `entnahme_buchen_fuer` (Theke und volle Rechte) |
+| `public.remove_drink_price` | R | getraenke || `getraenkepreis_entfernen` |
+| `public.reorder_drink_items` | R | getraenke || `getraenke_sortieren` |
+| `public.set_drink_item_active` | R | getraenke || `getraenk_aktiv_setzen` |
+| `public.set_drink_price` | R | getraenke || `getraenkepreis_setzen` |
+| `public.upsert_drink_item` | R | getraenke || `getraenk_speichern` |
+| `public.void_drink_purchase` | R | getraenke || `entnahme_stornieren` |
+| `public.billing_period_overview` | R | geld, getraenke | `getraenkemonate` (aus Paket 4 hierher verschoben; Forderungen über `entnahmen.forderung_id`, auch offene Monate) |
+| `public.charge_billing_period` | R | geld, getraenke | entfällt (aus Paket 4 hierher verschoben; `private.getraenkemonat_abrechnen` je Monat im Monatslauf) |
+| `public.close_and_charge_billing_period` | R | getraenke | entfällt (aus Paket 4 hierher verschoben; `private.getraenke_abrechnen` über `private.monatslauf_vorab`, von Hand `monatslauf_jetzt`) |
+
+Neu in Paket 6, ohne Vorgänger: `entnahmen_zur_forderung`; in `private`: `monat_text`, `getraenke_storno_minuten`, `getraenkemonat_sperren` (Advisory-Lock je Monat, geteilt beim Schreiben, ausschließlich beim Abrechnen), `entnahme_protokollieren` (Nachtrag und fremdes Storno, ohne Trigger, damit die Theke nicht im Protokoll landet), `entnahmen_leser`, `entnahmen_offen`, `getraenkemonat_abrechnen` (ein Monat) und die Schutz-Trigger `abrechnungsmonat_schuetzen` und `nicht_leeren` auf `entnahmen` und `abrechnungsmonate`. Ersetzt per `create or replace`: `private.monatslauf_vorab` (ruft `private.getraenke_abrechnen`), `private.konto_loeschen_hindernisse` (nicht abgerechnete Entnahmen).
 
 ## Paket 7
 

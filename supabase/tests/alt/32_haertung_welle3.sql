@@ -13,12 +13,13 @@
 --      Sitzung in einer Zeitzone hinter Berlin laeuft (B10). Zwischen 0 und
 --      2 Uhr ist das in UTC der Fall.
 --   3. Wer zu einem kuenftigen Datum austritt, bleibt bis dahin im
---      Namensverzeichnis und kann Getraenke buchen (B21). Danach nicht mehr.
+--      Namensverzeichnis (B21). Danach nicht mehr. Das Buchen von Getraenken
+--      bis zum Austritt prueft jetzt 21_entnahmen.sql (Paket 6).
 --   4. update_member archiviert nicht (B23). Dafuer gibt es archive_member.
 --
 -- Fixtures aus 01_constraints.sql (fixture_court), 02_rls.sql (fixture_user,
--- act_as), 03_rpc_bookings.sql (naechster_slot), 10_getraenkekarte.sql
--- (fixture_getraenk) und 29_zugang_ausgeschiedene.sql (fixture_ausgetreten).
+-- act_as), 03_rpc_bookings.sql (naechster_slot) und
+-- 29_zugang_ausgeschiedene.sql (fixture_ausgetreten).
 -- ===========================================================================
 
 /**
@@ -83,14 +84,13 @@ end; $f$;
 
 create or replace function tests.test_welle3_austritt_kuenftig_im_verzeichnis_und_am_kiosk()
 returns setof text language plpgsql as $f$
-declare a record; k record; g record; v_item uuid; v_heute date := private.heute();
+declare a record; k record; g record; v_heute date := private.heute();
 begin
   select * into a from tests.fixture_user() limit 1;
   select * into k from tests.fixture_user(null, 'Kuenftig') limit 1;
   select * into g from tests.fixture_user(null, 'Gestern') limit 1;
   perform tests.fixture_ausgetreten(k.member_id, v_heute + 60);
   perform tests.fixture_ausgetreten(g.member_id, v_heute - 1);
-  v_item := tests.fixture_getraenk('ZZTest Welle3', 200);
 
   perform tests.act_as(a.auth_id);
   return next ok(exists (select 1 from public.member_directory() d where d.id = k.member_id),
@@ -98,20 +98,6 @@ begin
   return next ok(not exists (select 1 from public.member_directory() d where d.id = g.member_id),
     'Ausgetreten bis gestern: nicht mehr im Verzeichnis');
   perform set_config('role', 'postgres', true);
-
-  perform tests.act_as(k.auth_id);
-  return next lives_ok(format('select public.record_drink_purchase(%L, 1)', v_item),
-    'Bis zum Austrittsdatum bucht man Getraenke selbst');
-  perform set_config('role', 'postgres', true);
-
-  -- Der Kiosk bucht fuer ein Mitglied, also ohne dessen Login: hier greift
-  -- nur noch record_purchase.
-  return next lives_ok(
-    format($q$select private.record_purchase(%L, %L, 1, 'kiosk', null)$q$, k.member_id, v_item),
-    'und der Kiosk bucht fuer ihn');
-  return next throws_ok(
-    format($q$select private.record_purchase(%L, %L, 1, 'kiosk', null)$q$, g.member_id, v_item),
-    'P0002', 'Kein aktives Mitglied.', 'Nach dem Austritt nicht mehr');
 end; $f$;
 
 create or replace function tests.test_welle3_verzeichnis_ohne_archivierte_und_gesperrte()

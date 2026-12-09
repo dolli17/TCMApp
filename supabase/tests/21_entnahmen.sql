@@ -263,6 +263,10 @@ begin
     'P0002', 'Kein aktives Mitglied.', 'nicht auf eine unbekannte Person');
   perform set_config('role', 'postgres', true);
 
+  perform tests.act_as(k.auth_id);
+  return next lives_ok(format('select public.entnahme_buchen(%L)', v_id), 'Bis zum Austrittstag bucht man auch selbst (alt/32)');
+  perform set_config('role', 'postgres', true);
+
   perform tests.act_as(adm.auth_id);
   v_kauf := public.entnahme_buchen_fuer(n.person_id, v_id, 1);
   return next throws_ok(format('select public.entnahme_buchen_fuer(%L, %L)', aus.person_id, v_id),
