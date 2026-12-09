@@ -81,7 +81,7 @@ describe("onboardingSchritte", () => {
     expect(s.map((x) => [x.schluessel, x.titel, x.pflicht, x.erledigt])).toEqual([
       ["passwort", "Passwort", true, true],
       ["stammdaten", "Deine Daten", true, false],
-      ["rechtliches", "Satzung und Datenschutz", true, false],
+      ["rechtliches", "Vereinsregeln und Datenschutz", true, false],
       ["notfallkontakt", "Notfallkontakt", false, false],
       ["mandat", "SEPA-Lastschriftmandat", true, false],
       ["einwilligungen", "Einwilligungen", false, false],

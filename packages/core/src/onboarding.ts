@@ -86,7 +86,7 @@ export function meinOnboardingLesen(json: unknown): MeinOnboarding {
 export const ONBOARDING_SCHRITT_TITEL: Record<OnboardingSchrittKey, string> = {
   passwort: "Passwort",
   stammdaten: "Deine Daten",
-  rechtliches: "Satzung und Datenschutz",
+  rechtliches: "Vereinsregeln und Datenschutz",
   notfallkontakt: "Notfallkontakt",
   mandat: "SEPA-Lastschriftmandat",
   einwilligungen: "Einwilligungen",
