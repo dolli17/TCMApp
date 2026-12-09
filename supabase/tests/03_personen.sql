@@ -66,9 +66,14 @@ begin
       'offene_spiele', 'tagesplan', 'buchungsregeln',
       'buchung_umsetzen', 'sperrung_anlegen', 'sperrung_aendern', 'sperrung_aufheben', 'serie_vorschau',
       'serie_anlegen', 'serie_aendern', 'serie_beenden', 'serientermin_absagen', 'serien_uebersicht',
-      'plaetze_uebersicht'
+      'plaetze_uebersicht',
+      -- Paket 6
+      'entnahme_buchen', 'entnahme_buchen_fuer', 'entnahme_stornieren', 'getraenkekarte',
+      'meine_entnahmen', 'meine_getraenke_summe', 'entnahmen_zur_forderung',
+      'getraenk_speichern', 'getraenk_aktiv_setzen', 'getraenke_sortieren', 'getraenkepreis_setzen',
+      'getraenkepreis_entfernen', 'getraenke_uebersicht', 'getraenkepreis_verlauf'
     ]) n),
-    'authenticated ruft genau die RPCs für Person und Verwaltung auf (Pakete 1 bis 5)');
+    'authenticated ruft genau die RPCs für Person und Verwaltung auf (Pakete 1 bis 6)');
 
   return next ok(
     has_function_privilege('service_role', 'public.anmeldung_verknuepfen(uuid, uuid)', 'execute')

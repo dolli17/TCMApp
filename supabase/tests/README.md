@@ -38,10 +38,12 @@ Schema `tests` liegen, bis `pnpm db:reset` sie entfernt.
 | `17_mitspieler_suche.sql` | Mitspielen, Suche ein und aus (Mindestbesetzung), `offene_spiele`, Suchfilter nach LK und Damen/Herren, Besetzung ändern (auch nach Spielbeginn), Mengengrenze der Besetzung, „spielt schon“ |
 | `18_platzverwaltung.sql` | Rechte der Platzverwaltung, Sperrungen anlegen, ändern und aufheben, Verdrängen (ein Wortlaut, Suche endet, Gastgebühr), Sperrung über schon Gespieltes, Serien mit Vorschau, Ändern, Beenden und Absagen (nur Termine, die noch nicht begonnen haben), Umsetzen, `plaetze_uebersicht`, Protokoll, Austritt |
 | `19_gastgebuehr.sql` | Gastgebühr erst mit Spielbeginn durch den Lauf, je Gast eine, einmal je Buchung, Zahler bei Kindern und Mitgliedschaft vom Spieltag, Berichtigung nur mit vollen Rechten, im Einzug, bezahlt und erlassen, Gebühr 0 |
+| `20_getraenkekarte.sql` | Preise (eingefroren, nicht rückwirkend, geplant, Berliner Datum, zurücknehmen, Verlauf), Karte (aktiv mit Preis, stillgelegt, offenes Onboarding, Theke), Lesen und Schreiben der vier Tabellen, `getraenk_speichern` (Kategorie bleibt, doppelter Name, ohne Preis), Sortieren, Übersicht, jede RPC der Verwaltung nur mit vollen Rechten; dazu die Helfer für Paket 6 |
+| `21_entnahmen.sql` | Buchen mit jeder Prüfung, Regeln der Tabelle, selbst nur als Mitglied, Elternteil für Kind, Kind ohne Erlaubnis, Theke und Verwaltung buchen für andere, Storno je Rolle mit Fenster, Fenster 0 und fehlender Einstellung, Sperre von Monat und Zeile, Protokoll, `meine_entnahmen` und `meine_getraenke_summe`, Lesen, Sperre des abgerechneten Monats (auch Verschieben heraus) |
 | `99_runtests.sql` | Führt die Suite aus |
 | `alt/` | Die Tests vor dem Umbau. Jedes Paket holt seine Dateien übersetzt zurück. Ist der Ordner leer, fehlt nichts. |
 
-Die Dateien `01` bis `19` **definieren nur Funktionen** `tests.test_…`.
+Die Dateien `01` bis `21` **definieren nur Funktionen** `tests.test_…`.
 Ausgeführt wird alles in `99_runtests.sql`, jede Funktion in einer eigenen
 Transaktion, die danach zurückgerollt wird.
 
@@ -100,6 +102,11 @@ schreibt und nur die eigenen Zeilen liest.
 | `tests.lauf()` | der Lauf der Gastgebühr, wie pg_cron ihn startet |
 | `tests.heutiger_serientermin(serie)` | legt einer Serie einen heutigen Termin an, der schon begonnen hat (00:00 bis 23:59) |
 | `tests.wochentag(tage)` | Wochentag eines Tages ab heute, wie `serien.wochentag` zählt |
+| `tests.getraenk(name, preis, kategorie)` | Getränk direkt in der Tabelle, Preis seit 30 Tagen (null: ohne Preis) |
+| `tests.theke()` | Anmeldung ohne Person, für die die Ersatzfassung von `private.ist_theke()` wahr ist (bis Paket 8, nur für die Transaktion) |
+| `tests.entnahme(person, getraenk, angelegt_am, menge, quelle)` | Entnahme direkt in der Tabelle, Preis 200; den Monat setzt der Trigger |
+| `tests.monat_vor(n)`, `tests.mitte(monat)` | Monatserster n Monate vor dem laufenden; Mitte eines Monats, 12 Uhr in Berlin |
+| `tests.sperrmodi_entnahme(id)` | Sperrmodi auf der Zeile einer Entnahme (pgrowlocks) |
 
 Nach einem Wechsel auf `authenticated` oder `anon` besteht **kein** Zugriff
 mehr auf das Schema `tests`. Vor jedem weiteren Helfer deshalb zurück:
