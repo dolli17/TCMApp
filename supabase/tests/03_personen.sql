@@ -82,7 +82,8 @@ begin
       'arbeitsdienst_regel_entfernen', 'arbeitsdienst_uebersicht', 'arbeitsdienst_abrechnen',
       'mein_arbeitsdienst', 'meine_arbeitsstunden',
       -- Paket 8
-      'kiosk_geraet_anlegen', 'kiosk_geraet_speichern', 'kiosk_geraet_aktiv_setzen', 'kiosk_geraete', 'theke_melden'
+      'kiosk_geraet_anlegen', 'kiosk_geraet_speichern', 'kiosk_geraet_aktiv_setzen', 'kiosk_geraete', 'theke_melden',
+      'einstellungen_setzen'
     ]) n),
     'authenticated ruft genau die RPCs für Person und Verwaltung auf (Pakete 1 bis 8)');
 
