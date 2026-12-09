@@ -8,8 +8,8 @@
 --   3. fee_run_preview: Betrag nach dem gueltigen Preis oder dem
 --      Abweichungsbetrag, Mandat und schon berechnet, nur aktive Mitglieder,
 --      nur fuer Admins.
---   4. event_veroeffentlichen und event_loeschen: nur Entwuerfe, loeschen nur
---      ohne Anmeldungen, nur fuer Admins.
+--   4. event_veroeffentlichen und event_loeschen: übernommen nach
+--      23_veranstaltungen.sql (Paket 7).
 --   5. update_membership: nur die freigegebenen Felder, leere Werte leeren,
 --      eine leere Nummer behaelt die alte. Nur fuer Admins.
 --   6. my_booking_quota: offene Buchungen, auch als Mitspieler, gegen das
@@ -185,78 +185,6 @@ begin
   perform tests.act_as(x.auth_id);
   return next is((select count(*)::integer from public.fee_run_preview(2091)), 0, 'Mitglieder sehen nichts');
   perform set_config('role', 'postgres', true);
-end; $f$;
-
--- ---------------------------------------------------------------------------
--- 4. Veranstaltung veroeffentlichen und loeschen
--- ---------------------------------------------------------------------------
-
-/** Ein Entwurf, ueber die RPC angelegt. */
-create or replace function tests.fixture_entwurf()
-returns uuid language plpgsql as $f$
-declare adm record; v_id uuid; v_start timestamptz := now() + interval '10 days';
-begin
-  select * into adm from tests.fixture_user('admin') limit 1;
-  perform tests.act_as(adm.auth_id);
-  v_id := public.event_speichern(
-    null, 'fest', 'ZZTest Entwurf', null, 'Clubhaus', v_start, v_start + interval '2 hours',
-    true, v_start - interval '1 day', null, false, null, null, false);
-  perform set_config('role', 'postgres', true);
-  return v_id;
-end; $f$;
-
-create or replace function tests.test_event_veroeffentlichen()
-returns setof text language plpgsql as $f$
-declare v_event uuid := tests.fixture_entwurf(); adm record; x record;
-begin
-  select * into adm from tests.fixture_user('admin') limit 1;
-  select * into x from tests.fixture_user() limit 1;
-  return next is((select status::text from public.events where id = v_event), 'draft', 'Ein Entwurf');
-
-  perform tests.act_as(x.auth_id);
-  return next throws_ok(format('select public.event_veroeffentlichen(%L)', v_event),
-    '42501', null, 'Nur Admins');
-  perform set_config('role', 'postgres', true);
-
-  perform tests.act_as(adm.auth_id);
-  return next lives_ok(format('select public.event_veroeffentlichen(%L)', v_event), 'Veroeffentlichen');
-  perform set_config('role', 'postgres', true);
-  return next ok((select status = 'published' and published_at is not null from public.events where id = v_event),
-    'Veroeffentlicht mit Zeitpunkt');
-
-  perform tests.act_as(adm.auth_id);
-  return next throws_ok(format('select public.event_veroeffentlichen(%L)', v_event),
-    '22023', null, 'Nicht zweimal');
-  return next throws_ok(format('select public.event_veroeffentlichen(%L)', gen_random_uuid()),
-    '22023', null, 'Unbekannte Veranstaltung');
-  perform set_config('role', 'postgres', true);
-end; $f$;
-
-create or replace function tests.test_event_loeschen()
-returns setof text language plpgsql as $f$
-declare v_leer uuid := tests.fixture_entwurf(); v_belegt uuid := tests.fixture_entwurf();
-        v_offen uuid := tests.fixture_event(); adm record; x record; m record;
-begin
-  select * into adm from tests.fixture_user('admin') limit 1;
-  select * into x from tests.fixture_user() limit 1;
-  select * into m from tests.fixture_user() limit 1;
-  insert into public.event_registrations (event_id, member_id) values (v_belegt, m.member_id);
-
-  perform tests.act_as(x.auth_id);
-  return next throws_ok(format('select public.event_loeschen(%L)', v_leer),
-    '42501', null, 'Nur Admins');
-  perform set_config('role', 'postgres', true);
-
-  perform tests.act_as(adm.auth_id);
-  return next throws_ok(format('select public.event_loeschen(%L)', v_offen),
-    '22023', null, 'Keine veroeffentlichte Veranstaltung');
-  return next throws_ok(format('select public.event_loeschen(%L)', v_belegt),
-    '22023', null, 'Keinen Entwurf mit Anmeldungen');
-  return next lives_ok(format('select public.event_loeschen(%L)', v_leer), 'Einen leeren Entwurf schon');
-  perform set_config('role', 'postgres', true);
-
-  return next is((select array_agg(id order by id) from public.events where id in (v_leer, v_belegt, v_offen)),
-    (select array_agg(i order by i) from unnest(array[v_belegt, v_offen]) i), 'Nur der leere Entwurf ist weg');
 end; $f$;
 
 -- ---------------------------------------------------------------------------

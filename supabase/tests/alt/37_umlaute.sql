@@ -46,15 +46,8 @@ begin
     '42501', 'Rollen vergeben dürfen nur Administratoren.', 'Fehlermeldung mit Umlaut');
   perform set_config('role', 'postgres', true);
 
-  -- (b) Benachrichtigung
-  perform tests.act_as(a.auth_id);
-  perform public.event_anmelden(v_event, 0, null);
-  perform set_config('role', 'postgres', true);
-  perform tests.act_as(adm.auth_id);
-  perform public.event_absagen(v_event);
-  perform set_config('role', 'postgres', true);
-  return next ok((select body from tests.event_nachrichten(v_event, a.member_id, 'event_cancelled'))
-                 like '% fällt aus. Die Gebühr entfällt.', 'Benachrichtigung mit Umlaut');
+  -- (b) Benachrichtigung: nach 24_veranstaltungsgebuehr.sql (test_gebuehr_absage)
+  -- uebernommen (Paket 7).
 
   -- (c) Einstellung
   return next is((select label from public.settings where key = 'booking.opening_time'),

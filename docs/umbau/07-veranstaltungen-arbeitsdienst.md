@@ -49,7 +49,7 @@ Neue Typen:
 | `begleitpersonen_erlaubt` | boolean | `companions_allowed` | Vorgabe `false` |
 | `gebuehr_cent` | integer | `fee_cents` | leer oder 1 bis 100000, je Person |
 | `stunden` | numeric(6,2) | `work_hours` | Vorgabe der Stunden je Person; nur bei `arbeitseinsatz`, größer 0 bis 24 |
-| `gebuehren_am` | timestamptz | | wann der Lauf die Gebühren erzeugt hat (5); leer = noch nicht |
+| `gebuehren_am` | timestamptz | | wann die Gebühren erzeugt wurden (5); leer = noch nicht oder ohne Gebühr |
 | `veroeffentlicht_am`, `abgesagt_am` | timestamptz | | |
 | `angekuendigt_am` | timestamptz | `members_notified_at` | |
 | `erinnert_am` | timestamptz | `reminder_sent_at` | |
@@ -192,7 +192,7 @@ Nach dem Anmeldeschluss gilt wie bisher: keine Anmeldung, keine Änderung, die A
 
 1. „Weniger Plätze gehen nicht.“ wird nur geprüft, wenn die Zahl der Plätze sinkt. Bisher sperrte eine Überbuchung durch den Vorstand jedes weitere Speichern.
 2. Die Art lässt sich nicht mehr ändern, sobald es Anmeldungen gibt: „Es gibt schon Anmeldungen. Die Art lässt sich nicht mehr ändern.“
-3. Sind die Gebühren erzeugt (`gebuehren_am`), stehen Gebühr und Anmeldeschluss fest: „Der Anmeldeschluss ist vorbei. Gebühr und Anmeldeschluss stehen fest.“
+3. Ist der alte Schluss erreicht (veröffentlicht, `now() >= schluss`), steht die **Gebühr** fest, auch wenn der Lauf noch aussteht und auch bei einer bisher kostenlosen Veranstaltung: „Der Anmeldeschluss ist vorbei. Die Gebühr steht fest.“ Hat die Veranstaltung eine Gebühr, steht auch der **Anmeldeschluss** fest (ohne eigenen Schluss: der Beginn): „Der Anmeldeschluss ist vorbei. Gebühr und Anmeldeschluss stehen fest.“ Ohne Gebühr lässt sich der Schluss weiter ändern, auch verlängern (Entscheidung 11).
 4. Ein Arbeitseinsatz mit Gebühr oder Begleitpersonen: „Ein Arbeitseinsatz hat keine Gebühr und keine Begleitpersonen.“
 
 **Entfällt:** `event_anwesenheit_setzen`, `event_stunden_gutschreiben` (ersetzt durch 7.2).
@@ -205,13 +205,17 @@ Nach dem Anmeldeschluss gilt wie bisher: keine Anmeldung, keine Änderung, die A
 
 `anmeldungen` kommt ins Verwaltungsprotokoll, wenn die Verwaltung für eine andere Person anmeldet, ändert, abmeldet oder Stunden bestätigt. Nicht, was jemand für sich selbst oder ein Elternteil für sein Kind tut (wie Teil 5, 5.3), und nicht das Nachrücken.
 
+**Ausnahme (Entscheidung 10):** Eigene Stunden stehen im Protokoll. Wer (Platzwart oder Vorstand) seine eigenen Stunden bestätigt, berichtigt, zurücknimmt oder sich selbst nachträgt (`arbeitseinsatz_nachtragen`), bekommt einen Eintrag. Für das eigene Kind bleibt es ohne Eintrag.
+
 ## 5. Gebühr
 
 Die Gebühr entsteht **erst mit dem Anmeldeschluss.** Bis dahin kann sich jede Anmeldung ändern; entsteht die Forderung erst danach, steckt vorher keine in einer Bankdatei, die wieder weg müsste. Dasselbe Prinzip wie bei der Gastgebühr (Teil 5, Abschnitt 7).
 
 ### 5.1 Der Lauf
 
-`private.veranstaltungsgebuehren_erzeugen()`, per `pg_cron` alle 15 Minuten (Muster wie `gastgebuehren_erzeugen`): für jede veröffentlichte Veranstaltung mit Gebühr, deren Schluss (`coalesce(anmeldeschluss, beginn)`) erreicht und deren `gebuehren_am` leer ist: Zeile sperren, je Anmeldung mit Stand `angemeldet` eine Forderung, dann `gebuehren_am` setzen. Je Veranstaltung ein eigener Ausnahmeblock mit `lauf_gescheitert`.
+`private.veranstaltungsgebuehren_erzeugen()`, per `pg_cron` alle 15 Minuten (Muster wie `gastgebuehren_erzeugen`): für jede veröffentlichte Veranstaltung mit Gebühr, deren Schluss (`coalesce(anmeldeschluss, beginn)`) erreicht und deren `gebuehren_am` leer ist: Zeile sperren, je Anmeldung mit Stand `angemeldet` eine Forderung, dann `gebuehren_am` setzen. Je Veranstaltung ein eigener Ausnahmeblock mit `lauf_gescheitert`. Veranstaltungen ohne Gebühr fasst der Lauf nicht an; ihr `gebuehren_am` bleibt leer (Entscheidung 11).
+
+Dieselbe Stelle (`private.veranstaltung_gebuehren_nachholen`) erzeugt die Gebühren sofort, wenn sich ein Mitglied zwischen Schluss und Lauf abmeldet oder in dieser Zeit austritt. Sonst entginge ihm die Gebühr (Entscheidung 2).
 
 Die Forderung, über `private.forderung_anlegen`:
 
@@ -233,9 +237,16 @@ Anmelden, Ändern, Abmelden, Nachrücken, Absage und Austritt berühren keine Fo
 | Mitglied meldet sich ab | die Forderung bleibt (wie bisher) |
 | Verwaltung meldet ab | die Forderung wird storniert (`private.forderung_stornieren`, Grund „Abgemeldet“) |
 | Verwaltung meldet nachträglich an | eine Forderung entsteht |
-| Verwaltung ändert die Begleitpersonen | die Forderung wird storniert und mit dem neuen Betrag neu angelegt |
+| Verwaltung ändert die Begleitpersonen | offene Forderung: storniert und mit dem neuen Betrag neu angelegt; bezahlte oder in einer Bankdatei: bleibt, dazu ein Nachtrag über den Mehrbetrag oder `veranstaltung_erstatten` über den Unterschied |
 
-Steckt die Forderung in einer Bankdatei, bleibt sie nach Teil 4 stehen und die Verwaltung bekommt `storno_offen`; die Aktion gelingt trotzdem. (Bisher scheiterte der ganze Vorgang.) Ist sie bezahlt, bekommt die Verwaltung `veranstaltung_erstatten`. Eine erlassene Forderung bleibt erlassen: Zu dieser Anmeldung entsteht keine neue (wie bisher).
+Gerechnet wird gegen die Summe aller nicht stornierten Forderungen der Anmeldung, damit nichts doppelt entsteht (Entscheidung 12):
+
+- **Fest** sind Forderungen, die bezahlt sind oder in einer Bankdatei oder eingereichten Lastschrift stecken. Sie bleiben stehen.
+- **Rest** = Soll − fest. Eine offene Forderung über genau den Rest bleibt; jede andere offene wird storniert.
+- **Rest größer 0:** eine Forderung über den Rest. Gibt es schon feste, ist es ein Nachtrag: „Sommerfest am 06.11.2026 (Nachtrag, 1 Person)“.
+- **Rest kleiner 0:** keine neue Forderung. Feste in einer Bankdatei bekommen `storno_offen` (sie bleiben nach Teil 4 stehen); für den zu viel bezahlten Betrag bekommt die Verwaltung `veranstaltung_erstatten` mit dem Unterschied. Meldet die Verwaltung ganz ab, ist das der volle bezahlte Betrag.
+
+Die Aktion gelingt in jedem Fall. (Bisher scheiterte der ganze Vorgang, wenn die Forderung in einem Einzug steckte.) Eine erlassene Forderung bleibt erlassen: Zu dieser Anmeldung entsteht keine neue (wie bisher).
 
 ### 5.4 Absage
 
@@ -251,7 +262,7 @@ Steckt die Forderung in einer Bankdatei, bleibt sie nach Teil 4 stehen und die V
 |---|---|---|
 | `veranstaltung_neu` | `event_published` | `veranstaltung_ankuendigen`: an alle Mitglieder |
 | `veranstaltung_erinnerung` | `event_reminder` | stündlicher Lauf, zwei Tage vor dem Schluss: an Mitglieder ohne Anmeldung |
-| `veranstaltung_nachgerueckt` | `event_promoted` | Trigger wartend → angemeldet |
+| `veranstaltung_nachgerueckt` | `event_promoted` | nur beim echten Nachrücken, aus `private.veranstaltung_nachruecken`. Meldet die Verwaltung eine wartende Person an oder trägt sie nach, gibt es keine Nachricht (Entscheidung 10) |
 | `veranstaltung_abgesagt` | `event_cancelled` | Trigger: an Angemeldete und Wartende |
 | `veranstaltung_geaendert` | `event_changed` | Trigger bei neuem Beginn, Ende oder Ort |
 | `veranstaltung_erstatten` | neu | an die Verwaltung (5.3, 5.4) |
@@ -292,6 +303,8 @@ Feste Zahlen, keine Staffel nach Monat, keine Befreiung je Person. `private.arbe
 | `arbeitsstunden_loeschen(p_id)` | wie bisher. Neu: Stunden aus einem Einsatz nimmt nur 7.2 zurück: „Diese Stunden gehören zu einem Arbeitseinsatz. Nimm dort die Bestätigung zurück.“ | `delete_work_duty` |
 | `arbeitsdienst_regel_speichern(p_beitragsart, p_gueltig_ab_jahr, p_pflichtstunden, p_pflichtstunden_erstes_jahr)` | Wie `upsert_work_duty_rule`. Sperre: Ist ein Jahr ab `p_gueltig_ab_jahr` schon abgerechnet, „Für % ist der Arbeitsdienst bereits abgerechnet. Lege die Regel ab einem späteren Jahr an.“ | `upsert_work_duty_rule` |
 | `arbeitsdienst_regel_entfernen(p_beitragsart, p_gueltig_ab_jahr)` | dieselbe Sperre | `remove_work_duty_rule` |
+
+**Pflichtstunden bei den Beitragsarten (Entscheidung 13):** `beitragsarten_uebersicht` (Teil 3) liefert je Beitragsart zusätzlich die Regel, die im Jahr der Übersicht gilt (Vorgabe: das laufende): `pflichtstunden`, `pflichtstunden_erstes_jahr`, `arbeitsdienst_gueltig_ab_jahr` (leer ohne Regel), dazu die nächste künftige Regel als `arbeitsdienst_naechste` (jsonb mit denselben drei Feldern, sonst null). Die übrigen Spalten bleiben. Gepflegt wird weiter nur über `arbeitsdienst_regel_speichern` und `arbeitsdienst_regel_entfernen`; die Oberfläche ruft sie aus der Bearbeitung der Beitragsart auf.
 
 ### 7.4 Abrechnung (volle Rechte)
 
@@ -339,7 +352,7 @@ Dateien: `23_veranstaltungen.sql`, `24_veranstaltungsgebuehr.sql`, `25_arbeitsdi
 3. Elternteil meldet sein Kind an und ab; ein Kind ohne Erlaubnis `veranstaltungen` abgewiesen; fremde Person abgewiesen.
 4. Warteliste: Nachrücken in Reihenfolge, kleinere überholen größere, Nicht-Mitglieder rücken nicht nach und zählen nicht beim Wartelistenplatz, nach dem Schluss rückt niemand nach.
 5. Vor dem Schluss gibt es keine Forderung, auch nicht nach Ändern, Abmelden und Absage.
-6. Der Lauf erzeugt je Anmeldung genau eine Forderung mit Betrag, Bezeichnung, Mitgliedschaft und Fälligkeit; zweimal ohne Doppel; Wartende und Abgemeldete bekommen keine; Veranstaltung ohne Gebühr wird nur markiert.
+6. Der Lauf erzeugt je Anmeldung genau eine Forderung mit Betrag, Bezeichnung, Mitgliedschaft und Fälligkeit; zweimal ohne Doppel; Wartende und Abgemeldete bekommen keine; eine Veranstaltung ohne Gebühr fasst er nicht an.
 7. Nach dem Schluss: jede Zeile der Tabelle in 5.3; Forderung in der Bankdatei bleibt und die Aktion gelingt; erlassen bleibt erlassen.
 8. Absage nach dem Schluss: offene storniert, in der Bankdatei bleibt, bezahlte führen zu einer Nachricht an die Verwaltung.
 9. `veranstaltung_speichern`: die vier Punkte aus 4.2; Überbuchung sperrt das Speichern nicht.
@@ -419,3 +432,10 @@ Den `migrations-pruefer` ausdrücklich ansetzen auf: (a) doppelte, fehlende oder
 9. **Konto löschen:** gesperrt, solange die Person in einem nicht abgerechneten Jahr Stunden schuldet (8).
 
 Nicht im Paket: eine Erinnerung an den Termin selbst. Es gibt weiter nur die Erinnerung an den Anmeldeschluss.
+
+### Nachträge zu PR 226 (Lucas, 09.12.2026)
+
+10. **Protokoll und Nachrücken:** Eigene Stunden (bestätigen, berichtigen, zurücknehmen, sich selbst nachtragen) stehen im Protokoll, auch für Platzwart und Vorstand selbst; für das eigene Kind nicht (4.4). `veranstaltung_nachgerueckt` kommt nur beim echten Nachrücken, nicht wenn die Verwaltung eine wartende Person anmeldet oder nachträgt (6).
+11. **Kostenlose Veranstaltungen:** Der Lauf fasst nur Veranstaltungen mit Gebühr an; ohne Gebühr bleibt `gebuehren_am` leer. Ist der Schluss erreicht, steht die Gebühr fest, auch vor dem Lauf und auch bei einer bisher kostenlosen Veranstaltung. Der Schluss steht nur bei einer Veranstaltung mit Gebühr fest (4.2, 5.1). Ohne eigenen Anmeldeschluss ist der Beginn der Schluss; danach gibt es bei einer Veranstaltung mit Gebühr kein Verschieben mehr.
+12. **Bezahlte Gebühr und geänderte Begleitpersonen:** nur der Unterschied. Bezahltes bleibt stehen; Nachtrag über den Mehrbetrag oder `veranstaltung_erstatten` über den Unterschied; gerechnet gegen die Summe aller nicht stornierten Forderungen der Anmeldung (5.3).
+13. **Pflichtstunden bei den Beitragsarten:** `beitragsarten_uebersicht` liefert die geltende und die nächste Regel mit; gepflegt wird nur über die RPCs des Arbeitsdiensts (7.3).

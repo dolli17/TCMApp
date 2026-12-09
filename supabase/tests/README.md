@@ -41,6 +41,9 @@ Schema `tests` liegen, bis `pnpm db:reset` sie entfernt.
 | `20_getraenkekarte.sql` | Preise (eingefroren, nicht rückwirkend, geplant, Berliner Datum, zurücknehmen, Verlauf), Karte (aktiv mit Preis, stillgelegt, offenes Onboarding, Theke), Lesen und Schreiben der vier Tabellen, `getraenk_speichern` (Kategorie bleibt, doppelter Name, ohne Preis), Sortieren, Übersicht, jede RPC der Verwaltung nur mit vollen Rechten; dazu die Helfer für Paket 6 |
 | `21_entnahmen.sql` | Buchen mit jeder Prüfung, Regeln der Tabelle, selbst nur als Mitglied, Elternteil für Kind, Kind ohne Erlaubnis, Theke und Verwaltung buchen für andere, Storno je Rolle mit Fenster, Fenster 0 und fehlender Einstellung, Sperre von Monat und Zeile, Protokoll, `meine_entnahmen` und `meine_getraenke_summe`, Lesen, Sperre des abgerechneten Monats (auch Verschieben heraus) |
 | `22_getraenkemonat.sql` | Abrechnung des Getränkemonats (eine Forderung je Person, Sammeleintrag, Sperre), einmal je Monat auch nach Erlass und Storno, Nachholen, nur Stornierte, Ausgetretene und Gesperrte, ein Monat scheitert, Monatslauf mit Lastschrift, `entnahmen_zur_forderung`, `getraenkemonate`, Konto löschen, Rechte |
+| `23_veranstaltungen.sql` | Stammdaten und Regeln der Tabellen, Speichern mit allen Prüfungen (auch nach dem Schluss), Veröffentlichen, Absagen, Löschen, Anmelden mit Gruppe und Warteliste, Ändern, Abmelden, Nachrücken nur für Mitglieder, `mein_wartelistenplatz`, Rundnachrichten (Empfänger, keine Doppel), Erinnerung (auch wann nicht und wann zurückgesetzt), Entwurf, eigene Forderung in `veranstaltungen_fuer_mich`, Verwaltung der Anmeldungen, „nachgerückt“ nur beim echten Nachrücken, Protokoll, Rechte; dazu die Helfer für Paket 7 |
+| `24_veranstaltungsgebuehr.sql` | Gebühr erst mit dem Schluss durch den Lauf, keine davor, eine je Anmeldung, Abmelden und Ändern danach (bezahlt, erlassen, in der Bankdatei), Absage mit Sammelnachricht, Lauf ohne Gebühr (fasst nichts an), Gebühr steht fest (auch vor dem Lauf und ohne Gebühr), bezahlt nur mit dem Unterschied (Nachtrag, Erstatten), Abmelden zwischen Schluss und Lauf |
+| `25_arbeitsdienst.sql` | Soll (Regel, erstes Jahr, Wiedereintritt, Wechsel, ohne Regel) und Ist, Einsatz bestätigen, berichtigen, zurücknehmen und nachtragen (eigene Stunden im Protokoll), Pflichtstunden in `beitragsarten_uebersicht`, abgewiesene Fälle, Abmelden mit bestätigten Stunden, Stunden ohne Einsatz, Regeln, Abrechnung (ausgetreten, gesperrt, erfüllt, Sammeleintrag, zweiter Lauf), Sperre nach der Abrechnung, `mein_arbeitsdienst` und `meine_arbeitsstunden`, Austritt meldet ab (auch zwischen Schluss und Lauf), Konto löschen, Verschieben nach der Abrechnung, Sperre des Jahres, Rechte und Sichtbarkeit, Lesen der Tabellen mit `x-tcm-person` |
 | `99_runtests.sql` | Führt die Suite aus |
 | `alt/` | Die Tests vor dem Umbau. Jedes Paket holt seine Dateien übersetzt zurück. Ist der Ordner leer, fehlt nichts. |
 
@@ -110,6 +113,17 @@ schreibt und nur die eigenen Zeilen liest.
 | `tests.sperrmodi_entnahme(id)` | Sperrmodi auf der Zeile einer Entnahme (pgrowlocks) |
 | `tests.abrechnen(stichtag)` | `private.getraenke_abrechnen` wie im Monatslauf, ohne Anmeldung |
 | `tests.getraenkeforderungen(person)` | Getränkeforderungen einer Person, auch stornierte |
+| `tests.veranstaltung(art, plaetze, gebuehr, begl, beginn, schluss, stand)` | Veranstaltung direkt in der Tabelle, Vorgabe ein veröffentlichtes Fest in sieben Tagen |
+| `tests.anmelden(auth, veranstaltung, begl, kopf)`, `tests.anmeldestand(veranstaltung, person)` | Anmelden über die RPC als Konto (mit Kopf `x-tcm-person`); Stand einer Anmeldung |
+| `tests.nachrichten(veranstaltung, empfaenger, art)` | Zahl der Benachrichtigungen zu einer Veranstaltung |
+| `tests.speichern_sql(…)` | Aufruf von `veranstaltung_speichern` als SQL-Text für `als_wirft` |
+| `tests.als_wirft(auth, sql, code, meldung, text)`, `tests.als_lebt(auth, sql, text)` | `throws_ok` und `lives_ok` als Konto, danach wieder `postgres` |
+| `tests.gebuehren(veranstaltung, person)`, `tests.gebuehr(veranstaltung, person)` | Zahl der nicht stornierten Gebühren; die jüngste |
+| `tests.schluss_vorbei(veranstaltung)`, `tests.gebuehrenlauf()` | Anmeldeschluss in die Vergangenheit; der Lauf wie über pg_cron |
+| `tests.dienstart(stunden, erstes)` | Beitragsart mit Regel ab 2000 |
+| `tests.pflichtig(art, beginn, rolle)` | Person mit Zugang, Mitglied ab `beginn`, der Art zugeordnet |
+| `tests.einsatz(beginn)` | vergangener Arbeitseinsatz, drei Stunden |
+| `tests.anmeldung_direkt(veranstaltung, person, stand)`, `tests.stunden_direkt(person)` | Anmeldung und Stunden direkt in der Tabelle |
 
 Nach einem Wechsel auf `authenticated` oder `anon` besteht **kein** Zugriff
 mehr auf das Schema `tests`. Vor jedem weiteren Helfer deshalb zurück:
