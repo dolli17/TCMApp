@@ -14,9 +14,12 @@
  *     Neuinstallation weiter.
  *   - Ein Mitglied hat womöglich mehrere Geräte. Jede Nachricht geht an alle.
  *   - Es gibt zwei Wege hinaus: direkt über APNs (iOS) und FCM (Android).
- *     Welcher Weg, steht je Gerät in `geraete` (provider). Fehlt die
+ *     Welcher Weg, steht je Gerät in `geraete` (anbieter). Fehlt die
  *     Konfiguration für einen Anbieter, bleiben dessen Geräte liegen, der
  *     andere läuft weiter.
+ *
+ * Ob ein Push zustellbar ist (Art, Vorliebe), hat die Datenbank in
+ * `pushes_abholen` schon entschieden. Die Function filtert nicht mit.
  *
  * Ohne gesetzte Konfiguration läuft alles bis auf das Senden — derselbe
  * Trockenlauf wie beim Mailversand, damit sich die Kette lokal gefahrlos
@@ -24,14 +27,14 @@
  */
 
 import { createClient } from "jsr:@supabase/supabase-js@2";
-import { pushMeldung } from "./pushvorlage.ts";
+import { pushDaten, pushMeldung, pushPostenLesen } from "./pushvorlage.ts";
 // Symlink auf packages/core/src/dienstschluessel.ts, dort unter Test.
 import { istDienstschluessel } from "./dienstschluessel.ts";
 import { Apns, apnsKonfiguration } from "./apns.ts";
 import { Fcm, fcmKonfiguration } from "./fcm.ts";
 import {
   freizugeben,
-  type Geraet,
+  geraeteLesen,
   type Meldung,
   nebenlaeufig,
   type Zusteller,
@@ -68,20 +71,24 @@ const JE_LAUF = 200;
 /** So viele Aufrufe an APNs bzw. FCM laufen gleichzeitig. */
 const GLEICHZEITIG = 20;
 
-interface Posten {
-  kind: string;
-  title: string;
-  body: string;
-  created_at: string;
-  event_id?: string | null;
+/** Eine Zeile von pushes_abholen, Namen wie in der Datenbank. */
+interface Empfaenger {
+  empfaenger_id: string;
+  ids: string[] | null;
+  eintraege: unknown;
+  /** Alle aktiven Geräte als Liste aus token und anbieter. */
+  geraete: unknown;
 }
 
-interface Empfaenger {
-  member_id: string;
-  notification_ids: string[];
-  items: Posten[];
-  /** Alle aktiven Geräte mit Anbieter, neueste zuerst. */
-  geraete: Geraet[] | null;
+/**
+ * Darf die Person mit diesem Token den Versand anstoßen? Gelesen wie
+ * ichLesen in packages/core/src/ich.ts, nur die zwei Felder und streng auf
+ * true: ohne Zugang oder ohne volle Rechte nicht.
+ */
+function darfAnstossen(ich: unknown): boolean {
+  if (typeof ich !== "object" || ich === null || Array.isArray(ich)) return false;
+  const o = ich as Record<string, unknown>;
+  return o.zugang === true && o.volle_rechte === true;
 }
 
 /** Eine Nachricht an ein Gerät. */
@@ -111,9 +118,9 @@ Deno.serve(async (req) => {
     return antwort({ ok: false, meldung: "Nicht angemeldet." }, 401);
   }
 
-  // Der Zeitgeber weist sich mit dem Dienstschlüssel aus. Jeder andere muss ein
-  // angemeldeter Administrator sein - geprüft über die Datenbank, nicht über
-  // eine Liste in dieser Datei.
+  // Der Zeitgeber weist sich mit dem Dienstschlüssel aus. Jeder andere muss
+  // angemeldet sein und volle Rechte haben - geprüft über ich() in der
+  // Datenbank, nicht über eine Liste in dieser Datei.
   const istZeitgeber = await istDienstschluessel(token, {
     supabaseUrl: SUPABASE_URL,
     dienstschluessel: SERVICE_KEY,
@@ -131,10 +138,10 @@ Deno.serve(async (req) => {
       return antwort({ ok: false, meldung: "Nicht angemeldet." }, 401);
     }
 
-    const { data: istAdmin, error: rolleFehler } = await alsAufrufer.rpc("am_i_admin");
-    if (rolleFehler || istAdmin !== true) {
+    const { data: ich, error: ichFehler } = await alsAufrufer.rpc("ich");
+    if (ichFehler || !darfAnstossen(ich)) {
       return antwort(
-        { ok: false, meldung: "Den Versand anstoßen dürfen nur Administratoren." },
+        { ok: false, meldung: "Den Versand anzustoßen ist dem Vorstand und den App Admins vorbehalten." },
         403,
       );
     }
@@ -145,7 +152,7 @@ Deno.serve(async (req) => {
   });
 
   // Abholen und im selben Zug abhaken.
-  const { data, error } = await alsDienst.rpc("claim_notification_pushes", {
+  const { data, error } = await alsDienst.rpc("pushes_abholen", {
     p_limit: JE_LAUF,
   });
 
@@ -163,18 +170,20 @@ Deno.serve(async (req) => {
   const direkt: Direkt[] = [];
   const uebersprungen: Record<string, number> = {};
   for (const e of empfaenger) {
-    // Texte und Ziel aus @tcm/core (pushvorlage.ts), dort getestet.
-    const m = pushMeldung(e.items);
-    for (const geraet of e.geraete ?? []) {
-      if ((geraet.provider === "apns" || geraet.provider === "fcm") && zusteller[geraet.provider]) {
+    // Texte, Ziel und Daten aus @tcm/core (pushvorlage.ts), dort getestet.
+    const posten = pushPostenLesen(e.eintraege);
+    const m = pushMeldung(posten);
+    const daten = pushDaten(posten, m.ziel);
+    for (const geraet of geraeteLesen(e.geraete)) {
+      if ((geraet.anbieter === "apns" || geraet.anbieter === "fcm") && zusteller[geraet.anbieter]) {
         direkt.push({
-          anbieter: geraet.provider,
+          anbieter: geraet.anbieter,
           marke: geraet.token,
-          meldung: { titel: m.titel, text: m.text, badge: e.items.length, daten: daten(e.items, m.ziel) },
-          ids: e.notification_ids,
+          meldung: { titel: m.titel, text: m.text, badge: posten.length, daten },
+          ids: e.ids ?? [],
         });
       } else {
-        uebersprungen[geraet.provider] = (uebersprungen[geraet.provider] ?? 0) + 1;
+        uebersprungen[geraet.anbieter] = (uebersprungen[geraet.anbieter] ?? 0) + 1;
       }
     }
   }
@@ -238,14 +247,14 @@ Deno.serve(async (req) => {
   // Tote Ziele stilllegen. Das ist der Unterschied zur Mail: eine Adresse
   // bleibt gültig, eine Push-Marke stirbt mit der Neuinstallation.
   for (const ziel of abgemeldet) {
-    await alsDienst.rpc("disable_push_token", { p_token: ziel });
+    await alsDienst.rpc("push_geraet_stilllegen", { p_token: ziel });
   }
 
   if (fehlermeldungen.length > 0) {
     // Das Abhaken war verfrüht, aber nur für das, was noch nicht draußen ist.
     const frei = freizugeben(gescheitert, zugestellt);
     if (frei.length > 0) {
-      await alsDienst.rpc("release_notification_pushes", { p_ids: frei });
+      await alsDienst.rpc("pushes_freigeben", { p_ids: frei });
     }
     return antwort(
       {
@@ -268,16 +277,3 @@ Deno.serve(async (req) => {
   });
 });
 
-/**
- * Was die App beim Tippen braucht: das Ziel (Pfad aus pushvorlage.ts), dazu
- * die Art und die Veranstaltung, wenn alle Posten dieselbe haben.
- */
-function daten(items: Posten[], ziel: string): Record<string, string> {
-  const d: Record<string, string> = { ziel };
-  const arten = new Set(items.map((i) => i.kind));
-  if (arten.size === 1) d.kind = items[0]!.kind;
-  const veranstaltungen = new Set(items.map((i) => i.event_id ?? ""));
-  const [eventId] = [...veranstaltungen];
-  if (veranstaltungen.size === 1 && eventId) d.event_id = eventId;
-  return d;
-}

@@ -11,10 +11,10 @@
  */
 
 import { assert, assertEquals, assertMatch, assertNotEquals } from "jsr:@std/assert@1";
-import { type Aufruf, anfrage, DIENST, json, ladeFunction, lies, Router } from "./attrappe.ts";
+import { ANON, type Aufruf, anfrage, benutzer, DIENST, json, ladeFunction, lies, NUTZER, Router } from "./attrappe.ts";
 import { Apns, apnsKonfiguration } from "../notification-pushes/apns.ts";
 import { Fcm, fcmKonfiguration } from "../notification-pushes/fcm.ts";
-import { freizugeben, nebenlaeufig } from "../notification-pushes/zustellung.ts";
+import { freizugeben, geraeteLesen, nebenlaeufig } from "../notification-pushes/zustellung.ts";
 
 const MODUL = new URL("../notification-pushes/index.ts", import.meta.url);
 const ZEITGEBER = `Bearer ${DIENST}`;
@@ -85,48 +85,102 @@ async function jwtPruefen(
 // Attrappe
 // ---------------------------------------------------------------------------
 
-function empfaenger(n: number, geraete: { token: string; provider: string }[] | undefined, felder = {}) {
+/** Ein Eintrag, wie pushes_abholen ihn in eintraege liefert. */
+function eintrag(felder: Record<string, unknown> = {}) {
   return {
-    member_id: `m-${n}`,
-    notification_ids: [`n-${n}`],
-    items: [{
-      kind: "event_changed",
-      title: `Hinweis ${n}`,
-      body: "Text",
-      created_at: "2026-10-29T10:00:00Z",
-      event_id: "e-1",
-    }],
+    art: "veranstaltung_geaendert",
+    gruppe: "veranstaltung",
+    titel: "Hinweis",
+    text: "Text",
+    angelegt_am: "2026-10-29T10:00:00Z",
+    betrifft_name: null,
+    veranstaltung_id: "e-1",
+    belegung_id: null,
+    ...felder,
+  };
+}
+
+/** Ein Empfänger, wie pushes_abholen ihn liefert. */
+function empfaenger(n: number, geraete: { token: string; anbieter: string }[] | undefined, felder = {}) {
+  return {
+    empfaenger_id: `p-${n}`,
+    ids: [`n-${n}`],
+    eintraege: [eintrag({ titel: `Hinweis ${n}` })],
     ...(geraete ? { geraete } : {}),
     ...felder,
   };
 }
 
+/** Antwort von ich() für eine Person mit vollen Rechten (gekürzt). */
+const VOLLE_RECHTE = { zugang: true, grund: null, volle_rechte: true, rollen: ["app_admin"] };
+
 function vorgaben(abzuholen: unknown[]): Router {
   return new Router()
-    .rpc("claim_notification_pushes", () => ({ json: abzuholen }))
-    .rpc("release_notification_pushes", () => ({ json: null }))
-    .rpc("disable_push_token", () => ({ json: null }))
+    .route("GET", "/auth/v1/user", () => ({ json: benutzer("a0000000-0000-4000-8000-000000000001") }))
+    .rpc("ich", () => ({ json: VOLLE_RECHTE }))
+    .rpc("pushes_abholen", () => ({ json: abzuholen }))
+    .rpc("pushes_freigeben", () => ({ json: 0 }))
+    .rpc("push_geraet_stilllegen", () => ({ json: null }))
     .route("POST", APNS_PFAD, () => new Response(null, { status: 200 }))
     .route("POST", "/token", () => ({ json: { access_token: "ya29.zugriff", expires_in: 3600 } }))
     .route("POST", FCM_PFAD, () => ({ json: { name: "projects/tcm-test/messages/1" } }));
 }
 
-async function rufe(router: Router, umgebung: Record<string, string> = ALLES) {
+async function rufe(router: Router, umgebung: Record<string, string> = ALLES, token: string = ZEITGEBER) {
   const handler = await ladeFunction(MODUL, router, umgebung);
   const warn = console.warn;
   const log: string[] = [];
   console.warn = (...teile: unknown[]) => log.push(teile.join(" "));
   try {
-    return { ...await lies(await handler(anfrage({}, { token: ZEITGEBER }))), log };
+    return { ...await lies(await handler(anfrage({}, { token }))), log };
   } finally {
     console.warn = warn;
   }
 }
 
 const stillgelegt = (r: Router) =>
-  r.an("/rest/v1/rpc/disable_push_token").map((a) => (a.koerper as { p_token: string }).p_token);
+  r.an("/rest/v1/rpc/push_geraet_stilllegen").map((a) => (a.koerper as { p_token: string }).p_token);
 
 const apnsMarke = (a: Aufruf) => decodeURIComponent(a.pfad.replace(APNS_PFAD, ""));
+
+// ---------------------------------------------------------------------------
+// Tor
+// ---------------------------------------------------------------------------
+
+Deno.test("Person ohne volle Rechte: 403, nichts wird abgeholt", async () => {
+  const router = vorgaben([empfaenger(1, [{ token: "aabbcc", anbieter: "apns" }])])
+    .rpc("ich", () => ({ json: { ...VOLLE_RECHTE, volle_rechte: false, rollen: ["platzwart"] } }));
+  const r = await rufe(router, ALLES, NUTZER);
+  assertEquals(r.status, 403);
+  assertEquals(r.koerper.meldung, "Den Versand anzustoßen ist dem Vorstand und den App Admins vorbehalten.");
+  assertEquals(router.an("/rest/v1/rpc/pushes_abholen"), []);
+  const [ich] = router.an("/rest/v1/rpc/ich");
+  assertEquals(ich.authorization, NUTZER);
+  assertEquals(ich.schluessel, ANON);
+});
+
+Deno.test("ich() mit zugang false: 403, auch mit vollen Rechten", async () => {
+  const router = vorgaben([]).rpc("ich", () => ({ json: { zugang: false, grund: "gesperrt", volle_rechte: true } }));
+  assertEquals((await rufe(router, ALLES, NUTZER)).status, 403);
+  assertEquals(router.an("/rest/v1/rpc/pushes_abholen"), []);
+});
+
+Deno.test("Person mit vollen Rechten stößt an: abgeholt wird mit dem Dienstschlüssel", async () => {
+  const router = vorgaben([empfaenger(1, [{ token: "aabbcc", anbieter: "apns" }])]);
+  const r = await rufe(router, ALLES, NUTZER);
+  assertEquals(r.status, 200);
+  assertEquals(r.koerper.gesendet, 1);
+  const [abholen] = router.an("/rest/v1/rpc/pushes_abholen");
+  assertEquals(abholen.koerper, { p_limit: 200 });
+  assertEquals(abholen.schluessel, DIENST);
+});
+
+Deno.test("Zeitgeber: kein getUser, kein ich()", async () => {
+  const router = vorgaben([]);
+  assertEquals((await rufe(router)).status, 200);
+  assertEquals(router.an("/auth/v1/user"), []);
+  assertEquals(router.an("/rest/v1/rpc/ich"), []);
+});
 
 // ---------------------------------------------------------------------------
 // Aufteilung nach Anbieter
@@ -135,9 +189,9 @@ const apnsMarke = (a: Aufruf) => decodeURIComponent(a.pfad.replace(APNS_PFAD, ""
 Deno.test("Aufteilung: APNs und FCM direkt, je mit Ziel und Daten", async () => {
   const router = vorgaben([
     empfaenger(1, [
-      { token: "aabbcc", provider: "apns" },
-      { token: "fcm-1", provider: "fcm" },
-      { token: "fcm-2", provider: "fcm" },
+      { token: "aabbcc", anbieter: "apns" },
+      { token: "fcm-1", anbieter: "fcm" },
+      { token: "fcm-2", anbieter: "fcm" },
     ]),
   ]);
   const r = await rufe(router);
@@ -153,8 +207,9 @@ Deno.test("Aufteilung: APNs und FCM direkt, je mit Ziel und Daten", async () => 
   assertEquals(apns.koerper, {
     aps: { alert: { title: "Hinweis 1", body: "Text" }, sound: "default", badge: 1 },
     ziel: "/verein/veranstaltung/e-1",
-    kind: "event_changed",
-    event_id: "e-1",
+    art: "veranstaltung_geaendert",
+    gruppe: "veranstaltung",
+    veranstaltung_id: "e-1",
   });
   const jwt = apns.kopf.get("authorization")!.replace(/^bearer /, "");
   const { kopf, nutzlast } = await jwtPruefen(jwt, apnsPaar.publicKey, { name: "ECDSA", hash: "SHA-256" });
@@ -184,22 +239,29 @@ Deno.test("Aufteilung: APNs und FCM direkt, je mit Ziel und Daten", async () => 
   assertEquals(fcm[0].authorization, "Bearer ya29.zugriff");
   const nachricht = (fcm[0].koerper as { message: Record<string, unknown> }).message;
   assertEquals(nachricht.notification, { title: "Hinweis 1", body: "Text" });
-  assertEquals(nachricht.data, { ziel: "/verein/veranstaltung/e-1", kind: "event_changed", event_id: "e-1" });
+  assertEquals(nachricht.data, {
+    ziel: "/verein/veranstaltung/e-1",
+    art: "veranstaltung_geaendert",
+    gruppe: "veranstaltung",
+    veranstaltung_id: "e-1",
+  });
 
-  assertEquals(router.an("/rest/v1/rpc/release_notification_pushes"), []);
+  assertEquals(router.an("/rest/v1/rpc/pushes_freigeben"), []);
   assertEquals(stillgelegt(router), []);
 });
 
 Deno.test("APNS_UMGEBUNG=sandbox geht an den Sandbox-Rechner", async () => {
-  const router = vorgaben([empfaenger(1, [{ token: "aabbcc", provider: "apns" }])]);
+  const router = vorgaben([empfaenger(1, [{ token: "aabbcc", anbieter: "apns" }])]);
   await rufe(router, { ...ALLES, APNS_UMGEBUNG: "sandbox" });
   assertEquals(router.an(APNS_PFAD)[0].host, "api.sandbox.push.apple.com");
 });
 
 Deno.test("nichts mehr an Expo: ein altes expo-Gerät wird übersprungen, geraete null schadet nicht", async () => {
   const router = vorgaben([
-    empfaenger(1, [{ token: "ExponentPushToken[alt]", provider: "expo" }, { token: "aabbcc", provider: "apns" }]),
+    empfaenger(1, [{ token: "ExponentPushToken[alt]", anbieter: "expo" }, { token: "aabbcc", anbieter: "apns" }]),
     { ...empfaenger(2, undefined), geraete: null },
+    // Ein Gerät ohne Marke fällt weg, statt einen Aufruf ohne Ziel zu machen.
+    empfaenger(3, [{ token: "", anbieter: "apns" }]),
   ]);
   const r = await rufe(router);
   assertEquals(r.status, 200);
@@ -210,20 +272,59 @@ Deno.test("nichts mehr an Expo: ein altes expo-Gerät wird übersprungen, geraet
   assertEquals(router.aufrufe.filter((a) => a.host === "exp.host"), []);
 });
 
-Deno.test("mehrere Posten: Sammeltitel, kind nur bei einer Art, event_id nur bei einer Veranstaltung", async () => {
-  const e = empfaenger(1, [{ token: "aabbcc", provider: "apns" }], {
-    notification_ids: ["n-1", "n-2"],
-    items: [
-      { kind: "booking_cancelled", title: "A", body: "a", created_at: "2026-10-29T10:00:00Z", event_id: null },
-      { kind: "event_changed", title: "B", body: "b", created_at: "2026-10-29T10:01:00Z", event_id: "e-1" },
+Deno.test("mehrere Einträge gemischt: Sammeltitel, nur das Ziel in den Daten", async () => {
+  const e = empfaenger(1, [{ token: "aabbcc", anbieter: "apns" }], {
+    ids: ["n-1", "n-2"],
+    eintraege: [
+      eintrag({ art: "buchung_storniert", gruppe: "buchung", titel: "A", veranstaltung_id: null, belegung_id: "b-1" }),
+      eintrag({ titel: "B", betrifft_name: "Kai" }),
     ],
   });
   const router = vorgaben([e]);
   await rufe(router);
   assertEquals(router.an(APNS_PFAD)[0].koerper, {
-    aps: { alert: { title: "2 Neuigkeiten vom TC Muckensturm", body: "A · B" }, sound: "default", badge: 2 },
+    aps: { alert: { title: "2 Neuigkeiten vom TC Muckensturm", body: "A · Kai: B" }, sound: "default", badge: 2 },
     ziel: "/nachrichten",
   });
+});
+
+Deno.test("Daten im Push: ziel immer, art, gruppe, veranstaltung_id und belegung_id nur, wenn alle gleich", async () => {
+  const buchung = (felder: Record<string, unknown> = {}) =>
+    eintrag({ art: "buchung_verlegt", gruppe: "buchung", veranstaltung_id: null, belegung_id: "b-1", ...felder });
+  const faelle: [string, Record<string, unknown>[], Record<string, string>][] = [
+    // dieselbe Art, Gruppe und Belegung
+    ["fcm-1", [buchung(), buchung()], { ziel: "/nachrichten", art: "buchung_verlegt", gruppe: "buchung", belegung_id: "b-1" }],
+    // verschiedene Arten, eine Gruppe, verschiedene Belegungen
+    ["fcm-2", [buchung(), buchung({ art: "buchung_storniert", belegung_id: "b-2" })], { ziel: "/nachrichten", gruppe: "buchung" }],
+    // eine Veranstaltung, zwei Arten
+    [
+      "fcm-3",
+      [eintrag(), eintrag({ art: "veranstaltung_nachgerueckt" })],
+      { ziel: "/verein/veranstaltung/e-1", gruppe: "veranstaltung", veranstaltung_id: "e-1" },
+    ],
+    // zwei Gruppen
+    ["fcm-4", [buchung(), eintrag({ art: "buchung_verlegt", gruppe: "verwaltung" })], { ziel: "/nachrichten", art: "buchung_verlegt" }],
+    // ein Eintrag ohne Kennungen
+    ["fcm-5", [eintrag({ art: "antrag_neu", gruppe: "verwaltung", veranstaltung_id: null })], {
+      ziel: "/nachrichten",
+      art: "antrag_neu",
+      gruppe: "verwaltung",
+    }],
+  ];
+  const router = vorgaben(
+    faelle.map(([marke, eintraege], i) => empfaenger(i, [{ token: marke, anbieter: "fcm" }], { eintraege })),
+  );
+  await rufe(router);
+  const daten = Object.fromEntries(
+    router.an(FCM_PFAD).map((a) => {
+      const m = (a.koerper as { message: { token: string; data: Record<string, string> } }).message;
+      return [m.token, m.data];
+    }),
+  );
+  for (const [marke, , erwartet] of faelle) assertEquals(daten[marke], erwartet, marke);
+  for (const d of Object.values(daten)) {
+    assert(!("kind" in d) && !("event_id" in d));
+  }
 });
 
 // ---------------------------------------------------------------------------
@@ -233,8 +334,8 @@ Deno.test("mehrere Posten: Sammeltitel, kind nur bei einer Art, event_id nur bei
 Deno.test("ohne APNs- und FCM-Konfiguration: Geräte übersprungen, Log ohne Marken", async () => {
   const router = vorgaben([
     empfaenger(1, [
-      { token: "geheime-apns-marke", provider: "apns" },
-      { token: "geheime-fcm-marke", provider: "fcm" },
+      { token: "geheime-apns-marke", anbieter: "apns" },
+      { token: "geheime-fcm-marke", anbieter: "fcm" },
     ]),
   ]);
   const r = await rufe(router, { PUSH_AKTIV: "true" });
@@ -244,7 +345,7 @@ Deno.test("ohne APNs- und FCM-Konfiguration: Geräte übersprungen, Log ohne Mar
   assertEquals(router.an(APNS_PFAD), []);
   assertEquals(router.an(FCM_PFAD), []);
   assertEquals(router.an("/token"), []);
-  assertEquals(router.an("/rest/v1/rpc/release_notification_pushes"), []);
+  assertEquals(router.an("/rest/v1/rpc/pushes_freigeben"), []);
   assertEquals(r.log.length, 2);
   for (const zeile of r.log) assert(!/geheime/.test(zeile), zeile);
 });
@@ -261,7 +362,7 @@ Deno.test("unvollständige APNs-Konfiguration oder kaputtes Dienstkonto gilt als
 Deno.test("Trockenlauf ohne PUSH_AKTIV: zeigt die Nachrichten, schickt nichts", async () => {
   const { PUSH_AKTIV: _, ...ohne } = ALLES;
   const router = vorgaben([
-    empfaenger(1, [{ token: "aabbcc", provider: "apns" }, { token: "fcm-1", provider: "fcm" }]),
+    empfaenger(1, [{ token: "aabbcc", anbieter: "apns" }, { token: "fcm-1", anbieter: "fcm" }]),
   ]);
   const r = await rufe(router, ohne);
   assertEquals(r.koerper.trockenlauf, true);
@@ -280,9 +381,9 @@ Deno.test("Trockenlauf ohne PUSH_AKTIV: zeigt die Nachrichten, schickt nichts", 
 Deno.test("APNs 410 und 400 BadDeviceToken: stilllegen; DeviceTokenNotForTopic nicht", async () => {
   const router = vorgaben([
     empfaenger(1, [
-      { token: "weg", provider: "apns" },
-      { token: "kaputt", provider: "apns" },
-      { token: "falschesthema", provider: "apns" },
+      { token: "weg", anbieter: "apns" },
+      { token: "kaputt", anbieter: "apns" },
+      { token: "falschesthema", anbieter: "apns" },
     ]),
   ]).route("POST", APNS_PFAD, (a) => {
     const marke = apnsMarke(a);
@@ -295,7 +396,7 @@ Deno.test("APNs 410 und 400 BadDeviceToken: stilllegen; DeviceTokenNotForTopic n
   assertEquals(stillgelegt(router).sort(), ["kaputt", "weg"]);
   assertEquals(r.koerper.stillgelegt, 2);
   assertEquals(r.koerper.gesendet, 0);
-  assertEquals(router.an("/rest/v1/rpc/release_notification_pushes"), []);
+  assertEquals(router.an("/rest/v1/rpc/pushes_freigeben"), []);
 });
 
 Deno.test("FCM UNREGISTERED, 404 und INVALID_ARGUMENT an der Marke: stilllegen; anderer INVALID_ARGUMENT nicht", async () => {
@@ -312,10 +413,10 @@ Deno.test("FCM UNREGISTERED, 404 und INVALID_ARGUMENT an der Marke: stilllegen; 
   });
   const router = vorgaben([
     empfaenger(1, [
-      { token: "abgemeldet", provider: "fcm" },
-      { token: "unbekannt", provider: "fcm" },
-      { token: "ungueltig", provider: "fcm" },
-      { token: "nachricht-kaputt", provider: "fcm" },
+      { token: "abgemeldet", anbieter: "fcm" },
+      { token: "unbekannt", anbieter: "fcm" },
+      { token: "ungueltig", anbieter: "fcm" },
+      { token: "nachricht-kaputt", anbieter: "fcm" },
     ]),
   ]).route("POST", FCM_PFAD, (a) => {
     const marke = (a.koerper as { message: { token: string } }).message.token;
@@ -334,27 +435,27 @@ Deno.test("FCM UNREGISTERED, 404 und INVALID_ARGUMENT an der Marke: stilllegen; 
 Deno.test("vorübergehender Fehler: freigegeben wird nur, was auf keinem Gerät ankam", async () => {
   const router = vorgaben([
     // Nur ein iPhone, und Apple ist weg: wieder freigeben.
-    empfaenger(1, [{ token: "nur-apns", provider: "apns" }]),
+    empfaenger(1, [{ token: "nur-apns", anbieter: "apns" }]),
     // iPhone weg, aber Android kam an: abgehakt lassen.
-    empfaenger(2, [{ token: "auch-apns", provider: "apns" }, { token: "fcm-2", provider: "fcm" }]),
+    empfaenger(2, [{ token: "auch-apns", anbieter: "apns" }, { token: "fcm-2", anbieter: "fcm" }]),
     // Nur Android, kam an.
-    empfaenger(3, [{ token: "fcm-3", provider: "fcm" }]),
+    empfaenger(3, [{ token: "fcm-3", anbieter: "fcm" }]),
   ]).route("POST", APNS_PFAD, () => ({ status: 503, json: { reason: "ServiceUnavailable" } }));
   const r = await rufe(router);
   assertEquals(r.status, 502);
   assertEquals(r.koerper.ok, false);
   assertMatch(String(r.koerper.meldung), /APNs antwortete mit 503 ServiceUnavailable/);
   assertEquals(r.koerper.gesendet, 2);
-  const [freigabe] = router.an("/rest/v1/rpc/release_notification_pushes");
+  const [freigabe] = router.an("/rest/v1/rpc/pushes_freigeben");
   assertEquals((freigabe.koerper as { p_ids: string[] }).p_ids, ["n-1"]);
   assertEquals(stillgelegt(router), []);
 });
 
 Deno.test("FCM gestört, APNs kommt an: nur die reinen Android-Empfänger werden frei, tote Marken trotzdem stillgelegt", async () => {
   const router = vorgaben([
-    empfaenger(1, [{ token: "fcm-a", provider: "fcm" }]),
-    empfaenger(2, [{ token: "fcm-b", provider: "fcm" }, { token: "ios-2", provider: "apns" }]),
-    empfaenger(3, [{ token: "tot", provider: "apns" }]),
+    empfaenger(1, [{ token: "fcm-a", anbieter: "fcm" }]),
+    empfaenger(2, [{ token: "fcm-b", anbieter: "fcm" }, { token: "ios-2", anbieter: "apns" }]),
+    empfaenger(3, [{ token: "tot", anbieter: "apns" }]),
   ])
     .route("POST", FCM_PFAD, () => ({ status: 503, json: { error: { code: 503, status: "UNAVAILABLE" } } }))
     .route("POST", APNS_PFAD, (a) =>
@@ -363,7 +464,7 @@ Deno.test("FCM gestört, APNs kommt an: nur die reinen Android-Empfänger werden
   const r = await rufe(router);
   assertEquals(r.status, 502);
   assertMatch(String(r.koerper.meldung), /FCM antwortete mit 503 UNAVAILABLE/);
-  const [freigabe] = router.an("/rest/v1/rpc/release_notification_pushes");
+  const [freigabe] = router.an("/rest/v1/rpc/pushes_freigeben");
   assertEquals((freigabe.koerper as { p_ids: string[] }).p_ids, ["n-1"]);
   assertEquals(stillgelegt(router), ["tot"]);
 });
@@ -442,4 +543,14 @@ Deno.test("nebenlaeufig: höchstens n gleichzeitig, Ergebnisse in Eingabereihenf
 Deno.test("freizugeben: gescheitert minus zugestellt, ohne Doppelte", () => {
   assertEquals(freizugeben(["a", "b", "a", "c"], ["b"]), ["a", "c"]);
   assertEquals(freizugeben([], ["a"]), []);
+});
+
+Deno.test("geraeteLesen: wirft nie, ohne Marke fällt weg, unbekannter Anbieter bleibt stehen", () => {
+  assertEquals(geraeteLesen(null), []);
+  assertEquals(geraeteLesen("x"), []);
+  assertEquals(geraeteLesen([{ token: "a", anbieter: "apns" }, { token: "" }, null, { token: "b", anbieter: 3 }, { token: "c", anbieter: "expo" }]), [
+    { token: "a", anbieter: "apns" },
+    { token: "b", anbieter: "" },
+    { token: "c", anbieter: "expo" },
+  ]);
 });

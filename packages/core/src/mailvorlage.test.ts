@@ -5,206 +5,284 @@
  * Vorlage dagegen ist reines TypeScript ohne Laufzeitbindung, und sie ist der
  * Teil mit dem meisten Text: Pluralformen, Escaping, Kürzung. Genau dort
  * entstehen die Fehler, die man erst im Postfach sieht.
- *
- * Die Vorlage liegt deshalb hier und nicht neben der Function — eine Kopie an
- * beiden Orten wäre die schlechtere Lösung: dann gäbe es zwei Vorlagen, und
- * getestet würde die falsche.
  */
 
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
-  betreff, html, mailZiel, text, type Posten,
+  betreff, fussart, html, mailZiel, PFLICHTMAIL_ARTEN, postenLesen, text, type Posten,
 } from "./mailvorlage";
+import { katalog } from "./versand-testhilfe";
 
-function posten(anzahl: number, titel = "Deine Platzbuchung wurde aufgehoben"): Posten[] {
-  return Array.from({ length: anzahl }, (_, i) => ({
-    kind: "booking_displaced",
-    title: `${titel}${anzahl > 1 ? ` ${i + 1}` : ""}`,
-    body: "Die Buchung am 12.08.2026 auf Platz 3 faellt aus: Regen.",
-    created_at: "2026-08-10T16:30:00.000Z",
-  }));
+const SITE = "https://tcm.example";
+
+function eintrag(felder: Partial<Posten> = {}): Posten {
+  return {
+    art: "buchung_verdraengt",
+    gruppe: "buchung",
+    titel: "Deine Platzbuchung wurde aufgehoben",
+    text: "Die Buchung am 12.08.2026 auf Platz 3 fällt aus: Regen.",
+    angelegt_am: "2026-08-10T16:30:00.000Z",
+    betrifft_name: null,
+    veranstaltung_id: null,
+    belegung_id: null,
+    ...felder,
+  };
 }
 
-describe("betreff", () => {
-  it("nimmt bei einer einzelnen Nachricht deren eigenen Titel", () => {
-    // "Deine Platzbuchung wurde aufgehoben" sagt im Posteingang mehr als
-    // "1 Hinweis vom TC Muckensturm".
-    expect(betreff(posten(1))).toBe("Deine Platzbuchung wurde aufgehoben");
+function viele(anzahl: number, felder: Partial<Posten> = {}): Posten[] {
+  return Array.from({ length: anzahl }, (_, i) => eintrag({ titel: `Hinweis ${i + 1}`, ...felder }));
+}
+
+const lastschrift = eintrag({
+  art: "lastschrift_angekuendigt",
+  gruppe: "geld",
+  titel: "Lastschrift am 15.01.2027",
+  text: "Am 15.01.2027 ziehen wir 270,00 Euro von deinem Konto ein.",
+});
+const sommerfest = eintrag({
+  art: "veranstaltung_abgesagt",
+  gruppe: "veranstaltung",
+  titel: "Abgesagt: Sommerfest",
+  text: "Sommerfest am 06.11.2026, 19:00 Uhr, fällt aus.",
+  veranstaltung_id: "e1",
+});
+const antrag = eintrag({
+  art: "antrag_neu",
+  gruppe: "verwaltung",
+  titel: "Neuer Mitgliedsantrag",
+  text: "Erika Mustermann möchte dem Verein beitreten.",
+});
+const angenommen = eintrag({
+  art: "antrag_angenommen",
+  gruppe: "mitgliedschaft",
+  titel: "Willkommen im Verein",
+  text: "Dein Antrag ist angenommen.",
+});
+
+describe("postenLesen", () => {
+  it("liest eine echte Zeile (meine_benachrichtigungen hat dieselben Felder wie eintraege)", () => {
+    // beispiele/meine_benachrichtigungen-eltern.json: eltern@tcm.local, siehe benachrichtigungen.test.ts
+    const datei = join(dirname(fileURLToPath(import.meta.url)), "beispiele", "meine_benachrichtigungen-eltern.json");
+    const [lina] = postenLesen(JSON.parse(readFileSync(datei, "utf-8")));
+    expect(lina).toEqual({
+      art: "buchung_eingetragen",
+      gruppe: "buchung",
+      titel: "Du bist als Mitspieler eingetragen",
+      text: "Kai Elternteil hat dich für 12.12.2026 um 16:00 Uhr auf Platz 3 eingetragen.",
+      angelegt_am: "2026-12-09T18:45:25.94564+00:00",
+      betrifft_name: "Lina Elternteil",
+      veranstaltung_id: null,
+      belegung_id: "733d9104-f424-4b8f-b0fd-a379748217b1",
+    });
   });
 
-  it("zählt bei mehreren", () => {
-    expect(betreff(posten(3))).toBe("3 Hinweise vom TC Muckensturm");
+  it("wirft nie", () => {
+    expect(postenLesen(null)).toEqual([]);
+    expect(postenLesen({})).toEqual([]);
+    expect(postenLesen([null, 3, { art: 1, titel: "T", betrifft_name: 5 }])).toEqual([
+      { art: "", gruppe: "", titel: "", text: "", angelegt_am: "", betrifft_name: null, veranstaltung_id: null, belegung_id: null },
+      { art: "", gruppe: "", titel: "", text: "", angelegt_am: "", betrifft_name: null, veranstaltung_id: null, belegung_id: null },
+      { art: "", gruppe: "", titel: "T", text: "", angelegt_am: "", betrifft_name: null, veranstaltung_id: null, belegung_id: null },
+    ]);
   });
 });
 
-describe("html", () => {
-  it("spricht den Empfänger mit Vornamen an", () => {
-    expect(html("Johanna", posten(1), "https://tcm.example")).toContain("Hallo Johanna,");
-  });
-
-  it("kommt ohne Vornamen aus", () => {
-    const ausgabe = html(null, posten(1), "https://tcm.example");
-    expect(ausgabe).toContain("Hallo,");
-    expect(ausgabe).not.toContain("null");
-  });
-
-  it("verlinkt auf die eigenen Buchungen", () => {
-    expect(html(null, posten(1), "https://tcm.example")).toContain(
-      "https://tcm.example/plan/meine",
-    );
-  });
-
-  it("nennt den Weg zum Abbestellen", () => {
-    expect(html(null, posten(1), "https://tcm.example")).toContain("E-Mails zu\n    Buchungen");
-  });
-
-  it("kürzt lange Listen und sagt, wie viele fehlen", () => {
-    const ausgabe = html(null, posten(25), "https://tcm.example");
-    expect(ausgabe).toContain("… und 5 weitere");
-    // 20 gezeigte Posten, nicht 25
-    expect(ausgabe.split("<li").length - 1).toBe(20);
-  });
-
-  it("maskiert spitze Klammern aus den Daten", () => {
-    // Ein Platzname oder Titel mit < oder & darf das Markup nicht zerreißen -
-    // und schon gar nicht Markup einschleusen.
-    const boese: Posten[] = [
-      {
-        kind: "booking_cancelled",
-        title: '<script>alert("hallo")</script>',
-        body: "Platz 1 & 2",
-        created_at: "2026-08-10T16:30:00.000Z",
-      },
-    ];
-    const ausgabe = html(null, boese, "https://tcm.example");
-    expect(ausgabe).not.toContain("<script>");
-    expect(ausgabe).toContain("&lt;script&gt;");
-    expect(ausgabe).toContain("Platz 1 &amp; 2");
-  });
-});
-
-describe("Mitgliedsanträge sind keine Platzbuchungen", () => {
-  // Über dieselbe Tabelle läuft auch der Hinweis an den Vorstand, dass jemand
-  // beitreten möchte. Der Rahmentext muss das merken, sonst steht ein Antrag
-  // unter „an deinen Platzbuchungen hat sich etwas geändert".
-  const antrag: Posten[] = [
-    {
-      kind: "application_new",
-      title: "Neuer Mitgliedsantrag",
-      body: "Erika Mustermann möchte dem Verein beitreten.",
-      created_at: "2026-08-10T16:30:00.000Z",
-    },
-  ];
-
-  it("wählt eine neutrale Überschrift", () => {
-    const ausgabe = html("Thomas", antrag, "https://tcm.example");
-    expect(ausgabe).toContain("Neues aus dem Verein");
-    expect(ausgabe).not.toContain("Platzbuchungen hat sich etwas geändert");
-  });
-
-  it("verlinkt nicht auf die eigenen Buchungen", () => {
-    const ausgabe = html("Thomas", antrag, "https://tcm.example");
-    expect(ausgabe).not.toContain("/plan/meine");
-    expect(ausgabe).toContain("In der App ansehen");
-  });
-
-  it("gilt auch im Textteil", () => {
-    const ausgabe = text("Thomas", antrag, "https://tcm.example");
-    expect(ausgabe).toContain("es gibt Neues aus dem Verein:");
-    expect(ausgabe).toContain("Zur App: https://tcm.example");
-  });
-
-  it("bleibt beim Buchungstext, wenn nur Buchungen dabei sind", () => {
-    expect(html(null, posten(2), "https://tcm.example")).toContain(
-      "Neues zu deinen Platzbuchungen",
-    );
-  });
-});
-
-describe("Eine angekündigte Lastschrift führt ins Konto", () => {
-  // Sie ist weder eine Platzbuchung noch beiläufige Vereinsnachricht: sie
-  // verlangt eine Handlung, nämlich Deckung auf dem Konto. Wer den Knopf
-  // drückt, muss dort landen, wo Betrag und Fälligkeit stehen.
-  const ankuendigung: Posten[] = [
-    {
-      kind: "charge_announced",
-      title: "Lastschrift am 15.01.2027",
-      body: "Am 15.01.2027 ziehen wir 270,00 Euro von deinem Konto ein.",
-      created_at: "2026-12-20T09:00:00.000Z",
-    },
-  ];
-
-  it("wählt eine Überschrift, die ans Geld erinnert", () => {
-    const ausgabe = html("Thomas", ankuendigung, "https://tcm.example");
-    expect(ausgabe).toContain("Zu deinem Beitragskonto");
-    expect(ausgabe).not.toContain("Neues aus dem Verein");
-  });
-
-  it("verlinkt aufs Konto, nicht auf die Startseite", () => {
-    const ausgabe = html("Thomas", ankuendigung, "https://tcm.example");
-    expect(ausgabe).toContain("https://tcm.example/konto");
-    expect(ausgabe).toContain("Konto ansehen");
-  });
-
-  it("gilt auch im Textteil", () => {
-    const ausgabe = text("Thomas", ankuendigung, "https://tcm.example");
-    expect(ausgabe).toContain("das betrifft dein Konto beim Verein:");
-    expect(ausgabe).toContain("Konto: https://tcm.example/konto");
-  });
-
-  it("fällt auf den neutralen Text zurück, sobald anderes dabei ist", () => {
-    const gemischt = [...ankuendigung, ...posten(1)];
-    const ausgabe = html("Thomas", gemischt, "https://tcm.example");
-    expect(ausgabe).toContain("Neues aus dem Verein");
-  });
-});
-
-describe("text", () => {
-  it("liefert eine Textfassung mit allen Posten", () => {
-    // Eine Mail ohne Textteil landet bei manchen Filtern schneller im Spam.
-    const ausgabe = text("Johanna", posten(2), "https://tcm.example");
-    expect(ausgabe).toContain("Hallo Johanna,");
-    expect(ausgabe).toContain("Deine Platzbuchung wurde aufgehoben 1");
-    expect(ausgabe).toContain("Deine Platzbuchung wurde aufgehoben 2");
-    expect(ausgabe).toContain("https://tcm.example/plan/meine");
-  });
-
-  it("maskiert im Text nichts - dort gibt es kein Markup", () => {
-    const ausgabe = text(null, posten(1), "https://tcm.example");
-    expect(ausgabe).not.toContain("&amp;");
-  });
-});
-
-describe("Veranstaltungen führen zur Veranstaltung", () => {
-  const abgesagt: Posten = {
-    kind: "event_cancelled",
-    title: "Abgesagt: Sommerfest",
-    body: "Sommerfest am 06.11.2026, 19:00 Uhr, Clubhaus faellt aus. Die Gebuehr entfaellt.",
-    created_at: "2026-10-19T10:00:00.000Z",
-    event_id: "e1",
+describe("Einleitung, Knopf und Ziel nach Gruppe", () => {
+  const fall = (posten: Posten[]) => {
+    const h = html(null, posten, SITE);
+    const t = text(null, posten, SITE);
+    return { h, t, ziel: mailZiel(posten, SITE) };
   };
 
-  it("eine Veranstaltung: Knopf auf ihre Seite", () => {
-    expect(mailZiel([abgesagt], "https://tcm.example")).toEqual({
-      href: "https://tcm.example/verein/veranstaltungen/e1",
+  it("nur buchung", () => {
+    const { h, t, ziel } = fall(viele(2));
+    expect(ziel).toEqual({ href: `${SITE}/plan/meine`, knopf: "Meine Buchungen ansehen", kurz: "Meine Buchungen" });
+    expect(h).toContain("an deinen Platzbuchungen hat sich etwas geändert:");
+    expect(h).toContain("Neues zu deinen Platzbuchungen");
+    expect(t).toContain("an deinen Platzbuchungen hat sich etwas geändert:");
+    expect(t).toContain(`Meine Buchungen: ${SITE}/plan/meine`);
+  });
+
+  it("eine Buchung in der Einzahl", () => {
+    const { h, t } = fall([eintrag()]);
+    expect(h).toContain("an deiner Platzbuchung hat sich etwas geändert:");
+    expect(t).toContain("an deiner Platzbuchung hat sich etwas geändert:");
+  });
+
+  it("nur geld", () => {
+    const { h, t, ziel } = fall([lastschrift]);
+    expect(ziel).toEqual({ href: `${SITE}/konto`, knopf: "Konto ansehen", kurz: "Konto" });
+    expect(h).toContain("das betrifft dein Konto beim Verein:");
+    expect(h).toContain("Zu deinem Beitragskonto");
+    expect(t).toContain(`Konto: ${SITE}/konto`);
+  });
+
+  it("nur veranstaltung, eine: Knopf auf ihre Seite", () => {
+    const { h, t, ziel } = fall([sommerfest]);
+    expect(ziel).toEqual({
+      href: `${SITE}/verein/veranstaltungen/e1`,
       knopf: "Veranstaltung ansehen",
       kurz: "Zur Veranstaltung",
     });
-    const ausgabe = html("Eva", [abgesagt], "https://tcm.example");
-    expect(ausgabe).toContain("Neues zu Veranstaltungen");
-    expect(ausgabe).toContain('href="https://tcm.example/verein/veranstaltungen/e1"');
-    expect(text("Eva", [abgesagt], "https://tcm.example"))
-      .toContain("Zur Veranstaltung: https://tcm.example/verein/veranstaltungen/e1");
+    expect(h).toContain("es gibt Neues zu Veranstaltungen im Verein:");
+    expect(h).toContain(`href="${SITE}/verein/veranstaltungen/e1"`);
+    expect(t).toContain(`Zur Veranstaltung: ${SITE}/verein/veranstaltungen/e1`);
   });
 
-  it("mehrere Veranstaltungen: auf die Liste", () => {
-    const zwei = [abgesagt, { ...abgesagt, kind: "event_changed", event_id: "e2" }];
-    expect(mailZiel(zwei, "https://tcm.example").href).toBe("https://tcm.example/verein/veranstaltungen");
+  it("nur veranstaltung, mehrere oder ohne Kennung: auf die Liste", () => {
+    const liste = { href: `${SITE}/verein/veranstaltungen`, knopf: "Veranstaltungen ansehen", kurz: "Veranstaltungen" };
+    expect(mailZiel([sommerfest, { ...sommerfest, veranstaltung_id: "e2" }], SITE)).toEqual(liste);
+    expect(mailZiel([{ ...sommerfest, veranstaltung_id: null }], SITE)).toEqual(liste);
+    expect(mailZiel([sommerfest, { ...sommerfest, veranstaltung_id: null }], SITE)).toEqual(liste);
   });
 
-  it("gemischt mit Buchungen: die Startseite wie bisher", () => {
-    const gemischt = [abgesagt, ...posten(1)];
-    expect(mailZiel(gemischt, "https://tcm.example").href).toBe("https://tcm.example");
-    expect(html(null, gemischt, "https://tcm.example")).toContain("Neues aus dem Verein");
+  it("nur mitgliedschaft", () => {
+    const { h, ziel } = fall([angenommen]);
+    expect(ziel).toEqual({ href: `${SITE}/konto`, knopf: "Konto ansehen", kurz: "Konto" });
+    expect(h).toContain("es gibt Neues zu deiner Mitgliedschaft:");
+  });
+
+  it("nur verwaltung", () => {
+    const { h, t, ziel } = fall([antrag]);
+    expect(ziel).toEqual({ href: `${SITE}/admin`, knopf: "Zur Verwaltung", kurz: "Zur Verwaltung" });
+    expect(h).toContain("in der Verwaltung gibt es etwas zu tun:");
+    expect(h).not.toContain("Platzbuchungen");
+    expect(t).toContain(`Zur Verwaltung: ${SITE}/admin`);
+  });
+
+  it("gemischt: der allgemeine Satz und die Startseite", () => {
+    const { h, t, ziel } = fall([sommerfest, eintrag()]);
+    expect(ziel).toEqual({ href: SITE, knopf: "In der App ansehen", kurz: "Zur App" });
+    expect(h).toContain("es gibt Neues aus dem Verein:");
+    expect(h).toContain("Neues aus dem Verein");
+    expect(t).toContain(`Zur App: ${SITE}`);
+  });
+
+  it("eine unbekannte Gruppe gilt als gemischt", () => {
+    expect(mailZiel([eintrag({ gruppe: "mannschaft" })], SITE).href).toBe(SITE);
+    expect(mailZiel([eintrag({ gruppe: "toString" })], SITE).href).toBe(SITE);
+  });
+});
+
+describe("betreff", () => {
+  it("nimmt bei einer einzelnen Nachricht deren eigenen Titel", () => {
+    expect(betreff([eintrag()])).toBe("Deine Platzbuchung wurde aufgehoben");
+  });
+
+  it("mit betrifft_name der Name davor", () => {
+    expect(betreff([eintrag({ betrifft_name: "Kai" })])).toBe("Kai: Deine Platzbuchung wurde aufgehoben");
+  });
+
+  it("zählt bei mehreren", () => {
+    expect(betreff(viele(3))).toBe("3 Hinweise vom TC Muckensturm");
+  });
+});
+
+describe("Zeilen", () => {
+  it("Titel mit betrifft_name, Text und Zeit", () => {
+    const p = [eintrag({ betrifft_name: "Lina Elternteil" })];
+    const h = html("Eva", p, SITE);
+    expect(h).toContain("<strong>Lina Elternteil: Deine Platzbuchung wurde aufgehoben</strong>");
+    expect(h).toContain("Die Buchung am 12.08.2026 auf Platz 3 fällt aus: Regen.");
+    expect(h).toContain("10.08., 18:30 Uhr");
+    expect(text("Eva", p, SITE)).toContain(
+      "- Lina Elternteil: Deine Platzbuchung wurde aufgehoben\n  Die Buchung am 12.08.2026 auf Platz 3 fällt aus: Regen.\n  10.08., 18:30 Uhr",
+    );
+  });
+
+  it("ohne lesbare Zeit keine kaputte Angabe", () => {
+    expect(html(null, [eintrag({ angelegt_am: "" })], SITE)).not.toContain("Invalid");
+  });
+
+  it("spricht den Empfänger mit Vornamen an und kommt ohne aus", () => {
+    expect(html("Johanna", [eintrag()], SITE)).toContain("Hallo Johanna,");
+    const ohne = html(null, [eintrag()], SITE);
+    expect(ohne).toContain("Hallo,");
+    expect(ohne).not.toContain("null");
+  });
+
+  it("kürzt nach 20 Einträgen und sagt, wie viele fehlen", () => {
+    const h = html(null, viele(25), SITE);
+    expect(h).toContain("… und 5 weitere");
+    expect(h.split("<li").length - 1).toBe(20);
+    const t = text(null, viele(25), SITE);
+    expect(t).toContain("Hinweis 20");
+    expect(t).not.toContain("Hinweis 21");
+    expect(t).toContain("… und 5 weitere. Alle stehen in der App.");
+  });
+
+  it("bei genau 20 kein Rest", () => {
+    expect(html(null, viele(20), SITE)).not.toContain("weitere");
+  });
+});
+
+describe("Maskierung", () => {
+  it("maskiert HTML in Titel, Text und betrifft_name", () => {
+    const boese = eintrag({
+      titel: '<script>alert("hallo")</script>',
+      text: "Platz 1 & 2 <b>",
+      betrifft_name: "<img src=x>",
+    });
+    const h = html("<i>Eva</i>", [boese], SITE);
+    expect(h).not.toContain("<script>");
+    expect(h).not.toContain("<img");
+    expect(h).not.toContain("<i>Eva");
+    expect(h).toContain("&lt;img src=x&gt;: &lt;script&gt;alert(&quot;hallo&quot;)&lt;/script&gt;");
+    expect(h).toContain("Platz 1 &amp; 2 &lt;b&gt;");
+    expect(h).toContain("Hallo &lt;i&gt;Eva&lt;/i&gt;,");
+  });
+
+  it("im Text nichts maskiert - dort gibt es kein Markup", () => {
+    const t = text(null, [eintrag({ text: "Platz 1 & 2" })], SITE);
+    expect(t).toContain("Platz 1 & 2");
+    expect(t).not.toContain("&amp;");
+  });
+});
+
+describe("Fußzeile", () => {
+  const GEWOEHNLICH =
+    "Welche E-Mails du bekommst, stellst du unter Konto → Einwilligungen → E-Mail-Benachrichtigungen ein. In der App stehen immer alle.";
+  const PFLICHT = "Diese E-Mail bekommst du immer: Eine Lastschrift müssen wir dir vorher ankündigen.";
+  const ZUSATZ = "Die Ankündigung einer Lastschrift kommt immer per E-Mail.";
+
+  it("gewöhnlich", () => {
+    expect(fussart([eintrag()])).toBe("gewoehnlich");
+    const t = text(null, [eintrag()], SITE);
+    expect(t).toContain(GEWOEHNLICH);
+    expect(t).not.toContain(ZUSATZ);
+    expect(html(null, [eintrag()], SITE)).toContain(
+      "Welche E-Mails du bekommst, stellst du unter <em>Konto → Einwilligungen → E-Mail-Benachrichtigungen</em> ein. In der App stehen immer alle.",
+    );
+  });
+
+  it("nur Pflichtmails: ohne Hinweis aufs Abstellen", () => {
+    expect(fussart([lastschrift, lastschrift])).toBe("pflicht");
+    for (const ausgabe of [text(null, [lastschrift], SITE), html(null, [lastschrift], SITE)]) {
+      expect(ausgabe).toContain(PFLICHT);
+      expect(ausgabe).not.toContain("Einwilligungen");
+    }
+  });
+
+  it("gemischt: der gewöhnliche Satz und der Zusatz", () => {
+    const p = [lastschrift, eintrag({ art: "mandat_fehlt", gruppe: "geld" })];
+    expect(fussart(p)).toBe("gemischt");
+    expect(text(null, p, SITE)).toContain(`${GEWOEHNLICH} ${ZUSATZ}`);
+    expect(html(null, p, SITE)).toContain(ZUSATZ);
+  });
+
+  it("die alte Einwilligung „E-Mails zu Buchungen“ ist weg", () => {
+    expect(html(null, [eintrag()], SITE)).not.toContain("E-Mails zu");
+    expect(text(null, [eintrag()], SITE)).not.toContain("E-Mails zu");
+  });
+});
+
+describe("PFLICHTMAIL_ARTEN", () => {
+  it("entspricht dem Katalog (pflichtmail = true)", () => {
+    const ausKatalog = katalog().filter((a) => a.pflichtmail).map((a) => a.art).sort();
+    expect(ausKatalog.length).toBeGreaterThan(0);
+    expect([...PFLICHTMAIL_ARTEN].sort()).toEqual(ausKatalog);
   });
 });

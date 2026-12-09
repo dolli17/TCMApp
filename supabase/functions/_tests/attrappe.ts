@@ -8,6 +8,11 @@
  * mitschreibt. So bleibt die Function, wie sie ist - getestet wird genau der
  * Code, der ausgerollt wird.
  *
+ * Jeder RPC-Name, den ein Test vorbereitet oder eine Function ruft, wird gegen
+ * die Funktionen in packages/core/src/database.types.ts geprüft. So fällt ein
+ * vergessener alter Name auf, auch wenn Test und Function denselben Fehler
+ * teilen.
+ *
  * Der Ordner beginnt mit einem Unterstrich, damit "supabase functions deploy"
  * ihn nicht für eine Function hält.
  */
@@ -32,6 +37,43 @@ export interface Aufruf {
   koerper: unknown;
 }
 
+/**
+ * Die Functions, die noch alte RPC-Namen rufen und deshalb ohne die Prüfung
+ * laufen. Paket 4 des Umbaus stellt member-login und mitgliedsantrag um und
+ * nimmt sie hier heraus; danach bleibt die Liste leer.
+ */
+export const OHNE_NAMENSPRUEFUNG: ReadonlySet<string> = new Set(["member-login", "mitgliedsantrag"]);
+
+const TYPEN = new URL("../../../packages/core/src/database.types.ts", import.meta.url);
+
+/** Die Funktionen im Schema public, wie database.types.ts sie nennt. */
+export function rpcNamen(quelle: string = Deno.readTextFileSync(TYPEN)): Set<string> {
+  const zeilen = quelle.split("\n");
+  const schema = zeilen.indexOf("  public: {");
+  const start = zeilen.indexOf("    Functions: {", schema);
+  const namen = new Set<string>();
+  if (schema < 0 || start < 0) return namen;
+  for (let i = start + 1; i < zeilen.length; i++) {
+    const zeile = zeilen[i]!;
+    if (/^ {4}\S/.test(zeile)) break;
+    const treffer = /^ {6}([a-z0-9_]+): \{/.exec(zeile);
+    if (treffer) namen.add(treffer[1]!);
+  }
+  return namen;
+}
+
+let bekannt: Set<string> | null = null;
+
+/** Wirft, wenn es die RPC in database.types.ts nicht gibt. */
+export function pruefeRpc(name: string): void {
+  bekannt ??= rpcNamen();
+  if (!bekannt.has(name)) {
+    throw new Error(`RPC ${name} gibt es nicht in database.types.ts (alter Name?)`);
+  }
+}
+
+const RPC_PFAD = /^\/rest\/v1\/rpc\/([^/]+)$/;
+
 type Antwort = Response | { status?: number; json: unknown };
 type Route = {
   methode: string;
@@ -42,6 +84,17 @@ type Route = {
 export class Router {
   aufrufe: Aufruf[] = [];
   private routen: Route[] = [];
+  /** RPC-Namen gegen database.types.ts prüfen; ladeFunction stellt es für OHNE_NAMENSPRUEFUNG ab. */
+  rpcPruefen = true;
+  /** Vorbereitete RPCs, geprüft beim Laden der Function. */
+  readonly rpcs: string[] = [];
+  /**
+   * RPCs, die die Function gerufen hat und die es nicht gibt. supabase-js
+   * fängt den Fehler aus fetch ab und macht daraus { error }; wertet die
+   * Function das nicht aus, bliebe er still. Der Handler aus ladeFunction
+   * wirft deshalb nach dem Aufruf, wenn hier etwas steht.
+   */
+  readonly unbekannt: string[] = [];
 
   /** Spätere Routen gehen vor: ein Test überschreibt so die Vorgaben. */
   route(methode: string, pfad: string | RegExp, antwort: Route["antwort"]): this {
@@ -51,6 +104,7 @@ export class Router {
 
   /** Eine RPC unter /rest/v1/rpc/<name>. */
   rpc(name: string, antwort: Route["antwort"]): this {
+    this.rpcs.push(name);
     return this.route("POST", `/rest/v1/rpc/${name}`, antwort);
   }
 
@@ -83,6 +137,17 @@ export class Router {
       koerper,
     };
     this.aufrufe.push(aufruf);
+
+    const rpc = RPC_PFAD.exec(url.pathname);
+    if (rpc && this.rpcPruefen) {
+      const name = decodeURIComponent(rpc[1]!);
+      try {
+        pruefeRpc(name);
+      } catch (e) {
+        this.unbekannt.push(name);
+        throw e;
+      }
+    }
 
     const route = this.routen.find((r) => r.methode === req.method && passt(r.pfad, url.pathname));
     if (!route) {
@@ -166,6 +231,11 @@ export async function ladeFunction(
   for (const name of vorher) Deno.env.delete(name);
   for (const [k, v] of Object.entries(env)) Deno.env.set(k, v);
 
+  // Der Name der Function ist der Ordner, in dem index.ts liegt.
+  const name = modul.pathname.split("/").at(-2) ?? "";
+  router.rpcPruefen = !OHNE_NAMENSPRUEFUNG.has(name);
+  if (router.rpcPruefen) router.rpcs.forEach(pruefeRpc);
+
   globalThis.fetch = router.fetch;
 
   let handler: Handler | null = null;
@@ -181,7 +251,14 @@ export async function ladeFunction(
     deno.serve = serve;
   }
   if (!handler) throw new Error("Die Function hat Deno.serve nicht aufgerufen.");
-  return handler;
+  const fertig: Handler = handler;
+  return async (req) => {
+    const res = await fertig(req);
+    if (router.unbekannt.length > 0) {
+      throw new Error(`Die Function rief RPCs, die es nicht gibt: ${router.unbekannt.join(", ")}`);
+    }
+    return res;
+  };
 }
 
 /** Eine POST-Anfrage an die Function. */

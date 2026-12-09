@@ -1,0 +1,22 @@
+[
+  {
+    "name": "ohne betrifft_name",
+    "input": {
+      "n": {
+        "titel": "Deine Buchung wurde storniert",
+        "betrifft_name": null
+      }
+    },
+    "output": "Deine Buchung wurde storniert"
+  },
+  {
+    "name": "mit betrifft_name",
+    "input": {
+      "n": {
+        "titel": "Deine Buchung wurde storniert",
+        "betrifft_name": "Kai"
+      }
+    },
+    "output": "Kai: Deine Buchung wurde storniert"
+  }
+]
