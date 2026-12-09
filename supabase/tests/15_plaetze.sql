@@ -548,7 +548,7 @@ declare a record; el record; k record; v_id uuid;
 begin
   select * into a from tests.person() limit 1;
   select * into el from tests.person('Elternteil', null, true, false) limit 1;
-  select * into k from tests.kind(el.person_id) limit 1;
+  select * into k from tests.kind(el.person_id, true) limit 1;
   v_id := tests.buchung(tests.platz(), tests.slot(2, 10), a.person_id);
 
   perform tests.als(a.auth_id);

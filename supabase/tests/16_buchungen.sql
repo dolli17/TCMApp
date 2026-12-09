@@ -535,7 +535,7 @@ begin
   select * into a from tests.person() limit 1;
   select * into b from tests.person() limit 1;
   select * into el from tests.person('Elternteil', null, true, false) limit 1;
-  select * into k from tests.kind(el.person_id) limit 1;
+  select * into k from tests.kind(el.person_id, true) limit 1;
 
   perform tests.act_as(a.auth_id);
   v_id := public.buchung_anlegen(v_platz, s1, 'doppel', array[b.person_id, k.person_id]);

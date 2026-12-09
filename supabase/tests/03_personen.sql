@@ -83,7 +83,9 @@ begin
       'mein_arbeitsdienst', 'meine_arbeitsstunden',
       -- Paket 8
       'kiosk_geraet_anlegen', 'kiosk_geraet_speichern', 'kiosk_geraet_aktiv_setzen', 'kiosk_geraete', 'theke_melden',
-      'einstellungen_setzen'
+      'einstellungen_setzen', 'benachrichtigungsart_setzen', 'meine_benachrichtigungen', 'meine_ungelesenen',
+      'benachrichtigungen_gelesen', 'push_geraet_anmelden', 'push_geraet_abmelden', 'push_geraet_aktiv',
+      'ist_testadresse'
     ]) n),
     'authenticated ruft genau die RPCs für Person und Verwaltung auf (Pakete 1 bis 8)');
 

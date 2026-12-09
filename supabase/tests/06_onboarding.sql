@@ -50,8 +50,8 @@ begin
   select * into k from tests.kind(e.person_id) limit 1;
 
   return next is((select array_agg(schluessel) from private.onboarding_schritte(a.person_id)),
-    array['passwort', 'stammdaten', 'rechtliches', 'notfallkontakt', 'mandat', 'einwilligungen', 'tennis'],
-    'Die Schritte in ihrer Reihenfolge (Paket 4: mandat nach notfallkontakt)');
+    array['passwort', 'stammdaten', 'rechtliches', 'notfallkontakt', 'mandat', 'einwilligungen', 'tennis', 'einstellungen'],
+    'Die Schritte in ihrer Reihenfolge (Paket 4: mandat nach notfallkontakt, Paket 8: einstellungen am Ende)');
   return next is(private.onboarding_fehlt(a.person_id), array['passwort', 'stammdaten', 'rechtliches', 'mandat'],
     'Für Erwachsene sind Passwort, Stammdaten und Rechtliches Pflicht, mit Paket 4 auch das Mandat');
   return next is(private.onboarding_fehlt(k.person_id), array['stammdaten', 'rechtliches', 'notfallkontakt'],

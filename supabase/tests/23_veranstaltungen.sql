@@ -589,7 +589,7 @@ declare a record; e record; k record; v uuid := tests.veranstaltung(p_plaetze =>
 begin
   select * into a from tests.person() limit 1;
   select * into e from tests.person('Eva') limit 1;
-  select * into k from tests.kind(e.person_id) limit 1;
+  select * into k from tests.kind(e.person_id, true) limit 1;
   perform tests.anmelden(a.auth_id, v);
   perform tests.anmelden(e.auth_id, v, 0, k.person_id::text);
   perform tests.act_as(a.auth_id);
@@ -655,13 +655,13 @@ declare vs record; e record; k1 record; k2 record; p record; pk1 record; pk2 rec
 begin
   select * into vs from tests.person('Vera', 'vorstand') limit 1;
   select * into e from tests.person('Eva') limit 1;                       -- Mitglied mit zwei Kindern
-  select * into k1 from tests.kind(e.person_id) limit 1;
-  select * into k2 from tests.kind(e.person_id) limit 1;
+  select * into k1 from tests.kind(e.person_id, true) limit 1;
+  select * into k2 from tests.kind(e.person_id, true) limit 1;
   select * into p from tests.person('Petra', null, true, false) limit 1;   -- kein Mitglied, zwei Kinder
-  select * into pk1 from tests.kind(p.person_id) limit 1;
-  select * into pk2 from tests.kind(p.person_id) limit 1;
+  select * into pk1 from tests.kind(p.person_id, true) limit 1;
+  select * into pk2 from tests.kind(p.person_id, true) limit 1;
   select * into q from tests.person('Quirin', null, true, false) limit 1; -- kein Mitglied, ein Kind
-  select * into qk from tests.kind(q.person_id) limit 1;
+  select * into qk from tests.kind(q.person_id, true) limit 1;
   select * into n from tests.person('Nicht', null, true, false) limit 1;
 
   perform tests.act_as(vs.auth_id);
@@ -765,7 +765,7 @@ declare e record; k record; vs record; v uuid := tests.veranstaltung(); v_beginn
 begin
   select beginn into v_beginn from public.veranstaltungen where id = v;
   select * into e from tests.person('Eva') limit 1;
-  select * into k from tests.kind(e.person_id) limit 1;
+  select * into k from tests.kind(e.person_id, true) limit 1;
   select * into vs from tests.person('Vera', 'vorstand') limit 1;
   perform tests.anmelden(e.auth_id, v, 0, k.person_id::text);
   perform tests.act_as(vs.auth_id);
@@ -790,7 +790,7 @@ returns setof text language plpgsql as $f$
 declare q record; qk record; v uuid := tests.veranstaltung(p_beginn => now() + interval '5 days', p_schluss => now() + interval '1 day');
 begin
   select * into q from tests.person('Quirin', null, true, false) limit 1;
-  select * into qk from tests.kind(q.person_id) limit 1;
+  select * into qk from tests.kind(q.person_id, true) limit 1;
   perform private.veranstaltungen_erinnern();
   return next is(tests.nachrichten(v, qk.person_id, 'veranstaltung_erinnerung'), 1, 'Das Kind wird erinnert');
   return next is(tests.nachrichten(v, q.person_id, 'veranstaltung_erinnerung'), 1, 'der Elternteil ohne Mitgliedschaft auch');
