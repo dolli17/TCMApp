@@ -272,18 +272,23 @@ describe("Aktionen und Verben", () => {
 });
 
 describe("protokollHandelnde", () => {
-  it("ein Vertreter: beide Namen", () => {
-    const e = { gehandelt_von: EVA, gehandelt_als: "00000000-0000-4000-b000-000000000008" };
-    expect(protokollHandelnde(e, namen)).toBe("Eva Elternteil für Kai Elternteil");
+  it("die handelnde Person ist das Subjekt; für wen, sagt betrifft_id im Vorgang", () => {
+    // Eva bucht für Kai: gehandelt_von ist Eva, gehandelt_als ihr Konto, betrifft_id Kai.
+    const e = { gehandelt_von: EVA, gehandelt_als: "00000000-0000-4000-b000-000000000007" };
+    expect(protokollHandelnde(e, namen)).toBe("Eva Elternteil");
     expect(protokollSatz(eintrag({ ...e, tabelle: "belegungen", aktion: "angelegt", betrifft_id: KAI, kennung: { titel: "Training" } }), namen))
-      .toBe("Eva Elternteil für Kai Elternteil hat Buchung „Training“ für Kai Elternteil angelegt");
+      .toBe("Eva Elternteil hat Buchung „Training“ für Kai Elternteil angelegt");
   });
 
-  it("dieselbe Person, ein Konto ohne Person, unbekannte Namen, die App", () => {
-    expect(protokollHandelnde({ gehandelt_von: VERA, gehandelt_als: "00000000-0000-4000-b000-000000000001" }, namen)).toBe("Vera Vorstand");
+  it("nennt nie zwei Namen, auch wenn das Konto einen anderen Namen hat", () => {
+    expect(protokollHandelnde({ gehandelt_von: EVA, gehandelt_als: "00000000-0000-4000-b000-000000000008" }, namen)).toBe("Eva Elternteil");
+  });
+
+  it("ohne Person das Konto (Theke), ohne beides die App, unbekannte Namen allgemein", () => {
     expect(protokollHandelnde({ gehandelt_von: null, gehandelt_als: "theke" }, (id) => (id === "theke" ? "Theke Clubheim" : undefined)))
       .toBe("Theke Clubheim");
     expect(protokollHandelnde({ gehandelt_von: "x", gehandelt_als: "y" })).toBe("Eine Person");
+    expect(protokollHandelnde({ gehandelt_von: null, gehandelt_als: "y" })).toBe("Ein Konto");
     expect(protokollHandelnde({ gehandelt_von: null, gehandelt_als: null })).toBe("Die App");
   });
 });

@@ -451,18 +451,15 @@ export function protokollVorgang(e: ProtokollEintrag, namen: Namen = KEINE_NAMEN
 }
 
 /**
- * Wer gehandelt hat. Handelt eine Person ueber ein anderes Konto (ein
- * Vertreter fuer die vertretene Person), nennt der Satz beide: "Eva
- * Elternteil für Kai Elternteil". Ohne Person (Theke) steht das Konto da,
- * ohne beides die App.
+ * Wer gehandelt hat: die Person (gehandelt_von). Ohne Person steht das
+ * Konto da, mit dem gehandelt wurde (gehandelt_als, etwa die Theke), ohne
+ * beides die App. Fuer wen gehandelt wurde, steht in betrifft_id; das nennt
+ * protokollVorgang ("… für Kai Elternteil angelegt").
  */
 export function protokollHandelnde(e: Pick<ProtokollEintrag, "gehandelt_von" | "gehandelt_als">, namen: Namen = KEINE_NAMEN): string {
-  const von = e.gehandelt_von ? namen(e.gehandelt_von) : undefined;
-  const als = e.gehandelt_als ? namen(e.gehandelt_als) : undefined;
-  if (von && als && als !== von) return `${von} für ${als}`;
-  if (von) return von;
-  if (als) return als;
-  return e.gehandelt_von || e.gehandelt_als ? "Eine Person" : "Die App";
+  if (e.gehandelt_von) return namen(e.gehandelt_von) ?? "Eine Person";
+  if (e.gehandelt_als) return namen(e.gehandelt_als) ?? "Ein Konto";
+  return "Die App";
 }
 
 /** Der Eintrag als Satz, mit den Handelnden als Subjekt. */
