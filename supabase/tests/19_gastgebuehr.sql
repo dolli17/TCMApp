@@ -319,6 +319,28 @@ begin
     'Ein weiterer Abgleich meldet dieselbe Gebühr nicht noch einmal');
 end; $f$;
 
+/** Frage 3: Eine erlassene überzählige Gastgebühr bleibt still. */
+create or replace function tests.test_gastgebuehr_erlassen_bleibt_still()
+returns setof text language plpgsql as $f$
+declare a record; b record; v_id uuid; v_f uuid;
+        x_0 uuid := tests.platz(); x_1 timestamptz := tests.slot(2, 10);
+begin
+  select * into a from tests.person() limit 1;
+  select * into b from tests.person() limit 1;
+  perform tests.act_as(a.auth_id);
+  v_id := public.buchung_anlegen(x_0, x_1, 'einzel', '{}'::uuid[], array['Gast']);
+  perform set_config('role', 'postgres', true);
+  select id into v_f from public.forderungen where belegung_id = v_id;
+  perform tests.bezahlen(v_f, 'erlass');
+
+  perform tests.act_as(a.auth_id);
+  perform public.buchung_mitspieler_setzen(v_id, array[b.person_id], '{}'::text[]);
+  perform set_config('role', 'postgres', true);
+  return next is(tests.gastgebuehren(v_id), 1, 'Die erlassene Gebühr bleibt stehen');
+  return next is((select count(*)::integer from public.benachrichtigungen where art = 'gastgebuehr_pruefen' and belegung_id = v_id), 0,
+    'die Verwaltung bekommt kein gastgebuehr_pruefen, es ist nichts auszugleichen');
+end; $f$;
+
 select extensions.plan(1);
 select extensions.pass('Tests der Gastgebühr sind eingespielt');
 select * from extensions.finish();

@@ -42,7 +42,8 @@
  * fällig am Spieltag; bei Gebühr 0 keine. Zu viele werden storniert, was sich
  * stornieren lässt zuerst, darin die jüngste. Was sich nicht stornieren
  * lässt, bleibt; die Verwaltung erfährt es (storno_offen aus
- * private.forderung_stornieren oder gastgebuehr_pruefen). Nach Spielbeginn
+ * private.forderung_stornieren oder, wenn bezahlt, gastgebuehr_pruefen). Eine
+ * erlassene bleibt still. Nach Spielbeginn
  * gleicht nur ab, wer volle Rechte hat, und ein Storno lässt die Gebühr
  * stehen. Bezeichnung und Fälligkeit nicht bezahlter Gebühren folgen dem
  * Termin.
@@ -121,7 +122,10 @@ begin
                x.angelegt_am desc, x.id desc
     loop
       exit when v_zuviel = 0;
-      if v_f.stand in ('bezahlt', 'erlassen') then
+      if v_f.stand = 'erlassen' then
+        -- Erlassen: nichts auszugleichen, sie bleibt still stehen.
+        null;
+      elsif v_f.stand = 'bezahlt' then
         -- An die Verwaltung, mit der Belegung (2.6), und je Belegung nur
         -- einmal, solange die Nachricht ungelesen ist: Jeder weitere Abgleich
         -- sieht dieselbe bezahlte Gebühr wieder.
