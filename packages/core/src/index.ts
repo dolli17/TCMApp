@@ -44,3 +44,7 @@ export * from "./arbeitsdienst";
 export * from "./drinks";
 export * from "./benachrichtigungen";
 export * from "./pushvorlage";
+
+// Anmeldung und Antrag (Paket 4)
+export * from "./anmeldedienst";
+export * from "./antrag";
