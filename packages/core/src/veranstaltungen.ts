@@ -18,6 +18,7 @@ import { berlinTime } from "./booking";
 import type { Enums } from "./client";
 import type { Database } from "./database.types";
 import { formatCents } from "./money";
+import type { MitNull, RpcZeile } from "./rpc-zeilen";
 
 /** Enum veranstaltungsart. */
 export type EventKind = Enums<"veranstaltungsart">;
@@ -48,16 +49,6 @@ export const REGISTRATION_STATUS_LABEL: Record<EventRegistrationStatus, string> 
   wartend: "Warteliste",
   abgemeldet: "abgemeldet",
 };
-
-/** Zeile einer RPC, die eine Tabelle liefert, aus database.types.ts. */
-type RpcZeile<N extends keyof Database["public"]["Functions"]> =
-  Database["public"]["Functions"][N]["Returns"] extends readonly (infer Z)[] ? Z : never;
-
-/**
- * Die erzeugten Typen kennen bei RPCs, die eine Tabelle liefern, kein null.
- * Welche Spalten leer sein koennen, steht hier nach dem SQL der Funktion.
- */
-export type MitNull<T, K extends keyof T> = Omit<T, K> & { [P in K]: T[P] | null };
 
 /** Zeile von veranstaltungen_fuer_mich(). */
 export type MitgliedEventZeile = MitNull<

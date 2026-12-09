@@ -40,6 +40,7 @@ export * from "./profil";
 export * from "./schemas";
 export * from "./veranstaltungen";
 export * from "./veranstaltungen-mitglieder";
+export * from "./arbeitsdienst";
 export * from "./drinks";
 export * from "./benachrichtigungen";
 export * from "./pushvorlage";
