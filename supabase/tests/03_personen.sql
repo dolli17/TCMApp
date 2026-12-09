@@ -57,9 +57,18 @@ begin
       'einzug_datei_daten', 'einzug_datei_vermerken', 'einzug_datei_verwerfen', 'einzug_eingereicht',
       'einzug_abbrechen', 'einzug_abgelehnt', 'rueckgabe_erfassen', 'rueckgabe_aufloesen',
       'monatslauf_jetzt', 'meine_forderungen', 'meine_lastschriften', 'forderungen_uebersicht', 'person_finanzen',
-      'forderung_akte', 'einzuege_uebersicht', 'einzug', 'ohne_mandat', 'klaerungen'
+      'forderung_akte', 'einzuege_uebersicht', 'einzug', 'ohne_mandat', 'klaerungen',
+      -- Paket 5
+      'platz_speichern', 'platz_aktiv_setzen', 'plaetze_sortieren', 'belegungsart_speichern',
+      'plaetze_aktiv', 'belegungsarten_aktiv',
+      'buchung_anlegen', 'buchung_stornieren', 'buchung_austragen', 'buchung_mitspielen',
+      'buchung_suche_setzen', 'buchung_mitspieler_setzen', 'mein_kontingent', 'meine_buchungen',
+      'offene_spiele', 'tagesplan', 'buchungsregeln',
+      'buchung_umsetzen', 'sperrung_anlegen', 'sperrung_aendern', 'sperrung_aufheben', 'serie_vorschau',
+      'serie_anlegen', 'serie_aendern', 'serie_beenden', 'serientermin_absagen', 'serien_uebersicht',
+      'plaetze_uebersicht'
     ]) n),
-    'authenticated ruft genau die RPCs für Person und Verwaltung auf (Pakete 1 bis 4)');
+    'authenticated ruft genau die RPCs für Person und Verwaltung auf (Pakete 1 bis 5)');
 
   return next ok(
     has_function_privilege('service_role', 'public.anmeldung_verknuepfen(uuid, uuid)', 'execute')

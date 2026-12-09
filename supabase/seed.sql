@@ -1,5 +1,5 @@
 -- ===========================================================================
--- Testbestand für den lokalen Stack (Umbau, Stand Paket 4)
+-- Testbestand für den lokalen Stack (Umbau, Stand Paket 5)
 --
 -- Nur für Entwicklung und Tests. Alle Personen sind erfunden, alle Adressen
 -- enden auf @tcm.local. Das Passwort gilt nur lokal: tcm-lokal-2026.
@@ -47,6 +47,23 @@
 --                                         (erneut einziehen, Gebühr 3,50 Euro)
 --   ein Einzug im Entwurf                 Bernds Rückläufer und Gebühr, Kais
 --                                         Trainingsgruppe (zahlt Eva)
+--
+-- Paket 5 ergänzt (Belegungsarten stehen in der Migration):
+--
+--   acht Plätze                           Platz 1 bis Platz 8, P1 bis P8,
+--                                         Sandplatz
+--   drei Buchungen der kommenden Woche    Anna mit Gast (morgen 18 Uhr, P1;
+--                                         die Gastgebühr entsteht erst mit
+--                                         Spielbeginn durch den Lauf
+--                                         gastgebuehren_erzeugen, im Seed
+--                                         also keine), Bernd und Clara im
+--                                         Doppel mit Suche (übermorgen 17 Uhr,
+--                                         P2), Kai mit Lina (in drei Tagen
+--                                         16 Uhr, P3)
+--   eine Sperrung                         P8 in vier Tagen 8 bis 12 Uhr,
+--                                         Platzpflege „Linien nachziehen“
+--   eine Serie                            Training mittwochs 18 bis 20 Uhr auf
+--                                         P4, acht Wochen
 --
 -- Die Ids sind fest, damit Tests von Hand und Aufrufe über die lokale API sie
 -- kennen: Personen 00000000-0000-4000-a000-0000000000xx, Anmeldungen
@@ -439,4 +456,61 @@ begin
   perform private.forderung_anlegen(v_kai, (select id from public.mitgliedschaften where person_id = v_kai), 'sonstiges',
                                     6000, 'Trainingsgruppe Herbst', null, current_date);
   perform private.einzug_anlegen(private.fruehester_einzugstag(), null, false, null);
+end $$;
+
+-- ---------------------------------------------------------------------------
+-- Plätze (Paket 5): Platz 1 bis Platz 8, Ids 00000000-0000-4000-c000-0000000000xx
+-- ---------------------------------------------------------------------------
+insert into public.plaetze (id, name, kurzname, zusatz, position)
+select ('00000000-0000-4000-c000-' || lpad(nr::text, 12, '0'))::uuid,
+       'Platz ' || nr, 'P' || nr, 'Sandplatz', nr
+from generate_series(1, 8) nr;
+
+-- ---------------------------------------------------------------------------
+-- Buchungen (Paket 5) in der kommenden Woche, angelegt über die RPC als die
+-- jeweilige Person: Anna mit Gast (die Gastgebühr erzeugt erst der Lauf ab
+-- Spielbeginn; eine vergangene Buchung legt keine RPC an), Bernd mit Clara im Doppel
+-- mit Suche, Kai (Kind mit Zugang) mit Lina.
+-- ---------------------------------------------------------------------------
+do $$
+declare
+  v_heute date := (now() at time zone 'Europe/Berlin')::date;
+begin
+  perform set_config('request.jwt.claims',
+    json_build_object('sub', '00000000-0000-4000-b000-000000000004', 'role', 'authenticated')::text, true);
+  perform public.buchung_anlegen('00000000-0000-4000-c000-000000000001',
+    ((v_heute + 1) + time '18:00') at time zone 'Europe/Berlin', 'einzel', '{}'::uuid[], array['Gast vom Nachbarverein']);
+
+  perform set_config('request.jwt.claims',
+    json_build_object('sub', '00000000-0000-4000-b000-000000000005', 'role', 'authenticated')::text, true);
+  perform public.buchung_anlegen('00000000-0000-4000-c000-000000000002',
+    ((v_heute + 2) + time '17:00') at time zone 'Europe/Berlin', 'doppel',
+    array['00000000-0000-4000-a000-000000000006']::uuid[], '{}'::text[], true);
+
+  perform set_config('request.jwt.claims',
+    json_build_object('sub', '00000000-0000-4000-b000-000000000008', 'role', 'authenticated')::text, true);
+  perform public.buchung_anlegen('00000000-0000-4000-c000-000000000003',
+    ((v_heute + 3) + time '16:00') at time zone 'Europe/Berlin', 'einzel',
+    array['00000000-0000-4000-a000-000000000009']::uuid[]);
+
+  perform set_config('request.jwt.claims', null, true);
+end $$;
+
+-- ---------------------------------------------------------------------------
+-- Sperrung und Serie (Paket 5), angelegt vom Platzwart Paul: Platz 8 in vier
+-- Tagen vormittags gesperrt, Training jeden Mittwoch auf Platz 4 für acht
+-- Wochen.
+-- ---------------------------------------------------------------------------
+do $$
+declare
+  v_heute date := (now() at time zone 'Europe/Berlin')::date;
+begin
+  perform set_config('request.jwt.claims',
+    json_build_object('sub', '00000000-0000-4000-b000-000000000003', 'role', 'authenticated')::text, true);
+  perform public.sperrung_anlegen(array['00000000-0000-4000-c000-000000000008']::uuid[],
+    ((v_heute + 4) + time '08:00') at time zone 'Europe/Berlin',
+    ((v_heute + 4) + time '12:00') at time zone 'Europe/Berlin', 'platzpflege', 'Linien nachziehen');
+  perform public.serie_anlegen('00000000-0000-4000-c000-000000000004', 'training', 3, time '18:00', time '20:00',
+    v_heute, v_heute + 55, 'Mannschaftstraining Herren');
+  perform set_config('request.jwt.claims', null, true);
 end $$;

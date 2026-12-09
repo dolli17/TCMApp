@@ -60,12 +60,7 @@ begin
   return next is((select label from public.settings where key = 'booking.opening_time'),
     'Öffnungszeit', 'Einstellung mit Umlaut');
 
-  -- (d) Forderungsbeschreibung: Gastgebuehr beim Buchen mit Gast
-  perform tests.act_as(a.auth_id);
-  select public.create_booking(v_court, s1, 'einzel', '{}'::uuid[], array['Gast']) into v_id;
-  perform set_config('role', 'postgres', true);
-  return next ok((select description from public.charges where booking_id = v_id and kind = 'guest')
-                 like 'Gastgebühr %', 'Gastgebühr mit Umlaut');
+  -- (d) Gastgebuehr: nach 19_gastgebuehr.sql (test_gastgebuehr_umlaut) uebernommen.
 
   -- (e) Pflichtfeld-Name
   return next is(private.fehlende_stammdaten(date '1990-01-01', 'female', null, '77815', 'Bühl', '1', null),
