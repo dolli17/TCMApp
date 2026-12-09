@@ -144,6 +144,9 @@ declare
   v_id uuid;
 begin
   perform private.pruefe_volle_rechte();
+  -- Dieselbe Sperre wie in anmeldung_verknuepfen: ein Konto wird nie
+  -- gleichzeitig Thekengerät und Person.
+  perform pg_advisory_xact_lock(hashtext('anmeldung:' || coalesce(p_anmeldung::text, '')));
 
   if p_anmeldung is null or not exists (select 1 from auth.users u where u.id = p_anmeldung) then
     raise exception 'Dieses Konto gibt es nicht.' using errcode = 'no_data_found';
@@ -466,6 +469,8 @@ begin
   if p_auth_user_id is null then
     raise exception 'Die Anmeldung fehlt.' using errcode = 'invalid_parameter_value';
   end if;
+  -- Dieselbe Sperre wie in kiosk_geraet_anlegen.
+  perform pg_advisory_xact_lock(hashtext('anmeldung:' || p_auth_user_id::text));
 
   select lower(u.email) into v_email from auth.users u where u.id = p_auth_user_id;
   if not found then

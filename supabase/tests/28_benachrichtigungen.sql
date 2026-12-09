@@ -324,6 +324,13 @@ begin
   return next is(v_id, null, 'Der handelnde Vertreter bekommt keine Nachricht über die eigene Handlung');
   return next is((select count(*)::integer from public.benachrichtigungen where text = 'Eigene Handlung.'), 0, 'auch keine Zeile');
 
+  -- Die Pflichtmail entsteht trotzdem (Vorabankündigung).
+  perform tests.als(e.auth_id);
+  v_id := private.benachrichtigen(k.person_id, k.person_id, 'lastschrift_angekuendigt', 'L', 'Ankündigung.');
+  perform tests.als(null);
+  return next is((select empfaenger_id from public.benachrichtigungen where id = v_id), e.person_id,
+    'Die Pflichtmail kommt auch beim handelnden Vertreter an');
+
   -- Handelt der Vorstand, kommt sie an.
   perform tests.als(v.auth_id);
   v_id := private.benachrichtigen(k.person_id, k.person_id, 'zahlen_beendet', 'Z', 'Vom Vorstand.');
@@ -631,6 +638,10 @@ begin
     'oder ein Push-Gerät angemeldet ist');
   return next is(array[v_o ->> 'mailbenachrichtigung', v_o ->> 'push_geraet'], array[null, 'true'],
     'mein_onboarding: noch keine Wahl, aber ein Gerät');
+
+  update public.push_geraete set stillgelegt_am = now() where person_id = b.person_id;
+  return next is((select erledigt from private.onboarding_schritte(b.person_id) where schluessel = 'einstellungen'), false,
+    'Ein stillgelegtes Gerät zählt nicht, wie in mein_onboarding');
 end; $f$;
 
 select extensions.plan(1);

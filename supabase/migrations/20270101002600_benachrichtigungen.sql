@@ -188,7 +188,7 @@ create function public.ist_testadresse(p_email text)
 returns boolean
 language sql
 immutable
-security definer
+security definer   -- alle RPCs in public (01 test_funktionen_mit_search_path)
 set search_path = ''
 as $$
   select coalesce(
@@ -421,7 +421,10 @@ declare
   v_an uuid := coalesce(private.nachricht_empfaenger(p_empfaenger), p_empfaenger);
   v_id uuid;
 begin
-  if v_an is distinct from p_empfaenger and v_an = private.handelnde_person() then
+  -- Die Pflichtmail (Vorabankündigung) entsteht immer, auch wenn der
+  -- Vertreter selbst gehandelt hat.
+  if v_an is distinct from p_empfaenger and v_an = private.handelnde_person()
+     and not (p_art = any (private.pflichtmail_arten())) then
     return null;
   end if;
 
@@ -689,7 +692,7 @@ as $$
         exists (select 1 from public.merkmale m
                  join public.merkmalsarten a on a.id = m.merkmalsart_id
                  where m.person_id = p.id and a.code = 'mailbenachrichtigung')
-        or exists (select 1 from public.push_geraete g where g.person_id = p.id))
+        or exists (select 1 from public.push_geraete g where g.person_id = p.id and g.stillgelegt_am is null))
   ) as s(reihe, schluessel, pflicht, erledigt)
   where p.id = p_person
   order by s.reihe;
