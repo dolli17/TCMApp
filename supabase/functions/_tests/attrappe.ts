@@ -88,6 +88,13 @@ export class Router {
   rpcPruefen = true;
   /** Vorbereitete RPCs, geprüft beim Laden der Function. */
   readonly rpcs: string[] = [];
+  /**
+   * RPCs, die die Function gerufen hat und die es nicht gibt. supabase-js
+   * fängt den Fehler aus fetch ab und macht daraus { error }; wertet die
+   * Function das nicht aus, bliebe er still. Der Handler aus ladeFunction
+   * wirft deshalb nach dem Aufruf, wenn hier etwas steht.
+   */
+  readonly unbekannt: string[] = [];
 
   /** Spätere Routen gehen vor: ein Test überschreibt so die Vorgaben. */
   route(methode: string, pfad: string | RegExp, antwort: Route["antwort"]): this {
@@ -132,7 +139,15 @@ export class Router {
     this.aufrufe.push(aufruf);
 
     const rpc = RPC_PFAD.exec(url.pathname);
-    if (rpc && this.rpcPruefen) pruefeRpc(decodeURIComponent(rpc[1]!));
+    if (rpc && this.rpcPruefen) {
+      const name = decodeURIComponent(rpc[1]!);
+      try {
+        pruefeRpc(name);
+      } catch (e) {
+        this.unbekannt.push(name);
+        throw e;
+      }
+    }
 
     const route = this.routen.find((r) => r.methode === req.method && passt(r.pfad, url.pathname));
     if (!route) {
@@ -236,7 +251,14 @@ export async function ladeFunction(
     deno.serve = serve;
   }
   if (!handler) throw new Error("Die Function hat Deno.serve nicht aufgerufen.");
-  return handler;
+  const fertig: Handler = handler;
+  return async (req) => {
+    const res = await fertig(req);
+    if (router.unbekannt.length > 0) {
+      throw new Error(`Die Function rief RPCs, die es nicht gibt: ${router.unbekannt.join(", ")}`);
+    }
+    return res;
+  };
 }
 
 /** Eine POST-Anfrage an die Function. */

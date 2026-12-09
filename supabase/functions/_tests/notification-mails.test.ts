@@ -23,6 +23,7 @@ import {
   pgFehler,
   Router,
   rpcNamen,
+  URL_,
 } from "./attrappe.ts";
 
 const MODUL = new URL("../notification-mails/index.ts", import.meta.url);
@@ -318,4 +319,25 @@ Deno.test("Attrappe: die RPCs dieser Function stehen in database.types.ts", () =
   }
   // Nur das Schema public, nicht graphql_public.
   assert(!namen.has("graphql"));
+});
+
+Deno.test("Attrappe: ruft die Function einen unbekannten Namen, scheitert der Aufruf", async () => {
+  const router = vorgaben();
+  const handler = await ladeFunction(MODUL, router);
+  // Wie eine Function, die nach dem Laden einen alten Namen ruft.
+  let fehler: unknown = null;
+  try {
+    await router.fetch(`${URL_}/rest/v1/rpc/release_notification_mails`, { method: "POST", body: "{}" });
+  } catch (e) {
+    fehler = e;
+  }
+  assertMatch(String(fehler), /release_notification_mails gibt es nicht/);
+  assertEquals(router.unbekannt, ["release_notification_mails"]);
+  let danach: unknown = null;
+  try {
+    await handler(anfrage({}, { token: `Bearer ${DIENST}` }));
+  } catch (e) {
+    danach = e;
+  }
+  assertMatch(String(danach), /rief RPCs, die es nicht gibt: release_notification_mails/);
 });
