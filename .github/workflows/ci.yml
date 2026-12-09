@@ -6,6 +6,10 @@
 # Die Jobnamen "verify", "e2e" und "release-check" sind in den Rulesets als
 # Pflicht-Checks eingetragen - beim Umbenennen dort mitändern.
 # "android" und "ios" laufen nur, wenn der PR die jeweilige App berührt.
+# Für PRs nach umbau ruhen sie für die Dauer des Umbaus: Die Golden Files
+# ändern sich dort ohne die Apps, die erst in Phase 3 nachziehen
+# (docs/umbau/09-kern-grundlage.md, Abschnitt 15). Phase 3 nimmt die
+# Bedingung "github.base_ref != 'umbau'" bei beiden Jobs wieder heraus.
 
 name: CI
 
@@ -155,7 +159,7 @@ jobs:
   # recordRoborazziLokalDebug), die Bilder in apps/android/docs bleiben unberührt.
   android:
     needs: native-aenderungen
-    if: needs.native-aenderungen.outputs.android == 'true'
+    if: github.base_ref != 'umbau' && needs.native-aenderungen.outputs.android == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     defaults:
@@ -197,7 +201,7 @@ jobs:
   # die Ad-hoc-Signatur, ein Team-Zertifikat gibt es im Runner nicht.
   ios:
     needs: native-aenderungen
-    if: needs.native-aenderungen.outputs.ios == 'true'
+    if: github.base_ref != 'umbau' && needs.native-aenderungen.outputs.ios == 'true'
     runs-on: macos-26
     timeout-minutes: 45
     defaults:

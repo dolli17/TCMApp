@@ -18,15 +18,25 @@
 # Umgebung (setzt die CI, lokal reichen die Vorgaben):
 #   ZIEL    Branch, gegen den der PR geht      (Vorgabe: origin/main)
 #   QUELLE  Name des eigenen Branches          (Vorgabe: der ausgecheckte)
-#   UMBAU_PHASE  Phase des Datenmodell-Umbaus  (Vorgabe: 1)
+#   UMBAU_PHASE  Phase des Datenmodell-Umbaus  (Vorgabe: 2)
 #
 # Umbau des Datenmodells (docs/datenmodell-zielbild.md, "Umsetzung"): Auf dem
-# Branch umbau wächst die Prüfung mit den Phasen. In Phase 1 entsteht nur die
-# Datenbank, Web und Apps bauen gegen das neue Schema noch nicht. Dann laufen
-# nur die Namen der Migrationen, db:reset und pgTAP. Ab UMBAU_PHASE=2 laufen
-# wieder Typecheck, Lint, Vitest, Deno und next build, und die Prüfung der
-# database.types.ts kommt zurück. Nach dem Merge von umbau nach main entfällt
-# die Unterscheidung wieder.
+# Branch umbau wächst die Prüfung in drei Stufen mit den Phasen. Die CI setzt
+# den Schalter nicht, es gilt die Vorgabe hier.
+#
+#   Stufe 1 (UMBAU_PHASE=1)  nur die Datenbank: Namen der Migrationen,
+#                            db:reset, pgTAP.
+#   Stufe 2 (UMBAU_PHASE=2)  dazu der Kern ohne die Clients: nach db:reset die
+#                            Prüfung der database.types.ts, Typecheck und
+#                            Vitest von @tcm/core, Typecheck von @tcm/ui,
+#                            Typecheck und Vitest von @tcm/import, ESLint über
+#                            packages, supabase/functions, tools und scripts,
+#                            Deno. Web und Apps ruhen
+#                            (docs/umbau/09-kern-grundlage.md, Abschnitt 5).
+#   Stufe 3 (UMBAU_PHASE=3)  alles wie auf main: pnpm verify (Typecheck, Lint
+#                            über alles, Vitest, pgTAP), Deno, next build.
+#
+# Nach dem Merge von umbau nach main entfällt die Unterscheidung wieder.
 
 set -euo pipefail
 
@@ -38,7 +48,7 @@ cd "$WURZEL"
 export TZ="${TZ:-Europe/Berlin}"
 
 ZIEL="${ZIEL:-origin/main}"
-UMBAU_PHASE="${UMBAU_PHASE:-1}"
+UMBAU_PHASE="${UMBAU_PHASE:-2}"
 QUELLE="${QUELLE:-$(git branch --show-current)}"
 
 # In GitHub Actions je Abschnitt eine einklappbare Gruppe, lokal eine Überschrift.
@@ -102,19 +112,22 @@ echo "ok ($API_URL)"
 # Wer eine Migration anlegt und "pnpm db:types" vergisst, bekäme sonst einen
 # grünen Typecheck gegen veraltete Typen. Die CLI kommt aus dem Lockfile,
 # lokal und in der CI erzeugt also dieselbe Version die Datei.
-if [ "$UMBAU_PHASE" -lt 2 ]; then
+# Stufe 3 prüft hier gegen den Stand des Stacks (wie auf main), Stufe 2 nach
+# ihrem db:reset (unten), Stufe 1 gar nicht.
+typen_pruefen() {
   abschnitt "database.types.ts passt zu den Migrationen"
-  echo "Umbau Phase $UMBAU_PHASE - ruht bis Phase 2."
-else
-abschnitt "database.types.ts passt zu den Migrationen"
-TYPEN="$(mktemp)"
-trap 'rm -f "$TYPEN"' EXIT
-pnpm exec supabase gen types typescript --local > "$TYPEN"
-if ! diff -u packages/core/src/database.types.ts "$TYPEN"; then
-  echo "::error file=packages/core/src/database.types.ts::Die Typen passen nicht zu den Migrationen. Lokal 'pnpm db:reset && pnpm db:types' ausführen und die Datei einchecken (danach 'pnpm --filter @tcm/core build:app-api')."
-  exit 1
-fi
-echo "ok"
+  TYPEN="$(mktemp)"
+  trap 'rm -f "$TYPEN"' EXIT
+  pnpm exec supabase gen types typescript --local > "$TYPEN"
+  if ! diff -u packages/core/src/database.types.ts "$TYPEN"; then
+    echo "::error file=packages/core/src/database.types.ts::Die Typen passen nicht zu den Migrationen. Lokal 'pnpm db:reset && pnpm db:types' ausführen und die Datei einchecken (danach 'pnpm --filter @tcm/core build:app-api')."
+    exit 1
+  fi
+  echo "ok"
+}
+
+if [ "$UMBAU_PHASE" -ge 3 ]; then
+  typen_pruefen
 fi
 
 # --- Bash-Wächter der Agenten ------------------------------------------------
@@ -134,15 +147,43 @@ abschnitt "Wackelnde E2E-Tests (scripts/e2e-flaky.mjs)"
 node scripts/e2e-flaky.test.mjs
 
 # --- 4. Typecheck, Lint, Vitest, pgTAP ---------------------------------------
-if [ "$UMBAU_PHASE" -lt 2 ]; then
-  # Phase 1: Web und Apps bauen gegen das neue Schema noch nicht. Geprüft
-  # wird die Datenbank aus dem Stand der Migrationen und des Seeds.
+if [ "$UMBAU_PHASE" -lt 3 ]; then
+  # Stufen 1 und 2: Web und Apps bauen gegen das neue Schema noch nicht.
+  # Geprüft wird die Datenbank aus dem Stand der Migrationen und des Seeds,
+  # in Stufe 2 dazu der Kern.
   abschnitt "Datenbank neu aufsetzen (db:reset, Umbau Phase $UMBAU_PHASE)"
   pnpm db:reset
+  if [ "$UMBAU_PHASE" -ge 2 ]; then
+    typen_pruefen
+  fi
   abschnitt "pgTAP (db:test)"
   pnpm db:test
+
+  if [ "$UMBAU_PHASE" -lt 2 ]; then
+    [ "$OFFEN" = 1 ] && echo "::endgroup::"
+    printf '\nAlles grün (Umbau Stufe 1: Typecheck, Lint, Vitest, Deno und next build ruhen).\n'
+    exit 0
+  fi
+
+  abschnitt "Kern: Typecheck und Vitest (@tcm/core)"
+  pnpm --filter @tcm/core typecheck
+  pnpm --filter @tcm/core test
+
+  abschnitt "Design-Tokens: Typecheck (@tcm/ui)"
+  pnpm --filter @tcm/ui typecheck
+
+  abschnitt "Import: Typecheck und Vitest (@tcm/import)"
+  pnpm --filter @tcm/import typecheck
+  pnpm --filter @tcm/import test
+
+  abschnitt "ESLint (packages, supabase/functions, tools, scripts)"
+  pnpm exec eslint packages supabase/functions tools scripts
+
+  abschnitt "Edge Functions (Deno)"
+  pnpm test:functions
+
   [ "$OFFEN" = 1 ] && echo "::endgroup::"
-  printf '\nAlles grün (Umbau Phase %s: Typecheck, Lint, Vitest, Deno und next build ruhen).\n' "$UMBAU_PHASE"
+  printf '\nAlles grün (Umbau Stufe 2: Typecheck und Lint von apps/web, die Tests von @tcm/ui und apps/web, next build, iOS und Android ruhen).\n'
   exit 0
 fi
 

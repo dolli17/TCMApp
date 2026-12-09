@@ -1,5 +1,7 @@
 # API-Vertrag der App
 
+> **Umbau des Datenmodells:** Diese Datei beschreibt den Stand vor dem Umbau (`docs/datenmodell-zielbild.md`). Die Namen der RPCs, Tabellen und Felder gibt es im neuen Schema nicht mehr, und [`app-api.json`](app-api.json) ist bis auf die Auth-Aufrufe leer. Paket 5 der Phase 2 (`docs/umbau/09-kern-grundlage.md`) füllt die Listen neu und schreibt diese Datei neu.
+
 Stand: 10.11.2026 · Quelle: die frühere Expo-App in `apps/mobile` (Datenschicht `src/lib/daten.ts`, `src/lib/push.ts`, `src/lib/verwaltung/*.ts`). Sie ist aus dem Repo entfernt; nachlesen in der Git-Historie (`git show 9097399:apps/mobile/…`).
 
 Hier steht, was die App mit Supabase spricht: 51 RPCs, 9 direkte Tabellenzugriffe, ein Realtime-Kanal und die Auth-Aufrufe. Die nativen Apps (iOS, Android) müssen genau das abdecken, nicht mehr und nicht weniger. Statt der Tabellenzugriffe nehmen sie die RPCs aus [„Neu für die nativen Apps“](#neu-für-die-nativen-apps). Fahrplan: [`native-apps.md`](../native-apps.md).

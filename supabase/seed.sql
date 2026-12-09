@@ -14,6 +14,16 @@
 --   ein ausgetretenes Mitglied            Konto bleibt, Mitgliedschaft beendet
 --   eine gesperrte Person                 Sperre durch den Vorstand
 --
+-- Phase 2, Paket 0 ergänzt:
+--
+--   eine Person, für die nur gezahlt wird Pia Platzwart, erwachsen, ohne
+--                                         Zugang; Paul zahlt ihren Beitrag,
+--                                         vertritt sie aber nicht (ich() von
+--                                         platzwart@tcm.local: art = zahler).
+--                                         Mitglied erst seit diesem Jahr,
+--                                         damit das Vorjahr im Arbeitsdienst
+--                                         sie nicht betrifft
+--
 -- Paket 2 ergänzt:
 --
 --   drei Rechtstexte (Satzung, Beitragsordnung, Datenschutz) und die
@@ -188,7 +198,8 @@ from (values
   (8,  'Kai',   'Elternteil',  'maennlich', 'herr',   '2013-05-10', 'kai@tcm.local'),
   (9,  'Lina',  'Elternteil',  'weiblich',  'frau',   '2018-09-03', null),
   (10, 'Otto',  'Ausgetreten', 'maennlich', 'herr',   '1955-12-01', 'ausgetreten@tcm.local'),
-  (11, 'Gerd',  'Gesperrt',    'maennlich', 'herr',   '1968-08-20', 'gesperrt@tcm.local')
+  (11, 'Gerd',  'Gesperrt',    'maennlich', 'herr',   '1968-08-20', 'gesperrt@tcm.local'),
+  (13, 'Pia',   'Platzwart',   'weiblich',  'frau',   '2004-08-15', null)
 ) as p (nr, vorname, nachname, geschlecht, anrede, geburtsdatum, email);
 
 -- Die Sperre setzt der Vorstand.
@@ -220,6 +231,14 @@ from (values
   (10, '9',  '1990-04-01', '2025-12-31', null, 'keins'),
   (11, '10', '2012-04-01', null,         null, 'keins')
 ) as m (nr, nummer, beginn, ende, zahler, spielrecht);
+
+-- Pia (13) ist erwachsen; Paul (3) zahlt für sie, ohne sie zu vertreten.
+-- Beginn am 1. Januar dieses Jahres: Das Vorjahr im Arbeitsdienst betrifft
+-- sie nicht.
+insert into public.mitgliedschaften (person_id, nummer, beginn, zahler_id, spielrecht)
+values ('00000000-0000-4000-a000-000000000013', '12',
+        make_date(extract(year from current_date)::integer, 1, 1),
+        '00000000-0000-4000-a000-000000000003', 'keins');
 
 -- ---------------------------------------------------------------------------
 -- Rollen

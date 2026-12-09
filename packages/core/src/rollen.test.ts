@@ -1,50 +1,73 @@
 import { describe, expect, it } from "vitest";
-import { hatPlatzRechte, hatVolleRechte, rollenLabel, rollenMarken } from "./rollen";
+import { hatPlatzRechte, hatVolleRechte, ROLLEN, rollenLabel, rollenMarken } from "./rollen";
+
+describe("ROLLEN", () => {
+  it("Vorstand, App Admin, Platzwart in dieser Reihenfolge", () => {
+    expect(ROLLEN.map((r) => r.rolle)).toEqual(["vorstand", "app_admin", "platzwart"]);
+  });
+
+  it("volle Rechte brauchen einen Zugang, der Platzwart nicht", () => {
+    expect(ROLLEN.map((r) => [r.rolle, r.brauchtZugang])).toEqual([
+      ["vorstand", true],
+      ["app_admin", true],
+      ["platzwart", false],
+    ]);
+  });
+});
 
 describe("hatVolleRechte", () => {
   it("Vorstand und App Admin dürfen alles", () => {
-    expect(hatVolleRechte(["member", "admin"])).toBe(true);
-    expect(hatVolleRechte(["member", "board"])).toBe(true);
+    expect(hatVolleRechte(["vorstand"])).toBe(true);
+    expect(hatVolleRechte(["platzwart", "app_admin"])).toBe(true);
   });
 
-  it("Platzwart und Spieler nicht", () => {
-    expect(hatVolleRechte(["member", "groundskeeper"])).toBe(false);
-    expect(hatVolleRechte(["member"])).toBe(false);
+  it("Platzwart und Personen ohne Rolle nicht", () => {
+    expect(hatVolleRechte(["platzwart"])).toBe(false);
     expect(hatVolleRechte([])).toBe(false);
+  });
+
+  it("alte englische Werte zählen nicht mehr", () => {
+    expect(hatVolleRechte(["board", "admin"])).toBe(false);
   });
 });
 
 describe("hatPlatzRechte", () => {
   it("Vorstand, App Admin und Platzwart verwalten die Plätze", () => {
-    expect(hatPlatzRechte(["member", "admin"])).toBe(true);
-    expect(hatPlatzRechte(["member", "board"])).toBe(true);
-    expect(hatPlatzRechte(["member", "groundskeeper"])).toBe(true);
+    expect(hatPlatzRechte(["vorstand"])).toBe(true);
+    expect(hatPlatzRechte(["app_admin"])).toBe(true);
+    expect(hatPlatzRechte(["platzwart"])).toBe(true);
   });
 
-  it("ein Spieler nicht", () => {
-    expect(hatPlatzRechte(["member"])).toBe(false);
+  it("ohne Rolle nicht", () => {
     expect(hatPlatzRechte([])).toBe(false);
+    expect(hatPlatzRechte(["groundskeeper"])).toBe(false);
   });
 });
 
 describe("rollenLabel", () => {
-  it("übersetzt die Schlüssel", () => {
-    expect(rollenLabel("member")).toBe("Spieler");
-    expect(rollenLabel("board")).toBe("Vorstand");
-    expect(rollenLabel("admin")).toBe("App Admin");
-    expect(rollenLabel("groundskeeper")).toBe("Platzwart");
+  it("übersetzt die Werte", () => {
+    expect(rollenLabel("vorstand")).toBe("Vorstand");
+    expect(rollenLabel("app_admin")).toBe("App Admin");
+    expect(rollenLabel("platzwart")).toBe("Platzwart");
+  });
+
+  it("kein Sonderfall mehr für member; Unbekanntes bleibt stehen", () => {
+    expect(rollenLabel("member")).toBe("member");
   });
 });
 
 describe("rollenMarken", () => {
-  it("führt Rollen und Eigenschaften zusammen, ohne Spieler", () => {
-    expect(
-      rollenMarken({ roles: ["member", "groundskeeper", "board"], is_trainer: true, is_team_captain: true }),
-    ).toEqual(["Vorstand", "Platzwart", "Trainer", "Mannschaftsführer"]);
+  it("nur die Rollen, in der Reihenfolge von ROLLEN", () => {
+    expect(rollenMarken(["platzwart", "vorstand"])).toEqual(["Vorstand", "Platzwart"]);
   });
 
-  it("ist leer für ein einfaches Mitglied", () => {
-    expect(rollenMarken({ roles: ["member"] })).toEqual([]);
-    expect(rollenMarken({})).toEqual([]);
+  it("leer ohne Rollen", () => {
+    expect(rollenMarken([])).toEqual([]);
+    expect(rollenMarken(null)).toEqual([]);
+    expect(rollenMarken(undefined)).toEqual([]);
+  });
+
+  it("unbekannte Werte fallen weg", () => {
+    expect(rollenMarken(["trainer", "app_admin"])).toEqual(["App Admin"]);
   });
 });

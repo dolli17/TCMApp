@@ -1,6 +1,10 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
-  ALLGEMEINER_FEHLER_TEXT, VERBINDUNGSFEHLER_TEXT, isNetworkError, isSlotConflict, translateDbError,
+  ALLGEMEINER_FEHLER_TEXT, CONSTRAINT_TEXTE, HANDELN_ABGELEHNT_TEXT, PLATZ_BELEGT_TEXT, VERBINDUNGSFEHLER_TEXT,
+  isNetworkError, isSlotConflict, istHandelnAbgelehnt, translateDbError,
 } from "./errors";
 
 /**
@@ -11,83 +15,94 @@ import {
  * Punkt. Diese Tests halten den Zusammenhang fest.
  */
 
+const MIGRATIONEN = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "supabase", "migrations");
+const SQL = readdirSync(MIGRATIONEN)
+  .filter((d) => d.endsWith(".sql"))
+  .map((d) => readFileSync(join(MIGRATIONEN, d), "utf-8"))
+  .join("\n");
+
+describe("CONSTRAINT_TEXTE gegen die Migrationen", () => {
+  it.each(Object.keys(CONSTRAINT_TEXTE))("%s steht in supabase/migrations", (name) => {
+    // Faellt ein Constraint weg oder wird umbenannt, faellt das hier auf.
+    expect(SQL).toMatch(new RegExp(`\\b(constraint|index)\\s+${name}\\b`));
+  });
+
+  it("jeder Text ist ein Satz und ohne Fachwort der Datenbank", () => {
+    for (const text of Object.values(CONSTRAINT_TEXTE)) {
+      expect(text).toMatch(/[.!?]$/);
+      expect(text).not.toMatch(/constraint|violates|_/);
+    }
+  });
+});
+
+describe("Wortlaute, die der Kern erkennt, stehen in den Migrationen", () => {
+  it.each([PLATZ_BELEGT_TEXT, HANDELN_ABGELEHNT_TEXT])("%s", (satz) => {
+    expect(SQL).toContain(`'${satz}'`);
+  });
+});
+
 describe("translateDbError", () => {
-  it("erkennt einen Constraint am Namen in der Meldung", () => {
-    const text = translateDbError({
-      message: 'duplicate key value violates unique constraint "members_email_key"',
-      code: "23505",
-    });
-    expect(text).toBe("Diese E-Mail-Adresse wird bereits verwendet.");
+  it.each(Object.entries(CONSTRAINT_TEXTE))("erkennt %s", (name, text) => {
+    expect(translateDbError({ message: `duplicate key value violates unique constraint "${name}"`, code: "23505" }))
+      .toBe(text);
   });
 
   it("erkennt einen Constraint auch, wenn er nur in details steht", () => {
-    const text = translateDbError({
-      message: "irgendwas",
-      details: "Key (member_id)=(…) conflicts with memberships_one_open_per_member",
-    });
-    expect(text).toBe("Dieses Mitglied hat bereits eine laufende Mitgliedschaft.");
+    expect(
+      translateDbError({ message: "irgendwas", details: "Key (person_id)=(…) conflicts with mitgliedschaften_ohne_ueberschneidung" }),
+    ).toBe("Die Mitgliedschaft überschneidet sich mit einer anderen derselben Person.");
   });
 
-  it("kennt die Constraints der Mitgliederverwaltung", () => {
-    expect(translateDbError({ message: "members_nuliga_id_key" })).toContain("nuLiga-Id");
-    expect(translateDbError({ message: "members_emergency_contact_paarweise" })).toContain(
-      "auch ein Name",
-    );
+  it("der Ausschluss gegen Doppelbelegung sagt dasselbe wie die RPC", () => {
+    expect(
+      translateDbError({
+        message: 'conflicting key value violates exclusion constraint "belegungen_keine_ueberschneidung"',
+        code: "23P01",
+      }),
+    ).toBe(PLATZ_BELEGT_TEXT);
   });
 
-  it("reicht eine fuer Menschen geschriebene RPC-Meldung durch", () => {
-    const satz = "Der letzte Administrator kann die Rolle nicht abgeben.";
+  it("reicht eine für Menschen geschriebene RPC-Meldung durch", () => {
+    const satz = "Die letzte Person mit vollen Rechten kann die Rolle nicht abgeben.";
     expect(translateDbError({ message: satz, code: "23514" })).toBe(satz);
+    expect(translateDbError({ message: HANDELN_ABGELEHNT_TEXT, code: "42501" })).toBe(HANDELN_ABGELEHNT_TEXT);
   });
 
   it("reicht die Doppelbelegung einer Person durch, ohne sie als belegten Platz zu werten", () => {
-    // Der Platz ist frei, nur die Person steht schon woanders. Die Oberflaeche
-    // soll den Namen und den anderen Platz zeigen, nicht "Platz belegt".
     const fehler = { message: "Robin Heinzler spielt zu dieser Zeit schon auf Platz 2.", code: "23514" };
     expect(translateDbError(fehler)).toBe(fehler.message);
     expect(isSlotConflict(fehler)).toBe(false);
   });
 
-  it("reicht die Meldungen der Mitspielersuche mit Filtern durch", () => {
-    // join_booking lehnt ab, wer nicht zur Suche passt; create_booking und
-    // set_partner_wanted pruefen den LK-Bereich. Beides ist schon Klartext.
-    for (const fehler of [
-      { message: "Diese Suche richtet sich an andere Spieler (LK oder Damen/Herren).", code: "23514" },
-      { message: "Beim LK-Bereich darf „von“ nicht größer sein als „bis“.", code: "22023" },
-    ]) {
-      expect(translateDbError(fehler)).toBe(fehler.message);
-      expect(isSlotConflict(fehler)).toBe(false);
-    }
-  });
-
   it("reicht eine Meldung ohne Satzzeichen NICHT durch", () => {
-    // Ohne Punkt gilt sie als technischer Text; der Benutzer bekommt den
-    // allgemeinen Satz zum Fehlercode.
-    const text = translateDbError({ message: "something went wrong", code: "23514" });
-    expect(text).toBe("Die Eingabe verletzt eine Regel.");
+    expect(translateDbError({ message: "something went wrong", code: "23514" })).toBe("Die Eingabe verletzt eine Regel.");
   });
 
-  it("reicht eine Meldung mit 'violates' NICHT durch", () => {
-    const text = translateDbError({
-      message: 'new row violates row-level security policy for table "members".',
-      code: "42501",
-    });
-    expect(text).toBe("Dafür fehlt dir die Berechtigung.");
+  it("roher Text mit violates ohne bekannten Namen ergibt den Text des Codes", () => {
+    expect(
+      translateDbError({ message: 'new row violates row-level security policy for table "personen".', code: "42501" }),
+    ).toBe("Dafür fehlt dir die Berechtigung.");
+    expect(
+      translateDbError({ message: 'duplicate key value violates unique constraint "members_email_key"', code: "23505" }),
+    ).toBe("Dieser Eintrag existiert bereits.");
   });
 
-  it("faellt auf den Fehlercode zurueck", () => {
-    expect(translateDbError({ code: "42501" })).toBe("Dafür fehlt dir die Berechtigung.");
-    expect(translateDbError({ code: "23P01" })).toContain("bereits belegt");
-    expect(translateDbError({ code: "P0002" })).toContain("nicht gefunden");
+  it.each([
+    ["22023", "Die Eingabe ist ungültig."],
+    ["23514", "Die Eingabe verletzt eine Regel."],
+    ["P0002", "Der gesuchte Datensatz wurde nicht gefunden."],
+    ["42501", "Dafür fehlt dir die Berechtigung."],
+    ["23505", "Dieser Eintrag existiert bereits."],
+    ["23P01", "Dieser Platz ist zu der Zeit bereits belegt."],
+  ])("Code %s", (code, text) => {
+    expect(translateDbError({ code })).toBe(text);
   });
 
   it("zeigt keinen technischen Rohtext ohne bekannten Code", () => {
     expect(
       translateDbError({ message: "Cannot coerce the result to a single JSON object", code: "PGRST116" }),
     ).toBe(ALLGEMEINER_FEHLER_TEXT);
-    expect(translateDbError({ message: "permission denied for table members" })).toBe(
-      ALLGEMEINER_FEHLER_TEXT,
-    );
+    expect(translateDbError({ message: "permission denied for table personen" })).toBe(ALLGEMEINER_FEHLER_TEXT);
   });
 
   it("erkennt eine fehlende Verbindung, egal aus welcher Laufzeit", () => {
@@ -119,19 +134,34 @@ describe("isSlotConflict", () => {
     expect(isSlotConflict({ code: "23P01" })).toBe(true);
   });
 
-  it("erkennt sie auch am bereits uebersetzten Text", () => {
-    expect(isSlotConflict({ message: "Dieser Platz ist zu der Zeit bereits belegt." })).toBe(true);
+  it("erkennt sie auch am Satz der Datenbank", () => {
+    expect(isSlotConflict({ message: PLATZ_BELEGT_TEXT, code: "23P01" })).toBe(true);
+    expect(isSlotConflict({ message: PLATZ_BELEGT_TEXT })).toBe(true);
   });
 
-  it("erkennt den rohen Constraint-Namen NICHT", () => {
-    // Postgres liefert bei einer Verletzung des Ausschluss-Constraints immer
-    // 23P01, deshalb faellt das in der Praxis nicht auf. Wer sich hier auf den
-    // Namen verlassen will, muss die Funktion erweitern.
-    expect(isSlotConflict({ message: "bookings_no_overlap" })).toBe(false);
-  });
-
-  it("haelt andere Fehler auseinander", () => {
+  it("hält andere Fehler auseinander", () => {
     expect(isSlotConflict({ code: "23505" })).toBe(false);
+    expect(isSlotConflict({ message: "Diese Buchung ist bereits voll.", code: "23514" })).toBe(false);
     expect(isSlotConflict(null)).toBe(false);
+  });
+});
+
+describe("istHandelnAbgelehnt", () => {
+  it("erkennt die Ablehnung am Code und am Satz", () => {
+    expect(istHandelnAbgelehnt({ message: HANDELN_ABGELEHNT_TEXT, code: "42501" })).toBe(true);
+  });
+
+  it("nicht mit vorangestelltem Namen: das ist eine Person im Antrag, nicht der Umschalter", () => {
+    expect(istHandelnAbgelehnt({ message: `Kai Elternteil: ${HANDELN_ABGELEHNT_TEXT}`, code: "42501" })).toBe(false);
+  });
+
+  it("nicht bei anderen fehlenden Rechten", () => {
+    expect(istHandelnAbgelehnt({ message: "Dafür fehlen dir die Rechte.", code: "42501" })).toBe(false);
+    expect(istHandelnAbgelehnt({ code: "42501" })).toBe(false);
+  });
+
+  it("nicht beim selben Satz mit anderem Code", () => {
+    expect(istHandelnAbgelehnt({ message: HANDELN_ABGELEHNT_TEXT, code: "23514" })).toBe(false);
+    expect(istHandelnAbgelehnt(null)).toBe(false);
   });
 });

@@ -247,12 +247,21 @@ export function gewaehltePerson(ich: Ich, personId: string | null | undefined): 
 /** Kopfzeilen für einen Aufruf: leer für die eigene Person, sonst der Kopf. */
 export function handelnKopf(ich: Ich, personId: string | null | undefined): Record<string, string>;
 
+/** Wessen Abrechnung man sehen kann: die eigene Person, dann die Vertretenen, dann die Zahler-Personen, ohne Doppel. */
+export function abrechnungsPersonen(ich: Ich): IchPerson[];
+
+/** Kopfzeilen für Aufrufe, die private.abrechnung_fuer lesen: leer für die eigene Person, sonst der Kopf. */
+export function abrechnungKopf(ich: Ich, personId: string | null | undefined): Record<string, string>;
+
 /** Beschriftung im Umschalter: „Vorname Nachname“, bei der eigenen Person „Ich (Vorname)“. */
 export function umschalterText(ich: Ich, person: IchPerson): string;
 ```
 
 - `handelnKopf` setzt den Kopf nur für eine Person aus `handelbarePersonen`, die nicht die eigene ist. Für alles andere (unbekannte Id, Zahler, `null`) liefert es `{}`. Der Client schickt also nie eine Id, die die Datenbank abweist, außer die Vertretung endet zwischen zwei Aufrufen; dafür gibt es `istHandelnAbgelehnt` (6.3).
-- Golden File `umschalter` mit `handelbarePersonen`, `gewaehltePerson`, `handelnKopf` und `umschalterText` für dieselben Eingaben (ein Aufruf, der alle vier Ergebnisse liefert).
+- `abrechnungKopf` setzt den Kopf für eine Person aus `abrechnungsPersonen`, die nicht die eigene ist, also auch für eine Person mit `art = zahler`; sonst `{}`. `handelnKopf` und `handelbarePersonen` bleiben streng, ohne Zahler.
+- Welcher Kopf zu welchem Aufruf gehört: Alles, was `private.abrechnung_fuer` liest (heute `mein_beitrag` und `meine_forderungen`), nimmt `abrechnungKopf`; alle anderen Aufrufe nehmen `handelnKopf`. Das steht auch im Kopfkommentar von `ich.ts`.
+- Golden File `umschalter` mit `handelbarePersonen`, `gewaehltePerson`, `handelnKopf`, `umschalterText`, `abrechnungsPersonen` und `abrechnungKopf` für dieselben Eingaben (ein Aufruf, der alle sechs Ergebnisse liefert).
+- Echtes Beispiel für den Zahler: `supabase/seed.sql` enthält Pia Platzwart, für die Paul nur zahlt (ohne Vertretung). `ich()` von `platzwart@tcm.local` liegt als `src/beispiele/ich-zahler.json` vor; die Zahler-Tests in `ich.test.ts` stützen sich darauf.
 
 ### 9.3 `client.ts`
 
@@ -320,6 +329,9 @@ Das Skript wirft, sobald ein Name in den Typen fehlt; die Listen nennen rund 60 
 1. **App-Jobs der CI auf `umbau`:** In `.github/workflows/ci.yml` bekommen die Jobs `android` und `ios` für die Dauer des Umbaus zusätzlich die Bedingung „nicht für PRs nach `umbau`“ (`github.base_ref != 'umbau'`, wie beim Job `e2e`). Der Kopfkommentar der Datei nennt es. Phase 3 nimmt die Bedingung wieder heraus. Das ist der ausdrückliche Auftrag für diese eine Änderung an `.github/`; sonst bleibt der Ordner unberührt.
 2. **Sätze bei fehlendem Zugang:** wie in Abschnitt 8.
 3. **Eigene Person im Umschalter:** „Ich (Vorname)“.
+4. **Abrechnung für Zahler:** Die Spezifikation war unvollständig, weil `private.abrechnung_fuer()` im Kopf auch Personen erlaubt, für die man zahlt. `ich.ts` bekommt `abrechnungsPersonen` und `abrechnungKopf` (9.2); `handelnKopf` und `handelbarePersonen` bleiben streng.
+5. **Sätze mit „Bitte lade die Seite neu.“:** Die beiden Texte für `beitragszuordnungen_ohne_ueberschneidung` und `mandate_eines_je_person` (6.1) bleiben so.
+6. **Zahler im Seed:** `supabase/seed.sql` bekommt eine Person, für die ein anderes Konto nur Zahler ist, und das echte Beispiel von `ich()` dazu. Nur, wenn `pnpm db:test` unverändert grün bleibt; Änderungen an `supabase/tests/` und an Migrationen gibt es dafür nicht.
 
 ## 16. Bewusst anders als bisher
 

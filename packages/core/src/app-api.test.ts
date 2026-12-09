@@ -19,10 +19,6 @@ describe("docs/native/app-api.json", () => {
     expect(datei, "pnpm --filter @tcm/core build:app-api").toBe(appApiJson(typen));
   });
 
-  it("es sind neun Tabellen, die RPC oder View werden sollen", () => {
-    expect(Object.keys(TABELLEN)).toHaveLength(9);
-  });
-
   it("jede Tabelle hat einen Ersatz, und den gibt es als RPC", () => {
     for (const [name, t] of Object.entries(TABELLEN)) {
       expect(t.ersatz.length, name).toBeGreaterThan(0);
