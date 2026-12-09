@@ -199,7 +199,7 @@ begin
   return next throws_ok(format('select public.buchung_anlegen(%L, %L, ''einzel'', ''{}''::uuid[], array[''Gast''])', v_fremd, s1),
     'P0002', 'Diesen Platz gibt es nicht.', 'ein unbekannter auch nicht');
   return next throws_ok(format('select public.buchung_anlegen(%L, %L, ''quatsch'')', v_still, s1),
-    '22023', 'Unbekannte Buchungsart: quatsch', 'Eine unbekannte Art wird abgewiesen');
+    '22023', 'Die Buchungsart "quatsch" gibt es nicht.', 'Eine unbekannte Art wird abgewiesen, mit Punkt, damit die Oberfläche sie zeigt');
   return next throws_ok(format('select public.buchung_anlegen(%L, %L, ''training'')', v_still, s1),
     '22023', 'Die Art "Training" ist eine Sperrung und kann nicht regulär gebucht werden.', 'eine Sperrungsart ebenso');
   perform set_config('role', 'postgres', true);

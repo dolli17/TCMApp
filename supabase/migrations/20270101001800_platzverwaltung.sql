@@ -57,7 +57,7 @@ declare
 begin
   select * into v_art from public.belegungsarten where schluessel = p_schluessel and aktiv;
   if not found then
-    raise exception 'Unbekannte Buchungsart: %', p_schluessel using errcode = 'invalid_parameter_value';
+    raise exception 'Die Buchungsart "%" gibt es nicht.', p_schluessel using errcode = 'invalid_parameter_value';
   end if;
   if v_art.sorte <> 'sperrung' then
     raise exception '"%" ist keine Art für Sperrungen.', v_art.name using errcode = 'invalid_parameter_value';

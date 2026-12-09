@@ -337,6 +337,8 @@ begin
     '22023', 'Die Endzeit muss nach der Startzeit liegen.', 'Endzeit nach Startzeit');
   return next throws_ok(format(v_sql, v_platz, 'einzel', 1, '10:00', '11:00', v_heute, v_heute + 7, 'T'),
     '22023', '"Einzel" ist keine Art für Sperrungen.', 'Eine Art für Sperrungen');
+  return next throws_ok(format(v_sql, v_platz, 'quatsch', 1, '10:00', '11:00', v_heute, v_heute + 7, 'T'),
+    '22023', 'Die Buchungsart "quatsch" gibt es nicht.', 'Eine unbekannte Art wird abgewiesen, mit Punkt');
   select * into v_r from public.serie_anlegen(v_platz, 'training', v_wt, '10:00', '11:00', v_heute - 30, v_heute + 13, 'Training');
   perform set_config('role', 'postgres', true);
   return next is(v_r.angelegt, 2, 'gueltig_ab darf zurückliegen, Termine entstehen erst ab heute');
