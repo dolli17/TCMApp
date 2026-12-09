@@ -1,0 +1,17 @@
+[
+  {
+    "id": "74cb720e-eb7c-4658-85c1-f1d69186ab63",
+    "stand": "geplant",
+    "posten": [
+      {
+        "vorname": "Kai",
+        "betrag_cent": 6000,
+        "bezeichnung": "Trainingsgruppe Herbst"
+      }
+    ],
+    "einzugstag": "2026-12-23",
+    "betrag_cent": 6000,
+    "mandatsreferenz": "TCM-2026-00006",
+    "rueckgabe_datum": null
+  }
+]
