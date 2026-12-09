@@ -1,123 +1,145 @@
 /**
- * Onboarding nach dem ersten Login
+ * Onboarding nach dem ersten Login: Antwort von mein_onboarding() (jsonb)
  *
- * Die Datenbank ist die Quelle der Wahrheit: my_onboarding() liefert, welcher
- * Schritt erledigt ist, und complete_onboarding() prueft die Pflichtschritte
- * noch einmal selbst. Hier stehen Reihenfolge, Bezeichnungen und welche
- * Schritte Pflicht sind, damit Web und App denselben Assistenten zeigen.
+ * Die Datenbank liefert die Schritte, ihre Pflicht und ihren Stand
+ * (private.onboarding_schritte), dazu, was an Stammdaten und Rechtstexten
+ * fehlt. Der Kern rechnet nichts davon nach (Teil 9, Regel 4); hier stehen nur
+ * die Titel je Schritt und die Bezeichnungen fuer das Formular. Den Text des
+ * Mandats liefert mandat_vorschau() (Leser mandatVorschauLesen, abrechnung.ts),
+ * mein_onboarding() bettet ihn ein.
  */
 
-export type OnboardingSchrittKey =
-  | "passwort"
-  | "stammdaten"
-  | "rechtliches"
-  | "erziehungsberechtigte"
-  | "notfallkontakt"
-  | "sepa"
-  | "einwilligungen"
-  | "tennis"
-  | "einstellungen";
+import { mandatVorschauLesen, type MandatVorschau } from "./abrechnung";
+import { objekt, objektListe, objektOderNull, text, textListe, textOderNull, wahr, type Objekt } from "./geld-leser";
+import type { ProfilFeld } from "./schemas";
 
-/** Was my_onboarding() zurueckgibt (jsonb). */
-export interface OnboardingZustand {
-  abgeschlossen_am: string | null;
-  minderjaehrig: boolean;
-  status: Record<OnboardingSchrittKey, boolean>;
-  /** Offene Pflichtschritte in Reihenfolge, wie complete_onboarding() sie prueft. */
-  pflicht_fehlt: OnboardingSchrittKey[];
-  stammdaten: {
-    first_name: string;
-    last_name: string;
-    title: string | null;
-    gender: "female" | "male" | "diverse" | null;
-    salutation: "female" | "male" | "none" | null;
-    birthday: string | null;
-    email: string | null;
-    phone: string | null;
-    mobile: string | null;
-    street: string | null;
-    postcode: string | null;
-    city: string | null;
-    country_code: string | null;
-    nationality_code: string | null;
-    bestaetigt_am: string | null;
-  };
-  erziehungsberechtigte: {
-    name: string | null;
-    email: string | null;
-    phone: string | null;
-    zustimmung_am: string | null;
-  };
-  notfallkontakt: { name: string | null; phone: string | null; relation: string | null };
-  dokumente: {
-    code: "satzung" | "beitragsordnung" | "datenschutz";
-    version: number;
-    title: string;
-    valid_from: string;
-    zugestimmt_am: string | null;
-  }[];
-  mandat: {
-    vorhanden: boolean;
-    online_erteilt_am: string | null;
-    referenz: string;
-    glaeubiger_name: string;
-    glaeubiger_id: string;
-    /** false, solange die Gläubigerdaten des Vereins fehlen. */
-    moeglich: boolean;
-    text_version: number;
-    text: string | null;
-    kontoinhaber_vorschlag: string | null;
-  };
-  beitragsarten: { code: string; name: string }[];
-  merkmale: { code: string; name: string; description: string; gesetzt: boolean }[];
-  tennis: { tennis_lk: string | null; nuliga_id: string | null; mannschaft_interesse: boolean };
-  einstellungen: { booking_mail: string | null };
-}
+/** Die Schluessel, die private.onboarding_schritte liefert, in ihrer Reihenfolge. */
+export const ONBOARDING_SCHRITTE = [
+  "passwort", "stammdaten", "rechtliches", "notfallkontakt", "mandat", "einwilligungen", "tennis", "einstellungen",
+] as const;
 
-export interface OnboardingSchritt {
-  key: OnboardingSchrittKey;
-  titel: string;
+export type OnboardingSchrittKey = (typeof ONBOARDING_SCHRITTE)[number];
+
+/** Ein Schritt, wie die Datenbank ihn liefert. Unbekannte Schluessel bleiben als Text. */
+export interface OnboardingSchrittStand {
+  schluessel: OnboardingSchrittKey | string;
   pflicht: boolean;
   erledigt: boolean;
 }
 
-const SCHRITTE: { key: OnboardingSchrittKey; titel: string }[] = [
-  { key: "passwort", titel: "Passwort" },
-  { key: "stammdaten", titel: "Deine Daten" },
-  { key: "rechtliches", titel: "Satzung und Datenschutz" },
-  { key: "erziehungsberechtigte", titel: "Erziehungsberechtigte" },
-  { key: "notfallkontakt", titel: "Notfallkontakt" },
-  { key: "sepa", titel: "SEPA-Lastschriftmandat" },
-  { key: "einwilligungen", titel: "Einwilligungen" },
-  { key: "tennis", titel: "Tennis" },
-  { key: "einstellungen", titel: "App-Einstellungen" },
-];
+/** Eine Person, fuer die die angemeldete Person handeln darf: sie selbst, dann die Vertretenen. */
+export interface OnboardingPerson {
+  id: string;
+  vorname: string;
+  nachname: string;
+  onboarding_offen: boolean;
+}
 
-/** Mit diesem Schritt ist das Konto freigeschaltet; danach ist alles optional. */
-export const LETZTER_PFLICHTSCHRITT: OnboardingSchrittKey = "sepa";
+export interface MeinOnboarding {
+  person_id: string;
+  abgeschlossen_am: string | null;
+  minderjaehrig: boolean;
+  schritte: OnboardingSchrittStand[];
+  /** Woerter aus private.fehlende_stammdaten: "Geburtsdatum", "Telefon" … */
+  fehlende_stammdaten: string[];
+  /** Codes der Rechtstexte, denen noch zugestimmt werden muss. */
+  offene_rechtstexte: string[];
+  /** Was der Schritt mandat zeigt; null, wenn es fehlt. */
+  mandat_vorschau: MandatVorschau | null;
+  /** Gewaehlte Mail-Vorliebe; null heisst: noch nicht gewaehlt, es gilt "wichtige". */
+  mailbenachrichtigung: string | null;
+  push_geraet: boolean;
+  personen: OnboardingPerson[];
+}
+
+function schrittLesen(o: Objekt): OnboardingSchrittStand {
+  return { schluessel: text(o.schluessel), pflicht: wahr(o.pflicht), erledigt: wahr(o.erledigt) };
+}
+
+function personLesen(o: Objekt): OnboardingPerson {
+  return {
+    id: text(o.id),
+    vorname: text(o.vorname),
+    nachname: text(o.nachname),
+    onboarding_offen: wahr(o.onboarding_offen),
+  };
+}
+
+/** Antwort von mein_onboarding(). Wirft nie. */
+export function meinOnboardingLesen(json: unknown): MeinOnboarding {
+  const o = objekt(json);
+  return {
+    person_id: text(o.person_id),
+    abgeschlossen_am: textOderNull(o.abgeschlossen_am),
+    minderjaehrig: wahr(o.minderjaehrig),
+    schritte: objektListe(o.schritte, schrittLesen),
+    fehlende_stammdaten: textListe(o.fehlende_stammdaten),
+    offene_rechtstexte: textListe(o.offene_rechtstexte),
+    mandat_vorschau: objektOderNull(o.mandat_vorschau, mandatVorschauLesen),
+    mailbenachrichtigung: textOderNull(o.mailbenachrichtigung),
+    push_geraet: wahr(o.push_geraet),
+    personen: objektListe(o.personen, personLesen),
+  };
+}
+
+/** Titel je Schritt. */
+export const ONBOARDING_SCHRITT_TITEL: Record<OnboardingSchrittKey, string> = {
+  passwort: "Passwort",
+  stammdaten: "Deine Daten",
+  rechtliches: "Satzung und Datenschutz",
+  notfallkontakt: "Notfallkontakt",
+  mandat: "SEPA-Lastschriftmandat",
+  einwilligungen: "Einwilligungen",
+  tennis: "Tennis",
+  einstellungen: "Benachrichtigungen",
+};
+
+export interface OnboardingSchritt extends OnboardingSchrittStand {
+  titel: string;
+}
 
 /**
- * Die Schritte in Reihenfolge. Erziehungsberechtigte gibt es nur bei
- * Minderjährigen; dort ist auch der Notfallkontakt Pflicht.
+ * Die Schritte der Datenbank in ihrer Reihenfolge, mit Titel. Ein
+ * unbekannter Schluessel behaelt seinen Namen als Titel und bleibt in der
+ * Liste.
  */
-export function onboardingSchritte(
-  zustand: Pick<OnboardingZustand, "minderjaehrig" | "status">,
-): OnboardingSchritt[] {
-  const minder = zustand.minderjaehrig;
-  return SCHRITTE.filter((s) => minder || s.key !== "erziehungsberechtigte").map((s) => ({
+export function onboardingSchritte(onboarding: Pick<MeinOnboarding, "schritte">): OnboardingSchritt[] {
+  return onboarding.schritte.map((s) => ({
     ...s,
-    pflicht:
-      ["passwort", "stammdaten", "rechtliches", "sepa"].includes(s.key) ||
-      (minder && (s.key === "erziehungsberechtigte" || s.key === "notfallkontakt")),
-    erledigt: zustand.status[s.key] === true,
+    titel: ONBOARDING_SCHRITT_TITEL[s.schluessel as OnboardingSchrittKey] ?? s.schluessel,
   }));
 }
 
-/** Der erste offene Pflichtschritt, oder null, wenn alles Pflichtige erledigt ist. */
-export function naechsterPflichtschritt(
-  zustand: Pick<OnboardingZustand, "minderjaehrig" | "status">,
-): OnboardingSchrittKey | null {
-  return onboardingSchritte(zustand).find((s) => s.pflicht && !s.erledigt)?.key ?? null;
+/** Der erste Schritt mit Pflicht, der nicht erledigt ist, oder null. */
+export function naechsterPflichtschritt(onboarding: Pick<MeinOnboarding, "schritte">): OnboardingSchritt | null {
+  return onboardingSchritte(onboarding).find((s) => s.pflicht && !s.erledigt) ?? null;
+}
+
+/** Ein fehlendes Stammdatum fuers Formular: Bezeichnung und die Felder, die es fuellen. */
+export interface FehlendesStammdatum {
+  /** Das Wort der Datenbank. */
+  wort: string;
+  bezeichnung: string;
+  /** Felder von memberProfileSchema; bei Telefon reicht eins der beiden. */
+  felder: ProfilFeld[];
+}
+
+/** Je Wort aus private.fehlende_stammdaten. Der Test liest die Woerter aus der Migration. */
+export const FEHLENDE_STAMMDATEN: Record<string, Omit<FehlendesStammdatum, "wort">> = {
+  Geburtsdatum: { bezeichnung: "Geburtsdatum", felder: ["geburtsdatum"] },
+  Geschlecht: { bezeichnung: "Geschlecht", felder: ["geschlecht"] },
+  "Straße": { bezeichnung: "Straße und Hausnummer", felder: ["strasse"] },
+  PLZ: { bezeichnung: "Postleitzahl", felder: ["plz"] },
+  Ort: { bezeichnung: "Ort", felder: ["ort"] },
+  Telefon: { bezeichnung: "Telefon oder Mobilnummer", felder: ["telefon", "mobil"] },
+};
+
+/** Was an Stammdaten fehlt, mit Bezeichnung. Ein unbekanntes Wort bleibt, ohne Feld. */
+export function fehlendeStammdaten(onboarding: Pick<MeinOnboarding, "fehlende_stammdaten">): FehlendesStammdatum[] {
+  return onboarding.fehlende_stammdaten.map((wort) => {
+    const bekannt = FEHLENDE_STAMMDATEN[wort];
+    return bekannt ? { wort, ...bekannt } : { wort, bezeichnung: wort, felder: [] };
+  });
 }
 
 function alsDatum(wert: string | Date): { j: number; m: number; t: number } | null {
@@ -130,6 +152,10 @@ function alsDatum(wert: string | Date): { j: number; m: number; t: number } | nu
 }
 
 /**
+ * Fuer Formulare, die vor dem Speichern wissen muessen, ob jemand
+ * minderjaehrig ist (Antrag, Person anlegen). Sonst liefert die Datenbank den
+ * Wert (mein_profil, mein_onboarding, ich).
+ *
  * Minderjährig bis zum Tag vor dem 18. Geburtstag. Wer am 29. Februar
  * geboren ist, wird in Nicht-Schaltjahren am 1. März volljährig – genauso
  * rechnet private.ist_minderjaehrig in der Datenbank. Ohne Geburtsdatum:
@@ -146,36 +172,4 @@ export function istMinderjaehrig(
   const volljaehrigImJahr = g.j + 18;
   if (h.j !== volljaehrigImJahr) return h.j < volljaehrigImJahr;
   return h.m < g.m || (h.m === g.m && h.t < g.t);
-}
-
-/**
- * Der Text des SEPA-Basislastschriftmandats. Wortgleich mit
- * private.sepa_mandatstext in der Datenbank, die ihn beim Erteilen als
- * Nachweis speichert. Ändert sich der Text, ändern sich beide, und die
- * Einstellung sepa.mandate_text_version wird hochgezählt.
- */
-export function mandatstext({
-  glaeubigerName,
-  glaeubigerId,
-  referenz,
-}: {
-  glaeubigerName: string;
-  glaeubigerId: string;
-  referenz: string;
-}): string {
-  return [
-    "SEPA-Lastschriftmandat (SEPA-Basislastschrift)",
-    "",
-    `Zahlungsempfänger: ${glaeubigerName}`,
-    `Gläubiger-Identifikationsnummer: ${glaeubigerId}`,
-    `Mandatsreferenz: ${referenz}`,
-    "Zahlungsart: Wiederkehrende Zahlungen",
-    "",
-    `Ich ermächtige ${glaeubigerName}, Zahlungen von meinem Konto mittels Lastschrift einzuziehen. ` +
-      `Zugleich weise ich mein Kreditinstitut an, die von ${glaeubigerName} auf mein Konto gezogenen Lastschriften einzulösen.`,
-    "",
-    "Hinweis: Ich kann innerhalb von acht Wochen, beginnend mit dem Belastungsdatum, " +
-      "die Erstattung des belasteten Betrages verlangen. Es gelten dabei die mit " +
-      "meinem Kreditinstitut vereinbarten Bedingungen.",
-  ].join("\n");
 }
