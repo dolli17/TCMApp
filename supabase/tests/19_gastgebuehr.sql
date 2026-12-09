@@ -176,6 +176,10 @@ begin
     row('*/15 * * * *', 'select private.gastgebuehren_erzeugen()')::text, 'Der Lauf ist alle 15 Minuten eingeplant');
   return next ok(not has_function_privilege('authenticated', 'private.gastgebuehren_erzeugen()', 'execute'),
     'authenticated startet den Lauf nicht');
+  return next ok(not has_function_privilege('anon', 'private.gastgebuehren_erzeugen()', 'execute'), 'anon ebenso wenig');
+  return next ok(not has_function_privilege('authenticated', 'private.gastgebuehren_anlegen(uuid, integer)', 'execute')
+                 and not has_function_privilege('anon', 'private.gastgebuehren_anlegen(uuid, integer)', 'execute'),
+    'gastgebuehren_anlegen führt niemand von außen aus');
   return next ok(not has_column_privilege('authenticated', 'public.belegungen', 'gastgebuehr_am', 'select'),
     'authenticated liest gastgebuehr_am nicht');
 end; $f$;
@@ -202,12 +206,14 @@ end; $f$;
 /** Pflichtpunkt: Eine vom Vorstand stornierte Gebühr entsteht nicht neu. */
 create or replace function tests.test_gastgebuehr_storniert_nicht_neu()
 returns setof text language plpgsql as $f$
-declare a record; v record; v_id uuid; v_f uuid; x_0 uuid := tests.platz(); x_1 timestamptz := tests.slot(2, 10);
+declare a record; b record; v record; v_id uuid; v_f uuid; v_beginn timestamptz;
+        x_0 uuid := tests.platz(); x_2 uuid := tests.platz(); x_1 timestamptz := tests.slot(2, 10);
 begin
   select * into a from tests.person() limit 1;
+  select * into b from tests.person() limit 1;
   select * into v from tests.person('Vorstand', 'vorstand') limit 1;
   perform tests.act_as(a.auth_id);
-  v_id := public.buchung_anlegen(x_0, x_1, 'einzel', '{}'::uuid[], array['Gast']);
+  v_id := public.buchung_anlegen(x_0, x_1, 'doppel', array[b.person_id], array['Gast']);
   perform set_config('role', 'postgres', true);
   perform tests.spielbeginn(v_id);
   perform tests.lauf();
@@ -219,6 +225,19 @@ begin
   perform tests.lauf();
   return next is(tests.gastgebuehren(v_id), 0, 'Der nächste Lauf legt sie nicht neu an');
   return next is(tests.forderungen_der_belegung(v_id), 1, 'es bleibt die stornierte');
+
+  -- Befund migrations-pruefer: auch eine spätere Berichtigung nicht.
+  v_beginn := (select lower(zeit) from public.belegungen where id = v_id);
+  perform tests.act_as(v.auth_id);
+  perform public.buchung_umsetzen(v_id, x_2, v_beginn, 'Regen');
+  perform public.buchung_mitspieler_setzen(v_id, '{}'::uuid[], array['Gast', 'Gast 2']);
+  perform set_config('role', 'postgres', true);
+  return next is(tests.gastgebuehren(v_id), 1, 'Umsetzen und Berichtigung legen die stornierte nicht neu an, nur die für den neuen Gast');
+  perform tests.act_as(v.auth_id);
+  perform public.buchung_mitspieler_setzen(v_id, array[b.person_id], array['Gast']);
+  perform set_config('role', 'postgres', true);
+  return next is(tests.gastgebuehren(v_id), 0, 'Ein Gast weniger baut die für ihn angelegte wieder ab');
+  return next is(tests.forderungen_der_belegung(v_id), 2, 'nichts entsteht doppelt');
 end; $f$;
 
 /** Pflichtpunkt 20: Gebühr 0. */

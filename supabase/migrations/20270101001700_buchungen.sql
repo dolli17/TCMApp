@@ -151,7 +151,9 @@ select cron.schedule('gastgebuehren', '*/15 * * * *', 'select private.gastgebueh
  * Storno nach Spielbeginn lässt sie stehen, der Platzwart ändert nichts.
  *
  *   Soll  die Zahl der Gäste
- *   Ist   die nicht stornierten Gastgebühren dieser Belegung
+ *   Ist   die Gastgebühren dieser Belegung, außer denen, die sie selbst
+ *         storniert hat (Grund „Gast ausgetragen“); eine von Hand
+ *         stornierte entsteht so nicht neu
  *
  * Zu wenige entstehen wie im Lauf. Zu viele werden storniert, was sich
  * stornieren lässt zuerst, darin die jüngste. Was sich nicht stornieren
@@ -200,9 +202,13 @@ begin
   from public.mitspieler m where m.belegung_id = p_belegung;
   v_soll := coalesce(v_soll, 0);
 
+  -- Eine Gebühr, die jemand von Hand storniert hat, zählt weiter mit: Sie
+  -- entsteht nicht neu (einmal je Buchung). Nur was die Berichtigung selbst
+  -- abgebaut hat („Gast ausgetragen“), zählt nicht mehr.
   select count(*)::integer into v_ist
   from public.forderungen f
-  where f.belegung_id = p_belegung and f.art = 'gastgebuehr' and f.storniert_am is null;
+  where f.belegung_id = p_belegung and f.art = 'gastgebuehr'
+    and (f.storniert_am is null or f.storno_grund is distinct from 'Gast ausgetragen');
 
   if v_ist < v_soll then
     perform private.gastgebuehren_anlegen(p_belegung, v_soll - v_ist);

@@ -281,12 +281,13 @@ Eine Sperre der Person (`gesperrt_am`) storniert nichts. „Konto löschen“ br
 2. Je Gast legt er über `private.forderung_anlegen` eine Forderung an: für den Bucher und seine Mitgliedschaft vom Spieltag, Betrag aus `buchung.gastgebuehr_cent` zum Zeitpunkt des Laufs, Bezeichnung „Gastgebühr <belegung_text>“, `faellig_ab` = Tag des Spiels, danach `belegung_id`. Bei Gebühr 0 entsteht nichts.
 3. Er setzt `gastgebuehr_am`, auch ohne Gäste und bei Gebühr 0. Einmal je Buchung: Eine vom Vorstand stornierte Gebühr entsteht nicht neu.
 4. Jede Buchung läuft in einem eigenen Ausnahmeblock. Scheitert eine, bekommt die Verwaltung `lauf_gescheitert`, die übrigen laufen.
+5. **Vorgabe für den Import:** Vergangene Buchungen aus eBuSy bekommen `gastgebuehr_am` gesetzt. Sonst erzeugt der erste Lauf Gastgebühren für die ganze Vergangenheit.
 
 **Vor dem Lauf** berühren Storno, Austragen, Verdrängen, Umsetzen und Austritt keine Forderung. Wird eine laufende Buchung storniert, bevor der Lauf sie erfasst hat, entsteht keine Gebühr. Das Mitglied sieht die Gebühr vor dem Spiel nicht in seiner Abrechnung; den Hinweis beim Buchen gibt `buchungsregeln().gastgebuehr_cent`.
 
 **Die Berichtigung `private.gastgebuehr_abgleichen(p_belegung)`**: Sie wird nach jedem Anlegen, jeder Änderung der Besetzung, jedem Storno, jedem Verdrängen und jedem Umsetzen aufgerufen, wirkt aber nur, wenn `gastgebuehr_am` gesetzt ist, die Buchung gilt und jemand mit vollen Rechten handelt. Ein Storno nach Spielbeginn lässt die Gebühr stehen; der Platzwart ändert nach Beginn nichts.
 
-1. **Soll:** die Zahl der Gäste. **Ist:** die nicht stornierten Forderungen mit `art = 'gastgebuehr'` und dieser `belegung_id`.
+1. **Soll:** die Zahl der Gäste. **Ist:** die Forderungen mit `art = 'gastgebuehr'` und dieser `belegung_id`, außer denen, die die Berichtigung selbst storniert hat (Grund „Gast ausgetragen“). Eine von Hand stornierte zählt weiter mit und entsteht so auch bei einer späteren Berichtigung nicht neu.
 2. **Zu wenige:** wie im Lauf.
 3. **Zu viele:** überzählige stornieren über `private.forderung_stornieren`, Grund „Gast ausgetragen“. Reihenfolge: was sich stornieren lässt zuerst, darin die jüngste. Der Abbau läuft auch, wenn die Gebühr inzwischen 0 ist.
 4. **Was sich nicht stornieren lässt** (im Einzug, in einer Bankdatei, bezahlt, erlassen), bleibt stehen. Die Änderung scheitert daran nicht. Die Verwaltung bekommt die Nachricht aus Teil 4 (`storno_offen`) oder, bei einer bezahlten Forderung, `gastgebuehr_pruefen` (je Belegung einmal, solange ungelesen): „Die Gastgebühr von <Name> für <belegung_text> ist bezahlt, der Gast spielt aber nicht mit. Bitte von Hand ausgleichen.“ Eine erlassene bleibt still.
