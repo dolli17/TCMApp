@@ -1,5 +1,5 @@
 -- ===========================================================================
--- Testbestand für den lokalen Stack (Umbau, Stand Paket 7)
+-- Testbestand für den lokalen Stack (Umbau, Stand Paket 8)
 --
 -- Nur für Entwicklung und Tests. Alle Personen sind erfunden, alle Adressen
 -- enden auf @tcm.local. Das Passwort gilt nur lokal: tcm-lokal-2026.
@@ -18,7 +18,8 @@
 --
 --   drei Rechtstexte (Satzung, Beitragsordnung, Datenschutz) und die
 --   Zustimmungen der Bestandspersonen, für die Kinder durch den Elternteil
---   vier Merkmale: foto, newsletter, whatsapp (Einwilligungen), buchungsmail
+--   drei Merkmale: foto, newsletter, whatsapp (Einwilligungen); das Merkmal
+--   mailbenachrichtigung steht in der Migration (Paket 8)
 --   ein bestätigter offener Antrag: Elternteil ohne Mitgliedschaft und Kind
 --   ein unbestätigter Antrag              Token im Link: lokal-token-unbestaetigt
 --   eine Person mit offenem Onboarding    Nora Neu (nora@tcm.local)
@@ -96,6 +97,14 @@
 --                                         für alle mit Mandat; Clara 3 Stunden
 --                                         und Gerd keine, je eine offene
 --                                         Forderung ohne Mandat
+--
+-- Paket 8 ergänzt:
+--
+--   ein Thekengerät „Theke Clubheim“      Anmeldung theke@tcm.local
+--   ein Push-Gerät für Anna               iPhone, Marke lokal-push-anna
+--   Annas Wahl bei den E-Mails            alle
+--   zwei Benachrichtigungen an Anna       eine gelesen, eine ungelesen;
+--                                         beide gelten als versandt
 --
 -- Die Ids sind fest, damit Tests von Hand und Aufrufe über die lokale API sie
 -- kennen: Personen 00000000-0000-4000-a000-0000000000xx, Anmeldungen
@@ -275,21 +284,7 @@ values
   ('whatsapp', 'Messenger-Gruppen',
    'Aufnahme in die Gruppen des Vereins. Eigene Einwilligung, weil die Telefonnummer '
    'dabei an einen Dritten gelangt.',
-   'ja_nein', false, true, true, 30),
-  ('buchungsmail', 'E-Mails zu Buchungen',
-   'Ob Änderungen an deinen Platzbuchungen zusätzlich per E-Mail kommen. '
-   'In der App siehst du sie in jedem Fall.',
-   'liste', false, true, false, 40);
-
-insert into public.merkmalsoptionen (merkmalsart_id, wert, bezeichnung, reihenfolge)
-select a.id, o.wert, o.bezeichnung, o.reihenfolge
-from public.merkmalsarten a
-cross join (values
-  ('alle',     'Alle Benachrichtigungen', 1),
-  ('wichtige', 'Nur Wichtiges',           2),
-  ('keine',    'Keine E-Mails',           3)
-) as o (wert, bezeichnung, reihenfolge)
-where a.code = 'buchungsmail';
+   'ja_nein', false, true, true, 30);
 
 -- Anna hat der Veröffentlichung von Fotos zugestimmt, für Kai der Elternteil.
 insert into public.merkmale (person_id, merkmalsart_id, textwert, gesetzt_von)
@@ -711,3 +706,48 @@ begin
   perform public.arbeitsdienst_abrechnen(v_vorjahr);
   perform set_config('request.jwt.claims', null, true);
 end $$;
+
+-- ---------------------------------------------------------------------------
+-- Theke und Benachrichtigungen (Paket 8). Das Thekengerät hat eine eigene
+-- Anmeldung ohne Person (Teil 8, 2). Die beiden Benachrichtigungen gelten als
+-- versandt, damit die Läufe für Mail und Push lokal nichts finden.
+-- ---------------------------------------------------------------------------
+insert into auth.users (
+  id, instance_id, aud, role, email, encrypted_password,
+  email_confirmed_at, created_at, updated_at,
+  raw_app_meta_data, raw_user_meta_data,
+  confirmation_token, recovery_token,
+  email_change, email_change_token_new, email_change_token_current,
+  phone_change, phone_change_token, reauthentication_token
+) values (
+  '00000000-0000-4000-b000-000000000020', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated',
+  'theke@tcm.local', extensions.crypt('tcm-lokal-2026', extensions.gen_salt('bf')),
+  now(), now(), now(),
+  '{"provider":"email","providers":["email"]}'::jsonb, '{}'::jsonb,
+  '', '', '', '', '', '', '', ''
+);
+
+insert into auth.identities (id, user_id, provider_id, provider, identity_data, last_sign_in_at, created_at, updated_at)
+values (gen_random_uuid(), '00000000-0000-4000-b000-000000000020', '00000000-0000-4000-b000-000000000020', 'email',
+        jsonb_build_object('sub', '00000000-0000-4000-b000-000000000020', 'email', 'theke@tcm.local', 'email_verified', true),
+        null, now(), now());
+
+insert into public.kiosk_geraete (anmeldung_id, name, ort, angelegt_von)
+values ('00000000-0000-4000-b000-000000000020', 'Theke Clubheim', 'Clubheim', '00000000-0000-4000-a000-000000000001');
+
+insert into public.push_geraete (person_id, token, plattform, anbieter, geraetename)
+values ('00000000-0000-4000-a000-000000000004', 'lokal-push-anna', 'ios', 'apns', 'iPhone von Anna');
+
+insert into public.merkmale (person_id, merkmalsart_id, option_id, gesetzt_von)
+select '00000000-0000-4000-a000-000000000004', a.id, o.id, '00000000-0000-4000-a000-000000000004'
+from public.merkmalsarten a
+join public.merkmalsoptionen o on o.merkmalsart_id = a.id and o.wert = 'alle'
+where a.code = 'mailbenachrichtigung';
+
+insert into public.benachrichtigungen (empfaenger_id, art, titel, text, gelesen_am, gemailt_am, gepusht_am, angelegt_am) values
+  ('00000000-0000-4000-a000-000000000004', 'buchung_eingetragen', 'Du bist eingetragen',
+   'Vera Vorstand hat dich für ein Doppel auf Platz 1 eingetragen.',
+   now() - interval '2 days', now() - interval '3 days', now() - interval '3 days', now() - interval '3 days'),
+  ('00000000-0000-4000-a000-000000000004', 'veranstaltung_neu', 'Neue Veranstaltung: Sommerfest',
+   'Das Sommerfest findet in 30 Tagen statt. Anmelden kannst du dich in der App.',
+   null, now() - interval '1 hour', now() - interval '1 hour', now() - interval '1 hour');

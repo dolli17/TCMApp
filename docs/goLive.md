@@ -49,7 +49,8 @@ Grundregeln:
 - **Rate-Limits nicht mitschieben:** `[auth.rate_limit]` in `config.toml` gilt nur für den lokalen Stack. Für die E2E-Suite ist es stark angehoben (Anmeldungen und OTP-Prüfungen 1000 je 5 min, Mails 100/h, T2). Für Dev und Prod in `[remotes.dev.auth.rate_limit]` bzw. `[remotes.prod.auth.rate_limit]` mit den Supabase-Vorgaben oder strenger überschreiben: `sign_in_sign_ups` 30, `token_verifications` 30, `token_refresh` 150. `email_sent` richtet sich nach dem SMTP-Kontingent, mit eigenem SMTP gibt Supabase 30/h vor. Wo `config push` die Remotes nicht abdeckt, die Werte im Dashboard setzen. Nach jedem `config push` im Dashboard gegenprüfen, dass Dev und Prod nicht die lokalen Werte bekommen haben.
 - Vor der ersten Nutzung gegen Dev prüfen, welche Felder `config push` tatsächlich überträgt. Was es nicht kann, kommt als Liste in die Runbook-Datei.
 - **Neu: `supabase/env/README.md`** beschreibt die einmalige Einrichtung pro Umgebung:
-  - Snippets `benachrichtigungs_mails_zeitplan.sql` und `benachrichtigungs_pushes_zeitplan.sql`, mit Projekt-Ref als Parameter;
+  - Vault-Einträge `funktionen_url` und `dienst_schluessel` für den Versand von Mails und Pushes (die Zeitgeber stehen seit dem Umbau, Paket 8, in der Migration; ohne die Einträge tun sie nichts). Die alten Einträge der Snippets (`notification_mails_*`, `notification_pushes_*`) danach löschen;
+  - `net` nie unter `api.schemas` freigeben: `anon` und `authenticated` dürfen `net.http_request_queue` und `net._http_response` lesen (Standardrechte von Supabase, die Tabellen gehören `supabase_admin`), und dort steht kurz der Dienstschlüssel. Eine Migration kann diese Rechte nicht entziehen (Umbau Paket 8);
   - Vault-Eintrag `iban_encryption_key`;
   - SEPA-Gläubigerdaten;
   - Kiosk-Gerät;

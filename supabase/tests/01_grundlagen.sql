@@ -280,8 +280,8 @@ begin
   select string_agg(n.nspname || '.' || p.proname, ', ' order by n.nspname, p.proname) into v_ohne
   from pg_proc p join pg_namespace n on n.oid = p.pronamespace
   where n.nspname in ('public', 'private')
-    and not exists (select 1 from unnest(coalesce(p.proconfig, '{}')) c where c like 'search_path=%');
-  return next is(v_ohne, null, 'Alle Funktionen haben einen search_path' || coalesce(' (ohne: ' || v_ohne || ')', ''));
+    and not exists (select 1 from unnest(coalesce(p.proconfig, '{}')) c where c in ('search_path=""', 'search_path='));
+  return next is(v_ohne, null, 'Alle Funktionen haben den leeren search_path' || coalesce(' (ohne: ' || v_ohne || ')', ''));
 
   select string_agg(p.proname, ', ' order by p.proname) into v_ohne
   from pg_proc p
@@ -454,7 +454,7 @@ begin
   select * into k from tests.kind(e.person_id, true) limit 1;
   select * into f from tests.person('Fremd') limit 1;
   select * into a from tests.person('Admin', 'vorstand') limit 1;
-  perform private.benachrichtigen(e.person_id, k.person_id, 'test', 'Titel', 'Über das Kind');
+  perform private.benachrichtigen(e.person_id, k.person_id, 'volljaehrig_bald', 'Titel', 'Über das Kind');
 
   perform set_config('role', 'postgres', true);
 

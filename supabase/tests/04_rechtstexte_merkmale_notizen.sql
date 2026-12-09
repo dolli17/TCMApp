@@ -482,6 +482,120 @@ begin
   perform set_config('role', 'postgres', true);
 end; $f$;
 
+-- ---------------------------------------------------------------------------
+-- Aus alt/ übernommen (Paket 8, Abschluss der Phase 1)
+-- ---------------------------------------------------------------------------
+
+/** alt/23 test_onboarding_rechtstexte: doppelt zustimmen schadet nicht, eine neue Fassung muss neu bestätigt werden. */
+create or replace function tests.test_rechtstexte_neue_fassung()
+returns setof text language plpgsql as $f$
+declare a record; v record;
+begin
+  perform tests.texte();
+  select * into a from tests.person('Anna') limit 1;
+  select * into v from tests.person('Vorstand', 'vorstand') limit 1;
+
+  perform tests.act_as(a.auth_id);
+  perform public.rechtstexte_zustimmen(array['t_satzung', 't_datenschutz']);
+  perform public.rechtstexte_zustimmen(array['t_satzung', 't_datenschutz']);
+  perform set_config('role', 'postgres', true);
+  return next is((select array_agg(code || ':' || fassung order by code) from public.zustimmungen where person_id = a.person_id
+                   and code like 't\_%'), array['t_datenschutz:1', 't_satzung:1'], 'Doppelt zugestimmt: eine Zeile je Text');
+  return next is(private.offene_rechtstexte(a.person_id), '{}'::text[], 'nichts offen');
+
+  perform tests.act_as(v.auth_id);
+  perform public.rechtstext_anlegen('t_satzung', 'Testsatzung', 'Neuer Text der Satzung');
+  perform set_config('role', 'postgres', true);
+  return next is(private.offene_rechtstexte(a.person_id), array['t_satzung'], 'Eine neue Fassung ist wieder offen');
+
+  perform tests.act_as(a.auth_id);
+  perform public.rechtstexte_zustimmen(array['t_satzung']);
+  perform set_config('role', 'postgres', true);
+  return next ok(exists (select 1 from public.zustimmungen where person_id = a.person_id and code = 't_satzung' and fassung = 2),
+    'Gespeichert wird die aktuelle Fassung');
+end; $f$;
+
+/** alt/04 test_mitglied_darf_einwilligung_selbst_setzen (Widerruf). */
+create or replace function tests.test_einwilligung_widerrufen()
+returns setof text language plpgsql as $f$
+declare a record; e record; k record;
+begin
+  perform tests.merkmalsarten();
+  select * into a from tests.person('Anna') limit 1;
+  select * into e from tests.person('Elternteil') limit 1;
+  select * into k from tests.kind(e.person_id, true) limit 1;
+
+  perform tests.act_as(a.auth_id);
+  perform public.merkmal_setzen('t_foto');
+  perform public.merkmal_entfernen('t_foto');
+  return next is((select count(*)::integer from public.meine_merkmale() m where m.code = 't_foto' and m.textwert is not null), 0,
+    'Ein Mitglied widerruft die eigene Einwilligung');
+  perform set_config('role', 'postgres', true);
+
+  perform tests.act_as_fuer(e.auth_id, k.person_id::text);
+  perform public.merkmal_setzen('t_foto');
+  perform set_config('role', 'postgres', true);
+  perform tests.act_as(k.auth_id);
+  return next throws_ok($$ select public.merkmal_entfernen('t_foto') $$, '42501',
+    'Einwilligungen widerruft dein Elternteil für dich.', 'Ein Kind widerruft nicht selbst');
+  perform set_config('role', 'postgres', true);
+end; $f$;
+
+/** alt/04 test_merkmal_mit_multiple_haelt_beide, test_benutzte_option_wird_deaktiviert_nicht_geloescht,
+    test_merkmalsart_nicht_aenderbar_wenn_benutzt, test_merkmal_braucht_beschreibung (Schlüsselform). */
+create or replace function tests.test_merkmale_mehrfach_und_pflege()
+returns setof text language plpgsql as $f$
+declare v record; m record; v_id uuid;
+begin
+  perform tests.merkmalsarten();
+  select * into v from tests.person('Vorstand', 'vorstand') limit 1;
+  select * into m from tests.person('Mitglied') limit 1;
+
+  perform tests.act_as(v.auth_id);
+  v_id := public.merkmalsart_speichern('t_mehr', 'Mehr', 'Mehrere Werte', 'liste', true, true, false, true, 5);
+  perform public.merkmalsoptionen_setzen(v_id, '[{"wert":"a","bezeichnung":"A"},{"wert":"b","bezeichnung":"B"}]');
+  return next throws_ok($$ select public.merkmalsart_speichern('T Mehr', 'X', 'Y') $$, '22023',
+    'Der Schlüssel darf nur Kleinbuchstaben, Ziffern und Unterstriche enthalten.', 'Schlüssel in fester Form');
+  perform set_config('role', 'postgres', true);
+
+  perform tests.act_as(m.auth_id);
+  perform public.merkmal_setzen('t_mehr', 'a');
+  perform public.merkmal_setzen('t_mehr', 'b');
+  return next is((select array_agg(x.option_wert order by x.option_wert) from public.meine_merkmale() x where x.code = 't_mehr'),
+    array['a', 'b'], 'Ein Merkmal mit mehreren Werten hält beide');
+  perform set_config('role', 'postgres', true);
+
+  perform tests.act_as(v.auth_id);
+  return next is(public.merkmalsoptionen_setzen(v_id, '[{"wert":"b","bezeichnung":"B"}]'), 1, 'Eine Option bleibt aktiv');
+  perform set_config('role', 'postgres', true);
+  return next is((select aktiv from public.merkmalsoptionen where merkmalsart_id = v_id and wert = 'a'), false,
+    'Die benutzte Option a ist stillgelegt, nicht gelöscht');
+  return next tests.als_wirft(v.auth_id, $$ select public.merkmalsart_speichern('t_mehr', 'Mehr', 'Mehrere Werte', 'text') $$, '23514',
+    'Die Art dieses Merkmals kann nicht mehr geändert werden, solange 2 Personen einen Wert dazu haben.',
+    'Die Art lässt sich mit Werten nicht ändern');
+end; $f$;
+
+/** alt/49 test_notizen_eintraege: Leerraum, Verfasser, Länge, Protokoll ohne Text. */
+create or replace function tests.test_notizen_einzelheiten()
+returns setof text language plpgsql as $f$
+declare v record; m record; v_id uuid; v_name text;
+begin
+  select * into v from tests.person('Vorstand', 'vorstand') limit 1;
+  select * into m from tests.person('Mitglied') limit 1;
+  v_name := private.person_name(v.person_id);
+
+  perform tests.act_as(v.auth_id);
+  v_id := public.notiz_anlegen(m.person_id, '  Zahlt   künftig bar ');
+  return next is((select array[n.text, n.verfasser_name] from public.notizen(m.person_id) n),
+    array['Zahlt künftig bar', v_name], 'Leerraum bereinigt, mit Namen des Verfassers');
+  return next throws_ok(format($$ select public.notiz_anlegen(%L, %L) $$, m.person_id, repeat('x', 2001)), '22023',
+    'Eine Notiz darf höchstens 2000 Zeichen lang sein.', 'Höchstens 2000 Zeichen');
+  perform public.notiz_loeschen(v_id);
+  perform set_config('role', 'postgres', true);
+  return next is((select array_agg(aktion order by id) from public.protokoll where tabelle = 'notizen' and zeile_id = v_id),
+    array['angelegt', 'geloescht'], 'Anlegen und Löschen stehen im Protokoll');
+end; $f$;
+
 select extensions.plan(1);
 select extensions.pass('Tests zu Rechtstexte, Merkmale und Notizen sind eingespielt');
 select * from extensions.finish();

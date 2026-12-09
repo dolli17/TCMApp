@@ -535,7 +535,7 @@ begin
   select * into a from tests.person() limit 1;
   select * into b from tests.person() limit 1;
   select * into el from tests.person('Elternteil', null, true, false) limit 1;
-  select * into k from tests.kind(el.person_id) limit 1;
+  select * into k from tests.kind(el.person_id, true) limit 1;
 
   perform tests.act_as(a.auth_id);
   v_id := public.buchung_anlegen(v_platz, s1, 'doppel', array[b.person_id, k.person_id]);
@@ -707,7 +707,7 @@ end; $f$;
 /** Pflichtpunkt 22: anon führt keine RPC aus; die Theke liest nur buchungsregeln (alt/02_rls.sql). */
 create or replace function tests.test_anon_und_theke()
 returns setof text language plpgsql as $f$
-declare v_theke uuid := tests.anmeldung(); v_liste text; v_aufruf text; v_tag date := private.heute();
+declare v_theke uuid := tests.theke(); v_liste text; v_aufruf text; v_tag date := private.heute();
 begin
   select string_agg(p.proname, ', ') into v_liste
   from pg_proc p
@@ -717,11 +717,6 @@ begin
          or p.proname like 'sperrung%' or p.proname like 'serie%' or p.proname in
            ('mein_kontingent', 'meine_buchungen', 'offene_spiele', 'tagesplan', 'buchungsregeln'));
   return next is(v_liste, null, 'anon führt keine RPC des Pakets aus');
-
-  -- Die Theke kommt erst mit Paket 8; bis dahin steht sie hier für die Dauer
-  -- des Tests.
-  execute format($q$create or replace function private.ist_theke() returns boolean language sql stable
-                    security definer set search_path = '' as $b$ select private.anmeldung() = %L::uuid $b$$q$, v_theke);
 
   perform tests.act_as(v_theke);
   return next is((select r.gastgebuehr_cent from public.buchungsregeln() r), 1000, 'Die Theke liest buchungsregeln');

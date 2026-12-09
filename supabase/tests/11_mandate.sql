@@ -568,6 +568,65 @@ begin
   end loop;
 end; $f$;
 
+-- ---------------------------------------------------------------------------
+-- Aus alt/ übernommen (Paket 8, Abschluss der Phase 1)
+-- ---------------------------------------------------------------------------
+
+/** alt/23 test_onboarding_mandatstext. Derselbe Text steht in packages/core/src/onboarding.ts (Abgleich in Phase 2). */
+create or replace function tests.test_mandatstext_wortgleich()
+returns setof text language plpgsql as $f$
+begin
+  return next is(
+    private.mandatstext('TC Muckensturm e.V.', 'DE98ZZZ09999999999', 'TCM-2026-00001'),
+    'SEPA-Lastschriftmandat (SEPA-Basislastschrift)' || chr(10)
+    || chr(10)
+    || 'Zahlungsempfänger: TC Muckensturm e.V.' || chr(10)
+    || 'Gläubiger-Identifikationsnummer: DE98ZZZ09999999999' || chr(10)
+    || 'Mandatsreferenz: TCM-2026-00001' || chr(10)
+    || 'Zahlungsart: Wiederkehrende Zahlungen' || chr(10)
+    || chr(10)
+    || 'Ich ermächtige TC Muckensturm e.V., Zahlungen von meinem Konto mittels Lastschrift einzuziehen. '
+    || 'Zugleich weise ich mein Kreditinstitut an, die von TC Muckensturm e.V. auf mein Konto gezogenen Lastschriften einzulösen.' || chr(10)
+    || chr(10)
+    || 'Hinweis: Ich kann innerhalb von acht Wochen, beginnend mit dem Belastungsdatum, die Erstattung des belasteten Betrages verlangen. '
+    || 'Es gelten dabei die mit meinem Kreditinstitut vereinbarten Bedingungen.',
+    'Der Mandatstext ist wortgleich mit dem alten Stand');
+end; $f$;
+
+/** alt/32 test_welle3_mandat_mit_berliner_datum. */
+create or replace function tests.test_mandat_berliner_datum()
+returns setof text language plpgsql as $f$
+declare a record;
+begin
+  select * into a from tests.person('Anna') limit 1;
+  return next ok(pg_get_constraintdef((select oid from pg_constraint where conname = 'mandate_erteilt_nicht_kuenftig')) like '%Europe/Berlin%',
+    'Die Regel rechnet mit dem Berliner Datum');
+  perform set_config('timezone', 'Etc/GMT+12', true);
+  return next lives_ok(format($$select tests.mandat(%L, 1, private.heute())$$, a.person_id),
+    'Heute in Berlin geht, auch wenn die Sitzung anders rechnet');
+  return next throws_ok(format($$select tests.mandat(%L, 2, private.heute() + 1)$$, a.person_id), '22023',
+    'Das Datum des Mandats darf nicht in der Zukunft liegen.', 'Morgen nicht');
+  perform set_config('timezone', 'UTC', true);
+end; $f$;
+
+/** alt/04 test_familienkonto_bei_zwei_mitgliedern_erlaubt, test_mandat_fuer_fremdes_konto_abgewiesen. */
+create or replace function tests.test_mandat_konto_je_person()
+returns setof text language plpgsql as $f$
+declare a record; b record; c record; v_ma uuid;
+begin
+  select * into a from tests.person('Anna') limit 1;
+  select * into b from tests.person('Bert') limit 1;
+  select * into c from tests.person('Cora') limit 1;
+  v_ma := tests.mandat(a.person_id, 7);
+  return next lives_ok(format($$select tests.mandat(%L, 7)$$, b.person_id), 'Dieselbe IBAN für zwei Personen');
+  return next isnt((select bankverbindung_id from public.mandate where person_id = b.person_id and stand = 'aktiv'),
+    (select bankverbindung_id from public.mandate where id = v_ma), 'mit je eigener Bankverbindung');
+  return next throws_ok(format($$insert into public.mandate (person_id, bankverbindung_id, referenz, erteilt_am)
+                                 select %L, bankverbindung_id, 'TCM-FREMD-1', erteilt_am from public.mandate where id = %L$$,
+                                c.person_id, v_ma), '23503', null,
+    'Ein Mandat auf die Bankverbindung einer anderen Person geht nicht');
+end; $f$;
+
 select extensions.plan(1);
 select extensions.pass('Tests der Mandate sind eingespielt');
 select * from extensions.finish();

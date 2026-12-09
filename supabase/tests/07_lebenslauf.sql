@@ -588,6 +588,41 @@ begin
     'die Rollen sind trotzdem erloschen');
 end; $f$;
 
+-- ---------------------------------------------------------------------------
+-- Aus alt/ übernommen (Paket 8, Abschluss der Phase 1)
+-- ---------------------------------------------------------------------------
+
+/** alt/04 test_admin_kann_sich_nicht_selbst_archivieren, alt/29 test_zugang_austritt_nimmt_rollen (Teil). */
+create or replace function tests.test_eigene_mitgliedschaft_nicht_beenden()
+returns setof text language plpgsql as $f$
+declare v record; w record;
+begin
+  select * into v from tests.person('Vorstand', 'vorstand') limit 1;
+  select * into w from tests.person('Zweiter', 'vorstand') limit 1;
+  return next tests.als_wirft(v.auth_id,
+    format($$select public.mitgliedschaft_beenden(%L, %L)$$, tests.mitgliedschaft(v.person_id), private.heute() + 30),
+    '23514', 'Die eigene Mitgliedschaft beendest du über die Kündigung.', 'Die eigene Mitgliedschaft beendet der Vorstand nicht');
+end; $f$;
+
+/** alt/49 test_notizen_anonymisieren: der Name des Verfassers geht mit. */
+create or replace function tests.test_konto_loeschen_verfasser_name()
+returns setof text language plpgsql as $f$
+declare v1 record; v2 record; m record; v_notiz uuid;
+begin
+  select * into v1 from tests.person('Erster', 'vorstand') limit 1;
+  select * into v2 from tests.person('Zweiter', 'vorstand') limit 1;
+  select * into m from tests.person('Mitglied') limit 1;
+  perform tests.act_as(v1.auth_id);
+  v_notiz := public.notiz_anlegen(m.person_id, 'Hinweis');
+  perform set_config('role', 'postgres', true);
+  delete from public.rollen where person_id = v1.person_id;
+  update public.mitgliedschaften set ende = private.heute() - 1 where person_id = v1.person_id;
+  perform tests.act_as(v2.auth_id);
+  perform public.konto_loeschen_verwaltung(v1.person_id);
+  perform set_config('role', 'postgres', true);
+  return next is((select verfasser_name from public.notizen where id = v_notiz), null, 'Auch der Name des Verfassers ist geleert');
+end; $f$;
+
 select extensions.plan(1);
 select extensions.pass('Tests zu Lebenslauf sind eingespielt');
 select * from extensions.finish();

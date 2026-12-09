@@ -875,6 +875,168 @@ begin
   end loop;
 end; $f$;
 
+-- ---------------------------------------------------------------------------
+-- Aus alt/ übernommen (Paket 8, Abschluss der Phase 1)
+-- ---------------------------------------------------------------------------
+
+/** alt/12 test_ankuendigung_setzt_die_felder: Zeitpunkt und Betrag der Ankündigung bleiben fest. */
+create or replace function tests.test_ankuendigung_fest()
+returns setof text language plpgsql as $f$
+declare a record; v_e uuid; v_l uuid; v_am timestamptz;
+begin
+  select * into a from tests.zahler('Anna', 1);
+  v_e := tests.einzug();
+  v_l := tests.lastschrift(v_e, a.person_id);
+  select angekuendigt_am into v_am from public.lastschriften where id = v_l;
+
+  return next is((select array[(angekuendigt_am is not null)::text, angekuendigt_cent::text] from public.lastschriften where id = v_l),
+    array['true', '1000'], 'Ankündigung mit Zeitpunkt und Betrag');
+  return next is(private.forderung_stand(a.forderung_id), 'angekuendigt', 'Die Forderung ist angekündigt');
+  return next throws_ok(format($$update public.lastschriften set angekuendigt_am = now() - interval '1 day' where id = %L$$, v_l),
+    '23514', 'Dieser Teil einer Lastschrift wird nicht geändert.', 'Der Zeitpunkt der Ankündigung bleibt fest');
+  return next throws_ok(format($$update public.lastschriften set angekuendigt_cent = 1 where id = %L$$, v_l),
+    '23514', 'Dieser Teil einer Lastschrift wird nicht geändert.', 'der Betrag auch');
+
+  perform tests.forderung(a.person_id, 800);
+  perform tests.einzug(private.naechster_bankarbeitstag(private.fruehester_einzugstag() + 7));
+  return next is((select angekuendigt_am from public.lastschriften where id = v_l), v_am, 'Ein zweiter Einzug ändert sie nicht');
+  return next is((select count(*)::integer from public.benachrichtigungen
+                   where empfaenger_id = a.person_id and art = 'lastschrift_angekuendigt'), 2,
+    'Eine Ankündigung je Lastschrift');
+end; $f$;
+
+/** alt/12 test_bezahlte_forderung_wird_nicht_angekuendigt: Nur Einziehbares kommt in den Einzug. */
+create or replace function tests.test_einzug_nur_einziehbare()
+returns setof text language plpgsql as $f$
+declare a record; v_b uuid; v_er uuid; v_s uuid; v_e uuid;
+begin
+  select * into a from tests.zahler('Anna', 1, 1000);
+  v_b := tests.forderung(a.person_id, 600);
+  perform tests.bezahlen(v_b);
+  v_er := tests.forderung(a.person_id, 700);
+  perform tests.bezahlen(v_er, 'erlass');
+  v_s := tests.forderung(a.person_id, 800);
+  perform private.forderung_stornieren(v_s, 'Versehen');
+
+  v_e := tests.einzug();
+  return next is((select array_agg(x.forderung_id) from public.lastschrift_posten x
+                   where x.lastschrift_id = tests.lastschrift(v_e, a.person_id)), array[a.forderung_id],
+    'Bezahlt, erlassen und storniert gehen nicht mit');
+  return next is((select betrag_cent from public.lastschriften where id = tests.lastschrift(v_e, a.person_id)), 1000, 'Betrag');
+end; $f$;
+
+/** alt/13 test_arbeitsdienst_wird_angekuendigt_und_eingezogen, test_lauf_nur_fuer_beitraege: Einzug nach Arten. */
+create or replace function tests.test_einzug_nach_arten()
+returns setof text language plpgsql as $f$
+declare a record; v_b uuid; v_g uuid; v_d uuid; v_e uuid; v_e2 uuid;
+begin
+  select * into a from tests.person('Anna') limit 1;
+  perform tests.mandat(a.person_id, 1, private.heute() - 30);
+  v_b := private.forderung_anlegen(a.person_id, tests.mitgliedschaft(a.person_id), 'beitrag', 4000, 'Beitrag', '2027', private.heute());
+  v_g := private.forderung_anlegen(a.person_id, null, 'getraenke', 1500, 'Getränke', null, private.heute());
+  v_d := private.forderung_anlegen(a.person_id, null, 'arbeitsdienst', 3000, 'Arbeitsdienst', null, private.heute());
+
+  v_e := tests.einzug(null, array['beitrag', 'arbeitsdienst']::public.forderungsart[]);
+  return next is((select arten from public.einzuege where id = v_e), array['beitrag', 'arbeitsdienst']::public.forderungsart[],
+    'Der Einzug kennt seine Arten');
+  return next is((select array_agg(x.forderung_id order by x.forderung_id) from public.lastschrift_posten x
+                   where x.lastschrift_id = tests.lastschrift(v_e, a.person_id)),
+    (select array_agg(f order by f) from unnest(array[v_b, v_d]) f), 'Beitrag und Arbeitsdienst gehen mit');
+  return next is((select betrag_cent from public.lastschriften where id = tests.lastschrift(v_e, a.person_id)), 7000, 'zusammen 70 Euro');
+  return next is(private.forderung_stand(v_g), 'offen', 'Die Getränke bleiben offen');
+
+  v_e2 := tests.einzug(private.naechster_bankarbeitstag(private.fruehester_einzugstag() + 7));
+  return next is((select betrag_cent from public.lastschriften where id = tests.lastschrift(v_e2, a.person_id)), 1500,
+    'Ein Einzug ohne Auswahl nimmt den Rest');
+end; $f$;
+
+/** alt/13 test_drei_kinder_gleiche_iban_ergeben_drei_lastschriften: gleiche IBAN, getrennte Zahler. */
+create or replace function tests.test_gleiche_iban_zwei_zahler()
+returns setof text language plpgsql as $f$
+declare v record; a record; b record; v_e uuid; d jsonb;
+begin
+  select * into v from tests.person('Vorstand', 'vorstand') limit 1;
+  select * into a from tests.person('Anna') limit 1;
+  select * into b from tests.person('Bert') limit 1;
+  perform private.mandat_anlegen(a.person_id, tests.iban(5), 'Erika Kontoinhaberin', private.heute() - 30, false);
+  perform private.mandat_anlegen(b.person_id, tests.iban(5), 'Erika Kontoinhaberin', private.heute() - 30, false);
+  perform tests.forderung(a.person_id, 1000);
+  perform tests.forderung(b.person_id, 2000);
+  v_e := tests.einzug();
+
+  perform tests.act_as(v.auth_id);
+  d := public.einzug_datei_daten(v_e);
+  perform set_config('role', 'postgres', true);
+  return next is(jsonb_array_length(d -> 'lastschriften'), 2, 'Zwei Zahler, zwei Lastschriften');
+  return next is((select count(distinct x ->> 'kennung')::integer from jsonb_array_elements(d -> 'lastschriften') x), 2, 'mit eigener Kennung');
+  return next is((select count(distinct x ->> 'mandatsreferenz')::integer from jsonb_array_elements(d -> 'lastschriften') x), 2,
+    'und eigenem Mandat');
+  return next is((select count(distinct x ->> 'iban')::integer from jsonb_array_elements(d -> 'lastschriften') x), 1, 'auf dieselbe IBAN');
+  return next is((select array_agg(distinct x ->> 'inhaber') from jsonb_array_elements(d -> 'lastschriften') x),
+    array['Erika Kontoinhaberin'], 'Schuldner in der Datei ist der Inhaber, nicht die Person');
+end; $f$;
+
+/** alt/13 test_payload_liefert_alles_fuer_die_datei: Kennung, Mandat und Einzugstag in der Datei. */
+create or replace function tests.test_datei_daten_vollstaendig()
+returns setof text language plpgsql as $f$
+declare v record; a record; v_e uuid; d jsonb; x jsonb; l public.lastschriften;
+begin
+  select * into v from tests.person('Vorstand', 'vorstand') limit 1;
+  select * into a from tests.zahler('Anna', 1, 2500);
+  v_e := tests.einzug();
+  select * into l from public.lastschriften where id = tests.lastschrift(v_e, a.person_id);
+
+  perform tests.act_as(v.auth_id);
+  d := public.einzug_datei_daten(v_e);
+  perform set_config('role', 'postgres', true);
+  x := d -> 'lastschriften' -> 0;
+  return next is(array[x ->> 'kennung', x ->> 'mandatsreferenz', x ->> 'mandat_erteilt_am'],
+    array[l.kennung, l.mandatsreferenz, l.mandat_erteilt_am::text], 'Kennung, Mandatsreferenz und Datum des Mandats');
+  return next is(d -> 'kopf' ->> 'einzugstag', (select einzugstag::text from public.einzuege where id = v_e), 'Der Einzugstag im Kopf');
+end; $f$;
+
+/** alt/13 test_mindestbetrag_gilt_je_mitglied: der Mindestbetrag gilt je Zahler über alle Forderungen. */
+create or replace function tests.test_mindestbetrag_je_zahler()
+returns setof text language plpgsql as $f$
+declare w record; e record; k record; v_e uuid;
+begin
+  select * into w from tests.zahler('Wenig', 4, 300);
+  select * into e from tests.person('Elternteil', null, true, false) limit 1;
+  select * into k from tests.kind(e.person_id) limit 1;
+  perform tests.mandat(e.person_id, 5, private.heute() - 30);
+  perform tests.forderung(e.person_id, 300);
+  perform tests.forderung(k.person_id, 300);
+  perform tests.forderung(w.person_id, 300);
+
+  v_e := tests.einzug();
+  return next is((select array[betrag_cent, (select count(*)::integer from public.lastschrift_posten x where x.lastschrift_id = l.id)]
+                   from public.lastschriften l where l.id = tests.lastschrift(v_e, w.person_id)), array[600, 2],
+    'Zwei kleine Beträge zusammen über dem Mindestbetrag');
+  return next is((select betrag_cent from public.lastschriften where id = tests.lastschrift(v_e, e.person_id)), 600,
+    'Elternteil und Kind zusammen beim Zahler');
+end; $f$;
+
+/** alt/48 test_einzug_naechster_einzugstag: fester Tag im Monat, auf den 28. begrenzt, mit Vorlauf. */
+create or replace function tests.test_einzugstag_im_monat()
+returns setof text language plpgsql as $f$
+declare v record; v_tag date;
+begin
+  select * into v from tests.person('Vorstand', 'vorstand') limit 1;
+  update public.einstellungen set wert = '31' where schluessel = 'einzug.tag';
+  return next is(private.einzugstag_im_monat('2027-02-10'), private.naechster_bankarbeitstag('2027-02-28'),
+    'Ein Tag über 28 wird auf den 28. begrenzt');
+  update public.einstellungen set wert = '15' where schluessel = 'einzug.tag';
+  return next is(private.einzugstag_im_monat('2027-03-02'), private.naechster_bankarbeitstag('2027-03-15'), 'Der 15. des Monats');
+
+  perform tests.act_as(v.auth_id);
+  v_tag := public.naechster_einzugstag();
+  perform set_config('role', 'postgres', true);
+  return next is(v_tag,
+    case when private.einzugstag_im_monat(private.heute()) >= private.heute() + 14 then private.einzugstag_im_monat(private.heute())
+         else private.einzugstag_im_monat((private.heute() + interval '1 month')::date) end,
+    'Der nächste Einzugstag liegt mindestens den Vorlauf entfernt');
+end; $f$;
+
 select extensions.plan(1);
 select extensions.pass('Tests des Einzugs sind eingespielt');
 select * from extensions.finish();

@@ -55,7 +55,7 @@ Ein Konto der Theke ist ein gewöhnliches Konto in `auth.users` ohne Person. Das
 
 ### 2.3 Ergänzungen an früheren Paketen
 
-- **`entnahmen.kiosk_geraet_id`** (neu, → `kiosk_geraete`, `set null`): Bucht oder storniert die Theke, steht hier das Gerät. `private.entnahme_anlegen` und `entnahme_stornieren` (Paket 6) werden per `create or replace` ergänzt; beim Buchen wird auch `zuletzt_gesehen_am` gesetzt. Die Übersichten der Verwaltung aus Paket 6, die Entnahmen einzeln zeigen, liefern den Namen des Geräts mit.
+- **`entnahmen.kiosk_geraet_id`** (neu, → `kiosk_geraete`, `set null`): Hier steht das Gerät, das gebucht hat; ein Storno ändert es nicht (Entscheidung 10). `private.entnahme_anlegen` und `entnahme_stornieren` (Paket 6) werden per `create or replace` ergänzt: Die Theke storniert nur Buchungen der Theke. Beim Buchen wird auch `zuletzt_gesehen_am` gesetzt. Die Übersichten der Verwaltung aus Paket 6, die Entnahmen einzeln zeigen, liefern den Namen des Geräts mit.
 - **`anmeldung_verknuepfen`** (Paket 1) weist ein Konto der Theke ab: „Dieser Zugang gehört zu einem Thekengerät und lässt sich keiner Person zuordnen.“
 - **Tests:** `16_buchungen.sql` und `20_getraenkekarte.sql` ersetzen `private.ist_theke()` nicht mehr, sondern arbeiten mit einem echten Gerät. Dazu ein Helfer in den Tests (`als_theke()`).
 
@@ -84,7 +84,7 @@ Neuer Schlüssel: `protokoll.aufbewahrung_tage` (1095, Minimum 365; Abschnitt 8)
 
 `einstellungen_setzen(p_werte jsonb)` → integer, volle Rechte. `p_werte` ist ein Objekt aus Schlüssel und Wert. **Alles oder nichts:** Scheitert ein Wert, ist keiner geschrieben. Liefert die Zahl der geänderten Zeilen. Prüfungen je Schlüssel, in dieser Reihenfolge:
 
-1. Schlüssel unbekannt: „Unbekannte Einstellung: %“
+1. Schlüssel unbekannt: „Unbekannte Einstellung: %.“
 2. Der Wert passt nicht zur Art (`ganzzahl`, `text`, `wahrheitswert`, `uhrzeit` als `HH:MM`, `datum`, `dezimal`, `liste`): „"%" ist kein gültiger Wert für %.“ (mit der Bezeichnung)
 3. Außerhalb von `minimum` und `maximum`: „% muss zwischen % und % liegen.“ bzw. „% muss mindestens % sein.“
 4. Regeln einzelner Schlüssel:
@@ -160,6 +160,8 @@ Bisher gingen manche Nachrichten (`austritt`, `mandat_gesperrt`, `zahlen_beendet
 - Hat der Empfänger **keinen eigenen Zugang** (keine Anmeldung, oder der Zugang ist pausiert) und einen Vertreter, geht die Nachricht an den Vertreter; `betrifft` ist das Kind.
 - Entsteht dadurch dieselbe Nachricht (Empfänger, betrifft, Art, Titel, Text) in derselben Transaktion zweimal, bleibt eine. So ändert sich nichts an den Stellen, die dem Vertreter schon eine Kopie schicken (`belegung_melden`, `veranstaltung_melden`).
 - Ohne Zugang und ohne Vertreter entsteht die Nachricht wie bisher bei der Person.
+- Ist der Vertreter, an den umgeleitet würde, selbst die handelnde Person, entsteht keine Nachricht: Er weiß von seiner eigenen Handlung. Ausgenommen ist die Pflichtmail (`lastschrift_angekuendigt`); sie entsteht immer (Entscheidung 9).
+- Bei mehreren gültigen Vertretungen gilt die zuerst eingetragene (dann die Id). Heute verhindert ein eindeutiger Index zwei laufende Vertretungen eines Kindes.
 
 ## 5. Benachrichtigungen: Lesen und Geräte
 
@@ -332,3 +334,16 @@ Den `migrations-pruefer` ausdrücklich ansetzen auf: (a) was Theke und Mitgliede
 6. **Gesperrte Personen:** bekommen weder Mail noch Push, außer der Pflichtmail (4.3).
 7. **Aufbewahrung:** Benachrichtigungen werden nach drei Monaten gelöscht, alle. Das Protokoll nach `protokoll.aufbewahrung_tage`, einstellbar (6.3, 8).
 8. **`double_confirm_changes` bleibt an:** Wer seine Anmelde-Adresse ändert, bestätigt weiter an der alten und an der neuen Adresse. Kommt jemand nicht mehr an das alte Postfach, ändert der Vorstand die Adresse. Das weicht vom Zielbild ab („Eigene Daten ändern“, letzter Satz); `supabase/config.toml` bleibt unverändert und wird in diesem Paket nicht angefasst.
+
+Nach der Durchsicht des PR #228 (09.12.2026):
+
+9. **Vertreter handelt selbst:** Keine umgeleitete Nachricht an ihn, außer der Pflichtmail (4.4).
+10. **Storno an der Theke:** `kiosk_geraet_id` bleibt das buchende Gerät (2.3).
+11. **Stapel bei Forderungen** (`zahlungen_erfassen`, `forderungen_erlassen`, Paket 4): Eine doppelte Id zählt einmal. Eine leere Auswahl liefert 0, ohne Sammeleintrag im Protokoll.
+12. **`einzuege.einzugstag`:** Keine eigene Sperre nötig; keine RPC ändert ihn, Clients schreiben nicht.
+13. **Abholen, Freigeben, Stilllegen:** nur der Dienst (6.1).
+14. **Vorstand mit offenem Onboarding:** hat volle Rechte, ist aber nicht `ist_mitglied`.
+15. **Notfallkontakt:** Beim Speichern gehören Name und Telefon zusammen, beides oder keins: „Zum Notfallkontakt gehören Name und Telefonnummer, beides oder keins.“ Geprüft wird die Eingabe (`private.person_eingabe`), kein Constraint, damit Altdaten aus dem Import stehen bleiben dürfen.
+16. **Import und Onboarding:** wird beim Import entschieden.
+17. **Testdomain:** `@zztest-verein.de` nur für `tests.mailadresse`, weil die Tests eine zustellbare Adresse brauchen.
+18. **`pg_net`:** Leserechte von `anon` und `authenticated` auf `net.http_request_queue` und `net._http_response` lassen sich in der Migration nicht entziehen (die Tabellen gehören `supabase_admin` und sind für PUBLIC freigegeben). Es bleibt beim Hinweis in `docs/goLive.md`: `net` nie in `api.schemas`.

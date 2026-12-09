@@ -80,9 +80,14 @@ begin
       'arbeitseinsatz_bestaetigen', 'arbeitseinsatz_bestaetigung_zuruecknehmen', 'arbeitseinsatz_nachtragen',
       'arbeitseinsaetze', 'arbeitsstunden_eintragen', 'arbeitsstunden_loeschen', 'arbeitsdienst_regel_speichern',
       'arbeitsdienst_regel_entfernen', 'arbeitsdienst_uebersicht', 'arbeitsdienst_abrechnen',
-      'mein_arbeitsdienst', 'meine_arbeitsstunden'
+      'mein_arbeitsdienst', 'meine_arbeitsstunden',
+      -- Paket 8
+      'kiosk_geraet_anlegen', 'kiosk_geraet_speichern', 'kiosk_geraet_aktiv_setzen', 'kiosk_geraete', 'theke_melden',
+      'einstellungen_setzen', 'benachrichtigungsart_setzen', 'meine_benachrichtigungen', 'meine_ungelesenen',
+      'benachrichtigungen_gelesen', 'push_geraet_anmelden', 'push_geraet_abmelden', 'push_geraet_aktiv',
+      'ist_testadresse'
     ]) n),
-    'authenticated ruft genau die RPCs für Person und Verwaltung auf (Pakete 1 bis 7)');
+    'authenticated ruft genau die RPCs für Person und Verwaltung auf (Pakete 1 bis 8)');
 
   return next ok(
     has_function_privilege('service_role', 'public.anmeldung_verknuepfen(uuid, uuid)', 'execute')
@@ -1171,6 +1176,79 @@ begin
   update auth.users set email_change = 'noch.offen@example.com' where id = c.auth_id;
   return next isnt((select email::text from public.personen where id = c.person_id), 'noch.offen@example.com',
     'Eine unbestätigte Änderung nicht');
+end; $f$;
+
+-- ---------------------------------------------------------------------------
+-- Aus alt/ übernommen (Paket 8, Abschluss der Phase 1)
+-- ---------------------------------------------------------------------------
+
+/** alt/32 test_welle3_austritt_kuenftig_im_verzeichnis_und_am_kiosk (Teil Verzeichnis). */
+create or replace function tests.test_verzeichnis_kuenftiger_austritt()
+returns setof text language plpgsql as $f$
+declare a record; k record; w record;
+begin
+  select * into a from tests.person('Anna') limit 1;
+  select * into k from tests.person('Kuenftig') limit 1;
+  select * into w from tests.person('Weg') limit 1;
+  update public.mitgliedschaften set ende = private.heute() + 60 where person_id = k.person_id;
+  update public.mitgliedschaften set ende = private.heute() - 1 where person_id = w.person_id;
+
+  perform tests.act_as(a.auth_id);
+  return next ok(exists (select 1 from public.verzeichnis() v where v.id = k.person_id), 'Wer künftig austritt, steht bis dahin darin');
+  return next ok(not exists (select 1 from public.verzeichnis() v where v.id = w.person_id), 'wer ausgetreten ist, nicht');
+  perform set_config('role', 'postgres', true);
+end; $f$;
+
+/** alt/35 test_letzter_admin_zaehlt_nur_mit_zugang. */
+create or replace function tests.test_letzte_volle_rechte_nur_mit_zugang()
+returns setof text language plpgsql as $f$
+declare v record; g record; o record; p record; l record;
+begin
+  select * into v from tests.person('Vorstand', 'vorstand') limit 1;
+  perform tests.nur_noch(v.person_id);
+  select * into g from tests.person('Gesperrt', 'app_admin') limit 1;
+  update public.personen set gesperrt_am = now() where id = g.person_id;
+  select * into o from tests.person('Ohne', 'app_admin', false) limit 1;
+  select * into p from tests.person('Pausiert', 'app_admin') limit 1;
+  update public.personen set zugang_pausiert_am = now() where id = p.person_id;
+  select * into l from tests.person('Geloescht', 'app_admin') limit 1;
+  update public.personen set geloescht_am = now() where id = l.person_id;
+
+  return next is(private.aktive_admins_ohne(v.person_id), 0,
+    'Gesperrt, ohne Anmeldung, pausiert und gelöscht zählen nicht');
+  return next tests.als_wirft(v.auth_id, format($q$select public.rolle_setzen(%L, 'vorstand', false)$q$, v.person_id),
+    '23514', null, 'Der Vorstand bleibt der letzte');
+
+  update public.personen set gesperrt_am = null where id = g.person_id;
+  return next is(private.aktive_admins_ohne(v.person_id), 1, 'Ein aktiver App Admin zählt');
+  return next tests.als_lebt(v.auth_id, format($q$select public.rolle_setzen(%L, 'vorstand', false)$q$, v.person_id),
+    'dann geht das Abgeben');
+end; $f$;
+
+/** Entscheidung Lucas (09.12.2026): Name und Telefon des Notfallkontakts nur zusammen. */
+create or replace function tests.test_notfallkontakt_zusammen()
+returns setof text language plpgsql as $f$
+declare a record; vs record; v_m constant text := 'Zum Notfallkontakt gehören Name und Telefonnummer, beides oder keins.';
+begin
+  select * into a from tests.person('Anna') limit 1;
+  select * into vs from tests.person('Vorstand', 'vorstand') limit 1;
+  return next tests.als_wirft(a.auth_id, $$select public.person_aendern('{"notfall_name": "Oma"}')$$,
+    '22023', v_m, 'Name ohne Telefon');
+  return next tests.als_wirft(a.auth_id, $$select public.person_aendern('{"notfall_telefon": "0170 1"}')$$,
+    '22023', v_m, 'Telefon ohne Name');
+  return next tests.als_wirft(a.auth_id, $$select public.person_aendern('{"notfall_name": "Oma", "notfall_telefon": " "}')$$,
+    '22023', v_m, 'Leeres Telefon zählt als keins');
+  return next tests.als_lebt(a.auth_id, $$select public.person_aendern('{"notfall_name": "Oma", "notfall_telefon": "0170 1"}')$$,
+    'Beides geht');
+  return next tests.als_lebt(a.auth_id, $$select public.person_aendern('{"notfall_name": null, "notfall_telefon": null}')$$,
+    'Keins geht auch');
+  -- Altdaten (Import): ein Name ohne Telefon bleibt stehen, solange niemand den Kontakt ändert.
+  update public.personen set notfall_name = 'Opa', notfall_telefon = null where id = a.person_id;
+  return next tests.als_lebt(a.auth_id, $$select public.person_aendern('{"ort": "Anderswo"}')$$,
+    'Andere Änderungen gehen trotz unvollständiger Altdaten');
+  return next tests.als_wirft(vs.auth_id,
+    $$select public.person_anlegen('{"vorname": "Neu", "nachname": "Person", "notfall_name": "Oma"}')$$,
+    '22023', v_m, 'auch beim Anlegen');
 end; $f$;
 
 select extensions.plan(1);

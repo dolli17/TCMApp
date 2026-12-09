@@ -1258,6 +1258,117 @@ begin
   return next is(v ->> 'braucht_mandat', 'false', 'ich(): ein Kind ohne Zahler braucht kein Mandat');
 end; $f$;
 
+-- ---------------------------------------------------------------------------
+-- Aus alt/ übernommen (Paket 8, Abschluss der Phase 1)
+-- ---------------------------------------------------------------------------
+
+/** alt/13 test_erloschenes_mandat_faellt_heraus: ein erloschenes Mandat trägt keinen Einzug. */
+create or replace function tests.test_erloschenes_mandat_im_einzug()
+returns setof text language plpgsql as $f$
+declare v record; a record; b record; v_m uuid; v_vorschau jsonb; v_ohne jsonb; v_tag date := private.fruehester_einzugstag();
+begin
+  select * into v from tests.person('Vorstand', 'vorstand') limit 1;
+  select * into a from tests.person('Anna') limit 1;
+  select * into b from tests.zahler('Bert', 2);
+  v_m := tests.mandat(a.person_id, 1, (private.heute() - interval '37 months')::date);
+  perform private.geld_taeglich(private.heute());
+  return next is((select stand::text from public.mandate where id = v_m), 'erloschen', 'Das Mandat ist erloschen');
+  perform tests.forderung(a.person_id, 1000);
+
+  perform tests.glaeubiger();
+  perform tests.act_as(v.auth_id);
+  v_vorschau := to_jsonb(array(select to_jsonb(x) from public.einzug_vorschau(v_tag) x));
+  v_ohne := to_jsonb(array(select to_jsonb(x) from public.ohne_mandat() x));
+  perform set_config('role', 'postgres', true);
+  return next ok(v_vorschau::text like '%Kein gültiges Mandat hinterlegt.%' and v_vorschau::text like '%' || a.person_id || '%',
+    'Die Vorschau nennt den Grund');
+  return next ok(exists (select 1 from jsonb_array_elements(v_ohne) x where x::text like '%' || a.person_id || '%' and x::text like '%erloschen%'),
+    'ohne_mandat nennt Anna mit erloschenem Mandat');
+  perform tests.einzug();
+  return next ok(not exists (select 1 from public.lastschriften where zahler_id = a.person_id), 'Für Anna entsteht keine Lastschrift');
+end; $f$;
+
+/** alt/14 test_ruecklaeufer_trifft_alle_forderungen, test_ruecklaeufer_benachrichtigt_das_mitglied. */
+create or replace function tests.test_rueckgabe_ganze_lastschrift()
+returns setof text language plpgsql as $f$
+declare a record; v_f2 uuid; v_f3 uuid; v_e uuid; v_l uuid;
+begin
+  select * into a from tests.zahler('Anna', 1, 1000);
+  v_f2 := tests.forderung(a.person_id, 1000);
+  v_f3 := tests.forderung(a.person_id, 1000);
+  v_e := tests.einzug();
+  perform tests.eingezogen(v_e);
+  v_l := tests.lastschrift(v_e, a.person_id);
+  perform tests.rueckgabe(v_l, '{"folge": "erneut"}');
+
+  return next is((select array_agg(distinct private.forderung_stand(f)) from unnest(array[a.forderung_id, v_f2, v_f3]) f),
+    array['ruecklaeufer'], 'Alle drei Forderungen sind Rückläufer');
+  return next is((select count(*)::integer from public.lastschrift_posten where lastschrift_id = v_l and gilt), 0,
+    'Kein Posten gilt mehr');
+  return next is((select count(*)::integer from public.zahlungen
+                   where forderung_id in (a.forderung_id, v_f2, v_f3) and betrag_cent = -1000 and quelle = 'rueckgabe'), 3,
+    'Je Forderung eine Gegenzahlung');
+  return next is((select count(*)::integer from public.benachrichtigungen where empfaenger_id = a.person_id and art = 'lastschrift_zurueck'), 1,
+    'Eine Nachricht');
+  return next ok((select text from public.benachrichtigungen where empfaenger_id = a.person_id and art = 'lastschrift_zurueck') like '%30,00%',
+    'über den Gesamtbetrag');
+end; $f$;
+
+/** alt/14 test_abschluss_laesst_ruecklaeufer_stehen, alt/48 test_einzug_automatisch_schliesst_nach_frist_ab. */
+create or replace function tests.test_einziehen_laesst_rueckgabe_stehen()
+returns setof text language plpgsql as $f$
+declare a record; b record; v_e uuid; v_tag date := private.heute() - 30;
+begin
+  select * into a from tests.zahler('Anna', 1);
+  select * into b from tests.zahler('Bert', 2, 2500);
+  v_e := tests.einzug();
+  perform tests.einreichen(v_e);
+  perform tests.rueckgabe(tests.lastschrift(v_e, b.person_id), '{"folge": "erneut"}');
+  update public.einzuege set einzugstag = v_tag, eingereicht_am = v_tag - 3 where id = v_e;
+  update public.einstellungen set wert = 'false' where schluessel = 'einzug.automatisch';
+
+  perform private.geld_taeglich(private.heute());
+  return next is((select stand::text from public.lastschriften where id = tests.lastschrift(v_e, a.person_id)), 'eingezogen',
+    'Annas Lastschrift ist eingezogen, auch ohne automatischen Einzug');
+  return next is((select stand::text from public.lastschriften l where l.einzug_id = v_e and l.zahler_id = b.person_id), 'zurueckgegeben',
+    'Berts bleibt zurückgegeben');
+  return next is(private.forderung_stand(b.forderung_id), 'ruecklaeufer', 'seine Forderung ist Rückläufer');
+  return next is((select count(*)::integer from public.zahlungen where forderung_id = b.forderung_id and betrag_cent > 0), 0,
+    'ohne Zahlung');
+  return next is((select stand::text from public.einzuege where id = v_e), 'abgeschlossen', 'Der Einzug ist abgeschlossen');
+end; $f$;
+
+/** alt/14 test_unbekannte_kennung_abgewiesen. */
+create or replace function tests.test_rueckgabe_unbekannt()
+returns setof text language plpgsql as $f$
+declare v record;
+begin
+  select * into v from tests.person('Vorstand', 'vorstand') limit 1;
+  return next tests.als_wirft(v.auth_id, format($$select public.rueckgabe_erfassen(%L, '{"folge": "erneut"}')$$, gen_random_uuid()),
+    'P0002', 'Diese Lastschrift gibt es nicht.', 'Eine unbekannte Lastschrift');
+end; $f$;
+
+/** alt/36 test_lastschrift_posten_lesen: einzug() liefert je Lastschrift die Posten. */
+create or replace function tests.test_einzug_lesen()
+returns setof text language plpgsql as $f$
+declare v record; a record; b record; v_e uuid; d jsonb; x jsonb;
+begin
+  select * into v from tests.person('Vorstand', 'vorstand') limit 1;
+  select * into a from tests.zahler('Anna', 1, 1000);
+  perform private.forderung_anlegen(a.person_id, null, 'getraenke', 500, 'Getränke', null, private.heute());
+  select * into b from tests.zahler('Bert', 2, 2000);
+  v_e := tests.einzug();
+
+  perform tests.act_as(v.auth_id);
+  d := public.einzug(v_e);
+  perform set_config('role', 'postgres', true);
+  return next is(jsonb_array_length(d -> 'lastschriften'), 2, 'Eine Zeile je Lastschrift');
+  select y into x from jsonb_array_elements(d -> 'lastschriften') y where y::text like '%' || a.person_id || '%';
+  return next is((x ->> 'betrag_cent')::integer, 1500, 'Annas Summe');
+  return next tests.als_wirft(v.auth_id, format($$select public.einzug(%L)$$, gen_random_uuid()),
+    'P0002', 'Diesen Einzug gibt es nicht.', 'Unbekannter Einzug');
+end; $f$;
+
 select extensions.plan(1);
 select extensions.pass('Tests der Rückgaben und Läufe sind eingespielt');
 select * from extensions.finish();
