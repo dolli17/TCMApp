@@ -402,6 +402,12 @@ begin
       'Du kannst nur eigene Buchungen zurückgeben.', 'Fremde Entnahme: abgewiesen');
     perform set_config('role', 'postgres', true);
   end loop;
+  -- Entscheidung 11.10: ohne Anmeldung wie in den Paketen 1 bis 5.
+  perform set_config('request.jwt.claims', null, true);
+  perform set_config('role', 'authenticated', true);
+  return next throws_ok(format('select public.entnahme_stornieren(%L)', v_kauf), '42501', 'Bitte melde dich an.',
+    'Ohne Anmeldung: „Bitte melde dich an.“ (bisher „Nicht angemeldet.“)');
+  perform set_config('role', 'postgres', true);
   perform tests.act_as_anon();
   return next throws_ok(format('select public.entnahme_stornieren(%L)', v_kauf), '42501', null, 'anon');
   perform set_config('role', 'postgres', true);

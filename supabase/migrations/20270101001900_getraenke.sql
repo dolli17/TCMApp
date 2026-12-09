@@ -499,7 +499,7 @@ declare
   v_theke   boolean := private.ist_theke();
 begin
   if private.anmeldung() is null then
-    raise exception 'Nicht angemeldet.' using errcode = 'insufficient_privilege';
+    raise exception 'Bitte melde dich an.' using errcode = 'insufficient_privilege';
   end if;
 
   select e.monat into v_monat from public.entnahmen e where e.id = p_id;

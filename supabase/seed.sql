@@ -67,8 +67,9 @@
 --
 -- Paket 6 ergänzt:
 --
---   neun Getränke mit Preisen             Wasser still bis Kaffee, Preise seit
---                                         1.1.2026; Kaffee in 30 Tagen 1,40 Euro
+--   neun Getränke und zwei Speisen        Wasser still bis Kaffee, Schokoriegel
+--     mit Preisen                         und Brezel, Preise seit 1.1.2026;
+--                                         Kaffee in 30 Tagen 1,40 Euro
 --   ein abgerechneter Vormonat            Clara (Bier, Wasser von der Theke)
 --                                         und Gerd (Radler, vor der Sperre),
 --                                         je eine offene Getränkeforderung
@@ -529,8 +530,9 @@ begin
 end $$;
 
 -- ---------------------------------------------------------------------------
--- Getränkekarte (Paket 6): die neun Getränke des alten Bestands mit Preisen
--- seit 1.1.2026, Kaffee wird in 30 Tagen teurer.
+-- Getränkekarte (Paket 6): die neun Getränke und zwei Speisen des alten
+-- Bestands mit Preisen seit 1.1.2026, Kaffee wird in 30 Tagen teurer.
+-- Schokoriegel und Brezel: Entscheidung 11.11 der Spezifikation.
 -- ---------------------------------------------------------------------------
 insert into public.getraenke (id, name, beschreibung, kategorie, position) values
   ('00000000-0000-4000-e000-000000000001', 'Wasser still',       '0,5 l',  'getraenk', 1),
@@ -541,7 +543,9 @@ insert into public.getraenke (id, name, beschreibung, kategorie, position) value
   ('00000000-0000-4000-e000-000000000006', 'Bier',               '0,33 l', 'getraenk', 6),
   ('00000000-0000-4000-e000-000000000007', 'Alkoholfreies Bier', '0,33 l', 'getraenk', 7),
   ('00000000-0000-4000-e000-000000000008', 'Radler',             '0,33 l', 'getraenk', 8),
-  ('00000000-0000-4000-e000-000000000009', 'Kaffee',             'Tasse',  'getraenk', 9);
+  ('00000000-0000-4000-e000-000000000009', 'Kaffee',             'Tasse',  'getraenk', 9),
+  ('00000000-0000-4000-e000-000000000010', 'Schokoriegel',       null,     'speise',   10),
+  ('00000000-0000-4000-e000-000000000011', 'Brezel',             null,     'speise',   11);
 
 insert into public.getraenkepreise (getraenk_id, gueltig_ab, preis_cent)
 select id, date '2026-01-01',
@@ -555,6 +559,8 @@ select id, date '2026-01-01',
     when 'Alkoholfreies Bier' then 250
     when 'Radler'             then 250
     when 'Kaffee'             then 120
+    when 'Schokoriegel'       then 100
+    when 'Brezel'             then 130
   end
 from public.getraenke;
 
