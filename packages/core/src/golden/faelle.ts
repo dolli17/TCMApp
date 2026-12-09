@@ -30,6 +30,8 @@ import { faelle as geld } from "./faelle/geld";
 import { faelle as getraenke } from "./faelle/getraenke";
 import { faelle as veranstaltungen } from "./faelle/veranstaltungen";
 import { faelle as konto } from "./faelle/konto";
+// Versand (Paket 3b)
+import { faelle as versand } from "./faelle/versand";
 
 export type { GoldenEingabe } from "./hilfen";
 
@@ -42,4 +44,5 @@ export const faelle: Record<string, GoldenEingabe[]> = {
   ...getraenke,
   ...veranstaltungen,
   ...konto,
+  ...versand,
 };

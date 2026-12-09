@@ -1,0 +1,188 @@
+[
+  {
+    "name": "ein Eintrag zur Veranstaltung",
+    "input": {
+      "items": [
+        {
+          "art": "veranstaltung_nachgerueckt",
+          "gruppe": "veranstaltung",
+          "titel": "Du bist nachgerückt",
+          "text": "Text zu Du bist nachgerückt",
+          "veranstaltung_id": "e1"
+        }
+      ]
+    },
+    "output": {
+      "titel": "Du bist nachgerückt",
+      "text": "Text zu Du bist nachgerückt",
+      "ziel": "/verein/veranstaltung/e1"
+    }
+  },
+  {
+    "name": "ein Eintrag mit betrifft_name",
+    "input": {
+      "items": [
+        {
+          "art": "buchung_storniert",
+          "gruppe": "buchung",
+          "titel": "Deine Buchung wurde storniert",
+          "text": "Text zu Deine Buchung wurde storniert",
+          "betrifft_name": "Kai"
+        }
+      ]
+    },
+    "output": {
+      "titel": "Kai: Deine Buchung wurde storniert",
+      "text": "Text zu Deine Buchung wurde storniert",
+      "ziel": "/nachrichten"
+    }
+  },
+  {
+    "name": "mehrere Buchungen",
+    "input": {
+      "items": [
+        {
+          "art": "buchung_eingetragen",
+          "gruppe": "buchung",
+          "titel": "A",
+          "text": "Text zu A"
+        },
+        {
+          "art": "mitspieler_dazu",
+          "gruppe": "buchung",
+          "titel": "B",
+          "text": "Text zu B"
+        }
+      ]
+    },
+    "output": {
+      "titel": "2 Änderungen an deinen Buchungen",
+      "text": "A · B",
+      "ziel": "/nachrichten"
+    }
+  },
+  {
+    "name": "mehrere zur selben Veranstaltung",
+    "input": {
+      "items": [
+        {
+          "art": "veranstaltung_geaendert",
+          "gruppe": "veranstaltung",
+          "titel": "A",
+          "text": "Text zu A",
+          "veranstaltung_id": "e1"
+        },
+        {
+          "art": "veranstaltung_nachgerueckt",
+          "gruppe": "veranstaltung",
+          "titel": "B",
+          "text": "Text zu B",
+          "veranstaltung_id": "e1"
+        }
+      ]
+    },
+    "output": {
+      "titel": "2 Neuigkeiten zu Veranstaltungen",
+      "text": "A · B",
+      "ziel": "/verein/veranstaltung/e1"
+    }
+  },
+  {
+    "name": "mehrere zum Konto",
+    "input": {
+      "items": [
+        {
+          "art": "mandat_fehlt",
+          "gruppe": "geld",
+          "titel": "A",
+          "text": "Text zu A"
+        },
+        {
+          "art": "lastschrift_zurueck",
+          "gruppe": "geld",
+          "titel": "B",
+          "text": "Text zu B"
+        }
+      ]
+    },
+    "output": {
+      "titel": "2 Neuigkeiten zu deinem Konto",
+      "text": "A · B",
+      "ziel": "/nachrichten"
+    }
+  },
+  {
+    "name": "mehrere zur Mitgliedschaft",
+    "input": {
+      "items": [
+        {
+          "art": "volljaehrig",
+          "gruppe": "mitgliedschaft",
+          "titel": "A",
+          "text": "Text zu A"
+        },
+        {
+          "art": "austritt",
+          "gruppe": "mitgliedschaft",
+          "titel": "B",
+          "text": "Text zu B"
+        }
+      ]
+    },
+    "output": {
+      "titel": "2 Neuigkeiten zu deiner Mitgliedschaft",
+      "text": "A · B",
+      "ziel": "/nachrichten"
+    }
+  },
+  {
+    "name": "mehrere in der Verwaltung",
+    "input": {
+      "items": [
+        {
+          "art": "antrag_neu",
+          "gruppe": "verwaltung",
+          "titel": "A",
+          "text": "Text zu A"
+        },
+        {
+          "art": "kuendigung_eingegangen",
+          "gruppe": "verwaltung",
+          "titel": "B",
+          "text": "Text zu B",
+          "betrifft_name": "Lina"
+        }
+      ]
+    },
+    "output": {
+      "titel": "2 Aufgaben in der Verwaltung",
+      "text": "A · Lina: B",
+      "ziel": "/nachrichten"
+    }
+  },
+  {
+    "name": "gemischt",
+    "input": {
+      "items": [
+        {
+          "art": "buchung_storniert",
+          "gruppe": "buchung",
+          "titel": "A",
+          "text": "Text zu A"
+        },
+        {
+          "art": "veranstaltung_geaendert",
+          "gruppe": "veranstaltung",
+          "titel": "B",
+          "text": "Text zu B",
+          "veranstaltung_id": "e1"
+        }
+      ]
+    },
+    "output": {
+      "titel": "2 Neuigkeiten vom TC Muckensturm",
+      "text": "A · B",
+      "ziel": "/nachrichten"
+    }
+  }
+]

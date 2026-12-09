@@ -1,0 +1,23 @@
+[
+  {
+    "name": "mit Veranstaltung",
+    "input": {
+      "n": {
+        "veranstaltung_id": "e1"
+      }
+    },
+    "output": {
+      "web": "/verein/veranstaltungen/e1",
+      "app": "/verein/veranstaltung/e1"
+    }
+  },
+  {
+    "name": "ohne Veranstaltung",
+    "input": {
+      "n": {
+        "veranstaltung_id": null
+      }
+    },
+    "output": null
+  }
+]
