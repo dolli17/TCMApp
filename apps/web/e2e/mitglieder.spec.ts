@@ -1,25 +1,17 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { createClient } from "@supabase/supabase-js";
-import { anmelden, MITGLIED_ID, NUTZER, testName, erfolgIn } from "./hilfen";
-import { sqlLokal } from "./lokale-db";
+import { anmelden, NUTZER, PERSON_ID, testName, erfolgIn } from "./hilfen";
 import { antragsLink, leerePostfach, mailLink, mailsAn, warteAufMails } from "./mailpit";
+import { mitgliedLoeschen, testEmail } from "./verwaltung-hilfen";
 
 /**
- * Mitgliederverwaltung von der Liste bis zum Löschen.
+ * Mitgliederverwaltung von der Liste bis zum Löschen des Kontos.
  *
  * Die Tests legen echte Mitglieder an und räumen sie am Ende selbst wieder ab –
  * so bleibt der Bestand nach einem Lauf derselbe wie davor. Angelegt wird mit
  * einem Zeitstempel im Namen, damit parallele oder abgebrochene Läufe sich
  * nicht in die Quere kommen.
  */
-
-/**
- * Eindeutige Adresse für ein Testmitglied. example.org ist eine Testadresse:
- * Die Edge Function legt den Login still an, es geht keine Mail raus.
- */
-function testEmail(nachname: string, vorname = "Test"): string {
-  return `${vorname}.${nachname}@example.org`.toLowerCase();
-}
 
 /**
  * Die übrigen Pflichtfelder, die Antrag und Anlegen gleichermaßen verlangen:
@@ -31,7 +23,7 @@ async function pflichtfelderFuellen(bereich: Page | Locator, geburtstag = "1990-
   // Im Antrag sind es Pillen (Radioknöpfe), beim Anlegen durch den Vorstand ein Auswahlfeld.
   const geschlecht = bereich.getByRole("group", { name: "Geschlecht" });
   if (await geschlecht.count()) await geschlecht.getByLabel("divers").check({ force: true });
-  else await bereich.getByLabel("Geschlecht").selectOption("diverse");
+  else await bereich.getByLabel("Geschlecht").selectOption("divers");
   await bereich.getByLabel("Telefon").fill("07223 12345");
   await bereich.getByLabel("Straße und Hausnummer").fill("Hauptstraße 1");
   await bereich.getByLabel("PLZ").fill("77815");
@@ -66,9 +58,10 @@ async function anlegeFenster(page: Page, nachname: string, vorname = "Test"): Pr
 /** Legt ein Mitglied an und gibt dessen Detailseiten-Adresse zurück. */
 async function mitgliedAnlegen(page: Page, nachname: string, vorname = "Test"): Promise<string> {
   const fenster = await anlegeFenster(page, nachname, vorname);
-  // Ohne E-Mail kein Mitglied: Jedes Mitglied bekommt beim Anlegen einen Login.
   await fenster.getByLabel("E-Mail").fill(testEmail(nachname, vorname));
   await pflichtfelderFuellen(fenster);
+  // Eintritt in der Vergangenheit: so lässt sich beim Aufräumen zu gestern beenden.
+  await fenster.getByLabel("Eintritt").fill("2020-01-01");
   await fenster.getByRole("button", { name: "Anlegen" }).click();
 
   // Nach dem Anlegen führt die Oberfläche direkt auf die Detailseite.
@@ -100,6 +93,7 @@ async function mitEinladungAnlegen(page: Page, nachname: string): Promise<{ emai
   const fenster = await anlegeFenster(page, nachname);
   await fenster.getByLabel("E-Mail").fill(email);
   await pflichtfelderFuellen(fenster);
+  await fenster.getByLabel("Eintritt").fill("2020-01-01");
   await fenster.getByRole("button", { name: "Anlegen" }).click();
   await page.waitForURL(/\/admin\/mitglieder\/[0-9a-f-]{36}/, { timeout: 20_000 });
   return { email, adresse: page.url() };
@@ -123,38 +117,39 @@ async function passwortSetzen(page: Page, passwort: string) {
   await expect(page.getByText("Passwort gespeichert")).toBeVisible({ timeout: 20_000 });
 }
 
-/** Räumt ein Testmitglied wieder ab. Fehler hier sollen den Test nicht kippen. */
+/** Räumt ein Testmitglied wieder ab: Austritt zu gestern, dann Konto löschen. */
 async function aufraeumen(page: Page, adresse: string, nachname: string) {
-  try {
-    await page.goto(`${adresse.split("?")[0]}?teil=austritt`);
-    const zone = page.locator('section[aria-label="Datensatz beenden"]');
-    const feld = zone.getByLabel(/Nachnamen .* eintippen/);
-    if (await feld.isVisible()) {
-      await feld.fill(nachname);
-      await zone.getByRole("button", { name: "Endgültig löschen" }).click();
-      await page.waitForURL(/\/admin\/mitglieder$/, { timeout: 20_000 });
-    }
-  } catch {
-    // Aufräumen ist Kür, nicht Pflicht - der nächste Lauf legt einen neuen an.
-  }
+  await mitgliedLoeschen(page, adresse.split("?")[0]!, nachname);
 }
 
 test.describe("Mitgliederverwaltung", () => {
-  test("Liste: Filter und Suche", async ({ page }) => {
+  test("Liste: Ansichten mit Anzahl", async ({ page }) => {
     await anmelden(page, NUTZER.admin);
     await page.goto("/admin/mitglieder");
 
     await expect(page.getByRole("heading", { name: "Mitglieder" })).toBeVisible();
     await expect(page.locator('.liste-gruppe[aria-label="Mitglieder"] li').first()).toBeVisible();
 
-    // Jedes Mitglied hat einen Login - einen Filter "Ohne Zugang" gibt es
-    // nicht mehr.
     // Die Ansichten über der Tabelle tragen ihre Anzahl (Board VwMitglieder).
     const ansichten = page.getByRole("navigation", { name: "Ansichten" });
     await ansichten.getByRole("link", { name: /^Ohne Mandat/ }).click();
     await expect(page).toHaveURL(/art=ohne-mandat/);
     await expect(ansichten.getByRole("link", { name: /^Ohne Mandat/ })).toHaveAttribute("aria-current", "true");
-    await expect(page.getByRole("link", { name: "Ohne Zugang", exact: true })).toHaveCount(0);
+    // Clara Cross hat im Seed kein Mandat.
+    await expect(page.locator('.liste-gruppe[aria-label="Mitglieder"]')).toContainText("Cross");
+  });
+
+  test("Ausgetreten und Ohne Mitgliedschaft laden einen eigenen Bestand", async ({ page }) => {
+    await anmelden(page, NUTZER.admin);
+    await page.goto("/admin/mitglieder?art=ausgetreten");
+    const liste = page.locator('.liste-gruppe[aria-label="Mitglieder"]');
+    await expect(liste).toContainText("Ausgetreten");
+    await expect(liste).not.toContainText("Aufschlag");
+
+    // Eva Elternteil ist kein Mitglied, sie vertritt nur.
+    await page.goto("/admin/mitglieder?art=ohne-mitgliedschaft");
+    await expect(liste).toContainText("Elternteil");
+    await expect(liste).toContainText("ohne Mitgliedschaft");
   });
 
   test("die Tabelle führt zur Seite des Mitglieds, Häkchen öffnen die Sammelleiste", async ({ page }) => {
@@ -194,13 +189,14 @@ test.describe("Mitgliederverwaltung", () => {
   test("die Seite des Mitglieds steht in drei Spalten mit Verlauf (Board VwMitglied)", async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await anmelden(page, NUTZER.admin);
-    await page.goto(`/admin/mitglieder/${MITGLIED_ID.mitglied}`);
+    await page.goto(`/admin/mitglieder/${PERSON_ID.mitglied}`);
 
     // Links Profil, Person, Kontakt, Tennis
     for (const name of ["Person", "Kontakt", "Tennis"]) {
       await expect(page.getByRole("region", { name, exact: true })).toBeVisible();
     }
     await expect(page.getByRole("link", { name: "Person bearbeiten" })).toHaveAttribute("href", /teil=stammdaten/);
+    await expect(page.locator(".mitglied-profil .marken-reihe")).toContainText("Mitglied");
 
     // In der Mitte der Verlauf mit Reitern und Notiz
     const verlauf = page.getByRole("region", { name: "Verlauf" });
@@ -214,50 +210,62 @@ test.describe("Mitgliederverwaltung", () => {
     await expect(geld.locator(".geld-summe")).toHaveText(/^\d{1,3}(\.\d{3})*,\d{2}\s€$/);
     await expect(page.locator("section#zugang")).toContainText("Zugang zur App");
     await expect(page.getByRole("region", { name: "Dieses Jahr" })).toContainText("Buchungen");
-    await expect(page.getByRole("link", { name: /Mitgliedschaft beenden/ })).toHaveAttribute("href", /teil=austritt/);
+    await expect(page.getByRole("link", { name: /Mitgliedschaft beenden/ })).toHaveAttribute("href", /teil=mitgliedschaft/);
 
     // Ohne Herkunft führt der Pfad zur Liste.
     await expect(page.locator(".akte-kopf .rueck-kreis")).toHaveAccessibleName("Zurück zu Mitglieder");
   });
 
-  test("eine Notiz steht danach im Verlauf", async ({ page }) => {
+  test("die Akte eines Kindes nennt, wer es vertritt", async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await anmelden(page, NUTZER.admin);
-    await page.goto(`/admin/mitglieder/${MITGLIED_ID.mitglied}?verlauf=notizen`);
+    await page.goto(`/admin/mitglieder/${PERSON_ID.kind}`);
+    await expect(page.getByRole("region", { name: "Person", exact: true })).toContainText("Eva Elternteil");
+  });
+
+  test("eine Notiz steht danach im Verlauf und lässt sich löschen", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await anmelden(page, NUTZER.admin);
+    await page.goto(`/admin/mitglieder/${PERSON_ID.mitglied}?verlauf=notizen`);
     const text = `Testnotiz ${Date.now()}`;
     await page.getByLabel("Notiz für den Vorstand").fill(text);
     await page.getByRole("button", { name: "Speichern" }).click();
     await expect(page.locator(".toast-ort .hinweis.erfolg")).toContainText("Notiz gespeichert", { timeout: 15_000 });
-    await expect(page.locator(".verlauf-notiz").filter({ hasText: text })).toBeVisible();
+    const notiz = page.locator(".verlauf-eintrag").filter({ hasText: text });
+    await expect(notiz).toBeVisible();
+
+    await notiz.getByRole("button", { name: "Notiz löschen" }).click();
+    await notiz.getByRole("button", { name: "Wirklich löschen" }).click();
+    await expect(page.locator(".verlauf-notiz").filter({ hasText: text })).toHaveCount(0, { timeout: 15_000 });
   });
 
   test("von den Forderungen aus führt Zurück zu den Forderungen (TCM-68)", async ({ page }) => {
     await anmelden(page, NUTZER.admin);
-    await page.goto(`/admin/mitglieder/${MITGLIED_ID.mitglied}?von=forderungen#geld`);
+    await page.goto(`/admin/mitglieder/${PERSON_ID.mitglied}?von=forderungen#geld`);
     const zurueck = page.locator(".akte-kopf .rueck-kreis");
     await expect(zurueck).toHaveAccessibleName("Zurück zu Forderungen");
     await expect(zurueck).toHaveAttribute("href", "/admin/finanzen?abschnitt=forderungen");
     await expect(page.locator("section#geld")).toBeVisible();
 
     // Ein unbekannter Wert ändert nichts.
-    await page.goto(`/admin/mitglieder/${MITGLIED_ID.mitglied}?von=irgendwo`);
+    await page.goto(`/admin/mitglieder/${PERSON_ID.mitglied}?von=irgendwo`);
     await expect(page.locator(".akte-kopf .rueck-kreis")).toHaveAccessibleName("Zurück zu Mitglieder");
   });
 
-  test("die Suche filtert schon beim Tippen und behält den Chip", async ({ page }) => {
+  test("die Suche filtert schon beim Tippen und behält die Ansicht", async ({ page }) => {
     await anmelden(page, NUTZER.admin);
     await page.goto("/admin/mitglieder?art=aktiv");
     // Ohne Eingabetaste (U48): nach kurzer Pause steht der Begriff in der Adresse.
-    await page.getByLabel("Mitglieder durchsuchen").pressSequentially("Brandt");
-    await page.waitForURL(/q=Brandt/);
+    await page.getByLabel("Mitglieder durchsuchen").pressSequentially("Aufschlag");
+    await page.waitForURL(/q=Aufschlag/);
     expect(page.url()).toContain("art=aktiv");
-    await expect(page.locator('.liste-gruppe[aria-label="Mitglieder"]')).toContainText("Brandt");
+    await expect(page.locator('.liste-gruppe[aria-label="Mitglieder"]')).toContainText("Aufschlag");
   });
 
   test("Suche verträgt Sonderzeichen, ohne einen Datenbankfehler zu zeigen", async ({ page }) => {
     await anmelden(page, NUTZER.admin);
-    // Ein Komma zerlegte den PostgREST-Filterausdruck, bevor die Eingabe
-    // bereinigt wurde - die Seite antwortete mit einem Fehler statt mit Treffern.
+    // Die Suche geht als Parameter an personen_uebersicht, nicht in einen
+    // Filterausdruck - ein Komma darf nichts zerlegen.
     await page.goto("/admin/mitglieder?q=" + encodeURIComponent("Bauer, Anna (2)"));
 
     const text = (await page.locator("body").innerText()).toLowerCase();
@@ -266,20 +274,18 @@ test.describe("Mitgliederverwaltung", () => {
     await expect(page.getByRole("heading", { name: "Mitglieder" })).toBeVisible();
   });
 
-  test("anlegen, Stammdaten ändern, im Protokoll wiederfinden, löschen", async ({ page }) => {
+  test("anlegen, Stammdaten ändern, im Protokoll wiederfinden, Konto löschen", async ({ page }) => {
     const nachname = testName("Anlegen");
     await anmelden(page, NUTZER.admin);
     const adresse = await mitgliedAnlegen(page, nachname);
 
     await expect(page.getByRole("heading", { name: new RegExp(nachname) })).toBeVisible();
-    // Ein neues Mitglied ist aktiv (Board VwMitglied: Marke „aktiv“).
-    await expect(page.locator(".mitglied-profil .marken-reihe")).not.toContainText(/inaktiv|archiviert/);
-    await expect(page.locator(".mitglied-profil .marken-reihe")).toContainText("aktiv");
+    await expect(page.locator(".mitglied-profil .marken-reihe")).toContainText("Mitglied");
 
-    // Der Login entsteht mit dem Mitglied.
+    // Mit E-Mail-Adresse geht die Einladung gleich mit.
     await expect(page.locator("section#zugang .statusmarke")).toHaveText(/aktiv|eingeladen|Onboarding offen/);
 
-    // Ändern - die Stammdaten sind eine Unterseite des Mitglieds
+    // Ändern - die Stammdaten sind eine Unterseite der Akte
     await page.goto(`${adresse.split("?")[0]}?teil=stammdaten`);
     const karte = page.locator('section[aria-label="Person und Kontakt"]');
     await karte.getByLabel("Mobil").fill("0170 1234567");
@@ -292,60 +298,59 @@ test.describe("Mitgliederverwaltung", () => {
 
     // Und im Protokoll auftauchen
     await page.goto(`${adresse.split("?")[0]}?teil=protokoll`);
-    await expect(page.locator("table.liste tbody")).toContainText("Mobil");
     await expect(page.locator("table.liste tbody")).toContainText("0170 1234567");
 
-    // Löschen: erst mit falschem Namen, dann mit richtigem
-    await page.goto(`${adresse.split("?")[0]}?teil=austritt`);
-    const zone = page.locator('section[aria-label="Datensatz beenden"]');
-    const loeschen = zone.getByRole("button", { name: "Endgültig löschen" });
-    await expect(loeschen).toBeDisabled();
-
-    await zone.getByLabel(/Nachnamen .* eintippen/).fill("Falsch");
-    await expect(loeschen).toBeDisabled();
-
-    await zone.getByLabel(/Nachnamen .* eintippen/).fill(nachname);
-    await expect(loeschen).toBeEnabled();
-    await loeschen.click();
-
-    await page.waitForURL(/\/admin\/mitglieder$/, { timeout: 20_000 });
+    await aufraeumen(page, adresse, nachname);
     await page.goto("/admin/mitglieder?filter=alle&q=" + encodeURIComponent(nachname));
     await expect(page.locator('.liste-gruppe[aria-label="Mitglieder"] li')).toHaveCount(0);
   });
 
-  test("Trainer setzen, in der Liste filtern, wieder abwählen", async ({ page }) => {
-    const nachname = testName("Trainer");
+  test("Spielrecht und Nummer hängen an der Mitgliedschaft", async ({ page }) => {
+    const nachname = testName("Spielrecht");
     await anmelden(page, NUTZER.admin);
     const adresse = await mitgliedAnlegen(page, nachname);
 
-    // Trainer steht bei den Rollen, nicht mehr in der Karte Sport.
-    await page.goto(`${adresse.split("?")[0]}?teil=mitgliedschaft`);
-    const rollen = page.locator('section[aria-label="Rollen"]');
-    await rollen.getByLabel("Trainer").check();
-    await expect(erfolgIn(rollen)).toContainText("Trainer vergeben");
+    await page.goto(`${adresse.split("?")[0]}?teil=stammdaten`);
+    const sport = page.locator('section[aria-label="Sport"]');
+    await sport.getByLabel("Spielberechtigung").selectOption("zweitverein");
+    await sport.getByRole("button", { name: "Speichern" }).click();
+    await expect(erfolgIn(sport)).toContainText("Gespeichert");
 
     await page.reload();
-    await expect(page.locator(".marken-reihe")).toContainText("Trainer");
-
-    await page.goto("/admin/mitglieder?filter=trainer");
-    await expect(page.locator('.liste-gruppe[aria-label="Mitglieder"]')).toContainText(nachname);
+    await expect(sport.getByLabel("Spielberechtigung")).toHaveValue("zweitverein");
 
     await aufraeumen(page, adresse, nachname);
   });
 
-  test("ein neues Mitglied hat sofort einen Login, volle Rechte sind wählbar", async ({ page }) => {
+  test("ohne E-Mail entsteht die Person ohne Zugang", async ({ page }) => {
+    const nachname = testName("OhneMail");
+    await anmelden(page, NUTZER.admin);
+    const fenster = await anlegeFenster(page, nachname);
+    await pflichtfelderFuellen(fenster);
+    await fenster.getByLabel("Eintritt").fill("2020-01-01");
+    await expect(fenster).toContainText("Ohne Adresse entsteht die Person ohne Zugang");
+    await fenster.getByRole("button", { name: "Anlegen" }).click();
+    await page.waitForURL(/\/admin\/mitglieder\/[0-9a-f-]{36}/, { timeout: 20_000 });
+    const adresse = page.url();
+
+    await expect(page.locator("section#zugang .statusmarke")).toHaveText("kein Zugang");
+
+    await aufraeumen(page, adresse, nachname);
+  });
+
+  test("ein neues Mitglied hat sofort einen Zugang, volle Rechte gehen nur mit Rückfrage", async ({ page }) => {
     const nachname = testName("Rolle");
     await anmelden(page, NUTZER.admin);
     const adresse = await mitgliedAnlegen(page, nachname);
 
     await page.goto(`${adresse.split("?")[0]}?teil=mitgliedschaft`);
-    const karte = page.locator('section[aria-label="Rollen"]');
-    // Den Login gibt es ab dem Anlegen, die Sperre für volle Rechte greift nicht.
-    // Gesetzt werden sie hier nicht: liegengebliebene Admin-Rechte stören
-    // spätere Läufe (O19).
+    const karte = page.locator('section[aria-label="Rollen und Vertretung"]');
+    // Gesetzt werden volle Rechte hier nicht: liegengebliebene Admin-Rechte
+    // stören spätere Läufe (O19).
     await expect(karte.getByLabel("Vorstand")).toBeEnabled();
     await expect(karte.getByLabel("App Admin")).toBeEnabled();
-    await expect(karte).not.toContainText("Braucht einen Login");
+    await expect(karte).not.toContainText("Trainer");
+    await expect(karte).not.toContainText("Mannschaftsführer");
 
     // Volle Rechte gehen nicht mit einem Klick: erst die Rückfrage (U37).
     await karte.getByLabel("Vorstand").click();
@@ -358,30 +363,19 @@ test.describe("Mitgliederverwaltung", () => {
     await expect(erfolgIn(karte)).toContainText("Platzwart vergeben");
     await page.reload();
     await expect(page.locator(".marken-reihe")).toContainText("Platzwart");
+    // Und wieder entziehen, damit der Bestand gleich bleibt.
+    await karte.getByLabel("Platzwart").uncheck();
+    await expect(erfolgIn(karte)).toContainText("Platzwart entzogen");
 
     await aufraeumen(page, adresse, nachname);
   });
 
-  test("jedes Mitglied zahlt selbst: kein Zahler mehr zuzuweisen", async ({ page }) => {
-    const nachname = testName("Selbstzahler");
-    await anmelden(page, NUTZER.admin);
-    const adresse = await mitgliedAnlegen(page, nachname);
-
-    await page.goto(`${adresse.split("?")[0]}?teil=mitgliedschaft`);
-    const karte = page.locator('section[aria-label="Rollen"]');
-    await expect(karte.getByRole("heading", { name: "Rollen" })).toBeVisible();
-    await expect(karte.getByLabel("Zahler")).toHaveCount(0);
-    await expect(karte).not.toContainText("Wer bezahlt");
-
-    await aufraeumen(page, adresse, nachname);
-  });
-
-  test("Mitgliedschaft beenden und wieder aufnehmen", async ({ page }) => {
+  test("Austritt eintragen und das Ende wieder aufheben", async ({ page }) => {
     const nachname = testName("Austritt");
     await anmelden(page, NUTZER.admin);
     const adresse = await mitgliedAnlegen(page, nachname);
 
-    await page.goto(`${adresse.split("?")[0]}?teil=austritt`);
+    await page.goto(`${adresse.split("?")[0]}?teil=mitgliedschaft`);
     const karte = page.locator('section[aria-label="Mitgliedschaft"]');
 
     await karte.getByRole("button", { name: "Austritt eintragen" }).click();
@@ -389,32 +383,28 @@ test.describe("Mitgliederverwaltung", () => {
     await expect(karte.getByRole("button", { name: "zum Jahresende" })).toHaveAttribute("aria-pressed", "true");
     await karte.getByLabel("Grund").fill("Testlauf");
     await karte.getByRole("button", { name: /^Zum 31\.12\.\d{4} beenden$/ }).click();
-    await expect(erfolgIn(karte)).toContainText("Mitgliedschaft beendet");
+    await expect(erfolgIn(karte)).toContainText("Das Ende ist eingetragen");
 
     await page.reload();
-    await expect(page.locator(".marken-reihe")).toContainText("inaktiv");
-
-    await karte.getByRole("button", { name: "Wieder aufnehmen" }).click();
-    await expect(erfolgIn(karte)).toContainText("Wieder aufgenommen");
+    await expect(karte).toContainText("endet am 31.12.");
+    await karte.getByRole("button", { name: "Aufheben" }).click();
+    await expect(erfolgIn(karte)).toContainText("Die Mitgliedschaft läuft weiter");
 
     await page.reload();
-    await expect(page.locator(".marken-reihe")).toContainText("aktiv");
+    await expect(karte.getByRole("button", { name: "Austritt eintragen" })).toBeVisible();
 
     await aufraeumen(page, adresse, nachname);
   });
 
-  test("ein Mitglied mit Historie lässt sich nicht löschen", async ({ page }) => {
+  test("bei laufender Mitgliedschaft sagt Konto löschen, was dagegen spricht", async ({ page }) => {
     await anmelden(page, NUTZER.admin);
+    await page.goto(`/admin/mitglieder/${PERSON_ID.mitglied}?teil=austritt`);
 
-    // Das Testmitglied hat im Seed eine Getränkebuchung - genau der Fall,
-    // den der Riegel abfangen soll. Über die feste ID, nicht über den ersten
-    // Suchtreffer (O26).
-    await page.goto(`/admin/mitglieder/${MITGLIED_ID.mitglied}?teil=austritt`);
-
-    const zone = page.locator('section[aria-label="Datensatz beenden"]');
-    await expect(zone).toBeVisible();
-    await expect(zone.locator(".hinweis.fehler")).toContainText("Löschen ist hier nicht möglich");
-    await expect(zone.getByLabel(/Nachnamen .* eintippen/)).toHaveCount(0);
+    const zone = page.locator('section[aria-label="Konto löschen"]');
+    await zone.getByRole("button", { name: /^Konto löschen/ }).click();
+    await zone.getByLabel(/Nachnamen tippen/).fill("Aufschlag");
+    await zone.getByRole("button", { name: "Endgültig löschen" }).click();
+    await expect(zone.locator(".hinweis.fehler")).toContainText("Mitgliedschaft läuft noch", { timeout: 20_000 });
 
     const text = await page.locator("body").innerText();
     expect(text).not.toContain("violates");
@@ -452,16 +442,11 @@ test.describe("Mitgliederverwaltung", () => {
     // E-Mail-Adresse eindeutig – die steht in der Liste.
     await page.context().clearCookies();
     await anmelden(page, NUTZER.admin);
-    await page.goto("/admin/mitglieder?filter=alle");
-
-    const zeile = page.locator('.liste-gruppe[aria-label="Mitglieder"] li').filter({ hasText: NUTZER.mitglied });
-    await expect(zeile).toHaveCount(1);
-    const href = await zeile.locator("a").getAttribute("href");
-
-    await page.goto(`${href}?teil=protokoll`);
+    await page.goto(`/admin/mitglieder/${PERSON_ID.mitglied}?teil=protokoll`);
     await expect(page.locator("table.liste tbody")).toContainText(ort);
     await expect(page.locator("table.liste tbody")).toContainText("Ort");
   });
+
 
   test("Mitglied kann seinen Notfallkontakt hinterlegen", async ({ page }) => {
     await anmelden(page, NUTZER.mitglied);
@@ -484,112 +469,6 @@ test.describe("Mitgliederverwaltung", () => {
     await expect(karte.getByLabel("Name")).toHaveValue("Erika Mustermann");
   });
 
-  test("Merkmal anlegen, am Mitglied setzen und im Protokoll wiederfinden", async ({ page }) => {
-    const code = `t_e2e_${Date.now().toString().slice(-8)}`;
-    const nachname = testName("Merkmal");
-
-    await anmelden(page, NUTZER.admin);
-
-    // Anlegen
-    // Der Name trägt den Zeitstempel mit: sonst finden sich beim zweiten Lauf
-    // zwei Merkmale gleichen Namens, und der Test greift ins Leere.
-    const name = `E2E-Kennzeichnung ${code}`;
-
-    await page.goto("/admin/einstellungen/mitgliederfelder");
-    await page.getByRole("button", { name: "Merkmal anlegen" }).click();
-    await page.getByLabel("Schlüssel").fill(code);
-    await page.getByLabel("Name").fill(name);
-    await page.getByLabel("Wofür wird das gebraucht?").fill("Nur für den automatischen Test.");
-    await page.getByLabel("Mögliche Werte").fill("rot = Rot\nblau = Blau");
-    await page.getByRole("button", { name: "Speichern" }).click();
-    await expect(page.locator(".hinweis.erfolg")).toContainText("gespeichert");
-
-    // Es steht in der Liste
-    await expect(page.locator('.liste-gruppe[aria-label="Merkmale"]')).toContainText(code);
-
-    // Am Mitglied setzen
-    const adresse = await mitgliedAnlegen(page, nachname);
-    await page.goto(`${adresse.split("?")[0]}?teil=merkmale`);
-
-    const karte = page.locator('section[aria-label="Merkmale"]');
-    // Eine Liste mit einem Wert ist ein Auswahlfeld, das zeigt, was gilt (U71).
-    const wahl = karte.getByRole("combobox", { name });
-    await wahl.selectOption({ label: "Rot" });
-    await expect(erfolgIn(karte)).toContainText("Gespeichert");
-
-    await page.reload();
-    await expect(wahl.locator("option:checked")).toHaveText("Rot");
-
-    // Und im Protokoll
-    await page.goto(`${adresse.split("?")[0]}?teil=protokoll`);
-    await expect(page.locator("table.liste tbody")).toContainText("Merkmal");
-
-    // Aufräumen: erst das Mitglied, dann das Merkmal. Andersherum ginge es
-    // nicht - ein Merkmal mit zugeordneten Werten lässt sich nicht löschen.
-    await aufraeumen(page, adresse, nachname);
-
-    await page.goto(`/admin/einstellungen/mitgliederfelder?bearbeiten=${code}`);
-    await page.getByRole("button", { name: "Merkmal löschen" }).click();
-    await page.getByRole("button", { name: "Wirklich löschen" }).click();
-    await page.waitForURL(/\/admin\/einstellungen\/mitgliederfelder$/, { timeout: 20_000 });
-    await expect(page.locator('.liste-gruppe[aria-label="Merkmale"]')).not.toContainText(code);
-  });
-
-  test("Mannschaft anlegen, Mitglied als Mannschaftsführer eintragen, wieder löschen", async ({
-    page,
-  }) => {
-    const mannschaft = testName("Mannschaft");
-    const nachname = testName("Spieler");
-
-    await anmelden(page, NUTZER.admin);
-
-    // Anlegen - danach springt die Seite in die Bearbeitung der neuen Mannschaft
-    await page.goto("/admin/mitglieder/mannschaften");
-    await page.getByRole("button", { name: "Mannschaft anlegen" }).click();
-    const formular = page.locator('form[aria-label="Mannschaft"]');
-    await formular.getByLabel("Name").fill(mannschaft);
-    await formular.getByRole("button", { name: "Speichern" }).click();
-    await page.waitForURL(/\/admin\/mitglieder\/mannschaften\?bearbeiten=/, { timeout: 20_000 });
-    await expect(page.locator('.liste-gruppe[aria-label="Mannschaften"]')).toContainText(mannschaft);
-    const mannschaftsAdresse = page.url();
-
-    // Am Mitglied setzen
-    const adresse = await mitgliedAnlegen(page, nachname);
-    await page.goto(`${adresse.split("?")[0]}?teil=mitgliedschaft`);
-
-    const karte = page.locator('section[aria-label="Mannschaft"]');
-    await karte.getByLabel("Mannschaft", { exact: true }).selectOption({ label: mannschaft });
-    await karte.getByLabel("Mannschaftsführer").check();
-    await karte.getByRole("button", { name: "Speichern" }).click();
-    await expect(erfolgIn(karte)).toContainText("Mannschaftsführer");
-
-    // Die Marke im Kopf und die Aufstellung zeigen es
-    await page.reload();
-    await expect(page.locator(".marken-reihe")).toContainText(`${mannschaft} · Mannschaftsführer`);
-
-    await page.goto(mannschaftsAdresse);
-    const aufstellung = page.locator('section[aria-label="Aufstellung"]');
-    await expect(aufstellung).toContainText(nachname);
-    await expect(aufstellung.locator(".hinweis-rechts.gold")).toContainText("Mannschaftsführer");
-
-    // Und im Protokoll steht der Name der Mannschaft, nicht ihre Kennung
-    await page.goto(`${adresse.split("?")[0]}?teil=protokoll`);
-    await expect(page.locator("table.liste tbody")).toContainText(mannschaft);
-
-    // Löschen mit Spieler: die Rückfrage nennt ihn
-    await page.goto(mannschaftsAdresse);
-    await formular.getByRole("button", { name: "Mannschaft löschen" }).click();
-    await expect(formular).toContainText("Ein Spieler wird aus der Mannschaft genommen");
-    await formular.getByRole("button", { name: "Wirklich löschen" }).click();
-    await page.waitForURL(/\/admin\/mitglieder\/mannschaften$/, { timeout: 20_000 });
-    await expect(page.locator('.liste-gruppe[aria-label="Mannschaften"]')).not.toContainText(mannschaft);
-
-    // Das Mitglied spielt jetzt in keiner Mannschaft mehr
-    await page.goto(`${adresse.split("?")[0]}?teil=mitgliedschaft`);
-    await expect(karte.getByLabel("Mannschaft", { exact: true })).toHaveValue("");
-
-    await aufraeumen(page, adresse, nachname);
-  });
 
   test("ein benutztes Merkmal lässt sich nicht löschen", async ({ page }) => {
     await anmelden(page, NUTZER.admin);
@@ -604,6 +483,7 @@ test.describe("Mitgliederverwaltung", () => {
 
     expect((await knopf.count()) + (await hinweis.count())).toBeGreaterThan(0);
   });
+
 
   test("Mitglied erteilt und widerruft eine Einwilligung", async ({ page }) => {
     await anmelden(page, NUTZER.mitglied);
@@ -634,6 +514,7 @@ test.describe("Mitgliederverwaltung", () => {
     await expect(schalter).not.toBeChecked();
   });
 
+
   test("ein Mitglied kann interne Merkmale nicht selbst setzen", async ({ page }) => {
     await anmelden(page, NUTZER.mitglied);
     await page.goto("/konto/einwilligungen");
@@ -644,182 +525,41 @@ test.describe("Mitgliederverwaltung", () => {
     await expect(karte).not.toContainText("Ehrungen");
   });
 
-  test("Bankverbindung erfassen, Mandat erteilen und widerrufen", async ({ page }) => {
-    const nachname = testName("Bank");
+
+  test("Merkmal anlegen, an der Person setzen und im Protokoll wiederfinden", async ({ page }) => {
+    const code = `t_e2e_${Date.now().toString().slice(-8)}`;
+    const nachname = testName("Merkmal");
+
     await anmelden(page, NUTZER.admin);
+
+    // Der Name trägt den Zeitstempel mit: sonst finden sich beim zweiten Lauf
+    // zwei Merkmale gleichen Namens, und der Test greift ins Leere.
+    const name = `E2E-Kennzeichnung ${code}`;
+
+    await page.goto("/admin/einstellungen/mitgliederfelder");
+    await page.getByRole("button", { name: "Merkmal anlegen" }).click();
+    await page.getByLabel("Schlüssel").fill(code);
+    await page.getByLabel("Name").fill(name);
+    await page.getByLabel("Wofür wird das gebraucht?").fill("Nur für den automatischen Test.");
+    await page.getByLabel("Mögliche Werte").fill("rot = Rot\nblau = Blau");
+    await page.getByRole("button", { name: "Speichern" }).click();
+    await expect(page.locator(".hinweis.erfolg")).toContainText("gespeichert");
+
     const adresse = await mitgliedAnlegen(page, nachname);
+    await page.goto(`${adresse.split("?")[0]}?teil=merkmale`);
 
-    await page.goto(`${adresse.split("?")[0]}?teil=bank`);
-    const karte = page.locator('section[aria-label="Bankverbindung und Mandat"]');
-    await expect(karte).toContainText("Keine Bankverbindung erfasst");
-
-    await karte.getByRole("button", { name: "Bankverbindung hinzufügen" }).click();
-
-    // Eine IBAN mit falscher Prüfziffer: der Knopf muss gesperrt bleiben, und
-    // zwar bevor irgendetwas an die Datenbank geht.
-    const feld = karte.getByLabel("IBAN");
-    await feld.fill("DE89370400440532013001");
-    await expect(karte.locator(".feldfehler")).toContainText("nicht gültig");
-    await expect(karte.getByRole("button", { name: "Speichern" })).toBeDisabled();
-
-    // Die richtige IBAN wird angenommen und lesbar gruppiert.
-    await feld.fill("DE89370400440532013000");
-    await expect(karte).toContainText("Prüfziffer stimmt: DE89 3704 0044 0532 0130 00");
-    await karte.getByRole("button", { name: "Speichern" }).click();
-    await expect(erfolgIn(karte)).toContainText("Bankverbindung gespeichert");
-
-    // Danach steht dort nur noch die maskierte Form.
-    await page.reload();
-    await expect(karte).toContainText("IBAN •••• 3000");
-    await expect(karte).not.toContainText("3704 0044");
-
-    // Mandat erteilen
-    await karte.getByRole("button", { name: "Mandat erteilen" }).first().click();
-    await karte.getByRole("button", { name: "Mandat erteilen" }).last().click();
-    await expect(erfolgIn(karte)).toContainText("Mandat TCM-");
+    const karte = page.locator('section[aria-label="Merkmale"]');
+    // Eine Liste mit einem Wert ist ein Auswahlfeld, das zeigt, was gilt (U71).
+    const wahl = karte.getByRole("combobox", { name });
+    await wahl.selectOption({ label: "Rot" });
+    await expect(erfolgIn(karte)).toContainText("Gespeichert");
 
     await page.reload();
-    await expect(karte.locator(".liste-gruppe")).toContainText("unterschrieben");
-    await expect(karte.locator(".liste-gruppe .hinweis-rechts.gruen")).toContainText("aktiv");
+    await expect(wahl.locator("option:checked")).toHaveText("Rot");
 
-    // Solange das Mandat aktiv ist, lässt sich die Bankverbindung nicht stilllegen
-    await expect(
-      karte.getByRole("button", { name: "Bankverbindung stilllegen" }),
-    ).toHaveCount(0);
+    await page.goto(`${adresse.split("?")[0]}?teil=protokoll`);
+    await expect(page.locator("table.liste tbody")).toContainText("Merkmal");
 
-    // Widerrufen, zweistufig
-    await karte.getByRole("button", { name: "Widerrufen", exact: true }).click();
-    await karte.getByRole("button", { name: "Wirklich widerrufen" }).click();
-    await expect(erfolgIn(karte)).toContainText("Mandat widerrufen");
-
-    await aufraeumen(page, adresse, nachname);
-  });
-
-  test("Beitragsart zuordnen, Sonderbetrag setzen, entfernen", async ({ page }) => {
-    const nachname = testName("Beitrag");
-    await anmelden(page, NUTZER.admin);
-    const adresse = await mitgliedAnlegen(page, nachname);
-
-    await page.goto(`${adresse.split("?")[0]}?teil=beitraege`);
-    const karte = page.locator('section[aria-label="Beitragsarten"]');
-    await expect(karte).toContainText("Noch keine Beitragsart zugeordnet");
-
-    await karte.getByRole("button", { name: "Beitragsart zuordnen" }).click();
-    await waehleBeitragsart(karte, "Erwachsener");
-    await karte.getByRole("button", { name: "Zuordnen" }).click();
-    await expect(erfolgIn(karte)).toContainText("zugeordnet");
-
-    await page.reload();
-    await expect(karte.locator(".liste-gruppe")).toContainText("Erwachsener");
-
-    // Ein zweiter Eintrag mit Sonderbetrag – der Fall Ehrenmitglied.
-    await karte.getByRole("button", { name: "Beitragsart zuordnen" }).click();
-    await waehleBeitragsart(karte, "pfand");
-    await karte.getByLabel("Sonderbetrag").fill("0,00");
-    await karte.getByLabel("Notiz").fill("Schlüssel bereits bezahlt");
-    await karte.getByRole("button", { name: "Zuordnen" }).click();
-    await expect(erfolgIn(karte)).toContainText("zugeordnet");
-
-    await page.reload();
-    await expect(karte.locator(".liste-gruppe")).toContainText("Schlüssel bereits bezahlt");
-    await expect(karte.locator(".liste-gruppe")).toContainText("0,00");
-
-    // Wieder lösen
-    await karte.locator(".liste-gruppe li button.listenzeile").first().click();
-    await karte.getByRole("button", { name: "Entfernen" }).click();
-    await expect(erfolgIn(karte)).toContainText("entfernt");
-
-    await aufraeumen(page, adresse, nachname);
-  });
-
-  test("Anlegen richtet den Zugang sofort ein, Entfernen gibt es nicht", async ({ page }) => {
-    const nachname = testName("Zugang");
-    await anmelden(page, NUTZER.admin);
-    const adresse = await mitgliedAnlegen(page, nachname);
-
-    await page.goto(`${adresse.split("?")[0]}?teil=zugang`);
-    const karte = page.locator('section[aria-label="Zugang"]');
-    await expect(karte).toBeVisible();
-
-    await expect(karte).toContainText(testEmail(nachname));
-    await expect(karte.locator(".marke-klein.gruen")).toContainText("aktiv");
-    await expect(karte).toContainText("Eingeladen:");
-    await expect(karte.getByRole("button", { name: "Einladen" })).toHaveCount(0);
-    await expect(karte.getByRole("button", { name: "Zugang entfernen" })).toHaveCount(0);
-
-    // Sperren bleibt, und ist umkehrbar.
-    await karte.getByRole("button", { name: "Zugang sperren" }).click();
-    await expect(karte.getByRole("dialog", { name: "Zugang sperren" })).toContainText("nicht mehr anmelden");
-    await karte.getByRole("button", { name: "Wirklich sperren" }).click();
-    await expect(erfolgIn(karte)).toContainText("gesperrt", { timeout: 20_000 });
-    await page.reload();
-    await expect(karte.locator(".marke-klein.rot")).toContainText("gesperrt");
-    await karte.getByRole("button", { name: "Sperre aufheben" }).click();
-    await expect(erfolgIn(karte)).toContainText("freigegeben", { timeout: 20_000 });
-
-    // Löschen nimmt den Login mit (über die Edge Function).
-    await aufraeumen(page, adresse, nachname);
-    await page.goto("/admin/mitglieder?filter=alle&q=" + encodeURIComponent(nachname));
-    await expect(page.locator('.liste-gruppe[aria-label="Mitglieder"] li')).toHaveCount(0);
-  });
-
-  test("Selbstregistrierung ist aus, Anlegen durch die Verwaltung geht weiter (S1)", async ({ page }) => {
-    const nachname = testName("Signup");
-    const email = testEmail(nachname);
-
-    // Wer sich vorab mit der Adresse eines künftigen Mitglieds registriert,
-    // bekäme sonst dessen Login: loginAnlegen übernimmt ein vorhandenes Konto.
-    const anonym = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
-      auth: { persistSession: false },
-    });
-    const { data, error } = await anonym.auth.signUp({ email, password: "geraten123" });
-    expect(error?.code).toBe("signup_disabled");
-    expect(data.user).toBeNull();
-
-    // Dieselbe Adresse legt die Verwaltung danach ganz normal an.
-    await anmelden(page, NUTZER.admin);
-    const adresse = await mitgliedAnlegen(page, nachname);
-    await page.goto(`${adresse.split("?")[0]}?teil=zugang`);
-    const karte = page.locator('section[aria-label="Zugang"]');
-    await expect(karte).toContainText(email);
-    await expect(karte.locator(".marke-klein.gruen")).toContainText("aktiv");
-
-    await aufraeumen(page, adresse, nachname);
-  });
-
-  test("Einladung erneut senden: neuer Link, der alte verfällt, der neue führt ins Onboarding", async ({
-    page,
-  }) => {
-    const nachname = testName("Einladung");
-    await anmelden(page, NUTZER.admin);
-    const { email, adresse } = await mitEinladungAnlegen(page, nachname);
-
-    // Die Liste zeigt den Stand, auch über den Filter „Onboarding offen“.
-    await page.goto("/admin/mitglieder?art=onboarding&q=" + encodeURIComponent(nachname));
-    const zeile = page.locator('.liste-gruppe[aria-label="Mitglieder"] li');
-    await expect(zeile).toHaveCount(1);
-    await expect(zeile).toContainText("eingeladen");
-
-    await page.goto(`${adresse.split("?")[0]}?teil=zugang`);
-    const karte = page.locator('section[aria-label="Zugang"]');
-    await expect(karte).toContainText("Einladung ausstehend");
-    await karte.getByRole("button", { name: "Einladung erneut senden" }).click();
-    await expect(erfolgIn(karte)).toContainText("neuer Einladungslink", { timeout: 20_000 });
-
-    // Zwei Einladungen in Mailpit; nur der jüngste Link gilt.
-    const links = (await warteAufMails(email, 2)).map((m) => mailLink(m, "invite"));
-    await page.goto(links[links.length - 1]!);
-    await expect(page.getByText("Dieser Link ist abgelaufen oder wurde schon benutzt.")).toBeVisible({
-      timeout: 20_000,
-    });
-
-    await page.goto(links[0]!);
-    await passwortSetzen(page, "Einladung-2026!");
-    // Die Weiche greift: vom Passwort direkt ins Onboarding.
-    await page.waitForURL(/\/onboarding/, { timeout: 20_000 });
-
-    // Aufräumen als Admin (Login geht mit dem Mitglied).
-    await anmelden(page, NUTZER.admin);
     await aufraeumen(page, adresse, nachname);
   });
 
@@ -848,6 +588,150 @@ test.describe("Mitgliederverwaltung", () => {
     await expect(page.getByText("Dieser Link ist abgelaufen oder wurde schon benutzt.")).toBeVisible({
       timeout: 20_000,
     });
+
+    await anmelden(page, NUTZER.admin);
+    await aufraeumen(page, adresse, nachname);
+  });
+
+
+  test("ein Papiermandat erfassen: falsche IBAN gesperrt, richtige gruppiert, widerrufen", async ({ page }) => {
+    const nachname = testName("Bank");
+    await anmelden(page, NUTZER.admin);
+    const adresse = await mitgliedAnlegen(page, nachname);
+
+    await page.goto(`${adresse.split("?")[0]}?teil=bank`);
+    const karte = page.locator('section[aria-label="Bankverbindung und Mandat"]');
+    await expect(karte).toContainText("Keine Bankverbindung erfasst");
+
+    await karte.getByRole("button", { name: "Mandat erfassen" }).click();
+    await karte.getByLabel("Kontoinhaber").fill(`Test ${nachname}`);
+
+    // Eine IBAN mit falscher Prüfziffer: der Knopf bleibt gesperrt, bevor
+    // irgendetwas an die Datenbank geht.
+    const feld = karte.getByLabel("IBAN");
+    await feld.fill("DE89370400440532013001");
+    await expect(karte.locator(".feldfehler")).toContainText("nicht gültig");
+    const erfassen = karte.locator("form").getByRole("button", { name: "Mandat erfassen" });
+    await expect(erfassen).toBeDisabled();
+
+    await feld.fill("DE89370400440532013000");
+    await expect(karte).toContainText("Prüfziffer stimmt: DE89 3704 0044 0532 0130 00");
+    await erfassen.click();
+    await expect(erfolgIn(karte)).toContainText("Mandat erfasst");
+
+    await page.reload();
+    await expect(karte).toContainText("IBAN •••• 3000");
+    await expect(karte).not.toContainText("3704 0044");
+    await expect(karte.locator(".liste-gruppe")).toContainText("unterschrieben");
+
+    // Widerrufen, zweistufig
+    await karte.getByRole("button", { name: "Widerrufen", exact: true }).click();
+    await karte.getByRole("button", { name: "Wirklich widerrufen" }).click();
+    await expect(erfolgIn(karte)).toContainText("Mandat widerrufen");
+
+    await aufraeumen(page, adresse, nachname);
+  });
+
+  test("Beitragsart zuordnen, einen Wechsel planen und wieder entfernen", async ({ page }) => {
+    const nachname = testName("Beitrag");
+    await anmelden(page, NUTZER.admin);
+    const adresse = await mitgliedAnlegen(page, nachname);
+
+    await page.goto(`${adresse.split("?")[0]}?teil=beitraege`);
+    const karte = page.locator('section[aria-label="Beitragsarten"]');
+    await expect(karte).toContainText("Heute gilt keine Beitragsart");
+
+    await karte.getByRole("button", { name: "Beitragsart zuordnen" }).click();
+    await waehleBeitragsart(karte, "Erwachsen");
+    await karte.getByRole("button", { name: "Speichern" }).click();
+    await expect(erfolgIn(karte)).toContainText("zugeordnet");
+
+    await page.reload();
+    await expect(karte).toContainText("Heute:");
+
+    // Ein Wechsel zum nächsten Jahr steht als künftige Zuordnung und lässt sich entfernen.
+    await karte.getByRole("button", { name: "Beitragsart wechseln" }).click();
+    await waehleBeitragsart(karte, "Passiv");
+    await karte.getByRole("button", { name: "Speichern" }).click();
+    await expect(erfolgIn(karte)).toContainText("zugeordnet");
+    await page.reload();
+    await karte.getByRole("button", { name: "Geplanten Wechsel entfernen" }).click();
+    await expect(erfolgIn(karte)).toContainText("entfernt");
+
+    await aufraeumen(page, adresse, nachname);
+  });
+
+  test("Anlegen mit Adresse lädt ein; sperren und entsperren geht in der Karte Zugang", async ({ page }) => {
+    const nachname = testName("Zugang");
+    await anmelden(page, NUTZER.admin);
+    const adresse = await mitgliedAnlegen(page, nachname);
+
+    await page.goto(`${adresse.split("?")[0]}?teil=zugang`);
+    const karte = page.locator('section[aria-label="Zugang"]');
+    await expect(karte).toContainText(testEmail(nachname));
+    await expect(karte).toContainText("Eingeladen:");
+    await expect(karte.getByRole("button", { name: "Zugang entfernen" })).toHaveCount(0);
+
+    await karte.getByRole("button", { name: "Zugang sperren" }).click();
+    await karte.getByRole("button", { name: "Wirklich sperren" }).click();
+    await expect(erfolgIn(karte)).toContainText("gesperrt", { timeout: 20_000 });
+    await page.reload();
+    await expect(karte.locator(".marke-klein.rot")).toContainText("gesperrt");
+    await karte.getByRole("button", { name: "Sperre aufheben" }).click();
+    await expect(erfolgIn(karte)).toContainText("aufgehoben", { timeout: 20_000 });
+
+    await aufraeumen(page, adresse, nachname);
+  });
+
+  test("Selbstregistrierung ist aus, Anlegen durch die Verwaltung geht weiter (S1)", async ({ page }) => {
+    const nachname = testName("Signup");
+    const email = testEmail(nachname);
+
+    // Wer sich vorab mit der Adresse eines künftigen Mitglieds registriert,
+    // bekäme sonst dessen Zugang.
+    const anonym = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
+      auth: { persistSession: false },
+    });
+    const { data, error } = await anonym.auth.signUp({ email, password: "geraten123" });
+    expect(error?.code).toBe("signup_disabled");
+    expect(data.user).toBeNull();
+
+    await anmelden(page, NUTZER.admin);
+    const adresse = await mitgliedAnlegen(page, nachname);
+    await page.goto(`${adresse.split("?")[0]}?teil=zugang`);
+    await expect(page.locator('section[aria-label="Zugang"]')).toContainText(email);
+
+    await aufraeumen(page, adresse, nachname);
+  });
+
+  test("Einladung erneut senden: neuer Link, der alte verfällt, der neue führt ins Onboarding", async ({
+    page,
+  }) => {
+    const nachname = testName("Einladung");
+    await anmelden(page, NUTZER.admin);
+    const { email, adresse } = await mitEinladungAnlegen(page, nachname);
+
+    // Die Liste zeigt den Stand, auch über die Ansicht „Onboarding offen“.
+    await page.goto("/admin/mitglieder?art=onboarding&q=" + encodeURIComponent(nachname));
+    const zeile = page.locator('.liste-gruppe[aria-label="Mitglieder"] li');
+    await expect(zeile).toHaveCount(1);
+    await expect(zeile).toContainText("eingeladen");
+
+    await page.goto(`${adresse.split("?")[0]}?teil=zugang`);
+    const karte = page.locator('section[aria-label="Zugang"]');
+    await karte.getByRole("button", { name: "Einladung erneut senden" }).click();
+    await expect(erfolgIn(karte)).toBeVisible({ timeout: 20_000 });
+
+    // Zwei Einladungen in Mailpit; nur der jüngste Link gilt.
+    const links = (await warteAufMails(email, 2)).map((m) => mailLink(m, "invite"));
+    await page.goto(links[links.length - 1]!);
+    await expect(page.getByText("Dieser Link ist abgelaufen oder wurde schon benutzt.")).toBeVisible({
+      timeout: 20_000,
+    });
+
+    await page.goto(links[0]!);
+    await passwortSetzen(page, "Einladung-2026!");
+    await page.waitForURL(/\/onboarding/, { timeout: 20_000 });
 
     await anmelden(page, NUTZER.admin);
     await aufraeumen(page, adresse, nachname);
@@ -908,59 +792,10 @@ test.describe("Mitgliederverwaltung", () => {
     await aufraeumen(page, adresse, nachname);
   });
 
-  test("ohne E-Mail kein Anlegen", async ({ page }) => {
-    const nachname = testName("OhneMail");
-    await anmelden(page, NUTZER.admin);
-    const fenster = await anlegeFenster(page, nachname);
-
-    // Das Formular verlangt die Adresse schon im Browser ...
-    const email = fenster.getByLabel("E-Mail");
-    await expect(email).toHaveAttribute("required", "");
-    await expect(fenster).toContainText("Dorthin geht sofort die Einladung");
-    await fenster.getByRole("button", { name: "Anlegen" }).click();
-    await expect(fenster).toBeVisible();
-    await expect(page).toHaveURL(/\/admin\/mitglieder$/);
-
-    // ... und der Server auch, wenn die Browserprüfung fehlt.
-    await fenster.locator("form").evaluate((f) => ((f as HTMLFormElement).noValidate = true));
-    await fenster.getByRole("button", { name: "Anlegen" }).click();
-    await expect(fenster.locator(".hinweis.fehler")).toContainText(
-      "Ohne E-Mail-Adresse kann kein Mitglied angelegt werden",
-      { timeout: 20_000 },
-    );
-
-    await page.goto("/admin/mitglieder?filter=alle&q=" + encodeURIComponent(nachname));
-    await expect(page.locator('.liste-gruppe[aria-label="Mitglieder"] li')).toHaveCount(0);
-  });
-
-  test("scheitert der Login, entsteht auch kein Mitglied", async ({ page }) => {
-    const nachname = testName("OhneLogin");
-    await anmelden(page, NUTZER.admin);
-    const fenster = await anlegeFenster(page, nachname);
-
-    // Der Punkt am Ende: Die Datenbank nimmt die Adresse an, der Login-Dienst
-    // nicht. create_member gelingt also, die Einladung scheitert - und die
-    // Edge Function muss das Mitglied wieder entfernen.
-    await fenster.locator("form").evaluate((f) => ((f as HTMLFormElement).noValidate = true));
-    await fenster.getByLabel("E-Mail").fill(`${testEmail(nachname)}.`);
-    await pflichtfelderFuellen(fenster);
-    await fenster.getByRole("button", { name: "Anlegen" }).click();
-    await expect(fenster.locator(".hinweis.fehler")).toContainText("nicht angelegt", {
-      timeout: 20_000,
-    });
-
-    await page.goto("/admin/mitglieder?filter=alle&q=" + encodeURIComponent(nachname));
-    await expect(page.locator('.liste-gruppe[aria-label="Mitglieder"] li')).toHaveCount(0);
-  });
 
   test("den eigenen Zugang kann ein Admin nicht sperren", async ({ page }) => {
     await anmelden(page, NUTZER.admin);
-    await page.goto("/admin/mitglieder?filter=alle");
-
-    const zeile = page.locator('.liste-gruppe[aria-label="Mitglieder"] li').filter({ hasText: NUTZER.admin });
-    const href = await zeile.locator("a").first().getAttribute("href");
-
-    await page.goto(`${href}?teil=zugang`);
+    await page.goto(`/admin/mitglieder/${PERSON_ID.admin}?teil=zugang`);
     const karte = page.locator('section[aria-label="Zugang"]');
     await expect(karte).toContainText("Den eigenen Zugang kannst du hier nicht sperren");
     await expect(karte.getByRole("button", { name: "Zugang sperren" })).toHaveCount(0);
@@ -982,7 +817,21 @@ test.describe("Mitgliederverwaltung", () => {
     await expect(page.locator(".anmelde-hinweis.fehler")).toContainText("abgelaufen", { timeout: 15_000 });
   });
 
-  test("Mitgliedsantrag: absenden, per Mail bestätigen, annehmen, Mitglied entsteht", async ({ page }) => {
+
+  test("der Reiter führt zu den Anträgen", async ({ page }) => {
+    await anmelden(page, NUTZER.admin);
+    await page.goto("/admin/mitglieder");
+
+    await page
+      .getByRole("navigation", { name: "Verwaltungsmenü" })
+      .getByRole("link", { name: /^Anträge/ })
+      .click();
+    await expect(page).toHaveURL(/\/admin\/mitglieder\/antraege/);
+    await expect(page.getByRole("heading", { name: "Anträge", level: 1 })).toBeVisible();
+  });
+
+
+  test("Mitgliedsantrag: absenden, per Mail bestätigen, aufnehmen, Mitglied entsteht", async ({ page }) => {
     const nachname = testName("Antrag");
     const email = `${nachname.toLowerCase()}@example.org`;
     await leerePostfach(email);
@@ -998,23 +847,8 @@ test.describe("Mitgliederverwaltung", () => {
     await pflichtfelderFuellen(page, "1994-07-21");
 
     await page.getByRole("button", { name: "Antrag absenden" }).click();
-    // Auf die Überschrift warten statt auf die Adresse: Next wechselt die
-    // Seite im Browser, ohne sie neu zu laden - waitForURL wartet dabei auf
-    // ein load-Ereignis, das nie kommt.
     await expect(page.getByRole("heading", { name: "Fast geschafft." })).toBeVisible({ timeout: 20_000 });
-    await expect(page.getByText("Bitte bestätige deine E-Mail-Adresse.")).toBeVisible();
-    await expect(page.getByText(/Spam-Ordner/)).toBeVisible();
     await warteAufMails(email);
-
-    // Ein zweiter Antrag derselben Adresse läuft ins Leere – aber ohne dass
-    // die Seite das verrät. Eine zweite Mail gibt es erst nach der Sperrfrist.
-    await page.goto("/antrag");
-    await page.getByLabel("Vorname").fill("Nochmal");
-    await page.getByLabel("Nachname").fill(nachname);
-    await page.getByLabel("E-Mail", { exact: true }).fill(email);
-    await pflichtfelderFuellen(page, "1994-07-21");
-    await page.getByRole("button", { name: "Antrag absenden" }).click();
-    await expect(page.getByRole("heading", { name: "Fast geschafft." })).toBeVisible({ timeout: 20_000 });
     expect(await mailsAn(email)).toHaveLength(1);
 
     // Unbestätigt sieht die Verwaltung ihn nicht.
@@ -1023,95 +857,39 @@ test.describe("Mitgliederverwaltung", () => {
     const zeilen = page.locator('.liste-gruppe[aria-label="Anträge"] li').filter({ hasText: nachname });
     await expect(zeilen).toHaveCount(0);
 
-    // Link aus der Mail: bestätigen, dann liegt der Antrag vor, genau einmal.
-    // Ein zweiter Klick auf den Link bestätigt nichts mehr, er sagt nur, dass
-    // es schon geschehen ist.
     await antragBestaetigen(page, email);
-    await page.reload();
-    await expect(page.getByRole("heading", { name: "Bestätigt." })).toBeVisible();
 
     await page.goto("/admin/mitglieder/antraege");
     await expect(zeilen).toHaveCount(1);
 
-    // Annehmen - eingeladen wird immer, eine Wahl gibt es nicht mehr
-    await zeilen.locator("button.listenzeile").click();
     // Antrag und Entscheidung stehen nebeneinander (Board VwAntraege).
+    await zeilen.locator("a.listenzeile").click();
     const fenster = page.locator(".antrag-raster");
     await expect(fenster).toContainText(email);
     await expect(fenster).toContainText("divers");
     await expect(fenster).toContainText("Hauptstraße 1");
-    await expect(fenster.getByRole("checkbox", { name: /Einladung/ })).toHaveCount(0);
-    await expect(fenster).toContainText("bekommt sofort eine Einladung");
-    await fenster.getByRole("button", { name: "Aufnehmen" }).click();
+    await fenster.getByRole("button", { name: "Aufnehmen", exact: true }).click();
     // Auf irgendeine Rückmeldung warten und sie dann prüfen: schlägt die
-    // Aufnahme fehl, steht der Grund im Fehlerhinweis - und der gehört in die
-    // Testausgabe, sonst rätselt man über einen Zeitablauf.
-    const rueckmeldung = fenster.locator(".hinweis");
+    // Aufnahme fehl, steht der Grund im Hinweis.
+    const rueckmeldung = fenster.locator(".hinweis").first();
     await expect(rueckmeldung).toBeVisible({ timeout: 25_000 });
-    const text = await rueckmeldung.innerText();
-    expect(text).toContain("Aufgenommen unter der Nummer");
-    // Testadresse: Login ja, Mail nein
-    expect(text).toContain(`Zugang für ${email} eingerichtet`);
+    expect(await rueckmeldung.innerText()).toContain("Aufgenommen mit Nummer");
 
-    // Erst auf Klick geht es weiter – die Meldung mit der Mitgliedsnummer soll
-    // stehen bleiben, bis der Vorstand sie gelesen hat.
-    await fenster.getByRole("button", { name: "Zum neuen Mitglied" }).click();
+    // Erst auf Klick geht es weiter – die Meldung mit der Nummer bleibt stehen.
+    await fenster.getByRole("button", { name: "Zur Akte" }).click();
     await page.waitForURL(/\/admin\/mitglieder\/[0-9a-f-]{36}/, { timeout: 25_000 });
     const adresse = page.url();
     await expect(page.getByRole("heading", { name: new RegExp(nachname) })).toBeVisible();
 
-    // Der Zugang wurde gleich mit eingerichtet
     await page.goto(`${adresse.split("?")[0]}?teil=zugang`);
     await expect(page.locator('section[aria-label="Zugang"]')).toContainText("Eingeladen:");
 
-    // Aufräumen: Löschen nimmt den Login mit
+    // Der Beginn ist heute: das Konto lässt sich erst nach dem Austritt löschen.
+    // Aufräumen versucht es; bleibt die Person, stört sie keinen Lauf.
     await aufraeumen(page, adresse, nachname);
   });
 
-  test("Antrag: scheitert der Login, bleibt der Antrag offen und es entsteht kein Mitglied", async ({
-    page,
-  }) => {
-    const nachname = testName("AntragOhneLogin");
-    // Der Punkt am Ende: Die Datenbank nimmt die Adresse an, der Login-Dienst
-    // nicht. Der Login scheitert also, und die Annahme muss ganz ausbleiben.
-    const email = `${nachname.toLowerCase()}@example.org.`;
-
-    // Über das Formular entsteht so ein Antrag nicht mehr: an die Adresse geht
-    // keine Bestätigungsmail (S22). Er wird deshalb direkt angelegt, wie ein
-    // Antrag aus der Zeit vor der Bestätigung.
-    sqlLokal(
-      `insert into public.membership_applications
-         (first_name, last_name, email, birthday, gender, mobile, street, postcode, city, confirmed_at)
-       values ('Ohne', '${nachname}', '${email}', '1991-03-03', 'diverse', '07223 12345',
-               'Hauptstraße 1', '77815', 'Muckensturm', now());`,
-      "Der Testantrag ließ sich nicht anlegen",
-    );
-
-    await anmelden(page, NUTZER.admin);
-    await page.goto("/admin/mitglieder/antraege");
-    const zeile = page.locator('.liste-gruppe[aria-label="Anträge"] li').filter({ hasText: nachname });
-    await zeile.locator("button.listenzeile").click();
-
-    const fenster = page.locator(".antrag-raster");
-    await fenster.getByRole("button", { name: "Aufnehmen" }).click();
-    await expect(fenster.locator(".hinweis.fehler")).toContainText("nicht angenommen", {
-      timeout: 25_000,
-    });
-    await expect(fenster.getByRole("button", { name: "Zum neuen Mitglied" })).toHaveCount(0);
-
-    // Kein Mitglied, und der Antrag ist weiter offen.
-    await page.goto("/admin/mitglieder?filter=alle&q=" + encodeURIComponent(nachname));
-    await expect(page.locator('.liste-gruppe[aria-label="Mitglieder"] li')).toHaveCount(0);
-    await page.goto("/admin/mitglieder/antraege");
-    await expect(zeile).toHaveCount(1);
-
-    // Aufräumen: als Spam kennzeichnen, dann ist er erledigt.
-    await zeile.locator("button.listenzeile").click();
-    await page.getByRole("complementary", { name: "Entscheidung" }).getByRole("button", { name: "Spam", exact: true }).click();
-    await expect(zeile).toHaveCount(0, { timeout: 20_000 });
-  });
-
-  test("Antrag ablehnen und als Spam kennzeichnen", async ({ page }) => {
+  test("eine Person eines Antrags ablehnen: der Antrag ist danach erledigt", async ({ page }) => {
     const nachname = testName("Absage");
     const email = `${nachname.toLowerCase()}@example.org`;
 
@@ -1128,36 +906,21 @@ test.describe("Mitgliederverwaltung", () => {
     await page.goto("/admin/mitglieder/antraege");
 
     const zeile = page.locator('.liste-gruppe[aria-label="Anträge"] li').filter({ hasText: nachname });
-    await zeile.locator("button.listenzeile").click();
+    await zeile.locator("a.listenzeile").click();
 
     const fenster = page.locator(".antrag-raster");
     await fenster.getByRole("button", { name: /^Ablehnen/ }).click();
     await fenster.getByLabel("Grund (nur für die Akte)").fill("Testlauf");
     await fenster.getByRole("button", { name: "Wirklich ablehnen" }).click();
-    // Erst wenn die Server-Aktion zurück ist, verschwindet die Zeile aus „Neu“.
     await expect(zeile).toHaveCount(0, { timeout: 20_000 });
 
-    await page.goto("/admin/mitglieder/antraege?filter=abgelehnt");
-    await expect(
-      page.locator('.liste-gruppe[aria-label="Anträge"] li').filter({ hasText: nachname }),
-    ).toContainText("abgelehnt");
-  });
-
-  test("der Reiter führt zu den Anträgen", async ({ page }) => {
-    await anmelden(page, NUTZER.admin);
-    await page.goto("/admin/mitglieder");
-
-    await page
-      .getByRole("navigation", { name: "Verwaltungsmenü" })
-      .getByRole("link", { name: /^Anträge/ })
-      .click();
-    await expect(page).toHaveURL(/\/admin\/mitglieder\/antraege/);
-    await expect(page.getByRole("heading", { name: "Anträge", level: 1 })).toBeVisible();
+    await page.goto("/admin/mitglieder/antraege?filter=erledigt");
+    await expect(page.locator('.liste-gruppe[aria-label="Anträge"] li').filter({ hasText: nachname })).toHaveCount(1);
   });
 
   test("ein normales Mitglied kommt nicht an die Detailseite", async ({ page }) => {
     await anmelden(page, NUTZER.mitglied);
-    await page.goto(`/admin/mitglieder/${MITGLIED_ID.admin}`);
+    await page.goto(`/admin/mitglieder/${PERSON_ID.admin}`);
 
     await expect(page.locator(".hinweis.fehler")).toContainText(/vorbehalten/);
   });

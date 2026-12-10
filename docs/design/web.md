@@ -156,3 +156,9 @@ global auf Elemente.
 - **07.12.2026:** Einwilligungen im Onboarding sind Schalter wie in iOS.
 - **07.12.2026:** Die Entwürfe „Clubhaus“ und „Stitch“ sind gelöscht; Maßstab
   ist diese Datei.
+- **10.12.2026 (Umbau W4):** In den Anträgen wird je Person entschieden: rechts
+  steht für jede offene Person ein eigener Block „Aufnehmen“ mit Ablehnen,
+  darunter „Ganzer Antrag ist Spam“. Die Liste links führt per Link
+  (`?antrag=…`), nicht per Zustand. Die Gefahrenzone der Akte heißt „Konto
+  löschen“ und hat nur noch diesen einen Weg, mit getipptem Nachnamen als
+  Rückfrage; Archivieren gibt es nicht mehr.

@@ -1,15 +1,15 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { translateDbError } from "@tcm/core";
+import { einladenNachAnnahme, translateDbError } from "@tcm/core";
+import { anmeldedienst } from "@/lib/supabase/member-login";
 import { createServerSupabase } from "@/lib/supabase/server";
-import { memberLogin } from "@/lib/supabase/member-login";
 
 export interface AntragsErgebnis {
   ok: boolean;
   meldung: string;
-  /** Bei Annahme die Id des neuen Mitglieds, damit die Oberfläche dorthin führt. */
-  memberId?: string;
+  /** Bei Annahme die Id der aufgenommenen Person, damit die Oberfläche dorthin führt. */
+  personId?: string;
 }
 
 function neuLaden() {
@@ -18,65 +18,65 @@ function neuLaden() {
 }
 
 /**
- * Einen Antrag annehmen.
+ * Eine Person eines Antrags aufnehmen (antragsperson_annehmen).
  *
- * Legt Login, Mitglied, Mitgliedschaft und Rolle an und überträgt die
- * Einwilligungen. Es gibt keine Mitglieder ohne Login, deshalb läuft das über
- * die Edge Function `member-login`: Sie lädt zuerst ein und nimmt dann den
- * Antrag mit dem neuen Login an.
+ * Die Datenbank legt Person (oder nimmt die gewählte bestehende), Mitgliedschaft,
+ * Beitragsart, Vertretung und Einwilligungen in einer Transaktion an. Danach
+ * lädt der Anmeldedienst ein, wen die Datenbank nennt (einladen) – das ist
+ * ein eigener Schritt: Scheitert die Einladung, bleibt die Aufnahme bestehen,
+ * und die Meldung sagt es. Einladen lässt sich dann in der Akte.
  *
- * Alles oder nichts: Scheitert die Einladung oder die Annahme, bleibt der
- * Antrag offen, es entsteht kein Mitglied, und ein schon angelegter Login wird
- * wieder gelöscht. Die Meldung sagt, woran es lag.
- *
- * „Später festlegen“ heißt: keine Beitragsart. Die Edge Function schickt dann
- * ein leeres Array, und accept_membership_application ordnet nichts zu, statt
- * auf den Wunsch aus dem Antrag zurückzufallen.
+ * „Später festlegen“ heißt: keine Beitragsart (beitragsart_id: null), nicht
+ * der Wunsch aus dem Antrag.
  */
-export async function antragAnnehmen(formData: FormData): Promise<AntragsErgebnis> {
-  const id = String(formData.get("antrag") ?? "");
-  const nummer = String(formData.get("number") ?? "").trim();
-  const eintritt = String(formData.get("started_on") ?? "").trim();
-  const beitragsart = String(formData.get("fee_type") ?? "").trim();
+export async function antragspersonAnnehmen(formData: FormData): Promise<AntragsErgebnis> {
+  const id = String(formData.get("antragsperson") ?? "");
+  const nummer = String(formData.get("nummer") ?? "").trim();
+  const beginn = String(formData.get("beginn") ?? "").trim();
+  const beitragsart = String(formData.get("beitragsart") ?? "").trim();
+  const person = String(formData.get("person") ?? "").trim();
 
-  const e = await memberLogin({
-    aktion: "antrag_annehmen",
-    antrag: {
-      id,
-      nummer: nummer || undefined,
-      beitragsart: beitragsart || undefined,
-      eintritt: eintritt || undefined,
-    },
-  });
+  const angaben: Record<string, string | null> = { beitragsart_id: beitragsart || null };
+  if (nummer) angaben.nummer = nummer;
+  if (beginn) angaben.beginn = beginn;
+  if (person) angaben.person_id = person;
 
-  // Bewusst ohne neuLaden(): ein revalidatePath ersetzt hier den Teilbaum mit
-  // dem nativen <dialog>, und das Fenster schließt sich mitsamt der Meldung,
-  // in der die Mitgliedsnummer steht. Die Liste frischt die Komponente auf,
-  // wenn der Vorstand das Fenster schließt.
-  if (!e.ok) return { ok: false, meldung: e.meldung };
+  const supabase = await createServerSupabase();
+  const { data, error } = await supabase.rpc("antragsperson_annehmen", { p_id: id, p_angaben: angaben });
+  if (error) return { ok: false, meldung: translateDbError(error) };
 
-  return { ok: true, meldung: e.meldung, memberId: e.id };
+  const zeile = data?.[0];
+  const teile = [zeile?.nummer ? `Aufgenommen mit Nummer ${zeile.nummer}.` : "Aufgenommen."];
+  const einladen = einladenNachAnnahme(data);
+  if (einladen.length > 0) {
+    const e = await anmeldedienst({ aktion: "einladen", personIds: einladen });
+    teile.push(e.ok ? e.meldung : `Die Einladung ist nicht raus: ${e.meldung}`);
+  }
+
+  // Bewusst ohne neuLaden(): sonst verschwindet die Meldung mit der Nummer,
+  // bevor sie gelesen ist. Die Liste frischt die Komponente auf, wenn der
+  // Vorstand weitergeht.
+  return { ok: true, meldung: teile.join(" "), personId: zeile?.person_id };
 }
 
-export async function antragAblehnen(id: string, grund: string): Promise<AntragsErgebnis> {
+export async function antragspersonAblehnen(id: string, hinweis: string): Promise<AntragsErgebnis> {
   const supabase = await createServerSupabase();
-  const { error } = await supabase.rpc("decline_membership_application", {
-    p_application_id: id,
-    p_note: grund || undefined,
+  const { error } = await supabase.rpc("antragsperson_ablehnen", {
+    p_id: id,
+    p_hinweis: hinweis.trim() || undefined,
   });
-
   if (error) return { ok: false, meldung: translateDbError(error) };
 
   neuLaden();
-  return { ok: true, meldung: "Antrag abgelehnt. Eine Absage schreibt der Vorstand persönlich." };
+  return { ok: true, meldung: "Abgelehnt. Eine Absage schreibt der Vorstand persönlich." };
 }
 
 export async function antragAlsSpam(id: string): Promise<AntragsErgebnis> {
   const supabase = await createServerSupabase();
-  const { error } = await supabase.rpc("mark_application_spam", { p_application_id: id });
-
+  const { error } = await supabase.rpc("antrag_als_spam", { p_antrag_id: id });
   if (error) return { ok: false, meldung: translateDbError(error) };
 
   neuLaden();
   return { ok: true, meldung: "Als Spam gekennzeichnet." };
 }
+

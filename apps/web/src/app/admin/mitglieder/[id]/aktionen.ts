@@ -1,8 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { lkNormalisieren, rollenLabel, translateDbError, type AppRole } from "@tcm/core";
-import { memberLogin } from "@/lib/supabase/member-login";
+import { lkNormalisieren, rollenLabel, translateDbError, type Rolle } from "@tcm/core";
+import { anmeldedienst } from "@/lib/supabase/member-login";
 import { createServerSupabase } from "@/lib/supabase/server";
 
 export interface AktionsErgebnis {
@@ -10,105 +10,17 @@ export interface AktionsErgebnis {
   meldung: string;
 }
 
-/** Alle Seiten, die ein geändertes Mitglied betreffen. */
+/** Alle Seiten, die eine geänderte Person betreffen. */
 function neuLaden(id: string) {
   revalidatePath(`/admin/mitglieder/${id}`);
   revalidatePath("/admin/mitglieder");
 }
 
-/**
- * Geänderte Stammdatenfelder speichern.
- *
- * Wie in EinstellungsGruppe: die Felder tragen die Präfixe `wert:` und `alt:`,
- * verglichen wird im Server Action, geschickt wird nur das Geänderte. Das hält
- * das Änderungsprotokoll frei von Einträgen, in denen nichts steht.
- */
-export async function stammdatenSpeichern(formData: FormData): Promise<AktionsErgebnis> {
-  const id = String(formData.get("mitglied") ?? "");
-  if (!id) return { ok: false, meldung: "Kein Mitglied angegeben." };
+/** Felder, die an der Mitgliedschaft hängen (mitgliedschaft_aendern), nicht an der Person. */
+const MITGLIEDSCHAFT_FELDER = new Set(["nummer", "beginn", "spielrecht", "spielrecht_seit", "notizen"]);
 
-  const patch: Record<string, string | boolean | null> = {};
-
-  for (const [name, wert] of formData.entries()) {
-    if (!name.startsWith("wert:")) continue;
-    const feld = name.slice("wert:".length);
-    const neu = String(wert);
-    const alt = String(formData.get(`alt:${feld}`) ?? "");
-    if (neu === alt) continue;
-    patch[feld] = neu;
-  }
-
-  // Kontrollkästchen schicken nichts, wenn sie leer sind - der Vergleich oben
-  // würde ein abgewähltes Trainer-Flag deshalb gar nicht bemerken.
-  for (const [name] of formData.entries()) {
-    if (!name.startsWith("schalter:")) continue;
-    const feld = name.slice("schalter:".length);
-    const neu = formData.get(`wert:${feld}`) === "on";
-    const alt = formData.get(`alt:${feld}`) === "true";
-    if (neu === alt) delete patch[feld];
-    else patch[feld] = neu;
-  }
-
-  if (Object.keys(patch).length === 0) {
-    return { ok: false, meldung: "Nichts geändert." };
-  }
-
-  // Die LK einheitlich als "LK14,5" - open_matches muss sie lesen können.
-  // Leer heißt: keine LK (null).
-  if (typeof patch.tennis_lk === "string") {
-    const lk = lkNormalisieren(patch.tennis_lk);
-    if (!lk.ok) return { ok: false, meldung: lk.meldung };
-    patch.tennis_lk = lk.wert;
-  }
-
-  // Die E-Mail ist zugleich die Anmeldung. Sie geht über die Edge Function,
-  // die Mitglied und Login gemeinsam ändert – zuerst, damit bei einem Fehler
-  // gar nichts gespeichert ist und die Meldung eindeutig bleibt.
-  let emailGespeichert = false;
-  let hinweis: string | undefined;
-  if (typeof patch.email === "string") {
-    const e = await memberLogin({ aktion: "email_aendern", memberId: id, email: patch.email });
-    if (!e.ok) {
-      // Teilweise gescheitert: am Mitglied hat sich doch etwas geändert.
-      if (e.teilweise) neuLaden(id);
-      return { ok: false, meldung: e.meldung };
-    }
-    emailGespeichert = true;
-    hinweis = e.hinweis;
-    delete patch.email;
-  }
-
-  if (Object.keys(patch).length > 0) {
-    const supabase = await createServerSupabase();
-    const { error } = await supabase.rpc("update_member", {
-      p_member_id: id,
-      p_patch: patch,
-    });
-
-    if (error) {
-      neuLaden(id);
-      // B20: Die Adresse ist da schon durch. Das muss in der Meldung stehen,
-      // sonst sieht es aus, als wäre gar nichts gespeichert.
-      const grund = translateDbError(error);
-      return {
-        ok: false,
-        meldung: emailGespeichert
-          ? `Die E-Mail-Adresse ist gespeichert, die übrigen Änderungen nicht: ${grund}${hinweis ? ` ${hinweis}` : ""}`
-          : grund,
-      };
-    }
-  }
-
-  neuLaden(id);
-  return { ok: true, meldung: hinweis ? `Gespeichert. ${hinweis}` : "Gespeichert." };
-}
-
-/** Mitgliedschaftsdaten ändern (Nummer, Eintritt, Notiz). */
-export async function mitgliedschaftSpeichern(formData: FormData): Promise<AktionsErgebnis> {
-  const id = String(formData.get("mitglied") ?? "");
-  const mitgliedschaft = String(formData.get("mitgliedschaft") ?? "");
-  if (!mitgliedschaft) return { ok: false, meldung: "Keine Mitgliedschaft angegeben." };
-
+/** Die geänderten Felder aus den Paaren wert:/alt: (Muster aus EinstellungsGruppe). */
+function geaendert(formData: FormData): Record<string, string> {
   const patch: Record<string, string> = {};
   for (const [name, wert] of formData.entries()) {
     if (!name.startsWith("wert:")) continue;
@@ -117,33 +29,86 @@ export async function mitgliedschaftSpeichern(formData: FormData): Promise<Aktio
     if (neu === String(formData.get(`alt:${feld}`) ?? "")) continue;
     patch[feld] = neu;
   }
-
-  if (Object.keys(patch).length === 0) return { ok: false, meldung: "Nichts geändert." };
-
-  const supabase = await createServerSupabase();
-  const { error } = await supabase.rpc("update_membership", {
-    p_membership_id: mitgliedschaft,
-    p_patch: patch,
-  });
-
-  if (error) return { ok: false, meldung: translateDbError(error) };
-
-  neuLaden(id);
-  return { ok: true, meldung: "Gespeichert." };
+  return patch;
 }
 
-export async function rolleSetzen(
-  id: string,
-  rolle: AppRole,
-  erteilen: boolean,
-): Promise<AktionsErgebnis> {
-  const supabase = await createServerSupabase();
-  const { error } = await supabase.rpc("set_member_role", {
-    p_member_id: id,
-    p_role: rolle,
-    p_granted: erteilen,
-  });
+/**
+ * Geänderte Stammdaten speichern.
+ *
+ * Die Felder tragen die Präfixe `wert:` und `alt:`; geschickt wird nur das
+ * Geänderte, das hält das Protokoll frei von leeren Einträgen. Was zur
+ * Person gehört, geht an person_aendern_verwaltung, Spielrecht und Nummer an
+ * mitgliedschaft_aendern (verstecktes Feld `mitgliedschaft`), die E-Mail an
+ * den Anmeldedienst, der Person und Anmeldung zugleich ändert.
+ */
+export async function stammdatenSpeichern(formData: FormData): Promise<AktionsErgebnis> {
+  const id = String(formData.get("person") ?? "");
+  if (!id) return { ok: false, meldung: "Keine Person angegeben." };
+  const mitgliedschaft = String(formData.get("mitgliedschaft") ?? "");
 
+  const patch = geaendert(formData);
+  if (Object.keys(patch).length === 0) return { ok: false, meldung: "Nichts geändert." };
+
+  // Die LK einheitlich als "LK14,5" - offene_spiele muss sie lesen können.
+  if (typeof patch.lk === "string") {
+    const lk = lkNormalisieren(patch.lk);
+    if (!lk.ok) return { ok: false, meldung: lk.meldung };
+    patch.lk = lk.wert ?? "";
+  }
+
+  // Die E-Mail zuerst: Scheitert sie, ist gar nichts gespeichert.
+  let emailGespeichert = false;
+  let hinweis: string | undefined;
+  if (typeof patch.email === "string") {
+    const e = await anmeldedienst({ aktion: "email_aendern", personId: id, email: patch.email });
+    if (!e.ok) {
+      if (e.teilweise) neuLaden(id);
+      return { ok: false, meldung: e.meldung };
+    }
+    emailGespeichert = true;
+    hinweis = e.hinweis;
+    delete patch.email;
+  }
+
+  const person: Record<string, string> = {};
+  const ms: Record<string, string> = {};
+  for (const [feld, wert] of Object.entries(patch)) (MITGLIEDSCHAFT_FELDER.has(feld) ? ms : person)[feld] = wert;
+
+  if (Object.keys(ms).length > 0 && !mitgliedschaft) {
+    return { ok: false, meldung: "Ohne Mitgliedschaft gibt es kein Spielrecht und keine Nummer." };
+  }
+
+  const supabase = await createServerSupabase();
+  const fehler = async () => {
+    if (Object.keys(person).length > 0) {
+      const { error } = await supabase.rpc("person_aendern_verwaltung", { p_person_id: id, p_aenderung: person });
+      if (error) return error;
+    }
+    if (Object.keys(ms).length > 0) {
+      const { error } = await supabase.rpc("mitgliedschaft_aendern", { p_id: mitgliedschaft, p_aenderung: ms });
+      if (error) return error;
+    }
+    return null;
+  };
+  const error = await fehler();
+
+  neuLaden(id);
+  if (error) {
+    // Die Adresse ist da schon durch; das muss in der Meldung stehen (B20).
+    const grund = translateDbError(error);
+    return {
+      ok: false,
+      meldung: emailGespeichert
+        ? `Die E-Mail-Adresse ist gespeichert, die übrigen Änderungen nicht: ${grund}${hinweis ? ` ${hinweis}` : ""}`
+        : grund,
+    };
+  }
+  return { ok: true, meldung: hinweis ? `Gespeichert. ${hinweis}` : "Gespeichert." };
+}
+
+export async function rolleSetzen(id: string, rolle: Rolle, erteilen: boolean): Promise<AktionsErgebnis> {
+  const supabase = await createServerSupabase();
+  const { error } = await supabase.rpc("rolle_setzen", { p_person_id: id, p_rolle: rolle, p_erteilt: erteilen });
   if (error) return { ok: false, meldung: translateDbError(error) };
 
   neuLaden(id);
@@ -151,233 +116,148 @@ export async function rolleSetzen(
   return { ok: true, meldung: erteilen ? `${label} vergeben.` : `${label} entzogen.` };
 }
 
-/** Trainer ist eine Eigenschaft am Mitglied, keine Rolle in member_roles. */
-export async function trainerSetzen(id: string, trainer: boolean): Promise<AktionsErgebnis> {
-  const supabase = await createServerSupabase();
-  const { error } = await supabase.rpc("update_member", {
-    p_member_id: id,
-    p_patch: { is_trainer: trainer },
-  });
-
-  if (error) return { ok: false, meldung: translateDbError(error) };
-
-  neuLaden(id);
-  return { ok: true, meldung: trainer ? "Trainer vergeben." : "Trainer entzogen." };
-}
-
-/**
- * Mitgliedschaft beenden.
- *
- * Die RPC liefert Kennzahlen zurück; daraus wird die Rückmeldung gebaut, statt
- * einen festen Satz zu zeigen. Der Vorstand soll sehen, was offen bleibt.
- */
+/** Das Ende einer Mitgliedschaft eintragen (mitgliedschaft_beenden). Liegt es vor heute, vollzieht die Datenbank den Austritt. */
 export async function mitgliedschaftBeenden(formData: FormData): Promise<AktionsErgebnis> {
-  const id = String(formData.get("mitglied") ?? "");
+  const id = String(formData.get("person") ?? "");
+  const mitgliedschaft = String(formData.get("mitgliedschaft") ?? "");
   const ende = String(formData.get("ende") ?? "");
-  const grund = String(formData.get("grund") ?? "");
+  const grund = String(formData.get("grund") ?? "").trim();
 
   const supabase = await createServerSupabase();
-  const { data, error } = await supabase.rpc("end_membership", {
-    p_member_id: id,
-    p_ended_on: ende || undefined,
-    p_reason: grund || undefined,
+  const { error } = await supabase.rpc("mitgliedschaft_beenden", {
+    p_id: mitgliedschaft,
+    p_ende: ende,
+    p_grund: grund || undefined,
   });
-
   if (error) return { ok: false, meldung: translateDbError(error) };
 
   neuLaden(id);
-
-  const z = data?.[0];
-  const teile = ["Mitgliedschaft beendet."];
-  if (z?.open_charges) {
-    teile.push(
-      `${z.open_charges} Forderungen über ${(z.open_amount_cents / 100).toLocaleString("de-DE", {
-        style: "currency",
-        currency: "EUR",
-      })} bleiben offen.`,
-    );
-  }
-  if (z?.future_bookings) {
-    teile.push(`${z.future_bookings} künftige Buchungen bestehen weiter.`);
-  }
-  return { ok: true, meldung: teile.join(" ") };
+  return { ok: true, meldung: "Das Ende ist eingetragen. Offene Forderungen bleiben bestehen." };
 }
 
-export async function mitgliedschaftWiederaufnehmen(id: string): Promise<AktionsErgebnis> {
+/** Ein eingetragenes Ende wieder aufheben, solange der Austritt nicht vollzogen ist. */
+export async function mitgliedschaftEndeAufheben(id: string, mitgliedschaft: string): Promise<AktionsErgebnis> {
   const supabase = await createServerSupabase();
-  const { data, error } = await supabase.rpc("reactivate_membership", { p_member_id: id });
-
+  const { error } = await supabase.rpc("mitgliedschaft_ende_aufheben", { p_id: mitgliedschaft });
   if (error) return { ok: false, meldung: translateDbError(error) };
 
   neuLaden(id);
-  return { ok: true, meldung: `Wieder aufgenommen unter der Nummer ${data}.` };
+  return { ok: true, meldung: "Das Ende ist aufgehoben. Die Mitgliedschaft läuft weiter." };
 }
 
-export async function mitgliedArchivieren(
-  id: string,
-  bestaetigt: boolean,
-  grund: string,
-): Promise<AktionsErgebnis> {
+/** Eine eingereichte Kündigung bestätigen (kuendigung_bestaetigen). Die Person bekommt eine Nachricht. */
+export async function kuendigungBestaetigen(id: string, mitgliedschaft: string): Promise<AktionsErgebnis> {
   const supabase = await createServerSupabase();
-  const { data, error } = await supabase.rpc("archive_member", {
-    p_member_id: id,
-    p_force: bestaetigt,
-    p_reason: grund || undefined,
-  });
-
+  const { error } = await supabase.rpc("kuendigung_bestaetigen", { p_mitgliedschaft_id: mitgliedschaft });
   if (error) return { ok: false, meldung: translateDbError(error) };
 
-  // Die Datenbank sperrt sofort (Sperrvermerk, hat_zugang). Der Bann im
-  // Auth-Konto sorgt dafür, dass auch die Anmeldung selbst scheitert.
-  const sperre = await memberLogin({ aktion: "login_deaktivieren", memberId: id });
-
   neuLaden(id);
-
-  const z = data?.[0];
-  const teile = ["Mitglied archiviert."];
-  if (z?.cancelled_bookings) teile.push(`${z.cancelled_bookings} künftige Buchungen abgesagt.`);
-  if (z?.open_charges) teile.push(`${z.open_charges} Forderungen bleiben bestehen.`);
-  if (!sperre.ok) teile.push(`Der Login ließ sich nicht sperren: ${sperre.meldung}`);
-  return { ok: true, meldung: teile.join(" ") };
+  return { ok: true, meldung: "Kündigung bestätigt." };
 }
 
 /**
- * Ein archiviertes Mitglied zurückholen (B26). Der Zugang bleibt gesperrt:
- * der Admin hebt die Sperre auf und lädt neu ein, das Mitglied geht noch
- * einmal durchs Onboarding. Die Mitgliedschaft trägt "Wieder aufnehmen" ein.
+ * Das Konto einer Person löschen (konto_loeschen_verwaltung). Die Datenbank
+ * prüft, was dagegen spricht (laufende Mitgliedschaft, offene Forderungen,
+ * Vertretungen …), und meldet es; sonst anonymisiert sie die Person samt
+ * Anmeldung. Der getippte Nachname ist nur die Rückfrage der Oberfläche.
  */
-export async function mitgliedReaktivieren(id: string): Promise<AktionsErgebnis> {
+export async function kontoLoeschen(id: string, grund: string): Promise<AktionsErgebnis> {
   const supabase = await createServerSupabase();
-  const { error } = await supabase.rpc("reactivate_member", { p_member_id: id });
-
+  const { error } = await supabase.rpc("konto_loeschen_verwaltung", { p_person_id: id, p_grund: grund.trim() || undefined });
   if (error) return { ok: false, meldung: translateDbError(error) };
 
   neuLaden(id);
-  return {
-    ok: true,
-    meldung:
-      "Mitglied reaktiviert. Der Zugang bleibt gesperrt: Unter Zugang die Sperre aufheben und die Einladung erneut senden. Die Mitgliedschaft trägt „Wieder aufnehmen“ ein.",
-  };
+  return { ok: true, meldung: "Das Konto ist gelöscht." };
 }
 
-/**
- * Anonymisieren. Läuft über die Edge Function, damit der Login mitgeht –
- * ein anonymisiertes Mitglied soll sich nicht mehr anmelden können.
- */
-export async function mitgliedAnonymisieren(id: string, grund: string): Promise<AktionsErgebnis> {
-  const e = await memberLogin({ aktion: "loeschen", art: "anonymisieren", memberId: id, grund });
-
-  neuLaden(id);
-  return { ok: e.ok, meldung: e.meldung };
-}
-
-/**
- * Endgültig löschen, samt Login.
- *
- * Der Nachname ist die Bestätigung – die Prüfung passiert in der Datenbank,
- * nicht hier, damit sie auch für jeden anderen Aufrufweg gilt.
- */
-export async function mitgliedLoeschen(id: string, nachname: string): Promise<AktionsErgebnis> {
-  const e = await memberLogin({ aktion: "loeschen", art: "loeschen", memberId: id, nachname });
-
-  revalidatePath("/admin/mitglieder");
-  return { ok: e.ok, meldung: e.meldung };
-}
-
-export async function beitragsartSetzen(
-  id: string,
-  feeTypeId: string,
-  jahr: number,
-  betragCent: number | null,
-): Promise<AktionsErgebnis> {
-  const supabase = await createServerSupabase();
-  const { data, error } = await supabase.rpc("set_member_fee", {
-    p_member_id: id,
-    p_fee_type_id: feeTypeId,
-    p_year: jahr,
-    p_override_amount_cents: betragCent ?? undefined,
-  });
-
-  if (error) return { ok: false, meldung: translateDbError(error) };
-
-  neuLaden(id);
-  return {
-    ok: true,
-    meldung: data?.[0]?.already_charged
-      ? `Zugeordnet. Für ${jahr} wurde der Beitrag bereits berechnet – die bestehende Forderung ändert sich dadurch nicht.`
-      : "Beitragsart zugeordnet.",
-  };
-}
-
-export async function beitragsartEntfernen(
-  id: string,
-  feeTypeId: string,
-  jahr: number,
-): Promise<AktionsErgebnis> {
-  const supabase = await createServerSupabase();
-  const { error } = await supabase.rpc("remove_member_fee", {
-    p_member_id: id,
-    p_fee_type_id: feeTypeId,
-    p_year: jahr,
-  });
-
-  if (error) return { ok: false, meldung: translateDbError(error) };
-
-  neuLaden(id);
-  return { ok: true, meldung: "Beitragsart entfernt." };
-}
-
-/**
- * Mannschaft und Mannschaftsführer-Kennzeichen in einem Zug. Keine Mannschaft
- * heißt: den Parameter weglassen, die Datenbank trägt dann aus.
- */
-export async function mannschaftSetzen(
-  id: string,
-  mannschaftId: string | null,
-  mannschaftsfuehrer: boolean,
-): Promise<AktionsErgebnis> {
-  const supabase = await createServerSupabase();
-  const { error } = await supabase.rpc("set_member_team", {
-    p_member_id: id,
-    p_team_id: mannschaftId ?? undefined,
-    p_is_captain: mannschaftId ? mannschaftsfuehrer : false,
-  });
-
-  if (error) return { ok: false, meldung: translateDbError(error) };
-
-  neuLaden(id);
-  revalidatePath("/admin/mitglieder/mannschaften");
-  revalidatePath("/konto");
-  return {
-    ok: true,
-    meldung: !mannschaftId
-      ? "Spielt in keiner Mannschaft."
-      : mannschaftsfuehrer
-        ? "Als Mannschaftsführer eingetragen."
-        : "Mannschaft gespeichert.",
-  };
-}
-
-/**
- * Eine Notiz für den Vorstand anlegen (Board VwMitglied, „Notiz für den
- * Vorstand schreiben“). Jede Notiz ist ein eigener Eintrag mit Verfasser und
- * Zeit (add_member_note); der Verlauf zeigt sie gelb.
- */
+/** Eine Notiz für den Vorstand anlegen (notiz_anlegen). Jede Notiz ist ein eigener Eintrag mit Verfasser und Zeit. */
 export async function notizAnhaengen(id: string, text: string): Promise<AktionsErgebnis> {
   const notiz = text.trim();
   if (!notiz) return { ok: false, meldung: "Erst eine Notiz schreiben." };
   const supabase = await createServerSupabase();
-  const { error } = await supabase.rpc("add_member_note", { p_member_id: id, p_body: notiz });
+  const { error } = await supabase.rpc("notiz_anlegen", { p_person_id: id, p_text: notiz });
   if (error) return { ok: false, meldung: translateDbError(error) };
   neuLaden(id);
   return { ok: true, meldung: "Notiz gespeichert." };
 }
 
-/** Eine einzelne Notiz löschen (delete_member_note). */
-export async function notizLoeschen(mitgliedId: string, notizId: string): Promise<AktionsErgebnis> {
+/** Eine einzelne Notiz löschen (notiz_loeschen). */
+export async function notizLoeschen(personId: string, notizId: string): Promise<AktionsErgebnis> {
   const supabase = await createServerSupabase();
-  const { error } = await supabase.rpc("delete_member_note", { p_note_id: notizId });
+  const { error } = await supabase.rpc("notiz_loeschen", { p_id: notizId });
   if (error) return { ok: false, meldung: translateDbError(error) };
-  neuLaden(mitgliedId);
+  neuLaden(personId);
   return { ok: true, meldung: "Notiz gelöscht." };
+}
+
+/** Merkmal einer Person setzen, als Verwaltung (merkmal_setzen_verwaltung). Für MerkmaleKarte mit bind(null, id). */
+export async function merkmalSetzenVerwaltung(
+  id: string,
+  code: string,
+  option?: string,
+  textwert?: string,
+): Promise<AktionsErgebnis> {
+  const supabase = await createServerSupabase();
+  const { error } = await supabase.rpc("merkmal_setzen_verwaltung", {
+    p_person_id: id,
+    p_code: code,
+    p_option: option || undefined,
+    p_textwert: textwert || undefined,
+  });
+  if (error) return { ok: false, meldung: translateDbError(error) };
+  neuLaden(id);
+  return { ok: true, meldung: "Gespeichert." };
+}
+
+/** Merkmal einer Person entfernen, als Verwaltung (merkmal_entfernen_verwaltung). */
+export async function merkmalEntfernenVerwaltung(id: string, code: string, option?: string): Promise<AktionsErgebnis> {
+  const supabase = await createServerSupabase();
+  const { error } = await supabase.rpc("merkmal_entfernen_verwaltung", {
+    p_person_id: id,
+    p_code: code,
+    p_option: option || undefined,
+  });
+  if (error) return { ok: false, meldung: translateDbError(error) };
+  neuLaden(id);
+  return { ok: true, meldung: "Entfernt." };
+}
+
+/**
+ * Wer ein Kind vertritt (vertretung_setzen). Eine bestehende Vertretung des
+ * Kindes endet dabei; die neue gilt bis zum 18. Geburtstag.
+ */
+export async function vertretungSetzen(id: string, vertreteneId: string, vertreterId: string): Promise<AktionsErgebnis> {
+  const supabase = await createServerSupabase();
+  const { error } = await supabase.rpc("vertretung_setzen", { p_vertretene_id: vertreteneId, p_vertreter_id: vertreterId });
+  if (error) return { ok: false, meldung: translateDbError(error) };
+  neuLaden(id);
+  if (vertreteneId !== id) neuLaden(vertreteneId);
+  if (vertreterId !== id) neuLaden(vertreterId);
+  return { ok: true, meldung: "Vertretung gespeichert." };
+}
+
+/** Eine Vertretung beenden (vertretung_beenden). */
+export async function vertretungBeenden(id: string, vertretungId: string): Promise<AktionsErgebnis> {
+  const supabase = await createServerSupabase();
+  const { error } = await supabase.rpc("vertretung_beenden", { p_id: vertretungId });
+  if (error) return { ok: false, meldung: translateDbError(error) };
+  neuLaden(id);
+  return { ok: true, meldung: "Vertretung beendet." };
+}
+
+/**
+ * Wer für eine Mitgliedschaft zahlt (zahler_setzen). Ohne Zahler zahlt die
+ * Person selbst; für ein Kind lässt sich der Zahler nur ersetzen.
+ */
+export async function zahlerSetzen(id: string, mitgliedschaft: string, zahlerId: string | null): Promise<AktionsErgebnis> {
+  const supabase = await createServerSupabase();
+  const { error } = await supabase.rpc("zahler_setzen", {
+    p_mitgliedschaft: mitgliedschaft,
+    // Leer heißt: die Person zahlt selbst. Der erzeugte Typ kennt kein null.
+    p_zahler: zahlerId as string,
+  });
+  if (error) return { ok: false, meldung: translateDbError(error) };
+  neuLaden(id);
+  if (zahlerId) neuLaden(zahlerId);
+  return { ok: true, meldung: zahlerId ? "Zahler gespeichert." : "Die Person zahlt jetzt selbst." };
 }
