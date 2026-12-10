@@ -438,7 +438,7 @@ test.describe("Getränkemonat", () => {
     );
   }
 
-  test("Monat in einem Schritt abrechnen, die Forderung steht in der Kasse", async ({ page }) => {
+  test("der Monatslauf rechnet den Monat ab, die Forderung steht in der Kasse", async ({ page }) => {
     const m = testmonat();
     wegraeumen(m);
     // Zwei Entnahmen der Zahlerin mitten im Testmonat. Der Trigger lässt
@@ -462,27 +462,17 @@ test.describe("Getränkemonat", () => {
       await expect(zeile).toContainText("1 Entnahmen · 1 Mitglieder");
       await expect(zeile).toContainText(/3,00\s€/);
 
-      // Ein Knopf statt „Monat schließen“ und „Forderungen erzeugen“ (TCM-66).
-      await zeile.getByRole("button", { name: /Abrechnen$/ }).click();
-      const fenster0 = blatt(page);
-      await expect(fenster0.getByRole("button", { name: "Monat schließen" })).toHaveCount(0);
-      await expect(fenster0.getByRole("button", { name: "Forderungen erzeugen" })).toHaveCount(0);
-      await fenster0.getByRole("button", { name: `${m.name} abrechnen`, exact: true }).click();
-
-      // Erst eine Rückfrage mit Mitgliedern und Summe; Abbrechen rechnet nichts ab.
-      const rueckfrage = page.locator("dialog.rueckfrage-blatt", { hasText: "Mit dem Abrechnen" });
-      await expect(rueckfrage).toContainText("1 Mitglied, 3,00");
-      await expect(rueckfrage).toContainText(
-        `Mit dem Abrechnen nimmt die Theke für ${m.name} nichts mehr an, und für jedes Mitglied entsteht eine Forderung. Abgebucht wird erst mit dem Einzug.`,
+      // Abrechnen ist seit dem Umbau kein Knopf mehr: das tut der nächtliche
+      // Monatslauf (private.getraenke_abrechnen). Bis dahin nennt die Seite
+      // den Monat als nächsten Schritt.
+      await expect(zeile.getByRole("button")).toHaveCount(0);
+      await expect(page.getByRole("region", { name: "Nächster Schritt · Abrechnung" }))
+        .toContainText(`${m.titel} wird abgerechnet`);
+      sqlLokal(
+        "select private.getraenke_abrechnen((now() at time zone 'Europe/Berlin')::date);",
+        "Der Monatslauf ließ sich nicht anstoßen",
       );
-      await rueckfrage.getByRole("button", { name: "Abbrechen" }).click();
-      await expect(rueckfrage).toHaveCount(0);
-      await expect(zeile).not.toContainText("Forderungen");
-
-      await fenster0.getByRole("button", { name: `${m.name} abrechnen`, exact: true }).click();
-      await rueckfrage.getByRole("button", { name: "Ja, abrechnen" }).click();
-      // Bis W2 die Karte auf monatslaufStarten umstellt, meldet der Alias den Monatslauf.
-      await expect(erfolg(page)).toBeVisible({ timeout: 20_000 });
+      await page.reload();
       await expect(zeile).toContainText("1 Forderungen");
 
       // Die Forderung nennt Monat und Entnahmen; als Nächstes steht der Einzug an.

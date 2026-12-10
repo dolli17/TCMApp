@@ -124,7 +124,7 @@ test.describe("Lesbarkeit und Bedienung (TCM-90)", () => {
     // Früher in den Mannschaften, die entfallen; die Suche steht jetzt in der
     // Akte eines Kindes beim Vertreter. Es wird nichts gespeichert.
     await anmelden(page, NUTZER.admin);
-    await page.goto(`/admin/mitglieder/${PERSON_ID.kind}`);
+    await page.goto(`/admin/mitglieder/${PERSON_ID.kind}?teil=mitgliedschaft`);
     const karte = page.getByRole("region", { name: "Rollen und Vertretung" });
     await karte.getByRole("button", { name: /^Vertreter (wechseln|eintragen)$/ }).click();
     const feld = karte.getByLabel("Vertreter", { exact: true });
