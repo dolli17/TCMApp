@@ -79,12 +79,12 @@ class VereinGoldenTest {
 
     @TestFactory
     fun eventLangeZeit() = Golden.pruefen("eventLangeZeit") { input ->
-        JsonPrimitive(Veranstaltungen.eventLangeZeit(input.text("startsAt")!!, input.text("endsAt")))
+        JsonPrimitive(Veranstaltungen.eventLangeZeit(input.text("beginn")!!, input.text("ende")))
     }
 
     @TestFactory
     fun eventZeitText() = Golden.pruefen("eventZeitText") { input ->
-        JsonPrimitive(Veranstaltungen.eventZeitText(input.text("startsAt")!!, input.text("endsAt")))
+        JsonPrimitive(Veranstaltungen.eventZeitText(input.text("beginn")!!, input.text("ende")))
     }
 
     @TestFactory
@@ -143,7 +143,7 @@ class VereinGoldenTest {
 
     // ---- Getraenke ------------------------------------------------------------
 
-    private data class Artikel(override val id: String, override val priceCents: Int?, val roh: JsonObject) : Korbartikel
+    private data class Artikel(override val id: String, override val preisCent: Int?, val roh: JsonObject) : Korbartikel
 
     @TestFactory
     fun changeBasket() = Golden.pruefen("changeBasket") { input ->
@@ -154,7 +154,7 @@ class VereinGoldenTest {
     fun basketSummary() = Golden.pruefen("basketSummary") { input ->
         val karte = input.getValue("items").jsonArray.map {
             val o = it.jsonObject
-            Artikel(o.text("id")!!, o.zahlOderNull("price_cents"), o)
+            Artikel(o.text("id")!!, o.zahlOderNull("preis_cent"), o)
         }
         val s = Getraenke.basketSummary(karte, korb(input.getValue("basket")))
         buildJsonObject {
@@ -185,24 +185,23 @@ class VereinGoldenTest {
 
     @TestFactory
     fun canVoidSelf() = Golden.pruefen("canVoidSelf") { input ->
-        val kauf = input.getValue("purchase").jsonObject
+        val entnahme = input.getValue("entnahme").jsonObject
         JsonPrimitive(
             Getraenke.canVoidSelf(
-                createdAt = kauf.text("createdAt"),
-                voidedAt = kauf.text("voidedAt"),
-                fensterMinuten = input.zahl("windowMinutes"),
+                storniertAm = entnahme.text("storniert_am"),
+                stornierbarBis = entnahme.text("stornierbar_bis"),
                 now = input.zeitpunkt("now"),
             ),
         )
     }
 
-    private data class Kauf(override val totalCents: Int?, override val voidedAt: String?) : Getraenkekauf
+    private data class Kauf(override val summeCent: Int?, override val storniertAm: String?) : Getraenkekauf
 
     @TestFactory
     fun sumOpenDrinks() = Golden.pruefen("sumOpenDrinks") { input ->
         val kaeufe = input.getValue("kaeufe").jsonArray.map {
             val o = it.jsonObject
-            Kauf(o.zahlOderNull("total_cents"), o.text("voided_at"))
+            Kauf(o.zahlOderNull("summe_cent"), o.text("storniert_am"))
         }
         JsonPrimitive(Startseite.sumOpenDrinks(kaeufe))
     }
