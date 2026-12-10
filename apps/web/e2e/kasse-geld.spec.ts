@@ -74,17 +74,21 @@ async function beitragsartBereitstellen(page: Page): Promise<boolean> {
   return neu;
 }
 
-/** Einem Mitglied für ein Jahr eine Beitragsart zuordnen (Mitglied › Beiträge). */
-async function beitragZuordnen(page: Page, adresse: string, jahr: number, art: RegExp) {
-  await page.goto(`${adresse}?teil=beitraege&jahr=${jahr}`);
+/**
+ * Einem neuen Mitglied eine Beitragsart zuordnen (Mitglied › Beitrag). Seit
+ * dem Umbau gilt die erste Art ab dem Beginn der Mitgliedschaft und nicht
+ * mehr je Jahr (beitragsart_zuordnen).
+ */
+async function beitragZuordnen(page: Page, adresse: string, art: RegExp) {
+  await page.goto(`${adresse}?teil=beitraege`);
   const karte = page.locator('section[aria-label="Beitragsarten"]');
-  await expect(karte.getByRole("heading", { name: `Beiträge ${jahr}` })).toBeVisible();
+  await expect(karte.getByRole("heading", { name: "Beitrag", exact: true })).toBeVisible();
   await karte.getByRole("button", { name: "Beitragsart zuordnen" }).click();
   const auswahl = karte.getByLabel("Beitragsart");
   const wert = await auswahl.locator("option", { hasText: art }).first().getAttribute("value");
   await auswahl.selectOption(wert!);
-  await karte.getByRole("button", { name: "Zuordnen" }).click();
-  await expect(erfolgIn(karte)).toContainText("zugeordnet", { timeout: 20_000 });
+  await karte.getByRole("button", { name: "Speichern" }).click();
+  await expect(erfolgIn(karte)).toContainText("Beitragsart zugeordnet.", { timeout: 20_000 });
 }
 
 /** Eine Gläubiger-IBAN, falls keine gesetzt ist: ohne sie entsteht keine Bankdatei. Der Seed setzt eine. */
@@ -169,7 +173,7 @@ test.describe("Kasse: Beitragsarten und Jahresbeiträge", () => {
     const jahr = diesesJahr();
     await anmelden(page, NUTZER.admin);
     const adresse = await mitgliedAnlegen(page, nachname);
-    await beitragZuordnen(page, adresse, jahr, /Erwachsener/);
+    await beitragZuordnen(page, adresse, /Erwachsener/);
 
     // Die Karte nennt, was zum heutigen Tag fehlt, und fragt mit Anzahl und Summe nach.
     await page.goto(`/admin/finanzen?abschnitt=beitraege&jahr=${jahr}`);
@@ -259,11 +263,12 @@ test.describe("Arbeitsdienst", () => {
     await expect(erfolg(page)).toBeVisible({ timeout: 20_000 });
   });
 
-  test("Soll-Stunden setzen, Einsatz eintragen, Vorjahr abrechnen", async ({ page }) => {
+  test("Soll-Stunden setzen, Einsatz eintragen; ein abgerechnetes Jahr bleibt fest", async ({ page }) => {
     test.setTimeout(150_000);
     const nachname = testName("Dienst");
     const jahr = diesesJahr();
     const vorjahr = jahr - 1;
+    const heute = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Berlin" }).format(new Date());
 
     await anmelden(page, NUTZER.admin);
     await beitragsartBereitstellen(page);
@@ -273,20 +278,28 @@ test.describe("Arbeitsdienst", () => {
     await page.getByRole("link", { name: "Soll je Beitragsart" }).click();
     await expect(page).toHaveURL(new RegExp(`/admin/einstellungen/arbeitsdienst\\?jahr=${jahr}$`));
 
-    // Laufendes Jahr: Soll setzen und wieder auf 0.
-    await sollSetzen(page, jahr, "5");
-    await sollSetzen(page, jahr, "0");
-
-    // Vorjahr
+    // Das Vorjahr rechnet der Seed ab (arbeitsdienst_abrechnen); sein Soll
+    // lässt sich danach nicht mehr ändern, und die Datenbank sagt das.
     await page.goto(`/admin/einstellungen/arbeitsdienst?jahr=${vorjahr}`);
-    if ((await sollFeld(page, vorjahr).inputValue()) !== "6") await sollSetzen(page, vorjahr, "6");
+    const vorjahrKarte = page.getByRole("region", { name: `Soll je Beitragsart ${vorjahr}` });
+    const vorher = await sollFeld(page, vorjahr).inputValue();
+    await sollFeld(page, vorjahr).fill(vorher === "6" ? "7" : "6");
+    await vorjahrKarte.getByRole("region", { name: "Ungespeicherte Änderungen" }).getByRole("button", { name: "Speichern" }).click();
+    await expect(page.getByRole("status").filter({ hasText: `Für ${vorjahr} ist der Arbeitsdienst bereits abgerechnet.` }))
+      .toBeVisible({ timeout: 20_000 });
+    await page.goto(`/admin/arbeitsdienst?jahr=${vorjahr}`);
+    await expect(page.getByRole("region", { name: `Jahresausgleich ${vorjahr}` }))
+      .toContainText(`Für ${vorjahr} ist bereits alles abgerechnet.`);
 
-    // Ein Mitglied mit dieser Beitragsart im Vorjahr schuldet die 6 Stunden.
+    // Laufendes Jahr: Soll setzen. Ein neues Mitglied mit dieser Beitragsart
+    // schuldet die 6 Stunden (im ersten Jahr gilt hier dasselbe Soll).
+    await sollSetzen(page, jahr, "5");
+    await sollSetzen(page, jahr, "6");
     const adresse = await mitgliedAnlegen(page, nachname);
-    await beitragZuordnen(page, adresse, vorjahr, new RegExp(ART.name));
+    await beitragZuordnen(page, adresse, new RegExp(ART.name));
 
-    await page.goto(`/admin/arbeitsdienst?jahr=${vorjahr}&stand=alle&q=${nachname}`);
-    const zeile = zeileIn(page, `Arbeitsdienst ${vorjahr}`, nachname);
+    await page.goto(`/admin/arbeitsdienst?jahr=${jahr}&stand=alle&q=${nachname}`);
+    const zeile = zeileIn(page, `Arbeitsdienst ${jahr}`, nachname);
     await expect(zeile).toContainText("0 / 6 Std");
     await expect(zeile.locator(".betrag")).toHaveText("6 Std");
 
@@ -295,7 +308,7 @@ test.describe("Arbeitsdienst", () => {
     const mitglied = page.getByRole("complementary", { name: /^Arbeitsdienst von / });
     await expect(mitglied).toContainText(nachname);
     await mitglied.getByLabel("Stunden").fill("2");
-    await mitglied.getByLabel("Am").fill(`${vorjahr}-06-14`);
+    await mitglied.getByLabel("Am").fill(heute);
     await mitglied.getByLabel("Was wurde gemacht").fill("ZZTest Platzaufbau");
     await mitglied.getByRole("button", { name: "Eintragen" }).click();
     await expect(erfolg(page)).toHaveText("2 Stunden eingetragen.", { timeout: 20_000 });
@@ -303,35 +316,15 @@ test.describe("Arbeitsdienst", () => {
     await expect(zeile.locator(".betrag")).toHaveText("4 Std");
     await expect(mitglied.getByRole("list", { name: "Einsätze" })).toContainText("ZZTest Platzaufbau");
 
-    // Jahresausgleich: erst die Rückfrage, dann wird aus den vier Stunden eine Forderung.
-    await page.goto(`/admin/arbeitsdienst?jahr=${vorjahr}`);
-    const ausgleich = page.getByRole("region", { name: `Jahresausgleich ${vorjahr}` });
-    const bestaetigen = ausgleich.getByRole("button", { name: /^\d+ Forderung(en)? über [\d.]+,\d\d\s€ erzeugen$/ });
-    await ausgleich.getByRole("button", { name: "Jahr abrechnen …" }).click();
-    await expect(bestaetigen).toBeVisible();
-    await ausgleich.getByRole("button", { name: "Doch nicht" }).click();
-    await expect(bestaetigen).toHaveCount(0);
-    await ausgleich.getByRole("button", { name: "Jahr abrechnen …" }).click();
-    await bestaetigen.click();
-    await expect(erfolg(page)).toContainText(/^\d+ Mitglied(er)? abgerechnet, \d+ Forderung(en)? entstanden\.$/, {
-      timeout: 20_000,
-    });
-    await expect(ausgleich).toContainText(`Für ${vorjahr} ist bereits alles abgerechnet.`);
+    // Das laufende Jahr ist noch nicht abzurechnen; das Band sagt, wann es endet.
+    await page.goto(`/admin/arbeitsdienst?jahr=${jahr}`);
+    await expect(page.getByRole("region", { name: `Jahresausgleich ${jahr}` })).toContainText(`Das Jahr ${jahr} endet in`);
 
-    // Abgerechnet heißt eingefroren: das Mitglied nimmt keinen Einsatz mehr an.
-    await page.goto(`/admin/arbeitsdienst?jahr=${vorjahr}&stand=alle&q=${nachname}`);
-    await expect(zeile.locator(".statusmarke")).toHaveText("abgerechnet");
-    await expect(page.getByRole("complementary", { name: /^Arbeitsdienst von / }).getByRole("button", { name: "Eintragen" })).toHaveCount(0);
-
-    // Die Forderung steht in der Kasse und nennt die fehlenden Stunden.
-    const fenster = await forderungOeffnen(page, { art: "arbeitsdienst", stand: "offen" }, nachname);
-    await expect(fenster).toContainText(`Arbeitsdienst ${vorjahr}: 4 von 6 Stunden nicht geleistet`);
-
-    // Aufräumen: Forderung erlassen, Mitglied archivieren und anonymisieren.
-    await forderungErledigen(fenster, "erlassen");
-    await expect(erfolgIn(fenster)).toContainText("erlassen", { timeout: 20_000 });
+    // Aufräumen: Mitglied beenden, Soll zurück auf 0.
     await mitgliedBeenden(page, adresse, nachname);
+    await sollSetzen(page, jahr, "0");
   });
+
 });
 
 test.describe("Einzug: verwerfen, abbrechen, abschließen", () => {
