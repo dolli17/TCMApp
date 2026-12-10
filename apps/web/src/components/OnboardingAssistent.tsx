@@ -113,6 +113,8 @@ export function OnboardingAssistent({
       const e = await aktion();
       if (!e.ok) {
         setMeldung(e.meldung);
+        // Ist schon etwas gespeichert (das Mandat), zeigt die Seite den neuen Stand.
+        if (e.mandatErteilt) router.refresh();
         return;
       }
       weiter(ziel);
@@ -503,6 +505,16 @@ function Mandat({
       <div className="hinweis fehler">
         Die Gläubigerdaten des Vereins fehlen noch, deshalb lässt sich das Mandat gerade nicht erteilen. Bitte
         wende dich an den Vorstand.
+      </div>
+    );
+  }
+
+  // mandat_erteilen gilt immer für das angemeldete Konto: für eine andere
+  // Person lässt sich hier kein Mandat erteilen.
+  if (daten.fuerAndere) {
+    return (
+      <div className="hinweis">
+        Das Mandat erteilt die Person selbst, wenn sie sich anmeldet, oder der Vorstand legt es an.
       </div>
     );
   }

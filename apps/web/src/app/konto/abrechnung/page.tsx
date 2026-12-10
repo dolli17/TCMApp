@@ -1,5 +1,6 @@
 import {
   CHARGE_KIND_LABEL,
+  abrechnungKurz,
   FORDERUNGSSTAND,
   LASTSCHRIFTSTAND,
   beschriftung,
@@ -31,9 +32,6 @@ import { Fehlerzustand } from "@/components/Fehlerzustand";
 export const dynamic = "force-dynamic";
 
 const MONAT = new Intl.DateTimeFormat("de-DE", { month: "long", timeZone: "Europe/Berlin" });
-
-/** Die Stände, in denen eine Lastschrift zurückkam und die Person etwas tun muss. */
-const ZURUECK = new Set(["ruecklaeufer", "zur_klaerung"]);
 
 /**
  * Abrechnung im Einzelnen (docs/design/ios-stil.md, Abschnitt 4; TCM-42)
@@ -80,13 +78,14 @@ export default async function AbrechnungSeite() {
   const forderungen = forderungenRes.error ? [] : meineForderungenLesen(forderungenRes.data);
   const gruppen = forderungenNachPerson(forderungen, fuer?.id ?? ich.person?.id);
   const offen = forderungen.filter(istOffeneForderung);
-  const zurueck = offen.filter((f) => ZURUECK.has(f.stand));
   // Die Getränke des laufenden Monats sind noch keine Forderung - sie stehen
   // trotzdem da, damit "Zusammen" die ehrliche Zahl ist.
   const getraenkeLaufend = sumOpenDrinks(laufendeEntnahmen(getraenkeRes.data ?? []));
-  const summe = offen.reduce((s, f) => s + f.betrag_cent, 0) + getraenkeLaufend;
+  const kurz = abrechnungKurz({ fehler: Boolean(fehler), forderungen, getraenkeLaufendCents: getraenkeLaufend });
+  const summe = kurz.art === "stand" ? kurz.summeCents : 0;
+  const posten = kurz.art === "stand" ? kurz.posten : 0;
+  const zurueck = kurz.art === "stand" ? kurz.zurueck : 0;
   const einzug = offen.map((f) => f.einzugstag).filter((t): t is string => Boolean(t)).sort()[0];
-  const posten = offen.length + (getraenkeLaufend > 0 ? 1 : 0);
   const lastschriften = !lastschriftenRes.error && lastschriftenRes.data ? meineLastschriftenLesen(lastschriftenRes.data) : [];
   const mehrere = gruppen.length > 1;
 
@@ -122,8 +121,8 @@ export default async function AbrechnungSeite() {
         {fehler && (
           <Fehlerzustand kompakt titel="Deine Abrechnung ließ sich nicht laden." text={translateDbError(fehler)} />
         )}
-        {!fehler && zurueck.length > 0 && (
-          <div className="hinweis fehler">{ruecklastschriftText(zurueck.length)}</div>
+        {!fehler && zurueck > 0 && (
+          <div className="hinweis fehler">{ruecklastschriftText(zurueck)}</div>
         )}
         {!fehler && (
           <ul className="gruppe forderungen">

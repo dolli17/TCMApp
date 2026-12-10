@@ -15,6 +15,8 @@ import { createServerSupabase } from "@/lib/supabase/server";
 export interface AktionsErgebnis {
   ok: boolean;
   meldung: string;
+  /** Nur mandatErteilen: das Mandat ist erteilt, der Abschluss scheiterte. */
+  mandatErteilt?: boolean;
 }
 
 /**
@@ -117,7 +119,10 @@ export async function mandatErteilen(d: {
   });
   if (error) return { ok: false, meldung: translateDbError(error) };
   revalidatePath("/konto/bank");
-  return onboardingAbschliessen();
+  // Das Mandat steht jetzt. Scheitert der Abschluss, lädt die Seite neu
+  // (mandatErteilt): ein zweiter Klick erteilte sonst ein zweites Mandat.
+  const abschluss = await onboardingAbschliessen();
+  return abschluss.ok ? abschluss : { ...abschluss, mandatErteilt: true };
 }
 
 /** Einwilligungen (Merkmale ja/nein): nur, was sich geändert hat. */

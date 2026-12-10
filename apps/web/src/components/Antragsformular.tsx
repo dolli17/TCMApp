@@ -251,7 +251,7 @@ export function Antragsformular({ optionen }: { optionen: FormularOption[] }) {
       <div className="formraster">
         <label>
           <span>Nachricht an den Vorstand (freiwillig)</span>
-          <textarea name="nachricht" rows={3} maxLength={1000} />
+          <textarea name="nachricht" rows={3} maxLength={2000} />
         </label>
       </div>
 
@@ -380,7 +380,7 @@ export function AntragAusKonto({ selbstWaehlbar, kinder }: { selbstWaehlbar: boo
       <div className="formraster">
         <label>
           <span>Nachricht an den Vorstand (freiwillig)</span>
-          <textarea rows={3} maxLength={1000} value={nachricht} onChange={(e) => setNachricht(e.target.value)} />
+          <textarea rows={3} maxLength={2000} value={nachricht} onChange={(e) => setNachricht(e.target.value)} />
         </label>
       </div>
 
