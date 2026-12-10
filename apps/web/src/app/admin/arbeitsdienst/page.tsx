@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { berlinDay, formatCents } from "@tcm/core";
+import { berlinDay, formatCents, stundenText } from "@tcm/core";
 import { dienstName } from "@/lib/arbeitsdienst";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { Leerzustand } from "@/components/Leerzustand";
@@ -21,7 +21,8 @@ const STAENDE = [
 /** Alte Adressen: ?stand=offen|erledigt */
 const ALT: Record<string, string> = { offen: "", erledigt: "erfuellt" };
 
-const std = (h: number) => `${new Intl.NumberFormat("de-DE", { maximumFractionDigits: 2 }).format(h)} Std`;
+// Arbeitsstunden sind ganze Stunden (Teil 21, S5); stundenText zeigt sie ohne Nachkommastellen.
+const std = (h: number) => `${stundenText(Number(h))} Std`;
 
 /**
  * Der Arbeitsdienst eines Jahres (Board VwArbeitsdienst).
@@ -44,13 +45,10 @@ export default async function ArbeitsdienstSeite({
   const jahr = Number(jahrParam) || aktuell;
 
   const supabase = await createServerSupabase();
-  // Der Stundensatz steht nur in den Einstellungen; die Einträge einer Person
-  // liest die Verwaltung aus arbeitsstunden (keine RPC dafür, RLS: volle Rechte).
-  const [standRes, satzRes] = await Promise.all([
-    supabase.rpc("arbeitsdienst_uebersicht", { p_jahr: jahr }),
-    supabase.from("einstellungen").select("wert").eq("schluessel", "arbeitsdienst.stundensatz_cent").maybeSingle(),
-  ]);
-  const satz = Number(satzRes.data?.wert ?? 1500);
+  // Den Stundensatz nennt arbeitsdienst_uebersicht in jeder Zeile, die
+  // Einträge einer Person liefert arbeitsstunden_verwaltung (Teil 21, S10/W15).
+  const standRes = await supabase.rpc("arbeitsdienst_uebersicht", { p_jahr: jahr });
+  const satz = Number(standRes.data?.[0]?.stundensatz_cent ?? 1500);
 
   const zeilen: DienstZeile[] = [...(standRes.data ?? [])]
     .sort((a, b) => a.name.localeCompare(b.name, "de"));
@@ -66,13 +64,7 @@ export default async function ArbeitsdienstSeite({
 
   const gewaehlt = zeilen.find((z) => z.person_id === id) ?? sichtbar[0] ?? null;
   const eintraegeRes = gewaehlt
-    ? await supabase
-        .from("arbeitsstunden")
-        .select("id, tag, stunden, beschreibung")
-        .eq("person_id", gewaehlt.person_id)
-        .gte("tag", `${jahr}-01-01`)
-        .lte("tag", `${jahr}-12-31`)
-        .order("tag", { ascending: false })
+    ? await supabase.rpc("arbeitsstunden_verwaltung", { p_person: gewaehlt.person_id, p_jahr: jahr })
     : null;
 
   const soll = zeilen.reduce((s, z) => s + z.soll, 0);

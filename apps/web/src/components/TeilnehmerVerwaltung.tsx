@@ -80,14 +80,15 @@ export function TeilnehmerVerwaltung({
   function stdLesen(text: string): number | undefined | null {
     const t = text.trim();
     if (!t) return undefined;
+    // Arbeitsstunden sind ganze Stunden (Teil 21, S5).
     const n = Number(t.replace(",", "."));
-    return Number.isFinite(n) ? n : null;
+    return Number.isInteger(n) && n >= 1 ? n : null;
   }
 
   function bestaetigen(z: TeilnehmerZeile, an: boolean, berichtigen = false) {
     const std = stdLesen(stdEingabe[z.anmeldung_id] ?? stdVorgabe(z));
     if (an && std === null) {
-      setMeldung({ ok: false, text: "Bitte die Stunden als Zahl eingeben, etwa 2,5." });
+      setMeldung({ ok: false, text: "Arbeitsstunden sind immer ganze Stunden." });
       return;
     }
     if (!berichtigen) setDa((alt) => ({ ...alt, [z.anmeldung_id]: an }));
@@ -139,7 +140,7 @@ export function TeilnehmerVerwaltung({
       if (!mitGebuehr || z.stand !== "angemeldet") return null;
       return { text: "nach dem Anmeldeschluss", ton: "grau" };
     }
-    const geld = formatCents(z.forderung_cent).replace(",00", "");
+    const geld = formatCents(z.forderung_cent);
     const stand = FORDERUNGSSTAND[z.forderung_stand as keyof typeof FORDERUNGSSTAND];
     // gold ist im Web "deins" und keine Marke: offen wird gelb.
     const ton = stand?.ton === "gold" ? "gelb" : stand?.ton ?? "grau";
@@ -220,7 +221,7 @@ export function TeilnehmerVerwaltung({
                           da
                         </label>
                         <input
-                          className="klein-zahl" inputMode="decimal" value={eingabe} disabled={laeuft}
+                          className="klein-zahl" type="number" min={1} max={24} step={1} inputMode="numeric" value={eingabe} disabled={laeuft}
                           aria-label={`Stunden von ${z.name}`}
                           onChange={(e) => setStdEingabe((alt) => ({ ...alt, [z.anmeldung_id]: e.target.value }))}
                           onKeyDown={(e) => {

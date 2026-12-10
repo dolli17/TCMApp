@@ -156,7 +156,7 @@ export function VeranstaltungsFormular({
           <div className="formraster">
             <label>
               <span>Stunden je Teilnahme</span>
-              <input inputMode="decimal" value={f.stunden} onChange={(e) => setze("stunden", e.target.value)} />
+              <input type="number" min={1} max={24} step={1} inputMode="numeric" value={f.stunden} onChange={(e) => setze("stunden", e.target.value)} />
             </label>
           </div>
           <p className="hinweis">

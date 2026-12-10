@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition, type FormEvent } from "react";
-import { formatCents, type Database } from "@tcm/core";
+import { formatCents, stundenText, type Database } from "@tcm/core";
 import { jahrAbrechnen, sollStundenSetzen, stundenEintragen, stundenEntfernen } from "@/app/admin/arbeitsdienst/aktionen";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
 import { Rueckmeldung } from "@/components/Rueckmeldung";
@@ -40,7 +40,8 @@ function Meldezeile({ meldung }: { meldung: Meldung }) {
   ) : null;
 }
 
-const std = (h: number) => `${String(Number(h)).replace(".", ",")} Std`;
+// Arbeitsstunden sind ganze Stunden (Teil 21, S5); stundenText zeigt sie ohne Nachkommastellen.
+const std = (h: number) => `${stundenText(Number(h))} Std`;
 
 /**
  * Rechts neben der Tabelle: das gewählte Mitglied mit seinem Stand,
@@ -94,7 +95,7 @@ export function DienstMitglied({ zeile, vorname, eintraege, jahr }: {
             </label>
             <label className="dienst-feld">
               <span>Stunden</span>
-              <input type="number" min={0.25} max={24} step={0.25} value={stunden} onChange={(e) => setStunden(e.target.value)} />
+              <input type="number" min={1} max={24} step={1} inputMode="numeric" value={stunden} onChange={(e) => setStunden(e.target.value)} />
             </label>
           </div>
           <label className="dienst-feld">
