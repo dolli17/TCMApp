@@ -54,13 +54,12 @@ import de.tcmuckensturm.app.bildschirme.Entwurf
 import de.tcmuckensturm.app.bildschirme.Symbol
 import de.tcmuckensturm.app.bildschirme.grosseSchrift
 import de.tcmuckensturm.app.bildschirme.home.HomeLogik
-import de.tcmuckensturm.app.bildschirme.konto.LocalZuMannschaft
-import de.tcmuckensturm.app.bildschirme.konto.MannschaftLogik
 import de.tcmuckensturm.app.bildschirme.mitTrennung
 import de.tcmuckensturm.app.bildschirme.ruhig
 import de.tcmuckensturm.app.daten.Benachrichtigung
 import de.tcmuckensturm.app.theme.TcmTheme
 import de.tcmuckensturm.kern.NotificationSymbol
+import de.tcmuckensturm.kern.Benachrichtigungen
 import de.tcmuckensturm.kern.Startseite
 import java.time.Instant
 
@@ -113,7 +112,7 @@ fun NachrichtenListe(
         return
     }
     // Reihenfolge der Ungelesenen: "Alle als gelesen" wischt sie nacheinander weiss.
-    val ungelesen = liste.filter { it.readAt == null }.map { it.id }
+    val ungelesen = liste.filter { it.gelesenAm == null }.map { it.id }
     Column(Modifier.fillMaxWidth()) {
         for (gruppe in Startseite.groupNotifications(liste, jetzt)) {
             Text(
@@ -125,7 +124,7 @@ fun NachrichtenListe(
                     .semantics { heading() },
             )
             gruppe.items.forEachIndexed { i, n ->
-                val neu = n.readAt == null && !alleGesehen
+                val neu = n.gelesenAm == null && !alleGesehen
                 if (i > 0) {
                     Box(
                         Modifier
@@ -139,7 +138,7 @@ fun NachrichtenListe(
                 val rang = ungelesen.indexOf(n.id)
                 NachrichtZeile(
                     n = n,
-                    neu = n.readAt == null && !alleGesehen,
+                    neu = n.gelesenAm == null && !alleGesehen,
                     jetzt = jetzt,
                     hervorheben = true,
                     wisch = if (rang >= 0) rang to alleGesehen else null,
@@ -179,17 +178,11 @@ fun NachrichtZeile(
     zuVeranstaltung: (String) -> Unit,
 ) {
     val f = TcmTheme.farben
-    val ziel = Startseite.notificationZiel(n.eventId)
-    // Ohne Veranstaltung: Hinweise zur Mannschaft fuehren auf den Bildschirm Mannschaft.
-    val zuMannschaft = LocalZuMannschaft.current.takeIf { ziel == null && MannschaftLogik.istMannschaftsNachricht(n.kind) }
-    val tippen: (() -> Unit)? = when {
-        ziel != null -> { { zuVeranstaltung(ziel.eventId) } }
-        zuMannschaft != null -> zuMannschaft
-        else -> null
-    }
-    val wohin = if (ziel != null) "Öffnet die Veranstaltung" else "Öffnet die Mannschaft"
+    val ziel = Benachrichtigungen.notificationZiel(n.veranstaltungId)
+    val tippen: (() -> Unit)? = ziel?.let { z -> { zuVeranstaltung(z.veranstaltungId) } }
+    val wohin = "Öffnet die Veranstaltung"
     val label = HomeLogik.nachrichtLabel(n, neu, jetzt)
-    val symbol = Startseite.notificationSymbol(n.kind ?: "")
+    val symbol = Benachrichtigungen.notificationSymbol(n.art ?: "", n.gruppe)
     val (farbe, grund) = symbolFarben(symbol)
     // Hellblau, ueber das von links Weiss wischt - je Zeile etwas spaeter, wie ein Stapel.
     val still = ruhig()
@@ -234,7 +227,7 @@ fun NachrichtZeile(
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             val titel = @Composable { breite: Modifier ->
                 Text(
-                    n.title ?: "",
+                    n.anzeigeTitel,
                     style = Entwurf.schrift(17.sp, if (neu) FontWeight.Bold else FontWeight.SemiBold).mitTrennung(),
                     color = f.ink,
                     maxLines = if (zeilen != null) 2 else Int.MAX_VALUE,
@@ -244,7 +237,7 @@ fun NachrichtZeile(
             }
             val zeit = @Composable {
                 Text(
-                    Startseite.relativeTimeLabel(n.createdAt, jetzt),
+                    Startseite.relativeTimeLabel(n.angelegtAm, jetzt),
                     style = Entwurf.schrift(13.sp, if (neu) FontWeight.SemiBold else FontWeight.Normal),
                     color = if (neu) f.blueInk else f.muted,
                     maxLines = 1,
@@ -261,7 +254,7 @@ fun NachrichtZeile(
                 }
             }
             Text(
-                n.body ?: "",
+                n.text ?: "",
                 style = Entwurf.subheadline,
                 color = f.ink2,
                 maxLines = zeilen ?: Int.MAX_VALUE,
@@ -269,7 +262,7 @@ fun NachrichtZeile(
             )
             if (tippen != null) {
                 Text(
-                    if (ziel != null) "Zur Veranstaltung ›" else "Zur Mannschaft ›",
+                    "Zur Veranstaltung ›",
                     style = Entwurf.schrift(15.sp, FontWeight.SemiBold),
                     color = f.blueInk,
                     modifier = Modifier.padding(top = 4.dp),

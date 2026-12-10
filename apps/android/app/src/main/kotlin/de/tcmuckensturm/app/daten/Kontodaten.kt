@@ -1,14 +1,14 @@
 /*
  * Was der Konto-Tab von Supabase liest und schreibt
  *
- * Wie Daten/Kontodaten.swift der iOS-App und apps/mobile/src/lib/daten.ts
- * (ladeMeineStammdaten, ladeMeinMandat, speichereStammdaten usw.), aber nur
- * ueber RPCs: statt der Tabellen members, memberships und sepa_mandates
- * nimmt die native App mein_profil(), mein_mandat(), save_my_profile und
- * save_my_notfallkontakt (docs/native/app-api.md, "Neu fuer die nativen Apps").
- * Den Bereich Tennis (LK, nuLiga-ID, Mannschaftsinteresse) lesen und
- * schreiben dieselben RPCs wie im Onboarding: my_onboarding und
- * save_my_tennis, ueber Onboardingdaten.
+ * Wie Daten/Kontodaten.swift der iOS-App, nur ueber RPCs
+ * (docs/native/app-api.md, Abschnitt Konto): mein_profil und person_aendern
+ * fuer Stammdaten, Notfallkontakt und Tennis; meine_merkmale,
+ * merkmal_setzen/entfernen; mein_mandat, meine_forderungen, mein_beitrag,
+ * meine_lastschriften; kuendigen, kuendigung_zuruecknehmen,
+ * konto_loeschen_pruefen und konto_loeschen. Die jsonb-Antworten liest der
+ * Kern (Profil, Abrechnung), ohne zu werfen. Den Kopf x-tcm-person setzt
+ * Rpc, fuer mein_beitrag und meine_forderungen den aus abrechnungKopf.
  *
  * Lesende Aufrufe werfen den uebersetzten Satz als `Meldung`, schreibende
  * geben ein `Ergebnis` zurueck, dessen Meldung im Formular erscheint.
@@ -16,99 +16,57 @@
 
 package de.tcmuckensturm.app.daten
 
-import de.tcmuckensturm.kern.Kontoloeschung
+import de.tcmuckensturm.kern.Abrechnung
+import de.tcmuckensturm.kern.ForderungZeile
+import de.tcmuckensturm.kern.KontoLoeschen
+import de.tcmuckensturm.kern.Kuendigung
+import de.tcmuckensturm.kern.MeinBeitrag
+import de.tcmuckensturm.kern.MeinMandat
+import de.tcmuckensturm.kern.MeinProfil
+import de.tcmuckensturm.kern.MeineLastschrift
 import de.tcmuckensturm.kern.Profil
 import io.github.jan.supabase.SupabaseClient
-import io.github.jan.supabase.postgrest.postgrest
-import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 
 // ---- Modelle ----------------------------------------------------------------
 
-/** Die eine Zeile aus mein_profil(). */
-@Serializable
-data class MeinProfil(
-    @SerialName("first_name") val firstName: String? = null,
-    @SerialName("last_name") val lastName: String? = null,
-    val title: String? = null,
-    val phone: String? = null,
-    val mobile: String? = null,
-    val street: String? = null,
-    val postcode: String? = null,
-    val city: String? = null,
-    @SerialName("emergency_contact_name") val emergencyContactName: String? = null,
-    @SerialName("emergency_contact_phone") val emergencyContactPhone: String? = null,
-    @SerialName("emergency_contact_relation") val emergencyContactRelation: String? = null,
-    @SerialName("membership_number") val membershipNumber: String? = null,
-    @SerialName("member_since") val memberSince: String? = null,
-    @SerialName("team_name") val teamName: String? = null,
-    @SerialName("is_team_captain") val isTeamCaptain: Boolean? = null,
-) {
-    /**
-     * Die Werte fuer die Formulare, Schluessel = Spaltenname. Aus null wird
-     * der leere Text: das Formular arbeitet mit Zeichenketten.
-     */
-    val werte: Map<String, String>
-        get() = mapOf(
-            "first_name" to (firstName ?: ""), "last_name" to (lastName ?: ""), "title" to (title ?: ""),
-            "phone" to (phone ?: ""), "mobile" to (mobile ?: ""), "street" to (street ?: ""),
-            "postcode" to (postcode ?: ""), "city" to (city ?: ""),
-            "emergency_contact_name" to (emergencyContactName ?: ""),
-            "emergency_contact_phone" to (emergencyContactPhone ?: ""),
-            "emergency_contact_relation" to (emergencyContactRelation ?: ""),
-        )
-}
-
-/** Eine Zeile aus my_charges. */
-@Serializable
-data class Forderung(
-    val id: String,
-    val kind: String? = null,
-    val description: String? = null,
-    @SerialName("period_label") val periodLabel: String? = null,
-    @SerialName("amount_cents") val amountCents: Int? = null,
-    @SerialName("due_date") val dueDate: String? = null,
-    val status: String? = null,
-    @SerialName("member_name") val memberName: String? = null,
-    @SerialName("is_for_other") val isForOther: Boolean? = null,
-)
-
-/** Die Zeile aus mein_mandat(). Von der IBAN gibt es nur die letzten vier Stellen. */
-@Serializable
-data class MeinMandat(
-    val reference: String? = null,
-    @SerialName("signed_on") val signedOn: String? = null,
-    val status: String? = null,
-    val holder: String? = null,
-    @SerialName("bank_name") val bankName: String? = null,
-    @SerialName("iban_last4") val ibanLast4: String? = null,
-)
-
-/** Eine Zeile aus member_attributes - je Merkmal und gesetztem Wert eine. */
+/** Eine Zeile aus meine_merkmale - je Merkmal und gesetztem Wert eine. */
 @Serializable
 data class MerkmalZeile(
     val code: String,
     val name: String? = null,
-    val description: String? = null,
-    /** list, text, date, boolean, number */
-    @SerialName("value_kind") val valueKind: String? = null,
-    val multiple: Boolean? = null,
+    val beschreibung: String? = null,
+    /** liste, text, datum, ja_nein, zahl */
+    val wertart: String? = null,
+    val mehrfach: Boolean? = null,
     val optionen: List<Option>? = null,
-    @SerialName("option_value") val optionValue: String? = null,
-    @SerialName("option_label") val optionLabel: String? = null,
-    @SerialName("text_value") val textValue: String? = null,
-    @SerialName("set_at") val setAt: String? = null,
-    @SerialName("self_editable") val selfEditable: Boolean? = null,
+    @SerialName("option_wert") val optionWert: String? = null,
+    @SerialName("option_bezeichnung") val optionBezeichnung: String? = null,
+    val textwert: String? = null,
+    @SerialName("gesetzt_am") val gesetztAm: String? = null,
+    @SerialName("selbst_aenderbar") val selbstAenderbar: Boolean? = null,
     @SerialName("darf_ich") val darfIch: Boolean? = null,
+    val einwilligung: Boolean? = null,
 ) {
     @Serializable
-    data class Option(val value: String, val label: String? = null)
+    data class Option(val wert: String, val bezeichnung: String? = null)
 }
 
-/** Ergebnis eines schreibenden Aufrufs (Ergebnis in daten.ts). */
+/** Eine Zeile aus meine_getraenke_summe. */
+@Serializable
+data class GetraenkeSumme(
+    @SerialName("getraenk_name") val getraenkName: String? = null,
+    val menge: Int? = null,
+    @SerialName("summe_cent") val summeCent: Int? = null,
+)
+
+/** Ergebnis eines schreibenden Aufrufs. */
 data class Ergebnis(
     val ok: Boolean,
     val meldung: String,
@@ -123,126 +81,106 @@ data class Ergebnis(
 
 // ---- Laden und Speichern ----------------------------------------------------
 
-class Kontodaten(private val client: SupabaseClient) {
-    private val onboarding by lazy { Onboardingdaten(client) }
-
-    private suspend fun <T> uebersetzt(aufruf: suspend () -> T): T = try {
-        aufruf()
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        throw Meldung.aus(e)
-    }
+class Kontodaten(private val client: SupabaseClient, handeln: Handeln = Handeln.OHNE) {
+    private val rpc = Rpc(client, handeln)
 
     /** Schreibt und macht aus jedem Fehler die Meldung fuer das Formular. */
-    private suspend fun schreiben(erfolg: String, aufruf: suspend () -> Unit): Ergebnis = try {
-        aufruf()
-        Ergebnis.erfolg(erfolg)
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        Ergebnis.fehler(Meldung.aus(e).text)
-    }
-
-    private fun parameter(werte: Map<String, String>) = JsonObject(werte.mapValues { JsonPrimitive(it.value) })
-
-    /** Ohne Zugang keine Zeile, dann null. */
-    suspend fun profil(): MeinProfil? =
-        uebersetzt { client.postgrest.rpc("mein_profil").decodeList<MeinProfil>().firstOrNull() }
-
-    /** Die member_id fuer member_attributes; ohne Zugang oder als Kiosk null. */
-    suspend fun meineId(): String? =
-        uebersetzt { client.postgrest.rpc("ich").decodeList<Ich>().firstOrNull()?.memberId }
-
-    suspend fun forderungen(): List<Forderung> =
-        uebersetzt { client.postgrest.rpc("my_charges").decodeList<Forderung>() }
-
-    /** Ohne aktives Mandat null. */
-    suspend fun mandat(): MeinMandat? =
-        uebersetzt { client.postgrest.rpc("mein_mandat").decodeList<MeinMandat>().firstOrNull() }
-
-    suspend fun merkmale(): List<MerkmalZeile> {
-        val id = meineId() ?: return emptyList()
-        return uebersetzt {
-            client.postgrest.rpc("member_attributes", parameter(mapOf("p_member_id" to id))).decodeList<MerkmalZeile>()
+    private suspend fun schreiben(erfolg: String, name: String, parameter: JsonObject = JsonObject(emptyMap())): Ergebnis =
+        when (val e = rpc.schreiben(name, parameter)) {
+            is Schreibergebnis.Ok -> Ergebnis.erfolg(erfolg)
+            is Schreibergebnis.Fehler -> Ergebnis.fehler(e.meldung)
         }
+
+    /** mein_profil(); mit Kopf die vertretene Person. */
+    suspend fun profil(): MeinProfil = Profil.meinProfilLesen(rpc.json("mein_profil"))
+
+    /** meine_forderungen() mit abrechnungKopf. */
+    suspend fun forderungen(): List<ForderungZeile> = Abrechnung.meineForderungenLesen(rpc.json("meine_forderungen"))
+
+    /** mein_beitrag() mit abrechnungKopf. */
+    suspend fun beitrag(): MeinBeitrag = Abrechnung.meinBeitragLesen(rpc.json("mein_beitrag"))
+
+    /** Das eigene Mandat; ohne Kopf (Kinder zahlen ueber das Mandat des Elternteils). */
+    suspend fun mandat(): MeinMandat = Abrechnung.meinMandatLesen(rpc.json("mein_mandat"))
+
+    suspend fun lastschriften(): List<MeineLastschrift> = Abrechnung.meineLastschriftenLesen(rpc.json("meine_lastschriften"))
+
+    /** Die Getraenke des laufenden Monats je Getraenk. */
+    suspend fun getraenkeSumme(): List<GetraenkeSumme> = rpc.liste("meine_getraenke_summe")
+
+    suspend fun merkmale(): List<MerkmalZeile> = rpc.liste("meine_merkmale")
+
+    /** Das Objekt fuer person_aendern: Feld -> Wert, null leert. */
+    private fun aenderung(werte: Map<String, String?>) = buildJsonObject {
+        put("p_aenderung", JsonObject(werte.mapValues { (_, v) -> v?.let(::JsonPrimitive) ?: JsonNull }))
     }
 
     /**
-     * Eigene Stammdaten speichern (save_my_profile). Wie speichereStammdaten:
-     * erst pruefen (Profil.speichern), dann nur die geaenderten Felder
-     * schicken. Ein fehlender Parameter bleibt unveraendert, "" leert.
+     * Stammdaten oder Notfallkontakt speichern (person_aendern). Erst pruefen
+     * (Profil.speichern), dann nur die geaenderten Felder schicken; leer wird null.
      */
-    suspend fun speichereProfil(neu: Map<String, String>, alt: Map<String, String>): Ergebnis =
+    suspend fun speichereProfil(neu: Map<String, String?>, alt: Map<String, String?>): Ergebnis =
         when (val schritt = Profil.speichern(neu, alt)) {
             Profil.Speichern.NichtsGeaendert -> Ergebnis.fehler("Nichts geändert.")
             is Profil.Speichern.Fehlerhaft -> Ergebnis.fehler(schritt.fehler.meldung, schritt.fehler.feld)
-            is Profil.Speichern.Senden -> {
-                val params = schritt.patch.mapKeys { "p_${it.key}" }
-                schreiben("Gespeichert.") { client.postgrest.rpc("save_my_profile", parameter(params)) }
-            }
+            is Profil.Speichern.Senden -> schreiben("Gespeichert.", "person_aendern", aenderung(schritt.aenderung))
         }
 
-    /** Ersetzt alle drei Felder; leere Texte werden in der RPC zu null. */
-    suspend fun speichereNotfallkontakt(werte: Map<String, String>): Ergebnis {
-        Profil.pruefeNotfallkontakt(werte)?.let { return Ergebnis.fehler(it.meldung, it.feld) }
-        val params = mapOf(
-            "p_name" to Profil.trim(werte["emergency_contact_name"] ?: ""),
-            "p_phone" to Profil.trim(werte["emergency_contact_phone"] ?: ""),
-            "p_relation" to Profil.trim(werte["emergency_contact_relation"] ?: ""),
-        )
-        return schreiben("Notfallkontakt gespeichert.") {
-            client.postgrest.rpc("save_my_notfallkontakt", parameter(params))
+    /** LK und nuLiga-ID (person_aendern); es gehen immer beide mit, null loescht. */
+    suspend fun speichereTennis(lk: String, nuligaId: String): Ergebnis =
+        when (val t = Profil.tennisEingabePruefen(lk, nuligaId)) {
+            is Profil.Tennis.Fehler -> Ergebnis.fehler(t.meldung, "lk")
+            is Profil.Tennis.Ok -> schreiben("Gespeichert.", "person_aendern", aenderung(mapOf("lk" to t.lk, "nuliga_id" to t.nuligaId)))
         }
-    }
-
-    /** Der Tennis-Teil aus my_onboarding(); ohne Mitglied null. Liefert die RPC auch nach dem Onboarding. */
-    suspend fun tennis(): OnboardingZustand.Tennis? = onboarding.laden()?.tennis
-
-    /** save_my_tennis wie im Onboarding; das Interesse geht immer mit, sonst loescht die RPC es. */
-    suspend fun speichereTennis(lk: String, nuligaId: String, mannschaftInteresse: Boolean): Ergebnis =
-        onboarding.speichereTennis(lk, nuligaId, mannschaftInteresse)
 
     /** Optionale Parameter fehlen, statt null zu sein (Grundsaetze in app-api.md). */
     suspend fun setzeMerkmal(code: String, option: String? = null, text: String? = null): Ergebnis =
-        schreibeMerkmal("set_member_attribute", "Gespeichert.", code, option, text)
+        schreiben(
+            "Gespeichert.",
+            "merkmal_setzen",
+            buildJsonObject {
+                put("p_code", code)
+                option?.let { put("p_option", it) }
+                text?.let { put("p_textwert", it) }
+            },
+        )
 
     suspend fun entferneMerkmal(code: String, option: String? = null): Ergebnis =
-        schreibeMerkmal("remove_member_attribute", "Entfernt.", code, option, null)
+        schreiben(
+            "Entfernt.",
+            "merkmal_entfernen",
+            buildJsonObject {
+                put("p_code", code)
+                option?.let { put("p_option", it) }
+            },
+        )
 
-    private suspend fun schreibeMerkmal(rpc: String, erfolg: String, code: String, option: String?, text: String?): Ergebnis =
-        try {
-            val id = meineId()
-            if (id == null) {
-                Ergebnis.fehler("Nicht angemeldet.")
-            } else {
-                val params = buildMap {
-                    put("p_member_id", id)
-                    put("p_type_code", code)
-                    if (option != null) put("p_option_value", option)
-                    if (text != null) put("p_text_value", text)
-                }
-                client.postgrest.rpc(rpc, parameter(params))
-                Ergebnis.erfolg(erfolg)
-            }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Ergebnis.fehler(Meldung.aus(e).text)
-        }
+    // ---- Kuendigung und Konto loeschen ---------------------------------------
 
-    /** Kuendigung beantragen. Ein zweiter Antrag binnen 24 Stunden ist kein Fehler. */
-    suspend fun beantrageKontoloeschung(nachricht: String): Ergebnis =
-        when (val eingabe = Kontoloeschung.pruefen(nachricht)) {
-            is Kontoloeschung.Eingabe.Fehler -> Ergebnis.fehler(eingabe.text)
-            is Kontoloeschung.Eingabe.Ok -> try {
-                val params = eingabe.nachricht?.let { mapOf("p_nachricht" to it) } ?: emptyMap()
-                val neu = client.postgrest.rpc("konto_loeschung_beantragen", parameter(params)).decodeAs<Boolean>()
-                Ergebnis.erfolg(Kontoloeschung.meldung(neu))
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Ergebnis.fehler(Meldung.aus(e).text)
-            }
-        }
+    /** Kuendigung einreichen, immer zum 31.12.; der Vorstand bestaetigt sie. */
+    suspend fun kuendigen(grund: String?): Ergebnis = when (val e = Kuendigung.pruefen(grund)) {
+        is Kuendigung.Eingabe.Fehler -> Ergebnis.fehler(e.meldung, "grund")
+        is Kuendigung.Eingabe.Ok -> schreiben(
+            Kuendigung.EINGEREICHT,
+            "kuendigen",
+            buildJsonObject { e.grund?.let { put("p_grund", it) } },
+        )
+    }
+
+    /** Solange der Vorstand nicht bestaetigt hat. Fehlt noch in app-api.json (PR, "Fehlt"). */
+    suspend fun kuendigungZuruecknehmen(): Ergebnis = schreiben(Kuendigung.ZURUECKGENOMMEN, "kuendigung_zuruecknehmen")
+
+    /** Was gegen das Loeschen spricht, als fertige Saetze; leer heisst: loeschen geht. */
+    suspend fun loeschHindernisse(): List<String> = rpc.liste("konto_loeschen_pruefen")
+
+    /** Konto loeschen; die Bestaetigung ist der Nachname. */
+    suspend fun kontoLoeschen(bestaetigung: String, nachname: String): Ergebnis {
+        KontoLoeschen.pruefen(bestaetigung, nachname)?.let { return Ergebnis.fehler(it, "bestaetigung") }
+        return schreiben(
+            KontoLoeschen.GELOESCHT,
+            "konto_loeschen",
+            buildJsonObject { put("p_bestaetigung", bestaetigung.trim()) },
+        )
+    }
 }
+

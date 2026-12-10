@@ -1,73 +1,70 @@
 package de.tcmuckensturm.app.daten
 
 import de.tcmuckensturm.kern.DbFehler
+import de.tcmuckensturm.kern.Ich
+import de.tcmuckensturm.kern.IchKurz
+import de.tcmuckensturm.kern.IchLogik
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * mein_zugang() und ich() gegen nachgebaute Antworten: was gefragt wird, wie
- * die Zeilen gelesen werden und was bei Fehlern herauskommt.
+ * ich() gegen nachgebaute Antworten: was gefragt wird, wie die Antwort
+ * gelesen wird und was bei Fehlern herauskommt.
  */
 class ZugangsdatenTest : ServerTest() {
     private val daten by lazy { Zugangsdaten(client) }
 
     @Test
-    fun meinZugangLiestDieZeile() = runBlocking {
-        server.rpc("mein_zugang", """[{"zugang":false,"grund":"ausgetreten","onboarding_offen":false,"neu":1}]""")
-        assertEquals(Zugang(zugang = false, grund = "ausgetreten"), daten.meinZugang())
-
-        val anfrage = server.rpcAnfrage("mein_zugang")
-        assertEquals("POST", anfrage.methode)
-        assertEquals("{}", anfrage.parameter)
-        // Ohne Sitzung fragt der Client mit dem oeffentlichen Schluessel.
-        assertEquals(Serverattrappe.SCHLUESSEL, anfrage.kopf["apikey"])
-        assertEquals("Bearer ${Serverattrappe.SCHLUESSEL}", anfrage.kopf["Authorization"])
-    }
-
-    @Test
-    fun meinZugangOffenesOnboarding() = runBlocking {
-        server.rpc("mein_zugang", """[{"zugang":true,"grund":null,"onboarding_offen":true}]""")
-        assertEquals(Zugang(zugang = true, onboardingOffen = true), daten.meinZugang())
-    }
-
-    /** Kiosk-Konto ohne Mitglied: keine Zeile heisst Zugang ja, Onboarding nein. */
-    @Test
-    fun meinZugangOhneZeile() = runBlocking {
-        server.rpc("mein_zugang", "[]")
-        assertEquals(Zugang(), daten.meinZugang())
-    }
-
-    /** Faellt das Lesen aus, entscheidet die Weiche ohne Zeile (StartLogik) - es wirft nichts. */
-    @Test
-    fun meinZugangBeiFehlernNull() = runBlocking {
-        server.rpc("mein_zugang", Antwort.SITZUNG_ABGELAUFEN)
-        assertNull(daten.meinZugang())
-        server.rpc("mein_zugang", "kein json")
-        assertNull(daten.meinZugang())
-        server.ohneNetz = true
-        assertNull(daten.meinZugang())
-    }
-
-    @Test
-    fun ichLiestDieZeile() = runBlocking {
+    fun ichLiestDieAntwort() = runBlocking {
         server.rpc(
             "ich",
             """
-            [{"member_id":"m1","first_name":"Max","last_name":"Muster","roles":["vorstand","platzwart"],"admin":false,
-              "platz_rechte":true,"kiosk":false,"zugang":true,"grund":null,"onboarding_offen":false}]
+            {"zugang":true,"grund":null,"theke":false,"person":{"id":"p1","vorname":"Max","nachname":"Muster"},
+             "rollen":["vorstand","platzwart"],"volle_rechte":true,"mitglied":true,"onboarding_offen":false,
+             "personen":[{"id":"p1","vorname":"Max","nachname":"Muster","art":"selbst","mitglied":true},
+                         {"id":"k1","vorname":"Mia","nachname":"Muster","art":"vertretung","minderjaehrig":true}],
+             "neu":1}
             """,
         )
-        val ich = daten.ich()!!
-        assertEquals("m1", ich.memberId)
-        assertEquals(listOf("vorstand", "platzwart"), ich.roles)
+        val ich = daten.ich()
+        assertEquals(IchKurz("p1", "Max", "Muster"), ich.person)
+        assertEquals(listOf("vorstand", "platzwart"), ich.rollen)
         assertEquals(true, ich.platzRechte)
-        assertEquals(MeinName("Max", "Muster"), ich.name)
+        assertEquals(listOf("p1", "k1"), ich.personen.map { it.id })
 
-        server.rpc("ich", "[]")
-        assertNull(daten.ich())
+        val anfrage = server.rpcAnfrage("ich")
+        assertEquals("POST", anfrage.methode)
+        assertEquals("{}", anfrage.parameter)
+        // ich() laeuft nie mit Kopf.
+        assertNull(anfrage.kopf[IchLogik.HANDELN_KOPF])
+    }
+
+    /** Ohne Person (etwa die Theke): Zugang nach der Antwort, keine Personen. */
+    @Test
+    fun ichOhnePerson() = runBlocking {
+        server.rpc("ich", """{"zugang":false,"grund":"keine_person","theke":false,"person":null,"rollen":[],"personen":[]}""")
+        assertEquals(Ich(zugang = false, grund = "keine_person"), daten.ich())
+    }
+
+    /** Eine Antwort, die nicht passt, liest der Kern mit Vorgaben: kein Zugang, keine Person. */
+    @Test
+    fun ichUnerwarteteAntwort() = runBlocking {
+        server.rpc("ich", """{"unerwartet":true}""")
+        val ich = daten.ich()
+        assertFalse(ich.zugang)
+        assertNull(ich.person)
+    }
+
+    /** Faellt das Lesen aus, entscheidet die Weiche ohne Antwort (StartLogik) - es wirft nichts. */
+    @Test
+    fun ichOderNullBeiFehlern() = runBlocking {
+        server.rpc("ich", Antwort.SITZUNG_ABGELAUFEN)
+        assertNull(daten.ichOderNull())
+        server.ohneNetz = true
+        assertNull(daten.ichOderNull())
     }
 
     @Test
@@ -81,12 +78,8 @@ class ZugangsdatenTest : ServerTest() {
         server.rpc("ich", Antwort.SITZUNG_ABGELAUFEN)
         assertEquals(DbFehler.ALLGEMEINER_FEHLER_TEXT, meldung())
 
-        // Eine Antwort, die sich nicht lesen laesst (Pflichtfeld fehlt, kein JSON): kein englischer Rohtext.
-        server.rpc("ich", """{"unerwartet":true}""")
-        assertEquals(DbFehler.ALLGEMEINER_FEHLER_TEXT, meldung())
-
         server.ohneNetz = true
         assertEquals(DbFehler.VERBINDUNGSFEHLER_TEXT, meldung())
-        assertTrue(server.rpcs("ich").size == 4)
+        assertEquals(3, server.rpcs("ich").size)
     }
 }

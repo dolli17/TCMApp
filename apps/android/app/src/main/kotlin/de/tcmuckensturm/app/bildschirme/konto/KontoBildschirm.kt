@@ -4,9 +4,14 @@
  * Wie der Entwurf der iOS-App: oben rechts die Glocke, der Name gross mit
  * Avatar (fuehrt zu Meine Daten), darunter blau, was offen ist, mit
  * "Abrechnung ansehen" (KontoSeite.ABRECHNUNG), die Karte "Persönlich"
- * (Meine Daten, Notfallkontakt, Tennis, Mannschaft, Bankverbindung,
- * Einstellungen), Datenschutz und Impressum, Abmelden und abgesetzt die
- * Kuendigung. Die Formulare sind eigene Seiten (KontoSeite.FORMULAR,
+ * (Meine Daten, Notfallkontakt, Tennis, Bankverbindung, Einstellungen),
+ * Datenschutz und Impressum, Abmelden und abgesetzt die Kuendigung (fuer
+ * Mitglieder) oder "Konto löschen" (ohne Mitgliedschaft).
+ *
+ * Ganz oben der Umschalter (Entscheidung von Lucas, 10.12.2026): wer fuer
+ * Kinder oder andere handeln oder zahlen darf, waehlt hier die Person. Das
+ * Konto zeigt dann deren Daten, die Abrechnung die des Zahlers
+ * (abrechnungKopf), und darunter steht "Du handelst für …". Die Formulare sind eigene Seiten (KontoSeite.FORMULAR,
  * KontoBlaetter.kt); nur die Kuendigung bleibt ein Blatt.
  *
  * Jede Quelle laedt fuer sich: schlaegt eine fehl (etwa das Mandat), zeigt
@@ -29,7 +34,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -105,16 +109,16 @@ import de.tcmuckensturm.app.bildschirme.TennisAktualisieren
 import de.tcmuckensturm.app.bildschirme.Trennlinie
 import de.tcmuckensturm.app.bildschirme.ZeilenEnde
 import de.tcmuckensturm.app.bildschirme.ZurueckKopf
+import de.tcmuckensturm.app.bildschirme.HandelnHinweis
+import de.tcmuckensturm.app.bildschirme.HandelnUmschalter
 import de.tcmuckensturm.app.bildschirme.home.Abschnitt
 import de.tcmuckensturm.app.bildschirme.home.HomeLogik
 import de.tcmuckensturm.app.bildschirme.nachrichten.Glocke
 import de.tcmuckensturm.app.bildschirme.tippbar
 import de.tcmuckensturm.app.bildschirme.verein.Ladekreis
 import de.tcmuckensturm.app.daten.EigenesGetraenk
-import de.tcmuckensturm.app.daten.Forderung
 import de.tcmuckensturm.app.daten.Kontodaten
-import de.tcmuckensturm.app.daten.Mannschaftsdaten
-import de.tcmuckensturm.app.daten.MeinProfil
+import de.tcmuckensturm.app.daten.Handeln
 import de.tcmuckensturm.app.daten.Startdaten
 import de.tcmuckensturm.app.push.PushSchalter
 import de.tcmuckensturm.app.push.PushSchalterAnsicht
@@ -123,7 +127,10 @@ import de.tcmuckensturm.app.theme.Erscheinungsbild
 import de.tcmuckensturm.app.theme.ErscheinungsbildSpeicher
 import de.tcmuckensturm.app.theme.TcmTheme
 import de.tcmuckensturm.kern.Geld
-import de.tcmuckensturm.kern.Kontoloeschung
+import de.tcmuckensturm.kern.ForderungZeile
+import de.tcmuckensturm.kern.KontoLoeschen
+import de.tcmuckensturm.kern.Kuendigung
+import de.tcmuckensturm.kern.MeinProfil
 import de.tcmuckensturm.kern.Startseite
 import de.tcmuckensturm.kern.Zeit
 import io.github.jan.supabase.auth.auth
@@ -151,7 +158,7 @@ data class KontoZustand(
 class KontoModell(
     private val konto: Kontodaten,
     private val start: Startdaten,
-    private val mannschaft: Mannschaftsdaten,
+    private val handeln: Handeln = Handeln.OHNE,
 ) : ViewModel() {
     private val _zustand = MutableStateFlow(KontoZustand())
     val zustand: StateFlow<KontoZustand> = _zustand.asStateFlow()
@@ -177,22 +184,25 @@ class KontoModell(
     fun laden(art: Art) {
         if (art == Art.NACHLADEN) _zustand.update { it.copy(aktualisiert = true) }
         viewModelScope.launch {
-            val neu = lade(konto, start, mannschaft)
+            val neu = lade(konto, start, mitGetraenken = handeln.abrechnungsPerson?.id == handeln.handelndePerson?.id)
             _zustand.update { KontoZustand(inhalt = neu, laedt = false, aktualisiert = false) }
         }
     }
 
     companion object {
-        suspend fun lade(k: Kontodaten, s: Startdaten, m: Mannschaftsdaten): KontoInhalt = coroutineScope {
+        /**
+         * @param mitGetraenken Die Getraenke liest meine_entnahmen nur fuer die
+         * handelnde Person. Ist die Abrechnung einer Person gewaehlt, fuer die
+         * man nur zahlt, fehlen sie (wie im Web).
+         */
+        suspend fun lade(k: Kontodaten, s: Startdaten, mitGetraenken: Boolean = true): KontoInhalt = coroutineScope {
             val profil = async { Abschnitt.von { k.profil() } }
             val forderungen = async { Abschnitt.von { k.forderungen() } }
-            val getraenke = async { Abschnitt.von { s.eigeneGetraenke() } }
+            val getraenke = async { Abschnitt.von { if (mitGetraenken) s.eigeneGetraenke() else emptyList() } }
             val dienst = async { Abschnitt.von { s.arbeitsdienst() } }
             val mandat = async { Abschnitt.von { k.mandat() } }
             val merkmale = async { Abschnitt.von { k.merkmale() } }
-            val tennis = async { Abschnitt.von { k.tennis() } }
-            val mannschaft = async { Abschnitt.von { m.meineMannschaft() } }
-            val einladungen = async { Abschnitt.von { m.einladungen() } }
+            val beitrag = async { Abschnitt.von<de.tcmuckensturm.kern.MeinBeitrag?> { k.beitrag() } }
             KontoInhalt(
                 profil = profil.await(),
                 forderungen = forderungen.await(),
@@ -200,9 +210,7 @@ class KontoModell(
                 dienst = dienst.await(),
                 mandat = mandat.await(),
                 merkmale = merkmale.await(),
-                tennis = tennis.await(),
-                mannschaft = mannschaft.await(),
-                einladungen = einladungen.await(),
+                beitrag = beitrag.await(),
             )
         }
     }
@@ -218,7 +226,6 @@ enum class KontoSeite { START, EINSTELLUNGEN, ABRECHNUNG, FORMULAR }
 
 /** Die Spruenge zwischen den Seiten des Kontos. */
 class KontoWege(
-    val zuMannschaft: () -> Unit = {},
     val zuEinstellungen: () -> Unit = {},
     val zuAbrechnung: () -> Unit = {},
     val zuFormular: (KontoBlatt) -> Unit = {},
@@ -238,9 +245,8 @@ fun KontoBildschirm(
     val context = LocalContext.current
     val links = LocalUriHandler.current
     val scope = rememberCoroutineScope()
-    val kontodaten = remember(sitzung) { Kontodaten(sitzung.client) }
-    val mannschaftsdaten = remember(sitzung) { Mannschaftsdaten(sitzung.client) }
-    val init: () -> KontoModell = { KontoModell(kontodaten, Startdaten(sitzung.client), mannschaftsdaten) }
+    val kontodaten = remember(sitzung) { Kontodaten(sitzung.client, sitzung.handeln) }
+    val init: () -> KontoModell = { KontoModell(kontodaten, Startdaten(sitzung.client, sitzung.handeln), sitzung.handeln) }
     val modell = if (modellOwner == null) viewModel { init() } else viewModel(modellOwner) { init() }
     val zustand by modell.zustand.collectAsStateWithLifecycle()
     val meldung by modell.meldung.collectAsStateWithLifecycle()
@@ -249,12 +255,14 @@ fun KontoBildschirm(
     val snackbar = remember { SnackbarHostState() }
     var kuendigen by rememberSaveable { mutableStateOf(false) }
     var abmeldenFragen by rememberSaveable { mutableStateOf(false) }
-    val aktionen = remember(sitzung) { SitzungsAktionen(kontodaten, sitzung, mannschaftsdaten) }
+    val aktionen = remember(sitzung) { SitzungsAktionen(kontodaten, sitzung) }
     val oeffnen: (KontoBlatt) -> Unit = { if (it == KontoBlatt.LOESCHEN) kuendigen = true else wege.zuFormular(it) }
 
     // Zurueck auf den Tab, etwa nach einem Getraenk: die Forderungen stimmen sonst nicht mehr (B19).
     // Auf jeder Seite, auch den Unterseiten. Mit Inhalt laedt das still nach.
     LaunchedEffect(Unit) { modell.erscheinen() }
+    // Eine andere Person gewaehlt (hier oder "Zurück zu mir" anderswo): alles neu laden.
+    LaunchedEffect(Unit) { sitzung.handeln.wechsel.collect { modell.laden(KontoModell.Art.NACHLADEN) } }
     // "Gespeichert." zeigt die Seite unter dem Formular, nicht das Formular selbst.
     LaunchedEffect(meldung, seite) {
         val text = meldung ?: return@LaunchedEffect
@@ -278,7 +286,6 @@ fun KontoBildschirm(
                 },
                 geaendert = { modell.laden(KontoModell.Art.STILL) },
                 erneut = { modell.laden(KontoModell.Art.NACHLADEN) },
-                zuMannschaft = wege.zuMannschaft,
             )
         } else {
             TennisAktualisieren(
@@ -300,6 +307,9 @@ fun KontoBildschirm(
                     push = { PushSchalter(beschreibung = PUSH_BESCHREIBUNG) },
                     seite = seite,
                     wege = wege,
+                    umschalter = { HandelnUmschalter(sitzung.handeln) },
+                    hinweis = { HandelnHinweis(sitzung.handeln) },
+                    mitglied = sitzung.handeln.handelndePerson?.mitglied ?: true,
                 )
             }
         }
@@ -357,10 +367,16 @@ fun KontoAnsicht(
     jetzt: Instant = Instant.now(),
     seite: KontoSeite = KontoSeite.START,
     wege: KontoWege = KontoWege(),
+    /** Ganz oben: der Umschalter mit dem Hinweis "Du handelst für …"; in den Screenshot-Tests ohne Sitzung. */
+    umschalter: @Composable () -> Unit = {},
+    hinweis: @Composable () -> Unit = {},
+    /** Mitglied: unten "Mitgliedschaft kündigen", sonst "Konto löschen". */
+    mitglied: Boolean = true,
 ) {
     val f = TcmTheme.farben
     val d = zustand.inhalt
     val nochmal = Erneut(zustand.aktualisiert, erneut)
+    val istMitglied = d?.profil?.wert?.mitglied ?: mitglied
     Column(Modifier.fillMaxSize().background(f.bg).statusBarsPadding()) {
         when (seite) {
             KontoSeite.EINSTELLUNGEN -> ZurueckKopf("Einstellungen", aktion = wege.zurueck)
@@ -379,17 +395,18 @@ fun KontoAnsicht(
                 KontoSeite.START -> {
                     // Die Glocke steht wie auf allen Tabs oben rechts, der Name gleich darunter.
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(Modifier.fillMaxWidth()) {
-                            Spacer(Modifier.weight(1f))
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.weight(1f)) { umschalter() }
                             glocke()
                         }
+                        hinweis()
                         if (d != null) Profilkopf(d.profil, nochmal) { oeffnen(KontoBlatt.DATEN) }
                     }
                     if (d == null) {
                         Ladekreis()
                     } else {
                         AbrechnungKurz(d.forderungen, d.getraenke, nochmal, wege.zuAbrechnung)
-                        Persoenlich(d, oeffnen, wege.zuMannschaft, wege.zuEinstellungen)
+                        Persoenlich(d, oeffnen, wege.zuEinstellungen)
                         // Datenschutz und Impressum liegen im Web; ohne Basisadresse (lokal) fehlen die Zeilen.
                         if (datenschutz != null && impressum != null) {
                             Karte {
@@ -403,7 +420,7 @@ fun KontoAnsicht(
                         }
                         // Abgesetzt, damit niemand sie beim Abmelden streift (U44).
                         Text(
-                            Kontoloeschung.TITEL,
+                            if (istMitglied) Kuendigung.TITEL else KontoLoeschen.TITEL,
                             style = Entwurf.subheadline,
                             color = f.redInk,
                             textAlign = TextAlign.Center,
@@ -431,8 +448,8 @@ fun KontoAnsicht(
 private fun Profilkopf(profil: Abschnitt<MeinProfil?>, erneut: Erneut, aktion: () -> Unit) {
     val f = TcmTheme.farben
     val p = profil.wert
-    val vorname = p?.firstName ?: ""
-    val nachname = p?.lastName ?: ""
+    val vorname = p?.vorname ?: ""
+    val nachname = p?.nachname ?: ""
     val marken = KontoLogik.markenZeile(p)
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(
@@ -484,7 +501,7 @@ private fun Profilkopf(profil: Abschnitt<MeinProfil?>, erneut: Erneut, aktion: (
 /** Im Konto nur der Stand: blau, was zusammen offen ist, und "Abrechnung ansehen"; ohne Offenes eine helle Karte. */
 @Composable
 private fun AbrechnungKurz(
-    forderungen: Abschnitt<List<Forderung>>,
+    forderungen: Abschnitt<List<ForderungZeile>>,
     getraenke: Abschnitt<List<EigenesGetraenk>>,
     erneut: Erneut,
     aktion: () -> Unit,
@@ -492,7 +509,7 @@ private fun AbrechnungKurz(
     val f = TcmTheme.farben
     val fehler = forderungen.fehler ?: getraenke.fehler
     val offen = KontoLogik.offen(forderungen.wert.orEmpty())
-    val zurueck = offen.count { it.status == "returned" }
+    val zurueck = KontoLogik.zurueck(offen)
     val laufend = Startseite.sumOpenDrinks(getraenke.wert.orEmpty())
     val summe = KontoLogik.summe(offen, laufend)
     val posten = KontoLogik.posten(offen, laufend)
@@ -592,14 +609,14 @@ private fun AbrechnungKurz(
 // ---- Persoenlich ------------------------------------------------------------
 
 @Composable
-private fun Persoenlich(d: KontoInhalt, oeffnen: (KontoBlatt) -> Unit, zuMannschaft: () -> Unit, zuEinstellungen: () -> Unit) {
+private fun Persoenlich(d: KontoInhalt, oeffnen: (KontoBlatt) -> Unit, zuEinstellungen: () -> Unit) {
     val p = d.profil.wert
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         KleinKopf("Persönlich")
         Karte {
             SymbolZeile(Symbol.person, "Meine Daten") { oeffnen(KontoBlatt.DATEN) }
             Trennlinie(52.dp)
-            SymbolZeile(Icons.Outlined.Phone, "Notfallkontakt", neben = p?.emergencyContactName?.takeIf { it.isNotEmpty() }) {
+            SymbolZeile(Icons.Outlined.Phone, "Notfallkontakt", neben = p?.notfallName?.takeIf { it.isNotEmpty() }) {
                 oeffnen(KontoBlatt.NOTFALL)
             }
             Trennlinie(52.dp)
@@ -607,18 +624,8 @@ private fun Persoenlich(d: KontoInhalt, oeffnen: (KontoBlatt) -> Unit, zuMannsch
             SymbolZeile(
                 TennisSymbol,
                 "Tennis",
-                neben = if (d.tennis.fehler == null) KontoLogik.tennisUebersicht(d.tennis.wert) else null,
+                neben = if (d.profil.fehler == null) KontoLogik.tennisUebersicht(p) else null,
             ) { oeffnen(KontoBlatt.TENNIS) }
-            // Nur mit Mannschaft oder offener Einladung; ein Ladefehler blendet den Eintrag aus.
-            if (MannschaftLogik.zeigeEintrag(d.mannschaft.wert, d.einladungen.wert)) {
-                Trennlinie(52.dp)
-                SymbolZeile(
-                    MannschaftSymbol,
-                    MannschaftLogik.TITEL,
-                    neben = MannschaftLogik.eintragUntertitel(d.mannschaft.wert, d.einladungen.wert),
-                    aktion = zuMannschaft,
-                )
-            }
             Trennlinie(52.dp)
             SymbolZeile(BankSymbol, "Bankverbindung & Mandat") { oeffnen(KontoBlatt.BANK) }
             Trennlinie(52.dp)
@@ -729,7 +736,7 @@ private fun androidx.compose.foundation.layout.RowScope.VorschauSeite(dunkel: Bo
  */
 @Composable
 private fun Abrechnung(
-    forderungen: Abschnitt<List<Forderung>>,
+    forderungen: Abschnitt<List<ForderungZeile>>,
     getraenke: Abschnitt<List<EigenesGetraenk>>,
     erneut: Erneut,
     jetzt: Instant,
@@ -737,7 +744,9 @@ private fun Abrechnung(
     val f = TcmTheme.farben
     val fehler = forderungen.fehler ?: getraenke.fehler
     val offen = KontoLogik.offen(forderungen.wert.orEmpty())
-    val zurueck = offen.any { it.status == "returned" }
+    val zurueck = KontoLogik.zurueck(offen) > 0
+    // Zahlt man fuer andere, steht bei jedem Posten, wen er betrifft.
+    val mitPerson = offen.map { it.personId }.distinct().size > 1
     // Die Getraenke des laufenden Monats sind noch keine Forderung - sie stehen trotzdem da.
     val laufend = Startseite.sumOpenDrinks(getraenke.wert.orEmpty())
     val summe = KontoLogik.summe(offen, laufend)
@@ -771,7 +780,7 @@ private fun Abrechnung(
     } else if (posten > 0) {
         Einzugskarte(offen, summe, zurueck)
         if (zurueck) {
-            KontoLogik.zurueckText(offen.count { it.status == "returned" })?.let {
+            KontoLogik.zurueckText(KontoLogik.zurueck(offen))?.let {
                 Text(it, style = Entwurf.subheadline, color = f.ink2, modifier = Modifier.padding(horizontal = 4.dp))
             }
         }
@@ -780,10 +789,10 @@ private fun Abrechnung(
             offen.forEachIndexed { i, forderung ->
                 if (i > 0) Trennlinie(4.dp)
                 PostenZeile(
-                    datum = forderung.dueDate,
-                    titel = KontoLogik.forderungTitel(forderung),
-                    marke = KontoLogik.statusmarke(forderung.status ?: "", forderung.dueDate),
-                    betrag = forderung.amountCents ?: 0,
+                    datum = forderung.faelligAb,
+                    titel = KontoLogik.forderungTitel(forderung) + if (mitPerson) " · ${forderung.person}" else "",
+                    marke = KontoLogik.statusmarke(forderung.stand, forderung.einzugstag),
+                    betrag = forderung.betragCent,
                 )
             }
             if (laufend > 0) {
@@ -846,10 +855,10 @@ private fun PostenZeile(datum: String?, titel: String, marke: Statusmarke, betra
 
 /** Karte "Nächster Einzug": Summe, Marke und die drei Stufen. */
 @Composable
-private fun Einzugskarte(offen: List<Forderung>, summe: Int, zurueck: Boolean) {
+private fun Einzugskarte(offen: List<ForderungZeile>, summe: Int, zurueck: Boolean) {
     val f = TcmTheme.farben
     val einzug = KontoLogik.naechsterEinzug(offen)
-    val angekuendigt = offen.any { it.status == "notified" || it.status == "returned" }
+    val angekuendigt = offen.any { it.stand in setOf("angekuendigt", "im_einzug", "ruecklaeufer", "zur_klaerung") }
     val form = RoundedCornerShape(24.dp)
     Column(
         Modifier

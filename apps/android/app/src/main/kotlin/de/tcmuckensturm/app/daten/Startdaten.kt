@@ -1,9 +1,8 @@
 /*
  * Was Home, Glocke und Neuigkeiten von Supabase lesen
  *
- * Wie apps/mobile/src/lib/daten.ts (ladeMeineBuchungen, ladeBenachrichtigungen
- * usw.) und Daten/Startdaten.swift der iOS-App, Vertrag:
- * docs/native/app-api.md. Jede Rueckgabespalte ist optional, die nicht
+ * Wie Daten/Startdaten.swift der iOS-App, Vertrag: docs/native/app-api.md.
+ * Felder heissen wie in der Datenbank. Den Kopf x-tcm-person setzt Rpc. Jede Rueckgabespalte ist optional, die nicht
  * offensichtlich Pflicht ist (Kennungen, Zeitpunkte). Jeder Fehler geht durch
  * translateDbError (DbFehler); lesende Aufrufe werfen den uebersetzten Satz
  * als `Meldung`.
@@ -11,7 +10,10 @@
 
 package de.tcmuckensturm.app.daten
 
+import de.tcmuckensturm.kern.ArbeitsdienstStand
+import de.tcmuckensturm.kern.Benachrichtigungen
 import de.tcmuckensturm.kern.Benachrichtigungsdaten
+import de.tcmuckensturm.kern.Ich
 import de.tcmuckensturm.kern.BuchungsSlot
 import de.tcmuckensturm.kern.Getraenkekauf
 import de.tcmuckensturm.kern.MitgliedEvent
@@ -20,158 +22,176 @@ import de.tcmuckensturm.kern.Suchfilter
 import de.tcmuckensturm.kern.ZahlOderText
 import de.tcmuckensturm.kern.Zeitraum
 import io.github.jan.supabase.SupabaseClient
-import io.github.jan.supabase.postgrest.postgrest
-import io.github.jan.supabase.postgrest.query.PostgrestRequestBuilder
-import io.github.jan.supabase.postgrest.result.PostgrestResult
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
 // ---- Modelle ------------------------------------------------------------------
 
-/** Eine Zeile aus my_bookings. */
+/** Eine Zeile aus meine_buchungen. */
 @Serializable
 data class MeineBuchung(
-    @SerialName("booking_id") val bookingId: String,
-    @SerialName("starts_at") override val startsAt: String,
-    @SerialName("ends_at") override val endsAt: String,
-    @SerialName("court_name") val courtName: String? = null,
-    val kind: String? = null,
-    @SerialName("type_code") val typeCode: String? = null,
-    @SerialName("type_name") val typeName: String? = null,
-    val title: String? = null,
-    @SerialName("owner_name") val ownerName: String? = null,
+    @SerialName("belegung_id") val belegungId: String,
+    override val beginn: String,
+    override val ende: String,
+    @SerialName("platz_name") val platzName: String? = null,
+    val sorte: String? = null,
+    @SerialName("art_schluessel") val artSchluessel: String? = null,
+    @SerialName("art_name") val artName: String? = null,
+    val titel: String? = null,
+    @SerialName("bucher_name") val bucherName: String? = null,
     @SerialName("bin_bucher") val binBucher: Boolean? = null,
-    val players: List<String?>? = null,
+    val spieler: List<String?>? = null,
 ) : Zeitraum
 
-/** Eine Zeile aus open_matches. */
+/** Eine Zeile aus offene_spiele. */
 @Serializable
 data class OffenesSpiel(
-    @SerialName("booking_id") val bookingId: String,
-    @SerialName("starts_at") override val startsAt: String,
-    @SerialName("ends_at") override val endsAt: String,
-    @SerialName("court_name") val courtName: String? = null,
-    @SerialName("type_code") val typeCode: String? = null,
-    @SerialName("type_name") val typeName: String? = null,
-    @SerialName("owner_member_id") val ownerMemberId: String? = null,
-    @SerialName("owner_name") val ownerName: String? = null,
-    val players: List<String?>? = null,
+    @SerialName("belegung_id") val belegungId: String,
+    override val beginn: String,
+    override val ende: String,
+    @SerialName("platz_name") val platzName: String? = null,
+    @SerialName("art_schluessel") val artSchluessel: String? = null,
+    @SerialName("art_name") val artName: String? = null,
+    @SerialName("bucher_id") val bucherId: String? = null,
+    @SerialName("bucher_name") val bucherName: String? = null,
+    val spieler: List<String?>? = null,
     val frei: Int? = null,
     @SerialName("bin_dabei") val binDabei: Boolean? = null,
+    @SerialName("ist_eigene") val istEigene: Boolean? = null,
     @Serializable(ZahlOderText::class) @SerialName("lk_von") val lkVon: Double? = null,
     @Serializable(ZahlOderText::class) @SerialName("lk_bis") val lkBis: Double? = null,
     val fuer: String? = null,
 ) : Zeitraum {
-    /** Fuer wen die Suche gilt; ohne die Spalten (aeltere Datenbank) keine Einschraenkung. */
+    /** Fuer wen die Suche gilt; ohne die Spalten keine Einschraenkung. */
     val suchfilter: Suchfilter get() = Suchfilter.aus(lkVon, lkBis, fuer)
 }
 
-/** Eine Belegung aus day_schedule (Home und Plaetze). */
+/** Eine Belegung aus tagesplan (Home und Plaetze). */
 @Serializable
 data class TagesBelegung(
-    @SerialName("booking_id") override val bookingId: String,
-    @SerialName("court_id") override val courtId: String,
-    @SerialName("starts_at") override val startsAt: String,
-    @SerialName("ends_at") override val endsAt: String,
-    override val kind: String? = null,
-    @SerialName("series_id") override val seriesId: String? = null,
-    @SerialName("type_code") val typeCode: String? = null,
-    @SerialName("type_name") override val typeName: String? = null,
-    override val title: String? = null,
-    @SerialName("owner_member_id") val ownerMemberId: String? = null,
-    @SerialName("owner_name") override val ownerName: String? = null,
-    @SerialName("is_own") override val isOwn: Boolean? = null,
+    @SerialName("belegung_id") override val belegungId: String,
+    @SerialName("platz_id") override val platzId: String,
+    override val beginn: String,
+    override val ende: String,
+    override val sorte: String? = null,
+    @SerialName("serie_id") override val serieId: String? = null,
+    @SerialName("art_schluessel") val artSchluessel: String? = null,
+    @SerialName("art_name") override val artName: String? = null,
+    override val titel: String? = null,
+    @SerialName("bucher_id") val bucherId: String? = null,
+    @SerialName("bucher_name") override val bucherName: String? = null,
+    @SerialName("ist_eigene") override val istEigene: Boolean? = null,
     @SerialName("bin_dabei") override val binDabei: Boolean? = null,
-    @SerialName("partner_wanted") override val partnerWanted: Boolean? = null,
+    @SerialName("sucht_mitspieler") override val suchtMitspieler: Boolean? = null,
     override val frei: Int? = null,
-    val players: List<String?>? = null,
-    @SerialName("player_member_ids") val playerMemberIds: List<String?>? = null,
-    @SerialName("guest_names") val guestNames: List<String?>? = null,
-    @Serializable(ZahlOderText::class) @SerialName("partner_lk_von") val partnerLkVon: Double? = null,
-    @Serializable(ZahlOderText::class) @SerialName("partner_lk_bis") val partnerLkBis: Double? = null,
-    @SerialName("partner_fuer") val partnerFuer: String? = null,
+    val spieler: List<String?>? = null,
+    @SerialName("spieler_ids") val spielerIds: List<String?>? = null,
+    val gaeste: List<String?>? = null,
+    @Serializable(ZahlOderText::class) @SerialName("suche_lk_von") val sucheLkVon: Double? = null,
+    @Serializable(ZahlOderText::class) @SerialName("suche_lk_bis") val sucheLkBis: Double? = null,
+    @SerialName("suche_fuer") val sucheFuer: String? = null,
 ) : PlanSlot, BuchungsSlot {
     /** Der aktuelle Filter der Mitspielersuche; ohne die Spalten keine Einschraenkung. */
-    val suchfilter: Suchfilter get() = Suchfilter.aus(partnerLkVon, partnerLkBis, partnerFuer)
+    val suchfilter: Suchfilter get() = Suchfilter.aus(sucheLkVon, sucheLkBis, sucheFuer)
 }
 
-/** Die eine Zeile aus booking_settings. */
+/** Die eine Zeile aus buchungsregeln. Uhrzeiten als "08:00:00". */
 @Serializable
-data class Buchungseinstellungen(
-    @SerialName("opening_time") val openingTime: String? = null,
-    @SerialName("closing_time") val closingTime: String? = null,
-    @SerialName("slot_minutes") val slotMinutes: Int? = null,
-    @SerialName("lead_days") val leadDays: Int? = null,
-    @SerialName("max_open_bookings") val maxOpenBookings: Int? = null,
-    @SerialName("display_minutes") val displayMinutes: Int? = null,
-    @SerialName("guest_fee_cents") val guestFeeCents: Int? = null,
+data class Buchungsregeln(
+    val oeffnung: String? = null,
+    val schluss: String? = null,
+    @SerialName("raster_minuten") val rasterMinuten: Int? = null,
+    @SerialName("vorlauf_tage") val vorlaufTage: Int? = null,
+    @SerialName("max_offen") val maxOffen: Int? = null,
+    @SerialName("anzeige_minuten") val anzeigeMinuten: Int? = null,
+    @SerialName("gastgebuehr_cent") val gastgebuehrCent: Int? = null,
 )
 
-/** Eine aktive Buchungsart aus booking_types_aktiv. */
+/** Eine aktive Buchungs- oder Sperrart aus belegungsarten_aktiv(p_sorte). */
 @Serializable
 data class Buchungsart(
-    val code: String,
+    val schluessel: String,
     val name: String? = null,
-    @SerialName("duration_minutes") val durationMinutes: Int? = null,
-    @SerialName("requires_partner") val requiresPartner: Boolean? = null,
-    @SerialName("min_players") val minPlayers: Int? = null,
-    @SerialName("max_players") val maxPlayers: Int? = null,
-    @SerialName("sort_order") val sortOrder: Int? = null,
+    @SerialName("dauer_minuten") val dauerMinuten: Int? = null,
+    @SerialName("mitspieler_pflicht") val mitspielerPflicht: Boolean? = null,
+    @SerialName("min_spieler") val minSpieler: Int? = null,
+    @SerialName("max_spieler") val maxSpieler: Int? = null,
+    val position: Int? = null,
 )
 
-/** Ein aktiver Platz aus courts_aktiv. */
+/** Ein aktiver Platz aus plaetze_aktiv. */
 @Serializable
 data class AktiverPlatz(
     val id: String,
     val name: String? = null,
-    @SerialName("short_name") val shortName: String? = null,
+    val kurzname: String? = null,
     val position: Int? = null,
+    val zusatz: String? = null,
 )
 
-/** Eine Zeile aus my_notifications. */
+/** Eine Zeile aus meine_benachrichtigungen. */
 @Serializable
 data class Benachrichtigung(
     val id: String,
-    val kind: String? = null,
-    val title: String? = null,
-    val body: String? = null,
-    @SerialName("created_at") override val createdAt: String,
-    @SerialName("read_at") override val readAt: String? = null,
-    @SerialName("event_id") val eventId: String? = null,
-) : Benachrichtigungsdaten
+    val art: String? = null,
+    val gruppe: String? = null,
+    val titel: String? = null,
+    val text: String? = null,
+    @SerialName("angelegt_am") override val angelegtAm: String,
+    @SerialName("gelesen_am") override val gelesenAm: String? = null,
+    @SerialName("betrifft_id") val betrifftId: String? = null,
+    @SerialName("betrifft_name") val betrifftName: String? = null,
+    @SerialName("betrifft_vorname") val betrifftVorname: String? = null,
+    @SerialName("veranstaltung_id") val veranstaltungId: String? = null,
+    @SerialName("belegung_id") val belegungId: String? = null,
+) : Benachrichtigungsdaten {
+    /** Mit dem Vornamen der vertretenen Person davor (benachrichtigungTitel). */
+    val anzeigeTitel: String get() = Benachrichtigungen.benachrichtigungTitel(titel ?: "", betrifftName, betrifftVorname)
+}
 
-/** Eine Zeile aus my_drink_purchases. */
+/** Eine Zeile aus meine_entnahmen. */
 @Serializable
 data class EigenesGetraenk(
     val id: String,
-    @SerialName("item_name") val itemName: String? = null,
-    val quantity: Int? = null,
-    @SerialName("unit_price_cents") val unitPriceCents: Int? = null,
-    @SerialName("total_cents") override val totalCents: Int? = null,
-    @SerialName("created_at") val createdAt: String? = null,
-    @SerialName("voided_at") override val voidedAt: String? = null,
-    val source: String? = null,
+    @SerialName("getraenk_name") val getraenkName: String? = null,
+    val menge: Int? = null,
+    @SerialName("einzelpreis_cent") val einzelpreisCent: Int? = null,
+    @SerialName("summe_cent") override val summeCent: Int? = null,
+    @SerialName("angelegt_am") val angelegtAm: String? = null,
+    @SerialName("storniert_am") override val storniertAm: String? = null,
+    @SerialName("stornierbar_bis") val stornierbarBis: String? = null,
+    @SerialName("forderung_id") val forderungId: String? = null,
+    val quelle: String? = null,
 ) : Getraenkekauf
 
-/** Die eine Zeile aus my_work_duty. Stunden sind numeric, also Zahl oder Text. */
+/** Eine Zeile aus mein_arbeitsdienst. Stunden sind numeric, also Zahl oder Text. */
 @Serializable
-data class Arbeitsdienst(
-    val year: Int? = null,
-    @Serializable(ZahlOderText::class) @SerialName("required_hours") val requiredHours: Double? = null,
-    @Serializable(ZahlOderText::class) @SerialName("completed_hours") val completedHours: Double? = null,
-    @Serializable(ZahlOderText::class) @SerialName("missing_hours") val missingHours: Double? = null,
-)
+data class ArbeitsdienstZeile(
+    val jahr: Int? = null,
+    @Serializable(ZahlOderText::class) val soll: Double? = null,
+    @Serializable(ZahlOderText::class) val ist: Double? = null,
+    @Serializable(ZahlOderText::class) val fehlend: Double? = null,
+    @SerialName("betrag_cent") val betragCent: Int? = null,
+    val abgerechnet: Boolean? = null,
+    @SerialName("forderung_id") val forderungId: String? = null,
+) {
+    /** Fuer arbeitsdienstText (kern/Arbeitsdienst.kt). */
+    val stand: ArbeitsdienstStand
+        get() = ArbeitsdienstStand(
+            jahr = jahr ?: 0, soll = soll ?: 0.0, ist = ist ?: 0.0, fehlend = fehlend ?: 0.0,
+            betragCent = betragCent ?: 0, abgerechnet = abgerechnet == true,
+        )
+}
 
 /** Vor- und Nachname aus ich(). */
 data class MeinName(val vorname: String, val nachname: String)
 
-/** Ohne Zugang oder ohne Mitglied (Kiosk) ist member_id null - dann kein Name. */
+/** Ohne Person (Thekengeraet) kein Name. */
 val Ich.name: MeinName?
-    get() = if (memberId == null) null else MeinName(firstName ?: "", lastName ?: "")
+    get() = person?.let { MeinName(it.vorname, it.nachname) }
 
 /**
  * Initialen fuer Avatar und Mitspieler-Chips, an einer Stelle fuer alle Tabs
@@ -193,61 +213,47 @@ object Initialen {
 
 // ---- Laden --------------------------------------------------------------------
 
-class Startdaten(private val client: SupabaseClient) {
-    /** Fuehrt einen Aufruf aus und uebersetzt jeden Fehler. */
-    private suspend fun <T> uebersetzt(aufruf: suspend () -> T): T = try {
-        aufruf()
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        throw Meldung.aus(e)
-    }
+class Startdaten(client: SupabaseClient, handeln: Handeln = Handeln.OHNE) {
+    private val rpc = Rpc(client, handeln)
+    private val client = client
 
-    private suspend fun rpc(
-        name: String,
-        parameter: JsonObject = JsonObject(emptyMap()),
-        anfrage: PostgrestRequestBuilder.() -> Unit = {},
-    ): PostgrestResult = client.postgrest.rpc(name, parameter) { anfrage() }
+    /** Name der angemeldeten Person aus ich(), ohne Person null. */
+    suspend fun meinName(): MeinName? = Zugangsdaten(client).ich().name
 
-    /** Name aus ich(), ohne Zugang oder ohne Mitglied null. */
-    suspend fun meinName(): MeinName? = uebersetzt { Zugangsdaten(client).ich()?.name }
+    suspend fun meineBuchungen(): List<MeineBuchung> = rpc.liste("meine_buchungen")
 
-    suspend fun meineBuchungen(): List<MeineBuchung> = uebersetzt { rpc("my_bookings").decodeList() }
-
-    suspend fun offeneSpiele(): List<OffenesSpiel> = uebersetzt { rpc("open_matches").decodeList() }
+    suspend fun offeneSpiele(): List<OffenesSpiel> = rpc.liste("offene_spiele")
 
     /** Belegungen eines Berliner Tages ("2026-10-29"). */
     suspend fun tagesplan(tag: String): List<TagesBelegung> =
-        uebersetzt { rpc("day_schedule", buildJsonObject { put("p_date", tag) }).decodeList() }
+        rpc.liste("tagesplan", buildJsonObject { put("p_tag", tag) })
 
     /** Ohne Zeile null. */
-    suspend fun buchungseinstellungen(): Buchungseinstellungen? =
-        uebersetzt { rpc("booking_settings").decodeList<Buchungseinstellungen>().firstOrNull() }
+    suspend fun buchungsregeln(): Buchungsregeln? = rpc.ersteZeile("buchungsregeln")
 
     suspend fun buchungsarten(): List<Buchungsart> =
-        uebersetzt { rpc("booking_types_aktiv", buildJsonObject { put("p_applies_to", "booking") }).decodeList() }
+        rpc.liste("belegungsarten_aktiv", buildJsonObject { put("p_sorte", "buchung") })
 
-    suspend fun plaetze(): List<AktiverPlatz> = uebersetzt { rpc("courts_aktiv").decodeList() }
+    suspend fun plaetze(): List<AktiverPlatz> = rpc.liste("plaetze_aktiv")
 
-    suspend fun eigeneGetraenke(): List<EigenesGetraenk> = uebersetzt { rpc("my_drink_purchases").decodeList() }
+    suspend fun eigeneGetraenke(): List<EigenesGetraenk> = rpc.liste("meine_entnahmen")
 
-    /** Ohne Zeile null. */
-    suspend fun arbeitsdienst(): Arbeitsdienst? =
-        uebersetzt { rpc("my_work_duty").decodeList<Arbeitsdienst>().firstOrNull() }
+    /** Das laufende Jahr; ohne Zeile null. */
+    suspend fun arbeitsdienst(): ArbeitsdienstZeile? = rpc.ersteZeile("mein_arbeitsdienst")
 
     /** Fuer "Demnächst im Verein"; Liste und Detail stehen in Vereinsdaten. */
-    suspend fun veranstaltungen(): List<MitgliedEvent> = uebersetzt { rpc("events_fuer_mitglied").decodeList() }
+    suspend fun veranstaltungen(): List<MitgliedEvent> = rpc.liste("veranstaltungen_fuer_mich")
 
     /** Ungelesen zuerst, dann die neuesten. */
     suspend fun benachrichtigungen(limit: Int = 30): List<Benachrichtigung> =
-        uebersetzt { rpc("my_notifications", buildJsonObject { put("p_limit", limit) }).decodeList() }
+        rpc.liste("meine_benachrichtigungen", buildJsonObject { put("p_limit", limit) })
 
     /** Ohne p_ids: alle. Gibt die Zahl der markierten zurueck. */
-    suspend fun markiereGelesen(): Int = uebersetzt { rpc("mark_notifications_read").decodeAs<Int>() }
+    suspend fun markiereGelesen(): Int = rpc.wert("benachrichtigungen_gelesen")
 
     /** Ein Fehler zaehlt als 0 - die Glocke bleibt dann einfach leer. */
     suspend fun ungelesen(): Int = try {
-        rpc("my_unread_notification_count").decodeAs<Int>()
+        rpc.wert("meine_ungelesenen")
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {

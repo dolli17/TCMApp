@@ -2,7 +2,7 @@ package de.tcmuckensturm.app.bildschirme.home
 
 import de.tcmuckensturm.app.daten.AktiverPlatz
 import de.tcmuckensturm.app.daten.Benachrichtigung
-import de.tcmuckensturm.app.daten.Buchungseinstellungen
+import de.tcmuckensturm.app.daten.Buchungsregeln
 import de.tcmuckensturm.app.daten.MeineBuchung
 import de.tcmuckensturm.app.daten.Meldung
 import de.tcmuckensturm.app.daten.TagesBelegung
@@ -18,13 +18,13 @@ class HomeLogikTest {
     private val jetzt = Zeit.datum("2026-09-28T12:00:00Z")!!
 
     private fun buchung(players: List<String?>?, owner: String? = "Max", bucher: Boolean? = null) = MeineBuchung(
-        bookingId = "b1",
-        startsAt = "2026-09-28T15:00:00Z",
-        endsAt = "2026-09-28T16:00:00Z",
-        courtName = "Platz 3",
-        ownerName = owner,
+        belegungId = "b1",
+        beginn = "2026-09-28T15:00:00Z",
+        ende = "2026-09-28T16:00:00Z",
+        platzName = "Platz 3",
+        bucherName = owner,
         binBucher = bucher,
-        players = players,
+        spieler = players,
     )
 
     @Test
@@ -56,10 +56,10 @@ class HomeLogikTest {
     @Test
     fun jetztFrei() {
         val belegung = listOf(
-            TagesBelegung("x", "c1", "2026-09-28T14:00:00Z", "2026-09-28T15:00:00Z", kind = "booking"),
+            TagesBelegung("x", "c1", "2026-09-28T14:00:00Z", "2026-09-28T15:00:00Z", sorte = "buchung"),
         )
         val plaetze = listOf(AktiverPlatz("c1", "Platz 1"), AktiverPlatz("c2", "Platz 2"))
-        val einstellungen = Buchungseinstellungen("08:00:00", "21:00:00", slotMinutes = 30, leadDays = 7)
+        val einstellungen = Buchungsregeln("08:00:00", "21:00:00", rasterMinuten = 30, vorlaufTage = 7)
         val d = FreiDaten("2026-09-28", plaetze, belegung, einstellungen, 60)
         val karten = HomeLogik.jetztFreiKarten(d, jetzt)
         // 14:00 Berlin: Platz 2 frei bis Schluss, Platz 1 bis 16:00 (Belegung 16-17 Uhr)
@@ -86,7 +86,7 @@ class HomeLogikTest {
         assertEquals("Benachrichtigungen, 2 ungelesen", HomeLogik.glockenLabel(2))
 
         val liste = listOf(
-            Benachrichtigung("n1", title = "Storniert", body = "Platz 1 um 17 Uhr", createdAt = "2026-09-28T11:55:00Z"),
+            Benachrichtigung("n1", titel = "Storniert", text = "Platz 1 um 17 Uhr", angelegtAm = "2026-09-28T11:55:00Z"),
         )
         assertEquals("Neu: Storniert. Platz 1 um 17 Uhr. vor 5 Min.", HomeLogik.nachrichtLabel(liste[0], true, jetzt))
         assertTrue(HomeLogik.zeigeAlleGelesen(liste, alleGesehen = false))
@@ -99,12 +99,12 @@ class HomeLogikTest {
         val o = Beispiele.offen
         assertEquals("Doppel · Platz 2 · Erika Muster", HomeLogik.offenesSpielZeile(o[0]))
         assertEquals("Doppel · Platz 2 · dein Spiel", HomeLogik.offenesSpielZeile(o[0], eigenes = true))
-        assertEquals("Doppel · Platz 2 · Jemand", HomeLogik.offenesSpielZeile(o[0].copy(ownerName = " ")))
+        assertEquals("Doppel · Platz 2 · Jemand", HomeLogik.offenesSpielZeile(o[0].copy(bucherName = " ")))
         assertEquals(setOf("b1"), HomeLogik.eigeneBuchungen(Beispiele.termine))
         assertEquals(3, HomeLogik.offeneSpiele(o + o).size)
-        assertEquals("Heute, 18:00", HomeLogik.offenesSpielWann(o[0].copy(startsAt = "2026-09-28T16:00:00Z"), jetzt))
-        assertEquals("Morgen, 10:00", HomeLogik.offenesSpielWann(o[0].copy(startsAt = "2026-09-29T08:00:00Z"), jetzt))
-        assertEquals("Mi, 18:30", HomeLogik.offenesSpielWann(o[0].copy(startsAt = "2026-09-30T16:30:00Z"), jetzt))
+        assertEquals("Heute, 18:00", HomeLogik.offenesSpielWann(o[0].copy(beginn = "2026-09-28T16:00:00Z"), jetzt))
+        assertEquals("Morgen, 10:00", HomeLogik.offenesSpielWann(o[0].copy(beginn = "2026-09-29T08:00:00Z"), jetzt))
+        assertEquals("Mi, 18:30", HomeLogik.offenesSpielWann(o[0].copy(beginn = "2026-09-30T16:30:00Z"), jetzt))
     }
 
     @Test

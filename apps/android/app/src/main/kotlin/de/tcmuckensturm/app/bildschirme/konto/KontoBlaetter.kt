@@ -58,6 +58,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -113,57 +114,72 @@ import de.tcmuckensturm.app.bildschirme.ZurueckKopf
 import de.tcmuckensturm.app.bildschirme.onboarding.OnboardingLogik
 import de.tcmuckensturm.app.daten.Ergebnis
 import de.tcmuckensturm.app.daten.Kontodaten
-import de.tcmuckensturm.app.daten.Mannschaftsdaten
-import de.tcmuckensturm.app.daten.MeinMandat
-import de.tcmuckensturm.app.daten.MeinProfil
-import de.tcmuckensturm.app.daten.MeineMannschaft
-import de.tcmuckensturm.app.daten.OnboardingZustand
 import de.tcmuckensturm.app.start.PasswortRegeln
 import de.tcmuckensturm.app.start.PasswortTexte
 import de.tcmuckensturm.app.start.Sitzung
 import de.tcmuckensturm.app.theme.TcmTheme
 import de.tcmuckensturm.app.ui.tokens.Radius
-import de.tcmuckensturm.kern.Kontoloeschung
+import de.tcmuckensturm.kern.KontoLoeschen
+import de.tcmuckensturm.kern.Kuendigung
+import de.tcmuckensturm.kern.Lk
+import de.tcmuckensturm.kern.MeinMandat
+import de.tcmuckensturm.kern.MeinProfil
+import de.tcmuckensturm.kern.Profil
+import de.tcmuckensturm.kern.Zeit
+import java.time.Instant
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** Was die Blaetter schreiben. */
 interface KontoAktionen {
+    /** Stammdaten oder Notfallkontakt (person_aendern); geschickt wird nur, was sich geaendert hat. */
     suspend fun speichereProfil(neu: Map<String, String>, alt: Map<String, String>): Ergebnis
-    suspend fun speichereNotfallkontakt(werte: Map<String, String>): Ergebnis
 
-    /** save_my_tennis: immer alle drei Werte, die LK schon normalisiert, leer heisst keine. */
-    suspend fun speichereTennis(lk: String, nuligaId: String, mannschaftInteresse: Boolean): Ergebnis
+    /** LK und nuLiga-ID (person_aendern); leer heisst keine. */
+    suspend fun speichereTennis(lk: String, nuligaId: String): Ergebnis
     suspend fun setzeMerkmal(code: String, option: String? = null, text: String? = null): Ergebnis
     suspend fun entferneMerkmal(code: String, option: String? = null): Ergebnis
 
     /** null bei Erfolg, sonst der Satz fuer die Anzeige. */
     suspend fun passwortSpeichern(neu: String): String?
-    suspend fun beantrageKontoloeschung(nachricht: String): Ergebnis
 
-    /** set_team_phone_visible - nur mit Mannschaft. */
-    suspend fun setzeTelefonSichtbar(an: Boolean): Ergebnis
+    /** Kuendigung zum Jahresende (kuendigen). */
+    suspend fun kuendigen(grund: String?): Ergebnis
+
+    /** Solange der Vorstand nicht bestaetigt hat (kuendigung_zuruecknehmen). */
+    suspend fun kuendigungZuruecknehmen(): Ergebnis
+
+    /** Saetze, die gegen das Loeschen sprechen (konto_loeschen_pruefen); leer heisst: es geht. */
+    suspend fun loeschHindernisse(): List<String>
+
+    /** Konto loeschen (konto_loeschen); danach meldet die Sitzung ab. */
+    suspend fun kontoLoeschen(bestaetigung: String, nachname: String): Ergebnis
 }
 
-/** Im Betrieb: Kontodaten fuer die RPCs, die Sitzung fuer das Passwort. */
+/** Im Betrieb: Kontodaten fuer die RPCs, die Sitzung fuer Passwort und Abmelden. */
 class SitzungsAktionen(
     private val daten: Kontodaten,
     private val sitzung: Sitzung,
-    private val mannschaft: Mannschaftsdaten,
 ) : KontoAktionen {
     override suspend fun speichereProfil(neu: Map<String, String>, alt: Map<String, String>) = daten.speichereProfil(neu, alt)
-    override suspend fun speichereNotfallkontakt(werte: Map<String, String>) = daten.speichereNotfallkontakt(werte)
-    override suspend fun speichereTennis(lk: String, nuligaId: String, mannschaftInteresse: Boolean) =
-        daten.speichereTennis(lk, nuligaId, mannschaftInteresse)
+    override suspend fun speichereTennis(lk: String, nuligaId: String) = daten.speichereTennis(lk, nuligaId)
     override suspend fun setzeMerkmal(code: String, option: String?, text: String?) = daten.setzeMerkmal(code, option, text)
     override suspend fun entferneMerkmal(code: String, option: String?) = daten.entferneMerkmal(code, option)
 
     // imKonto: ist die Sitzung weg (401, session_not_found), heisst es "neu anmelden" statt "Link abgelaufen".
     override suspend fun passwortSpeichern(neu: String) = sitzung.passwortSpeichern(neu, imKonto = true)
-    override suspend fun beantrageKontoloeschung(nachricht: String) = daten.beantrageKontoloeschung(nachricht)
-    override suspend fun setzeTelefonSichtbar(an: Boolean) =
-        mannschaft.telefonSichtbar(an, if (an) MannschaftLogik.TELEFON_AN else MannschaftLogik.TELEFON_AUS)
+    override suspend fun kuendigen(grund: String?) = daten.kuendigen(grund)
+    override suspend fun kuendigungZuruecknehmen() = daten.kuendigungZuruecknehmen()
+    override suspend fun loeschHindernisse() = daten.loeschHindernisse()
+    override suspend fun kontoLoeschen(bestaetigung: String, nachname: String): Ergebnis {
+        val r = daten.kontoLoeschen(bestaetigung, nachname)
+        if (r.ok) sitzung.abmelden()
+        return r
+    }
 }
+
+/** Die Werte des Profils fuer die Formulare: Feld -> Text, leer statt null. */
+private val MeinProfil.formWerte: Map<String, String> get() = felder.mapValues { it.value ?: "" }
 
 fun KontoBlatt.titel(): String = when (this) {
     KontoBlatt.DATEN -> "Meine Daten"
@@ -172,7 +188,7 @@ fun KontoBlatt.titel(): String = when (this) {
     KontoBlatt.EINWILLIGUNGEN -> "Einwilligungen"
     KontoBlatt.BANK -> "Bankverbindung & Mandat"
     KontoBlatt.PASSWORT -> "Passwort ändern"
-    KontoBlatt.LOESCHEN -> Kontoloeschung.TITEL
+    KontoBlatt.LOESCHEN -> Kuendigung.TITEL
 }
 
 /** Nur noch die Kuendigung: als Bottom Sheet, ganz aufgezogen; die Zurueck-Geste schliesst es. */
@@ -218,7 +234,6 @@ fun KontoBlattInhalt(
     gespeichert: (String) -> Unit,
     geaendert: () -> Unit,
     erneut: () -> Unit,
-    zuMannschaft: () -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
     var erledigt by remember { mutableStateOf(false) }
@@ -241,17 +256,17 @@ fun KontoBlattInhalt(
                         FehlerKarte(inhalt?.profil?.fehler ?: "Deine Daten konnten nicht geladen werden.", erneut = nochmal.aktion)
                     }
                 } else if (art == KontoBlatt.DATEN) {
-                    val vorname = p.firstName ?: ""
-                    val nachname = p.lastName ?: ""
+                    val vorname = p.vorname
+                    val nachname = p.nachname
                     Stammdatenformular(
                         titel = titel,
                         erklaerung = "Änderungen sind sofort für den Verein sichtbar.",
                         kopf = { PersonKopf("$vorname $nachname", KontoLogik.initialen(vorname, nachname)) },
                         reihen = stammdatenReihen,
                         gesperrt = listOfNotNull(email?.takeIf { it.isNotEmpty() }?.let { "E-Mail" to it }),
-                        werte = p.werte,
+                        werte = p.formWerte,
                         zu = zu,
-                        speichern = { neu -> aktionen.speichereProfil(neu, p.werte) },
+                        speichern = { neu -> aktionen.speichereProfil(neu, p.formWerte) },
                         gespeichert = mitHaken,
                     )
                 } else {
@@ -261,19 +276,19 @@ fun KontoBlattInhalt(
                         kopf = { FormEinleitung(Icons.Outlined.Phone, "Wen sollen wir anrufen, wenn auf der Anlage etwas passiert?") },
                         reihen = notfallReihen,
                         gesperrt = emptyList(),
-                        werte = p.werte,
+                        werte = p.formWerte,
                         zu = zu,
-                        speichern = { neu -> aktionen.speichereNotfallkontakt(neu) },
+                        speichern = { neu -> aktionen.speichereProfil(neu, p.formWerte) },
                         gespeichert = mitHaken,
                     )
                 }
             }
             KontoBlatt.TENNIS -> {
-                val fehler = inhalt?.tennis?.fehler
+                val fehler = inhalt?.profil?.fehler
                 if (fehler != null) {
                     FormSeite(titel, zu = zu) { FehlerKarte(fehler, erneut = nochmal.aktion) }
                 } else {
-                    TennisFormular(inhalt?.tennis?.wert, inhalt?.profil?.wert, inhalt?.mannschaft?.wert, aktionen, zu, zuMannschaft, mitHaken)
+                    TennisFormular(inhalt?.profil?.wert, aktionen, zu, mitHaken)
                 }
             }
             KontoBlatt.EINWILLIGUNGEN -> FormSeite(titel, zu = zu) {
@@ -289,7 +304,7 @@ fun KontoBlattInhalt(
                 if (fehler != null) FehlerKarte(fehler, erneut = nochmal.aktion) else Bank(inhalt?.mandat?.wert)
             }
             KontoBlatt.PASSWORT -> PasswortAendern(email, aktionen, zu, mitHaken)
-            KontoBlatt.LOESCHEN -> KuendigungFormular(aktionen, zu)
+            KontoBlatt.LOESCHEN -> EndeFormular(inhalt?.profil?.wert, aktionen, zu, geaendert)
         }
     }
 }
@@ -454,25 +469,25 @@ private data class Feld(
 
 private val stammdatenReihen = listOf(
     listOf(
-        Feld("first_name", "Vorname", ContentType.PersonFirstName, gross = KeyboardCapitalization.Words),
-        Feld("last_name", "Nachname", ContentType.PersonLastName, gross = KeyboardCapitalization.Words),
+        Feld("vorname", "Vorname", ContentType.PersonFirstName, gross = KeyboardCapitalization.Words),
+        Feld("nachname", "Nachname", ContentType.PersonLastName, gross = KeyboardCapitalization.Words),
     ),
-    listOf(Feld("title", "Titel (freiwillig)", ContentType.PersonNamePrefix)),
+    listOf(Feld("titel", "Titel (freiwillig)", ContentType.PersonNamePrefix)),
     listOf(
-        Feld("phone", "Telefon", ContentType.PhoneNumber, KeyboardType.Phone),
-        Feld("mobile", "Mobil", ContentType.PhoneNumber, KeyboardType.Phone),
+        Feld("telefon", "Telefon", ContentType.PhoneNumber, KeyboardType.Phone),
+        Feld("mobil", "Mobil", ContentType.PhoneNumber, KeyboardType.Phone),
     ),
-    listOf(Feld("street", "Straße und Hausnummer", ContentType.AddressStreet, gross = KeyboardCapitalization.Words)),
+    listOf(Feld("strasse", "Straße und Hausnummer", ContentType.AddressStreet, gross = KeyboardCapitalization.Words)),
     listOf(
-        Feld("postcode", "PLZ", ContentType.PostalCode, KeyboardType.Number, breite = 110.dp),
-        Feld("city", "Ort", ContentType.AddressLocality, gross = KeyboardCapitalization.Words),
+        Feld("plz", "PLZ", ContentType.PostalCode, KeyboardType.Number, breite = 110.dp),
+        Feld("ort", "Ort", ContentType.AddressLocality, gross = KeyboardCapitalization.Words),
     ),
 )
 
 private val notfallReihen = listOf(
-    listOf(Feld("emergency_contact_name", "Name", ContentType.PersonFullName, gross = KeyboardCapitalization.Words)),
-    listOf(Feld("emergency_contact_phone", "Telefon", ContentType.PhoneNumber, KeyboardType.Phone)),
-    listOf(Feld("emergency_contact_relation", "Verhältnis", platzhalter = "etwa Mutter, Partner")),
+    listOf(Feld("notfall_name", "Name", ContentType.PersonFullName, gross = KeyboardCapitalization.Words)),
+    listOf(Feld("notfall_telefon", "Telefon", ContentType.PhoneNumber, KeyboardType.Phone)),
+    listOf(Feld("notfall_beziehung", "Beziehung", platzhalter = "etwa Mutter, Partner")),
 )
 
 /** Ein Fehler mit Feld steht am Feld, nicht noch einmal oben. */
@@ -548,50 +563,40 @@ private fun Stammdatenformular(
 // ---- Tennis -----------------------------------------------------------------
 
 /**
- * LK, nuLiga-ID und Mannschaftsinteresse - dieselben Felder, Texte und
- * Pruefungen wie der Onboarding-Schritt. Mannschaft und Mannschaftsfuehrer
- * traegt der Vorstand ein; mit Mannschaft fuehrt eine Zeile dorthin.
+ * LK und nuLiga-ID - dieselben Felder, Texte und Pruefungen wie der
+ * Onboarding-Schritt (Profil.tennisEingabePruefen); gespeichert ueber
+ * person_aendern.
  */
 @Composable
 private fun TennisFormular(
-    tennis: OnboardingZustand.Tennis?,
     profil: MeinProfil?,
-    mannschaft: MeineMannschaft?,
     aktionen: KontoAktionen,
     zu: () -> Unit,
-    zuMannschaft: () -> Unit,
     gespeichert: (String) -> Unit,
 ) {
     val f = TcmTheme.farben
     val scope = rememberCoroutineScope()
-    val telefonVorher = mannschaft?.telefonSichtbar ?: false
-    val lkVorher = tennis?.tennisLk ?: ""
-    val nuligaVorher = tennis?.nuligaId ?: ""
-    val interesseVorher = tennis?.mannschaftInteresse ?: false
-    var telefon by rememberSaveable { mutableStateOf(telefonVorher) }
+    val lkVorher = profil?.lk ?: ""
+    val nuligaVorher = profil?.nuligaId ?: ""
     var lk by rememberSaveable { mutableStateOf(lkVorher) }
     var nuliga by rememberSaveable { mutableStateOf(nuligaVorher) }
-    var interesse by rememberSaveable { mutableStateOf(interesseVorher) }
     var fehlerFeld by remember { mutableStateOf<String?>(null) }
     var meldung by remember { mutableStateOf<Ergebnis?>(null) }
     var laeuft by remember { mutableStateOf(false) }
-    val geaendert = lk != lkVorher || nuliga != nuligaVorher || interesse != interesseVorher || (mannschaft != null && telefon != telefonVorher)
+    val geaendert = lk != lkVorher || nuliga != nuligaVorher
 
     val absenden: () -> Unit = absenden@{
         if (laeuft) return@absenden
-        when (val e = KontoLogik.pruefeTennis(lk, nuliga)) {
-            is KontoLogik.TennisEingabe.Fehler -> {
-                meldung = Ergebnis.fehler(e.meldung, e.feld)
-                fehlerFeld = e.feld
+        when (val e = Profil.tennisEingabePruefen(lk, nuliga)) {
+            is Profil.Tennis.Fehler -> {
+                val feld = if (e.meldung == Profil.NULIGA_ID_FEHLER) "nuliga_id" else "lk"
+                meldung = Ergebnis.fehler(e.meldung, feld)
+                fehlerFeld = feld
             }
-            is KontoLogik.TennisEingabe.Ok -> {
+            is Profil.Tennis.Ok -> {
                 laeuft = true
                 scope.launch {
-                    var r = aktionen.speichereTennis(e.lk ?: "", e.nuligaId, interesse)
-                    // Die Freigabe der Nummer geht mit demselben Speichern, aber nur, wenn sie sich geaendert hat.
-                    if (r.ok && mannschaft != null && telefon != telefonVorher) {
-                        r = aktionen.setzeTelefonSichtbar(telefon)
-                    }
+                    val r = aktionen.speichereTennis(e.lk ?: "", e.nuligaId ?: "")
                     laeuft = false
                     if (r.ok) {
                         gespeichert(r.meldung)
@@ -609,7 +614,7 @@ private fun TennisFormular(
         val m = meldung
         if (m != null && fehlerFeld == null) FormMeldung(m.meldung, m.ok)
         // Der gespeicherte Stand gross auf der blauen Karte, wie im Entwurf.
-        MannschaftLogik.lk(tennis?.tennisLk)?.let { stand ->
+        profil?.lk?.removePrefix("LK")?.trim()?.takeIf { it.isNotEmpty() }?.let { stand ->
             Row(
                 Modifier
                     .padding(bottom = 6.dp)
@@ -629,16 +634,16 @@ private fun TennisFormular(
         }
         KleinKopf("Spielstärke", Modifier.padding(top = 8.dp))
         RahmenFeld(
-            label = OnboardingLogik.LK_LABEL,
+            label = Lk.FELD_LABEL,
             wert = lk,
             aendern = {
-                if (fehlerFeld == "tennis_lk") fehlerFeld = null
+                if (fehlerFeld == "lk") fehlerFeld = null
                 lk = it
             },
             platzhalter = "etwa 14,5",
-            fehler = feldFehler("tennis_lk"),
+            fehler = feldFehler("lk"),
             tastatur = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, keyboardType = KeyboardType.Decimal),
-            bedienName = OnboardingLogik.LK_LABEL,
+            bedienName = Lk.FELD_LABEL,
         )
         RahmenFeld(
             label = KontoLogik.NULIGA_LABEL,
@@ -652,27 +657,11 @@ private fun TennisFormular(
             tastatur = KeyboardOptions(capitalization = KeyboardCapitalization.None),
         )
         Text(
-            "${KontoLogik.TENNIS_ERKLAERUNG} ${OnboardingLogik.LK_HINWEIS}",
+            "${KontoLogik.TENNIS_ERKLAERUNG} ${Lk.FELD_HINWEIS}",
             style = Entwurf.footnote,
             color = f.ink2,
             modifier = Modifier.padding(horizontal = 4.dp),
         )
-        Box(Modifier.padding(top = 8.dp)) {
-            SchalterKarte(KontoLogik.TENNIS_INTERESSE, an = interesse, gesperrt = laeuft) { interesse = it }
-        }
-        if (mannschaft != null) {
-            // Nur wer in einer Mannschaft ist, kann die Nummer fuer den MF freigeben.
-            KleinKopf(MannschaftLogik.TITEL, Modifier.padding(top = 14.dp))
-            Karte {
-                SymbolZeile(MannschaftSymbol, profil?.teamName ?: MannschaftLogik.TITEL, neben = "Zur Mannschaft") {
-                    zu()
-                    zuMannschaft()
-                }
-                Trennlinie()
-                SchalterZeile(MannschaftLogik.TELEFON_SCHALTER, telefon, { telefon = it }, erste = true, gesperrt = laeuft)
-            }
-            Text(MannschaftLogik.TELEFON_ERKLAERUNG, style = Entwurf.footnote, color = f.ink2, modifier = Modifier.padding(horizontal = 4.dp))
-        }
     }
 }
 
@@ -730,15 +719,15 @@ private fun Einwilligungen(merkmale: List<Merkmal>, aktionen: KontoAktionen, gea
                 Merkmal.Darstellung.NUR_LESEN -> Text(KontoLogik.nurLesenText(m), style = Entwurf.body, color = f.ink2)
                 Merkmal.Darstellung.EINZELWAHL -> m.optionen.forEachIndexed { i, o ->
                     if (i > 0) Trennlinie(0.dp)
-                    WahlZeile(o.label ?: o.value, an = m.werte.firstOrNull()?.option == o.value, gesperrt = laeuft, einzeln = true) {
-                        if (o.value != m.werte.firstOrNull()?.option) ausfuehren { aktionen.setzeMerkmal(m.code, option = o.value) }
+                    WahlZeile(o.bezeichnung ?: o.wert, an = m.werte.firstOrNull()?.option == o.wert, gesperrt = laeuft, einzeln = true) {
+                        if (o.wert != m.werte.firstOrNull()?.option) ausfuehren { aktionen.setzeMerkmal(m.code, option = o.wert) }
                     }
                 }
                 Merkmal.Darstellung.LISTE -> m.optionen.forEachIndexed { i, o ->
-                    val an = m.werte.any { it.option == o.value }
+                    val an = m.werte.any { it.option == o.wert }
                     if (i > 0) Trennlinie(0.dp)
-                    WahlZeile(o.label ?: o.value, an = an, gesperrt = laeuft, einzeln = false) {
-                        ausfuehren { if (an) aktionen.entferneMerkmal(m.code, option = o.value) else aktionen.setzeMerkmal(m.code, option = o.value) }
+                    WahlZeile(o.bezeichnung ?: o.wert, an = an, gesperrt = laeuft, einzeln = false) {
+                        ausfuehren { if (an) aktionen.entferneMerkmal(m.code, option = o.wert) else aktionen.setzeMerkmal(m.code, option = o.wert) }
                     }
                 }
                 Merkmal.Darstellung.EINGABE -> {
@@ -817,7 +806,7 @@ private fun WahlZeile(text: String, an: Boolean, gesperrt: Boolean, einzeln: Boo
 @Composable
 private fun Bank(m: MeinMandat?) {
     val f = TcmTheme.farben
-    if (m == null) {
+    if (m?.mandat == null) {
         GrauFlaeche {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Icon(Icons.Outlined.Info, contentDescription = null, tint = f.ink, modifier = Modifier.size(20.dp))
@@ -840,7 +829,7 @@ private fun Bank(m: MeinMandat?) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(BankSymbol, contentDescription = null, tint = f.blueInk, modifier = Modifier.size(28.dp))
             Spacer(Modifier.weight(1f))
-            Pille("Mandat aktiv", PillenTon.GRUEN)
+            if (m.mandat?.stand == "aktiv") Pille("Mandat aktiv", PillenTon.GRUEN) else Pille("Mandat nicht aktiv", PillenTon.GRAU)
         }
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(
@@ -849,7 +838,8 @@ private fun Bank(m: MeinMandat?) {
                 color = f.ink,
                 maxLines = 1,
             )
-            m.holder?.takeIf { it.isNotEmpty() }?.let { Text(it, style = Entwurf.subheadline, color = f.ink2) }
+            m.mandat?.inhaber?.takeIf { it.isNotEmpty() }?.let { Text(it, style = Entwurf.subheadline, color = f.ink2) }
+            KontoLogik.zahltFuerText(m)?.let { Text(it, style = Entwurf.subheadline, color = f.ink2) }
         }
     }
     KleinKopf("SEPA-Lastschriftmandat", Modifier.padding(top = 10.dp))
@@ -937,31 +927,58 @@ private fun PasswortAendern(email: String?, aktionen: KontoAktionen, zu: () -> U
     }
 }
 
-// ---- Kuendigung -------------------------------------------------------------
+// ---- Kuendigung und Konto loeschen ------------------------------------------
 
 /**
  * Wie im Entwurf: Blatt mit rotem Kicker, grossem Titel, Erklaerung, Hinweis
- * und unten rot "Kündigung beantragen"; die Rueckfrage kommt als Blatt.
+ * und unten rot die Aktion; die Rueckfrage kommt als Blatt. Was es zeigt,
+ * folgt der Mitgliedschaft (Kuendigung.stand, wie im Web):
+ * - laeuft: kuendigen, mit freiwilligem Grund
+ * - eingereicht: zuruecknehmen, solange der Vorstand nicht bestaetigt hat
+ * - bestaetigt oder beendet: nur der Stand
+ * - ohne Mitgliedschaft: Konto loeschen, bestaetigt mit dem Nachnamen
  */
 @Composable
-private fun KuendigungFormular(aktionen: KontoAktionen, zu: () -> Unit) {
+private fun EndeFormular(profil: MeinProfil?, aktionen: KontoAktionen, zu: () -> Unit, geaendert: () -> Unit) {
     val f = TcmTheme.farben
     val scope = rememberCoroutineScope()
-    var nachricht by rememberSaveable { mutableStateOf("") }
+    val mitglied = profil?.mitglied ?: true
+    val stand = Kuendigung.stand(profil?.mitgliedschaft, Zeit.berlinDay(Instant.now()))
+    val zuruecknehmen = mitglied && stand?.zuruecknehmbar == true
+    val nurStand = mitglied && stand != null && !stand.kuendbar && !stand.zuruecknehmbar
+    var text by rememberSaveable { mutableStateOf("") }
     var rueckfrage by rememberSaveable { mutableStateOf(false) }
     var verwerfen by rememberSaveable { mutableStateOf(false) }
     var laeuft by remember { mutableStateOf(false) }
     var meldung by remember { mutableStateOf<Ergebnis?>(null) }
+    var hindernisse by remember { mutableStateOf<List<String>>(emptyList()) }
     val fertig = meldung?.ok == true
+
+    if (!mitglied) {
+        LaunchedEffect(Unit) { hindernisse = runCatching { aktionen.loeschHindernisse() }.getOrDefault(emptyList()) }
+    }
 
     fun senden() {
         if (laeuft) return
         laeuft = true
         scope.launch {
-            val r = aktionen.beantrageKontoloeschung(nachricht)
+            val r = when {
+                !mitglied -> aktionen.kontoLoeschen(text, profil?.nachname ?: "")
+                zuruecknehmen -> aktionen.kuendigungZuruecknehmen()
+                else -> aktionen.kuendigen(text.ifBlank { null })
+            }
             laeuft = false
             meldung = r
+            if (r.ok) geaendert()
         }
+    }
+
+    val titel = if (mitglied) Kuendigung.TITEL else KontoLoeschen.TITEL
+    val erklaerung = if (mitglied) Kuendigung.erklaerung else KontoLoeschen.erklaerung
+    val aktion = when {
+        !mitglied -> KontoLoeschen.ABSENDEN
+        zuruecknehmen -> Kuendigung.ZURUECKNEHMEN
+        else -> Kuendigung.ABSENDEN
     }
 
     Column(Modifier.fillMaxWidth().background(f.bg).imePadding()) {
@@ -975,21 +992,24 @@ private fun KuendigungFormular(aktionen: KontoAktionen, zu: () -> Unit) {
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("KÜNDIGEN", style = Entwurf.schrift(13.sp, FontWeight.Bold, 0.6.sp), color = f.redInk)
+                    Text(if (mitglied) "KÜNDIGEN" else "LÖSCHEN", style = Entwurf.schrift(13.sp, FontWeight.Bold, 0.6.sp), color = f.redInk)
                     Text(
-                        Kontoloeschung.TITEL,
+                        titel,
                         style = Entwurf.schrift(28.sp, FontWeight.ExtraBold, (-0.6).sp).copy(lineHeight = 32.sp),
                         color = f.ink,
                         modifier = Modifier.semantics { heading() },
                     )
                 }
                 RunderKnopf(Icons.Outlined.Close, "Schließen", groesse = 36.dp, farbe = f.ink2) {
-                    if (nachricht.isEmpty() || fertig) zu() else verwerfen = true
+                    if (text.isEmpty() || fertig) zu() else verwerfen = true
                 }
             }
             meldung?.let { FormMeldung(it.meldung, it.ok) }
-            Kontoloeschung.erklaerung.firstOrNull()?.let { Text(it, style = Entwurf.body, color = f.ink) }
-            for (satz in Kontoloeschung.erklaerung.drop(1)) {
+            if (mitglied && stand != null && stand.stand != Kuendigung.StandArt.LAEUFT && !fertig) {
+                Text(stand.text, style = Entwurf.headline, color = f.ink)
+            }
+            erklaerung.firstOrNull()?.let { Text(it, style = Entwurf.body, color = f.ink) }
+            for (satz in erklaerung.drop(1) + hindernisse) {
                 Row(
                     Modifier
                         .fillMaxWidth()
@@ -1001,32 +1021,34 @@ private fun KuendigungFormular(aktionen: KontoAktionen, zu: () -> Unit) {
                     Text(satz, style = Entwurf.subheadline, color = f.ink2)
                 }
             }
-            if (!fertig) {
+            if (!fertig && !zuruecknehmen && !nurStand) {
+                val label = if (mitglied) Kuendigung.GRUND_LABEL else KontoLoeschen.BESTAETIGUNG_LABEL
                 Column(Modifier.padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Nachricht an den Vorstand", style = Entwurf.headline, color = f.ink)
+                    Text(label, style = Entwurf.headline, color = f.ink)
                     BasicTextField(
-                        value = nachricht,
-                        onValueChange = { nachricht = it.take(Kontoloeschung.NACHRICHT_MAX) },
+                        value = text,
+                        onValueChange = { text = if (mitglied) it.take(Kuendigung.GRUND_MAX) else it },
                         enabled = !laeuft,
+                        singleLine = !mitglied,
                         textStyle = Entwurf.body.copy(color = f.ink),
                         cursorBrush = SolidColor(f.blue),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(min = 110.dp)
+                            .heightIn(min = if (mitglied) 110.dp else 52.dp)
                             .background(f.chip, RoundedCornerShape(14.dp))
                             .padding(14.dp)
-                            .semantics { contentDescription = Kontoloeschung.NACHRICHT_LABEL },
+                            .semantics { contentDescription = label },
                         decorationBox = { feld ->
-                            if (nachricht.isEmpty()) Text("Freiwillig", style = Entwurf.body, color = f.muted)
+                            if (text.isEmpty()) Text(if (mitglied) "Freiwillig" else "Nachname", style = Entwurf.body, color = f.muted)
                             feld()
                         },
                     )
                 }
             }
         }
-        if (!fertig) {
+        if (!fertig && !nurStand && (mitglied || hindernisse.isEmpty())) {
             FussLeiste {
-                GrossKnopf(Kontoloeschung.ABSENDEN, stil = GrossStil.ROT, laeuft = laeuft) { rueckfrage = true }
+                GrossKnopf(aktion, stil = GrossStil.ROT, laeuft = laeuft) { rueckfrage = true }
             }
         } else {
             Spacer(Modifier.navigationBarsPadding())
@@ -1034,9 +1056,17 @@ private fun KuendigungFormular(aktionen: KontoAktionen, zu: () -> Unit) {
     }
     if (rueckfrage) {
         Rueckfrage(
-            titel = Kontoloeschung.BESTAETIGUNG_FRAGE,
-            aktion = Kontoloeschung.BESTAETIGEN,
-            abbrechenText = Kontoloeschung.ABBRECHEN,
+            titel = when {
+                !mitglied -> KontoLoeschen.BESTAETIGUNG_FRAGE
+                zuruecknehmen -> Kuendigung.ZURUECKNEHMEN_FRAGE
+                else -> Kuendigung.BESTAETIGUNG_FRAGE
+            },
+            aktion = when {
+                !mitglied -> KontoLoeschen.BESTAETIGEN
+                zuruecknehmen -> Kuendigung.ZURUECKNEHMEN_BESTAETIGEN
+                else -> Kuendigung.BESTAETIGEN
+            },
+            abbrechenText = Kuendigung.ABBRECHEN,
             abbrechen = { rueckfrage = false },
             bestaetigen = {
                 rueckfrage = false

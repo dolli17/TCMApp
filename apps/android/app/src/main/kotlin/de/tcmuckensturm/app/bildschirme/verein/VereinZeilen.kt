@@ -94,7 +94,7 @@ fun StundenMarke(text: String) {
 @Composable
 fun EventZeile(e: MitgliedEvent, jetzt: Instant, arbeitsdienst: Boolean = false, aktion: () -> Unit) {
     val f = TcmTheme.farben
-    val vorbei = Veranstaltungen.eventVorbei(e, jetzt) || e.status == "cancelled"
+    val vorbei = Veranstaltungen.eventVorbei(e, jetzt) || e.stand == "abgesagt"
     val marke = Veranstaltungen.eventMeineMarke(e, jetzt, false)
     var zeile = Veranstaltungen.eventKartenZeile(e, jetzt)
     if (arbeitsdienst) zeile = zeile.removePrefix("Arbeitsdienst · ")
@@ -107,9 +107,9 @@ fun EventZeile(e: MitgliedEvent, jetzt: Instant, arbeitsdienst: Boolean = false,
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        DatumsKachel(e.startsAt, leise = vorbei)
+        DatumsKachel(e.beginn, leise = vorbei)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(e.title ?: "", style = Entwurf.schrift(18.sp, FontWeight.SemiBold).mitTrennung(), color = if (vorbei) f.ink2 else f.ink)
+            Text(e.titel ?: "", style = Entwurf.schrift(18.sp, FontWeight.SemiBold).mitTrennung(), color = if (vorbei) f.ink2 else f.ink)
             Text(Veranstaltungen.eventKartenZeit(e), style = Entwurf.schrift(16.sp), color = f.ink2)
             if (arbeitsdienst && stunden != null) {
                 Row(Modifier.padding(top = 3.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -121,7 +121,7 @@ fun EventZeile(e: MitgliedEvent, jetzt: Instant, arbeitsdienst: Boolean = false,
             }
         }
         when {
-            e.meinStatus == "registered" && marke != null -> Box(
+            e.meinStand == "angemeldet" && marke != null -> Box(
                 Modifier
                     .heightIn(min = 28.dp)
                     .clip(Kapsel)

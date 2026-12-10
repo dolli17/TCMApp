@@ -118,15 +118,15 @@ object PlaetzeLogik {
     // ---- Kontingent -------------------------------------------------------------
 
     /** 0 erlaubt heisst unbegrenzt - die Regel bleibt in der Datenbank, nur abgeschaltet. */
-    fun unbegrenzt(k: Kontingent): Boolean = k.allowed <= 0
+    fun unbegrenzt(k: Kontingent): Boolean = k.erlaubt <= 0
 
-    fun kontingentAus(k: Kontingent): Boolean = !unbegrenzt(k) && k.used >= k.allowed
+    fun kontingentAus(k: Kontingent): Boolean = !unbegrenzt(k) && k.belegt >= k.erlaubt
 
     fun kontingentText(k: Kontingent): String? =
         if (unbegrenzt(k)) {
             null
         } else {
-            "Kontingent: ${k.used} von ${k.allowed} offenen Buchungen. Buchungen, bei denen du als Mitspieler eingetragen bist, zählen mit."
+            "Kontingent: ${k.belegt} von ${k.erlaubt} offenen Buchungen. Buchungen, bei denen du als Mitspieler eingetragen bist, zählen mit."
         }
 
     const val KONTINGENT_AUS_TEXT = "Dein Kontingent ist ausgeschöpft."
@@ -208,8 +208,8 @@ object PlaetzeLogik {
             .asSequence()
             .filter { it.id !in ohne }
             .filter { m ->
-                "${m.firstName ?: ""} ${m.lastName ?: ""}".lowercase().contains(q) ||
-                    "${m.lastName ?: ""} ${m.firstName ?: ""}".lowercase().contains(q)
+                "${m.vorname ?: ""} ${m.nachname ?: ""}".lowercase().contains(q) ||
+                    "${m.nachname ?: ""} ${m.vorname ?: ""}".lowercase().contains(q)
             }
             .take(TREFFER_MAX)
             .toList()
@@ -298,12 +298,12 @@ object PlaetzeLogik {
  */
 class Verwalten(b: TagesBelegung, darfPlaetze: Boolean, jetzt: Instant = Instant.now()) {
     /** Eine Sperrung (auch ein Serientermin): nur aufheben bzw. absagen. */
-    val nurStorno: Boolean = b.kind == "blocking"
+    val nurStorno: Boolean = b.sorte == "sperrung"
 
     /** Training einer Serie: faellt ueber cancel_series_occurrence aus. */
-    val serientermin: Boolean = !b.seriesId.isNullOrEmpty()
+    val serientermin: Boolean = !b.serieId.isNullOrEmpty()
 
-    val laeuftSchon: Boolean = (Zeit.datum(b.startsAt) ?: Instant.MIN) <= jetzt
+    val laeuftSchon: Boolean = (Zeit.datum(b.beginn) ?: Instant.MIN) <= jetzt
 
     /** Stornieren und Mitspieler aendern */
     val darfVerwalten: Boolean
@@ -318,25 +318,25 @@ class Verwalten(b: TagesBelegung, darfPlaetze: Boolean, jetzt: Instant = Instant
     val untertitel: String
 
     init {
-        val ende = Zeit.datum(b.endsAt) ?: Instant.MIN
+        val ende = Zeit.datum(b.ende) ?: Instant.MIN
         val darf = Platzplan.bookingActions(
-            startsAt = b.startsAt,
-            own = b.isOwn == true,
+            startsAt = b.beginn,
+            own = b.istEigene == true,
             joined = b.binDabei == true,
-            partnerWanted = b.partnerWanted == true,
+            partnerWanted = b.suchtMitspieler == true,
             free = b.frei,
             managesCourts = darfPlaetze,
             now = jetzt,
         )
         darfVerwalten = darf.cancel
         kannMitspielen = darf.join
-        kannUmsetzen = darfPlaetze && b.kind == "booking" && !serientermin && ende > jetzt
+        kannUmsetzen = darfPlaetze && b.sorte == "buchung" && !serientermin && ende > jetzt
         kannSperreAendern = darfPlaetze && nurStorno && !serientermin
-        grundNoetig = darfPlaetze && b.isOwn != true && b.kind == "booking"
+        grundNoetig = darfPlaetze && b.istEigene != true && b.sorte == "buchung"
         untertitel = when {
-            serientermin -> "${Platzplan.nichtLeer(b.title) ?: b.typeName ?: ""} · Serientermin"
-            nurStorno -> "Gesperrt · ${Platzplan.blockingLabel(b.title, b.typeName).kategorie}"
-            else -> "${b.typeName ?: ""} · gebucht von ${if (b.isOwn == true) "dir" else (b.ownerName ?: "unbekannt")}"
+            serientermin -> "${Platzplan.nichtLeer(b.titel) ?: b.artName ?: ""} · Serientermin"
+            nurStorno -> "Gesperrt · ${Platzplan.blockingLabel(b.titel, b.artName).kategorie}"
+            else -> "${b.artName ?: ""} · gebucht von ${if (b.istEigene == true) "dir" else (b.bucherName ?: "unbekannt")}"
         }
     }
 
@@ -357,7 +357,7 @@ class Verwalten(b: TagesBelegung, darfPlaetze: Boolean, jetzt: Instant = Instant
         /** "Hier wird noch ein Mitspieler gesucht." bzw. "… werden noch 2 Mitspieler …" */
         fun suchtText(b: TagesBelegung): String? {
             val frei = b.frei ?: return null
-            if (b.partnerWanted != true || frei <= 0) return null
+            if (b.suchtMitspieler != true || frei <= 0) return null
             return "Hier ${if (frei == 1) "wird noch ein Mitspieler" else "werden noch $frei Mitspieler"} gesucht."
         }
     }

@@ -29,11 +29,11 @@ object SpieleLogik {
 
     /** Wer schon dabei ist, der Bucher zuerst, ohne Doppelte und Leere. */
     fun leute(o: OffenesSpiel): List<String> =
-        (listOf(o.ownerName ?: "") + o.players.orEmpty().filterNotNull()).filter { it.isNotEmpty() }.distinct()
+        (listOf(o.bucherName ?: "") + o.spieler.orEmpty().filterNotNull()).filter { it.isNotEmpty() }.distinct()
 
     /** Die Mitspieler eines eigenen Termins fuer die Kreise: ohne einen selbst als Bucher, ohne Doppelte. */
     fun mitspieler(b: MeineBuchung): List<String> =
-        b.players.orEmpty().mapNotNull { Platzplan.nichtLeer(it) }.filter { it != b.ownerName || b.binBucher != true }.distinct()
+        b.spieler.orEmpty().mapNotNull { Platzplan.nichtLeer(it) }.filter { it != b.bucherName || b.binBucher != true }.distinct()
 
     /** "2 von 4 dabei" */
     fun besetzungKurz(dabei: Int, frei: Int): String = "$dabei von ${dabei + maxOf(frei, 0)} dabei"
@@ -46,12 +46,12 @@ object SpieleLogik {
     fun termine(meine: List<MeineBuchung>, jetzt: Instant): List<MeineBuchung> = Startseite.upcomingBookings(meine, jetzt)
 
     /** Die Buchungen, die man selbst gebucht hat - fuer "Du suchst" bei den offenen Spielen. */
-    fun eigene(meine: List<MeineBuchung>): Set<String> = meine.filter { it.binBucher == true }.map { it.bookingId }.toSet()
+    fun eigene(meine: List<MeineBuchung>): Set<String> = meine.filter { it.binBucher == true }.map { it.belegungId }.toSet()
 
     /** Hat das Spiel schon begonnen? Dann gibt es weder Stornieren noch Austragen. */
     fun laeuft(b: MeineBuchung, jetzt: Instant): Boolean {
         val bucher = b.binBucher == true
-        val darf = Platzplan.bookingActions(b.startsAt, own = bucher, joined = !bucher, now = jetzt)
+        val darf = Platzplan.bookingActions(b.beginn, own = bucher, joined = !bucher, now = jetzt)
         return if (bucher) !darf.cancel else !darf.leave
     }
 
@@ -59,41 +59,41 @@ object SpieleLogik {
     fun terminZaehler(n: Int): String = if (n == 1) "1 Buchung" else "$n Buchungen"
 
     /** "Platz 1 · Einzel" */
-    fun terminTitel(b: MeineBuchung): String = listOfNotNull(Platzplan.nichtLeer(b.courtName), Platzplan.nichtLeer(b.typeName)).joinToString(" · ")
+    fun terminTitel(b: MeineBuchung): String = listOfNotNull(Platzplan.nichtLeer(b.platzName), Platzplan.nichtLeer(b.artName)).joinToString(" · ")
 
     /** "mit Erika, Jonas", "nur du" oder "du bist eingetragen · gebucht von Max" */
     fun terminZeile(b: MeineBuchung): String {
         if (b.binBucher == true) {
-            val mit = b.players.orEmpty().filterNotNull().filter { it.isNotEmpty() && it != b.ownerName }
+            val mit = b.spieler.orEmpty().filterNotNull().filter { it.isNotEmpty() && it != b.bucherName }
             return if (mit.isEmpty()) "nur du" else "mit ${mit.joinToString(", ")}"
         }
-        return "du bist eingetragen · gebucht von ${b.ownerName ?: ""}"
+        return "du bist eingetragen · gebucht von ${b.bucherName ?: ""}"
     }
 
     /** Fuer TalkBack, die ganze Zeile in einem Satz. */
     fun terminLabel(b: MeineBuchung, jetzt: Instant): String {
         val laeuft = if (laeuft(b, jetzt)) ", läuft" else ""
-        return "${Startseite.dayLabel(b.startsAt, jetzt)}, ${HomeLogik.zeitSpanne(b)}, ${terminTitel(b)}, ${terminZeile(b)}$laeuft"
+        return "${Startseite.dayLabel(b.beginn, jetzt)}, ${HomeLogik.zeitSpanne(b)}, ${terminTitel(b)}, ${terminZeile(b)}$laeuft"
     }
 
     fun offenesSpielText(o: OffenesSpiel, eigene: Set<String>): OffenesSpielText =
-        OffeneSpiele.offenesSpielText(o.ownerName, o.players.orEmpty(), o.frei ?: 0, eigene.contains(o.bookingId))
+        OffeneSpiele.offenesSpielText(o.bucherName, o.spieler.orEmpty(), o.frei ?: 0, eigene.contains(o.belegungId))
 
     /** "Doppel · 2 von 4 dabei" */
     fun besetzung(o: OffenesSpiel): String {
-        val dabei = 1 + o.players.orEmpty().size
+        val dabei = 1 + o.spieler.orEmpty().size
         val gesamt = dabei + maxOf(o.frei ?: 0, 0)
-        return "${o.typeName ?: ""} · $dabei von $gesamt dabei"
+        return "${o.artName ?: ""} · $dabei von $gesamt dabei"
     }
 
     /** "Platz 2 · Doppel · 2 von 4 dabei" */
-    fun ortUndBesetzung(o: OffenesSpiel): String = listOfNotNull(Platzplan.nichtLeer(o.courtName), besetzung(o)).joinToString(" · ")
+    fun ortUndBesetzung(o: OffenesSpiel): String = listOfNotNull(Platzplan.nichtLeer(o.platzName), besetzung(o)).joinToString(" · ")
 
     /** Nicht fuer eigene, schon besetzte oder begonnene Spiele (join_booking). */
     fun darfMitspielen(o: OffenesSpiel, eigene: Set<String>, jetzt: Instant): Boolean = Platzplan.bookingActions(
-        o.startsAt, own = eigene.contains(o.bookingId), joined = o.binDabei, partnerWanted = true, free = o.frei, now = jetzt,
+        o.beginn, own = eigene.contains(o.belegungId), joined = o.binDabei, partnerWanted = true, free = o.frei, now = jetzt,
     ).join
 
     fun mitspielenLabel(o: OffenesSpiel, jetzt: Instant): String =
-        "Mitspielen: ${o.typeName ?: ""} ${Startseite.dayLabel(o.startsAt, jetzt)} ${Zeit.minutesToTime(Zeit.minutesOf(o.startsAt))}"
+        "Mitspielen: ${o.artName ?: ""} ${Startseite.dayLabel(o.beginn, jetzt)} ${Zeit.minutesToTime(Zeit.minutesOf(o.beginn))}"
 }

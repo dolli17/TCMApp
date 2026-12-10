@@ -114,6 +114,8 @@ import de.tcmuckensturm.app.bildschirme.MarkeKlein
 import de.tcmuckensturm.app.bildschirme.NebeneinanderOderUntereinander
 import de.tcmuckensturm.app.bildschirme.Zweitknopf
 import de.tcmuckensturm.app.daten.Initialen
+import de.tcmuckensturm.app.daten.MeinName
+import de.tcmuckensturm.app.daten.name
 import de.tcmuckensturm.app.daten.Meldung
 import de.tcmuckensturm.app.daten.Mitglied
 import de.tcmuckensturm.app.daten.TagesBelegung
@@ -317,7 +319,7 @@ private fun Mitspieler(
                 for (id in mitglieder) {
                     val mg = verzeichnis.firstOrNull { it.id == id } ?: continue
                     SpielerKreis(
-                        KreisArt.ANDERE, Initialen.von(mg.firstName, mg.lastName), mg.firstName ?: mg.name,
+                        KreisArt.ANDERE, Initialen.von(mg.vorname, mg.nachname), mg.vorname ?: mg.name,
                         label = "${mg.name} entfernen",
                     ) { aendern(mitglieder - id, gaeste) }
                 }
@@ -343,7 +345,7 @@ private fun Mitspieler(
                 for (id in mitglieder) {
                     val mg = verzeichnis.firstOrNull { it.id == id } ?: continue
                     Spielerzeile(
-                        Initialen.von(mg.firstName, mg.lastName), mg.name,
+                        Initialen.von(mg.vorname, mg.nachname), mg.name,
                         weg = { aendern(mitglieder - id, gaeste) }, wegLabel = "${mg.name} entfernen",
                     )
                 }
@@ -360,7 +362,7 @@ private fun Mitspieler(
                 for (id in mitglieder) {
                     val mg = verzeichnis.firstOrNull { it.id == id } ?: continue
                     Chip(
-                        Initialen.von(mg.firstName, mg.lastName), mg.name,
+                        Initialen.von(mg.vorname, mg.nachname), mg.name,
                         weg = { aendern(mitglieder - id, gaeste) }, wegLabel = "${mg.name} entfernen",
                     )
                 }
@@ -407,7 +409,7 @@ private fun Mitspieler(
                                 contentAlignment = Alignment.CenterStart,
                             ) {
                                 Text(
-                                    "${t.lastName ?: ""}, ${t.firstName ?: ""}",
+                                    "${t.nachname ?: ""}, ${t.vorname ?: ""}",
                                     style = TcmSchrift.text(Schrift.gewichtNormal, 16.sp),
                                     color = f.ink,
                                 )
@@ -521,7 +523,7 @@ private fun FreiZeile() {
 @Composable
 private fun ColumnScope.BuchenInhalt(m: PlaetzeModell, b: Fenster.Buchen, kicker: String, schliessen: () -> Unit) {
     var start by remember { mutableIntStateOf(if (b.start in b.startzeiten) b.start else (b.startzeiten.firstOrNull() ?: b.stunde)) }
-    var art by remember { mutableStateOf(m.arten.firstOrNull()?.code ?: "einzel") }
+    var art by remember { mutableStateOf(m.arten.firstOrNull()?.schluessel ?: "einzel") }
     var mitglieder by remember { mutableStateOf(listOf<String>()) }
     var gaeste by remember { mutableStateOf(listOf<String>()) }
     var sucht by remember { mutableStateOf(false) }
@@ -530,18 +532,19 @@ private fun ColumnScope.BuchenInhalt(m: PlaetzeModell, b: Fenster.Buchen, kicker
     var sperrOffen by remember { mutableStateOf(false) }
 
     if (sperrOffen) {
-        SperrAnsicht(m, b.courtId, b.platzName, b.tag, b.stunde, kicker, schliessen) { sperrOffen = false }
+        SperrAnsicht(m, b.platzId, b.platzName, b.tag, b.stunde, kicker, schliessen) { sperrOffen = false }
         return
     }
 
-    val gewaehlt = m.arten.firstOrNull { it.code == art }
+    val gewaehlt = m.arten.firstOrNull { it.schluessel == art }
     val info = gewaehlt?.info
-    val dauer = gewaehlt?.durationMinutes ?: 60
-    val maxWeitere = maxOf((gewaehlt?.maxPlayers ?: 2) - 1, 0)
+    val dauer = gewaehlt?.dauerMinuten ?: 60
+    val maxWeitere = maxOf((gewaehlt?.maxSpieler ?: 2) - 1, 0)
     val nochPlatz = mitglieder.size + gaeste.size < maxWeitere
     val hinweis = PlaetzeLogik.buchenHinweis(info, mitglieder.size, gaeste.size, sucht)
     val haelften = (b.stunde until b.stunde + m.anzeige step maxOf(m.raster, 1)).toList()
-    val ich = m.ich
+    // Der Kopfchip zeigt, fuer wen gebucht wird: mit dem Umschalter die gewaehlte Person.
+    val ich = m.ich?.let { i -> i.personen.firstOrNull { it.id == m.meineId }?.let { MeinName(it.vorname, it.nachname) } ?: i.name }
 
     val frei = maxWeitere - mitglieder.size - gaeste.size
     Geruest(
@@ -556,7 +559,7 @@ private fun ColumnScope.BuchenInhalt(m: PlaetzeModell, b: Fenster.Buchen, kicker
                 beschreibung = if (m.laeuft) null else "${b.platzName} buchen" + (hinweis?.let { ". $it" } ?: ""),
                 beiGesperrt = if (maxWeitere == 0) null else { { fokusAnfrage++ } },
             ) {
-                m.buchen(b.courtId, b.tag, start, art, mitglieder, gaeste, sucht, if (sucht && nochPlatz) filter else Suchfilter.OFFEN)
+                m.buchen(b.platzId, b.tag, start, art, mitglieder, gaeste, sucht, if (sucht && nochPlatz) filter else Suchfilter.OFFEN)
             }
             Fussnote("Stornieren geht bis Spielbeginn")
         },
@@ -577,7 +580,7 @@ private fun ColumnScope.BuchenInhalt(m: PlaetzeModell, b: Fenster.Buchen, kicker
             AbschnittKopf("Spielform", modifier = Modifier.padding(bottom = 12.dp))
             val wechsle: (String) -> Unit = { neu ->
                 art = neu
-                val k = PlaetzeLogik.kuerze(mitglieder, gaeste, m.arten.firstOrNull { it.code == neu }?.maxPlayers ?: 2)
+                val k = PlaetzeLogik.kuerze(mitglieder, gaeste, m.arten.firstOrNull { it.schluessel == neu }?.maxSpieler ?: 2)
                 mitglieder = k.mitglieder
                 gaeste = k.gaeste
             }
@@ -585,17 +588,17 @@ private fun ColumnScope.BuchenInhalt(m: PlaetzeModell, b: Fenster.Buchen, kicker
                 // Je Spielform eine Karte mit so vielen Personen, wie mitspielen duerfen.
                 Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     for (a in m.arten) {
-                        SpielformKarte(a.name ?: a.code, a.maxPlayers ?: 2, a.code == art, Modifier.weight(1f)) { wechsle(a.code) }
+                        SpielformKarte(a.name ?: a.schluessel, a.maxSpieler ?: 2, a.schluessel == art, Modifier.weight(1f)) { wechsle(a.schluessel) }
                     }
                 }
             } else {
-                Segmente("Spielform", m.arten.map { Segment(it.code, it.name ?: it.code) }, art, wechsle)
+                Segmente("Spielform", m.arten.map { Segment(it.schluessel, it.name ?: it.schluessel) }, art, wechsle)
             }
         }
 
         // Sich selbst mitzunehmen weist die Datenbank ab - der Bucher zaehlt ohnehin mit.
         Mitspieler(
-            kopf = Kopfchip(Initialen.von(ich?.firstName, ich?.lastName), "Du", gelb = true),
+            kopf = Kopfchip(Initialen.von(ich), "Du", gelb = true),
             verzeichnis = m.verzeichnis.filter { it.id != m.meineId },
             mitglieder = mitglieder,
             gaeste = gaeste,
@@ -812,7 +815,7 @@ private fun ColumnScope.SperrAnsicht(
     // Vorgabe bleibt die Platzpflege; sonst die erste Kategorie.
     var art by remember {
         mutableStateOf(
-            m.blockungsarten.firstOrNull { it.code == "platzpflege" }?.code ?: m.blockungsarten.firstOrNull()?.code ?: "platzpflege",
+            m.blockungsarten.firstOrNull { it.schluessel == "platzpflege" }?.schluessel ?: m.blockungsarten.firstOrNull()?.schluessel ?: "platzpflege",
         )
     }
     var grund by remember { mutableStateOf("") }
@@ -837,7 +840,7 @@ private fun ColumnScope.SperrAnsicht(
     ) {
         PlatzBlattKopf(kicker, "${Zeit.minutesToTime(stunde)} – ${Zeit.minutesToTime(bis)}", schliessen)
         Gruppe(flaeche = TcmTheme.farben.chip) {
-            AuswahlZeile("Kategorie", m.blockungsarten.map { it.code to (it.name ?: it.code) }, art, {
+            AuswahlZeile("Kategorie", m.blockungsarten.map { it.schluessel to (it.name ?: it.schluessel) }, art, {
                 art = it
                 kollisionen = null
             }, erste = true)
@@ -854,8 +857,8 @@ private fun ColumnScope.SperrAnsicht(
 @Composable
 private fun ColumnScope.VerwaltenInhalt(m: PlaetzeModell, b: TagesBelegung, tag: String, kicker: String, schliessen: () -> Unit) {
     val f = TcmTheme.farben
-    val vorher = remember(b) { b.playerMemberIds.orEmpty().filterNotNull() }
-    val vorherGaeste = remember(b) { b.guestNames.orEmpty().filterNotNull() }
+    val vorher = remember(b) { b.spielerIds.orEmpty().filterNotNull() }
+    val vorherGaeste = remember(b) { b.gaeste.orEmpty().filterNotNull() }
     var mitglieder by remember { mutableStateOf(vorher) }
     var gaeste by remember { mutableStateOf(vorherGaeste) }
     var stornoOffen by remember { mutableStateOf(false) }
@@ -866,16 +869,16 @@ private fun ColumnScope.VerwaltenInhalt(m: PlaetzeModell, b: TagesBelegung, tag:
     val jetzt = remember { m.uhr() }
 
     val v = Verwalten(b, m.darfPlaetze, jetzt)
-    val art = m.arten.firstOrNull { it.code == b.typeCode }
-    val maxWeitere = maxOf((art?.maxPlayers ?: 4) - 1, 0)
+    val art = m.arten.firstOrNull { it.schluessel == b.artSchluessel }
+    val maxWeitere = maxOf((art?.maxSpieler ?: 4) - 1, 0)
     val geaendert = mitglieder.sorted() != vorher.sorted() || gaeste.sorted() != vorherGaeste.sorted()
     val bucher = Kopfchip(
-        Initialen.ausName(b.ownerName),
-        if (b.isOwn == true) "Du" else (b.ownerName ?: "Bucher"),
-        gelb = b.isOwn == true,
+        Initialen.ausName(b.bucherName),
+        if (b.istEigene == true) "Du" else (b.bucherName ?: "Bucher"),
+        gelb = b.istEigene == true,
     )
 
-    val zeit = "${Zeit.minutesToTime(Zeit.minutesOf(b.startsAt))} – ${Zeit.minutesToTime(Zeit.minutesOf(b.endsAt))}"
+    val zeit = "${Zeit.minutesToTime(Zeit.minutesOf(b.beginn))} – ${Zeit.minutesToTime(Zeit.minutesOf(b.ende))}"
 
     // Umsetzen und Sperrung bearbeiten sind eigene Ansichten des Blatts.
     if (umsetzOffen && v.kannUmsetzen) {
@@ -888,7 +891,7 @@ private fun ColumnScope.VerwaltenInhalt(m: PlaetzeModell, b: TagesBelegung, tag:
     }
 
     val speichernOffen = !v.nurStorno && v.darfVerwalten && geaendert
-    val fussnote = b.isOwn == true && !v.nurStorno && !v.laeuftSchon
+    val fussnote = b.istEigene == true && !v.nurStorno && !v.laeuftSchon
     val hatFuss = m.fensterFehler != null || v.kannSperreAendern || v.kannMitspielen || speichernOffen || v.darfVerwalten
 
     Geruest(
@@ -901,12 +904,12 @@ private fun ColumnScope.VerwaltenInhalt(m: PlaetzeModell, b: TagesBelegung, tag:
                     GrossKnopf("Sperrung bearbeiten", gesperrt = m.laeuft) { bearbeitenOffen = true }
                 }
                 if (v.kannMitspielen) {
-                    GrossKnopf(if (m.laeuft) "Wird eingetragen …" else "Mitspielen", gesperrt = m.laeuft) { m.beitreten(b.bookingId) }
+                    GrossKnopf(if (m.laeuft) "Wird eingetragen …" else "Mitspielen", gesperrt = m.laeuft) { m.beitreten(b.belegungId) }
                     Fussnote("Hier fehlt noch jemand. Ein Tipp genügt.")
                 }
                 if (speichernOffen && !stornoOffen) {
                     GrossKnopf(if (m.laeuft) "Wird gespeichert …" else "Mitspieler speichern", gesperrt = m.laeuft) {
-                        m.speichern(b.bookingId, mitglieder, gaeste)
+                        m.speichern(b.belegungId, mitglieder, gaeste)
                     }
                 }
                 if (v.darfVerwalten) {
@@ -923,9 +926,9 @@ private fun ColumnScope.VerwaltenInhalt(m: PlaetzeModell, b: TagesBelegung, tag:
                                 gesperrt = m.laeuft || (v.grundNoetig && grund.isBlank()),
                             ) {
                                 when {
-                                    v.serientermin -> m.terminAbsagen(b.bookingId, grund)
-                                    v.nurStorno -> m.sperreAufheben(b.bookingId)
-                                    else -> m.stornieren(b.bookingId, grund)
+                                    v.serientermin -> m.terminAbsagen(b.belegungId, grund)
+                                    v.nurStorno -> m.sperreAufheben(b.belegungId)
+                                    else -> m.stornieren(b.belegungId, grund)
                                 }
                             }
                             Nebenknopf("Abbrechen", breite, gesperrt = m.laeuft) {
@@ -942,7 +945,7 @@ private fun ColumnScope.VerwaltenInhalt(m: PlaetzeModell, b: TagesBelegung, tag:
         // Wie im Entwurf: die Marke ueber der Zeit, die Zeit gross, darunter Platz und Tag.
         val marke: (@Composable () -> Unit)? = when {
             // Gelb heisst "deins"; hellblau: hier wird noch jemand gesucht.
-            b.isOwn == true && !v.nurStorno -> { { DeinMarker("Dein Spiel") } }
+            b.istEigene == true && !v.nurStorno -> { { DeinMarker("Dein Spiel") } }
             b.binDabei == true -> { { DeinMarker("Du bist dabei") } }
             Verwalten.suchtText(b) != null -> { { MarkeKlein("Mitspieler gesucht") } }
             else -> null
@@ -952,15 +955,15 @@ private fun ColumnScope.VerwaltenInhalt(m: PlaetzeModell, b: TagesBelegung, tag:
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Infozeile(v.untertitel)
             Verwalten.suchtText(b)?.let { MarkeKlein(it) }
-            if (v.nurStorno && !v.serientermin) Platzplan.blockingLabel(b.title, b.typeName).grund?.let { Leise(it) }
-            if (m.darfPlaetze && b.isOwn != true && !v.nurStorno) Leise("Du bearbeitest eine fremde Buchung mit Platzrechten.")
+            if (v.nurStorno && !v.serientermin) Platzplan.blockingLabel(b.titel, b.artName).grund?.let { Leise(it) }
+            if (m.darfPlaetze && b.istEigene != true && !v.nurStorno) Leise("Du bearbeitest eine fremde Buchung mit Platzrechten.")
             if (v.laeuftSchon) Leise("Die Spielzeit läuft bereits – Änderungen nur mit Platzrechten.")
         }
 
         if (!v.nurStorno && v.darfVerwalten) {
             Mitspieler(
                 kopf = bucher,
-                verzeichnis = m.verzeichnis.filter { it.id != b.ownerMemberId },
+                verzeichnis = m.verzeichnis.filter { it.id != b.bucherId },
                 mitglieder = mitglieder,
                 gaeste = gaeste,
                 maxWeitere = maxWeitere,
@@ -976,7 +979,7 @@ private fun ColumnScope.VerwaltenInhalt(m: PlaetzeModell, b: TagesBelegung, tag:
 
         if (!v.nurStorno && !v.darfVerwalten) {
             // Fremdes Spiel wie im Entwurf: alle als Kreise nebeneinander, freie gestrichelt.
-            val leute = (listOf(b.ownerName ?: "") + b.players.orEmpty().filterNotNull()).filter { it.isNotEmpty() }.distinct()
+            val leute = (listOf(b.bucherName ?: "") + b.spieler.orEmpty().filterNotNull()).filter { it.isNotEmpty() }.distinct()
             Column {
                 AbschnittKopf(
                     "Spieler",
@@ -989,14 +992,14 @@ private fun ColumnScope.VerwaltenInhalt(m: PlaetzeModell, b: TagesBelegung, tag:
                     horizontalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
                     for (n in leute) {
-                        val du = n == bucher.name && b.isOwn == true
+                        val du = n == bucher.name && b.istEigene == true
                         SpielerKreis(if (du) KreisArt.DU else KreisArt.ANDERE, Initialen.ausName(n), n.substringBefore(" "))
                     }
                     repeat(maxOf(b.frei ?: 0, 0)) { SpielerKreis(KreisArt.FREI, name = "frei") }
                 }
             }
             // Wer nur mitspielen kann, sieht, an wen sich die Suche richtet.
-            if (b.partnerWanted == true) {
+            if (b.suchtMitspieler == true) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     AbschnittKopf("Gesucht")
                     FlowRow(
@@ -1022,7 +1025,7 @@ private fun ColumnScope.VerwaltenInhalt(m: PlaetzeModell, b: TagesBelegung, tag:
             }
         }
 
-        if (!v.nurStorno && v.darfVerwalten && ((b.frei ?: 0) > 0 || b.partnerWanted == true)) {
+        if (!v.nurStorno && v.darfVerwalten && ((b.frei ?: 0) > 0 || b.suchtMitspieler == true)) {
             Trenner()
             Ausschreiben(m, b)
         }
@@ -1108,23 +1111,23 @@ private fun Gefahrverweis(text: String, gesperrt: Boolean, aktion: () -> Unit) {
  */
 @Composable
 private fun Ausschreiben(m: PlaetzeModell, b: TagesBelegung) {
-    val gesucht = b.partnerWanted == true
+    val gesucht = b.suchtMitspieler == true
     val gespeichert = remember(b) { b.suchfilter }
     var an by remember(b) { mutableStateOf(gesucht) }
     var filter by remember(b) { mutableStateOf(gespeichert) }
 
     GesuchtKarte(an, deaktiviert = m.laeuft) { neu ->
-        if (!neu && gesucht) m.ausschreiben(b.bookingId, false) else an = neu
+        if (!neu && gesucht) m.ausschreiben(b.belegungId, false) else an = neu
     }
     if (an) {
         SuchfilterKarte(filter, deaktiviert = m.laeuft) { filter = it }
         if (!gesucht) {
             Zweitknopf(if (m.laeuft) "Wird ausgeschrieben …" else "Suche starten", gesperrt = m.laeuft) {
-                m.ausschreiben(b.bookingId, true, filter)
+                m.ausschreiben(b.belegungId, true, filter)
             }
         } else if (filter != gespeichert) {
             Zweitknopf(if (m.laeuft) "Wird gespeichert …" else "Suche ändern", gesperrt = m.laeuft) {
-                m.ausschreiben(b.bookingId, true, filter, nurFilter = true)
+                m.ausschreiben(b.belegungId, true, filter, nurFilter = true)
             }
         }
     }
@@ -1146,22 +1149,22 @@ private fun ColumnScope.SperreBearbeiten(
     zurueck: () -> Unit,
 ) {
     val zeit = remember(sperre) { Platzplan.sperrZeit(sperre) }
-    var plaetze by remember { mutableStateOf(listOf(sperre.courtId)) }
+    var plaetze by remember { mutableStateOf(listOf(sperre.platzId)) }
     var von by remember { mutableIntStateOf(zeit.von) }
     var bis by remember { mutableIntStateOf(zeit.bis) }
     // Eine abgeschaltete Kategorie bleibt waehlbar, solange die Sperrung sie traegt.
-    var art by remember { mutableStateOf(sperre.typeCode ?: m.blockungsarten.firstOrNull()?.code ?: "platzpflege") }
-    var grund by remember { mutableStateOf(Platzplan.nichtLeer(sperre.title) ?: "") }
+    var art by remember { mutableStateOf(sperre.artSchluessel ?: m.blockungsarten.firstOrNull()?.schluessel ?: "platzpflege") }
+    var grund by remember { mutableStateOf(Platzplan.nichtLeer(sperre.titel) ?: "") }
     var kollisionen by remember { mutableStateOf<Int?>(null) }
 
     val schritt = maxOf(m.raster, 1)
     val arten = buildList {
-        val code = sperre.typeCode
-        if (code != null && m.blockungsarten.none { it.code == code }) add(code to (sperre.typeName ?: code))
-        addAll(m.blockungsarten.map { it.code to (it.name ?: it.code) })
+        val code = sperre.artSchluessel
+        if (code != null && m.blockungsarten.none { it.schluessel == code }) add(code to (sperre.artName ?: code))
+        addAll(m.blockungsarten.map { it.schluessel to (it.name ?: it.schluessel) })
     }
     val speichern = { verdraengen: Boolean ->
-        m.sperreAendern(sperre.bookingId, plaetze, tag, von, bis, art, grund, verdraengen) { kollisionen = it }
+        m.sperreAendern(sperre.belegungId, plaetze, tag, von, bis, art, grund, verdraengen) { kollisionen = it }
     }
     val n = kollisionen
 
@@ -1187,7 +1190,7 @@ private fun ColumnScope.SperreBearbeiten(
             GruppenKopf("Plätze")
             Gruppe(flaeche = TcmTheme.farben.chip) {
                 m.plaetze.forEachIndexed { i, p ->
-                    HakenZeile(p.name ?: p.shortName ?: "", p.id in plaetze, {
+                    HakenZeile(p.name ?: p.kurzname ?: "", p.id in plaetze, {
                         plaetze = if (p.id in plaetze) plaetze - p.id else plaetze + p.id
                         kollisionen = null
                     }, erste = i == 0, mehrfach = true)
@@ -1279,7 +1282,7 @@ private fun ColumnScope.UmsetzAnsicht(
         }
     }
 
-    val laeuftSchon = (Zeit.datum(b.startsAt) ?: Instant.MIN) <= jetzt
+    val laeuftSchon = (Zeit.datum(b.beginn) ?: Instant.MIN) <= jetzt
     val belegung = when {
         tag == planTag -> m.belegung
         andererTag?.first == tag -> andererTag?.second
@@ -1290,12 +1293,12 @@ private fun ColumnScope.UmsetzAnsicht(
     }.orEmpty()
     // Die Wahl bleibt, solange sie noch ein Ziel ist; vorgewaehlt wird ein anderer Platz zur selben Zeit.
     val mitZiel = m.plaetze.filter { p -> ziele.any { it.courtId == p.id } }
-    val platz = mitZiel.firstOrNull { it.id == platzWahl } ?: mitZiel.firstOrNull { it.id != b.courtId } ?: mitZiel.firstOrNull()
+    val platz = mitZiel.firstOrNull { it.id == platzWahl } ?: mitZiel.firstOrNull { it.id != b.platzId } ?: mitZiel.firstOrNull()
     val zeiten = ziele.filter { it.courtId == platz?.id }.map { it.minute }
-    val eigeneMinute = Zeit.minutesOf(b.startsAt)
+    val eigeneMinute = Zeit.minutesOf(b.beginn)
     val minute = minuteWahl?.takeIf { it in zeiten } ?: (if (eigeneMinute in zeiten) eigeneMinute else zeiten.firstOrNull())
-    val dauer = Zeit.minutesOf(b.endsAt) - eigeneMinute
-    val grundNoetig = b.isOwn != true
+    val dauer = Zeit.minutesOf(b.ende) - eigeneMinute
+    val grundNoetig = b.istEigene != true
     val bereit = platz != null && minute != null && !(grundNoetig && grund.isBlank())
     // Der Tag der Buchung steht immer zur Wahl.
     val tage = (listOf(planTag) + m.tage).toSet().filter { it >= Zeit.berlinDay(jetzt) }.sorted()
@@ -1305,7 +1308,7 @@ private fun ColumnScope.UmsetzAnsicht(
             FehlerText(m.fensterFehler)
             NebeneinanderOderUntereinander { breite ->
                 Hauptknopf(if (m.laeuft) "Wird umgesetzt …" else "Hierhin umsetzen", breite, gesperrt = m.laeuft || !bereit) {
-                    if (platz != null && minute != null) m.umsetzen(b.bookingId, platz.id, tag, minute, grund)
+                    if (platz != null && minute != null) m.umsetzen(b.belegungId, platz.id, tag, minute, grund)
                 }
                 Nebenknopf("Doch nicht", breite, aktion = zurueck)
             }
@@ -1334,7 +1337,7 @@ private fun ColumnScope.UmsetzAnsicht(
                     Gruppe(flaeche = TcmTheme.farben.chip) {
                         m.plaetze.forEachIndexed { i, p ->
                             HakenZeile(
-                                p.name ?: p.shortName ?: "",
+                                p.name ?: p.kurzname ?: "",
                                 p.id == platz?.id,
                                 { platzWahl = p.id },
                                 erste = i == 0,

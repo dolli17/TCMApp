@@ -1,5 +1,8 @@
 package de.tcmuckensturm.app.daten
 
+import de.tcmuckensturm.kern.KontoLoeschen
+import de.tcmuckensturm.kern.Kuendigung
+import de.tcmuckensturm.kern.Profil
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -11,164 +14,123 @@ class KontodatenServerTest : ServerTest() {
     private val daten by lazy { Kontodaten(client) }
 
     private val alt = mapOf(
-        "first_name" to "Max", "last_name" to "Muster", "title" to "", "phone" to "06201 1234",
-        "mobile" to "", "street" to "Am Platz 1", "postcode" to "69469", "city" to "Weinheim",
+        "vorname" to "Max", "nachname" to "Muster", "titel" to "", "telefon" to "06201 1234",
+        "mobil" to "", "strasse" to "Am Platz 1", "plz" to "69469", "ort" to "Weinheim",
     )
 
     @Test
     fun profilMandatForderungen() = runBlocking {
         server.rpc(
             "mein_profil",
-            """
-            [{"first_name":"Max","last_name":"Muster","title":null,"phone":"06201 1234","postcode":"69469",
-              "emergency_contact_name":"Erika","membership_number":"M-17","member_since":"2019-04-01",
-              "team_name":"Herren 40","is_team_captain":true,"spaeter_dazu":"x"}]
-            """,
+            """{"id":"p1","vorname":"Max","nachname":"Muster","titel":null,"telefon":"06201 1234","plz":"69469",
+                "notfall_name":"Erika","mitglied":true,"spaeter_dazu":"x"}""",
         )
         server.rpc(
-            "my_charges",
-            """
-            [{"id":"f1","kind":"beitrag","description":"Jahresbeitrag","period_label":"2026","amount_cents":18000,
-              "due_date":"2026-03-01","status":"open","member_name":"Max Muster","is_for_other":false},{"id":"f2"}]
-            """,
+            "meine_forderungen",
+            """[{"id":"f1","person_id":"p1","person":"Max","art":"beitrag","bezeichnung":"Jahresbeitrag","zeitraum":"2026",
+                 "betrag_cent":18000,"faellig_ab":"2026-03-01","stand":"offen"},{"id":"f2"}]""",
         )
         server.rpc(
             "mein_mandat",
-            """[{"reference":"TCM-0017","signed_on":"2024-01-15","status":"active","holder":"Max Muster","bank_name":"Volksbank","iban_last4":"3000"}]""",
+            """{"mandat":{"id":"md1","referenz":"TCM-0017","erteilt_am":"2024-01-15","stand":"aktiv"},"braucht_mandat":true}""",
         )
 
-        val profil = daten.profil()!!
-        assertEquals("Herren 40", profil.teamName)
-        assertEquals(true, profil.isTeamCaptain)
-        // Fuer das Formular wird aus null der leere Text.
-        assertEquals("", profil.werte["title"])
-        assertEquals("Erika", profil.werte["emergency_contact_name"])
-        assertEquals(11, profil.werte.size)
+        val profil = daten.profil()
+        assertEquals("Max", profil.vorname)
+        assertEquals("Erika", profil.notfallName)
+        assertNull(profil.titel)
+        assertEquals(true, profil.mitglied)
 
         val forderungen = daten.forderungen()
-        assertEquals(18000, forderungen[0].amountCents)
-        assertNull(forderungen[1].amountCents)
-        assertEquals("3000", daten.mandat()?.ibanLast4)
+        assertEquals(18000, forderungen[0].betragCent)
+        assertEquals("offen", forderungen[0].stand)
+        // Eine kaputte Zeile wird gelesen, ohne zu werfen.
+        assertEquals(0, forderungen[1].betragCent)
+        assertEquals("TCM-0017", daten.mandat().mandat?.referenz)
+        assertEquals(true, daten.mandat().brauchtMandat)
 
-        // Ohne Zugang oder ohne aktives Mandat: keine Zeile.
-        server.rpc("mein_profil", "[]")
-        server.rpc("mein_mandat", "[]")
-        assertNull(daten.profil())
-        assertNull(daten.mandat())
+        // Ohne Antwort stehen leere Werte da; nichts wirft.
+        server.rpc("mein_profil", "null")
+        server.rpc("mein_mandat", "null")
+        server.rpc("meine_forderungen", "{}")
+        assertEquals("", daten.profil().vorname)
+        assertNull(daten.mandat().mandat)
+        assertEquals(emptyList<Any>(), daten.forderungen())
     }
 
     @Test
-    fun merkmaleFragenMitDerEigenenKennung() = runBlocking {
-        server.rpc("ich", """[{"member_id":"m1"}]""")
+    fun merkmale() = runBlocking {
         server.rpc(
-            "member_attributes",
+            "meine_merkmale",
             """
-            [{"code":"trikot","name":"Trikotgröße","value_kind":"list","multiple":false,
-              "optionen":[{"value":"m","label":"M"},{"value":"l"}],"option_value":"m","option_label":"M",
-              "self_editable":true,"darf_ich":true},
-             {"code":"foto","name":"Fotos","value_kind":"boolean","text_value":null}]
+            [{"code":"trikot","name":"Trikotgröße","wertart":"liste","mehrfach":false,
+              "optionen":[{"wert":"m","bezeichnung":"M"},{"wert":"l"}],"option_wert":"m","option_bezeichnung":"M",
+              "selbst_aenderbar":true,"darf_ich":true},
+             {"code":"foto","name":"Fotos","wertart":"ja_nein","textwert":null}]
             """,
         )
         val merkmale = daten.merkmale()
         assertEquals(listOf("trikot", "foto"), merkmale.map { it.code })
-        assertEquals(listOf("m", "l"), merkmale[0].optionen?.map { it.value })
-        assertNull(merkmale[0].optionen?.get(1)?.label)
-        assertEquals("""{"p_member_id":"m1"}""", server.rpcAnfrage("member_attributes").parameter)
+        assertEquals(listOf("m", "l"), merkmale[0].optionen?.map { it.wert })
+        assertNull(merkmale[0].optionen?.get(1)?.bezeichnung)
+        // Die Person bestimmt der Kopf, nicht ein Parameter.
+        assertEquals("{}", server.rpcAnfrage("meine_merkmale").parameter)
     }
 
-    /** Kiosk oder ohne Zugang: keine member_id, also auch keine Frage nach Merkmalen. */
-    @Test
-    fun merkmaleOhneMitglied() = runBlocking {
-        server.rpc("ich", "[]")
-        assertEquals(emptyList<MerkmalZeile>(), daten.merkmale())
-        assertNull(daten.meineId())
-        assertTrue(server.rpcs("member_attributes").isEmpty())
-    }
-
-    /** Nur was sich geaendert hat, geht hinaus - getrimmt; ein leerer Text leert das Feld. */
+    /** Nur was sich geaendert hat, geht hinaus - getrimmt; ein leerer Text wird null. */
     @Test
     fun speichereProfilSchicktNurGeaendertes() = runBlocking {
-        server.rpc("save_my_profile", Antwort.LEER)
-        val neu = alt + mapOf("mobile" to " 0170 1234567 ", "phone" to "")
+        server.rpc("person_aendern", Antwort.LEER)
+        val neu = alt + mapOf("mobil" to " 0170 1234567 ", "telefon" to "")
         assertEquals(Ergebnis.erfolg("Gespeichert."), daten.speichereProfil(neu, alt))
-        assertEquals("""{"p_mobile":"0170 1234567","p_phone":""}""", server.rpcAnfrage("save_my_profile").parameter)
+        assertEquals(
+            """{"p_aenderung":{"telefon":null,"mobil":"0170 1234567"}}""",
+            server.rpcAnfrage("person_aendern").parameter,
+        )
     }
 
     @Test
     fun speichereProfilPrueftVorDemAbsenden() = runBlocking {
         assertEquals(Ergebnis.fehler("Nichts geändert."), daten.speichereProfil(alt, alt))
         assertEquals(
-            Ergebnis.fehler("Postleitzahl muss fünfstellig sein.", "postcode"),
-            daten.speichereProfil(alt + ("postcode" to "6946"), alt),
+            Ergebnis.fehler("Der Vorname fehlt oder ist zu lang.", "vorname"),
+            daten.speichereProfil(alt + ("vorname" to " "), alt),
         )
-        assertEquals(Ergebnis.fehler("Vorname fehlt.", "first_name"), daten.speichereProfil(alt + ("first_name" to " "), alt))
+        assertEquals(
+            Ergebnis.fehler(Profil.NOTFALL_PAAR_TEXT, "notfall_telefon"),
+            daten.speichereProfil(alt + ("notfall_name" to "Erika"), alt),
+        )
         assertTrue(server.anfragen.isEmpty())
     }
 
     @Test
     fun speichereProfilMeldetDenFehlerDerDatenbank() = runBlocking {
-        val neu = alt + ("city" to "Hemsbach")
-        server.rpc("save_my_profile", Antwort.dbFehler("Du bist nicht angemeldet."))
+        val neu = alt + ("ort" to "Hemsbach")
+        server.rpc("person_aendern", Antwort.dbFehler("Du bist nicht angemeldet."))
         assertEquals(Ergebnis.fehler("Du bist nicht angemeldet."), daten.speichereProfil(neu, alt))
-        server.rpc("save_my_profile", Antwort.SITZUNG_ABGELAUFEN)
+        server.rpc("person_aendern", Antwort.SITZUNG_ABGELAUFEN)
         assertEquals(Ergebnis.fehler(ALLGEMEIN), daten.speichereProfil(neu, alt))
         server.ohneNetz = true
         assertEquals(Ergebnis.fehler(KEINE_VERBINDUNG), daten.speichereProfil(neu, alt))
     }
 
-    @Test
-    fun notfallkontakt() = runBlocking {
-        server.rpc("save_my_notfallkontakt", Antwort.LEER)
-        val r = daten.speichereNotfallkontakt(
-            mapOf("emergency_contact_name" to " Erika Muster ", "emergency_contact_phone" to "0170 1", "emergency_contact_relation" to ""),
-        )
-        assertEquals(Ergebnis.erfolg("Notfallkontakt gespeichert."), r)
-        // Immer alle drei: leere Texte macht die RPC zu null.
-        assertEquals(
-            """{"p_name":"Erika Muster","p_phone":"0170 1","p_relation":""}""",
-            server.rpcAnfrage("save_my_notfallkontakt").parameter,
-        )
-
-        // Eine Nummer ohne Namen faengt die App ab.
-        assertEquals(
-            Ergebnis.fehler("Zur Notfallnummer gehört auch ein Name.", "emergency_contact_name"),
-            daten.speichereNotfallkontakt(mapOf("emergency_contact_phone" to "0170 1")),
-        )
-        assertEquals(1, server.anfragen.size)
-
-        // Den Constraint der Datenbank uebersetzt translateDbError.
-        server.rpc(
-            "save_my_notfallkontakt",
-            Antwort.dbFehler(
-                """new row for relation "members" violates check constraint "members_emergency_contact_paarweise"""",
-                code = "23514",
-            ),
-        )
-        assertEquals(
-            Ergebnis.fehler("Zur Notfallnummer gehört auch ein Name."),
-            daten.speichereNotfallkontakt(mapOf("emergency_contact_name" to "Erika")),
-        )
-    }
-
-    /** Der Bereich Tennis kommt aus my_onboarding und geht ueber save_my_tennis - wie im Onboarding. */
+    /** LK und nuLiga-ID gehen immer beide mit; leer wird null. */
     @Test
     fun tennis() = runBlocking {
-        server.rpc("my_onboarding", """{"tennis":{"tennis_lk":"12.3","nuliga_id":"12345678","mannschaft_interesse":true}}""")
-        server.rpc("save_my_tennis", Antwort.LEER)
-        assertEquals(OnboardingZustand.Tennis("12.3", "12345678", true), daten.tennis())
-        assertEquals(Ergebnis.erfolg("Gespeichert."), daten.speichereTennis(" 11,5 ", "", mannschaftInteresse = false))
-        // Das Interesse geht immer mit; leere Felder fehlen, statt null zu sein.
-        assertEquals("""{"p_mannschaft_interesse":false,"p_tennis_lk":"11,5"}""", server.rpcAnfrage("save_my_tennis").parameter)
-
-        server.rpc("my_onboarding", "null")
-        assertNull(daten.tennis())
+        server.rpc("person_aendern", Antwort.LEER)
+        assertEquals(Ergebnis.erfolg("Gespeichert."), daten.speichereTennis(" 11,5 ", ""))
+        assertEquals(
+            """{"p_aenderung":{"lk":"LK11,5","nuliga_id":null}}""",
+            server.rpcAnfrage("person_aendern").parameter,
+        )
+        assertEquals(Ergebnis.fehler(Profil.NULIGA_ID_FEHLER, "lk"), daten.speichereTennis("", "x".repeat(41)))
+        assertEquals(1, server.anfragen.size)
     }
 
     @Test
     fun merkmalSetzenUndEntfernen() = runBlocking {
-        server.rpc("ich", """[{"member_id":"m1"}]""")
-        server.rpc("set_member_attribute", Antwort.LEER)
-        server.rpc("remove_member_attribute", Antwort.LEER)
+        server.rpc("merkmal_setzen", Antwort.LEER)
+        server.rpc("merkmal_entfernen", Antwort.LEER)
 
         assertEquals(Ergebnis.erfolg("Gespeichert."), daten.setzeMerkmal("trikot", option = "l"))
         assertEquals(Ergebnis.erfolg("Gespeichert."), daten.setzeMerkmal("hinweis", text = "Linkshänder"))
@@ -176,90 +138,66 @@ class KontodatenServerTest : ServerTest() {
         assertEquals(Ergebnis.erfolg("Entfernt."), daten.entferneMerkmal("foto"))
         // Optionale Parameter fehlen, statt null zu sein.
         assertEquals(
-            listOf(
-                """{"p_member_id":"m1","p_option_value":"l","p_type_code":"trikot"}""",
-                """{"p_member_id":"m1","p_text_value":"Linkshänder","p_type_code":"hinweis"}""",
-            ),
-            server.rpcs("set_member_attribute").map { it.parameter },
+            listOf("""{"p_code":"trikot","p_option":"l"}""", """{"p_code":"hinweis","p_textwert":"Linkshänder"}"""),
+            server.rpcs("merkmal_setzen").map { it.parameter },
         )
         assertEquals(
-            listOf(
-                """{"p_member_id":"m1","p_option_value":"l","p_type_code":"trikot"}""",
-                """{"p_member_id":"m1","p_type_code":"foto"}""",
-            ),
-            server.rpcs("remove_member_attribute").map { it.parameter },
+            listOf("""{"p_code":"trikot","p_option":"l"}""", """{"p_code":"foto"}"""),
+            server.rpcs("merkmal_entfernen").map { it.parameter },
         )
-    }
 
-    @Test
-    fun merkmalFehler() = runBlocking {
-        // Ohne Mitglied wird gar nicht erst geschrieben.
-        server.rpc("ich", "[]")
-        assertEquals(Ergebnis.fehler("Nicht angemeldet."), daten.setzeMerkmal("trikot", option = "l"))
-        assertTrue(server.rpcs("set_member_attribute").isEmpty())
-
-        server.rpc("ich", """[{"member_id":"m1"}]""")
-        server.rpc("set_member_attribute", VERBOTEN)
+        server.rpc("merkmal_setzen", VERBOTEN)
         assertEquals(Ergebnis.fehler(KEIN_RECHT), daten.setzeMerkmal("trikot", option = "l"))
-
-        // Scheitert schon ich(), steht dessen Satz im Formular.
-        server.ohneNetz = true
-        assertEquals(Ergebnis.fehler(KEINE_VERBINDUNG), daten.entferneMerkmal("trikot"))
     }
 
     @Test
-    fun kontoloeschung() = runBlocking {
-        server.rpc("konto_loeschung_beantragen", "true")
+    fun kuendigen() = runBlocking {
+        server.rpc("kuendigen", Antwort.LEER)
+        server.rpc("kuendigung_zuruecknehmen", Antwort.LEER)
+        assertEquals(Ergebnis.erfolg(Kuendigung.EINGEREICHT), daten.kuendigen("  Ich ziehe um.  "))
+        assertEquals(Ergebnis.erfolg(Kuendigung.EINGEREICHT), daten.kuendigen(" "))
+        // Ohne Grund fehlt der Parameter.
         assertEquals(
-            Ergebnis.erfolg("Dein Antrag ist eingegangen. Der Vorstand meldet sich bei dir."),
-            daten.beantrageKontoloeschung("  Ich ziehe um.  "),
+            listOf("""{"p_grund":"Ich ziehe um."}""", "{}"),
+            server.rpcs("kuendigen").map { it.parameter },
         )
-        // Ein zweiter Antrag binnen 24 Stunden ist kein Fehler.
-        server.rpc("konto_loeschung_beantragen", "false")
-        assertEquals(
-            Ergebnis.erfolg("Dein Antrag liegt schon vor. Der Vorstand kümmert sich darum."),
-            daten.beantrageKontoloeschung(""),
-        )
-        // Ohne Nachricht fehlt der Parameter.
-        assertEquals(
-            listOf("""{"p_nachricht":"Ich ziehe um."}""", "{}"),
-            server.rpcs("konto_loeschung_beantragen").map { it.parameter },
-        )
+        assertEquals(Ergebnis.fehler(Kuendigung.GRUND_ZU_LANG, "grund"), daten.kuendigen("x".repeat(501)))
+        assertEquals(2, server.rpcs("kuendigen").size)
 
-        // Zu lang: gar nicht erst abschicken.
-        assertEquals(
-            Ergebnis.fehler("Die Nachricht ist zu lang (höchstens 1000 Zeichen)."),
-            daten.beantrageKontoloeschung("x".repeat(1001)),
-        )
-        assertEquals(2, server.anfragen.size)
+        assertEquals(Ergebnis.erfolg(Kuendigung.ZURUECKGENOMMEN), daten.kuendigungZuruecknehmen())
+        server.rpc("kuendigen", Antwort.dbFehler("Die Kündigung liegt schon vor."))
+        assertEquals(Ergebnis.fehler("Die Kündigung liegt schon vor."), daten.kuendigen(null))
+    }
 
-        server.rpc("konto_loeschung_beantragen", Antwort.dbFehler("Du bist nicht angemeldet."))
-        assertEquals(Ergebnis.fehler("Du bist nicht angemeldet."), daten.beantrageKontoloeschung(""))
-        server.ohneNetz = true
-        assertEquals(Ergebnis.fehler(KEINE_VERBINDUNG), daten.beantrageKontoloeschung(""))
+    @Test
+    fun kontoLoeschen() = runBlocking {
+        server.rpc("konto_loeschen_pruefen", """["Deine Mitgliedschaft läuft noch."]""")
+        assertEquals(listOf("Deine Mitgliedschaft läuft noch."), daten.loeschHindernisse())
+
+        server.rpc("konto_loeschen", Antwort.LEER)
+        assertEquals(Ergebnis.erfolg(KontoLoeschen.GELOESCHT), daten.kontoLoeschen(" Muster ", "Muster"))
+        assertEquals("""{"p_bestaetigung":"Muster"}""", server.rpcAnfrage("konto_loeschen").parameter)
+        // Falscher Nachname: gar nicht erst abschicken.
+        assertEquals(false, daten.kontoLoeschen("Mustermann", "Muster").ok)
+        assertEquals(1, server.rpcs("konto_loeschen").size)
     }
 
     @Test
     fun lesefehlerWerdenUebersetzt() = runBlocking {
         val aufrufe: Map<String, suspend () -> Any?> = mapOf(
             "mein_profil" to { daten.profil() },
-            "ich" to { daten.meineId() },
-            "my_charges" to { daten.forderungen() },
+            "meine_forderungen" to { daten.forderungen() },
             "mein_mandat" to { daten.mandat() },
-            "my_onboarding" to { daten.tennis() },
+            "mein_beitrag" to { daten.beitrag() },
+            "meine_lastschriften" to { daten.lastschriften() },
+            "meine_merkmale" to { daten.merkmale() },
         )
         for ((rpc, aufruf) in aufrufe) {
             server.rpc(rpc, VERBOTEN)
             assertEquals(rpc, KEIN_RECHT, meldung(aufruf))
             server.rpc(rpc, Antwort.SITZUNG_ABGELAUFEN)
             assertEquals(rpc, ALLGEMEIN, meldung(aufruf))
-            server.rpc(rpc, "kein json")
-            assertEquals(rpc, ALLGEMEIN, meldung(aufruf))
         }
-        // Die Kennung kommt, aber die Merkmale nicht.
-        server.rpc("ich", """[{"member_id":"m1"}]""")
-        server.rpc("member_attributes", VERBOTEN)
-        assertEquals(KEIN_RECHT, meldung { daten.merkmale() })
         server.ohneNetz = true
         for ((rpc, aufruf) in aufrufe) assertEquals(rpc, KEINE_VERBINDUNG, meldung(aufruf))
     }

@@ -4,12 +4,12 @@
  *
  * Derselbe Assistent wie im Web, in der Expo-App und in iOS: Reihenfolge,
  * Titel und welche Schritte Pflicht sind, kommen aus kern/Onboarding.kt
- * (onboardingSchritte), was erledigt ist, aus my_onboarding(). Gespeichert
+ * (onboardingSchritte), was erledigt ist, aus mein_onboarding(). Gespeichert
  * wird je Schritt ueber die Onboarding-RPCs (daten/Onboardingdaten.kt); die
  * Datenbank prueft alles noch einmal selbst.
  *
- * Mit dem SEPA-Mandat ruft der Assistent complete_onboarding() - dann ist
- * das Konto freigeschaltet. Einwilligungen, Tennis und App-Einstellungen
+ * Nach dem letzten Schritt vor den freiwilligen ruft der Assistent
+ * onboarding_abschliessen() - dann ist das Konto freigeschaltet. Einwilligungen, Tennis und Benachrichtigungen
  * folgen danach, lassen sich ueberspringen und bleiben im Konto erreichbar.
  * Fertig (oder kein Mitglied, etwa der Kiosk) geht es ueber
  * Sitzung.onboardingVerlassen() in die Tabs.
@@ -98,6 +98,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
+import de.tcmuckensturm.app.bildschirme.HandelnHinweis
 import de.tcmuckensturm.app.bildschirme.Hinweis
 import de.tcmuckensturm.app.bildschirme.Kapsel
 import de.tcmuckensturm.app.bildschirme.Kicker
@@ -130,10 +131,9 @@ interface OnboardingAktionen {
     suspend fun schliesseAb(): Abschluss
     suspend fun speichereStammdaten(werte: Map<String, String>): Ergebnis
     suspend fun akzeptiereDokumente(codes: List<String>): Ergebnis
-    suspend fun speichereErziehungsberechtigte(name: String, email: String, telefon: String, zustimmung: Boolean): Ergebnis
-    suspend fun speichereNotfallkontakt(name: String, telefon: String, verhaeltnis: String): Ergebnis
+    suspend fun speichereNotfallkontakt(name: String, telefon: String, beziehung: String): Ergebnis
     suspend fun erteileMandat(iban: String, kontoinhaber: String, bestaetigt: Boolean): Ergebnis
-    suspend fun speichereTennis(lk: String, nuligaId: String, mannschaftInteresse: Boolean): Ergebnis
+    suspend fun speichereTennis(lk: String, nuligaId: String): Ergebnis
     suspend fun setzeMerkmal(code: String, option: String): Ergebnis
     suspend fun entferneMerkmal(code: String): Ergebnis
 
@@ -143,21 +143,18 @@ interface OnboardingAktionen {
 
 /** Im Betrieb: Onboardingdaten, Merkmale ueber Kontodaten, das Passwort ueber die Sitzung. */
 class SitzungsOnboarding(private val sitzung: Sitzung) : OnboardingAktionen {
-    private val daten = Onboardingdaten(sitzung.client)
-    private val konto = Kontodaten(sitzung.client)
+    private val daten = Onboardingdaten(sitzung.client, sitzung.handeln)
+    private val konto = Kontodaten(sitzung.client, sitzung.handeln)
 
     override suspend fun laden() = daten.laden()
     override suspend fun schliesseAb() = daten.schliesseAb()
     override suspend fun speichereStammdaten(werte: Map<String, String>) = daten.speichereStammdaten(werte)
     override suspend fun akzeptiereDokumente(codes: List<String>) = daten.akzeptiereDokumente(codes)
-    override suspend fun speichereErziehungsberechtigte(name: String, email: String, telefon: String, zustimmung: Boolean) =
-        daten.speichereErziehungsberechtigte(name, email, telefon, zustimmung)
-    override suspend fun speichereNotfallkontakt(name: String, telefon: String, verhaeltnis: String) =
-        daten.speichereNotfallkontakt(name, telefon, verhaeltnis)
+    override suspend fun speichereNotfallkontakt(name: String, telefon: String, beziehung: String) =
+        daten.speichereNotfallkontakt(name, telefon, beziehung)
     override suspend fun erteileMandat(iban: String, kontoinhaber: String, bestaetigt: Boolean) =
         daten.erteileMandat(iban, kontoinhaber, bestaetigt)
-    override suspend fun speichereTennis(lk: String, nuligaId: String, mannschaftInteresse: Boolean) =
-        daten.speichereTennis(lk, nuligaId, mannschaftInteresse)
+    override suspend fun speichereTennis(lk: String, nuligaId: String) = daten.speichereTennis(lk, nuligaId)
     override suspend fun setzeMerkmal(code: String, option: String) = konto.setzeMerkmal(code, option = option)
     override suspend fun entferneMerkmal(code: String) = konto.entferneMerkmal(code)
     override suspend fun passwortSpeichern(neu: String) = sitzung.passwortSpeichern(neu)
@@ -250,12 +247,13 @@ class OnboardingModell(
 
         val liste = neu.schritte
         val hier = liste.indexOfFirst { it.key == aktuell }.coerceAtLeast(0)
-        val sepaHier = liste.indexOfFirst { it.key == Onboarding.letzterPflichtschritt }.coerceAtLeast(0)
+        val grenze = OnboardingLogik.letzterVorAbschluss(liste)
 
-        if (!_stand.value.freigeschaltet && hier >= sepaHier) {
+        if (!_stand.value.freigeschaltet && hier >= grenze) {
             val abschluss = aktionen.schliesseAb()
             if (!abschluss.ergebnis.ok) {
-                val ziel = abschluss.fehlt.firstOrNull() ?: return abschluss.ergebnis
+                // Die Datenbank nennt, was fehlt; der Assistent springt zum ersten offenen Pflichtschritt.
+                val ziel = neu.naechsterPflichtschritt ?: return abschluss.ergebnis
                 _stand.update { it.copy(schritt = ziel, hinweis = abschluss.ergebnis) }
                 return Ergebnis.erfolg("")
             }
@@ -268,6 +266,12 @@ class OnboardingModell(
         }
         _stand.update { it.copy(schritt = liste[hier + 1].key) }
         return Ergebnis.erfolg("")
+    }
+
+    /** Der Umschalter hat gewechselt: das Onboarding der anderen Person von vorn. */
+    fun personGewechselt() {
+        _stand.update { OnboardingStand() }
+        erstesLaden()
     }
 }
 
@@ -296,6 +300,7 @@ fun OnboardingBildschirm() {
     val stand by modell.stand.collectAsStateWithLifecycle()
 
     LaunchedEffect(Unit) { modell.starten() }
+    LaunchedEffect(sitzung) { sitzung.handeln.wechsel.collect { modell.personGewechselt() } }
 
     OnboardingAnsicht(
         stand = stand,
@@ -309,6 +314,7 @@ fun OnboardingBildschirm() {
         pushSchalter = { PushSchalter(symbol = true, beschreibung = it) },
         gefeiert = modell::gefeiert,
         verlassen = sitzung::onboardingVerlassen,
+        hinweisZeile = { HandelnHinweis(sitzung.handeln) },
     )
 }
 
@@ -326,6 +332,8 @@ fun OnboardingAnsicht(
     /** Weg von der Seite "freigeschaltet"; null heisst: der naechste Schritt. */
     gefeiert: (OnboardingSchrittKey?) -> Unit = {},
     verlassen: () -> Unit = {},
+    /** "Du handelst für …" mit "Zurück zu mir"; in den Screenshot-Tests leer. */
+    hinweisZeile: @Composable () -> Unit = {},
 ) {
     val fuss: @Composable () -> Unit = { OnboardingFusszeile(webLink) }
     when (val laden = stand.laden) {
@@ -354,7 +362,8 @@ fun OnboardingAnsicht(
             val (aktuell, index) = OnboardingLogik.aktuell(stand.schritt, zustand)
             val info = schritte[index]
             val erster = OnboardingLogik.ersterErreichbarer(schritte, stand.freigeschaltet)
-            val zurueckZu: (() -> Unit)? = if (index > erster) ({ zurueck(schritte[index - 1].key) }) else null
+            val zurueckZu: (() -> Unit)? =
+                if (index > erster) schritte[index - 1].key?.let { vorher -> { zurueck(vorher) } } else null
             val kontext = OnboardingKontext(
                 zustand = zustand,
                 aktionen = aktionen,
@@ -380,6 +389,7 @@ fun OnboardingAnsicht(
                     style = Entwurf.schrift(16.sp).copy(lineHeight = 22.sp),
                     color = TcmTheme.farben.ink2,
                 )
+                hinweisZeile()
                 stand.hinweis?.let { Hinweis(it.meldung, ok = it.ok) }
                 // Je Schritt ein frisches Formular.
                 key(aktuell) {
@@ -387,9 +397,8 @@ fun OnboardingAnsicht(
                         OnboardingSchrittKey.PASSWORT -> SchrittPasswort(kontext)
                         OnboardingSchrittKey.STAMMDATEN -> SchrittStammdaten(kontext)
                         OnboardingSchrittKey.RECHTLICHES -> SchrittRechtliches(kontext)
-                        OnboardingSchrittKey.ERZIEHUNGSBERECHTIGTE -> SchrittErziehungsberechtigte(kontext)
                         OnboardingSchrittKey.NOTFALLKONTAKT -> SchrittNotfallkontakt(kontext)
-                        OnboardingSchrittKey.SEPA -> SchrittSepa(kontext)
+                        OnboardingSchrittKey.MANDAT -> SchrittMandat(kontext)
                         OnboardingSchrittKey.EINWILLIGUNGEN -> SchrittEinwilligungen(kontext)
                         OnboardingSchrittKey.TENNIS -> SchrittTennis(kontext)
                         OnboardingSchrittKey.EINSTELLUNGEN -> SchrittEinstellungen(kontext)

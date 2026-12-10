@@ -74,8 +74,6 @@ import de.tcmuckensturm.app.TcmApp
 import de.tcmuckensturm.app.bildschirme.GedeckelteSchrift
 import de.tcmuckensturm.app.bildschirme.home.HomeGraph
 import de.tcmuckensturm.app.bildschirme.home.homeGraph
-import de.tcmuckensturm.app.bildschirme.konto.KontoMannschaft
-import de.tcmuckensturm.app.bildschirme.konto.LocalZuMannschaft
 import de.tcmuckensturm.app.bildschirme.konto.kontoGraph
 import de.tcmuckensturm.app.bildschirme.plaetze.LocalPlaetzeZustand
 import de.tcmuckensturm.app.bildschirme.plaetze.LocalZuPlaetze
@@ -168,10 +166,6 @@ fun HauptTabsInhalt(
             }
         },
     ) { innen ->
-        val zuMannschaft: () -> Unit = {
-            zuTab(HauptTab.KONTO)
-            nav.navigate(KontoMannschaft) { launchSingleTop = true }
-        }
         // Die Sicht der Plaetze (Belegung | Spiele) lebt hier, damit Home gezielt hinfuehrt.
         val plaetze = remember { PlaetzeZustand() }
         val zuPlaetze: (PlaetzeZiel) -> Unit = { z ->
@@ -193,7 +187,6 @@ fun HauptTabsInhalt(
         CompositionLocalProvider(
             LocalZuTab provides zuTab,
             LocalZuNeuigkeiten provides zuNeuigkeiten,
-            LocalZuMannschaft provides zuMannschaft,
             LocalPlaetzeZustand provides plaetze,
             LocalZuPlaetze provides zuPlaetze,
         ) {

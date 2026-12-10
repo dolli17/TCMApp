@@ -83,7 +83,7 @@ class BildschirmfotoTest {
 
     @Test
     fun keinZugang() = foto("kein-zugang", dunkel = false) {
-        KeinZugangInhalt(ZugangsGrund.AUSGETRETEN, kontakt = "https://dev.tennisclub-muckensturm.de/impressum#kontakt") {}
+        KeinZugangInhalt(ZugangsGrund.GELOESCHT, kontakt = "https://dev.tennisclub-muckensturm.de/impressum#kontakt") {}
     }
 
     @Test

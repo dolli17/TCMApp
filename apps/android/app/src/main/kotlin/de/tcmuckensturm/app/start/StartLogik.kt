@@ -1,17 +1,18 @@
 /*
  * Die Weiche
  *
- * Entspricht apps/mobile/app/index.tsx und App/StartLogik.swift der iOS-App:
- * ohne Sitzung zur Anmeldung; mit Sitzung entscheidet public.mein_zugang().
- * Hat das Konto keinen Zugang mehr (ausgetreten, archiviert, gesperrt), geht
- * es auf "Kein Zugang" statt auf leere Seiten (B22); ist das Onboarding offen,
- * aufs Onboarding; sonst in die Tabs. Als reine Funktion, damit sie ohne Netz
- * testbar ist.
+ * Wie App/StartLogik.swift der iOS-App: ohne Sitzung zur Anmeldung; mit
+ * Sitzung entscheidet ich(). Hat das Konto keinen Zugang (keine Person,
+ * geloescht, gesperrt, pausiert), geht es auf "Kein Zugang" statt auf leere
+ * Seiten (B22); ist das Onboarding offen, aufs Onboarding; sonst in die Tabs.
+ * Wer angemeldet, aber kein Mitglied ist, kommt in die Tabs und sieht in
+ * Buchen und Getraenke einen Leerzustand mit dem Weg zum Antrag. Als reine
+ * Funktion, damit sie ohne Netz testbar ist.
  */
 
 package de.tcmuckensturm.app.start
 
-import de.tcmuckensturm.app.daten.Zugang
+import de.tcmuckensturm.kern.Ich
 import de.tcmuckensturm.kern.ZugangsGrund
 
 sealed interface StartZiel {
@@ -25,15 +26,14 @@ sealed interface StartZiel {
 
 object StartLogik {
     /**
-     * @param zugang die Zeile aus mein_zugang(); null, wenn das Lesen ausfiel
-     *   oder keine Zeile kam. Dann geht es in die Tabs wie in der Expo-App:
-     *   die Datenbank weist ein offenes Konto ohnehin selbst ab.
+     * @param ich die Antwort von ich(); null, wenn das Lesen ausfiel. Dann geht
+     *   es in die Tabs: die Datenbank weist ein Konto ohne Zugang ohnehin ab.
      */
-    fun ziel(angemeldet: Boolean, zugang: Zugang?): StartZiel {
+    fun ziel(angemeldet: Boolean, ich: Ich?): StartZiel {
         if (!angemeldet) return StartZiel.Anmelden
-        if (zugang == null) return StartZiel.Tabs
-        if (!zugang.zugang) return StartZiel.KeinZugang(ZugangsGrund.aus(zugang.grund))
-        return if (zugang.onboardingOffen) StartZiel.Onboarding else StartZiel.Tabs
+        if (ich == null) return StartZiel.Tabs
+        if (!ich.zugang) return StartZiel.KeinZugang(ZugangsGrund.aus(ich.grund))
+        return if (ich.onboardingOffen && !ich.theke) StartZiel.Onboarding else StartZiel.Tabs
     }
 
     /**

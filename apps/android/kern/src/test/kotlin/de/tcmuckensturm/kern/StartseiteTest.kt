@@ -42,7 +42,7 @@ class StartseiteTest {
         assertEquals("10.09.", Startseite.relativeTimeLabel(um("2026-09-10", "10:00"), jetzt))
     }
 
-    data class N(val id: String, override val createdAt: String, override val readAt: String?) : Benachrichtigungsdaten
+    data class N(val id: String, override val angelegtAm: String, override val gelesenAm: String?) : Benachrichtigungsdaten
 
     @Test
     fun startseitenNeuigkeiten() {
@@ -72,13 +72,13 @@ class StartseiteTest {
     }
 
     data class B(
-        override val startsAt: String,
-        override val endsAt: String,
-        override val kind: String? = "booking",
-        override val isOwn: Boolean? = null,
-        override val partnerWanted: Boolean? = null,
+        override val beginn: String,
+        override val ende: String,
+        override val sorte: String? = "buchung",
+        override val istEigene: Boolean? = null,
+        override val suchtMitspieler: Boolean? = null,
         override val frei: Int? = null,
-        override val seriesId: String? = null,
+        override val serieId: String? = null,
     ) : Zeitraum, Belegungsmerkmale
 
     @Test
@@ -89,7 +89,7 @@ class StartseiteTest {
         assertEquals(100.0 / 13, s.first().width, 0.0001)
         val rand = Startseite.timelineSegments(listOf(b("20:30", "22:00")), 480, 1260)
         assertEquals(100.0, rand.first().left + rand.first().width, 0.0001)
-        val serie = b("16:00", "19:00").copy(seriesId = "s1", isOwn = true)
+        val serie = b("16:00", "19:00").copy(serieId = "s1", istEigene = true)
         assertEquals(TimelineKind.SERIE, Startseite.timelineSegments(listOf(serie), 480, 1260).first().art)
         assertTrue(Startseite.timelineSegments(listOf(b("06:00", "07:00")), 480, 1260).isEmpty())
         assertEquals(0.0, Startseite.timelinePosition(360, 480, 1260))
@@ -99,16 +99,15 @@ class StartseiteTest {
 
     @Test
     fun notificationSymbolUndZiel() {
-        assertEquals(NotificationSymbol.STORNO, Startseite.notificationSymbol("booking_cancelled"))
-        assertEquals(NotificationSymbol.PLATZ, Startseite.notificationSymbol("booking_created"))
-        assertEquals(NotificationSymbol.PLATZ, Startseite.notificationSymbol("player_left"))
-        assertEquals(NotificationSymbol.GELD, Startseite.notificationSymbol("charge_created"))
-        assertEquals(NotificationSymbol.PERSON, Startseite.notificationSymbol("application_new"))
-        assertEquals(NotificationSymbol.STORNO, Startseite.notificationSymbol("event_cancelled"))
-        assertEquals(NotificationSymbol.GLOCKE, Startseite.notificationSymbol("sonstwas"))
-        assertNull(Startseite.notificationZiel(null))
-        assertNull(Startseite.notificationZiel(""))
-        assertEquals("/verein/veranstaltung/e1", Startseite.notificationZiel("e1")?.app)
+        assertEquals(NotificationSymbol.STORNO, Benachrichtigungen.notificationSymbol("buchung_storniert", "buchung"))
+        assertEquals(NotificationSymbol.PLATZ, Benachrichtigungen.notificationSymbol("buchung_angelegt", "buchung"))
+        assertEquals(NotificationSymbol.GELD, Benachrichtigungen.notificationSymbol("forderung_angelegt", "geld"))
+        assertEquals(NotificationSymbol.PERSON, Benachrichtigungen.notificationSymbol("antrag_neu", "mitgliedschaft"))
+        assertEquals(NotificationSymbol.STORNO, Benachrichtigungen.notificationSymbol("veranstaltung_abgesagt", "veranstaltung"))
+        assertEquals(NotificationSymbol.GLOCKE, Benachrichtigungen.notificationSymbol("sonstwas", null))
+        assertNull(Benachrichtigungen.notificationZiel(null))
+        assertNull(Benachrichtigungen.notificationZiel(""))
+        assertEquals("/verein/veranstaltung/e1", Benachrichtigungen.notificationZiel("e1")?.app)
     }
 
     @Test

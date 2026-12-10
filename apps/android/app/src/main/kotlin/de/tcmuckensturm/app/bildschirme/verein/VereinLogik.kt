@@ -38,7 +38,7 @@ enum class VereinReiter(val wert: String, val label: String) {
 object VereinLogik {
     // ---- Getraenke ----
 
-    private val quelle = mapOf("kiosk" to "Theke", "bar_duty" to "Thekendienst", "app" to "App")
+    private val quelle = mapOf("theke" to "Theke", "verwaltung" to "Verwaltung", "app" to "App")
 
     /** Woher eine Entnahme kommt; Unbekanntes gilt als App. */
     fun quelleText(source: String?): String = quelle[source ?: ""] ?: "App"
@@ -53,14 +53,14 @@ object VereinLogik {
 
     /** Die Unterzeile in "Zuletzt": "Do., 29.10., 18:05 · App · zurückgenommen" */
     fun entnahmeZeile(g: EigenesGetraenk): String {
-        val zurueck = if (g.voidedAt != null) " · zurückgenommen" else ""
-        return "${zeitpunkt(g.createdAt)} · ${quelleText(g.source)}$zurueck"
+        val zurueck = if (g.storniertAm != null) " · zurückgenommen" else ""
+        return "${zeitpunkt(g.angelegtAm)} · ${quelleText(g.quelle)}$zurueck"
     }
 
     /** "2× Bier", eins ohne Zahl */
     fun entnahmeTitel(g: EigenesGetraenk): String {
-        val menge = g.quantity ?: 1
-        return "${if (menge > 1) "$menge× " else ""}${g.itemName ?: ""}"
+        val menge = g.menge ?: 1
+        return "${if (menge > 1) "$menge× " else ""}${g.getraenkName ?: ""}"
     }
 
     /** Kicker der Monatskarte: "Oktober · läuft noch" */
@@ -72,8 +72,8 @@ object VereinLogik {
 
     /** Unterzeile einer Kachel: "2,50 € · 0,5 l" */
     fun artikelZeile(a: Getraenk): String {
-        val preis = Geld.formatCents(a.priceCents ?: 0)
-        val d = a.description
+        val preis = Geld.formatCents(a.preisCent ?: 0)
+        val d = a.beschreibung
         return if (d.isNullOrEmpty()) preis else "$preis · $d"
     }
 
@@ -88,8 +88,8 @@ object VereinLogik {
     /** "1 Entnahme", "3 Entnahmen" - die Unterzeile von "Dein Monat". */
     fun entnahmenKurz(anzahl: Int): String = if (anzahl == 1) "1 Entnahme" else "$anzahl Entnahmen"
 
-    /** Die Kategorien der Karte (drink_items.category) auf Deutsch. */
-    private val kategorie = mapOf("drink" to "Getränke", "food" to "Essen & Snacks")
+    /** Die Kategorien der Karte (Enum getraenkekategorie) auf Deutsch. */
+    private val kategorie = mapOf("getraenk" to "Getränke", "speise" to "Essen & Snacks", "sonstiges" to "Weiteres")
 
     /** Eine Gruppe der Karte: Titel und Artikel in der Reihenfolge der Karte. */
     data class Kartengruppe(val titel: String, val artikel: List<Getraenk>)
@@ -102,22 +102,23 @@ object VereinLogik {
     fun kartengruppen(karte: List<Getraenk>): List<Kartengruppe> {
         val gruppen = linkedMapOf<String, MutableList<Getraenk>>()
         for (a in karte) {
-            val titel = kategorie[a.category ?: ""] ?: a.category?.trim()?.takeIf { it.isNotEmpty() } ?: "Weiteres"
+            val titel = kategorie[a.kategorie ?: ""] ?: a.kategorie?.trim()?.takeIf { it.isNotEmpty() } ?: "Weiteres"
             gruppen.getOrPut(titel) { mutableListOf() } += a
         }
         if (gruppen.size <= 1) return if (karte.isEmpty()) emptyList() else listOf(Kartengruppe("Getränkekarte", karte))
         return gruppen.map { (titel, artikel) -> Kartengruppe(titel, artikel) }
     }
 
-    fun stornoHinweis(minuten: Int): String = "Eine Entnahme lässt sich $minuten Minuten lang selbst zurücknehmen."
+    /** Wie lange, sagt die Datenbank je Entnahme (stornierbar_bis). */
+    const val STORNO_HINWEIS = "Eine Entnahme lässt sich kurz nach dem Eintragen selbst zurücknehmen."
 
     // ---- Veranstaltungen und Arbeitsdienst ----
 
     /** Arbeitsdienste haben ihren eigenen Reiter; unter "Veranstaltungen" steht der Rest. */
-    fun ohneArbeitsdienst(events: List<MitgliedEvent>): List<MitgliedEvent> = events.filter { it.kind != "arbeitsdienst" }
+    fun ohneArbeitsdienst(events: List<MitgliedEvent>): List<MitgliedEvent> = events.filter { it.art != "arbeitseinsatz" }
 
     /** Die Einsaetze im Reiter Arbeitsdienst. */
-    fun einsaetze(events: List<MitgliedEvent>): List<MitgliedEvent> = events.filter { it.kind == "arbeitsdienst" }
+    fun einsaetze(events: List<MitgliedEvent>): List<MitgliedEvent> = events.filter { it.art == "arbeitseinsatz" }
 
     /** Das laufende Jahr in Berliner Zeit. */
     fun jahr(jetzt: Instant): Int = Zeit.berlinDay(jetzt).take(4).toIntOrNull() ?: 0
@@ -129,50 +130,43 @@ object VereinLogik {
         else -> "Kommende Einsätze · $monat"
     }
 
-    /** "15.03. · bestätigt von Uwe Engel" bzw. "15.03. · noch nicht bestätigt" */
+    /** "15.03." - meine_arbeitsstunden kennt nur, was eingetragen ist; ohne Tag leer. */
     fun eintragZeile(e: ArbeitsdienstEintrag): String {
-        val datum = e.workedOn?.let { tag ->
-            val teile = tag.split("-")
-            if (teile.size == 3) "${teile[2]}.${teile[1]}." else tag
-        }
-        val stand = if (e.bestaetigt == true) {
-            e.erfasstVon?.trim()?.takeIf { it.isNotEmpty() }?.let { "bestätigt von $it" } ?: "bestätigt"
-        } else {
-            "noch nicht bestätigt"
-        }
-        return listOfNotNull(datum, stand).joinToString(" · ")
+        val tag = e.tag ?: return ""
+        val teile = tag.take(10).split("-")
+        return if (teile.size == 3) "${teile[2]}.${teile[1]}." else tag
     }
 
     /** Titel eines Eintrags; ohne Beschreibung "Arbeitsdienst". */
-    fun eintragTitel(e: ArbeitsdienstEintrag): String = e.description?.trim()?.takeIf { it.isNotEmpty() } ?: "Arbeitsdienst"
+    fun eintragTitel(e: ArbeitsdienstEintrag): String = e.beschreibung?.trim()?.takeIf { it.isNotEmpty() } ?: "Arbeitsdienst"
 
-    /** "4 h" */
-    fun eintragStunden(e: ArbeitsdienstEintrag): String = "${Veranstaltungen.stundenText(e.hours ?: 0.0)} h"
+    /** "4 h" - Stunden sind ganze Zahlen (Entscheidung vom 10.12.2026). */
+    fun eintragStunden(e: ArbeitsdienstEintrag): String = "${Veranstaltungen.stundenText(e.stunden ?: 0.0)} h"
 
     /** Rechts an einem kommenden Einsatz: "+4 h"; ohne Stunden oder vorbei nichts. */
     fun einsatzStunden(e: MitgliedEvent, vorbei: Boolean): String? {
-        val h = e.workHours ?: return null
-        if (e.kind != "arbeitsdienst" || h <= 0 || vorbei) return null
+        val h = e.stunden ?: return null
+        if (e.art != "arbeitseinsatz" || h <= 0 || vorbei) return null
         return "+${Veranstaltungen.stundenText(h)} h"
     }
 
     // ---- Veranstaltung im Detail ----
 
     /** Abgesagt ist abgesagt: dann zaehlt die Anmeldung nicht mehr, es gibt nur den Hinweis. */
-    fun dabei(e: MitgliedEvent): Boolean = e.status != "cancelled" && Veranstaltungen.eventIchDabei(e)
+    fun dabei(e: MitgliedEvent): Boolean = e.stand != "abgesagt" && Veranstaltungen.eventIchDabei(e)
 
     /** Steht die Forderung noch offen (oder kam zurueck) - oder ist sie schon im Einzug? */
-    fun forderungText(status: String?): String =
-        if (status in setOf("open", "notified", "returned")) "steht in deinem Konto unter „Offen“" else "ist im Einzug"
+    fun forderungText(stand: String?): String =
+        if (stand in setOf("offen", "angekuendigt", "ruecklaeufer", "zur_klaerung")) "steht in deinem Konto unter „Offen“" else "ist im Einzug"
 
     /** Die Zeile "Preis" in den Eckdaten. */
     fun preisHinweis(e: MitgliedEvent): String =
-        (if (e.companionsAllowed == true) "Auch für Begleitpersonen. " else "") +
+        (if (e.begleitpersonenErlaubt == true) "Auch für Begleitpersonen. " else "") +
             "Mit der Anmeldung steht der Betrag in deinem Konto und wird per Lastschrift eingezogen."
 
     /** Die Rueckfrage vor dem Abmelden. */
     fun abmeldenFrage(e: MitgliedEvent, now: Instant): String {
-        if (e.meinStatus != "waitlisted" && (e.feeCents ?: 0) != 0 && Veranstaltungen.eventSchlussVorbei(e, now)) {
+        if (e.meinStand != "wartend" && (e.gebuehrCent ?: 0) != 0 && Veranstaltungen.eventSchlussVorbei(e, now)) {
             return "Der Anmeldeschluss ist vorbei – die Gebühr bleibt trotzdem fällig. Wirklich abmelden?"
         }
         return "Wirklich abmelden?"
@@ -180,14 +174,14 @@ object VereinLogik {
 
     /** Der Knopf im Aenderungsformular, angemeldet mit Gebuehr mit dem neuen Betrag. */
     fun aenderungKnopf(e: MitgliedEvent, begleitpersonen: Int): String {
-        val fee = e.feeCents
-        if (fee == null || fee == 0 || e.meinStatus != "registered") return "Änderung sichern"
+        val fee = e.gebuehrCent
+        if (fee == null || fee == 0 || e.meinStand != "angemeldet") return "Änderung sichern"
         return "Änderung sichern · ${Geld.formatCents(Veranstaltungen.eventGebuehrCents(fee, begleitpersonen))}"
     }
 
     /** Unter "Begleitpersonen": der Preis je Person oder wer gemeint ist. */
     fun begleitHinweis(e: MitgliedEvent): String {
-        val fee = e.feeCents?.takeIf { it != 0 } ?: return "Familie, Freunde"
+        val fee = e.gebuehrCent?.takeIf { it != 0 } ?: return "Familie, Freunde"
         return "je ${Geld.formatCents(fee)}"
     }
 
@@ -198,20 +192,20 @@ object VereinLogik {
 
     /** Wenn es nichts zu tun gibt: warum nicht. */
     fun nichtsZuTun(e: MitgliedEvent, now: Instant): String = when {
-        e.status == "cancelled" -> "Diese Veranstaltung ist abgesagt."
+        e.stand == "abgesagt" -> "Diese Veranstaltung ist abgesagt."
         Veranstaltungen.eventVorbei(e, now) -> "Diese Veranstaltung ist vorbei."
-        e.registrationEnabled != true -> "Ohne Anmeldung – komm einfach vorbei."
+        e.mitAnmeldung != true -> "Ohne Anmeldung – komm einfach vorbei."
         Veranstaltungen.eventBegonnen(e, now) -> "Die Veranstaltung läuft schon."
         else -> "Der Anmeldeschluss ist vorbei."
     }
 
     /** Die Marken unter dem Kopf: Art und - abgesagt oder vorbei - der Stand. */
     fun marken(e: MitgliedEvent, now: Instant): List<MeineMarke> {
-        val art = e.kind ?: ""
+        val art = e.art ?: ""
         val liste = mutableListOf(
-            MeineMarke(Veranstaltungen.kindLabel[art] ?: art, Veranstaltungen.kindTon[art] ?: EventTon.GRAU),
+            MeineMarke(Veranstaltungen.artLabel[art] ?: art, Veranstaltungen.artTon[art] ?: EventTon.GRAU),
         )
-        if (e.status == "cancelled" || Veranstaltungen.eventVorbei(e, now)) {
+        if (e.stand == "abgesagt" || Veranstaltungen.eventVorbei(e, now)) {
             liste += Veranstaltungen.eventStatusMarke(e, now)
         }
         return liste
@@ -220,14 +214,14 @@ object VereinLogik {
     /** Was der Screenreader zu einer Karte der Liste sagt: "Titel, Fr 19 Uhr · Clubhaus, Angemeldet". */
     fun kartenBeschreibung(e: MitgliedEvent, now: Instant, aufforderung: Boolean = false): String {
         val marke = Veranstaltungen.eventMeineMarke(e, now, aufforderung)?.let { ", ${it.text}" } ?: ""
-        return "${e.title ?: ""}, ${Veranstaltungen.eventKartenZeit(e)}$marke"
+        return "${e.titel ?: ""}, ${Veranstaltungen.eventKartenZeit(e)}$marke"
     }
 
     // ---- Entwurf (wie VereinLogik.swift) ----
 
     /** Das Symbol einer Zeile der Karte: Glas fuer Bier und Wein, Tasse fuer Heisses, Besteck fuer Essen, sonst die Flasche. */
     fun artikelSymbol(a: Getraenk): ArtikelSymbol {
-        if (a.category == "food") return ArtikelSymbol.BESTECK
+        if (a.kategorie == "speise") return ArtikelSymbol.BESTECK
         val n = (a.name ?: "").lowercase()
         if (listOf("bier", "radler", "weizen", "pils", "wein", "sekt", "spritz").any { n.contains(it) } && !n.contains("wasser spritzig")) {
             return ArtikelSymbol.GLAS
@@ -238,9 +232,9 @@ object VereinLogik {
 
     /** "18:05 · App" unter einer Entnahme; der Tag steht darueber. */
     fun entnahmeUhrzeit(g: EigenesGetraenk): String {
-        val d = g.createdAt?.let(Zeit::datum) ?: return quelleText(g.source)
+        val d = g.angelegtAm?.let(Zeit::datum) ?: return quelleText(g.quelle)
         val z = d.atZone(Zeit.berlinZone)
-        return "%02d:%02d · %s".format(z.hour, z.minute, quelleText(g.source))
+        return "%02d:%02d · %s".format(z.hour, z.minute, quelleText(g.quelle))
     }
 
     /** Die Entnahmen je Tag, in der Reihenfolge der Liste: "Heute", "Gestern", sonst "Do, 26. November". */
@@ -249,7 +243,7 @@ object VereinLogik {
         val gestern = Zeit.berlinDay(jetzt.minusSeconds(86_400))
         val ergebnis = LinkedHashMap<String, MutableList<EigenesGetraenk>>()
         for (g in liste) {
-            val d = g.createdAt?.let(Zeit::datum)
+            val d = g.angelegtAm?.let(Zeit::datum)
             val tag = d?.let(Zeit::berlinDay) ?: ""
             val titel = when {
                 tag == heute -> "Heute"
@@ -264,7 +258,7 @@ object VereinLogik {
 
     /** Die erste Eckdaten-Zeile: "Dienstag, 8. Dezember" und darunter "19–23:30 Uhr". */
     fun tagUndUhr(e: MitgliedEvent): Pair<String, String> {
-        val lang = Veranstaltungen.eventLangeZeit(e.startsAt, e.endsAt)
+        val lang = Veranstaltungen.eventLangeZeit(e.beginn, e.ende)
         val i = lang.indexOf(" · ")
         return if (i < 0) lang to "" else lang.substring(0, i) to lang.substring(i + 3)
     }
@@ -287,15 +281,15 @@ object VereinLogik {
 
     /** Was "Teilen" verschickt: Titel, Zeit, Ort und der Verein, je eine Zeile. */
     fun teilenText(e: MitgliedEvent): String =
-        listOfNotNull(e.title, Veranstaltungen.eventZeitText(e.startsAt, e.endsAt), e.location?.trim()?.takeIf { it.isNotEmpty() }, "TC Muckensturm")
+        listOfNotNull(e.titel, Veranstaltungen.eventZeitText(e.beginn, e.ende), e.ort?.trim()?.takeIf { it.isNotEmpty() }, "TC Muckensturm")
             .joinToString("\n")
 
     /** Links in der Fussleiste: "12,50 € p. P.", "+3 h Arbeitsdienst" oder "Kostenlos". */
     fun fussTitel(e: MitgliedEvent): String {
-        val fee = e.feeCents
+        val fee = e.gebuehrCent
         if (fee != null && fee != 0) return "${Geld.formatCents(fee)} p. P."
-        val h = e.workHours
-        if (e.kind == "arbeitsdienst" && h != null && h > 0) return "+${Veranstaltungen.stundenText(h)} h Arbeitsdienst"
+        val h = e.stunden
+        if (e.art == "arbeitseinsatz" && h != null && h > 0) return "+${Veranstaltungen.stundenText(h)} h Arbeitsdienst"
         return "Kostenlos"
     }
 }

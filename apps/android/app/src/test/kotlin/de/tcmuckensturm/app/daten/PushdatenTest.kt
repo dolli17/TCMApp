@@ -6,53 +6,53 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Die FCM-Marke in der Datenbank an- und abmelden (register_push_token, remove_push_token, push_token_aktiv). */
+/** Die FCM-Marke in der Datenbank an- und abmelden (push_geraet_anmelden, push_geraet_abmelden, push_geraet_aktiv). */
 class PushdatenTest : ServerTest() {
     private val daten by lazy { Pushdaten(client) }
 
     @Test
     fun anmelden() = runBlocking {
-        server.rpc("register_push_token", Antwort.LEER)
+        server.rpc("push_geraet_anmelden", Antwort.LEER)
         assertEquals(Ergebnis.erfolg("Benachrichtigungen sind eingeschaltet."), daten.anmelden("fcm-1", "Pixel von Anna"))
         // Ohne Geraetenamen fehlt der Parameter, statt null oder leer zu sein.
         daten.anmelden("fcm-2", null)
         daten.anmelden("fcm-3", "  ")
         assertEquals(
             listOf(
-                """{"p_device_name":"Pixel von Anna","p_platform":"android","p_provider":"fcm","p_token":"fcm-1"}""",
-                """{"p_platform":"android","p_provider":"fcm","p_token":"fcm-2"}""",
-                """{"p_platform":"android","p_provider":"fcm","p_token":"fcm-3"}""",
+                """{"p_anbieter":"fcm","p_geraetename":"Pixel von Anna","p_plattform":"android","p_token":"fcm-1"}""",
+                """{"p_anbieter":"fcm","p_plattform":"android","p_token":"fcm-2"}""",
+                """{"p_anbieter":"fcm","p_plattform":"android","p_token":"fcm-3"}""",
             ),
-            server.rpcs("register_push_token").map { it.parameter },
+            server.rpcs("push_geraet_anmelden").map { it.parameter },
         )
     }
 
     @Test
     fun abmelden() = runBlocking {
-        server.rpc("remove_push_token", Antwort.LEER)
+        server.rpc("push_geraet_abmelden", Antwort.LEER)
         assertEquals(Ergebnis.erfolg("Benachrichtigungen sind ausgeschaltet."), daten.abmelden("fcm-1"))
-        assertEquals("""{"p_token":"fcm-1"}""", server.rpcAnfrage("remove_push_token").parameter)
+        assertEquals("""{"p_token":"fcm-1"}""", server.rpcAnfrage("push_geraet_abmelden").parameter)
     }
 
     @Test
     fun aktiv() = runBlocking {
-        server.rpc("push_token_aktiv", "true")
+        server.rpc("push_geraet_aktiv", "true")
         assertTrue(daten.aktiv("fcm-1"))
-        server.rpc("push_token_aktiv", "false")
+        server.rpc("push_geraet_aktiv", "false")
         assertFalse(daten.aktiv("fcm-1"))
-        assertEquals("""{"p_token":"fcm-1"}""", server.rpcs("push_token_aktiv").first().parameter)
+        assertEquals("""{"p_token":"fcm-1"}""", server.rpcs("push_geraet_aktiv").first().parameter)
     }
 
     /** Ein Fehler steht als Satz im Ergebnis und haelt nichts auf; `aktiv` ist dann einfach false. */
     @Test
     fun fehler() = runBlocking {
-        server.rpc("register_push_token", Antwort.dbFehler("Du bist nicht angemeldet."))
+        server.rpc("push_geraet_anmelden", Antwort.dbFehler("Du bist nicht angemeldet."))
         assertEquals(Ergebnis.fehler("Du bist nicht angemeldet."), daten.anmelden("fcm-1", null))
-        server.rpc("remove_push_token", Antwort.SITZUNG_ABGELAUFEN)
+        server.rpc("push_geraet_abmelden", Antwort.SITZUNG_ABGELAUFEN)
         assertEquals(Ergebnis.fehler(ALLGEMEIN), daten.abmelden("fcm-1"))
-        server.rpc("push_token_aktiv", Antwort.SITZUNG_ABGELAUFEN)
+        server.rpc("push_geraet_aktiv", Antwort.SITZUNG_ABGELAUFEN)
         assertFalse(daten.aktiv("fcm-1"))
-        server.rpc("push_token_aktiv", "null")
+        server.rpc("push_geraet_aktiv", "null")
         assertFalse(daten.aktiv("fcm-1"))
 
         server.ohneNetz = true
