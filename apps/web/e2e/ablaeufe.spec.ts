@@ -466,8 +466,9 @@ test.describe("Berechtigungen", () => {
     await anmelden(page, NUTZER.admin);
     await page.goto("/admin/finanzen?abschnitt=beitraege");
     await expect(page.getByRole("heading", { name: /Beitragslauf/ }).first()).toBeVisible();
-    // Die fehlende Glaeubiger-ID muss deutlich sichtbar sein
-    await expect(page.locator(".hinweis.fehler").first()).toContainText(/Gläubiger|Mandat/);
+    // Die Mandatslage steht als Kachel: Zahler ohne Mandat, deren Beiträge warten.
+    // (Die Gläubigerdaten setzt der Seed, ein Hinweis darauf erscheint deshalb nicht.)
+    await expect(page.getByText("Ohne Mandat", { exact: true })).toBeVisible();
   });
 
   test("Admin kann Serien anlegen", async ({ page }) => {
@@ -1340,7 +1341,7 @@ test.describe("Verwaltung", () => {
     await page.goto("/admin/finanzen?abschnitt=forderungen");
 
     // Die Art ist ein Auswahlfeld; jede Zeile nennt sie unter dem Zweck.
-    const art = page.getByLabel("Art");
+    const art = page.getByRole("region", { name: "Forderungen" }).getByRole("combobox", { name: "Art" });
     await expect(art).toHaveValue("");
     await art.selectOption("beitrag");
     const tabelle = page.getByRole("table", { name: "Forderungen" });
@@ -1372,7 +1373,8 @@ test.describe("Verwaltung", () => {
     await page.getByRole("checkbox", { name: /^Sonstiges/ }).first().check();
 
     // Ein Tag, ein Name, eine Vorschau
-    await expect(page.getByLabel("Bezeichnung")).toHaveValue("Sonstiges");
+    // Für „Sonstiges“ schlägt die Seite keinen Namen vor.
+    await page.getByLabel("Bezeichnung").fill("ZZTest Einzug");
     const wer = page.locator("section", { has: page.getByRole("heading", { name: "Wer ist dabei?" }) });
     await expect(wer.locator(".kachel.gruen")).toContainText("Lastschrift", { timeout: 20_000 });
 
@@ -1382,19 +1384,15 @@ test.describe("Verwaltung", () => {
 
     // Angekündigt - und die Datei ist sofort dran, ohne auf die Frist zu warten
     await expect(page.locator(".lauf-arten .statusmarke")).toHaveText("Angekündigt");
-    await expect(page.getByRole("complementary", { name: "Alles bereit" })).toBeVisible();
+    await expect(page.getByRole("complementary", { name: "Bankdatei erzeugen und im Onlinebanking einreichen" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Bankdatei erzeugen" })).toBeEnabled();
-    await expect(page.getByRole("list", { name: "Stand" })).toBeVisible();
 
-    // Bis zur Datei lässt sich ein Mitglied herausnehmen; die Forderung ist dann wieder offen
-    await page.getByRole("button", { name: `${ZAHLERIN}: aus dem Einzug nehmen` }).click();
-    await page.locator("dialog.fenster").getByRole("button", { name: "Aus dem Einzug nehmen" }).click();
+    // Bis zur Datei lässt sich eine Lastschrift verwerfen; die Forderung ist dann
+    // wieder offen. War es die letzte, bricht die Datenbank den Einzug ab.
+    await page.getByRole("button", { name: `${ZAHLERIN}: Lastschrift verwerfen` }).click();
+    await page.locator("dialog.fenster").getByRole("button", { name: "Lastschrift verwerfen" }).click();
     await expect(page.locator(".hinweis.erfolg").last()).toContainText("wieder offen", { timeout: 20_000 });
-    await expect(page.locator(".lauf-arten .statusmarke")).toHaveText("Leer");
-
-    // Ein leerer Einzug lässt sich löschen
-    await page.getByRole("button", { name: "Leeren Einzug löschen" }).click();
-    await page.waitForURL(/abschnitt=einzuege/, { timeout: 20_000 });
+    await expect(page.locator(".lauf-arten .statusmarke")).toHaveText("Abgebrochen", { timeout: 20_000 });
   });
 
   test("eine Forderung im Einzugsentwurf erlassen nimmt sie aus dem Einzug (B1)", async ({ page }) => {
@@ -1489,25 +1487,25 @@ test.describe("Verwaltung", () => {
     await expect(marke).toHaveText("Bankdatei erzeugt");
 
     // Eingereicht: ebenfalls erst nach Rückfrage
-    await page.getByRole("button", { name: "Im Onlinebanking eingereicht" }).click();
+    await page.getByRole("button", { name: "Als eingereicht vermerken" }).click();
     await expect(rueckfrage).toContainText(`Abbuchung am ${abbuchung} – wirklich als eingereicht vermerken?`);
     await rueckfrage.getByRole("button", { name: "Abbrechen" }).click();
     await expect(marke).toHaveText("Bankdatei erzeugt");
-    await page.getByRole("button", { name: "Im Onlinebanking eingereicht" }).click();
+    await page.getByRole("button", { name: "Als eingereicht vermerken" }).click();
     await rueckfrage.getByRole("button", { name: "Ja, eingereicht" }).click();
     await expect(marke).toHaveText("Eingereicht", { timeout: 20_000 });
 
-    // Vor Ablauf der Rückbuchungsfrist ist Abschließen gesperrt und nennt den Tag
-    const abschliessen = page.getByRole("button", { name: /^Abschließen ab \d\d\.\d\d\.\d{4}$/ });
-    await expect(abschliessen).toBeDisabled();
-    await expect(page.getByRole("button", { name: "Einzug abschließen" })).toHaveCount(0);
+    // Abschließen von Hand gibt es nicht mehr: nach der Frist schließt sich
+    // der Einzug selbst (kasse-geld.spec.ts prüft das mit zurückgedrehtem Tag).
+    await expect(page.getByRole("button", { name: /Abschließen/ })).toHaveCount(0);
+    await expect(page.getByText("Danach schließt sich der Einzug von selbst ab")).toBeVisible();
 
-    // Rückläufer lassen sich erfassen; das gibt die Forderung auch wieder frei
-    await page.getByRole("button", { name: `${ZAHLERIN}: Rücklastschrift erfassen` }).first().click();
-    const blatt = page.locator("dialog.fenster");
+    // Rückgaben lassen sich erfassen; das gibt die Forderung auch wieder frei
+    await page.getByRole("button", { name: `${ZAHLERIN}: Rückgabe erfassen` }).first().click();
+    const blatt = page.getByRole("dialog", { name: "Rückgabe erfassen" });
     await blatt.getByLabel("Grund der Rückgabe").fill("ZZTest Konto nicht gedeckt");
-    await blatt.getByRole("button", { name: "Als zurückgebucht vermerken" }).click();
-    await expect(page.locator(".hinweis.erfolg").last()).toContainText("Zurückgebucht", { timeout: 20_000 });
+    await blatt.getByRole("button", { name: "Rückgabe erfassen" }).click();
+    await expect(page.locator(".hinweis.erfolg").last()).toContainText("Rückgabe erfasst", { timeout: 20_000 });
   });
 
   test("die Lastschriftdatei ist keinem normalen Mitglied zugänglich", async ({ page }) => {

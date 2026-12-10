@@ -221,10 +221,10 @@ test.describe("Thekengeräte", () => {
     await neu.getByLabel("Ort", { exact: true }).fill("Testtresen");
     await neu.getByLabel("E-Mail-Adresse zum Anmelden").fill(email);
     // Zu kurz: der Knopf bleibt aus und sagt, warum.
-    await neu.getByLabel("Passwort", { exact: true }).fill("kurz");
+    await neu.locator('input[type="password"]').fill("kurz");
     await expect(neu.getByRole("button", { name: "Thekengerät anlegen" })).toBeDisabled();
     // Das Testpasswort ist lang genug; so meldet anmelden() auch das Gerät an.
-    await neu.getByLabel("Passwort", { exact: true }).fill(PASSWORT);
+    await neu.locator('input[type="password"]').fill(PASSWORT);
     await neu.getByRole("button", { name: "Thekengerät anlegen" }).click();
     await expect(erfolgIn(neu)).toBeVisible({ timeout: 20_000 });
 
