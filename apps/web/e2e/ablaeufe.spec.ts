@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { createClient } from "@supabase/supabase-js";
+import { forderungenUebersichtLesen } from "@tcm/core";
 
 /**
  * End-to-End gegen die laufende Anwendung und die echte Datenbank.
@@ -17,12 +17,12 @@ import {
   MITSPIELER,
   NUTZER,
   oeffneFreieStunde,
-  PASSWORT,
   tagIn,
   waehleUndBuche,
   ZAHLERIN,
   erfolgIn, gebuchtFertig } from "./hilfen";
 import { FREMDE_BUCHUNG } from "./testbestand-zuruecksetzen";
+import { alsKonto } from "./verwaltung-hilfen";
 
 /*
  * Feste Termine (T3): jeder Buchungstest hat seinen eigenen Platz und Tag im
@@ -89,31 +89,6 @@ async function naechsterTag(page: Page) {
     els.findIndex((e) => e.getAttribute("aria-current") === "date"),
   );
   await kacheln.nth(aktuell + 1).click();
-}
-
-/**
- * Eine Gläubiger-IBAN, falls keine gesetzt ist - ohne sie baut die Kasse
- * keine Lastschriftdatei. Der lokale Seed setzt nur die Gläubiger-Id.
- */
-async function setzeGlaeubigerIban() {
-  const supabase = createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL ?? "",
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "",
-    { auth: { persistSession: false } },
-  );
-  const { error: anmeldeFehler } = await supabase.auth.signInWithPassword({
-    email: NUTZER.admin,
-    password: PASSWORT,
-  });
-  expect(anmeldeFehler).toBeNull();
-  const { data } = await supabase.from("settings").select("value").eq("key", "sepa.creditor_iban").maybeSingle();
-  if (!data?.value) {
-    const { error } = await supabase.rpc("set_setting", {
-      p_key: "sepa.creditor_iban",
-      p_value: "DE89370400440532013000",
-    });
-    expect(error).toBeNull();
-  }
 }
 
 /** Das Suchfeld für Mitspieler - es öffnet sich über "+ Mitglied". */
@@ -1164,16 +1139,17 @@ test.describe("Verwaltung", () => {
     await expect(karte.getByRole("link", { name: /Einzug prüfen|Zu den Einstellungen/ })).toBeVisible();
   });
 
-  test("die Jahresbeiträge erzeugen Forderungen, ein zweites Mal nicht", async ({ page }) => {
+  test("der Beitragslauf eines künftigen Jahres sagt, wann die Beiträge entstehen", async ({ page }) => {
     await anmelden(page, NUTZER.admin);
-    // Ein Jahr, das der Seed nicht kennt: der Lauf soll hier nichts zu tun
-    // finden und das auch sagen, statt schweigend Erfolg zu melden.
+    // Seit dem Umbau entstehen die Beiträge von selbst im nächtlichen Lauf
+    // (BeitragslaufKarte); für ein künftiges Jahr nennt die Karte den Stichtag
+    // und die Vorschau, statt einen Knopf zum Erzeugen anzubieten.
     await page.goto("/admin/finanzen?abschnitt=beitraege&jahr=2029");
 
     await expect(page.getByRole("heading", { name: "Forderungen erzeugen" })).toBeVisible();
     await expect(
       page.locator("section.karte", { hasText: "Forderungen erzeugen" }),
-    ).toContainText("Für 2029 ist alles berechnet");
+    ).toContainText(/Die Beiträge für 2029 entstehen von selbst in der Nacht zum 01\.01\.2029\. Nach heutigem Stand sind das \d+ Forderungen/);
   });
 
   test("ein Einzug lässt keinen Abbuchungstag vor Ablauf der Frist zu", async ({ page }) => {
@@ -1182,23 +1158,24 @@ test.describe("Verwaltung", () => {
     await expect(page.getByRole("heading", { name: "Einzug vorbereiten" })).toBeVisible();
 
     // Das Feld nimmt kein zu frühes Datum an - die Frist wird nicht erst beim
-    // Absenden geprüft. Die Frist selbst prüft 24_einzug.sql.
+    // Absenden geprüft. Vorgeschlagen ist der nächste Einzugstag
+    // (naechster_einzugstag), der nie vor der Frist liegt.
     const feld = page.getByLabel("Abbuchungstag");
     const min = await feld.getAttribute("min");
     const inDreizehnTagen = new Date(Date.now() + 13 * 86_400_000).toISOString().slice(0, 10);
     expect(min).not.toBeNull();
     expect(min! > inDreizehnTagen).toBe(true);
-    await expect(feld).toHaveValue(min!);
+    expect((await feld.inputValue()) >= min!).toBe(true);
   });
 
   test("Forderungen lassen sich nach Stand filtern", async ({ page }) => {
     await anmelden(page, NUTZER.admin);
-    await page.goto("/admin/finanzen?abschnitt=forderungen&stand=returned");
+    await page.goto("/admin/finanzen?abschnitt=forderungen&stand=ruecklaeufer");
 
     // Der Stand aus der Adresse ist vorgewählt; die Tabelle zeigt nur ihn.
     const stand = page.getByLabel("Stand");
-    await expect(stand).toHaveValue("returned");
-    await stand.selectOption("open");
+    await expect(stand).toHaveValue("ruecklaeufer");
+    await stand.selectOption("offen");
     const tabelle = page.getByRole("table", { name: "Forderungen" });
     if (await tabelle.count()) {
       const marken = tabelle.locator("tbody .statusmarke");
@@ -1365,7 +1342,7 @@ test.describe("Verwaltung", () => {
     // Die Art ist ein Auswahlfeld; jede Zeile nennt sie unter dem Zweck.
     const art = page.getByLabel("Art");
     await expect(art).toHaveValue("");
-    await art.selectOption("fee");
+    await art.selectOption("beitrag");
     const tabelle = page.getByRole("table", { name: "Forderungen" });
     if (await tabelle.count()) {
       // Ohne Fälligkeit steht die Art in der Zeile; mit Fälligkeit der Tag.
@@ -1383,7 +1360,7 @@ test.describe("Verwaltung", () => {
     await page.getByRole("button", { name: /Forderung anlegen/ }).first().click();
     const fenster = page.locator("dialog.fenster");
     await fenster.getByLabel("Mitglied").fill(ZAHLERIN);
-    await fenster.getByLabel("Art").selectOption("deposit");
+    await fenster.getByLabel("Art").selectOption("schluesselpfand");
     await fenster.getByLabel("Betrag in Euro").fill("12,50");
     await fenster.getByLabel("Beschreibung").fill("ZZTest Pfand Einzug");
     await fenster.getByRole("button", { name: "Forderung anlegen" }).click();
@@ -1427,7 +1404,7 @@ test.describe("Verwaltung", () => {
     await page.getByRole("button", { name: /Forderung anlegen/ }).first().click();
     const fenster = page.locator("dialog.fenster");
     await fenster.getByLabel("Mitglied").fill(ZAHLERIN);
-    await fenster.getByLabel("Art").selectOption("deposit");
+    await fenster.getByLabel("Art").selectOption("schluesselpfand");
     await fenster.getByLabel("Betrag in Euro").fill("13,70");
     await fenster.getByLabel("Beschreibung").fill(beschreibung);
     await fenster.getByRole("button", { name: "Forderung anlegen" }).click();
@@ -1442,7 +1419,7 @@ test.describe("Verwaltung", () => {
     await page.waitForURL(/\/admin\/finanzen\/einzuege\/[0-9a-f-]{36}$/, { timeout: 20_000 });
 
     // Angekündigt und im Entwurf - in den Finanzen trotzdem erlassbar
-    await page.goto("/admin/finanzen?abschnitt=forderungen&stand=notified&art=deposit");
+    await page.goto("/admin/finanzen?abschnitt=forderungen&stand=angekuendigt&art=schluesselpfand");
     await page.getByLabel("Zeitraum").selectOption("");
     await page.getByRole("button", { name: new RegExp(`${beschreibung} öffnen`) }).click();
     const blatt = page.getByRole("complementary", { name: /^Forderung von/ });
@@ -1452,31 +1429,27 @@ test.describe("Verwaltung", () => {
     await blatt.getByRole("button", { name: "Übernehmen" }).click();
     await expect(page.locator(".hinweis.erfolg")).toContainText("erlassen", { timeout: 20_000 });
 
-    // Die Datenbank: erlassen und kein Posten mehr im Einzug
-    const supabase = createClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL ?? "",
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "",
-      { auth: { persistSession: false } },
-    );
-    await supabase.auth.signInWithPassword({ email: NUTZER.admin, password: PASSWORT });
+    // Die Datenbank: erlassen und kein geltender Posten mehr im Einzug
+    const supabase = await alsKonto(NUTZER.admin);
     const { data: forderung } = await supabase
-      .from("charges").select("id, status").like("description", `${beschreibung}%`).single();
-    expect(forderung?.status).toBe("waived");
+      .from("forderungen").select("id").like("bezeichnung", `${beschreibung}%`).single();
+    const { data: erlassen } = await supabase.rpc("forderungen_uebersicht", { p_filter: { stand: "erlassen" } });
+    expect(forderungenUebersichtLesen(erlassen).some((f) => f.id === forderung!.id)).toBe(true);
     const { count } = await supabase
-      .from("debit_items").select("id", { count: "exact", head: true }).eq("charge_id", forderung!.id);
+      .from("lastschrift_posten").select("id", { count: "exact", head: true })
+      .eq("forderung_id", forderung!.id).eq("gilt", true);
     expect(count).toBe(0);
   });
 
   test("Ankündigen, Datei und Einreichen fragen nach; abschließen erst nach der Frist", async ({ page }) => {
-    // Ohne Gläubiger-IBAN entsteht keine Datei, und der Seed setzt keine.
-    await setzeGlaeubigerIban();
+    // Die Gläubiger-IBAN setzt der Seed (sepa.glaeubiger_iban).
     await anmelden(page, NUTZER.admin);
 
     await page.goto("/admin/finanzen?abschnitt=forderungen");
     await page.getByRole("button", { name: /Forderung anlegen/ }).first().click();
     const fenster = page.locator("dialog.fenster");
     await fenster.getByLabel("Mitglied").fill(ZAHLERIN);
-    await fenster.getByLabel("Art").selectOption("deposit");
+    await fenster.getByLabel("Art").selectOption("schluesselpfand");
     await fenster.getByLabel("Betrag in Euro").fill("7,50");
     await fenster.getByLabel("Beschreibung").fill("ZZTest Pfand Rückfrage");
     await fenster.getByRole("button", { name: "Forderung anlegen" }).click();

@@ -18,11 +18,13 @@
 # Umgebung (setzt die CI, lokal reichen die Vorgaben):
 #   ZIEL    Branch, gegen den der PR geht      (Vorgabe: origin/main)
 #   QUELLE  Name des eigenen Branches          (Vorgabe: der ausgecheckte)
-#   UMBAU_PHASE  Phase des Datenmodell-Umbaus  (Vorgabe: 2)
+#   UMBAU_PHASE  Phase des Datenmodell-Umbaus  (Vorgabe: 3)
 #
 # Umbau des Datenmodells (docs/datenmodell-zielbild.md, "Umsetzung"): Auf dem
 # Branch umbau wächst die Prüfung in drei Stufen mit den Phasen. Die CI setzt
-# den Schalter nicht, es gilt die Vorgabe hier.
+# den Schalter nicht, es gilt die Vorgabe hier. Seit dem Schlusspaket des Webs
+# (W7, docs/umbau/19-web-schluss.md) ist das Stufe 3; die Stufen 1 und 2
+# bleiben für den Notfall, etwa UMBAU_PHASE=2 bei einem Rückschritt.
 #
 #   Stufe 1 (UMBAU_PHASE=1)  nur die Datenbank: Namen der Migrationen,
 #                            db:reset, pgTAP.
@@ -48,7 +50,7 @@ cd "$WURZEL"
 export TZ="${TZ:-Europe/Berlin}"
 
 ZIEL="${ZIEL:-origin/main}"
-UMBAU_PHASE="${UMBAU_PHASE:-2}"
+UMBAU_PHASE="${UMBAU_PHASE:-3}"
 QUELLE="${QUELLE:-$(git branch --show-current)}"
 
 # In GitHub Actions je Abschnitt eine einklappbare Gruppe, lokal eine Überschrift.

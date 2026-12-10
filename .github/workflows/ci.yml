@@ -1,15 +1,15 @@
 # Prüft jeden Pull Request, bevor er nach main oder production darf.
 # Für die Dauer des Datenmodell-Umbaus (docs/datenmodell-zielbild.md) auch PRs
 # nach umbau. Was dort geprüft wird, bestimmt scripts/ci-lokal.sh auf dem
-# Branch; E2E läuft erst im Schluss-PR von umbau nach main. Nach dem Merge von
-# umbau beides wieder entfernen.
+# Branch. E2E läuft seit dem Schlusspaket des Webs (W7) auch für PRs nach
+# umbau. Nach dem Merge von umbau das "umbau" in den Auslösern wieder entfernen.
 # Die Jobnamen "verify", "e2e" und "release-check" sind in den Rulesets als
 # Pflicht-Checks eingetragen - beim Umbenennen dort mitändern.
 # "android" und "ios" laufen nur, wenn der PR die jeweilige App berührt.
 # Für PRs nach umbau ruhen sie für die Dauer des Umbaus: Die Golden Files
 # ändern sich dort ohne die Apps, die erst in Phase 3 nachziehen
-# (docs/umbau/09-kern-grundlage.md, Abschnitt 15). Phase 3 nimmt die
-# Bedingung "github.base_ref != 'umbau'" bei beiden Jobs wieder heraus.
+# (docs/umbau/09-kern-grundlage.md, Abschnitt 15). Die Bedingung
+# "github.base_ref != 'umbau'" fällt bei beiden Jobs mit den Paketen der Apps.
 
 name: CI
 
@@ -63,7 +63,6 @@ jobs:
   # Anders als in verify laufen hier Edge Runtime (member-login) und Mailpit
   # (Einladungsmails) mit. Der Ablauf selbst ist scripts/e2e.sh wie lokal.
   e2e:
-    if: github.base_ref != 'umbau'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -92,11 +91,6 @@ jobs:
           SUPABASE_FUNCTIONS_URL=$API_URL/functions/v1
           MAILPIT_URL=${MAILPIT_URL:-${INBUCKET_URL:-http://127.0.0.1:54324}}
           DEV_PASSWORD=tcm-lokal-2026
-          DEV_USER_ADMIN=admin@tcm.local
-          DEV_USER_MEMBER=mitglied@tcm.local
-          DEV_USER_KIOSK=kiosk@tcm.local
-          DEV_USER_NEU=neu@tcm.local
-          DEV_USER_KIND=kind@tcm.local
           EOF
           grep -v KEY apps/web/.env.local
 
