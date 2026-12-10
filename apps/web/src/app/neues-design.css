@@ -2506,3 +2506,47 @@ dialog.fenster.blatt-neu .kreis.frei .avatar.leer { font-size: 20px; font-weight
 .sperr-knoepfe { display: flex; gap: 8px; flex-shrink: 0; }
 .fz-stapel-erfolg { margin: 12px 18px 0; }
 .fz-weiter .fz-hinweis { margin: 0; font-size: 13px; color: var(--muted); }
+
+/* --- Rahmen: Umschalter und Hinweis „Du handelst für …“ (lib/person.ts) -----
+   Umschalter: Aufklappmenü wie .filter-menue, in der Seitenleiste über dem
+   Eintrag „Konto“, am Telefon oben auf der Seite „Konto“. Die gewählte
+   Person steht im Knopf, darin die Personen als Zeilen mit Häkchen; Personen,
+   für die man nur zahlt, unter der Zwischenzeile „Nur Abrechnung“.
+   Hinweis: schmale Kapsel in blueSoft über dem Inhalt, rechts der Weg zurück.
+   Lässt rechts Platz für die Glocke. */
+.person-umschalter { position: relative; margin: 4px 0; }
+.person-umschalter > summary {
+  list-style: none; display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 8px 12px;
+  border: 1px solid var(--line); border-radius: 14px; background: var(--surf); cursor: pointer;
+  font-family: var(--font-text); color: var(--ink);
+}
+.person-umschalter > summary::-webkit-details-marker { display: none; }
+.person-umschalter > summary:hover { background: var(--surf-2); }
+.person-umschalter > summary > svg { width: 14px; height: 14px; flex: none; color: var(--ink-2); }
+.person-umschalter[open] > summary { border-color: var(--blue); }
+.person-umschalter .umschalter-wer { display: grid; flex: 1; min-width: 0; gap: 1px; font-size: 15px; font-weight: 600; }
+.person-umschalter .umschalter-wer small { font-size: 12px; font-weight: 500; color: var(--muted); }
+.person-umschalter .umschalter-liste {
+  position: absolute; z-index: 30; top: calc(100% + 6px); left: 0; right: 0; min-width: 216px; padding: 6px 0;
+  border: 1px solid var(--line); border-radius: 16px; background: var(--surf); box-shadow: 0 18px 40px rgba(15, 23, 42, .14);
+}
+.person-umschalter ul { list-style: none; margin: 0; padding: 0; }
+.person-umschalter li > button {
+  display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 8px 16px;
+  border: 0; background: none; text-align: left; cursor: pointer;
+  font: inherit; font-size: 15px; color: var(--ink);
+}
+.person-umschalter li > button > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.person-umschalter li > button:hover { background: var(--surf-2); }
+.person-umschalter li > button[aria-current="true"] { color: var(--blue-ink); font-weight: 600; }
+.person-umschalter li > button svg { width: 18px; height: 18px; flex: none; color: var(--blue-ink); }
+.person-umschalter .umschalter-zwischen {
+  margin: 6px 0 0; padding: 10px 16px 4px; border-top: 1px solid var(--line);
+  font-size: 12px; font-weight: 600; color: var(--muted);
+}
+.handeln-hinweis {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  margin: 0 64px 16px 0; padding: 8px 8px 8px 16px; border-radius: 999px;
+  background: var(--blue-soft); color: var(--blue-ink); font-size: 15px; font-weight: 600;
+}
+.handeln-hinweis .knopf { flex: none; }

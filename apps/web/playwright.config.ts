@@ -24,8 +24,8 @@ import { pruefeLokaleUmgebung } from "./e2e/nur-lokal";
  * .env.local einlesen.
  *
  * Next.js macht das von sich aus, Playwright nicht - ohne diesen Schritt
- * stuenden DEV_USER_ADMIN und DEV_PASSWORD nur dann bereit, wenn jemand sie
- * von Hand in die Shell exportiert. Vorhandene Umgebungsvariablen haben
+ * stuenden die Adresse des Stacks und DEV_PASSWORD nur dann bereit, wenn
+ * jemand sie von Hand in die Shell exportiert. Vorhandene Umgebungsvariablen haben
  * Vorrang, damit CI und ein abweichender Lauf sie ueberschreiben koennen.
  */
 function ladeEnvDatei(pfad: string): void {
@@ -63,10 +63,10 @@ export default defineConfig({
   // Danach die Edge Functions: ohne member-login kein Anlegen (O18). Ihr
   // Setup gibt einen Teardown zurück, der ein selbst gestartetes
   // "supabase functions serve" wieder beendet.
-  // Dann die Testkonten: keine Buchungen und Sperrungen aus früheren Läufen,
-  // Rollen und Einstellungen wie im Seed, eine feste fremde Buchung (T3).
-  // Zuletzt die beiden Onboarding-Konten des Seeds (neu@, kind@) in ihren
-  // Ausgangszustand, egal was ein früherer Lauf oder die App mit ihnen tat.
+  // Dann der Bestand des Seeds: keine Buchungen und Sperrungen aus früheren
+  // Läufen, Rollen und Einstellungen wie im Seed, eine feste fremde Buchung (T3).
+  // Zuletzt das Onboarding-Konto des Seeds (nora@) in seinen Ausgangszustand,
+  // egal was ein früherer Lauf oder die App damit tat.
   globalSetup: [
     "./e2e/aufraeumen.ts",
     "./e2e/edge-functions.ts",

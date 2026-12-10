@@ -1,82 +1,98 @@
 import { istLokalerStack, sqlLokal } from "./lokale-db";
 
 /**
- * Den Ausgangszustand der Testkonten herstellen, vor jedem Lauf (T3, O19).
+ * Den Ausgangszustand des Seeds herstellen, vor jedem Lauf (T3, O19).
+ *
+ * Seit dem Umbau gibt es keine eigenen Testkonten mehr: die Tests arbeiten
+ * mit den Personen aus supabase/seed.sql. Dieser Schritt räumt deshalb nur
+ * weg, was Tests anlegen, und lässt den Bestand des Seeds stehen.
  *
  * Die Tests buchen feste Termine im Fenster, das der Seed frei hält (08:00 und
- * 11–15 Uhr, siehe supabase/seed.sql). Was ein abgebrochener Lauf dort liegen
- * ließ, stünde dem nächsten im Weg – früher sprangen die Tests dann mit
- * test.skip zur nächsten freien Zelle oder ließen sich ganz überspringen.
- *
- * Hier also, nur für die Testkonten (feste UUIDs, Präfix e2e00000-):
- * - künftige Buchungen weg, als Bucher, Ersteller oder Mitspieler;
- * - Sperrungen weg, die ein Test angelegt hat (Serientermine bleiben);
+ * 11–15 Uhr Vereinszeit). Was ein abgebrochener Lauf dort liegen ließ, stünde
+ * dem nächsten im Weg. Hier also:
+ * - künftige Buchungen, die in diesem Fenster beginnen, weg (der Seed bucht
+ *   dort nie);
+ * - künftige Sperrungen ohne Serie weg, die ein Test angelegt hat (Titel
+ *   ZZTest… oder angelegt von Adam Admin, NUTZER.admin);
  * - der Serientitel aus dem Seed, falls ein Lauf beim Umbenennen abbrach;
- * - keine Nachrichten in der Glocke;
- * - Rollen: admin@ ist Admin, alle anderen nur Mitglied;
- * - Buchungsvorlauf und Kontingent auf den Standardwerten;
- * - keine Wahl bei „E-Mails zu Buchungen“;
- * - eine fremde Buchung für die Berechtigungstests: Mia Mitspiel mit Max
- *   Mitspiel, morgen 12:00 auf Platz 8.
+ * - Benachrichtigungen, die nach dem Seed entstanden sind, weg (die zwei des
+ *   Seeds an Anna bleiben);
+ * - Rollen wie im Seed: Vera Vorstand, Adam App Admin, Paul Platzwart;
+ * - Vorlauf und Kontingent auf den Werten der Migration;
+ * - die Wahl bei den E-Mail-Benachrichtigungen wie im Seed (nur Anna: alle);
+ * - eine fremde Buchung für die Berechtigungstests: Bernd Block mit Clara
+ *   Cross, morgen 12:00 auf Platz 8, angelegt über buchung_anlegen als
+ *   Bernd, wie der Seed seine Buchungen anlegt.
  */
 
 export const FREMDE_BUCHUNG = { platz: "Platz 8", zeit: "12:00", inTagen: 1 } as const;
 
 const SQL = `
 begin;
-create temp table e2e on commit drop as
-  select id from public.members where id::text like 'e2e00000-%';
 
-delete from public.bookings b
- where upper(b.slot) > now()
-   and b.kind = 'booking'
-   and (b.member_id in (select id from e2e)
-        or b.created_by in (select id from e2e)
-        or exists (select 1 from public.booking_players p
-                    where p.booking_id = b.id and p.member_id in (select id from e2e)));
+-- Wann der Seed lief: die Personen entstehen in seinem ersten Schritt, der
+-- ganze Seed dauert Sekunden. Was später entstand, stammt aus einem Test.
+create temp table seed_stand on commit drop as
+  select max(angelegt_am) + interval '5 minutes' as bis
+    from public.personen where id::text like '00000000-0000-4000-a000-%';
 
-delete from public.bookings b
- where upper(b.slot) > now()
-   and b.kind = 'blocking'
-   and b.series_id is null
-   and (b.created_by in (select id from e2e) or b.title like 'ZZTest%');
+delete from public.belegungen b
+ where b.sorte = 'buchung'
+   and lower(b.zeit) > now()
+   and (extract(hour from lower(b.zeit) at time zone 'Europe/Berlin') = 8
+        or extract(hour from lower(b.zeit) at time zone 'Europe/Berlin') between 11 and 14);
 
-update public.booking_series set title = 'Jugendtraining'
- where title like 'Jugendtraining%' and title <> 'Jugendtraining';
-update public.bookings set title = 'Jugendtraining'
- where series_id is not null and title like 'Jugendtraining%' and title <> 'Jugendtraining';
+delete from public.belegungen b
+ where b.sorte = 'sperrung'
+   and upper(b.zeit) > now()
+   and b.serie_id is null
+   and (b.titel like 'ZZTest%' or b.angelegt_von = '00000000-0000-4000-a000-000000000002');
 
-delete from public.notifications where member_id in (select id from e2e);
--- Antraege auf Kontoloeschung sperren 24 Stunden lang einen neuen (O9).
-delete from public.account_deletion_requests where member_id in (select id from e2e);
+update public.serien set titel = 'Mannschaftstraining Herren'
+ where titel like 'Mannschaftstraining Herren%' and titel <> 'Mannschaftstraining Herren';
+update public.belegungen set titel = 'Mannschaftstraining Herren'
+ where serie_id is not null and titel like 'Mannschaftstraining Herren%' and titel <> 'Mannschaftstraining Herren';
 
-delete from public.member_roles
- where member_id in (select id from e2e) and role <> 'member'
-   and member_id <> 'e2e00000-0000-4000-8000-000000000001';
-insert into public.member_roles (member_id, role)
-values ('e2e00000-0000-4000-8000-000000000001', 'admin')
+delete from public.benachrichtigungen where angelegt_am > (select bis from seed_stand);
+
+delete from public.rollen r
+ where not (r.person_id, r.rolle) in (
+   ('00000000-0000-4000-a000-000000000001'::uuid, 'vorstand'::public.rolle),
+   ('00000000-0000-4000-a000-000000000002'::uuid, 'app_admin'::public.rolle),
+   ('00000000-0000-4000-a000-000000000003'::uuid, 'platzwart'::public.rolle));
+insert into public.rollen (person_id, rolle, erteilt_von) values
+  ('00000000-0000-4000-a000-000000000001', 'vorstand',  null),
+  ('00000000-0000-4000-a000-000000000002', 'app_admin', '00000000-0000-4000-a000-000000000001'),
+  ('00000000-0000-4000-a000-000000000003', 'platzwart', '00000000-0000-4000-a000-000000000001')
 on conflict do nothing;
 
-update public.settings set value = '7'::jsonb where key = 'booking.lead_days';
-update public.settings set value = '0'::jsonb where key = 'booking.max_open_bookings';
+update public.einstellungen set wert = '7'::jsonb where schluessel = 'buchung.vorlauf_tage';
+update public.einstellungen set wert = '0'::jsonb where schluessel = 'buchung.max_offen';
 
-delete from public.member_attribute_values v using public.member_attribute_types t
- where t.id = v.attribute_type_id and t.code = 'booking_mail'
-   and v.member_id in (select id from e2e);
+delete from public.merkmale m using public.merkmalsarten a
+ where a.id = m.merkmalsart_id and a.code = 'mailbenachrichtigung'
+   and m.person_id <> '00000000-0000-4000-a000-000000000004';
+insert into public.merkmale (person_id, merkmalsart_id, option_id, gesetzt_von)
+select '00000000-0000-4000-a000-000000000004', a.id, o.id, '00000000-0000-4000-a000-000000000004'
+  from public.merkmalsarten a
+  join public.merkmalsoptionen o on o.merkmalsart_id = a.id and o.wert = 'alle'
+ where a.code = 'mailbenachrichtigung'
+   and not exists (select 1 from public.merkmale m
+                    where m.merkmalsart_id = a.id and m.person_id = '00000000-0000-4000-a000-000000000004');
 
-with termin as (
-  select ((now() at time zone 'Europe/Berlin')::date + ${FREMDE_BUCHUNG.inTagen}
-          + time '${FREMDE_BUCHUNG.zeit}') at time zone 'Europe/Berlin' as beginn
-), neu as (
-  insert into public.bookings (court_id, slot, kind, booking_type_id, member_id, created_by)
-  select c.id, tstzrange(t.beginn, t.beginn + interval '1 hour', '[)'), 'booking', bt.id,
-         'e2e00000-0000-4000-8000-000000000006', 'e2e00000-0000-4000-8000-000000000006'
-    from termin t, public.courts c, public.booking_types bt
-   where c.name = '${FREMDE_BUCHUNG.platz}' and bt.code = 'einzel'
-  returning id
-)
-insert into public.booking_players (booking_id, member_id)
-select id, 'e2e00000-0000-4000-8000-000000000007' from neu;
+do $$
+declare
+  v_heute date := (now() at time zone 'Europe/Berlin')::date;
+begin
+  perform set_config('request.jwt.claims',
+    json_build_object('sub', '00000000-0000-4000-b000-000000000005', 'role', 'authenticated')::text, true);
+  perform public.buchung_anlegen(
+    (select id from public.plaetze where name = '${FREMDE_BUCHUNG.platz}'),
+    ((v_heute + ${FREMDE_BUCHUNG.inTagen}) + time '${FREMDE_BUCHUNG.zeit}') at time zone 'Europe/Berlin',
+    'einzel', array['00000000-0000-4000-a000-000000000006']::uuid[]);
+  perform set_config('request.jwt.claims', null, true);
+end $$;
+
 commit;
 `;
 

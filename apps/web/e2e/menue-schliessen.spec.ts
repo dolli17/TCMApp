@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { anmelden, NUTZER, PASSWORT } from "./hilfen";
+import { anmelden, NUTZER, PERSON_ID } from "./hilfen";
 
 /**
  * Aufgeklappte Menüs schließen sich wieder: ein Klick daneben oder Escape
@@ -7,7 +7,6 @@ import { anmelden, NUTZER, PASSWORT } from "./hilfen";
  * (Mehr am Mitglied, Filter) stehen, bis man die Seite verließ.
  */
 test.describe("Menüs schließen bei Klick daneben", () => {
-  test.skip(!NUTZER.admin || !PASSWORT, "Testkonten fehlen in .env.local");
   test.use({ viewport: { width: 1280, height: 900 } });
 
   test("Treffer der Suche verschwinden bei Klick daneben und mit Escape", async ({ page }) => {
@@ -30,7 +29,7 @@ test.describe("Menüs schließen bei Klick daneben", () => {
 
   test("Mehr am Mitglied schließt bei Klick daneben", async ({ page }) => {
     await anmelden(page, NUTZER.admin);
-    await page.goto("/admin/mitglieder/e2e00000-0000-4000-8000-000000000002");
+    await page.goto(`/admin/mitglieder/${PERSON_ID.mitglied}`);
     const mehr = page.locator("details.akte-mehr");
     await mehr.locator("summary").click();
     await expect(mehr).toHaveAttribute("open", "");
@@ -54,12 +53,11 @@ test.describe("Menüs schließen bei Klick daneben", () => {
  * (Notiz, Suche), zeigt die Hülle den Fokus, das Feld selbst keinen Ring.
  */
 test.describe("Fokus ohne Ring im Ring", () => {
-  test.skip(!NUTZER.admin || !PASSWORT, "Testkonten fehlen in .env.local");
   test.use({ viewport: { width: 1280, height: 900 } });
 
   test("Notiz und Suche: Ring an der Hülle, nicht am Feld", async ({ page }) => {
     await anmelden(page, NUTZER.admin);
-    await page.goto("/admin/mitglieder/e2e00000-0000-4000-8000-000000000002");
+    await page.goto(`/admin/mitglieder/${PERSON_ID.mitglied}`);
     for (const [huelle, feld] of [[".notiz-feld", ".notiz-feld input"], [".verwaltung-suche", ".verwaltung-suche input"]]) {
       await page.locator(feld).focus();
       await expect(page.locator(feld)).toHaveCSS("box-shadow", "none");

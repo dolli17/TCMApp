@@ -31,8 +31,14 @@
 #                            Vitest von @tcm/core, Typecheck von @tcm/ui,
 #                            Typecheck und Vitest von @tcm/import, ESLint über
 #                            packages, supabase/functions, tools und scripts,
-#                            Deno. Web und Apps ruhen
-#                            (docs/umbau/09-kern-grundlage.md, Abschnitt 5).
+#                            Deno (docs/umbau/09-kern-grundlage.md, Abschnitt 5).
+#                            Seit Phase 3 (W0) dazu der Fortschritt des Webs:
+#                            scripts/web-umbau.mjs prüft den Typecheck von
+#                            apps/web gegen die Liste apps/web/umbau-offen.txt
+#                            (Dateien, die noch Fehler haben dürfen) und ESLint
+#                            über alle übrigen Dateien des Webs
+#                            (docs/umbau/17-web-grundlage.md, Abschnitt 6).
+#                            next build und die Apps ruhen.
 #   Stufe 3 (UMBAU_PHASE=3)  alles wie auf main: pnpm verify (Typecheck, Lint
 #                            über alles, Vitest, pgTAP), Deno, next build.
 #
@@ -169,6 +175,12 @@ if [ "$UMBAU_PHASE" -lt 3 ]; then
   pnpm --filter @tcm/core typecheck
   pnpm --filter @tcm/core test
 
+  # Phase 3: Das Web wird Paket für Paket grün. Neue Typfehler außerhalb der
+  # Liste, verschwundene Einträge und ESLint-Fehler lassen die Stufe scheitern.
+  abschnitt "Web im Umbau (scripts/web-umbau.mjs)"
+  node --test scripts/web-umbau.test.mjs
+  node scripts/web-umbau.mjs
+
   abschnitt "Design-Tokens: Typecheck (@tcm/ui)"
   pnpm --filter @tcm/ui typecheck
 
@@ -183,7 +195,7 @@ if [ "$UMBAU_PHASE" -lt 3 ]; then
   pnpm test:functions
 
   [ "$OFFEN" = 1 ] && echo "::endgroup::"
-  printf '\nAlles grün (Umbau Stufe 2: Typecheck und Lint von apps/web, die Tests von @tcm/ui und apps/web, next build, iOS und Android ruhen).\n'
+  printf '\nAlles grün (Umbau Stufe 2: die Dateien in apps/web/umbau-offen.txt, die Tests von @tcm/ui und apps/web, next build, iOS und Android ruhen).\n'
   exit 0
 fi
 

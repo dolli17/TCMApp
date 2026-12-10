@@ -9,7 +9,9 @@
  * Server (Standard http://localhost:3001, `next start -p 3001` nach dem Build).
  *
  * Optionen:
- *   --wer admin|mitglied|kiosk|neu|kind|ohne   Konto aus apps/web/.env.local (Standard mitglied)
+ *   --wer admin|vorstand|platzwart|mitglied|eltern|kind|neu|kiosk|ohne
+ *                                  Konto aus supabase/seed.sql (Standard mitglied),
+ *                                  wie NUTZER in apps/web/e2e/hilfen.ts
  *   --breiten 1280,390                          Breiten in px
  *   --themen hell,dunkel                        Erscheinungsbild
  *   --aus <ordner>                              Ziel (Standard: fotos/ im Systemordner für Temporäres)
@@ -44,16 +46,21 @@ if (!["localhost", "127.0.0.1"].includes(basis.hostname)) {
   process.exit(1);
 }
 
+// Die Konten des Seeds (supabase/seed.sql), wie NUTZER in e2e/hilfen.ts.
 const KONTEN = {
-  admin: process.env.DEV_USER_ADMIN,
-  mitglied: process.env.DEV_USER_MEMBER,
-  kiosk: process.env.DEV_USER_KIOSK,
-  neu: process.env.DEV_USER_NEU,
-  kind: process.env.DEV_USER_KIND,
+  admin: "admin@tcm.local",
+  vorstand: "vorstand@tcm.local",
+  platzwart: "platzwart@tcm.local",
+  mitglied: "anna@tcm.local",
+  eltern: "eltern@tcm.local",
+  kind: "kai@tcm.local",
+  neu: "nora@tcm.local",
+  kiosk: "theke@tcm.local",
 };
+const PASSWORT = process.env.DEV_PASSWORD || "tcm-lokal-2026";
 const email = optionen.wer === "ohne" ? null : KONTEN[optionen.wer];
-if (optionen.wer !== "ohne" && (!email || !process.env.DEV_PASSWORD)) {
-  console.error(`Konto „${optionen.wer}“ oder DEV_PASSWORD fehlt in apps/web/.env.local`);
+if (optionen.wer !== "ohne" && !email) {
+  console.error(`Konto „${optionen.wer}“ gibt es nicht (${Object.keys(KONTEN).join(", ")}, ohne).`);
   process.exit(1);
 }
 
@@ -72,7 +79,7 @@ for (const thema of optionen.themen.split(",")) {
     if (email) {
       await seite.goto(new URL("/login", basis).href);
       await seite.getByLabel("E-Mail").fill(email);
-      await seite.getByLabel("Passwort", { exact: true }).fill(process.env.DEV_PASSWORD);
+      await seite.getByLabel("Passwort", { exact: true }).fill(PASSWORT);
       await seite.getByRole("button", { name: "Anmelden" }).click();
       await seite.waitForURL((u) => !u.pathname.startsWith("/login"), { timeout: 60_000 });
     }
