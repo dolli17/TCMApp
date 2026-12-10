@@ -14,7 +14,7 @@ import { VerwaltungsKopf } from "@/components/VerwaltungsKopf";
 import { ForderungVonHand } from "@/components/ForderungVonHand";
 import { BeitragslaufKarte } from "@/components/BeitragslaufKarte";
 import { ForderungsTabelle, STAENDE } from "@/components/ForderungsTabelle";
-import { einstellungText, GLAEUBIGER_PFLICHT } from "./einstellungswerte";
+import { einstellungText, einstellungZahl, GLAEUBIGER_PFLICHT, glaeubigerHinweis } from "./einstellungswerte";
 
 export const dynamic = "force-dynamic";
 
@@ -72,6 +72,10 @@ const ZURUECK: Record<string, string> = {
 
 /** Ein Einzug läuft, solange er nicht abgeschlossen oder abgebrochen ist. */
 const LAUFEND = new Set(["entwurf", "datei_erzeugt", "eingereicht"]);
+const BEENDET = [
+  { stand: "abgeschlossen", titel: "Abgeschlossen", id: "h-abgeschlossen", leer: "Noch kein Einzug abgeschlossen." },
+  { stand: "abgebrochen", titel: "Abgebrochen", id: "h-abgebrochen", leer: null },
+] as const;
 
 function heuteInBerlin(): string {
   return new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Berlin" }).format(new Date());
@@ -153,7 +157,7 @@ export default async function FinanzenSeite({
   const einstellungen = einstellungRes.data ?? [];
   const wert = (k: string) => einstellungText(einstellungen, k);
   const fehlend = GLAEUBIGER_PFLICHT.filter((p) => wert(p.schluessel) === "");
-  const eingezogenNachTagen = Number(wert("einzug.eingezogen_nach_tagen") || 5);
+  const eingezogenNachTagen = einstellungZahl(einstellungen, "einzug.eingezogen_nach_tagen", 5);
 
   const forderungen = forderungenRes.data ? forderungenUebersichtLesen(forderungenRes.data) : [];
   const einzuege = einzuegeRes.data ? einzuegeUebersichtLesen(einzuegeRes.data) : [];
@@ -199,8 +203,7 @@ export default async function FinanzenSeite({
           {/* Mit dem Weg direkt zu den Einstellungen (U50) */}
           {!ladefehler && fehlend.length > 0 && (
             <div className="hinweis gold">
-              Es fehlt noch {fehlend.map((f) => f.text).join(" und ")}. Ohne diese Angabe lässt sich
-              keine Bankdatei erzeugen.{" "}
+              {glaeubigerHinweis(fehlend)}{" "}
               <Link href="/admin/einstellungen/lastschrift">Jetzt eintragen</Link>
             </div>
           )}
@@ -238,15 +241,17 @@ export default async function FinanzenSeite({
               leer="Gerade läuft kein Einzug."
             />
           </section>
-          <section className="liste-abschnitt" aria-labelledby="h-abgeschlossen">
-            <Gruppenkopf titel="Abgeschlossen" id="h-abgeschlossen" />
-            <LaufListe
-              einzuege={einzuege.filter((e) => !LAUFEND.has(e.stand))}
-              heute={heute}
-              eingezogenNachTagen={eingezogenNachTagen}
-              leer="Noch kein Einzug abgeschlossen."
-            />
-          </section>
+          {BEENDET.map((g) => {
+            const zeilen = einzuege.filter((e) => e.stand === g.stand);
+            // Abgebrochene nur, wenn es welche gibt
+            if (g.leer === null && zeilen.length === 0) return null;
+            return (
+              <section key={g.stand} className="liste-abschnitt" aria-labelledby={g.id}>
+                <Gruppenkopf titel={g.titel} id={g.id} />
+                <LaufListe einzuege={zeilen} heute={heute} eingezogenNachTagen={eingezogenNachTagen} leer={g.leer ?? ""} />
+              </section>
+            );
+          })}
           <GeldErklaerung eingezogenNachTagen={eingezogenNachTagen} />
         </>
       )}

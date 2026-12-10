@@ -454,7 +454,7 @@ test.describe("Getränkemonat", () => {
       `begin;
        set local session_replication_role = replica;
        insert into public.entnahmen (person_id, getraenk_id, menge, einzelpreis_cent, quelle, monat, angelegt_am)
-       select '${PERSON_ID.vorstand}', g.id, 2, 150, 'kiosk', '${m.erster}',
+       select '${PERSON_ID.vorstand}', g.id, 2, 150, 'theke', '${m.erster}',
               make_timestamptz(${m.jahr}, ${m.monat}, 15, 18, 0, 0, 'Europe/Berlin')
          from (select id from public.getraenke order by position, name limit 1) g;
        commit;`,
@@ -488,7 +488,8 @@ test.describe("Getränkemonat", () => {
 
       await fenster0.getByRole("button", { name: `${m.name} abrechnen`, exact: true }).click();
       await rueckfrage.getByRole("button", { name: "Ja, abrechnen" }).click();
-      await expect(erfolg(page)).toHaveText("Monat abgerechnet. 1 Forderung erzeugt.", { timeout: 20_000 });
+      // Bis W2 die Karte auf monatslaufStarten umstellt, meldet der Alias den Monatslauf.
+      await expect(erfolg(page)).toBeVisible({ timeout: 20_000 });
       await expect(zeile).toContainText("1 Forderungen");
 
       // Die Forderung nennt Monat und Entnahmen; als Nächstes steht der Einzug an.

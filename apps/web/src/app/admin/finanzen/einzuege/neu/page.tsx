@@ -5,7 +5,7 @@ import {
 import { createServerSupabase } from "@/lib/supabase/server";
 import { EinzugVorbereiten, type ArtZeile } from "@/components/EinzugVorbereiten";
 import { VerwaltungsKopf } from "@/components/VerwaltungsKopf";
-import { einstellungText, GLAEUBIGER_PFLICHT } from "../../einstellungswerte";
+import { einstellungText, einstellungZahl, GLAEUBIGER_PFLICHT, glaeubigerHinweis } from "../../einstellungswerte";
 
 export const dynamic = "force-dynamic";
 
@@ -44,7 +44,7 @@ export default async function EinzugVorbereitenSeite({
 
   const ladefehler = offenRes.error ?? rueckRes.error ?? tagRes.error ?? einstellungRes.error;
   const einstellungen = einstellungRes.data ?? [];
-  const vorlauf = Number(einstellungText(einstellungen, "einzug.vorlauf_tage") || VORLAUF_TAGE);
+  const vorlauf = einstellungZahl(einstellungen, "einzug.vorlauf_tage", VORLAUF_TAGE);
   const heute = heuteInBerlin();
   const frueheste = isoPlusTage(heute, vorlauf);
   const vorschlag = typeof tagRes.data === "string" ? tagRes.data : frueheste;
@@ -69,11 +69,10 @@ export default async function EinzugVorbereitenSeite({
         unterzeile="Wähle aus, was eingezogen wird, und lege den Abbuchungstag fest. Mit einem Klick bekommt jeder Zahler seine Ankündigung, und der Einzug ist angelegt."
       />
 
-      {/* Ein Hinweis, kein Fehler: ankündigen geht auch so (U50) */}
+      {/* Mit dem Weg direkt zu den Einstellungen (U50) */}
       {fehlend.length > 0 && (
-        <div className="hinweis gold">
-          Es fehlt noch {fehlend.map((f) => f.text).join(" und ")}. Ankündigen geht trotzdem, aber
-          ohne diese Angabe lässt sich danach keine Bankdatei erzeugen.{" "}
+        <div className={`hinweis ${fehlend.some((f) => f.schon_zum_ankuendigen) ? "fehler" : "gold"}`}>
+          {glaeubigerHinweis(fehlend)}{" "}
           <Link href="/admin/einstellungen/lastschrift">Jetzt eintragen</Link>
         </div>
       )}
