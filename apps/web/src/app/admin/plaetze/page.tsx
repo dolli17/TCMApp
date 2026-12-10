@@ -7,7 +7,7 @@ import { Belegungsplan, Legende } from "@/components/Belegungsplan";
 import { PlanAbo } from "@/components/PlanAbo";
 import { SerienFormular } from "@/components/SerienFormular";
 import { SerienListe, type SerienZeile } from "@/components/SerienListe";
-import { SperrungenListe, type SperrungGruppe, type SperrungZeile } from "@/components/SperrungenListe";
+import { SperrungenListe, type SperrungGruppe } from "@/components/SperrungenListe";
 import { Fehlerzustand } from "@/components/Fehlerzustand";
 
 export const dynamic = "force-dynamic";
@@ -190,14 +190,6 @@ const ZEITEN = [
   { wert: "alle", label: "Alle kommenden", tage: null },
 ] as const;
 
-/** Der Bereich einer Belegung aus der Range der Datenbank (Spalte zeit) */
-function grenzen(slot: unknown): { von: string; bis: string } | null {
-  const m = typeof slot === "string" ? slot.match(/^[[(]"?([^",]+)"?,"?([^")]+)"?[\])]$/) : null;
-  if (!m) return null;
-  const iso = (s: string) => new Date(s.trim().replace(" ", "T").replace(/([+-]\d\d)$/, "$1:00")).toISOString();
-  return { von: iso(m[1]!), bis: iso(m[2]!) };
-}
-
 /**
  * Plätze › Sperrungen (Board VwSperrungen): alle kommenden Sperrungen nach
  * Kategorie, eine Zeile je Sperrung, auch über mehrere Plätze. Termine von
@@ -209,45 +201,21 @@ async function Sperrungen({ zeit }: { zeit?: string }) {
   const wahl = ZEITEN.find((z) => z.wert === zeit) ?? ZEITEN[1];
   const jetzt = new Date();
   const ende = wahl.tage === null ? "infinity" : new Date(jetzt.getTime() + wahl.tage * 864e5).toISOString();
-  // Es gibt keine RPC, die Sperrungen über einen Zeitraum liefert (tagesplan
-  // kennt nur einen Tag). Gelesen wird deshalb die Tabelle, so weit sie für
-  // authenticated freigegeben ist; die Sichtbarkeit regelt RLS.
-  const { data, error } = await supabase
-    .from("belegungen")
-    .select("id, zeit, titel, belegungsart_id, belegungsarten(name, position), plaetze(name, position)")
-    .eq("sorte", "sperrung")
-    .is("storniert_am", null)
-    .is("serie_id", null)
-    .filter("zeit", "ov", `[${jetzt.toISOString()},${ende})`)
-    .limit(2000);
+  // Die Sperrungen bis zum Ende des Zeitraums, je Sperrung über mehrere Plätze
+  // schon zusammengefasst und nach Platz geordnet (sperrungen_uebersicht,
+  // Teil 21, S10/W15).
+  const { data, error } = await supabase.rpc("sperrungen_uebersicht", { p_bis: wahl.tage === null ? undefined : ende });
   if (error) return <Fehlerzustand titel="Die Sperrungen ließen sich nicht laden." text={translateDbError(error)} />;
 
-  // Eine Sperrung über mehrere Plätze sind mehrere Belegungen mit gleicher Art,
-  // gleichem Titel und gleicher Zeit.
-  const sperrungen = new Map<string, SperrungZeile & { art: string; rang: number; pos: number[] }>();
-  for (const b of data ?? []) {
-    const g = grenzen(b.zeit);
-    if (!g) continue;
-    const art = b.belegungsarten?.name ?? "Sperrung";
-    const schluessel = `${b.belegungsart_id}|${b.titel ?? ""}|${g.von}|${g.bis}`;
-    const z = sperrungen.get(schluessel) ?? {
-      ids: [], titel: b.titel?.trim() || art, plaetze: [], von: g.von, bis: g.bis, art, rang: b.belegungsarten?.position ?? 0, pos: [],
-    };
-    z.ids.push(b.id);
-    z.plaetze.push(b.plaetze?.name ?? "Platz");
-    z.pos.push(b.plaetze?.position ?? 0);
-    sperrungen.set(schluessel, z);
-  }
   const gruppen = new Map<string, SperrungGruppe & { rang: number }>();
-  for (const z of [...sperrungen.values()].sort((a, b) => a.von.localeCompare(b.von))) {
-    const reihenfolge = z.pos.map((p, i) => [p, z.plaetze[i]!] as const).sort((a, b) => a[0] - b[0]);
-    z.plaetze = reihenfolge.map(([, n]) => n);
-    const gruppe = gruppen.get(z.art) ?? { art: z.art, zeilen: [], rang: z.rang };
-    gruppe.zeilen.push({ ids: z.ids, titel: z.titel, plaetze: z.plaetze, von: z.von, bis: z.bis });
-    gruppen.set(z.art, gruppe);
+  for (const s of data ?? []) {
+    const art = s.art_name ?? "Sperrung";
+    const gruppe = gruppen.get(art) ?? { art, zeilen: [], rang: s.art_position ?? 0 };
+    gruppe.zeilen.push({ ids: s.ids, titel: s.titel?.trim() || art, plaetze: s.plaetze, von: s.beginn, bis: s.ende });
+    gruppen.set(art, gruppe);
   }
   const liste = [...gruppen.values()].sort((a, b) => a.rang - b.rang || a.art.localeCompare(b.art));
-  const anzahl = sperrungen.size;
+  const anzahl = data?.length ?? 0;
 
   return (
     <div className="verwaltung sperrungen-seite">
