@@ -13,18 +13,16 @@ export const dynamic = "force-dynamic";
  * die Belegungsarten als Tabelle, die Plätze zum Sortieren und Stilllegen.
  * Gesperrt und belegt wird in der Belegung unter /admin/plaetze.
  *
- * Die Belegungsarten kommen aus der Tabelle: belegungsarten_aktiv liefert
- * nur die aktiven, hier stehen auch die stillgelegten.
+ * Die Belegungsarten kommen aus belegungsarten_uebersicht: belegungsarten_aktiv
+ * liefert nur die aktiven, hier stehen auch die stillgelegten.
  */
 export default async function BuchenSeite() {
   const supabase = await createServerSupabase();
   const heute = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Berlin" }).format(new Date());
   const [plaetzeRes, artenRes, einstellungen, planRes] = await Promise.all([
     supabase.rpc("plaetze_uebersicht"),
-    supabase
-      .from("belegungsarten")
-      .select("schluessel, name, sorte, dauer_minuten, min_spieler, max_spieler, mitspieler_pflicht, zaehlt_kontingent, aktiv")
-      .order("position"),
+    // Auch die stillgelegten Arten (belegungsarten_uebersicht, Teil 21, S10/W15).
+    supabase.rpc("belegungsarten_uebersicht"),
     einstellungenLaden(supabase, ["buchung"]),
     supabase.rpc("tagesplan", { p_tag: heute }),
   ]);

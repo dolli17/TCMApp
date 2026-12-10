@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { berlinDay, formatCents } from "@tcm/core";
+import { berlinDay, formatCents, stundenText } from "@tcm/core";
 import { dienstName } from "@/lib/arbeitsdienst";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { Leerzustand } from "@/components/Leerzustand";
@@ -21,7 +21,8 @@ const STAENDE = [
 /** Alte Adressen: ?stand=offen|erledigt */
 const ALT: Record<string, string> = { offen: "", erledigt: "erfuellt" };
 
-const std = (h: number) => `${new Intl.NumberFormat("de-DE", { maximumFractionDigits: 2 }).format(h)} Std`;
+// Arbeitsstunden sind ganze Stunden (Teil 21, S5); stundenText zeigt sie ohne Nachkommastellen.
+const std = (h: number) => `${stundenText(Number(h))} Std`;
 
 /**
  * Der Arbeitsdienst eines Jahres (Board VwArbeitsdienst).
@@ -44,13 +45,12 @@ export default async function ArbeitsdienstSeite({
   const jahr = Number(jahrParam) || aktuell;
 
   const supabase = await createServerSupabase();
-  // Der Stundensatz steht nur in den Einstellungen; die Einträge einer Person
-  // liest die Verwaltung aus arbeitsstunden (keine RPC dafür, RLS: volle Rechte).
-  const [standRes, satzRes] = await Promise.all([
-    supabase.rpc("arbeitsdienst_uebersicht", { p_jahr: jahr }),
-    supabase.from("einstellungen").select("wert").eq("schluessel", "arbeitsdienst.stundensatz_cent").maybeSingle(),
-  ]);
-  const satz = Number(satzRes.data?.wert ?? 1500);
+  // Den Stundensatz nennt arbeitsdienst_uebersicht in jeder Zeile, die
+  // Einträge einer Person liefert arbeitsstunden_verwaltung (Teil 21, S10/W15).
+  const standRes = await supabase.rpc("arbeitsdienst_uebersicht", { p_jahr: jahr });
+  // Ohne Zeile kein Satz: dann steht er nicht da, statt einer erfundenen Zahl.
+  const satzCent = standRes.data?.[0]?.stundensatz_cent;
+  const satz = satzCent == null ? null : Number(satzCent);
 
   const zeilen: DienstZeile[] = [...(standRes.data ?? [])]
     .sort((a, b) => a.name.localeCompare(b.name, "de"));
@@ -66,13 +66,7 @@ export default async function ArbeitsdienstSeite({
 
   const gewaehlt = zeilen.find((z) => z.person_id === id) ?? sichtbar[0] ?? null;
   const eintraegeRes = gewaehlt
-    ? await supabase
-        .from("arbeitsstunden")
-        .select("id, tag, stunden, beschreibung")
-        .eq("person_id", gewaehlt.person_id)
-        .gte("tag", `${jahr}-01-01`)
-        .lte("tag", `${jahr}-12-31`)
-        .order("tag", { ascending: false })
+    ? await supabase.rpc("arbeitsstunden_verwaltung", { p_person: gewaehlt.person_id, p_jahr: jahr })
     : null;
 
   const soll = zeilen.reduce((s, z) => s + z.soll, 0);
@@ -139,7 +133,7 @@ export default async function ArbeitsdienstSeite({
             </b>
             {nichtAbgerechnet.length > 0 && (
               <span>
-                Wer bis 31.12. nicht genug Stunden hat, zahlt {formatCents(satz)} je fehlender Stunde.{" "}
+                Wer bis 31.12. nicht genug Stunden hat, zahlt {satz == null ? "den Stundensatz" : formatCents(satz)} je fehlender Stunde.{" "}
                 {jahr < aktuell ? "Abzurechnen sind" : "Das wären heute"} <strong>{std(fehlt).replace("Std", "Stunden")} · {formatCents(summe)}</strong> bei {schuldner.length} {schuldner.length === 1 ? "Mitglied" : "Mitgliedern"}.
               </span>
             )}
@@ -161,7 +155,7 @@ export default async function ArbeitsdienstSeite({
         <div className="kennzahl"><span className="label">Soll {jahr}</span><span className="wert tnum">{std(soll)}</span><span className="info">{zeilen.length} Mitglieder mit Pflicht</span></div>
         <div className="kennzahl"><span className="label">Geleistet</span><span className="wert tnum">{std(geleistet)}</span><span className="info">{soll > 0 ? Math.round((geleistet / soll) * 100) : 0} % vom Soll</span></div>
         <div className="kennzahl"><span className="label">Fehlt noch</span><span className="wert tnum">{std(fehlt)}</span><span className="info">{schuldner.length} Mitglieder</span></div>
-        <div className="kennzahl"><span className="label">Wäre zu zahlen</span><span className="wert tnum">{formatCents(summe)}</span><span className="info">{formatCents(satz)} je Stunde</span></div>
+        <div className="kennzahl"><span className="label">Wäre zu zahlen</span><span className="wert tnum">{formatCents(summe)}</span><span className="info">{satz == null ? "–" : `${formatCents(satz)} je Stunde`}</span></div>
       </div>
 
       {zeilen.length === 0 ? (

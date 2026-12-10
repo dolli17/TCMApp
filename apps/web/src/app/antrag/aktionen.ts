@@ -170,3 +170,17 @@ export async function antragAusKontoStellen(formular: {
   revalidatePath("/antrag");
   return { ok: true, meldung: "Dein Antrag ist beim Vorstand angekommen." };
 }
+
+/**
+ * Den eigenen offenen Antrag zurückziehen (antrag_zurueckziehen, Teil 21, W7).
+ * Ob das noch geht, entscheidet die Datenbank: nur der Antragsteller, nur
+ * solange der Vorstand nichts entschieden hat. Ohne Kopf x-tcm-person, wie
+ * beim Stellen.
+ */
+export async function antragZurueckziehen(antragId: string): Promise<AntragsErgebnis> {
+  const supabase = await createServerSupabase();
+  const { error } = await supabase.rpc("antrag_zurueckziehen", { p_antrag_id: antragId });
+  if (error) return { ok: false, meldung: translateDbError(error) };
+  revalidatePath("/antrag");
+  return { ok: true, meldung: "Dein Antrag ist zurückgezogen." };
+}

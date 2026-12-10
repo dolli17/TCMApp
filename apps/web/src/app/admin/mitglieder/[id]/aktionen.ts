@@ -261,3 +261,27 @@ export async function zahlerSetzen(id: string, mitgliedschaft: string, zahlerId:
   if (zahlerId) neuLaden(zahlerId);
   return { ok: true, meldung: zahlerId ? "Zahler gespeichert." : "Die Person zahlt jetzt selbst." };
 }
+
+/**
+ * Eine ausgetretene Person wieder aufnehmen (mitgliedschaft_anlegen, Teil 21,
+ * S1): neue Mitgliedschaft mit neuer Nummer ab dem Beginn, mit Beitragsart
+ * und, falls gewählt, Zahler. Die alte Mitgliedschaft bleibt, wie sie ist.
+ */
+export async function wiederAufnehmen(
+  id: string,
+  beginn: string,
+  beitragsartId: string,
+  zahlerId: string | null,
+): Promise<AktionsErgebnis> {
+  const supabase = await createServerSupabase();
+  const { error } = await supabase.rpc("mitgliedschaft_anlegen", {
+    p_person_id: id,
+    p_beginn: beginn,
+    p_beitragsart_id: beitragsartId,
+    ...(zahlerId ? { p_zahler_id: zahlerId } : {}),
+  });
+  if (error) return { ok: false, meldung: translateDbError(error) };
+  neuLaden(id);
+  if (zahlerId) neuLaden(zahlerId);
+  return { ok: true, meldung: "Wieder aufgenommen." };
+}

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition, type FormEvent } from "react";
+import { formatCentsZahl } from "@tcm/core";
 import { einstellungenSpeichern } from "@/app/admin/einstellungs-aktionen";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
 import { Rueckmeldung } from "@/components/Rueckmeldung";
@@ -17,7 +18,6 @@ export interface RegelWerte {
 }
 
 const RASTER = [15, 30, 60, 90, 120];
-const euro = (cents: number) => (cents / 100).toFixed(2).replace(".", ",");
 const WOCHE = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 
 function plusTage(iso: string, tage: number): Date {
@@ -30,7 +30,7 @@ function plusTage(iso: string, tage: number): Date {
  * es sieht. Gespeichert wird über dieselbe Aktion wie alle Einstellungen.
  */
 export function BuchungsRegeln({ werte, heute }: { werte: RegelWerte; heute: string }) {
-  const [v, setV] = useState({ ...werte, gastText: euro(werte.gast) });
+  const [v, setV] = useState({ ...werte, gastText: formatCentsZahl(werte.gast) });
   const [meldung, setMeldung] = useState<{ ok: boolean; text: string } | null>(null);
   const [laeuft, starte] = useTransition();
 

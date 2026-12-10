@@ -188,7 +188,8 @@
             "kategorie": "enum:getraenkekategorie",
             "name": "string",
             "position": "number",
-            "preis_cent": "number"
+            "preis_cent": "number",
+            "storno_minuten": "number"
           }
         }
       },
@@ -214,6 +215,26 @@
       "returns": {
         "liste": "string"
       },
+      "genutztIn": [
+        "Konto"
+      ]
+    },
+    "kuendigen": {
+      "args": {
+        "objekt": {
+          "p_grund?": "string"
+        }
+      },
+      "returns": "undefined",
+      "genutztIn": [
+        "Konto"
+      ]
+    },
+    "kuendigung_zuruecknehmen": {
+      "args": {
+        "objekt": {}
+      },
+      "returns": "undefined",
       "genutztIn": [
         "Konto"
       ]
@@ -487,6 +508,27 @@
       "genutztIn": [
         "Start",
         "Nachrichten"
+      ]
+    },
+    "meine_zustimmungen": {
+      "args": {
+        "objekt": {}
+      },
+      "returns": {
+        "liste": {
+          "objekt": {
+            "code": "string",
+            "fassung": "number",
+            "gilt_fuer": "enum:rechtstext_kreis",
+            "offen": "boolean",
+            "titel": "string",
+            "zugestimmt_am": "string",
+            "zugestimmt_von": "string"
+          }
+        }
+      },
+      "genutztIn": [
+        "Konto"
       ]
     },
     "merkmal_entfernen": {
@@ -1043,6 +1085,8 @@
       "entnahme_stornieren",
       "konto_loeschen",
       "konto_loeschen_pruefen",
+      "kuendigen",
+      "kuendigung_zuruecknehmen",
       "mein_arbeitsdienst",
       "mein_beitrag",
       "mein_kontingent",
@@ -1054,6 +1098,7 @@
       "meine_entnahmen",
       "meine_forderungen",
       "meine_getraenke_summe",
+      "meine_zustimmungen",
       "meine_merkmale",
       "merkmal_entfernen",
       "merkmal_setzen",
@@ -1164,6 +1209,10 @@
       "getraenk",
       "speise",
       "sonstiges"
+    ],
+    "rechtstext_kreis": [
+      "alle",
+      "mitglieder"
     ],
     "veranstaltungsart": [
       "fest",

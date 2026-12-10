@@ -13,5 +13,12 @@
     "gueltig_bis": null,
     "anteil_prozent": 100
   },
-  "mitgliedschaft_id": "26aa609f-a04a-4277-be49-271556d65a98"
+  "mitgliedschaft_id": "26aa609f-a04a-4277-be49-271556d65a98",
+  "zahler": {
+    "selbst": true,
+    "vorname": "Anna",
+    "nachname": "Aufschlag",
+    "person_id": "00000000-0000-4000-a000-000000000004",
+    "hat_mandat": true
+  }
 }

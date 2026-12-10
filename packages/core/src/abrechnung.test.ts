@@ -23,6 +23,7 @@ import { FORDERUNGSSTAND } from "./forderungen";
  *   mandat_vorschau.json              clara@tcm.local
  *   mein_beitrag.json                 anna@tcm.local    (Paar mit Clara)
  *   mein_beitrag-ohne.json            eltern@tcm.local  (ohne Mitgliedschaft)
+ *   mein_beitrag-kind.json            eltern@tcm.local  mit Kopf x-tcm-person Kai (Eva zahlt)
  */
 const ordner = join(dirname(fileURLToPath(import.meta.url)), "beispiele");
 const beispiel = (name: string): unknown => JSON.parse(readFileSync(join(ordner, `${name}.json`), "utf-8"));
@@ -209,12 +210,20 @@ describe("meinBeitragLesen", () => {
     expect(b.beitragsart).toMatchObject({ name: "Erwachsener Paare", jahr: 2026, betrag_cent: 15000, anteil_prozent: 100, gueltig_bis: null });
     expect(b.partner).toEqual({ name: "Clara Cross" });
     expect(b.naechste).toBeNull();
+    expect(b.zahler).toMatchObject({ vorname: "Anna", selbst: true, hat_mandat: true });
   });
 
   it("ohne Mitgliedschaft", () => {
     expect(meinBeitragLesen(beispiel("mein_beitrag-ohne"))).toEqual({
       person_id: EVA, mitgliedschaft_id: null, beitragsart: null, naechste: null, partner: null,
+      zahler: { person_id: EVA, vorname: "Eva", nachname: "Elternteil", selbst: true, hat_mandat: true },
     });
+  });
+
+  it("für das Kind: der Elternteil zahlt (Teil 21, S7)", () => {
+    const b = meinBeitragLesen(beispiel("mein_beitrag-kind"));
+    expect(b.person_id).toBe("00000000-0000-4000-a000-000000000008");
+    expect(b.zahler).toEqual({ person_id: EVA, vorname: "Eva", nachname: "Elternteil", selbst: false, hat_mandat: true });
   });
 
   it("von Hand: nächste Beitragsart ohne Preis (Seed hat keinen Wechsel)", () => {
@@ -224,6 +233,9 @@ describe("meinBeitragLesen", () => {
 
   it("wirft nie", () => {
     for (const k of kaputt) expect(meinBeitragLesen(k).beitragsart).toBeNull();
+    for (const k of kaputt) expect(meinBeitragLesen(k).zahler).toBeNull();
+    expect(meinBeitragLesen({ zahler: { selbst: "ja", hat_mandat: 1 } }).zahler)
+      .toEqual({ person_id: "", vorname: "", nachname: "", selbst: false, hat_mandat: false });
     expect(meinBeitragLesen({ beitragsart: { jahr: "2026" } }).beitragsart).toMatchObject({ jahr: 0, betrag_cent: null });
   });
 });

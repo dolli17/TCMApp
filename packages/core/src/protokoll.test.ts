@@ -191,6 +191,13 @@ describe("Ereignisse, die der Seed nicht schreibt", () => {
       .toBe("Nora Neu einen Link zum Zurücksetzen des Passworts gesendet");
     expect(ereignis("konto_geloescht", { kennung: { grund: "auf Wunsch" } })).toBe("das Konto von Bernd Block gelöscht (Grund: auf Wunsch)");
     expect(ereignis("konto_geloescht", { betrifft_id: null })).toBe("das Konto von einer Person gelöscht");
+    expect(ereignis("versand_gescheitert", { kennung: { versand: "einladung_erneut", grund: "Mailserver antwortet nicht" } }))
+      .toBe("den gescheiterten Versand der erneuten Einladung an Bernd Block vermerkt (Grund: Mailserver antwortet nicht)");
+    expect(ereignis("versand_gescheitert", { kennung: { versand: "einladung" } }))
+      .toBe("den gescheiterten Versand der Einladung an Bernd Block vermerkt");
+    expect(ereignis("versand_gescheitert", { kennung: { versand: "passwort_zuruecksetzen" } }))
+      .toBe("den gescheiterten Versand des Links zum Zurücksetzen des Passworts an Bernd Block vermerkt");
+    expect(ereignis("versand_gescheitert", { kennung: { versand: 7 } })).toBe("den gescheiterten Versand einer Mail an Bernd Block vermerkt");
   });
 
   it("Getränke und Anmeldungen", () => {

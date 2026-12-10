@@ -49,6 +49,8 @@ export interface MeinProfil {
   nuliga_id: string | null;
   /** Die Person hat eine eigene Anmeldung (personen.auth_user_id). */
   hat_zugang: boolean;
+  /** Seit wann der Elternteil den Zugang pausiert hat; null, wenn nicht pausiert (Teil 21, S2). */
+  zugang_pausiert_am: string | null;
   minderjaehrig: boolean;
   /** Laufende Mitgliedschaft heute (private.ist_mitglied). */
   mitglied: boolean;
@@ -92,6 +94,7 @@ export function meinProfilLesen(json: unknown): MeinProfil {
     lk: textOderNull(o.lk),
     nuliga_id: textOderNull(o.nuliga_id),
     hat_zugang: wahr(o.hat_zugang),
+    zugang_pausiert_am: textOderNull(o.zugang_pausiert_am),
     minderjaehrig: wahr(o.minderjaehrig),
     mitglied: wahr(o.mitglied),
     mitgliedschaft: objektOderNull(o.mitgliedschaft, mitgliedschaftLesen),

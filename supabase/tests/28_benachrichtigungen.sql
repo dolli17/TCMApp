@@ -509,9 +509,9 @@ begin
   return next tests.als_wirft(a.auth_id, $$select public.push_geraet_anmelden('tok-x', 'ios', null)$$,
     '22023', 'Ohne Push-Anbieter (apns oder fcm) lässt sich kein Gerät anmelden.', 'Ohne Anbieter');
   return next tests.als_wirft(a.auth_id, $$select public.push_geraet_anmelden('tok-x', 'ios', 'gcm')$$,
-    '22023', 'Unbekannter Push-Anbieter "gcm".', 'Unbekannter Anbieter');
+    '22023', 'Unbekannter Push-Anbieter „gcm“.', 'Unbekannter Anbieter');
   return next tests.als_wirft(a.auth_id, $$select public.push_geraet_anmelden('tok-x', 'windows', 'fcm')$$,
-    '22023', 'Unbekannte Plattform "windows".', 'Unbekannte Plattform');
+    '22023', 'Unbekannte Plattform „windows“.', 'Unbekannte Plattform');
   return next tests.als_wirft(a.auth_id, format($$select public.push_geraet_anmelden(%L, 'ios', 'apns')$$, repeat('x', 501)),
     '22023', 'Die Marke hat höchstens 500 Zeichen.', 'Marke zu lang');
   return next tests.als_wirft(a.auth_id, format($$select public.push_geraet_anmelden('tok-x', 'ios', 'apns', %L)$$, repeat('x', 101)),

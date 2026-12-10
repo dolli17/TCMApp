@@ -2856,6 +2856,7 @@ export type Database = {
           name: string
           person_id: string
           soll: number
+          stundensatz_cent: number
         }[]
       }
       arbeitseinsaetze: {
@@ -2892,6 +2893,18 @@ export type Database = {
         Returns: string
       }
       arbeitsstunden_loeschen: { Args: { p_id: string }; Returns: undefined }
+      arbeitsstunden_verwaltung: {
+        Args: { p_jahr?: number; p_person: string }
+        Returns: {
+          angelegt_am: string
+          beschreibung: string
+          eingetragen_von: string
+          id: string
+          stunden: number
+          tag: string
+          veranstaltung_id: string
+        }[]
+      }
       beitraege_nachziehen_jetzt: {
         Args: never
         Returns: {
@@ -3019,6 +3032,22 @@ export type Database = {
           name: string
           position: number
           schluessel: string
+        }[]
+      }
+      belegungsarten_uebersicht: {
+        Args: never
+        Returns: {
+          aktiv: boolean
+          dauer_minuten: number
+          id: string
+          max_spieler: number
+          min_spieler: number
+          mitspieler_pflicht: boolean
+          name: string
+          position: number
+          schluessel: string
+          sorte: Database["public"]["Enums"]["belegungssorte"]
+          zaehlt_kontingent: boolean
         }[]
       }
       benachrichtigungen_gelesen: {
@@ -3182,6 +3211,16 @@ export type Database = {
         Args: { p_forderungen: string[]; p_grund: string }
         Returns: number
       }
+      forderungen_summen: {
+        Args: { p_filter?: Json }
+        Returns: {
+          anzahl: number
+          ohne_mandat: number
+          stand: string
+          summe_cent: number
+          zahler: number
+        }[]
+      }
       forderungen_uebersicht: { Args: { p_filter?: Json }; Returns: Json }
       getraenk_aktiv_setzen: {
         Args: { p_aktiv: boolean; p_id: string }
@@ -3225,6 +3264,7 @@ export type Database = {
           name: string
           position: number
           preis_cent: number
+          storno_minuten: number
         }[]
       }
       getraenkemonate: {
@@ -3268,6 +3308,10 @@ export type Database = {
         Returns: undefined
       }
       kind_zugang_vorbereiten: { Args: { p_email: string }; Returns: undefined }
+      kinderzugang_pausieren: {
+        Args: { p_pausiert: boolean; p_person_id: string }
+        Returns: undefined
+      }
       kiosk_geraet_aktiv_setzen: {
         Args: { p_aktiv: boolean; p_id: string }
         Returns: undefined
@@ -3545,6 +3589,15 @@ export type Database = {
       mitgliedschaft_aendern: {
         Args: { p_aenderung: Json; p_id: string }
         Returns: undefined
+      }
+      mitgliedschaft_anlegen: {
+        Args: {
+          p_beginn: string
+          p_beitragsart_id: string
+          p_person_id: string
+          p_zahler_id?: string
+        }
+        Returns: string
       }
       mitgliedschaft_beenden: {
         Args: { p_ende: string; p_grund?: string; p_id: string }
@@ -3863,6 +3916,20 @@ export type Database = {
         Args: { p_grund?: string; p_id: string }
         Returns: undefined
       }
+      sperrungen_uebersicht: {
+        Args: { p_bis?: string }
+        Returns: {
+          art_name: string
+          art_position: number
+          art_schluessel: string
+          beginn: string
+          ende: string
+          ids: string[]
+          plaetze: string[]
+          platz_ids: string[]
+          titel: string
+        }[]
+      }
       tagesplan: {
         Args: { p_tag: string }
         Returns: {
@@ -4058,6 +4125,15 @@ export type Database = {
       }
       zugang_protokollieren: {
         Args: { p_ereignis: string; p_person_id: string }
+        Returns: undefined
+      }
+      zugang_versand_gescheitert: {
+        Args: {
+          p_eingeladen_am: string
+          p_ereignis: string
+          p_grund?: string
+          p_person_id: string
+        }
         Returns: undefined
       }
     }

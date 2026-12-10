@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { AntragZurueckziehen } from "@/components/AntragZurueckziehen";
 import { ANTRAGSPERSONENSTAND, beschriftung, translateDbError } from "@tcm/core";
 import { AnmeldeBuehne } from "@/components/AnmeldeBuehne";
 import { createServerSupabase, ichHolen } from "@/lib/supabase/server";
@@ -80,6 +81,8 @@ export default async function AntragSeite() {
             Eingegangen am {new Date(offen[0]!.eingegangen_am).toLocaleDateString("de-DE", { timeZone: "Europe/Berlin" })}.
             Solange er offen ist, lässt sich kein weiterer stellen.
           </p>
+          {/* Nur wer den Antrag gestellt hat, kann ihn zurückziehen (Teil 21, W7). */}
+          {offen.some((a) => a.ist_antragsteller) && <AntragZurueckziehen antragId={offen[0]!.antrag_id} />}
         </section>
       ) : (
         <AntragAusKonto selbstWaehlbar={!ich.mitglied} kinder={kinder} />

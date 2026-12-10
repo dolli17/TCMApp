@@ -147,29 +147,29 @@ begin
     '1. Unbekannter Schlüssel');
   -- 2. Art
   return next tests.setzen_wirft(a.auth_id, '{"buchung.raster_minuten": 30.5}',
-    '"30.5" ist kein gültiger Wert für Raster der Startzeiten.', '2. Ganzzahl mit Komma');
+    '„30.5“ ist kein gültiger Wert für Raster der Startzeiten.', '2. Ganzzahl mit Komma');
   return next tests.setzen_wirft(a.auth_id, '{"buchung.raster_minuten": "30"}',
-    '"30" ist kein gültiger Wert für Raster der Startzeiten.', '2. Ganzzahl als Text');
+    '„30“ ist kein gültiger Wert für Raster der Startzeiten.', '2. Ganzzahl als Text');
   return next tests.setzen_wirft(a.auth_id, '{"buchung.raster_minuten": null}',
-    '"null" ist kein gültiger Wert für Raster der Startzeiten.', '2. Ganzzahl leer');
+    '„null“ ist kein gültiger Wert für Raster der Startzeiten.', '2. Ganzzahl leer');
   return next tests.setzen_wirft(a.auth_id, '{"sepa.glaeubiger_name": 5}',
-    '"5" ist kein gültiger Wert für Name des Gläubigers.', '2. Text als Zahl');
+    '„5“ ist kein gültiger Wert für Name des Gläubigers.', '2. Text als Zahl');
   return next tests.setzen_wirft(a.auth_id, '{"einzug.automatisch": "ja"}',
-    '"ja" ist kein gültiger Wert für Einzug automatisch anlegen.', '2. Wahrheitswert');
+    '„ja“ ist kein gültiger Wert für Einzug automatisch anlegen.', '2. Wahrheitswert');
   return next tests.setzen_wirft(a.auth_id, '{"buchung.oeffnung": "8:00"}',
-    '"8:00" ist kein gültiger Wert für Spielbeginn am Morgen.', '2. Uhrzeit nur als HH:MM');
+    '„8:00“ ist kein gültiger Wert für Spielbeginn am Morgen.', '2. Uhrzeit nur als HH:MM');
   return next tests.setzen_wirft(a.auth_id, '{"buchung.schluss": "24:00"}',
-    '"24:00" ist kein gültiger Wert für Spielschluss am Abend.', '2. Uhrzeit bis 23:59');
+    '„24:00“ ist kein gültiger Wert für Spielschluss am Abend.', '2. Uhrzeit bis 23:59');
   return next tests.setzen_wirft(a.auth_id, '{"test.datum": "2027-02-30"}',
-    '"2027-02-30" ist kein gültiger Wert für Testdatum.', '2. Datum, das es nicht gibt');
+    '„2027-02-30“ ist kein gültiger Wert für Testdatum.', '2. Datum, das es nicht gibt');
   return next tests.setzen_wirft(a.auth_id, '{"test.datum": "1.2.2027"}',
-    '"1.2.2027" ist kein gültiger Wert für Testdatum.', '2. Datum nur als JJJJ-MM-TT');
+    '„1.2.2027“ ist kein gültiger Wert für Testdatum.', '2. Datum nur als JJJJ-MM-TT');
   return next tests.setzen_wirft(a.auth_id, '{"test.dezimal": "1,5"}',
-    '"1,5" ist kein gültiger Wert für Testzahl.', '2. Dezimalzahl als Text');
+    '„1,5“ ist kein gültiger Wert für Testzahl.', '2. Dezimalzahl als Text');
   return next tests.setzen_wirft(a.auth_id, '{"minderjaehrige.erlaubt": "getraenke"}',
-    '"getraenke" ist kein gültiger Wert für Was Minderjährige selbst dürfen.', '2. Liste als Text');
+    '„getraenke“ ist kein gültiger Wert für Was Minderjährige selbst dürfen.', '2. Liste als Text');
   return next tests.setzen_wirft(a.auth_id, '{"minderjaehrige.erlaubt": [1]}',
-    '"[1]" ist kein gültiger Wert für Was Minderjährige selbst dürfen.', '2. Liste mit Zahl');
+    '„[1]“ ist kein gültiger Wert für Was Minderjährige selbst dürfen.', '2. Liste mit Zahl');
   return next tests.setzen_wirft(a.auth_id, jsonb_build_object('sepa.glaeubiger_name', repeat('x', 201)),
     'Name des Gläubigers darf höchstens 200 Zeichen lang sein.', '2. Text höchstens 200 Zeichen');
   -- 3. Grenzen
@@ -189,9 +189,9 @@ begin
   return next tests.setzen_wirft(a.auth_id, '{"sepa.glaeubiger_iban": "DE00 1234"}',
     'Die IBAN des Vereins ist ungültig.', '4. IBAN');
   return next tests.setzen_wirft(a.auth_id, '{"sepa.pain_version": "pain.001.001.03"}',
-    '"pain.001.001.03" ist kein gültiger Wert für Format der Bankdatei.', '4. Fassung der Bankdatei');
+    '„pain.001.001.03“ ist kein gültiger Wert für Format der Bankdatei.', '4. Fassung der Bankdatei');
   return next tests.setzen_wirft(a.auth_id, '{"minderjaehrige.erlaubt": ["getraenke", "bank"]}',
-    '"bank" ist kein gültiger Wert für Was Minderjährige selbst dürfen.', '4. nur Plätze, Getränke, Veranstaltungen');
+    '„bank“ ist kein gültiger Wert für Was Minderjährige selbst dürfen.', '4. nur Plätze, Getränke, Veranstaltungen');
   -- 5. gemeinsam
   return next tests.setzen_wirft(a.auth_id, '{"buchung.oeffnung": "21:00"}',
     'Die Öffnung muss vor dem Schluss liegen.', '5. Öffnung gleich Schluss');

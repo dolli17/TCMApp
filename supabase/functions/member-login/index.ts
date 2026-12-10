@@ -261,6 +261,33 @@ async function protokollieren(
   return error ?? null;
 }
 
+/**
+ * Der Versand ist nach dem Protokolleintrag gescheitert (Teil 21, S6): Die
+ * Datenbank setzt personen.eingeladen_am auf den Wert vor dem Versand zurück
+ * und vermerkt den Grund im Protokoll. Mit dem Token des Aufrufers, dieselben
+ * Rechte wie zugang_protokollieren. Scheitert auch das, bleibt es bei einem
+ * Eintrag im Log; die Meldung an den Aufrufer ist die des Versands.
+ */
+async function versandGescheitert(
+  alsAufrufer: Client,
+  personId: string,
+  ereignis: "einladung" | "einladung_erneut" | "passwort_zuruecksetzen",
+  eingeladenAm: string | null,
+  grund: string,
+): Promise<void> {
+  try {
+    const { error } = await alsAufrufer.rpc("zugang_versand_gescheitert", {
+      p_person_id: personId,
+      p_ereignis: ereignis,
+      p_eingeladen_am: eingeladenAm,
+      p_grund: grund,
+    });
+    if (error) console.error("member-login: gescheiterter Versand ließ sich nicht vermerken:", personId, error.message);
+  } catch (fehler) {
+    console.error("member-login: gescheiterter Versand ließ sich nicht vermerken:", personId, grundVon(fehler));
+  }
+}
+
 // ---------------------------------------------------------------------------
 // einladen, kind_einladen
 // ---------------------------------------------------------------------------
@@ -316,11 +343,13 @@ async function einladenEine(
     const fehler = await protokollieren(alsAufrufer, personId, "einladung");
     if (fehler) return nein(fehler.message);
 
-    // 4.
+    // 4. Scheitert der Versand, nimmt die Datenbank eingeladen_am zurück.
+    const vorher = stand?.eingeladen_am ?? null;
     let konto: Konto;
     try {
       konto = await kontoAnlegen(alsDienst, email);
     } catch (fehler) {
+      await versandGescheitert(alsAufrufer, personId, "einladung", vorher, grundVon(fehler));
       return nein(grundVon(fehler));
     }
 
@@ -332,6 +361,7 @@ async function einladenEine(
     });
     if (error) {
       const bleibt = await kontoVerwerfen(alsDienst, konto);
+      await versandGescheitert(alsAufrufer, personId, "einladung", vorher, error.message);
       return nein(bleibt ? `${error.message} ${S.kontoBleibt(bleibt)}` : error.message);
     }
     return { ok: true, meldung: konto.meldung };
@@ -413,7 +443,10 @@ async function erneutOderZuruecksetzen(
     const fehler = await protokollieren(alsAufrufer, person.id, aktion);
     if (fehler) return dbFehler(fehler);
     const { error } = await alsDienst.auth.resetPasswordForEmail(person.email, { redirectTo });
-    if (error) return antwort(false, error.message, 400);
+    if (error) {
+      await versandGescheitert(alsAufrufer, person.id, aktion, null, error.message);
+      return antwort(false, error.message, 400);
+    }
     return antwort(true, S.zuruecksetzenVerschickt(person.email));
   }
 
@@ -423,13 +456,16 @@ async function erneutOderZuruecksetzen(
   // volle Rechte lesen, der Dienstschlüssel liest keine Tabelle.
   const { data: zeile, error: leseFehler } = await alsAufrufer
     .from("personen")
-    .select("onboarding_abgeschlossen_am")
+    .select("onboarding_abgeschlossen_am, eingeladen_am")
     .eq("id", person.id)
     .maybeSingle();
   if (leseFehler) return dbFehler(leseFehler);
-  if ((zeile as { onboarding_abgeschlossen_am: string | null } | null)?.onboarding_abgeschlossen_am) {
+  const gelesen = zeile as { onboarding_abgeschlossen_am: string | null; eingeladen_am?: string | null } | null;
+  if (gelesen?.onboarding_abgeschlossen_am) {
     return antwort(false, T.kontoEingerichtet, 400);
   }
+  // Der letzte Versand vor diesem; scheitert der neue, gilt wieder er.
+  const vorher = gelesen?.eingeladen_am ?? null;
 
   const { data: konto, error: kontoFehler } = await alsDienst.auth.admin.getUserById(person.auth_user_id);
   if (kontoFehler || !konto?.user) return antwort(false, kontoFehler?.message ?? T.kontoFehlt, 400);
@@ -447,7 +483,10 @@ async function erneutOderZuruecksetzen(
   const { error } = konto.user.email_confirmed_at
     ? await alsDienst.auth.resetPasswordForEmail(person.email, { redirectTo })
     : await alsDienst.auth.admin.inviteUserByEmail(person.email, { redirectTo });
-  if (error) return antwort(false, error.message, 400);
+  if (error) {
+    await versandGescheitert(alsAufrufer, person.id, aktion, vorher, error.message);
+    return antwort(false, error.message, 400);
+  }
   return antwort(true, S.einladungErneut(person.email));
 }
 

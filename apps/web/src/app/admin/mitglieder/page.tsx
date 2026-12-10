@@ -19,7 +19,8 @@ export const dynamic = "force-dynamic";
  * Welche Personen die Datenbank liefert (personen_uebersicht, p_filter). Alte
  * Links (?filter=aktiv|archiviert) wirken weiter.
  */
-const BESTAND: Record<string, "mitglieder" | "ausgetreten" | "ohne_mitgliedschaft" | "gesperrt" | "alle"> = {
+type Bestand = "mitglieder" | "ausgetreten" | "ohne_mitgliedschaft" | "gesperrt" | "alle" | "ohne_mandat";
+const BESTAND: Record<string, Bestand> = {
   mitglieder: "mitglieder", aktiv: "mitglieder", ausgetreten: "ausgetreten", archiviert: "ausgetreten",
   ohne_mitgliedschaft: "ohne_mitgliedschaft", gesperrt: "gesperrt", alle: "alle",
 };
@@ -105,7 +106,11 @@ export default async function MitgliederSeite({
   const ansichtWahl: Ansicht = p.art && ([...ANSICHTEN.map((a) => a.wert), ...WEITERE_ANSICHTEN] as string[]).includes(p.art)
     ? (p.art as Ansicht)
     : ROLLEN.find((r) => r === filter) ?? "";
-  const gewaehlt = EIGENER_BESTAND[ansichtWahl] ?? BESTAND[filter ?? ""] ?? "mitglieder";
+  // „Ohne Mandat“ zählt und filtert die Datenbank (personen_uebersicht mit
+  // ohne_mandat, Teil 21, S3): auch Zahler ohne eigene Mitgliedschaft.
+  const gewaehlt: Bestand = ansichtWahl === "ohne-mandat"
+    ? "ohne_mandat"
+    : EIGENER_BESTAND[ansichtWahl] ?? BESTAND[filter ?? ""] ?? "mitglieder";
   const suche = (q ?? "").trim().slice(0, 60);
   const beitragWahl = liste(p.beitrag);
   const eintrittWahl = liste(p.eintritt);
@@ -122,7 +127,7 @@ export default async function MitgliederSeite({
   //
   // Für Beitragsart, Mandat und Onboarding gibt es keine RPC über alle
   // Personen; die Verwaltung liest dafür die Tabellen (volle Rechte, RLS).
-  const [{ data, error }, zuordnungRes, mandateRes, zahlerRes, forderungenRes, personenRes, beitragsarten, antraegeRes] =
+  const [{ data, error }, zuordnungRes, mandateRes, zahlerRes, forderungenRes, personenRes, beitragsarten, antraegeRes, ohneMandatRes] =
     await Promise.all([
       supabase.rpc("personen_uebersicht", { p_filter: gewaehlt, p_suche: suche || undefined, p_limit: 1000 }),
       supabase
@@ -136,6 +141,7 @@ export default async function MitgliederSeite({
       supabase.from("personen").select("id, onboarding_abgeschlossen_am, auth_user_id"),
       ladeBeitragsarten(supabase, berlinJahr(), false),
       supabase.rpc("antraege_uebersicht", { p_filter: "offen" }),
+      supabase.rpc("personen_uebersicht", { p_filter: "ohne_mandat", p_suche: suche || undefined, p_limit: 1000 }),
     ]);
 
   if (error) {
@@ -164,7 +170,8 @@ export default async function MitgliederSeite({
     if (istOffeneForderung(f)) offen.set(f.person_id, (offen.get(f.person_id) ?? 0) + f.betrag_cent);
   }
   const onboarding = new Map((personenRes.data ?? []).map((x) => [x.id, x]));
-  const nebenFehler = zuordnungRes.error ?? mandateRes.error ?? zahlerRes.error ?? forderungenRes.error ?? personenRes.error;
+  const ohneMandat = new Set((ohneMandatRes.data ?? []).map((x) => x.id));
+  const nebenFehler = ohneMandatRes.error ?? zuordnungRes.error ?? mandateRes.error ?? zahlerRes.error ?? forderungenRes.error ?? personenRes.error;
 
   // Personen mit Zugang, deren Onboarding offen ist: Stand der Einladung (O24).
   const offeneIds = (data ?? [])
@@ -193,7 +200,7 @@ export default async function MitgliederSeite({
   function inAnsicht(z: (typeof zeilen)[number], a: Ansicht): boolean {
     switch (a) {
       case "": case "ausgetreten": case "ohne-mitgliedschaft": case "gesperrt": return true;
-      case "ohne-mandat": return !z.mandat;
+      case "ohne-mandat": return ohneMandat.has(z.id);
       case "offen": return z.offenCent > 0;
       case "ohne-login": return login(z) === "kein";
       case "neu": return (z.beginn ?? "") >= vor30;
@@ -295,7 +302,9 @@ export default async function MitgliederSeite({
         {ANSICHTEN.map((a) => (
           <Link key={a.label} href={link({ art: a.wert, seite: "1" })} aria-current={a.wert === ansichtWahl ? "true" : undefined}>
             {a.label}
-            {!EIGENER_BESTAND[a.wert] && !EIGENER_BESTAND[ansichtWahl] && (
+            {a.wert === "ohne-mandat" ? (
+              <span className="zahl tnum">{ohneMandat.size}</span>
+            ) : !EIGENER_BESTAND[a.wert] && !EIGENER_BESTAND[ansichtWahl] && gewaehlt !== "ohne_mandat" && (
               <span className="zahl tnum">{zeilen.filter((z) => inAnsicht(z, a.wert)).length}</span>
             )}
           </Link>

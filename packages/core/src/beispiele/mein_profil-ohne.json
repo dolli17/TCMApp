@@ -22,5 +22,6 @@
   "mitgliedschaft": null,
   "notfall_telefon": null,
   "notfall_beziehung": null,
-  "staatsangehoerigkeit": null
+  "staatsangehoerigkeit": null,
+  "zugang_pausiert_am": null
 }

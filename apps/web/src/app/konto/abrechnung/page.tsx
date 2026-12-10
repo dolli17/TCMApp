@@ -7,6 +7,7 @@ import {
   forderungenNachPerson,
   formatCents,
   istOffeneForderung,
+  meinBeitragLesen,
   meinMandatLesen,
   meineForderungenLesen,
   meineLastschriftenLesen,
@@ -30,6 +31,9 @@ import { KontoUnterseite } from "@/components/KontoUnterseite";
 import { Fehlerzustand } from "@/components/Fehlerzustand";
 
 export const dynamic = "force-dynamic";
+
+/** Ohne aktives Mandat (Teil 21, W10; docs/begriffe.md) */
+const MANDAT_FEHLT = "Noch kein Mandat – der Vorstand meldet sich.";
 
 const MONAT = new Intl.DateTimeFormat("de-DE", { month: "long", timeZone: "Europe/Berlin" });
 
@@ -61,17 +65,20 @@ export default async function AbrechnungSeite() {
   const mitGetraenken = !fuer || fuer.id === handelnd?.id;
   const ohneKopf = await createServerSupabase();
 
-  const [forderungenRes, getraenkeRes, lastschriftenRes, mandatRes] = await Promise.all([
+  const [forderungenRes, getraenkeRes, lastschriftenRes, mandatRes, beitragRes] = await Promise.all([
     abrechnung.rpc("meine_forderungen"),
     mitGetraenken ? person.rpc("meine_entnahmen", {}) : Promise.resolve({ data: [], error: null }),
     eigene ? ohneKopf.rpc("meine_lastschriften") : Promise.resolve({ data: null, error: null }),
     eigene ? ohneKopf.rpc("mein_mandat") : Promise.resolve({ data: null, error: null }),
+    // Für eine andere Person: wer zahlt und ob dafür ein Mandat da ist (mein_beitrag, Teil 21, S7/W10).
+    eigene ? Promise.resolve({ data: null, error: null }) : abrechnung.rpc("mein_beitrag"),
   ]);
   await handelnAbgelehntBehandeln(forderungenRes.error);
   await handelnAbgelehntBehandeln(getraenkeRes.error);
 
   const mandat = eigene && !mandatRes.error && mandatRes.data ? meinMandatLesen(mandatRes.data).mandat : null;
   const mandatAktiv = mandat?.stand === "aktiv";
+  const zahler = !eigene && !beitragRes.error && beitragRes.data ? meinBeitragLesen(beitragRes.data).zahler : null;
 
   // Eine gescheiterte Abfrage ist nicht "Nichts offen" (B14).
   const fehler = forderungenRes.error ?? getraenkeRes.error;
@@ -109,10 +116,25 @@ export default async function AbrechnungSeite() {
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 10h18M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18M12 3l9 5H3z" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" /></svg>
             <span>
               <b>SEPA-Lastschrift</b>
-              <small>{mandatAktiv ? `Mandat aktiv${mandat?.iban_ende ? ` · IBAN •••• ${mandat.iban_ende}` : ""}` : "Noch kein Mandat erteilt"}</small>
+              <small>{mandatAktiv ? `Mandat aktiv${mandat?.iban_ende ? ` · IBAN •••• ${mandat.iban_ende}` : ""}` : MANDAT_FEHLT}</small>
             </span>
             <span aria-hidden="true" className="pfeil">›</span>
           </Link>
+        )}
+        {zahler && (
+          // Für eine gewählte andere Person: der Stand ihres Zahlers, ohne Weg
+          // zu dessen Bankdaten (Teil 21, W10).
+          <div className="abr-mandat" role="group" aria-label="SEPA-Lastschrift">
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 10h18M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18M12 3l9 5H3z" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" /></svg>
+            <span>
+              <b>SEPA-Lastschrift</b>
+              <small>
+                {zahler.hat_mandat
+                  ? zahler.selbst ? "Mandat aktiv" : `Zahlt ${`${zahler.vorname} ${zahler.nachname}`.trim()} · Mandat aktiv`
+                  : MANDAT_FEHLT}
+              </small>
+            </span>
+          </div>
         )}
       </div>
       <div className="abr-rechts">

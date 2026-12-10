@@ -111,6 +111,7 @@ function vorgaben(personen: Record<string, Person> = PERSONEN): Router {
     .rpc("person_fuer_anmeldung", (a) => ({ json: personen[p_person(a)] ? [personen[p_person(a)]] : [] }))
     .rpc("anmeldung_stand", (a) => ({ json: personen[p_person(a)] ? [standZeile(personen[p_person(a)]!)] : [] }))
     .rpc("zugang_protokollieren", () => ({ json: null }))
+    .rpc("zugang_versand_gescheitert", () => ({ json: null }))
     .rpc("anmeldung_verknuepfen", () => ({ json: null }))
     .rpc("mein_profil", (a) => ({
       json: { id: a.kopf.get("x-tcm-person") ?? EIGEN, minderjaehrig: a.kopf.get("x-tcm-person") === KIND },
@@ -639,6 +640,93 @@ Deno.test("einladung_erneut: nach dem Onboarding nicht mehr", async () => {
   assertEquals(r.koerper.meldung, T.kontoEingerichtet);
   assertEquals(router.an("/rest/v1/rpc/zugang_protokollieren"), []);
   assertEquals(router.an(/^\/auth\/v1\/(recover|invite)/), []);
+});
+
+// ---------------------------------------------------------------------------
+// Gescheiterter Versand (Teil 21, S6)
+// ---------------------------------------------------------------------------
+
+const VORHER = "2026-11-20T08:00:00Z";
+
+Deno.test("Versand gescheitert: einladen setzt eingeladen_am zurück und vermerkt den Grund, mit dem Token des Aufrufers", async () => {
+  const router = vorgaben()
+    .rpc("anmeldung_stand", (a) => ({ json: [standZeile(PERSONEN[p_person(a)]!, { eingeladen_am: VORHER })] }))
+    .route("POST", "/auth/v1/invite", () => authFehler("Mailserver antwortet nicht", 500));
+  const r = await rufe(router, { aktion: "einladen", personIds: [NINA] });
+  assertEquals(r.koerper.ok, false);
+  assertStringIncludes(String(r.koerper.meldung), "Mailserver antwortet nicht");
+  const folge = reihenfolge(router);
+  assertEquals(folge.at(-1), "POST rpc:zugang_versand_gescheitert");
+  assert(folge.indexOf("POST rpc:zugang_protokollieren") < folge.indexOf("POST /auth/v1/invite"), "erst das Protokoll");
+  const aufrufe = router.an("/rest/v1/rpc/zugang_versand_gescheitert");
+  assertEquals(aufrufe.length, 1);
+  assertEquals(aufrufe[0]!.authorization, NUTZER);
+  assertEquals(aufrufe[0]!.koerper, {
+    p_person_id: NINA, p_ereignis: "einladung", p_eingeladen_am: VORHER,
+    p_grund: "Die Einladung konnte nicht verschickt werden: Mailserver antwortet nicht",
+  });
+  assertEquals(router.an("/rest/v1/rpc/anmeldung_verknuepfen"), []);
+});
+
+Deno.test("Versand gescheitert: erste Einladung ohne früheren Versand gibt null zurück", async () => {
+  const router = vorgaben().route("POST", "/auth/v1/invite", () => authFehler("kaputt", 500));
+  await rufe(router, { aktion: "einladen", personIds: [NINA] });
+  const [aufruf] = router.an("/rest/v1/rpc/zugang_versand_gescheitert");
+  assertEquals((aufruf!.koerper as { p_eingeladen_am: unknown }).p_eingeladen_am, null);
+});
+
+Deno.test("Versand gescheitert: kind_einladen auch, mit dem Token des Elternteils", async () => {
+  const router = vorgaben()
+    .rpc("ich", () => ({ json: ICH_ELTERNTEIL }))
+    .route("POST", "/auth/v1/invite", () => authFehler("kaputt", 500));
+  const r = await rufe(router, { aktion: "kind_einladen", personId: KIND });
+  assertEquals(r.koerper.ok, false);
+  const [aufruf] = router.an("/rest/v1/rpc/zugang_versand_gescheitert");
+  assertEquals(aufruf!.authorization, NUTZER);
+  assertEquals((aufruf!.koerper as { p_person_id: string; p_ereignis: string }).p_ereignis, "einladung");
+  assertEquals((aufruf!.koerper as { p_person_id: string }).p_person_id, KIND);
+});
+
+Deno.test("Versand gescheitert: einladung_erneut gibt den vorherigen Zeitpunkt zurück", async () => {
+  const router = vorgaben()
+    .route("GET", "/rest/v1/personen", () => ({ json: [{ onboarding_abgeschlossen_am: null, eingeladen_am: VORHER }] }))
+    .route("POST", "/auth/v1/invite", () => authFehler("Rate limit", 429));
+  const r = await rufe(router, { aktion: "einladung_erneut", personId: KIRA });
+  assertEquals([r.status, r.koerper.meldung], [400, "Rate limit"]);
+  assertEquals(reihenfolge(router).slice(-2), ["POST /auth/v1/invite", "POST rpc:zugang_versand_gescheitert"]);
+  assertEquals(router.an("/rest/v1/rpc/zugang_versand_gescheitert")[0]!.koerper, {
+    p_person_id: KIRA, p_ereignis: "einladung_erneut", p_eingeladen_am: VORHER, p_grund: "Rate limit",
+  });
+});
+
+Deno.test("Versand gescheitert: passwort_zuruecksetzen vermerkt es ebenso", async () => {
+  const router = vorgaben().route("POST", "/auth/v1/recover", () => authFehler("Rate limit", 429));
+  const r = await rufe(router, { aktion: "passwort_zuruecksetzen", personId: KIRA });
+  assertEquals([r.status, r.koerper.meldung], [400, "Rate limit"]);
+  assertEquals(router.an("/rest/v1/rpc/zugang_versand_gescheitert")[0]!.koerper, {
+    p_person_id: KIRA, p_ereignis: "passwort_zuruecksetzen", p_eingeladen_am: null, p_grund: "Rate limit",
+  });
+});
+
+Deno.test("Versand gescheitert: scheitert auch der Vermerk, bleibt die Meldung des Versands", async () => {
+  const router = vorgaben()
+    .route("POST", "/auth/v1/recover", () => authFehler("Rate limit", 429))
+    .rpc("zugang_versand_gescheitert", () => pgFehler("kaputt", "XX000", 500));
+  const r = await rufe(router, { aktion: "passwort_zuruecksetzen", personId: KIRA });
+  assertEquals([r.status, r.koerper.meldung], [400, "Rate limit"]);
+});
+
+Deno.test("Versand gescheitert: nach Erfolg kein Vermerk", async () => {
+  for (const koerper of [
+    { aktion: "einladen", personIds: [NINA] },
+    { aktion: "einladung_erneut", personId: KIRA },
+    { aktion: "passwort_zuruecksetzen", personId: KIRA },
+  ]) {
+    const router = vorgaben();
+    const r = await rufe(router, koerper);
+    assertEquals(r.koerper.ok, true);
+    assertEquals(router.an("/rest/v1/rpc/zugang_versand_gescheitert"), []);
+  }
 });
 
 // ---------------------------------------------------------------------------

@@ -3,13 +3,15 @@ import { ZurueckKnopf } from "@/components/ZurueckKnopf";
 import type { ReactNode } from "react";
 import {
   beschriftung, CHARGE_KIND_LABEL, EINLADUNGS_STATUS_TEXT, formatCents, FORDERUNGSSTAND, forderungenUebersichtLesen,
-  istOffeneForderung, kuendigungStand, personAkteLesen, personFinanzenLesen, protokollVorgang, rollenMarken,
+  istOffeneForderung, kuendigungStand, personAkteLesen, personFinanzenLesen, protokollVorgang, rollenMarken, stundenText,
   type Forderungsart,
 } from "@tcm/core";
 import { ladeAnmeldungStand, ladeEinladungsstatus } from "@/lib/einladungen";
 import { mitgliedschaftsMarke } from "@/lib/mitgliedschaft";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { NotizFeld, NotizLoeschen } from "@/components/NotizFeld";
+import { WiederAufnehmen } from "@/components/WiederAufnehmen";
+import { ladeBeitragsarten } from "@/lib/beitragsarten";
 
 /** Die Unterseiten eines Mitglieds (?teil=…) */
 export type MitgliedTeil =
@@ -58,6 +60,8 @@ const ZONE = "Europe/Berlin";
 const tagSchluessel = (iso: string) => new Intl.DateTimeFormat("sv-SE", { timeZone: ZONE }).format(new Date(iso));
 const uhrzeit = (iso: string) => new Intl.DateTimeFormat("de-DE", { timeZone: ZONE, hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
 const datum = (iso: string) => new Intl.DateTimeFormat("de-DE", { timeZone: ZONE, day: "2-digit", month: "2-digit", year: "numeric" }).format(new Date(iso.length === 10 ? `${iso}T12:00:00Z` : iso));
+/** Der Tag nach einem Tag "JJJJ-MM-TT", ohne Zeitzonenfalle. */
+const naechsterTag = (tag: string) => new Date(Date.parse(`${tag}T12:00:00Z`) + 864e5).toISOString().slice(0, 10);
 const kurzTag = (iso: string) => new Intl.DateTimeFormat("de-DE", { timeZone: ZONE, weekday: "short", day: "numeric", month: "numeric" }).format(new Date(iso));
 
 /** Der Bereich eines Platzes aus der Range der Datenbank */
@@ -104,14 +108,16 @@ export async function MitgliedAkte({ id, herkunft, reiter }: {
   const jahresbeginn = `${jahr}-01-01`;
 
   const [
-    akteRes, forderungenRes, finanzenRes, dienstRes, dienstEintraegeRes, aenderungenRes, notizenRes, spieleRes,
+    akteRes, forderungenRes, summenRes, finanzenRes, dienstRes, dienstEintraegeRes, aenderungenRes, notizenRes, spieleRes,
     eigeneRes, getraenkeRes, anmeldungenRes, stand,
   ] = await Promise.all([
     supabase.rpc("person_akte", { p_person_id: id }),
     supabase.rpc("forderungen_uebersicht", { p_filter: { person_id: id, grenze: 500 } }),
+    supabase.rpc("forderungen_summen", { p_filter: { person_id: id } }),
     supabase.rpc("person_finanzen", { p_person: id }),
     supabase.rpc("arbeitsdienst_uebersicht", { p_jahr: jahr }),
-    supabase.from("arbeitsstunden").select("tag, stunden, beschreibung").eq("person_id", id).order("tag", { ascending: false }).limit(10),
+    // Lesefunktion statt Tabelle (arbeitsstunden_verwaltung, Teil 21, S10/W15); die jüngsten zehn.
+    supabase.rpc("arbeitsstunden_verwaltung", { p_person: id }).then((r) => ({ ...r, data: (r.data ?? []).slice(0, 10) })),
     // Notizen stehen schon als eigene Einträge im Verlauf.
     supabase.from("protokoll").select("id, tabelle, zeile_id, betrifft_id, aktion, aenderung, ereignis, kennung, gehandelt_von, gehandelt_als, geaendert_am").eq("betrifft_id", id).neq("tabelle", "notizen").neq("aktion", "gelesen").order("geaendert_am", { ascending: false }).limit(30),
     supabase.rpc("notizen", { p_person_id: id }),
@@ -135,7 +141,8 @@ export async function MitgliedAkte({ id, herkunft, reiter }: {
   const art = (zuordnungen ?? []).find((z) => z.gueltig_ab <= heuteTag && (!z.gueltig_bis || z.gueltig_bis >= heuteTag));
   const forderungen = forderungenRes.error ? [] : forderungenUebersichtLesen(forderungenRes.data);
   const offen = forderungen.filter(istOffeneForderung);
-  const offenSumme = offen.reduce((x, c) => x + c.betrag_cent, 0);
+  // Die Summe rechnet die Datenbank (forderungen_summen, Teil 21, S4), auch über die ersten 500 Zeilen hinaus.
+  const offenSumme = (summenRes.data ?? []).filter(istOffeneForderung).reduce((x, z) => x + z.summe_cent, 0);
   const aeltesteOffen = [...offen].sort((a, b) => a.faellig_ab.localeCompare(b.faellig_ab))[0];
   const finanzen = finanzenRes.error ? null : personFinanzenLesen(finanzenRes.data);
   const mandatAktiv = Boolean(finanzen?.mandate.some((f) => f.stand === "aktiv"));
@@ -235,7 +242,7 @@ export async function MitgliedAkte({ id, herkunft, reiter }: {
       art: "dienst",
       wann: `${d.tag}T12:00:00Z`,
       ganztags: true,
-      titel: `Arbeitsdienst: ${String(Number(d.stunden)).replace(".", ",")} ${Number(d.stunden) === 1 ? "Stunde" : "Stunden"}`,
+      titel: `Arbeitsdienst: ${stundenText(Number(d.stunden))} ${Number(d.stunden) === 1 ? "Stunde" : "Stunden"}`,
       text: d.beschreibung ?? undefined,
     })),
     ...anmeldungen.slice(0, 10).map((a): Eintrag => ({
@@ -258,6 +265,12 @@ export async function MitgliedAkte({ id, herkunft, reiter }: {
     if (letzter?.titel === t) letzter.eintraege.push(e);
     else tage.push({ titel: t, eintraege: [e] });
   }
+
+  // Ausgetreten: das Blatt „Wieder aufnehmen“ braucht Beitragsarten und Verzeichnis.
+  const ausgetreten = Boolean(s?.ende && s.ende < heuteTag && !m.geloescht_am);
+  const [aufnahmeArten, aufnahmeVerzeichnis] = ausgetreten
+    ? await Promise.all([ladeBeitragsarten(supabase), supabase.rpc("verzeichnis", {}).then((r) => r.data ?? [])])
+    : [[], []];
 
   const reiterLink = (w: string) => {
     const p = new URLSearchParams();
@@ -434,7 +447,7 @@ export async function MitgliedAkte({ id, herkunft, reiter }: {
               <div><dt>Getränke</dt><dd className="tnum">{formatCents(getraenkeSumme)}</dd></div>
               <div>
                 <dt>Arbeitsdienst</dt>
-                <dd className="tnum">{dienst ? `${Number(dienst.ist)} von ${Number(dienst.soll)} Std` : "–"}</dd>
+                <dd className="tnum">{dienst ? `${stundenText(Number(dienst.ist))} von ${stundenText(Number(dienst.soll))} Std` : "–"}</dd>
               </div>
               <div><dt>Veranstaltungen</dt><dd className="tnum">{veranstaltungenJahr}</dd></div>
             </dl>
@@ -442,6 +455,21 @@ export async function MitgliedAkte({ id, herkunft, reiter }: {
 
           {s && !s.ende && (
             <Link className="akte-karte beenden" href={teil("mitgliedschaft")}>Mitgliedschaft beenden …</Link>
+          )}
+          {ausgetreten && s?.ende && (
+            <section className="akte-karte wieder-karte" aria-labelledby="h-akte-wieder">
+              <h2 id="h-akte-wieder">Ausgetreten</h2>
+              <p className="geld-info">Mitglied bis {datum(s.ende)}</p>
+              <WiederAufnehmen
+                personId={id}
+                name={name}
+                heute={heuteTag}
+                fruehestens={naechsterTag(s.ende)}
+                beitragsarten={aufnahmeArten}
+                verzeichnis={aufnahmeVerzeichnis}
+                bisherigerZahler={s.zahler_id}
+              />
+            </section>
           )}
         </div>
       </div>

@@ -12,8 +12,7 @@
  * alles selbst; vorher prueft die App nur memberProfileSchema
  * (kern/Profil.kt), damit der Satz am Feld steht.
  *
- * meine_zustimmungen fehlt noch in app-api.json und wird nach
- * database.types.ts gerufen (im PR unter "Fehlt").
+ * meine_zustimmungen steht seit Teil 21 (S13) in app-api.json.
  */
 
 package de.tcmuckensturm.app.daten

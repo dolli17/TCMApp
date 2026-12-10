@@ -30,7 +30,7 @@ export default async function BankSeite() {
         // dorthin (U56). Eine Vereinsadresse kennt die App nicht; sie steht im
         // Impressum, das der Vorstand pflegt.
         <div className="karte bank-ohne-mandat">
-          <p>Es liegt noch kein SEPA-Mandat vor. Das Mandat legt der Vorstand mit dir an – schreib ihm oder sprich ihn im Verein an.</p>
+          <p>Noch kein Mandat – der Vorstand meldet sich.</p>
           <p><Link href="/impressum#kontakt">So erreichst du den Vorstand</Link></p>
         </div>
       ) : (

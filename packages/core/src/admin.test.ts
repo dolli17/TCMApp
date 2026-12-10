@@ -3,6 +3,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
+  summeFuerStand,
   adminTodos, beitraegeVorschauLesen, forderungAkteLesen, forderungenUebersichtLesen, isoDateLabel,
   klaerungenLesen, memberCategory, ohneMandatLesen, personFinanzenLesen, type AdminTodoInput, type GeldAufgabenInput,
 } from "./admin";
@@ -28,6 +29,20 @@ const beispiel = (name: string): unknown => JSON.parse(readFileSync(join(ordner,
 
 const kaputt: unknown[] = [null, undefined, 42, "text", [], {}];
 const BERND = "00000000-0000-4000-a000-000000000005";
+
+describe("summeFuerStand (Teil 21, S4)", () => {
+  const zeilen = [
+    { stand: "offen", anzahl: 3, summe_cent: 4200, ohne_mandat: 3, zahler: 1 },
+    { stand: "bezahlt", anzahl: 1, summe_cent: 400, ohne_mandat: 0, zahler: 1 },
+  ];
+  it("liefert die Zeile des Stands", () => {
+    expect(summeFuerStand(zeilen, "offen").summe_cent).toBe(4200);
+  });
+  it("ohne Zeile: Nullen", () => {
+    expect(summeFuerStand(zeilen, "erlassen")).toEqual({ stand: "erlassen", anzahl: 0, summe_cent: 0, ohne_mandat: 0, zahler: 0 });
+    expect(summeFuerStand([], "offen").anzahl).toBe(0);
+  });
+});
 
 describe("isoDateLabel", () => {
   it("schreibt das Datum deutsch, ohne Zeitzone", () => {

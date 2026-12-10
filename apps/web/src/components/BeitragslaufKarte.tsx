@@ -38,7 +38,7 @@ export function BeitragslaufKarte({
 
   return (
     <section className="karte" style={{ marginBottom: 18 }}>
-      <h2 className="dpl">Forderungen erzeugen</h2>
+      <h2 className="dpl">Stand der Beiträge</h2>
 
       {meldung && <Rueckmeldung meldung={meldung} />}
 

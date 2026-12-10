@@ -239,7 +239,8 @@ describe("Formular", () => {
     expect(fehler({ description: "x".repeat(4001) })).toBe(EVENT_FORMULAR_FEHLER.zuLang);
     expect(fehler({ plaetze: "0" })).not.toBeNull();
     expect(fehler({ preis: "abc" })).not.toBeNull();
-    const sql = funktion("public.veranstaltung_speichern")!;
+    // Die Sätze zu den Stunden stehen seit Teil 21 in private.stunden_pruefen.
+    const sql = funktion("public.veranstaltung_speichern")! + funktion("private.stunden_pruefen")!;
     for (const satz of Object.values(EVENT_FORMULAR_FEHLER)) expect(sql).toContain(`'${satz}'`);
   });
 
@@ -247,18 +248,21 @@ describe("Formular", () => {
     const einsatz = { kind: "arbeitseinsatz" as const, gebuehr: false, begleitung: false, preis: "" };
     expect(fehler({ ...einsatz, gebuehr: true, preis: "5" })).toBe(EVENT_FORMULAR_FEHLER.arbeitseinsatz);
     expect(fehler({ ...einsatz, begleitung: true })).toBe(EVENT_FORMULAR_FEHLER.arbeitseinsatz);
-    const r = eventFormularPruefen({ ...leer, ...einsatz, stunden: "2,5" });
-    expect(r.ok && [r.daten.p_stunden, r.daten.p_gebuehr_cent, r.daten.p_begleitpersonen_erlaubt]).toEqual([2.5, null, false]);
+    const r = eventFormularPruefen({ ...leer, ...einsatz, stunden: "3" });
+    expect(r.ok && [r.daten.p_stunden, r.daten.p_gebuehr_cent, r.daten.p_begleitpersonen_erlaubt]).toEqual([3, null, false]);
     expect(fehler({ ...einsatz, stunden: "25" })).toBe(EVENT_FORMULAR_FEHLER.stunden);
   });
 
-  it("Stunden ab 0,25, wie veranstaltung_speichern (Sammel-Migration, S8)", () => {
+  it("nur ganze Stunden von 1 bis 24, wie veranstaltung_speichern (Teil 21, S5)", () => {
     const einsatz = { kind: "arbeitseinsatz" as const, gebuehr: false, begleitung: false, preis: "" };
-    expect(fehler({ ...einsatz, stunden: "0,2" })).toBe(EVENT_FORMULAR_FEHLER.stunden);
-    expect(fehler({ ...einsatz, stunden: "0" })).toBe(EVENT_FORMULAR_FEHLER.stunden);
-    expect(fehler({ ...einsatz, stunden: "0,25" })).toBeNull();
+    expect(fehler({ ...einsatz, stunden: "0,25" })).toBe(EVENT_FORMULAR_FEHLER.ganzeStunden);
+    expect(fehler({ ...einsatz, stunden: "2,5" })).toBe(EVENT_FORMULAR_FEHLER.ganzeStunden);
+    expect(fehler({ ...einsatz, stunden: "0" })).toBe(EVENT_FORMULAR_FEHLER.ganzeStunden);
+    expect(fehler({ ...einsatz, stunden: "1" })).toBeNull();
     expect(fehler({ ...einsatz, stunden: "24" })).toBeNull();
-    expect(funktion("public.veranstaltung_speichern")).toContain("(p_stunden < 0.25 or p_stunden > 24)");
+    expect(funktion("public.veranstaltung_speichern")).toContain("private.stunden_pruefen(p_stunden)");
+    expect(funktion("private.stunden_pruefen")).toContain(EVENT_FORMULAR_FEHLER.ganzeStunden);
+    expect(funktion("private.stunden_pruefen")).toContain(EVENT_FORMULAR_FEHLER.stunden);
   });
 
   it("die Art laesst sich mit Anmeldungen nicht mehr aendern", () => {

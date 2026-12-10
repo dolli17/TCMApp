@@ -84,6 +84,11 @@ Erst nachsehen, ob es den Baustein gibt. Komponenten liegen in
 | Hinweis „Du handelst für …“ | `HandelnHinweis` (`.handeln-hinweis`) | oben im Inhalt, solange man für eine andere Person handelt: blaue Kapsel mit „Zurück zu mir“ (`knopf klein`). Nicht bei „Nur Abrechnung“, nicht in der Verwaltung |
 | Kündigen und Löschen | `KuendigungKarte`, `KontoLoeschenKarte` (`KontoloeschungFormular.tsx`) | `/konto/loeschen`: oben die Kündigung mit ihrem Stand, darunter das Löschen mit dem, was dagegen steht (Sätze der Datenbank). Rückfrage auf der Seite, Knopf `gefahr-leise` |
 | Antrag aus dem Konto | `AntragAusKonto` (`Antragsformular.tsx`) | `/antrag` angemeldet: Schalter je Person („Ich werde Mitglied“, Kinder), weitere Kinder als Kästen. Ohne Anmeldung bleibt `Antragsformular` in der `AnmeldeBuehne` |
+| Wieder aufnehmen | `WiederAufnehmen` | Akte eines Ausgetretenen, rechts eine Karte „Ausgetreten“ mit dem Knopf. Blatt mit Beginn (Kapsel), Beitragsart (Kasten) und Zahler (`Personensuche`, vorbelegt mit dem bisherigen Zahler) |
+| Zugang pausieren | `ZugangPausieren` | Konto › Einstellungen bei gewähltem Kind: ein Schalter in `.einwilligungs-karten`, wirkt sofort, Toast als Rückmeldung |
+| Antrag zurückziehen | `AntragZurueckziehen` | `/antrag` unter dem eigenen offenen Antrag: `gefahr-link`, danach `Rueckfrage` |
+| Monatslauf jetzt starten | `MonatslaufStarten` | Getränkemonate, im Kopf als leiser Knopf, mit `Rueckfrage`; Notweg, kein Hauptknopf |
+| Termin einer anderen Person | `TerminLink`, `.termin-fuer` | Start: Termine des Kreises. Ein Termin eines Vertretenen trägt den Vornamen als Kapsel über der Zeit (Veranstaltungen: „Kai: Angemeldet“); der Klick wechselt erst den Umschalter, dann die Seite |
 | Bewegung | `Bewegung`, `bewegung.css` | Blätter fahren ein, Listen blenden ein; `prefers-reduced-motion` schaltet ab |
 
 ## 4. Seitentypen

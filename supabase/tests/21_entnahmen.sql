@@ -77,8 +77,8 @@ begin
   return next throws_ok(format('select public.entnahme_buchen(%L, 0)', gen_random_uuid()), '22023', null,
     'Die Menge wird vor dem Artikel geprüft');
   return next throws_ok(format('select public.entnahme_buchen(%L)', gen_random_uuid()), 'P0002', 'Unbekannter Artikel.', 'Unbekannter Artikel');
-  return next throws_ok(format('select public.entnahme_buchen(%L)', v_still), '22023', '"T-Still" wird nicht mehr geführt.', 'Stillgelegt');
-  return next throws_ok(format('select public.entnahme_buchen(%L)', v_ohne), 'P0002', 'Für "T-Ohne Preis" ist kein Preis hinterlegt.', 'Ohne Preis');
+  return next throws_ok(format('select public.entnahme_buchen(%L)', v_still), '22023', '„T-Still“ wird nicht mehr geführt.', 'Stillgelegt');
+  return next throws_ok(format('select public.entnahme_buchen(%L)', v_ohne), 'P0002', 'Für „T-Ohne Preis“ ist kein Preis hinterlegt.', 'Ohne Preis');
   v_kauf := public.entnahme_buchen(v_id, 3);
   perform set_config('role', 'postgres', true);
 

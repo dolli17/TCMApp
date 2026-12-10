@@ -10,6 +10,21 @@
  * absendet. Weicht das Ergebnis von der Datenbank ab, gilt die Datenbank.
  */
 
+import type { MitNull, RpcZeile } from "./rpc-zeilen";
+
+/**
+ * Zeile von sperrungen_uebersicht(p_bis) (Teil 21, S10): eine Sperrung über
+ * einen oder mehrere Plätze, ohne Serientermine, ab jetzt bis p_bis.
+ * ids, platz_ids und plaetze gehören paarweise zusammen.
+ */
+export type SperrungZeile = MitNull<RpcZeile<"sperrungen_uebersicht">, "titel">;
+
+/** Zeile von belegungsarten_uebersicht() (Teil 21, S10): alle Arten, auch stillgelegte. */
+export type BelegungsartZeile = MitNull<
+  RpcZeile<"belegungsarten_uebersicht">,
+  "dauer_minuten" | "min_spieler" | "max_spieler" | "mitspieler_pflicht" | "zaehlt_kontingent"
+>;
+
 export interface BookingRules {
   maxOpenBookings: number;
   leadDays: number;

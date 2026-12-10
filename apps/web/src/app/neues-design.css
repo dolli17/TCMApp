@@ -172,6 +172,11 @@ body:has(.neu) { background: var(--bg); font-family: var(--font-text); }
 }
 @media (min-width: 768px) { .termin-zeit { font-size: 32px; } }
 .termin-art { font-size: 15px; color: var(--ink-2); }
+/* Termin eines Vertretenen (Teil 21, W13): sein Name über der Zeit */
+.termin-fuer {
+  align-self: flex-start; padding: 2px 10px; border-radius: 99px; background: var(--surf);
+  color: var(--blue-ink); font-family: var(--font-display); font-size: 13px; font-weight: 600;
+}
 @media (min-width: 768px) { .termin-art { font-size: 16px; } }
 .termin-karte .pfeil { color: var(--blue-ink); flex: 0 0 auto; }
 .termin-fortschritt {
@@ -2279,7 +2284,7 @@ dialog.fenster.blatt-neu .serien-daten, .serien-daten { margin: 0 0 12px; displa
 .abr-raster { display: flex; flex-direction: column; gap: 20px; }
 .abr-links { display: flex; flex-direction: column; gap: 16px; }
 .abr-mandat { display: flex; align-items: center; gap: 14px; padding: 16px 20px; border: 1px solid var(--line); border-radius: 20px; background: var(--surf); color: inherit; text-decoration: none; }
-.abr-mandat:hover { background: var(--surf-2); }
+a.abr-mandat:hover { background: var(--surf-2); }
 .abr-mandat svg { width: 22px; height: 22px; color: var(--ink-2); flex: none; }
 .abr-mandat span:not(.pfeil) { flex: 1; display: flex; flex-direction: column; }
 .abr-mandat b { font-size: 15px; color: var(--ink); }

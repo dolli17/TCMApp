@@ -128,7 +128,7 @@ export async function forderungAnlegen(
   await page.goto("/admin/finanzen?abschnitt=forderungen");
   await page.getByRole("button", { name: /Forderung anlegen/ }).first().click();
   const fenster = blatt(page);
-  await fenster.getByLabel("Mitglied").fill(daten.mitglied);
+  await fenster.getByLabel("Person").fill(daten.mitglied);
   await fenster.getByLabel("Art").selectOption(daten.art);
   await fenster.getByLabel("Betrag in Euro").fill(daten.betrag);
   await fenster.getByLabel("Beschreibung").fill(daten.beschreibung);
@@ -148,7 +148,7 @@ export async function forderungOeffnen(
 ): Promise<Locator> {
   await page.goto(`/admin/finanzen?abschnitt=forderungen&art=${filter.art}&stand=${filter.stand}`);
   await page.getByLabel("Zeitraum").selectOption("");
-  await page.getByLabel("Mitglied oder Zweck suchen").fill(text);
+  await page.getByLabel("Person oder Zweck suchen").fill(text);
   const tabelle = page.getByRole("table", { name: "Forderungen" });
   const knopf = tabelle.getByRole("button", { name: / öffnen$/ });
   await expect(knopf).toHaveCount(1);

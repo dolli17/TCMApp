@@ -36,16 +36,16 @@ export default async function GetraenkeSeite() {
   }
   const { supabase, personId } = zugang;
 
-  // Das Fenster für das Storno gibt es nur als Einstellung (keine RPC); je
-  // Zeile entscheidet stornierbar_bis aus meine_entnahmen.
-  const [karteRes, entnahmenRes, einstellungRes] = await Promise.all([
+  // Das Fenster für das Storno nennt getraenkekarte in jeder Zeile
+  // (storno_minuten, Teil 21, S9/W12); je Buchung entscheidet stornierbar_bis
+  // aus meine_entnahmen.
+  const [karteRes, entnahmenRes] = await Promise.all([
     supabase.rpc("getraenkekarte"),
     supabase.rpc("meine_entnahmen"),
-    supabase.from("einstellungen").select("schluessel, wert").eq("schluessel", "getraenke.storno_minuten"),
   ]);
-  await handelnAbgelehntBehandeln(karteRes.error ?? entnahmenRes.error ?? einstellungRes.error);
+  await handelnAbgelehntBehandeln(karteRes.error ?? entnahmenRes.error);
 
-  const stornoFenster = Number(einstellungRes.data?.[0]?.wert ?? 15);
+  const stornoFenster = Number(karteRes.data?.[0]?.storno_minuten ?? 15);
 
   const buchungen = entnahmenRes.data ?? [];
   const summe = sumOpenDrinks(buchungen);
