@@ -116,6 +116,33 @@ class HomeBildschirmfotoTest {
         assertEquals(1, veranstaltung)
     }
 
+    /** Ist ein Kind bei der Veranstaltung des Vereins dabei, stellt auch diese Karte den Umschalter um. */
+    @Test
+    @Config(qualifiers = "w412dp-h2000dp-xxhdpi")
+    fun vereinskarteMitKindWechselt() {
+        val gewechselt = mutableListOf<String>()
+        val geoeffnet = mutableListOf<String>()
+        val e = Beispiele.eltern
+        val inhalt = e.copy(vertreten = listOf(e.vertreten[1].copy(events = listOf(Beispiele.events[0].copy(meinStand = "angemeldet")))))
+        compose.setContent {
+            TcmTheme(dunkel = false) {
+                HomeAnsicht(
+                    zustand = HomeZustand(inhalt = inhalt, laedt = false),
+                    ziele = HomeZiele(
+                        zuPlaetze = {}, zuGetraenken = {}, zuVeranstaltung = { geoeffnet += it }, zuNachrichten = {},
+                        wechselZu = { gewechselt += it.id },
+                    ),
+                    nachladen = {},
+                    jetzt = Beispiele.jetzt,
+                    glocke = {},
+                )
+            }
+        }
+        compose.onNode(hasContentDescription("Demnächst im Verein: ", substring = true)).performClick()
+        assertEquals(listOf("lina"), gewechselt)
+        assertEquals(listOf("e1"), geoeffnet)
+    }
+
     @Test
     @Config(qualifiers = "w412dp-h915dp-xxhdpi")
     fun homeLaedt() = foto("home-laedt", dunkel = false) { Home(null, ungelesen = 0, laedt = true) }

@@ -167,7 +167,7 @@ Beispieldaten aus `VerwaltungAttrappe` (`VerwaltungBildschirmfotoTest`), ohne Ne
 |---|---|---|---|---|---|---|
 | ![Stammdaten](docs/onboarding-stammdaten-hell.png) | ![Rechtliches](docs/onboarding-rechtliches-hell.png) | ![Mandat](docs/onboarding-mandat-dunkel.png) | ![Lastschrift nicht eingerichtet](docs/onboarding-mandat-gesperrt-hell.png) | ![Freigeschaltet](docs/onboarding-freigeschaltet-hell.png) | ![Einstellungen](docs/onboarding-einstellungen-dunkel.png) | ![Push](docs/push-schalter-hell.png) |
 
-Weitere Schritte (Passwort, Einwilligungen, Notfallkontakt, Tennis, Mandat ohne Gläubigerdaten, Ladefehler) unter
+Weitere Schritte (Passwort, Einwilligungen, Notfallkontakt, Tennis, Lastschrift nicht eingerichtet in dunkel, Ladefehler) unter
 `docs/onboarding-*.png`, aus `OnboardingBildfotoTest` mit Beispieldaten ohne Netz.
 
 ### Widgets

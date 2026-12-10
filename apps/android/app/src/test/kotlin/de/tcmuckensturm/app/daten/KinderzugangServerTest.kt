@@ -77,7 +77,7 @@ class KinderzugangServerTest : ServerTest() {
         assertEquals(Ergebnis.erfolg("gut"), daten.zugangPausieren("ben", true, "gut"))
         val a = server.rpcAnfrage("kinderzugang_pausieren")
         assertEquals("""{"p_pausiert":true,"p_person_id":"ben"}""", a.parameter)
-        // Ohne Kopf, obwohl Ben gewaehlt ist: mit Kopf waere Ben selbst die handelnde Person.
+        // Ohne Kopf, obwohl Ben gewaehlt ist: Ben steht im Parameter, der Kopf wirkt hier nicht.
         assertNull(a.kopf[kopf])
         assertNull(Handeln().also { it.ichSetzen(ich); it.waehlen("ben") }.kopf("kinderzugang_pausieren")[kopf])
     }

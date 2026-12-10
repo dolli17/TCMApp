@@ -159,6 +159,8 @@ class HomeModell(
         suspend fun lade(d: Startdaten, jetzt: Instant = Instant.now()): HomeInhalt = coroutineScope {
             val heute = Zeit.berlinDay(jetzt)
             val ich = async { Abschnitt.von { d.ich() } }
+            // Die Termine der Kinder laufen neben den eigenen, sobald ich() da ist.
+            val vertreten = async { ich.await().wert?.let { ladeVertretene(d, it) }.orEmpty() }
             val meine = async { Abschnitt.von { d.meineBuchungen() } }
             val plaetze = async { Abschnitt.von { d.plaetze() } }
             val plan = async { Abschnitt.von { d.tagesplan(heute) } }
@@ -189,7 +191,7 @@ class HomeModell(
                 offen = offen.await(),
                 events = events.await(),
                 selbstId = i?.person?.id,
-                vertreten = i?.let { ladeVertretene(d, it) }.orEmpty(),
+                vertreten = vertreten.await(),
             )
         }
 
@@ -304,7 +306,7 @@ fun HomeAnsicht(
                     Schnellaktionen(ziele)
                     JetztFrei(d.frei, erneut, ziele, jetzt)
                     OffeneSpiele(d.offen, HomeLogik.eigeneBuchungen(d.termine.wert.orEmpty()), erneut, ziele, jetzt)
-                    DemnaechstImVerein(d.events, HomeLogik.vertreteneEvents(d.vertreten, jetzt), erneut, ziele, jetzt)
+                    DemnaechstImVerein(d.events, HomeLogik.vertreteneEvents(d.vertreten, jetzt, n = Int.MAX_VALUE), erneut, ziele, jetzt)
                 }
                 else -> Text("Die Startseite konnte nicht geladen werden.", style = Entwurf.body, color = f.muted)
             }
@@ -755,7 +757,7 @@ private fun DemnaechstImVerein(
     }
     val e = Veranstaltungen.eventDemnaechst(events.wert.orEmpty(), jetzt).firstOrNull()
     // Die Veranstaltung des Vereins steht nicht noch einmal als Zeile eines Kindes da.
-    val kinder = vertreten.filter { it.event.id != e?.id }
+    val kinder = vertreten.filter { it.event.id != e?.id }.take(3)
     val kinderBeiErster = vertreten.firstOrNull { it.event.id == e?.id }
     if (e == null && kinder.isEmpty()) return
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -763,7 +765,11 @@ private fun DemnaechstImVerein(
         if (e != null) {
             val (datum, titel) = HomeLogik.eventStreifen(e)
             val (monat, tag) = HomeLogik.datumKachel(e.beginn)
-            Karte(aktion = { ziele.zuVeranstaltung(e.id) }, modifier = Modifier.clearAndSetSemantics {
+            Karte(aktion = {
+                // Ist ein Kind dabei, stellt der Tipp den Umschalter auf das Kind (wie im Web).
+                kinderBeiErster?.let { ziele.wechselZu(HomeLogik.terminPerson(it.fuer.first().first)) }
+                ziele.zuVeranstaltung(e.id)
+            }, modifier = Modifier.clearAndSetSemantics {
                 contentDescription = "Demnächst im Verein: $datum, $titel" +
                     (kinderBeiErster?.let { ", angemeldet: ${HomeLogik.eventFuerText(it)}" } ?: "")
             }) {

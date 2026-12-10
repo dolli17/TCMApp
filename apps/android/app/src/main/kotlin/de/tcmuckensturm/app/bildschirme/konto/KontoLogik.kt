@@ -213,7 +213,6 @@ object KontoLogik {
         )
     }
 
-    /** "Zahlt auch für Lena und Tom", wenn das Mandat fuer weitere Personen gilt. */
     // ---- Mandat und Zahler (Teil 21, S7/W10) ---------------------------------
 
     /** Ohne aktives Mandat, wie im Web (konto/bank, konto/abrechnung). */
@@ -272,6 +271,7 @@ object KontoLogik {
     /** Fuer die eigene Person geht es nicht (ANMELDEDIENST_TEXT.nurVertretenesKind). */
     const val NUR_VERTRETENES_KIND = "Das geht nur für ein Kind, das du vertrittst."
 
+    /** "Zahlt auch für Lena und Tom", wenn das Mandat fuer weitere Personen gilt. */
     fun zahltFuerText(m: MeinMandat): String? =
         m.zahltFuer.map { it.vorname }.filter { it.isNotEmpty() }.takeIf { it.isNotEmpty() }
             ?.let { namen -> "Gilt auch für " + if (namen.size == 1) namen[0] else namen.dropLast(1).joinToString(", ") + " und " + namen.last() }

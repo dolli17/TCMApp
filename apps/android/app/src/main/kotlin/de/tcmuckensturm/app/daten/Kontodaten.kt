@@ -159,10 +159,11 @@ class Kontodaten(private val client: SupabaseClient, handeln: Handeln = Handeln.
 
     /**
      * Den Zugang eines vertretenen Kindes pausieren oder wieder freigeben
-     * (kinderzugang_pausieren, Teil 21, S2). Ohne Kopf: die Datenbank prueft,
-     * ob die angemeldete Person fuer das Kind handeln darf; mit Kopf waere das
-     * Kind selbst die handelnde Person und der Aufruf scheiterte. Fehlt noch in
-     * app-api.json (PR, "Fehlt").
+     * (kinderzugang_pausieren, Teil 21, S2). Das Kind steht im Parameter; die
+     * Datenbank prueft ueber die Anmeldung (handelnde_person liest nur auth.uid),
+     * ob man fuer das Kind handeln darf. Der Kopf wirkt hier nicht, die RPC
+     * steht nicht in kopf.wirkt; deshalb ohne Kopf. Fehlt noch in app-api.json
+     * (PR, "Fehlt").
      */
     suspend fun zugangPausieren(personId: String, pausiert: Boolean, erfolg: String): Ergebnis =
         schreiben(
