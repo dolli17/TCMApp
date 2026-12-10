@@ -1,48 +1,51 @@
-import Link from "next/link";
 import { ZurueckKnopf } from "@/components/ZurueckKnopf";
 import { notFound, redirect } from "next/navigation";
 import {
-  berlinDay,
+  beschriftung,
+  FORDERUNGSSTAND,
+  forderungenUebersichtLesen,
   formatCents,
   isoDateLabel,
+  kuendigungStand,
   LK_FELD_LABEL,
-  PROTOKOLL_BEREICHE,
-  protokollBereich,
+  personAkteLesen,
+  personFinanzenLesen,
+  protokollAenderungen,
+  protokollHandelnde,
   protokollVorgang,
-  rollenLabel,
   rollenMarken,
   translateDbError,
 } from "@tcm/core";
-import { createServerSupabase, getCurrentMember } from "@/lib/supabase/server";
-import { BankUndMandatKarte, type FinanzZeile } from "@/components/BankUndMandatKarte";
-import { BeitragsartenKarte, type BeitragsZeile } from "@/components/BeitragsartenKarte";
-import { GefahrenzoneKarte, type Loeschfolgen } from "@/components/GefahrenzoneKarte";
-import { LoginKarte, type LoginZustand } from "@/components/LoginKarte";
-import { ladeEinladungsstatus } from "@/lib/einladungen";
-import { MerkmaleKarte, type MerkmalZeile } from "@/components/MerkmaleKarte";
+import { createServerSupabase, ichHolen } from "@/lib/supabase/server";
+import { BankUndMandatKarte } from "@/components/BankUndMandatKarte";
+import { BeitragsartenKarte } from "@/components/BeitragsartenKarte";
+import { GefahrenzoneKarte } from "@/components/GefahrenzoneKarte";
+import { LoginKarte } from "@/components/LoginKarte";
+import { ladeAnmeldungStand, ladeEinladungsstatus } from "@/lib/einladungen";
 import { MitgliedschaftsKarte } from "@/components/MitgliedschaftsKarte";
 import { Gruppenkopf, Listenzeile } from "@/components/Listenzeile";
 import { Leerzustand } from "@/components/Leerzustand";
 import { Stammdatenkarte, type Feld } from "@/components/Stammdatenkarte";
 import { ZugehoerigkeitKarte } from "@/components/ZugehoerigkeitKarte";
-import { MannschaftKarte } from "@/components/MannschaftKarte";
 import { MITGLIED_HERKUNFT, MitgliedAkte, VERLAUF_REITER, type MitgliedTeil, type VerlaufReiter } from "@/components/MitgliedAkte";
+import { ladeBeitragsarten } from "@/lib/beitragsarten";
 import { stammdatenSpeichern } from "./aktionen";
+import { MerkmaleTeil } from "./MerkmaleTeil";
 import { Fehlerzustand } from "@/components/Fehlerzustand";
 
 export const dynamic = "force-dynamic";
 
-/** Die Unterseiten eines Mitglieds (docs/design/clubhaus/verwaltung, Regel 6) */
+/** Die Unterseiten einer Person (docs/design/clubhaus/verwaltung, Regel 6) */
 const TEILE: Record<MitgliedTeil, string> = {
   stammdaten: "Stammdaten",
   mitgliedschaft: "Mitgliedschaft",
-  beitraege: "Beitragsarten",
+  beitraege: "Beitrag",
   forderungen: "Forderungen",
   bank: "Bank & Mandat",
   merkmale: "Merkmale & Einwilligungen",
   zugang: "Zugang",
   protokoll: "Änderungsprotokoll",
-  austritt: "Austritt & Datensatz",
+  austritt: "Konto löschen",
 };
 
 /** Die Reiter von früher (?abschnitt=…) führen auf die neuen Unterseiten. */
@@ -57,108 +60,25 @@ const ALT: Record<string, MitgliedTeil> = {
   protokoll: "protokoll",
 };
 
-const FORDERUNG_STAND: Record<string, { text: string; ton: string }> = {
-  open: { text: "offen", ton: "gelb" },
-  notified: { text: "angekündigt", ton: "gelb" },
-  submitted: { text: "im Einzug", ton: "" },
-  settled: { text: "bezahlt", ton: "gruen" },
-  returned: { text: "zurückgebucht", ton: "rot" },
-  waived: { text: "erlassen", ton: "" },
-};
-
-const STATUS_TEXT: Record<string, string> = {
-  active: "aktiv",
-  inactive: "inaktiv",
-  archived: "archiviert",
-};
-
 const ANREDE = [
   { wert: "", label: "—" },
-  { wert: "female", label: "Frau" },
-  { wert: "male", label: "Herr" },
-  { wert: "none", label: "keine" },
+  { wert: "frau", label: "Frau" },
+  { wert: "herr", label: "Herr" },
+  { wert: "keine", label: "keine" },
 ];
 
 const GESCHLECHT = [
   { wert: "", label: "—" },
-  { wert: "female", label: "weiblich" },
-  { wert: "male", label: "männlich" },
-  { wert: "diverse", label: "divers" },
+  { wert: "weiblich", label: "weiblich" },
+  { wert: "maennlich", label: "männlich" },
+  { wert: "divers", label: "divers" },
 ];
 
 const SPIELRECHT = [
-  { wert: "none", label: "keine Teilnahme" },
-  { wert: "own_club", label: "für unseren Verein" },
-  { wert: "second_club", label: "Zweitverein" },
+  { wert: "keins", label: "keine Teilnahme" },
+  { wert: "eigener_verein", label: "für unseren Verein" },
+  { wert: "zweitverein", label: "Zweitverein" },
 ];
-
-function datum(wert: string | null): string {
-  return wert ? new Intl.DateTimeFormat("de-DE").format(new Date(wert)) : "—";
-}
-
-/** Deutsche Bezeichnung für die Feldnamen im Änderungsprotokoll. */
-const FELD_LABEL: Record<string, string> = {
-  first_name: "Vorname",
-  last_name: "Nachname",
-  title: "Titel",
-  gender: "Geschlecht",
-  salutation: "Anrede",
-  birthday: "Geburtstag",
-  email: "E-Mail",
-  phone: "Telefon",
-  mobile: "Mobil",
-  street: "Straße",
-  postcode: "PLZ",
-  city: "Ort",
-  country_code: "Land",
-  notes: "Notizen",
-  status: "Status",
-  is_trainer: "Trainer",
-  nationality_code: "Nationalität",
-  tennis_lk: "LK",
-  nuliga_id: "nuLiga-Id",
-  playing_right: "Spielberechtigung",
-  playing_right_since: "Spielberechtigt seit",
-  emergency_contact_name: "Notfallkontakt",
-  emergency_contact_phone: "Notfallnummer",
-  emergency_contact_relation: "Verhältnis",
-  billing_payer_id: "Zahler",
-  team_id: "Mannschaft",
-  is_team_captain: "Mannschaftsführer",
-  auth_user_id: "Login",
-  role: "Rolle",
-  number: "Mitgliedsnummer",
-  started_on: "Eintritt",
-  ended_on: "Austritt",
-  cancellation_reason: "Kündigungsgrund",
-  iban_last4: "IBAN (letzte vier)",
-  reference: "Mandatsreferenz",
-  _aktion: "Vorgang",
-};
-
-/** Woran wurde etwas geändert? Der Tabellenname allein sagt es niemandem. */
-const TABELLE_LABEL: Record<string, string> = {
-  members: "Stammdaten",
-  memberships: "Mitgliedschaft",
-  member_roles: "Rolle",
-  member_fees: "Beitragsart",
-  bank_accounts: "Bankverbindung",
-  sepa_mandates: "SEPA-Mandat",
-  member_attribute_values: "Merkmal",
-};
-
-/** Für Tabellen außerhalb der Stammdaten: der Bereich des Verwaltungsprotokolls. */
-function bereichTitel(tabelle: string): string {
-  const b = protokollBereich(tabelle);
-  return b ? PROTOKOLL_BEREICHE[b].titel : tabelle;
-}
-
-function zeigeWert(wert: unknown): string {
-  if (wert === null || wert === undefined) return "leer";
-  if (typeof wert === "boolean") return wert ? "ja" : "nein";
-  const text = String(wert);
-  return text.length > 60 ? text.slice(0, 60) + "…" : text;
-}
 
 export default async function MitgliedSeite({
   params,
@@ -187,100 +107,81 @@ export default async function MitgliedSeite({
   }
 
   // Das Rollenschloss steht im Layout - siehe app/admin/layout.tsx. Wer
-  // angemeldet ist, wird hier trotzdem gebraucht: ein Admin darf sich selbst
-  // nicht die Rechte entziehen, und dafuer muss die Seite ihn erkennen.
-  const angemeldet = await getCurrentMember();
-  const supabase = await createServerSupabase();
+  // angemeldet ist, wird hier trotzdem gebraucht: niemand darf sich selbst
+  // die Rechte entziehen, und dafür muss die Seite ihn erkennen.
+  const [angemeldet, supabase] = await Promise.all([ichHolen(), createServerSupabase()]);
 
-  // Fünf unabhängige Abfragen statt einer gebündelten RPC: sie sind über
-  // database.types.ts typisiert, und RLS gilt für jede einzeln.
-  const [
-    mitgliedRes,
-    mitgliedschaftenRes,
-    rollenRes,
-    adminZahlRes,
-    mannschaftenRes,
-  ] =
-    await Promise.all([
-      supabase
-        .from("members")
-        .select(
-          "id, first_name, last_name, title, gender, salutation, birthday, email, phone, mobile, street, postcode, city, country_code, status, is_trainer, nationality_code, tennis_lk, nuliga_id, playing_right, playing_right_since, emergency_contact_name, emergency_contact_phone, emergency_contact_relation, auth_user_id, invited_at, login_disabled_at, source, team_id, is_team_captain, teams(name)",
-        )
-        .eq("id", id)
-        .maybeSingle(),
-      supabase
-        .from("memberships")
-        .select("id, number, started_on, ended_on, cancellation_reason, notes, status")
-        .eq("member_id", id)
-        .order("started_on", { ascending: false }),
-      supabase.from("member_roles").select("role").eq("member_id", id),
-      supabase.from("member_roles").select("member_id").in("role", ["admin", "board"]),
-      supabase.from("teams").select("id, name, active").order("sort_order").order("name"),
-    ]);
+  const [akteRes, volleRes, verzeichnisRes] = await Promise.all([
+    supabase.rpc("person_akte", { p_person_id: id }),
+    supabase.from("rollen").select("person_id").in("rolle", ["vorstand", "app_admin"]),
+    supabase.rpc("verzeichnis", {}),
+  ]);
+  if (akteRes.error || !akteRes.data) notFound();
 
-  const m = mitgliedRes.data;
-  if (!m) notFound();
-
-  const mitgliedschaften = mitgliedschaftenRes.data ?? [];
-  const laufend = mitgliedschaften.find((s) => !s.ended_on) ?? null;
-  const rollen = (rollenRes.data ?? []).map((r) => r.role as string);
-  // Wer außer diesem Mitglied hat noch volle Rechte (Vorstand oder App Admin)?
+  const akte = personAkteLesen(akteRes.data);
+  const m = akte.person;
+  const ms = akte.mitgliedschaften[0] ?? null;
+  const rollen = akte.rollen.map((r) => r.rolle as string);
+  // Wer außer dieser Person hat noch volle Rechte (Vorstand oder App Admin)?
   const andereMitVollenRechten = new Set(
-    (adminZahlRes.data ?? []).map((r) => r.member_id).filter((mid) => mid !== id),
+    (volleRes.data ?? []).map((r) => r.person_id).filter((pid) => pid !== id),
   );
-  const istSelbst = angemeldet?.member?.id === id;
+  const istSelbst = angemeldet?.ich.person?.id === id;
+  const verzeichnis = verzeichnisRes.data ?? [];
+  const geloescht = Boolean(m.geloescht_am);
+  const ende = ms ? kuendigungStand(ms) : null;
+  const heute = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Berlin" }).format(new Date());
+  const versteckt: Record<string, string> = ms ? { person: id, mitgliedschaft: ms.id } : { person: id };
 
   const stammfelder: Feld[] = [
-    { name: "first_name", label: "Vorname", art: "text", wert: m.first_name },
-    { name: "last_name", label: "Nachname", art: "text", wert: m.last_name },
-    { name: "title", label: "Titel", art: "text", wert: m.title },
-    { name: "salutation", label: "Anrede", art: "auswahl", wert: m.salutation ?? "", optionen: ANREDE },
-    { name: "gender", label: "Geschlecht", art: "auswahl", wert: m.gender ?? "", optionen: GESCHLECHT },
-    { name: "birthday", label: "Geburtstag", art: "datum", wert: m.birthday },
+    { name: "vorname", label: "Vorname", art: "text", wert: m.vorname },
+    { name: "nachname", label: "Nachname", art: "text", wert: m.nachname },
+    { name: "titel", label: "Titel", art: "text", wert: m.titel },
+    { name: "anrede", label: "Anrede", art: "auswahl", wert: m.anrede ?? "", optionen: ANREDE },
+    { name: "geschlecht", label: "Geschlecht", art: "auswahl", wert: m.geschlecht ?? "", optionen: GESCHLECHT },
+    { name: "geburtsdatum", label: "Geburtstag", art: "datum", wert: m.geburtsdatum },
     { name: "email", label: "E-Mail", art: "email", wert: m.email },
-    { name: "phone", label: "Telefon", art: "tel", wert: m.phone },
-    { name: "mobile", label: "Mobil", art: "tel", wert: m.mobile },
-    { name: "street", label: "Straße und Hausnummer", art: "text", wert: m.street, breit: true },
-    { name: "postcode", label: "PLZ", art: "text", wert: m.postcode },
-    { name: "city", label: "Ort", art: "text", wert: m.city },
-    { name: "country_code", label: "Land", art: "text", wert: m.country_code },
+    { name: "telefon", label: "Telefon", art: "tel", wert: m.telefon },
+    { name: "mobil", label: "Mobil", art: "tel", wert: m.mobil },
+    { name: "strasse", label: "Straße und Hausnummer", art: "text", wert: m.strasse, breit: true },
+    { name: "plz", label: "PLZ", art: "text", wert: m.plz },
+    { name: "ort", label: "Ort", art: "text", wert: m.ort },
+    { name: "land", label: "Land", art: "text", wert: m.land },
   ];
 
   const notfallfelder: Feld[] = [
-    { name: "emergency_contact_name", label: "Name", art: "text", wert: m.emergency_contact_name },
-    { name: "emergency_contact_phone", label: "Telefon", art: "tel", wert: m.emergency_contact_phone },
+    { name: "notfall_name", label: "Name", art: "text", wert: m.notfall_name },
+    { name: "notfall_telefon", label: "Telefon", art: "tel", wert: m.notfall_telefon },
     {
-      name: "emergency_contact_relation",
+      name: "notfall_beziehung",
       label: "Verhältnis",
       art: "text",
-      wert: m.emergency_contact_relation,
+      wert: m.notfall_beziehung,
       hinweis: "z. B. Mutter, Ehepartner",
     },
   ];
 
   const sportfelder: Feld[] = [
     {
-      name: "tennis_lk",
+      name: "lk",
       label: LK_FELD_LABEL,
       art: "text",
-      wert: m.tennis_lk,
+      wert: m.lk,
       hinweis: "Zahl von 1 (beste) bis 25, z. B. 14,5. Ohne offizielle LK eine Schätzung.",
     },
     { name: "nuliga_id", label: "nuLiga-Id", art: "text", wert: m.nuliga_id },
+    ...(ms
+      ? ([
+          { name: "nummer", label: "Mitgliedsnummer", art: "text", wert: ms.nummer },
+          { name: "spielrecht", label: "Spielberechtigung", art: "auswahl", wert: ms.spielrecht, optionen: SPIELRECHT },
+          { name: "spielrecht_seit", label: "Berechtigt seit", art: "datum", wert: ms.spielrecht_seit },
+        ] satisfies Feld[])
+      : []),
     {
-      name: "playing_right",
-      label: "Spielberechtigung",
-      art: "auswahl",
-      wert: m.playing_right,
-      optionen: SPIELRECHT,
-    },
-    { name: "playing_right_since", label: "Berechtigt seit", art: "datum", wert: m.playing_right_since },
-    {
-      name: "nationality_code",
+      name: "staatsangehoerigkeit",
       label: "Nationalität",
       art: "text",
-      wert: m.nationality_code,
+      wert: m.staatsangehoerigkeit,
       hinweis: "Zwei Buchstaben, z. B. DE",
     },
   ];
@@ -289,27 +190,24 @@ export default async function MitgliedSeite({
     <div className="verwaltung mitglied-detail">
       <header className="unterseite-kopf">
         <div className="titel-mit-zurueck">
-          <ZurueckKnopf href={`/admin/mitglieder/${id}`} label={`Zurück zu ${m.first_name} ${m.last_name}`} />
+          <ZurueckKnopf href={`/admin/mitglieder/${id}`} label={`Zurück zu ${m.vorname} ${m.nachname}`} />
           <h1 className="pagetitle">{TEILE[teil]}</h1>
         </div>
         {/* Die Marken bleiben sichtbar: wer hier etwas ändert, sieht, an wem */}
         <div className="marken-reihe">
-          <span className={`statusmarke ${m.status === "active" ? "gruen" : m.status === "archived" ? "rot" : ""}`}>
-            {STATUS_TEXT[m.status] ?? m.status}
+          <span className={`statusmarke ${akte.mitglied ? "gruen" : ""}`}>
+            {akte.mitglied ? "Mitglied" : ms && ms.beginn > heute ? "Eintritt folgt" : ms ? "ausgetreten" : "ohne Mitgliedschaft"}
           </span>
-          {laufend && <span className="statusmarke">Nr. {laufend.number}</span>}
-          {rollenMarken({ roles: rollen, is_trainer: m.is_trainer })
-            .map((r) => (
-              <span key={r} className="statusmarke gelb">
-                {r}
-              </span>
-            ))}
-          {m.teams && (
-            <span className={`statusmarke${m.is_team_captain ? " gelb" : ""}`}>
-              {m.teams.name}
-              {m.is_team_captain ? " · Mannschaftsführer" : ""}
-            </span>
+          {m.gesperrt_am && <span className="statusmarke rot">gesperrt</span>}
+          {ende && (ende.stand === "eingereicht" || (ende.stand === "bestaetigt" && ms?.gekuendigt_am)) && (
+            <span className="statusmarke gelb">gekündigt</span>
           )}
+          {ms?.nummer && <span className="statusmarke">Nr. {ms.nummer}</span>}
+          {rollenMarken(rollen).map((r) => (
+            <span key={r} className="statusmarke gelb">
+              {r}
+            </span>
+          ))}
         </div>
       </header>
 
@@ -318,21 +216,21 @@ export default async function MitgliedSeite({
           <Stammdatenkarte
             titel="Person und Kontakt"
             felder={stammfelder}
-            versteckt={{ mitglied: id }}
+            versteckt={versteckt}
             aktion={stammdatenSpeichern}
           />
           <Stammdatenkarte
             titel="Notfallkontakt"
-            text="Wen rufen wir an, wenn auf der Anlage etwas passiert? Bei Kindern die Erziehungsberechtigten."
+            text="Wen rufen wir an, wenn auf der Anlage etwas passiert? Wer ein Kind vertritt, steht unter Mitgliedschaft."
             felder={notfallfelder}
-            versteckt={{ mitglied: id }}
+            versteckt={versteckt}
             aktion={stammdatenSpeichern}
           />
           <Stammdatenkarte
             titel="Sport"
-            text="Leistungsklasse und Spielberechtigung für die Verbandsmeldung. Trainer steht unter Mitgliedschaft bei den Rollen."
+            text="Leistungsklasse, Nummer und Spielberechtigung für die Verbandsmeldung."
             felder={sportfelder}
-            versteckt={{ mitglied: id }}
+            versteckt={versteckt}
             aktion={stammdatenSpeichern}
           />
         </>
@@ -340,241 +238,175 @@ export default async function MitgliedSeite({
 
       {teil === "mitgliedschaft" && (
         <>
-          
+          <MitgliedschaftsKarte
+            personId={id}
+            mitgliedschaften={akte.mitgliedschaften}
+            minderjaehrig={akte.minderjaehrig}
+            verzeichnis={verzeichnis}
+          />
 
           <ZugehoerigkeitKarte
             mitgliedId={id}
-            vorname={m.first_name}
+            vorname={m.vorname}
             hatLogin={Boolean(m.auth_user_id)}
             rollen={rollen}
-            istTrainer={m.is_trainer}
-            mannschaft={m.teams ? { name: m.teams.name, kapitaen: m.is_team_captain } : null}
             einzigeVolleRechte={andereMitVollenRechten.size === 0}
             selbst={istSelbst}
+            minderjaehrig={akte.minderjaehrig}
+            vertretungen={akte.vertretungen.filter((v) => v.gueltig)}
+            verzeichnis={verzeichnis}
           />
 
-          <MannschaftKarte
-            mitgliedId={id}
-            mannschaften={mannschaftenRes.data ?? []}
-            mannschaftId={m.team_id}
-            mannschaftsfuehrer={m.is_team_captain}
-            archiviert={m.status === "archived"}
-          />
-
-          {mitgliedschaften.length > 1 && (
+          {akte.mitgliedschaften.length > 1 && (
             <section className="liste-abschnitt" aria-label="Frühere Mitgliedschaften">
               <Gruppenkopf titel="Verlauf" />
               <ul className="liste-gruppe">
-                {mitgliedschaften.map((s) => (
+                {akte.mitgliedschaften.map((s) => (
                   <li key={s.id}>
                     <Listenzeile
-                      titel={`Nr. ${s.number}`}
-                      kontext={`${datum(s.started_on)} – ${s.ended_on ? datum(s.ended_on) : "heute"}${
-                        s.cancellation_reason ? ` · ${s.cancellation_reason}` : ""
+                      titel={s.nummer ? `Nr. ${s.nummer}` : "Ohne Nummer"}
+                      kontext={`${isoDateLabel(s.beginn)} – ${s.ende ? isoDateLabel(s.ende) : "heute"}${
+                        s.kuendigung_grund ? ` · ${s.kuendigung_grund}` : ""
                       }`}
-                      hinweis={s.ended_on ? "beendet" : "laufend"}
-                      hinweisTon={s.ended_on ? "leise" : "gruen"}
+                      hinweis={s.ende && s.ende < heute ? "beendet" : s.ende ? "endet" : s.beginn > heute ? "künftig" : "laufend"}
+                      hinweisTon={s.ende && s.ende < heute ? "leise" : "gruen"}
                     />
                   </li>
                 ))}
               </ul>
             </section>
           )}
-
         </>
       )}
 
       {teil === "austritt" && (
-        <>
-          <MitgliedschaftsKarte
-            mitgliedId={id}
-            laufend={laufend}
-            letzte={mitgliedschaften[0] ?? null}
-            archiviert={m.status === "archived"}
-          />
-          <Gefahrenzone
-            id={id}
-            nachname={m.last_name}
-            archiviert={m.status === "archived"}
-            anonymisiert={!m.auth_user_id && m.last_name.startsWith("Mitglied #")}
-            selbst={istSelbst}
-            mitgliedschaftLaeuft={Boolean(laufend)}
-            austrittZum={laufend ? null : (mitgliedschaften[0]?.ended_on ?? null)}
-          />
-        </>
+        <GefahrenzoneKarte mitgliedId={id} nachname={m.nachname} selbst={istSelbst} geloescht={geloescht} />
       )}
 
-      {teil === "bank" && <BankUndMandat id={id} />}
+      {teil === "bank" && <BankUndMandat id={id} vorname={m.vorname} />}
 
       {teil === "beitraege" && (
-        <Beitraege id={id} jahr={Number(jahrParam) || Number(berlinDay(new Date()).slice(0, 4))} />
+        <Beitraege id={id} mitgliedschaftId={ms?.id ?? null} />
       )}
 
       {teil === "forderungen" && <Forderungen id={id} />}
 
-      {teil === "merkmale" && <Merkmale id={id} />}
+      {teil === "merkmale" && <MerkmaleTeil id={id} />}
 
-      {teil === "zugang" && <Zugang id={id} vorname={m.first_name} selbst={istSelbst} />}
+      {teil === "zugang" && (
+        <Zugang id={id} vorname={m.vorname} email={m.email} selbst={istSelbst} onboardingOffen={!m.onboarding_abgeschlossen_am} />
+      )}
 
       {teil === "protokoll" && <Protokoll id={id} />}
     </div>
   );
 }
 
-async function Zugang({ id, vorname, selbst }: { id: string; vorname: string; selbst: boolean }) {
-  const supabase = await createServerSupabase();
-  const { data, error } = await supabase.rpc("member_login_state", { p_member_id: id });
-
-  if (error) return <Fehlerzustand text={translateDbError(error)} />;
-
-  const zustand = data?.[0];
-  if (!zustand) return null;
+async function Zugang({ id, vorname, email, selbst, onboardingOffen }: {
+  id: string;
+  vorname: string;
+  email: string | null;
+  selbst: boolean;
+  onboardingOffen: boolean;
+}) {
+  const stand = (await ladeAnmeldungStand([id])).get(id);
+  if (!stand) return <Fehlerzustand text="Der Stand des Zugangs ließ sich nicht laden." />;
 
   // Offenes Onboarding: Stand der Einladung, und erneut senden geht (O24).
-  const { data: ob } = await supabase.from("members").select("onboarding_completed_at").eq("id", id).maybeSingle();
-  const einladung = ob && !ob.onboarding_completed_at ? (await ladeEinladungsstatus([id])).get(id) ?? null : null;
+  const einladung = stand.hat_zugang && onboardingOffen ? (await ladeEinladungsstatus([id])).get(id) ?? null : null;
 
   return (
     <LoginKarte
       mitgliedId={id}
       vorname={vorname}
-      zustand={zustand as LoginZustand}
+      zustand={{ ...stand, email }}
       selbst={selbst}
       einladung={einladung}
     />
   );
 }
 
-/** Bankverbindung und SEPA-Mandat: ohne Bankverbindung kein Mandat. */
-async function BankUndMandat({ id }: { id: string }) {
+/** Bankverbindungen, Mandate und wer zahlt (person_finanzen). */
+async function BankUndMandat({ id, vorname }: { id: string; vorname: string }) {
   const supabase = await createServerSupabase();
-  const { data, error } = await supabase.rpc("member_finances", { p_member_id: id });
+  const { data, error } = await supabase.rpc("person_finanzen", { p_person: id });
 
   if (error) return <Fehlerzustand text={translateDbError(error)} />;
 
-  return <BankUndMandatKarte mitgliedId={id} zeilen={(data ?? []) as FinanzZeile[]} />;
+  return <BankUndMandatKarte personId={id} vorname={vorname} finanzen={personFinanzenLesen(data)} />;
 }
 
-/** Die Beitragsarten des Jahres */
-async function Beitraege({ id, jahr }: { id: string; jahr: number }) {
+/** Die Beitragsarten der Mitgliedschaft mit Zeitraum (beitragszuordnungen). */
+async function Beitraege({ id, mitgliedschaftId }: { id: string; mitgliedschaftId: string | null }) {
   const supabase = await createServerSupabase();
-  const { data, error } = await supabase.rpc("member_fee_overview", { p_member_id: id, p_year: jahr });
-  if (error) return <Fehlerzustand text={translateDbError(error)} />;
-  return <BeitragsartenKarte mitgliedId={id} jahr={jahr} zeilen={(data ?? []) as BeitragsZeile[]} />;
-}
-
-/** Was an Forderungen für dieses Mitglied entstanden ist. Jedes Mitglied zahlt selbst. */
-async function Forderungen({ id }: { id: string }) {
-  const supabase = await createServerSupabase();
-  const forderungenRes = await supabase
-    .from("charges")
-    .select("id, description, amount_cents, status, due_date, created_at")
-    .eq("member_id", id)
-    .order("created_at", { ascending: false })
-    .limit(100);
-
+  const [zuordnungen, beitragsarten] = await Promise.all([
+    mitgliedschaftId
+      ? supabase.rpc("beitragszuordnungen", { p_mitgliedschaft_id: mitgliedschaftId })
+      : Promise.resolve({ data: [], error: null }),
+    ladeBeitragsarten(supabase),
+  ]);
+  if (zuordnungen.error) return <Fehlerzustand text={translateDbError(zuordnungen.error)} />;
   return (
-    <>
-      {/* Die Seite heißt schon „Forderungen“: keine zweite Überschrift (U63) */}
-      <section className="liste-abschnitt" aria-label="Forderungen">
-        {forderungenRes.error ? (
-          <Fehlerzustand text={translateDbError(forderungenRes.error)} />
-        ) : (forderungenRes.data ?? []).length === 0 ? (
-          <Leerzustand text="Noch keine Forderung." />
-        ) : (
-          <ul className="liste-gruppe" aria-label="Forderungen">
-            {(forderungenRes.data ?? []).map((f) => {
-              const stand = FORDERUNG_STAND[f.status] ?? { text: f.status, ton: "" };
-              return (
-                <li key={f.id}>
-                  <Listenzeile
-                    titel={f.description}
-                    kontext={f.due_date ? `fällig ${isoDateLabel(f.due_date)}` : undefined}
-                    neben={
-                      <span className="neben">
-                        <span className="betrag tnum">{formatCents(f.amount_cents)}</span>
-                        <span className={`statusmarke ${stand.ton}`}>{stand.text}</span>
-                      </span>
-                    }
-                  />
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </section>
-    </>
-  );
-}
-
-async function Merkmale({ id }: { id: string }) {
-  const supabase = await createServerSupabase();
-  const { data, error } = await supabase.rpc("member_attributes", { p_member_id: id });
-
-  if (error) return <Fehlerzustand text={translateDbError(error)} />;
-
-  return (
-    <>
-      <MerkmaleKarte
-        mitgliedId={id}
-        zeilen={(data ?? []) as MerkmalZeile[]}
-        text="Frei definierbare Angaben. Neue Merkmale legt der Vorstand unter Einstellungen an."
-      />
-      <p className="beschreibung">
-        <Link href="/admin/einstellungen/mitgliederfelder">Mitgliederfelder verwalten →</Link>
-      </p>
-    </>
-  );
-}
-
-/**
- * Die Löschvorschau ist eine eigene Abfrage, weil sie zählt statt liest –
- * sie soll die Detailseite nicht ausbremsen, wenn niemand sie braucht.
- */
-async function Gefahrenzone(props: {
-  id: string;
-  nachname: string;
-  archiviert: boolean;
-  anonymisiert: boolean;
-  selbst: boolean;
-  mitgliedschaftLaeuft: boolean;
-  austrittZum: string | null;
-}) {
-  const supabase = await createServerSupabase();
-  const { data } = await supabase.rpc("member_delete_impact", { p_member_id: props.id });
-  const folgen = (data?.[0] ?? {
-    charges: 0,
-    drink_purchases: 0,
-    bookings: 0,
-    booking_players: 0,
-    work_duty_entries: 0,
-    mandates: 0,
-    bank_accounts: 0,
-    can_delete: true,
-    reason: null,
-  }) as Loeschfolgen;
-
-  return (
-    <GefahrenzoneKarte
-      mitgliedId={props.id}
-      nachname={props.nachname}
-      archiviert={props.archiviert}
-      anonymisiert={props.anonymisiert}
-      selbst={props.selbst}
-      mitgliedschaftLaeuft={props.mitgliedschaftLaeuft}
-      austrittZum={props.austrittZum}
-      folgen={folgen}
+    <BeitragsartenKarte
+      personId={id}
+      mitgliedschaftId={mitgliedschaftId}
+      zeilen={(zuordnungen.data ?? []).map((z) => ({ ...z, anteil_prozent: z.anteil_prozent as number | null }))}
+      beitragsarten={beitragsarten}
     />
   );
 }
 
+/** Was an Forderungen für diese Person entstanden ist (forderungen_uebersicht). */
+async function Forderungen({ id }: { id: string }) {
+  const supabase = await createServerSupabase();
+  const { data, error } = await supabase.rpc("forderungen_uebersicht", { p_filter: { person_id: id, grenze: 200 } });
+  const forderungen = error ? [] : forderungenUebersichtLesen(data);
+
+  return (
+    // Die Seite heißt schon „Forderungen“: keine zweite Überschrift (U63)
+    <section className="liste-abschnitt" aria-label="Forderungen">
+      {error ? (
+        <Fehlerzustand text={translateDbError(error)} />
+      ) : forderungen.length === 0 ? (
+        <Leerzustand text="Noch keine Forderung." />
+      ) : (
+        <ul className="liste-gruppe" aria-label="Forderungen">
+          {forderungen.map((f) => {
+            const stand = beschriftung(FORDERUNGSSTAND, f.stand);
+            return (
+              <li key={f.id}>
+                <Listenzeile
+                  titel={f.bezeichnung}
+                  kontext={[
+                    `fällig ab ${isoDateLabel(f.faellig_ab.slice(0, 10))}`,
+                    f.zahler_id !== id ? `zahlt ${f.zahler}` : null,
+                    f.einzugstag ? `Einzug ${isoDateLabel(f.einzugstag)}` : null,
+                  ].filter(Boolean).join(" · ")}
+                  neben={
+                    <span className="neben">
+                      <span className="betrag tnum">{formatCents(f.betrag_cent)}</span>
+                      <span className={`statusmarke ${stand.ton === "grau" ? "" : stand.ton}`}>{stand.bezeichnung}</span>
+                    </span>
+                  }
+                />
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+/** Das Protokoll zu dieser Person (Tabelle protokoll, betrifft_id). */
 async function Protokoll({ id }: { id: string }) {
   const supabase = await createServerSupabase();
   const { data, error } = await supabase
-    .from("change_log")
-    .select("id, table_name, row_id, member_id, action, ereignis, diff, kenn, changed_at, changed_by")
-    .eq("member_id", id)
-    .order("changed_at", { ascending: false })
+    .from("protokoll")
+    .select("id, tabelle, zeile_id, betrifft_id, aktion, aenderung, ereignis, kennung, gehandelt_von, gehandelt_als, geaendert_am")
+    .eq("betrifft_id", id)
+    .neq("aktion", "gelesen")
+    .order("geaendert_am", { ascending: false })
     .limit(200);
 
   if (error) return <Fehlerzustand text={translateDbError(error)} />;
@@ -584,34 +416,18 @@ async function Protokoll({ id }: { id: string }) {
     return <p className="leer">Noch keine Änderungen aufgezeichnet.</p>;
   }
 
-  // Die Namen der Ändernden in einem Rutsch nachladen statt je Zeile.
-  const urheber = [...new Set(eintraege.map((e) => e.changed_by).filter(Boolean))] as string[];
-  const { data: personen } = urheber.length
-    ? await supabase.from("members").select("id, first_name, last_name").in("id", urheber)
-    : { data: [] };
-  const namen = new Map((personen ?? []).map((p) => [p.id, `${p.first_name} ${p.last_name}`]));
-  const vorgang = (e: (typeof eintraege)[number]) => {
-    const satz = protokollVorgang(e, (id) => namen.get(id) ?? mannschaftsnamen.get(id));
-    return satz.charAt(0).toUpperCase() + satz.slice(1);
-  };
-
-  // Mannschaften stehen im Protokoll als Kennung; der Name sagt mehr. Auch
-  // geloeschte Mannschaften sollen lesbar bleiben, deshalb nur, was es noch
-  // gibt - der Rest zeigt die Kennung.
-  const { data: mannschaften } = await supabase.from("teams").select("id, name");
-  const mannschaftsnamen = new Map((mannschaften ?? []).map((t) => [t.id, t.name]));
-  const zeige = (feld: string, wert: unknown) =>
-    feld === "team_id" && typeof wert === "string"
-      ? (mannschaftsnamen.get(wert) ?? zeigeWert(wert))
-      : feld === "role" && typeof wert === "string"
-        ? rollenLabel(wert)
-        : zeigeWert(wert);
+  // Die Namen der Handelnden in einem Rutsch nachladen statt je Zeile.
+  const urheber = [...new Set(eintraege.flatMap((e) => [e.gehandelt_von, e.betrifft_id]).filter(Boolean))] as string[];
+  const { data: personen } = await supabase.from("personen").select("id, vorname, nachname").in("id", urheber);
+  const namen = new Map((personen ?? []).map((p) => [p.id, `${p.vorname} ${p.nachname}`]));
+  const name = (x: string) => namen.get(x);
 
   return (
     <section className="karte protokoll" aria-label="Änderungsprotokoll">
       <h2 className="dpl">Änderungen</h2>
       <p className="unterzeile">
-        Jede Änderung an diesem Mitglied und alles, was die Verwaltung für es getan hat – Stammdaten auch dann, wenn es sie selbst geändert hat.
+        Jede Änderung an dieser Person und alles, was die Verwaltung für sie getan hat – Stammdaten auch dann, wenn
+        sie sie selbst geändert hat.
       </p>
 
       <div className="tabellenhuelle">
@@ -620,45 +436,33 @@ async function Protokoll({ id }: { id: string }) {
             <tr>
               <th>Wann</th>
               <th>Wer</th>
-              <th>Wo</th>
               <th>Was</th>
             </tr>
           </thead>
           <tbody>
             {eintraege.map((e) => {
-              const diff = (e.diff ?? {}) as Record<string, { alt?: unknown; neu?: unknown }>;
+              const felder = e.aktion === "geaendert" ? protokollAenderungen(e.aenderung) : [];
+              const satz = protokollVorgang(e, name);
               return (
                 <tr key={e.id}>
                   <td style={{ whiteSpace: "nowrap" }}>
                     {new Intl.DateTimeFormat("de-DE", {
                       dateStyle: "short",
                       timeStyle: "short",
-                    }).format(new Date(e.changed_at))}
+                      timeZone: "Europe/Berlin",
+                    }).format(new Date(e.geaendert_am))}
                   </td>
-                  <td>{e.changed_by ? (namen.get(e.changed_by) ?? "—") : "System"}</td>
-                  <td>{TABELLE_LABEL[e.table_name] ?? bereichTitel(e.table_name)}</td>
+                  <td>{protokollHandelnde(e, name)}</td>
                   <td>
-                    {/* Alles außerhalb der Stammdaten (Forderungen, Buchungen,
-                        Stunden, Zugang) als Satz wie im Verwaltungsprotokoll. */}
-                    {e.action === "event" || !(e.table_name in TABELLE_LABEL) ? (
-                      vorgang(e)
-                    ) : // Beim Anlegen stehen sämtliche Felder im Diff. Sie alle
-                    // aufzuführen macht das Protokoll unlesbar und sagt nichts
-                    // – der Datensatz sieht danach ja genau so aus wie in den
-                    // Stammdaten. Ein Satz genügt.
-                    e.action === "insert" ? (
-                      <span className="marke-klein gruen">angelegt</span>
-                    ) : e.action === "delete" ? (
-                      <span className="marke-klein rot">gelöscht</span>
-                    ) : (
-                      Object.entries(diff).map(([feld, wechsel]) => (
-                        <div key={feld}>
-                          <span className="feld">{FELD_LABEL[feld] ?? feld}</span>:{" "}
-                          <span className="alt">{zeige(feld, wechsel?.alt)}</span>{" "}
-                          <span className="neu">{zeige(feld, wechsel?.neu)}</span>
-                        </div>
-                      ))
-                    )}
+                    {satz.charAt(0).toUpperCase() + satz.slice(1)}
+                    {/* Beim Anlegen stehen sämtliche Felder in der Änderung;
+                        sie alle aufzuführen sagt nichts. Nur beim Ändern. */}
+                    {felder.map((f) => (
+                      <div key={f.feld}>
+                        <span className="feld">{f.bezeichnung}</span>: <span className="alt">{f.alt}</span>{" "}
+                        <span className="neu">{f.neu}</span>
+                      </div>
+                    ))}
                   </td>
                 </tr>
               );

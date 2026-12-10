@@ -45,10 +45,11 @@ export function zeileIn(page: Page, liste: string, text: string | RegExp): Locat
 }
 
 /**
- * Legt ein Mitglied an und gibt die Adresse seiner Detailseite zurück, ohne
+ * Legt ein Mitglied an und gibt die Adresse seiner Akte zurück, ohne
  * Abschnitt. Die Adresse endet auf example.org: dorthin geht keine Mail.
- * Seit dem Umbau entsteht die Person über person_anlegen; den Zugang gibt
- * erst die Einladung. Die Oberfläche dazu baut das Paket der Verwaltung.
+ * Die Person entsteht über person_anlegen, den Zugang gibt die Einladung
+ * gleich danach. Eintritt 2020: so lässt sich die Mitgliedschaft beim
+ * Aufräumen mit gestern beenden und das Konto löschen.
  */
 export async function mitgliedAnlegen(page: Page, nachname: string, vorname = "Test"): Promise<string> {
   await page.goto("/admin/mitglieder");
@@ -66,64 +67,56 @@ export async function mitgliedAnlegen(page: Page, nachname: string, vorname = "T
   await fenster.getByLabel("Straße und Hausnummer").fill("Hauptstraße 1");
   await fenster.getByLabel("PLZ").fill("77815");
   await fenster.getByLabel("Ort", { exact: true }).fill("Muckensturm");
+  await fenster.getByLabel("Eintritt").fill("2020-01-01");
   await fenster.getByRole("button", { name: "Anlegen" }).click();
 
   await page.waitForURL(/\/admin\/mitglieder\/[0-9a-f-]{36}/, { timeout: 40_000 });
   return page.url().split("?")[0]!;
 }
 
-/** Die Karte „Datensatz beenden“ eines Mitglieds. */
+/** Die Karte „Konto löschen“ einer Person. */
 export async function gefahrenzone(page: Page, adresse: string): Promise<Locator> {
   await page.goto(`${adresse}?teil=austritt`);
-  const zone = page.locator('section[aria-label="Datensatz beenden"]');
+  const zone = page.locator('section[aria-label="Konto löschen"]');
   await expect(zone).toBeVisible();
   return zone;
 }
 
+/** Gestern in Berliner Zeit, ISO. */
+function gestern(): string {
+  return new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Berlin" }).format(new Date(Date.now() - 864e5));
+}
+
 /**
- * Ein Testmitglied ohne Historie endgültig löschen. Aufräumen ist Kür: ein
+ * Ein Testmitglied abräumen: die Mitgliedschaft zu gestern beenden (dann
+ * vollzieht die Datenbank den Austritt sofort) und das Konto löschen. Das
+ * Löschen macht die Person unkenntlich und nimmt die Anmeldung mit; was an
+ * Buchungen und Forderungen hängt, bleibt ohne Namen. Aufräumen ist Kür: ein
  * Fehler hier kippt den Test nicht, der nächste Lauf legt ein neues an.
  */
 export async function mitgliedLoeschen(page: Page, adresse: string, nachname: string): Promise<void> {
   try {
-    const zone = await gefahrenzone(page, adresse);
-    const feld = zone.getByLabel(/Nachnamen .* eintippen/);
-    if (await feld.isVisible()) {
-      await feld.fill(nachname);
-      await zone.getByRole("button", { name: "Endgültig löschen" }).click();
-      await page.waitForURL(/\/admin\/mitglieder$/, { timeout: 20_000 });
+    await page.goto(`${adresse}?teil=mitgliedschaft`);
+    const karte = page.locator('section[aria-label="Mitgliedschaft"]');
+    const eintragen = karte.getByRole("button", { name: "Austritt eintragen" });
+    if (await eintragen.isVisible()) {
+      await eintragen.click();
+      await karte.getByLabel("Austritt zum").fill(gestern());
+      await karte.getByRole("button", { name: /^Zum .* beenden$/ }).click();
+      await expect(erfolgIn(karte)).toBeVisible({ timeout: 20_000 });
     }
+    const zone = await gefahrenzone(page, adresse);
+    await zone.getByRole("button", { name: /^Konto löschen/ }).click();
+    await zone.getByLabel(/Nachnamen tippen/).fill(nachname);
+    await zone.getByRole("button", { name: "Endgültig löschen" }).click();
+    await expect(erfolgIn(zone)).toBeVisible({ timeout: 30_000 });
   } catch {
     // siehe oben
   }
 }
 
-/**
- * Ein Testmitglied mit Historie abräumen: löschen geht dann nicht mehr, also
- * archivieren und anonymisieren. Danach steht es in keiner laufenden Liste
- * und trägt keinen Namen mehr. Ebenfalls Kür.
- */
-export async function mitgliedBeenden(page: Page, adresse: string, nachname: string): Promise<void> {
-  try {
-    const zone = await gefahrenzone(page, adresse);
-    if (await zone.getByRole("button", { name: "Archivieren" }).isVisible()) {
-      await zone.getByRole("button", { name: "Archivieren" }).click();
-      const frage = zone.getByRole("dialog", { name: "Archivieren bestätigen" });
-      await frage.getByLabel("Grund").fill("ZZTest Aufräumen");
-      await frage.getByRole("button", { name: "Wirklich archivieren" }).click();
-      await expect(erfolgIn(zone)).toContainText("archiviert", { timeout: 20_000 });
-    }
-    await zone.getByRole("button", { name: "Anonymisieren" }).click();
-    const frage = zone.getByRole("dialog", { name: "Anonymisieren bestätigen" });
-    await frage.getByLabel("Grund").fill("ZZTest Aufräumen");
-    await frage.getByLabel(/Nachnamen .* eintippen/).fill(nachname);
-    await frage.getByRole("button", { name: "Wirklich anonymisieren" }).click();
-    // Die Rückfrage schließt sich erst, wenn das Anonymisieren durch ist.
-    await expect(frage).toHaveCount(0, { timeout: 30_000 });
-  } catch {
-    // siehe mitgliedLoeschen
-  }
-}
+/** Früher: archivieren und anonymisieren. Heute dasselbe wie mitgliedLoeschen. */
+export const mitgliedBeenden = mitgliedLoeschen;
 
 /** Eine Forderung von Hand anlegen (Kasse › Forderungen › Forderung anlegen). */
 export async function forderungAnlegen(
