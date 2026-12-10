@@ -454,6 +454,8 @@ test.describe("Mitgliederverwaltung", () => {
     await karte.getByLabel("Telefon").fill("0170 9999999");
     await karte.getByRole("button", { name: "Speichern" }).click();
     await expect(karte.locator(".hinweis.fehler")).toContainText(NOTFALL_PAAR_TEXT);
+    // Die Eingabe bleibt nach der Ablehnung stehen (Stammdatenkarte, onSubmit).
+    await expect(karte.getByLabel("Telefon")).toHaveValue("0170 9999999");
 
     await karte.getByLabel("Name").fill("Erika Mustermann");
     await karte.getByLabel("Verhältnis").fill("Mutter");

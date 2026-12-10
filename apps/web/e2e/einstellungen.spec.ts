@@ -218,13 +218,13 @@ test.describe("Thekengeräte", () => {
     await page.getByRole("button", { name: "Thekengerät anlegen" }).click();
     const neu = page.getByRole("dialog", { name: "Thekengerät anlegen" });
     await neu.getByLabel("Name").fill(name);
-    await neu.getByLabel("Ort").fill("Testtresen");
+    await neu.getByLabel("Ort", { exact: true }).fill("Testtresen");
     await neu.getByLabel("E-Mail-Adresse zum Anmelden").fill(email);
     // Zu kurz: der Knopf bleibt aus und sagt, warum.
-    await neu.getByLabel("Passwort").fill("kurz");
+    await neu.getByLabel("Passwort", { exact: true }).fill("kurz");
     await expect(neu.getByRole("button", { name: "Thekengerät anlegen" })).toBeDisabled();
     // Das Testpasswort ist lang genug; so meldet anmelden() auch das Gerät an.
-    await neu.getByLabel("Passwort").fill(PASSWORT);
+    await neu.getByLabel("Passwort", { exact: true }).fill(PASSWORT);
     await neu.getByRole("button", { name: "Thekengerät anlegen" }).click();
     await expect(erfolgIn(neu)).toBeVisible({ timeout: 20_000 });
 

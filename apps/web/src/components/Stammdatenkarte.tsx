@@ -81,10 +81,15 @@ export function Stammdatenkarte(props: Props) {
   const [meldung, setMeldung] = useState<{ ok: boolean; text: string } | null>(null);
   const [laeuft, starte] = useTransition();
 
-  function abschicken(fd: FormData) {
+  // Über onSubmit statt <form action>: React setzt ein Formular mit action
+  // nach jedem Aufruf zurück, auch wenn die Datenbank abgelehnt hat. Dann
+  // wären die Eingaben weg, und neben der Meldung stünde der alte Wert.
+  function abschicken(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const fd = new FormData(e.currentTarget);
     starte(async () => {
-      const e = await props.aktion(fd);
-      setMeldung({ ok: e.ok, text: e.meldung });
+      const ergebnis = await props.aktion(fd);
+      setMeldung({ ok: ergebnis.ok, text: ergebnis.meldung });
     });
   }
 
@@ -97,7 +102,7 @@ export function Stammdatenkarte(props: Props) {
         <div className="hinweis">{props.gesperrtGrund}</div>
       )}
 
-      <form action={abschicken}>
+      <form onSubmit={abschicken}>
         {Object.entries(props.versteckt ?? {}).map(([name, wert]) => (
           <input key={name} type="hidden" name={name} value={wert} />
         ))}

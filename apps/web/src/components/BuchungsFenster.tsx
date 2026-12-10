@@ -4,7 +4,7 @@ import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "rea
 import {
   berlinTime, blockingLabel, bookingActions, bookingTypeInfo, checkPlayers, istEingeschraenkt, lkText,
   missingPlayers, otherPlayersLabel, partnerFilterAusEingabe, partnerFilterAusZeile, partnerFilterText,
-  timeToMinutes, umsetzZiele, LK_MAX, LK_MIN, type PartnerFilter,
+  timeToMinutes, umsetzZiele, LK_MAX, LK_MIN, PARTNER_FUER_TEXT, type PartnerFilter, type PartnerFuer,
 } from "@tcm/core";
 import type { AktionsErgebnis, TagesBelegung } from "@/app/plan/aktionen";
 import {
@@ -317,11 +317,13 @@ function filterFelder(f: PartnerFilter): FilterFelder {
   };
 }
 
+// Die Werte sind die des Enums geschlecht (PartnerFuer im Kern); andere
+// verwirft partnerFilterAusEingabe still.
 const FUER_AUSWAHL = [
   { wert: "", text: "Alle" },
-  { wert: "female", text: "Damen" },
-  { wert: "male", text: "Herren" },
-] as const;
+  { wert: "weiblich", text: PARTNER_FUER_TEXT.weiblich },
+  { wert: "maennlich", text: PARTNER_FUER_TEXT.maennlich },
+] as const satisfies readonly { wert: PartnerFuer | ""; text: string }[];
 
 /**
  * "Nur für …" unter "Mitspieler gesucht": LK-Bereich und Damen/Herren.

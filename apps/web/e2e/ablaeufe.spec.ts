@@ -1355,23 +1355,24 @@ test.describe("Verwaltung", () => {
   test("ein Einzug kündigt an und legt die Lastschrift in einem Schritt an", async ({ page }) => {
     await anmelden(page, NUTZER.admin);
 
-    // Eine eigene Forderung, damit der Test nicht vom Bestand abhängt
+    // Eine eigene Forderung, damit der Test nicht vom Bestand abhängt. Pfand
+    // entsteht seit dem Umbau nur mit dem Schlüssel, nicht von Hand.
     await page.goto("/admin/finanzen?abschnitt=forderungen");
     await page.getByRole("button", { name: /Forderung anlegen/ }).first().click();
     const fenster = page.locator("dialog.fenster");
     await fenster.getByLabel("Mitglied").fill(ZAHLERIN);
-    await fenster.getByLabel("Art").selectOption("schluesselpfand");
+    await fenster.getByLabel("Art").selectOption("sonstiges");
     await fenster.getByLabel("Betrag in Euro").fill("12,50");
-    await fenster.getByLabel("Beschreibung").fill("ZZTest Pfand Einzug");
+    await fenster.getByLabel("Beschreibung").fill("ZZTest Sonstiges Einzug");
     await fenster.getByRole("button", { name: "Forderung anlegen" }).click();
     await expect(erfolgIn(fenster)).toBeVisible({ timeout: 20_000 });
 
     // „Einzug vorbereiten“ bietet sie als eigene Gruppe an
     await page.goto("/admin/finanzen/einzuege/neu");
-    await page.getByRole("checkbox", { name: /^Pfand/ }).first().check();
+    await page.getByRole("checkbox", { name: /^Sonstiges/ }).first().check();
 
     // Ein Tag, ein Name, eine Vorschau
-    await expect(page.getByLabel("Bezeichnung")).toHaveValue("Pfand");
+    await expect(page.getByLabel("Bezeichnung")).toHaveValue("Sonstiges");
     const wer = page.locator("section", { has: page.getByRole("heading", { name: "Wer ist dabei?" }) });
     await expect(wer.locator(".kachel.gruen")).toContainText("Lastschrift", { timeout: 20_000 });
 
@@ -1398,20 +1399,20 @@ test.describe("Verwaltung", () => {
 
   test("eine Forderung im Einzugsentwurf erlassen nimmt sie aus dem Einzug (B1)", async ({ page }) => {
     await anmelden(page, NUTZER.admin);
-    const beschreibung = `ZZTest Pfand Erlassen ${Date.now().toString().slice(-6)}`;
+    const beschreibung = `ZZTest Sonstiges Erlassen ${Date.now().toString().slice(-6)}`;
 
     await page.goto("/admin/finanzen?abschnitt=forderungen");
     await page.getByRole("button", { name: /Forderung anlegen/ }).first().click();
     const fenster = page.locator("dialog.fenster");
     await fenster.getByLabel("Mitglied").fill(ZAHLERIN);
-    await fenster.getByLabel("Art").selectOption("schluesselpfand");
+    await fenster.getByLabel("Art").selectOption("sonstiges");
     await fenster.getByLabel("Betrag in Euro").fill("13,70");
     await fenster.getByLabel("Beschreibung").fill(beschreibung);
     await fenster.getByRole("button", { name: "Forderung anlegen" }).click();
     await expect(erfolgIn(fenster)).toBeVisible({ timeout: 20_000 });
 
     await page.goto("/admin/finanzen/einzuege/neu");
-    await page.getByRole("checkbox", { name: /^Pfand/ }).first().check();
+    await page.getByRole("checkbox", { name: /^Sonstiges/ }).first().check();
     const wer = page.locator("section", { has: page.getByRole("heading", { name: "Wer ist dabei?" }) });
     await expect(wer.locator(".kachel.gruen")).toContainText("Lastschrift", { timeout: 20_000 });
     await page.getByRole("button", { name: "Ankündigen und Einzug anlegen" }).click();
@@ -1419,7 +1420,7 @@ test.describe("Verwaltung", () => {
     await page.waitForURL(/\/admin\/finanzen\/einzuege\/[0-9a-f-]{36}$/, { timeout: 20_000 });
 
     // Angekündigt und im Entwurf - in den Finanzen trotzdem erlassbar
-    await page.goto("/admin/finanzen?abschnitt=forderungen&stand=angekuendigt&art=schluesselpfand");
+    await page.goto("/admin/finanzen?abschnitt=forderungen&stand=angekuendigt&art=sonstiges");
     await page.getByLabel("Zeitraum").selectOption("");
     await page.getByRole("button", { name: new RegExp(`${beschreibung} öffnen`) }).click();
     const blatt = page.getByRole("complementary", { name: /^Forderung von/ });
@@ -1449,14 +1450,14 @@ test.describe("Verwaltung", () => {
     await page.getByRole("button", { name: /Forderung anlegen/ }).first().click();
     const fenster = page.locator("dialog.fenster");
     await fenster.getByLabel("Mitglied").fill(ZAHLERIN);
-    await fenster.getByLabel("Art").selectOption("schluesselpfand");
+    await fenster.getByLabel("Art").selectOption("sonstiges");
     await fenster.getByLabel("Betrag in Euro").fill("7,50");
-    await fenster.getByLabel("Beschreibung").fill("ZZTest Pfand Rückfrage");
+    await fenster.getByLabel("Beschreibung").fill("ZZTest Sonstiges Rückfrage");
     await fenster.getByRole("button", { name: "Forderung anlegen" }).click();
     await expect(erfolgIn(fenster)).toBeVisible({ timeout: 20_000 });
 
     await page.goto("/admin/finanzen/einzuege/neu");
-    await page.getByRole("checkbox", { name: /^Pfand/ }).first().check();
+    await page.getByRole("checkbox", { name: /^Sonstiges/ }).first().check();
     const tag = await page.getByLabel("Abbuchungstag").inputValue();
     const abbuchung = tag.split("-").reverse().join(".");
     const wer = page.locator("section", { has: page.getByRole("heading", { name: "Wer ist dabei?" }) });

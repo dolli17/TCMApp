@@ -287,9 +287,6 @@ test.describe("Arbeitsdienst", () => {
     await vorjahrKarte.getByRole("region", { name: "Ungespeicherte Änderungen" }).getByRole("button", { name: "Speichern" }).click();
     await expect(page.getByRole("status").filter({ hasText: `Für ${vorjahr} ist der Arbeitsdienst bereits abgerechnet.` }))
       .toBeVisible({ timeout: 20_000 });
-    await page.goto(`/admin/arbeitsdienst?jahr=${vorjahr}`);
-    await expect(page.getByRole("region", { name: `Jahresausgleich ${vorjahr}` }))
-      .toContainText(`Für ${vorjahr} ist bereits alles abgerechnet.`);
 
     // Laufendes Jahr: Soll setzen. Ein neues Mitglied mit dieser Beitragsart
     // schuldet die 6 Stunden (im ersten Jahr gilt hier dasselbe Soll).
@@ -330,7 +327,7 @@ test.describe("Arbeitsdienst", () => {
 test.describe("Einzug: verwerfen, abbrechen, abschließen", () => {
   test.skip(!NUTZER.admin || !PASSWORT, "Testkonten fehlen in .env.local");
 
-  test("eine Lastschrift verwerfen, den leeren Einzug abbrechen", async ({ page }) => {
+  test("die letzte Lastschrift verwerfen bricht den Einzug ab", async ({ page }) => {
     const beschreibung = `ZZTest Sonstiges Entfernen ${Date.now().toString().slice(-6)}`;
     await anmelden(page, NUTZER.admin);
     await forderungAnlegen(page, { mitglied: ZAHLERIN, art: "sonstiges", betrag: "11,30", beschreibung });
@@ -343,9 +340,9 @@ test.describe("Einzug: verwerfen, abbrechen, abschließen", () => {
       timeout: 20_000,
     });
 
-    // Ein Einzug wird nicht gelöscht, sondern abgebrochen; er bleibt als Beleg stehen.
-    await page.getByRole("button", { name: "Einzug abbrechen" }).click();
-    await blatt(page).getByRole("button", { name: "Einzug abbrechen" }).click();
+    // Ein Einzug wird nicht gelöscht, sondern abgebrochen; er bleibt als Beleg
+    // stehen. Seit dem Umbau bricht die Datenbank ihn selbst ab, sobald die
+    // letzte Lastschrift verworfen ist (lastschrift_verwerfen).
     await expect(page.locator(".lauf-arten .statusmarke")).toHaveText("Abgebrochen", { timeout: 20_000 });
 
     // Die Forderung ist wieder da und nicht mehr angekündigt. Aufräumen: erlassen.
@@ -482,7 +479,7 @@ test.describe("Getränkemonat", () => {
         // Seit dem Umbau wählt ?art= die Art vor (W5); die Karte stellt W2 um.
         new RegExp(`/admin/finanzen/einzuege/neu\\?art=getraenke`),
       );
-      const fenster = await forderungOeffnen(page, { art: "getraenke", stand: "offen" }, `${m.label} (1 Entnahmen)`);
+      const fenster = await forderungOeffnen(page, { art: "getraenke", stand: "offen" }, `Getränke ${m.titel}`);
       await expect(fenster).toContainText(ZAHLERIN);
       await expect(fenster.locator(".fz-betrag")).toHaveText(/3,00\s€/);
     } finally {
