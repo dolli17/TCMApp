@@ -140,18 +140,18 @@ describe("checkPlayers", () => {
     expect(checkPlayers(DOPPEL, 1, 1).ok).toBe(true);
   });
 
-  // B12: ein Doppel mit einem Mitspieler lehnt buchung_anlegen ab. Die
-  // Meldung soll sagen, wie viele noch fehlen - nicht nur die Untergrenze.
-  it("sagt beim Doppel mit einem Mitspieler, dass noch einer fehlt", () => {
+  // Ein Doppel mit einem Mitspieler lehnt buchung_anlegen ab, mit dem Satz
+  // aus private.pruefe_mindestbesetzung (Paket 5, 3.1).
+  it("sagt beim Doppel mit einem Mitspieler den Satz der Datenbank", () => {
     const r = checkPlayers(DOPPEL, 1, 0);
     expect(r.ok).toBe(false);
-    if (!r.ok) expect(r.reason).toBe("„Doppel“ braucht mindestens 3 Spieler – es fehlt noch ein Mitspieler.");
+    if (!r.ok) expect(r.reason).toBe("„Doppel“ braucht mindestens 3 Spieler.");
   });
 
-  it("sagt beim leeren Doppel, dass zwei fehlen - nicht nur einer", () => {
+  it("verlangt beim leeren Doppel zuerst einen Mitspieler, wie die Datenbank", () => {
     const r = checkPlayers(DOPPEL, 0, 0);
     expect(r.ok).toBe(false);
-    if (!r.ok) expect(r.reason).toBe("„Doppel“ braucht mindestens 3 Spieler – es fehlen noch 2 Mitspieler.");
+    if (!r.ok) expect(r.reason).toBe("Für „Doppel“ musst du mindestens einen Mitspieler angeben.");
   });
 
   it("laesst mit „Mitspieler gesucht“ unterbesetzt buchen, wie buchung_anlegen", () => {
@@ -260,7 +260,7 @@ describe("checkQuota", () => {
   it("blockt ab der Grenze", () => {
     const r = checkQuota(2, 2);
     expect(r.ok).toBe(false);
-    if (!r.ok) expect(r.reason).toMatch(/Storniere/);
+    if (!r.ok) expect(r.reason).toBe("Du hast bereits 2 offene Buchungen. Mehr sind nicht möglich.");
   });
 
   // mein_kontingent() liefert erlaubt = 0, wenn buchung.max_offen nicht
