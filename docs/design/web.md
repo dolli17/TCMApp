@@ -162,3 +162,9 @@ global auf Elemente.
   Kontoseite (`.konto-umschalter`), am Rechner nur in der Seitenleiste.
   Kündigen und Konto löschen teilen sich eine Seite; der Eintrag im Konto
   heißt nach dem Stand der Mitgliedschaft.
+- **10.12.2026 (Umbau W4):** In den Anträgen wird je Person entschieden: rechts
+  steht für jede offene Person ein eigener Block „Aufnehmen“ mit Ablehnen,
+  darunter „Ganzer Antrag ist Spam“. Die Liste links führt per Link
+  (`?antrag=…`), nicht per Zustand. Die Gefahrenzone der Akte heißt „Konto
+  löschen“ und hat nur noch diesen einen Weg, mit getipptem Nachnamen als
+  Rückfrage; Archivieren gibt es nicht mehr.

@@ -18,8 +18,9 @@ import { Rueckmeldung } from "@/components/Rueckmeldung";
  * Schließen und Inertheit des Hintergrunds mit. Breiter als das Standardfenster,
  * weil hier zwei Spalten Formular stehen statt einer.
  *
- * Dieselben Pflichtfelder wie der Aufnahmeantrag. Alles Weitere (Rechtliches,
- * Erziehungsberechtigte, Mandat) ergänzt das Mitglied selbst im Onboarding.
+ * Erst die Person, dann die Einladung (person_anlegen, danach der
+ * Anmeldedienst). Alles Weitere (Rechtliches, Mandat) ergänzt die Person
+ * selbst im Onboarding; Vertretungen und Zahler stehen in der Akte.
  */
 export function MitgliedAnlegenFenster({
   beitragsarten,
@@ -40,7 +41,7 @@ export function MitgliedAnlegenFenster({
     const el = dialog.current;
     if (el && !el.open) el.showModal();
     // Sonst stünde der Fokus auf dem Schließen-Knopf oben (U61).
-    el?.querySelector<HTMLInputElement>("input[name=first_name]")?.focus();
+    el?.querySelector<HTMLInputElement>("input[name=vorname]")?.focus();
   }, []);
 
   function abschicken(fd: FormData) {
@@ -66,8 +67,8 @@ export function MitgliedAnlegenFenster({
       {/* Kurz, damit die Beitragsart am Desktop ohne Rollen sichtbar bleibt (U61).
           Nummer und Eintritt erklären sich über "freiwillig" und den Platzhalter. */}
       <p className="gruppen-fuss blatt-einleitung">
-        Jedes Mitglied braucht eine eigene E-Mail-Adresse, auch Kinder. Dorthin geht sofort
-        die Einladung zur App.
+        Mit E-Mail-Adresse geht sofort die Einladung zur App raus. Ohne Adresse entsteht
+        die Person ohne Zugang; einladen geht später in der Akte.
       </p>
       {rueckfrage}
 
@@ -80,33 +81,32 @@ export function MitgliedAnlegenFenster({
           <div className="formraster">
             <label>
               <span>Vorname</span>
-              <input name="first_name" required autoComplete="off" />
+              <input name="vorname" required autoComplete="off" />
             </label>
             <label>
               <span>Nachname</span>
-              <input name="last_name" required autoComplete="off" />
+              <input name="nachname" required autoComplete="off" />
             </label>
             <label>
               <span>Geschlecht</span>
-              <select name="gender" required defaultValue="">
+              <select name="geschlecht" required defaultValue="">
                 <option value="" disabled>
                   Bitte wählen
                 </option>
-                <option value="female">weiblich</option>
-                <option value="male">männlich</option>
-                <option value="diverse">divers</option>
+                <option value="weiblich">weiblich</option>
+                <option value="maennlich">männlich</option>
+                <option value="divers">divers</option>
               </select>
             </label>
             <label>
               <span>Geburtstag</span>
-              <KapselFeld type="date" name="birthday" required max={heute} />
+              <KapselFeld type="date" name="geburtsdatum" required max={heute} />
             </label>
             <label>
-              <span>E-Mail</span>
+              <span>E-Mail <small className="freiwillig">(für den Zugang)</small></span>
               <input
                 type="email"
                 name="email"
-                required
                 autoComplete="off"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
@@ -114,36 +114,36 @@ export function MitgliedAnlegenFenster({
             </label>
             <label>
               <span>Telefon</span>
-              <input type="tel" name="mobile" required autoComplete="off" />
+              <input type="tel" name="mobil" required autoComplete="off" />
             </label>
             <label className="breit">
               <span>Straße und Hausnummer</span>
-              <input name="street" required autoComplete="off" />
+              <input name="strasse" required autoComplete="off" />
             </label>
             {/* PLZ und Ort in einer Zeile, damit die Beitragsart ohne Rollen sichtbar bleibt */}
             <label>
               <span>PLZ und Ort</span>
               <span className="feldpaar">
-                <input name="postcode" required autoComplete="off" inputMode="numeric" aria-label="PLZ" placeholder="PLZ" />
-                <input name="city" required autoComplete="off" aria-label="Ort" placeholder="Ort" />
+                <input name="plz" required autoComplete="off" inputMode="numeric" aria-label="PLZ" placeholder="PLZ" />
+                <input name="ort" required autoComplete="off" aria-label="Ort" placeholder="Ort" />
               </span>
             </label>
             <label>
               <span>Mitgliedsnummer <small className="freiwillig">(freiwillig)</small></span>
-              <input name="number" placeholder="automatisch" autoComplete="off" />
+              <input name="nummer" placeholder="automatisch" autoComplete="off" />
             </label>
             <label>
               <span>Eintritt <small className="freiwillig">(freiwillig)</small></span>
-              <KapselFeld type="date" name="started_on" defaultValue={heute} />
+              <KapselFeld type="date" name="beginn" defaultValue={heute} />
             </label>
             <label>
               <span>Beitragsart <small className="freiwillig">(freiwillig)</small></span>
-              <select name="fee_type" defaultValue="">
+              <select name="beitragsart" defaultValue="">
                 <option value="">später festlegen</option>
                 {beitragsarten.map((b) => (
                   <option key={b.id} value={b.id}>
                     {b.name}
-                    {b.preis_cents !== null ? ` – ${formatCents(b.preis_cents)}` : ""}
+                    {b.preis_cent !== null ? ` – ${formatCents(b.preis_cent)}` : ""}
                   </option>
                 ))}
               </select>
