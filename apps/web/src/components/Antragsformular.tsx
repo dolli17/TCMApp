@@ -2,19 +2,14 @@
 
 import { useRouter } from "next/navigation";
 import { useState, useTransition, type FormEvent } from "react";
-import { berlinDay, formatCents } from "@tcm/core";
-import { antragEinreichen } from "@/app/antrag/aktionen";
+import { berlinDay, formatCents, type Database } from "@tcm/core";
+import { antragAusKontoStellen, antragEinreichen } from "@/app/antrag/aktionen";
 import { KapselFeld } from "@/components/KapselFeld";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
 import { Rueckmeldung } from "@/components/Rueckmeldung";
 
-export interface FormularOption {
-  art: string;
-  code: string;
-  name: string;
-  description: string | null;
-  amount_cents: number | null;
-}
+/** Eine Beitragsart zur Wahl (antrag_optionen, auch ohne Anmeldung lesbar). */
+export type FormularOption = Database["public"]["Functions"]["antrag_optionen"]["Returns"][number];
 
 /**
  * Aufnahmeantrag.
@@ -31,15 +26,15 @@ export interface FormularOption {
  * Die Reihenfolge ist die im Formular: der Fokus springt aufs erste.
  */
 const PFLICHT: { name: string; leer: string }[] = [
-  { name: "first_name", leer: "Bitte gib deinen Vornamen an." },
-  { name: "last_name", leer: "Bitte gib deinen Nachnamen an." },
-  { name: "birthday", leer: "Bitte gib deinen Geburtstag an." },
-  { name: "gender", leer: "Bitte wähle eine Angabe." },
+  { name: "vorname", leer: "Bitte gib deinen Vornamen an." },
+  { name: "nachname", leer: "Bitte gib deinen Nachnamen an." },
+  { name: "geburtsdatum", leer: "Bitte gib deinen Geburtstag an." },
+  { name: "geschlecht", leer: "Bitte wähle eine Angabe." },
   { name: "email", leer: "Ohne E-Mail-Adresse können wir dir nicht antworten." },
-  { name: "mobile", leer: "Bitte gib eine Telefonnummer an." },
-  { name: "street", leer: "Bitte gib Straße und Hausnummer an." },
-  { name: "postcode", leer: "Bitte gib deine Postleitzahl an." },
-  { name: "city", leer: "Bitte gib deinen Wohnort an." },
+  { name: "mobil", leer: "Bitte gib eine Telefonnummer an." },
+  { name: "strasse", leer: "Bitte gib Straße und Hausnummer an." },
+  { name: "plz", leer: "Bitte gib deine Postleitzahl an." },
+  { name: "ort", leer: "Bitte gib deinen Wohnort an." },
 ];
 
 function pruefe(form: HTMLFormElement): Record<string, string> {
@@ -55,7 +50,7 @@ function pruefe(form: HTMLFormElement): Record<string, string> {
     if (!feld.value.trim()) fehler[f.name] = f.leer;
     else if (f.name === "email" && feld.validity.typeMismatch) {
       fehler[f.name] = "Diese E-Mail-Adresse stimmt nicht – bitte prüfen, etwa name@beispiel.de.";
-    } else if (f.name === "birthday" && feld.validity.rangeOverflow) {
+    } else if (f.name === "geburtsdatum" && feld.validity.rangeOverflow) {
       fehler[f.name] = "Der Geburtstag liegt in der Zukunft – bitte prüfen.";
     }
   }
@@ -68,7 +63,7 @@ export function Antragsformular({ optionen }: { optionen: FormularOption[] }) {
   const [fehler, setFehler] = useState<Record<string, string>>({});
   const [laeuft, starte] = useTransition();
 
-  const beitragsarten = optionen.filter((o) => o.art === "fee_type");
+  const beitragsarten = optionen;
 
   // Eigene Prüfung statt der Browserblase (U70): die verschwindet nach zwei
   // Sekunden und nennt nur das erste Feld. Der Fehler steht am Feld, das
@@ -146,42 +141,42 @@ export function Antragsformular({ optionen }: { optionen: FormularOption[] }) {
         <div className="feld halb">
           <label>
             <span>Vorname</span>
-            <input {...pflicht("first_name")} autoComplete="given-name" />
+            <input {...pflicht("vorname")} autoComplete="given-name" />
           </label>
-          {fehlerText("first_name")}
+          {fehlerText("vorname")}
         </div>
         <div className="feld halb">
           <label>
             <span>Nachname</span>
-            <input {...pflicht("last_name")} autoComplete="family-name" />
+            <input {...pflicht("nachname")} autoComplete="family-name" />
           </label>
-          {fehlerText("last_name")}
+          {fehlerText("nachname")}
         </div>
         <div className="feld halb">
           <label>
             <span>Geburtstag</span>
-            <KapselFeld type="date" {...pflicht("birthday")} autoComplete="bday" max={berlinDay(new Date())} />
+            <KapselFeld type="date" {...pflicht("geburtsdatum")} autoComplete="bday" max={berlinDay(new Date())} />
           </label>
-          {fehlerText("birthday")}
+          {fehlerText("geburtsdatum")}
         </div>
         {/* Drei Möglichkeiten sind Pillen, kein Auswahlfeld (Entwurf "Antrag") */}
         <div className="feld halb">
           <fieldset
             className="segmente geschlecht"
-            aria-invalid={fehler.gender ? true : undefined}
-            aria-describedby={fehler.gender ? "antrag-gender-fehler" : undefined}
+            aria-invalid={fehler.geschlecht ? true : undefined}
+            aria-describedby={fehler.geschlecht ? "antrag-geschlecht-fehler" : undefined}
           >
             <legend>Geschlecht</legend>
             <div className="segment-leiste">
-              {([["female", "weiblich"], ["male", "männlich"], ["diverse", "divers"]] as const).map(([wert, text]) => (
+              {([["weiblich", "weiblich"], ["maennlich", "männlich"], ["divers", "divers"]] as const).map(([wert, text]) => (
                 <label key={wert} className="segment">
-                  <input type="radio" name="gender" value={wert} required />
+                  <input type="radio" name="geschlecht" value={wert} required />
                   <span>{text}</span>
                 </label>
               ))}
             </div>
           </fieldset>
-          {fehlerText("gender")}
+          {fehlerText("geschlecht")}
         </div>
       </div>
 
@@ -197,16 +192,16 @@ export function Antragsformular({ optionen }: { optionen: FormularOption[] }) {
         <div className="feld">
           <label>
             <span>Telefon</span>
-            <input type="tel" {...pflicht("mobile")} autoComplete="tel" />
+            <input type="tel" {...pflicht("mobil")} autoComplete="tel" />
           </label>
-          {fehlerText("mobile")}
+          {fehlerText("mobil")}
         </div>
         <div className="feld">
           <label>
             <span>Straße und Hausnummer</span>
-            <input {...pflicht("street")} autoComplete="street-address" />
+            <input {...pflicht("strasse")} autoComplete="street-address" />
           </label>
-          {fehlerText("street")}
+          {fehlerText("strasse")}
         </div>
         {/* PLZ und Ort teilen sich eine Zeile, die PLZ schmal - sonst bliebe
             im dreispaltigen Raster eine leere Spalte daneben. */}
@@ -214,16 +209,16 @@ export function Antragsformular({ optionen }: { optionen: FormularOption[] }) {
           <div className="feld">
             <label>
               <span>PLZ</span>
-              <input {...pflicht("postcode")} autoComplete="postal-code" inputMode="numeric" />
+              <input {...pflicht("plz")} autoComplete="postal-code" inputMode="numeric" />
             </label>
-            {fehlerText("postcode")}
+            {fehlerText("plz")}
           </div>
           <div className="feld">
             <label>
               <span>Ort</span>
-              <input {...pflicht("city")} autoComplete="address-level2" />
+              <input {...pflicht("ort")} autoComplete="address-level2" />
             </label>
-            {fehlerText("city")}
+            {fehlerText("ort")}
           </div>
         </div>
       </div>
@@ -235,12 +230,12 @@ export function Antragsformular({ optionen }: { optionen: FormularOption[] }) {
             <div className="feld">
               <label>
                 <span>Beitragsart (freiwillig)</span>
-                <select name="desired_fee_type_id" defaultValue="" aria-describedby="antrag-beitrag-hinweis">
+                <select name="gewuenschte_beitragsart_id" defaultValue="" aria-describedby="antrag-beitrag-hinweis">
                   <option value="">Der Vorstand entscheidet</option>
                   {beitragsarten.map((b) => (
-                    <option key={b.code} value={b.code}>
+                    <option key={b.id} value={b.id}>
                       {b.name}
-                      {b.amount_cents !== null ? ` – ${formatCents(b.amount_cents)} im Jahr` : ""}
+                      {b.preis_cent !== null ? ` – ${formatCents(b.preis_cent)} im Jahr` : ""}
                     </option>
                   ))}
                 </select>
@@ -256,7 +251,7 @@ export function Antragsformular({ optionen }: { optionen: FormularOption[] }) {
       <div className="formraster">
         <label>
           <span>Nachricht an den Vorstand (freiwillig)</span>
-          <textarea name="message" rows={3} maxLength={1000} />
+          <textarea name="nachricht" rows={3} maxLength={2000} />
         </label>
       </div>
 
@@ -277,6 +272,123 @@ export function Antragsformular({ optionen }: { optionen: FormularOption[] }) {
         Deine Angaben gehen ausschließlich an den Vorstand des TC Muckensturm und dienen der
         Bearbeitung deines Aufnahmeantrags.
       </p>
+    </form>
+  );
+}
+
+/** Ein vertretenes Kind, das noch kein Mitglied ist (aus ich().personen). */
+export interface AntragKind {
+  id: string;
+  vorname: string;
+  nachname: string;
+}
+
+type NeuesKind = { vorname: string; nachname: string; geburtsdatum: string; geschlecht: string };
+
+const LEERES_KIND: NeuesKind = { vorname: "", nachname: "", geburtsdatum: "", geschlecht: "" };
+
+/**
+ * Antrag aus dem Konto (antrag_aus_konto): wer angemeldet ist, stellt ihn
+ * ohne Bestätigungsmail. Name, Anschrift und Geburtsdatum kennt der Verein
+ * schon; gewählt wird nur, wer Mitglied werden soll. „Ich werde Mitglied“
+ * steht nur da, solange man es nicht schon ist; dazu die vertretenen Kinder
+ * und weitere Kinder, die noch nicht in der App sind.
+ */
+export function AntragAusKonto({ selbstWaehlbar, kinder }: { selbstWaehlbar: boolean; kinder: AntragKind[] }) {
+  const router = useRouter();
+  const [ich, setIch] = useState(selbstWaehlbar);
+  const [gewaehlt, setGewaehlt] = useState<string[]>([]);
+  const [neue, setNeue] = useState<NeuesKind[]>([]);
+  const [nachricht, setNachricht] = useState("");
+  const [meldung, setMeldung] = useState<{ ok: boolean; text: string } | null>(null);
+  const [laeuft, starte] = useTransition();
+
+  function absenden(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setMeldung(null);
+    starte(async () => {
+      const ergebnis = await antragAusKontoStellen({ ich, kinder: gewaehlt, neue, nachricht });
+      setMeldung({ ok: ergebnis.ok, text: ergebnis.meldung });
+      if (ergebnis.ok) router.refresh();
+    });
+  }
+
+  function kindAendern(i: number, feld: keyof NeuesKind, wert: string) {
+    setNeue(neue.map((k, j) => (j === i ? { ...k, [feld]: wert } : k)));
+  }
+
+  return (
+    <form className="kasten-felder antrag-formular" onSubmit={absenden}>
+      <h2 className="gruppen-kopf">Wer wird Mitglied?</h2>
+      <div className="formraster">
+        {selbstWaehlbar && (
+          <label className="schalter">
+            <input type="checkbox" role="switch" className="schalter-feld" checked={ich} onChange={(e) => setIch(e.target.checked)} />
+            <span>Ich werde Mitglied</span>
+          </label>
+        )}
+        {kinder.map((k) => (
+          <label key={k.id} className="schalter">
+            <input
+              type="checkbox"
+              role="switch"
+              className="schalter-feld"
+              checked={gewaehlt.includes(k.id)}
+              onChange={(e) => setGewaehlt(e.target.checked ? [...gewaehlt, k.id] : gewaehlt.filter((g) => g !== k.id))}
+            />
+            <span>{`${k.vorname} ${k.nachname}`.trim()}</span>
+          </label>
+        ))}
+      </div>
+
+      {neue.map((k, i) => (
+        <fieldset key={i} className="formraster">
+          <legend className="gruppen-kopf">Weiteres Kind</legend>
+          <label className="halb">
+            <span>Vorname</span>
+            <input required value={k.vorname} onChange={(e) => kindAendern(i, "vorname", e.target.value)} />
+          </label>
+          <label className="halb">
+            <span>Nachname</span>
+            <input required value={k.nachname} onChange={(e) => kindAendern(i, "nachname", e.target.value)} />
+          </label>
+          <label className="halb">
+            <span>Geburtstag</span>
+            <KapselFeld type="date" required max={berlinDay(new Date())} value={k.geburtsdatum} onChange={(e) => kindAendern(i, "geburtsdatum", e.target.value)} />
+          </label>
+          <fieldset className="segmente geschlecht halb">
+            <legend>Geschlecht</legend>
+            <div className="segment-leiste">
+              {([["weiblich", "weiblich"], ["maennlich", "männlich"], ["divers", "divers"]] as const).map(([wert, text]) => (
+                <label key={wert} className="segment">
+                  <input type="radio" name={`geschlecht-${i}`} value={wert} checked={k.geschlecht === wert} onChange={() => kindAendern(i, "geschlecht", wert)} />
+                  <span>{text}</span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+          <button type="button" className="knopf leise" onClick={() => setNeue(neue.filter((_, j) => j !== i))}>
+            Entfernen
+          </button>
+        </fieldset>
+      ))}
+
+      <button type="button" className="knopf leise" onClick={() => setNeue([...neue, LEERES_KIND])}>
+        Weiteres Kind hinzufügen
+      </button>
+
+      <div className="formraster">
+        <label>
+          <span>Nachricht an den Vorstand (freiwillig)</span>
+          <textarea rows={3} maxLength={2000} value={nachricht} onChange={(e) => setNachricht(e.target.value)} />
+        </label>
+      </div>
+
+      {meldung && <Rueckmeldung meldung={meldung} rolle={meldung.ok ? "status" : "alert"} />}
+
+      <button className="knopf haupt gross block" disabled={laeuft}>
+        <KnopfInhalt laedt={laeuft} ladetext="Wird gesendet…">Antrag stellen</KnopfInhalt>
+      </button>
     </form>
   );
 }

@@ -1,18 +1,19 @@
-import { createServerSupabase, getCurrentMember } from "@/lib/supabase/server";
+import { translateDbError } from "@tcm/core";
+import { handelnAbgelehntBehandeln, supabaseFuerPerson } from "@/lib/person";
+import { Fehlerzustand } from "@/components/Fehlerzustand";
 import { KontoUnterseite } from "@/components/KontoUnterseite";
-import { MerkmaleKarte, type MerkmalZeile } from "@/components/MerkmaleKarte";
+import { MerkmaleKarte } from "@/components/MerkmaleKarte";
 
 export const dynamic = "force-dynamic";
 
-/** Einwilligungen - dieselbe Merkmale-Karte wie vorher auf der Konto-Seite. */
+/**
+ * Einwilligungen und was die Person sonst selbst pflegt, etwa die
+ * E-Mail-Benachrichtigungen (meine_merkmale, für die gewählte Person).
+ */
 export default async function EinwilligungenSeite() {
-  const supabase = await createServerSupabase();
-  const angemeldet = await getCurrentMember();
-  const meineId = angemeldet?.member?.id;
-
-  const { data } = meineId
-    ? await supabase.rpc("member_attributes", { p_member_id: meineId })
-    : { data: null };
+  const supabase = await supabaseFuerPerson();
+  const { data, error } = await supabase.rpc("meine_merkmale");
+  await handelnAbgelehntBehandeln(error);
 
   return (
     <KontoUnterseite pfad="/konto/einwilligungen"
@@ -20,14 +21,10 @@ export default async function EinwilligungenSeite() {
       titel="Einwilligungen"
       text="Du entscheidest, was der Verein darf. Jede Angabe gilt sofort und lässt sich jederzeit widerrufen."
     >
-      {meineId && (
-        <MerkmaleKarte
-          mitgliedId={meineId}
-          zeilen={(data ?? []) as MerkmalZeile[]}
-          titel="Einwilligungen"
-          ohneTitel
-          nurSelbstpflege
-        />
+      {error ? (
+        <Fehlerzustand kompakt titel="Deine Einwilligungen ließen sich nicht laden." text={translateDbError(error)} />
+      ) : (
+        <MerkmaleKarte zeilen={data ?? []} titel="Einwilligungen" ohneTitel nurSelbstpflege />
       )}
       <p className="beschreibung">Jede Änderung wird protokolliert und ist für den Vorstand einsehbar.</p>
     </KontoUnterseite>

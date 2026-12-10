@@ -2,7 +2,14 @@
 
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { VERBINDUNGSFEHLER_TEXT, translateDbError } from "@tcm/core";
+import { revalidatePath } from "next/cache";
+import {
+  VERBINDUNGSFEHLER_TEXT,
+  antragAusKontoEingabe,
+  antragEingabe,
+  translateDbError,
+  type AntragFormularPerson,
+} from "@tcm/core";
 import { funktionsAdresse } from "@/lib/supabase/member-login";
 import { createServerSupabase } from "@/lib/supabase/server";
 
@@ -51,20 +58,28 @@ export async function antragEinreichen(formData: FormData): Promise<AntragsErgeb
   // Was bleibt, wirkt tatsächlich: der Honigtopf darüber, die Bestätigungsmail
   // und die Sperren in der Datenbank, und der Spam-Knopf für den Rest.
 
-  if (!text("first_name") || !text("last_name")) {
-    return { ok: false, meldung: "Bitte Vor- und Nachnamen angeben." };
-  }
-  if (!text("email")) {
+  // Eine Person, die den Antrag stellt und Mitglied wird. Was fehlt, sagt
+  // antragEingabe mit den Sätzen der Datenbank; die übrigen Pflichtfelder
+  // (E-Mail, Geschlecht) prüft antrag_beginnen.
+  const person: AntragFormularPerson = {
+    ist_antragsteller: true,
+    wird_mitglied: true,
+    vorname: text("vorname"),
+    nachname: text("nachname"),
+    geburtsdatum: text("geburtsdatum"),
+    geschlecht: text("geschlecht"),
+    email: text("email"),
+    mobil: text("mobil"),
+    strasse: text("strasse"),
+    plz: text("plz"),
+    ort: text("ort"),
+    gewuenschte_beitragsart_id: text("gewuenschte_beitragsart_id"),
+  };
+  if (!person.email) {
     return { ok: false, meldung: "Ohne E-Mail-Adresse können wir nicht antworten." };
   }
-  if (!text("birthday")) {
-    return { ok: false, meldung: "Bitte das Geburtsdatum angeben." };
-  }
-  // Die übrigen Pflichtfelder prüft die Datenbank. Hier nur eine schnelle
-  // Rückmeldung, falls das Formular ohne Browserprüfung abgeschickt wurde.
-  if (["gender", "mobile", "street", "postcode", "city"].some((f) => !text(f))) {
-    return { ok: false, meldung: "Bitte alle Pflichtfelder ausfüllen." };
-  }
+  const eingabe = antragEingabe({ nachricht: text("nachricht"), personen: [person] });
+  if (!eingabe.ok) return { ok: false, meldung: eingabe.meldung };
 
   const adresse = funktionsAdresse();
   if (!adresse) {
@@ -87,19 +102,7 @@ export async function antragEinreichen(formData: FormData): Promise<AntragsErgeb
         ...(ip ? { "x-forwarded-for": ip } : {}),
       },
       body: JSON.stringify({
-        daten: {
-          first_name: text("first_name"),
-          last_name: text("last_name"),
-          birthday: text("birthday"),
-          gender: text("gender"),
-          email: text("email"),
-          mobile: text("mobile"),
-          street: text("street"),
-          postcode: text("postcode"),
-          city: text("city"),
-          desired_fee_type_id: text("desired_fee_type_id") || null,
-          message: text("message") || null,
-        },
+        daten: eingabe.daten,
         userAgent: kopf.get("user-agent") ?? null,
       }),
       cache: "no-store",
@@ -143,6 +146,27 @@ export async function antragBestaetigen(formData: FormData): Promise<void> {
   const token = String(formData.get("token") ?? "");
   const supabase = await createServerSupabase();
   // Das Ergebnis liest die Seite danach selbst am Token ab.
-  const { error } = await supabase.rpc("confirm_membership_application", { p_token: token });
+  const { error } = await supabase.rpc("antrag_bestaetigen", { p_token: token });
   redirect(`/antrag/bestaetigen?token=${encodeURIComponent(token)}${error ? "&fehler=1" : ""}`);
+}
+
+/**
+ * Antrag aus dem Konto (antrag_aus_konto): ohne Bestätigungsmail, denn die
+ * Adresse ist mit der Anmeldung belegt. Ohne Kopf x-tcm-person: den Antrag
+ * stellt immer die angemeldete Person, auch für ihre Kinder.
+ */
+export async function antragAusKontoStellen(formular: {
+  ich: boolean;
+  kinder: string[];
+  neue: AntragFormularPerson[];
+  nachricht: string;
+}): Promise<AntragsErgebnis> {
+  const eingabe = antragAusKontoEingabe(formular);
+  if (!eingabe.ok) return { ok: false, meldung: eingabe.meldung };
+
+  const supabase = await createServerSupabase();
+  const { error } = await supabase.rpc("antrag_aus_konto", { p_daten: { ...eingabe.daten } });
+  if (error) return { ok: false, meldung: translateDbError(error) };
+  revalidatePath("/antrag");
+  return { ok: true, meldung: "Dein Antrag ist beim Vorstand angekommen." };
 }

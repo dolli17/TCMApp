@@ -1,23 +1,38 @@
 import Link from "next/link";
 import {
+  KONTO_LOESCHEN_TEXT,
+  KUENDIGUNG_TEXT,
   abrechnungKurz,
+  abrechnungsPersonen,
+  arbeitsdienstText,
   formatCents,
+  istOffeneForderung,
+  kuendigungStand,
+  meinProfilLesen,
+  meineForderungenLesen,
   ruecklastschriftText,
   sumOpenDrinks,
+  tennisKurzfassung,
   translateDbError,
-  KONTOLOESCHUNG_TEXT,
+  umschalterText,
 } from "@tcm/core";
+import { redirect } from "next/navigation";
+import { ichHolen } from "@/lib/supabase/server";
 import {
-  mannschaftKurzfassung, meineMannschaftLesen, tennisKurzfassung, type OnboardingZustand,
-} from "@tcm/core";
-import { createServerSupabase, getCurrentMember } from "@/lib/supabase/server";
+  abrechnungsPerson,
+  handelndePerson,
+  handelnAbgelehntBehandeln,
+  supabaseFuerAbrechnung,
+  supabaseFuerPerson,
+} from "@/lib/person";
 import { KontoReiter } from "@/components/KontoReiter";
-import { dienstStand, postenText } from "@/lib/konto";
+import { dienstStand, laufendeEntnahmen, postenText } from "@/lib/konto";
 import { AbmeldeKnopf } from "@/components/AbmeldeKnopf";
 import { DienstBalken } from "@/components/DienstBalken";
 import { Fehlerzustand } from "@/components/Fehlerzustand";
 import { Gruppe, GruppenZeile, IconKachel, ZeilenPfeil } from "@/components/Gruppe";
 import { KontoSymbol } from "@/components/KontoSymbole";
+import { PersonUmschalter } from "@/components/PersonUmschalter";
 
 export const dynamic = "force-dynamic";
 
@@ -25,88 +40,93 @@ export const dynamic = "force-dynamic";
  * Konto (docs/design/ios-stil.md, Abschnitt 4; Gegenstück zu
  * `KontoBildschirm` in iOS; TCM-42)
  *
- * Oben die Profilzeile; sie führt zu Persönlich und Einstellungen
+ * Oben am Telefon der Umschalter (lib/person.ts), wenn das Konto für mehr als
+ * eine Person handelt oder zahlt; am Rechner steht er in der Seitenleiste.
+ * Dann die Profilzeile; sie führt zu Persönlich und Einstellungen
  * (/konto/profil). Darunter die Abrechnung als eine Zeile „Offen · N Posten“
  * (führt zu den Posten), der Arbeitsdienst mit Balken (führt in den Reiter
- * im Verein), Datenschutz und Impressum, Abmelden und abgesetzt die
- * Kündigung.
+ * im Verein), Rechtliches, Abmelden und abgesetzt Kündigen bzw. Löschen.
  *
- * Jede Quelle lädt für sich: schlägt eine fehl, zeigt nur ihr Abschnitt den
- * Fehler.
+ * Alles gilt für die gewählte Person (supabaseFuerPerson); die Abrechnung
+ * für die Person, deren Abrechnung gewählt ist (supabaseFuerAbrechnung,
+ * auch eine, für die man nur zahlt). Jede Quelle lädt für sich: schlägt eine
+ * fehl, zeigt nur ihr Abschnitt den Fehler.
  */
 export default async function KontoSeite() {
-  const supabase = await createServerSupabase();
-  const angemeldet = await getCurrentMember();
-  const meineId = angemeldet?.member?.id;
+  const angemeldet = await ichHolen();
+  if (!angemeldet) redirect("/login");
+  const { ich } = angemeldet;
 
-  const [forderungenRes, arbeitsdienstRes, ichRes, mitgliedschaftRes, getraenkeRes, onboardingRes, mannschaftRes, einladungenRes, mandatRes, notfallRes] = await Promise.all([
-    supabase.rpc("my_charges"),
-    supabase.rpc("my_work_duty", {}),
-    meineId
-      ? supabase.from("members").select("first_name, last_name, is_team_captain, teams(name)").eq("id", meineId).maybeSingle()
-      : Promise.resolve({ data: null }),
-    meineId
-      ? supabase
-          .from("memberships")
-          .select("started_on")
-          .eq("member_id", meineId)
-          .eq("status", "active")
-          .order("started_on", { ascending: false })
-          .limit(1)
-          .maybeSingle()
-      : Promise.resolve({ data: null }),
-    supabase.rpc("my_drink_purchases"),
-    supabase.rpc("my_onboarding"),
-    supabase.rpc("meine_mannschaft"),
-    supabase.rpc("meine_mannschaft_einladungen"),
-    meineId
-      ? supabase.from("sepa_mandates").select("status").eq("member_id", meineId).eq("status", "active").limit(1).maybeSingle()
-      : Promise.resolve({ data: null }),
-    meineId
-      ? supabase.from("members").select("emergency_contact_name").eq("id", meineId).maybeSingle()
-      : Promise.resolve({ data: null }),
+  const [person, abrechnung, handelnd, abrechnungFuer] = await Promise.all([
+    supabaseFuerPerson(),
+    supabaseFuerAbrechnung(),
+    handelndePerson(ich),
+    abrechnungsPerson(ich),
   ]);
-  const tennis = onboardingRes.error ? undefined : tennisKurzfassung((onboardingRes.data as unknown as OnboardingZustand | null)?.tennis);
-  const mannschaft = mannschaftRes.error ? null : meineMannschaftLesen(mannschaftRes.data);
-  const einladungen = einladungenRes.error ? 0 : (einladungenRes.data ?? []).length;
-  const mannschaftText = mannschaft || einladungen ? mannschaftKurzfassung(mannschaft, einladungen) : null;
-  const naechsterEinzug = (forderungenRes.data ?? [])
-    .filter((f) => f.status === "notified" && f.due_date)
-    .map((f) => f.due_date as string)
+  // Die Getränke liest meine_entnahmen nur für die handelnde Person. Ist die
+  // Abrechnung einer Person gewählt, für die man nur zahlt, fehlen sie.
+  const mitGetraenken = !abrechnungFuer || abrechnungFuer.id === handelnd?.id;
+
+  const [forderungenRes, getraenkeRes, arbeitsdienstRes, profilRes] = await Promise.all([
+    abrechnung.rpc("meine_forderungen"),
+    mitGetraenken ? person.rpc("meine_entnahmen", {}) : Promise.resolve({ data: [], error: null }),
+    person.rpc("mein_arbeitsdienst", {}),
+    person.rpc("mein_profil"),
+  ]);
+  for (const r of [forderungenRes, getraenkeRes, arbeitsdienstRes, profilRes]) await handelnAbgelehntBehandeln(r.error);
+
+  const forderungen = forderungenRes.error ? [] : meineForderungenLesen(forderungenRes.data);
+  const naechsterEinzug = forderungen
+    .filter((f) => istOffeneForderung(f) && f.einzugstag)
+    .map((f) => f.einzugstag as string)
     .sort()[0];
 
   // Eine gescheiterte Abfrage ist nicht "Nichts offen" (B14) und auch keine
   // Teilsumme: dann steht nur der Fehler da.
   const forderungenFehler = forderungenRes.error ?? getraenkeRes.error;
-  const abrechnung = abrechnungKurz({
+  const kurz = abrechnungKurz({
     fehler: Boolean(forderungenFehler),
-    forderungen: forderungenRes.data ?? [],
-    getraenkeLaufendCents: sumOpenDrinks(getraenkeRes.data ?? []),
+    forderungen,
+    getraenkeLaufendCents: sumOpenDrinks(laufendeEntnahmen(getraenkeRes.data ?? [])),
   });
-  const zurueckText = abrechnung.art === "stand" ? ruecklastschriftText(abrechnung.zurueck) : null;
+  const zurueckText = kurz.art === "stand" ? ruecklastschriftText(kurz.zurueck) : null;
 
   const dienst = arbeitsdienstRes.data?.[0];
   const stand = dienst ? dienstStand(dienst) : null;
+  const dienstText = dienst ? arbeitsdienstText(dienst) : null;
 
-  const ich = ichRes.data;
-  const vorname = ich?.first_name ?? angemeldet?.member?.first_name ?? "";
-  const nachname = ich?.last_name ?? angemeldet?.member?.last_name ?? "";
+  const profil = profilRes.error ? null : meinProfilLesen(profilRes.data);
+  const vorname = profil?.vorname || handelnd?.vorname || "";
+  const nachname = profil?.nachname || handelnd?.nachname || "";
   const initialen = `${vorname.charAt(0)}${nachname.charAt(0)}`.toUpperCase();
-  const seit = mitgliedschaftRes.data?.started_on?.slice(0, 4);
+  const kuendigung = kuendigungStand(profil?.mitgliedschaft ?? null);
   const marken = [
-    seit && `Mitglied seit ${seit}`,
-    ich?.teams?.name,
-    ich?.teams && ich.is_team_captain && "Mannschaftsführer",
+    profil?.mitglied && profil.mitgliedschaft?.beginn && `Mitglied seit ${profil.mitgliedschaft.beginn.slice(0, 4)}`,
+    kuendigung && kuendigung.stand !== "laeuft" && kuendigung.text,
   ].filter(Boolean);
+  // Kündigen, solange die Mitgliedschaft läuft; sonst das Konto löschen.
+  const endeText = handelnd?.mitglied ? KUENDIGUNG_TEXT.titel : KONTO_LOESCHEN_TEXT.titel;
 
   const einzugText = naechsterEinzug
     ? `Einzug am ${naechsterEinzug.slice(8, 10)}.${naechsterEinzug.slice(5, 7)}. per Lastschrift`
-    : mandatRes.data ? "Per Lastschrift beim nächsten Einzug" : "Ohne Mandat: bitte überweisen";
+    : ich.hat_mandat ? "Per Lastschrift beim nächsten Einzug" : "Ohne Mandat: bitte überweisen";
+
+  const umschalter = abrechnungsPersonen(ich).map((p) => ({
+    id: p.id,
+    text: umschalterText(ich, p),
+    nurAbrechnung: p.art === "zahler",
+  }));
 
   return (
     <div className="konto neu konto-uebersicht">
       <h1 className="sr-only">Konto</h1>
       <KontoReiter aktiv="uebersicht" />
+      {/* Am Telefon gibt es keine Seitenleiste: der Umschalter steht hier. */}
+      {umschalter.length > 1 && (
+        <div className="konto-umschalter">
+          <PersonUmschalter personen={umschalter} gewaehlt={abrechnungFuer?.id ?? ""} />
+        </div>
+      )}
 
       <div className="konto-spalten">
       <div className="konto-links">
@@ -136,12 +156,12 @@ export default async function KontoSeite() {
             titel="Deine Abrechnung ließ sich nicht laden."
             text={translateDbError(forderungenFehler)}
           />
-        ) : abrechnung.art === "stand" ? (
+        ) : kurz.art === "stand" ? (
           <>
             {zurueckText && <p className="geld-zurueck" role="status">{zurueckText}</p>}
-            <p className="geld-kicker">{abrechnung.posten === 0 ? "Nichts offen" : `Offen · ${postenText(abrechnung.posten)}`}</p>
-            <p className="geld-summe tnum">{formatCents(abrechnung.summeCents)}</p>
-            {abrechnung.posten > 0 && <p className="geld-einzug">{einzugText}</p>}
+            <p className="geld-kicker">{kurz.posten === 0 ? "Nichts offen" : `Offen · ${postenText(kurz.posten)}`}</p>
+            <p className="geld-summe tnum">{formatCents(kurz.summeCents)}</p>
+            {kurz.posten > 0 && <p className="geld-einzug">{einzugText}</p>}
             <Link href="/konto/abrechnung" className="geld-knopf">Abrechnung ansehen</Link>
           </>
         ) : null}
@@ -154,16 +174,14 @@ export default async function KontoSeite() {
           titel="Dein Arbeitsdienst ließ sich nicht laden."
           text={translateDbError(arbeitsdienstRes.error)}
         />
-      ) : stand && dienst ? (
+      ) : stand && dienst && dienstText ? (
         <nav aria-label="Arbeitsdienst">
           <Link href="/verein/arbeitsdienst" className="konto-dienst">
-            <span className="dienst-kicker">Arbeitsdienst {dienst.year}</span>
-            <b className="tnum">
-              {stand.soll > 0 ? `${stand.wert.replace(" h", "").replace(" / ", " von ")} Stunden` : stand.wert}
-            </b>
+            <span className="dienst-kicker">Arbeitsdienst {dienst.jahr}</span>
+            <b className="tnum">{dienstText.kurz}</b>
             {stand.soll > 0 && <DienstBalken ist={stand.ist} soll={stand.soll} />}
             <ZeilenPfeil />
-            <span className="sr-only">{stand.text}</span>
+            <span className="sr-only">{dienstText.satz}</span>
           </Link>
         </nav>
       ) : null}
@@ -172,12 +190,11 @@ export default async function KontoSeite() {
       <div className="konto-rechts">
       <Gruppe kopf="Persönlich" id="h-persoenlich" als="nav" label="Persönlich">
         <GruppenZeile href="/konto/daten" titel="Meine Daten" kachel={<IconKachel><KontoSymbol name="person" /></IconKachel>} />
-        <GruppenZeile href="/konto/notfall" titel="Notfallkontakt" wert={notfallRes.data?.emergency_contact_name || undefined} kachel={<IconKachel><KontoSymbol name="notfall" /></IconKachel>} />
-        <GruppenZeile href="/konto/tennis" titel="Tennis" wert={tennis || undefined} kachel={<IconKachel><KontoSymbol name="tennis" /></IconKachel>} />
-        {mannschaftText && (
-          <GruppenZeile href="/konto/mannschaft" titel="Mannschaft" wert={mannschaftText} kachel={<IconKachel><KontoSymbol name="mannschaft" /></IconKachel>} />
-        )}
-        <GruppenZeile href="/konto/bank" titel="Bankverbindung & Mandat" wert={mandatRes.data ? "Mandat aktiv" : "kein Mandat"} kachel={<IconKachel><KontoSymbol name="karte" /></IconKachel>} />
+        <GruppenZeile href="/konto/notfall" titel="Notfallkontakt" wert={profil?.notfall_name || undefined} kachel={<IconKachel><KontoSymbol name="notfall" /></IconKachel>} />
+        {/* Ließ sich das Profil nicht laden, steht die Zeile ohne Kurzfassung da -
+            "Noch keine Angaben" wäre dann falsch (B14). */}
+        <GruppenZeile href="/konto/tennis" titel="Tennis" wert={profil ? tennisKurzfassung(profil) : undefined} kachel={<IconKachel><KontoSymbol name="tennis" /></IconKachel>} />
+        <GruppenZeile href="/konto/bank" titel="Bankverbindung & Mandat" wert={ich.hat_mandat ? "Mandat aktiv" : "kein Mandat"} kachel={<IconKachel><KontoSymbol name="karte" /></IconKachel>} />
         <GruppenZeile href="/konto/einwilligungen" titel="Einwilligungen" kachel={<IconKachel><KontoSymbol name="hand" /></IconKachel>} />
         <GruppenZeile href="/konto/profil" titel="Einstellungen" kachel={<IconKachel><KontoSymbol name="halbkreis" /></IconKachel>} />
       </Gruppe>
@@ -196,8 +213,8 @@ export default async function KontoSeite() {
           </div>
         </section>
         {/* Abgesetzt, damit niemand sie beim Abmelden streift (U44). */}
-        <nav aria-label={KONTOLOESCHUNG_TEXT.titel}>
-          <Link href="/konto/loeschen" className="konto-kuendigen">{KONTOLOESCHUNG_TEXT.titel}</Link>
+        <nav aria-label={endeText}>
+          <Link href="/konto/loeschen" className="konto-kuendigen">{endeText}</Link>
         </nav>
       </div>
       </div>

@@ -1,20 +1,32 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { tennisEingabePruefen, translateDbError } from "@tcm/core";
-import { createServerSupabase, getCurrentMember } from "@/lib/supabase/server";
+import {
+  NOTFALL_PAAR_TEXT,
+  memberProfileSchema,
+  tennisEingabePruefen,
+  translateDbError,
+  type PostgresLikeError,
+  type ProfilFeld,
+} from "@tcm/core";
+import { handelnAbgelehntBehandeln, supabaseFuerPerson } from "@/lib/person";
+import { createServerSupabase } from "@/lib/supabase/server";
 
 export interface AktionsErgebnis {
   ok: boolean;
   meldung: string;
+  /** Nur mandatErteilen: das Mandat ist erteilt, der Abschluss scheiterte. */
+  mandatErteilt?: boolean;
 }
 
 /**
  * Die Schritte des Onboardings, je eine Aktion.
  *
- * Geprüft wird in den RPCs (Migration onboarding_grundlagen): Pflichtfelder,
- * Minderjährigkeit, IBAN, Gläubigerdaten. Hier wird nur weitergereicht und
- * der Fehler in einen Satz übersetzt.
+ * Alle handeln für die gewählte Person (supabaseFuerPerson): ein Elternteil
+ * richtet so auch das Konto seines Kindes ein. Geprüft wird in den RPCs
+ * (Pflichtfelder, Minderjährigkeit, IBAN, Gläubigerdaten); was ein Kind
+ * selbst darf, entscheidet die Datenbank, und ihr Satz geht durch
+ * translateDbError. Hier wird nur weitergereicht.
  */
 
 function fertig(meldung = "Gespeichert."): AktionsErgebnis {
@@ -22,167 +34,131 @@ function fertig(meldung = "Gespeichert."): AktionsErgebnis {
   return { ok: true, meldung };
 }
 
-function leer(wert: string | null | undefined): string | undefined {
+async function fehlerOderNull(error: PostgresLikeError | null): Promise<AktionsErgebnis | null> {
+  await handelnAbgelehntBehandeln(error);
+  return error ? { ok: false, meldung: translateDbError(error) } : null;
+}
+
+function leerAlsNull(wert: string | null | undefined): string | null {
   const t = (wert ?? "").trim();
-  return t ? t : undefined;
+  return t ? t : null;
 }
 
-export async function stammdatenSpeichern(d: {
-  first_name: string;
-  last_name: string;
-  birthday: string;
-  gender: string;
-  phone: string;
-  mobile: string;
-  street: string;
-  postcode: string;
-  city: string;
-}): Promise<AktionsErgebnis> {
-  const supabase = await createServerSupabase();
-  const { error } = await supabase.rpc("onboarding_save_stammdaten", {
-    p_first_name: d.first_name,
-    p_last_name: d.last_name,
-    // Leer schickt die RPC als "Geburtsdatum fehlt" zurück, nicht als Formatfehler.
-    p_birthday: leer(d.birthday) as string,
-    p_gender: (leer(d.gender) ?? null) as "female" | "male" | "diverse",
-    p_street: d.street,
-    p_postcode: d.postcode,
-    p_city: d.city,
-    p_phone: leer(d.phone),
-    p_mobile: leer(d.mobile),
-  });
-  if (error) return { ok: false, meldung: translateDbError(error) };
-  return fertig();
+/** Die Felder des Schritts „Deine Daten“, wie sie p_daten bekommt. */
+export type StammdatenEingabe = Partial<Record<ProfilFeld, string>>;
+
+/**
+ * Stammdaten speichern und bestätigen (onboarding_stammdaten_speichern).
+ * Auch unverändert geht der Aufruf raus: er setzt den Schritt erledigt.
+ */
+export async function stammdatenSpeichern(d: StammdatenEingabe): Promise<AktionsErgebnis> {
+  const geprueft = memberProfileSchema.safeParse(d);
+  if (!geprueft.success) {
+    return { ok: false, meldung: geprueft.error.issues[0]?.message ?? "Bitte die Eingaben prüfen." };
+  }
+  const daten = Object.fromEntries(Object.entries(d).map(([k, v]) => [k, leerAlsNull(v)]));
+
+  const supabase = await supabaseFuerPerson();
+  const { error } = await supabase.rpc("onboarding_stammdaten_speichern", { p_daten: daten });
+  return (await fehlerOderNull(error)) ?? fertig();
 }
 
-export async function dokumenteAkzeptieren(codes: string[]): Promise<AktionsErgebnis> {
-  const supabase = await createServerSupabase();
-  const { error } = await supabase.rpc("onboarding_accept_documents", { p_codes: codes });
-  if (error) return { ok: false, meldung: translateDbError(error) };
-  return fertig();
+export async function rechtstexteZustimmen(codes: string[]): Promise<AktionsErgebnis> {
+  if (codes.length === 0) return fertig();
+  const supabase = await supabaseFuerPerson();
+  const { error } = await supabase.rpc("rechtstexte_zustimmen", { p_codes: codes });
+  return (await fehlerOderNull(error)) ?? fertig();
 }
 
-export async function erziehungsberechtigteSpeichern(d: {
-  name: string;
-  email: string;
-  phone: string;
-  zustimmung: boolean;
-}): Promise<AktionsErgebnis> {
-  const supabase = await createServerSupabase();
-  const { error } = await supabase.rpc("onboarding_save_guardian", {
-    p_name: d.name,
-    p_email: leer(d.email),
-    p_phone: leer(d.phone),
-    p_consent: d.zustimmung,
-  });
-  if (error) return { ok: false, meldung: translateDbError(error) };
-  return fertig();
-}
-
+/** Notfallkontakt (person_aendern). Name und Telefon beide oder keins, wie in der Datenbank. */
 export async function notfallkontaktSpeichern(d: {
-  name: string;
-  phone: string;
-  relation: string;
+  notfall_name: string;
+  notfall_telefon: string;
+  notfall_beziehung: string;
 }): Promise<AktionsErgebnis> {
-  const supabase = await createServerSupabase();
-  const { error } = await supabase.rpc("onboarding_save_notfallkontakt", {
-    p_name: d.name,
-    p_phone: d.phone,
-    p_relation: leer(d.relation),
-  });
-  if (error) return { ok: false, meldung: translateDbError(error) };
-  return fertig();
+  const aenderung = {
+    notfall_name: leerAlsNull(d.notfall_name),
+    notfall_telefon: leerAlsNull(d.notfall_telefon),
+    notfall_beziehung: leerAlsNull(d.notfall_beziehung),
+  };
+  if (!aenderung.notfall_name !== !aenderung.notfall_telefon) return { ok: false, meldung: NOTFALL_PAAR_TEXT };
+
+  const supabase = await supabaseFuerPerson();
+  const { error } = await supabase.rpc("person_aendern", { p_aenderung: aenderung });
+  return (await fehlerOderNull(error)) ?? fertig();
 }
 
 /**
- * Das Konto freischalten. complete_onboarding prüft alle Pflichtschritte
- * noch einmal selbst; fehlt etwas, nennt die Meldung, was.
+ * Das Konto freischalten (onboarding_abschliessen). Die Datenbank prüft alle
+ * Pflichtschritte noch einmal; fehlt etwas, nennt die Meldung, was.
  */
 export async function onboardingAbschliessen(): Promise<AktionsErgebnis> {
-  const supabase = await createServerSupabase();
-  const { error } = await supabase.rpc("complete_onboarding");
-  if (error) return { ok: false, meldung: translateDbError(error) };
+  const supabase = await supabaseFuerPerson();
+  const { error } = await supabase.rpc("onboarding_abschliessen");
+  const fehler = await fehlerOderNull(error);
+  if (fehler) return fehler;
   // Ab jetzt gilt der volle Rahmen mit Menü, auch auf den übrigen Seiten.
   revalidatePath("/", "layout");
   return fertig("Dein Konto ist freigeschaltet.");
 }
 
-/** Mandat erteilen und gleich abschließen: mit dem Mandat ist das Konto frei. */
+/**
+ * Mandat erteilen und gleich abschließen: mit dem Mandat ist das Konto frei.
+ * mandat_erteilen läuft ohne Kopf; es gilt immer für das angemeldete Konto.
+ */
 export async function mandatErteilen(d: {
   iban: string;
-  kontoinhaber: string;
-  bestaetigt: boolean;
+  inhaber: string;
+  zustimmung: boolean;
 }): Promise<AktionsErgebnis> {
   const supabase = await createServerSupabase();
-  const { error } = await supabase.rpc("create_my_sepa_mandate", {
+  const { error } = await supabase.rpc("mandat_erteilen", {
     p_iban: d.iban,
-    p_holder: leer(d.kontoinhaber),
-    p_accept: d.bestaetigt,
+    p_inhaber: d.inhaber.trim(),
+    p_zustimmung: d.zustimmung,
   });
   if (error) return { ok: false, meldung: translateDbError(error) };
   revalidatePath("/konto/bank");
-  return onboardingAbschliessen();
+  // Das Mandat steht jetzt. Scheitert der Abschluss, lädt die Seite neu
+  // (mandatErteilt): ein zweiter Klick erteilte sonst ein zweites Mandat.
+  const abschluss = await onboardingAbschliessen();
+  return abschluss.ok ? abschluss : { ...abschluss, mandatErteilt: true };
 }
 
-export async function einwilligungenSpeichern(
-  gewaehlt: string[],
-  angeboten: string[],
-): Promise<AktionsErgebnis> {
-  const ich = (await getCurrentMember())?.member?.id;
-  if (!ich) return { ok: false, meldung: "Nicht angemeldet." };
-  const supabase = await createServerSupabase();
-
+/** Einwilligungen (Merkmale ja/nein): nur, was sich geändert hat. */
+export async function einwilligungenSpeichern(gewaehlt: string[], bisher: string[], angeboten: string[]): Promise<AktionsErgebnis> {
+  const supabase = await supabaseFuerPerson();
   for (const code of angeboten) {
-    const { error } = gewaehlt.includes(code)
-      ? await supabase.rpc("set_member_attribute", { p_member_id: ich, p_type_code: code })
-      : await supabase.rpc("remove_member_attribute", { p_member_id: ich, p_type_code: code });
-    if (error) return { ok: false, meldung: translateDbError(error) };
+    const an = gewaehlt.includes(code);
+    if (an === bisher.includes(code)) continue;
+    const { error } = an
+      ? await supabase.rpc("merkmal_setzen", { p_code: code })
+      : await supabase.rpc("merkmal_entfernen", { p_code: code });
+    const fehler = await fehlerOderNull(error);
+    if (fehler) return fehler;
   }
   revalidatePath("/konto/einwilligungen");
   return fertig();
 }
 
-export async function tennisSpeichern(d: {
-  tennis_lk: string;
-  nuliga_id: string;
-  mannschaft_interesse: boolean;
-}): Promise<AktionsErgebnis> {
-  // Gespeichert wird einheitlich "LK14,5", damit open_matches die LK lesen
-  // kann. Dieselbe Prüfung nutzt das Konto (konto/aktionen.ts).
+/** LK und nuLiga-ID (person_aendern); dieselbe Prüfung wie im Konto. */
+export async function tennisSpeichern(d: { lk: string; nuliga_id: string }): Promise<AktionsErgebnis> {
   const eingabe = tennisEingabePruefen(d);
   if (!eingabe.ok) return { ok: false, meldung: eingabe.meldung };
-  const supabase = await createServerSupabase();
-  const { error } = await supabase.rpc("save_my_tennis", eingabe.args);
-  if (error) return { ok: false, meldung: translateDbError(error) };
-  revalidatePath("/konto");
+  const supabase = await supabaseFuerPerson();
+  const { error } = await supabase.rpc("person_aendern", { p_aenderung: { ...eingabe.aenderung } });
+  const fehler = await fehlerOderNull(error);
+  if (fehler) return fehler;
   revalidatePath("/konto/tennis");
   return fertig();
 }
 
-/** E-Mails zu Buchungen: das Merkmal booking_mail lässt genau einen Wert zu. */
-export async function buchungsmailsSpeichern(
-  wert: string,
-  bisher: string | null,
-): Promise<AktionsErgebnis> {
-  const ich = (await getCurrentMember())?.member?.id;
-  if (!ich) return { ok: false, meldung: "Nicht angemeldet." };
-  if (wert === bisher) return fertig();
-  const supabase = await createServerSupabase();
-
-  if (bisher) {
-    const { error } = await supabase.rpc("remove_member_attribute", {
-      p_member_id: ich,
-      p_type_code: "booking_mail",
-      p_option_value: bisher,
-    });
-    if (error) return { ok: false, meldung: translateDbError(error) };
-  }
-  const { error } = await supabase.rpc("set_member_attribute", {
-    p_member_id: ich,
-    p_type_code: "booking_mail",
-    p_option_value: wert,
-  });
-  if (error) return { ok: false, meldung: translateDbError(error) };
+/** Welche Benachrichtigungen per E-Mail kommen: das Merkmal mailbenachrichtigung, ein Wert. */
+export async function mailbenachrichtigungSpeichern(wert: string): Promise<AktionsErgebnis> {
+  const supabase = await supabaseFuerPerson();
+  const { error } = await supabase.rpc("merkmal_setzen", { p_code: "mailbenachrichtigung", p_option: wert });
+  const fehler = await fehlerOderNull(error);
+  if (fehler) return fehler;
   revalidatePath("/konto/einwilligungen");
   return fertig();
 }
