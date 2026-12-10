@@ -459,13 +459,16 @@ test.describe("Mitgliederverwaltung", () => {
     // Die Eingabe bleibt nach der Ablehnung stehen (Stammdatenkarte, onSubmit).
     await expect(karte.getByLabel("Telefon")).toHaveValue("0170 9999999");
 
-    await karte.getByLabel("Name").fill("Erika Mustermann");
+    // Ein Name je Lauf: mit den Werten eines früheren Laufs meldete die Seite
+    // „Nichts geändert.“ statt „gespeichert“.
+    const name = `Erika Mustermann ${Date.now() % 100000}`;
+    await karte.getByLabel("Name").fill(name);
     await karte.getByLabel("Verhältnis").fill("Mutter");
     await karte.getByRole("button", { name: "Speichern" }).click();
     await expect(erfolgIn(karte)).toContainText("gespeichert");
 
     await page.reload();
-    await expect(karte.getByLabel("Name")).toHaveValue("Erika Mustermann");
+    await expect(karte.getByLabel("Name")).toHaveValue(name);
   });
 
 
