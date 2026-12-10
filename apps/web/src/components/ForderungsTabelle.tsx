@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState, useTransition } from "react";
 import {
   CHARGE_KIND_LABEL, CHARGE_KINDS, FORDERUNGSSTAND, LASTSCHRIFTSTAND, RUECKGABEFOLGE, ZAHLUNGSWEG,
-  beschriftung, formatCents, isoDateLabel,
+  beschriftung, formatCents, formatCentsZahl, isoDateLabel,
   type ForderungAkte, type ForderungUebersichtZeile, type ForderungVerlaufEintrag, type Forderungsart,
 } from "@tcm/core";
 import {
@@ -96,7 +96,7 @@ export function ForderungsTabelle({
     const zeilen = [["Person", "Zahler", "Wofür", "Art", "Fällig ab", "Betrag", "Stand", "Mandat"]].concat(
       zeilenAuswahl.map((f) => [
         f.person, f.zahler, f.bezeichnung, artText(f.art), f.faellig_ab,
-        (f.betrag_cent / 100).toFixed(2).replace(".", ","), stand(f.stand).bezeichnung, f.hat_mandat ? "ja" : "nein",
+        formatCentsZahl(f.betrag_cent), stand(f.stand).bezeichnung, f.hat_mandat ? "ja" : "nein",
       ]),
     );
     const text = zeilen.map((z) => z.map((w) => `"${String(w).replace(/"/g, '""')}"`).join(";")).join("\n");
@@ -114,7 +114,7 @@ export function ForderungsTabelle({
         <div className="fz-leiste">
           <label className="fz-suche">
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg>
-            <input value={suche} onChange={(e) => setSuche(e.target.value)} placeholder="Mitglied oder Zweck" aria-label="Mitglied oder Zweck suchen" />
+            <input value={suche} onChange={(e) => setSuche(e.target.value)} placeholder="Person oder Zweck" aria-label="Person oder Zweck suchen" />
           </label>
           <label className="fz-wahl">
             <span>Art:</span>

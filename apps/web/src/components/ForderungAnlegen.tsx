@@ -73,7 +73,8 @@ export function ForderungAnlegen({ personen, vorwahl }: { personen: PersonWahl[]
 
       <div className="formraster">
         <label>
-          <span>Mitglied</span>
+          {/* „Person“: Forderungen gehen an jede Person, auch ohne Mitgliedschaft (Teil 21, W6). */}
+          <span>Person</span>
           <input list="forderung-personen" value={name} onChange={(e) => setName(e.target.value)} />
           <datalist id="forderung-personen">
             {personen.map((p) => (
