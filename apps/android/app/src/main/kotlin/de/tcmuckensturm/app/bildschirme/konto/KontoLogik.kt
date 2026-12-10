@@ -16,7 +16,10 @@ import de.tcmuckensturm.app.daten.MerkmalZeile
 import de.tcmuckensturm.kern.Abrechnung
 import de.tcmuckensturm.kern.Arbeitsdienst
 import de.tcmuckensturm.kern.ForderungZeile
+import de.tcmuckensturm.kern.BeitragsZahler
 import de.tcmuckensturm.kern.Forderungen
+import de.tcmuckensturm.kern.Ich
+import de.tcmuckensturm.kern.IchPerson
 import de.tcmuckensturm.kern.MeinBeitrag
 import de.tcmuckensturm.kern.MeinMandat
 import de.tcmuckensturm.kern.MeinProfil
@@ -38,6 +41,10 @@ data class KontoInhalt(
     val mandat: Abschnitt<MeinMandat?>,
     val merkmale: Abschnitt<List<MerkmalZeile>>,
     val beitrag: Abschnitt<MeinBeitrag?> = Abschnitt.Wert(null),
+    /** Gezeigt wird die Abrechnung einer anderen Person (Kind oder jemand, fuer den man zahlt). */
+    val abrechnungAndere: Boolean = false,
+    /** Gewaehlt ist ein vertretenes, minderjaehriges Kind: dann gibt es "Zugang pausieren" (Teil 21, S2). */
+    val kind: IchPerson? = null,
 )
 
 /** Ein Merkmal mit allen seinen Werten (buendeln in MerkmaleKarte.tsx). */
@@ -205,6 +212,64 @@ object KontoLogik {
             "Erteilt am" to tagDatum(x.erteiltAm),
         )
     }
+
+    // ---- Mandat und Zahler (Teil 21, S7/W10) ---------------------------------
+
+    /** Ohne aktives Mandat, wie im Web (konto/bank, konto/abrechnung). */
+    const val MANDAT_FEHLT = "Noch kein Mandat – der Vorstand meldet sich."
+
+    /**
+     * Die Zeile unter "SEPA-Lastschrift" in der Abrechnung, wie
+     * konto/abrechnung im Web: fuer die eigene Abrechnung aus mein_mandat,
+     * fuer eine andere Person aus mein_beitrag.zahler (ohne Bankdaten). null,
+     * wenn nichts Verlaessliches da ist (Ladefehler, kein Zahler bekannt).
+     */
+    fun sepaText(andere: Boolean, mandat: Abschnitt<MeinMandat?>, beitrag: Abschnitt<MeinBeitrag?>): String? {
+        if (andere) {
+            val z = beitrag.wert?.zahler ?: return null
+            return zahlerText(z)
+        }
+        if (mandat.fehler != null) return null
+        val m = mandat.wert?.mandat
+        if (m?.stand != "aktiv") return MANDAT_FEHLT
+        return "Mandat aktiv" + (m.ibanEnde?.takeIf { it.isNotEmpty() }?.let { " · IBAN •••• $it" } ?: "")
+    }
+
+    /** "Zahlt Eva Elternteil · Mandat aktiv", "Mandat aktiv" oder MANDAT_FEHLT. */
+    fun zahlerText(z: BeitragsZahler): String = when {
+        !z.hatMandat -> MANDAT_FEHLT
+        z.selbst -> "Mandat aktiv"
+        else -> "Zahlt ${"${z.vorname} ${z.nachname}".trim()} · Mandat aktiv"
+    }
+
+    // ---- Zugang pausieren (Teil 21, S2/W2) ----------------------------------
+
+    /**
+     * Das Kind, fuer das der Schalter "Zugang pausieren" erscheint: die gewaehlte
+     * Person, wenn sie vertreten und minderjaehrig ist. Nie die eigene Person.
+     */
+    fun kindFuerZugang(ich: Ich?, gewaehlt: IchPerson?): IchPerson? {
+        if (ich == null || gewaehlt == null) return null
+        if (gewaehlt.id == ich.person?.id) return null
+        return gewaehlt.takeIf { it.art == "vertretung" && it.minderjaehrig }
+    }
+
+    /** Ueber dem Schalter, wie im Web: "Zugang für Kai". */
+    fun zugangTitel(vorname: String): String = "Zugang für $vorname"
+
+    const val ZUGANG_PAUSIEREN = "Zugang pausieren"
+
+    /** Die Beschreibung am Schalter (ZugangPausieren.tsx). */
+    fun pausierenBeschreibung(vorname: String, pausiert: Boolean): String =
+        if (pausiert) "$vorname kann sich gerade nicht anmelden. Buchungen und Daten bleiben."
+        else "Solange der Zugang pausiert ist, kann sich $vorname nicht anmelden."
+
+    /** Die Meldung nach dem Umschalten (zugangPausieren in konto/aktionen.ts). */
+    fun pausierenMeldung(vorname: String, pausiert: Boolean): String =
+        if (pausiert) "Der Zugang von $vorname ist pausiert." else "$vorname kann sich wieder anmelden."
+
+    /** Fuer die eigene Person geht es nicht (ANMELDEDIENST_TEXT.nurVertretenesKind). */
+    const val NUR_VERTRETENES_KIND = "Das geht nur für ein Kind, das du vertrittst."
 
     /** "Zahlt auch für Lena und Tom", wenn das Mandat fuer weitere Personen gilt. */
     fun zahltFuerText(m: MeinMandat): String? =

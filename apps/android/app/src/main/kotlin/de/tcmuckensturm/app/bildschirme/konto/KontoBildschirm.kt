@@ -103,6 +103,7 @@ import de.tcmuckensturm.app.bildschirme.Pille
 import de.tcmuckensturm.app.bildschirme.PillenTon
 import de.tcmuckensturm.app.bildschirme.Rueckfrage
 import de.tcmuckensturm.app.bildschirme.RueckmeldungAusSnackbar
+import de.tcmuckensturm.app.bildschirme.SchalterZeile
 import de.tcmuckensturm.app.bildschirme.Symbol
 import de.tcmuckensturm.app.bildschirme.SymbolZeile
 import de.tcmuckensturm.app.bildschirme.TennisAktualisieren
@@ -153,6 +154,8 @@ data class KontoZustand(
     val laedt: Boolean = true,
     /** Ziehen zum Aktualisieren oder "Erneut versuchen" laeuft. */
     val aktualisiert: Boolean = false,
+    /** "Zugang pausieren" laeuft: der Schalter zeigt schon den neuen Stand. */
+    val pausierenZiel: Boolean? = null,
 )
 
 class KontoModell(
@@ -184,7 +187,41 @@ class KontoModell(
     fun laden(art: Art) {
         if (art == Art.NACHLADEN) _zustand.update { it.copy(aktualisiert = true) }
         viewModelScope.launch {
-            val neu = lade(konto, start, mitGetraenken = handeln.abrechnungsPerson?.id == handeln.handelndePerson?.id)
+            val neu = ladeFuerHandeln()
+            _zustand.update { KontoZustand(inhalt = neu, laedt = false, aktualisiert = false) }
+        }
+    }
+
+    /** Laedt fuer die Person, die gerade gewaehlt ist. */
+    private suspend fun ladeFuerHandeln(): KontoInhalt {
+        val eigene = handeln.ich.value?.person?.id
+        val abrechnung = handeln.abrechnungsPerson?.id
+        return lade(
+            konto,
+            start,
+            mitGetraenken = abrechnung == handeln.handelndePerson?.id,
+            abrechnungAndere = eigene != null && abrechnung != null && abrechnung != eigene,
+            kind = KontoLogik.kindFuerZugang(handeln.ich.value, handeln.handelndePerson),
+        )
+    }
+
+    /**
+     * Schalter "Zugang pausieren" (Teil 21, S2/W2): nur fuer das gewaehlte
+     * vertretene Kind, nie fuer die eigene Person. Die Meldung zeigt die
+     * Seite; danach wird still nachgeladen, der Stand kommt aus mein_profil.
+     */
+    fun zugangPausieren(pausiert: Boolean) {
+        val kind = _zustand.value.inhalt?.kind
+        if (kind == null || kind.id == handeln.ich.value?.person?.id) {
+            melden(KontoLogik.NUR_VERTRETENES_KIND)
+            return
+        }
+        if (_zustand.value.pausierenZiel != null) return
+        _zustand.update { it.copy(pausierenZiel = pausiert) }
+        viewModelScope.launch {
+            val e = konto.zugangPausieren(kind.id, pausiert, KontoLogik.pausierenMeldung(kind.vorname, pausiert))
+            melden(e.meldung)
+            val neu = ladeFuerHandeln()
             _zustand.update { KontoZustand(inhalt = neu, laedt = false, aktualisiert = false) }
         }
     }
@@ -195,7 +232,13 @@ class KontoModell(
          * handelnde Person. Ist die Abrechnung einer Person gewaehlt, fuer die
          * man nur zahlt, fehlen sie (wie im Web).
          */
-        suspend fun lade(k: Kontodaten, s: Startdaten, mitGetraenken: Boolean = true): KontoInhalt = coroutineScope {
+        suspend fun lade(
+            k: Kontodaten,
+            s: Startdaten,
+            mitGetraenken: Boolean = true,
+            abrechnungAndere: Boolean = false,
+            kind: de.tcmuckensturm.kern.IchPerson? = null,
+        ): KontoInhalt = coroutineScope {
             val profil = async { Abschnitt.von { k.profil() } }
             val forderungen = async { Abschnitt.von { k.forderungen() } }
             val getraenke = async { Abschnitt.von { if (mitGetraenken) s.eigeneGetraenke() else emptyList() } }
@@ -211,6 +254,8 @@ class KontoModell(
                 mandat = mandat.await(),
                 merkmale = merkmale.await(),
                 beitrag = beitrag.await(),
+                abrechnungAndere = abrechnungAndere,
+                kind = kind,
             )
         }
     }
@@ -310,6 +355,7 @@ fun KontoBildschirm(
                     umschalter = { HandelnUmschalter(sitzung.handeln) },
                     hinweis = { HandelnHinweis(sitzung.handeln) },
                     mitglied = sitzung.handeln.handelndePerson?.mitglied ?: true,
+                    zugangPausieren = modell::zugangPausieren,
                 )
             }
         }
@@ -372,6 +418,8 @@ fun KontoAnsicht(
     hinweis: @Composable () -> Unit = {},
     /** Mitglied: unten "Mitgliedschaft kündigen", sonst "Konto löschen". */
     mitglied: Boolean = true,
+    /** Schalter "Zugang pausieren" fuer das gewaehlte Kind. */
+    zugangPausieren: (Boolean) -> Unit = {},
 ) {
     val f = TcmTheme.farben
     val d = zustand.inhalt
@@ -407,6 +455,7 @@ fun KontoAnsicht(
                     } else {
                         AbrechnungKurz(d.forderungen, d.getraenke, nochmal, wege.zuAbrechnung)
                         Persoenlich(d, oeffnen, wege.zuEinstellungen)
+                        ZugangKind(d, zustand.pausierenZiel, zugangPausieren)
                         // Datenschutz und Impressum liegen im Web; ohne Basisadresse (lokal) fehlen die Zeilen.
                         if (datenschutz != null && impressum != null) {
                             Karte {
@@ -434,7 +483,7 @@ fun KontoAnsicht(
                     }
                 }
                 KontoSeite.EINSTELLUNGEN -> Einstellungen(d, erscheinungsbild, oeffnen, erscheinungsbildWaehlen, push)
-                KontoSeite.ABRECHNUNG -> if (d == null) Ladekreis() else Abrechnung(d.forderungen, d.getraenke, nochmal, jetzt)
+                KontoSeite.ABRECHNUNG -> if (d == null) Ladekreis() else Abrechnung(d.forderungen, d.getraenke, nochmal, jetzt, KontoLogik.sepaText(d.abrechnungAndere, d.mandat, d.beitrag))
                 KontoSeite.FORMULAR -> {}
             }
         }
@@ -634,6 +683,34 @@ private fun Persoenlich(d: KontoInhalt, oeffnen: (KontoBlatt) -> Unit, zuEinstel
     }
 }
 
+// ---- Zugang des Kindes ------------------------------------------------------
+
+/**
+ * Ist ein vertretenes Kind gewaehlt, das einen eigenen Zugang hat: der
+ * Schalter "Zugang pausieren" (Teil 21, W2), wie ZugangPausieren.tsx im Web.
+ * Der Stand kommt aus mein_profil.zugang_pausiert_am.
+ */
+@Composable
+private fun ZugangKind(d: KontoInhalt, ziel: Boolean?, umschalten: (Boolean) -> Unit) {
+    val kind = d.kind ?: return
+    val p = d.profil.wert ?: return
+    if (!p.hatZugang) return
+    val pausiert = ziel ?: (p.zugangPausiertAm != null)
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        KleinKopf(KontoLogik.zugangTitel(kind.vorname))
+        Karte {
+            SchalterZeile(
+                KontoLogik.ZUGANG_PAUSIEREN,
+                pausiert,
+                umschalten,
+                erste = true,
+                beschreibung = KontoLogik.pausierenBeschreibung(kind.vorname, pausiert),
+                laeuft = ziel != null,
+            )
+        }
+    }
+}
+
 // ---- Einstellungen ----------------------------------------------------------
 
 @Composable
@@ -740,6 +817,8 @@ private fun Abrechnung(
     getraenke: Abschnitt<List<EigenesGetraenk>>,
     erneut: Erneut,
     jetzt: Instant,
+    /** Die Zeile unter "SEPA-Lastschrift" (KontoLogik.sepaText); null ohne Karte. */
+    sepa: String? = null,
 ) {
     val f = TcmTheme.farben
     val fehler = forderungen.fehler ?: getraenke.fehler
@@ -759,6 +838,7 @@ private fun Abrechnung(
         modifier = Modifier.padding(horizontal = 4.dp).semantics { heading() },
     )
     if (fehler != null) FehlerKarte(fehler, erneut.laeuft, erneut.aktion)
+    sepa?.let { SepaKarte(it) }
     if (fehler == null && posten == 0) {
         Column(
             Modifier.fillMaxWidth().padding(top = 80.dp),
@@ -821,6 +901,28 @@ private fun Abrechnung(
             color = f.ink2,
             modifier = Modifier.padding(horizontal = 4.dp),
         )
+    }
+}
+
+/** "SEPA-Lastschrift" mit dem Stand des Mandats, wie .abr-mandat im Web; ohne Weg zu fremden Bankdaten. */
+@Composable
+private fun SepaKarte(text: String) {
+    val f = TcmTheme.farben
+    Karte {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp)
+                .semantics(mergeDescendants = true) {},
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Icon(BankSymbol, contentDescription = null, tint = f.blueInk, modifier = Modifier.size(24.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("SEPA-Lastschrift", style = Entwurf.schrift(17.sp, FontWeight.SemiBold), color = f.ink)
+                Text(text, style = Entwurf.subheadline, color = f.ink2)
+            }
+        }
     }
 }
 

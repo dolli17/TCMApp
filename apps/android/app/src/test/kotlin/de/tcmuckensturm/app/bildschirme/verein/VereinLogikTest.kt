@@ -3,6 +3,7 @@ package de.tcmuckensturm.app.bildschirme.verein
 import de.tcmuckensturm.app.daten.ArbeitsdienstEintrag
 import de.tcmuckensturm.app.daten.EigenesGetraenk
 import de.tcmuckensturm.app.daten.Getraenk
+import de.tcmuckensturm.kern.Arbeitsdienst
 import de.tcmuckensturm.kern.Getraenke
 import de.tcmuckensturm.kern.MitgliedEvent
 import de.tcmuckensturm.kern.Veranstaltungen
@@ -122,7 +123,6 @@ class VereinLogikTest {
         assertEquals("0 Entnahmen · wird mit der Monatsabrechnung eingezogen", VereinLogik.entnahmenText(0))
         assertEquals("1 Getränk · 2,50 €", VereinLogik.korbZeile(1, 250))
         assertEquals("3 Getränke · 6,50 €", VereinLogik.korbZeile(3, 650))
-        assertEquals("Eine Entnahme lässt sich kurz nach dem Eintragen selbst zurücknehmen.", VereinLogik.STORNO_HINWEIS)
         assertEquals(
             "2 Getränke (5,00 €) sind noch nicht eingetragen. Gebucht wird erst mit „Eintragen“ – die Auswahl bleibt gemerkt.",
             VereinLogik.erinnerung(2, 500),
@@ -412,5 +412,41 @@ class VereinLogikTest {
             VereinLogik.teilenText(e),
         )
         assertEquals(2, VereinLogik.teilenText(event("ort" to " ", "titel" to null)).lines().size)
+    }
+
+    /** N-b (Teil 22): der Hinweis nennt die Minuten aus getraenkekarte.storno_minuten, wie im Web. */
+    @Test
+    fun stornoHinweisMitMinuten() {
+        assertEquals(
+            "Eine Entnahme lässt sich 15 Minuten lang selbst zurücknehmen. Danach hilft der Vorstand weiter.",
+            VereinLogik.stornoHinweis(15),
+        )
+        assertEquals(
+            "Eine Entnahme lässt sich 1 Minute lang selbst zurücknehmen. Danach hilft der Vorstand weiter.",
+            VereinLogik.stornoHinweis(1),
+        )
+        // Fehlt der Wert, bleibt der Satz ohne Zahl.
+        val ohne = "Eine Entnahme lässt sich kurz nach dem Eintragen selbst zurücknehmen. Danach hilft der Vorstand weiter."
+        assertEquals(ohne, VereinLogik.stornoHinweis(null))
+        assertEquals(ohne, VereinLogik.stornoHinweis(0))
+        val karte = listOf(Getraenk("a"), Getraenk("b", stornoMinuten = 20))
+        assertEquals(20, VereinLogik.stornoMinuten(karte))
+        assertEquals(null, VereinLogik.stornoMinuten(listOf(Getraenk("a"))))
+    }
+
+    /**
+     * N-f (Teil 22): Die Datenbank nimmt nur noch ganze Stunden an (Teil 21, S5).
+     * Sie stehen ohne Komma da, auch wenn sie als numeric-Text ("4.0") kommen;
+     * Bruchstunden aus Altbestand zeigt der Formatierer wie die Golden Files.
+     */
+    @Test
+    fun ganzeArbeitsstunden() {
+        val json = Json { ignoreUnknownKeys = true }
+        val eintrag = json.decodeFromString<ArbeitsdienstEintrag>("""{"id":"w","stunden":"4.0"}""")
+        assertEquals("4 h", VereinLogik.eintragStunden(eintrag))
+        assertEquals("1 h", VereinLogik.eintragStunden(ArbeitsdienstEintrag("w", 1.0)))
+        assertEquals("2 Stunden", Arbeitsdienst.stundenAnzahl(2.0))
+        assertEquals("1 Stunde", Arbeitsdienst.stundenAnzahl(1.0))
+        assertEquals("2,5", Veranstaltungen.stundenText(2.5))
     }
 }

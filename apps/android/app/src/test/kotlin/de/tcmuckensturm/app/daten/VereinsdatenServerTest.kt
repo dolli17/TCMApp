@@ -19,12 +19,15 @@ class VereinsdatenServerTest : ServerTest() {
     fun getraenke() = runBlocking {
         server.rpc(
             "getraenkekarte",
-            """[{"id":"d1","name":"Wasser","kategorie":"getraenk","beschreibung":null,"preis_cent":150,"position":1},{"id":"d2"}]""",
+            """[{"id":"d1","name":"Wasser","kategorie":"getraenk","beschreibung":null,"preis_cent":150,"position":1,"storno_minuten":15},{"id":"d2","storno_minuten":null}]""",
         )
         server.rpc("meine_entnahmen", """[{"id":"g1","getraenk_name":"Wasser","menge":2,"summe_cent":300,"stornierbar_bis":null}]""")
         val karte = daten.getraenkekarte()
         assertEquals(150, karte[0].preisCent)
         assertNull(karte[1].preisCent)
+        // storno_minuten (Teil 21, S9): die Zahl fuer den Hinweis; ohne Wert null.
+        assertEquals(15, karte[0].stornoMinuten)
+        assertNull(karte[1].stornoMinuten)
         assertEquals(2, daten.eigeneGetraenke().single().menge)
     }
 

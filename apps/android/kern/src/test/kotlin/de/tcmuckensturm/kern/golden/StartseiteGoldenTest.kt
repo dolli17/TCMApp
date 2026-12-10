@@ -6,6 +6,7 @@ import de.tcmuckensturm.kern.Belegungsmerkmale
 import de.tcmuckensturm.kern.Geld
 import de.tcmuckensturm.kern.Getraenkekauf
 import de.tcmuckensturm.kern.Startseite
+import de.tcmuckensturm.kern.TerminPerson
 import de.tcmuckensturm.kern.Zeitraum
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -16,6 +17,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.jupiter.api.TestFactory
 
@@ -62,6 +64,42 @@ class StartseiteGoldenTest {
     fun upcomingBookings() = Golden.pruefen("upcomingBookings") { input ->
         val termine = Startseite.upcomingBookings(input.liste<Termin>("termine"), input.zeitpunkt("now"))
         Golden.json.encodeToJsonElement(termine)
+    }
+
+    @Serializable
+    data class KreisEingabe(val id: String, override val beginn: String, override val ende: String) : Zeitraum
+
+    @Serializable
+    data class Person(val id: String, val vorname: String, val selbst: Boolean)
+
+    @Serializable
+    data class Liste(val person: Person, val termine: List<KreisEingabe>)
+
+    private fun Person.kern() = TerminPerson(id, vorname, selbst)
+
+    private fun TerminPerson.json() = Golden.json.encodeToJsonElement(Person(id, vorname, selbst))
+
+    /** Wie im Kern: der Termin mit person und auch daneben ({ ...t, person, auch }). */
+    @TestFactory
+    fun termineImKreis() = Golden.pruefen("termineImKreis") { input ->
+        val listen = input.liste<Liste>("listen").map { it.person.kern() to it.termine }
+        val ergebnis = Startseite.termineImKreis(listen, { it.id }, input.zeitpunkt("now"))
+        JsonArray(
+            ergebnis.map { k ->
+                JsonObject(
+                    Golden.json.encodeToJsonElement(k.termin).jsonObject +
+                        mapOf("person" to k.person.json(), "auch" to JsonArray(k.auch.map { it.json() })),
+                )
+            },
+        )
+    }
+
+    @TestFactory
+    fun terminNamen() = Golden.pruefen("terminNamen") { input ->
+        val t = input.getValue("t").jsonObject
+        val person = Golden.json.decodeFromJsonElement<Person>(t.getValue("person")).kern()
+        val auch = Golden.json.decodeFromJsonElement<List<Person>>(t.getValue("auch")).map { it.kern() }
+        Startseite.terminNamen(person, auch)?.let(::JsonPrimitive)
     }
 
     @TestFactory

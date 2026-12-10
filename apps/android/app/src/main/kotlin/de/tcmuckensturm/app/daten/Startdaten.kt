@@ -14,6 +14,7 @@ import de.tcmuckensturm.kern.ArbeitsdienstStand
 import de.tcmuckensturm.kern.Benachrichtigungen
 import de.tcmuckensturm.kern.Benachrichtigungsdaten
 import de.tcmuckensturm.kern.Ich
+import de.tcmuckensturm.kern.IchPerson
 import de.tcmuckensturm.kern.BuchungsSlot
 import de.tcmuckensturm.kern.Getraenkekauf
 import de.tcmuckensturm.kern.MitgliedEvent
@@ -219,6 +220,12 @@ class Startdaten(client: SupabaseClient, handeln: Handeln = Handeln.OHNE) {
 
     /** Name der angemeldeten Person aus ich(), ohne Person null. */
     suspend fun meinName(): MeinName? = Zugangsdaten(client).ich().name
+
+    /** ich(), immer ohne Kopf. */
+    suspend fun ich(): Ich = Zugangsdaten(client).ich()
+
+    /** Dieselben Abfragen mit dem Kopf einer vertretenen Person (Startseite, Teil 22). */
+    suspend fun fuer(ich: Ich, person: IchPerson): Startdaten = Startdaten(client, Handeln.fest(ich, person.id))
 
     suspend fun meineBuchungen(): List<MeineBuchung> = rpc.liste("meine_buchungen")
 

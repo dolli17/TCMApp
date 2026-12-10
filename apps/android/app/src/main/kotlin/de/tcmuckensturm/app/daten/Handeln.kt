@@ -163,6 +163,17 @@ class Handeln(private val speicher: HandelnSpeicher? = null) {
         val OHNE: Handeln get() = Handeln()
 
         /**
+         * Fest fuer eine Person, ohne Speicher: die Startseite fragt so die
+         * Termine jeder vertretenen Person mit ihrem Kopf ab (Teil 22, N-h),
+         * ohne die Wahl im Umschalter zu aendern. Eine nicht erlaubte Person
+         * faellt wie sonst auf die eigene zurueck.
+         */
+        suspend fun fest(ich: Ich, personId: String): Handeln = Handeln().also {
+            it.ichSetzen(ich)
+            it.waehlen(personId)
+        }
+
+        /**
          * Die RPCs mit "Kopf: ja" in docs/native/app-api.md (app-api.json,
          * kopf.wirkt), ohne die beiden der Abrechnung. Seit Teil 21 (S13)
          * stehen auch kuendigen, kuendigung_zuruecknehmen und
@@ -186,5 +197,13 @@ class Handeln(private val speicher: HandelnSpeicher? = null) {
 
         /** Rufen die App auf, stehen aber (noch) nicht in app-api.json. Seit Teil 21 (S13) leer. */
         val NICHT_IM_VERTRAG: Set<String> = emptySet()
+
+        /**
+         * Ruft die App ohne Kopf auf, stehen aber (noch) nicht in app-api.json
+         * (PR, "Fehlt"): kinderzugang_pausieren (Teil 21, S2). Das Kind
+         * kommt als Parameter, der Kopf wirkt dort nicht (handelnde_person liest
+         * nur die Anmeldung).
+         */
+        val OHNE_KOPF_NICHT_IM_VERTRAG: Set<String> = setOf("kinderzugang_pausieren")
     }
 }

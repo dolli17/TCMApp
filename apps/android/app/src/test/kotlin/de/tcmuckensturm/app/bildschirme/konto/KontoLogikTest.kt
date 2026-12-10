@@ -4,7 +4,12 @@ import de.tcmuckensturm.app.daten.ArbeitsdienstZeile
 import de.tcmuckensturm.app.daten.MerkmalZeile
 import de.tcmuckensturm.app.daten.SupabaseVerbindung
 import de.tcmuckensturm.app.theme.Erscheinungsbild
+import de.tcmuckensturm.app.bildschirme.home.Abschnitt
+import de.tcmuckensturm.app.daten.testIch
 import de.tcmuckensturm.kern.Abrechnung
+import de.tcmuckensturm.kern.BeitragsZahler
+import de.tcmuckensturm.kern.IchPerson
+import de.tcmuckensturm.kern.MeinBeitrag
 import de.tcmuckensturm.kern.Arbeitsdienst
 import de.tcmuckensturm.kern.ForderungZeile
 import de.tcmuckensturm.kern.Kuendigung
@@ -122,6 +127,53 @@ class KontoLogikTest {
         assertEquals("–", KontoLogik.mandatZeilen(einMandat(ibanEnde = ""))[1].second)
         // Ohne Mandat keine Zeilen.
         assertEquals(emptyList<Pair<String, String>>(), KontoLogik.mandatZeilen(MeinMandat()))
+    }
+
+    /** N-c/N-d (Teil 22): die Zeile unter "SEPA-Lastschrift", wie konto/abrechnung im Web. */
+    @Test
+    fun sepaZeile() {
+        val ohne = Abschnitt.Wert<MeinBeitrag?>(null)
+        // Eigene Abrechnung: aus mein_mandat.
+        assertEquals("Mandat aktiv · IBAN •••• 4321", KontoLogik.sepaText(false, Abschnitt.Wert(einMandat()), ohne))
+        assertEquals("Mandat aktiv", KontoLogik.sepaText(false, Abschnitt.Wert(einMandat(ibanEnde = null)), ohne))
+        val ruht = MeinMandat(mandat = einMandat().mandat!!.copy(stand = "widerrufen"))
+        assertEquals("Noch kein Mandat – der Vorstand meldet sich.", KontoLogik.sepaText(false, Abschnitt.Wert(ruht), ohne))
+        assertEquals(KontoLogik.MANDAT_FEHLT, KontoLogik.sepaText(false, Abschnitt.Wert(MeinMandat()), ohne))
+        // Nach einem Ladefehler keine Aussage.
+        assertNull(KontoLogik.sepaText(false, Abschnitt.Fehler("x"), ohne))
+
+        // Andere Person: aus mein_beitrag.zahler, ohne Bankdaten.
+        val eva = BeitragsZahler("e", "Eva", "Elternteil", selbst = false, hatMandat = true)
+        fun beitrag(z: BeitragsZahler?) = Abschnitt.Wert<MeinBeitrag?>(MeinBeitrag(zahler = z))
+        val egal = Abschnitt.Wert<MeinMandat?>(einMandat())
+        assertEquals("Zahlt Eva Elternteil · Mandat aktiv", KontoLogik.sepaText(true, egal, beitrag(eva)))
+        assertEquals("Mandat aktiv", KontoLogik.sepaText(true, egal, beitrag(eva.copy(selbst = true))))
+        assertEquals(KontoLogik.MANDAT_FEHLT, KontoLogik.sepaText(true, egal, beitrag(eva.copy(hatMandat = false))))
+        assertNull(KontoLogik.sepaText(true, egal, beitrag(null)))
+        assertNull(KontoLogik.sepaText(true, egal, Abschnitt.Fehler("x")))
+        assertEquals("Zahlt Eva · Mandat aktiv", KontoLogik.zahlerText(eva.copy(nachname = "")))
+    }
+
+    /** N-a (Teil 22): der Schalter nur fuer ein vertretenes, minderjaehriges Kind, nie fuer sich selbst. */
+    @Test
+    fun zugangPausieren() {
+        val ben = IchPerson("ben", "Ben", "M", minderjaehrig = true, art = "vertretung")
+        val ich = testIch(id = "anna", weitere = listOf(ben, IchPerson("tom", "Tom", "M", art = "vertretung")))
+        assertEquals(ben, KontoLogik.kindFuerZugang(ich, ben))
+        assertNull(KontoLogik.kindFuerZugang(ich, ich.personen.first()))
+        assertNull(KontoLogik.kindFuerZugang(ich, IchPerson("tom", "Tom", "M", art = "vertretung")))
+        assertNull(KontoLogik.kindFuerZugang(ich, IchPerson("lena", "Lena", "M", minderjaehrig = true, art = "zahler")))
+        assertNull(KontoLogik.kindFuerZugang(null, ben))
+        assertNull(KontoLogik.kindFuerZugang(ich, null))
+        // Selbst wenn die eigene Person als vertreten und minderjaehrig daherkaeme: nie.
+        assertNull(KontoLogik.kindFuerZugang(ich, IchPerson("anna", "Anna", "M", minderjaehrig = true, art = "vertretung")))
+
+        assertEquals("Zugang für Ben", KontoLogik.zugangTitel("Ben"))
+        assertEquals("Zugang pausieren", KontoLogik.ZUGANG_PAUSIEREN)
+        assertEquals("Solange der Zugang pausiert ist, kann sich Ben nicht anmelden.", KontoLogik.pausierenBeschreibung("Ben", false))
+        assertEquals("Ben kann sich gerade nicht anmelden. Buchungen und Daten bleiben.", KontoLogik.pausierenBeschreibung("Ben", true))
+        assertEquals("Der Zugang von Ben ist pausiert.", KontoLogik.pausierenMeldung("Ben", true))
+        assertEquals("Ben kann sich wieder anmelden.", KontoLogik.pausierenMeldung("Ben", false))
     }
 
     @Test

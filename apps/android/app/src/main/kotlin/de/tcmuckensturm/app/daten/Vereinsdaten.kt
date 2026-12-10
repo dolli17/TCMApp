@@ -36,6 +36,8 @@ data class Getraenk(
     val beschreibung: String? = null,
     @SerialName("preis_cent") override val preisCent: Int? = null,
     val position: Int? = null,
+    /** So lange laesst sich eine Entnahme selbst zuruecknehmen (Teil 21, S9); fuer den Hinweis. */
+    @SerialName("storno_minuten") val stornoMinuten: Int? = null,
 ) : Korbartikel
 
 /** Eine Zeile aus meine_arbeitsstunden: geleistete Stunden eines Jahres. */

@@ -6,6 +6,9 @@ import de.tcmuckensturm.app.daten.Buchungsregeln
 import de.tcmuckensturm.app.daten.MeineBuchung
 import de.tcmuckensturm.app.daten.Meldung
 import de.tcmuckensturm.app.daten.TagesBelegung
+import de.tcmuckensturm.app.daten.MeinName
+import de.tcmuckensturm.kern.IchPerson
+import de.tcmuckensturm.kern.TerminPerson
 import de.tcmuckensturm.kern.Zeit
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -120,5 +123,98 @@ class HomeLogikTest {
     fun abschnittFaengtFehler() = runTest {
         assertEquals(Abschnitt.Wert(3), Abschnitt.von { 3 })
         assertEquals(Abschnitt.Fehler("Ging nicht."), Abschnitt.von<Int> { throw Meldung("Ging nicht.") })
+    }
+
+    // ---- Termine der Vertretenen (Teil 22, N-h) --------------------------------
+
+    private val max = HomeLogik.selbst("max", MeinName("Max", "Muster"))
+
+    @Test
+    fun kreisFuehrtEigeneUndKinderZusammen() {
+        val e = Beispiele.eltern
+        val kreis = HomeLogik.kreisTermine(e.termine.wert!!, max, e.vertreten, Beispiele.jetzt)
+        // Kais Training beginnt vor Max' Einzel und kommt zuerst; der gemeinsame der Geschwister steht einmal da.
+        assertEquals(listOf("k1", "b1", "g1", "b2"), kreis.map { it.termin.belegungId })
+        assertEquals("Kai", HomeLogik.fuerText(kreis[0]))
+        assertEquals(null, HomeLogik.fuerText(kreis[1]))
+        assertEquals("Kai, Lina", HomeLogik.fuerText(kreis[2]))
+        assertEquals(listOf("lina"), kreis[2].auch.map { it.id })
+        // Die Kennung nimmt die Person dazu.
+        assertEquals("kai|g1", HomeLogik.kennung(kreis[2]))
+        assertEquals(kreis.size, kreis.map(HomeLogik::kennung).toSet().size)
+    }
+
+    @Test
+    fun geschwisterImSelbenTerminOhneEigenen() {
+        val e = Beispiele.eltern
+        val kreis = HomeLogik.kreisTermine(emptyList(), max, e.vertreten, Beispiele.jetzt)
+        val g = kreis.single { it.termin.belegungId == "g1" }
+        assertEquals("kai", g.person.id)
+        assertEquals("Kai, Lina", HomeLogik.fuerText(g))
+    }
+
+    @Test
+    fun aufteilenInKarteZeilenUndRest() {
+        val e = Beispiele.eltern
+        val (erster, zeilen, weitere) = HomeLogik.aufteilen(HomeLogik.kreisTermine(e.termine.wert!!, max, e.vertreten, Beispiele.jetzt))
+        assertEquals("k1", erster?.termin?.belegungId)
+        // Unter der Karte nur Termine der Kinder; der eigene b2 zaehlt in "weitere".
+        assertEquals(listOf("g1"), zeilen.map { it.termin.belegungId })
+        assertEquals(2, weitere)
+        assertEquals(Triple(null, emptyList<Any>(), 0), HomeLogik.aufteilen(emptyList()))
+    }
+
+    @Test
+    fun ohneKinderWieBisher() {
+        val kreis = HomeLogik.kreisTermine(Beispiele.termine, max, emptyList(), Beispiele.jetzt)
+        assertEquals(listOf("b1", "b2"), kreis.map { it.termin.belegungId })
+        assertTrue(kreis.all { HomeLogik.fuerText(it) == null })
+        assertEquals("mit Erika Muster", HomeLogik.mitText(kreis[0]))
+    }
+
+    @Test
+    fun texteAmTerminEinesKindes() {
+        val e = Beispiele.eltern
+        val kreis = HomeLogik.kreisTermine(e.termine.wert!!, max, e.vertreten, Beispiele.jetzt)
+        assertEquals("Kai hat gebucht", HomeLogik.gebuchtText(kreis[0]))
+        assertEquals("Kai hat gebucht", HomeLogik.mitText(kreis[0]))
+        assertEquals("Du hast gebucht", HomeLogik.gebuchtText(kreis[1]))
+        assertEquals("KM", HomeLogik.kreisInitialen(kreis[0], e.name, e.vertreten))
+        assertEquals("MM", HomeLogik.kreisInitialen(kreis[1], e.name, e.vertreten))
+        assertTrue(HomeLogik.kreisLabel(kreis[0], Beispiele.jetzt).startsWith("Termin von Kai: Heute"))
+        assertTrue(HomeLogik.kreisLabel(kreis[1], Beispiele.jetzt).startsWith("Dein Termin: "))
+    }
+
+    /** Ein Tipp stellt den Umschalter auf die Person des Termins, wenn nicht schon fuer sie gehandelt wird. */
+    @Test
+    fun wechselZiel() {
+        val kai = TerminPerson("kai", "Kai", false)
+        assertEquals("kai", HomeLogik.wechselZiel(kai, "max"))
+        assertEquals(null, HomeLogik.wechselZiel(kai, "kai"))
+        assertEquals("max", HomeLogik.wechselZiel(max, "kai"))
+        assertEquals(null, HomeLogik.wechselZiel(max, "max"))
+        assertEquals(null, HomeLogik.wechselZiel(HomeLogik.selbst(null, null), "kai"))
+    }
+
+    @Test
+    fun veranstaltungenDerKinder() {
+        val e = Beispiele.eltern
+        val liste = HomeLogik.vertreteneEvents(e.vertreten, Beispiele.jetzt)
+        assertEquals(listOf("e2"), liste.map { it.event.id })
+        assertEquals(listOf("kai", "lina"), liste[0].fuer.map { it.first.id })
+        assertEquals("Kai (Warteliste), Lina", HomeLogik.eventFuerText(liste[0]))
+        assertTrue(HomeLogik.eventKreisLabel(liste[0]).startsWith("Veranstaltung von Kai (Warteliste), Lina: "))
+        // Nicht angemeldet, abgesagt oder vorbei: nicht dabei.
+        val p = IchPerson("p", "P", "X", art = "vertretung")
+        val ev = Beispiele.events[1]
+        val nicht = listOf(
+            ev.copy(id = "a", meinStand = null),
+            ev.copy(id = "b", stand = "abgesagt"),
+            ev.copy(id = "c", beginn = "2026-09-01T07:00:00Z", ende = "2026-09-01T09:00:00Z"),
+        )
+        assertTrue(HomeLogik.vertreteneEvents(listOf(VertreteneTermine(p, events = nicht)), Beispiele.jetzt).isEmpty())
+        // Hoechstens drei.
+        val viele = (1..5).map { ev.copy(id = "v$it") }
+        assertEquals(3, HomeLogik.vertreteneEvents(listOf(VertreteneTermine(p, events = viele)), Beispiele.jetzt).size)
     }
 }

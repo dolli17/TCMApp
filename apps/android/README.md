@@ -22,6 +22,17 @@ Git-Historie (`git show 9097399:apps/mobile/…`).
 |---|---|---|---|---|---|
 | ![Home hell](docs/home-hell.png) | ![Home dunkel](docs/home-dunkel.png) | ![Home leer](docs/home-leer.png) | ![Home Fehler](docs/home-fehler.png) | ![Neuigkeiten](docs/neuigkeiten-dunkel.png) | ![Glocke](docs/glocke-hell.png) |
 
+| Mit Kindern, hell | Mit Kindern, dunkel |
+|---|---|
+| ![Home mit Kindern](docs/home-kinder-hell.png) | ![Home mit Kindern dunkel](docs/home-kinder-dunkel.png) |
+
+Wer Kinder vertritt (`art = vertretung`), sieht auf Home auch deren nächste Buchungen und
+Veranstaltungen, mit dem Namen am Termin. Abgefragt wird je Kind mit seinem Kopf
+(`HomeModell.ladeVertretene`), zusammengeführt nach dem Golden File `termineImKreis`:
+Spielen Geschwister im selben Termin, steht er einmal da („Kai, Lina“). Ein Tipp stellt den
+Umschalter auf das Kind. Zahler (`art = zahler`) erscheinen nicht; Getränke, offene Spiele
+und Widgets bleiben die eigenen.
+
 Mit Beispieldaten (`HomeBildschirmfotoTest`, `Beispiele`), JETZT ist Montag, 28.09.2026, 14:00.
 
 ### Schrift 200 % und Gerät
@@ -112,6 +123,14 @@ oder „Noch keine Angaben“). Das Blatt prüft LK und nuLiga-ID mit `kern/Prof
 |---|---|---|---|---|
 | ![Zu](docs/konto-umschalter-zu-hell.png) | ![Für Ben](docs/konto-umschalter-ben-hell.png) | ![Für Ben dunkel](docs/konto-umschalter-ben-dunkel.png) | ![Offen](docs/konto-umschalter-offen-hell.png) | ![Abgelehnt](docs/handeln-abgelehnt-hell.png) |
 
+| Zugang pausieren | dunkel | Abrechnung mit Zahler | dunkel | Ohne Mandat | dunkel |
+|---|---|---|---|---|---|
+| ![Zugang](docs/konto-zugang-kind-hell.png) | ![Zugang dunkel](docs/konto-zugang-kind-dunkel.png) | ![Zahler](docs/konto-abrechnung-zahler-hell.png) | ![Zahler dunkel](docs/konto-abrechnung-zahler-dunkel.png) | ![Ohne Mandat](docs/konto-bank-ohne-mandat-hell.png) | ![Ohne Mandat dunkel](docs/konto-bank-ohne-mandat-dunkel.png) |
+
+Ist ein vertretenes, minderjähriges Kind mit eigenem Zugang gewählt, gibt es „Zugang
+pausieren“ (`kinderzugang_pausieren`, ohne Kopf). Die Abrechnung einer anderen Person zeigt,
+wer zahlt und ob dieser Zahler ein Mandat hat (`mein_beitrag.zahler`).
+
 Wer für Kinder handeln oder für andere zahlen darf, wählt oben im Tab Konto die Person
 (`bildschirme/Umschalter.kt`, der einzige neue Baustein des Umbaus). Zur Wahl stehen
 `IchLogik.abrechnungsPersonen` aus dem Kern; wer nur zahlt, steht unter „Nur Abrechnung“ und
@@ -144,11 +163,11 @@ Beispieldaten aus `VerwaltungAttrappe` (`VerwaltungBildschirmfotoTest`), ohne Ne
 
 ### Onboarding und Push (Spur A6)
 
-| Deine Daten | Rechtliches | Mandat, dunkel | Mandat für ein Kind | Freigeschaltet | App-Einstellungen | Push-Schalter |
+| Deine Daten | Rechtliches | Mandat, dunkel | Lastschrift nicht eingerichtet | Freigeschaltet | App-Einstellungen | Push-Schalter |
 |---|---|---|---|---|---|---|
-| ![Stammdaten](docs/onboarding-stammdaten-hell.png) | ![Rechtliches](docs/onboarding-rechtliches-hell.png) | ![Mandat](docs/onboarding-mandat-dunkel.png) | ![Mandat für andere](docs/onboarding-mandat-fuer-andere-hell.png) | ![Freigeschaltet](docs/onboarding-freigeschaltet-hell.png) | ![Einstellungen](docs/onboarding-einstellungen-dunkel.png) | ![Push](docs/push-schalter-hell.png) |
+| ![Stammdaten](docs/onboarding-stammdaten-hell.png) | ![Rechtliches](docs/onboarding-rechtliches-hell.png) | ![Mandat](docs/onboarding-mandat-dunkel.png) | ![Lastschrift nicht eingerichtet](docs/onboarding-mandat-gesperrt-hell.png) | ![Freigeschaltet](docs/onboarding-freigeschaltet-hell.png) | ![Einstellungen](docs/onboarding-einstellungen-dunkel.png) | ![Push](docs/push-schalter-hell.png) |
 
-Weitere Schritte (Passwort, Einwilligungen, Notfallkontakt, Tennis, Mandat ohne Gläubigerdaten, Ladefehler) unter
+Weitere Schritte (Passwort, Einwilligungen, Notfallkontakt, Tennis, Lastschrift nicht eingerichtet in dunkel, Ladefehler) unter
 `docs/onboarding-*.png`, aus `OnboardingBildfotoTest` mit Beispieldaten ohne Netz.
 
 ### Widgets

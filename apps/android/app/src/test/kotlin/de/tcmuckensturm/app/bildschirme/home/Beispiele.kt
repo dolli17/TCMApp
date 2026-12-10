@@ -7,6 +7,7 @@ import de.tcmuckensturm.app.daten.MeinName
 import de.tcmuckensturm.app.daten.MeineBuchung
 import de.tcmuckensturm.app.daten.OffenesSpiel
 import de.tcmuckensturm.app.daten.TagesBelegung
+import de.tcmuckensturm.kern.IchPerson
 import de.tcmuckensturm.kern.MitgliedEvent
 import de.tcmuckensturm.kern.Zeit
 
@@ -105,5 +106,28 @@ object Beispiele {
         frei = Abschnitt.Fehler("Keine Verbindung zum Server."),
         offen = Abschnitt.Wert(offen.take(1)),
         events = Abschnitt.Fehler("Keine Verbindung zum Server."),
+    )
+
+    // ---- Eltern: Max vertritt Kai und Lina (Teil 22, N-h) --------------------
+
+    val kai = IchPerson("kai", "Kai", "Muster", minderjaehrig = true, mitglied = true, art = "vertretung")
+    val lina = IchPerson("lina", "Lina", "Muster", minderjaehrig = true, mitglied = true, art = "vertretung")
+
+    /** Kai spielt heute vor Max; Kai und Lina spielen am Dienstag zusammen (dieselbe Belegung). */
+    val geschwister = MeineBuchung(
+        "g1", "2026-09-29T15:00:00Z", "2026-09-29T16:00:00Z", platzName = "Platz 2", artName = "Einzel",
+        bucherName = "Kai Muster", spieler = listOf("Kai Muster", "Lina Muster"),
+    )
+    val kaiHeute = MeineBuchung(
+        "k1", "2026-09-28T13:00:00Z", "2026-09-28T14:00:00Z", platzName = "Platz 4", artName = "Training",
+        bucherName = "Kai Muster", binBucher = true,
+    )
+
+    val eltern = voll.copy(
+        selbstId = "max",
+        vertreten = listOf(
+            VertreteneTermine(kai, buchungen = listOf(kaiHeute, geschwister), events = listOf(events[1].copy(meinStand = "wartend"))),
+            VertreteneTermine(lina, buchungen = listOf(geschwister), events = listOf(events[1])),
+        ),
     )
 }

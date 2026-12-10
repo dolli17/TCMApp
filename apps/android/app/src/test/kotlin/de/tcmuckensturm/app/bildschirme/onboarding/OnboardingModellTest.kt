@@ -171,4 +171,32 @@ class OnboardingModellTest {
         assertFalse(m.stand.value.freigeschaltet)
         assertEquals(2, e.geladen)
     }
+
+    /**
+     * N-e (Teil 22): Seit Teil 21 (S8) liefert die Datenbank fuer vertretene und
+     * minderjaehrige Personen keinen Schritt `mandat`. Die Liste laeuft ohne ihn
+     * sauber durch: nach dem Notfallkontakt wird abgeschlossen, dann die freiwilligen Schritte.
+     */
+    @Test
+    fun ohneMandatSchrittLaeuftDieListeSauber() = runTest {
+        val ohne = OnboardingBeispiel.kindOhneMandat
+        assertFalse(ohne.schritte.any { it.key == OnboardingSchrittKey.MANDAT })
+        assertEquals(null, ohne.mandat)
+        val e = Ersatz(listOf(ohne))
+        val m = modell(e)
+        m.weiter(OnboardingSchrittKey.STAMMDATEN)
+        assertEquals(OnboardingSchrittKey.RECHTLICHES, m.stand.value.schritt)
+        m.weiter(OnboardingSchrittKey.RECHTLICHES)
+        assertEquals(OnboardingSchrittKey.NOTFALLKONTAKT, m.stand.value.schritt)
+        assertEquals(0, e.abgeschlossen)
+        m.weiter(OnboardingSchrittKey.NOTFALLKONTAKT)
+        assertEquals(1, e.abgeschlossen)
+        assertTrue(m.stand.value.freigeschaltet)
+        assertEquals(OnboardingSchrittKey.EINWILLIGUNGEN, m.stand.value.schritt)
+        m.weiter(OnboardingSchrittKey.EINWILLIGUNGEN)
+        m.weiter(OnboardingSchrittKey.TENNIS)
+        m.weiter(OnboardingSchrittKey.EINSTELLUNGEN)
+        assertEquals(1, e.abgeschlossen)
+        assertEquals(1, verlassen)
+    }
 }

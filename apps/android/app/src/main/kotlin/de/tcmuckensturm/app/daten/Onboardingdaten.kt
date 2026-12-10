@@ -60,8 +60,6 @@ data class OnboardingZustand(
     val merkmale: List<Einwilligung> = emptyList(),
     /** Die Werte des Merkmals mailbenachrichtigung; leer, wenn es das Merkmal nicht gibt. */
     val mailOptionen: List<MerkmalZeile.Option> = emptyList(),
-    /** Das Onboarding gilt einer vertretenen Person, nicht der angemeldeten. */
-    val fuerAndere: Boolean = false,
 ) {
     val abgeschlossenAm: String? get() = onboarding.abgeschlossenAm
     val minderjaehrig: Boolean get() = onboarding.minderjaehrig
@@ -121,14 +119,12 @@ class Onboardingdaten(private val client: SupabaseClient, private val handeln: H
             .associateBy { it.code }
             .values
             .map { Einwilligung(it.code, it.name ?: it.code, it.beschreibung, it.gesetztAm != null, it.darfIch == true) }
-        val eigene = handeln.ich.value?.person?.id
         OnboardingZustand(
             onboarding = onboarding,
             profil = profil.await(),
             dokumente = zustimmungen.await(),
             merkmale = einwilligungen,
             mailOptionen = zeilen.firstOrNull { it.code == OnboardingZustand.MAIL_MERKMAL }?.optionen.orEmpty(),
-            fuerAndere = eigene != null && onboarding.personId != eigene,
         )
     }
 

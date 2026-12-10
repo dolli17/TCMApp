@@ -78,6 +78,25 @@ object OnboardingBeispiel {
         mailOptionen = listOf("alle", "wichtige", "keine").map { MerkmalZeile.Option(it) },
     )
 
+    /**
+     * Kian, wie die Datenbank ihn seit Teil 21 (S8) liefert: als minderjaehrige
+     * Person ohne den Schritt `mandat`, fuer ihn zahlt der Elternteil.
+     */
+    val kindOhneMandat = kind.copy(
+        onboarding = kind.onboarding.copy(
+            schritte = schritte(
+                Triple("passwort", true, true),
+                Triple("stammdaten", true, false),
+                Triple("rechtliches", true, false),
+                Triple("notfallkontakt", true, false),
+                Triple("einwilligungen", false, false),
+                Triple("tennis", false, false),
+                Triple("einstellungen", false, false),
+            ),
+            mandatVorschau = null,
+        ),
+    )
+
     /** Nora, erwachsen: Stammdaten und Satzung erledigt, der Notfallkontakt freiwillig. */
     val erwachsen = kind.copy(
         onboarding = kind.onboarding.copy(
@@ -202,10 +221,11 @@ class OnboardingBildfotoTest {
         Assistent(ohne, OnboardingSchrittKey.MANDAT)
     }
 
-    /** Das Mandat fuer ein Kind erteilt der Elternteil fuer sich selbst. */
+    /** Ohne Vorschau (mandat_vorschau fehlt ganz): derselbe Satz, Knopf gesperrt (Teil 22, N-d). */
     @Test
-    fun mandatFuerAndere() = foto("onboarding-mandat-fuer-andere-hell", dunkel = false) {
-        Assistent(OnboardingBeispiel.kind.copy(fuerAndere = true), OnboardingSchrittKey.MANDAT)
+    fun mandatOhneVorschauDunkel() = foto("onboarding-mandat-gesperrt-dunkel", dunkel = true) {
+        val z = OnboardingBeispiel.erwachsen
+        Assistent(z.copy(onboarding = z.onboarding.copy(mandatVorschau = null)), OnboardingSchrittKey.MANDAT)
     }
 
     @Test
