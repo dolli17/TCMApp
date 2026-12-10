@@ -277,7 +277,7 @@ begin
   return next is((select count(*)::integer from public.getraenkekarte() m where m.id = v_id), 0,
     'Das stillgelegte Getränk steht nicht mehr in der Karte');
   return next throws_ok(format('select public.entnahme_buchen(%L, 1)', v_id),
-    '22023', '"T-Apfelsaft" wird nicht mehr geführt.', 'und lässt sich nicht mehr buchen');
+    '22023', '„T-Apfelsaft“ wird nicht mehr geführt.', 'und lässt sich nicht mehr buchen');
   return next is((select count(*)::integer from public.meine_entnahmen() p where p.id = v_kauf), 1,
     'Die bisherige Entnahme bleibt');
   perform set_config('role', 'postgres', true);

@@ -317,12 +317,14 @@ declare vs record;
 begin
   select * into vs from tests.person('Vera', 'vorstand') limit 1;
 
+  -- Seit Sammel 2 (S5) gelten nur ganze Stunden ab 1; die Viertelstunde aus
+  -- S8 ist damit überholt (tests.test_sammel2_ganze_stunden).
   return next tests.als_wirft(vs.auth_id, tests.speichern_sql(null, 'arbeitseinsatz', p_stunden => 0.2), '22023',
-    'Die Stundenzahl muss zwischen 0,25 und 24 liegen.', 'Unter einer Viertelstunde abgewiesen');
+    'Arbeitsstunden sind immer ganze Stunden.', 'Unter einer Viertelstunde abgewiesen');
   return next tests.als_wirft(vs.auth_id, tests.speichern_sql(null, 'arbeitseinsatz', p_stunden => 0), '22023',
-    'Die Stundenzahl muss zwischen 0,25 und 24 liegen.', 'null Stunden ebenso');
-  return next tests.als_lebt(vs.auth_id, tests.speichern_sql(null, 'arbeitseinsatz', p_stunden => 0.25),
-    'Eine Viertelstunde geht');
+    'Arbeitsstunden sind immer ganze Stunden.', 'null Stunden ebenso');
+  return next tests.als_lebt(vs.auth_id, tests.speichern_sql(null, 'arbeitseinsatz', p_stunden => 1),
+    'Eine Stunde geht');
   return next tests.als_lebt(vs.auth_id, tests.speichern_sql(null, 'arbeitseinsatz', p_stunden => 24, p_titel => 'Ganzer Tag'),
     '24 Stunden gehen');
 end; $f$;

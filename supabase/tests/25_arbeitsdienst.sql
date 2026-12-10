@@ -206,12 +206,12 @@ begin
   return next ok((select tag = v_tag and stunden = 3 and beschreibung = v_titel and eingetragen_von = pw.person_id
                     from public.arbeitsstunden where anmeldung_id = v_a), 'Die Zeile in arbeitsstunden: Tag, Stunden, Titel');
 
-  return next tests.als_lebt(pw.auth_id, format('select public.arbeitseinsatz_bestaetigen(%L, 2.5)', v_a), 'Ein zweiter Aufruf berichtigt');
-  return next is((select array_agg(stunden) from public.arbeitsstunden where anmeldung_id = v_a), array[2.50]::numeric[], 'eine Zeile mit den neuen Stunden');
-  return next is((select stunden from public.anmeldungen where id = v_a), 2.50, 'auch in der Anmeldung');
+  return next tests.als_lebt(pw.auth_id, format('select public.arbeitseinsatz_bestaetigen(%L, 2)', v_a), 'Ein zweiter Aufruf berichtigt');
+  return next is((select array_agg(stunden) from public.arbeitsstunden where anmeldung_id = v_a), array[2.00]::numeric[], 'eine Zeile mit den neuen Stunden');
+  return next is((select stunden from public.anmeldungen where id = v_a), 2.00, 'auch in der Anmeldung');
   perform tests.act_as(pw.auth_id);
   return next is((select x.bestaetigt from public.arbeitseinsaetze() x where x.id = v), 1, 'arbeitseinsaetze zählt die Bestätigung');
-  return next is((select x.stunden from public.veranstaltung_teilnehmer(v) x where x.anmeldung_id = v_a), 2.50, 'die Teilnehmerliste zeigt die Stunden');
+  return next is((select x.stunden from public.veranstaltung_teilnehmer(v) x where x.anmeldung_id = v_a), 2.00, 'die Teilnehmerliste zeigt die Stunden');
   perform set_config('role', 'postgres', true);
 
   return next tests.als_lebt(pw.auth_id, format('select public.arbeitseinsatz_bestaetigung_zuruecknehmen(%L)', v_a), 'zurücknehmen');
@@ -243,7 +243,9 @@ begin
     'Bestätigt wird nur, wer angemeldet ist.', 'wartend');
   update public.anmeldungen set stand = 'angemeldet', wartend_seit = null where id = v_w;
   return next tests.als_wirft(pw.auth_id, format('select public.arbeitseinsatz_bestaetigen(%L, 25)', v_w), '22023',
-    'Die Stundenzahl muss zwischen 0,25 und 24 liegen.', 'zu viele Stunden');
+    'Die Stundenzahl muss zwischen 1 und 24 liegen.', 'zu viele Stunden');
+  return next tests.als_wirft(pw.auth_id, format('select public.arbeitseinsatz_bestaetigen(%L, 2.5)', v_w), '22023',
+    'Arbeitsstunden sind immer ganze Stunden.', 'keine ganzen Stunden (Sammel 2, S5)');
   return next tests.als_wirft(pw.auth_id, format('select public.arbeitseinsatz_bestaetigen(%L)', gen_random_uuid()), 'P0002',
     'Diese Anmeldung gibt es nicht.', 'unbekannt');
   return next throws_ok(format('update public.anmeldungen set stunden = 2, bestaetigt_am = now() where veranstaltung_id = %L', v_fest),
@@ -307,9 +309,11 @@ begin
   update public.mitgliedschaften set beginn = make_date(j, 1, 1) where person_id = v_neu and beginn > make_date(j, 1, 1);
 
   return next tests.als_wirft(vs.auth_id, format('select public.arbeitsstunden_eintragen(%L, 0, %L)', a.person_id, private.heute()), '22023',
-    'Die Stundenzahl muss zwischen 0,25 und 24 liegen.', '0 Stunden');
-  return next tests.als_wirft(vs.auth_id, format('select public.arbeitsstunden_eintragen(%L, 24.5, %L)', a.person_id, private.heute()), '22023',
-    'Die Stundenzahl muss zwischen 0,25 und 24 liegen.', 'mehr als 24');
+    'Arbeitsstunden sind immer ganze Stunden.', '0 Stunden');
+  return next tests.als_wirft(vs.auth_id, format('select public.arbeitsstunden_eintragen(%L, 25, %L)', a.person_id, private.heute()), '22023',
+    'Die Stundenzahl muss zwischen 1 und 24 liegen.', 'mehr als 24');
+  return next tests.als_wirft(vs.auth_id, format('select public.arbeitsstunden_eintragen(%L, 2.5, %L)', a.person_id, private.heute()), '22023',
+    'Arbeitsstunden sind immer ganze Stunden.', 'keine ganzen Stunden (Sammel 2, S5)');
   return next tests.als_wirft(vs.auth_id, format('select public.arbeitsstunden_eintragen(%L, 2, null)', a.person_id), '22023',
     'Ohne Einsatztag lässt sich nichts eintragen.', 'ohne Tag');
   return next tests.als_wirft(vs.auth_id, format('select public.arbeitsstunden_eintragen(%L, 2, %L)', a.person_id, private.heute() + 1), '22023',
@@ -322,9 +326,9 @@ begin
     'Die Beschreibung ist zu lang (höchstens 500 Zeichen).', 'Beschreibung zu lang');
 
   perform tests.act_as(vs.auth_id);
-  v_id := public.arbeitsstunden_eintragen(a.person_id, 2.5, private.heute(), 'Hecke geschnitten');
+  v_id := public.arbeitsstunden_eintragen(a.person_id, 2, private.heute(), 'Hecke geschnitten');
   perform set_config('role', 'postgres', true);
-  return next ok((select stunden = 2.5 and tag = private.heute() and beschreibung = 'Hecke geschnitten' and eingetragen_von = vs.person_id
+  return next ok((select stunden = 2 and tag = private.heute() and beschreibung = 'Hecke geschnitten' and eingetragen_von = vs.person_id
                     from public.arbeitsstunden where id = v_id), 'Eingetragen');
   return next is((select count(*)::integer from public.protokoll where tabelle = 'arbeitsstunden' and zeile_id = v_id), 1, 'Für eine andere Person im Protokoll');
 
@@ -360,7 +364,7 @@ begin
   -- Nur die Regel dieses Tests: Personen aus dem Seed haben dann kein Soll.
   delete from public.arbeitsdienst_regeln where beitragsart_id <> v_art;
   select * into vs from tests.person('Vera', 'vorstand') limit 1;
-  select * into p1 from tests.pflichtig(v_art, make_date(j - 3, 1, 1)) limit 1;   -- 5,5 von 8
+  select * into p1 from tests.pflichtig(v_art, make_date(j - 3, 1, 1)) limit 1;   -- 5 von 8
   select * into p2 from tests.pflichtig(v_art, make_date(j - 3, 1, 1)) limit 1;   -- erfüllt
   select * into p3 from tests.pflichtig(v_art, make_date(j - 3, 1, 1)) limit 1;   -- ausgetreten zum 30.06.
   select * into p4 from tests.pflichtig(v_art, make_date(j - 3, 1, 1)) limit 1;   -- gesperrt
@@ -369,26 +373,26 @@ begin
   v_e := tests.einsatz(make_timestamptz(j - 1, 7, 1, 10, 0, 0, 'Europe/Berlin'));
   perform tests.act_as(vs.auth_id);
   perform public.arbeitseinsatz_nachtragen(v_e, p1.person_id);
-  perform public.arbeitsstunden_eintragen(p1.person_id, 2.5, make_date(j - 1, 5, 1));
+  perform public.arbeitsstunden_eintragen(p1.person_id, 2, make_date(j - 1, 5, 1));
   perform public.arbeitsstunden_eintragen(p2.person_id, 8, make_date(j - 1, 5, 1));
   perform set_config('role', 'postgres', true);
 
   return next tests.als_wirft(vs.auth_id, format('select * from public.arbeitsdienst_abrechnen(%s)', j), '22023',
     format('Nur ein abgeschlossenes Jahr lässt sich abrechnen. Solange %s läuft, können noch Stunden dazukommen.', j), 'laufendes Jahr');
   perform tests.act_as(vs.auth_id);
-  return next is((select x.betrag_cent from public.arbeitsdienst_uebersicht(j - 1) x where x.person_id = p1.person_id), 3750, 'Vorschau: 2,5 Stunden mal 15 Euro');
+  return next is((select x.betrag_cent from public.arbeitsdienst_uebersicht(j - 1) x where x.person_id = p1.person_id), 4500, 'Vorschau: 3 Stunden mal 15 Euro');
   select * into v_r from public.arbeitsdienst_abrechnen(j - 1);
   perform set_config('role', 'postgres', true);
   return next is(v_r.abgerechnet, 4, 'Vier Personen abgerechnet, auch die ausgetretene und die gesperrte');
   return next is(v_r.forderungen, 3, 'Drei Forderungen: das erfüllte Soll hat keine');
-  return next is(v_r.summe_cent, 3750 + 12000 + 12000, 'Summe');
+  return next is(v_r.summe_cent, 4500 + 12000 + 12000, 'Summe');
 
   select * into v_f from public.forderungen where id = (select forderung_id from public.arbeitsdienst_abrechnungen where person_id = p1.person_id and jahr = j - 1);
-  return next is(v_f.betrag_cent, 3750, 'Betrag');
-  return next is(v_f.bezeichnung, format('Arbeitsdienst %s: 2,5 von 8 Stunden nicht geleistet', j - 1), 'Bezeichnung wie bisher');
+  return next is(v_f.betrag_cent, 4500, 'Betrag');
+  return next is(v_f.bezeichnung, format('Arbeitsdienst %s: 3 von 8 Stunden nicht geleistet', j - 1), 'Bezeichnung wie bisher');
   return next ok(v_f.art = 'arbeitsdienst' and v_f.zeitraum = (j - 1)::text and v_f.faellig_ab = private.heute()
                  and v_f.mitgliedschaft_id = tests.mitgliedschaft(p1.person_id), 'Art, Zeitraum, Fälligkeit, Mitgliedschaft');
-  return next ok((select soll = 8 and ist = 5.5 and stundensatz_cent = 1500 and abgerechnet_von = vs.person_id
+  return next ok((select soll = 8 and ist = 5 and stundensatz_cent = 1500 and abgerechnet_von = vs.person_id
                     from public.arbeitsdienst_abrechnungen where person_id = p1.person_id and jahr = j - 1), 'Die eingefrorenen Werte');
   return next ok((select forderung_id is null and betrag_cent = 0 from public.arbeitsdienst_abrechnungen where person_id = p2.person_id and jahr = j - 1),
     'Erfülltes Soll: Zeile ohne Forderung');
@@ -404,7 +408,7 @@ begin
   -- Eingefroren: ein neuer Stundensatz ändert nichts an der Abrechnung.
   perform tests.setze('arbeitsdienst.stundensatz_cent', '2000'::jsonb);
   perform tests.act_as(vs.auth_id);
-  return next ok((select x.betrag_cent = 3750 and x.abgerechnet and x.soll = 8 from public.arbeitsdienst_uebersicht(j - 1) x where x.person_id = p1.person_id),
+  return next ok((select x.betrag_cent = 4500 and x.abgerechnet and x.soll = 8 from public.arbeitsdienst_uebersicht(j - 1) x where x.person_id = p1.person_id),
     'Die Übersicht zeigt die eingefrorenen Werte');
   return next ok((select x.ausgetreten from public.arbeitsdienst_uebersicht(j - 1) x where x.person_id = p3.person_id), 'und wer ausgetreten ist');
   perform set_config('role', 'postgres', true);
@@ -469,8 +473,8 @@ begin
   v_e := tests.einsatz(make_timestamptz(j - 1, 7, 1, 10, 0, 0, 'Europe/Berlin'));
   perform tests.act_as(vs.auth_id);
   perform public.arbeitseinsatz_nachtragen(v_e, p1.person_id);
-  perform public.arbeitsstunden_eintragen(p1.person_id, 2.5, make_date(j - 1, 5, 1));
-  perform public.arbeitsstunden_eintragen(k.person_id, 1.5, private.heute());
+  perform public.arbeitsstunden_eintragen(p1.person_id, 2, make_date(j - 1, 5, 1));
+  perform public.arbeitsstunden_eintragen(k.person_id, 1, private.heute());
   perform public.arbeitsdienst_abrechnen(j - 1);
   perform set_config('role', 'postgres', true);
   -- p1 tritt aus.
@@ -480,7 +484,7 @@ begin
 
   perform tests.act_as(p1.auth_id);
   select * into v_x from public.mein_arbeitsdienst(j - 1);
-  return next ok(v_x.soll = 8 and v_x.ist = 5.5 and v_x.fehlend = 2.5 and v_x.abgerechnet and v_x.betrag_cent = 3750 and v_x.forderung_id is not null,
+  return next ok(v_x.soll = 8 and v_x.ist = 5 and v_x.fehlend = 3 and v_x.abgerechnet and v_x.betrag_cent = 4500 and v_x.forderung_id is not null,
     'Nach dem Austritt lesbar, mit den eingefrorenen Werten');
   return next is((select count(*)::integer from public.meine_arbeitsstunden(j - 1)), 2, 'meine_arbeitsstunden im Jahr');
   return next is((select x.veranstaltung_id from public.meine_arbeitsstunden(j - 1) x where x.veranstaltung_id is not null), v_e, 'mit der Veranstaltung');
@@ -488,7 +492,7 @@ begin
 
   perform tests.act_as_fuer(e.auth_id, k.person_id::text);
   select * into v_x from public.mein_arbeitsdienst();
-  return next ok(v_x.jahr = j and v_x.soll = 8 and v_x.ist = 1.5 and not v_x.abgerechnet and v_x.betrag_cent = round(6.5 * 2000),
+  return next ok(v_x.jahr = j and v_x.soll = 8 and v_x.ist = 1 and not v_x.abgerechnet and v_x.betrag_cent = round(7 * 2000),
     'Das Kind über den Umschalter: laufendes Jahr mit dem Satz von jetzt');
   return next is((select count(*)::integer from public.meine_arbeitsstunden()), 1, 'und seine Stunden');
   perform set_config('role', 'postgres', true);

@@ -470,7 +470,7 @@ begin
   return next tests.als_wirft(vs.auth_id, tests.speichern_sql(null, p_gebuehr => 100001), '22023', 'Die Gebühr muss zwischen 0,00 und 1000,00 Euro liegen.', 'Gebühr');
   return next tests.als_wirft(vs.auth_id, tests.speichern_sql(null, p_gebuehr => 500, p_mit_anmeldung => false), '22023', 'Eine Gebühr gibt es nur mit Anmeldung.', 'Gebühr ohne Anmeldung');
   return next tests.als_wirft(vs.auth_id, tests.speichern_sql(null, p_stunden => 2), '22023', 'Stunden gibt es nur beim Arbeitseinsatz.', 'Stunden beim Fest');
-  return next tests.als_wirft(vs.auth_id, tests.speichern_sql(null, 'arbeitseinsatz', p_stunden => 25), '22023', 'Die Stundenzahl muss zwischen 0,25 und 24 liegen.', 'Stunden zu viele');
+  return next tests.als_wirft(vs.auth_id, tests.speichern_sql(null, 'arbeitseinsatz', p_stunden => 25), '22023', 'Die Stundenzahl muss zwischen 1 und 24 liegen.', 'Stunden zu viele');
   return next tests.als_wirft(vs.auth_id, tests.speichern_sql(v_abgesagt), '22023', 'Eine abgesagte Veranstaltung lässt sich nicht mehr bearbeiten.', 'abgesagt');
   return next tests.als_wirft(vs.auth_id, tests.speichern_sql(gen_random_uuid()), 'P0002', 'Diese Veranstaltung gibt es nicht.', 'unbekannt');
 
