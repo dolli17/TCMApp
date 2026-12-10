@@ -3,8 +3,8 @@ import { handelndePerson, supabaseFuerPerson } from "@/lib/person";
 import { ichHolen } from "@/lib/supabase/server";
 
 /**
- * Für die Seiten unter /verein, die nur Mitgliedern etwas zeigen (Getränke,
- * Arbeitsdienst): Ist die handelnde Person Mitglied? Dann der Client, der für
+ * Für die Seiten unter /verein, die nur Mitgliedern etwas zeigen (bisher die
+ * Getränke): Ist die handelnde Person Mitglied? Dann der Client, der für
  * sie handelt (Kopf x-tcm-person), und ein Schlüssel aus Konto und Person.
  *
  * Nur Darstellung: Was jemand darf, prüft die Datenbank.

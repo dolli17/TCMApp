@@ -29,7 +29,7 @@ export default async function VeranstaltungSeite({ params }: { params: Promise<{
   const [eventRes, teilnehmerRes, mitgliederRes] = await Promise.all([
     supabase.rpc("veranstaltungen_uebersicht").eq("id", id).maybeSingle(),
     supabase.rpc("veranstaltung_teilnehmer", { p_veranstaltung: id }),
-    supabase.rpc("personen_uebersicht", { p_filter: "mitglieder", p_limit: 2000 }),
+    supabase.rpc("personen_uebersicht", { p_filter: "mitglieder", p_limit: 1000 }),
   ]);
 
   if (!eventRes.data) notFound();
@@ -139,6 +139,7 @@ export default async function VeranstaltungSeite({ params }: { params: Promise<{
           abgesagt={e.stand === "abgesagt"}
           mitBegleitung={e.begleitpersonen_erlaubt}
           mitGebuehr={Boolean(e.gebuehr_cent)}
+          arbeitseinsatz={dienst}
           stunden={dienst ? e.stunden : null}
         />
       )}

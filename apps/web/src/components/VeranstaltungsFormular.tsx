@@ -82,8 +82,8 @@ export function VeranstaltungsFormular({
                 onClick={() => setF((alt) => ({
                   ...alt, kind: k,
                   // Ein Arbeitseinsatz hat weder Gebühr noch Begleitpersonen.
-                  gebuehr: k === "arbeitseinsatz" && id === null ? false : alt.gebuehr,
-                  begleitung: k === "arbeitseinsatz" && id === null ? false : alt.begleitung,
+                  gebuehr: k === "arbeitseinsatz" ? false : alt.gebuehr,
+                  begleitung: k === "arbeitseinsatz" ? false : alt.begleitung,
                 }))}
               >
                 {EVENT_KIND_LABEL[k]}

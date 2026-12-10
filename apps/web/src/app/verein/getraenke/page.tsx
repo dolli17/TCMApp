@@ -43,7 +43,7 @@ export default async function GetraenkeSeite() {
     supabase.rpc("meine_entnahmen"),
     supabase.from("einstellungen").select("schluessel, wert").eq("schluessel", "getraenke.storno_minuten"),
   ]);
-  await handelnAbgelehntBehandeln(karteRes.error ?? entnahmenRes.error);
+  await handelnAbgelehntBehandeln(karteRes.error ?? entnahmenRes.error ?? einstellungRes.error);
 
   const stornoFenster = Number(einstellungRes.data?.[0]?.wert ?? 15);
 

@@ -21,7 +21,7 @@ import { Rueckmeldung } from "@/components/Rueckmeldung";
  * Datenbank ab und die Meldung sagt es.
  */
 export function TeilnehmerVerwaltung({
-  veranstaltungId, zeilen, mitglieder, begonnen, abgesagt, mitBegleitung, mitGebuehr, stunden,
+  veranstaltungId, zeilen, mitglieder, begonnen, abgesagt, mitBegleitung, mitGebuehr, arbeitseinsatz, stunden,
 }: {
   veranstaltungId: string;
   /** veranstaltung_teilnehmer() */
@@ -31,7 +31,9 @@ export function TeilnehmerVerwaltung({
   abgesagt: boolean;
   mitBegleitung: boolean;
   mitGebuehr: boolean;
-  /** Stunden je Teilnahme beim Arbeitseinsatz, sonst null */
+  /** Ein Arbeitseinsatz: nur dort wird die Teilnahme bestätigt. */
+  arbeitseinsatz: boolean;
+  /** Stunden je Teilnahme beim Arbeitseinsatz, sonst null (auch ohne Stunden bestätigbar) */
   stunden: number | null;
 }) {
   const router = useRouter();
@@ -169,7 +171,7 @@ export function TeilnehmerVerwaltung({
                 </span>
                 <span className="tn-geld">
                   {geld && <span className={`statusmarke ${geld.ton}`}>{geld.text}</span>}
-                  {stunden != null && z.stand === "angemeldet" && begonnen && !abgesagt && (
+                  {arbeitseinsatz && z.stand === "angemeldet" && begonnen && !abgesagt && (
                     <label className="tn-da">
                       <input
                         type="checkbox"
@@ -189,7 +191,7 @@ export function TeilnehmerVerwaltung({
                       da{z.bestaetigt_am && z.stunden != null ? ` · ${stundenText(z.stunden)} Std. ✓` : ""}
                     </label>
                   )}
-                  {!(stunden != null && z.stand === "angemeldet" && begonnen && !abgesagt) && z.bestaetigt_am && <small className="leise">war da</small>}
+                  {!(arbeitseinsatz && z.stand === "angemeldet" && begonnen && !abgesagt) && z.bestaetigt_am && <small className="leise">war da</small>}
                 </span>
                 <span className="zeilen-knoepfe">
                   {abgesagt || z.stand === "abgemeldet" ? null : imBearbeiten ? (
@@ -287,14 +289,14 @@ export function TeilnehmerVerwaltung({
         </form>
       )}
 
-      {stunden != null && !abgesagt && (
+      {arbeitseinsatz && !abgesagt && (
         <div className="stunden-gutschreiben">
           <div>
             <b>Teilnahme bestätigen</b>
             <span className="unterzeile">
               {begonnen
                 ? offenBestaetigt > 0
-                  ? `${offenBestaetigt} ${offenBestaetigt === 1 ? "Anmeldung" : "Anmeldungen"} noch ohne Bestätigung. Mit dem Haken bei „da“ stehen je ${stundenText(stunden)} Std. im Arbeitsdienst.`
+                  ? `${offenBestaetigt} ${offenBestaetigt === 1 ? "Anmeldung" : "Anmeldungen"} noch ohne Bestätigung. Mit dem Haken bei „da“ ${stunden != null ? `stehen je ${stundenText(stunden)} Std. im Arbeitsdienst` : "ist die Teilnahme bestätigt"}.`
                   : angemeldet.length > 0
                     ? "Alle Angemeldeten sind bestätigt."
                     : "Niemand ist angemeldet."
