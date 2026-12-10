@@ -71,8 +71,10 @@
 --                                         Doppel mit Suche (übermorgen 17 Uhr,
 --                                         P2), Kai mit Lina (in drei Tagen
 --                                         16 Uhr, P3)
---   eine Sperrung                         P8 in vier Tagen 8 bis 12 Uhr,
+--   eine Sperrung                         P8 in vier Tagen 16 bis 18 Uhr,
 --                                         Platzpflege „Linien nachziehen“
+--                                         (außerhalb der Testfenster der E2E,
+--                                         8 Uhr und 11 bis 15 Uhr)
 --   eine Serie                            Training mittwochs 18 bis 20 Uhr auf
 --                                         P4, acht Wochen
 --
@@ -116,6 +118,15 @@
 --   zwei Benachrichtigungen an Anna       eine gelesen, eine ungelesen;
 --                                         beide gelten als versandt
 --
+-- Paket W7 (Schlusspaket Web) ergänzt:
+--
+--   ein Kind mit offenem Onboarding       Ida Elternteil (ida@tcm.local),
+--                                         minderjährig, eigener Zugang,
+--                                         vertreten von Eva, die auch zahlt;
+--                                         Mitglied seit heute, nichts bestätigt
+--   minderjaehrige.erlaubt sortiert       so, wie einstellung_setzen den Wert
+--                                         ablegt
+--
 -- Die Ids sind fest, damit Tests von Hand und Aufrufe über die lokale API sie
 -- kennen: Personen 00000000-0000-4000-a000-0000000000xx, Anmeldungen
 -- 00000000-0000-4000-b000-0000000000xx, Getränke 00000000-0000-4000-e000-0000000000xx.
@@ -139,7 +150,8 @@ with konten (nr, email) as (
     (8, 'kai@tcm.local'),
     (10, 'ausgetreten@tcm.local'),
     (11, 'gesperrt@tcm.local'),
-    (12, 'nora@tcm.local')
+    (12, 'nora@tcm.local'),
+    (14, 'ida@tcm.local')
 ), passwort as (
   select extensions.crypt('tcm-lokal-2026', extensions.gen_salt('bf')) as hash
 ), angelegt as (
@@ -332,6 +344,28 @@ insert into public.mitgliedschaften (person_id, nummer, beginn)
 values ('00000000-0000-4000-a000-000000000012', '11', current_date);
 
 -- ---------------------------------------------------------------------------
+-- Kind mit offenem Onboarding (Paket W7): Ida, minderjährig, mit eigenem
+-- Zugang. Eva vertritt sie und zahlt für sie. Noch nichts bestätigt; Eva oder
+-- Ida richten das Konto ein.
+-- ---------------------------------------------------------------------------
+insert into public.personen (
+  id, auth_user_id, vorname, nachname, geschlecht, anrede, geburtsdatum, email,
+  strasse, plz, ort, land, eingeladen_am
+) values (
+  '00000000-0000-4000-a000-000000000014', '00000000-0000-4000-b000-000000000014',
+  'Ida', 'Elternteil', 'weiblich', 'frau', '2014-06-21', 'ida@tcm.local',
+  'Teststraße 7', '77777', 'Musterstadt', 'DE', now()
+);
+
+insert into public.mitgliedschaften (person_id, nummer, beginn, zahler_id)
+values ('00000000-0000-4000-a000-000000000014', '13', current_date,
+        '00000000-0000-4000-a000-000000000007');
+
+insert into public.vertretungen (vertreter_id, vertretene_id, gueltig_bis, angelegt_von)
+values ('00000000-0000-4000-a000-000000000007', '00000000-0000-4000-a000-000000000014',
+        date '2032-06-21', '00000000-0000-4000-a000-000000000001');
+
+-- ---------------------------------------------------------------------------
 -- Gekündigte Mitgliedschaft: Bernd zum Jahresende, noch nicht bestätigt.
 -- ---------------------------------------------------------------------------
 update public.mitgliedschaften
@@ -436,6 +470,12 @@ update public.antragspersonen
 -- ---------------------------------------------------------------------------
 update public.einstellungen set wert = '"DE13ZZZ00000012345"' where schluessel = 'sepa.glaeubiger_id';
 update public.einstellungen set wert = '"DE82876543210000004711"' where schluessel = 'sepa.glaeubiger_iban';
+
+-- minderjaehrige.erlaubt sortiert, wie einstellung_setzen den Wert ablegt
+-- (W6, Frage 3): Sonst schreibt das erste Speichern ohne Änderung einen
+-- Eintrag ins Protokoll.
+update public.einstellungen set wert = '["getraenke", "plaetze_buchen", "veranstaltungen"]'
+ where schluessel = 'minderjaehrige.erlaubt';
 
 -- ---------------------------------------------------------------------------
 -- Mandate auf Papier für die Erwachsenen 1 bis 5 und Eva (7), die für die
@@ -544,7 +584,7 @@ end $$;
 
 -- ---------------------------------------------------------------------------
 -- Sperrung und Serie (Paket 5), angelegt vom Platzwart Paul: Platz 8 in vier
--- Tagen vormittags gesperrt, Training jeden Mittwoch auf Platz 4 für acht
+-- Tagen nachmittags gesperrt (W7: nicht mehr vormittags, dort buchen die E2E), Training jeden Mittwoch auf Platz 4 für acht
 -- Wochen.
 -- ---------------------------------------------------------------------------
 do $$
@@ -554,8 +594,8 @@ begin
   perform set_config('request.jwt.claims',
     json_build_object('sub', '00000000-0000-4000-b000-000000000003', 'role', 'authenticated')::text, true);
   perform public.sperrung_anlegen(array['00000000-0000-4000-c000-000000000008']::uuid[],
-    ((v_heute + 4) + time '08:00') at time zone 'Europe/Berlin',
-    ((v_heute + 4) + time '12:00') at time zone 'Europe/Berlin', 'platzpflege', 'Linien nachziehen');
+    ((v_heute + 4) + time '16:00') at time zone 'Europe/Berlin',
+    ((v_heute + 4) + time '18:00') at time zone 'Europe/Berlin', 'platzpflege', 'Linien nachziehen');
   perform public.serie_anlegen('00000000-0000-4000-c000-000000000004', 'training', 3, time '18:00', time '20:00',
     v_heute, v_heute + 55, 'Mannschaftstraining Herren');
   perform set_config('request.jwt.claims', null, true);
