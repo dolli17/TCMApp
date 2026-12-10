@@ -1,53 +1,54 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { formatCents } from "@tcm/core";
-import {
-  beitragsartLoesen,
-  beitragsartZuordnen,
-} from "@/app/admin/mitglieder/[id]/finanz-aktionen";
+import { berlinDay, formatCents, isoDateLabel } from "@tcm/core";
+import { beitragsartZuordnen, beitragszuordnungEntfernen } from "@/app/admin/mitglieder/[id]/finanz-aktionen";
+import type { Beitragsart } from "@/lib/beitragsarten";
 import { Listenzeile } from "@/components/Listenzeile";
+import { KapselFeld } from "./KapselFeld";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
 import { Rueckmeldung } from "@/components/Rueckmeldung";
 
+/** Eine Zeile aus beitragszuordnungen(p_mitgliedschaft_id). */
 export interface BeitragsZeile {
-  fee_type_id: string;
-  code: string;
-  name: string;
-  zugeordnet: boolean;
-  override_amount_cents: number | null;
-  note: string | null;
-  preis_cents: number | null;
-  effektiv_cents: number | null;
+  id: string;
+  beitragsart_name: string;
+  gemeinschaft: string;
+  gueltig_ab: string;
+  gueltig_bis: string | null;
+  hinweis: string | null;
+  jahr: number | null;
+  betrag_cent: number | null;
+  anteil_prozent: number | null;
 }
 
 /**
- * Beitragsarten je Jahr.
+ * Beitragsarten einer Mitgliedschaft, mit Zeitraum.
  *
- * Ein Mitglied kann mehrere haben – Beitrag plus Schlüsselpfand ist der
- * häufigste Fall. Der Sonderbetrag überschreibt den Preis der Beitragsart,
- * etwa bei Ehrenmitgliedern oder anteiligem Beitrag bei Eintritt mitten im
- * Jahr; die Notiz daneben hält fest, warum.
+ * Eine Mitgliedschaft hat zu jedem Tag höchstens eine Beitragsart. Ein
+ * Wechsel gilt ab einem Tag (in der Regel dem 1. Januar); eine Korrektur
+ * ersetzt die laufende Art von Anfang an, etwa nach einem Tippfehler. Was
+ * erlaubt ist und was es kostet, rechnet die Datenbank.
  */
 export function BeitragsartenKarte({
-  mitgliedId,
-  jahr,
+  personId,
+  mitgliedschaftId,
   zeilen,
+  beitragsarten,
 }: {
-  mitgliedId: string;
-  jahr: number;
+  personId: string;
+  mitgliedschaftId: string | null;
   zeilen: BeitragsZeile[];
+  beitragsarten: Beitragsart[];
 }) {
-  const router = useRouter();
   const [meldung, setMeldung] = useState<{ ok: boolean; text: string } | null>(null);
   const [laeuft, starte] = useTransition();
   const [offen, setOffen] = useState(false);
-  const [gewaehlt, setGewaehlt] = useState<string | null>(null);
+  const [korrektur, setKorrektur] = useState(false);
 
-  const zugeordnet = zeilen.filter((z) => z.zugeordnet);
-  const verfuegbar = zeilen.filter((z) => !z.zugeordnet);
-  const summe = zugeordnet.reduce((s, z) => s + (z.effektiv_cents ?? 0), 0);
+  const heute = berlinDay(new Date());
+  const naechsterJanuar = `${Number(heute.slice(0, 4)) + 1}-01-01`;
+  const laufend = zeilen.find((z) => z.gueltig_ab <= heute && (!z.gueltig_bis || z.gueltig_bis >= heute));
 
   function abschicken(fd: FormData) {
     starte(async () => {
@@ -57,75 +58,57 @@ export function BeitragsartenKarte({
     });
   }
 
-  function loesen(feeTypeId: string) {
+  function entfernen(id: string) {
     starte(async () => {
-      const e = await beitragsartLoesen(mitgliedId, feeTypeId, jahr);
+      const e = await beitragszuordnungEntfernen(personId, id);
       setMeldung({ ok: e.ok, text: e.meldung });
     });
   }
 
+  if (!mitgliedschaftId) {
+    return (
+      <section className="karte einstellungen" aria-label="Beitragsarten">
+        <h2 className="dpl">Beitrag</h2>
+        <p className="unterzeile">Ohne Mitgliedschaft gibt es keinen Beitrag.</p>
+      </section>
+    );
+  }
+
   return (
     <section className="karte einstellungen" aria-label="Beitragsarten">
-      <div className="detailkopf">
-        <div>
-          <h2 className="dpl">Beiträge {jahr}</h2>
-          <p className="unterzeile">
-            {zugeordnet.length === 0
-              ? "Noch keine Beitragsart zugeordnet – dieses Mitglied bekäme keinen Jahresbeitrag."
-              : `Zusammen ${formatCents(summe)} im Jahr.`}
-          </p>
-        </div>
-        <div className="aktionen">
-          {/* Der Jahreswechsel läuft über die Adresse, damit er sich verlinken
-              und mit dem Zurück des Browsers zurücknehmen lässt. */}
-          <select
-            aria-label="Jahr"
-            value={jahr}
-            onChange={(e) => router.push(`?teil=beitraege&jahr=${e.target.value}`)}
-          >
-            {[jahr + 1, jahr, jahr - 1, jahr - 2].map((j) => (
-              <option key={j} value={j}>
-                {j}
-              </option>
-            ))}
-          </select>
-        </div>
-      </div>
+      <h2 className="dpl">Beitrag</h2>
+      <p className="unterzeile">
+        {laufend
+          ? `Heute: ${laufend.beitragsart_name}${laufend.betrag_cent !== null ? `, ${formatCents(laufend.betrag_cent)} im Jahr` : ""}.`
+          : "Heute gilt keine Beitragsart – es entsteht kein Jahresbeitrag."}
+      </p>
 
-      {meldung && (
-        <Rueckmeldung meldung={meldung} />
-      )}
+      {meldung && <Rueckmeldung meldung={meldung} />}
 
-      {zugeordnet.length > 0 && (
-        <ul className="liste-gruppe" aria-label={`Zugeordnet ${jahr}`}>
-          {zugeordnet.map((z) => {
-            const betrag = z.override_amount_cents ?? z.preis_cents;
+      {zeilen.length > 0 && (
+        <ul className="liste-gruppe" aria-label="Zuordnungen">
+          {zeilen.map((z) => {
+            const kuenftig = z.gueltig_ab > heute;
             return (
-              <li key={z.fee_type_id}>
+              <li key={z.id}>
                 <Listenzeile
-                  titel={z.name}
+                  titel={z.beitragsart_name}
                   kontext={[
-                    z.override_amount_cents !== null && z.preis_cents !== null
-                      ? `Sonderbetrag statt ${formatCents(z.preis_cents)}`
-                      : null,
-                    z.note,
-                  ].filter(Boolean).join(" · ") || undefined}
-                  hinweis={betrag === null ? "—" : formatCents(betrag)}
-                  hinweisTon={z.override_amount_cents !== null ? "gold" : "leise"}
-                  aktuell={gewaehlt === z.fee_type_id}
-                  onClick={() => setGewaehlt(gewaehlt === z.fee_type_id ? null : z.fee_type_id)}
-                  pfeil={false}
+                    `ab ${isoDateLabel(z.gueltig_ab)}${z.gueltig_bis ? ` bis ${isoDateLabel(z.gueltig_bis)}` : ""}`,
+                    z.gemeinschaft !== "keine" ? "mit Beitragsgemeinschaft" : null,
+                    z.anteil_prozent !== null && z.anteil_prozent !== 100 ? `${z.anteil_prozent} % im Eintrittsjahr` : null,
+                    z.hinweis,
+                  ].filter(Boolean).join(" · ")}
+                  hinweis={z.betrag_cent !== null ? formatCents(z.betrag_cent) : undefined}
+                  hinweisTon={z === laufend ? "gruen" : "leise"}
                 />
-                {/* Keine Knöpfe in der Zeile: Entfernen erst nach dem Antippen */}
-                {gewaehlt === z.fee_type_id && (
+                {kuenftig && (
                   <Listenzeile
-                    titel="Entfernen"
+                    titel="Geplanten Wechsel entfernen"
+                    label="Geplanten Wechsel entfernen"
                     gefahr
                     pfeil={false}
-                    onClick={laeuft ? undefined : () => {
-                      loesen(z.fee_type_id);
-                      setGewaehlt(null);
-                    }}
+                    onClick={laeuft ? undefined : () => entfernen(z.id)}
                   />
                 )}
               </li>
@@ -135,54 +118,56 @@ export function BeitragsartenKarte({
       )}
 
       {!offen ? (
-        <button data-laden
-          className="knopf"
-          disabled={laeuft || verfuegbar.length === 0}
-          onClick={() => setOffen(true)}
-        >
-          Beitragsart zuordnen
+        <button data-laden className="knopf" disabled={laeuft} onClick={() => setOffen(true)}>
+          {laufend ? "Beitragsart wechseln" : "Beitragsart zuordnen"}
         </button>
       ) : (
         <form action={abschicken}>
-          <input type="hidden" name="mitglied" value={mitgliedId} />
-          <input type="hidden" name="jahr" value={jahr} />
+          <input type="hidden" name="person" value={personId} />
+          <input type="hidden" name="mitgliedschaft" value={mitgliedschaftId} />
           <div className="formraster">
             <label>
               <span>Beitragsart</span>
-              <select name="fee_type" required aria-label="Beitragsart">
-                <option value="">Auswählen…</option>
-                {verfuegbar.map((z) => (
-                  <option key={z.fee_type_id} value={z.fee_type_id}>
-                    {z.name}
-                    {z.preis_cents !== null ? ` (${formatCents(z.preis_cents)})` : ""}
+              <select name="beitragsart" required defaultValue="">
+                <option value="" disabled>Bitte wählen</option>
+                {beitragsarten.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {b.name}{b.preis_cent !== null ? ` – ${formatCents(b.preis_cent)}` : ""}
                   </option>
                 ))}
               </select>
             </label>
-            <label>
-              <span>Sonderbetrag</span>
-              <input name="override" placeholder="z. B. 0,00" inputMode="decimal" />
-              <span className="beschreibung">
-                Leer lassen, wenn der übliche Preis gilt.
-              </span>
+            {/* Die erste Art gilt ab dem Beginn der Mitgliedschaft, ohne Tag;
+                ein Wechsel gilt ab einem 1. Januar (beitragsart_zuordnen). */}
+            {!korrektur && zeilen.length > 0 && (
+              <label>
+                <span>Gilt ab</span>
+                <KapselFeld type="date" name="ab" defaultValue={naechsterJanuar} />
+              </label>
+            )}
+            <label className="breit">
+              <span>Hinweis <small className="freiwillig">(freiwillig)</small></span>
+              <input type="text" name="hinweis" placeholder="z. B. Ehrenmitglied seit 2020" />
             </label>
-            <label>
-              <span>Notiz</span>
-              <input name="note" placeholder="z. B. Ehrenmitglied seit 2020" />
-            </label>
+            {laufend && (
+              <label className="breit schalter-zeile">
+                <input
+                  type="checkbox"
+                  name="korrektur"
+                  className="schalter-feld"
+                  checked={korrektur}
+                  onChange={(e) => setKorrektur(e.target.checked)}
+                />
+                <span>Korrektur: ersetzt „{laufend.beitragsart_name}“ von Anfang an</span>
+              </label>
+            )}
           </div>
-
           <div className="detailkopf aktionen">
-            <button
-              type="button"
-              className="knopf leise"
-              disabled={laeuft}
-              onClick={() => setOffen(false)}
-            >
+            <button type="button" className="knopf leise" disabled={laeuft} onClick={() => setOffen(false)}>
               Abbrechen
             </button>
-            <button className="knopf" disabled={laeuft}>
-              <KnopfInhalt laedt={laeuft} ladetext="Wird zugeordnet…">Zuordnen</KnopfInhalt>
+            <button className="knopf haupt" disabled={laeuft}>
+              <KnopfInhalt laedt={laeuft} ladetext="Wird gespeichert…" erfolg={meldung?.ok}>Speichern</KnopfInhalt>
             </button>
           </div>
         </form>

@@ -10,12 +10,13 @@ export interface MitgliedZeile {
   nummer: string | null;
   email: string | null;
   beitragsart: string | null;
-  mannschaft: string | null;
+  /** Beginn der laufenden oder letzten Mitgliedschaft (ISO), sonst null. */
+  beginn: string | null;
   mandat: boolean;
   login: "aktiv" | "eingeladen" | "kein";
   loginText: string;
   offen: string | null;
-  /** Archiviert oder inaktiv, Rollen - steht klein unter dem Namen */
+  /** Stand (ausgetreten, gesperrt …) und Rollen - steht klein unter dem Namen */
   zusatz: string | null;
 }
 
@@ -23,13 +24,16 @@ export interface MitgliedZeile {
 const feld = (s: string | null) => `"${(s ?? "").replaceAll('"', '""')}"`;
 
 function csv(zeilen: MitgliedZeile[]): string {
-  const kopf = ["Nr.", "Vorname", "Nachname", "E-Mail", "Beitragsart", "Mannschaft", "Mandat", "Login", "Offen"];
+  const kopf = ["Nr.", "Vorname", "Nachname", "E-Mail", "Beitragsart", "Eintritt", "Mandat", "Zugang", "Offen"];
   const daten = zeilen.map((z) => [
-    z.nummer, z.vorname, z.nachname, z.email, z.beitragsart, z.mannschaft,
+    z.nummer, z.vorname, z.nachname, z.email, z.beitragsart, z.beginn ? datum(z.beginn) : null,
     z.mandat ? "gültig" : "fehlt", z.loginText, z.offen,
   ].map(feld).join(";"));
   return `\uFEFF${[kopf.map(feld).join(";"), ...daten].join("\r\n")}`;
 }
+
+/** "2026-04-01" -> "01.04.2026" */
+const datum = (iso: string) => iso.slice(0, 10).split("-").reverse().join(".");
 
 function herunterladen(zeilen: MitgliedZeile[]) {
   const url = URL.createObjectURL(new Blob([csv(zeilen)], { type: "text/csv;charset=utf-8" }));
@@ -52,7 +56,7 @@ export function MitgliederExport({ zeilen }: { zeilen: MitgliedZeile[] }) {
 
 /**
  * Die Mitgliedertabelle (Board VwMitglieder): Häkchen, Avatar, Name mit
- * Nummer, Beitragsart, Mannschaft, Mandat, Login und offener Betrag. Wer
+ * Nummer, Beitragsart, Eintritt, Mandat, Zugang und offener Betrag. Wer
  * Häkchen setzt, bekommt unten die schwebende Leiste mit E-Mail und Export.
  */
 export function MitgliederTabelle({ zeilen, sortLink, absteigend }: {
@@ -88,9 +92,9 @@ export function MitgliederTabelle({ zeilen, sortLink, absteigend }: {
           </span>
           <Link href={sortLink} tabIndex={-1}>Mitglied {absteigend ? "↓" : "↑"}</Link>
           <span>Beitragsart</span>
-          <span>Mannschaft</span>
+          <span>Eintritt</span>
           <span>Mandat</span>
-          <span>Login</span>
+          <span>Zugang</span>
           <span className="rechts">Offen</span>
         </div>
         <ul className="liste-gruppe" aria-label="Mitglieder">
@@ -116,7 +120,7 @@ export function MitgliederTabelle({ zeilen, sortLink, absteigend }: {
                 </span>
               </Link>
               <span className="spalte">{z.beitragsart ?? "–"}</span>
-              <span className="spalte">{z.mannschaft ?? "–"}</span>
+              <span className="spalte tnum">{z.beginn ? datum(z.beginn) : "–"}</span>
               <span className="spalte">
                 <span className={`mandat-marke ${z.mandat ? "gueltig" : "fehlt"}`}>{z.mandat ? "gültig" : "fehlt"}</span>
               </span>

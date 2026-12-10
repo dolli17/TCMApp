@@ -1,9 +1,9 @@
 import Link from "next/link";
 import {
-  adminTodos, berlinDay, blockingLabel, einzugGruppeTitel, eventTodos, formatCents, type ChargeKind, type DebitBatchStatus,
+  adminTodos, blockingLabel, einzuegeUebersichtLesen, eventTodos, formatCents, forderungenUebersichtLesen,
+  istOffeneForderung, klaerungenLesen, ohneMandatLesen,
 } from "@tcm/core";
-import { createServerSupabase, getCurrentMember } from "@/lib/supabase/server";
-import { alsEvent } from "@/lib/veranstaltungen";
+import { createServerSupabase, ichHolen } from "@/lib/supabase/server";
 import { Gruppenkopf, Listenzeile } from "@/components/Listenzeile";
 import { Symbol } from "@/components/Navigation";
 
@@ -61,144 +61,70 @@ function heuteInBerlin(): string {
 /**
  * Der Einstieg in die Verwaltung (Entwurf AdminUebersicht, docs/design/clubhaus)
  *
- * Vier Kennzahlen mit Sprungziel, der Stand des laufenden Einzugs, die
- * Anlage heute und rechts, was heute zu tun ist. Welcher Stand erreicht ist
- * und was auf die Liste gehoert, rechnet @tcm/core (einzugStand, adminTodos) -
- * aus dem, was die Datenbank liefert. Ob eingezogen werden darf, entscheidet
- * weiter allein die Datenbank.
+ * Vier Kennzahlen mit Sprungziel, die Anlage heute und rechts, was heute zu
+ * tun ist. Was auf die Liste gehört, rechnet @tcm/core (adminTodos,
+ * eventTodos) aus dem, was die Datenbank liefert: Anträge, Einzüge,
+ * Klärungen, Zahler ohne Mandat, Vorschau des nächsten Einzugs und
+ * Pfand-Hinweise. Ob eingezogen werden darf, entscheidet weiter allein die
+ * Datenbank.
  *
- * Nur Lesen. Jede Quelle wird fuer sich geladen; schlaegt eine fehl, zeigt
+ * Nur Lesen. Jede Quelle wird für sich geladen; schlägt eine fehl, zeigt
  * nur ihr Abschnitt den Fehler.
  */
 export default async function VerwaltungSeite() {
   const supabase = await createServerSupabase();
   const heute = heuteInBerlin();
+  const jetzt = new Date();
 
   const jahresbeginn = `${heute.slice(0, 4)}-01-01`;
   const [
-    antraegeRes, mitgliederRes, plaetzeRes, planRes, forderungenRes, laeufeRes, monateRes,
-    neuRes, mandateRes, aktiveRes, eventRes, angemeldet, verwaltungEventsRes,
+    antraegeRes, mitgliederRes, plaetzeRes, planRes, forderungenRes, einzuegeRes, klaerungenRes, ohneMandatRes,
+    einzugstagRes, pfandRes, automatischRes, eventsRes, angemeldet,
   ] = await Promise.all([
-    supabase
-      .from("membership_applications")
-      .select("submitted_at", { count: "exact" })
-      .eq("status", "new")
-      .order("submitted_at")
-      .limit(1),
-    supabase
-      .from("members")
-      .select("id", { count: "exact", head: true })
-      .eq("status", "active"),
-    supabase.from("courts").select("id, name").eq("active", true).order("position"),
-    supabase.rpc("day_schedule", { p_date: heute }),
-    supabase
-      .from("charges")
-      .select("kind, period_label, event_id, amount_cents, status, due_date, debit_items(result), events(title), members!charges_member_id_fkey(first_name, last_name)")
-      .in("status", ["open", "notified", "returned"]),
-    supabase.rpc("debit_batch_overview", { p_limit: 6 }),
-    supabase.from("billing_periods").select("id, year, month, status").in("status", ["open", "closed"]),
-    supabase
-      .from("memberships")
-      .select("id", { count: "exact", head: true })
-      .gte("started_on", jahresbeginn),
-    supabase.from("sepa_mandates").select("member_id").eq("status", "active"),
-    supabase.from("members").select("id").eq("status", "active"),
-    supabase
-      .from("events")
-      .select("id, title, starts_at, max_participants, event_registrations(id, cancelled_at)")
-      .eq("status", "published")
-      .gte("starts_at", new Date().toISOString())
-      .order("starts_at")
-      .limit(1)
-      .maybeSingle(),
-    getCurrentMember(),
-    supabase.rpc("event_verwaltung"),
+    supabase.rpc("antraege_uebersicht", { p_filter: "offen" }),
+    supabase.rpc("personen_uebersicht", { p_filter: "mitglieder", p_limit: 1000 }),
+    supabase.rpc("plaetze_aktiv"),
+    supabase.rpc("tagesplan", { p_tag: heute }),
+    supabase.rpc("forderungen_uebersicht", { p_filter: { grenze: 5000 } }),
+    supabase.rpc("einzuege_uebersicht", { p_grenze: 6 }),
+    supabase.rpc("klaerungen"),
+    supabase.rpc("ohne_mandat"),
+    supabase.rpc("naechster_einzugstag"),
+    supabase.rpc("pfand_hinweise"),
+    supabase.from("einstellungen").select("wert").eq("schluessel", "einzug.automatisch").maybeSingle(),
+    supabase.rpc("veranstaltungen_uebersicht"),
+    ichHolen(),
   ]);
 
+  // Die Vorschau braucht den Einzugstag.
+  const einzugstag = einzugstagRes.error ? null : (einzugstagRes.data ?? null);
+  const vorschauRes = einzugstag ? await supabase.rpc("einzug_vorschau", { p_einzugstag: einzugstag }) : null;
+
   // --- Kennzahlen ----------------------------------------------------------
-  const offeneAntraege = antraegeRes.count ?? 0;
+  const antraege = antraegeRes.data ?? [];
+  const offeneAntraege = antraege.filter((a) => a.offene > 0 && !a.spam).length;
   const plaetze = plaetzeRes.data ?? [];
   const belegung = planRes.data ?? [];
-  const forderungen = forderungenRes.data ?? [];
-  const offenSumme = forderungen.reduce((s, f) => s + f.amount_cents, 0);
-
-  // --- Der laufende Einzug -----------------------------------------------
-  const offeneLaeufe = (laeufeRes.data ?? []).filter((l) => l.status !== "completed" && l.item_count > 0);
-  const lauf = offeneLaeufe[0] ?? null;
-  const laufHref = lauf ? `/admin/finanzen/einzuege/${lauf.id}` : "/admin/finanzen?abschnitt=einzuege";
-
-  // Was in keinem Einzug steckt und noch eingezogen werden kann.
-  const imEinzug = (f: (typeof forderungen)[number]) =>
-    (f.debit_items ?? []).some((i) => i.result === "pending" || i.result === "settled");
-  const ohneEinzug = forderungen.filter((f) => f.status !== "returned" && !imEinzug(f));
-
-  // Fuer "Heute zu tun" zaehlt der Einzug, bei dem etwas zu tun ist - nicht
-  // der juengste.
-  const dran =
-    offeneLaeufe.find((l) => l.status === "draft") ??
-    offeneLaeufe.find((l) => l.status === "generated") ??
-    null;
-
-  // Angekuendigt, aber in keinem Einzug: das gibt es nur noch aus der alten
-  // Kasse, in der Ankuendigung und Lauf getrennt waren.
-  const angekuendigtOhne = ohneEinzug.filter((f) => f.status === "notified");
-  const notice = angekuendigtOhne.length === 0 ? null : {
-    count: angekuendigtOhne.length,
-    totalCents: angekuendigtOhne.reduce((s, f) => s + f.amount_cents, 0),
-    dueDate: angekuendigtOhne.reduce((max, f) => (f.due_date && f.due_date > max ? f.due_date : max), ""),
-    groups: [...new Set(angekuendigtOhne.map((f) =>
-      einzugGruppeTitel({
-        kind: f.kind as ChargeKind, period_label: f.period_label, ruecklaeufer: false,
-        event_id: f.event_id, titel: f.events?.title ?? null,
-      })))].sort(),
-  };
+  const forderungen = (forderungenRes.error ? [] : forderungenUebersichtLesen(forderungenRes.data)).filter(istOffeneForderung);
+  const offenSumme = forderungen.reduce((s, f) => s + f.betrag_cent, 0);
+  const ohneMandat = ohneMandatRes.error ? [] : ohneMandatLesen(ohneMandatRes.data);
 
   // --- Heute zu tun --------------------------------------------------------
-  // Genauer wie im Board: wer zurückgebucht wurde, was im Einzug steckt,
-  // was im abzurechnenden Getränkemonat entnommen wurde.
-  const zurueck = forderungen.filter((f) => f.status === "returned");
-  const aeltester = antraegeRes.data?.[0]?.submitted_at;
-  const tageSeit = (iso: string) =>
-    Math.max(0, Math.round((Date.parse(`${heute}T12:00:00Z`) - Date.parse(`${berlinDay(new Date(iso))}T12:00:00Z`)) / 86_400_000));
-  const [jahrHeute, monatHeute] = heute.split("-").map(Number) as [number, number];
-  const vorbeiMonate = (monateRes.data ?? []).filter((m) => m.year * 12 + m.month < jahrHeute * 12 + monatHeute);
-  const entnahmen = await Promise.all(vorbeiMonate.map(async (m) => {
-    const { data, count } = await supabase
-      .from("drink_purchases")
-      .select("member_id, total_cents", { count: "exact" })
-      .eq("billing_period_id", m.id)
-      .is("voided_at", null)
-      .limit(5000);
-    const zeilen = data ?? [];
-    // Nur wenn alle Zeilen da sind, stimmen Mitglieder und Summe; sonst nur die Zahl.
-    const vollstaendig = count !== null && zeilen.length === count;
-    return {
-      year: m.year, month: m.month, entries: count ?? zeilen.length,
-      members: vollstaendig ? new Set(zeilen.map((z) => z.member_id)).size : undefined,
-      totalCents: vollstaendig ? zeilen.reduce((s, z) => s + (z.total_cents ?? 0), 0) : undefined,
-    };
-  }));
   const aufgaben = adminTodos({
-    today: heute,
-    openApplications: offeneAntraege,
-    notice: notice?.dueDate ? notice : null,
-    batchStatus: (dran?.status as DebitBatchStatus | undefined) ?? null,
-    batchHref: dran ? `/admin/finanzen/einzuege/${dran.id}` : laufHref,
-    returnedCharges: forderungen.filter((f) => f.status === "returned").length,
-    openDrinkMonths: (monateRes.data ?? []).filter((m) => m.status === "open"),
-    closedDrinkMonths: (monateRes.data ?? []).filter((m) => m.status === "closed"),
-    details: {
-      returnedNames: [...new Set(zurueck.map((f) => [f.members?.first_name, f.members?.last_name].filter(Boolean).join(" ")).filter(Boolean))],
-      returnedTotalCents: zurueck.reduce((s, f) => s + f.amount_cents, 0),
-      oldestApplicationDays: aeltester ? tageSeit(aeltester) : undefined,
-      batch: dran?.status === "draft" && dran.collection_date
-        ? { collectionDate: dran.collection_date, count: dran.positionen, totalCents: dran.total_cents }
-        : undefined,
-      drinkMonths: entnahmen,
-    },
+    heute,
+    antraege,
+    einzuege: einzuegeRes.error ? [] : einzuegeUebersichtLesen(einzuegeRes.data),
+    klaerungen: klaerungenRes.error ? [] : klaerungenLesen(klaerungenRes.data),
+    ohne_mandat: ohneMandat,
+    // Ohne Eintrag gilt der Standard der Datenbank: automatisch.
+    einzug_automatisch: automatischRes.data ? automatischRes.data.wert !== false : true,
+    naechster_einzugstag: einzugstag,
+    einzug_vorschau: vorschauRes?.data ?? [],
+    pfand_hinweise: pfandRes.data ?? [],
   });
   // Veranstaltungen: einziehen, Stunden gutschreiben (früher „Zu tun“ auf der Veranstaltungsseite)
-  const eventAufgaben = eventTodos((verwaltungEventsRes.data ?? []).map(alsEvent), new Date()).map((t) => ({
+  const veranstaltungen = eventsRes.data ?? [];
+  const eventAufgaben = eventTodos(veranstaltungen, jetzt).map((t) => ({
     key: `event-${t.key}`,
     title: t.title,
     text: t.text,
@@ -207,19 +133,21 @@ export default async function VerwaltungSeite() {
     action: t.marke,
   }));
   aufgaben.push(...eventAufgaben);
-  const aufgabenFehler = antraegeRes.error ?? forderungenRes.error ?? monateRes.error;
+  const aufgabenFehler =
+    antraegeRes.error ?? einzuegeRes.error ?? klaerungenRes.error ?? ohneMandatRes.error ?? pfandRes.error ?? vorschauRes?.error;
 
   // --- Kennzahlen (Board Eingang) -----------------------------------------
-  const mitMandat = new Set((mandateRes.data ?? []).map((m) => m.member_id));
-  const ohneMandat = (aktiveRes.data ?? []).filter((m) => !mitMandat.has(m.id)).length;
-  const naechste = eventRes.data;
-  const angemeldete = (naechste?.event_registrations ?? []).filter((r) => !r.cancelled_at).length;
+  const mitglieder = (mitgliederRes.data ?? []).filter((m) => m.stand === "mitglied");
+  const neuDiesesJahr = mitglieder.filter((m) => (m.beginn ?? "") >= jahresbeginn).length;
+  const naechste = veranstaltungen
+    .filter((e) => e.stand === "veroeffentlicht" && e.beginn >= jetzt.toISOString())
+    .sort((a, b) => a.beginn.localeCompare(b.beginn))[0];
 
   const kennzahlen = [
     {
-      label: "Aktive Mitglieder",
-      wert: mitgliederRes.error ? "–" : String(mitgliederRes.count ?? 0),
-      info: neuRes.error ? "" : `+${neuRes.count ?? 0} seit Jahresbeginn`,
+      label: "Mitglieder",
+      wert: mitgliederRes.error ? "–" : String(mitglieder.length),
+      info: mitgliederRes.error ? "" : `+${neuDiesesJahr} seit Jahresbeginn`,
       href: "/admin/mitglieder",
     },
     {
@@ -230,15 +158,15 @@ export default async function VerwaltungSeite() {
     },
     {
       label: "Ohne Mandat",
-      wert: mandateRes.error || aktiveRes.error ? "–" : String(ohneMandat),
-      info: "aktive ohne SEPA-Mandat",
+      wert: ohneMandatRes.error ? "–" : String(ohneMandat.length),
+      info: "Zahler mit Offenem, ohne SEPA-Mandat",
       href: "/admin/mitglieder?art=ohne-mandat",
     },
     {
       label: "Nächste Veranstaltung",
-      wert: naechste ? `${TAG_MONAT.format(new Date(naechste.starts_at))}` : "–",
+      wert: naechste ? `${TAG_MONAT.format(new Date(naechste.beginn))}` : "–",
       info: naechste
-        ? `${naechste.title} · ${angemeldete}${naechste.max_participants ? ` von ${naechste.max_participants}` : " angemeldet"}`
+        ? `${naechste.titel} · ${naechste.personen}${naechste.plaetze ? ` von ${naechste.plaetze}` : " angemeldet"}`
         : "keine geplant",
       href: naechste ? `/admin/veranstaltungen/${naechste.id}` : "/admin/veranstaltungen",
     },
@@ -248,16 +176,16 @@ export default async function VerwaltungSeite() {
   const platzName = new Map(plaetze.map((p) => [p.id, p.name]));
   const gruppen = new Map<string, { von: string; bis: string; art: string; ton: string; text: string; plaetze: string[]; anzahl: number }>();
   for (const b of belegung) {
-    const serie = b.series_id !== null;
-    const sperre = b.kind === "blocking" && !serie;
+    const serie = b.serie_id !== null;
+    const sperre = b.sorte === "sperrung" && !serie;
     const art = serie ? "Serie" : sperre ? blockingLabel(b).kategorie : "Buchung";
     const ton = serie ? "blau" : sperre ? (art === "Verbandsspiel" ? "gelb" : "rot") : "grau";
-    const text = serie ? (b.title ?? b.type_name) : sperre ? (blockingLabel(b).grund ?? art) : "";
-    const schluessel = `${b.starts_at}|${b.ends_at}|${art}|${text}`;
+    const text = serie ? (b.titel ?? b.art_name) : sperre ? (blockingLabel(b).grund ?? art) : "";
+    const schluessel = `${b.beginn}|${b.ende}|${art}|${text}`;
     const g = gruppen.get(schluessel) ?? {
-      von: b.starts_at, bis: b.ends_at, art, ton, text, plaetze: [], anzahl: 0,
+      von: b.beginn, bis: b.ende, art, ton, text, plaetze: [], anzahl: 0,
     };
-    const name = platzName.get(b.court_id);
+    const name = platzName.get(b.platz_id);
     if (name && !g.plaetze.includes(name)) g.plaetze.push(name);
     g.anzahl += 1;
     gruppen.set(schluessel, g);
@@ -265,7 +193,7 @@ export default async function VerwaltungSeite() {
   const heutePlaetze = [...gruppen.values()].sort((a, b) => a.von.localeCompare(b.von));
   const anlageFehler = plaetzeRes.error ?? planRes.error;
 
-  const vorname = angemeldet?.member?.first_name ?? "";
+  const vorname = angemeldet?.ich.person?.vorname ?? "";
 
   return (
     <div className="verwaltung uebersicht eingang">

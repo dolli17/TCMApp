@@ -1,8 +1,12 @@
 import Link from "next/link";
 import { ZurueckKnopf } from "@/components/ZurueckKnopf";
 import type { ReactNode } from "react";
-import { CHARGE_KIND_LABEL, EINLADUNGS_STATUS_TEXT, formatCents, PROTOKOLL_BEREICHE, protokollBereich, rollenMarken } from "@tcm/core";
-import { ladeEinladungsstatus } from "@/lib/einladungen";
+import {
+  beschriftung, CHARGE_KIND_LABEL, EINLADUNGS_STATUS_TEXT, formatCents, FORDERUNGSSTAND, forderungenUebersichtLesen,
+  istOffeneForderung, kuendigungStand, personAkteLesen, personFinanzenLesen, protokollVorgang, rollenMarken,
+  type Forderungsart,
+} from "@tcm/core";
+import { ladeAnmeldungStand, ladeEinladungsstatus } from "@/lib/einladungen";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { NotizFeld, NotizLoeschen } from "@/components/NotizFeld";
 
@@ -47,22 +51,7 @@ const REITER_ARTEN: Record<Exclude<VerlaufReiter, "">, Art[]> = {
   aenderungen: ["aenderung"],
 };
 
-const TABELLE: Record<string, string> = {
-  members: "Stammdaten",
-  memberships: "Mitgliedschaft",
-  member_roles: "Rolle",
-  member_fees: "Beitragsart",
-  bank_accounts: "Bankverbindung",
-  sepa_mandates: "SEPA-Mandat",
-  member_attribute_values: "Merkmal",
-};
-const FELD: Record<string, string> = {
-  first_name: "Vorname", last_name: "Nachname", birthday: "Geburtstag", email: "E-Mail", phone: "Telefon",
-  mobile: "Mobil", street: "Straße", postcode: "PLZ", city: "Ort", status: "Status", team_id: "Mannschaft",
-  tennis_lk: "LK", is_team_captain: "Mannschaftsführer", notes: "Notizen", playing_right: "Spielrecht",
-  emergency_contact_name: "Notfallkontakt", role: "Rolle", started_on: "Eintritt", ended_on: "Austritt",
-};
-const SPIELRECHT: Record<string, string> = { none: "keine Teilnahme", own_club: "TC Muckensturm", second_club: "Zweitverein" };
+const SPIELRECHT: Record<string, string> = { keins: "keine Teilnahme", eigener_verein: "TC Muckensturm", zweitverein: "Zweitverein" };
 
 const ZONE = "Europe/Berlin";
 const tagSchluessel = (iso: string) => new Intl.DateTimeFormat("sv-SE", { timeZone: ZONE }).format(new Date(iso));
@@ -86,13 +75,13 @@ function tagTitel(schluessel: string, heute: string, gestern: string): string {
   return new Intl.DateTimeFormat("de-DE", { weekday: "long", day: "numeric", month: "long", year: mitJahr ? "numeric" : undefined }).format(d);
 }
 
-/** Notizen der Verwaltung, je Notiz ein Eintrag (member_note_entries). */
-function notizEintraege(notizen: { id: string; body: string; author_name: string | null; created_at: string }[]): Eintrag[] {
+/** Notizen der Verwaltung, je Notiz ein Eintrag (notizen). */
+function notizEintraege(notizen: { id: string; text: string; verfasser_name: string | null; angelegt_am: string }[]): Eintrag[] {
   return notizen.map((n) => ({
     art: "notiz",
-    wann: n.created_at,
-    titel: n.author_name ? `Notiz von ${n.author_name}` : "Notiz",
-    notiz: n.body,
+    wann: n.angelegt_am,
+    titel: n.verfasser_name ? `Notiz von ${n.verfasser_name}` : "Notiz",
+    notiz: n.text,
     notizId: n.id,
   }));
 }
@@ -114,132 +103,144 @@ export async function MitgliedAkte({ id, herkunft, reiter }: {
   const jahresbeginn = `${jahr}-01-01`;
 
   const [
-    mitgliedRes, mitgliedschaftRes, beitraegeRes, chargesRes, finanzenRes, dienstRes, dienstEintraegeRes,
-    zugangRes, aenderungenRes, notizenRes, spieleRes, eigeneRes, getraenkeRes, anmeldungenRes,
+    akteRes, forderungenRes, finanzenRes, dienstRes, dienstEintraegeRes, aenderungenRes, notizenRes, spieleRes,
+    eigeneRes, getraenkeRes, anmeldungenRes, stand,
   ] = await Promise.all([
-    supabase
-      .from("members")
-      .select("id, first_name, last_name, birthday, email, phone, mobile, street, postcode, city, status, auth_user_id, login_disabled_at, onboarding_completed_at, emergency_contact_name, emergency_contact_relation, tennis_lk, playing_right, playing_right_since, is_trainer, is_team_captain, created_at, teams(name), member_roles!member_roles_member_id_fkey(role)")
-      .eq("id", id)
-      .maybeSingle(),
-    supabase.from("memberships").select("number, started_on, ended_on").eq("member_id", id).order("started_on", { ascending: false }).limit(1).maybeSingle(),
-    supabase.from("member_fees").select("fee_types(name, code)").eq("member_id", id).eq("year", jahr),
-    supabase.from("charges").select("id, description, kind, amount_cents, status, due_date, created_at").eq("member_id", id).order("created_at", { ascending: false }).limit(40),
-    supabase.rpc("member_finances", { p_member_id: id }),
-    supabase.rpc("work_duty_overview", { p_year: jahr }),
-    supabase.from("work_duty_entries").select("worked_on, hours, description").eq("member_id", id).order("worked_on", { ascending: false }).limit(10),
-    supabase.rpc("member_login_state", { p_member_id: id }),
+    supabase.rpc("person_akte", { p_person_id: id }),
+    supabase.rpc("forderungen_uebersicht", { p_filter: { person_id: id, grenze: 500 } }),
+    supabase.rpc("person_finanzen", { p_person: id }),
+    supabase.rpc("arbeitsdienst_uebersicht", { p_jahr: jahr }),
+    supabase.from("arbeitsstunden").select("tag, stunden, beschreibung").eq("person_id", id).order("tag", { ascending: false }).limit(10),
     // Notizen stehen schon als eigene Einträge im Verlauf.
-    supabase.from("change_log").select("id, table_name, action, diff, changed_at").eq("member_id", id).neq("table_name", "member_note_entries").order("changed_at", { ascending: false }).limit(30),
-    supabase.from("member_note_entries").select("id, body, author_name, created_at").eq("member_id", id).order("created_at", { ascending: false }).limit(100),
-    supabase.from("booking_players").select("booking_id, bookings(slot, status, kind, title, courts(name), booking_players(member_id, guest_name, members(first_name, last_name)))").eq("member_id", id).order("created_at", { ascending: false }).limit(60),
-    supabase.from("bookings").select("id, slot, status, kind, title, created_at, courts(name)").eq("member_id", id).order("created_at", { ascending: false }).limit(60),
-    supabase.from("drink_purchases").select("created_at, quantity, total_cents, unit_price_cents, voided_at, drink_items(name)").eq("member_id", id).gte("created_at", jahresbeginn).order("created_at", { ascending: false }).limit(200),
-    supabase.from("event_registrations").select("registered_at, status, events(title, starts_at)").eq("member_id", id).order("registered_at", { ascending: false }).limit(30),
+    supabase.from("protokoll").select("id, tabelle, zeile_id, betrifft_id, aktion, aenderung, ereignis, kennung, gehandelt_von, gehandelt_als, geaendert_am").eq("betrifft_id", id).neq("tabelle", "notizen").neq("aktion", "gelesen").order("geaendert_am", { ascending: false }).limit(30),
+    supabase.rpc("notizen", { p_person_id: id }),
+    supabase.from("mitspieler").select("belegung_id, belegungen(zeit, storniert_am, sorte, titel, plaetze(name), mitspieler(person_id, gast_name, personen(vorname, nachname)))").eq("person_id", id).order("angelegt_am", { ascending: false }).limit(60),
+    supabase.from("belegungen").select("id, zeit, storniert_am, sorte, titel, angelegt_am, plaetze(name)").eq("person_id", id).order("angelegt_am", { ascending: false }).limit(60),
+    supabase.from("entnahmen").select("angelegt_am, menge, summe_cent, einzelpreis_cent, storniert_am, getraenke(name)").eq("person_id", id).gte("angelegt_am", jahresbeginn).order("angelegt_am", { ascending: false }).limit(200),
+    supabase.from("anmeldungen").select("angemeldet_am, stand, veranstaltungen(titel, beginn)").eq("person_id", id).order("angemeldet_am", { ascending: false }).limit(30),
+    ladeAnmeldungStand([id]),
   ]);
 
-  const m = mitgliedRes.data;
-  if (!m) return <div className="hinweis fehler">Dieses Mitglied gibt es nicht.</div>;
+  if (akteRes.error || !akteRes.data) return <div className="hinweis fehler">Diese Person gibt es nicht.</div>;
+  const akte = personAkteLesen(akteRes.data);
+  const m = akte.person;
 
-  const s = mitgliedschaftRes.data;
-  const arten = (beitraegeRes.data ?? []).map((b) => b.fee_types?.name).filter(Boolean) as string[];
-  const charges = chargesRes.data ?? [];
-  const offen = charges.filter((c) => ["open", "notified", "returned"].includes(c.status));
-  const offenSumme = offen.reduce((x, c) => x + c.amount_cents, 0);
-  const aeltesteOffen = [...offen].sort((a, b) => (a.due_date ?? a.created_at).localeCompare(b.due_date ?? b.created_at))[0];
-  const finanzen = finanzenRes.data ?? [];
-  const mandatAktiv = finanzen.some((f) => f.mandat_status === "active" && f.mandate_id);
-  const dienst = (dienstRes.data ?? []).find((d) => d.member_id === id) ?? null;
-  const zugang = zugangRes.data?.[0] ?? null;
-  const hatLogin = Boolean(m.auth_user_id);
-  const gesperrt = hatLogin && Boolean(m.login_disabled_at);
-  const einladung = m.onboarding_completed_at ? null : (await ladeEinladungsstatus([id])).get(id) ?? null;
-  const name = `${m.first_name} ${m.last_name}`;
-  const kurz = `${m.first_name.charAt(0)}${m.last_name.charAt(0)}`.toUpperCase();
+  const s = akte.mitgliedschaften[0] ?? null;
+  const ende = s ? kuendigungStand(s, jetzt) : null;
+  // Die heute gültige Beitragsart der Mitgliedschaft
+  const { data: zuordnungen } = s ? await supabase.rpc("beitragszuordnungen", { p_mitgliedschaft_id: s.id }) : { data: [] };
+  const heuteTag = tagSchluessel(jetzt.toISOString());
+  const art = (zuordnungen ?? []).find((z) => z.gueltig_ab <= heuteTag && (!z.gueltig_bis || z.gueltig_bis >= heuteTag));
+  const forderungen = forderungenRes.error ? [] : forderungenUebersichtLesen(forderungenRes.data);
+  const offen = forderungen.filter(istOffeneForderung);
+  const offenSumme = offen.reduce((x, c) => x + c.betrag_cent, 0);
+  const aeltesteOffen = [...offen].sort((a, b) => a.faellig_ab.localeCompare(b.faellig_ab))[0];
+  const finanzen = finanzenRes.error ? null : personFinanzenLesen(finanzenRes.data);
+  const mandatAktiv = Boolean(finanzen?.mandate.some((f) => f.stand === "aktiv"));
+  const zahler = finanzen?.zahler ?? null;
+  const dienst = (dienstRes.data ?? []).find((d) => d.person_id === id) ?? null;
+  const zugang = stand.get(id) ?? null;
+  const hatLogin = Boolean(zugang?.hat_zugang ?? m.auth_user_id);
+  const gesperrt = Boolean(m.gesperrt_am);
+  const einladung = hatLogin && !m.onboarding_abgeschlossen_am ? (await ladeEinladungsstatus([id])).get(id) ?? null : null;
+  const name = `${m.vorname} ${m.nachname}`;
+  const kurz = `${m.vorname.charAt(0)}${m.nachname.charAt(0)}`.toUpperCase();
   const teil = (t: string) => `/admin/mitglieder/${id}?teil=${t}`;
-  const telefon = m.mobile?.trim() || m.phone?.trim() || null;
-  const alter = m.birthday ? Math.floor((jetzt.getTime() - new Date(`${m.birthday}T12:00:00Z`).getTime()) / (365.2425 * 864e5)) : null;
-  const rollen = rollenMarken({ roles: m.member_roles.map((r) => r.role), is_trainer: m.is_trainer, is_team_captain: m.is_team_captain });
+  const telefon = m.mobil?.trim() || m.telefon?.trim() || null;
+  const alter = m.geburtsdatum ? Math.floor((jetzt.getTime() - new Date(`${m.geburtsdatum}T12:00:00Z`).getTime()) / (365.2425 * 864e5)) : null;
+  const rollen = rollenMarken(akte.rollen.map((r) => r.rolle));
+  const vertreten = akte.vertretungen.filter((v) => v.gueltig && v.vertretene_id === id);
+  const vertritt = akte.vertretungen.filter((v) => v.gueltig && v.vertreter_id === id);
 
   // Buchungen: als Spieler eingetragen oder selbst gebucht (Training, Sperre)
   const buchungen = new Map<string, Eintrag>();
   let buchungenJahr = 0;
   for (const p of spieleRes.data ?? []) {
-    const b = p.bookings;
-    const g = b ? slotGrenzen(b.slot) : null;
-    if (!b || !g || b.status === "cancelled") continue;
+    const b = p.belegungen;
+    const g = b ? slotGrenzen(b.zeit) : null;
+    if (!b || !g || b.storniert_am) continue;
     if (g.von >= jahresbeginn) buchungenJahr += 1;
-    const andere = (b.booking_players ?? [])
-      .filter((x) => x.member_id !== id)
-      .map((x) => (x.members ? `${x.members.first_name} ${x.members.last_name}` : x.guest_name ? `${x.guest_name} (Gast)` : null))
+    const andere = (b.mitspieler ?? [])
+      .filter((x) => x.person_id !== id)
+      .map((x) => (x.personen ? `${x.personen.vorname} ${x.personen.nachname}` : x.gast_name ? `${x.gast_name} (Gast)` : null))
       .filter(Boolean);
-    const form = (b.booking_players ?? []).length > 2 ? "Doppel" : "Einzel";
-    buchungen.set(p.booking_id, {
+    const form = (b.mitspieler ?? []).length > 2 ? "Doppel" : "Einzel";
+    buchungen.set(p.belegung_id, {
       art: "buchung",
       wann: g.von,
-      titel: `${b.courts?.name ?? "Platz"} gebucht`,
+      titel: `${b.plaetze?.name ?? "Platz"} gebucht`,
       text: `${kurzTag(g.von)}, ${uhrzeit(g.von)} · ${form}${andere.length ? ` mit ${andere.join(", ")}` : ""}`,
     });
   }
   for (const b of eigeneRes.data ?? []) {
-    const g = slotGrenzen(b.slot);
-    if (!g || b.status === "cancelled" || buchungen.has(b.id)) continue;
+    const g = slotGrenzen(b.zeit);
+    if (!g || b.storniert_am || buchungen.has(b.id)) continue;
     buchungen.set(b.id, {
       art: "buchung",
       wann: g.von,
-      titel: `${b.courts?.name ?? "Platz"} · ${b.title ?? (b.kind === "blocking" ? "Sperre" : "Buchung")}`,
+      titel: `${b.plaetze?.name ?? "Platz"} · ${b.titel ?? (b.sorte === "sperrung" ? "Sperre" : "Buchung")}`,
       text: `${kurzTag(g.von)}, ${uhrzeit(g.von)}–${uhrzeit(g.bis)}`,
     });
   }
 
-  const getraenke = (getraenkeRes.data ?? []).filter((g) => !g.voided_at);
-  const getraenkeSumme = getraenke.reduce((x, g) => x + (g.total_cents ?? g.unit_price_cents * g.quantity), 0);
-  const anmeldungen = (anmeldungenRes.data ?? []).filter((a) => a.status !== "cancelled");
-  const veranstaltungenJahr = anmeldungen.filter((a) => (a.events?.starts_at ?? "") >= jahresbeginn).length;
+  const getraenke = (getraenkeRes.data ?? []).filter((g) => !g.storniert_am);
+  const getraenkSumme = (g: (typeof getraenke)[number]) => g.summe_cent ?? g.einzelpreis_cent * g.menge;
+  const getraenkeSumme = getraenke.reduce((x, g) => x + getraenkSumme(g), 0);
+  const anmeldungen = (anmeldungenRes.data ?? []).filter((a) => a.stand !== "abgemeldet");
+  const veranstaltungenJahr = anmeldungen.filter((a) => (a.veranstaltungen?.beginn ?? "") >= jahresbeginn).length;
+
+  // Namen für die Sätze des Protokolls: wer gehandelt hat, aus dem Verzeichnis.
+  const aenderungen = aenderungenRes.data ?? [];
+  const handelnde = [...new Set(aenderungen.map((a) => a.gehandelt_von).filter((x): x is string => Boolean(x)))];
+  const { data: personen } = handelnde.length
+    ? await supabase.from("personen").select("id, vorname, nachname").in("id", handelnde)
+    : { data: [] };
+  const namen = new Map((personen ?? []).map((p) => [p.id, `${p.vorname} ${p.nachname}`]));
+  namen.set(id, name);
 
   const alle: Eintrag[] = [
     ...buchungen.values(),
     ...notizEintraege(notizenRes.data ?? []),
     ...getraenke.slice(0, 15).map((g): Eintrag => ({
       art: "getraenk",
-      wann: g.created_at,
+      wann: g.angelegt_am,
       titel: "Getränk eingetragen",
-      text: `${g.quantity > 1 ? `${g.quantity}× ` : ""}${g.drink_items?.name ?? "Getränk"} · ${formatCents(g.total_cents ?? g.unit_price_cents * g.quantity)}`,
+      text: `${g.menge > 1 ? `${g.menge}× ` : ""}${g.getraenke?.name ?? "Getränk"} · ${formatCents(getraenkSumme(g))}`,
     })),
-    ...charges.slice(0, 20).map((c): Eintrag => ({
-      art: "geld",
-      wann: c.created_at,
-      titel: c.description,
-      text: `${formatCents(c.amount_cents)} · ${CHARGE_KIND_LABEL[c.kind] ?? c.kind} · ${
-        { open: "offen", notified: "angekündigt", submitted: "im Einzug", settled: "bezahlt", returned: "zurückgebucht", waived: "erlassen" }[c.status] ?? c.status
-      }${c.status !== "settled" && c.status !== "waived" && !mandatAktiv ? ", kein Mandat" : ""}`,
-      ton: c.status === "returned" || (c.status === "open" && !mandatAktiv) ? "rot" : undefined,
-    })),
-    ...(aenderungenRes.data ?? []).slice(0, reiter === "aenderungen" ? 30 : 8).map((a): Eintrag => {
-      const felder = a.diff && typeof a.diff === "object" && !Array.isArray(a.diff)
-        ? Object.keys(a.diff).filter((k) => !k.startsWith("_")).map((k) => FELD[k] ?? null).filter(Boolean)
-        : [];
-      const bereich = protokollBereich(a.table_name);
-      const was = TABELLE[a.table_name] ?? (bereich ? PROTOKOLL_BEREICHE[bereich].titel : "Datensatz");
+    ...forderungen.slice(0, 20).map((c): Eintrag => {
+      const offenUndOhneMandat = istOffeneForderung(c) && !c.hat_mandat;
+      return {
+        art: "geld",
+        wann: `${c.faellig_ab.slice(0, 10)}T12:00:00Z`,
+        ganztags: true,
+        titel: c.bezeichnung,
+        text: `${formatCents(c.betrag_cent)} · ${CHARGE_KIND_LABEL[c.art as Forderungsart] ?? c.art} · ${
+          beschriftung(FORDERUNGSSTAND, c.stand).bezeichnung.toLowerCase()
+        }${offenUndOhneMandat ? ", kein Mandat" : ""}`,
+        ton: c.stand === "ruecklaeufer" || c.stand === "zur_klaerung" || offenUndOhneMandat ? "rot" : undefined,
+      };
+    }),
+    ...aenderungen.slice(0, reiter === "aenderungen" ? 30 : 8).map((a): Eintrag => {
+      const satz = protokollVorgang(a, (x) => namen.get(x));
       return {
         art: "aenderung",
-        wann: a.changed_at,
-        titel: `${was} ${a.action === "INSERT" ? "angelegt" : a.action === "DELETE" ? "entfernt" : "geändert"}`,
-        text: felder.length ? felder.slice(0, 4).join(", ") : undefined,
+        wann: a.geaendert_am,
+        titel: satz.charAt(0).toUpperCase() + satz.slice(1),
+        text: a.gehandelt_von && a.gehandelt_von !== id ? `von ${namen.get(a.gehandelt_von) ?? "der Verwaltung"}` : undefined,
       };
     }),
     ...(dienstEintraegeRes.data ?? []).map((d): Eintrag => ({
       art: "dienst",
-      wann: `${d.worked_on}T12:00:00Z`,
+      wann: `${d.tag}T12:00:00Z`,
       ganztags: true,
-      titel: `Arbeitsdienst: ${String(Number(d.hours)).replace(".", ",")} ${Number(d.hours) === 1 ? "Stunde" : "Stunden"}`,
-      text: d.description ?? undefined,
+      titel: `Arbeitsdienst: ${String(Number(d.stunden)).replace(".", ",")} ${Number(d.stunden) === 1 ? "Stunde" : "Stunden"}`,
+      text: d.beschreibung ?? undefined,
     })),
     ...anmeldungen.slice(0, 10).map((a): Eintrag => ({
       art: "veranstaltung",
-      wann: a.registered_at,
-      titel: `Angemeldet: ${a.events?.title ?? "Veranstaltung"}`,
-      text: a.events?.starts_at ? `am ${datum(a.events.starts_at)}${a.status === "waitlisted" ? " · Warteliste" : ""}` : undefined,
+      wann: a.angemeldet_am,
+      titel: `Angemeldet: ${a.veranstaltungen?.titel ?? "Veranstaltung"}`,
+      text: a.veranstaltungen?.beginn ? `am ${datum(a.veranstaltungen.beginn)}${a.stand === "wartend" ? " · Warteliste" : ""}` : undefined,
     })),
   ];
   const sichtbar = alle
@@ -272,7 +273,7 @@ export async function MitgliedAkte({ id, herkunft, reiter }: {
           <h1 className="pagetitle">{name}</h1>
         </div>
         <p className="unterzeile">
-          {[s?.number ? `Nr. ${s.number}` : null, s?.started_on ? `Mitglied seit ${s.started_on.slice(0, 4)}` : null].filter(Boolean).join(" · ")}
+          {[s?.nummer ? `Nr. ${s.nummer}` : null, s ? `Mitglied seit ${s.beginn.slice(0, 4)}` : "ohne Mitgliedschaft"].filter(Boolean).join(" · ")}
         </p>
       </header>
 
@@ -281,11 +282,12 @@ export async function MitgliedAkte({ id, herkunft, reiter }: {
           <section className="akte-karte mitglied-profil" aria-label="Profil">
             <span className="avatar gross" aria-hidden="true">{kurz}</span>
             <div className="marken-reihe">
-              <span className={`statusmarke ${m.status === "active" ? "gruen" : "rot"}`}>
-                {m.status === "active" ? "aktiv" : m.status === "archived" ? "archiviert" : "inaktiv"}
+              <span className={`statusmarke ${akte.mitglied ? "gruen" : ""}`}>
+                {akte.mitglied ? "Mitglied" : s && s.beginn > heuteTag ? "Eintritt folgt" : s ? "ausgetreten" : "ohne Mitgliedschaft"}
               </span>
-              {arten[0] && <span className="statusmarke">{arten[0]}</span>}
-              {m.teams?.name && <span className="statusmarke">{m.teams.name}</span>}
+              {gesperrt && <span className="statusmarke rot">gesperrt</span>}
+              {ende && ende.stand !== "laeuft" && ende.stand !== "beendet" && <span className="statusmarke gelb">gekündigt</span>}
+              {art && <span className="statusmarke">{art.beitragsart_name}</span>}
             </div>
             <nav className="akte-aktionen" aria-label="Aktionen">
               <Aktion href={m.email ? `mailto:${m.email}` : null} label="E-Mail" d="M4 6h16v12H4zM4 7l8 6 8-6" />
@@ -300,25 +302,27 @@ export async function MitgliedAkte({ id, herkunft, reiter }: {
                 </summary>
                 <div className="mehr-liste">
                   <Link href={teil("stammdaten")}>Stammdaten</Link>
-                  <Link href={teil("mitgliedschaft")}>Mitgliedschaft und Rollen</Link>
+                  <Link href={teil("mitgliedschaft")}>Mitgliedschaft, Rollen, Vertretung</Link>
                   <Link href={teil("beitraege")}>Beitragsarten</Link>
                   <Link href={teil("forderungen")}>Forderungen</Link>
                   <Link href={teil("bank")}>Bank und Mandat</Link>
                   <Link href={teil("merkmale")}>Merkmale und Einwilligungen</Link>
                   <Link href={teil("zugang")}>Zugang</Link>
                   <Link href={teil("protokoll")}>Änderungsprotokoll</Link>
+                  <Link href={teil("austritt")}>Konto löschen</Link>
                 </div>
               </details>
             </nav>
           </section>
 
           <InfoKarte titel="Person" bearbeiten={teil("stammdaten")}>
-            <Angabe label="Geburtstag" wert={m.birthday ? `${datum(m.birthday)}${alter !== null ? ` (${alter})` : ""}` : "—"} />
-            {(alter ?? 99) < 18 ? (
-              <Angabe label="Erziehungsberechtigt" wert={m.emergency_contact_name ?? "fehlt"} />
-            ) : (
-              <Angabe label="Notfallkontakt" wert={m.emergency_contact_name ? `${m.emergency_contact_name}${m.emergency_contact_relation ? ` (${m.emergency_contact_relation})` : ""}` : "fehlt"} />
+            <Angabe label="Geburtstag" wert={m.geburtsdatum ? `${datum(m.geburtsdatum)}${alter !== null ? ` (${alter})` : ""}` : "—"} />
+            {akte.minderjaehrig && (
+              <Angabe label="Vertreten von" wert={vertreten.map((v) => v.vertreter_name).join(", ") || "fehlt"} />
             )}
+            {vertritt.length > 0 && <Angabe label="Vertritt" wert={vertritt.map((v) => v.vertretene_name).join(", ")} />}
+            {zahler && <Angabe label="Es zahlt" wert={zahler.name} />}
+            <Angabe label="Notfallkontakt" wert={m.notfall_name ? `${m.notfall_name}${m.notfall_beziehung ? ` (${m.notfall_beziehung})` : ""}` : "fehlt"} />
             {rollen.length > 0 && <Angabe label="Rollen" wert={rollen.join(", ")} />}
           </InfoKarte>
 
@@ -327,17 +331,16 @@ export async function MitgliedAkte({ id, herkunft, reiter }: {
             <Angabe label="Mobil" wert={telefon ?? "—"} />
             <Angabe
               label="Adresse"
-              wert={[m.street?.trim(), [m.postcode?.trim(), m.city?.trim()].filter(Boolean).join(" ")].filter(Boolean).join(", ") || "—"}
+              wert={[m.strasse?.trim(), [m.plz?.trim(), m.ort?.trim()].filter(Boolean).join(" ")].filter(Boolean).join(", ") || "—"}
             />
           </InfoKarte>
 
           <InfoKarte titel="Tennis" bearbeiten={teil("stammdaten")}>
-            <Angabe label="Leistungsklasse" wert={m.tennis_lk != null ? `LK ${String(m.tennis_lk).replace(".", ",")}` : "—"} />
+            <Angabe label="Leistungsklasse" wert={m.lk ?? "—"} />
             <Angabe
               label="Spielrecht"
-              wert={`${SPIELRECHT[m.playing_right] ?? m.playing_right}${m.playing_right_since ? ` seit ${m.playing_right_since.slice(0, 4)}` : ""}`}
+              wert={s ? `${SPIELRECHT[s.spielrecht] ?? s.spielrecht}${s.spielrecht_seit ? ` seit ${s.spielrecht_seit.slice(0, 4)}` : ""}` : "—"}
             />
-            <Angabe label="Mannschaft" wert={m.teams?.name ?? "keine"} />
           </InfoKarte>
         </div>
 
@@ -387,10 +390,12 @@ export async function MitgliedAkte({ id, herkunft, reiter }: {
             <p className={`geld-summe tnum${offenSumme > 0 ? " offen" : ""}`}>{formatCents(offenSumme)}</p>
             <p className="geld-info">
               {offenSumme > 0
-                ? `offen · ${aeltesteOffen?.description ?? ""}${aeltesteOffen?.due_date ? `, fällig seit ${datum(aeltesteOffen.due_date).slice(0, 6)}` : ""}`
+                ? `offen · ${aeltesteOffen?.bezeichnung ?? ""}${aeltesteOffen ? `, fällig seit ${datum(aeltesteOffen.faellig_ab.slice(0, 10)).slice(0, 6)}` : ""}`
                 : "nichts offen"}
             </p>
-            {mandatAktiv ? (
+            {zahler ? (
+              <p className="geld-mandat ok">Es zahlt {zahler.name}</p>
+            ) : mandatAktiv ? (
               <p className="geld-mandat ok">SEPA-Mandat gültig</p>
             ) : (
               <>
@@ -409,11 +414,11 @@ export async function MitgliedAkte({ id, herkunft, reiter }: {
               <span>
                 {gesperrt
                   ? "Anmelden ist gesperrt"
-                  : zugang?.last_sign_in
-                    ? `zuletzt angemeldet ${datum(zugang.last_sign_in)}`
+                  : zugang?.letzte_anmeldung
+                    ? `zuletzt angemeldet ${datum(zugang.letzte_anmeldung)}`
                     : hatLogin
                       ? "noch nie angemeldet"
-                      : "ohne Login"}
+                      : zugang?.grund ?? "ohne Zugang"}
               </span>
             </div>
             <div className="zugang-knoepfe">
@@ -429,14 +434,14 @@ export async function MitgliedAkte({ id, herkunft, reiter }: {
               <div><dt>Getränke</dt><dd className="tnum">{formatCents(getraenkeSumme)}</dd></div>
               <div>
                 <dt>Arbeitsdienst</dt>
-                <dd className="tnum">{dienst ? `${Number(dienst.completed_hours)} von ${Number(dienst.required_hours)} Std` : "–"}</dd>
+                <dd className="tnum">{dienst ? `${Number(dienst.ist)} von ${Number(dienst.soll)} Std` : "–"}</dd>
               </div>
               <div><dt>Veranstaltungen</dt><dd className="tnum">{veranstaltungenJahr}</dd></div>
             </dl>
           </section>
 
-          {m.status !== "archived" && (
-            <Link className="akte-karte beenden" href={teil("austritt")}>Mitgliedschaft beenden …</Link>
+          {s && !s.ende && (
+            <Link className="akte-karte beenden" href={teil("mitgliedschaft")}>Mitgliedschaft beenden …</Link>
           )}
         </div>
       </div>

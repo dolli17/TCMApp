@@ -4,8 +4,8 @@ import { useId, useMemo, useState } from "react";
 
 export interface Person {
   id: string;
-  first_name: string;
-  last_name: string;
+  vorname: string;
+  nachname: string;
 }
 
 interface Props {
@@ -28,7 +28,7 @@ const TREFFER_MAX = 8;
  * Die Einzelauswahl-Schwester von Mitspielersuche: dieselbe Bedienung, aber
  * genau ein Treffer statt einer Liste, und ohne Gäste. Gebraucht wird sie
  * überall dort, wo eine Person auf eine andere zeigt, etwa beim Login
- * verknüpfen.
+ * verknüpfen, Vertreter oder Zahler wählen.
  *
  * Wie beim Vorbild wird das Verzeichnis vorgeladen und im Browser gefiltert:
  * bei rund 300 Mitgliedern ist jede Netzwerkrunde pro Tastendruck verschwendet.
@@ -51,8 +51,8 @@ export function Personensuche(props: Props) {
       // Beide Reihenfolgen, weil manche „Meier Anna“ und manche „Anna Meier“ tippen.
       .filter(
         (m) =>
-          `${m.first_name} ${m.last_name}`.toLowerCase().includes(q) ||
-          `${m.last_name} ${m.first_name}`.toLowerCase().includes(q),
+          `${m.vorname} ${m.nachname}`.toLowerCase().includes(q) ||
+          `${m.nachname} ${m.vorname}`.toLowerCase().includes(q),
       )
       .slice(0, TREFFER_MAX);
   }, [suche, props.verzeichnis, props.ausschluss, props.gewaehlt]);
@@ -72,11 +72,11 @@ export function Personensuche(props: Props) {
         <ul className="marken" aria-label={`${props.label}: Auswahl`}>
           <li>
             <span>
-              {person.last_name}, {person.first_name}
+              {person.nachname}, {person.vorname}
             </span>
             <button
               type="button"
-              aria-label={`${person.first_name} ${person.last_name} entfernen`}
+              aria-label={`${person.vorname} ${person.nachname} entfernen`}
               disabled={props.disabled}
               onClick={() => props.onWahl(null)}
             >
@@ -120,7 +120,7 @@ export function Personensuche(props: Props) {
                 treffer.map((m) => (
                   <li key={m.id}>
                     <button type="button" onClick={() => waehle(m.id)}>
-                      {m.last_name}, {m.first_name}
+                      {m.nachname}, {m.vorname}
                     </button>
                   </li>
                 ))
