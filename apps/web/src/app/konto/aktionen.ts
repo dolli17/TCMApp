@@ -2,13 +2,24 @@
 
 import { revalidatePath } from "next/cache";
 import {
-  kontoloeschungMeldung,
-  kontoloeschungPruefen,
+  ANMELDEDIENST_TEXT,
+  KONTO_LOESCHEN_TEXT,
+  KUENDIGUNG_TEXT,
+  PROFIL_FELDER,
+  kontoLoeschenPruefen,
+  kuendigungPruefen,
+  meinProfilLesen,
   memberProfileSchema,
+  profilAenderung,
   tennisEingabePruefen,
   translateDbError,
+  type MeinProfil,
+  type ProfilFeld,
 } from "@tcm/core";
-import { createServerSupabase, getCurrentMember } from "@/lib/supabase/server";
+import { handelndePerson, handelnAbgelehntBehandeln, supabaseFuerPerson } from "@/lib/person";
+import { personVergessen } from "@/app/person-aktionen";
+import { anmeldedienst } from "@/lib/supabase/member-login";
+import { ichHolen } from "@/lib/supabase/server";
 
 export interface AktionsErgebnis {
   ok: boolean;
@@ -16,176 +27,181 @@ export interface AktionsErgebnis {
 }
 
 /**
- * Eigene Stammdaten speichern.
- *
- * Anders als in der Adminansicht läuft das hier ohne RPC: die Policy
- * `members_update_own` und der Spalten-Grant auf `public.members` erlauben
- * genau diese Felder, und der Trigger `guard_member_self_update` weist alles
- * ab, was nicht auf seiner Erlaubnisliste steht. Die Regel steht also weiterhin
- * in der Datenbank – nur eben als Rechteentscheid statt als Funktion.
- *
- * Hier wird `memberProfileSchema` aus @tcm/core zum ersten Mal wirklich
- * benutzt. Es beschreibt genau die Felder, die der Spalten-Grant abdeckt.
+ * Die Aktionen des Kontos. Alle handeln für die gewählte Person
+ * (supabaseFuerPerson, lib/person.ts): ein Elternteil pflegt so die Daten
+ * seines Kindes. Was ein Kind selbst darf, entscheidet die Datenbank
+ * (Einstellung minderjaehrige.erlaubt); ihren Satz zeigt das Formular.
  */
-export async function eigeneDatenSpeichern(formData: FormData): Promise<AktionsErgebnis> {
-  const angemeldet = await getCurrentMember();
-  const meineId = angemeldet?.member?.id;
-  if (!meineId) return { ok: false, meldung: "Nicht angemeldet." };
 
-  const wert = (feld: string) => String(formData.get(`wert:${feld}`) ?? "");
-  const alt = (feld: string) => String(formData.get(`alt:${feld}`) ?? "");
-
-  const felder = [
-    "first_name",
-    "last_name",
-    "title",
-    "phone",
-    "mobile",
-    "street",
-    "postcode",
-    "city",
-  ] as const;
-
-  const geaendert = felder.filter((f) => wert(f) !== alt(f));
-  if (geaendert.length === 0) return { ok: false, meldung: "Nichts geändert." };
-
-  // Erst prüfen, dann schicken: eine vierstellige Postleitzahl soll nicht als
-  // Datenbankfehler zurückkommen, sondern als Satz, der das Feld nennt.
-  const geprueft = memberProfileSchema.safeParse({
-    firstName: wert("first_name"),
-    lastName: wert("last_name"),
-    title: wert("title"),
-    phone: wert("phone"),
-    mobile: wert("mobile"),
-    street: wert("street"),
-    postcode: wert("postcode"),
-    city: wert("city"),
-  });
-
-  if (!geprueft.success) {
-    const erster = geprueft.error.issues[0];
-    return { ok: false, meldung: erster?.message ?? "Bitte die Eingaben prüfen." };
-  }
-
-  const d = geprueft.data;
-
-  // Nur die geänderten Spalten schicken. Vor- und Nachname sind in der
-  // Datenbank NOT NULL – sie dürfen deshalb nicht als null im Patch landen,
-  // und der Typ hier sagt das auch.
-  const patch: {
-    first_name?: string;
-    last_name?: string;
-    title?: string | null;
-    phone?: string | null;
-    mobile?: string | null;
-    street?: string | null;
-    postcode?: string | null;
-    city?: string | null;
-  } = {};
-
-  const dabei = (f: (typeof felder)[number]) => geaendert.includes(f);
-
-  if (dabei("first_name")) patch.first_name = d.firstName;
-  if (dabei("last_name")) patch.last_name = d.lastName;
-  if (dabei("title")) patch.title = d.title || null;
-  if (dabei("phone")) patch.phone = d.phone || null;
-  if (dabei("mobile")) patch.mobile = d.mobile || null;
-  if (dabei("street")) patch.street = d.street || null;
-  if (dabei("postcode")) patch.postcode = d.postcode || null;
-  if (dabei("city")) patch.city = d.city || null;
-
-  const supabase = await createServerSupabase();
-  const { error } = await supabase.from("members").update(patch).eq("id", meineId);
-
-  if (error) return { ok: false, meldung: translateDbError(error) };
-
+function neuLaden(...pfade: string[]) {
   revalidatePath("/konto");
-  revalidatePath("/konto/daten");
-  return { ok: true, meldung: "Gespeichert." };
+  for (const p of pfade) revalidatePath(p);
+}
+
+/** Das Profil der gewählten Person, als Vergleich für profilAenderung. */
+async function profilLaden(): Promise<{ profil: MeinProfil } | { fehler: string }> {
+  const supabase = await supabaseFuerPerson();
+  const { data, error } = await supabase.rpc("mein_profil");
+  await handelnAbgelehntBehandeln(error);
+  if (error) return { fehler: translateDbError(error) };
+  return { profil: meinProfilLesen(data) };
 }
 
 /**
- * Notfallkontakt speichern.
- *
- * Eigene Aktion, weil die Felder nicht zu `memberProfileSchema` gehören – und
- * weil es ein eigener Gedanke ist: wen rufen wir an, wenn etwas passiert.
+ * Felder des Profils speichern (person_aendern). Jedes Feld kommt als
+ * `wert:<feld>` aus der Stammdatenkarte. Geprüft wird das ganze Profil mit
+ * den neuen Werten (memberProfileSchema), geschickt werden nur die
+ * geänderten (profilAenderung).
+ */
+async function profilSpeichern(formData: FormData, felder: readonly ProfilFeld[]): Promise<AktionsErgebnis> {
+  const geladen = await profilLaden();
+  if ("fehler" in geladen) return { ok: false, meldung: geladen.fehler };
+  const bisher = geladen.profil;
+
+  const eingabe: Partial<Record<ProfilFeld, string>> = {};
+  for (const f of felder) eingabe[f] = String(formData.get(`wert:${f}`) ?? "");
+
+  const alles = Object.fromEntries(PROFIL_FELDER.map((f) => [f, eingabe[f] ?? bisher[f] ?? ""]));
+  const geprueft = memberProfileSchema.safeParse(alles);
+  if (!geprueft.success) {
+    return { ok: false, meldung: geprueft.error.issues[0]?.message ?? "Bitte die Eingaben prüfen." };
+  }
+
+  const aenderung = profilAenderung(eingabe, bisher);
+  if (Object.keys(aenderung).length === 0) return { ok: false, meldung: "Nichts geändert." };
+
+  const supabase = await supabaseFuerPerson();
+  const { error } = await supabase.rpc("person_aendern", { p_aenderung: aenderung });
+  await handelnAbgelehntBehandeln(error);
+  if (error) return { ok: false, meldung: translateDbError(error) };
+  return { ok: true, meldung: "Gespeichert." };
+}
+
+/** Meine Daten: Name, Titel, Rufnummern, Anschrift. */
+export async function eigeneDatenSpeichern(formData: FormData): Promise<AktionsErgebnis> {
+  const e = await profilSpeichern(formData, ["vorname", "nachname", "titel", "telefon", "mobil", "strasse", "plz", "ort"]);
+  if (e.ok) neuLaden("/konto/daten", "/konto/profil");
+  return e;
+}
+
+/**
+ * Notfallkontakt. Name und Telefon gehören zusammen; das prüft
+ * memberProfileSchema mit dem Satz der Datenbank (NOTFALL_PAAR_TEXT).
  */
 export async function notfallkontaktSpeichern(formData: FormData): Promise<AktionsErgebnis> {
-  const angemeldet = await getCurrentMember();
-  const meineId = angemeldet?.member?.id;
-  if (!meineId) return { ok: false, meldung: "Nicht angemeldet." };
-
-  const wert = (feld: string) => String(formData.get(`wert:${feld}`) ?? "").trim();
-
-  const name = wert("emergency_contact_name");
-  const telefon = wert("emergency_contact_phone");
-
-  // Der Constraint in der Datenbank verlangt dasselbe; hier steht es nur früher
-  // und in einem Satz, der erklärt warum.
-  if (telefon && !name) {
-    return { ok: false, meldung: "Zur Notfallnummer gehört auch ein Name." };
+  const e = await profilSpeichern(formData, ["notfall_name", "notfall_telefon", "notfall_beziehung"]);
+  if (e.ok) {
+    neuLaden("/konto/notfall");
+    return { ok: true, meldung: "Notfallkontakt gespeichert." };
   }
-
-  const supabase = await createServerSupabase();
-  const { error } = await supabase
-    .from("members")
-    .update({
-      emergency_contact_name: name || null,
-      emergency_contact_phone: telefon || null,
-      emergency_contact_relation: wert("emergency_contact_relation") || null,
-    })
-    .eq("id", meineId);
-
-  if (error) return { ok: false, meldung: translateDbError(error) };
-
-  revalidatePath("/konto");
-  revalidatePath("/konto/notfall");
-  return { ok: true, meldung: "Notfallkontakt gespeichert." };
+  return e;
 }
 
 /**
- * LK, nuLiga-ID und Mannschaftsinteresse nach dem Onboarding pflegen.
- *
- * Dieselbe RPC und dieselbe Prüfung wie der Onboarding-Schritt Tennis. Anders
- * als bei den Stammdaten gehen immer alle drei Werte mit, auch unveränderte:
- * save_my_tennis setzt das Interesse sonst auf seinen Default false.
+ * LK und nuLiga-ID nach dem Onboarding pflegen. Dieselbe Prüfung wie der
+ * Onboarding-Schritt Tennis; es gehen immer beide Werte mit.
  */
 export async function tennisAngabenSpeichern(formData: FormData): Promise<AktionsErgebnis> {
-  const angemeldet = await getCurrentMember();
-  if (!angemeldet?.member?.id) return { ok: false, meldung: "Nicht angemeldet." };
-
   const eingabe = tennisEingabePruefen({
-    tennis_lk: String(formData.get("wert:tennis_lk") ?? ""),
+    lk: String(formData.get("wert:lk") ?? ""),
     nuliga_id: String(formData.get("wert:nuliga_id") ?? ""),
-    // Ein nicht angehaktes Kästchen schickt nichts mit (Stammdatenkarte).
-    mannschaft_interesse: formData.get("wert:mannschaft_interesse") !== null,
   });
   if (!eingabe.ok) return { ok: false, meldung: eingabe.meldung };
 
-  const supabase = await createServerSupabase();
-  const { error } = await supabase.rpc("save_my_tennis", eingabe.args);
+  const supabase = await supabaseFuerPerson();
+  const { error } = await supabase.rpc("person_aendern", { p_aenderung: { ...eingabe.aenderung } });
+  await handelnAbgelehntBehandeln(error);
   if (error) return { ok: false, meldung: translateDbError(error) };
 
-  revalidatePath("/konto");
-  revalidatePath("/konto/tennis");
+  neuLaden("/konto/tennis", "/konto/profil");
   return { ok: true, meldung: "Gespeichert." };
 }
 
 /**
- * Mitgliedschaft kündigen beantragen (O9, U44). Gelöscht wird hier nichts: die RPC meldet
- * den Antrag an Vorstand und Admins. false heißt, aus den letzten 24 Stunden
- * liegt schon einer vor - für das Mitglied kein Fehler. Dieselbe Logik wie in
- * den nativen Apps (Kontoloeschung.swift bzw. Kontoloeschung.kt).
+ * Kündigung einreichen (kuendigen). Sie gilt zum 31.12.; der Vorstand
+ * bestätigt sie in der Verwaltung, bis dahin lässt sie sich zurücknehmen.
  */
-export async function kontoloeschungBeantragen(formData: FormData): Promise<AktionsErgebnis> {
-  const eingabe = kontoloeschungPruefen(String(formData.get("nachricht") ?? ""));
+export async function kuendigungEinreichen(formData: FormData): Promise<AktionsErgebnis> {
+  const eingabe = kuendigungPruefen(String(formData.get("grund") ?? ""));
   if (!eingabe.ok) return { ok: false, meldung: eingabe.meldung };
 
-  const supabase = await createServerSupabase();
-  const { data, error } = await supabase.rpc(
-    "konto_loeschung_beantragen",
-    eingabe.nachricht ? { p_nachricht: eingabe.nachricht } : {},
-  );
+  const supabase = await supabaseFuerPerson();
+  const { error } = await supabase.rpc("kuendigen", eingabe.grund ? { p_grund: eingabe.grund } : {});
+  await handelnAbgelehntBehandeln(error);
   if (error) return { ok: false, meldung: translateDbError(error) };
-  return { ok: true, meldung: kontoloeschungMeldung(data === true) };
+
+  neuLaden("/konto/loeschen");
+  return { ok: true, meldung: KUENDIGUNG_TEXT.eingereicht };
+}
+
+/** Eine eingereichte, noch nicht bestätigte Kündigung zurücknehmen. */
+export async function kuendigungZuruecknehmen(): Promise<AktionsErgebnis> {
+  const supabase = await supabaseFuerPerson();
+  const { error } = await supabase.rpc("kuendigung_zuruecknehmen");
+  await handelnAbgelehntBehandeln(error);
+  if (error) return { ok: false, meldung: translateDbError(error) };
+
+  neuLaden("/konto/loeschen");
+  return { ok: true, meldung: KUENDIGUNG_TEXT.zurueckgenommen };
+}
+
+export interface LoeschErgebnis extends AktionsErgebnis {
+  /** Das eigene Konto ist gelöscht und die Sitzung beendet. */
+  abgemeldet?: boolean;
+}
+
+/**
+ * Konto löschen (konto_loeschen). Bestätigt wird mit dem Nachnamen; was
+ * dagegen steht, meldet die Datenbank in fertigen Sätzen. Löscht jemand sein
+ * eigenes Konto, endet die Sitzung; löscht ein Elternteil das Konto seines
+ * Kindes, handelt die Sitzung danach wieder für die eigene Person.
+ */
+export async function kontoLoeschen(formData: FormData): Promise<LoeschErgebnis> {
+  const angemeldet = await ichHolen();
+  if (!angemeldet) return { ok: false, meldung: ANMELDEDIENST_TEXT.nichtAngemeldet };
+  const geladen = await profilLaden();
+  if ("fehler" in geladen) return { ok: false, meldung: geladen.fehler };
+
+  const bestaetigung = String(formData.get("bestaetigung") ?? "");
+  const vorpruefung = kontoLoeschenPruefen(bestaetigung, geladen.profil.nachname);
+  if (!vorpruefung.ok) return { ok: false, meldung: vorpruefung.meldung };
+
+  const supabase = await supabaseFuerPerson();
+  const { error } = await supabase.rpc("konto_loeschen", { p_bestaetigung: bestaetigung.trim() });
+  await handelnAbgelehntBehandeln(error);
+  if (error) return { ok: false, meldung: translateDbError(error) };
+
+  await personVergessen();
+  if (geladen.profil.id === angemeldet.ich.person?.id) {
+    await supabase.auth.signOut();
+    return { ok: true, meldung: KONTO_LOESCHEN_TEXT.geloescht, abgemeldet: true };
+  }
+  revalidatePath("/", "layout");
+  return { ok: true, meldung: KONTO_LOESCHEN_TEXT.geloescht };
+}
+
+/**
+ * Einem vertretenen Kind einen eigenen Zugang geben: erst trägt
+ * kind_zugang_vorbereiten seine Adresse ein (mit dem Kopf des Kindes), dann
+ * schickt der Anmeldedienst die Einladung (kind_einladen, die Person im
+ * Körper).
+ */
+export async function kindZugangEinrichten(formData: FormData): Promise<AktionsErgebnis> {
+  const angemeldet = await ichHolen();
+  if (!angemeldet) return { ok: false, meldung: ANMELDEDIENST_TEXT.nichtAngemeldet };
+  const kind = await handelndePerson(angemeldet.ich);
+  if (!kind || kind.id === angemeldet.ich.person?.id) {
+    return { ok: false, meldung: ANMELDEDIENST_TEXT.nurVertretenesKind };
+  }
+
+  const supabase = await supabaseFuerPerson();
+  const { error } = await supabase.rpc("kind_zugang_vorbereiten", {
+    p_email: String(formData.get("wert:email") ?? "").trim(),
+  });
+  await handelnAbgelehntBehandeln(error);
+  if (error) return { ok: false, meldung: translateDbError(error) };
+
+  const antwort = await anmeldedienst({ aktion: "kind_einladen", personId: kind.id });
+  neuLaden("/konto/profil");
+  return { ok: antwort.ok, meldung: antwort.meldung };
 }

@@ -1,27 +1,39 @@
 import { redirect } from "next/navigation";
-import { naechsterPflichtschritt, onboardingSchritte, translateDbError, type OnboardingSchrittKey, type OnboardingZustand } from "@tcm/core";
-import { createServerSupabase } from "@/lib/supabase/server";
-import { OnboardingAssistent } from "@/components/OnboardingAssistent";
+import {
+  meinBeitragLesen,
+  meinOnboardingLesen,
+  meinProfilLesen,
+  onboardingSchritte,
+  translateDbError,
+  type OnboardingSchrittKey,
+} from "@tcm/core";
+import { handelnAbgelehntBehandeln, supabaseFuerAbrechnung, supabaseFuerPerson } from "@/lib/person";
+import { ichHolen } from "@/lib/supabase/server";
+import { NACH_ABSCHLUSS, OnboardingAssistent, type OnboardingDaten } from "@/components/OnboardingAssistent";
 import { Fehlerzustand } from "@/components/Fehlerzustand";
 
 export const dynamic = "force-dynamic";
 
 export const metadata = { title: "Konto einrichten – TC Muckensturm" };
 
-/** Die Schritte nach dem Abschluss: freiwillig und überspringbar. */
-const OPTIONAL: OnboardingSchrittKey[] = ["einwilligungen", "tennis", "einstellungen"];
+/** Code des Merkmals für die E-Mail-Benachrichtigungen (Migration benachrichtigungen, 4.3). */
+const MAIL_MERKMAL = "mailbenachrichtigung";
+/** Ohne Wahl gilt in der Datenbank „wichtige“ (private.mail_vorliebe). */
+const MAIL_VORGABE = "wichtige";
 
 /**
  * Das Pflicht-Onboarding nach dem ersten Login.
  *
- * Die Middleware leitet hierher, solange members.onboarding_completed_at
- * leer ist. Welcher Schritt erledigt ist, sagt my_onboarding(); die
- * Reihenfolge und was Pflicht ist, kommt aus @tcm/core, genau wie in der App.
+ * Die Middleware leitet hierher, solange ich().onboarding_offen gilt. Welche
+ * Schritte es gibt, was Pflicht und was erledigt ist, sagt mein_onboarding()
+ * (für die gewählte Person; ein Elternteil richtet so auch das Konto seines
+ * Kindes ein). Die Werte der Formulare kommen aus mein_profil,
+ * meine_zustimmungen und meine_merkmale, der Beitrag aus mein_beitrag.
  *
  * Der Schritt steht in der Adresse (?schritt=…), damit Zurück im Browser und
  * ein Neuladen dort weitermachen, wo man war. Springen lässt sich nur zu
- * Schritten, deren Pflicht-Vorgänger erledigt sind. Die optionalen Schritte
- * kommen erst nach dem Abschluss.
+ * Schritten, deren Pflicht-Vorgänger erledigt sind. Die freiwilligen Schritte
+ * nach dem Abschluss (NACH_ABSCHLUSS) kommen erst danach.
  */
 export default async function OnboardingSeite({
   searchParams,
@@ -29,46 +41,97 @@ export default async function OnboardingSeite({
   searchParams: Promise<{ schritt?: string }>;
 }) {
   const { schritt: gewuenscht } = await searchParams;
-  const supabase = await createServerSupabase();
-  const { data, error } = await supabase.rpc("my_onboarding");
+  const angemeldet = await ichHolen();
+  // Kein Konto mit Person, etwa ein Thekengerät: hier gibt es nichts einzurichten.
+  if (!angemeldet?.ich.person) redirect("/");
 
-  if (error) return <Fehlerzustand text={translateDbError(error)} />;
-  // Kein Mitglied, etwa ein Kiosk-Gerät: hier gibt es nichts einzurichten.
-  const zustand = data as unknown as OnboardingZustand | null;
-  if (!zustand) redirect("/");
+  const supabase = await supabaseFuerPerson();
+  const abrechnung = await supabaseFuerAbrechnung();
+  const [onboardingRes, profilRes, zustimmungenRes, merkmaleRes, beitragRes] = await Promise.all([
+    supabase.rpc("mein_onboarding"),
+    supabase.rpc("mein_profil"),
+    supabase.rpc("meine_zustimmungen"),
+    supabase.rpc("meine_merkmale"),
+    abrechnung.rpc("mein_beitrag"),
+  ]);
+  for (const r of [onboardingRes, profilRes, zustimmungenRes, merkmaleRes, beitragRes]) {
+    await handelnAbgelehntBehandeln(r.error);
+  }
+  const fehler = onboardingRes.error ?? profilRes.error ?? zustimmungenRes.error ?? merkmaleRes.error;
+  if (fehler) return <Fehlerzustand text={translateDbError(fehler)} />;
 
-  const abgeschlossen = Boolean(zustand.abgeschlossen_am);
+  const onboarding = meinOnboardingLesen(onboardingRes.data);
+  const profil = meinProfilLesen(profilRes.data);
+  const merkmale = merkmaleRes.data ?? [];
+
+  const abgeschlossen = Boolean(onboarding.abgeschlossen_am);
+  const alle = onboardingSchritte(onboarding);
+  const passwort = alle.find((s) => s.schluessel === "passwort");
   // Das Passwort ist mit dem Einladungslink erledigt und kein eigener Schritt hier.
-  const schritte = onboardingSchritte(zustand).filter((s) => s.key !== "passwort");
+  const schritte = alle.filter((s) => s.schluessel !== "passwort");
+  const nachher = (key: string) => (NACH_ABSCHLUSS as readonly string[]).includes(key);
 
-  const erreichbar = (key: OnboardingSchrittKey): boolean => {
-    if (OPTIONAL.includes(key)) return abgeschlossen;
+  const erreichbar = (key: string): boolean => {
+    if (nachher(key)) return abgeschlossen;
     if (abgeschlossen) return false;
-    const i = schritte.findIndex((s) => s.key === key);
+    const i = schritte.findIndex((s) => s.schluessel === key);
     return i >= 0 && schritte.slice(0, i).every((s) => !s.pflicht || s.erledigt);
   };
 
-  let aktuell: OnboardingSchrittKey | null =
-    gewuenscht && schritte.some((s) => s.key === gewuenscht) && erreichbar(gewuenscht as OnboardingSchrittKey)
-      ? (gewuenscht as OnboardingSchrittKey)
-      : null;
+  let aktuell: string | null =
+    gewuenscht && schritte.some((s) => s.schluessel === gewuenscht) && erreichbar(gewuenscht) ? gewuenscht : null;
 
   if (!aktuell) {
     // Fertig und ohne ausdrücklichen Wunsch: zurück in die App.
     if (abgeschlossen) redirect("/");
     // Das Passwort fehlt nur, wenn jemand den Link geöffnet, aber nichts
     // gesetzt hat. Dann zuerst dorthin.
-    if (!zustand.status.passwort) redirect("/passwort-setzen");
-    aktuell = naechsterPflichtschritt(zustand) ?? "sepa";
-    if (aktuell === "passwort") redirect("/passwort-setzen");
+    if (passwort?.pflicht && !passwort.erledigt) redirect("/passwort-setzen");
+    aktuell =
+      schritte.find((s) => !nachher(s.schluessel) && s.pflicht && !s.erledigt)?.schluessel ??
+      [...schritte].reverse().find((s) => !nachher(s.schluessel))?.schluessel ??
+      null;
+    if (!aktuell) redirect("/");
   }
+
+  // Pro Merkmal eine Zeile ohne Optionen; bei mehreren Werten mehrere Zeilen.
+  const einwilligungen = [...new Map(
+    merkmale
+      .filter((m) => m.einwilligung && m.wertart === "ja_nein")
+      .map((m) => [m.code, {
+        code: m.code,
+        name: m.name,
+        beschreibung: m.beschreibung ?? null,
+        gesetzt: Boolean(m.gesetzt_am),
+        darfIch: m.darf_ich,
+      }]),
+  ).values()];
+  const mailZeile = merkmale.find((m) => m.code === MAIL_MERKMAL);
+  const beitrag = beitragRes.error ? null : meinBeitragLesen(beitragRes.data).beitragsart?.name ?? null;
+
+  const daten: OnboardingDaten = {
+    onboarding,
+    profil,
+    fuerAndere: onboarding.person_id !== angemeldet.ich.person.id,
+    zustimmungen: (zustimmungenRes.data ?? []).map((z) => ({
+      code: z.code,
+      titel: z.titel,
+      fassung: z.fassung,
+      offen: z.offen,
+    })),
+    einwilligungen,
+    mail: mailZeile
+      ? { code: MAIL_MERKMAL, optionen: mailZeile.optionen, gewaehlt: onboarding.mailbenachrichtigung ?? MAIL_VORGABE }
+      : null,
+    beitrag,
+  };
 
   return (
     <OnboardingAssistent
       key={aktuell}
-      zustand={zustand}
-      schritte={schritte.map((s) => ({ ...s, erreichbar: erreichbar(s.key) }))}
-      aktuell={aktuell}
+      daten={daten}
+      schritte={schritte.map((s) => ({ ...s, erreichbar: erreichbar(s.schluessel) }))}
+      aktuell={aktuell as OnboardingSchrittKey}
     />
   );
 }
