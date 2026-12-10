@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { antragsLink, antragsmailHtml, antragsmailText } from "./antragsmail";
+import { antragsLink, antragsmailHtml, antragsmailText, weitereVornamen } from "./antragsmail";
 
 const LINK = antragsLink("https://tcm.example/", "abc123");
 
@@ -35,5 +35,47 @@ describe("antragsmailText", () => {
     expect(text).toContain(`Antrag bestätigen: ${LINK}`);
     expect(text).toContain("24 Stunden");
     expect(text.startsWith("Hallo Anna,")).toBe(true);
+  });
+});
+
+describe("Text bei einem und bei mehreren Personen", () => {
+  it("eine Person: deinen Antrag, nicht deine Mitgliedschaft", () => {
+    const text = antragsmailText("Anna", LINK);
+    expect(text).toContain("danke für deinen Antrag beim TC Muckensturm. Bitte bestätige noch, dass");
+    expect(text).toContain("Erst dann geht der Antrag an den Vorstand.");
+    expect(text).not.toContain("Mitgliedschaft");
+  });
+
+  it("nennt die Vornamen der weiteren Personen", () => {
+    expect(antragsmailText("Frida", LINK, ["Finn"])).toContain("danke für deinen Antrag beim TC Muckensturm, auch für Finn.");
+    expect(antragsmailText("Frida", LINK, ["Finn", "Mia"])).toContain("auch für Finn und Mia.");
+    expect(antragsmailHtml("Frida", LINK, ["Finn", "Mia", "Lea"])).toContain("auch für Finn, Mia und Lea.");
+  });
+
+  it("maskiert und kürzt auch die weiteren Vornamen; leere fallen weg", () => {
+    const html = antragsmailHtml("Frida", LINK, ["<b>Finn</b>", "", "y".repeat(80)]);
+    expect(html).toContain("&lt;b&gt;Finn&lt;/b&gt;");
+    expect(html).toContain(`und ${"y".repeat(50)}.`);
+    expect(antragsmailText("Frida", LINK, ["  "])).toContain("beim TC Muckensturm. Bitte");
+  });
+});
+
+describe("weitereVornamen", () => {
+  it("die Vornamen aus p_daten ohne den Antragsteller", () => {
+    expect(weitereVornamen({
+      personen: [
+        { ist_antragsteller: true, vorname: "Frida" },
+        { ist_antragsteller: false, vorname: " Finn " },
+        { vorname: "Mia" },
+        { vorname: "" },
+        "x",
+      ],
+    })).toEqual(["Finn", "Mia"]);
+  });
+
+  it("wirft nie", () => {
+    expect(weitereVornamen(null)).toEqual([]);
+    expect(weitereVornamen({ personen: "x" })).toEqual([]);
+    expect(weitereVornamen({ personen: [{ vorname: 3 }] })).toEqual([]);
   });
 });
