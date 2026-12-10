@@ -1,6 +1,6 @@
 import Link from "next/link";
 import {
-  adminTodos, blockingLabel, einzuegeUebersichtLesen, eventTodos, formatCents, forderungenUebersichtLesen,
+  adminTodos, blockingLabel, einzuegeUebersichtLesen, eventTodos, formatCents,
   istOffeneForderung, klaerungenLesen, ohneMandatLesen,
 } from "@tcm/core";
 import { createServerSupabase, ichHolen } from "@/lib/supabase/server";
@@ -85,7 +85,8 @@ export default async function VerwaltungSeite() {
     supabase.rpc("personen_uebersicht", { p_filter: "mitglieder", p_limit: 1000 }),
     supabase.rpc("plaetze_aktiv"),
     supabase.rpc("tagesplan", { p_tag: heute }),
-    supabase.rpc("forderungen_uebersicht", { p_filter: { grenze: 5000 } }),
+    // Summen je Stand rechnet die Datenbank (forderungen_summen, Teil 21, S4).
+    supabase.rpc("forderungen_summen", { p_filter: {} }),
     supabase.rpc("einzuege_uebersicht", { p_grenze: 6 }),
     supabase.rpc("klaerungen"),
     supabase.rpc("ohne_mandat"),
@@ -105,8 +106,9 @@ export default async function VerwaltungSeite() {
   const offeneAntraege = antraege.filter((a) => a.offene > 0 && !a.spam).length;
   const plaetze = plaetzeRes.data ?? [];
   const belegung = planRes.data ?? [];
-  const forderungen = (forderungenRes.error ? [] : forderungenUebersichtLesen(forderungenRes.data)).filter(istOffeneForderung);
-  const offenSumme = forderungen.reduce((s, f) => s + f.betrag_cent, 0);
+  const offeneSummen = (forderungenRes.data ?? []).filter(istOffeneForderung);
+  const offenSumme = offeneSummen.reduce((s, z) => s + z.summe_cent, 0);
+  const offenAnzahl = offeneSummen.reduce((s, z) => s + z.anzahl, 0);
   const ohneMandat = ohneMandatRes.error ? [] : ohneMandatLesen(ohneMandatRes.data);
 
   // --- Heute zu tun --------------------------------------------------------
@@ -153,7 +155,7 @@ export default async function VerwaltungSeite() {
     {
       label: "Offene Forderungen",
       wert: forderungenRes.error ? "–" : formatCents(offenSumme),
-      info: `${forderungen.length} ${forderungen.length === 1 ? "Forderung" : "Forderungen"}`,
+      info: `${offenAnzahl} ${offenAnzahl === 1 ? "Forderung" : "Forderungen"}`,
       href: "/admin/finanzen?abschnitt=forderungen",
     },
     {

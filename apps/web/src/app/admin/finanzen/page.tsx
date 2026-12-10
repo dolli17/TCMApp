@@ -2,8 +2,8 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import {
   CHARGE_KINDS, FORDERUNGSSTAND, beitraegeVorschauLesen, einzuegeUebersichtLesen, formatCents,
-  forderungenUebersichtLesen, translateDbError,
-  type BeitraegeVorschau, type BeitragsvorschauPerson, type EinzugZeile, type ForderungUebersichtZeile,
+  forderungenUebersichtLesen, summeFuerStand, translateDbError,
+  type BeitraegeVorschau, type ForderungenSumme, type BeitragsvorschauPerson, type EinzugZeile,
   type Forderungsart,
 } from "@tcm/core";
 import { createServerSupabase } from "@/lib/supabase/server";
@@ -132,6 +132,7 @@ export default async function FinanzenSeite({
 
   const [
     einstellungRes, forderungenRes, einzuegeRes, personenRes, einzugstagRes, vorschauRes, beitraegeOffenRes,
+    summenRes, summenJahrRes,
   ] = await Promise.all([
     einstellungenLaden(supabase, ["sepa", "einzug"]),
     mitForderungen ? supabase.rpc("forderungen_uebersicht", { p_filter: { grenze: 5000 } }) : KEINE,
@@ -140,9 +141,13 @@ export default async function FinanzenSeite({
     mitForderungen ? supabase.rpc("personen_uebersicht", { p_filter: "alle", p_limit: 5000 }) : KEINE,
     mitForderungen ? supabase.rpc("naechster_einzugstag") : KEINE,
     gewaehlt === "beitraege" ? supabase.rpc("beitraege_vorschau", { p_jahr: jahr }) : KEINE,
+    // Summen rechnet die Datenbank (forderungen_summen, Teil 21, S4), nicht
+    // die ersten 5000 Zeilen der Tabelle.
     gewaehlt === "beitraege"
-      ? supabase.rpc("forderungen_uebersicht", { p_filter: { art: "beitrag", stand: "offen", zeitraum: String(jahr), grenze: 5000 } })
+      ? supabase.rpc("forderungen_summen", { p_filter: { art: "beitrag", zeitraum: String(jahr) } })
       : KEINE,
+    mitForderungen ? supabase.rpc("forderungen_summen", { p_filter: {} }) : KEINE,
+    mitForderungen ? supabase.rpc("forderungen_summen", { p_filter: { jahr } }) : KEINE,
   ]);
 
   // Eine gescheiterte Abfrage darf nicht wie "alles erledigt" oder "kein
@@ -150,7 +155,7 @@ export default async function FinanzenSeite({
   // scheitert eine, steht statt des Abschnitts der Fehler.
   const ladefehler =
     einstellungRes.error ?? forderungenRes.error ?? einzuegeRes.error ?? personenRes.error ??
-    einzugstagRes.error ?? vorschauRes.error ?? beitraegeOffenRes.error;
+    einzugstagRes.error ?? vorschauRes.error ?? beitraegeOffenRes.error ?? summenRes.error ?? summenJahrRes.error;
 
   const einstellungen = einstellungRes.zeilen;
   const wert = (k: string) => einstellungText(einstellungen, k);
@@ -213,11 +218,11 @@ export default async function FinanzenSeite({
                   tag={einzugstagRes.data}
                   heute={heute}
                   automatisch={wert("einzug.automatisch") === "true"}
-                  angekuendigt={forderungen.filter((f) => f.stand === "angekuendigt")}
+                  angekuendigt={summeFuerStand(summenRes.data ?? [], "angekuendigt")}
                   href={laufend ? `/admin/finanzen/einzuege/${laufend.id}` : einziehbar ? "/admin/finanzen/einzuege/neu" : null}
                 />
               )}
-              <StandKennzahlen forderungen={forderungen} jahr={jahr} laufend={laufend} />
+              <StandKennzahlen summen={summenRes.data ?? []} summenJahr={summenJahrRes.data ?? []} jahr={jahr} laufend={laufend} />
               <ForderungsTabelle forderungen={forderungen} jahr={jahr} artVorwahl={art} standVorwahl={stand} />
             </>
           )}
@@ -260,7 +265,7 @@ export default async function FinanzenSeite({
           aktuellesJahr={aktuellesJahr}
           vorschau={beitraegeVorschauLesen(vorschauRes.data)}
           glaeubigerFehlt={fehlend.length > 0}
-          offen={beitraegeOffenRes.data ? forderungenUebersichtLesen(beitraegeOffenRes.data) : []}
+          offen={summeFuerStand(beitraegeOffenRes.data ?? [], "offen")}
         />
       )}
     </div>
@@ -307,11 +312,11 @@ function Jahresbeitraege({
   aktuellesJahr: number;
   vorschau: BeitraegeVorschau;
   glaeubigerFehlt: boolean;
-  /** Offene Beiträge dieses Jahres (forderungen_uebersicht) */
-  offen: ForderungUebersichtZeile[];
+  /** Offene Beiträge dieses Jahres (forderungen_summen) */
+  offen: ForderungenSumme;
 }) {
   const ohneMandat = vorschau.ohne_mandat;
-  const offenSumme = offen.reduce((s, f) => s + f.betrag_cent, 0);
+  const offenSumme = offen.summe_cent;
   const nummer = (z: BeitragsvorschauPerson) => (z.nummer ? `Nr. ${z.nummer}` : "ohne Nummer");
 
   return (
@@ -380,11 +385,11 @@ function Jahresbeitraege({
 
       {/* Der nächste Schritt steht direkt darunter: was an Beiträgen offen ist,
           zieht als Nächstes ein Einzug ein - mit Ankündigung. */}
-      {offen.length > 0 && (
+      {offen.anzahl > 0 && (
         <section className="naechster-schritt quer" aria-label="Einziehen">
           <div>
             <b className="titel">
-              {offen.length} {offen.length === 1 ? "Beitrag" : "Beiträge"} über {formatCents(offenSumme)} noch nicht eingezogen
+              {offen.anzahl} {offen.anzahl === 1 ? "Beitrag" : "Beiträge"} über {formatCents(offenSumme)} noch nicht eingezogen
             </b>
             <p>Als Nächstes: Einzug vorbereiten. Dort legst du den Abbuchungstag fest, und jeder Zahler bekommt seine Ankündigung.</p>
           </div>
@@ -429,15 +434,16 @@ function NaechsterEinzug({
   tag, heute, automatisch, angekuendigt, href,
 }: {
   tag: string; heute: string; automatisch: boolean;
-  angekuendigt: ForderungUebersichtZeile[];
+  /** Angekündigte Forderungen: Summe und Zahl der Zahler (forderungen_summen) */
+  angekuendigt: ForderungenSumme;
   /** Der laufende Einzug oder „Einzug vorbereiten“; null, wenn es nichts einzuziehen gibt */
   href: string | null;
 }) {
   const tage = Math.round((Date.parse(`${tag}T12:00:00Z`) - Date.parse(`${heute}T12:00:00Z`)) / 86_400_000);
   const datum = new Date(`${tag}T12:00:00Z`);
   const monat = new Intl.DateTimeFormat("de-DE", { month: "short", timeZone: "UTC" }).format(datum).replace(".", "");
-  const summe = angekuendigt.reduce((s, f) => s + f.betrag_cent, 0);
-  const zahler = new Set(angekuendigt.map((f) => f.zahler_id)).size;
+  const summe = angekuendigt.summe_cent;
+  const zahler = angekuendigt.zahler;
   return (
     <section className="naechster-einzug" aria-label="Nächster Einzug">
       <span className="datums-kachel gross" aria-hidden="true">
@@ -447,7 +453,7 @@ function NaechsterEinzug({
       <span className="text">
         <b>{tage <= 0 ? "Einzug heute" : tage === 1 ? "Nächster Einzug morgen" : `Nächster Einzug in ${tage} Tagen`}</b>
         <span>
-          {angekuendigt.length > 0
+          {angekuendigt.anzahl > 0
             ? `${formatCents(summe)} von ${zahler} ${zahler === 1 ? "Zahler" : "Zahlern"} · angekündigt`
             : automatisch
               ? "Die App legt ihn mit dem Monatslauf von selbst an und kündigt ihn an."
@@ -464,28 +470,34 @@ function NaechsterEinzug({
 }
 
 /** Fünf Karten, eine je Stand (Board Finanzen); ein Klick filtert die Tabelle. */
-function StandKennzahlen({ forderungen, jahr, laufend }: {
-  forderungen: ForderungUebersichtZeile[];
+function StandKennzahlen({ summen, summenJahr, jahr, laufend }: {
+  /** Je Stand Anzahl und Summe über alle Forderungen (forderungen_summen, Teil 21, S4) */
+  summen: ForderungenSumme[];
+  /** Dasselbe, nur Fälligkeiten im Jahr: für „bezahlt in …“ */
+  summenJahr: ForderungenSumme[];
   jahr: number;
   laufend: EinzugZeile | null;
 }) {
-  const von = (...staende: string[]) => forderungen.filter((f) => staende.includes(f.stand));
-  const summe = (z: ForderungUebersichtZeile[]) => formatCents(z.reduce((s, f) => s + f.betrag_cent, 0));
-  const n = (z: ForderungUebersichtZeile[]) => `${z.length} ${z.length === 1 ? "Forderung" : "Forderungen"}`;
+  type Summe = { anzahl: number; summe_cent: number };
+  const von = (...staende: string[]): Summe => staende.map((s) => summeFuerStand(summen, s)).reduce(
+    (a, b) => ({ anzahl: a.anzahl + b.anzahl, summe_cent: a.summe_cent + b.summe_cent }), { anzahl: 0, summe_cent: 0 },
+  );
+  const summe = (z: Summe) => formatCents(z.summe_cent);
+  const n = (z: Summe) => `${z.anzahl} ${z.anzahl === 1 ? "Forderung" : "Forderungen"}`;
   const offen = von("offen");
-  const ohne = offen.filter((f) => !f.hat_mandat).length;
+  const ohne = summeFuerStand(summen, "offen").ohne_mandat;
   const angekuendigt = von("angekuendigt");
   const imEinzug = von("im_einzug");
   const zurueck = von("ruecklaeufer", "zur_klaerung");
-  const klaerung = zurueck.filter((f) => f.stand === "zur_klaerung").length;
-  const bezahlt = von("bezahlt").filter((f) => f.faellig_ab.startsWith(String(jahr)));
+  const klaerung = summeFuerStand(summen, "zur_klaerung").anzahl;
+  const bezahlt = summeFuerStand(summenJahr, "bezahlt");
   const tag = laufend
     ? new Intl.DateTimeFormat("de-DE", { day: "2-digit", month: "2-digit", timeZone: "UTC" }).format(new Date(`${laufend.einzugstag}T12:00:00Z`))
     : null;
   const karten = [
     { s: "offen", z: offen, info: `${n(offen)}${ohne ? ` · ${ohne} ohne Mandat` : ""}` },
     { s: "angekuendigt", z: angekuendigt, info: `${n(angekuendigt)}${tag ? ` · Einzug ${tag}` : ""}` },
-    { s: "im_einzug", z: imEinzug, info: imEinzug.length ? n(imEinzug) : "gerade kein Einzug offen" },
+    { s: "im_einzug", z: imEinzug, info: imEinzug.anzahl ? n(imEinzug) : "gerade kein Einzug offen" },
     { s: "ruecklaeufer", z: zurueck, info: `${n(zurueck)}${klaerung ? ` · ${klaerung} zur Klärung` : ""}` },
     { s: "bezahlt", z: bezahlt, info: `in ${jahr}` },
   ] as const;
@@ -496,7 +508,7 @@ function StandKennzahlen({ forderungen, jahr, laufend }: {
         return (
           <Link key={k.s} href={`/admin/finanzen?abschnitt=forderungen&stand=${k.s}`} className="stand-karte">
             <span className={`stand-label ${b.ton}`}>{b.bezeichnung}</span>
-            <b className="tnum">{summe([...k.z])}</b>
+            <b className="tnum">{summe(k.z)}</b>
             <small>{k.info}</small>
           </Link>
         );
