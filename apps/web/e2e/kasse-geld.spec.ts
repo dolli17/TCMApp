@@ -17,7 +17,7 @@ import {
  *
  *   Jahresbeiträge   ein eigenes Mitglied im laufenden Jahr; „Jetzt nachziehen“
  *                    erzeugt nur, was zum heutigen Tag fehlt
- *   Arbeitsdienst    eine eigene Beitragsart, ein eigenes Mitglied, das Vorjahr
+ *   Arbeitsdienst    eine eigene Beitragsart, ein eigenes Mitglied, das Vorvorjahr
  *   Einzug           eine eigene Forderung der Art „Sonstiges“ für die Zahlerin
  *   Getränkemonat    ein eigener, vergangener Monat mit einer Entnahme
  */
@@ -178,7 +178,7 @@ test.describe("Kasse: Beitragsarten und Jahresbeiträge", () => {
     // Die Karte nennt, was zum heutigen Tag fehlt, und fragt mit Anzahl und Summe nach.
     await page.goto(`/admin/finanzen?abschnitt=beitraege&jahr=${jahr}`);
     await expect(page.getByRole("heading", { name: `Beitragslauf ${jahr}` })).toBeVisible();
-    const karte = page.locator("section.karte", { hasText: "Forderungen erzeugen" });
+    const karte = page.locator("section.karte", { hasText: "Stand der Beiträge" });
     const bestaetigen = karte.getByRole("button", { name: /^\d+ Forderung(en)? über [\d.]+,\d\d\s€ erzeugen$/ });
 
     await karte.getByRole("button", { name: "Jetzt nachziehen" }).click();
@@ -272,7 +272,7 @@ test.describe("Arbeitsdienst", () => {
     test.setTimeout(150_000);
     const nachname = testName("Dienst");
     const jahr = diesesJahr();
-    const vorjahr = jahr - 1;
+    const vorvorjahr = jahr - 2;
     const heute = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Berlin" }).format(new Date());
 
     await anmelden(page, NUTZER.admin);
@@ -283,14 +283,16 @@ test.describe("Arbeitsdienst", () => {
     await page.getByRole("link", { name: "Soll je Beitragsart" }).click();
     await expect(page).toHaveURL(new RegExp(`/admin/einstellungen/arbeitsdienst\\?jahr=${jahr}$`));
 
-    // Das Vorjahr rechnet der Seed ab (arbeitsdienst_abrechnen); sein Soll
-    // lässt sich danach nicht mehr ändern, und die Datenbank sagt das.
-    await page.goto(`/admin/einstellungen/arbeitsdienst?jahr=${vorjahr}`);
-    const vorjahrKarte = page.getByRole("region", { name: `Soll je Beitragsart ${vorjahr}` });
-    const vorher = await sollFeld(page, vorjahr).inputValue();
-    await sollFeld(page, vorjahr).fill(vorher === "6" ? "7" : "6");
-    await vorjahrKarte.getByRole("region", { name: "Ungespeicherte Änderungen" }).getByRole("button", { name: "Speichern" }).click();
-    await expect(page.getByRole("status").filter({ hasText: `Für ${vorjahr} ist der Arbeitsdienst bereits abgerechnet.` }))
+    // Das Vorvorjahr rechnet der Seed ab (arbeitsdienst_abrechnen), das
+    // Vorjahr bleibt für den Test „Jahr abrechnen“ offen (Teil 21, W9). Das
+    // Soll eines abgerechneten Jahres lässt sich nicht mehr ändern, und die
+    // Datenbank sagt das.
+    await page.goto(`/admin/einstellungen/arbeitsdienst?jahr=${vorvorjahr}`);
+    const abgerechnetKarte = page.getByRole("region", { name: `Soll je Beitragsart ${vorvorjahr}` });
+    const vorher = await sollFeld(page, vorvorjahr).inputValue();
+    await sollFeld(page, vorvorjahr).fill(vorher === "6" ? "7" : "6");
+    await abgerechnetKarte.getByRole("region", { name: "Ungespeicherte Änderungen" }).getByRole("button", { name: "Speichern" }).click();
+    await expect(page.getByRole("status").filter({ hasText: `Für ${vorvorjahr} ist der Arbeitsdienst bereits abgerechnet.` }))
       .toBeVisible({ timeout: 20_000 });
 
     // Laufendes Jahr: Soll setzen. Ein neues Mitglied mit dieser Beitragsart

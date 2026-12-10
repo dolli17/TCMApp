@@ -1147,9 +1147,9 @@ test.describe("Verwaltung", () => {
     // und die Vorschau, statt einen Knopf zum Erzeugen anzubieten.
     await page.goto("/admin/finanzen?abschnitt=beitraege&jahr=2029");
 
-    await expect(page.getByRole("heading", { name: "Forderungen erzeugen" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Stand der Beiträge" })).toBeVisible();
     await expect(
-      page.locator("section.karte", { hasText: "Forderungen erzeugen" }),
+      page.locator("section.karte", { hasText: "Stand der Beiträge" }),
     ).toContainText(/Die Beiträge für 2029 entstehen von selbst in der Nacht zum 01\.01\.2029\. Nach heutigem Stand sind das \d+ Forderungen/);
   });
 
@@ -1361,7 +1361,7 @@ test.describe("Verwaltung", () => {
     await page.goto("/admin/finanzen?abschnitt=forderungen");
     await page.getByRole("button", { name: /Forderung anlegen/ }).first().click();
     const fenster = page.locator("dialog.fenster");
-    await fenster.getByLabel("Mitglied").fill(ZAHLERIN);
+    await fenster.getByLabel("Person").fill(ZAHLERIN);
     await fenster.getByLabel("Art").selectOption("sonstiges");
     await fenster.getByLabel("Betrag in Euro").fill("12,50");
     await fenster.getByLabel("Beschreibung").fill("ZZTest Sonstiges Einzug");
@@ -1402,7 +1402,7 @@ test.describe("Verwaltung", () => {
     await page.goto("/admin/finanzen?abschnitt=forderungen");
     await page.getByRole("button", { name: /Forderung anlegen/ }).first().click();
     const fenster = page.locator("dialog.fenster");
-    await fenster.getByLabel("Mitglied").fill(ZAHLERIN);
+    await fenster.getByLabel("Person").fill(ZAHLERIN);
     await fenster.getByLabel("Art").selectOption("sonstiges");
     await fenster.getByLabel("Betrag in Euro").fill("13,70");
     await fenster.getByLabel("Beschreibung").fill(beschreibung);
@@ -1447,7 +1447,7 @@ test.describe("Verwaltung", () => {
     await page.goto("/admin/finanzen?abschnitt=forderungen");
     await page.getByRole("button", { name: /Forderung anlegen/ }).first().click();
     const fenster = page.locator("dialog.fenster");
-    await fenster.getByLabel("Mitglied").fill(ZAHLERIN);
+    await fenster.getByLabel("Person").fill(ZAHLERIN);
     await fenster.getByLabel("Art").selectOption("sonstiges");
     await fenster.getByLabel("Betrag in Euro").fill("7,50");
     await fenster.getByLabel("Beschreibung").fill("ZZTest Sonstiges Rückfrage");

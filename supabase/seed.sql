@@ -106,11 +106,15 @@
 --   ein künftiger Arbeitseinsatz          in 14 Tagen, Anna angemeldet
 --   Regeln für den Arbeitsdienst          erwachsener, paare und student je 8
 --                                         Stunden, im ersten Jahr 4, ab dem
---                                         Vorjahr
---   ein abgerechnetes Vorjahr             Saisonstart mit 8 Stunden: erfüllt
+--                                         Vorvorjahr
+--   ein abgerechnetes Vorvorjahr          Saisonstart mit 8 Stunden: erfüllt
 --                                         für alle mit Mandat; Clara 3 Stunden
 --                                         und Gerd keine, je eine offene
 --                                         Forderung ohne Mandat
+--   ein offenes Vorjahr                   (Sammel 2, W9) derselbe Saisonstart,
+--                                         nicht abgerechnet: „Jahr abrechnen“
+--                                         ergibt Forderungen für Clara und
+--                                         Gerd
 --
 -- Paket 8 ergänzt:
 --
@@ -691,22 +695,26 @@ end $$;
 
 -- ---------------------------------------------------------------------------
 -- Veranstaltungen und Arbeitsdienst (Paket 7). Die Verwaltung legt über die
--- RPCs an; der vergangene Arbeitseinsatz und der im Vorjahr stehen direkt in
--- der Tabelle, weil eine Veranstaltung in der Vergangenheit sich nicht
--- veröffentlichen lässt. Die Abrechnung des Vorjahrs läuft über die RPC.
+-- RPCs an; der vergangene Arbeitseinsatz und die der Vorjahre stehen direkt
+-- in der Tabelle, weil eine Veranstaltung in der Vergangenheit sich nicht
+-- veröffentlichen lässt. Die Abrechnung des Vorvorjahrs läuft über die RPC;
+-- das Vorjahr bleibt offen, damit „Jahr abrechnen“ im E2E etwas zu tun hat
+-- (Sammel 2, W9). So zeigt der lokale Stand weiter ein abgerechnetes Jahr.
 -- ---------------------------------------------------------------------------
 insert into public.arbeitsdienst_regeln (beitragsart_id, gueltig_ab_jahr, pflichtstunden, pflichtstunden_erstes_jahr)
-select b.id, extract(year from now() at time zone 'Europe/Berlin')::integer - 1, 8, 4
+select b.id, extract(year from now() at time zone 'Europe/Berlin')::integer - 2, 8, 4
 from public.beitragsarten b where b.code in ('erwachsener', 'paare', 'student');
 
 do $$
 declare
   v_heute   date := (now() at time zone 'Europe/Berlin')::date;
   v_vorjahr integer := extract(year from now() at time zone 'Europe/Berlin')::integer - 1;
+  v_vorvorjahr integer := extract(year from now() at time zone 'Europe/Berlin')::integer - 2;
   v_fest    uuid;
   v_einsatz uuid;
   v_alt     uuid;
   v_vj      uuid;
+  v_vvj     uuid;
 begin
   perform set_config('request.jwt.claims',
     json_build_object('sub', '00000000-0000-4000-b000-000000000001', 'role', 'authenticated')::text, true);
@@ -736,7 +744,7 @@ begin
     json_build_object('sub', '00000000-0000-4000-b000-000000000005', 'role', 'authenticated')::text, true);
   perform public.veranstaltung_anmelden(v_fest);
 
-  -- Vergangene Arbeitseinsätze: vor 20 Tagen und im Vorjahr.
+  -- Vergangene Arbeitseinsätze: vor 20 Tagen, im Vorjahr und im Vorvorjahr.
   perform set_config('request.jwt.claims', null, true);
   insert into public.veranstaltungen (art, titel, ort, beginn, ende, stand, mit_anmeldung, stunden, veroeffentlicht_am, angelegt_von)
   values ('arbeitseinsatz', 'Hecke schneiden', 'Anlage',
@@ -748,26 +756,32 @@ begin
           make_timestamptz(v_vorjahr, 4, 12, 9, 0, 0, 'Europe/Berlin'), make_timestamptz(v_vorjahr, 4, 12, 17, 0, 0, 'Europe/Berlin'),
           'veroeffentlicht', true, 8, make_timestamptz(v_vorjahr, 3, 1, 12, 0, 0, 'Europe/Berlin'), '00000000-0000-4000-a000-000000000001')
   returning id into v_vj;
+  insert into public.veranstaltungen (art, titel, ort, beginn, ende, stand, mit_anmeldung, stunden, veroeffentlicht_am, angelegt_von)
+  values ('arbeitseinsatz', 'Saisonstart', 'Anlage',
+          make_timestamptz(v_vorvorjahr, 4, 13, 9, 0, 0, 'Europe/Berlin'), make_timestamptz(v_vorvorjahr, 4, 13, 17, 0, 0, 'Europe/Berlin'),
+          'veroeffentlicht', true, 8, make_timestamptz(v_vorvorjahr, 3, 1, 12, 0, 0, 'Europe/Berlin'), '00000000-0000-4000-a000-000000000001')
+  returning id into v_vvj;
   insert into public.anmeldungen (veranstaltung_id, person_id) values
     (v_alt, '00000000-0000-4000-a000-000000000004'),
     (v_alt, '00000000-0000-4000-a000-000000000006');
-  -- Im Vorjahr erfüllen alle mit Mandat ihr Soll beim Saisonstart; so
+  -- In beiden Jahren erfüllen alle mit Mandat ihr Soll beim Saisonstart; so
   -- entsteht keine Forderung, die in einen Einzug geriete (die Tests aus
-  -- Paket 4 rechnen mit dem Einzugsbestand). Clara fehlen 5 Stunden, Gerd
+  -- Paket 4 rechnen mit dem Einzugsbestand). Clara fehlen je 5 Stunden, Gerd
   -- alle 8.
   insert into public.anmeldungen (veranstaltung_id, person_id)
-  select v_vj, ('00000000-0000-4000-a000-' || lpad(n::text, 12, '0'))::uuid
-  from unnest(array[1, 2, 3, 4, 5, 6, 10]) n;
+  select j.v, ('00000000-0000-4000-a000-' || lpad(n::text, 12, '0'))::uuid
+  from unnest(array[1, 2, 3, 4, 5, 6, 10]) n
+  cross join (values (v_vj), (v_vvj)) j(v);
 
-  -- Der Platzwart bestätigt, die Verwaltung rechnet das Vorjahr ab.
+  -- Der Platzwart bestätigt, die Verwaltung rechnet das Vorvorjahr ab.
   perform set_config('request.jwt.claims',
     json_build_object('sub', '00000000-0000-4000-b000-000000000003', 'role', 'authenticated')::text, true);
   perform public.arbeitseinsatz_bestaetigen(a.id,
-            case when a.person_id = '00000000-0000-4000-a000-000000000006' and a.veranstaltung_id = v_vj then 3 end)
-  from public.anmeldungen a where a.veranstaltung_id in (v_alt, v_vj);
+            case when a.person_id = '00000000-0000-4000-a000-000000000006' and a.veranstaltung_id in (v_vj, v_vvj) then 3 end)
+  from public.anmeldungen a where a.veranstaltung_id in (v_alt, v_vj, v_vvj);
   perform set_config('request.jwt.claims',
     json_build_object('sub', '00000000-0000-4000-b000-000000000001', 'role', 'authenticated')::text, true);
-  perform public.arbeitsdienst_abrechnen(v_vorjahr);
+  perform public.arbeitsdienst_abrechnen(v_vorvorjahr);
   perform set_config('request.jwt.claims', null, true);
 end $$;
 
