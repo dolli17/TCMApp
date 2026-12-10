@@ -1,40 +1,44 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import {
-  CHARGE_KINDS, CHARGE_KIND_LABEL, parseAmountToCents, type ChargeKind,
-} from "@tcm/core";
+import { CHARGE_KINDS, CHARGE_KIND_LABEL, parseAmountToCents, type Forderungsart } from "@tcm/core";
 import { forderungAnlegen } from "@/app/admin/finanzen/aktionen";
 import { SperrGrund } from "@/components/SperrGrund";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
 import { Rueckmeldung } from "@/components/Rueckmeldung";
 
-/** Veranstaltungsgebuehren entstehen nur mit der Anmeldung, nie von Hand. */
-type HandArt = Exclude<ChargeKind, "event">;
-const HAND_ARTEN = CHARGE_KINDS.filter((k): k is HandArt => k !== "event");
+/**
+ * Von Hand nicht: das Schlüsselpfand entsteht nur über den Schlüssel an der
+ * Mitgliedschaft (die Datenbank lehnt es ab), Veranstaltungsgebühren nur mit
+ * der Anmeldung.
+ */
+type HandArt = Exclude<Forderungsart, "schluesselpfand" | "veranstaltung">;
+const HAND_ARTEN = CHARGE_KINDS.filter((k): k is HandArt => k !== "schluesselpfand" && k !== "veranstaltung");
 
-export interface MitgliedWahl {
+/** Eine Person zur Auswahl (personen_uebersicht). */
+export interface PersonWahl {
   id: string;
   name: string;
 }
 
 /**
  * Eine Forderung von Hand anlegen - für alles, was keine eigene Abrechnung
- * hat: ein verlorener Schlüssel, Pfand für die Hallenkarte, eine
- * Nachberechnung. Die Aktion gab es schon, nur keinen Weg dorthin.
+ * hat: ein verlorener Schlüssel, eine Nachberechnung, eine Bankgebühr.
  *
- * Die Forderung entsteht offen; angekündigt und eingezogen wird sie wie jede
- * andere über „Zur Ankündigung bereit“ und den Lastschriftlauf.
+ * Die Forderung entsteht offen; eingezogen wird sie wie jede andere mit dem
+ * nächsten Einzug, wenn der Zahler ein Mandat hat. Forderungen gehören einer
+ * Person, nicht der Mitgliedschaft: auch wer ausgetreten ist, kann noch etwas
+ * schulden.
  */
-export function ForderungAnlegen({ mitglieder, vorwahl }: { mitglieder: MitgliedWahl[]; vorwahl?: string }) {
-  const [name, setName] = useState(() => mitglieder.find((m) => m.id === vorwahl)?.name ?? "");
-  const [art, setArt] = useState<HandArt>("misc");
+export function ForderungAnlegen({ personen, vorwahl }: { personen: PersonWahl[]; vorwahl?: string }) {
+  const [name, setName] = useState(() => personen.find((p) => p.id === vorwahl)?.name ?? "");
+  const [art, setArt] = useState<HandArt>("sonstiges");
   const [betrag, setBetrag] = useState("");
-  const [beschreibung, setBeschreibung] = useState("");
+  const [bezeichnung, setBezeichnung] = useState("");
   const [meldung, setMeldung] = useState<{ ok: boolean; text: string } | null>(null);
   const [laeuft, starte] = useTransition();
 
-  const mitglied = mitglieder.find((m) => m.name === name.trim());
+  const person = personen.find((p) => p.name === name.trim());
 
   function anlegen() {
     let cents = 0;
@@ -44,17 +48,15 @@ export function ForderungAnlegen({ mitglieder, vorwahl }: { mitglieder: Mitglied
       setMeldung({ ok: false, text: "Bitte einen Betrag in Euro angeben, etwa 25,00." });
       return;
     }
-    if (!mitglied) {
-      setMeldung({ ok: false, text: "Bitte ein Mitglied aus der Liste wählen." });
+    if (!person) {
+      setMeldung({ ok: false, text: "Bitte eine Person aus der Liste wählen." });
       return;
     }
     starte(async () => {
-      const e = await forderungAnlegen({
-        mitgliedId: mitglied.id, art, betragCents: cents, beschreibung, faelligAm: null,
-      });
+      const e = await forderungAnlegen({ personId: person.id, art, betragCents: cents, bezeichnung });
       setMeldung({ ok: e.ok, text: e.meldung });
       if (e.ok) {
-        setName(""); setBetrag(""); setBeschreibung("");
+        setName(""); setBetrag(""); setBezeichnung("");
       }
     });
   }
@@ -63,21 +65,19 @@ export function ForderungAnlegen({ mitglieder, vorwahl }: { mitglieder: Mitglied
     <section className="karte">
       <h2 className="dpl">Forderung von Hand</h2>
       <p className="unterzeile">
-        Für alles ohne eigene Abrechnung. Die Forderung ist danach offen und wird wie jede andere
-        angekündigt und eingezogen.
+        Für alles ohne eigene Abrechnung. Die Forderung ist danach offen und geht mit dem nächsten
+        Einzug mit.
       </p>
 
-      {meldung && (
-        <Rueckmeldung meldung={meldung} />
-      )}
+      {meldung && <Rueckmeldung meldung={meldung} />}
 
       <div className="formraster">
         <label>
           <span>Mitglied</span>
-          <input list="forderung-mitglieder" value={name} onChange={(e) => setName(e.target.value)} />
-          <datalist id="forderung-mitglieder">
-            {mitglieder.map((m) => (
-              <option key={m.id} value={m.name} />
+          <input list="forderung-personen" value={name} onChange={(e) => setName(e.target.value)} />
+          <datalist id="forderung-personen">
+            {personen.map((p) => (
+              <option key={p.id} value={p.name} />
             ))}
           </datalist>
         </label>
@@ -95,7 +95,7 @@ export function ForderungAnlegen({ mitglieder, vorwahl }: { mitglieder: Mitglied
         </label>
         <label>
           <span>Beschreibung</span>
-          <input value={beschreibung} placeholder="z. B. Ersatzschlüssel Clubhaus" onChange={(e) => setBeschreibung(e.target.value)} />
+          <input value={bezeichnung} placeholder="z. B. Ersatzschlüssel Clubhaus" onChange={(e) => setBezeichnung(e.target.value)} />
         </label>
       </div>
 
@@ -103,7 +103,7 @@ export function ForderungAnlegen({ mitglieder, vorwahl }: { mitglieder: Mitglied
         <button
           type="button"
           className="knopf haupt"
-          disabled={laeuft || name.trim() === "" || betrag.trim() === "" || beschreibung.trim() === ""}
+          disabled={laeuft || name.trim() === "" || betrag.trim() === "" || bezeichnung.trim() === ""}
           onClick={anlegen}
         >
           <KnopfInhalt laedt={laeuft} ladetext="Wird angelegt…">Forderung anlegen</KnopfInhalt>
@@ -112,10 +112,10 @@ export function ForderungAnlegen({ mitglieder, vorwahl }: { mitglieder: Mitglied
           <SperrGrund
             grund={
               name.trim() === ""
-                ? "Erst ein Mitglied wählen."
+                ? "Erst eine Person wählen."
                 : betrag.trim() === ""
                   ? "Erst einen Betrag eingeben."
-                  : beschreibung.trim() === ""
+                  : bezeichnung.trim() === ""
                     ? "Erst eine Beschreibung eingeben."
                     : null
             }

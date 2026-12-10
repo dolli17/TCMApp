@@ -1,16 +1,14 @@
-/** Ein Stand, wie ihn einzugStand liefert. */
-export interface GeldwegSchritt {
-  key: string;
-  name: string;
-  info: string;
-  state: "erledigt" | "aktuell" | "offen";
-}
+import type { EinzugSchritt } from "@tcm/core";
+
+/** Ein Schritt, wie ihn einzugStand liefert. */
+export type GeldwegSchritt = Pick<EinzugSchritt, "name" | "info" | "state"> & { key: string };
 
 /**
- * Der Weg des Geldes durch die Staende eines Einzugs: erledigt gruen mit Haekchen,
- * aktuell gelb, offen grau umrandet. Am Telefon senkrecht mit dem Satz
- * darunter, ab 768 px waagerecht (docs/design/clubhaus/verwaltung, Regel 8).
- * Welcher Stand erreicht ist, rechnet @tcm/core (einzugStand).
+ * Der Weg des Geldes durch die vier Schritte eines Einzugs (Angekündigt,
+ * Bankdatei, Eingereicht, Abgeschlossen): erledigt grün mit Häkchen, aktuell
+ * gelb, offen grau umrandet. Am Telefon senkrecht mit dem Satz darunter, ab
+ * 768 px waagerecht. Welcher Schritt erreicht ist, rechnet @tcm/core
+ * (einzugStand); ein abgebrochener Einzug hat keinen aktuellen Schritt.
  */
 export function Geldweg({ schritte }: { schritte: readonly GeldwegSchritt[] }) {
   return (
