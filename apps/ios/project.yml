@@ -74,6 +74,8 @@ targets:
       - path: TCMWidgets
       - path: TCMuckensturm/Kern
       - path: TCMuckensturm/Daten/Startdaten.swift
+      - path: TCMuckensturm/Daten/Rpc.swift
+      - path: TCMuckensturm/Daten/Handeln.swift
       - path: TCMuckensturm/Daten/Schluesselbund.swift
       - path: TCMuckensturm/Daten/SupabaseVerbindung.swift
       - path: TCMuckensturm/App/Umgebung.swift

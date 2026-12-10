@@ -50,6 +50,6 @@ struct Glocke: View {
     }
 
     private func zaehlen() async {
-        ungelesen = await Startdaten(client: sitzung.client).ungelesen()
+        ungelesen = await Startdaten(sitzung.rpcOhneWahl).ungelesen()
     }
 }

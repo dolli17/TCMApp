@@ -64,7 +64,7 @@ enum VerwaltungLogik {
      * Wie im Web nur die Oberflaeche: die RPCs pruefen private.darf_plaetze() selbst.
      */
     static func sichtbar(_ ich: Ich?) -> Bool {
-        ich?.platzRechte == true || ich?.admin == true
+        ich?.platzRechte == true || ich?.volleRechte == true
     }
 
     // MARK: - Eingaben
@@ -122,11 +122,11 @@ enum VerwaltungLogik {
             case .serie: art = .serie
             default: continue
             }
-            guard zustand[b.courtId] == nil, let von = Zeit.datum(b.startsAt), let bis = Zeit.datum(b.endsAt),
+            guard zustand[b.platzId] == nil, let von = Zeit.datum(b.beginn), let bis = Zeit.datum(b.ende),
                   von <= jetzt, jetzt < bis
             else { continue }
-            let ende = Zeit.minutesToTime(Zeit.minutesOf(b.endsAt))
-            zustand[b.courtId] = PlatzJetzt(art: art, text: art == .gesperrt ? "gesperrt bis \(ende)" : "Serie bis \(ende)")
+            let ende = Zeit.minutesToTime(Zeit.minutesOf(b.ende))
+            zustand[b.platzId] = PlatzJetzt(art: art, text: art == .gesperrt ? "gesperrt bis \(ende)" : "Serie bis \(ende)")
         }
         return zustand
     }
@@ -253,7 +253,7 @@ enum VerwaltungLogik {
 
     /// Eine Zeile der Vorschau: "• Di, 06.10., 18:30 · Max Muster"
     static func kollisionsZeile(startsAt: String, mitglied: String?, art: String?) -> String {
-        let wer = mitglied ?? (art == "blocking" ? "andere Blockung" : "unbekannt")
+        let wer = mitglied ?? (art == "sperrung" ? "andere Blockung" : "unbekannt")
         guard let d = Zeit.datum(startsAt) else { return "• \(wer)" }
         return "• \(Zeit.kurzerWochentag(d)), \(Zeit.tagMonat(d)), \(Zeit.minutesToTime(Zeit.localMinutes(d))) · \(wer)"
     }

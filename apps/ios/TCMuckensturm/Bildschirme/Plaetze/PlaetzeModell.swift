@@ -21,7 +21,7 @@ enum Fenster: Identifiable, Equatable {
     var id: String {
         switch self {
         case let .buchen(courtId, _, tag, stunde, _, _): "buchen-\(courtId)-\(tag)-\(stunde)"
-        case let .verwalten(b, _, _): "verwalten-\(b.bookingId)"
+        case let .verwalten(b, _, _): "verwalten-\(b.belegungId)"
         }
     }
 
@@ -64,8 +64,8 @@ enum Markierung: Equatable {
 
     func trifft(_ b: TagesBelegung) -> Bool {
         switch self {
-        case let .buchung(id): b.bookingId == id
-        case let .stelle(courtId, beginn): b.courtId == courtId && Zeit.datum(b.startsAt) == beginn
+        case let .buchung(id): b.belegungId == id
+        case let .stelle(courtId, beginn): b.platzId == courtId && Zeit.datum(b.beginn) == beginn
         }
     }
 }
@@ -78,7 +78,9 @@ struct ToastMeldung: Equatable, Identifiable {
 
 @MainActor @Observable
 final class PlaetzeModell {
-    let daten: Platzdaten
+    /// Jeder Aufruf mit der Wahl im Umschalter zu diesem Zeitpunkt.
+    @ObservationIgnored private let rpcQuelle: @MainActor () -> Rpc
+    var daten: Platzdaten { Platzdaten(rpcQuelle()) }
 
     var datum = Zeit.berlinDay(Date())
     var auswahl: Auswahl?
@@ -89,7 +91,7 @@ final class PlaetzeModell {
     var blockungsarten: [Buchungsart] = []
     var verzeichnis: [Mitglied] = []
     var kontingent = Kontingent.leer
-    var einstellungen: Buchungseinstellungen?
+    var einstellungen: Buchungsregeln?
     var darfPlaetze = false
     var meineId: String?
     var meinName: MeinName?
@@ -113,19 +115,19 @@ final class PlaetzeModell {
     @ObservationIgnored private var letztesNachladen: Date?
     @ObservationIgnored private var nachladenWartet = false
 
-    init(client: SupabaseClient) {
-        daten = Platzdaten(client: client)
+    init(rpc: @escaping @MainActor () -> Rpc) {
+        rpcQuelle = rpc
     }
 
     // MARK: - Einstellungen
 
-    var oeffnung: Int { Zeit.timeToMinutes(einstellungen?.openingTime ?? "08:00") }
-    var schluss: Int { Zeit.timeToMinutes(einstellungen?.closingTime ?? "21:00") }
-    var raster: Int { einstellungen?.slotMinutes ?? 30 }
-    var anzeige: Int { einstellungen?.displayMinutes ?? 60 }
-    var dauer: Int { arten.first?.durationMinutes ?? 60 }
-    var vorlauf: Int { einstellungen?.leadDays ?? 7 }
-    var gastgebuehr: Int { einstellungen?.guestFeeCents ?? 0 }
+    var oeffnung: Int { Zeit.timeToMinutes(einstellungen?.oeffnung ?? "08:00") }
+    var schluss: Int { Zeit.timeToMinutes(einstellungen?.schluss ?? "21:00") }
+    var raster: Int { einstellungen?.rasterMinuten ?? 30 }
+    var anzeige: Int { einstellungen?.anzeigeMinuten ?? 60 }
+    var dauer: Int { arten.first?.dauerMinuten ?? 60 }
+    var vorlauf: Int { einstellungen?.vorlaufTage ?? 7 }
+    var gastgebuehr: Int { einstellungen?.gastgebuehrCent ?? 0 }
     var heute: String { Zeit.berlinDay(Date()) }
     var tage: [String] { PlaetzeLogik.tage(heute: heute, vorlauf: vorlauf) }
 
@@ -143,9 +145,9 @@ final class PlaetzeModell {
             async let p = d.start.plaetze()
             async let b = d.start.tagesplan(tag)
             async let k = d.kontingent()
-            async let e = d.start.buchungseinstellungen()
+            async let e = d.start.buchungsregeln()
             async let a = d.start.buchungsarten()
-            async let ba = d.blockungsarten()
+            async let ba = d.sperrarten()
             async let v = d.verzeichnis()
             async let ich = d.ich()
             let werte = try await (p, b, k, e, a, ba, v, ich)
@@ -153,9 +155,11 @@ final class PlaetzeModell {
             guard tag == datum else { return }
             (plaetze, belegung, kontingent, einstellungen, arten, blockungsarten, verzeichnis) =
                 (werte.0, werte.1, werte.2, werte.3, werte.4, werte.5, werte.6)
-            darfPlaetze = werte.7?.platzRechte == true
-            meineId = werte.7?.memberId
-            meinName = werte.7?.name
+            // Rechte hat die angemeldete Person; gebucht wird fuer die gewaehlte.
+            darfPlaetze = werte.7.platzRechte
+            let fuer = IchLogik.gewaehltePerson(werte.7, d.rpc.wahl?.gewaehlt)
+            meineId = fuer?.id
+            meinName = fuer.map { MeinName(vorname: $0.vorname, nachname: $0.nachname) }
             geladenFuer = tag
             ladeFehler = nil
         } catch {
@@ -172,15 +176,15 @@ final class PlaetzeModell {
     }
 
     /**
-     * Der Plan haelt sich selbst aktuell: Kanal plan-<datum> auf bookings.
+     * Der Plan haelt sich selbst aktuell: Kanal plan-<datum> auf belegungen.
      * Eine Serienanlage mit sechzig Terminen loest sechzig Ereignisse in
      * Sekunden aus - hoechstens ein Nachladen pro Sekunde. Endet, wenn die
      * Aufgabe abgebrochen wird (Tageswechsel, Bildschirm weg).
      */
     func beobachte(tag: String) async {
-        let client = daten.client
+        let client = daten.rpc.client
         let kanal = client.channel("plan-\(tag)")
-        let aenderungen = kanal.postgresChange(AnyAction.self, schema: "public", table: "bookings")
+        let aenderungen = kanal.postgresChange(AnyAction.self, schema: "public", table: "belegungen")
         do {
             try await kanal.subscribeWithError()
         } catch {
@@ -245,7 +249,7 @@ final class PlaetzeModell {
     }
 
     func oeffne(_ b: TagesBelegung) {
-        guard oeffnebar(b), let platz = platz(b.courtId) else { return }
+        guard oeffnebar(b), let platz = platz(b.platzId) else { return }
         fensterFehler = nil
         erledigt = nil
         fenster = .verwalten(belegung: b, platzName: platz.name ?? "", tag: datum)

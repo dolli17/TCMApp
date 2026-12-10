@@ -11,19 +11,21 @@ import Foundation
 
 /// Etwas mit Beginn und Ende als ISO-Text (Buchung, Belegung, offenes Spiel)
 protocol Zeitraum {
-    var startsAt: String { get }
-    var endsAt: String { get }
+    var beginn: String { get }
+    var ende: String { get }
 }
 
 /// Was eine Belegung ausmacht, soweit es fuer ihre Einordnung zaehlt (OccupancyFlags).
 protocol Belegungsmerkmale {
-    var kind: String? { get }
-    var isOwn: Bool? { get }
-    /// Als Mitspieler eingetragen (day_schedule.bin_dabei)
+    /// Enum belegungssorte: "buchung" oder "sperrung"
+    var sorte: String? { get }
+    /// Ich bin der Bucher (tagesplan.ist_eigene)
+    var istEigene: Bool? { get }
+    /// Als Mitspieler eingetragen (tagesplan.bin_dabei)
     var binDabei: Bool? { get }
-    var partnerWanted: Bool? { get }
+    var suchtMitspieler: Bool? { get }
     var frei: Int? { get }
-    var seriesId: String? { get }
+    var serieId: String? { get }
 }
 
 extension Belegungsmerkmale {
@@ -31,14 +33,16 @@ extension Belegungsmerkmale {
     var binDabei: Bool? { nil }
 }
 
+/// Eine Zeile von meine_benachrichtigungen, soweit Startseite und Liste sie brauchen.
 protocol Benachrichtigungsdaten {
-    var createdAt: String { get }
-    var readAt: String? { get }
+    var angelegtAm: String { get }
+    var gelesenAm: String? { get }
 }
 
+/// Eine Zeile von meine_entnahmen, soweit die Summe sie braucht.
 protocol Getraenkekauf {
-    var totalCents: Int? { get }
-    var voidedAt: String? { get }
+    var summeCent: Int? { get }
+    var storniertAm: String? { get }
 }
 
 enum TimelineKind: String, Sendable, Codable {
@@ -53,17 +57,6 @@ struct TimelineSegment: Equatable, Sendable {
     let art: TimelineKind
 }
 
-enum NotificationSymbol: String, Sendable {
-    case platz, storno, geld, person, glocke
-}
-
-/// Wohin eine Nachricht fuehrt. Nativ zaehlt die Kennung, die Pfade bleiben fuer Links.
-struct NotificationZiel: Equatable, Sendable {
-    let eventId: String
-    var web: String { "/verein/veranstaltungen/\(eventId)" }
-    var app: String { "/verein/veranstaltung/\(eventId)" }
-}
-
 enum Startseite {
     /// So viele Tage bleibt eine gelesene Nachricht auf der Startseite stehen.
     static let neuigkeitenTage = 7
@@ -71,10 +64,10 @@ enum Startseite {
     /// Termine, die noch nicht vorbei sind, der naechste zuerst.
     static func upcomingBookings<T: Zeitraum>(_ termine: [T], now: Date = Date()) -> [T] {
         termine
-            .filter { (Zeit.datum($0.endsAt)?.timeIntervalSince(now) ?? -1) > 0 }
+            .filter { (Zeit.datum($0.ende)?.timeIntervalSince(now) ?? -1) > 0 }
             .enumerated()
             // stabil wie Array.prototype.sort
-            .sorted { $0.element.startsAt != $1.element.startsAt ? $0.element.startsAt < $1.element.startsAt : $0.offset < $1.offset }
+            .sorted { $0.element.beginn != $1.element.beginn ? $0.element.beginn < $1.element.beginn : $0.offset < $1.offset }
             .map(\.element)
     }
 
@@ -82,7 +75,7 @@ enum Startseite {
      * Die Zeile ueber der Uhrzeit einer Terminkarte: "Heute · in 3 Stunden",
      * "Heute · läuft gerade", "Morgen", "Mittwoch · 30.09.".
      */
-    static func bookingKicker(startsAt: String, endsAt: String, now: Date = Date()) -> String {
+    static func bookingKicker(beginn startsAt: String, ende endsAt: String, now: Date = Date()) -> String {
         guard let beginn = Zeit.datum(startsAt) else { return "" }
         let tage = Zeit.tageZwischen(now, beginn)
 
@@ -101,7 +94,7 @@ enum Startseite {
     }
 
     /// Der Tag eines Termins in Worten: "Heute", "Morgen", "Donnerstag, 01.10."
-    static func dayLabel(startsAt: String, now: Date = Date()) -> String {
+    static func dayLabel(beginn startsAt: String, now: Date = Date()) -> String {
         guard let beginn = Zeit.datum(startsAt) else { return "" }
         let tage = Zeit.tageZwischen(now, beginn)
         if tage == 0 { return "Heute" }
@@ -110,7 +103,7 @@ enum Startseite {
     }
 
     /// Kurzer Tag fuer die Datumsmarke eines offenen Spiels: "HEUTE", "MORGEN", "MI".
-    static func dayTag(startsAt: String, now: Date = Date()) -> String {
+    static func dayTag(beginn startsAt: String, now: Date = Date()) -> String {
         guard let beginn = Zeit.datum(startsAt) else { return "" }
         let tage = Zeit.tageZwischen(now, beginn)
         if tage <= 0 { return "HEUTE" }
@@ -146,7 +139,7 @@ enum Startseite {
         let grenze = now.addingTimeInterval(TimeInterval(-neuigkeitenTage * 86_400))
         return Array(
             liste.filter { n in
-                n.readAt == nil || (Zeit.datum(n.createdAt).map { $0 >= grenze } ?? false)
+                n.gelesenAm == nil || (Zeit.datum(n.angelegtAm).map { $0 >= grenze } ?? false)
             }
             .prefix(max)
         )
@@ -154,15 +147,15 @@ enum Startseite {
 
     /// Summe der Getraenke, die nicht zurueckgenommen wurden.
     static func sumOpenDrinks<T: Getraenkekauf>(_ kaeufe: [T]) -> Int {
-        kaeufe.reduce(0) { s, k in s + ((k.voidedAt ?? "").isEmpty ? (k.totalCents ?? 0) : 0) }
+        kaeufe.reduce(0) { s, k in s + ((k.storniertAm ?? "").isEmpty ? (k.summeCent ?? 0) : 0) }
     }
 
     /// Die Art einer Belegung; die Reihenfolge zaehlt (siehe home.ts).
     static func occupancyKind(_ b: some Belegungsmerkmale) -> TimelineKind {
-        if let serie = b.seriesId, !serie.isEmpty { return .serie }
-        if b.kind == "blocking" { return .gesperrt }
-        if b.isOwn == true || b.binDabei == true { return .eigen }
-        if b.partnerWanted == true, (b.frei ?? 0) > 0 { return .sucht }
+        if let serie = b.serieId, !serie.isEmpty { return .serie }
+        if b.sorte == "sperrung" { return .gesperrt }
+        if b.istEigene == true || b.binDabei == true { return .eigen }
+        if b.suchtMitspieler == true, (b.frei ?? 0) > 0 { return .sucht }
         return .belegt
     }
 
@@ -173,8 +166,8 @@ enum Startseite {
         let spanne = closingMinutes - openingMinutes
         guard spanne > 0 else { return [] }
         return belegungen.compactMap { b in
-            let von = Swift.max(openingMinutes, Zeit.minutesOf(b.startsAt))
-            let bis = Swift.min(closingMinutes, Zeit.minutesOf(b.endsAt))
+            let von = Swift.max(openingMinutes, Zeit.minutesOf(b.beginn))
+            let bis = Swift.min(closingMinutes, Zeit.minutesOf(b.ende))
             guard bis > von else { return nil }
             return TimelineSegment(
                 left: Double(von - openingMinutes) / Double(spanne) * 100,
@@ -191,22 +184,7 @@ enum Startseite {
         return Swift.min(100, Swift.max(0, Double(minute - openingMinutes) / Double(spanne) * 100))
     }
 
-    // MARK: - Benachrichtigungen
-
-    static func notificationSymbol(_ kind: String) -> NotificationSymbol {
-        if ["booking_cancelled", "booking_displaced", "booking_removed"].contains(kind) { return .storno }
-        if kind == "event_cancelled" { return .storno }
-        if kind.hasPrefix("booking_") || kind == "player_left" { return .platz }
-        if kind.hasPrefix("charge_") { return .geld }
-        if kind.hasPrefix("application_") { return .person }
-        return .glocke
-    }
-
-    /// Zur Veranstaltung, wenn die Nachricht eine nennt, sonst nirgends.
-    static func notificationZiel(eventId: String?) -> NotificationZiel? {
-        guard let eventId, !eventId.isEmpty else { return nil }
-        return NotificationZiel(eventId: eventId)
-    }
+    // MARK: - Benachrichtigungen (Symbol, Ziel, Titel: Benachrichtigungen.swift)
 
     struct Gruppe<T> {
         let label: String
@@ -220,7 +198,7 @@ enum Startseite {
     static func groupNotifications<T: Benachrichtigungsdaten>(_ liste: [T], now: Date = Date()) -> [Gruppe<T>] {
         var gruppen: [Gruppe<T>] = ["Heute", "Gestern", "Diese Woche", "Früher"].map { Gruppe(label: $0, items: []) }
         for n in liste {
-            let tage = Zeit.datum(n.createdAt).map { Zeit.tageZwischen($0, now) } ?? 0
+            let tage = Zeit.datum(n.angelegtAm).map { Zeit.tageZwischen($0, now) } ?? 0
             let i = tage <= 0 ? 0 : tage == 1 ? 1 : tage < 7 ? 2 : 3
             gruppen[i].items.append(n)
         }

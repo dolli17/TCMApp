@@ -59,7 +59,7 @@ struct PlaetzeBildschirm: View {
 
     var body: some View {
         switch zustand.sicht {
-        case .belegung: PlaetzeInhalt(modell: PlaetzeModell(client: sitzung.client))
+        case .belegung: PlaetzeInhalt(modell: PlaetzeModell { [sitzung] in sitzung.rpc })
         case .spiele: SpieleBildschirm()
         }
     }
@@ -177,9 +177,9 @@ private struct PlaetzeInhalt: View {
             // `-TCMBuchung eigen|fremd` oeffnet die eigene bzw. eine fremde Buchung des Tages.
             if let i = argumente.firstIndex(of: "-TCMBuchung"), i + 1 < argumente.count, m.fenster == nil,
                let b = m.belegung.first(where: {
-                   argumente[i + 1] == "sperre" ? $0.kind == "blocking"
-                       : $0.kind == "booking" && ($0.isOwn == true) == (argumente[i + 1] == "eigen")
-                       && (argumente[i + 1] != "fremd" || (Zeit.datum($0.endsAt) ?? .distantPast) > Date())
+                   argumente[i + 1] == "sperre" ? $0.sorte == "sperrung"
+                       : $0.sorte == "buchung" && ($0.istEigene == true) == (argumente[i + 1] == "eigen")
+                       && (argumente[i + 1] != "fremd" || (Zeit.datum($0.ende) ?? .distantPast) > Date())
                }) {
                 m.oeffne(b)
             }

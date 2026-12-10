@@ -35,12 +35,22 @@ enum Abschnitt<T> {
 
 extension Abschnitt: Sendable where T: Sendable {}
 
+extension Abschnitt {
+    /// Der Wert umgewandelt, der Fehler bleibt.
+    func map<U>(_ f: (T) -> U) -> Abschnitt<U> {
+        switch self {
+        case let .wert(w): .wert(f(w))
+        case let .fehler(t): .fehler(t)
+        }
+    }
+}
+
 /// Was "Jetzt frei" braucht - vier Quellen; fehlt eine, fehlt der Abschnitt.
 struct FreiDaten: Sendable {
     let heute: String
     let plaetze: [AktiverPlatz]
     let belegung: [TagesBelegung]
-    let einstellungen: Buchungseinstellungen?
+    let einstellungen: Buchungsregeln?
     let dauer: Int
 }
 
@@ -81,13 +91,13 @@ enum HomeLogik {
 
     /// Kicker und Marker der Terminkarte: aus "Heute · in 4 Stunden" wird ("Heute", "in 4 Stunden").
     static func terminKicker(_ t: MeineBuchung, jetzt: Date) -> (tag: String, wann: String?) {
-        let teile = Startseite.bookingKicker(startsAt: t.startsAt, endsAt: t.endsAt, now: jetzt).components(separatedBy: " · ")
+        let teile = Startseite.bookingKicker(beginn: t.beginn, ende: t.ende, now: jetzt).components(separatedBy: " · ")
         return (teile.first ?? "", teile.count > 1 ? teile.dropFirst().joined(separator: " · ") : nil)
     }
 
     /// "Platz 3 · mit Jonas Weber"
     static func terminOrt(_ t: MeineBuchung) -> String {
-        "\(t.courtName ?? "") · \(mitText(t))"
+        "\(t.platzName ?? "") · \(mitText(t))"
     }
 
     /// "und 1 weiterer Termin" unter der Terminkarte; nil ohne weitere.
@@ -102,7 +112,7 @@ enum HomeLogik {
 
     /// "17:00 – 18:00" in Berliner Zeit
     static func zeitSpanne(_ t: some Zeitraum) -> String {
-        "\(Zeit.minutesToTime(Zeit.minutesOf(t.startsAt))) – \(Zeit.minutesToTime(Zeit.minutesOf(t.endsAt)))"
+        "\(Zeit.minutesToTime(Zeit.minutesOf(t.beginn))) – \(Zeit.minutesToTime(Zeit.minutesOf(t.ende)))"
     }
 
     /// Zeile unten auf der Terminkarte: "mit A, B", "Du hast gebucht" oder "von X".
@@ -110,25 +120,25 @@ enum HomeLogik {
         let mit = mitNamen(t)
         if !mit.isEmpty { return "mit \(mit.joined(separator: ", "))" }
         if t.binBucher == true { return "Du hast gebucht" }
-        return "von \(t.ownerName ?? "")"
+        return "von \(t.bucherName ?? "")"
     }
 
     static func terminLabel(_ t: MeineBuchung, jetzt: Date) -> String {
-        "Dein Termin: \(Startseite.bookingKicker(startsAt: t.startsAt, endsAt: t.endsAt, now: jetzt)), \(zeitSpanne(t)), \(terminOrt(t))"
+        "Dein Termin: \(Startseite.bookingKicker(beginn: t.beginn, ende: t.ende, now: jetzt)), \(zeitSpanne(t)), \(terminOrt(t))"
     }
 
     static func jetztFreiKarten(_ d: FreiDaten, jetzt: Date) -> [FreiKarte] {
-        let auf = Zeit.timeToMinutes(d.einstellungen?.openingTime ?? "08:00")
-        let zu = Zeit.timeToMinutes(d.einstellungen?.closingTime ?? "21:00")
+        let auf = Zeit.timeToMinutes(d.einstellungen?.oeffnung ?? "08:00")
+        let zu = Zeit.timeToMinutes(d.einstellungen?.schluss ?? "21:00")
         return Belegung.freeCourtsNow(
             day: d.heute,
             courtIds: d.plaetze.map(\.id),
             openingMinutes: auf,
             closingMinutes: zu,
-            slotMinutes: d.einstellungen?.slotMinutes ?? 30,
+            slotMinutes: d.einstellungen?.rasterMinuten ?? 30,
             durationMinutes: d.dauer,
             occupied: d.belegung,
-            leadDays: d.einstellungen?.leadDays,
+            leadDays: d.einstellungen?.vorlaufTage,
             now: jetzt
         ).map { f in
             FreiKarte(
@@ -146,24 +156,24 @@ enum HomeLogik {
 
     /// "Morgen, 10:00" - der Tag aus dayTag, lesbar geschrieben.
     static func offenesSpielWann(_ o: OffenesSpiel, jetzt: Date) -> String {
-        let tag = Startseite.dayTag(startsAt: o.startsAt, now: jetzt)
-        return "\(tag.prefix(1))\(tag.dropFirst().lowercased()), \(Zeit.minutesToTime(Zeit.minutesOf(o.startsAt)))"
+        let tag = Startseite.dayTag(beginn: o.beginn, now: jetzt)
+        return "\(tag.prefix(1))\(tag.dropFirst().lowercased()), \(Zeit.minutesToTime(Zeit.minutesOf(o.beginn)))"
     }
 
     /// "Platz 4 · Martin Keller"; beim eigenen Spiel "Platz 4 · dein Spiel".
     static func offenesSpielZeile(_ o: OffenesSpiel, eigenes: Bool = false) -> String {
-        let name = (o.ownerName ?? "").trimmingCharacters(in: .whitespaces)
-        return "\(o.courtName ?? "") · \(eigenes ? "dein Spiel" : name.isEmpty ? "Jemand" : name)"
+        let name = (o.bucherName ?? "").trimmingCharacters(in: .whitespaces)
+        return "\(o.platzName ?? "") · \(eigenes ? "dein Spiel" : name.isEmpty ? "Jemand" : name)"
     }
 
     /// Die Buchungen, die man selbst angelegt hat (fuer "dein Spiel").
     static func eigeneBuchungen(_ termine: [MeineBuchung]) -> Set<String> {
-        Set(termine.filter { $0.binBucher == true }.map(\.bookingId))
+        Set(termine.filter { $0.binBucher == true }.map(\.belegungId))
     }
 
     /// Der Streifen zur naechsten Veranstaltung: "Samstag, 21. November" und der Titel.
     static func eventStreifen(_ e: MitgliedEvent) -> (datum: String, titel: String) {
-        (Zeit.datum(e.startsAt).map(Zeit.heuteLang) ?? "", e.title ?? "")
+        (Zeit.datum(e.beginn).map(Zeit.heuteLang) ?? "", e.titel ?? "")
     }
 
     /// Zahl wie in einem JavaScript-Template, aber mit deutschem Komma: 3 -> "3", 2.5 -> "2,5".
@@ -175,7 +185,7 @@ enum HomeLogik {
 
     /// Fuer den Screenreader: "Neu: Titel. Text. vor 5 Min."
     static func nachrichtLabel(_ n: Benachrichtigung, neu: Bool, jetzt: Date) -> String {
-        "\(neu ? "Neu: " : "")\(n.title ?? ""). \(n.body ?? ""). \(Startseite.relativeTimeLabel(n.createdAt, now: jetzt))"
+        "\(neu ? "Neu: " : "")\(n.anzeigeTitel). \(n.text ?? ""). \(Startseite.relativeTimeLabel(n.angelegtAm, now: jetzt))"
     }
 
     /// Die Zahl an der Glocke: ab zehn "9+".
@@ -189,19 +199,19 @@ enum HomeLogik {
 
     /// "Alle als gelesen" erscheint nur, solange etwas hervorgehoben ist.
     static func zeigeAlleGelesen(_ liste: [Benachrichtigung]?, alleGesehen: Bool) -> Bool {
-        !alleGesehen && (liste ?? []).contains { $0.readAt == nil }
+        !alleGesehen && (liste ?? []).contains { $0.gelesenAm == nil }
     }
 
     /// Wie weit ein laufender Termin ist, 0 bis 1; nil, wenn er nicht gerade laeuft.
     static func fortschritt(_ t: some Zeitraum, jetzt: Date) -> Double? {
-        guard let beginn = Zeit.datum(t.startsAt), let ende = Zeit.datum(t.endsAt),
+        guard let beginn = Zeit.datum(t.beginn), let ende = Zeit.datum(t.ende),
               ende > beginn, beginn <= jetzt, jetzt < ende else { return nil }
         return jetzt.timeIntervalSince(beginn) / ende.timeIntervalSince(beginn)
     }
 
     /// Die Datumskachel der Terminkarte: ("NOV", "18") in Berliner Zeit.
-    static func datumKachel(startsAt: String) -> (monat: String, tag: String) {
-        guard let d = Zeit.datum(startsAt) else { return ("", "") }
+    static func datumKachel(beginn: String) -> (monat: String, tag: String) {
+        guard let d = Zeit.datum(beginn) else { return ("", "") }
         let berlin = TimeZone(identifier: "Europe/Berlin")!
         let de = Locale(identifier: "de_DE")
         let monat = d.formatted(Date.FormatStyle(locale: de, timeZone: berlin).month(.abbreviated))
@@ -212,7 +222,7 @@ enum HomeLogik {
 
     /// Zweite Zeile der Terminkarte: "Platz 3 · Einzel"; ohne Art nur der Platz.
     static func terminArt(_ t: MeineBuchung) -> String {
-        [t.courtName, t.typeName ?? t.title]
+        [t.platzName, t.artName ?? t.titel]
             .compactMap { $0?.trimmingCharacters(in: .whitespaces) }
             .filter { !$0.isEmpty }
             .joined(separator: " · ")
@@ -220,7 +230,7 @@ enum HomeLogik {
 
     /// Die Mitspieler ohne den, der gebucht hat - dieselben wie in mitText.
     static func mitNamen(_ t: MeineBuchung) -> [String] {
-        (t.players ?? []).compactMap { $0 }.filter { !$0.isEmpty && $0 != t.ownerName }
+        (t.spieler ?? []).compactMap { $0 }.filter { !$0.isEmpty && $0 != t.bucherName }
     }
 
     /// Initialen aus einem ganzen Namen: "Jonas Weber" -> "JW", "Cher" -> "C".
@@ -233,18 +243,18 @@ enum HomeLogik {
 
     /// Uhrzeit links in der Zeile eines offenen Spiels: "18:30"
     static func uhrzeit(_ t: some Zeitraum) -> String {
-        Zeit.minutesToTime(Zeit.minutesOf(t.startsAt))
+        Zeit.minutesToTime(Zeit.minutesOf(t.beginn))
     }
 
     /// Klein unter der Uhrzeit: "heute", "morgen" oder der Wochentag ("Do").
     static func offenesSpielTag(_ o: OffenesSpiel, jetzt: Date) -> String {
-        let tag = Startseite.dayTag(startsAt: o.startsAt, now: jetzt)
+        let tag = Startseite.dayTag(beginn: o.beginn, now: jetzt)
         return tag == "HEUTE" || tag == "MORGEN" ? tag.lowercased() : "\(tag.prefix(1))\(tag.dropFirst().lowercased())"
     }
 
     /// Titel eines offenen Spiels: "Doppel · 1 gesucht"; ohne Zahl nur die Art.
     static func offenesSpielTitel(_ o: OffenesSpiel) -> String {
-        let art = o.typeName ?? "Spiel"
+        let art = o.artName ?? "Spiel"
         guard let frei = o.frei, frei > 0 else { return art }
         return "\(art) · \(frei) gesucht"
     }

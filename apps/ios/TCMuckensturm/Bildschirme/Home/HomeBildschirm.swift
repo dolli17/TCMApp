@@ -79,7 +79,7 @@ struct HomeBildschirm: View {
         async let meine = Abschnitt.von { try await d.meineBuchungen() }
         async let plaetze = Abschnitt.von { try await d.plaetze() }
         async let plan = Abschnitt.von { try await d.tagesplan(heute) }
-        async let einstellungen = Abschnitt.von { try await d.buchungseinstellungen() }
+        async let einstellungen = Abschnitt.von { try await d.buchungsregeln() }
         async let arten = Abschnitt.von { try await d.buchungsarten() }
         async let offen = Abschnitt.von { try await d.offeneSpiele() }
         async let events = Abschnitt.von { try await d.veranstaltungen() }
@@ -88,7 +88,7 @@ struct HomeBildschirm: View {
         // "Jetzt frei" braucht vier Quellen; fehlt eine, fehlt der Abschnitt.
         let frei: Abschnitt<FreiDaten>
         if let p = p.wert, let t = t.wert, case let .wert(e) = e, let a = a.wert {
-            frei = .wert(FreiDaten(heute: heute, plaetze: p, belegung: t, einstellungen: e, dauer: a.first?.durationMinutes ?? 60))
+            frei = .wert(FreiDaten(heute: heute, plaetze: p, belegung: t, einstellungen: e, dauer: a.first?.dauerMinuten ?? 60))
         } else {
             frei = .fehler(p.fehler ?? t.fehler ?? e.fehler ?? a.fehler ?? "Konnte nicht geladen werden.")
         }
@@ -209,7 +209,7 @@ private struct AlsNaechstes: View {
 
     private func karte(_ t: MeineBuchung, jetzt: Date) -> some View {
         let kicker = HomeLogik.terminKicker(t, jetzt: jetzt)
-        let kachel = HomeLogik.datumKachel(startsAt: t.startsAt)
+        let kachel = HomeLogik.datumKachel(beginn: t.beginn)
         let mit = HomeLogik.mitNamen(t)
         return Button { zuPlaetze(.spiele(offeneZuerst: false)) } label: {
             VStack(alignment: .leading, spacing: 14) {
@@ -464,7 +464,7 @@ private struct OffeneSpiele: View {
             .accessibilityLabel(wann)
             VStack(alignment: .leading, spacing: 2) {
                 Text(HomeLogik.offenesSpielTitel(o)).font(.body.weight(.semibold)).foregroundStyle(Farbe.ink).lineLimit(1)
-                Text(HomeLogik.offenesSpielZeile(o, eigenes: eigene.contains(o.bookingId)))
+                Text(HomeLogik.offenesSpielZeile(o, eigenes: eigene.contains(o.belegungId)))
                     .font(.subheadline)
                     .foregroundStyle(Farbe.ink2)
                     .lineLimit(1)
@@ -488,7 +488,7 @@ private struct OffeneSpiele: View {
                     .frame(minHeight: 36)
                     .background(Farbe.blueSoft, in: Capsule())
                     .buttonStyle(.plain)
-                    .accessibilityLabel("Mitspielen: \(o.typeName ?? ""), \(wann)")
+                    .accessibilityLabel("Mitspielen: \(o.artName ?? ""), \(wann)")
             }
         }
         .padding(.vertical, 10)
@@ -511,7 +511,7 @@ private struct DemnaechstImVerein: View {
             }
         } else if let e = Veranstaltungen.eventDemnaechst(events.wert ?? [], now: Date()).first {
             let streifen = HomeLogik.eventStreifen(e)
-            let kachel = HomeLogik.datumKachel(startsAt: e.startsAt)
+            let kachel = HomeLogik.datumKachel(beginn: e.beginn)
             VStack(alignment: .leading, spacing: 12) {
                 HomeKopf(titel: "Demnächst im Verein", verweis: "Alle") { zuVerein(.veranstaltungen) }
                 Button { zuVerein(.veranstaltung(e.id)) } label: {

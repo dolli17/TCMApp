@@ -1,10 +1,10 @@
 /**
  * Was Home, Glocke und Neuigkeiten von Supabase lesen
  *
- * Wie apps/mobile/src/lib/daten.ts (ladeMeineBuchungen, ladeBenachrichtigungen
- * usw.), Vertrag: docs/native/app-api.md. Jede Rueckgabespalte ist optional,
- * die nicht offensichtlich Pflicht ist (Kennungen, Zeitpunkte). Jeder Fehler
- * geht durch translateDbError (DbFehler); lesende Aufrufe werfen den
+ * Vertrag: docs/native/app-api.md und app-api.json. Die Felder heissen wie
+ * in der Datenbank. Jede Rueckgabespalte ist optional, die nicht
+ * offensichtlich Pflicht ist (Kennungen, Zeitpunkte). Alle Aufrufe gehen
+ * ueber Rpc (Kopf x-tcm-person, translateDbError); lesende werfen den
  * uebersetzten Satz als `Meldung`.
  */
 
@@ -38,381 +38,358 @@ struct Meldung: Error, Equatable, LocalizedError {
 
 // MARK: - Modelle
 
-/// Eine Zeile aus my_bookings.
+/// Eine Zeile aus meine_buchungen.
 struct MeineBuchung: Decodable, Equatable, Identifiable, Sendable, Zeitraum {
-    let bookingId: String
-    let startsAt: String
-    let endsAt: String
-    let courtName: String?
-    let kind: String?
-    let typeCode: String?
-    let typeName: String?
-    let title: String?
-    let ownerName: String?
-    let binBucher: Bool?
-    let players: [String?]?
+    let belegungId: String
+    let beginn: String
+    let ende: String
+    var platzName: String?
+    /// Enum belegungssorte: buchung oder sperrung
+    var sorte: String?
+    var artSchluessel: String?
+    var artName: String?
+    var titel: String?
+    var bucherName: String?
+    var binBucher: Bool?
+    var spieler: [String?]?
 
-    var id: String { bookingId }
+    var id: String { belegungId }
 
     enum CodingKeys: String, CodingKey {
-        case kind, title, players
-        case bookingId = "booking_id"
-        case startsAt = "starts_at"
-        case endsAt = "ends_at"
-        case courtName = "court_name"
-        case typeCode = "type_code"
-        case typeName = "type_name"
-        case ownerName = "owner_name"
+        case beginn, ende, sorte, titel, spieler
+        case belegungId = "belegung_id"
+        case platzName = "platz_name"
+        case artSchluessel = "art_schluessel"
+        case artName = "art_name"
+        case bucherName = "bucher_name"
         case binBucher = "bin_bucher"
     }
 }
 
-/// Eine Zeile aus open_matches.
+/// Eine Zeile aus offene_spiele.
 struct OffenesSpiel: Decodable, Equatable, Identifiable, Sendable, Zeitraum {
-    let bookingId: String
-    let startsAt: String
-    let endsAt: String
-    let courtName: String?
-    let typeCode: String?
-    let typeName: String?
-    let ownerMemberId: String?
-    let ownerName: String?
-    let players: [String?]?
-    let frei: Int?
-    let binDabei: Bool?
-    /// Filter der Suche ("Nur für …"); fehlt bei Datenbanken vor der LK-Migration.
-    var lkVon: Double? = nil
-    var lkBis: Double? = nil
-    var fuer: String? = nil
+    let belegungId: String
+    let beginn: String
+    let ende: String
+    var platzName: String?
+    var artSchluessel: String?
+    var artName: String?
+    var bucherId: String?
+    var bucherName: String?
+    var istEigene: Bool?
+    var spieler: [String?]?
+    var frei: Int?
+    var binDabei: Bool?
+    /// Filter der Suche ("Nur für …").
+    var lkVon: Double?
+    var lkBis: Double?
+    /// Enum geschlecht: weiblich, maennlich; nil heisst alle
+    var fuer: String?
 
-    var id: String { bookingId }
+    var id: String { belegungId }
 
     var suchfilter: Suchfilter { Suchfilter(von: lkVon, bis: lkBis, fuer: fuer) }
 
     enum CodingKeys: String, CodingKey {
-        case players, frei, fuer
-        case bookingId = "booking_id"
+        case beginn, ende, spieler, frei, fuer
+        case belegungId = "belegung_id"
+        case platzName = "platz_name"
+        case artSchluessel = "art_schluessel"
+        case artName = "art_name"
+        case bucherId = "bucher_id"
+        case bucherName = "bucher_name"
+        case istEigene = "ist_eigene"
+        case binDabei = "bin_dabei"
         case lkVon = "lk_von"
         case lkBis = "lk_bis"
-        case startsAt = "starts_at"
-        case endsAt = "ends_at"
-        case courtName = "court_name"
-        case typeCode = "type_code"
-        case typeName = "type_name"
-        case ownerMemberId = "owner_member_id"
-        case ownerName = "owner_name"
-        case binDabei = "bin_dabei"
     }
 }
 
-/// Eine Belegung aus day_schedule.
+/// Eine Belegung aus tagesplan.
 struct TagesBelegung: Decodable, Equatable, Sendable, BelegterSlot, Belegungsmerkmale {
-    let bookingId: String
-    let courtId: String
-    let startsAt: String
-    let endsAt: String
-    let kind: String?
-    let seriesId: String?
-    let typeCode: String?
-    let typeName: String?
-    let title: String?
-    let ownerMemberId: String?
-    let ownerName: String?
-    let isOwn: Bool?
-    let binDabei: Bool?
-    let partnerWanted: Bool?
-    let frei: Int?
-    let players: [String?]?
-    let playerMemberIds: [String?]?
-    let guestNames: [String?]?
-    /// Filter der Suche ("Nur für …"); fehlt bei Datenbanken vor der LK-Migration.
-    var partnerLkVon: Double? = nil
-    var partnerLkBis: Double? = nil
-    var partnerFuer: String? = nil
+    let belegungId: String
+    let platzId: String
+    let beginn: String
+    let ende: String
+    /// Enum belegungssorte: buchung oder sperrung
+    var sorte: String?
+    var serieId: String?
+    var artSchluessel: String?
+    var artName: String?
+    var titel: String?
+    var bucherId: String?
+    var bucherName: String?
+    var istEigene: Bool?
+    var binDabei: Bool?
+    var suchtMitspieler: Bool?
+    var frei: Int?
+    var spieler: [String?]?
+    var spielerIds: [String?]?
+    var gaeste: [String?]?
+    /// Filter der Suche ("Nur für …").
+    var sucheLkVon: Double?
+    var sucheLkBis: Double?
+    var sucheFuer: String?
 
-    var suchfilter: Suchfilter { Suchfilter(von: partnerLkVon, bis: partnerLkBis, fuer: partnerFuer) }
+    var suchfilter: Suchfilter { Suchfilter(von: sucheLkVon, bis: sucheLkBis, fuer: sucheFuer) }
 
     enum CodingKeys: String, CodingKey {
-        case kind, title, frei, players
-        case partnerLkVon = "partner_lk_von"
-        case partnerLkBis = "partner_lk_bis"
-        case partnerFuer = "partner_fuer"
-        case bookingId = "booking_id"
-        case courtId = "court_id"
-        case startsAt = "starts_at"
-        case endsAt = "ends_at"
-        case seriesId = "series_id"
-        case typeCode = "type_code"
-        case typeName = "type_name"
-        case ownerMemberId = "owner_member_id"
-        case ownerName = "owner_name"
-        case isOwn = "is_own"
+        case beginn, ende, sorte, titel, frei, spieler, gaeste
+        case belegungId = "belegung_id"
+        case platzId = "platz_id"
+        case serieId = "serie_id"
+        case artSchluessel = "art_schluessel"
+        case artName = "art_name"
+        case bucherId = "bucher_id"
+        case bucherName = "bucher_name"
+        case istEigene = "ist_eigene"
         case binDabei = "bin_dabei"
-        case partnerWanted = "partner_wanted"
-        case playerMemberIds = "player_member_ids"
-        case guestNames = "guest_names"
+        case suchtMitspieler = "sucht_mitspieler"
+        case spielerIds = "spieler_ids"
+        case sucheLkVon = "suche_lk_von"
+        case sucheLkBis = "suche_lk_bis"
+        case sucheFuer = "suche_fuer"
     }
 }
 
-/// Die eine Zeile aus booking_settings.
-struct Buchungseinstellungen: Decodable, Equatable, Sendable {
-    let openingTime: String?
-    let closingTime: String?
-    let slotMinutes: Int?
-    let leadDays: Int?
-    let maxOpenBookings: Int?
-    let displayMinutes: Int?
-    let guestFeeCents: Int?
+/// Die eine Zeile aus buchungsregeln.
+struct Buchungsregeln: Decodable, Equatable, Sendable {
+    var oeffnung: String?
+    var schluss: String?
+    var rasterMinuten: Int?
+    var vorlaufTage: Int?
+    var maxOffen: Int?
+    var anzeigeMinuten: Int?
+    var gastgebuehrCent: Int?
 
     enum CodingKeys: String, CodingKey {
-        case openingTime = "opening_time"
-        case closingTime = "closing_time"
-        case slotMinutes = "slot_minutes"
-        case leadDays = "lead_days"
-        case maxOpenBookings = "max_open_bookings"
-        case displayMinutes = "display_minutes"
-        case guestFeeCents = "guest_fee_cents"
+        case oeffnung, schluss
+        case rasterMinuten = "raster_minuten"
+        case vorlaufTage = "vorlauf_tage"
+        case maxOffen = "max_offen"
+        case anzeigeMinuten = "anzeige_minuten"
+        case gastgebuehrCent = "gastgebuehr_cent"
     }
 }
 
-/// Eine aktive Buchungsart aus booking_types_aktiv.
+/// Eine aktive Buchungs- oder Sperrart aus belegungsarten_aktiv.
 struct Buchungsart: Decodable, Equatable, Sendable {
-    let code: String
-    let name: String?
-    let durationMinutes: Int?
-    let requiresPartner: Bool?
-    let minPlayers: Int?
-    let maxPlayers: Int?
-    let sortOrder: Int?
+    let schluessel: String
+    var name: String?
+    var dauerMinuten: Int?
+    var mitspielerPflicht: Bool?
+    var minSpieler: Int?
+    var maxSpieler: Int?
+    var position: Int?
 
     enum CodingKeys: String, CodingKey {
-        case code, name
-        case durationMinutes = "duration_minutes"
-        case requiresPartner = "requires_partner"
-        case minPlayers = "min_players"
-        case maxPlayers = "max_players"
-        case sortOrder = "sort_order"
+        case schluessel, name, position
+        case dauerMinuten = "dauer_minuten"
+        case mitspielerPflicht = "mitspieler_pflicht"
+        case minSpieler = "min_spieler"
+        case maxSpieler = "max_spieler"
     }
 }
 
-/// Ein aktiver Platz aus courts_aktiv.
+/// Ein aktiver Platz aus plaetze_aktiv.
 struct AktiverPlatz: Decodable, Equatable, Identifiable, Sendable {
     let id: String
-    let name: String?
-    let shortName: String?
-    let position: Int?
-
-    enum CodingKeys: String, CodingKey {
-        case id, name, position
-        case shortName = "short_name"
-    }
+    var name: String?
+    var kurzname: String?
+    var position: Int?
+    var zusatz: String?
 }
 
-/// Eine Zeile aus my_notifications.
+/// Eine Zeile aus meine_benachrichtigungen.
 struct Benachrichtigung: Decodable, Equatable, Identifiable, Sendable, Benachrichtigungsdaten {
     let id: String
-    let kind: String?
-    let title: String?
-    let body: String?
-    let createdAt: String
-    let readAt: String?
-    let eventId: String?
+    var art: String?
+    var gruppe: String?
+    var titel: String?
+    var text: String?
+    let angelegtAm: String
+    var gelesenAm: String?
+    var veranstaltungId: String?
+    var belegungId: String?
+    /// Fuer eine vertretene Person: wen die Nachricht betrifft.
+    var betrifftId: String?
+    var betrifftName: String?
+    var betrifftVorname: String?
 
     enum CodingKeys: String, CodingKey {
-        case id, kind, title, body
-        case createdAt = "created_at"
-        case readAt = "read_at"
-        case eventId = "event_id"
+        case id, art, gruppe, titel, text
+        case angelegtAm = "angelegt_am"
+        case gelesenAm = "gelesen_am"
+        case veranstaltungId = "veranstaltung_id"
+        case belegungId = "belegung_id"
+        case betrifftId = "betrifft_id"
+        case betrifftName = "betrifft_name"
+        case betrifftVorname = "betrifft_vorname"
+    }
+
+    /// Der Titel mit dem Vornamen der betroffenen Person davor (benachrichtigungTitel).
+    var anzeigeTitel: String {
+        Benachrichtigungen.benachrichtigungTitel(titel ?? "", betrifftName: betrifftName, betrifftVorname: betrifftVorname)
     }
 }
 
-/// Eine Zeile aus my_drink_purchases.
+/// Eine Zeile aus meine_entnahmen.
 struct EigenesGetraenk: Decodable, Equatable, Identifiable, Sendable, Getraenkekauf {
     let id: String
-    let itemName: String?
-    let quantity: Int?
-    let unitPriceCents: Int?
-    let totalCents: Int?
-    let createdAt: String?
-    let voidedAt: String?
-    let source: String?
+    var getraenkName: String?
+    var menge: Int?
+    var einzelpreisCent: Int?
+    var summeCent: Int?
+    var angelegtAm: String?
+    var storniertAm: String?
+    /// Bis wann die Person die Entnahme selbst zuruecknehmen kann (vom Server).
+    var stornierbarBis: String?
+    /// Enum entnahmequelle
+    var quelle: String?
+    var forderungId: String?
 
     enum CodingKeys: String, CodingKey {
-        case id, quantity, source
-        case itemName = "item_name"
-        case unitPriceCents = "unit_price_cents"
-        case totalCents = "total_cents"
-        case createdAt = "created_at"
-        case voidedAt = "voided_at"
+        case id, menge, quelle
+        case getraenkName = "getraenk_name"
+        case einzelpreisCent = "einzelpreis_cent"
+        case summeCent = "summe_cent"
+        case angelegtAm = "angelegt_am"
+        case storniertAm = "storniert_am"
+        case stornierbarBis = "stornierbar_bis"
+        case forderungId = "forderung_id"
     }
 }
 
-/// Die eine Zeile aus my_work_duty. Stunden sind numeric, also Zahl oder Text.
+/// Eine Zeile aus mein_arbeitsdienst (je Jahr). Stunden sind numeric, also Zahl oder Text.
 struct Arbeitsdienst: Decodable, Equatable, Sendable {
-    let year: Int?
-    let requiredHours: Double?
-    let completedHours: Double?
-    let missingHours: Double?
+    var jahr: Int?
+    var soll: Double?
+    var ist: Double?
+    var fehlend: Double?
+    var betragCent: Int?
+    var abgerechnet: Bool?
+    var forderungId: String?
 
     enum CodingKeys: String, CodingKey {
-        case year
-        case requiredHours = "required_hours"
-        case completedHours = "completed_hours"
-        case missingHours = "missing_hours"
+        case jahr, soll, ist, fehlend, abgerechnet
+        case betragCent = "betrag_cent"
+        case forderungId = "forderung_id"
     }
 
-    init(year: Int?, requiredHours: Double?, completedHours: Double?, missingHours: Double?) {
-        self.year = year
-        self.requiredHours = requiredHours
-        self.completedHours = completedHours
-        self.missingHours = missingHours
+    init(jahr: Int?, soll: Double?, ist: Double?, fehlend: Double?, betragCent: Int? = nil, abgerechnet: Bool? = nil, forderungId: String? = nil) {
+        self.jahr = jahr
+        self.soll = soll
+        self.ist = ist
+        self.fehlend = fehlend
+        self.betragCent = betragCent
+        self.abgerechnet = abgerechnet
+        self.forderungId = forderungId
     }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        year = try c.decodeIfPresent(Int.self, forKey: .year)
-        requiredHours = try c.decodeIfPresent(Zahl.self, forKey: .requiredHours)?.wert
-        completedHours = try c.decodeIfPresent(Zahl.self, forKey: .completedHours)?.wert
-        missingHours = try c.decodeIfPresent(Zahl.self, forKey: .missingHours)?.wert
+        jahr = try? c.decodeIfPresent(Int.self, forKey: .jahr)
+        soll = ((try? c.decodeIfPresent(Zahl.self, forKey: .soll)) ?? nil)?.wert
+        ist = ((try? c.decodeIfPresent(Zahl.self, forKey: .ist)) ?? nil)?.wert
+        fehlend = ((try? c.decodeIfPresent(Zahl.self, forKey: .fehlend)) ?? nil)?.wert
+        betragCent = try? c.decodeIfPresent(Int.self, forKey: .betragCent)
+        abgerechnet = try? c.decodeIfPresent(Bool.self, forKey: .abgerechnet)
+        forderungId = try? c.decodeIfPresent(String.self, forKey: .forderungId)
+    }
+
+    /// Was arbeitsdienstText braucht; Stunden sind ganze Stunden (Entscheidung vom 10.12.2026).
+    var stand: ArbeitsdienstStand {
+        ArbeitsdienstStand(
+            jahr: jahr ?? Zeit.jahr(Date()),
+            soll: (soll ?? 0).rounded(), ist: (ist ?? 0).rounded(), fehlend: (fehlend ?? 0).rounded(),
+            betragCent: betragCent ?? 0, abgerechnet: abgerechnet ?? false
+        )
     }
 }
 
-/**
- * Die Zeile aus ich(). Home braucht nur den Namen; der Rest ist optional
- * decodiert, damit neue Spalten nichts brechen.
- */
-struct Ich: Decodable, Equatable, Sendable {
-    let memberId: String?
-    let firstName: String?
-    let lastName: String?
-    let roles: [String]?
-    let admin: Bool?
-    let platzRechte: Bool?
-    let kiosk: Bool?
-    let zugang: Bool?
-    let grund: String?
-    let onboardingOffen: Bool?
-
-    enum CodingKeys: String, CodingKey {
-        case roles, admin, kiosk, zugang, grund
-        case memberId = "member_id"
-        case firstName = "first_name"
-        case lastName = "last_name"
-        case platzRechte = "platz_rechte"
-        case onboardingOffen = "onboarding_offen"
-    }
-
-    /// Ohne Zugang oder ohne Mitglied (Kiosk) ist member_id null - dann kein Name.
-    var name: MeinName? {
-        guard memberId != nil else { return nil }
-        return MeinName(vorname: firstName ?? "", nachname: lastName ?? "")
-    }
-}
-
-/// Vor- und Nachname aus ich().
-struct MeinName: Decodable, Equatable, Sendable {
+/// Vor- und Nachname, etwa aus ich().
+struct MeinName: Equatable, Sendable {
     let vorname: String
     let nachname: String
+}
 
-    enum CodingKeys: String, CodingKey {
-        case vorname = "first_name"
-        case nachname = "last_name"
-    }
-
-    init(vorname: String, nachname: String) {
-        self.vorname = vorname
-        self.nachname = nachname
-    }
-
-    init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        vorname = try c.decodeIfPresent(String.self, forKey: .vorname) ?? ""
-        nachname = try c.decodeIfPresent(String.self, forKey: .nachname) ?? ""
-    }
+extension Ich {
+    /// Ohne Person (Theke, kein Zugang) kein Name.
+    var name: MeinName? { person.map { MeinName(vorname: $0.vorname, nachname: $0.nachname) } }
 }
 
 // MARK: - Laden
 
 struct Startdaten: Sendable {
-    let client: SupabaseClient
+    let rpc: Rpc
 
-    /// Fuehrt einen Aufruf aus und uebersetzt jeden Fehler.
-    private func uebersetzt<T: Sendable>(_ aufruf: () async throws -> T) async throws -> T {
-        do {
-            return try await aufruf()
-        } catch {
-            throw Meldung.aus(error)
-        }
+    init(_ rpc: Rpc) { self.rpc = rpc }
+
+    /// Ohne Wahl: immer die angemeldete Person (Widgets, Tests).
+    init(client: SupabaseClient) { self.rpc = Rpc(client: client) }
+
+    /// ich() laeuft immer ohne Kopf.
+    func ich() async throws -> Ich {
+        IchLogik.ichLesen(try await Rpc(client: rpc.client).json("ich"))
     }
 
-    /// Name aus ich(), ohne Zugang oder ohne Mitglied nil.
+    /// Name aus ich(), ohne Person nil.
     func meinName() async throws -> MeinName? {
-        try await uebersetzt {
-            let zeilen: [Ich] = try await client.rpc("ich").execute().value
-            return zeilen.first?.name
-        }
+        try await ich().name
     }
 
     func meineBuchungen() async throws -> [MeineBuchung] {
-        try await uebersetzt { try await client.rpc("my_bookings").execute().value }
+        try await rpc.liste("meine_buchungen")
     }
 
     func offeneSpiele() async throws -> [OffenesSpiel] {
-        try await uebersetzt { try await client.rpc("open_matches").execute().value }
+        try await rpc.liste("offene_spiele")
     }
 
     /// Belegungen eines Berliner Tages ("2026-10-29").
     func tagesplan(_ tag: String) async throws -> [TagesBelegung] {
-        try await uebersetzt { try await client.rpc("day_schedule", params: ["p_date": tag]).execute().value }
+        try await rpc.liste("tagesplan", ["p_tag": .string(tag)])
     }
 
     /// Ohne Zeile nil.
-    func buchungseinstellungen() async throws -> Buchungseinstellungen? {
-        try await uebersetzt {
-            let zeilen: [Buchungseinstellungen] = try await client.rpc("booking_settings").execute().value
-            return zeilen.first
-        }
+    func buchungsregeln() async throws -> Buchungsregeln? {
+        try await rpc.ersteZeile("buchungsregeln")
     }
 
     func buchungsarten() async throws -> [Buchungsart] {
-        try await uebersetzt {
-            try await client.rpc("booking_types_aktiv", params: ["p_applies_to": "booking"]).execute().value
-        }
+        try await rpc.liste("belegungsarten_aktiv", ["p_sorte": .string("buchung")])
     }
 
     func plaetze() async throws -> [AktiverPlatz] {
-        try await uebersetzt { try await client.rpc("courts_aktiv").execute().value }
+        try await rpc.liste("plaetze_aktiv")
     }
 
     func eigeneGetraenke() async throws -> [EigenesGetraenk] {
-        try await uebersetzt { try await client.rpc("my_drink_purchases").execute().value }
+        try await rpc.liste("meine_entnahmen")
     }
 
-    /// Ohne Zeile nil.
+    /// Das laufende Jahr; ohne Zeile nil.
     func arbeitsdienst() async throws -> Arbeitsdienst? {
-        try await uebersetzt {
-            let zeilen: [Arbeitsdienst] = try await client.rpc("my_work_duty").execute().value
-            return zeilen.first
-        }
+        try await rpc.ersteZeile("mein_arbeitsdienst")
     }
 
     func veranstaltungen() async throws -> [MitgliedEvent] {
-        try await uebersetzt { try await client.rpc("events_fuer_mitglied").execute().value }
+        try await rpc.liste("veranstaltungen_fuer_mich")
     }
 
-    /// Ungelesen zuerst, dann die neuesten.
+    /// Ungelesen zuerst, dann die neuesten. Ohne Kopf: die Nachrichten der angemeldeten Person.
     func benachrichtigungen(limit: Int = 30) async throws -> [Benachrichtigung] {
-        try await uebersetzt { try await client.rpc("my_notifications", params: ["p_limit": limit]).execute().value }
+        try await rpc.liste("meine_benachrichtigungen", ["p_limit": .integer(limit)])
     }
 
     /// Ohne p_ids: alle. Gibt die Zahl der markierten zurueck.
     @discardableResult
     func markiereGelesen() async throws -> Int {
-        try await uebersetzt { try await client.rpc("mark_notifications_read").execute().value }
+        try await rpc.wert("benachrichtigungen_gelesen")
     }
 
     /// Ein Fehler zaehlt als 0 - die Glocke bleibt dann einfach leer.
     func ungelesen() async -> Int {
-        (try? await client.rpc("my_unread_notification_count").execute().value as Int) ?? 0
+        (try? await rpc.wert("meine_ungelesenen") as Int) ?? 0
     }
 }

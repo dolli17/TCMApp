@@ -38,7 +38,7 @@ struct SpieleBildschirm: View {
     @State private var karte: PlaetzeModell?
     @State private var jetzt = Date()
 
-    private var daten: Platzdaten { Platzdaten(client: sitzung.client) }
+    private var daten: Platzdaten { Platzdaten(sitzung.rpc) }
 
     var body: some View {
         NavigationStack {
@@ -57,7 +57,7 @@ struct SpieleBildschirm: View {
                                     .padding(.bottom, 28)
                             case .offen:
                                 OffeneSpieleListe(offen: d.offen, eigene: eigene, jetzt: jetzt, laeuft: laeuft, erneut: erneut) { o in
-                                    Task { await ausfuehren { await daten.spieleMit(o.bookingId) } }
+                                    Task { await ausfuehren { await daten.spieleMit(o.belegungId) } }
                                 }
                                 .padding(.bottom, 28)
                             }
@@ -147,13 +147,13 @@ struct SpieleBildschirm: View {
 
     /// Laedt den Tag des Spiels und oeffnet darauf die Buchung als Karte.
     private func oeffneKarte(_ t: MeineBuchung) {
-        guard let beginn = Zeit.datum(t.startsAt) else { return }
-        let m = karte ?? PlaetzeModell(client: sitzung.client)
+        guard let beginn = Zeit.datum(t.beginn) else { return }
+        let m = karte ?? PlaetzeModell { [sitzung] in sitzung.rpc }
         karte = m
         Task {
             m.datum = Zeit.berlinDay(beginn)
             await m.laden()
-            if let b = m.belegung.first(where: { $0.bookingId == t.bookingId }) {
+            if let b = m.belegung.first(where: { $0.belegungId == t.belegungId }) {
                 m.oeffne(b)
             } else {
                 meldung = ToastMeldung(ok: false, text: m.ladeFehler ?? "Das Spiel konnte nicht geöffnet werden.")
@@ -211,8 +211,8 @@ private struct TerminZeile: View {
 
     var body: some View {
         let laeuftSchon = SpieleLogik.aktion(b, jetzt: jetzt) == nil
-        let kachel = DatumKachel.wochentag(b.startsAt)
-        let mit = (b.players ?? []).compactMap { Platzplan.nichtLeer($0) }.filter { $0 != b.ownerName || b.binBucher != true }
+        let kachel = DatumKachel.wochentag(b.beginn)
+        let mit = (b.spieler ?? []).compactMap { Platzplan.nichtLeer($0) }.filter { $0 != b.bucherName || b.binBucher != true }
             .reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
         Button(action: oeffnen) {
             HStack(alignment: .top, spacing: 14) {
@@ -233,13 +233,13 @@ private struct TerminZeile: View {
                             DeinMarker(b.binBucher == true ? "Dein Spiel" : "Du bist dabei")
                         }
                     }
-                    Text("\(Startseite.dayLabel(startsAt: b.startsAt, now: jetzt)) · \(SpieleLogik.terminTitel(b))")
+                    Text("\(Startseite.dayLabel(beginn: b.beginn, now: jetzt)) · \(SpieleLogik.terminTitel(b))")
                         .font(.system(size: 15))
                         .foregroundStyle(Farbe.ink2)
                     HStack(spacing: 6) {
                         NamensKreis(art: .du, groesse: 28)
                         ForEach(mit.prefix(3), id: \.self) { NamensKreis(text: SpieleLogik.initialen($0), groesse: 28) }
-                        Text(b.binBucher == true ? (mit.isEmpty ? "nur du" : "mit \(SpieleLogik.aufzaehlung(mit))") : "gebucht von \(b.ownerName ?? "")")
+                        Text(b.binBucher == true ? (mit.isEmpty ? "nur du" : "mit \(SpieleLogik.aufzaehlung(mit))") : "gebucht von \(b.bucherName ?? "")")
                             .font(.system(size: 15))
                             .foregroundStyle(Farbe.ink2)
                             .lineLimit(1)
@@ -315,7 +315,7 @@ private struct OffeneSpielZeile: View {
                         .foregroundStyle(Farbe.ink)
                         .lineLimit(1)
                         .accessibilityAddTraits(.isHeader)
-                    Text([Platzplan.nichtLeer(o.courtName), Platzplan.nichtLeer(o.typeName)].compactMap { $0 }.joined(separator: " · "))
+                    Text([Platzplan.nichtLeer(o.platzName), Platzplan.nichtLeer(o.artName)].compactMap { $0 }.joined(separator: " · "))
                         .font(.system(size: 15))
                         .foregroundStyle(Farbe.ink2)
                 }

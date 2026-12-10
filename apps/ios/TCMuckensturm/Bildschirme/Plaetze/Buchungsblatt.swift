@@ -447,7 +447,7 @@ private struct Mitspieler: View {
                     ForEach(mitglieder, id: \.self) { id in
                         if let m = verzeichnis.first(where: { $0.id == id }) {
                             SpielerZeile(
-                                kuerzel: PlaetzeLogik.initialen(m.firstName, m.lastName), name: m.name,
+                                kuerzel: PlaetzeLogik.initialen(m.vorname, m.nachname), name: m.name,
                                 weg: { mitglieder.removeAll { $0 == id } }, wegLabel: "\(m.name) entfernen"
                             )
                         }
@@ -540,7 +540,7 @@ private struct Mitspieler: View {
                             mitglieder.append(m.id)
                             suche = ""
                         } label: {
-                            Text("\(m.lastName ?? ""), \(m.firstName ?? "")")
+                            Text("\(m.nachname ?? ""), \(m.vorname ?? "")")
                                 .font(Schrift.text(.normal, 16))
                                 .foregroundStyle(Farbe.ink)
                                 .padding(.horizontal, 18)
@@ -590,7 +590,7 @@ private struct BuchenInhalt: View {
         self.startzeiten = startzeiten
         self.kicker = kicker
         _start = State(initialValue: startzeiten.contains(vorgabe) ? vorgabe : (startzeiten.first ?? stunde))
-        _art = State(initialValue: modell.arten.first?.code ?? "einzel")
+        _art = State(initialValue: modell.arten.first?.schluessel ?? "einzel")
     }
 
     var body: some View {
@@ -609,17 +609,17 @@ private struct BuchenInhalt: View {
      */
     private var buchen: some View {
         let m = modell
-        let gewaehlt = m.arten.first { $0.code == art }
+        let gewaehlt = m.arten.first { $0.schluessel == art }
         let info = gewaehlt?.info
-        let dauer = gewaehlt?.durationMinutes ?? 60
-        let maxWeitere = max((gewaehlt?.maxPlayers ?? 2) - 1, 0)
+        let dauer = gewaehlt?.dauerMinuten ?? 60
+        let maxWeitere = max((gewaehlt?.maxSpieler ?? 2) - 1, 0)
         let nochPlatz = mitglieder.count + gaeste.count < maxWeitere
         let hinweis = PlaetzeLogik.buchenHinweis(art: info, mitglieder: mitglieder.count, gaeste: gaeste.count, sucht: sucht)
         let haelften = Array(stride(from: stunde, to: stunde + m.anzeige, by: max(m.raster, 1)))
         let artWahl = Binding(get: { art }, set: { (neu: String) in
             art = neu
             let k = PlaetzeLogik.kuerze(
-                mitglieder: mitglieder, gaeste: gaeste, maxPlayers: m.arten.first { $0.code == neu }?.maxPlayers ?? 2
+                mitglieder: mitglieder, gaeste: gaeste, maxPlayers: m.arten.first { $0.schluessel == neu }?.maxSpieler ?? 2
             )
             mitglieder = k.mitglieder
             gaeste = k.gaeste
@@ -692,12 +692,12 @@ private struct BuchenInhalt: View {
                     if m.arten.count <= 3 {
                         // Je Spielform eine Karte mit so vielen Personen, wie mitspielen duerfen.
                         HStack(spacing: 10) {
-                            ForEach(m.arten, id: \.code) { a in
+                            ForEach(m.arten, id: \.schluessel) { a in
                                 SpielformKarte(
-                                    name: a.name ?? a.code,
-                                    spieler: a.maxPlayers ?? 2,
-                                    gewaehlt: a.code == art
-                                ) { artWahl.wrappedValue = a.code }
+                                    name: a.name ?? a.schluessel,
+                                    spieler: a.maxSpieler ?? 2,
+                                    gewaehlt: a.schluessel == art
+                                ) { artWahl.wrappedValue = a.schluessel }
                             }
                         }
                         // Platz fuer den Rand der Karten, sonst schneidet die Liste ihn ab.
@@ -707,7 +707,7 @@ private struct BuchenInhalt: View {
                         .listRowBackground(Color.clear)
                     } else {
                         Picker("Spielform", selection: artWahl) {
-                            ForEach(m.arten, id: \.code) { Text($0.name ?? $0.code).tag($0.code) }
+                            ForEach(m.arten, id: \.schluessel) { Text($0.name ?? $0.schluessel).tag($0.schluessel) }
                         }
                         .pickerStyle(.menu)
                         .gruppenZeile()
@@ -815,7 +815,7 @@ private struct BuchenInhalt: View {
                     SpielerKreis(art: .du, name: "bucht")
                     ForEach(mitglieder, id: \.self) { id in
                         if let mg = verzeichnis.first(where: { $0.id == id }) {
-                            SpielerKreis(text: PlaetzeLogik.initialen(mg.firstName, mg.lastName), name: mg.firstName ?? mg.name,
+                            SpielerKreis(text: PlaetzeLogik.initialen(mg.vorname, mg.nachname), name: mg.vorname ?? mg.name,
                                          wegLabel: "\(mg.name) entfernen") { mitglieder.removeAll { $0 == id } }
                         }
                     }
@@ -855,7 +855,7 @@ private struct BuchenInhalt: View {
                         suche = ""
                     } label: {
                         HStack {
-                            Text("\(mg.lastName ?? ""), \(mg.firstName ?? "")").foregroundStyle(Farbe.ink)
+                            Text("\(mg.nachname ?? ""), \(mg.vorname ?? "")").foregroundStyle(Farbe.ink)
                             Spacer()
                             Image(systemName: "plus.circle.fill").foregroundStyle(Farbe.blue).accessibilityHidden(true)
                         }
@@ -948,8 +948,8 @@ private struct SperrAnsicht: View {
         self.stunde = stunde
         self.kicker = kicker
         // Vorgabe bleibt die Platzpflege; sonst die erste Kategorie.
-        _art = State(initialValue: modell.blockungsarten.first { $0.code == "platzpflege" }?.code
-            ?? modell.blockungsarten.first?.code ?? "platzpflege")
+        _art = State(initialValue: modell.blockungsarten.first { $0.schluessel == "platzpflege" }?.schluessel
+            ?? modell.blockungsarten.first?.schluessel ?? "platzpflege")
     }
 
     var body: some View {
@@ -970,7 +970,7 @@ private struct SperrAnsicht: View {
             .listRowBackground(Color.clear)
             Section {
                 Picker("Kategorie", selection: Binding(get: { art }, set: { art = $0; kollisionen = nil })) {
-                    ForEach(m.blockungsarten, id: \.code) { Text($0.name ?? $0.code).tag($0.code) }
+                    ForEach(m.blockungsarten, id: \.schluessel) { Text($0.name ?? $0.schluessel).tag($0.schluessel) }
                 }
                 .pickerStyle(.menu)
                 .gruppenZeile()
@@ -1060,14 +1060,14 @@ private struct VerwaltenInhalt: View {
         self.b = b
         self.tag = tag
         self.kicker = kicker
-        _mitglieder = State(initialValue: (b.playerMemberIds ?? []).compactMap { $0 })
-        _gaeste = State(initialValue: (b.guestNames ?? []).compactMap { $0 })
-        _sucht = State(initialValue: b.partnerWanted == true)
+        _mitglieder = State(initialValue: (b.spielerIds ?? []).compactMap { $0 })
+        _gaeste = State(initialValue: (b.gaeste ?? []).compactMap { $0 })
+        _sucht = State(initialValue: b.suchtMitspieler == true)
         _filter = State(initialValue: b.suchfilter)
     }
 
     private var zeit: String {
-        "\(Zeit.minutesToTime(Zeit.minutesOf(b.startsAt))) – \(Zeit.minutesToTime(Zeit.minutesOf(b.endsAt)))"
+        "\(Zeit.minutesToTime(Zeit.minutesOf(b.beginn))) – \(Zeit.minutesToTime(Zeit.minutesOf(b.ende)))"
     }
 
     var body: some View {
@@ -1094,7 +1094,7 @@ private struct VerwaltenInhalt: View {
     // MARK: Ableitungen
 
     private func vorher() -> (mitglieder: [String], gaeste: [String]) {
-        ((b.playerMemberIds ?? []).compactMap { $0 }, (b.guestNames ?? []).compactMap { $0 })
+        ((b.spielerIds ?? []).compactMap { $0 }, (b.gaeste ?? []).compactMap { $0 })
     }
 
     private var spielerGeaendert: Bool {
@@ -1103,14 +1103,14 @@ private struct VerwaltenInhalt: View {
     }
 
     private var sucheGeaendert: Bool {
-        sucht != (b.partnerWanted == true) || (sucht && filter != b.suchfilter)
+        sucht != (b.suchtMitspieler == true) || (sucht && filter != b.suchfilter)
     }
 
     private func verwerfen() {
         let (m, g) = vorher()
         mitglieder = m
         gaeste = g
-        sucht = b.partnerWanted == true
+        sucht = b.suchtMitspieler == true
         filter = b.suchfilter
         suche = ""
         bearbeiten = false
@@ -1125,9 +1125,9 @@ private struct VerwaltenInhalt: View {
 
     private func karte(_ v: Verwalten) -> some View {
         let m = modell
-        let eigen = b.isOwn == true
+        let eigen = b.istEigene == true
         let kannBearbeiten = !v.nurStorno && v.darfVerwalten
-        let gesuchtZeile = kannBearbeiten && ((b.frei ?? 0) > 0 || b.partnerWanted == true)
+        let gesuchtZeile = kannBearbeiten && ((b.frei ?? 0) > 0 || b.suchtMitspieler == true)
 
         return NavigationStack {
             List {
@@ -1189,7 +1189,7 @@ private struct VerwaltenInhalt: View {
                         FehlerText(text: m.fensterFehler)
                         if v.kannMitspielen && !bearbeiten {
                             GrossKnopf(titel: m.laeuft ? "Wird eingetragen …" : "Mitspielen", gesperrt: m.laeuft, erledigt: m.erledigt) {
-                                Task { await m.beitreten(b.bookingId) }
+                                Task { await m.beitreten(b.belegungId) }
                             }
                             Text("Hier fehlt noch jemand. Ein Tipp genügt.").font(.footnote).foregroundStyle(Farbe.muted)
                         }
@@ -1229,11 +1229,11 @@ private struct VerwaltenInhalt: View {
     private func ausfuehren(_ v: Verwalten) {
         let m = modell
         if v.serientermin {
-            Task { await m.terminAbsagen(b.bookingId, grund: grund) }
+            Task { await m.terminAbsagen(b.belegungId, grund: grund) }
         } else if v.nurStorno {
-            Task { await m.sperreAufheben(b.bookingId) }
+            Task { await m.sperreAufheben(b.belegungId) }
         } else {
-            Task { await m.stornieren(b.bookingId, grund: grund) }
+            Task { await m.stornieren(b.belegungId, grund: grund) }
         }
     }
 
@@ -1263,7 +1263,7 @@ private struct VerwaltenInhalt: View {
                     if mitspieler == nil && neueSuche == nil {
                         bearbeiten = false
                     } else {
-                        Task { await modell.bearbeitungSpeichern(b.bookingId, mitspieler: mitspieler, suche: neueSuche) }
+                        Task { await modell.bearbeitungSpeichern(b.belegungId, mitspieler: mitspieler, suche: neueSuche) }
                     }
                 } label: {
                     Image(systemName: "checkmark")
@@ -1324,7 +1324,7 @@ private struct VerwaltenInhalt: View {
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(Farbe.ink2)
                     .fixedSize(horizontal: false, vertical: true)
-                if v.nurStorno && !v.serientermin, let g = Platzplan.blockingLabel(title: b.title, typeName: b.typeName).grund {
+                if v.nurStorno && !v.serientermin, let g = Platzplan.blockingLabel(titel: b.titel, artName: b.artName).grund {
                     Text(g).font(.footnote).foregroundStyle(Farbe.muted)
                 }
                 if modell.darfPlaetze && !eigen && !v.nurStorno {
@@ -1384,17 +1384,17 @@ private struct VerwaltenInhalt: View {
 
     private func spieler(_ v: Verwalten, kannBearbeiten: Bool) -> some View {
         let m = modell
-        let eigen = b.isOwn == true
-        let art = m.arten.first { $0.code == b.typeCode }
-        let maxWeitere = max((art?.maxPlayers ?? 4) - 1, 0)
-        let verzeichnis = m.verzeichnis.filter { $0.id != b.ownerMemberId }
+        let eigen = b.istEigene == true
+        let art = m.arten.first { $0.schluessel == b.artSchluessel }
+        let maxWeitere = max((art?.maxSpieler ?? 4) - 1, 0)
+        let verzeichnis = m.verzeichnis.filter { $0.id != b.bucherId }
         let voll = mitglieder.count + gaeste.count >= maxWeitere
         let gefunden = suche.trimmingCharacters(in: .whitespaces).isEmpty
             ? [] : PlaetzeLogik.treffer(suche, in: verzeichnis, ohne: mitglieder)
         let umfang = art.map { Platzplan.otherPlayersLabel($0.info) }
 
         let fremd = !eigen && b.binDabei != true && !bearbeiten
-        let leute = ([b.ownerName ?? ""] + (b.players ?? []).compactMap { $0 }).filter { !$0.isEmpty }
+        let leute = ([b.bucherName ?? ""] + (b.spieler ?? []).compactMap { $0 }).filter { !$0.isEmpty }
             .reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
         return Section {
             if fremd {
@@ -1411,8 +1411,8 @@ private struct VerwaltenInhalt: View {
                 .listRowBackground(Color.clear)
             } else {
             personZeile(
-                eigen ? "Du" : PlaetzeLogik.initialen(name: b.ownerName),
-                eigen ? "Du" : (b.ownerName ?? "Bucher"),
+                eigen ? "Du" : PlaetzeLogik.initialen(name: b.bucherName),
+                eigen ? "Du" : (b.bucherName ?? "Bucher"),
                 zusatz: "hat gebucht"
             )
             if bearbeiten {
@@ -1442,7 +1442,7 @@ private struct VerwaltenInhalt: View {
                             suche = ""
                         } label: {
                             HStack {
-                                Text("\(mg.lastName ?? ""), \(mg.firstName ?? "")").foregroundStyle(Farbe.ink)
+                                Text("\(mg.nachname ?? ""), \(mg.vorname ?? "")").foregroundStyle(Farbe.ink)
                                 Spacer()
                                 Image(systemName: "plus.circle.fill").foregroundStyle(Farbe.blue).accessibilityHidden(true)
                             }
@@ -1462,7 +1462,7 @@ private struct VerwaltenInhalt: View {
                 // Fremdes Spiel wie im Entwurf: alle als Kreise nebeneinander, freie gestrichelt.
                 EmptyView()
             } else {
-                ForEach(Array((b.players ?? []).compactMap { $0 }.enumerated()), id: \.offset) { _, p in
+                ForEach(Array((b.spieler ?? []).compactMap { $0 }.enumerated()), id: \.offset) { _, p in
                     personZeile(PlaetzeLogik.initialen(name: p), p)
                 }
                 ForEach(0..<max(b.frei ?? 0, 0), id: \.self) { _ in
@@ -1496,9 +1496,9 @@ private struct VerwaltenInhalt: View {
 
     @ViewBuilder private func details(_ v: Verwalten, gesuchtZeile: Bool) -> some View {
         let sucheText = Verwalten.suchtText(b)
-        if b.isOwn != true && b.binDabei != true && !bearbeiten {
+        if b.istEigene != true && b.binDabei != true && !bearbeiten {
             // Fremdes Spiel wie im Entwurf: die Spielform steht im Kopf, hier nur, wer gesucht wird.
-            if b.partnerWanted == true {
+            if b.suchtMitspieler == true {
                 Section {
                     FlussLayout(abstand: 8) {
                         ForEach(PlaetzeLogik.gesuchtKapseln(b.suchfilter), id: \.self) { t in
@@ -1522,18 +1522,18 @@ private struct VerwaltenInhalt: View {
             HStack {
                 Text("Spielform").foregroundStyle(Farbe.ink)
                 Spacer()
-                Text(b.typeName ?? "–").foregroundStyle(Farbe.muted)
+                Text(b.artName ?? "–").foregroundStyle(Farbe.muted)
             }
             .gruppenZeile()
             if bearbeiten && gesuchtZeile {
                 Toggle("Mitspieler gesucht", isOn: $sucht.animation(Bewegung.weich))
                     .tint(Farbe.blue)
                     .gruppenZeile()
-            } else if gesuchtZeile || b.partnerWanted == true {
+            } else if gesuchtZeile || b.suchtMitspieler == true {
                 HStack {
                     Text("Mitspieler gesucht").foregroundStyle(Farbe.ink)
                     Spacer()
-                    Text(b.partnerWanted == true ? (b.suchfilter.kurztext ?? "Ja") : "Nein").foregroundStyle(Farbe.muted)
+                    Text(b.suchtMitspieler == true ? (b.suchfilter.kurztext ?? "Ja") : "Nein").foregroundStyle(Farbe.muted)
                 }
                 .gruppenZeile()
             }
@@ -1582,20 +1582,20 @@ private struct SperreBearbeiten: View {
         self.sperre = sperre
         self.tag = tag
         let zeit = Platzplan.sperrZeit(sperre)
-        _plaetze = State(initialValue: [sperre.courtId])
+        _plaetze = State(initialValue: [sperre.platzId])
         _von = State(initialValue: zeit.von)
         _bis = State(initialValue: zeit.bis)
         // Eine abgeschaltete Kategorie bleibt waehlbar, solange die Sperrung sie traegt.
-        _art = State(initialValue: sperre.typeCode ?? modell.blockungsarten.first?.code ?? "platzpflege")
-        _grund = State(initialValue: Platzplan.nichtLeer(sperre.title) ?? "")
+        _art = State(initialValue: sperre.artSchluessel ?? modell.blockungsarten.first?.schluessel ?? "platzpflege")
+        _grund = State(initialValue: Platzplan.nichtLeer(sperre.titel) ?? "")
     }
 
     var body: some View {
         let m = modell
         let schritt = max(m.raster, 1)
-        var arten = m.blockungsarten.map { (wert: $0.code, label: $0.name ?? $0.code) }
-        if let code = sperre.typeCode, !arten.contains(where: { $0.wert == code }) {
-            arten.insert((code, sperre.typeName ?? code), at: 0)
+        var arten = m.blockungsarten.map { (wert: $0.schluessel, label: $0.name ?? $0.schluessel) }
+        if let code = sperre.artSchluessel, !arten.contains(where: { $0.wert == code }) {
+            arten.insert((code, sperre.artName ?? code), at: 0)
         }
         return List {
             Section {
@@ -1606,7 +1606,7 @@ private struct SperreBearbeiten: View {
                         kollisionen = nil
                     } label: {
                         HStack {
-                            Text(p.name ?? p.shortName ?? "").foregroundStyle(Farbe.ink)
+                            Text(p.name ?? p.kurzname ?? "").foregroundStyle(Farbe.ink)
                             Spacer()
                             if aktiv { Image(systemName: "checkmark").font(.body.weight(.semibold)).foregroundStyle(Farbe.blue) }
                         }
@@ -1687,7 +1687,7 @@ private struct SperreBearbeiten: View {
     private func speichern(verdraengen: Bool) {
         Task {
             kollisionen = await modell.sperreAendern(
-                sperre.bookingId, platzIds: plaetze, tag: tag, von: von, bis: bis, typ: art, grund: grund, verdraengen: verdraengen
+                sperre.belegungId, platzIds: plaetze, tag: tag, von: von, bis: bis, typ: art, grund: grund, verdraengen: verdraengen
             )
         }
     }
@@ -1728,7 +1728,7 @@ private struct UmsetzAnsicht: View {
 
     var body: some View {
         let m = modell
-        let laeuftSchon = (Zeit.datum(b.startsAt) ?? .distantPast) <= jetzt
+        let laeuftSchon = (Zeit.datum(b.beginn) ?? .distantPast) <= jetzt
         let belegung: [TagesBelegung]? = tag == planTag ? m.belegung : andererTag?.tag == tag ? andererTag?.belegung : nil
         let ziele = belegung.map {
             Platzplan.umsetzZiele(
@@ -1738,13 +1738,13 @@ private struct UmsetzAnsicht: View {
         } ?? []
         // Die Wahl bleibt, solange sie noch ein Ziel ist; vorgewaehlt wird ein anderer Platz zur selben Zeit.
         let mitZiel = m.plaetze.filter { p in ziele.contains { $0.courtId == p.id } }
-        let platz = mitZiel.first { $0.id == platzWahl } ?? mitZiel.first { $0.id != b.courtId } ?? mitZiel.first
+        let platz = mitZiel.first { $0.id == platzWahl } ?? mitZiel.first { $0.id != b.platzId } ?? mitZiel.first
         let zeiten = ziele.filter { $0.courtId == platz?.id }.map(\.minute)
-        let eigeneMinute = Zeit.minutesOf(b.startsAt)
+        let eigeneMinute = Zeit.minutesOf(b.beginn)
         let minute = minuteWahl.flatMap { zeiten.contains($0) ? $0 : nil }
             ?? (zeiten.contains(eigeneMinute) ? eigeneMinute : zeiten.first)
-        let dauer = Zeit.minutesOf(b.endsAt) - eigeneMinute
-        let grundNoetig = b.isOwn != true
+        let dauer = Zeit.minutesOf(b.ende) - eigeneMinute
+        let grundNoetig = b.istEigene != true
         let bereit = platz != nil && minute != nil && !(grundNoetig && grund.trimmingCharacters(in: .whitespaces).isEmpty)
         // Der Tag der Buchung steht immer zur Wahl.
         let tage = Array(Set([planTag] + m.tage)).filter { $0 >= Zeit.berlinDay(jetzt) }.sorted()
@@ -1804,8 +1804,8 @@ private struct UmsetzAnsicht: View {
                         let aktiv = p.id == platz?.id
                         Button { platzWahl = p.id } label: {
                             HStack {
-                                Text(p.name ?? p.shortName ?? "").foregroundStyle(frei ? Farbe.ink : Farbe.muted)
-                                if p.id == b.courtId {
+                                Text(p.name ?? p.kurzname ?? "").foregroundStyle(frei ? Farbe.ink : Farbe.muted)
+                                if p.id == b.platzId {
                                     Text("bisher").font(.footnote).foregroundStyle(Farbe.muted)
                                 }
                                 Spacer()
@@ -1863,7 +1863,7 @@ private struct UmsetzAnsicht: View {
                     Button {
                         guard let platz, let minute else { return }
                         grundFokus = false
-                        Task { await m.umsetzen(b.bookingId, courtId: platz.id, tag: tag, minute: minute, grund: grund) }
+                        Task { await m.umsetzen(b.belegungId, courtId: platz.id, tag: tag, minute: minute, grund: grund) }
                     } label: { Image(systemName: "checkmark") }
                     .disabled(!bereit)
                     .accessibilityLabel("Hierhin umsetzen")

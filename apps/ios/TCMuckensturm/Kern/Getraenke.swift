@@ -1,11 +1,11 @@
 /**
- * Getraenke: der Korb, die Rueckmeldung nach dem Eintragen und das Stornofenster
+ * Getraenke: der Korb, die Rueckmeldung nach dem Eintragen und das Zuruecknehmen
  *
  * Portierung aus packages/core/src/drinks.ts (changeBasket, basketSummary,
  * basketAfterBatch, basketReminder, drinkBatchReport, canVoidSelf). Mit "+"
  * waechst nur der Korb - gebucht ist erst, was ueber "Eintragen" an die
  * Datenbank gegangen ist (U17). Gebucht wird je Artikel einzeln
- * (record_drink_purchase), es gibt keinen Sammelauftrag. Ob eine Rueckname
+ * (entnahme_buchen), es gibt keinen Sammelauftrag. Ob eine Rueckname
  * noch geht, prueft die Datenbank ein zweites Mal; hier wird nur der Knopf
  * rechtzeitig ausgeblendet. Gepruefte Faelle: packages/core/golden/
  * (changeBasket, basketSummary, basketAfterBatch, basketReminder,
@@ -17,7 +17,7 @@ import Foundation
 /// Ein Artikel der Karte, soweit der Korb ihn braucht.
 protocol Korbartikel {
     var id: String { get }
-    var priceCents: Int? { get }
+    var preisCent: Int? { get }
 }
 
 /// Artikel-Id -> Menge, gesammelt und noch nicht eingetragen.
@@ -54,7 +54,7 @@ enum Getraenke {
         return (
             zeilen,
             zeilen.reduce(0) { $0 + (korb[$1.id] ?? 0) },
-            zeilen.reduce(0) { $0 + (korb[$1.id] ?? 0) * ($1.priceCents ?? 0) }
+            zeilen.reduce(0) { $0 + (korb[$1.id] ?? 0) * ($1.preisCent ?? 0) }
         )
     }
 
@@ -90,13 +90,14 @@ enum Getraenke {
     }
 
     /**
-     * Darf das Mitglied diese Buchung noch selbst zuruecknehmen? Genau auf der
-     * Grenze noch ja. Ohne lesbaren Zeitpunkt nein - die Datenbank haette das
+     * Darf das Mitglied diese Entnahme noch selbst zuruecknehmen? Die Grenze
+     * kommt vom Server (meine_entnahmen.stornierbar_bis); genau auf der Grenze
+     * nicht mehr. Ohne lesbaren Zeitpunkt nein - die Datenbank haette das
      * letzte Wort, der Knopf soll dann gar nicht erst erscheinen.
      */
-    static func canVoidSelf(createdAt: String?, voidedAt: String?, fensterMinuten: Int, now: Date) -> Bool {
-        if let voidedAt, !voidedAt.isEmpty { return false }
-        guard let createdAt, let erstellt = Zeit.datum(createdAt) else { return false }
-        return now.timeIntervalSince(erstellt) <= Double(fensterMinuten) * 60
+    static func canVoidSelf(storniertAm: String?, stornierbarBis: String?, now: Date) -> Bool {
+        if let storniertAm, !storniertAm.isEmpty { return false }
+        guard let stornierbarBis, let bis = Zeit.datum(stornierbarBis) else { return false }
+        return now < bis
     }
 }

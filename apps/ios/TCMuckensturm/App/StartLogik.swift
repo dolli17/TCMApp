@@ -1,11 +1,12 @@
 /**
  * Die Weiche
  *
- * Entspricht apps/mobile/app/index.tsx: ohne Sitzung zur Anmeldung; mit
- * Sitzung entscheidet public.mein_zugang(). Hat das Konto keinen Zugang mehr
- * (ausgetreten, archiviert, gesperrt), geht es auf "Kein Zugang" statt auf
- * leere Seiten (B22); ist das Onboarding offen, aufs Onboarding; sonst in die
- * Tabs. Als reine Funktion, damit sie ohne Netz testbar ist.
+ * Ohne Sitzung zur Anmeldung; mit Sitzung entscheidet public.ich(). Hat das
+ * Konto keinen Zugang (keine Person, geloescht, gesperrt, pausiert), geht es
+ * auf "Kein Zugang" statt auf leere Seiten (B22); ist das Onboarding offen,
+ * aufs Onboarding; sonst in die Tabs. Wer kein Mitglied ist, kommt auch in
+ * die Tabs (Buchen und Getraenke zeigen dann den Weg zum Antrag). Als reine
+ * Funktion, damit sie ohne Netz testbar ist.
  */
 
 enum StartZiel: Equatable, Sendable {
@@ -19,15 +20,15 @@ enum StartZiel: Equatable, Sendable {
 
 enum StartLogik {
     /**
-     * - Parameter zugang: die Zeile aus mein_zugang(); nil, wenn das Lesen
-     *   ausfiel oder keine Zeile kam. Dann geht es in die Tabs wie in der
-     *   Expo-App: die Datenbank weist ein offenes Konto ohnehin selbst ab.
+     * - Parameter ich: die Antwort von ich(); nil, wenn das Lesen ausfiel.
+     *   Dann geht es in die Tabs: die Datenbank weist ein Konto ohne Zugang
+     *   ohnehin selbst ab.
      */
-    static func ziel(angemeldet: Bool, zugang: Zugang?) -> StartZiel {
+    static func ziel(angemeldet: Bool, ich: Ich?) -> StartZiel {
         guard angemeldet else { return .anmelden }
-        guard let zugang else { return .tabs }
-        if !zugang.zugang { return .keinZugang(ZugangsGrund(wert: zugang.grund)) }
-        return zugang.onboardingOffen ? .onboarding : .tabs
+        guard let ich else { return .tabs }
+        if !ich.zugang { return .keinZugang(ZugangsGrund(wert: ich.grund)) }
+        return ich.onboardingOffen ? .onboarding : .tabs
     }
 
     /**

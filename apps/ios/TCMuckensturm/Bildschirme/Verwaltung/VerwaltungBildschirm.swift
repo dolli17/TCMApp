@@ -31,7 +31,7 @@ final class VerwaltungZugang {
     func pruefen(_ client: SupabaseClient) async {
         let ich = try? await Verwaltungsdaten(client: client).ich()
         sichtbar = VerwaltungLogik.sichtbar(ich)
-        admin = ich.map { $0.admin == true }
+        admin = ich.map { $0.volleRechte }
     }
 }
 
@@ -233,9 +233,9 @@ private struct PlatzListe: View {
                     let hinweis = VerwaltungLogik.platzHinweis(aktiv: p.aktiv, jetzt: jetzt)
                     let fuehrt = VerwaltungLogik.fuehrtZuPlaetzen(jetzt)
                     let zeile = VerwaltungZeile(
-                        symbol: .platz(p.shortName ?? p.name ?? "", gesperrt: hinweis.ton == .rot, aktiv: p.aktiv),
+                        symbol: .platz(p.kurzname ?? p.name ?? "", gesperrt: hinweis.ton == .rot, aktiv: p.aktiv),
                         titel: p.name ?? "",
-                        kontext: p.subline,
+                        kontext: p.zusatz,
                         hinweis: hinweis.text,
                         ton: hinweis.ton,
                         pfeil: fuehrt
@@ -275,10 +275,10 @@ private struct SerienListe: View {
                         if i > 0 { Trenner(einzug: 64) }
                         Button { oeffnen(s) } label: {
                             VerwaltungZeile(
-                                symbol: .tag(VerwaltungLogik.kurzeWochentage[(s.weekday ?? 0) % 7]),
-                                titel: s.title ?? "",
-                                zeit: VerwaltungLogik.serienZeit(weekday: s.weekday, start: s.startTime, ende: s.endTime),
-                                kontext: VerwaltungLogik.serienKontext(typ: s.typeName, platz: s.courtName, bis: s.validTo),
+                                symbol: .tag(VerwaltungLogik.kurzeWochentage[(s.wochentag ?? 0) % 7]),
+                                titel: s.titel ?? "",
+                                zeit: VerwaltungLogik.serienZeit(weekday: s.wochentag, start: s.beginn, ende: s.ende),
+                                kontext: VerwaltungLogik.serienKontext(typ: s.artName, platz: s.platzName, bis: s.gueltigBis),
                                 hinweis: "\(s.kuenftige ?? 0) offen",
                                 ton: .leise,
                                 pfeil: true
