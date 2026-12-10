@@ -47,7 +47,7 @@ export function zeileIn(page: Page, liste: string, text: string | RegExp): Locat
 
 /**
  * Legt ein Mitglied an und gibt die Adresse seiner Akte zurück, ohne
- * Abschnitt. Die Adresse endet auf example.org: dorthin geht keine Mail.
+ * Abschnitt. Die Adresse endet auf example.com (Testadresse).
  * Die Person entsteht über person_anlegen, den Zugang gibt die Einladung
  * gleich danach. Eintritt 2020: so lässt sich die Mitgliedschaft beim
  * Aufräumen mit gestern beenden und das Konto löschen.

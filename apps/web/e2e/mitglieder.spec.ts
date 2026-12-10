@@ -84,8 +84,8 @@ async function waehleBeitragsart(karte: Locator, teil: string) {
 }
 
 /**
- * Legt ein Mitglied mit echter Adresse an: anders als bei example.org geht
- * die Einladung wirklich raus, lokal in Mailpit. Gibt Adresse und
+ * Legt ein Mitglied mit Testadresse an: die Einladung geht lokal nach
+ * Mailpit. Gibt Adresse und
  * Detailseite zurück.
  */
 async function mitEinladungAnlegen(page: Page, nachname: string): Promise<{ email: string; adresse: string }> {
@@ -197,7 +197,8 @@ test.describe("Mitgliederverwaltung", () => {
       await expect(page.getByRole("region", { name, exact: true })).toBeVisible();
     }
     await expect(page.getByRole("link", { name: "Person bearbeiten" })).toHaveAttribute("href", /teil=stammdaten/);
-    await expect(page.locator(".mitglied-profil .marken-reihe")).toContainText("Mitglied");
+    // Genau „Mitglied“: auch mit offenem Onboarding, nicht „ausgetreten“ (lib/mitgliedschaft.ts).
+    await expect(page.locator(".mitglied-profil .marken-reihe .statusmarke").first()).toHaveText("Mitglied");
 
     // In der Mitte der Verlauf mit Reitern und Notiz
     const verlauf = page.getByRole("region", { name: "Verlauf" });
@@ -281,7 +282,8 @@ test.describe("Mitgliederverwaltung", () => {
     const adresse = await mitgliedAnlegen(page, nachname);
 
     await expect(page.getByRole("heading", { name: new RegExp(nachname) })).toBeVisible();
-    await expect(page.locator(".mitglied-profil .marken-reihe")).toContainText("Mitglied");
+    // Genau „Mitglied“: auch mit offenem Onboarding, nicht „ausgetreten“ (lib/mitgliedschaft.ts).
+    await expect(page.locator(".mitglied-profil .marken-reihe .statusmarke").first()).toHaveText("Mitglied");
 
     // Mit E-Mail-Adresse geht die Einladung gleich mit.
     await expect(page.locator("section#zugang .statusmarke")).toHaveText(/aktiv|eingeladen|Onboarding offen/);
