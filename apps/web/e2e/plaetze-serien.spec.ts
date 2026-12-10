@@ -215,18 +215,19 @@ test.describe("Plätze und Buchungsarten", () => {
     }
     await expect(zeile).toHaveCount(1);
 
-    // Ändern: der Code steht fest; Name, Dauer und „aktiv“ lassen sich pflegen.
+    // Ändern: der Code steht fest; Name und „aktiv“ lassen sich pflegen. Eine
+    // Sperrart hat keine Dauer und keine Spielerzahlen (nur Buchungsarten).
     await zeile.getByRole("button", { name: / bearbeiten$/ }).click();
     const fenster = blatt(page);
     await expect(fenster.getByLabel("Code")).toBeDisabled();
     await expect(fenster.getByLabel("Code")).toHaveValue(BUCHUNGSART.schluessel);
     await fenster.getByLabel("Name").fill(name);
-    await fenster.getByLabel("Dauer in Minuten").fill("90");
+    await expect(fenster.getByLabel("Dauer in Minuten")).toHaveCount(0);
     await fenster.getByLabel(/^Aktiv/).check();
     await fenster.getByRole("button", { name: "Speichern" }).click();
     await expect(erfolg(page)).toHaveText("Buchungsart gespeichert.", { timeout: 15_000 });
     await expect(zeile.locator("th .arten-name")).toHaveText(name);
-    await expect(zeile).toContainText("90 Min.");
+    await expect(zeile).toContainText("Sperre");
     await expect(zeile.getByRole("switch", { name: `${name} aktiv` })).toBeChecked();
 
     // Stilllegen: die Art bleibt für alte Buchungen stehen, wird aber nicht mehr angeboten.

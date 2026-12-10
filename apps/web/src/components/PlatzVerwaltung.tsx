@@ -609,50 +609,56 @@ function Artenliste({
                 <option value="sperrung">Blockung durch den Vorstand</option>
               </select>
             </label>
-            <label>
-              <span>Dauer in Minuten</span>
-              <input
-                type="number"
-                min={15}
-                max={1440}
-                value={form.dauer}
-                onChange={(e) => setForm({ ...form, dauer: Number(e.target.value) })}
-              />
-            </label>
-            <label>
-              <span>Spieler mindestens</span>
-              <input
-                type="number"
-                min={0}
-                value={form.minSpieler}
-                onChange={(e) => setForm({ ...form, minSpieler: Number(e.target.value) })}
-              />
-            </label>
-            <label>
-              <span>Spieler höchstens</span>
-              <input
-                type="number"
-                min={0}
-                value={form.maxSpieler}
-                onChange={(e) => setForm({ ...form, maxSpieler: Number(e.target.value) })}
-              />
-            </label>
-            <label className="breit schalter">
-              <input
-                type="checkbox"
-                checked={form.zaehltAufKontingent}
-                onChange={(e) => setForm({ ...form, zaehltAufKontingent: e.target.checked })}
-              />
-              <span>Zählt auf das Buchungskontingent</span>
-            </label>
-            <label className="breit schalter">
-              <input
-                type="checkbox"
-                checked={form.brauchtPartner}
-                onChange={(e) => setForm({ ...form, brauchtPartner: e.target.checked })}
-              />
-              <span>Mindestens ein Mitspieler ist Pflicht</span>
-            </label>
+            {/* Dauer, Spielerzahlen und Kontingent gelten nur für Buchungen;
+                bei einer Sperrart verwirft die Datenbank sie (belegungsart_speichern). */}
+            {form.sorte === "buchung" && (
+              <>
+                <label>
+                  <span>Dauer in Minuten</span>
+                  <input
+                    type="number"
+                    min={15}
+                    max={1440}
+                    value={form.dauer}
+                    onChange={(e) => setForm({ ...form, dauer: Number(e.target.value) })}
+                  />
+                </label>
+                <label>
+                  <span>Spieler mindestens</span>
+                  <input
+                    type="number"
+                    min={0}
+                    value={form.minSpieler}
+                    onChange={(e) => setForm({ ...form, minSpieler: Number(e.target.value) })}
+                  />
+                </label>
+                <label>
+                  <span>Spieler höchstens</span>
+                  <input
+                    type="number"
+                    min={0}
+                    value={form.maxSpieler}
+                    onChange={(e) => setForm({ ...form, maxSpieler: Number(e.target.value) })}
+                  />
+                </label>
+                <label className="breit schalter">
+                  <input
+                    type="checkbox"
+                    checked={form.zaehltAufKontingent}
+                    onChange={(e) => setForm({ ...form, zaehltAufKontingent: e.target.checked })}
+                  />
+                  <span>Zählt auf das Buchungskontingent</span>
+                </label>
+                <label className="breit schalter">
+                  <input
+                    type="checkbox"
+                    checked={form.brauchtPartner}
+                    onChange={(e) => setForm({ ...form, brauchtPartner: e.target.checked })}
+                  />
+                  <span>Mindestens ein Mitspieler ist Pflicht</span>
+                </label>
+              </>
+            )}
             <label className="breit schalter">
               <input
                 type="checkbox"

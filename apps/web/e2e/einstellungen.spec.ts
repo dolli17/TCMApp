@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { anmelden, NUTZER, erfolgIn } from "./hilfen";
+import { anmelden, NUTZER, PASSWORT, erfolgIn, testName } from "./hilfen";
 import { alsKonto } from "./verwaltung-hilfen";
 
 /**
@@ -198,5 +198,76 @@ test.describe("Einstellungen der Verwaltung", () => {
     // Die übrigen Arten bleiben, wie sie waren.
     const ohne = (l: Art[]) => l.filter((a) => a.art !== ERINNERUNG);
     expect(ohne(jetzt)).toEqual(ohne(artenVorher));
+  });
+});
+
+/**
+ * Thekengeräte (W6, Einstellungen unter „Verein“): anlegen über den
+ * Anmeldedienst, das Gerät meldet sich an und landet an der Theke, danach
+ * stilllegen. Gelöscht wird ein Gerät nur lokal beim Aufräumen
+ * (aufraeumen.ts, Name ZZTest…).
+ */
+test.describe("Thekengeräte", () => {
+  test("anlegen, anmelden, stilllegen", async ({ page, browser }) => {
+    const name = testName("Theke");
+    const email = `${name.toLowerCase()}@tcm.local`;
+    const admin = await alsKonto(NUTZER.admin);
+
+    await anmelden(page, NUTZER.admin);
+    await page.goto("/admin/einstellungen/theke");
+    await page.getByRole("button", { name: "Thekengerät anlegen" }).click();
+    const neu = page.getByRole("dialog", { name: "Thekengerät anlegen" });
+    await neu.getByLabel("Name").fill(name);
+    await neu.getByLabel("Ort").fill("Testtresen");
+    await neu.getByLabel("E-Mail-Adresse zum Anmelden").fill(email);
+    // Zu kurz: der Knopf bleibt aus und sagt, warum.
+    await neu.getByLabel("Passwort").fill("kurz");
+    await expect(neu.getByRole("button", { name: "Thekengerät anlegen" })).toBeDisabled();
+    // Das Testpasswort ist lang genug; so meldet anmelden() auch das Gerät an.
+    await neu.getByLabel("Passwort").fill(PASSWORT);
+    await neu.getByRole("button", { name: "Thekengerät anlegen" }).click();
+    await expect(erfolgIn(neu)).toBeVisible({ timeout: 20_000 });
+
+    const { data: geraet } = await admin.from("kiosk_geraete").select("id, aktiv").eq("name", name).single();
+    expect(geraet?.aktiv).toBe(true);
+
+    // Das neue Konto ist eine Theke: jede andere Seite führt zur Theke.
+    const theke = await browser.newContext();
+    const thekenSeite = await theke.newPage();
+    await anmelden(thekenSeite, email);
+    await thekenSeite.goto("/konto");
+    await expect(thekenSeite).toHaveURL(/\/kiosk/);
+    await theke.close();
+
+    // Stilllegen über das Blatt des Geräts
+    await page.reload();
+    const liste = page.getByRole("list", { name: "Thekengeräte" });
+    await liste.getByRole("button", { name: new RegExp(`^${name}`) }).click();
+    const blatt = page.getByRole("dialog", { name });
+    await blatt.getByRole("button", { name: "Stilllegen" }).click();
+    await expect(erfolgIn(page)).toContainText("Thekengerät stillgelegt.", { timeout: 15_000 });
+    await expect(liste.locator("li", { hasText: name })).toContainText("stillgelegt");
+
+    const { data: danach } = await admin.from("kiosk_geraete").select("aktiv").eq("id", geraet!.id).single();
+    expect(danach?.aktiv).toBe(false);
+  });
+});
+
+/**
+ * Wiederholung des W6-Befunds: Hat ein Merkmal schon Werte, ist seine Art
+ * gesperrt. Das Speichern muss trotzdem gehen; vorher fehlte die gesperrte
+ * Art im Aufruf, und z. B. „Fotos und Veröffentlichung“ ließ sich nicht mehr
+ * speichern.
+ */
+test.describe("Mitgliederfelder", () => {
+  test("ein benutztes Merkmal mit gesperrter Art lässt sich speichern", async ({ page }) => {
+    await anmelden(page, NUTZER.admin);
+    await page.goto("/admin/einstellungen/mitgliederfelder?bearbeiten=foto");
+    const blatt = page.getByRole("dialog", { name: "Merkmal bearbeiten" });
+    await expect(blatt.getByRole("combobox", { name: /^Art/ })).toBeDisabled();
+    await expect(blatt.getByRole("combobox", { name: /^Art/ })).toHaveAccessibleName(/Nicht mehr änderbar/);
+
+    await blatt.getByRole("button", { name: "Speichern" }).click();
+    await expect(erfolgIn(page)).toContainText("„Fotos und Veröffentlichung\" gespeichert.", { timeout: 15_000 });
   });
 });

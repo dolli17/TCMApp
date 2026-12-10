@@ -1,3 +1,4 @@
+import { NOTFALL_PAAR_TEXT } from "@tcm/core";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { createClient } from "@supabase/supabase-js";
 import { anmelden, NUTZER, PERSON_ID, testName, erfolgIn } from "./hilfen";
@@ -385,9 +386,10 @@ test.describe("Mitgliederverwaltung", () => {
     await karte.getByRole("button", { name: /^Zum 31\.12\.\d{4} beenden$/ }).click();
     await expect(erfolgIn(karte)).toContainText("Das Ende ist eingetragen");
 
+    // Ein Ende vom Vorstand gilt als bestätigte Kündigung (kuendigungStand im Kern).
     await page.reload();
-    await expect(karte).toContainText("endet am 31.12.");
-    await karte.getByRole("button", { name: "Aufheben" }).click();
+    await expect(karte).toContainText(/Kündigung zum 31\.12\.\d{4} vom Vorstand bestätigt/);
+    await karte.getByRole("button", { name: "Aufheben", exact: true }).click();
     await expect(erfolgIn(karte)).toContainText("Die Mitgliedschaft läuft weiter");
 
     await page.reload();
@@ -422,15 +424,8 @@ test.describe("Mitgliederverwaltung", () => {
     const karte = page.locator('section[aria-label="Meine Daten"]');
     await expect(karte).toBeVisible();
 
-    // Erst der Prüftest: eine vierstellige Postleitzahl darf keinen
-    // Datenbankfehler zeigen, sondern muss das Feld benennen.
-    const plz = await karte.getByLabel("PLZ").inputValue();
-    await karte.getByLabel("PLZ").fill("7037");
-    await karte.getByRole("button", { name: "Speichern" }).click();
-    await expect(karte.locator(".hinweis.fehler")).toContainText("fünfstellig");
-
-    // Dann die echte Änderung
-    await karte.getByLabel("PLZ").fill(plz || "70376");
+    // Die Prüfung „fünfstellige Postleitzahl“ gibt es seit dem Umbau nicht
+    // mehr (Adressen auch im Ausland, Feld land); geprüft wird nur die Länge.
     await karte.getByLabel("Ort").fill(ort);
     await karte.getByRole("button", { name: "Speichern" }).click();
     await expect(erfolgIn(karte)).toContainText("Gespeichert");
@@ -454,11 +449,11 @@ test.describe("Mitgliederverwaltung", () => {
 
     const karte = page.locator('section[aria-label="Notfallkontakt"]');
 
-    // Eine Nummer ohne Namen weist die Oberfläche ab, bevor die Datenbank es tut.
+    // Eine Nummer ohne Namen weist die Datenbank mit ihrem Satz ab.
     await karte.getByLabel("Name").fill("");
     await karte.getByLabel("Telefon").fill("0170 9999999");
     await karte.getByRole("button", { name: "Speichern" }).click();
-    await expect(karte.locator(".hinweis.fehler")).toContainText("auch ein Name");
+    await expect(karte.locator(".hinweis.fehler")).toContainText(NOTFALL_PAAR_TEXT);
 
     await karte.getByLabel("Name").fill("Erika Mustermann");
     await karte.getByLabel("Verhältnis").fill("Mutter");
@@ -927,30 +922,26 @@ test.describe("Mitgliederverwaltung", () => {
 });
 
 /**
- * Die Abmeldung von den Buchungsmails.
+ * Die Wahl bei den E-Mail-Benachrichtigungen (Merkmal mailbenachrichtigung).
  *
- * Sie läuft über die vorhandene Einwilligungskarte — deshalb prüft dieser Test,
- * dass das Merkmal dort als Wahl ankommt und der gewählte Wert das Neuladen
- * überlebt.
+ * Sie steht auf der Seite Einwilligungen als Auswahlfeld (U71). Der Test
+ * prüft, dass der gewählte Wert das Neuladen überlebt, und stellt danach den
+ * Stand von vorher wieder her (Anna: alle, testbestand-zuruecksetzen.ts).
  */
-test.describe("E-Mails zu Buchungen", () => {
-  test("Mitglied stellt die Buchungsmails ab, und es bleibt so", async ({ page }) => {
+test.describe("E-Mail-Benachrichtigungen", () => {
+  test("Mitglied stellt die E-Mails ab, und es bleibt so", async ({ page }) => {
     await anmelden(page, NUTZER.mitglied);
     await page.goto("/konto/einwilligungen");
 
-    const karte = page.locator(".karte", { hasText: "E-Mails zu Buchungen" }).first();
-    await expect(karte).toBeVisible();
-
-    // Ein Listen-Merkmal mit einem Wert ist ein Auswahlfeld, das zeigt, was
-    // gilt (U71) - wie die Auswahlfelder in den Einstellungen.
-    const wahl = karte.getByRole("combobox", { name: "E-Mails zu Buchungen" });
-    const wert = (label: string) => wahl.locator("option", { hasText: label }).getAttribute("value");
-    const keine = (await wert("Keine E-Mails"))!;
-    const wichtig = (await wert("Nur Wichtiges"))!;
-    // Hat ein abgebrochener Lauf „Keine E-Mails“ stehen lassen, erst zurückstellen.
-    if ((await wahl.inputValue()) === keine) {
+    const wahl = page.getByRole("region", { name: "Einwilligungen" }).getByRole("combobox", { name: "E-Mail-Benachrichtigungen" });
+    await expect(wahl).toBeVisible();
+    const vorher = await wahl.inputValue();
+    const keine = (await wahl.locator("option", { hasText: "Keine E-Mails" }).getAttribute("value"))!;
+    const wichtig = (await wahl.locator("option", { hasText: "Nur Wichtiges" }).getAttribute("value"))!;
+    // Hat ein abgebrochener Lauf „Keine E-Mails“ stehen lassen, erst umstellen.
+    if (vorher === keine) {
       await wahl.selectOption(wichtig);
-      await expect(wahl).toHaveValue(wichtig, { timeout: 15_000 });
+      await expect(page.locator(".hinweis.erfolg")).toBeVisible({ timeout: 15_000 });
     }
     await wahl.selectOption(keine);
     await expect(page.locator(".hinweis.erfolg")).toBeVisible({ timeout: 15_000 });
@@ -958,9 +949,7 @@ test.describe("E-Mails zu Buchungen", () => {
     await page.reload();
     await expect(wahl).toHaveValue(keine);
 
-    // Zurück auf „Nur Wichtiges“ - das gilt auch ohne Wert, der nächste Lauf
-    // findet also dasselbe Verhalten vor.
-    await wahl.selectOption(wichtig);
+    await wahl.selectOption(vorher === keine ? wichtig : vorher);
     await expect(page.locator(".hinweis.erfolg")).toBeVisible({ timeout: 15_000 });
   });
 });

@@ -32,6 +32,7 @@ import { ladeBeitragsarten } from "@/lib/beitragsarten";
 import { stammdatenSpeichern } from "./aktionen";
 import { MerkmaleTeil } from "./MerkmaleTeil";
 import { Fehlerzustand } from "@/components/Fehlerzustand";
+import { mitgliedschaftsMarke } from "@/lib/mitgliedschaft";
 
 export const dynamic = "force-dynamic";
 
@@ -131,6 +132,7 @@ export default async function MitgliedSeite({
   const geloescht = Boolean(m.geloescht_am);
   const ende = ms ? kuendigungStand(ms) : null;
   const heute = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Berlin" }).format(new Date());
+  const marke = mitgliedschaftsMarke(ms, heute);
   const versteckt: Record<string, string> = ms ? { person: id, mitgliedschaft: ms.id } : { person: id };
 
   const stammfelder: Feld[] = [
@@ -195,9 +197,7 @@ export default async function MitgliedSeite({
         </div>
         {/* Die Marken bleiben sichtbar: wer hier etwas ändert, sieht, an wem */}
         <div className="marken-reihe">
-          <span className={`statusmarke ${akte.mitglied ? "gruen" : ""}`}>
-            {akte.mitglied ? "Mitglied" : ms && ms.beginn > heute ? "Eintritt folgt" : ms ? "ausgetreten" : "ohne Mitgliedschaft"}
-          </span>
+          <span className={`statusmarke ${marke.laeuft ? "gruen" : ""}`}>{marke.text}</span>
           {m.gesperrt_am && <span className="statusmarke rot">gesperrt</span>}
           {ende && (ende.stand === "eingereicht" || (ende.stand === "bestaetigt" && ms?.gekuendigt_am)) && (
             <span className="statusmarke gelb">gekündigt</span>

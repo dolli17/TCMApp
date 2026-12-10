@@ -171,10 +171,10 @@ test.describe("Veranstaltungen verwalten", () => {
     // Nachträglich berichtigen: weniger Stunden; die Grenzen prüft die Datenbank.
     await stundenFeld.fill("30");
     await page.getByRole("button", { name: "Sichern" }).click();
-    await expect(page.getByRole("status")).toContainText("zwischen 0,25 und 24");
+    await expect(page.getByRole("status").filter({ hasText: "zwischen 0,25 und 24" })).toBeVisible();
     await stundenFeld.fill("2,5");
     await page.getByRole("button", { name: "Sichern" }).click();
-    await expect(page.getByRole("status")).toContainText("Die Stunden sind berichtigt.");
+    await expect(page.getByRole("status").filter({ hasText: "Die Stunden sind berichtigt." })).toBeVisible();
     await expect(stundenFeld).toHaveValue("2,5");
 
     const { data: teilnehmer } = await admin.rpc("veranstaltung_teilnehmer", { p_veranstaltung: id });

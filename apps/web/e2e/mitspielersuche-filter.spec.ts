@@ -1,3 +1,4 @@
+import { LK_TEXT } from "@tcm/core";
 import { expect, test, type Page } from "@playwright/test";
 import { alsListendatum, anmelden, NUTZER, oeffneFreieStunde, tagIn, gebuchtFertig } from "./hilfen";
 import { alsKonto } from "./verwaltung-hilfen";
@@ -57,7 +58,7 @@ test.describe("Mitspielersuche mit Filter", () => {
     // Ungültiger Bereich: der Hinweis steht über dem Knopf.
     await filter.getByLabel("LK von").fill("16");
     await filter.getByLabel("LK bis").fill("10");
-    await expect(fenster.locator(".hinweis.besetzung")).toContainText("kleinere Zahl");
+    await expect(fenster.locator(".hinweis.besetzung")).toContainText(LK_TEXT.vonBis);
 
     await filter.getByLabel("LK von").fill("10");
     await filter.getByLabel("LK bis").fill("16");

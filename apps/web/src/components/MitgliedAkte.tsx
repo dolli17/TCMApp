@@ -7,6 +7,7 @@ import {
   type Forderungsart,
 } from "@tcm/core";
 import { ladeAnmeldungStand, ladeEinladungsstatus } from "@/lib/einladungen";
+import { mitgliedschaftsMarke } from "@/lib/mitgliedschaft";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { NotizFeld, NotizLoeschen } from "@/components/NotizFeld";
 
@@ -130,6 +131,7 @@ export async function MitgliedAkte({ id, herkunft, reiter }: {
   // Die heute gültige Beitragsart der Mitgliedschaft
   const { data: zuordnungen } = s ? await supabase.rpc("beitragszuordnungen", { p_mitgliedschaft_id: s.id }) : { data: [] };
   const heuteTag = tagSchluessel(jetzt.toISOString());
+  const marke = mitgliedschaftsMarke(s, heuteTag);
   const art = (zuordnungen ?? []).find((z) => z.gueltig_ab <= heuteTag && (!z.gueltig_bis || z.gueltig_bis >= heuteTag));
   const forderungen = forderungenRes.error ? [] : forderungenUebersichtLesen(forderungenRes.data);
   const offen = forderungen.filter(istOffeneForderung);
@@ -282,9 +284,7 @@ export async function MitgliedAkte({ id, herkunft, reiter }: {
           <section className="akte-karte mitglied-profil" aria-label="Profil">
             <span className="avatar gross" aria-hidden="true">{kurz}</span>
             <div className="marken-reihe">
-              <span className={`statusmarke ${akte.mitglied ? "gruen" : ""}`}>
-                {akte.mitglied ? "Mitglied" : s && s.beginn > heuteTag ? "Eintritt folgt" : s ? "ausgetreten" : "ohne Mitgliedschaft"}
-              </span>
+              <span className={`statusmarke ${marke.laeuft ? "gruen" : ""}`}>{marke.text}</span>
               {gesperrt && <span className="statusmarke rot">gesperrt</span>}
               {ende && ende.stand !== "laeuft" && ende.stand !== "beendet" && <span className="statusmarke gelb">gekündigt</span>}
               {art && <span className="statusmarke">{art.beitragsart_name}</span>}

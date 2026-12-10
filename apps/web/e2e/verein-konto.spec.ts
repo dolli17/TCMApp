@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { createClient } from "@supabase/supabase-js";
+import { alsKonto } from "./verwaltung-hilfen";
 import { anmelden, NUTZER, PASSWORT, testName } from "./hilfen";
 
 /**
@@ -92,31 +92,24 @@ test.describe("Verein und Konto im iOS-Stil (TCM-42)", () => {
   });
 
   test("Veranstaltungen: Gruppen je Monat mit Kalender-Kachel", async ({ page }) => {
-    test.skip(!NUTZER.admin, "Admin fehlt in .env.local");
     const titel = testName("Kachel");
-    const admin = createClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL ?? "",
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "",
-      { auth: { persistSession: false } },
-    );
-    const { error: anmeldefehler } = await admin.auth.signInWithPassword({ email: NUTZER.admin, password: PASSWORT });
-    expect(anmeldefehler).toBeNull();
+    const admin = await alsKonto(NUTZER.admin);
     const beginn = new Date(Date.now() + 12 * 86_400_000);
     beginn.setUTCHours(17, 0, 0, 0);
-    const { data: id, error } = await admin.rpc("event_speichern", {
+    const { data: id, error } = await admin.rpc("veranstaltung_speichern", {
       p_id: null as unknown as string,
-      p_kind: "termin",
-      p_title: titel,
-      p_description: "",
-      p_location: "Clubhaus",
-      p_starts_at: beginn.toISOString(),
-      p_ends_at: new Date(beginn.getTime() + 2 * 3_600_000).toISOString(),
-      p_registration_enabled: false,
-      p_registration_deadline: null as unknown as string,
-      p_max_participants: null as unknown as number,
-      p_companions_allowed: false,
-      p_fee_cents: null as unknown as number,
-      p_work_hours: null as unknown as number,
+      p_art: "termin",
+      p_titel: titel,
+      p_beschreibung: "",
+      p_ort: "Clubhaus",
+      p_beginn: beginn.toISOString(),
+      p_ende: new Date(beginn.getTime() + 2 * 3_600_000).toISOString(),
+      p_mit_anmeldung: false,
+      p_anmeldeschluss: null as unknown as string,
+      p_plaetze: null as unknown as number,
+      p_begleitpersonen_erlaubt: false,
+      p_gebuehr_cent: null as unknown as number,
+      p_stunden: null as unknown as number,
       p_veroeffentlichen: true,
     });
     expect(error).toBeNull();
@@ -139,7 +132,7 @@ test.describe("Verein und Konto im iOS-Stil (TCM-42)", () => {
       await expect(page.getByText(titel)).toHaveCount(0);
       await expect(page.getByRole("link", { name: "Kommende Veranstaltungen" })).toBeVisible();
     } finally {
-      await admin.rpc("event_absagen", { p_id: id! });
+      await admin.rpc("veranstaltung_absagen", { p_id: id! });
     }
   });
 

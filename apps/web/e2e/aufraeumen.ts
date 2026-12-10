@@ -35,6 +35,19 @@ export default async function aufraeumen() {
     // Still, wie unten.
   }
 
+  // Testgeräte der Theke (einstellungen.spec.ts): mit dem Konto fällt das
+  // Gerät weg (kiosk_geraete.anmeldung_id, on delete cascade).
+  try {
+    sqlLokal(
+      `delete from auth.users u
+        where exists (select 1 from public.kiosk_geraete g
+                       where g.anmeldung_id = u.id and g.name like 'ZZTest%');`,
+      "Testgeräte der Theke ließen sich nicht löschen",
+    );
+  } catch {
+    // Still, wie oben.
+  }
+
   // Testplätze (plaetze-serien.spec.ts) lassen sich nicht löschen, nur
   // stilllegen. Bricht der Test vor dem Stilllegen ab, stünde der Platz
   // sonst als echte Spalte im Belegungsplan.
