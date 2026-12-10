@@ -2,7 +2,16 @@
 
 import { revalidatePath } from "next/cache";
 import { partnerFilterAusEingabe, translateDbError, type PartnerFilter } from "@tcm/core";
+import { handelnAbgelehntBehandeln, supabaseFuerPerson } from "@/lib/person";
 import { createServerSupabase } from "@/lib/supabase/server";
+
+/*
+ * Buchen, Mitspieler, Stornieren, Austragen, Mitspielen und die Suche handeln
+ * für die gewählte Person (supabaseFuerPerson, Kopf x-tcm-person): ein
+ * Elternteil bucht für sein Kind. Sperren, Serientermine und Umsetzen
+ * verlangen Platzrechte und nennen die Belegung als Parameter; sie laufen
+ * ohne Kopf wie die Verwaltung (17-web-grundlage.md, Abschnitt 3).
+ */
 
 export interface AktionsErgebnis {
   ok: boolean;
@@ -10,7 +19,7 @@ export interface AktionsErgebnis {
 }
 
 export async function buchen(formData: FormData): Promise<AktionsErgebnis> {
-  const supabase = await createServerSupabase();
+  const supabase = await supabaseFuerPerson();
 
   const courtId = String(formData.get("courtId") ?? "");
   const startsAt = String(formData.get("startsAt") ?? "");
@@ -41,15 +50,16 @@ export async function buchen(formData: FormData): Promise<AktionsErgebnis> {
     filter = e.filter;
   }
 
-  const { error } = await supabase.rpc("create_booking", {
-    p_court_id: courtId,
-    p_starts_at: startsAt,
-    p_booking_type_code: typ,
-    p_player_member_ids: mitspieler,
-    p_guest_names: gaeste,
-    p_partner_wanted: sucheMitspieler,
-    ...filterParameter(filter, "p_partner_lk_von", "p_partner_lk_bis", "p_partner_fuer"),
+  const { error } = await supabase.rpc("buchung_anlegen", {
+    p_platz: courtId,
+    p_beginn: startsAt,
+    p_art: typ,
+    p_mitspieler: mitspieler,
+    p_gaeste: gaeste,
+    p_sucht: sucheMitspieler,
+    ...filterParameter(filter, "p_lk_von", "p_lk_bis", "p_fuer"),
   });
+  await handelnAbgelehntBehandeln(error);
 
   if (error) {
     return { ok: false, meldung: translateDbError(error) };
@@ -68,17 +78,18 @@ export async function buchen(formData: FormData): Promise<AktionsErgebnis> {
  * fertige Besetzung, und ein halb angewendeter Tausch kann nicht entstehen.
  */
 export async function mitspielerAendern(
-  bookingId: string,
-  mitgliedIds: string[],
+  belegungId: string,
+  personIds: string[],
   gaeste: string[],
 ): Promise<AktionsErgebnis> {
-  const supabase = await createServerSupabase();
+  const supabase = await supabaseFuerPerson();
 
-  const { error } = await supabase.rpc("update_booking_players", {
-    p_booking_id: bookingId,
-    p_member_ids: mitgliedIds,
-    p_guest_names: gaeste.map((g) => g.trim()).filter((g) => g.length > 0),
+  const { error } = await supabase.rpc("buchung_mitspieler_setzen", {
+    p_id: belegungId,
+    p_mitspieler: personIds,
+    p_gaeste: gaeste.map((g) => g.trim()).filter((g) => g.length > 0),
   });
+  await handelnAbgelehntBehandeln(error);
 
   if (error) {
     return { ok: false, meldung: translateDbError(error) };
@@ -98,15 +109,16 @@ export async function mitspielerAendern(
  * Nachricht, die einen Anruf beim Vorstand ausloest.
  */
 export async function stornieren(
-  bookingId: string,
+  belegungId: string,
   grund?: string,
 ): Promise<AktionsErgebnis> {
-  const supabase = await createServerSupabase();
+  const supabase = await supabaseFuerPerson();
 
-  const { error } = await supabase.rpc("cancel_booking", {
-    p_booking_id: bookingId,
-    p_reason: grund?.trim() || undefined,
+  const { error } = await supabase.rpc("buchung_stornieren", {
+    p_id: belegungId,
+    p_grund: grund?.trim() || undefined,
   });
+  await handelnAbgelehntBehandeln(error);
 
   if (error) {
     return { ok: false, meldung: translateDbError(error) };
@@ -120,26 +132,26 @@ export async function stornieren(
 /**
  * Ein einzelner Serientermin faellt aus.
  *
- * Nicht ueber stornieren(): cancel_series_occurrence verlangt, dass der Termin
+ * Nicht ueber stornieren(): serientermin_absagen verlangt, dass der Termin
  * wirklich zu einer Serie gehoert, und traegt einen sprechenden Grund ein. Wer
  * "Faellt diese Woche aus" drueckt, soll nicht versehentlich eine fremde
  * Platzbuchung abraeumen, weil er eine Zeile daneben getroffen hat.
  */
 export async function serienterminAbsagen(
-  bookingId: string,
+  belegungId: string,
   grund?: string,
 ): Promise<AktionsErgebnis> {
   const supabase = await createServerSupabase();
 
-  const { error } = await supabase.rpc("cancel_series_occurrence", {
-    p_booking_id: bookingId,
-    p_reason: grund?.trim() || undefined,
+  const { error } = await supabase.rpc("serientermin_absagen", {
+    p_id: belegungId,
+    p_grund: grund?.trim() || undefined,
   });
 
   if (error) return { ok: false, meldung: translateDbError(error) };
 
   revalidatePath("/plan");
-  revalidatePath("/admin/serien");
+  revalidatePath("/admin/plaetze");
   return { ok: true, meldung: "Der Termin ist abgesagt." };
 }
 
@@ -160,19 +172,19 @@ export async function stundeSperren(daten: {
   platzIds: string[];
   von: string;
   bis: string;
-  typCode: string;
+  artSchluessel: string;
   grund: string;
   verdraengen: boolean;
 }): Promise<AktionsErgebnis & { kollisionen?: number }> {
   const supabase = await createServerSupabase();
 
-  const { error } = await supabase.rpc("create_blocking", {
-    p_court_ids: daten.platzIds,
+  const { error } = await supabase.rpc("sperrung_anlegen", {
+    p_plaetze: daten.platzIds,
     p_von: daten.von,
     p_bis: daten.bis,
-    p_type_code: daten.typCode,
-    p_title: daten.grund.trim(),
-    p_force: daten.verdraengen,
+    p_art: daten.artSchluessel,
+    p_titel: daten.grund.trim(),
+    p_verdraengen: daten.verdraengen,
   });
 
   if (error) {
@@ -188,30 +200,30 @@ export async function stundeSperren(daten: {
 }
 
 /**
- * Eine Sperrung aendern: Zeit, Plaetze, Kategorie und Grund (update_blocking).
+ * Eine Sperrung aendern: Zeit, Plaetze, Kategorie und Grund (sperrung_aendern).
  *
  * Zweistufig wie das Sperren: liegen am neuen Ort Buchungen, kommt ihre Zahl
  * zurueck, und erst mit verdraengen werden sie abgesagt.
  */
 export async function sperreAendern(daten: {
-  bookingId: string;
+  belegungId: string;
   platzIds: string[];
   von: string;
   bis: string;
-  typCode: string;
+  artSchluessel: string;
   grund: string;
   verdraengen: boolean;
 }): Promise<AktionsErgebnis & { kollisionen?: number }> {
   const supabase = await createServerSupabase();
 
-  const { data, error } = await supabase.rpc("update_blocking", {
-    p_booking_id: daten.bookingId,
-    p_court_ids: daten.platzIds,
+  const { data, error } = await supabase.rpc("sperrung_aendern", {
+    p_id: daten.belegungId,
+    p_plaetze: daten.platzIds,
     p_von: daten.von,
     p_bis: daten.bis,
-    p_type_code: daten.typCode,
-    p_title: daten.grund.trim(),
-    p_force: daten.verdraengen,
+    p_art: daten.artSchluessel,
+    p_titel: daten.grund.trim(),
+    p_verdraengen: daten.verdraengen,
   });
 
   if (error) {
@@ -220,7 +232,7 @@ export async function sperreAendern(daten: {
 
   revalidatePath("/plan");
   revalidatePath("/admin/plaetze");
-  const verdraengt = data?.[0]?.displaced_count ?? 0;
+  const verdraengt = data?.[0]?.verdraengt ?? 0;
   return {
     ok: true,
     meldung: verdraengt > 0
@@ -229,11 +241,11 @@ export async function sperreAendern(daten: {
   };
 }
 
-/** Eine Sperrung aufheben - dieselbe RPC wie das Stornieren, eigene Meldung. */
-export async function sperreAufheben(bookingId: string): Promise<AktionsErgebnis> {
+/** Eine Sperrung aufheben (sperrung_aufheben). */
+export async function sperreAufheben(belegungId: string): Promise<AktionsErgebnis> {
   const supabase = await createServerSupabase();
 
-  const { error } = await supabase.rpc("cancel_booking", { p_booking_id: bookingId });
+  const { error } = await supabase.rpc("sperrung_aufheben", { p_id: belegungId });
   if (error) return { ok: false, meldung: translateDbError(error) };
 
   revalidatePath("/plan");
@@ -244,16 +256,17 @@ export async function sperreAufheben(bookingId: string): Promise<AktionsErgebnis
 /**
  * Sich selbst aus einer fremden Buchung austragen.
  *
- * Nicht ueber update_booking_players: die gehoert dem Bucher und wuerde einem
- * Mitspieler erlauben, die ganze Besetzung umzuwerfen. leave_booking kennt nur
+ * Nicht ueber buchung_mitspieler_setzen: die gehoert dem Bucher und wuerde einem
+ * Mitspieler erlauben, die ganze Besetzung umzuwerfen. buchung_austragen kennt nur
  * den eigenen Platz. Wer sich austraegt, storniert damit die ganze Buchung;
  * Bucher und uebrige Mitspieler werden benachrichtigt (Vereinsentscheidung
  * vom 02.11.2026).
  */
-export async function austragen(bookingId: string): Promise<AktionsErgebnis> {
-  const supabase = await createServerSupabase();
+export async function austragen(belegungId: string): Promise<AktionsErgebnis> {
+  const supabase = await supabaseFuerPerson();
 
-  const { error } = await supabase.rpc("leave_booking", { p_booking_id: bookingId });
+  const { error } = await supabase.rpc("buchung_austragen", { p_id: belegungId });
+  await handelnAbgelehntBehandeln(error);
 
   if (error) {
     return { ok: false, meldung: translateDbError(error) };
@@ -284,23 +297,24 @@ function filterParameter<V extends string, B extends string, F extends string>(
 
 /**
  * Die Buchung fuer andere oeffnen, wieder schliessen oder den Filter "Nur
- * für …" aendern. Nur der Bucher. set_partner_wanted setzt bei gesucht=true
+ * für …" aendern. Nur der Bucher. buchung_suche_setzen setzt bei gesucht=true
  * den Filter jedes Mal neu; fehlende Grenzen heissen offen.
  */
 export async function mitspielerSuchen(
-  bookingId: string,
+  belegungId: string,
   gesucht: boolean,
   filter?: PartnerFilter,
   /** Die Suche war schon an, nur der Filter aendert sich. */
   nurFilter = false,
 ): Promise<AktionsErgebnis> {
-  const supabase = await createServerSupabase();
+  const supabase = await supabaseFuerPerson();
 
-  const { error } = await supabase.rpc("set_partner_wanted", {
-    p_booking_id: bookingId,
-    p_wanted: gesucht,
+  const { error } = await supabase.rpc("buchung_suche_setzen", {
+    p_id: belegungId,
+    p_sucht: gesucht,
     ...filterParameter(gesucht ? (filter ?? null) : null, "p_lk_von", "p_lk_bis", "p_fuer"),
   });
+  await handelnAbgelehntBehandeln(error);
 
   if (error) return { ok: false, meldung: translateDbError(error) };
 
@@ -319,14 +333,15 @@ export async function mitspielerSuchen(
 /**
  * Einer offenen Buchung beitreten.
  *
- * Nicht ueber update_booking_players: die gehoert dem Bucher und wuerde einem
- * Fremden erlauben, dessen Besetzung umzuwerfen. join_booking traegt nur den
+ * Nicht ueber buchung_mitspieler_setzen: die gehoert dem Bucher und wuerde einem
+ * Fremden erlauben, dessen Besetzung umzuwerfen. buchung_mitspielen traegt nur den
  * Aufrufer ein - und nur, wenn die Buchung wirklich ausgeschrieben ist.
  */
-export async function mitspielen(bookingId: string): Promise<AktionsErgebnis> {
-  const supabase = await createServerSupabase();
+export async function mitspielen(belegungId: string): Promise<AktionsErgebnis> {
+  const supabase = await supabaseFuerPerson();
 
-  const { error } = await supabase.rpc("join_booking", { p_booking_id: bookingId });
+  const { error } = await supabase.rpc("buchung_mitspielen", { p_id: belegungId });
+  await handelnAbgelehntBehandeln(error);
 
   if (error) return { ok: false, meldung: translateDbError(error) };
 
@@ -339,23 +354,23 @@ export async function mitspielen(bookingId: string): Promise<AktionsErgebnis> {
  * Eine Buchung auf einen anderen Platz oder eine andere Zeit legen.
  *
  * Nur mit Platzrechten; welche Ziele das Blatt anbietet, rechnet umsetzZiele
- * (@tcm/core), durchgesetzt wird alles in move_booking. Der Grund steht in der
+ * (@tcm/core), durchgesetzt wird alles in buchung_umsetzen. Der Grund steht in der
  * Nachricht an Bucher und Mitspieler - bei einer fremden Buchung verlangt ihn
  * die Oberflaeche, wie beim Storno.
  */
 export async function umsetzen(
-  bookingId: string,
-  courtId: string,
-  startsAt: string,
+  belegungId: string,
+  platzId: string,
+  beginn: string,
   grund?: string,
 ): Promise<AktionsErgebnis> {
   const supabase = await createServerSupabase();
 
-  const { error } = await supabase.rpc("move_booking", {
-    p_booking_id: bookingId,
-    p_court_id: courtId,
-    p_starts_at: startsAt,
-    p_reason: grund?.trim() || undefined,
+  const { error } = await supabase.rpc("buchung_umsetzen", {
+    p_id: belegungId,
+    p_platz: platzId,
+    p_beginn: beginn,
+    p_grund: grund?.trim() || undefined,
   });
 
   if (error) return { ok: false, meldung: translateDbError(error) };
@@ -371,10 +386,10 @@ export async function umsetzen(
 
 /** Was an einem Tag belegt ist - fuer das Umsetzen auf einen anderen Tag. */
 export interface TagesBelegung {
-  booking_id: string;
-  court_id: string;
-  starts_at: string;
-  ends_at: string;
+  belegung_id: string;
+  platz_id: string;
+  beginn: string;
+  ende: string;
 }
 
 /**
@@ -389,18 +404,19 @@ export async function belegungAm(
 ): Promise<AktionsErgebnis & { belegung?: TagesBelegung[] }> {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(tag)) return { ok: false, meldung: "Ungültiger Tag." };
 
-  const supabase = await createServerSupabase();
-  const { data, error } = await supabase.rpc("day_schedule", { p_date: tag });
+  const supabase = await supabaseFuerPerson();
+  const { data, error } = await supabase.rpc("tagesplan", { p_tag: tag });
+  await handelnAbgelehntBehandeln(error);
   if (error) return { ok: false, meldung: translateDbError(error) };
 
   return {
     ok: true,
     meldung: "",
     belegung: (data ?? []).map((b) => ({
-      booking_id: b.booking_id,
-      court_id: b.court_id,
-      starts_at: b.starts_at,
-      ends_at: b.ends_at,
+      belegung_id: b.belegung_id,
+      platz_id: b.platz_id,
+      beginn: b.beginn,
+      ende: b.ende,
     })),
   };
 }

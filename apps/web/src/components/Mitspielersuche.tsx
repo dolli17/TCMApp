@@ -83,8 +83,8 @@ export function Mitspielersuche(props: Props) {
     if (q.length === 0) return [];
     return props.verzeichnis
       .filter((m) => !props.mitglieder.includes(m.id))
-      .filter((m) => `${m.first_name} ${m.last_name}`.toLowerCase().includes(q)
-        || `${m.last_name} ${m.first_name}`.toLowerCase().includes(q))
+      .filter((m) => `${m.vorname} ${m.nachname}`.toLowerCase().includes(q)
+        || `${m.nachname} ${m.vorname}`.toLowerCase().includes(q))
       .slice(0, TREFFER_MAX);
   }, [suche, props.verzeichnis, props.mitglieder]);
 
@@ -144,8 +144,8 @@ export function Mitspielersuche(props: Props) {
               treffer.map((m) => (
                 <li key={m.id}>
                   <button type="button" onClick={() => mitgliedHinzu(m.id)}>
-                    <span className="avatar" aria-hidden="true">{initialen(m.first_name, m.last_name)}</span>
-                    {m.first_name} {m.last_name}
+                    <span className="avatar" aria-hidden="true">{initialen(m.vorname, m.nachname)}</span>
+                    {m.vorname} {m.nachname}
                   </button>
                 </li>
               ))
@@ -171,12 +171,12 @@ export function Mitspielersuche(props: Props) {
           </li>
           {gewaehlteMitglieder.map((m) => (
             <li key={m.id}>
-              <span className="avatar" aria-hidden="true">{initialen(m.first_name, m.last_name)}</span>
-              <span className="wer"><b>{m.first_name} {m.last_name}</b></span>
+              <span className="avatar" aria-hidden="true">{initialen(m.vorname, m.nachname)}</span>
+              <span className="wer"><b>{m.vorname} {m.nachname}</b></span>
               <button
                 type="button"
                 className="entfernen"
-                aria-label={`${m.first_name} ${m.last_name} entfernen`}
+                aria-label={`${m.vorname} ${m.nachname} entfernen`}
                 onClick={() => props.onMitglieder(props.mitglieder.filter((x) => x !== m.id))}
               >
                 <Minus />
@@ -224,13 +224,13 @@ export function Mitspielersuche(props: Props) {
             <button
               type="button"
               className="avatar"
-              aria-label={`${m.first_name} ${m.last_name} entfernen`}
-              title={`${m.first_name} ${m.last_name} entfernen`}
+              aria-label={`${m.vorname} ${m.nachname} entfernen`}
+              title={`${m.vorname} ${m.nachname} entfernen`}
               onClick={() => props.onMitglieder(props.mitglieder.filter((x) => x !== m.id))}
             >
-              {initialen(m.first_name, m.last_name)}
+              {initialen(m.vorname, m.nachname)}
             </button>
-            <small>{m.first_name}</small>
+            <small>{m.vorname}</small>
           </li>
         ))}
         {props.gaeste.map((g, i) => (
