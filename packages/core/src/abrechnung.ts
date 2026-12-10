@@ -258,6 +258,21 @@ export interface MeinBeitrag {
   } | null;
   naechste: { id: string; name: string; ab: string; betrag_cent: number | null } | null;
   partner: { name: string } | null;
+  /**
+   * Wer den Beitrag zahlt, mit dem Stand des Mandats (Teil 21, S7). Ohne
+   * Bankdaten; null, wenn die Datenbank keinen Zahler kennt.
+   */
+  zahler: BeitragsZahler | null;
+}
+
+export interface BeitragsZahler {
+  person_id: string;
+  vorname: string;
+  nachname: string;
+  /** Die Person zahlt selbst. */
+  selbst: boolean;
+  /** Der Zahler hat heute ein gültiges Mandat. */
+  hat_mandat: boolean;
 }
 
 /** Antwort von mein_beitrag(). */
@@ -279,5 +294,12 @@ export function meinBeitragLesen(json: unknown): MeinBeitrag {
       id: text(n.id), name: text(n.name), ab: text(n.ab), betrag_cent: zahlOderNull(n.betrag_cent),
     })),
     partner: objektOderNull(o.partner, (p) => ({ name: text(p.name) })),
+    zahler: objektOderNull(o.zahler, (z) => ({
+      person_id: text(z.person_id),
+      vorname: text(z.vorname),
+      nachname: text(z.nachname),
+      selbst: wahr(z.selbst),
+      hat_mandat: wahr(z.hat_mandat),
+    })),
   };
 }

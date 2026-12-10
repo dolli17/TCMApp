@@ -18,6 +18,15 @@ export type ArbeitsdienstZeile = MitNull<RpcZeile<"mein_arbeitsdienst">, "forder
 /** Zeile von meine_arbeitsstunden(p_jahr). */
 export type ArbeitsstundenZeile = MitNull<RpcZeile<"meine_arbeitsstunden">, "beschreibung" | "veranstaltung_id">;
 
+/**
+ * Zeile von arbeitsstunden_verwaltung(p_person, p_jahr) (Teil 21, S10): die
+ * Einträge einer Person für die Verwaltung, mit dem Namen dessen, der sie
+ * eingetragen hat.
+ */
+export type ArbeitsstundenVerwaltungZeile = MitNull<
+  RpcZeile<"arbeitsstunden_verwaltung">, "beschreibung" | "veranstaltung_id" | "eingetragen_von"
+>;
+
 /** "1 Stunde", "2 Stunden", "1,5 Stunden". */
 export function stundenAnzahl(h: number): string {
   return h === 1 ? "1 Stunde" : `${stundenText(h)} Stunden`;

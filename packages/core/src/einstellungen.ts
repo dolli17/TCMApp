@@ -208,7 +208,7 @@ type Umwandlung = { ok: true; wert: Json } | { ok: false; meldung: string };
 const GANZZAHL_GRENZE = 2147483647;
 
 function kein(text: string, zeile: Pick<EinstellungZeile, "bezeichnung">): Umwandlung {
-  return { ok: false, meldung: `"${text}" ist kein gültiger Wert für ${zeile.bezeichnung}.` };
+  return { ok: false, meldung: `„${text}“ ist kein gültiger Wert für ${zeile.bezeichnung}.` };
 }
 
 function alsText(eingabe: EinstellungsEingabeWert): string {

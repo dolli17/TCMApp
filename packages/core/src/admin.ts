@@ -11,9 +11,22 @@
 import type { Enums } from "./client";
 import { forderungZeileLesen, type ForderungZeile } from "./abrechnung";
 import { formatCents } from "./money";
+import type { RpcZeile } from "./rpc-zeilen";
 import {
   objekt, objektListe, objektOderNull, text, textOderNull, wahr, zahl, zahlOderNull, type Objekt,
 } from "./geld-leser";
+
+/**
+ * Zeile von forderungen_summen(p_filter) (Teil 21, S4): je Stand Anzahl und
+ * Summe, wie viele davon ohne gültiges Mandat sind und wie viele Zahler es
+ * betrifft. Dieselben Filter wie forderungen_uebersicht, dazu jahr.
+ */
+export type ForderungenSumme = RpcZeile<"forderungen_summen">;
+
+/** Die Zeile eines Stands; fehlt er, eine Zeile mit Nullen. */
+export function summeFuerStand(zeilen: readonly ForderungenSumme[], stand: string): ForderungenSumme {
+  return zeilen.find((z) => z.stand === stand) ?? { stand, anzahl: 0, summe_cent: 0, ohne_mandat: 0, zahler: 0 };
+}
 
 /** "2026-10-12" -> "12.10.2026" - ohne Date, also ohne Zeitzonenfalle. */
 export function isoDateLabel(iso: string): string {

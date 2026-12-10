@@ -3,5 +3,12 @@
   "naechste": null,
   "person_id": "00000000-0000-4000-a000-000000000007",
   "beitragsart": null,
-  "mitgliedschaft_id": null
+  "mitgliedschaft_id": null,
+  "zahler": {
+    "selbst": true,
+    "vorname": "Eva",
+    "nachname": "Elternteil",
+    "person_id": "00000000-0000-4000-a000-000000000007",
+    "hat_mandat": true
+  }
 }

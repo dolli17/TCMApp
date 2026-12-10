@@ -323,6 +323,7 @@ export const PROTOKOLL_EREIGNISSE: Readonly<Record<string, { titel: string; samm
   einladung: { titel: "Eingeladen", sammel: false },
   einladung_erneut: { titel: "Einladung erneut gesendet", sammel: false },
   passwort_zuruecksetzen: { titel: "Passwort zurücksetzen", sammel: false },
+  versand_gescheitert: { titel: "Versand gescheitert", sammel: false },
   konto_geloescht: { titel: "Konto gelöscht", sammel: false },
   entnahme_nachgetragen: { titel: "Entnahme nachgetragen", sammel: false },
   entnahme_storniert: { titel: "Entnahme storniert", sammel: false },
@@ -404,6 +405,17 @@ function ereignisVorgang(e: ProtokollEintrag, k: Werte, namen: Namen): string {
       return `die Einladung an ${person} erneut gesendet`;
     case "passwort_zuruecksetzen":
       return `${person} einen Link zum Zurücksetzen des Passworts gesendet`;
+    case "versand_gescheitert": {
+      const was: Record<string, string> = {
+        einladung: "der Einladung",
+        einladung_erneut: "der erneuten Einladung",
+        passwort_zuruecksetzen: "des Links zum Zurücksetzen des Passworts",
+      };
+      return verbinde(
+        `den gescheiterten Versand ${was[text(k.versand)] ?? "einer Mail"} an ${person} vermerkt`,
+        k.grund ? `(Grund: ${text(k.grund)})` : "",
+      );
+    }
     case "konto_geloescht":
       return verbinde(`das Konto von ${person} gelöscht`, k.grund ? `(Grund: ${text(k.grund)})` : "");
     case "entnahme_nachgetragen":

@@ -422,7 +422,9 @@ export const EVENT_FORMULAR_FEHLER = {
   endeVorBeginn: "Das Ende liegt vor dem Beginn.",
   schlussNachBeginn: "Der Anmeldeschluss liegt nach dem Beginn.",
   arbeitseinsatz: "Ein Arbeitseinsatz hat keine Gebühr und keine Begleitpersonen.",
-  stunden: "Die Stundenzahl muss zwischen 0,25 und 24 liegen.",
+  /** Wie private.stunden_pruefen (Teil 21, S5). */
+  ganzeStunden: "Arbeitsstunden sind immer ganze Stunden.",
+  stunden: "Die Stundenzahl muss zwischen 1 und 24 liegen.",
   artFest: "Es gibt schon Anmeldungen. Die Art lässt sich nicht mehr ändern.",
 } as const;
 
@@ -494,7 +496,8 @@ export function eventFormularPruefen(
   let stunden: number | null = null;
   if (f.kind === "arbeitseinsatz" && f.stunden.trim()) {
     const h = zahl(f.stunden);
-    if (h == null || Number.isNaN(h) || h < 0.25 || h > 24) return { ok: false, fehler: F.stunden };
+    if (h == null || Number.isNaN(h) || !Number.isInteger(h) || h < 1) return { ok: false, fehler: F.ganzeStunden };
+    if (h > 24) return { ok: false, fehler: F.stunden };
     stunden = h;
   }
 

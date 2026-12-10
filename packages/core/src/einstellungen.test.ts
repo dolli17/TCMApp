@@ -138,7 +138,7 @@ describe("einstellungsEingabeFehler: Sätze wie private.einstellung_pruefen", ()
 
   it("die Sätze stehen so in der Datenbank", () => {
     for (const satz of [
-      "'\"%\" ist kein gültiger Wert für %.'",
+      "'„%“ ist kein gültiger Wert für %.'",
       "'% darf höchstens 200 Zeichen lang sein.'",
       "'% muss zwischen % und % liegen.'",
       "'% muss mindestens % sein.'",
@@ -154,8 +154,8 @@ describe("einstellungsEingabeFehler: Sätze wie private.einstellung_pruefen", ()
     const z = zeile({ schluessel: "einzug.tag", art: "ganzzahl", bezeichnung: "Einzugstag im Monat", minimum: 1, maximum: 28 });
     expect(einstellungsEingabeFehler(z, "15")).toBeNull();
     expect(einstellungsEingabeFehler(z, " 28 ")).toBeNull();
-    expect(einstellungsEingabeFehler(z, "1,5")).toBe("\"1,5\" ist kein gültiger Wert für Einzugstag im Monat.");
-    expect(einstellungsEingabeFehler(z, "")).toBe("\"\" ist kein gültiger Wert für Einzugstag im Monat.");
+    expect(einstellungsEingabeFehler(z, "1,5")).toBe("„1,5“ ist kein gültiger Wert für Einzugstag im Monat.");
+    expect(einstellungsEingabeFehler(z, "")).toBe("„“ ist kein gültiger Wert für Einzugstag im Monat.");
     expect(einstellungsEingabeFehler(z, "29")).toBe("Einzugstag im Monat muss zwischen 1 und 28 liegen.");
     expect(einstellungsEingabeFehler(z, "0")).toBe("Einzugstag im Monat muss zwischen 1 und 28 liegen.");
     const nurMin = { ...z, bezeichnung: "Aufbewahrung des Protokolls in Tagen", minimum: 365, maximum: null };
@@ -187,7 +187,7 @@ describe("einstellungsEingabeFehler: Sätze wie private.einstellung_pruefen", ()
     const z = zeile({ schluessel: "buchung.gastgebuehr_cent", art: "ganzzahl", bezeichnung: "Gastgebühr", minimum: 0, maximum: 1000000 });
     expect(einstellungsEingabeFehler(z, "10,00")).toBeNull();
     expect(einstellungsEingabeFehler(z, "10000,00")).toBeNull();
-    expect(einstellungsEingabeFehler(z, "zehn")).toBe("\"zehn\" ist kein gültiger Wert für Gastgebühr.");
+    expect(einstellungsEingabeFehler(z, "zehn")).toBe("„zehn“ ist kein gültiger Wert für Gastgebühr.");
     expect(einstellungsEingabeFehler(z, "10000,01")).toBe("Gastgebühr muss zwischen 0,00\u00a0€ und 10.000,00\u00a0€ liegen.");
     expect(einstellungsEingabeFehler(z, "-0,01")).toBe("Gastgebühr muss zwischen 0,00\u00a0€ und 10.000,00\u00a0€ liegen.");
     expect(einstellungsEingabeFehler({ ...z, maximum: null }, "-1")).toBe("Gastgebühr muss mindestens 0,00\u00a0€ sein.");
@@ -197,19 +197,19 @@ describe("einstellungsEingabeFehler: Sätze wie private.einstellung_pruefen", ()
   it("dezimal, wahrheitswert, uhrzeit, datum", () => {
     const dez = zeile({ schluessel: "x.faktor", art: "dezimal", bezeichnung: "Faktor" });
     expect(einstellungsEingabeFehler(dez, "1,5")).toBeNull();
-    expect(einstellungsEingabeFehler(dez, "")).toBe("\"\" ist kein gültiger Wert für Faktor.");
+    expect(einstellungsEingabeFehler(dez, "")).toBe("„“ ist kein gültiger Wert für Faktor.");
     const ja = zeile({ schluessel: "einzug.automatisch", art: "wahrheitswert", bezeichnung: "Einzug automatisch anlegen" });
     expect(einstellungsEingabeFehler(ja, false)).toBeNull();
     expect(einstellungsEingabeFehler(ja, "true")).toBeNull();
-    expect(einstellungsEingabeFehler(ja, "ja")).toBe("\"ja\" ist kein gültiger Wert für Einzug automatisch anlegen.");
+    expect(einstellungsEingabeFehler(ja, "ja")).toBe("„ja“ ist kein gültiger Wert für Einzug automatisch anlegen.");
     const uhr = zeile({ schluessel: "buchung.oeffnung", art: "uhrzeit", bezeichnung: "Spielbeginn am Morgen" });
     expect(einstellungsEingabeFehler(uhr, "08:00")).toBeNull();
-    expect(einstellungsEingabeFehler(uhr, "8:00")).toBe("\"8:00\" ist kein gültiger Wert für Spielbeginn am Morgen.");
+    expect(einstellungsEingabeFehler(uhr, "8:00")).toBe("„8:00“ ist kein gültiger Wert für Spielbeginn am Morgen.");
     expect(einstellungsEingabeFehler(uhr, "24:00")).toMatch(/kein gültiger Wert/);
     expect(einstellungsEingabeFehler(uhr, "08:00:00")).toMatch(/kein gültiger Wert/);
     const tag = zeile({ schluessel: "x.stichtag", art: "datum", bezeichnung: "Stichtag" });
     expect(einstellungsEingabeFehler(tag, "2027-02-28")).toBeNull();
-    expect(einstellungsEingabeFehler(tag, "2027-02-29")).toBe("\"2027-02-29\" ist kein gültiger Wert für Stichtag.");
+    expect(einstellungsEingabeFehler(tag, "2027-02-29")).toBe("„2027-02-29“ ist kein gültiger Wert für Stichtag.");
     expect(einstellungsEingabeFehler(tag, "28.02.2027")).toMatch(/kein gültiger Wert/);
   });
 
@@ -220,7 +220,7 @@ describe("einstellungsEingabeFehler: Sätze wie private.einstellung_pruefen", ()
     expect(einstellungsEingabeFehler(name, true)).toMatch(/kein gültiger Wert/);
     const pain = zeile({ schluessel: "sepa.pain_version", art: "text", bezeichnung: "Format der Bankdatei" });
     expect(einstellungsEingabeFehler(pain, "pain.008.001.02")).toBeNull();
-    expect(einstellungsEingabeFehler(pain, "pain.008.003.02")).toBe("\"pain.008.003.02\" ist kein gültiger Wert für Format der Bankdatei.");
+    expect(einstellungsEingabeFehler(pain, "pain.008.003.02")).toBe("„pain.008.003.02“ ist kein gültiger Wert für Format der Bankdatei.");
     const iban = zeile({ schluessel: "sepa.glaeubiger_iban", art: "text", bezeichnung: "IBAN des Vereins" });
     expect(einstellungsEingabeFehler(iban, "DE82 8765 4321 0000 0047 11")).toBeNull();
     expect(einstellungsEingabeFehler(iban, "")).toBeNull();
@@ -231,7 +231,7 @@ describe("einstellungsEingabeFehler: Sätze wie private.einstellung_pruefen", ()
     const mj = zeile({ schluessel: "minderjaehrige.erlaubt", art: "liste", bezeichnung: "Was Minderjährige selbst dürfen" });
     expect(einstellungsEingabeFehler(mj, ["getraenke"])).toBeNull();
     expect(einstellungsEingabeFehler(mj, [])).toBeNull();
-    expect(einstellungsEingabeFehler(mj, ["getraenke", "kuendigen"])).toBe("\"kuendigen\" ist kein gültiger Wert für Was Minderjährige selbst dürfen.");
+    expect(einstellungsEingabeFehler(mj, ["getraenke", "kuendigen"])).toBe("„kuendigen“ ist kein gültiger Wert für Was Minderjährige selbst dürfen.");
     expect(einstellungsEingabeFehler(mj, "getraenke")).toMatch(/kein gültiger Wert/);
     expect(einstellungsEingabeFehler(zeile({ schluessel: "x.liste", art: "liste" }), ["beliebig"])).toBeNull();
   });
