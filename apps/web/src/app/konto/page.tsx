@@ -8,6 +8,7 @@ import {
   formatCents,
   istOffeneForderung,
   kuendigungStand,
+  meinBeitragLesen,
   meinProfilLesen,
   meineForderungenLesen,
   ruecklastschriftText,
@@ -67,11 +68,15 @@ export default async function KontoSeite() {
   // Abrechnung einer Person gewählt, für die man nur zahlt, fehlen sie.
   const mitGetraenken = !abrechnungFuer || abrechnungFuer.id === handelnd?.id;
 
-  const [forderungenRes, getraenkeRes, arbeitsdienstRes, profilRes] = await Promise.all([
+  // Für eine gewählte andere Person zählt das Mandat ihres Zahlers (mein_beitrag, Teil 21, S7/W10).
+  const andere = Boolean(abrechnungFuer && abrechnungFuer.id !== ich.person?.id);
+
+  const [forderungenRes, getraenkeRes, arbeitsdienstRes, profilRes, beitragRes] = await Promise.all([
     abrechnung.rpc("meine_forderungen"),
     mitGetraenken ? person.rpc("meine_entnahmen", {}) : Promise.resolve({ data: [], error: null }),
     person.rpc("mein_arbeitsdienst", {}),
     person.rpc("mein_profil"),
+    andere ? abrechnung.rpc("mein_beitrag") : Promise.resolve({ data: null, error: null }),
   ]);
   for (const r of [forderungenRes, getraenkeRes, arbeitsdienstRes, profilRes]) await handelnAbgelehntBehandeln(r.error);
 
@@ -107,9 +112,15 @@ export default async function KontoSeite() {
   // Kündigen, solange die Mitgliedschaft läuft; sonst das Konto löschen.
   const endeText = handelnd?.mitglied ? KUENDIGUNG_TEXT.titel : KONTO_LOESCHEN_TEXT.titel;
 
+  const zahler = andere && !beitragRes.error && beitragRes.data ? meinBeitragLesen(beitragRes.data).zahler : null;
+  const mandatDa = andere ? Boolean(zahler?.hat_mandat) : ich.hat_mandat;
+  const mandatWert = !mandatDa
+    ? "kein Mandat"
+    : zahler && !zahler.selbst ? `zahlt ${zahler.vorname}` : "Mandat aktiv";
+
   const einzugText = naechsterEinzug
     ? `Einzug am ${naechsterEinzug.slice(8, 10)}.${naechsterEinzug.slice(5, 7)}. per Lastschrift`
-    : ich.hat_mandat ? "Per Lastschrift beim nächsten Einzug" : "Ohne Mandat: bitte überweisen";
+    : mandatDa ? "Per Lastschrift beim nächsten Einzug" : "Ohne Mandat: bitte überweisen";
 
   const umschalter = abrechnungsPersonen(ich).map((p) => ({
     id: p.id,
@@ -194,7 +205,7 @@ export default async function KontoSeite() {
         {/* Ließ sich das Profil nicht laden, steht die Zeile ohne Kurzfassung da -
             "Noch keine Angaben" wäre dann falsch (B14). */}
         <GruppenZeile href="/konto/tennis" titel="Tennis" wert={profil ? tennisKurzfassung(profil) : undefined} kachel={<IconKachel><KontoSymbol name="tennis" /></IconKachel>} />
-        <GruppenZeile href="/konto/bank" titel="Bankverbindung & Mandat" wert={ich.hat_mandat ? "Mandat aktiv" : "kein Mandat"} kachel={<IconKachel><KontoSymbol name="karte" /></IconKachel>} />
+        <GruppenZeile href="/konto/bank" titel="Bankverbindung & Mandat" wert={mandatWert} kachel={<IconKachel><KontoSymbol name="karte" /></IconKachel>} />
         <GruppenZeile href="/konto/einwilligungen" titel="Einwilligungen" kachel={<IconKachel><KontoSymbol name="hand" /></IconKachel>} />
         <GruppenZeile href="/konto/profil" titel="Einstellungen" kachel={<IconKachel><KontoSymbol name="halbkreis" /></IconKachel>} />
       </Gruppe>

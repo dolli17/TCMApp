@@ -502,8 +502,8 @@ function Mandat({
   if (!v?.moeglich || !v.mandatstext) {
     return (
       <div className="hinweis fehler">
-        Die Gläubigerdaten des Vereins fehlen noch, deshalb lässt sich das Mandat gerade nicht erteilen. Bitte
-        wende dich an den Vorstand.
+        {/* Teil 21, W10; docs/begriffe.md */}
+        Die Lastschrift ist noch nicht eingerichtet. Bitte wende dich an den Vorstand.
       </div>
     );
   }
