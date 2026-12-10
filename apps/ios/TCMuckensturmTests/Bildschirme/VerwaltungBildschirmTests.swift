@@ -22,7 +22,7 @@ final class VerwaltungBildschirmTests: BildschirmTestfall {
         await pruefe("verwaltung-plaetze", erwartet: ["Verwaltung", "Plätze", "Serien", "Platz 1", "Platz 8", "Platz 9", "Sandplatz"]) {
             verwaltung(a)
         }
-        XCTAssertTrue(Set(a.rpcs).isSuperset(of: ["court_overview", "booking_types_aktiv", "series_overview", "day_schedule", "booking_settings"]))
+        XCTAssertTrue(Set(a.rpcs).isSuperset(of: ["plaetze_uebersicht", "belegungsarten_aktiv", "serien_uebersicht", "tagesplan", "buchungsregeln"]))
     }
 
     func testSerien() async {
@@ -40,7 +40,7 @@ final class VerwaltungBildschirmTests: BildschirmTestfall {
 
     func testLadefehler() async {
         let a = attrappe()
-        a.setze("court_overview", .fehler("42501", "permission denied for function court_overview"))
+        a.setze("plaetze_uebersicht", .fehler("42501", "permission denied for function court_overview"))
         await pruefe("verwaltung-fehler", schemata: [.dunkel], erwartet: ["Verwaltung", "Dafür fehlt dir die Berechtigung.", "Noch einmal"]) {
             verwaltung(a)
         }
@@ -66,7 +66,7 @@ final class VerwaltungBildschirmTests: BildschirmTestfall {
         XCTAssertEqual(m.stand?.plaetze.count, 9)
         XCTAssertEqual(m.stand?.aktivePlaetze.count, 8)
         XCTAssertEqual(m.stand?.serien.count, 2)
-        XCTAssertEqual(m.stand?.blockungsarten.map(\.code), ["training", "verbandsspiel", "platzpflege"])
+        XCTAssertEqual(m.stand?.blockungsarten.map(\.schluessel), ["training", "verbandsspiel", "platzpflege"])
         XCTAssertEqual(m.stand?.oeffnung, "08:00")
         XCTAssertEqual(m.stand?.schluss, "21:00")
         return m

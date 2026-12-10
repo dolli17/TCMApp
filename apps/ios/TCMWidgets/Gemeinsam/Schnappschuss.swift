@@ -16,7 +16,7 @@ import Foundation
 
 struct WidgetSchnappschuss: Codable, Equatable, Sendable {
     /// Steigt, wenn sich das Format so aendert, dass alte Dateien nicht mehr passen.
-    static let aktuelleVersion = 1
+    static let aktuelleVersion = 2
 
     var version: Int = Self.aktuelleVersion
     /// Wann geladen wurde
@@ -63,38 +63,38 @@ struct WidgetSchnappschuss: Codable, Equatable, Sendable {
     }
 }
 
-/// Ein eigener Termin aus my_bookings.
+/// Ein eigener Termin aus meine_buchungen (immer die angemeldete Person, ohne Kopf).
 struct WidgetTermin: Codable, Equatable, Identifiable, Sendable, Zeitraum {
     let id: String
-    let startsAt: String
-    let endsAt: String
+    let beginn: String
+    let ende: String
     let platz: String
     let art: String
     /// "mit A, B", "Du hast gebucht" oder "von X" (HomeLogik.mitText)
     let mit: String
 }
 
-/// Ein Platz, wie courts_aktiv ihn liefert.
+/// Ein Platz, wie plaetze_aktiv ihn liefert.
 struct WidgetPlatz: Codable, Equatable, Identifiable, Sendable {
     let id: String
     let name: String
 }
 
-/// Eine Belegung aus day_schedule - ohne Namen, nur was Art und Lage braucht.
+/// Eine Belegung aus tagesplan - ohne Namen, nur was Art und Lage braucht.
 struct WidgetBelegung: Codable, Equatable, Sendable, BelegterSlot, Belegungsmerkmale {
-    let courtId: String
-    let startsAt: String
-    let endsAt: String
-    let kind: String?
-    let isOwn: Bool?
-    let partnerWanted: Bool?
+    let platzId: String
+    let beginn: String
+    let ende: String
+    let sorte: String?
+    let istEigene: Bool?
+    let suchtMitspieler: Bool?
     let frei: Int?
-    let seriesId: String?
-    /// Als Mitspieler eingetragen; fehlt in Schnappschuessen aelterer Versionen.
+    let serieId: String?
+    /// Als Mitspieler eingetragen.
     var binDabei: Bool? = nil
 }
 
-/// Die Belegung eines Berliner Tages mit den Regeln aus booking_settings.
+/// Die Belegung eines Berliner Tages mit den Regeln aus buchungsregeln.
 struct WidgetPlan: Codable, Equatable, Sendable {
     /// "2026-10-29"
     let tag: String
@@ -112,8 +112,8 @@ struct WidgetPlan: Codable, Equatable, Sendable {
 struct WidgetVeranstaltung: Codable, Equatable, Identifiable, Sendable {
     let id: String
     let titel: String
-    let startsAt: String
-    let endsAt: String?
+    let beginn: String
+    let ende: String?
     /// "Fr 19 Uhr · Clubhaus" (eventKartenZeit)
     let zeit: String
     /// "Angemeldet", "Warteliste", "Anmelden" oder nil (eventMeineMarke)
@@ -140,11 +140,11 @@ extension WidgetSchnappschuss {
                     .prefix(hoechstensTermine)
                     .map { b in
                         WidgetTermin(
-                            id: b.bookingId,
-                            startsAt: b.startsAt,
-                            endsAt: b.endsAt,
-                            platz: b.courtName ?? "",
-                            art: b.typeName ?? "",
+                            id: b.belegungId,
+                            beginn: b.beginn,
+                            ende: b.ende,
+                            platz: b.platzName ?? "",
+                            art: b.artName ?? "",
                             mit: HomeLogik.mitText(b)
                         )
                     }
@@ -154,9 +154,9 @@ extension WidgetSchnappschuss {
                 Veranstaltungen.eventDemnaechst(liste, now: jetzt, n: hoechstensVeranstaltungen).map { e in
                     WidgetVeranstaltung(
                         id: e.id,
-                        titel: e.title ?? "",
-                        startsAt: e.startsAt,
-                        endsAt: e.endsAt,
+                        titel: e.titel ?? "",
+                        beginn: e.beginn,
+                        ende: e.ende,
                         zeit: Veranstaltungen.eventKartenZeit(e),
                         marke: Veranstaltungen.eventMeineMarke(e, now: jetzt, aufforderung: true)?.text
                     )
@@ -169,16 +169,16 @@ extension WidgetSchnappschuss {
         WidgetPlan(
             tag: d.heute,
             // Dieselben Rueckfaelle wie HomeLogik.jetztFreiKarten
-            oeffnung: Zeit.timeToMinutes(d.einstellungen?.openingTime ?? "08:00"),
-            schluss: Zeit.timeToMinutes(d.einstellungen?.closingTime ?? "21:00"),
-            raster: d.einstellungen?.slotMinutes ?? 30,
+            oeffnung: Zeit.timeToMinutes(d.einstellungen?.oeffnung ?? "08:00"),
+            schluss: Zeit.timeToMinutes(d.einstellungen?.schluss ?? "21:00"),
+            raster: d.einstellungen?.rasterMinuten ?? 30,
             dauer: d.dauer,
-            vorlaufTage: d.einstellungen?.leadDays,
-            plaetze: d.plaetze.map { WidgetPlatz(id: $0.id, name: $0.name ?? $0.shortName ?? "") },
+            vorlaufTage: d.einstellungen?.vorlaufTage,
+            plaetze: d.plaetze.map { WidgetPlatz(id: $0.id, name: $0.name ?? $0.kurzname ?? "") },
             belegungen: d.belegung.map { b in
                 WidgetBelegung(
-                    courtId: b.courtId, startsAt: b.startsAt, endsAt: b.endsAt, kind: b.kind,
-                    isOwn: b.isOwn, partnerWanted: b.partnerWanted, frei: b.frei, seriesId: b.seriesId,
+                    platzId: b.platzId, beginn: b.beginn, ende: b.ende, sorte: b.sorte,
+                    istEigene: b.istEigene, suchtMitspieler: b.suchtMitspieler, frei: b.frei, serieId: b.serieId,
                     binDabei: b.binDabei
                 )
             }

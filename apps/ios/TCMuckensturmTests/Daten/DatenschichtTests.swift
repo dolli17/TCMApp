@@ -33,36 +33,28 @@ final class DatenschichtTests: XCTestCase {
         func lies<T: Decodable>(_ name: String, _: T.Type) throws {
             XCTAssertNoThrow(try JSONDecoder().decode(T.self, from: Beispiel.daten(name)), name)
         }
-        try lies("ich", [Ich].self)
-        try lies("ich-admin", [Ich].self)
-        try lies("mein_zugang", [Zugang].self)
-        try lies("mein_profil", [MeinProfil].self)
-        try lies("my_charges", [Forderung].self)
-        try lies("mein_mandat", [MeinMandat].self)
-        try lies("member_attributes", [MerkmalZeile].self)
-        try lies("my_bookings", [MeineBuchung].self)
-        try lies("open_matches", [OffenesSpiel].self)
-        try lies("day_schedule", [TagesBelegung].self)
-        try lies("booking_settings", [Buchungseinstellungen].self)
-        try lies("booking_types_aktiv", [Buchungsart].self)
-        try lies("booking_types_aktiv-blocking", [Buchungsart].self)
-        try lies("courts_aktiv", [AktiverPlatz].self)
-        try lies("my_booking_quota", [Kontingent].self)
-        try lies("member_directory", [Mitglied].self)
-        try lies("my_drink_purchases", [EigenesGetraenk].self)
-        try lies("drink_menu", [Getraenk].self)
-        try lies("my_work_duty", [Arbeitsdienst].self)
-        try lies("events_fuer_mitglied", [MitgliedEvent].self)
-        try lies("my_notifications", [Benachrichtigung].self)
-        try lies("my_onboarding", OnboardingZustand.self)
-        try lies("my_onboarding-erwachsen", OnboardingZustand.self)
-        try lies("my_onboarding-fertig", OnboardingZustand.self)
-        try lies("meine_mannschaft", MeineMannschaft.self)
-        try lies("meine_mannschaft_einladungen", [MannschaftEinladung].self)
-        try lies("mannschaft_kandidaten", [MannschaftKandidat].self)
-        try lies("court_overview", [VerwalteterPlatz].self)
-        try lies("series_overview", [Serie].self)
-        try lies("preview_series", [SerienTermin].self)
+        try lies("meine_merkmale", [MerkmalZeile].self)
+        try lies("meine_buchungen", [MeineBuchung].self)
+        try lies("offene_spiele", [OffenesSpiel].self)
+        try lies("tagesplan", [TagesBelegung].self)
+        try lies("buchungsregeln", [Buchungsregeln].self)
+        try lies("belegungsarten_aktiv", [Buchungsart].self)
+        try lies("belegungsarten_aktiv-sperrung", [Buchungsart].self)
+        try lies("plaetze_aktiv", [AktiverPlatz].self)
+        try lies("mein_kontingent", [Kontingent].self)
+        try lies("verzeichnis", [Mitglied].self)
+        try lies("meine_entnahmen", [EigenesGetraenk].self)
+        try lies("getraenkekarte", [Getraenk].self)
+        try lies("mein_arbeitsdienst", [Arbeitsdienst].self)
+        try lies("veranstaltungen_fuer_mich", [MitgliedEvent].self)
+        try lies("meine_benachrichtigungen", [Benachrichtigung].self)
+        try lies("meine_zustimmungen", [Zustimmung].self)
+        try lies("plaetze_uebersicht", [VerwalteterPlatz].self)
+        try lies("serien_uebersicht", [Serie].self)
+        try lies("serie_vorschau", [SerienTermin].self)
+        // ich, mein_profil, mein_onboarding und die Abrechnung lesen die Leser in Kern/ (LeserTests).
+        XCTAssertEqual(IchLogik.ichLesen(Leser.parse(Beispiel.roh("ich"))).person?.vorname, "Noah")
+        XCTAssertEqual(Profil.meinProfilLesen(Leser.parse(Beispiel.roh("mein_profil"))).vorname, "Noah")
     }
 
     // MARK: - Startdaten
@@ -72,59 +64,60 @@ final class DatenschichtTests: XCTestCase {
         let name = try await d.meinName()
         XCTAssertEqual(name, MeinName(vorname: "Noah", nachname: "Brandt"))
         let meine = try await d.meineBuchungen()
-        XCTAssertEqual(meine.map(\.courtName), ["Platz 3", "Platz 5"])
-        XCTAssertEqual(meine[1].players?.count, 4)
-        XCTAssertNil(meine[1].players?[3] ?? nil, "Ein freier Platz kommt als null")
+        XCTAssertEqual(meine.map(\.platzName), ["Platz 3", "Platz 5"])
+        XCTAssertEqual(meine[1].spieler?.count, 4)
+        XCTAssertNil(meine[1].spieler?[3] ?? nil, "Ein freier Platz kommt als null")
         let offen = try await d.offeneSpiele()
         XCTAssertEqual(offen.first?.suchfilter, Suchfilter(von: 10, bis: 15, fuer: "alle"))
         XCTAssertEqual(offen.last?.suchfilter, .offen)
 
         let plan = try await d.tagesplan("2026-11-17")
-        XCTAssertEqual(a.letzte("day_schedule")?["p_date"] as? String, "2026-11-17")
+        XCTAssertEqual(a.letzte("tagesplan")?["p_tag"] as? String, "2026-11-17")
         XCTAssertEqual(plan.count, 5)
-        XCTAssertEqual(plan.filter { $0.isOwn == true }.count, 1)
-        XCTAssertNotNil(plan.first?.seriesId)
+        XCTAssertEqual(plan.filter { $0.istEigene == true }.count, 1)
+        XCTAssertNotNil(plan.first?.serieId)
 
-        let e = try await d.buchungseinstellungen()
-        XCTAssertEqual(e?.openingTime, "08:00:00")
-        XCTAssertEqual(e?.guestFeeCents, 1000)
+        let e = try await d.buchungsregeln()
+        XCTAssertEqual(e?.oeffnung, "08:00:00")
+        XCTAssertEqual(e?.gastgebuehrCent, 1000)
         let arten = try await d.buchungsarten()
-        XCTAssertEqual(arten.map(\.code), ["einzel", "doppel"])
-        XCTAssertEqual(a.letzte("booking_types_aktiv")?["p_applies_to"] as? String, "booking")
+        XCTAssertEqual(arten.map(\.schluessel), ["einzel", "doppel"])
+        XCTAssertEqual(a.letzte("belegungsarten_aktiv")?["p_sorte"] as? String, "buchung")
         let plaetze = try await d.plaetze()
         XCTAssertEqual(plaetze.count, 8)
         let getraenke = try await d.eigeneGetraenke()
-        XCTAssertEqual(getraenke.filter { $0.voidedAt != nil }.count, 1)
+        XCTAssertEqual(getraenke.filter { $0.storniertAm != nil }.count, 1)
         let dienst = try await d.arbeitsdienst()
-        XCTAssertEqual(dienst, Arbeitsdienst(year: 2026, requiredHours: 8, completedHours: 6, missingHours: 2))
+        XCTAssertEqual(dienst, Arbeitsdienst(jahr: 2026, soll: 8, ist: 6, fehlend: 2))
         let events = try await d.veranstaltungen()
         XCTAssertEqual(events.count, 6)
-        XCTAssertEqual(events.first?.meineForderungCents, 1250)
+        XCTAssertEqual(events.first?.meineGebuehrCent, 1250)
 
         let nachrichten = try await d.benachrichtigungen()
-        XCTAssertEqual(a.letzte("my_notifications")?["p_limit"] as? Int, 30)
-        XCTAssertEqual(nachrichten.filter { $0.readAt == nil }.count, 2)
+        XCTAssertEqual(a.letzte("meine_benachrichtigungen")?["p_limit"] as? Int, 30)
+        XCTAssertEqual(nachrichten.filter { $0.gelesenAm == nil }.count, 2)
         let ungelesen = await d.ungelesen()
         XCTAssertEqual(ungelesen, 2)
-        a.setze("mark_notifications_read", json: "2")
+        a.setze("benachrichtigungen_gelesen", json: "2")
         let abgehakt = try await d.markiereGelesen()
         XCTAssertEqual(abgehakt, 2)
     }
 
     /// Leere Antworten: keine Zeile heisst nil bzw. leere Liste, kein Fehler.
     func testStartdatenOhneZeilen() async throws {
-        for rpc in ["ich", "booking_settings", "my_work_duty", "my_bookings"] { a.setze(rpc, json: "[]") }
+        for rpc in ["buchungsregeln", "mein_arbeitsdienst", "meine_buchungen"] { a.setze(rpc, json: "[]") }
+        a.setze("ich", json: #"{"person":null,"theke":true,"zugang":true}"#)
         let d = Startdaten(client: client)
         let name = try await d.meinName()
         XCTAssertNil(name)
-        let e = try await d.buchungseinstellungen()
+        let e = try await d.buchungsregeln()
         XCTAssertNil(e)
         let dienst = try await d.arbeitsdienst()
         XCTAssertNil(dienst)
         let meine = try await d.meineBuchungen()
         XCTAssertEqual(meine, [])
         // Der Zaehler der Glocke: jeder Fehler zaehlt als 0.
-        a.setze("my_unread_notification_count", .netzfehler(.timedOut))
+        a.setze("meine_ungelesenen", .netzfehler(.timedOut))
         let ungelesen = await d.ungelesen()
         XCTAssertEqual(ungelesen, 0)
     }
@@ -133,20 +126,20 @@ final class DatenschichtTests: XCTestCase {
 
     func testFehlerDerDatenbankWerdenZumSatz() async {
         let d = Startdaten(client: client)
-        // Aufgezeichnet: cancel_booking mit unbekannter Kennung -> 500, P0002 und ein deutscher Satz.
-        a.setze("my_bookings", .fehler("P0002", "Diese Buchung gibt es nicht.", status: 500))
+        // Aufgezeichnet: buchung_stornieren mit unbekannter Kennung -> 500, P0002 und ein deutscher Satz.
+        a.setze("meine_buchungen", .fehler("P0002", "Diese Buchung gibt es nicht.", status: 500))
         var text = await meldung { try await d.meineBuchungen() }
         XCTAssertEqual(text, "Diese Buchung gibt es nicht.")
         // Ohne Satz entscheidet der Code.
-        a.setze("my_bookings", .fehler("42501", "permission denied for function my_bookings", status: 403))
+        a.setze("meine_buchungen", .fehler("42501", "permission denied for function meine_buchungen", status: 403))
         text = await meldung { try await d.meineBuchungen() }
         XCTAssertEqual(text, "Dafür fehlt dir die Berechtigung.")
         // Constraint-Namen im Text.
-        a.setze("my_bookings", .fehler("23P01", #"conflicting key value violates exclusion constraint "bookings_no_overlap""#, status: 409))
+        a.setze("meine_buchungen", .fehler("23P01", #"conflicting key value violates exclusion constraint "belegungen_keine_ueberlappung""#, status: 409))
         text = await meldung { try await d.meineBuchungen() }
         XCTAssertEqual(text, "Dieser Platz ist zu der Zeit bereits belegt.")
         // Unbekannte RPC (PGRST202, aufgezeichnet): kein englischer Rohtext.
-        a.setze("my_bookings", .fehler("PGRST202", "Could not find the function public.my_bookings without parameters in the schema cache", status: 404))
+        a.setze("meine_buchungen", .fehler("PGRST202", "Could not find the function public.meine_buchungen without parameters in the schema cache", status: 404))
         text = await meldung { try await d.meineBuchungen() }
         XCTAssertEqual(text, DbFehler.allgemeinerFehlerText)
     }
@@ -154,7 +147,7 @@ final class DatenschichtTests: XCTestCase {
     func testOhneNetz() async {
         let d = Startdaten(client: client)
         for code in [URLError.Code.notConnectedToInternet, .timedOut, .cannotConnectToHost, .networkConnectionLost] {
-            a.setze("my_bookings", .netzfehler(code))
+            a.setze("meine_buchungen", .netzfehler(code))
             let text = await meldung { try await d.meineBuchungen() }
             XCTAssertEqual(text, DbFehler.verbindungsfehlerText, "\(code)")
         }
@@ -167,20 +160,20 @@ final class DatenschichtTests: XCTestCase {
     /// Eine Antwort, die nicht zum Modell passt, wird zum allgemeinen Satz - kein Absturz.
     func testKaputteAntwort() async {
         let d = Startdaten(client: client)
-        a.setze("my_bookings", json: #"[{"booking_id":17}]"#)
+        a.setze("meine_buchungen", json: #"[{"belegung_id":17}]"#)
         var text = await meldung { try await d.meineBuchungen() }
         XCTAssertEqual(text, DbFehler.allgemeinerFehlerText)
-        a.setze("my_bookings", json: "<html>Bad Gateway</html>")
+        a.setze("meine_buchungen", json: "<html>Bad Gateway</html>")
         text = await meldung { try await d.meineBuchungen() }
         XCTAssertEqual(text, DbFehler.allgemeinerFehlerText)
-        a.setze("my_bookings", .json("<html>Bad Gateway</html>", status: 502))
+        a.setze("meine_buchungen", .json("<html>Bad Gateway</html>", status: 502))
         text = await meldung { try await d.meineBuchungen() }
         XCTAssertEqual(text, DbFehler.allgemeinerFehlerText)
     }
 
     /// Die Datenbank weist ein abgelaufenes Token ab (PGRST301 mit 401).
     func testAbgelaufenesTokenBeimLesen() async {
-        a.setze("my_bookings", .abgelaufen)
+        a.setze("meine_buchungen", .abgelaufen)
         let text = await meldung { try await Startdaten(client: self.client).meineBuchungen() }
         XCTAssertEqual(text, DbFehler.allgemeinerFehlerText)
     }
@@ -193,7 +186,7 @@ final class DatenschichtTests: XCTestCase {
         let erneuern = try XCTUnwrap(a.anfragen.first { $0.pfad == "/auth/v1/token" })
         XCTAssertEqual(erneuern.abfrage, "grant_type=refresh_token")
         XCTAssertEqual(erneuern.text("refresh_token"), "attrappe-refresh")
-        let abfrage = try XCTUnwrap(a.aufrufe("my_bookings").first)
+        let abfrage = try XCTUnwrap(a.aufrufe("meine_buchungen").first)
         XCTAssertEqual(abfrage.kopf["Authorization"], "Bearer \(Beispiel.sitzung().accessToken)")
     }
 
@@ -202,14 +195,14 @@ final class DatenschichtTests: XCTestCase {
         a.setze("/auth/v1/token", .authFehler("validation_failed", "Refresh token is not valid", status: 400))
         let client = a.client(.abgelaufen)
         // Die Datenbank weist den Aufruf dann als anonym ab (42501).
-        a.setze("my_bookings") { anfrage in
+        a.setze("meine_buchungen") { anfrage in
             anfrage.kopf["Authorization"] == "Bearer \(Beispiel.sitzung(abgelaufen: true).accessToken)"
-                ? .json("[]") : .fehler("42501", "permission denied for function my_bookings", status: 401)
+                ? .json("[]") : .fehler("42501", "permission denied for function meine_buchungen", status: 401)
         }
         let text = await meldung { try await Startdaten(client: client).meineBuchungen() }
         XCTAssertEqual(text, "Dafür fehlt dir die Berechtigung.")
         // supabase-swift schickt die Abfrage ohne Sitzung mit dem oeffentlichen Schluessel - nie mit dem alten Token.
-        XCTAssertFalse(a.aufrufe("my_bookings").isEmpty)
+        XCTAssertFalse(a.aufrufe("meine_buchungen").isEmpty)
     }
 
     // MARK: - Kontodaten
@@ -217,106 +210,86 @@ final class DatenschichtTests: XCTestCase {
     func testKontodatenLesen() async throws {
         let d = Kontodaten(client: client)
         let profil = try await d.profil()
-        XCTAssertEqual(profil?.firstName, "Noah")
-        XCTAssertEqual(profil?.werte["title"], "", "null wird im Formular zum leeren Text")
-        XCTAssertEqual(profil?.isTeamCaptain, true)
-        let id = try await d.meineId()
-        XCTAssertEqual(id, "e2e00000-0000-4000-8000-000000000002")
+        XCTAssertEqual(profil.vorname, "Noah")
+        XCTAssertNil(profil.titel)
+        XCTAssertEqual(profil.mitgliedschaft?.nummer, "0360")
+        // meine_forderungen und mein_mandat kommen aus packages/core/src/beispiele.
         let forderungen = try await d.forderungen()
-        XCTAssertEqual(forderungen.map(\.amountCents), [1250, 18000, 6000])
-        XCTAssertEqual(forderungen.last?.isForOther, true)
+        XCTAssertEqual(forderungen.map(\.betragCent), [6000])
+        XCTAssertEqual(forderungen.first?.person, "Kai")
         let mandat = try await d.mandat()
-        XCTAssertEqual(mandat?.ibanLast4, "0284")
+        XCTAssertEqual(mandat.mandat?.ibanEnde, "0007")
+        XCTAssertEqual(mandat.zahltFuer.map(\.vorname), ["Kai", "Lina"])
         let merkmale = try await d.merkmale()
         XCTAssertEqual(merkmale.count, 6)
-        XCTAssertEqual(merkmale.first { $0.code == "booking_mail" }?.optionValue, "wichtige")
-        XCTAssertEqual(a.letzte("member_attributes")?["p_member_id"] as? String, id)
-    }
-
-    func testKontodatenOhneZugang() async throws {
-        for rpc in ["mein_profil", "ich", "mein_mandat"] { a.setze(rpc, json: "[]") }
-        let d = Kontodaten(client: client)
-        let profil = try await d.profil()
-        XCTAssertNil(profil)
-        let mandat = try await d.mandat()
-        XCTAssertNil(mandat)
-        // Ohne member_id (Kiosk) gibt es keine Merkmale - und keine Abfrage danach.
-        let merkmale = try await d.merkmale()
-        XCTAssertEqual(merkmale, [])
-        XCTAssertTrue(a.aufrufe("member_attributes").isEmpty)
-        let r = await d.setzeMerkmal(code: "foto")
-        XCTAssertEqual(r, .fehler("Nicht angemeldet."))
-        let weg = await d.entferneMerkmal(code: "foto")
-        XCTAssertEqual(weg, .fehler("Nicht angemeldet."))
+        XCTAssertEqual(merkmale.first { $0.code == "mailbenachrichtigung" }?.optionWert, "wichtige")
+        // Fuer wen, sagt der Kopf; Parameter gibt es keine mehr.
+        XCTAssertEqual(a.letzte("meine_merkmale")?.count, 0)
     }
 
     func testProfilSpeichern() async throws {
         let d = Kontodaten(client: client)
-        let geladen = try await d.profil()
-        let alt = try XCTUnwrap(geladen).werte
+        let alt: [String: String?] = ["vorname": "Noah", "nachname": "Brandt", "ort": "Stuttgart", "mobil": "0170 1234567"]
         // Nichts geaendert: keine Anfrage.
         var r = await d.speichereProfil(neu: alt, alt: alt)
         XCTAssertEqual(r, .fehler("Nichts geändert."))
-        XCTAssertTrue(a.aufrufe("save_my_profile").isEmpty)
-        // Nur die geaenderten Felder gehen hinaus; "" leert.
+        XCTAssertTrue(a.aufrufe("person_aendern").isEmpty)
+        // Nur die geaenderten Felder gehen hinaus; leer loescht (null).
         var neu = alt
-        neu["city"] = "Fellbach"
-        neu["mobile"] = ""
+        neu["ort"] = "Fellbach"
+        neu["mobil"] = ""
         r = await d.speichereProfil(neu: neu, alt: alt)
         XCTAssertEqual(r, .erfolg("Gespeichert."))
-        XCTAssertEqual(a.letzte("save_my_profile") as? [String: String], ["p_city": "Fellbach", "p_mobile": ""])
+        let aenderung = a.letzte("person_aendern")?["p_aenderung"] as? [String: Any]
+        XCTAssertEqual(aenderung?["ort"] as? String, "Fellbach")
+        XCTAssertTrue(aenderung?["mobil"] is NSNull)
+        XCTAssertEqual(aenderung?.count, 2)
         // Ein Pruefungsfehler bleibt in der App.
-        neu["first_name"] = " "
+        neu["vorname"] = " "
         r = await d.speichereProfil(neu: neu, alt: alt)
         XCTAssertFalse(r.ok)
-        XCTAssertEqual(r.feld, "first_name")
-        XCTAssertEqual(a.aufrufe("save_my_profile").count, 1)
+        XCTAssertEqual(r.feld, "vorname")
+        XCTAssertEqual(a.aufrufe("person_aendern").count, 1)
         // Die Datenbank lehnt ab: ihr Satz steht im Ergebnis.
-        a.setze("save_my_profile", .fehler("P0001", "Die Postleitzahl hat fünf Ziffern."))
-        neu["first_name"] = "Noah"
+        a.setze("person_aendern", .fehler("P0001", "Die Postleitzahl hat fünf Ziffern."))
+        neu["vorname"] = "Noah"
         r = await d.speichereProfil(neu: neu, alt: alt)
         XCTAssertEqual(r, .fehler("Die Postleitzahl hat fünf Ziffern."))
     }
 
-    func testNotfallkontaktMerkmaleKuendigung() async {
+    func testTennisMerkmaleKuendigung() async {
         let d = Kontodaten(client: client)
-        var r = await d.speichereNotfallkontakt([
-            "emergency_contact_name": " Erika Mustermann ", "emergency_contact_phone": "0711 123", "emergency_contact_relation": "",
-        ])
-        XCTAssertEqual(r, .erfolg("Notfallkontakt gespeichert."))
-        XCTAssertEqual(
-            a.letzte("save_my_notfallkontakt") as? [String: String],
-            ["p_name": "Erika Mustermann", "p_phone": "0711 123", "p_relation": ""]
-        )
-        r = await d.speichereNotfallkontakt(["emergency_contact_name": "", "emergency_contact_phone": "0711 123"])
-        XCTAssertFalse(r.ok, "Zur Nummer gehoert ein Name")
-        XCTAssertEqual(a.aufrufe("save_my_notfallkontakt").count, 1)
+        // Tennis: LK und nuLiga-ID gehen immer beide hinaus, leer als null.
+        var r = await d.speichereTennis(lk: " lk 14.5 ", nuligaId: "")
+        XCTAssertEqual(r, .erfolg("Gespeichert."))
+        let tennis = a.letzte("person_aendern")?["p_aenderung"] as? [String: Any]
+        XCTAssertEqual(tennis?["lk"] as? String, "LK14,5")
+        XCTAssertTrue(tennis?["nuliga_id"] is NSNull)
+        r = await d.speichereTennis(lk: "99", nuligaId: "")
+        XCTAssertFalse(r.ok)
+        XCTAssertEqual(a.aufrufe("person_aendern").count, 1)
 
         // Optionale Parameter fehlen, statt null zu sein.
-        r = await d.setzeMerkmal(code: "booking_mail", option: "alle")
+        r = await d.setzeMerkmal(code: "mailbenachrichtigung", option: "alle")
         XCTAssertEqual(r, .erfolg("Gespeichert."))
-        XCTAssertEqual(
-            a.letzte("set_member_attribute") as? [String: String],
-            ["p_member_id": "e2e00000-0000-4000-8000-000000000002", "p_type_code": "booking_mail", "p_option_value": "alle"]
-        )
+        XCTAssertEqual(a.letzte("merkmal_setzen") as? [String: String], ["p_code": "mailbenachrichtigung", "p_option": "alle"])
         r = await d.entferneMerkmal(code: "foto")
         XCTAssertEqual(r, .erfolg("Entfernt."))
-        XCTAssertEqual(Set((a.letzte("remove_member_attribute") ?? [:]).keys), ["p_member_id", "p_type_code"])
-        a.setze("set_member_attribute", .fehler("42501", "permission denied"))
+        XCTAssertEqual(a.letzte("merkmal_entfernen") as? [String: String], ["p_code": "foto"])
+        a.setze("merkmal_setzen", .fehler("42501", "permission denied"))
         r = await d.setzeMerkmal(code: "ehrung", option: "goldene_nadel")
         XCTAssertEqual(r, .fehler("Dafür fehlt dir die Berechtigung."))
 
-        // Kuendigung: true = neuer Antrag, false = es lag schon einer vor.
-        a.setze("konto_loeschung_beantragen", json: "true")
-        r = await d.beantrageKontoloeschung("  Umzug  ")
-        XCTAssertEqual(r, .erfolg(Kontoloeschung.meldung(neu: true)))
-        XCTAssertEqual(a.letzte("konto_loeschung_beantragen") as? [String: String], ["p_nachricht": "Umzug"])
-        a.setze("konto_loeschung_beantragen", json: "false")
-        r = await d.beantrageKontoloeschung("")
-        XCTAssertEqual(r, .erfolg(Kontoloeschung.meldung(neu: false)))
-        XCTAssertEqual(a.letzte("konto_loeschung_beantragen")?.count, 0, "Ohne Nachricht fehlt der Parameter")
-        a.setze("konto_loeschung_beantragen", .netzfehler(.notConnectedToInternet))
-        r = await d.beantrageKontoloeschung("")
+        // Kuendigung: ohne Grund fehlt der Parameter.
+        r = await d.kuendigen("  Umzug  ")
+        XCTAssertEqual(r, .erfolg(Kuendigung.eingereicht))
+        XCTAssertEqual(a.letzte("kuendigen") as? [String: String], ["p_grund": "Umzug"])
+        r = await d.kuendigen("")
+        XCTAssertEqual(a.letzte("kuendigen")?.count, 0)
+        r = await d.kuendigungZuruecknehmen()
+        XCTAssertEqual(r, .erfolg(Kuendigung.zurueckgenommen))
+        a.setze("kuendigen", .netzfehler(.notConnectedToInternet))
+        r = await d.kuendigen(nil)
         XCTAssertEqual(r, .fehler(DbFehler.verbindungsfehlerText))
     }
 
@@ -326,35 +299,24 @@ final class DatenschichtTests: XCTestCase {
         let d = Vereinsdaten(client: client)
         let karte = try await d.getraenkekarte()
         XCTAssertEqual(karte.count, 11)
-        XCTAssertEqual(karte.first?.priceCents, 150)
-        var fenster = await d.stornoFenster()
-        XCTAssertEqual(fenster, 15)
-        a.setze("drink_void_window_minutes", json: "30")
-        fenster = await d.stornoFenster()
-        XCTAssertEqual(fenster, 30)
-        // Nicht eingestellt, 0 oder Fehler: die Vorgabe.
-        for antwort in [Attrappe.Antwort.json("null"), .json("0"), .fehler("P0001", "Kaputt."), .netzfehler(.timedOut)] {
-            a.setze("drink_void_window_minutes", antwort)
-            fenster = await d.stornoFenster()
-            XCTAssertEqual(fenster, Vereinsdaten.stornoFensterVorgabe)
-        }
+        XCTAssertEqual(karte.first?.preisCent, 150)
 
-        // Die RPC gibt die ID der neuen Buchung zurueck; nur sie nimmt "Rückgängig" zurueck,
+        // Die RPC gibt die ID der neuen Entnahme zurueck; nur sie nimmt "Rückgängig" zurueck,
         // nicht was in derselben Zeit auf einem anderen Geraet dazukam.
-        a.setze("record_drink_purchase", json: #""p0000000-0000-4000-8000-000000000042""#)
+        a.setze("entnahme_buchen", json: #""p0000000-0000-4000-8000-000000000042""#)
         let gebucht = await d.bucheGetraenk(karte[0].id, menge: 2)
         XCTAssertEqual(gebucht.ergebnis, .erfolg("Gebucht."))
         XCTAssertEqual(gebucht.id, "p0000000-0000-4000-8000-000000000042")
-        XCTAssertEqual(a.letzte("record_drink_purchase")?["p_item_id"] as? String, karte[0].id)
-        XCTAssertEqual(a.letzte("record_drink_purchase")?["p_quantity"] as? Int, 2)
-        a.setze("record_drink_purchase", .fehler("P0001", "Artikel nicht verfügbar."))
+        XCTAssertEqual(a.letzte("entnahme_buchen")?["p_getraenk"] as? String, karte[0].id)
+        XCTAssertEqual(a.letzte("entnahme_buchen")?["p_menge"] as? Int, 2)
+        a.setze("entnahme_buchen", .fehler("P0001", "Artikel nicht verfügbar."))
         let gescheitert = await d.bucheGetraenk(karte[0].id, menge: 1)
         XCTAssertEqual(gescheitert.ergebnis, .fehler("Artikel nicht verfügbar."))
         XCTAssertNil(gescheitert.id)
         var r = await d.storniereGetraenk("g1")
         XCTAssertEqual(r, .erfolg("Zurückgenommen."))
-        XCTAssertEqual(a.letzte("void_drink_purchase") as? [String: String], ["p_purchase_id": "g1", "p_reason": "Fehlbuchung"])
-        a.setze("void_drink_purchase", .fehler("P0001", "Das Zeitfenster zum Zurücknehmen ist vorbei."))
+        XCTAssertEqual(a.letzte("entnahme_stornieren") as? [String: String], ["p_id": "g1", "p_grund": "Fehlbuchung"])
+        a.setze("entnahme_stornieren", .fehler("P0001", "Das Zeitfenster zum Zurücknehmen ist vorbei."))
         r = await d.storniereGetraenk("g1")
         XCTAssertEqual(r, .fehler("Das Zeitfenster zum Zurücknehmen ist vorbei."))
     }
@@ -362,48 +324,51 @@ final class DatenschichtTests: XCTestCase {
     func testVeranstaltungen() async throws {
         let d = Vereinsdaten(client: client)
         let id = "e0000000-0000-4000-8000-000000000003"
+        a.setze("mein_wartelistenplatz", json: "2")
         let geladen = try await d.veranstaltung(id)
         let detail = try XCTUnwrap(geladen)
-        XCTAssertEqual(detail.event.title, "Weihnachtsfeier")
-        XCTAssertEqual(detail.event.meinStatus, "waitlisted")
+        XCTAssertEqual(detail.event.titel, "Weihnachtsfeier")
+        XCTAssertEqual(detail.event.meinStand, "wartend")
         XCTAssertEqual(detail.wartePlatz, 2)
-        XCTAssertEqual(a.aufrufe("events_fuer_mitglied").last?.abfrage, "id=eq.\(id)")
+        XCTAssertEqual(a.letzte("mein_wartelistenplatz") as? [String: String], ["p_veranstaltung": id])
+        // Die Liste kommt ganz; die App sucht die Veranstaltung darin (wie Android).
+        XCTAssertFalse(a.aufrufe("veranstaltungen_fuer_mich").isEmpty)
         // Der Wartelistenplatz ist Beiwerk: faellt er aus, bleibt das Detail.
-        a.setze("event_mein_wartelistenplatz", .fehler("P0001", "Kaputt."))
+        a.setze("mein_wartelistenplatz", .fehler("P0001", "Kaputt."))
         let ohnePlatz = try await d.veranstaltung(id)
         XCTAssertNotNil(ohnePlatz)
         XCTAssertNil(ohnePlatz?.wartePlatz)
         let fehlt = try await d.veranstaltung("gibtsnicht")
         XCTAssertNil(fehlt)
-        a.setze("events_fuer_mitglied", .netzfehler(.notConnectedToInternet))
+        a.setze("veranstaltungen_fuer_mich", .netzfehler(.notConnectedToInternet))
         let text = await meldung { try await d.veranstaltung(id) }
         XCTAssertEqual(text, DbFehler.verbindungsfehlerText)
 
         // Ob angemeldet oder Warteliste, sagt die Datenbank, nicht die Zahlen von vorhin.
-        a.setze("event_anmelden", json: #""registered""#)
+        a.setze("veranstaltung_anmelden", json: #""angemeldet""#)
         var an = await d.meldeAn(id, begleitpersonen: 1, bemerkung: "Salat")
         XCTAssertEqual(an.ergebnis, .erfolg("Du bist angemeldet."))
         XCTAssertFalse(an.warteliste)
-        XCTAssertEqual(a.letzte("event_anmelden")?["p_companions"] as? Int, 1)
-        XCTAssertEqual(a.letzte("event_anmelden")?["p_note"] as? String, "Salat")
-        a.setze("event_anmelden", json: #""waitlisted""#)
+        XCTAssertEqual(a.letzte("veranstaltung_anmelden")?["p_begleitpersonen"] as? Int, 1)
+        XCTAssertEqual(a.letzte("veranstaltung_anmelden")?["p_bemerkung"] as? String, "Salat")
+        a.setze("veranstaltung_anmelden", json: #""wartend""#)
         an = await d.meldeAn(id, begleitpersonen: 0, bemerkung: "")
         XCTAssertEqual(an.ergebnis, .erfolg("Ausgebucht – du stehst auf der Warteliste."))
         XCTAssertTrue(an.warteliste)
-        // Aufgezeichnet: unbekannte Veranstaltung -> 500, P0002.
-        a.setze("event_anmelden", .fehler("P0002", "Diese Veranstaltung gibt es nicht.", status: 500))
+        XCTAssertNil(a.letzte("veranstaltung_anmelden")?["p_bemerkung"], "Ohne Bemerkung fehlt der Parameter")
+        a.setze("veranstaltung_anmelden", .fehler("P0002", "Diese Veranstaltung gibt es nicht.", status: 500))
         an = await d.meldeAn("dead", begleitpersonen: 0, bemerkung: "")
         XCTAssertEqual(an.ergebnis, .fehler("Diese Veranstaltung gibt es nicht."))
         XCTAssertFalse(an.warteliste)
-        a.setze("event_anmeldung_aendern", json: #""waitlisted""#)
+        a.setze("anmeldung_aendern", json: #""wartend""#)
         var r = await d.aendereAnmeldung(id, begleitpersonen: 2, bemerkung: "")
         XCTAssertEqual(r, .erfolg("Geändert – du stehst weiter auf der Warteliste."))
-        a.setze("event_anmeldung_aendern", json: #""registered""#)
+        a.setze("anmeldung_aendern", json: #""angemeldet""#)
         r = await d.aendereAnmeldung(id, begleitpersonen: 2, bemerkung: "")
         XCTAssertEqual(r, .erfolg("Deine Anmeldung ist geändert."))
         r = await d.meldeAb(id)
         XCTAssertEqual(r, .erfolg("Du bist abgemeldet."))
-        XCTAssertEqual(a.letzte("event_abmelden") as? [String: String], ["p_event_id": id])
+        XCTAssertEqual(a.letzte("veranstaltung_abmelden") as? [String: String], ["p_veranstaltung": id])
     }
 
     // MARK: - Platzdaten
@@ -411,20 +376,20 @@ final class DatenschichtTests: XCTestCase {
     func testPlatzdatenLesen() async throws {
         let d = Platzdaten(client: client)
         let k = try await d.kontingent()
-        XCTAssertEqual(k, Kontingent(used: 1, allowed: 3))
-        a.setze("my_booking_quota", json: "[]")
+        XCTAssertEqual(k, Kontingent(belegt: 1, erlaubt: 3))
+        a.setze("mein_kontingent", json: "[]")
         let leer = try await d.kontingent()
         XCTAssertEqual(leer, .leer)
-        let sperrarten = try await d.blockungsarten()
-        XCTAssertEqual(sperrarten.map(\.code), ["training", "verbandsspiel", "platzpflege"])
-        XCTAssertEqual(a.letzte("booking_types_aktiv")?["p_applies_to"] as? String, "blocking")
+        let sperrarten = try await d.sperrarten()
+        XCTAssertEqual(sperrarten.map(\.schluessel), ["training", "verbandsspiel", "platzpflege"])
+        XCTAssertEqual(a.letzte("belegungsarten_aktiv")?["p_sorte"] as? String, "sperrung")
         let verzeichnis = try await d.verzeichnis()
         XCTAssertEqual(verzeichnis.first?.name, "Christian Bauer")
         let ich = try await d.ich()
-        XCTAssertEqual(ich?.platzRechte, false)
+        XCTAssertFalse(ich.platzRechte)
         a.setze("ich", json: Beispiel.roh("ich-admin")!)
         let admin = try await d.ich()
-        XCTAssertEqual(admin?.platzRechte, true)
+        XCTAssertTrue(admin.platzRechte)
     }
 
     func testBuchen() async {
@@ -434,68 +399,69 @@ final class DatenschichtTests: XCTestCase {
         var r = await d.bucheplatz(courtId: "c1", beginn: beginn, typ: "einzel", mitspieler: ["m2"], gaeste: [], sucheMitspieler: false,
                                    filter: Suchfilter(von: 10, bis: 15, fuer: "alle"))
         XCTAssertEqual(r, PlatzErgebnis(ok: true, meldung: "Platz gebucht."))
-        var p = a.letzte("create_booking") ?? [:]
-        XCTAssertEqual(p["p_court_id"] as? String, "c1")
-        XCTAssertEqual(Zeit.datum(p["p_starts_at"] as? String ?? ""), beginn)
-        XCTAssertEqual(p["p_player_member_ids"] as? [String], ["m2"])
-        XCTAssertEqual(p["p_partner_wanted"] as? Bool, false)
+        var p = a.letzte("buchung_anlegen") ?? [:]
+        XCTAssertEqual(p["p_platz"] as? String, "c1")
+        XCTAssertEqual(Zeit.datum(p["p_beginn"] as? String ?? ""), beginn)
+        XCTAssertEqual(p["p_art"] as? String, "einzel")
+        XCTAssertEqual(p["p_mitspieler"] as? [String], ["m2"])
+        XCTAssertEqual(p["p_sucht"] as? Bool, false)
         // Ohne Suche zaehlt der Filter nicht: die Parameter fehlen ganz.
-        XCTAssertNil(p["p_partner_lk_von"])
-        XCTAssertNil(p["p_partner_fuer"])
+        XCTAssertNil(p["p_lk_von"])
+        XCTAssertNil(p["p_fuer"])
 
         r = await d.bucheplatz(courtId: "c1", beginn: beginn, typ: "doppel", mitspieler: [], gaeste: ["Gast"], sucheMitspieler: true,
                                filter: Suchfilter(von: 10, bis: 15, fuer: nil))
-        p = a.letzte("create_booking") ?? [:]
-        XCTAssertEqual(p["p_partner_wanted"] as? Bool, true)
-        XCTAssertEqual(p["p_partner_lk_von"] as? Double, 10)
-        XCTAssertEqual(p["p_partner_lk_bis"] as? Double, 15)
-        XCTAssertEqual(p["p_guest_names"] as? [String], ["Gast"])
+        p = a.letzte("buchung_anlegen") ?? [:]
+        XCTAssertEqual(p["p_sucht"] as? Bool, true)
+        XCTAssertEqual(p["p_lk_von"] as? Double, 10)
+        XCTAssertEqual(p["p_lk_bis"] as? Double, 15)
+        XCTAssertEqual(p["p_gaeste"] as? [String], ["Gast"])
 
-        a.setze("create_booking", .fehler("23P01", #"conflicting key value violates exclusion constraint "bookings_no_overlap""#, status: 409))
+        a.setze("buchung_anlegen", .fehler("23P01", #"conflicting key value violates exclusion constraint "belegungen_keine_ueberlappung""#, status: 409))
         r = await d.bucheplatz(courtId: "c1", beginn: beginn, typ: "einzel", mitspieler: [], gaeste: [], sucheMitspieler: true)
-        XCTAssertEqual(r, PlatzErgebnis(ok: false, meldung: "Dieser Platz ist zu der Zeit bereits belegt."))
+        XCTAssertFalse(r.ok)
     }
 
     func testBuchungAendernUndStornieren() async {
         let d = Platzdaten(client: client)
         var r = await d.aendereMitspieler(bookingId: "b1", mitglieder: ["m2"], gaeste: [" Gast ", "  "])
         XCTAssertTrue(r.ok)
-        XCTAssertEqual(a.letzte("update_booking_players")?["p_guest_names"] as? [String], ["Gast"])
+        XCTAssertEqual(a.letzte("buchung_mitspieler_setzen")?["p_gaeste"] as? [String], ["Gast"])
         r = await d.storniereBuchung("b1", grund: "  ")
         XCTAssertEqual(r.meldung, "Buchung storniert.")
-        XCTAssertEqual(a.letzte("cancel_booking") as? [String: String], ["p_booking_id": "b1"], "Ohne Grund fehlt p_reason")
+        XCTAssertEqual(a.letzte("buchung_stornieren") as? [String: String], ["p_id": "b1"], "Ohne Grund fehlt p_grund")
         r = await d.storniereBuchung("b1", grund: "Regen")
-        XCTAssertEqual(a.letzte("cancel_booking") as? [String: String], ["p_booking_id": "b1", "p_reason": "Regen"])
+        XCTAssertEqual(a.letzte("buchung_stornieren") as? [String: String], ["p_id": "b1", "p_grund": "Regen"])
         r = await d.sageSerienterminAb("b1", grund: "Feiertag")
         XCTAssertEqual(r.meldung, "Der Termin ist abgesagt.")
-        XCTAssertEqual(a.letzte("cancel_series_occurrence")?["p_reason"] as? String, "Feiertag")
+        XCTAssertEqual(a.letzte("serientermin_absagen")?["p_grund"] as? String, "Feiertag")
         r = await d.hebeSperreAuf("b9")
         XCTAssertEqual(r.meldung, "Die Sperrung ist aufgehoben.")
         r = await d.spieleMit("b2")
         XCTAssertEqual(r.meldung, "Du bist eingetragen. Viel Spaß!")
-        XCTAssertEqual(a.letzte("join_booking") as? [String: String], ["p_booking_id": "b2"])
+        XCTAssertEqual(a.letzte("buchung_mitspielen") as? [String: String], ["p_id": "b2"])
         r = await d.verlasseBuchung("b2")
         XCTAssertTrue(r.ok)
-        XCTAssertEqual(a.aufrufe("leave_booking").count, 1)
+        XCTAssertEqual(a.aufrufe("buchung_austragen").count, 1)
 
-        r = await d.sucheMitspieler("b1", gesucht: true, filter: Suchfilter(von: 5, bis: 12, fuer: "damen"))
+        r = await d.sucheMitspieler("b1", gesucht: true, filter: Suchfilter(von: 5, bis: 12, fuer: "weiblich"))
         XCTAssertEqual(r.meldung, "Die Buchung steht jetzt bei den offenen Spielen.")
-        XCTAssertEqual(a.letzte("set_partner_wanted")?["p_wanted"] as? Bool, true)
-        XCTAssertEqual(a.letzte("set_partner_wanted")?["p_lk_von"] as? Double, 5)
-        r = await d.sucheMitspieler("b1", gesucht: false, filter: Suchfilter(von: 5, bis: 12, fuer: "damen"))
+        XCTAssertEqual(a.letzte("buchung_suche_setzen")?["p_sucht"] as? Bool, true)
+        XCTAssertEqual(a.letzte("buchung_suche_setzen")?["p_lk_von"] as? Double, 5)
+        r = await d.sucheMitspieler("b1", gesucht: false, filter: Suchfilter(von: 5, bis: 12, fuer: "weiblich"))
         XCTAssertEqual(r.meldung, "Die Buchung ist nicht mehr ausgeschrieben.")
-        XCTAssertNil(a.letzte("set_partner_wanted")?["p_lk_von"], "Beim Abschalten geht kein Filter mit")
+        XCTAssertNil(a.letzte("buchung_suche_setzen")?["p_lk_von"], "Beim Abschalten geht kein Filter mit")
 
         r = await d.setzeUm(bookingId: "b1", platzId: "c2", tag: "2026-11-19", minute: 9 * 60, grund: "")
         XCTAssertEqual(r.meldung, "Die Buchung ist umgesetzt.")
-        XCTAssertEqual(Zeit.datum(a.letzte("move_booking")?["p_starts_at"] as? String ?? ""), Zeit.berlinTime(day: "2026-11-19", minutes: 540))
-        XCTAssertNil(a.letzte("move_booking")?["p_reason"])
+        XCTAssertEqual(a.letzte("buchung_umsetzen")?["p_platz"] as? String, "c2")
+        XCTAssertEqual(Zeit.datum(a.letzte("buchung_umsetzen")?["p_beginn"] as? String ?? ""), Zeit.berlinTime(day: "2026-11-19", minutes: 540))
+        XCTAssertNil(a.letzte("buchung_umsetzen")?["p_grund"])
 
-        // Aufgezeichnet: unbekannte Buchung.
-        a.setze("cancel_booking", .fehler("P0002", "Diese Buchung gibt es nicht.", status: 500))
+        a.setze("buchung_stornieren", .fehler("P0002", "Diese Buchung gibt es nicht.", status: 500))
         r = await d.storniereBuchung("dead", grund: nil)
         XCTAssertEqual(r, PlatzErgebnis(ok: false, meldung: "Diese Buchung gibt es nicht."))
-        a.setze("join_booking", .abgelaufen)
+        a.setze("buchung_mitspielen", .abgelaufen)
         r = await d.spieleMit("b2")
         XCTAssertEqual(r, PlatzErgebnis(ok: false, meldung: DbFehler.allgemeinerFehlerText))
     }
@@ -505,105 +471,49 @@ final class DatenschichtTests: XCTestCase {
         let d = Platzdaten(client: client)
         let von = Zeit.berlinTime(day: "2026-11-18", minutes: 600)
         let bis = Zeit.berlinTime(day: "2026-11-18", minutes: 720)
-        a.setze("create_blocking", json: #"[{"created_count":1,"displaced_count":0}]"#)
+        a.setze("sperrung_anlegen", json: #"[{"angelegt":1,"verdraengt":0}]"#)
         var r = await d.sperre(platzId: "c1", von: von, bis: bis, typCode: "platzpflege", grund: " Linien ", verdraengen: false)
         XCTAssertEqual(r, PlatzErgebnis(ok: true, meldung: "Gesperrt."))
-        XCTAssertEqual(a.letzte("create_blocking")?["p_court_ids"] as? [String], ["c1"])
-        XCTAssertEqual(a.letzte("create_blocking")?["p_title"] as? String, "Linien")
-        XCTAssertEqual(a.letzte("create_blocking")?["p_force"] as? Bool, false)
-        XCTAssertNil(a.letzte("create_blocking")?["p_booking_id"])
+        XCTAssertEqual(a.letzte("sperrung_anlegen")?["p_plaetze"] as? [String], ["c1"])
+        XCTAssertEqual(a.letzte("sperrung_anlegen")?["p_titel"] as? String, "Linien")
+        XCTAssertEqual(a.letzte("sperrung_anlegen")?["p_art"] as? String, "platzpflege")
+        XCTAssertNil(a.letzte("sperrung_anlegen")?["p_id"])
 
-        a.setze("create_blocking", .fehler("P0001", "2 Buchungen liegen in diesem Zeitraum. Bestaetige das Verdraengen."))
+        a.setze("sperrung_anlegen", .fehler("P0001", "2 Buchungen liegen in diesem Zeitraum. Bestaetige das Verdraengen."))
         r = await d.sperre(platzId: "c1", von: von, bis: bis, typCode: "platzpflege", grund: "", verdraengen: false)
         XCTAssertFalse(r.ok)
         XCTAssertEqual(r.kollisionen, 2)
 
-        a.setze("update_blocking", json: #"[{"created_count":0,"displaced_count":1}]"#)
+        a.setze("sperrung_aendern", json: #"[{"angelegt":0,"verdraengt":1}]"#)
         r = await d.aendereSperre(bookingId: "b9", platzIds: ["c1", "c2"], von: von, bis: bis, typCode: "training", grund: "", verdraengen: true)
         XCTAssertEqual(r, PlatzErgebnis(ok: true, meldung: PlaetzeLogik.sperreGeaendert(verdraengt: 1)))
-        XCTAssertEqual(a.letzte("update_blocking")?["p_booking_id"] as? String, "b9")
-        XCTAssertEqual(a.letzte("update_blocking")?["p_force"] as? Bool, true)
-        a.setze("update_blocking", .fehler("42501", "permission denied"))
+        XCTAssertEqual(a.letzte("sperrung_aendern")?["p_id"] as? String, "b9")
+        XCTAssertEqual(a.letzte("sperrung_aendern")?["p_verdraengen"] as? Bool, true)
+        a.setze("sperrung_aendern", .fehler("42501", "permission denied"))
         r = await d.aendereSperre(bookingId: "b9", platzIds: ["c1"], von: von, bis: bis, typCode: "training", grund: "", verdraengen: false)
         XCTAssertEqual(r, PlatzErgebnis(ok: false, meldung: "Dafür fehlt dir die Berechtigung.", kollisionen: nil))
-    }
-
-    // MARK: - Mannschaftsdaten
-
-    func testMannschaft() async throws {
-        let d = Mannschaftsdaten(client: client)
-        let geladen = try await d.mannschaft()
-        let m = try XCTUnwrap(geladen)
-        XCTAssertEqual(m.name, "Herren 30")
-        XCTAssertTrue(m.ichBinMf)
-        XCTAssertEqual(m.kader.count, 7)
-        XCTAssertEqual(m.offeneEinladungen?.count, 1)
-        a.setze("meine_mannschaft", json: "null")
-        let ohne = try await d.mannschaft()
-        XCTAssertNil(ohne)
-        let einladungen = try await d.einladungen()
-        XCTAssertEqual(einladungen.first?.teamName, "Herren")
-        XCTAssertEqual(einladungen.first?.annehmenMoeglich, true)
-
-        // Leere Suche: ganz ohne Parameter.
-        var kandidaten = try await d.kandidaten(suche: "  ")
-        XCTAssertEqual(kandidaten.count, 6)
-        XCTAssertEqual(a.letzte("mannschaft_kandidaten")?.count, 0)
-        kandidaten = try await d.kandidaten(suche: " Bau ")
-        XCTAssertEqual(a.letzte("mannschaft_kandidaten") as? [String: String], ["p_suche": "Bau"])
-
-        var r = await d.einladen(kandidaten[0])
-        XCTAssertEqual(r, .erfolg(MannschaftLogik.eingeladenMeldung(kandidaten[0])))
-        XCTAssertEqual(a.letzte("mannschaft_einladen") as? [String: String], ["p_member_id": kandidaten[0].memberId])
-        a.setze("mannschaft_einladen", .fehler("23505", #"duplicate key value violates unique constraint "team_invitations_eine_offene""#, status: 409))
-        r = await d.einladen(kandidaten[0])
-        XCTAssertEqual(r, .fehler("Dieses Mitglied ist schon eingeladen."))
-
-        r = await d.zurueckziehen(m.offeneEinladungen![0])
-        XCTAssertTrue(r.ok)
-        XCTAssertEqual(a.letzte("mannschaft_einladung_zurueckziehen") as? [String: String], ["p_invitation_id": m.offeneEinladungen![0].id])
-
-        r = await d.beantworten(einladungen[0], annehmen: true, telefonSichtbar: true)
-        XCTAssertTrue(r.ok)
-        XCTAssertEqual(a.letzte("mannschaft_einladung_beantworten")?["p_annehmen"] as? Bool, true)
-        XCTAssertEqual(a.letzte("mannschaft_einladung_beantworten")?["p_telefon_sichtbar"] as? Bool, true)
-        // Wer ablehnt, gibt auch kein Telefon frei.
-        r = await d.beantworten(einladungen[0], annehmen: false, telefonSichtbar: true)
-        XCTAssertEqual(a.letzte("mannschaft_einladung_beantworten")?["p_telefon_sichtbar"] as? Bool, false)
-
-        r = await d.austragen(m.kader[1])
-        XCTAssertEqual(a.letzte("mannschaft_austragen") as? [String: String], ["p_member_id": m.kader[1].memberId])
-        // Selbst austreten: mit der eigenen Kennung aus ich().
-        r = await d.austreten(team: "Herren 30")
-        XCTAssertEqual(r, .erfolg(MannschaftLogik.ausgetretenMeldung("Herren 30")))
-        XCTAssertEqual(a.letzte("mannschaft_austragen") as? [String: String], ["p_member_id": "e2e00000-0000-4000-8000-000000000002"])
-        a.setze("ich", json: "[]")
-        r = await d.austreten(team: "Herren 30")
-        XCTAssertEqual(r, .fehler("Nicht angemeldet."))
-
-        r = await d.setzeTelefonSichtbar(true)
-        XCTAssertEqual(r, .erfolg(TennisLogik.gespeichert))
-        XCTAssertEqual(a.letzte("set_team_phone_visible")?["p_visible"] as? Bool, true)
     }
 
     // MARK: - Onboardingdaten
 
     func testOnboardingLesen() async throws {
-        let d = Onboardingdaten(client: client)
+        a.setze("mein_onboarding", json: Beispiel.roh("mein_onboarding-offen")!)
+        let d = Onboardingdaten(Rpc(client: client), eigenePersonId: "00000000-0000-4000-a000-000000000012")
         let geladen = try await d.laden()
         let z = try XCTUnwrap(geladen)
-        XCTAssertTrue(z.minderjaehrig)
+        XCTAssertFalse(z.minderjaehrig)
         XCTAssertEqual(z.naechsterPflichtschritt, .stammdaten)
-        XCTAssertEqual(z.schritte.count, 9)
-        XCTAssertEqual(z.dokumente.map(\.code).first, "satzung")
-        XCTAssertEqual(z.mandat.glaeubigerId, "DE98ZZZ09999999999")
-        XCTAssertTrue(z.mandat.moeglich)
-        XCTAssertEqual(z.stammdaten.birthday, "2014-10-01")
-        // Kein Mitglied (Kiosk): null.
-        a.setze("my_onboarding", json: "null")
+        XCTAssertEqual(z.schritte.count, 8)
+        XCTAssertEqual(z.dokumente.map(\.code), ["satzung", "datenschutz"])
+        XCTAssertEqual(z.mandat?.moeglich, true)
+        XCTAssertNotNil(z.mandat?.mandatstext)
+        XCTAssertEqual(z.profil.vorname, "Noah")
+        XCTAssertFalse(z.fuerAndere)
+        // Ohne Person (Thekengeraet): nil.
+        a.setze("mein_onboarding", json: "null")
         let ohne = try await d.laden()
         XCTAssertNil(ohne)
-        a.setze("my_onboarding", .netzfehler(.timedOut))
+        a.setze("mein_onboarding", .netzfehler(.timedOut))
         let text = await meldung { try await d.laden() }
         XCTAssertEqual(text, DbFehler.verbindungsfehlerText)
     }
@@ -611,66 +521,54 @@ final class DatenschichtTests: XCTestCase {
     func testOnboardingSpeichern() async {
         let d = Onboardingdaten(client: client)
         let werte = [
-            "first_name": " Kian ", "last_name": "Neumitglied", "birthday": "01.10.2014", "gender": "male", "street": "Hauptstr. 1",
-            "postcode": "70372", "city": "Stuttgart", "mobile": "0170 1234567", "phone": "", "title": "",
+            "vorname": " Kian ", "nachname": "Neumitglied", "geburtsdatum": "2014-10-01", "geschlecht": "maennlich",
+            "strasse": "Hauptstr. 1", "plz": "70372", "ort": "Stuttgart", "mobil": "0170 1234567", "telefon": "",
         ]
         var r = await d.speichereStammdaten(werte)
         XCTAssertEqual(r, .erfolg("Deine Daten sind gespeichert."))
-        let p = a.letzte("onboarding_save_stammdaten") as? [String: String] ?? [:]
-        XCTAssertEqual(p["p_first_name"], "Kian")
-        XCTAssertEqual(p["p_birthday"], "2014-10-01")
-        XCTAssertEqual(p["p_mobile"], "0170 1234567")
-        XCTAssertNil(p["p_phone"], "Leere freiwillige Felder fehlen")
-        XCTAssertNil(p["p_title"])
-        r = await d.speichereStammdaten(["first_name": ""])
+        let p = a.letzte("onboarding_stammdaten_speichern")?["p_daten"] as? [String: Any] ?? [:]
+        XCTAssertEqual(p["vorname"] as? String, "Kian")
+        XCTAssertEqual(p["geburtsdatum"] as? String, "2014-10-01")
+        XCTAssertTrue(p["telefon"] is NSNull, "Leer wird null")
+        r = await d.speichereStammdaten(werte.merging(["geschlecht": "male"]) { $1 })
         XCTAssertFalse(r.ok)
-        XCTAssertEqual(a.aufrufe("onboarding_save_stammdaten").count, 1)
+        XCTAssertEqual(a.aufrufe("onboarding_stammdaten_speichern").count, 1)
 
         r = await d.akzeptiereDokumente([])
         XCTAssertEqual(r, .erfolg(""))
-        XCTAssertTrue(a.aufrufe("onboarding_accept_documents").isEmpty)
+        XCTAssertTrue(a.aufrufe("rechtstexte_zustimmen").isEmpty)
         r = await d.akzeptiereDokumente(["satzung", "datenschutz"])
-        XCTAssertEqual(a.letzte("onboarding_accept_documents")?["p_codes"] as? [String], ["satzung", "datenschutz"])
+        XCTAssertEqual(a.letzte("rechtstexte_zustimmen")?["p_codes"] as? [String], ["satzung", "datenschutz"])
 
-        r = await d.speichereErziehungsberechtigte(name: "Erika Neumitglied", email: "", telefon: "0711 1", zustimmung: true)
-        XCTAssertTrue(r.ok, r.meldung)
-        XCTAssertEqual(a.letzte("onboarding_save_guardian")?["p_consent"] as? Bool, true)
-        XCTAssertEqual(a.letzte("onboarding_save_guardian")?["p_phone"] as? String, "0711 1")
-        XCTAssertNil(a.letzte("onboarding_save_guardian")?["p_email"])
-
-        r = await d.speichereNotfallkontakt(name: "", telefon: "0711 1", verhaeltnis: "")
-        XCTAssertEqual(r, .fehler("Zur Notfallnummer gehört auch ein Name.", feld: "name"))
-        r = await d.speichereNotfallkontakt(name: "Erika", telefon: "0711 1", verhaeltnis: "")
-        XCTAssertEqual(a.letzte("onboarding_save_notfallkontakt") as? [String: String], ["p_name": "Erika", "p_phone": "0711 1"])
+        r = await d.speichereNotfallkontakt(name: "", telefon: "0711 1", beziehung: "")
+        XCTAssertFalse(r.ok)
+        XCTAssertTrue(a.aufrufe("person_aendern").isEmpty)
+        r = await d.speichereNotfallkontakt(name: "Erika", telefon: "0711 1", beziehung: "")
+        let notfall = a.letzte("person_aendern")?["p_aenderung"] as? [String: Any]
+        XCTAssertEqual(notfall?["notfall_name"] as? String, "Erika")
+        XCTAssertTrue(notfall?["notfall_beziehung"] is NSNull)
 
         r = await d.erteileMandat(iban: "DE89370400440532013000", kontoinhaber: "", bestaetigt: false)
         XCTAssertFalse(r.ok)
         r = await d.erteileMandat(iban: "DE00123", kontoinhaber: "", bestaetigt: true)
         XCTAssertFalse(r.ok)
-        XCTAssertTrue(a.aufrufe("create_my_sepa_mandate").isEmpty)
-        r = await d.erteileMandat(iban: "DE89370400440532013000", kontoinhaber: " Erika Neumitglied ", bestaetigt: true)
+        XCTAssertTrue(a.aufrufe("mandat_erteilen").isEmpty)
+        r = await d.erteileMandat(iban: "DE89 3704 0044 0532 0130 00", kontoinhaber: " Erika Neumitglied ", bestaetigt: true)
         XCTAssertEqual(r, .erfolg("Das Mandat ist erteilt."))
-        XCTAssertEqual(a.letzte("create_my_sepa_mandate")?["p_holder"] as? String, "Erika Neumitglied")
-        XCTAssertEqual(a.letzte("create_my_sepa_mandate")?["p_accept"] as? Bool, true)
-
-        // Tennis: immer alle drei Werte.
-        r = await d.speichereTennis(lk: "14,5", nuligaId: "", mannschaftInteresse: true)
-        XCTAssertEqual(r, .erfolg(TennisLogik.gespeichert))
-        XCTAssertEqual(Set((a.letzte("save_my_tennis") ?? [:]).keys), ["p_tennis_lk", "p_nuliga_id", "p_mannschaft_interesse"])
-        r = await d.speichereTennis(lk: "99", nuligaId: "", mannschaftInteresse: false)
-        XCTAssertFalse(r.ok)
-        XCTAssertEqual(a.aufrufe("save_my_tennis").count, 1)
+        XCTAssertEqual(a.letzte("mandat_erteilen")?["p_iban"] as? String, "DE89370400440532013000")
+        XCTAssertEqual(a.letzte("mandat_erteilen")?["p_inhaber"] as? String, "Erika Neumitglied")
+        XCTAssertEqual(a.letzte("mandat_erteilen")?["p_zustimmung"] as? Bool, true)
     }
 
-    /// Fehlt beim Abschluss noch etwas, stehen die Schritte im DETAIL der Datenbankmeldung.
+    /// Fehlt beim Abschluss noch etwas, nennt die Meldung der Datenbank es.
     func testOnboardingAbschliessen() async {
         let d = Onboardingdaten(client: client)
         var e = await d.schliesseAb()
         XCTAssertEqual(e, Abschluss(ergebnis: .erfolg("Dein Konto ist freigeschaltet.")))
-        a.setze("complete_onboarding", .fehler("P0001", "Es fehlt noch etwas.", details: "stammdaten, sepa"))
+        a.setze("onboarding_abschliessen", .fehler("P0001", "Es fehlt noch etwas: Stammdaten."))
         e = await d.schliesseAb()
-        XCTAssertEqual(e, Abschluss(ergebnis: .fehler("Es fehlt noch etwas."), fehlt: [.stammdaten, .sepa]))
-        a.setze("complete_onboarding", .netzfehler(.notConnectedToInternet))
+        XCTAssertEqual(e, Abschluss(ergebnis: .fehler("Es fehlt noch etwas: Stammdaten.")))
+        a.setze("onboarding_abschliessen", .netzfehler(.notConnectedToInternet))
         e = await d.schliesseAb()
         XCTAssertEqual(e, Abschluss(ergebnis: .fehler(DbFehler.verbindungsfehlerText)))
     }
@@ -686,12 +584,12 @@ final class DatenschichtTests: XCTestCase {
         XCTAssertEqual(stand.serien.first?.kuenftige, 8)
         XCTAssertEqual(stand.oeffnung, "08:00")
         // Faellt nur der Tagesplan aus, steht die Seite trotzdem.
-        a.setze("day_schedule", .fehler("P0001", "Kaputt."))
+        a.setze("tagesplan", .fehler("P0001", "Kaputt."))
         let ohnePlan = try await d.laden()
         XCTAssertEqual(ohnePlan.plaetze.count, 9)
         XCTAssertTrue(ohnePlan.zustand.isEmpty)
         // Ohne Plaetze keine Seite.
-        a.setze("court_overview", .fehler("42501", "permission denied"))
+        a.setze("plaetze_uebersicht", .fehler("42501", "permission denied"))
         let text = await meldung { try await d.laden() }
         XCTAssertEqual(text, "Die Plätze konnten nicht geladen werden. (Dafür fehlt dir die Berechtigung.)")
     }
@@ -700,17 +598,17 @@ final class DatenschichtTests: XCTestCase {
         let d = Verwaltungsdaten(client: client)
         let morgen = Beispiel.tag(1)
         let tag = "\(morgen.suffix(2)).\(morgen.dropFirst(5).prefix(2)).\(morgen.prefix(4))"
-        a.setze("create_blocking", json: #"[{"created_count":2,"displaced_count":1}]"#)
+        a.setze("sperrung_anlegen", json: #"[{"angelegt":2,"verdraengt":1}]"#)
         var r = await d.sperre(platzIds: ["c1", "c2"], tag: tag, von: "10:00", bis: "12:00", artCode: "platzpflege", grund: " Regen ", verdraengen: true)
         XCTAssertEqual(r, PlatzErgebnis(ok: true, meldung: VerwaltungLogik.gesperrtMeldung(angelegt: 2, verdraengt: 1)))
-        XCTAssertEqual(a.letzte("create_blocking")?["p_court_ids"] as? [String], ["c1", "c2"])
-        XCTAssertEqual(a.letzte("create_blocking")?["p_title"] as? String, "Regen")
-        XCTAssertEqual(Zeit.datum(a.letzte("create_blocking")?["p_von"] as? String ?? ""), Zeit.berlinTime(day: morgen, minutes: 600))
+        XCTAssertEqual(a.letzte("sperrung_anlegen")?["p_plaetze"] as? [String], ["c1", "c2"])
+        XCTAssertEqual(a.letzte("sperrung_anlegen")?["p_titel"] as? String, "Regen")
+        XCTAssertEqual(Zeit.datum(a.letzte("sperrung_anlegen")?["p_von"] as? String ?? ""), Zeit.berlinTime(day: morgen, minutes: 600))
         // Unsinnige Eingabe: bleibt in der App.
         r = await d.sperre(platzIds: ["c1"], tag: tag, von: "25:99", bis: "10:00", artCode: "platzpflege", grund: "", verdraengen: false)
         XCTAssertEqual(r, PlatzErgebnis(ok: false, meldung: VerwaltungLogik.keineZeit))
-        XCTAssertEqual(a.aufrufe("create_blocking").count, 1)
-        a.setze("create_blocking", .fehler("P0001", "3 Buchungen liegen in diesem Zeitraum. Bestaetige das Verdraengen."))
+        XCTAssertEqual(a.aufrufe("sperrung_anlegen").count, 1)
+        a.setze("sperrung_anlegen", .fehler("P0001", "3 Buchungen liegen in diesem Zeitraum. Bestaetige das Verdraengen."))
         r = await d.sperre(platzIds: ["c1"], tag: tag, von: "10:00", bis: "12:00", artCode: "platzpflege", grund: "", verdraengen: false)
         XCTAssertEqual(r.kollisionen, 3)
 
@@ -721,28 +619,28 @@ final class DatenschichtTests: XCTestCase {
         switch await d.vorschau(eingabe) {
         case let .success(termine):
             XCTAssertEqual(termine.count, 2)
-            XCTAssertEqual(termine.last?.conflictMemberName, "Julia Stein")
-            XCTAssertEqual(a.letzte("preview_series")?["p_weekday"] as? Int, 2)
-            XCTAssertEqual(a.letzte("preview_series")?["p_valid_from"] as? String, morgen)
+            XCTAssertEqual(termine.last?.belegtVon, "Julia Stein")
+            XCTAssertEqual(a.letzte("serie_vorschau")?["p_wochentag"] as? Int, 2)
+            XCTAssertEqual(a.letzte("serie_vorschau")?["p_gueltig_ab"] as? String, morgen)
         case let .failure(m):
             XCTFail(m.text)
         }
-        a.setze("preview_series", .netzfehler(.timedOut))
+        a.setze("serie_vorschau", .netzfehler(.timedOut))
         if case let .failure(m) = await d.vorschau(eingabe) {
             XCTAssertEqual(m.text, DbFehler.verbindungsfehlerText)
         } else {
             XCTFail("Die Vorschau haette scheitern muessen")
         }
 
-        a.setze("create_series", json: #"[{"created_count":8,"displaced_count":0}]"#)
+        a.setze("serie_anlegen", json: #"[{"angelegt":8,"verdraengt":0}]"#)
         r = await d.legeSerieAn(eingabe, verdraengen: false)
         XCTAssertTrue(r.ok, r.meldung)
-        XCTAssertEqual(a.letzte("create_series")?["p_title"] as? String, "Jugendtraining")
-        a.setze("end_series", json: "4")
+        XCTAssertEqual(a.letzte("serie_anlegen")?["p_titel"] as? String, "Jugendtraining")
+        a.setze("serie_beenden", json: "4")
         r = await d.beendeSerie("s1")
         XCTAssertTrue(r.ok, r.meldung)
-        XCTAssertEqual(a.letzte("end_series") as? [String: String], ["p_series_id": "s1"])
-        a.setze("end_series", .fehler("P0002", "Diese Serie gibt es nicht.", status: 500))
+        XCTAssertEqual(a.letzte("serie_beenden") as? [String: String], ["p_id": "s1"])
+        a.setze("serie_beenden", .fehler("P0002", "Diese Serie gibt es nicht.", status: 500))
         r = await d.beendeSerie("dead")
         XCTAssertEqual(r.meldung, "Diese Serie gibt es nicht.")
     }

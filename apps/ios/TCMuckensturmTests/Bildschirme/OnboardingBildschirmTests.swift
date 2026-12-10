@@ -4,17 +4,18 @@ import XCTest
 
 /// Der Onboarding-Assistent Schritt fuer Schritt (OnboardingBildfotoTest in apps/android).
 final class OnboardingBildschirmTests: BildschirmTestfall {
-    private static let reihenfolge = [
-        "passwort", "stammdaten", "rechtliches", "erziehungsberechtigte", "notfallkontakt", "sepa", "einwilligungen", "tennis",
-        "einstellungen",
-    ]
-
-    /// my_onboarding, bei dem alles vor `schritt` erledigt ist - der Assistent steht dann dort.
-    private func zustand(bis schritt: String, datei: String = "my_onboarding", _ aendern: ((inout [String: Any]) -> Void)? = nil) -> String {
-        Beispiel.objekt(datei) { o in
-            var status = o["status"] as? [String: Bool] ?? [:]
-            for s in Self.reihenfolge { status[s] = Self.reihenfolge.firstIndex(of: s)! < Self.reihenfolge.firstIndex(of: schritt)! }
-            o["status"] = status
+    /// mein_onboarding-offen (packages/core/src/beispiele), bei dem alles vor `schritt` erledigt ist - der Assistent steht dann dort.
+    private func zustand(bis schritt: OnboardingSchrittKey, _ aendern: ((inout [String: Any]) -> Void)? = nil) -> String {
+        Beispiel.objekt("mein_onboarding-offen") { o in
+            let reihenfolge = OnboardingSchrittKey.allCases.map(\.rawValue)
+            let grenze = reihenfolge.firstIndex(of: schritt.rawValue)!
+            o["schritte"] = (o["schritte"] as? [[String: Any]] ?? []).map { s in
+                var s = s
+                s["erledigt"] = (reihenfolge.firstIndex(of: s["schluessel"] as? String ?? "") ?? 99) < grenze
+                // Der gezeigte Schritt ist Pflicht, sonst springt der Assistent zum naechsten Pflichtschritt.
+                if s["schluessel"] as? String == schritt.rawValue { s["pflicht"] = true }
+                return s
+            }
             aendern?(&o)
         }
     }
@@ -27,60 +28,47 @@ final class OnboardingBildschirmTests: BildschirmTestfall {
 
     func testPasswort() async {
         let a = Attrappe()
-        a.setze("my_onboarding", json: zustand(bis: "passwort"))
+        a.setze("mein_onboarding", json: zustand(bis: .passwort))
         await pruefe("onboarding-passwort", schemata: [.hell], erwartet: [titel(.passwort), "Abmelden"]) { assistent(a) }
     }
 
     func testStammdaten() async {
         let a = Attrappe()
-        await pruefe("onboarding-stammdaten", erwartet: [titel(.stammdaten), "Kian", "Neumitglied", "Hauptstr. 1", "70372", "Stuttgart"]) {
+        a.setze("mein_onboarding", json: zustand(bis: .stammdaten))
+        await pruefe("onboarding-stammdaten", erwartet: [titel(.stammdaten), "Noah", "Brandt", "Hauptstr. 15", "70374", "Stuttgart"]) {
             assistent(a)
         }
-        XCTAssertEqual(Set(a.rpcs), ["my_onboarding"])
+        XCTAssertEqual(Set(a.rpcs), ["mein_onboarding", "mein_profil", "meine_zustimmungen", "meine_merkmale"])
     }
 
     func testRechtliches() async {
         let a = Attrappe()
-        a.setze("my_onboarding", json: zustand(bis: "rechtliches"))
+        a.setze("mein_onboarding", json: zustand(bis: .rechtliches))
         await pruefe("onboarding-rechtliches", erwartet: [titel(.rechtliches), "Satzung"]) { assistent(a) }
-    }
-
-    /// Nur bei Minderjaehrigen.
-    func testErziehungsberechtigte() async {
-        let a = Attrappe()
-        a.setze("my_onboarding", json: zustand(bis: "erziehungsberechtigte"))
-        await pruefe("onboarding-erziehungsberechtigte", schemata: [.hell], erwartet: [titel(.erziehungsberechtigte)]) { assistent(a) }
     }
 
     func testNotfallkontakt() async {
         let a = Attrappe()
-        a.setze("my_onboarding", json: zustand(bis: "notfallkontakt"))
+        a.setze("mein_onboarding", json: zustand(bis: .notfallkontakt))
         await pruefe("onboarding-notfall", schemata: [.dunkel], erwartet: [titel(.notfallkontakt)]) { assistent(a) }
     }
 
-    func testSepa() async {
+    /// Der Mandatstext kommt aus mandat_vorschau.
+    func testMandat() async {
         let a = Attrappe()
-        a.setze("my_onboarding", json: zustand(bis: "sepa"))
-        await pruefe("onboarding-sepa", erwartet: [titel(.sepa), "TC Muckensturm e.V.", "DE98ZZZ09999999999", "IBAN"]) { assistent(a) }
+        a.setze("mein_onboarding", json: zustand(bis: .mandat))
+        await pruefe("onboarding-mandat", erwartet: [titel(.mandat), "DE13ZZZ00000012345", "IBAN"]) { assistent(a) }
     }
 
-    /// Ohne Glaeubigerdaten des Vereins geht kein Mandat.
-    func testSepaOhneGlaeubiger() async {
+    /// Ohne Mandatstext: der Satz aus der Entscheidung vom 10.12.2026, kein Formular.
+    func testMandatOhneText() async {
         let a = Attrappe()
-        a.setze("my_onboarding", json: zustand(bis: "sepa") { o in
-            var mandat = o["mandat"] as! [String: Any]
-            mandat["moeglich"] = false
-            mandat["glaeubiger_id"] = NSNull()
-            o["mandat"] = mandat
+        a.setze("mein_onboarding", json: zustand(bis: .mandat) { o in
+            var m = o["mandat_vorschau"] as! [String: Any]
+            m["mandatstext"] = NSNull()
+            o["mandat_vorschau"] = m
         })
-        await pruefe("onboarding-sepa-gesperrt", schemata: [.hell], erwartet: [titel(.sepa)], nicht: ["DE98ZZZ09999999999"]) { assistent(a) }
-    }
-
-    /// Erwachsene haben den Schritt "Erziehungsberechtigte" nicht.
-    func testErwachsene() async {
-        let a = Attrappe()
-        a.setze("my_onboarding", json: zustand(bis: "erziehungsberechtigte", datei: "my_onboarding-erwachsen"))
-        await pruefe("onboarding-erwachsen", schemata: [.hell], erwartet: ["Schritt 5 von 8", titel(.sepa), "Nora Neumitglied"], nicht: [titel(.erziehungsberechtigte)]) {
+        await pruefe("onboarding-mandat-gesperrt", schemata: [.hell], erwartet: [titel(.mandat), OnboardingLogik.mandatFehlt], nicht: ["IBAN"]) {
             assistent(a)
         }
     }
@@ -141,7 +129,7 @@ final class OnboardingBildschirmTests: BildschirmTestfall {
 
     func testLadefehler() async {
         let a = Attrappe()
-        a.setze("my_onboarding", .fehler("P0001", "Dein Konto ist noch nicht eingerichtet."))
+        a.setze("mein_onboarding", .fehler("P0001", "Dein Konto ist noch nicht eingerichtet."))
         await pruefe("onboarding-fehler", schemata: [.hell], erwartet: ["Das hat nicht geklappt", "Dein Konto ist noch nicht eingerichtet.", "Noch einmal"]) {
             assistent(a)
         }
@@ -156,8 +144,7 @@ final class OnboardingBildschirmTests: BildschirmTestfall {
     /// Schon abgeschlossen (oder kein Mitglied): der Assistent verlaesst sich selbst in die Tabs.
     func testAbgeschlossenFuehrtInDieTabs() async {
         let a = Attrappe()
-        a.setze("mein_zugang", json: #"[{"zugang":true,"grund":null,"onboarding_offen":true}]"#)
-        a.setze("my_onboarding", json: Beispiel.text("my_onboarding-fertig")!)
+        a.setze("ich", json: Beispiel.objekt("ich") { $0["onboarding_offen"] = true })
         let sitzung = a.sitzung()
         sitzung.starten()
         buehne.zeige(StartAnsicht().environment(sitzung))

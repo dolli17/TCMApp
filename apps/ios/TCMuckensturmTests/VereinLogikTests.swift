@@ -3,7 +3,7 @@ import XCTest
 
 /**
  * Verein: Decoding der Modelle mit Beispiel-JSON, die Texte der Bildschirme
- * (VereinLogik, wortgleich mit getraenke.tsx und veranstaltung/[id].tsx) und
+ * (VereinLogik, wortgleich mit dem Web) und
  * der Korb im VereinZustand mit seiner Erinnerung.
  */
 final class VereinLogikTests: XCTestCase {
@@ -12,12 +12,12 @@ final class VereinLogikTests: XCTestCase {
     }
 
     private let fest = """
-    {"id":"fest","kind":"fest","title":"Saisonabschlussfest","description":null,"location":"Clubhaus",
-     "status":"published","starts_at":"2026-11-06T18:00:00+00:00","ends_at":"2026-11-06T22:30:00+00:00",
-     "registration_enabled":true,"registration_deadline":"2026-10-30T22:59:00+00:00","max_participants":80,
-     "companions_allowed":true,"fee_cents":1800,"work_hours":null,"personen":62,"warteliste":0,
-     "mein_status":"registered","meine_begleitpersonen":1,"meine_bemerkung":"vegetarisch",
-     "meine_forderung_cents":3600,"meine_forderung_status":"open"}
+    {"id":"fest","art":"fest","titel":"Saisonabschlussfest","beschreibung":null,"ort":"Clubhaus",
+     "stand":"veroeffentlicht","beginn":"2026-11-06T18:00:00+00:00","ende":"2026-11-06T22:30:00+00:00",
+     "mit_anmeldung":true,"anmeldeschluss":"2026-10-30T22:59:00+00:00","plaetze":80,
+     "begleitpersonen_erlaubt":true,"gebuehr_cent":1800,"stunden":null,"personen":62,"warteliste":0,
+     "mein_stand":"angemeldet","meine_begleitpersonen":1,"meine_bemerkung":"vegetarisch",
+     "meine_gebuehr_cent":3600,"meine_forderung_stand":"offen"}
     """
 
     private func event(_ aenderung: [String: Any] = [:]) throws -> MitgliedEvent {
@@ -34,22 +34,22 @@ final class VereinLogikTests: XCTestCase {
 
     func testEventMitEigenerForderung() throws {
         let e = try event()
-        XCTAssertEqual(e.meineForderungCents, 3600)
-        XCTAssertEqual(e.meineForderungStatus, "open")
+        XCTAssertEqual(e.meineGebuehrCent, 3600)
+        XCTAssertEqual(e.meineForderungStand, "offen")
         XCTAssertEqual(e.meineBegleitpersonen, 1)
     }
 
     func testEventOhneForderungsspalten() throws {
         // Aeltere Server liefern die Spalten nicht; die App bleibt trotzdem lesbar.
-        let e: MitgliedEvent = try lies(#"{"id":"x","starts_at":"2026-11-06T18:00:00Z","work_hours":"2.5"}"#)
-        XCTAssertNil(e.meineForderungCents)
-        XCTAssertEqual(e.workHours, 2.5)
+        let e: MitgliedEvent = try lies(#"{"id":"x","beginn":"2026-11-06T18:00:00Z","stunden":"2.5"}"#)
+        XCTAssertNil(e.meineGebuehrCent)
+        XCTAssertEqual(e.stunden, 2.5)
     }
 
     func testGetraenkekarte() throws {
         let karte: [Getraenk] = try lies("""
-        [{"id":"a","name":"Bier","category":"bier","description":"0,5 l","price_cents":250,"sort_order":1},
-         {"id":"b","name":"Wasser","category":null,"description":null,"price_cents":null,"sort_order":null}]
+        [{"id":"a","name":"Bier","kategorie":"getraenk","beschreibung":"0,5 l","preis_cent":250,"position":1},
+         {"id":"b","name":"Wasser","kategorie":null,"beschreibung":null,"preis_cent":null,"position":null}]
         """)
         XCTAssertEqual(karte.map(\.name), ["Bier", "Wasser"])
         XCTAssertEqual(VereinLogik.artikelZeile(karte[0]), "2,50\u{00A0}€ · 0,5 l")
@@ -60,21 +60,21 @@ final class VereinLogikTests: XCTestCase {
 
     func testEntnahme() throws {
         let g: EigenesGetraenk = try lies("""
-        {"id":"g","item_name":"Bier","quantity":2,"unit_price_cents":250,"total_cents":500,
-         "created_at":"2026-10-29T17:05:00+00:00","voided_at":null,"source":"kiosk"}
+        {"id":"g","getraenk_name":"Bier","menge":2,"einzelpreis_cent":250,"summe_cent":500,
+         "angelegt_am":"2026-10-29T17:05:00+00:00","storniert_am":null,"quelle":"theke"}
         """)
         XCTAssertEqual(VereinLogik.entnahmeTitel(g), "2× Bier")
         XCTAssertEqual(VereinLogik.entnahmeZeile(g), "Do., 29.10., 18:05 · Theke")
         let zurueck: EigenesGetraenk = try lies("""
-        {"id":"h","item_name":"Wasser","quantity":1,"created_at":"2026-07-01T08:00:00Z","voided_at":"2026-07-01T08:01:00Z","source":"neu"}
+        {"id":"h","getraenk_name":"Wasser","menge":1,"angelegt_am":"2026-07-01T08:00:00Z","storniert_am":"2026-07-01T08:01:00Z","quelle":"neu"}
         """)
         XCTAssertEqual(VereinLogik.entnahmeTitel(zurueck), "Wasser")
         XCTAssertEqual(VereinLogik.entnahmeZeile(zurueck), "Mi., 01.07., 10:00 · App · zurückgenommen")
     }
 
     func testQuelle() {
-        XCTAssertEqual(VereinLogik.quelleText("kiosk"), "Theke")
-        XCTAssertEqual(VereinLogik.quelleText("bar_duty"), "Thekendienst")
+        XCTAssertEqual(VereinLogik.quelleText("theke"), "Theke")
+        XCTAssertEqual(VereinLogik.quelleText("verwaltung"), "Verwaltung")
         XCTAssertEqual(VereinLogik.quelleText("app"), "App")
         XCTAssertEqual(VereinLogik.quelleText(nil), "App")
     }
@@ -85,7 +85,7 @@ final class VereinLogikTests: XCTestCase {
         XCTAssertEqual(VereinLogik.entnahmenText(0), "0 Entnahmen · wird mit der Monatsabrechnung eingezogen")
         XCTAssertEqual(VereinLogik.korbZeile(stueck: 1, betrag: 250), "1 Getränk · 2,50\u{00A0}€")
         XCTAssertEqual(VereinLogik.korbZeile(stueck: 3, betrag: 650), "3 Getränke · 6,50\u{00A0}€")
-        XCTAssertEqual(VereinLogik.stornoHinweis(15), "Eine Entnahme lässt sich 15 Minuten lang selbst zurücknehmen.")
+        XCTAssertEqual(VereinLogik.stornoHinweis, "Eine Entnahme lässt sich kurz nach dem Eintragen selbst zurücknehmen.")
         XCTAssertEqual(
             VereinLogik.erinnerung(stueck: 2, betrag: 500),
             "2 Getränke (5,00\u{00A0}€) sind noch nicht eingetragen. Gebucht wird erst mit „Eintragen“ – die Auswahl bleibt gemerkt."
@@ -93,43 +93,45 @@ final class VereinLogikTests: XCTestCase {
     }
 
     func testCanVoidSelfOhneZeitpunkt() {
-        XCTAssertFalse(Getraenke.canVoidSelf(createdAt: nil, voidedAt: nil, fensterMinuten: 15, now: vorher))
-        XCTAssertFalse(Getraenke.canVoidSelf(createdAt: "kaputt", voidedAt: nil, fensterMinuten: 15, now: vorher))
+        XCTAssertFalse(Getraenke.canVoidSelf(storniertAm: nil, stornierbarBis: nil, now: vorher))
+        XCTAssertFalse(Getraenke.canVoidSelf(storniertAm: nil, stornierbarBis: "kaputt", now: vorher))
+        XCTAssertTrue(Getraenke.canVoidSelf(storniertAm: nil, stornierbarBis: "2026-10-20T10:05:00Z", now: vorher))
+        XCTAssertFalse(Getraenke.canVoidSelf(storniertAm: "2026-10-20T09:59:00Z", stornierbarBis: "2026-10-20T10:05:00Z", now: vorher))
     }
 
     // MARK: - Veranstaltung im Detail
 
     func testBelegungAnteil() throws {
         XCTAssertEqual(try XCTUnwrap(Veranstaltungen.eventBelegungAnteil(try event())), 0.775, accuracy: 0.0001)
-        XCTAssertNil(Veranstaltungen.eventBelegungAnteil(try event(["max_participants": NSNull()])))
+        XCTAssertNil(Veranstaltungen.eventBelegungAnteil(try event(["plaetze": NSNull()])))
         XCTAssertEqual(Veranstaltungen.eventBelegungAnteil(try event(["personen": 90])), 1)
     }
 
     func testDabeiNurOhneAbsage() throws {
         XCTAssertTrue(VereinLogik.dabei(try event()))
-        XCTAssertFalse(VereinLogik.dabei(try event(["status": "cancelled"])))
-        XCTAssertFalse(VereinLogik.dabei(try event(["mein_status": "cancelled"])))
-        XCTAssertTrue(VereinLogik.dabei(try event(["mein_status": "waitlisted"])))
+        XCTAssertFalse(VereinLogik.dabei(try event(["stand": "abgesagt"])))
+        XCTAssertFalse(VereinLogik.dabei(try event(["mein_stand": "abgemeldet"])))
+        XCTAssertTrue(VereinLogik.dabei(try event(["mein_stand": "wartend"])))
     }
 
     func testForderung() {
-        XCTAssertEqual(VereinLogik.forderungText(status: "open"), "steht in deinem Konto unter „Offen“")
-        XCTAssertEqual(VereinLogik.forderungText(status: "returned"), "steht in deinem Konto unter „Offen“")
-        XCTAssertEqual(VereinLogik.forderungText(status: "submitted"), "ist im Einzug")
+        XCTAssertEqual(VereinLogik.forderungText(stand: "offen"), "steht in deinem Konto unter „Offen“")
+        XCTAssertEqual(VereinLogik.forderungText(stand: "ruecklaeufer"), "steht in deinem Konto unter „Offen“")
+        XCTAssertEqual(VereinLogik.forderungText(stand: "eingezogen"), "ist im Einzug")
     }
 
     func testKnoepfeUndFragen() throws {
         let e = try event()
         XCTAssertEqual(VereinLogik.aenderungKnopf(e, begleitpersonen: 2), "Änderung sichern · 54,00\u{00A0}€")
-        XCTAssertEqual(VereinLogik.aenderungKnopf(try event(["mein_status": "waitlisted"]), begleitpersonen: 2), "Änderung sichern")
+        XCTAssertEqual(VereinLogik.aenderungKnopf(try event(["mein_stand": "wartend"]), begleitpersonen: 2), "Änderung sichern")
         XCTAssertEqual(VereinLogik.abmeldenFrage(e, now: vorher), "Wirklich abmelden?")
         XCTAssertEqual(
             VereinLogik.abmeldenFrage(e, now: nachSchluss),
             "Der Anmeldeschluss ist vorbei – die Gebühr bleibt trotzdem fällig. Wirklich abmelden?"
         )
-        XCTAssertEqual(VereinLogik.abmeldenFrage(try event(["mein_status": "waitlisted"]), now: nachSchluss), "Wirklich abmelden?")
+        XCTAssertEqual(VereinLogik.abmeldenFrage(try event(["mein_stand": "wartend"]), now: nachSchluss), "Wirklich abmelden?")
         XCTAssertEqual(VereinLogik.begleitHinweis(e), "je 18,00\u{00A0}€")
-        XCTAssertEqual(VereinLogik.begleitHinweis(try event(["fee_cents": NSNull()])), "Familie, Freunde")
+        XCTAssertEqual(VereinLogik.begleitHinweis(try event(["gebuehr_cent": NSNull()])), "Familie, Freunde")
         XCTAssertEqual(
             VereinLogik.preisHinweis(e),
             "Auch für Begleitpersonen. Mit der Anmeldung steht der Betrag in deinem Konto und wird per Lastschrift eingezogen."
@@ -139,10 +141,10 @@ final class VereinLogikTests: XCTestCase {
     }
 
     func testNichtsZuTun() throws {
-        XCTAssertEqual(VereinLogik.nichtsZuTun(try event(["status": "cancelled"]), now: vorher), "Diese Veranstaltung ist abgesagt.")
+        XCTAssertEqual(VereinLogik.nichtsZuTun(try event(["stand": "abgesagt"]), now: vorher), "Diese Veranstaltung ist abgesagt.")
         XCTAssertEqual(VereinLogik.nichtsZuTun(try event(), now: danach), "Diese Veranstaltung ist vorbei.")
         XCTAssertEqual(
-            VereinLogik.nichtsZuTun(try event(["registration_enabled": false]), now: vorher),
+            VereinLogik.nichtsZuTun(try event(["mit_anmeldung": false]), now: vorher),
             "Ohne Anmeldung – komm einfach vorbei."
         )
         XCTAssertEqual(VereinLogik.nichtsZuTun(try event(), now: nachSchluss), "Der Anmeldeschluss ist vorbei.")
@@ -155,7 +157,7 @@ final class VereinLogikTests: XCTestCase {
     func testMarken() throws {
         XCTAssertEqual(VereinLogik.marken(try event(), now: vorher).map(\.text), ["Fest"])
         XCTAssertEqual(VereinLogik.marken(try event(), now: danach).map(\.text), ["Fest", "Abgeschlossen"])
-        XCTAssertEqual(VereinLogik.marken(try event(["status": "cancelled"]), now: vorher).map(\.text), ["Fest", "Abgesagt"])
+        XCTAssertEqual(VereinLogik.marken(try event(["stand": "abgesagt"]), now: vorher).map(\.text), ["Fest", "Abgesagt"])
     }
 
     // MARK: - Korb und Erinnerung
@@ -165,7 +167,7 @@ final class VereinLogikTests: XCTestCase {
         UserDefaults.standard.removeObject(forKey: VereinZustand.reiterSchluessel)
         let z = VereinZustand()
         XCTAssertEqual(z.reiter, .getraenke)
-        z.karte = try lies(#"[{"id":"bier","name":"Bier","price_cents":250},{"id":"wasser","name":"Wasser","price_cents":150}]"#)
+        z.karte = try lies(#"[{"id":"bier","name":"Bier","preis_cent":250},{"id":"wasser","name":"Wasser","preis_cent":150}]"#)
 
         z.wechsle(zu: .veranstaltungen)
         XCTAssertNil(z.erinnerung, "leerer Korb: keine Rueckfrage")

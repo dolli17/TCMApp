@@ -1,19 +1,34 @@
-[
- {
-  "first_name": "Noah",
-  "last_name": "Brandt",
-  "title": null,
-  "phone": null,
-  "mobile": "0170 1234567",
-  "street": "Hauptstr. 15",
-  "postcode": "70374",
-  "city": "Stuttgart",
-  "emergency_contact_name": "Erika Mustermann",
-  "emergency_contact_phone": null,
-  "emergency_contact_relation": "Mutter",
-  "membership_number": "0360",
-  "member_since": "1994-12-08",
-  "team_name": "Herren 30",
-  "is_team_captain": true
+{
+ "id": "e2e00000-0000-4000-8000-000000000002",
+ "vorname": "Noah",
+ "nachname": "Brandt",
+ "titel": null,
+ "anrede": "herr",
+ "geschlecht": "maennlich",
+ "geburtsdatum": "1980-05-12",
+ "email": "noah@tcm.local",
+ "telefon": null,
+ "mobil": "0170 1234567",
+ "strasse": "Hauptstr. 15",
+ "plz": "70374",
+ "ort": "Stuttgart",
+ "land": "DE",
+ "staatsangehoerigkeit": null,
+ "notfall_name": "Erika Mustermann",
+ "notfall_telefon": null,
+ "notfall_beziehung": "Mutter",
+ "lk": "14,5",
+ "nuliga_id": null,
+ "hat_zugang": true,
+ "minderjaehrig": false,
+ "mitglied": true,
+ "mitgliedschaft": {
+  "nummer": "0360",
+  "beginn": "1994-12-08",
+  "ende": null,
+  "spielrecht": "eigener_verein",
+  "spielrecht_seit": null,
+  "gekuendigt_am": null,
+  "kuendigung_bestaetigt_am": null
  }
-]
+}

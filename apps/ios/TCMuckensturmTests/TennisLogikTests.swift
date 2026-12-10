@@ -2,127 +2,60 @@ import XCTest
 @testable import TCMuckensturm
 
 /**
- * Konto, Bereich "Tennis": Uebersicht, Pruefung vor save_my_tennis (immer
- * alle drei Werte, LK normalisiert wie im Onboarding) und der Entwurf.
+ * Konto, Bereich "Tennis": Uebersicht aus mein_profil (lk, nuliga_id), Pruefung
+ * vor person_aendern (Profil.tennisEingabePruefen, LK normalisiert wie im
+ * Onboarding) und der Entwurf.
  */
 final class TennisLogikTests: XCTestCase {
-    private func tennis(_ lk: String?, _ nuliga: String?, _ interesse: Bool) -> OnboardingZustand.Tennis {
-        OnboardingZustand.Tennis(tennisLk: lk, nuligaId: nuliga, mannschaftInteresse: interesse)
+    private func profil(_ lk: String?, _ nuliga: String?) -> MeinProfil {
+        var o: [String: Any] = ["id": "p1", "vorname": "Anna", "nachname": "Aufschlag"]
+        o["lk"] = lk ?? NSNull()
+        o["nuliga_id"] = nuliga ?? NSNull()
+        let text = String(decoding: try! JSONSerialization.data(withJSONObject: o), as: UTF8.self)
+        return Profil.meinProfilLesen(Leser.parse(text))
     }
 
-    // MARK: - Uebersicht
-
     func testUebersichtAlles() {
-        XCTAssertEqual(
-            TennisLogik.uebersicht(tennis("LK14,5", "12345678", true)),
-            "LK14,5 · nuLiga 12345678 · Interesse an Mannschaft"
-        )
+        XCTAssertEqual(TennisLogik.uebersicht(profil("LK14,5", "12345678")), "LK14,5 · nuLiga 12345678")
     }
 
     func testUebersichtTeilweise() {
-        XCTAssertEqual(TennisLogik.uebersicht(tennis("LK12", nil, false)), "LK12")
-        XCTAssertEqual(TennisLogik.uebersicht(tennis(nil, " 987 ", false)), "nuLiga 987")
-        XCTAssertEqual(TennisLogik.uebersicht(tennis("", "", true)), "Interesse an Mannschaft")
+        XCTAssertEqual(TennisLogik.uebersicht(profil("LK12", nil)), "LK12,0")
+        XCTAssertEqual(TennisLogik.uebersicht(profil(nil, " 987 ")), "nuLiga 987")
     }
 
     func testUebersichtLeer() {
         XCTAssertEqual(TennisLogik.uebersicht(nil), "Noch keine Angaben")
-        XCTAssertEqual(TennisLogik.uebersicht(tennis(nil, nil, false)), "Noch keine Angaben")
-        XCTAssertEqual(TennisLogik.uebersicht(tennis("  ", "", false)), "Noch keine Angaben")
+        XCTAssertEqual(TennisLogik.uebersicht(profil(nil, nil)), "Noch keine Angaben")
+        XCTAssertEqual(TennisLogik.uebersicht(profil("  ", "")), "Noch keine Angaben")
     }
 
     /// Vom Vorstand anders geschrieben: lesbar wird normalisiert, sonst wie gespeichert.
     func testUebersichtFremdeSchreibweise() {
-        XCTAssertEqual(TennisLogik.uebersicht(tennis("14.5", nil, false)), "LK14,5")
-        XCTAssertEqual(TennisLogik.uebersicht(tennis("LK 30", nil, false)), "LK 30")
+        XCTAssertEqual(TennisLogik.uebersicht(profil("14.5", nil)), "LK14,5")
     }
 
-    // MARK: - Pruefung
-
-    func testPruefeNormalisiertUndSchicktAlles() {
-        XCTAssertEqual(
-            TennisLogik.pruefe(lk: " lk 14.5 ", nuligaId: " 12345678 ", mannschaftInteresse: true),
-            .ok(TennisEingabe(tennisLk: "LK14,5", nuligaId: "12345678", mannschaftInteresse: true))
-        )
+    func testPruefeNormalisiert() {
+        XCTAssertEqual(Profil.tennisEingabePruefen(lk: " lk 14.5 ", nuligaId: " 12345678 "), .ok(lk: "LK14,5", nuligaId: "12345678"))
     }
 
-    /// Leer ist erlaubt und geht als "" mit (in der Datenbank null), das Interesse bleibt erhalten.
+    /// Leer geht als nil mit und loescht.
     func testPruefeLeer() {
-        XCTAssertEqual(
-            TennisLogik.pruefe(lk: "", nuligaId: "  ", mannschaftInteresse: true),
-            .ok(TennisEingabe(tennisLk: "", nuligaId: "", mannschaftInteresse: true))
-        )
-        XCTAssertEqual(
-            TennisLogik.pruefe(lk: "", nuligaId: "", mannschaftInteresse: false),
-            .ok(TennisEingabe(tennisLk: "", nuligaId: "", mannschaftInteresse: false))
-        )
-    }
-
-    func testPruefeLkFalsch() {
-        for falsch in ["26", "0,9", "12,34", "abc", "LK"] {
-            XCTAssertEqual(
-                TennisLogik.pruefe(lk: falsch, nuligaId: "", mannschaftInteresse: false),
-                .fehler(LkEingabe.fehlerText, feld: TennisLogik.feldLk),
-                falsch
-            )
-        }
-    }
-
-    func testPruefeLkGrenzen() {
-        XCTAssertEqual(
-            TennisLogik.pruefe(lk: "1", nuligaId: "", mannschaftInteresse: false),
-            .ok(TennisEingabe(tennisLk: "LK1", nuligaId: "", mannschaftInteresse: false))
-        )
-        XCTAssertEqual(
-            TennisLogik.pruefe(lk: "25,0", nuligaId: "", mannschaftInteresse: false),
-            .ok(TennisEingabe(tennisLk: "LK25", nuligaId: "", mannschaftInteresse: false))
-        )
+        XCTAssertEqual(Profil.tennisEingabePruefen(lk: "", nuligaId: "  "), .ok(lk: nil, nuligaId: nil))
     }
 
     func testPruefeNuligaLaenge() {
         let genau = String(repeating: "1", count: 40)
-        XCTAssertEqual(
-            TennisLogik.pruefe(lk: "", nuligaId: genau, mannschaftInteresse: false),
-            .ok(TennisEingabe(tennisLk: "", nuligaId: genau, mannschaftInteresse: false))
-        )
-        XCTAssertEqual(
-            TennisLogik.pruefe(lk: "", nuligaId: genau + "1", mannschaftInteresse: false),
-            .fehler(TennisLogik.nuligaZuLang, feld: TennisLogik.feldNuliga)
-        )
-        // Leerzeichen aussen zaehlen nicht mit.
-        XCTAssertEqual(
-            TennisLogik.pruefe(lk: "", nuligaId: " \(genau) ", mannschaftInteresse: false),
-            .ok(TennisEingabe(tennisLk: "", nuligaId: genau, mannschaftInteresse: false))
-        )
+        XCTAssertEqual(Profil.tennisEingabePruefen(lk: "", nuligaId: genau), .ok(lk: nil, nuligaId: genau))
+        XCTAssertEqual(Profil.tennisEingabePruefen(lk: "", nuligaId: genau + "1"), .fehler(Profil.nuligaIdFehler))
     }
-
-    /// Die LK wird vor der nuLiga-ID geprueft.
-    func testPruefeReihenfolge() {
-        XCTAssertEqual(
-            TennisLogik.pruefe(lk: "99", nuligaId: String(repeating: "x", count: 41), mannschaftInteresse: false),
-            .fehler(LkEingabe.fehlerText, feld: TennisLogik.feldLk)
-        )
-    }
-
-    // MARK: - Entwurf
 
     func testEntwurf() {
-        let e = TennisLogik.entwurf(tennis("LK14,5", "123", true))
+        let e = TennisLogik.entwurf(profil("LK14,5", "123"))
         XCTAssertEqual(e.lk, "LK14,5")
         XCTAssertEqual(e.nuliga, "123")
-        XCTAssertTrue(e.interesse)
         let leer = TennisLogik.entwurf(nil)
         XCTAssertEqual(leer.lk, "")
         XCTAssertEqual(leer.nuliga, "")
-        XCTAssertFalse(leer.interesse)
-    }
-
-    // MARK: - Decoding
-
-    /// So liefert my_onboarding() den Tennis-Teil auch nach dem Onboarding.
-    func testDecodingTennis() throws {
-        let json = #"{"tennis_lk":"LK14,5","nuliga_id":null,"mannschaft_interesse":true}"#
-        let t = try JSONDecoder().decode(OnboardingZustand.Tennis.self, from: Data(json.utf8))
-        XCTAssertEqual(t, tennis("LK14,5", nil, true))
     }
 }

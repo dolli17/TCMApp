@@ -47,7 +47,7 @@ struct SchrittPasswort: View {
     @State private var fehler: Profil.Fehler?
 
     var body: some View {
-        if k.zustand.status[OnboardingSchrittKey.passwort.rawValue] == true {
+        if k.zustand.erledigt(.passwort) {
             SchrittHinweis(text: "Dein Passwort ist gesetzt.", ok: true)
                 .fuss(OnboardingAktionen(k: k, speichern: k.weiter))
         } else {
@@ -97,32 +97,32 @@ struct SchrittStammdaten: View {
         Group {
             Section {
                 HStack(alignment: .top, spacing: 10) {
-                    feld("first_name", "Vorname", inhalt: .givenName, gross: .words)
-                    feld("last_name", "Nachname", inhalt: .familyName, gross: .words)
+                    feld("vorname", "Vorname", inhalt: .givenName, gross: .words)
+                    feld("nachname", "Nachname", inhalt: .familyName, gross: .words)
                 }
-                feld("title", "Titel", platzhalter: "Optional", inhalt: .namePrefix)
-                Geburtstag(text: wert("birthday"), fehler: fehlerText("birthday"))
+                feld("titel", "Titel", platzhalter: "Optional", inhalt: .namePrefix)
+                Geburtstag(text: wert("geburtsdatum"), fehler: fehlerText("geburtsdatum"))
                 Text("Geschlecht").font(.caption).foregroundStyle(Farbe.ink2).padding(.top, 4).accessibilityHidden(true)
-                WahlFelder(optionen: OnboardingLogik.geschlechter.map { ($0.wert, $0.label) }, auswahl: wert("gender"))
+                WahlFelder(optionen: OnboardingLogik.geschlechter.map { ($0.wert, $0.label) }, auswahl: wert("geschlecht"))
                     .accessibilityElement(children: .contain)
                     .accessibilityLabel("Geschlecht")
-                if let f = fehlerText("gender") { FeldFehler(text: f) }
+                if let f = fehlerText("geschlecht") { FeldFehler(text: f) }
             } header: {
                 KleinKopf(titel: "Person").padding(.top, 6)
             }
             Section {
-                feld("street", "Straße", inhalt: .streetAddressLine1, gross: .words)
+                feld("strasse", "Straße", inhalt: .streetAddressLine1, gross: .words)
                 HStack(alignment: .top, spacing: 10) {
-                    feld("postcode", "PLZ", inhalt: .postalCode, tastatur: .numberPad).frame(width: 110)
-                    feld("city", "Ort", inhalt: .addressCity, gross: .words)
+                    feld("plz", "PLZ", inhalt: .postalCode, tastatur: .numberPad).frame(width: 110)
+                    feld("ort", "Ort", inhalt: .addressCity, gross: .words)
                 }
             } header: {
                 KleinKopf(titel: "Adresse").padding(.top, 10)
             }
             Section {
-                feld("phone", "Telefon", platzhalter: "Festnetz", inhalt: .telephoneNumber, tastatur: .phonePad)
-                feld("mobile", "Mobil", inhalt: .telephoneNumber, tastatur: .phonePad)
-                RahmenFeld(label: "E-Mail", text: .constant(k.zustand.stammdaten.email ?? ""), gesperrt: true)
+                feld("telefon", "Telefon", platzhalter: "Festnetz", inhalt: .telephoneNumber, tastatur: .phonePad)
+                feld("mobil", "Mobil", inhalt: .telephoneNumber, tastatur: .phonePad)
+                RahmenFeld(label: "E-Mail", text: .constant(k.zustand.profil.email ?? ""), gesperrt: true)
             } header: {
                 KleinKopf(titel: "Kontakt").padding(.top, 10)
             } footer: {
@@ -132,12 +132,21 @@ struct SchrittStammdaten: View {
             }
         }
         .fuss(OnboardingAktionen(k: k) {
-            let r = await k.daten.speichereStammdaten(werte)
+            // Erst am Feld pruefen, dann mit dem Geburtsdatum als JJJJ-MM-TT speichern.
+            var senden = werte
+            switch OnboardingLogik.pruefeStammdaten(werte) {
+            case let .fehler(f):
+                fehler = f
+                return .erfolg("")
+            case let .ok(geburtstag):
+                senden["geburtsdatum"] = geburtstag
+            }
+            let r = await k.daten.speichereStammdaten(senden)
             fehler = r.feld.map { Profil.Fehler(feld: $0, meldung: r.meldung) }
             if !r.ok { return fehler == nil ? r : .erfolg("") }
             return await k.weiter()
         })
-        .onAppear { if werte.isEmpty { werte = OnboardingLogik.stammdatenWerte(k.zustand.stammdaten) } }
+        .onAppear { if werte.isEmpty { werte = OnboardingLogik.stammdatenWerte(k.zustand.profil) } }
     }
 
     private func wert(_ name: String) -> Binding<String> {
@@ -222,79 +231,23 @@ struct SchrittRechtliches: View {
             ForEach(Array(k.zustand.dokumente.enumerated()), id: \.element.code) { i, d in
                 Trenner(einzug: 0)
                 HakenZeile(
-                    text: OnboardingLogik.zustimmungstext(code: d.code, titel: d.title),
-                    wort: d.title,
+                    text: OnboardingLogik.zustimmungstext(code: d.code, titel: d.titel ?? d.code),
+                    wort: d.titel ?? d.code,
                     link: sitzung.umgebung.webLink("/\(d.code)"),
                     fassung: OnboardingLogik.fassung(d),
-                    an: Binding(get: { haken[d.code] ?? (d.zugestimmtAm != nil) }, set: { haken[d.code] = $0 }),
-                    gesperrt: d.zugestimmtAm != nil
+                    an: Binding(get: { haken[d.code] ?? !d.offen }, set: { haken[d.code] = $0 }),
+                    gesperrt: !d.offen
                 )
             }
         }
         .fuss(OnboardingAktionen(k: k) {
             let dokumente = k.zustand.dokumente
-            if dokumente.contains(where: { !(haken[$0.code] ?? ($0.zugestimmtAm != nil)) }) {
+            if dokumente.contains(where: { !(haken[$0.code] ?? !$0.offen) }) {
                 return .fehler(OnboardingLogik.alleZustimmen)
             }
-            let r = await k.daten.akzeptiereDokumente(dokumente.filter { $0.zugestimmtAm == nil }.map(\.code))
+            let r = await k.daten.akzeptiereDokumente(dokumente.filter(\.offen).map(\.code))
             return r.ok ? await k.weiter() : r
         })
-    }
-}
-
-// MARK: - Erziehungsberechtigte
-
-struct SchrittErziehungsberechtigte: View {
-    let k: OnboardingKontext
-
-    @State private var name = ""
-    @State private var email = ""
-    @State private var telefon = ""
-    @State private var zustimmung = false
-    @State private var fehler: Profil.Fehler?
-    @State private var bereit = false
-
-    var body: some View {
-        Group {
-            Section {
-                FormFeld(label: "Name", text: feld("name", $name), fehler: fehlerText("name"), inhaltsTyp: .name, gross: .words)
-                FormFeld(label: "E-Mail", text: feld("email", $email), fehler: fehlerText("email"), inhaltsTyp: .emailAddress,
-                         tastatur: .emailAddress, gross: .never)
-                FormFeld(label: "Telefon", text: feld("email", $telefon), inhaltsTyp: .telephoneNumber, tastatur: .phonePad)
-            } footer: {
-                Text("E-Mail oder Telefon genügt.").font(.footnote).foregroundStyle(Farbe.ink2)
-            }
-            Section {
-                OnboardingSchalter(
-                    label: "Zustimmung zur Mitgliedschaft",
-                    beschreibung: "Die erziehungsberechtigte Person ist damit einverstanden, dass \(k.zustand.stammdaten.firstName ?? "") Mitglied im Verein ist.",
-                    an: $zustimmung
-                )
-            }
-        }
-        .fuss(OnboardingAktionen(k: k) {
-            let r = await k.daten.speichereErziehungsberechtigte(name: name, email: email, telefon: telefon, zustimmung: zustimmung)
-            fehler = r.feld.map { Profil.Fehler(feld: $0, meldung: r.meldung) }
-            if !r.ok { return fehler == nil ? r : .erfolg("") }
-            return await k.weiter()
-        })
-        .onAppear {
-            guard !bereit else { return }
-            bereit = true
-            let e = k.zustand.erziehungsberechtigte
-            (name, email, telefon, zustimmung) = (e.name ?? "", e.email ?? "", e.phone ?? "", e.zustimmungAm != nil)
-        }
-    }
-
-    private func feld(_ name: String, _ wert: Binding<String>) -> Binding<String> {
-        Binding(get: { wert.wrappedValue }, set: {
-            if fehler?.feld == name { fehler = nil }
-            wert.wrappedValue = $0
-        })
-    }
-
-    private func fehlerText(_ name: String) -> String? {
-        fehler?.feld == name ? fehler?.meldung : nil
     }
 }
 
@@ -305,7 +258,7 @@ struct SchrittNotfallkontakt: View {
 
     @State private var name = ""
     @State private var telefon = ""
-    @State private var verhaeltnis = ""
+    @State private var beziehung = ""
     @State private var fehler: String?
     @State private var bereit = false
 
@@ -317,24 +270,24 @@ struct SchrittNotfallkontakt: View {
                 fehler: fehler, inhaltsTyp: .name, gross: .words
             )
             FormFeld(label: "Telefon", text: $telefon, inhaltsTyp: .telephoneNumber, tastatur: .phonePad)
-            FormFeld(label: "Verhältnis", text: $verhaeltnis, platzhalter: "etwa Mutter, Partner")
+            FormFeld(label: "Beziehung", text: $beziehung, platzhalter: "etwa Mutter, Partner")
         }
         .fuss(OnboardingAktionen(k: k) {
-            let r = await k.daten.speichereNotfallkontakt(name: name, telefon: telefon, verhaeltnis: verhaeltnis)
+            let r = await k.daten.speichereNotfallkontakt(name: name, telefon: telefon, beziehung: beziehung)
             if r.feld != nil { fehler = r.meldung; return .erfolg("") }
             return r.ok ? await k.weiter() : r
         })
         .onAppear {
             guard !bereit else { return }
             bereit = true
-            (name, telefon, verhaeltnis) = OnboardingLogik.notfallVorbelegung(k.zustand)
+            (name, telefon, beziehung) = OnboardingLogik.notfall(k.zustand.profil)
         }
     }
 }
 
-// MARK: - SEPA
+// MARK: - Mandat
 
-struct SchrittSepa: View {
+struct SchrittMandat: View {
     let k: OnboardingKontext
 
     @State private var kontoinhaber: String?
@@ -343,15 +296,23 @@ struct SchrittSepa: View {
 
     var body: some View {
         let m = k.zustand.mandat
-        if m.vorhanden {
-            SchrittHinweis(text: "Für dich liegt ein SEPA-Mandat vor (Mandatsreferenz \(m.referenz ?? "–")). Ändern kann es der Vorstand.", ok: true)
-                .fuss(OnboardingAktionen(k: k, weiterText: "Konto freischalten", speichern: k.weiter))
-        } else if !m.moeglich {
+        if k.zustand.erledigt(.mandat) {
+            SchrittHinweis(text: "Für dich liegt ein SEPA-Mandat vor. Ändern kann es der Vorstand.", ok: true)
+                .fuss(OnboardingAktionen(k: k, speichern: k.weiter))
+        } else if k.zustand.fuerAndere {
+            // Wer zahlt, erteilt das Mandat selbst: fuer ein Kind der Elternteil (mandat_erteilen ohne Kopf).
+            SchrittHinweis(text: OnboardingLogik.mandatFuerKind, warnung: true)
+                .fuss(OnboardingAktionen(k: k, speichern: k.weiter))
+        } else if m?.moeglich != true {
             SchrittHinweis(
                 text: "Die Gläubigerdaten des Vereins fehlen noch, deshalb lässt sich das Mandat gerade nicht erteilen. Bitte wende dich an den Vorstand.",
                 warnung: true
             )
             .fuss(OnboardingAktionen(k: k, gesperrt: true, speichern: k.weiter))
+        } else if OnboardingLogik.mandatstext(m) == nil {
+            // Ohne Mandatstext kein Mandat (Entscheidung vom 10.12.2026).
+            SchrittHinweis(text: OnboardingLogik.mandatFehlt, warnung: true)
+                .fuss(OnboardingAktionen(k: k, gesperrt: true, speichern: k.weiter))
         } else {
             // Erst die Angaben, dann der Mandatstext, darunter die Zustimmung.
             Group {
@@ -370,18 +331,18 @@ struct SchrittSepa: View {
                 Section {
                     FormFeld(
                         label: "Kontoinhaber",
-                        text: Binding(get: { kontoinhaber ?? m.kontoinhaberVorschlag ?? "" }, set: { kontoinhaber = $0 }),
+                        text: Binding(get: { kontoinhaber ?? m?.inhaber ?? "" }, set: { kontoinhaber = $0 }),
                         inhaltsTyp: .name,
                         gross: .words
                     )
                     FormFeld(label: "IBAN", text: $iban, platzhalter: "DE…", tastatur: .asciiCapable, gross: .characters)
                 } footer: {
-                    if k.zustand.minderjaehrig {
+                    if m?.volljaehrig == false {
                         Text("Bei Kindern ist der Kontoinhaber ein Elternteil.").font(.footnote).foregroundStyle(Farbe.ink2)
                     }
                 }
                 Section {
-                    Text(OnboardingLogik.mandatstext(m))
+                    Text(OnboardingLogik.mandatstext(m) ?? "")
                         .font(.footnote)
                         .foregroundStyle(Farbe.ink2)
                         .textSelection(.enabled)
@@ -416,7 +377,7 @@ struct SchrittSepa: View {
             }
             .fuss(OnboardingAktionen(k: k, weiterText: "Mandat erteilen") {
                 let r = await k.daten.erteileMandat(
-                    iban: iban, kontoinhaber: kontoinhaber ?? m.kontoinhaberVorschlag ?? "", bestaetigt: bestaetigt
+                    iban: iban, kontoinhaber: kontoinhaber ?? m?.inhaber ?? "", bestaetigt: bestaetigt
                 )
                 return r.ok ? await k.weiter() : r
             })
@@ -444,18 +405,17 @@ struct SchrittEinwilligungen: View {
             ForEach(merkmale, id: \.code) { m in
                 OnboardingSchalter(
                     label: m.name,
-                    beschreibung: m.description,
+                    beschreibung: m.beschreibung,
                     an: Binding(get: { wahl[m.code] ?? m.gesetzt }, set: { wahl[m.code] = $0 })
                 )
             }
         }
         .fuss(OnboardingAktionen(k: k) {
             // Nur was sich geaendert hat; ein boolesches Merkmal ist "ja", sobald die Zeile existiert.
-            let konto = Kontodaten(client: sitzung.client)
             for m in merkmale {
                 let neu = wahl[m.code] ?? m.gesetzt
                 if neu == m.gesetzt { continue }
-                let r = neu ? await konto.setzeMerkmal(code: m.code, option: "true") : await konto.entferneMerkmal(code: m.code)
+                let r = neu ? await k.daten.setzeMerkmal(code: m.code, option: "ja") : await k.daten.entferneMerkmal(code: m.code)
                 if !r.ok { return r }
             }
             return await k.weiter()
@@ -470,36 +430,33 @@ struct SchrittTennis: View {
 
     @State private var lk = ""
     @State private var nuliga = ""
-    @State private var interesse = false
     @State private var bereit = false
-    /// Erst nach dem ersten Speichern pruefen - nicht schon beim Tippen meckern.
-    @State private var geprueft = false
+    @State private var fehler: String?
 
     var body: some View {
-        Group {
-            Section {
-                FormFeld(
-                    label: "LK", text: $lk, platzhalter: "etwa 18,5", fehler: geprueft ? LkEingabe.fehler(lk) : nil,
-                    tastatur: .numbersAndPunctuation, gross: .characters, bedienName: LkEingabe.beschriftung
-                )
-                FormFeld(label: "nuLiga-ID", text: $nuliga, platzhalter: "Optional", gross: .never)
-            } footer: {
-                Text(LkEingabe.hinweis).font(.footnote).foregroundStyle(Farbe.ink2)
-            }
-            Section {
-                OnboardingSchalter(label: "Interesse an einer Mannschaft", an: $interesse)
-            }
+        Section {
+            FormFeld(
+                label: "LK", text: Binding(get: { lk }, set: { fehler = nil; lk = $0 }), platzhalter: "etwa 18,5", fehler: fehler,
+                tastatur: .numbersAndPunctuation, gross: .characters, bedienName: LkEingabe.beschriftung
+            )
+            FormFeld(label: "nuLiga-ID", text: Binding(get: { nuliga }, set: { fehler = nil; nuliga = $0 }), platzhalter: "Optional", gross: .never)
+        } footer: {
+            if fehler == nil { Text(LkEingabe.hinweis).font(.footnote).foregroundStyle(Farbe.ink2) }
         }
         .fuss(OnboardingAktionen(k: k) {
-            geprueft = true
-            let r = await k.daten.speichereTennis(lk: lk, nuligaId: nuliga, mannschaftInteresse: interesse)
-            return r.ok ? await k.weiter() : r
+            switch Profil.tennisEingabePruefen(lk: lk, nuligaId: nuliga) {
+            case let .fehler(m):
+                fehler = m
+                return .fehler(m)
+            case let .ok(l, n):
+                let r = await k.daten.speichereTennis(lk: l ?? "", nuligaId: n ?? "")
+                return r.ok ? await k.weiter() : r
+            }
         })
         .onAppear {
             guard !bereit else { return }
             bereit = true
-            let t = k.zustand.tennis
-            (lk, nuliga, interesse) = (t.tennisLk ?? "", t.nuligaId ?? "", t.mannschaftInteresse)
+            (lk, nuliga) = (k.zustand.profil.lk ?? "", k.zustand.profil.nuligaId ?? "")
         }
     }
 }
@@ -513,23 +470,24 @@ struct SchrittEinstellungen: View {
     @State private var mails: String?
 
     var body: some View {
-        let gespeichert = k.zustand.einstellungen.bookingMail
-        let gewaehlt = mails ?? OnboardingLogik.buchungsmail(gespeichert)
+        let gespeichert = k.zustand.mail
+        let optionen = k.zustand.mailOptionen
+        let gewaehlt = mails ?? OnboardingLogik.mailWert(gespeichert, optionen: optionen.map(\.wert))
         Group {
             Karte {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("E-Mails zu deinen Buchungen").font(.system(size: 17, weight: .semibold)).foregroundStyle(Farbe.ink)
+                    Text("E-Mail-Benachrichtigungen").font(.system(size: 17, weight: .semibold)).foregroundStyle(Farbe.ink)
                         .accessibilityAddTraits(.isHeader)
-                    Text("In der App siehst du Änderungen an deinen Buchungen in jedem Fall.")
+                    Text("In der App stehen alle. Die Ankündigung einer Lastschrift kommt immer per E-Mail.")
                         .font(.system(size: 14)).foregroundStyle(Farbe.ink2).fixedSize(horizontal: false, vertical: true)
                 }
                 .padding(16)
-                ForEach(OnboardingLogik.buchungsmails, id: \.wert) { o in
+                ForEach(optionen, id: \.wert) { o in
                     let aktiv = o.wert == gewaehlt
                     Trenner()
                     Button { mails = o.wert } label: {
                         HStack {
-                            Text(o.label).font(.system(size: 17)).foregroundStyle(Farbe.ink)
+                            Text(o.bezeichnung ?? o.wert).font(.system(size: 17)).foregroundStyle(Farbe.ink)
                             Spacer()
                             Image(systemName: aktiv ? "checkmark.circle.fill" : "circle")
                                 .font(.system(size: 22))
@@ -551,9 +509,9 @@ struct SchrittEinstellungen: View {
             }
         }
         .fuss(OnboardingAktionen(k: k, weiterText: k.letzter ? "Fertig" : "Weiter") {
-            let gewaehlt = mails ?? OnboardingLogik.buchungsmail(gespeichert)
-            if OnboardingLogik.buchungsmailSpeichern(gewaehlt: gewaehlt, gespeichert: gespeichert) {
-                let r = await Kontodaten(client: sitzung.client).setzeMerkmal(code: "booking_mail", option: gewaehlt)
+            let gewaehlt = mails ?? OnboardingLogik.mailWert(gespeichert, optionen: optionen.map(\.wert))
+            if !optionen.isEmpty, OnboardingLogik.mailSpeichern(gewaehlt: gewaehlt, gespeichert: gespeichert) {
+                let r = await k.daten.setzeMerkmal(code: OnboardingZustand.mailMerkmal, option: gewaehlt)
                 if !r.ok { return r }
             }
             return await k.weiter()

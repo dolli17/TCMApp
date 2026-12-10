@@ -1,43 +1,52 @@
 /**
  * Ansichtslogik des Onboardings als reine Funktionen
  *
- * Texte wortgleich aus apps/mobile/app/onboarding.tsx, die Pruefungen aus
- * apps/mobile/src/lib/daten.ts (pruefeOnboardingStammdaten,
- * speichereErziehungsberechtigte) und die Datumswandlung aus
- * src/lib/verwaltung/gemeinsam.ts (isoZuDeutsch, deutschZuIso).
+ * Wie bildschirme/onboarding/OnboardingLogik.kt der Android-App. Welche
+ * Schritte es gibt und welche Pflicht sind, sagt mein_onboarding(); hier
+ * stehen nur Texte, die Feldpruefung fuer die Anzeige am Feld (die Datenbank
+ * prueft selbst) und die Datumswandlung (isoZuDeutsch, deutschZuIso).
  */
 
 import Foundation
 
 enum OnboardingLogik {
     static let kicker = "Konto einrichten"
-    static let freigeschaltet = "Dein Konto ist freigeschaltet. Die nächsten Schritte sind freiwillig."
     static let freigeschaltetTitel = "Dein Konto ist freigeschaltet."
     static let freigeschaltetText = "Die nächsten Schritte sind freiwillig."
 
     /// Ein freiwilliger Schritt als Karte auf der Seite "freigeschaltet".
-    struct Freiwillig {
+    struct Freiwillig: Equatable {
         let key: OnboardingSchrittKey
         let titel: String
         let unterzeile: String
         let symbol: String
     }
 
-    /// Die Schritte nach dem Mandat, mit einer Zeile, worum es geht.
+    /**
+     * Der letzte Schritt vor den freiwilligen (Einwilligungen, Tennis,
+     * Benachrichtigungen): nach ihm schaltet onboarding_abschliessen frei.
+     * -1, wenn es keinen gibt.
+     */
+    static func letzterVorAbschluss(_ schritte: [OnboardingSchritt]) -> Int {
+        schritte.lastIndex { s in s.key.map { !OnboardingZustand.nachAbschluss.contains($0) } ?? true } ?? -1
+    }
+
+    /// Die Schritte nach der Freischaltung, mit einer Zeile, worum es geht.
     static func freiwillige(_ z: OnboardingZustand) -> [Freiwillig] {
         let schritte = z.schritte
-        guard let sepa = schritte.firstIndex(where: { $0.key == Onboarding.letzterPflichtschritt }) else { return [] }
-        return schritte[(sepa + 1)...].map { s in
-            switch s.key {
+        let grenze = letzterVorAbschluss(schritte)
+        return schritte.dropFirst(grenze + 1).compactMap { s in
+            guard let key = s.key else { return nil }
+            switch key {
             case .einwilligungen:
                 let namen = z.merkmale.map(\.name)
-                return Freiwillig(key: s.key, titel: s.titel, unterzeile: namen.isEmpty ? "Freiwillige Angaben" : namen.joined(separator: ", "), symbol: "checkmark")
+                return Freiwillig(key: key, titel: s.titel, unterzeile: namen.isEmpty ? "Freiwillige Angaben" : namen.joined(separator: ", "), symbol: "checkmark")
             case .tennis:
-                return Freiwillig(key: s.key, titel: s.titel, unterzeile: "LK und nuLiga-ID", symbol: "tennis.racket")
+                return Freiwillig(key: key, titel: s.titel, unterzeile: "LK und nuLiga-ID", symbol: "tennis.racket")
             case .einstellungen:
-                return Freiwillig(key: s.key, titel: s.titel, unterzeile: "E-Mails und Mitteilungen", symbol: "bell")
+                return Freiwillig(key: key, titel: s.titel, unterzeile: "E-Mails und Mitteilungen", symbol: "bell")
             default:
-                return Freiwillig(key: s.key, titel: s.titel, unterzeile: "", symbol: "circle")
+                return Freiwillig(key: key, titel: s.titel, unterzeile: "", symbol: "circle")
             }
         }
     }
@@ -57,18 +66,16 @@ enum OnboardingLogik {
             "Bitte prüfe deine Angaben und korrigiere, was nicht stimmt. Geburtsdatum und Geschlecht kannst du nur jetzt selbst ändern, später über den Vorstand."
         case .rechtliches:
             "Satzung und Beitragsordnung gelten für alle Mitglieder. Wir speichern, welcher Fassung du wann zugestimmt hast."
-        case .erziehungsberechtigte:
-            "Du bist noch nicht volljährig. Deshalb brauchen wir die Angaben einer erziehungsberechtigten Person und ihre Zustimmung zur Mitgliedschaft."
         case .notfallkontakt:
             minderjaehrig
-                ? "Wen sollen wir anrufen, wenn auf der Anlage etwas passiert? Bei Minderjährigen ist das Pflicht; vorbelegt sind die Erziehungsberechtigten."
+                ? "Wen sollen wir anrufen, wenn auf der Anlage etwas passiert? Bei Minderjährigen ist das Pflicht."
                 : "Wen sollen wir anrufen, wenn auf der Anlage etwas passiert? Freiwillig – du kannst den Schritt überspringen."
-        case .sepa:
-            "Der Verein zieht Beiträge per Lastschrift ein. Mit dem Mandat ist dein Konto freigeschaltet."
+        case .mandat:
+            "Der Verein zieht Beiträge per Lastschrift ein. Dafür brauchen wir ein SEPA-Mandat."
         case .einwilligungen:
             "Freiwillig. Nichts ist vorausgewählt, und du kannst alles später im Konto ändern."
         case .tennis:
-            "Freiwillig. Das hilft bei der Planung der Mannschaften."
+            "Freiwillig. LK und nuLiga-ID helfen bei der Suche nach Mitspielern."
         case .einstellungen:
             "Freiwillig. Wie wir dich über deine Buchungen informieren – auch das kannst du später im Konto ändern."
         }
@@ -86,28 +93,22 @@ enum OnboardingLogik {
 
     /**
      * Wo der Assistent steht: der gewaehlte Schritt, sonst der erste offene
-     * Pflichtschritt, sonst das Mandat. Faellt der gewaehlte weg (etwa die
-     * Erziehungsberechtigten nach einem neuen Geburtsdatum), der erste.
+     * Pflichtschritt, sonst der letzte vor der Freischaltung. Faellt der
+     * gewaehlte weg (etwa der Notfallkontakt nach einem neuen Geburtsdatum),
+     * der erste. Ohne Schritte die Stammdaten.
      */
     static func aktuell(gewaehlt: OnboardingSchrittKey?, zustand: OnboardingZustand) -> (key: OnboardingSchrittKey, index: Int) {
-        let key = gewaehlt ?? zustand.naechsterPflichtschritt ?? Onboarding.letzterPflichtschritt
         let schritte = zustand.schritte
+        let grenze = letzterVorAbschluss(schritte)
+        let key = gewaehlt ?? zustand.naechsterPflichtschritt ?? (grenze >= 0 ? schritte[grenze].key : nil)
         let index = max(0, schritte.firstIndex { $0.key == key } ?? 0)
-        return (schritte[index].key, index)
+        return (index < schritte.count ? schritte[index].key ?? .stammdaten : .stammdaten, index)
     }
 
     /// Nach der Freischaltung fuehrt kein Weg zurueck in die Pflicht: die RPCs dort lehnen dann ab.
     static func ersterErreichbarer(_ schritte: [OnboardingSchritt], freigeschaltet: Bool) -> Int {
-        guard freigeschaltet, let sepa = schritte.firstIndex(where: { $0.key == Onboarding.letzterPflichtschritt }) else { return 0 }
-        return sepa + 1
-    }
-
-    /// Die fehlenden Schritte aus dem DETAIL von complete_onboarding ("stammdaten, sepa").
-    static func fehlendeSchritte(_ details: String?) -> [OnboardingSchrittKey] {
-        (details ?? "")
-            .split(separator: ",")
-            .compactMap { OnboardingSchrittKey(rawValue: $0.trimmingCharacters(in: .whitespaces)) }
-            .filter { Onboarding.pflichtKeys.contains($0) }
+        guard freigeschaltet else { return 0 }
+        return max(0, letzterVorAbschluss(schritte) + 1)
     }
 
     // MARK: - Rechtliches
@@ -117,27 +118,30 @@ enum OnboardingLogik {
         code == "datenschutz" ? "Ich habe die \(titel) zur Kenntnis genommen." : "Ich akzeptiere die \(titel)."
     }
 
-    static func fassung(_ d: OnboardingZustand.Dokument) -> String {
-        let version = d.version.map(String.init) ?? "–"
-        return "Fassung \(version) vom \(isoZuDeutsch(d.validFrom))\(d.zugestimmtAm != nil ? " · bereits zugestimmt" : "")"
+    static func fassung(_ d: Zustimmung) -> String {
+        "Fassung \(d.fassung.map(String.init) ?? "–")\(d.offen ? "" : " · bereits zugestimmt")"
     }
 
-    static let alleZustimmen = "Bitte stimme allen drei Texten zu."
+    static let alleZustimmen = "Bitte stimme allen Texten zu."
 
     // MARK: - Stammdaten
 
+    /// Die Werte des Enums geschlecht mit ihrer Bezeichnung.
     static let geschlechter: [(wert: String, label: String)] = [
-        ("female", "weiblich"), ("male", "männlich"), ("diverse", "divers"),
+        ("weiblich", "weiblich"), ("maennlich", "männlich"), ("divers", "divers"),
     ]
 
-    /// Die Werte fuer das Formular, Schluessel = Spaltenname; das Geburtsdatum als TT.MM.JJJJ.
-    static func stammdatenWerte(_ s: OnboardingZustand.Stammdaten) -> [String: String] {
-        [
-            "first_name": s.firstName ?? "", "last_name": s.lastName ?? "", "title": s.title ?? "",
-            "birthday": isoZuDeutsch(s.birthday), "gender": s.gender ?? "",
-            "street": s.street ?? "", "postcode": s.postcode ?? "", "city": s.city ?? "",
-            "phone": s.phone ?? "", "mobile": s.mobile ?? "",
-        ]
+    /// Die Felder von onboarding_stammdaten_speichern.
+    static let stammdatenFelder = ["vorname", "nachname", "titel", "geburtsdatum", "geschlecht", "strasse", "plz", "ort", "telefon", "mobil"]
+
+    /// Die Werte fuer das Formular, Schluessel = Feld von person_aendern; das Geburtsdatum als TT.MM.JJJJ.
+    static func stammdatenWerte(_ p: MeinProfil) -> [String: String] {
+        var w: [String: String] = [:]
+        for feld in stammdatenFelder {
+            let wert = (p.felder[feld] ?? nil) ?? ""
+            w[feld] = feld == "geburtsdatum" ? isoZuDeutsch(wert) : wert
+        }
+        return w
     }
 
     enum Pruefung: Equatable, Sendable {
@@ -147,77 +151,65 @@ enum OnboardingLogik {
     }
 
     /**
-     * Dieselben Pflichten wie onboarding_save_stammdaten, aber mit dem Feld,
-     * das fehlt. Die Datenbank meldet nur "Pflichtangaben fehlen: …".
+     * Dieselben Pflichten wie private.fehlende_stammdaten, aber mit dem Feld,
+     * das fehlt. Die Datenbank meldet nur, was fehlt.
      */
     static func pruefeStammdaten(_ w: [String: String], heute: String = Zeit.berlinDay(Date())) -> Pruefung {
         let leer = { (feld: String) in Profil.trim(w[feld] ?? "").isEmpty }
         let fehlt = { (feld: String, meldung: String) in Pruefung.fehler(.init(feld: feld, meldung: meldung)) }
-        if leer("first_name") { return fehlt("first_name", "Vorname fehlt.") }
-        if leer("last_name") { return fehlt("last_name", "Nachname fehlt.") }
+        if leer("vorname") { return fehlt("vorname", "Vorname fehlt.") }
+        if leer("nachname") { return fehlt("nachname", "Nachname fehlt.") }
 
-        guard let geburtstag = deutschZuIso(w["birthday"] ?? "") else {
-            return fehlt("birthday", "Bitte das Geburtsdatum als TT.MM.JJJJ angeben.")
+        guard let geburtstag = deutschZuIso(w["geburtsdatum"] ?? "") else {
+            return fehlt("geburtsdatum", "Bitte das Geburtsdatum als TT.MM.JJJJ angeben.")
         }
         // deutschZuIso liest "85" als 2085 - bei einem Geburtsdatum nie gemeint.
         if geburtstag > heute {
-            return fehlt("birthday", "Das Geburtsdatum liegt in der Zukunft. Bitte das Jahr vierstellig angeben.")
+            return fehlt("geburtsdatum", "Das Geburtsdatum liegt in der Zukunft. Bitte das Jahr vierstellig angeben.")
         }
-        if geburtstag < "1900-01-01" { return fehlt("birthday", "Bitte ein gültiges Geburtsdatum angeben.") }
-        if leer("gender") { return fehlt("gender", "Bitte das Geschlecht wählen.") }
+        if geburtstag < "1900-01-01" { return fehlt("geburtsdatum", "Bitte ein gültiges Geburtsdatum angeben.") }
+        if leer("geschlecht") { return fehlt("geschlecht", "Bitte das Geschlecht wählen.") }
 
-        if leer("street") { return fehlt("street", "Straße fehlt.") }
-        if leer("postcode") { return fehlt("postcode", "Postleitzahl fehlt.") }
-        if leer("city") { return fehlt("city", "Ort fehlt.") }
-        if leer("phone") && leer("mobile") { return fehlt("phone", "Bitte Telefon oder Mobil angeben.") }
+        if leer("strasse") { return fehlt("strasse", "Straße fehlt.") }
+        if leer("plz") { return fehlt("plz", "Postleitzahl fehlt.") }
+        if leer("ort") { return fehlt("ort", "Ort fehlt.") }
+        if leer("telefon") && leer("mobil") { return fehlt("telefon", "Bitte Telefon oder Mobil angeben.") }
         return .ok(geburtstag)
-    }
-
-    static func pruefeErziehungsberechtigte(name: String, email: String, telefon: String) -> Profil.Fehler? {
-        if Profil.trim(name).isEmpty { return .init(feld: "name", meldung: "Bitte den Namen angeben.") }
-        if Profil.trim(email).isEmpty && Profil.trim(telefon).isEmpty {
-            return .init(feld: "email", meldung: "Bitte E-Mail oder Telefon angeben.")
-        }
-        return nil
     }
 
     // MARK: - Notfallkontakt
 
-    /// Bei Minderjaehrigen mit den Erziehungsberechtigten vorbelegt, solange noch nichts eingetragen ist.
-    static func notfallVorbelegung(_ z: OnboardingZustand) -> (name: String, telefon: String, verhaeltnis: String) {
-        let n = z.notfallkontakt
-        let e = z.erziehungsberechtigte
-        let vorbelegen = z.minderjaehrig && (n.name ?? "").isEmpty && (n.phone ?? "").isEmpty
-        guard vorbelegen else { return (n.name ?? "", n.phone ?? "", n.relation ?? "") }
-        let hatName = !(e.name ?? "").isEmpty
-        return (e.name ?? "", e.phone ?? "", hatName ? "Erziehungsberechtigte" : (n.relation ?? ""))
+    static func notfall(_ p: MeinProfil) -> (name: String, telefon: String, beziehung: String) {
+        (p.notfallName ?? "", p.notfallTelefon ?? "", p.notfallBeziehung ?? "")
     }
 
     // MARK: - Mandat
 
-    static func mandatstext(_ m: OnboardingZustand.Mandat) -> String {
-        m.text ?? Onboarding.mandatstext(
-            glaeubigerName: m.glaeubigerName ?? "", glaeubigerId: m.glaeubigerId ?? "", referenz: m.referenz ?? ""
-        )
+    /// Fehlt der Text aus mandat_vorschau (Glaeubiger nicht eingerichtet); Entscheidung von Lucas, 10.12.2026.
+    static let mandatFehlt = "Die Lastschrift ist noch nicht eingerichtet. Bitte wende dich an den Vorstand."
+
+    /// Der Text aus mandat_vorschau; nil, wenn er fehlt (dann der Hinweis und ein gesperrter Knopf).
+    static func mandatstext(_ m: MandatVorschau?) -> String? {
+        guard let t = m?.mandatstext?.trimmingCharacters(in: .whitespacesAndNewlines), !t.isEmpty else { return nil }
+        return t
     }
+
+    /// Fuer ein vertretenes Kind erteilt der Elternteil das Mandat fuer sich (wie Android).
+    static let mandatFuerKind = "Das Mandat erteilst du in deinem eigenen Konto. Wechsle dafür oben zu dir."
 
     // MARK: - Einstellungen
 
-    /**
-     * Die Werte von booking_mail. Sie stehen in member_attribute_options;
-     * ohne Wert gilt "Nur Wichtiges".
-     */
-    static let buchungsmails: [(wert: String, label: String)] = [
-        ("alle", "Alle"), ("wichtige", "Nur Wichtiges"), ("keine", "Keine"),
-    ]
+    /// Die Vorgabe von private.mail_vorliebe, wenn nichts gesetzt ist.
+    static let mailVorgabe = "wichtige"
 
-    static func buchungsmail(_ gespeichert: String?) -> String {
-        buchungsmails.contains { $0.wert == gespeichert } ? gespeichert! : "wichtige"
+    static func mailWert(_ gespeichert: String?, optionen: [String]) -> String {
+        if let gespeichert, optionen.contains(gespeichert) { return gespeichert }
+        return mailVorgabe
     }
 
     /// Gespeichert wird, wenn sich etwas geaendert hat oder noch gar nichts gesetzt ist.
-    static func buchungsmailSpeichern(gewaehlt: String, gespeichert: String?) -> Bool {
-        gespeichert == nil || gewaehlt != buchungsmail(gespeichert)
+    static func mailSpeichern(gewaehlt: String, gespeichert: String?) -> Bool {
+        gespeichert == nil || gewaehlt != gespeichert
     }
 
     // MARK: - Datum

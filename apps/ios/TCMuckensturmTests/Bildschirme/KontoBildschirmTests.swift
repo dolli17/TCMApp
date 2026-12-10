@@ -2,7 +2,7 @@ import SwiftUI
 import XCTest
 @testable import TCMuckensturm
 
-/// Konto, seine Blaetter und die Mannschaft (KontoBildfotoTest, MannschaftBildfotoTest in apps/android).
+/// Konto und seine Blaetter (KontoBildfotoTest in apps/android).
 final class KontoBildschirmTests: BildschirmTestfall {
     /// `pfad` oeffnet gleich eine Unterseite, etwa das Profil hinter der Kopfkarte.
     private func konto(_ a: Attrappe, pfad: [KontoZiel] = []) -> some View {
@@ -16,22 +16,23 @@ final class KontoBildschirmTests: BildschirmTestfall {
         let a = Attrappe()
         await pruefe("konto", erwartet: [
             "Noah Brandt", "Abrechnung ansehen", "Persönlich", "Meine Daten", "Notfallkontakt", "Bankverbindung & Mandat", "Einstellungen",
-            "Datenschutz", "Impressum", "Abmelden", Kontoloeschung.titel,
+            "Datenschutz", "Impressum", "Abmelden", Kuendigung.titel,
         ]) { konto(a) }
-        // Die Glocke steht wie auf allen Tabs auch im Konto: my_unread_notification_count.
+        // Die Glocke steht wie auf allen Tabs auch im Konto: meine_ungelesenen.
         XCTAssertEqual(
             Set(a.rpcs),
-            ["mein_profil", "my_charges", "my_drink_purchases", "my_work_duty", "mein_mandat", "ich", "member_attributes",
-             "my_onboarding", "meine_mannschaft", "meine_mannschaft_einladungen", "my_unread_notification_count"]
+            ["mein_profil", "mein_beitrag", "meine_forderungen", "meine_entnahmen", "mein_arbeitsdienst", "mein_mandat",
+             "meine_merkmale", "meine_ungelesenen"]
         )
-        XCTAssertEqual(a.letzte("member_attributes")?["p_member_id"] as? String, "e2e00000-0000-4000-8000-000000000002")
+        // Die Merkmale gelten fuer die gewaehlte Person (Kopf), nicht mehr ueber einen Parameter.
+        XCTAssertNil(a.letzte("meine_merkmale")?["p_member_id"])
     }
 
     /// Ein Abschnitt faellt aus, der Rest steht.
     func testKontoMitFehlern() async {
         let a = Attrappe()
-        a.setze("my_charges", .fehler("P0001", "Die Abrechnung ist gerade gesperrt."))
-        a.setze("my_work_duty", .netzfehler(.timedOut))
+        a.setze("meine_forderungen", .fehler("P0001", "Die Abrechnung ist gerade gesperrt."))
+        a.setze("mein_arbeitsdienst", .netzfehler(.timedOut))
         await pruefe("konto-fehler", schemata: [.hell], erwartet: ["Noah Brandt", "Die Abrechnung ist gerade gesperrt."], danach: { b in
             // Abmelden steht unter der Abrechnungskarte, weiter unten.
             await b.rolle()
@@ -79,13 +80,22 @@ final class KontoBildschirmTests: BildschirmTestfall {
         XCTAssertFalse(a.anfragen.contains { $0.pfad.hasSuffix("/auth/v1/logout") }, "Ohne Bestaetigung wird nicht abgemeldet")
     }
 
+    /// Nur Abrechnung (zahler): meine_entnahmen liest nur die handelnde Person, also keine Getraenke (wie Android).
+    func testNurAbrechnungOhneGetraenke() async {
+        let a = Attrappe()
+        let client = a.client()
+        let ohne = await KontoBildschirm.lade(Kontodaten(client: client), Startdaten(client: client), mitGetraenken: false)
+        XCTAssertTrue(a.aufrufe("meine_entnahmen").isEmpty)
+        XCTAssertEqual(ohne.getraenke.wert?.count, 0)
+        _ = await KontoBildschirm.lade(Kontodaten(client: client), Startdaten(client: client))
+        XCTAssertEqual(a.aufrufe("meine_entnahmen").count, 1)
+    }
+
     // MARK: - Blaetter
 
     private func blatt(_ art: KontoBlatt, _ a: Attrappe, erwartet: [String], schemata: [Schema] = Schema.allCases) async {
         let client = a.client()
-        let inhalt = await KontoBildschirm.lade(
-            Kontodaten(client: client), Startdaten(client: client), Onboardingdaten(client: client), Mannschaftsdaten(client: client)
-        )
+        let inhalt = await KontoBildschirm.lade(Kontodaten(client: client), Startdaten(client: client))
         await pruefe("konto-blatt-\(art.rawValue)", schemata: schemata, erwartet: erwartet) {
             KontoBlattInhalt(art: art, inhalt: inhalt, zu: {}, gespeichert: { _ in }, geaendert: {}, erneut: {})
                 .environment(a.sitzung())
@@ -104,11 +114,12 @@ final class KontoBildschirmTests: BildschirmTestfall {
         await blatt(.tennis, Attrappe(), erwartet: ["Tennis", "Speichern"])
     }
 
-    /// Mit LK, nuLiga-Id und Interesse - das Formular zeigt die gespeicherten Werte.
+    /// Mit LK und nuLiga-ID - das Formular zeigt die gespeicherten Werte.
     func testBlattTennisGefuellt() async {
         let a = Attrappe()
-        a.setze("my_onboarding", json: Beispiel.objekt("my_onboarding-fertig") {
-            $0["tennis"] = ["tennis_lk": "LK14,5", "nuliga_id": "12345678", "mannschaft_interesse": true]
+        a.setze("mein_profil", json: Beispiel.objekt("mein_profil") {
+            $0["lk"] = "LK14,5"
+            $0["nuliga_id"] = "12345678"
         })
         await blatt(.tennis, a, erwartet: ["Tennis", "14,5", "12345678"], schemata: [.hell])
     }
@@ -120,12 +131,12 @@ final class KontoBildschirmTests: BildschirmTestfall {
     }
 
     func testBlattBank() async {
-        await blatt(.bank, Attrappe(), erwartet: ["Bankverbindung & Mandat", "TCM-00070", "Uwe Engel", "0284"])
+        await blatt(.bank, Attrappe(), erwartet: ["Bankverbindung & Mandat", "TCM-2026-00006", "Eva Elternteil", "0007"])
     }
 
     func testBlattBankOhneMandat() async {
         let a = Attrappe()
-        a.setze("mein_mandat", json: "[]")
+        a.setze("mein_mandat", json: #"{"mandat":null,"zahlt_fuer":[],"braucht_mandat":true}"#)
         await blatt(.bank, a, erwartet: ["Bankverbindung & Mandat"], schemata: [.hell])
     }
 
@@ -134,7 +145,7 @@ final class KontoBildschirmTests: BildschirmTestfall {
     }
 
     func testBlattKuendigung() async {
-        await blatt(.loeschen, Attrappe(), erwartet: [Kontoloeschung.titel])
+        await blatt(.loeschen, Attrappe(), erwartet: [Kuendigung.titel])
     }
 
     /// Profil nicht ladbar: das Formular hat keine Werte und sagt das.
@@ -157,55 +168,7 @@ final class KontoBildschirmTests: BildschirmTestfall {
             .environment(a.sitzung())
         }
         // Ohne gemerkte Marke fragt der Schalter die Datenbank gar nicht erst.
-        XCTAssertTrue(a.aufrufe("push_token_aktiv").isEmpty)
+        XCTAssertTrue(a.aufrufe("push_geraet_aktiv").isEmpty)
     }
 
-    // MARK: - Mannschaft
-
-    private func mannschaft(_ a: Attrappe) -> some View {
-        NavigationStack { MannschaftBildschirm() }.environment(a.sitzung())
-    }
-
-    /// Der Mannschaftsfuehrer: Kader, offene Einladung, Suche nach Kandidaten.
-    func testMannschaftAlsMF() async {
-        let a = Attrappe()
-        a.setze("meine_mannschaft_einladungen", json: "[]")
-        await pruefe("mannschaft-mf", erwartet: ["Herren 30", "Mannschaftsführer", "Spieler", "Noah Brandt", "Andreas Ziegler"]) {
-            mannschaft(a)
-        }
-    }
-
-    /// Spieler ohne MF-Rechte mit einer Einladung in eine andere Mannschaft.
-    func testMannschaftSpielerMitEinladung() async {
-        let a = Attrappe()
-        a.setze("meine_mannschaft", json: Beispiel.objekt("meine_mannschaft") {
-            $0["ich_bin_mf"] = false
-            $0["offene_einladungen"] = nil
-        })
-        await pruefe("mannschaft-einladung", erwartet: ["Einladung", "Herren", "Julia Stein", "Annehmen", "Ablehnen", "Herren 30"]) {
-            mannschaft(a)
-        }
-        XCTAssertFalse(buehne.enthaelt(MannschaftLogik.sucheLabel))
-    }
-
-    func testMannschaftOhneMannschaft() async {
-        let a = Attrappe()
-        a.setze("meine_mannschaft", json: "null")
-        a.setze("meine_mannschaft_einladungen", json: "[]")
-        await pruefe("mannschaft-ohne", schemata: [.hell], erwartet: ["Mannschaft"], nicht: ["Herren 30", "Annehmen"]) { mannschaft(a) }
-    }
-
-    func testMannschaftFehler() async {
-        let a = Attrappe()
-        a.alleRpcsScheitern("Die Mannschaft ist gerade nicht erreichbar.")
-        await pruefe("mannschaft-fehler", schemata: [.dunkel], erwartet: ["Mannschaft", "Die Mannschaft ist gerade nicht erreichbar."]) {
-            mannschaft(a)
-        }
-    }
-
-    func testMannschaftLaedt() async {
-        let a = Attrappe()
-        a.allesHaengt()
-        await pruefe("mannschaft-laedt", schemata: [.hell], erwartet: ["Mannschaft"], nicht: ["Herren 30"]) { mannschaft(a) }
-    }
 }

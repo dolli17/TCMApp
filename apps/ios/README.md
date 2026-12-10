@@ -94,10 +94,10 @@ das Onboarding (`OnboardingTests`) und Push (`PushTests`).
 
 **Screens, Datenschicht und Push ohne Netz.** Alles Weitere läuft gegen eine Attrappe statt gegen
 Supabase (`TCMuckensturmTests/Hilfen/Attrappe.swift`): ein `URLProtocol` in der `URLSession` des
-Supabase-Clients beantwortet jede RPC aus `TCMuckensturmTests/Antworten/<rpc>.json`, schreibt die
-Anfragen mit und lässt sich je Test umstellen (Fehler der Datenbank, kein Netz, hängt, abgelaufene
-Sitzung). Die Antworten sind Aufzeichnungen vom lokalen Stack (`scripts/aufzeichnen.sh`), bereinigt
-und ergänzt von `scripts/beispiele.py`; ihre Daten wandern beim Lesen mit, sodass der Aufnahmetag
+Supabase-Clients beantwortet jede RPC aus `TCMuckensturmTests/Antworten/<rpc>.json`, sonst mit dem Beispiel aus
+`packages/core/src/beispiele` (im Test-Bundle als `beispiele`), schreibt die Anfragen mit und lässt sich je Test umstellen (Fehler der Datenbank, kein Netz, hängt, abgelaufene
+Sitzung). Die eigenen Antworten sind von Hand gepflegt, mit denselben Namen und Feldern wie die Beispiele;
+ihre Daten wandern beim Lesen mit, sodass der Aufnahmetag
 immer „heute“ ist.
 
 - `Bildschirme/*BildschirmTests`: jeder Screen und jedes Blatt gerendert, hell und dunkel, in den
@@ -133,8 +133,8 @@ xcrun simctl launch booted de.tcmuckensturm.app.lokal
 xcrun simctl io booted screenshot docs/home-leer-dunkel.png
 ```
 
-`pnpm verify` im Repo-Wurzelverzeichnis berührt `apps/ios` nicht. Eine CI für iOS gibt es noch
-nicht (braucht einen macOS-Runner).
+`pnpm verify` im Repo-Wurzelverzeichnis berührt `apps/ios` nicht. Die Unit-Tests laufen im CI-Job `ios` (macOS-Runner),
+sobald ein PR `apps/ios`, die Golden Files oder die Tokens ändert.
 
 ## Konfigurationen
 
@@ -207,26 +207,33 @@ xcrun simctl launch booted de.tcmuckensturm.app.lokal -TCMLink "tcmlokal://passw
 | ![Tennis hell](docs/konto-tennis-hell.png) | ![Tennis dunkel](docs/konto-tennis-dunkel.png) | ![Tennis gespeichert hell](docs/konto-tennis-uebersicht-hell.png) | ![Tennis gespeichert dunkel](docs/konto-tennis-uebersicht-dunkel.png) |
 
 Wie `apps/mobile/app/(tabs)/konto.tsx` mit seinen Blättern, Texte wortgleich (`Bildschirme/Konto/`).
-Gelesen und geschrieben wird nur über RPCs (`Daten/Kontodaten.swift`): `mein_profil`, `my_charges`,
-`my_drink_purchases`, `my_work_duty`, `mein_mandat`, `ich` + `member_attributes`, `save_my_profile`
-(nur geänderte Felder, `""` leert), `save_my_notfallkontakt`, `set_member_attribute`,
-`remove_member_attribute`, `konto_loeschung_beantragen`.
+Gelesen und geschrieben wird nur über RPCs (`Daten/Kontodaten.swift`): `mein_profil`, `meine_forderungen`,
+`mein_beitrag`, `mein_mandat`, `meine_lastschriften`, `meine_entnahmen`, `mein_arbeitsdienst`, `meine_merkmale`,
+`person_aendern` (nur geänderte Felder, `""` leert; auch Notfallkontakt und Tennis), `merkmal_setzen`,
+`merkmal_entfernen`, `kuendigen`, `kuendigung_zuruecknehmen`, `konto_loeschen_pruefen`, `konto_loeschen`.
+
+- **Für wen?** (`Bildschirme/Umschalter.swift`, `Daten/Handeln.swift`): Hat `ich` weitere Personen
+  (`vertretung` oder `zahler`), steht oben im Konto der Umschalter. Die Wahl geht als Kopf `x-tcm-person`
+  an die RPCs mit `kopf.wirkt` aus `docs/native/app-api.json`; bei `zahler` nur an `mein_beitrag` und
+  `meine_forderungen` („Nur Abrechnung“). Darunter „Du handelst für …“ mit „Zurück zu mir“. Lehnt die
+  Datenbank den Kopf ab, springt die App auf die eigene Person zurück und lädt `ich` neu. Plätze, Verein,
+  Konto und Onboarding folgen der Wahl; die Startseite zeigt die eigene Person und dazu die nächsten
+  Termine der vertretenen Kinder („Für Kai“), je Kind mit Kopf abgefragt. Geprüft in `KopfTests`,
+  `UmschalterTests`, `HomeVertretenTests` und `UmschalterBildschirmTests`.
+
+| Für mich | Für ein Kind | Startseite mit Kindern |
+|---|---|---|
+| ![Für mich](docs/umschalter-konto-ich-hell.png) | ![Für Kai](docs/umschalter-konto-kai-hell.png) | ![Startseite](docs/umschalter-start-kinder-hell.png) |
 
 - **Profilkopf, Abrechnung, Arbeitsdienst:** jede Quelle lädt für sich, Fehler mit „Erneut versuchen“,
   Pull-to-refresh, stilles Nachladen beim Zurückkehren auf den Tab.
 - **Meine Daten, Notfallkontakt:** vor dem Senden geprüft wie `memberProfileSchema` (`Kern/Profil.swift`,
   Fälle aus `schemas.test.ts` in `KontoTests`); der Fehler steht am Feld. Abweichung: Für zu lange Eingaben
   zeigt zod einen englischen Text, nativ steht „Höchstens N Zeichen.“
-- **Tennis:** LK, nuLiga-ID und Interesse an einer Mannschaft nach dem Onboarding. Die Zeile zeigt den Stand
-  („LK14,5 · nuLiga 12345678 · Interesse an Mannschaft“ oder „Noch keine Angaben“). Gelesen über den
-  Tennis-Teil von `my_onboarding`, gespeichert über `save_my_tennis` in `Daten/Onboardingdaten.swift`, immer
-  mit allen drei Werten (`""` heißt null). Prüfung wie im Onboarding (`LkEingabe`, nuLiga-ID höchstens
-  40 Zeichen) in `TennisLogik` (`TennisLogikTests`), gegen den lokalen Stack in `KontoTennisUITests`.
-  Mannschaft und Mannschaftsführer bleiben Marken im Profilkopf, die setzt der Vorstand. Wer in einer
-  Mannschaft ist, sieht dazu den Schalter „Mannschaftsführer darf meine Telefonnummer sehen“; geändert
-  wird er beim Speichern über `set_team_phone_visible`.
-- **Mannschaft** (siehe unten): Eintrag nur mit Mannschaft oder offenen Einladungen.
-- **Einwilligungen** (`member_attributes`, nur selbst pflegbare), **Bankverbindung & Mandat** (nur lesen,
+- **Tennis:** LK und nuLiga-ID. Die Zeile zeigt den Stand („LK14,5 · nuLiga 12345678“ oder „Noch keine
+  Angaben“), gespeichert über `person_aendern`. Prüfung in `TennisLogik` (`TennisLogikTests`), gegen den
+  lokalen Stack in `KontoTennisUITests`.
+- **Einwilligungen** (`meine_merkmale`, nur selbst pflegbare), **Bankverbindung & Mandat** (nur lesen,
   IBAN nur mit den letzten vier Stellen), **Mitgliedschaft kündigen beantragen** (`Kern/Kontoloeschung.swift`).
 - **Passwort ändern:** neu gegenüber der Expo-App, mit denselben Regeln wie „Passwort festlegen“
   (`PasswortRegeln`, `Sitzung.passwortSpeichern(_:imKonto:)`). Ist die Sitzung weg (401,
@@ -243,36 +250,6 @@ ein Blatt, `-TCMKontoRollen einstellungen` rollt zu den Einstellungen.
 xcrun simctl launch booted de.tcmuckensturm.app.lokal -TCMTab konto -TCMKontoBlatt daten
 ```
 
-### Mannschaft
-
-| Mannschaftsführer, hell | Mannschaftsführer, dunkel | Spieler hinzufügen, hell | Spieler hinzufügen, dunkel |
-|---|---|---|---|
-| ![MF hell](docs/konto-mannschaft-mf-hell.png) | ![MF dunkel](docs/konto-mannschaft-mf-dunkel.png) | ![Suche hell](docs/konto-mannschaft-suche-hell.png) | ![Suche dunkel](docs/konto-mannschaft-suche-dunkel.png) |
-
-Vertrag „Mannschaftsführer lädt in seine Mannschaft ein“ (02.11.2026). Ob jemand etwas darf, entscheidet die
-Datenbank (`private.ist_mannschaftsfuehrer`); die App zeigt nur an, was gerade geht. Ein eigener Bildschirm
-im `NavigationStack` des Kontos (`Bildschirme/Konto/MannschaftBildschirm.swift`), kein Blatt: So führen Push
-und Neuigkeiten hin, ohne mit einem offenen Blatt (Glocke) zu kollidieren, und die Suche liegt als Blatt darüber.
-
-- **Daten** (`Daten/Mannschaftsdaten.swift`): `meine_mannschaft`, `meine_mannschaft_einladungen`,
-  `mannschaft_kandidaten`, `mannschaft_einladen`, `mannschaft_einladung_zurueckziehen`,
-  `mannschaft_einladung_beantworten`, `mannschaft_austragen` (selbst austreten mit der eigenen `member_id`
-  aus `ich`), `set_team_phone_visible`. Fehler kommen als deutscher Satz aus den RPCs.
-- **Einladungen an mich** stehen oben. „Annehmen“ klappt das Telefon-Häkchen (Standard aus) und den
-  Wechselhinweis auf; geht Annehmen nicht (`annehmen_moeglich = false`, etwa als MF einer anderen
-  Mannschaft), steht der Grund da und nur „Ablehnen“ bleibt. Der Satz kommt aus `hinweis`, sonst baut
-  `MannschaftLogik.hinweis` ihn aus `wechsel_von`.
-- **Kader** mit Name und LK. Der MF sieht die Nummer (antippbar, `tel:`) oder „Telefon nicht freigegeben“,
-  kann andere austragen (mit Rückfrage), Spieler hinzufügen (Suche mit 300 ms Pause nach dem Tippen,
-  Marken „Interesse“ und „spielt in …“, Eingeladene ausgegraut) und offene Einladungen zurückziehen.
-  Spieler treten mit Rückfrage aus; der MF kann das nicht.
-- **Push und Neuigkeiten:** `team_invited`, `team_invitation_answered`, `team_removed` und `team_left`
-  führen zur Mannschaft (`PushZiel.mannschaft`, auch über den Pfad `/konto/mannschaft`), in den Neuigkeiten
-  mit „Zur Mannschaft ›“. Weg dorthin: `zuMannschaft` aus `kontoTab` (Navigation.swift).
-- Geprüft in `MannschaftLogikTests` (Decoding, Texte, Sichtbarkeit, Push-Ziele) und gegen den lokalen
-  Stack in `KontoMannschaftUITests` (MF `mitglied@tcm.local`: einladen, ausgegraut, zurückziehen).
-  `-TCMKonto mannschaft` öffnet den Bildschirm (nur Debug).
-
 ## Plätze
 
 | Belegungsplan | Buchen | Eigene Buchung |
@@ -287,39 +264,39 @@ und Neuigkeiten hin, ohne mit einem offenen Blatt (Glocke) zu kollidieren, und d
 
 Wie `apps/mobile/app/(tabs)/plaetze/`, Texte wortgleich (`Bildschirme/Plaetze/`).
 
-- **Belegungsplan:** die einzige Übersicht – Tagesleiste bis `lead_days`, darunter das Raster
+- **Belegungsplan:** die einzige Übersicht – Tagesleiste bis `vorlauf_tage`, darunter das Raster
   (Plätze als Spalten, Uhrzeiten als Zeilen); ein Tipp auf eine freie Fläche wählt Platz und Beginn,
   gebucht wird über die Leiste unten. Pull-to-refresh, stilles Neuladen beim
   Zurückkehren in den Vordergrund. Realtime über den Kanal `plan-<datum>`, höchstens einmal pro
   Sekunde neu geladen.
-- **Buchen** (`Buchungsblatt.swift`): Art, Mitspieler aus `member_directory`, Gäste, „Mitspieler
-  gesucht“, Kontingent (`my_booking_quota`), Fehler über `translateDbError`.
+- **Buchen** (`Buchungsblatt.swift`): Art, Mitspieler aus `verzeichnis`, Gäste, „Mitspieler
+  gesucht“, Kontingent (`mein_kontingent`), Fehler über `translateDbError`.
 - **Eigene Buchung:** Mitspieler ändern, stornieren mit Grund (zweistufig), Serientermin absagen,
   Mitspielersuche umschalten; offene Spiele anderer: mitspielen.
 - **Meine & offene Spiele** (`SpieleBildschirm.swift`, Umschalter oben unter dem Titel): „Deine Termine“
-  aus `my_bookings` – als Bucher stornieren (`cancel_booking`), als Mitspieler austragen (`leave_booking`),
+  aus `meine_buchungen` – als Bucher stornieren (`buchung_stornieren`), als Mitspieler austragen (`buchung_austragen`),
   beides nur bis Spielbeginn, über das Menü „…“ mit Rückfrage. Austragen storniert die ganze Buchung, das
-  sagt die Rückfrage („Austragen und Buchung stornieren?“). „Offene Spiele“ aus `open_matches` mit
-  Mitspielen (`join_booking`). Danach laden beide Listen neu. Wer über „Mitspielen“ oder „Alle“ bei den
+  sagt die Rückfrage („Austragen und Buchung stornieren?“). „Offene Spiele“ aus `offene_spiele` mit
+  Mitspielen (`buchung_mitspielen`). Danach laden beide Listen neu. Wer über „Mitspielen“ oder „Alle“ bei den
   offenen Spielen auf Home kommt, sieht die offenen Spiele oben (`PlaetzeZustand`, `zuPlaetze`). Logik in
   `SpieleLogik.swift` (`SpieleLogikTests`, Golden File `offenesSpielText`). Bildschirmfotos ohne Klicks:
   `-TCMTab plaetze -TCMPlaetze spiele|offen`.
 - **Mitspielersuche „Nur für …“** (`Kern/Suchfilter.swift`, `SuchfilterTests`): Unter „Mitspieler
   gesucht“ lässt sich die Suche auf einen LK-Bereich (zwei Räder, 1,0–25,0 in 0,1-Schritten) und auf
-  Alle/Damen/Herren einschränken – beim Buchen (`create_booking`, `p_partner_lk_von/_bis/_fuer`) und an
-  der eigenen Buchung (`set_partner_wanted`, „Filter speichern“). Grenzen 1 und 25 gehen als `null`;
+  Alle/Damen/Herren einschränken – beim Buchen (`buchung_anlegen`, `p_partner_lk_von/_bis/_fuer`) und an
+  der eigenen Buchung (`buchung_suche_setzen`, „Filter speichern“). Grenzen 1 und 25 gehen als `null`;
   ohne Einschränkung schickt die App die neuen Parameter gar nicht. Den aktuellen Filter liefert
-  `day_schedule`, offene Spiele zeigen ihn als Zusatz („LK 10–16 · Herren“, auch auf Home). Durchgesetzt
-  wird er in der Datenbank (`open_matches`, `join_booking`). Bilder: UI-Test `SuchfilterUITests`, braucht
+  `tagesplan`, offene Spiele zeigen ihn als Zusatz („LK 10–16 · Herren“, auch auf Home). Durchgesetzt
+  wird er in der Datenbank (`offene_spiele`, `buchung_mitspielen`). Bilder: UI-Test `SuchfilterUITests`, braucht
   heute um 17:00 Platz 1 frei. `testBuchungsblattMitFilter` bucht nichts; `testBuchenMitFilter` bucht nur
   mit `TEST_RUNNER_TCM_BUCHEN=1` wirklich, prüft den Filter bei den offenen Spielen und an der eigenen
-  Buchung (aus `day_schedule`) und storniert danach wieder.
+  Buchung (aus `tagesplan`) und storniert danach wieder.
 
   | Nur für …, hell | dunkel | Offene Spiele, hell | dunkel |
   |---|---|---|---|
   | ![Suchfilter hell](docs/plaetze-suchfilter-hell.png) | ![Suchfilter dunkel](docs/plaetze-suchfilter-dunkel.png) | ![Spiele mit Filter hell](docs/plaetze-spiele-suchfilter-hell.png) | ![Spiele mit Filter dunkel](docs/plaetze-spiele-suchfilter-dunkel.png) |
 - **Sperren und Umsetzen** (mit Platzrechten): zweistufig, wenn Buchungen im Weg liegen
-  (`create_blocking`/`update_blocking`, `move_booking`).
+  (`sperrung_anlegen`/`sperrung_aendern`, `buchung_umsetzen`).
 - **Logik:** neue Kernfunktionen in `Kern/Platzplan.swift` (aus `@tcm/core`, gegen die Golden Files
   `freeGaps`, `startInGap`, `occupancyLabel`, `blockingLabel`, `checkPlayers`, `missingPlayers`,
   `otherPlayersLabel`, `umsetzZiele` geprüft: `PlatzplanGoldenTests`), Ansichtslogik als reine
@@ -327,7 +304,7 @@ Wie `apps/mobile/app/(tabs)/plaetze/`, Texte wortgleich (`Bildschirme/Plaetze/`)
 
 Die Bilder macht der UI-Test `PlaetzeUITests` (bucht nichts). Er erwartet im lokalen Stack für den
 Folgetag ein offenes Doppel auf Platz 3 um 17:00 und eine eigene Buchung des Seed-Kontos um 18:00
-auf Platz 1 (beides per `create_booking`, nur lokal):
+auf Platz 1 (beides per `buchung_anlegen`, nur lokal):
 
 ```bash
 xcrun simctl ui <geraet> appearance dark    # oder light
@@ -348,19 +325,19 @@ Wie `apps/mobile/app/(tabs)/verein/`, Texte wortgleich (`Bildschirme/Verein/`). 
 dem großen Kopf, gemerkt unter `tcm-verein-reiter` (beim ersten Mal Getränke). Nur RPCs
 (`Daten/Vereinsdaten.swift`).
 
-- **Getränke:** laufender Monat (`my_drink_purchases`), Karte als Kacheln (`drink_menu`) mit Zähler,
-  gesammelt im Korb und über die Leiste unten eingetragen – je Artikel ein `record_drink_purchase`,
+- **Getränke:** laufender Monat (`meine_entnahmen`), Karte als Kacheln (`getraenkekarte`) mit Zähler,
+  gesammelt im Korb und über die Leiste unten eingetragen – je Artikel ein `entnahme_buchen`,
   nacheinander. Was scheitert, bleibt im Korb, die Meldung nennt es (`drinkBatchReport`).
-  „Zuletzt“ mit Zurücknehmen (`void_drink_purchase`) nur im Stornofenster
-  (`drink_void_window_minutes`, sonst 15); ein Takt alle 30 Sekunden blendet den Knopf rechtzeitig aus.
+  „Zuletzt“ mit Zurücknehmen (`entnahme_stornieren`) nur bis `stornierbar_bis` der Zeile; der Hinweis
+  nennt keine Minuten („kurz nach dem Eintragen“). Ein Takt alle 30 Sekunden blendet den Knopf rechtzeitig aus.
 - **Korb** (U17): liegt im `VereinZustand`, den `HauptTabs` hält – er übersteht Reiter- und
   Tab-Wechsel und ist mit dem Abmelden weg. Wer die Getränke mit vollem Korb verlässt, bekommt
   „Noch nicht eingetragen“ mit „Zu den Getränken“.
-- **Veranstaltungen:** nach Monat, Schalter für Vergangenes (`events_fuer_mitglied`).
+- **Veranstaltungen:** nach Monat, Schalter für Vergangenes (`veranstaltungen_fuer_mich`).
 - **Detail:** Ist der große Titel hinausgescrollt, steht er klein in der Leiste
   (`useKompakterTitel`). Eckdaten, Belegung nur als Zahl, Beschreibung; anmelden mit Begleitpersonen und
-  Bemerkung (`event_anmelden`), ändern (`event_anmeldung_aendern`), abmelden mit Rückfrage
-  (`event_abmelden`), Warteliste mit eigenem Platz (`event_mein_wartelistenplatz`). Der Betrag kommt
+  Bemerkung (`veranstaltung_anmelden`), ändern (`anmeldung_aendern`), abmelden mit Rückfrage
+  (`veranstaltung_abmelden`), Warteliste mit eigenem Platz (`mein_wartelistenplatz`). Der Betrag kommt
   aus `meine_forderung_cents`/`meine_forderung_status`, nicht aus `charges`.
 - **Sprünge:** `zuVerein` (`Bildschirme/Navigation.swift`) öffnet einen Reiter oder gleich eine
   Veranstaltung – von Home („Getränk eintragen“, „Demnächst im Verein“), aus den
@@ -373,7 +350,7 @@ dem großen Kopf, gemerkt unter `tcm-verein-reiter` (beim ersten Mal Getränke).
 Bildschirmfotos ohne Klicks (nur Debug): `-TCMVerein getraenke|veranstaltungen|<event-id>` öffnet
 Reiter oder Detail, `-TCMVereinKorb` legt zwei Artikel in den Korb, `-TCMVereinRollen zuletzt` rollt
 dorthin. Die Bilder oben zeigen das Seed-Konto mit vier Veranstaltungen, Anmeldungen und Entnahmen,
-die nur im lokalen Stack angelegt wurden (SQL bzw. `event_anmelden`, `record_drink_purchase`).
+die nur im lokalen Stack angelegt wurden (SQL bzw. `veranstaltung_anmelden`, `entnahme_buchen`).
 
 ```bash
 xcrun simctl launch booted de.tcmuckensturm.app.lokal -TCMTab verein -TCMVerein getraenke -TCMVereinKorb
@@ -403,15 +380,15 @@ Wie `apps/mobile/app/(tabs)/verwaltung/`, Texte wortgleich (`Bildschirme/Verwalt
 Tab erscheint nur mit Platzrechten (`ich().platz_rechte` bzw. `admin`, `VerwaltungZugang` in
 `HauptTabs`); das ist wie im Web nur die Oberfläche, die RPCs prüfen selbst.
 
-- **Plätze:** alle aus `court_overview` mit dem Stand von jetzt aus `day_schedule` (frei, „gesperrt
+- **Plätze:** alle aus `plaetze_uebersicht` mit dem Stand von jetzt aus `tagesplan` (frei, „gesperrt
   bis …“, „Serie bis …“, stillgelegt). Fällt nur der Tagesplan aus, fehlt bloß der Stand. Eine
   Sperrung führt per Tippen in den Tab Plätze, wo sie bearbeitet und aufgehoben wird.
 - **Plätze sperren:** mehrere Plätze, Tag (`TT.MM.JJJJ`), Von/Bis (`HH:MM`, Vorgabe Öffnung und Schluss
-  aus `booking_settings`), Kategorie (`booking_types_aktiv('blocking')`), Grund. Zweistufig über
-  `create_blocking`: erst zählen, dann „n Buchungen verdrängen“.
-- **Serien:** Liste aus `series_overview`; anlegen mit Vorschau (`preview_series`, dann `create_series`),
-  ändern (Uhrzeit, Titel, Enddatum, zweistufig über `update_series`) und beenden mit Rückfrage
-  (`end_series`).
+  aus `tagesplan`), Kategorie (`belegungsarten_aktiv('sperrung')`), Grund. Zweistufig über
+  `sperrung_anlegen`: erst zählen, dann „n Buchungen verdrängen“.
+- **Serien:** Liste aus `serien_uebersicht`; anlegen mit Vorschau (`serie_vorschau`, dann `serie_anlegen`),
+  ändern (Uhrzeit, Titel, Enddatum, zweistufig über `serie_aendern`) und beenden mit Rückfrage
+  (`serie_beenden`).
 - **Web:** Admins führt die Karte unten auf `SITE_URL/admin`, den Platzwart auf `/admin/plaetze`
   (`openURL`). Ohne Webadresse (lokal) steht nur der Satz da.
 - **Logik:** reine Funktionen in `VerwaltungLogik.swift` (`normZeit`, `deutschZuIso`, `zustandJetzt`,
@@ -422,7 +399,7 @@ Bildschirmfotos ohne Klicks (nur Debug): `-TCMTab verwaltung` öffnet den Tab (s
 Rechte bestätigt), `-TCMVerwaltung serien|sperren|serie-anlegen` ein Segment oder Blatt. Die Bilder
 zeigen `admin@tcm.local` (Anmeldung mit `TEST_RUNNER_TCM_EMAIL=admin@tcm.local` über
 `LokalAnmeldenUITests`) mit einer Sperrung auf Platz 2, die nur im lokalen Stack per
-`create_blocking` angelegt wurde.
+`sperrung_anlegen` angelegt wurde.
 
 ```bash
 xcrun simctl launch booted de.tcmuckensturm.app.lokal -TCMTab verwaltung -TCMVerwaltung sperren
@@ -432,18 +409,20 @@ xcrun simctl launch booted de.tcmuckensturm.app.lokal -TCMTab verwaltung -TCMVer
 
 | Deine Daten | Mandat | Freigeschaltet | App-Einstellungen |
 |---|---|---|---|
-| ![Deine Daten](docs/onboarding-stammdaten-hell.png) | ![Mandat](docs/onboarding-sepa-hell.png) | ![Freigeschaltet](docs/onboarding-freigeschaltet-hell.png) | ![App-Einstellungen](docs/onboarding-einstellungen-hell.png) |
+| ![Deine Daten](docs/onboarding-stammdaten-hell.png) | ![Mandat](docs/onboarding-mandat-hell.png) | ![Freigeschaltet](docs/onboarding-freigeschaltet-hell.png) | ![App-Einstellungen](docs/onboarding-einstellungen-hell.png) |
 
 Wie `apps/mobile/app/onboarding.tsx`, Texte wortgleich (`Bildschirme/Onboarding/`). Die Weiche
-schickt hierher, wenn `mein_zugang()` `onboarding_offen` meldet.
+schickt hierher, wenn `ich()` `onboarding_offen` meldet (nicht bei einem Thekenkonto). Mit dem
+Umschalter läuft der Assistent für die gewählte Person; den Schritt Mandat gibt es für ein Kind nicht
+(„Wechsle dafür oben zu dir.“). Fehlt der `mandatstext` aus `mandat_vorschau`, steht „Die Lastschrift ist
+noch nicht eingerichtet. Bitte wende dich an den Vorstand.“ und der Knopf ist gesperrt.
 
 - **Schritte:** Reihenfolge, Titel und Pflicht aus `Kern/Onboarding.swift` (`onboardingSchritte`,
-  `naechsterPflichtschritt`, `mandatstext`, IBAN-Prüfung aus `iban.ts`), erledigt laut `my_onboarding()`.
-  Erziehungsberechtigte nur bei Minderjährigen, dort ist auch der Notfallkontakt Pflicht.
-- **RPCs** (`Daten/Onboardingdaten.swift`): `my_onboarding`, `onboarding_save_stammdaten`,
-  `onboarding_accept_documents`, `onboarding_save_guardian`, `onboarding_save_notfallkontakt`,
-  `create_my_sepa_mandate`, `save_my_tennis` (immer alle drei Werte), `complete_onboarding`; Einwilligungen und
-  `booking_mail` über `set_member_attribute`/`remove_member_attribute`, das Passwort über `update(user:)`.
+  `naechsterPflichtschritt`, `mandatstext`, IBAN-Prüfung aus `iban.ts`), erledigt laut `mein_onboarding()`.
+  Bei Minderjährigen ist der Notfallkontakt Pflicht.
+- **RPCs** (`Daten/Onboardingdaten.swift`): `mein_onboarding`, `onboarding_stammdaten_speichern`,
+  `meine_zustimmungen`, `rechtstexte_zustimmen`, `mandat_vorschau`, `mandat_erteilen`, `person_aendern`
+  (Notfallkontakt, Tennis), `onboarding_abschliessen`; Einwilligungen und `mailbenachrichtigung` über `merkmal_setzen`/`merkmal_entfernen`, das Passwort über `update(user:)`.
   Optionale Parameter fehlen statt `null`.
 - **Prüfungen vorher** wie `pruefeOnboardingStammdaten` & Co. in `daten.ts` (`OnboardingLogik`), der
   Fehler steht am Feld. Das Geburtsdatum hat einen Datumswähler (1900 bis heute), der Wert bleibt `TT.MM.JJJJ`.
@@ -453,7 +432,7 @@ schickt hierher, wenn `mein_zugang()` `onboarding_offen` meldet.
 - **Freischalten:** Wer das Mandat verlässt, ruft `complete_onboarding()`. Fehlt noch etwas, springt der
   Assistent zum ersten Schritt aus dem DETAIL der Meldung. Danach sind Einwilligungen, Tennis und
   App-Einstellungen freiwillig, zurück in die Pflicht geht es nicht mehr. Fertig (oder ohne Mitglied wie
-  beim Kiosk): `Sitzung.onboardingVerlassen()` wechselt in die Tabs, ohne `mein_zugang` noch einmal zu fragen.
+  beim Kiosk): `Sitzung.onboardingVerlassen()` wechselt in die Tabs, ohne `ich` noch einmal zu fragen.
 - Unten stehen Datenschutz, Impressum und Abmelden.
 
 `-TCMOnboardingSchritt sepa` springt in Debug-Builds zu einem Schritt. Den Rundgang oben macht
@@ -484,15 +463,15 @@ Wie `apps/mobile/src/lib/push.ts`, aber direkt über APNs (`App/PushAnmeldung.sw
   `register_push_token(p_token, p_platform 'ios', p_device_name, p_provider 'apns')`. Die zuletzt
   angemeldete Marke steht in `UserDefaults` (`tcm-push-marke`). Vergibt APNs später eine andere,
   meldet `auffrischen` beim Öffnen der Tabs die neue an und die alte ab.
-- **Status** des Schalters über `push_token_aktiv`. Hat jemand Mitteilungen in den iOS-Einstellungen
+- **Status** des Schalters über `push_geraet_aktiv`. Hat jemand Mitteilungen in den iOS-Einstellungen
   abgeschaltet, steht er auf aus.
-- **Abmelden:** `Sitzung.abmelden()` ruft vorher `remove_push_token`, sonst bekäme das Gerät die
+- **Abmelden:** `Sitzung.abmelden()` ruft vorher `push_geraet_abmelden`, sonst bekäme das Gerät die
   Nachrichten des Vorbesitzers.
-- **Tippen:** Der App-Delegate (`PushAppDelegate`) gibt `ziel`, `kind` und `event_id` an `PushZiel.aus`
+- **Tippen:** Der App-Delegate (`PushAppDelegate`) gibt `ziel` und `art` an `PushZiel.aus`
   (reine Funktion, nur eigene Pfade wie `sichererWeiterPfad`). `/nachrichten` öffnet die Neuigkeiten als
   Blatt, `/verein/veranstaltung/<id>` das Detail im Verein, `/plaetze` die Belegung, `/plaetze/spiele`,
-  `/plaetze/meine` und `/plaetze/offen` (auch `/plan/…` aus dem Web) die Spiele, `/konto/mannschaft` und
-  die Arten `team_*` die Mannschaft im Konto, `/konto` usw. den Tab. Das Ziel
+  `/plaetze/meine` und `/plaetze/offen` (auch `/plan/…` aus dem Web) die Spiele, `/konto` usw. den
+  Tab. Das Ziel
   wartet, bis die Tabs stehen, also auch beim Kaltstart (`App/PushNavigation.swift`).
 - **Entitlement** `aps-environment` = `APS_UMGEBUNG`: `development` für Lokal und Dev, `production`
   für Prod (`Konfiguration/*.xcconfig`). Marken aus `development` gelten nur mit `APNS_UMGEBUNG=sandbox`
@@ -530,12 +509,12 @@ Erweiterung `TCMWidgets` (WidgetKit), Bundle-ID `<App>.widgets` je Konfiguration
 (`de.tcmuckensturm.app.widgets`, `.dev.widgets`, `.lokal.widgets`), dieselbe App Group wie die App.
 
 - **Meine nächsten Spiele** (klein, mittel, Sperrbildschirm rechteckig und über der Uhr): die nächsten
-  eigenen Buchungen aus `my_bookings` mit Kicker wie auf Home (`bookingKicker`, „Heute · in 4 Stunden“),
+  eigenen Buchungen aus `meine_buchungen` mit Kicker wie auf Home (`bookingKicker`, „Heute · in 4 Stunden“),
   Uhrzeit, Platz, Art und Mitspielern (`HomeLogik.mitText`).
 - **Plätze jetzt** (mittel, groß): je Platz der Stand jetzt („frei bis 15:00“, „belegt bis 17:30“,
   „frei ab 20:00“) aus `freeCourtsNow`, dazu eine Zeitleiste mit Belegung und den freien Lücken
   (`Platzplan.freeGaps`) grün; groß zusätzlich die Lücken als Text. Mittel zeigt die freien Plätze zuerst.
-- **Nächste Veranstaltung** (klein, mittel): aus `events_fuer_mitglied` (`eventDemnaechst`), mit Datumskachel
+- **Nächste Veranstaltung** (klein, mittel): aus `veranstaltungen_fuer_mich` (`eventDemnaechst`), mit Datumskachel
   und eigener Marke („Angemeldet“, „Warteliste“, „Anmelden“).
 - **Daten:** Home legt nach jedem Laden einen Schnappschuss (JSON, `WidgetSchnappschuss`) im Container der
   App Group ab und ruft `WidgetCenter.reloadAllTimelines()` – nur, wenn sich etwas geändert hat. Das Widget
@@ -577,7 +556,7 @@ TCMuckensturm/
   App/            Einstieg, Umgebung, Sitzung (Weiche, An-/Abmelden, Passwort-Links),
                   StartLogik, Passwortlink, PasswortAblauf (reine Funktionen),
                   Push (Anmeldung, App-Delegate, Ziel, Navigation, Schalter)
-  Daten/          Supabase-Client, Schlüsselbund-Speicher, Anmeldefehler, Zugang (mein_zugang)
+  Daten/          Supabase-Client, Schlüsselbund-Speicher, Anmeldefehler, Zugang (ich)
   Kern/           Rechenlogik aus @tcm/core als reine Funktionen (Zeit in Europe/Berlin, Startseite,
                   freie Plätze, Geld, translateDbError, Veranstaltungen, Getränke, Onboarding) – geprüft gegen die Golden Files
   Daten/          (siehe oben), Startdaten (Home, Glocke, Neuigkeiten), Kontodaten (Konto-Tab), Platzdaten, Vereinsdaten,
@@ -597,7 +576,7 @@ TCMuckensturmTests/
   wie `apps/mobile/src/lib/supabase.ts`. Anders als expo-secure-store gibt es keine 2-KB-Grenze,
   das Teilen in Stücke entfällt.
 - **Start-Logik** wie `apps/mobile/app/index.tsx`: ohne Sitzung → Anmelden; mit Sitzung →
-  `mein_zugang()`: kein Zugang → „Kein Zugang mehr“ (meldet ab), Onboarding offen → Onboarding,
+  `ich()`: kein Zugang → „Kein Zugang mehr“ (meldet ab), Onboarding offen → Onboarding,
   sonst Tabs Home / Plätze / Verein / Konto, mit Platzrechten dazu Verwaltung.
 - **Abmelden** nur in `Sitzung.abmelden()`.
 - **Tokens:** `packages/ui/generated/Tokens.swift` (erzeugt aus `packages/ui/src/tokens.ts` mit
@@ -627,8 +606,10 @@ TCMuckensturmTests/
   Apple Developer Portal registrieren und der jeweiligen App Group zuordnen
 - Push auf einem echten Gerät: braucht die Fähigkeit Push Notifications für die App-IDs (`.lokal`, `.dev`) im
   Apple Developer Portal und den APNs-Schlüssel als Edge-Secret (`docs/native-apps.md`, Push). Getestet ist
-  bisher nur im Simulator (Marke, `register_push_token`, `simctl push`, Ziele)
+  bisher nur im Simulator (Marke, `push_geraet_anmelden`, `simctl push`, Ziele)
 - Onboarding: Bildschirmfotos dunkel
 - App Groups und Associated Domains im Apple Developer Portal für `.dev`/`.lokal` registrieren (für Geräte-Builds)
 - `Package.resolved` ist nicht eingecheckt (liegt im erzeugten `.xcodeproj`): die transitiven Pakete von supabase-swift werden beim ersten Bauen aufgelöst
-- CI für iOS (macOS-Runner)
+- Kinderzugang pausieren und Wiederaufnahme (kommt später, gemeinsam mit Android)
+- `kuendigen`, `kuendigung_zuruecknehmen` und `meine_zustimmungen` stehen noch nicht in `docs/native/app-api.json`;
+  die App ruft sie mit Kopf auf wie Android (`Handeln.nichtImVertrag`)

@@ -27,8 +27,8 @@ enum PlaetzeLogik {
     }
 
     /**
-     * Die buchbaren Tage: heute und lead_days weitere - dieselbe Zahl, gegen
-     * die create_booking prueft. Ein Kalender wuerde Tage anbieten, die die
+     * Die buchbaren Tage: heute und vorlauf_tage weitere - dieselbe Zahl, gegen
+     * die buchung_anlegen prueft. Ein Kalender wuerde Tage anbieten, die die
      * Datenbank ohnehin abweist.
      */
     static func tage(heute: String, vorlauf: Int) -> [String] {
@@ -84,13 +84,13 @@ enum PlaetzeLogik {
     // MARK: - Kontingent
 
     /// 0 erlaubt heisst unbegrenzt - die Regel bleibt in der Datenbank, nur abgeschaltet.
-    static func unbegrenzt(_ k: Kontingent) -> Bool { k.allowed <= 0 }
+    static func unbegrenzt(_ k: Kontingent) -> Bool { k.erlaubt <= 0 }
 
-    static func kontingentAus(_ k: Kontingent) -> Bool { !unbegrenzt(k) && k.used >= k.allowed }
+    static func kontingentAus(_ k: Kontingent) -> Bool { !unbegrenzt(k) && k.belegt >= k.erlaubt }
 
     static func kontingentText(_ k: Kontingent) -> String? {
         guard !unbegrenzt(k) else { return nil }
-        return "Kontingent: \(k.used) von \(k.allowed) offenen Buchungen. Buchungen, bei denen du als Mitspieler eingetragen bist, zählen mit."
+        return "Kontingent: \(k.belegt) von \(k.erlaubt) offenen Buchungen. Buchungen, bei denen du als Mitspieler eingetragen bist, zählen mit."
     }
 
     static let kontingentAusText = "Dein Kontingent ist ausgeschöpft."
@@ -179,8 +179,8 @@ enum PlaetzeLogik {
             verzeichnis
                 .filter { !ohne.contains($0.id) }
                 .filter { m in
-                    "\(m.firstName ?? "") \(m.lastName ?? "")".lowercased().contains(q)
-                        || "\(m.lastName ?? "") \(m.firstName ?? "")".lowercased().contains(q)
+                    "\(m.vorname ?? "") \(m.nachname ?? "")".lowercased().contains(q)
+                        || "\(m.nachname ?? "") \(m.vorname ?? "")".lowercased().contains(q)
                 }
                 .prefix(trefferMax)
         )
@@ -289,7 +289,7 @@ enum PlaetzeLogik {
 struct Verwalten: Equatable {
     /// Eine Sperrung (auch ein Serientermin): nur aufheben bzw. absagen.
     let nurStorno: Bool
-    /// Training einer Serie: faellt ueber cancel_series_occurrence aus.
+    /// Training einer Serie: faellt ueber serientermin_absagen aus.
     let serientermin: Bool
     let laeuftSchon: Bool
     /// Stornieren und Mitspieler aendern
@@ -303,27 +303,27 @@ struct Verwalten: Equatable {
     let untertitel: String
 
     init(_ b: TagesBelegung, darfPlaetze: Bool, jetzt: Date = Date()) {
-        nurStorno = b.kind == "blocking"
-        serientermin = !(b.seriesId ?? "").isEmpty
-        let beginn = Zeit.datum(b.startsAt) ?? .distantPast
-        let ende = Zeit.datum(b.endsAt) ?? .distantPast
+        nurStorno = b.sorte == "sperrung"
+        serientermin = !(b.serieId ?? "").isEmpty
+        let beginn = Zeit.datum(b.beginn) ?? .distantPast
+        let ende = Zeit.datum(b.ende) ?? .distantPast
         laeuftSchon = beginn <= jetzt
         let darf = Platzplan.bookingActions(
-            startsAt: b.startsAt, own: b.isOwn == true, joined: b.binDabei == true, partnerWanted: b.partnerWanted == true,
+            startsAt: b.beginn, own: b.istEigene == true, joined: b.binDabei == true, partnerWanted: b.suchtMitspieler == true,
             free: b.frei, managesCourts: darfPlaetze, now: jetzt
         )
         darfVerwalten = darf.cancel
         kannMitspielen = darf.join
-        kannUmsetzen = darfPlaetze && b.kind == "booking" && !serientermin && ende > jetzt
+        kannUmsetzen = darfPlaetze && b.sorte == "buchung" && !serientermin && ende > jetzt
         kannSperreAendern = darfPlaetze && nurStorno && !serientermin
-        grundNoetig = darfPlaetze && b.isOwn != true && b.kind == "booking"
+        grundNoetig = darfPlaetze && b.istEigene != true && b.sorte == "buchung"
 
         if serientermin {
-            untertitel = "\(Platzplan.nichtLeer(b.title) ?? b.typeName ?? "") · Serientermin"
+            untertitel = "\(Platzplan.nichtLeer(b.titel) ?? b.artName ?? "") · Serientermin"
         } else if nurStorno {
-            untertitel = "Gesperrt · \(Platzplan.blockingLabel(title: b.title, typeName: b.typeName).kategorie)"
+            untertitel = "Gesperrt · \(Platzplan.blockingLabel(titel: b.titel, artName: b.artName).kategorie)"
         } else {
-            untertitel = "\(b.typeName ?? "") · gebucht von \(b.isOwn == true ? "dir" : (b.ownerName ?? "unbekannt"))"
+            untertitel = "\(b.artName ?? "") · gebucht von \(b.istEigene == true ? "dir" : (b.bucherName ?? "unbekannt"))"
         }
     }
 
@@ -340,7 +340,7 @@ struct Verwalten: Equatable {
 
     /// "Hier wird noch ein Mitspieler gesucht." bzw. "… werden noch 2 Mitspieler …", dazu "Eingeschränkt: LK 10–16 · Herren."
     static func suchtText(_ b: TagesBelegung) -> String? {
-        guard b.partnerWanted == true, let frei = b.frei, frei > 0 else { return nil }
+        guard b.suchtMitspieler == true, let frei = b.frei, frei > 0 else { return nil }
         let satz = "Hier \(frei == 1 ? "wird noch ein Mitspieler" : "werden noch \(frei) Mitspieler") gesucht."
         return b.suchfilter.kurztext.map { "\(satz) Eingeschränkt: \($0)." } ?? satz
     }

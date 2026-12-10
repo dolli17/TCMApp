@@ -1,0 +1,44 @@
+[
+ {
+  "id": "a0000000-0000-4000-8000-000000000001",
+  "art": "buchung_eingetragen",
+  "gruppe": "buchung",
+  "titel": "Jemand spielt mit",
+  "text": "Julia Stein hat sich für 18.11.2026 um 17:00 Uhr auf Platz 3 eingetragen.",
+  "gelesen_am": null,
+  "angelegt_am": "2026-11-17T08:03:09.020013+00:00",
+  "veranstaltung_id": null,
+  "belegung_id": null,
+  "betrifft_id": null,
+  "betrifft_name": null,
+  "betrifft_vorname": null
+ },
+ {
+  "id": "a0000000-0000-4000-8000-000000000002",
+  "art": "veranstaltung_neu",
+  "gruppe": "veranstaltung",
+  "titel": "Neu im Verein: Sommerfest",
+  "text": "Fest am 07.12.2026, 19:00 Uhr, Clubhaus. Anmeldung bis 02.12.2026.",
+  "gelesen_am": null,
+  "angelegt_am": "2026-11-16T16:04:13.618845+00:00",
+  "veranstaltung_id": "e0000000-0000-4000-8000-000000000001",
+  "belegung_id": null,
+  "betrifft_id": null,
+  "betrifft_name": null,
+  "betrifft_vorname": null
+ },
+ {
+  "id": "a0000000-0000-4000-8000-000000000004",
+  "art": "buchung_storniert",
+  "gruppe": "buchung",
+  "titel": "Buchung storniert",
+  "text": "Deine Buchung am 12.11.2026 um 18:00 Uhr auf Platz 1 wurde storniert: Platzpflege.",
+  "gelesen_am": "2026-11-11T12:00:00+00:00",
+  "angelegt_am": "2026-11-11T09:00:00+00:00",
+  "veranstaltung_id": null,
+  "belegung_id": null,
+  "betrifft_id": null,
+  "betrifft_name": null,
+  "betrifft_vorname": null
+ }
+]

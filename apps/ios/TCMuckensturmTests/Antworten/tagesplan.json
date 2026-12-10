@@ -1,0 +1,133 @@
+[
+ {
+  "belegung_id": "80aa116f-c1f8-49de-a656-7242a20c0d40",
+  "platz_id": "45457578-9de6-437d-aaf1-b0f81d1bff67",
+  "beginn": "2026-11-17T17:30:00+00:00",
+  "ende": "2026-11-17T19:00:00+00:00",
+  "sorte": "sperrung",
+  "art_schluessel": "training",
+  "art_name": "Training",
+  "titel": "Jugendtraining",
+  "bucher_name": null,
+  "bucher_id": null,
+  "ist_eigene": null,
+  "spieler": [],
+  "spieler_ids": [],
+  "gaeste": [],
+  "sucht_mitspieler": false,
+  "frei": 0,
+  "bin_dabei": false,
+  "serie_id": "e114751e-2ebd-42a6-b5a4-544e410805c0",
+  "suche_lk_von": null,
+  "suche_lk_bis": null,
+  "suche_fuer": null
+ },
+ {
+  "belegung_id": "b0000000-0000-4000-8000-000000000001",
+  "platz_id": "8b74ad2b-92e7-4273-b9e9-5c1ad7a4bd32",
+  "beginn": "2026-11-17T09:00:00+00:00",
+  "ende": "2026-11-17T10:00:00+00:00",
+  "sorte": "buchung",
+  "art_schluessel": "einzel",
+  "art_name": "Einzel",
+  "titel": null,
+  "bucher_name": "Noah Brandt",
+  "bucher_id": "e2e00000-0000-4000-8000-000000000002",
+  "ist_eigene": true,
+  "spieler": [
+   "Erika Sommer"
+  ],
+  "spieler_ids": [
+   "25c31169-2299-a28e-c06a-d4d6555fdcd6"
+  ],
+  "gaeste": [],
+  "sucht_mitspieler": false,
+  "frei": 0,
+  "bin_dabei": false,
+  "serie_id": null,
+  "suche_lk_von": null,
+  "suche_lk_bis": null,
+  "suche_fuer": null
+ },
+ {
+  "belegung_id": "b0000000-0000-4000-8000-000000000002",
+  "platz_id": "238cef6a-3249-4ad5-b0f6-800b266cb345",
+  "beginn": "2026-11-17T15:00:00+00:00",
+  "ende": "2026-11-17T16:00:00+00:00",
+  "sorte": "buchung",
+  "art_schluessel": "doppel",
+  "art_name": "Doppel",
+  "titel": null,
+  "bucher_name": "Julia Stein",
+  "bucher_id": "4186ddd9-ab11-969c-b195-648f14051b8e",
+  "ist_eigene": false,
+  "spieler": [
+   "Julia Stein",
+   "Jan Bauer"
+  ],
+  "spieler_ids": [
+   "4186ddd9-ab11-969c-b195-648f14051b8e",
+   "bfdfdb16-4bc5-71bd-1d32-7160ad22eb8e"
+  ],
+  "gaeste": [],
+  "sucht_mitspieler": true,
+  "frei": 2,
+  "bin_dabei": false,
+  "serie_id": null,
+  "suche_lk_von": 10.0,
+  "suche_lk_bis": 15.0,
+  "suche_fuer": "alle"
+ },
+ {
+  "belegung_id": "b0000000-0000-4000-8000-000000000003",
+  "platz_id": "78210ffa-ea88-471b-b3a1-84b995c74daa",
+  "beginn": "2026-11-17T12:00:00+00:00",
+  "ende": "2026-11-17T14:00:00+00:00",
+  "sorte": "sperrung",
+  "art_schluessel": "platzpflege",
+  "art_name": "Platzpflege",
+  "titel": "Linien erneuern",
+  "bucher_name": null,
+  "bucher_id": null,
+  "ist_eigene": null,
+  "spieler": [],
+  "spieler_ids": [],
+  "gaeste": [],
+  "sucht_mitspieler": false,
+  "frei": 0,
+  "bin_dabei": false,
+  "serie_id": null,
+  "suche_lk_von": null,
+  "suche_lk_bis": null,
+  "suche_fuer": null
+ },
+ {
+  "belegung_id": "b0000000-0000-4000-8000-000000000004",
+  "platz_id": "979a467f-43c3-497a-8963-4ddb46cd01fa",
+  "beginn": "2026-11-17T18:00:00+00:00",
+  "ende": "2026-11-17T19:00:00+00:00",
+  "sorte": "buchung",
+  "art_schluessel": "einzel",
+  "art_name": "Einzel",
+  "titel": null,
+  "bucher_name": "Uwe Engel",
+  "bucher_id": "1b8c965f-bae7-5029-0000-000000000000",
+  "ist_eigene": false,
+  "spieler": [
+   "Uwe Engel"
+  ],
+  "spieler_ids": [
+   "1b8c965f-bae7-5029-0000-000000000000"
+  ],
+  "gaeste": [
+   "Gast"
+  ],
+  "sucht_mitspieler": false,
+  "frei": 0,
+  "bin_dabei": true,
+  "serie_id": null,
+  "suche_lk_von": null,
+  "suche_lk_bis": null,
+  "suche_fuer": null
+ }
+]

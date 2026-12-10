@@ -11,17 +11,13 @@ import Foundation
 /// Alles, was der Konto-Tab laedt; jede Quelle fuer sich.
 struct KontoInhalt: Sendable {
     let profil: Abschnitt<MeinProfil?>
-    let forderungen: Abschnitt<[Forderung]>
+    /// meine_forderungen mit abrechnungKopf: auch die der Personen, fuer die man zahlt.
+    let forderungen: Abschnitt<[ForderungZeile]>
     let getraenke: Abschnitt<[EigenesGetraenk]>
     let dienst: Abschnitt<Arbeitsdienst?>
     let mandat: Abschnitt<MeinMandat?>
     let merkmale: Abschnitt<[MerkmalZeile]>
-    /// Der Tennis-Teil von my_onboarding(); nil ohne Mitglied.
-    let tennis: Abschnitt<OnboardingZustand.Tennis?>
-    /// meine_mannschaft(); nil ohne Mannschaft.
-    let mannschaft: Abschnitt<MeineMannschaft?>
-    /// Offene Einladungen an mich (meine_mannschaft_einladungen).
-    let einladungen: Abschnitt<[MannschaftEinladung]>
+    var beitrag: Abschnitt<MeinBeitrag?> = .wert(nil)
 }
 
 /// Ein Merkmal mit allen seinen Werten (buendeln in MerkmaleKarte.tsx).
@@ -59,9 +55,9 @@ struct Merkmal: Equatable, Identifiable, Sendable {
 
     var darstellung: Darstellung {
         if !darfIch { return .nurLesen }
-        if art == "boolean" { return .jaNein }
-        if art == "list" && !multiple && optionen.count > 1 && optionen.count <= 4 { return .einzelwahl }
-        if art == "list" { return .liste }
+        if art == "ja_nein" { return .jaNein }
+        if art == "liste" && !multiple && optionen.count > 1 && optionen.count <= 4 { return .einzelwahl }
+        if art == "liste" { return .liste }
         return .eingabe
     }
 }
@@ -80,63 +76,73 @@ enum KontoLogik {
         (String(vorname.prefix(1)) + String(nachname.prefix(1))).uppercased()
     }
 
-    /// "Mitglied seit 2019", die Mannschaft und "Mannschaftsführer", soweit vorhanden.
-    static func marken(_ p: MeinProfil?) -> [String] {
+    /// "Mitglied seit 2019" und der Stand einer Kuendigung, wie im Web.
+    static func marken(_ p: MeinProfil?, heute: String = Zeit.berlinDay(Date())) -> [String] {
         guard let p else { return [] }
         var liste: [String] = []
-        if let seit = p.memberSince, !seit.isEmpty { liste.append("Mitglied seit \(seit.prefix(4))") }
-        if let team = p.teamName, !team.isEmpty {
-            liste.append(team)
-            if p.isTeamCaptain == true { liste.append("Mannschaftsführer") }
-        }
+        let beginn = p.mitgliedschaft?.beginn ?? ""
+        if p.mitglied && beginn.count >= 4 { liste.append("Mitglied seit \(beginn.prefix(4))") }
+        if let k = Kuendigung.stand(p.mitgliedschaft, heute: heute), k.stand != .laeuft { liste.append(k.text) }
         return liste
+    }
+
+    /// Name als Titel der Seite "Persönlich und Einstellungen" (docs/begriffe.md: kein "Profil").
+    static func profilTitel(_ p: MeinProfil?) -> String {
+        let name = [p?.vorname, p?.nachname].compactMap { $0 }.filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }.joined(separator: " ")
+        return name.isEmpty ? "Persönlich und Einstellungen" : name
     }
 
     // MARK: - Abrechnung
 
-    /**
-     * Offen ist, was noch eingezogen oder bezahlt werden muss. "returned"
-     * zaehlt mit: eine zurueckgebuchte Lastschrift ist Geld, das der Verein
-     * nicht bekommen hat.
-     */
-    static func offen(_ liste: [Forderung]) -> [Forderung] {
-        liste.filter { ["open", "notified", "returned"].contains($0.status ?? "") }
+    /// Offen ist, was noch eingezogen oder bezahlt werden muss (Abrechnung.istOffeneForderung).
+    static func offen(_ liste: [ForderungZeile]) -> [ForderungZeile] {
+        liste.filter { Abrechnung.istOffeneForderung($0.stand) }
     }
 
-    static func zurueckText(_ anzahl: Int) -> String? {
-        guard anzahl > 0 else { return nil }
-        let anfang = anzahl == 1 ? "Eine Lastschrift kam zurück" : "\(anzahl) Lastschriften kamen zurück"
-        return "\(anfang) – die Beträge sind wieder offen. Bitte melde dich beim Verein."
+    /// Wie viele Posten die Abrechnung zeigt: offene Forderungen und der laufende Getraenkemonat.
+    static func posten(offen: [ForderungZeile], getraenkeLaufend: Int) -> Int {
+        offen.count + (getraenkeLaufend > 0 ? 1 : 0)
     }
 
-    /// "Beitrag 2026" - unbekannte Arten mit ihrem Code.
-    static func forderungTitel(_ f: Forderung) -> String {
-        let art = f.kind.map { Forderungen.chargeKindLabel($0) ?? $0 } ?? ""
-        if let p = f.periodLabel, !p.isEmpty { return "\(art) \(p)" }
-        return art
+    static func zurueckText(_ anzahl: Int) -> String? { Abrechnung.ruecklastschriftText(anzahl) }
+
+    /// Zurueckgegebene Lastschriften unter den offenen Forderungen.
+    static func zurueck(_ offen: [ForderungZeile]) -> Int { offen.filter { Abrechnung.istZurueck($0.stand) }.count }
+
+    /// "Beitrag 2026": die Bezeichnung der Datenbank, sonst Art und Zeitraum.
+    static func forderungTitel(_ f: ForderungZeile) -> String {
+        let art = Forderungen.chargeKindLabel(f.art) ?? f.art
+        let titel = f.bezeichnung.isEmpty ? art : f.bezeichnung
+        if let z = f.zeitraum, !z.isEmpty, !titel.contains(z) { return "\(titel) \(z)" }
+        return titel
     }
 
     /// Forderungen plus die Getraenke des laufenden Monats - die ehrliche Zahl.
-    static func summe(offen: [Forderung], getraenkeLaufend: Int) -> Int {
-        offen.reduce(0) { $0 + ($1.amountCents ?? 0) } + getraenkeLaufend
+    static func summe(offen: [ForderungZeile], getraenkeLaufend: Int) -> Int {
+        offen.reduce(0) { $0 + $1.betragCent } + getraenkeLaufend
     }
 
-    /// Der naechste angekuendigte Einzug als "01.12." - der frueheste Faelligkeitstag der offenen Posten.
-    static func naechsterEinzug(_ offen: [Forderung]) -> String? {
-        guard let tag = offen.filter({ $0.status == "notified" }).compactMap(\.dueDate).filter({ !$0.isEmpty }).min() else { return nil }
+    /// Der frueheste Einzugstag offener Forderungen als "18.12."; nichts angekuendigt: nil.
+    static func naechsterEinzug(_ forderungen: [ForderungZeile]) -> String? {
+        guard let tag = forderungen.filter({ Abrechnung.istOffeneForderung($0.stand) })
+            .compactMap(\.einzugstag).filter({ !$0.isEmpty }).min() else { return nil }
         let d = tagDatum(tag)
         return d.count == 10 ? String(d.prefix(6)) : d
     }
 
-    static func statusmarke(status: String, faellig: String?) -> Statusmarke {
-        switch status {
-        case "notified":
-            if let f = faellig, !f.isEmpty { return Statusmarke(text: "Einzug am \(tagDatum(f))", ton: .gold) }
-            return Statusmarke(text: "angekündigt", ton: .gold)
-        case "returned": return Statusmarke(text: "zurückgebucht", ton: .rot)
-        case "laufend": return Statusmarke(text: "läuft noch", ton: .grau)
-        default: return Statusmarke(text: "offen", ton: .grau)
+    /// Die Marke einer Forderung: angekuendigt oder im Einzug mit Tag "Einzug am …", sonst der Forderungsstand.
+    static func statusmarke(stand: String, einzugstag: String?) -> Statusmarke {
+        if stand == "laufend" { return Statusmarke(text: "läuft noch", ton: .grau) }
+        let ton: Statusmarke.Ton
+        switch stand {
+        case "ruecklaeufer", "zur_klaerung": ton = .rot
+        case "offen", "angekuendigt", "im_einzug": ton = .gold
+        default: ton = .grau
         }
+        if let e = einzugstag, !e.isEmpty, stand == "angekuendigt" || stand == "im_einzug" {
+            return Statusmarke(text: "Einzug am \(tagDatum(e))", ton: ton)
+        }
+        return Statusmarke(text: Veranstaltungen.forderungsstand[stand] ?? stand, ton: ton)
     }
 
     /// "Getränke Oktober"
@@ -146,44 +152,48 @@ enum KontoLogik {
 
     // MARK: - Arbeitsdienst
 
-    /// "4 / 10 h", ohne Soll "4 h"
+    /// "6 / 10 h", ohne Soll "6 h"; Bruchteile mit Komma wie im Kern.
     static func dienstWert(_ d: Arbeitsdienst) -> String {
-        let ist = d.completedHours ?? 0
-        let soll = d.requiredHours ?? 0
-        return soll > 0 ? "\(HomeLogik.jsZahl(ist)) / \(HomeLogik.jsZahl(soll)) h" : "\(HomeLogik.jsZahl(ist)) h"
+        let s = d.stand
+        return s.soll > 0 ? "\(HomeLogik.jsZahl(s.ist)) / \(HomeLogik.jsZahl(s.soll)) h" : "\(HomeLogik.jsZahl(s.ist)) h"
     }
 
+    /// Der Satz aus arbeitsdienstText (Kern/Arbeitsdienst.swift).
     static func dienstText(_ d: Arbeitsdienst) -> String {
-        let ist = d.completedHours ?? 0
-        let soll = d.requiredHours ?? 0
-        if soll == 0 { return "Für dieses Jahr ist kein Arbeitsdienst vorgesehen." }
-        if ist >= soll { return "Erledigt – danke für deinen Einsatz." }
-        return "Fehlende Stunden werden zum Jahresende als Ausgleich berechnet."
+        Arbeitsstunden.arbeitsdienstText(d.stand).satz
     }
 
     static func dienstAnteil(_ d: Arbeitsdienst) -> Double {
-        let soll = d.requiredHours ?? 0
-        return soll > 0 ? min(1, (d.completedHours ?? 0) / soll) : 0
+        let s = d.stand
+        return s.soll > 0 ? min(1, s.ist / s.soll) : 0
     }
 
     // MARK: - Mandat
 
-    /// Die Zeilen der Mandatsansicht.
-    /// Die IBAN gross auf der Karte: nur die letzten vier Ziffern sind bekannt.
+    /// "•••• •••• •••• 0284" gross auf der Bankkarte.
     static func ibanMaskiert(_ m: MeinMandat) -> String {
-        guard let l = m.ibanLast4, !l.isEmpty else { return "–" }
+        guard let l = m.mandat?.ibanEnde, !l.isEmpty else { return "–" }
         return "•••• •••• •••• \(l)"
     }
 
+    /// Die Zeilen der Mandatsansicht; ohne Mandat leer.
     static func mandatZeilen(_ m: MeinMandat) -> [(String, String)] {
-        let iban = m.ibanLast4.flatMap { $0.isEmpty ? nil : "•••• \($0)" } ?? "–"
+        guard let x = m.mandat else { return [] }
+        let iban = x.ibanEnde.flatMap { $0.isEmpty ? nil : "•••• \($0)" } ?? "–"
         return [
-            ("Kontoinhaber", leerStrich(m.holder)),
+            ("Kontoinhaber", leerStrich(x.inhaber)),
             ("IBAN", iban),
-            ("Bank", leerStrich(m.bankName)),
-            ("Mandatsreferenz", m.reference ?? ""),
-            ("Unterschrieben am", m.signedOn.map(tagDatum) ?? ""),
+            ("Bank", leerStrich(x.bank)),
+            ("Mandatsreferenz", x.referenz),
+            ("Erteilt am", tagDatum(x.erteiltAm)),
         ]
+    }
+
+    /// "Gilt auch für Lena und Tom", wenn das Mandat fuer weitere Personen gilt.
+    static func zahltFuerText(_ m: MeinMandat) -> String? {
+        let namen = m.zahltFuer.map(\.vorname).filter { !$0.isEmpty }
+        guard let letzter = namen.last else { return nil }
+        return "Gilt auch für " + (namen.count == 1 ? letzter : namen.dropLast().joined(separator: ", ") + " und " + letzter)
     }
 
     private static func leerStrich(_ s: String?) -> String {
@@ -211,7 +221,7 @@ enum KontoLogik {
         return "\(teile[2]).\(teile[1]).\(teile[0])"
     }
 
-    // MARK: - Einwilligungen
+    // MARK: - Merkmale
 
     /// Aus den Zeilen der RPC wird je Merkmal ein Eintrag; nur, was das Mitglied selbst pflegen darf.
     static func merkmale(_ zeilen: [MerkmalZeile]) -> [Merkmal] {
@@ -224,9 +234,9 @@ enum KontoLogik {
                 liste.append(Merkmal(
                     code: z.code,
                     name: z.name ?? z.code,
-                    beschreibung: Merkmaltexte.merkmalBeschreibung(code: z.code, beschreibung: z.description ?? "", sicht: .mitglied),
-                    art: z.valueKind ?? "text",
-                    multiple: z.multiple ?? false,
+                    beschreibung: Merkmaltexte.merkmalBeschreibung(code: z.code, beschreibung: z.beschreibung ?? "", sicht: .mitglied),
+                    art: z.wertart ?? "text",
+                    multiple: z.mehrfach ?? false,
                     darfIch: z.darfIch ?? false,
                     optionen: z.optionen ?? [],
                     werte: []
@@ -234,21 +244,31 @@ enum KontoLogik {
                 i = liste.count - 1
             }
             // Die RPC liefert auch Merkmale ohne Wert - dann bleibt die Liste leer.
-            if z.optionValue != nil || z.textValue != nil {
-                liste[i].werte.append(.init(option: z.optionValue, label: z.optionLabel, text: z.textValue, seit: z.setAt))
+            if z.gesetztAm != nil {
+                liste[i].werte.append(.init(option: z.optionWert, label: z.optionBezeichnung, text: z.textwert, seit: z.gesetztAm))
             }
         }
-        return liste.filter { m in zeilen.contains { $0.code == m.code && $0.selfEditable == true } }
+        return liste.filter { m in zeilen.contains { $0.code == m.code && $0.selbstAenderbar == true } }
     }
 
     /// Zeigt "Einwilligungen" in den Einstellungen nur, wenn es etwas zu pflegen gibt.
     static func zeigeEinwilligungen(_ zeilen: [MerkmalZeile]?) -> Bool {
-        (zeilen ?? []).contains { $0.selfEditable == true }
+        (zeilen ?? []).contains { $0.selbstAenderbar == true }
     }
 
     /// "gesetzt · nur der Verein kann das ändern"
     static func nurLesenText(_ m: Merkmal) -> String {
         let wert = m.gesetzt ? (m.werte[0].label ?? m.werte[0].text ?? "gesetzt") : "nicht gesetzt"
         return "\(wert) · nur der Verein kann das ändern"
+    }
+
+    // MARK: - Tennis
+
+    static let tennisErklaerung = Profil.lkWichtigText
+    static let tennisLeer = "Noch keine Angaben"
+
+    /// "LK14,5 · nuLiga 12345678", ohne Angaben "Noch keine Angaben".
+    static func tennisUebersicht(_ p: MeinProfil?) -> String {
+        Profil.tennisKurzfassung(lk: p?.lk, nuligaId: p?.nuligaId)
     }
 }

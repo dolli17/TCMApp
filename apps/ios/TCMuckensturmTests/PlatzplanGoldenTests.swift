@@ -28,31 +28,32 @@ final class PlatzplanGoldenTests: XCTestCase {
 
     /// Eine Belegung, wie die Golden Files sie schreiben (CourtSlot, UmsetzBuchung).
     struct Slot: Decodable, Equatable, PlanSlot {
-        let courtId: String
-        let startsAt: String
-        let endsAt: String
-        let kind: String?
-        let isOwn: Bool?
-        let partnerWanted: Bool?
+        let platzId: String
+        let beginn: String
+        let ende: String
+        let sorte: String?
+        let istEigene: Bool?
+        let binDabei: Bool?
+        let suchtMitspieler: Bool?
         let frei: Int?
-        let seriesId: String?
-        let title: String?
-        let typeName: String?
-        let ownerName: String?
+        let serieId: String?
+        let titel: String?
+        let artName: String?
+        let bucherName: String?
         enum CodingKeys: String, CodingKey {
-            case kind, frei, title
-            case courtId = "court_id", startsAt = "starts_at", endsAt = "ends_at", isOwn = "is_own"
-            case partnerWanted = "partner_wanted", seriesId = "series_id", typeName = "type_name", ownerName = "owner_name"
+            case sorte, frei, titel, beginn, ende
+            case platzId = "platz_id", istEigene = "ist_eigene", binDabei = "bin_dabei"
+            case suchtMitspieler = "sucht_mitspieler", serieId = "serie_id", artName = "art_name", bucherName = "bucher_name"
         }
     }
 
     struct UmsetzSlot: Decodable, BuchungsSlot {
-        let bookingId: String
-        let courtId: String
-        let startsAt: String
-        let endsAt: String
+        let belegungId: String
+        let platzId: String
+        let beginn: String
+        let ende: String
         enum CodingKeys: String, CodingKey {
-            case bookingId = "booking_id", courtId = "court_id", startsAt = "starts_at", endsAt = "ends_at"
+            case belegungId = "belegung_id", platzId = "platz_id", beginn, ende
         }
     }
 
@@ -170,14 +171,14 @@ final class PlatzplanGoldenTests: XCTestCase {
 
     func testBlockingLabel() throws {
         struct B: Decodable {
-            let title: String?
-            let typeName: String?
-            enum CodingKeys: String, CodingKey { case title, typeName = "type_name" }
+            let titel: String?
+            let artName: String?
+            enum CodingKeys: String, CodingKey { case titel, artName = "art_name" }
         }
         struct In: Decodable { let b: B }
         struct Aus: Decodable, Equatable { let kategorie: String; let grund: String? }
         for f in try faelle("blockingLabel", In.self, Aus.self) {
-            let l = Platzplan.blockingLabel(title: f.input.b.title, typeName: f.input.b.typeName)
+            let l = Platzplan.blockingLabel(titel: f.input.b.titel, artName: f.input.b.artName)
             XCTAssertEqual(Aus(kategorie: l.kategorie, grund: l.grund), f.output, f.name)
         }
     }

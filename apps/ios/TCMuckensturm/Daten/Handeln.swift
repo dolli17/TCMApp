@@ -1,0 +1,177 @@
+/**
+ * Fuer wen handle ich? Der Umschalter der App (docs/umbau/20-apps.md, Abschnitt 3)
+ *
+ * Wie daten/Handeln.kt der Android-App: Ein Elternteil handelt fuer sein
+ * Kind, ein Zahler sieht die Abrechnung der Personen, fuer die er zahlt.
+ * Welche Personen erlaubt sind und welcher Kopf zu welchem Aufruf gehoert,
+ * entscheidet der Kern (Kern/Ich.swift) aus der Antwort von ich(); die
+ * Datenbank prueft den Kopf noch einmal. Wie apps/web/src/lib/person.ts.
+ *
+ * Gemerkt wird die gewaehlte Kennung je Geraet in UserDefaults, nicht in
+ * der Keychain. Beim Abmelden wird sie geloescht. Eine Kennung, die nicht
+ * (mehr) erlaubt ist, wirkt nie: die Koepfe fallen dann auf die eigene
+ * Person zurueck.
+ *
+ * Welche RPC welchen Kopf nimmt, steht in `kopfRpcs` und `abrechnungRpcs`,
+ * geprueft gegen docs/native/app-api.json (KopfTests). Widgets und Push
+ * rufen ohne Wahl auf: sie zeigen immer die angemeldete Person.
+ */
+
+import Foundation
+import Observation
+
+/// Wo die gewaehlte Kennung liegt; in Tests ein eigener Speicher.
+protocol HandelnSpeicher: Sendable {
+    func lesen() -> String?
+    func schreiben(_ id: String?)
+}
+
+struct HandelnUserDefaults: HandelnSpeicher, @unchecked Sendable {
+    static let schluessel = "handeln_fuer"
+    let defaults: UserDefaults
+
+    init(_ defaults: UserDefaults = .standard) { self.defaults = defaults }
+
+    func lesen() -> String? { defaults.string(forKey: Self.schluessel) }
+
+    func schreiben(_ id: String?) {
+        if let id { defaults.set(id, forKey: Self.schluessel) } else { defaults.removeObject(forKey: Self.schluessel) }
+    }
+}
+
+/// Die Wahl zur Zeit eines Aufrufs, fuer Rpc (Sendable, ohne Hauptthread).
+struct HandelnStand: Sendable {
+    let ich: Ich?
+    let gewaehlt: String?
+    /// Die Datenbank hat den Kopf abgelehnt: zurueck zu mir, ich() neu, Satz zeigen.
+    let abgelehnt: @Sendable (String) async -> Void
+
+    func kopf(_ rpc: String) -> [String: String] {
+        guard let ich else { return [:] }
+        if Handeln.abrechnungRpcs.contains(rpc) { return IchLogik.abrechnungKopf(ich, gewaehlt) }
+        if Handeln.kopfRpcs.contains(rpc) { return IchLogik.handelnKopf(ich, gewaehlt) }
+        return [:]
+    }
+}
+
+@MainActor
+@Observable
+final class Handeln {
+    /// Die letzte Antwort von ich(); nil vor dem ersten Laden.
+    private(set) var ich: Ich?
+    /// Die gewaehlte Kennung, ungeprueft; erst der Kern entscheidet.
+    private(set) var gewaehlt: String?
+    /// Zaehlt jeden Wechsel der Person; die Bildschirme laden danach neu (.task(id:)).
+    private(set) var wechsel = 0
+    /// Der Satz der Datenbank, wenn sie den Kopf abgelehnt hat; der Bildschirm zeigt ihn einmal.
+    private(set) var abgelehntSatz: String?
+
+    @ObservationIgnored private let speicher: (any HandelnSpeicher)?
+    /// Laedt ich() neu; setzt die Sitzung.
+    @ObservationIgnored var ichNeuLaden: @MainActor () async -> Void = {}
+
+    init(speicher: (any HandelnSpeicher)? = nil) {
+        self.speicher = speicher
+    }
+
+    /// Nach dem Laden von ich(): die gemerkte Wahl dazuholen.
+    func ichSetzen(_ neu: Ich?) {
+        ich = neu
+        if gewaehlt == nil { gewaehlt = speicher?.lesen() }
+    }
+
+    /// Fuer wen gehandelt wird: die gewaehlte Person, wenn sie erlaubt ist, sonst die eigene.
+    var handelndePerson: IchPerson? { ich.flatMap { IchLogik.gewaehltePerson($0, gewaehlt) } }
+
+    /// Wessen Abrechnung gezeigt wird: auch eine Person, fuer die man nur zahlt.
+    var abrechnungsPerson: IchPerson? {
+        guard let ich else { return nil }
+        let erlaubt = IchLogik.abrechnungsPersonen(ich)
+        return erlaubt.first { $0.id == gewaehlt } ?? erlaubt.first
+    }
+
+    /// Eine andere als die eigene Person ist zum Handeln gewaehlt: dann der Hinweis "Du handelst für …".
+    var fuerAndere: IchPerson? {
+        guard let p = handelndePerson, let eigene = ich?.person?.id, p.id != eigene else { return nil }
+        return p
+    }
+
+    /// Die Wahl fuer einen Aufruf, ohne Hauptthread.
+    var stand: HandelnStand {
+        HandelnStand(ich: ich, gewaehlt: gewaehlt) { [weak self] satz in
+            await self?.kopfAbgelehnt(satz)
+        }
+    }
+
+    /// Der Kopf fuer einen Aufruf: abrechnungKopf, handelnKopf oder keiner.
+    func kopf(_ rpc: String) -> [String: String] { stand.kopf(rpc) }
+
+    /// Waehlt eine Person aus abrechnungsPersonen; eine fremde wird ignoriert.
+    func waehlen(_ id: String) {
+        guard let ich, IchLogik.abrechnungsPersonen(ich).contains(where: { $0.id == id }) else { return }
+        guard id != gewaehlt else { return }
+        gewaehlt = id
+        speicher?.schreiben(id == ich.person?.id ? nil : id)
+        wechsel += 1
+    }
+
+    /// "Zurück zu mir".
+    func zurueckZuMir() {
+        guard let eigene = ich?.person?.id else { return zuruecksetzen() }
+        waehlen(eigene)
+    }
+
+    /// Die Wahl vergessen (abgelehnter Kopf).
+    func zuruecksetzen() {
+        let vorher = gewaehlt
+        gewaehlt = ich?.person?.id
+        speicher?.schreiben(nil)
+        if vorher != gewaehlt { wechsel += 1 }
+    }
+
+    /// Beim Abmelden: alles vergessen.
+    func abmelden() {
+        speicher?.schreiben(nil)
+        gewaehlt = nil
+        ich = nil
+        abgelehntSatz = nil
+    }
+
+    /**
+     * Die Datenbank hat den Kopf abgelehnt (istHandelnAbgelehnt): zurueck auf
+     * die eigene Person, ich() neu laden, den Satz der Datenbank zeigen.
+     */
+    func kopfAbgelehnt(_ satz: String) async {
+        zuruecksetzen()
+        abgelehntSatz = satz
+        await ichNeuLaden()
+    }
+
+    func abgelehntGezeigt() { abgelehntSatz = nil }
+
+    /**
+     * Die RPCs mit "Kopf: ja" in docs/native/app-api.md (app-api.json,
+     * kopf.wirkt), ohne die beiden der Abrechnung. Dazu kuendigen,
+     * kuendigung_zuruecknehmen und meine_zustimmungen: sie lesen
+     * private.betroffene_person, fehlen aber noch in app-api.json (im PR
+     * unter "Fehlt").
+     */
+    nonisolated static let kopfRpcs: Set<String> = [
+        "anmeldung_aendern", "buchung_anlegen", "buchung_austragen", "buchung_mitspielen",
+        "buchung_mitspieler_setzen", "buchung_stornieren", "buchung_suche_setzen", "entnahme_buchen",
+        "entnahme_stornieren", "konto_loeschen", "konto_loeschen_pruefen", "mein_arbeitsdienst",
+        "mein_kontingent", "mein_onboarding", "mein_profil", "mein_wartelistenplatz",
+        "meine_arbeitsstunden", "meine_buchungen", "meine_entnahmen", "meine_getraenke_summe",
+        "meine_merkmale", "merkmal_entfernen", "merkmal_setzen", "offene_spiele",
+        "onboarding_abschliessen", "onboarding_stammdaten_speichern", "person_aendern",
+        "rechtstexte_zustimmen", "tagesplan", "veranstaltung_abmelden", "veranstaltung_anmelden",
+        "veranstaltungen_fuer_mich",
+        "kuendigen", "kuendigung_zuruecknehmen", "meine_zustimmungen",
+    ]
+
+    /// Kopf aus abrechnungKopf: auch fuer Personen, fuer die man zahlt.
+    nonisolated static let abrechnungRpcs: Set<String> = ["mein_beitrag", "meine_forderungen"]
+
+    /// Ruft die App auf, stehen aber (noch) nicht in app-api.json.
+    nonisolated static let nichtImVertrag: Set<String> = ["kuendigen", "kuendigung_zuruecknehmen", "meine_zustimmungen"]
+}

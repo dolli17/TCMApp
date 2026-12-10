@@ -7,9 +7,9 @@
 # Pflicht-Checks eingetragen - beim Umbenennen dort mitändern.
 # "android" und "ios" laufen nur, wenn der PR die jeweilige App berührt.
 # Für PRs nach umbau ruhten sie, bis die Apps in Phase 3 nachziehen
-# (docs/umbau/09-kern-grundlage.md, Abschnitt 15). "android" läuft seit
-# Paket A2 wieder (docs/umbau/20-apps.md, Abschnitt 5); bei "ios" nimmt
-# Paket A1 die Bedingung "github.base_ref != 'umbau'" heraus.
+# (docs/umbau/09-kern-grundlage.md, Abschnitt 15). Seit den Paketen A2
+# (Android) und A1 (iOS) laufen beide wieder (docs/umbau/20-apps.md,
+# Abschnitt 5).
 
 name: CI
 
@@ -195,7 +195,7 @@ jobs:
   # die Ad-hoc-Signatur, ein Team-Zertifikat gibt es im Runner nicht.
   ios:
     needs: native-aenderungen
-    if: github.base_ref != 'umbau' && needs.native-aenderungen.outputs.ios == 'true'
+    if: needs.native-aenderungen.outputs.ios == 'true'
     runs-on: macos-26
     timeout-minutes: 45
     defaults:

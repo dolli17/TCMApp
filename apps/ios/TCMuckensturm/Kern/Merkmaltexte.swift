@@ -7,16 +7,26 @@
  */
 
 enum Forderungen {
-    /// In der Reihenfolge von CHARGE_KINDS.
+    /// In der Reihenfolge von CHARGE_KINDS (Enum forderungsart).
     static let arten: [(String, String)] = [
-        ("fee", "Beitrag"),
-        ("drinks", "Getränke"),
-        ("work_duty", "Arbeitsdienst"),
-        ("event", "Veranstaltung"),
-        ("guest", "Gastgebühr"),
-        ("deposit", "Pfand"),
-        ("misc", "Sonstiges"),
+        ("beitrag", "Beitrag"),
+        ("schluesselpfand", "Pfand"),
+        ("getraenke", "Getränke"),
+        ("gastgebuehr", "Gastgebühr"),
+        ("veranstaltung", "Veranstaltung"),
+        ("arbeitsdienst", "Arbeitsdienst"),
+        ("bankgebuehr", "Bankgebühr"),
+        ("sonstiges", "Sonstiges"),
     ]
+
+    /// Farbe der Marke (CHARGE_KIND_TON): Beitrag blau, Getraenke gold, sonst grau.
+    static func ton(_ art: String) -> String {
+        switch art {
+        case "beitrag": "blau"
+        case "getraenke": "gold"
+        default: "grau"
+        }
+    }
 
     /// Unbekannte Arten zeigt die App mit ihrem Code (wie `?? f.kind` in konto.tsx).
     static func chargeKindLabel(_ kind: String) -> String? {
@@ -29,41 +39,25 @@ enum Merkmaltexte {
         case mitglied, verwaltung
     }
 
-    /// Die Ausgangstexte aus Seed und Migration, an denen ein Ersatz haengt.
+    /// Die Ausgangstexte aus Seed und Migrationen, an denen ein Ersatz haengt.
     static let ausgang: [String: String] = [
         "foto":
             "Darf die Person auf Fotos der Website, in Aushängen und in der Presse erscheinen? "
-            + "Bei Minderjährigen erteilen die Erziehungsberechtigten die Einwilligung.",
-        "mannschaft_interesse": "Die Person möchte in einer Mannschaft spielen. Der Sportwart meldet sich.",
-        "booking_mail":
-            "Ob Änderungen an deinen Platzbuchungen zusätzlich per E-Mail kommen. "
-            + "In der App siehst du sie in jedem Fall.",
+            + "Bei Minderjährigen erteilt der Elternteil die Einwilligung.",
     ]
 
     static let ersatz: [String: [Sicht: String]] = [
         "foto": [
             .mitglied:
                 "Dürfen wir dich auf Fotos der Website, in Aushängen und in der Presse zeigen? "
-                + "Bei Minderjährigen willigen die Erziehungsberechtigten ein.",
-        ],
-        "mannschaft_interesse": [
-            .mitglied: "Du möchtest in einer Mannschaft spielen. Der Sportwart meldet sich bei dir.",
-        ],
-        "booking_mail": [
-            .verwaltung:
-                "Ob Änderungen an den Platzbuchungen des Mitglieds zusätzlich per E-Mail kommen. "
-                + "In der App sieht es sie in jedem Fall.",
+                + "Bei Minderjährigen willigt der Elternteil ein.",
         ],
     ]
 
     /// Die Beschreibung eines Merkmals in der Anrede der Sicht (U71).
-    static func merkmalBeschreibung(code: String, beschreibung: String, sicht: Sicht) -> String {
-        // Alte Datenbestaende tragen den Text noch ohne Umlaute (vor 20261022120000).
-        func gleich(_ a: String, _ b: String) -> Bool {
-            let t = Profil.trim(a)
-            return t == b || t == ohneUmlaute(b)
-        }
-        if let neu = ersatz[code]?[sicht], let alt = ausgang[code], gleich(beschreibung, alt) { return neu }
+    static func merkmalBeschreibung(code: String, beschreibung: String?, sicht: Sicht) -> String {
+        guard let beschreibung else { return "" }
+        if let neu = ersatz[code]?[sicht], let alt = ausgang[code], Profil.trim(beschreibung) == alt { return neu }
         return beschreibung
     }
 
