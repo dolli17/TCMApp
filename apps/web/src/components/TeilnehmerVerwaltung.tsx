@@ -2,50 +2,38 @@
 
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { eventTagKurz, formatCents, stundenText, type EventRegistrationStatus } from "@tcm/core";
 import {
-  anwesenheitSetzen, stundenGutschreiben, teilnahmeAbmelden, teilnahmeAendern, teilnehmerHinzufuegen,
+  eventTagKurz, FORDERUNGSSTAND, formatCents, stundenText, type EventRegistrationStatus, type TeilnehmerZeile,
+} from "@tcm/core";
+import {
+  teilnahmeAbmelden, teilnahmeAendern, teilnahmeBestaetigen, teilnehmerHinzufuegen,
 } from "@/app/admin/veranstaltungen/aktionen";
 import { Rueckmeldung } from "@/components/Rueckmeldung";
-
-export interface TeilnehmerZeileVoll {
-  registration_id: string;
-  member_id: string;
-  member_name: string;
-  companions: number;
-  note: string | null;
-  status: EventRegistrationStatus;
-  attended: boolean;
-  registered_at: string;
-  waitlisted_at: string | null;
-  cancelled_at: string | null;
-  charge_cents: number | null;
-  charge_gesperrt: boolean;
-  /** Stand der Forderung: open, notified, submitted, settled, returned … */
-  charge_status?: string | null;
-  gutgeschrieben: boolean;
-}
 
 /**
  * Die Teilnehmer einer Veranstaltung mit allem, was der Vorstand korrigiert
  * (Entwurf AdminDetail): Begleitpersonen und Bemerkung ändern, abmelden, von
- * der Warteliste holen, jemanden nachtragen, Anwesende abhaken und beim
- * Arbeitsdienst die Stunden gutschreiben.
+ * der Warteliste holen, jemanden nachtragen und beim Arbeitseinsatz die
+ * Teilnahme bestätigen (damit stehen die Stunden im Arbeitsdienst).
  *
- * Jede Korrektur zieht die Forderung in der Kasse mit; steckt sie schon in
- * einem Einzug, lehnt die Datenbank ab und die Meldung sagt es.
+ * Gebühren entstehen erst nach dem Anmeldeschluss. Danach zieht jede
+ * Korrektur die Forderung mit; steckt sie schon in einem Einzug, lehnt die
+ * Datenbank ab und die Meldung sagt es.
  */
 export function TeilnehmerVerwaltung({
-  eventId, zeilen, mitglieder, begonnen, abgesagt, mitBegleitung, mitGebuehr, stunden,
+  veranstaltungId, zeilen, mitglieder, begonnen, abgesagt, mitBegleitung, mitGebuehr, arbeitseinsatz, stunden,
 }: {
-  eventId: string;
-  zeilen: TeilnehmerZeileVoll[];
+  veranstaltungId: string;
+  /** veranstaltung_teilnehmer() */
+  zeilen: TeilnehmerZeile[];
   mitglieder: { id: string; name: string }[];
   begonnen: boolean;
   abgesagt: boolean;
   mitBegleitung: boolean;
   mitGebuehr: boolean;
-  /** Stunden je Teilnahme beim Arbeitsdienst, sonst null */
+  /** Ein Arbeitseinsatz: nur dort wird die Teilnahme bestätigt. */
+  arbeitseinsatz: boolean;
+  /** Stunden je Teilnahme beim Arbeitseinsatz, sonst null (auch ohne Stunden bestätigbar) */
   stunden: number | null;
 }) {
   const router = useRouter();
@@ -58,9 +46,9 @@ export function TeilnehmerVerwaltung({
   const [da, setDa] = useState<Record<string, boolean>>({});
   const [laeuft, starte] = useTransition();
 
-  const angemeldet = zeilen.filter((z) => z.status === "registered");
-  const offeneStunden = angemeldet.filter((z) => z.attended && !z.gutgeschrieben).length;
-  const schon = new Set(zeilen.filter((z) => z.status !== "cancelled").map((z) => z.member_id));
+  const angemeldet = zeilen.filter((z) => z.stand === "angemeldet");
+  const offenBestaetigt = angemeldet.filter((z) => !z.bestaetigt_am).length;
+  const schon = new Set(zeilen.filter((z) => z.stand !== "abgemeldet").map((z) => z.person_id));
   const waehlbar = mitglieder.filter((m) => !schon.has(m.id));
 
   function tue(
@@ -88,32 +76,22 @@ export function TeilnehmerVerwaltung({
     }
     tue(
       () => teilnehmerHinzufuegen({
-        eventId, mitgliedId: m.id, begleitpersonen: Number(begleitung) || 0, bemerkung,
+        veranstaltungId, personId: m.id, begleitpersonen: Number(begleitung) || 0, bemerkung,
       }),
       () => { setName(""); setBegleitung("0"); setBemerkung(""); },
     );
   }
 
-  function seit(z: TeilnehmerZeileVoll): string {
-    if (z.status === "cancelled") return `abgemeldet ${z.cancelled_at ? eventTagKurz(z.cancelled_at) : ""}`;
-    if (z.status === "waitlisted") return `Warteliste seit ${eventTagKurz(z.waitlisted_at ?? z.registered_at)}`;
-    return eventTagKurz(z.registered_at);
+  function seit(z: TeilnehmerZeile): string {
+    if (z.stand === "abgemeldet") return `abgemeldet ${z.abgemeldet_am ? eventTagKurz(z.abgemeldet_am) : ""}`;
+    if (z.stand === "wartend") return `Warteliste seit ${eventTagKurz(z.wartend_seit ?? z.angemeldet_am)}`;
+    return eventTagKurz(z.angemeldet_am);
   }
 
-  function betrag(z: TeilnehmerZeileVoll): string {
-    if (z.charge_cents != null) {
-      return `${formatCents(z.charge_cents)}${z.charge_gesperrt ? " · im Einzug" : ""}`;
-    }
-    if (!mitGebuehr) return "–";
-    if (z.status === "cancelled") return "Forderung gelöscht";
-    if (z.status === "waitlisted") return "erst beim Nachrücken";
-    return "–";
-  }
-
-  const [reiter, setReiter] = useState<EventRegistrationStatus>("registered");
+  const [reiter, setReiter] = useState<EventRegistrationStatus>("angemeldet");
   const [suche, setSuche] = useState("");
-  const zahl = (s: EventRegistrationStatus) => zeilen.filter((z) => z.status === s).length;
-  const sichtbar = zeilen.filter((z) => z.status === reiter && z.member_name.toLowerCase().includes(suche.trim().toLowerCase()));
+  const zahl = (s: EventRegistrationStatus) => zeilen.filter((z) => z.stand === s).length;
+  const sichtbar = zeilen.filter((z) => z.stand === reiter && z.name.toLowerCase().includes(suche.trim().toLowerCase()));
   const kuerzel = (n: string) => {
     const [nach, vor] = n.split(",").map((x) => x.trim());
     return `${(vor ?? "").charAt(0)}${(nach ?? "").charAt(0)}`.toUpperCase();
@@ -122,19 +100,17 @@ export function TeilnehmerVerwaltung({
     const [nach, vor] = n.split(",").map((x) => x.trim());
     return vor ? `${vor} ${nach}` : n;
   };
-  function zahlung(z: TeilnehmerZeileVoll): { text: string; ton: string } | null {
-    if (z.charge_cents == null) {
-      const b = betrag(z);
-      return b === "–" ? null : { text: b, ton: "grau" };
+  /** Die Gebühr mit dem Stand der Forderung (FORDERUNGSSTAND); vor dem Lauf gibt es noch keine. */
+  function zahlung(z: TeilnehmerZeile): { text: string; ton: string } | null {
+    if (z.forderung_cent == null || !z.forderung_stand) {
+      if (!mitGebuehr || z.stand !== "angemeldet") return null;
+      return { text: "nach dem Anmeldeschluss", ton: "grau" };
     }
-    const geld = formatCents(z.charge_cents).replace(",00", "");
-    switch (z.charge_status) {
-      case "settled": return { text: `${geld} bezahlt`, ton: "gruen" };
-      case "notified": return { text: `${geld} angekündigt`, ton: "blau" };
-      case "submitted": return { text: `${geld} im Einzug`, ton: "blau" };
-      case "returned": return { text: `${geld} zurückgebucht`, ton: "rot" };
-      default: return { text: `${geld} offen`, ton: "gelb" };
-    }
+    const geld = formatCents(z.forderung_cent).replace(",00", "");
+    const stand = FORDERUNGSSTAND[z.forderung_stand as keyof typeof FORDERUNGSSTAND];
+    // gold ist im Web "deins" und keine Marke: offen wird gelb.
+    const ton = stand?.ton === "gold" ? "gelb" : stand?.ton ?? "grau";
+    return { text: `${geld} ${(stand?.bezeichnung ?? z.forderung_stand).toLowerCase()}`, ton };
   }
 
   return (
@@ -142,7 +118,7 @@ export function TeilnehmerVerwaltung({
       <div className="tn-kopf">
         <h2 id="h-tn">Teilnehmer</h2>
         <nav className="serien-reiter" aria-label="Teilnehmer filtern">
-          {([["registered", "Angemeldet"], ["waitlisted", "Warteliste"], ["cancelled", "Abgemeldet"]] as const).map(([s, l]) => (
+          {([["angemeldet", "Angemeldet"], ["wartend", "Warteliste"], ["abgemeldet", "Abgemeldet"]] as const).map(([s, l]) => (
             <button key={s} type="button" aria-current={reiter === s ? "page" : undefined} onClick={() => setReiter(s)}>
               {l} <span>{zahl(s)}</span>
             </button>
@@ -164,14 +140,14 @@ export function TeilnehmerVerwaltung({
       ) : (
         <ul className="tn-liste teilnehmer-tabelle" aria-label="Teilnehmer">
           {sichtbar.map((z) => {
-            const imBearbeiten = bearbeiten?.id === z.registration_id;
+            const imBearbeiten = bearbeiten?.id === z.anmeldung_id;
             const geld = zahlung(z);
             return (
-              <li key={z.registration_id} className={z.status === "cancelled" ? "abgemeldet" : z.status === "waitlisted" ? "wartend" : undefined}>
-                <span className="avatar" aria-hidden="true">{kuerzel(z.member_name)}</span>
+              <li key={z.anmeldung_id} className={z.stand === "abgemeldet" ? "abgemeldet" : z.stand === "wartend" ? "wartend" : undefined}>
+                <span className="avatar" aria-hidden="true">{kuerzel(z.name)}</span>
                 <span className="tn-name">
-                  <b>{anzeigeName(z.member_name)}</b>
-                  <small>{z.status === "registered" ? `angemeldet ${seit(z)}` : seit(z)}</small>
+                  <b>{anzeigeName(z.name)}</b>
+                  <small>{z.stand === "angemeldet" ? `angemeldet ${seit(z)}` : seit(z)}</small>
                 </span>
                 <span className="tn-mit">
                   {imBearbeiten ? (
@@ -179,52 +155,52 @@ export function TeilnehmerVerwaltung({
                       {mitBegleitung && (
                         <input
                           className="klein-zahl" inputMode="numeric" value={bearbeiten.begleitung}
-                          aria-label={`Begleitpersonen von ${z.member_name}`}
+                          aria-label={`Begleitpersonen von ${z.name}`}
                           onChange={(e) => setBearbeiten({ ...bearbeiten, begleitung: e.target.value })}
                         />
                       )}
                       <input
                         value={bearbeiten.bemerkung} maxLength={500} placeholder="Bemerkung"
-                        aria-label={`Bemerkung von ${z.member_name}`}
+                        aria-label={`Bemerkung von ${z.name}`}
                         onChange={(e) => setBearbeiten({ ...bearbeiten, bemerkung: e.target.value })}
                       />
                     </span>
                   ) : (
-                    [z.companions > 0 ? `+${z.companions} Begleitung` : null, z.note].filter(Boolean).join(" · ") || "–"
+                    [z.begleitpersonen > 0 ? `+${z.begleitpersonen} Begleitung` : null, z.bemerkung].filter(Boolean).join(" · ") || "–"
                   )}
                 </span>
                 <span className="tn-geld">
                   {geld && <span className={`statusmarke ${geld.ton}`}>{geld.text}</span>}
-                  {z.status === "registered" && begonnen && !abgesagt && (
+                  {arbeitseinsatz && z.stand === "angemeldet" && begonnen && !abgesagt && (
                     <label className="tn-da">
                       <input
                         type="checkbox"
-                        checked={da[z.registration_id] ?? z.attended}
-                        disabled={laeuft || z.gutgeschrieben}
-                        aria-label={`${z.member_name} war da`}
+                        checked={da[z.anmeldung_id] ?? Boolean(z.bestaetigt_am)}
+                        disabled={laeuft}
+                        aria-label={`Teilnahme von ${z.name} bestätigen`}
                         onChange={(e) => {
                           const an = e.target.checked;
-                          setDa((alt) => ({ ...alt, [z.registration_id]: an }));
+                          setDa((alt) => ({ ...alt, [z.anmeldung_id]: an }));
                           tue(
-                            () => anwesenheitSetzen(eventId, z.registration_id, an),
+                            () => teilnahmeBestaetigen(veranstaltungId, z.anmeldung_id, an),
                             undefined,
-                            () => setDa((alt) => ({ ...alt, [z.registration_id]: !an })),
+                            () => setDa((alt) => ({ ...alt, [z.anmeldung_id]: !an })),
                           );
                         }}
                       />
-                      da{z.gutgeschrieben ? " · Std. ✓" : ""}
+                      da{z.bestaetigt_am && z.stunden != null ? ` · ${stundenText(z.stunden)} Std. ✓` : ""}
                     </label>
                   )}
-                  {!(z.status === "registered" && begonnen && !abgesagt) && z.attended && <small className="leise">war da</small>}
+                  {!(arbeitseinsatz && z.stand === "angemeldet" && begonnen && !abgesagt) && z.bestaetigt_am && <small className="leise">war da</small>}
                 </span>
                 <span className="zeilen-knoepfe">
-                  {abgesagt || z.status === "cancelled" ? null : imBearbeiten ? (
+                  {abgesagt || z.stand === "abgemeldet" ? null : imBearbeiten ? (
                     <>
                       <button data-laden
                         type="button" className="knopf klein" disabled={laeuft}
                         onClick={() => tue(
                           () => teilnahmeAendern({
-                            eventId, anmeldungId: z.registration_id,
+                            veranstaltungId, anmeldungId: z.anmeldung_id,
                             begleitpersonen: Number(bearbeiten.begleitung) || 0, bemerkung: bearbeiten.bemerkung,
                           }),
                           () => setBearbeiten(null),
@@ -234,11 +210,11 @@ export function TeilnehmerVerwaltung({
                       </button>
                       <button type="button" className="knopf leise klein" onClick={() => setBearbeiten(null)}>Abbrechen</button>
                     </>
-                  ) : abmelden === z.registration_id ? (
+                  ) : abmelden === z.anmeldung_id ? (
                     <>
                       <button data-laden
                         type="button" className="knopf gefahr klein" disabled={laeuft}
-                        onClick={() => tue(() => teilnahmeAbmelden(eventId, z.registration_id), () => setAbmelden(null))}
+                        onClick={() => tue(() => teilnahmeAbmelden(veranstaltungId, z.anmeldung_id), () => setAbmelden(null))}
                       >
                         Ja, abmelden
                       </button>
@@ -246,13 +222,13 @@ export function TeilnehmerVerwaltung({
                     </>
                   ) : (
                     <details className="mehr-menue">
-                      <summary aria-label={`Aktionen für ${z.member_name}`}><span aria-hidden="true">···</span></summary>
+                      <summary aria-label={`Aktionen für ${z.name}`}><span aria-hidden="true">···</span></summary>
                       <div role="menu">
-                        {z.status === "waitlisted" && (
+                        {z.stand === "wartend" && (
                           <button data-laden
                             type="button" role="menuitem" disabled={laeuft}
                             onClick={() => tue(() => teilnehmerHinzufuegen({
-                              eventId, mitgliedId: z.member_id, begleitpersonen: z.companions, bemerkung: z.note ?? "",
+                              veranstaltungId, personId: z.person_id, begleitpersonen: z.begleitpersonen, bemerkung: z.bemerkung ?? "",
                             }))}
                           >
                             Aufnehmen
@@ -260,15 +236,15 @@ export function TeilnehmerVerwaltung({
                         )}
                         <button data-laden
                           type="button" role="menuitem" disabled={laeuft}
-                          aria-label={`${z.member_name} ändern`}
-                          onClick={() => setBearbeiten({ id: z.registration_id, begleitung: String(z.companions), bemerkung: z.note ?? "" })}
+                          aria-label={`${z.name} ändern`}
+                          onClick={() => setBearbeiten({ id: z.anmeldung_id, begleitung: String(z.begleitpersonen), bemerkung: z.bemerkung ?? "" })}
                         >
                           Ändern
                         </button>
                         <button data-laden
                           type="button" role="menuitem" className="gefahr" disabled={laeuft}
-                          aria-label={`${z.member_name} abmelden`}
-                          onClick={() => setAbmelden(z.registration_id)}
+                          aria-label={`${z.name} abmelden`}
+                          onClick={() => setAbmelden(z.anmeldung_id)}
                         >
                           Abmelden
                         </button>
@@ -313,26 +289,20 @@ export function TeilnehmerVerwaltung({
         </form>
       )}
 
-      {stunden != null && !abgesagt && (
+      {arbeitseinsatz && !abgesagt && (
         <div className="stunden-gutschreiben">
           <div>
-            <b>Stunden gutschreiben</b>
+            <b>Teilnahme bestätigen</b>
             <span className="unterzeile">
               {begonnen
-                ? offeneStunden > 0
-                  ? `${offeneStunden} ${offeneStunden === 1 ? "Anwesender" : "Anwesende"} × ${stundenText(stunden)} Std. Die Stunden landen bestätigt im Arbeitsdienst.`
-                  : angemeldet.some((z) => z.attended)
-                    ? "Alle Anwesenden haben ihre Stunden. Wer noch abgehakt wird, kann danach gutgeschrieben werden."
-                    : "Erst die Anwesenden in der Spalte „Da“ abhaken."
-                : "Möglich, sobald der Arbeitsdienst begonnen hat."}
+                ? offenBestaetigt > 0
+                  ? `${offenBestaetigt} ${offenBestaetigt === 1 ? "Anmeldung" : "Anmeldungen"} noch ohne Bestätigung. Mit dem Haken bei „da“ ${stunden != null ? `stehen je ${stundenText(stunden)} Std. im Arbeitsdienst` : "ist die Teilnahme bestätigt"}.`
+                  : angemeldet.length > 0
+                    ? "Alle Angemeldeten sind bestätigt."
+                    : "Niemand ist angemeldet."
+                : "Möglich, sobald der Arbeitseinsatz begonnen hat."}
             </span>
           </div>
-          <button data-laden
-            type="button" className="knopf haupt" disabled={laeuft || !begonnen || offeneStunden === 0}
-            onClick={() => tue(() => stundenGutschreiben(eventId))}
-          >
-            Stunden gutschreiben
-          </button>
         </div>
       )}
     </section>

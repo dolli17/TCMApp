@@ -1,31 +1,25 @@
-import type {
-  Database, EventInfo, EventKind, EventRegistrationStatus, EventStatus, EventZahlen, MitgliedEvent,
-} from "@tcm/core";
+import type { MitgliedEvent, VerwaltungEvent } from "@tcm/core";
 
-/** Eine Zeile aus event_verwaltung, wie Liste und Detail sie lesen. */
-export type EventZeile = Database["public"]["Functions"]["event_verwaltung"]["Returns"][number];
+/**
+ * Zeilen der Veranstaltungen, wie Seiten und Komponenten sie lesen.
+ *
+ * Früher mussten Enums und Stunden aus event_verwaltung und
+ * events_fuer_mitglied erst benannt werden. veranstaltungen_uebersicht() und
+ * veranstaltungen_fuer_mich() liefern sie schon richtig; der Kern sagt in
+ * VerwaltungEvent und MitgliedEvent, welche Felder leer sein können. Die beiden
+ * Hilfen bleiben, damit Startseite und Verwaltung sie weiter nutzen können.
+ */
 
-/** event_verwaltung liefert Enums als Text-Union und Stunden als Zahl - hier nur noch benannt. */
-export function alsEvent(z: EventZeile): EventInfo & EventZahlen & {
-  id: string; title: string; location: string | null; created_at: string; published_at: string | null;
-} {
-  return {
-    ...z,
-    kind: z.kind as EventKind,
-    status: z.status as EventStatus,
-    work_hours: z.work_hours == null ? null : Number(z.work_hours),
-  };
+/** Eine Zeile aus veranstaltungen_uebersicht() (Verwaltung). */
+export type EventZeile = VerwaltungEvent;
+
+export function alsEvent(z: VerwaltungEvent): VerwaltungEvent {
+  return z;
 }
 
-/** Eine Zeile aus events_fuer_mitglied. */
-export type MitgliedEventZeile = Database["public"]["Functions"]["events_fuer_mitglied"]["Returns"][number];
+/** Eine Zeile aus veranstaltungen_fuer_mich(). */
+export type MitgliedEventZeile = MitgliedEvent;
 
-export function alsMitgliedEvent(z: MitgliedEventZeile): MitgliedEvent {
-  return {
-    ...z,
-    kind: z.kind as EventKind,
-    status: z.status as EventStatus,
-    work_hours: z.work_hours == null ? null : Number(z.work_hours),
-    mein_status: (z.mein_status as EventRegistrationStatus | null) ?? null,
-  };
+export function alsMitgliedEvent(z: MitgliedEvent): MitgliedEvent {
+  return z;
 }
