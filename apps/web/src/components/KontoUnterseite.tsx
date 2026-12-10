@@ -1,5 +1,7 @@
+import { KONTO_LOESCHEN_TEXT, KUENDIGUNG_TEXT } from "@tcm/core";
 import { ZurueckKnopf } from "@/components/ZurueckKnopf";
-import { getCurrentMember } from "@/lib/supabase/server";
+import { handelndePerson } from "@/lib/person";
+import { ichHolen } from "@/lib/supabase/server";
 import { KontoReiter, ProfilNav, type KontoReiterName } from "@/components/KontoReiter";
 
 /**
@@ -26,9 +28,12 @@ export async function KontoUnterseite({
   zuProfil?: boolean;
   children: React.ReactNode;
 }) {
-  // Zurück geht es zu der Seite, die den Namen des Mitglieds trägt (docs/begriffe.md).
-  const angemeldet = zuProfil ? await getCurrentMember() : null;
-  const name = [angemeldet?.member?.first_name, angemeldet?.member?.last_name].filter(Boolean).join(" ") || "Zurück";
+  // Zurück geht es zu der Seite, die den Namen der Person trägt
+  // (docs/begriffe.md); handelt ein Elternteil für sein Kind, ist es dessen Name.
+  const angemeldet = zuProfil ? await ichHolen() : null;
+  const person = angemeldet ? await handelndePerson(angemeldet.ich) : null;
+  const name = [person?.vorname, person?.nachname].filter(Boolean).join(" ") || "Zurück";
+  const endeText = person?.mitglied ? KUENDIGUNG_TEXT.titel : KONTO_LOESCHEN_TEXT.titel;
   const aktiv: KontoReiterName = reiter ?? (zuProfil ? "profil" : "uebersicht");
   const kopf = (
     <header className="unterseite-kopf">
@@ -48,7 +53,7 @@ export async function KontoUnterseite({
       <KontoReiter aktiv={aktiv} />
       {zuProfil ? (
         <div className="profil-rahmen">
-          <ProfilNav aktiv={pfad ?? ""} />
+          <ProfilNav aktiv={pfad ?? ""} endeText={endeText} />
           <div className="profil-inhalt">
             {kopf}
             {children}

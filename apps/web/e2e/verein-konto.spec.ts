@@ -8,7 +8,7 @@ import { anmelden, NUTZER, PASSWORT, testName } from "./hilfen";
  * Geprüft wird die Gliederung: welche Gruppen in welcher Reihenfolge stehen,
  * wohin die Zeilen führen, und die Maße, die die Vorgabe nennt (Kalender-
  * Kachel 46×50, Avatar 60, Stepper). Was die Seiten tun, prüfen die Abläufe
- * (ablaeufe, getraenke-korb, veranstaltungen, konto-tennis, mannschaft).
+ * (ablaeufe, getraenke-korb, veranstaltungen, konto-tennis).
  */
 
 async function hell(page: Page) {
@@ -225,20 +225,13 @@ test.describe("Verein und Konto am Rechner (Boards VereinGetraenke, KontoStart)"
     await expect(page.getByRole("region", { name: "Gewählte Getränke" })).toHaveCount(0);
   });
 
-  test("Tennis und Einwilligungen: Ja/Nein ist überall derselbe Schalter (44 × 26)", async ({ page }) => {
+  test("Einwilligungen: Ja/Nein ist derselbe Schalter (44 × 26), die Mail-Wahl ein Auswahlfeld", async ({ page }) => {
     await anmelden(page, NUTZER.mitglied);
-    await page.goto("/konto/tennis");
-    const interesse = page.getByRole("switch", { name: /Interesse an einer Mannschaft/ });
-    await expect(interesse).toHaveCSS("width", "44px");
-    await expect(interesse).toHaveCSS("height", "26px");
-    // Der Text steht in einer Zeile neben dem Schalter, nicht zerquetscht darunter.
-    const zeile = page.locator("label.schalter-zeile", { hasText: "Interesse an einer Mannschaft" });
-    expect((await zeile.boundingBox())!.height).toBeLessThan(90);
-
     await page.goto("/konto/einwilligungen");
     const fotos = page.getByRole("switch", { name: "Fotos und Veröffentlichung" });
     await expect(fotos).toHaveCSS("width", "44px");
-    await expect(page.getByRole("combobox", { name: "E-Mails zu Buchungen" })).toBeVisible();
+    await expect(fotos).toHaveCSS("height", "26px");
+    await expect(page.getByRole("combobox", { name: "E-Mail-Benachrichtigungen" })).toBeVisible();
     await expect(page.locator(".einwilligungs-karten .segtoggle")).toHaveCount(0);
   });
 

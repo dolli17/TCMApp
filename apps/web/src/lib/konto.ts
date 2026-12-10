@@ -1,31 +1,42 @@
-import { stundenText } from "@tcm/core";
+import { stundenText, type ArbeitsdienstZeile } from "@tcm/core";
 
 /**
  * Kleine Lesehilfen für Konto und Arbeitsdienst, wie `KontoLogik` in iOS
- * (docs/design/ios-stil.md, Abschnitt 4; TCM-42). Keine Geschäftsregeln:
- * die stehen in der Datenbank.
+ * (docs/design/ios-stil.md, Abschnitt 4; TCM-42). Keine Geschäftsregeln und
+ * keine Sätze: Soll, Ist und Betrag rechnet die Datenbank
+ * (mein_arbeitsdienst), den Satz dazu liefert arbeitsdienstText im Kern.
  */
 
-/** Der Stand des Arbeitsdienstes aus my_work_duty. */
-export function dienstStand(d: { completed_hours: number | null; required_hours: number | null }) {
-  const ist = Number(d.completed_hours ?? 0);
-  const soll = Number(d.required_hours ?? 0);
+/** Zahlen für den Balken aus einer Zeile von mein_arbeitsdienst. */
+export function dienstStand(d: Pick<ArbeitsdienstZeile, "ist" | "soll">) {
+  const ist = Number(d.ist ?? 0);
+  const soll = Number(d.soll ?? 0);
   return {
     ist,
     soll,
     /** "5 / 8 h" bzw. "5 h" ohne Soll */
     wert: soll > 0 ? `${stundenText(ist)} / ${stundenText(soll)} h` : `${stundenText(ist)} h`,
     erledigt: soll > 0 && ist >= soll,
-    text:
-      soll === 0
-        ? "Für dieses Jahr ist kein Arbeitsdienst vorgesehen."
-        : ist >= soll
-          ? "Erledigt – danke für deinen Einsatz."
-          : "Fehlende Stunden werden zum Jahresende als Ausgleich berechnet.",
   };
 }
 
 /** "1 Posten" / "3 Posten" */
 export function postenText(n: number): string {
   return `${n} Posten`;
+}
+
+/**
+ * Die Getränke des laufenden Monats, die noch keine Forderung sind: Zeilen
+ * von meine_entnahmen ohne forderung_id. Die übrigen stecken schon in
+ * meine_forderungen und zählten sonst doppelt.
+ */
+export function laufendeEntnahmen<T extends { forderung_id: string | null }>(zeilen: readonly T[]): T[] {
+  return zeilen.filter((z) => !z.forderung_id);
+}
+
+/** "2026-12-31" -> "31.12.2026" */
+export function datumDe(iso: string | null | undefined): string {
+  if (!iso) return "";
+  const [j, m, t] = iso.slice(0, 10).split("-");
+  return `${t}.${m}.${j}`;
 }

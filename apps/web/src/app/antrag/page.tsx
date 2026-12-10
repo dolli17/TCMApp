@@ -1,7 +1,9 @@
 import Link from "next/link";
+import { ANTRAGSPERSONENSTAND, beschriftung, translateDbError } from "@tcm/core";
 import { AnmeldeBuehne } from "@/components/AnmeldeBuehne";
-import { createServerSupabase } from "@/lib/supabase/server";
-import { Antragsformular, type FormularOption } from "@/components/Antragsformular";
+import { createServerSupabase, ichHolen } from "@/lib/supabase/server";
+import { AntragAusKonto, Antragsformular } from "@/components/Antragsformular";
+import { Fehlerzustand } from "@/components/Fehlerzustand";
 
 export const dynamic = "force-dynamic";
 
@@ -11,29 +13,77 @@ export const metadata = {
 };
 
 /**
- * Aufnahmeantrag, ohne Anmeldung erreichbar.
+ * Mitglied werden.
  *
- * Die Auswahllisten kommen über eine eigene Funktion, die `anon` aufrufen
- * darf – Beitragsarten und die Einwilligungen, die im Antrag abgefragt werden
- * sollen. Auf die Tabellen selbst hat ein nicht angemeldeter Besucher keinen
- * Zugriff.
+ * Ohne Anmeldung der Aufnahmeantrag mit Bestätigungsmail (Edge Function
+ * mitgliedsantrag, dahinter antrag_beginnen). Die Beitragsarten kommen über
+ * antrag_optionen, das auch `anon` aufrufen darf.
+ *
+ * Angemeldet (etwa als Elternteil oder Zahler ohne Mitgliedschaft) der Antrag
+ * aus dem Konto (antrag_aus_konto). Liegt schon ein offener Antrag vor
+ * (meine_antraege), steht er da statt des Formulars; es gibt höchstens einen.
  */
 export default async function AntragSeite() {
+  const angemeldet = await ichHolen();
   const supabase = await createServerSupabase();
-  const { data } = await supabase.rpc("application_form_options");
+
+  if (!angemeldet?.ich.person) {
+    const { data } = await supabase.rpc("antrag_optionen");
+    return (
+      <AnmeldeBuehne titel="Mitglied werden." unterzeile="Acht Sandplätze, rund 300 Mitglieder und ein Platz für dich." breit karte>
+          <p className="antrag-einleitung">
+            Fülle den Antrag aus – der Vorstand meldet sich bei dir. Es ist noch nichts verbindlich.
+            Alle Angaben brauchen wir, außer denen mit „freiwillig“.
+          </p>
+
+          <Antragsformular optionen={data ?? []} />
+
+          <p className="anmelde-fusszeile">
+            Schon Mitglied? <Link href="/login">Hier geht es zur Anmeldung.</Link>
+          </p>
+      </AnmeldeBuehne>
+    );
+  }
+
+  const { ich } = angemeldet;
+  const { data: antraege, error } = await supabase.rpc("meine_antraege");
+  const offen = (antraege ?? []).filter((a) => a.stand === "neu");
+  // Kinder, für die man handelt und die noch kein Mitglied sind.
+  const kinder = ich.personen
+    .filter((p) => p.art === "vertretung" && p.minderjaehrig && !p.mitglied)
+    .filter((p) => !offen.some((a) => a.person_id === p.id))
+    .map((p) => ({ id: p.id, vorname: p.vorname, nachname: p.nachname }));
 
   return (
-    <AnmeldeBuehne titel="Mitglied werden." unterzeile="Acht Sandplätze, rund 300 Mitglieder und ein Platz für dich." breit karte>
-        <p className="antrag-einleitung">
-          Fülle den Antrag aus – der Vorstand meldet sich bei dir. Es ist noch nichts verbindlich.
-          Alle Angaben brauchen wir, außer denen mit „freiwillig“.
-        </p>
-
-        <Antragsformular optionen={(data ?? []) as FormularOption[]} />
-
-        <p className="anmelde-fusszeile">
-          Schon Mitglied? <Link href="/login">Hier geht es zur Anmeldung.</Link>
-        </p>
-    </AnmeldeBuehne>
+    <div className="konto neu konto-unterseite">
+      <header className="unterseite-kopf">
+        <h1 className="pagetitle">Mitglied werden</h1>
+        <p className="unterzeile">Der Vorstand entscheidet über den Antrag und meldet sich bei dir.</p>
+      </header>
+      {error ? (
+        <Fehlerzustand kompakt titel="Deine Anträge ließen sich nicht laden." text={translateDbError(error)} />
+      ) : offen.length > 0 ? (
+        <section className="gruppen-abschnitt" aria-labelledby="h-antrag">
+          <h2 className="gruppen-kopf" id="h-antrag">Dein Antrag</h2>
+          <ul className="gruppe">
+            {offen.map((a) => {
+              const m = beschriftung(ANTRAGSPERSONENSTAND, a.stand);
+              return (
+                <li key={a.antragsperson_id} className="gruppen-zeile">
+                  <span className="titel">{`${a.vorname} ${a.nachname}`.trim()}</span>
+                  <span className={`statusmarke ${m.ton}`}>{m.bezeichnung}</span>
+                </li>
+              );
+            })}
+          </ul>
+          <p className="beschreibung">
+            Eingegangen am {new Date(offen[0]!.eingegangen_am).toLocaleDateString("de-DE", { timeZone: "Europe/Berlin" })}.
+            Solange er offen ist, lässt sich kein weiterer stellen.
+          </p>
+        </section>
+      ) : (
+        <AntragAusKonto selbstWaehlbar={!ich.mitglied} kinder={kinder} />
+      )}
+    </div>
   );
 }

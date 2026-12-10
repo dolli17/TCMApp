@@ -1,37 +1,32 @@
 import Link from "next/link";
-import { createServerSupabase, getCurrentMember } from "@/lib/supabase/server";
+import { MANDATSSTAND, beschriftung, meinMandatLesen, translateDbError } from "@tcm/core";
+import { createServerSupabase } from "@/lib/supabase/server";
+import { datumDe } from "@/lib/konto";
+import { Fehlerzustand } from "@/components/Fehlerzustand";
 import { KontoUnterseite } from "@/components/KontoUnterseite";
 
 export const dynamic = "force-dynamic";
 
-const DATUM = new Intl.DateTimeFormat("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" });
-
 /**
- * Bankverbindung & Mandat - nur lesen. Die IBAN steht ausschliesslich mit
- * ihren letzten vier Stellen da; geaendert wird sie ueber den Vorstand.
+ * Bankverbindung & Mandat - nur lesen (mein_mandat). Das Mandat gehört dem,
+ * der zahlt: mein_mandat liest immer das angemeldete Konto, ohne Kopf, auch
+ * wenn gerade für ein Kind gehandelt wird. Die IBAN steht ausschließlich mit
+ * ihren letzten Stellen da; geändert wird sie über den Vorstand.
  */
 export default async function BankSeite() {
   const supabase = await createServerSupabase();
-  const angemeldet = await getCurrentMember();
-  const meineId = angemeldet?.member?.id;
-
-  const { data: mandat } = meineId
-    ? await supabase
-        .from("sepa_mandates")
-        .select("reference, signed_on, status, granted_online_at, bank_accounts(holder, bank_name, iban_last4)")
-        .eq("member_id", meineId)
-        .eq("status", "active")
-        .order("signed_on", { ascending: false })
-        .limit(1)
-        .maybeSingle()
-    : { data: null };
-
-  const konto = mandat ? (Array.isArray(mandat.bank_accounts) ? mandat.bank_accounts[0] : mandat.bank_accounts) : null;
+  const { data, error } = await supabase.rpc("mein_mandat");
+  const stand = error ? null : meinMandatLesen(data);
+  const mandat = stand?.mandat ?? null;
+  const marke = mandat ? beschriftung(MANDATSSTAND, mandat.stand) : null;
+  const fuer = (stand?.zahlt_fuer ?? []).map((p) => p.vorname).join(", ");
 
   return (
     <KontoUnterseite pfad="/konto/bank" zuProfil titel="Bankverbindung & Mandat">
-      {!mandat ? (
-        // Kein Mandat ist kein Fehler, aber das Mitglied braucht einen Weg
+      {error ? (
+        <Fehlerzustand kompakt titel="Dein Mandat ließ sich nicht laden." text={translateDbError(error)} />
+      ) : !mandat ? (
+        // Kein Mandat ist kein Fehler, aber die Person braucht einen Weg
         // dorthin (U56). Eine Vereinsadresse kennt die App nicht; sie steht im
         // Impressum, das der Vorstand pflegt.
         <div className="karte bank-ohne-mandat">
@@ -41,15 +36,14 @@ export default async function BankSeite() {
       ) : (
         <dl className="gruppe angaben mandat">
           {/* Entwurf "Bank und Mandat": Kopfzeile mit dem Stand des Mandats */}
-          <div className="kopf"><dt>SEPA-Lastschrift</dt><dd><span className="marke-klein blau">Mandat aktiv</span></dd></div>
-          <div><dt>Kontoinhaber</dt><dd>{konto?.holder ?? "–"}</dd></div>
-          <div><dt>IBAN</dt><dd className="tnum">{konto?.iban_last4 ? `•••• ${konto.iban_last4}` : "–"}</dd></div>
-          <div><dt>Bank</dt><dd>{konto?.bank_name ?? "–"}</dd></div>
-          <div><dt>Mandatsreferenz</dt><dd className="tnum">{mandat.reference}</dd></div>
-          <div>
-            <dt>{mandat.granted_online_at ? "Online erteilt am" : "Unterschrieben am"}</dt>
-            <dd className="tnum">{DATUM.format(new Date(mandat.signed_on))}</dd>
-          </div>
+          <div className="kopf"><dt>SEPA-Lastschrift</dt><dd><span className={`marke-klein ${marke?.ton === "gruen" ? "blau" : "grau"}`}>Mandat {marke?.bezeichnung.toLowerCase()}</span></dd></div>
+          <div><dt>Kontoinhaber</dt><dd>{mandat.inhaber ?? "–"}</dd></div>
+          <div><dt>IBAN</dt><dd className="tnum">{mandat.iban_ende ? `•••• ${mandat.iban_ende}` : "–"}</dd></div>
+          <div><dt>Bank</dt><dd>{mandat.bank ?? "–"}</dd></div>
+          <div><dt>Mandatsreferenz</dt><dd className="tnum">{mandat.referenz}</dd></div>
+          <div><dt>Erteilt am</dt><dd className="tnum">{datumDe(mandat.erteilt_am)}</dd></div>
+          {mandat.beendet_am && <div><dt>Beendet am</dt><dd className="tnum">{datumDe(mandat.beendet_am)}</dd></div>}
+          {fuer && <div><dt>Zahlt auch für</dt><dd>{fuer}</dd></div>}
         </dl>
       )}
       {mandat && (
