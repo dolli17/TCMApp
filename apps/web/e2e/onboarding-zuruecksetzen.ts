@@ -1,40 +1,47 @@
 import { istLokalerStack, sqlLokal } from "./lokale-db";
 
 /**
- * Die beiden Onboarding-Konten des Seeds zurücksetzen (neu@, kind@).
+ * Die Person mit offenem Onboarding aus dem Seed zurücksetzen: Nora Neu
+ * (nora@tcm.local, NUTZER.neu).
  *
  * Die Onboarding-Tests schließen die Einrichtung wirklich ab, und auch die
- * nativen Apps (apps/ios, apps/android) testen mit denselben Konten gegen
- * dieselbe lokale Datenbank. Statt sich auf den Seed-Zustand zu verlassen, stellt dieser
- * Schritt ihn vor jedem Lauf wieder her: kein Mandat, keine Zustimmungen,
- * keine Erziehungsberechtigten, Onboarding offen.
+ * nativen Apps (apps/ios, apps/android) testen mit demselben Konto gegen
+ * dieselbe lokale Datenbank. Statt sich auf den Seed-Zustand zu verlassen,
+ * stellt dieser Schritt ihn vor jedem Lauf wieder her: kein Mandat, keine
+ * Bankverbindung, keine Zustimmungen, keine Merkmale, Stammdaten wie im
+ * Seed, Onboarding offen.
  *
- * Über psql im Datenbank-Container, als postgres: der Dienstschlüssel hat auf
- * members bewusst kein SELECT, und genau das hier ist Testvorbereitung, keine
+ * Ein minderjähriges Konto mit offenem Onboarding (früher kind@) hat der
+ * neue Seed nicht; Kai hat sein Onboarding abgeschlossen.
+ *
+ * Über psql im Datenbank-Container, als postgres: Testvorbereitung, keine
  * Anwendungslogik. Nur gegen den lokalen Stack.
  */
 
+const NORA = "00000000-0000-4000-a000-000000000012";
+
 const SQL = `
 begin;
-create temp table ziel on commit drop as
-  select id from public.members
-   where id in ('e2e00000-0000-4000-8000-000000000004', 'e2e00000-0000-4000-8000-000000000005');
-delete from public.sepa_mandates where member_id in (select id from ziel);
-delete from public.bank_accounts where member_id in (select id from ziel);
-delete from public.member_consents where member_id in (select id from ziel);
-delete from public.member_attribute_values v using public.member_attribute_types t
- where t.id = v.attribute_type_id and v.member_id in (select id from ziel)
-   and t.code in ('foto', 'newsletter', 'whatsapp', 'mannschaft_interesse', 'booking_mail');
-update public.members set
-  onboarding_completed_at = null, onboarding_stammdaten_at = null,
-  guardian_name = null, guardian_email = null, guardian_phone = null, guardian_consent_at = null,
-  emergency_contact_name = null, emergency_contact_phone = null, emergency_contact_relation = null,
-  tennis_lk = null, nuliga_id = null
- where id in (select id from ziel);
+-- Mandate und Bankverbindungen werden in der App nie gelöscht (Trigger
+-- mandat_schuetzen, bankverbindung_schuetzen). Für den Testbestand nur hier
+-- und nur in dieser Transaktion abgeschaltet, wie in kasse-geld.spec.ts.
+set local session_replication_role = replica;
+delete from public.mandate where person_id = '${NORA}';
+delete from public.bankverbindungen where person_id = '${NORA}';
+set local session_replication_role = origin;
+delete from public.zustimmungen where person_id = '${NORA}';
+delete from public.merkmale where person_id = '${NORA}';
+update public.personen set
+  onboarding_abgeschlossen_am = null, onboarding_stammdaten_am = null,
+  titel = null, mobil = null, telefon = null, staatsangehoerigkeit = null,
+  strasse = 'Teststraße 12', plz = '77777', ort = 'Musterstadt', land = 'DE',
+  notfall_name = null, notfall_telefon = null, notfall_beziehung = null,
+  lk = null, nuliga_id = null
+ where id = '${NORA}';
 commit;
 `;
 
 export default async function onboardingZuruecksetzen(): Promise<void> {
   if (!istLokalerStack()) return;
-  sqlLokal(SQL, "Onboarding-Konten ließen sich nicht zurücksetzen");
+  sqlLokal(SQL, "Das Onboarding-Konto ließ sich nicht zurücksetzen");
 }

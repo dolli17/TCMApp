@@ -5,9 +5,14 @@
  * Mitglied mitten im Buchen abgemeldet. Hier wird das Token erneuert und die
  * Cookies werden weitergereicht.
  *
- * Ausserdem drei Weichen: ohne Anmeldung zur Loginseite, ohne Zugang
- * (ausgetreten, archiviert, gesperrt) abmelden und auf /kein-zugang, und
- * solange das Onboarding offen ist, auf /onboarding.
+ * Ausserdem vier Weichen: ohne Anmeldung zur Loginseite, ohne Zugang
+ * (keine Person, geloescht, gesperrt, pausiert; zugang.ts) abmelden und auf
+ * /kein-zugang, das Thekenkonto nur auf /kiosk, und solange das Onboarding
+ * offen ist, auf /onboarding. Alles aus einem Aufruf von ich() ohne den Kopf
+ * x-tcm-person.
+ *
+ * Wer abgemeldet wird oder ohne Sitzung kommt, verliert auch die Wahl im
+ * Umschalter (Cookie tcm-person, lib/person.ts).
  *
  * Und die Content-Security-Policy mit einer Nonce je Anfrage
  * (lib/sicherheit.ts).
@@ -15,10 +20,17 @@
 
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
-import { sichererWeiterPfad, zugangsGrund, type Database } from "@tcm/core";
+import { ichLesen, sichererWeiterPfad, zugangsGrund, type Database } from "@tcm/core";
 import { AKTIV_COOKIE, istAbgelaufen } from "@/lib/inaktivitaet";
-import { KEIN_ZUGANG, ONBOARDING, PFAD_KOPF } from "@/lib/pfad";
+import { KEIN_ZUGANG, KIOSK, ONBOARDING, PFAD_KOPF } from "@/lib/pfad";
 import { NONCE_KOPF, inhaltsRichtlinie, neueNonce } from "@/lib/sicherheit";
+
+/**
+ * Name des Cookies mit der Wahl im Umschalter. Derselbe Wert wie
+ * PERSON_COOKIE in lib/person.ts; die Datei laedt next/headers und gehoert
+ * nicht in die Edge-Laufzeit der Middleware.
+ */
+const PERSON_COOKIE = "tcm-person";
 
 /**
  * Seiten, die ohne Anmeldung erreichbar sind.
@@ -117,6 +129,7 @@ export async function middleware(request: NextRequest) {
   // sonst den naechsten Login gleich wieder abmelden.
   if (!user) {
     if (request.cookies.has(AKTIV_COOKIE)) response.cookies.delete(AKTIV_COOKIE);
+    if (request.cookies.has(PERSON_COOKIE)) response.cookies.delete(PERSON_COOKIE);
     return response;
   }
 
@@ -134,35 +147,51 @@ export async function middleware(request: NextRequest) {
     const umleitung = NextResponse.redirect(ziel);
     for (const c of response.cookies.getAll()) umleitung.cookies.set(c);
     umleitung.cookies.delete(AKTIV_COOKIE);
+    umleitung.cookies.delete(PERSON_COOKIE);
     return umleitung;
   }
 
-  // Zugang und Onboarding in einem Aufruf (mein_zugang, B22). Faellt er aus,
-  // geht es weiter wie ohne die Weichen - die Datenbank sperrt ohnehin selbst.
+  // Zugang, Theke und Onboarding in einem Aufruf (ich(), ohne Kopf). Faellt
+  // er aus, geht es weiter wie ohne die Weichen - die Datenbank sperrt
+  // ohnehin selbst.
   if (!oeffentlich) {
-    const { data: zugang } = await supabase.rpc("mein_zugang").maybeSingle();
+    const { data, error } = await supabase.rpc("ich");
+    const ich = error || data == null ? null : ichLesen(data);
 
-    // Ausgetreten, archiviert oder gesperrt: die Datenbank liefert nichts
-    // mehr, jede Seite waere leer. Stattdessen abmelden und sagen, warum.
-    // Kiosk-Konten haben kein Mitglied und behalten den Zugang.
-    if (zugang && !zugang.zugang) {
+    // Ohne Zugang liefert die Datenbank nichts mehr, jede Seite waere leer.
+    // Stattdessen abmelden und sagen, warum. Das Thekenkonto hat keine
+    // Person und behaelt den Zugang.
+    if (ich && !ich.zugang && !ich.theke) {
       await supabase.auth.signOut({ scope: "local" });
       const ziel = request.nextUrl.clone();
       ziel.pathname = KEIN_ZUGANG;
       ziel.search = "";
-      ziel.searchParams.set("grund", zugangsGrund(zugang.grund));
+      ziel.searchParams.set("grund", zugangsGrund(ich.grund));
       const umleitung = NextResponse.redirect(ziel);
       for (const c of response.cookies.getAll()) umleitung.cookies.set(c);
       umleitung.cookies.delete(AKTIV_COOKIE);
+      umleitung.cookies.delete(PERSON_COOKIE);
+      return umleitung;
+    }
+
+    // Das Thekengeraet hat nur den Kiosk. Bisher leitete allein die
+    // Startseite dorthin, die uebrigen Seiten blieben leer; jetzt fuehrt
+    // jede Seite ausser den oeffentlichen dorthin.
+    const imKiosk = pfad === KIOSK || pfad.startsWith(KIOSK + "/");
+    if (ich?.theke && !imKiosk) {
+      const ziel = request.nextUrl.clone();
+      ziel.pathname = KIOSK;
+      ziel.search = "";
+      const umleitung = NextResponse.redirect(ziel);
+      for (const c of response.cookies.getAll()) umleitung.cookies.set(c);
       return umleitung;
     }
 
     // Die Sperre bis zum Ende des Onboardings: alles ausser den oeffentlichen
     // Seiten und dem Onboarding selbst fuehrt dorthin. Die Datenbank sperrt
-    // ohnehin (is_member() ist bis dahin false); das hier erspart leere Seiten
-    // und Fehlermeldungen.
+    // ohnehin; das hier erspart leere Seiten und Fehlermeldungen.
     const imOnboarding = pfad === ONBOARDING || pfad.startsWith(ONBOARDING + "/");
-    if (zugang?.onboarding_offen && !imOnboarding) {
+    if (ich?.onboarding_offen && !ich.theke && !imOnboarding) {
       const ziel = request.nextUrl.clone();
       ziel.pathname = ONBOARDING;
       ziel.search = "";

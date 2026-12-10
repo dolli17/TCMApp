@@ -79,6 +79,8 @@ Erst nachsehen, ob es den Baustein gibt. Komponenten liegen in
 | Leer / Fehler | `Leerzustand`, `Fehlerzustand` | ein Satz und, wenn es eine gibt, die eine Handlung, die weiterführt |
 | Öffentliche Seite | `AnmeldeBuehne` mit `karte` (`breit` für Formulare) | Anmelden, Passwort, Antrag, Kein Zugang |
 | Rechtstext | `Rechtsseite` | Satzung, Beitragsordnung, Datenschutz, Impressum |
+| Person wählen | `PersonUmschalter` (`details.person-umschalter`, `neues-design.css`) | nur wenn ein Konto für mehr als eine Person handelt oder zahlt. In der Seitenleiste über „Konto“, am Telefon oben auf der Kontoseite. Oben „Ich (Vorname)“, dann vertretene Personen, darunter „Nur Abrechnung“ für Personen, für die man nur zahlt. Gewählt mit Haken |
+| Hinweis „Du handelst für …“ | `HandelnHinweis` (`.handeln-hinweis`) | oben im Inhalt, solange man für eine andere Person handelt: blaue Kapsel mit „Zurück zu mir“ (`knopf klein`). Nicht bei „Nur Abrechnung“, nicht in der Verwaltung |
 | Bewegung | `Bewegung`, `bewegung.css` | Blätter fahren ein, Listen blenden ein; `prefers-reduced-motion` schaltet ab |
 
 ## 4. Seitentypen

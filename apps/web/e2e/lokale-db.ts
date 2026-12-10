@@ -5,8 +5,8 @@ import { join, resolve } from "node:path";
 /**
  * SQL direkt im Datenbank-Container des lokalen Stacks ausführen, als postgres.
  *
- * Für Testvorbereitung, die an RLS und den Dienstschlüssel vorbei muss: der
- * hat auf members bewusst kein SELECT. Nur gegen den lokalen Stack; zeigt
+ * Für Testvorbereitung, die an RLS und den RPCs vorbei muss (Seed-Zustand
+ * herstellen, Testdaten wegräumen). Nur gegen den lokalen Stack; zeigt
  * NEXT_PUBLIC_SUPABASE_URL woanders hin, passiert nichts.
  */
 

@@ -7,16 +7,22 @@
  *
  * Auch hier ausschliesslich der oeffentliche Schluessel: was ein Benutzer
  * sehen darf, entscheidet RLS, nicht die Server-Komponente.
+ *
+ * Fuer wen gehandelt wird (Kopf x-tcm-person), steht in lib/person.ts. Der
+ * Client hier sendet den Kopf nie: fuer die Verwaltung, die Theke, die
+ * Anmeldung und alles, was die eigene Person betrifft.
  */
 
+import { cache } from "react";
 import { createServerClient } from "@supabase/ssr";
-import type { Database } from "@tcm/core";
+import type { User } from "@supabase/supabase-js";
+import { ichLesen, type Database, type Ich } from "@tcm/core";
 import { cookies } from "next/headers";
 
 /**
  * kopfzeilen gehen mit jeder Anfrage an Supabase. Gebraucht für
- * x-forwarded-for beim Mitgliedsantrag: die Datenbank liest die Herkunft aus
- * dem Kopf (S6) und sähe sonst nur diesen Server.
+ * x-forwarded-for beim Mitgliedsantrag (die Datenbank liest die Herkunft aus
+ * dem Kopf, S6) und für x-tcm-person (lib/person.ts).
  */
 export async function createServerSupabase(kopfzeilen?: Record<string, string>) {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -32,7 +38,7 @@ export async function createServerSupabase(kopfzeilen?: Record<string, string>) 
   const store = await cookies();
 
   return createServerClient<Database>(url, key, {
-    global: kopfzeilen ? { headers: kopfzeilen } : undefined,
+    global: kopfzeilen && Object.keys(kopfzeilen).length > 0 ? { headers: kopfzeilen } : undefined,
     cookies: {
       getAll: () => store.getAll(),
       setAll: (list) => {
@@ -50,39 +56,25 @@ export async function createServerSupabase(kopfzeilen?: Record<string, string>) 
 }
 
 /**
- * Angemeldetes Mitglied samt Rollen.
+ * Angemeldetes Konto und die Antwort von ich(). null ohne Sitzung.
  *
- * member ist null, wenn der Account zu keinem Mitglied gehoert - das trifft
- * auf die Kiosk-Geraete zu.
+ * Je Anfrage einmal (React cache): Layout, Seite und Aktionen fragen dasselbe.
+ * ich() laeuft ohne den Kopf x-tcm-person; es beschreibt das Konto und nennt
+ * die Personen, fuer die es handeln kann. Scheitert der Aufruf, gilt
+ * ichLesen(null): kein Zugang, keine Rechte.
+ *
+ * Rechte in der Oberflaeche: ich.volle_rechte (Vorstand, App Admin),
+ * hatPlatzRechte(ich.rollen) (dazu der Platzwart), ich.theke (Thekengeraet),
+ * ich.mitglied (buchen, Getraenke). Massgeblich bleibt die Datenbank.
  */
-export async function getCurrentMember() {
+export const ichHolen = cache(async (): Promise<{ user: User; ich: Ich } | null> => {
   const supabase = await createServerSupabase();
   const {
     data: { user },
   } = await supabase.auth.getUser();
-
   if (!user) return null;
 
-  const { data: member } = await supabase
-    .from("members")
-    .select("id, first_name, last_name, email")
-    .eq("auth_user_id", user.id)
-    .maybeSingle();
-
-  if (!member) return { user, member: null, roles: [] as string[] };
-
-  const { data: roles } = await supabase
-    .from("member_roles")
-    .select("role")
-    .eq("member_id", member.id);
-
-  return {
-    user,
-    member,
-    roles: (roles ?? []).map((r) => r.role as string),
-  };
-}
-
-// Rollen-Helfer der Bequemlichkeit halber mit durchreichen: Server-Komponenten
-// brauchen fast immer beides.
-export { darfPlaetze, hasRole, isAdmin } from "./rollen";
+  const { data, error } = await supabase.rpc("ich");
+  if (error) console.error("ich() fehlgeschlagen:", error.message);
+  return { user, ich: ichLesen(error ? null : data) };
+});

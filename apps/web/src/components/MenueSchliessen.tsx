@@ -3,7 +3,7 @@
 import { useEffect } from "react";
 
 /** Aufklappmenüs als <details>; reine Aufklapptexte (Beispiele, Hinweise) bleiben offen. */
-const MENUES = "details:is(.filter-menue, .akte-mehr, .mehr-menue)[open]";
+const MENUES = "details:is(.filter-menue, .akte-mehr, .mehr-menue, .person-umschalter)[open]";
 
 /**
  * Schließt aufgeklappte Menüs, sobald man daneben klickt oder Escape drückt –
