@@ -50,6 +50,8 @@ struct MeinProfil: Equatable, Sendable {
     var minderjaehrig = false
     var mitglied = false
     var mitgliedschaft: MeineMitgliedschaft?
+    /// Seit wann der Zugang pausiert ist (Kinderzugang, Teil 21, S2); sonst nil.
+    var zugangPausiertAm: String?
 
     /// Die Werte je Feld von Profil.felder, wie das Formular sie vorbelegt.
     var felder: [String: String?] {
@@ -122,7 +124,8 @@ enum Profil {
             notfallBeziehung: t("notfall_beziehung"), lk: t("lk"), nuligaId: t("nuliga_id"),
             hatZugang: Leser.wahr(o["hat_zugang"]), minderjaehrig: Leser.wahr(o["minderjaehrig"]),
             mitglied: Leser.wahr(o["mitglied"]),
-            mitgliedschaft: Leser.objektOderNil(o["mitgliedschaft"]).map(mitgliedschaftLesen)
+            mitgliedschaft: Leser.objektOderNil(o["mitgliedschaft"]).map(mitgliedschaftLesen),
+            zugangPausiertAm: t("zugang_pausiert_am")
         )
     }
 

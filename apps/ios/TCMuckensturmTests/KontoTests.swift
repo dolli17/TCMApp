@@ -222,6 +222,69 @@ final class KontoTests: XCTestCase {
         XCTAssertNil(KontoLogik.zahltFuerText(ohne))
     }
 
+    // MARK: - Teil 22 (N-a, N-c, N-d)
+
+    private func zahler(selbst: Bool, mandat: Bool, vorname: String = "Eva", nachname: String = "Elternteil") -> BeitragsZahler {
+        BeitragsZahler(personId: "e", vorname: vorname, nachname: nachname, selbst: selbst, hatMandat: mandat)
+    }
+
+    /// N-c: wer fuer die gewaehlte Person zahlt, wie konto/abrechnung im Web.
+    func testZahlerText() {
+        XCTAssertEqual(KontoLogik.zahlerText(zahler(selbst: false, mandat: true)), "Zahlt Eva Elternteil · Mandat aktiv")
+        XCTAssertEqual(KontoLogik.zahlerText(zahler(selbst: true, mandat: true)), "Mandat aktiv")
+        XCTAssertEqual(KontoLogik.zahlerText(zahler(selbst: false, mandat: false)), "Noch kein Mandat – der Vorstand meldet sich.")
+        XCTAssertEqual(KontoLogik.zahlerText(zahler(selbst: true, mandat: false)), KontoLogik.mandatFehlt)
+        XCTAssertEqual(KontoLogik.zahlerText(zahler(selbst: false, mandat: true, nachname: "")), "Zahlt Eva · Mandat aktiv")
+        XCTAssertNil(KontoLogik.zahlerText(nil))
+    }
+
+    /// N-d: ohne aktives Mandat der neue Satz; fuer eine andere Person nur der Zahler, nie die eigenen Bankdaten.
+    func testBankAnzeige() {
+        let aktiv = Abrechnung.meinMandatLesen(Leser.parse(#"{"mandat":{"id":"m1","referenz":"R","erteilt_am":"2024-03-01","stand":"aktiv"}}"#))
+        let beendet = Abrechnung.meinMandatLesen(Leser.parse(#"{"mandat":{"id":"m1","referenz":"R","erteilt_am":"2024-03-01","stand":"widerrufen"}}"#))
+        let ohne = MeinMandat()
+        XCTAssertEqual(KontoLogik.bankAnzeige(eigene: true, mandat: .wert(aktiv), beitrag: nil), .mandat(aktiv))
+        XCTAssertEqual(KontoLogik.bankAnzeige(eigene: true, mandat: .wert(ohne), beitrag: nil), .satz("Noch kein Mandat – der Vorstand meldet sich."))
+        XCTAssertEqual(KontoLogik.bankAnzeige(eigene: true, mandat: .wert(beendet), beitrag: nil), .satz(KontoLogik.mandatFehlt))
+        XCTAssertEqual(KontoLogik.bankAnzeige(eigene: true, mandat: .wert(nil), beitrag: nil), .satz(KontoLogik.mandatFehlt))
+        XCTAssertEqual(KontoLogik.bankAnzeige(eigene: true, mandat: .fehler("weg"), beitrag: nil), .fehler("weg"))
+        XCTAssertFalse(KontoLogik.mandatAktiv(beendet))
+        XCTAssertTrue(KontoLogik.mandatAktiv(aktiv))
+        // Fuer Kai: der Zahler aus mein_beitrag, das eigene Mandat zaehlt nicht.
+        let kai = MeinBeitrag(personId: "k", zahler: zahler(selbst: false, mandat: true))
+        XCTAssertEqual(KontoLogik.bankAnzeige(eigene: false, mandat: .wert(aktiv), beitrag: .wert(kai)), .satz("Zahlt Eva Elternteil · Mandat aktiv"))
+        XCTAssertEqual(KontoLogik.bankAnzeige(eigene: false, mandat: .wert(aktiv), beitrag: .wert(MeinBeitrag())), .satz(KontoLogik.mandatFehlt))
+        XCTAssertEqual(KontoLogik.bankAnzeige(eigene: false, mandat: .wert(aktiv), beitrag: .fehler("nein")), .fehler("nein"))
+        XCTAssertEqual(KontoLogik.bankAnzeige(eigene: false, mandat: nil, beitrag: nil), .satz(KontoLogik.mandatFehlt))
+    }
+
+    /// N-a: der Schalter nur fuer ein gewaehltes, vertretenes, minderjaehriges Kind; nie fuer die eigene Person.
+    func testZugangPausierenFuer() {
+        let kai = IchPerson(id: "kai", vorname: "Kai", nachname: "E", minderjaehrig: true, art: "vertretung")
+        let erwachsen = IchPerson(id: "opa", vorname: "Otto", nachname: "E", minderjaehrig: false, art: "vertretung")
+        let pia = IchPerson(id: "pia", vorname: "Pia", nachname: "E", minderjaehrig: true, art: "zahler")
+        let ich = testIch(id: "eva", vorname: "Eva", weitere: [kai, erwachsen, pia])
+        let selbst = ich.personen[0]
+        XCTAssertEqual(KontoLogik.pausierenFuer(ich, gewaehlt: kai), kai)
+        XCTAssertNil(KontoLogik.pausierenFuer(ich, gewaehlt: selbst), "Nie für die eigene Person")
+        XCTAssertNil(KontoLogik.pausierenFuer(ich, gewaehlt: erwachsen), "Nur Minderjährige")
+        XCTAssertNil(KontoLogik.pausierenFuer(ich, gewaehlt: pia), "Nicht für Personen, für die man nur zahlt")
+        XCTAssertNil(KontoLogik.pausierenFuer(nil, gewaehlt: kai))
+        XCTAssertNil(KontoLogik.pausierenFuer(ich, gewaehlt: nil))
+        // Auch ein minderjaehriges Kind, das selbst angemeldet ist, pausiert sich nicht selbst.
+        let kaiSelbst = testIch(id: "kai", vorname: "Kai")
+        XCTAssertNil(KontoLogik.pausierenFuer(kaiSelbst, gewaehlt: IchPerson(id: "kai", vorname: "Kai", nachname: "E", minderjaehrig: true, art: "selbst")))
+    }
+
+    /// N-a: Texte wie ZugangPausieren.tsx und zugangPausieren (konto/aktionen.ts).
+    func testZugangPausierenTexte() {
+        XCTAssertEqual(KontoLogik.pausierenTitel, "Zugang pausieren")
+        XCTAssertEqual(KontoLogik.pausierenBeschreibung(vorname: "Kai", pausiert: false), "Solange der Zugang pausiert ist, kann sich Kai nicht anmelden.")
+        XCTAssertEqual(KontoLogik.pausierenBeschreibung(vorname: "Kai", pausiert: true), "Kai kann sich gerade nicht anmelden. Buchungen und Daten bleiben.")
+        XCTAssertEqual(KontoLogik.pausierenMeldung(vorname: "Kai", pausiert: true), "Der Zugang von Kai ist pausiert.")
+        XCTAssertEqual(KontoLogik.pausierenMeldung(vorname: "Kai", pausiert: false), "Kai kann sich wieder anmelden.")
+    }
+
     func testTagDatum() {
         XCTAssertEqual(KontoLogik.tagDatum("2026-10-29"), "29.10.2026")
         // 23:30 UTC ist in Berlin schon der naechste Tag.

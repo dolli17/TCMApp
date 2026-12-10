@@ -185,17 +185,39 @@ enum OnboardingLogik {
 
     // MARK: - Mandat
 
-    /// Fehlt der Text aus mandat_vorschau (Glaeubiger nicht eingerichtet); Entscheidung von Lucas, 10.12.2026.
+    /**
+     * Die Lastschrift laesst sich nicht einrichten: kein Mandatstext, moeglich =
+     * false oder gar keine Vorschau (Teil 21, W10; Entscheidung von Lucas,
+     * 10.12.2026). Der fruehere Satz zu den Glaeubigerdaten entfaellt.
+     */
     static let mandatFehlt = "Die Lastschrift ist noch nicht eingerichtet. Bitte wende dich an den Vorstand."
+
+    /// Was der Schritt Mandat zeigt.
+    enum MandatSchritt: Equatable {
+        /// Ein Mandat liegt vor; weiter geht es ohne Eingabe.
+        case liegtVor
+        /// Hinweis mandatFehlt, der Knopf ist gesperrt.
+        case gesperrt
+        /// Das Formular mit dem Mandatstext.
+        case formular(mandatstext: String)
+    }
+
+    /**
+     * Seit Teil 21 (S8) liefert mein_onboarding fuer eine vertretene oder
+     * minderjaehrige Person keinen Schritt mandat mehr; den frueheren Zweig
+     * "Wechsle dafür oben zu dir." gibt es deshalb nicht mehr.
+     */
+    static func mandatSchritt(erledigt: Bool, vorschau m: MandatVorschau?) -> MandatSchritt {
+        if erledigt { return .liegtVor }
+        guard m?.moeglich == true, let text = mandatstext(m) else { return .gesperrt }
+        return .formular(mandatstext: text)
+    }
 
     /// Der Text aus mandat_vorschau; nil, wenn er fehlt (dann der Hinweis und ein gesperrter Knopf).
     static func mandatstext(_ m: MandatVorschau?) -> String? {
         guard let t = m?.mandatstext?.trimmingCharacters(in: .whitespacesAndNewlines), !t.isEmpty else { return nil }
         return t
     }
-
-    /// Fuer ein vertretenes Kind erteilt der Elternteil das Mandat fuer sich (wie Android).
-    static let mandatFuerKind = "Das Mandat erteilst du in deinem eigenen Konto. Wechsle dafür oben zu dir."
 
     // MARK: - Einstellungen
 

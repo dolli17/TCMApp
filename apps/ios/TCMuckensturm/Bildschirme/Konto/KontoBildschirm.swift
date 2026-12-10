@@ -50,6 +50,8 @@ struct KontoBildschirm: View {
     @State private var aktualisiert = false
     @State private var blatt: KontoBlatt?
     @State private var meldung: String?
+    /// Ein Satz der Datenbank nach einem gescheiterten Schalter (Zugang pausieren).
+    @State private var fehlerMeldung: String?
     @State private var abmeldenFragen = false
     /// Nur fuer Bildschirmfotos (DEBUG): wohin die Seite nach dem Laden rollt.
     @State private var rollenZu: String?
@@ -69,6 +71,19 @@ struct KontoBildschirm: View {
                         } else if let d = inhalt {
                             let erneut = Erneut(laeuft: aktualisiert) { Task { await laden(.nachladen) } }
                             Profilkopf(profil: d.profil, erneut: erneut) { zustand.pfad.append(.blatt(.daten)) }
+                            // Nur fuer ein gewaehltes, minderjaehriges Kind (Teil 21, W2), nie fuer mich.
+                            if let kind = KontoLogik.pausierenFuer(sitzung.handeln.ich, gewaehlt: sitzung.handeln.handelndePerson),
+                               let p = d.profil.wert ?? nil, p.id == kind.id {
+                                ZugangPausieren(kind: kind, pausiert: p.zugangPausiertAm != nil, daten: Kontodaten(sitzung.rpc)) { r in
+                                    if r.ok {
+                                        meldung = r.meldung
+                                        Task { await laden(.still) }
+                                    } else {
+                                        fehlerMeldung = r.meldung
+                                    }
+                                }
+                                .id(kind.id)
+                            }
                             AbrechnungKurzKarte(forderungen: d.forderungen, getraenke: d.getraenke, erneut: erneut) {
                                 zustand.pfad.append(.abrechnung)
                             }
@@ -140,6 +155,7 @@ struct KontoBildschirm: View {
         }
         // Ueber jeder Unterseite: gespeichert wird meist aus einer Formularseite heraus.
         .bestaetigung($meldung)
+        .bestaetigung($fehlerMeldung, ok: false)
         // Zurueck auf den Tab, etwa nach einem Getraenk: die Forderungen stimmen sonst nicht mehr (B19).
         .onAppear { if inhalt != nil { Task { await laden(.still) } } }
         // Die Kuendigung bleibt ein Blatt (Entwurf).
@@ -219,7 +235,11 @@ struct KontoBildschirm: View {
             ScrollView {
                 if let d = inhalt {
                     let erneut = Erneut(laeuft: aktualisiert) { Task { await laden(.nachladen) } }
-                    AbrechnungSeite(forderungen: d.forderungen, getraenke: d.getraenke, erneut: erneut)
+                    AbrechnungSeite(
+                        forderungen: d.forderungen, getraenke: d.getraenke,
+                        zahler: anderePerson ? KontoLogik.zahlerText((d.beitrag.wert ?? nil)?.zahler) : nil,
+                        erneut: erneut
+                    )
                         .padding(.horizontal, Entwurf.rand)
                         .padding(.top, 4)
                         .padding(.bottom, 28)
@@ -230,6 +250,13 @@ struct KontoBildschirm: View {
         .navigationTitle("Abrechnung")
         .entwurfSeite()
         .navigationBarBackButtonHidden(true)
+    }
+
+    /// Die Abrechnung einer anderen Person ist gewaehlt (Kind oder jemand, fuer den man zahlt).
+    private var anderePerson: Bool {
+        let h = sitzung.handeln
+        guard let p = h.abrechnungsPerson, let ich = h.ich?.person?.id else { return false }
+        return p.id != ich
     }
 
     // MARK: - Persoenlich
@@ -302,6 +329,46 @@ struct KontoBildschirm: View {
             merkmale: merkmale,
             beitrag: beitrag.map { Optional($0) }
         )
+    }
+}
+
+// MARK: - Zugang pausieren
+
+/**
+ * Schalter "Zugang pausieren" fuer das gewaehlte Kind (ZugangPausieren.tsx im
+ * Web). Der Stand kommt aus mein_profil.zugang_pausiert_am; geschaltet wird
+ * ueber kinderzugang_pausieren ohne Kopf. Scheitert es, springt der Schalter
+ * zurueck, und der Satz der Datenbank erscheint.
+ */
+struct ZugangPausieren: View {
+    let kind: IchPerson
+    let pausiert: Bool
+    let daten: Kontodaten
+    let fertig: (Ergebnis) -> Void
+
+    @State private var an: Bool?
+    @State private var laeuft = false
+
+    var body: some View {
+        let stand = an ?? pausiert
+        SchalterKarte(
+            titel: KontoLogik.pausierenTitel,
+            text: KontoLogik.pausierenBeschreibung(vorname: kind.vorname, pausiert: stand),
+            an: Binding(get: { stand }, set: { umschalten($0) }),
+            gesperrt: laeuft
+        )
+    }
+
+    private func umschalten(_ neu: Bool) {
+        guard !laeuft else { return }
+        an = neu
+        laeuft = true
+        Task {
+            let r = await daten.kinderzugangPausieren(kind, pausiert: neu)
+            if !r.ok { an = !neu }
+            laeuft = false
+            fertig(r)
+        }
     }
 }
 
@@ -508,6 +575,8 @@ private struct AbrechnungKurzKarte: View {
 private struct AbrechnungSeite: View {
     let forderungen: Abschnitt<[ForderungZeile]>
     let getraenke: Abschnitt<[EigenesGetraenk]>
+    /// Fuer eine andere Person: wer zahlt und ob ein Mandat da ist (KontoLogik.zahlerText).
+    var zahler: String?
     let erneut: Erneut
 
     var body: some View {
@@ -527,6 +596,24 @@ private struct AbrechnungSeite: View {
                 .accessibilityAddTraits(.isHeader)
             if let fehler {
                 FehlerZeile(text: fehler, erneut: erneut)
+            }
+            if let zahler {
+                // Der Stand des Zahlers, ohne Weg zu dessen Bankdaten (Teil 21, W10).
+                Karte(innen: 16) {
+                    HStack(spacing: 14) {
+                        Image(systemName: "building.columns")
+                            .font(.system(size: 19))
+                            .foregroundStyle(Farbe.ink)
+                            .frame(width: 24)
+                            .accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("SEPA-Lastschrift").font(.body.weight(.semibold)).foregroundStyle(Farbe.ink)
+                            Text(zahler).font(.subheadline).foregroundStyle(Farbe.ink2).fixedSize(horizontal: false, vertical: true)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
+                .accessibilityElement(children: .combine)
             }
             if fehler == nil && posten == 0 {
                 VStack(spacing: 14) {
@@ -581,7 +668,9 @@ private struct AbrechnungSeite: View {
                     .padding(.vertical, 14)
                     .accessibilityElement(children: .combine)
                 }
-                Text("Der Einzug läuft über dein SEPA-Mandat. Die Getränke des laufenden Monats kommen mit dem nächsten Einzug.")
+                Text(zahler == nil
+                    ? "Der Einzug läuft über dein SEPA-Mandat. Die Getränke des laufenden Monats kommen mit dem nächsten Einzug."
+                    : "Die Getränke des laufenden Monats kommen mit dem nächsten Einzug.")
                     .font(.footnote)
                     .foregroundStyle(Farbe.ink2)
                     .padding(.horizontal, 4)

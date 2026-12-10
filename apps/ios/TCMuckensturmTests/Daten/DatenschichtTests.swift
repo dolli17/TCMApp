@@ -498,7 +498,7 @@ final class DatenschichtTests: XCTestCase {
 
     func testOnboardingLesen() async throws {
         a.setze("mein_onboarding", json: Beispiel.roh("mein_onboarding-offen")!)
-        let d = Onboardingdaten(Rpc(client: client), eigenePersonId: "00000000-0000-4000-a000-000000000012")
+        let d = Onboardingdaten(Rpc(client: client))
         let geladen = try await d.laden()
         let z = try XCTUnwrap(geladen)
         XCTAssertFalse(z.minderjaehrig)
@@ -508,7 +508,6 @@ final class DatenschichtTests: XCTestCase {
         XCTAssertEqual(z.mandat?.moeglich, true)
         XCTAssertNotNil(z.mandat?.mandatstext)
         XCTAssertEqual(z.profil.vorname, "Noah")
-        XCTAssertFalse(z.fuerAndere)
         // Ohne Person (Thekengeraet): nil.
         a.setze("mein_onboarding", json: "null")
         let ohne = try await d.laden()

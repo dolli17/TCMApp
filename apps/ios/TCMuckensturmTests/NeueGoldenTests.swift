@@ -72,6 +72,49 @@ final class NeueGoldenTests: XCTestCase {
         }
     }
 
+    // MARK: - Startseite: Termine des Kreises (Teil 21, W13; Teil 22, N-i)
+
+    /// Ein Termin, wie das Golden File ihn hat: nur id, beginn, ende.
+    private struct GoldenTermin: Zeitraum {
+        let id: String
+        let beginn: String
+        let ende: String
+    }
+
+    private func terminPerson(_ w: JSONWert?) -> TerminPerson {
+        let o = Leser.objekt(w)
+        return TerminPerson(id: Leser.text(o["id"]), vorname: Leser.text(o["vorname"]), selbst: Leser.wahr(o["selbst"]))
+    }
+
+    private func json(_ p: TerminPerson) -> JSONWert {
+        .objekt(["id": .text(p.id), "vorname": .text(p.vorname), "selbst": .wahr(p.selbst)])
+    }
+
+    func testTermineImKreis() throws {
+        try pruefe("termineImKreis") { input in
+            let listen = Leser.objektListe(input["listen"]) { l in
+                (person: terminPerson(l["person"]), termine: Leser.objektListe(l["termine"]) { t in
+                    GoldenTermin(id: Leser.text(t["id"]), beginn: Leser.text(t["beginn"]), ende: Leser.text(t["ende"]))
+                })
+            }
+            let jetzt = try! XCTUnwrap(Zeit.datum(Leser.text(input["now"])))
+            return .liste(Startseite.termineImKreis(listen, schluessel: \.id, now: jetzt).map { t in
+                .objekt([
+                    "id": .text(t.termin.id), "beginn": .text(t.termin.beginn), "ende": .text(t.termin.ende),
+                    "person": json(t.person), "auch": .liste(t.auch.map(json)),
+                ])
+            })
+        }
+    }
+
+    func testTerminNamen() throws {
+        try pruefe("terminNamen") { input in
+            let t = Leser.objekt(input["t"])
+            let auch = Leser.objektListe(t["auch"]) { terminPerson(.objekt($0)) }
+            return Startseite.terminNamen(person: terminPerson(t["person"]), auch: auch).map(JSONWert.text) ?? .null
+        }
+    }
+
     // MARK: - Benachrichtigungen und Push
 
     func testNotificationSymbol() throws {

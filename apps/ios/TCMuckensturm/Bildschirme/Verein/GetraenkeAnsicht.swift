@@ -73,7 +73,7 @@ struct GetraenkeAnsicht: View {
                 } else if let inhalt {
                     NavigationLink {
                         ZuletztSeite(
-                            buchungen: buchungen, jetzt: jetzt,
+                            buchungen: buchungen, stornoHinweis: VereinLogik.stornoHinweis(inhalt.karte), jetzt: jetzt,
                             laeuft: laeuft, markiert: markiert
                         ) { id in Task { await zuruecknehmen(id) } }
                     } label: {
@@ -374,6 +374,7 @@ private struct Monatszeile: View {
 /// Die Monatsseite wie im Entwurf: gross der Monat, die Summe auf Hellblau, die Entnahmen je Tag.
 private struct ZuletztSeite: View {
     let buchungen: [EigenesGetraenk]
+    let stornoHinweis: String
     let jetzt: Date
     let laeuft: Bool
     let markiert: Hervorhebung?
@@ -419,7 +420,7 @@ private struct ZuletztSeite: View {
                         ZeilenStapel(daten: tag.buchungen, einzug: 0) { zeile($0) }
                             .padding(.bottom, 18)
                     }
-                    Text(VereinLogik.stornoHinweis).font(.footnote).foregroundStyle(Farbe.ink2)
+                    Text(stornoHinweis).font(.footnote).foregroundStyle(Farbe.ink2)
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, 6)

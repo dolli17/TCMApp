@@ -5,7 +5,8 @@
   "beschreibung": "0,5 l",
   "kategorie": "getraenk",
   "preis_cent": 150,
-  "position": 1
+  "position": 1,
+  "storno_minuten": 15
  },
  {
   "id": "1bc950b0-f738-4641-959f-aacca79e9595",
@@ -13,7 +14,8 @@
   "beschreibung": "0,5 l",
   "kategorie": "getraenk",
   "preis_cent": 150,
-  "position": 2
+  "position": 2,
+  "storno_minuten": 15
  },
  {
   "id": "866008e0-f04d-4836-b5f5-902060d7a02e",
@@ -21,7 +23,8 @@
   "beschreibung": "0,5 l",
   "kategorie": "getraenk",
   "preis_cent": 180,
-  "position": 3
+  "position": 3,
+  "storno_minuten": 15
  },
  {
   "id": "96d91619-d094-4ad8-afe3-d79a78d86d0a",
@@ -29,7 +32,8 @@
   "beschreibung": "0,33 l",
   "kategorie": "getraenk",
   "preis_cent": 180,
-  "position": 4
+  "position": 4,
+  "storno_minuten": 15
  },
  {
   "id": "f91afb02-933c-4d8f-8584-b39e83b0abd3",
@@ -37,7 +41,8 @@
   "beschreibung": "0,5 l",
   "kategorie": "getraenk",
   "preis_cent": 200,
-  "position": 5
+  "position": 5,
+  "storno_minuten": 15
  },
  {
   "id": "c508390e-f3b8-4b57-92f5-a95bd904ecec",
@@ -45,7 +50,8 @@
   "beschreibung": "0,33 l",
   "kategorie": "getraenk",
   "preis_cent": 250,
-  "position": 6
+  "position": 6,
+  "storno_minuten": 15
  },
  {
   "id": "51da6e32-6052-4283-a300-32d4aff982fc",
@@ -53,7 +59,8 @@
   "beschreibung": "0,33 l",
   "kategorie": "getraenk",
   "preis_cent": 250,
-  "position": 7
+  "position": 7,
+  "storno_minuten": 15
  },
  {
   "id": "874275de-ce6e-4ef0-b9ee-84d2f130f4c7",
@@ -61,7 +68,8 @@
   "beschreibung": "0,33 l",
   "kategorie": "getraenk",
   "preis_cent": 250,
-  "position": 8
+  "position": 8,
+  "storno_minuten": 15
  },
  {
   "id": "bba6d5e5-ee62-479d-aad4-4a1b60e35d05",
@@ -69,7 +77,8 @@
   "beschreibung": "Tasse",
   "kategorie": "getraenk",
   "preis_cent": 120,
-  "position": 9
+  "position": 9,
+  "storno_minuten": 15
  },
  {
   "id": "4c1375d5-52e3-452e-af03-ef78eeb04ce5",
@@ -77,7 +86,8 @@
   "beschreibung": "",
   "kategorie": "speise",
   "preis_cent": 100,
-  "position": 10
+  "position": 10,
+  "storno_minuten": 15
  },
  {
   "id": "d43546ec-4041-4510-825f-a1051201fa1a",
@@ -85,6 +95,7 @@
   "beschreibung": "",
   "kategorie": "speise",
   "preis_cent": 130,
-  "position": 11
+  "position": 11,
+  "storno_minuten": 15
  }
 ]

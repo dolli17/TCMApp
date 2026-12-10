@@ -66,8 +66,6 @@ struct OnboardingZustand: Equatable, Sendable {
     var merkmale: [Einwilligung] = []
     /// Die Werte des Merkmals mailbenachrichtigung; leer, wenn es das Merkmal nicht gibt.
     var mailOptionen: [MerkmalZeile.Option] = []
-    /// Das Onboarding gilt einer vertretenen Person, nicht der angemeldeten.
-    var fuerAndere = false
 
     var abgeschlossenAm: String? { onboarding.abgeschlossenAm }
     var minderjaehrig: Bool { onboarding.minderjaehrig }
@@ -104,12 +102,9 @@ struct Abschluss: Equatable, Sendable {
 
 struct Onboardingdaten: Sendable {
     let rpc: Rpc
-    /// Die Kennung der angemeldeten Person, um "fuer andere" zu erkennen.
-    var eigenePersonId: String?
 
-    init(_ rpc: Rpc, eigenePersonId: String? = nil) {
+    init(_ rpc: Rpc) {
         self.rpc = rpc
-        self.eigenePersonId = eigenePersonId
     }
 
     init(client: SupabaseClient) { self.rpc = Rpc(client: client) }
@@ -139,8 +134,7 @@ struct Onboardingdaten: Sendable {
             profil: try await profil,
             dokumente: try await zustimmungen,
             merkmale: einwilligungen,
-            mailOptionen: zeilen.first { $0.code == OnboardingZustand.mailMerkmal }?.optionen ?? [],
-            fuerAndere: eigenePersonId != nil && onboarding.personId != eigenePersonId
+            mailOptionen: zeilen.first { $0.code == OnboardingZustand.mailMerkmal }?.optionen ?? []
         )
     }
 

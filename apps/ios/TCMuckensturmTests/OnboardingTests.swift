@@ -176,9 +176,57 @@ final class OnboardingTests: XCTestCase {
         XCTAssertNil(OnboardingLogik.mandatstext(m))
         XCTAssertNil(OnboardingLogik.mandatstext(nil))
         XCTAssertEqual(OnboardingLogik.mandatFehlt, "Die Lastschrift ist noch nicht eingerichtet. Bitte wende dich an den Vorstand.")
-        XCTAssertEqual(OnboardingLogik.mandatFuerKind, "Das Mandat erteilst du in deinem eigenen Konto. Wechsle dafür oben zu dir.")
         // Der Text aus dem Beispiel kommt beim Lesen mit.
         XCTAssertNotNil(OnboardingLogik.mandatstext(kind.mandat))
+    }
+
+    /// N-d: ohne Mandatstext, mit moeglich = false oder ganz ohne Vorschau derselbe Satz und ein gesperrter Knopf.
+    func testMandatSchritt() {
+        let gut = MandatVorschau(moeglich: true, glaeubigerName: "TC", glaeubigerId: "DE98", inhaber: "Eva", volljaehrig: true, mandatstext: "aus der Datenbank")
+        XCTAssertEqual(OnboardingLogik.mandatSchritt(erledigt: false, vorschau: gut), .formular(mandatstext: "aus der Datenbank"))
+        var ohneText = gut
+        ohneText.mandatstext = nil
+        XCTAssertEqual(OnboardingLogik.mandatSchritt(erledigt: false, vorschau: ohneText), .gesperrt)
+        var unmoeglich = gut
+        unmoeglich.moeglich = false
+        XCTAssertEqual(OnboardingLogik.mandatSchritt(erledigt: false, vorschau: unmoeglich), .gesperrt, "Gläubigerdaten fehlen: derselbe Satz")
+        XCTAssertEqual(OnboardingLogik.mandatSchritt(erledigt: false, vorschau: nil), .gesperrt, "Ohne Vorschau")
+        // Liegt eines vor, zaehlt die Vorschau nicht.
+        XCTAssertEqual(OnboardingLogik.mandatSchritt(erledigt: true, vorschau: nil), .liegtVor)
+        XCTAssertEqual(OnboardingLogik.mandatSchritt(erledigt: true, vorschau: gut), .liegtVor)
+    }
+
+    /**
+     * N-e: Fuer ein vertretenes oder minderjaehriges Kind liefert die Datenbank
+     * keinen Schritt mandat mehr (Teil 21, S8). Die Schrittliste laeuft dann
+     * ohne Luecke: der Notfallkontakt ist der letzte Pflichtschritt, danach
+     * schaltet onboarding_abschliessen frei, ein gewaehltes "mandat" faellt
+     * auf den ersten Schritt zurueck.
+     */
+    func testSchrittlisteOhneMandat() throws {
+        let json = Beispiel.objekt("mein_onboarding-offen") { o in
+            o["schritte"] = (o["schritte"] as? [[String: Any]] ?? []).filter { ($0["schluessel"] as? String) != "mandat" }
+            o["minderjaehrig"] = true
+        }
+        var z = kind
+        z.onboarding = Onboarding.meinOnboardingLesen(Leser.parse(json))
+        let keys = z.schritte.compactMap(\.key)
+        XCTAssertFalse(keys.contains(.mandat))
+        XCTAssertEqual(keys, [.passwort, .stammdaten, .rechtliches, .notfallkontakt, .einwilligungen, .tennis, .einstellungen])
+        XCTAssertNil(z.schritt(.mandat))
+        XCTAssertFalse(z.erledigt(.mandat))
+        // Der letzte Pflichtschritt ist der Notfallkontakt.
+        XCTAssertEqual(OnboardingLogik.letzterVorAbschluss(z.schritte), 3)
+        XCTAssertEqual(z.schritte[3].key, .notfallkontakt)
+        XCTAssertEqual(OnboardingLogik.freiwillige(z).map(\.key), [.einwilligungen, .tennis, .einstellungen])
+        // Alles Pflichtige erledigt: kein offener Pflichtschritt, der Assistent steht am Notfallkontakt.
+        let fertig = erledigt(z, .passwort, .stammdaten, .rechtliches, .notfallkontakt)
+        XCTAssertNil(fertig.naechsterPflichtschritt)
+        XCTAssertEqual(OnboardingLogik.aktuell(gewaehlt: nil, zustand: fertig).key, .notfallkontakt)
+        // Ein alter Verweis auf "mandat" (etwa aus einer gemerkten Wahl) faellt auf den ersten Schritt zurueck.
+        XCTAssertEqual(OnboardingLogik.aktuell(gewaehlt: .mandat, zustand: fertig).index, 0)
+        XCTAssertEqual(OnboardingLogik.ersterErreichbarer(fertig.schritte, freigeschaltet: true), 4)
+        XCTAssertEqual(OnboardingLogik.fortschritt(fertig.schritte, index: 3).count, 7)
     }
 
     func testMailbenachrichtigung() {

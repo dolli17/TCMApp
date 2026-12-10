@@ -296,24 +296,15 @@ struct SchrittMandat: View {
 
     var body: some View {
         let m = k.zustand.mandat
-        if k.zustand.erledigt(.mandat) {
+        switch OnboardingLogik.mandatSchritt(erledigt: k.zustand.erledigt(.mandat), vorschau: m) {
+        case .liegtVor:
             SchrittHinweis(text: "Für dich liegt ein SEPA-Mandat vor. Ändern kann es der Vorstand.", ok: true)
                 .fuss(OnboardingAktionen(k: k, speichern: k.weiter))
-        } else if k.zustand.fuerAndere {
-            // Wer zahlt, erteilt das Mandat selbst: fuer ein Kind der Elternteil (mandat_erteilen ohne Kopf).
-            SchrittHinweis(text: OnboardingLogik.mandatFuerKind, warnung: true)
-                .fuss(OnboardingAktionen(k: k, speichern: k.weiter))
-        } else if m?.moeglich != true {
-            SchrittHinweis(
-                text: "Die Gläubigerdaten des Vereins fehlen noch, deshalb lässt sich das Mandat gerade nicht erteilen. Bitte wende dich an den Vorstand.",
-                warnung: true
-            )
-            .fuss(OnboardingAktionen(k: k, gesperrt: true, speichern: k.weiter))
-        } else if OnboardingLogik.mandatstext(m) == nil {
-            // Ohne Mandatstext kein Mandat (Entscheidung vom 10.12.2026).
+        case .gesperrt:
+            // Ohne Mandatstext, ohne Glaeubigerdaten oder ohne Vorschau kein Mandat (Teil 21, W10).
             SchrittHinweis(text: OnboardingLogik.mandatFehlt, warnung: true)
                 .fuss(OnboardingAktionen(k: k, gesperrt: true, speichern: k.weiter))
-        } else {
+        case let .formular(mandatstext):
             // Erst die Angaben, dann der Mandatstext, darunter die Zustimmung.
             Group {
                 // Wie im Entwurf: die Sorge zuerst nehmen.
@@ -342,7 +333,7 @@ struct SchrittMandat: View {
                     }
                 }
                 Section {
-                    Text(OnboardingLogik.mandatstext(m) ?? "")
+                    Text(mandatstext)
                         .font(.footnote)
                         .foregroundStyle(Farbe.ink2)
                         .textSelection(.enabled)

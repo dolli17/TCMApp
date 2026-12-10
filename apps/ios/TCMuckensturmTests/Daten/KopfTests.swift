@@ -49,6 +49,34 @@ final class KopfTests: XCTestCase {
         for rpc in Handeln.nichtImVertrag { XCTAssertFalse(alleRpcs.contains(rpc), "\(rpc) steht inzwischen im Vertrag") }
     }
 
+    /// N-a: kinderzugang_pausieren laeuft ohne Kopf, die Person steht im Parameter (Teil 21, S2).
+    func testKinderzugangPausierenOhneKopf() async {
+        XCTAssertTrue(Handeln.nichtImVertrag.contains("kinderzugang_pausieren"))
+        XCTAssertFalse(Handeln.kopfRpcs.union(Handeln.abrechnungRpcs).contains("kinderzugang_pausieren"))
+        let a = Attrappe()
+        let ben = IchPerson(id: "ben", vorname: "Ben", nachname: "Meier", minderjaehrig: true, art: "vertretung")
+        // Auch wenn Ben gewaehlt ist: kein Kopf, sonst waere die handelnde Person das Kind selbst.
+        let d = Kontodaten(Rpc(client: a.client(), wahl: handeln("ben").stand))
+        let an = await d.kinderzugangPausieren(ben, pausiert: true)
+        XCTAssertEqual(an, .erfolg("Der Zugang von Ben ist pausiert."))
+        XCTAssertNil(kopf(a, "kinderzugang_pausieren"))
+        XCTAssertEqual(a.letzte("kinderzugang_pausieren")?["p_person_id"] as? String, "ben")
+        XCTAssertEqual(a.letzte("kinderzugang_pausieren")?["p_pausiert"] as? Bool, true)
+        XCTAssertEqual(Set(a.letzte("kinderzugang_pausieren")?.keys.map { $0 } ?? []), ["p_person_id", "p_pausiert"])
+        let aus = await d.kinderzugangPausieren(ben, pausiert: false)
+        XCTAssertEqual(aus, .erfolg("Ben kann sich wieder anmelden."))
+        XCTAssertEqual(a.letzte("kinderzugang_pausieren")?["p_pausiert"] as? Bool, false)
+    }
+
+    /// Die Datenbank lehnt ab (etwa die eigene Person): der Satz der Datenbank, kein Erfolg.
+    func testKinderzugangPausierenAbgelehnt() async {
+        let a = Attrappe()
+        a.setze("kinderzugang_pausieren", .fehler("42501", "Den eigenen Zugang pausiert der Elternteil."))
+        let ben = IchPerson(id: "ben", vorname: "Ben", nachname: "Meier", minderjaehrig: true, art: "vertretung")
+        let r = await Kontodaten(Rpc(client: a.client(), wahl: handeln("ben").stand)).kinderzugangPausieren(ben, pausiert: true)
+        XCTAssertEqual(r, .fehler("Den eigenen Zugang pausiert der Elternteil."))
+    }
+
     /// mandat_erteilen lehnt den Kopf ab: fuer Kinder zahlt der Elternteil ueber sein eigenes Mandat.
     func testMandatOhneKopf() {
         let mit = Handeln.kopfRpcs.union(Handeln.abrechnungRpcs)
@@ -83,7 +111,8 @@ final class KopfTests: XCTestCase {
         XCTAssertGreaterThan(rpcs.count, 50)
         for name in rpcs.sorted() {
             try? await rpc.ausfuehren(name)
-            let erwartet = wirkt.contains(name) || Handeln.nichtImVertrag.contains(name)
+            // Was (noch) nicht im Vertrag steht, nimmt den Kopf nur, wenn die App es so fuehrt.
+            let erwartet = wirkt.contains(name) || Handeln.kopfRpcs.union(Handeln.abrechnungRpcs).contains(name)
             XCTAssertEqual(kopf(a, name), erwartet ? "ben" : nil, name)
         }
     }

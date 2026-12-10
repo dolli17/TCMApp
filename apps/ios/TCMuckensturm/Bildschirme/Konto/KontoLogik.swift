@@ -168,7 +168,75 @@ enum KontoLogik {
         return s.soll > 0 ? min(1, s.ist / s.soll) : 0
     }
 
+    // MARK: - Kinderzugang pausieren (Teil 21, S2/W2)
+
+    static let pausierenTitel = "Zugang pausieren"
+
+    /**
+     * Fuer wen der Schalter gilt: nur ein gewaehltes, vertretenes,
+     * minderjaehriges Kind, nie die eigene Person (wie ZugangPausieren im Web).
+     */
+    static func pausierenFuer(_ ich: Ich?, gewaehlt: IchPerson?) -> IchPerson? {
+        guard let ich, let p = gewaehlt, p.id != ich.person?.id, p.art == "vertretung", p.minderjaehrig else { return nil }
+        return p
+    }
+
+    /// Unter dem Titel, je nach Stand (ZugangPausieren.tsx).
+    static func pausierenBeschreibung(vorname: String, pausiert: Bool) -> String {
+        pausiert
+            ? "\(vorname) kann sich gerade nicht anmelden. Buchungen und Daten bleiben."
+            : "Solange der Zugang pausiert ist, kann sich \(vorname) nicht anmelden."
+    }
+
+    /// Die Meldung nach dem Schalten (zugangPausieren in konto/aktionen.ts).
+    static func pausierenMeldung(vorname: String, pausiert: Bool) -> String {
+        pausiert ? "Der Zugang von \(vorname) ist pausiert." : "\(vorname) kann sich wieder anmelden."
+    }
+
     // MARK: - Mandat
+
+    /// Ohne aktives Mandat (Teil 21, W10; docs/begriffe.md), wie MANDAT_FEHLT im Web.
+    static let mandatFehlt = "Noch kein Mandat – der Vorstand meldet sich."
+
+    /// Das eigene Mandat laeuft; ein beendetes oder widerrufenes zaehlt nicht.
+    static func mandatAktiv(_ m: MeinMandat?) -> Bool { m?.mandat?.stand == "aktiv" }
+
+    /**
+     * Fuer eine gewaehlte andere Person: wer zahlt und ob dafuer ein Mandat da
+     * ist (mein_beitrag.zahler, Teil 21, S7/W10), wie konto/abrechnung im Web.
+     * Ohne Zahler nil.
+     */
+    static func zahlerText(_ z: BeitragsZahler?) -> String? {
+        guard let z else { return nil }
+        guard z.hatMandat else { return mandatFehlt }
+        if z.selbst { return "Mandat aktiv" }
+        return "Zahlt \("\(z.vorname) \(z.nachname)".trimmingCharacters(in: .whitespaces)) · Mandat aktiv"
+    }
+
+    /// Was das Blatt "Bankverbindung & Mandat" zeigt.
+    enum BankAnzeige: Equatable {
+        case fehler(String)
+        /// Das eigene, aktive Mandat mit Bankdaten.
+        case mandat(MeinMandat)
+        /// Ein Satz statt der Bankdaten: kein Mandat oder der Zahler einer anderen Person.
+        case satz(String)
+    }
+
+    /**
+     * Fuer die eigene Person das eigene Mandat (mein_mandat, ohne Kopf), ohne
+     * aktives Mandat der Satz aus mandatFehlt. Ist eine andere Person gewaehlt,
+     * gehoert mein_mandat nicht zu ihr: dann nur, wer fuer sie zahlt und ob
+     * dafuer ein Mandat da ist (mein_beitrag.zahler), ohne Bankdaten.
+     */
+    static func bankAnzeige(eigene: Bool, mandat: Abschnitt<MeinMandat?>?, beitrag: Abschnitt<MeinBeitrag?>?) -> BankAnzeige {
+        if eigene {
+            if let f = mandat?.fehler { return .fehler(f) }
+            if let m = mandat?.wert ?? nil, mandatAktiv(m) { return .mandat(m) }
+            return .satz(mandatFehlt)
+        }
+        if let f = beitrag?.fehler { return .fehler(f) }
+        return .satz(zahlerText((beitrag?.wert ?? nil)?.zahler) ?? mandatFehlt)
+    }
 
     /// "•••• •••• •••• 0284" gross auf der Bankkarte.
     static func ibanMaskiert(_ m: MeinMandat) -> String {

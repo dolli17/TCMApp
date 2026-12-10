@@ -90,12 +90,23 @@ struct NaechsteBeitragsart: Equatable, Sendable {
     let betragCent: Int?
 }
 
+/// Wer fuer die Person zahlt und ob er heute ein gueltiges Mandat hat (mein_beitrag.zahler, Teil 21, S7). Ohne Bankdaten.
+struct BeitragsZahler: Equatable, Sendable {
+    let personId: String
+    let vorname: String
+    let nachname: String
+    /// Die Person zahlt selbst.
+    let selbst: Bool
+    let hatMandat: Bool
+}
+
 struct MeinBeitrag: Equatable, Sendable {
     var personId = ""
     var mitgliedschaftId: String?
     var beitragsart: Beitragsart?
     var naechste: NaechsteBeitragsart?
     var partner: String?
+    var zahler: BeitragsZahler?
 }
 
 /// Stand fuer die Zeile im Konto (AbrechnungKurz).
@@ -194,7 +205,16 @@ enum Abrechnung {
             naechste: Leser.objektOderNil(o["naechste"]).map { n in
                 NaechsteBeitragsart(id: Leser.text(n["id"]), name: Leser.text(n["name"]), ab: Leser.text(n["ab"]), betragCent: Leser.ganzOderNil(n["betrag_cent"]))
             },
-            partner: Leser.objektOderNil(o["partner"]).map { Leser.text($0["name"]) }
+            partner: Leser.objektOderNil(o["partner"]).map { Leser.text($0["name"]) },
+            zahler: Leser.objektOderNil(o["zahler"]).map { z in
+                BeitragsZahler(
+                    personId: Leser.text(z["person_id"]),
+                    vorname: Leser.text(z["vorname"]),
+                    nachname: Leser.text(z["nachname"]),
+                    selbst: Leser.wahr(z["selbst"]),
+                    hatMandat: Leser.wahr(z["hat_mandat"])
+                )
+            }
         )
     }
 

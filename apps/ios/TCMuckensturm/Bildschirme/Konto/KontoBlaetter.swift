@@ -153,10 +153,25 @@ struct KontoBlattInhalt: View {
     // MARK: - Bankverbindung & Mandat
 
     /// Nur zum Lesen - geaendert wird es ueber den Vorstand.
+    /// Fuer eine andere Person nur ihr Zahler (mein_beitrag.zahler), ohne Bankdaten (Teil 21, W10).
     @ViewBuilder private var bank: some View {
-        if let f = inhalt?.mandat.fehler {
+        let h = sitzung.handeln
+        let eigene = h.abrechnungsPerson == nil || h.abrechnungsPerson?.id == h.ich?.person?.id
+        switch KontoLogik.bankAnzeige(eigene: eigene, mandat: inhalt?.mandat, beitrag: inhalt?.beitrag) {
+        case let .fehler(f):
             FehlerZeile(text: f, erneut: Erneut(laeuft: false, aktion: erneut))
-        } else if let alles = inhalt?.mandat.wert ?? nil, let m = alles.mandat {
+        case let .mandat(alles):
+            bankMandat(alles)
+        case let .satz(text):
+            GrauFlaeche {
+                Label(text, systemImage: "info.circle")
+                    .foregroundStyle(Farbe.ink)
+            }
+        }
+    }
+
+    @ViewBuilder private func bankMandat(_ alles: MeinMandat) -> some View {
+        if let m = alles.mandat {
             // Wie im Entwurf: oben die Karte mit IBAN und "Mandat aktiv", darunter die Angaben.
             VStack(alignment: .leading, spacing: 18) {
                 HStack {
@@ -204,11 +219,6 @@ struct KontoBlattInhalt: View {
                 .font(.footnote)
                 .foregroundStyle(Farbe.ink2)
                 .padding(.horizontal, 4)
-        } else {
-            GrauFlaeche {
-                Label("Es liegt noch kein SEPA-Mandat vor. Bitte wende dich an den Vorstand.", systemImage: "info.circle")
-                    .foregroundStyle(Farbe.ink)
-            }
         }
     }
 }
