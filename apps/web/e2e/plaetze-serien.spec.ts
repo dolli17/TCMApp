@@ -209,7 +209,7 @@ test.describe("Plätze und Buchungsarten", () => {
       await expect(neu.getByRole("button", { name: "Speichern" })).toBeDisabled();
       await neu.getByLabel("Code").fill(BUCHUNGSART.schluessel);
       await neu.getByLabel("Name").fill(BUCHUNGSART.name);
-      await neu.getByLabel("Wofür").selectOption("blocking");
+      await neu.getByLabel("Wofür").selectOption("sperrung");
       await neu.getByRole("button", { name: "Speichern" }).click();
       await expect(erfolg(page)).toHaveText("Buchungsart gespeichert.", { timeout: 15_000 });
     }
@@ -310,21 +310,21 @@ test.describe("Veranstaltungen: Entwurf, Veröffentlichen, Abmelden", () => {
 
     // Nachtragen und wieder abmelden.
     await page.goto(adresse);
-    await page.getByLabel("Mitglied nachtragen").fill("Block, Bernd");
+    await page.getByLabel("Mitglied nachtragen").fill("Cross, Clara");
     await page.getByRole("button", { name: "Anmelden", exact: true }).click();
     await expect(page.getByRole("status")).toContainText("Angemeldet", { timeout: 20_000 });
     const liste = page.getByRole("list", { name: "Teilnehmer" });
-    const zeile = liste.locator("> li").filter({ hasText: "Bernd Block" });
+    const zeile = liste.locator("> li").filter({ hasText: "Clara Cross" });
     await expect(zeile).toHaveCount(1);
 
-    await zeile.getByLabel("Aktionen für Block, Bernd").click();
-    await zeile.getByRole("menuitem", { name: "Block, Bernd abmelden" }).click();
+    await zeile.getByLabel("Aktionen für Cross, Clara").click();
+    await zeile.getByRole("menuitem", { name: "Cross, Clara abmelden" }).click();
     await zeile.getByRole("button", { name: "Ja, abmelden" }).click();
     await expect(page.getByRole("status")).toContainText("Abgemeldet", { timeout: 20_000 });
     // Die Anmeldung bleibt als Beleg unter „Abgemeldet“ stehen, ohne Aktionen.
     await page.getByRole("navigation", { name: "Teilnehmer filtern" }).getByRole("button", { name: /^Abgemeldet/ }).click();
     await expect(zeile).toHaveCount(1);
-    await expect(zeile.getByLabel("Aktionen für Block, Bernd")).toHaveCount(0);
+    await expect(zeile.getByLabel("Aktionen für Cross, Clara")).toHaveCount(0);
 
     // Aufräumen: absagen (löschen geht nach dem Veröffentlichen nicht mehr).
     await page.getByRole("button", { name: "Absagen" }).click();

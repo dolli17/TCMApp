@@ -77,7 +77,7 @@ test.describe("Buchungsregeln im Plan", () => {
     const fenster = await oeffneFreieStunde(page, tagIn(2), "Platz 4", "11:00");
     await fenster.getByRole("radio", { name: "Doppel" }).check();
 
-    await mitspielerWaehlen(fenster, MITSPIELER.bernd);
+    await mitspielerWaehlen(fenster, MITSPIELER.clara);
     await expect(fenster.locator(".spieler-kreise .gewaehlt")).toHaveCount(1);
 
     // Vorher liess der Knopf das zu, und erst die Datenbank lehnte ab.
@@ -109,7 +109,7 @@ test.describe("Buchungsregeln im Plan", () => {
 
     await anmelden(page, NUTZER.mitglied);
     const fenster = await oeffneFreieStunde(page, tag, platz, uhrzeit);
-    await mitspielerWaehlen(fenster, MITSPIELER.bernd);
+    await mitspielerWaehlen(fenster, MITSPIELER.clara);
     await fenster.getByRole("button", { name: /buchen/i }).click();
     await gebuchtFertig(page);
 

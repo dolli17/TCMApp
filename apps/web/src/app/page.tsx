@@ -40,7 +40,8 @@ const uhr = (iso: string) => minutesToTime(minutesOf(iso));
  *
  * Alles laeuft fuer die handelnde Person (supabaseFuerPerson): waehlt ein
  * Elternteil sein Kind, zeigt die Startseite dessen Termine. Wer kein
- * Mitglied ist, sieht nur die Veranstaltungen und den Weg zum Antrag.
+ * Mitglied ist, sieht nur den Weg zum Antrag: auch veranstaltungen_fuer_mich
+ * verlangt eine Mitgliedschaft.
  */
 export default async function Start() {
   const angemeldet = await ichHolen();
@@ -68,7 +69,7 @@ export default async function Start() {
       supabase.rpc("buchungsregeln"),
       nurMitglied(() => supabase.rpc("belegungsarten_aktiv", { p_sorte: "buchung" })),
       nurMitglied(() => supabase.rpc("offene_spiele", {})),
-      supabase.rpc("veranstaltungen_fuer_mich"),
+      nurMitglied(() => supabase.rpc("veranstaltungen_fuer_mich")),
       // Ohne Monat zaehlt der laufende (Berlin).
       nurMitglied(() => supabase.rpc("meine_getraenke_summe", {})),
     ]);
@@ -100,7 +101,7 @@ export default async function Start() {
       });
 
   const offen = (offenRes?.data ?? []).slice(0, 3);
-  const veranstaltungen: MitgliedEvent[] = eventsRes.data ?? [];
+  const veranstaltungen: MitgliedEvent[] = eventsRes?.data ?? [];
   const demnaechst = eventDemnaechst(veranstaltungen, jetzt, 2);
   const getraenkeCent = !getraenkeRes || getraenkeRes.error
     ? null
@@ -263,7 +264,7 @@ export default async function Start() {
           )}
 
           {/* --- Demnaechst im Verein: die naechsten zwei, der Rest unter Verein --- */}
-          {eventsRes.error ? (
+          {eventsRes?.error ? (
             <section className="home-abschnitt" aria-labelledby="h-verein">
               <div className="abschnitt-kopf"><h2 id="h-verein">Demnächst im Verein</h2></div>
               <FehlerZeile text="Die Veranstaltungen konnten nicht geladen werden." />
