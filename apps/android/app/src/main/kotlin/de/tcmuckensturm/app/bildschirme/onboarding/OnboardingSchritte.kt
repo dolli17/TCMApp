@@ -402,16 +402,10 @@ fun SchrittMandat(k: OnboardingKontext) {
             SchrittHinweis("Für dich liegt ein SEPA-Mandat vor. Ändern kann es der Vorstand.", ok = true)
             OnboardingKnoepfe(k, speichern = k.weiter)
         }
-        // Wer zahlt, erteilt das Mandat selbst: fuer ein Kind der Elternteil (mandat_erteilen ohne Kopf).
-        k.zustand.fuerAndere -> {
-            SchrittHinweis("Das Mandat erteilst du in deinem eigenen Konto. Wechsle dafür oben zu dir.", warnung = true)
-            OnboardingKnoepfe(k, speichern = k.weiter)
-        }
-        m == null || !m.moeglich -> {
-            SchrittHinweis(
-                "Die Gläubigerdaten des Vereins fehlen noch, deshalb lässt sich das Mandat gerade nicht erteilen. Bitte wende dich an den Vorstand.",
-                warnung = true,
-            )
+        // Eine vertretene oder minderjaehrige Person bekommt den Schritt nicht mehr (Teil 21, S8):
+        // fuer sie zahlt der Elternteil ueber sein eigenes Mandat.
+        !OnboardingLogik.mandatEinrichtbar(m) -> {
+            SchrittHinweis(OnboardingLogik.LASTSCHRIFT_FEHLT, warnung = true)
             OnboardingKnoepfe(k, gesperrt = true, speichern = k.weiter)
         }
         else -> SepaFormular(k)

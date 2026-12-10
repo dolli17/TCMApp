@@ -645,7 +645,7 @@ fun ZuletztSeite(stand: GetraenkeStand, jetzt: Instant, zurueck: () -> Unit, akt
                             }
                             Spacer(Modifier.height(18.dp))
                         }
-                        Text(VereinLogik.STORNO_HINWEIS, style = Entwurf.footnote, color = f.ink2)
+                        Text(VereinLogik.stornoHinweis(VereinLogik.stornoMinuten(inhalt.karte)), style = Entwurf.footnote, color = f.ink2)
                     }
                 }
             }

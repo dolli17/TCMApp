@@ -80,12 +80,28 @@ data class Beitragsart(
 
 data class NaechsteBeitragsart(val id: String, val name: String, val ab: String, val betragCent: Int?)
 
+/**
+ * Wer den Beitrag zahlt, mit dem Stand des Mandats (Teil 21, S7). Ohne
+ * Bankdaten; BeitragsZahler in abrechnung.ts.
+ */
+data class BeitragsZahler(
+    val personId: String,
+    val vorname: String,
+    val nachname: String,
+    /** Die Person zahlt selbst. */
+    val selbst: Boolean,
+    /** Der Zahler hat heute ein gueltiges Mandat. */
+    val hatMandat: Boolean,
+)
+
 data class MeinBeitrag(
     val personId: String = "",
     val mitgliedschaftId: String? = null,
     val beitragsart: Beitragsart? = null,
     val naechste: NaechsteBeitragsart? = null,
     val partner: String? = null,
+    /** null, wenn die Datenbank keinen Zahler kennt. */
+    val zahler: BeitragsZahler? = null,
 )
 
 /** Stand fuer die Zeile im Konto (AbrechnungKurz). */
@@ -178,6 +194,15 @@ object Abrechnung {
                 )
             },
             partner = Leser.objektOderNull(o["partner"])?.let { Leser.text(it["name"]) },
+            zahler = Leser.objektOderNull(o["zahler"])?.let { z ->
+                BeitragsZahler(
+                    personId = Leser.text(z["person_id"]),
+                    vorname = Leser.text(z["vorname"]),
+                    nachname = Leser.text(z["nachname"]),
+                    selbst = Leser.wahr(z["selbst"]),
+                    hatMandat = Leser.wahr(z["hat_mandat"]),
+                )
+            },
         )
     }
 

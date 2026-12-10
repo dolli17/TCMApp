@@ -166,13 +166,26 @@ class OnboardingLogikTest {
         assertEquals("Fassung – · bereits zugestimmt", OnboardingLogik.fassung(d.copy(fassung = null, offen = false)))
     }
 
-    /** Den Mandatstext liefert mandat_vorschau; ohne ihn ein Hinweis statt eines erfundenen Texts. */
+    /**
+     * N-d (Teil 22): Das Mandat laesst sich nur mit Vorschau, `moeglich` und
+     * Mandatstext erteilen; sonst der Satz aus dem Web, der Knopf gesperrt.
+     */
     @Test
-    fun mandatstext() {
+    fun mandatEinrichtbarUndSatz() {
         val m = MandatVorschau(true, "TC", "DE98", "Eva", true, "aus der Datenbank")
         assertEquals("aus der Datenbank", OnboardingLogik.mandatstext(m))
-        assertTrue(OnboardingLogik.mandatstext(m.copy(mandatstext = " ")).contains("Vorstand"))
-        assertTrue(OnboardingLogik.mandatstext(null).contains("Vorstand"))
+        assertTrue(OnboardingLogik.mandatEinrichtbar(m))
+        assertFalse(OnboardingLogik.mandatEinrichtbar(m.copy(moeglich = false)))
+        assertFalse(OnboardingLogik.mandatEinrichtbar(m.copy(mandatstext = null)))
+        assertFalse(OnboardingLogik.mandatEinrichtbar(m.copy(mandatstext = " ")))
+        assertFalse(OnboardingLogik.mandatEinrichtbar(null))
+        // Einen Text erfindet die App nicht.
+        assertEquals("", OnboardingLogik.mandatstext(m.copy(mandatstext = " ")))
+        assertEquals("", OnboardingLogik.mandatstext(null))
+        assertEquals(
+            "Die Lastschrift ist noch nicht eingerichtet. Bitte wende dich an den Vorstand.",
+            OnboardingLogik.LASTSCHRIFT_FEHLT,
+        )
     }
 
     @Test

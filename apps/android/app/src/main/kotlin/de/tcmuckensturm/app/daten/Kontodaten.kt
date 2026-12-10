@@ -5,7 +5,7 @@
  * (docs/native/app-api.md, Abschnitt Konto): mein_profil und person_aendern
  * fuer Stammdaten, Notfallkontakt und Tennis; meine_merkmale,
  * merkmal_setzen/entfernen; mein_mandat, meine_forderungen, mein_beitrag,
- * meine_lastschriften; kuendigen, kuendigung_zuruecknehmen,
+ * meine_lastschriften; kinderzugang_pausieren (ohne Kopf); kuendigen, kuendigung_zuruecknehmen,
  * konto_loeschen_pruefen und konto_loeschen. Die jsonb-Antworten liest der
  * Kern (Profil, Abrechnung), ohne zu werfen. Den Kopf x-tcm-person setzt
  * Rpc, fuer mein_beitrag und meine_forderungen den aus abrechnungKopf.
@@ -152,6 +152,25 @@ class Kontodaten(private val client: SupabaseClient, handeln: Handeln = Handeln.
             buildJsonObject {
                 put("p_code", code)
                 option?.let { put("p_option", it) }
+            },
+        )
+
+    // ---- Zugang eines Kindes ---------------------------------------------------
+
+    /**
+     * Den Zugang eines vertretenen Kindes pausieren oder wieder freigeben
+     * (kinderzugang_pausieren, Teil 21, S2). Ohne Kopf: die Datenbank prueft,
+     * ob die angemeldete Person fuer das Kind handeln darf; mit Kopf waere das
+     * Kind selbst die handelnde Person und der Aufruf scheiterte. Fehlt noch in
+     * app-api.json (PR, "Fehlt").
+     */
+    suspend fun zugangPausieren(personId: String, pausiert: Boolean, erfolg: String): Ergebnis =
+        schreiben(
+            erfolg,
+            "kinderzugang_pausieren",
+            buildJsonObject {
+                put("p_person_id", personId)
+                put("p_pausiert", pausiert)
             },
         )
 

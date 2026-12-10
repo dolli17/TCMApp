@@ -64,7 +64,6 @@ class OnboardingdatenServerTest : ServerTest() {
         assertEquals(4, z.schritte.size)
         assertEquals(OnboardingSchrittKey.RECHTLICHES, z.naechsterPflichtschritt)
         assertTrue(z.erledigt(OnboardingSchrittKey.PASSWORT))
-        assertFalse(z.fuerAndere)
     }
 
     /** Ohne Person (Thekengeraet) gibt es keinen Assistenten. */

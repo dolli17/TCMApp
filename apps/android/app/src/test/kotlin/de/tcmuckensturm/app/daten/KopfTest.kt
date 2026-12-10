@@ -57,4 +57,19 @@ class KopfTest {
         assertTrue("mandat_erteilen" !in Handeln.KOPF_RPCS + Handeln.ABRECHNUNG_RPCS)
         assertTrue("mein_mandat" !in Handeln.KOPF_RPCS + Handeln.ABRECHNUNG_RPCS)
     }
+
+    /**
+     * kinderzugang_pausieren (Teil 22, N-a) laeuft ohne Kopf und fehlt noch im
+     * Vertrag. Steht es dort einmal, muss es aus OHNE_KOPF_NICHT_IM_VERTRAG
+     * heraus; ohne Kopf bleibt es trotzdem.
+     */
+    @Test
+    fun kinderzugangOhneKopfUndNochNichtImVertrag() {
+        val rpcs = vertrag.getValue("rpcs").jsonObject.keys + vertrag.getValue("nativ").jsonObject.keys
+        for (rpc in Handeln.OHNE_KOPF_NICHT_IM_VERTRAG) {
+            assertTrue("$rpc steht inzwischen im Vertrag", rpc !in rpcs)
+            assertTrue("$rpc darf keinen Kopf bekommen", rpc !in wirkt)
+            assertTrue(rpc !in Handeln.KOPF_RPCS + Handeln.ABRECHNUNG_RPCS)
+        }
+    }
 }

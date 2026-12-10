@@ -182,9 +182,18 @@ object OnboardingLogik {
 
     // ---- Mandat -----------------------------------------------------------------
 
-    /** Den Text liefert mandat_vorschau; fehlt er (Glaeubiger nicht eingerichtet), ein Hinweis. */
-    fun mandatstext(m: MandatVorschau?): String =
-        m?.mandatstext?.takeIf { it.isNotBlank() } ?: "Der Mandatstext ist noch nicht hinterlegt. Bitte wende dich an den Vorstand."
+    /** Ohne einrichtbare Lastschrift, wie OnboardingAssistent.tsx im Web (Teil 21, S12). */
+    const val LASTSCHRIFT_FEHLT = "Die Lastschrift ist noch nicht eingerichtet. Bitte wende dich an den Vorstand."
+
+    /**
+     * Laesst sich das Mandat erteilen? Nur mit Vorschau, `moeglich` und einem
+     * Mandatstext der Datenbank; sonst steht LASTSCHRIFT_FEHLT da und der
+     * Knopf ist gesperrt. Einen Text erfindet die App nicht.
+     */
+    fun mandatEinrichtbar(m: MandatVorschau?): Boolean = m != null && m.moeglich && !m.mandatstext.isNullOrBlank()
+
+    /** Der Text aus mandat_vorschau; leer, wenn er fehlt (dann ist mandatEinrichtbar falsch). */
+    fun mandatstext(m: MandatVorschau?): String = m?.mandatstext?.takeIf { it.isNotBlank() } ?: ""
 
     // ---- Einstellungen ----------------------------------------------------------
 

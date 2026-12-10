@@ -17,9 +17,13 @@ import de.tcmuckensturm.app.daten.Meldung
 import de.tcmuckensturm.app.daten.OffenesSpiel
 import de.tcmuckensturm.app.daten.TagesBelegung
 import de.tcmuckensturm.kern.Belegung
+import de.tcmuckensturm.kern.IchPerson
+import de.tcmuckensturm.kern.KreisTermin
 import de.tcmuckensturm.kern.MitgliedEvent
 import de.tcmuckensturm.kern.Startseite
+import de.tcmuckensturm.kern.TerminPerson
 import de.tcmuckensturm.kern.TimelineSegment
+import de.tcmuckensturm.kern.Veranstaltungen
 import de.tcmuckensturm.kern.Zeit
 import de.tcmuckensturm.kern.Zeitraum
 import java.time.Instant
@@ -67,6 +71,31 @@ data class HomeInhalt(
     val frei: Abschnitt<FreiDaten>,
     val offen: Abschnitt<List<OffenesSpiel>>,
     val events: Abschnitt<List<MitgliedEvent>>,
+    /** Kennung der angemeldeten Person (ich().person.id); ohne null. */
+    val selbstId: String? = null,
+    /** Die Termine der vertretenen Personen (art = vertretung), je mit ihrem Kopf abgefragt. */
+    val vertreten: List<VertreteneTermine> = emptyList(),
+)
+
+/**
+ * Was eine vertretene Person (ein Kind) vorhat: ihre Buchungen und die
+ * Veranstaltungen, fuer die sie angemeldet ist. Entscheidung von Lucas
+ * (10.12.2026), wie VertreteneTermine in HomeLogik.swift: die Startseite
+ * zeigt sie mit dem Namen am Termin; ein Tipp wechselt den Umschalter auf
+ * diese Person. Zahler erscheinen nicht. Schlaegt eine Abfrage fehl, sind
+ * die Listen dieser Person leer; die eigenen Termine bleiben.
+ */
+data class VertreteneTermine(
+    val person: IchPerson,
+    val buchungen: List<MeineBuchung> = emptyList(),
+    val events: List<MitgliedEvent> = emptyList(),
+)
+
+/** Eine Veranstaltung, zu der Vertretene angemeldet sind (oder warten), mit ihrem Stand je Person. */
+data class KreisEvent(
+    val event: MitgliedEvent,
+    /** Person und ihr mein_stand ("angemeldet", "wartend"), in der Reihenfolge der Personen. */
+    val fuer: List<Pair<IchPerson, String?>>,
 )
 
 data class FreiKarte(
@@ -81,6 +110,112 @@ data class FreiKarte(
 object HomeLogik {
     /** Feste Zeit fuer die Vorschau ohne Sitzung: Montag, 28.09.2026, 14:00 in Berlin. */
     val VORSCHAU_JETZT: Instant = Instant.parse("2026-09-28T12:00:00Z")
+
+    // ---- Termine im Kreis (Teil 22, N-h) -------------------------------------
+
+    /**
+     * Die kommenden Buchungen der angemeldeten Person und aller Vertretenen,
+     * zusammengefuehrt nach termineImKreis (Golden File): ein geteilter Termin
+     * steht einmal da, bei der ersten Person (die eigene zuerst), die anderen
+     * in `auch`. Der Schluessel ist die Belegung.
+     */
+    fun kreisTermine(
+        eigene: List<MeineBuchung>,
+        selbst: TerminPerson,
+        vertreten: List<VertreteneTermine>,
+        jetzt: Instant,
+    ): List<KreisTermin<MeineBuchung>> = Startseite.termineImKreis(
+        listOf(selbst to eigene) + vertreten.map { terminPerson(it.person) to it.buchungen },
+        { it.belegungId },
+        jetzt,
+    )
+
+    /** Die eigene Person im Kreis; ohne Kennung eine, die mit keinem Kind zusammenfaellt. */
+    fun selbst(selbstId: String?, name: MeinName?): TerminPerson = TerminPerson(selbstId ?: "", name?.vorname ?: "", selbst = true)
+
+    fun terminPerson(p: IchPerson): TerminPerson = TerminPerson(p.id, p.vorname, selbst = false)
+
+    /** Kennung in Listen: Person und Termin, damit Geschwister im selben Termin nicht zusammenfallen. */
+    fun kennung(t: KreisTermin<MeineBuchung>): String = t.kennung { it.belegungId }
+
+    /** Der Name am Termin (terminNamen): "Kai", "Kai, Lina"; beim eigenen null. */
+    fun fuerText(t: KreisTermin<*>): String? = Startseite.terminNamen(t)
+
+    /** Der Avatar am Termin: die Initialen der Person, aus deren Liste er kommt. */
+    fun kreisInitialen(t: KreisTermin<*>, name: MeinName?, vertreten: List<VertreteneTermine>): String {
+        if (t.person.selbst) return initialen(name)
+        val p = vertreten.firstOrNull { it.person.id == t.person.id }?.person
+        return initialen("${p?.vorname ?: t.person.vorname} ${p?.nachname ?: ""}".trim())
+    }
+
+    /** Wer gebucht hat, aus Sicht der Person, aus deren Liste der Termin kommt (bin_bucher gilt fuer sie). */
+    fun gebuchtText(t: KreisTermin<*>): String = if (t.person.selbst) "Du hast gebucht" else "${t.person.vorname} hat gebucht"
+
+    /** Unten auf der Karte: "mit A, B", "Du hast gebucht"/"Kai hat gebucht" oder "von X". */
+    fun mitText(t: KreisTermin<MeineBuchung>): String {
+        val b = t.termin
+        val mit = mitNamen(b)
+        if (mit.isNotEmpty()) return "mit ${mit.joinToString(", ")}"
+        if (b.binBucher == true) return gebuchtText(t)
+        return "von ${b.bucherName ?: ""}"
+    }
+
+    /** Fuer den Screenreader: "Termin von Kai: Morgen, 17:00 – 18:00, Platz 2 · Einzel". */
+    fun kreisLabel(t: KreisTermin<MeineBuchung>, jetzt: Instant): String {
+        val namen = fuerText(t) ?: return terminLabel(t.termin, jetzt)
+        return "Termin von $namen: ${Startseite.bookingKicker(t.termin.beginn, t.termin.ende, jetzt)}, " +
+            "${zeitSpanne(t.termin)}, ${terminArt(t.termin)}"
+    }
+
+    /**
+     * Wohin ein Tipp den Umschalter stellt: auf die Person des Termins, wenn
+     * nicht schon fuer sie gehandelt wird; sonst bleibt er (null).
+     */
+    fun wechselZiel(person: TerminPerson, handelnd: String?): String? = person.id.takeIf { it.isNotEmpty() && it != handelnd }
+
+    /**
+     * Unter der grossen Karte: die weiteren Termine der Vertretenen (hoechstens
+     * drei) als eigene Zeilen, der Rest als "und N weitere Termine".
+     */
+    fun aufteilen(kreis: List<KreisTermin<MeineBuchung>>): Triple<KreisTermin<MeineBuchung>?, List<KreisTermin<MeineBuchung>>, Int> {
+        val erster = kreis.firstOrNull() ?: return Triple(null, emptyList(), 0)
+        val rest = kreis.drop(1)
+        val zeilen = rest.filter { fuerText(it) != null }.take(3)
+        return Triple(erster, zeilen, rest.size - zeilen.size)
+    }
+
+    /**
+     * Veranstaltungen, fuer die Vertretene angemeldet sind oder warten, nicht
+     * abgesagt und nicht vorbei; eine Veranstaltung mehrerer Geschwister steht
+     * einmal da. Die naechsten `n`, nach Beginn.
+     */
+    fun vertreteneEvents(vertreten: List<VertreteneTermine>, jetzt: Instant, n: Int = 3): List<KreisEvent> {
+        val nachId = LinkedHashMap<String, KreisEvent>()
+        for (v in vertreten) {
+            for (e in v.events) {
+                if (!Veranstaltungen.eventIchDabei(e) || e.stand == "abgesagt" || Veranstaltungen.eventVorbei(e, jetzt)) continue
+                val schon = nachId[e.id]
+                nachId[e.id] = if (schon == null) {
+                    KreisEvent(e, listOf(v.person to e.meinStand))
+                } else if (schon.fuer.none { it.first.id == v.person.id }) {
+                    schon.copy(fuer = schon.fuer + (v.person to e.meinStand))
+                } else {
+                    schon
+                }
+            }
+        }
+        return nachId.values.sortedBy { Zeit.datum(it.event.beginn) ?: Instant.MAX }.take(n)
+    }
+
+    /** "Kai", "Kai, Lina (Warteliste)": wer, und wer nur auf der Warteliste steht. */
+    fun eventFuerText(k: KreisEvent): String = k.fuer.joinToString(", ") { (p, stand) ->
+        if (stand == "wartend") "${p.vorname} (Warteliste)" else p.vorname
+    }
+
+    fun eventKreisLabel(k: KreisEvent): String {
+        val (datum, titel) = eventStreifen(k.event)
+        return "Veranstaltung von ${eventFuerText(k)}: $datum, $titel"
+    }
 
     fun titel(vorname: String?): String = if (!vorname.isNullOrEmpty()) "Hallo, $vorname" else "Hallo"
 

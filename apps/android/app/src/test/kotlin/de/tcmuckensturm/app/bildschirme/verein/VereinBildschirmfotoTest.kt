@@ -339,7 +339,7 @@ private object Beispiele {
     val name = MeinName("Lucas", "Dollmann")
 
     val karte = listOf(
-        Getraenk("bier", "Bier", "getraenk", "0,33 l", 250, 1),
+        Getraenk("bier", "Bier", "getraenk", "0,33 l", 250, 1, stornoMinuten = 15),
         Getraenk("radler", "Radler", "getraenk", "0,33 l", 250, 2),
         Getraenk("apfelschorle", "Apfelschorle", "getraenk", "0,5 l", 200, 3),
         Getraenk("wasser", "Wasser still", "getraenk", "0,5 l", 150, 4),

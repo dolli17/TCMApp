@@ -110,7 +110,22 @@ object VereinLogik {
     }
 
     /** Wie lange, sagt die Datenbank je Entnahme (stornierbar_bis). */
-    const val STORNO_HINWEIS = "Eine Entnahme lässt sich kurz nach dem Eintragen selbst zurücknehmen."
+    /**
+     * Unter "Zuletzt": wie lange sich eine Entnahme selbst zuruecknehmen laesst,
+     * mit den Minuten aus getraenkekarte.storno_minuten (Teil 21, S9), Wortlaut
+     * wie Getraenkekarte.tsx im Web. Ohne Wert bleibt der Satz ohne Zahl.
+     */
+    fun stornoHinweis(minuten: Int?): String {
+        val wie = when {
+            minuten == null || minuten <= 0 -> "kurz nach dem Eintragen"
+            minuten == 1 -> "1 Minute lang"
+            else -> "$minuten Minuten lang"
+        }
+        return "Eine Entnahme lässt sich $wie selbst zurücknehmen. Danach hilft der Vorstand weiter."
+    }
+
+    /** Die Minuten der Karte: alle Zeilen tragen denselben Wert der Einstellung. */
+    fun stornoMinuten(karte: List<Getraenk>): Int? = karte.firstNotNullOfOrNull { it.stornoMinuten }
 
     // ---- Veranstaltungen und Arbeitsdienst ----
 

@@ -100,6 +100,9 @@ object IchLogik {
         return listOf(selbst) + ich.personen.filter { it.art == "vertretung" && it.id != selbst.id }
     }
 
+    /** Die Vertretenen ohne die eigene Person (art = vertretung); nie Personen mit art = zahler. */
+    fun vertretenePersonen(ich: Ich): List<IchPerson> = handelbarePersonen(ich).drop(1)
+
     /** Personen, deren Abrechnung man als Zahler sieht, ohne fuer sie zu handeln. */
     fun zahlerPersonen(ich: Ich): List<IchPerson> = ich.personen.filter { it.art == "zahler" }
 

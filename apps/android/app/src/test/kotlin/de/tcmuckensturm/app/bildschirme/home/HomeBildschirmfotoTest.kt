@@ -7,14 +7,18 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
 import de.tcmuckensturm.app.bildschirme.nachrichten.GlockeKnopf
 import de.tcmuckensturm.app.bildschirme.nachrichten.NachrichtenInhalt
 import de.tcmuckensturm.app.bildschirme.nachrichten.NachrichtenZustand
+import de.tcmuckensturm.app.bildschirme.plaetze.PlaetzeZiel
 import de.tcmuckensturm.app.theme.TcmTheme
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -70,6 +74,47 @@ class HomeBildschirmfotoTest {
     @Test
     @Config(qualifiers = "w412dp-h3600dp-xxhdpi", fontScale = 2f)
     fun homeSchrift200() = foto("home-schrift-200", dunkel = false) { Home(Beispiele.voll) }
+
+    /** Teil 22, N-h: Termine der Kinder mit Namen, Geschwister im selben Termin einmal. */
+    @Test
+    @Config(qualifiers = "w412dp-h2000dp-xxhdpi")
+    fun homeKinderHell() = foto("home-kinder-hell", dunkel = false) { Home(Beispiele.eltern) }
+
+    @Test
+    @Config(qualifiers = "w412dp-h2000dp-xxhdpi")
+    fun homeKinderDunkel() = foto("home-kinder-dunkel", dunkel = true) { Home(Beispiele.eltern) }
+
+    /** Ein Tipp auf einen Termin eines Kindes stellt den Umschalter auf das Kind und oeffnet Meine Spiele bzw. die Veranstaltung. */
+    @Test
+    @Config(qualifiers = "w412dp-h2000dp-xxhdpi")
+    fun tippWechseltAufKind() {
+        val gewechselt = mutableListOf<String>()
+        var spiele = 0
+        var veranstaltung = 0
+        compose.setContent {
+            TcmTheme(dunkel = false) {
+                HomeAnsicht(
+                    zustand = HomeZustand(inhalt = Beispiele.eltern, laedt = false),
+                    ziele = HomeZiele(
+                        zuPlaetze = { if (it is PlaetzeZiel.Spiele) spiele++ },
+                        zuGetraenken = {},
+                        zuVeranstaltung = { veranstaltung++ },
+                        zuNachrichten = {},
+                        wechselZu = { gewechselt += it.id },
+                    ),
+                    nachladen = {},
+                    jetzt = Beispiele.jetzt,
+                    glocke = {},
+                )
+            }
+        }
+        compose.onNode(hasContentDescription("Termin von Kai:", substring = true)).performClick()
+        compose.onNode(hasContentDescription("Termin von Kai, Lina:", substring = true)).performClick()
+        compose.onNode(hasContentDescription("Veranstaltung von Kai (Warteliste), Lina", substring = true)).performClick()
+        assertEquals(listOf("kai", "kai", "kai"), gewechselt)
+        assertEquals(2, spiele)
+        assertEquals(1, veranstaltung)
+    }
 
     @Test
     @Config(qualifiers = "w412dp-h915dp-xxhdpi")

@@ -35,7 +35,10 @@ import de.tcmuckensturm.app.daten.MerkmalZeile
 import de.tcmuckensturm.app.push.PushSchalterAnsicht
 import de.tcmuckensturm.app.theme.Erscheinungsbild
 import de.tcmuckensturm.app.theme.TcmTheme
+import de.tcmuckensturm.kern.BeitragsZahler
 import de.tcmuckensturm.kern.ForderungZeile
+import de.tcmuckensturm.kern.IchPerson
+import de.tcmuckensturm.kern.MeinBeitrag
 import de.tcmuckensturm.kern.KontoLoeschen
 import de.tcmuckensturm.kern.Kuendigung
 import de.tcmuckensturm.kern.Mandat
@@ -138,6 +141,22 @@ object KontoBeispiel {
         dienst = Abschnitt.Wert(null),
     )
 
+    /** Ben hat einen eigenen Zugang: Anna kann ihn pausieren (Teil 22, N-a). */
+    val benMitZugang = fuerBen.copy(
+        profil = Abschnitt.Wert((fuerBen.profil as Abschnitt.Wert).wert!!.copy(hatZugang = true)),
+        kind = IchPerson("ben", "Ben", "Meier", minderjaehrig = true, mitglied = false, art = "vertretung"),
+        abrechnungAndere = true,
+    )
+
+    /** Die Abrechnung von Ben: Anna zahlt, mit Mandat (Teil 22, N-c). */
+    val benAbrechnung = fuerBen.copy(
+        abrechnungAndere = true,
+        beitrag = Abschnitt.Wert(MeinBeitrag("ben", zahler = BeitragsZahler("anna", "Anna", "Meier", selbst = false, hatMandat = true))),
+    )
+
+    /** Ohne Mandat: der Satz aus N-d in der Abrechnung und im Blatt Bank. */
+    val ohneMandat = inhalt.copy(mandat = Abschnitt.Wert(MeinMandat(mandat = null)))
+
     /** Anna zahlt fuer Lena und handelt fuer Ben; Ben ist kein Mitglied. */
     val umschalter = listOf(
         UmschalterEintrag("anna", "Anna (ich)", nurAbrechnung = false),
@@ -237,6 +256,72 @@ class KontoBildfotoTest {
 
     @Test
     fun abrechnungDunkel() = foto("konto-abrechnung-dunkel", dunkel = true) { Seite(seite = KontoSeite.ABRECHNUNG) }
+
+    // ---- Teil 22: Zugang pausieren, Zahler, ohne Mandat ----
+
+    @Test
+    @Config(qualifiers = "w412dp-h1600dp-xxhdpi")
+    fun zugangPausierenHell() = foto("konto-zugang-kind-hell", dunkel = false) { Seite(KontoBeispiel.benMitZugang) }
+
+    @Test
+    @Config(qualifiers = "w412dp-h1600dp-xxhdpi")
+    fun zugangPausierenDunkel() = foto("konto-zugang-kind-dunkel", dunkel = true) { Seite(KontoBeispiel.benMitZugang, Erscheinungsbild.DUNKEL) }
+
+    /** Der Schalter ruft zugangPausieren; ohne Kind gibt es ihn nicht. */
+    @Test
+    @Config(qualifiers = "w412dp-h1600dp-xxhdpi")
+    fun zugangPausierenSchalter() {
+        val geschaltet = mutableListOf<Boolean>()
+        compose.setContent {
+            TcmTheme(dunkel = false) {
+                KontoAnsicht(
+                    zustand = KontoZustand(inhalt = KontoBeispiel.benMitZugang, laedt = false),
+                    erscheinungsbild = Erscheinungsbild.SYSTEM, datenschutz = null, impressum = null,
+                    oeffnen = {}, erneut = {}, erscheinungsbildWaehlen = {}, link = {}, abmelden = {},
+                    jetzt = KontoBeispiel.jetzt,
+                    zugangPausieren = { geschaltet += it },
+                )
+            }
+        }
+        compose.onNodeWithText(KontoLogik.zugangTitel("Ben"), substring = true, ignoreCase = true).assertExists()
+        compose.onNodeWithText(KontoLogik.ZUGANG_PAUSIEREN).performClick()
+        assertEquals(listOf(true), geschaltet)
+    }
+
+    @Test
+    fun ohneKindKeinSchalter() {
+        compose.setContent { TcmTheme(dunkel = false) { Seite(KontoBeispiel.fuerBen) } }
+        compose.onNodeWithText(KontoLogik.ZUGANG_PAUSIEREN).assertDoesNotExist()
+    }
+
+    @Test
+    fun abrechnungZahlerHell() = foto("konto-abrechnung-zahler-hell", dunkel = false) {
+        Seite(KontoBeispiel.benAbrechnung, seite = KontoSeite.ABRECHNUNG)
+    }
+
+    @Test
+    fun abrechnungZahlerDunkel() = foto("konto-abrechnung-zahler-dunkel", dunkel = true) {
+        Seite(KontoBeispiel.benAbrechnung, seite = KontoSeite.ABRECHNUNG)
+    }
+
+    @Test
+    fun abrechnungZeigtZahler() {
+        compose.setContent { TcmTheme(dunkel = false) { Seite(KontoBeispiel.benAbrechnung, seite = KontoSeite.ABRECHNUNG) } }
+        compose.onNodeWithText("Zahlt Anna Meier · Mandat aktiv").assertExists()
+    }
+
+    @Test
+    fun bankOhneMandatHell() = foto("konto-bank-ohne-mandat-hell", dunkel = false) { Blatt(KontoBlatt.BANK, KontoBeispiel.ohneMandat) }
+
+    @Test
+    fun bankOhneMandatDunkel() = foto("konto-bank-ohne-mandat-dunkel", dunkel = true) { Blatt(KontoBlatt.BANK, KontoBeispiel.ohneMandat) }
+
+    @Test
+    fun ohneMandatSatz() {
+        compose.setContent { TcmTheme(dunkel = false) { Blatt(KontoBlatt.BANK, KontoBeispiel.ohneMandat) } }
+        compose.onNodeWithText(KontoLogik.MANDAT_FEHLT, substring = true).assertExists()
+        compose.onNodeWithText("Gläubiger", substring = true).assertDoesNotExist()
+    }
 
     /** Reihenfolge wie in iOS; Profilzeile, Abrechnung und Arbeitsdienst fuehren weiter. */
     /** Wie in iOS: Name, Offenes, Persönlich, Datenschutz und Impressum, Abmelden, abgesetzt die Kündigung. */

@@ -810,7 +810,7 @@ private fun Bank(m: MeinMandat?) {
         GrauFlaeche {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Icon(Icons.Outlined.Info, contentDescription = null, tint = f.ink, modifier = Modifier.size(20.dp))
-                Text("Es liegt noch kein SEPA-Mandat vor. Bitte wende dich an den Vorstand.", style = Entwurf.body, color = f.ink)
+                Text(KontoLogik.MANDAT_FEHLT, style = Entwurf.body, color = f.ink)
             }
         }
         return
