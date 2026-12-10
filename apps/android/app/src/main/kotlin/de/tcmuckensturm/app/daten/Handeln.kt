@@ -164,10 +164,9 @@ class Handeln(private val speicher: HandelnSpeicher? = null) {
 
         /**
          * Die RPCs mit "Kopf: ja" in docs/native/app-api.md (app-api.json,
-         * kopf.wirkt), ohne die beiden der Abrechnung. Dazu kuendigen,
-         * kuendigung_zuruecknehmen und meine_zustimmungen: sie lesen
-         * private.betroffene_person, fehlen aber noch in app-api.json (im PR
-         * unter "Fehlt").
+         * kopf.wirkt), ohne die beiden der Abrechnung. Seit Teil 21 (S13)
+         * stehen auch kuendigen, kuendigung_zuruecknehmen und
+         * meine_zustimmungen im Vertrag.
          */
         val KOPF_RPCS: Set<String> = setOf(
             "anmeldung_aendern", "buchung_anlegen", "buchung_austragen", "buchung_mitspielen",
@@ -185,7 +184,7 @@ class Handeln(private val speicher: HandelnSpeicher? = null) {
         /** Kopf aus abrechnungKopf: auch fuer Personen, fuer die man zahlt. */
         val ABRECHNUNG_RPCS: Set<String> = setOf("mein_beitrag", "meine_forderungen")
 
-        /** Rufen die App auf, stehen aber (noch) nicht in app-api.json. */
-        val NICHT_IM_VERTRAG: Set<String> = setOf("kuendigen", "kuendigung_zuruecknehmen", "meine_zustimmungen")
+        /** Rufen die App auf, stehen aber (noch) nicht in app-api.json. Seit Teil 21 (S13) leer. */
+        val NICHT_IM_VERTRAG: Set<String> = emptySet()
     }
 }
