@@ -64,6 +64,12 @@ const pushMeldungFaelle: GoldenEingabe[] = [
     },
   },
   {
+    name: "ein Eintrag für ein Kind: der Vorname davor",
+    input: {
+      items: [eintrag("buchung_storniert", "buchung", "A", { betrifft_name: "Lina Elternteil", betrifft_vorname: "Lina" })],
+    },
+  },
+  {
     name: "gemischt",
     input: {
       items: [
@@ -77,6 +83,15 @@ const pushMeldungFaelle: GoldenEingabe[] = [
 const benachrichtigungTitelFaelle: GoldenEingabe[] = [
   { name: "ohne betrifft_name", input: { n: { titel: "Deine Buchung wurde storniert", betrifft_name: null } } },
   { name: "mit betrifft_name", input: { n: { titel: "Deine Buchung wurde storniert", betrifft_name: "Kai" } } },
+  // Sammel-Migration, S9: der Vorname hat Vorrang, sonst der volle Name.
+  {
+    name: "mit betrifft_vorname",
+    input: { n: { titel: "Deine Buchung wurde storniert", betrifft_name: "Kai Elternteil", betrifft_vorname: "Kai" } },
+  },
+  {
+    name: "Vorname leer: der volle Name",
+    input: { n: { titel: "Deine Buchung wurde storniert", betrifft_name: "Kai Elternteil", betrifft_vorname: " " } },
+  },
 ];
 
 export const faelle: Record<string, GoldenEingabe[]> = {

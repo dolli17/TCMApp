@@ -248,7 +248,7 @@ const occupancyKindFaelle: GoldenEingabe[] = [
   { name: "eingetragen, Suche voll", input: { b: { sorte: "buchung", sucht_mitspieler: true, frei: 0, bin_dabei: true } } },
   { name: "eingetragen, Suche noch offen", input: { b: { sorte: "buchung", sucht_mitspieler: true, frei: 1, bin_dabei: true } } },
   { name: "Sperrung", input: { b: { sorte: "sperrung" } } },
-  { name: "Serie: blocking mit series_id", input: { b: { sorte: "sperrung", serie_id: "s1" } } },
+  { name: "Serie: Sperrung mit serie_id", input: { b: { sorte: "sperrung", serie_id: "s1" } } },
   { name: "Serie bleibt Serie, auch wenn sie dem Mitglied gehoert", input: { b: { sorte: "buchung", serie_id: "s1", ist_eigene: true } } },
 ];
 

@@ -1,6 +1,6 @@
 # Golden Files
 
-Eingabe und erwartete Ausgabe der Rechenlogik aus `@tcm/core`, die die App benutzt. Die nativen Apps (Swift, Kotlin) portieren diese Funktionen und prüfen ihre Portierung gegen genau diese Dateien. So rechnen Web, Expo-App, iOS und Android dasselbe, ohne dass jemand die Regeln ein zweites Mal aus dem Code abschreiben muss.
+Eingabe und erwartete Ausgabe der Rechenlogik aus `@tcm/core`, die die App benutzt. Die nativen Apps (Swift, Kotlin) portieren diese Funktionen und prüfen ihre Portierung gegen genau diese Dateien. So rechnen Web, iOS und Android dasselbe, ohne dass jemand die Regeln ein zweites Mal aus dem Code abschreiben muss.
 
 Fahrplan des Umzugs: [`docs/native-apps.md`](../../../docs/native-apps.md).
 
@@ -31,6 +31,21 @@ Was die Funktionen bedeuten, steht im Kommentar über der jeweiligen Funktion in
 - **`courtStatusAt.json`** deckt den Typ `CourtStatusKind` ab: jede Art (`frei`, `eigen`, `sucht`, `belegt`, `serie`, `gesperrt`, `knapp`, `vorbei`, `schluss`, `vorlauf`) kommt mit ihrem Text vor. `freeSlotsOfDay` benutzt dieselbe Funktion je Platz.
 - **`CHARGE_KIND_LABEL.json`** deckt den Typ `ChargeKind` ab: jede Forderungsart mit ihrer Bezeichnung, in der Reihenfolge von `CHARGE_KINDS`.
 - **`umschalter.json`** deckt die Funktionen des Umschalters aus `ich.ts` für dieselbe Eingabe ab. `input` ist `{ ich, personId }` (`ich` wie die Antwort von `public.ich()`), `output` ist `{ handelbarePersonen, gewaehltePerson, handelnKopf, umschalterText, abrechnungsPersonen, abrechnungKopf }`: die Ids der handelbaren Personen, die Id der gewählten Person (oder `null`), die Kopfzeilen und die Beschriftung jeder handelbaren Person in derselben Reihenfolge, dazu die Ids der Personen, deren Abrechnung man sieht (mit den Zahler-Personen), und die Kopfzeilen für Aufrufe, die die Abrechnung lesen (`mein_beitrag`, `meine_forderungen`).
+
+## Bereiche und Dateien
+
+| Bereich | Dateien |
+|---|---|
+| `geld` | `CHARGE_KIND_LABEL`, `formatCents` |
+| `getraenke` | `basketAfterBatch`, `basketReminder`, `basketSummary`, `canVoidSelf`, `changeBasket`, `drinkBatchReport` |
+| `grundlage` | `sichererWeiterPfad`, `translateDbError`, `umschalter`, `zugangsGrund` |
+| `konto` | `arbeitsdienstText`, `merkmalBeschreibung`, `onboardingSchritte` |
+| `plaetze` | `blockingLabel`, `bookingActions`, `canStartAt`, `checkPlayers`, `courtStatusAt`, `freeCourtsNow`, `freeGaps`, `freeSlotsOfDay`, `missingPlayers`, `occupancyKind`, `occupancyLabel`, `offenesSpielText`, `otherPlayersLabel`, `startInGap`, `sumOpenDrinks`, `umsetzZiele`, `upcomingBookings` |
+| `veranstaltungen` | `eventAbmeldbar`, `eventAbmeldenKnopf`, `eventAenderbar`, `eventAnmeldenKnopf`, `eventBelegungText`, `eventGebuehrHinweis`, `eventLangeZeit`, `eventMonatsGruppen`, `eventNurWarteliste`, `eventPersonenText`, `eventStatusMarke`, `eventWartelisteText`, `eventZeitText` |
+| `versand` | `benachrichtigungTitel`, `notificationSymbol`, `notificationZiel`, `pushMeldung` |
+| `zeit` | `berlinTime`, `dayLabel`, `dayTag`, `minutesOf`, `minutesToTime`, `timeToMinutes` |
+
+Der Golden-Test prüft, dass diese Tabelle zu `src/golden/faelle/` passt und dass jeder Bereich für dieselben Namen Fälle und Adapter hat.
 
 ## Woher die Fälle kommen
 

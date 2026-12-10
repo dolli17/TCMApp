@@ -18,5 +18,27 @@
       }
     },
     "output": "Kai: Deine Buchung wurde storniert"
+  },
+  {
+    "name": "mit betrifft_vorname",
+    "input": {
+      "n": {
+        "titel": "Deine Buchung wurde storniert",
+        "betrifft_name": "Kai Elternteil",
+        "betrifft_vorname": "Kai"
+      }
+    },
+    "output": "Kai: Deine Buchung wurde storniert"
+  },
+  {
+    "name": "Vorname leer: der volle Name",
+    "input": {
+      "n": {
+        "titel": "Deine Buchung wurde storniert",
+        "betrifft_name": "Kai Elternteil",
+        "betrifft_vorname": " "
+      }
+    },
+    "output": "Kai Elternteil: Deine Buchung wurde storniert"
   }
 ]

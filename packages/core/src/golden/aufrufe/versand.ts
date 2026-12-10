@@ -8,5 +8,5 @@ export const aufrufe: Record<string, Aufruf> = {
   notificationSymbol: (i) => notificationSymbol(i.n as { art: string; gruppe: string | null }),
   notificationZiel: (i) => notificationZiel(i.n as { veranstaltung_id?: string | null }),
   pushMeldung: (i) => pushMeldung(i.items as PushPosten[]),
-  benachrichtigungTitel: (i) => benachrichtigungTitel(i.n as { titel: string; betrifft_name?: string | null }),
+  benachrichtigungTitel: (i) => benachrichtigungTitel(i.n as { titel: string; betrifft_name?: string | null; betrifft_vorname?: string | null }),
 };
