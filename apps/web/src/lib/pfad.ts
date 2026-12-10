@@ -27,3 +27,6 @@ export const ONBOARDING = "/onboarding";
 
 /** Der Hinweis "Kein Zugang mehr" (B22). Die Middleware meldet ab und leitet dorthin um. */
 export const KEIN_ZUGANG = "/kein-zugang";
+
+/** Der Kiosk. Das Thekenkonto kommt nur dorthin (Middleware). */
+export const KIOSK = "/kiosk";

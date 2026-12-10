@@ -24,8 +24,9 @@ import "./bewegung.css";
 import type { Metadata, Viewport } from "next";
 import { Suspense } from "react";
 import { headers } from "next/headers";
-import { ROLLEN } from "@tcm/core";
-import { createServerSupabase, darfPlaetze, getCurrentMember, isAdmin } from "@/lib/supabase/server";
+import { ROLLEN, abrechnungsPersonen, hatPlatzRechte, umschalterText } from "@tcm/core";
+import { abrechnungsPerson, handeltFuerAndere, handelndePerson } from "@/lib/person";
+import { createServerSupabase, ichHolen } from "@/lib/supabase/server";
 import { ANMELDESEITEN, OHNE_RAHMEN, PFAD_KOPF } from "@/lib/pfad";
 import { NONCE_KOPF } from "@/lib/sicherheit";
 import { Benachrichtigungen } from "@/components/Benachrichtigungen";
@@ -35,6 +36,7 @@ import { MenueSchliessen } from "@/components/MenueSchliessen";
 import { Bewegung } from "@/components/Bewegung";
 import { ToastOrt } from "@/components/Rueckmeldung";
 import { Fussmenue, Seitenmenue, type NavEintrag } from "@/components/Navigation";
+import { HandelnHinweis, PersonUmschalter } from "@/components/PersonUmschalter";
 import { THEME_SKRIPT } from "@/components/ThemeUmschalter";
 
 export const metadata: Metadata = {
@@ -50,53 +52,70 @@ export const viewport: Viewport = {
 };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  const angemeldet = await getCurrentMember();
-  const rollen = angemeldet?.roles ?? [];
+  const angemeldet = await ichHolen();
+  const ich = angemeldet?.ich ?? null;
   const kopf = await headers();
   const pfad = kopf.get(PFAD_KOPF) ?? "";
   // Ohne die Nonce der Middleware blockiert die CSP das Theme-Skript (S4).
   // headers() macht zugleich jede Seite dynamisch - Voraussetzung dafür, dass
   // Next die Nonce an seine Skripte hängt (lib/sicherheit.ts).
   const nonce = kopf.get(NONCE_KOPF) ?? undefined;
-  // Mit Menue nur fuer Mitglieder - und nicht auf den Anmeldeseiten.
-  const mitRahmen = Boolean(angemeldet?.member) && !OHNE_RAHMEN.includes(pfad);
-  const istMitglied = Boolean(angemeldet?.member);
+  // Mit Menue nur fuer Personen mit Zugang - nicht fuer das Thekengeraet und
+  // nicht auf den Anmeldeseiten.
+  const mitPerson = Boolean(ich?.zugang && ich.person && !ich.theke);
+  const mitRahmen = mitPerson && !OHNE_RAHMEN.includes(pfad);
+  const inVerwaltung = pfad === "/admin" || pfad.startsWith("/admin/");
 
-  // Nur der Zaehler, nicht die Liste: die Glocke steht auf jeder Seite, und
-  // eine Zeilenzahl aus dem Teilindex notifications_unread_idx kostet
-  // praktisch nichts. Den Inhalt holt die Glocke selbst, wenn jemand aufmacht.
-  // Ueber die RPC statt direkt auf der Tabelle: RLS zeigt Admins alle
-  // Benachrichtigungen, gezaehlt werden sollen nur die eigenen.
+  // Fuer wen gehandelt wird (lib/person.ts). Buchen und Getraenke richten sich
+  // nach der handelnden Person: ein Elternteil ohne Mitgliedschaft bucht fuer
+  // sein Kind, das Mitglied ist.
+  const handelnd = ich && mitPerson ? await handelndePerson(ich) : null;
+  const fuerAndere = ich && mitPerson && !inVerwaltung ? await handeltFuerAndere(ich) : null;
+  const mitglied = handelnd?.mitglied ?? ich?.mitglied ?? false;
+  const umschalterPersonen = ich && mitPerson
+    ? abrechnungsPersonen(ich).map((p) => ({ id: p.id, text: umschalterText(ich, p), nurAbrechnung: p.art === "zahler" }))
+    : [];
+  const umschalterGewaehlt = ich && umschalterPersonen.length > 1 ? (await abrechnungsPerson(ich))?.id ?? "" : "";
+
+  // Nur der Zaehler, nicht die Liste: die Glocke steht auf jeder Seite. Den
+  // Inhalt holt die Glocke selbst, wenn jemand aufmacht. meine_ungelesenen
+  // zaehlt fuer das angemeldete Konto (handelnde_person), deshalb ohne Kopf.
   let ungelesen = 0;
-  if (istMitglied) {
+  if (mitRahmen) {
     const supabase = await createServerSupabase();
-    const { data } = await supabase.rpc("my_unread_notification_count");
-    ungelesen = data ?? 0;
+    const { data } = await supabase.rpc("meine_ungelesenen");
+    ungelesen = typeof data === "number" ? data : 0;
   }
 
   const eintraege: NavEintrag[] = [
     { href: "/", label: "Start", kurz: "Start", symbol: "homeNeu" },
-    { href: "/plan", label: "Plätze", kurz: "Plätze", symbol: "platzNeu" },
+    // Buchen nur fuer Mitglieder; wer keins ist, sieht Konto, Nachrichten,
+    // Veranstaltungen (Verein) und den Weg zum Antrag.
+    ...(mitglied ? [{ href: "/plan", label: "Plätze", kurz: "Plätze", symbol: "platzNeu" } as NavEintrag] : []),
     { href: "/verein", label: "Verein", kurz: "Verein", symbol: "vereinNeu", bereich: true },
     { href: "/konto", label: "Konto", kurz: "Konto", symbol: "kontoNeu" },
+    ...(!mitglied ? [{ href: "/antrag", label: "Mitglied werden", kurz: "Antrag", symbol: "plus" } as NavEintrag] : []),
   ];
 
-  // Die Bereiche der Vorstandsverwaltung (docs/design/clubhaus/verwaltung,
-  // Regel 1): in der Seitenleiste einzeln, am Telefon ein fuenfter Tab
-  // "Verwaltung", der auf die Uebersicht fuehrt (docs/begriffe.md). Bei den Mitgliedern steht die
-  // Zahl der offenen Antraege. Der Platzwart (nur Platzrechte) sieht allein
-  // "Plaetze & Serien", sein Verwaltungs-Tab fuehrt direkt dorthin.
-  const admin = isAdmin(rollen);
-  const platzwart = !admin && darfPlaetze(rollen);
+  // Die Bereiche der Verwaltung: in der Seitenleiste einzeln, am Telefon ein
+  // fuenfter Tab "Verwaltung", der auf die Uebersicht fuehrt
+  // (docs/begriffe.md). Bei den Mitgliedern steht die Zahl der offenen
+  // Antraege. Der Platzwart (nur Platzrechte) sieht allein die Plaetze, sein
+  // Verwaltungs-Tab fuehrt direkt dorthin. Ohne Kopf: die Verwaltung handelt
+  // nie fuer eine andere Person.
+  const admin = Boolean(ich?.volle_rechte);
+  const platzwart = !admin && hatPlatzRechte(ich?.rollen ?? []);
   let offeneAntraege = 0;
-  if (admin) {
+  if (admin && mitRahmen) {
     const supabase = await createServerSupabase();
-    const { count } = await supabase
-      .from("membership_applications")
-      .select("id", { count: "exact", head: true })
-      .eq("status", "new");
-    offeneAntraege = count ?? 0;
+    const { data } = await supabase.rpc("antraege_uebersicht", { p_filter: "offen" });
+    offeneAntraege = (data ?? []).filter((a) => a.offene > 0 && !a.spam).length;
   }
+  const plaetzeUnter = [
+    { href: "/admin/plaetze", label: "Belegung" },
+    { href: "/admin/plaetze?ansicht=serien", label: "Serien" },
+    { href: "/admin/plaetze?ansicht=sperrungen", label: "Sperrungen" },
+  ];
   // Board „TCM Web – neues Design“, Verwaltung: fünf Bereiche, im aktiven
   // die Unterpunkte; Einstellungen stehen unten für sich.
   const verwaltung: NavEintrag[] = admin
@@ -108,17 +127,10 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           unter: [
             { href: "/admin/mitglieder", label: "Alle Mitglieder" },
             { href: "/admin/mitglieder/antraege", label: "Anträge", zahl: offeneAntraege || undefined },
-            { href: "/admin/mitglieder/mannschaften", label: "Mannschaften" },
             { href: "/admin/arbeitsdienst", label: "Arbeitsdienst" },
           ],
         },
-        {
-          href: "/admin/plaetze", label: "Plätze", kurz: "Plätze", symbol: "platzNeu",
-          unter: [
-            { href: "/admin/plaetze", label: "Belegung" },
-            { href: "/admin/plaetze?ansicht=serien", label: "Serien" }, { href: "/admin/plaetze?ansicht=sperrungen", label: "Sperrungen" },
-          ],
-        },
+        { href: "/admin/plaetze", label: "Plätze", kurz: "Plätze", symbol: "platzNeu", unter: plaetzeUnter },
         { href: "/admin/veranstaltungen", label: "Veranstaltungen", kurz: "Termine", symbol: "kalender" },
         {
           href: "/admin/finanzen", label: "Finanzen", kurz: "Finanzen", symbol: "euro",
@@ -133,21 +145,17 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         { href: "/admin/einstellungen", label: "Einstellungen", kurz: "Einstellungen", symbol: "einstellung" },
       ]
     : platzwart
-      ? [{ href: "/admin/plaetze", label: "Plätze", kurz: "Plätze", symbol: "platzNeu",
-           unter: [
-             { href: "/admin/plaetze", label: "Belegung" },
-             { href: "/admin/plaetze?ansicht=serien", label: "Serien" }, { href: "/admin/plaetze?ansicht=sperrungen", label: "Sperrungen" },
-           ] }]
+      ? [{ href: "/admin/plaetze", label: "Plätze", kurz: "Plätze", symbol: "platzNeu", unter: plaetzeUnter }]
       : [];
-  const telefon: NavEintrag[] = admin
-    ? [...eintraege, { href: "/admin", label: "Verwaltung", kurz: "Verwaltung", symbol: "admin", bereich: true }]
-    : platzwart
-      ? [...eintraege, { href: "/admin/plaetze", label: "Verwaltung", kurz: "Verwaltung", symbol: "admin", bereich: true }]
-      : eintraege;
+  const verwaltungHref = admin ? "/admin" : platzwart ? "/admin/plaetze" : null;
+  const telefon: NavEintrag[] = verwaltungHref
+    ? [...eintraege, { href: verwaltungHref, label: "Verwaltung", kurz: "Verwaltung", symbol: "admin", bereich: true }]
+    : eintraege;
 
-  const vorname = angemeldet?.member?.first_name ?? "";
-  const nachname = angemeldet?.member?.last_name ?? "";
+  const vorname = ich?.person?.vorname ?? "";
+  const nachname = ich?.person?.nachname ?? "";
   const initialen = (vorname.charAt(0) + nachname.charAt(0)).toUpperCase();
+  const rolle = ROLLEN.find((r) => ich?.rollen.includes(r.rolle))?.label ?? (ich?.mitglied ? "Mitglied" : "Person");
 
   return (
     <html lang="de" suppressHydrationWarning>
@@ -180,17 +188,21 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                 <Seitenmenue
                   eintraege={eintraege}
                   verwaltung={verwaltung}
-                  verwaltungHref={admin ? "/admin" : platzwart ? "/admin/plaetze" : null}
-                  nutzer={{
-                    initialen,
-                    name: `${vorname} ${nachname}`.trim(),
-                    rolle: ROLLEN.find((r) => rollen.includes(r.rolle))?.label ?? "Mitglied",
-                  }}
+                  verwaltungHref={verwaltungHref}
+                  nutzer={{ initialen, name: `${vorname} ${nachname}`.trim(), rolle }}
+                  umschalter={umschalterPersonen.length > 1
+                    ? <PersonUmschalter personen={umschalterPersonen} gewaehlt={umschalterGewaehlt} />
+                    : undefined}
                 />
               </Suspense>
             </aside>
 
             <div className="inhalt">
+              {/* Für eine andere Person gehandelt (lib/person.ts): auf jeder
+                  Mitgliederseite ein schmaler Hinweis mit dem Weg zurück. */}
+              {fuerAndere && ich?.person && (
+                <HandelnHinweis vorname={fuerAndere.vorname} eigeneId={ich.person.id} />
+              )}
               {/* Rechts im Kopf steht nur die Glocke, ohne Kreis (iOS-Stil,
                   TCM-35). Das Konto erreicht man über seinen Tab. Ein
                   Exemplar fuer alle Breiten. */}

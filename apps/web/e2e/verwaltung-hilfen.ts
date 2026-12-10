@@ -47,6 +47,8 @@ export function zeileIn(page: Page, liste: string, text: string | RegExp): Locat
 /**
  * Legt ein Mitglied an und gibt die Adresse seiner Detailseite zurück, ohne
  * Abschnitt. Die Adresse endet auf example.org: dorthin geht keine Mail.
+ * Seit dem Umbau entsteht die Person über person_anlegen; den Zugang gibt
+ * erst die Einladung. Die Oberfläche dazu baut das Paket der Verwaltung.
  */
 export async function mitgliedAnlegen(page: Page, nachname: string, vorname = "Test"): Promise<string> {
   await page.goto("/admin/mitglieder");
@@ -58,7 +60,8 @@ export async function mitgliedAnlegen(page: Page, nachname: string, vorname = "T
   await fenster.getByLabel("Nachname").fill(nachname);
   await fenster.getByLabel("E-Mail").fill(testEmail(nachname, vorname));
   await fenster.getByLabel("Geburtstag").fill("1990-05-17");
-  await fenster.getByLabel("Geschlecht").selectOption("diverse");
+  // Werte wie das Enum geschlecht der Datenbank (weiblich, maennlich, divers).
+  await fenster.getByLabel("Geschlecht").selectOption("divers");
   await fenster.getByLabel("Telefon").fill("07223 12345");
   await fenster.getByLabel("Straße und Hausnummer").fill("Hauptstraße 1");
   await fenster.getByLabel("PLZ").fill("77815");
@@ -125,7 +128,8 @@ export async function mitgliedBeenden(page: Page, adresse: string, nachname: str
 /** Eine Forderung von Hand anlegen (Kasse › Forderungen › Forderung anlegen). */
 export async function forderungAnlegen(
   page: Page,
-  daten: { mitglied: string; art: "deposit" | "misc"; betrag: string; beschreibung: string },
+  // art: Werte wie das Enum forderungsart (früher deposit, misc).
+  daten: { mitglied: string; art: "schluesselpfand" | "sonstiges"; betrag: string; beschreibung: string },
 ): Promise<void> {
   await page.goto("/admin/finanzen?abschnitt=forderungen");
   await page.getByRole("button", { name: /Forderung anlegen/ }).first().click();

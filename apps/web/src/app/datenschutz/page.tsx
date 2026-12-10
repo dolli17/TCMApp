@@ -13,7 +13,7 @@ export const metadata = {
  *
  * Die Adresse dieser Seite steht in App Store Connect als Privacy-Policy-URL
  * und wird aus dem Konto-Tab der App verlinkt. Der Text steht hier im Code;
- * nur die Version kommt aus legal_documents. Ihr stimmen Mitglieder im
+ * nur die Fassung kommt aus rechtstexte. Ihr stimmen Personen im
  * Onboarding zu - aendert sich der Text, wird dort eine neue Version
  * angelegt.
  *

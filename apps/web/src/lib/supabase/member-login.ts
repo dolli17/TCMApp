@@ -1,65 +1,31 @@
 /**
- * Aufruf der Edge Function `member-login`.
+ * Aufruf des Anmeldedienstes, der Edge Function `member-login`.
  *
- * Nur sie hat den Service-Schlüssel, mit dem sich Konten in `auth.users`
- * anlegen, einladen, sperren und löschen lassen. Dieser Aufruf reicht die
- * Anfrage samt Token des angemeldeten Admins dorthin weiter.
+ * Nur sie hat den Dienstschlüssel, mit dem sich Konten in `auth.users`
+ * einladen, Passwörter zurücksetzen und Adressen ändern lassen. Der Vertrag
+ * (Aktionen, Felder, Antwort, feste Sätze) steht in
+ * packages/core/src/anmeldedienst.ts; hier nur der typisierte Aufruf mit dem
+ * Token der Sitzung.
+ *
+ * Was der Dienst nicht mehr tut, rufen die Bereiche direkt als RPC: Personen
+ * anlegen (person_anlegen), Anträge annehmen (antragsperson_annehmen), sperren
+ * (person_sperren), Konten löschen (konto_loeschen, konto_loeschen_verwaltung).
+ * Danach, wo nötig, anmeldedienst({ aktion: "einladen", … }).
  *
  * Wie server.ts nur für Server Actions und Server-Komponenten. Und bewusst
  * keine "use server"-Datei: dort würde jeder Export zu einer öffentlich
  * aufrufbaren Server Action, auch dieser rohe Durchgriff auf die Function.
  */
 
-import { VERBINDUNGSFEHLER_TEXT, translateDbError } from "@tcm/core";
+import {
+  ALLGEMEINER_FEHLER_TEXT,
+  ANMELDEDIENST_TEXT,
+  VERBINDUNGSFEHLER_TEXT,
+  translateDbError,
+  type AnmeldedienstAnfrage,
+  type AnmeldedienstAntwort,
+} from "@tcm/core";
 import { createServerSupabase } from "./server";
-
-/**
- * Was die Oberfläche am Zugang auslösen darf. Einladen und Entfernen gibt es
- * nicht: Der Login entsteht mit dem Mitglied und geht mit ihm. Eine Einladung
- * erneut senden geht, solange das Onboarding offen ist (O24).
- */
-export type LoginAktion =
-  | "passwort_zuruecksetzen"
-  | "login_deaktivieren"
-  | "login_aktivieren"
-  | "einladung_erneut";
-
-/** Was einladung_status je Mitglied aus auth.users liefert. */
-export interface EinladungRoh {
-  bestaetigt: boolean;
-  angemeldet_am: string | null;
-  gesendet_am: string | null;
-}
-
-/** Der Anfragekörper, so wie die Function ihn erwartet. */
-export type LoginAnfrage =
-  | { aktion: LoginAktion; memberId: string }
-  | { aktion: "anlegen"; daten: Record<string, unknown> }
-  | {
-      aktion: "antrag_annehmen";
-      antrag: { id: string; nummer?: string; beitragsart?: string; eintritt?: string };
-    }
-  | { aktion: "email_aendern"; memberId: string; email: string }
-  | { aktion: "einladung_status"; memberIds: string[] }
-  | { aktion: "loeschen"; memberId: string; art: "loeschen"; nachname: string }
-  | { aktion: "loeschen"; memberId: string; art: "anonymisieren"; grund?: string };
-
-export interface LoginErgebnis {
-  ok: boolean;
-  meldung: string;
-  /** Beim Anlegen und Annehmen die Id des neuen Mitglieds. */
-  id?: string;
-  /** Bei einladung_status: je Mitglied der Stand aus auth.users. */
-  status?: Record<string, EinladungRoh>;
-  /**
-   * Nur ein Teil hat geklappt (B20). Bei ok: die Adresse ist geändert, aber
-   * der Hinweis an die alte ging nicht raus. Ohne ok: Mitglied und Login
-   * stehen auf verschiedenen Adressen.
-   */
-  teilweise?: boolean;
-  /** Bei ok und teilweise: der Satz zum Hinweis an die alte Adresse. */
-  hinweis?: string;
-}
 
 /** Die Basisadresse der Edge Functions, auch für den Mitgliedsantrag. */
 export function funktionsAdresse(): string | null {
@@ -72,22 +38,32 @@ export function funktionsAdresse(): string | null {
   return `${basis.replace(/\/$/, "")}/functions/v1`;
 }
 
+function istObjekt(wert: unknown): wert is Record<string, unknown> {
+  return typeof wert === "object" && wert !== null && !Array.isArray(wert);
+}
+
 /**
- * Die Function aufrufen. Kein revalidatePath hier – das entscheidet der
- * Aufrufer, denn nach dem Löschen gibt es die Detailseite nicht mehr.
+ * Den Anmeldedienst aufrufen. Wirft nie. Kein revalidatePath hier – das
+ * entscheidet der Aufrufer.
+ *
+ * Trägt die Antwort einen `code`, kam der Fehler aus einer RPC, die mit dem
+ * Token des Aufrufers lief; die Meldung geht dann durch translateDbError wie
+ * bei einem direkten Aufruf. Die festen Sätze der Function sind schon für
+ * Menschen geschrieben und gehen unverändert durch. Ist die Function nicht
+ * erreichbar, gilt VERBINDUNGSFEHLER_TEXT.
  */
-export async function memberLogin(anfrage: LoginAnfrage): Promise<LoginErgebnis> {
+export async function anmeldedienst(anfrage: AnmeldedienstAnfrage): Promise<AnmeldedienstAntwort> {
   const adresse = funktionsAdresse();
   if (!adresse) {
-    return { ok: false, meldung: "Die Adresse der Zugangsverwaltung ist nicht konfiguriert." };
+    console.error("anmeldedienst: SUPABASE_FUNCTIONS_URL und NEXT_PUBLIC_SUPABASE_URL fehlen.");
+    return { ok: false, meldung: VERBINDUNGSFEHLER_TEXT };
   }
 
   const supabase = await createServerSupabase();
   const {
     data: { session },
   } = await supabase.auth.getSession();
-
-  if (!session) return { ok: false, meldung: "Nicht angemeldet." };
+  if (!session) return { ok: false, meldung: ANMELDEDIENST_TEXT.nichtAngemeldet };
 
   let antwort: Response;
   try {
@@ -101,45 +77,32 @@ export async function memberLogin(anfrage: LoginAnfrage): Promise<LoginErgebnis>
         apikey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "",
       },
       body: JSON.stringify(anfrage),
+      cache: "no-store",
     });
   } catch (fehler) {
     console.error("member-login nicht erreichbar:", fehler);
-    return { ok: false, meldung: `Die Zugangsverwaltung ist nicht erreichbar. ${VERBINDUNGSFEHLER_TEXT}` };
+    return { ok: false, meldung: VERBINDUNGSFEHLER_TEXT };
   }
 
-  let ergebnis: {
-    ok?: boolean;
-    meldung?: string;
-    id?: string;
-    code?: string;
-    details?: string;
-    status?: Record<string, EinladungRoh>;
-    teilweise?: boolean;
-    hinweis?: string;
-  };
+  let roh: unknown;
   try {
-    ergebnis = await antwort.json();
+    roh = await antwort.json();
   } catch {
-    return { ok: false, meldung: `Unerwartete Antwort (${antwort.status}).` };
+    console.error(`member-login: keine JSON-Antwort (${antwort.status}).`);
+    return { ok: false, meldung: VERBINDUNGSFEHLER_TEXT };
   }
+  if (!istObjekt(roh)) return { ok: false, meldung: VERBINDUNGSFEHLER_TEXT };
 
-  const ok = Boolean(ergebnis.ok);
-  const meldung = ergebnis.meldung ?? (antwort.ok ? "Erledigt." : "Das hat nicht geklappt.");
-  // Fehler aus den RPCs kommen roh durch, wie bei einem direkten Aufruf, und
-  // tragen code/details (dbFehler in der Function). Ihre eigenen Sätze -
-  // etwa "nicht angelegt, weil ... : <Grund>" - sind schon für Menschen
-  // geschrieben und gehen unverändert durch.
-  const ausDb = ergebnis.code !== undefined || ergebnis.details !== undefined;
+  const ergebnis = roh as Partial<AnmeldedienstAntwort>;
+  const ok = ergebnis.ok === true;
+  const meldung = typeof ergebnis.meldung === "string" ? ergebnis.meldung : "";
+  const code = typeof ergebnis.code === "string" ? ergebnis.code : undefined;
 
   return {
+    ...ergebnis,
     ok,
-    meldung:
-      ok || !ausDb
-        ? meldung
-        : translateDbError({ message: meldung, code: ergebnis.code, details: ergebnis.details }),
-    id: ergebnis.id,
-    status: ergebnis.status,
-    teilweise: ergebnis.teilweise,
-    hinweis: ergebnis.hinweis,
+    meldung: !ok && code !== undefined
+      ? translateDbError({ message: meldung, code, details: ergebnis.details ?? null })
+      : meldung || (ok ? ANMELDEDIENST_TEXT.standGeliefert : ALLGEMEINER_FEHLER_TEXT),
   };
 }

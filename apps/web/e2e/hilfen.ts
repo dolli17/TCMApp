@@ -1,46 +1,88 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 
 /**
- * Gemeinsames Rüstzeug der E2E-Tests.
+ * Gemeinsames Rüstzeug der E2E-Tests: Konten und feste Kennungen aus
+ * supabase/seed.sql, Anmelden, Termine im Belegungsplan.
+ */
+
+/** Das Passwort aller Konten im Seed; gilt nur lokal (supabase/seed.sql, Kopf). */
+export const PASSWORT = process.env.DEV_PASSWORD || "tcm-lokal-2026";
+
+/**
+ * Die Konten aus supabase/seed.sql (Kopfkommentar). Die Adressen stehen dort
+ * fest, deshalb hier auch; die früheren Variablen DEV_USER_* gibt es nicht
+ * mehr. Ein alter Wert in einer .env.local (etwa neu@tcm.local) liefe sonst
+ * still ins Leere.
  *
- * Der Anmelde-Helfer stand vorher wortgleich in zwei Dateien. Mit der dritten
- * war der Punkt erreicht, an dem sich das Herausziehen lohnt – eine Änderung
- * an der Loginseite hätte sonst an drei Stellen nachgezogen werden müssen.
+ *   admin       Adam Admin, App Admin (volle Rechte)
+ *   vorstand    Vera Vorstand, Vorstand (volle Rechte)
+ *   platzwart   Paul Platzwart, Platzrechte; zahlt für Pia, ohne sie zu vertreten
+ *   mitglied    Anna Aufschlag, Mitglied ohne Rolle
+ *   bernd       Bernd Block, gekündigt zum Jahresende, Rückläufer
+ *   clara       Clara Cross, ohne Mandat
+ *   eltern      Eva Elternteil, kein Mitglied, vertritt Kai und Lina
+ *   kind        Kai Elternteil, minderjährig, mit eigenem Zugang
+ *   neu         Nora Neu, Onboarding offen
+ *   ausgetreten Otto Ausgetreten, Mitgliedschaft beendet, Zugang bleibt
+ *   gesperrt    Gerd Gesperrt, vom Vorstand gesperrt
+ *   kiosk       das Thekengerät „Theke Clubheim“
  */
-
-export const PASSWORT = process.env.DEV_PASSWORD ?? "";
-
-// Admin, Mitglied und Kiosk-Geraet, dazu zwei Konten mit offenem Onboarding:
-// neu (erwachsen, ohne Mandat) und kind (minderjaehrig).
 export const NUTZER = {
-  mitglied: process.env.DEV_USER_MEMBER ?? "",
-  admin: process.env.DEV_USER_ADMIN ?? "",
-  kiosk: process.env.DEV_USER_KIOSK ?? "",
-  neu: process.env.DEV_USER_NEU ?? "",
-  kind: process.env.DEV_USER_KIND ?? "",
+  admin: "admin@tcm.local",
+  vorstand: "vorstand@tcm.local",
+  platzwart: "platzwart@tcm.local",
+  mitglied: "anna@tcm.local",
+  bernd: "bernd@tcm.local",
+  clara: "clara@tcm.local",
+  eltern: "eltern@tcm.local",
+  kind: "kai@tcm.local",
+  neu: "nora@tcm.local",
+  ausgetreten: "ausgetreten@tcm.local",
+  gesperrt: "gesperrt@tcm.local",
+  kiosk: "theke@tcm.local",
 };
 
 /**
- * Feste UUIDs der Testkonten und der festen Mitglieder aus supabase/seed.sql
- * (T3). Bei jedem db reset dieselben, deshalb dürfen Tests direkt auf
- * /admin/mitglieder/<id> gehen statt den ersten Suchtreffer zu nehmen.
+ * Feste Kennungen der Personen aus supabase/seed.sql
+ * (00000000-0000-4000-a000-0000000000xx). Bei jedem db reset dieselben,
+ * deshalb dürfen Tests direkt auf /admin/mitglieder/<id> gehen.
  */
-export const MITGLIED_ID = {
-  admin: "e2e00000-0000-4000-8000-000000000001",
-  mitglied: "e2e00000-0000-4000-8000-000000000002",
-  neu: "e2e00000-0000-4000-8000-000000000004",
-  kind: "e2e00000-0000-4000-8000-000000000005",
-  mia: "e2e00000-0000-4000-8000-000000000006",
-  max: "e2e00000-0000-4000-8000-000000000007",
-  kira: "e2e00000-0000-4000-8000-000000000008",
-};
+export const PERSON_ID = {
+  vorstand: "00000000-0000-4000-a000-000000000001",
+  admin: "00000000-0000-4000-a000-000000000002",
+  platzwart: "00000000-0000-4000-a000-000000000003",
+  mitglied: "00000000-0000-4000-a000-000000000004",
+  bernd: "00000000-0000-4000-a000-000000000005",
+  clara: "00000000-0000-4000-a000-000000000006",
+  eltern: "00000000-0000-4000-a000-000000000007",
+  kind: "00000000-0000-4000-a000-000000000008",
+  lina: "00000000-0000-4000-a000-000000000009",
+  ausgetreten: "00000000-0000-4000-a000-000000000010",
+  gesperrt: "00000000-0000-4000-a000-000000000011",
+  neu: "00000000-0000-4000-a000-000000000012",
+  pia: "00000000-0000-4000-a000-000000000013",
+} as const;
 
 /**
- * Feste Mitspieler: haben im Seed keine Buchungen und spielen nur dort, wo
- * ein Test sie einträgt. Kira Kasse hat ein aktives Mandat für die Kasse.
+ * Der alte Name, für die Specs, die noch nicht umgezogen sind. Die Schlüssel
+ * mia, max und kira gibt es nicht mehr (MITSPIELER, ZAHLERIN).
  */
-export const MITSPIELER = { mia: "Mia Mitspiel", max: "Max Mitspiel" };
-export const ZAHLERIN = "Kira Kasse";
+export const MITGLIED_ID = PERSON_ID;
+
+/** Feste Kennungen der Plätze (00000000-0000-4000-c000-0000000000xx): Platz 1 bis Platz 8. */
+export function platzId(nr: number): string {
+  return `00000000-0000-4000-c000-${String(nr).padStart(12, "0")}`;
+}
+
+/**
+ * Feste Mitspieler für Buchungstests. Im Seed haben beide nur das Doppel
+ * übermorgen um 17 Uhr auf Platz 2 (zusammen) und keine Buchung im Fenster der
+ * Tests (08:00 und 11–15 Uhr).
+ */
+export const MITSPIELER = { bernd: "Bernd Block", clara: "Clara Cross" };
+
+/** Eine Person mit Mandat auf Papier für die Kasse (Vera Vorstand). */
+export const ZAHLERIN = "Vera Vorstand";
 
 export async function anmelden(page: Page, email: string) {
   await page.goto("/login");
@@ -53,7 +95,7 @@ export async function anmelden(page: Page, email: string) {
 /**
  * Ein Name, den es garantiert nur einmal gibt.
  *
- * Die Tests legen echte Mitglieder an und räumen sie selbst wieder ab. Bricht
+ * Die Tests legen echte Personen an und räumen sie selbst wieder ab. Bricht
  * ein Lauf mittendrin ab, bleibt der Datensatz liegen – mit Zeitstempel im
  * Namen ist dann wenigstens erkennbar, woher er stammt, und der nächste Lauf
  * kollidiert nicht mit ihm.
@@ -65,8 +107,8 @@ export function testName(zweck: string): string {
 /**
  * Ein Tag ("2026-08-14") so, wie ihn die Terminlisten anzeigen.
  *
- * Platz und Uhrzeit allein reichen zum Wiederfinden nicht: das Testmitglied hat
- * im Bestand weitere Buchungen auf demselben Platz zur selben Uhrzeit, nur an
+ * Platz und Uhrzeit allein reichen zum Wiederfinden nicht: eine Person kann
+ * weitere Buchungen auf demselben Platz zur selben Uhrzeit haben, nur an
  * anderen Tagen - und ein `.first()` darauf trifft die falsche.
  */
 export function alsListendatum(tag: string): string {
@@ -91,7 +133,8 @@ export function tagIn(tage: number): string {
  *
  * Die Tests buchen nur im Fenster, das der Seed frei hält: 08:00 und 11–15 Uhr,
  * jeder Test auf seinem eigenen Platz und Tag. Das globalSetup räumt die
- * Buchungen der Testkonten dort vorher weg (testbestand-zuruecksetzen.ts).
+ * Buchungen dort vorher weg (testbestand-zuruecksetzen.ts). Ausnahme im Seed:
+ * Platz 8 ist in vier Tagen von 8 bis 12 Uhr gesperrt.
  */
 export function freieStunde(page: Page, platz: string, uhr: string): Locator {
   return page
