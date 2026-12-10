@@ -276,6 +276,32 @@ final class KontoTests: XCTestCase {
         XCTAssertNil(KontoLogik.pausierenFuer(kaiSelbst, gewaehlt: IchPerson(id: "kai", vorname: "Kai", nachname: "E", minderjaehrig: true, art: "selbst")))
     }
 
+    /// N-c, N-d: die Zeile "SEPA-Lastschrift" und der Satz unter den Posten auf der Abrechnungsseite.
+    func testAbrechnungSepaUndFuss() {
+        let aktiv = Abrechnung.meinMandatLesen(Leser.parse(#"{"mandat":{"id":"m1","referenz":"R","erteilt_am":"2024-03-01","stand":"aktiv","iban_ende":"0007"}}"#))
+        let ohne: Abschnitt<MeinMandat?> = .wert(MeinMandat())
+        let kai: Abschnitt<MeinBeitrag?> = .wert(MeinBeitrag(personId: "k", zahler: zahler(selbst: false, mandat: true)))
+        XCTAssertEqual(KontoLogik.abrechnungSepa(eigene: true, mandat: .wert(aktiv), beitrag: .wert(nil)), "Mandat aktiv · IBAN •••• 0007")
+        XCTAssertEqual(KontoLogik.abrechnungSepa(eigene: true, mandat: ohne, beitrag: .wert(nil)), "Noch kein Mandat – der Vorstand meldet sich.")
+        XCTAssertNil(KontoLogik.abrechnungSepa(eigene: true, mandat: .fehler("weg"), beitrag: .wert(nil)), "Nach einem Fehler keine Behauptung")
+        XCTAssertEqual(KontoLogik.abrechnungSepa(eigene: false, mandat: .wert(aktiv), beitrag: kai), "Zahlt Eva Elternteil · Mandat aktiv")
+        XCTAssertNil(KontoLogik.abrechnungSepa(eigene: false, mandat: .wert(aktiv), beitrag: .wert(MeinBeitrag())), "Ohne Zahler keine Zeile, wie im Web")
+        XCTAssertNil(KontoLogik.abrechnungSepa(eigene: false, mandat: .wert(aktiv), beitrag: .fehler("x")))
+
+        let getraenke = "Die Getränke des laufenden Monats kommen mit dem nächsten Einzug."
+        XCTAssertEqual(KontoLogik.abrechnungFuss(eigene: true, mandat: .wert(aktiv)), "Der Einzug läuft über dein SEPA-Mandat. " + getraenke)
+        XCTAssertEqual(KontoLogik.abrechnungFuss(eigene: true, mandat: ohne), getraenke, "Ohne Mandat kein „dein SEPA-Mandat“")
+        XCTAssertEqual(KontoLogik.abrechnungFuss(eigene: false, mandat: .wert(aktiv)), getraenke, "Für Kai nicht Evas Mandat")
+    }
+
+    /// N-a: nur mit Zugang des Kindes und nur, wenn das Profil zum Kind gehoert (wie das Web).
+    func testZeigePausieren() {
+        let kai = IchPerson(id: "kai", vorname: "Kai", nachname: "E", minderjaehrig: true, art: "vertretung")
+        XCTAssertTrue(KontoLogik.zeigePausieren(kind: kai, profil: MeinProfil(id: "kai", hatZugang: true)))
+        XCTAssertFalse(KontoLogik.zeigePausieren(kind: kai, profil: MeinProfil(id: "kai", hatZugang: false)), "Ohne Zugang nichts zu pausieren")
+        XCTAssertFalse(KontoLogik.zeigePausieren(kind: kai, profil: MeinProfil(id: "eva", hatZugang: true)), "Profil noch von der vorigen Person")
+    }
+
     /// N-a: Texte wie ZugangPausieren.tsx und zugangPausieren (konto/aktionen.ts).
     func testZugangPausierenTexte() {
         XCTAssertEqual(KontoLogik.pausierenTitel, "Zugang pausieren")

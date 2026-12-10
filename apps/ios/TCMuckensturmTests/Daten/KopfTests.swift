@@ -44,7 +44,7 @@ final class KopfTests: XCTestCase {
         XCTAssertTrue(Handeln.kopfRpcs.isDisjoint(with: Handeln.abrechnungRpcs))
     }
 
-    /// Was die App ohne Vertrag mit Kopf ruft, fehlt wirklich im Vertrag (PR: "Fehlt").
+    /// Was die App ohne Vertrag ruft (heute nur kinderzugang_pausieren, ohne Kopf), fehlt wirklich im Vertrag (PR: "Fehlt").
     func testNichtImVertragFehltWirklich() {
         for rpc in Handeln.nichtImVertrag { XCTAssertFalse(alleRpcs.contains(rpc), "\(rpc) steht inzwischen im Vertrag") }
     }
@@ -55,7 +55,7 @@ final class KopfTests: XCTestCase {
         XCTAssertFalse(Handeln.kopfRpcs.union(Handeln.abrechnungRpcs).contains("kinderzugang_pausieren"))
         let a = Attrappe()
         let ben = IchPerson(id: "ben", vorname: "Ben", nachname: "Meier", minderjaehrig: true, art: "vertretung")
-        // Auch wenn Ben gewaehlt ist: kein Kopf, sonst waere die handelnde Person das Kind selbst.
+        // Auch wenn Ben gewaehlt ist: kein Kopf, wie app-api-Regel fuer RPCs ohne "Kopf: ja"; die Person steht im Parameter.
         let d = Kontodaten(Rpc(client: a.client(), wahl: handeln("ben").stand))
         let an = await d.kinderzugangPausieren(ben, pausiert: true)
         XCTAssertEqual(an, .erfolg("Der Zugang von Ben ist pausiert."))
@@ -103,7 +103,7 @@ final class KopfTests: XCTestCase {
         a.aufrufe(rpc).last?.kopf.first { $0.key.lowercased() == IchLogik.handelnKopfName }?.value
     }
 
-    /// Jede RPC des Vertrags (und die drei, die dort fehlen): Kopf genau dann, wenn der Vertrag ihn fuehrt.
+    /// Jede RPC des Vertrags (und die, die dort fehlen): Kopf genau dann, wenn der Vertrag oder die App (Handeln.kopfRpcs) ihn fuehrt.
     func testJedeRpcAufDemDraht() async {
         let a = Attrappe()
         let rpc = Rpc(client: a.client(), wahl: handeln("ben").stand)

@@ -181,6 +181,15 @@ enum KontoLogik {
         return p
     }
 
+    /**
+     * Der Schalter steht nur, wenn das geladene Profil zum Kind gehoert und das
+     * Kind einen Zugang hat (wie konto/profil im Web: profil.hat_zugang).
+     * Ohne Zugang gibt es nichts zu pausieren.
+     */
+    static func zeigePausieren(kind: IchPerson, profil: MeinProfil) -> Bool {
+        profil.id == kind.id && profil.hatZugang
+    }
+
     /// Unter dem Titel, je nach Stand (ZugangPausieren.tsx).
     static func pausierenBeschreibung(vorname: String, pausiert: Bool) -> String {
         pausiert
@@ -211,6 +220,30 @@ enum KontoLogik {
         guard z.hatMandat else { return mandatFehlt }
         if z.selbst { return "Mandat aktiv" }
         return "Zahlt \("\(z.vorname) \(z.nachname)".trimmingCharacters(in: .whitespaces)) · Mandat aktiv"
+    }
+
+    /**
+     * Die Zeile "SEPA-Lastschrift" auf der Abrechnungsseite, wie
+     * konto/abrechnung im Web: fuer die eigene Person das eigene Mandat
+     * ("Mandat aktiv · IBAN •••• 0007") oder mandatFehlt, fuer eine andere der
+     * Zahler. Nach einem Ladefehler oder ohne Zahler keine Zeile.
+     */
+    static func abrechnungSepa(eigene: Bool, mandat: Abschnitt<MeinMandat?>, beitrag: Abschnitt<MeinBeitrag?>) -> String? {
+        if eigene {
+            guard mandat.fehler == nil else { return nil }
+            let m = mandat.wert ?? nil
+            guard mandatAktiv(m) else { return mandatFehlt }
+            let ende = m?.mandat?.ibanEnde ?? ""
+            return ende.isEmpty ? "Mandat aktiv" : "Mandat aktiv · IBAN •••• \(ende)"
+        }
+        return zahlerText((beitrag.wert ?? nil)?.zahler)
+    }
+
+    /// Der Satz unter den Posten: der Einzug ueber "dein" Mandat nur, wenn es das eigene, aktive gibt.
+    static func abrechnungFuss(eigene: Bool, mandat: Abschnitt<MeinMandat?>?) -> String {
+        let getraenke = "Die Getränke des laufenden Monats kommen mit dem nächsten Einzug."
+        guard eigene, mandatAktiv(mandat?.wert ?? nil) else { return getraenke }
+        return "Der Einzug läuft über dein SEPA-Mandat. \(getraenke)"
     }
 
     /// Was das Blatt "Bankverbindung & Mandat" zeigt.

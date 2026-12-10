@@ -71,9 +71,9 @@ struct KontoBildschirm: View {
                         } else if let d = inhalt {
                             let erneut = Erneut(laeuft: aktualisiert) { Task { await laden(.nachladen) } }
                             Profilkopf(profil: d.profil, erneut: erneut) { zustand.pfad.append(.blatt(.daten)) }
-                            // Nur fuer ein gewaehltes, minderjaehriges Kind (Teil 21, W2), nie fuer mich.
+                            // Nur fuer ein gewaehltes, minderjaehriges Kind mit Zugang (Teil 21, W2), nie fuer mich.
                             if let kind = KontoLogik.pausierenFuer(sitzung.handeln.ich, gewaehlt: sitzung.handeln.handelndePerson),
-                               let p = d.profil.wert ?? nil, p.id == kind.id {
+                               let p = d.profil.wert ?? nil, KontoLogik.zeigePausieren(kind: kind, profil: p) {
                                 ZugangPausieren(kind: kind, pausiert: p.zugangPausiertAm != nil, daten: Kontodaten(sitzung.rpc)) { r in
                                     if r.ok {
                                         meldung = r.meldung
@@ -237,7 +237,8 @@ struct KontoBildschirm: View {
                     let erneut = Erneut(laeuft: aktualisiert) { Task { await laden(.nachladen) } }
                     AbrechnungSeite(
                         forderungen: d.forderungen, getraenke: d.getraenke,
-                        zahler: anderePerson ? KontoLogik.zahlerText((d.beitrag.wert ?? nil)?.zahler) : nil,
+                        sepa: KontoLogik.abrechnungSepa(eigene: !anderePerson, mandat: d.mandat, beitrag: d.beitrag),
+                        fuss: KontoLogik.abrechnungFuss(eigene: !anderePerson, mandat: d.mandat),
                         erneut: erneut
                     )
                         .padding(.horizontal, Entwurf.rand)
@@ -357,6 +358,8 @@ struct ZugangPausieren: View {
             an: Binding(get: { stand }, set: { umschalten($0) }),
             gesperrt: laeuft
         )
+        // Kommt nach dem Nachladen ein neuer Stand, gilt er statt des getippten.
+        .onChange(of: pausiert) { _, _ in if !laeuft { an = nil } }
     }
 
     private func umschalten(_ neu: Bool) {
@@ -575,8 +578,10 @@ private struct AbrechnungKurzKarte: View {
 private struct AbrechnungSeite: View {
     let forderungen: Abschnitt<[ForderungZeile]>
     let getraenke: Abschnitt<[EigenesGetraenk]>
-    /// Fuer eine andere Person: wer zahlt und ob ein Mandat da ist (KontoLogik.zahlerText).
-    var zahler: String?
+    /// Die Zeile "SEPA-Lastschrift" (KontoLogik.abrechnungSepa); nil ohne Zeile.
+    var sepa: String?
+    /// Der Satz unter den Posten (KontoLogik.abrechnungFuss).
+    var fuss: String = KontoLogik.abrechnungFuss(eigene: true, mandat: nil)
     let erneut: Erneut
 
     var body: some View {
@@ -597,7 +602,7 @@ private struct AbrechnungSeite: View {
             if let fehler {
                 FehlerZeile(text: fehler, erneut: erneut)
             }
-            if let zahler {
+            if let sepa {
                 // Der Stand des Zahlers, ohne Weg zu dessen Bankdaten (Teil 21, W10).
                 Karte(innen: 16) {
                     HStack(spacing: 14) {
@@ -608,7 +613,7 @@ private struct AbrechnungSeite: View {
                             .accessibilityHidden(true)
                         VStack(alignment: .leading, spacing: 2) {
                             Text("SEPA-Lastschrift").font(.body.weight(.semibold)).foregroundStyle(Farbe.ink)
-                            Text(zahler).font(.subheadline).foregroundStyle(Farbe.ink2).fixedSize(horizontal: false, vertical: true)
+                            Text(sepa).font(.subheadline).foregroundStyle(Farbe.ink2).fixedSize(horizontal: false, vertical: true)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
@@ -668,9 +673,7 @@ private struct AbrechnungSeite: View {
                     .padding(.vertical, 14)
                     .accessibilityElement(children: .combine)
                 }
-                Text(zahler == nil
-                    ? "Der Einzug läuft über dein SEPA-Mandat. Die Getränke des laufenden Monats kommen mit dem nächsten Einzug."
-                    : "Die Getränke des laufenden Monats kommen mit dem nächsten Einzug.")
+                Text(fuss)
                     .font(.footnote)
                     .foregroundStyle(Farbe.ink2)
                     .padding(.horizontal, 4)

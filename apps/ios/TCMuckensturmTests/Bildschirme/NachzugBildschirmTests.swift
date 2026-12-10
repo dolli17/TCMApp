@@ -14,13 +14,14 @@ final class NachzugBildschirmTests: BildschirmTestfall {
 
     /// Eva (ich-eltern) mit Kai und Lina; optional schon fuer Kai gewaehlt. Das Profil passt zur gewaehlten Person.
     @MainActor
-    private func sitzung(_ a: Attrappe, fuerKai: Bool = false, pausiert: Bool = false) async throws -> Sitzung {
+    private func sitzung(_ a: Attrappe, fuerKai: Bool = false, pausiert: Bool = false, zugang: Bool = true) async throws -> Sitzung {
         a.setze("ich", json: try Beispiel.beispiel("ich-eltern"))
         a.setze("mein_profil", json: Beispiel.objekt("mein_profil") { o in
             o["id"] = fuerKai ? self.kai : self.eva
             o["vorname"] = fuerKai ? "Kai" : "Eva"
             o["nachname"] = "Elternteil"
             o["minderjaehrig"] = fuerKai
+            o["hat_zugang"] = zugang
             o["zugang_pausiert_am"] = pausiert ? "2026-12-10T09:00:00+00:00" : NSNull()
         })
         let s = a.sitzung()
@@ -57,6 +58,15 @@ final class NachzugBildschirmTests: BildschirmTestfall {
         await pruefe("nachzug-konto-kai-pausiert", schemata: [.hell], erwartet: [
             KontoLogik.pausierenTitel, "Kai kann sich gerade nicht anmelden. Buchungen und Daten bleiben.",
         ]) { konto(s) }
+    }
+
+    /// Ein Kind ohne eigenen Zugang: nichts zu pausieren (wie im Web).
+    func testKontoKaiOhneZugang() async throws {
+        let a = Attrappe()
+        let s = try await sitzung(a, fuerKai: true, zugang: false)
+        await pruefe("nachzug-konto-kai-ohne-zugang", schemata: [.hell], erwartet: ["Du handelst für Kai", "Meine Daten"], nicht: [KontoLogik.pausierenTitel]) {
+            konto(s)
+        }
     }
 
     /// Fuer die eigene Person gibt es den Schalter nie.
@@ -126,11 +136,22 @@ final class NachzugBildschirmTests: BildschirmTestfall {
         }
     }
 
-    /// Die eigene Abrechnung zeigt keinen Zahler.
+    /// Die eigene Abrechnung zeigt das eigene Mandat, keinen Zahler.
     func testAbrechnungEigeneOhneZahler() async throws {
         let a = Attrappe()
+        a.setze("mein_mandat", json: try Beispiel.beispiel("mein_mandat"))
         let s = try await sitzung(a)
-        await pruefe("nachzug-abrechnung-eva", schemata: [.hell], erwartet: ["Abrechnung"], nicht: ["Zahlt ", "SEPA-Lastschrift"]) {
+        await pruefe("nachzug-abrechnung-eva", schemata: [.hell], erwartet: ["Abrechnung", "Mandat aktiv · IBAN •••• 0007"], nicht: ["Zahlt "]) {
+            konto(s, pfad: [.abrechnung])
+        }
+    }
+
+    /// Ohne eigenes Mandat: der Satz aus N-d, und kein „dein SEPA-Mandat“ unter den Posten.
+    func testAbrechnungEigeneOhneMandat() async throws {
+        let a = Attrappe()
+        a.setze("mein_mandat", json: try Beispiel.beispiel("mein_mandat-ohne"))
+        let s = try await sitzung(a)
+        await pruefe("nachzug-abrechnung-eva-ohne-mandat", schemata: [.hell], erwartet: [KontoLogik.mandatFehlt], nicht: ["dein SEPA-Mandat"]) {
             konto(s, pfad: [.abrechnung])
         }
     }
