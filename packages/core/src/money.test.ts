@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   centsToAmountString,
   formatCents,
+  formatCentsZahl,
   parseAmountToCents,
   sumCents,
 } from "./money";
@@ -66,5 +67,14 @@ describe("sumCents", () => {
     expect(sumCents([10, 20])).toBe(30);
     expect(sumCents(Array.from({ length: 400 }, () => 1900))).toBe(760000);
     expect(sumCents([])).toBe(0);
+  });
+});
+
+describe("formatCentsZahl", () => {
+  it("wie formatCents, ohne Zeichen und ohne Tausenderpunkt", () => {
+    expect(formatCentsZahl(1900)).toBe("19,00");
+    expect(formatCentsZahl(250)).toBe("2,50");
+    expect(formatCentsZahl(123456)).toBe("1234,56");
+    expect(formatCentsZahl(-5)).toBe("-0,05");
   });
 });

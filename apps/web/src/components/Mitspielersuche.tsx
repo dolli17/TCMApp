@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useImperativeHandle, useMemo, useRef, useState, type Ref } from "react";
+import { formatCents } from "@tcm/core";
 import type { Mitglied } from "@/components/Belegungsplan";
 
 interface Props {
@@ -99,7 +100,7 @@ export function Mitspielersuche(props: Props) {
     props.onGaeste([...props.gaeste, GAST]);
   }
 
-  const gebuehr = props.gastgebuehrCents > 0 ? euro(props.gastgebuehrCents) : null;
+  const gebuehr = props.gastgebuehrCents > 0 ? formatCents(props.gastgebuehrCents) : null;
   const frei = Math.max(props.maxWeitere - props.mitglieder.length - props.gaeste.length, 0);
   const kopf = props.kopf ?? { initialen: "Du", name: "Du", gelb: true };
 
@@ -280,5 +281,3 @@ function Plus() {
   );
 }
 
-const EURO = new Intl.NumberFormat("de-DE", { style: "currency", currency: "EUR" });
-const euro = (cents: number) => EURO.format(cents / 100);

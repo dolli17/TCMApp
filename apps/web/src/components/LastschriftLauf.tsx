@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import {
   LASTSCHRIFTSTAND, RUECKGABEFOLGE, ZAHLUNGSWEG, beschriftung, chargeKindsText, einzugAktionen, einzugStand,
-  formatCents, isoDateLabel, parseAmountToCents,
+  formatCents, formatCentsZahl, isoDateLabel, parseAmountToCents,
   type Einzug, type EinzugAktion, type EinzugLastschrift, type Enums,
 } from "@tcm/core";
 import {
@@ -124,7 +124,7 @@ export function LastschriftLauf({
     const zeilen = [["Zahler", "Für", "Mandat", "Kennung", "Betrag", "Stand"]].concat(
       lastschriften.map((l) => [
         l.zahler, l.personen.join(", "), l.mandatsreferenz, l.kennung,
-        (l.betrag_cent / 100).toFixed(2).replace(".", ","), beschriftung(LASTSCHRIFTSTAND, l.stand).bezeichnung,
+        formatCentsZahl(l.betrag_cent), beschriftung(LASTSCHRIFTSTAND, l.stand).bezeichnung,
       ]),
     );
     const text = zeilen.map((z) => z.map((w) => `"${String(w).replace(/"/g, '""')}"`).join(";")).join("\n");
