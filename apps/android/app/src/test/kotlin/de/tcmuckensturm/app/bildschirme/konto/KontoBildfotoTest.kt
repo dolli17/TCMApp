@@ -54,7 +54,7 @@ import org.robolectric.annotation.GraphicsMode
 object KontoBeispiel {
     val profil = MeinProfil(
         id = "anna", vorname = "Anna", nachname = "Meier", telefon = "0711 123456", mobil = "0170 1234567",
-        strasse = "Bahnhofstr. 20", plz = "71711", ort = "Murr", email = "anna.meier@example.org",
+        strasse = "Bahnhofstr. 20", plz = "71711", ort = "Murr", email = "anna.meier@example.com",
         notfallName = "Jonas Meier", notfallTelefon = "0170 7654321", notfallBeziehung = "Bruder",
         lk = "LK14,5", nuligaId = "12345678", hatZugang = true, mitglied = true,
         mitgliedschaft = MeineMitgliedschaft(nummer = "0042", beginn = "2019-04-01"),
@@ -198,7 +198,7 @@ class KontoBildfotoTest {
 
     @Composable
     private fun Blatt(art: KontoBlatt, inhalt: KontoInhalt = KontoBeispiel.inhalt, zu: () -> Unit = {}) =
-        KontoBlattInhalt(art, inhalt, "anna.meier@example.org", KontoBeispiel.aktionen, zu, {}, {}, {})
+        KontoBlattInhalt(art, inhalt, "anna.meier@example.com", KontoBeispiel.aktionen, zu, {}, {}, {})
 
     @Test
     fun kontoHell() = foto("konto-hell", dunkel = false) { Seite() }
