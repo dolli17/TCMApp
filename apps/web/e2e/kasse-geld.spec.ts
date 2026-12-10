@@ -242,21 +242,26 @@ test.describe("Arbeitsdienst", () => {
     await page.goto(`/admin/einstellungen/arbeitsdienst?jahr=${jahr}`);
     const karte = page.getByRole("region", { name: `Soll je Beitragsart ${jahr}` });
     const leiste = karte.getByRole("region", { name: "Ungespeicherte Änderungen" });
-    // Die erste Beitragsart wird gespeichert, die Test-Beitragsart danach scheitert (über 200 Stunden).
-    const erste = karte.getByRole("spinbutton").first();
-    test.skip((await erste.getAttribute("aria-label")) === `Soll-Stunden für ${ART.name}`, "Test-Beitragsart steht vorn");
+    // Gespeichert wird in der Reihenfolge der Liste: die erste Beitragsart
+    // gelingt, die letzte scheitert danach (über 200 Stunden). Welche Arten
+    // das sind, hängt vom Datenstand ab, deshalb nach Lage statt nach Namen.
+    const felder = karte.getByRole("spinbutton");
+    expect(await felder.count()).toBeGreaterThan(1);
+    const erste = felder.first();
+    const letzte = felder.last();
+    const letzteArt = (await letzte.getAttribute("aria-label"))!.replace("Soll-Stunden für ", "");
     const vorher = await erste.inputValue();
     await erste.fill(String(Number(vorher) + 0.5));
-    await sollFeld(page, jahr).evaluate((el) => el.removeAttribute("max"));
-    await sollFeld(page, jahr).fill("300");
+    await letzte.evaluate((el) => el.removeAttribute("max"));
+    await letzte.fill("300");
     await leiste.getByRole("button", { name: "Speichern" }).click();
-    await expect(karte.locator(".hinweis.fehler")).toContainText(`${ART.name}:`, { timeout: 20_000 });
+    await expect(karte.locator(".hinweis.fehler")).toContainText(`${letzteArt}:`, { timeout: 20_000 });
     // Auch nachdem die Seite die gespeicherte erste Beitragsart neu geladen hat
     await page.waitForTimeout(1500);
-    await expect(karte.locator(".hinweis.fehler")).toContainText(`${ART.name}:`);
-    await expect(sollFeld(page, jahr)).toHaveValue("300");
+    await expect(karte.locator(".hinweis.fehler")).toContainText(`${letzteArt}:`);
+    await expect(letzte).toHaveValue("300");
 
-    // Aufräumen: erste Beitragsart zurück, die Test-Beitragsart unverändert
+    // Aufräumen: erste Beitragsart zurück, die letzte blieb unverändert
     await page.goto(`/admin/einstellungen/arbeitsdienst?jahr=${jahr}`);
     await erste.fill(vorher);
     await leiste.getByRole("button", { name: "Speichern" }).click();
