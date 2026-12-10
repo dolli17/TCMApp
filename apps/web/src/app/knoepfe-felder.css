@@ -249,11 +249,11 @@ a[class]:hover, .textknopf:hover, .blatt-abbrechen:hover, .kopf-verweis:hover, .
   .verwaltung.mitglied-detail .karte.einstellungen .formraster > label > select { padding-right: 24px !important; background-position: right 0 center !important; }
   .verwaltung.mitglied-detail .karte.einstellungen .formraster > label > .beschreibung { margin: 2px 0 0 !important; text-align: left !important; align-self: flex-start; font-size: 12px; line-height: 1.35; color: var(--muted); }
   .verwaltung.mitglied-detail .karte.einstellungen .formraster > label.breit { grid-column: span 6; }
-  .verwaltung.mitglied-detail .karte.einstellungen .formraster > label:has(:is([name="wert:title"], [name="wert:salutation"], [name="wert:gender"])) { grid-column: span 2; }
-  .verwaltung.mitglied-detail .karte.einstellungen .formraster > label:has([name="wert:postcode"]) { grid-column: span 2; }
-  .verwaltung.mitglied-detail .karte.einstellungen .formraster > label:has([name="wert:city"]) { grid-column: span 3; }
-  .verwaltung.mitglied-detail .karte.einstellungen .formraster > label:has([name="wert:country_code"]) { grid-column: span 1; }
-  .verwaltung.mitglied-detail .karte.einstellungen .formraster > label:has([name="wert:emergency_contact_relation"]) { grid-column: span 6; }
+  .verwaltung.mitglied-detail .karte.einstellungen .formraster > label:has(:is([name="wert:titel"], [name="wert:anrede"], [name="wert:geschlecht"])) { grid-column: span 2; }
+  .verwaltung.mitglied-detail .karte.einstellungen .formraster > label:has([name="wert:plz"]) { grid-column: span 2; }
+  .verwaltung.mitglied-detail .karte.einstellungen .formraster > label:has([name="wert:ort"]) { grid-column: span 3; }
+  .verwaltung.mitglied-detail .karte.einstellungen .formraster > label:has([name="wert:land"]) { grid-column: span 1; }
+  .verwaltung.mitglied-detail .karte.einstellungen .formraster > label:has([name="wert:notfall_beziehung"]) { grid-column: span 6; }
   .verwaltung.mitglied-detail .karte.einstellungen form > .knopf.haupt { align-self: flex-end; }
   .verwaltung.mitglied-detail .karte.einstellungen form > .hinweis { align-self: stretch; margin: 0; }
   .verwaltung.mitglied-detail > .karte.einstellungen + .karte.einstellungen { margin-top: 16px; }

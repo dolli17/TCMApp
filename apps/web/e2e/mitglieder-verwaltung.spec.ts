@@ -136,7 +136,7 @@ test.describe("Anträge: Spam", () => {
 
   test("einen Antrag als Spam kennzeichnen: er steht danach unter Spam", async ({ page }) => {
     const nachname = testName("Spam");
-    const email = `${nachname.toLowerCase()}@example.org`;
+    const email = `${nachname.toLowerCase()}@example.com`;
 
     await page.goto("/antrag");
     await page.getByLabel("Vorname").fill("Werbung");

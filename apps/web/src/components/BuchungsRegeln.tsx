@@ -14,8 +14,6 @@ export interface RegelWerte {
   anzeige: number;
   /** Gastgebühr in Cent */
   gast: number;
-  /** Die gespeicherten Rohwerte je Schlüssel, damit nur Geändertes gespeichert wird */
-  roh: Record<string, string>;
 }
 
 const RASTER = [15, 30, 60, 90, 120];
@@ -39,19 +37,16 @@ export function BuchungsRegeln({ werte, heute }: { werte: RegelWerte; heute: str
   function abschicken(ev: FormEvent<HTMLFormElement>) {
     ev.preventDefault();
     const fd = new FormData();
-    const setze = (key: string, wert: string, typ: string) => {
-      fd.set(`wert:${key}`, wert);
-      fd.set(`typ:${key}`, typ);
-      fd.set(`alt:${key}`, werte.roh[key] ?? "");
-    };
-    setze("buchung.vorlauf_tage", String(v.vorlauf), "ganzzahl");
-    setze("buchung.max_offen", String(v.offen), "ganzzahl");
-    setze("buchung.oeffnung", v.oeffnung, "uhrzeit");
-    setze("buchung.schluss", v.schluss, "uhrzeit");
-    setze("buchung.raster_minuten", String(v.raster), "ganzzahl");
-    setze("buchung.anzeige_minuten", String(v.anzeige), "ganzzahl");
+    // Was sich geändert hat und welche Art ein Wert hat, weiß die Tabelle
+    // (einstellungenSpeichern): hier nur die Werte.
+    const setze = (key: string, wert: string) => fd.set(`wert:${key}`, wert);
+    setze("buchung.vorlauf_tage", String(v.vorlauf));
+    setze("buchung.max_offen", String(v.offen));
+    setze("buchung.oeffnung", v.oeffnung);
+    setze("buchung.schluss", v.schluss);
+    setze("buchung.raster_minuten", String(v.raster));
+    setze("buchung.anzeige_minuten", String(v.anzeige));
     fd.set("euro:buchung.gastgebuehr_cent", v.gastText);
-    fd.set("alt:buchung.gastgebuehr_cent", werte.roh["buchung.gastgebuehr_cent"] ?? "");
     starte(async () => {
       const r = await einstellungenSpeichern(fd);
       setMeldung({ ok: r.ok, text: r.meldung });

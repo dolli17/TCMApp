@@ -14,7 +14,7 @@ import { VerwaltungsKopf } from "@/components/VerwaltungsKopf";
 import { ForderungVonHand } from "@/components/ForderungVonHand";
 import { BeitragslaufKarte } from "@/components/BeitragslaufKarte";
 import { ForderungsTabelle, STAENDE } from "@/components/ForderungsTabelle";
-import { einstellungText, einstellungZahl, GLAEUBIGER_PFLICHT, glaeubigerHinweis } from "./einstellungswerte";
+import { einstellungenLaden, einstellungText, einstellungZahl, GLAEUBIGER_PFLICHT, glaeubigerHinweis } from "@/lib/einstellungen";
 
 export const dynamic = "force-dynamic";
 
@@ -132,10 +132,7 @@ export default async function FinanzenSeite({
   const [
     einstellungRes, forderungenRes, einzuegeRes, personenRes, einzugstagRes, vorschauRes, beitraegeOffenRes,
   ] = await Promise.all([
-    supabase
-      .from("einstellungen")
-      .select("schluessel, wert")
-      .or("schluessel.like.sepa.%,schluessel.like.einzug.%"),
+    einstellungenLaden(supabase, ["sepa", "einzug"]),
     mitForderungen ? supabase.rpc("forderungen_uebersicht", { p_filter: { grenze: 5000 } }) : KEINE,
     gewaehlt === "einzuege" || mitForderungen ? supabase.rpc("einzuege_uebersicht", { p_grenze: 24 }) : KEINE,
     // Für „Forderung anlegen“ im Kopf: auch wer ausgetreten ist, kann noch etwas schulden.
@@ -154,7 +151,7 @@ export default async function FinanzenSeite({
     einstellungRes.error ?? forderungenRes.error ?? einzuegeRes.error ?? personenRes.error ??
     einzugstagRes.error ?? vorschauRes.error ?? beitraegeOffenRes.error;
 
-  const einstellungen = einstellungRes.data ?? [];
+  const einstellungen = einstellungRes.zeilen;
   const wert = (k: string) => einstellungText(einstellungen, k);
   const fehlend = GLAEUBIGER_PFLICHT.filter((p) => wert(p.schluessel) === "");
   const eingezogenNachTagen = einstellungZahl(einstellungen, "einzug.eingezogen_nach_tagen", 5);

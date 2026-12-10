@@ -64,7 +64,6 @@ export default async function BuchenSeite() {
           raster: zahl("buchung.raster_minuten", 30),
           anzeige: zahl("buchung.anzeige_minuten", 60),
           gast: zahl("buchung.gastgebuehr_cent", 0),
-          roh,
         }}
       />
       <PlatzVerwaltung

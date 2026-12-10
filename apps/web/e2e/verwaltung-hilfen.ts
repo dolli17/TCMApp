@@ -14,7 +14,7 @@ import { PASSWORT, erfolgIn } from "./hilfen";
  */
 
 export function testEmail(nachname: string, vorname = "Test"): string {
-  return `${vorname}.${nachname}@example.org`.toLowerCase();
+  return `${vorname}.${nachname}@example.com`.toLowerCase();
 }
 
 /** Ein Supabase-Client, angemeldet als dieses Konto - für Vorbereitung und Gegenprobe. */

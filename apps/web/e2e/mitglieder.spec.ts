@@ -807,7 +807,7 @@ test.describe("Mitgliederverwaltung", () => {
     await expect(page.getByRole("heading", { name: "Passwort vergessen" })).toBeVisible();
 
     // Die Antwort verrät nicht, ob die Adresse bekannt ist.
-    await page.getByLabel("E-Mail").fill("gibtesnicht@example.org");
+    await page.getByLabel("E-Mail").fill("gibtesnicht@example.com");
     await page.getByRole("button", { name: "Link anfordern" }).click();
     await expect(page.locator(".anmelde-hinweis.erfolg")).toContainText("Wenn zu dieser Adresse");
 
@@ -833,7 +833,7 @@ test.describe("Mitgliederverwaltung", () => {
 
   test("Mitgliedsantrag: absenden, per Mail bestätigen, aufnehmen, Mitglied entsteht", async ({ page }) => {
     const nachname = testName("Antrag");
-    const email = `${nachname.toLowerCase()}@example.org`;
+    const email = `${nachname.toLowerCase()}@example.com`;
     await leerePostfach(email);
 
     // Ohne Anmeldung erreichbar – die Middleware darf nicht auf /login umleiten.
@@ -891,7 +891,7 @@ test.describe("Mitgliederverwaltung", () => {
 
   test("eine Person eines Antrags ablehnen: der Antrag ist danach erledigt", async ({ page }) => {
     const nachname = testName("Absage");
-    const email = `${nachname.toLowerCase()}@example.org`;
+    const email = `${nachname.toLowerCase()}@example.com`;
 
     await page.goto("/antrag");
     await page.getByLabel("Vorname").fill("Leider");
