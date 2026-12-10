@@ -18,7 +18,7 @@ import { KnopfInhalt } from "@/components/KnopfInhalt";
 import { GebuchtAnsicht, type Gebucht } from "@/components/GebuchtAnsicht";
 
 /** Eine Serie, wie die Verwaltung sie im Blatt eines Serientermins zeigt (Board VwBelegung). */
-export interface SerieKurz { id: string; weekday: number; valid_to: string; kuenftige: number; court_name: string }
+export interface SerieKurz { id: string; wochentag: number; gueltig_bis: string; kuenftige: number; platz_name: string }
 
 interface Props {
   /** Nur in der Verwaltung: Serien, damit ein Serientermin Wiederholung und Rest zeigt. */
@@ -72,7 +72,7 @@ interface Props {
   /** nurFilter: die Suche lief schon, nur "Nur für …" aendert sich. */
   onAusschreiben: (bookingId: string, gesucht: boolean, filter?: PartnerFilter, nurFilter?: boolean) => void;
   onBeitreten: (bookingId: string) => void;
-  /** Als Mitspieler austragen (leave_booking). */
+  /** Als Mitspieler austragen (buchung_austragen). */
   onAustragen: (bookingId: string) => void;
   onSchliessen: () => void;
   /** Nach dem Buchen: die Bestätigung statt des Formulars. */
@@ -252,7 +252,7 @@ function BlattFeld({ name, fehler, children }: { name: string; fehler?: boolean;
 
 /** Kategorie einer Sperrung als Kapseln (Board: Training, Verbandsspiel, Platzpflege). */
 function KategorieWahl({ arten, wert, onWert }: {
-  arten: { code: string; name: string }[]; wert: string; onWert: (code: string) => void;
+  arten: { schluessel: string; name: string }[]; wert: string; onWert: (code: string) => void;
 }) {
   const kennung = useId();
   return (
@@ -260,8 +260,8 @@ function KategorieWahl({ arten, wert, onWert }: {
       <legend className="blatt-abschnitt">Kategorie</legend>
       <div className="kapsel-wahl" role="radiogroup" aria-label="Kategorie">
         {arten.map((a) => (
-          <label key={a.code} className="kapsel">
-            <input type="radio" name={`${kennung}-kategorie`} value={a.code} checked={wert === a.code} onChange={() => onWert(a.code)} />
+          <label key={a.schluessel} className="kapsel">
+            <input type="radio" name={`${kennung}-kategorie`} value={a.schluessel} checked={wert === a.schluessel} onChange={() => onWert(a.schluessel)} />
             <span>{a.name}</span>
           </label>
         ))}
@@ -296,7 +296,7 @@ function PlatzKreise({ plaetze, gewaehlt, onWahl }: {
               aria-label={p.name}
               onClick={() => onWahl(an ? gewaehlt.filter((x) => x !== p.id) : [...gewaehlt, p.id])}
             >
-              {p.short_name.replace(/^P/, "")}
+              {p.kurzname.replace(/^P/, "")}
             </button>
           );
         })}
@@ -395,16 +395,16 @@ function BuchenInhalt(props: Props & { fenster: Extract<Fenster, { modus: "buche
   const [start, setStart] = useState(
     props.startzeiten.includes(props.fenster.start) ? props.fenster.start : (props.startzeiten[0] ?? stunde),
   );
-  const [art, setArt] = useState(props.arten[0]?.code ?? "einzel");
+  const [art, setArt] = useState(props.arten[0]?.schluessel ?? "einzel");
   const [mitglieder, setMitglieder] = useState<string[]>([]);
   const [gaeste, setGaeste] = useState<string[]>([]);
   const [sucheMitspieler, setSucheMitspieler] = useState(false);
   const [filter, setFilter] = useState<FilterFelder>(() => filterFelder({ lkVon: null, lkBis: null, fuer: null }));
   const [sperre, setSperre] = useState<true | null>(null);
 
-  const gewaehlt = props.arten.find((a) => a.code === art);
-  const dauer = gewaehlt?.duration_minutes ?? 60;
-  const maxWeitere = Math.max((gewaehlt?.max_players ?? 2) - 1, 0);
+  const gewaehlt = props.arten.find((a) => a.schluessel === art);
+  const dauer = gewaehlt?.dauer_minuten ?? 60;
+  const maxWeitere = Math.max((gewaehlt?.max_spieler ?? 2) - 1, 0);
   const anzahl = mitglieder.length + gaeste.length;
   const nochPlatz = anzahl < maxWeitere;
 
@@ -413,7 +413,7 @@ function BuchenInhalt(props: Props & { fenster: Extract<Fenster, { modus: "buche
   // eine um eine Stunde verschobene Startzeit an die Datenbank geschickt.
   const startZeitpunkt = berlinTime(props.datum, start);
 
-  // Dieselbe Besetzungsregel wie create_booking: ein Doppel braucht drei
+  // Dieselbe Besetzungsregel wie buchung_anlegen: ein Doppel braucht drei
   // Spieler, wer Mitspieler sucht, darf unterbesetzt buchen - genau dafuer ist
   // der Schalter da.
   const besetzung = gewaehlt
@@ -436,7 +436,7 @@ function BuchenInhalt(props: Props & { fenster: Extract<Fenster, { modus: "buche
     setArt(neu);
     // Wer von Doppel auf Einzel wechselt, hat womoeglich zu viele Leute
     // eingetragen; die ueberzaehligen fallen hinten weg.
-    const max = Math.max((props.arten.find((a) => a.code === neu)?.max_players ?? 2) - 1, 0);
+    const max = Math.max((props.arten.find((a) => a.schluessel === neu)?.max_spieler ?? 2) - 1, 0);
     const m = mitglieder.slice(0, max);
     setMitglieder(m);
     setGaeste(gaeste.slice(0, Math.max(0, max - m.length)));
@@ -497,17 +497,17 @@ function BuchenInhalt(props: Props & { fenster: Extract<Fenster, { modus: "buche
           <legend className="blatt-abschnitt">Spielform</legend>
           <div className="wahl-raster">
             {props.arten.map((a) => (
-              <label key={a.code} className="wahl-karte">
+              <label key={a.schluessel} className="wahl-karte">
                 <input
                   type="radio"
                   name="bookingType"
-                  value={a.code}
-                  checked={art === a.code}
-                  onChange={() => spielformWechseln(a.code)}
+                  value={a.schluessel}
+                  checked={art === a.schluessel}
+                  onChange={() => spielformWechseln(a.schluessel)}
                 />
                 <span>
                   <b>{a.name}</b>
-                  <small>{a.max_players} Spieler · {a.duration_minutes} Min</small>
+                  <small>{a.max_spieler} Spieler · {a.dauer_minuten} Min</small>
                 </span>
               </label>
             ))}
@@ -582,7 +582,7 @@ function SperrenAnsicht(props: Props & { start: { platzIds: string[]; von: numbe
   const [bis, setBis] = useState(alsUhrzeit(Math.min(props.start.bis, 24 * 60 - 1)));
   // Vorgabe bleibt die Platzpflege, wie vor der Kategoriewahl; sonst die erste.
   const [art, setArt] = useState(
-    props.blockungsarten.find((a) => a.code === "platzpflege")?.code ?? props.blockungsarten[0]?.code ?? "platzpflege",
+    props.blockungsarten.find((a) => a.schluessel === "platzpflege")?.schluessel ?? props.blockungsarten[0]?.schluessel ?? "platzpflege",
   );
   const [grund, setGrund] = useState("");
   const [kollisionen, setKollisionen] = useState<number | null>(null);
@@ -649,16 +649,16 @@ function SperrenAnsicht(props: Props & { start: { platzIds: string[]; von: numbe
 
 function VerwaltenInhalt(props: Props & { fenster: Extract<Fenster, { modus: "verwalten" }> }) {
   const b = props.fenster.belegung;
-  const platz = props.plaetze.find((p) => p.id === b.court_id);
+  const platz = props.plaetze.find((p) => p.id === b.platz_id);
 
-  const [mitglieder, setMitglieder] = useState<string[]>(b.player_member_ids ?? []);
-  const [gaeste, setGaeste] = useState<string[]>(b.guest_names ?? []);
+  const [mitglieder, setMitglieder] = useState<string[]>(b.spieler_ids ?? []);
+  const [gaeste, setGaeste] = useState<string[]>(b.gaeste ?? []);
   const [ansicht, setAnsicht] = useState<"haupt" | "spieler" | "umsetzen" | "sperre">("haupt");
   const [stornoOffen, setStornoOffen] = useState(false);
   const [grund, setGrund] = useState("");
   const [geteilt, setGeteilt] = useState(false);
   const gespeicherterFilter = partnerFilterAusZeile({
-    lk_von: b.partner_lk_von, lk_bis: b.partner_lk_bis, fuer: b.partner_fuer,
+    lk_von: b.suche_lk_von, lk_bis: b.suche_lk_bis, fuer: b.suche_fuer,
   });
   const [filter, setFilter] = useState<FilterFelder>(() => filterFelder(gespeicherterFilter));
   const filterPruefung = partnerFilterAusEingabe(filter.von, filter.bis, filter.fuer);
@@ -666,25 +666,25 @@ function VerwaltenInhalt(props: Props & { fenster: Extract<Fenster, { modus: "ve
     filterPruefung.ok && JSON.stringify(filterPruefung.filter) !== JSON.stringify(gespeicherterFilter);
   const filterZusatz = istEingeschraenkt(gespeicherterFilter) ? partnerFilterText(gespeicherterFilter) : null;
 
-  const art = props.arten.find((a) => a.code === b.type_code);
-  const maxWeitere = Math.max((art?.max_players ?? 4) - 1, 0);
-  const anfang = new Date(b.starts_at).getTime();
-  const ende = new Date(b.ends_at).getTime();
+  const art = props.arten.find((a) => a.schluessel === b.art_schluessel);
+  const maxWeitere = Math.max((art?.max_spieler ?? 4) - 1, 0);
+  const anfang = new Date(b.beginn).getTime();
+  const ende = new Date(b.ende).getTime();
   const laeuftSchon = anfang <= props.jetzt.getTime();
   const laeuftGerade = laeuftSchon && ende > props.jetzt.getTime();
 
   // Eine Blockung hat keine Mitspieler - dort bleibt nur das Aufheben.
-  const nurStorno = b.kind === "blocking";
+  const nurStorno = b.sorte === "sperrung";
 
   // Drei Rollen an demselben Blatt: der Bucher verwaltet, wer Platzrechte
   // hat, verwaltet fremd, und wer nur eingeladen ist, kann ausschliesslich
   // mitspielen oder sich austragen. Ab Spielbeginn bleibt nur, wer
   // Platzrechte hat - so eng wie die RPCs (bookingActions).
   const darf = bookingActions({
-    startsAt: b.starts_at,
-    own: b.is_own,
+    startsAt: b.beginn,
+    own: b.ist_eigene,
     joined: b.bin_dabei,
-    partnerWanted: b.partner_wanted,
+    partnerWanted: b.sucht_mitspieler,
     free: b.frei,
     managesCourts: props.darfPlaetze,
     now: props.jetzt,
@@ -695,33 +695,33 @@ function VerwaltenInhalt(props: Props & { fenster: Extract<Fenster, { modus: "ve
   // Buchung wird storniert - drei Vorgaenge mit drei verschiedenen Folgen. Nur
   // beim Storno einer fremden Buchung und beim Absagen eines Serientermins
   // ist ein Grund Pflicht: dort sitzt jemand, der eine Erklaerung verdient.
-  const istSerientermin = b.series_id !== null;
+  const istSerientermin = b.serie_id !== null;
   // Umsetzen nur fuer normale Buchungen, die noch nicht vorbei sind - so
-  // eng wie move_booking. Sperrungen und Serientermine haben eigene Wege.
+  // eng wie buchung_umsetzen. Sperrungen und Serientermine haben eigene Wege.
   const kannUmsetzen =
-    props.darfPlaetze && b.kind === "booking" && !istSerientermin && ende > props.jetzt.getTime();
-  const grundNoetig = props.darfPlaetze && !b.is_own && b.kind === "booking";
+    props.darfPlaetze && b.sorte === "buchung" && !istSerientermin && ende > props.jetzt.getTime();
+  const grundNoetig = props.darfPlaetze && !b.ist_eigene && b.sorte === "buchung";
   const grundPflicht = grundNoetig || (istSerientermin && darfVerwalten);
-  // Eine Sperrung aendert, wer sperren darf (update_blocking). Serientermine
+  // Eine Sperrung aendert, wer sperren darf (sperrung_aendern). Serientermine
   // gehoeren zur Serie und werden dort geaendert.
   const kannSperreAendern = props.darfPlaetze && nurStorno && !istSerientermin;
   const kannSpielerAendern = darf.editPlayers && !nurStorno && !istSerientermin;
   const sperre = blockingLabel(b);
   const geaendert =
-    JSON.stringify([...mitglieder].sort()) !== JSON.stringify([...(b.player_member_ids ?? [])].sort()) ||
-    JSON.stringify([...gaeste].sort()) !== JSON.stringify([...(b.guest_names ?? [])].sort());
+    JSON.stringify([...mitglieder].sort()) !== JSON.stringify([...(b.spieler_ids ?? [])].sort()) ||
+    JSON.stringify([...gaeste].sort()) !== JSON.stringify([...(b.gaeste ?? [])].sort());
 
-  const [vorname, ...rest] = (b.owner_name ?? "").split(" ");
+  const [vorname, ...rest] = (b.bucher_name ?? "").split(" ");
   const bucher = {
-    initialen: b.is_own ? "Du" : initialen(vorname, rest.at(-1)),
-    name: b.is_own ? "Du" : (b.owner_name ?? "Bucher"),
-    gelb: b.is_own,
+    initialen: b.ist_eigene ? "Du" : initialen(vorname, rest.at(-1)),
+    name: b.ist_eigene ? "Du" : (b.bucher_name ?? "Bucher"),
+    gelb: b.ist_eigene,
   };
 
-  const zeit = `${alsUhrzeit(lokaleMinuten(b.starts_at))} – ${alsUhrzeit(lokaleMinuten(b.ends_at))}`;
+  const zeit = `${alsUhrzeit(lokaleMinuten(b.beginn))} – ${alsUhrzeit(lokaleMinuten(b.ende))}`;
   const ort = `${platz?.name ?? "Platz"} · ${tagText(props.datum)}`;
-  const eigenesSpiel = b.is_own && !nurStorno && !istSerientermin;
-  const sucht = b.partner_wanted && b.frei > 0;
+  const eigenesSpiel = b.ist_eigene && !nurStorno && !istSerientermin;
+  const sucht = b.sucht_mitspieler && b.frei > 0;
   const marke = eigenesSpiel ? MARKE.dein : b.bin_dabei ? MARKE.dabei : sucht ? MARKE.sucht : undefined;
 
   if (ansicht === "umsetzen" && kannUmsetzen) {
@@ -740,14 +740,14 @@ function VerwaltenInhalt(props: Props & { fenster: Extract<Fenster, { modus: "ve
           marke={eigenesSpiel ? MARKE.dein : MARKE.sucht}
           titel="Wer spielt mit?"
           klein
-          ort={`${ort} · ${b.type_name}`}
+          ort={`${ort} · ${b.art_name}`}
           onSchliessen={props.onSchliessen}
         />
         <div className="fenster-inhalt">
           <Mitspielersuche
             zeilen
             kopf={bucher}
-            verzeichnis={props.verzeichnis.filter((m) => m.id !== b.owner_member_id)}
+            verzeichnis={props.verzeichnis.filter((m) => m.id !== b.bucher_id)}
             mitglieder={mitglieder}
             gaeste={gaeste}
             maxWeitere={maxWeitere}
@@ -757,12 +757,12 @@ function VerwaltenInhalt(props: Props & { fenster: Extract<Fenster, { modus: "ve
             onGaeste={setGaeste}
           />
 
-          {(b.frei > 0 || b.partner_wanted) && (
+          {(b.frei > 0 || b.sucht_mitspieler) && (
             <GesuchtKarte
-              an={b.partner_wanted}
+              an={b.sucht_mitspieler}
               deaktiviert={props.laeuft}
               onWechsel={(an) =>
-                props.onAusschreiben(b.booking_id, an, an && filterPruefung.ok ? filterPruefung.filter : undefined)
+                props.onAusschreiben(b.belegung_id, an, an && filterPruefung.ok ? filterPruefung.filter : undefined)
               }
             />
           )}
@@ -770,7 +770,7 @@ function VerwaltenInhalt(props: Props & { fenster: Extract<Fenster, { modus: "ve
           {/* Den Filter einer laufenden Suche zeigen und aendern. Vor dem
               Einschalten bleibt er verborgen: dann gilt, was beim Schalten in
               den Feldern steht - Standard 1–25 und Alle. */}
-          {b.partner_wanted && (
+          {b.sucht_mitspieler && (
             <div className="suchfilter-block">
               <SuchFilter felder={filter} onFelder={setFilter} deaktiviert={props.laeuft} />
               {!filterPruefung.ok && <p className="hinweis fehler" role="alert">{filterPruefung.meldung}</p>}
@@ -780,7 +780,7 @@ function VerwaltenInhalt(props: Props & { fenster: Extract<Fenster, { modus: "ve
                   className="knopf klein"
                   disabled={props.laeuft}
                   onClick={() =>
-                    filterPruefung.ok && props.onAusschreiben(b.booking_id, true, filterPruefung.filter, true)
+                    filterPruefung.ok && props.onAusschreiben(b.belegung_id, true, filterPruefung.filter, true)
                   }
                 >
                   Suche anpassen
@@ -795,7 +795,7 @@ function VerwaltenInhalt(props: Props & { fenster: Extract<Fenster, { modus: "ve
               type="button"
               className="knopf haupt gross block"
               disabled={props.laeuft || !geaendert}
-              onClick={() => props.onSpeichern(b.booking_id, mitglieder, gaeste)}
+              onClick={() => props.onSpeichern(b.belegung_id, mitglieder, gaeste)}
             >
               <KnopfInhalt laedt={props.laeuft} ladetext="Wird gespeichert…">Mitspieler speichern</KnopfInhalt>
             </button>
@@ -822,24 +822,24 @@ function VerwaltenInhalt(props: Props & { fenster: Extract<Fenster, { modus: "ve
   }
 
   const artText = istSerientermin
-    ? `${b.title ?? b.type_name} · Serientermin`
+    ? `${b.titel ?? b.art_name} · Serientermin`
     : nurStorno
       ? `Gesperrt · ${sperre.kategorie}`
-      : `${b.type_name} · gebucht von ${b.is_own ? "dir" : (b.owner_name ?? "unbekannt")}`;
+      : `${b.art_name} · gebucht von ${b.ist_eigene ? "dir" : (b.bucher_name ?? "unbekannt")}`;
   const restMinuten = laeuftGerade ? Math.ceil((ende - props.jetzt.getTime()) / 60_000) : 0;
   const zeigeKreise = !nurStorno && !istSerientermin && (sucht || darf.join);
   const zeigeListe = !nurStorno && !istSerientermin && !zeigeKreise;
   const kreise = [
     { k: bucher.initialen, name: bucher.name.split(" ")[0] ?? "", gelb: bucher.gelb },
-    ...b.players.map((p) => {
+    ...b.spieler.map((p) => {
       const [v, ...n] = p.split(" ");
       return { k: initialen(v, n.at(-1)), name: v ?? p, gelb: false };
     }),
   ];
   const gesamt = kreise.length + b.frei;
-  const mitWem = b.players.join(", ");
+  const mitWem = b.spieler.join(", ");
 
-  const serie = istSerientermin ? props.serien?.find((s) => s.id === b.series_id) : undefined;
+  const serie = istSerientermin ? props.serien?.find((s) => s.id === b.serie_id) : undefined;
   const gefahrText = istSerientermin
     ? serie ? "Nur diesen Termin absagen" : "Fällt diese Woche aus"
     : nurStorno
@@ -857,15 +857,15 @@ function VerwaltenInhalt(props: Props & { fenster: Extract<Fenster, { modus: "ve
       <>
         <Kopf
           marke={<span className="blatt-marke blau">Serie</span>}
-          titel={b.title ?? b.type_name}
+          titel={b.titel ?? b.art_name}
           klein
           ort={`${kurzTag} · ${zeit.replace(" – ", "–")}`}
           onSchliessen={props.onSchliessen}
         />
         <div className="fenster-inhalt">
           <dl className="serien-daten">
-            <div><dt>Platz</dt><dd>{platz?.name ?? serie.court_name}</dd></div>
-            <div><dt>Wiederholt</dt><dd>{WOCHE[serie.weekday]} bis {new Intl.DateTimeFormat("de-DE").format(new Date(`${String(serie.valid_to).slice(0, 10)}T12:00:00Z`))}</dd></div>
+            <div><dt>Platz</dt><dd>{platz?.name ?? serie.platz_name}</dd></div>
+            <div><dt>Wiederholt</dt><dd>{WOCHE[serie.wochentag]} bis {new Intl.DateTimeFormat("de-DE").format(new Date(`${String(serie.gueltig_bis).slice(0, 10)}T12:00:00Z`))}</dd></div>
             <div><dt>Noch</dt><dd>{serie.kuenftige} {serie.kuenftige === 1 ? "Termin" : "Termine"}</dd></div>
           </dl>
           <a className="knopf leise block serie-oeffnen" href="/admin/plaetze?ansicht=serien">
@@ -907,7 +907,7 @@ function VerwaltenInhalt(props: Props & { fenster: Extract<Fenster, { modus: "ve
           </p>
         )}
         {nurStorno && !istSerientermin && sperre.grund && <p className="blatt-notiz">{sperre.grund}</p>}
-        {props.darfPlaetze && !b.is_own && !nurStorno && !istSerientermin && (
+        {props.darfPlaetze && !b.ist_eigene && !nurStorno && !istSerientermin && (
           <p className="blatt-notiz">Du bearbeitest eine fremde Buchung mit Platzrechten.</p>
         )}
         {laeuftSchon && !nurStorno && (
@@ -961,9 +961,9 @@ function VerwaltenInhalt(props: Props & { fenster: Extract<Fenster, { modus: "ve
                 <span className="wer"><b>{bucher.name}</b></span>
                 <small className="rolle">hat gebucht</small>
               </li>
-              {b.players.map((p, i) => {
+              {b.spieler.map((p, i) => {
                 const [v, ...n] = p.split(" ");
-                const ich = props.meineId !== null && b.player_member_ids?.[i] === props.meineId;
+                const ich = props.meineId !== null && b.spieler_ids?.[i] === props.meineId;
                 return (
                   <li key={`${p}${i}`}>
                     <span className={`avatar${ich ? " ich" : ""}`} aria-hidden="true">{ich ? "Du" : initialen(v, n.at(-1))}</span>
@@ -985,16 +985,16 @@ function VerwaltenInhalt(props: Props & { fenster: Extract<Fenster, { modus: "ve
         {zeigeListe && !laeuftGerade && !stornoOffen && (
           <section className="blatt-gruppe" aria-label="Details">
             <p className="blatt-abschnitt mit-linie">Details</p>
-            <p className="blatt-detail"><span>Spielform</span><span>{b.type_name}</span></p>
+            <p className="blatt-detail"><span>Spielform</span><span>{b.art_name}</span></p>
           </section>
         )}
 
         {/* Zweiter Schritt im Blatt, kein eigenes Fenster (Board 13 und 14). */}
         {stornoOffen && (
           <div className="blatt-gruppe">
-            {!nurStorno && !istSerientermin && b.players.length > 0 && darfVerwalten && (
+            {!nurStorno && !istSerientermin && b.spieler.length > 0 && darfVerwalten && (
               <p className="blatt-satz">
-                Mit {mitWem}. {b.players.length === 1 ? `${b.players[0]} bekommt` : "Alle bekommen"} eine Nachricht mit deinem Grund.
+                Mit {mitWem}. {b.spieler.length === 1 ? `${b.spieler[0]} bekommt` : "Alle bekommen"} eine Nachricht mit deinem Grund.
               </p>
             )}
             {!darfVerwalten && darf.leave && (
@@ -1028,12 +1028,12 @@ function VerwaltenInhalt(props: Props & { fenster: Extract<Fenster, { modus: "ve
                 disabled={props.laeuft || (grundPflicht && grund.trim() === "")}
                 onClick={() =>
                   !darfVerwalten
-                    ? props.onAustragen(b.booking_id)
+                    ? props.onAustragen(b.belegung_id)
                     : istSerientermin
-                      ? props.onTerminAbsagen(b.booking_id, grund)
+                      ? props.onTerminAbsagen(b.belegung_id, grund)
                       : nurStorno
-                        ? props.onSperreAufheben(b.booking_id)
-                        : props.onStornieren(b.booking_id, grund)
+                        ? props.onSperreAufheben(b.belegung_id)
+                        : props.onStornieren(b.belegung_id, grund)
                 }
               >
                 {!darfVerwalten
@@ -1053,7 +1053,7 @@ function VerwaltenInhalt(props: Props & { fenster: Extract<Fenster, { modus: "ve
                   type="button"
                   className="knopf haupt gross block"
                   disabled={props.laeuft}
-                  onClick={() => props.onBeitreten(b.booking_id)}
+                  onClick={() => props.onBeitreten(b.belegung_id)}
                 >
                   <KnopfInhalt laedt={props.laeuft} ladetext="Wird eingetragen…">Mitspielen</KnopfInhalt>
                 </button>
@@ -1067,7 +1067,7 @@ function VerwaltenInhalt(props: Props & { fenster: Extract<Fenster, { modus: "ve
           )}
 
           {darf.join && !stornoOffen && <p className="fussnote">Hier fehlt noch jemand. Ein Tipp genügt.</p>}
-          {b.is_own && !nurStorno && !laeuftSchon && (stornoOffen || !darf.join) && (
+          {b.ist_eigene && !nurStorno && !laeuftSchon && (stornoOffen || !darf.join) && (
             <p className="fussnote">Stornieren geht bis Spielbeginn.</p>
           )}
         </div>
@@ -1125,19 +1125,19 @@ function Verdraengt({ anzahl }: { anzahl: number }) {
  */
 function SperreBearbeiten(props: Props & { sperre: Belegung; onZu: () => void }) {
   const b = props.sperre;
-  const anfangVon = lokaleMinuten(b.starts_at);
-  const dauer = Math.round((new Date(b.ends_at).getTime() - new Date(b.starts_at).getTime()) / 60_000);
-  const [plaetze, setPlaetze] = useState<string[]>([b.court_id]);
+  const anfangVon = lokaleMinuten(b.beginn);
+  const dauer = Math.round((new Date(b.ende).getTime() - new Date(b.beginn).getTime()) / 60_000);
+  const [plaetze, setPlaetze] = useState<string[]>([b.platz_id]);
   const [von, setVon] = useState(alsUhrzeit(anfangVon));
   const [bis, setBis] = useState(alsUhrzeit(Math.min(anfangVon + dauer, 24 * 60 - 1)));
-  const [art, setArt] = useState(b.type_code);
-  const [grund, setGrund] = useState(b.title?.trim() ?? "");
+  const [art, setArt] = useState(b.art_schluessel);
+  const [grund, setGrund] = useState(b.titel?.trim() ?? "");
   const [kollisionen, setKollisionen] = useState<number | null>(null);
 
   // Eine abgeschaltete Kategorie bleibt waehlbar, solange die Sperrung sie traegt.
-  const arten = props.blockungsarten.some((a) => a.code === b.type_code)
+  const arten = props.blockungsarten.some((a) => a.schluessel === b.art_schluessel)
     ? props.blockungsarten
-    : [{ code: b.type_code, name: b.type_name }, ...props.blockungsarten];
+    : [{ schluessel: b.art_schluessel, name: b.art_name }, ...props.blockungsarten];
   const vonMin = von ? timeToMinutes(von) : NaN;
   const bisMin = bis ? timeToMinutes(bis) : NaN;
   const zeitOk = Number.isFinite(vonMin) && Number.isFinite(bisMin) && bisMin > vonMin;
@@ -1150,10 +1150,10 @@ function SperreBearbeiten(props: Props & { sperre: Belegung; onZu: () => void })
   }
 
   async function speichern(verdraengen: boolean) {
-    setKollisionen(await props.onSperreAendern(b.booking_id, plaetze, vonMin, bisMin, art, grund, verdraengen));
+    setKollisionen(await props.onSperreAendern(b.belegung_id, plaetze, vonMin, bisMin, art, grund, verdraengen));
   }
 
-  const platzName = props.plaetze.find((p) => p.id === b.court_id)?.name ?? "Platz";
+  const platzName = props.plaetze.find((p) => p.id === b.platz_id)?.name ?? "Platz";
 
   return (
     <>
@@ -1216,14 +1216,14 @@ const berlinTag = (d: Date) =>
  * Wohin mit der Buchung? Platz, Tag und Beginn.
  *
  * Was waehlbar ist, rechnet umsetzZiele (@tcm/core) aus der Belegung des
- * Zieltags; fuer einen anderen Tag als den im Plan wird day_schedule
+ * Zieltags; fuer einen anderen Tag als den im Plan wird tagesplan
  * nachgeladen. Eine laufende Buchung wechselt nur den Platz - dann gibt es
  * keinen Tag zu waehlen und als Beginn nur den, der schon gilt.
  */
 function UmsetzBereich(props: Props & { belegung: Belegung; onZu: () => void }) {
   const b = props.belegung;
   const kennung = useId();
-  const laeuftSchon = new Date(b.starts_at).getTime() <= props.jetzt.getTime();
+  const laeuftSchon = new Date(b.beginn).getTime() <= props.jetzt.getTime();
   const heute = berlinTag(props.jetzt);
   // Die Tagesleiste reicht so weit wie der Plan, mindestens zwei Wochen.
   const tage = Array.from({ length: Math.max(props.vorlaufTage, 13) + 1 }, (_, i) => {
@@ -1280,18 +1280,18 @@ function UmsetzBereich(props: Props & { belegung: Belegung; onZu: () => void }) 
   const mitZiel = props.plaetze.filter((p) => ziele.some((z) => z.courtId === p.id));
   const platz =
     mitZiel.find((p) => p.id === platzWahl) ??
-    mitZiel.find((p) => p.id !== b.court_id) ??
+    mitZiel.find((p) => p.id !== b.platz_id) ??
     mitZiel[0];
   const zeiten = ziele.filter((z) => z.courtId === platz?.id).map((z) => z.minute);
-  const eigeneMinute = lokaleMinuten(b.starts_at);
+  const eigeneMinute = lokaleMinuten(b.beginn);
   const minute =
     minuteWahl !== null && zeiten.includes(minuteWahl)
       ? minuteWahl
       : zeiten.includes(eigeneMinute) ? eigeneMinute : (zeiten[0] ?? null);
-  const grundNoetig = !b.is_own;
+  const grundNoetig = !b.ist_eigene;
   const bereit = platz !== undefined && minute !== null && !(grundNoetig && grund.trim() === "");
 
-  const bisherPlatz = props.plaetze.find((p) => p.id === b.court_id)?.name ?? "Platz";
+  const bisherPlatz = props.plaetze.find((p) => p.id === b.platz_id)?.name ?? "Platz";
 
   return (
     <>
@@ -1300,7 +1300,7 @@ function UmsetzBereich(props: Props & { belegung: Belegung; onZu: () => void }) 
         <div className="umsetz-vergleich">
           <div className="umsetz-karte">
             <small>Bisher</small>
-            <b className="tnum">{bisherPlatz} · {WOCHENTAG_KURZ.format(new Date(b.starts_at)).replace(".", "")} {alsUhrzeit(eigeneMinute)}</b>
+            <b className="tnum">{bisherPlatz} · {WOCHENTAG_KURZ.format(new Date(b.beginn)).replace(".", "")} {alsUhrzeit(eigeneMinute)}</b>
           </div>
           <div className="umsetz-karte neu" aria-live="polite">
             <small>Neu</small>
@@ -1364,7 +1364,7 @@ function UmsetzBereich(props: Props & { belegung: Belegung; onZu: () => void }) 
                         aria-label={p.name}
                         onChange={() => setPlatzWahl(p.id)}
                       />
-                      <span>{p.short_name.replace(/^P/, "")}</span>
+                      <span>{p.kurzname.replace(/^P/, "")}</span>
                     </label>
                   );
                 })}
@@ -1408,7 +1408,7 @@ function UmsetzBereich(props: Props & { belegung: Belegung; onZu: () => void }) 
               disabled={props.laeuft || !bereit}
               onClick={() => {
                 if (!platz || minute === null) return;
-                props.onUmsetzen(b.booking_id, platz.id, berlinTime(tag, minute).toISOString(), grund);
+                props.onUmsetzen(b.belegung_id, platz.id, berlinTime(tag, minute).toISOString(), grund);
               }}
             >
               <KnopfInhalt laedt={props.laeuft} ladetext="Wird umgesetzt…">Hierhin umsetzen</KnopfInhalt>
@@ -1443,5 +1443,5 @@ function UmsetzSymbol() {
 
 // Der Bucher darf nicht zusaetzlich als Mitspieler auftauchen - die Datenbank
 // weist das ab. Frueher wurde er ueber den Namen im Verzeichnis gesucht; bei
-// zwei Mitgliedern gleichen Namens traf das den Falschen. day_schedule liefert
-// seit 20260807100000 die Id mit.
+// zwei Mitgliedern gleichen Namens traf das den Falschen. tagesplan liefert
+// die Kennung mit (bucher_id).

@@ -1,24 +1,26 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { bookingActions } from "@tcm/core";
+import { bookingActions, type Database } from "@tcm/core";
 import { austragen, stornieren } from "@/app/plan/aktionen";
 import { Leerzustand } from "@/components/Leerzustand";
 import { Rueckfrage } from "./Rueckfrage";
 import { Avatare, DatumKachel, LANGDATUM, UHR, relativerTag } from "./SpielKarteTeile";
 import { Rueckmeldung } from "@/components/Rueckmeldung";
 
+/** Eine Zeile aus meine_buchungen; was dort leer sein kann, ist nullable. */
 export interface MeineBuchung {
-  booking_id: string;
-  court_name: string | null;
-  starts_at: string;
-  ends_at: string;
-  type_code: string;
-  type_name: string;
-  title: string | null;
-  kind: "booking" | "blocking";
-  owner_name: string | null;
-  players: string[];
+  belegung_id: string;
+  platz_name: string | null;
+  beginn: string;
+  ende: string;
+  art_schluessel: string;
+  art_name: string;
+  titel: string | null;
+  sorte: Database["public"]["Enums"]["belegungssorte"];
+  bucher_name: string | null;
+  /** Mitspieler ohne den Bucher */
+  spieler: string[];
   bin_bucher: boolean;
 }
 
@@ -35,9 +37,9 @@ export function MeineBuchungen({ buchungen, jetzt, ich = null, gesucht = [] }: {
   buchungen: MeineBuchung[];
   /** Zeitpunkt der Seite als ISO-Zeitstempel - ab Spielbeginn gibt es nichts mehr zu stornieren. */
   jetzt: string;
-  /** Voller Name des Mitglieds - in der Liste der Mitspieler steht dafür „Du“. */
+  /** Voller Name der handelnden Person - in der Liste der Mitspieler steht dafür „Du“. */
   ich?: string | null;
-  /** Buchungen, die gerade Mitspieler suchen (open_matches). */
+  /** Buchungen, die gerade Mitspieler suchen (offene_spiele). */
   gesucht?: string[];
 }) {
   const [meldung, setMeldung] = useState<{ ok: boolean; text: string } | null>(null);
@@ -73,19 +75,19 @@ export function MeineBuchungen({ buchungen, jetzt, ich = null, gesucht = [] }: {
 
       <ul className="terminliste gruppe">
         {buchungen.map((b) => {
-          const von = new Date(b.starts_at);
-          const bis = new Date(b.ends_at);
-          const offen = nachfrage === b.booking_id;
+          const von = new Date(b.beginn);
+          const bis = new Date(b.ende);
+          const offen = nachfrage === b.belegung_id;
           // Wer gebucht hat, storniert; wer eingetragen ist, traegt sich aus -
-          // beides nur bis Spielbeginn, so wie cancel_booking und leave_booking.
+          // beides nur bis Spielbeginn, so wie buchung_stornieren und buchung_austragen.
           // Austragen storniert die ganze Buchung, deshalb sagt die Nachfrage
           // das ausdruecklich.
-          const darf = bookingActions({ startsAt: b.starts_at, own: b.bin_bucher, joined: !b.bin_bucher, now: new Date(jetzt) });
+          const darf = bookingActions({ startsAt: b.beginn, own: b.bin_bucher, joined: !b.bin_bucher, now: new Date(jetzt) });
           const moeglich = b.bin_bucher ? darf.cancel : darf.leave;
           const vorbei = bis.getTime() <= new Date(jetzt).getTime();
 
           return (
-            <li key={b.booking_id} className="karte spiel-karte termin">
+            <li key={b.belegung_id} className="karte spiel-karte termin">
               {/* Board Spiele: Datumskachel, Zeit groß, rechts die Marke,
                   darunter Tag, Platz, Spielform und die Spieler. */}
               <DatumKachel d={von} />
@@ -97,23 +99,23 @@ export function MeineBuchungen({ buchungen, jetzt, ich = null, gesucht = [] }: {
                 <p className="wo">
                   <span className="sr-only">{LANGDATUM.format(von)} · </span>
                   <span aria-hidden="true">{relativerTag(von, new Date(jetzt))} · </span>
-                  {b.court_name ?? "Platz"} · {b.kind === "blocking" ? (b.title ?? b.type_name) : b.type_name}
+                  {b.platz_name ?? "Platz"} · {b.sorte === "sperrung" ? (b.titel ?? b.art_name) : b.art_name}
                 </p>
                 <div className="spieler-zeile">
                   <Avatare
                     ich
                     eng
                     namen={[
-                      ...(!b.bin_bucher && b.owner_name ? [b.owner_name] : []),
-                      ...b.players.filter((p) => p !== ich),
+                      ...(!b.bin_bucher && b.bucher_name ? [b.bucher_name] : []),
+                      ...b.spieler.filter((p) => p !== ich),
                     ]}
                   />
                   <span className="mit-wem">
                     {b.bin_bucher
-                      ? b.players.length > 0
-                        ? `mit ${b.players.join(", ")}`
-                        : gesucht.includes(b.booking_id) ? "Mitspieler gesucht" : "noch ohne Mitspieler"
-                      : `gebucht von ${b.owner_name ?? "unbekannt"}`}
+                      ? b.spieler.length > 0
+                        ? `mit ${b.spieler.join(", ")}`
+                        : gesucht.includes(b.belegung_id) ? "Mitspieler gesucht" : "noch ohne Mitspieler"
+                      : `gebucht von ${b.bucher_name ?? "unbekannt"}`}
                   </span>
                 </div>
               <div className="fuss">
@@ -125,7 +127,7 @@ export function MeineBuchungen({ buchungen, jetzt, ich = null, gesucht = [] }: {
                       type="button"
                       className="leise-rot"
                       disabled={laeuft}
-                      onClick={() => setNachfrage(b.booking_id)}
+                      onClick={() => setNachfrage(b.belegung_id)}
                     >
                       {b.bin_bucher ? "Stornieren" : "Austragen"}
                     </button>
@@ -145,7 +147,7 @@ export function MeineBuchungen({ buchungen, jetzt, ich = null, gesucht = [] }: {
                             type="button"
                             className="knopf gefahr klein"
                             disabled={laeuft}
-                            onClick={() => ausfuehren(b.booking_id, b.bin_bucher ? "storno" : "austragen")}
+                            onClick={() => ausfuehren(b.belegung_id, b.bin_bucher ? "storno" : "austragen")}
                           >
                             {b.bin_bucher ? "Wirklich stornieren" : "Austragen und stornieren"}
                           </button>

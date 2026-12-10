@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useTransition } from "react";
+import type { Database } from "@tcm/core";
 import { BlattKopf } from "@/components/BlattKopf";
 import { serieAendern, serieBeenden } from "@/app/admin/plaetze/aktionen";
 import { Leerzustand } from "@/components/Leerzustand";
@@ -11,18 +12,8 @@ import { Rueckfrage } from "./Rueckfrage";
 import { Rueckmeldung } from "@/components/Rueckmeldung";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
 
-export interface SerienZeile {
-  id: string;
-  court_name: string;
-  type_name: string;
-  title: string;
-  weekday: number;
-  start_time: string;
-  end_time: string;
-  valid_from: string;
-  valid_to: string;
-  kuenftige: number;
-}
+/** Eine Zeile aus serien_uebersicht. */
+export type SerienZeile = Database["public"]["Functions"]["serien_uebersicht"]["Returns"][number];
 
 const WOCHENTAGE = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
 const KURZDATUM = new Intl.DateTimeFormat("de-DE", { day: "2-digit", month: "2-digit" });
@@ -76,16 +67,16 @@ export function SerienListe({ serien }: { serien: SerienZeile[] }) {
             {serien.map((s) => (
               <tr key={s.id}>
                 <th scope="row">
-                  <span className={`serien-balken ${artTon(s.type_name)}`} aria-hidden="true" />
+                  <span className={`serien-balken ${artTon(s.art_name)}`} aria-hidden="true" />
                   <span className="serien-name">
-                    <b>{s.title}</b>
-                    <small>{s.type_name}</small>
+                    <b>{s.titel}</b>
+                    <small>{s.art_name}</small>
                   </span>
                 </th>
-                <td>{WOCHENTAGE[s.weekday]}</td>
-                <td className="tnum zeit">{String(s.start_time).slice(0, 5)}–{String(s.end_time).slice(0, 5)}</td>
-                <td>{s.court_name}</td>
-                <td className="tnum">{KURZDATUM.format(new Date(s.valid_from))}–{KURZDATUM.format(new Date(s.valid_to))}</td>
+                <td>{WOCHENTAGE[s.wochentag]}</td>
+                <td className="tnum zeit">{String(s.beginn).slice(0, 5)}–{String(s.ende).slice(0, 5)}</td>
+                <td>{s.platz_name}</td>
+                <td className="tnum">{KURZDATUM.format(new Date(s.gueltig_ab))}–{KURZDATUM.format(new Date(s.gueltig_bis))}</td>
                 <td>
                   <span className={`art-marke ${s.kuenftige > 0 ? "blau" : "grau"}`}>
                     {s.kuenftige > 0 ? `${s.kuenftige} ${s.kuenftige === 1 ? "Termin" : "Termine"}` : "beendet"}
@@ -95,7 +86,7 @@ export function SerienListe({ serien }: { serien: SerienZeile[] }) {
                   <button data-laden
                     type="button"
                     className="mehr-knopf"
-                    aria-label={`${s.title}, ${WOCHENTAGE[s.weekday]} ${String(s.start_time).slice(0, 5)} bearbeiten`}
+                    aria-label={`${s.titel}, ${WOCHENTAGE[s.wochentag]} ${String(s.beginn).slice(0, 5)} bearbeiten`}
                     disabled={laeuft}
                     onClick={() => setBearbeitet(s)}
                   >
@@ -149,10 +140,10 @@ function SerienFenster({
   const [beendenFrage, setBeendenFrage] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
   const { fenster, rueckfrage } = useVerwerfenFrage(dialog, onSchliessen);
-  const [von, setVon] = useState(String(serie.start_time).slice(0, 5));
-  const [bis, setBis] = useState(String(serie.end_time).slice(0, 5));
-  const [titel, setTitel] = useState(serie.title);
-  const [ende, setEnde] = useState(String(serie.valid_to).slice(0, 10));
+  const [von, setVon] = useState(String(serie.beginn).slice(0, 5));
+  const [bis, setBis] = useState(String(serie.ende).slice(0, 5));
+  const [titel, setTitel] = useState(serie.titel);
+  const [ende, setEnde] = useState(String(serie.gueltig_bis).slice(0, 10));
   const [kollisionen, setKollisionen] = useState<number | null>(null);
 
   useEffect(() => {
@@ -163,11 +154,11 @@ function SerienFenster({
   function speichern(verdraengen: boolean) {
     starte(async () => {
       const e = await serieAendern({
-        seriesId: serie.id,
-        startTime: von,
-        endTime: bis,
+        serieId: serie.id,
+        beginn: von,
+        ende: bis,
         titel,
-        validTo: ende,
+        gueltigBis: ende,
         verdraengen,
       });
       melde(e);
@@ -185,8 +176,8 @@ function SerienFenster({
     >
       <span className="griff" aria-hidden="true" />
       <BlattKopf
-        titel={serie.title ?? "Serie"}
-        unterzeile={`${serie.court_name} · ${WOCHENTAGE[serie.weekday]} · ${serie.type_name}`}
+        titel={serie.titel ?? "Serie"}
+        unterzeile={`${serie.platz_name} · ${WOCHENTAGE[serie.wochentag]} · ${serie.art_name}`}
         onSchliessen={() => dialog.current?.close()}
       />
       {rueckfrage}

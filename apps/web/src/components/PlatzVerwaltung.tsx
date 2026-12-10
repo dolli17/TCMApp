@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { berlinTime, timeToMinutes } from "@tcm/core";
+import { berlinTime, timeToMinutes, type Database } from "@tcm/core";
 import {
   buchungsartSpeichern, platzSpeichern, platzUmschalten, plaetzeSortieren, sperren,
 } from "@/app/admin/plaetze/aktionen";
@@ -12,27 +12,23 @@ import { KapselFeld } from "./KapselFeld";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
 import { Rueckmeldung } from "@/components/Rueckmeldung";
 
-export interface PlatzZeile {
-  id: string;
-  name: string;
-  short_name: string;
-  subline: string | null;
-  sort_position: number;
-  active: boolean;
-  offene_buchungen: number;
-}
+/** Eine Zeile aus plaetze_uebersicht. */
+export type PlatzZeile = Database["public"]["Functions"]["plaetze_uebersicht"]["Returns"][number];
 
-export interface ArtZeile {
-  code: string;
-  name: string;
-  applies_to: "booking" | "blocking";
-  duration_minutes: number;
-  min_players: number;
-  max_players: number;
-  requires_partner: boolean;
-  counts_towards_quota: boolean;
-  active: boolean;
-}
+type Belegungssorte = Database["public"]["Enums"]["belegungssorte"];
+
+/**
+ * Eine Belegungsart, wie die Einstellungen sie aus belegungsarten lesen. Bei
+ * Sperrungen sind Dauer, Spieler und Kontingent leer.
+ */
+export type ArtZeile = Pick<
+  Database["public"]["Tables"]["belegungsarten"]["Row"],
+  | "schluessel" | "name" | "sorte" | "dauer_minuten" | "min_spieler" | "max_spieler"
+  | "mitspieler_pflicht" | "zaehlt_kontingent" | "aktiv"
+>;
+
+/** Kategorie einer Sperrung aus belegungsarten_aktiv('sperrung'). */
+export interface SperrArt { schluessel: string; name: string }
 
 interface Props {
   plaetze: PlatzZeile[];
@@ -79,8 +75,8 @@ type Melder = (e: { ok: boolean; meldung: string }) => void;
  */
 export function PlatzSperren(props: {
   plaetze: PlatzZeile[];
-  /** Blockungsarten fuer die Sperrung, nach sort_order. */
-  arten: { code: string; name: string }[];
+  /** Kategorien der Sperrung, nach position. */
+  arten: SperrArt[];
   /** Oeffnungs- und Schliesszeit aus den Einstellungen, als "HH:MM". */
   oeffnung: string;
   schluss: string;
@@ -95,7 +91,7 @@ export function PlatzSperren(props: {
       )}
       <Sperrformular
         {...props}
-        plaetze={props.plaetze.filter((p) => p.active)}
+        plaetze={props.plaetze.filter((p) => p.aktiv)}
         laeuft={laeuft}
         starte={starte}
         melde={(e) => setMeldung({ ok: e.ok, text: e.meldung })}
@@ -115,7 +111,7 @@ function Sperrformular({
   plaetze, arten, oeffnung, schluss, laeuft, starte, melde,
 }: {
   plaetze: PlatzZeile[];
-  arten: { code: string; name: string }[];
+  arten: SperrArt[];
   oeffnung: string;
   schluss: string;
   laeuft: boolean;
@@ -129,7 +125,7 @@ function Sperrformular({
   // Vorstand die Oeffnungszeiten geaendert hat.
   const [von, setVon] = useState(oeffnung);
   const [bis, setBis] = useState(schluss);
-  const [artCode, setArtCode] = useState(arten[0]?.code ?? "platzpflege");
+  const [artSchluessel, setArtSchluessel] = useState(arten[0]?.schluessel ?? "platzpflege");
   const [grund, setGrund] = useState("");
   const [kollisionen, setKollisionen] = useState<number | null>(null);
 
@@ -146,7 +142,7 @@ function Sperrformular({
         platzIds: gewaehlt,
         von: berlinTime(tag, timeToMinutes(von)).toISOString(),
         bis: berlinTime(tag, timeToMinutes(bis)).toISOString(),
-        artCode,
+        artSchluessel,
         grund,
         verdraengen,
       });
@@ -185,7 +181,7 @@ function Sperrformular({
                   setKollisionen(null);
                 }}
               >
-                {p.short_name.replace(/^P/, "")}
+                {p.kurzname.replace(/^P/, "")}
               </button>
             );
           })}
@@ -220,9 +216,9 @@ function Sperrformular({
       <div className="formraster">
         <label>
           <span>Kategorie</span>
-          <select value={artCode} onChange={(e) => setArtCode(e.target.value)}>
+          <select value={artSchluessel} onChange={(e) => setArtSchluessel(e.target.value)}>
             {arten.map((a) => (
-              <option key={a.code} value={a.code}>{a.name}</option>
+              <option key={a.schluessel} value={a.schluessel}>{a.name}</option>
             ))}
           </select>
         </label>
@@ -305,7 +301,7 @@ function Platzliste({
   /** Der nächste Platz derselben Liste (aktiv bzw. stillgelegt) in dieser Richtung. */
   function nachbar(i: number, richtung: -1 | 1): number {
     for (let j = i + richtung; j >= 0 && j < plaetze.length; j += richtung) {
-      if (plaetze[j]!.active === plaetze[i]!.active) return j;
+      if (plaetze[j]!.aktiv === plaetze[i]!.aktiv) return j;
     }
     return -1;
   }
@@ -321,7 +317,7 @@ function Platzliste({
   }
 
   function oeffnen(p: PlatzZeile | null) {
-    setForm(p ? { id: p.id, name: p.name, kurzname: p.short_name, zusatz: p.subline ?? "" } : LEERER_PLATZ);
+    setForm(p ? { id: p.id, name: p.name, kurzname: p.kurzname, zusatz: p.zusatz ?? "" } : LEERER_PLATZ);
     setOffen(true);
   }
 
@@ -339,30 +335,30 @@ function Platzliste({
   function zeile(p: PlatzZeile, i: number) {
           const heute = zustand[p.id];
           const zusatz = [
-            p.subline,
+            p.zusatz,
             heute ? heute.text : null,
-            p.offene_buchungen > 0 ? `${p.offene_buchungen} offene Buchungen` : null,
+            p.offene_belegungen > 0 ? `${p.offene_belegungen} offene Buchungen` : null,
           ].filter(Boolean).join(" · ");
           return (
             <li
               key={p.id}
-              className={p.active ? undefined : "still"}
+              className={p.aktiv ? undefined : "still"}
               draggable={!laeuft}
               onDragStart={() => setGezogen(i)}
               onDragOver={(e) => e.preventDefault()}
               onDrop={() => ablegen(i)}
             >
               <span className="griff" aria-hidden="true">⠿</span>
-              <span className="kurz">{p.short_name}</span>
+              <span className="kurz">{p.kurzname}</span>
               <span className="text">
                 <b className="titel">{p.name}</b>
                 {zusatz && <small>{zusatz}</small>}
               </span>
               <Schalter
-                an={p.active}
+                an={p.aktiv}
                 label={`${p.name} im Plan`}
                 gesperrt={laeuft}
-                umschalten={() => starte(async () => melde(await platzUmschalten(p.id, !p.active)))}
+                umschalten={() => starte(async () => melde(await platzUmschalten(p.id, !p.aktiv)))}
               />
               <button type="button" className="zeilen-stift" onClick={() => oeffnen(p)} aria-label={`${p.name} bearbeiten`}>
                 <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -386,13 +382,13 @@ function Platzliste({
       </header>
 
       <ul className="platz-tabelle" aria-label="Plätze">
-        {plaetze.map((p, i) => (p.active ? zeile(p, i) : null))}
+        {plaetze.map((p, i) => (p.aktiv ? zeile(p, i) : null))}
       </ul>
-      {plaetze.some((p) => !p.active) && (
+      {plaetze.some((p) => !p.aktiv) && (
         <details className="still-plaetze">
-          <summary>{plaetze.filter((p) => !p.active).length} stillgelegte Plätze</summary>
+          <summary>{plaetze.filter((p) => !p.aktiv).length} stillgelegte Plätze</summary>
           <ul className="platz-tabelle" aria-label="Stillgelegte Plätze">
-            {plaetze.map((p, i) => (p.active ? null : zeile(p, i)))}
+            {plaetze.map((p, i) => (p.aktiv ? null : zeile(p, i)))}
           </ul>
         </details>
       )}
@@ -457,12 +453,12 @@ function Platzliste({
                 onClick={laeuft || nachbar(index, 1) < 0 ? undefined : () => verschieben(index, 1)}
               />
               <Listenzeile
-                titel={bearbeitet.active ? "Stilllegen" : "Aktivieren"}
-                gefahr={bearbeitet.active}
+                titel={bearbeitet.aktiv ? "Stilllegen" : "Aktivieren"}
+                gefahr={bearbeitet.aktiv}
                 pfeil={false}
                 onClick={laeuft ? undefined : () =>
                   starte(async () => {
-                    melde(await platzUmschalten(bearbeitet.id, !bearbeitet.active));
+                    melde(await platzUmschalten(bearbeitet.id, !bearbeitet.aktiv));
                     setOffen(false);
                   })
                 }
@@ -476,9 +472,9 @@ function Platzliste({
 }
 
 const LEERE_ART = {
-  code: "",
+  schluessel: "",
   name: "",
-  art: "booking" as "booking" | "blocking",
+  sorte: "buchung" as Belegungssorte,
   dauer: 60,
   minSpieler: 2,
   maxSpieler: 2,
@@ -492,21 +488,21 @@ function Artenliste({
 }: { arten: ArtZeile[]; laeuft: boolean; starte: Starter; melde: Melder }) {
   const [form, setForm] = useState(LEERE_ART);
   const [offen, setOffen] = useState(false);
-  const vorhanden = arten.some((a) => a.code === form.code);
+  const vorhanden = arten.some((a) => a.schluessel === form.schluessel);
 
   function oeffnen(a: ArtZeile | null) {
     setForm(
       a
         ? {
-            code: a.code,
+            schluessel: a.schluessel,
             name: a.name,
-            art: a.applies_to,
-            dauer: a.duration_minutes,
-            minSpieler: a.min_players,
-            maxSpieler: a.max_players,
-            brauchtPartner: a.requires_partner,
-            zaehltAufKontingent: a.counts_towards_quota,
-            aktiv: a.active,
+            sorte: a.sorte,
+            dauer: a.dauer_minuten ?? LEERE_ART.dauer,
+            minSpieler: a.min_spieler ?? 0,
+            maxSpieler: a.max_spieler ?? 0,
+            brauchtPartner: a.mitspieler_pflicht ?? false,
+            zaehltAufKontingent: a.zaehlt_kontingent ?? false,
+            aktiv: a.aktiv,
           }
         : LEERE_ART,
     );
@@ -540,26 +536,28 @@ function Artenliste({
         </thead>
         <tbody>
           {arten.map((a) => {
-            const buchung = a.applies_to === "booking";
+            const buchung = a.sorte === "buchung";
+            const min = a.min_spieler ?? 0;
+            const max = a.max_spieler ?? 0;
             return (
-              <tr key={a.code} className={a.active ? undefined : "still"}>
+              <tr key={a.schluessel} className={a.aktiv ? undefined : "still"}>
                 <th scope="row">
                   <span className="arten-name">{a.name}</span>
                   <span className={`art-marke ${buchung ? "blau" : "grau"}`}>{buchung ? "Mitglieder" : "Sperre"}</span>
                 </th>
-                <td className="tnum">{a.duration_minutes} Min.</td>
-                <td className="tnum">{buchung ? (a.min_players === a.max_players || a.min_players <= 0 ? a.max_players : `${a.min_players}–${a.max_players}`) : "–"}</td>
-                <td>{buchung ? (a.requires_partner ? "nötig" : "frei") : "–"}</td>
-                <td>{buchung && a.counts_towards_quota ? "zählt" : "zählt nicht"}</td>
+                <td className="tnum">{a.dauer_minuten === null ? "–" : `${a.dauer_minuten} Min.`}</td>
+                <td className="tnum">{buchung ? (min === max || min <= 0 ? max : `${min}–${max}`) : "–"}</td>
+                <td>{buchung ? (a.mitspieler_pflicht ? "nötig" : "frei") : "–"}</td>
+                <td>{buchung && a.zaehlt_kontingent ? "zählt" : "zählt nicht"}</td>
                 <td>
                   <Schalter
-                    an={a.active}
+                    an={a.aktiv}
                     label={`${a.name} aktiv`}
                     gesperrt={laeuft}
                     umschalten={() => starte(async () => melde(await buchungsartSpeichern({
-                      code: a.code, name: a.name, art: a.applies_to, dauer: a.duration_minutes,
-                      minSpieler: a.min_players, maxSpieler: a.max_players, brauchtPartner: a.requires_partner,
-                      zaehltAufKontingent: a.counts_towards_quota, aktiv: !a.active,
+                      schluessel: a.schluessel, name: a.name, sorte: a.sorte, dauer: a.dauer_minuten ?? LEERE_ART.dauer,
+                      minSpieler: min, maxSpieler: max, brauchtPartner: a.mitspieler_pflicht ?? false,
+                      zaehltAufKontingent: a.zaehlt_kontingent ?? false, aktiv: !a.aktiv,
                     })))}
                   />
                 </td>
@@ -579,7 +577,7 @@ function Artenliste({
 
       {offen && (
         <FensterKnopf
-          titel={vorhanden ? `„${arten.find((a) => a.code === form.code)?.name ?? form.code}“ bearbeiten` : "Neue Buchungsart"}
+          titel={vorhanden ? `„${arten.find((a) => a.schluessel === form.schluessel)?.name ?? form.schluessel}“ bearbeiten` : "Neue Buchungsart"}
           offen
           onSchliessen={() => setOffen(false)}
         >
@@ -588,9 +586,9 @@ function Artenliste({
               <span>Code</span>
               <input
                 type="text"
-                value={form.code}
+                value={form.schluessel}
                 disabled={vorhanden}
-                onChange={(e) => setForm({ ...form, code: e.target.value })}
+                onChange={(e) => setForm({ ...form, schluessel: e.target.value })}
               />
             </label>
             <label>
@@ -604,11 +602,11 @@ function Artenliste({
             <label>
               <span>Wofür</span>
               <select
-                value={form.art}
-                onChange={(e) => setForm({ ...form, art: e.target.value as "booking" | "blocking" })}
+                value={form.sorte}
+                onChange={(e) => setForm({ ...form, sorte: e.target.value as Belegungssorte })}
               >
-                <option value="booking">Buchung durch Mitglieder</option>
-                <option value="blocking">Blockung durch den Vorstand</option>
+                <option value="buchung">Buchung durch Mitglieder</option>
+                <option value="sperrung">Blockung durch den Vorstand</option>
               </select>
             </label>
             <label>
@@ -667,7 +665,7 @@ function Artenliste({
           <button data-laden
             type="button"
             className="knopf haupt block gross"
-            disabled={laeuft || form.code.trim() === "" || form.name.trim() === ""}
+            disabled={laeuft || form.schluessel.trim() === "" || form.name.trim() === ""}
             onClick={() =>
               starte(async () => {
                 const e = await buchungsartSpeichern(form);
@@ -680,7 +678,7 @@ function Artenliste({
           </button>
           {!laeuft && (
             <SperrGrund
-              grund={form.code.trim() === "" ? "Erst einen Code eingeben." : form.name.trim() === "" ? "Erst einen Namen eingeben." : null}
+              grund={form.schluessel.trim() === "" ? "Erst einen Code eingeben." : form.name.trim() === "" ? "Erst einen Namen eingeben." : null}
             />
           )}
         </FensterKnopf>

@@ -1,35 +1,39 @@
 "use client";
 
 import { useState, useTransition, type FormEvent } from "react";
-import { formatCents } from "@tcm/core";
+import { formatCents, type Database } from "@tcm/core";
 import { jahrAbrechnen, sollStundenSetzen, stundenEintragen, stundenEntfernen } from "@/app/admin/arbeitsdienst/aktionen";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
 import { Rueckmeldung } from "@/components/Rueckmeldung";
 
-export interface DienstZeile {
-  member_id: string;
-  member_name: string;
-  arten: string;
-  required_hours: number;
-  completed_hours: number;
-  missing_hours: number;
-  eintraege: number;
-  betrag_cents: number;
-  abgerechnet: boolean;
-}
+type Zeile<N extends keyof Database["public"]["Functions"]> =
+  Database["public"]["Functions"][N]["Returns"] extends readonly (infer Z)[] ? Z : never;
 
-export interface SollZeile {
-  id: string;
-  name: string;
-  soll_stunden: number | null;
-  mitglieder: number;
-}
+/** Zeile von arbeitsdienst_uebersicht(p_jahr); name ist "Nachname, Vorname". */
+export type DienstZeile = Zeile<"arbeitsdienst_uebersicht">;
 
+/**
+ * Eine Beitragsart mit ihrem Soll, so wie beitragsarten_uebersicht(p_jahr) sie
+ * liefert (die Seite der Einstellungen reicht die Zeilen unverändert herein).
+ * Ohne Regel ist pflichtstunden leer.
+ */
+export type SollZeile = Pick<Zeile<"beitragsarten_uebersicht">, "id" | "name" | "zuordnungen"> & {
+  pflichtstunden: number | null;
+  pflichtstunden_erstes_jahr: number | null;
+};
+
+/** Ein Eintrag aus arbeitsstunden (Spalten wie in der Tabelle). */
 export interface DienstEintrag {
   id: string;
-  worked_on: string;
-  hours: number;
-  description: string | null;
+  tag: string;
+  stunden: number;
+  beschreibung: string | null;
+}
+
+/** "Nachname, Vorname" -> "Vorname Nachname" */
+export function dienstName(name: string): string {
+  const [nach, vor] = name.split(",").map((x) => x.trim());
+  return vor ? `${vor} ${nach}` : name;
 }
 
 type Meldung = { ok: boolean; text: string } | null;
@@ -63,11 +67,11 @@ export function DienstMitglied({ zeile, vorname, eintraege, jahr }: {
   const [laeuft, starte] = useTransition();
 
   return (
-    <aside className="dienst-mitglied" aria-label={`Arbeitsdienst von ${zeile.member_name}`}>
-      <h2>{zeile.member_name}</h2>
-      <p className="unter">{zeile.arten} · Soll {std(zeile.required_hours)}</p>
+    <aside className="dienst-mitglied" aria-label={`Arbeitsdienst von ${dienstName(zeile.name)}`}>
+      <h2>{dienstName(zeile.name)}</h2>
+      <p className="unter">{zeile.beitragsarten} · Soll {std(zeile.soll)}</p>
       <p className="gross tnum">
-        {std(zeile.completed_hours)} <small>von {std(zeile.required_hours)}</small>
+        {std(zeile.ist)} <small>von {std(zeile.soll)}</small>
       </p>
       <Meldezeile meldung={meldung} />
 
@@ -80,7 +84,7 @@ export function DienstMitglied({ zeile, vorname, eintraege, jahr }: {
           onSubmit={(e) => {
             e.preventDefault();
             starte(async () => {
-              const r = await stundenEintragen({ mitgliedId: zeile.member_id, stunden: Number(stunden), amTag, beschreibung: was });
+              const r = await stundenEintragen({ personId: zeile.person_id, stunden: Number(stunden), amTag, beschreibung: was });
               setMeldung({ ok: r.ok, text: r.meldung });
               if (r.ok) setWas("");
             });
@@ -111,14 +115,14 @@ export function DienstMitglied({ zeile, vorname, eintraege, jahr }: {
         <ul className="dienst-einsaetze" aria-label="Einsätze">
           {eintraege.map((e) => (
             <li key={e.id}>
-              <span className="tag tnum">{new Intl.DateTimeFormat("de-DE", { day: "2-digit", month: "2-digit" }).format(new Date(`${e.worked_on}T12:00:00Z`))}</span>
-              <span className="was">{e.description || "Arbeitsdienst"}</span>
-              <b className="tnum">{std(e.hours)}</b>
+              <span className="tag tnum">{new Intl.DateTimeFormat("de-DE", { day: "2-digit", month: "2-digit" }).format(new Date(`${e.tag}T12:00:00Z`))}</span>
+              <span className="was">{e.beschreibung || "Arbeitsdienst"}</span>
+              <b className="tnum">{std(e.stunden)}</b>
               {!zeile.abgerechnet && (
                 <button data-laden
                   type="button"
                   className="weg"
-                  aria-label={`Einsatz vom ${e.worked_on} entfernen`}
+                  aria-label={`Einsatz vom ${e.tag} entfernen`}
                   disabled={laeuft}
                   onClick={() => starte(async () => {
                     const r = await stundenEntfernen(e.id);
@@ -145,7 +149,7 @@ export function DienstMitglied({ zeile, vorname, eintraege, jahr }: {
 export function SollJeBeitragsart({ arten, jahr }: { arten: SollZeile[]; jahr: number }) {
   // Nur geänderte Felder stehen in `werte`; alle anderen zeigen den Stand aus der Datenbank,
   // auch nachdem die Seite nach dem Speichern neu geladen hat.
-  const gespeichert = (a: SollZeile) => String(Number(a.soll_stunden ?? 0));
+  const gespeichert = (a: SollZeile) => String(Number(a.pflichtstunden ?? 0));
   const [werte, setWerte] = useState<Record<string, string>>({});
   const [meldung, setMeldung] = useState<Meldung>(null);
   const [laeuft, starte] = useTransition();
@@ -156,7 +160,11 @@ export function SollJeBeitragsart({ arten, jahr }: { arten: SollZeile[]; jahr: n
     ev.preventDefault();
     starte(async () => {
       for (const a of geaendert) {
-        const r = await sollStundenSetzen({ artId: a.id, jahr, stunden: Number(wert(a).replace(",", ".")) });
+        const r = await sollStundenSetzen({
+          artId: a.id, jahr, stunden: Number(wert(a).replace(",", ".")),
+          // Das Soll im ersten Jahr pflegt diese Liste nicht: es bleibt, wie es ist.
+          ersteJahr: a.pflichtstunden_erstes_jahr ?? Number(wert(a).replace(",", ".")),
+        });
         if (!r.ok) { setMeldung({ ok: false, text: `${a.name}: ${r.meldung}` }); return; }
       }
       setWerte({});
@@ -174,7 +182,7 @@ export function SollJeBeitragsart({ arten, jahr }: { arten: SollZeile[]; jahr: n
           {arten.map((a) => (
             <label key={a.id} className="einstellung">
               <span className="titel">{a.name}</span>
-              <span className="beschreibung">{a.mitglieder === 1 ? "1 Mitglied" : `${a.mitglieder} Mitglieder`}</span>
+              <span className="beschreibung">{a.zuordnungen === 1 ? "1 Mitglied" : `${a.zuordnungen} Mitglieder`}</span>
               <span className="feld-einheit">
                 <input
                   type="number" min={0} max={200} step={0.5}
@@ -221,7 +229,7 @@ export function JahrAbrechnen({ jahr, anzahl, summeCents, moeglich, erledigt }: 
             className="knopf gefahr"
             disabled={laeuft}
             onClick={() => starte(async () => {
-              const r = await jahrAbrechnen(jahr, null);
+              const r = await jahrAbrechnen(jahr);
               setMeldung({ ok: r.ok, text: r.meldung });
               setGefragt(false);
             })}
