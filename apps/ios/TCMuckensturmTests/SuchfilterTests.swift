@@ -3,7 +3,7 @@ import XCTest
 
 /// "Nur für …" der Mitspielersuche und die LK-Eingabe (Vertrag LK-Bereich und Damen/Herren, 02.11.2026).
 final class SuchfilterTests: XCTestCase {
-    // MARK: - Parameter an create_booking / set_partner_wanted
+    // MARK: - Parameter an buchung_anlegen / buchung_suche_setzen
 
     func testOffenSendetNichts() {
         let f = Suchfilter.offen
@@ -18,7 +18,7 @@ final class SuchfilterTests: XCTestCase {
         let f = Suchfilter(vonZehntel: 10, bisZehntel: 250, fuer: .male)
         XCTAssertNil(f.paramVon)
         XCTAssertNil(f.paramBis)
-        XCTAssertEqual(f.paramFuer, "male")
+        XCTAssertEqual(f.paramFuer, "maennlich")
         XCTAssertTrue(f.istEingeschraenkt)
     }
 
@@ -26,7 +26,7 @@ final class SuchfilterTests: XCTestCase {
         let f = Suchfilter(vonZehntel: 101, bisZehntel: 165, fuer: .female)
         XCTAssertEqual(f.paramVon, 10.1)
         XCTAssertEqual(f.paramBis, 16.5)
-        XCTAssertEqual(f.paramFuer, "female")
+        XCTAssertEqual(f.paramFuer, "weiblich")
     }
 
     func testParameterKodierungLaesstNilWeg() throws {
@@ -49,14 +49,14 @@ final class SuchfilterTests: XCTestCase {
         ) as? [String: Any]
         XCTAssertEqual(mit?["p_lk_von"] as? Double, 10)
         XCTAssertEqual(mit?["p_lk_bis"] as? Double, 14.5)
-        XCTAssertEqual(mit?["p_fuer"] as? String, "male")
+        XCTAssertEqual(mit?["p_fuer"] as? String, "maennlich")
     }
 
     // MARK: - Aus der Datenbank
 
     func testAusSpalten() {
         XCTAssertEqual(Suchfilter(von: nil, bis: nil, fuer: nil), .offen)
-        XCTAssertEqual(Suchfilter(von: 10, bis: 16, fuer: "male"), Suchfilter(vonZehntel: 100, bisZehntel: 160, fuer: .male))
+        XCTAssertEqual(Suchfilter(von: 10, bis: 16, fuer: "maennlich"), Suchfilter(vonZehntel: 100, bisZehntel: 160, fuer: .male))
         XCTAssertEqual(Suchfilter(von: 14.5, bis: nil, fuer: nil).vonZehntel, 145)
         // Unbekanntes "fuer" gilt als alle, vertauschte Grenzen werden sortiert
         XCTAssertEqual(Suchfilter(von: nil, bis: nil, fuer: "diverse").fuer, .alle)
@@ -91,25 +91,25 @@ final class SuchfilterTests: XCTestCase {
 
     func testKurztext() {
         XCTAssertNil(Suchfilter.offen.kurztext)
-        XCTAssertEqual(Suchfilter.kurztext(von: 10, bis: 16, fuer: "male"), "LK 10–16 · Herren")
+        XCTAssertEqual(Suchfilter.kurztext(von: 10, bis: 16, fuer: "maennlich"), "LK 10–16 · Herren")
         XCTAssertEqual(Suchfilter.kurztext(von: nil, bis: 16, fuer: nil), "bis LK 16")
         XCTAssertEqual(Suchfilter.kurztext(von: 10, bis: nil, fuer: nil), "ab LK 10")
-        XCTAssertEqual(Suchfilter.kurztext(von: nil, bis: nil, fuer: "female"), "Damen")
+        XCTAssertEqual(Suchfilter.kurztext(von: nil, bis: nil, fuer: "weiblich"), "Damen")
         XCTAssertEqual(Suchfilter.kurztext(von: 10.5, bis: 14.5, fuer: nil), "LK 10,5–14,5")
-        XCTAssertEqual(Suchfilter.kurztext(von: 12, bis: 12, fuer: "female"), "LK 12 · Damen")
+        XCTAssertEqual(Suchfilter.kurztext(von: 12, bis: 12, fuer: "weiblich"), "LK 12 · Damen")
         XCTAssertEqual(Suchfilter.kurztext(von: 1, bis: 25, fuer: nil), nil)
     }
 
     func testZusammenfassungUndVorlesen() {
         XCTAssertEqual(Suchfilter.offen.zusammenfassung, "alle")
         XCTAssertEqual(Suchfilter.offen.vorleseText, "Alle")
-        XCTAssertEqual(Suchfilter(von: 10, bis: 16, fuer: "male").vorleseText, "LK 10 bis 16 · Herren")
+        XCTAssertEqual(Suchfilter(von: 10, bis: 16, fuer: "maennlich").vorleseText, "LK 10 bis 16 · Herren")
     }
 
     func testFilterGespeichert() {
         XCTAssertEqual(PlaetzeLogik.filterGespeichert(.offen), "Die Suche gilt jetzt für alle.")
         XCTAssertEqual(
-            PlaetzeLogik.filterGespeichert(Suchfilter(von: nil, bis: 16, fuer: "female")),
+            PlaetzeLogik.filterGespeichert(Suchfilter(von: nil, bis: 16, fuer: "weiblich")),
             "Die Suche ist jetzt eingeschränkt: bis LK 16 · Damen."
         )
     }
@@ -133,7 +133,7 @@ final class SuchfilterTests: XCTestCase {
 
     func testLkNormalisieren() {
         XCTAssertEqual(LkEingabe.normalisiert("14.5"), "LK14,5")
-        XCTAssertEqual(LkEingabe.normalisiert("lk 12"), "LK12")
+        XCTAssertEqual(LkEingabe.normalisiert("lk 12"), "LK12,0")
         XCTAssertEqual(LkEingabe.normalisiert("LK18,4"), "LK18,4")
         XCTAssertEqual(LkEingabe.normalisiert("  "), "")
         XCTAssertNil(LkEingabe.normalisiert("26"))
@@ -142,7 +142,7 @@ final class SuchfilterTests: XCTestCase {
     func testLkFehler() {
         XCTAssertNil(LkEingabe.fehler(""))
         XCTAssertNil(LkEingabe.fehler("18,4"))
-        XCTAssertEqual(LkEingabe.fehler("18,45"), LkEingabe.fehlerText)
+        XCTAssertEqual(LkEingabe.fehler("18,45"), LkEingabe.textNachkomma)
         XCTAssertEqual(LkEingabe.beschriftung, "LK oder geschätzte LK")
     }
 
@@ -150,15 +150,15 @@ final class SuchfilterTests: XCTestCase {
 
     private func spiel(_ zusatz: [String: Any]) throws -> OffenesSpiel {
         var json: [String: Any] = [
-            "booking_id": "o1", "starts_at": "2026-09-29T15:00:00Z", "ends_at": "2026-09-29T16:00:00Z",
-            "court_name": "Platz 2", "type_name": "Einzel", "owner_name": "Erika", "players": [], "frei": 1,
+            "belegung_id": "o1", "beginn": "2026-09-29T15:00:00Z", "ende": "2026-09-29T16:00:00Z",
+            "platz_name": "Platz 2", "art_name": "Einzel", "bucher_name": "Erika", "spieler": [], "frei": 1,
         ]
         json.merge(zusatz) { $1 }
         return try JSONDecoder().decode(OffenesSpiel.self, from: JSONSerialization.data(withJSONObject: json))
     }
 
     func testOffenesSpielMitFilter() throws {
-        let o = try spiel(["lk_von": 10, "lk_bis": 16.5, "fuer": "male"])
+        let o = try spiel(["lk_von": 10, "lk_bis": 16.5, "fuer": "maennlich"])
         XCTAssertEqual(SpieleLogik.filterZusatz(o), "LK 10–16,5 · Herren")
     }
 
@@ -170,15 +170,15 @@ final class SuchfilterTests: XCTestCase {
 
     private func belegung(_ zusatz: [String: Any]) throws -> TagesBelegung {
         var json: [String: Any] = [
-            "booking_id": "b1", "court_id": "c1", "starts_at": "2026-09-29T15:00:00Z", "ends_at": "2026-09-29T16:00:00Z",
-            "partner_wanted": true, "frei": 1,
+            "belegung_id": "b1", "platz_id": "c1", "beginn": "2026-09-29T15:00:00Z", "ende": "2026-09-29T16:00:00Z",
+            "sucht_mitspieler": true, "frei": 1,
         ]
         json.merge(zusatz) { $1 }
         return try JSONDecoder().decode(TagesBelegung.self, from: JSONSerialization.data(withJSONObject: json))
     }
 
     func testTagesBelegungFilter() throws {
-        let b = try belegung(["partner_lk_von": NSNull(), "partner_lk_bis": 16, "partner_fuer": "female"])
+        let b = try belegung(["suche_lk_von": NSNull(), "suche_lk_bis": 16, "suche_fuer": "weiblich"])
         XCTAssertEqual(b.suchfilter, Suchfilter(vonZehntel: 10, bisZehntel: 160, fuer: .female))
         XCTAssertEqual(Verwalten.suchtText(b), "Hier wird noch ein Mitspieler gesucht. Eingeschränkt: bis LK 16 · Damen.")
         XCTAssertEqual(try belegung([:]).suchfilter, .offen)

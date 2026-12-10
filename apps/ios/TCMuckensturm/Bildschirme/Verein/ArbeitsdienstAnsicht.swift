@@ -1,10 +1,10 @@
 /**
  * Arbeitsdienst, der dritte Reiter von "Verein"
  *
- * Oben der eigene Stand des Jahres (my_work_duty) mit Balken, darunter die
- * kommenden Einsaetze - Veranstaltungen der Art "arbeitsdienst" mit den
+ * Oben der eigene Stand des Jahres (mein_arbeitsdienst) mit Balken, darunter die
+ * kommenden Einsaetze - Veranstaltungen der Art "arbeitseinsatz" mit den
  * Stunden, die es dafuer gibt -, ganz unten was schon gutgeschrieben ist
- * (my_work_duty_entries). Ein Einsatz fuehrt ins Detail der Veranstaltung,
+ * (Gutschriften aus mein_arbeitsdienst). Ein Einsatz fuehrt ins Detail der Veranstaltung,
  * dort meldet man sich an. Aus dem Konto fuehrt die Zeile "Arbeitsdienst"
  * hierher.
  *
@@ -58,11 +58,11 @@ struct ArbeitsdienstAnsicht: View {
                 FehlerZeile(text: f, erneut: erneut)
             }
         } else if let d = stand.wert ?? nil {
-            let soll = d.requiredHours ?? 0
-            let ist = d.completedHours ?? 0
+            let soll = d.stand.soll
+            let ist = d.stand.ist
             // Wie im Entwurf: Karte mit Ring, in der Mitte "4 / 10 h", darunter der Satz.
             VStack(spacing: 14) {
-                Text("Dein Stand \(d.year.map(String.init) ?? "")")
+                Text("Dein Stand \(d.jahr.map(String.init) ?? "")")
                     .font(.footnote.weight(.bold))
                     .tracking(0.8)
                     .textCase(.uppercase)
@@ -161,21 +161,21 @@ struct ArbeitsdienstAnsicht: View {
             }
             ZeilenStapel(daten: eintraege.wert ?? [], einzug: 46) { e in
                 HStack(spacing: 14) {
-                    Image(systemName: e.bestaetigt == true ? "checkmark" : "clock")
+                    Image(systemName: "checkmark")
                         .font(.system(size: 15, weight: .bold))
-                        .foregroundStyle(e.bestaetigt == true ? Farbe.greenInk : Farbe.ink2)
+                        .foregroundStyle(Farbe.greenInk)
                         .frame(width: 32, height: 32)
-                        .background(e.bestaetigt == true ? Farbe.green.opacity(0.14) : Farbe.chip, in: Circle())
+                        .background(Farbe.green.opacity(0.14), in: Circle())
                         .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(Platzplan.nichtLeer(e.description) ?? "Arbeitsdienst").font(.body.weight(.semibold)).foregroundStyle(Farbe.ink)
+                        Text(ArbeitsdienstLogik.titel(e)).font(.body.weight(.semibold)).foregroundStyle(Farbe.ink)
                         Text(ArbeitsdienstLogik.zeile(e)).font(.subheadline).foregroundStyle(Farbe.ink2)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    Text("\(Veranstaltungen.stundenText(e.hours ?? 0)) h")
+                    Text(ArbeitsdienstLogik.stunden(e))
                         .font(.body.weight(.bold))
                         .monospacedDigit()
-                        .foregroundStyle(e.bestaetigt == true ? Farbe.ink : Farbe.muted)
+                        .foregroundStyle(Farbe.ink)
                 }
                 .padding(.vertical, 12)
                 .accessibilityElement(children: .combine)
@@ -189,10 +189,10 @@ struct ArbeitsdienstAnsicht: View {
 
     private func laden(_ art: Art) async {
         if art == .nachladen { aktualisiert = true }
-        let d = Vereinsdaten(client: sitzung.client)
+        let d = Vereinsdaten(sitzung.rpc)
         let jahr = ArbeitsdienstLogik.jahr(Date())
         async let stand = Abschnitt.von { try await d.arbeitsdienst() }
-        async let einsaetze = Abschnitt.von { try await d.veranstaltungen().filter { $0.kind == "arbeitsdienst" } }
+        async let einsaetze = Abschnitt.von { try await d.veranstaltungen().filter { $0.art == "arbeitseinsatz" } }
         async let eintraege = Abschnitt.von { try await d.arbeitsdienstEintraege(jahr: jahr) }
         inhalt = await ArbeitsdienstInhalt(stand: stand, einsaetze: einsaetze, eintraege: eintraege)
         aktualisiert = false
@@ -205,15 +205,20 @@ enum ArbeitsdienstLogik {
         Int(Zeit.berlinDay(jetzt).prefix(4)) ?? 0
     }
 
-    /// "15.03. · bestätigt von Uwe Engel" bzw. "15.03. · noch nicht bestätigt"
+    /// "15.03." - der Tag des Eintrags (meine_arbeitsstunden kennt keine Bestaetigung mehr).
     static func zeile(_ e: ArbeitsdienstEintrag) -> String {
-        let datum = e.workedOn.map { tag -> String in
-            let teile = tag.split(separator: "-")
-            return teile.count == 3 ? "\(teile[2]).\(teile[1])." : tag
-        }
-        let stand = e.bestaetigt == true
-            ? (Platzplan.nichtLeer(e.erfasstVon).map { "bestätigt von \($0)" } ?? "bestätigt")
-            : "noch nicht bestätigt"
-        return [datum, stand].compactMap { $0 }.joined(separator: " · ")
+        guard let tag = e.tag else { return "" }
+        let teile = tag.prefix(10).split(separator: "-")
+        return teile.count == 3 ? "\(teile[2]).\(teile[1])." : tag
+    }
+
+    /// Titel eines Eintrags; ohne Beschreibung "Arbeitsdienst".
+    static func titel(_ e: ArbeitsdienstEintrag) -> String {
+        Platzplan.nichtLeer(e.beschreibung) ?? "Arbeitsdienst"
+    }
+
+    /// "4 h" - Stunden sind ganze Zahlen (Entscheidung vom 10.12.2026).
+    static func stunden(_ e: ArbeitsdienstEintrag) -> String {
+        "\(e.stundenText) h"
     }
 }

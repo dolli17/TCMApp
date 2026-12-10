@@ -29,7 +29,7 @@ final class SitzungTests: XCTestCase {
 
     private func zugang(_ zugang: Bool, grund: String? = nil, onboarding: Bool = false) {
         let g = grund.map { "\"\($0)\"" } ?? "null"
-        a.setze("mein_zugang", json: #"[{"zugang":\#(zugang),"grund":\#(g),"onboarding_offen":\#(onboarding)}]"#)
+        a.setze("ich", json: #"{"zugang":\#(zugang),"grund":\#(g),"onboarding_offen":\#(onboarding),"person":{"id":"e2e00000-0000-4000-8000-000000000002","vorname":"Noah","nachname":"Brandt"}}"#)
     }
 
     // MARK: - Start
@@ -43,8 +43,8 @@ final class SitzungTests: XCTestCase {
     func testMitZugangInDieTabs() async {
         let s = await gestartet()
         XCTAssertEqual(s.ziel, .tabs)
-        XCTAssertEqual(a.aufrufe("mein_zugang").count, 1)
-        XCTAssertEqual(a.aufrufe("mein_zugang").first?.kopf["Authorization"], "Bearer \(Beispiel.sitzung().accessToken)")
+        XCTAssertEqual(a.aufrufe("ich").count, 1)
+        XCTAssertEqual(a.aufrufe("ich").first?.kopf["Authorization"], "Bearer \(Beispiel.sitzung().accessToken)")
     }
 
     func testOffenesOnboarding() async {
@@ -60,29 +60,24 @@ final class SitzungTests: XCTestCase {
 
     /// Kein Zugang: der Hinweis bleibt stehen, die Sitzung ist trotzdem weg.
     func testKeinZugangMeldetAb() async {
-        zugang(false, grund: "ausgetreten")
+        zugang(false, grund: "geloescht")
         let s = await gestartet()
-        XCTAssertEqual(s.ziel, .keinZugang(ZugangsGrund(wert: "ausgetreten")))
+        XCTAssertEqual(s.ziel, .keinZugang(ZugangsGrund(wert: "geloescht")))
         await warte { self.a.speicher.istLeer }
         XCTAssertTrue(a.speicher.istLeer, "Der naechste Start beginnt bei der Anmeldung")
         await warte(hoechstens: 0.3) { false }
-        XCTAssertEqual(s.ziel, .keinZugang(ZugangsGrund(wert: "ausgetreten")), "Das Abmelden verdraengt den Hinweis nicht")
+        XCTAssertEqual(s.ziel, .keinZugang(ZugangsGrund(wert: "geloescht")), "Das Abmelden verdraengt den Hinweis nicht")
         s.zurAnmeldung()
         XCTAssertEqual(s.ziel, .anmelden)
     }
 
-    /// Faellt mein_zugang aus (Netz, Serverfehler), sperrt die App niemanden aus.
+    /// Faellt ich() aus (Netz, Serverfehler), sperrt die App niemanden aus.
     func testZugangNichtLesbar() async {
-        a.setze("mein_zugang", .netzfehler(.notConnectedToInternet))
+        a.setze("ich", .netzfehler(.notConnectedToInternet))
         var s = await gestartet()
         XCTAssertEqual(s.ziel, .tabs)
         a = Attrappe()
-        a.setze("mein_zugang", .fehler("P0001", "Kaputt.", status: 500))
-        s = await gestartet()
-        XCTAssertEqual(s.ziel, .tabs)
-        // Keine Zeile: wie Zugang ohne Onboarding.
-        a = Attrappe()
-        a.setze("mein_zugang", json: "[]")
+        a.setze("ich", .fehler("P0001", "Kaputt.", status: 500))
         s = await gestartet()
         XCTAssertEqual(s.ziel, .tabs)
     }
@@ -95,7 +90,7 @@ final class SitzungTests: XCTestCase {
         let erneuern = try XCTUnwrap(a.anfragen.first { $0.pfad == "/auth/v1/token" })
         XCTAssertEqual(erneuern.abfrage, "grant_type=refresh_token")
         let erste = try XCTUnwrap(a.anfragen.firstIndex { $0.pfad == "/auth/v1/token" })
-        let frage = try XCTUnwrap(a.anfragen.firstIndex { $0.rpc == "mein_zugang" })
+        let frage = try XCTUnwrap(a.anfragen.firstIndex { $0.rpc == "ich" })
         XCTAssertLessThan(erste, frage, "Erst erneuern, dann fragen")
     }
 
@@ -107,7 +102,7 @@ final class SitzungTests: XCTestCase {
         let da = await warte { s.ziel == .anmelden }
         XCTAssertTrue(da, "Ziel: \(s.ziel)")
         XCTAssertTrue(a.speicher.istLeer)
-        XCTAssertTrue(a.aufrufe("mein_zugang").isEmpty, "Ohne gueltige Sitzung wird nicht gefragt")
+        XCTAssertTrue(a.aufrufe("ich").isEmpty, "Ohne gueltige Sitzung wird nicht gefragt")
     }
 
     /**
@@ -127,7 +122,7 @@ final class SitzungTests: XCTestCase {
             await warte(hoechstens: 0.3) { false }
             XCTAssertEqual(s.ziel, .tabs)
             XCTAssertFalse(a.speicher.istLeer)
-            XCTAssertTrue(a.aufrufe("mein_zugang").isEmpty)
+            XCTAssertTrue(a.aufrufe("ich").isEmpty)
         }
     }
 
@@ -181,10 +176,10 @@ final class SitzungTests: XCTestCase {
         let da = await warte { s.ziel == .anmelden }
         XCTAssertTrue(da, "Ziel: \(s.ziel)")
         XCTAssertTrue(a.speicher.istLeer)
-        XCTAssertEqual(a.letzte("remove_push_token") as? [String: String], ["p_token": "ab01"])
-        XCTAssertEqual(a.aufrufe("remove_push_token").first?.kopf["Authorization"], "Bearer \(Beispiel.sitzung().accessToken)")
+        XCTAssertEqual(a.letzte("push_geraet_abmelden") as? [String: String], ["p_token": "ab01"])
+        XCTAssertEqual(a.aufrufe("push_geraet_abmelden").first?.kopf["Authorization"], "Bearer \(Beispiel.sitzung().accessToken)")
         XCTAssertNil(UserDefaults.standard.string(forKey: PushZentrale.markeSchluessel))
-        let marke = try XCTUnwrap(a.anfragen.firstIndex { $0.rpc == "remove_push_token" })
+        let marke = try XCTUnwrap(a.anfragen.firstIndex { $0.rpc == "push_geraet_abmelden" })
         let logout = try XCTUnwrap(a.anfragen.firstIndex { $0.pfad == "/auth/v1/logout" })
         XCTAssertLessThan(marke, logout)
     }

@@ -21,7 +21,7 @@ struct VeranstaltungenAnsicht: View {
     var body: some View {
         let jetzt = Date()
         // Arbeitsdienste haben ihren eigenen Reiter.
-        let liste = (events ?? []).filter { $0.kind != "arbeitsdienst" }
+        let liste = (events ?? []).filter { $0.art != "arbeitseinsatz" }
         let gruppen = Veranstaltungen.eventMonatsGruppen(liste, now: jetzt, vergangen: vergangen)
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
@@ -77,7 +77,7 @@ struct VeranstaltungenAnsicht: View {
 
     private func laden(_ art: Art) async {
         if art == .nachladen { aktualisiert = true }
-        let d = Vereinsdaten(client: sitzung.client)
+        let d = Vereinsdaten(sitzung.rpc)
         do {
             events = try await d.veranstaltungen()
             fehler = nil

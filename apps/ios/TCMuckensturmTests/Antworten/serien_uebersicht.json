@@ -1,0 +1,26 @@
+[
+ {
+  "id": "e114751e-2ebd-42a6-b5a4-544e410805c0",
+  "platz_name": "Platz 8",
+  "art_name": "Training",
+  "titel": "Jugendtraining",
+  "wochentag": 2,
+  "beginn": "18:30:00",
+  "ende": "20:00:00",
+  "gueltig_ab": "2026-11-10",
+  "gueltig_bis": "2027-01-09",
+  "kuenftige": 8
+ },
+ {
+  "id": "e114751e-2ebd-42a6-b5a4-544e410805c1",
+  "platz_name": "Platz 1",
+  "art_name": "Verbandsspiel",
+  "titel": "Herren 30",
+  "wochentag": 6,
+  "beginn": "09:00:00",
+  "ende": "13:00:00",
+  "gueltig_ab": "2026-11-10",
+  "gueltig_bis": "2027-01-09",
+  "kuenftige": 4
+ }
+]

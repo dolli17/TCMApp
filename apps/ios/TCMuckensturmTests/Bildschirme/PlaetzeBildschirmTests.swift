@@ -20,23 +20,23 @@ final class PlaetzeBildschirmTests: BildschirmTestfall {
         }
         XCTAssertEqual(
             Set(a.rpcs),
-            // Die Glocke steht wie auf allen Tabs auch hier: my_unread_notification_count.
-            ["courts_aktiv", "day_schedule", "my_booking_quota", "booking_settings", "booking_types_aktiv", "member_directory", "ich",
-             "my_unread_notification_count"]
+            // Die Glocke steht wie auf allen Tabs auch hier: meine_ungelesenen.
+            ["plaetze_aktiv", "tagesplan", "mein_kontingent", "buchungsregeln", "belegungsarten_aktiv", "verzeichnis", "ich",
+             "meine_ungelesenen"]
         )
-        XCTAssertEqual(a.letzte("member_directory")?["p_query"] as? String, "")
-        XCTAssertEqual(Set(a.aufrufe("booking_types_aktiv").compactMap { $0.text("p_applies_to") }), ["booking", "blocking"])
+        XCTAssertNil(a.letzte("verzeichnis")?["p_suche"], "Das ganze Verzeichnis, gesucht wird in der App")
+        XCTAssertEqual(Set(a.aufrufe("belegungsarten_aktiv").compactMap { $0.text("p_sorte") }), ["buchung", "sperrung"])
     }
 
     func testBelegungLeer() async {
         let a = Attrappe()
-        a.setze("day_schedule", json: "[]")
+        a.setze("tagesplan", json: "[]")
         await pruefe("plaetze-raster-leer", schemata: [.hell], erwartet: ["Plätze", "Platz 1"], nicht: ["Jugendtraining"]) { plaetze(a) }
     }
 
     func testBelegungFehler() async {
         let a = Attrappe()
-        a.setze("day_schedule", .fehler("P0001", "Der Plan ist gerade nicht lesbar."))
+        a.setze("tagesplan", .fehler("P0001", "Der Plan ist gerade nicht lesbar."))
         await pruefe("plaetze-raster-fehler", schemata: [.dunkel], erwartet: ["Plätze", "Der Plan ist gerade nicht lesbar.", "Noch einmal"]) {
             plaetze(a)
         }
@@ -58,7 +58,7 @@ final class PlaetzeBildschirmTests: BildschirmTestfall {
     func testSpiele() async {
         let a = Attrappe()
         await pruefe("plaetze-spiele", erwartet: ["Plätze", "Platz 3", "Platz 5", "Julia Stein", "Mitspielen"]) { plaetze(a, .spiele) }
-        XCTAssertEqual(Set(a.rpcs), ["ich", "my_bookings", "open_matches", "my_unread_notification_count"])
+        XCTAssertEqual(Set(a.rpcs), ["ich", "meine_buchungen", "offene_spiele", "meine_ungelesenen"])
     }
 
     func testSpieleOffeneZuerst() async {
@@ -68,8 +68,8 @@ final class PlaetzeBildschirmTests: BildschirmTestfall {
 
     func testSpieleLeer() async {
         let a = Attrappe()
-        a.setze("my_bookings", json: "[]")
-        a.setze("open_matches", json: "[]")
+        a.setze("meine_buchungen", json: "[]")
+        a.setze("offene_spiele", json: "[]")
         await pruefe("plaetze-spiele-leer", schemata: [.hell], erwartet: ["Plätze"], nicht: ["Julia Stein"]) { plaetze(a, .spiele) }
     }
 
@@ -84,7 +84,7 @@ final class PlaetzeBildschirmTests: BildschirmTestfall {
     /// Ein geladenes Modell fuer morgen - dann liegt kein Termin in der Vergangenheit.
     private func modell(_ a: Attrappe, platzrechte: Bool = false) async -> PlaetzeModell {
         if platzrechte { a.setze("ich", json: Beispiel.text("ich-admin")!) }
-        let m = PlaetzeModell(client: a.client())
+        let m = PlaetzeModell(rpc: { Rpc(client: a.client()) })
         m.datum = Beispiel.tag(1)
         await m.laden()
         XCTAssertNil(m.ladeFehler)
@@ -94,7 +94,7 @@ final class PlaetzeBildschirmTests: BildschirmTestfall {
     }
 
     private func belegung(_ m: PlaetzeModell, _ endung: String) throws -> TagesBelegung {
-        try XCTUnwrap(m.belegung.first { $0.bookingId.hasSuffix(endung) }, "Belegung …\(endung) fehlt")
+        try XCTUnwrap(m.belegung.first { $0.belegungId.hasSuffix(endung) }, "Belegung …\(endung) fehlt")
     }
 
     private func blatt(
@@ -126,7 +126,7 @@ final class PlaetzeBildschirmTests: BildschirmTestfall {
     /// Kontingent aufgebraucht: statt des Blatts erscheint der Hinweis.
     func testBuchenOhneKontingent() async {
         let a = Attrappe()
-        a.setze("my_booking_quota", json: #"[{"used":3,"allowed":3}]"#)
+        a.setze("mein_kontingent", json: #"[{"belegt":3,"erlaubt":3}]"#)
         let m = await modell(a)
         m.buchenAuf(m.plaetze[4], minute: 10 * 60)
         XCTAssertNil(m.fenster)
@@ -165,7 +165,7 @@ final class PlaetzeBildschirmTests: BildschirmTestfall {
     /// Ein Serientermin (Training) mit Platzrechten.
     func testBlattSerientermin() async throws {
         let m = await modell(Attrappe(), platzrechte: true)
-        let b = try XCTUnwrap(m.belegung.first { $0.seriesId != nil })
+        let b = try XCTUnwrap(m.belegung.first { $0.serieId != nil })
         await blatt("plaetze-serientermin", m, .verwalten(belegung: b, platzName: "Platz 8", tag: m.datum), erwartet: ["Platz 8", "Jugendtraining"], schemata: [.hell])
     }
 
@@ -181,9 +181,9 @@ final class PlaetzeBildschirmTests: BildschirmTestfall {
         let a = Attrappe()
         let m = await modell(a)
         let b = try belegung(m, "0001")
-        a.setze("cancel_booking", .fehler("P0002", "Diese Buchung gibt es nicht.", status: 500))
+        a.setze("buchung_stornieren", .fehler("P0002", "Diese Buchung gibt es nicht.", status: 500))
         m.fenster = .verwalten(belegung: b, platzName: "Platz 1", tag: m.datum)
-        await m.stornieren(b.bookingId, grund: "")
+        await m.stornieren(b.belegungId, grund: "")
         XCTAssertEqual(m.fensterFehler, "Diese Buchung gibt es nicht.")
         XCTAssertNotNil(m.fenster, "Das Blatt bleibt offen")
         await blatt("plaetze-aktion-fehler", m, try XCTUnwrap(m.fenster), erwartet: ["Diese Buchung gibt es nicht."], schemata: [.hell])
@@ -217,7 +217,7 @@ final class PlaetzeBildschirmTests: BildschirmTestfall {
         let m = await modell(Attrappe())
         let b = try belegung(m, "0001")
         m.fenster = .verwalten(belegung: b, platzName: "Platz 1", tag: m.datum)
-        let lauf = Task { await m.stornieren(b.bookingId, grund: "") }
+        let lauf = Task { await m.stornieren(b.belegungId, grund: "") }
         let grau = await warte { m.erledigt != nil }
         XCTAssertTrue(grau, "Der Knopf zeigt „Storniert“ nicht")
         m.schliesseFenster()

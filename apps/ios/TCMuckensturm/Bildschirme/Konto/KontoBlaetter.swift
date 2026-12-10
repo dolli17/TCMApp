@@ -1,11 +1,11 @@
 /**
  * Die Blaetter des Kontos
  *
- * Meine Daten und Notfallkontakt (Stammdatenformular.tsx), Tennis (wie der
- * Onboarding-Schritt, TennisLogik; in einer Mannschaft dazu der Schalter
- * fuer die Telefonnummer), Einwilligungen (MerkmaleKarte.tsx),
- * Bankverbindung & Mandat (MandatAnsicht), Passwort aendern und die
- * Kuendigung (KontoloeschungFormular.tsx).
+ * Meine Daten und Notfallkontakt (person_aendern), Tennis (LK und
+ * nuLiga-ID, TennisLogik), Einwilligungen (meine_merkmale),
+ * Bankverbindung & Mandat (mein_mandat), Passwort aendern und am Ende
+ * Kuendigen (Mitglied) bzw. Konto loeschen (ohne Mitgliedschaft), wie
+ * KontoBlaetter.kt der Android-App. Alles fuer die Person im Umschalter.
  *
  * Gestaltet nach dem Entwurf "hell und luftig": eigene Seiten mit rundem
  * Zurueck oben, Felder mit dem Etikett oben, unten gross "Speichern". Ein
@@ -26,7 +26,7 @@ struct KontoBlattInhalt: View {
     let geaendert: () -> Void
     let erneut: () -> Void
 
-    private var daten: Kontodaten { Kontodaten(client: sitzung.client) }
+    private var daten: Kontodaten { Kontodaten(sitzung.rpc) }
     /// Nach dem Speichern zeigt der Knopf kurz "Gespeichert", dann schliesst das Blatt.
     @State private var erledigt = false
 
@@ -51,7 +51,7 @@ struct KontoBlattInhalt: View {
             case .bank:
                 FormBlatt(titel: titel, grosserTitel: true, zu: zu) { bank }
             case .passwort: PasswortAendern(zu: zu, gespeichert: mitHaken)
-            case .loeschen: KuendigungFormular(daten: daten, zu: zu)
+            case .loeschen: EndeFormular(profil: inhalt?.profil.wert ?? nil, daten: daten, zu: zu, geaendert: geaendert)
             }
         }
         .presentationDragIndicator(.visible)
@@ -66,7 +66,7 @@ struct KontoBlattInhalt: View {
         case .einwilligungen: "Einwilligungen"
         case .bank: "Bankverbindung & Mandat"
         case .passwort: "Passwort ändern"
-        case .loeschen: Kontoloeschung.titel
+        case .loeschen: (inhalt?.profil.wert ?? nil)?.mitglied == false ? KontoLoeschen.titel : Kuendigung.titel
         }
     }
 
@@ -78,21 +78,21 @@ struct KontoBlattInhalt: View {
                 Stammdatenformular(
                     titel: titel,
                     erklaerung: "Änderungen sind sofort für den Verein sichtbar.",
-                    kopf: .person(name: "\(p.firstName ?? "") \(p.lastName ?? "")", initialen: KontoLogik.initialen(vorname: p.firstName ?? "", nachname: p.lastName ?? "")),
+                    kopf: .person(name: "\(p.vorname) \(p.nachname)", initialen: KontoLogik.initialen(vorname: p.vorname, nachname: p.nachname)),
                     reihen: [
-                        [.init(name: "first_name", label: "Vorname", inhalt: .givenName, gross: .words),
-                         .init(name: "last_name", label: "Nachname", inhalt: .familyName, gross: .words)],
-                        [.init(name: "title", label: "Titel (freiwillig)", inhalt: .namePrefix)],
-                        [.init(name: "phone", label: "Telefon", inhalt: .telephoneNumber, tastatur: .phonePad),
-                         .init(name: "mobile", label: "Mobil", inhalt: .telephoneNumber, tastatur: .phonePad)],
-                        [.init(name: "street", label: "Straße und Hausnummer", inhalt: .streetAddressLine1, gross: .words)],
-                        [.init(name: "postcode", label: "PLZ", inhalt: .postalCode, tastatur: .numberPad, breite: 110),
-                         .init(name: "city", label: "Ort", inhalt: .addressCity, gross: .words)],
+                        [.init(name: "vorname", label: "Vorname", inhalt: .givenName, gross: .words),
+                         .init(name: "nachname", label: "Nachname", inhalt: .familyName, gross: .words)],
+                        [.init(name: "titel", label: "Titel (freiwillig)", inhalt: .namePrefix)],
+                        [.init(name: "telefon", label: "Telefon", inhalt: .telephoneNumber, tastatur: .phonePad),
+                         .init(name: "mobil", label: "Mobil", inhalt: .telephoneNumber, tastatur: .phonePad)],
+                        [.init(name: "strasse", label: "Straße und Hausnummer", inhalt: .streetAddressLine1, gross: .words)],
+                        [.init(name: "plz", label: "PLZ", inhalt: .postalCode, tastatur: .numberPad, breite: 110),
+                         .init(name: "ort", label: "Ort", inhalt: .addressCity, gross: .words)],
                     ],
-                    gesperrt: [("E-Mail", sitzung.client.auth.currentUser?.email ?? "")].filter { !$0.1.isEmpty },
-                    werte: p.werte,
+                    gesperrt: [("E-Mail", p.email ?? "")].filter { !$0.1.isEmpty },
+                    werte: p.formWerte,
                     zu: zu,
-                    speichern: { neu in await daten.speichereProfil(neu: neu, alt: p.werte) },
+                    speichern: { neu in await daten.speichereProfil(neu: neu.mapValues { Optional($0) }, alt: p.felder) },
                     gespeichert: mitHaken
                 )
             } else {
@@ -101,14 +101,14 @@ struct KontoBlattInhalt: View {
                     erklaerung: nil,
                     kopf: .einleitung(symbol: "phone", text: "Wen sollen wir anrufen, wenn auf der Anlage etwas passiert?"),
                     reihen: [
-                        [.init(name: "emergency_contact_name", label: "Name", inhalt: .name, gross: .words)],
-                        [.init(name: "emergency_contact_phone", label: "Telefon", inhalt: .telephoneNumber, tastatur: .phonePad)],
-                        [.init(name: "emergency_contact_relation", label: "Verhältnis", platzhalter: "etwa Mutter, Partner")],
+                        [.init(name: "notfall_name", label: "Name", inhalt: .name, gross: .words)],
+                        [.init(name: "notfall_telefon", label: "Telefon", inhalt: .telephoneNumber, tastatur: .phonePad)],
+                        [.init(name: "notfall_beziehung", label: "Verhältnis", platzhalter: "etwa Mutter, Partner")],
                     ],
                     gesperrt: [],
-                    werte: p.werte,
+                    werte: p.formWerte,
                     zu: zu,
-                    speichern: { neu in await daten.speichereNotfallkontakt(neu) },
+                    speichern: { neu in await daten.speichereProfil(neu: neu.mapValues { Optional($0) }, alt: p.felder) },
                     gespeichert: mitHaken
                 )
             }
@@ -124,26 +124,17 @@ struct KontoBlattInhalt: View {
 
     // MARK: - Tennis
 
-    /// Erst wenn my_onboarding() geladen ist; sonst wuerde Speichern Leeres schicken.
+    /// Erst wenn mein_profil() geladen ist; sonst wuerde Speichern Leeres schicken.
     @ViewBuilder private var tennis: some View {
-        if let f = inhalt?.tennis.fehler {
+        if let f = inhalt?.profil.fehler {
             FormBlatt(titel: TennisLogik.titel, zu: zu) {
                 FehlerZeile(text: f, erneut: Erneut(laeuft: false, aktion: erneut))
             }
         } else {
-            // Nur wer in einer Mannschaft ist, bekommt den Telefon-Schalter (set_team_phone_visible).
-            let telefonVorher = (inhalt?.mannschaft.wert ?? nil)?.telefonSichtbar
             TennisFormular(
-                stand: inhalt?.tennis.wert ?? nil,
-                telefonSichtbar: telefonVorher,
-                mannschaft: (inhalt?.profil.wert ?? nil)?.teamName,
+                profil: inhalt?.profil.wert ?? nil,
                 zu: zu,
-                speichern: { lk, nuliga, interesse, telefon in
-                    let r = await Onboardingdaten(client: sitzung.client)
-                        .speichereTennis(lk: lk, nuligaId: nuliga, mannschaftInteresse: interesse)
-                    guard r.ok, let telefon, telefon != telefonVorher else { return r }
-                    return await Mannschaftsdaten(client: sitzung.client).setzeTelefonSichtbar(telefon)
-                },
+                speichern: { lk, nuliga in await daten.speichereTennis(lk: lk, nuligaId: nuliga) },
                 gespeichert: mitHaken
             )
         }
@@ -165,7 +156,7 @@ struct KontoBlattInhalt: View {
     @ViewBuilder private var bank: some View {
         if let f = inhalt?.mandat.fehler {
             FehlerZeile(text: f, erneut: Erneut(laeuft: false, aktion: erneut))
-        } else if let m = inhalt?.mandat.wert ?? nil {
+        } else if let alles = inhalt?.mandat.wert ?? nil, let m = alles.mandat {
             // Wie im Entwurf: oben die Karte mit IBAN und "Mandat aktiv", darunter die Angaben.
             VStack(alignment: .leading, spacing: 18) {
                 HStack {
@@ -173,14 +164,14 @@ struct KontoBlattInhalt: View {
                     Spacer()
                     Pille(text: "Mandat aktiv", ton: .gruen)
                 }
-                Text(KontoLogik.ibanMaskiert(m))
+                Text(KontoLogik.ibanMaskiert(alles))
                     .font(.system(size: 22, weight: .bold))
                     .tracking(1)
                     .monospacedDigit()
                     .foregroundStyle(Farbe.ink)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
-                if let inhaber = m.holder, !inhaber.isEmpty {
+                if let inhaber = m.inhaber, !inhaber.isEmpty {
                     Text(inhaber).font(.subheadline).foregroundStyle(Farbe.ink2)
                 }
             }
@@ -193,7 +184,7 @@ struct KontoBlattInhalt: View {
             .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(Farbe.line, lineWidth: 1))
             KleinKopf(titel: "SEPA-Lastschriftmandat").padding(.top, 10)
             Karte {
-                let zeilen = KontoLogik.mandatZeilen(m).filter { $0.0 != "IBAN" }
+                let zeilen = KontoLogik.mandatZeilen(alles).filter { $0.0 != "IBAN" }
                 ForEach(Array(zeilen.enumerated()), id: \.offset) { i, zeile in
                     if i > 0 { Trenner() }
                     HStack(alignment: .firstTextBaseline, spacing: 12) {
@@ -205,6 +196,9 @@ struct KontoBlattInhalt: View {
                     .padding(.vertical, 14)
                     .accessibilityElement(children: .combine)
                 }
+            }
+            if let auch = KontoLogik.zahltFuerText(alles) {
+                Text(auch).font(.footnote).foregroundStyle(Farbe.ink2).padding(.horizontal, 4)
             }
             Text("Die Bankverbindung ändert der Vorstand – schreib ihm, wenn sich etwas geändert hat.")
                 .font(.footnote)
@@ -526,32 +520,25 @@ private struct Stammdatenformular: View {
 
 /// Dieselben Felder wie der Onboarding-Schritt (SchrittTennis); der Fehler steht am Feld.
 private struct TennisFormular: View {
-    let stand: OnboardingZustand.Tennis?
-    /// nil ohne Mannschaft: dann fehlt der Schalter fuer die Telefonnummer.
-    let telefonSichtbar: Bool?
-    var mannschaft: String?
+    let profil: MeinProfil?
     let zu: () -> Void
-    let speichern: (String, String, Bool, Bool?) async -> Ergebnis
+    let speichern: (String, String) async -> Ergebnis
     let gespeichert: (String) -> Void
 
     @State private var lk = ""
     @State private var nuliga = ""
-    @State private var interesse = false
-    @State private var telefon = false
     @State private var bereit = false
     @State private var meldung: Ergebnis?
     @State private var laeuft = false
 
-    @Environment(\.zuMannschaft) private var zuMannschaft
-
     private var geaendert: Bool {
         guard bereit else { return false }
-        let (l, n, i) = TennisLogik.entwurf(stand)
-        return lk != l || nuliga != n || interesse != i || (telefonSichtbar != nil && telefon != telefonSichtbar)
+        let (l, n) = TennisLogik.entwurf(profil)
+        return lk != l || nuliga != n
     }
 
     var body: some View {
-        let gespeicherteLk = TennisLogik.entwurf(stand).0
+        let gespeicherteLk = TennisLogik.entwurf(profil).lk
         FormBlatt(titel: TennisLogik.titel, geaendert: geaendert, laeuft: laeuft, speichern: absenden, zu: zu) {
             if let meldung, meldung.feld == nil {
                 FormMeldung(text: meldung.meldung, ok: meldung.ok)
@@ -600,32 +587,11 @@ private struct TennisFormular: View {
                 gross: .never
             )
             Text("\(TennisLogik.lkWarum) \(LkEingabe.hinweis)").font(.footnote).foregroundStyle(Farbe.ink2).padding(.horizontal, 4)
-            SchalterKarte(titel: TennisLogik.interesseLabel, an: $interesse, gesperrt: laeuft).padding(.top, 8)
-            if telefonSichtbar != nil {
-                KleinKopf(titel: MannschaftLogik.titel).padding(.top, 14)
-                Karte {
-                    Button {
-                        zu()
-                        zuMannschaft()
-                    } label: {
-                        SymbolZeile(symbol: "person.3", titel: mannschaft ?? MannschaftLogik.titel, neben: "Zur Mannschaft")
-                    }
-                    .buttonStyle(.plain)
-                    Trenner()
-                    Toggle(MannschaftLogik.telefonLabel, isOn: $telefon)
-                        .tint(Farbe.blue)
-                        .disabled(laeuft)
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 12)
-                }
-                Text(MannschaftLogik.telefonBeschreibung).font(.footnote).foregroundStyle(Farbe.ink2).padding(.horizontal, 4)
-            }
         }
         // Der Entwurf startet beim gespeicherten Stand.
         .onAppear {
             guard !bereit else { return }
-            (lk, nuliga, interesse) = TennisLogik.entwurf(stand)
-            telefon = telefonSichtbar ?? false
+            (lk, nuliga) = TennisLogik.entwurf(profil)
             bereit = true
         }
     }
@@ -642,7 +608,7 @@ private struct TennisFormular: View {
         guard !laeuft else { return }
         laeuft = true
         Task {
-            let r = await speichern(lk, nuliga, interesse, telefonSichtbar == nil ? nil : telefon)
+            let r = await speichern(lk, nuliga)
             laeuft = false
             if r.ok {
                 gespeichert(r.meldung)
@@ -713,21 +679,21 @@ private struct Einwilligungen: View {
         case .jaNein:
             EmptyView()
         case .einzelwahl:
-            ForEach(Array(m.optionen.enumerated()), id: \.element.value) { i, o in
+            ForEach(Array(m.optionen.enumerated()), id: \.element.wert) { i, o in
                 if i > 0 { Rectangle().fill(Farbe.line).frame(height: 1) }
-                wahlZeile(o.label ?? o.value, an: m.werte.first?.option == o.value) {
-                    guard o.value != m.werte.first?.option else { return }
-                    ausfuehren { await daten.setzeMerkmal(code: m.code, option: o.value) }
+                wahlZeile(o.bezeichnung ?? o.wert, an: m.werte.first?.option == o.wert) {
+                    guard o.wert != m.werte.first?.option else { return }
+                    ausfuehren { await daten.setzeMerkmal(code: m.code, option: o.wert) }
                 }
             }
         case .liste:
-            ForEach(Array(m.optionen.enumerated()), id: \.element.value) { i, o in
-                let an = m.werte.contains { $0.option == o.value }
+            ForEach(Array(m.optionen.enumerated()), id: \.element.wert) { i, o in
+                let an = m.werte.contains { $0.option == o.wert }
                 if i > 0 { Rectangle().fill(Farbe.line).frame(height: 1) }
-                wahlZeile(o.label ?? o.value, an: an) {
+                wahlZeile(o.bezeichnung ?? o.wert, an: an) {
                     ausfuehren {
-                        an ? await daten.entferneMerkmal(code: m.code, option: o.value)
-                            : await daten.setzeMerkmal(code: m.code, option: o.value)
+                        an ? await daten.entferneMerkmal(code: m.code, option: o.wert)
+                            : await daten.setzeMerkmal(code: m.code, option: o.wert)
                     }
                 }
             }
@@ -737,7 +703,7 @@ private struct Einwilligungen: View {
                     "", text: Binding(get: { texte[m.code] ?? m.werte.first?.text ?? "" }, set: { texte[m.code] = $0 }),
                     prompt: Text(m.name).foregroundStyle(Farbe.muted)
                 )
-                .keyboardType(m.art == "number" ? .decimalPad : .default)
+                .keyboardType(m.art == "zahl" ? .decimalPad : .default)
                 .accessibilityLabel(m.name)
                 if let t = texte[m.code], t != (m.werte.first?.text ?? "") {
                     Button("Sichern") { ausfuehren { await daten.setzeMerkmal(code: m.code, text: t) } }
@@ -838,35 +804,66 @@ private struct PasswortAendern: View {
     }
 }
 
-// MARK: - Kuendigung
+// MARK: - Kuendigen und Konto loeschen
+
+extension MeinProfil {
+    /// Die Werte fuer die Formulare; aus nil wird der leere Text.
+    var formWerte: [String: String] { felder.mapValues { $0 ?? "" } }
+}
 
 /**
- * Erklaerung, freiwillige Nachricht und unten rot "Kündigung beantragen";
- * die Rueckfrage kommt als Action Sheet, das Destruktive oben.
+ * Am Ende des Kontos, wie EndeFormular in KontoBlaetter.kt: Wer Mitglied ist,
+ * kuendigt (immer zum 31.12.; solange der Vorstand nicht bestaetigt hat,
+ * laesst sie sich zuruecknehmen). Wer kein Mitglied ist, loescht das Konto
+ * und bestaetigt mit dem Nachnamen; was dagegen spricht, sagt
+ * konto_loeschen_pruefen. Die Rueckfrage kommt als Action Sheet.
  */
-private struct KuendigungFormular: View {
+private struct EndeFormular: View {
+    let profil: MeinProfil?
     let daten: Kontodaten
     let zu: () -> Void
+    let geaendert: () -> Void
 
-    @State private var nachricht = ""
+    @State private var text = ""
     @State private var rueckfrage = false
     @State private var laeuft = false
     @State private var meldung: Ergebnis?
     @State private var verwerfen = false
+    @State private var hindernisse: [String] = []
+
+    private var mitglied: Bool { profil?.mitglied ?? true }
+    private var stand: Kuendigung.Stand? { Kuendigung.stand(profil?.mitgliedschaft) }
+    private var zuruecknehmen: Bool { mitglied && stand?.zuruecknehmbar == true }
+    private var nurStand: Bool { mitglied && stand != nil && stand?.kuendbar == false && stand?.zuruecknehmbar == false }
+    private var fertig: Bool { meldung?.ok == true }
+
+    private var titel: String { mitglied ? Kuendigung.titel : KontoLoeschen.titel }
+    private var erklaerung: [String] { mitglied ? Kuendigung.erklaerung : KontoLoeschen.erklaerung }
+    private var aktion: String {
+        if !mitglied { return KontoLoeschen.absenden }
+        return zuruecknehmen ? Kuendigung.zuruecknehmen : Kuendigung.absenden
+    }
+    private var frage: String {
+        if !mitglied { return KontoLoeschen.bestaetigungFrage }
+        return zuruecknehmen ? Kuendigung.zuruecknehmenFrage : Kuendigung.bestaetigungFrage
+    }
+    private var bestaetigen: String {
+        if !mitglied { return KontoLoeschen.bestaetigen }
+        return zuruecknehmen ? Kuendigung.zuruecknehmenBestaetigen : Kuendigung.bestaetigen
+    }
 
     var body: some View {
-        // Wie im Entwurf: Blatt mit rotem Kicker, grossem Titel, Erklaerung, Hinweis und unten rot der Knopf.
         VStack(spacing: 0) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     HStack(alignment: .top, spacing: 12) {
                         VStack(alignment: .leading, spacing: 6) {
-                            Text("Kündigen")
+                            Text(mitglied ? "Kündigen" : "Löschen")
                                 .font(.footnote.weight(.bold))
                                 .tracking(0.6)
                                 .textCase(.uppercase)
                                 .foregroundStyle(Farbe.redInk)
-                            Text(Kontoloeschung.titel)
+                            Text(titel)
                                 .font(.system(size: 28, weight: .heavy))
                                 .tracking(-0.6)
                                 .foregroundStyle(Farbe.ink)
@@ -875,7 +872,7 @@ private struct KuendigungFormular: View {
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         RunderKnopf(symbol: "xmark", label: "Schließen", groesse: 36, farbe: Farbe.ink2) {
-                            nachricht.isEmpty || meldung?.ok == true ? zu() : (verwerfen = true)
+                            text.isEmpty || fertig ? zu() : (verwerfen = true)
                         }
                         .confirmationDialog("Änderungen verwerfen?", isPresented: $verwerfen, titleVisibility: .visible) {
                             Button("Verwerfen", role: .destructive, action: zu)
@@ -885,10 +882,13 @@ private struct KuendigungFormular: View {
                     if let meldung {
                         FormMeldung(text: meldung.meldung, ok: meldung.ok)
                     }
-                    if let erster = Kontoloeschung.erklaerung.first {
+                    if mitglied, let stand, stand.stand != .laeuft, !fertig {
+                        Text(stand.text).font(.headline).foregroundStyle(Farbe.ink)
+                    }
+                    if let erster = erklaerung.first {
                         Text(erster).font(.body).foregroundStyle(Farbe.ink).fixedSize(horizontal: false, vertical: true)
                     }
-                    ForEach(Kontoloeschung.erklaerung.dropFirst(), id: \.self) { satz in
+                    ForEach(Array(erklaerung.dropFirst()) + hindernisse, id: \.self) { satz in
                         HStack(alignment: .top, spacing: 12) {
                             Image(systemName: "info.circle").foregroundStyle(Farbe.ink2).accessibilityHidden(true)
                             Text(satz).font(.subheadline).foregroundStyle(Farbe.ink2).fixedSize(horizontal: false, vertical: true)
@@ -898,22 +898,23 @@ private struct KuendigungFormular: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .background(Farbe.chip, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                     }
-                    if meldung?.ok != true {
+                    if !fertig && !zuruecknehmen && !nurStand {
+                        let label = mitglied ? Kuendigung.grundLabel : KontoLoeschen.bestaetigungLabel
                         VStack(alignment: .leading, spacing: 8) {
-                            Text("Nachricht an den Vorstand").font(.headline).foregroundStyle(Farbe.ink)
+                            Text(label).font(.headline).foregroundStyle(Farbe.ink)
                             TextField(
                                 "", text: Binding(
-                                    get: { nachricht },
-                                    set: { nachricht = $0.utf16.count > Kontoloeschung.nachrichtMax ? String($0.prefix(Kontoloeschung.nachrichtMax)) : $0 }
+                                    get: { text },
+                                    set: { text = mitglied && $0.count > Kuendigung.grundMax ? String($0.prefix(Kuendigung.grundMax)) : $0 }
                                 ),
-                                prompt: Text("Freiwillig").foregroundStyle(Farbe.muted),
-                                axis: .vertical
+                                prompt: Text(mitglied ? "Freiwillig" : "Nachname").foregroundStyle(Farbe.muted),
+                                axis: mitglied ? .vertical : .horizontal
                             )
-                            .lineLimit(4...8)
+                            .lineLimit(mitglied ? 4...8 : 1...1)
                             .disabled(laeuft)
-                            .accessibilityLabel(Kontoloeschung.nachrichtLabel)
+                            .accessibilityLabel(label)
                             .padding(14)
-                            .frame(minHeight: 110, alignment: .topLeading)
+                            .frame(minHeight: mitglied ? 110 : 52, alignment: .topLeading)
                             .background(Farbe.chip, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                         }
                         .padding(.top, 4)
@@ -924,12 +925,12 @@ private struct KuendigungFormular: View {
                 .padding(.bottom, 20)
             }
             .scrollDismissesKeyboard(.interactively)
-            if meldung?.ok != true {
+            if !fertig && !nurStand && (mitglied || hindernisse.isEmpty) {
                 VStack {
-                    GrossKnopf(titel: Kontoloeschung.absenden, stil: .rot, laeuft: laeuft) { rueckfrage = true }
-                        .confirmationDialog(Kontoloeschung.bestaetigungFrage, isPresented: $rueckfrage, titleVisibility: .visible) {
-                            Button(Kontoloeschung.bestaetigen, role: .destructive, action: senden)
-                            Button(Kontoloeschung.abbrechen, role: .cancel) {}
+                    GrossKnopf(titel: aktion, stil: .rot, laeuft: laeuft) { rueckfrage = true }
+                        .confirmationDialog(frage, isPresented: $rueckfrage, titleVisibility: .visible) {
+                            Button(bestaetigen, role: .destructive, action: senden)
+                            Button(Kuendigung.abbrechen, role: .cancel) {}
                         }
                 }
                 .padding(.horizontal, 20)
@@ -939,10 +940,14 @@ private struct KuendigungFormular: View {
             }
         }
         .background(Farbe.bg.ignoresSafeArea())
-        .interactiveDismissDisabled(!nachricht.isEmpty && meldung?.ok != true)
+        .interactiveDismissDisabled(!text.isEmpty && !fertig)
         .sensoryFeedback(trigger: meldung) { _, neu in
             guard let neu else { return nil }
             return neu.ok ? .success : .error
+        }
+        .task {
+            guard !mitglied else { return }
+            hindernisse = (try? await daten.loeschHindernisse()) ?? []
         }
     }
 
@@ -950,9 +955,17 @@ private struct KuendigungFormular: View {
         guard !laeuft else { return }
         laeuft = true
         Task {
-            let r = await daten.beantrageKontoloeschung(nachricht)
+            let r: Ergebnis
+            if !mitglied {
+                r = await daten.kontoLoeschen(bestaetigung: text, nachname: profil?.nachname ?? "")
+            } else if zuruecknehmen {
+                r = await daten.kuendigungZuruecknehmen()
+            } else {
+                r = await daten.kuendigen(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : text)
+            }
             laeuft = false
             meldung = r
+            if r.ok { geaendert() }
         }
     }
 }

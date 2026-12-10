@@ -12,7 +12,7 @@ final class PushTests: XCTestCase {
     func testZielAusDemPfad() {
         let id = "8f0c2b1e-4a5d-4c3e-9b7a-1d2e3f4a5b6c"
         XCTAssertEqual(PushZiel.aus(["ziel": "/nachrichten"]), .nachrichten)
-        XCTAssertEqual(PushZiel.aus(["ziel": "/verein/veranstaltung/\(id)", "kind": "event_reminder", "event_id": id]),
+        XCTAssertEqual(PushZiel.aus(["ziel": "/verein/veranstaltung/\(id)", "art": "veranstaltung_erinnerung", "veranstaltung_id": id]),
                        .veranstaltung(id: id))
         XCTAssertEqual(PushZiel.aus(["ziel": "/plaetze?tag=2026-10-30"]), .plaetze(.belegung))
         XCTAssertEqual(PushZiel.aus(["ziel": "/konto"]), .tab(.konto))
@@ -37,12 +37,12 @@ final class PushTests: XCTestCase {
         XCTAssertEqual(PushZiel.ausPfad("/plaetze/gibtsnicht"), .tab(.plaetze))
     }
 
-    /// Ohne brauchbaren Pfad entscheiden event_id, dann kind.
+    /// Ohne brauchbaren Pfad entscheiden veranstaltung_id, dann art und gruppe.
     func testRueckfall() {
         let id = "8f0c2b1e-4a5d-4c3e-9b7a-1d2e3f4a5b6c"
-        XCTAssertEqual(PushZiel.aus(["event_id": id]), .veranstaltung(id: id))
-        XCTAssertEqual(PushZiel.aus(["ziel": "/gibtsnicht", "event_id": id]), .veranstaltung(id: id))
-        XCTAssertEqual(PushZiel.aus(["kind": "booking_cancelled"]), .nachrichten)
+        XCTAssertEqual(PushZiel.aus(["veranstaltung_id": id]), .veranstaltung(id: id))
+        XCTAssertEqual(PushZiel.aus(["ziel": "/gibtsnicht", "veranstaltung_id": id]), .veranstaltung(id: id))
+        XCTAssertEqual(PushZiel.aus(["art": "buchung_storniert"]), .nachrichten)
         XCTAssertNil(PushZiel.aus([:]))
         XCTAssertNil(PushZiel.aus(["ziel": "/gibtsnicht"]))
     }
@@ -53,18 +53,18 @@ final class PushTests: XCTestCase {
             XCTAssertNil(PushZiel.ausPfad(boese), boese)
         }
         XCTAssertEqual(PushZiel.ausPfad("/verein/veranstaltung/../../x"), .tab(.verein))
-        XCTAssertNil(PushZiel.aus(["event_id": "a/b"]))
-        XCTAssertNil(PushZiel.aus(["event_id": "<script>"]))
+        XCTAssertNil(PushZiel.aus(["veranstaltung_id": "a/b"]))
+        XCTAssertNil(PushZiel.aus(["veranstaltung_id": "<script>"]))
     }
 
     func testTexteNebenAps() {
         let userInfo: [AnyHashable: Any] = [
             "aps": ["alert": ["title": "T", "body": "B"], "badge": 2],
             "ziel": "/nachrichten",
-            "kind": "booking_cancelled",
+            "art": "buchung_storniert",
             "zahl": 3,
         ]
-        XCTAssertEqual(PushZiel.texte(userInfo), ["ziel": "/nachrichten", "kind": "booking_cancelled"])
+        XCTAssertEqual(PushZiel.texte(userInfo), ["ziel": "/nachrichten", "art": "buchung_storniert"])
     }
 
     func testErlaubt() {

@@ -3,13 +3,13 @@
  *
  * Oben der laufende Monat, darunter die Karte als Liste mit Zaehler: man
  * sammelt, was man genommen hat, und traegt es ueber die Leiste unten auf
- * einmal ein. Gebucht wird dabei je Artikel (record_drink_purchase), es gibt
+ * einmal ein. Gebucht wird dabei je Artikel (entnahme_buchen), es gibt
  * keinen Sammelauftrag. Schlaegt einer fehl, sagt die Meldung welcher, und
  * er bleibt zum erneuten Versuch gewaehlt. Waehrend des Sendens ist die
  * Karte gesperrt.
  *
  * "Zuletzt" zeigt die eigenen Entnahmen des Monats; zuruecknehmen geht nur
- * im Stornofenster (drink_void_window_minutes). Ein Takt alle 30 Sekunden
+ * bis stornierbar_bis (vom Server je Entnahme). Ein Takt alle 30 Sekunden
  * blendet den Knopf rechtzeitig aus - sonst tippt jemand nach zwanzig
  * Minuten auf etwas, das die Datenbank abweist.
  */
@@ -19,7 +19,6 @@ import SwiftUI
 private struct GetraenkeInhalt: Sendable {
     let karte: [Getraenk]
     let buchungen: [EigenesGetraenk]
-    let stornoFenster: Int
 }
 
 /// Was unter "Zuletzt" kurz hervorgehoben ist (U16).
@@ -53,7 +52,7 @@ struct GetraenkeAnsicht: View {
     @State private var jetzt = Date()
     @State private var getippt = 0
 
-    private var daten: Vereinsdaten { Vereinsdaten(client: sitzung.client) }
+    private var daten: Vereinsdaten { Vereinsdaten(sitzung.rpc) }
 
     var body: some View {
         let buchungen = inhalt?.buchungen ?? []
@@ -61,6 +60,10 @@ struct GetraenkeAnsicht: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 VereinKopf().padding(.bottom, 22)
+                if sitzung.handeltAlsMitglied == false {
+                    // Getraenke ueber die App nur fuer Mitglieder (wie Android und Web).
+                    NurFuerMitglieder(text: NurMitglieder.getraenke)
+                } else {
                 if let fehler {
                     FehlerZeile(text: fehler, erneut: Erneut(laeuft: aktualisiert) { Task { await laden(.nachladen) } })
                         .padding(.bottom, 16)
@@ -70,7 +73,7 @@ struct GetraenkeAnsicht: View {
                 } else if let inhalt {
                     NavigationLink {
                         ZuletztSeite(
-                            buchungen: buchungen, fenster: inhalt.stornoFenster, jetzt: jetzt,
+                            buchungen: buchungen, jetzt: jetzt,
                             laeuft: laeuft, markiert: markiert
                         ) { id in Task { await zuruecknehmen(id) } }
                     } label: {
@@ -100,6 +103,7 @@ struct GetraenkeAnsicht: View {
                         ZeilenStapel(daten: g.artikel, einzug: 66) { zeile($0) }
                             .padding(.bottom, 16)
                     }
+                }
                 }
             }
             .padding(.horizontal, Entwurf.rand)
@@ -162,13 +166,13 @@ struct GetraenkeAnsicht: View {
     private struct Gruppe { let titel: String; let artikel: [Getraenk] }
 
     /// Nach Kategorie in der Reihenfolge der Karte; ohne Kategorien ein Abschnitt "Getränkekarte".
-    /// Die Kategorien der Karte (drink_items.category) auf Deutsch.
-    private static let kategorie = ["drink": "Getränke", "food": "Essen & Snacks"]
+    /// Die Kategorien der Karte (Enum getraenkekategorie) auf Deutsch.
+    private static let kategorie = ["getraenk": "Getränke", "speise": "Essen & Snacks", "sonstiges": "Weiteres"]
 
     private static func abschnitte(_ karte: [Getraenk]) -> [Gruppe] {
         var gruppen: [Gruppe] = []
         for a in karte {
-            let titel = Self.kategorie[a.category ?? ""] ?? Platzplan.nichtLeer(a.category) ?? "Weiteres"
+            let titel = Self.kategorie[a.kategorie ?? ""] ?? Platzplan.nichtLeer(a.kategorie) ?? "Weiteres"
             if let i = gruppen.firstIndex(where: { $0.titel == titel }) {
                 gruppen[i] = Gruppe(titel: titel, artikel: gruppen[i].artikel + [a])
             } else {
@@ -305,9 +309,8 @@ struct GetraenkeAnsicht: View {
         let d = daten
         async let karte = d.getraenkekarte()
         async let buchungen = d.eigeneGetraenke()
-        async let fenster = d.stornoFenster()
         do {
-            let neu = try await GetraenkeInhalt(karte: karte, buchungen: buchungen, stornoFenster: fenster)
+            let neu = try await GetraenkeInhalt(karte: karte, buchungen: buchungen)
             inhalt = neu
             zustand.karte = neu.karte
             fehler = nil
@@ -336,7 +339,7 @@ private struct Monatszeile: View {
 
     var body: some View {
         let summe = Geld.formatCents(Startseite.sumOpenDrinks(buchungen))
-        let aktive = buchungen.filter { $0.voidedAt == nil }.count
+        let aktive = buchungen.filter { $0.storniertAm == nil }.count
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Dein Monat")
@@ -371,7 +374,6 @@ private struct Monatszeile: View {
 /// Die Monatsseite wie im Entwurf: gross der Monat, die Summe auf Hellblau, die Entnahmen je Tag.
 private struct ZuletztSeite: View {
     let buchungen: [EigenesGetraenk]
-    let fenster: Int
     let jetzt: Date
     let laeuft: Bool
     let markiert: Hervorhebung?
@@ -417,7 +419,7 @@ private struct ZuletztSeite: View {
                         ZeilenStapel(daten: tag.buchungen, einzug: 0) { zeile($0) }
                             .padding(.bottom, 18)
                     }
-                    Text(VereinLogik.stornoHinweis(fenster)).font(.footnote).foregroundStyle(Farbe.ink2)
+                    Text(VereinLogik.stornoHinweis).font(.footnote).foregroundStyle(Farbe.ink2)
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, 6)
@@ -430,8 +432,8 @@ private struct ZuletztSeite: View {
     }
 
     private func zeile(_ b: EigenesGetraenk) -> some View {
-        let zurueck = b.voidedAt != nil
-        let stornierbar = Getraenke.canVoidSelf(createdAt: b.createdAt, voidedAt: b.voidedAt, fensterMinuten: fenster, now: jetzt)
+        let zurueck = b.storniertAm != nil
+        let stornierbar = Getraenke.canVoidSelf(storniertAm: b.storniertAm, stornierbarBis: b.stornierbarBis, now: jetzt)
         return HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(VereinLogik.entnahmeTitel(b))
@@ -450,9 +452,9 @@ private struct ZuletztSeite: View {
                     .frame(minHeight: 32)
                     .background(Farbe.blueSoft, in: Capsule())
                     .disabled(laeuft)
-                    .accessibilityLabel("\(b.itemName ?? "") zurücknehmen")
+                    .accessibilityLabel("\(b.getraenkName ?? "") zurücknehmen")
             }
-            Text(Geld.formatCents(b.totalCents ?? 0))
+            Text(Geld.formatCents(b.summeCent ?? 0))
                 .font(.system(size: 18, weight: .bold))
                 .monospacedDigit()
                 .foregroundStyle(zurueck ? Farbe.muted : Farbe.ink)

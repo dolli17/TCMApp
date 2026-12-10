@@ -5,8 +5,7 @@
  * Bis dahin landet ein Tippen auf dem passenden Tab - Plaetze oder Konto.
  * HauptTabs setzt `zuTab`. In den Verein geht es mit `zuVerein` gezielt:
  * auf einen Reiter oder gleich in eine Veranstaltung (Bildschirme/Verein);
- * in die Plaetze mit `zuPlaetze` auf Belegung oder Spiele, mit
- * `zuMannschaft` ins Konto auf die Mannschaft.
+ * in die Plaetze mit `zuPlaetze` auf Belegung oder Spiele.
  */
 
 import SwiftUI
@@ -73,22 +72,10 @@ enum KontoZiel: Hashable, Sendable {
     case profil
     /// Die offenen Posten im Einzelnen, hinter der Abrechnungszeile
     case abrechnung
-    /// Einladungen, Kader und die Funktionen des Mannschaftsfuehrers
-    case mannschaft
     /// Erscheinungsbild, Mitteilungen, Einwilligungen, Passwort
     case einstellungen
     /// Eine Formularseite (Meine Daten, Notfallkontakt, Tennis, ...)
     case blatt(KontoBlatt)
 }
 
-private struct ZuMannschaftSchluessel: EnvironmentKey {
-    static let defaultValue: @MainActor @Sendable () -> Void = {}
-}
 
-extension EnvironmentValues {
-    /// Wechselt in den Tab Konto und oeffnet die Mannschaft (siehe kontoTab).
-    var zuMannschaft: @MainActor @Sendable () -> Void {
-        get { self[ZuMannschaftSchluessel.self] }
-        set { self[ZuMannschaftSchluessel.self] = newValue }
-    }
-}

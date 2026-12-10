@@ -1,11 +1,11 @@
 /**
  * Wohin ein Tippen auf eine Push-Nachricht fuehrt
  *
- * Die Edge Function notification-pushes legt neben `aps` die Daten `ziel`
- * (Pfad wie in der Expo-App, aus pushZiel in packages/core/src/pushvorlage.ts),
- * `kind` und `event_id` ab - die letzten beiden nur, wenn alle Posten
- * dieselben haben (Funktion daten in index.ts). Die Expo-App oeffnet den
- * Pfad mit expo-router; nativ wird daraus ein Tab oder Bildschirm.
+ * Die Edge Function notification-pushes legt neben `aps` die Texte aus
+ * pushDaten (packages/core/src/pushvorlage.ts) ab: immer `ziel` (Pfad),
+ * dazu `art`, `gruppe`, `veranstaltung_id` und `belegung_id`, wenn alle
+ * Posten denselben Wert haben. Nativ wird daraus ein Tab oder Bildschirm,
+ * wie push/PushZiel.kt der Android-App.
  *
  * Als reine Funktion, damit sie ohne Geraet testbar ist. Nur Pfade der App
  * selbst zaehlen (sichererWeiterPfad), keine fremden Adressen.
@@ -20,8 +20,6 @@ enum PushZiel: Equatable, Sendable {
     case veranstaltung(id: String)
     /// Plaetze: /plaetze die Belegung, /plaetze/spiele, /meine, /offen die Spiele (auch /plan/… aus dem Web)
     case plaetze(PlaetzeZiel)
-    /// Die Mannschaft im Konto (/konto/mannschaft und die Arten team_*)
-    case mannschaft
     /// Ein anderer Pfad der App, der zu einem Tab gehoert
     case tab(HauptTab)
 
@@ -31,11 +29,9 @@ enum PushZiel: Equatable, Sendable {
      *   die App einfach.
      */
     static func aus(_ daten: [String: String]) -> PushZiel? {
-        // Mannschafts-Nachrichten fuehren zur Mannschaft, auch wenn der Pfad noch /nachrichten nennt.
-        if MannschaftLogik.istMannschaftsNachricht(daten["kind"]) { return .mannschaft }
         if let pfad = daten["ziel"], let ziel = ausPfad(pfad) { return ziel }
-        if let id = daten["event_id"], istKennung(id) { return .veranstaltung(id: id) }
-        guard let kind = daten["kind"], !kind.isEmpty else { return nil }
+        if let id = daten["veranstaltung_id"], istKennung(id) { return .veranstaltung(id: id) }
+        guard !(daten["art"] ?? "").isEmpty || !(daten["gruppe"] ?? "").isEmpty else { return nil }
         // Ohne Pfad: wie pushZiel - eine Veranstaltung ohne Kennung und alles andere stehen in den Nachrichten.
         return .nachrichten
     }
@@ -61,7 +57,6 @@ enum PushZiel: Equatable, Sendable {
             default: return .tab(.plaetze)
             }
         case "konto":
-            if teile.count > 1, teile[1] == "mannschaft" { return .mannschaft }
             return .tab(.konto)
         case "verein":
             if teile.count == 3, teile[1] == "veranstaltung", istKennung(teile[2]) {
@@ -80,6 +75,12 @@ enum PushZiel: Equatable, Sendable {
     static func istSichererPfad(_ wert: String) -> Bool {
         guard wert.hasPrefix("/"), !wert.hasPrefix("//"), !wert.contains("\\") else { return false }
         return !wert.unicodeScalars.contains { $0.value < 0x20 || $0.value == 0x7f }
+    }
+
+    /// sichererWeiterPfad selbst (Golden File): der Pfad, wenn er sicher ist, sonst der Rueckfall.
+    static func sichererWeiterPfad(_ wert: String?, fallback: String = "/") -> String {
+        guard let wert, istSichererPfad(wert) else { return fallback }
+        return wert
     }
 
     /// Kennungen sind UUIDs; mehr als Buchstaben, Ziffern und Bindestrich laesst die App nicht durch.

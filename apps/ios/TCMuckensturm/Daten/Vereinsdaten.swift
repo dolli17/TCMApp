@@ -1,12 +1,11 @@
 /**
  * Was der Tab Verein von Supabase liest und schreibt
  *
- * Wie apps/mobile/src/lib/daten.ts (ladeGetraenkekarte, bucheGetraenk,
- * storniereGetraenk, ladeStornoFenster, ladeVeranstaltung,
- * meldeZuVeranstaltungAn usw.), Vertrag: docs/native/app-api.md, Abschnitt
- * "Verein". Nur RPCs: das Stornofenster kommt aus drink_void_window_minutes
- * statt aus settings, die eigene Forderung zur Veranstaltung aus
- * events_fuer_mitglied (meine_forderung_*) statt aus charges.
+ * Vertrag: docs/native/app-api.md, Abschnitt "Verein", und app-api.json.
+ * Nur RPCs, alle ueber Rpc (Kopf x-tcm-person). Das Fenster zum
+ * Zuruecknehmen einer Entnahme kommt je Zeile aus meine_entnahmen
+ * (stornierbar_bis), die eigene Forderung zur Veranstaltung aus
+ * veranstaltungen_fuer_mich (meine_forderung_*).
  *
  * Lesende Aufrufe werfen den uebersetzten Satz als `Meldung`, schreibende
  * geben ein `Ergebnis` zurueck, dessen Meldung als Toast oder Hinweis erscheint.
@@ -17,36 +16,54 @@ import Supabase
 
 // MARK: - Modelle
 
-/// Eine Zeile aus drink_menu.
+/// Eine Zeile aus getraenkekarte.
 struct Getraenk: Decodable, Equatable, Identifiable, Sendable, Korbartikel {
     let id: String
-    let name: String?
-    let category: String?
-    let description: String?
-    let priceCents: Int?
-    let sortOrder: Int?
+    var name: String?
+    /// Enum getraenkekategorie: getraenk, speise, sonstiges
+    var kategorie: String?
+    var beschreibung: String?
+    var preisCent: Int?
+    var position: Int?
 
     enum CodingKeys: String, CodingKey {
-        case id, name, category, description
-        case priceCents = "price_cents"
-        case sortOrder = "sort_order"
+        case id, name, kategorie, beschreibung, position
+        case preisCent = "preis_cent"
     }
 }
 
-/// Eine Zeile aus my_work_duty_entries: geleistete Stunden, bestaetigt oder noch offen.
+/// Eine Zeile aus meine_arbeitsstunden: geleistete Stunden (ganze Stunden).
 struct ArbeitsdienstEintrag: Decodable, Equatable, Identifiable, Sendable {
     let id: String
-    let hours: Double?
-    let workedOn: String?
-    let description: String?
-    let bestaetigt: Bool?
-    let erfasstVon: String?
+    var stunden: Double?
+    var tag: String?
+    var beschreibung: String?
+    var veranstaltungId: String?
 
     enum CodingKeys: String, CodingKey {
-        case id, hours, description, bestaetigt
-        case workedOn = "worked_on"
-        case erfasstVon = "erfasst_von"
+        case id, stunden, tag, beschreibung
+        case veranstaltungId = "veranstaltung_id"
     }
+
+    init(id: String, stunden: Double?, tag: String?, beschreibung: String?, veranstaltungId: String? = nil) {
+        self.id = id
+        self.stunden = stunden
+        self.tag = tag
+        self.beschreibung = beschreibung
+        self.veranstaltungId = veranstaltungId
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        stunden = ((try? c.decodeIfPresent(Zahl.self, forKey: .stunden)) ?? nil)?.wert
+        tag = try? c.decodeIfPresent(String.self, forKey: .tag)
+        beschreibung = try? c.decodeIfPresent(String.self, forKey: .beschreibung)
+        veranstaltungId = try? c.decodeIfPresent(String.self, forKey: .veranstaltungId)
+    }
+
+    /// Ganze Stunden ohne Komma, Bruchteile wie im Kern (stundenText).
+    var stundenText: String { Veranstaltungen.stundenText(stunden ?? 0) }
 }
 
 /// Eine Veranstaltung im Detail mit dem eigenen Platz auf der Warteliste.
@@ -59,18 +76,13 @@ struct VeranstaltungDetail: Equatable, Sendable {
 // MARK: - Laden und Schreiben
 
 struct Vereinsdaten: Sendable {
-    let client: SupabaseClient
+    let rpc: Rpc
 
-    /// Wie lange man eine Entnahme selbst zuruecknehmen darf, wenn nichts eingestellt ist.
-    static let stornoFensterVorgabe = 15
+    init(_ rpc: Rpc) { self.rpc = rpc }
 
-    private func uebersetzt<T: Sendable>(_ aufruf: () async throws -> T) async throws -> T {
-        do {
-            return try await aufruf()
-        } catch {
-            throw Meldung.aus(error)
-        }
-    }
+    init(client: SupabaseClient) { self.rpc = Rpc(client: client) }
+
+    var start: Startdaten { Startdaten(rpc) }
 
     private func schreiben(_ aufruf: () async throws -> String) async -> Ergebnis {
         do {
@@ -83,42 +95,28 @@ struct Vereinsdaten: Sendable {
     // MARK: Getraenke
 
     func getraenkekarte() async throws -> [Getraenk] {
-        try await uebersetzt { try await client.rpc("drink_menu").execute().value }
+        try await rpc.liste("getraenkekarte")
     }
 
+    /// meine_entnahmen, je Zeile mit stornierbar_bis.
     func eigeneGetraenke() async throws -> [EigenesGetraenk] {
-        try await Startdaten(client: client).eigeneGetraenke()
-    }
-
-    /// Minuten; ohne Einstellung oder bei einem Fehler 15 wie ladeStornoFenster.
-    func stornoFenster() async -> Int {
-        let minuten = try? await client.rpc("drink_void_window_minutes").execute().value as Int?
-        guard let m = minuten, m > 0 else { return Self.stornoFensterVorgabe }
-        return m
-    }
-
-    private struct BuchenParameter: Encodable {
-        let p_item_id: String
-        let p_quantity: Int
+        try await start.eigeneGetraenke()
     }
 
     /// Ein Artikel mit Menge (1 bis 50) - je Artikel ein Aufruf, es gibt keinen Sammelauftrag.
-    /// Mit der ID der neuen Buchung (die RPC gibt sie zurueck), damit "Rückgängig"
-    /// genau diese Buchung zuruecknimmt.
+    /// Mit der ID der neuen Entnahme, damit "Rückgängig" genau diese zuruecknimmt.
     func bucheGetraenk(_ itemId: String, menge: Int) async -> (ergebnis: Ergebnis, id: String?) {
         do {
-            let id: String = try await client.rpc("record_drink_purchase", params: BuchenParameter(p_item_id: itemId, p_quantity: menge))
-                .execute().value
+            let id: String = try await rpc.wert("entnahme_buchen", ["p_getraenk": .string(itemId), "p_menge": .integer(menge)])
             return (.erfolg("Gebucht."), id)
         } catch {
             return (.fehler(Meldung.aus(error).text), nil)
         }
     }
 
-    func storniereGetraenk(_ purchaseId: String) async -> Ergebnis {
+    func storniereGetraenk(_ entnahmeId: String) async -> Ergebnis {
         await schreiben {
-            try await client.rpc("void_drink_purchase", params: ["p_purchase_id": purchaseId, "p_reason": "Fehlbuchung"])
-                .execute()
+            try await rpc.ausfuehren("entnahme_stornieren", ["p_id": .string(entnahmeId), "p_grund": .string("Fehlbuchung")])
             return "Zurückgenommen."
         }
     }
@@ -127,42 +125,39 @@ struct Vereinsdaten: Sendable {
 
     /// Die eigenen Eintraege eines Jahres, die neuesten zuerst.
     func arbeitsdienstEintraege(jahr: Int) async throws -> [ArbeitsdienstEintrag] {
-        try await uebersetzt { try await client.rpc("my_work_duty_entries", params: ["p_year": jahr]).execute().value }
+        try await rpc.liste("meine_arbeitsstunden", ["p_jahr": .integer(jahr)])
     }
 
     func arbeitsdienst() async throws -> Arbeitsdienst? {
-        try await Startdaten(client: client).arbeitsdienst()
+        try await start.arbeitsdienst()
     }
 
     // MARK: Veranstaltungen
 
     func veranstaltungen() async throws -> [MitgliedEvent] {
-        try await Startdaten(client: client).veranstaltungen()
+        try await start.veranstaltungen()
     }
 
     /// Ohne Treffer nil. Der Platz auf der Warteliste ist Beiwerk: schlaegt er fehl, gibt es keinen.
     func veranstaltung(_ id: String) async throws -> VeranstaltungDetail? {
-        async let platz = try? client.rpc("event_mein_wartelistenplatz", params: ["p_event_id": id]).execute().value as Int?
-        let zeilen: [MitgliedEvent] = try await uebersetzt {
-            try await client.rpc("events_fuer_mitglied").eq("id", value: id).execute().value
-        }
-        guard let event = zeilen.first else { return nil }
-        return VeranstaltungDetail(event: event, wartePlatz: await platz)
+        async let platz: Int?? = try? rpc.wert("mein_wartelistenplatz", ["p_veranstaltung": .string(id)]) as Int?
+        guard let event = try await start.veranstaltungen().first(where: { $0.id == id }) else { return nil }
+        return VeranstaltungDetail(event: event, wartePlatz: (await platz) ?? nil)
     }
 
-    private struct AnmeldeParameter: Encodable {
-        let p_event_id: String
-        let p_companions: Int
-        let p_note: String
+    /// Ohne Bemerkung faellt p_bemerkung weg.
+    private func anmeldung(_ id: String, _ begleitpersonen: Int, _ bemerkung: String) -> RpcParameter {
+        var p: RpcParameter = ["p_veranstaltung": .string(id), "p_begleitpersonen": .integer(begleitpersonen)]
+        let b = bemerkung.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !b.isEmpty { p["p_bemerkung"] = .string(b) }
+        return p
     }
 
-    /// Mit dem Stand, den die Datenbank vergeben hat: `warteliste` ist wahr bei "waitlisted".
+    /// Mit dem Stand, den die Datenbank vergeben hat: `warteliste` ist wahr bei "wartend".
     func meldeAn(_ id: String, begleitpersonen: Int, bemerkung: String) async -> (ergebnis: Ergebnis, warteliste: Bool) {
         do {
-            let stand: String = try await client.rpc("event_anmelden", params: AnmeldeParameter(
-                p_event_id: id, p_companions: begleitpersonen, p_note: bemerkung
-            )).execute().value
-            let warteliste = stand == "waitlisted"
+            let stand: String = try await rpc.wert("veranstaltung_anmelden", anmeldung(id, begleitpersonen, bemerkung))
+            let warteliste = stand == "wartend"
             return (.erfolg(warteliste ? "Ausgebucht – du stehst auf der Warteliste." : "Du bist angemeldet."), warteliste)
         } catch {
             return (.fehler(Meldung.aus(error).text), false)
@@ -171,16 +166,14 @@ struct Vereinsdaten: Sendable {
 
     func aendereAnmeldung(_ id: String, begleitpersonen: Int, bemerkung: String) async -> Ergebnis {
         await schreiben {
-            let stand: String = try await client.rpc("event_anmeldung_aendern", params: AnmeldeParameter(
-                p_event_id: id, p_companions: begleitpersonen, p_note: bemerkung
-            )).execute().value
-            return stand == "waitlisted" ? "Geändert – du stehst weiter auf der Warteliste." : "Deine Anmeldung ist geändert."
+            let stand: String = try await rpc.wert("anmeldung_aendern", anmeldung(id, begleitpersonen, bemerkung))
+            return stand == "wartend" ? "Geändert – du stehst weiter auf der Warteliste." : "Deine Anmeldung ist geändert."
         }
     }
 
     func meldeAb(_ id: String) async -> Ergebnis {
         await schreiben {
-            try await client.rpc("event_abmelden", params: ["p_event_id": id]).execute()
+            try await rpc.ausfuehren("veranstaltung_abmelden", ["p_veranstaltung": .string(id)])
             return "Du bist abgemeldet."
         }
     }

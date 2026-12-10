@@ -123,7 +123,7 @@ struct SpieleWidgetAnsicht: View {
             switch familie {
             case .accessoryInline:
                 if let z = zeilen.first, let t = termine.first(where: { $0.id == z.id }) {
-                    Label(WidgetInhalt.inline(z, jetzt: jetzt, startsAt: t.startsAt), systemImage: "tennisball")
+                    Label(WidgetInhalt.inline(z, jetzt: jetzt, beginn: t.beginn), systemImage: "tennisball")
                 } else {
                     Label("Kein Spiel geplant", systemImage: "tennisball")
                 }
@@ -390,7 +390,7 @@ struct VeranstaltungWidgetAnsicht: View {
         VStack(alignment: .leading, spacing: 0) {
             Text(familie == .systemSmall ? "Im Verein" : "Demnächst im Verein").widgetKicker(Farbe.muted)
             if let e {
-                let kachel = Veranstaltungen.eventDatumKachel(e.startsAt)
+                let kachel = Veranstaltungen.eventDatumKachel(e.beginn)
                 HStack(alignment: .top, spacing: 10) {
                     VStack(spacing: -2) {
                         Text(kachel.tag).font(Schrift.display(.fett, 24)).monospacedDigit()

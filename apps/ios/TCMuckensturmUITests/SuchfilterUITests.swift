@@ -28,7 +28,7 @@ final class SuchfilterUITests: XCTestCase {
     /**
      * Bucht wirklich (nur mit TCM_BUCHEN=1, nur lokal): Filter beim Buchen,
      * dann als Zusatz unter "Offene Spiele" und an der eigenen Buchung
-     * (aus day_schedule). Zum Schluss wird die Buchung wieder storniert.
+     * (aus tagesplan). Zum Schluss wird die Buchung wieder storniert.
      */
     func testBuchenMitFilter() throws {
         let umgebung = ProcessInfo.processInfo.environment
@@ -54,7 +54,7 @@ final class SuchfilterUITests: XCTestCase {
             .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4)))
         foto("plaetze-spiele-suchfilter-\(suffix)")
 
-        // Eigene Buchung: der Filter kommt aus day_schedule zurueck
+        // Eigene Buchung: der Filter kommt aus tagesplan zurueck
         app.buttons["Belegung"].tap()
         // Genau die eben gebuchte - es kann weitere eigene Buchungen geben
         let eigene = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Platz 1, 17:00' AND label CONTAINS 'deine Buchung'")).firstMatch

@@ -10,7 +10,7 @@
  *
  * Ob es klappt, entscheiden die RPCs; die Knoepfe zeigen nur, was gerade
  * geht. Der Betrag kommt aus der eigenen Forderung (meine_forderung_* in
- * events_fuer_mitglied) - so steht hier dasselbe wie im Konto.
+ * veranstaltungen_fuer_mich) - so steht hier dasselbe wie im Konto.
  */
 
 import EventKit
@@ -83,7 +83,7 @@ struct VeranstaltungBildschirm: View {
                     } else if let d = detail {
                         inhalt(d, jetzt: jetzt)
                             // Nach dem Anmelden klappt die gelbe Karte auf, die freien Plaetze rollen.
-                            .animation(Bewegung.feder, value: d.event.meinStatus)
+                            .animation(Bewegung.feder, value: d.event.meinStand)
                     } else if fehler == nil {
                         GrauFlaeche {
                             Text("Diese Veranstaltung gibt es nicht (mehr).").foregroundStyle(Farbe.ink2).frame(maxWidth: .infinity, alignment: .leading)
@@ -99,7 +99,7 @@ struct VeranstaltungBildschirm: View {
         .entwurfSeite()
         .toolbar(.hidden, for: .tabBar)
         .navigationBarBackButtonHidden(true)
-        .navigationTitle(detail?.event.title ?? "")
+        .navigationTitle(detail?.event.titel ?? "")
         // Unten fest: Preis und "Anmelden", angemeldet "Anmeldung ändern" und "Abmelden".
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if let e = detail?.event { fuss(e, jetzt: jetzt) }
@@ -193,7 +193,7 @@ struct VeranstaltungBildschirm: View {
                             .foregroundStyle(Farbe.ink)
                             .lineLimit(1)
                             .minimumScaleFactor(0.8)
-                        if e.registrationEnabled == true {
+                        if e.mitAnmeldung == true {
                             Text("Anmeldeschluss \(Veranstaltungen.eventTagKurz(Veranstaltungen.eventSchluss(e)))")
                                 .font(.footnote)
                                 .foregroundStyle(Farbe.ink2)
@@ -230,7 +230,7 @@ struct VeranstaltungBildschirm: View {
     @ViewBuilder private func inhalt(_ d: VeranstaltungDetail, jetzt: Date) -> some View {
         let e = d.event
         let dabei = VereinLogik.dabei(e)
-        let abgesagt = e.status == "cancelled"
+        let abgesagt = e.stand == "abgesagt"
         Kopf(e: e, jetzt: jetzt).padding(.bottom, 22)
 
         if abgesagt {
@@ -238,7 +238,7 @@ struct VeranstaltungBildschirm: View {
         } else if dabei {
             meinStand(d, jetzt: jetzt)
                 .transition(.asymmetric(insertion: .scale(scale: 0.92, anchor: .top).combined(with: .opacity), removal: .opacity))
-        } else if e.registrationEnabled != true {
+        } else if e.mitAnmeldung != true {
             StatusKarte(symbol: "checkmark", titel: "Ohne Anmeldung – komm einfach vorbei.", art: .blau)
         }
 
@@ -252,7 +252,7 @@ struct VeranstaltungBildschirm: View {
 
         Eckdaten(e: e).padding(.top, 14)
 
-        if let text = Platzplan.nichtLeer(e.description) {
+        if let text = Platzplan.nichtLeer(e.beschreibung) {
             AbschnittKopf(titel: "Beschreibung").padding(.top, 26).padding(.bottom, 8)
             Text(text)
                 .font(.system(size: 17))
@@ -261,7 +261,7 @@ struct VeranstaltungBildschirm: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
 
-        if !abgesagt && !dabei && e.registrationEnabled == true && !Veranstaltungen.eventAnmeldbar(e, now: jetzt) {
+        if !abgesagt && !dabei && e.mitAnmeldung == true && !Veranstaltungen.eventAnmeldbar(e, now: jetzt) {
             GrauFlaeche {
                 Text(VereinLogik.nichtsZuTun(e, now: jetzt)).foregroundStyle(Farbe.ink2).frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -275,7 +275,7 @@ struct VeranstaltungBildschirm: View {
 
     private func meinStand(_ d: VeranstaltungDetail, jetzt: Date) -> some View {
         let e = d.event
-        let wartet = e.meinStatus == "waitlisted"
+        let wartet = e.meinStand == "wartend"
         var zeilen = [standText(e, wartet: wartet)]
         if wartet { zeilen.append(Veranstaltungen.eventWartelisteText(platz: d.wartePlatz, laenge: e.warteliste ?? 0)) }
         if let b = Platzplan.nichtLeer(e.meineBemerkung) { zeilen.append("Bemerkung: \(b)") }
@@ -290,14 +290,16 @@ struct VeranstaltungBildschirm: View {
     /// "Du + 1 Begleitperson · 36,00 € offen"
     private func standText(_ e: MitgliedEvent, wartet: Bool) -> String {
         let personen = Veranstaltungen.eventPersonenText(e.meineBegleitpersonen ?? 0)
-        guard !wartet, let cents = e.meineForderungCents else { return personen }
-        return "\(personen) · \(Geld.formatCents(cents)) \(VereinLogik.forderungText(status: e.meineForderungStatus))"
+        // Die Gebuehr gilt mit der Anmeldung; die Forderung entsteht erst nach dem Anmeldeschluss.
+        guard !wartet, let cents = e.meineGebuehrCent, cents > 0 else { return personen }
+        guard let stand = e.meineForderungStand else { return "\(personen) · \(Geld.formatCents(cents))" }
+        return "\(personen) · \(Geld.formatCents(cents)) \(VereinLogik.forderungText(stand: stand))"
     }
 
     // MARK: - Handlungen
 
     private func abmelden(_ id: String) {
-        let daten = Vereinsdaten(client: sitzung.client)
+        let daten = Vereinsdaten(sitzung.rpc)
         Task {
             laeuft = true
             let r = await daten.meldeAb(id)
@@ -310,7 +312,7 @@ struct VeranstaltungBildschirm: View {
     private func laden(nachladen: Bool) async {
         if nachladen { aktualisiert = true }
         do {
-            detail = try await Vereinsdaten(client: sitzung.client).veranstaltung(id)
+            detail = try await Vereinsdaten(sitzung.rpc).veranstaltung(id)
             fehler = nil
         } catch {
             fehler = Meldung.aus(error).text
@@ -328,8 +330,8 @@ private struct Kopf: View {
     let jetzt: Date
 
     var body: some View {
-        let abgesagt = e.status == "cancelled"
-        let k = Veranstaltungen.eventDatumKachel(e.startsAt)
+        let abgesagt = e.stand == "abgesagt"
+        let k = Veranstaltungen.eventDatumKachel(e.beginn)
         VStack(alignment: .center, spacing: 6) {
             VStack(spacing: 0) {
                 Text(k.monat.uppercased()).font(.system(size: 14, weight: .bold))
@@ -354,14 +356,14 @@ private struct Kopf: View {
                     .textCase(.uppercase)
                     .foregroundStyle(Farbe.ink2)
             }
-            Text(e.title ?? "")
+            Text(e.titel ?? "")
                 .font(.system(size: 32, weight: .heavy))
                 .tracking(-0.6)
                 .foregroundStyle(Farbe.ink)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
-            Text(Veranstaltungen.kindLabel[e.kind ?? ""] ?? "Veranstaltung")
+            Text(Veranstaltungen.artLabel[e.art ?? ""] ?? "Veranstaltung")
                 .font(.system(size: 16))
                 .foregroundStyle(Farbe.ink2)
                 .padding(.top, 2)
@@ -419,11 +421,11 @@ private struct Eckdaten: View {
     let e: MitgliedEvent
 
     var body: some View {
-        let abgesagt = e.status == "cancelled"
+        let abgesagt = e.stand == "abgesagt"
         let zeit = VereinLogik.tagUndUhr(e)
         VStack(alignment: .leading, spacing: 0) {
             zeile("clock", zeit.tag, zusatz: zeit.uhr, durch: abgesagt)
-            if let ort = Platzplan.nichtLeer(e.location) {
+            if let ort = Platzplan.nichtLeer(e.ort) {
                 trenner
                 let url = URL(string: "maps://?q=\(ort.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? "")")
                 HStack(alignment: .top, spacing: 14) {
@@ -440,22 +442,22 @@ private struct Eckdaten: View {
                 }
                 .padding(.vertical, 14)
             }
-            if let fee = e.feeCents, fee != 0 {
+            if let fee = e.gebuehrCent, fee != 0 {
                 trenner
                 zeile("eurosign", "\(Geld.formatCents(fee)) pro Person", zusatz: VereinLogik.preisHinweis(e))
             }
-            if e.kind == "arbeitsdienst", let h = e.workHours {
+            if e.art == "arbeitseinsatz", let h = e.stunden {
                 trenner
                 zeile(
                     "wrench.adjustable", "\(Veranstaltungen.stundenText(h)) Stunden Arbeitsdienst",
                     zusatz: "Werden nach dem Termin für alle Anwesenden gutgeschrieben."
                 )
             }
-            if e.registrationEnabled == true {
+            if e.mitAnmeldung == true {
                 trenner
                 zeile(
                     "hourglass", "Anmeldeschluss \(VereinLogik.tagLang(Veranstaltungen.eventSchluss(e)))",
-                    zusatz: (e.feeCents ?? 0) != 0 ? "Wer sich danach abmeldet, zahlt trotzdem." : nil
+                    zusatz: (e.gebuehrCent ?? 0) != 0 ? "Wer sich danach abmeldet, zahlt trotzdem." : nil
                 )
                 if !abgesagt {
                     trenner
@@ -532,7 +534,7 @@ struct AnmeldeKarte: View {
     }
 
     var body: some View {
-        let arbeitsdienst = e.kind == "arbeitsdienst"
+        let arbeitsdienst = e.art == "arbeitseinsatz"
         // Wie im Entwurf: Kicker, gross der Titel, rund ✕; "Wer kommt", die Bemerkung, unten der grosse Knopf.
         VStack(spacing: 0) {
             ScrollView {
@@ -544,13 +546,13 @@ struct AnmeldeKarte: View {
                                 .tracking(0.6)
                                 .textCase(.uppercase)
                                 .foregroundStyle(Farbe.blueInk)
-                            Text(e.title ?? "")
+                            Text(e.titel ?? "")
                                 .font(.system(size: 30, weight: .heavy))
                                 .tracking(-0.6)
                                 .foregroundStyle(Farbe.ink)
                                 .fixedSize(horizontal: false, vertical: true)
                                 .accessibilityAddTraits(.isHeader)
-                            Text(Veranstaltungen.eventZeitText(startsAt: e.startsAt, endsAt: e.endsAt))
+                            Text(Veranstaltungen.eventZeitText(beginn: e.beginn, ende: e.ende))
                                 .font(.system(size: 16))
                                 .foregroundStyle(Farbe.ink2)
                         }
@@ -577,7 +579,7 @@ struct AnmeldeKarte: View {
 
                     AbschnittKopf(titel: "Wer kommt").padding(.bottom, 6)
                     PersonZeile(text: "Du", zusatz: "meldest dich an")
-                    if e.companionsAllowed == true {
+                    if e.begleitpersonenErlaubt == true {
                         Rectangle().fill(Farbe.line).frame(height: 1)
                         HStack(spacing: 14) {
                             Image(systemName: "person.2")
@@ -632,7 +634,7 @@ struct AnmeldeKarte: View {
                         if neu.count > 500 { bemerkung = String(neu.prefix(500)) }
                     }
 
-                    if let fee = e.feeCents, fee != 0 {
+                    if let fee = e.gebuehrCent, fee != 0 {
                         let summe = Geld.formatCents(Veranstaltungen.eventGebuehrCents(fee, begleitpersonen: begleitung))
                         VStack(alignment: .leading, spacing: 6) {
                             HStack {
@@ -650,7 +652,7 @@ struct AnmeldeKarte: View {
                         .background(Farbe.chip, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                         .accessibilityElement(children: .combine)
                         .padding(.top, 22)
-                    } else if arbeitsdienst, let h = e.workHours, h > 0 {
+                    } else if arbeitsdienst, let h = e.stunden, h > 0 {
                         HStack(alignment: .top, spacing: 12) {
                             Image(systemName: "wrench.adjustable").foregroundStyle(Farbe.blueInk).accessibilityHidden(true)
                             (Text("+\(Veranstaltungen.stundenText(h)) Stunden").bold()
@@ -710,7 +712,7 @@ struct AnmeldeKarte: View {
     }
 
     private func absenden() {
-        let daten = Vereinsdaten(client: sitzung.client)
+        let daten = Vereinsdaten(sitzung.rpc)
         let (b, text, id) = (begleitung, bemerkung, e.id)
         feld = false
         Task {
@@ -771,12 +773,12 @@ private struct KalenderBlatt: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> EKEventEditViewController {
         let store = EKEventStore()
         let ereignis = EKEvent(eventStore: store)
-        ereignis.title = e.title
-        ereignis.location = e.location
-        ereignis.notes = e.description
-        let beginn = Zeit.datum(e.startsAt) ?? Date()
+        ereignis.title = e.titel
+        ereignis.location = e.ort
+        ereignis.notes = e.beschreibung
+        let beginn = Zeit.datum(e.beginn) ?? Date()
         ereignis.startDate = beginn
-        ereignis.endDate = e.endsAt.flatMap(Zeit.datum) ?? beginn.addingTimeInterval(2 * 3600)
+        ereignis.endDate = e.ende.flatMap(Zeit.datum) ?? beginn.addingTimeInterval(2 * 3600)
         let vc = EKEventEditViewController()
         vc.eventStore = store
         vc.event = ereignis

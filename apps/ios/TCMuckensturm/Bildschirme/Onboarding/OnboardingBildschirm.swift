@@ -1,15 +1,17 @@
 /**
  * Onboarding nach dem ersten Login (apps/mobile/app/onboarding.tsx)
  *
- * Derselbe Assistent wie im Web und in der Expo-App: Reihenfolge, Titel und
- * welche Schritte Pflicht sind, kommen aus Kern/Onboarding.swift
- * (onboardingSchritte), was erledigt ist, aus my_onboarding(). Gespeichert
- * wird je Schritt ueber die Onboarding-RPCs (Daten/Onboardingdaten.swift);
- * die Datenbank prueft alles noch einmal selbst.
+ * Derselbe Assistent wie im Web und in der Android-App: Reihenfolge, Pflicht
+ * und Stand der Schritte liefert mein_onboarding(), die Titel kommen aus
+ * Kern/Onboarding.swift. Gespeichert wird je Schritt ueber die
+ * Onboarding-RPCs (Daten/Onboardingdaten.swift); die Datenbank prueft alles
+ * noch einmal selbst. Alles gilt der gewaehlten Person (Kopf x-tcm-person);
+ * ist das ein Kind, steht oben "Du handelst für …".
  *
- * Mit dem SEPA-Mandat ruft der Assistent complete_onboarding() - dann ist
- * das Konto freigeschaltet. Einwilligungen, Tennis und App-Einstellungen
- * folgen danach, lassen sich ueberspringen und bleiben im Konto erreichbar.
+ * Nach dem letzten Schritt vor den freiwilligen ruft der Assistent
+ * onboarding_abschliessen() - dann ist das Konto freigeschaltet.
+ * Einwilligungen, Tennis und Benachrichtigungen folgen danach, lassen sich
+ * ueberspringen und bleiben im Konto erreichbar.
  *
  * Erreichbar bleiben waehrenddessen nur Abmelden, Datenschutz und Impressum
  * und die Rechtstexte selbst - alles uebrige sperren Weiche und Datenbank.
@@ -35,7 +37,7 @@ struct OnboardingBildschirm: View {
     @State private var feiern = false
     @State private var hinweis: Ergebnis?
 
-    private var daten: Onboardingdaten { Onboardingdaten(client: sitzung.client) }
+    private var daten: Onboardingdaten { Onboardingdaten(sitzung.rpc, eigenePersonId: sitzung.handeln.ich?.person?.id) }
 
     var body: some View {
         Group {
@@ -68,6 +70,14 @@ struct OnboardingBildschirm: View {
             }
         }
         .task { await erstesLaden() }
+        // Der Umschalter hat gewechselt: das Onboarding der anderen Person von vorn.
+        .onChange(of: sitzung.handeln.wechsel) { _, _ in
+            schritt = nil
+            freigeschaltet = false
+            feiern = false
+            hinweis = nil
+            Task { await erstesLaden() }
+        }
     }
 
     // MARK: - Der Assistent
@@ -95,6 +105,7 @@ struct OnboardingBildschirm: View {
             fortschritt: OnboardingLogik.fortschritt(schritte, index: index)
         ) {
             Section {
+                HandelnHinweis().listRowBackground(Color.clear)
                 Text(OnboardingLogik.einleitung(aktuell, minderjaehrig: zustand.minderjaehrig))
                     .foregroundStyle(Farbe.ink2)
                     .fixedSize(horizontal: false, vertical: true)
@@ -112,9 +123,8 @@ struct OnboardingBildschirm: View {
                 case .passwort: SchrittPasswort(k: kontext)
                 case .stammdaten: SchrittStammdaten(k: kontext)
                 case .rechtliches: SchrittRechtliches(k: kontext)
-                case .erziehungsberechtigte: SchrittErziehungsberechtigte(k: kontext)
                 case .notfallkontakt: SchrittNotfallkontakt(k: kontext)
-                case .sepa: SchrittSepa(k: kontext)
+                case .mandat: SchrittMandat(k: kontext)
                 case .einwilligungen: SchrittEinwilligungen(k: kontext)
                 case .tennis: SchrittTennis(k: kontext)
                 case .einstellungen: SchrittEinstellungen(k: kontext)
@@ -132,13 +142,13 @@ struct OnboardingBildschirm: View {
         do {
             let zustand = try await daten.laden()
             // Kein Mitglied (etwa der Kiosk) oder schon fertig: in die Tabs.
-            guard let zustand, zustand.abgeschlossenAm == nil || freigeschaltet else {
+            guard let zustand, !zustand.schritte.isEmpty, zustand.abgeschlossenAm == nil || freigeschaltet else {
                 sitzung.onboardingVerlassen()
                 return
             }
             laden = .da(zustand)
             #if DEBUG
-            // Fuer Bildschirmfotos per simctl (README): `-TCMOnboardingSchritt sepa` springt zu einem Schritt.
+            // Fuer Bildschirmfotos per simctl (README): `-TCMOnboardingSchritt mandat` springt zu einem Schritt.
             let argumente = ProcessInfo.processInfo.arguments
             if let i = argumente.firstIndex(of: "-TCMOnboardingSchritt"), i + 1 < argumente.count {
                 schritt = OnboardingSchrittKey(rawValue: argumente[i + 1])
@@ -170,12 +180,13 @@ struct OnboardingBildschirm: View {
 
         let liste = neu.schritte
         let hier = liste.firstIndex { $0.key == aktuell } ?? 0
-        let sepaHier = liste.firstIndex { $0.key == Onboarding.letzterPflichtschritt } ?? 0
+        let grenze = OnboardingLogik.letzterVorAbschluss(liste)
 
-        if !freigeschaltet && hier >= sepaHier {
+        if !freigeschaltet && hier >= grenze {
             let abschluss = await daten.schliesseAb()
             if !abschluss.ergebnis.ok {
-                guard let ziel = abschluss.fehlt.first else { return abschluss.ergebnis }
+                // Die Datenbank nennt, was fehlt; der Assistent springt zum ersten offenen Pflichtschritt.
+                guard let ziel = neu.naechsterPflichtschritt else { return abschluss.ergebnis }
                 schritt = ziel
                 hinweis = abschluss.ergebnis
                 return .erfolg("")

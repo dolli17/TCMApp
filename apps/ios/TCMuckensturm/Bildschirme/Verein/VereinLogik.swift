@@ -24,7 +24,7 @@ enum VereinReiter: String, CaseIterable, Sendable {
 enum VereinLogik {
     // MARK: - Getraenke
 
-    private static let quelle = ["kiosk": "Theke", "bar_duty": "Thekendienst", "app": "App"]
+    private static let quelle = ["theke": "Theke", "verwaltung": "Verwaltung", "app": "App"]
 
     /// Woher eine Entnahme kommt; Unbekanntes gilt als App.
     static func quelleText(_ source: String?) -> String {
@@ -41,14 +41,14 @@ enum VereinLogik {
 
     /// Die Unterzeile in "Zuletzt": "Do., 29.10., 18:05 · App · zurückgenommen"
     static func entnahmeZeile(_ g: EigenesGetraenk) -> String {
-        let zurueck = g.voidedAt != nil ? " · zurückgenommen" : ""
-        return "\(zeitpunkt(g.createdAt)) · \(quelleText(g.source))\(zurueck)"
+        let zurueck = g.storniertAm != nil ? " · zurückgenommen" : ""
+        return "\(zeitpunkt(g.angelegtAm)) · \(quelleText(g.quelle))\(zurueck)"
     }
 
     /// "2× Bier", eins ohne Zahl
     static func entnahmeTitel(_ g: EigenesGetraenk) -> String {
-        let menge = g.quantity ?? 1
-        return "\(menge > 1 ? "\(menge)× " : "")\(g.itemName ?? "")"
+        let menge = g.menge ?? 1
+        return "\(menge > 1 ? "\(menge)× " : "")\(g.getraenkName ?? "")"
     }
 
     /// Kicker der Monatskarte: "Oktober · läuft noch"
@@ -63,7 +63,7 @@ enum VereinLogik {
 
     /// Das Symbol einer Zeile der Karte: Glas fuer Bier und Wein, Tasse fuer Heisses, Besteck fuer Essen, sonst die Flasche.
     static func artikelSymbol(_ a: Getraenk) -> String {
-        if a.category == "food" { return "fork.knife" }
+        if a.kategorie == "speise" { return "fork.knife" }
         let n = (a.name ?? "").lowercased()
         if ["bier", "radler", "weizen", "pils", "wein", "sekt", "spritz"].contains(where: n.contains) && !n.contains("wasser spritzig") {
             return "wineglass"
@@ -74,9 +74,9 @@ enum VereinLogik {
 
     /// "18:05 · App" unter einer Entnahme; der Tag steht darueber.
     static func entnahmeUhrzeit(_ g: EigenesGetraenk) -> String {
-        guard let iso = g.createdAt, let d = Zeit.datum(iso) else { return quelleText(g.source) }
+        guard let iso = g.angelegtAm, let d = Zeit.datum(iso) else { return quelleText(g.quelle) }
         let k = Zeit.berlin.dateComponents([.hour, .minute], from: d)
-        return String(format: "%02d:%02d", k.hour ?? 0, k.minute ?? 0) + " · \(quelleText(g.source))"
+        return String(format: "%02d:%02d", k.hour ?? 0, k.minute ?? 0) + " · \(quelleText(g.quelle))"
     }
 
     /// Die Entnahmen je Tag, der neueste oben: "Heute", "Gestern", sonst "Do, 26. November".
@@ -85,7 +85,7 @@ enum VereinLogik {
         let gestern = Zeit.berlinDay(jetzt.addingTimeInterval(-86_400))
         var ergebnis: [(titel: String, buchungen: [EigenesGetraenk])] = []
         for g in liste {
-            let d = g.createdAt.flatMap(Zeit.datum)
+            let d = g.angelegtAm.flatMap(Zeit.datum)
             let tag = d.map(Zeit.berlinDay) ?? ""
             let titel: String
             if tag == heute { titel = "Heute" }
@@ -105,7 +105,7 @@ enum VereinLogik {
 
     /// Die erste Eckdaten-Zeile: "Dienstag, 8. Dezember" und darunter "19–23:30 Uhr".
     static func tagUndUhr(_ e: MitgliedEvent) -> (tag: String, uhr: String) {
-        let lang = Veranstaltungen.eventLangeZeit(startsAt: e.startsAt, endsAt: e.endsAt)
+        let lang = Veranstaltungen.eventLangeZeit(beginn: e.beginn, ende: e.ende)
         guard let i = lang.range(of: " · ") else { return (lang, "") }
         return (String(lang[..<i.lowerBound]), String(lang[i.upperBound...]))
     }
@@ -126,15 +126,15 @@ enum VereinLogik {
 
     /// Links in der Fussleiste: "12,50 € p. P.", "+3 h Arbeitsdienst" oder "Kostenlos".
     static func fussTitel(_ e: MitgliedEvent) -> String {
-        if let fee = e.feeCents, fee != 0 { return "\(Geld.formatCents(fee)) p. P." }
-        if e.kind == "arbeitsdienst", let h = e.workHours, h > 0 { return "+\(Veranstaltungen.stundenText(h)) h Arbeitsdienst" }
+        if let fee = e.gebuehrCent, fee != 0 { return "\(Geld.formatCents(fee)) p. P." }
+        if e.art == "arbeitseinsatz", let h = e.stunden, h > 0 { return "+\(Veranstaltungen.stundenText(h)) h Arbeitsdienst" }
         return "Kostenlos"
     }
 
     /// Unterzeile einer Kachel: "2,50 € · 0,5 l"
     static func artikelZeile(_ a: Getraenk) -> String {
-        let preis = Geld.formatCents(a.priceCents ?? 0)
-        guard let d = a.description, !d.isEmpty else { return preis }
+        let preis = Geld.formatCents(a.preisCent ?? 0)
+        guard let d = a.beschreibung, !d.isEmpty else { return preis }
         return "\(preis) · \(d)"
     }
 
@@ -148,40 +148,39 @@ enum VereinLogik {
         "\(Getraenke.basketReminder(count: stueck, totalCents: betrag)) Gebucht wird erst mit „Eintragen“ – die Auswahl bleibt gemerkt."
     }
 
-    static func stornoHinweis(_ minuten: Int) -> String {
-        "Eine Entnahme lässt sich \(minuten) Minuten lang selbst zurücknehmen."
-    }
+    /// Ohne Minutenzahl, bis der Server sie liefert (Entscheidung vom 10.12.2026).
+    static let stornoHinweis = "Eine Entnahme lässt sich kurz nach dem Eintragen selbst zurücknehmen."
 
     // MARK: - Veranstaltung im Detail
 
     /// Abgesagt ist abgesagt: dann zaehlt die Anmeldung nicht mehr, es gibt nur den Hinweis.
     /// Zum Teilen: "Herbstfest\nFr, 27.11.2026, 18 Uhr\nClubhaus\nTC Muckensturm"
     static func teilenText(_ e: MitgliedEvent) -> String {
-        [e.title, Veranstaltungen.eventZeitText(startsAt: e.startsAt, endsAt: e.endsAt), Platzplan.nichtLeer(e.location), "TC Muckensturm"]
+        [e.titel, Veranstaltungen.eventZeitText(beginn: e.beginn, ende: e.ende), Platzplan.nichtLeer(e.ort), "TC Muckensturm"]
             .compactMap { $0 }
             .joined(separator: "\n")
     }
 
     static func dabei(_ e: MitgliedEvent) -> Bool {
-        e.status != "cancelled" && Veranstaltungen.eventIchDabei(e)
+        e.stand != "abgesagt" && Veranstaltungen.eventIchDabei(e)
     }
 
     /// Steht die Forderung noch offen (oder kam zurueck) - oder ist sie schon im Einzug?
-    static func forderungText(status: String?) -> String {
-        ["open", "notified", "returned"].contains(status ?? "")
+    static func forderungText(stand: String?) -> String {
+        ["offen", "angekuendigt", "ruecklaeufer", "zur_klaerung"].contains(stand ?? "")
             ? "steht in deinem Konto unter „Offen“"
             : "ist im Einzug"
     }
 
     /// Die Zeile "Preis" in den Eckdaten.
     static func preisHinweis(_ e: MitgliedEvent) -> String {
-        "\(e.companionsAllowed == true ? "Auch für Begleitpersonen. " : "")"
+        "\(e.begleitpersonenErlaubt == true ? "Auch für Begleitpersonen. " : "")"
             + "Mit der Anmeldung steht der Betrag in deinem Konto und wird per Lastschrift eingezogen."
     }
 
     /// Die Rueckfrage vor dem Abmelden.
     static func abmeldenFrage(_ e: MitgliedEvent, now: Date) -> String {
-        if e.meinStatus != "waitlisted", (e.feeCents ?? 0) != 0, Veranstaltungen.eventSchlussVorbei(e, now: now) {
+        if e.meinStand != "wartend", (e.gebuehrCent ?? 0) != 0, Veranstaltungen.eventSchlussVorbei(e, now: now) {
             return "Der Anmeldeschluss ist vorbei – die Gebühr bleibt trotzdem fällig. Wirklich abmelden?"
         }
         return "Wirklich abmelden?"
@@ -189,13 +188,13 @@ enum VereinLogik {
 
     /// Der Knopf im Aenderungsformular, angemeldet mit Gebuehr mit dem neuen Betrag.
     static func aenderungKnopf(_ e: MitgliedEvent, begleitpersonen: Int) -> String {
-        guard let fee = e.feeCents, fee != 0, e.meinStatus == "registered" else { return "Änderung sichern" }
+        guard let fee = e.gebuehrCent, fee != 0, e.meinStand == "angemeldet" else { return "Änderung sichern" }
         return "Änderung sichern · \(Geld.formatCents(Veranstaltungen.eventGebuehrCents(fee, begleitpersonen: begleitpersonen)))"
     }
 
     /// Unter "Begleitpersonen": der Preis je Person oder wer gemeint ist.
     static func begleitHinweis(_ e: MitgliedEvent) -> String {
-        guard let fee = e.feeCents, fee != 0 else { return "Familie, Freunde" }
+        guard let fee = e.gebuehrCent, fee != 0 else { return "Familie, Freunde" }
         return "je \(Geld.formatCents(fee))"
     }
 
@@ -207,18 +206,18 @@ enum VereinLogik {
 
     /// Wenn es nichts zu tun gibt: warum nicht.
     static func nichtsZuTun(_ e: MitgliedEvent, now: Date) -> String {
-        if e.status == "cancelled" { return "Diese Veranstaltung ist abgesagt." }
+        if e.stand == "abgesagt" { return "Diese Veranstaltung ist abgesagt." }
         if Veranstaltungen.eventVorbei(e, now: now) { return "Diese Veranstaltung ist vorbei." }
-        if e.registrationEnabled != true { return "Ohne Anmeldung – komm einfach vorbei." }
+        if e.mitAnmeldung != true { return "Ohne Anmeldung – komm einfach vorbei." }
         if Veranstaltungen.eventBegonnen(e, now: now) { return "Die Veranstaltung läuft schon." }
         return "Der Anmeldeschluss ist vorbei."
     }
 
     /// Die Marken unter dem Kopf: Art und - abgesagt oder vorbei - der Stand.
     static func marken(_ e: MitgliedEvent, now: Date) -> [MeineMarke] {
-        let art = e.kind ?? ""
-        var liste = [MeineMarke(text: Veranstaltungen.kindLabel[art] ?? art, ton: Veranstaltungen.kindTon[art] ?? .grau)]
-        if e.status == "cancelled" || Veranstaltungen.eventVorbei(e, now: now) {
+        let art = e.art ?? ""
+        var liste = [MeineMarke(text: Veranstaltungen.artLabel[art] ?? art, ton: Veranstaltungen.artTon[art] ?? .grau)]
+        if e.stand == "abgesagt" || Veranstaltungen.eventVorbei(e, now: now) {
             liste.append(Veranstaltungen.eventStatusMarke(e, now: now))
         }
         return liste

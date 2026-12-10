@@ -1,11 +1,14 @@
 /**
  * Was der Konto-Tab von Supabase liest und schreibt
  *
- * Wie apps/mobile/src/lib/daten.ts (ladeMeineStammdaten, ladeMeinMandat,
- * speichereStammdaten usw.), aber nur ueber RPCs: statt der Tabellen
- * members, memberships und sepa_mandates nimmt die native App mein_profil(),
- * mein_mandat(), save_my_profile und save_my_notfallkontakt
- * (docs/native/app-api.md, "Neu fuer die nativen Apps").
+ * Wie daten/Kontodaten.kt der Android-App, nur ueber RPCs
+ * (docs/native/app-api.md, Abschnitt Konto): mein_profil und person_aendern
+ * fuer Stammdaten, Notfallkontakt und Tennis; meine_merkmale,
+ * merkmal_setzen/entfernen; mein_mandat, meine_forderungen, mein_beitrag,
+ * meine_lastschriften; kuendigen, kuendigung_zuruecknehmen,
+ * konto_loeschen_pruefen und konto_loeschen. Die jsonb-Antworten liest der
+ * Kern (Profil, Abrechnung), ohne zu werfen. Den Kopf x-tcm-person setzt
+ * Rpc, fuer mein_beitrag und meine_forderungen den aus abrechnungKopf.
  *
  * Lesende Aufrufe werfen den uebersetzten Satz als `Meldung`, schreibende
  * geben ein `Ergebnis` zurueck, dessen Meldung im Formular erscheint.
@@ -16,126 +19,69 @@ import Supabase
 
 // MARK: - Modelle
 
-/// Die eine Zeile aus mein_profil().
-struct MeinProfil: Decodable, Equatable, Sendable {
-    let firstName: String?
-    let lastName: String?
-    let title: String?
-    let phone: String?
-    let mobile: String?
-    let street: String?
-    let postcode: String?
-    let city: String?
-    let emergencyContactName: String?
-    let emergencyContactPhone: String?
-    let emergencyContactRelation: String?
-    let membershipNumber: String?
-    let memberSince: String?
-    let teamName: String?
-    let isTeamCaptain: Bool?
-
-    enum CodingKeys: String, CodingKey {
-        case title, phone, mobile, street, postcode, city
-        case firstName = "first_name"
-        case lastName = "last_name"
-        case emergencyContactName = "emergency_contact_name"
-        case emergencyContactPhone = "emergency_contact_phone"
-        case emergencyContactRelation = "emergency_contact_relation"
-        case membershipNumber = "membership_number"
-        case memberSince = "member_since"
-        case teamName = "team_name"
-        case isTeamCaptain = "is_team_captain"
-    }
-
-    /**
-     * Die Werte fuer die Formulare, Schluessel = Spaltenname. Aus null wird
-     * der leere Text: das Formular arbeitet mit Zeichenketten.
-     */
-    var werte: [String: String] {
-        [
-            "first_name": firstName ?? "", "last_name": lastName ?? "", "title": title ?? "",
-            "phone": phone ?? "", "mobile": mobile ?? "", "street": street ?? "",
-            "postcode": postcode ?? "", "city": city ?? "",
-            "emergency_contact_name": emergencyContactName ?? "",
-            "emergency_contact_phone": emergencyContactPhone ?? "",
-            "emergency_contact_relation": emergencyContactRelation ?? "",
-        ]
-    }
-}
-
-/// Eine Zeile aus my_charges.
-struct Forderung: Decodable, Equatable, Identifiable, Sendable {
-    let id: String
-    let kind: String?
-    let description: String?
-    let periodLabel: String?
-    let amountCents: Int?
-    let dueDate: String?
-    let status: String?
-    let memberName: String?
-    let isForOther: Bool?
-
-    enum CodingKeys: String, CodingKey {
-        case id, kind, description, status
-        case periodLabel = "period_label"
-        case amountCents = "amount_cents"
-        case dueDate = "due_date"
-        case memberName = "member_name"
-        case isForOther = "is_for_other"
-    }
-}
-
-/// Die Zeile aus mein_mandat(). Von der IBAN gibt es nur die letzten vier Stellen.
-struct MeinMandat: Decodable, Equatable, Sendable {
-    let reference: String?
-    let signedOn: String?
-    let status: String?
-    let holder: String?
-    let bankName: String?
-    let ibanLast4: String?
-
-    enum CodingKeys: String, CodingKey {
-        case reference, status, holder
-        case signedOn = "signed_on"
-        case bankName = "bank_name"
-        case ibanLast4 = "iban_last4"
-    }
-}
-
-/// Eine Zeile aus member_attributes - je Merkmal und gesetztem Wert eine.
+/// Eine Zeile aus meine_merkmale - je Merkmal und gesetztem Wert eine.
 struct MerkmalZeile: Decodable, Equatable, Sendable {
     struct Option: Decodable, Equatable, Sendable {
-        let value: String
-        let label: String?
+        let wert: String
+        var bezeichnung: String?
     }
 
     let code: String
-    let name: String?
-    let description: String?
-    /// list, text, date, boolean, number
-    let valueKind: String?
-    let multiple: Bool?
-    let optionen: [Option]?
-    let optionValue: String?
-    let optionLabel: String?
-    let textValue: String?
-    let setAt: String?
-    let selfEditable: Bool?
-    let darfIch: Bool?
+    var name: String?
+    var beschreibung: String?
+    /// Enum wertart: liste, text, datum, ja_nein, zahl
+    var wertart: String?
+    var mehrfach: Bool?
+    var optionen: [Option]?
+    var optionWert: String?
+    var optionBezeichnung: String?
+    var textwert: String?
+    var gesetztAm: String?
+    var selbstAenderbar: Bool?
+    var darfIch: Bool?
+    var einwilligung: Bool?
 
     enum CodingKeys: String, CodingKey {
-        case code, name, description, multiple, optionen
-        case valueKind = "value_kind"
-        case optionValue = "option_value"
-        case optionLabel = "option_label"
-        case textValue = "text_value"
-        case setAt = "set_at"
-        case selfEditable = "self_editable"
+        case code, name, beschreibung, wertart, mehrfach, optionen, textwert, einwilligung
+        case optionWert = "option_wert"
+        case optionBezeichnung = "option_bezeichnung"
+        case gesetztAm = "gesetzt_am"
+        case selbstAenderbar = "selbst_aenderbar"
         case darfIch = "darf_ich"
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        code = try c.decode(String.self, forKey: .code)
+        name = try? c.decodeIfPresent(String.self, forKey: .name)
+        beschreibung = try? c.decodeIfPresent(String.self, forKey: .beschreibung)
+        wertart = try? c.decodeIfPresent(String.self, forKey: .wertart)
+        mehrfach = try? c.decodeIfPresent(Bool.self, forKey: .mehrfach)
+        optionen = try? c.decodeIfPresent([Option].self, forKey: .optionen)
+        optionWert = try? c.decodeIfPresent(String.self, forKey: .optionWert)
+        optionBezeichnung = try? c.decodeIfPresent(String.self, forKey: .optionBezeichnung)
+        textwert = try? c.decodeIfPresent(String.self, forKey: .textwert)
+        gesetztAm = try? c.decodeIfPresent(String.self, forKey: .gesetztAm)
+        selbstAenderbar = try? c.decodeIfPresent(Bool.self, forKey: .selbstAenderbar)
+        darfIch = try? c.decodeIfPresent(Bool.self, forKey: .darfIch)
+        einwilligung = try? c.decodeIfPresent(Bool.self, forKey: .einwilligung)
     }
 }
 
-/// Ergebnis eines schreibenden Aufrufs (Ergebnis in daten.ts).
+/// Eine Zeile aus meine_getraenke_summe.
+struct GetraenkeSumme: Decodable, Equatable, Sendable {
+    var getraenkName: String?
+    var menge: Int?
+    var summeCent: Int?
+
+    enum CodingKeys: String, CodingKey {
+        case menge
+        case getraenkName = "getraenk_name"
+        case summeCent = "summe_cent"
+    }
+}
+
+/// Ergebnis eines schreibenden Aufrufs.
 struct Ergebnis: Equatable, Sendable {
     let ok: Bool
     let meldung: String
@@ -149,132 +95,125 @@ struct Ergebnis: Equatable, Sendable {
 // MARK: - Laden und Speichern
 
 struct Kontodaten: Sendable {
-    let client: SupabaseClient
+    let rpc: Rpc
 
-    private func uebersetzt<T: Sendable>(_ aufruf: () async throws -> T) async throws -> T {
-        do {
-            return try await aufruf()
-        } catch {
-            throw Meldung.aus(error)
-        }
-    }
+    init(_ rpc: Rpc) { self.rpc = rpc }
+
+    init(client: SupabaseClient) { self.rpc = Rpc(client: client) }
 
     /// Schreibt und macht aus jedem Fehler die Meldung fuer das Formular.
-    private func schreiben(_ erfolg: String, _ aufruf: () async throws -> Void) async -> Ergebnis {
-        do {
-            try await aufruf()
-            return .erfolg(erfolg)
-        } catch {
-            return .fehler(Meldung.aus(error).text)
-        }
+    private func schreiben(_ erfolg: String, _ name: String, _ p: RpcParameter = [:]) async -> Ergebnis {
+        if let fehler = await rpc.schreiben(name, p) { return .fehler(fehler) }
+        return .erfolg(erfolg)
     }
 
-    /// Ohne Zugang keine Zeile, dann nil.
-    func profil() async throws -> MeinProfil? {
-        try await uebersetzt {
-            let zeilen: [MeinProfil] = try await client.rpc("mein_profil").execute().value
-            return zeilen.first
-        }
+    /// mein_profil(); mit Kopf die vertretene Person.
+    func profil() async throws -> MeinProfil {
+        Profil.meinProfilLesen(try await rpc.json("mein_profil"))
     }
 
-    /// Die member_id fuer member_attributes; ohne Zugang oder als Kiosk nil.
-    func meineId() async throws -> String? {
-        try await uebersetzt {
-            let zeilen: [Ich] = try await client.rpc("ich").execute().value
-            return zeilen.first?.memberId
-        }
+    /// meine_forderungen() mit abrechnungKopf.
+    func forderungen() async throws -> [ForderungZeile] {
+        Abrechnung.meineForderungenLesen(try await rpc.json("meine_forderungen"))
     }
 
-    func forderungen() async throws -> [Forderung] {
-        try await uebersetzt { try await client.rpc("my_charges").execute().value }
+    /// mein_beitrag() mit abrechnungKopf.
+    func beitrag() async throws -> MeinBeitrag {
+        Abrechnung.meinBeitragLesen(try await rpc.json("mein_beitrag"))
     }
 
-    /// Ohne aktives Mandat nil.
-    func mandat() async throws -> MeinMandat? {
-        try await uebersetzt {
-            let zeilen: [MeinMandat] = try await client.rpc("mein_mandat").execute().value
-            return zeilen.first
-        }
+    /// Das eigene Mandat; ohne Kopf (Kinder zahlen ueber das Mandat des Elternteils).
+    func mandat() async throws -> MeinMandat {
+        Abrechnung.meinMandatLesen(try await rpc.json("mein_mandat"))
+    }
+
+    func lastschriften() async throws -> [MeineLastschrift] {
+        Abrechnung.meineLastschriftenLesen(try await rpc.json("meine_lastschriften"))
+    }
+
+    /// Die Getraenke des laufenden Monats je Getraenk.
+    func getraenkeSumme() async throws -> [GetraenkeSumme] {
+        try await rpc.liste("meine_getraenke_summe")
     }
 
     func merkmale() async throws -> [MerkmalZeile] {
-        guard let id = try await meineId() else { return [] }
-        return try await uebersetzt {
-            try await client.rpc("member_attributes", params: ["p_member_id": id]).execute().value
-        }
+        try await rpc.liste("meine_merkmale")
+    }
+
+    /// Das Objekt fuer person_aendern: Feld -> Wert, nil leert.
+    private func aenderung(_ werte: [String: String?]) -> RpcParameter {
+        ["p_aenderung": .object(werte.mapValues { $0.map { AnyJSON.string($0) } ?? .null })]
     }
 
     /**
-     * Eigene Stammdaten speichern (save_my_profile). Wie speichereStammdaten:
-     * erst pruefen (Profil.speichern), dann nur die geaenderten Felder
-     * schicken. Ein fehlender Parameter bleibt unveraendert, "" leert.
+     * Stammdaten oder Notfallkontakt speichern (person_aendern). Erst pruefen
+     * (Profil.speichern), dann nur die geaenderten Felder schicken; leer wird nil.
      */
-    func speichereProfil(neu: [String: String], alt: [String: String]) async -> Ergebnis {
-        switch Profil.speichern(neu: neu, alt: alt) {
+    func speichereProfil(neu: [String: String?], alt: [String: String?]) async -> Ergebnis {
+        switch Profil.speichern(eingabe: neu, bisher: alt) {
         case .nichtsGeaendert:
             return .fehler("Nichts geändert.")
         case let .fehler(f):
             return .fehler(f.meldung, feld: f.feld)
-        case let .senden(patch):
-            let params = Dictionary(uniqueKeysWithValues: patch.map { ("p_\($0.key)", $0.value) })
-            return await schreiben("Gespeichert.") {
-                try await client.rpc("save_my_profile", params: params).execute()
-            }
+        case let .senden(werte):
+            return await schreiben("Gespeichert.", "person_aendern", aenderung(werte))
         }
     }
 
-    /// Ersetzt alle drei Felder; leere Texte werden in der RPC zu null.
-    func speichereNotfallkontakt(_ werte: [String: String]) async -> Ergebnis {
-        if let f = Profil.pruefeNotfallkontakt(werte) { return .fehler(f.meldung, feld: f.feld) }
-        let params = [
-            "p_name": Profil.trim(werte["emergency_contact_name"] ?? ""),
-            "p_phone": Profil.trim(werte["emergency_contact_phone"] ?? ""),
-            "p_relation": Profil.trim(werte["emergency_contact_relation"] ?? ""),
-        ]
-        return await schreiben("Notfallkontakt gespeichert.") {
-            try await client.rpc("save_my_notfallkontakt", params: params).execute()
+    /// LK und nuLiga-ID (person_aendern); es gehen immer beide mit, nil loescht.
+    func speichereTennis(lk: String, nuligaId: String) async -> Ergebnis {
+        switch Profil.tennisEingabePruefen(lk: lk, nuligaId: nuligaId) {
+        case let .fehler(m):
+            return .fehler(m, feld: "lk")
+        case let .ok(lk, nuligaId):
+            return await schreiben("Gespeichert.", "person_aendern", aenderung(["lk": lk, "nuliga_id": nuligaId]))
         }
     }
 
     /// Optionale Parameter fehlen, statt null zu sein (Grundsaetze in app-api.md).
     func setzeMerkmal(code: String, option: String? = nil, text: String? = nil) async -> Ergebnis {
-        do {
-            guard let id = try await meineId() else { return .fehler("Nicht angemeldet.") }
-            var params = ["p_member_id": id, "p_type_code": code]
-            if let option { params["p_option_value"] = option }
-            if let text { params["p_text_value"] = text }
-            try await client.rpc("set_member_attribute", params: params).execute()
-            return .erfolg("Gespeichert.")
-        } catch {
-            return .fehler(Meldung.aus(error).text)
-        }
+        var p: RpcParameter = ["p_code": .string(code)]
+        p.wennDa("p_option", option)
+        p.wennDa("p_textwert", text)
+        return await schreiben("Gespeichert.", "merkmal_setzen", p)
     }
 
     func entferneMerkmal(code: String, option: String? = nil) async -> Ergebnis {
-        do {
-            guard let id = try await meineId() else { return .fehler("Nicht angemeldet.") }
-            var params = ["p_member_id": id, "p_type_code": code]
-            if let option { params["p_option_value"] = option }
-            try await client.rpc("remove_member_attribute", params: params).execute()
-            return .erfolg("Entfernt.")
-        } catch {
-            return .fehler(Meldung.aus(error).text)
+        var p: RpcParameter = ["p_code": .string(code)]
+        p.wennDa("p_option", option)
+        return await schreiben("Entfernt.", "merkmal_entfernen", p)
+    }
+
+    // MARK: Kuendigung und Konto loeschen
+
+    /// Kuendigung einreichen, immer zum 31.12.; der Vorstand bestaetigt sie. Fehlt noch in app-api.json.
+    func kuendigen(_ grund: String?) async -> Ergebnis {
+        switch Kuendigung.pruefen(grund) {
+        case let .fehler(m):
+            return .fehler(m, feld: "grund")
+        case let .ok(grund):
+            var p: RpcParameter = [:]
+            p.wennDa("p_grund", grund)
+            return await schreiben(Kuendigung.eingereicht, "kuendigen", p)
         }
     }
 
-    /// Kuendigung beantragen. Ein zweiter Antrag binnen 24 Stunden ist kein Fehler.
-    func beantrageKontoloeschung(_ nachricht: String) async -> Ergebnis {
-        switch Kontoloeschung.pruefen(nachricht) {
-        case let .fehler(text):
-            return .fehler(text)
-        case let .ok(text):
-            do {
-                let params = text.map { ["p_nachricht": $0] } ?? [:]
-                let neu: Bool = try await client.rpc("konto_loeschung_beantragen", params: params).execute().value
-                return .erfolg(Kontoloeschung.meldung(neu: neu))
-            } catch {
-                return .fehler(Meldung.aus(error).text)
-            }
-        }
+    /// Solange der Vorstand nicht bestaetigt hat. Fehlt noch in app-api.json (PR, "Fehlt").
+    func kuendigungZuruecknehmen() async -> Ergebnis {
+        await schreiben(Kuendigung.zurueckgenommen, "kuendigung_zuruecknehmen")
+    }
+
+    /// Was gegen das Loeschen spricht, als fertige Saetze; leer heisst: loeschen geht.
+    func loeschHindernisse() async throws -> [String] {
+        try await rpc.liste("konto_loeschen_pruefen")
+    }
+
+    /// Konto loeschen; die Bestaetigung ist der Nachname.
+    func kontoLoeschen(bestaetigung: String, nachname: String) async -> Ergebnis {
+        if let f = KontoLoeschen.pruefen(bestaetigung, nachname: nachname) { return .fehler(f, feld: "bestaetigung") }
+        return await schreiben(
+            KontoLoeschen.geloescht, "konto_loeschen",
+            ["p_bestaetigung": .string(bestaetigung.trimmingCharacters(in: .whitespacesAndNewlines))]
+        )
     }
 }
