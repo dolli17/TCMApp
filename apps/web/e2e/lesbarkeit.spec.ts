@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { anmelden, NUTZER, PASSWORT, testName } from "./hilfen";
+import { anmelden, NUTZER, PERSON_ID, platzId, testName } from "./hilfen";
 import { alsKonto, mitgliedAnlegen, mitgliedBeenden } from "./verwaltung-hilfen";
 
 /**
@@ -49,7 +49,6 @@ async function kontrast(el: Locator): Promise<number> {
 }
 
 test.describe("Lesbarkeit und Bedienung (TCM-90)", () => {
-  test.skip(!NUTZER.admin || !PASSWORT, "Testkonten fehlen in .env.local");
   test.use({ viewport: { width: 1440, height: 900 } });
 
   test("Veranstaltung: die Uhrzeit hat eine eigene Kapsel und ändert den Wert", async ({ page }) => {
@@ -94,20 +93,18 @@ test.describe("Lesbarkeit und Bedienung (TCM-90)", () => {
 
   test("Grund einer Sperrung in der Belegung ist im Dunkeln lesbar", async ({ page }) => {
     const admin = await alsKonto(NUTZER.admin);
-    const { data: plaetze } = await admin.from("courts").select("id").eq("active", true).order("position").limit(1);
-    expect(plaetze).toHaveLength(1);
     const tag = new Date(Date.now() + 23 * 864e5).toISOString().slice(0, 10);
     const titel = testName("Lesbar");
-    const { error } = await admin.rpc("create_blocking", {
-      p_court_ids: plaetze!.map((p) => p.id),
+    const { error } = await admin.rpc("sperrung_anlegen", {
+      p_plaetze: [platzId(1)],
       p_von: `${tag}T09:00:00Z`,
       p_bis: `${tag}T11:00:00Z`,
-      p_type_code: "platzpflege",
-      p_title: titel,
-      p_force: true,
+      p_art: "platzpflege",
+      p_titel: titel,
+      p_verdraengen: true,
     });
     expect(error).toBeNull();
-    const { data: buchungen } = await admin.from("bookings").select("id").eq("title", titel).neq("status", "cancelled");
+    const { data: sperrungen } = await admin.from("belegungen").select("id").eq("titel", titel).is("storniert_am", null);
 
     try {
       await anmelden(page, NUTZER.admin);
@@ -119,31 +116,24 @@ test.describe("Lesbarkeit und Bedienung (TCM-90)", () => {
         expect(await kontrast(teil)).toBeGreaterThanOrEqual(4.5);
       }
     } finally {
-      for (const b of buchungen ?? []) await admin.rpc("cancel_booking", { p_booking_id: b.id });
+      for (const b of (sperrungen ?? []) as { id: string }[]) await admin.rpc("sperrung_aufheben", { p_id: b.id });
     }
   });
 
-  test("Mannschaft: die Trefferliste steht unter dem Suchfeld", async ({ page }) => {
+  test("Personensuche: die Trefferliste steht unter dem Suchfeld", async ({ page }) => {
+    // Früher in den Mannschaften, die entfallen; die Suche steht jetzt in der
+    // Akte eines Kindes beim Vertreter. Es wird nichts gespeichert.
     await anmelden(page, NUTZER.admin);
-    await page.goto("/admin/mitglieder/mannschaften");
-    await page.getByRole("button", { name: "Mannschaft anlegen" }).click();
-    const formular = page.locator('form[aria-label="Mannschaft"]');
-    await formular.getByLabel("Name").fill(testName("Team"));
-    await formular.getByRole("button", { name: "Speichern" }).click();
-    await page.waitForURL(/\/admin\/mitglieder\/mannschaften\?bearbeiten=/, { timeout: 20_000 });
-
-    const aufstellung = page.locator('section[aria-label="Aufstellung"]');
-    const feld = aufstellung.getByLabel("Mitglied", { exact: true });
+    await page.goto(`/admin/mitglieder/${PERSON_ID.kind}`);
+    const karte = page.getByRole("region", { name: "Rollen und Vertretung" });
+    await karte.getByRole("button", { name: /^Vertreter (wechseln|eintragen)$/ }).click();
+    const feld = karte.getByLabel("Vertreter", { exact: true });
     await feld.fill("Xyzniemand");
-    const liste = aufstellung.getByRole("listbox", { name: "Gefundene Mitglieder" });
+    const liste = karte.getByRole("listbox", { name: "Gefundene Mitglieder" });
     await expect(liste).toContainText("Niemand gefunden");
     const f = (await feld.boundingBox())!;
     const l = (await liste.boundingBox())!;
     expect(l.y).toBeGreaterThanOrEqual(f.y + f.height);
-
-    // Aufräumen
-    await formular.getByRole("button", { name: "Mannschaft löschen" }).click();
-    await formular.getByRole("button", { name: "Wirklich löschen" }).click();
-    await page.waitForURL(/\/admin\/mitglieder\/mannschaften$/, { timeout: 20_000 });
+  });
   });
 });

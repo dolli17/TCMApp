@@ -289,7 +289,7 @@ test.describe("Platzbuchung", () => {
     await fenster.getByRole("radio", { name: "11:30" }).check();
 
     // Mitspieler durch Tippen finden statt aus 300 Namen zu scrollen
-    await mitspielerWaehlen(fenster, MITSPIELER.mia);
+    await mitspielerWaehlen(fenster, MITSPIELER.bernd);
     await expect(fenster.locator(".spieler-kreise .gewaehlt")).toHaveCount(1);
 
     await fenster.getByRole("button", { name: /buchen/i }).click();
@@ -301,20 +301,20 @@ test.describe("Platzbuchung", () => {
   test("Mitspieler einer eigenen Buchung austauschen", async ({ page }) => {
     await anmelden(page, NUTZER.mitglied);
     const fenster = await oeffneFreieStunde(page, tagIn(4), "Platz 1", "11:00");
-    await mitspielerWaehlen(fenster, MITSPIELER.mia);
+    await mitspielerWaehlen(fenster, MITSPIELER.bernd);
     await fenster.getByRole("button", { name: /buchen/i }).click();
     await gebuchtFertig(page);
 
     const verwalten = await oeffneBuchung(page, "Platz 1", "11:00");
-    // Mia entfernen. Beim Einzel ist genau ein Mitspieler erlaubt, deshalb
+    // Bernd entfernen. Beim Einzel ist genau ein Mitspieler erlaubt, deshalb
     // muss erst Platz gemacht werden. Die Spieler ändert man unter „Bearbeiten“.
     await verwalten.getByRole("button", { name: "Bearbeiten" }).click();
-    await expect(verwalten.locator(".spieler-zeilen")).toContainText(MITSPIELER.mia);
-    await verwalten.getByRole("button", { name: `${MITSPIELER.mia} entfernen` }).click();
+    await expect(verwalten.locator(".spieler-zeilen")).toContainText(MITSPIELER.bernd);
+    await verwalten.getByRole("button", { name: `${MITSPIELER.bernd} entfernen` }).click();
 
     // Ein anderer Mitspieler als der eben entfernte - sonst aendert sich
     // nichts und der Speichern-Knopf bleibt zu Recht gesperrt.
-    await mitspielerWaehlen(verwalten, MITSPIELER.max);
+    await mitspielerWaehlen(verwalten, MITSPIELER.clara);
     await verwalten.getByRole("button", { name: "Mitspieler speichern" }).click();
 
     await expect(page.locator(".hinweis.erfolg")).toContainText("aktualisiert", {
@@ -366,7 +366,7 @@ test.describe("Platzbuchung", () => {
       const fenster = page.locator("dialog.fenster");
       await expect(fenster).toBeVisible();
       await fenster.getByRole("radio", { name: uhrzeit }).check();
-      await mitspielerWaehlen(fenster, MITSPIELER.mia);
+      await mitspielerWaehlen(fenster, MITSPIELER.bernd);
       await fenster.getByRole("button", { name: /buchen/i }).click();
       await gebuchtFertig(page);
     }
@@ -509,7 +509,7 @@ test.describe("Berechtigungen", () => {
     await expect(blatt.getByRole("button", { name: /Termine? anlegen/ })).toBeVisible();
   });
 
-  // Die fremde Buchung legt das globalSetup an (Mia Mitspiel, testbestand-zuruecksetzen.ts).
+  // Die fremde Buchung legt das globalSetup an (Bernd Block mit Clara Cross, testbestand-zuruecksetzen.ts).
   test("Admin kann jede fremde Buchung öffnen", async ({ page }) => {
     await anmelden(page, NUTZER.admin);
     await page.goto(`/plan?tag=${tagIn(FREMDE_BUCHUNG.inTagen)}`);
@@ -580,9 +580,10 @@ test.describe("Kiosk", () => {
     await page.getByPlaceholder("Name eingeben…").fill("a");
     await expect(page.locator(".kiosk-treffer button").first()).toBeVisible();
 
-    // Aber keine Mitgliederverwaltung
+    // Aber keine Mitgliederverwaltung: das Thekengerät darf nur an die Theke,
+    // die Middleware schickt es dorthin zurück (17-web-grundlage.md, Abschnitt 4).
     await page.goto("/admin/mitglieder");
-    await expect(page.locator(".hinweis.fehler")).toBeVisible();
+    await expect(page).toHaveURL(/\/kiosk/);
   });
 
   test("Kiosk bucht ein Getränk auf ein Mitglied", async ({ page }) => {
@@ -590,8 +591,8 @@ test.describe("Kiosk", () => {
     await page.goto("/kiosk");
 
     // Ein festes Mitglied statt des ersten Treffers zu "a".
-    await page.getByPlaceholder("Name eingeben…").fill("Mitspiel");
-    await page.locator(".kiosk-treffer button").filter({ hasText: "Max" }).click();
+    await page.getByPlaceholder("Name eingeben…").fill("Aufschlag");
+    await page.locator(".kiosk-treffer button").filter({ hasText: "Anna" }).click();
 
     // Tippen zählt eins dazu, eingetragen wird erst über den gelben Knopf
     await page.locator(".kiosk-kacheln .kachel-knopf").first().click();
@@ -711,11 +712,11 @@ test.describe("Meine Buchungen und Benachrichtigungen", () => {
  * Mitspieler gesucht und der Gast-Knopf.
  *
  * Beides zusammen in einem Test, weil beides an derselben Buchung haengt: der
- * Admin schreibt eine Buchung mit Gast aus, das Mitglied tritt bei, und die
- * Gastgebuehr taucht in seinem Konto auf.
+ * Admin schreibt eine Buchung mit Gast aus, das Mitglied tritt bei, der
+ * Admin erfährt es und storniert.
  */
 test.describe("Offene Spiele und Gäste", () => {
-  test("ausschreiben, beitreten, Gastgebühr im Konto, Storno erlässt sie", async ({ page }) => {
+  test("ausschreiben, beitreten, mit Gast, stornieren", async ({ page }) => {
     await anmelden(page, NUTZER.admin);
     // Sechs Tage, nicht sieben: der Vorlauf betraegt 7 x 24 Stunden ab jetzt,
     // und eine Buchung am Vormittag des siebten Tages liegt je nach Uhrzeit
@@ -741,9 +742,9 @@ test.describe("Offene Spiele und Gäste", () => {
     // "Deine Buchung" (gelb) und traegt die Marke "sucht 1".
     await expect(page.locator(".plan-raster .beleg.eigen .sucht-marke").first()).toBeVisible();
 
-    // Die Gastgebühr steht als Forderung in der Abrechnung des Buchers.
-    await page.goto("/konto/abrechnung");
-    await expect(page.getByText(/Gastgeb(ue|ü)hr/).first()).toBeVisible();
+    // Die Gastgebühr entsteht erst mit Spielbeginn (Lauf
+    // gastgebuehren_erzeugen); vorher steht nichts in der Abrechnung, und ein
+    // Storno davor lässt gar keine entstehen. pgTAP prüft den Lauf.
 
     // Ein anderes Mitglied findet das offene Spiel und trägt sich ein.
     await anmelden(page, NUTZER.mitglied);
@@ -774,11 +775,6 @@ test.describe("Offene Spiele und Gäste", () => {
     await eigener.getByRole("button", { name: "Stornieren" }).click();
     await eigener.getByRole("button", { name: "Wirklich stornieren" }).click();
     await expect(page.locator(".hinweis.erfolg")).toContainText("storniert", { timeout: 15_000 });
-
-    // Erlassen, nicht geloescht: dass eine Gebuehr entstanden und wieder
-    // weggefallen ist, gehört zur Kontohistorie.
-    await page.goto("/konto/abrechnung");
-    await expect(page.locator(".frueher .forderung", { hasText: /Gastgeb(ue|ü)hr/ }).first()).toContainText("erlassen");
   });
 });
 
@@ -830,7 +826,7 @@ test.describe("Plätze und Sperrungen", () => {
     await anmelden(page, NUTZER.mitglied);
     const tag = tagIn(4);
     const fenster = await oeffneFreieStunde(page, tag, "Platz 5", "11:00");
-    await mitspielerWaehlen(fenster, MITSPIELER.max);
+    await mitspielerWaehlen(fenster, MITSPIELER.clara);
     await fenster.getByRole("button", { name: /buchen/i }).click();
     await gebuchtFertig(page);
 
@@ -905,7 +901,7 @@ test.describe("Der Plan aktualisiert sich von selbst", () => {
       const belegtVorher = await seiteA.locator(".plan-raster .beleg").count();
 
       const fenster = await oeffneFreieStunde(seiteB, tag, "Platz 6", "11:00");
-      await mitspielerWaehlen(fenster, MITSPIELER.max);
+      await mitspielerWaehlen(fenster, MITSPIELER.clara);
       await fenster.getByRole("button", { name: /buchen/i }).click();
       await gebuchtFertig(seiteB);
 
@@ -942,7 +938,7 @@ test.describe("Serien ändern, sperren, Gründe nennen", () => {
     await anmelden(page, NUTZER.mitglied);
     const tag = tagIn(2);
     const fenster = await oeffneFreieStunde(page, tag, "Platz 2", "11:00");
-    await mitspielerWaehlen(fenster, MITSPIELER.max);
+    await mitspielerWaehlen(fenster, MITSPIELER.clara);
     await fenster.getByRole("button", { name: /buchen/i }).click();
     await gebuchtFertig(page);
 
@@ -1111,9 +1107,10 @@ test.describe("Verwaltung", () => {
     await page.goto("/admin/einstellungen/lastschrift");
 
     await expect(page.getByRole("heading", { name: "Lastschrift & Bank", level: 1 })).toBeVisible();
-    await expect(page.getByLabel("Gläubiger-ID", { exact: true })).toBeVisible();
+    // Die Bezeichnungen kommen aus der Tabelle einstellungen (W6).
+    await expect(page.getByLabel("Gläubiger-Identifikationsnummer", { exact: true })).toBeVisible();
     await expect(page.getByLabel("Format der Bankdatei")).toBeVisible();
-    await expect(page.getByText("sepa.creditor_id")).toHaveCount(0);
+    await expect(page.getByText("sepa.glaeubiger_id")).toHaveCount(0);
 
     const jahr = new Date().getFullYear();
     await page.goto("/admin/finanzen?abschnitt=beitraege");
@@ -1602,7 +1599,7 @@ test.describe("Buchung umsetzen", () => {
 
     // Das Mitglied bucht.
     await anmelden(page, NUTZER.mitglied);
-    const alt = await bucheFesteZeit(page, tag, "Platz 5", "12:00", MITSPIELER.mia);
+    const alt = await bucheFesteZeit(page, tag, "Platz 5", "12:00", MITSPIELER.bernd);
 
     // Der Admin setzt sie um – ohne Grund geht es bei einer fremden Buchung nicht.
     await anmelden(page, NUTZER.admin);
@@ -1645,7 +1642,7 @@ test.describe("Buchung umsetzen", () => {
     const zielTag = tagIn(6);
 
     await anmelden(page, NUTZER.admin);
-    const alt = await bucheFesteZeit(page, tag, "Platz 6", "12:00", MITSPIELER.mia);
+    const alt = await bucheFesteZeit(page, tag, "Platz 6", "12:00", MITSPIELER.bernd);
 
     // Umsetzen auf einen anderen Tag: dessen Belegung lädt das Blatt nach.
     const fenster = await oeffne(page, alt.platz, alt.zeit);
@@ -1659,7 +1656,7 @@ test.describe("Buchung umsetzen", () => {
     await zweiter.goto(`/plan?tag=${zielTag}`);
     await waehleUndBuche(zweiter, zweiter.getByRole("button", { name: `${ziel.platz} um ${ziel.zeit} wählen` }));
     const buchen = zweiter.locator("dialog.fenster");
-    await mitspielerWaehlen(buchen, MITSPIELER.max);
+    await mitspielerWaehlen(buchen, MITSPIELER.clara);
     await buchen.getByRole("button", { name: /buchen/i }).click();
     await gebuchtFertig(zweiter);
 

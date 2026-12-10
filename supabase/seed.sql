@@ -77,6 +77,8 @@
 --                                         8 Uhr und 11 bis 15 Uhr)
 --   eine Serie                            Training mittwochs 18 bis 20 Uhr auf
 --                                         P4, acht Wochen
+--   eine zweite Serie (W7)                Jugendtraining dienstags 18:30 bis
+--                                         20 Uhr auf P8, acht Wochen
 --
 -- Paket 6 ergänzt:
 --
@@ -598,6 +600,9 @@ begin
     ((v_heute + 4) + time '18:00') at time zone 'Europe/Berlin', 'platzpflege', 'Linien nachziehen');
   perform public.serie_anlegen('00000000-0000-4000-c000-000000000004', 'training', 3, time '18:00', time '20:00',
     v_heute, v_heute + 55, 'Mannschaftstraining Herren');
+  -- W7: eine Serie, die zur halben Stunde beginnt (E2E: Raster und Absagen).
+  perform public.serie_anlegen('00000000-0000-4000-c000-000000000008', 'training', 2, time '18:30', time '20:00',
+    v_heute, v_heute + 55, 'Jugendtraining');
   perform set_config('request.jwt.claims', null, true);
 end $$;
 

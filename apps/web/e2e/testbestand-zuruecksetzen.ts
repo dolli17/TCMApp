@@ -52,6 +52,10 @@ update public.serien set titel = 'Mannschaftstraining Herren'
  where titel like 'Mannschaftstraining Herren%' and titel <> 'Mannschaftstraining Herren';
 update public.belegungen set titel = 'Mannschaftstraining Herren'
  where serie_id is not null and titel like 'Mannschaftstraining Herren%' and titel <> 'Mannschaftstraining Herren';
+update public.serien set titel = 'Jugendtraining'
+ where titel like 'Jugendtraining%' and titel <> 'Jugendtraining';
+update public.belegungen set titel = 'Jugendtraining'
+ where serie_id is not null and titel like 'Jugendtraining%' and titel <> 'Jugendtraining';
 
 delete from public.benachrichtigungen where angelegt_am > (select bis from seed_stand);
 

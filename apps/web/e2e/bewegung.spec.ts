@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { anmelden, NUTZER, oeffneFreieStunde, PASSWORT, tagIn } from "./hilfen";
+import { anmelden, NUTZER, oeffneFreieStunde, PASSWORT, PERSON_ID, tagIn } from "./hilfen";
 
 /**
  * Bewegung und Rückmeldung (Pakete 1 und 2):
@@ -64,7 +64,7 @@ test.describe("Bewegung und Rückmeldung", () => {
 
   test("Speichern: Kreisel im Knopf, danach Häkchen und Toast", async ({ page }) => {
     await anmelden(page, NUTZER.admin);
-    await page.goto("/admin/mitglieder/e2e00000-0000-4000-8000-000000000002?teil=stammdaten");
+    await page.goto(`/admin/mitglieder/${PERSON_ID.mitglied}?teil=stammdaten`);
     await page.route("**/admin/mitglieder/**", async (route) => {
       if (route.request().method() === "POST") await new Promise((r) => setTimeout(r, 800));
       await route.continue();
@@ -113,7 +113,7 @@ test.describe("Bewegung und Rückmeldung", () => {
 
   test("Aktion mit data-laden: nur der gedrückte Knopf zeigt den Kreisel", async ({ page }) => {
     await anmelden(page, NUTZER.admin);
-    await page.goto("/admin/mitglieder/e2e00000-0000-4000-8000-000000000002");
+    await page.goto(`/admin/mitglieder/${PERSON_ID.mitglied}`);
     await page.route("**/admin/mitglieder/**", async (route) => {
       if (route.request().method() === "POST") await new Promise((r) => setTimeout(r, 800));
       await route.continue();

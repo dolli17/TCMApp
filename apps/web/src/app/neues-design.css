@@ -2455,6 +2455,10 @@ dialog.fenster.blatt-neu .serien-daten, .serien-daten { margin: 0 0 12px; displa
 .ad-einsaetze { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
 .ad-einsaetze > li { display: flex; flex-direction: column; gap: 16px; padding: 18px 20px; border: 1px solid var(--line); border-radius: 22px; background: var(--surf); }
 .ad-einsaetze > li.deins { border-color: #E8C547; background: #FFFBEA; }
+/* Im Dunkeln stünde helle Schrift auf dem hellen Gelb (axe, color-contrast):
+   dort der Gold-Ton der Tokens. */
+@media (prefers-color-scheme: dark) { :root:not([data-theme="hell"]) .ad-einsaetze > li.deins { border-color: var(--gold-line); background: var(--gold-soft); } }
+:root[data-theme="dunkel"] .ad-einsaetze > li.deins { border-color: var(--gold-line); background: var(--gold-soft); }
 .ad-einsatz-kopf { display: flex; align-items: center; gap: 14px; color: inherit; text-decoration: none; }
 .ad-einsatz-kopf .titel, .ad-vergangen .titel { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .ad-einsatz-kopf .titel b { font-family: var(--font-display); font-size: 18px; color: var(--ink); }

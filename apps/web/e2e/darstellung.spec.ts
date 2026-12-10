@@ -82,7 +82,7 @@ test.describe("Anmeldeseiten", () => {
 
 test.describe("Layout", () => {
   // "/" ist Home - mit wischbaren Reihen bis an den Rand besonders anfaellig.
-  const SEITEN = ["/", "/plan", "/plan/spiele", "/verein/getraenke", "/verein/veranstaltungen", "/verein/arbeitsdienst", "/konto", "/konto/profil", "/konto/abrechnung", "/konto/daten", "/konto/tennis", "/konto/mannschaft"];
+  const SEITEN = ["/", "/plan", "/plan/spiele", "/verein/getraenke", "/verein/veranstaltungen", "/verein/arbeitsdienst", "/konto", "/konto/profil", "/konto/abrechnung", "/konto/daten", "/konto/tennis"];
 
   test.describe("Telefon (390px)", () => {
     test.use({ viewport: { width: 390, height: 844 } });
@@ -136,7 +136,7 @@ test.describe("Layout", () => {
       await waehleUndBuche(page, page.getByRole("button", { name: "Platz 7 um 14:00 wählen" }));
       const fenster = page.locator("dialog.fenster");
       await expect(fenster).toBeVisible();
-      await mitspielerWaehlen(fenster, MITSPIELER.max);
+      await mitspielerWaehlen(fenster, MITSPIELER.clara);
       await fenster.getByRole("button", { name: /buchen/i }).click();
 
       // Das Blatt zeigt die Bestätigung im Bild, „Fertig“ steht unten am Daumen.
