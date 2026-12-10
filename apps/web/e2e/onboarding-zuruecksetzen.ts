@@ -22,8 +22,13 @@ const NORA = "00000000-0000-4000-a000-000000000012";
 
 const SQL = `
 begin;
+-- Mandate und Bankverbindungen werden in der App nie gelöscht (Trigger
+-- mandat_schuetzen, bankverbindung_schuetzen). Für den Testbestand nur hier
+-- und nur in dieser Transaktion abgeschaltet, wie in kasse-geld.spec.ts.
+set local session_replication_role = replica;
 delete from public.mandate where person_id = '${NORA}';
 delete from public.bankverbindungen where person_id = '${NORA}';
+set local session_replication_role = origin;
 delete from public.zustimmungen where person_id = '${NORA}';
 delete from public.merkmale where person_id = '${NORA}';
 update public.personen set

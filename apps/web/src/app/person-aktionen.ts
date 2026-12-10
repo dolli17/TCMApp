@@ -22,7 +22,7 @@ export async function personWaehlen(personId: string): Promise<void> {
 
   const store = await cookies();
   if (personId === ich.person?.id) store.delete(PERSON_COOKIE);
-  else store.set(PERSON_COOKIE, personId, personCookieOptionen());
+  else store.set(PERSON_COOKIE, personId, await personCookieOptionen());
   revalidatePath("/", "layout");
 }
 

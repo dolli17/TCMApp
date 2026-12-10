@@ -45,16 +45,16 @@ export const HANDELN_ZURUECKSETZEN = "/handeln-zuruecksetzen";
 
 /**
  * Optionen des Cookies: nur für den Server lesbar, ohne Ablaufdatum (endet mit
- * dem Browser). secure, sobald die Web-App über https läuft, wie der
- * Aktivitätsstempel (lib/inaktivitaet.ts).
+ * dem Browser). secure, sobald die Anfrage über https kam, wie der
+ * Aktivitätsstempel (lib/inaktivitaet.ts, dort über location.protocol). Auf
+ * dem Server endet https am vorgeschalteten Proxy, deshalb zuerst
+ * x-forwarded-proto, sonst der Origin der Server Action.
  */
-export function personCookieOptionen() {
-  return {
-    httpOnly: true,
-    sameSite: "lax" as const,
-    secure: (process.env.NEXT_PUBLIC_SITE_URL ?? "").startsWith("https:"),
-    path: "/",
-  };
+export async function personCookieOptionen() {
+  const kopf = await headers();
+  const proto = kopf.get("x-forwarded-proto")?.split(",")[0]?.trim().toLowerCase();
+  const secure = proto ? proto === "https" : (kopf.get("origin") ?? "").startsWith("https:");
+  return { httpOnly: true, sameSite: "lax" as const, secure, path: "/" };
 }
 
 /** Die Kennung aus dem Cookie, sonst null. Ungeprüft: erst der Kern entscheidet. */
