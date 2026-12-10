@@ -1,5 +1,3 @@
-apps/web/src/app/admin/einstellungen/arbeitsdienst/page.tsx
-apps/web/src/app/admin/einstellungen/getraenke/page.tsx
 apps/web/src/app/admin/finanzen/aktionen.ts
 apps/web/src/app/admin/finanzen/einzuege/[id]/datei/route.ts
 apps/web/src/app/admin/finanzen/einzuege/[id]/page.tsx
