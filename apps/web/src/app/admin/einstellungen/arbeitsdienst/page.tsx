@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { translateDbError } from "@tcm/core";
 import { createServerSupabase } from "@/lib/supabase/server";
-import { SollJeBeitragsart, type SollZeile } from "@/components/ArbeitsdienstTeile";
+import { einstellungenLaden } from "@/lib/einstellungen";
+import { SollJeBeitragsart } from "@/components/ArbeitsdienstTeile";
 import { EinstellungsGruppe } from "@/components/EinstellungsGruppe";
 import { EinstellungenKopf } from "@/components/EinstellungenNav";
 import { Fehlerzustand } from "@/components/Fehlerzustand";
@@ -18,13 +19,13 @@ export default async function ArbeitsdienstEinstellungen({ searchParams }: { sea
   const aktuell = Number(new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Berlin" }).format(new Date()).slice(0, 4));
   const jahr = Number(jahrParam) || aktuell;
   const supabase = await createServerSupabase();
-  const [artenRes, einstellungRes] = await Promise.all([
-    supabase.rpc("fee_type_overview", { p_year: jahr }),
-    supabase.from("settings").select("key, value, value_type, label, description, updated_at").like("key", "work_duty.%").order("key"),
+  const [artenRes, einstellungen] = await Promise.all([
+    supabase.rpc("beitragsarten_uebersicht", { p_jahr: jahr }),
+    einstellungenLaden(supabase, ["arbeitsdienst"]),
   ]);
-  const fehler = artenRes.error ?? einstellungRes.error;
+  const fehler = artenRes.error ?? einstellungen.error;
   if (fehler) return <Fehlerzustand text={translateDbError(fehler)} />;
-  const arten = ((artenRes.data ?? []) as unknown as SollZeile[]).filter((a) => a.id);
+  const arten = artenRes.data ?? [];
 
   return (
     <div className="verwaltung einstellungen-seite">
@@ -40,7 +41,7 @@ export default async function ArbeitsdienstEinstellungen({ searchParams }: { sea
       </EinstellungenKopf>
       {/* Nur das Jahr im key: nach dem Speichern lädt die Seite neu, Eingaben und eine Fehlermeldung sollen stehen bleiben. */}
       <SollJeBeitragsart key={jahr} arten={arten} jahr={jahr} />
-      <EinstellungsGruppe titel="Abrechnung" text="Was am Jahresende für eine fehlende Stunde in Rechnung gestellt wird." eintraege={einstellungRes.data ?? []} />
+      <EinstellungsGruppe titel="Abrechnung" text="Was am Jahresende für eine fehlende Stunde in Rechnung gestellt wird." eintraege={einstellungen.zeilen} />
       <p className="einstellungen-verweis"><Link href={`/admin/arbeitsdienst?jahr=${jahr}`}>Zum Arbeitsdienst {jahr}</Link> – Stunden eintragen und das Jahr abrechnen.</p>
     </div>
   );

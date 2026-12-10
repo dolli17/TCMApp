@@ -2,8 +2,11 @@
 
 import { revalidatePath } from "next/cache";
 import {
-  einstellungsEingabeFehler, einstellungsText, euroEingabeAlsCents, listeAusWert, translateDbError,
+  ANMELDEDIENST_TEXT, einstellungenAenderung, thekePasswortPruefen, translateDbError,
+  type EinstellungsEingabeWert, type Json,
 } from "@tcm/core";
+import { anmeldedienst } from "@/lib/supabase/member-login";
+import { EINSTELLUNG_SPALTEN } from "@/lib/einstellungen";
 import { createServerSupabase } from "@/lib/supabase/server";
 
 export interface AktionsErgebnis {
@@ -11,103 +14,180 @@ export interface AktionsErgebnis {
   meldung: string;
 }
 
-/** Für Meldungen: der deutsche Name statt des Schlüssels. */
-function name(schluessel: string): string {
-  return einstellungsText({ key: schluessel, label: null, description: null }).label;
-}
-
-/** Zwei Kommalisten mit denselben Arten gelten als gleich, egal in welcher Reihenfolge. */
-function gleicheListe(a: string, b: string): boolean {
-  return listeAusWert(a).sort().join(",") === listeAusWert(b).sort().join(",");
-}
-
 function auffrischen() {
-  // Die Werte stehen seit dem Umbau bei ihrem Gegenstand, also auf fuenf
-  // Seiten statt auf einer. /admin frischt den ganzen Zweig auf; /plan und
-  // /verein/getraenke, weil dort die Zeiten und Preise unmittelbar wirken.
+  // Die Werte stehen bei ihrem Gegenstand, also auf mehreren Seiten der
+  // Einstellungen. /admin frischt den ganzen Zweig auf; /plan und
+  // /verein/getraenke, weil dort die Zeiten und das Storno-Fenster wirken.
   revalidatePath("/admin", "layout");
   revalidatePath("/plan");
   revalidatePath("/verein/getraenke");
 }
 
 /**
- * Speichert alle geänderten Werte einer Gruppe.
+ * Die Eingaben einer Karte als Werte je Schlüssel, wie der Kern sie prüft.
  *
- * Die Felder kommen in vier Formen (EinstellungsGruppe): `wert:` wie
- * gespeichert (mit `typ:` für die Prüfung), `euro:` als Eurobetrag für einen
- * Wert in Cent, `schalter:` als Marke für Ja/Nein (angehakt kommt dazu `an:`)
- * und `liste:` als Marke für eine Kommaliste, deren angehakte Arten als `art:`
- * kommen - ein leeres Häkchenfeld schickt sonst gar nichts.
- *
- * Erst wird alles geprüft, dann gespeichert: ein unsinniger Wert hält die
- * ganze Gruppe auf, bevor etwas in der Datenbank steht. Scheitert trotzdem
- * einer erst in set_setting, nennt die Meldung, was schon gespeichert ist,
- * und die Seiten werden aufgefrischt.
+ * Die Felder kommen in fünf Formen (EinstellungsGruppe, BuchungsRegeln):
+ * `wert:` als Text, `euro:` als Eurobetrag für einen Wert in Cent,
+ * `schalter:` als Marke für Ja/Nein (angehakt kommt dazu `an:`) und `liste:`
+ * als Marke für eine Liste, deren angehakte Werte als `art:` kommen – ein
+ * leeres Häkchenfeld schickt sonst gar nichts. `kommas:` ist eine freie
+ * Liste, durch Kommas getrennt. `alt:` und `typ:` aus älteren
+ * Formularen werden nicht mehr gebraucht: Was sich geändert hat und welche
+ * Art ein Wert hat, steht in der Tabelle.
  */
-export async function einstellungenSpeichern(formData: FormData): Promise<AktionsErgebnis> {
-  const eintraege: [string, string][] = [];
+function eingabenAus(formData: FormData): Record<string, EinstellungsEingabeWert> {
+  const eingaben: Record<string, EinstellungsEingabeWert> = {};
   for (const [feld, roh] of formData.entries()) {
     const wert = String(roh);
-    if (feld.startsWith("wert:")) {
-      const schluessel = feld.slice("wert:".length);
-      eintraege.push([schluessel, wert]);
-    } else if (feld.startsWith("euro:")) {
-      const schluessel = feld.slice("euro:".length);
-      const cents = euroEingabeAlsCents(wert);
-      if (cents === null) {
-        return {
-          ok: false,
-          meldung: `${name(schluessel)}: Bitte einen Betrag in Euro eingeben, z. B. 15,00. Nichts wurde gespeichert.`,
-        };
-      }
-      eintraege.push([schluessel, cents]);
-    } else if (feld.startsWith("schalter:")) {
+    if (feld.startsWith("wert:")) eingaben[feld.slice("wert:".length)] = wert;
+    else if (feld.startsWith("euro:")) eingaben[feld.slice("euro:".length)] = wert;
+    else if (feld.startsWith("schalter:")) {
       const schluessel = feld.slice("schalter:".length);
-      eintraege.push([schluessel, formData.has(`an:${schluessel}`) ? "true" : "false"]);
+      eingaben[schluessel] = formData.has(`an:${schluessel}`);
     } else if (feld.startsWith("liste:")) {
       const schluessel = feld.slice("liste:".length);
-      eintraege.push([schluessel, formData.getAll(`art:${schluessel}`).map(String).join(",")]);
+      eingaben[schluessel] = formData.getAll(`art:${schluessel}`).map(String);
+    } else if (feld.startsWith("kommas:")) {
+      // Eine freie Liste ohne feste Werte, durch Kommas getrennt
+      eingaben[feld.slice("kommas:".length)] = wert.split(",").map((t) => t.trim()).filter(Boolean);
     }
   }
+  return eingaben;
+}
 
-  if (eintraege.length === 0) {
-    return { ok: false, meldung: "Nichts zu speichern." };
-  }
-
-  const geaendert = eintraege.filter(([schluessel, wert]) => {
-    const alt = String(formData.get(`alt:${schluessel}`) ?? "");
-    return !(wert === alt || (formData.has(`liste:${schluessel}`) && gleicheListe(wert, alt)));
-  });
-
-  for (const [schluessel, wert] of geaendert) {
-    const fehler = einstellungsEingabeFehler(String(formData.get(`typ:${schluessel}`) ?? "text"), wert);
-    if (fehler) {
-      return { ok: false, meldung: `${name(schluessel)}: ${fehler} Nichts wurde gespeichert.` };
-    }
-  }
-
-  if (geaendert.length === 0) {
-    return { ok: true, meldung: "Keine Änderungen." };
-  }
+/**
+ * Speichert alle geänderten Werte einer Karte in einem Zug.
+ *
+ * Der Kern prüft vor (einstellungenAenderung: Art, Grenzen, IBAN, Öffnung
+ * vor Schluss) und baut das Objekt nur mit dem, was sich geändert hat.
+ * einstellungen_setzen speichert alles oder nichts; ein unsinniger Wert
+ * hält deshalb die ganze Karte auf.
+ */
+export async function einstellungenSpeichern(formData: FormData): Promise<AktionsErgebnis> {
+  const eingaben = eingabenAus(formData);
+  const schluessel = Object.keys(eingaben);
+  if (schluessel.length === 0) return { ok: false, meldung: "Nichts zu speichern." };
 
   const supabase = await createServerSupabase();
-  const gespeichert: string[] = [];
-  for (const [schluessel, wert] of geaendert) {
-    const { error } = await supabase.rpc("set_setting", {
-      p_key: schluessel,
-      p_value: wert,
-    });
+  const { data: zeilen, error: lesefehler } = await supabase
+    .from("einstellungen")
+    .select(EINSTELLUNG_SPALTEN)
+    // Öffnung und Schluss immer beide, damit der Kern ihre Reihenfolge prüft
+    .in("schluessel", [...new Set([...schluessel, "buchung.oeffnung", "buchung.schluss"])]);
+  if (lesefehler) return { ok: false, meldung: translateDbError(lesefehler) };
 
-    if (error) {
-      if (gespeichert.length > 0) auffrischen();
-      const stand = gespeichert.length > 0
-        ? `Schon gespeichert: ${gespeichert.join(", ")}. Die übrigen Änderungen sind nicht gespeichert.`
-        : "Nichts wurde gespeichert.";
-      return { ok: false, meldung: `${name(schluessel)}: ${translateDbError(error)} ${stand}` };
-    }
-    gespeichert.push(name(schluessel));
+  const { werte, fehler } = einstellungenAenderung(zeilen ?? [], eingaben);
+  if (fehler.length > 0) {
+    return { ok: false, meldung: `${fehler.map((f) => f.meldung).join(" ")} Nichts wurde gespeichert.` };
   }
+  if (Object.keys(werte).length === 0) return { ok: true, meldung: "Keine Änderungen." };
+
+  const { error } = await supabase.rpc("einstellungen_setzen", { p_werte: werte as Json });
+  if (error) return { ok: false, meldung: `${translateDbError(error)} Nichts wurde gespeichert.` };
 
   auffrischen();
   return { ok: true, meldung: "Einstellungen gespeichert." };
+}
+
+/**
+ * Welche Benachrichtigung zusätzlich per E-Mail oder Push geht
+ * (benachrichtigungsarten). Je Art kommen `art:<art>` als Marke mit dem
+ * bisherigen Stand (`mail,push` als "1"/"0") und angehakt `mail:<art>`
+ * bzw. `push:<art>`. Gespeichert wird nur, was sich geändert hat, je Art mit
+ * benachrichtigungsart_setzen; eine Pflichtmail lehnt die Datenbank ab.
+ */
+export async function benachrichtigungenSpeichern(formData: FormData): Promise<AktionsErgebnis> {
+  const aenderungen: { art: string; mail: boolean; push: boolean }[] = [];
+  for (const [feld, roh] of formData.entries()) {
+    if (!feld.startsWith("art:")) continue;
+    const art = feld.slice("art:".length);
+    const [mailVorher, pushVorher] = String(roh).split(",");
+    const mail = formData.has(`mail:${art}`);
+    const push = formData.has(`push:${art}`);
+    if (mail !== (mailVorher === "1") || push !== (pushVorher === "1")) aenderungen.push({ art, mail, push });
+  }
+  if (aenderungen.length === 0) return { ok: true, meldung: "Keine Änderungen." };
+
+  const supabase = await createServerSupabase();
+  let gespeichert = 0;
+  for (const a of aenderungen) {
+    const { error } = await supabase.rpc("benachrichtigungsart_setzen", { p_art: a.art, p_mail: a.mail, p_push: a.push });
+    if (error) {
+      if (gespeichert > 0) auffrischen();
+      const stand = gespeichert > 0
+        ? `${gespeichert} von ${aenderungen.length} Änderungen sind gespeichert, die übrigen nicht.`
+        : "Nichts wurde gespeichert.";
+      return { ok: false, meldung: `${translateDbError(error)} ${stand}` };
+    }
+    gespeichert += 1;
+  }
+
+  auffrischen();
+  return { ok: true, meldung: "Benachrichtigungen gespeichert." };
+}
+
+// ---------------------------------------------------------------------------
+// Thekengeräte
+// ---------------------------------------------------------------------------
+
+function thekeAuffrischen() {
+  revalidatePath("/admin/einstellungen/theke");
+}
+
+/**
+ * Ein Thekengerät anlegen: Der Anmeldedienst legt das Konto an und macht es
+ * mit kiosk_geraet_anlegen zum Gerät. Das Passwort wählt der Vorstand; es
+ * wird nirgends gespeichert und nicht gezeigt.
+ */
+export async function thekeAnlegen(daten: {
+  name: string;
+  ort: string;
+  email: string;
+  passwort: string;
+}): Promise<AktionsErgebnis> {
+  const name = daten.name.trim();
+  const email = daten.email.trim();
+  if (!name || !email) return { ok: false, meldung: ANMELDEDIENST_TEXT.unvollstaendig };
+  const kurz = thekePasswortPruefen(daten.passwort);
+  if (kurz) return { ok: false, meldung: kurz };
+
+  const antwort = await anmeldedienst({
+    aktion: "theke_anlegen",
+    email,
+    passwort: daten.passwort,
+    name,
+    ort: daten.ort.trim() || null,
+  });
+  if (antwort.ok) thekeAuffrischen();
+  return { ok: antwort.ok, meldung: antwort.meldung };
+}
+
+/** Neues Passwort für das Konto eines Thekengeräts. */
+export async function thekePasswortSetzen(geraetId: string, passwort: string): Promise<AktionsErgebnis> {
+  const kurz = thekePasswortPruefen(passwort);
+  if (kurz) return { ok: false, meldung: kurz };
+  const antwort = await anmeldedienst({ aktion: "theke_passwort", geraetId, passwort });
+  return { ok: antwort.ok, meldung: antwort.meldung };
+}
+
+/** Name und Ort eines Thekengeräts. */
+export async function thekeSpeichern(id: string, name: string, ort: string): Promise<AktionsErgebnis> {
+  const supabase = await createServerSupabase();
+  const { error } = await supabase.rpc("kiosk_geraet_speichern", {
+    p_id: id,
+    p_name: name.trim(),
+    p_ort: ort.trim() || undefined,
+  });
+  if (error) return { ok: false, meldung: translateDbError(error) };
+  thekeAuffrischen();
+  return { ok: true, meldung: "Thekengerät gespeichert." };
+}
+
+/** Stilllegen und wieder einschalten. Ein stillgelegtes Gerät ist keine Theke mehr. */
+export async function thekeAktivSetzen(id: string, aktiv: boolean): Promise<AktionsErgebnis> {
+  const supabase = await createServerSupabase();
+  const { error } = await supabase.rpc("kiosk_geraet_aktiv_setzen", { p_id: id, p_aktiv: aktiv });
+  if (error) return { ok: false, meldung: translateDbError(error) };
+  thekeAuffrischen();
+  return { ok: true, meldung: aktiv ? "Thekengerät ist wieder eingeschaltet." : "Thekengerät stillgelegt." };
 }

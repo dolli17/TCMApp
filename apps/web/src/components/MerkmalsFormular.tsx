@@ -2,31 +2,26 @@
 
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
+import type { Database } from "@tcm/core";
 import { merkmalLoeschen, merkmalSpeichern } from "@/app/admin/einstellungen/mitgliederfelder/aktionen";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
 import { Rueckmeldung } from "@/components/Rueckmeldung";
 
-export interface MerkmalsDefinition {
-  id: string;
-  code: string;
-  name: string;
-  description: string;
-  value_kind: string;
-  multiple: boolean;
-  self_editable: boolean;
-  in_application: boolean;
-  active: boolean;
-  sort_order: number;
-  optionen: { value: string; label: string }[];
+/** Eine Zeile von merkmalsarten mit ihren aktiven Optionen und der Zahl der Werte. */
+export type MerkmalsDefinition = Pick<
+  Database["public"]["Tables"]["merkmalsarten"]["Row"],
+  "id" | "code" | "name" | "beschreibung" | "wertart" | "mehrfach" | "selbst_aenderbar" | "einwilligung" | "aktiv" | "reihenfolge"
+> & {
+  optionen: { wert: string; bezeichnung: string }[];
   anzahl_werte: number;
-}
+};
 
 const ARTEN = [
-  { wert: "list", label: "Auswahl aus einer Liste" },
-  { wert: "boolean", label: "Ja oder nein (Einwilligung)" },
+  { wert: "liste", label: "Auswahl aus einer Liste" },
+  { wert: "ja_nein", label: "Ja oder nein" },
   { wert: "text", label: "Freitext" },
-  { wert: "date", label: "Datum" },
-  { wert: "number", label: "Zahl" },
+  { wert: "datum", label: "Datum" },
+  { wert: "zahl", label: "Zahl" },
 ];
 
 /**
@@ -46,7 +41,7 @@ export function MerkmalsFormular({
   const router = useRouter();
   const [meldung, setMeldung] = useState<{ ok: boolean; text: string } | null>(null);
   const [laeuft, starte] = useTransition();
-  const [art, setArt] = useState(vorhanden?.value_kind ?? "list");
+  const [art, setArt] = useState<string>(vorhanden?.wertart ?? "liste");
   const [loeschenOffen, setLoeschenOffen] = useState(false);
 
   function abschicken(fd: FormData) {
@@ -71,7 +66,7 @@ export function MerkmalsFormular({
   }
 
   const optionenText = (vorhanden?.optionen ?? [])
-    .map((o) => (o.label && o.label !== o.value ? `${o.value} = ${o.label}` : o.value))
+    .map((o) => (o.bezeichnung && o.bezeichnung !== o.wert ? `${o.wert} = ${o.bezeichnung}` : o.wert))
     .join("\n");
 
   return (
@@ -106,7 +101,7 @@ export function MerkmalsFormular({
         <label>
           <span>Art</span>
           <select
-            name="value_kind"
+            name="wertart"
             value={art}
             onChange={(e) => setArt(e.target.value)}
             disabled={Boolean(vorhanden && vorhanden.anzahl_werte > 0)}
@@ -117,23 +112,25 @@ export function MerkmalsFormular({
               </option>
             ))}
           </select>
+          {/* Ein gesperrtes Feld schickt nichts mit; die Art muss trotzdem dabei sein. */}
+          {vorhanden && vorhanden.anzahl_werte > 0 && <input type="hidden" name="wertart" value={art} />}
           {vorhanden && vorhanden.anzahl_werte > 0 && (
             <span className="beschreibung">
-              Nicht mehr änderbar: {vorhanden.anzahl_werte} Mitglieder haben einen Wert dazu.
+              Nicht mehr änderbar: {vorhanden.anzahl_werte} Personen haben einen Wert dazu.
             </span>
           )}
         </label>
 
         <label>
           <span>Reihenfolge</span>
-          <input type="number" name="sort_order" defaultValue={vorhanden?.sort_order ?? 0} />
+          <input type="number" name="reihenfolge" defaultValue={vorhanden?.reihenfolge ?? 0} />
         </label>
 
         <label className="breit">
           <span>Wofür wird das gebraucht?</span>
           <input
-            name="description"
-            defaultValue={vorhanden?.description}
+            name="beschreibung"
+            defaultValue={vorhanden?.beschreibung}
             required
             placeholder="Ein Satz zum Zweck – Pflichtangabe"
           />
@@ -143,7 +140,7 @@ export function MerkmalsFormular({
           </span>
         </label>
 
-        {art === "list" && (
+        {art === "liste" && (
           <label className="breit">
             <span>Mögliche Werte</span>
             <textarea
@@ -166,8 +163,8 @@ export function MerkmalsFormular({
           <label style={{ display: "inline-flex", gap: 6, marginRight: 16, marginBottom: 0 }}>
             <input
               type="checkbox"
-              name="multiple"
-              defaultChecked={vorhanden?.multiple}
+              name="mehrfach"
+              defaultChecked={vorhanden?.mehrfach}
               style={{ width: "auto" }}
             />
             Mehrere Werte gleichzeitig
@@ -175,26 +172,26 @@ export function MerkmalsFormular({
           <label style={{ display: "inline-flex", gap: 6, marginRight: 16, marginBottom: 0 }}>
             <input
               type="checkbox"
-              name="self_editable"
-              defaultChecked={vorhanden?.self_editable}
+              name="selbst_aenderbar"
+              defaultChecked={vorhanden?.selbst_aenderbar}
               style={{ width: "auto" }}
             />
-            Mitglied darf es selbst setzen
+            Die Person darf es selbst setzen
           </label>
           <label style={{ display: "inline-flex", gap: 6, marginRight: 16, marginBottom: 0 }}>
             <input
               type="checkbox"
-              name="in_application"
-              defaultChecked={vorhanden?.in_application}
+              name="einwilligung"
+              defaultChecked={vorhanden?.einwilligung}
               style={{ width: "auto" }}
             />
-            Im Mitgliedsantrag abfragen
+            Ist eine Einwilligung
           </label>
           <label style={{ display: "inline-flex", gap: 6, marginBottom: 0 }}>
             <input
               type="checkbox"
               name="stillgelegt"
-              defaultChecked={vorhanden ? !vorhanden.active : false}
+              defaultChecked={vorhanden ? !vorhanden.aktiv : false}
               style={{ width: "auto" }}
             />
             Stillgelegt
@@ -211,7 +208,7 @@ export function MerkmalsFormular({
         {vorhanden &&
           (vorhanden.anzahl_werte > 0 ? (
             <span className="beschreibung">
-              Löschen nicht möglich: {vorhanden.anzahl_werte} Mitglieder haben einen Wert dazu.
+              Löschen nicht möglich: {vorhanden.anzahl_werte} Personen haben einen Wert dazu.
               Stattdessen stilllegen.
             </span>
           ) : loeschenOffen ? (

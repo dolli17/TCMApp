@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { translateDbError } from "@tcm/core";
+import { translateDbError, type Enums } from "@tcm/core";
 import { createServerSupabase } from "@/lib/supabase/server";
 
 export interface AktionsErgebnis {
@@ -9,7 +9,8 @@ export interface AktionsErgebnis {
   meldung: string;
 }
 
-type Art = "list" | "text" | "date" | "boolean" | "number";
+type Wertart = Enums<"wertart">;
+const WERTARTEN: readonly Wertart[] = ["liste", "text", "datum", "ja_nein", "zahl"];
 
 /**
  * Ein Merkmal anlegen oder ändern – samt Werteliste in einem Zug.
@@ -23,44 +24,43 @@ export async function merkmalSpeichern(formData: FormData): Promise<AktionsErgeb
   const an = (name: string) => formData.get(name) === "on";
 
   const code = text("code");
-  const art = (text("value_kind") || "list") as Art;
+  const roh = text("wertart") as Wertart;
+  const art: Wertart = WERTARTEN.includes(roh) ? roh : "liste";
 
-  if (!code) return { ok: false, meldung: "Der Schlüssel fehlt." };
-  if (!text("name")) return { ok: false, meldung: "Der Name fehlt." };
-
+  // Schlüssel, Name und Zweck prüft merkmalsart_speichern mit eigenen Sätzen.
   const supabase = await createServerSupabase();
 
-  const { data: id, error } = await supabase.rpc("upsert_member_attribute_type", {
+  const { data: id, error } = await supabase.rpc("merkmalsart_speichern", {
     p_code: code,
     p_name: text("name"),
-    p_description: text("description"),
-    p_value_kind: art,
-    p_multiple: an("multiple"),
-    p_self_editable: an("self_editable"),
-    p_in_application: an("in_application"),
-    p_active: !an("stillgelegt"),
-    p_sort_order: Number(text("sort_order")) || 0,
+    p_beschreibung: text("beschreibung"),
+    p_wertart: art,
+    p_mehrfach: an("mehrfach"),
+    p_selbst_aenderbar: an("selbst_aenderbar"),
+    p_einwilligung: an("einwilligung"),
+    p_aktiv: !an("stillgelegt"),
+    p_reihenfolge: Number(text("reihenfolge")) || 0,
   });
 
   if (error) return { ok: false, meldung: translateDbError(error) };
 
   // Werteliste nur bei Auswahl-Merkmalen.
-  if (art === "list" && id) {
+  if (art === "liste" && id) {
     const optionen = text("optionen")
       .split("\n")
       .map((zeile) => zeile.trim())
       .filter(Boolean)
       .map((zeile) => {
         const [wert, ...rest] = zeile.split("=");
-        const value = (wert ?? "").trim();
-        const label = rest.join("=").trim();
-        return { value, label: label || value };
+        const w = (wert ?? "").trim();
+        const bezeichnung = rest.join("=").trim();
+        return { wert: w, bezeichnung: bezeichnung || w };
       })
-      .filter((o) => o.value.length > 0);
+      .filter((o) => o.wert.length > 0);
 
-    const { error: fehler } = await supabase.rpc("set_member_attribute_options", {
-      p_type_id: id,
-      p_options: optionen,
+    const { error: fehler } = await supabase.rpc("merkmalsoptionen_setzen", {
+      p_merkmalsart_id: id,
+      p_optionen: optionen,
     });
 
     if (fehler) return { ok: false, meldung: translateDbError(fehler) };
@@ -79,7 +79,7 @@ export async function merkmalSpeichern(formData: FormData): Promise<AktionsErgeb
  */
 export async function merkmalLoeschen(code: string): Promise<AktionsErgebnis> {
   const supabase = await createServerSupabase();
-  const { error } = await supabase.rpc("delete_member_attribute_type", { p_code: code });
+  const { error } = await supabase.rpc("merkmalsart_loeschen", { p_code: code });
 
   if (error) return { ok: false, meldung: translateDbError(error) };
 
