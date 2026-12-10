@@ -112,6 +112,8 @@ export function MerkmalsFormular({
               </option>
             ))}
           </select>
+          {/* Ein gesperrtes Feld schickt nichts mit; die Art muss trotzdem dabei sein. */}
+          {vorhanden && vorhanden.anzahl_werte > 0 && <input type="hidden" name="wertart" value={art} />}
           {vorhanden && vorhanden.anzahl_werte > 0 && (
             <span className="beschreibung">
               Nicht mehr änderbar: {vorhanden.anzahl_werte} Personen haben einen Wert dazu.
@@ -174,7 +176,7 @@ export function MerkmalsFormular({
               defaultChecked={vorhanden?.selbst_aenderbar}
               style={{ width: "auto" }}
             />
-            Mitglied darf es selbst setzen
+            Die Person darf es selbst setzen
           </label>
           <label style={{ display: "inline-flex", gap: 6, marginRight: 16, marginBottom: 0 }}>
             <input

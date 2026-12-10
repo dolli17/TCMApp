@@ -72,7 +72,8 @@ export async function einstellungenSpeichern(formData: FormData): Promise<Aktion
   const { data: zeilen, error: lesefehler } = await supabase
     .from("einstellungen")
     .select(EINSTELLUNG_SPALTEN)
-    .in("schluessel", schluessel);
+    // Öffnung und Schluss immer beide, damit der Kern ihre Reihenfolge prüft
+    .in("schluessel", [...new Set([...schluessel, "buchung.oeffnung", "buchung.schluss"])]);
   if (lesefehler) return { ok: false, meldung: translateDbError(lesefehler) };
 
   const { werte, fehler } = einstellungenAenderung(zeilen ?? [], eingaben);

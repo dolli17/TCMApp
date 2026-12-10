@@ -85,7 +85,7 @@ export default async function MerkmaleSeite({
                 // Der Code steht im Bearbeiten-Fenster; in der Liste genügt der Name (U49).
                 kontext={[
                   `${ART_TEXT[m.wertart] ?? m.wertart}${m.mehrfach ? ", mehrfach" : ""}`,
-                  m.selbst_aenderbar ? "Mitglied selbst" : "Vorstand",
+                  m.selbst_aenderbar ? "Person selbst" : "Vorstand",
                   m.einwilligung ? "Einwilligung" : null,
                   m.aktiv ? null : "stillgelegt",
                 ].filter(Boolean).join(" · ")}
