@@ -1,63 +1,64 @@
-import {
-  mannschaftEintragSichtbar,
-  mannschaftKurzfassung,
-  meineMannschaftLesen,
-  tennisKurzfassung,
-  type OnboardingZustand,
-} from "@tcm/core";
-import { createServerSupabase, getCurrentMember } from "@/lib/supabase/server";
+import { meinProfilLesen, tennisKurzfassung } from "@tcm/core";
+import { handelndePerson, handelnAbgelehntBehandeln, supabaseFuerPerson } from "@/lib/person";
+import { ichHolen } from "@/lib/supabase/server";
 import { Gruppe, GruppenZeile, IconKachel } from "@/components/Gruppe";
 import { KontoSymbol, type KontoSymbolName } from "@/components/KontoSymbole";
 import { KontoUnterseite } from "@/components/KontoUnterseite";
+import { Stammdatenkarte } from "@/components/Stammdatenkarte";
 import { ThemeUmschalter } from "@/components/ThemeUmschalter";
+import { kindZugangEinrichten } from "../aktionen";
 
 export const dynamic = "force-dynamic";
 
 /**
- * Persönlich und Einstellungen. Die Seite trägt den Namen des Mitglieds
+ * Persönlich und Einstellungen. Die Seite trägt den Namen der Person
  * (docs/begriffe.md, „Konto“) (docs/design/ios-stil.md, Abschnitt 4;
  * TCM-42). Hinter der Profilzeile des Kontos, wie die Apple-ID-Seite in den
  * Einstellungen von iOS. Jeder Eintrag hat eine eigene Unterseite.
+ *
+ * Handelt ein Elternteil für ein minderjähriges Kind, steht hier auch der
+ * Zugang des Kindes: ohne eigenen Zugang die Adresse, an die die Einladung
+ * geht (kind_zugang_vorbereiten, danach kind_einladen).
  */
 export default async function ProfilSeite() {
-  const supabase = await createServerSupabase();
-  const angemeldet = await getCurrentMember();
-  const name = [angemeldet?.member?.first_name, angemeldet?.member?.last_name].filter(Boolean).join(" ") || "Konto";
-  const [onboardingRes, mannschaftRes, einladungenRes] = await Promise.all([
-    // Für die Kurzfassung unter "Tennis"; liefert die Angaben auch nach dem Onboarding.
-    supabase.rpc("my_onboarding"),
-    // Für den Eintrag "Mannschaft": sichtbar mit Mannschaft oder Einladung.
-    supabase.rpc("meine_mannschaft"),
-    supabase.rpc("meine_mannschaft_einladungen"),
-  ]);
+  const angemeldet = await ichHolen();
+  const handelnd = angemeldet ? await handelndePerson(angemeldet.ich) : null;
+  const name = [handelnd?.vorname, handelnd?.nachname].filter(Boolean).join(" ") || "Konto";
+  const fuerKind = Boolean(handelnd && handelnd.id !== angemeldet?.ich.person?.id && handelnd.minderjaehrig);
 
-  // Ließ sich der Stand nicht laden, steht die Zeile ohne Kurzfassung da -
+  const supabase = await supabaseFuerPerson();
+  const { data, error } = await supabase.rpc("mein_profil");
+  await handelnAbgelehntBehandeln(error);
+  // Ließ sich das Profil nicht laden, steht die Zeile ohne Kurzfassung da -
   // "Noch keine Angaben" wäre dann falsch (B14).
-  const tennisStand = onboardingRes.error
-    ? undefined
-    : tennisKurzfassung((onboardingRes.data as unknown as OnboardingZustand | null)?.tennis);
-  // Ohne Antwort der Datenbank fehlt der Eintrag lieber, als falsch zu stehen.
-  const mannschaft = mannschaftRes.error ? null : meineMannschaftLesen(mannschaftRes.data);
-  const offeneEinladungen = einladungenRes.error ? 0 : (einladungenRes.data ?? []).length;
-  const mannschaftSichtbar = mannschaftEintragSichtbar(mannschaft, offeneEinladungen);
+  const profil = error ? null : meinProfilLesen(data);
 
   return (
     <KontoUnterseite zuProfil pfad="/konto/profil" titel={name}>
       <Gruppe kopf="Persönlich" id="h-persoenlich" als="nav" label="Persönlich">
         <Eintrag href="/konto/daten" titel="Meine Daten" symbol="person" />
         <Eintrag href="/konto/notfall" titel="Notfallkontakt" symbol="notfall" />
-        <Eintrag href="/konto/tennis" titel="Tennis" symbol="tennis" text={tennisStand} />
-        {mannschaftSichtbar && (
-          <Eintrag
-            href="/konto/mannschaft"
-            titel="Mannschaft"
-            symbol="mannschaft"
-            text={mannschaftKurzfassung(mannschaft, offeneEinladungen)}
-          />
-        )}
+        <Eintrag href="/konto/tennis" titel="Tennis" symbol="tennis" text={profil ? tennisKurzfassung(profil) : undefined} />
         <Eintrag href="/konto/bank" titel="Bankverbindung & Mandat" symbol="karte" />
         <Eintrag href="/konto/einwilligungen" titel="Einwilligungen" symbol="hand" />
       </Gruppe>
+
+      {fuerKind && profil && (
+        <Gruppe kopf={`Zugang für ${profil.vorname}`} id="h-kind-zugang" als="div">
+          {profil.hat_zugang ? (
+            <p className="beschreibung">{profil.vorname} hat einen eigenen Zugang zur App.</p>
+          ) : (
+            <Stammdatenkarte
+              titel={`Zugang für ${profil.vorname}`}
+              ohneTitel
+              text={`Mit einem eigenen Zugang meldet sich ${profil.vorname} selbst an. Die Einladung geht an diese Adresse.`}
+              felder={[{ name: "email", label: "E-Mail", art: "email", wert: profil.email }]}
+              aktion={kindZugangEinrichten}
+              knopfText="Einladung senden"
+            />
+          )}
+        </Gruppe>
+      )}
 
       <Gruppe kopf="Einstellungen" id="h-einstellungen" als="div">
         <div className="erscheinungsbild-zeile">

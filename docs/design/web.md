@@ -81,6 +81,8 @@ Erst nachsehen, ob es den Baustein gibt. Komponenten liegen in
 | Rechtstext | `Rechtsseite` | Satzung, Beitragsordnung, Datenschutz, Impressum |
 | Person wählen | `PersonUmschalter` (`details.person-umschalter`, `neues-design.css`) | nur wenn ein Konto für mehr als eine Person handelt oder zahlt. In der Seitenleiste über „Konto“, am Telefon oben auf der Kontoseite. Oben „Ich (Vorname)“, dann vertretene Personen, darunter „Nur Abrechnung“ für Personen, für die man nur zahlt. Gewählt mit Haken |
 | Hinweis „Du handelst für …“ | `HandelnHinweis` (`.handeln-hinweis`) | oben im Inhalt, solange man für eine andere Person handelt: blaue Kapsel mit „Zurück zu mir“ (`knopf klein`). Nicht bei „Nur Abrechnung“, nicht in der Verwaltung |
+| Kündigen und Löschen | `KuendigungKarte`, `KontoLoeschenKarte` (`KontoloeschungFormular.tsx`) | `/konto/loeschen`: oben die Kündigung mit ihrem Stand, darunter das Löschen mit dem, was dagegen steht (Sätze der Datenbank). Rückfrage auf der Seite, Knopf `gefahr-leise` |
+| Antrag aus dem Konto | `AntragAusKonto` (`Antragsformular.tsx`) | `/antrag` angemeldet: Schalter je Person („Ich werde Mitglied“, Kinder), weitere Kinder als Kästen. Ohne Anmeldung bleibt `Antragsformular` in der `AnmeldeBuehne` |
 | Bewegung | `Bewegung`, `bewegung.css` | Blätter fahren ein, Listen blenden ein; `prefers-reduced-motion` schaltet ab |
 
 ## 4. Seitentypen
@@ -156,3 +158,7 @@ global auf Elemente.
 - **07.12.2026:** Einwilligungen im Onboarding sind Schalter wie in iOS.
 - **07.12.2026:** Die Entwürfe „Clubhaus“ und „Stitch“ sind gelöscht; Maßstab
   ist diese Datei.
+- **10.12.2026:** Der Umschalter steht am Telefon (bis 767 px) oben auf der
+  Kontoseite (`.konto-umschalter`), am Rechner nur in der Seitenleiste.
+  Kündigen und Konto löschen teilen sich eine Seite; der Eintrag im Konto
+  heißt nach dem Stand der Mitgliedschaft.
