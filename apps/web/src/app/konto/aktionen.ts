@@ -205,3 +205,28 @@ export async function kindZugangEinrichten(formData: FormData): Promise<AktionsE
   neuLaden("/konto/profil");
   return { ok: antwort.ok, meldung: antwort.meldung };
 }
+
+/**
+ * Den Zugang des gewählten Kindes pausieren oder wieder freigeben
+ * (kinderzugang_pausieren, Teil 21, S2 und W2). Die Datenbank prüft, dass der
+ * Angemeldete für das Kind handeln darf und das Kind minderjährig ist.
+ */
+export async function zugangPausieren(pausiert: boolean): Promise<AktionsErgebnis> {
+  const angemeldet = await ichHolen();
+  if (!angemeldet) return { ok: false, meldung: ANMELDEDIENST_TEXT.nichtAngemeldet };
+  const kind = await handelndePerson(angemeldet.ich);
+  if (!kind || kind.id === angemeldet.ich.person?.id) {
+    return { ok: false, meldung: ANMELDEDIENST_TEXT.nurVertretenesKind };
+  }
+  const supabase = await supabaseFuerPerson();
+  const { error } = await supabase.rpc("kinderzugang_pausieren", { p_person_id: kind.id, p_pausiert: pausiert });
+  await handelnAbgelehntBehandeln(error);
+  if (error) return { ok: false, meldung: translateDbError(error) };
+  neuLaden("/konto/profil");
+  return {
+    ok: true,
+    meldung: pausiert
+      ? `Der Zugang von ${kind.vorname} ist pausiert.`
+      : `${kind.vorname} kann sich wieder anmelden.`,
+  };
+}

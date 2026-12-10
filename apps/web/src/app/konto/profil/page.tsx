@@ -6,6 +6,7 @@ import { KontoSymbol, type KontoSymbolName } from "@/components/KontoSymbole";
 import { KontoUnterseite } from "@/components/KontoUnterseite";
 import { Stammdatenkarte } from "@/components/Stammdatenkarte";
 import { ThemeUmschalter } from "@/components/ThemeUmschalter";
+import { ZugangPausieren } from "@/components/ZugangPausieren";
 import { kindZugangEinrichten } from "../aktionen";
 
 export const dynamic = "force-dynamic";
@@ -46,7 +47,10 @@ export default async function ProfilSeite() {
       {fuerKind && profil && (
         <Gruppe kopf={`Zugang für ${profil.vorname}`} id="h-kind-zugang" als="div">
           {profil.hat_zugang ? (
-            <p className="beschreibung">{profil.vorname} hat einen eigenen Zugang zur App.</p>
+            <>
+              <p className="beschreibung">{profil.vorname} hat einen eigenen Zugang zur App.</p>
+              <ZugangPausieren vorname={profil.vorname} pausiert={Boolean(profil.zugang_pausiert_am)} />
+            </>
           ) : (
             <Stammdatenkarte
               titel={`Zugang für ${profil.vorname}`}
