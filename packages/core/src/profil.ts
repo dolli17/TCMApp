@@ -7,9 +7,8 @@
  * Eingabe prueft memberProfileSchema (schemas.ts), das Objekt baut
  * profilAenderung.
  *
- * kuendigung_bestaetigt_am liefert mein_profil() noch nicht (nur
- * gekuendigt_am und ende). Der Leser liest das Feld trotzdem, fehlt es, gilt
- * null; die Sammel-Migration in Paket 5 traegt es nach (Teil 12, Abschnitt 5).
+ * kuendigung_bestaetigt_am liefert mein_profil() seit der Sammel-Migration
+ * (20270101002900_sammel.sql, S6); fehlt es, gilt null.
  */
 
 import type { Enums } from "./client";
@@ -21,7 +20,7 @@ export interface MeineMitgliedschaft {
   beginn: string;
   ende: string | null;
   gekuendigt_am: string | null;
-  /** Fehlt in mein_profil() noch (Paket 5), dann null. */
+  /** Wann der Vorstand die Kündigung bestätigt hat; sonst null. */
   kuendigung_bestaetigt_am: string | null;
   spielrecht: Enums<"spielrecht"> | string;
   spielrecht_seit: string | null;

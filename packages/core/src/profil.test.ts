@@ -43,8 +43,8 @@ describe("meinProfilLesen", () => {
     expect(p.mitgliedschaft?.kuendigung_bestaetigt_am).toBe("2026-11-02T10:00:00+00:00");
   });
 
-  it("mein_profil() liefert kuendigung_bestaetigt_am noch nicht (Paket 5 dreht diesen Test um)", () => {
-    expect(funktion("public.mein_profil")).not.toContain("kuendigung_bestaetigt_am");
+  it("mein_profil() liefert kuendigung_bestaetigt_am (Sammel-Migration, S6)", () => {
+    expect(funktion("public.mein_profil")).toContain("'kuendigung_bestaetigt_am', v_m.kuendigung_bestaetigt_am");
   });
 
   it("wirft nie und setzt Vorgaben", () => {

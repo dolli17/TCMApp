@@ -210,7 +210,7 @@ describe("einzugStand", () => {
 
   it("datei_erzeugt", () => {
     const s = stand({ stand: "datei_erzeugt" });
-    expect([s.label, s.ton]).toEqual(["Datei erzeugt", "gelb"]);
+    expect([s.label, s.ton]).toEqual(["Bankdatei erzeugt", "gelb"]);
     expect(states({ stand: "datei_erzeugt" })).toEqual(["erledigt", "erledigt", "aktuell", "offen"]);
     expect(s.naechster!.titel).toBe("Im Onlinebanking einreichen");
   });

@@ -122,7 +122,7 @@ describe("protokollSatz mit echten Einträgen", () => {
     expect(satz(217)).toBe("Vera Vorstand hat Rückgabe (Erneut einziehen) angelegt");
     expect(satz(211)).toBe("Die App hat Zahlung „25,00 € Lastschrift“ angelegt");
     expect(satz(202)).toBe("Die App hat Einzug „Umlage Platzpflege“ (Abbuchung 23.12.2026) angelegt");
-    expect(satz(204)).toBe("Die App hat Einzug „Umlage Platzpflege“ (Abbuchung 23.12.2026) auf „Datei erzeugt“ gesetzt");
+    expect(satz(204)).toBe("Die App hat Einzug „Umlage Platzpflege“ (Abbuchung 23.12.2026) auf „Bankdatei erzeugt“ gesetzt");
     expect(satz(206)).toBe("Die App hat Lastschrift „TCM-4F9963C7E041-6524D61A97B0 25,00 €“ für Anna Aufschlag auf „Eingereicht“ gesetzt");
     expect(satz(190)).toBe("Die App hat Bankverbindung …0001 für Vera Vorstand angelegt");
     expect(satz(191)).toBe("Die App hat Mandat TCM-2026-00001 für Vera Vorstand angelegt");

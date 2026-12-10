@@ -69,7 +69,7 @@ export interface EinladenErgebnis {
  */
 export interface AnmeldungStand {
   hat_zugang: boolean;
-  /** Erster Versand einer Einladung (personen.eingeladen_am), nicht der letzte. */
+  /** Letzter Versand einer Einladung (personen.eingeladen_am). */
   eingeladen_am: string | null;
   letzte_anmeldung: string | null;
   gesperrt: boolean;

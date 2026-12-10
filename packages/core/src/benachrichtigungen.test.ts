@@ -152,9 +152,11 @@ describe("echte Antworten von meine_benachrichtigungen", () => {
     expect(liste.map(benachrichtigungTitel)).toEqual(liste.map((n) => n.titel));
   });
 
-  it("Elternteil: die Nachricht über Lina trägt ihren Namen", () => {
+  it("Elternteil: die Nachricht über Lina trägt ihren Vornamen", () => {
     const [lina, eigene] = beispiel("meine_benachrichtigungen-eltern");
-    expect(benachrichtigungTitel(lina!)).toBe("Lina Elternteil: Du bist als Mitspieler eingetragen");
+    expect([lina!.betrifft_name, lina!.betrifft_vorname]).toEqual(["Lina Elternteil", "Lina"]);
+    expect(benachrichtigungTitel(lina!)).toBe("Lina: Du bist als Mitspieler eingetragen");
+    expect(benachrichtigungTitel({ ...lina!, betrifft_vorname: null })).toBe("Lina Elternteil: Du bist als Mitspieler eingetragen");
     expect(benachrichtigungTitel(eigene!)).toBe(eigene!.titel);
   });
 

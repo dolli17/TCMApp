@@ -252,6 +252,15 @@ describe("Formular", () => {
     expect(fehler({ ...einsatz, stunden: "25" })).toBe(EVENT_FORMULAR_FEHLER.stunden);
   });
 
+  it("Stunden ab 0,25, wie veranstaltung_speichern (Sammel-Migration, S8)", () => {
+    const einsatz = { kind: "arbeitseinsatz" as const, gebuehr: false, begleitung: false, preis: "" };
+    expect(fehler({ ...einsatz, stunden: "0,2" })).toBe(EVENT_FORMULAR_FEHLER.stunden);
+    expect(fehler({ ...einsatz, stunden: "0" })).toBe(EVENT_FORMULAR_FEHLER.stunden);
+    expect(fehler({ ...einsatz, stunden: "0,25" })).toBeNull();
+    expect(fehler({ ...einsatz, stunden: "24" })).toBeNull();
+    expect(funktion("public.veranstaltung_speichern")).toContain("(p_stunden < 0.25 or p_stunden > 24)");
+  });
+
   it("die Art laesst sich mit Anmeldungen nicht mehr aendern", () => {
     expect(fehler({ kind: "termin" }, { bisher: { art: "fest", hat_anmeldungen: true } })).toBe(EVENT_FORMULAR_FEHLER.artFest);
     expect(fehler({ kind: "termin" }, { bisher: { art: "fest", hat_anmeldungen: false } })).toBeNull();

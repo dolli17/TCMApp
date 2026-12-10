@@ -494,7 +494,7 @@ export function eventFormularPruefen(
   let stunden: number | null = null;
   if (f.kind === "arbeitseinsatz" && f.stunden.trim()) {
     const h = zahl(f.stunden);
-    if (h == null || Number.isNaN(h) || h <= 0 || h > 24) return { ok: false, fehler: F.stunden };
+    if (h == null || Number.isNaN(h) || h < 0.25 || h > 24) return { ok: false, fehler: F.stunden };
     stunden = h;
   }
 

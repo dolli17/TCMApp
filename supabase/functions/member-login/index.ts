@@ -149,7 +149,7 @@ function ausfuehren(anfrage: AnmeldedienstAnfrage, alsAufrufer: Client, alsDiens
     case "einladen":
       return einladen(alsAufrufer, alsDienst, anfrage.personIds);
     case "kind_einladen":
-      return kindEinladen(alsDienst, anfrage.personId);
+      return kindEinladen(alsAufrufer, alsDienst, anfrage.personId);
     case "einladung_erneut":
     case "passwort_zuruecksetzen":
       return erneutOderZuruecksetzen(alsAufrufer, alsDienst, anfrage.aktion, anfrage.personId);
@@ -244,10 +244,13 @@ async function istTestadresse(alsDienst: Client, email: string): Promise<boolean
 }
 
 /**
- * Ein Eintrag im Protokoll für einen Zugang, den die Verwaltung anstößt. Mit
- * dem Token des Aufrufers: Die Datenbank nimmt den Urheber selbst daraus und
- * verlangt volle Rechte. Geschrieben wird vor dem Versand; ohne Eintrag geht
- * nichts raus. Gibt den Fehler zurück, sonst null.
+ * Ein Eintrag im Protokoll für einen Zugang, den die Verwaltung oder ein
+ * Elternteil anstößt. Mit dem Token des Aufrufers: Die Datenbank nimmt den
+ * Urheber selbst daraus und verlangt volle Rechte, beim Ereignis einladung
+ * für ein vertretenes minderjähriges Kind auch den Vertreter. Bei einladung
+ * und einladung_erneut setzt sie personen.eingeladen_am auf den Versand.
+ * Geschrieben wird vor dem Versand; ohne Eintrag geht nichts raus. Gibt den
+ * Fehler zurück, sonst null.
  */
 async function protokollieren(
   alsAufrufer: Client,
@@ -276,21 +279,21 @@ async function einladen(alsAufrufer: Client, alsDienst: Client, personIds: strin
   return antwort(alle, meldung, 200, alle ? { ergebnisse } : { ergebnisse, teilweise: true });
 }
 
-async function kindEinladen(alsDienst: Client, personId: string): Promise<Response> {
-  // Ohne Protokoll: zugang_protokollieren verlangt volle Rechte. Für die
-  // Sammel-Migration vorgemerkt (Teil 14, 5.3).
-  const r = await einladenEine(alsDienst, personId, null);
+async function kindEinladen(alsAufrufer: Client, alsDienst: Client, personId: string): Promise<Response> {
+  // Mit Protokoll wie einladen: Der Vertreter darf die Einladung seines
+  // Kindes festhalten (Sammel-Migration, S10).
+  const r = await einladenEine(alsDienst, personId, alsAufrufer);
   return antwort(r.ok, r.meldung, r.ok ? 200 : 400);
 }
 
 /**
- * Eine Person einladen (5.2). Mit `alsAufrufer` wird der Versand vorher
- * protokolliert, ohne (kind_einladen) nicht. Wirft nie.
+ * Eine Person einladen (5.2). Der Versand wird vorher mit dem Token des
+ * Aufrufers protokolliert. Wirft nie.
  */
 async function einladenEine(
   alsDienst: Client,
   personId: string,
-  alsAufrufer: Client | null,
+  alsAufrufer: Client,
 ): Promise<{ ok: boolean; meldung: string }> {
   const nein = (meldung: string) => ({ ok: false, meldung });
   try {
@@ -300,17 +303,18 @@ async function einladenEine(
     const stand = await standLesen(alsDienst, personId);
     if (person.geloescht) return nein(stand?.grund ?? T.geloescht);
     if (person.auth_user_id) return nein(T.schonZugang);
-    // Eine gesperrte Person bekäme einen Zugang, mit dem sie nichts sieht.
-    if (person.gesperrt) return nein(T.gesperrt);
+    // Den Grund nennt die Datenbank (anmeldung_stand: gelöscht, gesperrt,
+    // ohne Adresse). Die Sperre prüft die Function zur Sicherheit noch
+    // einmal selbst: Eine gesperrte Person bekäme einen Zugang, mit dem sie
+    // nichts sieht.
     if (stand?.grund) return nein(stand.grund);
+    if (person.gesperrt) return nein(T.gesperrt);
     const email = (person.email ?? "").trim().toLowerCase();
     if (!email) return nein(T.ohneEmail);
 
     // 3.
-    if (alsAufrufer) {
-      const fehler = await protokollieren(alsAufrufer, personId, "einladung");
-      if (fehler) return nein(fehler.message);
-    }
+    const fehler = await protokollieren(alsAufrufer, personId, "einladung");
+    if (fehler) return nein(fehler.message);
 
     // 4.
     let konto: Konto;
@@ -438,8 +442,8 @@ async function erneutOderZuruecksetzen(
   //    bestehende Konto eine neue Einladung. Der alte Link verfällt.
   //  - Bestätigt, aber nicht fertig: Eine zweite Einladung lehnt Supabase ab
   //    („already been registered“). Dann ein Recovery-Link auf dieselbe Seite.
-  // personen.eingeladen_am hält nur den ersten Versand fest. Einen Weg, den
-  // letzten festzuhalten, bringt die Sammel-Migration (Paket 5).
+  // personen.eingeladen_am setzt zugang_protokollieren oben auf jetzt: Dort
+  // steht der letzte Versand, die Frist der Einladung läuft ab hier.
   const { error } = konto.user.email_confirmed_at
     ? await alsDienst.auth.resetPasswordForEmail(person.email, { redirectTo })
     : await alsDienst.auth.admin.inviteUserByEmail(person.email, { redirectTo });

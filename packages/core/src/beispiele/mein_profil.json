@@ -25,7 +25,8 @@
     "nummer": "4",
     "spielrecht": "eigener_verein",
     "gekuendigt_am": null,
-    "spielrecht_seit": null
+    "spielrecht_seit": null,
+    "kuendigung_bestaetigt_am": null
   },
   "notfall_telefon": null,
   "notfall_beziehung": null,

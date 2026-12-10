@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { LK_FELD_FEHLER } from "./mitspielerFilter";
+import { LK_TEXT } from "./mitspielerFilter";
 import { NULIGA_ID_FEHLER, tennisEingabePruefen, tennisKurzfassung } from "./tennisAngaben";
 
 describe("tennisEingabePruefen", () => {
@@ -21,12 +21,18 @@ describe("tennisEingabePruefen", () => {
     });
   });
 
-  it("weist eine ungültige LK mit dem Text des Feldes ab", () => {
-    expect(tennisEingabePruefen({ lk: "30", nuliga_id: "" })).toEqual({
-      ok: false,
-      meldung: LK_FELD_FEHLER,
-    });
-    expect(tennisEingabePruefen({ lk: "14,55", nuliga_id: "" }).ok).toBe(false);
+  it("weist eine ungültige LK mit den Sätzen der Datenbank ab", () => {
+    expect(tennisEingabePruefen({ lk: "30", nuliga_id: "" })).toEqual({ ok: false, meldung: LK_TEXT.bereich });
+    expect(tennisEingabePruefen({ lk: "0,5", nuliga_id: "" })).toEqual({ ok: false, meldung: LK_TEXT.bereich });
+    expect(tennisEingabePruefen({ lk: "gut", nuliga_id: "" })).toEqual({ ok: false, meldung: LK_TEXT.bereich });
+    expect(tennisEingabePruefen({ lk: "14,55", nuliga_id: "" })).toEqual({ ok: false, meldung: LK_TEXT.nachkomma });
+    expect(tennisEingabePruefen({ lk: "30,55", nuliga_id: "" })).toEqual({ ok: false, meldung: LK_TEXT.bereich });
+  });
+
+  it("nimmt an, was die Datenbank annimmt", () => {
+    for (const [ein, aus] of [["LK 14,5", "LK14,5"], ["14.50", "LK14,5"], ["25", "LK25,0"], ["lk1", "LK1,0"]] as const) {
+      expect(tennisEingabePruefen({ lk: ein, nuliga_id: "" }), ein).toEqual({ ok: true, aenderung: { lk: aus, nuliga_id: null } });
+    }
   });
 
   it("weist eine zu lange nuLiga-ID ab", () => {

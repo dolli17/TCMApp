@@ -17,6 +17,8 @@ export interface PushPosten {
   text: string;
   angelegt_am?: string;
   betrifft_name?: string | null;
+  /** Der Vorname dazu; davor im Titel, wenn gesetzt */
+  betrifft_vorname?: string | null;
   veranstaltung_id?: string | null;
   belegung_id?: string | null;
 }
@@ -48,6 +50,7 @@ export function pushPostenLesen(json: unknown): PushPosten[] {
       text: textOderLeer(o.text),
       angelegt_am: textOderLeer(o.angelegt_am),
       betrifft_name: textOderNull(o.betrifft_name),
+      betrifft_vorname: textOderNull(o.betrifft_vorname),
       veranstaltung_id: textOderNull(o.veranstaltung_id),
       belegung_id: textOderNull(o.belegung_id),
     };
@@ -65,9 +68,12 @@ export const PUSH_SAMMELTITEL: Record<PushGruppe, (n: number) => string> = {
   verwaltung: (n) => `${n} Aufgaben in der Verwaltung`,
 };
 
-/** Der Titel mit dem Namen der betroffenen Person davor, wie benachrichtigungTitel. */
-export function pushTitel(p: { titel: string; betrifft_name?: string | null }): string {
-  const name = p.betrifft_name?.trim();
+/**
+ * Der Titel mit dem Namen der betroffenen Person davor, wie
+ * benachrichtigungTitel: der Vorname, sonst der volle Name.
+ */
+export function pushTitel(p: { titel: string; betrifft_name?: string | null; betrifft_vorname?: string | null }): string {
+  const name = p.betrifft_vorname?.trim() || p.betrifft_name?.trim();
   return name ? `${name}: ${p.titel}` : p.titel;
 }
 

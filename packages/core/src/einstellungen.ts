@@ -7,9 +7,10 @@
  * einstellungen_setzen.
  *
  * Die Vorpruefung nimmt dieselben Saetze wie private.einstellung_pruefen
- * (20270101002500_einstellungen.sql), ausser bei den Grenzen der
- * Euro-Felder: Dort nennt sie Eurobetraege statt Cent. Sie verhindert nur, dass ein
- * offensichtlich falscher Wert erst in der Datenbank scheitert; was gilt,
+ * (letzter Stand in 20270101002900_sammel.sql), auch bei den Grenzen der
+ * Euro-Felder: Beide nennen sie in Euro, die Datenbank mit
+ * private.euro_anzeige in der Form von formatCents. Sie verhindert nur, dass
+ * ein offensichtlich falscher Wert erst in der Datenbank scheitert; was gilt,
  * entscheidet einstellungen_setzen.
  */
 
@@ -234,9 +235,8 @@ function umwandeln(zeile: EinstellungZeile, eingabe: EinstellungsEingabeWert): U
       const n = cent === null ? NaN : Number(cent);
       if (!Number.isInteger(n) || Math.abs(n) > GANZZAHL_GRENZE) return kein(t, zeile);
       const { minimum: min, maximum: max } = zeile;
-      // Euro-Felder nennen die Grenzen in Euro, nicht in Cent wie die
-      // Datenbank (Entscheidung Lucas, PR #233); die Bezeichnung bleibt die
-      // der Tabelle.
+      // Euro-Felder nennen die Grenzen in Euro, wie private.einstellung_pruefen
+      // (Paket 5, S2); die Bezeichnung kommt aus der Tabelle.
       const grenze = (g: number) => (e.feld === "euro" ? formatCents(g) : String(g));
       if (min !== null && max !== null && (n < min || n > max)) {
         return { ok: false, meldung: `${zeile.bezeichnung} muss zwischen ${grenze(min)} und ${grenze(max)} liegen.` };
