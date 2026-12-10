@@ -4,7 +4,7 @@ import { createServerSupabase } from "@/lib/supabase/server";
 import { Leerzustand } from "@/components/Leerzustand";
 import { LiveSuche } from "@/components/LiveSuche";
 import {
-  DienstMitglied, JahrAbrechnen, type DienstEintrag, type DienstZeile,
+  DienstMitglied, dienstName, JahrAbrechnen, type DienstEintrag, type DienstZeile,
 } from "@/components/ArbeitsdienstTeile";
 
 export const dynamic = "force-dynamic";
@@ -43,46 +43,43 @@ export default async function ArbeitsdienstSeite({
   const jahr = Number(jahrParam) || aktuell;
 
   const supabase = await createServerSupabase();
-  const [standRes, satzRes, namenRes] = await Promise.all([
-    supabase.rpc("work_duty_overview", { p_year: jahr }),
-    supabase.from("settings").select("value").eq("key", "work_duty.hourly_rate_cents").maybeSingle(),
-    supabase.from("members").select("id, first_name, last_name"),
+  // Der Stundensatz steht nur in den Einstellungen; die Einträge einer Person
+  // liest die Verwaltung aus arbeitsstunden (keine RPC dafür, RLS: volle Rechte).
+  const [standRes, satzRes] = await Promise.all([
+    supabase.rpc("arbeitsdienst_uebersicht", { p_jahr: jahr }),
+    supabase.from("einstellungen").select("wert").eq("schluessel", "arbeitsdienst.stundensatz_cent").maybeSingle(),
   ]);
-  const satz = Number(satzRes.data?.value ?? 1500);
-  const namen = new Map((namenRes.data ?? []).map((m) => [m.id, m]));
+  const satz = Number(satzRes.data?.wert ?? 1500);
 
-  const zeilen = ((standRes.data ?? []) as unknown as DienstZeile[])
-    .map((z) => {
-      const m = namen.get(z.member_id);
-      return { ...z, member_name: m ? `${m.first_name} ${m.last_name}` : z.member_name, nachname: m?.last_name ?? z.member_name };
-    })
-    .sort((a, b) => `${a.nachname} ${a.member_name}`.localeCompare(`${b.nachname} ${b.member_name}`, "de"));
+  const zeilen: DienstZeile[] = [...(standRes.data ?? [])]
+    .sort((a, b) => a.name.localeCompare(b.name, "de"));
 
-  const offen = (z: DienstZeile) => !z.abgerechnet && Number(z.missing_hours) > 0;
+  const offen = (z: DienstZeile) => !z.abgerechnet && z.fehlend > 0;
   const nadel = suche.toLocaleLowerCase("de");
-  const passt = (z: (typeof zeilen)[number]) => !nadel || `${z.member_name} ${z.nachname}`.toLocaleLowerCase("de").includes(nadel);
+  const passt = (z: DienstZeile) => !nadel || `${z.name} ${dienstName(z.name)}`.toLocaleLowerCase("de").includes(nadel);
   const inStand = (z: DienstZeile, s: string) => (s === "alle" ? true : s === "erfuellt" ? !offen(z) : offen(z));
   const gefiltert = zeilen.filter((z) => inStand(z, stand) && passt(z));
   const seiten = Math.max(1, Math.ceil(gefiltert.length / JE_SEITE));
   const seiteNr = Math.min(seiten, Math.max(1, Number(seite) || 1));
   const sichtbar = gefiltert.slice((seiteNr - 1) * JE_SEITE, seiteNr * JE_SEITE);
 
-  const gewaehlt = zeilen.find((z) => z.member_id === id) ?? sichtbar[0] ?? null;
+  const gewaehlt = zeilen.find((z) => z.person_id === id) ?? sichtbar[0] ?? null;
   const eintraegeRes = gewaehlt
     ? await supabase
-        .from("work_duty_entries")
-        .select("id, worked_on, hours, description")
-        .eq("member_id", gewaehlt.member_id)
-        .eq("year", jahr)
-        .order("worked_on", { ascending: false })
+        .from("arbeitsstunden")
+        .select("id, tag, stunden, beschreibung")
+        .eq("person_id", gewaehlt.person_id)
+        .gte("tag", `${jahr}-01-01`)
+        .lte("tag", `${jahr}-12-31`)
+        .order("tag", { ascending: false })
     : null;
 
-  const soll = zeilen.reduce((s, z) => s + Number(z.required_hours), 0);
-  const geleistet = zeilen.reduce((s, z) => s + Math.min(Number(z.completed_hours), Number(z.required_hours)), 0);
+  const soll = zeilen.reduce((s, z) => s + z.soll, 0);
+  const geleistet = zeilen.reduce((s, z) => s + Math.min(z.ist, z.soll), 0);
   const nichtAbgerechnet = zeilen.filter((z) => !z.abgerechnet);
-  const schuldner = nichtAbgerechnet.filter((z) => Number(z.missing_hours) > 0);
-  const fehlt = schuldner.reduce((s, z) => s + Number(z.missing_hours), 0);
-  const summe = schuldner.reduce((s, z) => s + z.betrag_cents, 0);
+  const schuldner = nichtAbgerechnet.filter((z) => z.fehlend > 0);
+  const fehlt = schuldner.reduce((s, z) => s + z.fehlend, 0);
+  const summe = schuldner.reduce((s, z) => s + z.betrag_cent, 0);
   const tageBisEnde = Math.max(0, Math.ceil((Date.parse(`${jahr}-12-31T23:59:59+01:00`) - Date.now()) / 864e5));
 
   function link(aenderung: { stand?: string; seite?: number; id?: string; jahr?: number }): string {
@@ -198,23 +195,24 @@ export default async function ArbeitsdienstSeite({
                 </div>
                 <ul className="liste-gruppe" aria-label={`Arbeitsdienst ${jahr}`}>
                   {sichtbar.map((z) => {
-                    const anteil = Number(z.required_hours) > 0 ? Math.min(100, (Number(z.completed_hours) / Number(z.required_hours)) * 100) : 100;
-                    const n = z.member_name.split(" ");
+                    const anteil = z.soll > 0 ? Math.min(100, (z.ist / z.soll) * 100) : 100;
+                    const anzeige = dienstName(z.name);
+                    const n = anzeige.split(" ");
                     return (
-                      <li key={z.member_id} className={z.member_id === gewaehlt?.member_id ? "gewaehlt" : undefined}>
-                        <Link href={link({ id: z.member_id, seite: seiteNr })} scroll={false} aria-current={z.member_id === gewaehlt?.member_id ? "true" : undefined}>
+                      <li key={z.person_id} className={z.person_id === gewaehlt?.person_id ? "gewaehlt" : undefined}>
+                        <Link href={link({ id: z.person_id, seite: seiteNr })} scroll={false} aria-current={z.person_id === gewaehlt?.person_id ? "true" : undefined}>
                           <span className="person">
                             <span className="avatar" aria-hidden="true">{`${n[0]?.charAt(0) ?? ""}${n.at(-1)?.charAt(0) ?? ""}`.toUpperCase()}</span>
-                            <b className="titel">{z.member_name}</b>
+                            <b className="titel">{anzeige}</b>
                           </span>
-                          <span className="spalte">{z.arten}</span>
+                          <span className="spalte">{z.beitragsarten}</span>
                           <span className="fortschritt">
                             <span className="dienst-balken" aria-hidden="true"><i style={{ width: `${anteil}%` }} /></span>
-                            <b className="tnum">{Number(z.completed_hours)} / {std(Number(z.required_hours))}</b>
+                            <b className="tnum">{z.ist} / {std(z.soll)}</b>
                             {z.eintraege > 0 && <span className="sr-only"> · {z.eintraege} {z.eintraege === 1 ? "Einsatz" : "Einsätze"}</span>}
                           </span>
-                          <span className={`rechts tnum betrag${Number(z.missing_hours) > 0 && !z.abgerechnet ? " rot" : ""}`}>
-                            {Number(z.missing_hours) > 0 ? std(Number(z.missing_hours)) : "–"}
+                          <span className={`rechts tnum betrag${z.fehlend > 0 && !z.abgerechnet ? " rot" : ""}`}>
+                            {z.fehlend > 0 ? std(z.fehlend) : "–"}
                           </span>
                           <span className="rechts">
                             <span className={`statusmarke ${z.abgerechnet ? "gruen" : offen(z) ? "gelb" : "gruen"}`}>
@@ -241,10 +239,10 @@ export default async function ArbeitsdienstSeite({
 
           {gewaehlt && (
             <DienstMitglied
-              key={`${gewaehlt.member_id}-${jahr}`}
+              key={`${gewaehlt.person_id}-${jahr}`}
               zeile={gewaehlt}
-              vorname={gewaehlt.member_name}
-              eintraege={(eintraegeRes?.data ?? []) as DienstEintrag[]}
+              vorname={dienstName(gewaehlt.name)}
+              eintraege={(eintraegeRes?.data ?? []) satisfies DienstEintrag[]}
               jahr={jahr}
             />
           )}

@@ -6,25 +6,22 @@ import logo from "@tcm/ui/logo.png";
 import logoWeiss from "@tcm/ui/logo-weiss.png";
 import {
   basketAfterBatch, basketSummary, changeBasket, drinkBatchReport, formatCents, MAX_DRINK_QUANTITY,
-  type DrinkBasket, type DrinkBatchResult,
+  type DrinkBasket, type DrinkBatchResult, type GetraenkekartenZeile,
 } from "@tcm/core";
-import { kioskBuchen } from "@/app/verein/getraenke/aktionen";
+import { kioskBuchen } from "@/app/kiosk/aktionen";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
 
 /** Plus und Minus der Stepper, wie GetraenkeAnsicht.swift in iOS. */
 const PLUS = "M12 5v14M5 12h14";
 const MINUS = "M5 12h14";
 
+/** Zeile aus verzeichnis(): wer an der Theke buchen kann. */
 interface Mitglied {
   id: string;
-  first_name: string;
-  last_name: string;
+  vorname: string;
+  nachname: string;
 }
-interface Artikel {
-  id: string;
-  name: string;
-  price_cents: number;
-}
+type Artikel = GetraenkekartenZeile;
 
 /** Wer zuletzt an diesem Geraet genommen hat - nur hier, nur die Kennungen. */
 const ZULETZT = "tcm-kiosk-zuletzt";
@@ -52,7 +49,7 @@ function merkeZuletzt(id: string) {
   }
 }
 
-const initialen = (m: Mitglied) => (m.first_name.charAt(0) + m.last_name.charAt(0)).toUpperCase();
+const initialen = (m: Mitglied) => (m.vorname.charAt(0) + m.nachname.charAt(0)).toUpperCase();
 
 /**
  * Der Kiosk an der Theke im iOS-Stil (docs/design/ios-stil.md, „Nur im Web“;
@@ -128,9 +125,9 @@ export function KioskOberflaeche({
     return mitglieder
       .filter(
         (m) =>
-          m.last_name.toLowerCase().includes(q) ||
-          m.first_name.toLowerCase().includes(q) ||
-          `${m.first_name} ${m.last_name}`.toLowerCase().includes(q),
+          m.nachname.toLowerCase().includes(q) ||
+          m.vorname.toLowerCase().includes(q) ||
+          `${m.vorname} ${m.nachname}`.toLowerCase().includes(q),
       )
       .slice(0, 20);
   }, [mitglieder, suche]);
@@ -218,7 +215,7 @@ export function KioskOberflaeche({
         setKorb({});
         setGewaehlt(null);
         setSuche("");
-        setMeldung({ ok: true, text: `${bericht.text} Für ${fuer.first_name} ${fuer.last_name}.` });
+        setMeldung({ ok: true, text: `${bericht.text} Für ${fuer.vorname} ${fuer.nachname}.` });
         bestaetigungAus();
         bestaetigung.current = setTimeout(vonVorn, BESTAETIGUNG_MS);
       } else {
@@ -284,7 +281,7 @@ export function KioskOberflaeche({
                     onClick={() => waehle(m)}
                   >
                     <span className="avatar" aria-hidden="true">{initialen(m)}</span>
-                    <span className="name">{m.first_name} {m.last_name}</span>
+                    <span className="name">{m.vorname} {m.nachname}</span>
                     {an && (
                       <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                         <path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
@@ -307,7 +304,7 @@ export function KioskOberflaeche({
                     aria-pressed={gewaehlt?.id === m.id}
                     onClick={() => waehle(m)}
                   >
-                    {m.first_name} {m.last_name.charAt(0)}.
+                    {m.vorname} {m.nachname.charAt(0)}.
                   </button>
                 ))}
               </div>
@@ -338,7 +335,7 @@ export function KioskOberflaeche({
                       onClick={() => tippen(a.id)}
                     >
                       <span className="name">{a.name}</span>
-                      <span className="preis">{formatCents(a.price_cents)}</span>
+                      <span className="preis">{formatCents(a.preis_cent)}</span>
                       {/* Ohne aria-label: der Name des Knopfs ist der sichtbare
                           Text plus dieser Zusatz, so passt er zu dem, was man
                           sieht (WCAG 2.5.3). */}
@@ -404,7 +401,7 @@ export function KioskOberflaeche({
           ) : (
             <>
               <div className="fuer">für</div>
-              <div className="wer">{gewaehlt ? `${gewaehlt.first_name} ${gewaehlt.last_name}` : "Noch niemand gewählt"}</div>
+              <div className="wer">{gewaehlt ? `${gewaehlt.vorname} ${gewaehlt.nachname}` : "Noch niemand gewählt"}</div>
 
               {positionen.length === 0 ? (
                 <p className="leer-klein">Getränke antippen – jedes Tippen zählt eins dazu.</p>
@@ -413,7 +410,7 @@ export function KioskOberflaeche({
                   {positionen.map((a) => (
                     <li key={a.id}>
                       <span>{a.name} × {korb[a.id]}</span>
-                      <b>{formatCents((korb[a.id] ?? 0) * a.price_cents)}</b>
+                      <b>{formatCents((korb[a.id] ?? 0) * a.preis_cent)}</b>
                     </li>
                   ))}
                 </ul>
@@ -434,7 +431,7 @@ export function KioskOberflaeche({
                 onClick={eintragen}
               >
                 <KnopfInhalt laedt={laeuft} ladetext="Wird eingetragen…">
-                  {gewaehlt ? `Für ${gewaehlt.first_name} eintragen` : "Erst den Namen wählen"}
+                  {gewaehlt ? `Für ${gewaehlt.vorname} eintragen` : "Erst den Namen wählen"}
                 </KnopfInhalt>
               </button>
               <div className="fussnote">Wird mit der Monatsabrechnung eingezogen</div>

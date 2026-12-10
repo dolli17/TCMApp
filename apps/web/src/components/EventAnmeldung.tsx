@@ -5,7 +5,7 @@ import { useState, useTransition } from "react";
 import {
   eventAbmeldbar, eventAbmeldenKnopf, eventAenderbar, eventAnmeldbar, eventAnmeldenKnopf, eventBegonnen,
   eventGebuehrCents, eventGebuehrHinweis, eventNurWarteliste, eventPersonenText, eventSchlussVorbei,
-  eventVorbei, eventWartelisteText, formatCents, type MitgliedEvent,
+  eventIchDabei, eventMeineGebuehrText, eventVorbei, eventWartelisteText, formatCents, type MitgliedEvent,
 } from "@tcm/core";
 import { abmelden, anmelden, anmeldungAendern } from "@/app/verein/veranstaltungen/aktionen";
 import { Rueckfrage } from "./Rueckfrage";
@@ -21,17 +21,17 @@ const MAX_BEGLEITUNG = 20;
  * gerade geht, und die Meldung sagt, was daraus geworden ist.
  */
 export function EventAnmeldung({
-  e, jetztIso, wartePlatz, forderung,
+  e, jetztIso, wartePlatz,
 }: {
   e: MitgliedEvent;
   jetztIso: string;
+  /** mein_wartelistenplatz() */
   wartePlatz: number | null;
-  forderung: { amount_cents: number; status: string } | null;
 }) {
   const router = useRouter();
   const jetzt = new Date(jetztIso);
   // Abgesagt ist abgesagt: dann zaehlt die Anmeldung nicht mehr, es gibt nur den Hinweis.
-  const dabei = e.status !== "cancelled" && (e.mein_status === "registered" || e.mein_status === "waitlisted");
+  const dabei = e.stand !== "abgesagt" && eventIchDabei(e);
   const [begleitung, setBegleitung] = useState(dabei ? e.meine_begleitpersonen ?? 0 : 0);
   const [bemerkung, setBemerkung] = useState(dabei ? e.meine_bemerkung ?? "" : "");
   const [bearbeiten, setBearbeiten] = useState(false);
@@ -66,11 +66,11 @@ export function EventAnmeldung({
         );
       }}
     >
-      {e.companions_allowed && (
+      {e.begleitpersonen_erlaubt && (
         <div className="event-begleitung">
           <span>
             <b>Begleitpersonen</b>
-            <small>{e.fee_cents ? `je ${formatCents(e.fee_cents)}` : "Familie, Freunde"}</small>
+            <small>{e.gebuehr_cent ? `je ${formatCents(e.gebuehr_cent)}` : "Familie, Freunde"}</small>
           </span>
           <div className="zaehler">
             <button
@@ -106,8 +106,8 @@ export function EventAnmeldung({
       {!aendern && gebuehr && <p className="unterzeile gebuehr-hinweis">{gebuehr}</p>}
       <button data-laden type="submit" className="knopf haupt block" disabled={laeuft}>
         {aendern
-          ? e.fee_cents && e.mein_status === "registered"
-            ? `Änderung sichern · ${formatCents(eventGebuehrCents(e.fee_cents, begleitung))}`
+          ? e.gebuehr_cent && e.mein_stand === "angemeldet"
+            ? `Änderung sichern · ${formatCents(eventGebuehrCents(e.gebuehr_cent, begleitung))}`
             : "Änderung sichern"
           : eventAnmeldenKnopf(e, begleitung)}
       </button>
@@ -121,8 +121,9 @@ export function EventAnmeldung({
 
   // --- Schon dabei -----------------------------------------------------------
   if (dabei) {
-    const wartet = e.mein_status === "waitlisted";
-    const offen = forderung && ["open", "notified", "returned"].includes(forderung.status);
+    const wartet = e.mein_stand === "wartend";
+    // Die Gebühr entsteht erst nach dem Anmeldeschluss; bis dahin Betrag und Tag, danach der Stand der Forderung.
+    const meineGebuehr = eventMeineGebuehrText(e);
     return (
       <section className={`karte event-mein ${wartet ? "wartet" : "angemeldet"}`} aria-labelledby="h-mein">
         <div className="kopf">
@@ -145,18 +146,15 @@ export function EventAnmeldung({
             </p>
             {wartet ? (
               <p className="unterzeile">{eventWartelisteText(wartePlatz, e.warteliste)}</p>
-            ) : forderung ? (
-              <p className="betrag">
-                <b className="dpl tnum">{formatCents(forderung.amount_cents)}</b>{" "}
-                {offen ? "steht in deinem Konto unter „Offen“" : "ist im Einzug"}
-              </p>
+            ) : meineGebuehr ? (
+              <p className="betrag">{meineGebuehr}</p>
             ) : null}
             {e.meine_bemerkung && <p className="unterzeile">Bemerkung: {e.meine_bemerkung}</p>}
 
             {abmeldenFrage ? (
               <Rueckfrage name="Abmelden" gefahr onAbbrechen={() => setAbmeldenFrage(false)}>
                 <p>
-                  {!wartet && e.fee_cents && eventSchlussVorbei(e, jetzt)
+                  {!wartet && e.gebuehr_cent && eventSchlussVorbei(e, jetzt)
                     ? "Der Anmeldeschluss ist vorbei – die Gebühr bleibt trotzdem fällig. Wirklich abmelden?"
                     : "Wirklich abmelden?"}
                 </p>
@@ -204,11 +202,11 @@ export function EventAnmeldung({
   }
 
   // --- Nichts zu tun ---------------------------------------------------------
-  const text = e.status === "cancelled"
+  const text = e.stand === "abgesagt"
     ? "Diese Veranstaltung ist abgesagt."
     : eventVorbei(e, jetzt)
       ? "Diese Veranstaltung ist vorbei."
-      : !e.registration_enabled
+      : !e.mit_anmeldung
         ? "Ohne Anmeldung – komm einfach vorbei."
         : eventBegonnen(e, jetzt)
           ? "Die Veranstaltung läuft schon."
