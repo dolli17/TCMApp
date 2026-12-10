@@ -106,9 +106,9 @@ export default async function VeranstaltungSeite({ params }: { params: Promise<{
               <span><b>Mitglied anmelden</b><small>Geht vor die Warteliste</small></span>
             </a>
           )}
-          {/* Offene Gebühren gehen mit dem nächsten Einzug; die Auswahl nach Gruppen gibt es nicht mehr. */}
+          {/* Offene Gebühren gehen mit dem nächsten Einzug; ?art= wählt die Art dort vor. */}
           {e.gebuehren_am && e.offen > 0 && (
-            <Link className="va-aktion" href="/admin/finanzen/einzuege/neu">
+            <Link className="va-aktion" href="/admin/finanzen/einzuege/neu?art=veranstaltung">
               <span className="symbol gelb"><Svg d="M12 3v18M17 7H9.5a3 3 0 0 0 0 6h5a3 3 0 0 1 0 6H6" /></span>
               <span><b>Einzug vorbereiten</b><small>{e.offen} {e.offen === 1 ? "Gebühr" : "Gebühren"} über {formatCents(e.offen_cent)} offen</small></span>
             </Link>

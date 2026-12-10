@@ -44,6 +44,8 @@ export function TeilnehmerVerwaltung({
   const [begleitung, setBegleitung] = useState("0");
   const [bemerkung, setBemerkung] = useState("");
   const [da, setDa] = useState<Record<string, boolean>>({});
+  // Eingegebene Stunden je Anmeldung; ohne Eingabe die bestätigten bzw. die des Einsatzes.
+  const [stdEingabe, setStdEingabe] = useState<Record<string, string>>({});
   const [laeuft, starte] = useTransition();
 
   const angemeldet = zeilen.filter((z) => z.stand === "angemeldet");
@@ -66,6 +68,37 @@ export function TeilnehmerVerwaltung({
         fehlgeschlagen?.();
       }
     });
+  }
+
+  /** Vorbelegung des Stundenfelds: schon bestätigte Stunden, sonst die des Einsatzes. */
+  function stdVorgabe(z: TeilnehmerZeile): string {
+    const n = z.bestaetigt_am && z.stunden != null ? z.stunden : stunden;
+    return n == null ? "" : String(n).replace(".", ",");
+  }
+
+  /** Die Eingabe als Zahl; leer heißt „die des Einsatzes“, keine Zahl heißt null. */
+  function stdLesen(text: string): number | undefined | null {
+    const t = text.trim();
+    if (!t) return undefined;
+    const n = Number(t.replace(",", "."));
+    return Number.isFinite(n) ? n : null;
+  }
+
+  function bestaetigen(z: TeilnehmerZeile, an: boolean, berichtigen = false) {
+    const std = stdLesen(stdEingabe[z.anmeldung_id] ?? stdVorgabe(z));
+    if (an && std === null) {
+      setMeldung({ ok: false, text: "Bitte die Stunden als Zahl eingeben, etwa 2,5." });
+      return;
+    }
+    if (!berichtigen) setDa((alt) => ({ ...alt, [z.anmeldung_id]: an }));
+    tue(
+      () => teilnahmeBestaetigen(veranstaltungId, z.anmeldung_id, an, std ?? undefined, berichtigen),
+      () => setStdEingabe((alt) => {
+        const { [z.anmeldung_id]: _weg, ...rest } = alt;
+        return rest;
+      }),
+      berichtigen ? undefined : () => setDa((alt) => ({ ...alt, [z.anmeldung_id]: !an })),
+    );
   }
 
   function hinzufuegen() {
@@ -171,26 +204,39 @@ export function TeilnehmerVerwaltung({
                 </span>
                 <span className="tn-geld">
                   {geld && <span className={`statusmarke ${geld.ton}`}>{geld.text}</span>}
-                  {arbeitseinsatz && z.stand === "angemeldet" && begonnen && !abgesagt && (
-                    <label className="tn-da">
-                      <input
-                        type="checkbox"
-                        checked={da[z.anmeldung_id] ?? Boolean(z.bestaetigt_am)}
-                        disabled={laeuft}
-                        aria-label={`Teilnahme von ${z.name} bestätigen`}
-                        onChange={(e) => {
-                          const an = e.target.checked;
-                          setDa((alt) => ({ ...alt, [z.anmeldung_id]: an }));
-                          tue(
-                            () => teilnahmeBestaetigen(veranstaltungId, z.anmeldung_id, an),
-                            undefined,
-                            () => setDa((alt) => ({ ...alt, [z.anmeldung_id]: !an })),
-                          );
-                        }}
-                      />
-                      da{z.bestaetigt_am && z.stunden != null ? ` · ${stundenText(z.stunden)} Std. ✓` : ""}
-                    </label>
-                  )}
+                  {arbeitseinsatz && z.stand === "angemeldet" && begonnen && !abgesagt && (() => {
+                    const eingabe = stdEingabe[z.anmeldung_id] ?? stdVorgabe(z);
+                    const geaendert = Boolean(z.bestaetigt_am) && eingabe !== stdVorgabe(z);
+                    return (
+                      <span className="tn-da">
+                        <label>
+                          <input
+                            type="checkbox"
+                            checked={da[z.anmeldung_id] ?? Boolean(z.bestaetigt_am)}
+                            disabled={laeuft}
+                            aria-label={`Teilnahme von ${z.name} bestätigen`}
+                            onChange={(e) => bestaetigen(z, e.target.checked)}
+                          />
+                          da
+                        </label>
+                        <input
+                          className="klein-zahl" inputMode="decimal" value={eingabe} disabled={laeuft}
+                          aria-label={`Stunden von ${z.name}`}
+                          onChange={(e) => setStdEingabe((alt) => ({ ...alt, [z.anmeldung_id]: e.target.value }))}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter" && geaendert) { e.preventDefault(); bestaetigen(z, true, true); }
+                          }}
+                        />
+                        <span aria-hidden="true">Std.</span>
+                        {geaendert && (
+                          <button data-laden type="button" className="knopf klein" disabled={laeuft}
+                            onClick={() => bestaetigen(z, true, true)}>
+                            Sichern
+                          </button>
+                        )}
+                      </span>
+                    );
+                  })()}
                   {!(arbeitseinsatz && z.stand === "angemeldet" && begonnen && !abgesagt) && z.bestaetigt_am && <small className="leise">war da</small>}
                 </span>
                 <span className="zeilen-knoepfe">
@@ -296,7 +342,7 @@ export function TeilnehmerVerwaltung({
             <span className="unterzeile">
               {begonnen
                 ? offenBestaetigt > 0
-                  ? `${offenBestaetigt} ${offenBestaetigt === 1 ? "Anmeldung" : "Anmeldungen"} noch ohne Bestätigung. Mit dem Haken bei „da“ ${stunden != null ? `stehen je ${stundenText(stunden)} Std. im Arbeitsdienst` : "ist die Teilnahme bestätigt"}.`
+                  ? `${offenBestaetigt} ${offenBestaetigt === 1 ? "Anmeldung" : "Anmeldungen"} noch ohne Bestätigung. Mit dem Haken bei „da“ stehen die Stunden aus dem Feld daneben im Arbeitsdienst${stunden != null ? `, vorbelegt mit ${stundenText(stunden)} Std.` : ""}. Bestätigte Stunden lassen sich dort berichtigen.`
                   : angemeldet.length > 0
                     ? "Alle Angemeldeten sind bestätigt."
                     : "Niemand ist angemeldet."
