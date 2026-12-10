@@ -2,7 +2,7 @@ package de.tcmuckensturm.app.widgets
 
 import de.tcmuckensturm.app.daten.AktiverPlatz
 import de.tcmuckensturm.app.daten.Buchungsart
-import de.tcmuckensturm.app.daten.Buchungseinstellungen
+import de.tcmuckensturm.app.daten.Buchungsregeln
 import de.tcmuckensturm.app.daten.MeineBuchung
 import de.tcmuckensturm.app.daten.TagesBelegung
 import de.tcmuckensturm.app.start.StartZiel
@@ -50,20 +50,20 @@ class WidgetLadenTest {
 
         override suspend fun meineBuchungen() = wert(
             "meineBuchungen",
-            listOf(MeineBuchung("b1", "2026-09-28T16:00:00Z", "2026-09-28T17:00:00Z", courtName = "Platz 1", binBucher = true)),
+            listOf(MeineBuchung("b1", "2026-09-28T16:00:00Z", "2026-09-28T17:00:00Z", platzName = "Platz 1", binBucher = true)),
         )
 
         override suspend fun plaetze() = wert("plaetze", listOf(AktiverPlatz("c1", "Platz 1")))
 
         override suspend fun tagesplan(tag: String) = wert("tagesplan", emptyList<TagesBelegung>())
 
-        override suspend fun buchungseinstellungen(): Buchungseinstellungen? = wert("buchungseinstellungen", null)
+        override suspend fun buchungsregeln(): Buchungsregeln? = wert("buchungseinstellungen", null)
 
-        override suspend fun buchungsarten() = wert("buchungsarten", listOf(Buchungsart("einzel", durationMinutes = 90)))
+        override suspend fun buchungsarten() = wert("buchungsarten", listOf(Buchungsart("einzel", dauerMinuten = 90)))
 
         override suspend fun veranstaltungen() = wert(
             "veranstaltungen",
-            listOf(MitgliedEvent(id = "e1", status = "published", title = "Fest", startsAt = "2026-10-02T17:00:00Z")),
+            listOf(MitgliedEvent(id = "e1", stand = "veroeffentlicht", titel = "Fest", beginn = "2026-10-02T17:00:00Z")),
         )
     }
 
@@ -123,9 +123,9 @@ class WidgetLadenTest {
         assertEquals(WidgetLaden.Ergebnis.Abgemeldet, WidgetLaden.laden(Attrappe(angemeldet = false), JETZT))
         assertEquals(
             WidgetLaden.Ergebnis.Abgemeldet,
-            WidgetLaden.laden(Attrappe(zugang = StartZiel.KeinZugang(ZugangsGrund.AUSGETRETEN)), JETZT),
+            WidgetLaden.laden(Attrappe(zugang = StartZiel.KeinZugang(ZugangsGrund.GELOESCHT)), JETZT),
         )
-        // Faellt mein_zugang aus, geht es weiter wie in der StartLogik
+        // Faellt ich() aus, geht es weiter wie in der StartLogik
         assertTrue(WidgetLaden.laden(Attrappe(kaputt = setOf("zugang")), JETZT) is WidgetLaden.Ergebnis.Geladen)
     }
 

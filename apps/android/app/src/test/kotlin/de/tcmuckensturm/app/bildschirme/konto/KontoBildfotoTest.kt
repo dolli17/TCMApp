@@ -1,6 +1,12 @@
 package de.tcmuckensturm.app.bildschirme.konto
 
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.background
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasContentDescription
@@ -8,7 +14,6 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
-import de.tcmuckensturm.kern.Kontoloeschung
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import androidx.compose.ui.test.onRoot
@@ -16,17 +21,28 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
 import de.tcmuckensturm.app.bildschirme.home.Abschnitt
 import de.tcmuckensturm.app.bildschirme.nachrichten.GlockeKnopf
-import de.tcmuckensturm.app.daten.Arbeitsdienst
+import de.tcmuckensturm.app.bildschirme.HandelnAbgelehntAnsicht
+import de.tcmuckensturm.app.bildschirme.HandelnHinweisAnsicht
+import de.tcmuckensturm.app.bildschirme.NurFuerMitgliederAnsicht
+import de.tcmuckensturm.app.bildschirme.NurMitglieder
+import de.tcmuckensturm.app.bildschirme.UmschalterAnsicht
+import de.tcmuckensturm.app.bildschirme.UmschalterEintrag
+import de.tcmuckensturm.app.bildschirme.UmschalterListe
+import de.tcmuckensturm.app.daten.ArbeitsdienstZeile
 import de.tcmuckensturm.app.daten.EigenesGetraenk
 import de.tcmuckensturm.app.daten.Ergebnis
-import de.tcmuckensturm.app.daten.Forderung
-import de.tcmuckensturm.app.daten.MeinMandat
-import de.tcmuckensturm.app.daten.MeinProfil
 import de.tcmuckensturm.app.daten.MerkmalZeile
-import de.tcmuckensturm.app.daten.OnboardingZustand
 import de.tcmuckensturm.app.push.PushSchalterAnsicht
 import de.tcmuckensturm.app.theme.Erscheinungsbild
 import de.tcmuckensturm.app.theme.TcmTheme
+import de.tcmuckensturm.kern.ForderungZeile
+import de.tcmuckensturm.kern.KontoLoeschen
+import de.tcmuckensturm.kern.Kuendigung
+import de.tcmuckensturm.kern.Mandat
+import de.tcmuckensturm.kern.MeinMandat
+import de.tcmuckensturm.kern.MeineMitgliedschaft
+import de.tcmuckensturm.kern.MeinProfil
+import de.tcmuckensturm.kern.ZahltFuer
 import java.time.Instant
 import org.junit.Rule
 import org.junit.Test
@@ -37,55 +53,58 @@ import org.robolectric.annotation.GraphicsMode
 /** Beispieldaten fuer die Bildschirmfotos - kein Netz. */
 object KontoBeispiel {
     val profil = MeinProfil(
-        firstName = "Anna", lastName = "Meier", phone = "0711 123456", mobile = "0170 1234567",
-        street = "Bahnhofstr. 20", postcode = "71711", city = "Murr",
-        emergencyContactName = "Jonas Meier", emergencyContactPhone = "0170 7654321", emergencyContactRelation = "Bruder",
-        membershipNumber = "0042", memberSince = "2019-04-01", teamName = "Damen 30", isTeamCaptain = true,
+        id = "anna", vorname = "Anna", nachname = "Meier", telefon = "0711 123456", mobil = "0170 1234567",
+        strasse = "Bahnhofstr. 20", plz = "71711", ort = "Murr", email = "anna.meier@example.org",
+        notfallName = "Jonas Meier", notfallTelefon = "0170 7654321", notfallBeziehung = "Bruder",
+        lk = "LK14,5", nuligaId = "12345678", hatZugang = true, mitglied = true,
+        mitgliedschaft = MeineMitgliedschaft(nummer = "0042", beginn = "2019-04-01"),
     )
+
+    private fun forderung(id: String, art: String, bezeichnung: String, zeitraum: String?, betrag: Int, stand: String, einzug: String? = null) =
+        ForderungZeile(id, "anna", "Anna", art, zeitraum, bezeichnung, betrag, "2026-11-02", stand, null, einzug, null)
 
     val inhalt = KontoInhalt(
         profil = Abschnitt.Wert(profil),
         forderungen = Abschnitt.Wert(
             listOf(
-                Forderung("1", kind = "fee", description = "Jahresbeitrag Erwachsene", periodLabel = "2026", amountCents = 18000, dueDate = "2026-11-02", status = "notified"),
-                Forderung("2", kind = "drinks", periodLabel = "September 2026", amountCents = 1350, status = "returned"),
-                Forderung("3", kind = "guest", amountCents = 500, status = "paid"),
+                forderung("1", "beitrag", "Jahresbeitrag Erwachsene", "2026", 18000, "angekuendigt", einzug = "2026-11-02"),
+                forderung("2", "getraenke", "Getränke", "September 2026", 1350, "ruecklaeufer"),
+                forderung("3", "gast", "Gastgebühr", null, 500, "bezahlt"),
             ),
         ),
         getraenke = Abschnitt.Wert(
             listOf(
-                EigenesGetraenk("g1", itemName = "Apfelschorle", quantity = 2, totalCents = 500),
-                EigenesGetraenk("g2", itemName = "Wasser", quantity = 1, totalCents = 150),
-                EigenesGetraenk("g3", itemName = "Bier", quantity = 1, totalCents = 300, voidedAt = "2026-10-12T18:00:00Z"),
+                EigenesGetraenk("g1", getraenkName = "Apfelschorle", menge = 2, summeCent = 500),
+                EigenesGetraenk("g2", getraenkName = "Wasser", menge = 1, summeCent = 150),
+                EigenesGetraenk("g3", getraenkName = "Bier", menge = 1, summeCent = 300, storniertAm = "2026-10-12T18:00:00Z"),
             ),
         ),
-        dienst = Abschnitt.Wert(Arbeitsdienst(year = 2026, requiredHours = 10.0, completedHours = 6.5, missingHours = 3.5)),
+        dienst = Abschnitt.Wert(ArbeitsdienstZeile(jahr = 2026, soll = 10.0, ist = 6.0, fehlend = 4.0, betragCent = 4000)),
         mandat = Abschnitt.Wert(
-            MeinMandat(reference = "TCM-0042", signedOn = "2024-03-01", status = "active", holder = "Anna Meier", bankName = "Volksbank Backnang", ibanLast4 = "4321"),
+            MeinMandat(
+                mandat = Mandat("m1", "TCM-0042", "2024-03-01", "aktiv", null, "Anna Meier", "Volksbank Backnang", "4321"),
+                zahltFuer = listOf(ZahltFuer("lena", "Lena", "Meier")),
+            ),
         ),
         merkmale = Abschnitt.Wert(
             listOf(
                 MerkmalZeile(
                     code = "foto", name = "Fotos",
-                    description = "Darf die Person auf Fotos der Website, in Aushängen und in der Presse erscheinen? Bei Minderjährigen erteilen die Erziehungsberechtigten die Einwilligung.",
-                    valueKind = "boolean", optionValue = "true", setAt = "2026-05-01T10:00:00+00:00", selfEditable = true, darfIch = true,
+                    beschreibung = "Darf die Person auf Fotos der Website, in Aushängen und in der Presse erscheinen?",
+                    wertart = "ja_nein", optionWert = "ja", gesetztAm = "2026-05-01T10:00:00+00:00", selbstAenderbar = true, darfIch = true,
+                    einwilligung = true,
                 ),
                 MerkmalZeile(
-                    code = "mannschaft_interesse", name = "Mannschaft",
-                    description = "Die Person möchte in einer Mannschaft spielen. Der Sportwart meldet sich.",
-                    valueKind = "boolean", selfEditable = true, darfIch = true,
-                ),
-                MerkmalZeile(
-                    code = "helfen", name = "Mithelfen bei", valueKind = "list", multiple = true,
+                    code = "helfen", name = "Mithelfen bei", wertart = "liste", mehrfach = true,
                     optionen = listOf(MerkmalZeile.Option("fest", "Vereinsfest"), MerkmalZeile.Option("platz", "Platzpflege"), MerkmalZeile.Option("jugend", "Jugend")),
-                    optionValue = "fest", optionLabel = "Vereinsfest", selfEditable = true, darfIch = true,
+                    optionWert = "fest", optionBezeichnung = "Vereinsfest", gesetztAm = "2026-05-01", selbstAenderbar = true, darfIch = true,
                 ),
-                MerkmalZeile(code = "ehrung", name = "Ehrung", valueKind = "text", textValue = "25 Jahre", selfEditable = true, darfIch = false),
+                MerkmalZeile(
+                    code = "ehrung", name = "Ehrung", wertart = "text", textwert = "25 Jahre", gesetztAm = "2020-01-01",
+                    selbstAenderbar = true, darfIch = false,
+                ),
             ),
         ),
-        tennis = Abschnitt.Wert(OnboardingZustand.Tennis(tennisLk = "LK14,5", nuligaId = "12345678", mannschaftInteresse = true)),
-        mannschaft = Abschnitt.Wert(MannschaftBeispiel.mf),
-        einladungen = Abschnitt.Wert(emptyList()),
     )
 
     /** Ein Fehler je Abschnitt: was geladen wurde, bleibt stehen. */
@@ -96,14 +115,35 @@ object KontoBeispiel {
 
     val aktionen = object : KontoAktionen {
         override suspend fun speichereProfil(neu: Map<String, String>, alt: Map<String, String>) = Ergebnis.erfolg("Gespeichert.")
-        override suspend fun speichereNotfallkontakt(werte: Map<String, String>) = Ergebnis.erfolg("Notfallkontakt gespeichert.")
-        override suspend fun speichereTennis(lk: String, nuligaId: String, mannschaftInteresse: Boolean) = Ergebnis.erfolg("Gespeichert.")
+        override suspend fun speichereTennis(lk: String, nuligaId: String) = Ergebnis.erfolg("Gespeichert.")
         override suspend fun setzeMerkmal(code: String, option: String?, text: String?) = Ergebnis.erfolg("Gespeichert.")
         override suspend fun entferneMerkmal(code: String, option: String?) = Ergebnis.erfolg("Entfernt.")
         override suspend fun passwortSpeichern(neu: String): String? = null
-        override suspend fun beantrageKontoloeschung(nachricht: String) = Ergebnis.erfolg("Dein Antrag ist eingegangen.")
-        override suspend fun setzeTelefonSichtbar(an: Boolean) = Ergebnis.erfolg("Gespeichert.")
+        override suspend fun kuendigen(grund: String?) = Ergebnis.erfolg(Kuendigung.EINGEREICHT)
+        override suspend fun kuendigungZuruecknehmen() = Ergebnis.erfolg(Kuendigung.ZURUECKGENOMMEN)
+        override suspend fun loeschHindernisse(): List<String> = emptyList()
+        override suspend fun kontoLoeschen(bestaetigung: String, nachname: String) = Ergebnis.erfolg(KontoLoeschen.GELOESCHT)
     }
+
+    /** Gewaehlt ist Ben: das Konto zeigt seine Daten, ohne Posten und ohne Mitgliedschaft. */
+    val fuerBen = inhalt.copy(
+        profil = Abschnitt.Wert(
+            profil.copy(
+                id = "ben", vorname = "Ben", email = null, mobil = null, lk = null, nuligaId = null,
+                hatZugang = false, minderjaehrig = true, mitglied = false, mitgliedschaft = null,
+            ),
+        ),
+        forderungen = Abschnitt.Wert(emptyList()),
+        getraenke = Abschnitt.Wert(emptyList()),
+        dienst = Abschnitt.Wert(null),
+    )
+
+    /** Anna zahlt fuer Lena und handelt fuer Ben; Ben ist kein Mitglied. */
+    val umschalter = listOf(
+        UmschalterEintrag("anna", "Anna (ich)", nurAbrechnung = false),
+        UmschalterEintrag("ben", "Ben", nurAbrechnung = false),
+        UmschalterEintrag("lena", "Lena", nurAbrechnung = true),
+    )
 
     val jetzt: Instant = Instant.parse("2026-10-30T10:00:00Z")
 }
@@ -134,6 +174,8 @@ class KontoBildfotoTest {
         oeffnen: (KontoBlatt) -> Unit = {},
         abmelden: () -> Unit = {},
         waehlen: (Erscheinungsbild) -> Unit = {},
+        umschalter: @Composable () -> Unit = {},
+        hinweis: @Composable () -> Unit = {},
     ) =
         KontoAnsicht(
             zustand = KontoZustand(inhalt = inhalt, laedt = false),
@@ -150,6 +192,8 @@ class KontoBildfotoTest {
             jetzt = KontoBeispiel.jetzt,
             seite = seite,
             wege = wege,
+            umschalter = umschalter,
+            hinweis = hinweis,
         )
 
     @Composable
@@ -215,7 +259,7 @@ class KontoBildfotoTest {
             }
         }
         val name = compose.onNode(hasContentDescription("Anna Meier", substring = true)).fetchSemanticsNode().boundsInRoot.top
-        val reihe = listOf(name) + listOf("Offen ·", "PERSÖNLICH", "Datenschutz", "Impressum", "Abmelden", Kontoloeschung.TITEL).map(::oben)
+        val reihe = listOf(name) + listOf("Offen ·", "PERSÖNLICH", "Datenschutz", "Impressum", "Abmelden", Kuendigung.TITEL).map(::oben)
         assertEquals(reihe.sorted(), reihe)
         // Der Name fuehrt zu Meine Daten, "Abrechnung ansehen" zu den Posten.
         compose.onNode(hasContentDescription("Anna Meier", substring = true)).performClick()
@@ -226,7 +270,7 @@ class KontoBildfotoTest {
         // Abmelden fragt erst nach (U28), die Kuendigung oeffnet ihr Blatt.
         compose.onNode(hasText("Abmelden")).performClick()
         assertEquals(1, abgemeldet)
-        compose.onNode(hasText(Kontoloeschung.TITEL)).performClick()
+        compose.onNode(hasText(Kuendigung.TITEL)).performClick()
         assertEquals(listOf(KontoBlatt.DATEN, KontoBlatt.NOTFALL, KontoBlatt.LOESCHEN), blaetter)
     }
 
@@ -283,17 +327,10 @@ class KontoBildfotoTest {
     @Test
     fun tennisDunkel() = foto("konto-tennis-dunkel", dunkel = true) { Blatt(KontoBlatt.TENNIS) }
 
-    /** Ohne Angaben: leere Felder, der Hinweis zur LK, kein Mannschaftstext. */
+    /** Ohne Angaben: leere Felder und der Hinweis zur LK. */
     @Test
     fun tennisLeer() = foto("konto-tennis-leer", dunkel = false) {
-        Blatt(
-            KontoBlatt.TENNIS,
-            KontoBeispiel.inhalt.copy(
-                tennis = Abschnitt.Wert(OnboardingZustand.Tennis()),
-                profil = Abschnitt.Wert(KontoBeispiel.profil.copy(teamName = null, isTeamCaptain = null)),
-                mannschaft = Abschnitt.Wert(null),
-            ),
-        )
+        Blatt(KontoBlatt.TENNIS, KontoBeispiel.inhalt.copy(profil = Abschnitt.Wert(KontoBeispiel.profil.copy(lk = null, nuligaId = null))))
     }
 
     @Test
@@ -319,4 +356,102 @@ class KontoBildfotoTest {
 
     @Test
     fun kuendigungDunkel() = foto("konto-kuendigung-dunkel", dunkel = true) { Blatt(KontoBlatt.LOESCHEN) }
+
+    // ---- Umschalter (docs/umbau/20-apps.md, der einzige neue Baustein) ----
+
+    /** Oben im Konto, zu: die eigene Person gewaehlt, kein Hinweis. */
+    @Test
+    fun umschalterZu() = foto("konto-umschalter-zu-hell", dunkel = false) {
+        Seite(umschalter = { UmschalterAnsicht(KontoBeispiel.umschalter, "anna") {} })
+    }
+
+    /** Fuer Ben gewaehlt: der Hinweis "Du handelst für Ben" mit "Zurück zu mir". */
+    @Test
+    fun umschalterFuerAndere() = foto("konto-umschalter-ben-hell", dunkel = false) {
+        Seite(
+            inhalt = KontoBeispiel.fuerBen,
+            umschalter = { UmschalterAnsicht(KontoBeispiel.umschalter, "ben") {} },
+            hinweis = { HandelnHinweisAnsicht("Ben") {} },
+        )
+    }
+
+    @Test
+    fun umschalterFuerAndereDunkel() = foto("konto-umschalter-ben-dunkel", dunkel = true) {
+        Seite(
+            inhalt = KontoBeispiel.fuerBen,
+            erscheinungsbild = Erscheinungsbild.DUNKEL,
+            umschalter = { UmschalterAnsicht(KontoBeispiel.umschalter, "ben") {} },
+            hinweis = { HandelnHinweisAnsicht("Ben") {} },
+        )
+    }
+
+    /** Das Blatt mit allen Personen; wer nur zahlt, steht unter "Nur Abrechnung". */
+    @Test
+    @Config(qualifiers = "w412dp-h600dp-xxhdpi")
+    fun umschalterOffen() = foto("konto-umschalter-offen-hell", dunkel = false) {
+        Column(Modifier.fillMaxSize().background(TcmTheme.farben.bg)) {
+            UmschalterListe(KontoBeispiel.umschalter, "ben") {}
+        }
+    }
+
+    /** Hat die Datenbank den Kopf abgelehnt, steht einmal ihr Satz da. */
+    @Test
+    @Config(qualifiers = "w412dp-h300dp-xxhdpi")
+    fun handelnAbgelehnt() = foto("handeln-abgelehnt-hell", dunkel = false) {
+        Column(Modifier.fillMaxSize().background(TcmTheme.farben.bg).padding(16.dp)) {
+            HandelnAbgelehntAnsicht("Für diese Person darfst du nicht handeln.") {}
+        }
+    }
+
+    @Test
+    fun umschalterWaehlt() {
+        val gewaehlt = mutableListOf<String>()
+        var zurueck = 0
+        compose.setContent {
+            TcmTheme(dunkel = false) {
+                Column {
+                    UmschalterListe(KontoBeispiel.umschalter, "anna") { gewaehlt += it }
+                    HandelnHinweisAnsicht("Ben") { zurueck++ }
+                }
+            }
+        }
+        compose.onNodeWithText("Ben").performClick()
+        compose.onNodeWithText("Zurück zu mir").performClick()
+        assertEquals(listOf("ben"), gewaehlt)
+        assertEquals(1, zurueck)
+        compose.onNodeWithText("NUR ABRECHNUNG").assertExists()
+    }
+
+    // ---- Nur fuer Mitglieder: Buchen und Getraenke ----
+
+    @Test
+    @Config(qualifiers = "w412dp-h500dp-xxhdpi")
+    fun nurMitgliederBuchen() = foto("nur-mitglieder-buchen-hell", dunkel = false) {
+        Column(Modifier.fillMaxSize().background(TcmTheme.farben.bg).padding(16.dp)) {
+            NurFuerMitgliederAnsicht(NurMitglieder.BUCHEN, "https://dev.tennisclub-muckensturm.de/antrag") {}
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h500dp-xxhdpi")
+    fun nurMitgliederGetraenkeDunkel() = foto("nur-mitglieder-getraenke-dunkel", dunkel = true) {
+        Column(Modifier.fillMaxSize().background(TcmTheme.farben.bg).padding(16.dp)) {
+            NurFuerMitgliederAnsicht(NurMitglieder.GETRAENKE, "https://dev.tennisclub-muckensturm.de/antrag") {}
+        }
+    }
+
+    /** Der Knopf oeffnet den Antrag im Web; ohne Adresse (lokal) gibt es keinen Knopf. */
+    @Test
+    fun nurMitgliederOeffnetDenAntrag() {
+        val geoeffnet = mutableListOf<String>()
+        compose.setContent {
+            TcmTheme(dunkel = false) {
+                Column {
+                    NurFuerMitgliederAnsicht(NurMitglieder.BUCHEN, "https://example.com/antrag") { geoeffnet += it }
+                }
+            }
+        }
+        compose.onNodeWithText(NurMitglieder.KNOPF).performClick()
+        assertEquals(listOf("https://example.com/antrag"), geoeffnet)
+    }
 }

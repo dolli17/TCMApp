@@ -21,7 +21,7 @@ import org.junit.Test
 /** Der Ablauf des Assistenten (weiter in OnboardingBildschirm.swift) mit Ersatzdaten, ohne Netz. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class OnboardingModellTest {
-    private val start = OnboardingZustand.aus(OnboardingLogikTest.BEISPIEL)!!
+    private val start = OnboardingBeispiel.kind
 
     /** Gibt der Reihe nach `zustaende` zurueck (den letzten immer wieder) und merkt sich die Abschluesse. */
     private class Ersatz(var zustaende: List<OnboardingZustand?>, var abschluss: Abschluss = Abschluss(Ergebnis.erfolg("ok"))) :
@@ -40,10 +40,9 @@ class OnboardingModellTest {
         }
         override suspend fun speichereStammdaten(werte: Map<String, String>) = Ergebnis.erfolg("")
         override suspend fun akzeptiereDokumente(codes: List<String>) = Ergebnis.erfolg("")
-        override suspend fun speichereErziehungsberechtigte(name: String, email: String, telefon: String, zustimmung: Boolean) = Ergebnis.erfolg("")
-        override suspend fun speichereNotfallkontakt(name: String, telefon: String, verhaeltnis: String) = Ergebnis.erfolg("")
+        override suspend fun speichereNotfallkontakt(name: String, telefon: String, beziehung: String) = Ergebnis.erfolg("")
         override suspend fun erteileMandat(iban: String, kontoinhaber: String, bestaetigt: Boolean) = Ergebnis.erfolg("")
-        override suspend fun speichereTennis(lk: String, nuligaId: String, mannschaftInteresse: Boolean) = Ergebnis.erfolg("")
+        override suspend fun speichereTennis(lk: String, nuligaId: String) = Ergebnis.erfolg("")
         override suspend fun setzeMerkmal(code: String, option: String) = Ergebnis.erfolg("")
         override suspend fun entferneMerkmal(code: String) = Ergebnis.erfolg("")
         override suspend fun passwortSpeichern(neu: String): String? = null
@@ -74,7 +73,7 @@ class OnboardingModellTest {
     fun ohneMitgliedOderSchonFertigInDieTabs() {
         modell(Ersatz(listOf(null)))
         assertEquals(1, verlassen)
-        modell(Ersatz(listOf(start.copy(abgeschlossenAm = "2026-10-01T10:00:00Z"))))
+        modell(Ersatz(listOf(start.copy(onboarding = start.onboarding.copy(abgeschlossenAm = "2026-10-01T10:00:00Z")))))
         assertEquals(2, verlassen)
     }
 
@@ -90,7 +89,7 @@ class OnboardingModellTest {
 
     @Test
     fun weiterZumNaechstenSchritt() = runTest {
-        val gespeichert = start.copy(status = start.status + ("stammdaten" to true))
+        val gespeichert = OnboardingBeispiel.erledigt(start, OnboardingSchrittKey.STAMMDATEN)
         val e = Ersatz(listOf(start, gespeichert))
         val m = modell(e)
         assertTrue(m.weiter(OnboardingSchrittKey.STAMMDATEN).ok)
@@ -103,7 +102,7 @@ class OnboardingModellTest {
     fun mitDemMandatFreigeschaltet() = runTest {
         val e = Ersatz(listOf(start))
         val m = modell(e)
-        m.weiter(OnboardingSchrittKey.SEPA)
+        m.weiter(OnboardingSchrittKey.MANDAT)
         assertEquals(1, e.abgeschlossen)
         assertTrue(m.stand.value.freigeschaltet)
         // Wie in iOS: erst die Seite "freigeschaltet", kein Hinweis über dem Schritt.
@@ -123,34 +122,53 @@ class OnboardingModellTest {
         assertEquals(1, verlassen)
     }
 
+    /** Lehnt der Abschluss ab, springt der Assistent zum ersten offenen Pflichtschritt der Datenbank. */
     @Test
     fun fehltNochEtwasSpringtDerAssistentDorthin() = runTest {
         val e = Ersatz(
             listOf(start),
-            Abschluss(Ergebnis.fehler("Es fehlt noch: Deine Daten."), listOf(OnboardingSchrittKey.STAMMDATEN)),
+            Abschluss(Ergebnis.fehler("Es fehlt noch: Deine Daten.")),
         )
         val m = modell(e)
-        val r = m.weiter(OnboardingSchrittKey.SEPA)
+        val r = m.weiter(OnboardingSchrittKey.MANDAT)
         assertTrue(r.ok)
         assertEquals(OnboardingSchrittKey.STAMMDATEN, m.stand.value.schritt)
         assertEquals(Ergebnis.fehler("Es fehlt noch: Deine Daten."), m.stand.value.hinweis)
         assertFalse(m.stand.value.freigeschaltet)
     }
 
+    /** Ist alles Pflichtige erledigt und scheitert der Abschluss trotzdem, bleibt die Meldung am Knopf. */
     @Test
     fun abschlussFehlerOhneSchrittBleibtAmKnopf() = runTest {
-        val e = Ersatz(listOf(start), Abschluss(Ergebnis.fehler("Keine Verbindung zum Server.")))
+        val fertig = OnboardingBeispiel.erledigt(
+            start,
+            OnboardingSchrittKey.STAMMDATEN, OnboardingSchrittKey.RECHTLICHES, OnboardingSchrittKey.NOTFALLKONTAKT, OnboardingSchrittKey.MANDAT,
+        )
+        val e = Ersatz(listOf(fertig), Abschluss(Ergebnis.fehler("Keine Verbindung zum Server.")))
         val m = modell(e)
-        assertEquals(Ergebnis.fehler("Keine Verbindung zum Server."), m.weiter(OnboardingSchrittKey.SEPA))
+        assertEquals(Ergebnis.fehler("Keine Verbindung zum Server."), m.weiter(OnboardingSchrittKey.MANDAT))
         assertEquals(null, m.stand.value.schritt)
     }
 
     @Test
     fun zurueckLoeschtDenHinweis() = runTest {
         val m = modell(Ersatz(listOf(start)))
-        m.weiter(OnboardingSchrittKey.SEPA)
+        m.weiter(OnboardingSchrittKey.MANDAT)
         m.zurueck(OnboardingSchrittKey.EINWILLIGUNGEN)
         assertEquals(null, m.stand.value.hinweis)
         assertEquals(OnboardingSchrittKey.EINWILLIGUNGEN, m.stand.value.schritt)
+    }
+
+    /** Der Umschalter hat gewechselt: das Onboarding der anderen Person von vorn. */
+    @Test
+    fun personGewechseltLaedtNeu() = runTest {
+        val e = Ersatz(listOf(start, OnboardingBeispiel.erwachsen))
+        val m = modell(e)
+        m.zurueck(OnboardingSchrittKey.TENNIS)
+        m.personGewechselt()
+        assertEquals(OnboardingLaden.Da(OnboardingBeispiel.erwachsen), m.stand.value.laden)
+        assertEquals(null, m.stand.value.schritt)
+        assertFalse(m.stand.value.freigeschaltet)
+        assertEquals(2, e.geladen)
     }
 }

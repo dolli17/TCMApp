@@ -2,7 +2,7 @@ package de.tcmuckensturm.app.bildschirme.home
 
 import de.tcmuckensturm.app.daten.AktiverPlatz
 import de.tcmuckensturm.app.daten.Benachrichtigung
-import de.tcmuckensturm.app.daten.Buchungseinstellungen
+import de.tcmuckensturm.app.daten.Buchungsregeln
 import de.tcmuckensturm.app.daten.MeinName
 import de.tcmuckensturm.app.daten.MeineBuchung
 import de.tcmuckensturm.app.daten.OffenesSpiel
@@ -16,70 +16,70 @@ object Beispiele {
 
     val termine = listOf(
         MeineBuchung(
-            "b1", "2026-09-28T15:00:00Z", "2026-09-28T16:00:00Z", courtName = "Platz 3", typeName = "Einzel",
-            ownerName = "Max Muster", binBucher = true, players = listOf("Max Muster", "Erika Muster"),
+            "b1", "2026-09-28T15:00:00Z", "2026-09-28T16:00:00Z", platzName = "Platz 3", artName = "Einzel",
+            bucherName = "Max Muster", binBucher = true, spieler = listOf("Max Muster", "Erika Muster"),
         ),
         MeineBuchung(
-            "b2", "2026-09-30T16:00:00Z", "2026-09-30T17:30:00Z", courtName = "Platz 1", typeName = "Doppel",
-            ownerName = "Jonas Weber", binBucher = false, players = listOf("Jonas Weber"),
+            "b2", "2026-09-30T16:00:00Z", "2026-09-30T17:30:00Z", platzName = "Platz 1", artName = "Doppel",
+            bucherName = "Jonas Weber", binBucher = false, spieler = listOf("Jonas Weber"),
         ),
     )
 
     val plaetze = (1..4).map { AktiverPlatz("c$it", "Platz $it") }
 
     val belegung = listOf(
-        TagesBelegung("t1", "c1", "2026-09-28T07:00:00Z", "2026-09-28T09:00:00Z", kind = "booking"),
-        TagesBelegung("t2", "c1", "2026-09-28T14:00:00Z", "2026-09-28T15:00:00Z", kind = "booking", isOwn = true),
-        TagesBelegung("t3", "c2", "2026-09-28T15:00:00Z", "2026-09-28T17:00:00Z", kind = "booking", seriesId = "s1"),
-        TagesBelegung("t4", "c3", "2026-09-28T12:00:00Z", "2026-09-28T13:00:00Z", kind = "booking"),
-        TagesBelegung("t5", "c4", "2026-09-28T09:00:00Z", "2026-09-28T19:00:00Z", kind = "blocking"),
+        TagesBelegung("t1", "c1", "2026-09-28T07:00:00Z", "2026-09-28T09:00:00Z", sorte = "buchung"),
+        TagesBelegung("t2", "c1", "2026-09-28T14:00:00Z", "2026-09-28T15:00:00Z", sorte = "buchung", istEigene = true),
+        TagesBelegung("t3", "c2", "2026-09-28T15:00:00Z", "2026-09-28T17:00:00Z", sorte = "buchung", serieId = "s1"),
+        TagesBelegung("t4", "c3", "2026-09-28T12:00:00Z", "2026-09-28T13:00:00Z", sorte = "buchung"),
+        TagesBelegung("t5", "c4", "2026-09-28T09:00:00Z", "2026-09-28T19:00:00Z", sorte = "sperrung"),
     )
 
-    val einstellungen = Buchungseinstellungen("08:00:00", "21:00:00", slotMinutes = 30, leadDays = 7)
+    val einstellungen = Buchungsregeln("08:00:00", "21:00:00", rasterMinuten = 30, vorlaufTage = 7)
 
     val offen = listOf(
         OffenesSpiel(
-            "o1", "2026-09-28T16:00:00Z", "2026-09-28T17:30:00Z", courtName = "Platz 2", typeName = "Doppel",
-            ownerName = "Erika Muster", frei = 2, binDabei = false, lkVon = 10.0, lkBis = 16.0, fuer = "male",
+            "o1", "2026-09-28T16:00:00Z", "2026-09-28T17:30:00Z", platzName = "Platz 2", artName = "Doppel",
+            bucherName = "Erika Muster", frei = 2, binDabei = false, lkVon = 10.0, lkBis = 16.0, fuer = "maennlich",
         ),
         OffenesSpiel(
-            "o2", "2026-09-30T08:00:00Z", "2026-09-30T09:00:00Z", courtName = "Platz 4", typeName = "Einzel",
-            ownerName = "Jonas Weber", frei = 1, binDabei = true,
+            "o2", "2026-09-30T08:00:00Z", "2026-09-30T09:00:00Z", platzName = "Platz 4", artName = "Einzel",
+            bucherName = "Jonas Weber", frei = 1, binDabei = true,
         ),
     )
 
     val nachrichten = listOf(
         Benachrichtigung(
-            "n1", kind = "booking_cancelled", title = "Buchung storniert",
-            body = "Deine Buchung auf Platz 1 am Dienstag um 17 Uhr wurde vom Platzwart storniert.",
-            createdAt = "2026-09-28T11:55:00Z",
+            "n1", art = "buchung_storniert", gruppe = "buchung", titel = "Buchung storniert",
+            text = "Deine Buchung auf Platz 1 am Dienstag um 17 Uhr wurde vom Platzwart storniert.",
+            angelegtAm = "2026-09-28T11:55:00Z",
         ),
         Benachrichtigung(
-            "n2", kind = "event_reminder", title = "Saisonabschluss",
-            body = "Am Samstag ab 18 Uhr im Clubhaus. Melde dich bis Donnerstag an.",
-            createdAt = "2026-09-27T09:00:00Z", eventId = "e1",
+            "n2", art = "veranstaltung_erinnerung", gruppe = "veranstaltung", titel = "Saisonabschluss",
+            text = "Am Samstag ab 18 Uhr im Clubhaus. Melde dich bis Donnerstag an.",
+            angelegtAm = "2026-09-27T09:00:00Z", veranstaltungId = "e1",
         ),
         Benachrichtigung(
-            "n3", kind = "charge_created", title = "Neue Gebühr",
-            body = "Gastgebühr 5,00 € für das Spiel am 24.09.", createdAt = "2026-09-24T10:00:00Z",
-            readAt = "2026-09-24T12:00:00Z",
+            "n3", art = "forderung_neu", gruppe = "geld", titel = "Neue Gebühr",
+            text = "Gastgebühr 5,00 € für das Spiel am 24.09.", angelegtAm = "2026-09-24T10:00:00Z",
+            gelesenAm = "2026-09-24T12:00:00Z",
         ),
         Benachrichtigung(
-            "n4", kind = "application_new", title = "Neuer Antrag", body = "Lena Fischer möchte Mitglied werden.",
-            createdAt = "2026-09-10T10:00:00Z", readAt = "2026-09-10T12:00:00Z",
+            "n4", art = "antrag_neu", gruppe = "verwaltung", titel = "Neuer Antrag", text = "Lena Fischer möchte Mitglied werden.",
+            angelegtAm = "2026-09-10T10:00:00Z", gelesenAm = "2026-09-10T12:00:00Z",
         ),
     )
 
     val events = listOf(
         MitgliedEvent(
-            "e1", kind = "fest", status = "published", title = "Saisonabschluss", location = "Clubhaus",
-            startsAt = "2026-10-03T16:00:00Z", endsAt = "2026-10-03T21:00:00Z", registrationEnabled = true,
-            registrationDeadline = "2026-10-01T20:00:00Z", maxParticipants = 60, personen = 23,
+            "e1", art = "fest", stand = "veroeffentlicht", titel = "Saisonabschluss", ort = "Clubhaus",
+            beginn = "2026-10-03T16:00:00Z", ende = "2026-10-03T21:00:00Z", mitAnmeldung = true,
+            anmeldeschluss = "2026-10-01T20:00:00Z", plaetze = 60, personen = 23,
         ),
         MitgliedEvent(
-            "e2", kind = "arbeitsdienst", status = "published", title = "Plätze winterfest machen",
-            startsAt = "2026-10-10T07:00:00Z", endsAt = "2026-10-10T11:00:00Z", registrationEnabled = true,
-            maxParticipants = 12, personen = 5, workHours = 4.0, meinStatus = "registered",
+            "e2", art = "arbeitseinsatz", stand = "veroeffentlicht", titel = "Plätze winterfest machen",
+            beginn = "2026-10-10T07:00:00Z", ende = "2026-10-10T11:00:00Z", mitAnmeldung = true,
+            plaetze = 12, personen = 5, stunden = 4.0, meinStand = "angemeldet",
         ),
     )
 
@@ -94,7 +94,7 @@ object Beispiele {
     val leer = HomeInhalt(
         name = MeinName("Erika", "Muster"),
         termine = Abschnitt.Wert(emptyList()),
-        frei = Abschnitt.Wert(FreiDaten("2026-09-28", plaetze.take(1), listOf(belegung[4].copy(courtId = "c1")), einstellungen, 60)),
+        frei = Abschnitt.Wert(FreiDaten("2026-09-28", plaetze.take(1), listOf(belegung[4].copy(platzId = "c1")), einstellungen, 60)),
         offen = Abschnitt.Wert(emptyList()),
         events = Abschnitt.Wert(emptyList()),
     )

@@ -10,109 +10,95 @@ class VereinsdatenServerTest : ServerTest() {
     private val daten by lazy { Vereinsdaten(client) }
 
     private val sommerfest =
-        """{"id":"e1","kind":"fest","status":"published","title":"Sommerfest","starts_at":"2026-07-04T16:00:00+00:00",
-            "registration_enabled":true,"max_participants":40,"companions_allowed":true,"fee_cents":500,"work_hours":"1.5",
-            "personen":40,"warteliste":2,"mein_status":"waitlisted","meine_begleitpersonen":1,
-            "meine_forderung_cents":1000,"meine_forderung_status":"open"}"""
+        """{"id":"e1","art":"fest","stand":"veroeffentlicht","titel":"Sommerfest","beginn":"2026-07-04T16:00:00+00:00",
+            "mit_anmeldung":true,"plaetze":40,"begleitpersonen_erlaubt":true,"gebuehr_cent":500,"stunden":"2",
+            "personen":40,"warteliste":2,"mein_stand":"wartend","meine_begleitpersonen":1,
+            "meine_gebuehr_cent":1000,"meine_forderung_stand":"offen"}"""
 
     @Test
     fun getraenke() = runBlocking {
         server.rpc(
-            "drink_menu",
-            """[{"id":"d1","name":"Wasser","category":"Alkoholfrei","description":null,"price_cents":150,"sort_order":1},{"id":"d2"}]""",
+            "getraenkekarte",
+            """[{"id":"d1","name":"Wasser","kategorie":"getraenk","beschreibung":null,"preis_cent":150,"position":1},{"id":"d2"}]""",
         )
-        server.rpc("my_drink_purchases", """[{"id":"g1","item_name":"Wasser","quantity":2,"total_cents":300}]""")
+        server.rpc("meine_entnahmen", """[{"id":"g1","getraenk_name":"Wasser","menge":2,"summe_cent":300,"stornierbar_bis":null}]""")
         val karte = daten.getraenkekarte()
-        assertEquals(150, karte[0].priceCents)
-        assertNull(karte[1].priceCents)
-        assertEquals(2, daten.eigeneGetraenke().single().quantity)
-    }
-
-    /** Ohne Einstellung, bei 0 oder bei einem Fehler gelten 15 Minuten. */
-    @Test
-    fun stornoFenster() = runBlocking {
-        server.rpc("drink_void_window_minutes", "30")
-        assertEquals(30, daten.stornoFenster())
-        for (antwort in listOf(Antwort(200, "null"), Antwort(200, "0"), Antwort(200, "-5"), Antwort.SITZUNG_ABGELAUFEN, Antwort(200, "\"bald\""))) {
-            server.rpc("drink_void_window_minutes", antwort)
-            assertEquals(antwort.text, Vereinsdaten.STORNO_FENSTER_VORGABE, daten.stornoFenster())
-        }
-        server.ohneNetz = true
-        assertEquals(15, daten.stornoFenster())
+        assertEquals(150, karte[0].preisCent)
+        assertNull(karte[1].preisCent)
+        assertEquals(2, daten.eigeneGetraenke().single().menge)
     }
 
     @Test
     fun buchenUndStornieren() = runBlocking {
-        server.rpc("record_drink_purchase", """"g7"""")
-        server.rpc("void_drink_purchase", Antwort.LEER)
+        server.rpc("entnahme_buchen", """"g7"""")
+        server.rpc("entnahme_stornieren", Antwort.LEER)
         // Die ID der neuen Entnahme: "Rückgängig" nimmt genau sie zurueck.
         assertEquals(Vereinsdaten.Ergebnis(true, "Gebucht.", id = "g7"), daten.bucheGetraenk("d1", 3))
         assertEquals(Vereinsdaten.Ergebnis(true, "Zurückgenommen."), daten.storniereGetraenk("g7"))
-        assertEquals("""{"p_item_id":"d1","p_quantity":3}""", server.rpcAnfrage("record_drink_purchase").parameter)
-        assertEquals("""{"p_purchase_id":"g7","p_reason":"Fehlbuchung"}""", server.rpcAnfrage("void_drink_purchase").parameter)
+        assertEquals("""{"p_getraenk":"d1","p_menge":3}""", server.rpcAnfrage("entnahme_buchen").parameter)
+        assertEquals("""{"p_grund":"Fehlbuchung","p_id":"g7"}""", server.rpcAnfrage("entnahme_stornieren").parameter)
 
-        server.rpc("void_drink_purchase", Antwort.dbFehler("Die Entnahme lässt sich nicht mehr zurücknehmen."))
+        server.rpc("entnahme_stornieren", Antwort.dbFehler("Die Entnahme lässt sich nicht mehr zurücknehmen."))
         assertEquals(Vereinsdaten.Ergebnis(false, "Die Entnahme lässt sich nicht mehr zurücknehmen."), daten.storniereGetraenk("g7"))
         server.ohneNetz = true
         assertEquals(Vereinsdaten.Ergebnis(false, KEINE_VERBINDUNG), daten.bucheGetraenk("d1", 1))
     }
 
-    /** my_work_duty_entries mit dem Jahr; Stunden kommen als numeric, also auch als Text. */
+    /** meine_arbeitsstunden mit dem Jahr; Stunden kommen als numeric, also auch als Text. */
     @Test
     fun arbeitsdienstEintraege() = runBlocking {
         server.rpc(
-            "my_work_duty_entries",
-            """[{"id":"w1","hours":"2.5","worked_on":"2026-03-15","description":"Plätze abziehen","bestaetigt":true,
-                "erfasst_von":"Uwe Engel","created_at":"2026-03-15T10:00:00+00:00"},
-               {"id":"w2","hours":4,"worked_on":"2026-04-02","description":null,"bestaetigt":false,"erfasst_von":null}]""",
+            "meine_arbeitsstunden",
+            """[{"id":"w1","stunden":"3","tag":"2026-03-15","beschreibung":"Plätze abziehen","veranstaltung_id":"e2"},
+               {"id":"w2","stunden":4,"tag":"2026-04-02","beschreibung":null}]""",
         )
         val liste = daten.arbeitsdienstEintraege(2026)
-        assertEquals("""{"p_year":2026}""", server.rpcAnfrage("my_work_duty_entries").parameter)
-        assertEquals(ArbeitsdienstEintrag("w1", 2.5, "2026-03-15", "Plätze abziehen", true, "Uwe Engel"), liste[0])
-        assertEquals(4.0, liste[1].hours!!, 0.0)
-        assertEquals(false, liste[1].bestaetigt)
+        assertEquals("""{"p_jahr":2026}""", server.rpcAnfrage("meine_arbeitsstunden").parameter)
+        assertEquals(ArbeitsdienstEintrag("w1", 3.0, "2026-03-15", "Plätze abziehen", "e2"), liste[0])
+        assertEquals(4.0, liste[1].stunden!!, 0.0)
 
-        server.rpc("my_work_duty_entries", VERBOTEN)
+        server.rpc("meine_arbeitsstunden", VERBOTEN)
         assertEquals(KEIN_RECHT, meldung { daten.arbeitsdienstEintraege(2026) })
-        server.rpc("my_work_duty", """[{"year":2026,"required_hours":"10","completed_hours":2.5,"missing_hours":7.5}]""")
-        assertEquals(10.0, daten.arbeitsdienst()!!.requiredHours!!, 0.0)
+        server.rpc("mein_arbeitsdienst", """[{"jahr":2026,"soll":"10","ist":3,"fehlend":7}]""")
+        assertEquals(10.0, daten.arbeitsdienst()!!.soll!!, 0.0)
     }
 
     @Test
     fun veranstaltungMitWartelistenplatz() = runBlocking {
-        server.rpc("events_fuer_mitglied", "[$sommerfest]")
-        server.rpc("event_mein_wartelistenplatz", "2")
+        server.rpc("veranstaltungen_fuer_mich", "[$sommerfest]")
+        server.rpc("mein_wartelistenplatz", "2")
         val detail = daten.veranstaltung("e1")!!
-        assertEquals("Sommerfest", detail.event.title)
-        assertEquals(1.5, detail.event.workHours!!, 0.0)
-        assertEquals(1000, detail.event.meineForderungCents)
+        assertEquals("Sommerfest", detail.event.titel)
+        assertEquals(2.0, detail.event.stunden!!, 0.0)
+        assertEquals(1000, detail.event.meineGebuehrCent)
+        assertEquals("offen", detail.event.meineForderungStand)
         assertEquals(2, detail.wartePlatz)
-        // Die eine Veranstaltung ueber den Filter von PostgREST, der Platz ueber die Kennung.
-        assertEquals("eq.e1", server.rpcAnfrage("events_fuer_mitglied").abfrage["id"])
-        assertEquals("""{"p_event_id":"e1"}""", server.rpcAnfrage("event_mein_wartelistenplatz").parameter)
+        assertEquals("""{"p_veranstaltung":"e1"}""", server.rpcAnfrage("mein_wartelistenplatz").parameter)
 
-        assertEquals("Sommerfest", daten.veranstaltungen().single().title)
+        assertEquals("Sommerfest", daten.veranstaltungen().single().titel)
     }
 
     /** Der Platz auf der Warteliste ist Beiwerk: ohne ihn steht die Veranstaltung trotzdem. */
     @Test
     fun veranstaltungOhneWartelistenplatz() = runBlocking {
-        server.rpc("events_fuer_mitglied", "[$sommerfest]")
-        server.rpc("event_mein_wartelistenplatz", "null")
+        server.rpc("veranstaltungen_fuer_mich", "[$sommerfest]")
+        server.rpc("mein_wartelistenplatz", "null")
         assertNull(daten.veranstaltung("e1")!!.wartePlatz)
-        server.rpc("event_mein_wartelistenplatz", VERBOTEN)
+        server.rpc("mein_wartelistenplatz", VERBOTEN)
+        assertNull(daten.veranstaltung("e1")!!.wartePlatz)
+        server.rpc("mein_wartelistenplatz", "\"zweiter\"")
         assertNull(daten.veranstaltung("e1")!!.wartePlatz)
     }
 
     @Test
     fun veranstaltungNichtGefundenOderFehler() = runBlocking {
-        server.rpc("events_fuer_mitglied", "[]")
-        server.rpc("event_mein_wartelistenplatz", "null")
+        server.rpc("veranstaltungen_fuer_mich", "[]")
+        server.rpc("mein_wartelistenplatz", "null")
         assertNull(daten.veranstaltung("e9"))
 
-        server.rpc("events_fuer_mitglied", VERBOTEN)
+        server.rpc("veranstaltungen_fuer_mich", VERBOTEN)
         assertEquals(KEIN_RECHT, meldung { daten.veranstaltung("e1") })
-        server.rpc("events_fuer_mitglied", """[{"id":"e1","title":"ohne Beginn"}]""")
+        server.rpc("veranstaltungen_fuer_mich", """[{"id":"e1","titel":"ohne Beginn"}]""")
         assertEquals(ALLGEMEIN, meldung { daten.veranstaltung("e1") })
         assertEquals(ALLGEMEIN, meldung { daten.veranstaltungen() })
         server.ohneNetz = true
@@ -122,35 +108,38 @@ class VereinsdatenServerTest : ServerTest() {
 
     @Test
     fun anmeldenAendernAbmelden() = runBlocking {
-        server.rpc("event_anmelden", """"registered"""")
-        server.rpc("event_anmeldung_aendern", """"registered"""")
-        server.rpc("event_abmelden", Antwort.LEER)
+        server.rpc("veranstaltung_anmelden", """"angemeldet"""")
+        server.rpc("anmeldung_aendern", """"angemeldet"""")
+        server.rpc("veranstaltung_abmelden", Antwort.LEER)
         assertEquals(Vereinsdaten.Ergebnis(true, "Du bist angemeldet."), daten.meldeAn("e1", 2, "Vegetarisch"))
-        assertEquals(Vereinsdaten.Ergebnis(true, "Deine Anmeldung ist geändert."), daten.aendereAnmeldung("e1", 0, ""))
+        assertEquals(Vereinsdaten.Ergebnis(true, "Deine Anmeldung ist geändert."), daten.aendereAnmeldung("e1", 0, " "))
         assertEquals(Vereinsdaten.Ergebnis(true, "Du bist abgemeldet."), daten.meldeAb("e1"))
-        assertEquals("""{"p_companions":2,"p_event_id":"e1","p_note":"Vegetarisch"}""", server.rpcAnfrage("event_anmelden").parameter)
-        assertEquals("""{"p_companions":0,"p_event_id":"e1","p_note":""}""", server.rpcAnfrage("event_anmeldung_aendern").parameter)
-        assertEquals("""{"p_event_id":"e1"}""", server.rpcAnfrage("event_abmelden").parameter)
+        assertEquals(
+            """{"p_begleitpersonen":2,"p_bemerkung":"Vegetarisch","p_veranstaltung":"e1"}""",
+            server.rpcAnfrage("veranstaltung_anmelden").parameter,
+        )
+        // Ohne Bemerkung faellt p_bemerkung weg.
+        assertEquals("""{"p_begleitpersonen":0,"p_veranstaltung":"e1"}""", server.rpcAnfrage("anmeldung_aendern").parameter)
+        assertEquals("""{"p_veranstaltung":"e1"}""", server.rpcAnfrage("veranstaltung_abmelden").parameter)
 
         // Ausgebucht: die Datenbank setzt auf die Warteliste, die Meldung sagt es.
-        server.rpc("event_anmelden", """"waitlisted"""")
-        server.rpc("event_anmeldung_aendern", """"waitlisted"""")
-        // Ob Warteliste, sagt die Antwort der Datenbank: der Knopf wird dann grau statt gelb.
+        server.rpc("veranstaltung_anmelden", """"wartend"""")
+        server.rpc("anmeldung_aendern", """"wartend"""")
         assertEquals(Vereinsdaten.Ergebnis(true, "Ausgebucht – du stehst auf der Warteliste.", warteliste = true), daten.meldeAn("e1", 0, ""))
         assertEquals(
             Vereinsdaten.Ergebnis(true, "Geändert – du stehst weiter auf der Warteliste."),
             daten.aendereAnmeldung("e1", 1, ""),
         )
 
-        server.rpc("event_anmelden", Antwort.dbFehler("Die Anmeldefrist ist abgelaufen."))
+        server.rpc("veranstaltung_anmelden", Antwort.dbFehler("Die Anmeldefrist ist abgelaufen."))
         assertEquals(Vereinsdaten.Ergebnis(false, "Die Anmeldefrist ist abgelaufen."), daten.meldeAn("e1", 0, ""))
-        server.rpc("event_abmelden", Antwort.SITZUNG_ABGELAUFEN)
+        server.rpc("veranstaltung_abmelden", Antwort.SITZUNG_ABGELAUFEN)
         assertEquals(Vereinsdaten.Ergebnis(false, ALLGEMEIN), daten.meldeAb("e1"))
     }
 
     @Test
     fun meinName() = runBlocking {
-        server.rpc("ich", """[{"member_id":"m1","first_name":"Max","last_name":"Muster"}]""")
+        server.rpc("ich", """{"zugang":true,"person":{"id":"p1","vorname":"Max","nachname":"Muster"}}""")
         assertEquals(MeinName("Max", "Muster"), daten.meinName())
     }
 }

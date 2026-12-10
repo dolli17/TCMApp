@@ -308,12 +308,17 @@ class Platzdaten(private val client: SupabaseClient, private val handeln: Handel
     override suspend fun hebeSperreAuf(belegungId: String) =
         schreibe("Die Sperrung ist aufgehoben.", "sperrung_aufheben", mitGrund(belegungId, null))
 
-    /** Passt man nicht zur Suche (LK, Damen/Herren), kommt der Satz der Datenbank. */
+    /**
+     * Passt man nicht zur Suche (LK, Damen/Herren), kommt der Satz der
+     * Datenbank; eine check_violation ohne lesbaren Satz sagt, worum es geht
+     * (PlaetzeLogik.beitretenFehler).
+     */
     override suspend fun spieleMit(belegungId: String): PlatzErgebnis = try {
         rpc.aufruf("buchung_mitspielen", buildJsonObject { put("p_id", belegungId) })
         PlatzErgebnis(ok = true, meldung = "Du bist eingetragen. Viel Spaß!")
     } catch (e: Meldung) {
-        PlatzErgebnis(ok = false, meldung = e.text)
+        val text = if (e.text == DbFehler.codeTexte["23514"]) PlaetzeLogik.SUCHE_PASST_NICHT_TEXT else e.text
+        PlatzErgebnis(ok = false, meldung = text)
     }
 
     override suspend fun sucheMitspieler(belegungId: String, gesucht: Boolean, filter: Suchfilter, nurFilter: Boolean) =

@@ -71,8 +71,8 @@ class HauptActivityTest {
     fun angetippteMitteilungImBetrieb() {
         val activity = Robolectric.buildActivity(HauptActivity::class.java, absicht()).setup()
         assertNull(app.push.offenesZiel.value)
-        activity.newIntent(absicht { putExtra("kind", "team_invited") })
-        assertEquals(PushZiel.Mannschaft, app.push.offenesZiel.value)
+        activity.newIntent(absicht { putExtra("ziel", "/konto") })
+        assertEquals(PushZiel.Tab(de.tcmuckensturm.app.navigation.HauptTab.KONTO), app.push.offenesZiel.value)
         activity.pause().stop().destroy()
     }
 

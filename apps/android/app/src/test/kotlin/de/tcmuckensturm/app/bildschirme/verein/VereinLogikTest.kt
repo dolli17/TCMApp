@@ -30,12 +30,12 @@ class VereinLogikTest {
     private val json = Json { ignoreUnknownKeys = true }
 
     private val fest = """
-        {"id":"fest","kind":"fest","title":"Saisonabschlussfest","description":null,"location":"Clubhaus",
-         "status":"published","starts_at":"2026-11-06T18:00:00+00:00","ends_at":"2026-11-06T22:30:00+00:00",
-         "registration_enabled":true,"registration_deadline":"2026-10-30T22:59:00+00:00","max_participants":80,
-         "companions_allowed":true,"fee_cents":1800,"work_hours":null,"personen":62,"warteliste":0,
-         "mein_status":"registered","meine_begleitpersonen":1,"meine_bemerkung":"vegetarisch",
-         "meine_forderung_cents":3600,"meine_forderung_status":"open"}
+        {"id":"fest","art":"fest","titel":"Saisonabschlussfest","beschreibung":null,"ort":"Clubhaus",
+         "stand":"veroeffentlicht","beginn":"2026-11-06T18:00:00+00:00","ende":"2026-11-06T22:30:00+00:00",
+         "mit_anmeldung":true,"anmeldeschluss":"2026-10-30T22:59:00+00:00","plaetze":80,
+         "begleitpersonen_erlaubt":true,"gebuehr_cent":1800,"stunden":null,"personen":62,"warteliste":0,
+         "mein_stand":"angemeldet","meine_begleitpersonen":1,"meine_bemerkung":"vegetarisch",
+         "meine_gebuehr_cent":3600,"meine_forderung_stand":"offen"}
     """.trimIndent()
 
     private fun event(vararg aenderung: Pair<String, Any?>): MitgliedEvent {
@@ -61,26 +61,26 @@ class VereinLogikTest {
     @Test
     fun eventMitEigenerForderung() {
         val e = event()
-        assertEquals(3600, e.meineForderungCents)
-        assertEquals("open", e.meineForderungStatus)
+        assertEquals(3600, e.meineGebuehrCent)
+        assertEquals("offen", e.meineForderungStand)
         assertEquals(1, e.meineBegleitpersonen)
     }
 
     @Test
     fun eventOhneForderungsspalten() {
         // Aeltere Server liefern die Spalten nicht; die App bleibt trotzdem lesbar.
-        val e = json.decodeFromString<MitgliedEvent>("""{"id":"x","starts_at":"2026-11-06T18:00:00Z","work_hours":"2.5"}""")
-        assertNull(e.meineForderungCents)
-        assertEquals(2.5, e.workHours!!, 0.0)
-        assertEquals(3.0, json.decodeFromString<MitgliedEvent>("""{"id":"x","starts_at":"x","work_hours":3}""").workHours!!, 0.0)
+        val e = json.decodeFromString<MitgliedEvent>("""{"id":"x","beginn":"2026-11-06T18:00:00Z","stunden":"2"}""")
+        assertNull(e.meineGebuehrCent)
+        assertEquals(2.0, e.stunden!!, 0.0)
+        assertEquals(3.0, json.decodeFromString<MitgliedEvent>("""{"id":"x","beginn":"x","stunden":3}""").stunden!!, 0.0)
     }
 
     @Test
     fun getraenkekarte() {
         val karte = json.decodeFromString<List<Getraenk>>(
             """
-            [{"id":"a","name":"Bier","category":"bier","description":"0,5 l","price_cents":250,"sort_order":1},
-             {"id":"b","name":"Wasser","category":null,"description":null,"price_cents":null,"sort_order":null}]
+            [{"id":"a","name":"Bier","kategorie":"getraenk","beschreibung":"0,5 l","preis_cent":250,"position":1},
+             {"id":"b","name":"Wasser","kategorie":null,"beschreibung":null,"preis_cent":null,"position":null}]
             """,
         )
         assertEquals(listOf("Bier", "Wasser"), karte.map { it.name })
@@ -94,14 +94,14 @@ class VereinLogikTest {
     fun entnahme() {
         val g = json.decodeFromString<EigenesGetraenk>(
             """
-            {"id":"g","item_name":"Bier","quantity":2,"unit_price_cents":250,"total_cents":500,
-             "created_at":"2026-10-29T17:05:00+00:00","voided_at":null,"source":"kiosk"}
+            {"id":"g","getraenk_name":"Bier","menge":2,"einzelpreis_cent":250,"summe_cent":500,
+             "angelegt_am":"2026-10-29T17:05:00+00:00","storniert_am":null,"quelle":"theke"}
             """,
         )
         assertEquals("2× Bier", VereinLogik.entnahmeTitel(g))
         assertEquals("Do., 29.10., 18:05 · Theke", VereinLogik.entnahmeZeile(g))
         val zurueck = json.decodeFromString<EigenesGetraenk>(
-            """{"id":"h","item_name":"Wasser","quantity":1,"created_at":"2026-07-01T08:00:00Z","voided_at":"2026-07-01T08:01:00Z","source":"neu"}""",
+            """{"id":"h","getraenk_name":"Wasser","menge":1,"angelegt_am":"2026-07-01T08:00:00Z","storniert_am":"2026-07-01T08:01:00Z","quelle":"neu"}""",
         )
         assertEquals("Wasser", VereinLogik.entnahmeTitel(zurueck))
         assertEquals("Mi., 01.07., 10:00 · App · zurückgenommen", VereinLogik.entnahmeZeile(zurueck))
@@ -109,8 +109,8 @@ class VereinLogikTest {
 
     @Test
     fun quelle() {
-        assertEquals("Theke", VereinLogik.quelleText("kiosk"))
-        assertEquals("Thekendienst", VereinLogik.quelleText("bar_duty"))
+        assertEquals("Theke", VereinLogik.quelleText("theke"))
+        assertEquals("Verwaltung", VereinLogik.quelleText("verwaltung"))
         assertEquals("App", VereinLogik.quelleText("app"))
         assertEquals("App", VereinLogik.quelleText(null))
     }
@@ -122,7 +122,7 @@ class VereinLogikTest {
         assertEquals("0 Entnahmen · wird mit der Monatsabrechnung eingezogen", VereinLogik.entnahmenText(0))
         assertEquals("1 Getränk · 2,50 €", VereinLogik.korbZeile(1, 250))
         assertEquals("3 Getränke · 6,50 €", VereinLogik.korbZeile(3, 650))
-        assertEquals("Eine Entnahme lässt sich 15 Minuten lang selbst zurücknehmen.", VereinLogik.stornoHinweis(15))
+        assertEquals("Eine Entnahme lässt sich kurz nach dem Eintragen selbst zurücknehmen.", VereinLogik.STORNO_HINWEIS)
         assertEquals(
             "2 Getränke (5,00 €) sind noch nicht eingetragen. Gebucht wird erst mit „Eintragen“ – die Auswahl bleibt gemerkt.",
             VereinLogik.erinnerung(2, 500),
@@ -131,8 +131,11 @@ class VereinLogikTest {
 
     @Test
     fun canVoidSelfOhneZeitpunkt() {
-        assertFalse(Getraenke.canVoidSelf(null, null, 15, vorher))
-        assertFalse(Getraenke.canVoidSelf("kaputt", null, 15, vorher))
+        // Ob noch zuruecknehmbar, sagt stornierbar_bis der Datenbank.
+        assertFalse(Getraenke.canVoidSelf(null, null, vorher))
+        assertFalse(Getraenke.canVoidSelf(null, "kaputt", vorher))
+        assertTrue(Getraenke.canVoidSelf(null, "2026-10-20T10:05:00Z", vorher))
+        assertFalse(Getraenke.canVoidSelf("2026-10-20T09:59:00Z", "2026-10-20T10:05:00Z", vorher))
     }
 
     @Test
@@ -148,23 +151,23 @@ class VereinLogikTest {
     @Test
     fun belegungAnteil() {
         assertEquals(0.775, Veranstaltungen.eventBelegungAnteil(event())!!, 0.0001)
-        assertNull(Veranstaltungen.eventBelegungAnteil(event("max_participants" to null)))
+        assertNull(Veranstaltungen.eventBelegungAnteil(event("plaetze" to null)))
         assertEquals(1.0, Veranstaltungen.eventBelegungAnteil(event("personen" to 90))!!, 0.0)
     }
 
     @Test
     fun dabeiNurOhneAbsage() {
         assertTrue(VereinLogik.dabei(event()))
-        assertFalse(VereinLogik.dabei(event("status" to "cancelled")))
-        assertFalse(VereinLogik.dabei(event("mein_status" to "cancelled")))
-        assertTrue(VereinLogik.dabei(event("mein_status" to "waitlisted")))
+        assertFalse(VereinLogik.dabei(event("stand" to "abgesagt")))
+        assertFalse(VereinLogik.dabei(event("mein_stand" to "abgemeldet")))
+        assertTrue(VereinLogik.dabei(event("mein_stand" to "wartend")))
     }
 
     @Test
     fun forderung() {
-        assertEquals("steht in deinem Konto unter „Offen“", VereinLogik.forderungText("open"))
-        assertEquals("steht in deinem Konto unter „Offen“", VereinLogik.forderungText("returned"))
-        assertEquals("ist im Einzug", VereinLogik.forderungText("submitted"))
+        assertEquals("steht in deinem Konto unter „Offen“", VereinLogik.forderungText("offen"))
+        assertEquals("steht in deinem Konto unter „Offen“", VereinLogik.forderungText("ruecklaeufer"))
+        assertEquals("ist im Einzug", VereinLogik.forderungText("im_einzug"))
         assertEquals("ist im Einzug", VereinLogik.forderungText(null))
     }
 
@@ -172,15 +175,15 @@ class VereinLogikTest {
     fun knoepfeUndFragen() {
         val e = event()
         assertEquals("Änderung sichern · 54,00 €", VereinLogik.aenderungKnopf(e, 2))
-        assertEquals("Änderung sichern", VereinLogik.aenderungKnopf(event("mein_status" to "waitlisted"), 2))
+        assertEquals("Änderung sichern", VereinLogik.aenderungKnopf(event("mein_stand" to "wartend"), 2))
         assertEquals("Wirklich abmelden?", VereinLogik.abmeldenFrage(e, vorher))
         assertEquals(
             "Der Anmeldeschluss ist vorbei – die Gebühr bleibt trotzdem fällig. Wirklich abmelden?",
             VereinLogik.abmeldenFrage(e, nachSchluss),
         )
-        assertEquals("Wirklich abmelden?", VereinLogik.abmeldenFrage(event("mein_status" to "waitlisted"), nachSchluss))
+        assertEquals("Wirklich abmelden?", VereinLogik.abmeldenFrage(event("mein_stand" to "wartend"), nachSchluss))
         assertEquals("je 18,00 €", VereinLogik.begleitHinweis(e))
-        assertEquals("Familie, Freunde", VereinLogik.begleitHinweis(event("fee_cents" to null)))
+        assertEquals("Familie, Freunde", VereinLogik.begleitHinweis(event("gebuehr_cent" to null)))
         assertEquals(
             "Auch für Begleitpersonen. Mit der Anmeldung steht der Betrag in deinem Konto und wird per Lastschrift eingezogen.",
             VereinLogik.preisHinweis(e),
@@ -191,11 +194,11 @@ class VereinLogikTest {
 
     @Test
     fun nichtsZuTun() {
-        assertEquals("Diese Veranstaltung ist abgesagt.", VereinLogik.nichtsZuTun(event("status" to "cancelled"), vorher))
+        assertEquals("Diese Veranstaltung ist abgesagt.", VereinLogik.nichtsZuTun(event("stand" to "abgesagt"), vorher))
         assertEquals("Diese Veranstaltung ist vorbei.", VereinLogik.nichtsZuTun(event(), danach))
         assertEquals(
             "Ohne Anmeldung – komm einfach vorbei.",
-            VereinLogik.nichtsZuTun(event("registration_enabled" to false), vorher),
+            VereinLogik.nichtsZuTun(event("mit_anmeldung" to false), vorher),
         )
         assertEquals("Der Anmeldeschluss ist vorbei.", VereinLogik.nichtsZuTun(event(), nachSchluss))
         assertEquals(
@@ -208,13 +211,13 @@ class VereinLogikTest {
     fun marken() {
         assertEquals(listOf("Fest"), VereinLogik.marken(event(), vorher).map { it.text })
         assertEquals(listOf("Fest", "Abgeschlossen"), VereinLogik.marken(event(), danach).map { it.text })
-        assertEquals(listOf("Fest", "Abgesagt"), VereinLogik.marken(event("status" to "cancelled"), vorher).map { it.text })
+        assertEquals(listOf("Fest", "Abgesagt"), VereinLogik.marken(event("stand" to "abgesagt"), vorher).map { it.text })
     }
 
     @Test
     fun kartenBeschreibung() {
         assertEquals("Saisonabschlussfest, Fr 19–23:30 Uhr · Clubhaus, Angemeldet · 2", VereinLogik.kartenBeschreibung(event(), vorher))
-        val offen = event("mein_status" to null)
+        val offen = event("mein_stand" to null)
         assertEquals("Saisonabschlussfest, Fr 19–23:30 Uhr · Clubhaus", VereinLogik.kartenBeschreibung(offen, vorher))
         assertEquals(
             "Saisonabschlussfest, Fr 19–23:30 Uhr · Clubhaus, Anmelden",
@@ -233,21 +236,21 @@ class VereinLogikTest {
 
     // ---- iOS-Stil (TCM-43) ----
 
-    /** Je Kategorie eine Gruppe in der Reihenfolge der Karte; drink/food auf Deutsch. */
+    /** Je Kategorie eine Gruppe in der Reihenfolge der Karte; getraenk/speise als Titel. */
     @Test
     fun kartengruppen() {
         val karte = listOf(
-            Getraenk("w", "Wasser", "drink", priceCents = 150),
-            Getraenk("b", "Brezel", "food", priceCents = 120),
-            Getraenk("c", "Cola", "drink", priceCents = 200),
-            Getraenk("x", "Sekt", "sonder", priceCents = 900),
-            Getraenk("o", "Ohne", null, priceCents = 100),
+            Getraenk("w", "Wasser", "getraenk", preisCent = 150),
+            Getraenk("b", "Brezel", "speise", preisCent = 120),
+            Getraenk("c", "Cola", "getraenk", preisCent = 200),
+            Getraenk("x", "Sekt", "sonder", preisCent = 900),
+            Getraenk("o", "Ohne", null, preisCent = 100),
         )
         val g = VereinLogik.kartengruppen(karte)
         assertEquals(listOf("Getränke", "Essen & Snacks", "sonder", "Weiteres"), g.map { it.titel })
         assertEquals(listOf("w", "c"), g[0].artikel.map { it.id })
         // Nur eine Kategorie (oder keine): eine Gruppe "Getränkekarte"
-        val eine = VereinLogik.kartengruppen(karte.filter { it.category == "drink" })
+        val eine = VereinLogik.kartengruppen(karte.filter { it.kategorie == "getraenk" })
         assertEquals(listOf("Getränkekarte"), eine.map { it.titel })
         assertEquals(2, eine.single().artikel.size)
         assertEquals(emptyList<VereinLogik.Kartengruppe>(), VereinLogik.kartengruppen(emptyList()))
@@ -263,14 +266,14 @@ class VereinLogikTest {
     /** Arbeitsdienste stehen im eigenen Reiter, nicht unter "Veranstaltungen". */
     @Test
     fun arbeitsdienstGetrennt() {
-        val dienst = event("id" to "d", "kind" to "arbeitsdienst", "work_hours" to 4)
-        val liste = listOf(event(), dienst, event("id" to "t", "kind" to "termin"))
+        val dienst = event("id" to "d", "art" to "arbeitseinsatz", "stunden" to 4)
+        val liste = listOf(event(), dienst, event("id" to "t", "art" to "termin"))
         assertEquals(listOf("fest", "t"), VereinLogik.ohneArbeitsdienst(liste).map { it.id })
         assertEquals(listOf("d"), VereinLogik.einsaetze(liste).map { it.id })
         assertEquals("+4 h", VereinLogik.einsatzStunden(dienst, vorbei = false))
         assertNull("vorbei", VereinLogik.einsatzStunden(dienst, vorbei = true))
-        assertNull("kein Arbeitsdienst", VereinLogik.einsatzStunden(event("work_hours" to 2), vorbei = false))
-        assertNull("ohne Stunden", VereinLogik.einsatzStunden(event("kind" to "arbeitsdienst"), vorbei = false))
+        assertNull("kein Arbeitsdienst", VereinLogik.einsatzStunden(event("stunden" to 2), vorbei = false))
+        assertNull("ohne Stunden", VereinLogik.einsatzStunden(event("art" to "arbeitseinsatz"), vorbei = false))
     }
 
     @Test
@@ -282,13 +285,14 @@ class VereinLogikTest {
         assertEquals("Vergangene Einsätze · März 2026", VereinLogik.einsatzKopf(0, true, "März 2026"))
         assertEquals("Dezember 2026", VereinLogik.einsatzKopf(1, false, "Dezember 2026"))
 
-        val bestaetigt = ArbeitsdienstEintrag("w1", 2.5, "2026-03-15", "Plätze abziehen", true, "Uwe Engel")
-        assertEquals("15.03. · bestätigt von Uwe Engel", VereinLogik.eintragZeile(bestaetigt))
-        assertEquals("15.03. · bestätigt", VereinLogik.eintragZeile(bestaetigt.copy(erfasstVon = " ")))
-        assertEquals("noch nicht bestätigt", VereinLogik.eintragZeile(ArbeitsdienstEintrag("w2", bestaetigt = false)))
-        assertEquals("Plätze abziehen", VereinLogik.eintragTitel(bestaetigt))
-        assertEquals("Arbeitsdienst", VereinLogik.eintragTitel(bestaetigt.copy(description = "")))
-        assertEquals("2,5 h", VereinLogik.eintragStunden(bestaetigt))
+        // Eintraege erfasst der Vorstand; sie gelten als bestaetigt, die Zeile nennt nur den Tag.
+        val eintrag = ArbeitsdienstEintrag("w1", 3.0, "2026-03-15", "Plätze abziehen")
+        assertEquals("15.03.", VereinLogik.eintragZeile(eintrag))
+        assertEquals("", VereinLogik.eintragZeile(ArbeitsdienstEintrag("w2")))
+        assertEquals("Plätze abziehen", VereinLogik.eintragTitel(eintrag))
+        assertEquals("Arbeitsdienst", VereinLogik.eintragTitel(eintrag.copy(beschreibung = "")))
+        // Stunden sind ganze Zahlen.
+        assertEquals("3 h", VereinLogik.eintragStunden(eintrag))
     }
 
     /** Aus dem Konto: der Reiter Arbeitsdienst; die Getraenke erinnern dabei an den Korb. */
@@ -296,7 +300,7 @@ class VereinLogikTest {
     fun zielArbeitsdienst() {
         val speicher = Speicher()
         val z = VereinZustand(speicher)
-        z.karte = listOf(Getraenk("bier", "Bier", priceCents = 250))
+        z.karte = listOf(Getraenk("bier", "Bier", preisCent = 250))
         z.korb = mapOf("bier" to 1)
         z.oeffne(VereinZiel.Arbeitsdienst)
         assertEquals(VereinReiter.ARBEITSDIENST, z.reiter)
@@ -321,7 +325,7 @@ class VereinLogikTest {
         val z = VereinZustand(speicher)
         assertEquals(VereinReiter.GETRAENKE, z.reiter)
         z.karte = json.decodeFromString(
-            """[{"id":"bier","name":"Bier","price_cents":250},{"id":"wasser","name":"Wasser","price_cents":150}]""",
+            """[{"id":"bier","name":"Bier","preis_cent":250},{"id":"wasser","name":"Wasser","preis_cent":150}]""",
         )
 
         z.wechsle(VereinReiter.VERANSTALTUNGEN)
@@ -351,7 +355,7 @@ class VereinLogikTest {
     @Test
     fun erinnerungAmTabWechsel() {
         val z = VereinZustand(Speicher())
-        z.karte = listOf(Getraenk("bier", "Bier", priceCents = 250))
+        z.karte = listOf(Getraenk("bier", "Bier", preisCent = 250))
         z.erinnereAnKorb()
         assertNull(z.erinnerung)
         z.korb = Getraenke.changeBasket(z.korb, "bier", 1)
@@ -363,18 +367,18 @@ class VereinLogikTest {
 
     @Test
     fun artikelSymbolNachNameUndKategorie() {
-        assertEquals(ArtikelSymbol.GLAS, VereinLogik.artikelSymbol(Getraenk("1", "Pils 0,5", "drink")))
-        assertEquals(ArtikelSymbol.GLAS, VereinLogik.artikelSymbol(Getraenk("2", "Weinschorle", "drink")))
-        assertEquals(ArtikelSymbol.FLASCHE, VereinLogik.artikelSymbol(Getraenk("3", "Wasser spritzig", "drink")))
-        assertEquals(ArtikelSymbol.TASSE, VereinLogik.artikelSymbol(Getraenk("4", "Kaffee", "drink")))
-        assertEquals(ArtikelSymbol.BESTECK, VereinLogik.artikelSymbol(Getraenk("5", "Bierwurst", "food")))
+        assertEquals(ArtikelSymbol.GLAS, VereinLogik.artikelSymbol(Getraenk("1", "Pils 0,5", "getraenk")))
+        assertEquals(ArtikelSymbol.GLAS, VereinLogik.artikelSymbol(Getraenk("2", "Weinschorle", "getraenk")))
+        assertEquals(ArtikelSymbol.FLASCHE, VereinLogik.artikelSymbol(Getraenk("3", "Wasser spritzig", "getraenk")))
+        assertEquals(ArtikelSymbol.TASSE, VereinLogik.artikelSymbol(Getraenk("4", "Kaffee", "getraenk")))
+        assertEquals(ArtikelSymbol.BESTECK, VereinLogik.artikelSymbol(Getraenk("5", "Bierwurst", "speise")))
         assertEquals(ArtikelSymbol.FLASCHE, VereinLogik.artikelSymbol(Getraenk("6", null, null)))
     }
 
     @Test
     fun entnahmenJeTagInBerlinerZeit() {
         val jetzt = Instant.parse("2026-11-26T10:00:00Z")
-        fun g(id: String, zeit: String?) = EigenesGetraenk(id, "Bier", createdAt = zeit, source = "app")
+        fun g(id: String, zeit: String?) = EigenesGetraenk(id, "Bier", angelegtAm = zeit, quelle = "app")
         val tage = VereinLogik.nachTag(
             listOf(
                 g("a", "2026-11-26T08:00:00Z"),
@@ -394,19 +398,19 @@ class VereinLogikTest {
     fun eckdatenUndFuss() {
         val e = event()
         assertEquals(VereinLogik.tagUndUhr(e).first + " · " + VereinLogik.tagUndUhr(e).second,
-            Veranstaltungen.eventLangeZeit(e.startsAt, e.endsAt))
+            Veranstaltungen.eventLangeZeit(e.beginn, e.ende))
         // 22:59 UTC ist nach der Zeitumstellung 23:59 in Berlin, noch der 30.
         assertEquals("30. Oktober", VereinLogik.tagLang("2026-10-30T22:59:00+00:00"))
         assertEquals("Noch 18 Plätze frei", VereinLogik.platzText(e))
         assertEquals("Ausgebucht", VereinLogik.platzText(event("personen" to 80)))
         assertEquals("Noch 1 Platz frei", VereinLogik.platzText(event("personen" to 79)))
         assertEquals("18,00\u00a0€ p. P.", VereinLogik.fussTitel(e))
-        assertEquals("+3 h Arbeitsdienst", VereinLogik.fussTitel(event("kind" to "arbeitsdienst", "fee_cents" to null, "work_hours" to 3)))
-        assertEquals("Kostenlos", VereinLogik.fussTitel(event("fee_cents" to 0)))
+        assertEquals("+3 h Arbeitsdienst", VereinLogik.fussTitel(event("art" to "arbeitseinsatz", "gebuehr_cent" to null, "stunden" to 3)))
+        assertEquals("Kostenlos", VereinLogik.fussTitel(event("gebuehr_cent" to 0)))
         assertEquals(
-            "Saisonabschlussfest\n${Veranstaltungen.eventZeitText(e.startsAt, e.endsAt)}\nClubhaus\nTC Muckensturm",
+            "Saisonabschlussfest\n${Veranstaltungen.eventZeitText(e.beginn, e.ende)}\nClubhaus\nTC Muckensturm",
             VereinLogik.teilenText(e),
         )
-        assertEquals(2, VereinLogik.teilenText(event("location" to " ", "title" to null)).lines().size)
+        assertEquals(2, VereinLogik.teilenText(event("ort" to " ", "titel" to null)).lines().size)
     }
 }

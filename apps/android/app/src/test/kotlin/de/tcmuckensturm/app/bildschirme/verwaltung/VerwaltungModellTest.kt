@@ -36,7 +36,7 @@ class VerwaltungModellTest {
         assertEquals(setOf("p2", "p3", "p5"), s.zustand.keys)
         assertEquals("gesperrt bis 14:00", s.zustand["p2"]?.text)
         assertEquals("Serie bis 13:00", s.zustand["p3"]?.text)
-        assertEquals("Paula", m.ich?.firstName)
+        assertEquals("Paula", m.ich?.person?.vorname)
     }
 
     @Test

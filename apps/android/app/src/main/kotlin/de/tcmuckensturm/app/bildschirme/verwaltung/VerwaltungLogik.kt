@@ -260,9 +260,9 @@ object VerwaltungLogik {
         if (kollisionen == 0) "Serie anlegen · $termine Termine" else "Anlegen und ${PlaetzeLogik.verdraengenText(kollisionen)}"
 
     /** Eine Zeile der Vorschau: "• Di, 06.10., 18:30 · Max Muster" */
-    fun kollisionsZeile(startsAt: String, mitglied: String?, art: String?): String {
+    fun kollisionsZeile(beginn: String, mitglied: String?, art: String?): String {
         val wer = mitglied ?: if (art == "sperrung") "andere Sperrung" else "unbekannt"
-        val d = Zeit.datum(startsAt) ?: return "• $wer"
+        val d = Zeit.datum(beginn) ?: return "• $wer"
         return "• ${Zeit.kurzerWochentag(d)}, ${Zeit.tagMonat(d)}, ${Zeit.minutesToTime(Zeit.localMinutes(d))} · $wer"
     }
 
