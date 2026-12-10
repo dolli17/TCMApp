@@ -2,6 +2,7 @@ import Link from "next/link";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { GetraenkemonatKarte, type MonatZeile } from "@/components/GetraenkemonatKarte";
 import { VerwaltungsKopf } from "@/components/VerwaltungsKopf";
+import { MonatslaufStarten } from "@/components/MonatslaufStarten";
 import { translateDbError } from "@tcm/core";
 import { Fehlerzustand } from "@/components/Fehlerzustand";
 
@@ -48,6 +49,7 @@ export default async function GetraenkemonateSeite() {
         unterzeile="Was an der Theke gebucht wurde, Monat für Monat abgerechnet"
       >
         <Link className="knopf leise" href="/admin/einstellungen/getraenke">Getränkekarte</Link>
+        <MonatslaufStarten />
       </VerwaltungsKopf>
 
       {monateRes.error ? (
