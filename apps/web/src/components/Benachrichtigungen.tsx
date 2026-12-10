@@ -4,11 +4,10 @@ import Link from "next/link";
 import { BlattKopf } from "@/components/BlattKopf";
 import { useEffect, useRef, useState, useTransition } from "react";
 import {
-  groupNotifications, notificationSymbol, notificationWebZiel, relativeTimeLabel, type NotificationSymbol,
+  benachrichtigungTitel, groupNotifications, notificationSymbol, notificationWebZiel, relativeTimeLabel,
+  type Benachrichtigung, type NotificationSymbol,
 } from "@tcm/core";
-import {
-  alsGelesenMarkieren, ladeBenachrichtigungen, type Benachrichtigung,
-} from "@/app/benachrichtigungen-aktionen";
+import { alsGelesenMarkieren, ladeBenachrichtigungen } from "@/app/benachrichtigungen-aktionen";
 
 /** Ein Symbol je Art der Nachricht (notificationSymbol) */
 const SYMBOL: Record<NotificationSymbol, string> = {
@@ -32,8 +31,9 @@ const SYMBOL: Record<NotificationSymbol, string> = {
  * steht, verwirrt mehr als er nuetzt. Die Hervorhebung der neuen bleibt in
  * der offenen Liste stehen, bis "Alle als gelesen" sie wegnimmt.
  *
- * Aussehen nach docs/design/clubhaus: nach Tagen gruppiert, je Art ein
- * Symbol, relative Zeit, ungelesene auf goldSoft.
+ * Nach Tagen gruppiert, je Gruppe ein Symbol (notificationSymbol), relative
+ * Zeit, ungelesene hervorgehoben. Betrifft eine Nachricht ein vertretenes
+ * Kind, steht sein Vorname vor dem Titel (benachrichtigungTitel).
  */
 export function Benachrichtigungen({ ungelesen, label }: { ungelesen: number; label: string }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -70,7 +70,7 @@ export function Benachrichtigungen({ ungelesen, label }: { ungelesen: number; la
       const { daten, fehler } = await ladeBenachrichtigungen();
       setFehler(fehler);
       setListe(daten);
-      if (daten.some((n) => n.read_at === null)) {
+      if (daten.some((n) => !n.gelesen_am)) {
         await alsGelesenMarkieren();
         setZaehler(0);
       }
@@ -117,7 +117,7 @@ export function Benachrichtigungen({ ungelesen, label }: { ungelesen: number; la
           <BlattKopf
             titel="Benachrichtigungen"
             onSchliessen={() => dialog.current?.close()}
-            neben={!alleGesehen && liste?.some((n) => n.read_at === null) ? (
+            neben={!alleGesehen && liste?.some((n) => !n.gelesen_am) ? (
               <button type="button" className="knopf leise klein" onClick={alleGelesen}>
                 Alle als gelesen
               </button>
@@ -137,11 +137,11 @@ export function Benachrichtigungen({ ungelesen, label }: { ungelesen: number; la
                   <div className="kicker">{g.label}</div>
                   <ul className="nachrichtenliste">
                     {g.items.map((n) => (
-                      <li key={n.id} className={n.read_at === null && !alleGesehen ? "neu" : undefined}>
+                      <li key={n.id} className={!n.gelesen_am && !alleGesehen ? "neu" : undefined}>
                         <span className="symbol" aria-hidden="true">
                           <svg viewBox="0 0 24 24" focusable="false">
                             <path
-                              d={SYMBOL[notificationSymbol(n.kind)]}
+                              d={SYMBOL[notificationSymbol(n)]}
                               fill="none" stroke="currentColor" strokeWidth="1.9"
                               strokeLinecap="round" strokeLinejoin="round"
                             />
@@ -149,10 +149,10 @@ export function Benachrichtigungen({ ungelesen, label }: { ungelesen: number; la
                         </span>
                         <span className="text">
                           <span className="titelzeile">
-                            <strong>{n.title}</strong>
-                            <small className="tnum">{relativeTimeLabel(n.created_at)}</small>
+                            <strong>{benachrichtigungTitel(n)}</strong>
+                            <small className="tnum">{relativeTimeLabel(n.angelegt_am)}</small>
                           </span>
-                          <span className="body">{n.body}</span>
+                          <span className="body">{n.text}</span>
                           {(() => {
                             const ziel = notificationWebZiel(n);
                             return ziel ? (

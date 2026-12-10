@@ -1,33 +1,28 @@
-import { createServerSupabase, getCurrentMember } from "@/lib/supabase/server";
+import { meinProfilLesen, translateDbError } from "@tcm/core";
+import { handelnAbgelehntBehandeln, supabaseFuerPerson } from "@/lib/person";
+import { Fehlerzustand } from "@/components/Fehlerzustand";
 import { KontoUnterseite } from "@/components/KontoUnterseite";
 import { Stammdatenkarte, type Feld } from "@/components/Stammdatenkarte";
 import { notfallkontaktSpeichern } from "../aktionen";
 
 export const dynamic = "force-dynamic";
 
-/** Notfallkontakt - dasselbe Formular wie vorher auf der Konto-Seite. */
+/** Notfallkontakt (mein_profil, gespeichert über person_aendern), für die gewählte Person. */
 export default async function NotfallkontaktSeite() {
-  const supabase = await createServerSupabase();
-  const angemeldet = await getCurrentMember();
-  const meineId = angemeldet?.member?.id;
-
-  const { data: ich } = meineId
-    ? await supabase
-        .from("members")
-        .select("emergency_contact_name, emergency_contact_phone, emergency_contact_relation")
-        .eq("id", meineId)
-        .maybeSingle()
-    : { data: null };
+  const supabase = await supabaseFuerPerson();
+  const { data, error } = await supabase.rpc("mein_profil");
+  await handelnAbgelehntBehandeln(error);
+  const ich = error ? null : meinProfilLesen(data);
 
   const felder: Feld[] = ich
     ? [
-        { name: "emergency_contact_name", label: "Name", art: "text", wert: ich.emergency_contact_name },
-        { name: "emergency_contact_phone", label: "Telefon", art: "tel", wert: ich.emergency_contact_phone },
+        { name: "notfall_name", label: "Name", art: "text", wert: ich.notfall_name },
+        { name: "notfall_telefon", label: "Telefon", art: "tel", wert: ich.notfall_telefon },
         {
-          name: "emergency_contact_relation",
+          name: "notfall_beziehung",
           label: "Verhältnis",
           art: "text",
-          wert: ich.emergency_contact_relation,
+          wert: ich.notfall_beziehung,
           hinweis: "z. B. Mutter, Ehepartner",
         },
       ]
@@ -35,6 +30,7 @@ export default async function NotfallkontaktSeite() {
 
   return (
     <KontoUnterseite pfad="/konto/notfall" zuProfil titel="Notfallkontakt" text="Wen sollen wir anrufen, wenn auf der Anlage etwas passiert?">
+      {error && <Fehlerzustand kompakt titel="Der Notfallkontakt ließ sich nicht laden." text={translateDbError(error)} />}
       {ich && (
         <Stammdatenkarte
           titel="Notfallkontakt"

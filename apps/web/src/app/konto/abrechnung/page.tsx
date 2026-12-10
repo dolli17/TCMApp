@@ -1,30 +1,39 @@
 import {
+  CHARGE_KIND_LABEL,
+  FORDERUNGSSTAND,
+  LASTSCHRIFTSTAND,
+  beschriftung,
+  forderungenNachPerson,
   formatCents,
   istOffeneForderung,
+  meinMandatLesen,
+  meineForderungenLesen,
+  meineLastschriftenLesen,
   ruecklastschriftText,
   sumOpenDrinks,
   translateDbError,
-  CHARGE_KIND_LABEL,
-  type ChargeKind,
+  type ForderungZeile,
 } from "@tcm/core";
 import Link from "next/link";
-import { createServerSupabase, getCurrentMember } from "@/lib/supabase/server";
+import { redirect } from "next/navigation";
+import {
+  abrechnungsPerson,
+  handelndePerson,
+  handelnAbgelehntBehandeln,
+  supabaseFuerAbrechnung,
+  supabaseFuerPerson,
+} from "@/lib/person";
+import { createServerSupabase, ichHolen } from "@/lib/supabase/server";
+import { datumDe, laufendeEntnahmen, postenText } from "@/lib/konto";
 import { KontoUnterseite } from "@/components/KontoUnterseite";
 import { Fehlerzustand } from "@/components/Fehlerzustand";
 
 export const dynamic = "force-dynamic";
 
-const STATUS_TEXT: Record<string, string> = {
-  open: "offen",
-  notified: "angekündigt",
-  submitted: "im Einzug",
-  settled: "bezahlt",
-  returned: "zurückgebucht",
-  waived: "erlassen",
-};
-
-const DATUM = new Intl.DateTimeFormat("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" });
 const MONAT = new Intl.DateTimeFormat("de-DE", { month: "long", timeZone: "Europe/Berlin" });
+
+/** Die Stände, in denen eine Lastschrift zurückkam und die Person etwas tun muss. */
+const ZURUECK = new Set(["ruecklaeufer", "zur_klaerung"]);
 
 /**
  * Abrechnung im Einzelnen (docs/design/ios-stil.md, Abschnitt 4; TCM-42)
@@ -32,64 +41,80 @@ const MONAT = new Intl.DateTimeFormat("de-DE", { month: "long", timeZone: "Europ
  * Das Konto zeigt nur „Offen · N Posten“; hier stehen die Posten. „Abrechnung“
  * statt „Offene Forderungen“: der laufende Getränkemonat steht hier als
  * Normalfall („läuft noch“) und ist keine Schuld (U56).
+ *
+ * Die Forderungen kommen über supabaseFuerAbrechnung: für die gewählte
+ * Person, auch eine, für die man nur zahlt. Ohne Wahl liefert
+ * meine_forderungen auch die Personen, für die man zahlt; dann steht je
+ * Person ein Abschnitt. Getränke, Lastschriften und Mandat gibt es nur für
+ * die eigene bzw. handelnde Person.
  */
 export default async function AbrechnungSeite() {
-  const supabase = await createServerSupabase();
-  const angemeldet = await getCurrentMember();
-  const meineId = angemeldet?.member?.id;
-  const [forderungenRes, getraenkeRes, mandatRes] = await Promise.all([
-    supabase.rpc("my_charges"),
-    supabase.rpc("my_drink_purchases"),
-    meineId
-      ? supabase
-          .from("sepa_mandates")
-          .select("status, bank_accounts(iban_last4)")
-          .eq("member_id", meineId)
-          .eq("status", "active")
-          .limit(1)
-          .maybeSingle()
-      : Promise.resolve({ data: null }),
+  const angemeldet = await ichHolen();
+  if (!angemeldet) redirect("/login");
+  const { ich } = angemeldet;
+
+  const [abrechnung, person, handelnd, fuer] = await Promise.all([
+    supabaseFuerAbrechnung(),
+    supabaseFuerPerson(),
+    handelndePerson(ich),
+    abrechnungsPerson(ich),
   ]);
-  const mandat = mandatRes.data;
-  const konto = mandat ? (Array.isArray(mandat.bank_accounts) ? mandat.bank_accounts[0] : mandat.bank_accounts) : null;
+  const eigene = !fuer || fuer.id === ich.person?.id;
+  const mitGetraenken = !fuer || fuer.id === handelnd?.id;
+  const ohneKopf = await createServerSupabase();
+
+  const [forderungenRes, getraenkeRes, lastschriftenRes, mandatRes] = await Promise.all([
+    abrechnung.rpc("meine_forderungen"),
+    mitGetraenken ? person.rpc("meine_entnahmen", {}) : Promise.resolve({ data: [], error: null }),
+    eigene ? ohneKopf.rpc("meine_lastschriften") : Promise.resolve({ data: null, error: null }),
+    eigene ? ohneKopf.rpc("mein_mandat") : Promise.resolve({ data: null, error: null }),
+  ]);
+  await handelnAbgelehntBehandeln(forderungenRes.error);
+  await handelnAbgelehntBehandeln(getraenkeRes.error);
+
+  const mandat = eigene && !mandatRes.error && mandatRes.data ? meinMandatLesen(mandatRes.data).mandat : null;
+  const mandatAktiv = mandat?.stand === "aktiv";
 
   // Eine gescheiterte Abfrage ist nicht "Nichts offen" (B14).
   const fehler = forderungenRes.error ?? getraenkeRes.error;
-  const forderungen = forderungenRes.data ?? [];
+  const forderungen = forderungenRes.error ? [] : meineForderungenLesen(forderungenRes.data);
+  const gruppen = forderungenNachPerson(forderungen, fuer?.id ?? ich.person?.id);
   const offen = forderungen.filter(istOffeneForderung);
-  const frueher = forderungen.filter((f) => !istOffeneForderung(f));
-  const zurueck = offen.filter((f) => f.status === "returned");
+  const zurueck = offen.filter((f) => ZURUECK.has(f.stand));
   // Die Getränke des laufenden Monats sind noch keine Forderung - sie stehen
   // trotzdem da, damit "Zusammen" die ehrliche Zahl ist.
-  const getraenkeLaufend = sumOpenDrinks(getraenkeRes.data ?? []);
-  const summe = offen.reduce((s, f) => s + f.amount_cents, 0) + getraenkeLaufend;
-
-  const einzug = offen.filter((f) => f.status === "notified" && f.due_date).map((f) => f.due_date as string).sort()[0];
+  const getraenkeLaufend = sumOpenDrinks(laufendeEntnahmen(getraenkeRes.data ?? []));
+  const summe = offen.reduce((s, f) => s + f.betrag_cent, 0) + getraenkeLaufend;
+  const einzug = offen.map((f) => f.einzugstag).filter((t): t is string => Boolean(t)).sort()[0];
   const posten = offen.length + (getraenkeLaufend > 0 ? 1 : 0);
+  const lastschriften = !lastschriftenRes.error && lastschriftenRes.data ? meineLastschriftenLesen(lastschriftenRes.data) : [];
+  const mehrere = gruppen.length > 1;
 
   return (
-    <KontoUnterseite reiter="abrechnung" titel="Abrechnung">
+    <KontoUnterseite reiter="abrechnung" titel={eigene ? "Abrechnung" : `Abrechnung ${fuer?.vorname ?? ""}`.trim()}>
       <div className="abr-raster">
       <div className="abr-links">
         {!fehler && (
           <section className="konto-geld" aria-label="Summe">
-            <p className="geld-kicker">{posten === 0 ? "Nichts offen" : `Offen · ${posten} Posten`}</p>
+            <p className="geld-kicker">{posten === 0 ? "Nichts offen" : `Offen · ${postenText(posten)}`}</p>
             <p className="geld-summe tnum">{formatCents(summe)}</p>
             {posten > 0 && (
               <p className="geld-einzug">
-                {einzug ? `Einzug am ${DATUM.format(new Date(einzug)).slice(0, 6)} per Lastschrift` : mandat ? "Per Lastschrift beim nächsten Einzug" : "Ohne Mandat: bitte überweisen"}
+                {einzug ? `Einzug am ${datumDe(einzug).slice(0, 6)} per Lastschrift` : ich.hat_mandat ? "Per Lastschrift beim nächsten Einzug" : "Ohne Mandat: bitte überweisen"}
               </p>
             )}
           </section>
         )}
-        <Link href="/konto/bank" className="abr-mandat">
-          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 10h18M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18M12 3l9 5H3z" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" /></svg>
-          <span>
-            <b>SEPA-Lastschrift</b>
-            <small>{mandat ? `Mandat aktiv${konto?.iban_last4 ? ` · IBAN •••• ${konto.iban_last4}` : ""}` : "Noch kein Mandat erteilt"}</small>
-          </span>
-          <span aria-hidden="true" className="pfeil">›</span>
-        </Link>
+        {eigene && (
+          <Link href="/konto/bank" className="abr-mandat">
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 10h18M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18M12 3l9 5H3z" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" /></svg>
+            <span>
+              <b>SEPA-Lastschrift</b>
+              <small>{mandatAktiv ? `Mandat aktiv${mandat?.iban_ende ? ` · IBAN •••• ${mandat.iban_ende}` : ""}` : "Noch kein Mandat erteilt"}</small>
+            </span>
+            <span aria-hidden="true" className="pfeil">›</span>
+          </Link>
+        )}
       </div>
       <div className="abr-rechts">
       <section className="gruppen-abschnitt" aria-labelledby="h-offen">
@@ -102,26 +127,19 @@ export default async function AbrechnungSeite() {
         )}
         {!fehler && (
           <ul className="gruppe forderungen">
-            {offen.map((f) => (
-              <li key={f.id} className="forderung">
-                <span className="was">
-                  <b>
-                    {CHARGE_KIND_LABEL[f.kind as ChargeKind] ?? f.kind}
-                    {f.period_label ? ` ${f.period_label}` : ""}
-                  </b>
-                  <span className="was-zeile">
-                    <Statusmarke status={f.status} faellig={f.due_date} />
-                    {f.description && <small>{f.description}</small>}
-                  </span>
-                </span>
-                <span className="betrag tnum">{formatCents(f.amount_cents)}</span>
-              </li>
-            ))}
+            {gruppen.flatMap((g) => {
+              const offene = g.forderungen.filter(istOffeneForderung);
+              if (offene.length === 0) return [];
+              return [
+                ...(mehrere ? [<li key={`kopf-${g.person_id}`} className="gruppen-zeile leer-zeile"><b>{g.person}</b></li>] : []),
+                ...offene.map((f) => <Posten key={f.id} f={f} />),
+              ];
+            })}
             {getraenkeLaufend > 0 && (
               <li className="forderung">
                 <span className="was">
                   <b>Getränke {MONAT.format(new Date())}</b>
-                  <span className="was-zeile"><Statusmarke status="laufend" /></span>
+                  <span className="was-zeile"><span className="statusmarke grau">läuft noch</span></span>
                 </span>
                 <span className="betrag tnum">{formatCents(getraenkeLaufend)}</span>
               </li>
@@ -138,25 +156,36 @@ export default async function AbrechnungSeite() {
         )}
       </section>
 
-      {frueher.length > 0 && (
+      {forderungen.some((f) => !istOffeneForderung(f)) && (
         <section className="gruppen-abschnitt frueher" aria-labelledby="h-frueher">
           <h2 className="gruppen-kopf" id="h-frueher">Frühere Posten</h2>
           <ul className="gruppe forderungen">
-            {frueher.map((f) => (
-              <li key={f.id} className="forderung">
-                <span className="was">
-                  <b>
-                    {CHARGE_KIND_LABEL[f.kind as ChargeKind] ?? f.kind}
-                    {f.period_label ? ` ${f.period_label}` : ""}
-                  </b>
-                  <span className="was-zeile">
-                    <span className="statusmarke">{STATUS_TEXT[f.status] ?? f.status}</span>
-                    {f.description && <small>{f.description}</small>}
-                  </span>
-                </span>
-                <span className="betrag tnum">{formatCents(f.amount_cents)}</span>
-              </li>
+            {forderungen.filter((f) => !istOffeneForderung(f)).map((f) => (
+              <Posten key={f.id} f={f} mitPerson={mehrere} />
             ))}
+          </ul>
+        </section>
+      )}
+
+      {lastschriften.length > 0 && (
+        <section className="gruppen-abschnitt frueher" aria-labelledby="h-lastschriften">
+          <h2 className="gruppen-kopf" id="h-lastschriften">Lastschriften</h2>
+          <ul className="gruppe forderungen">
+            {lastschriften.map((l) => {
+              const m = beschriftung(LASTSCHRIFTSTAND, l.stand);
+              return (
+                <li key={l.id} className="forderung">
+                  <span className="was">
+                    <b>Einzug am {datumDe(l.einzugstag)}</b>
+                    <span className="was-zeile">
+                      <span className={`statusmarke ${m.ton}`}>{m.bezeichnung}</span>
+                      <small>{l.posten.map((p) => (p.vorname ? `${p.vorname}: ${p.bezeichnung}` : p.bezeichnung)).join(", ")}</small>
+                    </span>
+                  </span>
+                  <span className="betrag tnum">{formatCents(l.betrag_cent)}</span>
+                </li>
+              );
+            })}
           </ul>
         </section>
       )}
@@ -166,12 +195,24 @@ export default async function AbrechnungSeite() {
   );
 }
 
-/** Der Stand einer Forderung - zurückgebucht in rot, denn da muss das Mitglied etwas tun. */
-function Statusmarke({ status, faellig }: { status: string; faellig?: string | null }) {
-  if (status === "notified") {
-    return <span className="statusmarke gelb">{faellig ? `Einzug am ${DATUM.format(new Date(faellig))}` : "angekündigt"}</span>;
-  }
-  if (status === "returned") return <span className="statusmarke rot">zurückgebucht</span>;
-  if (status === "laufend") return <span className="statusmarke">läuft noch</span>;
-  return <span className="statusmarke">offen</span>;
+/** Eine Forderung: Bezeichnung, Stand als Marke (Töne aus dem Kern), Betrag. */
+function Posten({ f, mitPerson = false }: { f: ForderungZeile; mitPerson?: boolean }) {
+  const stand = beschriftung(FORDERUNGSSTAND, f.stand);
+  const markeText = f.einzugstag && (f.stand === "angekuendigt" || f.stand === "im_einzug")
+    ? `Einzug am ${datumDe(f.einzugstag)}`
+    : stand.bezeichnung;
+  const art = CHARGE_KIND_LABEL[f.art as keyof typeof CHARGE_KIND_LABEL] ?? f.art;
+  return (
+    <li className="forderung">
+      <span className="was">
+        <b>{f.bezeichnung || art}{f.zeitraum && !f.bezeichnung.includes(f.zeitraum) ? ` ${f.zeitraum}` : ""}</b>
+        <span className="was-zeile">
+          <span className={`statusmarke ${stand.ton}`}>{markeText}</span>
+          {mitPerson && <small>{f.person}</small>}
+          {f.storno_grund && <small>{f.storno_grund}</small>}
+        </span>
+      </span>
+      <span className="betrag tnum">{formatCents(f.betrag_cent)}</span>
+    </li>
+  );
 }

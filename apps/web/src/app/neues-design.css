@@ -2265,6 +2265,12 @@ dialog.fenster.blatt-neu .serien-daten, .serien-daten { margin: 0 0 12px; displa
   .profil-inhalt .karte.einstellungen .formraster > label:is(:has(input[name="wert:phone"]), :has(input[name="wert:mobile"])) { grid-column: span 3; }
 }
 .konto-segmente { flex: none !important; width: auto !important; }
+/* Konto: Umschalter am Telefon oben auf der Seite (lib/person.ts). Am
+   Rechner steht er in der Seitenleiste, hier also nur bis 767 px. */
+.konto-uebersicht .konto-umschalter { margin: 0 0 16px; }
+@media (min-width: 768px) {
+  .konto-uebersicht .konto-umschalter { display: none; }
+}
 /* Abrechnung (Board Konto Abrechnung) */
 .abr-raster { display: flex; flex-direction: column; gap: 20px; }
 .abr-links { display: flex; flex-direction: column; gap: 16px; }
