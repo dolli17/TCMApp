@@ -159,15 +159,23 @@ export async function teilnahmeAbmelden(veranstaltungId: string, anmeldungId: st
  */
 export async function teilnahmeBestaetigen(
   veranstaltungId: string, anmeldungId: string, bestaetigt: boolean,
+  /** Ohne Angabe die Stunden des Einsatzes; die Grenzen prüft die Datenbank. */
+  stunden?: number,
+  /** Schon bestätigt, nur die Stunden ändern sich. */
+  berichtigen = false,
 ): Promise<AktionsErgebnis> {
   const supabase = await createServerSupabase();
   const { error } = bestaetigt
-    ? await supabase.rpc("arbeitseinsatz_bestaetigen", { p_anmeldung: anmeldungId })
+    ? await supabase.rpc("arbeitseinsatz_bestaetigen", { p_anmeldung: anmeldungId, p_stunden: stunden })
     : await supabase.rpc("arbeitseinsatz_bestaetigung_zuruecknehmen", { p_anmeldung: anmeldungId });
   if (error) return { ok: false, meldung: translateDbError(error) };
   frisch(veranstaltungId);
   return {
     ok: true,
-    meldung: bestaetigt ? "Bestätigt, die Stunden stehen im Arbeitsdienst." : "Die Bestätigung ist zurückgenommen.",
+    meldung: !bestaetigt
+      ? "Die Bestätigung ist zurückgenommen."
+      : berichtigen
+        ? "Die Stunden sind berichtigt."
+        : "Bestätigt, die Stunden stehen im Arbeitsdienst.",
   };
 }

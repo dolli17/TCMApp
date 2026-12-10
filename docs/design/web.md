@@ -171,3 +171,7 @@ global auf Elemente.
   (`?antrag=…`), nicht per Zustand. Die Gefahrenzone der Akte heißt „Konto
   löschen“ und hat nur noch diesen einen Weg, mit getipptem Nachnamen als
   Rückfrage; Archivieren gibt es nicht mehr.
+- **10.12.2026:** Beim Arbeitseinsatz steht in der Teilnehmerliste neben dem
+  Haken „da“ ein kleines Zahlfeld für die Stunden (`.tn-da .klein-zahl`),
+  vorbelegt mit den Stunden des Einsatzes bzw. den bestätigten. Geänderte
+  bestätigte Stunden sichert ein kleiner Knopf „Sichern“ in der Zeile.

@@ -174,13 +174,25 @@ test.describe("Veranstaltungen verwalten", () => {
     await page.getByRole("button", { name: "Anmelden", exact: true }).click();
     await expect(page.getByRole("status")).toContainText("Angemeldet");
 
+    // Das Stundenfeld ist mit den Stunden des Einsatzes vorbelegt.
+    const stundenFeld = page.getByLabel(`Stunden von ${ANNA.liste}`);
+    await expect(stundenFeld).toHaveValue("3");
     await page.getByLabel(`Teilnahme von ${ANNA.liste} bestätigen`).check();
     await expect(page.getByRole("status")).toContainText("Bestätigt");
+
+    // Nachträglich berichtigen: weniger Stunden; die Grenzen prüft die Datenbank.
+    await stundenFeld.fill("30");
+    await page.getByRole("button", { name: "Sichern" }).click();
+    await expect(page.getByRole("status")).toContainText("zwischen 0,25 und 24");
+    await stundenFeld.fill("2,5");
+    await page.getByRole("button", { name: "Sichern" }).click();
+    await expect(page.getByRole("status")).toContainText("Die Stunden sind berichtigt.");
+    await expect(stundenFeld).toHaveValue("2,5");
 
     const { data: teilnehmer } = await admin.rpc("veranstaltung_teilnehmer", { p_veranstaltung: id });
     const anna = (teilnehmer ?? []).find((t) => t.person_id === PERSON_ID.mitglied);
     expect(anna?.bestaetigt_am).toBeTruthy();
-    expect(Number(anna?.stunden)).toBe(3);
+    expect(Number(anna?.stunden)).toBe(2.5);
 
     try {
       // Das Mitglied sieht den Einsatz im Reiter Arbeitsdienst (TCM-42): unter
@@ -194,7 +206,7 @@ test.describe("Veranstaltungen verwalten", () => {
       await expect(page.getByRole("link", { name: new RegExp(titel) })).toHaveAttribute("href", `/verein/veranstaltungen/${id}`);
       const jahr = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Berlin" }).format(new Date()).slice(0, 4);
       const geleistet = page.getByRole("region", { name: `Geleistet ${jahr}` });
-      await expect(geleistet.locator("li", { hasText: "3 h" }).first()).toBeVisible();
+      await expect(geleistet.locator("li", { hasText: "2,5 h" }).first()).toBeVisible();
 
       await page.goto("/verein/veranstaltungen?vergangen=1");
       await expect(page.getByRole("heading", { level: 1, name: "Verein" })).toBeVisible();
