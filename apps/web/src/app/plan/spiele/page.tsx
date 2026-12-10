@@ -1,9 +1,11 @@
-import { createServerSupabase, getCurrentMember } from "@/lib/supabase/server";
-import { MeineBuchungen, type MeineBuchung } from "@/components/MeineBuchungen";
-import { OffeneSpiele, type OffenesSpiel } from "@/components/OffeneSpiele";
+import { ichHolen } from "@/lib/supabase/server";
+import { handelndePerson, handelnAbgelehntBehandeln, supabaseFuerPerson } from "@/lib/person";
+import { MeineBuchungen } from "@/components/MeineBuchungen";
+import { OffeneSpiele } from "@/components/OffeneSpiele";
 import { PlanSegmente } from "@/components/PlanSegmente";
-import { translateDbError } from "@tcm/core";
+import { buchungsregelnLesen, translateDbError } from "@tcm/core";
 import { Fehlerzustand } from "@/components/Fehlerzustand";
+import { Leerzustand } from "@/components/Leerzustand";
 
 export const dynamic = "force-dynamic";
 
@@ -15,25 +17,45 @@ export const dynamic = "force-dynamic";
  * alten Adressen leiten hierher.
  */
 export default async function SpieleSeite() {
-  const supabase = await createServerSupabase();
+  // Wie /plan: nur für Mitglieder, gerechnet für die handelnde Person.
+  const angemeldet = await ichHolen();
+  const person = angemeldet ? await handelndePerson(angemeldet.ich) : null;
+  if (!person?.mitglied) {
+    return (
+      <div className="plaetze neu">
+        <header className="plan-kopf plaetze-kopf">
+          <div className="kopf-text">
+            <h1 className="pagetitle">Plätze</h1>
+          </div>
+        </header>
+        <Leerzustand
+          text="Plätze buchen können nur Mitglieder."
+          aktion={{ href: "/antrag", label: "Mitglied werden" }}
+        />
+      </div>
+    );
+  }
+
+  const supabase = await supabaseFuerPerson();
   const jetzt = new Date().toISOString();
-  const [meineRes, offenRes, angemeldet, einstellungRes, quotaRes, plaetzeRes] = await Promise.all([
-    supabase.rpc("my_bookings", {}),
-    supabase.rpc("open_matches", {}),
-    getCurrentMember(),
-    supabase.rpc("booking_settings"),
-    supabase.rpc("my_booking_quota"),
-    supabase.from("courts").select("id", { count: "exact", head: true }).eq("active", true),
+  const [meineRes, offenRes, regelnRes, quotaRes, plaetzeRes] = await Promise.all([
+    supabase.rpc("meine_buchungen", {}),
+    supabase.rpc("offene_spiele", {}),
+    supabase.rpc("buchungsregeln"),
+    supabase.rpc("mein_kontingent"),
+    supabase.rpc("plaetze_aktiv"),
   ]);
+  for (const r of [meineRes, offenRes, quotaRes]) await handelnAbgelehntBehandeln(r.error);
+
   // Dieselbe Unterzeile wie in der Belegung (Board Spiele)
-  const einstellungen = einstellungRes.data?.[0];
+  const einstellungen = buchungsregelnLesen(regelnRes.data);
   const quota = quotaRes.data?.[0];
-  const erlaubt = quota?.allowed ?? einstellungen?.max_open_bookings ?? 0;
+  const erlaubt = quota?.erlaubt ?? einstellungen?.maxOpenBookings ?? 0;
   const eckdaten = einstellungen
-    ? `${plaetzeRes.count ?? 0} Plätze · ${String(einstellungen.opening_time).slice(0, 2)} bis ${String(einstellungen.closing_time).slice(0, 2)} Uhr` +
-      (erlaubt > 0 ? ` · Kontingent: ${quota?.used ?? 0} von ${erlaubt} offenen Buchungen` : "")
+    ? `${plaetzeRes.data?.length ?? 0} Plätze · ${einstellungen.openingTime.slice(0, 2)} bis ${einstellungen.closingTime.slice(0, 2)} Uhr` +
+      (erlaubt > 0 ? ` · Kontingent: ${quota?.belegt ?? 0} von ${erlaubt} offenen Buchungen` : "")
     : null;
-  const ich = angemeldet?.member ? `${angemeldet.member.first_name} ${angemeldet.member.last_name}` : null;
+  const ich = `${person.vorname} ${person.nachname}`.trim() || null;
   const anzahl = (meineRes.data ?? []).length;
 
   return (
@@ -67,10 +89,10 @@ export default async function SpieleSeite() {
           <Fehlerzustand kompakt titel="Deine Buchungen konnten nicht geladen werden." text={translateDbError(meineRes.error)} />
         ) : (
           <MeineBuchungen
-            buchungen={(meineRes.data ?? []) as MeineBuchung[]}
+            buchungen={meineRes.data ?? []}
             jetzt={jetzt}
             ich={ich}
-            gesucht={(offenRes.data ?? []).map((o) => o.booking_id)}
+            gesucht={(offenRes.data ?? []).map((o) => o.belegung_id)}
           />
         )}
       </section>
@@ -84,8 +106,7 @@ export default async function SpieleSeite() {
           <Fehlerzustand kompakt titel="Die offenen Spiele konnten nicht geladen werden." text={translateDbError(offenRes.error)} />
         ) : (
           <OffeneSpiele
-            spiele={(offenRes.data ?? []) as OffenesSpiel[]}
-            eigene={(meineRes.data ?? []).filter((b) => b.bin_bucher).map((b) => b.booking_id)}
+            spiele={offenRes.data ?? []}
             jetzt={jetzt}
             ich={ich}
           />

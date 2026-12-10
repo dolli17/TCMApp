@@ -28,8 +28,6 @@ apps/web/src/app/admin/mitglieder/antraege/aktionen.ts
 apps/web/src/app/admin/mitglieder/antraege/page.tsx
 apps/web/src/app/admin/mitglieder/page.tsx
 apps/web/src/app/admin/page.tsx
-apps/web/src/app/admin/plaetze/aktionen.ts
-apps/web/src/app/admin/plaetze/page.tsx
 apps/web/src/app/admin/veranstaltungen/[id]/bearbeiten/page.tsx
 apps/web/src/app/admin/veranstaltungen/[id]/export/route.ts
 apps/web/src/app/admin/veranstaltungen/[id]/page.tsx
@@ -53,19 +51,13 @@ apps/web/src/app/konto/tennis/page.tsx
 apps/web/src/app/merkmale-aktionen.ts
 apps/web/src/app/onboarding/aktionen.ts
 apps/web/src/app/onboarding/page.tsx
-apps/web/src/app/page.tsx
-apps/web/src/app/plan/aktionen.ts
-apps/web/src/app/plan/page.tsx
-apps/web/src/app/plan/spiele/page.tsx
 apps/web/src/app/verein/arbeitsdienst/page.tsx
 apps/web/src/app/verein/getraenke/aktionen.ts
 apps/web/src/app/verein/getraenke/page.tsx
 apps/web/src/app/verein/veranstaltungen/[id]/page.tsx
 apps/web/src/app/verein/veranstaltungen/aktionen.ts
 apps/web/src/app/verein/veranstaltungen/page.tsx
-apps/web/src/components/Belegungsplan.tsx
 apps/web/src/components/Benachrichtigungen.tsx
-apps/web/src/components/BuchungsFenster.tsx
 apps/web/src/components/EinstellungsGruppe.tsx
 apps/web/src/components/EinstellungsSeite.tsx
 apps/web/src/components/EinzugVorbereiten.tsx
@@ -84,7 +76,6 @@ apps/web/src/components/KontoloeschungFormular.tsx
 apps/web/src/components/LastschriftLauf.tsx
 apps/web/src/components/LaufListe.tsx
 apps/web/src/components/MitgliedAkte.tsx
-apps/web/src/components/OffeneSpiele.tsx
 apps/web/src/components/OnboardingAssistent.tsx
 apps/web/src/components/TeilnehmerVerwaltung.tsx
 apps/web/src/components/VeranstaltungsFormular.tsx

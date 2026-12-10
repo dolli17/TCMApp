@@ -10,25 +10,25 @@ import { alsKonto } from "./verwaltung-hilfen";
 test.describe("Sperrungen", () => {
   test("eine Sperrung über zwei Plätze steht als eine Zeile und lässt sich aufheben", async ({ page }) => {
     const admin = await alsKonto(NUTZER.admin);
-    const { data: plaetze } = await admin
-      .from("courts").select("id, name").eq("active", true).order("position").limit(2);
+    const { data: aktiv } = await admin.rpc("plaetze_aktiv");
+    const plaetze = ((aktiv ?? []) as { id: string; name: string }[]).slice(0, 2);
     expect(plaetze).toHaveLength(2);
 
     // Früh am Morgen in drei Wochen: dort liegt sonst nichts.
     const tag = new Date(Date.now() + 21 * 864e5).toISOString().slice(0, 10);
     const titel = `ZZTestSperre${Date.now().toString().slice(-6)}`;
-    const { error } = await admin.rpc("create_blocking", {
-      p_court_ids: plaetze!.map((p) => p.id),
+    const { error } = await admin.rpc("sperrung_anlegen", {
+      p_plaetze: plaetze.map((p) => p.id),
       p_von: `${tag}T05:00:00Z`,
       p_bis: `${tag}T06:00:00Z`,
-      p_type_code: "platzpflege",
-      p_title: titel,
-      p_force: true,
+      p_art: "platzpflege",
+      p_titel: titel,
+      p_verdraengen: true,
     });
     expect(error).toBeNull();
-    const { data: buchungen } = await admin
-      .from("bookings").select("id").eq("title", titel).neq("status", "cancelled");
-    expect(buchungen).toHaveLength(2);
+    const { data: sperrungen } = await admin
+      .from("belegungen").select("id").eq("titel", titel).is("storniert_am", null);
+    expect(sperrungen).toHaveLength(2);
 
     try {
       await anmelden(page, NUTZER.admin);
@@ -48,12 +48,13 @@ test.describe("Sperrungen", () => {
       await expect(erfolgIn(zeile)).toBeVisible({ timeout: 20_000 });
 
       const { data: offen } = await admin
-        .from("bookings").select("id").eq("title", titel).neq("status", "cancelled");
+        .from("belegungen").select("id").eq("titel", titel).is("storniert_am", null);
       expect(offen ?? []).toHaveLength(0);
       await page.reload();
       await expect(page.getByText(titel)).toHaveCount(0);
     } finally {
-      for (const b of buchungen ?? []) await admin.rpc("cancel_booking", { p_booking_id: b.id });
+      // Schon aufgehobene melden einen Fehler; das stört beim Aufräumen nicht.
+      for (const b of (sperrungen ?? []) as { id: string }[]) await admin.rpc("sperrung_aufheben", { p_id: b.id });
     }
   });
 });

@@ -5,7 +5,7 @@ import { anmelden, mitspielerWaehlen, MITSPIELER, NUTZER, oeffneFreieStunde, PAS
 
 /**
  * Buchungsregeln im Client (B11, B12, B13): der Plan bietet nur an, was
- * create_booking, cancel_booking, leave_booking und join_booking auch
+ * buchung_anlegen, buchung_stornieren, buchung_austragen und buchung_mitspielen auch
  * annehmen. Die Regeln selbst stehen in @tcm/core und sind dort mit
  * Unit-Tests abgedeckt, auch fuer die Zeitumstellung am 25.10. Hier geht es
  * darum, dass Web sie wirklich benutzt.
@@ -36,7 +36,7 @@ function minuteAusLabel(label: string | null): number {
  *           Platz 3 11:00  begonnene Buchung
  */
 
-/** Die Tage, die der Plan als Kacheln anbietet - heute plus lead_days. */
+/** Die Tage, die der Plan als Kacheln anbietet - heute plus buchung.vorlauf_tage. */
 async function tage(page: Page): Promise<number> {
   return page.locator(".datums-kacheln a").count();
 }
@@ -50,7 +50,7 @@ test.describe("Buchungsregeln im Plan", () => {
     expect(vorlauf).toBe(7);
 
     // Die Kacheln sind Berliner Tage, die Datenbank rechnet die Grenze als
-    // now() plus lead_days mal 24 Stunden. Beides fällt nicht immer auf
+    // now() plus buchung.vorlauf_tage mal 24 Stunden. Beides fällt nicht immer auf
     // denselben Tag: in der Woche vor der Umstellung auf Winterzeit liegt die
     // Grenze zwischen 0 und 1 Uhr noch auf dem Vortag der letzten Kachel, vor
     // der Umstellung auf Sommerzeit zwischen 23 und 24 Uhr schon hinter ihr
@@ -77,7 +77,7 @@ test.describe("Buchungsregeln im Plan", () => {
     const fenster = await oeffneFreieStunde(page, tagIn(2), "Platz 4", "11:00");
     await fenster.getByRole("radio", { name: "Doppel" }).check();
 
-    await mitspielerWaehlen(fenster, MITSPIELER.mia);
+    await mitspielerWaehlen(fenster, MITSPIELER.bernd);
     await expect(fenster.locator(".spieler-kreise .gewaehlt")).toHaveCount(1);
 
     // Vorher liess der Knopf das zu, und erst die Datenbank lehnte ab.
@@ -92,7 +92,7 @@ test.describe("Buchungsregeln im Plan", () => {
     await knopf.click({ force: true });
     await expect(fenster.getByLabel("Mitspieler suchen")).toBeFocused();
 
-    // Wer Mitspieler sucht, darf unterbesetzt buchen - wie create_booking.
+    // Wer Mitspieler sucht, darf unterbesetzt buchen - wie buchung_anlegen.
     await fenster.getByRole("switch").check();
     await expect(knopf).toBeEnabled();
     await expect(fenster.locator(".hinweis.besetzung")).toHaveCount(0);
@@ -109,18 +109,18 @@ test.describe("Buchungsregeln im Plan", () => {
 
     await anmelden(page, NUTZER.mitglied);
     const fenster = await oeffneFreieStunde(page, tag, platz, uhrzeit);
-    await mitspielerWaehlen(fenster, MITSPIELER.max);
+    await mitspielerWaehlen(fenster, MITSPIELER.bernd);
     await fenster.getByRole("button", { name: /buchen/i }).click();
     await gebuchtFertig(page);
 
     const buchung = await eigeneBuchung(tag, minuteAusLabel(uhrzeit));
-    expect(buchung, "Die Buchung steht nicht in my_bookings").not.toBeNull();
+    expect(buchung, "Die Buchung steht nicht in meine_buchungen").not.toBeNull();
     const eigene = page.getByRole("button", { name: `Buchung ${uhrzeit} auf ${platz} verwalten` });
 
     try {
       // Die Browser-Uhr auf 90 Sekunden vor Beginn. Der Aktivitaetsstempel
       // zieht mit, sonst saehe der Browser zwei Tage Pause und meldete ab.
-      const beginn = new Date(buchung!.startsAt).getTime();
+      const beginn = new Date(buchung!.beginn).getTime();
       await page.clock.install({ time: beginn - 90_000 });
       await page.context().addCookies([
         { name: "tcm_aktiv", value: String(beginn - 90_000), url: new URL(page.url()).origin },
@@ -166,18 +166,18 @@ async function alsMitglied() {
   return supabase;
 }
 
-/** Die eigene Buchung an diesem Tag zu dieser Minute, aus my_bookings. */
-async function eigeneBuchung(tag: string, minute: number): Promise<{ id: string; startsAt: string } | null> {
-  const { data } = await (await alsMitglied()).rpc("my_bookings", {});
-  const zeilen = (data ?? []) as { booking_id: string; starts_at: string; bin_bucher: boolean }[];
+/** Die eigene Buchung an diesem Tag zu dieser Minute, aus meine_buchungen. */
+async function eigeneBuchung(tag: string, minute: number): Promise<{ id: string; beginn: string } | null> {
+  const { data } = await (await alsMitglied()).rpc("meine_buchungen", {});
+  const zeilen = (data ?? []) as { belegung_id: string; beginn: string; bin_bucher: boolean }[];
   const treffer = zeilen.find((b) => {
-    const s = berlin(new Date(b.starts_at));
+    const s = berlin(new Date(b.beginn));
     return b.bin_bucher && s.tag === tag && s.minuten === minute;
   });
-  return treffer ? { id: treffer.booking_id, startsAt: treffer.starts_at } : null;
+  return treffer ? { id: treffer.belegung_id, beginn: treffer.beginn } : null;
 }
 
-async function stornieren(bookingId: string): Promise<void> {
-  const { error } = await (await alsMitglied()).rpc("cancel_booking", { p_booking_id: bookingId });
+async function stornieren(belegungId: string): Promise<void> {
+  const { error } = await (await alsMitglied()).rpc("buchung_stornieren", { p_id: belegungId });
   expect(error).toBeNull();
 }

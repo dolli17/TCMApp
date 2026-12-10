@@ -1,8 +1,8 @@
 import Link from "next/link";
-import { berlinDay, translateDbError } from "@tcm/core";
-import { createServerSupabase, darfPlaetze, getCurrentMember } from "@/lib/supabase/server";
+import { berlinDay, buchungsregelnLesen, hatPlatzRechte, translateDbError } from "@tcm/core";
+import { createServerSupabase, ichHolen } from "@/lib/supabase/server";
 import { FensterKnopf } from "@/components/FensterKnopf";
-import { PlatzSperren, type PlatzZeile } from "@/components/PlatzVerwaltung";
+import { PlatzSperren } from "@/components/PlatzVerwaltung";
 import { Belegungsplan, Legende } from "@/components/Belegungsplan";
 import { PlanAbo } from "@/components/PlanAbo";
 import { SerienFormular } from "@/components/SerienFormular";
@@ -36,18 +36,19 @@ export default async function PlaetzeSeite({
   searchParams: Promise<{ ansicht?: string; sperren?: string; tag?: string; stand?: string; neu?: string; zeit?: string }>;
 }) {
   const p = await searchParams;
+  // Verwaltung: ohne den Kopf x-tcm-person (17-web-grundlage.md, Abschnitt 3).
   const supabase = await createServerSupabase();
   const heute = berlinDay(new Date());
 
   if (p.ansicht === "serien") {
     const [serienRes, plaetzeRes, artenRes] = await Promise.all([
-      supabase.rpc("series_overview"),
-      supabase.from("courts").select("id, name").eq("active", true).order("position"),
-      supabase.from("booking_types").select("code, name").eq("active", true).eq("applies_to", "blocking").order("sort_order"),
+      supabase.rpc("serien_uebersicht"),
+      supabase.rpc("plaetze_aktiv"),
+      supabase.rpc("belegungsarten_aktiv", { p_sorte: "sperrung" }),
     ]);
     if (serienRes.error) return <Fehlerzustand text={translateDbError(serienRes.error)} />;
-    const alle = (serienRes.data ?? []) as SerienZeile[];
-    const laufend = alle.filter((s) => s.kuenftige > 0 && String(s.valid_to).slice(0, 10) >= heute);
+    const alle: SerienZeile[] = serienRes.data ?? [];
+    const laufend = alle.filter((s) => s.kuenftige > 0 && String(s.gueltig_bis).slice(0, 10) >= heute);
     const beendet = alle.filter((s) => !laufend.includes(s));
     const zeigeBeendet = p.stand === "beendet";
     const neu = p.neu === "1";
@@ -100,29 +101,23 @@ export default async function PlaetzeSeite({
 
   // --- Belegung ------------------------------------------------------------
   const datum = p.tag && /^\d{4}-\d{2}-\d{2}$/.test(p.tag) ? p.tag : heute;
-  const [angemeldet, uebersichtRes, plaetzeRes, planRes, artenRes, einstellungRes, verzeichnisRes, blockungsartenRes, serienRes] = await Promise.all([
-    getCurrentMember(),
-    supabase.rpc("court_overview"),
-    supabase.from("courts").select("id, name, short_name").eq("active", true).order("position"),
-    supabase.rpc("day_schedule", { p_date: datum }),
-    supabase
-      .from("booking_types")
-      .select("code, name, duration_minutes, requires_partner, min_players, max_players")
-      .eq("active", true)
-      .eq("applies_to", "booking")
-      .order("sort_order"),
-    supabase.rpc("booking_settings"),
-    supabase.rpc("member_directory", { p_query: "" }),
-    supabase.from("booking_types").select("code, name").eq("active", true).eq("applies_to", "blocking").order("sort_order"),
-    supabase.rpc("series_overview"),
+  const [angemeldet, uebersichtRes, plaetzeRes, planRes, artenRes, regelnRes, verzeichnisRes, blockungsartenRes, serienRes] = await Promise.all([
+    ichHolen(),
+    supabase.rpc("plaetze_uebersicht"),
+    supabase.rpc("plaetze_aktiv"),
+    supabase.rpc("tagesplan", { p_tag: datum }),
+    supabase.rpc("belegungsarten_aktiv", { p_sorte: "buchung" }),
+    supabase.rpc("buchungsregeln"),
+    supabase.rpc("verzeichnis", { p_suche: "" }),
+    supabase.rpc("belegungsarten_aktiv", { p_sorte: "sperrung" }),
+    supabase.rpc("serien_uebersicht"),
   ]);
-  const einstellungen = einstellungRes.data?.[0];
-  const fehler = plaetzeRes.error ?? planRes.error ?? artenRes.error ?? einstellungRes.error;
-  if (fehler || !einstellungen) {
+  const regeln = buchungsregelnLesen(regelnRes.data);
+  const fehler = plaetzeRes.error ?? planRes.error ?? artenRes.error ?? regelnRes.error;
+  if (fehler || !regeln) {
     return <Fehlerzustand titel="Die Belegung ließ sich nicht laden." text={fehler ? translateDbError(fehler) : undefined} />;
   }
-  const oeffnung = String(einstellungen.opening_time).slice(0, 5);
-  const schluss = String(einstellungen.closing_time).slice(0, 5);
+  const { openingTime: oeffnung, closingTime: schluss } = regeln;
   const tagLink = (t: string) => (t === heute ? "/admin/plaetze" : `/admin/plaetze?tag=${t}`);
   const [j, m, d] = datum.split("-").map(Number);
 
@@ -139,7 +134,7 @@ export default async function PlaetzeSeite({
             Serien
           </Link>
           <FensterKnopf titel="Plätze sperren" knopf="Plätze sperren" knopfKurz="Sperren" breit offen={p.sperren === "1"}>
-            <PlatzSperren plaetze={(uebersichtRes.data ?? []) as PlatzZeile[]} arten={blockungsartenRes.data ?? []} oeffnung={oeffnung} schluss={schluss} />
+            <PlatzSperren plaetze={uebersichtRes.data ?? []} arten={blockungsartenRes.data ?? []} oeffnung={oeffnung} schluss={schluss} />
           </FensterKnopf>
         </div>
       </header>
@@ -160,22 +155,22 @@ export default async function PlaetzeSeite({
         datum={datum}
         jetzt={new Date().toISOString()}
         plaetze={plaetzeRes.data ?? []}
-        belegungen={(planRes.data ?? []) as never}
+        belegungen={planRes.data ?? []}
         arten={artenRes.data ?? []}
         blockungsarten={blockungsartenRes.data ?? []}
         verzeichnis={verzeichnisRes.data ?? []}
-        meineId={angemeldet?.member?.id ?? null}
+        meineId={angemeldet?.ich.person?.id ?? null}
         oeffnung={oeffnung}
         schluss={schluss}
-        rasterMinuten={einstellungen.slot_minutes}
-        anzeigeMinuten={einstellungen.display_minutes}
-        dauerMinuten={artenRes.data?.[0]?.duration_minutes ?? 60}
-        vorlaufTage={Math.max(einstellungen.lead_days, 365)}
+        rasterMinuten={regeln.slotMinutes}
+        anzeigeMinuten={regeln.anzeigeMinuten}
+        dauerMinuten={artenRes.data?.[0]?.dauer_minuten ?? 60}
+        vorlaufTage={Math.max(regeln.leadDays, 365)}
         kontingentFrei={null}
-        gastgebuehrCents={einstellungen.guest_fee_cents ?? 0}
-        darfPlaetze={darfPlaetze(angemeldet?.roles ?? [])}
+        gastgebuehrCents={regeln.gastgebuehrCent}
+        darfPlaetze={hatPlatzRechte(angemeldet?.ich.rollen ?? [])}
         verwaltung
-        serien={(serienRes.data ?? []) as SerienZeile[]}
+        serien={serienRes.data ?? []}
       />
     </div>
   );
@@ -195,7 +190,7 @@ const ZEITEN = [
   { wert: "alle", label: "Alle kommenden", tage: null },
 ] as const;
 
-/** Der Bereich einer Buchung aus der Range der Datenbank */
+/** Der Bereich einer Belegung aus der Range der Datenbank (Spalte zeit) */
 function grenzen(slot: unknown): { von: string; bis: string } | null {
   const m = typeof slot === "string" ? slot.match(/^[[(]"?([^",]+)"?,"?([^")]+)"?[\])]$/) : null;
   if (!m) return null;
@@ -214,30 +209,33 @@ async function Sperrungen({ zeit }: { zeit?: string }) {
   const wahl = ZEITEN.find((z) => z.wert === zeit) ?? ZEITEN[1];
   const jetzt = new Date();
   const ende = wahl.tage === null ? "infinity" : new Date(jetzt.getTime() + wahl.tage * 864e5).toISOString();
+  // Es gibt keine RPC, die Sperrungen über einen Zeitraum liefert (tagesplan
+  // kennt nur einen Tag). Gelesen wird deshalb die Tabelle, so weit sie für
+  // authenticated freigegeben ist; die Sichtbarkeit regelt RLS.
   const { data, error } = await supabase
-    .from("bookings")
-    .select("id, slot, title, booking_type_id, booking_types(name, sort_order), courts(name, position)")
-    .eq("kind", "blocking")
-    .neq("status", "cancelled")
-    .is("series_id", null)
-    .filter("slot", "ov", `[${jetzt.toISOString()},${ende})`)
+    .from("belegungen")
+    .select("id, zeit, titel, belegungsart_id, belegungsarten(name, position), plaetze(name, position)")
+    .eq("sorte", "sperrung")
+    .is("storniert_am", null)
+    .is("serie_id", null)
+    .filter("zeit", "ov", `[${jetzt.toISOString()},${ende})`)
     .limit(2000);
   if (error) return <Fehlerzustand titel="Die Sperrungen ließen sich nicht laden." text={translateDbError(error)} />;
 
-  // Eine Sperrung über mehrere Plätze sind mehrere Buchungen mit gleicher Art,
+  // Eine Sperrung über mehrere Plätze sind mehrere Belegungen mit gleicher Art,
   // gleichem Titel und gleicher Zeit.
   const sperrungen = new Map<string, SperrungZeile & { art: string; rang: number; pos: number[] }>();
   for (const b of data ?? []) {
-    const g = grenzen(b.slot);
+    const g = grenzen(b.zeit);
     if (!g) continue;
-    const art = b.booking_types?.name ?? "Sperrung";
-    const schluessel = `${b.booking_type_id}|${b.title ?? ""}|${g.von}|${g.bis}`;
+    const art = b.belegungsarten?.name ?? "Sperrung";
+    const schluessel = `${b.belegungsart_id}|${b.titel ?? ""}|${g.von}|${g.bis}`;
     const z = sperrungen.get(schluessel) ?? {
-      ids: [], titel: b.title?.trim() || art, plaetze: [], von: g.von, bis: g.bis, art, rang: b.booking_types?.sort_order ?? 0, pos: [],
+      ids: [], titel: b.titel?.trim() || art, plaetze: [], von: g.von, bis: g.bis, art, rang: b.belegungsarten?.position ?? 0, pos: [],
     };
     z.ids.push(b.id);
-    z.plaetze.push(b.courts?.name ?? "Platz");
-    z.pos.push(b.courts?.position ?? 0);
+    z.plaetze.push(b.plaetze?.name ?? "Platz");
+    z.pos.push(b.plaetze?.position ?? 0);
     sperrungen.set(schluessel, z);
   }
   const gruppen = new Map<string, SperrungGruppe & { rang: number }>();

@@ -44,14 +44,14 @@ export function BuchungsRegeln({ werte, heute }: { werte: RegelWerte; heute: str
       fd.set(`typ:${key}`, typ);
       fd.set(`alt:${key}`, werte.roh[key] ?? "");
     };
-    setze("booking.lead_days", String(v.vorlauf), "integer");
-    setze("booking.max_open_bookings", String(v.offen), "integer");
-    setze("booking.opening_time", v.oeffnung, "time");
-    setze("booking.closing_time", v.schluss, "time");
-    setze("booking.slot_minutes", String(v.raster), "integer");
-    setze("booking.display_minutes", String(v.anzeige), "integer");
-    fd.set("euro:booking.guest_fee_cents", v.gastText);
-    fd.set("alt:booking.guest_fee_cents", werte.roh["booking.guest_fee_cents"] ?? "");
+    setze("buchung.vorlauf_tage", String(v.vorlauf), "ganzzahl");
+    setze("buchung.max_offen", String(v.offen), "ganzzahl");
+    setze("buchung.oeffnung", v.oeffnung, "uhrzeit");
+    setze("buchung.schluss", v.schluss, "uhrzeit");
+    setze("buchung.raster_minuten", String(v.raster), "ganzzahl");
+    setze("buchung.anzeige_minuten", String(v.anzeige), "ganzzahl");
+    fd.set("euro:buchung.gastgebuehr_cent", v.gastText);
+    fd.set("alt:buchung.gastgebuehr_cent", werte.roh["buchung.gastgebuehr_cent"] ?? "");
     starte(async () => {
       const r = await einstellungenSpeichern(fd);
       setMeldung({ ok: r.ok, text: r.meldung });

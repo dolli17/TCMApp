@@ -17,7 +17,7 @@ import { blatt } from "./verwaltung-hilfen";
 const SERIE = { platz: "Platz 6", von: "08:00", bis: "09:00" };
 
 /** Eine Buchungsart lässt sich nicht löschen: es bleibt bei dieser einen. */
-const BUCHUNGSART = { code: "zztest_art", name: "ZZTest Buchungsart" };
+const BUCHUNGSART = { schluessel: "zztest_art", name: "ZZTest Buchungsart" };
 
 function erfolg(page: Page): Locator {
   return page.locator(".hinweis.erfolg");
@@ -207,7 +207,7 @@ test.describe("Plätze und Buchungsarten", () => {
       await abschnitt.getByRole("button", { name: "Buchungsart", exact: true }).click();
       const neu = page.getByRole("dialog", { name: "Neue Buchungsart" });
       await expect(neu.getByRole("button", { name: "Speichern" })).toBeDisabled();
-      await neu.getByLabel("Code").fill(BUCHUNGSART.code);
+      await neu.getByLabel("Code").fill(BUCHUNGSART.schluessel);
       await neu.getByLabel("Name").fill(BUCHUNGSART.name);
       await neu.getByLabel("Wofür").selectOption("blocking");
       await neu.getByRole("button", { name: "Speichern" }).click();
@@ -219,7 +219,7 @@ test.describe("Plätze und Buchungsarten", () => {
     await zeile.getByRole("button", { name: / bearbeiten$/ }).click();
     const fenster = blatt(page);
     await expect(fenster.getByLabel("Code")).toBeDisabled();
-    await expect(fenster.getByLabel("Code")).toHaveValue(BUCHUNGSART.code);
+    await expect(fenster.getByLabel("Code")).toHaveValue(BUCHUNGSART.schluessel);
     await fenster.getByLabel("Name").fill(name);
     await fenster.getByLabel("Dauer in Minuten").fill("90");
     await fenster.getByLabel(/^Aktiv/).check();
@@ -310,21 +310,21 @@ test.describe("Veranstaltungen: Entwurf, Veröffentlichen, Abmelden", () => {
 
     // Nachtragen und wieder abmelden.
     await page.goto(adresse);
-    await page.getByLabel("Mitglied nachtragen").fill("Mitspiel, Mia");
+    await page.getByLabel("Mitglied nachtragen").fill("Block, Bernd");
     await page.getByRole("button", { name: "Anmelden", exact: true }).click();
     await expect(page.getByRole("status")).toContainText("Angemeldet", { timeout: 20_000 });
     const liste = page.getByRole("list", { name: "Teilnehmer" });
-    const zeile = liste.locator("> li").filter({ hasText: "Mia Mitspiel" });
+    const zeile = liste.locator("> li").filter({ hasText: "Bernd Block" });
     await expect(zeile).toHaveCount(1);
 
-    await zeile.getByLabel("Aktionen für Mitspiel, Mia").click();
-    await zeile.getByRole("menuitem", { name: "Mitspiel, Mia abmelden" }).click();
+    await zeile.getByLabel("Aktionen für Block, Bernd").click();
+    await zeile.getByRole("menuitem", { name: "Block, Bernd abmelden" }).click();
     await zeile.getByRole("button", { name: "Ja, abmelden" }).click();
     await expect(page.getByRole("status")).toContainText("Abgemeldet", { timeout: 20_000 });
     // Die Anmeldung bleibt als Beleg unter „Abgemeldet“ stehen, ohne Aktionen.
     await page.getByRole("navigation", { name: "Teilnehmer filtern" }).getByRole("button", { name: /^Abgemeldet/ }).click();
     await expect(zeile).toHaveCount(1);
-    await expect(zeile.getByLabel("Aktionen für Mitspiel, Mia")).toHaveCount(0);
+    await expect(zeile.getByLabel("Aktionen für Block, Bernd")).toHaveCount(0);
 
     // Aufräumen: absagen (löschen geht nach dem Veröffentlichen nicht mehr).
     await page.getByRole("button", { name: "Absagen" }).click();

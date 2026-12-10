@@ -1,11 +1,13 @@
 import Link from "next/link";
 import { TagImBlick } from "@/components/TagImBlick";
-import { berlinDay, translateDbError } from "@tcm/core";
-import { createServerSupabase, darfPlaetze, getCurrentMember } from "@/lib/supabase/server";
+import { berlinDay, buchungsregelnLesen, hatPlatzRechte, translateDbError } from "@tcm/core";
+import { handelndePerson, handelnAbgelehntBehandeln, supabaseFuerPerson } from "@/lib/person";
+import { ichHolen } from "@/lib/supabase/server";
 import { Belegungsplan, Legende } from "@/components/Belegungsplan";
 import { PlanAbo } from "@/components/PlanAbo";
 import { PlanSegmente } from "@/components/PlanSegmente";
 import { Fehlerzustand } from "@/components/Fehlerzustand";
+import { Leerzustand } from "@/components/Leerzustand";
 
 export const dynamic = "force-dynamic";
 
@@ -34,44 +36,49 @@ export default async function PlanSeite({
 }) {
   const { tag } = await searchParams;
   const datum = tag && /^\d{4}-\d{2}-\d{2}$/.test(tag) ? tag : berlinDay(new Date());
-  const supabase = await createServerSupabase();
 
-  const [
-    angemeldet,
-    [plaetzeRes, planRes, artenRes, einstellungRes, quotaRes, verzeichnisRes, meineRes, blockungsartenRes],
-  ] =
+  // Buchen dürfen nur Mitglieder. Maßgeblich ist, für wen gerade gehandelt
+  // wird: ein Elternteil ohne Mitgliedschaft bucht für sein Kind.
+  const angemeldet = await ichHolen();
+  const person = angemeldet ? await handelndePerson(angemeldet.ich) : null;
+  if (!person?.mitglied) {
+    return (
+      <div className="plaetze neu">
+        <header className="plan-kopf plaetze-kopf">
+          <div className="kopf-text">
+            <h1 className="pagetitle">Plätze</h1>
+          </div>
+        </header>
+        <Leerzustand
+          text="Plätze buchen können nur Mitglieder."
+          aktion={{ href: "/antrag", label: "Mitglied werden" }}
+        />
+      </div>
+    );
+  }
+
+  const supabase = await supabaseFuerPerson();
+  const [plaetzeRes, planRes, artenRes, regelnRes, quotaRes, verzeichnisRes, meineRes, blockungsartenRes] =
     await Promise.all([
-      getCurrentMember(),
-      Promise.all([
-      supabase.from("courts").select("id, name, short_name").eq("active", true).order("position"),
-      supabase.rpc("day_schedule", { p_date: datum }),
-      supabase
-        .from("booking_types")
-        .select("code, name, duration_minutes, requires_partner, min_players, max_players")
-        .eq("active", true)
-        .eq("applies_to", "booking")
-        .order("sort_order"),
-      supabase.rpc("booking_settings"),
-      supabase.rpc("my_booking_quota"),
-      supabase.rpc("member_directory", { p_query: "" }),
-      supabase.rpc("my_bookings", {}),
-      supabase
-        .from("booking_types")
-        .select("code, name")
-        .eq("active", true)
-        .eq("applies_to", "blocking")
-        .order("sort_order"),
-      ]),
+      supabase.rpc("plaetze_aktiv"),
+      supabase.rpc("tagesplan", { p_tag: datum }),
+      supabase.rpc("belegungsarten_aktiv", { p_sorte: "buchung" }),
+      supabase.rpc("buchungsregeln"),
+      supabase.rpc("mein_kontingent"),
+      supabase.rpc("verzeichnis", { p_suche: "" }),
+      supabase.rpc("meine_buchungen", {}),
+      supabase.rpc("belegungsarten_aktiv", { p_sorte: "sperrung" }),
     ]);
+  for (const r of [planRes, quotaRes, meineRes]) await handelnAbgelehntBehandeln(r.error);
 
-  const einstellungen = einstellungRes.data?.[0];
+  const einstellungen = buchungsregelnLesen(regelnRes.data);
   const quota = quotaRes.data?.[0];
 
   if (!einstellungen) {
     return (
       <Fehlerzustand
         titel="Die Buchungseinstellungen konnten nicht geladen werden."
-        text={einstellungRes.error ? translateDbError(einstellungRes.error) : undefined}
+        text={regelnRes.error ? translateDbError(regelnRes.error) : undefined}
       />
     );
   }
@@ -87,8 +94,8 @@ export default async function PlanSeite({
 
   // 0 heisst unbegrenzt. Die Regel bleibt in der Datenbank erhalten, damit der
   // Vorstand sie in knappen Zeiten wieder einschalten kann.
-  const belegt = quota?.used ?? 0;
-  const erlaubt = quota?.allowed ?? einstellungen.max_open_bookings;
+  const belegt = quota?.belegt ?? 0;
+  const erlaubt = quota?.erlaubt ?? einstellungen.maxOpenBookings;
   const unbegrenzt = erlaubt <= 0;
   const heute = berlinDay(new Date());
 
@@ -96,23 +103,23 @@ export default async function PlanSeite({
   // sie waere dauerhaft eine Zahl ohne Bezugsgroesse. Stattdessen steht unter
   // dem Kopf, wie viele eigene Termine noch bevorstehen.
   //
-  // Bewusst nicht quota.used: das zaehlt nur Buchungsarten mit
-  // counts_towards_quota. Fuer die Frage "was habe ich noch vor?" ist eine
+  // Bewusst nicht quota.belegt: das zaehlt nur Belegungsarten mit
+  // zaehlt_kontingent. Fuer die Frage "was habe ich noch vor?" ist eine
   // Buchung eine Buchung.
   const jetzt = Date.now();
   const aktiv = (meineRes.data ?? []).filter(
-    (b) => new Date(b.ends_at).getTime() > jetzt,
+    (b) => new Date(b.ende).getTime() > jetzt,
   ).length;
 
   // Die Kacheln reichen von heute bis zum letzten buchbaren Tag - dieselbe
-  // Zahl, gegen die create_booking prueft. Ein Tag ausserhalb (ueber die
+  // Zahl, gegen die buchung_anlegen prueft. Ein Tag ausserhalb (ueber die
   // Adresse erreicht) kommt dazu, damit die Auswahl sichtbar bleibt.
-  const tage = Array.from({ length: einstellungen.lead_days + 1 }, (_, i) => verschiebe(heute, i));
+  const tage = Array.from({ length: einstellungen.leadDays + 1 }, (_, i) => verschiebe(heute, i));
   if (!tage.includes(datum)) tage.unshift(datum);
-  const dauer = artenRes.data?.[0]?.duration_minutes ?? 60;
+  const dauer = artenRes.data?.[0]?.dauer_minuten ?? 60;
   const anzahlPlaetze = plaetzeRes.data?.length ?? 0;
-  const oeffnet = String(einstellungen.opening_time).slice(0, 2);
-  const schliesst = String(einstellungen.closing_time).slice(0, 2);
+  const oeffnet = einstellungen.openingTime.slice(0, 2);
+  const schliesst = einstellungen.closingTime.slice(0, 2);
 
   return (
     <div className="plaetze neu">
@@ -160,7 +167,7 @@ export default async function PlanSeite({
         })}
       </nav>
       <TagImBlick datum={datum} />
-        {datum < verschiebe(heute, einstellungen.lead_days) ? (
+        {datum < verschiebe(heute, einstellungen.leadDays) ? (
           <Link className="tag-pfeil" href={`/plan?tag=${verschiebe(datum, 1)}`} aria-label="Nächster Tag">
             <Pfeil />
           </Link>
@@ -206,20 +213,20 @@ export default async function PlanSeite({
         datum={datum}
         jetzt={new Date().toISOString()}
         plaetze={plaetzeRes.data ?? []}
-        belegungen={(planRes.data ?? []) as never}
+        belegungen={planRes.data ?? []}
         arten={artenRes.data ?? []}
         blockungsarten={blockungsartenRes.data ?? []}
         verzeichnis={verzeichnisRes.data ?? []}
-        meineId={angemeldet?.member?.id ?? null}
-        oeffnung={String(einstellungen.opening_time).slice(0, 5)}
-        schluss={String(einstellungen.closing_time).slice(0, 5)}
-        rasterMinuten={einstellungen.slot_minutes}
-        anzeigeMinuten={einstellungen.display_minutes}
+        meineId={person.id}
+        oeffnung={einstellungen.openingTime}
+        schluss={einstellungen.closingTime}
+        rasterMinuten={einstellungen.slotMinutes}
+        anzeigeMinuten={einstellungen.anzeigeMinuten}
         dauerMinuten={dauer}
-        vorlaufTage={einstellungen.lead_days}
+        vorlaufTage={einstellungen.leadDays}
         kontingentFrei={unbegrenzt ? null : Math.max(erlaubt - belegt, 0)}
-        gastgebuehrCents={einstellungen.guest_fee_cents ?? 0}
-        darfPlaetze={darfPlaetze(angemeldet?.roles ?? [])}
+        gastgebuehrCents={einstellungen.gastgebuehrCent}
+        darfPlaetze={hatPlatzRechte(angemeldet?.ich.rollen ?? [])}
       />
     </div>
   );
