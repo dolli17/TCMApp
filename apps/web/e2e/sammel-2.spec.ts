@@ -342,7 +342,7 @@ test.describe("W9 Jahr abrechnen", () => {
     expect(sqlWert(
       `select count(*) || ':' || sum(betrag_cent) from public.forderungen where art = 'arbeitsdienst' and zeitraum = '${vorjahr}'`,
       "Forderungen zählen",
-    )).toBe(`${anzahl}:${Number(summeText.replace(/[^\d]/g, ""))}`);
+    )).toBe(`${anzahl}:${Number((summeText ?? "").replace(/[^\d]/g, ""))}`);
 
     // Forderungen für die fehlenden Stunden, je Person mit Betrag und Text.
     const forderungen = sqlWert(
