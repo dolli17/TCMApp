@@ -73,12 +73,12 @@ begin
   v_id := public.buchung_anlegen(v_platz, s1, 'einzel', array[b.person_id]);
   v_doppel := public.buchung_anlegen(v_platz, s2, 'doppel', array[b.person_id, c.person_id, d.person_id]);
   return next throws_ok(format('select public.buchung_anlegen(%L, %L, ''einzel'')', v_platz, s3),
-    '22023', 'Für "Einzel" musst du mindestens einen Mitspieler angeben.', 'Eine Buchung ohne Mitspieler wird abgelehnt');
+    '22023', 'Für „Einzel“ musst du mindestens einen Mitspieler angeben.', 'Eine Buchung ohne Mitspieler wird abgelehnt');
   return next lives_ok(format('select public.buchung_anlegen(%L, %L, ''einzel'', ''{}''::uuid[], array[''Gast vom Nachbarverein''])',
                               v_platz, s3),
     'Ein Gast erfüllt die Mitspielerpflicht');
   return next throws_ok(format('select public.buchung_anlegen(%L, %L, ''doppel'', array[%L]::uuid[])', v_platz, s3 + interval '2 hours', b.person_id),
-    '22023', '"Doppel" braucht mindestens 3 Spieler.', 'Ein Doppel mit einem Mitspieler wird abgewiesen');
+    '22023', '„Doppel“ braucht mindestens 3 Spieler.', 'Ein Doppel mit einem Mitspieler wird abgewiesen');
   return next lives_ok(format('select public.buchung_anlegen(%L, %L, ''doppel'', array[%L]::uuid[], ''{}''::text[], true)',
                               v_platz, s3 + interval '2 hours', b.person_id),
     'mit Suche ist es erlaubt');
@@ -199,9 +199,9 @@ begin
   return next throws_ok(format('select public.buchung_anlegen(%L, %L, ''einzel'', ''{}''::uuid[], array[''Gast''])', v_fremd, s1),
     'P0002', 'Diesen Platz gibt es nicht.', 'ein unbekannter auch nicht');
   return next throws_ok(format('select public.buchung_anlegen(%L, %L, ''quatsch'')', v_still, s1),
-    '22023', 'Die Buchungsart "quatsch" gibt es nicht.', 'Eine unbekannte Art wird abgewiesen, mit Punkt, damit die Oberfläche sie zeigt');
+    '22023', 'Die Buchungsart „quatsch“ gibt es nicht.', 'Eine unbekannte Art wird abgewiesen, mit Punkt, damit die Oberfläche sie zeigt');
   return next throws_ok(format('select public.buchung_anlegen(%L, %L, ''training'')', v_still, s1),
-    '22023', 'Die Art "Training" ist eine Sperrung und kann nicht regulär gebucht werden.', 'eine Sperrungsart ebenso');
+    '22023', 'Die Art „Training“ ist eine Sperrung und kann nicht regulär gebucht werden.', 'eine Sperrungsart ebenso');
   perform set_config('role', 'postgres', true);
 end; $f$;
 
@@ -215,10 +215,10 @@ begin
   perform tests.act_as(a.auth_id);
   return next throws_ok(
     format('select public.buchung_anlegen(%L, %L, ''doppel'', array[%L]::uuid[], ''{}''::text[], null)', v_platz, s1, b.person_id),
-    '22023', '"Doppel" braucht mindestens 3 Spieler.', 'p_sucht leer umgeht die Mindestbesetzung nicht');
+    '22023', '„Doppel“ braucht mindestens 3 Spieler.', 'p_sucht leer umgeht die Mindestbesetzung nicht');
   return next throws_ok(
     format('select public.buchung_anlegen(%L, %L, ''einzel'', ''{}''::uuid[], ''{}''::text[], null)', v_platz, s1),
-    '22023', 'Für "Einzel" musst du mindestens einen Mitspieler angeben.', 'auch nicht die Mitspielerpflicht');
+    '22023', 'Für „Einzel“ musst du mindestens einen Mitspieler angeben.', 'auch nicht die Mitspielerpflicht');
   perform set_config('role', 'postgres', true);
 end; $f$;
 

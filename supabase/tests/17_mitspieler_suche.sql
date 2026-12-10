@@ -171,7 +171,7 @@ begin
 
   perform tests.act_as(a.auth_id);
   return next throws_ok(format('select public.buchung_suche_setzen(%L, false)', v_id),
-    '23514', 'Ohne Suche braucht "Doppel" mindestens 3 Spieler. Trage Mitspieler ein oder storniere die Buchung.',
+    '23514', 'Ohne Suche braucht „Doppel“ mindestens 3 Spieler. Trage Mitspieler ein oder storniere die Buchung.',
     'Suche ausschalten bei zu wenigen Spielern wird abgewiesen');
   perform public.buchung_mitspieler_setzen(v_id, array[b.person_id, c.person_id]);
   return next lives_ok(format('select public.buchung_suche_setzen(%L, false)', v_id), 'Mit drei Spielern geht es');
@@ -513,9 +513,9 @@ begin
   perform tests.act_as(a.auth_id);
   perform public.buchung_mitspieler_setzen(v_id, array[c.person_id]);
   return next throws_ok(format('select public.buchung_mitspieler_setzen(%L, ''{}''::uuid[])', v_id),
-    '22023', 'Für "Einzel" musst du mindestens einen Mitspieler angeben.', 'Der letzte Mitspieler lässt sich nicht einfach entfernen');
+    '22023', 'Für „Einzel“ musst du mindestens einen Mitspieler angeben.', 'Der letzte Mitspieler lässt sich nicht einfach entfernen');
   return next throws_ok(format('select public.buchung_mitspieler_setzen(%L, array[%L]::uuid[])', v_doppel, b.person_id),
-    '22023', '"Doppel" braucht mindestens 3 Spieler.', 'Ein Doppel lässt sich nicht auf zwei Spieler zusammenstreichen');
+    '22023', '„Doppel“ braucht mindestens 3 Spieler.', 'Ein Doppel lässt sich nicht auf zwei Spieler zusammenstreichen');
   return next throws_ok(format('select public.buchung_mitspieler_setzen(%L, array[%L]::uuid[])', v_id, a.person_id),
     '22023', 'Der Bucher ist schon dabei und muss nicht als Mitspieler eingetragen werden.', 'Der Bucher steht nicht in der Liste');
   return next lives_ok(format('select public.buchung_mitspieler_setzen(%L, array[%L, %L]::uuid[])', v_doppel, b.person_id, c.person_id),
