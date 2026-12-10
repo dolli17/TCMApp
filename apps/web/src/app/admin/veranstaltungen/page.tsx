@@ -1,7 +1,6 @@
 import Link from "next/link";
-import { EVENT_KIND_LABEL, eventReiter, eventStatusMarke, type EventKind } from "@tcm/core";
+import { EVENT_KIND_LABEL, eventReiter, eventStatusMarke, type EventKind, type VerwaltungEvent } from "@tcm/core";
 import { createServerSupabase } from "@/lib/supabase/server";
-import { alsEvent } from "@/lib/veranstaltungen";
 import { Leerzustand } from "@/components/Leerzustand";
 
 export const dynamic = "force-dynamic";
@@ -17,9 +16,9 @@ const ARTEN: { wert: EventKind | ""; label: string }[] = [
   { wert: "", label: "Alle Arten" },
   { wert: "fest", label: "Feste" },
   { wert: "termin", label: "Termine" },
-  { wert: "arbeitsdienst", label: "Arbeitsdienst" },
+  { wert: "arbeitseinsatz", label: "Arbeitsdienst" },
 ];
-const ART_MARKE: Record<EventKind, string> = { fest: "gelb", termin: "blau", arbeitsdienst: "gruen" };
+const ART_MARKE: Record<EventKind, string> = { fest: "gelb", termin: "blau", arbeitseinsatz: "gruen" };
 
 const BERLIN = "Europe/Berlin";
 const MONAT = new Intl.DateTimeFormat("de-DE", { month: "short", timeZone: BERLIN });
@@ -42,15 +41,15 @@ export default async function VeranstaltungenSeite({
   const art = ARTEN.some((a) => a.wert === p.art) ? (p.art as EventKind | "") : "";
 
   const supabase = await createServerSupabase();
-  const { data, error } = await supabase.rpc("event_verwaltung");
+  const { data, error } = await supabase.rpc("veranstaltungen_uebersicht");
   const jetzt = new Date();
-  const alle = (data ?? []).map(alsEvent);
-  const reiterVon = (e: (typeof alle)[number]): Reiter =>
-    e.status === "cancelled" ? "abgesagt" : eventReiter(e, jetzt);
+  const alle: VerwaltungEvent[] = data ?? [];
+  const reiterVon = (e: VerwaltungEvent): Reiter =>
+    e.stand === "abgesagt" ? "abgesagt" : eventReiter(e, jetzt);
 
-  const sichtbar = alle.filter((e) => reiterVon(e) === reiter && (art === "" || e.kind === art));
+  const sichtbar = alle.filter((e) => reiterVon(e) === reiter && (art === "" || e.art === art));
   if (reiter === "vergangen" || reiter === "abgesagt") sichtbar.reverse();
-  const anzahl = (r: Reiter) => alle.filter((e) => reiterVon(e) === r && (art === "" || e.kind === art)).length;
+  const anzahl = (r: Reiter) => alle.filter((e) => reiterVon(e) === r && (art === "" || e.art === art)).length;
   const link = (r: Reiter, a: string) => {
     const q = new URLSearchParams();
     if (r !== "kommend") q.set("reiter", r);
@@ -101,15 +100,15 @@ export default async function VeranstaltungenSeite({
       ) : (
         <ul className="va-tabelle" aria-label="Veranstaltungen">
           {sichtbar.map((e) => {
-            const d = new Date(e.starts_at);
+            const d = new Date(e.beginn);
             const marke = eventStatusMarke(e, jetzt);
-            const voll = e.max_participants !== null && e.personen >= e.max_participants;
-            const status = e.status === "published" && !voll && marke.text !== "Abgeschlossen" && marke.text !== "Läuft"
+            const voll = e.plaetze !== null && e.personen >= e.plaetze;
+            const status = e.stand === "veroeffentlicht" && !voll && marke.text !== "Abgeschlossen" && marke.text !== "Läuft"
               ? { text: "veröffentlicht", ton: "gruen" }
-              : voll && e.status === "published"
+              : voll && e.stand === "veroeffentlicht"
                 ? { text: e.warteliste > 0 ? `voll · ${e.warteliste} warten` : "voll", ton: "gelb" }
                 : marke;
-            const anteil = e.max_participants ? Math.min(1, e.personen / e.max_participants) : 0;
+            const anteil = e.plaetze ? Math.min(1, e.personen / e.plaetze) : 0;
             return (
               <li key={e.id}>
                 <Link href={`/admin/veranstaltungen/${e.id}`}>
@@ -118,15 +117,15 @@ export default async function VeranstaltungenSeite({
                     <b>{TAG.format(d)}</b>
                   </span>
                   <span className="va-text">
-                    <b>{e.title}</b>
-                    <small>{WANN.format(d).replace("., ", ", ")} · {UHR.format(d)}{e.location ? ` · ${e.location}` : ""}</small>
+                    <b>{e.titel}</b>
+                    <small>{WANN.format(d).replace("., ", ", ")} · {UHR.format(d)}{e.ort ? ` · ${e.ort}` : ""}</small>
                   </span>
-                  <span className={`art-marke ${ART_MARKE[e.kind]}`}>{EVENT_KIND_LABEL[e.kind]}</span>
+                  <span className={`art-marke ${ART_MARKE[e.art]}`}>{EVENT_KIND_LABEL[e.art]}</span>
                   <span className="va-anmeldung">
-                    {e.registration_enabled ? (
+                    {e.mit_anmeldung ? (
                       <>
-                        <span className="tnum"><b>{e.personen}{e.max_participants ? ` / ${e.max_participants}` : ""}</b> angemeldet</span>
-                        {e.max_participants ? (
+                        <span className="tnum"><b>{e.personen}{e.plaetze ? ` / ${e.plaetze}` : ""}</b> angemeldet</span>
+                        {e.plaetze ? (
                           <span className="balken" aria-hidden="true"><i style={{ width: `${anteil * 100}%` }} /></span>
                         ) : null}
                       </>

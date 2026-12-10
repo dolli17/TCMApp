@@ -5,24 +5,23 @@ import { VerwaltungsKopf } from "@/components/VerwaltungsKopf";
 import { translateDbError } from "@tcm/core";
 import { Fehlerzustand } from "@/components/Fehlerzustand";
 
-const MONAT = new Intl.DateTimeFormat("de-DE", { month: "long", year: "numeric" });
+const MONAT = new Intl.DateTimeFormat("de-DE", { month: "long", year: "numeric", timeZone: "UTC" });
 
 /**
- * Was bei der Abrechnung als Naechstes dran ist - abgelesen am Stand der
- * Monate (open -> closed -> charged -> angekuendigt), aeltester zuerst. Die
- * Knoepfe dazu stehen unveraendert in der Monatskarte.
+ * Was bei der Abrechnung als Nächstes dran ist, ältester Monat zuerst. Das
+ * Abrechnen selbst übernimmt der Monatslauf; von Hand bleibt das Einziehen.
  */
 function naechsterSchritt(monate: MonatZeile[], heute: string): { titel: string; text: string } {
-  const jetzt = Number(heute.slice(0, 4)) * 12 + Number(heute.slice(5, 7));
-  const name = (m: MonatZeile) => MONAT.format(new Date(m.year, m.month - 1, 1));
-  const aelteste = [...monate].sort((a, b) => a.year * 12 + a.month - (b.year * 12 + b.month));
+  const zahl = (monat: string) => Number(monat.slice(0, 4)) * 12 + Number(monat.slice(5, 7));
+  const jetzt = zahl(heute);
+  const name = (m: MonatZeile) => MONAT.format(new Date(`${m.monat.slice(0, 10)}T12:00:00Z`));
+  const aelteste = [...monate].sort((a, b) => zahl(a.monat) - zahl(b.monat));
   for (const m of aelteste) {
-    // Ein Schritt (TCM-66): Abrechnen schließt einen offenen Monat gleich mit.
-    if ((m.status === "open" && m.year * 12 + m.month < jetzt) || m.status === "closed") {
-      return { titel: `${name(m)} abrechnen`, text: "Der Monat ist vorbei. Abrechnen macht daraus Forderungen je Mitglied; danach nimmt die Theke für ihn nichts mehr an." };
+    if (!m.abgerechnet_am && zahl(m.monat) < jetzt) {
+      return { titel: `${name(m)} wird abgerechnet`, text: "Der Monat ist vorbei. Der Monatslauf macht daraus Forderungen je Mitglied; danach nimmt die Theke für ihn nichts mehr an." };
     }
-    if (m.status === "charged" && m.offen > 0) {
-      return { titel: `${name(m)} einziehen`, text: `${m.offen} Forderungen sind noch nicht eingezogen. Als Nächstes: Einzug vorbereiten – er kündigt an und legt die Lastschrift an.` };
+    if (m.abgerechnet_am && m.offen > 0) {
+      return { titel: `${name(m)} einziehen`, text: `${m.offen} Forderungen sind noch nicht eingezogen. Sie gehen mit dem nächsten Einzug.` };
     }
   }
   return { titel: "Alles abgerechnet", text: "Der laufende Monat wird nach seinem Ende abgerechnet." };
@@ -36,9 +35,9 @@ export const dynamic = "force-dynamic";
  */
 export default async function GetraenkemonateSeite() {
   const supabase = await createServerSupabase();
-  const monateRes = await supabase.rpc("billing_period_overview", { p_limit: 12 });
+  const monateRes = await supabase.rpc("getraenkemonate", { p_anzahl: 12 });
 
-  const monate = (monateRes.data ?? []) as unknown as MonatZeile[];
+  const monate: MonatZeile[] = monateRes.data ?? [];
   const heute = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Berlin" }).format(new Date());
   const schritt = naechsterSchritt(monate, heute);
 

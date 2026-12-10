@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { translateDbError } from "@tcm/core";
+import { translateDbError, type Database } from "@tcm/core";
 import { createServerSupabase } from "@/lib/supabase/server";
 
 export interface AktionsErgebnis {
@@ -10,9 +10,8 @@ export interface AktionsErgebnis {
 }
 
 /**
- * Auf drink_items und drink_prices gibt es nur `grant select` - auch für
- * Admins. Alles Schreibende läuft deshalb über SECURITY-DEFINER-RPCs, genau
- * wie bei den Plätzen.
+ * In getraenke und getraenkepreise schreibt kein Client. Alles Schreibende
+ * läuft über SECURITY-DEFINER-RPCs, genau wie bei den Plätzen.
  */
 
 /**
@@ -32,20 +31,19 @@ export async function getraenkSpeichern(daten: {
   id: string | null;
   name: string;
   beschreibung: string;
-  art: "drink" | "food" | "other";
+  art: Database["public"]["Enums"]["getraenkekategorie"];
   preisCents: number | null;
 }): Promise<AktionsErgebnis> {
   const supabase = await createServerSupabase();
 
-  const { error } = await supabase.rpc("upsert_drink_item", {
+  const { error } = await supabase.rpc("getraenk_speichern", {
     // Beim Anlegen gibt es noch keine Id; die Funktion nimmt null als
-    // "neu anlegen", der generierte Typ kennt aber nur string.
+    // "neu anlegen", der erzeugte Typ kennt aber nur string.
     p_id: daten.id as string,
     p_name: daten.name,
-    p_description: daten.beschreibung,
-    p_category: daten.art,
-    p_price_cents: daten.preisCents ?? undefined,
-    p_sort_order: undefined,
+    p_beschreibung: daten.beschreibung,
+    p_kategorie: daten.art,
+    p_preis_cent: daten.preisCents ?? undefined,
   });
 
   if (error) return { ok: false, meldung: translateDbError(error) };
@@ -61,17 +59,17 @@ export async function preisSetzen(daten: {
 }): Promise<AktionsErgebnis> {
   const supabase = await createServerSupabase();
 
-  const { data, error } = await supabase.rpc("set_drink_price", {
-    p_item_id: daten.itemId,
-    p_price_cents: daten.preisCents,
-    p_valid_from: daten.gueltigAb ?? undefined,
+  const { data, error } = await supabase.rpc("getraenkepreis_setzen", {
+    p_getraenk: daten.itemId,
+    p_preis_cent: daten.preisCents,
+    p_gueltig_ab: daten.gueltigAb ?? undefined,
   });
 
   if (error) return { ok: false, meldung: translateDbError(error) };
 
   frisch();
 
-  // Die RPC gibt zurück, wie viele Buchungen im offenen Zeitraum den alten
+  // Die RPC gibt zurück, wie viele nicht abgerechnete Entnahmen den alten
   // Preis behalten. Das ist die Frage, die sich der Vorstand beim Ändern
   // stellt - deshalb steht die Antwort in der Meldung und nicht im Kleingedruckten.
   const alt = typeof data === "number" ? data : 0;
@@ -103,9 +101,9 @@ export async function geplantenPreisEntfernen(
 ): Promise<AktionsErgebnis> {
   const supabase = await createServerSupabase();
 
-  const { error } = await supabase.rpc("remove_drink_price", {
-    p_item_id: itemId,
-    p_valid_from: gueltigAb,
+  const { error } = await supabase.rpc("getraenkepreis_entfernen", {
+    p_getraenk: itemId,
+    p_gueltig_ab: gueltigAb,
   });
 
   if (error) return { ok: false, meldung: translateDbError(error) };
@@ -120,9 +118,9 @@ export async function getraenkUmschalten(
 ): Promise<AktionsErgebnis> {
   const supabase = await createServerSupabase();
 
-  const { data, error } = await supabase.rpc("set_drink_item_active", {
+  const { data, error } = await supabase.rpc("getraenk_aktiv_setzen", {
     p_id: id,
-    p_active: aktiv,
+    p_aktiv: aktiv,
   });
 
   if (error) return { ok: false, meldung: translateDbError(error) };
@@ -144,7 +142,7 @@ export async function getraenkUmschalten(
 export async function getraenkeSortieren(ids: string[]): Promise<AktionsErgebnis> {
   const supabase = await createServerSupabase();
 
-  const { error } = await supabase.rpc("reorder_drink_items", { p_ids: ids });
+  const { error } = await supabase.rpc("getraenke_sortieren", { p_ids: ids });
   if (error) return { ok: false, meldung: translateDbError(error) };
 
   frisch();

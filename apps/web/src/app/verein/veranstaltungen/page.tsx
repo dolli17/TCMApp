@@ -1,7 +1,8 @@
-import { eventDatumKachel, eventKartenZeit, eventMonatsGruppen, eventVorbei, translateDbError } from "@tcm/core";
+import {
+  eventDatumKachel, eventKartenZeit, eventMonatsGruppen, eventVorbei, translateDbError, type MitgliedEvent,
+} from "@tcm/core";
 import Link from "next/link";
-import { createServerSupabase } from "@/lib/supabase/server";
-import { alsMitgliedEvent } from "@/lib/veranstaltungen";
+import { handelnAbgelehntBehandeln, supabaseFuerPerson } from "@/lib/person";
 import { EventZeile } from "@/components/EventZeile";
 import { Gruppe, GruppenZeile } from "@/components/Gruppe";
 import { VereinSegmente } from "@/components/VereinSegmente";
@@ -15,7 +16,7 @@ export const dynamic = "force-dynamic";
  * Kommendes in Gruppen je Monat, darunter die Zeile „Vergangene
  * Veranstaltungen“ (?vergangen=1). Arbeitsdienste stehen wie im Board mit in
  * der Liste und zusätzlich im eigenen Reiter. Entwürfe liefert
- * events_fuer_mitglied gar nicht erst.
+ * veranstaltungen_fuer_mich gar nicht erst. Gelesen für die handelnde Person.
  */
 export default async function VeranstaltungenSeite({
   searchParams,
@@ -23,14 +24,15 @@ export default async function VeranstaltungenSeite({
   searchParams: Promise<{ vergangen?: string }>;
 }) {
   const vergangen = (await searchParams).vergangen === "1";
-  const supabase = await createServerSupabase();
-  const { data, error } = await supabase.rpc("events_fuer_mitglied");
+  const supabase = await supabaseFuerPerson();
+  const { data, error } = await supabase.rpc("veranstaltungen_fuer_mich");
+  await handelnAbgelehntBehandeln(error);
   const jetzt = new Date();
   // Wie im Board stehen Arbeitsdienste mit in der Liste, rechts mit ihren Stunden.
-  const liste = (data ?? []).map(alsMitgliedEvent);
+  const liste: MitgliedEvent[] = data ?? [];
   const gruppen = eventMonatsGruppen(liste, jetzt, vergangen);
   // Seitenspalte am Rechner (Board Veranstaltungen): wofür ich angemeldet bin
-  const meine = liste.filter((e) => e.mein_status === "registered" && e.status !== "cancelled" && !eventVorbei(e, jetzt));
+  const meine = liste.filter((e) => e.mein_stand === "angemeldet" && e.stand !== "abgesagt" && !eventVorbei(e, jetzt));
 
   return (
     <div className="verein-veranstaltungen verein neu">
@@ -83,12 +85,12 @@ export default async function VeranstaltungenSeite({
             ) : (
               <ul className="meine-anmeldungen">
                 {meine.map((e) => {
-                  const k = eventDatumKachel(e.starts_at);
+                  const k = eventDatumKachel(e.beginn);
                   return (
                     <li key={e.id}>
                       <Link href={`/verein/veranstaltungen/${e.id}`}>
                         <span className="mini-kachel" aria-hidden="true"><small>{k.monat}</small><b>{k.tag}</b></span>
-                        <span className="titel"><b>{e.title}</b><small>{eventKartenZeit(e)}</small></span>
+                        <span className="titel"><b>{e.titel}</b><small>{eventKartenZeit(e)}</small></span>
                       </Link>
                     </li>
                   );
