@@ -1,6 +1,6 @@
 # Begriffe in der Oberfläche
 
-Stand: 10.12.2026 (U7, U11, TCM-65, Umbau W3). Web und App nennen dieselbe Sache gleich. Wer einen neuen Text schreibt, nimmt den Begriff aus der linken Spalte.
+Stand: 10.12.2026 (U7, U11, TCM-65, Umbau W3, Umbau Teil 21). Web und App nennen dieselbe Sache gleich. Wer einen neuen Text schreibt, nimmt den Begriff aus der linken Spalte.
 
 ## Bereiche
 
@@ -25,6 +25,9 @@ Stand: 10.12.2026 (U7, U11, TCM-65, Umbau W3). Web und App nennen dieselbe Sache
 | **Zurück zu mir** | Der Knopf im Hinweis, der wieder für die eigene Person handelt. | Abmelden, Wechseln |
 | **Mitgliedschaft kündigen** | Eintrag und Seite im Konto, solange eine Mitgliedschaft läuft. Die Kündigung gilt zum Jahresende, der Vorstand bestätigt sie; bis dahin „Kündigung zurücknehmen“. | Austritt beantragen, Kündigung beantragen |
 | **Konto löschen** | Derselbe Eintrag ohne laufende Mitgliedschaft: löscht den Zugang, nicht die Daten, die der Verein aufbewahren muss. | Account löschen |
+| **Antrag zurückziehen** | Knopf unter dem eigenen offenen Antrag (`/antrag`), mit Rückfrage. Nur wer den Antrag gestellt hat, und nur solange der Vorstand nicht entschieden hat. | Antrag löschen, stornieren |
+| **Zugang pausieren** | Schalter im Konto eines Elternteils, wenn ein minderjähriges Kind gewählt ist: Das Kind kann sich nicht mehr anmelden, bis der Schalter wieder aus ist. | Zugang sperren (das ist die Verwaltung), deaktivieren |
+| **Wieder aufnehmen** | Knopf und Blatt in der Akte eines Ausgetretenen: neue Mitgliedschaft mit Beginn, Beitragsart und Zahler. | Reaktivieren, Wiedereintritt (als Knopf) |
 
 ## Rollen
 
@@ -44,6 +47,12 @@ Stand: 10.12.2026 (U7, U11, TCM-65, Umbau W3). Web und App nennen dieselbe Sache
 | **Abrechnen** | Aus einer Quelle (Getränkemonat, Jahresbeiträge, Arbeitsdienst) Forderungen erzeugen. Bucht noch nichts ab. | Forderungen erzeugen, Monat schließen |
 | **Einzug** | Ein Lauf mit Abbuchungstag, von „Angekündigt“ bis „Abgeschlossen“. Auch der Reiter und die Liste in den Finanzen heißen „Einzüge“. Die einzelne Abbuchung darin bleibt eine „Lastschrift“. | Batch, Lastschriftlauf, Lastschriften (als Name eines Reiters) |
 | **bisheriges Vereinsprogramm eBuSy** | Woher Gläubiger-ID und alte Mandate stammen. | eBuSy-Backend |
+| **Person** (bei Forderungen) | Feld und Suche in „Forderung anlegen“ und in der Tabelle der Forderungen: Forderungen gehen an jede Person, auch ohne Mitgliedschaft. | Mitglied |
+| **Stand der Beiträge** | Die Karte unter „Beitragslauf …“: was zum heutigen Tag an Beiträgen fehlt, mit „Jetzt nachziehen“. | Forderungen erzeugen |
+| **Monatslauf jetzt starten** | Notweg in den Getränkemonaten, mit Rückfrage: startet von Hand, was sonst nachts läuft. | Monatslauf ausführen, Cron |
+| **Ohne Mandat** | Kachel und Ansicht in den Mitgliedern: wer zahlen muss und kein aktives Mandat hat. | Kein Mandat (als Titel), Mandat fehlt |
+| **Noch kein Mandat – der Vorstand meldet sich.** | Satz im Konto, wo ein aktives Mandat fehlt (Bank, Abrechnung). | Es liegt noch kein SEPA-Mandat vor, Noch kein Mandat erteilt |
+| **Die Lastschrift ist noch nicht eingerichtet. Bitte wende dich an den Vorstand.** | Satz im Onboarding, wenn der Mandatstext fehlt (Gläubigerdaten unvollständig). | Die Gläubigerdaten des Vereins fehlen noch |
 | **Beträge in Euro** | Eingaben und Anzeigen immer in Euro („15,00“). Cent gibt es nur in der Datenbank. | Angaben in Cent |
 
 ## Einstellungen
