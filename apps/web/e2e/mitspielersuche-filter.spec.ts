@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
-import { createClient } from "@supabase/supabase-js";
-import { alsListendatum, anmelden, NUTZER, oeffneFreieStunde, PASSWORT, tagIn, gebuchtFertig } from "./hilfen";
+import { alsListendatum, anmelden, NUTZER, oeffneFreieStunde, tagIn, gebuchtFertig } from "./hilfen";
+import { alsKonto } from "./verwaltung-hilfen";
 
 /**
  * Mitspielersuche mit „Nur für …“ (Vereinsentscheidung vom 02.11.2026).
@@ -31,17 +31,6 @@ function offeneKarte(page: Page) {
 }
 
 /** Ein Client mit der Sitzung eines Testkontos, wie die App ihn hat. */
-async function clientAls(email: string) {
-  const supabase = createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL ?? "",
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "",
-    { auth: { persistSession: false } },
-  );
-  const { error } = await supabase.auth.signInWithPassword({ email, password: PASSWORT });
-  expect(error).toBeNull();
-  return supabase;
-}
-
 async function oeffneBuchung(page: Page) {
   await page.goto(`/plan?tag=${TAG}`);
   await page.getByRole("button", { name: `Buchung ${ZEIT} auf ${PLATZ} verwalten` }).click();
@@ -87,14 +76,14 @@ test.describe("Mitspielersuche mit Filter", () => {
     await expect(offeneKarte(page)).toHaveCount(0);
 
     // ... und buchung_mitspielen lehnt mit verständlichem Text ab.
-    const admin = await clientAls(NUTZER.admin);
+    const admin = await alsKonto(NUTZER.admin);
     const { data: offen, error: offenFehler } = await admin.rpc("offene_spiele", {});
     expect(offenFehler).toBeNull();
     const buchung = (offen ?? []).find(
       (o) => o.platz_name === PLATZ && o.fuer === "maennlich" && o.beginn.startsWith(TAG),
     );
     expect(buchung, "die eingeschränkte Suche des Admins").toBeTruthy();
-    const mitglied = await clientAls(NUTZER.mitglied);
+    const mitglied = await alsKonto(NUTZER.mitglied);
     const { error: abgelehnt } = await mitglied.rpc("buchung_mitspielen", { p_id: buchung!.belegung_id });
     expect(abgelehnt?.message).toContain("Diese Suche richtet sich an andere Spieler");
 

@@ -135,5 +135,4 @@ test.describe("Lesbarkeit und Bedienung (TCM-90)", () => {
     const l = (await liste.boundingBox())!;
     expect(l.y).toBeGreaterThanOrEqual(f.y + f.height);
   });
-  });
 });

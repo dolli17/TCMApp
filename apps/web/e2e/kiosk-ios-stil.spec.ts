@@ -58,8 +58,8 @@ test.describe("Kiosk im neuen Design (TCM-45)", () => {
 
     const spalten = [page.locator(".kiosk-wer"), page.locator(".kiosk-was"), page.locator(".kiosk-eintragen")];
     const boxen = await Promise.all(spalten.map((s) => s.boundingBox()));
-    expect(boxen.every(Boolean)).toBe(true);
-    const [wer, was, eintragen] = boxen.map((b) => b!);
+    const [wer, was, eintragen] = boxen;
+    if (!wer || !was || !eintragen) throw new Error("Eine der drei Spalten fehlt");
     expect(wer.x + wer.width).toBeLessThanOrEqual(was.x);
     expect(was.x + was.width).toBeLessThanOrEqual(eintragen.x);
     // Alle drei passen ohne Scrollen auf den Schirm
