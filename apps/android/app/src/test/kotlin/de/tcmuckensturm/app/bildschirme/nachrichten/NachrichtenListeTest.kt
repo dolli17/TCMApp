@@ -1,7 +1,6 @@
 package de.tcmuckensturm.app.bildschirme.nachrichten
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
@@ -14,7 +13,6 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import de.tcmuckensturm.app.bildschirme.konto.LocalZuMannschaft
 import de.tcmuckensturm.app.daten.Benachrichtigung
 import de.tcmuckensturm.app.theme.TcmTheme
 import de.tcmuckensturm.kern.NotificationSymbol
@@ -42,36 +40,32 @@ class NachrichtenListeTest {
     private val jetzt = Instant.parse("2026-10-29T11:00:00Z")
 
     private val storno = Benachrichtigung(
-        id = "n1", kind = "booking_cancelled", title = "Buchung storniert", body = "Platz 1, Fr 18:00",
-        createdAt = "2026-10-29T10:55:00+00:00",
+        id = "n1", art = "buchung_storniert", gruppe = "buchung", titel = "Buchung storniert", text = "Platz 1, Fr 18:00",
+        angelegtAm = "2026-10-29T10:55:00+00:00",
     )
     private val fest = Benachrichtigung(
-        id = "n2", kind = "event_published", title = "Sommerfest", body = "Jetzt anmelden", eventId = "e1",
-        createdAt = "2026-10-28T09:00:00+00:00", readAt = "2026-10-28T10:00:00+00:00",
+        id = "n2", art = "veranstaltung_neu", gruppe = "veranstaltung", titel = "Sommerfest", text = "Jetzt anmelden", veranstaltungId = "e1",
+        angelegtAm = "2026-10-28T09:00:00+00:00", gelesenAm = "2026-10-28T10:00:00+00:00",
     )
     private val einladung = Benachrichtigung(
-        id = "n3", kind = "team_invited", title = "Einladung in die Herren 40", body = "Erik lädt dich ein",
-        createdAt = "2026-10-26T09:00:00+00:00",
+        id = "n3", art = "kuendigung_bestaetigt", gruppe = "mitgliedschaft", titel = "Kündigung bestätigt", text = "Zum 31.12.2026",
+        angelegtAm = "2026-10-26T09:00:00+00:00",
     )
     private val alt = Benachrichtigung(
-        id = "n4", kind = "charge_created", title = "Neue Forderung", body = null,
-        createdAt = "2026-09-01T09:00:00+00:00", readAt = "2026-09-02T09:00:00+00:00",
+        id = "n4", art = "forderung_neu", gruppe = "geld", titel = "Neue Forderung", text = null,
+        angelegtAm = "2026-09-01T09:00:00+00:00", gelesenAm = "2026-09-02T09:00:00+00:00",
     )
 
     private val veranstaltungen = mutableListOf<String>()
-    private var mannschaft = 0
 
-    private fun zeige(mitMannschaft: Boolean = true, inhalt: @Composable () -> Unit) {
-        val zuMannschaft: (() -> Unit)? = if (mitMannschaft) ({ mannschaft++ }) else null
+    private fun zeige(inhalt: @Composable () -> Unit) {
         compose.setContent {
-            TcmTheme(dunkel = false) {
-                CompositionLocalProvider(LocalZuMannschaft provides zuMannschaft) { inhalt() }
-            }
+            TcmTheme(dunkel = false) { inhalt() }
         }
     }
 
-    private fun liste(nachrichten: List<Benachrichtigung>, alleGesehen: Boolean = false, mitMannschaft: Boolean = true) =
-        zeige(mitMannschaft) { NachrichtenListe(nachrichten, alleGesehen, jetzt) { veranstaltungen += it } }
+    private fun liste(nachrichten: List<Benachrichtigung>, alleGesehen: Boolean = false) =
+        zeige { NachrichtenListe(nachrichten, alleGesehen, jetzt) { veranstaltungen += it } }
 
     @Test
     fun leer() {
@@ -102,37 +96,25 @@ class NachrichtenListeTest {
         liste(listOf(storno, fest, einladung, alt))
         compose.onNodeWithContentDescription("Neu: Buchung storniert. Platz 1, Fr 18:00. vor 5 Min.").assertHasNoClickAction()
         compose.onNodeWithContentDescription("Sommerfest. Jetzt anmelden. gestern. Öffnet die Veranstaltung").assertHasClickAction()
-        compose.onNodeWithContentDescription("Neu: Einladung in die Herren 40. Erik lädt dich ein. Mo. Öffnet die Mannschaft")
-            .assertHasClickAction()
+        compose.onNodeWithContentDescription("Neu: Kündigung bestätigt. Zum 31.12.2026. Mo").assertHasNoClickAction()
         compose.onNodeWithContentDescription("Neue Forderung. . 01.09.").assertHasNoClickAction()
     }
 
     @Test
-    fun tippenFuehrtZurVeranstaltungOderMannschaft() {
+    fun tippenFuehrtZurVeranstaltung() {
         liste(listOf(storno, fest, einladung))
         compose.onNode(hasContentDescription("Sommerfest", substring = true)).performClick()
         assertEquals(listOf("e1"), veranstaltungen)
-        assertEquals(0, mannschaft)
-        compose.onNode(hasContentDescription("Einladung in die Herren 40", substring = true)).performClick()
-        assertEquals(1, mannschaft)
-        assertEquals(listOf("e1"), veranstaltungen)
+        // Ohne Veranstaltung fuehrt eine Zeile nirgendwohin (notificationZiel).
+        compose.onNode(hasContentDescription("Kündigung bestätigt", substring = true)).assertHasNoClickAction()
     }
 
-    /** Nennt eine Mannschaftsnachricht eine Veranstaltung, geht die Veranstaltung vor. */
+    /** Nennt eine Nachricht eine Veranstaltung, oeffnet das Tippen sie, gleich welcher Art. */
     @Test
     fun veranstaltungGehtVor() {
-        liste(listOf(einladung.copy(eventId = "e7")))
+        liste(listOf(einladung.copy(veranstaltungId = "e7")))
         compose.onNode(hasContentDescription("Öffnet die Veranstaltung", substring = true)).performClick()
         assertEquals(listOf("e7"), veranstaltungen)
-        assertEquals(0, mannschaft)
-    }
-
-    /** Ohne den Weg zur Mannschaft (etwa in einer Vorschau) ist die Zeile nicht tippbar. */
-    @Test
-    fun ohneWegZurMannschaft() {
-        liste(listOf(einladung), mitMannschaft = false)
-        compose.onNode(hasContentDescription("Einladung in die Herren 40", substring = true)).assertHasNoClickAction()
-        compose.onNode(hasContentDescription("Öffnet die Mannschaft", substring = true)).assertDoesNotExist()
     }
 
     /** "Alle als gelesen" nimmt die Hervorhebung weg: nichts ist mehr "Neu". */
@@ -147,7 +129,7 @@ class NachrichtenListeTest {
     @Test
     fun zeileAufHome() {
         zeige {
-            NachrichtZeile(fest.copy(readAt = null), neu = true, jetzt = jetzt, hervorheben = false, zeilen = 2) { veranstaltungen += it }
+            NachrichtZeile(fest.copy(gelesenAm = null), neu = true, jetzt = jetzt, hervorheben = false, zeilen = 2) { veranstaltungen += it }
         }
         compose.onNodeWithContentDescription("Neu: Sommerfest. Jetzt anmelden. gestern. Öffnet die Veranstaltung").performClick()
         assertEquals(listOf("e1"), veranstaltungen)

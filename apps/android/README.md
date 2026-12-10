@@ -62,9 +62,9 @@ erscheint in den Bildern ohne das Fenster des `ModalBottomSheet`.
 
 „Nur für …“ unter „Mitspieler gesucht“: LK-Bereich von–bis (Schieber, fein mit Minus/Plus in
 0,1-Schritten) und Alle/Damen/Herren. Standard LK 1–25 und Alle heißt keine Einschränkung; dann
-gehen die neuen Parameter gar nicht erst an `create_booking`/`set_partner_wanted`. Offene Spiele
+gehen die Parameter gar nicht erst an `buchung_anlegen`/`buchung_suche_setzen`. Offene Spiele
 (Home) und das Mitspielen-Blatt zeigen den Zusatz („LK 10–16 · Herren“). Logik in
-`kern/Suchfilter.kt`, Vertrag in der Datenbank-Spur (open_matches, join_booking filtern).
+`kern/Suchfilter.kt`; `offene_spiele` und `buchung_mitspielen` filtern in der Datenbank.
 
 ### Verein
 
@@ -102,11 +102,36 @@ Weitere Bilder (je hell und dunkel, mit Ladefehler, beim Laden) unter `docs/kont
 |---|---|---|
 | ![Tennis hell](docs/konto-tennis-hell.png) | ![Tennis dunkel](docs/konto-tennis-dunkel.png) | ![Tennis leer](docs/konto-tennis-leer.png) |
 
-Unter „Notfallkontakt“ steht der Eintrag „Tennis“ mit dem Stand („LK14,5 · nuLiga 12345678 ·
-Interesse an Mannschaft“ oder „Noch keine Angaben“). Das Blatt nimmt die Felder, Texte und die
-LK-Prüfung des Onboarding-Schritts (`OnboardingLogik.lkNormalisieren`). Gelesen wird über
-`my_onboarding()`, geschrieben über `save_my_tennis`, beides über `Onboardingdaten`. Die Mannschaft
-trägt der Vorstand ein und steht nur zum Lesen da.
+Unter „Notfallkontakt“ steht der Eintrag „Tennis“ mit dem Stand („LK14,5 · nuLiga 12345678“
+oder „Noch keine Angaben“). Das Blatt prüft LK und nuLiga-ID mit `kern/Profil.kt`
+(`tennisEingabePruefen`), gelesen aus `mein_profil()`, geschrieben über `person_aendern`.
+
+#### Für wen? (Umschalter)
+
+| Zu, eigene Person | Für Ben, hell | Für Ben, dunkel | Blatt offen | Kopf abgelehnt |
+|---|---|---|---|---|
+| ![Zu](docs/konto-umschalter-zu-hell.png) | ![Für Ben](docs/konto-umschalter-ben-hell.png) | ![Für Ben dunkel](docs/konto-umschalter-ben-dunkel.png) | ![Offen](docs/konto-umschalter-offen-hell.png) | ![Abgelehnt](docs/handeln-abgelehnt-hell.png) |
+
+Wer für Kinder handeln oder für andere zahlen darf, wählt oben im Tab Konto die Person
+(`bildschirme/Umschalter.kt`, der einzige neue Baustein des Umbaus). Zur Wahl stehen
+`IchLogik.abrechnungsPersonen` aus dem Kern; wer nur zahlt, steht unter „Nur Abrechnung“ und
+ändert nur die Abrechnung. Die Wahl hält `daten/Handeln.kt` und merkt sie im DataStore; beim
+Abmelden ist sie weg. Den Kopf `x-tcm-person` setzt `Rpc` nur für die RPCs, die ihn laut
+`docs/native/app-api.json` lesen (`KopfTest`), `mein_beitrag` und `meine_forderungen` mit
+`abrechnungKopf`. Ist eine andere Person gewählt, steht in Plätze, Verein, Konto und Onboarding
+„Du handelst für …“ mit „Zurück zu mir“. Lehnt die Datenbank den Kopf ab, geht die App auf die
+eigene Person zurück, lädt `ich()` neu und zeigt einmal den Satz der Datenbank. Widgets und Push
+zeigen immer die angemeldete Person.
+
+#### Nur für Mitglieder
+
+| Buchen | Getränke, dunkel |
+|---|---|
+| ![Buchen](docs/nur-mitglieder-buchen-hell.png) | ![Getränke](docs/nur-mitglieder-getraenke-dunkel.png) |
+
+Wer (für die gewählte Person) kein Mitglied ist, sieht in Buchen und Getränke statt der Liste
+einen Leerzustand mit „Mitglied werden“; der Knopf öffnet den Antrag im Web (`/antrag`), ohne
+Webadresse (lokal) gibt es ihn nicht (`bildschirme/NurMitglieder.kt`).
 
 ### Verwaltung (Spur A7)
 
@@ -119,9 +144,9 @@ Beispieldaten aus `VerwaltungAttrappe` (`VerwaltungBildschirmfotoTest`), ohne Ne
 
 ### Onboarding und Push (Spur A6)
 
-| Deine Daten | Rechtliches | Erziehungsberechtigte | SEPA, dunkel | Freigeschaltet | App-Einstellungen | Push-Schalter |
+| Deine Daten | Rechtliches | Mandat, dunkel | Mandat für ein Kind | Freigeschaltet | App-Einstellungen | Push-Schalter |
 |---|---|---|---|---|---|---|
-| ![Stammdaten](docs/onboarding-stammdaten-hell.png) | ![Rechtliches](docs/onboarding-rechtliches-hell.png) | ![Erziehungsberechtigte](docs/onboarding-erziehungsberechtigte-hell.png) | ![SEPA](docs/onboarding-sepa-dunkel.png) | ![Freigeschaltet](docs/onboarding-freigeschaltet-hell.png) | ![Einstellungen](docs/onboarding-einstellungen-dunkel.png) | ![Push](docs/push-schalter-hell.png) |
+| ![Stammdaten](docs/onboarding-stammdaten-hell.png) | ![Rechtliches](docs/onboarding-rechtliches-hell.png) | ![Mandat](docs/onboarding-mandat-dunkel.png) | ![Mandat für andere](docs/onboarding-mandat-fuer-andere-hell.png) | ![Freigeschaltet](docs/onboarding-freigeschaltet-hell.png) | ![Einstellungen](docs/onboarding-einstellungen-dunkel.png) | ![Push](docs/push-schalter-hell.png) |
 
 Weitere Schritte (Passwort, Einwilligungen, Notfallkontakt, Tennis, Mandat ohne Gläubigerdaten, Ladefehler) unter
 `docs/onboarding-*.png`, aus `OnboardingBildfotoTest` mit Beispieldaten ohne Netz.
@@ -156,22 +181,6 @@ Versionen stehen gepinnt in `gradle/libs.versions.toml` und sind mindestens zwei
 export JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home
 export ANDROID_HOME=$HOME/Library/Android/sdk
 ```
-
-### Mannschaft (Spur MA)
-
-| MF, hell | MF, dunkel | Einladung, hell | Einladung, dunkel | Annehmen | MF kann nicht wechseln | Spieler hinzufügen | Suche, dunkel |
-|---|---|---|---|---|---|---|---|
-| ![MF hell](docs/mannschaft-mf-hell.png) | ![MF dunkel](docs/mannschaft-mf-dunkel.png) | ![Einladung hell](docs/mannschaft-einladung-hell.png) | ![Einladung dunkel](docs/mannschaft-einladung-dunkel.png) | ![Annehmen](docs/mannschaft-annehmen-hell.png) | ![Gesperrt](docs/mannschaft-gesperrt-dunkel.png) | ![Suche](docs/mannschaft-suche-hell.png) | ![Suche dunkel](docs/mannschaft-suche-dunkel.png) |
-
-Konto → „Mannschaft“ (eigenes Ziel `KontoMannschaft`, sichtbar mit Mannschaft oder offener
-Einladung): oben Einladungen an mich mit Annehmen (Telefon-Freigabe, Wechselhinweis bzw.
-MF-Sperre) und Ablehnen, darunter der Kader. Der Mannschaftsführer lädt über „Spieler hinzufügen“
-ein (Suche über `mannschaft_kandidaten`, Marken „Interesse“ und „spielt in …“, Eingeladene
-ausgegraut), zieht offene Einladungen zurück, trägt Spieler aus und sieht freigegebene Nummern
-(antippbar). Spieler können austreten. Im Tennis-Blatt steht mit Mannschaft der Schalter
-„Mannschaftsführer darf meine Telefonnummer sehen“. Push (`team_*` oder `/konto/mannschaft`) und
-Neuigkeiten führen auf den Bildschirm. Daten in `daten/Mannschaftsdaten.kt`, Texte und Regeln in
-`MannschaftLogik` (`MannschaftLogikTest`), Bilder aus `MannschaftBildfotoTest`.
 
 ## Bauen und testen
 
@@ -306,9 +315,9 @@ Für parallele Spuren gilt:
 ## Was schon da ist
 
 - **Start-Logik** (`start/StartLogik.kt`, wie `StartLogik.swift`): ohne Sitzung „Anmelden“, sonst
-  `mein_zugang`: kein Zugang (`zugangsGrund`) → „Kein Zugang“ (meldet ab), Onboarding offen →
-  Onboarding, sonst Tabs Home, Plätze, Verein, Konto und „Verwaltung“ bei Platzrechten
-  (`ich().roles`). Die Weiche (`start/Sitzung.kt`) folgt `sessionStatus` von supabase-kt.
+  `ich()` (ein jsonb-Objekt, gelesen von `kern/Ich.kt`): kein Zugang (`zugangsGrund`) → „Kein
+  Zugang“ (meldet ab), Onboarding offen → Onboarding, sonst Tabs Home, Plätze, Verein, Konto und
+  „Verwaltung“ bei Platzrechten (`rollen`, `volle_rechte`). Die Weiche (`start/Sitzung.kt`) folgt `sessionStatus` von supabase-kt.
 - **Sitzung** (`daten/Sitzungsspeicher.kt`): als JSON, AES-256-GCM-verschlüsselt mit einem Schlüssel
   im Android Keystore (Alias `tcm-sitzung`), abgelegt in einem DataStore. Kein
   `EncryptedSharedPreferences` (abgekündigt). Was nicht entschlüsselt werden kann (neuer Schlüssel
@@ -335,12 +344,12 @@ Für parallele Spuren gilt:
   „Hallo, Vorname“ mit Glocke (Zähler, Blatt, gelesen markieren), Karte mit dem nächsten eigenen
   Termin, „Platz buchen“ und „Getränk eintragen“, „Jetzt frei“ als Liste, offene Spiele
   („Mitspielen“ bzw. „Du bist dabei“) und ein Streifen zur nächsten Veranstaltung
-  (`events_fuer_mitglied`). Der laufende Monat steht im Konto, Neuigkeiten hinter der Glocke.
+  (`veranstaltungen_fuer_mich`). Der laufende Monat steht im Konto, Neuigkeiten hinter der Glocke.
   Herunterziehen zum Aktualisieren. Jeder Abschnitt lädt für sich (`Abschnitt`), Texte als reine
   Funktionen in `HomeLogik`.
-- **Plätze** (`bildschirme/plaetze`, `daten/Platzdaten.kt`, wie iOS): Tagwahl über `lead_days`,
+- **Plätze** (`bildschirme/plaetze`, `daten/Platzdaten.kt`, wie iOS): Tagwahl über `vorlauf_tage`,
   eine Ansicht: der Belegungsplan (Plätze als Spalten, Zeit senkrecht), belegt/frei/eigene/
-  Sperre, Pull-to-refresh, Realtime-Kanal `plan-<datum>` auf `bookings` (höchstens ein Nachladen je
+  Sperre, Pull-to-refresh, Realtime-Kanal `plan-<datum>` auf `belegungen` (höchstens ein Nachladen je
   Sekunde) und Nachladen beim Zurückkommen in den Vordergrund. Buchungsblatt mit Art, Mitspielern
   (Mitgliedersuche), Gästen, „Mitspieler gesucht“ und Kontingent; eigene Buchung (Mitspieler ändern,
   stornieren mit Grund, Mitspielersuche, Serientermin absagen), Mitspielen; mit Platzrechten Sperren
@@ -355,40 +364,44 @@ Für parallele Spuren gilt:
   `merkmalBeschreibung` (`Merkmaltexte.kt`), `Zahlen.deutsch`.
 - **Konto** (`bildschirme/konto/`, wie `Bildschirme/Konto/` in iOS): oben rechts die Glocke, der
   Name groß mit Avatar (führt zu Meine Daten), blau „Offen · N Posten“ mit „Abrechnung ansehen“
-  (Ziel `KontoAbrechnung`: Einzugskarte mit den Stufen, Posten mit Datumskachel; `my_charges` plus
+  (Ziel `KontoAbrechnung`: Einzugskarte mit den Stufen, Posten mit Datumskachel; `meine_forderungen` plus
   laufende Getränke, zurückgebuchte Lastschriften rot), die Karte „Persönlich“ (Meine Daten,
-  Notfallkontakt, Tennis, Mannschaft, Bankverbindung & Mandat, Einstellungen), Datenschutz,
+  Notfallkontakt, Tennis, Bankverbindung & Mandat, Einstellungen), Datenschutz,
   Impressum, Abmelden, abgesetzt die Kündigung. Einstellungen (Ziel `KontoEinstellungen`):
   Erscheinungsbild als Vorschau, Mitteilungen, Einwilligungen, Passwort. Alle Unterseiten teilen das
   `KontoModell` von `KontoStart`. Die Formulare sind eigene Seiten (Ziel `KontoFormular`, mit
   Änderungen fragt Zurück erst nach, „Speichern“ unten fest): Meine Daten und Notfallkontakt (geprüft mit `kern/Profil.kt`, dann
-  `save_my_profile` nur mit geänderten Feldern bzw. `save_my_notfallkontakt`), Einwilligungen
-  (`member_attributes`, nur selbst pflegbare), Bankverbindung & Mandat (nur lesen, IBAN nur mit den
+  `person_aendern` nur mit geänderten Feldern), Einwilligungen
+  (`meine_merkmale`, nur selbst pflegbare), Bankverbindung & Mandat (`mein_mandat`, nur lesen, IBAN nur mit den
   letzten vier Stellen), Passwort ändern (`Sitzung.passwortSpeichern(imKonto = true)`: ohne Sitzung
-  „neu anmelden“ statt „Link abgelaufen“), Mitgliedschaft kündigen beantragen
-  (`kern/Kontoloeschung.kt`, als einziges noch ein Blatt). Erscheinungsbild System/Hell/Dunkel wirkt sofort und bleibt
+  „neu anmelden“ statt „Link abgelaufen“), Mitgliedschaft kündigen (`kuendigen`,
+  zurücknehmen mit `kuendigung_zuruecknehmen`) bzw. ohne Mitgliedschaft Konto löschen
+  (`konto_loeschen_pruefen`, `konto_loeschen`; Texte aus `kern/Kontoloeschung.kt`). Erscheinungsbild System/Hell/Dunkel wirkt sofort und bleibt
   gespeichert. Abmelden mit Rückfrage über `Sitzung.abmelden()`. Gespeichert meldet eine Snackbar.
   Datenzugriff nur über RPCs (`daten/Kontodaten.kt`, Getränke und Arbeitsdienst aus
-  `daten/Startdaten.kt`). Stunden stehen deutsch mit Komma (`kern/Zahlen.kt`: „6,5 / 10 h“). Der
+  `daten/Startdaten.kt`). Stunden sind ganze Zahlen („6 / 10 h“). Der
   Inhalt liegt im `KontoModell` (ViewModel) und lädt beim Zurückkehren in den Tab still nach. Dazu der
   Push-Schalter „Mitteilungen aufs Handy“ (`push/PushSchalter.kt`), oben rechts die Glocke aus
   `bildschirme/nachrichten`.
 - **Onboarding** (`bildschirme/onboarding/`, wie `Bildschirme/Onboarding/` in iOS): alle Schritte
-  (Passwort, Deine Daten, Satzung und Datenschutz, Erziehungsberechtigte bei Minderjährigen,
-  Notfallkontakt, SEPA-Mandat, Einwilligungen, Tennis, App-Einstellungen), Reihenfolge und Pflicht aus
-  `kern/Onboarding.kt` (mit IBAN-Prüfung), Stand aus `my_onboarding()`, je Schritt die RPC aus
-  `daten/Onboardingdaten.kt`. Mit dem Mandat `complete_onboarding()`; fehlt etwas, springt der Assistent
-  zum ersten fehlenden Schritt. Danach sind die Schritte freiwillig, fertig geht es über
+  (Passwort, Deine Daten, Satzung und Datenschutz, Notfallkontakt, SEPA-Mandat, Einwilligungen,
+  Tennis, App-Einstellungen). Welche Schritte es gibt und was Pflicht ist, liefert `mein_onboarding()`
+  (`schritte`, gelesen von `kern/Onboarding.kt`); die App ordnet nur ein. Je Schritt die RPC aus
+  `daten/Onboardingdaten.kt` (`onboarding_stammdaten_speichern`, `rechtstexte_zustimmen`,
+  `person_aendern`, `mandat_erteilen` ohne Kopf, `merkmal_setzen`). Nach dem letzten Pflichtschritt
+  `onboarding_abschliessen()`; lehnt die Datenbank ab, springt der Assistent zum ersten offenen
+  Pflichtschritt. Im Schritt Mandat für ein Kind steht der Hinweis, zu sich zu wechseln: das Mandat
+  gilt immer für das angemeldete Konto. Danach sind die Schritte freiwillig, fertig geht es über
   `Sitzung.onboardingVerlassen()` in die Tabs. Geburtsdatum per Material-Datumswähler (deutsch, 1900 bis
   heute), Zurück-Geste einen Schritt zurück, unten Datenschutz, Impressum, Abmelden. Der Ablauf liegt im
   `OnboardingModell` (ViewModel).
 - **Verwaltung** (`bildschirme/verwaltung/`, `daten/Verwaltungsdaten.kt`, wie
   `Bildschirme/Verwaltung/` in iOS): Tab nur mit Platzrechten oder Admin (`ich()`), Segmente
   „Plätze“ und „Serien“ als Reiter. Plätze zum Lesen mit dem Zustand von jetzt (frei,
-  gesperrt bis …, Serie bis …, stillgelegt als Pille; aus `court_overview` und `day_schedule`); eine
-  Sperrung führt in den Tab Plätze. Blätter: Plätze sperren (`create_blocking`, zweistufig mit
-  Rückfrage vor dem Verdrängen), Serie anlegen (`preview_series` als Vorschau, dann
-  `create_series`), Serie ändern (`update_series`, zweistufig) oder beenden (`end_series`, mit
+  gesperrt bis …, Serie bis …, stillgelegt als Pille; aus `plaetze_uebersicht` und `tagesplan`); eine
+  Sperrung führt in den Tab Plätze. Blätter: Plätze sperren (`sperrung_anlegen`, zweistufig mit
+  Rückfrage vor dem Verdrängen), Serie anlegen (`serie_vorschau` als Vorschau, dann
+  `serie_anlegen`), Serie ändern (`serie_aendern`, zweistufig) oder beenden (`serie_beenden`, mit
   Rückfrage). Die Blätter wie in iOS: ✕ links, der Knopf unten fest, Plätze und Wochentage als
   runde Knöpfe. Die Hauptaktion ist das blaue Plus oben rechts (sperren bzw. Serie anlegen), die
   Meldung danach über der Liste. Unten der Weg ins Web als Karte (Admins
@@ -418,19 +431,20 @@ Für parallele Spuren gilt:
   Detail (`VeranstaltungZiel`), Zurück-Pfeil und -Geste über den NavHost.
 - **Getränke:** „Dein Monat“ als eine Zeile mit der Summe (`sumOpenDrinks`), je Kategorie eine
   Gruppe mit Mengen-Steppern (`VereinZeilen.kt`), Korb erst mit
-  „Eintragen“ gebucht (je Artikel `record_drink_purchase`, nacheinander), Rückmeldung als Snackbar
+  „Eintragen“ gebucht (je Artikel `entnahme_buchen`, nacheinander), Rückmeldung als Snackbar
   (`drinkBatchReport`), Fehlgeschlagenes bleibt im Korb. „Zuletzt“ hinter „Dein Monat“ (Ziel
-  `GetraenkeZuletzt`, mit dem Modell des Reiters) mit Zurücknehmen im Stornofenster
-  (`drink_void_window_minutes`, Takt alle 30 s).
-- **Arbeitsdienst:** Dein Stand (`my_work_duty`, Balken), Kommende Einsätze (Veranstaltungen der Art
-  `arbeitsdienst`), Geleistet (`my_work_duty_entries`); jede Quelle lädt für sich.
+  `GetraenkeZuletzt`, mit dem Modell des Reiters) mit Zurücknehmen, solange die Zeile
+  `stornierbar_bis` nennt (Takt alle 30 s).
+- **Arbeitsdienst:** Dein Stand (`mein_arbeitsdienst`, Balken), Kommende Einsätze (Veranstaltungen der Art
+  `arbeitseinsatz`), Geleistet (`meine_arbeitsstunden`); jede Quelle lädt für sich. Stunden sind
+  ganze Zahlen.
 - **Korb** in `VereinZustand`, gehalten von `VereinTab` in `HauptTabs`: übersteht Reiter- und
   Tab-Wechsel, ist mit dem Abmelden weg. Wer die Getränke mit vollem Korb verlässt, bekommt die
   Rückfrage „Noch nicht eingetragen“ mit dem Weg zurück.
 - **Veranstaltungen** als Gruppen je Monat, jede Zeile mit Datumskachel (`EventZeile`),
   ohne Arbeitsdienste, Vergangenes umschaltbar; **Detail** mit Eckdaten, Belegung als
   Zahl, Anmelden mit Begleitpersonen und Bemerkung, Ändern, Abmelden mit Rückfrage, Warteliste mit
-  Platz, eigene Forderung aus `meine_forderung_*`.
+  Platz, eigene Gebühr aus `meine_gebuehr_cent` und `meine_forderung_stand`.
 - **Sprung von außen:** `LocalZuVerein.current(VereinZiel.Veranstaltung(id))` (auch `Getraenke`,
   `Veranstaltungen`, `Arbeitsdienst`) wechselt den Tab und öffnet das Ziel.
 - Laden und Schreiben: `daten/Vereinsdaten.kt` (eigene Getränke und Name über `Startdaten`), Kern:
@@ -473,7 +487,9 @@ Für parallele Spuren gilt:
   `VerwaltungTests.swift`), `VerwaltungModellTest` (gegen `VerwaltungAttrappe`) und
   `VerwaltungBildschirmfotoTest` (inkl. Sprung in den Tab Plätze und Web-Link je nach Rechten); für Onboarding und Push `OnboardingLogikTest` und `OnboardingModellTest`
   (Ablauf mit Ersatzdaten, Fälle aus `OnboardingTests.swift`), `PushZielTest` (Fälle aus `PushTests.swift`),
-  `PushZentraleTest` (An-/Abmelden, neue Marke, ohne Erlaubnis) und `OnboardingBildfotoTest`. In `:kern`
+  `PushZentraleTest` (An-/Abmelden, neue Marke, ohne Erlaubnis) und `OnboardingBildfotoTest`. Für
+  den Umschalter `KopfTest` (gegen `docs/native/app-api.json`), die Servertests je Bereich
+  (`*datenServerTest` gegen eine Attrappe von PostgREST) und die Fotos in `KontoBildfotoTest`. In `:kern`
   `OnboardingTest` (Fälle aus `onboarding.test.ts` und `iban.test.ts`; Golden Files gibt es dafür nicht).
 - Widgets: `WidgetLogikTest` (Fälle aus `WidgetTests.swift`: Kodierung, Zeitplan, Plätze,
   Links, dazu Zeitleiste und Ziele), `WidgetLadenTest` (Ablage, Laden und Lauf gegen eine
@@ -487,6 +503,5 @@ Für parallele Spuren gilt:
   (Hinlegen, Tippen, Laden im Hintergrund) stehen aus.
 - Push: das Firebase-Projekt selbst und seine Werte (siehe „Push (FCM)“); ohne sie ist Push aus.
 - Prod-Werte (Supabase-URL und -Key), Release-Keystore, Fingerprints in `assetlinks.json`.
-- CI für Android.
 - Emulator-Image für API 36/37: Der Rauchtest läuft auf API 35, das Verhalten unter targetSdk 36
   auf einem Android-16-Gerät ist noch nicht geprüft.

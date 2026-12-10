@@ -30,11 +30,11 @@ class PlaetzeLogikTest {
     /** Eine Belegung aus day_schedule; `felder` ueberschreibt die Vorgaben. */
     private fun belegung(vararg felder: Pair<String, Any?>): TagesBelegung {
         val json = buildJsonObject {
-            put("booking_id", JsonPrimitive("b1"))
-            put("court_id", JsonPrimitive("c1"))
-            put("starts_at", JsonPrimitive("2026-10-29T16:00:00Z"))
-            put("ends_at", JsonPrimitive("2026-10-29T17:00:00Z"))
-            put("kind", JsonPrimitive("booking"))
+            put("belegung_id", JsonPrimitive("b1"))
+            put("platz_id", JsonPrimitive("c1"))
+            put("beginn", JsonPrimitive("2026-10-29T16:00:00Z"))
+            put("ende", JsonPrimitive("2026-10-29T17:00:00Z"))
+            put("sorte", JsonPrimitive("buchung"))
         }.toMutableMap()
         for ((k, v) in felder) {
             json[k] = when (v) {
@@ -99,32 +99,32 @@ class PlaetzeLogikTest {
 
     @Test
     fun kontingent() {
-        assertNull(PlaetzeLogik.kontingentText(Kontingent(used = 3, allowed = 0)))
-        assertFalse(PlaetzeLogik.kontingentAus(Kontingent(used = 3, allowed = 0)))
-        assertTrue(PlaetzeLogik.kontingentAus(Kontingent(used = 2, allowed = 2)))
+        assertNull(PlaetzeLogik.kontingentText(Kontingent(belegt = 3, erlaubt = 0)))
+        assertFalse(PlaetzeLogik.kontingentAus(Kontingent(belegt = 3, erlaubt = 0)))
+        assertTrue(PlaetzeLogik.kontingentAus(Kontingent(belegt = 2, erlaubt = 2)))
         assertEquals(
             "Kontingent: 1 von 2 offenen Buchungen. Buchungen, bei denen du als Mitspieler eingetragen bist, zählen mit.",
-            PlaetzeLogik.kontingentText(Kontingent(used = 1, allowed = 2)),
+            PlaetzeLogik.kontingentText(Kontingent(belegt = 1, erlaubt = 2)),
         )
     }
 
     @Test
     fun oeffnebar() {
-        val sperre = belegung("kind" to "blocking")
+        val sperre = belegung("sorte" to "sperrung")
         assertFalse(PlaetzeLogik.oeffnebar(sperre, darfPlaetze = false))
         assertTrue(PlaetzeLogik.oeffnebar(sperre, darfPlaetze = true))
         assertTrue(PlaetzeLogik.oeffnebar(belegung(), darfPlaetze = false))
         // Ein Training ist eine Serie, keine Sperrung: ansehen darf jeder.
-        assertTrue(PlaetzeLogik.oeffnebar(belegung("kind" to "blocking", "series_id" to "s"), darfPlaetze = false))
+        assertTrue(PlaetzeLogik.oeffnebar(belegung("sorte" to "sperrung", "serie_id" to "s"), darfPlaetze = false))
     }
 
     @Test
     fun eingetragenIstEigen() {
         // Mitspieler gesucht, man hat sich eingetragen: im Plan "Du", nicht fremd.
-        val voll = belegung("partner_wanted" to true, "frei" to 0, "bin_dabei" to true, "is_own" to false)
+        val voll = belegung("sucht_mitspieler" to true, "frei" to 0, "bin_dabei" to true, "ist_eigene" to false)
         assertEquals(TimelineKind.EIGEN, Startseite.occupancyKind(voll))
         assertEquals("Du", Platzplan.occupancyLabel(voll).title)
-        val offen = belegung("partner_wanted" to true, "frei" to 1, "bin_dabei" to true, "is_own" to false)
+        val offen = belegung("sucht_mitspieler" to true, "frei" to 1, "bin_dabei" to true, "ist_eigene" to false)
         assertEquals(TimelineKind.EIGEN, Startseite.occupancyKind(offen))
         assertEquals(TimelineKind.BELEGT, Startseite.occupancyKind(belegung("bin_dabei" to false)))
     }
@@ -144,7 +144,7 @@ class PlaetzeLogikTest {
     @Test
     fun startzeitenUndStunde() {
         // 17:30-18:30 belegt: um 16 Uhr gehen beide Haelften, um 17 Uhr keine, um 18 Uhr nur 18:30.
-        val b = belegung("starts_at" to "2026-10-29T16:30:00Z", "ends_at" to "2026-10-29T17:30:00Z")
+        val b = belegung("beginn" to "2026-10-29T16:30:00Z", "ende" to "2026-10-29T17:30:00Z")
         fun zeiten(stunde: Int) = PlaetzeLogik.startzeiten("2026-10-29", "c1", stunde, 60, 30, 60, 1260, listOf(b), 7, jetzt)
         assertEquals(listOf(960, 990), zeiten(960))
         assertEquals(emptyList<Int>(), zeiten(1020))
@@ -240,7 +240,7 @@ class PlaetzeLogikTest {
 
     @Test
     fun eigeneBuchungVorBeginn() {
-        val b = belegung("is_own" to true, "type_name" to "Einzel", "partner_wanted" to true, "frei" to 1)
+        val b = belegung("ist_eigene" to true, "art_name" to "Einzel", "sucht_mitspieler" to true, "frei" to 1)
         val v = Verwalten(b, darfPlaetze = false, jetzt = jetzt)
         assertTrue(v.darfVerwalten)
         assertFalse(v.kannMitspielen)
@@ -254,26 +254,26 @@ class PlaetzeLogikTest {
 
     @Test
     fun fremdeBuchungMitspielen() {
-        val b = belegung("owner_name" to "Eva Muster", "type_name" to "Doppel", "partner_wanted" to true, "frei" to 2)
+        val b = belegung("bucher_name" to "Eva Muster", "art_name" to "Doppel", "sucht_mitspieler" to true, "frei" to 2)
         val v = Verwalten(b, darfPlaetze = false, jetzt = jetzt)
         assertFalse(v.darfVerwalten)
         assertTrue(v.kannMitspielen)
         assertEquals("Doppel · gebucht von Eva Muster", v.untertitel)
         assertEquals("Hier werden noch 2 Mitspieler gesucht.", Verwalten.suchtText(b))
         // Schon eingetragen: nicht noch einmal mitspielen.
-        val dabei = belegung("partner_wanted" to true, "frei" to 1, "bin_dabei" to true)
+        val dabei = belegung("sucht_mitspieler" to true, "frei" to 1, "bin_dabei" to true)
         assertFalse(Verwalten(dabei, darfPlaetze = false, jetzt = jetzt).kannMitspielen)
     }
 
     @Test
     fun platzrechte() {
-        val fremd = belegung("owner_name" to "Eva Muster", "type_name" to "Einzel")
+        val fremd = belegung("bucher_name" to "Eva Muster", "art_name" to "Einzel")
         val v = Verwalten(fremd, darfPlaetze = true, jetzt = jetzt)
         assertTrue(v.darfVerwalten)
         assertTrue(v.kannUmsetzen)
         assertTrue(v.grundNoetig)
 
-        val s = Verwalten(belegung("kind" to "blocking", "type_name" to "Platzpflege", "title" to "Regen"), true, jetzt)
+        val s = Verwalten(belegung("sorte" to "sperrung", "art_name" to "Platzpflege", "titel" to "Regen"), true, jetzt)
         assertTrue(s.nurStorno)
         assertTrue(s.kannSperreAendern)
         assertFalse(s.kannUmsetzen)
@@ -283,7 +283,7 @@ class PlaetzeLogikTest {
         assertEquals("Sperrung aufheben", s.stornoText(bestaetigen = false))
         assertEquals("Wirklich aufheben", s.stornoText(bestaetigen = true))
 
-        val training = belegung("kind" to "blocking", "series_id" to "s1", "title" to "Training", "type_name" to "Training")
+        val training = belegung("sorte" to "sperrung", "serie_id" to "s1", "titel" to "Training", "art_name" to "Training")
         val t = Verwalten(training, darfPlaetze = true, jetzt = jetzt)
         assertTrue(t.serientermin)
         assertFalse(t.kannSperreAendern)
@@ -296,7 +296,7 @@ class PlaetzeLogikTest {
     @Test
     fun nachBeginn() {
         // Laeuft seit 14:30 Berlin: der Bucher darf nichts mehr, Platzrechte schon.
-        val b = belegung("is_own" to true, "starts_at" to "2026-10-29T13:30:00Z", "ends_at" to "2026-10-29T14:30:00Z")
+        val b = belegung("ist_eigene" to true, "beginn" to "2026-10-29T13:30:00Z", "ende" to "2026-10-29T14:30:00Z")
         assertFalse(Verwalten(b, darfPlaetze = false, jetzt = jetzt).darfVerwalten)
         assertTrue(Verwalten(b, darfPlaetze = false, jetzt = jetzt).laeuftSchon)
         assertTrue(Verwalten(b, darfPlaetze = true, jetzt = jetzt).darfVerwalten)
@@ -305,7 +305,7 @@ class PlaetzeLogikTest {
 
     @Test
     fun sperrZeit() {
-        val z = Platzplan.sperrZeit(belegung("starts_at" to "2026-10-29T21:00:00Z", "ends_at" to "2026-10-30T01:00:00Z"))
+        val z = Platzplan.sperrZeit(belegung("beginn" to "2026-10-29T21:00:00Z", "ende" to "2026-10-30T01:00:00Z"))
         assertEquals(22 * 60, z.von)
         assertEquals(24 * 60, z.bis)
     }
@@ -315,32 +315,32 @@ class PlaetzeLogikTest {
     @Test
     fun kontingentUndMitglied() {
         val json = SupabaseVerbindung.json
-        assertEquals(Kontingent(1, 2), json.decodeFromString<List<Kontingent>>("""[{"used":1,"allowed":2}]""").first())
-        assertEquals(Kontingent.LEER, json.decodeFromString<Kontingent>("""{"used":null,"allowed":null}"""))
-        val m = json.decodeFromString<List<Mitglied>>("""[{"id":"x","first_name":"Eva","last_name":"Muster"}]""")
+        assertEquals(Kontingent(1, 2), json.decodeFromString<List<Kontingent>>("""[{"belegt":1,"erlaubt":2}]""").first())
+        assertEquals(Kontingent.LEER, json.decodeFromString<Kontingent>("""{"belegt":null,"erlaubt":null}"""))
+        val m = json.decodeFromString<List<Mitglied>>("""[{"id":"x","vorname":"Eva","nachname":"Muster"}]""")
         assertEquals("Eva Muster", m.first().name)
     }
 
     @Test
     fun tagesBelegungMitLueckenUndNeuenSpalten() {
         val b = SupabaseVerbindung.json.decodeFromString<TagesBelegung>(
-            """{"booking_id":"b","court_id":"c","starts_at":"2026-10-29T16:00:00+00:00","ends_at":"2026-10-29T17:00:00+00:00",
-               "players":["Eva",null],"guest_names":null,"neu":"egal"}""",
+            """{"belegung_id":"b","platz_id":"c","beginn":"2026-10-29T16:00:00+00:00","ende":"2026-10-29T17:00:00+00:00",
+               "spieler":["Eva",null],"gaeste":null,"neu":"egal"}""",
         )
-        assertEquals(listOf("Eva", null), b.players)
-        assertNull(b.guestNames)
-        assertNull(b.isOwn)
+        assertEquals(listOf("Eva", null), b.spieler)
+        assertNull(b.gaeste)
+        assertNull(b.istEigene)
     }
 
     // ---- Mitspielersuche mit Filter ----------------------------------------------
 
     @Test
-    fun suchfilterAusDaySchedule() {
-        val b = belegung("partner_wanted" to true, "frei" to 1, "partner_lk_von" to 10, "partner_lk_bis" to 16.5, "partner_fuer" to "male")
+    fun suchfilterAusTagesplan() {
+        val b = belegung("sucht_mitspieler" to true, "frei" to 1, "suche_lk_von" to 10, "suche_lk_bis" to 16.5, "suche_fuer" to "maennlich")
         assertEquals(Suchfilter(100, 165, SuchFuer.HERREN), b.suchfilter)
         assertEquals("Nur für LK 10–16,5 · Herren.", PlaetzeLogik.nurFuerText(b.suchfilter))
         // numeric kann auch als Text kommen
-        assertEquals(123, belegung("partner_lk_von" to "12.3").suchfilter.von)
+        assertEquals(123, belegung("suche_lk_von" to "12.3").suchfilter.von)
         // Aeltere Datenbank ohne die Spalten: keine Einschraenkung
         assertEquals(Suchfilter.OFFEN, belegung().suchfilter)
         assertNull(PlaetzeLogik.nurFuerText(belegung().suchfilter))

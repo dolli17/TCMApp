@@ -4,8 +4,7 @@
  * Die Seite KontoBildschirm, dahinter Einstellungen (KontoEinstellungen),
  * die Posten (KontoAbrechnung) und je Formular eine Seite (KontoFormular:
  * Meine Daten, Notfallkontakt, Tennis, Einwilligungen, Mandat, Passwort) -
- * alle mit dem Modell von KontoStart -, dazu Mannschaft (MannschaftBildschirm).
- * Nur die Kuendigung bleibt ein Blatt, wie in der iOS-App.
+ * alle mit dem Modell von KontoStart. Nur die Kuendigung bleibt ein Blatt, wie in der iOS-App.
  */
 
 package de.tcmuckensturm.app.bildschirme.konto
@@ -14,7 +13,6 @@ import de.tcmuckensturm.app.bildschirme.nachrichten.neuigkeiten
 import de.tcmuckensturm.app.bildschirme.nachrichten.KontoNeuigkeiten
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.composable
@@ -42,16 +40,6 @@ data class KontoFormular(val art: String)
 @Serializable
 data object KontoAbrechnung
 
-/** Konto -> Mannschaft: Kader, Einladungen, MF-Funktionen. */
-@Serializable
-data object KontoMannschaft
-
-/**
- * Oeffnet von ueberall den Bildschirm Mannschaft (Tab Konto) - fuer die
- * Glocke und die Neuigkeiten; HauptTabs stellt es bereit. null in Tests.
- */
-val LocalZuMannschaft = staticCompositionLocalOf<(() -> Unit)?> { null }
-
 fun NavGraphBuilder.kontoGraph(nav: NavHostController) {
     navigation<KontoGraph>(startDestination = KontoStart) {
         composable<KontoStart> { KontoBildschirm(KontoSeite.START, wege(nav)) }
@@ -68,7 +56,6 @@ fun NavGraphBuilder.kontoGraph(nav: NavHostController) {
             val start = remember(it) { nav.getBackStackEntry<KontoStart>() }
             KontoBildschirm(KontoSeite.ABRECHNUNG, wege(nav), modellOwner = start)
         }
-        composable<KontoMannschaft> { MannschaftBildschirm(zurueck = { nav.popBackStack() }) }
         neuigkeiten<KontoNeuigkeiten>(nav)
     }
 }
@@ -76,7 +63,6 @@ fun NavGraphBuilder.kontoGraph(nav: NavHostController) {
 @Composable
 private fun wege(nav: NavHostController): KontoWege {
     return KontoWege(
-        zuMannschaft = { nav.navigate(KontoMannschaft) { launchSingleTop = true } },
         zuEinstellungen = { nav.navigate(KontoEinstellungen) { launchSingleTop = true } },
         zuFormular = { nav.navigate(KontoFormular(it.name)) { launchSingleTop = true } },
         zuAbrechnung = { nav.navigate(KontoAbrechnung) { launchSingleTop = true } },

@@ -17,6 +17,11 @@
 
 package de.tcmuckensturm.app.bildschirme.plaetze
 
+import de.tcmuckensturm.app.bildschirme.handeltAlsMitglied
+import de.tcmuckensturm.app.bildschirme.NurMitglieder
+import de.tcmuckensturm.app.bildschirme.NurFuerMitgliederAnsicht
+import de.tcmuckensturm.app.bildschirme.NurFuerMitglieder
+import de.tcmuckensturm.app.bildschirme.HandelnHinweis
 import de.tcmuckensturm.app.bildschirme.TennisAktualisieren
 import de.tcmuckensturm.app.bildschirme.FehlerKarte
 import de.tcmuckensturm.app.bildschirme.ReiterWahl
@@ -107,10 +112,26 @@ import kotlinx.coroutines.delay
 
 @Composable
 fun PlaetzeBildschirm() {
-    val client = LocalSitzung.current.client
-    val m = viewModel { PlaetzeModell(quelle = Platzdaten(client)) }
-    val spiele = viewModel { SpieleModell(SpieleDaten(Startdaten(client), Platzdaten(client))) }
-    PlaetzeInhalt(m, spiele, glocke = { Glocke() })
+    val sitzung = LocalSitzung.current
+    val client = sitzung.client
+    val handeln = sitzung.handeln
+    val m = viewModel { PlaetzeModell(quelle = Platzdaten(client, handeln)) }
+    val spiele = viewModel { SpieleModell(SpieleDaten(Startdaten(client, handeln), Platzdaten(client, handeln))) }
+    // Eine andere Person gewaehlt: Belegung und Spiele gelten jetzt fuer sie.
+    LaunchedEffect(Unit) {
+        handeln.wechsel.collect {
+            m.vonHand()
+            spiele.vonHand()
+        }
+    }
+    PlaetzeInhalt(
+        m,
+        spiele,
+        glocke = { Glocke() },
+        hinweis = { HandelnHinweis(handeln) },
+        mitglied = handeltAlsMitglied(handeln),
+        nurMitglieder = { NurFuerMitglieder(it) },
+    )
 }
 
 /** Die Spiele aus Startdaten (my_bookings, open_matches) und Platzdaten (join_booking). */
@@ -143,7 +164,13 @@ fun PlaetzeInhalt(
     glocke: @Composable () -> Unit = {},
     /** Das Modell der Karte eines eigenen Termins; die Tests reichen es herein, um sie zu pruefen. */
     karteVonAussen: PlaetzeModell? = null,
+    /** "Du handelst für …" mit "Zurück zu mir". */
+    hinweis: @Composable () -> Unit = {},
+    /** false: kein Mitglied, statt Belegung und Spielen der Weg zum Antrag. null: noch unbekannt. */
+    mitglied: Boolean? = null,
+    nurMitglieder: @Composable (String) -> Unit = { NurFuerMitgliederAnsicht(it, null) {} },
 ) {
+    val keinMitglied = mitglied == false
     val f = TcmTheme.farben
     val snackbar = remember { SnackbarHostState() }
     val belegung = zustand.sicht == PlaetzeSicht.BELEGUNG || spiele == null
@@ -237,16 +264,19 @@ fun PlaetzeInhalt(
                         "Plätze",
                         unterzeile = if (m.geladenFuer != null) PlaetzeLogik.kopfzeile(m.plaetze.size, m.oeffnung, m.schluss) else null,
                     ) { glocke() }
-                    if (spiele != null) {
+                    hinweis()
+                    if (spiele != null && !keinMitglied) {
                         ReiterWahl(
                             PlaetzeSicht.entries.map { it to it.label },
                             zustand.sicht,
                             beschriftung = "Ansicht",
                         ) { zustand.wechsle(it) }
                     }
-                    if (belegung) Tagesleiste(m)
+                    if (belegung && !keinMitglied) Tagesleiste(m)
                 }
-                if (belegung) {
+                if (keinMitglied) {
+                    nurMitglieder(NurMitglieder.BUCHEN)
+                } else if (belegung) {
                     Belegung(m, rollen) { rasterOben = it }
                 } else {
                     Column {
@@ -254,7 +284,7 @@ fun PlaetzeInhalt(
                             spiele,
                             offeneZuerst = zustand.offeneZuerst,
                             zuBelegung = { zustand.wechsle(PlaetzeSicht.BELEGUNG) },
-                        ) { b -> karte.oeffneBuchung(b.bookingId, b.startsAt) }
+                        ) { b -> karte.oeffneBuchung(b.belegungId, b.beginn) }
                     }
                 }
             }
@@ -269,9 +299,9 @@ fun PlaetzeInhalt(
                 HinweisZeile(h) { daten.dismiss() }
             }
             val a = m.auswahl
-            val p = a?.let { m.platz(it.courtId) }
+            val p = a?.let { m.platz(it.platzId) }
             AnimatedVisibility(
-                belegung && a != null && p != null && m.fenster == null,
+                belegung && !keinMitglied && a != null && p != null && m.fenster == null,
                 enter = slideInVertically { it } + fadeIn(),
                 exit = slideOutVertically { it } + fadeOut(),
             ) {

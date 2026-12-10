@@ -28,13 +28,13 @@ class SpieleLogikTest {
 
     @Test
     fun deineTermine() {
-        assertEquals(listOf("b1", "b2"), SpieleLogik.termine(termine, jetzt).map { it.bookingId })
+        assertEquals(listOf("b1", "b2"), SpieleLogik.termine(termine, jetzt).map { it.belegungId })
         assertEquals(setOf("b1"), SpieleLogik.eigene(termine))
         assertEquals("1 Buchung", SpieleLogik.terminZaehler(1))
         assertEquals("2 Buchungen", SpieleLogik.terminZaehler(2))
         assertEquals("Platz 3 · Einzel", SpieleLogik.terminTitel(termine[0]))
         assertEquals("mit Erika Muster", SpieleLogik.terminZeile(termine[0]))
-        assertEquals("nur du", SpieleLogik.terminZeile(termine[0].copy(players = listOf("Max Muster"))))
+        assertEquals("nur du", SpieleLogik.terminZeile(termine[0].copy(spieler = listOf("Max Muster"))))
         assertEquals("du bist eingetragen · gebucht von Jonas Weber", SpieleLogik.terminZeile(termine[1]))
         assertEquals("Heute, 17:00 – 18:00, Platz 3 · Einzel, mit Erika Muster", SpieleLogik.terminLabel(termine[0], jetzt))
     }
@@ -139,9 +139,9 @@ class SpieleAttrappe(
 
     override suspend fun offeneSpiele() = offenFehler?.let { throw Meldung(it) } ?: Beispiele.offen
 
-    override suspend fun spieleMit(bookingId: String): PlatzErgebnis {
+    override suspend fun spieleMit(belegungId: String): PlatzErgebnis {
         beitretenFehler?.let { return PlatzErgebnis(false, it) }
-        beigetreten += bookingId
+        beigetreten += belegungId
         return PlatzErgebnis(true, "Du spielst mit.")
     }
 }

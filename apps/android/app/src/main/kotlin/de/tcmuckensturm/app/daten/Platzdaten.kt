@@ -1,14 +1,13 @@
 /*
  * Was der Tab Plaetze von Supabase liest und schreibt
  *
- * Wie apps/mobile/src/lib/daten.ts (ladeTagesplan, ladeKontingent,
- * bucheplatz, aendereMitspieler, storniereBuchung, sperreStunde usw.) und
- * Daten/Platzdaten.swift der iOS-App, Vertrag: docs/native/app-api.md,
- * Abschnitte Plaetze, Sperren und Realtime. Nur RPCs. Lesende Aufrufe werfen
+ * Wie Daten/Platzdaten.swift der iOS-App, Vertrag: docs/native/app-api.md,
+ * Abschnitte Plaetze, Verwaltung Plaetze und Realtime. Nur RPCs; den Kopf
+ * x-tcm-person setzt Rpc (die Platzrechte laufen ohne). Lesende Aufrufe werfen
  * den uebersetzten Satz als `Meldung`; schreibende geben ein `PlatzErgebnis`
  * zurueck, dessen Meldung im Blatt oder als Snackbar erscheint.
  *
- * Die Modelle des Tagesplans (TagesBelegung, Buchungseinstellungen,
+ * Die Modelle des Tagesplans (TagesBelegung, Buchungsregeln,
  * Buchungsart, AktiverPlatz) und die lesenden Aufrufe dazu teilt sich der Tab
  * mit Home (Startdaten.kt).
  */
@@ -18,11 +17,11 @@ package de.tcmuckensturm.app.daten
 import de.tcmuckensturm.app.bildschirme.plaetze.PlaetzeLogik
 import de.tcmuckensturm.kern.BookingTypeInfo
 import de.tcmuckensturm.kern.DbFehler
+import de.tcmuckensturm.kern.Ich
 import de.tcmuckensturm.kern.Platzplan
 import de.tcmuckensturm.kern.Suchfilter
 import de.tcmuckensturm.kern.Zeit
 import io.github.jan.supabase.SupabaseClient
-import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.realtime.PostgresAction
 import io.github.jan.supabase.realtime.channel
 import io.github.jan.supabase.realtime.postgresChangeFlow
@@ -49,37 +48,37 @@ import kotlinx.serialization.json.putJsonArray
 /** Die Spielform fuer die Besetzungsregeln (bookingTypeInfo). */
 val Buchungsart.info: BookingTypeInfo
     get() = BookingTypeInfo(
-        code = code,
-        name = name ?: code,
-        durationMinutes = durationMinutes ?: 60,
-        minPlayers = minPlayers ?: 2,
-        maxPlayers = maxPlayers ?: 2,
-        requiresPartner = requiresPartner ?: true,
+        code = schluessel,
+        name = name ?: schluessel,
+        durationMinutes = dauerMinuten ?: 60,
+        minPlayers = minSpieler ?: 2,
+        maxPlayers = maxSpieler ?: 2,
+        requiresPartner = mitspielerPflicht ?: true,
     )
 
-/** Die eine Zeile aus my_booking_quota. allowed 0 heisst: unbegrenzt. */
+/** Die eine Zeile aus mein_kontingent. erlaubt 0 heisst: unbegrenzt. */
 @Serializable
-data class Kontingent(val used: Int = 0, val allowed: Int = 0) {
+data class Kontingent(val belegt: Int = 0, val erlaubt: Int = 0) {
     companion object {
         val LEER = Kontingent(0, 0)
     }
 }
 
-/** Eine Zeile aus member_directory. */
+/** Eine Zeile aus verzeichnis. */
 @Serializable
 data class Mitglied(
     val id: String,
-    @SerialName("first_name") val firstName: String? = null,
-    @SerialName("last_name") val lastName: String? = null,
+    val vorname: String? = null,
+    val nachname: String? = null,
 ) {
-    val name: String get() = "${firstName ?: ""} ${lastName ?: ""}".trim()
+    val name: String get() = "${vorname ?: ""} ${nachname ?: ""}".trim()
 }
 
-/** Was create_blocking und update_blocking zurueckgeben. */
+/** Was sperrung_anlegen und sperrung_aendern zurueckgeben. */
 @Serializable
 private data class SperrErgebnis(
-    @SerialName("created_count") val createdCount: Int? = null,
-    @SerialName("displaced_count") val displacedCount: Int? = null,
+    val angelegt: Int? = null,
+    val verdraengt: Int? = null,
 )
 
 /**
@@ -102,7 +101,7 @@ interface PlatzQuelle {
 
     suspend fun kontingent(): Kontingent
 
-    suspend fun buchungseinstellungen(): Buchungseinstellungen?
+    suspend fun buchungsregeln(): Buchungsregeln?
 
     suspend fun buchungsarten(): List<Buchungsart>
 
@@ -112,11 +111,14 @@ interface PlatzQuelle {
 
     suspend fun ich(): Ich?
 
-    /** Ein Signal je Aenderung an bookings (Kanal plan-<tag>), solange gesammelt wird. */
+    /** Fuer wen gehandelt wird; ohne Umschalter die eigene Person. */
+    fun handelndeId(ich: Ich): String? = ich.person?.id
+
+    /** Ein Signal je Aenderung an belegungen (Kanal plan-<tag>), solange gesammelt wird. */
     fun aenderungen(tag: String): Flow<Unit>
 
     suspend fun bucheplatz(
-        courtId: String,
+        platzId: String,
         beginn: Instant,
         typ: String,
         mitspieler: List<String>,
@@ -125,20 +127,20 @@ interface PlatzQuelle {
         filter: Suchfilter,
     ): PlatzErgebnis
 
-    suspend fun aendereMitspieler(bookingId: String, mitglieder: List<String>, gaeste: List<String>): PlatzErgebnis
+    suspend fun aendereMitspieler(belegungId: String, mitglieder: List<String>, gaeste: List<String>): PlatzErgebnis
 
-    suspend fun storniereBuchung(bookingId: String, grund: String?): PlatzErgebnis
+    suspend fun storniereBuchung(belegungId: String, grund: String?): PlatzErgebnis
 
-    suspend fun sageSerienterminAb(bookingId: String, grund: String?): PlatzErgebnis
+    suspend fun sageSerienterminAb(belegungId: String, grund: String?): PlatzErgebnis
 
-    suspend fun hebeSperreAuf(bookingId: String): PlatzErgebnis
+    suspend fun hebeSperreAuf(belegungId: String): PlatzErgebnis
 
-    suspend fun spieleMit(bookingId: String): PlatzErgebnis
+    suspend fun spieleMit(belegungId: String): PlatzErgebnis
 
     /** Suche an/aus; bei an gilt `filter` (auch zum Aendern eines bestehenden Filters). */
-    suspend fun sucheMitspieler(bookingId: String, gesucht: Boolean, filter: Suchfilter, nurFilter: Boolean): PlatzErgebnis
+    suspend fun sucheMitspieler(belegungId: String, gesucht: Boolean, filter: Suchfilter, nurFilter: Boolean): PlatzErgebnis
 
-    suspend fun setzeUm(bookingId: String, platzId: String, tag: String, minute: Int, grund: String?): PlatzErgebnis
+    suspend fun setzeUm(belegungId: String, platzId: String, tag: String, minute: Int, grund: String?): PlatzErgebnis
 
     suspend fun sperre(
         platzId: String,
@@ -150,7 +152,7 @@ interface PlatzQuelle {
     ): PlatzErgebnis
 
     suspend fun aendereSperre(
-        bookingId: String,
+        belegungId: String,
         platzIds: List<String>,
         von: Instant,
         bis: Instant,
@@ -163,19 +165,19 @@ interface PlatzQuelle {
 // ---- Parameter ----------------------------------------------------------------------
 
 /**
- * Die Filter der Mitspielersuche gehen nur mit, wenn sie etwas einschraenken:
- * so bleiben die Aufrufe ohne Filter dieselben wie vorher und laufen auch
- * gegen eine Datenbank ohne die neuen Parameter.
+ * Die Filter der Mitspielersuche gehen nur mit, wenn sie etwas einschraenken;
+ * ein fehlender Parameter ist null, also keine Grenze (app-api.md, optionale
+ * Parameter weglassen).
  */
-private fun JsonObjectBuilder.filter(filter: Suchfilter, von: String, bis: String, fuer: String) {
-    filter.lkVon?.let { put(von, it) }
-    filter.lkBis?.let { put(bis, it) }
-    filter.fuer.code?.let { put(fuer, it) }
+private fun JsonObjectBuilder.filter(filter: Suchfilter) {
+    filter.lkVon?.let { put("p_lk_von", it) }
+    filter.lkBis?.let { put("p_lk_bis", it) }
+    filter.fuer.code?.let { put("p_fuer", it) }
 }
 
-/** Die Parameter von create_booking; ohne Suche kein Filter. */
+/** Die Parameter von buchung_anlegen; ohne Suche kein Filter. */
 fun buchungsParameter(
-    courtId: String,
+    platzId: String,
     beginn: Instant,
     typ: String,
     mitspieler: List<String>,
@@ -183,80 +185,67 @@ fun buchungsParameter(
     sucheMitspieler: Boolean,
     filter: Suchfilter,
 ): JsonObject = buildJsonObject {
-    put("p_court_id", courtId)
-    put("p_starts_at", Zeit.iso(beginn))
-    put("p_booking_type_code", typ)
-    putJsonArray("p_player_member_ids") { mitspieler.forEach { add(it) } }
-    putJsonArray("p_guest_names") { gaeste.forEach { add(it) } }
-    put("p_partner_wanted", sucheMitspieler)
-    if (sucheMitspieler) filter(filter, "p_partner_lk_von", "p_partner_lk_bis", "p_partner_fuer")
+    put("p_platz", platzId)
+    put("p_beginn", Zeit.iso(beginn))
+    put("p_art", typ)
+    putJsonArray("p_mitspieler") { mitspieler.forEach { add(it) } }
+    putJsonArray("p_gaeste") { gaeste.forEach { add(it) } }
+    put("p_sucht", sucheMitspieler)
+    if (sucheMitspieler) filter(filter)
 }
 
-/** Die Parameter von set_partner_wanted; fehlende Filter setzt die Datenbank auf null. */
-fun ausschreibParameter(bookingId: String, gesucht: Boolean, filter: Suchfilter): JsonObject = buildJsonObject {
-    put("p_booking_id", bookingId)
-    put("p_wanted", gesucht)
-    if (gesucht) filter(filter, "p_lk_von", "p_lk_bis", "p_fuer")
+/** Die Parameter von buchung_suche_setzen; fehlende Filter setzt die Datenbank auf null. */
+fun ausschreibParameter(belegungId: String, gesucht: Boolean, filter: Suchfilter): JsonObject = buildJsonObject {
+    put("p_id", belegungId)
+    put("p_sucht", gesucht)
+    if (gesucht) filter(filter)
 }
 
 // ---- Laden und Schreiben --------------------------------------------------------
 
-class Platzdaten(private val client: SupabaseClient) : PlatzQuelle {
-    private val start = Startdaten(client)
-
-    private suspend fun <T> uebersetzt(aufruf: suspend () -> T): T = try {
-        aufruf()
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        throw Meldung.aus(e)
-    }
+class Platzdaten(private val client: SupabaseClient, private val handeln: Handeln = Handeln.OHNE) : PlatzQuelle {
+    private val start = Startdaten(client, handeln)
+    private val rpc = Rpc(client, handeln)
 
     /** Fuehrt eine schreibende RPC aus; jeder Fehler wird zur Meldung im PlatzErgebnis. */
-    private suspend fun schreibe(erfolg: String, aufruf: suspend () -> Unit): PlatzErgebnis = try {
-        aufruf()
-        PlatzErgebnis(ok = true, meldung = erfolg)
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        PlatzErgebnis(ok = false, meldung = Meldung.aus(e).text)
-    }
-
-    private suspend fun rpc(name: String, parameter: JsonObject = JsonObject(emptyMap())) =
-        client.postgrest.rpc(name, parameter)
+    private suspend fun schreibe(erfolg: String, name: String, parameter: JsonObject): PlatzErgebnis =
+        when (val e = rpc.schreiben(name, parameter)) {
+            is Schreibergebnis.Ok -> PlatzErgebnis(ok = true, meldung = erfolg)
+            is Schreibergebnis.Fehler -> PlatzErgebnis(ok = false, meldung = e.meldung)
+        }
 
     override suspend fun plaetze(): List<AktiverPlatz> = start.plaetze()
 
     override suspend fun tagesplan(tag: String): List<TagesBelegung> = start.tagesplan(tag)
 
     /** Ohne Zeile gilt {0, 0}, also unbegrenzt. */
-    override suspend fun kontingent(): Kontingent =
-        uebersetzt { rpc("my_booking_quota").decodeList<Kontingent>().firstOrNull() ?: Kontingent.LEER }
+    override suspend fun kontingent(): Kontingent = rpc.ersteZeile("mein_kontingent") ?: Kontingent.LEER
 
-    override suspend fun buchungseinstellungen(): Buchungseinstellungen? = start.buchungseinstellungen()
+    override suspend fun buchungsregeln(): Buchungsregeln? = start.buchungsregeln()
 
     override suspend fun buchungsarten(): List<Buchungsart> = start.buchungsarten()
 
     /** Die Kategorien einer Sperrung, die erste ist die Vorgabe. */
     override suspend fun blockungsarten(): List<Buchungsart> =
-        uebersetzt { rpc("booking_types_aktiv", buildJsonObject { put("p_applies_to", "blocking") }).decodeList() }
+        rpc.liste("belegungsarten_aktiv", buildJsonObject { put("p_sorte", "sperrung") })
 
-    /** Alle Mitglieder fuer die Mitspielersuche - gesucht wird in der App. */
-    override suspend fun verzeichnis(): List<Mitglied> =
-        uebersetzt { rpc("member_directory", buildJsonObject { put("p_query", "") }).decodeList() }
+    /** Alle Personen fuer die Mitspielersuche - gesucht wird in der App. */
+    override suspend fun verzeichnis(): List<Mitglied> = rpc.liste("verzeichnis")
 
-    /** member_id und Platzrechte aus ich(); ohne Zeile null. */
+    /** Person und Platzrechte aus ich(). */
     override suspend fun ich(): Ich? = Zugangsdaten(client).ich()
 
+    override fun handelndeId(ich: Ich): String? = handeln.handelndePerson?.id ?: ich.person?.id
+
     /**
-     * Der Kanal plan-<tag> auf bookings (app-api.md, Realtime). Er filtert
+     * Der Kanal plan-<tag> auf belegungen (app-api.md, Realtime). Er filtert
      * nicht nach Tag, RLS bestimmt, was ankommt. Gelingt das Abo nicht, kommt
      * einfach nichts - dann bleibt das Nachladen von Hand und beim
      * Zurueckkehren. Endet das Sammeln, wird der Kanal entfernt.
      */
     override fun aenderungen(tag: String): Flow<Unit> = channelFlow {
         val kanal = client.channel("plan-$tag")
-        val aenderungen = kanal.postgresChangeFlow<PostgresAction>(schema = "public") { table = "bookings" }
+        val aenderungen = kanal.postgresChangeFlow<PostgresAction>(schema = "public") { table = "belegungen" }
         launch { aenderungen.collect { send(Unit) } }
         try {
             kanal.subscribe()
@@ -275,82 +264,87 @@ class Platzdaten(private val client: SupabaseClient) : PlatzQuelle {
 
     /** Beginn als Zeitpunkt aus berlinTime - nie in der Zeitzone des Geraets. */
     override suspend fun bucheplatz(
-        courtId: String,
+        platzId: String,
         beginn: Instant,
         typ: String,
         mitspieler: List<String>,
         gaeste: List<String>,
         sucheMitspieler: Boolean,
         filter: Suchfilter,
-    ) = schreibe("Platz gebucht.") {
-        rpc("create_booking", buchungsParameter(courtId, beginn, typ, mitspieler, gaeste, sucheMitspieler, filter))
-    }
+    ) = schreibe(
+        "Platz gebucht.",
+        "buchung_anlegen",
+        buchungsParameter(platzId, beginn, typ, mitspieler, gaeste, sucheMitspieler, filter),
+    )
 
     /** Tauscht die Mitspieler komplett aus; leere Gastnamen fallen weg. */
-    override suspend fun aendereMitspieler(bookingId: String, mitglieder: List<String>, gaeste: List<String>): PlatzErgebnis {
+    override suspend fun aendereMitspieler(belegungId: String, mitglieder: List<String>, gaeste: List<String>): PlatzErgebnis {
         val namen = gaeste.map { it.trim() }.filter { it.isNotEmpty() }
-        return schreibe("Mitspieler aktualisiert.") {
-            rpc(
-                "update_booking_players",
-                buildJsonObject {
-                    put("p_booking_id", bookingId)
-                    putJsonArray("p_member_ids") { mitglieder.forEach { add(it) } }
-                    putJsonArray("p_guest_names") { namen.forEach { add(it) } }
-                },
-            )
-        }
+        return schreibe(
+            "Mitspieler aktualisiert.",
+            "buchung_mitspieler_setzen",
+            buildJsonObject {
+                put("p_id", belegungId)
+                putJsonArray("p_mitspieler") { mitglieder.forEach { add(it) } }
+                putJsonArray("p_gaeste") { namen.forEach { add(it) } }
+            },
+        )
     }
 
-    /** Ohne Grund faellt p_reason weg: dann nimmt die Funktion ihren Standardwert. */
-    private fun mitGrund(bookingId: String, grund: String?) = buildJsonObject {
-        put("p_booking_id", bookingId)
-        Platzplan.nichtLeer(grund)?.let { put("p_reason", it) }
+    /** Ohne Grund faellt p_grund weg: dann nimmt die Funktion ihren Standardwert. */
+    private fun mitGrund(belegungId: String, grund: String?) = buildJsonObject {
+        put("p_id", belegungId)
+        Platzplan.nichtLeer(grund)?.let { put("p_grund", it) }
     }
 
-    override suspend fun storniereBuchung(bookingId: String, grund: String?) =
-        schreibe("Buchung storniert.") { rpc("cancel_booking", mitGrund(bookingId, grund)) }
+    override suspend fun storniereBuchung(belegungId: String, grund: String?) =
+        schreibe("Buchung storniert.", "buchung_stornieren", mitGrund(belegungId, grund))
 
     /** Ein Serientermin faellt aus, die Serie bleibt. */
-    override suspend fun sageSerienterminAb(bookingId: String, grund: String?) =
-        schreibe("Der Termin ist abgesagt.") { rpc("cancel_series_occurrence", mitGrund(bookingId, grund)) }
+    override suspend fun sageSerienterminAb(belegungId: String, grund: String?) =
+        schreibe("Der Termin ist abgesagt.", "serientermin_absagen", mitGrund(belegungId, grund))
 
-    /** Eine Sperrung aufheben - dieselbe RPC wie das Stornieren, eigene Meldung. */
-    override suspend fun hebeSperreAuf(bookingId: String) =
-        schreibe("Die Sperrung ist aufgehoben.") { rpc("cancel_booking", mitGrund(bookingId, null)) }
+    /** Eine Sperrung aufheben (sperrung_aufheben); Buchungen storniert buchung_stornieren. */
+    override suspend fun hebeSperreAuf(belegungId: String) =
+        schreibe("Die Sperrung ist aufgehoben.", "sperrung_aufheben", mitGrund(belegungId, null))
 
-    /** Passt man nicht zur Suche (LK, Damen/Herren), lehnt join_booking mit check_violation ab. */
-    override suspend fun spieleMit(bookingId: String): PlatzErgebnis = try {
-        rpc("join_booking", buildJsonObject { put("p_booking_id", bookingId) })
+    /**
+     * Passt man nicht zur Suche (LK, Damen/Herren), kommt der Satz der
+     * Datenbank; eine check_violation ohne lesbaren Satz sagt, worum es geht
+     * (PlaetzeLogik.beitretenFehler).
+     */
+    override suspend fun spieleMit(belegungId: String): PlatzErgebnis = try {
+        rpc.aufruf("buchung_mitspielen", buildJsonObject { put("p_id", belegungId) })
         PlatzErgebnis(ok = true, meldung = "Du bist eingetragen. Viel Spaß!")
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        PlatzErgebnis(ok = false, meldung = PlaetzeLogik.beitretenFehler(postgresFehler(e)))
+    } catch (e: Meldung) {
+        val text = if (e.text == DbFehler.codeTexte["23514"]) PlaetzeLogik.SUCHE_PASST_NICHT_TEXT else e.text
+        PlatzErgebnis(ok = false, meldung = text)
     }
 
-    override suspend fun sucheMitspieler(bookingId: String, gesucht: Boolean, filter: Suchfilter, nurFilter: Boolean) =
-        schreibe(PlaetzeLogik.ausschreibText(gesucht, nurFilter)) {
-            rpc("set_partner_wanted", ausschreibParameter(bookingId, gesucht, filter))
-        }
+    override suspend fun sucheMitspieler(belegungId: String, gesucht: Boolean, filter: Suchfilter, nurFilter: Boolean) =
+        schreibe(
+            PlaetzeLogik.ausschreibText(gesucht, nurFilter),
+            "buchung_suche_setzen",
+            ausschreibParameter(belegungId, gesucht, filter),
+        )
 
     // ---- Platzrechte ----------------------------------------------------------------
 
-    /** Auf einen anderen Platz, Tag oder Beginn (move_booking), nur mit Platzrechten. */
-    override suspend fun setzeUm(bookingId: String, platzId: String, tag: String, minute: Int, grund: String?) =
-        schreibe("Die Buchung ist umgesetzt.") {
-            rpc(
-                "move_booking",
-                buildJsonObject {
-                    put("p_booking_id", bookingId)
-                    put("p_court_id", platzId)
-                    put("p_starts_at", Zeit.iso(Zeit.berlinTime(tag, minute)))
-                    Platzplan.nichtLeer(grund)?.let { put("p_reason", it) }
-                },
-            )
-        }
+    /** Auf einen anderen Platz, Tag oder Beginn (buchung_umsetzen), nur mit Platzrechten. */
+    override suspend fun setzeUm(belegungId: String, platzId: String, tag: String, minute: Int, grund: String?) =
+        schreibe(
+            "Die Buchung ist umgesetzt.",
+            "buchung_umsetzen",
+            buildJsonObject {
+                put("p_id", belegungId)
+                put("p_platz", platzId)
+                put("p_beginn", Zeit.iso(Zeit.berlinTime(tag, minute)))
+                Platzplan.nichtLeer(grund)?.let { put("p_grund", it) }
+            },
+        )
 
     private fun sperrParameter(
-        bookingId: String?,
+        belegungId: String?,
         platzIds: List<String>,
         von: Instant,
         bis: Instant,
@@ -358,17 +352,17 @@ class Platzdaten(private val client: SupabaseClient) : PlatzQuelle {
         grund: String,
         verdraengen: Boolean,
     ) = buildJsonObject {
-        bookingId?.let { put("p_booking_id", it) }
-        putJsonArray("p_court_ids") { platzIds.forEach { add(it) } }
+        belegungId?.let { put("p_id", it) }
+        putJsonArray("p_plaetze") { platzIds.forEach { add(it) } }
         put("p_von", Zeit.iso(von))
         put("p_bis", Zeit.iso(bis))
-        put("p_type_code", typCode)
-        put("p_title", grund.trim())
-        put("p_force", verdraengen)
+        put("p_art", typCode)
+        Platzplan.nichtLeer(grund)?.let { put("p_titel", it) }
+        put("p_verdraengen", verdraengen)
     }
 
     /**
-     * Sperren (create_blocking). Zweistufig: liegen Buchungen im Weg, weist
+     * Sperren (sperrung_anlegen). Zweistufig: liegen Buchungen im Weg, weist
      * die Datenbank ab und nennt ihre Zahl - die steht dann in `kollisionen`,
      * und erst mit verdraengen=true werden sie abgesagt.
      */
@@ -380,18 +374,15 @@ class Platzdaten(private val client: SupabaseClient) : PlatzQuelle {
         grund: String,
         verdraengen: Boolean,
     ): PlatzErgebnis = try {
-        rpc("create_blocking", sperrParameter(null, listOf(platzId), von, bis, typCode, grund, verdraengen))
-            .decodeList<SperrErgebnis>()
+        rpc.liste<SperrErgebnis>("sperrung_anlegen", sperrParameter(null, listOf(platzId), von, bis, typCode, grund, verdraengen))
         PlatzErgebnis(ok = true, meldung = "Gesperrt.")
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
+    } catch (e: Meldung) {
         sperrFehler(e)
     }
 
-    /** Eine Sperrung aendern (update_blocking), zweistufig wie sperre. */
+    /** Eine Sperrung aendern (sperrung_aendern), zweistufig wie sperre. */
     override suspend fun aendereSperre(
-        bookingId: String,
+        belegungId: String,
         platzIds: List<String>,
         von: Instant,
         bis: Instant,
@@ -399,21 +390,15 @@ class Platzdaten(private val client: SupabaseClient) : PlatzQuelle {
         grund: String,
         verdraengen: Boolean,
     ): PlatzErgebnis = try {
-        val zeilen = rpc("update_blocking", sperrParameter(bookingId, platzIds, von, bis, typCode, grund, verdraengen))
-            .decodeList<SperrErgebnis>()
-        PlatzErgebnis(ok = true, meldung = PlaetzeLogik.sperreGeaendert(zeilen.firstOrNull()?.displacedCount ?: 0))
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
+        val zeilen = rpc.liste<SperrErgebnis>(
+            "sperrung_aendern",
+            sperrParameter(belegungId, platzIds, von, bis, typCode, grund, verdraengen),
+        )
+        PlatzErgebnis(ok = true, meldung = PlaetzeLogik.sperreGeaendert(zeilen.firstOrNull()?.verdraengt ?: 0))
+    } catch (e: Meldung) {
         sperrFehler(e)
     }
 
-    private fun sperrFehler(fehler: Throwable): PlatzErgebnis {
-        val form = postgresFehler(fehler)
-        return PlatzErgebnis(
-            ok = false,
-            meldung = DbFehler.translateDbError(form),
-            kollisionen = PlaetzeLogik.kollisionen(form.message ?: ""),
-        )
-    }
+    private fun sperrFehler(fehler: Meldung): PlatzErgebnis =
+        PlatzErgebnis(ok = false, meldung = fehler.text, kollisionen = PlaetzeLogik.kollisionen(fehler.text))
 }

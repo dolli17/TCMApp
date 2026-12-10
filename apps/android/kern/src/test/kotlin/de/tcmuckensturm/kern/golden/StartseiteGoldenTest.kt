@@ -23,31 +23,31 @@ import org.junit.jupiter.api.TestFactory
 class StartseiteGoldenTest {
     @Serializable
     data class Termin(
-        @SerialName("starts_at") override val startsAt: String,
-        @SerialName("ends_at") override val endsAt: String,
+        override val beginn: String,
+        override val ende: String,
     ) : Zeitraum
 
     @Serializable
     data class Slot(
-        @SerialName("court_id") override val courtId: String,
-        @SerialName("starts_at") override val startsAt: String,
-        @SerialName("ends_at") override val endsAt: String,
+        @SerialName("platz_id") override val platzId: String,
+        override val beginn: String,
+        override val ende: String,
     ) : BelegterSlot
 
     @Serializable
     data class Merkmale(
-        override val kind: String? = null,
-        @SerialName("is_own") override val isOwn: Boolean? = null,
+        override val sorte: String? = null,
+        @SerialName("ist_eigene") override val istEigene: Boolean? = null,
         @SerialName("bin_dabei") override val binDabei: Boolean? = null,
-        @SerialName("partner_wanted") override val partnerWanted: Boolean? = null,
+        @SerialName("sucht_mitspieler") override val suchtMitspieler: Boolean? = null,
         override val frei: Int? = null,
-        @SerialName("series_id") override val seriesId: String? = null,
+        @SerialName("serie_id") override val serieId: String? = null,
     ) : Belegungsmerkmale
 
     @Serializable
     data class Kauf(
-        @SerialName("total_cents") override val totalCents: Int? = null,
-        @SerialName("voided_at") override val voidedAt: String? = null,
+        @SerialName("summe_cent") override val summeCent: Int? = null,
+        @SerialName("storniert_am") override val storniertAm: String? = null,
     ) : Getraenkekauf
 
     @Serializable

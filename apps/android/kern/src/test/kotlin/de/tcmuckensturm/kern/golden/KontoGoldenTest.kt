@@ -1,14 +1,25 @@
 package de.tcmuckensturm.kern.golden
 
+import de.tcmuckensturm.kern.Arbeitsdienst
+import de.tcmuckensturm.kern.ArbeitsdienstStand
 import de.tcmuckensturm.kern.Forderungen
+import de.tcmuckensturm.kern.IchLogik
+import de.tcmuckensturm.kern.Leser
 import de.tcmuckensturm.kern.Merkmaltexte
+import de.tcmuckensturm.kern.Onboarding
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestFactory
 
 /**
- * Forderungsarten und Merkmaltexte des Kontos gegen jeden Fall der Golden Files.
+ * Forderungsarten, Merkmaltexte, Umschalter, Onboarding-Schritte und
+ * Arbeitsdienst des Kontos gegen jeden Fall der Golden Files.
  * formatCents und sumOpenDrinks, die das Konto auch nimmt, prueft StartseiteGoldenTest.
  */
 class KontoGoldenTest {
@@ -26,6 +37,58 @@ class KontoGoldenTest {
     @TestFactory
     fun merkmalBeschreibung() = Golden.pruefen("merkmalBeschreibung") { input ->
         val sicht = requireNotNull(Merkmaltexte.Sicht.aus(input.text("sicht")!!))
-        JsonPrimitive(Merkmaltexte.merkmalBeschreibung(input.text("code")!!, input.text("beschreibung")!!, sicht))
+        JsonPrimitive(Merkmaltexte.merkmalBeschreibung(input.text("code")!!, input.text("beschreibung"), sicht))
+    }
+
+    private fun kopf(k: Map<String, String>) = JsonObject(k.mapValues { JsonPrimitive(it.value) })
+
+    @TestFactory
+    fun umschalter() = Golden.pruefen("umschalter") { input ->
+        val ich = IchLogik.ichLesen(input["ich"])
+        val id = input.text("personId")
+        val handelbar = IchLogik.handelbarePersonen(ich)
+        buildJsonObject {
+            put("handelbarePersonen", JsonArray(handelbar.map { JsonPrimitive(it.id) }))
+            put("gewaehltePerson", IchLogik.gewaehltePerson(ich, id)?.id?.let(::JsonPrimitive) ?: JsonNull)
+            put("handelnKopf", kopf(IchLogik.handelnKopf(ich, id)))
+            put("umschalterText", JsonArray(handelbar.map { JsonPrimitive(IchLogik.umschalterText(ich, it)) }))
+            put("abrechnungsPersonen", JsonArray(IchLogik.abrechnungsPersonen(ich).map { JsonPrimitive(it.id) }))
+            put("abrechnungKopf", kopf(IchLogik.abrechnungKopf(ich, id)))
+        }
+    }
+
+    @TestFactory
+    fun onboardingSchritte() = Golden.pruefen("onboardingSchritte") { input ->
+        val o = Onboarding.meinOnboardingLesen(input["onboarding"])
+        JsonArray(
+            o.schritte.map {
+                buildJsonObject {
+                    put("schluessel", it.schluessel)
+                    put("pflicht", it.pflicht)
+                    put("erledigt", it.erledigt)
+                    put("titel", it.titel)
+                }
+            },
+        )
+    }
+
+    @TestFactory
+    fun arbeitsdienstText() = Golden.pruefen("arbeitsdienstText") { input ->
+        val z = input.getValue("zeile") as JsonObject
+        val t = Arbeitsdienst.arbeitsdienstText(
+            ArbeitsdienstStand(
+                jahr = Leser.ganz(z["jahr"]),
+                soll = Leser.zahl(z["soll"]),
+                ist = Leser.zahl(z["ist"]),
+                fehlend = Leser.zahl(z["fehlend"]),
+                betragCent = Leser.ganz(z["betrag_cent"]),
+                abgerechnet = Leser.wahr(z["abgerechnet"]),
+            ),
+        )
+        buildJsonObject {
+            put("fall", t.fall.wert)
+            put("kurz", t.kurz)
+            put("satz", t.satz)
+        }
     }
 }

@@ -1,0 +1,60 @@
+package de.tcmuckensturm.app.daten
+
+import java.io.File
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * Welche RPC den Kopf x-tcm-person bekommt, steht im Vertrag
+ * (docs/native/app-api.json, Abschnitt kopf). Handeln muss genau diese
+ * Liste kennen: fehlt eine, handelt die App dort ungewollt fuer sich selbst;
+ * ist eine zu viel, schickt sie einen Kopf, den die Datenbank nicht liest.
+ */
+class KopfTest {
+    private val vertrag by lazy {
+        val pfad = System.getProperty("tcm.appApi") ?: "../../../docs/native/app-api.json"
+        Json.parseToJsonElement(File(pfad).readText()).jsonObject
+    }
+    private val kopf by lazy { vertrag.getValue("kopf").jsonObject }
+    private val wirkt by lazy { kopf.getValue("wirkt").jsonArray.map { it.jsonPrimitive.content }.toSet() }
+
+    @Test
+    fun kopfNameWieImVertrag() {
+        assertEquals(kopf.getValue("name").jsonPrimitive.content, de.tcmuckensturm.kern.IchLogik.HANDELN_KOPF)
+    }
+
+    @Test
+    fun jedeRpcMitKopfAusDemVertrag() {
+        val app = Handeln.KOPF_RPCS + Handeln.ABRECHNUNG_RPCS - Handeln.NICHT_IM_VERTRAG
+        assertEquals((wirkt - app).sorted().toString(), emptySet<String>(), wirkt - app)
+        assertEquals((app - wirkt).sorted().toString(), emptySet<String>(), app - wirkt)
+    }
+
+    /** mein_beitrag und meine_forderungen nehmen abrechnungKopf (auch fuer Personen, fuer die man zahlt). */
+    @Test
+    fun abrechnungNimmtAbrechnungKopf() {
+        assertEquals(setOf("mein_beitrag", "meine_forderungen"), Handeln.ABRECHNUNG_RPCS)
+        val satz = kopf.getValue("abrechnung").jsonPrimitive.content
+        for (rpc in Handeln.ABRECHNUNG_RPCS) assertTrue(rpc, satz.contains(rpc))
+        assertTrue((Handeln.KOPF_RPCS intersect Handeln.ABRECHNUNG_RPCS).isEmpty())
+    }
+
+    /** Was die App ohne Vertrag mit Kopf ruft, fehlt wirklich im Vertrag (PR: "Fehlt"). */
+    @Test
+    fun nichtImVertragFehltWirklich() {
+        val rpcs = vertrag.getValue("rpcs").jsonObject.keys
+        for (rpc in Handeln.NICHT_IM_VERTRAG) assertTrue("$rpc steht inzwischen im Vertrag", rpc !in rpcs)
+    }
+
+    /** mandat_erteilen lehnt den Kopf ab: Fuer Kinder zahlt der Elternteil ueber sein eigenes Mandat. */
+    @Test
+    fun mandatOhneKopf() {
+        assertTrue("mandat_erteilen" !in Handeln.KOPF_RPCS + Handeln.ABRECHNUNG_RPCS)
+        assertTrue("mein_mandat" !in Handeln.KOPF_RPCS + Handeln.ABRECHNUNG_RPCS)
+    }
+}

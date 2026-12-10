@@ -20,9 +20,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import de.tcmuckensturm.app.daten.AktiverPlatz
 import de.tcmuckensturm.app.daten.Buchungsart
-import de.tcmuckensturm.app.daten.Buchungseinstellungen
-import de.tcmuckensturm.app.daten.Ich
+import de.tcmuckensturm.app.daten.Buchungsregeln
 import de.tcmuckensturm.app.daten.Kontingent
+import de.tcmuckensturm.kern.Ich
 import de.tcmuckensturm.app.daten.Meldung
 import de.tcmuckensturm.app.daten.Mitglied
 import de.tcmuckensturm.app.daten.PlatzErgebnis
@@ -45,7 +45,7 @@ sealed interface Fenster {
 
     /** stunde ist der Anzeigeblock (bei 60 Minuten 17:00-18:00), start die vorgewaehlte Zeit. */
     data class Buchen(
-        val courtId: String,
+        val platzId: String,
         override val platzName: String,
         override val tag: String,
         val stunde: Int,
@@ -57,18 +57,18 @@ sealed interface Fenster {
 }
 
 /** Die ausgewaehlte freie Stelle im Raster: Platz, Beginn und wie lange er frei ist. */
-data class Auswahl(val courtId: String, val minute: Int, val bis: Int)
+data class Auswahl(val platzId: String, val minute: Int, val bis: Int)
 
 /** Wohin nach einer Aktion der Blick soll: eine bestehende Buchung oder Platz und Beginn einer neuen. */
 sealed interface Markierung {
     fun trifft(b: TagesBelegung): Boolean
 
     data class Buchung(val id: String) : Markierung {
-        override fun trifft(b: TagesBelegung) = b.bookingId == id
+        override fun trifft(b: TagesBelegung) = b.belegungId == id
     }
 
-    data class Stelle(val courtId: String, val beginn: Instant) : Markierung {
-        override fun trifft(b: TagesBelegung) = b.courtId == courtId && Zeit.datum(b.startsAt) == beginn
+    data class Stelle(val platzId: String, val beginn: Instant) : Markierung {
+        override fun trifft(b: TagesBelegung) = b.platzId == platzId && Zeit.datum(b.beginn) == beginn
     }
 }
 
@@ -104,7 +104,7 @@ class PlaetzeModell(
         private set
     var kontingent by mutableStateOf(Kontingent.LEER)
         private set
-    var einstellungen by mutableStateOf<Buchungseinstellungen?>(null)
+    var einstellungen by mutableStateOf<Buchungsregeln?>(null)
         private set
     var darfPlaetze by mutableStateOf(false)
         private set
@@ -139,13 +139,13 @@ class PlaetzeModell(
 
     // ---- Einstellungen ----------------------------------------------------------
 
-    val oeffnung get() = Zeit.timeToMinutes(einstellungen?.openingTime ?: "08:00")
-    val schluss get() = Zeit.timeToMinutes(einstellungen?.closingTime ?: "21:00")
-    val raster get() = einstellungen?.slotMinutes ?: 30
-    val anzeige get() = einstellungen?.displayMinutes ?: 60
-    val dauer get() = arten.firstOrNull()?.durationMinutes ?: 60
-    val vorlauf get() = einstellungen?.leadDays ?: 7
-    val gastgebuehr get() = einstellungen?.guestFeeCents ?: 0
+    val oeffnung get() = Zeit.timeToMinutes(einstellungen?.oeffnung ?: "08:00")
+    val schluss get() = Zeit.timeToMinutes(einstellungen?.schluss ?: "21:00")
+    val raster get() = einstellungen?.rasterMinuten ?: 30
+    val anzeige get() = einstellungen?.anzeigeMinuten ?: 60
+    val dauer get() = arten.firstOrNull()?.dauerMinuten ?: 60
+    val vorlauf get() = einstellungen?.vorlaufTage ?: 7
+    val gastgebuehr get() = einstellungen?.gastgebuehrCent ?: 0
     val heute: String get() = Zeit.berlinDay(uhr())
     val tage: List<String> get() = PlaetzeLogik.tage(heute, vorlauf)
 
@@ -162,7 +162,7 @@ class PlaetzeModell(
                 val p = async { quelle.plaetze() }
                 val b = async { quelle.tagesplan(tag) }
                 val k = async { quelle.kontingent() }
-                val e = async { quelle.buchungseinstellungen() }
+                val e = async { quelle.buchungsregeln() }
                 val a = async { quelle.buchungsarten() }
                 val ba = async { quelle.blockungsarten() }
                 val v = async { quelle.verzeichnis() }
@@ -175,14 +175,14 @@ class PlaetzeModell(
                     plaetze = werte[0] as List<AktiverPlatz>
                     belegung = werte[1] as List<TagesBelegung>
                     kontingent = werte[2] as Kontingent
-                    einstellungen = werte[3] as Buchungseinstellungen?
+                    einstellungen = werte[3] as Buchungsregeln?
                     arten = werte[4] as List<Buchungsart>
                     blockungsarten = werte[5] as List<Buchungsart>
                     verzeichnis = werte[6] as List<Mitglied>
                     ich = werte[7] as Ich?
                 }
                 darfPlaetze = ich?.platzRechte == true
-                meineId = ich?.memberId
+                meineId = ich?.let(quelle::handelndeId)
                 geladenFuer = tag
                 ladeFehler = null
             }
@@ -261,7 +261,7 @@ class PlaetzeModell(
         val stunde = PlaetzeLogik.stunde(minute, oeffnung, anzeige)
         fensterFehler = null
         fenster = Fenster.Buchen(
-            courtId = platz.id,
+            platzId = platz.id,
             platzName = platz.name ?: "",
             tag = datum,
             stunde = stunde,
@@ -274,7 +274,7 @@ class PlaetzeModell(
 
     fun oeffne(b: TagesBelegung) {
         if (!oeffnebar(b)) return
-        val platz = platz(b.courtId) ?: return
+        val platz = platz(b.platzId) ?: return
         fensterFehler = null
         fenster = Fenster.Bestehend(b, platz.name ?: "", datum)
     }
@@ -288,7 +288,7 @@ class PlaetzeModell(
         scope.launch {
             waehleTag(Zeit.berlinDay(beginn))
             laden()
-            val b = belegung.firstOrNull { it.bookingId == bookingId }
+            val b = belegung.firstOrNull { it.belegungId == bookingId }
             if (b != null && oeffnebar(b)) {
                 oeffne(b)
             } else {

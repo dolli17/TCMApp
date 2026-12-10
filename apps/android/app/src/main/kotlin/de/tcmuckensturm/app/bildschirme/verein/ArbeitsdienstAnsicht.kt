@@ -3,7 +3,7 @@
  *
  * Wie Bildschirme/Verein/ArbeitsdienstAnsicht.swift der iOS-App: oben der
  * eigene Stand des Jahres (my_work_duty) mit Balken, darunter die kommenden
- * Einsaetze - Veranstaltungen der Art "arbeitsdienst" mit den Stunden, die
+ * Einsaetze - Veranstaltungen der Art "arbeitseinsatz" mit den Stunden, die
  * es dafuer gibt -, ganz unten was schon gutgeschrieben ist
  * (my_work_duty_entries). Ein Einsatz fuehrt ins Detail der Veranstaltung,
  * dort meldet man sich an. Aus dem Konto fuehrt die Zeile "Arbeitsdienst"
@@ -16,6 +16,7 @@
 
 package de.tcmuckensturm.app.bildschirme.verein
 
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import de.tcmuckensturm.app.bildschirme.Trennlinie
@@ -76,7 +77,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import de.tcmuckensturm.app.bildschirme.home.Abschnitt
 import de.tcmuckensturm.app.bildschirme.konto.KontoLogik
-import de.tcmuckensturm.app.daten.Arbeitsdienst
+import de.tcmuckensturm.app.daten.ArbeitsdienstZeile
 import de.tcmuckensturm.app.daten.ArbeitsdienstEintrag
 import de.tcmuckensturm.app.daten.Vereinsdaten
 import de.tcmuckensturm.app.start.LocalSitzung
@@ -90,7 +91,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 
 data class ArbeitsdienstInhalt(
-    val stand: Abschnitt<Arbeitsdienst?>,
+    val stand: Abschnitt<ArbeitsdienstZeile?>,
     val einsaetze: Abschnitt<List<MitgliedEvent>>,
     val eintraege: Abschnitt<List<ArbeitsdienstEintrag>>,
 )
@@ -130,9 +131,10 @@ class ArbeitsdienstModell(
 
 @Composable
 fun ArbeitsdienstAnsicht(kopf: @Composable () -> Unit, oeffne: (String) -> Unit) {
-    val client = LocalSitzung.current.client
+    val sitzung = LocalSitzung.current
     val zustand = LocalVereinZustand.current
-    val modell = viewModel { ArbeitsdienstModell(Vereinsdaten(client), zustand) }
+    val modell = viewModel { ArbeitsdienstModell(Vereinsdaten(sitzung.client, sitzung.handeln), zustand) }
+    LaunchedEffect(Unit) { sitzung.handeln.wechsel.collect { modell.laden(Ladeart.NACHLADEN) } }
     // Zurueck aus dem Detail, etwa nach dem Anmelden: still nachladen.
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         if (modell.stand.inhalt != null) modell.laden(Ladeart.STILL)
@@ -189,7 +191,7 @@ fun ArbeitsdienstSeite(
 
 /** Wie im Entwurf: Karte mit Ring, in der Mitte "4 / 10 h", darunter der Satz. */
 @Composable
-private fun DeinStand(stand: Abschnitt<Arbeitsdienst?>, laeuft: Boolean, erneut: () -> Unit) {
+private fun DeinStand(stand: Abschnitt<ArbeitsdienstZeile?>, laeuft: Boolean, erneut: () -> Unit) {
     val f = TcmTheme.farben
     stand.fehler?.let {
         KleinKopf("Dein Stand", Modifier.padding(bottom = 10.dp))
@@ -198,8 +200,8 @@ private fun DeinStand(stand: Abschnitt<Arbeitsdienst?>, laeuft: Boolean, erneut:
         return
     }
     val d = stand.wert ?: return
-    val soll = d.requiredHours ?: 0.0
-    val ist = d.completedHours ?: 0.0
+    val soll = d.soll ?: 0.0
+    val ist = d.ist ?: 0.0
     val erledigt = soll > 0 && ist >= soll
     val form = RoundedCornerShape(24.dp)
     Column(
@@ -212,7 +214,7 @@ private fun DeinStand(stand: Abschnitt<Arbeitsdienst?>, laeuft: Boolean, erneut:
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Text(
-            "Dein Stand ${d.year ?: ""}".trim().uppercase(),
+            "Dein Stand ${d.jahr ?: ""}".trim().uppercase(),
             style = Entwurf.schrift(13.sp, FontWeight.Bold, 0.8.sp),
             color = f.ink2,
         )
@@ -315,7 +317,7 @@ private fun Geleistet(eintraege: Abschnitt<List<ArbeitsdienstEintrag>>, jetzt: I
         GrauFlaeche { Text("Noch keine Stunden eingetragen.", style = Entwurf.body, color = f.ink2) }
     }
     liste.forEachIndexed { i, e ->
-        val bestaetigt = e.bestaetigt == true
+        val bestaetigt = true // meine_arbeitsstunden liefert nur eingetragene Stunden
         if (i > 0) Trennlinie(46.dp)
         Row(
             Modifier

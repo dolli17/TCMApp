@@ -1,7 +1,7 @@
 package de.tcmuckensturm.app.bildschirme.verwaltung
 
 import de.tcmuckensturm.app.bildschirme.plaetze.PlaetzeLogik
-import de.tcmuckensturm.app.daten.Ich
+import de.tcmuckensturm.app.daten.testIch
 import de.tcmuckensturm.app.daten.Serie
 import de.tcmuckensturm.app.daten.SerienTermin
 import de.tcmuckensturm.app.daten.SupabaseVerbindung
@@ -41,14 +41,13 @@ class VerwaltungLogikTest {
 
     @Test
     fun sichtbarNurMitPlatzrechten() {
-        val platzwart = lies<List<Ich>>("""[{"member_id":"m","admin":false,"platz_rechte":true}]""").first()
-        val admin = lies<List<Ich>>("""[{"member_id":"m","admin":true,"platz_rechte":true}]""").first()
-        val mitglied = lies<List<Ich>>("""[{"member_id":"m","admin":false,"platz_rechte":false}]""").first()
+        val platzwart = testIch(platzRechte = true)
+        val admin = testIch(volleRechte = true)
+        val mitglied = testIch()
         assertTrue(VerwaltungLogik.sichtbar(platzwart))
         assertTrue(VerwaltungLogik.sichtbar(admin))
         assertFalse(VerwaltungLogik.sichtbar(mitglied))
         assertFalse(VerwaltungLogik.sichtbar(null))
-        assertFalse(VerwaltungLogik.sichtbar(lies<List<Ich>>("""[{"member_id":null}]""").first()))
     }
 
     @Test
@@ -115,10 +114,10 @@ class VerwaltungLogikTest {
         val p = plan(
             """
             [
-              {"booking_id":"1","court_id":"a","kind":"blocking","series_id":null,"starts_at":"2026-09-29T09:00:00Z","ends_at":"2026-09-29T12:00:00Z"},
-              {"booking_id":"2","court_id":"b","kind":"blocking","series_id":"s","starts_at":"2026-09-29T09:00:00Z","ends_at":"2026-09-29T11:00:00Z"},
-              {"booking_id":"3","court_id":"c","kind":"booking","starts_at":"2026-09-29T09:00:00Z","ends_at":"2026-09-29T11:00:00Z"},
-              {"booking_id":"4","court_id":"d","kind":"blocking","starts_at":"2026-09-29T12:00:00Z","ends_at":"2026-09-29T13:00:00Z"}
+              {"belegung_id":"1","platz_id":"a","sorte":"sperrung","serie_id":null,"beginn":"2026-09-29T09:00:00Z","ende":"2026-09-29T12:00:00Z"},
+              {"belegung_id":"2","platz_id":"b","sorte":"sperrung","serie_id":"s","beginn":"2026-09-29T09:00:00Z","ende":"2026-09-29T11:00:00Z"},
+              {"belegung_id":"3","platz_id":"c","sorte":"buchung","beginn":"2026-09-29T09:00:00Z","ende":"2026-09-29T11:00:00Z"},
+              {"belegung_id":"4","platz_id":"d","sorte":"sperrung","beginn":"2026-09-29T12:00:00Z","ende":"2026-09-29T13:00:00Z"}
             ]
             """,
         )
@@ -135,7 +134,7 @@ class VerwaltungLogikTest {
     @Test
     fun zustandZaehltDenBeginnMitDasEndeNicht() {
         val p = plan(
-            """[{"booking_id":"1","court_id":"a","kind":"blocking","series_id":null,"starts_at":"2026-09-29T09:00:00Z","ends_at":"2026-09-29T10:00:00Z"}]""",
+            """[{"belegung_id":"1","platz_id":"a","sorte":"sperrung","serie_id":null,"beginn":"2026-09-29T09:00:00Z","ende":"2026-09-29T10:00:00Z"}]""",
         )
         assertEquals(
             mapOf("a" to PlatzJetzt(PlatzJetzt.Art.GESPERRT, "gesperrt bis 12:00")),
@@ -149,8 +148,8 @@ class VerwaltungLogikTest {
         val p = plan(
             """
             [
-              {"booking_id":"1","court_id":"a","kind":"blocking","series_id":"s","starts_at":"2026-12-01T09:00:00Z","ends_at":"2026-12-01T11:00:00Z"},
-              {"booking_id":"2","court_id":"a","kind":"blocking","series_id":null,"starts_at":"2026-12-01T09:30:00Z","ends_at":"2026-12-01T15:00:00Z"}
+              {"belegung_id":"1","platz_id":"a","sorte":"sperrung","serie_id":"s","beginn":"2026-12-01T09:00:00Z","ende":"2026-12-01T11:00:00Z"},
+              {"belegung_id":"2","platz_id":"a","sorte":"sperrung","serie_id":null,"beginn":"2026-12-01T09:30:00Z","ende":"2026-12-01T15:00:00Z"}
             ]
             """,
         )
@@ -277,10 +276,10 @@ class VerwaltungLogikTest {
         // 16:30 UTC am 6.10. ist Dienstag 18:30 in Berlin
         assertEquals(
             "• Di, 06.10., 18:30 · Max Muster",
-            VerwaltungLogik.kollisionsZeile(startsAt = "2026-10-06T16:30:00+00:00", mitglied = "Max Muster", art = "booking"),
+            VerwaltungLogik.kollisionsZeile(beginn = "2026-10-06T16:30:00+00:00", mitglied = "Max Muster", art = "buchung"),
         )
-        assertTrue(VerwaltungLogik.kollisionsZeile(startsAt = "2026-10-06T16:30:00Z", mitglied = null, art = "blocking").endsWith("andere Blockung"))
-        assertEquals("• unbekannt", VerwaltungLogik.kollisionsZeile(startsAt = "gestern", mitglied = null, art = "booking"))
+        assertTrue(VerwaltungLogik.kollisionsZeile(beginn = "2026-10-06T16:30:00Z", mitglied = null, art = "sperrung").endsWith("andere Sperrung"))
+        assertEquals("• unbekannt", VerwaltungLogik.kollisionsZeile(beginn = "gestern", mitglied = null, art = "buchung"))
     }
 
     @Test
@@ -305,26 +304,26 @@ class VerwaltungLogikTest {
     fun modelleLesen() {
         val plaetze = lies<List<VerwalteterPlatz>>(
             """
-            [{"id":"p1","name":"Platz 1","short_name":"P1","subline":"Sand","sort_position":1,"active":true,"offene_buchungen":3},
-             {"id":"p2","name":"Platz 2","short_name":"P2","subline":null,"sort_position":2,"active":false,"offene_buchungen":0},
+            [{"id":"p1","name":"Platz 1","kurzname":"P1","zusatz":"Sand","position":1,"aktiv":true,"offene_belegungen":3},
+             {"id":"p2","name":"Platz 2","kurzname":"P2","zusatz":null,"position":2,"aktiv":false,"offene_belegungen":0},
              {"id":"p3","neue_spalte":1}]
             """,
         )
         assertEquals(listOf(true, false, true), plaetze.map { it.aktiv })
         val serien = lies<List<Serie>>(
             """
-            [{"id":"s1","court_name":"Platz 1","type_name":"Training","title":"Herren","weekday":2,
-              "start_time":"18:30:00","end_time":"20:00:00","valid_from":"2026-10-01","valid_to":"2026-10-31","kuenftige":4}]
+            [{"id":"s1","platz_name":"Platz 1","art_name":"Training","titel":"Herren","wochentag":2,
+              "beginn":"18:30:00","ende":"20:00:00","gueltig_ab":"2026-10-01","gueltig_bis":"2026-10-31","kuenftige":4}]
             """,
         )
         assertEquals(4, serien.first().kuenftige)
         val termine = lies<List<SerienTermin>>(
             """
-            [{"starts_at":"2026-10-06T16:30:00+00:00","ends_at":"2026-10-06T18:00:00+00:00","conflict_booking_id":null,
-              "conflict_member_name":null,"conflict_kind":null}]
+            [{"beginn":"2026-10-06T16:30:00+00:00","ende":"2026-10-06T18:00:00+00:00","belegung_id":null,
+              "belegt_von":null,"sorte":null}]
             """,
         )
-        assertNull(termine.first().conflictBookingId)
+        assertNull(termine.first().belegungId)
     }
 
     @Test

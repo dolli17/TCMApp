@@ -13,11 +13,19 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import de.tcmuckensturm.app.bildschirme.konto.KontoGruppe
 import de.tcmuckensturm.app.daten.Abschluss
 import de.tcmuckensturm.app.daten.Ergebnis
+import de.tcmuckensturm.app.daten.Einwilligung
+import de.tcmuckensturm.app.daten.MerkmalZeile
 import de.tcmuckensturm.app.daten.OnboardingZustand
+import de.tcmuckensturm.app.daten.Zustimmung
 import de.tcmuckensturm.app.push.PushSchalterAnsicht
 import de.tcmuckensturm.app.push.PushZentrale
 import de.tcmuckensturm.app.theme.TcmTheme
 import de.tcmuckensturm.app.ui.tokens.Abstand
+import de.tcmuckensturm.kern.MandatVorschau
+import de.tcmuckensturm.kern.MeinOnboarding
+import de.tcmuckensturm.kern.MeinProfil
+import de.tcmuckensturm.kern.Onboarding
+import de.tcmuckensturm.kern.OnboardingSchritt
 import de.tcmuckensturm.kern.OnboardingSchrittKey
 import org.junit.Rule
 import org.junit.Test
@@ -25,32 +33,88 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** Beispieldaten fuer die Bildschirmfotos - kein Netz. */
+/** Beispieldaten fuer die Bildschirmfotos und die Tests - kein Netz. */
 object OnboardingBeispiel {
-    /** Kian, 12, aus dem lokalen Stack; Passwort gesetzt, sonst alles offen. */
-    val kind = OnboardingZustand.aus(OnboardingLogikTest.BEISPIEL)!!
+    /** Die Schritte, wie mein_onboarding sie liefert: Schluessel, Pflicht, erledigt. */
+    fun schritte(vararg s: Triple<String, Boolean, Boolean>): List<OnboardingSchritt> = Onboarding.onboardingSchritte(s.toList())
 
-    /** Nora, erwachsen, mit zugestimmter Satzung und Erziehungsberechtigten-freiem Ablauf. */
-    val erwachsen = kind.copy(
-        minderjaehrig = false,
-        stammdaten = kind.stammdaten.copy(firstName = "Nora", birthday = "1992-09-19", gender = "female", phone = "0711 123456"),
-        dokumente = kind.dokumente.mapIndexed { i, d -> if (i == 0) d.copy(zugestimmtAm = "2026-10-29T10:00:00Z") else d },
-        merkmale = kind.merkmale + OnboardingZustand.Merkmal(
-            "mannschaft_interesse", "Mannschaft", "Die Person möchte in einer Mannschaft spielen. Der Sportwart meldet sich.", true,
+    /** Kian, 12; Passwort gesetzt, sonst alles offen. Notfallkontakt und Mandat sind Pflicht. */
+    val kind = OnboardingZustand(
+        onboarding = MeinOnboarding(
+            personId = "kian",
+            minderjaehrig = true,
+            schritte = schritte(
+                Triple("passwort", true, true),
+                Triple("stammdaten", true, false),
+                Triple("rechtliches", true, false),
+                Triple("notfallkontakt", true, false),
+                Triple("mandat", true, false),
+                Triple("einwilligungen", false, false),
+                Triple("tennis", false, false),
+                Triple("einstellungen", false, false),
+            ),
+            mandatVorschau = MandatVorschau(
+                moeglich = true,
+                glaeubigerName = "TC Muckensturm e.V.",
+                glaeubigerId = "DE98ZZZ09999999999",
+                inhaber = "Eva Neumitglied",
+                volljaehrig = true,
+                mandatstext = "Ich ermächtige den TC Muckensturm e.V., Zahlungen von meinem Konto mittels Lastschrift einzuziehen.",
+            ),
         ),
-        status = kind.status + mapOf("stammdaten" to true, "rechtliches" to true, "notfallkontakt" to true),
-        einstellungen = OnboardingZustand.Einstellungen("alle"),
+        profil = MeinProfil(
+            id = "kian", vorname = "Kian", nachname = "Neumitglied", geburtsdatum = "2014-09-19", geschlecht = "maennlich",
+            mobil = "0170 1234567", strasse = "Hauptstr. 1", plz = "70372", ort = "Stuttgart", email = "kind@tcm.local",
+            minderjaehrig = true,
+        ),
+        dokumente = listOf(
+            Zustimmung("satzung", "Satzung", 1),
+            Zustimmung("beitragsordnung", "Beitragsordnung", 1),
+            Zustimmung("datenschutz", "Datenschutzerklärung", 1),
+        ),
+        merkmale = listOf(
+            Einwilligung("foto", "Fotos und Veröffentlichung", "Darf die Person auf Fotos erscheinen?", gesetzt = false, darfIch = true),
+        ),
+        mailOptionen = listOf("alle", "wichtige", "keine").map { MerkmalZeile.Option(it) },
     )
+
+    /** Nora, erwachsen: Stammdaten und Satzung erledigt, der Notfallkontakt freiwillig. */
+    val erwachsen = kind.copy(
+        onboarding = kind.onboarding.copy(
+            personId = "nora",
+            minderjaehrig = false,
+            schritte = schritte(
+                Triple("passwort", true, true),
+                Triple("stammdaten", true, true),
+                Triple("rechtliches", true, true),
+                Triple("notfallkontakt", false, false),
+                Triple("mandat", true, false),
+                Triple("einwilligungen", false, false),
+                Triple("tennis", false, false),
+                Triple("einstellungen", false, false),
+            ),
+            mailbenachrichtigung = "alle",
+            mandatVorschau = kind.onboarding.mandatVorschau?.copy(inhaber = "Nora Neumitglied"),
+        ),
+        profil = kind.profil.copy(
+            id = "nora", vorname = "Nora", geburtsdatum = "1992-09-19", geschlecht = "weiblich", telefon = "0711 123456",
+            minderjaehrig = false,
+        ),
+        dokumente = kind.dokumente.mapIndexed { i, d -> if (i == 0) d.copy(offen = false, zugestimmtAm = "2026-10-29T10:00:00Z") else d },
+    )
+
+    /** Ein Schritt mehr erledigt, wie nach dem Speichern neu gelesen. */
+    fun erledigt(z: OnboardingZustand, vararg keys: OnboardingSchrittKey): OnboardingZustand =
+        z.copy(onboarding = z.onboarding.copy(schritte = z.onboarding.schritte.map { if (it.key in keys) it.copy(erledigt = true) else it }))
 
     val aktionen = object : OnboardingAktionen {
         override suspend fun laden(): OnboardingZustand? = kind
         override suspend fun schliesseAb() = Abschluss(Ergebnis.erfolg("Dein Konto ist freigeschaltet."))
         override suspend fun speichereStammdaten(werte: Map<String, String>) = Ergebnis.erfolg("")
         override suspend fun akzeptiereDokumente(codes: List<String>) = Ergebnis.erfolg("")
-        override suspend fun speichereErziehungsberechtigte(name: String, email: String, telefon: String, zustimmung: Boolean) = Ergebnis.erfolg("")
-        override suspend fun speichereNotfallkontakt(name: String, telefon: String, verhaeltnis: String) = Ergebnis.erfolg("")
+        override suspend fun speichereNotfallkontakt(name: String, telefon: String, beziehung: String) = Ergebnis.erfolg("")
         override suspend fun erteileMandat(iban: String, kontoinhaber: String, bestaetigt: Boolean) = Ergebnis.erfolg("")
-        override suspend fun speichereTennis(lk: String, nuligaId: String, mannschaftInteresse: Boolean) = Ergebnis.erfolg("")
+        override suspend fun speichereTennis(lk: String, nuligaId: String) = Ergebnis.erfolg("")
         override suspend fun setzeMerkmal(code: String, option: String) = Ergebnis.erfolg("")
         override suspend fun entferneMerkmal(code: String) = Ergebnis.erfolg("")
         override suspend fun passwortSpeichern(neu: String): String? = null
@@ -94,7 +158,9 @@ class OnboardingBildfotoTest {
 
     @Test
     fun passwort() = foto("onboarding-passwort-hell", dunkel = false) {
-        Assistent(OnboardingBeispiel.kind.copy(status = OnboardingBeispiel.kind.status + ("passwort" to false)), OnboardingSchrittKey.PASSWORT)
+        val z = OnboardingBeispiel.kind
+        val offen = z.copy(onboarding = z.onboarding.copy(schritte = z.onboarding.schritte.map { it.copy(erledigt = false) }))
+        Assistent(offen, OnboardingSchrittKey.PASSWORT)
     }
 
     @Test
@@ -117,27 +183,29 @@ class OnboardingBildfotoTest {
     }
 
     @Test
-    fun erziehungsberechtigte() = foto("onboarding-erziehungsberechtigte-hell", dunkel = false) {
-        Assistent(OnboardingBeispiel.kind, OnboardingSchrittKey.ERZIEHUNGSBERECHTIGTE)
-    }
-
-    @Test
     fun notfallkontakt() = foto("onboarding-notfall-dunkel", dunkel = true) {
         Assistent(OnboardingBeispiel.erwachsen, OnboardingSchrittKey.NOTFALLKONTAKT)
     }
 
     @Test
     @Config(qualifiers = "w412dp-h1400dp-xxhdpi")
-    fun sepaHell() = foto("onboarding-sepa-hell", dunkel = false) { Assistent(OnboardingBeispiel.kind, OnboardingSchrittKey.SEPA) }
+    fun mandatHell() = foto("onboarding-mandat-hell", dunkel = false) { Assistent(OnboardingBeispiel.erwachsen, OnboardingSchrittKey.MANDAT) }
 
     @Test
     @Config(qualifiers = "w412dp-h1400dp-xxhdpi")
-    fun sepaDunkel() = foto("onboarding-sepa-dunkel", dunkel = true) { Assistent(OnboardingBeispiel.kind, OnboardingSchrittKey.SEPA) }
+    fun mandatDunkel() = foto("onboarding-mandat-dunkel", dunkel = true) { Assistent(OnboardingBeispiel.erwachsen, OnboardingSchrittKey.MANDAT) }
 
     @Test
-    fun sepaOhneGlaeubiger() = foto("onboarding-sepa-gesperrt-hell", dunkel = false) {
-        val z = OnboardingBeispiel.kind
-        Assistent(z.copy(mandat = z.mandat.copy(moeglich = false)), OnboardingSchrittKey.SEPA)
+    fun mandatOhneGlaeubiger() = foto("onboarding-mandat-gesperrt-hell", dunkel = false) {
+        val z = OnboardingBeispiel.erwachsen
+        val ohne = z.copy(onboarding = z.onboarding.copy(mandatVorschau = z.mandat?.copy(moeglich = false, mandatstext = null)))
+        Assistent(ohne, OnboardingSchrittKey.MANDAT)
+    }
+
+    /** Das Mandat fuer ein Kind erteilt der Elternteil fuer sich selbst. */
+    @Test
+    fun mandatFuerAndere() = foto("onboarding-mandat-fuer-andere-hell", dunkel = false) {
+        Assistent(OnboardingBeispiel.kind.copy(fuerAndere = true), OnboardingSchrittKey.MANDAT)
     }
 
     @Test

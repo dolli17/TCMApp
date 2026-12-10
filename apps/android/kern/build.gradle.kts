@@ -27,4 +27,8 @@ dependencies {
 
 tasks.test {
     useJUnitPlatform()
+    // Echte Antworten der RPCs aus dem lokalen Stack (packages/core/src/beispiele); LeserTest liest sie.
+    val beispiele = layout.projectDirectory.dir("../../../packages/core/src/beispiele")
+    inputs.dir(beispiele).withPropertyName("beispiele")
+    systemProperty("tcm.beispiele", beispiele.asFile.absolutePath)
 }

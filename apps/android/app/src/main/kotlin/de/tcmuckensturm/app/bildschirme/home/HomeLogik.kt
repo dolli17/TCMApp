@@ -10,7 +10,7 @@ package de.tcmuckensturm.app.bildschirme.home
 
 import de.tcmuckensturm.app.daten.AktiverPlatz
 import de.tcmuckensturm.app.daten.Benachrichtigung
-import de.tcmuckensturm.app.daten.Buchungseinstellungen
+import de.tcmuckensturm.app.daten.Buchungsregeln
 import de.tcmuckensturm.app.daten.MeinName
 import de.tcmuckensturm.app.daten.MeineBuchung
 import de.tcmuckensturm.app.daten.Meldung
@@ -57,7 +57,7 @@ data class FreiDaten(
     val heute: String,
     val plaetze: List<AktiverPlatz>,
     val belegung: List<TagesBelegung>,
-    val einstellungen: Buchungseinstellungen?,
+    val einstellungen: Buchungsregeln?,
     val dauer: Int,
 )
 
@@ -86,14 +86,14 @@ object HomeLogik {
 
     /** "17:00 – 18:00" in Berliner Zeit */
     fun zeitSpanne(t: Zeitraum): String =
-        "${Zeit.minutesToTime(Zeit.minutesOf(t.startsAt))} – ${Zeit.minutesToTime(Zeit.minutesOf(t.endsAt))}"
+        "${Zeit.minutesToTime(Zeit.minutesOf(t.beginn))} – ${Zeit.minutesToTime(Zeit.minutesOf(t.ende))}"
 
     /** Zeile unten auf der Terminkarte: "mit A, B", "Du hast gebucht" oder "von X". */
     fun mitText(t: MeineBuchung): String {
-        val mit = t.players.orEmpty().filterNotNull().filter { it.isNotEmpty() && it != t.ownerName }
+        val mit = t.spieler.orEmpty().filterNotNull().filter { it.isNotEmpty() && it != t.bucherName }
         if (mit.isNotEmpty()) return "mit ${mit.joinToString(", ")}"
         if (t.binBucher == true) return "Du hast gebucht"
-        return "von ${t.ownerName ?: ""}"
+        return "von ${t.bucherName ?: ""}"
     }
 
     /** Unter dem Titel: "Mittwoch, 18. November · TC Muckensturm" (Berliner Zeit). */
@@ -101,36 +101,36 @@ object HomeLogik {
 
     /** Kopf und Marker des naechsten Termins: aus "Heute · in 4 Stunden" wird ("Heute", "in 4 Stunden"). */
     fun terminKicker(t: MeineBuchung, jetzt: Instant): Pair<String, String?> {
-        val teile = Startseite.bookingKicker(t.startsAt, t.endsAt, jetzt).split(" · ")
+        val teile = Startseite.bookingKicker(t.beginn, t.ende, jetzt).split(" · ")
         return teile.first() to teile.drop(1).joinToString(" · ").ifEmpty { null }
     }
 
     /** "Platz 3 · mit Jonas Weber" */
-    fun terminOrt(t: MeineBuchung): String = "${t.courtName ?: ""} · ${mitText(t)}"
+    fun terminOrt(t: MeineBuchung): String = "${t.platzName ?: ""} · ${mitText(t)}"
 
     fun terminLabel(t: MeineBuchung, jetzt: Instant): String =
-        "Dein Termin: ${Startseite.bookingKicker(t.startsAt, t.endsAt, jetzt)}, ${zeitSpanne(t)}, ${terminOrt(t)}"
+        "Dein Termin: ${Startseite.bookingKicker(t.beginn, t.ende, jetzt)}, ${zeitSpanne(t)}, ${terminOrt(t)}"
 
     fun jetztFreiKarten(d: FreiDaten, jetzt: Instant): List<FreiKarte> {
-        val auf = Zeit.timeToMinutes(d.einstellungen?.openingTime ?: "08:00")
-        val zu = Zeit.timeToMinutes(d.einstellungen?.closingTime ?: "21:00")
+        val auf = Zeit.timeToMinutes(d.einstellungen?.oeffnung ?: "08:00")
+        val zu = Zeit.timeToMinutes(d.einstellungen?.schluss ?: "21:00")
         val marke = Startseite.timelinePosition(Zeit.localMinutes(jetzt), auf, zu)
         return Belegung.freeCourtsNow(
             day = d.heute,
             courtIds = d.plaetze.map { it.id },
             openingMinutes = auf,
             closingMinutes = zu,
-            slotMinutes = d.einstellungen?.slotMinutes ?: 30,
+            slotMinutes = d.einstellungen?.rasterMinuten ?: 30,
             durationMinutes = d.dauer,
             occupied = d.belegung,
-            leadDays = d.einstellungen?.leadDays,
+            leadDays = d.einstellungen?.vorlaufTage,
             now = jetzt,
         ).map { f ->
             FreiKarte(
                 id = f.courtId,
                 name = d.plaetze.firstOrNull { it.id == f.courtId }?.name ?: "",
                 bis = Zeit.minutesToTime(f.untilMinute),
-                segmente = Startseite.timelineSegments(d.belegung.filter { it.courtId == f.courtId }, auf, zu),
+                segmente = Startseite.timelineSegments(d.belegung.filter { it.platzId == f.courtId }, auf, zu),
                 jetzt = marke,
             )
         }
@@ -147,8 +147,8 @@ object HomeLogik {
 
     /** "Heute, 17:00", "Morgen, 10:00", "Mi, 18:30" */
     fun offenesSpielWann(o: OffenesSpiel, jetzt: Instant): String {
-        val tag = Startseite.dayTag(o.startsAt, jetzt)
-        return "${tag.take(1)}${tag.drop(1).lowercase()}, ${Zeit.minutesToTime(Zeit.minutesOf(o.startsAt))}"
+        val tag = Startseite.dayTag(o.beginn, jetzt)
+        return "${tag.take(1)}${tag.drop(1).lowercase()}, ${Zeit.minutesToTime(Zeit.minutesOf(o.beginn))}"
     }
 
     /** Hoechstens drei offene Spiele. */
@@ -156,14 +156,14 @@ object HomeLogik {
 
     /** "Doppel · Platz 2 · Erika Muster"; beim eigenen Spiel "… · dein Spiel". */
     fun offenesSpielZeile(o: OffenesSpiel, eigenes: Boolean = false): String {
-        val name = o.ownerName.orEmpty().trim()
+        val name = o.bucherName.orEmpty().trim()
         val wer = if (eigenes) "dein Spiel" else name.ifEmpty { "Jemand" }
-        return listOfNotNull(o.typeName?.takeIf { it.isNotEmpty() }, "${o.courtName ?: ""} · $wer").joinToString(" · ")
+        return listOfNotNull(o.artName?.takeIf { it.isNotEmpty() }, "${o.platzName ?: ""} · $wer").joinToString(" · ")
     }
 
     /** Die Buchungen, die man selbst angelegt hat (fuer "dein Spiel"). */
     fun eigeneBuchungen(termine: List<MeineBuchung>): Set<String> =
-        termine.filter { it.binBucher == true }.map { it.bookingId }.toSet()
+        termine.filter { it.binBucher == true }.map { it.belegungId }.toSet()
 
     /** An wen sich die Suche richtet: "LK 10–16 · Herren", "bis LK 16", "Damen"; ohne Einschraenkung null. */
     fun offenesSpielFilter(o: OffenesSpiel): String? = o.suchfilter.zusatz
@@ -172,7 +172,7 @@ object HomeLogik {
 
     /** Fuer den Screenreader: "Neu: Titel. Text. vor 5 Min." */
     fun nachrichtLabel(n: Benachrichtigung, neu: Boolean, jetzt: Instant): String =
-        "${if (neu) "Neu: " else ""}${n.title ?: ""}. ${n.body ?: ""}. ${Startseite.relativeTimeLabel(n.createdAt, jetzt)}"
+        "${if (neu) "Neu: " else ""}${n.anzeigeTitel}. ${n.text ?: ""}. ${Startseite.relativeTimeLabel(n.angelegtAm, jetzt)}"
 
     /** Die Zahl an der Glocke: ab zehn "9+". */
     fun glockenZahl(ungelesen: Int): String = if (ungelesen > 9) "9+" else ungelesen.toString()
@@ -182,7 +182,7 @@ object HomeLogik {
 
     /** "Alle als gelesen" erscheint nur, solange etwas hervorgehoben ist. */
     fun zeigeAlleGelesen(liste: List<Benachrichtigung>?, alleGesehen: Boolean): Boolean =
-        !alleGesehen && liste.orEmpty().any { it.readAt == null }
+        !alleGesehen && liste.orEmpty().any { it.gelesenAm == null }
 
     // ---- Entwurf "hell und luftig" (wie HomeLogik.swift) ---------------------
 
@@ -206,19 +206,19 @@ object HomeLogik {
 
     /** Wie weit ein laufender Termin ist, 0 bis 1; null, wenn er nicht gerade laeuft. */
     fun fortschritt(t: Zeitraum, jetzt: Instant): Double? {
-        val beginn = Zeit.datum(t.startsAt) ?: return null
-        val ende = Zeit.datum(t.endsAt) ?: return null
+        val beginn = Zeit.datum(t.beginn) ?: return null
+        val ende = Zeit.datum(t.ende) ?: return null
         if (!ende.isAfter(beginn) || beginn.isAfter(jetzt) || !jetzt.isBefore(ende)) return null
         return (jetzt.toEpochMilli() - beginn.toEpochMilli()).toDouble() / (ende.toEpochMilli() - beginn.toEpochMilli())
     }
 
     /** Zweite Zeile der Terminkarte: "Platz 3 · Einzel"; ohne Art nur der Platz. */
     fun terminArt(t: MeineBuchung): String =
-        listOf(t.courtName, t.typeName ?: t.title).mapNotNull { it?.trim() }.filter { it.isNotEmpty() }.joinToString(" · ")
+        listOf(t.platzName, t.artName ?: t.titel).mapNotNull { it?.trim() }.filter { it.isNotEmpty() }.joinToString(" · ")
 
     /** Die Mitspieler ohne den, der gebucht hat - dieselben wie in mitText. */
     fun mitNamen(t: MeineBuchung): List<String> =
-        t.players.orEmpty().filterNotNull().filter { it.isNotEmpty() && it != t.ownerName }
+        t.spieler.orEmpty().filterNotNull().filter { it.isNotEmpty() && it != t.bucherName }
 
     /** Initialen aus einem ganzen Namen: "Jonas Weber" -> "JW", "Cher" -> "C". */
     fun initialen(name: String): String {
@@ -233,28 +233,28 @@ object HomeLogik {
         if (name == null) "" else (name.vorname.take(1) + name.nachname.take(1)).uppercase()
 
     /** Uhrzeit links in der Zeile eines offenen Spiels: "18:30" */
-    fun uhrzeit(t: Zeitraum): String = Zeit.minutesToTime(Zeit.minutesOf(t.startsAt))
+    fun uhrzeit(t: Zeitraum): String = Zeit.minutesToTime(Zeit.minutesOf(t.beginn))
 
     /** Klein unter der Uhrzeit: "heute", "morgen" oder der Wochentag ("Do"). */
     fun offenesSpielTag(o: OffenesSpiel, jetzt: Instant): String {
-        val tag = Startseite.dayTag(o.startsAt, jetzt)
+        val tag = Startseite.dayTag(o.beginn, jetzt)
         return if (tag == "HEUTE" || tag == "MORGEN") tag.lowercase() else tag.take(1) + tag.drop(1).lowercase()
     }
 
     /** Titel eines offenen Spiels: "Doppel · 1 gesucht"; ohne Zahl nur die Art. */
     fun offenesSpielTitel(o: OffenesSpiel): String {
-        val art = o.typeName ?: "Spiel"
+        val art = o.artName ?: "Spiel"
         val frei = o.frei ?: 0
         return if (frei > 0) "$art · $frei gesucht" else art
     }
 
     /** "Platz 4 · Martin Keller"; beim eigenen Spiel "Platz 4 · dein Spiel" (ohne die Art, die steht im Titel). */
     fun offenesSpielOrt(o: OffenesSpiel, eigenes: Boolean = false): String {
-        val name = o.ownerName.orEmpty().trim()
-        return "${o.courtName ?: ""} · ${if (eigenes) "dein Spiel" else name.ifEmpty { "Jemand" }}"
+        val name = o.bucherName.orEmpty().trim()
+        return "${o.platzName ?: ""} · ${if (eigenes) "dein Spiel" else name.ifEmpty { "Jemand" }}"
     }
 
     /** Der Streifen zur naechsten Veranstaltung: "Samstag, 21. November" und der Titel. */
     fun eventStreifen(e: MitgliedEvent): Pair<String, String> =
-        (Zeit.datum(e.startsAt)?.let { Zeit.heuteLang(it) } ?: "") to (e.title ?: "")
+        (Zeit.datum(e.beginn)?.let { Zeit.heuteLang(it) } ?: "") to (e.titel ?: "")
 }

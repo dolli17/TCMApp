@@ -372,7 +372,7 @@ fun VeranstaltungWidgetAnsicht(zustand: WidgetZustand, jetzt: Instant, familie: 
 
 @Composable
 private fun Kachel(e: WidgetVeranstaltung) {
-    val kachel = Veranstaltungen.eventDatumKachel(e.startsAt)
+    val kachel = Veranstaltungen.eventDatumKachel(e.beginn)
     Column(
         modifier = GlanceModifier.width(46.dp).height(50.dp).background(WidgetFarbe.surf2).rund(12),
         verticalAlignment = Alignment.CenterVertically,

@@ -12,7 +12,7 @@
  * die Entnahmen an, die record_drink_purchase eben angelegt hat.
  *
  * "Zuletzt" (hinter "Dein Monat", eigenes Ziel im Graph) zeigt die eigenen Entnahmen des Monats; zuruecknehmen geht nur im
- * Stornofenster (drink_void_window_minutes). Ein Takt alle 30 Sekunden blendet
+ * Stornofenster (stornierbar_bis aus meine_entnahmen). Ein Takt alle 30 Sekunden blendet
  * den Knopf rechtzeitig aus - sonst tippt jemand nach zwanzig Minuten auf
  * etwas, das die Datenbank abweist.
  *
@@ -22,6 +22,10 @@
 
 package de.tcmuckensturm.app.bildschirme.verein
 
+import de.tcmuckensturm.app.bildschirme.handeltAlsMitglied
+import de.tcmuckensturm.app.bildschirme.NurMitglieder
+import de.tcmuckensturm.app.bildschirme.NurFuerMitgliederAnsicht
+import de.tcmuckensturm.app.bildschirme.NurFuerMitglieder
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import de.tcmuckensturm.app.bildschirme.ZurueckKopf
@@ -120,7 +124,6 @@ import kotlinx.coroutines.launch
 data class GetraenkeInhalt(
     val karte: List<Getraenk>,
     val buchungen: List<EigenesGetraenk>,
-    val stornoFenster: Int,
 )
 
 /** Was unter "Zuletzt" kurz hervorgehoben ist (U16). */
@@ -178,9 +181,8 @@ class GetraenkeModell(private val daten: Vereinsdaten, private val zustand: Vere
             val neu = coroutineScope {
                 val karte = async { daten.getraenkekarte() }
                 val buchungen = async { daten.eigeneGetraenke() }
-                val fenster = async { daten.stornoFenster() }
                 launch { ladeName(daten, zustand) }
-                GetraenkeInhalt(karte.await(), buchungen.await(), fenster.await())
+                GetraenkeInhalt(karte.await(), buchungen.await())
             }
             zustand.karte = neu.karte
             stand = stand.copy(inhalt = neu, fehler = null)
@@ -341,9 +343,9 @@ private fun aktionen(modell: GetraenkeModell, zuletzt: () -> Unit) = GetraenkeAk
 /** Das Modell der Getraenke; "Zuletzt" holt es sich vom Eintrag des Reiters (VereinGraph). */
 @Composable
 fun getraenkeModell(owner: ViewModelStoreOwner? = null): GetraenkeModell {
-    val client = LocalSitzung.current.client
+    val sitzung = LocalSitzung.current
     val zustand = LocalVereinZustand.current
-    val init: () -> GetraenkeModell = { GetraenkeModell(Vereinsdaten(client), zustand) }
+    val init: () -> GetraenkeModell = { GetraenkeModell(Vereinsdaten(sitzung.client, sitzung.handeln), zustand) }
     return if (owner == null) viewModel { init() } else viewModel(owner) { init() }
 }
 
@@ -355,12 +357,16 @@ fun GetraenkeAnsicht(kopf: @Composable () -> Unit, zuletzt: () -> Unit) {
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         if (modell.stand.inhalt != null) modell.laden(Ladeart.STILL)
     }
+    val handeln = LocalSitzung.current.handeln
+    LaunchedEffect(Unit) { handeln.wechsel.collect { modell.laden(Ladeart.NACHLADEN) } }
     GetraenkeSeite(
         stand = modell.stand,
         korb = zustand.korb,
         jetzt = takt(modell),
         kopf = kopf,
         aktionen = aktionen(modell, zuletzt),
+        mitglied = handeltAlsMitglied(handeln),
+        nurMitglieder = { NurFuerMitglieder(it) },
     )
 }
 
@@ -377,6 +383,9 @@ fun GetraenkeSeite(
     jetzt: Instant,
     kopf: @Composable () -> Unit,
     aktionen: GetraenkeAktionen,
+    /** false: kein Mitglied, statt der Karte der Weg zum Antrag. */
+    mitglied: Boolean? = null,
+    nurMitglieder: @Composable (String) -> Unit = { NurFuerMitgliederAnsicht(it, null) {} },
 ) {
     val f = TcmTheme.farben
     val haptik = LocalHapticFeedback.current
@@ -401,6 +410,10 @@ fun GetraenkeSeite(
             ) {
                 kopf()
                 Spacer(Modifier.height(18.dp))
+                if (mitglied == false) {
+                    nurMitglieder(NurMitglieder.GETRAENKE)
+                    return@Column
+                }
                 stand.fehler?.let {
                     FehlerKarte(it, stand.aktualisiert, aktionen.nachladen)
                     Spacer(Modifier.height(16.dp))
@@ -457,7 +470,7 @@ fun GetraenkeSeite(
 private fun Monatskarte(buchungen: List<EigenesGetraenk>, jetzt: Instant, zuletzt: () -> Unit) {
     val f = TcmTheme.farben
     val summe = Geld.formatCents(Startseite.sumOpenDrinks(buchungen))
-    val aktive = buchungen.count { it.voidedAt == null }
+    val aktive = buchungen.count { it.storniertAm == null }
     val form = RoundedCornerShape(22.dp)
     Row(
         Modifier
@@ -628,11 +641,11 @@ fun ZuletztSeite(stand: GetraenkeStand, jetzt: Instant, zurueck: () -> Unit, akt
                             KleinKopf(titel, Modifier.padding(bottom = 2.dp))
                             buchungen.forEachIndexed { i, b ->
                                 if (i > 0) Trennlinie(0.dp)
-                                Entnahme(b, inhalt.stornoFenster, jetzt, stand.laeuft, stand.markiert?.trifft(b.id) == true, aktionen.zuruecknehmen)
+                                Entnahme(b, jetzt, stand.laeuft, stand.markiert?.trifft(b.id) == true, aktionen.zuruecknehmen)
                             }
                             Spacer(Modifier.height(18.dp))
                         }
-                        Text(VereinLogik.stornoHinweis(inhalt.stornoFenster), style = Entwurf.footnote, color = f.ink2)
+                        Text(VereinLogik.STORNO_HINWEIS, style = Entwurf.footnote, color = f.ink2)
                     }
                 }
             }
@@ -651,15 +664,15 @@ fun ZuletztSeite(stand: GetraenkeStand, jetzt: Instant, zurueck: () -> Unit, akt
 @Composable
 private fun Entnahme(
     b: EigenesGetraenk,
-    fenster: Int,
     jetzt: Instant,
     laeuft: Boolean,
     markiert: Boolean,
     zuruecknehmen: (String) -> Unit,
 ) {
     val f = TcmTheme.farben
-    val zurueck = b.voidedAt != null
-    val stornierbar = Getraenke.canVoidSelf(b.createdAt, b.voidedAt, fenster, jetzt)
+    val zurueck = b.storniertAm != null
+    // Bis wann die eigene Entnahme zuruecknehmbar ist, sagt die Datenbank (stornierbar_bis).
+    val stornierbar = Getraenke.canVoidSelf(b.storniertAm, b.stornierbarBis, jetzt)
     val grund by animateColorAsState(if (markiert) f.blueSoft else Color.Transparent, label = "markiert")
     val strich = if (zurueck) TextDecoration.LineThrough else null
     val farbe = if (zurueck) f.muted else f.ink
@@ -689,13 +702,13 @@ private fun Entnahme(
                     .clip(CircleShape)
                     .background(f.blueSoft)
                     .clickable(enabled = !laeuft, role = Role.Button) { zuruecknehmen(b.id) }
-                    .semantics { contentDescription = "${b.itemName ?: ""} zurücknehmen" }
+                    .semantics { contentDescription = "${b.getraenkName ?: ""} zurücknehmen" }
                     .heightIn(min = 32.dp)
                     .padding(horizontal = 12.dp, vertical = 6.dp),
             )
         }
         Text(
-            Geld.formatCents(b.totalCents ?: 0),
+            Geld.formatCents(b.summeCent ?: 0),
             style = Entwurf.schrift(18.sp, FontWeight.Bold).copy(textDecoration = strich, fontFeatureSettings = "tnum"),
             color = farbe,
         )

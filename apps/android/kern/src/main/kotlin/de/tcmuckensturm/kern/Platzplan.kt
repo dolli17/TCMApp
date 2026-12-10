@@ -21,14 +21,14 @@ import kotlin.math.floor
 
 /** Eine Belegung mit allem, was Status und Beschriftung brauchen (CourtSlot). */
 interface PlanSlot : BelegterSlot, Belegungsmerkmale {
-    val title: String?
-    val typeName: String?
-    val ownerName: String?
+    val titel: String?
+    val artName: String?
+    val bucherName: String?
 }
 
 /** Eine Belegung mit Kennung - fuers Umsetzen (UmsetzBuchung). */
 interface BuchungsSlot : BelegterSlot {
-    val bookingId: String
+    val belegungId: String
 }
 
 /** `wert` wie in TypeScript (CourtStatusKind). */
@@ -138,16 +138,16 @@ object Platzplan {
         now: Instant = Instant.now(),
     ): CourtStatus<T> {
         // sortedBy ist stabil wie Array.prototype.sort
-        val eigene = occupied.filter { it.courtId == courtId }.sortedBy { it.startsAt }
+        val eigene = occupied.filter { it.platzId == courtId }.sortedBy { it.beginn }
 
         // Liegt zu dieser Minute etwas auf dem Platz?
-        eigene.firstOrNull { Zeit.minutesOf(it.startsAt) <= minute && Zeit.minutesOf(it.endsAt) > minute }
+        eigene.firstOrNull { Zeit.minutesOf(it.beginn) <= minute && Zeit.minutesOf(it.ende) > minute }
             ?.let { return beschreibe(it) }
 
         val frei = Belegung.canStartAt(day, courtId, minute, durationMinutes, closingMinutes, occupied, leadDays, now)
         if (frei) {
-            val naechste = eigene.firstOrNull { Zeit.minutesOf(it.startsAt) >= minute }
-            val bis = naechste?.let { Zeit.minutesOf(it.startsAt) } ?: closingMinutes
+            val naechste = eigene.firstOrNull { Zeit.minutesOf(it.beginn) >= minute }
+            val bis = naechste?.let { Zeit.minutesOf(it.beginn) } ?: closingMinutes
             return CourtStatus(
                 CourtStatusKind.FREI,
                 if (bis >= closingMinutes) {
@@ -177,27 +177,27 @@ object Platzplan {
             )
         }
         val gleichDanach = eigene.firstOrNull {
-            Zeit.minutesOf(it.startsAt) > minute && Zeit.minutesOf(it.startsAt) < minute + durationMinutes
+            Zeit.minutesOf(it.beginn) > minute && Zeit.minutesOf(it.beginn) < minute + durationMinutes
         } ?: return CourtStatus(CourtStatusKind.KNAPP, "nicht frei")
         return CourtStatus(
             CourtStatusKind.KNAPP,
-            "belegt ab ${Zeit.minutesToTime(Zeit.minutesOf(gleichDanach.startsAt))}",
+            "belegt ab ${Zeit.minutesToTime(Zeit.minutesOf(gleichDanach.beginn))}",
             gleichDanach,
         )
     }
 
     private fun <T : PlanSlot> beschreibe(b: T): CourtStatus<T> {
-        val von = Zeit.minutesToTime(Zeit.minutesOf(b.startsAt))
-        val bis = Zeit.minutesToTime(Zeit.minutesOf(b.endsAt))
+        val von = Zeit.minutesToTime(Zeit.minutesOf(b.beginn))
+        val bis = Zeit.minutesToTime(Zeit.minutesOf(b.ende))
         return when (Startseite.occupancyKind(b)) {
             TimelineKind.GESPERRT -> {
-                val l = blockingLabel(b.title, b.typeName)
+                val l = blockingLabel(b.titel, b.artName)
                 CourtStatus(CourtStatusKind.GESPERRT, "gesperrt · ${l.grund?.let { "${l.kategorie}, $it" } ?: l.kategorie}", b)
             }
             TimelineKind.SERIE ->
-                CourtStatus(CourtStatusKind.SERIE, "${nichtLeer(b.title) ?: b.typeName ?: "Serie"} bis $bis", b)
+                CourtStatus(CourtStatusKind.SERIE, "${nichtLeer(b.titel) ?: b.artName ?: "Serie"} bis $bis", b)
             TimelineKind.EIGEN -> CourtStatus(CourtStatusKind.EIGEN, "Deine Buchung · $von", b)
-            TimelineKind.SUCHT -> CourtStatus(CourtStatusKind.SUCHT, "${b.typeName ?: "Spiel"} sucht ${b.frei ?: 1} · $von", b)
+            TimelineKind.SUCHT -> CourtStatus(CourtStatusKind.SUCHT, "${b.artName ?: "Spiel"} sucht ${b.frei ?: 1} · $von", b)
             TimelineKind.BELEGT -> CourtStatus(CourtStatusKind.BELEGT, "belegt bis $bis", b)
         }
     }
@@ -284,8 +284,8 @@ object Platzplan {
         return out.map { l ->
             if (grenze != null && Zeit.berlinTime(day, l.until - durationMinutes + slotMinutes) > grenze) return@map l
             val naechste = occupied
-                .filter { it.courtId == courtId && Zeit.minutesOf(it.startsAt) >= l.until }
-                .map { Zeit.minutesOf(it.startsAt) }
+                .filter { it.platzId == courtId && Zeit.minutesOf(it.beginn) >= l.until }
+                .map { Zeit.minutesOf(it.beginn) }
             l.copy(until = (naechste + closingMinutes).min())
         }
     }
@@ -306,10 +306,10 @@ object Platzplan {
      * "Platzpflege / Grund".
      */
     fun occupancyLabel(b: PlanSlot): OccupancyLabel {
-        val von = Zeit.minutesToTime(Zeit.minutesOf(b.startsAt))
-        val bis = Zeit.minutesToTime(Zeit.minutesOf(b.endsAt))
+        val von = Zeit.minutesToTime(Zeit.minutesOf(b.beginn))
+        val bis = Zeit.minutesToTime(Zeit.minutesOf(b.ende))
         val art = Startseite.occupancyKind(b)
-        val typ = b.typeName ?: "Spiel"
+        val typ = b.artName ?: "Spiel"
         val zeit = "$von bis $bis Uhr"
 
         return when (art) {
@@ -319,18 +319,18 @@ object Platzplan {
                 OccupancyLabel(art, "sucht $frei", typ, "$zeit, $typ sucht noch $frei Mitspieler")
             }
             TimelineKind.SERIE -> {
-                val name = nichtLeer(b.title) ?: b.typeName ?: "Serie"
+                val name = nichtLeer(b.titel) ?: b.artName ?: "Serie"
                 OccupancyLabel(art, name, "bis $bis", "$zeit, $name")
             }
             TimelineKind.GESPERRT -> {
-                val l = blockingLabel(b.title, b.typeName)
+                val l = blockingLabel(b.titel, b.artName)
                 OccupancyLabel(
                     art, l.kategorie, l.grund ?: "",
                     "$zeit, gesperrt, ${l.kategorie}${l.grund?.let { ", $it" } ?: ""}",
                 )
             }
             TimelineKind.BELEGT -> {
-                val wer = nichtLeer(b.ownerName) ?: "belegt"
+                val wer = nichtLeer(b.bucherName) ?: "belegt"
                 OccupancyLabel(art, wer, typ, "$zeit, belegt von $wer, $typ")
             }
         }
@@ -339,8 +339,8 @@ object Platzplan {
     // ---- home.ts --------------------------------------------------------------
 
     /** Kategorie und Grund einer Sperrung; der Grund ist freiwillig. */
-    fun blockingLabel(title: String?, typeName: String?): BlockingLabel =
-        BlockingLabel(nichtLeer(typeName) ?: "Gesperrt", nichtLeer(title))
+    fun blockingLabel(titel: String?, artName: String?): BlockingLabel =
+        BlockingLabel(nichtLeer(artName) ?: "Gesperrt", nichtLeer(titel))
 
     /** Getrimmt, leer wird null (wie `x?.trim() || …` in TypeScript). */
     fun nichtLeer(text: String?): String? = text?.trim()?.takeIf { it.isNotEmpty() }
@@ -395,15 +395,15 @@ object Platzplan {
     }
 
     /**
-     * Passt die Besetzung zur Spielform? Dieselben Grenzen wie create_booking:
-     * wer Mitspieler sucht, darf unterbesetzt buchen. null heisst: passt.
+     * Passt die Besetzung zur Spielform? Dieselben Grenzen und Saetze wie
+     * buchung_anlegen (private.pruefe_mindestbesetzung): wer Mitspieler sucht,
+     * darf unterbesetzt buchen. null heisst: passt.
      */
     fun checkPlayers(type: BookingTypeInfo, memberCount: Int, guestCount: Int, partnerWanted: Boolean = false): String? {
         val gesamt = 1 + memberCount + guestCount
-        val fehlen = if (partnerWanted) 0 else missingPlayers(type, memberCount, guestCount)
-        if (fehlen > 0) {
-            val rest = if (fehlen == 1) "es fehlt noch ein Mitspieler" else "es fehlen noch $fehlen Mitspieler"
-            return "„${type.name}“ braucht mindestens ${mindestens(type)} Spieler – $rest."
+        if (!partnerWanted) {
+            if (type.requiresPartner && gesamt < 2) return "Für „${type.name}“ musst du mindestens einen Mitspieler angeben."
+            if (gesamt < type.minPlayers) return "„${type.name}“ braucht mindestens ${type.minPlayers} Spieler."
         }
         if (gesamt > type.maxPlayers) return "„${type.name}“ erlaubt höchstens ${type.maxPlayers} Spieler."
         return null
@@ -425,19 +425,19 @@ object Platzplan {
         occupied: List<BuchungsSlot>,
         now: Instant = Instant.now(),
     ): List<UmsetzZiel> {
-        val beginn = Zeit.datum(booking.startsAt) ?: return emptyList()
-        val ende = Zeit.datum(booking.endsAt) ?: return emptyList()
+        val beginn = Zeit.datum(booking.beginn) ?: return emptyList()
+        val ende = Zeit.datum(booking.ende) ?: return emptyList()
         if (ende <= now) return emptyList()
 
         val dauer = jsRound(Duration.between(beginn, ende).toMillis() / 60_000.0)
-        val andere = occupied.filter { it.bookingId != booking.bookingId }
+        val andere = occupied.filter { it.belegungId != booking.belegungId }
         val out = mutableListOf<UmsetzZiel>()
 
         if (beginn <= now) {
             if (day != Zeit.berlinDay(beginn)) return emptyList()
-            val minute = Zeit.minutesOf(booking.startsAt)
+            val minute = Zeit.minutesOf(booking.beginn)
             for (courtId in courtIds) {
-                if (courtId == booking.courtId) continue
+                if (courtId == booking.platzId) continue
                 // Die Zeit steht schon fest: nur ob der Platz frei ist.
                 val frei = Belegung.canStartAt(day, courtId, minute, dauer, Int.MAX_VALUE / 2, andere, now = beginn)
                 if (frei) out += UmsetzZiel(courtId, minute)
@@ -450,7 +450,7 @@ object Platzplan {
         for (courtId in courtIds) {
             var minute = erste
             while (minute + dauer <= closingMinutes) {
-                val dortSchon = courtId == booking.courtId && Zeit.berlinTime(day, minute) == beginn
+                val dortSchon = courtId == booking.platzId && Zeit.berlinTime(day, minute) == beginn
                 if (!dortSchon) {
                     val frei = Belegung.canStartAt(day, courtId, minute, dauer, closingMinutes, andere, now = now)
                     if (frei) out += UmsetzZiel(courtId, minute)
@@ -468,9 +468,9 @@ object Platzplan {
      * Endet sie um Mitternacht oder spaeter, steht das Ende auf 24:00.
      */
     fun sperrZeit(b: Zeitraum): SperrZeit {
-        val von = Zeit.minutesOf(b.startsAt)
-        val beginn = Zeit.datum(b.startsAt) ?: Instant.EPOCH
-        val ende = Zeit.datum(b.endsAt) ?: Instant.EPOCH
+        val von = Zeit.minutesOf(b.beginn)
+        val beginn = Zeit.datum(b.beginn) ?: Instant.EPOCH
+        val ende = Zeit.datum(b.ende) ?: Instant.EPOCH
         val dauer = Duration.between(beginn, ende).toMillis() / 60_000.0
         return SperrZeit(von, minOf(von + jsRound(dauer), 24 * 60))
     }

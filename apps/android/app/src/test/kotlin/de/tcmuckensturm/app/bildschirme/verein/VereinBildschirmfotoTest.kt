@@ -13,7 +13,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import de.tcmuckensturm.app.bildschirme.home.Abschnitt
-import de.tcmuckensturm.app.daten.Arbeitsdienst
+import de.tcmuckensturm.app.daten.ArbeitsdienstZeile
 import de.tcmuckensturm.app.daten.ArbeitsdienstEintrag
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -59,7 +59,7 @@ class VereinBildschirmfotoTest {
     @Composable
     private fun Getraenke(korb: Map<String, Int>, meldung: Meldungstext? = null) = GetraenkeSeite(
         stand = GetraenkeStand(
-            inhalt = GetraenkeInhalt(Beispiele.karte, Beispiele.buchungen, stornoFenster = 15),
+            inhalt = GetraenkeInhalt(Beispiele.karte, Beispiele.buchungen),
             laedt = false,
             meldung = meldung,
         ),
@@ -80,7 +80,7 @@ class VereinBildschirmfotoTest {
     fun getraenkeZuletzt() = foto("verein-getraenke-zuletzt", dunkel = false) {
         ZuletztSeite(
             stand = GetraenkeStand(
-                inhalt = GetraenkeInhalt(Beispiele.karte, Beispiele.buchungen, stornoFenster = 15),
+                inhalt = GetraenkeInhalt(Beispiele.karte, Beispiele.buchungen),
                 laedt = false,
                 meldung = Meldungstext(true, "Eingetragen: 2× Bier, 1× Apfelschorle."),
             ),
@@ -93,7 +93,7 @@ class VereinBildschirmfotoTest {
     @Test
     fun getraenkeZuletztDunkel() = foto("verein-getraenke-zuletzt-dunkel", dunkel = true) {
         ZuletztSeite(
-            stand = GetraenkeStand(inhalt = GetraenkeInhalt(Beispiele.karte, Beispiele.buchungen, 15), laedt = false),
+            stand = GetraenkeStand(inhalt = GetraenkeInhalt(Beispiele.karte, Beispiele.buchungen), laedt = false),
             jetzt = Beispiele.jetzt,
             zurueck = {},
             aktionen = GetraenkeAktionen(),
@@ -106,7 +106,7 @@ class VereinBildschirmfotoTest {
         val zurueck = mutableListOf<String>()
         var nachgeladen = 0
         var stand by mutableStateOf(
-            GetraenkeStand(inhalt = GetraenkeInhalt(Beispiele.karte, Beispiele.buchungen, 15), laedt = false),
+            GetraenkeStand(inhalt = GetraenkeInhalt(Beispiele.karte, Beispiele.buchungen), laedt = false),
         )
         compose.setContent {
             TcmTheme(dunkel = false) {
@@ -136,7 +136,7 @@ class VereinBildschirmfotoTest {
         compose.setContent {
             TcmTheme(dunkel = false) {
                 GetraenkeSeite(
-                    stand = GetraenkeStand(inhalt = GetraenkeInhalt(Beispiele.karte, Beispiele.buchungen, 15), laedt = false),
+                    stand = GetraenkeStand(inhalt = GetraenkeInhalt(Beispiele.karte, Beispiele.buchungen), laedt = false),
                     korb = mapOf("bier" to 2),
                     jetzt = Beispiele.jetzt,
                     kopf = {},
@@ -222,7 +222,7 @@ class VereinBildschirmfotoTest {
         val kommend = compose.onNodeWithText("Kommende Einsätze").fetchSemanticsNode().boundsInRoot.top
         val geleistet = compose.onNodeWithText("Geleistet 2026").fetchSemanticsNode().boundsInRoot.top
         assertTrue(stand < kommend && kommend < geleistet)
-        compose.onNodeWithText("15.03. · bestätigt von Uwe Engel").assertExists()
+        compose.onNodeWithText("15.03.").assertExists()
         compose.onNode(hasContentDescription("Arbeitsdienst: Plätze winterfest", substring = true)).performClick()
         assertEquals("dienst", geoeffnet)
     }
@@ -251,14 +251,14 @@ class VereinBildschirmfotoTest {
     @Test
     @Config(qualifiers = "w412dp-h1400dp-xxhdpi")
     fun veranstaltungAnmelden() = foto("verein-veranstaltung-anmelden", dunkel = false) {
-        Detail(Beispiele.fest.copy(meinStatus = null, meineBegleitpersonen = null, meineBemerkung = null, meineForderungCents = null))
+        Detail(Beispiele.fest.copy(meinStand = null, meineBegleitpersonen = null, meineBemerkung = null, meineGebuehrCent = null))
     }
 
     @Test
     @Config(qualifiers = "w412dp-h1300dp-xxhdpi")
     fun veranstaltungWarteliste() = foto("verein-veranstaltung-warteliste", dunkel = true) {
         Detail(
-            Beispiele.fest.copy(personen = 80, warteliste = 3, meinStatus = "waitlisted", meineForderungCents = null),
+            Beispiele.fest.copy(personen = 80, warteliste = 3, meinStand = "wartend", meineGebuehrCent = null),
             wartePlatz = 2,
         )
     }
@@ -271,7 +271,7 @@ class VereinBildschirmfotoTest {
     @Test
     @Config(qualifiers = "w412dp-h1100dp-xxhdpi")
     fun anmeldeblattHell() = foto("verein-anmeldeblatt-hell", dunkel = false) {
-        AnmeldeBlattInhalt(Beispiele.fest.copy(meinStatus = null, meineBegleitpersonen = null, meineBemerkung = null), AnmeldeArt.NEU, { _, _, _, _ -> }, {}, {})
+        AnmeldeBlattInhalt(Beispiele.fest.copy(meinStand = null, meineBegleitpersonen = null, meineBemerkung = null), AnmeldeArt.NEU, { _, _, _, _ -> }, {}, {})
     }
 
     @Test
@@ -286,7 +286,7 @@ class VereinBildschirmfotoTest {
         compose.setContent {
             TcmTheme(dunkel = false) {
                 AnmeldeBlattInhalt(
-                    Beispiele.fest.copy(meinStatus = null, meineBegleitpersonen = null, meineBemerkung = null),
+                    Beispiele.fest.copy(meinStand = null, meineBegleitpersonen = null, meineBemerkung = null),
                     AnmeldeArt.NEU,
                     { neu, b, text, fertig ->
                         geschickt += Triple(neu, b, text)
@@ -339,64 +339,64 @@ private object Beispiele {
     val name = MeinName("Lucas", "Dollmann")
 
     val karte = listOf(
-        Getraenk("bier", "Bier", "drink", "0,33 l", 250, 1),
-        Getraenk("radler", "Radler", "drink", "0,33 l", 250, 2),
-        Getraenk("apfelschorle", "Apfelschorle", "drink", "0,5 l", 200, 3),
-        Getraenk("wasser", "Wasser still", "drink", "0,5 l", 150, 4),
-        Getraenk("brezel", "Brezel", "food", null, 180, 5),
+        Getraenk("bier", "Bier", "getraenk", "0,33 l", 250, 1),
+        Getraenk("radler", "Radler", "getraenk", "0,33 l", 250, 2),
+        Getraenk("apfelschorle", "Apfelschorle", "getraenk", "0,5 l", 200, 3),
+        Getraenk("wasser", "Wasser still", "getraenk", "0,5 l", 150, 4),
+        Getraenk("brezel", "Brezel", "speise", null, 180, 5),
     )
 
     val buchungen = listOf(
-        EigenesGetraenk("k3", "Bier", 2, 250, 500, "2026-10-20T09:52:00Z", null, "app"),
-        EigenesGetraenk("k2", "Wasser", 1, 150, 150, "2026-10-17T16:10:00Z", "2026-10-17T16:11:00Z", "app"),
-        EigenesGetraenk("k1", "Apfelschorle", 3, 200, 600, "2026-10-12T15:30:00Z", null, "kiosk"),
+        EigenesGetraenk("k3", "Bier", 2, 250, 500, "2026-10-20T09:52:00Z", null, stornierbarBis = "2026-10-20T10:07:00Z", quelle = "app"),
+        EigenesGetraenk("k2", "Wasser", 1, 150, 150, "2026-10-17T16:10:00Z", "2026-10-17T16:11:00Z", quelle = "app"),
+        EigenesGetraenk("k1", "Apfelschorle", 3, 200, 600, "2026-10-12T15:30:00Z", null, quelle = "theke"),
     )
 
     val fest = MitgliedEvent(
         id = "fest",
-        kind = "fest",
-        status = "published",
-        title = "Saisonabschlussfest",
-        description = "Wir feiern den Saisonabschluss mit Buffet und Musik im Clubhaus. Getränke gibt es an der Theke.",
-        location = "Clubhaus",
-        startsAt = "2026-11-06T18:00:00Z",
-        endsAt = "2026-11-06T22:30:00Z",
-        registrationEnabled = true,
-        registrationDeadline = "2026-10-30T22:59:00Z",
-        maxParticipants = 80,
-        companionsAllowed = true,
-        feeCents = 1800,
+        art = "fest",
+        stand = "veroeffentlicht",
+        titel = "Saisonabschlussfest",
+        beschreibung = "Wir feiern den Saisonabschluss mit Buffet und Musik im Clubhaus. Getränke gibt es an der Theke.",
+        ort = "Clubhaus",
+        beginn = "2026-11-06T18:00:00Z",
+        ende = "2026-11-06T22:30:00Z",
+        mitAnmeldung = true,
+        anmeldeschluss = "2026-10-30T22:59:00Z",
+        plaetze = 80,
+        begleitpersonenErlaubt = true,
+        gebuehrCent = 1800,
         personen = 62,
         warteliste = 0,
-        meinStatus = "registered",
+        meinStand = "angemeldet",
         meineBegleitpersonen = 1,
         meineBemerkung = "vegetarisch",
-        meineForderungCents = 3600,
-        meineForderungStatus = "open",
+        meineGebuehrCent = 3600,
+        meineForderungStand = "offen",
     )
 
     val dienst = MitgliedEvent(
         id = "dienst",
-        kind = "arbeitsdienst",
-        status = "published",
-        title = "Arbeitsdienst: Plätze winterfest",
-        location = "Anlage",
-        startsAt = "2026-11-14T08:00:00Z",
-        endsAt = "2026-11-14T12:00:00Z",
-        registrationEnabled = true,
-        registrationDeadline = "2026-11-13T12:00:00Z",
-        maxParticipants = 12,
-        workHours = 4.0,
+        art = "arbeitseinsatz",
+        stand = "veroeffentlicht",
+        titel = "Arbeitsdienst: Plätze winterfest",
+        ort = "Anlage",
+        beginn = "2026-11-14T08:00:00Z",
+        ende = "2026-11-14T12:00:00Z",
+        mitAnmeldung = true,
+        anmeldeschluss = "2026-11-13T12:00:00Z",
+        plaetze = 12,
+        stunden = 4.0,
         personen = 7,
     )
 
     val arbeitsdienst = ArbeitsdienstInhalt(
-        stand = Abschnitt.Wert(Arbeitsdienst(year = 2026, requiredHours = 10.0, completedHours = 6.5, missingHours = 3.5)),
+        stand = Abschnitt.Wert(ArbeitsdienstZeile(jahr = 2026, soll = 10.0, ist = 6.0, fehlend = 4.0)),
         einsaetze = Abschnitt.Wert(listOf(dienst)),
         eintraege = Abschnitt.Wert(
             listOf(
-                ArbeitsdienstEintrag("w2", 4.0, "2026-09-26", "Hecke schneiden", false, null),
-                ArbeitsdienstEintrag("w1", 2.5, "2026-03-15", "Plätze abziehen", true, "Uwe Engel"),
+                ArbeitsdienstEintrag("w2", 4.0, "2026-09-26", "Hecke schneiden"),
+                ArbeitsdienstEintrag("w1", 3.0, "2026-03-15", "Plätze abziehen"),
             ),
         ),
     )
@@ -406,21 +406,21 @@ private object Beispiele {
         dienst,
         MitgliedEvent(
             id = "termin",
-            kind = "termin",
-            status = "published",
-            title = "Mitgliederversammlung",
-            location = "Clubhaus",
-            startsAt = "2026-12-04T18:30:00Z",
-            registrationEnabled = false,
+            art = "termin",
+            stand = "veroeffentlicht",
+            titel = "Mitgliederversammlung",
+            ort = "Clubhaus",
+            beginn = "2026-12-04T18:30:00Z",
+            mitAnmeldung = false,
         ),
         MitgliedEvent(
             id = "abgesagt",
-            kind = "fest",
-            status = "cancelled",
-            title = "Glühweinabend",
-            location = "Terrasse",
-            startsAt = "2026-12-11T17:00:00Z",
-            registrationEnabled = true,
+            art = "fest",
+            stand = "abgesagt",
+            titel = "Glühweinabend",
+            ort = "Terrasse",
+            beginn = "2026-12-11T17:00:00Z",
+            mitAnmeldung = true,
         ),
     )
 }

@@ -1,8 +1,9 @@
 package de.tcmuckensturm.app.bildschirme.onboarding
 
-import de.tcmuckensturm.app.daten.OnboardingZustand
-import de.tcmuckensturm.kern.OnboardingSchrittKey
+import de.tcmuckensturm.app.daten.Zustimmung
+import de.tcmuckensturm.kern.MandatVorschau
 import de.tcmuckensturm.kern.Profil
+import de.tcmuckensturm.kern.OnboardingSchrittKey
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -11,13 +12,15 @@ import org.junit.Test
 
 /**
  * Die Ansichtslogik des Onboardings: Faelle aus OnboardingTests.swift (dort
- * aus daten.ts und onboarding.tsx), dazu das Lesen von my_onboarding().
+ * aus daten.ts und onboarding.tsx). Die Schritte und was Pflicht ist, kommen
+ * aus mein_onboarding; die App ordnet nur ein.
  */
 class OnboardingLogikTest {
     private val gueltig = mapOf(
-        "first_name" to "Nora", "last_name" to "Neumitglied", "title" to "", "birthday" to "19.09.1992", "gender" to "female",
-        "street" to "Hauptstr. 1", "postcode" to "70372", "city" to "Stuttgart", "phone" to "", "mobile" to "0170 1234567",
+        "vorname" to "Nora", "nachname" to "Neumitglied", "titel" to "", "geburtsdatum" to "19.09.1992", "geschlecht" to "weiblich",
+        "strasse" to "Hauptstr. 1", "plz" to "70372", "ort" to "Stuttgart", "telefon" to "", "mobil" to "0170 1234567",
     )
+    private val kind = OnboardingBeispiel.kind
 
     @Test
     fun stammdatenGueltig() {
@@ -27,17 +30,17 @@ class OnboardingLogikTest {
     @Test
     fun stammdatenNennenDasFeld() {
         val faelle = listOf(
-            listOf("first_name", " ", "first_name", "Vorname fehlt."),
-            listOf("last_name", "", "last_name", "Nachname fehlt."),
-            listOf("birthday", "", "birthday", "Bitte das Geburtsdatum als TT.MM.JJJJ angeben."),
-            listOf("birthday", "31.02.2000", "birthday", "Bitte das Geburtsdatum als TT.MM.JJJJ angeben."),
-            listOf("birthday", "01.01.85", "birthday", "Das Geburtsdatum liegt in der Zukunft. Bitte das Jahr vierstellig angeben."),
-            listOf("birthday", "01.01.1899", "birthday", "Bitte ein gültiges Geburtsdatum angeben."),
-            listOf("gender", "", "gender", "Bitte das Geschlecht wählen."),
-            listOf("street", "", "street", "Straße fehlt."),
-            listOf("postcode", "", "postcode", "Postleitzahl fehlt."),
-            listOf("city", "", "city", "Ort fehlt."),
-            listOf("mobile", "", "phone", "Bitte Telefon oder Mobil angeben."),
+            listOf("vorname", " ", "vorname", "Vorname fehlt."),
+            listOf("nachname", "", "nachname", "Nachname fehlt."),
+            listOf("geburtsdatum", "", "geburtsdatum", "Bitte das Geburtsdatum als TT.MM.JJJJ angeben."),
+            listOf("geburtsdatum", "31.02.2000", "geburtsdatum", "Bitte das Geburtsdatum als TT.MM.JJJJ angeben."),
+            listOf("geburtsdatum", "01.01.85", "geburtsdatum", "Das Geburtsdatum liegt in der Zukunft. Bitte das Jahr vierstellig angeben."),
+            listOf("geburtsdatum", "01.01.1899", "geburtsdatum", "Bitte ein gültiges Geburtsdatum angeben."),
+            listOf("geschlecht", "", "geschlecht", "Bitte das Geschlecht wählen."),
+            listOf("strasse", "", "strasse", "Straße fehlt."),
+            listOf("plz", "", "plz", "Postleitzahl fehlt."),
+            listOf("ort", "", "ort", "Ort fehlt."),
+            listOf("mobil", "", "telefon", "Bitte Telefon oder Mobil angeben."),
         )
         for ((feld, wert, erwartet, meldung) in faelle) {
             assertEquals(
@@ -48,14 +51,19 @@ class OnboardingLogikTest {
         }
     }
 
+    /** Die Werte des Enums geschlecht, nicht mehr male/female. */
     @Test
-    fun erziehungsberechtigte() {
-        assertEquals(Profil.Fehler("name", "Bitte den Namen angeben."), OnboardingLogik.pruefeErziehungsberechtigte(" ", "a@b.de", ""))
-        assertEquals(
-            Profil.Fehler("email", "Bitte E-Mail oder Telefon angeben."),
-            OnboardingLogik.pruefeErziehungsberechtigte("Eva", "", " "),
-        )
-        assertNull(OnboardingLogik.pruefeErziehungsberechtigte("Eva", "", "0711"))
+    fun geschlechter() {
+        assertEquals(listOf("weiblich", "maennlich", "divers"), OnboardingLogik.geschlechter.map { it.first })
+    }
+
+    @Test
+    fun stammdatenWerteAusDemProfil() {
+        val w = OnboardingLogik.stammdatenWerte(kind.profil)
+        assertEquals(OnboardingLogik.stammdatenFelder, w.keys.toList())
+        assertEquals("19.09.2014", w["geburtsdatum"])
+        assertEquals("maennlich", w["geschlecht"])
+        assertEquals("", w["telefon"])
     }
 
     @Test
@@ -77,52 +85,57 @@ class OnboardingLogikTest {
     }
 
     @Test
-    fun fehlendeSchritteAusDemDetail() {
-        assertEquals(
-            listOf(OnboardingSchrittKey.STAMMDATEN, OnboardingSchrittKey.SEPA),
-            OnboardingLogik.fehlendeSchritte("stammdaten, sepa,unbekannt,tennis"),
-        )
-        assertEquals(emptyList<OnboardingSchrittKey>(), OnboardingLogik.fehlendeSchritte(null))
-    }
-
-    @Test
-    fun lesenUndAktuellerSchritt() {
-        val z = OnboardingZustand.aus(BEISPIEL)!!
-        assertTrue(z.minderjaehrig)
-        assertEquals(listOf("satzung", "beitragsordnung", "datenschutz"), z.dokumente.map { it.code })
-        assertEquals("TCM-402-2026", z.mandat.referenz)
-        assertNull(z.einstellungen.bookingMail)
-
+    fun aktuellerSchritt() {
         // Ohne Wahl der erste offene Pflichtschritt, mit Wahl dieser.
-        assertEquals(OnboardingLogik.Stelle(OnboardingSchrittKey.STAMMDATEN, 1), OnboardingLogik.aktuell(null, z))
-        assertEquals(7, OnboardingLogik.aktuell(OnboardingSchrittKey.TENNIS, z).index)
-        assertEquals("Konto einrichten · Schritt 2 von 9", OnboardingLogik.kopfKicker(1, z.schritte.size))
+        assertEquals(OnboardingLogik.Stelle(OnboardingSchrittKey.STAMMDATEN, 1), OnboardingLogik.aktuell(null, kind))
+        assertEquals(6, OnboardingLogik.aktuell(OnboardingSchrittKey.TENNIS, kind).index)
+        assertEquals("Konto einrichten · Schritt 2 von 8", OnboardingLogik.kopfKicker(1, kind.schritte.size))
         assertEquals(
             listOf(OnboardingLogik.Fortschritt.ERLEDIGT, OnboardingLogik.Fortschritt.JETZT, OnboardingLogik.Fortschritt.OFFEN),
-            OnboardingLogik.fortschritt(z.schritte, 1).take(3),
+            OnboardingLogik.fortschritt(kind.schritte, 1).take(3),
         )
+        // Alles Pflichtige erledigt: der letzte Schritt vor der Freischaltung.
+        val fertig = OnboardingBeispiel.erledigt(
+            kind,
+            OnboardingSchrittKey.STAMMDATEN, OnboardingSchrittKey.RECHTLICHES, OnboardingSchrittKey.NOTFALLKONTAKT, OnboardingSchrittKey.MANDAT,
+        )
+        assertEquals(OnboardingLogik.Stelle(OnboardingSchrittKey.MANDAT, 4), OnboardingLogik.aktuell(null, fertig))
+    }
 
-        // Nach der Freischaltung kein Weg zurueck in die Pflicht.
-        assertEquals(0, OnboardingLogik.ersterErreichbarer(z.schritte, freigeschaltet = false))
-        assertEquals(6, OnboardingLogik.ersterErreichbarer(z.schritte, freigeschaltet = true))
+    /** Nach dem Mandat schaltet onboarding_abschliessen frei; danach kein Weg zurueck in die Pflicht. */
+    @Test
+    fun letzterVorAbschluss() {
+        assertEquals(4, OnboardingLogik.letzterVorAbschluss(kind.schritte))
+        assertEquals(0, OnboardingLogik.ersterErreichbarer(kind.schritte, freigeschaltet = false))
+        assertEquals(5, OnboardingLogik.ersterErreichbarer(kind.schritte, freigeschaltet = true))
+        // Ohne Mandat (etwa wenn kein Beitrag faellig ist) endet die Pflicht frueher.
+        val ohneMandat = kind.schritte.filter { it.key != OnboardingSchrittKey.MANDAT }
+        assertEquals(3, OnboardingLogik.letzterVorAbschluss(ohneMandat))
+        // Nur freiwillige Schritte: alles ist nach der Freischaltung.
+        val nurFreiwillig = kind.schritte.filter { it.key in setOf(OnboardingSchrittKey.TENNIS, OnboardingSchrittKey.EINSTELLUNGEN) }
+        assertEquals(-1, OnboardingLogik.letzterVorAbschluss(nurFreiwillig))
+        assertEquals(0, OnboardingLogik.ersterErreichbarer(nurFreiwillig, freigeschaltet = true))
+    }
 
-        // Minderjaehrig ohne Notfallkontakt: vorbelegt mit den Erziehungsberechtigten (hier leer).
-        assertEquals("", OnboardingLogik.notfallVorbelegung(z).verhaeltnis)
-        assertEquals("19.09.2014", OnboardingLogik.stammdatenWerte(z.stammdaten)["birthday"])
+    /** Faellt der gewaehlte Schritt weg (anderes Geburtsdatum, anderer Beitrag), der erste. */
+    @Test
+    fun gewaehlterSchrittFaelltWeg() {
+        val z = kind.copy(onboarding = kind.onboarding.copy(schritte = kind.schritte.filter { it.key != OnboardingSchrittKey.NOTFALLKONTAKT }))
+        assertEquals(OnboardingLogik.Stelle(OnboardingSchrittKey.PASSWORT, 0), OnboardingLogik.aktuell(OnboardingSchrittKey.NOTFALLKONTAKT, z))
+        // Ganz ohne Schritte: die Stammdaten.
+        val leer = kind.copy(onboarding = kind.onboarding.copy(schritte = emptyList()))
+        assertEquals(OnboardingSchrittKey.STAMMDATEN, OnboardingLogik.aktuell(null, leer).key)
     }
 
     /** Die Seite "freigeschaltet" nennt die freiwilligen Schritte nach dem Mandat. */
     @Test
     fun freiwilligeSchritte() {
-        val z = OnboardingZustand.aus(BEISPIEL)!!.copy(
-            merkmale = listOf(OnboardingZustand.Merkmal("fotos", "Fotos und Veröffentlichung"), OnboardingZustand.Merkmal("news", "Vereinsnachrichten")),
-        )
-        val f = OnboardingLogik.freiwillige(z)
+        val f = OnboardingLogik.freiwillige(kind)
         assertEquals(listOf(OnboardingSchrittKey.EINWILLIGUNGEN, OnboardingSchrittKey.TENNIS, OnboardingSchrittKey.EINSTELLUNGEN), f.map { it.key })
-        assertEquals("Fotos und Veröffentlichung, Vereinsnachrichten", f[0].unterzeile)
+        assertEquals("Fotos und Veröffentlichung", f[0].unterzeile)
         assertEquals("LK und nuLiga-ID", f[1].unterzeile)
         assertEquals("E-Mails und Mitteilungen", f[2].unterzeile)
-        assertEquals("Freiwillige Angaben", OnboardingLogik.freiwillige(z.copy(merkmale = emptyList()))[0].unterzeile)
+        assertEquals("Freiwillige Angaben", OnboardingLogik.freiwillige(kind.copy(merkmale = emptyList()))[0].unterzeile)
 
         assertEquals("Noch ein kurzer Schritt", OnboardingLogik.nochSchritte(1))
         assertEquals("Noch drei kurze Schritte", OnboardingLogik.nochSchritte(3))
@@ -130,27 +143,10 @@ class OnboardingLogikTest {
     }
 
     @Test
-    fun gewaehlterSchrittFaelltWeg() {
-        // Erwachsen: Erziehungsberechtigte gibt es nicht mehr - dann der erste Schritt.
-        val z = OnboardingZustand.aus(BEISPIEL)!!.copy(minderjaehrig = false)
-        assertEquals(OnboardingLogik.Stelle(OnboardingSchrittKey.PASSWORT, 0), OnboardingLogik.aktuell(OnboardingSchrittKey.ERZIEHUNGSBERECHTIGTE, z))
-    }
-
-    @Test
-    fun notfallVorbelegung() {
-        val z = OnboardingZustand.aus(BEISPIEL)!!
-        val mitEltern = z.copy(erziehungsberechtigte = OnboardingZustand.Erziehungsberechtigte(name = "Eva Neumitglied", phone = "0711 1"))
-        assertEquals(OnboardingLogik.Notfall("Eva Neumitglied", "0711 1", "Erziehungsberechtigte"), OnboardingLogik.notfallVorbelegung(mitEltern))
-        // Schon eingetragen oder erwachsen: was gespeichert ist.
-        val eingetragen = mitEltern.copy(notfallkontakt = OnboardingZustand.Notfallkontakt("Opa", null, "Großvater"))
-        assertEquals(OnboardingLogik.Notfall("Opa", "", "Großvater"), OnboardingLogik.notfallVorbelegung(eingetragen))
-        assertEquals(OnboardingLogik.Notfall("", "", ""), OnboardingLogik.notfallVorbelegung(mitEltern.copy(minderjaehrig = false)))
-    }
-
-    @Test
-    fun ohneMitglied() {
-        assertNull(OnboardingZustand.aus("null"))
-        assertNull(OnboardingZustand.aus(" "))
+    fun notfallAusDemProfil() {
+        assertEquals(OnboardingLogik.Notfall("", "", ""), OnboardingLogik.notfall(kind.profil))
+        val p = kind.profil.copy(notfallName = "Opa", notfallBeziehung = "Großvater")
+        assertEquals(OnboardingLogik.Notfall("Opa", "", "Großvater"), OnboardingLogik.notfall(p))
     }
 
     @Test
@@ -164,78 +160,30 @@ class OnboardingLogikTest {
             "Wen sollen wir anrufen, wenn auf der Anlage etwas passiert? Freiwillig – du kannst den Schritt überspringen.",
             OnboardingLogik.einleitung(OnboardingSchrittKey.NOTFALLKONTAKT, minderjaehrig = false),
         )
-        val d = OnboardingZustand.Dokument("satzung", 1, "Satzung", "2026-10-29", null)
-        assertEquals("Fassung 1 vom 29.10.2026", OnboardingLogik.fassung(d))
-        assertEquals("Fassung – vom 29.10.2026 · bereits zugestimmt", OnboardingLogik.fassung(d.copy(version = null, zugestimmtAm = "2026-10-30")))
-        val m = OnboardingZustand.Mandat(glaeubigerName = "TC", glaeubigerId = "DE98", referenz = "R1", moeglich = true)
-        assertTrue(OnboardingLogik.mandatstext(m).contains("Mandatsreferenz: R1"))
-        assertEquals("aus der Datenbank", OnboardingLogik.mandatstext(m.copy(text = "aus der Datenbank")))
+        assertTrue(OnboardingLogik.einleitung(OnboardingSchrittKey.NOTFALLKONTAKT, minderjaehrig = true).endsWith("Pflicht."))
+        val d = Zustimmung("satzung", "Satzung", 1)
+        assertEquals("Fassung 1", OnboardingLogik.fassung(d))
+        assertEquals("Fassung – · bereits zugestimmt", OnboardingLogik.fassung(d.copy(fassung = null, offen = false)))
+    }
+
+    /** Den Mandatstext liefert mandat_vorschau; ohne ihn ein Hinweis statt eines erfundenen Texts. */
+    @Test
+    fun mandatstext() {
+        val m = MandatVorschau(true, "TC", "DE98", "Eva", true, "aus der Datenbank")
+        assertEquals("aus der Datenbank", OnboardingLogik.mandatstext(m))
+        assertTrue(OnboardingLogik.mandatstext(m.copy(mandatstext = " ")).contains("Vorstand"))
+        assertTrue(OnboardingLogik.mandatstext(null).contains("Vorstand"))
     }
 
     @Test
-    fun buchungsmail() {
-        assertEquals("wichtige", OnboardingLogik.buchungsmail(null))
-        assertEquals("alle", OnboardingLogik.buchungsmail("alle"))
-        assertEquals("wichtige", OnboardingLogik.buchungsmail("quatsch"))
+    fun mailbenachrichtigung() {
+        val optionen = listOf("alle", "wichtige", "keine")
+        assertEquals("wichtige", OnboardingLogik.mailWert(null, optionen))
+        assertEquals("alle", OnboardingLogik.mailWert("alle", optionen))
+        assertEquals("wichtige", OnboardingLogik.mailWert("quatsch", optionen))
         // Noch nichts gesetzt: speichern, auch wenn die Vorgabe bleibt.
-        assertTrue(OnboardingLogik.buchungsmailSpeichern("wichtige", null))
-        assertFalse(OnboardingLogik.buchungsmailSpeichern("alle", "alle"))
-        assertTrue(OnboardingLogik.buchungsmailSpeichern("keine", "alle"))
-    }
-
-    companion object {
-        /** my_onboarding() fuer kind@tcm.local aus dem lokalen Stack (gekuerzt, wie in OnboardingTests.swift). */
-        const val BEISPIEL = """
-        {"mandat":{"text":null,"moeglich":true,"referenz":"TCM-402-2026","vorhanden":false,"text_version":1,
-          "glaeubiger_id":"DE98ZZZ09999999999","glaeubiger_name":"TC Muckensturm e.V.","online_erteilt_am":null,"kontoinhaber_vorschlag":null},
-         "status":{"sepa":false,"tennis":false,"passwort":true,"stammdaten":false,"rechtliches":false,"einstellungen":false,
-          "einwilligungen":false,"notfallkontakt":false,"erziehungsberechtigte":false},
-         "tennis":{"nuliga_id":null,"tennis_lk":null,"mannschaft_interesse":false},
-         "merkmale":[{"code":"foto","name":"Fotos und Veröffentlichung","gesetzt":false,"description":"Darf die Person auf Fotos erscheinen?"}],
-         "dokumente":[{"code":"satzung","title":"Satzung","version":1,"valid_from":"2026-10-29","zugestimmt_am":null},
-          {"code":"beitragsordnung","title":"Beitragsordnung","version":1,"valid_from":"2026-10-29","zugestimmt_am":null},
-          {"code":"datenschutz","title":"Datenschutzerklärung","version":1,"valid_from":"2026-10-29","zugestimmt_am":null}],
-         "stammdaten":{"city":"Stuttgart","email":"kind@tcm.local","phone":null,"title":null,"gender":"male","mobile":"0170 1234567",
-          "street":"Hauptstr. 1","birthday":"2014-09-19","postcode":"70372","last_name":"Neumitglied","first_name":"Kian",
-          "salutation":"male","country_code":"DE","bestaetigt_am":null,"nationality_code":null},
-         "beitragsarten":[{"code":"jugend","name":"Kinder und Jugendliche"}],"einstellungen":{"booking_mail":null},
-         "minderjaehrig":true,"pflicht_fehlt":["stammdaten","rechtliches","erziehungsberechtigte","notfallkontakt","sepa"],
-         "notfallkontakt":{"name":null,"phone":null,"relation":null},"abgeschlossen_am":null,
-         "erziehungsberechtigte":{"name":null,"email":null,"phone":null,"zustimmung_am":null}}
-        """
-    }
-
-    // ---- LK (Faelle wie packages/core/src/mitspielerFilter.test.ts) ----
-
-    @Test
-    fun lkWirdNormalisiert() {
-        val ok = { w: String? -> OnboardingLogik.LkEingabe.Ok(w) }
-        assertEquals(ok("LK14,5"), OnboardingLogik.lkNormalisieren("14,5"))
-        assertEquals(ok("LK14,5"), OnboardingLogik.lkNormalisieren("LK 14.5"))
-        assertEquals(ok("LK7,0"), OnboardingLogik.lkNormalisieren("7"))
-        assertEquals(ok("LK25,0"), OnboardingLogik.lkNormalisieren(" lk25 "))
-        assertEquals(ok(null), OnboardingLogik.lkNormalisieren("  "))
-    }
-
-    @Test
-    fun lkUngueltigWirdAbgelehnt() {
-        for (e in listOf("30", "0,9", "25,1", "14,55", "Anfänger", "-3")) {
-            assertEquals(e, OnboardingLogik.LkEingabe.Fehler, OnboardingLogik.lkNormalisieren(e))
-        }
-    }
-
-    @Test
-    fun lkZehntelWieDieDatenbank() {
-        assertEquals(123, OnboardingLogik.lkZehntel("LK12,3"))
-        assertEquals(123, OnboardingLogik.lkZehntel("12.3"))
-        assertEquals(10, OnboardingLogik.lkZehntel("1"))
-        assertNull(OnboardingLogik.lkZehntel(null))
-        assertNull(OnboardingLogik.lkZehntel("gut"))
-    }
-
-    @Test
-    fun lkBeschriftungWieVereinbart() {
-        assertEquals("LK oder geschätzte LK", OnboardingLogik.LK_LABEL)
-        assertTrue(OnboardingLogik.LK_HINWEIS.contains("1 ist die beste, 25 die schwächste"))
+        assertTrue(OnboardingLogik.mailSpeichern("wichtige", null))
+        assertFalse(OnboardingLogik.mailSpeichern("alle", "alle"))
+        assertTrue(OnboardingLogik.mailSpeichern("keine", "alle"))
     }
 }

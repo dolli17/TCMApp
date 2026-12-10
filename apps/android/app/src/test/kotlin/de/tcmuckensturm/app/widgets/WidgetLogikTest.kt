@@ -2,7 +2,7 @@ package de.tcmuckensturm.app.widgets
 
 import de.tcmuckensturm.app.bildschirme.home.FreiDaten
 import de.tcmuckensturm.app.daten.AktiverPlatz
-import de.tcmuckensturm.app.daten.Buchungseinstellungen
+import de.tcmuckensturm.app.daten.Buchungsregeln
 import de.tcmuckensturm.app.daten.MeineBuchung
 import de.tcmuckensturm.app.daten.SupabaseVerbindung
 import de.tcmuckensturm.app.daten.TagesBelegung
@@ -69,22 +69,22 @@ class WidgetLogikTest {
         val json = SupabaseVerbindung.json
         val buchungen = json.decodeFromString<List<MeineBuchung>>(
             """
-            [{"booking_id":"alt","starts_at":"2026-09-28T08:00:00Z","ends_at":"2026-09-28T09:00:00Z","court_name":"Platz 2"},
-             {"booking_id":"b2","starts_at":"2026-09-29T08:00:00Z","ends_at":"2026-09-29T09:00:00Z","court_name":"Platz 3",
-              "type_name":"Doppel","owner_name":"Max","players":["Max","Erika"]},
-             {"booking_id":"b1","starts_at":"2026-09-28T16:00:00Z","ends_at":"2026-09-28T17:00:00Z","court_name":"Platz 1",
-              "type_name":"Einzel","bin_bucher":true,"players":[]}]
+            [{"belegung_id":"alt","beginn":"2026-09-28T08:00:00Z","ende":"2026-09-28T09:00:00Z","platz_name":"Platz 2"},
+             {"belegung_id":"b2","beginn":"2026-09-29T08:00:00Z","ende":"2026-09-29T09:00:00Z","platz_name":"Platz 3",
+              "art_name":"Doppel","bucher_name":"Max","spieler":["Max","Erika"]},
+             {"belegung_id":"b1","beginn":"2026-09-28T16:00:00Z","ende":"2026-09-28T17:00:00Z","platz_name":"Platz 1",
+              "art_name":"Einzel","bin_bucher":true,"spieler":[]}]
             """,
         )
         val belegung = json.decodeFromString<List<TagesBelegung>>(
             """
-            [{"booking_id":"x","court_id":"c1","starts_at":"2026-09-28T14:00:00Z","ends_at":"2026-09-28T15:00:00Z",
-              "kind":"booking","owner_name":"Fremde Person","players":["Fremde Person","Noch Jemand"],"guest_names":["Gast Name"]}]
+            [{"belegung_id":"x","platz_id":"c1","beginn":"2026-09-28T14:00:00Z","ende":"2026-09-28T15:00:00Z",
+              "sorte":"buchung","bucher_name":"Fremde Person","spieler":["Fremde Person","Noch Jemand"],"gaeste":["Gast Name"]}]
             """,
         )
         val plaetze = listOf(AktiverPlatz(id = "c1", name = "Platz 1"))
-        val einstellungen = json.decodeFromString<Buchungseinstellungen>(
-            """{"opening_time":"08:00:00","closing_time":"21:00:00","slot_minutes":30,"lead_days":7}""",
+        val einstellungen = json.decodeFromString<Buchungsregeln>(
+            """{"oeffnung":"08:00:00","schluss":"21:00:00","raster_minuten":30,"vorlauf_tage":7}""",
         )
         val frei = FreiDaten("2026-09-28", plaetze, belegung, einstellungen, 60)
 
@@ -108,12 +108,12 @@ class WidgetLogikTest {
     @Test
     fun veranstaltungenAusDemVerein() {
         val events = listOf(
-            MitgliedEvent(id = "vorbei", status = "published", title = "Alt", startsAt = "2026-09-20T17:00:00Z"),
+            MitgliedEvent(id = "vorbei", stand = "veroeffentlicht", titel = "Alt", beginn = "2026-09-20T17:00:00Z"),
             MitgliedEvent(
-                id = "e1", status = "published", title = "Fest", location = "Clubhaus",
-                startsAt = "2026-10-02T17:00:00Z", endsAt = "2026-10-02T21:00:00Z", meinStatus = "registered",
+                id = "e1", stand = "veroeffentlicht", titel = "Fest", ort = "Clubhaus",
+                beginn = "2026-10-02T17:00:00Z", ende = "2026-10-02T21:00:00Z", meinStand = "angemeldet",
             ),
-            MitgliedEvent(id = "entwurf", status = "draft", title = "Geheim", startsAt = "2026-10-01T17:00:00Z"),
+            MitgliedEvent(id = "entwurf", stand = "entwurf", titel = "Geheim", beginn = "2026-10-01T17:00:00Z"),
         )
         val v = WidgetSchnappschuss.aus(termine = null, frei = null, events = events, jetzt = JETZT).veranstaltungen
         assertEquals(listOf("e1"), v?.map { it.id })

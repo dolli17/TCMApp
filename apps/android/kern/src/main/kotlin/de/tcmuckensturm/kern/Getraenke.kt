@@ -5,21 +5,21 @@
  * basketAfterBatch, basketReminder, drinkBatchReport, canVoidSelf), wie
  * Kern/Getraenke.swift der iOS-App. Mit "+" waechst nur der Korb - gebucht
  * ist erst, was ueber "Eintragen" an die Datenbank gegangen ist (U17).
- * Gebucht wird je Artikel einzeln (record_drink_purchase), es gibt keinen
- * Sammelauftrag. Ob eine Ruecknahme noch geht, prueft die Datenbank ein
- * zweites Mal; hier wird nur der Knopf rechtzeitig ausgeblendet. Gepruefte
+ * Gebucht wird je Artikel einzeln (entnahme_buchen), es gibt keinen
+ * Sammelauftrag. Ob ein Storno noch geht, sagt meine_entnahmen
+ * (stornierbar_bis) und prueft die Datenbank ein zweites Mal; hier wird nur
+ * der Knopf rechtzeitig ausgeblendet. Gepruefte
  * Faelle: packages/core/golden/ (VereinGoldenTest).
  */
 
 package de.tcmuckensturm.kern
 
-import java.time.Duration
 import java.time.Instant
 
 /** Ein Artikel der Karte, soweit der Korb ihn braucht. */
 interface Korbartikel {
     val id: String
-    val priceCents: Int?
+    val preisCent: Int?
 }
 
 /** Artikel-Id -> Menge, gesammelt und noch nicht eingetragen. */
@@ -60,7 +60,7 @@ object Getraenke {
         return Korbsumme(
             lines = zeilen,
             count = zeilen.sumOf { korb[it.id] ?: 0 },
-            totalCents = zeilen.sumOf { (korb[it.id] ?: 0) * (it.priceCents ?: 0) },
+            totalCents = zeilen.sumOf { (korb[it.id] ?: 0) * (it.preisCent ?: 0) },
         )
     }
 
@@ -98,13 +98,13 @@ object Getraenke {
     }
 
     /**
-     * Darf das Mitglied diese Buchung noch selbst zuruecknehmen? Genau auf der
-     * Grenze noch ja. Ohne lesbaren Zeitpunkt nein - die Datenbank haette das
-     * letzte Wort, der Knopf soll dann gar nicht erst erscheinen.
+     * Darf das Mitglied diese Entnahme noch selbst stornieren? meine_entnahmen
+     * liefert stornierbar_bis nur, solange das Storno geht. Ohne Grenze oder
+     * ab ihr nein; genau auf der Grenze schon nein.
      */
-    fun canVoidSelf(createdAt: String?, voidedAt: String?, fensterMinuten: Int, now: Instant): Boolean {
-        if (!voidedAt.isNullOrEmpty()) return false
-        val erstellt = createdAt?.let(Zeit::datum) ?: return false
-        return Duration.between(erstellt, now) <= Duration.ofMinutes(fensterMinuten.toLong())
+    fun canVoidSelf(storniertAm: String?, stornierbarBis: String?, now: Instant): Boolean {
+        if (!storniertAm.isNullOrEmpty() || stornierbarBis.isNullOrEmpty()) return false
+        val bis = Zeit.datum(stornierbarBis) ?: return false
+        return now < bis
     }
 }
