@@ -1,0 +1,118 @@
+[
+ {
+  "code": "foto",
+  "name": "Fotos und Veröffentlichung",
+  "beschreibung": "Darf die Person auf Fotos der Website, in Aushängen und in der Presse erscheinen? Bei Minderjährigen erteilen die Erziehungsberechtigten die Einwilligung.",
+  "wertart": "ja_nein",
+  "mehrfach": false,
+  "selbst_aenderbar": true,
+  "darf_ich": true,
+  "option_wert": null,
+  "option_bezeichnung": null,
+  "textwert": null,
+  "gesetzt_am": "2026-11-10T17:00:52.233164+00:00",
+  "einwilligung": true,
+  "optionen": []
+ },
+ {
+  "code": "newsletter",
+  "name": "Vereinsnachrichten per E-Mail",
+  "beschreibung": "Rundmails zu Veranstaltungen und Neuigkeiten. Pflichtinformationen zu Beitrag und Lastschrift gehen unabhängig davon heraus.",
+  "wertart": "ja_nein",
+  "mehrfach": false,
+  "selbst_aenderbar": true,
+  "darf_ich": true,
+  "option_wert": null,
+  "option_bezeichnung": null,
+  "textwert": null,
+  "gesetzt_am": null,
+  "einwilligung": true,
+  "optionen": []
+ },
+ {
+  "code": "mailbenachrichtigung",
+  "name": "E-Mails zu Buchungen",
+  "beschreibung": "Ob Änderungen an deinen Platzbuchungen zusätzlich per E-Mail kommen. In der App siehst du sie in jedem Fall.",
+  "wertart": "liste",
+  "mehrfach": false,
+  "selbst_aenderbar": true,
+  "darf_ich": true,
+  "option_wert": "wichtige",
+  "option_bezeichnung": "Nur Wichtiges",
+  "textwert": null,
+  "gesetzt_am": "2026-11-10T17:00:52.233164+00:00",
+  "einwilligung": false,
+  "optionen": [
+   {
+    "wert": "alle",
+    "bezeichnung": "Alle Benachrichtigungen"
+   },
+   {
+    "wert": "wichtige",
+    "bezeichnung": "Nur Wichtiges"
+   },
+   {
+    "wert": "keine",
+    "bezeichnung": "Keine E-Mails"
+   }
+  ]
+ },
+ {
+  "code": "whatsapp",
+  "name": "Messenger-Gruppen",
+  "beschreibung": "Aufnahme in die Gruppen des Vereins. Eigene Einwilligung, weil die Telefonnummer dabei an einen Dritten gelangt.",
+  "wertart": "ja_nein",
+  "mehrfach": false,
+  "selbst_aenderbar": true,
+  "darf_ich": true,
+  "option_wert": null,
+  "option_bezeichnung": null,
+  "textwert": null,
+  "gesetzt_am": null,
+  "einwilligung": true,
+  "optionen": []
+ },
+ {
+  "code": "mannschaft_interesse",
+  "name": "Interesse an einer Mannschaft",
+  "beschreibung": "Die Person möchte in einer Mannschaft spielen. Der Sportwart meldet sich.",
+  "wertart": "ja_nein",
+  "mehrfach": false,
+  "selbst_aenderbar": true,
+  "darf_ich": true,
+  "option_wert": null,
+  "option_bezeichnung": null,
+  "textwert": null,
+  "gesetzt_am": null,
+  "einwilligung": true,
+  "optionen": []
+ },
+ {
+  "code": "ehrung",
+  "name": "Ehrungen",
+  "beschreibung": "Vom Verein verliehene Auszeichnungen, etwa für langjährige Mitgliedschaft.",
+  "wertart": "liste",
+  "mehrfach": true,
+  "selbst_aenderbar": false,
+  "darf_ich": false,
+  "option_wert": null,
+  "option_bezeichnung": null,
+  "textwert": null,
+  "gesetzt_am": null,
+  "einwilligung": false,
+  "optionen": [
+   {
+    "wert": "silberne_nadel",
+    "bezeichnung": "Silberne Ehrennadel"
+   },
+   {
+    "wert": "goldene_nadel",
+    "bezeichnung": "Goldene Ehrennadel"
+   },
+   {
+    "wert": "ehrenmitglied",
+    "bezeichnung": "Ehrenmitgliedschaft"
+   }
+  ]
+ }
+]

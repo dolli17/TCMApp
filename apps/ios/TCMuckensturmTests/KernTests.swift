@@ -32,12 +32,12 @@ final class KernTests: XCTestCase {
         NSTimeZone.default = TimeZone(identifier: "America/Los_Angeles")!
         XCTAssertEqual(Zeit.minutesOf("2026-07-15T16:30:00Z"), 1110)
         XCTAssertEqual(Zeit.berlinDay(Zeit.datum("2026-09-27T22:30:00Z")!), "2026-09-28")
-        XCTAssertEqual(Startseite.dayLabel(startsAt: um("2026-10-01", "19:00"), now: jetzt), "Donnerstag, 01.10.")
+        XCTAssertEqual(Startseite.dayLabel(beginn: um("2026-10-01", "19:00"), now: jetzt), "Donnerstag, 01.10.")
     }
 
     func testBookingKicker() {
         let k = { (tag: String, von: String, bis: String) in
-            Startseite.bookingKicker(startsAt: self.um(tag, von), endsAt: self.um(tag, bis), now: self.jetzt)
+            Startseite.bookingKicker(beginn: self.um(tag, von), ende: self.um(tag, bis), now: self.jetzt)
         }
         XCTAssertEqual(k("2026-09-28", "17:00", "18:00"), "Heute · in 3 Stunden")
         XCTAssertEqual(k("2026-09-28", "15:00", "16:00"), "Heute · in 1 Stunde")
@@ -59,13 +59,13 @@ final class KernTests: XCTestCase {
 
     struct N: Benachrichtigungsdaten {
         let id: String
-        let createdAt: String
-        let readAt: String?
+        let angelegtAm: String
+        let gelesenAm: String?
     }
 
     func testStartseitenNeuigkeiten() {
         let n = { (id: String, tage: Double, gelesen: Bool) in
-            N(id: id, createdAt: Zeit.iso(self.jetzt.addingTimeInterval(-tage * 86_400)), readAt: gelesen ? "2026-09-28T12:00:00Z" : nil)
+            N(id: id, angelegtAm: Zeit.iso(self.jetzt.addingTimeInterval(-tage * 86_400)), gelesenAm: gelesen ? "2026-09-28T12:00:00Z" : nil)
         }
         let ids = { (liste: [N]) in Startseite.startseitenNeuigkeiten(liste, now: self.jetzt).map(\.id) }
         XCTAssertEqual(ids([n("frisch", 1, true), n("grenze", 7, true), n("alt", 7.01, true)]), ["frisch", "grenze"])
@@ -77,7 +77,7 @@ final class KernTests: XCTestCase {
     func testGroupNotifications() {
         let jetzt = Zeit.datum("2026-09-28T08:00:00Z")!
         let liste = ["2026-09-28T07:00:00Z", "2026-09-27T22:30:00Z", "2026-09-27T10:00:00Z", "2026-09-23T10:00:00Z", "2026-09-10T10:00:00Z"]
-            .map { N(id: $0, createdAt: $0, readAt: nil) }
+            .map { N(id: $0, angelegtAm: $0, gelesenAm: nil) }
         let g = Startseite.groupNotifications(liste, now: jetzt)
         XCTAssertEqual(g.map(\.label), ["Heute", "Gestern", "Diese Woche", "Früher"])
         XCTAssertEqual(g.map(\.items.count), [2, 1, 1, 1])
@@ -85,25 +85,26 @@ final class KernTests: XCTestCase {
     }
 
     struct B: Zeitraum, Belegungsmerkmale {
-        let startsAt: String
-        let endsAt: String
-        var kind: String? = "booking"
-        var isOwn: Bool?
-        var partnerWanted: Bool?
+        let beginn: String
+        let ende: String
+        var sorte: String? = "buchung"
+        var istEigene: Bool?
+        var binDabei: Bool?
+        var suchtMitspieler: Bool?
         var frei: Int?
-        var seriesId: String?
+        var serieId: String?
     }
 
     func testTimelineSegmenteUndPosition() {
-        let b = { (von: String, bis: String) in B(startsAt: self.um("2026-09-28", von), endsAt: self.um("2026-09-28", bis)) }
+        let b = { (von: String, bis: String) in B(beginn: self.um("2026-09-28", von), ende: self.um("2026-09-28", bis)) }
         let s = Startseite.timelineSegments([b("08:00", "09:00")], openingMinutes: 480, closingMinutes: 1260)
         XCTAssertEqual(s.first?.left, 0)
         XCTAssertEqual(s.first?.width ?? 0, 100 / 13, accuracy: 0.0001)
         let rand = Startseite.timelineSegments([b("20:30", "22:00")], openingMinutes: 480, closingMinutes: 1260)
         XCTAssertEqual((rand.first?.left ?? 0) + (rand.first?.width ?? 0), 100, accuracy: 0.0001)
         var serie = b("16:00", "19:00")
-        serie.seriesId = "s1"
-        serie.isOwn = true
+        serie.serieId = "s1"
+        serie.istEigene = true
         XCTAssertEqual(Startseite.timelineSegments([serie], openingMinutes: 480, closingMinutes: 1260).first?.art, .serie)
         XCTAssertEqual(Startseite.timelinePosition(360, openingMinutes: 480, closingMinutes: 1260), 0)
         XCTAssertEqual(Startseite.timelinePosition(870, openingMinutes: 480, closingMinutes: 1260), 50)
@@ -111,15 +112,14 @@ final class KernTests: XCTestCase {
     }
 
     func testNotificationSymbolUndZiel() {
-        XCTAssertEqual(Startseite.notificationSymbol("booking_cancelled"), .storno)
-        XCTAssertEqual(Startseite.notificationSymbol("booking_created"), .platz)
-        XCTAssertEqual(Startseite.notificationSymbol("player_left"), .platz)
-        XCTAssertEqual(Startseite.notificationSymbol("charge_created"), .geld)
-        XCTAssertEqual(Startseite.notificationSymbol("application_new"), .person)
-        XCTAssertEqual(Startseite.notificationSymbol("event_cancelled"), .storno)
-        XCTAssertEqual(Startseite.notificationSymbol("sonstwas"), .glocke)
-        XCTAssertNil(Startseite.notificationZiel(eventId: nil))
-        XCTAssertEqual(Startseite.notificationZiel(eventId: "e1")?.app, "/verein/veranstaltung/e1")
+        XCTAssertEqual(Benachrichtigungen.notificationSymbol(art: "buchung_storniert", gruppe: "buchung"), .storno)
+        XCTAssertEqual(Benachrichtigungen.notificationSymbol(art: "buchung_eingetragen", gruppe: "buchung"), .platz)
+        XCTAssertEqual(Benachrichtigungen.notificationSymbol(art: "lastschrift_angekuendigt", gruppe: "geld"), .geld)
+        XCTAssertEqual(Benachrichtigungen.notificationSymbol(art: "antrag_angenommen", gruppe: "mitgliedschaft"), .person)
+        XCTAssertEqual(Benachrichtigungen.notificationSymbol(art: "veranstaltung_abgesagt", gruppe: "veranstaltung"), .storno)
+        XCTAssertEqual(Benachrichtigungen.notificationSymbol(art: "sonstwas", gruppe: "unbekannt"), .glocke)
+        XCTAssertNil(Benachrichtigungen.notificationZiel(veranstaltungId: nil))
+        XCTAssertEqual(Benachrichtigungen.notificationZiel(veranstaltungId: "e1")?.app, "/verein/veranstaltung/e1")
     }
 
     func testFormatCentsMitTausenderpunktUndMinus() {
@@ -131,40 +131,40 @@ final class KernTests: XCTestCase {
 
     private func event(_ felder: [String: Any]) throws -> MitgliedEvent {
         var basis: [String: Any] = [
-            "id": "e1", "kind": "fest", "status": "published", "title": "Sommerfest",
-            "starts_at": "2026-11-06T18:00:00+00:00", "ends_at": "2026-11-06T22:30:00+00:00",
-            "registration_enabled": true, "personen": 7,
+            "id": "e1", "art": "fest", "stand": "veroeffentlicht", "titel": "Sommerfest",
+            "beginn": "2026-11-06T18:00:00+00:00", "ende": "2026-11-06T22:30:00+00:00",
+            "mit_anmeldung": true, "personen": 7,
         ]
         basis.merge(felder) { $1 }
         return try JSONDecoder().decode(MitgliedEvent.self, from: JSONSerialization.data(withJSONObject: basis))
     }
 
     func testEventKarte() throws {
-        let e = try event(["location": "Clubhaus", "fee_cents": 1800, "max_participants": 25])
+        let e = try event(["ort": "Clubhaus", "gebuehr_cent": 1800, "plaetze": 25])
         XCTAssertEqual(Veranstaltungen.eventKartenZeit(e), "Fr 19–23:30 Uhr · Clubhaus")
         XCTAssertEqual(Veranstaltungen.eventKartenZeile(e, now: jetzt), "18,00\u{00A0}€ p. P. · noch 18 Plätze frei")
-        XCTAssertEqual(Veranstaltungen.eventDatumKachel(e.startsAt).tag, "06")
-        XCTAssertEqual(Veranstaltungen.eventDatumKachel(e.startsAt).monat, "Nov")
+        XCTAssertEqual(Veranstaltungen.eventDatumKachel(e.beginn).tag, "06")
+        XCTAssertEqual(Veranstaltungen.eventDatumKachel(e.beginn).monat, "Nov")
         XCTAssertEqual(Veranstaltungen.eventMeineMarke(e, now: jetzt, aufforderung: true), MeineMarke(text: "Anmelden", ton: .gelb))
         XCTAssertNil(Veranstaltungen.eventMeineMarke(e, now: jetzt))
 
-        let dienst = try event(["kind": "arbeitsdienst", "work_hours": "2.5", "max_participants": 10, "personen": 4])
+        let dienst = try event(["art": "arbeitseinsatz", "stunden": "2.5", "plaetze": 10, "personen": 4])
         XCTAssertEqual(Veranstaltungen.eventKartenZeile(dienst, now: jetzt), "2,5 Std. Arbeitsdienst · 4 von 10 Plätzen")
 
-        let dabei = try event(["mein_status": "registered", "meine_begleitpersonen": 1])
+        let dabei = try event(["mein_stand": "angemeldet", "meine_begleitpersonen": 1])
         XCTAssertEqual(Veranstaltungen.eventMeineMarke(dabei, now: jetzt), MeineMarke(text: "Angemeldet · 2", ton: .gruen))
 
-        XCTAssertEqual(Veranstaltungen.eventKartenZeile(try event(["status": "cancelled"]), now: jetzt), "Abgesagt")
-        XCTAssertEqual(Veranstaltungen.eventKartenZeile(try event(["registration_enabled": false]), now: jetzt), "Ohne Anmeldung")
+        XCTAssertEqual(Veranstaltungen.eventKartenZeile(try event(["stand": "abgesagt"]), now: jetzt), "Abgesagt")
+        XCTAssertEqual(Veranstaltungen.eventKartenZeile(try event(["mit_anmeldung": false]), now: jetzt), "Ohne Anmeldung")
     }
 
     func testEventDemnaechst() throws {
         let liste = [
-            try event(["id": "spaeter", "starts_at": "2026-12-01T18:00:00Z", "ends_at": NSNull()]),
-            try event(["id": "vorbei", "starts_at": "2026-09-01T18:00:00Z", "ends_at": "2026-09-01T20:00:00Z"]),
-            try event(["id": "entwurf", "status": "draft"]),
+            try event(["id": "spaeter", "beginn": "2026-12-01T18:00:00Z", "ende": NSNull()]),
+            try event(["id": "vorbei", "beginn": "2026-09-01T18:00:00Z", "ende": "2026-09-01T20:00:00Z"]),
+            try event(["id": "entwurf", "stand": "entwurf"]),
             try event(["id": "bald"]),
-            try event(["id": "noch spaeter", "starts_at": "2027-01-01T18:00:00Z", "ends_at": NSNull()]),
+            try event(["id": "noch spaeter", "beginn": "2027-01-01T18:00:00Z", "ende": NSNull()]),
         ]
         XCTAssertEqual(Veranstaltungen.eventDemnaechst(liste, now: jetzt).map(\.id), ["bald", "spaeter"])
     }

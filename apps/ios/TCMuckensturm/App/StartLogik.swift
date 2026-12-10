@@ -28,7 +28,8 @@ enum StartLogik {
         guard angemeldet else { return .anmelden }
         guard let ich else { return .tabs }
         if !ich.zugang { return .keinZugang(ZugangsGrund(wert: ich.grund)) }
-        return ich.onboardingOffen ? .onboarding : .tabs
+        // Ein Thekenkonto hat kein Onboarding (wie Android).
+        return ich.onboardingOffen && !ich.theke ? .onboarding : .tabs
     }
 
     /**

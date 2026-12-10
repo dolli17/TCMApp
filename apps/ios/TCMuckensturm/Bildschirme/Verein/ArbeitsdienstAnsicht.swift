@@ -1,10 +1,10 @@
 /**
  * Arbeitsdienst, der dritte Reiter von "Verein"
  *
- * Oben der eigene Stand des Jahres (my_work_duty) mit Balken, darunter die
- * kommenden Einsaetze - Veranstaltungen der Art "arbeitsdienst" mit den
+ * Oben der eigene Stand des Jahres (mein_arbeitsdienst) mit Balken, darunter die
+ * kommenden Einsaetze - Veranstaltungen der Art "arbeitseinsatz" mit den
  * Stunden, die es dafuer gibt -, ganz unten was schon gutgeschrieben ist
- * (my_work_duty_entries). Ein Einsatz fuehrt ins Detail der Veranstaltung,
+ * (Gutschriften aus mein_arbeitsdienst). Ein Einsatz fuehrt ins Detail der Veranstaltung,
  * dort meldet man sich an. Aus dem Konto fuehrt die Zeile "Arbeitsdienst"
  * hierher.
  *

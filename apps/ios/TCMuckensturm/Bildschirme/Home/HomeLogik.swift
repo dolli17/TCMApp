@@ -60,6 +60,29 @@ struct HomeInhalt: Sendable {
     let frei: Abschnitt<FreiDaten>
     let offen: Abschnitt<[OffenesSpiel]>
     let events: Abschnitt<[MitgliedEvent]>
+    /// Die Termine der vertretenen Personen (art = vertretung), je mit Kopf abgefragt.
+    var vertreten: [VertreteneTermine] = []
+}
+
+/**
+ * Was eine vertretene Person (ein Kind) vorhat: ihre Buchungen und die
+ * Veranstaltungen, fuer die sie angemeldet ist. Entscheidung von Lucas
+ * (10.12.2026): Die Startseite zeigt sie mit dem Namen am Termin; ein Tipp
+ * wechselt den Umschalter auf diese Person. Zahler erscheinen nicht.
+ */
+struct VertreteneTermine: Equatable, Sendable {
+    let person: IchPerson
+    var buchungen: [MeineBuchung] = []
+    var events: [MitgliedEvent] = []
+}
+
+/// Ein Termin einer vertretenen Person, wie er auf der Startseite steht.
+/// Spielen zwei Geschwister zusammen, ist es derselbe Termin: die Kennung nimmt deshalb die Person dazu.
+struct VertretenerTermin<T: Equatable & Sendable & Identifiable>: Equatable, Sendable, Identifiable {
+    let person: IchPerson
+    let termin: T
+
+    var id: String { "\(person.id)|\(termin.id)" }
 }
 
 /// Eine Zeile unter "Jetzt frei".
@@ -70,6 +93,39 @@ struct FreiKarte: Equatable, Identifiable, Sendable {
 }
 
 enum HomeLogik {
+    // MARK: - Vertretene Personen
+
+    /// Je vertretene Person ihr naechster Termin, nach Beginn sortiert.
+    static func vertreteneBuchungen(_ je: [VertreteneTermine], jetzt: Date) -> [VertretenerTermin<MeineBuchung>] {
+        je.compactMap { v in
+            Startseite.upcomingBookings(v.buchungen, now: jetzt).first.map { VertretenerTermin(person: v.person, termin: $0) }
+        }
+        .sorted { (Zeit.datum($0.termin.beginn) ?? .distantFuture) < (Zeit.datum($1.termin.beginn) ?? .distantFuture) }
+    }
+
+    /// Veranstaltungen, fuer die eine vertretene Person angemeldet ist oder wartet; die naechsten `n`.
+    static func vertreteneEvents(_ je: [VertreteneTermine], jetzt: Date, n: Int = 3) -> [VertretenerTermin<MitgliedEvent>] {
+        let alle = je.flatMap { v in
+            v.events
+                .filter { Veranstaltungen.eventIchDabei($0) && $0.stand != "abgesagt" && !Veranstaltungen.eventVorbei($0, now: jetzt) }
+                .map { VertretenerTermin(person: v.person, termin: $0) }
+        }
+        return Array(alle.sorted { (Zeit.datum($0.termin.beginn) ?? .distantFuture) < (Zeit.datum($1.termin.beginn) ?? .distantFuture) }.prefix(n))
+    }
+
+    /// Der Name am Termin: der Vorname der vertretenen Person.
+    static func fuerText(_ p: IchPerson) -> String { "Für \(p.vorname)" }
+
+    /// Unter dem Termin eines Kindes: was es ist und wann.
+    static func vertretenLabel(_ t: VertretenerTermin<MeineBuchung>, jetzt: Date) -> String {
+        "\(fuerText(t.person)): \(terminKicker(t.termin, jetzt: jetzt).tag), \(zeitSpanne(t.termin)), \(terminArt(t.termin))"
+    }
+
+    static func vertretenLabel(_ t: VertretenerTermin<MitgliedEvent>) -> String {
+        let s = eventStreifen(t.termin)
+        return "\(fuerText(t.person)): \(s.datum), \(s.titel)\(t.termin.meinStand == "wartend" ? ", Warteliste" : "")"
+    }
+
     static func titel(vorname: String?) -> String {
         if let vorname, !vorname.isEmpty { return "Hallo, \(vorname)" }
         return "Hallo"

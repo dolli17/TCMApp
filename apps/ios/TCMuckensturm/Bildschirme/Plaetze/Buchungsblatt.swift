@@ -7,7 +7,7 @@
  * Spiel", "Umsetzen", "Plaetze sperren"): oben fest die Uhrzeit gross mit dem
  * Schliessen-Knopf, in der Mitte der rollende Inhalt mit Kicker-Abschnitten,
  * unten fest und abgesetzt die eine Hauptaktion (BlattGeruest). Nur
- * Darstellung: ob gebucht werden darf, entscheidet create_booking; die
+ * Darstellung: ob gebucht werden darf, entscheidet buchung_anlegen; die
  * Startzeiten, die hier waehlbar sind, kommen aus canStartAt, die Knoepfe aus
  * bookingActions. Texte wortgleich mit der Expo-App.
  */
@@ -16,7 +16,7 @@ import SwiftUI
 
 /**
  * Gaeste haben keinen Namen - es geht um die Gebuehr und den belegten Platz.
- * Die Datenbank verlangt einen nicht leeren guest_name, also traegt jeder
+ * Die Datenbank verlangt einen Namen je Gast (p_gaeste), also traegt jeder
  * Gastplatz genau dieses Wort.
  */
 private let gast = "Gast"
@@ -1040,7 +1040,7 @@ private struct VerwaltenInhalt: View {
     @State private var mitglieder: [String]
     @State private var gaeste: [String]
     @State private var sucht: Bool
-    /// "Nur für …" der Suche, beim Oeffnen aus day_schedule
+    /// "Nur für …" der Suche, beim Oeffnen aus tagesplan
     @State private var filter: Suchfilter
     @State private var bearbeiten = false
     @State private var umsetzOffen = false
@@ -1698,7 +1698,7 @@ private struct SperreBearbeiten: View {
 /**
  * Wohin mit der Buchung? Tag, Platz und Beginn - eine Unterseite der Karte.
  * Was waehlbar ist, rechnet umsetzZiele aus der Belegung des Zieltags; fuer
- * einen anderen Tag wird day_schedule nachgeladen. Eine laufende Buchung
+ * einen anderen Tag wird tagesplan nachgeladen. Eine laufende Buchung
  * wechselt nur den Platz. Belegte Plaetze stehen grau mit "belegt" da.
  */
 private struct UmsetzAnsicht: View {

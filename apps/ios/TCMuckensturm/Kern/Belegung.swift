@@ -23,7 +23,7 @@ struct FreeWindow: Equatable, Sendable {
 }
 
 enum Belegung {
-    /// Der spaeteste Beginn, den buchung_anlegen jetzt noch annimmt: now() plus lead_days Tage.
+    /// Der spaeteste Beginn, den buchung_anlegen jetzt noch annimmt: now() plus vorlauf_tage Tage.
     static func latestStart(leadDays: Int, now: Date = Date()) -> Date {
         now.addingTimeInterval(TimeInterval(leadDays * 86_400))
     }

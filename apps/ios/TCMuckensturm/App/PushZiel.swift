@@ -77,6 +77,12 @@ enum PushZiel: Equatable, Sendable {
         return !wert.unicodeScalars.contains { $0.value < 0x20 || $0.value == 0x7f }
     }
 
+    /// sichererWeiterPfad selbst (Golden File): der Pfad, wenn er sicher ist, sonst der Rueckfall.
+    static func sichererWeiterPfad(_ wert: String?, fallback: String = "/") -> String {
+        guard let wert, istSichererPfad(wert) else { return fallback }
+        return wert
+    }
+
     /// Kennungen sind UUIDs; mehr als Buchstaben, Ziffern und Bindestrich laesst die App nicht durch.
     static func istKennung(_ id: String) -> Bool {
         !id.isEmpty && id.count <= 64 && id.unicodeScalars.allSatisfy {

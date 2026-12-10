@@ -106,6 +106,13 @@ targets:
       - path: ../../packages/core/golden
         type: folder
         buildPhase: resources
+      # Echte Antworten der RPCs (packages/core/src/beispiele): Leser-Tests und Vorgaben der Attrappe
+      - path: ../../packages/core/src/beispiele
+        type: folder
+        buildPhase: resources
+      # Welche RPC den Kopf x-tcm-person nimmt (KopfTests)
+      - path: ../../docs/native/app-api.json
+        buildPhase: resources
     dependencies:
       - target: TCMuckensturm
     settings:

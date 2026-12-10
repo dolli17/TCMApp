@@ -109,6 +109,7 @@ private struct VereinTab: ViewModifier {
 
 struct VereinBildschirm: View {
     @Environment(VereinZustand.self) private var zustand
+    @Environment(Sitzung.self) private var sitzung
 
     var body: some View {
         @Bindable var z = zustand
@@ -120,6 +121,8 @@ struct VereinBildschirm: View {
                 case .arbeitsdienst: ArbeitsdienstAnsicht()
                 }
             }
+            // Nach einem Wechsel im Umschalter alles neu fuer die andere Person.
+            .id(sitzung.handeln.wechsel)
             .navigationTitle("Verein")
             .entwurfSeite()
             .navigationDestination(for: String.self) { id in
@@ -153,6 +156,7 @@ struct VereinKopf: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             SeitenKopf(titel: "Verein") { Glocke() }
+            HandelnHinweis()
             ReiterWahl(
                 optionen: VereinReiter.allCases.map { ($0, $0.label) },
                 auswahl: Binding(get: { zustand.reiter }, set: { zustand.wechsle(zu: $0) })

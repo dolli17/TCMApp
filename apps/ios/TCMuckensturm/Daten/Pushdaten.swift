@@ -1,9 +1,9 @@
 /**
  * Push-Marken in der Datenbank an- und abmelden
  *
- * Wie apps/mobile/src/lib/push.ts, aber mit der APNs-Marke statt der von
- * Expo: register_push_token mit p_provider 'apns', remove_push_token und
- * statt des Tabellenzugriffs push_token_aktiv (docs/native/app-api.md, Push).
+ * Mit der APNs-Marke: push_geraet_anmelden mit p_anbieter 'apns',
+ * push_geraet_abmelden und push_geraet_aktiv (docs/native/app-api.md, Push).
+ * Alle drei laufen ohne Kopf: das Geraet gehoert der angemeldeten Person.
  * Versandt wird von der Edge Function notification-pushes direkt an APNs.
  */
 

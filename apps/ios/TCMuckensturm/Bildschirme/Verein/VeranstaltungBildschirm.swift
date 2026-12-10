@@ -10,7 +10,7 @@
  *
  * Ob es klappt, entscheiden die RPCs; die Knoepfe zeigen nur, was gerade
  * geht. Der Betrag kommt aus der eigenen Forderung (meine_forderung_* in
- * events_fuer_mitglied) - so steht hier dasselbe wie im Konto.
+ * veranstaltungen_fuer_mich) - so steht hier dasselbe wie im Konto.
  */
 
 import EventKit

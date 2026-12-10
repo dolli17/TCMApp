@@ -1,0 +1,20 @@
+[
+ {
+  "schluessel": "einzel",
+  "name": "Einzel",
+  "dauer_minuten": 60,
+  "mitspieler_pflicht": true,
+  "min_spieler": 2,
+  "max_spieler": 2,
+  "position": 1
+ },
+ {
+  "schluessel": "doppel",
+  "name": "Doppel",
+  "dauer_minuten": 60,
+  "mitspieler_pflicht": true,
+  "min_spieler": 3,
+  "max_spieler": 4,
+  "position": 2
+ }
+]

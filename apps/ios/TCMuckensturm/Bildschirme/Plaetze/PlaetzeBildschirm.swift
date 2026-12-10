@@ -7,7 +7,7 @@
  * auswaehlt; gebucht wird ueber die Leiste unten.
  *
  * Ob gebucht werden kann, entscheidet canStartAt (Kern); durchgesetzt wird
- * es ausschliesslich in create_booking. Der Plan haelt sich ueber Realtime
+ * es ausschliesslich in buchung_anlegen. Der Plan haelt sich ueber Realtime
  * aktuell und laedt beim Zurueckkehren in den Vordergrund nach.
  *
  * Oben unter dem Titel der Umschalter Belegung | Meine & offene Spiele
@@ -58,9 +58,27 @@ struct PlaetzeBildschirm: View {
     @Environment(PlaetzeZustand.self) private var zustand
 
     var body: some View {
-        switch zustand.sicht {
-        case .belegung: PlaetzeInhalt(modell: PlaetzeModell { [sitzung] in sitzung.rpc })
-        case .spiele: SpieleBildschirm()
+        // Ohne Mitgliedschaft statt Belegung und Spielen der Weg zum Antrag (wie Android und Web).
+        if sitzung.handeltAlsMitglied == false {
+            NavigationStack {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: Tokens.Abstand.m) {
+                        PlaetzeKopf {}
+                        NurFuerMitglieder(text: NurMitglieder.buchen)
+                    }
+                    .padding(.horizontal, Tokens.Abstand.rand)
+                }
+                .plaetzeTitel()
+            }
+        } else {
+            // Nach einem Wechsel im Umschalter alles neu fuer die andere Person.
+            Group {
+                switch zustand.sicht {
+                case .belegung: PlaetzeInhalt(modell: PlaetzeModell { [sitzung] in sitzung.rpc })
+                case .spiele: SpieleBildschirm()
+                }
+            }
+            .id(sitzung.handeln.wechsel)
         }
     }
 }
@@ -75,6 +93,7 @@ struct PlaetzeKopf<Tage: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             SeitenKopf(titel: "Plätze", unterzeile: unterzeile ?? zustand.kopfzeile) { Glocke() }
+            HandelnHinweis()
             ReiterWahl(
                 optionen: PlaetzeSicht.allCases.map { ($0, $0.label) },
                 auswahl: Binding(get: { zustand.sicht }, set: { zustand.wechsle(zu: $0) })
@@ -206,7 +225,7 @@ private struct PlaetzeInhalt: View {
 
 // MARK: - Tagesleiste
 
-/// Die buchbaren Tage als Pillen - nur so viele, wie lead_days erlaubt. Der gewaehlte Tag ist blau.
+/// Die buchbaren Tage als Pillen - nur so viele, wie vorlauf_tage erlaubt. Der gewaehlte Tag ist blau.
 private struct Tagesleiste: View {
     let modell: PlaetzeModell
 

@@ -27,8 +27,8 @@ enum PlaetzeLogik {
     }
 
     /**
-     * Die buchbaren Tage: heute und lead_days weitere - dieselbe Zahl, gegen
-     * die create_booking prueft. Ein Kalender wuerde Tage anbieten, die die
+     * Die buchbaren Tage: heute und vorlauf_tage weitere - dieselbe Zahl, gegen
+     * die buchung_anlegen prueft. Ein Kalender wuerde Tage anbieten, die die
      * Datenbank ohnehin abweist.
      */
     static func tage(heute: String, vorlauf: Int) -> [String] {
@@ -289,7 +289,7 @@ enum PlaetzeLogik {
 struct Verwalten: Equatable {
     /// Eine Sperrung (auch ein Serientermin): nur aufheben bzw. absagen.
     let nurStorno: Bool
-    /// Training einer Serie: faellt ueber cancel_series_occurrence aus.
+    /// Training einer Serie: faellt ueber serientermin_absagen aus.
     let serientermin: Bool
     let laeuftSchon: Bool
     /// Stornieren und Mitspieler aendern

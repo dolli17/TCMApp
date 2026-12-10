@@ -1,0 +1,132 @@
+import XCTest
+@testable import TCMuckensturm
+
+/**
+ * Die Golden Files, die mit dem Umbau dazukamen (docs/umbau/20-apps.md,
+ * Abschnitt 4), dieselben Faelle wie KontoGoldenTest, VersandGoldenTest und
+ * KernGoldenTest in apps/android. Eingabe und Sollwert werden als JSONWert
+ * gelesen, so braucht kein Typ der App Decodable zu sein.
+ */
+final class NeueGoldenTests: XCTestCase {
+    private struct Fall {
+        let name: String
+        let input: [String: JSONWert]
+        let output: JSONWert
+    }
+
+    private func faelle(_ datei: String) throws -> [Fall] {
+        let url = try XCTUnwrap(
+            Bundle(for: Self.self).url(forResource: datei, withExtension: "json", subdirectory: "golden"),
+            "\(datei).json fehlt im Testbundle"
+        )
+        let liste = Leser.objektListe(Leser.parse(try Data(contentsOf: url))) { o in
+            Fall(name: Leser.text(o["name"]), input: Leser.objekt(o["input"]), output: o["output"] ?? .null)
+        }
+        XCTAssertFalse(liste.isEmpty, datei)
+        return liste
+    }
+
+    private func pruefe(_ datei: String, _ rechne: ([String: JSONWert]) -> JSONWert) throws {
+        for f in try faelle(datei) {
+            XCTAssertEqual(rechne(f.input), f.output, "\(datei): \(f.name)")
+        }
+    }
+
+    private func t(_ s: String?) -> JSONWert { s.map(JSONWert.text) ?? .null }
+    private func kopf(_ k: [String: String]) -> JSONWert { .objekt(k.mapValues(JSONWert.text)) }
+
+    // MARK: - Konto
+
+    func testUmschalter() throws {
+        try pruefe("umschalter") { input in
+            let ich = IchLogik.ichLesen(input["ich"])
+            let id = Leser.textOderNil(input["personId"])
+            let handelbar = IchLogik.handelbarePersonen(ich)
+            return .objekt([
+                "handelbarePersonen": .liste(handelbar.map { .text($0.id) }),
+                "gewaehltePerson": t(IchLogik.gewaehltePerson(ich, id)?.id),
+                "handelnKopf": kopf(IchLogik.handelnKopf(ich, id)),
+                "umschalterText": .liste(handelbar.map { .text(IchLogik.umschalterText(ich, $0)) }),
+                "abrechnungsPersonen": .liste(IchLogik.abrechnungsPersonen(ich).map { .text($0.id) }),
+                "abrechnungKopf": kopf(IchLogik.abrechnungKopf(ich, id)),
+            ])
+        }
+    }
+
+    func testOnboardingSchritte() throws {
+        try pruefe("onboardingSchritte") { input in
+            .liste(Onboarding.meinOnboardingLesen(input["onboarding"]).schritte.map { s in
+                .objekt(["schluessel": .text(s.schluessel), "pflicht": .wahr(s.pflicht), "erledigt": .wahr(s.erledigt), "titel": .text(s.titel)])
+            })
+        }
+    }
+
+    func testArbeitsdienstText() throws {
+        try pruefe("arbeitsdienstText") { input in
+            let z = Leser.objekt(input["zeile"])
+            let a = Arbeitsstunden.arbeitsdienstText(ArbeitsdienstStand(
+                jahr: Leser.ganz(z["jahr"]), soll: Leser.zahl(z["soll"]), ist: Leser.zahl(z["ist"]),
+                fehlend: Leser.zahl(z["fehlend"]), betragCent: Leser.ganz(z["betrag_cent"]), abgerechnet: Leser.wahr(z["abgerechnet"])
+            ))
+            return .objekt(["fall": .text(a.fall.rawValue), "kurz": .text(a.kurz), "satz": .text(a.satz)])
+        }
+    }
+
+    // MARK: - Benachrichtigungen und Push
+
+    func testNotificationSymbol() throws {
+        try pruefe("notificationSymbol") { input in
+            let n = Leser.objekt(input["n"])
+            return .text(Benachrichtigungen.notificationSymbol(art: Leser.text(n["art"]), gruppe: Leser.textOderNil(n["gruppe"])).rawValue)
+        }
+    }
+
+    func testNotificationZiel() throws {
+        try pruefe("notificationZiel") { input in
+            let n = Leser.objekt(input["n"])
+            guard let z = Benachrichtigungen.notificationZiel(veranstaltungId: Leser.textOderNil(n["veranstaltung_id"])) else { return .null }
+            return .objekt(["web": .text(z.web), "app": .text(z.app)])
+        }
+    }
+
+    func testBenachrichtigungTitel() throws {
+        try pruefe("benachrichtigungTitel") { input in
+            let n = Leser.objekt(input["n"])
+            return .text(Benachrichtigungen.benachrichtigungTitel(
+                Leser.text(n["titel"]), betrifftName: Leser.textOderNil(n["betrifft_name"]), betrifftVorname: Leser.textOderNil(n["betrifft_vorname"])
+            ))
+        }
+    }
+
+    func testPushMeldung() throws {
+        try pruefe("pushMeldung") { input in
+            let items = Leser.objektListe(input["items"]) { o in
+                PushPosten(
+                    art: Leser.text(o["art"]), gruppe: Leser.text(o["gruppe"]), titel: Leser.text(o["titel"]), text: Leser.text(o["text"]),
+                    betrifftName: Leser.textOderNil(o["betrifft_name"]), betrifftVorname: Leser.textOderNil(o["betrifft_vorname"]),
+                    veranstaltungId: Leser.textOderNil(o["veranstaltung_id"]), belegungId: Leser.textOderNil(o["belegung_id"])
+                )
+            }
+            let m = Benachrichtigungen.pushMeldung(items)
+            return .objekt(["titel": .text(m.titel), "text": .text(m.text), "ziel": .text(m.ziel)])
+        }
+    }
+
+    // MARK: - Start
+
+    func testZugangsGrund() throws {
+        try pruefe("zugangsGrund") { input in .text(ZugangsGrund(wert: Leser.textOderNil(input["wert"])).rawValue) }
+    }
+
+    func testSichererWeiterPfad() throws {
+        try pruefe("sichererWeiterPfad") { input in
+            // Nur Zeichenketten zaehlen; eine Zahl oder null fuehrt zum Rueckfall.
+            var wert: String?
+            if case let .text(s) = input["wert"] { wert = s }
+            if let fallback = Leser.textOderNil(input["fallback"]) {
+                return .text(PushZiel.sichererWeiterPfad(wert, fallback: fallback))
+            }
+            return .text(PushZiel.sichererWeiterPfad(wert))
+        }
+    }
+}

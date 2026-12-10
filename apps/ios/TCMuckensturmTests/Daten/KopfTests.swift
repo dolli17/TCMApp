@@ -1,0 +1,193 @@
+import Supabase
+import XCTest
+@testable import TCMuckensturm
+
+/**
+ * Der Kopf x-tcm-person (docs/umbau/20-apps.md, Abschnitt 3 und 4), wie
+ * KopfTest und HandelnServerTest in apps/android:
+ *
+ * - Welche RPC den Kopf bekommt, steht im Vertrag (docs/native/app-api.json,
+ *   Abschnitt kopf). Fehlt eine, handelt die App dort ungewollt fuer sich
+ *   selbst; ist eine zu viel, schickt sie einen Kopf, den niemand liest.
+ * - Auf dem Draht: jede RPC des Vertrags einmal ueber die Attrappe, mit
+ *   einem gewaehlten Kind, und nachsehen, ob der Kopf mitgeht.
+ * - Lehnt die Datenbank den Kopf ab, geht die App zurueck zu sich.
+ */
+@MainActor
+final class KopfTests: XCTestCase {
+    private var vertrag: [String: JSONWert] {
+        let url = Bundle(for: Self.self).url(forResource: "app-api", withExtension: "json")!
+        return Leser.objekt(Leser.parse(try! Data(contentsOf: url)))
+    }
+
+    private var kopfVertrag: [String: JSONWert] { Leser.objekt(vertrag["kopf"]) }
+    private var wirkt: Set<String> { Set(Leser.textListe(kopfVertrag["wirkt"])) }
+    private var alleRpcs: Set<String> { Set(Leser.objekt(vertrag["rpcs"]).keys) }
+
+    // MARK: - Gegen den Vertrag
+
+    func testKopfNameWieImVertrag() {
+        XCTAssertEqual(Leser.text(kopfVertrag["name"]), IchLogik.handelnKopfName)
+    }
+
+    func testJedeRpcMitKopfAusDemVertrag() {
+        let app = Handeln.kopfRpcs.union(Handeln.abrechnungRpcs).subtracting(Handeln.nichtImVertrag)
+        XCTAssertEqual(wirkt.subtracting(app).sorted(), [], "Im Vertrag mit Kopf, in der App ohne")
+        XCTAssertEqual(app.subtracting(wirkt).sorted(), [], "In der App mit Kopf, im Vertrag ohne")
+    }
+
+    /// mein_beitrag und meine_forderungen nehmen abrechnungKopf (auch fuer Personen, fuer die man zahlt).
+    func testAbrechnungNimmtAbrechnungKopf() {
+        XCTAssertEqual(Handeln.abrechnungRpcs, ["mein_beitrag", "meine_forderungen"])
+        let satz = Leser.text(kopfVertrag["abrechnung"])
+        for rpc in Handeln.abrechnungRpcs { XCTAssertTrue(satz.contains(rpc), rpc) }
+        XCTAssertTrue(Handeln.kopfRpcs.isDisjoint(with: Handeln.abrechnungRpcs))
+    }
+
+    /// Was die App ohne Vertrag mit Kopf ruft, fehlt wirklich im Vertrag (PR: "Fehlt").
+    func testNichtImVertragFehltWirklich() {
+        for rpc in Handeln.nichtImVertrag { XCTAssertFalse(alleRpcs.contains(rpc), "\(rpc) steht inzwischen im Vertrag") }
+    }
+
+    /// mandat_erteilen lehnt den Kopf ab: fuer Kinder zahlt der Elternteil ueber sein eigenes Mandat.
+    func testMandatOhneKopf() {
+        let mit = Handeln.kopfRpcs.union(Handeln.abrechnungRpcs)
+        XCTAssertFalse(mit.contains("mandat_erteilen"))
+        XCTAssertFalse(mit.contains("mein_mandat"))
+    }
+
+    // MARK: - Auf dem Draht
+
+    /// Anna handelt fuer Ben (vertreten) und zahlt fuer Lena (nur Abrechnung).
+    private let ich = testIch(id: "anna", vorname: "Anna", nachname: "Meier", weitere: [
+        IchPerson(id: "ben", vorname: "Ben", nachname: "Meier", minderjaehrig: true, art: "vertretung"),
+        IchPerson(id: "lena", vorname: "Lena", nachname: "Meier", art: "zahler"),
+    ])
+
+    private func handeln(_ fuer: String?) -> Handeln {
+        let h = Handeln()
+        h.ichSetzen(ich)
+        if let fuer { h.waehlen(fuer) }
+        return h
+    }
+
+    private func kopf(_ a: Attrappe, _ rpc: String) -> String? {
+        a.aufrufe(rpc).last?.kopf.first { $0.key.lowercased() == IchLogik.handelnKopfName }?.value
+    }
+
+    /// Jede RPC des Vertrags (und die drei, die dort fehlen): Kopf genau dann, wenn der Vertrag ihn fuehrt.
+    func testJedeRpcAufDemDraht() async {
+        let a = Attrappe()
+        let rpc = Rpc(client: a.client(), wahl: handeln("ben").stand)
+        let rpcs = alleRpcs.union(Handeln.nichtImVertrag)
+        XCTAssertGreaterThan(rpcs.count, 50)
+        for name in rpcs.sorted() {
+            try? await rpc.ausfuehren(name)
+            let erwartet = wirkt.contains(name) || Handeln.nichtImVertrag.contains(name)
+            XCTAssertEqual(kopf(a, name), erwartet ? "ben" : nil, name)
+        }
+    }
+
+    func testEigenePersonOhneKopf() async throws {
+        let a = Attrappe()
+        let rpc = Rpc(client: a.client(), wahl: handeln(nil).stand)
+        try await rpc.ausfuehren("meine_buchungen")
+        try await rpc.ausfuehren("meine_forderungen")
+        XCTAssertNil(kopf(a, "meine_buchungen"))
+        XCTAssertNil(kopf(a, "meine_forderungen"))
+    }
+
+    func testFuerBenGehtDerKopfMit() async throws {
+        let a = Attrappe()
+        let rpc = Rpc(client: a.client(), wahl: handeln("ben").stand)
+        for name in ["meine_buchungen", "mein_beitrag", "mandat_erteilen", "plaetze_aktiv"] { try? await rpc.ausfuehren(name) }
+        XCTAssertEqual(kopf(a, "meine_buchungen"), "ben")
+        XCTAssertEqual(kopf(a, "mein_beitrag"), "ben")
+        // Ohne Kopf: das Mandat gilt immer fuers angemeldete Konto, plaetze_aktiv liest ihn nicht.
+        XCTAssertNil(kopf(a, "mandat_erteilen"))
+        XCTAssertNil(kopf(a, "plaetze_aktiv"))
+    }
+
+    /// Fuer Lena zahlt Anna nur: der Kopf geht an die Abrechnung, nicht ans Handeln.
+    func testFuerLenaNurDieAbrechnung() async throws {
+        let a = Attrappe()
+        let rpc = Rpc(client: a.client(), wahl: handeln("lena").stand)
+        for name in ["meine_forderungen", "mein_beitrag", "meine_buchungen"] { try? await rpc.ausfuehren(name) }
+        XCTAssertEqual(kopf(a, "meine_forderungen"), "lena")
+        XCTAssertEqual(kopf(a, "mein_beitrag"), "lena")
+        XCTAssertNil(kopf(a, "meine_buchungen"))
+    }
+
+    /// Ohne Wahl (Widgets, Push): nie ein Kopf.
+    func testOhneWahlNieEinKopf() async throws {
+        let a = Attrappe()
+        try await Rpc(client: a.client()).ausfuehren("meine_buchungen")
+        XCTAssertNil(kopf(a, "meine_buchungen"))
+    }
+
+    // MARK: - Abgelehnter Kopf
+
+    func testAbgelehnterKopfFuehrtZurueck() async throws {
+        let a = Attrappe()
+        let h = handeln("ben")
+        var neuGeladen = 0
+        h.ichNeuLaden = { neuGeladen += 1 }
+        a.setze("meine_buchungen", .fehler("42501", DbFehler.handelnAbgelehntText, status: 403))
+        do {
+            try await Rpc(client: a.client(), wahl: h.stand).ausfuehren("meine_buchungen")
+            XCTFail("Der Aufruf muss scheitern")
+        } catch let m as Meldung {
+            XCTAssertEqual(m.text, DbFehler.handelnAbgelehntText)
+        }
+        XCTAssertEqual(h.handelndePerson?.id, "anna")
+        XCTAssertNil(h.fuerAndere)
+        XCTAssertEqual(h.abgelehntSatz, DbFehler.handelnAbgelehntText)
+        XCTAssertEqual(neuGeladen, 1)
+        // Der naechste Aufruf geht ohne Kopf.
+        a.setze("meine_buchungen", json: "[]")
+        try await Rpc(client: a.client(), wahl: h.stand).ausfuehren("meine_buchungen")
+        XCTAssertNil(kopf(a, "meine_buchungen"))
+    }
+
+    /// Ein anderer 42501 ist kein abgelehnter Kopf: die Wahl bleibt.
+    func testAndereBerechtigungBleibt() async {
+        let a = Attrappe()
+        let h = handeln("ben")
+        a.setze("meine_buchungen", .fehler("42501", "permission denied", status: 403))
+        try? await Rpc(client: a.client(), wahl: h.stand).ausfuehren("meine_buchungen")
+        XCTAssertEqual(h.handelndePerson?.id, "ben")
+        XCTAssertNil(h.abgelehntSatz)
+    }
+
+    /// Die Wahl wird je Geraet gemerkt und beim Abmelden vergessen; eine fremde Kennung wirkt nie.
+    func testWahlGemerktUndVergessen() {
+        final class Speicher: HandelnSpeicher, @unchecked Sendable {
+            var wert: String?
+            func lesen() -> String? { wert }
+            func schreiben(_ id: String?) { wert = id }
+        }
+        let s = Speicher()
+        let h = Handeln(speicher: s)
+        h.ichSetzen(ich)
+        h.waehlen("ben")
+        XCTAssertEqual(s.wert, "ben")
+        XCTAssertEqual(h.fuerAndere?.id, "ben")
+        h.waehlen("fremd")
+        XCTAssertEqual(h.handelndePerson?.id, "ben")
+        h.zurueckZuMir()
+        XCTAssertNil(s.wert)
+        XCTAssertNil(h.fuerAndere)
+        h.waehlen("ben")
+        let neu = Handeln(speicher: s)
+        neu.ichSetzen(ich)
+        XCTAssertEqual(neu.fuerAndere?.id, "ben", "Nach dem Neustart gilt die gemerkte Wahl")
+        neu.abmelden()
+        XCTAssertNil(s.wert)
+        // Eine gemerkte Kennung, die nicht mehr erlaubt ist, wirkt nicht.
+        s.wert = "weg"
+        let alt = Handeln(speicher: s)
+        alt.ichSetzen(ich)
+        XCTAssertEqual(alt.handelndePerson?.id, "anna")
+        XCTAssertEqual(alt.kopf("meine_buchungen"), [:])
+    }
+}

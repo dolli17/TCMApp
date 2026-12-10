@@ -11,8 +11,8 @@ final class SpieleLogikTests: XCTestCase {
         players: [String?]? = nil, owner: String? = "Max Muster", bucher: Bool? = true
     ) throws -> MeineBuchung {
         let json: [String: Any?] = [
-            "booking_id": id, "starts_at": start, "ends_at": ende, "court_name": "Platz 3", "type_name": "Einzel",
-            "owner_name": owner, "bin_bucher": bucher, "players": players,
+            "belegung_id": id, "beginn": start, "ende": ende, "platz_name": "Platz 3", "art_name": "Einzel",
+            "bucher_name": owner, "bin_bucher": bucher, "spieler": players,
         ]
         let daten = try JSONSerialization.data(withJSONObject: json.mapValues { $0 ?? NSNull() })
         return try JSONDecoder().decode(MeineBuchung.self, from: daten)
@@ -23,8 +23,8 @@ final class SpieleLogikTests: XCTestCase {
         dabei: Bool = false, owner: String? = "Erika Mustermann"
     ) throws -> OffenesSpiel {
         let json: [String: Any?] = [
-            "booking_id": id, "starts_at": start, "ends_at": "2026-09-29T16:30:00Z", "court_name": "Platz 2",
-            "type_name": "Doppel", "owner_name": owner, "players": players, "frei": frei, "bin_dabei": dabei,
+            "belegung_id": id, "beginn": start, "ende": "2026-09-29T16:30:00Z", "platz_name": "Platz 2",
+            "art_name": "Doppel", "bucher_name": owner, "spieler": players, "frei": frei, "bin_dabei": dabei,
         ]
         let daten = try JSONSerialization.data(withJSONObject: json.mapValues { $0 ?? NSNull() })
         return try JSONDecoder().decode(OffenesSpiel.self, from: daten)
@@ -84,7 +84,7 @@ final class SpieleLogikTests: XCTestCase {
     func testKarte() throws {
         let heute = try buchung(players: ["Max Muster", "Erika", nil, "Jonas"])
         XCTAssertEqual(SpieleLogik.kachelTag(heute, jetzt: jetzt), "HEUTE")
-        XCTAssertEqual(SpieleLogik.uhrzeit(heute.startsAt), "17:00")
+        XCTAssertEqual(SpieleLogik.uhrzeit(heute.beginn), "17:00")
         XCTAssertEqual(SpieleLogik.terminTitel(heute), "Platz 3 · Einzel")
         XCTAssertEqual(SpieleLogik.terminZeile(heute), "mit Erika, Jonas")
         XCTAssertEqual(SpieleLogik.terminZeile(try buchung(players: ["Max Muster"])), "nur du")
@@ -154,8 +154,8 @@ final class SpieleLogikTests: XCTestCase {
 
     func testOffenesSpielTextGolden() throws {
         struct Spiel: Decodable {
-            let owner_name: String?
-            let players: [String?]
+            let bucher_name: String?
+            let spieler: [String?]
             let frei: Int
         }
         struct In: Decodable {
@@ -178,7 +178,7 @@ final class SpieleLogikTests: XCTestCase {
         XCTAssertFalse(faelle.isEmpty)
         for f in faelle {
             let t = SpieleLogik.offenesSpielText(
-                ownerName: f.input.spiel.owner_name, players: f.input.spiel.players, frei: f.input.spiel.frei,
+                ownerName: f.input.spiel.bucher_name, players: f.input.spiel.spieler, frei: f.input.spiel.frei,
                 eigenes: f.input.eigenes ?? false
             )
             XCTAssertEqual(t, OffenesSpielText(kopf: f.output.kopf, dabei: f.output.dabei), f.name)

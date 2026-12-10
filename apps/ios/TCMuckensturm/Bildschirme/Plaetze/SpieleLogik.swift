@@ -7,8 +7,8 @@
  * (offeneSpiele.ts) und ist gegen die Golden Files geprueft.
  *
  * Der Unterschied zwischen "gebucht" und "eingetragen" bestimmt, was man
- * darf: der Bucher storniert (cancel_booking), ein Mitspieler traegt sich
- * aus (leave_booking) - beides nur bis Spielbeginn. Seit dem Austragen die
+ * darf: der Bucher storniert (buchung_stornieren), ein Mitspieler traegt sich
+ * aus (buchung_austragen) - beides nur bis Spielbeginn. Seit dem Austragen die
  * ganze Buchung storniert, sagt die Rueckfrage das ausdruecklich.
  */
 
@@ -33,9 +33,9 @@ enum SpieleAbschnitt: Hashable, Sendable {
 
 /// Was man an einem eigenen Termin tun darf.
 enum TerminAktion: Equatable, Sendable {
-    /// Bucher: cancel_booking
+    /// Bucher: buchung_stornieren
     case stornieren
-    /// Mitspieler: leave_booking - storniert die ganze Buchung
+    /// Mitspieler: buchung_austragen - storniert die ganze Buchung
     case austragen
 }
 
@@ -203,7 +203,7 @@ enum SpieleLogik {
         o.suchfilter.kurztext
     }
 
-    /// Nicht fuer eigene, schon besetzte oder begonnene Spiele (join_booking).
+    /// Nicht fuer eigene, schon besetzte oder begonnene Spiele (buchung_mitspielen).
     static func darfMitspielen(_ o: OffenesSpiel, eigene: Set<String>, jetzt: Date) -> Bool {
         Platzplan.bookingActions(
             startsAt: o.beginn, own: eigene.contains(o.belegungId), joined: o.binDabei, partnerWanted: true,

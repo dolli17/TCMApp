@@ -60,6 +60,10 @@ struct GetraenkeAnsicht: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 VereinKopf().padding(.bottom, 22)
+                if sitzung.handeltAlsMitglied == false {
+                    // Getraenke ueber die App nur fuer Mitglieder (wie Android und Web).
+                    NurFuerMitglieder(text: NurMitglieder.getraenke)
+                } else {
                 if let fehler {
                     FehlerZeile(text: fehler, erneut: Erneut(laeuft: aktualisiert) { Task { await laden(.nachladen) } })
                         .padding(.bottom, 16)
@@ -99,6 +103,7 @@ struct GetraenkeAnsicht: View {
                         ZeilenStapel(daten: g.artikel, einzug: 66) { zeile($0) }
                             .padding(.bottom, 16)
                     }
+                }
                 }
             }
             .padding(.horizontal, Entwurf.rand)

@@ -170,7 +170,7 @@ enum VerwaltungLogik {
 
     // MARK: - Sperren
 
-    /// Was create_blocking braucht, oder die Meldung, warum nicht.
+    /// Was sperrung_anlegen braucht, oder die Meldung, warum nicht.
     static func pruefeSperre(tag: String, von: String, bis: String) -> Result<(von: Date, bis: Date), Meldung> {
         guard let iso = deutschZuIso(tag) else { return .failure(Meldung(text: keinDatum)) }
         guard let v = normZeit(von), let b = normZeit(bis) else { return .failure(Meldung(text: keineZeit)) }

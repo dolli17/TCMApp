@@ -3,7 +3,7 @@
  * zweite Sicht im Tab Plaetze
  *
  * Beantwortet zwei Fragen: wann spiele ich, und wo fehlt noch jemand?
- * "Deine Termine" aus my_bookings, "Offene Spiele" aus open_matches. Beide
+ * "Deine Termine" aus meine_buchungen, "Offene Spiele" aus offene_spiele. Beide
  * laden fuer sich: schlaegt einer fehl, steht dort der Fehler, und der
  * andere bleibt gefuellt.
  *
