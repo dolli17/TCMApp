@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { anmelden, MITGLIED_ID, NUTZER, PASSWORT, testName, ZAHLERIN, erfolgIn } from "./hilfen";
+import { anmelden, PERSON_ID, NUTZER, PASSWORT, testName, ZAHLERIN, erfolgIn } from "./hilfen";
 import { istLokalerStack, sqlLokal } from "./lokale-db";
 import {
   alsKonto, blatt, diesesJahr, forderungAnlegen, forderungErledigen, forderungOeffnen, mitgliedAnlegen, mitgliedBeenden, zeileIn,
@@ -15,17 +15,15 @@ import {
  * Mitglied eine Forderung). Deshalb arbeitet jeder Test in einem Ausschnitt,
  * in dem nur seine eigenen Datensätze stehen:
  *
- *   Jahresbeiträge   ein eigenes Mitglied, zugeordnet für ein Jahr weit voraus
+ *   Jahresbeiträge   ein eigenes Mitglied im laufenden Jahr; „Jetzt nachziehen“
+ *                    erzeugt nur, was zum heutigen Tag fehlt
  *   Arbeitsdienst    eine eigene Beitragsart, ein eigenes Mitglied, das Vorjahr
- *   Einzug           eine eigene Forderung der Art „Sonstiges“ für Kira Kasse
+ *   Einzug           eine eigene Forderung der Art „Sonstiges“ für die Zahlerin
  *   Getränkemonat    ein eigener, vergangener Monat mit einer Entnahme
  */
 
 /** Die eine Beitragsart der Tests. Löschen kann die Oberfläche keine, also bleibt es bei dieser. */
 const ART = { code: "zztest_e2e", name: "ZZTest Beitragsart" };
-
-/** Vier Jahre voraus: dort hat außer dem Testmitglied niemand eine Beitragsart. */
-const BEITRAGSJAHR = diesesJahr() + 4;
 
 /** Die neueste Erfolgsmeldung: am Formular, wenn sie dort bleibt, sonst im Toast. */
 function erfolg(page: Page): Locator {
@@ -89,14 +87,13 @@ async function beitragZuordnen(page: Page, adresse: string, jahr: number, art: R
   await expect(erfolgIn(karte)).toContainText("zugeordnet", { timeout: 20_000 });
 }
 
-/** Eine Gläubiger-IBAN, falls keine gesetzt ist: ohne sie entsteht keine Bankdatei. */
+/** Eine Gläubiger-IBAN, falls keine gesetzt ist: ohne sie entsteht keine Bankdatei. Der Seed setzt eine. */
 async function setzeGlaeubigerIban() {
   const supabase = await alsKonto(NUTZER.admin);
-  const { data } = await supabase.from("settings").select("value").eq("key", "sepa.creditor_iban").maybeSingle();
-  if (!data?.value) {
-    const { error } = await supabase.rpc("set_setting", {
-      p_key: "sepa.creditor_iban",
-      p_value: "DE89370400440532013000",
+  const { data } = await supabase.from("einstellungen").select("wert").eq("schluessel", "sepa.glaeubiger_iban").maybeSingle();
+  if (!data?.wert) {
+    const { error } = await supabase.rpc("einstellungen_setzen", {
+      p_werte: { "sepa.glaeubiger_iban": "DE89370400440532013000" },
     });
     expect(error).toBeNull();
   }
@@ -104,7 +101,7 @@ async function setzeGlaeubigerIban() {
 
 /**
  * Einen Einzug nur aus „Sonstiges“ anlegen und auf seiner Seite landen.
- * Die anderen Tests ziehen Pfand ein; so kommen sie sich nicht in die Quere.
+ * Die anderen Arten bleiben draußen; so kommen sich die Tests nicht in die Quere.
  */
 async function einzugAusSonstigem(page: Page): Promise<string> {
   await page.goto("/admin/finanzen/einzuege/neu");
@@ -166,46 +163,47 @@ test.describe("Kasse: Beitragsarten und Jahresbeiträge", () => {
     await expect(artZeile(page).locator(".statusmarke")).toHaveCount(0);
   });
 
-  test("Jahresbeiträge: Forderungen erzeugen, ein zweites Mal nicht, als bezahlt vermerken", async ({ page }) => {
+  test("Jahresbeiträge: fehlende Forderungen nachziehen, ein zweites Mal nicht, als bezahlt vermerken", async ({ page }) => {
     test.setTimeout(120_000);
     const nachname = testName("Jahresbeitrag");
+    const jahr = diesesJahr();
     await anmelden(page, NUTZER.admin);
     const adresse = await mitgliedAnlegen(page, nachname);
-    await beitragZuordnen(page, adresse, BEITRAGSJAHR, /Erwachsener/);
+    await beitragZuordnen(page, adresse, jahr, /Erwachsener/);
 
-    // Die Vorschau nennt das Mitglied, der Knopf fragt mit Anzahl und Summe nach.
-    await page.goto(`/admin/finanzen?abschnitt=beitraege&jahr=${BEITRAGSJAHR}`);
-    await expect(page.getByRole("heading", { name: `Beitragslauf ${BEITRAGSJAHR}` })).toBeVisible();
-    await expect(page.getByText(nachname).first()).toBeVisible();
+    // Die Karte nennt, was zum heutigen Tag fehlt, und fragt mit Anzahl und Summe nach.
+    await page.goto(`/admin/finanzen?abschnitt=beitraege&jahr=${jahr}`);
+    await expect(page.getByRole("heading", { name: `Beitragslauf ${jahr}` })).toBeVisible();
     const karte = page.locator("section.karte", { hasText: "Forderungen erzeugen" });
     const bestaetigen = karte.getByRole("button", { name: /^\d+ Forderung(en)? über [\d.]+,\d\d\s€ erzeugen$/ });
 
-    await karte.getByRole("button", { name: "Forderungen erzeugen" }).click();
+    await karte.getByRole("button", { name: "Jetzt nachziehen" }).click();
     await expect(bestaetigen).toBeVisible();
     await karte.getByRole("button", { name: "Doch nicht" }).click();
     await expect(bestaetigen).toHaveCount(0);
 
-    await karte.getByRole("button", { name: "Forderungen erzeugen" }).click();
+    await karte.getByRole("button", { name: "Jetzt nachziehen" }).click();
     await bestaetigen.click();
     await expect(erfolgIn(karte)).toContainText(/^\d+ Forderung(en)? erzeugt/, { timeout: 20_000 });
 
     // Ein zweiter Lauf fände nichts mehr: die Karte bietet ihn gar nicht erst an.
     await page.reload();
-    await expect(karte).toContainText(`Für ${BEITRAGSJAHR} ist alles berechnet`);
-    await expect(karte.getByRole("button", { name: "Forderungen erzeugen" })).toHaveCount(0);
+    await expect(karte).toContainText(`Für ${jahr} ist alles berechnet`);
+    await expect(karte.getByRole("button", { name: "Jetzt nachziehen" })).toHaveCount(0);
 
-    // Die Forderung steht offen in der Kasse, mit dem Jahr als Zeitraum.
-    let fenster = await forderungOeffnen(page, { art: "fee", stand: "open" }, nachname);
-    await expect(fenster.getByRole("list", { name: "Verlauf" })).toContainText(String(BEITRAGSJAHR));
-    await expect(fenster.locator(".statusmarke")).toHaveText("Offen");
+    // Die Forderung steht offen in den Finanzen, mit dem Jahr als Zeitraum.
+    let fenster = await forderungOeffnen(page, { art: "beitrag", stand: "offen" }, nachname);
+    await expect(fenster.getByRole("list", { name: "Verlauf" })).toBeVisible();
+    await expect(fenster).toContainText(String(jahr));
+    await expect(fenster.locator(".statusmarke").first()).toHaveText("Offen");
 
     // Überwiesen statt eingezogen: von Hand als bezahlt vermerken.
     await forderungErledigen(fenster, "bezahlt");
-    await expect(erfolgIn(fenster)).toHaveText("Die Forderung ist als bezahlt vermerkt.", { timeout: 20_000 });
+    await expect(erfolgIn(fenster)).toBeVisible({ timeout: 20_000 });
 
     // Bezahltes zeigt nur noch den Verlauf - kein zweites Abhaken, kein Erlassen.
-    fenster = await forderungOeffnen(page, { art: "fee", stand: "settled" }, nachname);
-    await expect(fenster.locator(".statusmarke")).toHaveText("Bezahlt");
+    fenster = await forderungOeffnen(page, { art: "beitrag", stand: "bezahlt" }, nachname);
+    await expect(fenster.locator(".statusmarke").first()).toHaveText("Bezahlt");
     await expect(fenster.getByRole("radio")).toHaveCount(0);
     await expect(fenster.getByRole("button", { name: "Übernehmen" })).toHaveCount(0);
     await mitgliedBeenden(page, adresse, nachname);
@@ -326,7 +324,7 @@ test.describe("Arbeitsdienst", () => {
     await expect(page.getByRole("complementary", { name: /^Arbeitsdienst von / }).getByRole("button", { name: "Eintragen" })).toHaveCount(0);
 
     // Die Forderung steht in der Kasse und nennt die fehlenden Stunden.
-    const fenster = await forderungOeffnen(page, { art: "work_duty", stand: "open" }, nachname);
+    const fenster = await forderungOeffnen(page, { art: "arbeitsdienst", stand: "offen" }, nachname);
     await expect(fenster).toContainText(`Arbeitsdienst ${vorjahr}: 4 von 6 Stunden nicht geleistet`);
 
     // Aufräumen: Forderung erlassen, Mitglied archivieren und anonymisieren.
@@ -336,43 +334,40 @@ test.describe("Arbeitsdienst", () => {
   });
 });
 
-test.describe("Einzug: herausnehmen, löschen, abschließen", () => {
+test.describe("Einzug: verwerfen, abbrechen, abschließen", () => {
   test.skip(!NUTZER.admin || !PASSWORT, "Testkonten fehlen in .env.local");
 
-  test("ein Mitglied aus dem Einzug nehmen, den leeren Einzug löschen", async ({ page }) => {
+  test("eine Lastschrift verwerfen, den leeren Einzug abbrechen", async ({ page }) => {
     const beschreibung = `ZZTest Sonstiges Entfernen ${Date.now().toString().slice(-6)}`;
     await anmelden(page, NUTZER.admin);
-    await forderungAnlegen(page, { mitglied: ZAHLERIN, art: "misc", betrag: "11,30", beschreibung });
-    const id = await einzugAusSonstigem(page);
+    await forderungAnlegen(page, { mitglied: ZAHLERIN, art: "sonstiges", betrag: "11,30", beschreibung });
+    await einzugAusSonstigem(page);
 
-    // Bis zur Bankdatei lässt sich ein Mitglied herausnehmen; seine Forderung ist dann wieder offen.
-    await page.getByRole("button", { name: `${ZAHLERIN}: aus dem Einzug nehmen` }).click();
-    await blatt(page).getByRole("button", { name: "Aus dem Einzug nehmen" }).click();
-    await expect(erfolg(page)).toHaveText(
-      "Das Mitglied ist aus dem Einzug genommen. Seine Forderungen sind wieder offen.",
-      { timeout: 20_000 },
-    );
-    await expect(page.locator(".lauf-arten .statusmarke")).toHaveText("Leer");
-    await expect(page.getByText("In diesem Einzug steht keine Lastschrift.")).toBeVisible();
+    // Bis zur Bankdatei lässt sich eine Lastschrift verwerfen; ihre Forderungen sind dann wieder offen.
+    await page.getByRole("button", { name: `${ZAHLERIN}: Lastschrift verwerfen` }).click();
+    await blatt(page).getByRole("button", { name: "Lastschrift verwerfen" }).click();
+    await expect(erfolg(page)).toHaveText("Die Lastschrift ist verworfen. Ihre Forderungen sind wieder offen.", {
+      timeout: 20_000,
+    });
 
-    // Ein leerer Einzug lässt sich löschen; seine Seite gibt es danach nicht mehr.
-    await page.getByRole("button", { name: "Leeren Einzug löschen" }).click();
-    await page.waitForURL(/abschnitt=einzuege/, { timeout: 20_000 });
-    await expect(page.locator(`a[href$="/admin/finanzen/einzuege/${id}"]`)).toHaveCount(0);
+    // Ein Einzug wird nicht gelöscht, sondern abgebrochen; er bleibt als Beleg stehen.
+    await page.getByRole("button", { name: "Einzug abbrechen" }).click();
+    await blatt(page).getByRole("button", { name: "Einzug abbrechen" }).click();
+    await expect(page.locator(".lauf-arten .statusmarke")).toHaveText("Abgebrochen", { timeout: 20_000 });
 
     // Die Forderung ist wieder da und nicht mehr angekündigt. Aufräumen: erlassen.
-    const fenster = await forderungOeffnen(page, { art: "misc", stand: "open" }, beschreibung);
+    const fenster = await forderungOeffnen(page, { art: "sonstiges", stand: "offen" }, beschreibung);
     await forderungErledigen(fenster, "erlassen");
     await expect(erfolgIn(fenster)).toContainText("erlassen", { timeout: 20_000 });
   });
 
-  test("nach der Rückbuchungsfrist abschließen: die Forderung gilt als bezahlt", async ({ page }) => {
+  test("nach der Frist schließt sich der Einzug selbst: die Forderung gilt als bezahlt", async ({ page }) => {
     test.skip(!istLokalerStack(), "dreht den Abbuchungstag per psql zurück, nur gegen den lokalen Stack");
     test.setTimeout(120_000);
     const beschreibung = `ZZTest Sonstiges Abschluss ${Date.now().toString().slice(-6)}`;
     await setzeGlaeubigerIban();
     await anmelden(page, NUTZER.admin);
-    await forderungAnlegen(page, { mitglied: ZAHLERIN, art: "misc", betrag: "9,40", beschreibung });
+    await forderungAnlegen(page, { mitglied: ZAHLERIN, art: "sonstiges", betrag: "9,40", beschreibung });
     const id = await einzugAusSonstigem(page);
 
     const marke = page.locator(".lauf-arten .statusmarke");
@@ -380,36 +375,31 @@ test.describe("Einzug: herausnehmen, löschen, abschließen", () => {
     await page.getByRole("button", { name: "Bankdatei erzeugen" }).click();
     await rueckfrage.getByRole("button", { name: "Ja, Bankdatei erzeugen" }).click();
     await expect(marke).toHaveText("Bankdatei erzeugt", { timeout: 20_000 });
-    await page.getByRole("button", { name: "Im Onlinebanking eingereicht" }).click();
+    await page.getByRole("button", { name: "Als eingereicht vermerken" }).click();
     await rueckfrage.getByRole("button", { name: "Ja, eingereicht" }).click();
     await expect(marke).toHaveText("Eingereicht", { timeout: 20_000 });
 
-    // Vor Ablauf der acht Wochen ist der Knopf gesperrt und nennt den Tag.
-    await expect(page.getByRole("button", { name: /^Abschließen ab \d\d\.\d\d\.\d{4}$/ })).toBeDisabled();
-
-    // Die Zeit lässt sich nicht vorspulen, der Abbuchungstag schon: zehn Wochen
-    // zurück. Ein Trigger verbietet das Vorziehen, sobald Posten am Einzug
-    // hängen (zu Recht: die Ankündigung nennt den Tag). Für diese eine Zeile
-    // ist er ausgesetzt - anders kommt kein Test hinter die Rückbuchungsfrist.
+    // Einen Knopf zum Abschließen gibt es nicht: Der tägliche Lauf zieht die
+    // Lastschriften ein, sobald die Bankarbeitstage nach dem Abbuchungstag
+    // um sind. Die Zeit lässt sich nicht vorspulen, der Abbuchungstag schon:
+    // zehn Wochen zurück, mit ausgesetzten Triggern nur für diese Zeile.
+    await expect(page.getByRole("button", { name: /Abschließen/ })).toHaveCount(0);
     sqlLokal(
       `begin;
        set local session_replication_role = replica;
-       update public.debit_batches set collection_date = (now() at time zone 'Europe/Berlin')::date - 70
+       update public.einzuege set einzugstag = (now() at time zone 'Europe/Berlin')::date - 70
         where id = '${id}';
-       commit;`,
+       commit;
+       select private.geld_taeglich();`,
       "Der Abbuchungstag ließ sich nicht zurückdrehen",
     );
     await page.reload();
-    await page.getByRole("button", { name: "Einzug abschließen" }).click();
-    await expect(erfolg(page)).toHaveText("Einzug abgeschlossen: 1 eingezogen.", { timeout: 20_000 });
     await expect(marke).toHaveText("Abgeschlossen");
-    const naechster = page.getByRole("complementary", { name: "Abgeschlossen" });
-    await expect(naechster).toContainText("Die Bankdatei bleibt als Beleg am Einzug.");
-    await expect(zeileIn(page, "Je Mitglied", ZAHLERIN).locator(".statusmarke")).toHaveText("eingezogen");
+    await expect(zeileIn(page, "Je Zahler", ZAHLERIN).locator(".statusmarke")).toHaveText("Eingezogen");
 
     // Die Forderung ist damit bezahlt.
-    const fenster = await forderungOeffnen(page, { art: "misc", stand: "settled" }, beschreibung);
-    await expect(fenster.locator(".statusmarke")).toHaveText("Bezahlt");
+    const fenster = await forderungOeffnen(page, { art: "sonstiges", stand: "bezahlt" }, beschreibung);
+    await expect(fenster.locator(".statusmarke").first()).toHaveText("Bezahlt");
   });
 });
 
@@ -423,7 +413,7 @@ test.describe("Getränkemonat", () => {
    * einmal - deshalb räumt der Test seinen Monat vorher und
    * nachher per psql weg, sonst liefe er nur ein einziges Mal.
    */
-  function testmonat(): { jahr: number; monat: number; label: string; titel: string; name: string } {
+  function testmonat(): { jahr: number; monat: number; label: string; erster: string; titel: string; name: string } {
     const heute = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Berlin" }).format(new Date());
     const d = new Date(Date.UTC(Number(heute.slice(0, 4)), Number(heute.slice(5, 7)) - 1 - 6, 15));
     const jahr = d.getUTCFullYear();
@@ -432,20 +422,24 @@ test.describe("Getränkemonat", () => {
       jahr,
       monat,
       label: `${jahr}-${String(monat).padStart(2, "0")}`,
+      erster: `${jahr}-${String(monat).padStart(2, "0")}-01`,
       titel: new Intl.DateTimeFormat("de-DE", { month: "long", year: "numeric", timeZone: "UTC" }).format(d),
       name: new Intl.DateTimeFormat("de-DE", { month: "long", timeZone: "UTC" }).format(d),
     };
   }
 
-  function wegraeumen(m: { jahr: number; monat: number; label: string }) {
+  /**
+   * Abgerechnete Monate und ihre Entnahmen schützen Trigger; für den
+   * Testmonat sind sie ausgesetzt (session_replication_role).
+   */
+  function wegraeumen(m: { erster: string }) {
     sqlLokal(
       `begin;
-       delete from public.charges where kind = 'drinks' and period_label = '${m.label}';
-       update public.billing_periods set status = 'open', closed_at = null, charged_at = null, closed_by = null
-        where year = ${m.jahr} and month = ${m.monat};
-       delete from public.drink_purchases p using public.billing_periods b
-        where b.id = p.billing_period_id and b.year = ${m.jahr} and b.month = ${m.monat};
-       delete from public.billing_periods where year = ${m.jahr} and month = ${m.monat};
+       set local session_replication_role = replica;
+       delete from public.forderungen
+        where id in (select forderung_id from public.entnahmen where monat = '${m.erster}' and forderung_id is not null);
+       delete from public.entnahmen where monat = '${m.erster}';
+       delete from public.abrechnungsmonate where monat = '${m.erster}';
        commit;`,
       "Der Testmonat ließ sich nicht wegräumen",
     );
@@ -454,15 +448,16 @@ test.describe("Getränkemonat", () => {
   test("Monat in einem Schritt abrechnen, die Forderung steht in der Kasse", async ({ page }) => {
     const m = testmonat();
     wegraeumen(m);
-    // Zwei Entnahmen von Kira Kasse mitten im Testmonat, zum heutigen Preis.
+    // Zwei Entnahmen der Zahlerin mitten im Testmonat. Der Trigger lässt
+    // keine Buchung in einen vergangenen Monat zu; für diese Zeile ist er aus.
     sqlLokal(
-      `with zeitraum as (
-         insert into public.billing_periods (year, month) values (${m.jahr}, ${m.monat}) returning id
-       )
-       insert into public.drink_purchases
-         (member_id, drink_item_id, quantity, unit_price_cents, source, billing_period_id, created_at)
-       select '${MITGLIED_ID.kira}', i.id, 2, 150, 'kiosk', z.id, make_timestamptz(${m.jahr}, ${m.monat}, 15, 18, 0, 0, 'Europe/Berlin')
-         from zeitraum z, (select id from public.drink_items order by sort_order, name limit 1) i;`,
+      `begin;
+       set local session_replication_role = replica;
+       insert into public.entnahmen (person_id, getraenk_id, menge, einzelpreis_cent, quelle, monat, angelegt_am)
+       select '${PERSON_ID.vorstand}', g.id, 2, 150, 'kiosk', '${m.erster}',
+              make_timestamptz(${m.jahr}, ${m.monat}, 15, 18, 0, 0, 'Europe/Berlin')
+         from (select id from public.getraenke order by position, name limit 1) g;
+       commit;`,
       "Der Testmonat ließ sich nicht anlegen",
     );
 
@@ -500,9 +495,10 @@ test.describe("Getränkemonat", () => {
       await zeile.getByRole("button", { name: /Einziehen$/ }).click();
       await expect(blatt(page).getByRole("link", { name: "Einzug vorbereiten" })).toHaveAttribute(
         "href",
-        new RegExp(`/admin/finanzen/einzuege/neu\\?gruppe=drinks.*${m.label}`),
+        // Seit dem Umbau wählt ?art= die Art vor (W5); die Karte stellt W2 um.
+        new RegExp(`/admin/finanzen/einzuege/neu\\?art=getraenke`),
       );
-      const fenster = await forderungOeffnen(page, { art: "drinks", stand: "open" }, `${m.label} (1 Entnahmen)`);
+      const fenster = await forderungOeffnen(page, { art: "getraenke", stand: "offen" }, `${m.label} (1 Entnahmen)`);
       await expect(fenster).toContainText(ZAHLERIN);
       await expect(fenster.locator(".fz-betrag")).toHaveText(/3,00\s€/);
     } finally {

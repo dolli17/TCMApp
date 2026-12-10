@@ -1,103 +1,86 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { formatCents } from "@tcm/core";
-import { beitragslaufStarten } from "@/app/admin/finanzen/aktionen";
-import { KapselFeld } from "./KapselFeld";
+import { formatCents, isoDateLabel } from "@tcm/core";
+import { beitraegeNachziehen } from "@/app/admin/finanzen/aktionen";
 import { Rueckmeldung } from "@/components/Rueckmeldung";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
 
 /**
- * Der Knopf, der aus der Vorschau Forderungen macht.
+ * Wann die Beiträge eines Jahres entstehen und der Knopf, der sie von Hand
+ * nachzieht.
  *
- * Bewusst mit Zwischenschritt: der Beitragslauf ist die folgenreichste Aktion
- * der ganzen App — er stellt dreihundert Mitgliedern Geld in Rechnung. Ein
- * versehentlicher Klick soll nicht reichen. Doppelt erzeugt zwar nichts (dafür
- * sorgt der Index auf charges), aber die Nachfrage nennt Zahl und Summe, damit
- * der Vorstand vorher sieht, was gleich entsteht.
+ * Die Beiträge entstehen von selbst mit dem nächtlichen Lauf: zum 01.01. für
+ * alle, bei einem Eintritt im Lauf des Jahres am nächsten Morgen. Von Hand lässt sich nur
+ * nachziehen, was zum heutigen Tag fehlt (beitraege_nachziehen_jetzt); das
+ * ist beliebig oft wiederholbar und erzeugt nichts doppelt. Für ein künftiges
+ * Jahr gibt es deshalb keinen Knopf, nur die Vorschau.
+ *
+ * Bewusst mit Zwischenschritt: die Nachfrage nennt Zahl und Summe aus der
+ * Vorschau, damit der Vorstand vorher sieht, was gleich entsteht.
  */
 export function BeitragslaufKarte({
-  jahr, mitglieder, summeCents, schonBerechnet, faelligAm,
+  jahr, aktuellesJahr, anzahl, summeCent, stichtag,
 }: {
   jahr: number;
-  mitglieder: number;
-  summeCents: number;
-  schonBerechnet: number;
-  faelligAm: string;
+  aktuellesJahr: number;
+  /** Aus beitraege_vorschau: was entstehen würde */
+  anzahl: number;
+  summeCent: number;
+  /** Stichtag der Vorschau, ISO */
+  stichtag: string;
 }) {
   const [meldung, setMeldung] = useState<{ ok: boolean; text: string } | null>(null);
   const [gefragt, setGefragt] = useState(false);
-  const [faellig, setFaellig] = useState(faelligAm);
   const [laeuft, starte] = useTransition();
 
-  const offen = mitglieder - schonBerechnet;
+  const forderungen = `${anzahl} ${anzahl === 1 ? "Forderung" : "Forderungen"} über ${formatCents(summeCent)}`;
 
   return (
     <section className="karte" style={{ marginBottom: 18 }}>
       <h2 className="dpl">Forderungen erzeugen</h2>
-      <p className="unterzeile">
-        Aus der Vorschau werden echte Forderungen. Eingezogen wird damit noch nichts – erst
-        kommt die Vorabankündigung, dann der Einzug.
-      </p>
 
-      {meldung && (
-        <Rueckmeldung meldung={meldung} />
-      )}
+      {meldung && <Rueckmeldung meldung={meldung} />}
 
-      {offen === 0 ? (
-        <p className="mit">
-          Für {jahr} ist alles berechnet. {schonBerechnet}{" "}
-          {schonBerechnet === 1 ? "Forderung besteht" : "Forderungen bestehen"} bereits.
+      {jahr > aktuellesJahr ? (
+        <p className="unterzeile">
+          Die Beiträge für {jahr} entstehen von selbst in der Nacht zum {isoDateLabel(stichtag)}. Nach
+          heutigem Stand sind das {forderungen}.
         </p>
+      ) : jahr < aktuellesJahr ? (
+        <p className="unterzeile">Die Beiträge für {jahr} sind abgerechnet.</p>
+      ) : anzahl === 0 ? (
+        <p className="unterzeile">Für {jahr} ist alles berechnet. Neue Mitglieder kommen am Morgen nach dem Eintritt dazu.</p>
       ) : (
         <>
-          <div className="formraster">
-            <label>
-              <span>Fällig am</span>
-              <KapselFeld
-                type="date"
-                value={faellig}
-                onChange={(e) => setFaellig(e.target.value)}
-              />
-            </label>
-          </div>
-
+          <p className="unterzeile">
+            Zum heutigen Tag fehlen noch {forderungen}. Sie entstehen sonst morgen früh von selbst;
+            eingezogen wird damit noch nichts.
+          </p>
           <div className="fenster-fuss">
             {gefragt ? (
               <>
                 <button
                   type="button"
-                  className="knopf gefahr"
+                  className="knopf haupt"
                   disabled={laeuft}
                   onClick={() =>
                     starte(async () => {
-                      const e = await beitragslaufStarten({ jahr, faelligAm: faellig });
+                      const e = await beitraegeNachziehen();
                       setMeldung({ ok: e.ok, text: e.meldung });
                       setGefragt(false);
                     })
                   }
                 >
-                  <KnopfInhalt laedt={laeuft} ladetext="Wird erzeugt…">
-                    {`${offen} ${offen === 1 ? "Forderung" : "Forderungen"} über ${formatCents(summeCents)} erzeugen`}
-                  </KnopfInhalt>
+                  <KnopfInhalt laedt={laeuft} ladetext="Wird erzeugt…">{`${forderungen} erzeugen`}</KnopfInhalt>
                 </button>
-                <button
-                  type="button"
-                  className="knopf leise"
-                  disabled={laeuft}
-                  onClick={() => setGefragt(false)}
-                >
+                <button type="button" className="knopf leise" disabled={laeuft} onClick={() => setGefragt(false)}>
                   Doch nicht
                 </button>
               </>
             ) : (
-              <button data-laden
-                type="button"
-                className="knopf"
-                disabled={laeuft || faellig === ""}
-                onClick={() => setGefragt(true)}
-              >
-                Forderungen erzeugen
+              <button data-laden type="button" className="knopf" disabled={laeuft} onClick={() => setGefragt(true)}>
+                Jetzt nachziehen
               </button>
             )}
           </div>

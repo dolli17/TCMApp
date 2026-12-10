@@ -1,8 +1,11 @@
 import Link from "next/link";
-import { einzugGruppeSchluessel, isoPlusTage, type ChargeKind } from "@tcm/core";
+import {
+  CHARGE_KINDS, forderungenUebersichtLesen, isoPlusTage, translateDbError, type Forderungsart,
+} from "@tcm/core";
 import { createServerSupabase } from "@/lib/supabase/server";
-import { EinzugVorbereiten, type GruppeZeile } from "@/components/EinzugVorbereiten";
+import { EinzugVorbereiten, type ArtZeile } from "@/components/EinzugVorbereiten";
 import { VerwaltungsKopf } from "@/components/VerwaltungsKopf";
+import { einstellungText, GLAEUBIGER_PFLICHT } from "../../einstellungswerte";
 
 export const dynamic = "force-dynamic";
 
@@ -10,60 +13,60 @@ function heuteInBerlin(): string {
   return new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Berlin" }).format(new Date());
 }
 
+/** Vorgabe von einzug.vorlauf_tage, falls die Einstellung fehlt. */
+const VORLAUF_TAGE = 14;
+
 /**
- * Einen Einzug vorbereiten: Forderungen wählen, Abbuchungstag festlegen,
- * ankündigen - der Lauf entsteht dabei mit genau diesen Forderungen.
+ * Einen Einzug vorbereiten: Arten wählen, Abbuchungstag festlegen,
+ * ankündigen - der Einzug entsteht dabei mit je einer Lastschrift je Zahler
+ * (einzug_vorschau, einzug_vorbereiten).
  *
- * Früher waren Ankündigung und Lastschriftlauf zwei Vorgänge mit je einem
- * eigenen Datum; passten die nicht zusammen, blieb der Lauf leer.
- *
- * `?gruppe=fee|2027|` wählt eine Gruppe vor (aus "Zu tun", den Jahresbeiträgen
- * und den Getränkemonaten).
+ * `?art=getraenke` (auch mehrfach) wählt Arten vor, etwa aus den
+ * Getränkemonaten oder einer Veranstaltung.
  */
-export default async function EinzugSeite({
+export default async function EinzugVorbereitenSeite({
   searchParams,
 }: {
-  searchParams: Promise<{ gruppe?: string | string[] }>;
+  searchParams: Promise<{ art?: string | string[] }>;
 }) {
-  const { gruppe } = await searchParams;
+  const { art } = await searchParams;
   const supabase = await createServerSupabase();
 
-  const [gruppenRes, einstellungRes] = await Promise.all([
-    supabase.rpc("einzug_gruppen"),
+  const [offenRes, rueckRes, tagRes, einstellungRes] = await Promise.all([
+    supabase.rpc("forderungen_uebersicht", { p_filter: { stand: "offen", grenze: 5000 } }),
+    supabase.rpc("forderungen_uebersicht", { p_filter: { stand: "ruecklaeufer", grenze: 5000 } }),
+    supabase.rpc("naechster_einzugstag"),
     supabase
-      .from("settings")
-      .select("key, value")
-      .in("key", ["sepa.prenotification_days", "sepa.creditor_id", "sepa.creditor_iban"]),
+      .from("einstellungen")
+      .select("schluessel, wert")
+      .in("schluessel", ["einzug.vorlauf_tage", ...GLAEUBIGER_PFLICHT.map((p) => p.schluessel)]),
   ]);
 
-  const wert = (k: string) =>
-    String(einstellungRes.data?.find((s) => s.key === k)?.value ?? "").replace(/"/g, "");
-  const frist = Number(wert("sepa.prenotification_days") || 14);
-  const frueheste = isoPlusTage(heuteInBerlin(), frist);
-  const fehlend = [
-    { key: "sepa.creditor_id", text: "die Gläubiger-Identifikationsnummer", anker: "glaeubiger-id" },
-    { key: "sepa.creditor_iban", text: "die IBAN des Vereinskontos", anker: "iban" },
-  ].filter((f) => wert(f.key) === "");
+  const ladefehler = offenRes.error ?? rueckRes.error ?? tagRes.error ?? einstellungRes.error;
+  const einstellungen = einstellungRes.data ?? [];
+  const vorlauf = Number(einstellungText(einstellungen, "einzug.vorlauf_tage") || VORLAUF_TAGE);
+  const heute = heuteInBerlin();
+  const frueheste = isoPlusTage(heute, vorlauf);
+  const vorschlag = typeof tagRes.data === "string" ? tagRes.data : frueheste;
+  const fehlend = GLAEUBIGER_PFLICHT.filter((p) => einstellungText(einstellungen, p.schluessel) === "");
 
-  const gruppen: GruppeZeile[] = (gruppenRes.data ?? []).map((g) => ({
-    kind: g.kind as ChargeKind,
-    period_label: g.period_label,
-    ruecklaeufer: g.ruecklaeufer,
-    anzahl: g.anzahl,
-    mitglieder: g.mitglieder,
-    summe_cents: g.summe_cents,
-    event_id: g.event_id,
-    titel: g.titel,
-  }));
-  const vorgewaehlt = (Array.isArray(gruppe) ? gruppe : gruppe ? [gruppe] : [])
-    .filter((k) => gruppen.some((g) => einzugGruppeSchluessel(g) === k));
+  // Was je Art einziehbar ist: offen und Rückläufer mit der Folge „Erneut“.
+  const einziehbar = ladefehler
+    ? []
+    : [...forderungenUebersichtLesen(offenRes.data), ...forderungenUebersichtLesen(rueckRes.data)];
+  const arten: ArtZeile[] = CHARGE_KINDS.map((k) => {
+    const z = einziehbar.filter((f) => f.art === k);
+    return { art: k, anzahl: z.length, personen: new Set(z.map((f) => f.zahler_id)).size, summe_cent: z.reduce((s, f) => s + f.betrag_cent, 0) };
+  }).filter((a) => a.anzahl > 0);
+  const vorgewaehlt = (Array.isArray(art) ? art : art ? [art] : [])
+    .filter((k): k is Forderungsart => arten.some((a) => a.art === k));
 
   return (
     <div className="verwaltung einzug-vorbereiten">
       <VerwaltungsKopf
         titel="Einzug vorbereiten"
-        zurueck={{ href: "/admin/finanzen", text: "Finanzen" }}
-        unterzeile="Wähle aus, was eingezogen wird, und lege den Abbuchungstag fest. Mit einem Klick bekommen alle Mitglieder ihre Ankündigung, und der Einzug ist angelegt."
+        zurueck={{ href: "/admin/finanzen?abschnitt=einzuege", text: "Einzüge" }}
+        unterzeile="Wähle aus, was eingezogen wird, und lege den Abbuchungstag fest. Mit einem Klick bekommt jeder Zahler seine Ankündigung, und der Einzug ist angelegt."
       />
 
       {/* Ein Hinweis, kein Fehler: ankündigen geht auch so (U50) */}
@@ -71,16 +74,17 @@ export default async function EinzugSeite({
         <div className="hinweis gold">
           Es fehlt noch {fehlend.map((f) => f.text).join(" und ")}. Ankündigen geht trotzdem, aber
           ohne diese Angabe lässt sich danach keine Bankdatei erzeugen.{" "}
-          <Link href={`/admin/einstellungen/lastschrift#${fehlend[0]!.anker}`}>Jetzt eintragen</Link>
+          <Link href="/admin/einstellungen/lastschrift">Jetzt eintragen</Link>
         </div>
       )}
-      {gruppenRes.error && <div className="hinweis fehler">Die Forderungen ließen sich nicht laden.</div>}
+      {ladefehler && <div className="hinweis fehler">Die Forderungen ließen sich nicht laden. {translateDbError(ladefehler)}</div>}
 
       <EinzugVorbereiten
-        gruppen={gruppen}
+        arten={arten}
         vorgewaehlt={vorgewaehlt}
+        vorschlag={vorschlag}
         frueheste={frueheste}
-        fristTage={frist}
+        vorlaufTage={vorlauf}
       />
     </div>
   );
