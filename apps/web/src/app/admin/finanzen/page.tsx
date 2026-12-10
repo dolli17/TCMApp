@@ -13,7 +13,8 @@ import { Gruppenkopf, Listenzeile } from "@/components/Listenzeile";
 import { VerwaltungsKopf } from "@/components/VerwaltungsKopf";
 import { ForderungVonHand } from "@/components/ForderungVonHand";
 import { BeitragslaufKarte } from "@/components/BeitragslaufKarte";
-import { ForderungsTabelle, STAENDE } from "@/components/ForderungsTabelle";
+import { ForderungsTabelle } from "@/components/ForderungsTabelle";
+import { STAENDE } from "@/lib/forderungen";
 import { einstellungenLaden, einstellungText, einstellungZahl, GLAEUBIGER_PFLICHT, glaeubigerHinweis } from "@/lib/einstellungen";
 
 export const dynamic = "force-dynamic";
