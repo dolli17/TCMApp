@@ -8,12 +8,6 @@ apps/web/src/app/admin/einstellungen/mitgliederfelder/page.tsx
 apps/web/src/app/admin/einstellungen/protokoll/page.tsx
 apps/web/src/app/admin/einstellungen/rollen/page.tsx
 apps/web/src/app/admin/einstellungs-aktionen.ts
-apps/web/src/app/admin/finanzen/aktionen.ts
-apps/web/src/app/admin/finanzen/einzuege/[id]/datei/route.ts
-apps/web/src/app/admin/finanzen/einzuege/[id]/page.tsx
-apps/web/src/app/admin/finanzen/einzuege/aktionen.ts
-apps/web/src/app/admin/finanzen/einzuege/neu/page.tsx
-apps/web/src/app/admin/finanzen/page.tsx
 apps/web/src/app/admin/mitglieder/[id]/MerkmaleTeil.tsx
 apps/web/src/app/antrag/aktionen.ts
 apps/web/src/app/antrag/bestaetigen/page.tsx
@@ -35,14 +29,7 @@ apps/web/src/app/onboarding/page.tsx
 apps/web/src/components/Benachrichtigungen.tsx
 apps/web/src/components/EinstellungsGruppe.tsx
 apps/web/src/components/EinstellungsSeite.tsx
-apps/web/src/components/EinzugVorbereiten.tsx
-apps/web/src/components/ForderungAnlegen.tsx
-apps/web/src/components/ForderungsListe.tsx
-apps/web/src/components/ForderungsTabelle.tsx
-apps/web/src/components/KassenKennzahlen.tsx
 apps/web/src/components/KontoReiter.tsx
 apps/web/src/components/KontoUnterseite.tsx
 apps/web/src/components/KontoloeschungFormular.tsx
-apps/web/src/components/LastschriftLauf.tsx
-apps/web/src/components/LaufListe.tsx
 apps/web/src/components/OnboardingAssistent.tsx
