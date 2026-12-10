@@ -15,7 +15,7 @@
 --        kind_zugang_pausieren (neu private.zugang_pausieren);
 --        mein_profil liefert zugang_pausiert_am
 --   S3   personen_uebersicht: Filter ohne_mandat
---   S4   neu offene_summen: Summen der offenen Forderungen für Finanzen und
+--   S4   neu forderungen_summen: Anzahl und Summe je Stand für Finanzen und
 --        Akte
 --   S5   Arbeitsstunden nur in ganzen Stunden ab 1 (neu
 --        private.stunden_pruefen): arbeitsstunden_eintragen,
@@ -72,6 +72,8 @@ as $$
     and m.ende < private.heute()
     and private.hat_mitgliedschaft_ab_heute(p_person);
 $$;
+
+revoke execute on function private.zustimmung_gilt_ab(uuid) from public, anon, authenticated;
 
 /**
  * Die Codes der aktiven Rechtstexte, denen p_person noch zustimmen muss.

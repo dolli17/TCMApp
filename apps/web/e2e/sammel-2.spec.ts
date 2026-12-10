@@ -326,18 +326,29 @@ test.describe("W9 Jahr abrechnen", () => {
     await anmelden(page, NUTZER.admin);
     await page.goto(`/admin/arbeitsdienst?jahr=${vorjahr}&stand=alle`);
     const band = page.getByRole("region", { name: `Jahresausgleich ${vorjahr}` });
-    // Im Seed fehlen Clara 5 und Gerd 8 Stunden, zu 15 € je Stunde.
+    // Im Seed fehlen Clara 5 und Gerd 8 Stunden, zu 15 € je Stunde. Andere
+    // Tests der Suite legen eventuell weitere Mitglieder an, die im Vorjahr
+    // schon dabei waren; deshalb zählt der Knopf mindestens diese beiden.
     await band.getByRole("button", { name: "Jahr abrechnen …" }).click();
-    const erzeugen = band.getByRole("button", { name: `2 Forderungen über ${formatCents(19_500)} erzeugen` });
+    const erzeugen = band.getByRole("button", { name: /^\d+ Forderungen? über .* erzeugen$/ });
     await expect(erzeugen).toBeVisible();
+    const [, anzahlText, summeText] = /^(\d+) Forderungen? über (.*) erzeugen$/.exec((await erzeugen.textContent())!.trim())!;
+    const anzahl = Number(anzahlText);
+    expect(anzahl).toBeGreaterThanOrEqual(2);
     await erzeugen.click();
-    await expect(erfolgIn(band)).toContainText(/Mitglieder abgerechnet, 2 Forderungen entstanden\./, { timeout: 20_000 });
+    await expect(erfolgIn(band)).toContainText(new RegExp(`Mitglieder abgerechnet, ${anzahl} Forderungen? entstanden\\.`), { timeout: 20_000 });
+
+    // So viele Forderungen wie angekündigt, zur angekündigten Summe.
+    expect(sqlWert(
+      `select count(*) || ':' || sum(betrag_cent) from public.forderungen where art = 'arbeitsdienst' and zeitraum = '${vorjahr}'`,
+      "Forderungen zählen",
+    )).toBe(`${anzahl}:${Number(summeText.replace(/[^\d]/g, ""))}`);
 
     // Forderungen für die fehlenden Stunden, je Person mit Betrag und Text.
     const forderungen = sqlWert(
       `select string_agg(p.nachname || ':' || f.betrag_cent || ':' || f.bezeichnung, '|' order by p.nachname)
          from public.forderungen f join public.personen p on p.id = f.person_id
-        where f.art = 'arbeitsdienst' and f.zeitraum = '${vorjahr}'`,
+        where f.art = 'arbeitsdienst' and f.zeitraum = '${vorjahr}' and p.nachname in ('Cross', 'Gesperrt')`,
       "Forderungen lesen",
     );
     expect(forderungen).toBe(
@@ -384,7 +395,9 @@ test.describe("W10 Mandat", () => {
 
   test.describe("ohne Gläubigerdaten", () => {
     let vorher = "";
-    test.beforeEach(() => {
+    test.beforeEach(async () => {
+      // Frühere Tests der Suite haben Nora eventuell schon durchs Onboarding geführt.
+      await onboardingZuruecksetzen();
       vorher = sqlWert(`select wert::text from public.einstellungen where schluessel = 'sepa.glaeubiger_id'`, "Gläubiger lesen");
       sqlLokal(`update public.einstellungen set wert = '""'::jsonb where schluessel = 'sepa.glaeubiger_id';`, "Gläubiger leeren");
     });
@@ -521,13 +534,28 @@ test.describe("W14 Euro", () => {
 // ---------------------------------------------------------------------------
 
 test.describe("W15 Lesefunktionen", () => {
+  // Eine eigene Sperrung: die aus dem Seed hebt ein früherer Test der Suite auf.
+  const TITEL = "W15 Netz spannen";
+  test.beforeEach(() => {
+    alsAdmin(
+      `(select angelegt from public.sperrung_anlegen(array['00000000-0000-4000-c000-000000000007']::uuid[],
+         ((now() at time zone 'Europe/Berlin')::date + 5 + time '13:00') at time zone 'Europe/Berlin',
+         ((now() at time zone 'Europe/Berlin')::date + 5 + time '14:00') at time zone 'Europe/Berlin',
+         'platzpflege', '${TITEL}'))`,
+      "Sperrung anlegen",
+    );
+  });
+  test.afterEach(() => {
+    sqlLokal(`delete from public.belegungen where titel = '${TITEL}';`, "Sperrung entfernen");
+  });
+
   test("Sperrungen, Buchungsarten, Einsätze und Akte zeigen, was die Lesefunktionen liefern", async ({ page }) => {
     await anmelden(page, NUTZER.admin);
 
-    // sperrungen_uebersicht: die Platzpflege aus dem Seed in vier Tagen.
+    // sperrungen_uebersicht: die Sperrung in fünf Tagen.
     await page.goto("/admin/plaetze?ansicht=sperrungen&zeit=7");
-    await expect(page.locator("main")).toContainText("Linien nachziehen");
-    await expect(page.locator("main")).toContainText("Platz 8");
+    await expect(page.locator("main")).toContainText(TITEL);
+    await expect(page.locator("main")).toContainText("Platz 7");
 
     // belegungsarten_uebersicht: alle Arten, auch stillgelegte.
     const arten = Number(alsAdmin(`select count(*) from public.belegungsarten_uebersicht()`, "Arten zählen"));
@@ -541,5 +569,50 @@ test.describe("W15 Lesefunktionen", () => {
       .toContainText("3 Std");
     await page.goto(`/admin/mitglieder/${PERSON_ID.clara}`);
     await expect(page.getByRole("region", { name: "Verlauf" })).toContainText("Arbeitsdienst: 3 Stunden");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Aussehen der neuen Bausteine (docs/design/web.md, Abschnitt 3 und 7)
+// ---------------------------------------------------------------------------
+
+test.describe("Aussehen der neuen Bausteine", () => {
+  test.use({ viewport: { width: 1280, height: 900 } });
+
+  test("Name am Termin, Blatt „Wieder aufnehmen“, Schalter und Rückfragen folgen dem Webdesign", async ({ page }) => {
+    // Name am Termin eines Kindes: Kapsel in der Anzeigeschrift.
+    await anmelden(page, NUTZER.eltern);
+    await page.goto("/");
+    const fuer = page.locator("a.termin-karte .termin-fuer");
+    await expect(fuer).toHaveCSS("border-top-left-radius", "99px");
+    await expect(fuer).toHaveCSS("font-weight", "600");
+    expect(await fuer.evaluate((el) => getComputedStyle(el).fontFamily)).toMatch(/Space Grotesk/i);
+
+    // Zugang pausieren: ein Schalter, kein eckiges Häkchen.
+    await handelnFuer(page, "Kai Elternteil");
+    await page.goto("/konto/profil");
+    const schalter = page.getByRole("switch", { name: "Zugang pausieren" });
+    await expect(schalter).toHaveClass(/schalter-feld/);
+
+    // Wieder aufnehmen: Hauptknopf in der Karte, das Blatt im neuen Design mit Kästen.
+    await anmelden(page, NUTZER.vorstand);
+    await page.goto(`/admin/mitglieder/${PERSON_ID.ausgetreten}`);
+    const knopf = page.getByRole("button", { name: "Wieder aufnehmen" });
+    await expect(knopf).toHaveClass(/knopf haupt/);
+    await knopf.click();
+    const blatt = page.locator(".blatt-neu.kasten-felder");
+    await expect(blatt).toBeVisible();
+    await expect(blatt.getByRole("heading", { name: "Wieder aufnehmen" })).toBeVisible();
+    await page.keyboard.press("Escape");
+
+    // Monatslauf: leiser Knopf, Rückfrage als modaler Dialog.
+    await page.goto("/admin/getraenke");
+    const lauf = page.getByRole("button", { name: "Monatslauf jetzt starten" });
+    await expect(lauf).toHaveClass(/knopf leise/);
+    await lauf.click();
+    const frage = page.getByRole("dialog", { name: "Monatslauf jetzt starten" });
+    await expect(frage).toBeVisible();
+    expect(await frage.evaluate((el) => (el as HTMLDialogElement).open && el.matches(":modal"))).toBe(true);
+    await frage.getByRole("button", { name: "Abbrechen" }).click();
   });
 });

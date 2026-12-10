@@ -32,6 +32,44 @@ const upcomingBookingsFaelle: GoldenEingabe[] = [
   },
 ];
 
+// termineImKreis und terminNamen (home.test.ts, Teil 21, W13): die Termine der
+// angemeldeten Person und der Vertretenen. Der Schluessel ist im Adapter `id`.
+const EVA = { id: "e", vorname: "Eva", selbst: true };
+const KAI = { id: "k", vorname: "Kai", selbst: false };
+const LINA = { id: "l", vorname: "Lina", selbst: false };
+const kreisTermin = (id: string, tag: string, von: string, bis: string) => ({ id, ...termin(tag, von, bis) });
+
+const termineImKreisFaelle: GoldenEingabe[] = [
+  {
+    name: "fuehrt die Listen zusammen, nach Beginn, ohne Vergangenes",
+    input: {
+      listen: [
+        { person: EVA, termine: [kreisTermin("a", "2026-09-30", "10:00", "11:00")] },
+        { person: KAI, termine: [kreisTermin("b", "2026-09-28", "17:00", "18:00"), kreisTermin("alt", "2026-09-28", "09:00", "10:00")] },
+      ],
+      now: HOME_JETZT,
+    },
+  },
+  {
+    name: "ein geteilter Termin steht einmal da, bei der ersten Person, die anderen in auch",
+    input: {
+      listen: [
+        { person: EVA, termine: [kreisTermin("g", "2026-09-29", "10:00", "11:00")] },
+        { person: KAI, termine: [kreisTermin("g", "2026-09-29", "10:00", "11:00")] },
+        { person: LINA, termine: [kreisTermin("g", "2026-09-29", "10:00", "11:00")] },
+      ],
+      now: HOME_JETZT,
+    },
+  },
+  { name: "ohne Listen", input: { listen: [], now: HOME_JETZT } },
+];
+
+const terminNamenFaelle: GoldenEingabe[] = [
+  { name: "eigener Termin ohne Namen", input: { t: { person: EVA, auch: [] } } },
+  { name: "Termin eines Kindes", input: { t: { person: KAI, auch: [] } } },
+  { name: "geteilt mit zwei Kindern", input: { t: { person: EVA, auch: [KAI, LINA] } } },
+];
+
 // ---------------------------------------------------------------------------
 // Plaetze (booking.test.ts, freeSlots.test.ts, courtStatus.test.ts, home.test.ts)
 // ---------------------------------------------------------------------------
@@ -459,6 +497,8 @@ const offenesSpielTextFaelle: GoldenEingabe[] = [
 
 export const faelle: Record<string, GoldenEingabe[]> = {
   upcomingBookings: upcomingBookingsFaelle,
+  termineImKreis: termineImKreisFaelle,
+  terminNamen: terminNamenFaelle,
   canStartAt: canStartAtFaelle,
   freeCourtsNow: freeCourtsNowFaelle,
   freeSlotsOfDay: freeSlotsOfDayFaelle,

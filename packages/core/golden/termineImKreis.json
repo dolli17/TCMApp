@@ -1,0 +1,149 @@
+[
+  {
+    "name": "fuehrt die Listen zusammen, nach Beginn, ohne Vergangenes",
+    "input": {
+      "listen": [
+        {
+          "person": {
+            "id": "e",
+            "vorname": "Eva",
+            "selbst": true
+          },
+          "termine": [
+            {
+              "id": "a",
+              "beginn": "2026-09-30T08:00:00.000Z",
+              "ende": "2026-09-30T09:00:00.000Z"
+            }
+          ]
+        },
+        {
+          "person": {
+            "id": "k",
+            "vorname": "Kai",
+            "selbst": false
+          },
+          "termine": [
+            {
+              "id": "b",
+              "beginn": "2026-09-28T15:00:00.000Z",
+              "ende": "2026-09-28T16:00:00.000Z"
+            },
+            {
+              "id": "alt",
+              "beginn": "2026-09-28T07:00:00.000Z",
+              "ende": "2026-09-28T08:00:00.000Z"
+            }
+          ]
+        }
+      ],
+      "now": "2026-09-28T12:00:00.000Z"
+    },
+    "output": [
+      {
+        "id": "b",
+        "beginn": "2026-09-28T15:00:00.000Z",
+        "ende": "2026-09-28T16:00:00.000Z",
+        "person": {
+          "id": "k",
+          "vorname": "Kai",
+          "selbst": false
+        },
+        "auch": []
+      },
+      {
+        "id": "a",
+        "beginn": "2026-09-30T08:00:00.000Z",
+        "ende": "2026-09-30T09:00:00.000Z",
+        "person": {
+          "id": "e",
+          "vorname": "Eva",
+          "selbst": true
+        },
+        "auch": []
+      }
+    ]
+  },
+  {
+    "name": "ein geteilter Termin steht einmal da, bei der ersten Person, die anderen in auch",
+    "input": {
+      "listen": [
+        {
+          "person": {
+            "id": "e",
+            "vorname": "Eva",
+            "selbst": true
+          },
+          "termine": [
+            {
+              "id": "g",
+              "beginn": "2026-09-29T08:00:00.000Z",
+              "ende": "2026-09-29T09:00:00.000Z"
+            }
+          ]
+        },
+        {
+          "person": {
+            "id": "k",
+            "vorname": "Kai",
+            "selbst": false
+          },
+          "termine": [
+            {
+              "id": "g",
+              "beginn": "2026-09-29T08:00:00.000Z",
+              "ende": "2026-09-29T09:00:00.000Z"
+            }
+          ]
+        },
+        {
+          "person": {
+            "id": "l",
+            "vorname": "Lina",
+            "selbst": false
+          },
+          "termine": [
+            {
+              "id": "g",
+              "beginn": "2026-09-29T08:00:00.000Z",
+              "ende": "2026-09-29T09:00:00.000Z"
+            }
+          ]
+        }
+      ],
+      "now": "2026-09-28T12:00:00.000Z"
+    },
+    "output": [
+      {
+        "id": "g",
+        "beginn": "2026-09-29T08:00:00.000Z",
+        "ende": "2026-09-29T09:00:00.000Z",
+        "person": {
+          "id": "e",
+          "vorname": "Eva",
+          "selbst": true
+        },
+        "auch": [
+          {
+            "id": "k",
+            "vorname": "Kai",
+            "selbst": false
+          },
+          {
+            "id": "l",
+            "vorname": "Lina",
+            "selbst": false
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "ohne Listen",
+    "input": {
+      "listen": [],
+      "now": "2026-09-28T12:00:00.000Z"
+    },
+    "output": []
+  }
+]

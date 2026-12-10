@@ -48,7 +48,9 @@ export default async function ArbeitsdienstSeite({
   // Den Stundensatz nennt arbeitsdienst_uebersicht in jeder Zeile, die
   // Einträge einer Person liefert arbeitsstunden_verwaltung (Teil 21, S10/W15).
   const standRes = await supabase.rpc("arbeitsdienst_uebersicht", { p_jahr: jahr });
-  const satz = Number(standRes.data?.[0]?.stundensatz_cent ?? 1500);
+  // Ohne Zeile kein Satz: dann steht er nicht da, statt einer erfundenen Zahl.
+  const satzCent = standRes.data?.[0]?.stundensatz_cent;
+  const satz = satzCent == null ? null : Number(satzCent);
 
   const zeilen: DienstZeile[] = [...(standRes.data ?? [])]
     .sort((a, b) => a.name.localeCompare(b.name, "de"));
@@ -131,7 +133,7 @@ export default async function ArbeitsdienstSeite({
             </b>
             {nichtAbgerechnet.length > 0 && (
               <span>
-                Wer bis 31.12. nicht genug Stunden hat, zahlt {formatCents(satz)} je fehlender Stunde.{" "}
+                Wer bis 31.12. nicht genug Stunden hat, zahlt {satz == null ? "den Stundensatz" : formatCents(satz)} je fehlender Stunde.{" "}
                 {jahr < aktuell ? "Abzurechnen sind" : "Das wären heute"} <strong>{std(fehlt).replace("Std", "Stunden")} · {formatCents(summe)}</strong> bei {schuldner.length} {schuldner.length === 1 ? "Mitglied" : "Mitgliedern"}.
               </span>
             )}
@@ -153,7 +155,7 @@ export default async function ArbeitsdienstSeite({
         <div className="kennzahl"><span className="label">Soll {jahr}</span><span className="wert tnum">{std(soll)}</span><span className="info">{zeilen.length} Mitglieder mit Pflicht</span></div>
         <div className="kennzahl"><span className="label">Geleistet</span><span className="wert tnum">{std(geleistet)}</span><span className="info">{soll > 0 ? Math.round((geleistet / soll) * 100) : 0} % vom Soll</span></div>
         <div className="kennzahl"><span className="label">Fehlt noch</span><span className="wert tnum">{std(fehlt)}</span><span className="info">{schuldner.length} Mitglieder</span></div>
-        <div className="kennzahl"><span className="label">Wäre zu zahlen</span><span className="wert tnum">{formatCents(summe)}</span><span className="info">{formatCents(satz)} je Stunde</span></div>
+        <div className="kennzahl"><span className="label">Wäre zu zahlen</span><span className="wert tnum">{formatCents(summe)}</span><span className="info">{satz == null ? "–" : `${formatCents(satz)} je Stunde`}</span></div>
       </div>
 
       {zeilen.length === 0 ? (

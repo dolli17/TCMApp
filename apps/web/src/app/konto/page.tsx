@@ -78,7 +78,7 @@ export default async function KontoSeite() {
     person.rpc("mein_profil"),
     andere ? abrechnung.rpc("mein_beitrag") : Promise.resolve({ data: null, error: null }),
   ]);
-  for (const r of [forderungenRes, getraenkeRes, arbeitsdienstRes, profilRes]) await handelnAbgelehntBehandeln(r.error);
+  for (const r of [forderungenRes, getraenkeRes, arbeitsdienstRes, profilRes, beitragRes]) await handelnAbgelehntBehandeln(r.error);
 
   const forderungen = forderungenRes.error ? [] : meineForderungenLesen(forderungenRes.data);
   const naechsterEinzug = forderungen
@@ -114,7 +114,8 @@ export default async function KontoSeite() {
 
   const zahler = andere && !beitragRes.error && beitragRes.data ? meinBeitragLesen(beitragRes.data).zahler : null;
   const mandatDa = andere ? Boolean(zahler?.hat_mandat) : ich.hat_mandat;
-  const mandatWert = !mandatDa
+  // Ließ sich mein_beitrag nicht laden, steht die Zeile ohne Kurzfassung da (B14).
+  const mandatWert = andere && beitragRes.error ? undefined : !mandatDa
     ? "kein Mandat"
     : zahler && !zahler.selbst ? `zahlt ${zahler.vorname}` : "Mandat aktiv";
 

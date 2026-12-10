@@ -419,6 +419,12 @@ begin
   v := public.mein_beitrag() -> 'zahler';
   perform set_config('role', 'postgres', true);
   return next ok((v ->> 'person_id')::uuid = m.person_id and (v ->> 'selbst')::boolean, 'Wer selbst zahlt: selbst');
+
+  -- Abgelehnt: ein Fremder mit dem Kopf des Kindes sieht weder Zahler noch Mandat.
+  perform tests.act_as_fuer(m.auth_id, k.person_id::text);
+  return next throws_ok('select public.mein_beitrag()', null, 'Für diese Person darfst du nicht handeln.',
+    'Ein Fremder mit dem Kopf des Kindes: abgelehnt');
+  perform set_config('role', 'postgres', true);
 end; $f$;
 
 -- ---------------------------------------------------------------------------
@@ -427,7 +433,7 @@ end; $f$;
 
 create or replace function tests.test_sammel2_onboarding_ohne_mandat_fuer_kinder()
 returns setof text language plpgsql as $f$
-declare e record; k record; j record; v jsonb;
+declare e record; k record; j record; m record; v jsonb;
   schritte text := $$ select coalesce(jsonb_agg(s ->> 'schluessel'), '[]') from jsonb_array_elements(public.mein_onboarding() -> 'schritte') s $$;
 begin
   select * into e from tests.person('Eva') limit 1;
@@ -448,6 +454,12 @@ begin
   execute schritte into v;
   perform set_config('role', 'postgres', true);
   return next ok(not v ? 'mandat', 'Das Kind mit eigenem Zugang: kein Schritt mandat');
+
+  -- Abgelehnt: wer das Kind nicht vertritt, liest sein Onboarding nicht.
+  select * into m from tests.person('Mia') limit 1;
+  perform tests.act_as_fuer(m.auth_id, k.person_id::text);
+  return next throws_ok(schritte, null, 'Für diese Person darfst du nicht handeln.', 'Ein Fremder mit dem Kopf des Kindes: abgelehnt');
+  perform set_config('role', 'postgres', true);
 end; $f$;
 
 -- ---------------------------------------------------------------------------
@@ -456,14 +468,20 @@ end; $f$;
 
 create or replace function tests.test_sammel2_getraenkekarte_storno_minuten()
 returns setof text language plpgsql as $f$
-declare m record;
+declare m record; f record;
 begin
   select * into m from tests.person('Mia') limit 1;
+  select * into f from tests.person('Frei', null, true, false) limit 1;
   perform tests.getraenk();
   perform tests.setze('getraenke.storno_minuten', '20'::jsonb);
   perform tests.act_as(m.auth_id);
   return next is((select array_agg(distinct x.storno_minuten) from public.getraenkekarte() x), array[20],
     'Jede Zeile nennt die Minuten aus den Einstellungen');
+  perform set_config('role', 'postgres', true);
+
+  -- Abgelehnt: ohne Mitgliedschaft keine Karte.
+  perform tests.act_as(f.auth_id);
+  return next throws_ok('select * from public.getraenkekarte()', null, 'Das geht nur für Mitglieder.', 'Ohne Mitgliedschaft: abgelehnt');
   perform set_config('role', 'postgres', true);
 end; $f$;
 
