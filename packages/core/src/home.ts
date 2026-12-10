@@ -43,6 +43,47 @@ export function upcomingBookings<T extends { beginn: string; ende: string }>(
     .sort((a, b) => a.beginn.localeCompare(b.beginn));
 }
 
+/** Wessen Termin: die Person aus dem Kreis (sie selbst oder ein Vertretener). */
+export interface TerminPerson {
+  id: string;
+  vorname: string;
+  /** Die angemeldete Person selbst: dann steht kein Name am Termin. */
+  selbst: boolean;
+}
+
+/**
+ * Die kommenden Termine des ganzen Kreises (Teil 21, W13): der angemeldeten
+ * Person und aller, die sie vertritt. Jede Liste kommt aus einem eigenen
+ * Aufruf mit dem Kopf der Person. Ein Termin, den mehrere aus dem Kreis
+ * teilen, steht einmal da, bei der ersten Person in der Reihenfolge der
+ * Listen (die eigene zuerst); die anderen stehen in `auch`.
+ */
+export function termineImKreis<T extends { beginn: string; ende: string }>(
+  listen: readonly { person: TerminPerson; termine: readonly T[] }[],
+  schluessel: (t: T) => string,
+  now: Date = new Date(),
+): (T & { person: TerminPerson; auch: TerminPerson[] })[] {
+  const nachSchluessel = new Map<string, T & { person: TerminPerson; auch: TerminPerson[] }>();
+  for (const { person, termine } of listen) {
+    for (const t of upcomingBookings(termine, now)) {
+      const k = schluessel(t);
+      const schon = nachSchluessel.get(k);
+      if (schon) {
+        if (schon.person.id !== person.id && !schon.auch.some((p) => p.id === person.id)) schon.auch.push(person);
+      } else {
+        nachSchluessel.set(k, { ...t, person, auch: [] });
+      }
+    }
+  }
+  return [...nachSchluessel.values()].sort((a, b) => a.beginn.localeCompare(b.beginn));
+}
+
+/** Die Namen am Termin: leer, wenn er nur die eigene Person betrifft. */
+export function terminNamen(t: { person: TerminPerson; auch: readonly TerminPerson[] }): string | null {
+  const andere = [t.person, ...t.auch].filter((p) => !p.selbst).map((p) => p.vorname);
+  return andere.length > 0 ? andere.join(", ") : null;
+}
+
 /**
  * Die Zeile ueber der Uhrzeit einer Terminkarte.
  *

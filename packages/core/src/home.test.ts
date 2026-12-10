@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { berlinTime, timeToMinutes } from "./booking";
 import {
+  termineImKreis,
+  terminNamen,
   blockingLabel,
   berlinDay,
   bookingKicker,
@@ -206,5 +208,39 @@ describe("blockingLabel", () => {
     expect(blockingLabel({ art_name: "Platzpflege", titel: " Regen " })).toEqual({ kategorie: "Platzpflege", grund: "Regen" });
     expect(blockingLabel({ art_name: "Verbandsspiel", titel: "  " })).toEqual({ kategorie: "Verbandsspiel", grund: null });
     expect(blockingLabel({ art_name: null, titel: null })).toEqual({ kategorie: "Gesperrt", grund: null });
+  });
+});
+
+describe("termineImKreis", () => {
+  const jetzt = new Date("2026-10-01T10:00:00Z");
+  const ich = { id: "e", vorname: "Eva", selbst: true };
+  const kai = { id: "k", vorname: "Kai", selbst: false };
+  const lina = { id: "l", vorname: "Lina", selbst: false };
+  const t = (id: string, beginn: string, ende: string) => ({ id, beginn, ende });
+
+  it("führt die Listen zusammen, nach Beginn, ohne Vergangenes", () => {
+    const r = termineImKreis([
+      { person: ich, termine: [t("a", "2026-10-02T10:00:00Z", "2026-10-02T11:00:00Z")] },
+      { person: kai, termine: [t("b", "2026-10-01T15:00:00Z", "2026-10-01T16:00:00Z"), t("alt", "2026-09-30T10:00:00Z", "2026-09-30T11:00:00Z")] },
+    ], (x) => x.id, jetzt);
+    expect(r.map((x) => [x.id, x.person.vorname])).toEqual([["b", "Kai"], ["a", "Eva"]]);
+  });
+
+  it("ein geteilter Termin steht einmal da, bei der ersten Person, die anderen in auch", () => {
+    const gemeinsam = t("g", "2026-10-03T10:00:00Z", "2026-10-03T11:00:00Z");
+    const r = termineImKreis([
+      { person: ich, termine: [gemeinsam] },
+      { person: kai, termine: [gemeinsam] },
+      { person: lina, termine: [gemeinsam] },
+    ], (x) => x.id, jetzt);
+    expect(r).toHaveLength(1);
+    expect(r[0]!.person).toBe(ich);
+    expect(r[0]!.auch.map((p) => p.vorname)).toEqual(["Kai", "Lina"]);
+    expect(terminNamen(r[0]!)).toBe("Kai, Lina");
+  });
+
+  it("ohne andere Personen steht kein Name am Termin", () => {
+    expect(terminNamen({ person: ich, auch: [] })).toBeNull();
+    expect(terminNamen({ person: kai, auch: [] })).toBe("Kai");
   });
 });
