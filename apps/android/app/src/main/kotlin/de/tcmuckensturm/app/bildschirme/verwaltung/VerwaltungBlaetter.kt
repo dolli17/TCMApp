@@ -315,7 +315,7 @@ private fun SperrenBlatt(m: VerwaltungModell, stand: VerwaltungsStand, zu: () ->
     var tag by rememberSaveable { mutableStateOf(heute(m)) }
     var von by rememberSaveable { mutableStateOf(stand.oeffnung) }
     var bis by rememberSaveable { mutableStateOf(stand.schluss) }
-    var art by rememberSaveable { mutableStateOf(stand.blockungsarten.firstOrNull()?.code ?: "platzpflege") }
+    var art by rememberSaveable { mutableStateOf(stand.blockungsarten.firstOrNull()?.schluessel ?: "platzpflege") }
     var grund by rememberSaveable { mutableStateOf("") }
     var kollisionen by remember { mutableStateOf<Int?>(null) }
     var fehler by remember { mutableStateOf<String?>(null) }
@@ -347,7 +347,7 @@ private fun SperrenBlatt(m: VerwaltungModell, stand: VerwaltungsStand, zu: () ->
         titel = "Plätze sperren",
         geaendert = gewaehlt.isNotEmpty() || grund.isNotEmpty(),
         laeuft = laeuft,
-        knopf = VerwaltungLogik.sperrenKnopf(plaetze.filter { it.id in gewaehlt }.map { VerwaltungLogik.platzChip(it.shortName) }),
+        knopf = VerwaltungLogik.sperrenKnopf(plaetze.filter { it.id in gewaehlt }.map { VerwaltungLogik.platzChip(it.kurzname) }),
         knopfGesperrt = gewaehlt.isEmpty() || tag.isBlank(),
         speichern = { absenden(verdraengen = false) },
         zu = zu,
@@ -359,7 +359,7 @@ private fun SperrenBlatt(m: VerwaltungModell, stand: VerwaltungsStand, zu: () ->
             verweisName = if (alleGewaehlt) "Keinen Platz wählen" else "Alle Plätze wählen",
         ) { geaendert { gewaehlt = if (alleGewaehlt) emptyList() else plaetze.map { it.id } } }
         KreisWahl(
-            plaetze.map { Triple(it.id, VerwaltungLogik.platzChip(it.shortName), it.name ?: "Platz ${VerwaltungLogik.platzChip(it.shortName)}") },
+            plaetze.map { Triple(it.id, VerwaltungLogik.platzChip(it.kurzname), it.name ?: "Platz ${VerwaltungLogik.platzChip(it.kurzname)}") },
             gewaehlt = { it in gewaehlt },
             mehrfach = true,
         ) { id -> geaendert { gewaehlt = if (id in gewaehlt) gewaehlt - id else gewaehlt + id } }
@@ -367,7 +367,7 @@ private fun SperrenBlatt(m: VerwaltungModell, stand: VerwaltungsStand, zu: () ->
         DatumFeld("Tag", tag, { geaendert { tag = it } }, anzeige = { d -> VerwaltungLogik.deutschZuIso(d)?.let(PlaetzeLogik::tagLang) ?: d })
         VonBis(von, bis, { geaendert { von = it } }, { geaendert { bis = it } })
         AbschnittTitel("Art")
-        WahlKapseln(stand.blockungsarten.map { it.code to (it.name ?: it.code) }, art, { geaendert { art = it } })
+        WahlKapseln(stand.blockungsarten.map { it.schluessel to (it.name ?: it.schluessel) }, art, { geaendert { art = it } })
         RahmenFeld("Grund", grund, { grund = it }, platzhalter = "Freiwillig", stil = FeldStil.GRAU, bedienName = "Grund")
         BlattNotiz("Regen, Turnier, Platzpflege. Bestehende Buchungen werden erst nach Rückfrage verdrängt.")
     }
@@ -385,7 +385,7 @@ private fun SerieAnlegenBlatt(m: VerwaltungModell, stand: VerwaltungsStand, zu: 
         mutableStateOf(
             SerienEingabe(
                 courtId = stand.aktivePlaetze.firstOrNull()?.id ?: "",
-                bookingTypeCode = stand.blockungsarten.firstOrNull()?.code ?: "training",
+                bookingTypeCode = stand.blockungsarten.firstOrNull()?.schluessel ?: "training",
                 weekday = 2,
                 startTime = "18:30",
                 endTime = "20:00",
@@ -398,7 +398,7 @@ private fun SerieAnlegenBlatt(m: VerwaltungModell, stand: VerwaltungsStand, zu: 
     var vorschau by remember { mutableStateOf<List<SerienTermin>?>(null) }
     var fehler by remember { mutableStateOf<String?>(null) }
     var laeuft by remember { mutableStateOf(false) }
-    val kollisionen = vorschau.orEmpty().filter { it.conflictBookingId != null }
+    val kollisionen = vorschau.orEmpty().filter { it.belegungId != null }
 
     // Jede Aenderung macht die Vorschau ungueltig.
     fun setze(neu: SerienEingabe) {
@@ -444,10 +444,10 @@ private fun SerieAnlegenBlatt(m: VerwaltungModell, stand: VerwaltungsStand, zu: 
         fehler?.let { BlattFehler(it) }
         RahmenFeld("Titel", form.title, { setze(form.copy(title = it)) }, platzhalter = "etwa Jugendtraining", stil = FeldStil.GRAU, bedienName = "Titel")
         AbschnittTitel("Art")
-        WahlKapseln(stand.blockungsarten.map { it.code to (it.name ?: it.code) }, form.bookingTypeCode, { setze(form.copy(bookingTypeCode = it)) })
+        WahlKapseln(stand.blockungsarten.map { it.schluessel to (it.name ?: it.schluessel) }, form.bookingTypeCode, { setze(form.copy(bookingTypeCode = it)) })
         AbschnittTitel("Platz")
         KreisWahl(
-            stand.aktivePlaetze.map { Triple(it.id, VerwaltungLogik.platzChip(it.shortName), it.name ?: VerwaltungLogik.platzChip(it.shortName)) },
+            stand.aktivePlaetze.map { Triple(it.id, VerwaltungLogik.platzChip(it.kurzname), it.name ?: VerwaltungLogik.platzChip(it.kurzname)) },
             gewaehlt = { it == form.courtId },
         ) { setze(form.copy(courtId = it)) }
         AbschnittTitel("Wann")
@@ -466,7 +466,7 @@ private fun SerieAnlegenBlatt(m: VerwaltungModell, stand: VerwaltungsStand, zu: 
             Folgen(
                 VerwaltungLogik.vorschauText(v.size, kollisionen.size),
                 ok = kollisionen.isEmpty(),
-                zeilen = kollisionen.map { VerwaltungLogik.kollisionsZeile(it.startsAt, it.conflictMemberName, it.conflictKind) },
+                zeilen = kollisionen.map { VerwaltungLogik.kollisionsZeile(it.beginn, it.belegtVon, it.sorte) },
             )
         } else {
             // Wie im Entwurf: in einem Satz, was angelegt wird.
@@ -492,7 +492,7 @@ private fun SerieBlatt(m: VerwaltungModell, serie: Serie, zu: () -> Unit) {
     val f = TcmTheme.farben
     val scope = rememberCoroutineScope()
     val anfang = remember(serie.id) {
-        listOf((serie.startTime ?: "").take(5), (serie.endTime ?: "").take(5), serie.title ?: "", VerwaltungLogik.isoZuDeutsch(serie.validTo))
+        listOf((serie.beginn ?: "").take(5), (serie.ende ?: "").take(5), serie.titel ?: "", VerwaltungLogik.isoZuDeutsch(serie.gueltigBis))
     }
     var von by rememberSaveable(serie.id) { mutableStateOf(anfang[0]) }
     var bis by rememberSaveable(serie.id) { mutableStateOf(anfang[1]) }
@@ -541,12 +541,12 @@ private fun SerieBlatt(m: VerwaltungModell, serie: Serie, zu: () -> Unit) {
     ) {
         Column(Modifier.semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
-                serie.title ?: "Serie",
+                serie.titel ?: "Serie",
                 style = Entwurf.schrift(30.sp, FontWeight.ExtraBold, (-0.6).sp).copy(lineHeight = 34.sp),
                 color = f.ink,
                 modifier = Modifier.semantics { heading() },
             )
-            Text(VerwaltungLogik.serienUnterzeile(serie.courtName, serie.weekday, serie.typeName), style = Entwurf.schrift(16.sp), color = f.ink2)
+            Text(VerwaltungLogik.serienUnterzeile(serie.platzName, serie.wochentag, serie.artName), style = Entwurf.schrift(16.sp), color = f.ink2)
         }
         fehler?.let { BlattFehler(it) }
         RahmenFeld("Titel", titel, { titel = it }, stil = FeldStil.GRAU, bedienName = "Titel")

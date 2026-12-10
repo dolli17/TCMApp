@@ -153,7 +153,7 @@ class HomeModell(
             val meine = async { Abschnitt.von { d.meineBuchungen() } }
             val plaetze = async { Abschnitt.von { d.plaetze() } }
             val plan = async { Abschnitt.von { d.tagesplan(heute) } }
-            val einstellungen = async { Abschnitt.von { d.buchungseinstellungen() } }
+            val einstellungen = async { Abschnitt.von<de.tcmuckensturm.app.daten.Buchungsregeln?> { d.buchungsregeln() } }
             val arten = async { Abschnitt.von { d.buchungsarten() } }
             val offen = async { Abschnitt.von { d.offeneSpiele() } }
             val events = async { Abschnitt.von { d.veranstaltungen() } }
@@ -167,7 +167,7 @@ class HomeModell(
             val tw = t.wert
             val aw = a.wert
             val frei: Abschnitt<FreiDaten> = if (pw != null && tw != null && e is Abschnitt.Wert && aw != null) {
-                Abschnitt.Wert(FreiDaten(heute, pw, tw, e.wert, aw.firstOrNull()?.durationMinutes ?: 60))
+                Abschnitt.Wert(FreiDaten(heute, pw, tw, e.wert, aw.firstOrNull()?.dauerMinuten ?: 60))
             } else {
                 Abschnitt.Fehler(p.fehler ?: t.fehler ?: e.fehler ?: a.fehler ?: "Konnte nicht geladen werden.")
             }
@@ -374,7 +374,7 @@ private fun AlsNaechstes(termine: Abschnitt<List<MeineBuchung>>, ich: MeinName?,
 private fun TerminKarte(t: MeineBuchung, ich: MeinName?, jetzt: Instant, aktion: () -> Unit) {
     val f = TcmTheme.farben
     val (tag, wann) = HomeLogik.terminKicker(t, jetzt)
-    val (monat, tagZahl) = HomeLogik.datumKachel(t.startsAt)
+    val (monat, tagZahl) = HomeLogik.datumKachel(t.beginn)
     val mit = HomeLogik.mitNamen(t)
     val laeuft = HomeLogik.fortschritt(t, jetzt) != null
     Column(
@@ -415,7 +415,7 @@ private fun TerminKarte(t: MeineBuchung, ich: MeinName?, jetzt: Instant, aktion:
         // Laeuft der Termin, zeigt ein gruener Balken, wie weit er ist (jede Minute neu).
         if (laeuft) {
             var nun by remember { mutableStateOf(jetzt) }
-            LaunchedEffect(t.bookingId) {
+            LaunchedEffect(t.belegungId) {
                 while (true) {
                     delay(60_000)
                     nun = Instant.now()
@@ -589,7 +589,7 @@ private fun OffeneSpiele(offen: Abschnitt<List<OffenesSpiel>>, eigene: Set<Strin
         }
         liste.forEachIndexed { i, o ->
             if (i > 0) Trennlinie(70.dp)
-            SpielZeile(o, eigene.contains(o.bookingId), jetzt, zuOffenen)
+            SpielZeile(o, eigene.contains(o.belegungId), jetzt, zuOffenen)
         }
     }
 }
@@ -638,7 +638,7 @@ private fun SpielZeile(o: OffenesSpiel, eigenes: Boolean, jetzt: Instant, mitspi
                     .clip(Kapsel)
                     .background(f.blueSoft)
                     .clickable(role = Role.Button, onClick = mitspielen)
-                    .semantics { contentDescription = "Mitspielen: ${o.typeName ?: ""}, $wann" }
+                    .semantics { contentDescription = "Mitspielen: ${o.artName ?: ""}, $wann" }
                     .padding(horizontal = 14.dp),
                 contentAlignment = Alignment.Center,
             ) {
@@ -664,7 +664,7 @@ private fun DemnaechstImVerein(events: Abschnitt<List<MitgliedEvent>>, erneut: E
     }
     val e = Veranstaltungen.eventDemnaechst(events.wert.orEmpty(), jetzt).firstOrNull() ?: return
     val (datum, titel) = HomeLogik.eventStreifen(e)
-    val (monat, tag) = HomeLogik.datumKachel(e.startsAt)
+    val (monat, tag) = HomeLogik.datumKachel(e.beginn)
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         AbschnittKopf("Demnächst im Verein", verweis = "Alle", aktion = ziele.zuVeranstaltungen)
         Karte(aktion = { ziele.zuVeranstaltung(e.id) }, modifier = Modifier.clearAndSetSemantics {

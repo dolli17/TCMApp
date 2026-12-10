@@ -37,7 +37,7 @@ import de.tcmuckensturm.app.bildschirme.home.FreiDaten
 import de.tcmuckensturm.app.bildschirme.home.HomeInhalt
 import de.tcmuckensturm.app.daten.AktiverPlatz
 import de.tcmuckensturm.app.daten.Buchungsart
-import de.tcmuckensturm.app.daten.Buchungseinstellungen
+import de.tcmuckensturm.app.daten.Buchungsregeln
 import de.tcmuckensturm.app.daten.MeineBuchung
 import de.tcmuckensturm.app.daten.Startdaten
 import de.tcmuckensturm.app.daten.TagesBelegung
@@ -75,7 +75,7 @@ interface WidgetQuelle {
 
     suspend fun tagesplan(tag: String): List<TagesBelegung>
 
-    suspend fun buchungseinstellungen(): Buchungseinstellungen?
+    suspend fun buchungsregeln(): Buchungsregeln?
 
     suspend fun buchungsarten(): List<Buchungsart>
 
@@ -94,7 +94,7 @@ class SupabaseWidgetQuelle(private val client: SupabaseClient) : WidgetQuelle {
         return client.auth.currentSessionOrNull() != null
     }
 
-    override suspend fun zugang(): StartZiel = StartLogik.ziel(angemeldet = true, zugang = Zugangsdaten(client).meinZugang())
+    override suspend fun zugang(): StartZiel = StartLogik.ziel(angemeldet = true, ich = Zugangsdaten(client).ichOderNull())
 
     override suspend fun meineBuchungen() = start.meineBuchungen()
 
@@ -102,7 +102,7 @@ class SupabaseWidgetQuelle(private val client: SupabaseClient) : WidgetQuelle {
 
     override suspend fun tagesplan(tag: String) = start.tagesplan(tag)
 
-    override suspend fun buchungseinstellungen() = start.buchungseinstellungen()
+    override suspend fun buchungsregeln() = start.buchungsregeln()
 
     override suspend fun buchungsarten() = start.buchungsarten()
 
@@ -139,7 +139,7 @@ object WidgetLaden {
         val plaetze = async { oderNull { quelle.plaetze() } }
         val plan = async { oderNull { quelle.tagesplan(heute) } }
         // Ohne Zeile ist null ein Wert (Rueckfaelle wie Home) - "nicht geladen" ist das Fehlen des Ergebnisses.
-        val einstellungen = async { oderNull { Result.success(quelle.buchungseinstellungen()) } }
+        val einstellungen = async { oderNull { Result.success(quelle.buchungsregeln()) } }
         val arten = async { oderNull { quelle.buchungsarten() } }
         val events = async { oderNull { quelle.veranstaltungen() } }
 
@@ -151,7 +151,7 @@ object WidgetLaden {
         val v = events.await()
         // Wie "Jetzt frei" auf Home: vier Quellen, fehlt eine, fehlt der Plan.
         val frei = if (p != null && t != null && e != null && a != null) {
-            FreiDaten(heute, p, t, e.getOrNull(), a.firstOrNull()?.durationMinutes ?: 60)
+            FreiDaten(heute, p, t, e.getOrNull(), a.firstOrNull()?.dauerMinuten ?: 60)
         } else {
             null
         }
