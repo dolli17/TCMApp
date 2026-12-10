@@ -75,12 +75,13 @@ test.describe("Einstellungen der Verwaltung", () => {
     await page.getByRole("complementary").getByRole("link", { name: "Einstellungen", exact: true }).click();
     await expect(page).toHaveURL(/\/admin\/einstellungen\/[a-z]+$/);
     const spalte = page.locator("main").getByRole("navigation", { name: "Einstellungen" });
-    for (const name of [
-      "Allgemein", "Rollen & Zugang", "Mitgliederfelder", "Buchen & Plätze", "Beiträge & Preise",
-      "Lastschrift & Bank", "Getränke", "Arbeitsdienst", "Benachrichtigungen", "Thekengeräte", "Protokoll",
-    ]) {
-      await expect(spalte.getByRole("link", { name, exact: true })).toBeVisible();
-    }
+    // In dieser Reihenfolge; Thekengeräte stehen unter „Verein“ nach den Rollen.
+    const namen = [
+      "Allgemein", "Rollen & Zugang", "Thekengeräte", "Mitgliederfelder", "Buchen & Plätze", "Beiträge & Preise",
+      "Lastschrift & Bank", "Getränke", "Arbeitsdienst", "Benachrichtigungen", "Protokoll",
+    ];
+    for (const name of namen) await expect(spalte.getByRole("link", { name, exact: true })).toBeVisible();
+    await expect(spalte.getByRole("link")).toHaveText(namen);
 
     for (const [alt, neu] of [
       ["/admin/system", "/admin/einstellungen/allgemein"],

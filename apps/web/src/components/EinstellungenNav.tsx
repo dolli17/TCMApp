@@ -9,6 +9,8 @@ export const EINSTELLUNGEN = [
   { gruppe: "Verein", eintraege: [
     { href: "/admin/einstellungen/allgemein", label: "Allgemein" },
     { href: "/admin/einstellungen/rollen", label: "Rollen & Zugang" },
+    // Nach den Rollen, weil es um Zugänge geht (Lucas, 10.12.2026)
+    { href: "/admin/einstellungen/theke", label: "Thekengeräte" },
     { href: "/admin/einstellungen/mitgliederfelder", label: "Mitgliederfelder" },
   ] },
   { gruppe: "Plätze", eintraege: [{ href: "/admin/einstellungen/buchen", label: "Buchen & Plätze" }] },
@@ -19,10 +21,7 @@ export const EINSTELLUNGEN = [
     { href: "/admin/einstellungen/arbeitsdienst", label: "Arbeitsdienst" },
   ] },
   { gruppe: "Kommunikation", eintraege: [{ href: "/admin/einstellungen/benachrichtigungen", label: "Benachrichtigungen" }] },
-  { gruppe: "System", eintraege: [
-    { href: "/admin/einstellungen/theke", label: "Thekengeräte" },
-    { href: "/admin/einstellungen/protokoll", label: "Protokoll" },
-  ] },
+  { gruppe: "System", eintraege: [{ href: "/admin/einstellungen/protokoll", label: "Protokoll" }] },
 ] as const;
 
 export function EinstellungenNav() {

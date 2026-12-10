@@ -45,7 +45,8 @@ Aussehen nach dieser Datei. Einstieg und Abgrenzung: `README.md`.
   Darstellung; die Rechte prüft die Datenbank.
 - **Einstellungen** sind ein eigener Bereich mit zweiter Spalte
   (`EinstellungenNav`), Gruppen Verein, Plätze, Geld, Kommunikation, System
-  (`EINSTELLUNGEN` in `EinstellungenNav.tsx`).
+  (`EINSTELLUNGEN` in `EinstellungenNav.tsx`). „Thekengeräte“ steht unter
+  Verein direkt nach „Rollen & Zugang“, weil es um Zugänge geht.
 - **Kein `loading.tsx`.** Es macht jeden Prefetch zum vollen Render des Layouts.
 
 ## 3. Bausteine
@@ -158,6 +159,8 @@ global auf Elemente.
 - **07.12.2026:** Einwilligungen im Onboarding sind Schalter wie in iOS.
 - **07.12.2026:** Die Entwürfe „Clubhaus“ und „Stitch“ sind gelöscht; Maßstab
   ist diese Datei.
+- **10.12.2026:** „Thekengeräte“ steht in den Einstellungen unter „Verein“
+  nach „Rollen & Zugang“, nicht unter „System“ (#249).
 - **10.12.2026:** Der Umschalter steht am Telefon (bis 767 px) oben auf der
   Kontoseite (`.konto-umschalter`), am Rechner nur in der Seitenleiste.
   Kündigen und Konto löschen teilen sich eine Seite; der Eintrag im Konto
