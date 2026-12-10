@@ -1,7 +1,9 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { translateDbError } from "@tcm/core";
+import {
+  forderungAkteLesen, translateDbError, type Enums, type ForderungAkte, type Json,
+} from "@tcm/core";
 import { createServerSupabase } from "@/lib/supabase/server";
 
 export interface AktionsErgebnis {
@@ -10,9 +12,9 @@ export interface AktionsErgebnis {
 }
 
 /**
- * Auf charges, fee_types und fee_prices gibt es nur `grant select` - auch für
- * Admins. Alles Schreibende läuft über SECURITY-DEFINER-RPCs, genau wie bei den
- * Plätzen und den Getränken.
+ * Die Verwaltung handelt nie für eine andere Person: alle Aufrufe hier gehen
+ * über createServerSupabase() ohne den Kopf x-tcm-person, die RPCs nennen die
+ * Person als Parameter. Was erlaubt ist, prüft die Datenbank (volle Rechte).
  */
 
 /**
@@ -23,38 +25,52 @@ export interface AktionsErgebnis {
  * schuldet.
  */
 function frisch() {
-  // Mit allen Unterseiten: Erlassen und Abhaken nehmen Posten aus Einzügen.
+  // Mit allen Unterseiten: Zahlung, Erlass und Storno nehmen Posten aus Einzügen.
   revalidatePath("/admin/finanzen", "layout");
   revalidatePath("/admin/getraenke");
   revalidatePath("/konto");
 }
 
+function anzahl(n: number, eins: string, mehr: string): string {
+  return `${n} ${n === 1 ? eins : mehr}`;
+}
+
 // ---------------------------------------------------------------------------
-// Beitragsarten und Preise
+// Beitragsarten und Preise (die Pflege steht in den Einstellungen)
 // ---------------------------------------------------------------------------
 
-export async function beitragsartSpeichern(daten: {
-  id: string | null;
-  code: string;
-  name: string;
-  beschreibung: string;
-}): Promise<AktionsErgebnis> {
+/** Felder, die beitragsart_speichern annimmt; was fehlt, bleibt, wie es ist. */
+export interface BeitragsartDaten {
+  code?: string;
+  name?: string;
+  beschreibung?: string | null;
+  gemeinschaft?: string | null;
+  alter_hoechstens?: number | null;
+  laufzeit_jahre?: number | null;
+  nachfolge_id?: string | null;
+  im_antrag?: boolean;
+  reihenfolge?: number | null;
+}
+
+/** id null legt eine neue Beitragsart an. Der Code lässt sich danach nicht mehr ändern. */
+export async function beitragsartSpeichern(
+  daten: { id: string | null } & BeitragsartDaten,
+): Promise<AktionsErgebnis> {
+  const { id, ...felder } = daten;
+  const angaben = Object.fromEntries(Object.entries(felder).filter(([, w]) => w !== undefined));
   const supabase = await createServerSupabase();
 
-  const { error } = await supabase.rpc("upsert_fee_type", {
+  const { error } = await supabase.rpc("beitragsart_speichern", {
     // Beim Anlegen gibt es noch keine Id; die Funktion nimmt null als
-    // "neu anlegen", der generierte Typ kennt aber nur string.
-    p_id: daten.id as string,
-    p_code: daten.code,
-    p_name: daten.name,
-    p_description: daten.beschreibung,
-    p_sort_order: undefined,
+    // "neu anlegen", der erzeugte Typ kennt aber nur string.
+    p_id: id as string,
+    p_daten: angaben as Json,
   });
 
   if (error) return { ok: false, meldung: translateDbError(error) };
 
   frisch();
-  return { ok: true, meldung: daten.id ? "Beitragsart gespeichert." : "Beitragsart angelegt." };
+  return { ok: true, meldung: id ? "Beitragsart gespeichert." : "Beitragsart angelegt." };
 }
 
 export async function beitragspreisSetzen(daten: {
@@ -64,10 +80,10 @@ export async function beitragspreisSetzen(daten: {
 }): Promise<AktionsErgebnis> {
   const supabase = await createServerSupabase();
 
-  const { error } = await supabase.rpc("set_fee_price", {
-    p_fee_type_id: daten.artId,
-    p_valid_from_year: daten.jahr,
-    p_amount_cents: daten.betragCents,
+  const { error } = await supabase.rpc("beitragspreis_setzen", {
+    p_beitragsart_id: daten.artId,
+    p_gueltig_ab_jahr: daten.jahr,
+    p_betrag_cent: daten.betragCents,
   });
 
   if (error) return { ok: false, meldung: translateDbError(error) };
@@ -76,160 +92,108 @@ export async function beitragspreisSetzen(daten: {
   return { ok: true, meldung: `Preis ab ${daten.jahr} gesetzt.` };
 }
 
-export async function beitragsartUmschalten(
-  id: string,
-  aktiv: boolean,
-): Promise<AktionsErgebnis> {
+export async function beitragsartUmschalten(id: string, aktiv: boolean): Promise<AktionsErgebnis> {
   const supabase = await createServerSupabase();
 
-  const { data, error } = await supabase.rpc("set_fee_type_active", {
-    p_id: id,
-    p_active: aktiv,
-  });
+  const { data, error } = await supabase.rpc("beitragsart_aktiv_setzen", { p_id: id, p_aktiv: aktiv });
 
   if (error) return { ok: false, meldung: translateDbError(error) };
 
   frisch();
 
+  // Die Zahl der laufenden Zuordnungen, die die Art noch tragen.
   const betroffen = typeof data === "number" ? data : 0;
   if (!aktiv && betroffen > 0) {
     return {
       ok: true,
-      meldung: `Beitragsart stillgelegt. ${betroffen} ${
-        betroffen === 1 ? "Mitglied hat sie" : "Mitglieder haben sie"
-      } dieses Jahr noch zugewiesen.`,
+      meldung: `Beitragsart stillgelegt. ${anzahl(betroffen, "Mitgliedschaft trägt", "Mitgliedschaften tragen")} sie noch.`,
     };
   }
-  return {
-    ok: true,
-    meldung: aktiv ? "Beitragsart ist wieder verfügbar." : "Beitragsart stillgelegt.",
-  };
+  return { ok: true, meldung: aktiv ? "Beitragsart ist wieder verfügbar." : "Beitragsart stillgelegt." };
 }
 
 // ---------------------------------------------------------------------------
-// Der Beitragslauf
+// Beiträge und Monatslauf von Hand
 // ---------------------------------------------------------------------------
 
-export async function beitragslaufStarten(daten: {
-  jahr: number;
-  faelligAm: string | null;
-}): Promise<AktionsErgebnis> {
+/**
+ * Den Beitragslauf von Hand anstoßen (beitraege_nachziehen_jetzt). Er läuft
+ * sonst von selbst mit dem Monatslauf; von Hand rechnet er zum heutigen Tag
+ * nach, was fehlt, und ist beliebig oft wiederholbar.
+ */
+export async function beitraegeNachziehen(): Promise<AktionsErgebnis> {
   const supabase = await createServerSupabase();
-
-  const { data, error } = await supabase.rpc("fee_run_execute", {
-    p_year: daten.jahr,
-    p_due_date: daten.faelligAm ?? undefined,
-  });
-
+  const { data, error } = await supabase.rpc("beitraege_nachziehen_jetzt");
   if (error) return { ok: false, meldung: translateDbError(error) };
 
   frisch();
 
   const z = data?.[0];
   const erzeugt = z?.erzeugt ?? 0;
-
   // Null erzeugte Forderungen ist kein Fehler, sondern der Normalfall beim
   // zweiten Klick. Die Meldung sagt das, statt schweigend Erfolg zu melden.
-  if (erzeugt === 0) {
-    return { ok: true, meldung: "Es gab nichts Neues zu erzeugen." };
-  }
-
+  if (erzeugt === 0) return { ok: true, meldung: "Es gab nichts Neues zu berechnen." };
   return {
     ok: true,
-    meldung: `${erzeugt} ${erzeugt === 1 ? "Forderung" : "Forderungen"} erzeugt${
+    meldung: `${anzahl(erzeugt, "Forderung", "Forderungen")} erzeugt${
       (z?.uebersprungen ?? 0) > 0 ? `, ${z!.uebersprungen} bestanden schon` : ""
     }.`,
   };
 }
 
-// ---------------------------------------------------------------------------
-// Der Getränkemonat
-// ---------------------------------------------------------------------------
-
-export async function monatAbrechnen(
-  jahr: number,
-  monat: number,
-  faelligAm: string | null,
-): Promise<AktionsErgebnis> {
+/**
+ * Den Monatslauf von Hand starten (monatslauf_jetzt): schließt den
+ * Getränkemonat, zieht Beiträge nach, legt den automatischen Einzug an und
+ * erinnert, wer kein Mandat hat. Ein zweiter Lauf im selben Monat ändert
+ * nichts.
+ */
+export async function monatslaufStarten(): Promise<AktionsErgebnis> {
   const supabase = await createServerSupabase();
-
-  // Ein Schritt (TCM-66): ein offener vergangener Monat wird geschlossen und
-  // abgerechnet, ein schon geschlossener nur noch abgerechnet.
-  const { data, error } = await supabase.rpc("close_and_charge_billing_period", {
-    p_year: jahr,
-    p_month: monat,
-    p_due_date: faelligAm ?? undefined,
-  });
-
+  const { error } = await supabase.rpc("monatslauf_jetzt");
   if (error) return { ok: false, meldung: translateDbError(error) };
-
   frisch();
   revalidatePath("/verein/getraenke");
+  return { ok: true, meldung: "Der Monatslauf ist durch." };
+}
 
-  const erzeugt = data?.[0]?.erzeugt ?? 0;
-  if (erzeugt === 0) {
-    return { ok: true, meldung: "Monat abgerechnet. Es gab keine neuen Forderungen." };
-  }
-  return {
-    ok: true,
-    meldung: `Monat abgerechnet. ${erzeugt} ${erzeugt === 1 ? "Forderung" : "Forderungen"} erzeugt.`,
-  };
+/**
+ * Früher schloss und rechnete das einen Getränkemonat ab. Das macht jetzt der
+ * Monatslauf für alle vergangenen Monate; Jahr, Monat und Fälligkeit braucht
+ * es nicht mehr. Bleibt, bis GetraenkemonatKarte (W2) monatslaufStarten ruft.
+ */
+export async function monatAbrechnen(..._bisher: unknown[]): Promise<AktionsErgebnis> {
+  return monatslaufStarten();
 }
 
 // ---------------------------------------------------------------------------
-// Vorabankündigung
+// Forderungen
 // ---------------------------------------------------------------------------
 
-export async function forderungErlassen(
-  id: string,
-  grund: string,
-): Promise<AktionsErgebnis> {
-  const supabase = await createServerSupabase();
-
-  const { error } = await supabase.rpc("waive_charge", {
-    p_charge_id: id,
-    p_reason: grund,
-  });
-
-  if (error) return { ok: false, meldung: translateDbError(error) };
-
-  frisch();
-  return { ok: true, meldung: "Die Forderung ist erlassen." };
-}
-
-export async function forderungAbhaken(
-  id: string,
-  vermerk: string,
-): Promise<AktionsErgebnis> {
-  const supabase = await createServerSupabase();
-
-  const { error } = await supabase.rpc("settle_charge_manually", {
-    p_charge_id: id,
-    p_note: vermerk === "" ? undefined : vermerk,
-  });
-
-  if (error) return { ok: false, meldung: translateDbError(error) };
-
-  frisch();
-  return { ok: true, meldung: "Die Forderung ist als bezahlt vermerkt." };
-}
+type Forderungsart = Enums<"forderungsart">;
+/** Wege einer Zahlung von Hand; Lastschrift und Erlass entstehen anders. */
+export type HandWeg = Extract<Enums<"zahlungsweg">, "ueberweisung" | "bar">;
 
 export async function forderungAnlegen(daten: {
-  mitgliedId: string;
-  art: "fee" | "drinks" | "deposit" | "work_duty" | "misc" | "guest";
+  personId: string;
+  art: Exclude<Forderungsart, "schluesselpfand">;
   betragCents: number;
-  beschreibung: string;
-  faelligAm: string | null;
+  bezeichnung: string;
+  /** ISO-Tag; leer heißt heute. */
+  faelligAb?: string | null;
+  zeitraum?: string | null;
 }): Promise<AktionsErgebnis> {
   const supabase = await createServerSupabase();
 
-  const { error } = await supabase.rpc("create_manual_charge", {
-    p_member_id: daten.mitgliedId,
-    p_kind: daten.art,
-    p_amount_cents: daten.betragCents,
-    p_description: daten.beschreibung,
-    p_period_label: undefined,
-    p_due_date: daten.faelligAm ?? undefined,
+  const angaben: Record<string, string> = {};
+  if (daten.faelligAb) angaben.faellig_ab = daten.faelligAb;
+  if (daten.zeitraum) angaben.zeitraum = daten.zeitraum;
+
+  const { error } = await supabase.rpc("forderung_anlegen", {
+    p_person: daten.personId,
+    p_art: daten.art,
+    p_betrag_cent: daten.betragCents,
+    p_bezeichnung: daten.bezeichnung,
+    p_angaben: angaben,
   });
 
   if (error) return { ok: false, meldung: translateDbError(error) };
@@ -238,29 +202,96 @@ export async function forderungAnlegen(daten: {
   return { ok: true, meldung: "Die Forderung ist angelegt." };
 }
 
-// ---------------------------------------------------------------------------
-// Mehrere Forderungen auf einmal (Auswahl in der Liste)
-// ---------------------------------------------------------------------------
-
-/** Alle gewählten als bezahlt vermerken - alle oder keine (settle_charges_manually). */
-export async function forderungenAbhaken(ids: string[]): Promise<AktionsErgebnis> {
+/** Der Verlauf einer Forderung für das Detail rechts (forderung_akte). */
+export async function forderungAkteLaden(
+  id: string,
+): Promise<{ ok: true; akte: ForderungAkte } | { ok: false; meldung: string }> {
   const supabase = await createServerSupabase();
-  const { data, error } = await supabase.rpc("settle_charges_manually", {
-    p_charge_ids: ids,
-    p_note: "von Hand als bezahlt vermerkt",
+  const { data, error } = await supabase.rpc("forderung_akte", { p_forderung: id });
+  if (error) return { ok: false, meldung: translateDbError(error) };
+  return { ok: true, akte: forderungAkteLesen(data) };
+}
+
+/** Das Geld kam per Überweisung oder bar: Zahlung über den vollen Betrag. */
+export async function zahlungErfassen(id: string, weg: HandWeg, notiz?: string): Promise<AktionsErgebnis> {
+  const supabase = await createServerSupabase();
+  const { error } = await supabase.rpc("zahlung_erfassen", {
+    p_forderung: id,
+    p_weg: weg,
+    p_notiz: notiz?.trim() ? notiz.trim() : undefined,
   });
   if (error) return { ok: false, meldung: translateDbError(error) };
   frisch();
-  const n = data ?? ids.length;
-  return { ok: true, meldung: `${n} ${n === 1 ? "Forderung ist" : "Forderungen sind"} als bezahlt vermerkt.` };
+  return { ok: true, meldung: "Die Forderung ist als bezahlt vermerkt." };
 }
 
-/** Alle gewählten mit einem Grund erlassen - alle oder keine (waive_charges). */
-export async function forderungenErlassen(ids: string[], grund: string): Promise<AktionsErgebnis> {
+/** Erlassen: die Forderung bleibt als Beleg und wird nicht mehr eingezogen. */
+export async function forderungErlassen(id: string, grund: string): Promise<AktionsErgebnis> {
   const supabase = await createServerSupabase();
-  const { data, error } = await supabase.rpc("waive_charges", { p_charge_ids: ids, p_reason: grund });
+  const { error } = await supabase.rpc("forderung_erlassen", { p_forderung: id, p_grund: grund });
+  if (error) return { ok: false, meldung: translateDbError(error) };
+  frisch();
+  return { ok: true, meldung: "Die Forderung ist erlassen." };
+}
+
+/** Stornieren: die Forderung war ein Fehler und gilt nicht. */
+export async function forderungStornieren(id: string, grund: string): Promise<AktionsErgebnis> {
+  const supabase = await createServerSupabase();
+  const { error } = await supabase.rpc("forderung_stornieren", { p_forderung: id, p_grund: grund });
+  if (error) return { ok: false, meldung: translateDbError(error) };
+  frisch();
+  return { ok: true, meldung: "Die Forderung ist storniert." };
+}
+
+/**
+ * Eine Rückgabe mit der Folge „Zur Klärung“ auflösen: erneut einziehen,
+ * anders bezahlt (mit Weg) oder stornieren. Gilt für alle Forderungen der
+ * Lastschrift, die noch zur Klärung stehen.
+ */
+export async function rueckgabeAufloesen(
+  rueckgabeId: string,
+  folge: Exclude<Enums<"rueckgabefolge">, "melden">,
+  weg?: HandWeg,
+): Promise<AktionsErgebnis> {
+  const supabase = await createServerSupabase();
+  const { error } = await supabase.rpc("rueckgabe_aufloesen", {
+    p_id: rueckgabeId,
+    p_folge: folge,
+    p_weg: folge === "bezahlt" ? weg : undefined,
+  });
+  if (error) return { ok: false, meldung: translateDbError(error) };
+  frisch();
+  return {
+    ok: true,
+    meldung:
+      folge === "erneut"
+        ? "Geklärt: Der Betrag geht in den nächsten Einzug."
+        : folge === "bezahlt"
+          ? "Geklärt: als bezahlt vermerkt."
+          : "Geklärt: storniert.",
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Mehrere Forderungen auf einmal (Auswahl in der Tabelle)
+// ---------------------------------------------------------------------------
+
+/** Alle gewählten als bezahlt vermerken - alle oder keine (zahlungen_erfassen). */
+export async function zahlungenErfassen(ids: string[], weg: HandWeg): Promise<AktionsErgebnis> {
+  const supabase = await createServerSupabase();
+  const { data, error } = await supabase.rpc("zahlungen_erfassen", { p_forderungen: ids, p_weg: weg });
   if (error) return { ok: false, meldung: translateDbError(error) };
   frisch();
   const n = data ?? ids.length;
-  return { ok: true, meldung: `${n} ${n === 1 ? "Forderung ist" : "Forderungen sind"} erlassen.` };
+  return { ok: true, meldung: `${anzahl(n, "Forderung ist", "Forderungen sind")} als bezahlt vermerkt.` };
+}
+
+/** Alle gewählten mit einem Grund erlassen - alle oder keine (forderungen_erlassen). */
+export async function forderungenErlassen(ids: string[], grund: string): Promise<AktionsErgebnis> {
+  const supabase = await createServerSupabase();
+  const { data, error } = await supabase.rpc("forderungen_erlassen", { p_forderungen: ids, p_grund: grund });
+  if (error) return { ok: false, meldung: translateDbError(error) };
+  frisch();
+  const n = data ?? ids.length;
+  return { ok: true, meldung: `${anzahl(n, "Forderung ist", "Forderungen sind")} erlassen.` };
 }

@@ -1,35 +1,53 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
-import { CHARGE_KIND_LABEL, CHARGE_KINDS, formatCents, type ChargeKind } from "@tcm/core";
-import { forderungAbhaken, forderungenAbhaken, forderungenErlassen, forderungErlassen } from "@/app/admin/finanzen/aktionen";
-import type { ForderungZeile } from "@/components/ForderungsListe";
+import Link from "next/link";
+import { useEffect, useMemo, useState, useTransition } from "react";
+import {
+  CHARGE_KIND_LABEL, CHARGE_KINDS, FORDERUNGSSTAND, LASTSCHRIFTSTAND, RUECKGABEFOLGE, ZAHLUNGSWEG,
+  beschriftung, formatCents, isoDateLabel,
+  type ForderungAkte, type ForderungUebersichtZeile, type ForderungVerlaufEintrag, type Forderungsart,
+  type Forderungsstand,
+} from "@tcm/core";
+import {
+  forderungAkteLaden, forderungenErlassen, forderungErlassen, forderungStornieren, rueckgabeAufloesen,
+  zahlungenErfassen, zahlungErfassen, type HandWeg,
+} from "@/app/admin/finanzen/aktionen";
 import { Rueckmeldung } from "@/components/Rueckmeldung";
 
-const STAND: Record<ForderungZeile["status"], { text: string; ton: string }> = {
-  open: { text: "Offen", ton: "gelb" },
-  notified: { text: "Angekündigt", ton: "blau" },
-  submitted: { text: "Im Einzug", ton: "blau" },
-  settled: { text: "Bezahlt", ton: "gruen" },
-  returned: { text: "Rückläufer", ton: "rot" },
-  waived: { text: "Erlassen", ton: "grau" },
-};
+/** Die Stände in der Reihenfolge der Auswahl. */
+export const STAENDE: readonly Forderungsstand[] = [
+  "offen", "angekuendigt", "im_einzug", "ruecklaeufer", "zur_klaerung", "bezahlt", "erlassen", "storniert",
+];
 
 /** Rückläufer und offene Posten zuerst (Board Finanzen). */
-const RANG: Record<ForderungZeile["status"], number> = { returned: 0, open: 1, notified: 2, submitted: 3, settled: 4, waived: 5 };
-
-const KURZ = new Intl.DateTimeFormat("de-DE", { day: "2-digit", month: "2-digit", timeZone: "Europe/Berlin" });
-const LANG = new Intl.DateTimeFormat("de-DE", { day: "numeric", month: "long", timeZone: "Europe/Berlin" });
-
-const offen = (f: ForderungZeile) => f.status === "open" || f.status === "notified" || f.status === "returned";
-const jahrVon = (f: ForderungZeile) => (f.due_date ?? f.created_at).slice(0, 4);
+const RANG: Record<string, number> = {
+  zur_klaerung: 0, ruecklaeufer: 0, offen: 1, angekuendigt: 2, im_einzug: 3, bezahlt: 4, erlassen: 5, storniert: 6,
+};
 
 /**
- * Alle Forderungen als Tabelle mit Suche, Art und Zeitraum (Board Finanzen).
- * Ein Klick öffnet rechts den Verlauf der Forderung und „Wie geht es weiter?“
- * mit den beiden Handgriffen, die es gibt: als bezahlt vermerken (für
- * Überweiser) und erlassen. Ein Rückläufer kommt ohne Zutun als eigene Gruppe
- * in den nächsten Einzug.
+ * Wo sich von Hand noch etwas tun lässt: offen, angekündigt (die Forderung
+ * wird aus dem Entwurf genommen), Rückläufer und Klärung. Im Einzug, bezahlt,
+ * erlassen und storniert nicht; das prüft die Datenbank noch einmal.
+ */
+const HANDGRIFF = new Set<string>(["offen", "angekuendigt", "ruecklaeufer", "zur_klaerung"]);
+const handgriff = (f: { stand: string }) => HANDGRIFF.has(f.stand);
+
+const KURZ = new Intl.DateTimeFormat("de-DE", { day: "2-digit", month: "2-digit", timeZone: "Europe/Berlin" });
+const LANG = new Intl.DateTimeFormat("de-DE", { day: "numeric", month: "long", year: "numeric", timeZone: "Europe/Berlin" });
+
+const jahrVon = (f: ForderungUebersichtZeile) => f.faellig_ab.slice(0, 4);
+const stand = (wert: string) => beschriftung(FORDERUNGSSTAND, wert);
+const artText = (art: string) => CHARGE_KIND_LABEL[art as Forderungsart] ?? art;
+/** Ein Tag (ISO) oder Zeitstempel als „18. November 2026“. */
+const tag = (d: string) => LANG.format(new Date(d.length === 10 ? `${d}T12:00:00Z` : d));
+
+/**
+ * Alle Forderungen als Tabelle mit Suche, Art, Stand und Zeitraum (Board
+ * Finanzen, forderungen_uebersicht). Ein Klick öffnet rechts den Verlauf
+ * (forderung_akte) und „Wie geht es weiter?“: als bezahlt vermerken (für
+ * Überweiser), erlassen, stornieren; bei einer Klärung auch erneut einziehen.
+ * Ein Rückläufer mit der Folge „Erneut einziehen“ geht ohne Zutun in den
+ * nächsten Einzug.
  *
  * Mit den Kästchen lassen sich mehrere wählen: als bezahlt vermerken und
  * erlassen gehen dann in einem Zug (alle oder keine), Exportieren nimmt genau
@@ -38,15 +56,17 @@ const jahrVon = (f: ForderungZeile) => (f.due_date ?? f.created_at).slice(0, 4);
 export function ForderungsTabelle({
   forderungen, jahr, artVorwahl, standVorwahl,
 }: {
-  forderungen: ForderungZeile[];
+  forderungen: ForderungUebersichtZeile[];
   jahr: number;
-  artVorwahl?: ChargeKind | null;
+  artVorwahl?: Forderungsart | null;
   standVorwahl?: string;
 }) {
   const [suche, setSuche] = useState("");
   const [art, setArt] = useState<string>(artVorwahl ?? "");
-  const [stand, setStand] = useState<string>(standVorwahl ?? "");
-  const [zeitraum, setZeitraum] = useState<string>(String(jahr));
+  const [standFilter, setStandFilter] = useState<string>(standVorwahl ?? "");
+  // Eine Vorwahl des Stands (aus Kennzahl oder Aufgabe) zeigt alle Jahre,
+  // sonst fiele ein Rückläufer aus dem Vorjahr aus der Ansicht.
+  const [zeitraum, setZeitraum] = useState<string>(standVorwahl ? "" : String(jahr));
   const [gewaehlt, setGewaehlt] = useState<string | null>(null);
   const [markiert, setMarkiert] = useState<Set<string>>(new Set());
   const [stapelMeldung, setStapelMeldung] = useState<string | null>(null);
@@ -58,10 +78,10 @@ export function ForderungsTabelle({
   const sichtbar = useMemo(() => {
     const s = suche.trim().toLowerCase();
     return forderungen
-      .filter((f) => (!art || f.kind === art) && (!stand || f.status === stand) && (!zeitraum || jahrVon(f) === zeitraum))
-      .filter((f) => !s || `${f.member_name} ${f.description}`.toLowerCase().includes(s))
-      .sort((a, b) => RANG[a.status] - RANG[b.status] || (b.due_date ?? "").localeCompare(a.due_date ?? ""));
-  }, [forderungen, suche, art, stand, zeitraum]);
+      .filter((f) => (!art || f.art === art) && (!standFilter || f.stand === standFilter) && (!zeitraum || jahrVon(f) === zeitraum))
+      .filter((f) => !s || `${f.person} ${f.zahler} ${f.bezeichnung}`.toLowerCase().includes(s))
+      .sort((a, b) => (RANG[a.stand] ?? 9) - (RANG[b.stand] ?? 9) || b.faellig_ab.localeCompare(a.faellig_ab));
+  }, [forderungen, suche, art, standFilter, zeitraum]);
   const auswahl = forderungen.find((f) => f.id === gewaehlt) ?? null;
 
   // Nur was in der Ansicht steht, zählt zur Auswahl.
@@ -76,11 +96,11 @@ export function ForderungsTabelle({
     });
   }
 
-  function csv(zeilenAuswahl: ForderungZeile[] = sichtbar) {
-    const zeilen = [["Mitglied", "Wofür", "Art", "Fällig", "Betrag", "Stand", "Mandat"]].concat(
+  function csv(zeilenAuswahl: ForderungUebersichtZeile[] = sichtbar) {
+    const zeilen = [["Person", "Zahler", "Wofür", "Art", "Fällig ab", "Betrag", "Stand", "Mandat"]].concat(
       zeilenAuswahl.map((f) => [
-        f.member_name, f.description, CHARGE_KIND_LABEL[f.kind], f.due_date ?? "",
-        (f.amount_cents / 100).toFixed(2).replace(".", ","), STAND[f.status].text, f.hat_mandat ? "ja" : "nein",
+        f.person, f.zahler, f.bezeichnung, artText(f.art), f.faellig_ab,
+        (f.betrag_cent / 100).toFixed(2).replace(".", ","), stand(f.stand).bezeichnung, f.hat_mandat ? "ja" : "nein",
       ]),
     );
     const text = zeilen.map((z) => z.map((w) => `"${String(w).replace(/"/g, '""')}"`).join(";")).join("\n");
@@ -109,9 +129,9 @@ export function ForderungsTabelle({
           </label>
           <label className="fz-wahl">
             <span>Stand:</span>
-            <select value={stand} onChange={(e) => setStand(e.target.value)} aria-label="Stand">
+            <select value={standFilter} onChange={(e) => setStandFilter(e.target.value)} aria-label="Stand">
               <option value="">alle</option>
-              {(Object.keys(STAND) as ForderungZeile["status"][]).map((s) => <option key={s} value={s}>{STAND[s].text}</option>)}
+              {STAENDE.map((s) => <option key={s} value={s}>{FORDERUNGSSTAND[s].bezeichnung}</option>)}
             </select>
           </label>
           <label className="fz-wahl">
@@ -141,38 +161,43 @@ export function ForderungsTabelle({
                     onChange={() => setMarkiert(alleMarkiert ? new Set() : new Set(sichtbar.map((f) => f.id)))}
                   />
                 </th>
-                <th>Mitglied</th><th>Wofür</th><th className="zahl">Betrag</th><th className="zahl">Stand</th>
+                <th>Person</th><th>Wofür</th><th className="zahl">Betrag</th><th className="zahl">Stand</th>
               </tr>
             </thead>
             <tbody>
-              {sichtbar.map((f) => (
-                <tr
-                  key={f.id}
-                  aria-selected={f.id === gewaehlt}
-                  onClick={() => setGewaehlt(f.id === gewaehlt ? null : f.id)}
-                >
-                  <td className="fz-haken" onClick={(e) => e.stopPropagation()}>
-                    <input
-                      type="checkbox"
-                      aria-label={`${f.member_name}, ${f.description} auswählen`}
-                      checked={markiert.has(f.id)}
-                      onChange={() => { setStapelMeldung(null); umschalten(f.id); }}
-                    />
-                  </td>
-                  <td>
-                    <button type="button" className="fz-name" aria-label={`${f.member_name}, ${f.description} öffnen`}>
-                      <b>{f.member_name}</b>
-                    </button>
-                    <small className={f.hat_mandat ? undefined : "ohne"}>{f.hat_mandat ? "Mandat gültig" : "kein Mandat"}</small>
-                  </td>
-                  <td>
-                    <span>{f.description}</span>
-                    <small>{f.due_date ? `fällig ${KURZ.format(new Date(`${f.due_date}T12:00:00Z`))}` : CHARGE_KIND_LABEL[f.kind]}</small>
-                  </td>
-                  <td className="zahl tnum"><b>{formatCents(f.amount_cents)}</b></td>
-                  <td className="zahl"><span className={`statusmarke ${STAND[f.status].ton}`}>{STAND[f.status].text}</span></td>
-                </tr>
-              ))}
+              {sichtbar.map((f) => {
+                const s = stand(f.stand);
+                return (
+                  <tr
+                    key={f.id}
+                    aria-selected={f.id === gewaehlt}
+                    onClick={() => setGewaehlt(f.id === gewaehlt ? null : f.id)}
+                  >
+                    <td className="fz-haken" onClick={(e) => e.stopPropagation()}>
+                      <input
+                        type="checkbox"
+                        aria-label={`${f.person}, ${f.bezeichnung} auswählen`}
+                        checked={markiert.has(f.id)}
+                        onChange={() => { setStapelMeldung(null); umschalten(f.id); }}
+                      />
+                    </td>
+                    <td>
+                      <button type="button" className="fz-name" aria-label={`${f.person}, ${f.bezeichnung} öffnen`}>
+                        <b>{f.person}</b>
+                      </button>
+                      <small className={f.hat_mandat ? undefined : "ohne"}>
+                        {f.zahlt ? `zahlt ${f.zahlt} · ` : ""}{f.hat_mandat ? "Mandat gültig" : "kein Mandat"}
+                      </small>
+                    </td>
+                    <td>
+                      <span>{f.bezeichnung}</span>
+                      <small>{`${artText(f.art)} · fällig ab ${KURZ.format(new Date(`${f.faellig_ab}T12:00:00Z`))}`}</small>
+                    </td>
+                    <td className="zahl tnum"><b>{formatCents(f.betrag_cent)}</b></td>
+                    <td className="zahl"><span className={`statusmarke ${s.ton}`}>{s.bezeichnung}</span></td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         )}
@@ -192,59 +217,153 @@ export function ForderungsTabelle({
   );
 }
 
-function ForderungDetail({ f, onSchliessen }: { f: ForderungZeile; onSchliessen: () => void }) {
-  const [weg, setWeg] = useState<"weiter" | "bezahlt" | "erlassen">(f.status === "returned" ? "weiter" : "bezahlt");
+type Weg = "weiter" | "erneut" | "bezahlt" | "erlassen" | "storniert";
+
+/** Ein Eintrag aus forderung_akte als Zeile im Verlauf. */
+function verlaufZeile(v: ForderungVerlaufEintrag): { titel: string; text: string; ton: "gruen" | "rot" | "grau" } {
+  const wann = v.datum ? tag(v.datum) : tag(v.zeit);
+  switch (v.art) {
+    case "angelegt":
+      return { titel: "Angelegt", text: tag(v.zeit), ton: "gruen" };
+    case "lastschrift": {
+      const l = beschriftung(LASTSCHRIFTSTAND, v.stand ?? "");
+      return {
+        titel: `Lastschrift · ${l.bezeichnung}`,
+        text: [v.einzugstag ? `Abbuchung ${isoDateLabel(v.einzugstag)}` : null, v.zahler ? `von ${v.zahler}` : null, v.gilt === false ? "nicht mehr dabei" : null]
+          .filter(Boolean).join(" · "),
+        ton: l.ton === "gruen" ? "gruen" : l.ton === "rot" ? "rot" : "grau",
+      };
+    }
+    case "zahlung": {
+      const weg = beschriftung(ZAHLUNGSWEG, v.weg ?? "").bezeichnung;
+      const zurueck = (v.betrag_cent ?? 0) < 0;
+      if (v.weg === "erlass") {
+        return { titel: zurueck ? "Erlass zurückgenommen" : "Erlassen", text: [wann, v.notiz].filter(Boolean).join(" · "), ton: "grau" };
+      }
+      return {
+        titel: zurueck ? "Zahlung zurückgenommen" : "Bezahlt",
+        text: [`${weg}, ${wann}`, v.notiz, v.gebucht_von ? `von ${v.gebucht_von}` : null].filter(Boolean).join(" · "),
+        ton: zurueck ? "rot" : "gruen",
+      };
+    }
+    case "rueckgabe":
+      return {
+        titel: "Zurückgegeben",
+        text: [
+          wann, v.grund,
+          v.folge ? `Folge: ${beschriftung(RUECKGABEFOLGE, v.folge).bezeichnung}` : null,
+          v.aufloesung ? `geklärt: ${beschriftung(RUECKGABEFOLGE, v.aufloesung).bezeichnung}` : null,
+          v.bankgebuehr_cent ? `Bankgebühr ${formatCents(v.bankgebuehr_cent)}` : null,
+        ].filter(Boolean).join(" · "),
+        ton: "rot",
+      };
+    case "storniert":
+      return { titel: "Storniert", text: [tag(v.zeit), v.grund].filter(Boolean).join(" · "), ton: "grau" };
+    default:
+      return { titel: v.art, text: tag(v.zeit), ton: "grau" };
+  }
+}
+
+/** Die Rückgabe, die die Forderung gerade in Klärung hält. */
+function offeneKlaerung(akte: ForderungAkte | null): string | null {
+  const r = [...(akte?.verlauf ?? [])].reverse().find((v) => v.art === "rueckgabe" && v.folge === "melden" && !v.aufloesung);
+  // Beim Eintrag der Rückgabe ist id die Kennung der Rückgabe.
+  return r?.id ?? null;
+}
+
+function ForderungDetail({ f, onSchliessen }: { f: ForderungUebersichtZeile; onSchliessen: () => void }) {
+  const [akte, setAkte] = useState<ForderungAkte | null>(null);
+  const [akteFehler, setAkteFehler] = useState<string | null>(null);
+  const [weg, setWeg] = useState<Weg>(f.stand === "ruecklaeufer" ? "weiter" : f.stand === "zur_klaerung" ? "erneut" : "bezahlt");
+  const [zahlweg, setZahlweg] = useState<HandWeg>("ueberweisung");
   const [grund, setGrund] = useState("");
   const [meldung, setMeldung] = useState<{ ok: boolean; text: string } | null>(null);
   const [laeuft, starte] = useTransition();
-  const tag = (d: string) => LANG.format(new Date(d.length === 10 ? `${d}T12:00:00Z` : d));
+  const s = stand(f.stand);
 
-  const schritte: { titel: string; text: string; ton: "gruen" | "rot" | "grau" }[] = [
-    { titel: "Angelegt", text: [f.period_label, tag(f.created_at)].filter(Boolean).join(", "), ton: "gruen" },
-  ];
-  if (f.notified_at) schritte.push({ titel: "Angekündigt", text: `E-Mail am ${tag(f.notified_at)}`, ton: "gruen" });
-  if (["submitted", "settled", "returned"].includes(f.status)) {
-    schritte.push({ titel: "Eingezogen", text: f.due_date ? `Einzug ${tag(f.due_date)}` : "im Einzug", ton: "gruen" });
-  }
-  if (f.status === "returned") schritte.push({ titel: "Zurückgebucht", text: "Die Bank hat die Lastschrift zurückgegeben.", ton: "rot" });
-  if (f.status === "settled") schritte.push({ titel: "Bezahlt", text: "Das Geld ist auf dem Vereinskonto.", ton: "gruen" });
-  if (f.status === "waived") schritte.push({ titel: "Erlassen", text: "Wird nicht mehr eingezogen.", ton: "grau" });
-  if (f.status === "open" || f.status === "notified") {
-    schritte.push({ titel: "Einzug", text: f.hat_mandat ? `fällig ${f.due_date ? tag(f.due_date) : "beim nächsten Einzug"}` : "Ohne Mandat: braucht eine Überweisung", ton: "grau" });
-  }
+  useEffect(() => {
+    let aktuell = true;
+    forderungAkteLaden(f.id).then((e) => {
+      if (!aktuell) return;
+      if (e.ok) setAkte(e.akte); else setAkteFehler(e.meldung);
+    });
+    return () => { aktuell = false; };
+  }, [f.id]);
+
+  const klaerung = offeneKlaerung(akte);
+  const braucheGrund = weg === "erlassen" || weg === "storniert";
 
   function uebernehmen() {
     if (weg === "weiter") { onSchliessen(); return; }
     starte(async () => {
-      const e = weg === "bezahlt" ? await forderungAbhaken(f.id, "von Hand als bezahlt vermerkt") : await forderungErlassen(f.id, grund);
+      const e =
+        weg === "bezahlt" ? await zahlungErfassen(f.id, zahlweg, "von Hand als bezahlt vermerkt")
+        : weg === "erlassen" ? await forderungErlassen(f.id, grund)
+        : weg === "storniert" ? await forderungStornieren(f.id, grund)
+        : klaerung ? await rueckgabeAufloesen(klaerung, "erneut")
+        : { ok: false, meldung: "Die Rückgabe zu dieser Forderung ließ sich nicht finden." };
       setMeldung({ ok: e.ok, text: e.meldung });
     });
   }
 
   return (
-    <aside className="fz-detail" aria-label={`Forderung von ${f.member_name}`}>
+    <aside className="fz-detail" aria-label={`Forderung von ${f.person}`}>
       <div className="fz-detail-kopf">
-        <span className={`statusmarke ${STAND[f.status].ton}`}>{STAND[f.status].text}</span>
+        <span className={`statusmarke ${s.ton}`}>{s.bezeichnung}</span>
         <button type="button" className="fz-zu" aria-label="Schließen" onClick={onSchliessen}>×</button>
       </div>
-      <p className="fz-betrag tnum">{formatCents(f.amount_cents)}</p>
-      <p className="fz-wofuer">{f.description} · <a href={`/admin/mitglieder/${f.member_id}`}>{f.member_name}</a></p>
+      <p className="fz-betrag tnum">{formatCents(f.betrag_cent)}</p>
+      <p className="fz-wofuer">
+        {f.bezeichnung} · <Link href={`/admin/mitglieder/${f.person_id}`}>{f.person}</Link>
+        {f.zahler_id !== f.person_id && <> · zahlt <Link href={`/admin/mitglieder/${f.zahler_id}`}>{f.zahler}</Link></>}
+      </p>
 
-      <ol className="fz-verlauf" aria-label="Verlauf">
-        {schritte.map((s) => (
-          <li key={s.titel} className={s.ton}><b>{s.titel}</b><small>{s.text}</small></li>
-        ))}
-      </ol>
+      {akteFehler ? (
+        <div className="hinweis fehler" role="alert">{akteFehler}</div>
+      ) : (
+        <ol className="fz-verlauf" aria-label="Verlauf" aria-busy={akte === null}>
+          {(akte?.verlauf ?? []).map((v, i) => {
+            const z = verlaufZeile(v);
+            return <li key={`${v.art}-${v.id ?? i}`} className={z.ton}><b>{z.titel}</b><small>{z.text}</small></li>;
+          })}
+          {akte && handgriff(f) && (
+            <li className="grau">
+              <b>Einzug</b>
+              <small>
+                {f.einzugstag
+                  ? `Abbuchung am ${isoDateLabel(f.einzugstag)}`
+                  : f.stand === "zur_klaerung"
+                    ? "Wartet auf die Klärung"
+                    : f.hat_mandat ? "geht mit dem nächsten Einzug mit" : "Ohne Mandat: wartet, bis ein Mandat da ist"}
+              </small>
+            </li>
+          )}
+        </ol>
+      )}
+
+      {f.storno_grund && f.stand === "storniert" && <p className="fz-hinweis">Grund: {f.storno_grund}</p>}
+      {f.stand === "im_einzug" && (
+        <p className="fz-hinweis">
+          Diese Forderung steckt in einer eingereichten Lastschrift. Ändern lässt sie sich erst, wenn die
+          Lastschrift eingezogen oder zurückgegeben ist.
+        </p>
+      )}
 
       {meldung && <Rueckmeldung meldung={meldung} />}
 
-      {offen(f) && !meldung?.ok && (
-        <fieldset className={`fz-weiter ${f.status === "returned" ? "rot" : ""}`}>
+      {handgriff(f) && !meldung?.ok && (
+        <fieldset className={`fz-weiter ${f.stand === "ruecklaeufer" || f.stand === "zur_klaerung" ? "rot" : ""}`}>
           <legend>Wie geht es weiter?</legend>
-          {f.status === "returned" && (
+          {f.stand === "ruecklaeufer" && (
             <label className={weg === "weiter" ? "an" : undefined}>
               <input type="radio" name="weg" checked={weg === "weiter"} onChange={() => setWeg("weiter")} />
-              <span><b>Im nächsten Einzug erneut</b><small>Kommt automatisch in den nächsten Einzug</small></span>
+              <span><b>Im nächsten Einzug erneut</b><small>Kommt von selbst in den nächsten Einzug</small></span>
+            </label>
+          )}
+          {f.stand === "zur_klaerung" && (
+            <label className={weg === "erneut" ? "an" : undefined}>
+              <input type="radio" name="weg" checked={weg === "erneut"} onChange={() => setWeg("erneut")} disabled={!klaerung} />
+              <span><b>Im nächsten Einzug erneut</b><small>Klärt die Rückgabe für alle Forderungen der Lastschrift</small></span>
             </label>
           )}
           <label className={weg === "bezahlt" ? "an" : undefined}>
@@ -255,15 +374,28 @@ function ForderungDetail({ f, onSchliessen }: { f: ForderungZeile; onSchliessen:
             <input type="radio" name="weg" checked={weg === "erlassen"} onChange={() => setWeg("erlassen")} />
             <span><b>Erlassen</b><small>Die Forderung wird geschlossen, bleibt aber als Beleg</small></span>
           </label>
-          {f.status === "notified" && weg !== "weiter" && (
+          <label className={weg === "storniert" ? "an" : undefined}>
+            <input type="radio" name="weg" checked={weg === "storniert"} onChange={() => setWeg("storniert")} />
+            <span><b>Stornieren</b><small>Die Forderung war ein Fehler und gilt nicht</small></span>
+          </label>
+          {f.stand === "angekuendigt" && weg !== "weiter" && weg !== "erneut" && (
             <p className="fz-hinweis">Steckt die Forderung in einem Einzug ohne Bankdatei, wird sie dort herausgenommen.</p>
           )}
-          {weg === "erlassen" && (
-            <input className="fz-grund" value={grund} onChange={(e) => setGrund(e.target.value)} placeholder="Grund, z. B. Austritt" aria-label="Grund" />
+          {weg === "bezahlt" && (
+            <select className="fz-grund" value={zahlweg} onChange={(e) => setZahlweg(e.target.value as HandWeg)} aria-label="Wie bezahlt">
+              <option value="ueberweisung">{ZAHLUNGSWEG.ueberweisung.bezeichnung}</option>
+              <option value="bar">{ZAHLUNGSWEG.bar.bezeichnung}</option>
+            </select>
+          )}
+          {braucheGrund && (
+            <input
+              className="fz-grund" value={grund} onChange={(e) => setGrund(e.target.value)}
+              placeholder={weg === "erlassen" ? "Grund, z. B. Austritt" : "Grund, z. B. doppelt angelegt"} aria-label="Grund"
+            />
           )}
           <button data-laden
             type="button" className="knopf haupt breit"
-            disabled={laeuft || (weg === "erlassen" && grund.trim() === "")}
+            disabled={laeuft || (braucheGrund && grund.trim() === "") || (weg === "erneut" && !klaerung)}
             onClick={uebernehmen}
           >
             Übernehmen
@@ -275,27 +407,28 @@ function ForderungDetail({ f, onSchliessen }: { f: ForderungZeile; onSchliessen:
 }
 
 /**
- * Leiste unter der Tabelle, sobald etwas ausgewählt ist. Abhaken und Erlassen
- * gehen nur bei offenen Posten (offen, angekündigt, Rückläufer); was schon
- * bezahlt, erlassen oder im Einzug ist, wird übersprungen und so benannt.
+ * Leiste unter der Tabelle, sobald etwas ausgewählt ist. Bezahlt und Erlassen
+ * gehen nur, wo sich von Hand etwas tun lässt (offen, angekündigt,
+ * Rückläufer, Klärung); der Rest wird übersprungen und so benannt.
  */
 function StapelLeiste({ zeilen, onExport, onFertig }: {
-  zeilen: ForderungZeile[];
+  zeilen: ForderungUebersichtZeile[];
   onExport: () => void;
   onFertig: (meldung: string) => void;
 }) {
   const [erlassen, setErlassen] = useState(false);
   const [grund, setGrund] = useState("");
+  const [zahlweg, setZahlweg] = useState<HandWeg>("ueberweisung");
   const [meldung, setMeldung] = useState<{ ok: boolean; text: string } | null>(null);
   const [laeuft, starte] = useTransition();
-  const moeglich = zeilen.filter(offen);
+  const moeglich = zeilen.filter(handgriff);
   const uebersprungen = zeilen.length - moeglich.length;
-  const summe = zeilen.reduce((s, f) => s + f.amount_cents, 0);
+  const summe = zeilen.reduce((s, f) => s + f.betrag_cent, 0);
   const ids = moeglich.map((f) => f.id);
 
   function ausfuehren(was: "bezahlt" | "erlassen") {
     starte(async () => {
-      const r = was === "bezahlt" ? await forderungenAbhaken(ids) : await forderungenErlassen(ids, grund);
+      const r = was === "bezahlt" ? await zahlungenErfassen(ids, zahlweg) : await forderungenErlassen(ids, grund);
       setMeldung({ ok: r.ok, text: r.meldung });
       if (r.ok) { setErlassen(false); setGrund(""); onFertig(r.meldung); }
     });
@@ -306,7 +439,7 @@ function StapelLeiste({ zeilen, onExport, onFertig }: {
       <p className="fz-stapel-zahl">
         <span><b>{zeilen.length} ausgewählt</b> · <span className="tnum">{formatCents(summe)}</span></span>
         {uebersprungen > 0 && (
-          <small>{uebersprungen} {uebersprungen === 1 ? "ist" : "sind"} nicht mehr offen und {uebersprungen === 1 ? "bleibt" : "bleiben"} beim Abhaken und Erlassen außen vor</small>
+          <small>{uebersprungen} {uebersprungen === 1 ? "ist" : "sind"} nicht mehr offen und {uebersprungen === 1 ? "bleibt" : "bleiben"} beim Bezahlen und Erlassen außen vor</small>
         )}
       </p>
       {meldung && <Rueckmeldung meldung={meldung} />}
@@ -320,6 +453,10 @@ function StapelLeiste({ zeilen, onExport, onFertig }: {
         </div>
       ) : (
         <div className="fz-stapel-knoepfe">
+          <select className="fz-grund" value={zahlweg} onChange={(e) => setZahlweg(e.target.value as HandWeg)} aria-label="Wie bezahlt">
+            <option value="ueberweisung">{ZAHLUNGSWEG.ueberweisung.bezeichnung}</option>
+            <option value="bar">{ZAHLUNGSWEG.bar.bezeichnung}</option>
+          </select>
           <button data-laden type="button" className="knopf leise" disabled={laeuft || ids.length === 0} onClick={() => ausfuehren("bezahlt")}>
             Als bezahlt vermerken
           </button>
