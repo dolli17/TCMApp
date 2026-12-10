@@ -480,6 +480,8 @@ test.describe("W13 Startseite", () => {
     const karte = page.locator("a.termin-karte");
     await expect(karte.locator(".termin-fuer")).toHaveText("Kai, Lina");
     await expect(karte).toContainText("Platz 3");
+    // Gebucht hat nur Kai: der Hinweis nennt ihn allein, nicht beide.
+    await expect(karte.locator(".dein-marker")).toHaveText("Kai hat gebucht");
     // Eva ist kein Mitglied: buchen kann sie nur über den Umschalter.
     await expect(page.getByText("Plätze buchen und Getränke eintragen können nur Mitglieder.")).toBeVisible();
 

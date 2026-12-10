@@ -47,10 +47,7 @@ export default async function ProfilSeite() {
       {fuerKind && profil && (
         <Gruppe kopf={`Zugang für ${profil.vorname}`} id="h-kind-zugang" als="div">
           {profil.hat_zugang ? (
-            <>
-              <p className="beschreibung">{profil.vorname} hat einen eigenen Zugang zur App.</p>
-              <ZugangPausieren vorname={profil.vorname} pausiert={Boolean(profil.zugang_pausiert_am)} />
-            </>
+            <ZugangPausieren vorname={profil.vorname} pausiert={Boolean(profil.zugang_pausiert_am)} />
           ) : (
             <Stammdatenkarte
               titel={`Zugang für ${profil.vorname}`}

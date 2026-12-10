@@ -192,6 +192,7 @@ export default async function Start() {
                 <TerminKarte
                   t={erster} jetzt={jetzt} kickerWann={kickerWann} ich={terminInitialen(erster.person)}
                   fuer={terminNamen(erster)} wechselZu={wechsel(erster.person)}
+                  gebucht={erster.person.selbst ? "Du hast gebucht" : `${erster.person.vorname} hat gebucht`}
                 />
                 {weitere.length > 0 && (
                   <Link href="/plan/spiele" className="weitere-termine">
@@ -391,11 +392,13 @@ function eventsImKreis(
 }
 
 /** Der nächste Termin als hellblaue Karte (Board Start, HomeBildschirm.swift); für ein Kind mit seinem Namen. */
-function TerminKarte({ t, jetzt, kickerWann, ich, fuer, wechselZu }: {
+function TerminKarte({ t, jetzt, kickerWann, ich, fuer, wechselZu, gebucht }: {
   t: Termin; jetzt: Date; kickerWann?: string; ich: string;
   /** Name(n) der Vertretenen, denen der Termin gehört; null bei einem eigenen */
   fuer: string | null;
   wechselZu: string | null;
+  /** „Du hast gebucht“ oder „Kai hat gebucht“: die Person, aus deren Liste der Termin kommt (bin_bucher gilt für sie). */
+  gebucht: string;
 }) {
   const mit = mitNamen(t);
   const beginn = new Date(t.beginn).getTime();
@@ -427,8 +430,8 @@ function TerminKarte({ t, jetzt, kickerWann, ich, fuer, wechselZu }: {
             {mit.slice(0, 3).map((n) => <span key={n} className="avatar-klein">{initialen(n)}</span>)}
           </span>
         )}
-        <span className="termin-mit">{mitText(t, fuer)}</span>
-        {t.bin_bucher && mit.length > 0 && <span className="dein-marker">{fuer ? `${fuer} hat gebucht` : "Du hast gebucht"}</span>}
+        <span className="termin-mit">{mitText(t, gebucht)}</span>
+        {t.bin_bucher && mit.length > 0 && <span className="dein-marker">{gebucht}</span>}
       </span>
     </TerminLink>
   );
@@ -468,10 +471,10 @@ function mitNamen(t: { spieler: string[]; bucher_name: string | null }): string[
   return t.spieler.filter((p) => p && p !== t.bucher_name);
 }
 
-function mitText(t: { spieler: string[]; bucher_name: string | null; bin_bucher: boolean }, fuer: string | null): string {
+function mitText(t: { spieler: string[]; bucher_name: string | null; bin_bucher: boolean }, gebucht: string): string {
   const mit = mitNamen(t);
   if (mit.length > 0) return `mit ${mit.join(", ")}`;
-  if (t.bin_bucher) return fuer ? `${fuer} hat gebucht` : "Du hast gebucht";
+  if (t.bin_bucher) return gebucht;
   return `von ${t.bucher_name ?? "jemandem"}`;
 }
 
