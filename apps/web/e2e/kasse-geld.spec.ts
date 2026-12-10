@@ -74,17 +74,21 @@ async function beitragsartBereitstellen(page: Page): Promise<boolean> {
   return neu;
 }
 
-/** Einem Mitglied für ein Jahr eine Beitragsart zuordnen (Mitglied › Beiträge). */
-async function beitragZuordnen(page: Page, adresse: string, jahr: number, art: RegExp) {
-  await page.goto(`${adresse}?teil=beitraege&jahr=${jahr}`);
+/**
+ * Einem neuen Mitglied eine Beitragsart zuordnen (Mitglied › Beitrag). Seit
+ * dem Umbau gilt die erste Art ab dem Beginn der Mitgliedschaft und nicht
+ * mehr je Jahr (beitragsart_zuordnen).
+ */
+async function beitragZuordnen(page: Page, adresse: string, art: RegExp) {
+  await page.goto(`${adresse}?teil=beitraege`);
   const karte = page.locator('section[aria-label="Beitragsarten"]');
-  await expect(karte.getByRole("heading", { name: `Beiträge ${jahr}` })).toBeVisible();
+  await expect(karte.getByRole("heading", { name: "Beitrag", exact: true })).toBeVisible();
   await karte.getByRole("button", { name: "Beitragsart zuordnen" }).click();
   const auswahl = karte.getByLabel("Beitragsart");
   const wert = await auswahl.locator("option", { hasText: art }).first().getAttribute("value");
   await auswahl.selectOption(wert!);
-  await karte.getByRole("button", { name: "Zuordnen" }).click();
-  await expect(erfolgIn(karte)).toContainText("zugeordnet", { timeout: 20_000 });
+  await karte.getByRole("button", { name: "Speichern" }).click();
+  await expect(erfolgIn(karte)).toContainText("Beitragsart zugeordnet.", { timeout: 20_000 });
 }
 
 /** Eine Gläubiger-IBAN, falls keine gesetzt ist: ohne sie entsteht keine Bankdatei. Der Seed setzt eine. */
@@ -169,7 +173,7 @@ test.describe("Kasse: Beitragsarten und Jahresbeiträge", () => {
     const jahr = diesesJahr();
     await anmelden(page, NUTZER.admin);
     const adresse = await mitgliedAnlegen(page, nachname);
-    await beitragZuordnen(page, adresse, jahr, /Erwachsener/);
+    await beitragZuordnen(page, adresse, /Erwachsener/);
 
     // Die Karte nennt, was zum heutigen Tag fehlt, und fragt mit Anzahl und Summe nach.
     await page.goto(`/admin/finanzen?abschnitt=beitraege&jahr=${jahr}`);
@@ -238,32 +242,38 @@ test.describe("Arbeitsdienst", () => {
     await page.goto(`/admin/einstellungen/arbeitsdienst?jahr=${jahr}`);
     const karte = page.getByRole("region", { name: `Soll je Beitragsart ${jahr}` });
     const leiste = karte.getByRole("region", { name: "Ungespeicherte Änderungen" });
-    // Die erste Beitragsart wird gespeichert, die Test-Beitragsart danach scheitert (über 200 Stunden).
-    const erste = karte.getByRole("spinbutton").first();
-    test.skip((await erste.getAttribute("aria-label")) === `Soll-Stunden für ${ART.name}`, "Test-Beitragsart steht vorn");
+    // Gespeichert wird in der Reihenfolge der Liste: die erste Beitragsart
+    // gelingt, die letzte scheitert danach (über 200 Stunden). Welche Arten
+    // das sind, hängt vom Datenstand ab, deshalb nach Lage statt nach Namen.
+    const felder = karte.getByRole("spinbutton");
+    expect(await felder.count()).toBeGreaterThan(1);
+    const erste = felder.first();
+    const letzte = felder.last();
+    const letzteArt = (await letzte.getAttribute("aria-label"))!.replace("Soll-Stunden für ", "");
     const vorher = await erste.inputValue();
     await erste.fill(String(Number(vorher) + 0.5));
-    await sollFeld(page, jahr).evaluate((el) => el.removeAttribute("max"));
-    await sollFeld(page, jahr).fill("300");
+    await letzte.evaluate((el) => el.removeAttribute("max"));
+    await letzte.fill("300");
     await leiste.getByRole("button", { name: "Speichern" }).click();
-    await expect(karte.locator(".hinweis.fehler")).toContainText(`${ART.name}:`, { timeout: 20_000 });
+    await expect(karte.locator(".hinweis.fehler")).toContainText(`${letzteArt}:`, { timeout: 20_000 });
     // Auch nachdem die Seite die gespeicherte erste Beitragsart neu geladen hat
     await page.waitForTimeout(1500);
-    await expect(karte.locator(".hinweis.fehler")).toContainText(`${ART.name}:`);
-    await expect(sollFeld(page, jahr)).toHaveValue("300");
+    await expect(karte.locator(".hinweis.fehler")).toContainText(`${letzteArt}:`);
+    await expect(letzte).toHaveValue("300");
 
-    // Aufräumen: erste Beitragsart zurück, die Test-Beitragsart unverändert
+    // Aufräumen: erste Beitragsart zurück, die letzte blieb unverändert
     await page.goto(`/admin/einstellungen/arbeitsdienst?jahr=${jahr}`);
     await erste.fill(vorher);
     await leiste.getByRole("button", { name: "Speichern" }).click();
     await expect(erfolg(page)).toBeVisible({ timeout: 20_000 });
   });
 
-  test("Soll-Stunden setzen, Einsatz eintragen, Vorjahr abrechnen", async ({ page }) => {
+  test("Soll-Stunden setzen, Einsatz eintragen; ein abgerechnetes Jahr bleibt fest", async ({ page }) => {
     test.setTimeout(150_000);
     const nachname = testName("Dienst");
     const jahr = diesesJahr();
     const vorjahr = jahr - 1;
+    const heute = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Berlin" }).format(new Date());
 
     await anmelden(page, NUTZER.admin);
     await beitragsartBereitstellen(page);
@@ -273,20 +283,25 @@ test.describe("Arbeitsdienst", () => {
     await page.getByRole("link", { name: "Soll je Beitragsart" }).click();
     await expect(page).toHaveURL(new RegExp(`/admin/einstellungen/arbeitsdienst\\?jahr=${jahr}$`));
 
-    // Laufendes Jahr: Soll setzen und wieder auf 0.
-    await sollSetzen(page, jahr, "5");
-    await sollSetzen(page, jahr, "0");
-
-    // Vorjahr
+    // Das Vorjahr rechnet der Seed ab (arbeitsdienst_abrechnen); sein Soll
+    // lässt sich danach nicht mehr ändern, und die Datenbank sagt das.
     await page.goto(`/admin/einstellungen/arbeitsdienst?jahr=${vorjahr}`);
-    if ((await sollFeld(page, vorjahr).inputValue()) !== "6") await sollSetzen(page, vorjahr, "6");
+    const vorjahrKarte = page.getByRole("region", { name: `Soll je Beitragsart ${vorjahr}` });
+    const vorher = await sollFeld(page, vorjahr).inputValue();
+    await sollFeld(page, vorjahr).fill(vorher === "6" ? "7" : "6");
+    await vorjahrKarte.getByRole("region", { name: "Ungespeicherte Änderungen" }).getByRole("button", { name: "Speichern" }).click();
+    await expect(page.getByRole("status").filter({ hasText: `Für ${vorjahr} ist der Arbeitsdienst bereits abgerechnet.` }))
+      .toBeVisible({ timeout: 20_000 });
 
-    // Ein Mitglied mit dieser Beitragsart im Vorjahr schuldet die 6 Stunden.
+    // Laufendes Jahr: Soll setzen. Ein neues Mitglied mit dieser Beitragsart
+    // schuldet die 6 Stunden (im ersten Jahr gilt hier dasselbe Soll).
+    await sollSetzen(page, jahr, "5");
+    await sollSetzen(page, jahr, "6");
     const adresse = await mitgliedAnlegen(page, nachname);
-    await beitragZuordnen(page, adresse, vorjahr, new RegExp(ART.name));
+    await beitragZuordnen(page, adresse, new RegExp(ART.name));
 
-    await page.goto(`/admin/arbeitsdienst?jahr=${vorjahr}&stand=alle&q=${nachname}`);
-    const zeile = zeileIn(page, `Arbeitsdienst ${vorjahr}`, nachname);
+    await page.goto(`/admin/arbeitsdienst?jahr=${jahr}&stand=alle&q=${nachname}`);
+    const zeile = zeileIn(page, `Arbeitsdienst ${jahr}`, nachname);
     await expect(zeile).toContainText("0 / 6 Std");
     await expect(zeile.locator(".betrag")).toHaveText("6 Std");
 
@@ -295,7 +310,7 @@ test.describe("Arbeitsdienst", () => {
     const mitglied = page.getByRole("complementary", { name: /^Arbeitsdienst von / });
     await expect(mitglied).toContainText(nachname);
     await mitglied.getByLabel("Stunden").fill("2");
-    await mitglied.getByLabel("Am").fill(`${vorjahr}-06-14`);
+    await mitglied.getByLabel("Am").fill(heute);
     await mitglied.getByLabel("Was wurde gemacht").fill("ZZTest Platzaufbau");
     await mitglied.getByRole("button", { name: "Eintragen" }).click();
     await expect(erfolg(page)).toHaveText("2 Stunden eingetragen.", { timeout: 20_000 });
@@ -303,41 +318,21 @@ test.describe("Arbeitsdienst", () => {
     await expect(zeile.locator(".betrag")).toHaveText("4 Std");
     await expect(mitglied.getByRole("list", { name: "Einsätze" })).toContainText("ZZTest Platzaufbau");
 
-    // Jahresausgleich: erst die Rückfrage, dann wird aus den vier Stunden eine Forderung.
-    await page.goto(`/admin/arbeitsdienst?jahr=${vorjahr}`);
-    const ausgleich = page.getByRole("region", { name: `Jahresausgleich ${vorjahr}` });
-    const bestaetigen = ausgleich.getByRole("button", { name: /^\d+ Forderung(en)? über [\d.]+,\d\d\s€ erzeugen$/ });
-    await ausgleich.getByRole("button", { name: "Jahr abrechnen …" }).click();
-    await expect(bestaetigen).toBeVisible();
-    await ausgleich.getByRole("button", { name: "Doch nicht" }).click();
-    await expect(bestaetigen).toHaveCount(0);
-    await ausgleich.getByRole("button", { name: "Jahr abrechnen …" }).click();
-    await bestaetigen.click();
-    await expect(erfolg(page)).toContainText(/^\d+ Mitglied(er)? abgerechnet, \d+ Forderung(en)? entstanden\.$/, {
-      timeout: 20_000,
-    });
-    await expect(ausgleich).toContainText(`Für ${vorjahr} ist bereits alles abgerechnet.`);
+    // Das laufende Jahr ist noch nicht abzurechnen; das Band sagt, wann es endet.
+    await page.goto(`/admin/arbeitsdienst?jahr=${jahr}`);
+    await expect(page.getByRole("region", { name: `Jahresausgleich ${jahr}` })).toContainText(`Das Jahr ${jahr} endet in`);
 
-    // Abgerechnet heißt eingefroren: das Mitglied nimmt keinen Einsatz mehr an.
-    await page.goto(`/admin/arbeitsdienst?jahr=${vorjahr}&stand=alle&q=${nachname}`);
-    await expect(zeile.locator(".statusmarke")).toHaveText("abgerechnet");
-    await expect(page.getByRole("complementary", { name: /^Arbeitsdienst von / }).getByRole("button", { name: "Eintragen" })).toHaveCount(0);
-
-    // Die Forderung steht in der Kasse und nennt die fehlenden Stunden.
-    const fenster = await forderungOeffnen(page, { art: "arbeitsdienst", stand: "offen" }, nachname);
-    await expect(fenster).toContainText(`Arbeitsdienst ${vorjahr}: 4 von 6 Stunden nicht geleistet`);
-
-    // Aufräumen: Forderung erlassen, Mitglied archivieren und anonymisieren.
-    await forderungErledigen(fenster, "erlassen");
-    await expect(erfolgIn(fenster)).toContainText("erlassen", { timeout: 20_000 });
+    // Aufräumen: Mitglied beenden, Soll zurück auf 0.
     await mitgliedBeenden(page, adresse, nachname);
+    await sollSetzen(page, jahr, "0");
   });
+
 });
 
 test.describe("Einzug: verwerfen, abbrechen, abschließen", () => {
   test.skip(!NUTZER.admin || !PASSWORT, "Testkonten fehlen in .env.local");
 
-  test("eine Lastschrift verwerfen, den leeren Einzug abbrechen", async ({ page }) => {
+  test("die letzte Lastschrift verwerfen bricht den Einzug ab", async ({ page }) => {
     const beschreibung = `ZZTest Sonstiges Entfernen ${Date.now().toString().slice(-6)}`;
     await anmelden(page, NUTZER.admin);
     await forderungAnlegen(page, { mitglied: ZAHLERIN, art: "sonstiges", betrag: "11,30", beschreibung });
@@ -350,9 +345,9 @@ test.describe("Einzug: verwerfen, abbrechen, abschließen", () => {
       timeout: 20_000,
     });
 
-    // Ein Einzug wird nicht gelöscht, sondern abgebrochen; er bleibt als Beleg stehen.
-    await page.getByRole("button", { name: "Einzug abbrechen" }).click();
-    await blatt(page).getByRole("button", { name: "Einzug abbrechen" }).click();
+    // Ein Einzug wird nicht gelöscht, sondern abgebrochen; er bleibt als Beleg
+    // stehen. Seit dem Umbau bricht die Datenbank ihn selbst ab, sobald die
+    // letzte Lastschrift verworfen ist (lastschrift_verwerfen).
     await expect(page.locator(".lauf-arten .statusmarke")).toHaveText("Abgebrochen", { timeout: 20_000 });
 
     // Die Forderung ist wieder da und nicht mehr angekündigt. Aufräumen: erlassen.
@@ -445,7 +440,7 @@ test.describe("Getränkemonat", () => {
     );
   }
 
-  test("Monat in einem Schritt abrechnen, die Forderung steht in der Kasse", async ({ page }) => {
+  test("der Monatslauf rechnet den Monat ab, die Forderung steht in der Kasse", async ({ page }) => {
     const m = testmonat();
     wegraeumen(m);
     // Zwei Entnahmen der Zahlerin mitten im Testmonat. Der Trigger lässt
@@ -469,27 +464,17 @@ test.describe("Getränkemonat", () => {
       await expect(zeile).toContainText("1 Entnahmen · 1 Mitglieder");
       await expect(zeile).toContainText(/3,00\s€/);
 
-      // Ein Knopf statt „Monat schließen“ und „Forderungen erzeugen“ (TCM-66).
-      await zeile.getByRole("button", { name: /Abrechnen$/ }).click();
-      const fenster0 = blatt(page);
-      await expect(fenster0.getByRole("button", { name: "Monat schließen" })).toHaveCount(0);
-      await expect(fenster0.getByRole("button", { name: "Forderungen erzeugen" })).toHaveCount(0);
-      await fenster0.getByRole("button", { name: `${m.name} abrechnen`, exact: true }).click();
-
-      // Erst eine Rückfrage mit Mitgliedern und Summe; Abbrechen rechnet nichts ab.
-      const rueckfrage = page.locator("dialog.rueckfrage-blatt", { hasText: "Mit dem Abrechnen" });
-      await expect(rueckfrage).toContainText("1 Mitglied, 3,00");
-      await expect(rueckfrage).toContainText(
-        `Mit dem Abrechnen nimmt die Theke für ${m.name} nichts mehr an, und für jedes Mitglied entsteht eine Forderung. Abgebucht wird erst mit dem Einzug.`,
+      // Abrechnen ist seit dem Umbau kein Knopf mehr: das tut der nächtliche
+      // Monatslauf (private.getraenke_abrechnen). Bis dahin nennt die Seite
+      // den Monat als nächsten Schritt.
+      await expect(zeile.getByRole("button")).toHaveCount(0);
+      await expect(page.getByRole("region", { name: "Nächster Schritt · Abrechnung" }))
+        .toContainText(`${m.titel} wird abgerechnet`);
+      sqlLokal(
+        "select private.getraenke_abrechnen((now() at time zone 'Europe/Berlin')::date);",
+        "Der Monatslauf ließ sich nicht anstoßen",
       );
-      await rueckfrage.getByRole("button", { name: "Abbrechen" }).click();
-      await expect(rueckfrage).toHaveCount(0);
-      await expect(zeile).not.toContainText("Forderungen");
-
-      await fenster0.getByRole("button", { name: `${m.name} abrechnen`, exact: true }).click();
-      await rueckfrage.getByRole("button", { name: "Ja, abrechnen" }).click();
-      // Bis W2 die Karte auf monatslaufStarten umstellt, meldet der Alias den Monatslauf.
-      await expect(erfolg(page)).toBeVisible({ timeout: 20_000 });
+      await page.reload();
       await expect(zeile).toContainText("1 Forderungen");
 
       // Die Forderung nennt Monat und Entnahmen; als Nächstes steht der Einzug an.
@@ -499,7 +484,7 @@ test.describe("Getränkemonat", () => {
         // Seit dem Umbau wählt ?art= die Art vor (W5); die Karte stellt W2 um.
         new RegExp(`/admin/finanzen/einzuege/neu\\?art=getraenke`),
       );
-      const fenster = await forderungOeffnen(page, { art: "getraenke", stand: "offen" }, `${m.label} (1 Entnahmen)`);
+      const fenster = await forderungOeffnen(page, { art: "getraenke", stand: "offen" }, `Getränke ${m.titel}`);
       await expect(fenster).toContainText(ZAHLERIN);
       await expect(fenster.locator(".fz-betrag")).toHaveText(/3,00\s€/);
     } finally {

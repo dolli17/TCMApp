@@ -6,18 +6,14 @@ import {
   CHARGE_KIND_LABEL, CHARGE_KINDS, FORDERUNGSSTAND, LASTSCHRIFTSTAND, RUECKGABEFOLGE, ZAHLUNGSWEG,
   beschriftung, formatCents, isoDateLabel,
   type ForderungAkte, type ForderungUebersichtZeile, type ForderungVerlaufEintrag, type Forderungsart,
-  type Forderungsstand,
 } from "@tcm/core";
 import {
   forderungAkteLaden, forderungenErlassen, forderungErlassen, forderungStornieren, rueckgabeAufloesen,
   zahlungenErfassen, zahlungErfassen, type HandWeg,
 } from "@/app/admin/finanzen/aktionen";
 import { Rueckmeldung } from "@/components/Rueckmeldung";
+import { STAENDE } from "@/lib/forderungen";
 
-/** Die Stände in der Reihenfolge der Auswahl. */
-export const STAENDE: readonly Forderungsstand[] = [
-  "offen", "angekuendigt", "im_einzug", "ruecklaeufer", "zur_klaerung", "bezahlt", "erlassen", "storniert",
-];
 
 /** Rückläufer und offene Posten zuerst (Board Finanzen). */
 const RANG: Record<string, number> = {

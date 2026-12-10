@@ -18,11 +18,13 @@
 # Umgebung (setzt die CI, lokal reichen die Vorgaben):
 #   ZIEL    Branch, gegen den der PR geht      (Vorgabe: origin/main)
 #   QUELLE  Name des eigenen Branches          (Vorgabe: der ausgecheckte)
-#   UMBAU_PHASE  Phase des Datenmodell-Umbaus  (Vorgabe: 2)
+#   UMBAU_PHASE  Phase des Datenmodell-Umbaus  (Vorgabe: 3)
 #
 # Umbau des Datenmodells (docs/datenmodell-zielbild.md, "Umsetzung"): Auf dem
 # Branch umbau wächst die Prüfung in drei Stufen mit den Phasen. Die CI setzt
-# den Schalter nicht, es gilt die Vorgabe hier.
+# den Schalter nicht, es gilt die Vorgabe hier. Seit dem Schlusspaket des Webs
+# (W7, docs/umbau/19-web-schluss.md) ist das Stufe 3; die Stufen 1 und 2
+# bleiben für den Notfall, etwa UMBAU_PHASE=2 bei einem Rückschritt.
 #
 #   Stufe 1 (UMBAU_PHASE=1)  nur die Datenbank: Namen der Migrationen,
 #                            db:reset, pgTAP.
@@ -32,13 +34,7 @@
 #                            Typecheck und Vitest von @tcm/import, ESLint über
 #                            packages, supabase/functions, tools und scripts,
 #                            Deno (docs/umbau/09-kern-grundlage.md, Abschnitt 5).
-#                            Seit Phase 3 (W0) dazu der Fortschritt des Webs:
-#                            scripts/web-umbau.mjs prüft den Typecheck von
-#                            apps/web gegen die Liste apps/web/umbau-offen.txt
-#                            (Dateien, die noch Fehler haben dürfen) und ESLint
-#                            über alle übrigen Dateien des Webs
-#                            (docs/umbau/17-web-grundlage.md, Abschnitt 6).
-#                            next build und die Apps ruhen.
+#                            Web, next build und die Apps ruhen.
 #   Stufe 3 (UMBAU_PHASE=3)  alles wie auf main: pnpm verify (Typecheck, Lint
 #                            über alles, Vitest, pgTAP), Deno, next build.
 #
@@ -54,7 +50,7 @@ cd "$WURZEL"
 export TZ="${TZ:-Europe/Berlin}"
 
 ZIEL="${ZIEL:-origin/main}"
-UMBAU_PHASE="${UMBAU_PHASE:-2}"
+UMBAU_PHASE="${UMBAU_PHASE:-3}"
 QUELLE="${QUELLE:-$(git branch --show-current)}"
 
 # In GitHub Actions je Abschnitt eine einklappbare Gruppe, lokal eine Überschrift.
@@ -175,12 +171,6 @@ if [ "$UMBAU_PHASE" -lt 3 ]; then
   pnpm --filter @tcm/core typecheck
   pnpm --filter @tcm/core test
 
-  # Phase 3: Das Web wird Paket für Paket grün. Neue Typfehler außerhalb der
-  # Liste, verschwundene Einträge und ESLint-Fehler lassen die Stufe scheitern.
-  abschnitt "Web im Umbau (scripts/web-umbau.mjs)"
-  node --test scripts/web-umbau.test.mjs
-  node scripts/web-umbau.mjs
-
   abschnitt "Design-Tokens: Typecheck (@tcm/ui)"
   pnpm --filter @tcm/ui typecheck
 
@@ -195,7 +185,7 @@ if [ "$UMBAU_PHASE" -lt 3 ]; then
   pnpm test:functions
 
   [ "$OFFEN" = 1 ] && echo "::endgroup::"
-  printf '\nAlles grün (Umbau Stufe 2: die Dateien in apps/web/umbau-offen.txt, die Tests von @tcm/ui und apps/web, next build, iOS und Android ruhen).\n'
+  printf '\nAlles grün (Umbau Stufe 2: apps/web, die Tests von @tcm/ui, next build, iOS und Android ruhen).\n'
   exit 0
 fi
 

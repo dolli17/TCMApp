@@ -156,15 +156,6 @@ export async function monatslaufStarten(): Promise<AktionsErgebnis> {
   return { ok: true, meldung: "Der Monatslauf ist durch." };
 }
 
-/**
- * Früher schloss und rechnete das einen Getränkemonat ab. Das macht jetzt der
- * Monatslauf für alle vergangenen Monate; Jahr, Monat und Fälligkeit braucht
- * es nicht mehr. Bleibt, bis GetraenkemonatKarte (W2) monatslaufStarten ruft.
- */
-export async function monatAbrechnen(..._bisher: unknown[]): Promise<AktionsErgebnis> {
-  return monatslaufStarten();
-}
-
 // ---------------------------------------------------------------------------
 // Forderungen
 // ---------------------------------------------------------------------------

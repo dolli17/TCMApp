@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { createClient } from "@supabase/supabase-js";
+import { forderungenUebersichtLesen } from "@tcm/core";
 
 /**
  * End-to-End gegen die laufende Anwendung und die echte Datenbank.
@@ -17,12 +17,12 @@ import {
   MITSPIELER,
   NUTZER,
   oeffneFreieStunde,
-  PASSWORT,
   tagIn,
   waehleUndBuche,
   ZAHLERIN,
   erfolgIn, gebuchtFertig } from "./hilfen";
 import { FREMDE_BUCHUNG } from "./testbestand-zuruecksetzen";
+import { alsKonto } from "./verwaltung-hilfen";
 
 /*
  * Feste Termine (T3): jeder Buchungstest hat seinen eigenen Platz und Tag im
@@ -89,31 +89,6 @@ async function naechsterTag(page: Page) {
     els.findIndex((e) => e.getAttribute("aria-current") === "date"),
   );
   await kacheln.nth(aktuell + 1).click();
-}
-
-/**
- * Eine Gläubiger-IBAN, falls keine gesetzt ist - ohne sie baut die Kasse
- * keine Lastschriftdatei. Der lokale Seed setzt nur die Gläubiger-Id.
- */
-async function setzeGlaeubigerIban() {
-  const supabase = createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL ?? "",
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "",
-    { auth: { persistSession: false } },
-  );
-  const { error: anmeldeFehler } = await supabase.auth.signInWithPassword({
-    email: NUTZER.admin,
-    password: PASSWORT,
-  });
-  expect(anmeldeFehler).toBeNull();
-  const { data } = await supabase.from("settings").select("value").eq("key", "sepa.creditor_iban").maybeSingle();
-  if (!data?.value) {
-    const { error } = await supabase.rpc("set_setting", {
-      p_key: "sepa.creditor_iban",
-      p_value: "DE89370400440532013000",
-    });
-    expect(error).toBeNull();
-  }
 }
 
 /** Das Suchfeld für Mitspieler - es öffnet sich über "+ Mitglied". */
@@ -289,7 +264,7 @@ test.describe("Platzbuchung", () => {
     await fenster.getByRole("radio", { name: "11:30" }).check();
 
     // Mitspieler durch Tippen finden statt aus 300 Namen zu scrollen
-    await mitspielerWaehlen(fenster, MITSPIELER.mia);
+    await mitspielerWaehlen(fenster, MITSPIELER.bernd);
     await expect(fenster.locator(".spieler-kreise .gewaehlt")).toHaveCount(1);
 
     await fenster.getByRole("button", { name: /buchen/i }).click();
@@ -301,20 +276,20 @@ test.describe("Platzbuchung", () => {
   test("Mitspieler einer eigenen Buchung austauschen", async ({ page }) => {
     await anmelden(page, NUTZER.mitglied);
     const fenster = await oeffneFreieStunde(page, tagIn(4), "Platz 1", "11:00");
-    await mitspielerWaehlen(fenster, MITSPIELER.mia);
+    await mitspielerWaehlen(fenster, MITSPIELER.bernd);
     await fenster.getByRole("button", { name: /buchen/i }).click();
     await gebuchtFertig(page);
 
     const verwalten = await oeffneBuchung(page, "Platz 1", "11:00");
-    // Mia entfernen. Beim Einzel ist genau ein Mitspieler erlaubt, deshalb
+    // Bernd entfernen. Beim Einzel ist genau ein Mitspieler erlaubt, deshalb
     // muss erst Platz gemacht werden. Die Spieler ändert man unter „Bearbeiten“.
     await verwalten.getByRole("button", { name: "Bearbeiten" }).click();
-    await expect(verwalten.locator(".spieler-zeilen")).toContainText(MITSPIELER.mia);
-    await verwalten.getByRole("button", { name: `${MITSPIELER.mia} entfernen` }).click();
+    await expect(verwalten.locator(".spieler-zeilen")).toContainText(MITSPIELER.bernd);
+    await verwalten.getByRole("button", { name: `${MITSPIELER.bernd} entfernen` }).click();
 
     // Ein anderer Mitspieler als der eben entfernte - sonst aendert sich
     // nichts und der Speichern-Knopf bleibt zu Recht gesperrt.
-    await mitspielerWaehlen(verwalten, MITSPIELER.max);
+    await mitspielerWaehlen(verwalten, MITSPIELER.clara);
     await verwalten.getByRole("button", { name: "Mitspieler speichern" }).click();
 
     await expect(page.locator(".hinweis.erfolg")).toContainText("aktualisiert", {
@@ -366,7 +341,7 @@ test.describe("Platzbuchung", () => {
       const fenster = page.locator("dialog.fenster");
       await expect(fenster).toBeVisible();
       await fenster.getByRole("radio", { name: uhrzeit }).check();
-      await mitspielerWaehlen(fenster, MITSPIELER.mia);
+      await mitspielerWaehlen(fenster, MITSPIELER.bernd);
       await fenster.getByRole("button", { name: /buchen/i }).click();
       await gebuchtFertig(page);
     }
@@ -491,8 +466,9 @@ test.describe("Berechtigungen", () => {
     await anmelden(page, NUTZER.admin);
     await page.goto("/admin/finanzen?abschnitt=beitraege");
     await expect(page.getByRole("heading", { name: /Beitragslauf/ }).first()).toBeVisible();
-    // Die fehlende Glaeubiger-ID muss deutlich sichtbar sein
-    await expect(page.locator(".hinweis.fehler").first()).toContainText(/Gläubiger|Mandat/);
+    // Die Mandatslage steht als Kachel: Zahler ohne Mandat, deren Beiträge warten.
+    // (Die Gläubigerdaten setzt der Seed, ein Hinweis darauf erscheint deshalb nicht.)
+    await expect(page.getByText("Ohne Mandat", { exact: true })).toBeVisible();
   });
 
   test("Admin kann Serien anlegen", async ({ page }) => {
@@ -509,7 +485,7 @@ test.describe("Berechtigungen", () => {
     await expect(blatt.getByRole("button", { name: /Termine? anlegen/ })).toBeVisible();
   });
 
-  // Die fremde Buchung legt das globalSetup an (Mia Mitspiel, testbestand-zuruecksetzen.ts).
+  // Die fremde Buchung legt das globalSetup an (Bernd Block mit Clara Cross, testbestand-zuruecksetzen.ts).
   test("Admin kann jede fremde Buchung öffnen", async ({ page }) => {
     await anmelden(page, NUTZER.admin);
     await page.goto(`/plan?tag=${tagIn(FREMDE_BUCHUNG.inTagen)}`);
@@ -580,9 +556,10 @@ test.describe("Kiosk", () => {
     await page.getByPlaceholder("Name eingeben…").fill("a");
     await expect(page.locator(".kiosk-treffer button").first()).toBeVisible();
 
-    // Aber keine Mitgliederverwaltung
+    // Aber keine Mitgliederverwaltung: das Thekengerät darf nur an die Theke,
+    // die Middleware schickt es dorthin zurück (17-web-grundlage.md, Abschnitt 4).
     await page.goto("/admin/mitglieder");
-    await expect(page.locator(".hinweis.fehler")).toBeVisible();
+    await expect(page).toHaveURL(/\/kiosk/);
   });
 
   test("Kiosk bucht ein Getränk auf ein Mitglied", async ({ page }) => {
@@ -590,8 +567,8 @@ test.describe("Kiosk", () => {
     await page.goto("/kiosk");
 
     // Ein festes Mitglied statt des ersten Treffers zu "a".
-    await page.getByPlaceholder("Name eingeben…").fill("Mitspiel");
-    await page.locator(".kiosk-treffer button").filter({ hasText: "Max" }).click();
+    await page.getByPlaceholder("Name eingeben…").fill("Aufschlag");
+    await page.locator(".kiosk-treffer button").filter({ hasText: "Anna" }).click();
 
     // Tippen zählt eins dazu, eingetragen wird erst über den gelben Knopf
     await page.locator(".kiosk-kacheln .kachel-knopf").first().click();
@@ -711,11 +688,11 @@ test.describe("Meine Buchungen und Benachrichtigungen", () => {
  * Mitspieler gesucht und der Gast-Knopf.
  *
  * Beides zusammen in einem Test, weil beides an derselben Buchung haengt: der
- * Admin schreibt eine Buchung mit Gast aus, das Mitglied tritt bei, und die
- * Gastgebuehr taucht in seinem Konto auf.
+ * Admin schreibt eine Buchung mit Gast aus, das Mitglied tritt bei, der
+ * Admin erfährt es und storniert.
  */
 test.describe("Offene Spiele und Gäste", () => {
-  test("ausschreiben, beitreten, Gastgebühr im Konto, Storno erlässt sie", async ({ page }) => {
+  test("ausschreiben, beitreten, mit Gast, stornieren", async ({ page }) => {
     await anmelden(page, NUTZER.admin);
     // Sechs Tage, nicht sieben: der Vorlauf betraegt 7 x 24 Stunden ab jetzt,
     // und eine Buchung am Vormittag des siebten Tages liegt je nach Uhrzeit
@@ -741,9 +718,9 @@ test.describe("Offene Spiele und Gäste", () => {
     // "Deine Buchung" (gelb) und traegt die Marke "sucht 1".
     await expect(page.locator(".plan-raster .beleg.eigen .sucht-marke").first()).toBeVisible();
 
-    // Die Gastgebühr steht als Forderung in der Abrechnung des Buchers.
-    await page.goto("/konto/abrechnung");
-    await expect(page.getByText(/Gastgeb(ue|ü)hr/).first()).toBeVisible();
+    // Die Gastgebühr entsteht erst mit Spielbeginn (Lauf
+    // gastgebuehren_erzeugen); vorher steht nichts in der Abrechnung, und ein
+    // Storno davor lässt gar keine entstehen. pgTAP prüft den Lauf.
 
     // Ein anderes Mitglied findet das offene Spiel und trägt sich ein.
     await anmelden(page, NUTZER.mitglied);
@@ -774,11 +751,6 @@ test.describe("Offene Spiele und Gäste", () => {
     await eigener.getByRole("button", { name: "Stornieren" }).click();
     await eigener.getByRole("button", { name: "Wirklich stornieren" }).click();
     await expect(page.locator(".hinweis.erfolg")).toContainText("storniert", { timeout: 15_000 });
-
-    // Erlassen, nicht geloescht: dass eine Gebuehr entstanden und wieder
-    // weggefallen ist, gehört zur Kontohistorie.
-    await page.goto("/konto/abrechnung");
-    await expect(page.locator(".frueher .forderung", { hasText: /Gastgeb(ue|ü)hr/ }).first()).toContainText("erlassen");
   });
 });
 
@@ -830,7 +802,7 @@ test.describe("Plätze und Sperrungen", () => {
     await anmelden(page, NUTZER.mitglied);
     const tag = tagIn(4);
     const fenster = await oeffneFreieStunde(page, tag, "Platz 5", "11:00");
-    await mitspielerWaehlen(fenster, MITSPIELER.max);
+    await mitspielerWaehlen(fenster, MITSPIELER.clara);
     await fenster.getByRole("button", { name: /buchen/i }).click();
     await gebuchtFertig(page);
 
@@ -905,7 +877,7 @@ test.describe("Der Plan aktualisiert sich von selbst", () => {
       const belegtVorher = await seiteA.locator(".plan-raster .beleg").count();
 
       const fenster = await oeffneFreieStunde(seiteB, tag, "Platz 6", "11:00");
-      await mitspielerWaehlen(fenster, MITSPIELER.max);
+      await mitspielerWaehlen(fenster, MITSPIELER.clara);
       await fenster.getByRole("button", { name: /buchen/i }).click();
       await gebuchtFertig(seiteB);
 
@@ -942,7 +914,7 @@ test.describe("Serien ändern, sperren, Gründe nennen", () => {
     await anmelden(page, NUTZER.mitglied);
     const tag = tagIn(2);
     const fenster = await oeffneFreieStunde(page, tag, "Platz 2", "11:00");
-    await mitspielerWaehlen(fenster, MITSPIELER.max);
+    await mitspielerWaehlen(fenster, MITSPIELER.clara);
     await fenster.getByRole("button", { name: /buchen/i }).click();
     await gebuchtFertig(page);
 
@@ -1111,9 +1083,10 @@ test.describe("Verwaltung", () => {
     await page.goto("/admin/einstellungen/lastschrift");
 
     await expect(page.getByRole("heading", { name: "Lastschrift & Bank", level: 1 })).toBeVisible();
-    await expect(page.getByLabel("Gläubiger-ID", { exact: true })).toBeVisible();
+    // Die Bezeichnungen kommen aus der Tabelle einstellungen (W6).
+    await expect(page.getByLabel("Gläubiger-Identifikationsnummer", { exact: true })).toBeVisible();
     await expect(page.getByLabel("Format der Bankdatei")).toBeVisible();
-    await expect(page.getByText("sepa.creditor_id")).toHaveCount(0);
+    await expect(page.getByText("sepa.glaeubiger_id")).toHaveCount(0);
 
     const jahr = new Date().getFullYear();
     await page.goto("/admin/finanzen?abschnitt=beitraege");
@@ -1167,16 +1140,17 @@ test.describe("Verwaltung", () => {
     await expect(karte.getByRole("link", { name: /Einzug prüfen|Zu den Einstellungen/ })).toBeVisible();
   });
 
-  test("die Jahresbeiträge erzeugen Forderungen, ein zweites Mal nicht", async ({ page }) => {
+  test("der Beitragslauf eines künftigen Jahres sagt, wann die Beiträge entstehen", async ({ page }) => {
     await anmelden(page, NUTZER.admin);
-    // Ein Jahr, das der Seed nicht kennt: der Lauf soll hier nichts zu tun
-    // finden und das auch sagen, statt schweigend Erfolg zu melden.
+    // Seit dem Umbau entstehen die Beiträge von selbst im nächtlichen Lauf
+    // (BeitragslaufKarte); für ein künftiges Jahr nennt die Karte den Stichtag
+    // und die Vorschau, statt einen Knopf zum Erzeugen anzubieten.
     await page.goto("/admin/finanzen?abschnitt=beitraege&jahr=2029");
 
     await expect(page.getByRole("heading", { name: "Forderungen erzeugen" })).toBeVisible();
     await expect(
       page.locator("section.karte", { hasText: "Forderungen erzeugen" }),
-    ).toContainText("Für 2029 ist alles berechnet");
+    ).toContainText(/Die Beiträge für 2029 entstehen von selbst in der Nacht zum 01\.01\.2029\. Nach heutigem Stand sind das \d+ Forderungen/);
   });
 
   test("ein Einzug lässt keinen Abbuchungstag vor Ablauf der Frist zu", async ({ page }) => {
@@ -1185,23 +1159,24 @@ test.describe("Verwaltung", () => {
     await expect(page.getByRole("heading", { name: "Einzug vorbereiten" })).toBeVisible();
 
     // Das Feld nimmt kein zu frühes Datum an - die Frist wird nicht erst beim
-    // Absenden geprüft. Die Frist selbst prüft 24_einzug.sql.
+    // Absenden geprüft. Vorgeschlagen ist der nächste Einzugstag
+    // (naechster_einzugstag), der nie vor der Frist liegt.
     const feld = page.getByLabel("Abbuchungstag");
     const min = await feld.getAttribute("min");
     const inDreizehnTagen = new Date(Date.now() + 13 * 86_400_000).toISOString().slice(0, 10);
     expect(min).not.toBeNull();
     expect(min! > inDreizehnTagen).toBe(true);
-    await expect(feld).toHaveValue(min!);
+    expect((await feld.inputValue()) >= min!).toBe(true);
   });
 
   test("Forderungen lassen sich nach Stand filtern", async ({ page }) => {
     await anmelden(page, NUTZER.admin);
-    await page.goto("/admin/finanzen?abschnitt=forderungen&stand=returned");
+    await page.goto("/admin/finanzen?abschnitt=forderungen&stand=ruecklaeufer");
 
     // Der Stand aus der Adresse ist vorgewählt; die Tabelle zeigt nur ihn.
     const stand = page.getByLabel("Stand");
-    await expect(stand).toHaveValue("returned");
-    await stand.selectOption("open");
+    await expect(stand).toHaveValue("ruecklaeufer");
+    await stand.selectOption("offen");
     const tabelle = page.getByRole("table", { name: "Forderungen" });
     if (await tabelle.count()) {
       const marken = tabelle.locator("tbody .statusmarke");
@@ -1366,9 +1341,9 @@ test.describe("Verwaltung", () => {
     await page.goto("/admin/finanzen?abschnitt=forderungen");
 
     // Die Art ist ein Auswahlfeld; jede Zeile nennt sie unter dem Zweck.
-    const art = page.getByLabel("Art");
+    const art = page.getByRole("region", { name: "Forderungen" }).getByRole("combobox", { name: "Art" });
     await expect(art).toHaveValue("");
-    await art.selectOption("fee");
+    await art.selectOption("beitrag");
     const tabelle = page.getByRole("table", { name: "Forderungen" });
     if (await tabelle.count()) {
       // Ohne Fälligkeit steht die Art in der Zeile; mit Fälligkeit der Tag.
@@ -1381,23 +1356,25 @@ test.describe("Verwaltung", () => {
   test("ein Einzug kündigt an und legt die Lastschrift in einem Schritt an", async ({ page }) => {
     await anmelden(page, NUTZER.admin);
 
-    // Eine eigene Forderung, damit der Test nicht vom Bestand abhängt
+    // Eine eigene Forderung, damit der Test nicht vom Bestand abhängt. Pfand
+    // entsteht seit dem Umbau nur mit dem Schlüssel, nicht von Hand.
     await page.goto("/admin/finanzen?abschnitt=forderungen");
     await page.getByRole("button", { name: /Forderung anlegen/ }).first().click();
     const fenster = page.locator("dialog.fenster");
     await fenster.getByLabel("Mitglied").fill(ZAHLERIN);
-    await fenster.getByLabel("Art").selectOption("deposit");
+    await fenster.getByLabel("Art").selectOption("sonstiges");
     await fenster.getByLabel("Betrag in Euro").fill("12,50");
-    await fenster.getByLabel("Beschreibung").fill("ZZTest Pfand Einzug");
+    await fenster.getByLabel("Beschreibung").fill("ZZTest Sonstiges Einzug");
     await fenster.getByRole("button", { name: "Forderung anlegen" }).click();
     await expect(erfolgIn(fenster)).toBeVisible({ timeout: 20_000 });
 
     // „Einzug vorbereiten“ bietet sie als eigene Gruppe an
     await page.goto("/admin/finanzen/einzuege/neu");
-    await page.getByRole("checkbox", { name: /^Pfand/ }).first().check();
+    await page.getByRole("checkbox", { name: /^Sonstiges/ }).first().check();
 
     // Ein Tag, ein Name, eine Vorschau
-    await expect(page.getByLabel("Bezeichnung")).toHaveValue("Pfand");
+    // Für „Sonstiges“ schlägt die Seite keinen Namen vor.
+    await page.getByLabel("Bezeichnung").fill("ZZTest Einzug");
     const wer = page.locator("section", { has: page.getByRole("heading", { name: "Wer ist dabei?" }) });
     await expect(wer.locator(".kachel.gruen")).toContainText("Lastschrift", { timeout: 20_000 });
 
@@ -1407,37 +1384,33 @@ test.describe("Verwaltung", () => {
 
     // Angekündigt - und die Datei ist sofort dran, ohne auf die Frist zu warten
     await expect(page.locator(".lauf-arten .statusmarke")).toHaveText("Angekündigt");
-    await expect(page.getByRole("complementary", { name: "Alles bereit" })).toBeVisible();
+    await expect(page.getByRole("complementary", { name: "Bankdatei erzeugen und im Onlinebanking einreichen" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Bankdatei erzeugen" })).toBeEnabled();
-    await expect(page.getByRole("list", { name: "Stand" })).toBeVisible();
 
-    // Bis zur Datei lässt sich ein Mitglied herausnehmen; die Forderung ist dann wieder offen
-    await page.getByRole("button", { name: `${ZAHLERIN}: aus dem Einzug nehmen` }).click();
-    await page.locator("dialog.fenster").getByRole("button", { name: "Aus dem Einzug nehmen" }).click();
+    // Bis zur Datei lässt sich eine Lastschrift verwerfen; die Forderung ist dann
+    // wieder offen. War es die letzte, bricht die Datenbank den Einzug ab.
+    await page.getByRole("button", { name: `${ZAHLERIN}: Lastschrift verwerfen` }).click();
+    await page.locator("dialog.fenster").getByRole("button", { name: "Lastschrift verwerfen" }).click();
     await expect(page.locator(".hinweis.erfolg").last()).toContainText("wieder offen", { timeout: 20_000 });
-    await expect(page.locator(".lauf-arten .statusmarke")).toHaveText("Leer");
-
-    // Ein leerer Einzug lässt sich löschen
-    await page.getByRole("button", { name: "Leeren Einzug löschen" }).click();
-    await page.waitForURL(/abschnitt=einzuege/, { timeout: 20_000 });
+    await expect(page.locator(".lauf-arten .statusmarke")).toHaveText("Abgebrochen", { timeout: 20_000 });
   });
 
   test("eine Forderung im Einzugsentwurf erlassen nimmt sie aus dem Einzug (B1)", async ({ page }) => {
     await anmelden(page, NUTZER.admin);
-    const beschreibung = `ZZTest Pfand Erlassen ${Date.now().toString().slice(-6)}`;
+    const beschreibung = `ZZTest Sonstiges Erlassen ${Date.now().toString().slice(-6)}`;
 
     await page.goto("/admin/finanzen?abschnitt=forderungen");
     await page.getByRole("button", { name: /Forderung anlegen/ }).first().click();
     const fenster = page.locator("dialog.fenster");
     await fenster.getByLabel("Mitglied").fill(ZAHLERIN);
-    await fenster.getByLabel("Art").selectOption("deposit");
+    await fenster.getByLabel("Art").selectOption("sonstiges");
     await fenster.getByLabel("Betrag in Euro").fill("13,70");
     await fenster.getByLabel("Beschreibung").fill(beschreibung);
     await fenster.getByRole("button", { name: "Forderung anlegen" }).click();
     await expect(erfolgIn(fenster)).toBeVisible({ timeout: 20_000 });
 
     await page.goto("/admin/finanzen/einzuege/neu");
-    await page.getByRole("checkbox", { name: /^Pfand/ }).first().check();
+    await page.getByRole("checkbox", { name: /^Sonstiges/ }).first().check();
     const wer = page.locator("section", { has: page.getByRole("heading", { name: "Wer ist dabei?" }) });
     await expect(wer.locator(".kachel.gruen")).toContainText("Lastschrift", { timeout: 20_000 });
     await page.getByRole("button", { name: "Ankündigen und Einzug anlegen" }).click();
@@ -1445,7 +1418,7 @@ test.describe("Verwaltung", () => {
     await page.waitForURL(/\/admin\/finanzen\/einzuege\/[0-9a-f-]{36}$/, { timeout: 20_000 });
 
     // Angekündigt und im Entwurf - in den Finanzen trotzdem erlassbar
-    await page.goto("/admin/finanzen?abschnitt=forderungen&stand=notified&art=deposit");
+    await page.goto("/admin/finanzen?abschnitt=forderungen&stand=angekuendigt&art=sonstiges");
     await page.getByLabel("Zeitraum").selectOption("");
     await page.getByRole("button", { name: new RegExp(`${beschreibung} öffnen`) }).click();
     const blatt = page.getByRole("complementary", { name: /^Forderung von/ });
@@ -1455,38 +1428,34 @@ test.describe("Verwaltung", () => {
     await blatt.getByRole("button", { name: "Übernehmen" }).click();
     await expect(page.locator(".hinweis.erfolg")).toContainText("erlassen", { timeout: 20_000 });
 
-    // Die Datenbank: erlassen und kein Posten mehr im Einzug
-    const supabase = createClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL ?? "",
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "",
-      { auth: { persistSession: false } },
-    );
-    await supabase.auth.signInWithPassword({ email: NUTZER.admin, password: PASSWORT });
+    // Die Datenbank: erlassen und kein geltender Posten mehr im Einzug
+    const supabase = await alsKonto(NUTZER.admin);
     const { data: forderung } = await supabase
-      .from("charges").select("id, status").like("description", `${beschreibung}%`).single();
-    expect(forderung?.status).toBe("waived");
+      .from("forderungen").select("id").like("bezeichnung", `${beschreibung}%`).single();
+    const { data: erlassen } = await supabase.rpc("forderungen_uebersicht", { p_filter: { stand: "erlassen" } });
+    expect(forderungenUebersichtLesen(erlassen).some((f) => f.id === forderung!.id)).toBe(true);
     const { count } = await supabase
-      .from("debit_items").select("id", { count: "exact", head: true }).eq("charge_id", forderung!.id);
+      .from("lastschrift_posten").select("id", { count: "exact", head: true })
+      .eq("forderung_id", forderung!.id).eq("gilt", true);
     expect(count).toBe(0);
   });
 
   test("Ankündigen, Datei und Einreichen fragen nach; abschließen erst nach der Frist", async ({ page }) => {
-    // Ohne Gläubiger-IBAN entsteht keine Datei, und der Seed setzt keine.
-    await setzeGlaeubigerIban();
+    // Die Gläubiger-IBAN setzt der Seed (sepa.glaeubiger_iban).
     await anmelden(page, NUTZER.admin);
 
     await page.goto("/admin/finanzen?abschnitt=forderungen");
     await page.getByRole("button", { name: /Forderung anlegen/ }).first().click();
     const fenster = page.locator("dialog.fenster");
     await fenster.getByLabel("Mitglied").fill(ZAHLERIN);
-    await fenster.getByLabel("Art").selectOption("deposit");
+    await fenster.getByLabel("Art").selectOption("sonstiges");
     await fenster.getByLabel("Betrag in Euro").fill("7,50");
-    await fenster.getByLabel("Beschreibung").fill("ZZTest Pfand Rückfrage");
+    await fenster.getByLabel("Beschreibung").fill("ZZTest Sonstiges Rückfrage");
     await fenster.getByRole("button", { name: "Forderung anlegen" }).click();
     await expect(erfolgIn(fenster)).toBeVisible({ timeout: 20_000 });
 
     await page.goto("/admin/finanzen/einzuege/neu");
-    await page.getByRole("checkbox", { name: /^Pfand/ }).first().check();
+    await page.getByRole("checkbox", { name: /^Sonstiges/ }).first().check();
     const tag = await page.getByLabel("Abbuchungstag").inputValue();
     const abbuchung = tag.split("-").reverse().join(".");
     const wer = page.locator("section", { has: page.getByRole("heading", { name: "Wer ist dabei?" }) });
@@ -1518,25 +1487,25 @@ test.describe("Verwaltung", () => {
     await expect(marke).toHaveText("Bankdatei erzeugt");
 
     // Eingereicht: ebenfalls erst nach Rückfrage
-    await page.getByRole("button", { name: "Im Onlinebanking eingereicht" }).click();
+    await page.getByRole("button", { name: "Als eingereicht vermerken" }).click();
     await expect(rueckfrage).toContainText(`Abbuchung am ${abbuchung} – wirklich als eingereicht vermerken?`);
     await rueckfrage.getByRole("button", { name: "Abbrechen" }).click();
     await expect(marke).toHaveText("Bankdatei erzeugt");
-    await page.getByRole("button", { name: "Im Onlinebanking eingereicht" }).click();
+    await page.getByRole("button", { name: "Als eingereicht vermerken" }).click();
     await rueckfrage.getByRole("button", { name: "Ja, eingereicht" }).click();
     await expect(marke).toHaveText("Eingereicht", { timeout: 20_000 });
 
-    // Vor Ablauf der Rückbuchungsfrist ist Abschließen gesperrt und nennt den Tag
-    const abschliessen = page.getByRole("button", { name: /^Abschließen ab \d\d\.\d\d\.\d{4}$/ });
-    await expect(abschliessen).toBeDisabled();
-    await expect(page.getByRole("button", { name: "Einzug abschließen" })).toHaveCount(0);
+    // Abschließen von Hand gibt es nicht mehr: nach der Frist schließt sich
+    // der Einzug selbst (kasse-geld.spec.ts prüft das mit zurückgedrehtem Tag).
+    await expect(page.getByRole("button", { name: /Abschließen/ })).toHaveCount(0);
+    await expect(page.getByText("Danach schließt sich der Einzug von selbst ab")).toBeVisible();
 
-    // Rückläufer lassen sich erfassen; das gibt die Forderung auch wieder frei
-    await page.getByRole("button", { name: `${ZAHLERIN}: Rücklastschrift erfassen` }).first().click();
-    const blatt = page.locator("dialog.fenster");
+    // Rückgaben lassen sich erfassen; das gibt die Forderung auch wieder frei
+    await page.getByRole("button", { name: `${ZAHLERIN}: Rückgabe erfassen` }).first().click();
+    const blatt = page.getByRole("dialog", { name: "Rückgabe erfassen" });
     await blatt.getByLabel("Grund der Rückgabe").fill("ZZTest Konto nicht gedeckt");
-    await blatt.getByRole("button", { name: "Als zurückgebucht vermerken" }).click();
-    await expect(page.locator(".hinweis.erfolg").last()).toContainText("Zurückgebucht", { timeout: 20_000 });
+    await blatt.getByRole("button", { name: "Rückgabe erfassen" }).click();
+    await expect(page.locator(".hinweis.erfolg").last()).toContainText("Rückgabe erfasst", { timeout: 20_000 });
   });
 
   test("die Lastschriftdatei ist keinem normalen Mitglied zugänglich", async ({ page }) => {
@@ -1602,7 +1571,7 @@ test.describe("Buchung umsetzen", () => {
 
     // Das Mitglied bucht.
     await anmelden(page, NUTZER.mitglied);
-    const alt = await bucheFesteZeit(page, tag, "Platz 5", "12:00", MITSPIELER.mia);
+    const alt = await bucheFesteZeit(page, tag, "Platz 5", "12:00", MITSPIELER.bernd);
 
     // Der Admin setzt sie um – ohne Grund geht es bei einer fremden Buchung nicht.
     await anmelden(page, NUTZER.admin);
@@ -1645,7 +1614,7 @@ test.describe("Buchung umsetzen", () => {
     const zielTag = tagIn(6);
 
     await anmelden(page, NUTZER.admin);
-    const alt = await bucheFesteZeit(page, tag, "Platz 6", "12:00", MITSPIELER.mia);
+    const alt = await bucheFesteZeit(page, tag, "Platz 6", "12:00", MITSPIELER.bernd);
 
     // Umsetzen auf einen anderen Tag: dessen Belegung lädt das Blatt nach.
     const fenster = await oeffne(page, alt.platz, alt.zeit);
@@ -1659,7 +1628,7 @@ test.describe("Buchung umsetzen", () => {
     await zweiter.goto(`/plan?tag=${zielTag}`);
     await waehleUndBuche(zweiter, zweiter.getByRole("button", { name: `${ziel.platz} um ${ziel.zeit} wählen` }));
     const buchen = zweiter.locator("dialog.fenster");
-    await mitspielerWaehlen(buchen, MITSPIELER.max);
+    await mitspielerWaehlen(buchen, MITSPIELER.clara);
     await buchen.getByRole("button", { name: /buchen/i }).click();
     await gebuchtFertig(zweiter);
 

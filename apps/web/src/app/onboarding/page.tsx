@@ -9,7 +9,8 @@ import {
 } from "@tcm/core";
 import { handelnAbgelehntBehandeln, supabaseFuerAbrechnung, supabaseFuerPerson } from "@/lib/person";
 import { ichHolen } from "@/lib/supabase/server";
-import { NACH_ABSCHLUSS, OnboardingAssistent, type OnboardingDaten } from "@/components/OnboardingAssistent";
+import { OnboardingAssistent, type OnboardingDaten } from "@/components/OnboardingAssistent";
+import { NACH_ABSCHLUSS } from "@/lib/onboarding";
 import { Fehlerzustand } from "@/components/Fehlerzustand";
 
 export const dynamic = "force-dynamic";

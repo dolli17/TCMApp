@@ -1,10 +1,11 @@
 import Link from "next/link";
 import { berlinDay, formatCents } from "@tcm/core";
+import { dienstName } from "@/lib/arbeitsdienst";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { Leerzustand } from "@/components/Leerzustand";
 import { LiveSuche } from "@/components/LiveSuche";
 import {
-  DienstMitglied, dienstName, JahrAbrechnen, type DienstEintrag, type DienstZeile,
+  DienstMitglied, JahrAbrechnen, type DienstEintrag, type DienstZeile,
 } from "@/components/ArbeitsdienstTeile";
 
 export const dynamic = "force-dynamic";

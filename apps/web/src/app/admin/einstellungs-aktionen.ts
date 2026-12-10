@@ -31,9 +31,8 @@ function auffrischen() {
  * `schalter:` als Marke für Ja/Nein (angehakt kommt dazu `an:`) und `liste:`
  * als Marke für eine Liste, deren angehakte Werte als `art:` kommen – ein
  * leeres Häkchenfeld schickt sonst gar nichts. `kommas:` ist eine freie
- * Liste, durch Kommas getrennt. `alt:` und `typ:` aus älteren
- * Formularen werden nicht mehr gebraucht: Was sich geändert hat und welche
- * Art ein Wert hat, steht in der Tabelle.
+ * Liste, durch Kommas getrennt. Was sich geändert hat und welche Art ein
+ * Wert hat, steht in der Tabelle.
  */
 function eingabenAus(formData: FormData): Record<string, EinstellungsEingabeWert> {
   const eingaben: Record<string, EinstellungsEingabeWert> = {};

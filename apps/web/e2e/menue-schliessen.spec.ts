@@ -58,7 +58,7 @@ test.describe("Fokus ohne Ring im Ring", () => {
   test("Notiz und Suche: Ring an der Hülle, nicht am Feld", async ({ page }) => {
     await anmelden(page, NUTZER.admin);
     await page.goto(`/admin/mitglieder/${PERSON_ID.mitglied}`);
-    for (const [huelle, feld] of [[".notiz-feld", ".notiz-feld input"], [".verwaltung-suche", ".verwaltung-suche input"]]) {
+    for (const [huelle, feld] of [[".notiz-feld", ".notiz-feld input"], [".verwaltung-suche", ".verwaltung-suche input"]] as const) {
       await page.locator(feld).focus();
       await expect(page.locator(feld)).toHaveCSS("box-shadow", "none");
       await expect(page.locator(feld)).toHaveCSS("outline-style", "none");

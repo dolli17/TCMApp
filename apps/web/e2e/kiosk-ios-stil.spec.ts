@@ -58,8 +58,8 @@ test.describe("Kiosk im neuen Design (TCM-45)", () => {
 
     const spalten = [page.locator(".kiosk-wer"), page.locator(".kiosk-was"), page.locator(".kiosk-eintragen")];
     const boxen = await Promise.all(spalten.map((s) => s.boundingBox()));
-    expect(boxen.every(Boolean)).toBe(true);
-    const [wer, was, eintragen] = boxen.map((b) => b!);
+    const [wer, was, eintragen] = boxen;
+    if (!wer || !was || !eintragen) throw new Error("Eine der drei Spalten fehlt");
     expect(wer.x + wer.width).toBeLessThanOrEqual(was.x);
     expect(was.x + was.width).toBeLessThanOrEqual(eintragen.x);
     // Alle drei passen ohne Scrollen auf den Schirm
@@ -93,7 +93,8 @@ test.describe("Kiosk im neuen Design (TCM-45)", () => {
 
     const feld = page.locator(".kiosk-suche");
     await expect(feld).toHaveCSS("border-top-width", "1px");
-    await page.getByPlaceholder("Name eingeben…").fill("Mitspiel");
+    // Kai und Lina (Familie Elternteil): mehrere Treffer für die Trennlinie.
+    await page.getByPlaceholder("Name eingeben…").fill("Elternteil");
 
     const liste = page.locator(".kiosk-treffer");
     const zeilen = liste.locator("button");
@@ -108,10 +109,10 @@ test.describe("Kiosk im neuen Design (TCM-45)", () => {
       expect(parseFloat(einzug)).toBeGreaterThan(40);
     }
 
-    const max = zeilen.filter({ hasText: "Max" });
-    await max.click();
-    await expect(max).toHaveAttribute("aria-pressed", "true");
-    await expect(max.locator(".avatar")).toHaveCSS("background-color", await token(page, "--blue"));
+    const kai = zeilen.filter({ hasText: "Kai" });
+    await kai.click();
+    await expect(kai).toHaveAttribute("aria-pressed", "true");
+    await expect(kai.locator(".avatar")).toHaveCSS("background-color", await token(page, "--blue"));
   });
 
   test("Kacheln als Karten, Stepper wie in iOS: Plus, dann Kapsel −/Zahl/+", async ({ page }) => {
@@ -191,8 +192,8 @@ test.describe("Kiosk im neuen Design (TCM-45)", () => {
 
   test("Eintragen: Posten als Zeilen, Summe als große Zahl, Haupt-Knopf als Pille", async ({ page }) => {
     await kioskOeffnen(page);
-    await page.getByPlaceholder("Name eingeben…").fill("Mitspiel");
-    await page.locator(".kiosk-treffer button").filter({ hasText: "Max" }).click();
+    await page.getByPlaceholder("Name eingeben…").fill("Aufschlag");
+    await page.locator(".kiosk-treffer button").filter({ hasText: "Anna" }).click();
     await page.locator(".kiosk-kacheln .kachel-knopf").first().click();
 
     const spalte = page.locator(".kiosk-eintragen");
@@ -222,8 +223,8 @@ test.describe("Kiosk im neuen Design (TCM-45)", () => {
 
   test("axe findet keine schweren Verstöße, auch mit gewählten Getränken", async ({ page }) => {
     await kioskOeffnen(page);
-    await page.getByPlaceholder("Name eingeben…").fill("Mitspiel");
-    await page.locator(".kiosk-treffer button").filter({ hasText: "Max" }).click();
+    await page.getByPlaceholder("Name eingeben…").fill("Aufschlag");
+    await page.locator(".kiosk-treffer button").filter({ hasText: "Anna" }).click();
     await page.locator(".kiosk-kacheln .kachel-knopf").first().click();
 
     const ergebnis = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();

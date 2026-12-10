@@ -320,8 +320,12 @@ begin
   perform set_config('role', 'postgres', true);
 
   perform tests.act_as(m.auth_id);
-  return next is((select wert from public.einstellungen where schluessel = 'minderjaehrige.erlaubt'),
-    '["plaetze_buchen", "getraenke", "veranstaltungen"]'::jsonb,
+  -- Ohne Rücksicht auf die Reihenfolge: der Seed legt die Liste sortiert ab
+  -- (docs/umbau/19-web-schluss.md, Schritt 1), die Migration nicht.
+  return next is((select array_agg(x order by x) from public.einstellungen,
+                         jsonb_array_elements_text(wert) x
+                   where schluessel = 'minderjaehrige.erlaubt'),
+    array['getraenke', 'plaetze_buchen', 'veranstaltungen'],
     'Ein Mitglied liest die Einstellungen, Startwert von minderjaehrige.erlaubt');
   perform set_config('role', 'postgres', true);
 

@@ -5,7 +5,7 @@ import {
 import { createServerSupabase } from "@/lib/supabase/server";
 import { EinzugVorbereiten, type ArtZeile } from "@/components/EinzugVorbereiten";
 import { VerwaltungsKopf } from "@/components/VerwaltungsKopf";
-import { einstellungText, einstellungZahl, GLAEUBIGER_PFLICHT, glaeubigerHinweis } from "../../einstellungswerte";
+import { einstellungenLaden, einstellungText, einstellungZahl, GLAEUBIGER_PFLICHT, glaeubigerHinweis } from "@/lib/einstellungen";
 
 export const dynamic = "force-dynamic";
 
@@ -36,14 +36,11 @@ export default async function EinzugVorbereitenSeite({
     supabase.rpc("forderungen_uebersicht", { p_filter: { stand: "offen", grenze: 5000 } }),
     supabase.rpc("forderungen_uebersicht", { p_filter: { stand: "ruecklaeufer", grenze: 5000 } }),
     supabase.rpc("naechster_einzugstag"),
-    supabase
-      .from("einstellungen")
-      .select("schluessel, wert")
-      .in("schluessel", ["einzug.vorlauf_tage", ...GLAEUBIGER_PFLICHT.map((p) => p.schluessel)]),
+    einstellungenLaden(supabase, ["sepa", "einzug"]),
   ]);
 
   const ladefehler = offenRes.error ?? rueckRes.error ?? tagRes.error ?? einstellungRes.error;
-  const einstellungen = einstellungRes.data ?? [];
+  const einstellungen = einstellungRes.zeilen;
   const vorlauf = einstellungZahl(einstellungen, "einzug.vorlauf_tage", VORLAUF_TAGE);
   const heute = heuteInBerlin();
   const frueheste = isoPlusTage(heute, vorlauf);

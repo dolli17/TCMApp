@@ -32,11 +32,10 @@ import {
 import { AbmeldeKnopf } from "@/components/AbmeldeKnopf";
 import { KapselFeld } from "@/components/KapselFeld";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
+import { NACH_ABSCHLUSS } from "@/lib/onboarding";
 
 type Schritt = OnboardingSchritt & { erreichbar: boolean };
 
-/** Die freiwilligen Schritte, die erst nach dem Abschluss kommen. */
-export const NACH_ABSCHLUSS = ["einwilligungen", "tennis", "einstellungen"] as const;
 
 /** Was die Seite für den Assistenten zusammenträgt. */
 export interface OnboardingDaten {

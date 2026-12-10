@@ -23,6 +23,7 @@ export const PASSWORT = process.env.DEV_PASSWORD || "tcm-lokal-2026";
  *   eltern      Eva Elternteil, kein Mitglied, vertritt Kai und Lina
  *   kind        Kai Elternteil, minderjährig, mit eigenem Zugang
  *   neu         Nora Neu, Onboarding offen
+ *   kind_neu    Ida Elternteil, minderjährig, Onboarding offen, vertreten von Eva
  *   ausgetreten Otto Ausgetreten, Mitgliedschaft beendet, Zugang bleibt
  *   gesperrt    Gerd Gesperrt, vom Vorstand gesperrt
  *   kiosk       das Thekengerät „Theke Clubheim“
@@ -37,6 +38,7 @@ export const NUTZER = {
   eltern: "eltern@tcm.local",
   kind: "kai@tcm.local",
   neu: "nora@tcm.local",
+  kind_neu: "ida@tcm.local",
   ausgetreten: "ausgetreten@tcm.local",
   gesperrt: "gesperrt@tcm.local",
   kiosk: "theke@tcm.local",
@@ -61,6 +63,7 @@ export const PERSON_ID = {
   gesperrt: "00000000-0000-4000-a000-000000000011",
   neu: "00000000-0000-4000-a000-000000000012",
   pia: "00000000-0000-4000-a000-000000000013",
+  kind_neu: "00000000-0000-4000-a000-000000000014",
 } as const;
 
 /**
@@ -134,7 +137,7 @@ export function tagIn(tage: number): string {
  * Die Tests buchen nur im Fenster, das der Seed frei hält: 08:00 und 11–15 Uhr,
  * jeder Test auf seinem eigenen Platz und Tag. Das globalSetup räumt die
  * Buchungen dort vorher weg (testbestand-zuruecksetzen.ts). Ausnahme im Seed:
- * Platz 8 ist in vier Tagen von 8 bis 12 Uhr gesperrt.
+ * Platz 8 ist in vier Tagen von 16 bis 18 Uhr gesperrt, außerhalb der Fenster.
  */
 export function freieStunde(page: Page, platz: string, uhr: string): Locator {
   return page

@@ -5,6 +5,7 @@ import { formatCents, type Database } from "@tcm/core";
 import { jahrAbrechnen, sollStundenSetzen, stundenEintragen, stundenEntfernen } from "@/app/admin/arbeitsdienst/aktionen";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
 import { Rueckmeldung } from "@/components/Rueckmeldung";
+import { dienstName } from "@/lib/arbeitsdienst";
 
 type Zeile<N extends keyof Database["public"]["Functions"]> =
   Database["public"]["Functions"][N]["Returns"] extends readonly (infer Z)[] ? Z : never;
@@ -30,11 +31,6 @@ export interface DienstEintrag {
   beschreibung: string | null;
 }
 
-/** "Nachname, Vorname" -> "Vorname Nachname" */
-export function dienstName(name: string): string {
-  const [nach, vor] = name.split(",").map((x) => x.trim());
-  return vor ? `${vor} ${nach}` : name;
-}
 
 type Meldung = { ok: boolean; text: string } | null;
 

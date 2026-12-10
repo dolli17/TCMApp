@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import type { Database } from "@tcm/core";
 import { PASSWORT, erfolgIn } from "./hilfen";
 
 /**
@@ -14,12 +15,12 @@ import { PASSWORT, erfolgIn } from "./hilfen";
  */
 
 export function testEmail(nachname: string, vorname = "Test"): string {
-  return `${vorname}.${nachname}@example.org`.toLowerCase();
+  return `${vorname}.${nachname}@example.com`.toLowerCase();
 }
 
 /** Ein Supabase-Client, angemeldet als dieses Konto - für Vorbereitung und Gegenprobe. */
-export async function alsKonto(email: string): Promise<SupabaseClient> {
-  const supabase = createClient(
+export async function alsKonto(email: string): Promise<SupabaseClient<Database>> {
+  const supabase = createClient<Database>(
     process.env.NEXT_PUBLIC_SUPABASE_URL ?? "",
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "",
     { auth: { persistSession: false } },
@@ -46,7 +47,7 @@ export function zeileIn(page: Page, liste: string, text: string | RegExp): Locat
 
 /**
  * Legt ein Mitglied an und gibt die Adresse seiner Akte zurück, ohne
- * Abschnitt. Die Adresse endet auf example.org: dorthin geht keine Mail.
+ * Abschnitt. Die Adresse endet auf example.com (Testadresse).
  * Die Person entsteht über person_anlegen, den Zugang gibt die Einladung
  * gleich danach. Eintritt 2020: so lässt sich die Mitgliedschaft beim
  * Aufräumen mit gestern beenden und das Konto löschen.

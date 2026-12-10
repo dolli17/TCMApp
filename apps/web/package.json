@@ -6,7 +6,7 @@
     "dev": "next dev -p 3000",
     "build": "next build",
     "start": "next start",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p e2e",
     "test": "echo \"keine Unit-Tests in web; Logik liegt in @tcm/core\" && exit 0",
     "e2e": "playwright test"
   },

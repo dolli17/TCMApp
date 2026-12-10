@@ -1,8 +1,8 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { createClient } from "@supabase/supabase-js";
 import { berlinTime } from "@tcm/core";
-import { anmelden, MITGLIED_ID, NUTZER, PASSWORT, tagIn } from "./hilfen";
+import { anmelden, NUTZER, PERSON_ID, platzId, tagIn } from "./hilfen";
+import { alsKonto } from "./verwaltung-hilfen";
 
 /**
  * Automatische Prüfung auf Barrierefreiheit (U6).
@@ -54,22 +54,12 @@ for (const schema of ["light", "dark"] as const) {
     // Platz 3, hell um 13:00 und dunkel um 14:00, damit sich beide Läufe
     // nicht in die Quere kommen.
     test("Plan mit anstehender Buchung", async ({ page }) => {
-      const supabase = createClient(
-        process.env.NEXT_PUBLIC_SUPABASE_URL ?? "",
-        process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "",
-        { auth: { persistSession: false } },
-      );
-      const { error: anmeldefehler } = await supabase.auth.signInWithPassword({
-        email: NUTZER.mitglied,
-        password: PASSWORT,
-      });
-      expect(anmeldefehler).toBeNull();
-      const { data: platz } = await supabase.from("courts").select("id").eq("name", "Platz 3").single();
-      const { data: buchungId, error } = await supabase.rpc("create_booking", {
-        p_court_id: platz!.id,
-        p_starts_at: berlinTime(tagIn(1), schema === "light" ? 13 * 60 : 14 * 60).toISOString(),
-        p_booking_type_code: "einzel",
-        p_player_member_ids: [MITGLIED_ID.mia],
+      const supabase = await alsKonto(NUTZER.mitglied);
+      const { data: buchungId, error } = await supabase.rpc("buchung_anlegen", {
+        p_platz: platzId(3),
+        p_beginn: berlinTime(tagIn(1), schema === "light" ? 13 * 60 : 14 * 60).toISOString(),
+        p_art: "einzel",
+        p_mitspieler: [PERSON_ID.clara],
       });
       expect(error).toBeNull();
 
@@ -79,7 +69,7 @@ for (const schema of ["light", "dark"] as const) {
         // Der Weg zu den eigenen Spielen ist eine Kapsel (neues Design), kein Link im Fließtext.
         await expect(page.locator("a.plan-anstehend")).toHaveAttribute("href", "/plan/spiele");
       } finally {
-        await supabase.rpc("cancel_booking", { p_booking_id: buchungId as string });
+        await supabase.rpc("buchung_stornieren", { p_id: buchungId as string });
       }
     });
 
@@ -90,7 +80,6 @@ for (const schema of ["light", "dark"] as const) {
       // Übersicht und Mitglieder im iOS-Stil (TCM-44)
       await pruefe(page, "/admin/mitglieder");
       await pruefe(page, "/admin/mitglieder/antraege");
-      await pruefe(page, "/admin/mitglieder/mannschaften");
       // Die Seiten nach dem Board „TCM Web – neues Design“
       for (const pfad of [
         "/admin/finanzen",

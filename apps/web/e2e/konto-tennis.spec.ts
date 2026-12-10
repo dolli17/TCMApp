@@ -1,7 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { createClient } from "@supabase/supabase-js";
-import { LK_FELD_FEHLER, LK_FELD_LABEL, meinProfilLesen } from "@tcm/core";
+import { LK_FELD_LABEL, LK_TEXT, meinProfilLesen } from "@tcm/core";
 import { anmelden, NUTZER, PASSWORT, erfolgIn } from "./hilfen";
 
 /**
@@ -53,10 +53,10 @@ test.describe("Konto › Tennis", () => {
       const karte = page.locator('section[aria-label="Tennis"]');
       const lk = karte.getByLabel(LK_FELD_LABEL);
 
-      // Ungültig: Fehlermeldung, nichts gespeichert.
+      // Ungültig: der Satz der Datenbank, nichts gespeichert.
       await lk.fill("30");
       await karte.getByRole("button", { name: "Speichern" }).click();
-      await expect(karte.locator(".hinweis.fehler")).toHaveText(LK_FELD_FEHLER);
+      await expect(karte.locator(".hinweis.fehler")).toHaveText(LK_TEXT.bereich);
 
       // Gültig, in Kurzschreibweise: gespeichert wird normalisiert.
       await lk.fill("14.5");
