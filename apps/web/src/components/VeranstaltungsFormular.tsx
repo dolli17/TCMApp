@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import {
-  EVENT_KINDS, EVENT_KIND_LABEL, eventFormularPruefen, type EventFormular,
+  EVENT_KINDS, EVENT_KIND_LABEL, eventFormularPruefen, type EventFormular, type EventKind,
 } from "@tcm/core";
 import { veranstaltungSpeichern } from "@/app/admin/veranstaltungen/aktionen";
 import { KapselFeld } from "./KapselFeld";
@@ -13,7 +13,7 @@ import { KapselFeld } from "./KapselFeld";
  * AdminFormular).
  *
  * Geprüft wird zweimal: vorab mit eventFormularPruefen, damit ein Tippfehler
- * sofort auffällt, und verbindlich in event_speichern. Was die Datenbank
+ * sofort auffällt, und verbindlich in veranstaltung_speichern. Was die Datenbank
  * zusätzlich weiß (wie viele schon angemeldet sind, ob der Anmeldeschluss
  * vorbei ist), meldet sie zurück.
  */
@@ -22,6 +22,7 @@ export function VeranstaltungsFormular({
   anfang,
   entwurf,
   angemeldet = 0,
+  bisher = null,
 }: {
   /** null = neu */
   id: string | null;
@@ -30,6 +31,8 @@ export function VeranstaltungsFormular({
   entwurf: boolean;
   /** Schon angemeldete Personen, für den Hinweis bei den Plätzen */
   angemeldet?: number;
+  /** Die gespeicherte Art und ob es schon Anmeldungen gibt: dann bleibt die Art fest. */
+  bisher?: { art: EventKind; hat_anmeldungen: boolean } | null;
 }) {
   const router = useRouter();
   const [f, setF] = useState<EventFormular>(anfang);
@@ -41,14 +44,14 @@ export function VeranstaltungsFormular({
   const setze = <K extends keyof EventFormular>(k: K, v: EventFormular[K]) => setF((alt) => ({ ...alt, [k]: v }));
 
   function absenden(veroeffentlichen: boolean) {
-    const r = eventFormularPruefen(f);
+    const r = eventFormularPruefen(f, { id, veroeffentlichen, bisher });
     if (!r.ok) {
       setFehler(r.fehler);
       return;
     }
     setFehler(null);
     starte(async () => {
-      const e = await veranstaltungSpeichern(id, r.daten, veroeffentlichen, benachrichtigen);
+      const e = await veranstaltungSpeichern(r.daten, benachrichtigen);
       if (!e.ok) {
         setFehler(e.meldung);
         return;
@@ -76,7 +79,12 @@ export function VeranstaltungsFormular({
                 key={k}
                 type="button"
                 aria-pressed={f.kind === k}
-                onClick={() => setF((alt) => ({ ...alt, kind: k, gebuehr: k === "arbeitsdienst" && id === null ? false : alt.gebuehr }))}
+                onClick={() => setF((alt) => ({
+                  ...alt, kind: k,
+                  // Ein Arbeitseinsatz hat weder Gebühr noch Begleitpersonen.
+                  gebuehr: k === "arbeitseinsatz" && id === null ? false : alt.gebuehr,
+                  begleitung: k === "arbeitseinsatz" && id === null ? false : alt.begleitung,
+                }))}
               >
                 {EVENT_KIND_LABEL[k]}
               </button>
@@ -142,7 +150,7 @@ export function VeranstaltungsFormular({
         )}
       </section>
 
-      {f.kind === "arbeitsdienst" && (
+      {f.kind === "arbeitseinsatz" && (
         <section className="karte gross abschnitt" aria-labelledby="h-std">
           <h2 id="h-std" className="dpl">Arbeitsdienst</h2>
           <div className="formraster">
@@ -152,8 +160,8 @@ export function VeranstaltungsFormular({
             </label>
           </div>
           <p className="hinweis">
-            Nach dem Einsatz hakst du die Anwesenden ab, und mit „Stunden gutschreiben“ landen die Stunden bestätigt
-            im Arbeitsdienst.
+            Nach dem Einsatz bestätigst du bei jedem Teilnehmer die Teilnahme; damit stehen die Stunden im
+            Arbeitsdienst.
           </p>
         </section>
       )}
@@ -175,9 +183,9 @@ export function VeranstaltungsFormular({
                   </label>
                 </div>
                 <p className="hinweis">
-                  Gilt auch für Begleitpersonen. Jede Anmeldung erzeugt sofort eine Forderung in der Kasse, eine
-                  Abmeldung vor dem Anmeldeschluss löscht sie wieder. Ab dem Anmeldeschluss ist sie fest und kann
-                  eingezogen werden – wer sich danach abmeldet, zahlt trotzdem.
+                  Gilt auch für Begleitpersonen. Nach dem Anmeldeschluss legt der Verein für jede Anmeldung von selbst
+                  eine Forderung an, sie geht mit dem nächsten Einzug. Bis dahin ist Abmelden kostenlos – wer sich
+                  danach abmeldet, zahlt trotzdem.
                 </p>
               </>
             )}

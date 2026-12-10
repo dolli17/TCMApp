@@ -8,7 +8,8 @@ export const dynamic = "force-dynamic";
 /**
  * Kiosk-Ansicht für das Tablet an der Theke.
  *
- * Das Gerät ist mit einem eigenen Account angemeldet, der kein Mitglied ist.
+ * Das Gerät ist als Thekengerät angemeldet (ich.theke), ohne eigene Person
+ * und ohne den Kopf x-tcm-person.
  * Es sieht deshalb weder Buchungen noch Beitragsdaten - nur die Namensliste
  * und die Getränkekarte, beides über Funktionen, die genau das herausgeben und
  * sonst nichts.
@@ -17,8 +18,8 @@ export default async function KioskSeite() {
   const supabase = await createServerSupabase();
 
   const [mitgliederRes, karteRes] = await Promise.all([
-    supabase.rpc("member_directory", { p_query: "" }),
-    supabase.rpc("drink_menu"),
+    supabase.rpc("verzeichnis", { p_suche: "" }),
+    supabase.rpc("getraenkekarte"),
   ]);
 
   if (mitgliederRes.error || karteRes.error) {

@@ -17,8 +17,8 @@ export function EventKarte({
   jetzt: Date;
   aufforderung?: boolean;
 }) {
-  const k = eventDatumKachel(e.starts_at);
-  const vorbei = eventVorbei(e, jetzt) || e.status === "cancelled";
+  const k = eventDatumKachel(e.beginn);
+  const vorbei = eventVorbei(e, jetzt) || e.stand === "abgesagt";
   const marke = eventMeineMarke(e, jetzt, aufforderung);
   return (
     <Link href={`/verein/veranstaltungen/${e.id}`} className={`event-karte${vorbei ? " vorbei" : ""}`}>
@@ -28,10 +28,10 @@ export function EventKarte({
       </span>
       <span className="event-karte-text">
         <span className="event-marken">
-          <span className={`marke-klein ${EVENT_KIND_TON[e.kind]}`}>{EVENT_KIND_LABEL[e.kind]}</span>
+          <span className={`marke-klein ${EVENT_KIND_TON[e.art]}`}>{EVENT_KIND_LABEL[e.art]}</span>
           {marke && <span className={`marke-klein ${marke.ton}`}>{marke.text}</span>}
         </span>
-        <b className="titel">{e.title}</b>
+        <b className="titel">{e.titel}</b>
         <small>{eventKartenZeit(e)}</small>
         <span className="zeile">{eventKartenZeile(e, jetzt)}</span>
       </span>

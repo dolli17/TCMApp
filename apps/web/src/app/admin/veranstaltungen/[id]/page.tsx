@@ -2,12 +2,11 @@ import Link from "next/link";
 import { ZurueckKnopf } from "@/components/ZurueckKnopf";
 import { notFound } from "next/navigation";
 import {
-  EVENT_KIND_LABEL, einzugGruppeSchluessel, eventBegonnen, eventStatusMarke, eventSchluss, eventSchlussVorbei, eventTagKurz,
-  formatCents, stundenText, type EventRegistrationStatus,
+  EVENT_KIND_LABEL, eventBegonnen, eventStatusMarke, eventSchluss, eventSchlussVorbei, eventTagKurz,
+  formatCents, stundenText, type TeilnehmerZeile, type VerwaltungEvent,
 } from "@tcm/core";
 import { createServerSupabase } from "@/lib/supabase/server";
-import { alsEvent } from "@/lib/veranstaltungen";
-import { TeilnehmerVerwaltung, type TeilnehmerZeileVoll } from "@/components/TeilnehmerVerwaltung";
+import { TeilnehmerVerwaltung } from "@/components/TeilnehmerVerwaltung";
 import { VeranstaltungsAktionen } from "@/components/VeranstaltungsAktionen";
 
 export const dynamic = "force-dynamic";
@@ -20,45 +19,41 @@ const UHR = new Intl.DateTimeFormat("de-DE", { hour: "2-digit", minute: "2-digit
  * Eine Veranstaltung in der Verwaltung (Board VwVeranstaltung): Kopf mit
  * Status, Reiter Teilnehmer/Bearbeiten, „Auf einen Blick“ mit Balken, rechts
  * die häufigen Aktionen, darunter die Teilnehmer. Die Zahlen kommen aus
- * event_verwaltung, die Namen aus event_teilnehmer – beides nur für den Vorstand.
+ * veranstaltungen_uebersicht, die Namen aus veranstaltung_teilnehmer, wer sich
+ * nachtragen lässt aus personen_uebersicht – alles nur mit vollen Rechten.
  */
 export default async function VeranstaltungSeite({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const supabase = await createServerSupabase();
 
-  const [listeRes, teilnehmerRes, mitgliederRes] = await Promise.all([
-    supabase.rpc("event_verwaltung"),
-    supabase.rpc("event_teilnehmer", { p_event_id: id }),
-    supabase.from("members").select("id, first_name, last_name").eq("status", "active").order("last_name").order("first_name"),
+  const [eventRes, teilnehmerRes, mitgliederRes] = await Promise.all([
+    supabase.rpc("veranstaltungen_uebersicht").eq("id", id).maybeSingle(),
+    supabase.rpc("veranstaltung_teilnehmer", { p_veranstaltung: id }),
+    supabase.rpc("personen_uebersicht", { p_filter: "mitglieder", p_limit: 2000 }),
   ]);
 
-  const zeile = (listeRes.data ?? []).find((z) => z.id === id);
-  if (!zeile) notFound();
-  const e = alsEvent(zeile);
+  if (!eventRes.data) notFound();
+  const e: VerwaltungEvent = eventRes.data;
   const jetzt = new Date();
   const schlussVorbei = eventSchlussVorbei(e, jetzt);
-  const dienst = e.kind === "arbeitsdienst" && e.work_hours != null;
+  const dienst = e.art === "arbeitseinsatz" && e.stunden != null;
 
-  const teilnehmer: TeilnehmerZeileVoll[] = (teilnehmerRes.data ?? []).map((t) => ({
-    ...t,
-    status: t.status as EventRegistrationStatus,
-  }));
-  const mitglieder = (mitgliederRes.data ?? []).map((m) => ({
-    id: m.id,
-    name: `${m.last_name ?? ""}, ${m.first_name ?? ""}`.replace(/^, |, $/g, ""),
-  }));
+  const teilnehmer: TeilnehmerZeile[] = teilnehmerRes.data ?? [];
+  // Wie die Teilnehmer als "Nachname, Vorname", alphabetisch.
+  const mitglieder = (mitgliederRes.data ?? [])
+    .map((m) => ({ id: m.id, name: `${m.nachname}, ${m.vorname}`.replace(/^, |, $/g, "") }))
+    .sort((a, b) => a.name.localeCompare(b.name, "de"));
 
   const marke = eventStatusMarke(e, jetzt);
-  const start = new Date(e.starts_at);
-  const ende = e.ends_at ? new Date(e.ends_at) : null;
+  const start = new Date(e.beginn);
+  const ende = e.ende ? new Date(e.ende) : null;
   const unter = [
-    EVENT_KIND_LABEL[e.kind],
+    EVENT_KIND_LABEL[e.art],
     `${TAG_LANG.format(start).replace(".,", ",")}, ${UHR.format(start)}${ende ? `–${UHR.format(ende)}` : ""}`,
-    e.location,
+    e.ort,
   ].filter(Boolean).join(" · ");
-  const anteil = e.max_participants ? Math.min(1, e.personen / e.max_participants) : 0;
-  const offeneGelder = Math.max(0, e.forderungen - teilnehmer.filter((t) => t.charge_status === "settled").length);
-  const einzugHref = `/admin/finanzen/einzuege/neu?gruppe=${encodeURIComponent(einzugGruppeSchluessel({ kind: "event", period_label: null, ruecklaeufer: false, event_id: id }))}`;
+  const anteil = e.plaetze ? Math.min(1, e.personen / e.plaetze) : 0;
+  const offeneGelder = e.offen;
 
   return (
     <div className="verwaltung veranstaltung-detail va-detail">
@@ -66,64 +61,65 @@ export default async function VeranstaltungSeite({ params }: { params: Promise<{
         <div>
           <div className="titel-mit-zurueck">
             <ZurueckKnopf href="/admin/veranstaltungen" label="Zurück zu den Veranstaltungen" />
-            <h1 className="pagetitle">{e.title}</h1>
+            <h1 className="pagetitle">{e.titel}</h1>
           </div>
           <p className="unterzeile">
             {/* Entwurf, Veröffentlicht und Abgesagt zeigen die Aktionen rechts;
                 hier steht nur, wie es um die Anmeldung steht. */}
-            {e.status === "published" && <span className={`statusmarke ${marke.ton}`}>{marke.text}</span>} {unter}
+            {e.stand === "veroeffentlicht" && <span className={`statusmarke ${marke.ton}`}>{marke.text}</span>} {unter}
           </p>
         </div>
-        <VeranstaltungsAktionen id={id} status={e.status} loeschbar={e.status === "draft" && teilnehmer.length === 0} />
+        <VeranstaltungsAktionen id={id} status={e.stand} loeschbar={e.stand === "entwurf" && teilnehmer.length === 0} />
       </header>
 
       <nav className="va-reiter" aria-label="Ansicht">
         <Link href={`/admin/veranstaltungen/${id}`} aria-current="page">Teilnehmer</Link>
-        {e.status !== "cancelled" && <Link href={`/admin/veranstaltungen/${id}/bearbeiten`}>Bearbeiten</Link>}
+        {e.stand !== "abgesagt" && <Link href={`/admin/veranstaltungen/${id}/bearbeiten`}>Bearbeiten</Link>}
       </nav>
 
       <div className="va-oben">
         <section className="va-karte blick" aria-labelledby="h-blick">
           <h2 id="h-blick">Auf einen Blick</h2>
-          {e.registration_enabled ? (
+          {e.mit_anmeldung ? (
             <>
               <p className="blick-zahl tnum">
                 <b>{e.personen}</b>
-                <span>{e.max_participants ? `von ${e.max_participants} Plätzen` : e.personen === 1 ? "Person angemeldet" : "Personen angemeldet"}</span>
+                <span>{e.plaetze ? `von ${e.plaetze} Plätzen` : e.personen === 1 ? "Person angemeldet" : "Personen angemeldet"}</span>
               </p>
-              {e.max_participants ? <span className="blick-balken" aria-hidden="true"><i style={{ width: `${anteil * 100}%` }} /></span> : null}
+              {e.plaetze ? <span className="blick-balken" aria-hidden="true"><i style={{ width: `${anteil * 100}%` }} /></span> : null}
               <ul className="blick-punkte">
                 <li className="gelb">{e.warteliste} auf der Warteliste</li>
-                {e.fee_cents ? <li className="blau">{offeneGelder} {offeneGelder === 1 ? "Startgeld" : "Startgelder"} offen</li> : null}
-                {dienst ? <li className="blau">{e.anwesend} anwesend · {stundenText(e.work_hours!)} Std. je Teilnahme</li> : null}
+                {e.gebuehr_cent ? <li className="blau">{offeneGelder} {offeneGelder === 1 ? "Startgeld" : "Startgelder"} offen</li> : null}
+                {dienst ? <li className="blau">{e.bestaetigt} bestätigt · {stundenText(e.stunden!)} Std. je Teilnahme</li> : null}
                 <li className="grau">Anmeldeschluss {eventTagKurz(eventSchluss(e))}{schlussVorbei ? " (vorbei)" : ""}</li>
               </ul>
             </>
           ) : (
-            <p className="unterzeile">Ohne Anmeldung. {zeile.description ?? ""}</p>
+            <p className="unterzeile">Ohne Anmeldung. {e.beschreibung ?? ""}</p>
           )}
         </section>
 
         <div className="va-aktionen">
-          {e.registration_enabled && e.status !== "cancelled" && (
+          {e.mit_anmeldung && e.stand !== "abgesagt" && (
             <a className="va-aktion" href="#nachtragen">
               <span className="symbol blau"><Svg d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0" /></span>
               <span><b>Mitglied anmelden</b><small>Geht vor die Warteliste</small></span>
             </a>
           )}
-          {e.einziehbar > 0 && (
-            <Link className="va-aktion" href={einzugHref}>
+          {/* Offene Gebühren gehen mit dem nächsten Einzug; die Auswahl nach Gruppen gibt es nicht mehr. */}
+          {e.gebuehren_am && e.offen > 0 && (
+            <Link className="va-aktion" href="/admin/finanzen/einzuege/neu">
               <span className="symbol gelb"><Svg d="M12 3v18M17 7H9.5a3 3 0 0 0 0 6h5a3 3 0 0 1 0 6H6" /></span>
-              <span><b>Einzug vorbereiten</b><small>{e.einziehbar} {e.einziehbar === 1 ? "Forderung" : "Forderungen"} über {formatCents(e.einziehbar_cents)}</small></span>
+              <span><b>Einzug vorbereiten</b><small>{e.offen} {e.offen === 1 ? "Gebühr" : "Gebühren"} über {formatCents(e.offen_cent)} offen</small></span>
             </Link>
           )}
-          {e.fee_cents && e.einziehbar === 0 ? (
+          {e.gebuehr_cent && e.offen === 0 && e.forderungen > 0 ? (
             <Link className="va-aktion" href="/admin/finanzen?abschnitt=forderungen">
               <span className="symbol gelb"><Svg d="M12 3v18M17 7H9.5a3 3 0 0 0 0 6h5a3 3 0 0 1 0 6H6" /></span>
-              <span><b>In den Finanzen ansehen</b><small>{e.forderungen} {e.forderungen === 1 ? "Forderung" : "Forderungen"} über {formatCents(e.forderungen_cents)}</small></span>
+              <span><b>In den Finanzen ansehen</b><small>{e.forderungen} {e.forderungen === 1 ? "Forderung" : "Forderungen"} über {formatCents(e.forderungen_cent)}</small></span>
             </Link>
           ) : null}
-          {e.registration_enabled && (
+          {e.mit_anmeldung && (
             <a className="va-aktion" href={`/admin/veranstaltungen/${id}/export`} download>
               <span className="symbol grau"><Svg d="M12 4v11M7 10l5 5 5-5M5 20h14" /></span>
               <span><b>Liste exportieren</b><small>Als CSV, mit Notizen</small></span>
@@ -134,16 +130,16 @@ export default async function VeranstaltungSeite({ params }: { params: Promise<{
 
       {teilnehmerRes.error && <div className="hinweis fehler">Die Teilnehmer ließen sich nicht laden.</div>}
 
-      {(e.registration_enabled || teilnehmer.length > 0) && (
+      {(e.mit_anmeldung || teilnehmer.length > 0) && (
         <TeilnehmerVerwaltung
-          eventId={id}
+          veranstaltungId={id}
           zeilen={teilnehmer}
           mitglieder={mitglieder}
           begonnen={eventBegonnen(e, jetzt)}
-          abgesagt={e.status === "cancelled"}
-          mitBegleitung={zeile.companions_allowed}
-          mitGebuehr={Boolean(e.fee_cents)}
-          stunden={dienst ? e.work_hours : null}
+          abgesagt={e.stand === "abgesagt"}
+          mitBegleitung={e.begleitpersonen_erlaubt}
+          mitGebuehr={Boolean(e.gebuehr_cent)}
+          stunden={dienst ? e.stunden : null}
         />
       )}
     </div>

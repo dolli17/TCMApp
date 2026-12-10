@@ -1,6 +1,8 @@
 import { sumOpenDrinks } from "@tcm/core";
 import { Hochzaehlen } from "@/components/Hochzaehlen";
-import { createServerSupabase } from "@/lib/supabase/server";
+import { Leerzustand } from "@/components/Leerzustand";
+import { nurFuerMitglieder } from "@/app/verein/mitglied";
+import { handelnAbgelehntBehandeln } from "@/lib/person";
 import { Getraenkekarte } from "@/components/Getraenkekarte";
 import { Gruppe, IconKachel, ZeilenPfeil } from "@/components/Gruppe";
 import { VereinSegmente } from "@/components/VereinSegmente";
@@ -17,23 +19,37 @@ export const dynamic = "force-dynamic";
  * Zurücknehmen und Hervorheben ohne Seitenwechsel bleiben.
  */
 export default async function GetraenkeSeite() {
-  const supabase = await createServerSupabase();
-
-  const [karteRes, buchungenRes, einstellungRes, nutzerRes] = await Promise.all([
-    supabase.rpc("drink_menu"),
-    supabase.rpc("my_drink_purchases"),
-    supabase.from("settings").select("key, value").in("key", ["drinks.void_window_minutes"]),
-    supabase.auth.getUser(),
-  ]);
-
-  const stornoFenster = Number(
-    einstellungRes.data?.find((s) => s.key === "drinks.void_window_minutes")?.value ?? 15,
-  );
-
-  const buchungen = buchungenRes.data ?? [];
-  const summe = sumOpenDrinks(buchungen);
-  const entnahmen = buchungen.filter((b) => !b.voided_at).length;
   const monat = new Intl.DateTimeFormat("de-DE", { month: "long", timeZone: "Europe/Berlin" }).format(new Date());
+
+  // Getränke nimmt nur, wer Mitglied ist (maßgeblich: die handelnde Person).
+  const zugang = await nurFuerMitglieder();
+  if (!zugang.mitglied) {
+    return (
+      <div className="verein-getraenke verein neu">
+        <VereinSegmente aktiv="getraenke" unter={`Getränke im ${monat}`} />
+        <Leerzustand
+          text="Getränke über die App gibt es für Mitglieder."
+          aktion={{ href: "/antrag", label: "Mitglied werden" }}
+        />
+      </div>
+    );
+  }
+  const { supabase, personId } = zugang;
+
+  // Das Fenster für das Storno gibt es nur als Einstellung (keine RPC); je
+  // Zeile entscheidet stornierbar_bis aus meine_entnahmen.
+  const [karteRes, entnahmenRes, einstellungRes] = await Promise.all([
+    supabase.rpc("getraenkekarte"),
+    supabase.rpc("meine_entnahmen"),
+    supabase.from("einstellungen").select("schluessel, wert").eq("schluessel", "getraenke.storno_minuten"),
+  ]);
+  await handelnAbgelehntBehandeln(karteRes.error ?? entnahmenRes.error);
+
+  const stornoFenster = Number(einstellungRes.data?.[0]?.wert ?? 15);
+
+  const buchungen = entnahmenRes.data ?? [];
+  const summe = sumOpenDrinks(buchungen);
+  const entnahmen = buchungen.filter((b) => !b.storniert_am).length;
 
   return (
     <div className="verein-getraenke verein neu">
@@ -74,7 +90,7 @@ export default async function GetraenkeSeite() {
         artikel={karteRes.data ?? []}
         buchungen={buchungen}
         stornoFensterMinuten={stornoFenster}
-        kontoId={nutzerRes.data.user?.id ?? "anonym"}
+        kontoId={personId}
       />
       </div>
     </div>
