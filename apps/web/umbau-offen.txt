@@ -1,15 +1,7 @@
 apps/web/src/app/admin/arbeitsdienst/aktionen.ts
 apps/web/src/app/admin/arbeitsdienst/page.tsx
 apps/web/src/app/admin/einstellungen/arbeitsdienst/page.tsx
-apps/web/src/app/admin/einstellungen/beitraege/page.tsx
-apps/web/src/app/admin/einstellungen/buchen/page.tsx
 apps/web/src/app/admin/einstellungen/getraenke/page.tsx
-apps/web/src/app/admin/einstellungen/lastschrift/page.tsx
-apps/web/src/app/admin/einstellungen/mitgliederfelder/aktionen.ts
-apps/web/src/app/admin/einstellungen/mitgliederfelder/page.tsx
-apps/web/src/app/admin/einstellungen/protokoll/page.tsx
-apps/web/src/app/admin/einstellungen/rollen/page.tsx
-apps/web/src/app/admin/einstellungs-aktionen.ts
 apps/web/src/app/admin/finanzen/aktionen.ts
 apps/web/src/app/admin/finanzen/einzuege/[id]/datei/route.ts
 apps/web/src/app/admin/finanzen/einzuege/[id]/page.tsx
@@ -58,8 +50,6 @@ apps/web/src/app/verein/veranstaltungen/[id]/page.tsx
 apps/web/src/app/verein/veranstaltungen/aktionen.ts
 apps/web/src/app/verein/veranstaltungen/page.tsx
 apps/web/src/components/Benachrichtigungen.tsx
-apps/web/src/components/EinstellungsGruppe.tsx
-apps/web/src/components/EinstellungsSeite.tsx
 apps/web/src/components/EinzugVorbereiten.tsx
 apps/web/src/components/EventAnmeldung.tsx
 apps/web/src/components/EventKarte.tsx

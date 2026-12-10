@@ -10,11 +10,11 @@ import { Leerzustand } from "@/components/Leerzustand";
 export const dynamic = "force-dynamic";
 
 const ART_TEXT: Record<string, string> = {
-  list: "Auswahl",
-  boolean: "Ja/Nein",
+  liste: "Auswahl",
+  ja_nein: "Ja/Nein",
   text: "Freitext",
-  date: "Datum",
-  number: "Zahl",
+  datum: "Datum",
+  zahl: "Zahl",
 };
 
 export default async function MerkmaleSeite({
@@ -23,24 +23,24 @@ export default async function MerkmaleSeite({
   searchParams: Promise<{ bearbeiten?: string }>;
 }) {
   const { bearbeiten } = await searchParams;
-  // Das Rollenschloss steht im Layout - siehe app/admin/layout.tsx.
+  // Das Rollenschloss steht im Layout - siehe app/admin/layout.tsx. Es gibt
+  // keine RPC, die alle Merkmalsarten mit Optionen und Zahl der Werte liefert
+  // (merkmale_verwaltung gilt je Person); die Verwaltung liest die Tabellen.
 
   const supabase = await createServerSupabase();
 
   const [typenRes, optionenRes, werteRes] = await Promise.all([
     supabase
-      .from("member_attribute_types")
-      .select(
-        "id, code, name, description, value_kind, multiple, self_editable, in_application, active, sort_order",
-      )
-      .order("sort_order")
+      .from("merkmalsarten")
+      .select("id, code, name, beschreibung, wertart, mehrfach, selbst_aenderbar, einwilligung, aktiv, reihenfolge")
+      .order("reihenfolge")
       .order("name"),
     supabase
-      .from("member_attribute_options")
-      .select("attribute_type_id, value, label, sort_order, active")
-      .eq("active", true)
-      .order("sort_order"),
-    supabase.from("member_attribute_values").select("attribute_type_id"),
+      .from("merkmalsoptionen")
+      .select("merkmalsart_id, wert, bezeichnung, reihenfolge")
+      .eq("aktiv", true)
+      .order("reihenfolge"),
+    supabase.from("merkmale").select("merkmalsart_id"),
   ]);
 
   if (typenRes.error) {
@@ -49,14 +49,14 @@ export default async function MerkmaleSeite({
 
   const zaehler = new Map<string, number>();
   for (const w of werteRes.data ?? []) {
-    zaehler.set(w.attribute_type_id, (zaehler.get(w.attribute_type_id) ?? 0) + 1);
+    zaehler.set(w.merkmalsart_id, (zaehler.get(w.merkmalsart_id) ?? 0) + 1);
   }
 
   const merkmale: MerkmalsDefinition[] = (typenRes.data ?? []).map((t) => ({
     ...t,
     optionen: (optionenRes.data ?? [])
-      .filter((o) => o.attribute_type_id === t.id)
-      .map((o) => ({ value: o.value, label: o.label })),
+      .filter((o) => o.merkmalsart_id === t.id)
+      .map((o) => ({ wert: o.wert, bezeichnung: o.bezeichnung })),
     anzahl_werte: zaehler.get(t.id) ?? 0,
   }));
 
@@ -84,10 +84,10 @@ export default async function MerkmaleSeite({
                 titel={m.name}
                 // Der Code steht im Bearbeiten-Fenster; in der Liste genügt der Name (U49).
                 kontext={[
-                  `${ART_TEXT[m.value_kind] ?? m.value_kind}${m.multiple ? ", mehrfach" : ""}`,
-                  m.self_editable ? "Mitglied selbst" : "Vorstand",
-                  m.in_application ? "im Antrag" : null,
-                  m.active ? null : "stillgelegt",
+                  `${ART_TEXT[m.wertart] ?? m.wertart}${m.mehrfach ? ", mehrfach" : ""}`,
+                  m.selbst_aenderbar ? "Mitglied selbst" : "Vorstand",
+                  m.einwilligung ? "Einwilligung" : null,
+                  m.aktiv ? null : "stillgelegt",
                 ].filter(Boolean).join(" · ")}
                 hinweis={`${m.anzahl_werte} vergeben`}
               />

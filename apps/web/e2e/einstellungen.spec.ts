@@ -1,39 +1,37 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import { anmelden, NUTZER, PASSWORT, erfolgIn } from "./hilfen";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { anmelden, NUTZER, erfolgIn } from "./hilfen";
+import { alsKonto } from "./verwaltung-hilfen";
 
 /**
  * Die Einstellungen der Verwaltung (Board VwLastschrift): eine zweite Spalte
  * mit allen Bereichen, je Bereich Karten mit Zeilen, das Feld rechts.
- * Deutsche Namen statt Schlüssel, Euro statt Cent, Schalter statt An/Aus,
- * Häkchen statt Kommaliste (U12, U64).
+ * Bezeichnungen aus der Tabelle statt Schlüssel, Euro statt Cent, Schalter
+ * statt An/Aus, Häkchen für E-Mail und Push (U12, U64).
  *
  * Geprüft wird, was in der Datenbank ankommt, nicht nur, was die Seite nach
  * dem Neuladen zeigt - eine falsche Umrechnung in beide Richtungen sähe auf
  * der Seite richtig aus.
  */
 
-const STUNDENSATZ = "work_duty.hourly_rate_cents";
-const PUSH_ARTEN = "notifications.push_kinds";
-const MINDESTBETRAG = "drinks.min_debit_cents";
-const FRIST = "sepa.return_deadline_days";
-const AUTOMATISCH = "sepa.auto_collection";
+const STUNDENSATZ = "arbeitsdienst.stundensatz_cent";
+const MINDESTBETRAG = "einzug.mindestbetrag_cent";
+const FRIST = "einzug.eingezogen_nach_tagen";
+const AUTOMATISCH = "einzug.automatisch";
+const ERINNERUNG = "veranstaltung_erinnerung";
 
-async function alsAdmin(): Promise<SupabaseClient> {
-  const supabase = createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL ?? "",
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "",
-    { auth: { persistSession: false } },
-  );
-  const { error } = await supabase.auth.signInWithPassword({ email: NUTZER.admin, password: PASSWORT });
-  if (error) throw error;
-  return supabase;
+async function wert(supabase: SupabaseClient, schluessel: string): Promise<unknown> {
+  const { data, error } = await supabase.from("einstellungen").select("wert").eq("schluessel", schluessel).single();
+  expect(error).toBeNull();
+  return data!.wert;
 }
 
-async function wert(supabase: SupabaseClient, key: string): Promise<unknown> {
-  const { data, error } = await supabase.from("settings").select("value").eq("key", key).single();
+interface Art { art: string; mail: boolean; push: boolean }
+
+async function arten(supabase: SupabaseClient): Promise<Art[]> {
+  const { data, error } = await supabase.from("benachrichtigungsarten").select("art, mail, push").order("art");
   expect(error).toBeNull();
-  return data!.value;
+  return data as Art[];
 }
 
 /** Eine Karte der Einstellungen, gespeichert über ihre dunkle Leiste. */
@@ -49,17 +47,26 @@ async function speichern(k: Locator, knopf = "Speichern") {
 test.describe("Einstellungen der Verwaltung", () => {
   let admin: SupabaseClient;
   let vorher: Record<string, unknown>;
+  let artenVorher: Art[];
 
   test.beforeAll(async () => {
-    admin = await alsAdmin();
+    admin = await alsKonto(NUTZER.admin);
     vorher = Object.fromEntries(
-      await Promise.all([STUNDENSATZ, PUSH_ARTEN, MINDESTBETRAG, FRIST, AUTOMATISCH].map(async (k) => [k, await wert(admin, k)])),
+      await Promise.all([STUNDENSATZ, MINDESTBETRAG, FRIST, AUTOMATISCH].map(async (k) => [k, await wert(admin, k)])),
     );
+    artenVorher = await arten(admin);
   });
 
   // Zurück auf den Ausgangswert, auch wenn ein Test mittendrin scheitert.
   test.afterAll(async () => {
-    for (const [k, v] of Object.entries(vorher)) await admin.rpc("set_setting", { p_key: k, p_value: String(v) });
+    await admin.rpc("einstellungen_setzen", { p_werte: vorher });
+    const jetzt = await arten(admin);
+    for (const a of artenVorher) {
+      const n = jetzt.find((j) => j.art === a.art);
+      if (n && (n.mail !== a.mail || n.push !== a.push)) {
+        await admin.rpc("benachrichtigungsart_setzen", { p_art: a.art, p_mail: a.mail, p_push: a.push });
+      }
+    }
   });
 
   test("Einstellungen öffnen das Layout mit der zweiten Spalte, alte Adressen leiten dorthin", async ({ page }) => {
@@ -68,7 +75,10 @@ test.describe("Einstellungen der Verwaltung", () => {
     await page.getByRole("complementary").getByRole("link", { name: "Einstellungen", exact: true }).click();
     await expect(page).toHaveURL(/\/admin\/einstellungen\/[a-z]+$/);
     const spalte = page.locator("main").getByRole("navigation", { name: "Einstellungen" });
-    for (const name of ["Allgemein", "Rollen & Zugang", "Mitgliederfelder", "Buchen & Plätze", "Beiträge & Preise", "Lastschrift & Bank", "Getränke", "Arbeitsdienst", "Benachrichtigungen", "Protokoll"]) {
+    for (const name of [
+      "Allgemein", "Rollen & Zugang", "Mitgliederfelder", "Buchen & Plätze", "Beiträge & Preise",
+      "Lastschrift & Bank", "Getränke", "Arbeitsdienst", "Benachrichtigungen", "Thekengeräte", "Protokoll",
+    ]) {
       await expect(spalte.getByRole("link", { name, exact: true })).toBeVisible();
     }
 
@@ -85,27 +95,26 @@ test.describe("Einstellungen der Verwaltung", () => {
     }
   });
 
-  test("Lastschrift & Bank zeigt die Zeilen des Boards mit Mindestbetrag", async ({ page }) => {
+  test("Lastschrift & Bank zeigt Gläubiger und Einzug mit Mindestbetrag", async ({ page }) => {
     await anmelden(page, NUTZER.admin);
     await page.goto("/admin/einstellungen/lastschrift");
 
     const empfaenger = karte(page, "Verein als Zahlungsempfänger");
-    for (const name of ["Zahlungsempfänger", "Gläubiger-ID", "IBAN des Vereins", "BIC"]) {
+    for (const name of ["Name des Gläubigers", "Gläubiger-Identifikationsnummer", "IBAN des Vereins", "BIC des Vereins", "Format der Bankdatei"]) {
       await expect(empfaenger.getByLabel(name, { exact: true })).toBeVisible();
     }
     const einzug = karte(page, "Einzug");
-    await expect(einzug.getByRole("switch", { name: "Einzug automatisch" })).toBeVisible();
-    await expect(einzug.getByLabel("Einzugstag")).toHaveValue(/^([1-9]|1\d|2[0-8])$/);
-    await expect(einzug.getByLabel("Einzugstag").locator("option")).toHaveCount(28);
-    for (const name of ["Vorabankündigung", "Mindestbetrag", "Frist für Rückläufer", "Format der Bankdatei"]) {
+    await expect(einzug.getByRole("switch", { name: "Einzug automatisch anlegen" })).toBeVisible();
+    await expect(einzug.getByLabel("Einzugstag im Monat")).toHaveValue(/^([1-9]|1\d|2[0-8])$/);
+    for (const name of ["Tage zwischen Ankündigung und Abbuchung", "Mindestbetrag je Zahler", "Eingezogen nach Bankarbeitstagen"]) {
       await expect(einzug.getByLabel(name, { exact: true })).toBeVisible();
     }
-    await expect(einzug.getByText("Tage vorher")).toBeVisible();
+    await expect(einzug.getByText("Tage", { exact: true })).toBeVisible();
     const text = (await page.locator("main").textContent()) ?? "";
-    expect(text).not.toMatch(/\b(sepa|drinks)\.|_cents|_days/);
-    // Der Mindestbetrag steht nicht mehr bei den Getränken.
+    expect(text).not.toMatch(/\b(sepa|einzug)\.|_cent\b|_tage\b/);
+    // Der Mindestbetrag steht nicht bei den Getränken.
     await page.goto("/admin/einstellungen/getraenke");
-    await expect(page.getByLabel("Mindestbetrag")).toHaveCount(0);
+    await expect(page.getByLabel("Mindestbetrag je Zahler")).toHaveCount(0);
   });
 
   test("Euro-Eingabe speichert Cent", async ({ page }) => {
@@ -131,61 +140,62 @@ test.describe("Einstellungen der Verwaltung", () => {
     await page.goto("/admin/einstellungen/lastschrift");
 
     const einzug = karte(page, "Einzug");
-    const frist = einzug.getByLabel("Frist für Rückläufer", { exact: true });
-    const neueFrist = String(Number(vorher[FRIST]) === 50 ? 49 : 50);
+    const frist = einzug.getByLabel("Eingezogen nach Bankarbeitstagen", { exact: true });
+    const neueFrist = String(Number(vorher[FRIST]) === 7 ? 6 : 7);
     await frist.fill(neueFrist);
-    await einzug.getByLabel("Mindestbetrag").fill("5,001");
+    await einzug.getByLabel("Mindestbetrag je Zahler").fill("5,001");
     await einzug.getByRole("region", { name: "Ungespeicherte Änderungen" }).getByRole("button", { name: "Speichern" }).click();
-    await expect(einzug.locator(".hinweis.fehler")).toContainText("Mindestbetrag: Bitte einen Betrag in Euro", { timeout: 15_000 });
+    await expect(einzug.locator(".hinweis.fehler")).toContainText("kein gültiger Wert für Mindestbetrag je Zahler", { timeout: 15_000 });
     await expect(einzug.locator(".hinweis.fehler")).toContainText("Nichts wurde gespeichert");
     expect(await wert(admin, MINDESTBETRAG)).toBe(vorher[MINDESTBETRAG]);
     expect(await wert(admin, FRIST)).toBe(vorher[FRIST]);
     // Die Eingaben stehen noch da (React 19 setzt <form action> zurück).
     await expect(frist).toHaveValue(neueFrist);
-    await expect(einzug.getByLabel("Mindestbetrag")).toHaveValue("5,001");
+    await expect(einzug.getByLabel("Mindestbetrag je Zahler")).toHaveValue("5,001");
 
-    // Mit gültigem Betrag geht beides durch, der Mindestbetrag in Cent.
-    await einzug.getByLabel("Mindestbetrag").fill("7,50");
+    // Mit gültigem Betrag geht beides in einem Zug durch, der Mindestbetrag in Cent.
+    await einzug.getByLabel("Mindestbetrag je Zahler").fill("7,50");
     await speichern(einzug);
     expect(await wert(admin, MINDESTBETRAG)).toBe(750);
     expect(await wert(admin, FRIST)).toBe(Number(neueFrist));
   });
 
-  test("der Schalter „Einzug automatisch“ speichert an und aus", async ({ page }) => {
+  test("der Schalter „Einzug automatisch anlegen“ speichert an und aus", async ({ page }) => {
     await anmelden(page, NUTZER.admin);
     await page.goto("/admin/einstellungen/lastschrift");
 
     const einzug = karte(page, "Einzug");
-    const schalter = einzug.getByRole("switch", { name: "Einzug automatisch" });
+    const schalter = einzug.getByRole("switch", { name: "Einzug automatisch anlegen" });
     const warAn = await schalter.isChecked();
-    expect(warAn).toBe(String(vorher[AUTOMATISCH]) === "true");
+    expect(warAn).toBe(vorher[AUTOMATISCH] === true);
 
     await schalter.setChecked(!warAn);
     await speichern(einzug);
-    expect(String(await wert(admin, AUTOMATISCH))).toBe(String(!warAn));
+    expect(await wert(admin, AUTOMATISCH)).toBe(!warAn);
 
     await page.reload();
-    const wieder = karte(page, "Einzug").getByRole("switch", { name: "Einzug automatisch" });
+    const wieder = karte(page, "Einzug").getByRole("switch", { name: "Einzug automatisch anlegen" });
     await expect(wieder).toBeChecked({ checked: !warAn });
     await wieder.setChecked(warAn);
     await speichern(karte(page, "Einzug"));
-    expect(String(await wert(admin, AUTOMATISCH))).toBe(String(warAn));
+    expect(await wert(admin, AUTOMATISCH)).toBe(warAn);
   });
 
-  test("Häkchen speichern die Liste der Push-Arten", async ({ page }) => {
+  test("Häkchen speichern Push je Benachrichtigungsart, eine Pflichtmail bleibt fest", async ({ page }) => {
     await anmelden(page, NUTZER.admin);
     await page.goto("/admin/einstellungen/benachrichtigungen");
 
+    await expect(page.getByRole("checkbox", { name: "Lastschrift angekündigt – E-Mail" })).toBeDisabled();
     const haken = page.getByRole("checkbox", { name: "Erinnerung an eine Veranstaltung – Push" });
     const warAn = await haken.isChecked();
     await haken.setChecked(!warAn);
     await page.getByRole("button", { name: "Alle Änderungen speichern" }).click();
     await expect(erfolgIn(page.locator(".einstellungs-formular"))).toContainText("gespeichert", { timeout: 15_000 });
 
-    const liste = String(await wert(admin, PUSH_ARTEN)).split(",");
-    expect(liste.includes("event_reminder")).toBe(!warAn);
+    const jetzt = await arten(admin);
+    expect(jetzt.find((a) => a.art === ERINNERUNG)?.push).toBe(!warAn);
     // Die übrigen Arten bleiben, wie sie waren.
-    const ohne = (l: string[]) => l.filter((k) => k !== "event_reminder").sort();
-    expect(ohne(liste)).toEqual(ohne(String(vorher[PUSH_ARTEN]).split(",")));
+    const ohne = (l: Art[]) => l.filter((a) => a.art !== ERINNERUNG);
+    expect(ohne(jetzt)).toEqual(ohne(artenVorher));
   });
 });

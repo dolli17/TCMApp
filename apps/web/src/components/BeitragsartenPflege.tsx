@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { formatCents, parseAmountToCents } from "@tcm/core";
+import { formatCents, parseAmountToCents, type Database } from "@tcm/core";
 import {
   beitragsartSpeichern, beitragsartUmschalten, beitragspreisSetzen,
 } from "@/app/admin/finanzen/aktionen";
@@ -10,20 +10,21 @@ import { Gruppenkopf, Listenzeile } from "@/components/Listenzeile";
 import { SperrGrund } from "@/components/SperrGrund";
 import { Rueckmeldung } from "@/components/Rueckmeldung";
 
-export interface BeitragsartZeile {
-  id: string;
-  code: string;
-  name: string;
-  description: string | null;
-  active: boolean;
-  sort_order: number;
-  preis_cents: number | null;
+type Uebersicht = Database["public"]["Functions"]["beitragsarten_uebersicht"]["Returns"][number];
+
+/**
+ * Eine Zeile von beitragsarten_uebersicht(p_jahr). Ohne gültigen Preis,
+ * ohne geplante Änderung und ohne Regel zum Arbeitsdienst sind die Felder
+ * leer, auch wenn der erzeugte Typ das nicht weiß.
+ */
+export type BeitragsartZeile = Pick<Uebersicht, "id" | "code" | "name" | "aktiv" | "zuordnungen"> & {
+  beschreibung: string | null;
+  preis_cent: number | null;
   preis_ab_jahr: number | null;
-  naechster_preis_cents: number | null;
+  naechster_preis_cent: number | null;
   naechster_preis_ab_jahr: number | null;
-  mitglieder: number;
-  soll_stunden: number | null;
-}
+  pflichtstunden: number | null;
+};
 
 const LEER = { id: null as string | null, code: "", name: "", beschreibung: "" };
 
@@ -40,8 +41,7 @@ function inCents(eingabe: string): number | null {
 /**
  * Beitragsarten und ihre Preise.
  *
- * Bis hierher ließen sie sich überhaupt nicht pflegen – auf fee_types lag nur
- * ein Leserecht, und ohne Preis bricht der Beitragslauf ab. Der Preis des
+ * Ohne Preis bricht der Beitragslauf ab. Der Preis des
  * Folgejahrs steht mit in der Tabelle: eine beschlossene Erhöhung wäre sonst
  * bis zum Jahreswechsel unsichtbar und würde ein zweites Mal eingetragen.
  */
@@ -67,7 +67,7 @@ export function BeitragsartenPflege({
   const bearbeitet = arten.find((a) => a.id === form.id) ?? null;
 
   function oeffnen(a: BeitragsartZeile | null) {
-    setForm(a ? { id: a.id, code: a.code, name: a.name, beschreibung: a.description ?? "" } : LEER);
+    setForm(a ? { id: a.id, code: a.code, name: a.name, beschreibung: a.beschreibung ?? "" } : LEER);
     setPreisFuer(a?.id ?? null);
     setPreis("");
     setBlattOffen(true);
@@ -92,16 +92,16 @@ export function BeitragsartenPflege({
               titel={a.name}
               kontext={[
                 a.code,
-                `${a.mitglieder} Mitglieder`,
-                a.soll_stunden !== null ? `${a.soll_stunden} h Arbeitsdienst` : null,
-                a.naechster_preis_cents !== null
-                  ? `${formatCents(a.naechster_preis_cents)} ab ${a.naechster_preis_ab_jahr}`
+                `${a.zuordnungen} Mitglieder`,
+                a.pflichtstunden !== null ? `${String(a.pflichtstunden).replace(".", ",")} h Arbeitsdienst` : null,
+                a.naechster_preis_cent !== null
+                  ? `${formatCents(a.naechster_preis_cent)} ab ${a.naechster_preis_ab_jahr}`
                   : null,
               ].filter(Boolean).join(" · ")}
               neben={
                 <span className="neben">
-                  <span className="betrag tnum">{a.preis_cents === null ? "—" : formatCents(a.preis_cents)}</span>
-                  {!a.active && <span className="statusmarke">still</span>}
+                  <span className="betrag tnum">{a.preis_cent === null ? "—" : formatCents(a.preis_cent)}</span>
+                  {!a.aktiv && <span className="statusmarke">still</span>}
                 </span>
               }
               onClick={() => oeffnen(a)}
@@ -224,12 +224,12 @@ export function BeitragsartenPflege({
           {bearbeitet && (
             <div className="liste-gruppe">
               <Listenzeile
-                titel={bearbeitet.active ? "Stilllegen" : "Wieder anbieten"}
-                gefahr={bearbeitet.active}
+                titel={bearbeitet.aktiv ? "Stilllegen" : "Wieder anbieten"}
+                gefahr={bearbeitet.aktiv}
                 pfeil={false}
                 onClick={laeuft ? undefined : () =>
                   starte(async () => {
-                    melde(await beitragsartUmschalten(bearbeitet.id, !bearbeitet.active));
+                    melde(await beitragsartUmschalten(bearbeitet.id, !bearbeitet.aktiv));
                     setBlattOffen(false);
                   })
                 }

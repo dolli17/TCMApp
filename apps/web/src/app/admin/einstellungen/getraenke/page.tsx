@@ -1,26 +1,27 @@
 import Link from "next/link";
 import { translateDbError } from "@tcm/core";
 import { createServerSupabase } from "@/lib/supabase/server";
+import { einstellungenLaden } from "@/lib/einstellungen";
 import { EinstellungsGruppe } from "@/components/EinstellungsGruppe";
 import { EinstellungenKopf } from "@/components/EinstellungenNav";
 import { Fehlerzustand } from "@/components/Fehlerzustand";
 import { FensterKnopf } from "@/components/FensterKnopf";
-import { GetraenkFormular, GetraenkeVerwaltung, type GetraenkZeile } from "@/components/GetraenkeVerwaltung";
+import { GetraenkFormular, GetraenkeVerwaltung } from "@/components/GetraenkeVerwaltung";
 
 export const dynamic = "force-dynamic";
 
 /**
  * Die Getränkekarte mit Preisen und die Regeln der Strichliste. Abgerechnet
- * wird je Monat unter Finanzen → Getränkemonate. Der Mindestbetrag gilt für
- * jeden Einzug und steht deshalb unter Lastschrift & Bank.
+ * wird je Monat vom Monatslauf (Finanzen → Getränkemonate). Der Mindestbetrag
+ * gilt für jeden Einzug und steht deshalb unter Lastschrift & Bank.
  */
 export default async function GetraenkeEinstellungen() {
   const supabase = await createServerSupabase();
-  const [karteRes, einstellungRes] = await Promise.all([
-    supabase.rpc("drink_item_overview"),
-    supabase.from("settings").select("key, value, value_type, label, description, updated_at").like("key", "drinks.%").order("key"),
+  const [karteRes, einstellungen] = await Promise.all([
+    supabase.rpc("getraenke_uebersicht"),
+    einstellungenLaden(supabase, ["getraenke"]),
   ]);
-  if (einstellungRes.error) return <Fehlerzustand text={translateDbError(einstellungRes.error)} />;
+  if (einstellungen.error) return <Fehlerzustand text={translateDbError(einstellungen.error)} />;
 
   return (
     <div className="verwaltung einstellungen-seite">
@@ -32,14 +33,14 @@ export default async function GetraenkeEinstellungen() {
       {karteRes.error ? (
         <Fehlerzustand kompakt titel="Die Getränkekarte konnte nicht geladen werden." text={translateDbError(karteRes.error)} />
       ) : (
-        <GetraenkeVerwaltung getraenke={(karteRes.data ?? []) as unknown as GetraenkZeile[]} />
+        <GetraenkeVerwaltung getraenke={karteRes.data ?? []} />
       )}
       <EinstellungsGruppe
         titel="Strichliste"
         text="Was Mitglieder an der Theke selbst korrigieren dürfen."
-        eintraege={(einstellungRes.data ?? []).filter((e) => e.key !== "drinks.min_debit_cents")}
+        eintraege={einstellungen.zeilen}
       />
-      <p className="einstellungen-verweis"><Link href="/admin/getraenke">Zu den Getränkemonaten</Link> – abrechnen und einziehen.</p>
+      <p className="einstellungen-verweis"><Link href="/admin/getraenke">Zu den Getränkemonaten</Link> – was je Monat abgerechnet und eingezogen ist.</p>
     </div>
   );
 }

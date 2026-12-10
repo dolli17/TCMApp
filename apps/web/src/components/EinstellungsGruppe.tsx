@@ -1,90 +1,98 @@
 "use client";
 
 import { useEffect, useRef, useState, useTransition, type FormEvent } from "react";
-import { centsAlsEingabe, einstellungsText, listeAusWert, listenOptionen } from "@tcm/core";
-import { einstellungenSpeichern } from "@/app/admin/einstellungs-aktionen";
+import {
+  BENACHRICHTIGUNGS_GRUPPEN, einstellungsEingabe, einstellungsEingabeWert, formatCents,
+  type BenachrichtigungsGruppe, type EinstellungZeile,
+} from "@tcm/core";
+import {
+  benachrichtigungenSpeichern, einstellungenSpeichern, type AktionsErgebnis,
+} from "@/app/admin/einstellungs-aktionen";
 import { KapselFeld } from "@/components/KapselFeld";
 import { Gruppenkopf } from "@/components/Listenzeile";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
 import { Rueckmeldung } from "@/components/Rueckmeldung";
 
-export interface Einstellung {
-  key: string;
-  value: unknown;
-  value_type: string;
-  label: string | null;
-  description: string | null;
-  updated_at: string | null;
-}
+/** Eine Zeile der Tabelle einstellungen (EinstellungZeile im Kern). */
+export type Einstellung = EinstellungZeile;
 
-/** jsonb kommt als Zahl, String oder Boolean an - das Formular braucht Text. */
-function alsText(wert: unknown): string {
-  if (wert === null || wert === undefined) return "";
-  if (typeof wert === "string") return wert;
-  return String(wert);
-}
+/**
+ * Anker für Hinweise wie „Es fehlt noch die IBAN“ (Finanzen): Ein Link auf
+ * /admin/einstellungen/lastschrift#iban setzt den Cursor gleich ins Feld (U50).
+ */
+const ANKER: Record<string, string> = {
+  "sepa.glaeubiger_name": "glaeubiger-name",
+  "sepa.glaeubiger_id": "glaeubiger-id",
+  "sepa.glaeubiger_iban": "iban",
+  "sepa.glaeubiger_bic": "bic",
+};
 
-function feldTyp(valueType: string): string {
-  switch (valueType) {
-    case "integer": return "number";
-    case "time": return "time";
-    case "date": return "date";
-    default: return "text";
-  }
+/** Einheit hinter einer Zahl, am Ende des Schlüssels erkannt. */
+function einheit(schluessel: string): string | null {
+  if (schluessel.endsWith("_tage")) return "Tage";
+  if (schluessel.endsWith("_minuten")) return "Minuten";
+  if (schluessel.endsWith("_monate")) return "Monate";
+  return null;
 }
 
 /**
- * Eine Einstellung als Zeile: deutscher Name, Erklärung, rechts die Eingabe.
+ * Eine Einstellung als Zeile: Bezeichnung, Beschreibung, rechts die Eingabe.
  *
- * Name und Erklärung kommen aus `@tcm/core` (einstellungen.ts), nicht aus der
- * Tabelle. Betraege stehen in Cent in der Datenbank und werden hier in Euro
- * gezeigt; die Aktion rechnet beim Speichern zurück. Listen von
- * Benachrichtigungsarten sind Häkchen. Der Rohwert geht als `alt:` mit, damit
- * nur Geändertes gespeichert wird.
+ * Bezeichnung und Beschreibung stehen in der Tabelle, welches Feld eine
+ * Einstellung bekommt, sagt der Kern (einstellungsEingabe). Beträge stehen
+ * in Cent in der Datenbank und werden hier in Euro gezeigt; der Kern rechnet
+ * beim Speichern zurück.
  */
 function EinstellungsFeld({ e }: { e: Einstellung }) {
-  const t = einstellungsText(e);
-  const wert = alsText(e.value);
+  const eingabe = einstellungsEingabe(e);
+  const wert = einstellungsEingabeWert(e);
+  const text = typeof wert === "string" ? wert : "";
+  const anker = ANKER[e.schluessel];
   const feld = useRef<HTMLInputElement & HTMLSelectElement>(null);
+  const id = `einstellung-${e.schluessel.replace(/\W/g, "-")}`;
 
-  // Ein Hinweis wie „Es fehlt noch die IBAN“ führt mit #iban hierher: dann
-  // steht der Cursor gleich im Feld (U50).
   useEffect(() => {
-    if (t.anker && window.location.hash === `#${t.anker}`) feld.current?.focus();
-  }, [t.anker]);
-  const alt = <input type="hidden" name={`alt:${e.key}`} value={wert} />;
+    if (anker && window.location.hash === `#${anker}`) feld.current?.focus();
+  }, [anker]);
 
-  if (t.art === "liste") {
+  if (eingabe.feld === "liste") {
+    const an = new Set(Array.isArray(wert) ? wert : []);
+    if (!eingabe.optionen) {
+      // Eine freie Liste ohne feste Werte: durch Kommas getrennt.
+      return (
+        <label className="einstellung">
+          <span className="titel">{e.bezeichnung}</span>
+          {e.beschreibung && <span className="beschreibung">{e.beschreibung}</span>}
+          <input type="text" name={`kommas:${e.schluessel}`} defaultValue={[...an].join(", ")} aria-label={e.bezeichnung} />
+        </label>
+      );
+    }
     // Eine Gruppe statt fieldset: dessen Legende sitzt in der Trennlinie.
-    const an = new Set(listeAusWert(e.value));
-    const id = `einstellung-${e.key.replace(/\W/g, "-")}`;
     return (
       <div className="einstellung liste" role="group" aria-labelledby={id}>
-        <span className="titel" id={id}>{t.label}</span>
-        {t.beschreibung && <span className="beschreibung">{t.beschreibung}</span>}
-        <input type="hidden" name={`liste:${e.key}`} value="" />
+        <span className="titel" id={id}>{e.bezeichnung}</span>
+        {e.beschreibung && <span className="beschreibung">{e.beschreibung}</span>}
+        <input type="hidden" name={`liste:${e.schluessel}`} value="" />
         <div className="haken-raster">
-          {listenOptionen(e.value).map((o) => (
-            <label key={o.kind} className="wahl">
-              <input type="checkbox" name={`art:${e.key}`} value={o.kind} defaultChecked={an.has(o.kind)} />
-              {o.label}
+          {eingabe.optionen.map((o) => (
+            <label key={o.wert} className="wahl">
+              <input type="checkbox" name={`art:${e.schluessel}`} value={o.wert} defaultChecked={an.has(o.wert)} />
+              {o.bezeichnung}
             </label>
           ))}
         </div>
-        {alt}
       </div>
     );
   }
 
-  if (t.art === "schalter") {
+  if (eingabe.feld === "schalter") {
     // Schalter wie im Board (VwLastschrift): eine Checkbox mit role="switch".
     // Nicht angehakt fehlt sie in den Formulardaten; die Marke `schalter:`
-    // sagt der Aktion, dass dann "false" gemeint ist.
-    const id = `einstellung-${e.key.replace(/\W/g, "-")}`;
+    // sagt der Aktion, dass dann „aus“ gemeint ist.
     return (
       <div className="einstellung schalter-zeile">
-        <label className="titel" htmlFor={id}>{t.label}</label>
-        {t.beschreibung && <span className="beschreibung">{t.beschreibung}</span>}
+        <label className="titel" htmlFor={id}>{e.bezeichnung}</label>
+        {e.beschreibung && <span className="beschreibung">{e.beschreibung}</span>}
         <span className="schalter-platz">
           <input
             ref={feld}
@@ -92,95 +100,102 @@ function EinstellungsFeld({ e }: { e: Einstellung }) {
             type="checkbox"
             role="switch"
             className="einstellung-schalter"
-            name={`an:${e.key}`}
+            name={`an:${e.schluessel}`}
             value="true"
-            defaultChecked={wert === "true"}
+            defaultChecked={wert === true}
           />
         </span>
-        <input type="hidden" name={`schalter:${e.key}`} value="" />
-        {alt}
+        <input type="hidden" name={`schalter:${e.schluessel}`} value="" />
       </div>
     );
   }
 
-  let eingabe;
-  if (t.art === "euro") {
-    eingabe = (
-      <span className="feld-einheit">
-        <input
-          type="text"
-          inputMode="decimal"
-          name={`euro:${e.key}`}
-          defaultValue={centsAlsEingabe(e.value)}
-          placeholder="0,00"
-          aria-label={t.label}
+  let feldElement;
+  switch (eingabe.feld) {
+    case "euro":
+      feldElement = (
+        <span className="feld-einheit">
+          <input
+            ref={feld}
+            id={anker}
+            type="text"
+            inputMode="decimal"
+            name={`euro:${e.schluessel}`}
+            defaultValue={text}
+            placeholder="0,00"
+            aria-label={e.bezeichnung}
+            title={eingabe.maximum !== null ? `Höchstens ${formatCents(eingabe.maximum)}` : undefined}
+          />
+          <span aria-hidden="true">€</span>
+        </span>
+      );
+      break;
+    case "auswahl": {
+      const optionen = eingabe.optionen.some((o) => o.wert === text)
+        ? eingabe.optionen
+        : [...eingabe.optionen, { wert: text, bezeichnung: text }];
+      feldElement = (
+        <select ref={feld} id={anker} name={`wert:${e.schluessel}`} defaultValue={text} aria-label={e.bezeichnung}>
+          {optionen.map((o) => (
+            <option key={o.wert} value={o.wert}>{o.bezeichnung}</option>
+          ))}
+        </select>
+      );
+      break;
+    }
+    case "uhrzeit":
+    case "datum":
+      // Uhrzeit und Datum als Kapsel mit deutschem Wert (TCM-54)
+      feldElement = (
+        <KapselFeld
+          ref={feld}
+          id={anker}
+          type={eingabe.feld === "uhrzeit" ? "time" : "date"}
+          name={`wert:${e.schluessel}`}
+          defaultValue={text}
+          step={eingabe.feld === "uhrzeit" ? 900 : undefined}
+          aria-label={e.bezeichnung}
         />
-        <span aria-hidden="true">€</span>
-      </span>
-    );
-  } else if (t.art === "auswahl" && t.optionen) {
-    const optionen = t.optionen.some((o) => o.wert === wert)
-      ? t.optionen
-      : [...t.optionen, { wert, label: wert }];
-    eingabe = (
-      <select ref={feld} id={t.anker} name={`wert:${e.key}`} defaultValue={wert} aria-label={t.label}>
-        {optionen.map((o) => (
-          <option key={o.wert} value={o.wert}>{o.label}</option>
-        ))}
-      </select>
-    );
-  } else if (e.value_type === "time" || e.value_type === "date") {
-    // Uhrzeit und Datum als Kapsel mit deutschem Wert (TCM-54)
-    eingabe = (
-      <KapselFeld
-        ref={feld}
-        id={t.anker}
-        type={e.value_type}
-        name={`wert:${e.key}`}
-        defaultValue={wert}
-        step={e.value_type === "time" ? 900 : undefined}
-        aria-label={t.label}
-      />
-    );
-  } else if (e.value_type === "integer" && /_days$/.test(e.key)) {
-    eingabe = (
-      <span className="feld-einheit">
+      );
+      break;
+    case "zahl": {
+      const zahl = (
         <input
           ref={feld}
-          id={t.anker}
+          id={anker}
           type="number"
-          name={`wert:${e.key}`}
-          defaultValue={wert}
-          min={0}
-          aria-label={t.label}
+          name={`wert:${e.schluessel}`}
+          defaultValue={text}
+          min={eingabe.minimum ?? undefined}
+          max={eingabe.maximum ?? undefined}
+          aria-label={e.bezeichnung}
         />
-        <span aria-hidden="true">{e.key.includes("prenotification") ? "Tage vorher" : "Tage"}</span>
-      </span>
-    );
-  } else {
-    eingabe = (
-      <input
-        ref={feld}
-        id={t.anker}
-        type={feldTyp(e.value_type)}
-        name={`wert:${e.key}`}
-        defaultValue={wert}
-        min={e.value_type === "integer" ? 0 : undefined}
-        step={e.value_type === "time" ? 900 : undefined}
-        aria-label={t.label}
-      />
-    );
+      );
+      const e2 = einheit(e.schluessel);
+      feldElement = e2 ? (
+        <span className="feld-einheit">
+          {zahl}
+          <span aria-hidden="true">{e2}</span>
+        </span>
+      ) : zahl;
+      break;
+    }
+    case "kommazahl":
+      feldElement = (
+        <input ref={feld} id={anker} type="text" inputMode="decimal" name={`wert:${e.schluessel}`} defaultValue={text} aria-label={e.bezeichnung} />
+      );
+      break;
+    default:
+      feldElement = (
+        <input ref={feld} id={anker} type="text" name={`wert:${e.schluessel}`} defaultValue={text} aria-label={e.bezeichnung} />
+      );
   }
-  // Für die Prüfung vor dem Speichern (einstellungsEingabeFehler)
-  const typ = <input type="hidden" name={`typ:${e.key}`} value={e.value_type} />;
 
   return (
     <label className="einstellung">
-      <span className="titel">{t.label}</span>
-      {t.beschreibung && <span className="beschreibung">{t.beschreibung}</span>}
-      {eingabe}
-      {alt}
-      {typ}
+      <span className="titel">{e.bezeichnung}</span>
+      {e.beschreibung && <span className="beschreibung">{e.beschreibung}</span>}
+      {feldElement}
     </label>
   );
 }
@@ -191,7 +206,7 @@ function EinstellungsFeld({ e }: { e: Einstellung }) {
  * weg. So bleiben sie stehen. Nach einem Erfolg baut `stand` die Felder neu
  * auf, damit sie die gespeicherten Werte zeigen (etwa "17,50" statt "17,5").
  */
-function useSpeichern() {
+function useSpeichern(aktion: (fd: FormData) => Promise<AktionsErgebnis> = einstellungenSpeichern) {
   const [meldung, setMeldung] = useState<{ ok: boolean; text: string } | null>(null);
   const [stand, setStand] = useState(0);
   const [geaendert, setGeaendert] = useState(false);
@@ -201,7 +216,7 @@ function useSpeichern() {
     ev.preventDefault();
     const fd = new FormData(ev.currentTarget);
     starte(async () => {
-      const e = await einstellungenSpeichern(fd);
+      const e = await aktion(fd);
       setMeldung({ ok: e.ok, text: e.meldung });
       if (e.ok) { setStand((n) => n + 1); setGeaendert(false); }
     });
@@ -234,14 +249,14 @@ function useSpeichern() {
  * Werte vom Server da sind, und die Felder behielten den alten Stand. Ändern
  * sich die Werte, baut es sich noch einmal auf.
  */
-function fassung(eintraege: Einstellung[]): string {
-  return eintraege.map((e) => `${e.key}=${alsText(e.value)}`).join("|");
+function fassung(eintraege: readonly { schluessel: string; wert: unknown }[]): string {
+  return eintraege.map((e) => `${e.schluessel}=${JSON.stringify(e.wert)}`).join("|");
 }
 
 function Felder({ eintraege }: { eintraege: Einstellung[] }) {
   return (
     <div className="liste-gruppe einstellungs-felder">
-      {eintraege.map((e) => <EinstellungsFeld key={e.key} e={e} />)}
+      {eintraege.map((e) => <EinstellungsFeld key={e.schluessel} e={e} />)}
     </div>
   );
 }
@@ -261,6 +276,7 @@ export function EinstellungsGruppe({
   eintraege: Einstellung[];
 }) {
   const { abschicken, stand, hinweis, leiste, merken } = useSpeichern();
+  if (eintraege.length === 0) return null;
 
   // Gespeichert wird über die dunkle Leiste, sobald sich etwas geändert hat (Board VwLastschrift).
   return (
@@ -277,110 +293,11 @@ export function EinstellungsGruppe({
   );
 }
 
-/** Die Spalte einer Liste: „notifications.mail_kinds“ heißt „E-Mail“. */
-const SPALTE: Record<string, string> = {
-  "notifications.mail_kinds": "E-Mail",
-  "notifications.push_kinds": "Push",
-};
-
-/** Die Zeilen der Matrix nach Bereich, erkannt am Anfang der Art. */
-const BEREICHE: { titel: string; praefixe: string[] }[] = [
-  { titel: "Buchung", praefixe: ["booking_", "player_"] },
-  { titel: "Veranstaltung", praefixe: ["event_"] },
-  { titel: "Kasse", praefixe: ["charge_"] },
-  { titel: "Verwaltung", praefixe: ["application_", "account_"] },
-];
-
 /**
- * Listen von Benachrichtigungsarten als eine Tabelle (U64): eine Zeile je
- * Ereignis, eine Spalte je Liste (E-Mail, Push), nach Bereich gruppiert.
- * Vorher standen zweimal dieselben 16 Häkchen untereinander, und wer wissen
- * wollte, was mit „Buchung storniert“ geschieht, musste beide Listen absuchen.
- *
- * Die Felder bleiben dieselben wie bei EinstellungsFeld (`liste:`, `art:`,
- * `alt:`), die Aktion merkt keinen Unterschied.
- */
-function BenachrichtigungsMatrix({ titel, listen }: { titel: string; listen: Einstellung[] }) {
-  const spalten = listen.map((e) => ({
-    e,
-    name: SPALTE[e.key] ?? einstellungsText(e).label,
-    an: new Set(listeAusWert(e.value)),
-  }));
-
-  // Alle Arten aller Listen, jede einmal - auch eine, die nur in einer steht.
-  const arten = new Map<string, string>();
-  for (const e of listen) for (const o of listenOptionen(e.value)) arten.set(o.kind, o.label);
-  const bereich = (kind: string) =>
-    BEREICHE.find((b) => b.praefixe.some((p) => kind.startsWith(p)))?.titel ?? "Weitere";
-  const gruppen = [...BEREICHE.map((b) => b.titel), "Weitere"]
-    .map((b) => ({ titel: b, arten: [...arten].filter(([kind]) => bereich(kind) === b) }))
-    .filter((g) => g.arten.length > 0);
-
-  return (
-    <div className="liste-gruppe matrix-karte">
-      <table className="benachrichtigungs-matrix">
-        <caption className="sr-only">{titel}</caption>
-        <thead>
-          <tr>
-            <th scope="col">Ereignis</th>
-            {spalten.map((s) => <th key={s.e.key} scope="col">{s.name}</th>)}
-          </tr>
-        </thead>
-        {gruppen.map((g) => (
-          <tbody key={g.titel}>
-            <tr className="bereich">
-              <th scope="colgroup" colSpan={spalten.length + 1}>{g.titel}</th>
-            </tr>
-            {g.arten.map(([kind, label]) => (
-              <tr key={kind}>
-                <th scope="row">{label}</th>
-                {spalten.map((s) => (
-                  <td key={s.e.key}>
-                    <label className="haken">
-                      <input
-                        type="checkbox"
-                        name={`art:${s.e.key}`}
-                        value={kind}
-                        defaultChecked={s.an.has(kind)}
-                      />
-                      <span className="sr-only">{`${label} – ${s.name}`}</span>
-                    </label>
-                  </td>
-                ))}
-              </tr>
-            ))}
-          </tbody>
-        ))}
-      </table>
-      {spalten.map((s) => (
-        <span key={s.e.key}>
-          <input type="hidden" name={`liste:${s.e.key}`} value="" />
-          <input type="hidden" name={`alt:${s.e.key}`} value={alsText(s.e.value)} />
-        </span>
-      ))}
-      <dl className="matrix-erklaerung">
-        {spalten.map((s) => {
-          const t = einstellungsText(s.e);
-          return t.beschreibung ? (
-            <div key={s.e.key}>
-              <dt>{s.name}</dt>
-              <dd>{t.beschreibung}</dd>
-            </div>
-          ) : null;
-        })}
-      </dl>
-    </div>
-  );
-}
-
-/**
- * Mehrere Gruppen in einem Formular mit einem Knopf (Systemseite, U12). Dort
+ * Mehrere Gruppen in einem Formular mit einem Knopf (Allgemein, U12). Dort
  * stehen lauter kleine, unabhängige Werte; drei Knöpfe ließen offen, welcher
- * was speichert. Gespeichert wird ohnehin nur, was sich geändert hat.
- *
- * Die einzelnen Werte stehen oben, die Benachrichtigungen als Matrix
- * darunter über die volle Breite. Der Knopf haftet unten am Bildschirm, solange
- * das Formular zu sehen ist - nah an jedem Feld, an einer Stelle (U64).
+ * was speichert. Gespeichert wird ohnehin nur, was sich geändert hat. Der
+ * Knopf haftet unten am Bildschirm, solange das Formular zu sehen ist (U64).
  */
 export function EinstellungsFormular({
   gruppen,
@@ -388,7 +305,6 @@ export function EinstellungsFormular({
   gruppen: { titel: string; text: string; eintraege: Einstellung[] }[];
 }) {
   const { abschicken, stand, hinweis, leiste, merken } = useSpeichern();
-  const istListe = (e: Einstellung) => einstellungsText(e).art === "liste";
 
   return (
     <form
@@ -399,24 +315,127 @@ export function EinstellungsFormular({
       className="einstellungs-formular"
     >
       <div className="einstellungs-raster">
-        {/* Erst die einzelnen Werte, dann die Matrix über die volle Breite */}
-        {[...gruppen.filter((g) => !g.eintraege.some(istListe)), ...gruppen.filter((g) => g.eintraege.some(istListe))].map((g) => {
-          const listen = g.eintraege.filter(istListe);
-          const werte = g.eintraege.filter((e) => !istListe(e));
-          return (
-            <section
-              key={g.titel}
-              className={`liste-abschnitt einstellungen${listen.length > 0 ? " mit-matrix" : ""}`}
-              aria-label={g.titel}
-            >
-              <Gruppenkopf titel={g.titel} />
-              <p className="unterzeile">{g.text}</p>
-              {werte.length > 0 && <Felder eintraege={werte} />}
-              {listen.length > 0 && <BenachrichtigungsMatrix titel={g.titel} listen={listen} />}
-            </section>
-          );
-        })}
+        {gruppen.map((g) => (
+          <section key={g.titel} className="liste-abschnitt einstellungen" aria-label={g.titel}>
+            <Gruppenkopf titel={g.titel} />
+            <p className="unterzeile">{g.text}</p>
+            <Felder eintraege={g.eintraege} />
+          </section>
+        ))}
       </div>
+      {hinweis}
+      {leiste("Alle Änderungen speichern")}
+    </form>
+  );
+}
+
+/** Eine Zeile des Katalogs benachrichtigungsarten. */
+export interface Benachrichtigungsart {
+  art: string;
+  gruppe: string;
+  bezeichnung: string;
+  mail: boolean;
+  push: boolean;
+  pflichtmail: boolean;
+  rang: number;
+}
+
+const GRUPPEN_REIHE: readonly BenachrichtigungsGruppe[] = ["buchung", "veranstaltung", "geld", "mitgliedschaft", "verwaltung"];
+
+function gruppenTitel(gruppe: string): string {
+  return Object.hasOwn(BENACHRICHTIGUNGS_GRUPPEN, gruppe)
+    ? BENACHRICHTIGUNGS_GRUPPEN[gruppe as BenachrichtigungsGruppe].bezeichnung
+    : "Weitere";
+}
+
+/**
+ * Die Benachrichtigungsarten als eine Tabelle (U64): eine Zeile je Ereignis,
+ * eine Spalte für E-Mail und eine für Push, nach Gruppe des Katalogs
+ * gegliedert. Eine Pflichtmail geht immer per E-Mail; ihr Häkchen ist fest.
+ *
+ * Je Art geht `art:<art>` mit dem bisherigen Stand mit, damit die Aktion nur
+ * Geändertes speichert.
+ */
+export function BenachrichtigungsFormular({ arten }: { arten: Benachrichtigungsart[] }) {
+  const { abschicken, stand, hinweis, leiste, merken } = useSpeichern(benachrichtigungenSpeichern);
+  const bekannt = new Set<string>(GRUPPEN_REIHE);
+  const gruppen = [...GRUPPEN_REIHE, "weitere"]
+    .map((g) => ({
+      titel: gruppenTitel(g),
+      arten: arten
+        .filter((a) => (g === "weitere" ? !bekannt.has(a.gruppe) : a.gruppe === g))
+        .sort((a, b) => a.rang - b.rang || a.bezeichnung.localeCompare(b.bezeichnung, "de")),
+    }))
+    .filter((g) => g.arten.length > 0);
+
+  return (
+    <form
+      key={`${stand}:${arten.map((a) => `${a.art}=${a.mail ? 1 : 0}${a.push ? 1 : 0}`).join("|")}`}
+      onSubmit={abschicken}
+      onChange={merken}
+      className="einstellungs-formular"
+    >
+      <section className="liste-abschnitt einstellungen mit-matrix" aria-label="E-Mail und Push">
+        <Gruppenkopf titel="E-Mail und Push" />
+        <p className="unterzeile">Je Ereignis, ob es zusätzlich verschickt wird.</p>
+        <div className="liste-gruppe matrix-karte">
+          <table className="benachrichtigungs-matrix">
+            <caption className="sr-only">E-Mail und Push</caption>
+            <thead>
+              <tr>
+                <th scope="col">Ereignis</th>
+                <th scope="col">E-Mail</th>
+                <th scope="col">Push</th>
+              </tr>
+            </thead>
+            {gruppen.map((g) => (
+              <tbody key={g.titel}>
+                <tr className="bereich">
+                  <th scope="colgroup" colSpan={3}>{g.titel}</th>
+                </tr>
+                {g.arten.map((a) => (
+                  <tr key={a.art}>
+                    <th scope="row">
+                      {a.bezeichnung}
+                      <input type="hidden" name={`art:${a.art}`} value={`${a.mail ? 1 : 0},${a.push ? 1 : 0}`} />
+                    </th>
+                    <td>
+                      <label className="haken">
+                        <input
+                          type="checkbox"
+                          name={`mail:${a.art}`}
+                          defaultChecked={a.mail || a.pflichtmail}
+                          disabled={a.pflichtmail}
+                          title={a.pflichtmail ? "Geht immer per E-Mail." : undefined}
+                        />
+                        <span className="sr-only">{`${a.bezeichnung} – E-Mail`}</span>
+                      </label>
+                      {/* Ein gesperrtes Häkchen schickt nichts mit; die Pflichtmail bleibt an. */}
+                      {a.pflichtmail && <input type="hidden" name={`mail:${a.art}`} value="on" />}
+                    </td>
+                    <td>
+                      <label className="haken">
+                        <input type="checkbox" name={`push:${a.art}`} defaultChecked={a.push} />
+                        <span className="sr-only">{`${a.bezeichnung} – Push`}</span>
+                      </label>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            ))}
+          </table>
+          <dl className="matrix-erklaerung">
+            <div>
+              <dt>E-Mail</dt>
+              <dd>Geht zusätzlich als E-Mail. Was immer per E-Mail geht, lässt sich nicht abschalten.</dd>
+            </div>
+            <div>
+              <dt>Push</dt>
+              <dd>Geht zusätzlich als Mitteilung aufs Telefon, wenn die App dort angemeldet ist.</dd>
+            </div>
+          </dl>
+        </div>
+      </section>
       {hinweis}
       {leiste("Alle Änderungen speichern")}
     </form>
