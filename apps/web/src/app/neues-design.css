@@ -1994,6 +1994,10 @@ dialog.fenster.blatt-neu .serien-daten, .serien-daten { margin: 0 0 12px; displa
 .tn-liste .tn-bearbeiten .klein-zahl { width: 50px; }
 .tn-liste .tn-geld { display: flex; align-items: center; gap: 10px; }
 .tn-liste .tn-da { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; color: var(--ink-2); }
+.tn-liste .tn-da { gap: 6px; }
+.tn-liste .tn-da label { display: inline-flex; align-items: center; gap: 4px; }
+/* Stunden je Teilnahme beim Arbeitseinsatz (10.12.2026), Feld wie beim Bearbeiten */
+.tn-liste .tn-da .klein-zahl { width: 56px; height: 34px; text-align: right; font-variant-numeric: tabular-nums; }
 .tn-liste li.abgemeldet :is(.tn-name, .tn-mit), .tn-liste li.abgemeldet :is(.tn-name, .tn-mit) * { color: var(--muted); }
 .tn-liste .zeilen-knoepfe { display: flex; gap: 6px; justify-content: flex-end; }
 .mehr-menue { position: relative; }

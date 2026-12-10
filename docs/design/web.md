@@ -156,3 +156,7 @@ global auf Elemente.
 - **07.12.2026:** Einwilligungen im Onboarding sind Schalter wie in iOS.
 - **07.12.2026:** Die Entwürfe „Clubhaus“ und „Stitch“ sind gelöscht; Maßstab
   ist diese Datei.
+- **10.12.2026:** Beim Arbeitseinsatz steht in der Teilnehmerliste neben dem
+  Haken „da“ ein kleines Zahlfeld für die Stunden (`.tn-da .klein-zahl`),
+  vorbelegt mit den Stunden des Einsatzes bzw. den bestätigten. Geänderte
+  bestätigte Stunden sichert ein kleiner Knopf „Sichern“ in der Zeile.

@@ -38,7 +38,7 @@ function naechsterSchritt(m: MonatZeile) {
     marke: "Einziehen",
     knopf: "Einzug vorbereiten",
     text: `${m.offen} ${m.offen === 1 ? "Forderung ist" : "Forderungen sind"} über ${formatCents(m.offen_cent)} noch nicht eingezogen.`,
-    href: "/admin/finanzen/einzuege/neu",
+    href: "/admin/finanzen/einzuege/neu?art=getraenke",
   };
 }
 
