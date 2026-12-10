@@ -904,8 +904,11 @@ test.describe("Mitgliederverwaltung", () => {
 
     const zeile = page.locator('.liste-gruppe[aria-label="Anträge"] li').filter({ hasText: nachname });
     await zeile.locator("a.listenzeile").click();
-
+    // Erst die Navigation zum Antrag abwarten: Kommt sie während der Klicks
+    // im Blatt an, zeichnet die Seite es neu, und die Ablehnung geht verloren.
+    await page.waitForURL(/[?&]antrag=/);
     const fenster = page.locator(".antrag-raster");
+    await expect(fenster.getByRole("region", { name: `Antrag von Leider ${nachname}` })).toBeVisible();
     await fenster.getByRole("button", { name: /^Ablehnen/ }).click();
     await fenster.getByLabel("Grund (nur für die Akte)").fill("Testlauf");
     await fenster.getByRole("button", { name: "Wirklich ablehnen" }).click();
