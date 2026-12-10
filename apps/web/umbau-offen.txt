@@ -66,7 +66,6 @@ apps/web/src/components/KontoUnterseite.tsx
 apps/web/src/components/KontoloeschungFormular.tsx
 apps/web/src/components/LastschriftLauf.tsx
 apps/web/src/components/LaufListe.tsx
-apps/web/src/components/OffeneSpiele.tsx
 apps/web/src/components/OnboardingAssistent.tsx
 apps/web/src/components/TeilnehmerVerwaltung.tsx
 apps/web/src/components/VeranstaltungsFormular.tsx
