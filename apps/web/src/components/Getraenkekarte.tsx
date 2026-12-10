@@ -4,7 +4,8 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
 import {
   basketAfterBatch, basketReminder, basketSummary, canVoidSelf, changeBasket, drinkBatchReport,
-  formatCents, MAX_DRINK_QUANTITY, parseBasket, type DrinkBasket, type DrinkBatchResult,
+  ENTNAHMEQUELLE, formatCents, MAX_DRINK_QUANTITY, parseBasket, type DrinkBasket, type DrinkBatchResult,
+  type Entnahme, type GetraenkekartenZeile,
 } from "@tcm/core";
 import { getraenkBuchen, getraenkStornieren } from "@/app/verein/getraenke/aktionen";
 import { Rueckfrage } from "@/components/Rueckfrage";
@@ -13,30 +14,11 @@ import { meldungZeigen } from "@/components/Rueckmeldung";
 import { kartenAbschnitte } from "@/lib/verein";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
 
-interface Artikel {
-  id: string;
-  name: string;
-  description: string | null;
-  price_cents: number;
-  category?: string | null;
-}
-
-interface Buchung {
-  id: string;
-  item_name: string;
-  quantity: number;
-  unit_price_cents: number;
-  total_cents: number | null;
-  source: string;
-  created_at: string;
-  voided_at: string | null;
-}
 
 const ZEITPUNKT = new Intl.DateTimeFormat("de-DE", {
   weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit",
   timeZone: "Europe/Berlin",
 });
-const QUELLE: Record<string, string> = { kiosk: "Theke", bar_duty: "Thekendienst", app: "App" };
 const MARKIERT_MS = 5000;
 
 /**
@@ -64,10 +46,16 @@ export function Getraenkekarte({
   stornoFensterMinuten,
   kontoId,
 }: {
-  artikel: Artikel[];
-  buchungen: Buchung[];
+  artikel: GetraenkekartenZeile[];
+  /** meine_entnahmen() der handelnden Person */
+  buchungen: Entnahme[];
+  /** Nur fuer den Satz unter "Zuletzt"; ob eine Zeile zuruecknehmbar ist, sagt stornierbar_bis. */
   stornoFensterMinuten: number;
-  /** Fuer den Speicherschluessel: wer sich im selben Tab neu anmeldet, sieht nicht den Korb des Vorgaengers. */
+  /**
+   * Fuer den Speicherschluessel (Konto und handelnde Person): wer sich im
+   * selben Tab neu anmeldet oder fuer ein Kind handelt, sieht nicht den Korb
+   * des anderen.
+   */
   kontoId: string;
 }) {
   const [meldung, setMeldung] = useState<Meldung | null>(null);
@@ -246,8 +234,8 @@ export function Getraenkekarte({
                   <span className="titel">
                     {a.name}
                     <small>
-                      {formatCents(a.price_cents)}
-                      {a.description ? ` · ${a.description}` : ""}
+                      {formatCents(a.preis_cent)}
+                      {a.beschreibung ? ` · ${a.beschreibung}` : ""}
                     </small>
                   </span>
                   {/* Ohne Menge ein gefülltes Plus, mit Menge eine Kapsel −/Zahl/+.
@@ -305,7 +293,7 @@ export function Getraenkekarte({
             {gewaehlt.map((a) => (
               <li key={a.id}>
                 <span><b>{korb[a.id] ?? 0}×</b> {a.name}</span>
-                <b className="tnum">{formatCents((korb[a.id] ?? 0) * (a.price_cents ?? 0))}</b>
+                <b className="tnum">{formatCents((korb[a.id] ?? 0) * a.preis_cent)}</b>
               </li>
             ))}
           </ul>
@@ -324,21 +312,8 @@ export function Getraenkekarte({
         ) : (
           <ul className="gruppe zuletzt">
             {buchungen.map((b) => {
-              const storniert = Boolean(b.voided_at);
-              const stornierbar =
-                !storniert &&
-                canVoidSelf(
-                  {
-                    id: b.id,
-                    memberId: "",
-                    drinkItemId: "",
-                    quantity: b.quantity,
-                    unitPriceCents: b.unit_price_cents,
-                    createdAt: b.created_at,
-                    voidedAt: b.voided_at,
-                  },
-                  stornoFensterMinuten,
-                );
+              const storniert = Boolean(b.storniert_am);
+              const stornierbar = canVoidSelf(b);
 
               return (
                 <li
@@ -347,11 +322,11 @@ export function Getraenkekarte({
                 >
                   <span className="was">
                     <b>
-                      {b.quantity > 1 ? `${b.quantity}× ` : ""}
-                      {b.item_name}
+                      {b.menge > 1 ? `${b.menge}× ` : ""}
+                      {b.getraenk_name}
                     </b>
                     <small>
-                      {ZEITPUNKT.format(new Date(b.created_at))} · {QUELLE[b.source] ?? "App"}
+                      {ZEITPUNKT.format(new Date(b.angelegt_am))} · {ENTNAHMEQUELLE[b.quelle]?.bezeichnung ?? "App"}
                       {storniert ? " · zurückgenommen" : ""}
                     </small>
                   </span>
@@ -365,7 +340,7 @@ export function Getraenkekarte({
                       Zurücknehmen
                     </button>
                   )}
-                  <span className="betrag dpl tnum">{formatCents(b.total_cents ?? 0)}</span>
+                  <span className="betrag dpl tnum">{formatCents(b.summe_cent)}</span>
                 </li>
               );
             })}

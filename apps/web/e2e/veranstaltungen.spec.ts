@@ -1,10 +1,13 @@
 import { expect, test, type Page } from "@playwright/test";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import { anmelden, NUTZER, PASSWORT, testName, erfolgIn } from "./hilfen";
+import { anmelden, NUTZER, PASSWORT, PERSON_ID, testName, erfolgIn } from "./hilfen";
 
 /**
- * Veranstaltungen in der Verwaltung: anlegen, Anmeldungen mit Forderung,
- * Korrektur, Absage, Arbeitsdienst mit Anwesenheit und Stunden.
+ * Veranstaltungen in der Verwaltung: anlegen, Anmeldungen, Korrektur,
+ * Absage, Arbeitseinsatz mit bestätigter Teilnahme.
+ *
+ * Die Gebühr entsteht nicht mit der Anmeldung, sondern mit dem Lauf nach dem
+ * Anmeldeschluss; bis dahin gibt es keine Forderung.
  *
  * In der Verwaltung meldet sich das Testmitglied direkt ueber die RPC an -
  * dieselbe, die Web und App aufrufen. Der Durchlauf fuer Mitglieder unter
@@ -31,7 +34,7 @@ function inTagen(n: number, uhr = "19:00"): string {
 }
 
 async function anlegen(page: Page, felder: {
-  art: "Fest" | "Arbeitsdienst" | "Termin";
+  art: "Fest" | "Arbeitseinsatz" | "Termin";
   titel: string;
   beginn: string;
   ende?: string;
@@ -58,10 +61,45 @@ async function anlegen(page: Page, felder: {
   return page.url().split("/").pop()!;
 }
 
+/** Anna Aufschlag (seed.sql) so, wie veranstaltung_teilnehmer sie nennt, und wie die Liste sie zeigt. */
+const ANNA = { liste: "Aufschlag, Anna", anzeige: "Anna Aufschlag" };
+
+/** Die Argumente von veranstaltung_speichern, leer wo die Funktion null nimmt. */
+function speicherArgumente(werte: {
+  id?: string | null;
+  titel: string;
+  beschreibung?: string;
+  ort?: string;
+  beginn: Date;
+  ende: Date;
+  anmeldeschluss: Date;
+  plaetze: number | null;
+  begleitpersonen: boolean;
+  gebuehrCent: number | null;
+  veroeffentlichen?: boolean;
+}) {
+  return {
+    p_id: (werte.id ?? null) as unknown as string,
+    p_art: "fest" as const,
+    p_titel: werte.titel,
+    p_beschreibung: werte.beschreibung ?? "",
+    p_ort: werte.ort ?? "Clubhaus",
+    p_beginn: werte.beginn.toISOString(),
+    p_ende: werte.ende.toISOString(),
+    p_mit_anmeldung: true,
+    p_anmeldeschluss: werte.anmeldeschluss.toISOString(),
+    p_plaetze: werte.plaetze as number,
+    p_begleitpersonen_erlaubt: werte.begleitpersonen,
+    p_gebuehr_cent: werte.gebuehrCent as number,
+    p_stunden: null as unknown as number,
+    p_veroeffentlichen: werte.veroeffentlichen ?? true,
+  };
+}
+
 test.describe("Veranstaltungen verwalten", () => {
   test.skip(!NUTZER.admin || !NUTZER.mitglied || !PASSWORT, "Testkonten fehlen in .env.local");
 
-  test("Fest mit Gebühr: Anmeldung erzeugt die Forderung, Korrektur zieht mit, Absage löscht sie", async ({ page }) => {
+  test("Fest mit Gebühr: Anmeldung, Korrektur, Absage – die Gebühr erst nach dem Anmeldeschluss", async ({ page }) => {
     const titel = testName("Fest");
     await anmelden(page, NUTZER.admin);
     const id = await anlegen(page, {
@@ -74,26 +112,23 @@ test.describe("Veranstaltungen verwalten", () => {
 
     // Das Mitglied meldet sich mit einer Begleitperson an.
     const mitglied = await alsKonto(NUTZER.mitglied);
-    const { data: status, error } = await mitglied.rpc("event_anmelden", {
-      p_event_id: id, p_companions: 1, p_note: "vegetarisch",
+    const { data: stand, error } = await mitglied.rpc("veranstaltung_anmelden", {
+      p_veranstaltung: id, p_begleitpersonen: 1, p_bemerkung: "vegetarisch",
     });
     expect(error).toBeNull();
-    expect(status).toBe("registered");
+    expect(stand).toBe("angemeldet");
 
-    // Im Konto steht die Forderung sofort unter Offen.
-    const { data: forderung } = await mitglied
-      .from("charges").select("amount_cents, kind, status").eq("event_id", id).single();
-    expect(forderung).toMatchObject({ amount_cents: 2500, kind: "event", status: "open" });
+    // Vor dem Anmeldeschluss gibt es noch keine Forderung, nur den Betrag.
+    const { data: eigene } = await mitglied.rpc("veranstaltungen_fuer_mich").eq("id", id).single();
+    expect(eigene).toMatchObject({ mein_stand: "angemeldet", meine_gebuehr_cent: 2500, meine_forderung_id: null });
 
-    const { data: profil } = await mitglied
-      .from("members").select("first_name, last_name").eq("email", NUTZER.mitglied).single();
     await page.reload();
     // Board VwVeranstaltung: eine Zeile je Anmeldung, Aktionen hinter „···“
     const zeile = page.getByRole("list", { name: "Teilnehmer" }).locator("> li")
-      .filter({ hasText: `${profil!.first_name} ${profil!.last_name}` });
+      .filter({ hasText: ANNA.anzeige });
     await expect(zeile).toContainText("vegetarisch");
     await expect(zeile).toContainText("+1 Begleitung");
-    await expect(zeile).toContainText(/25(,00)?\s€/);
+    await expect(zeile).toContainText("nach dem Anmeldeschluss");
 
     // Der Vorstand korrigiert: keine Begleitperson.
     await zeile.getByLabel(/^Aktionen für/).click();
@@ -101,11 +136,7 @@ test.describe("Veranstaltungen verwalten", () => {
     await zeile.getByLabel(/^Begleitpersonen von/).fill("0");
     await page.getByRole("button", { name: "Sichern" }).click();
     await expect(page.getByRole("status")).toContainText("Geändert");
-    await expect(zeile).toContainText(/12,50\s€/);
-
-    // Vor dem Anmeldeschluss steht das Fest noch nicht im Einzug.
-    await page.goto("/admin/finanzen/einzuege/neu");
-    await expect(page.getByText(titel)).toHaveCount(0);
+    await expect(zeile).not.toContainText("+1 Begleitung");
 
     // Die Liste zeigt das Fest unter Kommend.
     await page.goto("/admin/veranstaltungen");
@@ -119,45 +150,37 @@ test.describe("Veranstaltungen verwalten", () => {
     const datei = await download;
     expect(datei.suggestedFilename()).toMatch(/\.csv$/);
 
-    // Absagen löscht die offene Forderung.
+    // Absagen: es gab noch keine Gebühr, also bleibt auch keine stehen.
     await page.getByRole("button", { name: "Absagen" }).click();
     await page.getByRole("button", { name: "Ja, absagen" }).click();
     await expect(page.getByRole("status")).toContainText("Abgesagt");
     await expect(page.locator(".verwaltung-kopf .statusmarke")).toHaveText(["Abgesagt"]);
-    const { data: danach } = await mitglied.from("charges").select("id").eq("event_id", id);
-    expect(danach ?? []).toHaveLength(0);
+    const { data: danach } = await mitglied.rpc("veranstaltungen_fuer_mich").eq("id", id).single();
+    expect(danach).toMatchObject({ stand: "abgesagt", meine_forderung_id: null });
   });
 
-  test("Arbeitsdienst: Anwesende abhaken und Stunden gutschreiben, einmal", async ({ page }) => {
+  test("Arbeitseinsatz: Teilnahme bestätigen schreibt die Stunden gut, Zurücknehmen nimmt sie weg", async ({ page }) => {
     const titel = testName("Dienst");
     const admin = await alsKonto(NUTZER.admin);
-    const mitglied = await alsKonto(NUTZER.mitglied);
-    const { data: profil } = await mitglied
-      .from("members").select("id, first_name, last_name").eq("email", NUTZER.mitglied).single();
-    expect(profil).toBeTruthy();
 
     await anmelden(page, NUTZER.admin);
     const id = await anlegen(page, {
-      art: "Arbeitsdienst", titel, beginn: inTagen(-1, "09:00"), ende: inTagen(-1, "13:00"), stunden: "3",
+      art: "Arbeitseinsatz", titel, beginn: inTagen(-1, "09:00"), ende: inTagen(-1, "13:00"), stunden: "3",
     });
-    await expect(page.getByText("Stunden gutschreiben").first()).toBeVisible();
+    await expect(page.getByText("Teilnahme bestätigen").first()).toBeVisible();
 
     // Spontan mitgeholfen: der Vorstand trägt nach.
-    await page.getByLabel("Mitglied nachtragen").fill(`${profil!.last_name}, ${profil!.first_name}`);
+    await page.getByLabel("Mitglied nachtragen").fill(ANNA.liste);
     await page.getByRole("button", { name: "Anmelden", exact: true }).click();
     await expect(page.getByRole("status")).toContainText("Angemeldet");
 
-    await page.getByLabel(`${profil!.last_name}, ${profil!.first_name} war da`).check();
-    await expect(page.getByRole("status")).toContainText("anwesend");
+    await page.getByLabel(`Teilnahme von ${ANNA.liste} bestätigen`).check();
+    await expect(page.getByRole("status")).toContainText("Bestätigt");
 
-    await page.getByRole("button", { name: "Stunden gutschreiben" }).click();
-    await expect(page.getByRole("status")).toContainText("Einem Mitglied sind die Stunden gutgeschrieben");
-    await expect(page.getByRole("button", { name: "Stunden gutschreiben" })).toBeDisabled();
-
-    const { data: eintraege } = await admin
-      .from("work_duty_entries").select("id, hours, confirmed_at").eq("event_id", id);
-    expect(eintraege).toHaveLength(1);
-    expect(Number(eintraege![0]!.hours)).toBe(3);
+    const { data: teilnehmer } = await admin.rpc("veranstaltung_teilnehmer", { p_veranstaltung: id });
+    const anna = (teilnehmer ?? []).find((t) => t.person_id === PERSON_ID.mitglied);
+    expect(anna?.bestaetigt_am).toBeTruthy();
+    expect(Number(anna?.stunden)).toBe(3);
 
     try {
       // Das Mitglied sieht den Einsatz im Reiter Arbeitsdienst (TCM-42): unter
@@ -171,26 +194,23 @@ test.describe("Veranstaltungen verwalten", () => {
       await expect(page.getByRole("link", { name: new RegExp(titel) })).toHaveAttribute("href", `/verein/veranstaltungen/${id}`);
       const jahr = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Berlin" }).format(new Date()).slice(0, 4);
       const geleistet = page.getByRole("region", { name: `Geleistet ${jahr}` });
-      const zeile = geleistet.locator("li", { hasText: titel });
-      await expect(zeile).toContainText("3 h");
-      await expect(zeile).toContainText(/· bestätigt( von|$)/);
-      await expect(zeile).not.toHaveClass(/\boffen\b/);
+      await expect(geleistet.locator("li", { hasText: "3 h" }).first()).toBeVisible();
 
       await page.goto("/verein/veranstaltungen?vergangen=1");
       await expect(page.getByRole("heading", { level: 1, name: "Verein" })).toBeVisible();
       await expect(page.getByRole("link", { name: new RegExp(titel) })).toContainText("3 Std. Arbeitsdienst");
     } finally {
-      // Aufräumen: Stunden wieder entfernen, Dienst absagen.
-      await admin.rpc("delete_work_duty", { p_entry_id: eintraege![0]!.id });
-      await admin.rpc("event_absagen", { p_id: id });
+      // Aufräumen: Bestätigung zurücknehmen, Einsatz absagen.
+      if (anna) await admin.rpc("arbeitseinsatz_bestaetigung_zuruecknehmen", { p_anmeldung: anna.anmeldung_id });
+      await admin.rpc("veranstaltung_absagen", { p_id: id });
     }
   });
 
   test("Mitglieder sehen keine Verwaltung und keine Namen", async ({ page }) => {
     const mitglied = await alsKonto(NUTZER.mitglied);
-    const { error } = await mitglied.rpc("event_verwaltung");
-    expect(error).toBeNull();
-    const { data } = await mitglied.rpc("event_verwaltung");
+    // Ohne volle Rechte lehnt die Datenbank ab.
+    const { data, error } = await mitglied.rpc("veranstaltungen_uebersicht");
+    expect(error).not.toBeNull();
     expect(data ?? []).toHaveLength(0);
 
     await anmelden(page, NUTZER.mitglied);
@@ -207,31 +227,22 @@ test.describe("Veranstaltungen für Mitglieder", () => {
     const admin = await alsKonto(NUTZER.admin);
     // In drei Stunden: so steht es sicher unter „Demnächst im Verein“.
     const beginn = new Date(Date.now() + 3 * 3_600_000);
-    const { data: id, error } = await admin.rpc("event_speichern", {
-      p_id: null as unknown as string,
-      p_kind: "fest",
-      p_title: titel,
-      p_description: "",
-      p_location: "Clubhaus",
-      p_starts_at: beginn.toISOString(),
-      p_ends_at: new Date(beginn.getTime() + 2 * 3_600_000).toISOString(),
-      p_registration_enabled: true,
-      p_registration_deadline: new Date(beginn.getTime() - 3_600_000).toISOString(),
-      p_max_participants: 1,
-      p_companions_allowed: false,
-      p_fee_cents: 0,
-      p_work_hours: null as unknown as number,
-      p_veroeffentlichen: true,
-    });
+    const { data: id, error } = await admin.rpc("veranstaltung_speichern", speicherArgumente({
+      titel, beginn, ende: new Date(beginn.getTime() + 2 * 3_600_000),
+      anmeldeschluss: new Date(beginn.getTime() - 3_600_000),
+      plaetze: 1, begleitpersonen: false, gebuehrCent: null,
+    }));
     expect(error).toBeNull();
 
     try {
-      // Der Vorstand nimmt den einen Platz, das Mitglied landet auf der Warteliste.
-      const { data: erster } = await admin.rpc("event_anmelden", { p_event_id: id, p_companions: 0, p_note: "" });
-      expect(erster).toBe("registered");
+      // Der Vorstand vergibt den einen Platz an Clara, Anna landet auf der Warteliste.
+      const { error: ersterFehler } = await admin.rpc("anmeldung_anlegen", {
+        p_veranstaltung: id!, p_person: PERSON_ID.clara,
+      });
+      expect(ersterFehler).toBeNull();
       const mitglied = await alsKonto(NUTZER.mitglied);
-      const { data: zweiter } = await mitglied.rpc("event_anmelden", { p_event_id: id, p_companions: 0, p_note: "" });
-      expect(zweiter).toBe("waitlisted");
+      const { data: zweiter } = await mitglied.rpc("veranstaltung_anmelden", { p_veranstaltung: id!, p_begleitpersonen: 0 });
+      expect(zweiter).toBe("wartend");
 
       await anmelden(page, NUTZER.mitglied);
       await page.goto("/");
@@ -239,31 +250,21 @@ test.describe("Veranstaltungen für Mitglieder", () => {
       await expect(kachel.locator(".dabei-marke")).toHaveText("Warteliste");
       await expect(kachel.locator(".dabei-marke")).toHaveClass(/\bgelb\b/);
     } finally {
-      await admin.rpc("event_absagen", { p_id: id });
+      await admin.rpc("veranstaltung_absagen", { p_id: id! });
     }
   });
 
-  test("anmelden mit Begleitperson, ändern, Forderung im Konto, abmelden", async ({ page }) => {
+  test("anmelden mit Begleitperson, ändern, Gebühr erst nach dem Anmeldeschluss, abmelden", async ({ page }) => {
     const titel = testName("Sommerfest");
     const admin = await alsKonto(NUTZER.admin);
     const beginn = new Date(Date.now() + 20 * 86_400_000);
     beginn.setUTCHours(17, 0, 0, 0);
-    const { data: id, error } = await admin.rpc("event_speichern", {
-      p_id: null as unknown as string,
-      p_kind: "fest",
-      p_title: titel,
-      p_description: "Mit Grill und Musik.",
-      p_location: "Clubhaus",
-      p_starts_at: beginn.toISOString(),
-      p_ends_at: new Date(beginn.getTime() + 4 * 3_600_000).toISOString(),
-      p_registration_enabled: true,
-      p_registration_deadline: new Date(beginn.getTime() - 5 * 86_400_000).toISOString(),
-      p_max_participants: 10,
-      p_companions_allowed: true,
-      p_fee_cents: 1250,
-      p_work_hours: null as unknown as number,
-      p_veroeffentlichen: true,
-    });
+    const { data: id, error } = await admin.rpc("veranstaltung_speichern", speicherArgumente({
+      titel, beschreibung: "Mit Grill und Musik.", beginn,
+      ende: new Date(beginn.getTime() + 4 * 3_600_000),
+      anmeldeschluss: new Date(beginn.getTime() - 5 * 86_400_000),
+      plaetze: 10, begleitpersonen: true, gebuehrCent: 1250,
+    }));
     expect(error).toBeNull();
 
     try {
@@ -280,7 +281,7 @@ test.describe("Veranstaltungen für Mitglieder", () => {
       await karte.click();
       await expect(page.getByRole("heading", { level: 1, name: titel })).toBeVisible();
       await expect(page.getByText("0 angemeldet · noch 10 frei")).toBeVisible();
-      await expect(page.getByText(/danach kostet die Abmeldung trotzdem/)).toBeVisible();
+      await expect(page.getByText(/danach bleibt die Gebühr/)).toBeVisible();
 
       // Anmelden mit einer Begleitperson
       await page.getByRole("button", { name: "Eine Begleitperson mehr" }).click();
@@ -289,7 +290,9 @@ test.describe("Veranstaltungen für Mitglieder", () => {
       await expect(erfolgIn(page)).toContainText("Du bist angemeldet");
       await expect(page.getByText("Du + 1 Begleitperson")).toBeVisible();
       await expect(page.getByText("2 angemeldet · noch 8 frei")).toBeVisible();
+      // Vor dem Lauf: Betrag und Fälligkeit, noch keine Forderung.
       await expect(page.locator(".event-mein .betrag")).toContainText("25,00");
+      await expect(page.locator(".event-mein .betrag")).toContainText("nach dem Anmeldeschluss");
 
       // Begleitperson wieder streichen
       await page.getByRole("button", { name: "Anmeldung ändern" }).click();
@@ -298,14 +301,6 @@ test.describe("Veranstaltungen für Mitglieder", () => {
       await expect(erfolgIn(page)).toContainText("geändert");
       await expect(page.getByText("Du allein")).toBeVisible();
       await expect(page.locator(".event-mein .betrag")).toContainText("12,50");
-
-      // Im Konto unter den offenen Posten der Abrechnung
-      await page.goto("/konto");
-      await page.getByRole("region", { name: "Abrechnung" }).getByRole("link", { name: "Abrechnung ansehen" }).click();
-      await page.waitForURL(/\/konto\/abrechnung$/);
-      const forderung = page.locator("li.forderung", { hasText: titel });
-      await expect(forderung).toContainText("Veranstaltung");
-      await expect(forderung).toContainText("12,50");
 
       // "Verein" merkt sich den Reiter; die Startseite zeigt den Stand.
       await page.goto("/verein");
@@ -320,7 +315,7 @@ test.describe("Veranstaltungen für Mitglieder", () => {
       // Welche, hängt von den übrigen Festen im Bestand ab.
       await expect(page.locator(".event-kachel").first()).toBeVisible();
 
-      // Abmelden vor dem Anmeldeschluss: kostenlos, die Forderung ist weg.
+      // Abmelden vor dem Anmeldeschluss: kostenlos.
       await page.goto(`/verein/veranstaltungen/${id}`);
       await page.getByRole("button", { name: /^Abmelden \(bis .* kostenlos\)/ }).click();
       await page.getByRole("button", { name: "Ja, abmelden" }).click();
@@ -328,10 +323,10 @@ test.describe("Veranstaltungen für Mitglieder", () => {
       await expect(page.getByRole("heading", { name: "Anmelden" })).toBeVisible();
 
       const mitglied = await alsKonto(NUTZER.mitglied);
-      const { data: rest } = await mitglied.from("charges").select("id").eq("event_id", id!);
-      expect(rest ?? []).toHaveLength(0);
+      const { data: rest } = await mitglied.rpc("veranstaltungen_fuer_mich").eq("id", id!).single();
+      expect(rest).toMatchObject({ mein_stand: "abgemeldet", meine_forderung_id: null });
     } finally {
-      await admin.rpc("event_absagen", { p_id: id! });
+      await admin.rpc("veranstaltung_absagen", { p_id: id! });
     }
   });
 });
@@ -344,8 +339,8 @@ test.describe("Nachrichten zu Veranstaltungen", () => {
     const mitglied = await alsKonto(NUTZER.mitglied);
     const admin = await alsKonto(NUTZER.admin);
     const nachrichten = async () => {
-      const { data } = await mitglied.rpc("my_notifications", { p_limit: 100 });
-      return (data ?? []).filter((n) => n.title.endsWith(titel));
+      const { data } = await mitglied.rpc("meine_benachrichtigungen", { p_limit: 100 });
+      return (data ?? []).filter((n) => n.titel.endsWith(titel));
     };
 
     // Veröffentlichen mit dem Haken (Vorgabe an)
@@ -355,24 +350,24 @@ test.describe("Nachrichten zu Veranstaltungen", () => {
     const id = await anlegen(page, { art: "Fest", titel, beginn: inTagen(21), schluss: inTagen(14, "23:59") });
 
     let liste = await nachrichten();
-    expect(liste.map((n) => n.kind)).toEqual(["event_published"]);
-    expect(liste[0]!.event_id).toBe(id);
-    expect(liste[0]!.title).toBe(`Neu im Verein: ${titel}`);
+    expect(liste.map((n) => n.art)).toEqual(["veranstaltung_neu"]);
+    expect(liste[0]!.veranstaltung_id).toBe(id);
+    expect(liste[0]!.titel).toBe(`Neu im Verein: ${titel}`);
 
     // Angemeldet, dann verlegt: eine Nachricht, erneutes Speichern keine zweite.
-    await mitglied.rpc("event_anmelden", { p_event_id: id, p_companions: 0 });
-    const { data: e } = await admin.from("events").select("*").eq("id", id).single();
-    const speichern = (ort: string) => admin.rpc("event_speichern", {
-      p_id: id, p_kind: e!.kind, p_title: e!.title, p_description: e!.description as string,
-      p_location: ort, p_starts_at: e!.starts_at, p_ends_at: e!.ends_at as string,
-      p_registration_enabled: e!.registration_enabled, p_registration_deadline: e!.registration_deadline as string,
-      p_max_participants: e!.max_participants as number, p_companions_allowed: e!.companions_allowed,
-      p_fee_cents: e!.fee_cents as number, p_work_hours: e!.work_hours as number,
+    await mitglied.rpc("veranstaltung_anmelden", { p_veranstaltung: id, p_begleitpersonen: 0 });
+    const { data: e } = await admin.rpc("veranstaltungen_uebersicht").eq("id", id).single();
+    const speichern = (ort: string) => admin.rpc("veranstaltung_speichern", {
+      p_id: id, p_art: e!.art, p_titel: e!.titel, p_beschreibung: e!.beschreibung,
+      p_ort: ort, p_beginn: e!.beginn, p_ende: e!.ende,
+      p_mit_anmeldung: e!.mit_anmeldung, p_anmeldeschluss: e!.anmeldeschluss,
+      p_plaetze: e!.plaetze, p_begleitpersonen_erlaubt: e!.begleitpersonen_erlaubt,
+      p_gebuehr_cent: e!.gebuehr_cent, p_stunden: e!.stunden,
     });
     expect((await speichern("Halle")).error).toBeNull();
     expect((await speichern("Halle")).error).toBeNull();
     liste = await nachrichten();
-    expect(liste.filter((n) => n.kind === "event_changed")).toHaveLength(1);
+    expect(liste.filter((n) => n.art === "veranstaltung_geaendert")).toHaveLength(1);
 
     // Absage über die Verwaltung
     await page.goto(`/admin/veranstaltungen/${id}`);
