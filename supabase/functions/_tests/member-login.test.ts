@@ -88,7 +88,12 @@ function standZeile(p: Person, felder: Record<string, unknown> = {}) {
     gesperrt_am: p.gesperrt ? "2026-12-01T00:00:00Z" : null,
     letzte_anmeldung: null,
     volle_rechte: false,
-    grund: p.geloescht ? "Gelöschte Konten bekommen keinen Zugang." : null,
+    // Wie anmeldung_stand nach der Sammel-Migration (S12a): gelöscht, gesperrt, ohne Adresse.
+    grund: p.geloescht
+      ? "Gelöschte Konten bekommen keinen Zugang."
+      : p.gesperrt
+      ? "Diese Person ist gesperrt."
+      : null,
     ...felder,
   };
 }
@@ -400,6 +405,7 @@ Deno.test("einladen: die Abbrüche vor dem Versand, je mit ihrem Satz", async ()
     [UNBEKANNT, T.personFehlt],
     [NINA, "Gelöschte Konten bekommen keinen Zugang."],
     [KIRA, T.schonZugang],
+    // Der Satz kommt aus anmeldung_stand.grund und ist wortgleich mit T.gesperrt.
     [OLE, T.gesperrt],
   ];
   for (const [id, satz] of faelle) {
@@ -409,6 +415,14 @@ Deno.test("einladen: die Abbrüche vor dem Versand, je mit ihrem Satz", async ()
     assertEquals(router.an("/rest/v1/rpc/zugang_protokollieren"), []);
     assertEquals(router.an(/^\/auth\/v1\/(invite|admin)/), []);
   }
+});
+
+Deno.test("einladen: gesperrt, auch wenn anmeldung_stand keinen Grund nennt (zweite Sicherung)", async () => {
+  const router = vorgaben({ [OLE]: person(OLE, { email: "ole@tcm.test", gesperrt: true }) })
+    .rpc("anmeldung_stand", () => ({ json: [standZeile(person(OLE, { gesperrt: true }), { grund: null })] }));
+  const r = await rufe(router, { aktion: "einladen", personIds: [OLE] });
+  assertEquals(r.koerper.meldung, T.gesperrt);
+  assertEquals(router.an("/rest/v1/rpc/zugang_protokollieren"), []);
 });
 
 Deno.test("einladen: der Grund aus anmeldung_stand hält auf", async () => {
@@ -448,7 +462,7 @@ function kindRouter(): Router {
   return vorgaben().rpc("ich", () => ({ json: ICH_ELTERNTEIL }));
 }
 
-Deno.test("kind_einladen: der Vertreter lädt sein Kind ein, ohne Protokoll", async () => {
+Deno.test("kind_einladen: der Vertreter lädt sein Kind ein, mit Protokoll vor dem Versand", async () => {
   const router = kindRouter();
   const r = await rufe(router, { aktion: "kind_einladen", personId: KIND });
   assertEquals(r.status, 200);
@@ -466,11 +480,27 @@ Deno.test("kind_einladen: der Vertreter lädt sein Kind ein, ohne Protokoll", as
     "POST rpc:mein_profil",
     "POST rpc:person_fuer_anmeldung",
     "POST rpc:anmeldung_stand",
+    "POST rpc:zugang_protokollieren",
     "GET /auth/v1/admin/users",
     "POST /auth/v1/invite",
     "POST rpc:anmeldung_verknuepfen",
   ]);
-  assertEquals(router.an("/rest/v1/rpc/zugang_protokollieren"), []);
+  // Mit dem Token des Elternteils, ohne Kopf: Die Datenbank prüft die Vertretung selbst (S10).
+  const [protokoll] = router.an("/rest/v1/rpc/zugang_protokollieren");
+  assertEquals(protokoll!.authorization, NUTZER);
+  assertEquals(protokoll!.kopf.get("x-tcm-person"), null);
+  assertEquals(protokoll!.koerper, { p_person_id: KIND, p_ereignis: "einladung" });
+});
+
+Deno.test("kind_einladen: ohne Protokolleintrag geht keine Einladung raus", async () => {
+  const router = kindRouter().rpc("zugang_protokollieren", () =>
+    pgFehler("Das dürfen nur Vorstand und App Admin.", "42501", 403)
+  );
+  const r = await rufe(router, { aktion: "kind_einladen", personId: KIND });
+  assertEquals(r.status, 400);
+  assertEquals(r.koerper.meldung, "Das dürfen nur Vorstand und App Admin.");
+  assertEquals(router.an(/^\/auth\/v1\/(invite|admin)/), []);
+  assertEquals(router.an("/rest/v1/rpc/anmeldung_verknuepfen"), []);
 });
 
 Deno.test("kind_einladen: fremdes Kind 403", async () => {

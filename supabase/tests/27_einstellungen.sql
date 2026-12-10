@@ -182,7 +182,7 @@ begin
   return next tests.setzen_wirft(a.auth_id, '{"protokoll.aufbewahrung_tage": 364}',
     'Aufbewahrung des Protokolls in Tagen muss mindestens 365 sein.', '3. Aufbewahrung mindestens ein Jahr');
   return next tests.setzen_wirft(a.auth_id, '{"buchung.gastgebuehr_cent": 1000001}',
-    'Gastgebühr in Cent muss zwischen 0 und 1000000 liegen.', '3. Beträge bis 1000000 Cent');
+    E'Gastgebühr muss zwischen 0,00\u00a0€ und 10.000,00\u00a0€ liegen.', '3. Beträge bis 10.000,00 €, in Euro genannt');
   return next tests.setzen_wirft(a.auth_id, '{"test.hoechstens": 6}',
     'Testgrenze darf höchstens 5 sein.', '3. höchstens');
   -- 4. einzelne Schlüssel

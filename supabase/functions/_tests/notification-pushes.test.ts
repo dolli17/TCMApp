@@ -94,6 +94,7 @@ function eintrag(felder: Record<string, unknown> = {}) {
     text: "Text",
     angelegt_am: "2026-10-29T10:00:00Z",
     betrifft_name: null,
+    betrifft_vorname: null,
     veranstaltung_id: "e-1",
     belegung_id: null,
     ...felder,
@@ -277,7 +278,7 @@ Deno.test("mehrere Einträge gemischt: Sammeltitel, nur das Ziel in den Daten", 
     ids: ["n-1", "n-2"],
     eintraege: [
       eintrag({ art: "buchung_storniert", gruppe: "buchung", titel: "A", veranstaltung_id: null, belegung_id: "b-1" }),
-      eintrag({ titel: "B", betrifft_name: "Kai" }),
+      eintrag({ titel: "B", betrifft_name: "Kai Elternteil", betrifft_vorname: "Kai" }),
     ],
   });
   const router = vorgaben([e]);

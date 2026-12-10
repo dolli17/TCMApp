@@ -49,9 +49,10 @@ auch in Unterordner.
 | `28_benachrichtigungen.sql` | Katalog (jede gemeldete Art steht darin, Kanäle, Fremdschlüssel, Setzen mit Pflichtmail), `ist_testadresse`, `mail_zustellbar` und `push_zustellbar`, Umleitung an den Vertreter ohne Doppel, `meine_benachrichtigungen`, Gelesen, Push-Geräte (anmelden, umziehen, abmelden, aktiv, lesen, beim Löschen des Kontos), Onboarding-Schritt `einstellungen` |
 | `29_versand.sql` | Abholen nur für den Dienst, Mails und Pushes abholen (Bündeln, je Empfänger höchstens 20, Pflichtmail verfällt nicht, Unzustellbares wird verworfen), Freigeben innerhalb einer Stunde, Gerät stilllegen, Zeitgeber in pg_cron, Aufräumen nach drei Monaten |
 | `30_schluss.sql` | Prüfungen über den ganzen Stand: `anon` wird überall abgewiesen (mit Ausnahmeliste), künftige Funktionen und Tabellen ohne Rechte, kein `current_date`, keine Umschreibungen ae/oe/ue/ss, jeder Freitext mit Längenregel, jede gelesene Einstellung gibt es, Sammelmodus nur in den Läufen |
+| `31_sammel.sql` | Sammel-Migration der Phase 2 (S1 bis S12): „Bankdatei erzeugt“, Beträge der Einstellungen in Euro, LK in den Stammdaten, `pflichtmail` und `betrifft_vorname` im Versand, bestätigte Kündigung im Profil, `eingeladen_am` als letzter Versand, Vertreter lädt sein Kind ein, Stunden ab 0,25, deutsche Anführungszeichen, gesperrte Personen im Stand der Anmeldung, Akte ohne `import_hinweise` |
 | `99_runtests.sql` | Führt die Suite aus |
 
-Die Dateien `01` bis `30` **definieren nur Funktionen** `tests.test_…`.
+Die Dateien `01` bis `31` **definieren nur Funktionen** `tests.test_…`.
 Ausgeführt wird alles in `99_runtests.sql`, jede Funktion in einer eigenen
 Transaktion, die danach zurückgerollt wird.
 

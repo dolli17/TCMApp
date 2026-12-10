@@ -4,6 +4,7 @@ import {
   istEingeschraenkt,
   lkNormalisieren,
   lkZahl,
+  LK_TEXT,
   partnerFilterAusEingabe,
   partnerFilterAusZeile,
   partnerFilterText,
@@ -70,9 +71,12 @@ describe("partnerFilterAusEingabe", () => {
   });
 
   it("lehnt von > bis und Unlesbares ab", () => {
-    expect(partnerFilterAusEingabe("16", "10", null).ok).toBe(false);
-    expect(partnerFilterAusEingabe("0", "10", null).ok).toBe(false);
-    expect(partnerFilterAusEingabe("5", "26", null).ok).toBe(false);
+    expect(partnerFilterAusEingabe("16", "10", null)).toEqual({ ok: false, meldung: LK_TEXT.vonBis });
+    expect(partnerFilterAusEingabe("0", "10", null)).toEqual({ ok: false, meldung: LK_TEXT.bereich });
+    expect(partnerFilterAusEingabe("5", "26", null)).toEqual({ ok: false, meldung: LK_TEXT.bereich });
+    expect(partnerFilterAusEingabe("5,25", "16", null)).toEqual({ ok: false, meldung: LK_TEXT.nachkomma });
+    // Wie private.suchfilter_pruefen: erst die Grenzen beider Felder, dann die Nachkommastelle.
+    expect(partnerFilterAusEingabe("5,25", "26", null)).toEqual({ ok: false, meldung: LK_TEXT.bereich });
   });
 
   it("ignoriert unbekannte Werte für „für wen“", () => {

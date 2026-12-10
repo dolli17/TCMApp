@@ -29,8 +29,12 @@ export interface Posten {
   titel: string;
   text: string;
   angelegt_am: string;
+  /** Immer als Mail, auch ohne Einwilligung (benachrichtigungsarten.pflichtmail) */
+  pflichtmail: boolean;
   /** Gesetzt, wenn die Mail an den Vertreter geht und eine andere Person betrifft */
   betrifft_name: string | null;
+  /** Der Vorname dazu; davor im Titel, wenn gesetzt */
+  betrifft_vorname: string | null;
   veranstaltung_id: string | null;
   belegung_id: string | null;
 }
@@ -43,7 +47,7 @@ function textOderNull(wert: unknown): string | null {
   return typeof wert === "string" ? wert : null;
 }
 
-/** Liest mails_abholen.eintraege. Wirft nie; Fehlendes wird "" oder null. */
+/** Liest mails_abholen.eintraege. Wirft nie; Fehlendes wird "", null oder false. */
 export function postenLesen(json: unknown): Posten[] {
   if (!Array.isArray(json)) return [];
   return json.map((e) => {
@@ -54,18 +58,14 @@ export function postenLesen(json: unknown): Posten[] {
       titel: textOderLeer(o.titel),
       text: textOderLeer(o.text),
       angelegt_am: textOderLeer(o.angelegt_am),
+      pflichtmail: o.pflichtmail === true,
       betrifft_name: textOderNull(o.betrifft_name),
+      betrifft_vorname: textOderNull(o.betrifft_vorname),
       veranstaltung_id: textOderNull(o.veranstaltung_id),
       belegung_id: textOderNull(o.belegung_id),
     };
   });
 }
-
-/**
- * Arten, die immer als Mail kommen (benachrichtigungsarten.pflichtmail).
- * eintraege trägt das Feld nicht mit; ein Test hält die Liste beim Katalog.
- */
-export const PFLICHTMAIL_ARTEN: readonly string[] = ["lastschrift_angekuendigt"];
 
 export type MailGruppe = "buchung" | "veranstaltung" | "geld" | "mitgliedschaft" | "verwaltung";
 
@@ -161,17 +161,20 @@ export function mailZiel(posten: Posten[], siteUrl: string): { href: string; kno
   return { href: `${siteUrl}${t.pfad}`, knopf: t.knopf, kurz: t.kurz };
 }
 
-/** Der Titel mit dem Namen der betroffenen Person davor, wie benachrichtigungTitel. */
-export function postenTitel(p: { titel: string; betrifft_name?: string | null }): string {
-  const name = p.betrifft_name?.trim();
+/**
+ * Der Titel mit dem Namen der betroffenen Person davor, wie
+ * benachrichtigungTitel: der Vorname, sonst der volle Name.
+ */
+export function postenTitel(p: { titel: string; betrifft_name?: string | null; betrifft_vorname?: string | null }): string {
+  const name = p.betrifft_vorname?.trim() || p.betrifft_name?.trim();
   return name ? `${name}: ${p.titel}` : p.titel;
 }
 
 /** Welche Fußzeile: nur Pflichtmails, gemischt oder gewöhnlich. */
 export type Fussart = "pflicht" | "gemischt" | "gewoehnlich";
 
-export function fussart(posten: Posten[]): Fussart {
-  const pflicht = posten.filter((p) => PFLICHTMAIL_ARTEN.includes(p.art)).length;
+export function fussart(posten: Pick<Posten, "pflichtmail">[]): Fussart {
+  const pflicht = posten.filter((p) => p.pflichtmail).length;
   if (pflicht === 0) return "gewoehnlich";
   return pflicht === posten.length ? "pflicht" : "gemischt";
 }

@@ -221,7 +221,7 @@ export function checkSlot(
 
   const ende = start + type.durationMinutes;
   if (start < timeToMinutes(rules.openingTime)) {
-    return { ok: false, reason: `Vor ${rules.openingTime} wird nicht gespielt.` };
+    return { ok: false, reason: `Vor ${rules.openingTime} Uhr wird nicht gespielt.` };
   }
   if (ende > timeToMinutes(rules.closingTime)) {
     return { ok: false, reason: `Die Buchung endet nach ${rules.closingTime} Uhr.` };
@@ -259,8 +259,9 @@ export function otherPlayersLabel(type: BookingTypeInfo): string {
 }
 
 /**
- * Passt die Besetzung zur Spielform? Dieselben Grenzen wie buchung_anlegen:
- * wer Mitspieler sucht, darf unterbesetzt buchen, die Obergrenze gilt immer.
+ * Passt die Besetzung zur Spielform? Dieselben Grenzen und Sätze wie
+ * buchung_anlegen (private.pruefe_mindestbesetzung): wer Mitspieler sucht,
+ * darf unterbesetzt buchen, die Obergrenze gilt immer.
  */
 export function checkPlayers(
   type: BookingTypeInfo,
@@ -270,14 +271,13 @@ export function checkPlayers(
 ): BookingCheck {
   const gesamt = 1 + memberCount + guestCount;
 
-  const fehlen = partnerWanted ? 0 : missingPlayers(type, memberCount, guestCount);
-  if (fehlen > 0) {
-    const mindestens = Math.max(type.minPlayers, type.requiresPartner ? 2 : 1);
-    const rest = fehlen === 1 ? "es fehlt noch ein Mitspieler" : `es fehlen noch ${fehlen} Mitspieler`;
-    return {
-      ok: false,
-      reason: `„${type.name}“ braucht mindestens ${mindestens} Spieler – ${rest}.`,
-    };
+  if (!partnerWanted) {
+    if (type.requiresPartner && gesamt < 2) {
+      return { ok: false, reason: `Für „${type.name}“ musst du mindestens einen Mitspieler angeben.` };
+    }
+    if (gesamt < type.minPlayers) {
+      return { ok: false, reason: `„${type.name}“ braucht mindestens ${type.minPlayers} Spieler.` };
+    }
   }
   if (gesamt > type.maxPlayers) {
     return { ok: false, reason: `„${type.name}“ erlaubt höchstens ${type.maxPlayers} Spieler.` };
@@ -294,7 +294,7 @@ export function checkQuota(used: number, allowed: number): BookingCheck {
   if (allowed > 0 && used >= allowed) {
     return {
       ok: false,
-      reason: `Du hast bereits ${allowed} offene Buchungen. Storniere eine, um neu zu buchen.`,
+      reason: `Du hast bereits ${allowed} offene Buchungen. Mehr sind nicht möglich.`,
     };
   }
   return { ok: true };

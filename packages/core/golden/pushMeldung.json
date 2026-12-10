@@ -161,6 +161,26 @@
     }
   },
   {
+    "name": "ein Eintrag für ein Kind: der Vorname davor",
+    "input": {
+      "items": [
+        {
+          "art": "buchung_storniert",
+          "gruppe": "buchung",
+          "titel": "A",
+          "text": "Text zu A",
+          "betrifft_name": "Lina Elternteil",
+          "betrifft_vorname": "Lina"
+        }
+      ]
+    },
+    "output": {
+      "titel": "Lina: A",
+      "text": "Text zu A",
+      "ziel": "/nachrichten"
+    }
+  },
+  {
     "name": "gemischt",
     "input": {
       "items": [

@@ -669,9 +669,9 @@ begin
   return next is((select array[stand::text, datei_pfad, glaeubiger_id, pain_version] from public.einzuege where id = v_e),
     array['datei_erzeugt', 'sepa/x.xml', 'DE13ZZZ00000012345', 'pain.008.001.08'], 'Datei erzeugt, Gläubiger-ID und Format festgehalten');
   return next throws_ok(format($$ select public.einzug_datei_daten(%L) $$, v_e), '23514',
-    'Das geht im Stand Datei erzeugt nicht.', 'Daten nur im Entwurf');
+    'Das geht im Stand Bankdatei erzeugt nicht.', 'Daten nur im Entwurf');
   return next throws_ok(format($$ select public.lastschrift_verwerfen(%L) $$, v_l), '23514',
-    'Das geht im Stand Datei erzeugt nicht.', 'Lastschrift verwerfen nur im Entwurf');
+    'Das geht im Stand Bankdatei erzeugt nicht.', 'Lastschrift verwerfen nur im Entwurf');
 
   perform public.einzug_datei_verwerfen(v_e);
   return next is((select array[stand::text, datei_pfad] from public.einzuege where id = v_e), array['entwurf', null],

@@ -3401,6 +3401,7 @@ export type Database = {
           belegung_id: string
           betrifft_id: string
           betrifft_name: string
+          betrifft_vorname: string
           gelesen_am: string
           gruppe: string
           id: string

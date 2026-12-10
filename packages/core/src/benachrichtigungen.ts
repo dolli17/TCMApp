@@ -97,11 +97,16 @@ export function notificationWebZiel(
 
 /**
  * Der Titel, wie Liste, Mail und Push ihn zeigen. Betrifft die Nachricht eine
- * andere Person (sie geht an den Vertreter), steht deren Name davor:
- * „Lina Elternteil: Du bist als Mitspieler eingetragen“.
+ * andere Person (sie geht an den Vertreter), steht deren Vorname davor:
+ * „Lina: Du bist als Mitspieler eingetragen“. Fehlt der Vorname, der volle
+ * Name (betrifft_name).
  */
-export function benachrichtigungTitel(n: { titel: string; betrifft_name?: string | null }): string {
-  const name = n.betrifft_name?.trim();
+export function benachrichtigungTitel(n: {
+  titel: string;
+  betrifft_name?: string | null;
+  betrifft_vorname?: string | null;
+}): string {
+  const name = n.betrifft_vorname?.trim() || n.betrifft_name?.trim();
   return name ? `${name}: ${n.titel}` : n.titel;
 }
 

@@ -103,7 +103,7 @@ export const FORDERUNGSSTAND: Record<Forderungsstand, Beschriftung> = {
  */
 export const EINZUGSSTAND: Record<Enums<"einzugsstand">, Beschriftung> = {
   entwurf: { bezeichnung: "Angekündigt", ton: "gelb" },
-  datei_erzeugt: { bezeichnung: "Datei erzeugt", ton: "gelb" },
+  datei_erzeugt: { bezeichnung: "Bankdatei erzeugt", ton: "gelb" },
   eingereicht: { bezeichnung: "Eingereicht", ton: "blau" },
   abgeschlossen: { bezeichnung: "Abgeschlossen", ton: "gruen" },
   abgebrochen: { bezeichnung: "Abgebrochen", ton: "grau" },

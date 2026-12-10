@@ -119,7 +119,7 @@ describe("pushPostenLesen", () => {
     expect(pushPostenLesen([{ art: "a", gruppe: 3 }])).toEqual([
       {
         art: "a", gruppe: "", titel: "", text: "", angelegt_am: "",
-        betrifft_name: null, veranstaltung_id: null, belegung_id: null,
+        betrifft_name: null, betrifft_vorname: null, veranstaltung_id: null, belegung_id: null,
       },
     ]);
   });

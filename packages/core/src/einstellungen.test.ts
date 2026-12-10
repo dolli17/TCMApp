@@ -4,6 +4,7 @@ import {
   einstellungsEingabeWert, euroEingabeAlsCents, EINSTELLUNGS_GRUPPEN, type EinstellungZeile,
 } from "./einstellungen";
 import { alleMigrationen, funktion } from "./geld-testhilfe";
+import { formatCents } from "./money";
 
 /** Was die Migrationen in einstellungen einfuegen: Schluessel, Wert, Art, Bezeichnung. */
 function eingefuegt(): EinstellungZeile[] {
@@ -135,9 +136,6 @@ describe("Euro-Eingabe", () => {
 describe("einstellungsEingabeFehler: Sätze wie private.einstellung_pruefen", () => {
   const pruefen = funktion("private.einstellung_pruefen")!;
 
-  // Ausgenommen sind die Grenzen der Euro-Felder (Schlüssel auf _cent): Die
-  // Datenbank nennt sie in Cent, die Vorprüfung in Euro, weil in Euro
-  // eingegeben wird (Entscheidung Lucas, PR #233). Den Test dazu gibt es unten.
   it("die Sätze stehen so in der Datenbank", () => {
     for (const satz of [
       "'\"%\" ist kein gültiger Wert für %.'",
@@ -169,6 +167,22 @@ describe("einstellungsEingabeFehler: Sätze wie private.einstellung_pruefen", ()
     expect(einstellungsEingabeFehler({ ...z, minimum: null, maximum: null }, "-3")).toBeNull();
   });
 
+  it("die Datenbank nennt die Grenzen der Euro-Felder wie formatCents (S2)", () => {
+    // Die Grenzen gehen bei Schlüsseln auf _cent durch private.euro_anzeige.
+    expect(pruefen).toContain("v_betrag boolean := p_e.schluessel like '%\\_cent';");
+    expect(pruefen).toContain("case when v_betrag then private.euro_anzeige(p_e.minimum) else p_e.minimum::text end");
+    expect(pruefen).toContain("case when v_betrag then private.euro_anzeige(p_e.maximum) else p_e.maximum::text end");
+    expect(pruefen).toContain("'% muss zwischen % und % liegen.', p_e.bezeichnung, v_min, v_max");
+    // private.euro_anzeige: Tausenderpunkt, Komma, geschütztes Leerzeichen.
+    // Dieselben Werte prüft test_sammel_euro_anzeige in supabase/tests/31_sammel.sql.
+    const anzeige = funktion("private.euro_anzeige")!;
+    expect(anzeige).toContain("translate(to_char(abs(p_cent) / 100.0, 'FM999,999,999,999,990.00'), ',.', '.,')");
+    expect(anzeige).toContain("E'\\u00a0€'");
+    for (const [cent, text] of [[0, "0,00"], [5, "0,05"], [-5, "-0,05"], [1000000, "10.000,00"], [123456789, "1.234.567,89"]] as const) {
+      expect(formatCents(cent)).toBe(`${text}\u00a0€`);
+    }
+  });
+
   it("ganzzahl auf _cent: Eingabe und Grenzen in Euro, Bezeichnung aus der Tabelle", () => {
     const z = zeile({ schluessel: "buchung.gastgebuehr_cent", art: "ganzzahl", bezeichnung: "Gastgebühr", minimum: 0, maximum: 1000000 });
     expect(einstellungsEingabeFehler(z, "10,00")).toBeNull();
@@ -178,9 +192,6 @@ describe("einstellungsEingabeFehler: Sätze wie private.einstellung_pruefen", ()
     expect(einstellungsEingabeFehler(z, "-0,01")).toBe("Gastgebühr muss zwischen 0,00\u00a0€ und 10.000,00\u00a0€ liegen.");
     expect(einstellungsEingabeFehler({ ...z, maximum: null }, "-1")).toBe("Gastgebühr muss mindestens 0,00\u00a0€ sein.");
     expect(einstellungsEingabeFehler({ ...z, minimum: null, maximum: 500 }, "5,01")).toBe("Gastgebühr darf höchstens 5,00\u00a0€ sein.");
-    // Die Bezeichnung bleibt, wie die Tabelle sie heute führt.
-    expect(einstellungsEingabeFehler({ ...z, bezeichnung: "Gastgebühr in Cent" }, "10000,01"))
-      .toBe("Gastgebühr in Cent muss zwischen 0,00\u00a0€ und 10.000,00\u00a0€ liegen.");
   });
 
   it("dezimal, wahrheitswert, uhrzeit, datum", () => {

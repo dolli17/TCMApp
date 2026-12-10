@@ -1,27 +1,29 @@
 [
   {
-    "id": "71671301-bd8b-493c-b2a9-320d60d38648",
+    "id": "437c8ec0-01e7-4413-9440-70ee484ef8d1",
     "art": "buchung_eingetragen",
     "gruppe": "buchung",
     "titel": "Du bist als Mitspieler eingetragen",
-    "text": "Kai Elternteil hat dich für 12.12.2026 um 16:00 Uhr auf Platz 3 eingetragen.",
+    "text": "Kai Elternteil hat dich für 13.12.2026 um 16:00 Uhr auf Platz 3 eingetragen.",
     "gelesen_am": null,
-    "angelegt_am": "2026-12-09T18:45:25.94564+00:00",
+    "angelegt_am": "2026-12-10T07:45:17.63179+00:00",
     "betrifft_id": "00000000-0000-4000-a000-000000000009",
     "betrifft_name": "Lina Elternteil",
+    "betrifft_vorname": "Lina",
     "veranstaltung_id": null,
-    "belegung_id": "733d9104-f424-4b8f-b0fd-a379748217b1"
+    "belegung_id": "d4683df0-c076-4a55-9bdc-105e0ea49909"
   },
   {
-    "id": "f87d6784-c151-48e6-a886-7a87d51e41ac",
+    "id": "747eeb3f-7253-4772-99bd-09e1561104b7",
     "art": "lastschrift_angekuendigt",
     "gruppe": "geld",
-    "titel": "Lastschrift am 23.12.2026",
-    "text": "Am 23.12.2026 ziehen wir 60,00 Euro von deinem Konto ein: Trainingsgruppe Herbst für Kai. Mandat TCM-2026-00006, Gläubiger-ID DE13ZZZ00000012345. Bitte sorge für Deckung.",
+    "titel": "Lastschrift am 24.12.2026",
+    "text": "Am 24.12.2026 ziehen wir 60,00 Euro von deinem Konto ein: Trainingsgruppe Herbst für Kai. Mandat TCM-2026-00006, Gläubiger-ID DE13ZZZ00000012345. Bitte sorge für Deckung.",
     "gelesen_am": null,
-    "angelegt_am": "2026-12-09T18:45:25.94564+00:00",
+    "angelegt_am": "2026-12-10T07:45:17.63179+00:00",
     "betrifft_id": "00000000-0000-4000-a000-000000000007",
     "betrifft_name": null,
+    "betrifft_vorname": null,
     "veranstaltung_id": null,
     "belegung_id": null
   }

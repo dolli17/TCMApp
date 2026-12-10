@@ -22,8 +22,9 @@
  * (-> angemeldetAm), die Zeile der Person onboarding_abgeschlossen_am
  * (-> onboardingAbgeschlossen). Einen fertigen Stand der Einladung liefert
  * die Datenbank nicht, darum rechnet der Kern ihn hier. eingeladen_am haelt
- * den ersten Versand fest (coalesce beim Verknuepfen), nicht den letzten;
- * einen Weg fuer den letzten bringt die Sammel-Migration (Paket 5).
+ * den letzten Versand fest: zugang_protokollieren setzt es bei einladung und
+ * einladung_erneut auf jetzt (Sammel-Migration, S7), die Frist laeuft also ab
+ * dem letzten Versand.
  */
 
 export type EinladungsStatus = "ausstehend" | "abgelaufen" | "onboarding_offen";

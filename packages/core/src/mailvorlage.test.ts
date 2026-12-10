@@ -12,8 +12,9 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
-  betreff, fussart, html, mailZiel, PFLICHTMAIL_ARTEN, postenLesen, text, type Posten,
+  betreff, fussart, html, mailZiel, postenLesen, postenTitel, text, type Posten,
 } from "./mailvorlage";
+import { funktion } from "./geld-testhilfe";
 import { katalog } from "./versand-testhilfe";
 
 const SITE = "https://tcm.example";
@@ -25,7 +26,9 @@ function eintrag(felder: Partial<Posten> = {}): Posten {
     titel: "Deine Platzbuchung wurde aufgehoben",
     text: "Die Buchung am 12.08.2026 auf Platz 3 fällt aus: Regen.",
     angelegt_am: "2026-08-10T16:30:00.000Z",
+    pflichtmail: false,
     betrifft_name: null,
+    betrifft_vorname: null,
     veranstaltung_id: null,
     belegung_id: null,
     ...felder,
@@ -41,6 +44,7 @@ const lastschrift = eintrag({
   gruppe: "geld",
   titel: "Lastschrift am 15.01.2027",
   text: "Am 15.01.2027 ziehen wir 270,00 Euro von deinem Konto ein.",
+  pflichtmail: true,
 });
 const sommerfest = eintrag({
   art: "veranstaltung_abgesagt",
@@ -71,22 +75,43 @@ describe("postenLesen", () => {
       art: "buchung_eingetragen",
       gruppe: "buchung",
       titel: "Du bist als Mitspieler eingetragen",
-      text: "Kai Elternteil hat dich für 12.12.2026 um 16:00 Uhr auf Platz 3 eingetragen.",
-      angelegt_am: "2026-12-09T18:45:25.94564+00:00",
+      text: "Kai Elternteil hat dich für 13.12.2026 um 16:00 Uhr auf Platz 3 eingetragen.",
+      angelegt_am: "2026-12-10T07:45:17.63179+00:00",
+      // meine_benachrichtigungen trägt kein pflichtmail; der Leser setzt false.
+      pflichtmail: false,
       betrifft_name: "Lina Elternteil",
+      betrifft_vorname: "Lina",
       veranstaltung_id: null,
-      belegung_id: "733d9104-f424-4b8f-b0fd-a379748217b1",
+      belegung_id: "d4683df0-c076-4a55-9bdc-105e0ea49909",
     });
   });
 
   it("wirft nie", () => {
     expect(postenLesen(null)).toEqual([]);
     expect(postenLesen({})).toEqual([]);
-    expect(postenLesen([null, 3, { art: 1, titel: "T", betrifft_name: 5 }])).toEqual([
-      { art: "", gruppe: "", titel: "", text: "", angelegt_am: "", betrifft_name: null, veranstaltung_id: null, belegung_id: null },
-      { art: "", gruppe: "", titel: "", text: "", angelegt_am: "", betrifft_name: null, veranstaltung_id: null, belegung_id: null },
-      { art: "", gruppe: "", titel: "T", text: "", angelegt_am: "", betrifft_name: null, veranstaltung_id: null, belegung_id: null },
+    const leer = {
+      art: "", gruppe: "", titel: "", text: "", angelegt_am: "", pflichtmail: false,
+      betrifft_name: null, betrifft_vorname: null, veranstaltung_id: null, belegung_id: null,
+    };
+    expect(postenLesen([null, 3, { art: 1, titel: "T", betrifft_name: 5, pflichtmail: "ja" }])).toEqual([
+      leer, leer, { ...leer, titel: "T" },
     ]);
+  });
+
+  it("liest pflichtmail aus eintraege von mails_abholen", () => {
+    expect(postenLesen([{ art: "lastschrift_angekuendigt", pflichtmail: true }])[0]!.pflichtmail).toBe(true);
+    expect(postenLesen([{ art: "austritt", pflichtmail: false }])[0]!.pflichtmail).toBe(false);
+    expect(postenLesen([{ art: "austritt" }])[0]!.pflichtmail).toBe(false);
+    expect(funktion("public.mails_abholen")).toContain("'pflichtmail', a.pflichtmail");
+  });
+});
+
+describe("postenTitel", () => {
+  it("nimmt den Vornamen, sonst den vollen Namen", () => {
+    expect(postenTitel({ titel: "T", betrifft_name: "Lina Elternteil", betrifft_vorname: "Lina" })).toBe("Lina: T");
+    expect(postenTitel({ titel: "T", betrifft_name: "Lina Elternteil", betrifft_vorname: null })).toBe("Lina Elternteil: T");
+    expect(postenTitel({ titel: "T", betrifft_name: null, betrifft_vorname: " " })).toBe("T");
+    expect(funktion("public.mails_abholen")).toContain("'betrifft_vorname'");
   });
 });
 
@@ -258,6 +283,11 @@ describe("Fußzeile", () => {
     );
   });
 
+  it("richtet sich nach pflichtmail, nicht nach der Art", () => {
+    expect(fussart([{ ...lastschrift, pflichtmail: false }])).toBe("gewoehnlich");
+    expect(fussart([eintrag({ pflichtmail: true })])).toBe("pflicht");
+  });
+
   it("nur Pflichtmails: ohne Hinweis aufs Abstellen", () => {
     expect(fussart([lastschrift, lastschrift])).toBe("pflicht");
     for (const ausgabe of [text(null, [lastschrift], SITE), html(null, [lastschrift], SITE)]) {
@@ -279,10 +309,10 @@ describe("Fußzeile", () => {
   });
 });
 
-describe("PFLICHTMAIL_ARTEN", () => {
-  it("entspricht dem Katalog (pflichtmail = true)", () => {
-    const ausKatalog = katalog().filter((a) => a.pflichtmail).map((a) => a.art).sort();
-    expect(ausKatalog.length).toBeGreaterThan(0);
-    expect([...PFLICHTMAIL_ARTEN].sort()).toEqual(ausKatalog);
+describe("Pflichtmails im Katalog", () => {
+  it("die Arten des Katalogs mit pflichtmail sind die, für die der Satz der Fußzeile passt", () => {
+    // Der Satz FUSS_PFLICHT spricht von der Lastschrift; kommt eine weitere
+    // Pflicht-Art in den Katalog, muss er mitwachsen.
+    expect(katalog().filter((a) => a.pflichtmail).map((a) => a.art)).toEqual(["lastschrift_angekuendigt"]);
   });
 });

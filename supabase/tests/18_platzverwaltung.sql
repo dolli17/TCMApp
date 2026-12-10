@@ -267,7 +267,7 @@ begin
   return next throws_ok(format(v_sql, v_id, v_platz, s1, s1 + interval '1 hour', 'platzpflege'), '22023', 'Das ist keine Sperrung.', 'Eine Buchung ist keine Sperrung');
   return next throws_ok(format(v_sql, v_termin, v_platz, s1, s1 + interval '1 hour', 'platzpflege'), '22023', 'Serientermine änderst du über die Serie.', 'Serientermine über die Serie');
   return next throws_ok(format(v_sql, v_weg, v_platz, s1, s1 + interval '1 hour', 'platzpflege'), '22023', 'Diese Sperrung ist schon aufgehoben.', 'Eine aufgehobene nicht');
-  return next throws_ok(format(v_sql, v_sp, v_platz, s1, s1 + interval '1 hour', 'einzel'), '22023', '"Einzel" ist keine Art für Sperrungen.', 'Die Art muss eine für Sperrungen sein');
+  return next throws_ok(format(v_sql, v_sp, v_platz, s1, s1 + interval '1 hour', 'einzel'), '22023', '„Einzel“ ist keine Art für Sperrungen.', 'Die Art muss eine für Sperrungen sein');
   return next throws_ok(format(v_sql, v_sp, v_platz, s1, s1, 'platzpflege'), '22023', 'Das Ende muss nach dem Beginn liegen.', 'Das Ende nach dem Beginn');
   return next throws_ok(format('select * from public.sperrung_aendern(%L, ''{}''::uuid[], %L, %L, ''platzpflege'')', v_sp, s1, s1 + interval '1 hour'),
     '22023', 'Bitte mindestens einen Platz auswählen.', 'Mindestens ein Platz');
@@ -341,9 +341,9 @@ begin
   return next throws_ok(format(v_sql, v_platz, 'training', 1, '11:00', '10:00', v_heute, v_heute + 7, 'T'),
     '22023', 'Die Endzeit muss nach der Startzeit liegen.', 'Endzeit nach Startzeit');
   return next throws_ok(format(v_sql, v_platz, 'einzel', 1, '10:00', '11:00', v_heute, v_heute + 7, 'T'),
-    '22023', '"Einzel" ist keine Art für Sperrungen.', 'Eine Art für Sperrungen');
+    '22023', '„Einzel“ ist keine Art für Sperrungen.', 'Eine Art für Sperrungen');
   return next throws_ok(format(v_sql, v_platz, 'quatsch', 1, '10:00', '11:00', v_heute, v_heute + 7, 'T'),
-    '22023', 'Die Buchungsart "quatsch" gibt es nicht.', 'Eine unbekannte Art wird abgewiesen, mit Punkt');
+    '22023', 'Die Buchungsart „quatsch“ gibt es nicht.', 'Eine unbekannte Art wird abgewiesen, mit Punkt');
   select * into v_r from public.serie_anlegen(v_platz, 'training', v_wt, '10:00', '11:00', v_heute - 30, v_heute + 13, 'Training');
   perform set_config('role', 'postgres', true);
   return next is(v_r.angelegt, 2, 'gueltig_ab darf zurückliegen, Termine entstehen erst ab heute');

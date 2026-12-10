@@ -45,7 +45,9 @@ function eintrag(felder: Record<string, unknown> = {}) {
     titel: "Hinweis",
     text: "Text",
     angelegt_am: "2026-10-20T10:00:00Z",
+    pflichtmail: false,
     betrifft_name: null,
+    betrifft_vorname: null,
     veranstaltung_id: null,
     belegung_id: null,
     ...felder,
@@ -201,14 +203,24 @@ Deno.test("Trockenlauf ohne BREVO_API_KEY: zeigt die Mails, schickt und gibt nic
   assertEquals(router.an("/rest/v1/rpc/mails_freigeben"), []);
 });
 
-Deno.test("die Mail nimmt Gruppe, betrifft_name und Pflichtmail aus eintraege", async () => {
+Deno.test("die Mail nimmt Gruppe, betrifft_vorname und pflichtmail aus eintraege", async () => {
   const router = vorgaben([
     empfaenger(1, {
       vorname: "Eva",
-      eintraege: [eintrag({ art: "buchung_storniert", titel: "Deine Buchung wurde storniert", betrifft_name: "Kai" })],
+      eintraege: [eintrag({
+        art: "buchung_storniert",
+        titel: "Deine Buchung wurde storniert",
+        betrifft_name: "Kai Elternteil",
+        betrifft_vorname: "Kai",
+      })],
     }),
     empfaenger(2, {
-      eintraege: [eintrag({ art: "lastschrift_angekuendigt", gruppe: "geld", titel: "Lastschrift am 15.01.2027" })],
+      eintraege: [eintrag({
+        art: "lastschrift_angekuendigt",
+        gruppe: "geld",
+        titel: "Lastschrift am 15.01.2027",
+        pflichtmail: true,
+      })],
     }),
   ]);
   const r = await rufe(router);
