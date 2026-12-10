@@ -152,7 +152,7 @@ enum KontoLogik {
 
     // MARK: - Arbeitsdienst
 
-    /// "6 / 10 h", ohne Soll "6 h". Stunden sind ganze Zahlen (Entscheidung vom 10.12.2026).
+    /// "6 / 10 h", ohne Soll "6 h"; Bruchteile mit Komma wie im Kern.
     static func dienstWert(_ d: Arbeitsdienst) -> String {
         let s = d.stand
         return s.soll > 0 ? "\(HomeLogik.jsZahl(s.ist)) / \(HomeLogik.jsZahl(s.soll)) h" : "\(HomeLogik.jsZahl(s.ist)) h"

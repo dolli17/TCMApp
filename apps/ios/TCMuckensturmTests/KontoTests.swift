@@ -189,7 +189,7 @@ final class KontoTests: XCTestCase {
         XCTAssertNotNil(KontoLogik.zurueckText(1))
     }
 
-    /// Arbeitsstunden sind ganze Stunden (Entscheidung vom 10.12.2026).
+    /// Ganze Stunden ohne Komma; Bruchteile werden nicht gerundet (wie Kern und Android).
     func testArbeitsdienst() {
         let offen = Arbeitsdienst(jahr: 2026, soll: 10, ist: 4, fehlend: 6)
         XCTAssertEqual(KontoLogik.dienstWert(offen), "4 / 10 h")
@@ -200,6 +200,9 @@ final class KontoTests: XCTestCase {
         let ohne = Arbeitsdienst(jahr: 2026, soll: 0, ist: 2, fehlend: 0)
         XCTAssertEqual(KontoLogik.dienstWert(ohne), "2 h")
         XCTAssertEqual(KontoLogik.dienstAnteil(ohne), 0)
+        let halb = Arbeitsdienst(jahr: 2026, soll: 1.5, ist: 0.5, fehlend: 1)
+        XCTAssertEqual(KontoLogik.dienstWert(halb), "0,5 / 1,5 h")
+        XCTAssertEqual(halb.stand.ist, 0.5)
     }
 
     func testMandat() {

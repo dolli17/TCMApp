@@ -80,6 +80,17 @@ final class KontoBildschirmTests: BildschirmTestfall {
         XCTAssertFalse(a.anfragen.contains { $0.pfad.hasSuffix("/auth/v1/logout") }, "Ohne Bestaetigung wird nicht abgemeldet")
     }
 
+    /// Nur Abrechnung (zahler): meine_entnahmen liest nur die handelnde Person, also keine Getraenke (wie Android).
+    func testNurAbrechnungOhneGetraenke() async {
+        let a = Attrappe()
+        let client = a.client()
+        let ohne = await KontoBildschirm.lade(Kontodaten(client: client), Startdaten(client: client), mitGetraenken: false)
+        XCTAssertTrue(a.aufrufe("meine_entnahmen").isEmpty)
+        XCTAssertEqual(ohne.getraenke.wert?.count, 0)
+        _ = await KontoBildschirm.lade(Kontodaten(client: client), Startdaten(client: client))
+        XCTAssertEqual(a.aufrufe("meine_entnahmen").count, 1)
+    }
+
     // MARK: - Blaetter
 
     private func blatt(_ art: KontoBlatt, _ a: Attrappe, erwartet: [String], schemata: [Schema] = Schema.allCases) async {

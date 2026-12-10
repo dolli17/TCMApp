@@ -62,8 +62,8 @@ struct ArbeitsdienstEintrag: Decodable, Equatable, Identifiable, Sendable {
         veranstaltungId = try? c.decodeIfPresent(String.self, forKey: .veranstaltungId)
     }
 
-    /// Als ganze Zahl (Entscheidung vom 10.12.2026).
-    var ganzeStunden: Int { Int((stunden ?? 0).rounded()) }
+    /// Ganze Stunden ohne Komma, Bruchteile wie im Kern (stundenText).
+    var stundenText: String { Veranstaltungen.stundenText(stunden ?? 0) }
 }
 
 /// Eine Veranstaltung im Detail mit dem eigenen Platz auf der Warteliste.

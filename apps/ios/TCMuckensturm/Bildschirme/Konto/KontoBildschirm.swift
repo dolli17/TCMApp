@@ -276,15 +276,19 @@ struct KontoBildschirm: View {
     private func laden(_ art: Art) async {
         if art == .nachladen { aktualisiert = true }
         if art != .still { meldung = nil }
-        inhalt = await Self.lade(Kontodaten(sitzung.rpc), Startdaten(sitzung.rpc))
+        let h = sitzung.handeln
+        inhalt = await Self.lade(Kontodaten(sitzung.rpc), Startdaten(sitzung.rpc),
+                                 mitGetraenken: h.abrechnungsPerson?.id == h.handelndePerson?.id)
         laedt = false
         aktualisiert = false
     }
 
-    nonisolated static func lade(_ k: Kontodaten, _ s: Startdaten) async -> KontoInhalt {
+    /// - Parameter mitGetraenken: meine_entnahmen liest nur fuer die handelnde Person. Ist die
+    ///   Abrechnung einer Person gewaehlt, fuer die man nur zahlt, fehlen die Getraenke (wie Android und Web).
+    nonisolated static func lade(_ k: Kontodaten, _ s: Startdaten, mitGetraenken: Bool = true) async -> KontoInhalt {
         async let profil = Abschnitt.von { try await k.profil() }
         async let forderungen = Abschnitt.von { try await k.forderungen() }
-        async let getraenke = Abschnitt.von { try await s.eigeneGetraenke() }
+        async let getraenke = Abschnitt.von { mitGetraenken ? try await s.eigeneGetraenke() : [] }
         async let dienst = Abschnitt.von { try await s.arbeitsdienst() }
         async let mandat = Abschnitt.von { try await k.mandat() }
         async let merkmale = Abschnitt.von { try await k.merkmale() }

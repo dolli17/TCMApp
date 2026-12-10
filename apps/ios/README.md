@@ -94,10 +94,10 @@ das Onboarding (`OnboardingTests`) und Push (`PushTests`).
 
 **Screens, Datenschicht und Push ohne Netz.** Alles Weitere läuft gegen eine Attrappe statt gegen
 Supabase (`TCMuckensturmTests/Hilfen/Attrappe.swift`): ein `URLProtocol` in der `URLSession` des
-Supabase-Clients beantwortet jede RPC aus `TCMuckensturmTests/Antworten/<rpc>.json`, schreibt die
-Anfragen mit und lässt sich je Test umstellen (Fehler der Datenbank, kein Netz, hängt, abgelaufene
-Sitzung). Die Antworten sind Aufzeichnungen vom lokalen Stack (`scripts/aufzeichnen.sh`), bereinigt
-und ergänzt von `scripts/beispiele.py`; ihre Daten wandern beim Lesen mit, sodass der Aufnahmetag
+Supabase-Clients beantwortet jede RPC aus `TCMuckensturmTests/Antworten/<rpc>.json`, sonst mit dem Beispiel aus
+`packages/core/src/beispiele` (im Test-Bundle als `beispiele`), schreibt die Anfragen mit und lässt sich je Test umstellen (Fehler der Datenbank, kein Netz, hängt, abgelaufene
+Sitzung). Die eigenen Antworten sind von Hand gepflegt, mit denselben Namen und Feldern wie die Beispiele;
+ihre Daten wandern beim Lesen mit, sodass der Aufnahmetag
 immer „heute“ ist.
 
 - `Bildschirme/*BildschirmTests`: jeder Screen und jedes Blatt gerendert, hell und dunkel, in den
@@ -384,7 +384,7 @@ Tab erscheint nur mit Platzrechten (`ich().platz_rechte` bzw. `admin`, `Verwaltu
   bis …“, „Serie bis …“, stillgelegt). Fällt nur der Tagesplan aus, fehlt bloß der Stand. Eine
   Sperrung führt per Tippen in den Tab Plätze, wo sie bearbeitet und aufgehoben wird.
 - **Plätze sperren:** mehrere Plätze, Tag (`TT.MM.JJJJ`), Von/Bis (`HH:MM`, Vorgabe Öffnung und Schluss
-  aus `booking_settings`), Kategorie (`booking_types_aktiv('blocking')`), Grund. Zweistufig über
+  aus `tagesplan`), Kategorie (`belegungsarten_aktiv('sperrung')`), Grund. Zweistufig über
   `sperrung_anlegen`: erst zählen, dann „n Buchungen verdrängen“.
 - **Serien:** Liste aus `serien_uebersicht`; anlegen mit Vorschau (`serie_vorschau`, dann `serie_anlegen`),
   ändern (Uhrzeit, Titel, Enddatum, zweistufig über `serie_aendern`) und beenden mit Rückfrage
@@ -422,7 +422,7 @@ noch nicht eingerichtet. Bitte wende dich an den Vorstand.“ und der Knopf ist 
   Bei Minderjährigen ist der Notfallkontakt Pflicht.
 - **RPCs** (`Daten/Onboardingdaten.swift`): `mein_onboarding`, `onboarding_stammdaten_speichern`,
   `meine_zustimmungen`, `rechtstexte_zustimmen`, `mandat_vorschau`, `mandat_erteilen`, `person_aendern`
-  (Notfallkontakt, Tennis), `onboarding_abschliessen`; Einwilligungen und `booking_mail` über `merkmal_setzen`/`merkmal_entfernen`, das Passwort über `update(user:)`.
+  (Notfallkontakt, Tennis), `onboarding_abschliessen`; Einwilligungen und `mailbenachrichtigung` über `merkmal_setzen`/`merkmal_entfernen`, das Passwort über `update(user:)`.
   Optionale Parameter fehlen statt `null`.
 - **Prüfungen vorher** wie `pruefeOnboardingStammdaten` & Co. in `daten.ts` (`OnboardingLogik`), der
   Fehler steht am Feld. Das Geburtsdatum hat einen Datumswähler (1900 bis heute), der Wert bleibt `TT.MM.JJJJ`.

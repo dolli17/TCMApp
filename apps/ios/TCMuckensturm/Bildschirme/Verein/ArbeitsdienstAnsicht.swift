@@ -219,6 +219,6 @@ enum ArbeitsdienstLogik {
 
     /// "4 h" - Stunden sind ganze Zahlen (Entscheidung vom 10.12.2026).
     static func stunden(_ e: ArbeitsdienstEintrag) -> String {
-        "\(e.ganzeStunden) h"
+        "\(e.stundenText) h"
     }
 }

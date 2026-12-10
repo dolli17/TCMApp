@@ -297,11 +297,11 @@ struct Arbeitsdienst: Decodable, Equatable, Sendable {
         forderungId = try? c.decodeIfPresent(String.self, forKey: .forderungId)
     }
 
-    /// Was arbeitsdienstText braucht; Stunden sind ganze Stunden (Entscheidung vom 10.12.2026).
+    /// Was arbeitsdienstText braucht. Ganze Stunden zeigt stundenText ohne Komma; Bruchteile wie Kern und Android.
     var stand: ArbeitsdienstStand {
         ArbeitsdienstStand(
             jahr: jahr ?? Zeit.jahr(Date()),
-            soll: (soll ?? 0).rounded(), ist: (ist ?? 0).rounded(), fehlend: (fehlend ?? 0).rounded(),
+            soll: soll ?? 0, ist: ist ?? 0, fehlend: fehlend ?? 0,
             betragCent: betragCent ?? 0, abgerechnet: abgerechnet ?? false
         )
     }
