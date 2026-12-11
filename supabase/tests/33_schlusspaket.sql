@@ -141,3 +141,7 @@ begin
   return next throws_ok($$select public.personen_anzahl('ohne_mandat')$$, '42501', null, 'anon wird abgewiesen');
   perform set_config('role', 'postgres', true);
 end; $f$;
+
+select extensions.plan(1);
+select extensions.pass('Tests des Schlusspakets sind eingespielt');
+select * from extensions.finish();
