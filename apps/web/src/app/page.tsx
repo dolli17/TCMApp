@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import {
-  bookingKicker, buchungsregelnLesen, dayTag, eventDemnaechst, eventKartenZeit, eventMeineMarke, formatCents,
+  bookingKicker, buchungsregelnLesen, dayTag, eventDemnaechst, eventFuerText, eventKartenZeit, eventMeineMarke, formatCents,
   freeCourtsNow, handelbarePersonen, handelnKopf, minutesOf, minutesToTime, partnerFilterAusZeile,
   partnerFilterText, terminNamen, termineImKreis, timeToMinutes, type MitgliedEvent, type TerminPerson,
 } from "@tcm/core";
@@ -340,13 +340,16 @@ export default async function Start() {
                       <small>{eventKartenZeit(e)}</small>
                     </span>
                     {(() => {
-                      // Warteliste ist nicht „Angemeldet“ (eventMeineMarke wie in iOS).
-                      // Für ein Kind steht sein Name vor der Marke (W13).
-                      const marke = fuer[0]?.marke ?? eventMeineMarke(e, jetzt);
-                      const namen = fuer.map((f) => f.person.vorname).join(", ");
-                      return marke && (
-                        <span className={`dabei-marke ${marke.ton}`}>{namen ? `${namen}: ${marke.text}` : marke.text}</span>
-                      );
+                      // Eigene Anmeldung: die Marke wie in iOS (Warteliste ist nicht
+                      // „Angemeldet“). Für Vertretene je Person der Name, bei
+                      // Warteliste mit Zusatz: „Kai (Warteliste), Lina“ (eventFuerText,
+                      // Teil 23, Z-d). Grün, sobald jemand angemeldet ist.
+                      if (fuer.length > 0) {
+                        const ton = fuer.some((f) => f.stand !== "wartend") ? "gruen" : "gelb";
+                        return <span className={`dabei-marke ${ton}`}>{eventFuerText(fuer.map((f) => ({ vorname: f.person.vorname, stand: f.stand })))}</span>;
+                      }
+                      const marke = eventMeineMarke(e, jetzt);
+                      return marke && <span className={`dabei-marke ${marke.ton}`}>{marke.text}</span>;
                     })()}
                     <ZeilenPfeil />
                   </TerminLink>
@@ -377,15 +380,16 @@ function eventsImKreis(
   verein: MitgliedEvent[],
   andere: { person: TerminPerson; events: MitgliedEvent[] }[],
   jetzt: Date,
-): { e: MitgliedEvent; fuer: { person: TerminPerson; marke: { text: string; ton: string } }[] }[] {
-  const liste = verein.map((e) => ({ e, fuer: [] as { person: TerminPerson; marke: { text: string; ton: string } }[] }));
+): { e: MitgliedEvent; fuer: { person: TerminPerson; stand: string | null }[] }[] {
+  const liste = verein.map((e) => ({ e, fuer: [] as { person: TerminPerson; stand: string | null }[] }));
   for (const { person, events } of andere) {
     for (const e of eventDemnaechst(events, jetzt, events.length)) {
-      const marke = eventMeineMarke(e, jetzt);
-      if (!marke) continue;
+      // Nur, wo die Person angemeldet ist oder wartet (eventMeineMarke).
+      if (!eventMeineMarke(e, jetzt)) continue;
+      const eintrag = { person, stand: e.mein_stand ?? null };
       const da = liste.find((x) => x.e.id === e.id);
-      if (da) da.fuer.push({ person, marke });
-      else liste.push({ e, fuer: [{ person, marke }] });
+      if (da) da.fuer.push(eintrag);
+      else liste.push({ e, fuer: [eintrag] });
     }
   }
   return liste.sort((a, b) => a.e.beginn.localeCompare(b.e.beginn));

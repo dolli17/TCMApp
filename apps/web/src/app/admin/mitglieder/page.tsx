@@ -127,7 +127,10 @@ export default async function MitgliederSeite({
   //
   // Für Beitragsart, Mandat und Onboarding gibt es keine RPC über alle
   // Personen; die Verwaltung liest dafür die Tabellen (volle Rechte, RLS).
-  const [{ data, error }, zuordnungRes, mandateRes, zahlerRes, forderungenRes, personenRes, beitragsarten, antraegeRes, ohneMandatRes] =
+  const [
+    { data, error }, zuordnungRes, mandateRes, zahlerRes, forderungenRes, personenRes, beitragsarten, antraegeRes, ohneMandatRes,
+    ohneMandatAnzahlRes,
+  ] =
     await Promise.all([
       supabase.rpc("personen_uebersicht", { p_filter: gewaehlt, p_suche: suche || undefined, p_limit: 1000 }),
       supabase
@@ -142,6 +145,9 @@ export default async function MitgliederSeite({
       ladeBeitragsarten(supabase, berlinJahr(), false),
       supabase.rpc("antraege_uebersicht", { p_filter: "offen" }),
       supabase.rpc("personen_uebersicht", { p_filter: "ohne_mandat", p_suche: suche || undefined, p_limit: 1000 }),
+      // Die Zahl der Ansicht „Ohne Mandat“ ohne die Grenze von 1000 Zeilen
+      // (personen_anzahl, Teil 23, Z-b); dieselbe wie die Kachel auf /admin.
+      supabase.rpc("personen_anzahl", { p_filter: "ohne_mandat", p_suche: suche || undefined }),
     ]);
 
   if (error) {
@@ -171,7 +177,8 @@ export default async function MitgliederSeite({
   }
   const onboarding = new Map((personenRes.data ?? []).map((x) => [x.id, x]));
   const ohneMandat = new Set((ohneMandatRes.data ?? []).map((x) => x.id));
-  const nebenFehler = ohneMandatRes.error ?? zuordnungRes.error ?? mandateRes.error ?? zahlerRes.error ?? forderungenRes.error ?? personenRes.error;
+  const ohneMandatAnzahl = ohneMandatAnzahlRes.error ? ohneMandat.size : (ohneMandatAnzahlRes.data ?? 0);
+  const nebenFehler = ohneMandatRes.error ?? ohneMandatAnzahlRes.error ?? zuordnungRes.error ?? mandateRes.error ?? zahlerRes.error ?? forderungenRes.error ?? personenRes.error;
 
   // Personen mit Zugang, deren Onboarding offen ist: Stand der Einladung (O24).
   const offeneIds = (data ?? [])
@@ -303,7 +310,7 @@ export default async function MitgliederSeite({
           <Link key={a.label} href={link({ art: a.wert, seite: "1" })} aria-current={a.wert === ansichtWahl ? "true" : undefined}>
             {a.label}
             {a.wert === "ohne-mandat" ? (
-              <span className="zahl tnum">{ohneMandat.size}</span>
+              <span className="zahl tnum">{ohneMandatAnzahl}</span>
             ) : !EIGENER_BESTAND[a.wert] && !EIGENER_BESTAND[ansichtWahl] && gewaehlt !== "ohne_mandat" && (
               <span className="zahl tnum">{zeilen.filter((z) => inAnsicht(z, a.wert)).length}</span>
             )}

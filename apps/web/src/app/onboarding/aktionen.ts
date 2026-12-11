@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import {
   NOTFALL_PAAR_TEXT,
+  mandatErteilenFehlerText,
   memberProfileSchema,
   tennisEingabePruefen,
   translateDbError,
@@ -105,6 +106,8 @@ export async function onboardingAbschliessen(): Promise<AktionsErgebnis> {
 /**
  * Mandat erteilen und gleich abschließen: mit dem Mandat ist das Konto frei.
  * mandat_erteilen läuft ohne Kopf; es gilt immer für das angemeldete Konto.
+ * Fehlen die Gläubigerdaten des Vereins, sehen Mitglieder den Satz der Apps
+ * statt dem der Datenbank (mandatErteilenFehlerText, Teil 23, Z-h).
  */
 export async function mandatErteilen(d: {
   iban: string;
@@ -117,7 +120,7 @@ export async function mandatErteilen(d: {
     p_inhaber: d.inhaber.trim(),
     p_zustimmung: d.zustimmung,
   });
-  if (error) return { ok: false, meldung: translateDbError(error) };
+  if (error) return { ok: false, meldung: mandatErteilenFehlerText(error) };
   revalidatePath("/konto/bank");
   // Das Mandat steht jetzt. Scheitert der Abschluss, lädt die Seite neu
   // (mandatErteilt): ein zweiter Klick erteilte sonst ein zweites Mandat.

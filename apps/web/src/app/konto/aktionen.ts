@@ -19,7 +19,7 @@ import {
 import { handelndePerson, handelnAbgelehntBehandeln, supabaseFuerPerson } from "@/lib/person";
 import { personVergessen } from "@/app/person-aktionen";
 import { anmeldedienst } from "@/lib/supabase/member-login";
-import { ichHolen } from "@/lib/supabase/server";
+import { createServerSupabase, ichHolen } from "@/lib/supabase/server";
 
 export interface AktionsErgebnis {
   ok: boolean;
@@ -210,6 +210,9 @@ export async function kindZugangEinrichten(formData: FormData): Promise<AktionsE
  * Den Zugang des gewählten Kindes pausieren oder wieder freigeben
  * (kinderzugang_pausieren, Teil 21, S2 und W2). Die Datenbank prüft, dass der
  * Angemeldete für das Kind handeln darf und das Kind minderjährig ist.
+ *
+ * Ohne Kopf x-tcm-person (Teil 23, Z-f; docs/native/app-api.md): Das Kind
+ * steht im Parameter, die RPC liest nur die angemeldete Person.
  */
 export async function zugangPausieren(pausiert: boolean): Promise<AktionsErgebnis> {
   const angemeldet = await ichHolen();
@@ -218,8 +221,9 @@ export async function zugangPausieren(pausiert: boolean): Promise<AktionsErgebni
   if (!kind || kind.id === angemeldet.ich.person?.id) {
     return { ok: false, meldung: ANMELDEDIENST_TEXT.nurVertretenesKind };
   }
-  const supabase = await supabaseFuerPerson();
+  const supabase = await createServerSupabase();
   const { error } = await supabase.rpc("kinderzugang_pausieren", { p_person_id: kind.id, p_pausiert: pausiert });
+  // Endete die Vertretung inzwischen, setzt das den Umschalter zurück.
   await handelnAbgelehntBehandeln(error);
   if (error) return { ok: false, meldung: translateDbError(error) };
   neuLaden("/konto/profil");
