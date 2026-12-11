@@ -8,9 +8,8 @@ import {
   forderungenNachPerson,
   formatCents,
   istOffeneForderung,
-  mandatZeile,
+  eigeneMandatZeile,
   meinBeitragLesen,
-  meinMandatLesen,
   meineForderungenLesen,
   meineLastschriftenLesen,
   ruecklastschriftText,
@@ -75,7 +74,10 @@ export default async function AbrechnungSeite() {
   await handelnAbgelehntBehandeln(forderungenRes.error);
   await handelnAbgelehntBehandeln(getraenkeRes.error);
 
-  const mandat = eigene && !mandatRes.error && mandatRes.data ? meinMandatLesen(mandatRes.data).mandat : null;
+  // Das letzte eigene Mandat mit seiner Marke, auch widerrufen oder erloschen;
+  // „Noch kein Mandat …“ nur, wenn es nie eines gab; nach einem Ladefehler
+  // keine Zeile, wie in den Apps (Teil 24, Y-b).
+  const mandatText = eigene ? eigeneMandatZeile(mandatRes) : null;
   const zahler = !eigene && !beitragRes.error && beitragRes.data ? meinBeitragLesen(beitragRes.data).zahler : null;
 
   // Eine gescheiterte Abfrage ist nicht "Nichts offen" (B14).
@@ -114,9 +116,7 @@ export default async function AbrechnungSeite() {
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 10h18M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18M12 3l9 5H3z" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" /></svg>
             <span>
               <b>SEPA-Lastschrift</b>
-              {/* Das letzte Mandat mit seiner Marke, auch widerrufen oder erloschen;
-                  „Noch kein Mandat …“ nur, wenn es nie eines gab (Teil 24, Y-b). */}
-              <small>{mandatZeile(mandat)}</small>
+              {mandatText && <small>{mandatText}</small>}
             </span>
             <span aria-hidden="true" className="pfeil">›</span>
           </Link>

@@ -229,6 +229,16 @@ export function mandatZeile(mandat: { stand: string; iban_ende: string | null } 
   return mandat.iban_ende ? `${marke} · IBAN •••• ${mandat.iban_ende}` : marke;
 }
 
+/**
+ * Die Zeile für die eigene Person aus der Antwort von mein_mandat ({ data,
+ * error } des Clients). Nach einem Ladefehler null: Dann steht keine Zeile da,
+ * wie in den Apps, statt „Noch kein Mandat …“ ohne Wissen (Teil 24, Y-b).
+ */
+export function eigeneMandatZeile(antwort: { data: unknown; error: unknown }): string | null {
+  if (antwort.error) return null;
+  return mandatZeile(meinMandatLesen(antwort.data).mandat);
+}
+
 export interface MandatVorschau {
   /** Gläubigerdaten vorhanden: ein Mandat laesst sich erteilen. */
   moeglich: boolean;

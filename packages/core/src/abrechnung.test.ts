@@ -3,7 +3,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
-  abrechnungKurz, forderungenNachPerson, MANDAT_FEHLT, mandatZeile, forderungZeileLesen, istOffeneForderung, mandatVorschauLesen,
+  abrechnungKurz, eigeneMandatZeile, forderungenNachPerson, MANDAT_FEHLT, mandatZeile, forderungZeileLesen, istOffeneForderung, mandatVorschauLesen,
   meinBeitragLesen, meineForderungenLesen, meineLastschriftenLesen, meinMandatLesen, ruecklastschriftText,
   type ForderungZeile,
 } from "./abrechnung";
@@ -256,5 +256,18 @@ describe("mandatZeile (Teil 24, Y-b)", () => {
   it("„Noch kein Mandat …“ nur, wenn es nie eines gab", () => {
     expect(mandatZeile(null)).toBe(MANDAT_FEHLT);
     expect(MANDAT_FEHLT).toBe("Noch kein Mandat – der Vorstand meldet sich.");
+  });
+});
+
+describe("eigeneMandatZeile (Teil 24, Y-b, Frage 1)", () => {
+  it("aus der Antwort von mein_mandat das letzte Mandat oder MANDAT_FEHLT", () => {
+    const widerrufen = { mandat: { id: "m1", referenz: "R-1", erteilt_am: "2026-10-01", stand: "widerrufen", iban_ende: "0015" } };
+    expect(eigeneMandatZeile({ data: widerrufen, error: null })).toBe("Mandat widerrufen · IBAN •••• 0015");
+    expect(eigeneMandatZeile({ data: { mandat: null }, error: null })).toBe(MANDAT_FEHLT);
+    expect(eigeneMandatZeile({ data: null, error: null })).toBe(MANDAT_FEHLT);
+  });
+
+  it("nach einem Ladefehler keine Zeile, wie in den Apps: kein „Noch kein Mandat“ ohne Wissen", () => {
+    expect(eigeneMandatZeile({ data: null, error: { message: "weg" } })).toBeNull();
   });
 });

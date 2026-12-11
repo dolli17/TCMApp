@@ -133,6 +133,13 @@
 --   minderjaehrige.erlaubt sortiert       so, wie einstellung_setzen den Wert
 --                                         ablegt
 --
+-- Teil 24 (Abgleich) ergänzt:
+--
+--   ein widerrufenes Mandat               Wanda Widerruf (widerruf@tcm.local),
+--                                         Mitglied seit dem 1. Januar, ihr
+--                                         Mandat auf Papier ist widerrufen;
+--                                         ein neues gibt es nicht
+--
 -- Die Ids sind fest, damit Tests von Hand und Aufrufe über die lokale API sie
 -- kennen: Personen 00000000-0000-4000-a000-0000000000xx, Anmeldungen
 -- 00000000-0000-4000-b000-0000000000xx, Getränke 00000000-0000-4000-e000-0000000000xx.
@@ -157,7 +164,8 @@ with konten (nr, email) as (
     (10, 'ausgetreten@tcm.local'),
     (11, 'gesperrt@tcm.local'),
     (12, 'nora@tcm.local'),
-    (14, 'ida@tcm.local')
+    (14, 'ida@tcm.local'),
+    (15, 'widerruf@tcm.local')
 ), passwort as (
   select extensions.crypt('tcm-lokal-2026', extensions.gen_salt('bf')) as hash
 ), angelegt as (
@@ -217,7 +225,8 @@ from (values
   (9,  'Lina',  'Elternteil',  'weiblich',  'frau',   '2018-09-03', null),
   (10, 'Otto',  'Ausgetreten', 'maennlich', 'herr',   '1955-12-01', 'ausgetreten@tcm.local'),
   (11, 'Gerd',  'Gesperrt',    'maennlich', 'herr',   '1968-08-20', 'gesperrt@tcm.local'),
-  (13, 'Pia',   'Platzwart',   'weiblich',  'frau',   '2004-08-15', null)
+  (13, 'Pia',   'Platzwart',   'weiblich',  'frau',   '2004-08-15', null),
+  (15, 'Wanda', 'Widerruf',    'weiblich',  'frau',   '1987-10-12', 'widerruf@tcm.local')
 ) as p (nr, vorname, nachname, geschlecht, anrede, geburtsdatum, email);
 
 -- Die Sperre setzt der Vorstand.
@@ -257,6 +266,12 @@ insert into public.mitgliedschaften (person_id, nummer, beginn, zahler_id, spiel
 values ('00000000-0000-4000-a000-000000000013', '12',
         make_date(extract(year from current_date)::integer, 1, 1),
         '00000000-0000-4000-a000-000000000003', 'keins');
+
+-- Wanda (15, Teil 24): Mitglied seit dem 1. Januar dieses Jahres, wie Pia
+-- ohne Vorjahr im Arbeitsdienst. Ihr Mandat steht unter Paket 4.
+insert into public.mitgliedschaften (person_id, nummer, beginn, spielrecht)
+values ('00000000-0000-4000-a000-000000000015', '14',
+        make_date(extract(year from current_date)::integer, 1, 1), 'keins');
 
 -- ---------------------------------------------------------------------------
 -- Rollen
@@ -484,9 +499,9 @@ update public.einstellungen set wert = '["getraenke", "plaetze_buchen", "veranst
  where schluessel = 'minderjaehrige.erlaubt';
 
 -- ---------------------------------------------------------------------------
--- Mandate auf Papier für die Erwachsenen 1 bis 5 und Eva (7), die für die
--- Kinder zahlt. Die IBANs sind erfunden: Bankleitzahl 12345678, Konto gleich
--- der Nummer der Person, Prüfziffer gerechnet (DE17…01 bis DE76…07).
+-- Mandate auf Papier für die Erwachsenen 1 bis 5, Eva (7), die für die
+-- Kinder zahlt, und Wanda (15). Die IBANs sind erfunden: Bankleitzahl
+-- 12345678, Konto gleich der Nummer der Person, Prüfziffer gerechnet.
 -- Clara (6) hat keins: Sie steht in "Ohne Mandat".
 -- ---------------------------------------------------------------------------
 select private.mandat_anlegen(
@@ -494,7 +509,13 @@ select private.mandat_anlegen(
          'DE' || lpad((98 - (('12345678' || lpad(nr::text, 10, '0') || '131400')::numeric % 97))::text, 2, '0')
               || '12345678' || lpad(nr::text, 10, '0'),
          null, current_date - 60, false)
-from unnest(array[1, 2, 3, 4, 5, 7]) nr;
+from unnest(array[1, 2, 3, 4, 5, 7, 15]) nr;
+
+-- Wanda (15, Teil 24) hat ihr Mandat widerrufen; ein neues gibt es nicht.
+-- So zeigen Konto und Abrechnung das letzte Mandat mit seiner Marke
+-- („Mandat widerrufen · IBAN •••• 0015“), und sie steht in "Ohne Mandat".
+update public.mandate set stand = 'widerrufen', beendet_am = current_date - 10
+ where person_id = '00000000-0000-4000-a000-000000000015';
 
 -- ---------------------------------------------------------------------------
 -- Ein abgeschlossener Einzug mit einer Rückgabe und ein Einzug im Entwurf.

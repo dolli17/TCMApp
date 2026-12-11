@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { anmelden, NUTZER, PERSON_ID } from "./hilfen";
 import { sqlLokal, sqlWert } from "./lokale-db";
 
@@ -6,8 +6,9 @@ import { sqlLokal, sqlWert } from "./lokale-db";
  * Abgleich nach dem Schlusspaket, Teil Web (docs/umbau/24-abgleich.md).
  *
  * Je Punkt mit Oberfläche ein Test. Kein Test überspringt still: Fehlt der
- * Zustand aus dem Seed, scheitert er. Was ein Test an der Datenbank ändert,
- * räumt er am Ende selbst wieder ab (sqlLokal, nur gegen den lokalen Stack).
+ * Zustand aus dem Seed (etwa Wanda Widerruf mit widerrufenem Mandat), scheitert
+ * er. Was ein Test an der Datenbank ändert, räumt er am Ende selbst wieder ab
+ * (sqlLokal, nur gegen den lokalen Stack).
  */
 
 // ---------------------------------------------------------------------------
@@ -49,46 +50,43 @@ test.describe("Y-a Getränke", () => {
 
 test.describe("Y-b Abrechnung", () => {
   test.use({ viewport: { width: 1280, height: 900 } });
-  const clara = PERSON_ID.clara;
-  const bank = "00000000-0000-4000-a000-0000000024b1";
-  const mandat = "00000000-0000-4000-a000-0000000024b2";
+  const zeile = (page: Page) => page.locator("a.abr-mandat small");
 
-  // Ein Mandat wird nie gelöscht und ein widerrufenes nie wieder aktiv
-  // (private.mandat_schuetzen). Der Test legt Clara deshalb ein schon
-  // widerrufenes Mandat an und räumt es danach mit abgeschalteten Triggern
-  // ab (session_replication_role, nur in dieser Transaktion, nur lokal).
-  const aufraeumen = () => sqlLokal(`
-    begin;
-    set local session_replication_role = replica;
-    delete from public.mandate where id = '${mandat}';
-    delete from public.bankverbindungen where id = '${bank}';
-    commit;
-  `, "Mandat von Clara entfernen");
-  test.beforeEach(aufraeumen);
-  test.afterEach(aufraeumen);
-
-  test("ohne je ein Mandat „Noch kein Mandat …“, nach dem Widerruf das letzte Mandat mit Marke", async ({ page }) => {
-    expect(sqlWert(`select count(*) from public.mandate where person_id = '${clara}'`, "Mandate von Clara")).toBe("0");
-    await anmelden(page, NUTZER.clara);
+  test("widerrufenes Mandat: das letzte Mandat mit seiner Marke, wie auf /konto/bank", async ({ page }) => {
+    // Wanda Widerruf aus dem Seed: Mandat auf Papier, widerrufen, kein neues.
+    expect(sqlWert(
+      `select string_agg(stand::text, ',') from public.mandate where person_id = '${PERSON_ID.widerruf}'`,
+      "Mandate von Wanda",
+    )).toBe("widerrufen");
+    await anmelden(page, NUTZER.widerruf);
     await page.goto("/konto/abrechnung");
-    const zeile = page.locator("a.abr-mandat small");
-    await expect(zeile).toHaveText("Noch kein Mandat – der Vorstand meldet sich.");
-
-    sqlLokal(`
-      begin;
-      set local session_replication_role = replica;
-      insert into public.bankverbindungen (id, person_id, iban_ende, inhaber, bank_name)
-        values ('${bank}', '${clara}', '4321', 'Clara Cross', 'Testbank');
-      insert into public.mandate (id, person_id, bankverbindung_id, referenz, erteilt_am, stand, beendet_am)
-        values ('${mandat}', '${clara}', '${bank}', 'E2E-Y-B-CLARA', current_date - 30, 'widerrufen', current_date);
-      commit;
-    `, "Widerrufenes Mandat für Clara anlegen");
-
-    await page.reload();
-    await expect(zeile).toHaveText("Mandat widerrufen · IBAN •••• 4321");
+    await expect(zeile(page)).toHaveText("Mandat widerrufen · IBAN •••• 0015");
     await expect(page.locator("main")).not.toContainText("Noch kein Mandat");
-    // Dieselbe Marke wie auf /konto/bank.
     await page.goto("/konto/bank");
     await expect(page.locator(".mandat .kopf .marke-klein")).toHaveText("Mandat widerrufen");
+  });
+
+  test("nie ein Mandat: „Noch kein Mandat – der Vorstand meldet sich.“", async ({ page }) => {
+    expect(sqlWert(`select count(*) from public.mandate where person_id = '${PERSON_ID.clara}'`, "Mandate von Clara")).toBe("0");
+    await anmelden(page, NUTZER.clara);
+    await page.goto("/konto/abrechnung");
+    await expect(zeile(page)).toHaveText("Noch kein Mandat – der Vorstand meldet sich.");
+  });
+
+  test.describe("Ladefehler", () => {
+    // mein_mandat scheitert, solange authenticated sie nicht ausführen darf.
+    // Nur im lokalen Stack; das Recht kommt danach genau so zurück.
+    test.beforeEach(() => sqlLokal(`revoke execute on function public.mein_mandat() from authenticated;`, "mein_mandat sperren"));
+    test.afterEach(() => sqlLokal(`grant execute on function public.mein_mandat() to authenticated;`, "mein_mandat freigeben"));
+
+    test("nach einem Ladefehler keine Zeile, der Kasten bleibt der Weg zu /konto/bank", async ({ page }) => {
+      await anmelden(page, NUTZER.clara);
+      await page.goto("/konto/abrechnung");
+      const kasten = page.locator("a.abr-mandat");
+      await expect(kasten).toHaveAttribute("href", "/konto/bank");
+      await expect(kasten.locator("b")).toHaveText("SEPA-Lastschrift");
+      await expect(kasten.locator("small")).toHaveCount(0);
+      await expect(page.locator("main")).not.toContainText("Noch kein Mandat");
+    });
   });
 });
