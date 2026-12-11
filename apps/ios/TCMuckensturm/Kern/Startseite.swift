@@ -137,6 +137,15 @@ enum Startseite {
     }
 
     /**
+     * Die Namen an einer Veranstaltung der Vertretenen: je Person der Vorname,
+     * wer wartet mit Zusatz, in der Reihenfolge der Personen: "Kai (Warteliste),
+     * Lina" (Teil 23, Z-d/Z-l; Wortlaut wie HomeLogik.eventFuerText in Android).
+     */
+    static func eventNamen(_ fuer: [(vorname: String, stand: String?)]) -> String {
+        fuer.map { $0.stand == "wartend" ? "\($0.vorname) (Warteliste)" : $0.vorname }.joined(separator: ", ")
+    }
+
+    /**
      * Die Zeile ueber der Uhrzeit einer Terminkarte: "Heute · in 3 Stunden",
      * "Heute · läuft gerade", "Morgen", "Mittwoch · 30.09.".
      */

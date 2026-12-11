@@ -172,12 +172,12 @@ struct KontoBlattInhalt: View {
 
     @ViewBuilder private func bankMandat(_ alles: MeinMandat) -> some View {
         if let m = alles.mandat {
-            // Wie im Entwurf: oben die Karte mit IBAN und "Mandat aktiv", darunter die Angaben.
+            // Wie im Entwurf: oben die Karte mit IBAN und der Marke ("Mandat aktiv", "Mandat widerrufen"), darunter die Angaben.
             VStack(alignment: .leading, spacing: 18) {
                 HStack {
                     Image(systemName: "building.columns").font(.system(size: 24)).foregroundStyle(Farbe.blueInk)
                     Spacer()
-                    Pille(text: "Mandat aktiv", ton: .gruen)
+                    Pille(text: KontoLogik.mandatMarke(m), ton: m.stand == "aktiv" ? .gruen : .grau)
                 }
                 Text(KontoLogik.ibanMaskiert(alles))
                     .font(.system(size: 22, weight: .bold))
