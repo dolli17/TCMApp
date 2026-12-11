@@ -131,6 +131,11 @@ begin
     '42501', null, 'der Platzwart auch nicht');
   return next tests.als_wirft(a.auth_id, $$select public.personen_anzahl('unbekannt')$$,
     '22023', 'Unbekannter Filter: unbekannt.', 'Unbekannter Filter');
+  -- personen_uebersicht prüft den Filter weiter selbst, auch bei einer Grenze von 0.
+  return next tests.als_wirft(a.auth_id, $$select count(*) from public.personen_uebersicht('unbekannt', null, 0)$$,
+    '22023', 'Unbekannter Filter: unbekannt.', 'Die Liste weist einen unbekannten Filter ab, auch mit Grenze 0');
+  return next tests.als_wirft(a.auth_id, $$select count(*) from public.personen_uebersicht('unbekannt')$$,
+    '22023', 'Unbekannter Filter: unbekannt.', 'Die Liste weist einen unbekannten Filter ab');
 
   perform tests.act_as_anon();
   return next throws_ok($$select public.personen_anzahl('ohne_mandat')$$, '42501', null, 'anon wird abgewiesen');

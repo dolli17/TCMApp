@@ -199,6 +199,12 @@ as $$
 begin
   perform private.pruefe_volle_rechte();
 
+  -- Wie bisher gleich hier, nicht erst in private.personen_auswahl: Bei einer
+  -- Grenze von 0 holte die Abfrage sonst keine Zeile und prüfte nie.
+  if coalesce(p_filter, '') not in ('mitglieder', 'ausgetreten', 'ohne_mitgliedschaft', 'gesperrt', 'ohne_mandat', 'alle') then
+    raise exception 'Unbekannter Filter: %.', p_filter using errcode = 'invalid_parameter_value';
+  end if;
+
   return query
     select z.id, z.vorname, z.nachname, z.email, z.geburtsdatum, z.stand,
            z.nummer, z.beginn, z.ende, z.hat_zugang, z.gesperrt,
