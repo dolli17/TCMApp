@@ -17,6 +17,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.jupiter.api.TestFactory
@@ -59,6 +60,13 @@ class StartseiteGoldenTest {
         Golden.json.decodeFromJsonElement(ListSerializer(kotlinx.serialization.serializer<T>()), getValue(name))
 
     private fun JsonObject.zahlOderNull(name: String): Int? = (this[name] as? JsonPrimitive)?.intOrNull
+
+    /** Teil 24, Y-c: die Marke einer Veranstaltung der Vertretenen ("Kai (Warteliste), Lina"). */
+    @TestFactory
+    fun eventFuerText() = Golden.pruefen("eventFuerText") { input ->
+        val fuer = input.getValue("fuer").jsonArray.map { it.jsonObject.text("vorname")!! to it.jsonObject.text("stand") }
+        JsonPrimitive(Startseite.eventFuerText(fuer))
+    }
 
     @TestFactory
     fun upcomingBookings() = Golden.pruefen("upcomingBookings") { input ->

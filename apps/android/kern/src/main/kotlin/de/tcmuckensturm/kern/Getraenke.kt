@@ -2,7 +2,8 @@
  * Getraenke: der Korb, die Rueckmeldung nach dem Eintragen und das Stornofenster
  *
  * Portierung aus packages/core/src/drinks.ts (changeBasket, basketSummary,
- * basketAfterBatch, basketReminder, drinkBatchReport, canVoidSelf), wie
+ * basketAfterBatch, basketReminder, drinkBatchReport, canVoidSelf,
+ * entnahmeStornoHinweis), wie
  * Kern/Getraenke.swift der iOS-App. Mit "+" waechst nur der Korb - gebucht
  * ist erst, was ueber "Eintragen" an die Datenbank gegangen ist (U17).
  * Gebucht wird je Artikel einzeln (entnahme_buchen), es gibt keinen
@@ -72,6 +73,22 @@ object Getraenke {
     fun basketReminder(count: Int, totalCents: Int): String {
         val was = if (count == 1) "1 Getränk" else "$count Getränke"
         return "$was (${Geld.formatCents(totalCents)}) ${if (count == 1) "ist" else "sind"} noch nicht eingetragen."
+    }
+
+    /**
+     * Der Hinweis unter "Zuletzt" (entnahmeStornoHinweis): wie lange sich eine
+     * Entnahme selbst zuruecknehmen laesst, mit den Minuten aus
+     * getraenkekarte.storno_minuten. Fehlt der Wert, ohne Zahl; bei 0 nimmt
+     * nur der Vorstand zurueck (Teil 24, Y-a).
+     */
+    fun entnahmeStornoHinweis(minuten: Int?): String {
+        if (minuten == 0) return "Eine Entnahme nimmt der Vorstand zurück."
+        val wie = when {
+            minuten == null || minuten < 0 -> "kurz nach dem Eintragen"
+            minuten == 1 -> "1 Minute lang"
+            else -> "$minuten Minuten lang"
+        }
+        return "Eine Entnahme lässt sich $wie selbst zurücknehmen. Danach hilft der Vorstand weiter."
     }
 
     /**

@@ -105,7 +105,12 @@ final class VereinLogikTests: XCTestCase {
             "Eine Entnahme lässt sich kurz nach dem Eintragen selbst zurücknehmen. Danach hilft der Vorstand weiter."
         )
         XCTAssertEqual(VereinLogik.stornoHinweis([]), VereinLogik.stornoHinweis(ohne), "Leere Karte: ohne Zahl")
-        XCTAssertEqual(VereinLogik.stornoHinweis([Getraenk(id: "a", stornoMinuten: 0)]), VereinLogik.stornoHinweis(ohne), "0 Minuten: ohne Zahl")
+        // Teil 24, Y-a: bei 0 laesst sich nichts selbst zuruecknehmen; eine Minute in der Einzahl.
+        XCTAssertEqual(VereinLogik.stornoHinweis([Getraenk(id: "a", stornoMinuten: 0)]), "Eine Entnahme nimmt der Vorstand zurück.")
+        XCTAssertEqual(
+            VereinLogik.stornoHinweis([Getraenk(id: "a", stornoMinuten: 1)]),
+            "Eine Entnahme lässt sich 1 Minute lang selbst zurücknehmen. Danach hilft der Vorstand weiter."
+        )
         // Ein Getraenk ohne Wert vorn, eines mit Wert dahinter: die Zahl zaehlt.
         XCTAssertTrue(VereinLogik.stornoHinweis([Getraenk(id: "a"), Getraenk(id: "b", stornoMinuten: 30)]).contains("30 Minuten lang"))
     }

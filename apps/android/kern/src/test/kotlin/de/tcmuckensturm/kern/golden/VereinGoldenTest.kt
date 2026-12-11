@@ -57,6 +57,13 @@ class VereinGoldenTest {
     /** Ein `null` in output liest der Lader als fehlend (Fall.output ist JsonElement?) - also auch hier null. */
     private fun text(wert: String?): JsonElement? = wert?.let(::JsonPrimitive)
 
+    // ---- Getraenke: Hinweis unter "Zuletzt" (Teil 24, Y-a/Y-c) ----------------
+
+    @TestFactory
+    fun entnahmeStornoHinweis() = Golden.pruefen("entnahmeStornoHinweis") { input ->
+        JsonPrimitive(Getraenke.entnahmeStornoHinweis(input.zahlOderNull("minuten")))
+    }
+
     // ---- Veranstaltungen ------------------------------------------------------
 
     @TestFactory

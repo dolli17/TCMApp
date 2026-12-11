@@ -1,5 +1,5 @@
 /**
- * Golden Files, Bereich konto: Konto (merkmaltexte.test.ts, onboarding.test.ts, arbeitsdienst.test.ts). Paket 3.
+ * Golden Files, Bereich konto: Konto (abrechnung.test.ts, merkmaltexte.test.ts, onboarding.test.ts, arbeitsdienst.test.ts). Paket 3.
  */
 
 import { MERKMAL_AUSGANG } from "../../merkmaltexte";
@@ -53,7 +53,20 @@ const arbeitsdienstTextFaelle: GoldenEingabe[] = [
   },
 ];
 
+// mandatZeile (Teil 24, Y-b): die Zeile „SEPA-Lastschrift“ der eigenen
+// Abrechnung. Hält zugleich die Tabelle der Mandatsstände fest, die die Apps
+// spiegeln (KontoLogik.mandatsstand).
+const mandatZeileFaelle: GoldenEingabe[] = [
+  { name: "aktiv", input: { mandat: { stand: "aktiv", iban_ende: "4321" } } },
+  { name: "widerrufen", input: { mandat: { stand: "widerrufen", iban_ende: "4321" } } },
+  { name: "erloschen", input: { mandat: { stand: "erloschen", iban_ende: "4321" } } },
+  { name: "gesperrt", input: { mandat: { stand: "gesperrt", iban_ende: "4321" } } },
+  { name: "ohne IBAN-Ende", input: { mandat: { stand: "aktiv", iban_ende: null } } },
+  { name: "kein Mandat", input: { mandat: null } },
+];
+
 export const faelle: Record<string, GoldenEingabe[]> = {
+  mandatZeile: mandatZeileFaelle,
   merkmalBeschreibung: merkmalBeschreibungFaelle,
   onboardingSchritte: onboardingSchritteFaelle,
   arbeitsdienstText: arbeitsdienstTextFaelle,

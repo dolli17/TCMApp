@@ -109,20 +109,14 @@ object VereinLogik {
         return gruppen.map { (titel, artikel) -> Kartengruppe(titel, artikel) }
     }
 
-    /** Wie lange, sagt die Datenbank je Entnahme (stornierbar_bis). */
     /**
      * Unter "Zuletzt": wie lange sich eine Entnahme selbst zuruecknehmen laesst,
-     * mit den Minuten aus getraenkekarte.storno_minuten (Teil 21, S9), Wortlaut
-     * wie Getraenkekarte.tsx im Web. Ohne Wert bleibt der Satz ohne Zahl.
+     * mit den Minuten aus getraenkekarte.storno_minuten (Teil 21, S9). Ob eine
+     * Entnahme noch geht, sagt die Datenbank je Zeile (stornierbar_bis). Ohne
+     * Wert ohne Zahl, bei 0 nimmt der Vorstand zurueck (Teil 24, Y-a). Die Regel
+     * liegt im Kern (Getraenke.entnahmeStornoHinweis, gegen die Golden Files).
      */
-    fun stornoHinweis(minuten: Int?): String {
-        val wie = when {
-            minuten == null || minuten <= 0 -> "kurz nach dem Eintragen"
-            minuten == 1 -> "1 Minute lang"
-            else -> "$minuten Minuten lang"
-        }
-        return "Eine Entnahme lässt sich $wie selbst zurücknehmen. Danach hilft der Vorstand weiter."
-    }
+    fun stornoHinweis(minuten: Int?): String = Getraenke.entnahmeStornoHinweis(minuten)
 
     /** Die Minuten der Karte: alle Zeilen tragen denselben Wert der Einstellung. */
     fun stornoMinuten(karte: List<Getraenk>): Int? = karte.firstNotNullOfOrNull { it.stornoMinuten }

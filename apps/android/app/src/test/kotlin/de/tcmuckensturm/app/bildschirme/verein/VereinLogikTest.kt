@@ -428,7 +428,8 @@ class VereinLogikTest {
         // Fehlt der Wert, bleibt der Satz ohne Zahl.
         val ohne = "Eine Entnahme lässt sich kurz nach dem Eintragen selbst zurücknehmen. Danach hilft der Vorstand weiter."
         assertEquals(ohne, VereinLogik.stornoHinweis(null))
-        assertEquals(ohne, VereinLogik.stornoHinweis(0))
+        // Teil 24, Y-a: bei 0 laesst sich nichts selbst zuruecknehmen.
+        assertEquals("Eine Entnahme nimmt der Vorstand zurück.", VereinLogik.stornoHinweis(0))
         val karte = listOf(Getraenk("a"), Getraenk("b", stornoMinuten = 20))
         assertEquals(20, VereinLogik.stornoMinuten(karte))
         assertEquals(null, VereinLogik.stornoMinuten(listOf(Getraenk("a"))))

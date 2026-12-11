@@ -149,16 +149,25 @@ enum VereinLogik {
     }
 
     /**
-     * Der Hinweis zum Zuruecknehmen, Wortlaut wie im Web (Getraenkekarte.tsx).
-     * Die Minuten kommen aus getraenkekarte.storno_minuten (Teil 21, S9); fehlt
-     * der Wert, steht der Satz ohne Zahl da. Ob eine Entnahme noch geht,
-     * entscheidet je Zeile stornierbar_bis.
+     * Der Hinweis zum Zuruecknehmen (entnahmeStornoHinweis in packages/core,
+     * gegen die Golden Files). Die Minuten kommen aus getraenkekarte.storno_minuten
+     * (Teil 21, S9); alle Zeilen tragen denselben Wert. Fehlt er, steht der Satz
+     * ohne Zahl da; bei 0 nimmt der Vorstand zurueck (Teil 24, Y-a). Ob eine
+     * Entnahme noch geht, entscheidet je Zeile stornierbar_bis.
      */
     static func stornoHinweis(_ karte: [Getraenk]) -> String {
-        guard let minuten = karte.lazy.compactMap(\.stornoMinuten).first, minuten > 0 else {
+        stornoHinweis(minuten: karte.lazy.compactMap(\.stornoMinuten).first)
+    }
+
+    static func stornoHinweis(minuten: Int?) -> String {
+        guard let minuten, minuten >= 0 else {
             return "Eine Entnahme lässt sich kurz nach dem Eintragen selbst zurücknehmen. Danach hilft der Vorstand weiter."
         }
-        return "Eine Entnahme lässt sich \(minuten) Minuten lang selbst zurücknehmen. Danach hilft der Vorstand weiter."
+        switch minuten {
+        case 0: return "Eine Entnahme nimmt der Vorstand zurück."
+        case 1: return "Eine Entnahme lässt sich 1 Minute lang selbst zurücknehmen. Danach hilft der Vorstand weiter."
+        default: return "Eine Entnahme lässt sich \(minuten) Minuten lang selbst zurücknehmen. Danach hilft der Vorstand weiter."
+        }
     }
 
     // MARK: - Veranstaltung im Detail

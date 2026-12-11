@@ -26,6 +26,7 @@ export const PASSWORT = process.env.DEV_PASSWORD || "tcm-lokal-2026";
  *   kind_neu    Ida Elternteil, minderjährig, Onboarding offen, vertreten von Eva
  *   ausgetreten Otto Ausgetreten, Mitgliedschaft beendet, Zugang bleibt
  *   gesperrt    Gerd Gesperrt, vom Vorstand gesperrt
+ *   widerruf    Wanda Widerruf, Mitglied, ihr Mandat ist widerrufen (IBAN-Ende 0015)
  *   kiosk       das Thekengerät „Theke Clubheim“
  */
 export const NUTZER = {
@@ -41,6 +42,7 @@ export const NUTZER = {
   kind_neu: "ida@tcm.local",
   ausgetreten: "ausgetreten@tcm.local",
   gesperrt: "gesperrt@tcm.local",
+  widerruf: "widerruf@tcm.local",
   kiosk: "theke@tcm.local",
 };
 
@@ -64,6 +66,7 @@ export const PERSON_ID = {
   neu: "00000000-0000-4000-a000-000000000012",
   pia: "00000000-0000-4000-a000-000000000013",
   kind_neu: "00000000-0000-4000-a000-000000000014",
+  widerruf: "00000000-0000-4000-a000-000000000015",
 } as const;
 
 /**

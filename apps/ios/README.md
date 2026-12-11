@@ -612,6 +612,5 @@ TCMuckensturmTests/
 - Onboarding: Bildschirmfotos dunkel
 - App Groups und Associated Domains im Apple Developer Portal für `.dev`/`.lokal` registrieren (für Geräte-Builds)
 - `Package.resolved` ist nicht eingecheckt (liegt im erzeugten `.xcodeproj`): die transitiven Pakete von supabase-swift werden beim ersten Bauen aufgelöst
-- Kinderzugang pausieren und Wiederaufnahme (kommt später, gemeinsam mit Android)
-- `kuendigen`, `kuendigung_zuruecknehmen` und `meine_zustimmungen` stehen noch nicht in `docs/native/app-api.json`;
-  die App ruft sie mit Kopf auf wie Android (`Handeln.nichtImVertrag`)
+- Wiederaufnahme (kommt später, gemeinsam mit Android). „Zugang pausieren“ für ein Kind ist da
+  (`kinderzugang_pausieren`, ohne Kopf, seit Teil 23 im Vertrag; `Handeln.nichtImVertrag` ist leer)

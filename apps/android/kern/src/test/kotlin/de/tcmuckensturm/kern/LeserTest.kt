@@ -55,12 +55,21 @@ class LeserTest {
 
     @Test
     fun `mein_onboarding und mandat_vorschau`() {
-        for (name in listOf("mein_onboarding", "mein_onboarding-offen", "mein_onboarding-eltern")) {
+        for (name in listOf("mein_onboarding", "mein_onboarding-offen", "mein_onboarding-eltern", "mein_onboarding-kind")) {
             val o = Onboarding.meinOnboardingLesen(beispiel(name))
             assertTrue(o.personId.isNotEmpty(), name)
             assertEquals("passwort", o.schritte.first().schluessel, name)
             assertTrue(o.schritte.all { it.titel != it.schluessel }, name)
         }
+        // Teil 24, Y-d: das Onboarding eines Kindes (Kai, ueber Eva) kennt keinen Schritt mandat.
+        val kind = Onboarding.meinOnboardingLesen(beispiel("mein_onboarding-kind"))
+        assertEquals("00000000-0000-4000-a000-000000000008", kind.personId)
+        assertTrue(kind.minderjaehrig)
+        assertEquals(
+            listOf("passwort", "stammdaten", "rechtliches", "notfallkontakt", "einwilligungen", "tennis", "einstellungen"),
+            kind.schritte.map { it.schluessel },
+        )
+        assertEquals(listOf("Eva", "Ida", "Kai", "Lina"), kind.personen.map { it.vorname })
         assertEquals(3, Onboarding.meinOnboardingLesen(beispiel("mein_onboarding-eltern")).personen.size)
         val v = Onboarding.mandatVorschauLesen(beispiel("mandat_vorschau"))
         assertTrue(v.moeglich)

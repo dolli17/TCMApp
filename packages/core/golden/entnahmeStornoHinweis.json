@@ -21,10 +21,10 @@
     "output": "Eine Entnahme lässt sich kurz nach dem Eintragen selbst zurücknehmen. Danach hilft der Vorstand weiter."
   },
   {
-    "name": "null Minuten wie ohne",
+    "name": "null Minuten: nur der Vorstand",
     "input": {
       "minuten": 0
     },
-    "output": "Eine Entnahme lässt sich kurz nach dem Eintragen selbst zurücknehmen. Danach hilft der Vorstand weiter."
+    "output": "Eine Entnahme nimmt der Vorstand zurück."
   }
 ]

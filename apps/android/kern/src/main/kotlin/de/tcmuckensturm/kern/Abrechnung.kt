@@ -206,6 +206,26 @@ object Abrechnung {
         )
     }
 
+    /** Die Marken der Mandatsstaende (MANDATSSTAND), festgehalten von KontoGoldenTest.mandatZeile. */
+    val mandatsstand = mapOf("aktiv" to "Aktiv", "gesperrt" to "Gesperrt", "widerrufen" to "Widerrufen", "erloschen" to "Erloschen")
+
+    /** Die Marke des Mandats wie auf konto/bank: "Mandat aktiv", "Mandat widerrufen". Ein unbekannter Stand bleibt lesbar. */
+    fun mandatMarke(stand: String): String = "Mandat ${(mandatsstand[stand] ?: stand).lowercase()}"
+
+    /** Wenn es nie ein Mandat gab, wie im Web (konto/bank). */
+    const val MANDAT_FEHLT = "Noch kein Mandat – der Vorstand meldet sich."
+
+    /**
+     * Die Zeile "SEPA-Lastschrift" der eigenen Abrechnung (mandatZeile): das
+     * letzte Mandat mit seiner Marke, auch widerrufen, erloschen oder gesperrt,
+     * dazu das Ende der IBAN; MANDAT_FEHLT nur, wenn es nie eines gab (Teil 24, Y-b).
+     */
+    fun mandatZeile(m: Mandat?): String {
+        if (m == null) return MANDAT_FEHLT
+        val ende = m.ibanEnde?.takeIf { it.isNotEmpty() } ?: return mandatMarke(m.stand)
+        return "${mandatMarke(m.stand)} · IBAN •••• $ende"
+    }
+
     /** Offen ist, was noch zu zahlen ist (wie private.konto_loeschen_hindernisse). */
     private val offeneStaende = setOf("offen", "ruecklaeufer", "zur_klaerung", "angekuendigt", "im_einzug")
 
