@@ -174,13 +174,15 @@ object HomeLogik {
     fun wechselZiel(person: TerminPerson, handelnd: String?): String? = person.id.takeIf { it.isNotEmpty() && it != handelnd }
 
     /**
-     * Unter der grossen Karte: die weiteren Termine der Vertretenen (hoechstens
-     * drei) als eigene Zeilen, der Rest als "und N weitere Termine".
+     * Unter der grossen Karte: die weiteren Termine der Vertretenen als eigene
+     * Zeilen, je Person hoechstens einer, ihr naechster (Teil 23, Z-i), und
+     * hoechstens drei Zeilen. Massgeblich ist die erste Person des Termins
+     * (`person`, nicht `auch`). Der Rest steht als "und N weitere Termine".
      */
     fun aufteilen(kreis: List<KreisTermin<MeineBuchung>>): Triple<KreisTermin<MeineBuchung>?, List<KreisTermin<MeineBuchung>>, Int> {
         val erster = kreis.firstOrNull() ?: return Triple(null, emptyList(), 0)
         val rest = kreis.drop(1)
-        val zeilen = rest.filter { fuerText(it) != null }.take(3)
+        val zeilen = rest.filter { fuerText(it) != null }.distinctBy { it.person.id }.take(3)
         return Triple(erster, zeilen, rest.size - zeilen.size)
     }
 

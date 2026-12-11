@@ -200,9 +200,11 @@ class HomeModell(
          * Kopf (Teil 22, N-h; ladeVertretene in HomeBildschirm.swift).
          * Schlaegt eine Abfrage fehl, bleibt nur diese Liste leer; ein
          * abgelehnter Kopf aendert hier die Wahl im Umschalter nicht.
+         * Personen ohne laufende Mitgliedschaft fragt sie nicht (Teil 23, Z-j,
+         * wie apps/web/src/app/page.tsx): die RPCs lehnen sie ohnehin ab.
          */
         suspend fun ladeVertretene(d: Startdaten, ich: Ich): List<VertreteneTermine> = coroutineScope {
-            IchLogik.vertretenePersonen(ich).map { p ->
+            IchLogik.vertretenePersonen(ich).filter { it.mitglied }.map { p ->
                 async {
                     val fuer = d.fuer(ich, p)
                     val buchungen = async { Abschnitt.von { fuer.meineBuchungen() }.wert.orEmpty() }

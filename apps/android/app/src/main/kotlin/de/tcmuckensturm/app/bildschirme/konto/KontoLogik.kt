@@ -210,12 +210,20 @@ object KontoLogik {
             "Bank" to leerStrich(x.bank),
             "Mandatsreferenz" to x.referenz,
             "Erteilt am" to tagDatum(x.erteiltAm),
-        )
+        ) + listOfNotNull(x.beendetAm?.takeIf { it.isNotEmpty() }?.let { "Beendet am" to tagDatum(it) })
     }
+
+    /** MANDATSSTAND (forderungen.ts); ein unbekannter Stand bleibt, wie er ist (beschriftung). */
+    private val mandatsstand = mapOf("aktiv" to "Aktiv", "gesperrt" to "Gesperrt", "widerrufen" to "Widerrufen", "erloschen" to "Erloschen")
+
+    /** Die Marke des Mandats wie auf konto/bank: "Mandat aktiv", "Mandat widerrufen" (Teil 23, Z-m). */
+    fun mandatMarke(stand: String): String = "Mandat ${(mandatsstand[stand] ?: stand).lowercase()}"
+
+    fun mandatAktiv(stand: String?): Boolean = stand == "aktiv"
 
     // ---- Mandat und Zahler (Teil 21, S7/W10) ---------------------------------
 
-    /** Ohne aktives Mandat, wie im Web (konto/bank, konto/abrechnung). */
+    /** Wenn es nie ein Mandat gab, wie im Web (konto/bank). */
     const val MANDAT_FEHLT = "Noch kein Mandat – der Vorstand meldet sich."
 
     /**
@@ -230,9 +238,21 @@ object KontoLogik {
             return zahlerText(z)
         }
         if (mandat.fehler != null) return null
-        val m = mandat.wert?.mandat
-        if (m?.stand != "aktiv") return MANDAT_FEHLT
-        return "Mandat aktiv" + (m.ibanEnde?.takeIf { it.isNotEmpty() }?.let { " · IBAN •••• $it" } ?: "")
+        // Ein widerrufenes oder erloschenes Mandat steht mit seiner Marke da (Teil 23, Z-m);
+        // "Noch kein Mandat …" nur, wenn es nie eines gab.
+        val m = mandat.wert?.mandat ?: return MANDAT_FEHLT
+        return mandatMarke(m.stand) + (m.ibanEnde?.takeIf { it.isNotEmpty() }?.let { " · IBAN •••• $it" } ?: "")
+    }
+
+    /**
+     * Der Satz unter den Posten, wie abrechnungFuss in iOS: der Einzug ueber
+     * "dein" Mandat nur bei der eigenen Abrechnung mit aktivem Mandat. Zahlt
+     * jemand anderes, entfaellt er (Teil 23, Z-n).
+     */
+    fun abrechnungFuss(andere: Boolean, mandat: Abschnitt<MeinMandat?>): String {
+        val getraenke = "Die Getränke des laufenden Monats kommen mit dem nächsten Einzug."
+        if (andere || !mandatAktiv(mandat.wert?.mandat?.stand)) return getraenke
+        return "Der Einzug läuft über dein SEPA-Mandat. $getraenke"
     }
 
     /** "Zahlt Eva Elternteil · Mandat aktiv", "Mandat aktiv" oder MANDAT_FEHLT. */
