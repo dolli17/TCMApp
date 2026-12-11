@@ -76,13 +76,27 @@ struct VertreteneTermine: Equatable, Sendable {
     var events: [MitgliedEvent] = []
 }
 
-/// Eine Veranstaltung einer vertretenen Person, wie sie auf der Startseite steht.
-/// Sind zwei Geschwister angemeldet, ist es dieselbe Veranstaltung: die Kennung nimmt deshalb die Person dazu.
-struct VertretenerTermin<T: Equatable & Sendable & Identifiable>: Equatable, Sendable, Identifiable {
-    let person: IchPerson
-    let termin: T
+/**
+ * Eine Veranstaltung der vertretenen Personen, wie sie auf der Startseite
+ * steht (KreisEvent in Android). Sind Geschwister angemeldet, steht sie
+ * einmal da, mit allen in der Reihenfolge der Personen und ihrem Stand
+ * (Teil 23, Z-k). Ein Tipp wechselt auf die erste Person.
+ */
+struct KreisEvent: Equatable, Sendable, Identifiable {
+    struct Fuer: Equatable, Sendable {
+        let person: IchPerson
+        /// mein_stand der Person: "angemeldet" oder "wartend"
+        let stand: String?
+    }
 
-    var id: String { "\(person.id)|\(termin.id)" }
+    let termin: MitgliedEvent
+    let fuer: [Fuer]
+
+    var id: String { termin.id }
+    /// Die erste Person; zu ihr wechselt ein Tipp.
+    var person: IchPerson { fuer[0].person }
+    /// "Kai (Warteliste), Lina" (Startseite.eventNamen)
+    var namen: String { Startseite.eventNamen(fuer.map { (vorname: $0.person.vorname, stand: $0.stand) }) }
 }
 
 /// Eine Zeile unter "Jetzt frei".
@@ -121,10 +135,20 @@ enum HomeLogik {
         let weitere: Int
     }
 
+    /**
+     * Unter der Karte je Person hoechstens eine Zeile, ihr naechster Termin
+     * nach der Karte (Teil 23, Z-i); massgeblich ist die erste Person des
+     * Termins (`person`, nicht `auch`). So verdraengt ein Kind mit vielen
+     * Terminen das Geschwisterkind nicht. Der Rest zaehlt in "weitere".
+     */
     static func kreisAnzeige(_ termine: [TerminImKreis<MeineBuchung>], zeilen: Int = 3) -> KreisAnzeige {
         guard let erster = termine.first else { return KreisAnzeige(erster: nil, mitNamen: [], weitere: 0) }
         let rest = termine.dropFirst()
-        let mitNamen = Array(rest.filter { $0.namen != nil }.prefix(zeilen))
+        var personen = Set<String>()
+        var mitNamen: [TerminImKreis<MeineBuchung>] = []
+        for t in rest where t.namen != nil && mitNamen.count < zeilen {
+            if personen.insert(t.person.id).inserted { mitNamen.append(t) }
+        }
         return KreisAnzeige(erster: erster, mitNamen: mitNamen, weitere: rest.count - mitNamen.count)
     }
 
@@ -152,19 +176,41 @@ enum HomeLogik {
 
     // MARK: - Veranstaltungen der vertretenen Personen
 
-    /// Veranstaltungen, fuer die eine vertretene Person angemeldet ist oder wartet; die naechsten `n`.
-    static func vertreteneEvents(_ je: [VertreteneTermine], jetzt: Date, n: Int = 3) -> [VertretenerTermin<MitgliedEvent>] {
-        let alle = je.flatMap { v in
-            v.events
-                .filter { Veranstaltungen.eventIchDabei($0) && $0.stand != "abgesagt" && !Veranstaltungen.eventVorbei($0, now: jetzt) }
-                .map { VertretenerTermin(person: v.person, termin: $0) }
+    /**
+     * Veranstaltungen, fuer die eine vertretene Person angemeldet ist oder
+     * wartet, nicht abgesagt und nicht vorbei; die naechsten `n` nach Beginn.
+     * Eine Veranstaltung mehrerer Geschwister steht einmal da, mit allen
+     * Namen (Teil 23, Z-k; vertreteneEvents in Android).
+     */
+    static func vertreteneEvents(_ je: [VertreteneTermine], jetzt: Date, n: Int = 3) -> [KreisEvent] {
+        var reihenfolge: [String] = []
+        var nachId: [String: KreisEvent] = [:]
+        for v in je {
+            for e in v.events where Veranstaltungen.eventIchDabei(e) && e.stand != "abgesagt" && !Veranstaltungen.eventVorbei(e, now: jetzt) {
+                let fuer = KreisEvent.Fuer(person: v.person, stand: e.meinStand)
+                if let schon = nachId[e.id] {
+                    if !schon.fuer.contains(where: { $0.person.id == v.person.id }) {
+                        nachId[e.id] = KreisEvent(termin: schon.termin, fuer: schon.fuer + [fuer])
+                    }
+                } else {
+                    nachId[e.id] = KreisEvent(termin: e, fuer: [fuer])
+                    reihenfolge.append(e.id)
+                }
+            }
         }
-        return Array(alle.sorted { (Zeit.datum($0.termin.beginn) ?? .distantFuture) < (Zeit.datum($1.termin.beginn) ?? .distantFuture) }.prefix(n))
+        // Stabil: bei gleichem Beginn bleibt die Reihenfolge der Personen.
+        let alle = reihenfolge.compactMap { nachId[$0] }.enumerated().sorted { a, b in
+            let x = Zeit.datum(a.element.termin.beginn) ?? .distantFuture
+            let y = Zeit.datum(b.element.termin.beginn) ?? .distantFuture
+            return x != y ? x < y : a.offset < b.offset
+        }
+        return Array(alle.map(\.element).prefix(n))
     }
 
-    static func vertretenLabel(_ t: VertretenerTermin<MitgliedEvent>) -> String {
-        let s = eventStreifen(t.termin)
-        return "\(fuerText(t.person)): \(s.datum), \(s.titel)\(t.termin.meinStand == "wartend" ? ", Warteliste" : "")"
+    /// Fuer den Screenreader: "Für Kai (Warteliste), Lina: Samstag, 21. November, Sommerfest".
+    static func vertretenLabel(_ k: KreisEvent) -> String {
+        let s = eventStreifen(k.termin)
+        return "\(fuerText(k.namen)): \(s.datum), \(s.titel)"
     }
 
     static func titel(vorname: String?) -> String {

@@ -52,11 +52,19 @@ final class UmschalterBildschirmTests: BildschirmTestfall {
         }
     }
 
-    /// Die Startseite nennt die Termine der Kinder mit Namen; nur die eigenen Getraenke und Nachrichten.
+    /**
+     * Die Startseite nennt die Termine der Kinder mit Namen; nur die eigenen Getraenke und Nachrichten.
+     * Kai und Lina sind in der Attrappe ueberall gemeinsam angemeldet: seit Teil 23 (Z-k) steht auch
+     * jede Veranstaltung einmal da, mit beiden Namen und dem Stand je Kind (Z-l).
+     */
     func testStartseiteMitKindern() async throws {
         let a = Attrappe()
         let s = try await sitzung(a)
-        await pruefe("umschalter-start-kinder", erwartet: ["Hallo, Eva", "Für Kai", "Für Lina"]) {
+        await pruefe(
+            "umschalter-start-kinder",
+            erwartet: ["Hallo, Eva", "Für Kai, Lina: Morgen", "Für Kai, Lina: ", "Für Kai (Warteliste), Lina (Warteliste): "],
+            nicht: ["Für Lina", "Für Kai: "]
+        ) {
             HomeBildschirm().environment(s)
         }
     }

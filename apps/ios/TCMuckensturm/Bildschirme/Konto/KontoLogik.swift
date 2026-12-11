@@ -210,6 +210,16 @@ enum KontoLogik {
     /// Das eigene Mandat laeuft; ein beendetes oder widerrufenes zaehlt nicht.
     static func mandatAktiv(_ m: MeinMandat?) -> Bool { m?.mandat?.stand == "aktiv" }
 
+    /// Bezeichnung des Mandatsstands, wie MANDATSSTAND in packages/core/src/forderungen.ts.
+    static let mandatsstand: [String: String] = [
+        "aktiv": "Aktiv", "gesperrt": "Gesperrt", "widerrufen": "Widerrufen", "erloschen": "Erloschen",
+    ]
+
+    /// Die Marke des Mandats wie auf /konto/bank im Web: "Mandat aktiv", "Mandat widerrufen".
+    static func mandatMarke(_ m: Mandat) -> String {
+        "Mandat \((mandatsstand[m.stand] ?? m.stand).lowercased())"
+    }
+
     /**
      * Fuer eine gewaehlte andere Person: wer zahlt und ob dafuer ein Mandat da
      * ist (mein_beitrag.zahler, Teil 21, S7/W10), wie konto/abrechnung im Web.
@@ -223,18 +233,18 @@ enum KontoLogik {
     }
 
     /**
-     * Die Zeile "SEPA-Lastschrift" auf der Abrechnungsseite, wie
-     * konto/abrechnung im Web: fuer die eigene Person das eigene Mandat
-     * ("Mandat aktiv · IBAN •••• 0007") oder mandatFehlt, fuer eine andere der
-     * Zahler. Nach einem Ladefehler oder ohne Zahler keine Zeile.
+     * Die Zeile "SEPA-Lastschrift" auf der Abrechnungsseite: fuer die eigene
+     * Person das letzte eigene Mandat mit seiner Marke ("Mandat aktiv · IBAN
+     * •••• 0007", "Mandat widerrufen · IBAN •••• 0007"; Teil 23, Z-m),
+     * mandatFehlt nur, wenn es nie eines gab; fuer eine andere der Zahler.
+     * Nach einem Ladefehler oder ohne Zahler keine Zeile.
      */
     static func abrechnungSepa(eigene: Bool, mandat: Abschnitt<MeinMandat?>, beitrag: Abschnitt<MeinBeitrag?>) -> String? {
         if eigene {
             guard mandat.fehler == nil else { return nil }
-            let m = mandat.wert ?? nil
-            guard mandatAktiv(m) else { return mandatFehlt }
-            let ende = m?.mandat?.ibanEnde ?? ""
-            return ende.isEmpty ? "Mandat aktiv" : "Mandat aktiv · IBAN •••• \(ende)"
+            guard let m = (mandat.wert ?? nil)?.mandat else { return mandatFehlt }
+            let ende = m.ibanEnde ?? ""
+            return ende.isEmpty ? mandatMarke(m) : "\(mandatMarke(m)) · IBAN •••• \(ende)"
         }
         return zahlerText((beitrag.wert ?? nil)?.zahler)
     }
@@ -249,22 +259,23 @@ enum KontoLogik {
     /// Was das Blatt "Bankverbindung & Mandat" zeigt.
     enum BankAnzeige: Equatable {
         case fehler(String)
-        /// Das eigene, aktive Mandat mit Bankdaten.
+        /// Das letzte eigene Mandat mit Bankdaten und Marke, auch widerrufen oder erloschen.
         case mandat(MeinMandat)
         /// Ein Satz statt der Bankdaten: kein Mandat oder der Zahler einer anderen Person.
         case satz(String)
     }
 
     /**
-     * Fuer die eigene Person das eigene Mandat (mein_mandat, ohne Kopf), ohne
-     * aktives Mandat der Satz aus mandatFehlt. Ist eine andere Person gewaehlt,
+     * Fuer die eigene Person das letzte eigene Mandat (mein_mandat, ohne Kopf)
+     * mit seiner Marke, auch wenn es widerrufen oder erloschen ist (Teil 23,
+     * Z-m, wie /konto/bank im Web); mandatFehlt nur, wenn es nie eines gab. Ist eine andere Person gewaehlt,
      * gehoert mein_mandat nicht zu ihr: dann nur, wer fuer sie zahlt und ob
      * dafuer ein Mandat da ist (mein_beitrag.zahler), ohne Bankdaten.
      */
     static func bankAnzeige(eigene: Bool, mandat: Abschnitt<MeinMandat?>?, beitrag: Abschnitt<MeinBeitrag?>?) -> BankAnzeige {
         if eigene {
             if let f = mandat?.fehler { return .fehler(f) }
-            if let m = mandat?.wert ?? nil, mandatAktiv(m) { return .mandat(m) }
+            if let m = mandat?.wert ?? nil, m.mandat != nil { return .mandat(m) }
             return .satz(mandatFehlt)
         }
         if let f = beitrag?.fehler { return .fehler(f) }
@@ -287,7 +298,7 @@ enum KontoLogik {
             ("Bank", leerStrich(x.bank)),
             ("Mandatsreferenz", x.referenz),
             ("Erteilt am", tagDatum(x.erteiltAm)),
-        ]
+        ] + (x.beendetAm.map { [("Beendet am", tagDatum($0))] } ?? [])
     }
 
     /// "Gilt auch für Lena und Tom", wenn das Mandat fuer weitere Personen gilt.
