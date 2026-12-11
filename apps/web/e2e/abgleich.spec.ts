@@ -33,6 +33,7 @@ test.describe("Y-a Getränke", () => {
   });
 
   test("bei 1 Minute steht „1 Minute lang“", async ({ page }) => {
+    expect(vorher).not.toBe("");
     sqlLokal(`update public.einstellungen set wert = '1'::jsonb where schluessel = 'getraenke.storno_minuten';`, "Minuten auf 1");
     await anmelden(page, NUTZER.mitglied);
     await page.goto("/verein/getraenke");
