@@ -38,14 +38,15 @@ export default async function GetraenkeSeite() {
 
   // Das Fenster für das Storno nennt getraenkekarte in jeder Zeile
   // (storno_minuten, Teil 21, S9/W12); je Buchung entscheidet stornierbar_bis
-  // aus meine_entnahmen.
+  // aus meine_entnahmen. Fehlen die Minuten, steht der Satz ohne Zahl da
+  // (entnahmeStornoHinweis, Teil 23, Z-c), keine angenommenen 15.
   const [karteRes, entnahmenRes] = await Promise.all([
     supabase.rpc("getraenkekarte"),
     supabase.rpc("meine_entnahmen"),
   ]);
   await handelnAbgelehntBehandeln(karteRes.error ?? entnahmenRes.error);
 
-  const stornoFenster = Number(karteRes.data?.[0]?.storno_minuten ?? 15);
+  const stornoFenster = karteRes.data?.[0]?.storno_minuten ?? null;
 
   const buchungen = entnahmenRes.data ?? [];
   const summe = sumOpenDrinks(buchungen);

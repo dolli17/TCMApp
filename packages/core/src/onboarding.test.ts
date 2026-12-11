@@ -4,7 +4,8 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { funktion } from "./geld-testhilfe";
 import {
-  FEHLENDE_STAMMDATEN, fehlendeStammdaten, istMinderjaehrig, meinOnboardingLesen, naechsterPflichtschritt,
+  FEHLENDE_STAMMDATEN, fehlendeStammdaten, istMinderjaehrig, LASTSCHRIFT_NICHT_EINGERICHTET_TEXT, mandatErteilenFehlerText,
+  meinOnboardingLesen, naechsterPflichtschritt,
   ONBOARDING_SCHRITT_TITEL, ONBOARDING_SCHRITTE, onboardingSchritte,
 } from "./onboarding";
 
@@ -16,6 +17,10 @@ import {
  *   mein_onboarding-offen.json    nora@tcm.local    (Onboarding offen)
  *   mein_onboarding.json          anna@tcm.local    (fertig)
  *   mein_onboarding-eltern.json   eltern@tcm.local  (Elternteil mit Kai und Lina)
+ *
+ * und mit Kopf x-tcm-person:
+ *
+ *   mein_onboarding-kind.json     eltern@tcm.local für Kai (Kind, Teil 23, Z-g)
  */
 const ordner = join(dirname(fileURLToPath(import.meta.url)), "beispiele");
 const beispiel = (name: string): unknown => JSON.parse(readFileSync(join(ordner, `${name}.json`), "utf-8"));
@@ -57,6 +62,19 @@ describe("meinOnboardingLesen", () => {
     expect(o.personen.map((p) => [p.vorname, p.onboarding_offen])).toEqual([
       ["Eva", false], ["Kai", false], ["Lina", false],
     ]);
+  });
+
+  it("Kind: ohne Schritt mandat (Teil 21, S8; Teil 23, Z-g)", () => {
+    const o = meinOnboardingLesen(beispiel("mein_onboarding-kind"));
+    expect(o.person_id).toBe("00000000-0000-4000-a000-000000000008");
+    expect(o.minderjaehrig).toBe(true);
+    expect(o.schritte.map((s) => s.schluessel)).toEqual([
+      "passwort", "stammdaten", "rechtliches", "notfallkontakt", "einwilligungen", "tennis", "einstellungen",
+    ]);
+    expect(o.schritte.some((s) => s.schluessel === "mandat")).toBe(false);
+    expect(onboardingSchritte(o).map((s) => s.schluessel)).not.toContain("mandat");
+    expect(o.personen[0]?.vorname).toBe("Eva");
+    expect(o.personen.map((p) => p.vorname)).toContain("Kai");
   });
 
   it("wirft nie und setzt Vorgaben", () => {
@@ -172,3 +190,20 @@ describe("istMinderjaehrig", () => {
     expect(istMinderjaehrig(new Date(2015, 4, 1), new Date(2026, 9, 14))).toBe(true);
   });
 });
+
+describe("mandatErteilenFehlerText (Teil 23, Z-h)", () => {
+  it("fehlende Gläubigerdaten: der neue Satz, nicht der alte der Datenbank", () => {
+    const alt = "Die Gläubigerdaten des Vereins fehlen noch. Bitte wende dich an den Vorstand.";
+    const text = mandatErteilenFehlerText({ code: "23514", message: alt });
+    expect(text).toBe(LASTSCHRIFT_NICHT_EINGERICHTET_TEXT);
+    expect(text).toBe("Die Lastschrift ist noch nicht eingerichtet. Bitte wende dich an den Vorstand.");
+    expect(text).not.toContain("Gläubiger");
+  });
+
+  it("andere Fehler wie translateDbError", () => {
+    expect(mandatErteilenFehlerText({ code: "22023", message: "Diese IBAN ist nicht gültig. Bitte die Ziffern prüfen." }))
+      .toBe("Diese IBAN ist nicht gültig. Bitte die Ziffern prüfen.");
+    expect(mandatErteilenFehlerText(null)).toBe("Unbekannter Fehler.");
+  });
+});
+

@@ -88,7 +88,9 @@ begin
       'ist_testadresse',
       -- Sammel 2 (Teil 21)
       'mitgliedschaft_anlegen', 'kinderzugang_pausieren', 'forderungen_summen', 'zugang_versand_gescheitert',
-      'sperrungen_uebersicht', 'belegungsarten_uebersicht', 'arbeitsstunden_verwaltung'
+      'sperrungen_uebersicht', 'belegungsarten_uebersicht', 'arbeitsstunden_verwaltung',
+      -- Schlusspaket (Teil 23)
+      'personen_anzahl'
     ]) n),
     'authenticated ruft genau die RPCs für Person und Verwaltung auf (Pakete 1 bis 8)');
 

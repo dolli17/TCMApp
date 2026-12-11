@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
 import {
   basketAfterBatch, basketReminder, basketSummary, canVoidSelf, changeBasket, drinkBatchReport,
-  ENTNAHMEQUELLE, formatCents, MAX_DRINK_QUANTITY, parseBasket, type DrinkBasket, type DrinkBatchResult,
+  ENTNAHMEQUELLE, entnahmeStornoHinweis, formatCents, MAX_DRINK_QUANTITY, parseBasket, type DrinkBasket, type DrinkBatchResult,
   type Entnahme, type GetraenkekartenZeile,
 } from "@tcm/core";
 import { getraenkBuchen, getraenkStornieren } from "@/app/verein/getraenke/aktionen";
@@ -49,8 +49,12 @@ export function Getraenkekarte({
   artikel: GetraenkekartenZeile[];
   /** meine_entnahmen() der handelnden Person */
   buchungen: Entnahme[];
-  /** Nur fuer den Satz unter "Zuletzt"; ob eine Zeile zuruecknehmbar ist, sagt stornierbar_bis. */
-  stornoFensterMinuten: number;
+  /**
+   * Nur fuer den Satz unter "Zuletzt" (entnahmeStornoHinweis); null, wenn die
+   * Karte keine Minuten nennt. Ob eine Zeile zuruecknehmbar ist, sagt
+   * stornierbar_bis.
+   */
+  stornoFensterMinuten: number | null;
   /**
    * Fuer den Speicherschluessel (Konto und handelnde Person): wer sich im
    * selben Tab neu anmeldet oder fuer ein Kind handelt, sieht nicht den Korb
@@ -346,10 +350,7 @@ export function Getraenkekarte({
             })}
           </ul>
         )}
-        <p className="gruppen-fuss">
-          Eine Entnahme lässt sich {stornoFensterMinuten} Minuten lang selbst zurücknehmen. Danach
-          hilft der Vorstand weiter.
-        </p>
+        <p className="gruppen-fuss">{entnahmeStornoHinweis(stornoFensterMinuten)}</p>
       </section>
 
       {/* Die Leiste zum Eintragen - am Telefon ueber der schwebenden Leiste */}

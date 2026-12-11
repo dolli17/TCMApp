@@ -79,7 +79,7 @@ export default async function VerwaltungSeite() {
   const jahresbeginn = `${heute.slice(0, 4)}-01-01`;
   const [
     antraegeRes, mitgliederRes, plaetzeRes, planRes, forderungenRes, einzuegeRes, klaerungenRes, ohneMandatRes,
-    einzugstagRes, pfandRes, automatischRes, eventsRes, angemeldet,
+    ohneMandatAnzahlRes, einzugstagRes, pfandRes, automatischRes, eventsRes, angemeldet,
   ] = await Promise.all([
     supabase.rpc("antraege_uebersicht", { p_filter: "offen" }),
     supabase.rpc("personen_uebersicht", { p_filter: "mitglieder", p_limit: 1000 }),
@@ -89,7 +89,11 @@ export default async function VerwaltungSeite() {
     supabase.rpc("forderungen_summen", { p_filter: {} }),
     supabase.rpc("einzuege_uebersicht", { p_grenze: 6 }),
     supabase.rpc("klaerungen"),
+    // ohne_mandat: Zahler offener Forderungen ohne Mandat, für die Aufgabenliste.
     supabase.rpc("ohne_mandat"),
+    // Die Kachel zählt wie die Liste „Ohne Mandat“ (personen_uebersicht mit
+    // ohne_mandat), ohne deren Grenze von 1000 Zeilen (Teil 23, Z-b).
+    supabase.rpc("personen_anzahl", { p_filter: "ohne_mandat" }),
     supabase.rpc("naechster_einzugstag"),
     supabase.rpc("pfand_hinweise"),
     supabase.from("einstellungen").select("wert").eq("schluessel", "einzug.automatisch").maybeSingle(),
@@ -160,8 +164,8 @@ export default async function VerwaltungSeite() {
     },
     {
       label: "Ohne Mandat",
-      wert: ohneMandatRes.error ? "–" : String(ohneMandat.length),
-      info: "Zahler mit Offenem, ohne SEPA-Mandat",
+      wert: ohneMandatAnzahlRes.error ? "–" : String(ohneMandatAnzahlRes.data ?? 0),
+      info: "Zahler ohne SEPA-Mandat",
       href: "/admin/mitglieder?art=ohne-mandat",
     },
     {

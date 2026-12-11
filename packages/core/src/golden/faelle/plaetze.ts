@@ -70,6 +70,15 @@ const terminNamenFaelle: GoldenEingabe[] = [
   { name: "geteilt mit zwei Kindern", input: { t: { person: EVA, auch: [KAI, LINA] } } },
 ];
 
+// eventFuerText (Teil 23, Z-d): die Marke einer Veranstaltung der Vertretenen,
+// in der Reihenfolge der Liste; Wortlaut wie Android (HomeLogik.eventFuerText).
+const eventFuerTextFaelle: GoldenEingabe[] = [
+  { name: "ein Name", input: { fuer: [{ vorname: "Kai", stand: "angemeldet" }] } },
+  { name: "zwei Namen", input: { fuer: [{ vorname: "Kai", stand: "angemeldet" }, { vorname: "Lina", stand: "angemeldet" }] } },
+  { name: "einer wartend", input: { fuer: [{ vorname: "Kai", stand: "wartend" }, { vorname: "Lina", stand: "angemeldet" }] } },
+  { name: "beide wartend", input: { fuer: [{ vorname: "Lina", stand: "wartend" }, { vorname: "Kai", stand: "wartend" }] } },
+];
+
 // ---------------------------------------------------------------------------
 // Plaetze (booking.test.ts, freeSlots.test.ts, courtStatus.test.ts, home.test.ts)
 // ---------------------------------------------------------------------------
@@ -499,6 +508,7 @@ export const faelle: Record<string, GoldenEingabe[]> = {
   upcomingBookings: upcomingBookingsFaelle,
   termineImKreis: termineImKreisFaelle,
   terminNamen: terminNamenFaelle,
+  eventFuerText: eventFuerTextFaelle,
   canStartAt: canStartAtFaelle,
   freeCourtsNow: freeCourtsNowFaelle,
   freeSlotsOfDay: freeSlotsOfDayFaelle,

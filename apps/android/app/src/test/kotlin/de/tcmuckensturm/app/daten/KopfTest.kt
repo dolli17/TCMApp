@@ -59,13 +59,18 @@ class KopfTest {
     }
 
     /**
-     * kinderzugang_pausieren (Teil 22, N-a) laeuft ohne Kopf und fehlt noch im
-     * Vertrag. Steht es dort einmal, muss es aus OHNE_KOPF_NICHT_IM_VERTRAG
-     * heraus; ohne Kopf bleibt es trotzdem.
+     * kinderzugang_pausieren (Teil 22, N-a) laeuft ohne Kopf und steht seit
+     * Teil 23 (Z-e) im Vertrag, ohne Kopf. Die Ausnahmeliste
+     * OHNE_KOPF_NICHT_IM_VERTRAG ist damit leer; kommt dort wieder etwas
+     * hinein, darf es weder im Vertrag stehen noch einen Kopf bekommen.
      */
     @Test
-    fun kinderzugangOhneKopfUndNochNichtImVertrag() {
+    fun kinderzugangOhneKopfImVertrag() {
         val rpcs = vertrag.getValue("rpcs").jsonObject.keys + vertrag.getValue("nativ").jsonObject.keys
+        assertEquals(emptySet<String>(), Handeln.OHNE_KOPF_NICHT_IM_VERTRAG)
+        assertTrue("kinderzugang_pausieren steht im Vertrag", "kinderzugang_pausieren" in rpcs)
+        assertTrue("kinderzugang_pausieren darf keinen Kopf bekommen", "kinderzugang_pausieren" !in wirkt)
+        assertTrue("kinderzugang_pausieren" !in Handeln.KOPF_RPCS + Handeln.ABRECHNUNG_RPCS)
         for (rpc in Handeln.OHNE_KOPF_NICHT_IM_VERTRAG) {
             assertTrue("$rpc steht inzwischen im Vertrag", rpc !in rpcs)
             assertTrue("$rpc darf keinen Kopf bekommen", rpc !in wirkt)

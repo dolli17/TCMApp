@@ -10,6 +10,7 @@ import {
   NULIGA_ID_MAX,
   fehlendeStammdaten,
   isValidIban,
+  LASTSCHRIFT_NICHT_EINGERICHTET_TEXT,
   lkNormalisieren,
   normalizeIban,
   type MeinOnboarding,
@@ -503,7 +504,7 @@ function Mandat({
     return (
       <div className="hinweis fehler">
         {/* Teil 21, W10; docs/begriffe.md */}
-        Die Lastschrift ist noch nicht eingerichtet. Bitte wende dich an den Vorstand.
+        {LASTSCHRIFT_NICHT_EINGERICHTET_TEXT}
       </div>
     );
   }

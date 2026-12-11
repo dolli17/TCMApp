@@ -44,14 +44,16 @@ final class KopfTests: XCTestCase {
         XCTAssertTrue(Handeln.kopfRpcs.isDisjoint(with: Handeln.abrechnungRpcs))
     }
 
-    /// Was die App ohne Vertrag ruft (heute nur kinderzugang_pausieren, ohne Kopf), fehlt wirklich im Vertrag (PR: "Fehlt").
+    /// Was die App ohne Vertrag ruft, fehlt wirklich im Vertrag (PR: "Fehlt"). Seit Teil 23 (Z-e) ist die Liste leer.
     func testNichtImVertragFehltWirklich() {
+        XCTAssertEqual(Handeln.nichtImVertrag, [])
         for rpc in Handeln.nichtImVertrag { XCTAssertFalse(alleRpcs.contains(rpc), "\(rpc) steht inzwischen im Vertrag") }
     }
 
-    /// N-a: kinderzugang_pausieren laeuft ohne Kopf, die Person steht im Parameter (Teil 21, S2).
+    /// N-a: kinderzugang_pausieren laeuft ohne Kopf, die Person steht im Parameter (Teil 21, S2). Seit Teil 23 (Z-e) im Vertrag.
     func testKinderzugangPausierenOhneKopf() async {
-        XCTAssertTrue(Handeln.nichtImVertrag.contains("kinderzugang_pausieren"))
+        XCTAssertTrue(alleRpcs.contains("kinderzugang_pausieren"), "steht im Vertrag")
+        XCTAssertFalse(wirkt.contains("kinderzugang_pausieren"), "im Vertrag ohne Kopf")
         XCTAssertFalse(Handeln.kopfRpcs.union(Handeln.abrechnungRpcs).contains("kinderzugang_pausieren"))
         let a = Attrappe()
         let ben = IchPerson(id: "ben", vorname: "Ben", nachname: "Meier", minderjaehrig: true, art: "vertretung")
