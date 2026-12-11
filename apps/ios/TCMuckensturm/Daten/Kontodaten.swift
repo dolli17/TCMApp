@@ -184,9 +184,25 @@ struct Kontodaten: Sendable {
         return await schreiben("Entfernt.", "merkmal_entfernen", p)
     }
 
+    // MARK: Kinderzugang
+
+    /**
+     * Pausiert den Zugang eines vertretenen Kindes oder hebt die Pause auf
+     * (Teil 21, S2). Ohne Kopf: die Person steht im Parameter, die Datenbank
+     * prueft Vertretung und Alter und lehnt die eigene Person ab. Meldungen
+     * wie zugangPausieren in apps/web/src/app/konto/aktionen.ts. Steht noch
+     * nicht in app-api.json (Handeln.nichtImVertrag).
+     */
+    func kinderzugangPausieren(_ kind: IchPerson, pausiert: Bool) async -> Ergebnis {
+        await schreiben(
+            KontoLogik.pausierenMeldung(vorname: kind.vorname, pausiert: pausiert), "kinderzugang_pausieren",
+            ["p_person_id": .string(kind.id), "p_pausiert": .bool(pausiert)]
+        )
+    }
+
     // MARK: Kuendigung und Konto loeschen
 
-    /// Kuendigung einreichen, immer zum 31.12.; der Vorstand bestaetigt sie. Fehlt noch in app-api.json.
+    /// Kuendigung einreichen, immer zum 31.12.; der Vorstand bestaetigt sie. Seit Teil 21 (S13) im Vertrag.
     func kuendigen(_ grund: String?) async -> Ergebnis {
         switch Kuendigung.pruefen(grund) {
         case let .fehler(m):
@@ -198,7 +214,7 @@ struct Kontodaten: Sendable {
         }
     }
 
-    /// Solange der Vorstand nicht bestaetigt hat. Fehlt noch in app-api.json (PR, "Fehlt").
+    /// Solange der Vorstand nicht bestaetigt hat. Seit Teil 21 (S13) im Vertrag.
     func kuendigungZuruecknehmen() async -> Ergebnis {
         await schreiben(Kuendigung.zurueckgenommen, "kuendigung_zuruecknehmen")
     }

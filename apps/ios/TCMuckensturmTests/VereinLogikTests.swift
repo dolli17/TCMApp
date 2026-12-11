@@ -85,11 +85,61 @@ final class VereinLogikTests: XCTestCase {
         XCTAssertEqual(VereinLogik.entnahmenText(0), "0 Entnahmen · wird mit der Monatsabrechnung eingezogen")
         XCTAssertEqual(VereinLogik.korbZeile(stueck: 1, betrag: 250), "1 Getränk · 2,50\u{00A0}€")
         XCTAssertEqual(VereinLogik.korbZeile(stueck: 3, betrag: 650), "3 Getränke · 6,50\u{00A0}€")
-        XCTAssertEqual(VereinLogik.stornoHinweis, "Eine Entnahme lässt sich kurz nach dem Eintragen selbst zurücknehmen.")
         XCTAssertEqual(
             VereinLogik.erinnerung(stueck: 2, betrag: 500),
             "2 Getränke (5,00\u{00A0}€) sind noch nicht eingetragen. Gebucht wird erst mit „Eintragen“ – die Auswahl bleibt gemerkt."
         )
+    }
+
+    /// N-b: Die Minuten kommen aus getraenkekarte.storno_minuten (Wortlaut wie im Web); ohne Wert ohne Zahl.
+    func testStornoHinweisMitMinuten() throws {
+        let karte = try JSONDecoder().decode([Getraenk].self, from: Data(Beispiel.text("getraenkekarte")!.utf8))
+        XCTAssertEqual(karte.first?.stornoMinuten, 15)
+        XCTAssertEqual(
+            VereinLogik.stornoHinweis(karte),
+            "Eine Entnahme lässt sich 15 Minuten lang selbst zurücknehmen. Danach hilft der Vorstand weiter."
+        )
+        let ohne = [Getraenk(id: "a", name: "Wasser"), Getraenk(id: "b", name: "Saft", stornoMinuten: nil)]
+        XCTAssertEqual(
+            VereinLogik.stornoHinweis(ohne),
+            "Eine Entnahme lässt sich kurz nach dem Eintragen selbst zurücknehmen. Danach hilft der Vorstand weiter."
+        )
+        XCTAssertEqual(VereinLogik.stornoHinweis([]), VereinLogik.stornoHinweis(ohne), "Leere Karte: ohne Zahl")
+        XCTAssertEqual(VereinLogik.stornoHinweis([Getraenk(id: "a", stornoMinuten: 0)]), VereinLogik.stornoHinweis(ohne), "0 Minuten: ohne Zahl")
+        // Ein Getraenk ohne Wert vorn, eines mit Wert dahinter: die Zahl zaehlt.
+        XCTAssertTrue(VereinLogik.stornoHinweis([Getraenk(id: "a"), Getraenk(id: "b", stornoMinuten: 30)]).contains("30 Minuten lang"))
+    }
+
+    /// Kaputte Eingabe: storno_minuten als Text oder null bricht die Karte nicht.
+    func testStornoMinutenKaputt() throws {
+        let json = #"[{"id":"a","name":"Wasser","storno_minuten":null},{"id":"b","name":"Saft"},{"id":"c","preis_cent":200,"storno_minuten":"viel"}]"#
+        let karte = try JSONDecoder().decode([Getraenk].self, from: Data(json.utf8))
+        XCTAssertEqual(karte.map(\.stornoMinuten), [nil, nil, nil])
+        XCTAssertEqual(karte[2].preisCent, 200, "Der Rest der Zeile bleibt lesbar")
+        XCTAssertFalse(VereinLogik.stornoHinweis(karte).contains("Minuten lang"))
+    }
+
+    /**
+     * N-f: Seit Teil 21 (S5) nimmt die Datenbank nur ganze Stunden an; sie
+     * kommen als numeric ("3.00", 3 oder "3"). Die App zeigt sie ohne Komma.
+     * Bruchteile aus Altbestand zeigt sie wie der Kern (Golden File
+     * arbeitsdienstText, Fall "halbe Stunden"), die Golden Files entscheiden.
+     */
+    func testGanzeStundenOhneKomma() throws {
+        for roh in ["3.00", "3", "\"3\"", "\"3.00\""] {
+            let e = try JSONDecoder().decode(ArbeitsdienstEintrag.self, from: Data(#"{"id":"a","stunden":\#(roh)}"#.utf8))
+            XCTAssertEqual(e.stundenText, "3", roh)
+        }
+        XCTAssertEqual(Veranstaltungen.stundenText(4), "4")
+        XCTAssertEqual(Veranstaltungen.stundenText(12.0), "12")
+        let dienst = try JSONDecoder().decode(Arbeitsdienst.self, from: Data(#"{"jahr":2026,"soll":10.00,"ist":6.00,"fehlend":4.00}"#.utf8))
+        XCTAssertEqual(KontoLogik.dienstWert(dienst), "6 / 10 h")
+        XCTAssertFalse(Arbeitsstunden.arbeitsdienstText(dienst.stand).kurz.contains(","))
+        // Altbestand mit Bruchteil: wie der Kern, nicht gerundet.
+        XCTAssertEqual(Veranstaltungen.stundenText(2.5), "2,5")
+        // Kaputt: Text statt Zahl gibt keinen Absturz.
+        let kaputt = try JSONDecoder().decode(ArbeitsdienstEintrag.self, from: Data(#"{"id":"a","stunden":"viel"}"#.utf8))
+        XCTAssertEqual(kaputt.stundenText, "0")
     }
 
     func testCanVoidSelfOhneZeitpunkt() {

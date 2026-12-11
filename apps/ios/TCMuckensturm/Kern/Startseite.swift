@@ -57,6 +57,29 @@ struct TimelineSegment: Equatable, Sendable {
     let art: TimelineKind
 }
 
+/// Wessen Termin: die Person aus dem Kreis, sie selbst oder ein Vertretener (TerminPerson in home.ts).
+struct TerminPerson: Equatable, Sendable {
+    let id: String
+    let vorname: String
+    /// Die angemeldete Person selbst: dann steht kein Name am Termin.
+    let selbst: Bool
+}
+
+/// Ein Termin des Kreises: bei wem er steht und wer ihn noch teilt.
+struct TerminImKreis<T: Zeitraum>: Identifiable {
+    /// Der Schluessel des Termins (bei Buchungen belegung_id); jeder steht nur einmal da.
+    let schluessel: String
+    let termin: T
+    let person: TerminPerson
+    var auch: [TerminPerson] = []
+
+    var id: String { schluessel }
+    var namen: String? { Startseite.terminNamen(person: person, auch: auch) }
+}
+
+extension TerminImKreis: Equatable where T: Equatable {}
+extension TerminImKreis: Sendable where T: Sendable {}
+
 enum Startseite {
     /// So viele Tage bleibt eine gelesene Nachricht auf der Startseite stehen.
     static let neuigkeitenTage = 7
@@ -69,6 +92,48 @@ enum Startseite {
             // stabil wie Array.prototype.sort
             .sorted { $0.element.beginn != $1.element.beginn ? $0.element.beginn < $1.element.beginn : $0.offset < $1.offset }
             .map(\.element)
+    }
+
+    /**
+     * Die kommenden Termine des ganzen Kreises (Teil 21, W13; termineImKreis
+     * in home.ts): der angemeldeten Person und aller, die sie vertritt. Jede
+     * Liste kommt aus einem eigenen Aufruf mit dem Kopf der Person. Ein Termin,
+     * den mehrere aus dem Kreis teilen, steht einmal da, bei der ersten Person
+     * in der Reihenfolge der Listen (die eigene zuerst); die anderen stehen in
+     * `auch`. Golden File termineImKreis.json.
+     */
+    static func termineImKreis<T: Zeitraum>(
+        _ listen: [(person: TerminPerson, termine: [T])],
+        schluessel: (T) -> String,
+        now: Date = Date()
+    ) -> [TerminImKreis<T>] {
+        var reihenfolge: [String] = []
+        var nachSchluessel: [String: TerminImKreis<T>] = [:]
+        for (person, termine) in listen {
+            for t in upcomingBookings(termine, now: now) {
+                let k = schluessel(t)
+                if var schon = nachSchluessel[k] {
+                    if schon.person.id != person.id && !schon.auch.contains(where: { $0.id == person.id }) {
+                        schon.auch.append(person)
+                        nachSchluessel[k] = schon
+                    }
+                } else {
+                    nachSchluessel[k] = TerminImKreis(schluessel: k, termin: t, person: person)
+                    reihenfolge.append(k)
+                }
+            }
+        }
+        // Stabil wie Array.prototype.sort: bei gleichem Beginn bleibt die Reihenfolge des Einfuegens.
+        return reihenfolge.enumerated()
+            .compactMap { i, k in nachSchluessel[k].map { (i, $0) } }
+            .sorted { $0.1.termin.beginn != $1.1.termin.beginn ? $0.1.termin.beginn < $1.1.termin.beginn : $0.0 < $1.0 }
+            .map(\.1)
+    }
+
+    /// Die Namen am Termin: nil, wenn er nur die eigene Person betrifft (terminNamen in home.ts).
+    static func terminNamen(person: TerminPerson, auch: [TerminPerson]) -> String? {
+        let andere = ([person] + auch).filter { !$0.selbst }.map(\.vorname)
+        return andere.isEmpty ? nil : andere.joined(separator: ", ")
     }
 
     /**

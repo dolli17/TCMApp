@@ -25,10 +25,29 @@ struct Getraenk: Decodable, Equatable, Identifiable, Sendable, Korbartikel {
     var beschreibung: String?
     var preisCent: Int?
     var position: Int?
+    /// So lange laesst sich eine Entnahme selbst zuruecknehmen (seit Teil 21, S9); fuer den Hinweis.
+    var stornoMinuten: Int?
 
     enum CodingKeys: String, CodingKey {
         case id, name, kategorie, beschreibung, position
         case preisCent = "preis_cent"
+        case stornoMinuten = "storno_minuten"
+    }
+}
+
+extension Getraenk {
+    /// Ein unlesbares storno_minuten (etwa Text) laesst die Karte stehen; der Hinweis kommt dann ohne Zahl.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            id: try c.decode(String.self, forKey: .id),
+            name: try c.decodeIfPresent(String.self, forKey: .name),
+            kategorie: try c.decodeIfPresent(String.self, forKey: .kategorie),
+            beschreibung: try c.decodeIfPresent(String.self, forKey: .beschreibung),
+            preisCent: try c.decodeIfPresent(Int.self, forKey: .preisCent),
+            position: try c.decodeIfPresent(Int.self, forKey: .position),
+            stornoMinuten: (try? c.decodeIfPresent(Int.self, forKey: .stornoMinuten)) ?? nil
+        )
     }
 }
 

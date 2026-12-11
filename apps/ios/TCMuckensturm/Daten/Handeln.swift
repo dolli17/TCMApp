@@ -171,6 +171,10 @@ final class Handeln {
     /// Kopf aus abrechnungKopf: auch fuer Personen, fuer die man zahlt.
     nonisolated static let abrechnungRpcs: Set<String> = ["mein_beitrag", "meine_forderungen"]
 
-    /// Ruft die App auf, stehen aber (noch) nicht in app-api.json. Seit Teil 21 (S13) leer.
-    nonisolated static let nichtImVertrag: Set<String> = []
+    /**
+     * Ruft die App auf, stehen aber (noch) nicht in app-api.json. Alle ohne
+     * Kopf. kinderzugang_pausieren (Teil 21, S2) nimmt die Person als
+     * Parameter; nachzutragen im naechsten Kern-Paket (PR, "Fehlt").
+     */
+    nonisolated static let nichtImVertrag: Set<String> = ["kinderzugang_pausieren"]
 }

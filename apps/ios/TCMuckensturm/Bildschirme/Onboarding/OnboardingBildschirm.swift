@@ -37,7 +37,7 @@ struct OnboardingBildschirm: View {
     @State private var feiern = false
     @State private var hinweis: Ergebnis?
 
-    private var daten: Onboardingdaten { Onboardingdaten(sitzung.rpc, eigenePersonId: sitzung.handeln.ich?.person?.id) }
+    private var daten: Onboardingdaten { Onboardingdaten(sitzung.rpc) }
 
     var body: some View {
         Group {

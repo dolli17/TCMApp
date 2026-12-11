@@ -102,6 +102,37 @@ final class LeserTests: XCTestCase {
         XCTAssertFalse(Abrechnung.meineLastschriftenLesen(try beispiel("meine_lastschriften-eltern")).isEmpty)
     }
 
+    /// N-c: mein_beitrag.zahler (Teil 21, S7), fuer sich, fuer ein Kind und ohne Zahler.
+    func testBeitragMitZahler() throws {
+        let selbst = Abrechnung.meinBeitragLesen(try beispiel("mein_beitrag")).zahler
+        XCTAssertEqual(selbst, BeitragsZahler(
+            personId: "00000000-0000-4000-a000-000000000004", vorname: "Anna", nachname: "Aufschlag", selbst: true, hatMandat: true
+        ))
+        let kind = Abrechnung.meinBeitragLesen(try beispiel("mein_beitrag-kind"))
+        XCTAssertEqual(kind.personId, "00000000-0000-4000-a000-000000000008")
+        XCTAssertEqual(kind.zahler?.vorname, "Eva")
+        XCTAssertEqual(kind.zahler?.nachname, "Elternteil")
+        XCTAssertEqual(kind.zahler?.personId, "00000000-0000-4000-a000-000000000007")
+        XCTAssertEqual(kind.zahler?.selbst, false)
+        XCTAssertEqual(kind.zahler?.hatMandat, true)
+        XCTAssertEqual(kind.beitragsart?.name, "Kinder und Jugendliche")
+        XCTAssertEqual(Abrechnung.meinBeitragLesen(try beispiel("mein_beitrag-ohne")).zahler?.selbst, true)
+        // Ohne Zahler (etwa ein Kind ohne Zahler) und mit kaputtem Zahler: nil bzw. Vorgaben, nie ein Absturz.
+        XCTAssertNil(Abrechnung.meinBeitragLesen(.objekt(["person_id": .text("x"), "zahler": .null])).zahler)
+        XCTAssertNil(Abrechnung.meinBeitragLesen(.objekt(["zahler": .text("Eva")])).zahler)
+        let halb = Abrechnung.meinBeitragLesen(.objekt(["zahler": .objekt(["vorname": .zahl(3), "hat_mandat": .text("ja")])])).zahler
+        XCTAssertEqual(halb, BeitragsZahler(personId: "", vorname: "", nachname: "", selbst: false, hatMandat: false))
+    }
+
+    /// N-a: mein_profil.zugang_pausiert_am (Teil 21, S2).
+    func testProfilZugangPausiert() throws {
+        XCTAssertNil(Profil.meinProfilLesen(try beispiel("mein_profil")).zugangPausiertAm)
+        XCTAssertNil(Profil.meinProfilLesen(try beispiel("mein_profil-ohne")).zugangPausiertAm)
+        let pausiert = Beispiel.objekt("mein_profil") { $0["zugang_pausiert_am"] = "2026-12-10T09:00:00+00:00" }
+        XCTAssertEqual(Profil.meinProfilLesen(Leser.parse(pausiert)).zugangPausiertAm, "2026-12-10T09:00:00+00:00")
+        XCTAssertNil(Profil.meinProfilLesen(.objekt(["zugang_pausiert_am": .zahl(1)])).zugangPausiertAm, "Kaputt: nil")
+    }
+
     func testKurzstand() {
         XCTAssertEqual(Abrechnung.abrechnungKurz(fehler: true, forderungen: [], getraenkeLaufendCents: 500), .fehler)
         XCTAssertEqual(Abrechnung.abrechnungKurz(fehler: false, forderungen: [], getraenkeLaufendCents: 500), .stand(posten: 1, summeCents: 500, zurueck: 0))

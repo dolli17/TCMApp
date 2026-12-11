@@ -19,6 +19,9 @@
  * dem Kopf x-tcm-person abgefragt, mit dem Namen am Termin (Entscheidung
  * von Lucas, 10.12.2026). Ein Tipp darauf stellt den Umschalter auf das
  * Kind. Getraenke, Arbeitsstunden und Nachrichten bleiben die eigenen.
+ * Seit Teil 22 (N-i) laufen die Buchungen dafuer durch termineImKreis und
+ * terminNamen aus dem Kern: ein geteilter Termin steht einmal da, mit allen
+ * Namen ("Für Kai, Lina").
  */
 
 import Supabase
@@ -218,47 +221,64 @@ private struct AlsNaechstes: View {
 
     var body: some View {
         let jetzt = Date()
-        let kommende = Startseite.upcomingBookings(termine.wert ?? [], now: jetzt)
+        // Die eigenen und die der Kinder zusammen (termineImKreis); nach einem Fehler nur die der Kinder.
+        let a = HomeLogik.kreisAnzeige(HomeLogik.kreisTermine(
+            eigene: termine.wert ?? [], selbst: selbst, vertreten: vertreten, jetzt: jetzt
+        ))
         VStack(alignment: .leading, spacing: 12) {
             HomeKopf(
-                titel: kommende.first.map { HomeLogik.terminKicker($0, jetzt: jetzt).tag } ?? "Heute",
+                titel: a.erster.map { HomeLogik.terminKicker($0.termin, jetzt: jetzt).tag } ?? "Heute",
                 verweis: "Meine Spiele"
             ) { zuPlaetze(.spiele(offeneZuerst: false)) }
             if let f = termine.fehler {
                 FehlerZeile(text: f, erneut: erneut)
-            } else if let t = kommende.first {
+            }
+            if let t = a.erster {
                 karte(t, jetzt: jetzt)
-                if let weitere = HomeLogik.weitereTermine(kommende.count - 1) {
-                    Button { zuPlaetze(.spiele(offeneZuerst: false)) } label: {
-                        Text("\(weitere) ›").font(.subheadline).foregroundStyle(Farbe.ink2)
-                    }
-                    .buttonStyle(.plain)
-                    .padding(.horizontal, 4)
-                }
-            } else {
+            } else if termine.fehler == nil {
                 leer
             }
-            // Je Kind sein naechster Termin; ein Tipp stellt den Umschalter auf das Kind.
-            ForEach(HomeLogik.vertreteneBuchungen(vertreten, jetzt: jetzt)) { v in
+            // Weitere Termine mit Namen; ein Tipp stellt den Umschalter auf die Person.
+            ForEach(a.mitNamen) { t in
                 VertretenZeile(
-                    person: v.person,
-                    kachel: HomeLogik.datumKachel(beginn: v.termin.beginn),
-                    titel: "\(HomeLogik.terminKicker(v.termin, jetzt: jetzt).tag), \(HomeLogik.zeitSpanne(v.termin))",
-                    unter: HomeLogik.terminArt(v.termin),
-                    label: HomeLogik.vertretenLabel(v, jetzt: jetzt)
-                ) {
-                    sitzung.handeln.waehlen(v.person.id)
-                    zuPlaetze(.spiele(offeneZuerst: false))
+                    namen: t.namen ?? t.person.vorname,
+                    vorname: t.person.selbst ? nil : t.person.vorname,
+                    kachel: HomeLogik.datumKachel(beginn: t.termin.beginn),
+                    titel: "\(HomeLogik.terminKicker(t.termin, jetzt: jetzt).tag), \(HomeLogik.zeitSpanne(t.termin))",
+                    unter: HomeLogik.terminArt(t.termin),
+                    label: HomeLogik.terminLabel(t, jetzt: jetzt)
+                ) { oeffne(t) }
+            }
+            if let weitere = HomeLogik.weitereTermine(a.weitere) {
+                Button { zuPlaetze(.spiele(offeneZuerst: false)) } label: {
+                    Text("\(weitere) ›").font(.subheadline).foregroundStyle(Farbe.ink2)
                 }
+                .buttonStyle(.plain)
+                .padding(.horizontal, 4)
             }
         }
     }
 
-    private func karte(_ t: MeineBuchung, jetzt: Date) -> some View {
+    /// Die angemeldete Person im Kreis; ohne ich() die eigene ohne Kennung.
+    private var selbst: TerminPerson {
+        let p = sitzung.handeln.ich?.person
+        return TerminPerson(id: p?.id ?? "", vorname: p?.vorname ?? ich?.vorname ?? "", selbst: true)
+    }
+
+    /// Zu "Meine Spiele"; gehoert der Termin einer anderen Person als der gewaehlten, erst der Umschalter.
+    private func oeffne(_ t: TerminImKreis<MeineBuchung>) {
+        let handelnd = sitzung.handeln.handelndePerson?.id ?? sitzung.handeln.ich?.person?.id
+        if let id = HomeLogik.wechselZu(t, handelnd: handelnd), !id.isEmpty { sitzung.handeln.waehlen(id) }
+        zuPlaetze(.spiele(offeneZuerst: false))
+    }
+
+    private func karte(_ k: TerminImKreis<MeineBuchung>, jetzt: Date) -> some View {
+        let t = k.termin
+        let gebucht = HomeLogik.gebuchtText(k)
         let kicker = HomeLogik.terminKicker(t, jetzt: jetzt)
         let kachel = HomeLogik.datumKachel(beginn: t.beginn)
         let mit = HomeLogik.mitNamen(t)
-        return Button { zuPlaetze(.spiele(offeneZuerst: false)) } label: {
+        return Button { oeffne(k) } label: {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(alignment: .center, spacing: 14) {
                     VStack(spacing: 0) {
@@ -292,6 +312,8 @@ private struct AlsNaechstes: View {
                         Text(HomeLogik.terminArt(t)).font(.subheadline).foregroundStyle(Farbe.ink2).lineLimit(1)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    // Ein Termin eines Kindes traegt dessen Namen (terminNamen).
+                    if let namen = k.namen { Pille(text: HomeLogik.fuerText(namen), ton: .blau) }
                     ZeilenPfeil()
                 }
                 // Laeuft der Termin, zeigt ein gruener Balken, wie weit er ist (jede Minute neu).
@@ -309,16 +331,16 @@ private struct AlsNaechstes: View {
                     }
                 }
                 // Unten: wer mitspielt, und gelb, wenn man selbst gebucht hat.
-                if !mit.isEmpty || t.binBucher == true {
+                if !mit.isEmpty || gebucht != nil {
                     // Passt es nicht in eine Zeile (grosse Schrift), steht der Marker darunter.
                     ViewThatFits(in: .horizontal) {
                         HStack(spacing: 8) {
-                            mitZeile(mit, gekuerzt: true)
-                            if t.binBucher == true { DeinMarker("Du hast gebucht") }
+                            mitZeile(mit, gekuerzt: true, eigener: k.person.selbst)
+                            if let gebucht { DeinMarker(gebucht) }
                         }
                         VStack(alignment: .leading, spacing: 8) {
-                            mitZeile(mit, gekuerzt: false)
-                            if t.binBucher == true { DeinMarker("Du hast gebucht") }
+                            mitZeile(mit, gekuerzt: false, eigener: k.person.selbst)
+                            if let gebucht { DeinMarker(gebucht) }
                         }
                     }
                 } else {
@@ -331,16 +353,16 @@ private struct AlsNaechstes: View {
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(HomeLogik.terminLabel(t, jetzt: jetzt))
+        .accessibilityLabel(HomeLogik.terminLabel(k, jetzt: jetzt))
         .accessibilityAddTraits(.isButton)
     }
 
-    /// Avatare und "mit Jonas Weber"; ohne Mitspieler bleibt die Zeile leer.
-    @ViewBuilder private func mitZeile(_ mit: [String], gekuerzt: Bool) -> some View {
+    /// Avatare und "mit Jonas Weber"; ohne Mitspieler bleibt die Zeile leer. Der eigene Avatar nur am eigenen Termin.
+    @ViewBuilder private func mitZeile(_ mit: [String], gekuerzt: Bool, eigener: Bool) -> some View {
         if !mit.isEmpty {
             HStack(spacing: 10) {
                 HStack(spacing: -6) {
-                    if let ich { KleinerAvatar(initialen: HomeLogik.initialen(ich), dein: true) }
+                    if eigener, let ich { KleinerAvatar(initialen: HomeLogik.initialen(ich), dein: true) }
                     ForEach(mit.prefix(3), id: \.self) { KleinerAvatar(initialen: HomeLogik.initialen(name: $0)) }
                 }
                 Text("mit \(mit.joined(separator: ", "))")
@@ -559,7 +581,8 @@ private struct DemnaechstImVerein: View {
             ForEach(HomeLogik.vertreteneEvents(vertreten, jetzt: Date())) { v in
                 let streifen = HomeLogik.eventStreifen(v.termin)
                 VertretenZeile(
-                    person: v.person,
+                    namen: v.person.vorname,
+                    vorname: v.person.vorname,
                     kachel: HomeLogik.datumKachel(beginn: v.termin.beginn),
                     titel: streifen.titel,
                     unter: streifen.datum + (v.termin.meinStand == "wartend" ? " · Warteliste" : ""),
@@ -610,9 +633,12 @@ private struct DemnaechstImVerein: View {
     }
 }
 
-/// Ein Termin einer vertretenen Person: Datumskachel, Titel, darunter was es ist, rechts der Vorname.
+/// Ein Termin mit Namen (Kind, Geschwister): Datumskachel, Titel, darunter was es ist, rechts die Namen.
 private struct VertretenZeile: View {
-    let person: IchPerson
+    /// "Kai" oder "Kai, Lina"
+    let namen: String
+    /// Zu wem ein Tipp wechselt; nil beim eigenen Termin
+    let vorname: String?
     let kachel: (monat: String, tag: String)
     let titel: String
     let unter: String
@@ -633,7 +659,7 @@ private struct VertretenZeile: View {
                     Text(unter).font(.subheadline).foregroundStyle(Farbe.ink2).lineLimit(1)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                Pille(text: HomeLogik.fuerText(person), ton: .blau)
+                Pille(text: HomeLogik.fuerText(namen), ton: .blau)
                 ZeilenPfeil()
             }
             .padding(12)
@@ -644,7 +670,7 @@ private struct VertretenZeile: View {
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(label)
-        .accessibilityHint("Wechselt zu \(person.vorname)")
+        .accessibilityHint(vorname.map { "Wechselt zu \($0)" } ?? "")
         .accessibilityAddTraits(.isButton)
     }
 }

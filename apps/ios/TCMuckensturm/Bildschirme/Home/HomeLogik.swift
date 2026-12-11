@@ -76,8 +76,8 @@ struct VertreteneTermine: Equatable, Sendable {
     var events: [MitgliedEvent] = []
 }
 
-/// Ein Termin einer vertretenen Person, wie er auf der Startseite steht.
-/// Spielen zwei Geschwister zusammen, ist es derselbe Termin: die Kennung nimmt deshalb die Person dazu.
+/// Eine Veranstaltung einer vertretenen Person, wie sie auf der Startseite steht.
+/// Sind zwei Geschwister angemeldet, ist es dieselbe Veranstaltung: die Kennung nimmt deshalb die Person dazu.
 struct VertretenerTermin<T: Equatable & Sendable & Identifiable>: Equatable, Sendable, Identifiable {
     let person: IchPerson
     let termin: T
@@ -93,15 +93,64 @@ struct FreiKarte: Equatable, Identifiable, Sendable {
 }
 
 enum HomeLogik {
-    // MARK: - Vertretene Personen
+    // MARK: - Termine des Kreises (termineImKreis, terminNamen)
 
-    /// Je vertretene Person ihr naechster Termin, nach Beginn sortiert.
-    static func vertreteneBuchungen(_ je: [VertreteneTermine], jetzt: Date) -> [VertretenerTermin<MeineBuchung>] {
-        je.compactMap { v in
-            Startseite.upcomingBookings(v.buchungen, now: jetzt).first.map { VertretenerTermin(person: v.person, termin: $0) }
-        }
-        .sorted { (Zeit.datum($0.termin.beginn) ?? .distantFuture) < (Zeit.datum($1.termin.beginn) ?? .distantFuture) }
+    /// Die Person im Kreis: die angemeldete ohne Namen am Termin, ein Kind mit.
+    static func terminPerson(_ p: IchPerson, selbst: Bool = false) -> TerminPerson {
+        TerminPerson(id: p.id, vorname: p.vorname, selbst: selbst)
     }
+
+    /**
+     * Die Buchungen des ganzen Kreises (Teil 21, W13): die eigenen zuerst,
+     * dann je vertretene Person ihre, mit Kopf abgefragt. Ein Termin, den
+     * Geschwister oder Elternteil und Kind teilen, steht einmal da; die Namen
+     * am Termin baut terminNamen. Wie apps/web/src/app/page.tsx.
+     */
+    static func kreisTermine(
+        eigene: [MeineBuchung], selbst: TerminPerson, vertreten: [VertreteneTermine], jetzt: Date
+    ) -> [TerminImKreis<MeineBuchung>] {
+        let listen = [(person: selbst, termine: eigene)]
+            + vertreten.map { (person: terminPerson($0.person), termine: $0.buchungen) }
+        return Startseite.termineImKreis(listen, schluessel: \.belegungId, now: jetzt)
+    }
+
+    /// Was "Als Nächstes" zeigt: die Karte fuer den ersten Termin, darunter bis zu drei Termine mit Namen, der Rest als Zahl.
+    struct KreisAnzeige: Equatable, Sendable {
+        let erster: TerminImKreis<MeineBuchung>?
+        let mitNamen: [TerminImKreis<MeineBuchung>]
+        let weitere: Int
+    }
+
+    static func kreisAnzeige(_ termine: [TerminImKreis<MeineBuchung>], zeilen: Int = 3) -> KreisAnzeige {
+        guard let erster = termine.first else { return KreisAnzeige(erster: nil, mitNamen: [], weitere: 0) }
+        let rest = termine.dropFirst()
+        let mitNamen = Array(rest.filter { $0.namen != nil }.prefix(zeilen))
+        return KreisAnzeige(erster: erster, mitNamen: mitNamen, weitere: rest.count - mitNamen.count)
+    }
+
+    /// "Du hast gebucht" oder "Kai hat gebucht": bin_bucher gilt fuer die Person, aus deren Liste der Termin kommt.
+    static func gebuchtText(_ t: TerminImKreis<MeineBuchung>) -> String? {
+        guard t.termin.binBucher == true else { return nil }
+        return t.person.selbst ? "Du hast gebucht" : "\(t.person.vorname) hat gebucht"
+    }
+
+    /// Ein Tipp wechselt den Umschalter, wenn der Termin einer anderen Person gehoert als der, fuer die gerade gehandelt wird.
+    static func wechselZu(_ t: TerminImKreis<MeineBuchung>, handelnd: String?) -> String? {
+        t.person.id == handelnd ? nil : t.person.id
+    }
+
+    /// Der Name am Termin: "Für Kai" oder "Für Kai, Lina".
+    static func fuerText(_ namen: String) -> String { "Für \(namen)" }
+
+    static func fuerText(_ p: IchPerson) -> String { fuerText(p.vorname) }
+
+    /// Fuer den Screenreader: "Dein Termin: …" oder "Für Kai: …".
+    static func terminLabel(_ t: TerminImKreis<MeineBuchung>, jetzt: Date) -> String {
+        guard let namen = t.namen else { return terminLabel(t.termin, jetzt: jetzt) }
+        return "\(fuerText(namen)): \(Startseite.bookingKicker(beginn: t.termin.beginn, ende: t.termin.ende, now: jetzt)), \(zeitSpanne(t.termin)), \(terminArt(t.termin))"
+    }
+
+    // MARK: - Veranstaltungen der vertretenen Personen
 
     /// Veranstaltungen, fuer die eine vertretene Person angemeldet ist oder wartet; die naechsten `n`.
     static func vertreteneEvents(_ je: [VertreteneTermine], jetzt: Date, n: Int = 3) -> [VertretenerTermin<MitgliedEvent>] {
@@ -111,14 +160,6 @@ enum HomeLogik {
                 .map { VertretenerTermin(person: v.person, termin: $0) }
         }
         return Array(alle.sorted { (Zeit.datum($0.termin.beginn) ?? .distantFuture) < (Zeit.datum($1.termin.beginn) ?? .distantFuture) }.prefix(n))
-    }
-
-    /// Der Name am Termin: der Vorname der vertretenen Person.
-    static func fuerText(_ p: IchPerson) -> String { "Für \(p.vorname)" }
-
-    /// Unter dem Termin eines Kindes: was es ist und wann.
-    static func vertretenLabel(_ t: VertretenerTermin<MeineBuchung>, jetzt: Date) -> String {
-        "\(fuerText(t.person)): \(terminKicker(t.termin, jetzt: jetzt).tag), \(zeitSpanne(t.termin)), \(terminArt(t.termin))"
     }
 
     static func vertretenLabel(_ t: VertretenerTermin<MitgliedEvent>) -> String {

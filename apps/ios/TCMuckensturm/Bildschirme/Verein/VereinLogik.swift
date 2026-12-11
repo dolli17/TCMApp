@@ -148,8 +148,18 @@ enum VereinLogik {
         "\(Getraenke.basketReminder(count: stueck, totalCents: betrag)) Gebucht wird erst mit „Eintragen“ – die Auswahl bleibt gemerkt."
     }
 
-    /// Ohne Minutenzahl, bis der Server sie liefert (Entscheidung vom 10.12.2026).
-    static let stornoHinweis = "Eine Entnahme lässt sich kurz nach dem Eintragen selbst zurücknehmen."
+    /**
+     * Der Hinweis zum Zuruecknehmen, Wortlaut wie im Web (Getraenkekarte.tsx).
+     * Die Minuten kommen aus getraenkekarte.storno_minuten (Teil 21, S9); fehlt
+     * der Wert, steht der Satz ohne Zahl da. Ob eine Entnahme noch geht,
+     * entscheidet je Zeile stornierbar_bis.
+     */
+    static func stornoHinweis(_ karte: [Getraenk]) -> String {
+        guard let minuten = karte.lazy.compactMap(\.stornoMinuten).first, minuten > 0 else {
+            return "Eine Entnahme lässt sich kurz nach dem Eintragen selbst zurücknehmen. Danach hilft der Vorstand weiter."
+        }
+        return "Eine Entnahme lässt sich \(minuten) Minuten lang selbst zurücknehmen. Danach hilft der Vorstand weiter."
+    }
 
     // MARK: - Veranstaltung im Detail
 
