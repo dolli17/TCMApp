@@ -829,7 +829,9 @@ private fun Bank(m: MeinMandat?) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(BankSymbol, contentDescription = null, tint = f.blueInk, modifier = Modifier.size(28.dp))
             Spacer(Modifier.weight(1f))
-            if (m.mandat?.stand == "aktiv") Pille("Mandat aktiv", PillenTon.GRUEN) else Pille("Mandat nicht aktiv", PillenTon.GRAU)
+            // Auch ein widerrufenes oder erloschenes Mandat steht mit seiner Marke da (Teil 23, Z-m).
+            val stand = m.mandat?.stand.orEmpty()
+            Pille(KontoLogik.mandatMarke(stand), if (KontoLogik.mandatAktiv(stand)) PillenTon.GRUEN else PillenTon.GRAU)
         }
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(

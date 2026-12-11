@@ -483,7 +483,7 @@ fun KontoAnsicht(
                     }
                 }
                 KontoSeite.EINSTELLUNGEN -> Einstellungen(d, erscheinungsbild, oeffnen, erscheinungsbildWaehlen, push)
-                KontoSeite.ABRECHNUNG -> if (d == null) Ladekreis() else Abrechnung(d.forderungen, d.getraenke, nochmal, jetzt, KontoLogik.sepaText(d.abrechnungAndere, d.mandat, d.beitrag))
+                KontoSeite.ABRECHNUNG -> if (d == null) Ladekreis() else Abrechnung(d.forderungen, d.getraenke, nochmal, jetzt, KontoLogik.sepaText(d.abrechnungAndere, d.mandat, d.beitrag), KontoLogik.abrechnungFuss(d.abrechnungAndere, d.mandat))
                 KontoSeite.FORMULAR -> {}
             }
         }
@@ -819,6 +819,8 @@ private fun Abrechnung(
     jetzt: Instant,
     /** Die Zeile unter "SEPA-Lastschrift" (KontoLogik.sepaText); null ohne Karte. */
     sepa: String? = null,
+    /** Der Satz unter den Posten (KontoLogik.abrechnungFuss). */
+    fuss: String,
 ) {
     val f = TcmTheme.farben
     val fehler = forderungen.fehler ?: getraenke.fehler
@@ -896,7 +898,7 @@ private fun Abrechnung(
             }
         }
         Text(
-            "Der Einzug läuft über dein SEPA-Mandat. Die Getränke des laufenden Monats kommen mit dem nächsten Einzug.",
+            fuss,
             style = Entwurf.footnote,
             color = f.ink2,
             modifier = Modifier.padding(horizontal = 4.dp),

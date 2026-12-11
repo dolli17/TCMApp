@@ -7,7 +7,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
@@ -83,6 +85,25 @@ class HomeBildschirmfotoTest {
     @Test
     @Config(qualifiers = "w412dp-h2000dp-xxhdpi")
     fun homeKinderDunkel() = foto("home-kinder-dunkel", dunkel = true) { Home(Beispiele.eltern) }
+
+    /** Z-i (Teil 23): je Kind hoechstens eine Zeile; Kais weitere Termine zaehlen in "weitere". */
+    @Test
+    @Config(qualifiers = "w412dp-h2000dp-xxhdpi")
+    fun homeKinderVieleHell() = foto("home-kinder-viele-hell", dunkel = false) { Home(Beispiele.elternViel) }
+
+    @Test
+    @Config(qualifiers = "w412dp-h2000dp-xxhdpi")
+    fun homeKinderVieleDunkel() = foto("home-kinder-viele-dunkel", dunkel = true) { Home(Beispiele.elternViel) }
+
+    @Test
+    @Config(qualifiers = "w412dp-h2000dp-xxhdpi")
+    fun jeKindEineZeile() {
+        compose.setContent { TcmTheme(dunkel = false) { Home(Beispiele.elternViel) } }
+        // Karte: Kais k1; Zeilen: Kais k2 und Linas l1; k3, k4 und Max' eigene b1, b2 zaehlen in "weitere".
+        compose.onAllNodes(hasContentDescription("Termin von Kai:", substring = true)).assertCountEquals(2)
+        compose.onAllNodes(hasContentDescription("Termin von Lina:", substring = true)).assertCountEquals(1)
+        compose.onNodeWithText(HomeLogik.weitereTermine(4), substring = true).assertExists()
+    }
 
     /** Ein Tipp auf einen Termin eines Kindes stellt den Umschalter auf das Kind und oeffnet Meine Spiele bzw. die Veranstaltung. */
     @Test
