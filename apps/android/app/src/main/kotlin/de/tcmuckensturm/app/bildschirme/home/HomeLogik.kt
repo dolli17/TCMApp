@@ -209,10 +209,12 @@ object HomeLogik {
         return nachId.values.sortedBy { Zeit.datum(it.event.beginn) ?: Instant.MAX }.take(n)
     }
 
-    /** "Kai", "Kai, Lina (Warteliste)": wer, und wer nur auf der Warteliste steht. */
-    fun eventFuerText(k: KreisEvent): String = k.fuer.joinToString(", ") { (p, stand) ->
-        if (stand == "wartend") "${p.vorname} (Warteliste)" else p.vorname
-    }
+    /**
+     * "Kai", "Kai (Warteliste), Lina": wer, und wer nur auf der Warteliste steht,
+     * in der Reihenfolge der Personen. Die Regel liegt im Kern
+     * (Startseite.eventFuerText, gegen packages/core/golden/eventFuerText.json).
+     */
+    fun eventFuerText(k: KreisEvent): String = Startseite.eventFuerText(k.fuer.map { (p, stand) -> p.vorname to stand })
 
     fun eventKreisLabel(k: KreisEvent): String {
         val (datum, titel) = eventStreifen(k.event)

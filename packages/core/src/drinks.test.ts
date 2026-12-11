@@ -153,7 +153,11 @@ describe("entnahmeStornoHinweis (Teil 23, Z-c)", () => {
     const ohne = "Eine Entnahme lässt sich kurz nach dem Eintragen selbst zurücknehmen. Danach hilft der Vorstand weiter.";
     expect(entnahmeStornoHinweis(null)).toBe(ohne);
     expect(entnahmeStornoHinweis(undefined)).toBe(ohne);
-    expect(entnahmeStornoHinweis(0)).toBe(ohne);
     expect(entnahmeStornoHinweis(Number.NaN)).toBe(ohne);
+    expect(entnahmeStornoHinweis(-5)).toBe(ohne);
+  });
+
+  it("bei 0 Minuten nimmt nur der Vorstand zurück (Teil 24, Y-a)", () => {
+    expect(entnahmeStornoHinweis(0)).toBe("Eine Entnahme nimmt der Vorstand zurück.");
   });
 });

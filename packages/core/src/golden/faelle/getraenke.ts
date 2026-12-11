@@ -49,12 +49,13 @@ const basketReminderFaelle: GoldenEingabe[] = [
   { name: "mehrere", input: { count: 3, totalCents: 650 } },
 ];
 
-// entnahmeStornoHinweis (Teil 23, Z-c): mit und ohne Minuten.
+// entnahmeStornoHinweis (Teil 23, Z-c; Teil 24, Y-a): mit und ohne Minuten;
+// bei 0 nimmt nur der Vorstand zurück.
 const entnahmeStornoHinweisFaelle: GoldenEingabe[] = [
   { name: "mit Minuten", input: { minuten: 15 } },
   { name: "eine Minute", input: { minuten: 1 } },
   { name: "ohne Minuten", input: { minuten: null } },
-  { name: "null Minuten wie ohne", input: { minuten: 0 } },
+  { name: "null Minuten: nur der Vorstand", input: { minuten: 0 } },
 ];
 
 const drinkBatchReportFaelle: GoldenEingabe[] = [

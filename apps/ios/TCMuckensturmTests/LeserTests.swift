@@ -46,12 +46,21 @@ final class LeserTests: XCTestCase {
     }
 
     func testOnboardingUndMandatVorschau() throws {
-        for name in ["mein_onboarding", "mein_onboarding-offen", "mein_onboarding-eltern"] {
+        for name in ["mein_onboarding", "mein_onboarding-offen", "mein_onboarding-eltern", "mein_onboarding-kind"] {
             let o = Onboarding.meinOnboardingLesen(try beispiel(name))
             XCTAssertFalse(o.personId.isEmpty, name)
             XCTAssertEqual(o.schritte.first?.schluessel, "passwort", name)
             XCTAssertTrue(o.schritte.allSatisfy { $0.titel != $0.schluessel }, name)
         }
+        // Teil 24, Y-d: das Onboarding eines Kindes (Kai, ueber Eva) kennt keinen Schritt mandat.
+        let kind = Onboarding.meinOnboardingLesen(try beispiel("mein_onboarding-kind"))
+        XCTAssertEqual(kind.personId, "00000000-0000-4000-a000-000000000008")
+        XCTAssertTrue(kind.minderjaehrig)
+        XCTAssertEqual(
+            kind.schritte.map(\.schluessel),
+            ["passwort", "stammdaten", "rechtliches", "notfallkontakt", "einwilligungen", "tennis", "einstellungen"]
+        )
+        XCTAssertEqual(kind.personen.map(\.vorname), ["Eva", "Ida", "Kai", "Lina"])
         let v = Onboarding.mandatVorschauLesen(try beispiel("mandat_vorschau"))
         XCTAssertTrue(v.moeglich)
         XCTAssertEqual(v.inhaber, "Clara Cross")

@@ -1,0 +1,59 @@
+[
+  {
+    "name": "aktiv",
+    "input": {
+      "mandat": {
+        "stand": "aktiv",
+        "iban_ende": "4321"
+      }
+    },
+    "output": "Mandat aktiv · IBAN •••• 4321"
+  },
+  {
+    "name": "widerrufen",
+    "input": {
+      "mandat": {
+        "stand": "widerrufen",
+        "iban_ende": "4321"
+      }
+    },
+    "output": "Mandat widerrufen · IBAN •••• 4321"
+  },
+  {
+    "name": "erloschen",
+    "input": {
+      "mandat": {
+        "stand": "erloschen",
+        "iban_ende": "4321"
+      }
+    },
+    "output": "Mandat erloschen · IBAN •••• 4321"
+  },
+  {
+    "name": "gesperrt",
+    "input": {
+      "mandat": {
+        "stand": "gesperrt",
+        "iban_ende": "4321"
+      }
+    },
+    "output": "Mandat gesperrt · IBAN •••• 4321"
+  },
+  {
+    "name": "ohne IBAN-Ende",
+    "input": {
+      "mandat": {
+        "stand": "aktiv",
+        "iban_ende": null
+      }
+    },
+    "output": "Mandat aktiv"
+  },
+  {
+    "name": "kein Mandat",
+    "input": {
+      "mandat": null
+    },
+    "output": "Noch kein Mandat – der Vorstand meldet sich."
+  }
+]

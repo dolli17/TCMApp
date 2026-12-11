@@ -1,5 +1,6 @@
 package de.tcmuckensturm.kern.golden
 
+import de.tcmuckensturm.kern.Abrechnung
 import de.tcmuckensturm.kern.Arbeitsdienst
 import de.tcmuckensturm.kern.ArbeitsdienstStand
 import de.tcmuckensturm.kern.Forderungen
@@ -32,6 +33,23 @@ class KontoGoldenTest {
     fun `Forderungsarten in der Reihenfolge von CHARGE_KINDS`() {
         val kinds = Golden.faelle("CHARGE_KIND_LABEL").map { it.input.text("kind") }
         assertEquals(kinds, Forderungen.arten.map { it.first })
+    }
+
+    /**
+     * Teil 24, Y-b: die Zeile "SEPA-Lastschrift" der eigenen Abrechnung. Haelt
+     * zugleich die Tabelle der Mandatsstaende (Abrechnung.mandatsstand) fest.
+     * Gelesen wie die Antwort von mein_mandat, mit den Spalten, die die Zeile nicht braucht.
+     */
+    @TestFactory
+    fun mandatZeile() = Golden.pruefen("mandatZeile") { input ->
+        val m = input["mandat"] as? JsonObject
+        val antwort = buildJsonObject {
+            put(
+                "mandat",
+                if (m == null) JsonNull else JsonObject(m + mapOf("id" to JsonPrimitive("m1"), "referenz" to JsonPrimitive("R-1"), "erteilt_am" to JsonPrimitive("2024-03-01"))),
+            )
+        }
+        JsonPrimitive(Abrechnung.mandatZeile(Abrechnung.meinMandatLesen(antwort).mandat))
     }
 
     @TestFactory

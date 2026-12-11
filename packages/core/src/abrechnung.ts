@@ -12,7 +12,7 @@
  */
 
 import type { Enums } from "./client";
-import type { Forderungsart, Forderungsstand } from "./forderungen";
+import { beschriftung, MANDATSSTAND, type Forderungsart, type Forderungsstand } from "./forderungen";
 import {
   objekt, objektListe, objektOderNull, text, textOderNull, wahr, zahl, zahlOderNull, type Objekt,
 } from "./geld-leser";
@@ -211,6 +211,22 @@ export function meinMandatLesen(json: unknown): MeinMandat {
     braucht_mandat: wahr(o.braucht_mandat),
     zahlt_fuer: objektListe(o.zahlt_fuer, (p) => ({ id: text(p.id), vorname: text(p.vorname), nachname: text(p.nachname) })),
   };
+}
+
+/** Wenn es nie ein Mandat gab (Teil 21, W10; docs/begriffe.md). */
+export const MANDAT_FEHLT = "Noch kein Mandat – der Vorstand meldet sich.";
+
+/**
+ * Die Zeile unter „SEPA-Lastschrift“ für die eigene Person (konto/abrechnung,
+ * in den Apps KontoLogik): das letzte Mandat aus mein_mandat mit seiner Marke
+ * (MANDATSSTAND), auch widerrufen, erloschen oder gesperrt, dazu das Ende der
+ * IBAN, wenn es eines gibt: „Mandat widerrufen · IBAN •••• 4321“. MANDAT_FEHLT
+ * nur, wenn es nie eines gab (Teil 24, Y-b; wie /konto/bank).
+ */
+export function mandatZeile(mandat: { stand: string; iban_ende: string | null } | null): string {
+  if (!mandat) return MANDAT_FEHLT;
+  const marke = `Mandat ${beschriftung(MANDATSSTAND, mandat.stand).bezeichnung.toLowerCase()}`;
+  return mandat.iban_ende ? `${marke} · IBAN •••• ${mandat.iban_ende}` : marke;
 }
 
 export interface MandatVorschau {

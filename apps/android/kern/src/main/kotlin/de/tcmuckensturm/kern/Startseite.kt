@@ -129,6 +129,14 @@ object Startseite {
     fun terminNamen(t: KreisTermin<*>): String? = terminNamen(t.person, t.auch)
 
     /**
+     * Die Marke einer Veranstaltung der Vertretenen (eventFuerText): je Person
+     * der Vorname, wer wartet mit Zusatz, in der Reihenfolge der Personen:
+     * "Kai (Warteliste), Lina" (Teil 23, Z-d; Teil 24, Y-c).
+     */
+    fun eventFuerText(fuer: List<Pair<String, String?>>): String =
+        fuer.joinToString(", ") { (vorname, stand) -> if (stand == "wartend") "$vorname (Warteliste)" else vorname }
+
+    /**
      * Die Zeile ueber der Uhrzeit einer Terminkarte: "Heute · in 3 Stunden",
      * "Heute · läuft gerade", "Morgen", "Mittwoch · 30.09.".
      */

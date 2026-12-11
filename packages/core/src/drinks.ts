@@ -149,12 +149,14 @@ export function parseBasket(raw: string | null | undefined): DrinkBasket {
 /**
  * Der Hinweis unter „Zuletzt“: wie lange sich eine Entnahme selbst
  * zurücknehmen lässt, mit den Minuten aus getraenkekarte.storno_minuten
- * (Teil 21, S9). Fehlt der Wert (oder ist er nicht größer als 0), steht der
- * Satz ohne Zahl da (Teil 23, Z-c), wie in den Apps. Ob eine Entnahme noch
- * geht, entscheidet je Zeile stornierbar_bis (canVoidSelf).
+ * (Teil 21, S9). Fehlt der Wert (null, leere Karte, unlesbar), steht der
+ * Satz ohne Zahl da (Teil 23, Z-c), wie in den Apps. Bei 0 lässt sich nichts
+ * selbst zurücknehmen; dann nimmt der Vorstand zurück (Teil 24, Y-a). Ob eine
+ * Entnahme noch geht, entscheidet je Zeile stornierbar_bis (canVoidSelf).
  */
 export function entnahmeStornoHinweis(minuten: number | null | undefined): string {
-  const wie = minuten == null || !Number.isFinite(minuten) || minuten <= 0
+  if (minuten === 0) return "Eine Entnahme nimmt der Vorstand zurück.";
+  const wie = minuten == null || !Number.isFinite(minuten) || minuten < 0
     ? "kurz nach dem Eintragen"
     : minuten === 1 ? "1 Minute lang" : `${minuten} Minuten lang`;
   return `Eine Entnahme lässt sich ${wie} selbst zurücknehmen. Danach hilft der Vorstand weiter.`;

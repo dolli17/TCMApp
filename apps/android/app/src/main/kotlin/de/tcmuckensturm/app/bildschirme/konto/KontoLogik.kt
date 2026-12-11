@@ -214,17 +214,18 @@ object KontoLogik {
     }
 
     /** MANDATSSTAND (forderungen.ts); ein unbekannter Stand bleibt, wie er ist (beschriftung). */
-    private val mandatsstand = mapOf("aktiv" to "Aktiv", "gesperrt" to "Gesperrt", "widerrufen" to "Widerrufen", "erloschen" to "Erloschen")
-
-    /** Die Marke des Mandats wie auf konto/bank: "Mandat aktiv", "Mandat widerrufen" (Teil 23, Z-m). */
-    fun mandatMarke(stand: String): String = "Mandat ${(mandatsstand[stand] ?: stand).lowercase()}"
+    /**
+     * Die Marke des Mandats wie auf konto/bank: "Mandat aktiv", "Mandat widerrufen"
+     * (Teil 23, Z-m). Die Tabelle liegt im Kern und steht unter dem Golden-Test (Teil 24, Y-b).
+     */
+    fun mandatMarke(stand: String): String = Abrechnung.mandatMarke(stand)
 
     fun mandatAktiv(stand: String?): Boolean = stand == "aktiv"
 
     // ---- Mandat und Zahler (Teil 21, S7/W10) ---------------------------------
 
     /** Wenn es nie ein Mandat gab, wie im Web (konto/bank). */
-    const val MANDAT_FEHLT = "Noch kein Mandat – der Vorstand meldet sich."
+    const val MANDAT_FEHLT = Abrechnung.MANDAT_FEHLT
 
     /**
      * Die Zeile unter "SEPA-Lastschrift" in der Abrechnung, wie
@@ -239,9 +240,9 @@ object KontoLogik {
         }
         if (mandat.fehler != null) return null
         // Ein widerrufenes oder erloschenes Mandat steht mit seiner Marke da (Teil 23, Z-m);
-        // "Noch kein Mandat …" nur, wenn es nie eines gab.
-        val m = mandat.wert?.mandat ?: return MANDAT_FEHLT
-        return mandatMarke(m.stand) + (m.ibanEnde?.takeIf { it.isNotEmpty() }?.let { " · IBAN •••• $it" } ?: "")
+        // "Noch kein Mandat …" nur, wenn es nie eines gab. Der Text kommt aus dem Kern
+        // (Abrechnung.mandatZeile, gegen packages/core/golden/mandatZeile.json; Teil 24, Y-b).
+        return Abrechnung.mandatZeile(mandat.wert?.mandat)
     }
 
     /**

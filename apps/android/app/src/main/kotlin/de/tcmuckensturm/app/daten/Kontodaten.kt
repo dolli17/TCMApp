@@ -162,8 +162,8 @@ class Kontodaten(private val client: SupabaseClient, handeln: Handeln = Handeln.
      * (kinderzugang_pausieren, Teil 21, S2). Das Kind steht im Parameter; die
      * Datenbank prueft ueber die Anmeldung (handelnde_person liest nur auth.uid),
      * ob man fuer das Kind handeln darf. Der Kopf wirkt hier nicht, die RPC
-     * steht nicht in kopf.wirkt; deshalb ohne Kopf. Fehlt noch in app-api.json
-     * (PR, "Fehlt").
+     * steht nicht in kopf.wirkt; deshalb ohne Kopf. Steht seit Teil 23 (Z-e)
+     * in app-api.json, ohne Kopf.
      */
     suspend fun zugangPausieren(personId: String, pausiert: Boolean, erfolg: String): Ergebnis =
         schreiben(
@@ -187,7 +187,7 @@ class Kontodaten(private val client: SupabaseClient, handeln: Handeln = Handeln.
         )
     }
 
-    /** Solange der Vorstand nicht bestaetigt hat. Fehlt noch in app-api.json (PR, "Fehlt"). */
+    /** Solange der Vorstand nicht bestaetigt hat. Steht in app-api.json. */
     suspend fun kuendigungZuruecknehmen(): Ergebnis = schreiben(Kuendigung.ZURUECKGENOMMEN, "kuendigung_zuruecknehmen")
 
     /** Was gegen das Loeschen spricht, als fertige Saetze; leer heisst: loeschen geht. */

@@ -190,8 +190,8 @@ struct Kontodaten: Sendable {
      * Pausiert den Zugang eines vertretenen Kindes oder hebt die Pause auf
      * (Teil 21, S2). Ohne Kopf: die Person steht im Parameter, die Datenbank
      * prueft Vertretung und Alter und lehnt die eigene Person ab. Meldungen
-     * wie zugangPausieren in apps/web/src/app/konto/aktionen.ts. Steht noch
-     * nicht in app-api.json (Handeln.nichtImVertrag).
+     * wie zugangPausieren in apps/web/src/app/konto/aktionen.ts. Steht seit
+     * Teil 23 (Z-e) in app-api.json, ohne Kopf.
      */
     func kinderzugangPausieren(_ kind: IchPerson, pausiert: Bool) async -> Ergebnis {
         await schreiben(
