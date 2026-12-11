@@ -245,7 +245,8 @@ final class KontoTests: XCTestCase {
         let ohne = MeinMandat()
         XCTAssertEqual(KontoLogik.bankAnzeige(eigene: true, mandat: .wert(aktiv), beitrag: nil), .mandat(aktiv))
         XCTAssertEqual(KontoLogik.bankAnzeige(eigene: true, mandat: .wert(ohne), beitrag: nil), .satz("Noch kein Mandat – der Vorstand meldet sich."))
-        XCTAssertEqual(KontoLogik.bankAnzeige(eigene: true, mandat: .wert(beendet), beitrag: nil), .satz(KontoLogik.mandatFehlt))
+        // Z-m (Teil 23): ein widerrufenes eigenes Mandat steht mit seiner Marke da, nicht als "Noch kein Mandat".
+        XCTAssertEqual(KontoLogik.bankAnzeige(eigene: true, mandat: .wert(beendet), beitrag: nil), .mandat(beendet))
         XCTAssertEqual(KontoLogik.bankAnzeige(eigene: true, mandat: .wert(nil), beitrag: nil), .satz(KontoLogik.mandatFehlt))
         XCTAssertEqual(KontoLogik.bankAnzeige(eigene: true, mandat: .fehler("weg"), beitrag: nil), .fehler("weg"))
         XCTAssertFalse(KontoLogik.mandatAktiv(beendet))
@@ -357,5 +358,48 @@ final class KontoTests: XCTestCase {
         XCTAssertEqual(Erscheinungsbild.hell.farbschema, .light)
         XCTAssertEqual(Erscheinungsbild.dunkel.farbschema, .dark)
         XCTAssertEqual(Erscheinungsbild.allCases.map(\.label), ["System", "Hell", "Dunkel"])
+    }
+}
+
+// MARK: - Teil 23 (Z-m)
+
+extension KontoTests {
+    private func mandat(_ stand: String, beendet: String? = nil, iban: String? = "0007") -> MeinMandat {
+        let b = beendet.map { "\"\($0)\"" } ?? "null"
+        let i = iban.map { "\"\($0)\"" } ?? "null"
+        return Abrechnung.meinMandatLesen(Leser.parse("""
+        {"mandat":{"id":"m1","referenz":"R-1","erteilt_am":"2024-03-01","stand":"\(stand)","iban_ende":\(i),"beendet_am":\(b),"inhaber":"Eva"}}
+        """))
+    }
+
+    /// Die Marke wie /konto/bank im Web (MANDATSSTAND): "Mandat " und der Stand klein.
+    func testMandatMarke() throws {
+        XCTAssertEqual(KontoLogik.mandatMarke(try XCTUnwrap(mandat("aktiv").mandat)), "Mandat aktiv")
+        XCTAssertEqual(KontoLogik.mandatMarke(try XCTUnwrap(mandat("widerrufen").mandat)), "Mandat widerrufen")
+        XCTAssertEqual(KontoLogik.mandatMarke(try XCTUnwrap(mandat("erloschen").mandat)), "Mandat erloschen")
+        XCTAssertEqual(KontoLogik.mandatMarke(try XCTUnwrap(mandat("gesperrt").mandat)), "Mandat gesperrt")
+        // Ein unbekannter Stand bleibt lesbar.
+        XCTAssertEqual(KontoLogik.mandatMarke(try XCTUnwrap(mandat("neu").mandat)), "Mandat neu")
+        XCTAssertEqual(Set(KontoLogik.mandatsstand.keys), ["aktiv", "gesperrt", "widerrufen", "erloschen"])
+    }
+
+    /// Z-m: das letzte eigene Mandat mit seiner Marke; "Noch kein Mandat" nur, wenn es nie eines gab.
+    func testWiderrufenesEigenesMandat() {
+        let widerrufen = mandat("widerrufen", beendet: "2026-11-30")
+        let erloschen = mandat("erloschen", iban: nil)
+        XCTAssertEqual(KontoLogik.bankAnzeige(eigene: true, mandat: .wert(widerrufen), beitrag: nil), .mandat(widerrufen))
+        XCTAssertEqual(KontoLogik.bankAnzeige(eigene: true, mandat: .wert(erloschen), beitrag: nil), .mandat(erloschen))
+        XCTAssertEqual(KontoLogik.bankAnzeige(eigene: true, mandat: .wert(MeinMandat()), beitrag: nil), .satz(KontoLogik.mandatFehlt))
+        XCTAssertEqual(KontoLogik.abrechnungSepa(eigene: true, mandat: .wert(widerrufen), beitrag: .wert(nil)), "Mandat widerrufen · IBAN •••• 0007")
+        XCTAssertEqual(KontoLogik.abrechnungSepa(eigene: true, mandat: .wert(erloschen), beitrag: .wert(nil)), "Mandat erloschen")
+        XCTAssertEqual(KontoLogik.abrechnungSepa(eigene: true, mandat: .wert(MeinMandat()), beitrag: .wert(nil)), KontoLogik.mandatFehlt)
+        // Der Einzug laeuft weiter nur ueber ein aktives Mandat.
+        XCTAssertEqual(KontoLogik.abrechnungFuss(eigene: true, mandat: .wert(widerrufen)), "Die Getränke des laufenden Monats kommen mit dem nächsten Einzug.")
+        // Ein beendetes Mandat zeigt, seit wann (wie "Beendet am" auf /konto/bank).
+        XCTAssertEqual(KontoLogik.mandatZeilen(widerrufen).last?.0, "Beendet am")
+        XCTAssertEqual(KontoLogik.mandatZeilen(widerrufen).last?.1, "30.11.2026")
+        XCTAssertFalse(KontoLogik.mandatZeilen(mandat("aktiv")).contains { $0.0 == "Beendet am" })
+        // Fuer eine andere Person bleibt es beim Zahler (Z-m gilt nur fuer die eigene).
+        XCTAssertEqual(KontoLogik.bankAnzeige(eigene: false, mandat: .wert(widerrufen), beitrag: .wert(MeinBeitrag())), .satz(KontoLogik.mandatFehlt))
     }
 }

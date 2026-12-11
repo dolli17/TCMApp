@@ -21,7 +21,10 @@
  * Kind. Getraenke, Arbeitsstunden und Nachrichten bleiben die eigenen.
  * Seit Teil 22 (N-i) laufen die Buchungen dafuer durch termineImKreis und
  * terminNamen aus dem Kern: ein geteilter Termin steht einmal da, mit allen
- * Namen ("Für Kai, Lina").
+ * Namen ("Für Kai, Lina"). Seit Teil 23: je Person hoechstens eine Zeile
+ * unter der Karte (Z-i), keine Abfrage fuer Kinder ohne Mitgliedschaft
+ * (Z-j), eine Veranstaltung der Geschwister einmal mit allen Namen und
+ * der Warteliste je Kind ("Für Kai (Warteliste), Lina", Z-k, Z-l).
  */
 
 import Supabase
@@ -92,7 +95,8 @@ struct HomeBildschirm: View {
      * bleiben. Ein abgelehnter Kopf aendert hier die Wahl nicht.
      */
     nonisolated static func ladeVertretene(_ ich: Ich, client: SupabaseClient) async -> [VertreteneTermine] {
-        let personen = IchLogik.vertretenePersonen(ich)
+        // Nur, wer Mitglied ist (Teil 23, Z-j, wie das Web): meine_buchungen und veranstaltungen_fuer_mich lehnen alle anderen ab.
+        let personen = IchLogik.vertretenePersonen(ich).filter(\.mitglied)
         return await withTaskGroup(of: (Int, VertreteneTermine).self) { gruppe in
             for (i, p) in personen.enumerated() {
                 let d = Startdaten(Rpc(client: client, wahl: HandelnStand(ich: ich, gewaehlt: p.id, abgelehnt: { _ in })))
@@ -578,15 +582,17 @@ private struct DemnaechstImVerein: View {
         VStack(alignment: .leading, spacing: 12) {
             eigene
             // Wofuer ein Kind angemeldet ist; ein Tipp stellt den Umschalter auf das Kind.
+            // Geschwister an derselben Veranstaltung stehen in einer Zeile ("Kai (Warteliste), Lina"), der Tipp gilt dem ersten.
             ForEach(HomeLogik.vertreteneEvents(vertreten, jetzt: Date())) { v in
                 let streifen = HomeLogik.eventStreifen(v.termin)
                 VertretenZeile(
-                    namen: v.person.vorname,
+                    namen: v.namen,
                     vorname: v.person.vorname,
                     kachel: HomeLogik.datumKachel(beginn: v.termin.beginn),
                     titel: streifen.titel,
-                    unter: streifen.datum + (v.termin.meinStand == "wartend" ? " · Warteliste" : ""),
-                    label: HomeLogik.vertretenLabel(v)
+                    unter: streifen.datum,
+                    label: HomeLogik.vertretenLabel(v),
+                    markeUmbrechen: true
                 ) {
                     sitzung.handeln.waehlen(v.person.id)
                     zuVerein(.veranstaltung(v.termin.id))
@@ -643,24 +649,21 @@ private struct VertretenZeile: View {
     let titel: String
     let unter: String
     let label: String
+    /// Passt die Marke nicht neben den Text ("Für Kai (Warteliste), Lina"), steht sie darunter statt gekuerzt.
+    var markeUmbrechen = false
     let aktion: () -> Void
 
     var body: some View {
         Button(action: aktion) {
-            HStack(spacing: 14) {
-                VStack(spacing: 0) {
-                    Text(kachel.monat).font(.caption2.weight(.bold)).foregroundStyle(Farbe.blueInk)
-                    Text(kachel.tag).font(.title3.weight(.heavy)).monospacedDigit().foregroundStyle(Farbe.ink)
+            Group {
+                if markeUmbrechen {
+                    ViewThatFits(in: .horizontal) {
+                        zeile(markeUnten: false)
+                        zeile(markeUnten: true)
+                    }
+                } else {
+                    zeile(markeUnten: false)
                 }
-                .frame(width: 50, height: 52)
-                .background(Farbe.blueSoft, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(titel).font(.body.weight(.semibold)).foregroundStyle(Farbe.ink).lineLimit(1)
-                    Text(unter).font(.subheadline).foregroundStyle(Farbe.ink2).lineLimit(1)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                Pille(text: HomeLogik.fuerText(namen), ton: .blau)
-                ZeilenPfeil()
             }
             .padding(12)
             .background(Farbe.surf, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
@@ -672,5 +675,24 @@ private struct VertretenZeile: View {
         .accessibilityLabel(label)
         .accessibilityHint(vorname.map { "Wechselt zu \($0)" } ?? "")
         .accessibilityAddTraits(.isButton)
+    }
+
+    private func zeile(markeUnten: Bool) -> some View {
+        HStack(spacing: 14) {
+            VStack(spacing: 0) {
+                Text(kachel.monat).font(.caption2.weight(.bold)).foregroundStyle(Farbe.blueInk)
+                Text(kachel.tag).font(.title3.weight(.heavy)).monospacedDigit().foregroundStyle(Farbe.ink)
+            }
+            .frame(width: 50, height: 52)
+            .background(Farbe.blueSoft, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(titel).font(.body.weight(.semibold)).foregroundStyle(Farbe.ink).lineLimit(1)
+                Text(unter).font(.subheadline).foregroundStyle(Farbe.ink2).lineLimit(1)
+                if markeUnten { Pille(text: HomeLogik.fuerText(namen), ton: .blau).padding(.top, 4) }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if !markeUnten { Pille(text: HomeLogik.fuerText(namen), ton: .blau) }
+            ZeilenPfeil()
+        }
     }
 }

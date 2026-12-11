@@ -164,6 +164,55 @@ class HomeLogikTest {
         assertEquals(Triple(null, emptyList<Any>(), 0), HomeLogik.aufteilen(emptyList()))
     }
 
+    /**
+     * Z-i (Teil 23): In den Zeilen steht je Person hoechstens ein Termin, ihr
+     * naechster. Ein Kind mit vielen Terminen verdraengt das Geschwisterkind nicht.
+     */
+    @Test
+    fun jePersonHoechstensEineZeile() {
+        fun b(id: String, tag: Int) = MeineBuchung(
+            belegungId = id,
+            beginn = "2026-10-%02dT15:00:00Z".format(tag),
+            ende = "2026-10-%02dT16:00:00Z".format(tag),
+            platzName = "Platz 1",
+        )
+        val vertreten = listOf(
+            VertreteneTermine(Beispiele.kai, buchungen = listOf(b("k1", 1), b("k2", 2), b("k3", 3), b("k4", 4))),
+            VertreteneTermine(Beispiele.lina, buchungen = listOf(b("l1", 5), b("l2", 6))),
+        )
+        val kreis = HomeLogik.kreisTermine(listOf(b("m1", 7)), max, vertreten, Beispiele.jetzt)
+        val (erster, zeilen, weitere) = HomeLogik.aufteilen(kreis)
+        assertEquals("k1", erster?.termin?.belegungId)
+        // Kai mit seinem naechsten Termin nach der Karte, Lina mit ihrem; der eigene m1 steht nie in den Zeilen.
+        assertEquals(listOf("k2", "l1"), zeilen.map { it.termin.belegungId })
+        // k3, k4, l2 und m1 zaehlen in "und N weitere Termine".
+        assertEquals(4, weitere)
+        assertEquals(kreis.size, 1 + zeilen.size + weitere)
+    }
+
+    /** Hoechstens drei Zeilen, auch bei vier Kindern; massgeblich ist die erste Person des Termins. */
+    @Test
+    fun hoechstensDreiZeilenUndErstePersonZaehlt() {
+        fun b(id: String, tag: Int) = MeineBuchung(
+            belegungId = id,
+            beginn = "2026-10-%02dT15:00:00Z".format(tag),
+            ende = "2026-10-%02dT16:00:00Z".format(tag),
+        )
+        fun kind(id: String) = IchPerson(id, id.replaceFirstChar { it.uppercase() }, "Muster", minderjaehrig = true, mitglied = true, art = "vertretung")
+        val geteilt = b("g", 2)
+        val vertreten = listOf(
+            VertreteneTermine(kind("a"), buchungen = listOf(b("a1", 1), geteilt, b("a3", 3))),
+            VertreteneTermine(kind("b"), buchungen = listOf(geteilt, b("b4", 4))),
+            VertreteneTermine(kind("c"), buchungen = listOf(b("c5", 5))),
+            VertreteneTermine(kind("d"), buchungen = listOf(b("d6", 6))),
+        )
+        val (erster, zeilen, weitere) = HomeLogik.aufteilen(HomeLogik.kreisTermine(emptyList(), max, vertreten, Beispiele.jetzt))
+        assertEquals("a1", erster?.termin?.belegungId)
+        // g gehoert A (erste Person, B steht in `auch`); B bekommt deshalb noch b4.
+        assertEquals(listOf("g", "b4", "c5"), zeilen.map { it.termin.belegungId })
+        assertEquals(2, weitere)
+    }
+
     @Test
     fun ohneKinderWieBisher() {
         val kreis = HomeLogik.kreisTermine(Beispiele.termine, max, emptyList(), Beispiele.jetzt)

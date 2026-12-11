@@ -218,8 +218,10 @@ Gelesen und geschrieben wird nur über RPCs (`Daten/Kontodaten.swift`): `mein_pr
   `meine_forderungen` („Nur Abrechnung“). Darunter „Du handelst für …“ mit „Zurück zu mir“. Lehnt die
   Datenbank den Kopf ab, springt die App auf die eigene Person zurück und lädt `ich` neu. Plätze, Verein,
   Konto und Onboarding folgen der Wahl; die Startseite zeigt die eigene Person und dazu die nächsten
-  Termine der vertretenen Kinder („Für Kai“), je Kind mit Kopf abgefragt. Geprüft in `KopfTests`,
-  `UmschalterTests`, `HomeVertretenTests` und `UmschalterBildschirmTests`.
+  Termine der vertretenen Kinder („Für Kai“), je Kind mit Kopf abgefragt, nur für Kinder mit laufender
+  Mitgliedschaft. Unter der Karte steht je Person höchstens ein Termin; eine Veranstaltung mehrerer
+  Geschwister steht einmal da („Für Kai (Warteliste), Lina“). Geprüft in `KopfTests`,
+  `UmschalterTests`, `HomeVertretenTests`, `UmschalterBildschirmTests` und `SchlussBildschirmTests`.
 
 | Für mich | Für ein Kind | Startseite mit Kindern |
 |---|---|---|

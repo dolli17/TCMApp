@@ -49,6 +49,28 @@ class HomeVertreteneServerTest : ServerTest() {
         assertTrue(server.anfragen.isEmpty())
     }
 
+    /**
+     * Z-j (Teil 23): Fuer eine vertretene Person ohne laufende Mitgliedschaft
+     * fragt die Startseite keine Termine ab (wie das Web, apps/web/src/app/page.tsx);
+     * meine_buchungen und veranstaltungen_fuer_mich lehnen sie ohnehin ab.
+     */
+    @Test
+    fun kindOhneMitgliedschaftWirdNichtGefragt() = runBlocking {
+        server.rpc("meine_buchungen") { a -> Antwort(200, "[${buchung("b-" + (a.kopf[kopf] ?: "anna"))}]") }
+        server.rpc("veranstaltungen_fuer_mich", "[]")
+        val mitOhne = testIch(
+            id = "anna", vorname = "Anna", nachname = "Meier",
+            weitere = listOf(
+                IchPerson("kai", "Kai", "Meier", minderjaehrig = true, mitglied = true, art = "vertretung"),
+                IchPerson("mia", "Mia", "Meier", minderjaehrig = true, mitglied = false, art = "vertretung"),
+            ),
+        )
+        val je = HomeModell.ladeVertretene(Startdaten(client), mitOhne)
+        assertEquals(listOf("kai"), je.map { it.person.id })
+        assertEquals(listOf("kai"), server.rpcs("meine_buchungen").map { it.kopf[kopf] })
+        assertEquals(listOf("kai"), server.rpcs("veranstaltungen_fuer_mich").map { it.kopf[kopf] })
+    }
+
     /** Scheitert die Abfrage eines Kindes, bleiben nur seine Listen leer. */
     @Test
     fun fehlerEinesKindesLeertNurSeineListe() = runBlocking {

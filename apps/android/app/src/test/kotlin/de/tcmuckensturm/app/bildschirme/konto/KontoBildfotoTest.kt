@@ -157,6 +157,16 @@ object KontoBeispiel {
     /** Ohne Mandat: der Satz aus N-d in der Abrechnung und im Blatt Bank. */
     val ohneMandat = inhalt.copy(mandat = Abschnitt.Wert(MeinMandat(mandat = null)))
 
+    /** Z-n (Teil 23): Bens Abrechnung mit Posten; Anna zahlt, der Satz zum Einzug ueber "dein" Mandat entfaellt. */
+    val benMitPosten = benAbrechnung.copy(forderungen = inhalt.forderungen, getraenke = inhalt.getraenke)
+
+    /** Z-m (Teil 23): das eigene Mandat ist widerrufen - es steht mit seiner Marke da. */
+    val mandatWiderrufen = inhalt.copy(
+        mandat = Abschnitt.Wert(
+            MeinMandat(mandat = Mandat("m1", "TCM-0042", "2024-03-01", "widerrufen", "2026-11-15", "Anna Meier", "Volksbank Backnang", "4321")),
+        ),
+    )
+
     /** Anna zahlt fuer Lena und handelt fuer Ben; Ben ist kein Mitglied. */
     val umschalter = listOf(
         UmschalterEintrag("anna", "Anna (ich)", nurAbrechnung = false),
@@ -308,6 +318,62 @@ class KontoBildfotoTest {
     fun abrechnungZeigtZahler() {
         compose.setContent { TcmTheme(dunkel = false) { Seite(KontoBeispiel.benAbrechnung, seite = KontoSeite.ABRECHNUNG) } }
         compose.onNodeWithText("Zahlt Anna Meier · Mandat aktiv").assertExists()
+    }
+
+    /** Z-n (Teil 23): zahlt jemand anderes, entfaellt der Satz zum Einzug ueber "dein" Mandat. */
+    @Test
+    fun abrechnungFremderZahlerOhneEinzugSatz() {
+        compose.setContent { TcmTheme(dunkel = false) { Seite(KontoBeispiel.benMitPosten, seite = KontoSeite.ABRECHNUNG) } }
+        compose.onNodeWithText("Der Einzug läuft über dein SEPA-Mandat.", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Die Getränke des laufenden Monats kommen mit dem nächsten Einzug.").assertExists()
+    }
+
+    @Test
+    fun abrechnungZahlerPostenHell() = foto("konto-abrechnung-zahler-posten-hell", dunkel = false) {
+        Seite(KontoBeispiel.benMitPosten, seite = KontoSeite.ABRECHNUNG)
+    }
+
+    @Test
+    fun abrechnungZahlerPostenDunkel() = foto("konto-abrechnung-zahler-posten-dunkel", dunkel = true) {
+        Seite(KontoBeispiel.benMitPosten, seite = KontoSeite.ABRECHNUNG)
+    }
+
+    @Test
+    fun abrechnungEigenesMandatMitEinzugSatz() {
+        compose.setContent { TcmTheme(dunkel = false) { Seite(seite = KontoSeite.ABRECHNUNG) } }
+        compose.onNodeWithText("Der Einzug läuft über dein SEPA-Mandat.", substring = true).assertExists()
+    }
+
+    /** Z-m (Teil 23): widerrufenes Mandat mit Marke statt "Noch kein Mandat". */
+    @Test
+    fun bankMandatWiderrufenHell() = foto("konto-bank-widerrufen-hell", dunkel = false) { Blatt(KontoBlatt.BANK, KontoBeispiel.mandatWiderrufen) }
+
+    @Test
+    fun bankMandatWiderrufenDunkel() = foto("konto-bank-widerrufen-dunkel", dunkel = true) { Blatt(KontoBlatt.BANK, KontoBeispiel.mandatWiderrufen) }
+
+    @Test
+    fun bankMandatWiderrufenZeigtMarke() {
+        compose.setContent { TcmTheme(dunkel = false) { Blatt(KontoBlatt.BANK, KontoBeispiel.mandatWiderrufen) } }
+        compose.onNodeWithText("Mandat widerrufen").assertExists()
+        compose.onNodeWithText("15.11.2026").assertExists()
+        compose.onNodeWithText(KontoLogik.MANDAT_FEHLT, substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun abrechnungMandatWiderrufen() {
+        compose.setContent { TcmTheme(dunkel = false) { Seite(KontoBeispiel.mandatWiderrufen, seite = KontoSeite.ABRECHNUNG) } }
+        compose.onNodeWithText("Mandat widerrufen · IBAN •••• 4321").assertExists()
+        compose.onNodeWithText("Der Einzug läuft über dein SEPA-Mandat.", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun abrechnungWiderrufenHell() = foto("konto-abrechnung-widerrufen-hell", dunkel = false) {
+        Seite(KontoBeispiel.mandatWiderrufen, seite = KontoSeite.ABRECHNUNG)
+    }
+
+    @Test
+    fun abrechnungWiderrufenDunkel() = foto("konto-abrechnung-widerrufen-dunkel", dunkel = true) {
+        Seite(KontoBeispiel.mandatWiderrufen, seite = KontoSeite.ABRECHNUNG)
     }
 
     @Test

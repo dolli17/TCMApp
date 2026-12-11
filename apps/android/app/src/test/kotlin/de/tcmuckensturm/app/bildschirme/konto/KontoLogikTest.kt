@@ -136,8 +136,12 @@ class KontoLogikTest {
         // Eigene Abrechnung: aus mein_mandat.
         assertEquals("Mandat aktiv · IBAN •••• 4321", KontoLogik.sepaText(false, Abschnitt.Wert(einMandat()), ohne))
         assertEquals("Mandat aktiv", KontoLogik.sepaText(false, Abschnitt.Wert(einMandat(ibanEnde = null)), ohne))
+        // Z-m (Teil 23): ein widerrufenes oder erloschenes Mandat steht mit seiner Marke da;
+        // "Noch kein Mandat …" nur, wenn es nie eines gab.
         val ruht = MeinMandat(mandat = einMandat().mandat!!.copy(stand = "widerrufen"))
-        assertEquals("Noch kein Mandat – der Vorstand meldet sich.", KontoLogik.sepaText(false, Abschnitt.Wert(ruht), ohne))
+        assertEquals("Mandat widerrufen · IBAN •••• 4321", KontoLogik.sepaText(false, Abschnitt.Wert(ruht), ohne))
+        val aus = MeinMandat(mandat = einMandat(ibanEnde = null).mandat!!.copy(stand = "erloschen"))
+        assertEquals("Mandat erloschen", KontoLogik.sepaText(false, Abschnitt.Wert(aus), ohne))
         assertEquals(KontoLogik.MANDAT_FEHLT, KontoLogik.sepaText(false, Abschnitt.Wert(MeinMandat()), ohne))
         // Nach einem Ladefehler keine Aussage.
         assertNull(KontoLogik.sepaText(false, Abschnitt.Fehler("x"), ohne))
@@ -152,6 +156,36 @@ class KontoLogikTest {
         assertNull(KontoLogik.sepaText(true, egal, beitrag(null)))
         assertNull(KontoLogik.sepaText(true, egal, Abschnitt.Fehler("x")))
         assertEquals("Zahlt Eva · Mandat aktiv", KontoLogik.zahlerText(eva.copy(nachname = "")))
+    }
+
+    /** Z-m (Teil 23): die Marke des Mandats wie MANDATSSTAND (forderungen.ts) und konto/bank im Web. */
+    @Test
+    fun mandatMarke() {
+        assertEquals("Mandat aktiv", KontoLogik.mandatMarke("aktiv"))
+        assertEquals("Mandat gesperrt", KontoLogik.mandatMarke("gesperrt"))
+        assertEquals("Mandat widerrufen", KontoLogik.mandatMarke("widerrufen"))
+        assertEquals("Mandat erloschen", KontoLogik.mandatMarke("erloschen"))
+        // Unbekannter Stand wie beschriftung() im Kern: der Wert selbst, grau.
+        assertEquals("Mandat neu", KontoLogik.mandatMarke("neu"))
+        assertTrue(KontoLogik.mandatAktiv("aktiv"))
+        assertFalse(KontoLogik.mandatAktiv("gesperrt"))
+        // Ein beendetes Mandat zeigt, seit wann (wie "Beendet am" auf konto/bank).
+        val beendet = einMandat().let { it.copy(mandat = it.mandat!!.copy(stand = "widerrufen", beendetAm = "2026-11-15")) }
+        assertEquals("Beendet am" to "15.11.2026", KontoLogik.mandatZeilen(beendet).last())
+    }
+
+    /** Z-n (Teil 23): der Satz zum Einzug nur bei der eigenen Abrechnung mit aktivem Mandat, wie abrechnungFuss in iOS. */
+    @Test
+    fun abrechnungFuss() {
+        val getraenke = "Die Getränke des laufenden Monats kommen mit dem nächsten Einzug."
+        val aktiv = Abschnitt.Wert<MeinMandat?>(einMandat())
+        assertEquals("Der Einzug läuft über dein SEPA-Mandat. $getraenke", KontoLogik.abrechnungFuss(false, aktiv))
+        // Zahlt jemand anderes (gezeigt wird ein Kind), entfaellt der Satz.
+        assertEquals(getraenke, KontoLogik.abrechnungFuss(true, aktiv))
+        val ruht = MeinMandat(mandat = einMandat().mandat!!.copy(stand = "widerrufen"))
+        assertEquals(getraenke, KontoLogik.abrechnungFuss(false, Abschnitt.Wert(ruht)))
+        assertEquals(getraenke, KontoLogik.abrechnungFuss(false, Abschnitt.Wert(MeinMandat())))
+        assertEquals(getraenke, KontoLogik.abrechnungFuss(false, Abschnitt.Fehler("x")))
     }
 
     /** N-a (Teil 22): der Schalter nur fuer ein vertretenes, minderjaehriges Kind, nie fuer sich selbst. */

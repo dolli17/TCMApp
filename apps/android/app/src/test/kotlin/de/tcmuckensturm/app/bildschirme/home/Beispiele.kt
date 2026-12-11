@@ -130,4 +130,32 @@ object Beispiele {
             VertreteneTermine(lina, buchungen = listOf(geschwister), events = listOf(events[1])),
         ),
     )
+
+    /**
+     * Z-i (Teil 23): Kai hat vier Termine, Lina einen spaeteren. Unter der
+     * Karte steht je Kind nur sein naechster; Lina wird nicht verdraengt.
+     */
+    val elternViel = voll.copy(
+        selbstId = "max",
+        vertreten = listOf(
+            VertreteneTermine(
+                kai,
+                buchungen = listOf(
+                    kaiHeute,
+                    kaiHeute.copy(belegungId = "k2", beginn = "2026-09-29T13:00:00Z", ende = "2026-09-29T14:00:00Z"),
+                    kaiHeute.copy(belegungId = "k3", beginn = "2026-09-30T13:00:00Z", ende = "2026-09-30T14:00:00Z"),
+                    kaiHeute.copy(belegungId = "k4", beginn = "2026-10-01T13:00:00Z", ende = "2026-10-01T14:00:00Z"),
+                ),
+            ),
+            VertreteneTermine(
+                lina,
+                buchungen = listOf(
+                    MeineBuchung(
+                        "l1", "2026-10-02T14:00:00Z", "2026-10-02T15:00:00Z", platzName = "Platz 1", artName = "Training",
+                        bucherName = "Lina Muster", binBucher = true,
+                    ),
+                ),
+            ),
+        ),
+    )
 }
