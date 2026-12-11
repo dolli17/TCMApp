@@ -146,6 +146,20 @@ export function parseBasket(raw: string | null | undefined): DrinkBasket {
   return korb;
 }
 
+/**
+ * Der Hinweis unter „Zuletzt“: wie lange sich eine Entnahme selbst
+ * zurücknehmen lässt, mit den Minuten aus getraenkekarte.storno_minuten
+ * (Teil 21, S9). Fehlt der Wert (oder ist er nicht größer als 0), steht der
+ * Satz ohne Zahl da (Teil 23, Z-c), wie in den Apps. Ob eine Entnahme noch
+ * geht, entscheidet je Zeile stornierbar_bis (canVoidSelf).
+ */
+export function entnahmeStornoHinweis(minuten: number | null | undefined): string {
+  const wie = minuten == null || !Number.isFinite(minuten) || minuten <= 0
+    ? "kurz nach dem Eintragen"
+    : minuten === 1 ? "1 Minute lang" : `${minuten} Minuten lang`;
+  return `Eine Entnahme lässt sich ${wie} selbst zurücknehmen. Danach hilft der Vorstand weiter.`;
+}
+
 /** Die Erinnerung, wenn jemand mit vollem Korb geht: "2 Getränke (5,00 €) sind noch nicht eingetragen." */
 export function basketReminder(count: number, totalCents: number): string {
   const was = count === 1 ? "1 Getränk" : `${count} Getränke`;

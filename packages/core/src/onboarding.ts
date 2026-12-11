@@ -10,6 +10,7 @@
  */
 
 import { mandatVorschauLesen, type MandatVorschau } from "./abrechnung";
+import { translateDbError, type PostgresLikeError } from "./errors";
 import { objekt, objektListe, objektOderNull, text, textListe, textOderNull, wahr, type Objekt } from "./geld-leser";
 import type { ProfilFeld } from "./schemas";
 
@@ -177,3 +178,24 @@ export function istMinderjaehrig(
   const tag = Math.min(g.t, letzterTag);
   return h.m < g.m || (h.m === g.m && h.t < tag);
 }
+
+/**
+ * Der Satz, wenn sich kein Mandat erteilen laesst, weil die Lastschrift des
+ * Vereins nicht eingerichtet ist (mandat_vorschau.moeglich = false, kein
+ * Mandatstext). Gilt in allen Faellen, wie in den Apps (Teil 22, N-d;
+ * docs/begriffe.md).
+ */
+export const LASTSCHRIFT_NICHT_EINGERICHTET_TEXT =
+  "Die Lastschrift ist noch nicht eingerichtet. Bitte wende dich an den Vorstand.";
+
+/**
+ * Der Fehlertext von mandat_erteilen fuer Mitglieder (Teil 23, Z-h). Fehlen
+ * die Glaeubigerdaten des Vereins, meldet die Datenbank das mit einem Satz
+ * fuer die Verwaltung; Mitglieder sehen stattdessen
+ * LASTSCHRIFT_NICHT_EINGERICHTET_TEXT. Alles andere wie translateDbError.
+ */
+export function mandatErteilenFehlerText(error: PostgresLikeError | null | undefined): string {
+  if (error?.message?.includes("Gläubigerdaten")) return LASTSCHRIFT_NICHT_EINGERICHTET_TEXT;
+  return translateDbError(error);
+}
+

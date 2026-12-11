@@ -7,7 +7,7 @@ import {
 import { courtStatusAt, type CourtSlot } from "../../courtStatus";
 import { freeGaps, freeSlotsOfDay, occupancyLabel, startInGap, type FreeGap } from "../../freeSlots";
 import {
-  blockingLabel, occupancyKind, sumOpenDrinks, terminNamen, termineImKreis, upcomingBookings,
+  blockingLabel, eventFuerText, occupancyKind, sumOpenDrinks, terminNamen, termineImKreis, upcomingBookings,
   type OccupancyFlags, type TerminPerson,
 } from "../../home";
 import { offenesSpielText } from "../../offeneSpiele";
@@ -23,6 +23,7 @@ export const aufrufe: Record<string, Aufruf> = {
       new Date(i.now as string),
     ),
   terminNamen: (i) => terminNamen(i.t as Parameters<typeof terminNamen>[0]),
+  eventFuerText: (i) => eventFuerText(i.fuer as Parameters<typeof eventFuerText>[0]),
   canStartAt: (i) => canStartAt({ ...(i as Parameters<typeof canStartAt>[0]), ...jetzt(i) }),
   freeCourtsNow: (i) => freeCourtsNow({ ...(i as Parameters<typeof freeCourtsNow>[0]), ...jetzt(i) }),
   freeSlotsOfDay: (i) =>

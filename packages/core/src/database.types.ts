@@ -3676,6 +3676,10 @@ export type Database = {
         Args: { p_gesperrt: boolean; p_person_id: string }
         Returns: undefined
       }
+      personen_anzahl: {
+        Args: { p_filter?: string; p_suche?: string }
+        Returns: number
+      }
       personen_uebersicht: {
         Args: { p_filter?: string; p_limit?: number; p_suche?: string }
         Returns: {

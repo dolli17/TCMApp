@@ -51,6 +51,7 @@ export const RPCS: Record<string, Bereich[]> = {
   entnahme_buchen: ["Getränke"],
   entnahme_stornieren: ["Getränke"],
   getraenkekarte: ["Getränke"],
+  kinderzugang_pausieren: ["Konto"],
   konto_loeschen: ["Konto"],
   konto_loeschen_pruefen: ["Konto"],
   kuendigen: ["Konto"],
@@ -173,7 +174,8 @@ export const KOPF = {
     "Personen auch die, fuer die man zahlt (ich().personen mit art zahler; im Kern abrechnungKopf).",
   ohne:
     "Alle anderen RPCs lesen nur die handelnde Person. mandat_erteilen lehnt den Kopf ab " +
-    "(Fuer Kinder zahlt der Elternteil ueber sein eigenes Mandat).",
+    "(Fuer Kinder zahlt der Elternteil ueber sein eigenes Mandat). kinderzugang_pausieren nimmt das Kind " +
+    "als Parameter p_person_id und laeuft ohne Kopf.",
 };
 
 /** Edge Functions, die die Apps aufrufen (POST mit dem Token des Nutzers). */

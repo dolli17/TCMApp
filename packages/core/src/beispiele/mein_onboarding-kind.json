@@ -1,0 +1,80 @@
+{
+  "personen": [
+    {
+      "id": "00000000-0000-4000-a000-000000000007",
+      "vorname": "Eva",
+      "nachname": "Elternteil",
+      "onboarding_offen": false
+    },
+    {
+      "id": "00000000-0000-4000-a000-000000000014",
+      "vorname": "Ida",
+      "nachname": "Elternteil",
+      "onboarding_offen": true
+    },
+    {
+      "id": "00000000-0000-4000-a000-000000000008",
+      "vorname": "Kai",
+      "nachname": "Elternteil",
+      "onboarding_offen": false
+    },
+    {
+      "id": "00000000-0000-4000-a000-000000000009",
+      "vorname": "Lina",
+      "nachname": "Elternteil",
+      "onboarding_offen": false
+    }
+  ],
+  "schritte": [
+    {
+      "pflicht": true,
+      "erledigt": true,
+      "schluessel": "passwort"
+    },
+    {
+      "pflicht": true,
+      "erledigt": true,
+      "schluessel": "stammdaten"
+    },
+    {
+      "pflicht": true,
+      "erledigt": true,
+      "schluessel": "rechtliches"
+    },
+    {
+      "pflicht": true,
+      "erledigt": false,
+      "schluessel": "notfallkontakt"
+    },
+    {
+      "pflicht": false,
+      "erledigt": true,
+      "schluessel": "einwilligungen"
+    },
+    {
+      "pflicht": false,
+      "erledigt": false,
+      "schluessel": "tennis"
+    },
+    {
+      "pflicht": false,
+      "erledigt": false,
+      "schluessel": "einstellungen"
+    }
+  ],
+  "person_id": "00000000-0000-4000-a000-000000000008",
+  "push_geraet": false,
+  "minderjaehrig": true,
+  "mandat_vorschau": {
+    "inhaber": "Eva Elternteil",
+    "moeglich": true,
+    "mandatstext": "SEPA-Lastschriftmandat (SEPA-Basislastschrift)\n\nZahlungsempfänger: TC Muckensturm e.V.\nGläubiger-Identifikationsnummer: DE13ZZZ00000012345\nMandatsreferenz: wird mit dem Erteilen vergeben\nZahlungsart: Wiederkehrende Zahlungen\n\nIch ermächtige TC Muckensturm e.V., Zahlungen von meinem Konto mittels Lastschrift einzuziehen. Zugleich weise ich mein Kreditinstitut an, die von TC Muckensturm e.V. auf mein Konto gezogenen Lastschriften einzulösen.\n\nHinweis: Ich kann innerhalb von acht Wochen, beginnend mit dem Belastungsdatum, die Erstattung des belasteten Betrages verlangen. Es gelten dabei die mit meinem Kreditinstitut vereinbarten Bedingungen.",
+    "volljaehrig": true,
+    "glaeubiger_id": "DE13ZZZ00000012345",
+    "glaeubiger_name": "TC Muckensturm e.V."
+  },
+  "abgeschlossen_am": "2026-12-11T10:38:43.853416+00:00",
+  "offene_rechtstexte": [],
+  "fehlende_stammdaten": [],
+  "mailbenachrichtigung": null
+}

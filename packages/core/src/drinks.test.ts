@@ -7,6 +7,7 @@ import {
   canVoidSelf,
   changeBasket,
   drinkBatchReport,
+  entnahmeStornoHinweis,
   ENTNAHMEQUELLE,
   GETRAENKEKATEGORIE,
   MAX_DRINK_QUANTITY,
@@ -135,5 +136,24 @@ describe("Getraenke-Korb", () => {
   it("erinnert mit Menge und Betrag", () => {
     expect(basketReminder(1, 250)).toBe(`1 Getränk (${formatCents(250)}) ist noch nicht eingetragen.`);
     expect(basketReminder(3, 650)).toBe(`3 Getränke (${formatCents(650)}) sind noch nicht eingetragen.`);
+  });
+});
+
+describe("entnahmeStornoHinweis (Teil 23, Z-c)", () => {
+  it("mit Minuten aus getraenkekarte.storno_minuten", () => {
+    expect(entnahmeStornoHinweis(15)).toBe(
+      "Eine Entnahme lässt sich 15 Minuten lang selbst zurücknehmen. Danach hilft der Vorstand weiter.",
+    );
+    expect(entnahmeStornoHinweis(1)).toBe(
+      "Eine Entnahme lässt sich 1 Minute lang selbst zurücknehmen. Danach hilft der Vorstand weiter.",
+    );
+  });
+
+  it("ohne Minuten ohne Zahl, wie in den Apps; keine angenommenen 15", () => {
+    const ohne = "Eine Entnahme lässt sich kurz nach dem Eintragen selbst zurücknehmen. Danach hilft der Vorstand weiter.";
+    expect(entnahmeStornoHinweis(null)).toBe(ohne);
+    expect(entnahmeStornoHinweis(undefined)).toBe(ohne);
+    expect(entnahmeStornoHinweis(0)).toBe(ohne);
+    expect(entnahmeStornoHinweis(Number.NaN)).toBe(ohne);
   });
 });

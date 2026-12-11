@@ -1,0 +1,30 @@
+[
+  {
+    "name": "mit Minuten",
+    "input": {
+      "minuten": 15
+    },
+    "output": "Eine Entnahme lässt sich 15 Minuten lang selbst zurücknehmen. Danach hilft der Vorstand weiter."
+  },
+  {
+    "name": "eine Minute",
+    "input": {
+      "minuten": 1
+    },
+    "output": "Eine Entnahme lässt sich 1 Minute lang selbst zurücknehmen. Danach hilft der Vorstand weiter."
+  },
+  {
+    "name": "ohne Minuten",
+    "input": {
+      "minuten": null
+    },
+    "output": "Eine Entnahme lässt sich kurz nach dem Eintragen selbst zurücknehmen. Danach hilft der Vorstand weiter."
+  },
+  {
+    "name": "null Minuten wie ohne",
+    "input": {
+      "minuten": 0
+    },
+    "output": "Eine Entnahme lässt sich kurz nach dem Eintragen selbst zurücknehmen. Danach hilft der Vorstand weiter."
+  }
+]

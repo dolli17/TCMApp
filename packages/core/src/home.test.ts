@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { berlinTime, timeToMinutes } from "./booking";
 import {
+  eventFuerText,
   termineImKreis,
   terminNamen,
   blockingLabel,
@@ -242,5 +243,26 @@ describe("termineImKreis", () => {
   it("ohne andere Personen steht kein Name am Termin", () => {
     expect(terminNamen({ person: ich, auch: [] })).toBeNull();
     expect(terminNamen({ person: kai, auch: [] })).toBe("Kai");
+  });
+});
+
+describe("eventFuerText (Teil 23, Z-d)", () => {
+  const kai = (stand: string | null) => ({ vorname: "Kai", stand });
+  const lina = (stand: string | null) => ({ vorname: "Lina", stand });
+
+  it("je Person der Name, ohne „Angemeldet“", () => {
+    expect(eventFuerText([kai("angemeldet")])).toBe("Kai");
+    expect(eventFuerText([kai("angemeldet"), lina("angemeldet")])).toBe("Kai, Lina");
+  });
+
+  it("Warteliste als Zusatz an der Person, Reihenfolge wie die Liste", () => {
+    expect(eventFuerText([kai("wartend"), lina("angemeldet")])).toBe("Kai (Warteliste), Lina");
+    expect(eventFuerText([lina("angemeldet"), kai("wartend")])).toBe("Lina, Kai (Warteliste)");
+    expect(eventFuerText([kai("wartend"), lina("wartend")])).toBe("Kai (Warteliste), Lina (Warteliste)");
+  });
+
+  it("ohne Personen leer, ein fehlender Stand zählt als angemeldet", () => {
+    expect(eventFuerText([])).toBe("");
+    expect(eventFuerText([kai(null)])).toBe("Kai");
   });
 });

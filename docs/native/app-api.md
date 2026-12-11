@@ -22,7 +22,7 @@ Ein Elternteil handelt für ein vertretenes Kind, indem die App den Kopf `x-tcm-
 
 - Gesetzt wird der Kopf, solange im Umschalter ein Kind gewählt ist. `ich()` läuft immer ohne ihn.
 - Ohne Kopf gilt die angemeldete Person. Mit einer Person, für die man handeln darf, gilt diese. Mit irgendetwas anderem (fremde Person, keine UUID) lehnt die Datenbank ab (`42501`, „Für diese Person darfst du nicht handeln.“). Einen stillen Rückfall auf die eigene Person gibt es nicht.
-- Wirkung hat der Kopf nur bei den RPCs mit „ja“ in der Spalte „Kopf“ unten. Alle anderen lesen nur die angemeldete Person. `mein_beitrag` und `meine_forderungen` nehmen außer den vertretenen Personen auch die, für die man zahlt (`art` `zahler`, `private.abrechnung_fuer`); den Kopf dafür baut `abrechnungKopf` in `ich.ts`, für alle anderen `handelnKopf`. `mandat_erteilen` lehnt den Kopf ab: Für Kinder zahlt der Elternteil über sein eigenes Mandat.
+- Wirkung hat der Kopf nur bei den RPCs mit „ja“ in der Spalte „Kopf“ unten. Alle anderen lesen nur die angemeldete Person. `mein_beitrag` und `meine_forderungen` nehmen außer den vertretenen Personen auch die, für die man zahlt (`art` `zahler`, `private.abrechnung_fuer`); den Kopf dafür baut `abrechnungKopf` in `ich.ts`, für alle anderen `handelnKopf`. `mandat_erteilen` lehnt den Kopf ab: Für Kinder zahlt der Elternteil über sein eigenes Mandat. `kinderzugang_pausieren` läuft ohne Kopf, das Kind steht im Parameter `p_person_id`.
 - Minderjährige mit eigenem Zugang dürfen nur, was `minderjaehrige.erlaubt` freigibt (`plaetze_buchen`, `getraenke`, `veranstaltungen`).
 
 ## Fehler
@@ -126,6 +126,7 @@ Die Spalte „Auch in“ nennt weitere Bereiche der App, „Kopf“ sagt, ob `x-
 
 | RPC | Parameter | Rückgabe | Auch in | Kopf | Hinweise |
 |---|---|---|---|---|---|
+| `kinderzugang_pausieren` | `p_person_id`, `p_pausiert` | – | – | – | Ein Elternteil pausiert den Zugang eines vertretenen minderjährigen Kindes oder gibt ihn wieder frei. Ohne Kopf: Das Kind steht im Parameter. Fehler: „Den eigenen Zugang pausiert der Elternteil.“, „Für diese Person darfst du nicht handeln.“ (`42501`), „Pausieren lässt sich nur der Zugang einer minderjährigen Person.“. Seit Teil 23 im Vertrag (Teil 21, S2). |
 | `konto_loeschen` | `p_bestaetigung` | – | – | ja | Die Person löscht selbst; vorher `konto_loeschen_pruefen`. |
 | `konto_loeschen_pruefen` | – | Liste von string | – | ja | Liste der Gründe, die dagegen sprechen; leer heißt: löschen geht. |
 | `kuendigen` | `p_grund?` | – | – | ja | Kündigung der betroffenen Person zum Ende der Frist; der Vorstand bestätigt sie. Seit Teil 21 im Vertrag. |

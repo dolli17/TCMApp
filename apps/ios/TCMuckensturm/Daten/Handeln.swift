@@ -173,8 +173,8 @@ final class Handeln {
 
     /**
      * Ruft die App auf, stehen aber (noch) nicht in app-api.json. Alle ohne
-     * Kopf. kinderzugang_pausieren (Teil 21, S2) nimmt die Person als
-     * Parameter; nachzutragen im naechsten Kern-Paket (PR, "Fehlt").
+     * Kopf. Seit Teil 23 (Z-e) leer: kinderzugang_pausieren steht im Vertrag,
+     * ohne Kopf, mit der Person als Parameter.
      */
-    nonisolated static let nichtImVertrag: Set<String> = ["kinderzugang_pausieren"]
+    nonisolated static let nichtImVertrag: Set<String> = []
 }

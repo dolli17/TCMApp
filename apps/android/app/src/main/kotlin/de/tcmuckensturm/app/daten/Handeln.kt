@@ -200,10 +200,9 @@ class Handeln(private val speicher: HandelnSpeicher? = null) {
 
         /**
          * Ruft die App ohne Kopf auf, stehen aber (noch) nicht in app-api.json
-         * (PR, "Fehlt"): kinderzugang_pausieren (Teil 21, S2). Das Kind
-         * kommt als Parameter, der Kopf wirkt dort nicht (handelnde_person liest
-         * nur die Anmeldung).
+         * (PR, "Fehlt"). Seit Teil 23 (Z-e) leer: kinderzugang_pausieren steht
+         * im Vertrag, ohne Kopf, das Kind kommt als Parameter.
          */
-        val OHNE_KOPF_NICHT_IM_VERTRAG: Set<String> = setOf("kinderzugang_pausieren")
+        val OHNE_KOPF_NICHT_IM_VERTRAG: Set<String> = emptySet()
     }
 }

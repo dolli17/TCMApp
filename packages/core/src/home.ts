@@ -85,6 +85,16 @@ export function terminNamen(t: { person: TerminPerson; auch: readonly TerminPers
 }
 
 /**
+ * Die Marke einer Veranstaltung, zu der Vertretene angemeldet sind (Teil 23,
+ * Z-d): je Person der Vorname, bei Warteliste mit Zusatz, in der Reihenfolge
+ * der Liste: "Kai (Warteliste), Lina". Wortlaut wie Android
+ * (HomeLogik.eventFuerText).
+ */
+export function eventFuerText(fuer: readonly { vorname: string; stand: string | null | undefined }[]): string {
+  return fuer.map((p) => (p.stand === "wartend" ? `${p.vorname} (Warteliste)` : p.vorname)).join(", ");
+}
+
+/**
  * Die Zeile ueber der Uhrzeit einer Terminkarte.
  *
  * Heute: wie lange noch ("Heute · in 3 Stunden", "Heute · läuft gerade").
