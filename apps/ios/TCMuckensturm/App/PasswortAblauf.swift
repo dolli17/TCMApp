@@ -87,9 +87,9 @@ enum PasswortAblauf {
      * Was beim Oeffnen eines Links geschieht.
      *
      * Ein token_hash verraet nicht, zu welchem Konto er gehoert. Ist jemand
-     * angemeldet, fragt die App deshalb immer. Beim Fragment steht die
-     * Nutzer-ID im Token: gehoert es zum angemeldeten Konto, gibt es nichts zu
-     * fragen und nichts abzumelden.
+     * angemeldet, fragt die App deshalb immer. Beim Fragment ebenso: Die
+     * Nutzer-ID darin ist ungeprueft, ein Angreifer kann die des Opfers
+     * hineinschreiben (Security-Audit).
      */
     static func beimOeffnen(_ link: LinkInhalt, angemeldet: AngemeldetesKonto?) -> Schritt {
         switch link {
@@ -97,14 +97,8 @@ enum PasswortAblauf {
             return .fehler(PasswortTexte.abgelaufen)
         case .ohne:
             return angemeldet == nil ? .fehler(PasswortTexte.ohneToken) : .eigenesKonto
-        case .token:
+        case .token, .fragment:
             guard let angemeldet else { return .einloesen(abmelden: false) }
-            return .rueckfrage(email: angemeldet.email)
-        case let .fragment(accessToken, _):
-            guard let angemeldet else { return .einloesen(abmelden: false) }
-            if Passwortlink.nutzerID(ausToken: accessToken) == angemeldet.nutzerID {
-                return .einloesen(abmelden: false)
-            }
             return .rueckfrage(email: angemeldet.email)
         }
     }

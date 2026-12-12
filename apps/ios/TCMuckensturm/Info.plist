@@ -24,7 +24,7 @@
 	<string>$(MARKETING_VERSION)</string>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
-	<!-- Rueckfall fuer Links aus der E-Mail (tcm://passwort-setzen); vorrangig sind Universal Links. -->
+	<!-- Eigenes Schema fuer Widgets; Links aus der E-Mail nur in "Lokal" (tcmlokal://), sonst Universal Links. -->
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>

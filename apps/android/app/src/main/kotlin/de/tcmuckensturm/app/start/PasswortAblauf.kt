@@ -92,20 +92,15 @@ object PasswortAblauf {
      * Was beim Oeffnen eines Links geschieht.
      *
      * Ein token_hash verraet nicht, zu welchem Konto er gehoert. Ist jemand
-     * angemeldet, fragt die App deshalb immer. Beim Fragment steht die
-     * Nutzer-ID im Token: gehoert es zum angemeldeten Konto, gibt es nichts zu
-     * fragen und nichts abzumelden.
+     * angemeldet, fragt die App deshalb immer. Beim Fragment ebenso: Die
+     * Nutzer-ID darin ist ungeprueft, ein Angreifer kann die des Opfers
+     * hineinschreiben (Security-Audit).
      */
     fun beimOeffnen(link: LinkInhalt, angemeldet: AngemeldetesKonto?): Schritt = when (link) {
         LinkInhalt.Ungueltig -> Schritt.Fehler(PasswortTexte.ABGELAUFEN)
         LinkInhalt.Ohne -> if (angemeldet == null) Schritt.Fehler(PasswortTexte.OHNE_TOKEN) else Schritt.EigenesKonto
-        is LinkInhalt.Token ->
+        is LinkInhalt.Token, is LinkInhalt.Fragment ->
             if (angemeldet == null) Schritt.Einloesen(abmelden = false) else Schritt.Rueckfrage(angemeldet.email)
-        is LinkInhalt.Fragment -> when {
-            angemeldet == null -> Schritt.Einloesen(abmelden = false)
-            Passwortlink.nutzerIdAusToken(link.accessToken) == angemeldet.nutzerId -> Schritt.Einloesen(abmelden = false)
-            else -> Schritt.Rueckfrage(angemeldet.email)
-        }
     }
 
     /** Nach "Fortfahren" in der Rueckfrage. */

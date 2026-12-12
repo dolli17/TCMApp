@@ -76,13 +76,16 @@ final class PasswortAblaufTests: XCTestCase {
         )
     }
 
-    func testFragmentFuersEigeneKontoOhneRueckfrage() {
+    /// Das sub im Fragment ist ungeprueft: Wer einen Link baut, kann die Nutzer-ID des
+    /// Opfers hineinschreiben. Ohne Rueckfrage uebernaehme die App still die Sitzung
+    /// des Angreifers (Security-Audit).
+    func testFragmentMitPassenderNutzerIDFragtTrotzdem() {
         XCTAssertEqual(
             PasswortAblauf.beimOeffnen(
                 .fragment(accessToken: token(sub: "4F1C0B7E-0000-4000-8000-000000000001"), refreshToken: "r"),
                 angemeldet: ich
             ),
-            .einloesen(abmelden: false)
+            .rueckfrage(email: "ich@beispiel.de")
         )
     }
 
