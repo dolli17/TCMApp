@@ -14,8 +14,11 @@
  * ueberall gemeinsam weg (docs/goLive.md).
  *
  * Der Link kommt als Universal Link (https://app.…/passwort-setzen,
- * https://dev.…/passwort-setzen) oder ueber das eigene Schema
- * (tcm://passwort-setzen, tcmdev://, tcmlokal://).
+ * https://dev.…/passwort-setzen). Nur die Konfiguration "Lokal", die keine
+ * Webadresse hat, nimmt ihn auch ueber ihr Schema an (tcmlokal://). Die
+ * Schemata von Prod und Dev (tcm, tcmdev) kann jede andere App ebenfalls
+ * anmelden; ueber sie laeuft deshalb kein Link mit Token oder Sitzung
+ * (Security-Audit). Fuer Widgets bleiben sie angemeldet.
  */
 
 import Foundation
@@ -36,8 +39,9 @@ enum LinkInhalt: Equatable, Sendable {
 enum Passwortlink {
     /// Die Webadressen, unter denen die App Universal Links annimmt (wie die Entitlements).
     static let hosts: Set<String> = ["app.tennisclub-muckensturm.de", "dev.tennisclub-muckensturm.de"]
-    /// Die eigenen Schemata aller Konfigurationen (Prod, Dev, Lokal).
-    static let schemata: Set<String> = ["tcm", "tcmdev", "tcmlokal"]
+    /// Die Schemata, ueber die ein Passwort-Link kommen darf: nur das der
+    /// Konfiguration "Lokal". tcm und tcmdev fehlen mit Absicht (siehe oben).
+    static let schemata: Set<String> = ["tcmlokal"]
 
     static let pfad = "passwort-setzen"
 
@@ -53,7 +57,7 @@ enum Passwortlink {
             return teile == [pfad]
         }
         guard schemata.contains(schema) else { return false }
-        // tcm://passwort-setzen (Host) oder tcm:///passwort-setzen (Pfad)
+        // tcmlokal://passwort-setzen (Host) oder tcmlokal:///passwort-setzen (Pfad)
         if let host = url.host(), !host.isEmpty { return host == pfad && teile.isEmpty }
         return teile == [pfad]
     }
@@ -108,23 +112,6 @@ enum Passwortlink {
     private static func dekodiert(_ teil: Substring) -> String {
         let mitLeerzeichen = teil.replacingOccurrences(of: "+", with: " ")
         return mitLeerzeichen.removingPercentEncoding ?? mitLeerzeichen
-    }
-
-    /**
-     * Die Nutzer-ID (sub) aus einem Access Token, ungeprueft - nur um zu
-     * sehen, ob ein Fragment-Link zum schon angemeldeten Konto gehoert. Ob das
-     * Token gilt, entscheidet erst Supabase beim Einloesen.
-     */
-    static func nutzerID(ausToken token: String) -> String? {
-        let teile = token.split(separator: ".", omittingEmptySubsequences: false)
-        guard teile.count == 3 else { return nil }
-        var base64 = teile[1].replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
-        while base64.count % 4 != 0 { base64.append("=") }
-        guard let daten = Data(base64Encoded: base64),
-              let inhalt = try? JSONSerialization.jsonObject(with: daten) as? [String: Any],
-              let sub = inhalt["sub"] as? String, !sub.isEmpty
-        else { return nil }
-        return sub.lowercased()
     }
 }
 

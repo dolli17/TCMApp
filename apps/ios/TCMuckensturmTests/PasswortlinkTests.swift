@@ -48,7 +48,7 @@ final class PasswortlinkTests: XCTestCase {
 
     func testLiestDasFragmentAusDemEigenenSchema() {
         XCTAssertEqual(
-            link("tcm://passwort-setzen#access_token=a&refresh_token=r"),
+            link("tcmlokal://passwort-setzen#access_token=a&refresh_token=r"),
             .fragment(accessToken: "a", refreshToken: "r")
         )
     }
@@ -61,11 +61,11 @@ final class PasswortlinkTests: XCTestCase {
     }
 
     func testEinFragmentOhneRefreshTokenReichtNicht() {
-        XCTAssertEqual(link("tcm://passwort-setzen#access_token=a"), .ohne)
+        XCTAssertEqual(link("tcmlokal://passwort-setzen#access_token=a"), .ohne)
     }
 
     func testMeldetEinenFehlerImFragmentAlsUngueltig() {
-        XCTAssertEqual(link("tcm://passwort-setzen#error=access_denied&error_code=otp_expired"), .ungueltig)
+        XCTAssertEqual(link("tcmlokal://passwort-setzen#error=access_denied&error_code=otp_expired"), .ungueltig)
     }
 
     func testOhneParameterKeinLink() {
@@ -75,17 +75,29 @@ final class PasswortlinkTests: XCTestCase {
 
     // MARK: - Welche Adressen die App annimmt
 
-    func testNimmtBeideWebadressenUndAlleSchemataAn() {
+    func testNimmtBeideWebadressenUndDasLokaleSchemaAn() {
         for adresse in [
             "https://app.tennisclub-muckensturm.de/passwort-setzen?token_hash=h&type=recovery",
             "https://dev.tennisclub-muckensturm.de/passwort-setzen?token_hash=h&type=recovery",
             "https://dev.tennisclub-muckensturm.de/passwort-setzen/?token_hash=h&type=recovery",
-            "tcm://passwort-setzen?token_hash=h&type=recovery",
-            "tcmdev://passwort-setzen?token_hash=h&type=recovery",
             "tcmlokal://passwort-setzen?token_hash=h&type=recovery",
-            "tcm:///passwort-setzen?token_hash=h&type=recovery",
+            "tcmlokal:///passwort-setzen?token_hash=h&type=recovery",
         ] {
             XCTAssertEqual(link(adresse), .token(tokenHash: "h", typ: .recovery), adresse)
+        }
+    }
+
+    /// Die Schemata von Prod und Dev kann jede andere App auch anmelden. Ueber sie
+    /// darf kein Link mit Token oder Sitzung laufen (Security-Audit, tcm://).
+    func testSchemataVonProdUndDevTragenKeinenPasswortLink() {
+        for adresse in [
+            "tcm://passwort-setzen?token_hash=h&type=recovery",
+            "tcm:///passwort-setzen?token_hash=h&type=recovery",
+            "tcmdev://passwort-setzen?token_hash=h&type=invite",
+            "tcm://passwort-setzen#access_token=a&refresh_token=r",
+            "TCM://passwort-setzen?token_hash=h&type=recovery",
+        ] {
+            XCTAssertNil(link(adresse), adresse)
         }
     }
 
@@ -107,22 +119,6 @@ final class PasswortlinkTests: XCTestCase {
     func testParameterDekodierenWieURLSearchParams() {
         XCTAssertEqual(Passwortlink.parameter("a=x+y&b=%2B%26&c&a=zweiter"), ["a": "x y", "b": "+&", "c": ""])
         XCTAssertEqual(Passwortlink.parameter(nil), [:])
-    }
-
-    // MARK: - Nutzer-ID aus dem Token
-
-    func testNutzerIDAusDemToken() {
-        // {"sub":"4F1C0B7E-0000-4000-8000-000000000001","email":"a@b.de"} base64url, ohne Polsterung
-        let nutzlast = Data(#"{"sub":"4F1C0B7E-0000-4000-8000-000000000001","email":"a@b.de"}"#.utf8)
-            .base64EncodedString()
-            .replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_")
-            .replacingOccurrences(of: "=", with: "")
-        XCTAssertEqual(
-            Passwortlink.nutzerID(ausToken: "kopf.\(nutzlast).signatur"),
-            "4f1c0b7e-0000-4000-8000-000000000001"
-        )
-        XCTAssertNil(Passwortlink.nutzerID(ausToken: "kein-token"))
-        XCTAssertNil(Passwortlink.nutzerID(ausToken: "a.b.c"))
     }
 
     // MARK: - mitFrist

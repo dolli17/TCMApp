@@ -15,19 +15,18 @@
  * ueberall gemeinsam weg (docs/goLive.md).
  *
  * Der Link kommt als App Link (https://app.…/passwort-setzen,
- * https://dev.…/passwort-setzen) oder ueber das eigene Schema
- * (tcm://passwort-setzen, tcmdev://, tcmlokal://). Reines Kotlin mit
- * java.net.URI, damit es ohne Geraet testbar ist.
+ * https://dev.…/passwort-setzen). Nur die lokale Variante, die keine
+ * Webadresse hat, nimmt ihn auch ueber ihr Schema an (tcmlokal://). Die
+ * Schemata von Prod und Dev (tcm, tcmdev) kann jede andere App auf dem Geraet
+ * ebenfalls anmelden; ueber sie laeuft deshalb kein Link mit Token oder
+ * Sitzung (Security-Audit). Fuer Widgets bleiben sie angemeldet. Reines
+ * Kotlin mit java.net.URI, damit es ohne Geraet testbar ist.
  */
 
 package de.tcmuckensturm.app.start
 
 import java.net.URI
 import java.net.URLDecoder
-import java.util.Base64
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.jsonObject
 
 /** Nur diese beiden Mails fuehren nach passwort-setzen. */
 enum class LinkTyp(val wert: String) {
@@ -46,8 +45,11 @@ object Passwortlink {
     /** Die Webadressen, unter denen die App App Links annimmt (wie im Manifest). */
     val hosts = setOf("app.tennisclub-muckensturm.de", "dev.tennisclub-muckensturm.de")
 
-    /** Die eigenen Schemata aller Varianten (prod, dev, lokal). */
-    val schemata = setOf("tcm", "tcmdev", "tcmlokal")
+    /**
+     * Die Schemata, ueber die ein Passwort-Link kommen darf: nur das der
+     * lokalen Variante. tcm und tcmdev fehlen mit Absicht (siehe oben).
+     */
+    val schemata = setOf("tcmlokal")
 
     const val PFAD = "passwort-setzen"
 
@@ -67,7 +69,7 @@ object Passwortlink {
             return host in hosts && teile == listOf(PFAD)
         }
         if (schema !in schemata) return false
-        // tcm://passwort-setzen (Host) oder tcm:///passwort-setzen (Pfad)
+        // tcmlokal://passwort-setzen (Host) oder tcmlokal:///passwort-setzen (Pfad)
         val host = uri.host
         if (!host.isNullOrEmpty()) return host == PFAD && teile.isEmpty()
         return teile == listOf(PFAD)
@@ -116,19 +118,4 @@ object Passwortlink {
 
     private fun dekodiert(teil: String): String =
         runCatching { URLDecoder.decode(teil, "UTF-8") }.getOrElse { teil.replace('+', ' ') }
-
-    /**
-     * Die Nutzer-ID (sub) aus einem Access Token, ungeprueft - nur um zu
-     * sehen, ob ein Fragment-Link zum schon angemeldeten Konto gehoert. Ob das
-     * Token gilt, entscheidet erst Supabase beim Einloesen.
-     */
-    fun nutzerIdAusToken(token: String): String? {
-        val teile = token.split(".")
-        if (teile.size != 3) return null
-        return runCatching {
-            val inhalt = String(Base64.getUrlDecoder().decode(teile[1]), Charsets.UTF_8)
-            val sub = Json.parseToJsonElement(inhalt).jsonObject["sub"] as? JsonPrimitive
-            sub?.takeIf { it.isString && it.content.isNotEmpty() }?.content?.lowercase()
-        }.getOrNull()
-    }
 }

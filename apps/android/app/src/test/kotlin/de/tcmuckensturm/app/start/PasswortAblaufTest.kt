@@ -75,10 +75,15 @@ class PasswortAblaufTest {
         )
     }
 
+    /**
+     * Das sub im Fragment ist ungeprueft: Wer einen Link baut, kann die
+     * Nutzer-ID des Opfers hineinschreiben. Ohne Rueckfrage uebernaehme die
+     * App dann still die Sitzung des Angreifers (Security-Audit).
+     */
     @Test
-    fun fragmentFuersEigeneKontoOhneRueckfrage() {
-        val eigen = LinkInhalt.Fragment(token("4F1C0B7E-0000-4000-8000-000000000001"), "r")
-        assertEquals(PasswortAblauf.Schritt.Einloesen(abmelden = false), PasswortAblauf.beimOeffnen(eigen, ich))
+    fun fragmentMitPassenderNutzerIdFragtTrotzdem() {
+        val gefaelscht = LinkInhalt.Fragment(token("4F1C0B7E-0000-4000-8000-000000000001"), "r")
+        assertEquals(PasswortAblauf.Schritt.Rueckfrage("ich@tcm.local"), PasswortAblauf.beimOeffnen(gefaelscht, ich))
     }
 
     @Test

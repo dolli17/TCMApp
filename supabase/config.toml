@@ -171,10 +171,11 @@ additional_redirect_urls = [
   "http://127.0.0.1:3000/passwort-setzen",
   "http://localhost:3000/login",
   "http://127.0.0.1:3000/login",
-  # Die Prod-App (iOS und Android, URL-Schema tcm). Muss fuer die Cloud
-  # zusaetzlich im Dashboard unter "Redirect URLs" stehen.
-  "tcm://passwort-setzen",
-  # Die native iOS-App in der Konfiguration "Lokal" (apps/ios, eigenes Schema).
+  # Prod- und Dev-App nehmen Links nur als Universal Link bzw. App Link an
+  # (https://…/passwort-setzen). tcm:// und tcmdev:// gehoeren nicht hierher und
+  # nicht ins Dashboard: Jede andere App kann diese Schemata anmelden und
+  # bekaeme sonst den Link mit Token (Security-Audit).
+  # Die nativen Apps in der Variante "Lokal" (ohne Webadresse, eigenes Schema).
   "tcmlokal://passwort-setzen",
 ]
 # How long tokens are valid for, in seconds. Defaults to 3600 (1 hour), maximum 604,800 (1 week).

@@ -171,8 +171,10 @@ Wie `apps/mobile/app/passwort-vergessen.tsx` und `passwort-setzen.tsx`, Texte wo
   Auth nur für Adressen, die es gibt. Das Ziel muss in der **Redirect-Allowlist** des
   Supabase-Projekts stehen (lokal: `supabase/config.toml`, Cloud: Dashboard).
 - **Link** (`App/Passwortlink.swift`, reine Funktion): angenommen werden
-  `https://app.tennisclub-muckensturm.de/passwort-setzen…`, `https://dev.…/passwort-setzen…` und als
-  Rückfall `tcm://`, `tcmdev://`, `tcmlokal://passwort-setzen`. Ausgewertet wie `passwortlink.ts`:
+  `https://app.tennisclub-muckensturm.de/passwort-setzen…`, `https://dev.…/passwort-setzen…` und nur
+  in `Lokal` (ohne SITE_URL) `tcmlokal://passwort-setzen`. Über `tcm://` und `tcmdev://` nimmt die App
+  keinen Passwort-Link an: Diese Schemata kann jede andere App auch anmelden, der Link mit Token
+  landete womöglich dort (Security-Audit). Ausgewertet wie `passwortlink.ts`:
   `?token_hash=…&type=invite|recovery`, übergangsweise die Sitzung im Fragment (S20), Fehler im Link.
   Universal Links brauchen die `apple-app-site-association` im Web (Spur N3).
 - **Einlösen und setzen** (`App/Sitzung.swift`, `App/PasswortAblauf.swift`,
@@ -184,7 +186,8 @@ Wie `apps/mobile/app/passwort-vergessen.tsx` und `passwort-setzen.tsx`, Texte wo
   fragt „Du bist als … angemeldet. Mit diesem Link meldest du dich ab und setzt das Passwort für ein
   anderes Konto. Fortfahren?“. Abbrechen verwirft den Link, Fortfahren meldet über
   `Sitzung.abmelden()` ab. Ein `token_hash` verrät das Konto nicht, deshalb fragt die App bei jeder
-  bestehenden Anmeldung; ein Fragment-Link fürs eigene Konto geht ohne Rückfrage durch.
+  bestehenden Anmeldung. Beim Fragment-Link ebenso: Die Nutzer-ID darin ist ungeprüft, ein Angreifer
+  kann die des Opfers hineinschreiben.
 - Der Client nutzt `flowType: .implicit` wie supabase-js in der Expo-App. Mit PKCE (Vorgabe von
   supabase-swift) hinge der Link an einem Schlüssel auf dem anfordernden Gerät.
 
