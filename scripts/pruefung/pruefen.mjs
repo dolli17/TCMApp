@@ -423,7 +423,6 @@ async function haupt() {
       // nur den Grund des Prüfers, der zuerst am Limit war.
       if (ergebnis.mensch) {
         const kopf = `## Prüfung (${NAME}): ${ergebnis.titel}`;
-        const { daten: kommentare } = await gh("GET", `repos/${REPO}/issues/${pr.number}/comments?per_page=100`);
         if (!hatLabel) await schreibe("POST", `repos/${REPO}/issues/${pr.number}/labels`, { labels: [LABEL_MENSCH] });
         if (!kommentare.some((k) => k.body?.startsWith(kopf))) {
           await schreibe("POST", `repos/${REPO}/issues/${pr.number}/comments`, { body: `${kopf}\n\n${text}` });

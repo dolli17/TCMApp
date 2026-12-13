@@ -384,7 +384,7 @@ Geprüft und verworfen wurde der schrittweise Umbau auf `main` mit einer Überga
 ### Branch
 
 - Gearbeitet wird auf dem Branch **`umbau`**, abgezweigt von `main`. Jedes Arbeitspaket ist ein PR nach `umbau`.
-- `main` und Dev bleiben auf dem alten Stand und ruhen. Die stündliche Routine pausiert so lange.
+- `main` und Dev bleiben auf dem alten Stand und ruhen.
 - Am Ende geht ein PR von `umbau` nach `main`. Er durchläuft die volle CI mit E2E. Danach wird Dev neu aufgesetzt.
 
 ### Phasen
