@@ -1,0 +1,93 @@
+# Startet den lokalen Supabase-Stack im Runner, mit den Docker-Images aus dem
+# Actions-Cache statt aus der Registry.
+#
+# Die CLI zieht ihre Images von public.ecr.aws (Ausweich: ghcr.io, Docker Hub).
+# Ohne Anmeldung sperrt ECR Public bei Last mit "error from registry: Rate
+# exceeded" (Lauf 49118264539, 13.12.2026), dann startet der Stack nicht.
+# Deshalb:
+#   1. Ist der Cache warm, lädt "docker load" die Images; die CLI zieht nur,
+#      was fehlt, also nichts.
+#   2. Ist er kalt, zieht die CLI wie bisher. Scheitert das an einer Sperre,
+#      wiederholt scripts/ci/bei-sperre-wiederholen.sh den Start mit Wartezeit.
+#   3. Am Ende des Jobs legt ../supabase-images-sichern die Images in den Cache.
+#
+# Der Schlüssel hängt an der Version der CLI (sie bestimmt die Tags der Images),
+# an supabase/config.toml (etwa die Postgres-Version) und an der Liste der
+# ausgelassenen Dienste. Ein Update der CLI legt damit einen neuen Cache an.
+# Braucht pnpm install vorher.
+
+name: Supabase starten (Images aus dem Cache)
+description: Lädt die Docker-Images der Supabase-CLI aus dem Cache und startet den Stack, mit Wiederholung bei einer Sperre der Registry.
+
+inputs:
+  kennung:
+    description: Name des Jobs im Schlüssel (verify, e2e). Jeder Job braucht andere Images.
+    required: true
+  ausnahmen:
+    description: Dienste, die nicht starten (für "supabase start -x").
+    required: true
+  nur-nachsehen:
+    description: "'true': bei einem Treffer nichts laden und nichts starten (für cache-waermen.yml)"
+    default: 'false'
+
+outputs:
+  schluessel:
+    description: Schlüssel des Caches, für ../supabase-images-sichern
+    value: ${{ steps.schluessel.outputs.schluessel }}
+  treffer:
+    description: "'true', wenn die Images aus dem Cache kamen"
+    value: ${{ steps.cache.outputs.cache-hit }}
+
+runs:
+  using: composite
+  steps:
+    - name: Schlüssel des Image-Caches
+      id: schluessel
+      shell: bash
+      env:
+        KENNUNG: ${{ inputs.kennung }}
+        AUSNAHMEN: ${{ inputs.ausnahmen }}
+        KONFIG: ${{ hashFiles('supabase/config.toml') }}
+      run: |
+        VERSION="$(pnpm exec supabase --version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1)"
+        [ -n "$VERSION" ] || { echo "::error::Version der Supabase-CLI nicht lesbar."; exit 1; }
+        LISTE="$(printf '%s' "$AUSNAHMEN" | sha256sum | cut -c1-8)"
+        SCHLUESSEL="supabase-images-$KENNUNG-$RUNNER_OS-cli$VERSION-${KONFIG:0:12}-$LISTE"
+        echo "Supabase-CLI $VERSION, Schlüssel $SCHLUESSEL"
+        echo "schluessel=$SCHLUESSEL" >> "$GITHUB_OUTPUT"
+
+    - name: Images aus dem Cache holen
+      id: cache
+      uses: actions/cache/restore@v6
+      with:
+        path: ${{ runner.temp }}/supabase-images.tar.zst
+        key: ${{ steps.schluessel.outputs.schluessel }}
+        lookup-only: ${{ inputs.nur-nachsehen }}
+
+    - name: Images laden
+      if: steps.cache.outputs.cache-hit == 'true' && inputs.nur-nachsehen != 'true'
+      shell: bash
+      run: |
+        DATEI="$RUNNER_TEMP/supabase-images.tar.zst"
+        echo "Aus dem Cache: $(du -h "$DATEI" | cut -f1)"
+        zstd -dc "$DATEI" | docker load
+        rm -f "$DATEI"
+
+    - name: Stack starten
+      if: steps.cache.outputs.cache-hit != 'true' || inputs.nur-nachsehen != 'true'
+      shell: bash
+      env:
+        AUSNAHMEN: ${{ inputs.ausnahmen }}
+      run: |
+        bilder() { docker images --format '{{.Repository}}:{{.Tag}}' | grep -E '(^|/)supabase/' | sort; }
+        bilder > "$RUNNER_TEMP/images-vorher.txt"
+        bash scripts/ci/bei-sperre-wiederholen.sh docker \
+          --aufraeumen "pnpm exec supabase stop --no-backup" \
+          -- pnpm exec supabase start -x "$AUSNAHMEN"
+        GEZOGEN="$(bilder | comm -13 "$RUNNER_TEMP/images-vorher.txt" -)"
+        if [ -z "$GEZOGEN" ]; then
+          echo "Kein Image aus der Registry gezogen, alle kamen aus dem Cache."
+        else
+          echo "Aus der Registry gezogen:"
+          echo "$GEZOGEN"
+        fi

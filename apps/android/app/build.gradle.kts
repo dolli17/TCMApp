@@ -186,6 +186,31 @@ androidComponents {
     }
 }
 
+// Robolectric lädt seine Android-Laufzeit (rund 200 MB) sonst erst im Test selbst von
+// Maven Central, ohne Wiederholung und an Gradles Cache vorbei; eine Sperre (HTTP 429)
+// lässt dann Dutzende Tests scheitern. So löst Gradle das Jar wie jede Abhängigkeit auf
+// (Cache, Wiederholung), legt es unter build/robolectric ab, und Robolectric bleibt
+// offline (https://robolectric.org/configuring/, robolectric.offline und
+// robolectric.dependency.dir). Erwartet wird dort <artifactId>-<version>.jar.
+val robolectricLaufzeit by configurations.creating {
+    isCanBeConsumed = false
+    isTransitive = false
+}
+dependencies {
+    robolectricLaufzeit(libs.robolectric.android.all)
+}
+val robolectricVerzeichnis = layout.buildDirectory.dir("robolectric")
+val robolectricLaden by tasks.registering(Sync::class) {
+    description = "Legt die Android-Laufzeit für Robolectric nach build/robolectric."
+    from(robolectricLaufzeit)
+    into(robolectricVerzeichnis)
+}
+tasks.withType<Test>().configureEach {
+    inputs.files(robolectricLaden).withPropertyName("robolectricLaufzeit").withNormalizer(ClasspathNormalizer::class.java)
+    systemProperty("robolectric.offline", "true")
+    systemProperty("robolectric.dependency.dir", robolectricVerzeichnis.get().asFile.absolutePath)
+}
+
 roborazzi {
     // captureRoboImage("<name>.png") legt die Bilder hier ab (README, Screenshots).
     outputDir.set(file("../docs"))
