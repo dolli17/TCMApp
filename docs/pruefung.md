@@ -1,6 +1,6 @@
 # Prüfung von Pull Requests
 
-Stand 13.12.2026. Jeder PR nach `main` bekommt nach der grünen CI zwei unabhängige Prüfungen mit verschiedenen Modellen: Claude (Check `pruefung`) und Gemini (Check `pruefung-gemini`), beide auf dem Kopf-Commit. Pflicht im Ruleset ist nur `pruefung`: Ohne „success“ von Claude geht kein Merge. `pruefung-gemini` ist eine zweite Meinung und keine Pflicht (Entscheidung vom 13.12.2026), weil die API von Gemini zeitweise ausfallen kann und dann jeden PR sperren würde. Mit eingeschaltetem Auto-Merge mergt GitHub den PR von selbst; Lucas sieht nur noch die roten PRs (Leitplanken, Migrationen, Features, große PRs) und die Fälle, in denen ein Prüfer nach drei Runden nicht weiterkommt.
+Stand 13.12.2026. Jeder PR nach `main` bekommt nach der grünen CI zwei unabhängige Prüfungen mit verschiedenen Modellen: Claude (Check `pruefung`) und Gemini (Check `pruefung-gemini`), beide auf dem Kopf-Commit. Beide sind im Ruleset Pflicht: Ein blockierender Befund eines der beiden sperrt den Merge. Ist Gemini nicht erreichbar, sperrt das nicht (siehe „Ausfall von Gemini“). Mit eingeschaltetem Auto-Merge mergt GitHub den PR von selbst; Lucas sieht nur noch die roten PRs (Leitplanken, Migrationen, Features, große PRs) und die Fälle, in denen ein Prüfer nach drei Runden nicht weiterkommt.
 
 ## Warum so
 
@@ -26,7 +26,7 @@ Die Schritte laufen zweimal nebeneinander, einmal je Prüfer (Matrix im Workflow
 
 ### Auto-Merge
 
-Die Sitzung, die den PR öffnet, schaltet den Auto-Merge ein (`gh pr merge <n> --auto --squash`). GitHub mergt, sobald alle Pflicht-Checks grün sind: `verify`, `e2e`, `pruefung`. Auf `pruefung-gemini` wartet GitHub nicht: Ein blockierender Befund von Gemini hält den Merge technisch nicht auf. Die Sitzung liest den Bericht von Gemini trotzdem und beantwortet seine Befunde (`CLAUDE.md`, „Fertig heißt“). Ein Merge nach `main` deployt nach Dev. Nach Prod kommt nichts ohne den Release-PR und die Freigabe im Environment `production`.
+Die Sitzung, die den PR öffnet, schaltet den Auto-Merge ein (`gh pr merge <n> --auto --squash`). GitHub mergt, sobald alle Pflicht-Checks grün sind: `verify`, `e2e`, `pruefung`, `pruefung-gemini`. Ein Merge nach `main` deployt nach Dev. Nach Prod kommt nichts ohne den Release-PR und die Freigabe im Environment `production`.
 
 Die Prüfung startet, wenn die CI für einen PR grün endet, wenn ein Entwurf auf „bereit“ gesetzt wird, bei `/freigabe …` und von Hand („Run workflow“ mit der PR-Nummer). Entwürfe, PRs aus Forks und PRs nach `production` prüft sie nicht; sie bekommen keinen Check.
 
@@ -67,6 +67,14 @@ Ein Kommentar im PR, im Browser oder mit `gh` vom Mac:
 Er gilt nur für diesen Commit (mindestens sieben Zeichen der SHA) und macht den Check grün, ohne neue KI-Prüfung. Nur ein neuer, nie bearbeiteter Kommentar zählt: Bearbeiten ändert die Markierung „via Claude“ nicht, ein bearbeiteter Kommentar könnte also aus einer Sitzung stammen. Nötig ist er bei roten Pfaden und nach dem Rundenlimit; er übersteuert auch blockierende Befunde.
 
 Was Claude-Sitzungen über den GitHub-Proxy oder das MCP schreiben, trägt bei GitHub die Markierung „via Claude“ (`performed_via_github_app`). Solche Kommentare zählen nicht als Freigabe, obwohl sie unter `dolli17` erscheinen. Lokale Sitzungen mit `gh` tragen die Markierung nicht; für sie gilt die Grenze in `CLAUDE.md`: keine Sitzung schreibt `/freigabe`.
+
+### Ausfall von Gemini
+
+Die API von Gemini kann zeitweise nicht antworten (Kontingent, Störung, Zeitlimit). Damit das nicht jeden PR sperrt, setzt der Prüfer Gemini seinen Check dann auf `neutral` mit dem Titel „Gemini nicht erreichbar: übersprungen“. `neutral` gilt im Ruleset als bestanden und zählt nicht als Runde. Als Ausfall gilt: Die CLI fehlt oder bricht ab, die API meldet einen Fehler, die Antwort ist leer oder abgeschnitten, der Schlüssel fehlt.
+
+Kein Ausfall ist eine Antwort ohne brauchbares Urteil: Sie bleibt ein Fehler (`failure`), damit ein PR den Prüfer nicht durch wirre Ausgabe aushebeln kann. Für Claude gibt es die Ausnahme nicht; fällt Claude aus, wartet der PR. Bei roten PRs hält der Check von Claude bis zur Freigabe, auch wenn Gemini ausfällt.
+
+Der Preis: Fällt Gemini aus, hat nur ein Prüfer gelesen. Ein PR kann einen Ausfall auch herbeiführen, etwa mit einem Diff, der das Kontextfenster sprengt. Nachholen lässt sich die Prüfung mit dem Workflow „Prüfung“ von Hand.
 
 ### Rote Pfade
 
@@ -110,7 +118,7 @@ Reine Doku bleibt grün, auch auf einem Feature-Branch. Abhängigkeiten (Lockfil
    - Secret `GEMINI_API_KEY`: ein Schlüssel aus Google AI Studio für die Gemini API. Solange er fehlt, läuft der Prüfer Gemini nicht und setzt keinen Check.
    - optional Variable `PRUEFER_MODELL` (Standard `claude-opus-5-5`), `PRUEFER_GEMINI_MODELL` (Standard `gemini-4-neon`) und `PRUEFUNG_FREIGEBER` (Standard `dolli17`).
 4. **Schattenbetrieb:** Nach dem Merge läuft die Prüfung auf jedem PR, ist aber noch keine Pflicht. Zwei Wochen beobachten: Stimmen die Befunde, wie oft blockiert sie zu Unrecht, wie viele Runden?
-5. **Pflicht:** Im Ruleset für `main` unter „Require status checks to pass“ den Check `pruefung` hinzufügen, als Quelle die App `tcm-pruefer`. Nur diese App kann ihn dann setzen. `pruefung-gemini` bleibt freiwillig. Erst danach in den Einstellungen des Repos „Allow auto-merge“ einschalten: Ohne den Pflicht-Check würde der Auto-Merge schon nach `verify` und `e2e` mergen, bevor ein Prüfer gelesen hat.
+5. **Pflicht:** Im Ruleset für `main` unter „Require status checks to pass“ die Checks `pruefung` und `pruefung-gemini` hinzufügen, als Quelle die App `tcm-pruefer`. Nur diese App kann sie dann setzen. Erst danach in den Einstellungen des Repos „Allow auto-merge“ einschalten: Ohne die Pflicht-Checks würde der Auto-Merge schon nach `verify` und `e2e` mergen, bevor ein Prüfer gelesen hat.
 
 ## Kosten
 

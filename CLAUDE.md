@@ -27,7 +27,7 @@ Die Supabase-Skills sind in `skills-lock.json` gepinnt und werden nicht eingeche
 | `pnpm verify:ci` | alles, was der CI-Job `verify` prüft | lokalen Stack mit frischem Stand (`pnpm db:reset`) |
 | `pnpm e2e` | Playwright gegen Build und lokalen Stack | Port 3000 frei, `apps/web/.env.local` |
 
-Jeder PR nach `main` geht nach der grünen CI durch die **Prüfung** (`docs/pruefung.md`): zwei unabhängige KI-Prüfer in GitHub Actions, Claude (Check `pruefung`) und Gemini (Check `pruefung-gemini`), je höchstens drei Runden. Pflicht für den Merge sind die CI und `pruefung`; `pruefung-gemini` ist eine zweite Meinung und sperrt nicht. Sind die Pflicht-Checks grün, mergt der PR von selbst (Auto-Merge). Zusätzlich gibt Lucas frei: Workflows, Agenten-Regeln, Deploy und Anmeldung, dazu jeden PR mit Migration, jeden Branch `feature/…` und jeden PR über 1000 geänderten Zeilen (ohne Tests und Erzeugtes).
+Jeder PR nach `main` geht nach der grünen CI durch die **Prüfung** (`docs/pruefung.md`): zwei unabhängige KI-Prüfer in GitHub Actions, Claude (Check `pruefung`) und Gemini (Check `pruefung-gemini`), je höchstens drei Runden. Sind CI und beide Prüfer grün, mergt der PR von selbst (Auto-Merge). Ist Gemini nicht erreichbar, wird sein Check übersprungen und sperrt nicht. Zusätzlich gibt Lucas frei: Workflows, Agenten-Regeln, Deploy und Anmeldung, dazu jeden PR mit Migration, jeden Branch `feature/…` und jeden PR über 1000 geänderten Zeilen (ohne Tests und Erzeugtes).
 
 Nach jeder Migration: `pnpm db:reset && pnpm db:types && pnpm --filter @tcm/core build:app-api`.
 Nach einer Änderung an Logik, die die Apps nachbauen: `pnpm --filter @tcm/core build:golden`.
@@ -35,7 +35,7 @@ Nach einer Änderung an Logik, die die Apps nachbauen: `pnpm --filter @tcm/core 
 ## Arbeitsweise
 
 - **Git:** Einzelheiten in `CONTRIBUTING.md`. Immer ein Branch `feature/…`, `fix/…` oder `chore/…` von `origin/main`, ein Thema je PR, dann ein PR nach `main`. Nie direkt auf `main` oder `production` pushen.
-- **Auto-Merge:** Ist der PR fertig (nicht als Entwurf), schaltet die Sitzung den Auto-Merge ein: `gh pr merge <n> --auto --squash`. GitHub mergt, sobald `verify`, `e2e` und `pruefung` grün sind. Sitzungen mergen nie direkt, nur über den Auto-Merge; das gilt auch, solange die Checks der Prüfer noch keine Pflicht sind. Ein Merge nach `main` deployt nach Dev. In Cloud-Sitzungen gilt der Branch-Name, den die Sitzung vorgibt (`claude/…`).
+- **Auto-Merge:** Ist der PR fertig (nicht als Entwurf), schaltet die Sitzung den Auto-Merge ein: `gh pr merge <n> --auto --squash`. GitHub mergt, sobald `verify`, `e2e` und beide Prüfer grün sind. Sitzungen mergen nie direkt, nur über den Auto-Merge; das gilt auch, solange die Checks der Prüfer noch keine Pflicht sind. Ein Merge nach `main` deployt nach Dev. In Cloud-Sitzungen gilt der Branch-Name, den die Sitzung vorgibt (`claude/…`).
 - **Erst nachsehen, dann ändern:** Vor der Arbeit an einem Ticket am Code prüfen, ob das Problem noch besteht. Ist es schon behoben, im Ticket festhalten, welcher Commit es behoben hat, und nichts ändern.
 - **Geschäftsregeln gehören in die Datenbank** (RPC und pgTAP-Test), nicht in den Client. Web und Apps rufen dieselben RPCs auf.
 - **Datenbank:** Schemaänderungen nur als neue Datei in `supabase/migrations/`, abwärtskompatibel. Eine gemergte Migration wird nie geändert. Ausrollen tut der Deploy-Workflow.

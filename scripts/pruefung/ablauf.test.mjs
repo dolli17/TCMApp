@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import process from "node:process";
 import {
-  PRUEFER, abschluss, findeFreigabe, kennung, leseRunden, leseUrteil, leseUrteilGemini, mitWiederholung, ohneGeheimnisse, plane, ticketNummern, ticketText,
+  Ausfall, PRUEFER, abschluss, findeFreigabe, kennung, leseRunden, leseUrteil, leseUrteilGemini, mitWiederholung, ohneGeheimnisse, plane, ticketNummern, ticketText,
   zaehleBlockierend,
 } from "./ablauf.mjs";
 
@@ -168,6 +168,17 @@ fall("Gemini: Fehler der CLI wird gemeldet", () =>
 fall("Gemini: leere Antwort wird gemeldet", () => assert.throws(() => leseUrteilGemini(gemini("  ")), /keine Antwort/));
 fall("Gemini: Text ohne Urteil wird gemeldet", () => assert.throws(() => leseUrteilGemini(gemini("Sieht gut aus.")), /Format/));
 fall("Gemini: ohne JSON-Ausgabe wird gemeldet", () => assert.throws(() => leseUrteilGemini("command not found"), /JSON/));
+fall("Gemini: Fehler der API, leere und fehlende Ausgabe sind ein Ausfall", () => {
+  assert.throws(() => leseUrteilGemini(gemini("", { error: { message: "Quota exceeded" } })), Ausfall);
+  assert.throws(() => leseUrteilGemini(gemini("  ")), Ausfall);
+  assert.throws(() => leseUrteilGemini("command not found"), Ausfall);
+  assert.throws(() => leseUrteilGemini('{"response": "abgeschn'), Ausfall);
+});
+fall("Gemini: Antwort ohne brauchbares Urteil ist kein Ausfall", () => {
+  for (const antwort of ["Sieht gut aus.", JSON.stringify({ foo: 1 })]) {
+    assert.throws(() => leseUrteilGemini(gemini(antwort)), (f) => !(f instanceof Ausfall));
+  }
+});
 fall("Gemini: falsche Form wird gemeldet", () => assert.throws(() => leseUrteilGemini(gemini(JSON.stringify({ foo: 1 }))), /Format/));
 
 // --- Geheimnisse --------------------------------------------------------------

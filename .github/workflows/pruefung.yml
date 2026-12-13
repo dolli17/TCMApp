@@ -9,7 +9,8 @@
 # eigenem Check der App tcm-pruefer auf dem Kopf-Commit: "pruefung" (Claude)
 # und "pruefung-gemini" (Gemini). Im Ruleset sind beide als Pflicht-Checks mit
 # dieser App als Quelle eingetragen; beim Umbenennen dort mitändern. Sind sie
-# grün, mergt ein PR mit eingeschaltetem Auto-Merge von selbst.
+# grün, mergt ein PR mit eingeschaltetem Auto-Merge von selbst. Ist Gemini
+# nicht erreichbar, wird sein Check "neutral" und sperrt nicht.
 
 name: Prüfung
 
@@ -79,6 +80,9 @@ jobs:
 
       - name: Gemini CLI
         if: matrix.pruefer == 'gemini'
+        # Scheitert die Installation, meldet das Skript einen Ausfall und
+        # setzt den Check auf "neutral", statt ihn offen zu lassen.
+        continue-on-error: true
         run: npm install --global --no-fund --no-audit @google/gemini-cli@0.73.0
 
       - name: Prüfen (scripts/pruefung/pruefen.mjs)

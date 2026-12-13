@@ -166,13 +166,27 @@ export function leseUrteil(stdout) {
  * Die Gemini-CLI kennt kein Schema für die Antwort; das Urteil steht deshalb
  * als JSON-Block im Text.
  */
+/**
+ * Der Prüfer war nicht erreichbar oder hat gar nicht geantwortet (API-Fehler,
+ * Kontingent, Zeitlimit, CLI fehlt). Das ist kein Urteil über den PR. Bei
+ * Gemini sperrt ein Ausfall den Merge nicht (docs/pruefung.md, „Ausfall“).
+ * Eine Antwort ohne brauchbares Urteil ist kein Ausfall: Sie bleibt ein Fehler,
+ * damit ein PR den Prüfer nicht durch wirre Ausgabe aushebeln kann.
+ */
+export class Ausfall extends Error {}
+
 export function leseUrteilGemini(stdout) {
   // Vor dem JSON können Meldungen der CLI stehen.
   const start = stdout.indexOf("{");
-  if (start < 0) throw new Error("Prüfer lieferte keine Ausgabe im JSON-Format.");
-  const aussen = JSON.parse(stdout.slice(start));
-  if (aussen.error) throw new Error(`Prüfer meldet einen Fehler: ${String(aussen.error.message ?? JSON.stringify(aussen.error)).slice(0, 300)}`);
-  if (typeof aussen.response !== "string" || !aussen.response.trim()) throw new Error("Prüfer lieferte keine Antwort.");
+  if (start < 0) throw new Ausfall("Prüfer lieferte keine Ausgabe im JSON-Format.");
+  let aussen;
+  try {
+    aussen = JSON.parse(stdout.slice(start));
+  } catch {
+    throw new Ausfall("Prüfer lieferte eine abgebrochene Ausgabe.");
+  }
+  if (aussen.error) throw new Ausfall(`Prüfer meldet einen Fehler: ${String(aussen.error.message ?? JSON.stringify(aussen.error)).slice(0, 300)}`);
+  if (typeof aussen.response !== "string" || !aussen.response.trim()) throw new Ausfall("Prüfer lieferte keine Antwort.");
   let urteil;
   try {
     urteil = ausText(aussen.response);
