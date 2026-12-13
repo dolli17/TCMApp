@@ -25,15 +25,15 @@ final class VerwaltungTests: XCTestCase {
 
     // MARK: - Sichtbarkeit
 
-    func testSichtbarNurMitPlatzrechten() throws {
-        let platzwart = try lies(#"[{"member_id":"m","admin":false,"platz_rechte":true}]"#, als: [Ich].self).first
-        let admin = try lies(#"[{"member_id":"m","admin":true,"platz_rechte":true}]"#, als: [Ich].self).first
-        let mitglied = try lies(#"[{"member_id":"m","admin":false,"platz_rechte":false}]"#, als: [Ich].self).first
+    func testSichtbarNurMitPlatzrechten() {
+        let platzwart = testIch(platzRechte: true)
+        let admin = testIch(volleRechte: true)
+        let mitglied = testIch()
         XCTAssertTrue(VerwaltungLogik.sichtbar(platzwart))
         XCTAssertTrue(VerwaltungLogik.sichtbar(admin))
         XCTAssertFalse(VerwaltungLogik.sichtbar(mitglied))
         XCTAssertFalse(VerwaltungLogik.sichtbar(nil))
-        XCTAssertFalse(VerwaltungLogik.sichtbar(try lies(#"[{"member_id":null}]"#, als: [Ich].self).first))
+        XCTAssertFalse(VerwaltungLogik.sichtbar(Ich(theke: true)))
     }
 
     func testWebLinkJeNachRechten() {
@@ -92,10 +92,10 @@ final class VerwaltungTests: XCTestCase {
     func testZustandNenntLaufendeSperrungUndSerieNichtAberBuchungen() throws {
         let p = try plan(#"""
         [
-          {"booking_id":"1","court_id":"a","kind":"blocking","series_id":null,"starts_at":"2026-09-29T09:00:00Z","ends_at":"2026-09-29T12:00:00Z"},
-          {"booking_id":"2","court_id":"b","kind":"blocking","series_id":"s","starts_at":"2026-09-29T09:00:00Z","ends_at":"2026-09-29T11:00:00Z"},
-          {"booking_id":"3","court_id":"c","kind":"booking","starts_at":"2026-09-29T09:00:00Z","ends_at":"2026-09-29T11:00:00Z"},
-          {"booking_id":"4","court_id":"d","kind":"blocking","starts_at":"2026-09-29T12:00:00Z","ends_at":"2026-09-29T13:00:00Z"}
+          {"belegung_id":"1","platz_id":"a","sorte":"sperrung","serie_id":null,"beginn":"2026-09-29T09:00:00Z","ende":"2026-09-29T12:00:00Z"},
+          {"belegung_id":"2","platz_id":"b","sorte":"sperrung","serie_id":"s","beginn":"2026-09-29T09:00:00Z","ende":"2026-09-29T11:00:00Z"},
+          {"belegung_id":"3","platz_id":"c","sorte":"buchung","beginn":"2026-09-29T09:00:00Z","ende":"2026-09-29T11:00:00Z"},
+          {"belegung_id":"4","platz_id":"d","sorte":"sperrung","beginn":"2026-09-29T12:00:00Z","ende":"2026-09-29T13:00:00Z"}
         ]
         """#)
         // 12:00 UTC ist 14:00 in Berlin (Sommerzeit)
@@ -107,7 +107,7 @@ final class VerwaltungTests: XCTestCase {
 
     func testZustandZaehltDenBeginnMitDasEndeNicht() throws {
         let p = try plan(#"""
-        [{"booking_id":"1","court_id":"a","kind":"blocking","series_id":null,"starts_at":"2026-09-29T09:00:00Z","ends_at":"2026-09-29T10:00:00Z"}]
+        [{"belegung_id":"1","platz_id":"a","sorte":"sperrung","serie_id":null,"beginn":"2026-09-29T09:00:00Z","ende":"2026-09-29T10:00:00Z"}]
         """#)
         XCTAssertEqual(VerwaltungLogik.zustandJetzt(p, jetzt: zeit("2026-09-29T09:00:00Z")), [
             "a": PlatzJetzt(art: .gesperrt, text: "gesperrt bis 12:00"),
@@ -118,8 +118,8 @@ final class VerwaltungTests: XCTestCase {
     func testZustandNimmtJePlatzDenErstenLaufendenEintrag() throws {
         let p = try plan(#"""
         [
-          {"booking_id":"1","court_id":"a","kind":"blocking","series_id":"s","starts_at":"2026-12-01T09:00:00Z","ends_at":"2026-12-01T11:00:00Z"},
-          {"booking_id":"2","court_id":"a","kind":"blocking","series_id":null,"starts_at":"2026-12-01T09:30:00Z","ends_at":"2026-12-01T15:00:00Z"}
+          {"belegung_id":"1","platz_id":"a","sorte":"sperrung","serie_id":"s","beginn":"2026-12-01T09:00:00Z","ende":"2026-12-01T11:00:00Z"},
+          {"belegung_id":"2","platz_id":"a","sorte":"sperrung","serie_id":null,"beginn":"2026-12-01T09:30:00Z","ende":"2026-12-01T15:00:00Z"}
         ]
         """#)
         // Im Winter liegt Berlin nur eine Stunde vor UTC
@@ -241,10 +241,10 @@ final class VerwaltungTests: XCTestCase {
         XCTAssertEqual(VerwaltungLogik.anlegenText(termine: 5, kollisionen: 1), "Anlegen und 1 Buchung verdrängen")
         // 16:30 UTC am 6.10. ist Dienstag 18:30 in Berlin
         XCTAssertEqual(
-            VerwaltungLogik.kollisionsZeile(startsAt: "2026-10-06T16:30:00+00:00", mitglied: "Max Muster", art: "booking"),
+            VerwaltungLogik.kollisionsZeile(startsAt: "2026-10-06T16:30:00+00:00", mitglied: "Max Muster", art: "buchung"),
             "• Di, 06.10., 18:30 · Max Muster"
         )
-        XCTAssertTrue(VerwaltungLogik.kollisionsZeile(startsAt: "2026-10-06T16:30:00Z", mitglied: nil, art: "blocking").hasSuffix("andere Blockung"))
+        XCTAssertTrue(VerwaltungLogik.kollisionsZeile(startsAt: "2026-10-06T16:30:00Z", mitglied: nil, art: "sperrung").hasSuffix("andere Blockung"))
     }
 
     func testSerienZeile() {
@@ -263,20 +263,20 @@ final class VerwaltungTests: XCTestCase {
 
     func testModelleLesen() throws {
         let plaetze: [VerwalteterPlatz] = try lies(#"""
-        [{"id":"p1","name":"Platz 1","short_name":"P1","subline":"Sand","sort_position":1,"active":true,"offene_buchungen":3},
-         {"id":"p2","name":"Platz 2","short_name":"P2","subline":null,"sort_position":2,"active":false,"offene_buchungen":0}]
+        [{"id":"p1","name":"Platz 1","kurzname":"P1","zusatz":"Sand","position":1,"aktiv":true,"offene_belegungen":3},
+         {"id":"p2","name":"Platz 2","kurzname":"P2","zusatz":null,"position":2,"aktiv":false,"offene_belegungen":0}]
         """#)
         XCTAssertEqual(plaetze.map(\.aktiv), [true, false])
         let serien: [Serie] = try lies(#"""
-        [{"id":"s1","court_name":"Platz 1","type_name":"Training","title":"Herren","weekday":2,
-          "start_time":"18:30:00","end_time":"20:00:00","valid_from":"2026-10-01","valid_to":"2026-10-31","kuenftige":4}]
+        [{"id":"s1","platz_name":"Platz 1","art_name":"Training","titel":"Herren","wochentag":2,
+          "beginn":"18:30:00","ende":"20:00:00","gueltig_ab":"2026-10-01","gueltig_bis":"2026-10-31","kuenftige":4}]
         """#)
         XCTAssertEqual(serien.first?.kuenftige, 4)
         let termine: [SerienTermin] = try lies(#"""
-        [{"starts_at":"2026-10-06T16:30:00+00:00","ends_at":"2026-10-06T18:00:00+00:00","conflict_booking_id":null,
-          "conflict_member_name":null,"conflict_kind":null}]
+        [{"beginn":"2026-10-06T16:30:00+00:00","ende":"2026-10-06T18:00:00+00:00","belegung_id":null,
+          "belegt_von":null,"sorte":null}]
         """#)
-        XCTAssertNil(termine.first?.conflictBookingId)
+        XCTAssertNil(termine.first?.belegungId)
     }
 }
 

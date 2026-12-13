@@ -1,21 +1,24 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { EINLADUNGS_STATUS_TEXT, type EinladungsStatus } from "@tcm/core";
+import { EINLADUNGS_STATUS_TEXT, type AnmeldungStand, type EinladungsStatus } from "@tcm/core";
+// Die Aktion gehört der Verwaltung (Paket der Mitgliederakte); sie stellt
+// loginVerwalten auf LoginAktion unten um (Regel 7 in docs/umbau/17-web-grundlage.md).
 import { loginVerwalten } from "@/app/admin/mitglieder/[id]/login-aktionen";
-import type { LoginAktion } from "@/lib/supabase/member-login";
 import { Rueckfrage } from "./Rueckfrage";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
 import { Rueckmeldung } from "@/components/Rueckmeldung";
 
-export interface LoginZustand {
-  hat_zugang: boolean;
+/**
+ * Was die Karte am Zugang auslösen kann. einladen, einladung_erneut und
+ * passwort_zuruecksetzen gehen an den Anmeldedienst (anmeldedienst.ts im
+ * Kern), sperren und entsperren an die RPC person_sperren.
+ */
+export type LoginAktion = "einladen" | "einladung_erneut" | "passwort_zuruecksetzen" | "sperren" | "entsperren";
+
+/** Stand der Anmeldung (Aktion `stand` des Anmeldedienstes) und die Adresse der Person. */
+export interface LoginZustand extends AnmeldungStand {
   email: string | null;
-  invited_at: string | null;
-  disabled_at: string | null;
-  last_sign_in: string | null;
-  ist_admin: boolean;
-  grund: string | null;
 }
 
 function zeitpunkt(wert: string | null): string {
@@ -28,14 +31,15 @@ function zeitpunkt(wert: string | null): string {
 /**
  * Zugang zur App.
  *
- * Der Verein vergibt Logins selbst, sieht aber nie ein Passwort: eingeladen
- * wird per E-Mail, das Passwort setzt das Mitglied danach selbst. Deshalb gibt
+ * Der Verein vergibt Zugänge selbst, sieht aber nie ein Passwort: eingeladen
+ * wird per E-Mail, das Passwort setzt die Person danach selbst. Deshalb gibt
  * es hier kein Feld dafür – und das ist kein fehlendes Bedienelement, sondern
  * der Punkt.
  *
- * Jedes Mitglied hat einen Login, er entsteht beim Anlegen (die Datenbank
- * erzwingt das). Ohne Login sind nur Archivierte. Einen Zugang entfernen geht
- * nicht – sperren ja, und mit dem Mitglied geht beim Löschen auch der Login.
+ * Seit dem Umbau entsteht zuerst die Person, der Zugang mit der Einladung.
+ * Eine Person ohne Zugang lässt sich einladen, solange nichts dagegen spricht
+ * (grund aus anmeldung_stand). Einen Zugang entfernen geht nicht – sperren ja,
+ * und mit dem Konto geht beim Löschen auch der Zugang.
  */
 export function LoginKarte({
   mitgliedId,
@@ -65,13 +69,13 @@ export function LoginKarte({
     });
   }
 
-  const gesperrt = Boolean(zustand.disabled_at);
+  const gesperrt = zustand.gesperrt;
 
   return (
     <section className="karte einstellungen" aria-label="Zugang">
       <h2 className="dpl">Zugang zur App</h2>
       <p className="unterzeile">
-        Der Verein verschickt eine Einladung; das Passwort setzt das Mitglied selbst. Niemand im
+        Der Verein verschickt eine Einladung; das Passwort setzt die Person selbst. Niemand im
         Vorstand kennt es.
       </p>
 
@@ -82,12 +86,10 @@ export function LoginKarte({
       <div className="einstellung">
         <span className="titel">
           Status{" "}
-          {zustand.hat_zugang ? (
-            gesperrt ? (
-              <span className="marke-klein rot">gesperrt</span>
-            ) : (
-              <span className="marke-klein gruen">aktiv</span>
-            )
+          {gesperrt ? (
+            <span className="marke-klein rot">gesperrt</span>
+          ) : zustand.hat_zugang ? (
+            <span className="marke-klein gruen">aktiv</span>
           ) : (
             <span className="marke-klein grau">kein Zugang</span>
           )}{" "}
@@ -103,15 +105,9 @@ export function LoginKarte({
           {zustand.hat_zugang && (
             <>
               <br />
-              Eingeladen: {zeitpunkt(zustand.invited_at)}
+              Eingeladen: {zeitpunkt(zustand.eingeladen_am)}
               <br />
-              Zuletzt angemeldet: {zeitpunkt(zustand.last_sign_in)}
-            </>
-          )}
-          {gesperrt && (
-            <>
-              <br />
-              Gesperrt seit {zeitpunkt(zustand.disabled_at)}
+              Zuletzt angemeldet: {zeitpunkt(zustand.letzte_anmeldung)}
             </>
           )}
         </span>
@@ -119,21 +115,31 @@ export function LoginKarte({
         {zustand.grund && <p className="hinweis">{zustand.grund}</p>}
       </div>
 
-      {zustand.hat_zugang && frage === null && (
+      {!zustand.hat_zugang && !gesperrt && !zustand.grund && frage === null && (
         <div className="detailkopf aktionen">
-          {einladung && !gesperrt && (
+          <button data-laden className="knopf" disabled={laeuft} onClick={() => fuehreAus("einladen")}>
+            Einladen
+          </button>
+        </div>
+      )}
+
+      {(zustand.hat_zugang || gesperrt) && frage === null && (
+        <div className="detailkopf aktionen">
+          {zustand.hat_zugang && einladung && !gesperrt && (
             <button data-laden className="knopf" disabled={laeuft} onClick={() => fuehreAus("einladung_erneut")}>
               Einladung erneut senden
             </button>
           )}
-          <button data-laden className="knopf leise" disabled={laeuft} onClick={() => setFrage("zuruecksetzen")}>
-            Passwort zurücksetzen lassen
-          </button>
+          {zustand.hat_zugang && !gesperrt && (
+            <button data-laden className="knopf leise" disabled={laeuft} onClick={() => setFrage("zuruecksetzen")}>
+              Passwort zurücksetzen lassen
+            </button>
+          )}
 
           {selbst ? (
             <span className="beschreibung">Den eigenen Zugang kannst du hier nicht sperren.</span>
           ) : gesperrt ? (
-            <button data-laden className="knopf leise" disabled={laeuft} onClick={() => fuehreAus("login_aktivieren")}>
+            <button data-laden className="knopf leise" disabled={laeuft} onClick={() => fuehreAus("entsperren")}>
               Sperre aufheben
             </button>
           ) : (
@@ -170,7 +176,7 @@ export function LoginKarte({
             <button className="knopf leise klein" disabled={laeuft} onClick={() => setFrage(null)} autoFocus>
               Abbrechen
             </button>
-            <button className="knopf gefahr klein" disabled={laeuft} onClick={() => fuehreAus("login_deaktivieren")}>
+            <button className="knopf gefahr klein" disabled={laeuft} onClick={() => fuehreAus("sperren")}>
               <KnopfInhalt laedt={laeuft} ladetext="Wird gesperrt…">Wirklich sperren</KnopfInhalt>
             </button>
           </span>
@@ -180,16 +186,15 @@ export function LoginKarte({
       {einladung && (
         <p className="beschreibung">
           {einladung === "onboarding_offen"
-            ? "Das Mitglied hat sich angemeldet, die Einrichtung des Kontos aber noch nicht abgeschlossen. Eine neue Einladung führt wieder zum Passwort und dann ins Onboarding."
+            ? "Die Person hat sich angemeldet, die Einrichtung des Kontos aber noch nicht abgeschlossen. Eine neue Einladung führt wieder zum Passwort und dann ins Onboarding."
             : "Ein Einladungslink gilt 24 Stunden. Eine neue Einladung macht den bisherigen Link ungültig."}
         </p>
       )}
 
       {zustand.hat_zugang && !selbst && (
         <p className="beschreibung">
-          Sperren ist umkehrbar und lässt die Daten unberührt. Den Login ganz entfernen gibt es
-          nicht mehr: Er gehört zum Mitglied und geht erst mit ihm, beim Löschen oder
-          Anonymisieren.
+          Sperren ist umkehrbar und lässt die Daten unberührt. Den Zugang ganz entfernen gibt es
+          nicht: Er gehört zur Person und geht erst mit ihrem Konto, beim Löschen.
         </p>
       )}
     </section>

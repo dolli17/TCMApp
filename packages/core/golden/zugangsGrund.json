@@ -1,10 +1,17 @@
 [
   {
-    "name": "übernimmt archiviert",
+    "name": "übernimmt keine_person",
     "input": {
-      "wert": "archiviert"
+      "wert": "keine_person"
     },
-    "output": "archiviert"
+    "output": "keine_person"
+  },
+  {
+    "name": "übernimmt geloescht",
+    "input": {
+      "wert": "geloescht"
+    },
+    "output": "geloescht"
   },
   {
     "name": "übernimmt gesperrt",
@@ -14,16 +21,30 @@
     "output": "gesperrt"
   },
   {
-    "name": "übernimmt ausgetreten",
+    "name": "übernimmt pausiert",
     "input": {
-      "wert": "ausgetreten"
+      "wert": "pausiert"
     },
-    "output": "ausgetreten"
+    "output": "pausiert"
   },
   {
     "name": "übernimmt unbekannt",
     "input": {
       "wert": "unbekannt"
+    },
+    "output": "unbekannt"
+  },
+  {
+    "name": "alter Grund archiviert",
+    "input": {
+      "wert": "archiviert"
+    },
+    "output": "unbekannt"
+  },
+  {
+    "name": "alter Grund ausgetreten",
+    "input": {
+      "wert": "ausgetreten"
     },
     "output": "unbekannt"
   },

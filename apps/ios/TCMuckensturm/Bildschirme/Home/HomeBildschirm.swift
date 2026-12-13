@@ -13,8 +13,21 @@
  *
  * Alle Abschnitte laden parallel und jeder fuer sich: schlaegt einer fehl,
  * steht dort der Fehler, und der Rest bleibt gefuellt.
+ *
+ * Home zeigt immer die angemeldete Person, egal was der Umschalter waehlt.
+ * Dazu kommen die Termine der vertretenen Personen (Kinder), je Person mit
+ * dem Kopf x-tcm-person abgefragt, mit dem Namen am Termin (Entscheidung
+ * von Lucas, 10.12.2026). Ein Tipp darauf stellt den Umschalter auf das
+ * Kind. Getraenke, Arbeitsstunden und Nachrichten bleiben die eigenen.
+ * Seit Teil 22 (N-i) laufen die Buchungen dafuer durch termineImKreis und
+ * terminNamen aus dem Kern: ein geteilter Termin steht einmal da, mit allen
+ * Namen ("Für Kai, Lina"). Seit Teil 23: je Person hoechstens eine Zeile
+ * unter der Karte (Z-i), keine Abfrage fuer Kinder ohne Mitgliedschaft
+ * (Z-j), eine Veranstaltung der Geschwister einmal mit allen Namen und
+ * der Warteliste je Kind ("Für Kai (Warteliste), Lina", Z-k, Z-l).
  */
 
+import Supabase
 import SwiftUI
 
 struct HomeBildschirm: View {
@@ -35,13 +48,13 @@ struct HomeBildschirm: View {
                         HomeLaedt()
                     } else if let d = inhalt {
                         let erneut = Erneut(laeuft: aktualisiert) { Task { await laden(.nachladen) } }
-                        AlsNaechstes(termine: d.termine, ich: d.name, erneut: erneut)
+                        AlsNaechstes(termine: d.termine, ich: d.name, vertreten: d.vertreten, erneut: erneut)
                         Schnellaktionen()
                         JetztFrei(frei: d.frei, erneut: erneut)
                         OffeneSpiele(
                             offen: d.offen, eigene: HomeLogik.eigeneBuchungen(d.termine.wert ?? []), erneut: erneut
                         )
-                        DemnaechstImVerein(events: d.events, erneut: erneut)
+                        DemnaechstImVerein(events: d.events, vertreten: d.vertreten, erneut: erneut)
                     } else {
                         Text("Die Startseite konnte nicht geladen werden.").foregroundStyle(Farbe.muted)
                     }
@@ -65,12 +78,38 @@ struct HomeBildschirm: View {
 
     private func laden(_ art: Art) async {
         if art == .nachladen { aktualisiert = true }
-        let neu = await Self.lade(Startdaten(client: sitzung.client))
+        var neu = await Self.lade(Startdaten(client: sitzung.client))
+        if let ich = sitzung.handeln.ich {
+            neu.vertreten = await Self.ladeVertretene(ich, client: sitzung.client)
+        }
         inhalt = neu
         // Die Widgets zeigen dasselbe (TCMWidgets/Gemeinsam).
         WidgetBruecke.ablegen(neu, umgebung: sitzung.umgebung)
         laedt = false
         aktualisiert = false
+    }
+
+    /**
+     * Je vertretene Person ihre Buchungen und Veranstaltungen, mit ihrem Kopf.
+     * Schlaegt eine Abfrage fehl, fehlt nur diese Person; die eigenen Termine
+     * bleiben. Ein abgelehnter Kopf aendert hier die Wahl nicht.
+     */
+    nonisolated static func ladeVertretene(_ ich: Ich, client: SupabaseClient) async -> [VertreteneTermine] {
+        // Nur, wer Mitglied ist (Teil 23, Z-j, wie das Web): meine_buchungen und veranstaltungen_fuer_mich lehnen alle anderen ab.
+        let personen = IchLogik.vertretenePersonen(ich).filter(\.mitglied)
+        return await withTaskGroup(of: (Int, VertreteneTermine).self) { gruppe in
+            for (i, p) in personen.enumerated() {
+                let d = Startdaten(Rpc(client: client, wahl: HandelnStand(ich: ich, gewaehlt: p.id, abgelehnt: { _ in })))
+                gruppe.addTask {
+                    async let buchungen = try? d.meineBuchungen()
+                    async let events = try? d.veranstaltungen()
+                    return (i, VertreteneTermine(person: p, buchungen: await buchungen ?? [], events: await events ?? []))
+                }
+            }
+            var ergebnis: [(Int, VertreteneTermine)] = []
+            for await e in gruppe { ergebnis.append(e) }
+            return ergebnis.sorted { $0.0 < $1.0 }.map(\.1)
+        }
     }
 
     nonisolated static func lade(_ d: Startdaten) async -> HomeInhalt {
@@ -79,7 +118,7 @@ struct HomeBildschirm: View {
         async let meine = Abschnitt.von { try await d.meineBuchungen() }
         async let plaetze = Abschnitt.von { try await d.plaetze() }
         async let plan = Abschnitt.von { try await d.tagesplan(heute) }
-        async let einstellungen = Abschnitt.von { try await d.buchungseinstellungen() }
+        async let einstellungen = Abschnitt.von { try await d.buchungsregeln() }
         async let arten = Abschnitt.von { try await d.buchungsarten() }
         async let offen = Abschnitt.von { try await d.offeneSpiele() }
         async let events = Abschnitt.von { try await d.veranstaltungen() }
@@ -88,7 +127,7 @@ struct HomeBildschirm: View {
         // "Jetzt frei" braucht vier Quellen; fehlt eine, fehlt der Abschnitt.
         let frei: Abschnitt<FreiDaten>
         if let p = p.wert, let t = t.wert, case let .wert(e) = e, let a = a.wert {
-            frei = .wert(FreiDaten(heute: heute, plaetze: p, belegung: t, einstellungen: e, dauer: a.first?.durationMinutes ?? 60))
+            frei = .wert(FreiDaten(heute: heute, plaetze: p, belegung: t, einstellungen: e, dauer: a.first?.dauerMinuten ?? 60))
         } else {
             frei = .fehler(p.fehler ?? t.fehler ?? e.fehler ?? a.fehler ?? "Konnte nicht geladen werden.")
         }
@@ -178,40 +217,72 @@ private struct KleinerAvatar: View {
 /// Der naechste eigene Termin als hellblaue Karte; ohne Termin eine leere Karte mit "Platz buchen".
 private struct AlsNaechstes: View {
     @Environment(\.zuPlaetze) private var zuPlaetze
+    @Environment(Sitzung.self) private var sitzung
     let termine: Abschnitt<[MeineBuchung]>
     let ich: MeinName?
+    var vertreten: [VertreteneTermine] = []
     let erneut: Erneut
 
     var body: some View {
         let jetzt = Date()
-        let kommende = Startseite.upcomingBookings(termine.wert ?? [], now: jetzt)
+        // Die eigenen und die der Kinder zusammen (termineImKreis); nach einem Fehler nur die der Kinder.
+        let a = HomeLogik.kreisAnzeige(HomeLogik.kreisTermine(
+            eigene: termine.wert ?? [], selbst: selbst, vertreten: vertreten, jetzt: jetzt
+        ))
         VStack(alignment: .leading, spacing: 12) {
             HomeKopf(
-                titel: kommende.first.map { HomeLogik.terminKicker($0, jetzt: jetzt).tag } ?? "Heute",
+                titel: a.erster.map { HomeLogik.terminKicker($0.termin, jetzt: jetzt).tag } ?? "Heute",
                 verweis: "Meine Spiele"
             ) { zuPlaetze(.spiele(offeneZuerst: false)) }
             if let f = termine.fehler {
                 FehlerZeile(text: f, erneut: erneut)
-            } else if let t = kommende.first {
+            }
+            if let t = a.erster {
                 karte(t, jetzt: jetzt)
-                if let weitere = HomeLogik.weitereTermine(kommende.count - 1) {
-                    Button { zuPlaetze(.spiele(offeneZuerst: false)) } label: {
-                        Text("\(weitere) ›").font(.subheadline).foregroundStyle(Farbe.ink2)
-                    }
-                    .buttonStyle(.plain)
-                    .padding(.horizontal, 4)
-                }
-            } else {
+            } else if termine.fehler == nil {
                 leer
+            }
+            // Weitere Termine mit Namen; ein Tipp stellt den Umschalter auf die Person.
+            ForEach(a.mitNamen) { t in
+                VertretenZeile(
+                    namen: t.namen ?? t.person.vorname,
+                    vorname: t.person.selbst ? nil : t.person.vorname,
+                    kachel: HomeLogik.datumKachel(beginn: t.termin.beginn),
+                    titel: "\(HomeLogik.terminKicker(t.termin, jetzt: jetzt).tag), \(HomeLogik.zeitSpanne(t.termin))",
+                    unter: HomeLogik.terminArt(t.termin),
+                    label: HomeLogik.terminLabel(t, jetzt: jetzt)
+                ) { oeffne(t) }
+            }
+            if let weitere = HomeLogik.weitereTermine(a.weitere) {
+                Button { zuPlaetze(.spiele(offeneZuerst: false)) } label: {
+                    Text("\(weitere) ›").font(.subheadline).foregroundStyle(Farbe.ink2)
+                }
+                .buttonStyle(.plain)
+                .padding(.horizontal, 4)
             }
         }
     }
 
-    private func karte(_ t: MeineBuchung, jetzt: Date) -> some View {
+    /// Die angemeldete Person im Kreis; ohne ich() die eigene ohne Kennung.
+    private var selbst: TerminPerson {
+        let p = sitzung.handeln.ich?.person
+        return TerminPerson(id: p?.id ?? "", vorname: p?.vorname ?? ich?.vorname ?? "", selbst: true)
+    }
+
+    /// Zu "Meine Spiele"; gehoert der Termin einer anderen Person als der gewaehlten, erst der Umschalter.
+    private func oeffne(_ t: TerminImKreis<MeineBuchung>) {
+        let handelnd = sitzung.handeln.handelndePerson?.id ?? sitzung.handeln.ich?.person?.id
+        if let id = HomeLogik.wechselZu(t, handelnd: handelnd), !id.isEmpty { sitzung.handeln.waehlen(id) }
+        zuPlaetze(.spiele(offeneZuerst: false))
+    }
+
+    private func karte(_ k: TerminImKreis<MeineBuchung>, jetzt: Date) -> some View {
+        let t = k.termin
+        let gebucht = HomeLogik.gebuchtText(k)
         let kicker = HomeLogik.terminKicker(t, jetzt: jetzt)
-        let kachel = HomeLogik.datumKachel(startsAt: t.startsAt)
+        let kachel = HomeLogik.datumKachel(beginn: t.beginn)
         let mit = HomeLogik.mitNamen(t)
-        return Button { zuPlaetze(.spiele(offeneZuerst: false)) } label: {
+        return Button { oeffne(k) } label: {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(alignment: .center, spacing: 14) {
                     VStack(spacing: 0) {
@@ -245,6 +316,8 @@ private struct AlsNaechstes: View {
                         Text(HomeLogik.terminArt(t)).font(.subheadline).foregroundStyle(Farbe.ink2).lineLimit(1)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    // Ein Termin eines Kindes traegt dessen Namen (terminNamen).
+                    if let namen = k.namen { Pille(text: HomeLogik.fuerText(namen), ton: .blau) }
                     ZeilenPfeil()
                 }
                 // Laeuft der Termin, zeigt ein gruener Balken, wie weit er ist (jede Minute neu).
@@ -262,16 +335,16 @@ private struct AlsNaechstes: View {
                     }
                 }
                 // Unten: wer mitspielt, und gelb, wenn man selbst gebucht hat.
-                if !mit.isEmpty || t.binBucher == true {
+                if !mit.isEmpty || gebucht != nil {
                     // Passt es nicht in eine Zeile (grosse Schrift), steht der Marker darunter.
                     ViewThatFits(in: .horizontal) {
                         HStack(spacing: 8) {
-                            mitZeile(mit, gekuerzt: true)
-                            if t.binBucher == true { DeinMarker("Du hast gebucht") }
+                            mitZeile(mit, gekuerzt: true, eigener: k.person.selbst)
+                            if let gebucht { DeinMarker(gebucht) }
                         }
                         VStack(alignment: .leading, spacing: 8) {
-                            mitZeile(mit, gekuerzt: false)
-                            if t.binBucher == true { DeinMarker("Du hast gebucht") }
+                            mitZeile(mit, gekuerzt: false, eigener: k.person.selbst)
+                            if let gebucht { DeinMarker(gebucht) }
                         }
                     }
                 } else {
@@ -284,16 +357,16 @@ private struct AlsNaechstes: View {
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(HomeLogik.terminLabel(t, jetzt: jetzt))
+        .accessibilityLabel(HomeLogik.terminLabel(k, jetzt: jetzt))
         .accessibilityAddTraits(.isButton)
     }
 
-    /// Avatare und "mit Jonas Weber"; ohne Mitspieler bleibt die Zeile leer.
-    @ViewBuilder private func mitZeile(_ mit: [String], gekuerzt: Bool) -> some View {
+    /// Avatare und "mit Jonas Weber"; ohne Mitspieler bleibt die Zeile leer. Der eigene Avatar nur am eigenen Termin.
+    @ViewBuilder private func mitZeile(_ mit: [String], gekuerzt: Bool, eigener: Bool) -> some View {
         if !mit.isEmpty {
             HStack(spacing: 10) {
                 HStack(spacing: -6) {
-                    if let ich { KleinerAvatar(initialen: HomeLogik.initialen(ich), dein: true) }
+                    if eigener, let ich { KleinerAvatar(initialen: HomeLogik.initialen(ich), dein: true) }
                     ForEach(mit.prefix(3), id: \.self) { KleinerAvatar(initialen: HomeLogik.initialen(name: $0)) }
                 }
                 Text("mit \(mit.joined(separator: ", "))")
@@ -464,7 +537,7 @@ private struct OffeneSpiele: View {
             .accessibilityLabel(wann)
             VStack(alignment: .leading, spacing: 2) {
                 Text(HomeLogik.offenesSpielTitel(o)).font(.body.weight(.semibold)).foregroundStyle(Farbe.ink).lineLimit(1)
-                Text(HomeLogik.offenesSpielZeile(o, eigenes: eigene.contains(o.bookingId)))
+                Text(HomeLogik.offenesSpielZeile(o, eigenes: eigene.contains(o.belegungId)))
                     .font(.subheadline)
                     .foregroundStyle(Farbe.ink2)
                     .lineLimit(1)
@@ -488,7 +561,7 @@ private struct OffeneSpiele: View {
                     .frame(minHeight: 36)
                     .background(Farbe.blueSoft, in: Capsule())
                     .buttonStyle(.plain)
-                    .accessibilityLabel("Mitspielen: \(o.typeName ?? ""), \(wann)")
+                    .accessibilityLabel("Mitspielen: \(o.artName ?? ""), \(wann)")
             }
         }
         .padding(.vertical, 10)
@@ -500,10 +573,35 @@ private struct OffeneSpiele: View {
 /// Die naechste Veranstaltung; der Rest steht unter Verein.
 private struct DemnaechstImVerein: View {
     @Environment(\.zuVerein) private var zuVerein
+    @Environment(Sitzung.self) private var sitzung
     let events: Abschnitt<[MitgliedEvent]>
+    var vertreten: [VertreteneTermine] = []
     let erneut: Erneut
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            eigene
+            // Wofuer ein Kind angemeldet ist; ein Tipp stellt den Umschalter auf das Kind.
+            // Geschwister an derselben Veranstaltung stehen in einer Zeile ("Kai (Warteliste), Lina"), der Tipp gilt dem ersten.
+            ForEach(HomeLogik.vertreteneEvents(vertreten, jetzt: Date())) { v in
+                let streifen = HomeLogik.eventStreifen(v.termin)
+                VertretenZeile(
+                    namen: v.namen,
+                    vorname: v.person.vorname,
+                    kachel: HomeLogik.datumKachel(beginn: v.termin.beginn),
+                    titel: streifen.titel,
+                    unter: streifen.datum,
+                    label: HomeLogik.vertretenLabel(v),
+                    markeUmbrechen: true
+                ) {
+                    sitzung.handeln.waehlen(v.person.id)
+                    zuVerein(.veranstaltung(v.termin.id))
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private var eigene: some View {
         if let f = events.fehler {
             VStack(alignment: .leading, spacing: 12) {
                 HomeKopf(titel: "Demnächst im Verein")
@@ -511,7 +609,7 @@ private struct DemnaechstImVerein: View {
             }
         } else if let e = Veranstaltungen.eventDemnaechst(events.wert ?? [], now: Date()).first {
             let streifen = HomeLogik.eventStreifen(e)
-            let kachel = HomeLogik.datumKachel(startsAt: e.startsAt)
+            let kachel = HomeLogik.datumKachel(beginn: e.beginn)
             VStack(alignment: .leading, spacing: 12) {
                 HomeKopf(titel: "Demnächst im Verein", verweis: "Alle") { zuVerein(.veranstaltungen) }
                 Button { zuVerein(.veranstaltung(e.id)) } label: {
@@ -537,6 +635,64 @@ private struct DemnaechstImVerein: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel("Demnächst im Verein: \(streifen.datum), \(streifen.titel)")
             }
+        }
+    }
+}
+
+/// Ein Termin mit Namen (Kind, Geschwister): Datumskachel, Titel, darunter was es ist, rechts die Namen.
+private struct VertretenZeile: View {
+    /// "Kai" oder "Kai, Lina"
+    let namen: String
+    /// Zu wem ein Tipp wechselt; nil beim eigenen Termin
+    let vorname: String?
+    let kachel: (monat: String, tag: String)
+    let titel: String
+    let unter: String
+    let label: String
+    /// Passt die Marke nicht neben den Text ("Für Kai (Warteliste), Lina"), steht sie darunter statt gekuerzt.
+    var markeUmbrechen = false
+    let aktion: () -> Void
+
+    var body: some View {
+        Button(action: aktion) {
+            Group {
+                if markeUmbrechen {
+                    ViewThatFits(in: .horizontal) {
+                        zeile(markeUnten: false)
+                        zeile(markeUnten: true)
+                    }
+                } else {
+                    zeile(markeUnten: false)
+                }
+            }
+            .padding(12)
+            .background(Farbe.surf, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Farbe.line, lineWidth: 1))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(label)
+        .accessibilityHint(vorname.map { "Wechselt zu \($0)" } ?? "")
+        .accessibilityAddTraits(.isButton)
+    }
+
+    private func zeile(markeUnten: Bool) -> some View {
+        HStack(spacing: 14) {
+            VStack(spacing: 0) {
+                Text(kachel.monat).font(.caption2.weight(.bold)).foregroundStyle(Farbe.blueInk)
+                Text(kachel.tag).font(.title3.weight(.heavy)).monospacedDigit().foregroundStyle(Farbe.ink)
+            }
+            .frame(width: 50, height: 52)
+            .background(Farbe.blueSoft, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(titel).font(.body.weight(.semibold)).foregroundStyle(Farbe.ink).lineLimit(1)
+                Text(unter).font(.subheadline).foregroundStyle(Farbe.ink2).lineLimit(1)
+                if markeUnten { Pille(text: HomeLogik.fuerText(namen), ton: .blau).padding(.top, 4) }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if !markeUnten { Pille(text: HomeLogik.fuerText(namen), ton: .blau) }
+            ZeilenPfeil()
         }
     }
 }

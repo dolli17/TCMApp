@@ -4,7 +4,7 @@
  * Portierung aus packages/core/src/booking.ts (canStartAt, nextSlotMinute,
  * latestStart, freeCourtsNow), wie Kern/Belegung.swift der iOS-App - fuer
  * "Jetzt frei" auf Home. Durchgesetzt wird die Regel weiterhin nur in
- * create_booking; die App blendet nur aus, was die Datenbank ohnehin
+ * buchung_anlegen; die App blendet nur aus, was die Datenbank ohnehin
  * ablehnen wuerde.
  */
 
@@ -14,9 +14,9 @@ import java.time.Duration
 import java.time.Instant
 import kotlin.math.ceil
 
-/** Eine Belegung, wie day_schedule sie liefert - nur was die Frei-Rechnung braucht. */
+/** Eine Belegung, wie tagesplan sie liefert - nur was die Frei-Rechnung braucht (OccupiedSlot). */
 interface BelegterSlot : Zeitraum {
-    val courtId: String
+    val platzId: String
 }
 
 data class FreeWindow(
@@ -28,7 +28,7 @@ data class FreeWindow(
 )
 
 object Belegung {
-    /** Der spaeteste Beginn, den create_booking jetzt noch annimmt: now() plus lead_days Tage. */
+    /** Der spaeteste Beginn, den buchung_anlegen jetzt noch annimmt: now() plus buchung.vorlauf_tage Tage. */
     fun latestStart(leadDays: Int, now: Instant = Instant.now()): Instant = now.plus(Duration.ofDays(leadDays.toLong()))
 
     /** Kann auf diesem Platz um genau diese Minute eine Buchung beginnen? (gegen die volle Dauer) */
@@ -47,9 +47,9 @@ object Belegung {
         if (leadDays != null && beginn > latestStart(leadDays, now)) return false
         if (minute + durationMinutes > closingMinutes) return false
         return occupied.none { b ->
-            b.courtId == courtId &&
-                Zeit.minutesOf(b.startsAt) < minute + durationMinutes &&
-                Zeit.minutesOf(b.endsAt) > minute
+            b.platzId == courtId &&
+                Zeit.minutesOf(b.beginn) < minute + durationMinutes &&
+                Zeit.minutesOf(b.ende) > minute
         }
     }
 
@@ -85,8 +85,8 @@ object Belegung {
             canStartAt(day, courtId, ab, durationMinutes, closingMinutes, occupied, leadDays, now)
         }.map { courtId ->
             val naechste = occupied
-                .filter { it.courtId == courtId && Zeit.minutesOf(it.endsAt) > ab }
-                .map { Zeit.minutesOf(it.startsAt) }
+                .filter { it.platzId == courtId && Zeit.minutesOf(it.ende) > ab }
+                .map { Zeit.minutesOf(it.beginn) }
             FreeWindow(courtId, ab, (naechste + closingMinutes).min())
         }
         // sortedByDescending ist stabil wie Array.prototype.sort.

@@ -7,8 +7,8 @@
  * (offeneSpiele.ts) und ist gegen die Golden Files geprueft.
  *
  * Der Unterschied zwischen "gebucht" und "eingetragen" bestimmt, was man
- * darf: der Bucher storniert (cancel_booking), ein Mitspieler traegt sich
- * aus (leave_booking) - beides nur bis Spielbeginn. Seit dem Austragen die
+ * darf: der Bucher storniert (buchung_stornieren), ein Mitspieler traegt sich
+ * aus (buchung_austragen) - beides nur bis Spielbeginn. Seit dem Austragen die
  * ganze Buchung storniert, sagt die Rueckfrage das ausdruecklich.
  */
 
@@ -33,9 +33,9 @@ enum SpieleAbschnitt: Hashable, Sendable {
 
 /// Was man an einem eigenen Termin tun darf.
 enum TerminAktion: Equatable, Sendable {
-    /// Bucher: cancel_booking
+    /// Bucher: buchung_stornieren
     case stornieren
-    /// Mitspieler: leave_booking - storniert die ganze Buchung
+    /// Mitspieler: buchung_austragen - storniert die ganze Buchung
     case austragen
 }
 
@@ -69,27 +69,27 @@ enum SpieleLogik {
 
     /// Die Buchungen, die man selbst gebucht hat - fuer "Du suchst" bei den offenen Spielen.
     static func eigene(_ meine: [MeineBuchung]) -> Set<String> {
-        Set(meine.filter { $0.binBucher == true }.map(\.bookingId))
+        Set(meine.filter { $0.binBucher == true }.map(\.belegungId))
     }
 
     /// Stornieren oder austragen, nil sobald das Spiel begonnen hat.
     static func aktion(_ b: MeineBuchung, jetzt: Date) -> TerminAktion? {
         let bucher = b.binBucher == true
-        let darf = Platzplan.bookingActions(startsAt: b.startsAt, own: bucher, joined: !bucher, now: jetzt)
+        let darf = Platzplan.bookingActions(startsAt: b.beginn, own: bucher, joined: !bucher, now: jetzt)
         if bucher { return darf.cancel ? .stornieren : nil }
         return darf.leave ? .austragen : nil
     }
 
     /// Obere Zeile der Datumskachel: "HEUTE", "MORGEN" oder "MI 4."
     static func kachelTag(_ b: some Zeitraum, jetzt: Date) -> String {
-        let tag = Startseite.dayTag(startsAt: b.startsAt, now: jetzt)
-        guard tag != "HEUTE" && tag != "MORGEN", let beginn = Zeit.datum(b.startsAt) else { return tag }
+        let tag = Startseite.dayTag(beginn: b.beginn, now: jetzt)
+        guard tag != "HEUTE" && tag != "MORGEN", let beginn = Zeit.datum(b.beginn) else { return tag }
         return "\(tag) \(Zeit.berlin.component(.day, from: beginn))."
     }
 
     /// Die erste Karte ist gelb, wenn sie heute ist.
     static func hervorgehoben(_ b: some Zeitraum, index: Int, jetzt: Date) -> Bool {
-        index == 0 && Startseite.dayTag(startsAt: b.startsAt, now: jetzt) == "HEUTE"
+        index == 0 && Startseite.dayTag(beginn: b.beginn, now: jetzt) == "HEUTE"
     }
 
     static func uhrzeit(_ iso: String) -> String {
@@ -103,28 +103,28 @@ enum SpieleLogik {
 
     /// "Platz 1 · Einzel"
     static func terminTitel(_ b: MeineBuchung) -> String {
-        [b.courtName, b.typeName].compactMap { Platzplan.nichtLeer($0) }.joined(separator: " · ")
+        [b.platzName, b.artName].compactMap { Platzplan.nichtLeer($0) }.joined(separator: " · ")
     }
 
     /// "mit Erika, Jonas", "nur du" oder "du bist eingetragen · gebucht von Max"
     static func terminZeile(_ b: MeineBuchung) -> String {
         if b.binBucher == true {
-            let mit = (b.players ?? []).compactMap { $0 }.filter { !$0.isEmpty && $0 != b.ownerName }
+            let mit = (b.spieler ?? []).compactMap { $0 }.filter { !$0.isEmpty && $0 != b.bucherName }
             return mit.isEmpty ? "nur du" : "mit \(mit.joined(separator: ", "))"
         }
-        return "du bist eingetragen · gebucht von \(b.ownerName ?? "")"
+        return "du bist eingetragen · gebucht von \(b.bucherName ?? "")"
     }
 
     /// Fuer den Screenreader, die ganze Karte in einem Satz.
     static func terminLabel(_ b: MeineBuchung, jetzt: Date) -> String {
         let laeuft = aktion(b, jetzt: jetzt) == nil ? ", läuft" : ""
-        return "\(Startseite.dayLabel(startsAt: b.startsAt, now: jetzt)), \(HomeLogik.zeitSpanne(b)), "
+        return "\(Startseite.dayLabel(beginn: b.beginn, now: jetzt)), \(HomeLogik.zeitSpanne(b)), "
             + "\(terminTitel(b)), \(terminZeile(b))\(laeuft)"
     }
 
     /// Der Knopf rechts an der Karte
     static func optionenLabel(_ b: MeineBuchung, jetzt: Date) -> String {
-        "Optionen für \(Startseite.dayLabel(startsAt: b.startsAt, now: jetzt)) \(uhrzeit(b.startsAt))"
+        "Optionen für \(Startseite.dayLabel(beginn: b.beginn, now: jetzt)) \(uhrzeit(b.beginn))"
     }
 
     static func aktionText(_ a: TerminAktion) -> String {
@@ -173,24 +173,24 @@ enum SpieleLogik {
     }
 
     static func offenesSpielText(_ o: OffenesSpiel, eigene: Set<String>) -> OffenesSpielText {
-        offenesSpielText(ownerName: o.ownerName, players: o.players ?? [], frei: o.frei ?? 0, eigenes: eigene.contains(o.bookingId))
+        offenesSpielText(ownerName: o.bucherName, players: o.spieler ?? [], frei: o.frei ?? 0, eigenes: eigene.contains(o.belegungId))
     }
 
     /// Bucher und Mitspieler; players nennt die Mitspieler ohne den Bucher.
     static func leute(_ o: OffenesSpiel) -> [String] {
-        [o.ownerName ?? ""] + (o.players ?? []).compactMap { $0 }
+        [o.bucherName ?? ""] + (o.spieler ?? []).compactMap { $0 }
     }
 
     /// "Morgen · Platz 3"
     static func spielKicker(_ o: OffenesSpiel, jetzt: Date) -> String {
-        "\(Startseite.dayLabel(startsAt: o.startsAt, now: jetzt)) · \(o.courtName ?? "")"
+        "\(Startseite.dayLabel(beginn: o.beginn, now: jetzt)) · \(o.platzName ?? "")"
     }
 
     /// "Doppel · 2 von 4 dabei"
     static func besetzung(_ o: OffenesSpiel) -> String {
-        let dabei = 1 + (o.players ?? []).count
+        let dabei = 1 + (o.spieler ?? []).count
         let gesamt = dabei + max(o.frei ?? 0, 0)
-        return "\(o.typeName ?? "") · \(dabei) von \(gesamt) dabei"
+        return "\(o.artName ?? "") · \(dabei) von \(gesamt) dabei"
     }
 
     /// "2 von 4 dabei"
@@ -203,16 +203,16 @@ enum SpieleLogik {
         o.suchfilter.kurztext
     }
 
-    /// Nicht fuer eigene, schon besetzte oder begonnene Spiele (join_booking).
+    /// Nicht fuer eigene, schon besetzte oder begonnene Spiele (buchung_mitspielen).
     static func darfMitspielen(_ o: OffenesSpiel, eigene: Set<String>, jetzt: Date) -> Bool {
         Platzplan.bookingActions(
-            startsAt: o.startsAt, own: eigene.contains(o.bookingId), joined: o.binDabei, partnerWanted: true,
+            startsAt: o.beginn, own: eigene.contains(o.belegungId), joined: o.binDabei, partnerWanted: true,
             free: o.frei, now: jetzt
         ).join
     }
 
     static func mitspielenLabel(_ o: OffenesSpiel, jetzt: Date) -> String {
-        "Mitspielen: \(o.typeName ?? "") \(Startseite.dayLabel(startsAt: o.startsAt, now: jetzt)) \(uhrzeit(o.startsAt))"
+        "Mitspielen: \(o.artName ?? "") \(Startseite.dayLabel(beginn: o.beginn, now: jetzt)) \(uhrzeit(o.beginn))"
     }
 
     /// Initialen fuer die runden Marken: erster und letzter Teil des Namens.

@@ -1,11 +1,9 @@
 import Link from "next/link";
 import {
-  berlinDay, eventKartenZeit, eventMonatsGruppen, eventSchluss, eventSchlussVorbei, eventTagKurz, stundenText,
-  translateDbError,
+  arbeitsdienstText, berlinDay, eventKartenZeit, eventMonatsGruppen, eventSchluss, eventSchlussVorbei, eventTagKurz,
+  stundenText, translateDbError, type ArbeitsdienstZeile, type ArbeitsstundenZeile, type MitgliedEvent,
 } from "@tcm/core";
-import { createServerSupabase } from "@/lib/supabase/server";
-import { alsMitgliedEvent } from "@/lib/veranstaltungen";
-import { dienstStand } from "@/lib/konto";
+import { handelnAbgelehntBehandeln, supabaseFuerPerson } from "@/lib/person";
 import { DienstBalken } from "@/components/DienstBalken";
 import { DatumsKachel } from "@/components/EventZeile";
 import { VereinSegmente } from "@/components/VereinSegmente";
@@ -18,31 +16,35 @@ export const dynamic = "force-dynamic";
  * Abschnitt 4; Gegenstück zu `ArbeitsdienstAnsicht` in iOS)
  *
  * Oben der eigene Stand des Jahres mit Balken, darunter die kommenden
- * Einsätze - Veranstaltungen der Art „arbeitsdienst“ mit den Stunden, die es
+ * Einsätze - Veranstaltungen der Art „arbeitseinsatz“ mit den Stunden, die es
  * dafür gibt -, ganz unten, was schon gutgeschrieben ist. Ein Einsatz führt
  * ins Detail der Veranstaltung, dort meldet man sich an.
  *
+ * Soll, Ist und Betrag rechnet die Datenbank (mein_arbeitsdienst), die Sätze
+ * kommen aus arbeitsdienstText im Kern. Alles für die handelnde Person.
  * Jede Quelle lädt für sich: schlägt eine fehl, steht dort der Fehler.
  */
 export default async function ArbeitsdienstSeite() {
-  const supabase = await createServerSupabase();
+  const supabase = await supabaseFuerPerson();
   const jahr = Number(berlinDay(new Date()).slice(0, 4));
 
   const [standRes, eventsRes, eintraegeRes] = await Promise.all([
-    supabase.rpc("my_work_duty", {}),
-    supabase.rpc("events_fuer_mitglied"),
-    supabase.rpc("my_work_duty_entries", { p_year: jahr }),
+    supabase.rpc("mein_arbeitsdienst", { p_jahr: jahr }),
+    supabase.rpc("veranstaltungen_fuer_mich"),
+    supabase.rpc("meine_arbeitsstunden", { p_jahr: jahr }),
   ]);
+  await handelnAbgelehntBehandeln(standRes.error ?? eventsRes.error ?? eintraegeRes.error);
 
   const jetzt = new Date();
-  const dienst = standRes.data?.[0];
-  const stand = dienst ? dienstStand(dienst) : null;
-  const einsaetze = (eventsRes.data ?? []).map(alsMitgliedEvent).filter((e) => e.kind === "arbeitsdienst");
+  const dienst: ArbeitsdienstZeile | undefined = standRes.data?.[0];
+  const stand = dienst ? arbeitsdienstText(dienst) : null;
+  const erledigt = stand?.fall === "erfuellt" || (stand?.fall === "abgerechnet" && dienst?.fehlend === 0);
+  const alle: MitgliedEvent[] = eventsRes.data ?? [];
+  const einsaetze = alle.filter((e) => e.art === "arbeitseinsatz");
   // Wie im Board: kommende als Karten, vergangene als Liste darunter
   const kommende = eventMonatsGruppen(einsaetze, jetzt, false).flatMap((g) => g.events);
   const vergangene = eventMonatsGruppen(einsaetze, jetzt, true).flatMap((g) => g.events);
-  const eintraege = eintraegeRes.data ?? [];
-  const fehlt = stand ? Math.max(0, stand.soll - stand.ist) : 0;
+  const eintraege: ArbeitsstundenZeile[] = eintraegeRes.data ?? [];
 
   return (
     <div className="verein-arbeitsdienst verein neu">
@@ -57,20 +59,15 @@ export default async function ArbeitsdienstSeite() {
           </section>
         ) : stand && dienst ? (
           <section className="ad-karte ad-stand" aria-labelledby="h-stand">
-            <h2 id="h-stand" className="ad-kicker">Dein Stand {dienst.year}</h2>
+            <h2 id="h-stand" className="ad-kicker">Dein Stand {dienst.jahr}</h2>
             <p className="ad-zahl tnum">
-              <b>{stundenText(stand.ist)}</b>
-              {stand.soll > 0 && <span> / {stundenText(stand.soll)} h</span>}
-              {stand.soll === 0 && <span> h</span>}
-              {stand.erledigt && <span className="erledigt"><HakenKreis /> Erledigt</span>}
+              <b>{stundenText(dienst.ist)}</b>
+              {dienst.soll > 0 && <span> / {stundenText(dienst.soll)} h</span>}
+              {dienst.soll <= 0 && <span> h</span>}
+              {erledigt && <span className="erledigt"><HakenKreis /> Erledigt</span>}
             </p>
-            {stand.soll > 0 && <DienstBalken ist={stand.ist} soll={stand.soll} />}
-            <p className="ad-text">
-              {stand.soll > 0 && !stand.erledigt
-                ? `Noch ${stundenText(fehlt)} ${fehlt === 1 ? "Stunde" : "Stunden"} bis zum Jahresende. `
-                : ""}
-              <span className="leise">{stand.text}</span>
-            </p>
+            {dienst.soll > 0 && <DienstBalken ist={dienst.ist} soll={dienst.soll} />}
+            <p className="ad-text">{stand.satz}</p>
           </section>
         ) : null}
 
@@ -84,12 +81,12 @@ export default async function ArbeitsdienstSeite() {
           ) : (
             <ul>
               {eintraege.map((e) => (
-                <li key={e.id} className={e.bestaetigt ? undefined : "offen"}>
+                <li key={e.id}>
                   <span className="titel">
-                    <b>{e.description?.trim() || "Arbeitsdienst"}</b>
-                    <small>{geleistetZeile(e)}</small>
+                    <b>{e.beschreibung?.trim() || "Arbeitsdienst"}</b>
+                    <small>{tagText(e.tag)}</small>
                   </span>
-                  <span className="stunden tnum">{stundenText(Number(e.hours))} h</span>
+                  <span className="stunden tnum">{stundenText(e.stunden)} h</span>
                 </li>
               ))}
             </ul>
@@ -107,26 +104,26 @@ export default async function ArbeitsdienstSeite() {
         ) : (
           <ul className="ad-einsaetze">
             {kommende.map((e) => {
-              const angemeldet = e.mein_status === "registered";
-              const zu = e.status === "cancelled" || eventSchlussVorbei(e, jetzt);
+              const angemeldet = e.mein_stand === "angemeldet";
+              const zu = e.stand === "abgesagt" || eventSchlussVorbei(e, jetzt);
               return (
                 <li key={e.id} className={angemeldet ? "deins" : undefined}>
                   <Link href={`/verein/veranstaltungen/${e.id}`} className="ad-einsatz-kopf">
-                    <DatumsKachel startsAt={e.starts_at} />
-                    <span className="titel"><b>{e.title}</b><small>{eventKartenZeit(e)}</small></span>
-                    {e.work_hours ? <span className="stunden-marke">+{stundenText(e.work_hours)} h</span> : null}
+                    <DatumsKachel beginn={e.beginn} />
+                    <span className="titel"><b>{e.titel}</b><small>{eventKartenZeit(e)}</small></span>
+                    {e.stunden ? <span className="stunden-marke">+{stundenText(e.stunden)} h</span> : null}
                   </Link>
                   <div className="ad-einsatz-fuss">
                     <small>
                       {e.personen} angemeldet
-                      {e.registration_enabled ? ` · Anmeldeschluss ${eventTagKurz(eventSchluss(e))}` : ""}
+                      {e.mit_anmeldung ? ` · Anmeldeschluss ${eventTagKurz(eventSchluss(e))}` : ""}
                     </small>
                     {angemeldet ? (
                       <span className="dein-marker">Angemeldet</span>
-                    ) : e.status === "cancelled" ? (
+                    ) : e.stand === "abgesagt" ? (
                       <span className="neben-marke rot">Abgesagt</span>
-                    ) : e.registration_enabled && !zu ? (
-                      <Link href={`/verein/veranstaltungen/${e.id}#anmeldung`} className="knopf haupt klein" aria-label={`Für ${e.title} anmelden`}>
+                    ) : e.mit_anmeldung && !zu ? (
+                      <Link href={`/verein/veranstaltungen/${e.id}#anmeldung`} className="knopf haupt klein" aria-label={`Für ${e.titel} anmelden`}>
                         Anmelden
                       </Link>
                     ) : null}
@@ -146,12 +143,12 @@ export default async function ArbeitsdienstSeite() {
             {vergangene.map((e) => (
               <li key={e.id}>
                 <Link href={`/verein/veranstaltungen/${e.id}`}>
-                  <DatumsKachel startsAt={e.starts_at} leise />
+                  <DatumsKachel beginn={e.beginn} leise />
                   <span className="titel">
-                    <b>{e.title}</b>
-                    <small>{eventKartenZeit(e)}{e.work_hours ? ` · ${stundenText(e.work_hours)} Stunden` : ""}</small>
+                    <b>{e.titel}</b>
+                    <small>{eventKartenZeit(e)}{e.stunden ? ` · ${stundenText(e.stunden)} Stunden` : ""}</small>
                   </span>
-                  <span className="vorbei">{e.status === "cancelled" ? "Abgesagt" : "Vorbei"}</span>
+                  <span className="vorbei">{e.stand === "abgesagt" ? "Abgesagt" : "Vorbei"}</span>
                 </Link>
               </li>
             ))}
@@ -162,14 +159,14 @@ export default async function ArbeitsdienstSeite() {
   );
 }
 
-/** "15.03. · bestätigt von Uwe Engel" bzw. "15.03. · noch nicht bestätigt" (wie ArbeitsdienstLogik.zeile in iOS) */
-function geleistetZeile(e: { worked_on: string; bestaetigt: boolean; erfasst_von: string | null }): string {
-  const [, monat, tag] = e.worked_on.split("-");
-  const datum = tag && monat ? `${tag}.${monat}.` : e.worked_on;
-  const stand = e.bestaetigt
-    ? (e.erfasst_von?.trim() ? `bestätigt von ${e.erfasst_von.trim()}` : "bestätigt")
-    : "noch nicht bestätigt";
-  return `${datum} · ${stand}`;
+/**
+ * "15.03." aus dem Tag der Stunden. meine_arbeitsstunden liefert nur, was der
+ * Vorstand eingetragen oder bestätigt hat; einen Stand „noch nicht bestätigt“
+ * gibt es nicht mehr.
+ */
+function tagText(tag: string): string {
+  const [, monat, t] = tag.split("-");
+  return t && monat ? `${t}.${monat}.` : tag;
 }
 
 function HakenKreis() {

@@ -112,7 +112,7 @@ class PushFirebaseTest {
         dienst().onMessageReceived(
             nachricht(
                 "Buchung storniert", "Platz 1, Fr 18:00",
-                mapOf("ziel" to "/nachrichten", "kind" to "booking_cancelled", "fremd" to "x"),
+                mapOf("ziel" to "/nachrichten", "art" to "buchung_storniert", "fremd" to "x"),
             ),
         )
         val gezeigt = mitteilungen.allNotifications.single()
@@ -123,7 +123,7 @@ class PushFirebaseTest {
         // Tippen oeffnet die Activity mit dem Ziel in den Extras - nur mit den Schluesseln, die die App liest.
         val absicht = shadowOf(gezeigt.contentIntent).savedIntent
         assertEquals(HauptActivity::class.java.name, absicht.component!!.className)
-        assertEquals(mapOf("ziel" to "/nachrichten", "kind" to "booking_cancelled"), PushZiel.texte(absicht.extras))
+        assertEquals(mapOf("ziel" to "/nachrichten", "art" to "buchung_storniert"), PushZiel.texte(absicht.extras))
         assertFalse(absicht.hasExtra("fremd"))
         assertEquals(PushZiel.Nachrichten, PushZiel.aus(PushZiel.texte(absicht.extras)))
     }

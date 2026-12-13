@@ -2,10 +2,9 @@ import { ZurueckKnopf } from "@/components/ZurueckKnopf";
 import { notFound } from "next/navigation";
 import {
   EVENT_KIND_LABEL, EVENT_KIND_TON, eventBelegungAnteil, eventBelegungText, eventLangeZeit, eventSchluss,
-  eventStatusMarke, eventTagKurz, eventZeitText, formatCents, stundenText,
+  eventStatusMarke, eventTagKurz, eventZeitText, formatCents, stundenText, type MitgliedEvent,
 } from "@tcm/core";
-import { createServerSupabase, getCurrentMember } from "@/lib/supabase/server";
-import { alsMitgliedEvent } from "@/lib/veranstaltungen";
+import { handelnAbgelehntBehandeln, supabaseFuerPerson } from "@/lib/person";
 import { EventAnmeldung } from "@/components/EventAnmeldung";
 import { VereinSegmente } from "@/components/VereinSegmente";
 
@@ -29,64 +28,57 @@ export const dynamic = "force-dynamic";
  * Eine Veranstaltung für Mitglieder (Entwurf Detail)
  *
  * Eckdaten, Belegung als Zahl (keine Namen), Beschreibung und darunter die
- * eigene Anmeldung. Der Betrag kommt aus der eigenen Forderung, nicht aus
- * einer Rechnung hier - so steht da, was auch im Konto steht.
+ * eigene Anmeldung. Die eigene Gebühr und ihr Stand kommen mit der Zeile aus
+ * veranstaltungen_fuer_mich (meine_gebuehr_cent, meine_forderung_stand) - so
+ * steht da, was auch im Konto steht. Gelesen für die handelnde Person.
  */
 export default async function VeranstaltungSeite({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const angemeldet = await getCurrentMember();
-  const supabase = await createServerSupabase();
+  const supabase = await supabaseFuerPerson();
 
-  const [eventRes, platzRes, forderungRes] = await Promise.all([
-    supabase.rpc("events_fuer_mitglied").eq("id", id).maybeSingle(),
-    supabase.rpc("event_mein_wartelistenplatz", { p_event_id: id }),
-    // Ausdrücklich die eigene: ein Admin sähe über RLS auch alle anderen.
-    supabase
-      .from("charges")
-      .select("amount_cents, status")
-      .eq("event_id", id)
-      .eq("member_id", angemeldet?.member?.id ?? "")
-      .neq("status", "waived")
-      .maybeSingle(),
+  const [eventRes, platzRes] = await Promise.all([
+    supabase.rpc("veranstaltungen_fuer_mich").eq("id", id).maybeSingle(),
+    supabase.rpc("mein_wartelistenplatz", { p_veranstaltung: id }),
   ]);
+  await handelnAbgelehntBehandeln(eventRes.error ?? platzRes.error);
 
   if (!eventRes.data) notFound();
-  const e = alsMitgliedEvent(eventRes.data);
+  const e: MitgliedEvent = eventRes.data;
   const jetzt = new Date();
   const marke = eventStatusMarke(e, jetzt);
   const anteil = eventBelegungAnteil(e);
-  const dienst = e.kind === "arbeitsdienst" && e.work_hours != null;
+  const dienst = e.art === "arbeitseinsatz" && e.stunden != null;
 
-  const start = new Date(e.starts_at);
-  const ende = e.ends_at ? new Date(e.ends_at) : null;
+  const start = new Date(e.beginn);
+  const ende = e.ende ? new Date(e.ende) : null;
   const uhr = `${UHR.format(start)}${ende ? `–${UHR.format(ende)}` : ""} Uhr`;
-  const zurueck = e.kind === "arbeitsdienst" ? "/verein/arbeitsdienst" : "/verein/veranstaltungen";
+  const zurueck = e.art === "arbeitseinsatz" ? "/verein/arbeitsdienst" : "/verein/veranstaltungen";
 
   return (
     <div className="veranstaltung-mitglied neu verein">
       <div className="nur-rechner">
-        <VereinSegmente aktiv={e.kind === "arbeitsdienst" ? "arbeitsdienst" : "veranstaltungen"} unter={e.kind === "arbeitsdienst" ? "Arbeitsdienst" : "Veranstaltung"} />
+        <VereinSegmente aktiv={e.art === "arbeitseinsatz" ? "arbeitsdienst" : "veranstaltungen"} unter={e.art === "arbeitseinsatz" ? "Arbeitsdienst" : "Veranstaltung"} />
       </div>
       <header className="event-kopf">
         <ZurueckKnopf
           href={zurueck}
-          label={e.kind === "arbeitsdienst" ? "Zurück zum Arbeitsdienst" : "Zurück zu den Veranstaltungen"}
+          label={e.art === "arbeitseinsatz" ? "Zurück zum Arbeitsdienst" : "Zurück zu den Veranstaltungen"}
           className="event-zurueck"
         />
         <div className="event-titelzeile">
-          <span className={`va-datum-kachel${e.mein_status === "registered" ? " deins" : ""}`} aria-hidden="true">
+          <span className={`va-datum-kachel${e.mein_stand === "angemeldet" ? " deins" : ""}`} aria-hidden="true">
             <small>{MON.format(start).replace(".", "").toUpperCase()}</small>
             <b>{TAGZAHL.format(start)}</b>
           </span>
           <div>
             <div className="event-marken">
-              <span className={`marke-klein ${EVENT_KIND_TON[e.kind]}`}>{EVENT_KIND_LABEL[e.kind]}</span>
-              {(e.status === "cancelled" || marke.text === "Abgeschlossen") && (
+              <span className={`marke-klein ${EVENT_KIND_TON[e.art]}`}>{EVENT_KIND_LABEL[e.art]}</span>
+              {(e.stand === "abgesagt" || marke.text === "Abgeschlossen") && (
                 <span className={`marke-klein ${marke.ton}`}>{marke.text}</span>
               )}
             </div>
-            <h1 className="pagetitle">{e.title}</h1>
-            <p className="nur-telefon">{eventLangeZeit(e.starts_at, e.ends_at)}</p>
+            <h1 className="pagetitle">{e.titel}</h1>
+            <p className="nur-telefon">{eventLangeZeit(e.beginn, e.ende)}</p>
           </div>
         </div>
       </header>
@@ -98,27 +90,27 @@ export default async function VeranstaltungSeite({ params }: { params: Promise<{
               <div>
                 <Zeichen d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3 2" />
                 <dt className="sr-only">Wann</dt>
-                <dd><b>{TAG.format(start)}</b><small>{uhr}</small><span className="sr-only">{eventZeitText(e.starts_at, e.ends_at)}</span></dd>
+                <dd><b>{TAG.format(start)}</b><small>{uhr}</small><span className="sr-only">{eventZeitText(e.beginn, e.ende)}</span></dd>
               </div>
-              {e.location && (
+              {e.ort && (
                 <div>
                   <Zeichen d="M12 21s-7-6.5-7-12a7 7 0 0 1 14 0c0 5.5-7 12-7 12zM12 11.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z" />
                   <dt className="sr-only">Ort</dt>
                   <dd>
-                    <b>{e.location}</b>
-                    <a href={`https://www.openstreetmap.org/search?query=${encodeURIComponent(e.location)}`} target="_blank" rel="noreferrer">In Karten öffnen</a>
+                    <b>{e.ort}</b>
+                    <a href={`https://www.openstreetmap.org/search?query=${encodeURIComponent(e.ort)}`} target="_blank" rel="noreferrer">In Karten öffnen</a>
                   </dd>
                 </div>
               )}
-              {e.fee_cents ? (
+              {e.gebuehr_cent ? (
                 <div>
                   <Zeichen d="M17 6.5A6 6 0 1 0 17 17.5M4 10h9M4 14h9" />
                   <dt className="sr-only">Preis</dt>
                   <dd>
-                    <b>{formatCents(e.fee_cents)} pro Person</b>
+                    <b>{formatCents(e.gebuehr_cent)} pro Person</b>
                     <small>
-                      {e.companions_allowed ? "Auch für Begleitpersonen. " : ""}
-                      Mit der Anmeldung steht der Betrag in deinem Konto und wird per Lastschrift eingezogen.
+                      {e.begleitpersonen_erlaubt ? "Auch für Begleitpersonen. " : ""}
+                      Die Gebühr wird nach dem Anmeldeschluss fällig und per Lastschrift eingezogen.
                     </small>
                   </dd>
                 </div>
@@ -128,27 +120,27 @@ export default async function VeranstaltungSeite({ params }: { params: Promise<{
                   <Zeichen d="M14 6l4 4M4 20l9-9M12 4l8 8-3 3-8-8z" />
                   <dt className="sr-only">Stunden</dt>
                   <dd>
-                    <b>{stundenText(e.work_hours!)} Std. Arbeitsdienst</b>
-                    <small>Werden nach dem Termin für alle Anwesenden gutgeschrieben.</small>
+                    <b>{stundenText(e.stunden!)} Std. Arbeitsdienst</b>
+                    <small>Werden gutgeschrieben, sobald der Vorstand deine Teilnahme bestätigt.</small>
                   </dd>
                 </div>
               )}
-              {e.registration_enabled && (
+              {e.mit_anmeldung && (
                 <div>
                   <Zeichen d="M7 3h10M7 21h10M8 3c0 5 8 5 8 9s-8 4-8 9M16 3c0 5-8 5-8 9" />
                   <dt className="sr-only">Anmeldeschluss</dt>
                   <dd>
                     <b>Anmeldeschluss {eventTagKurz(eventSchluss(e))}</b>
-                    {e.fee_cents ? <small>Wer sich danach abmeldet, zahlt trotzdem.</small> : null}
+                    {e.gebuehr_cent ? <small>Wer sich danach abmeldet, zahlt trotzdem.</small> : null}
                   </dd>
                 </div>
               )}
-              {e.registration_enabled && (
+              {e.mit_anmeldung && (
                 <div className="belegung">
                   <Zeichen d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z" />
                   <dt className="sr-only">Belegung</dt>
                   <dd>
-                    <span className="beleg-kopf"><b>Belegung</b><span className="tnum">{e.max_participants ? `${e.personen} von ${e.max_participants}` : `${e.personen}`}</span></span>
+                    <span className="beleg-kopf"><b>Belegung</b><span className="tnum">{e.plaetze ? `${e.personen} von ${e.plaetze}` : `${e.personen}`}</span></span>
                     {anteil != null && (
                       <span className="balken" aria-hidden="true"><i style={{ width: `${Math.round(anteil * 100)}%` }} /></span>
                     )}
@@ -159,17 +151,17 @@ export default async function VeranstaltungSeite({ params }: { params: Promise<{
             </dl>
           </section>
 
-          {e.description && (
+          {e.beschreibung && (
             <section className="beschreibung event-text" aria-labelledby="h-beschreibung">
               <h2 id="h-beschreibung">Beschreibung</h2>
-              <p>{e.description}</p>
+              <p>{e.beschreibung}</p>
             </section>
           )}
-          {e.registration_enabled && (
+          {e.mit_anmeldung && (
             <section className="wer-kommt" aria-labelledby="h-wer">
               <h2 id="h-wer">Wer kommt</h2>
               <p>
-                {e.mein_status === "registered" && <span className="du-kreis" aria-hidden="true">Du</span>}
+                {e.mein_stand === "angemeldet" && <span className="du-kreis" aria-hidden="true">Du</span>}
                 {e.personen} angemeldet
               </p>
             </section>
@@ -181,7 +173,6 @@ export default async function VeranstaltungSeite({ params }: { params: Promise<{
             e={e}
             jetztIso={jetzt.toISOString()}
             wartePlatz={platzRes.data ?? null}
-            forderung={forderungRes.data ?? null}
           />
         </div>
       </div>

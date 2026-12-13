@@ -18,16 +18,16 @@ struct EventZeile: View {
     let aktion: () -> Void
 
     var body: some View {
-        let vorbei = Veranstaltungen.eventVorbei(e, now: jetzt) || e.status == "cancelled"
+        let vorbei = Veranstaltungen.eventVorbei(e, now: jetzt) || e.stand == "abgesagt"
         let marke = Veranstaltungen.eventMeineMarke(e, now: jetzt)
         var zeile = Veranstaltungen.eventKartenZeile(e, now: jetzt)
-        let stunden = e.kind == "arbeitsdienst" ? e.workHours.flatMap { $0 > 0 && !vorbei ? "+\(Veranstaltungen.stundenText($0)) h" : nil } : nil
+        let stunden = e.art == "arbeitseinsatz" ? e.stunden.flatMap { $0 > 0 && !vorbei ? "+\(Veranstaltungen.stundenText($0)) h" : nil } : nil
         if arbeitsdienst, zeile.hasPrefix("Arbeitsdienst · ") { zeile = String(zeile.dropFirst("Arbeitsdienst · ".count)) }
         return Button(action: aktion) {
             HStack(alignment: .center, spacing: 16) {
-                DatumsKachel(startsAt: e.startsAt, leise: vorbei)
+                DatumsKachel(startsAt: e.beginn, leise: vorbei)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(e.title ?? "")
+                    Text(e.titel ?? "")
                         .font(.system(size: 18, weight: .semibold))
                         .foregroundStyle(vorbei ? Farbe.ink2 : Farbe.ink)
                         .multilineTextAlignment(.leading)
@@ -45,7 +45,7 @@ struct EventZeile: View {
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                if e.meinStatus == "registered", let marke {
+                if e.meinStand == "angemeldet", let marke {
                     Text(marke.text)
                         .font(.system(size: 14, weight: .semibold))
                         .foregroundStyle(Farbe.goldInk)
@@ -73,7 +73,7 @@ struct EventZeile: View {
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(
-            "\(e.title ?? ""), \(Veranstaltungen.eventKartenZeit(e))\(marke.map { ", \($0.text)" } ?? "")"
+            "\(e.titel ?? ""), \(Veranstaltungen.eventKartenZeit(e))\(marke.map { ", \($0.text)" } ?? "")"
         )
         .accessibilityAddTraits(.isButton)
     }

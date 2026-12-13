@@ -2,10 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
-import {
-  CHARGE_KIND_LABEL, einzugGruppeAuswahl, einzugGruppeSchluessel, einzugGruppeTitel, einzugTitel, formatCents, isoDateLabel,
-  type EinzugGruppe,
-} from "@tcm/core";
+import { CHARGE_KIND_LABEL, chargeKindsText, formatCents, isoDateLabel, type Forderungsart } from "@tcm/core";
 import {
   einzugVorbereiten, einzugVorschau, type VorschauZeile,
 } from "@/app/admin/finanzen/einzuege/aktionen";
@@ -17,37 +14,43 @@ import { Rueckfrage } from "./Rueckfrage";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
 import { Rueckmeldung } from "@/components/Rueckmeldung";
 
-export interface GruppeZeile extends EinzugGruppe {
+/** Was je Art gerade einziehbar ist (offen oder Rückläufer), zur Orientierung. */
+export interface ArtZeile {
+  art: Forderungsart;
   anzahl: number;
-  mitglieder: number;
-  summe_cents: number;
+  personen: number;
+  summe_cent: number;
 }
 
 /**
- * Das Formular zu "Einzug vorbereiten" (Entwurf Kasse neu, Ansicht 2).
+ * Das Formular zu „Einzug vorbereiten“ (Entwurf Kasse neu, Ansicht 2).
  *
- * Drei Fragen untereinander: was, wann, wer. Die Vorschau kommt aus derselben
- * Prüfung, die der Einzug nimmt (einzug_vorschau) - wer hier als Ausnahme
- * steht, bekommt keine Ankündigung.
+ * Drei Fragen untereinander: was, wann, wer. Ein Einzug zieht alles
+ * Einziehbare ein oder nur bestimmte Arten. Die Vorschau kommt aus derselben
+ * Prüfung, die der Einzug nimmt (einzug_vorschau): wer hier mit Grund steht,
+ * bekommt keine Lastschrift und keine Ankündigung.
  *
- * Ankündigen schickt jedem Mitglied eine Nachricht, auch per E-Mail. Deshalb
+ * Ankündigen schickt jedem Zahler eine Nachricht, auch per E-Mail. Deshalb
  * erst nach einer Rückfrage mit Anzahl, Summe und Abbuchungstag (U10).
  */
 export function EinzugVorbereiten({
-  gruppen, vorgewaehlt, frueheste, fristTage,
+  arten, vorgewaehlt, vorschlag, frueheste, vorlaufTage,
 }: {
-  gruppen: GruppeZeile[];
-  vorgewaehlt: string[];
-  /** Frühester Abbuchungstag, ISO */
+  arten: ArtZeile[];
+  /** Vorgewählte Arten (?art=…); leer heißt alle */
+  vorgewaehlt: Forderungsart[];
+  /** Vorschlag für den Abbuchungstag (naechster_einzugstag), ISO */
+  vorschlag: string;
+  /** Frühester Abbuchungstag nach dem Vorlauf, ISO */
   frueheste: string;
-  fristTage: number;
+  vorlaufTage: number;
 }) {
   const router = useRouter();
-  const [gewaehlt, setGewaehlt] = useState<Set<string>>(
-    () => new Set(vorgewaehlt.length > 0 ? vorgewaehlt : []),
+  const [gewaehlt, setGewaehlt] = useState<Set<Forderungsart>>(
+    () => new Set(vorgewaehlt.length > 0 ? vorgewaehlt : arten.map((a) => a.art)),
   );
-  const [abbuchung, setAbbuchung] = useState(frueheste);
-  const [titelSelbst, setTitelSelbst] = useState<string | null>(null);
+  const [abbuchung, setAbbuchung] = useState(vorschlag < frueheste ? frueheste : vorschlag);
+  const [bezeichnung, setBezeichnung] = useState("");
   const [vorschau, setVorschau] = useState<VorschauZeile[] | null>(null);
   const [vorschauFehler, setVorschauFehler] = useState<string | null>(null);
   const [meldung, setMeldung] = useState<{ ok: boolean; text: string } | null>(null);
@@ -56,13 +59,15 @@ export function EinzugVorbereiten({
   const [sendet, starteSenden] = useTransition();
   const anfrage = useRef(0);
 
-  const auswahl = gruppen.filter((g) => gewaehlt.has(einzugGruppeSchluessel(g)));
+  const auswahl = arten.filter((a) => gewaehlt.has(a.art)).map((a) => a.art);
+  // Alle Arten gewählt: ohne Einschränkung, dann zieht der Einzug auch eine
+  // Art ein, die zwischen Laden und Ankündigen neu dazukam.
+  const artenFuerRpc = auswahl.length === arten.length ? null : auswahl;
   const datumOk = abbuchung !== "" && abbuchung >= frueheste;
-  const titel = titelSelbst ?? (auswahl.length > 0 ? einzugTitel(auswahl, abbuchung || frueheste) : "");
 
   // Die Vorschau folgt Auswahl und Tag. Eine ältere Antwort, die nach einer
   // neueren ankommt, wird verworfen.
-  const schluessel = [...gewaehlt].sort().join(",");
+  const schluessel = [...auswahl].sort().join(",");
   useEffect(() => {
     if (auswahl.length === 0 || !datumOk) {
       setVorschau(null);
@@ -70,10 +75,7 @@ export function EinzugVorbereiten({
     }
     const nr = ++anfrage.current;
     starteLaden(async () => {
-      const e = await einzugVorschau(
-        abbuchung,
-        auswahl.map(einzugGruppeAuswahl),
-      );
+      const e = await einzugVorschau(abbuchung, artenFuerRpc);
       if (nr !== anfrage.current) return;
       if (e.ok) {
         setVorschau(e.zeilen);
@@ -83,10 +85,10 @@ export function EinzugVorbereiten({
         setVorschauFehler(e.meldung);
       }
     });
-    // auswahl haengt allein an schluessel
+    // auswahl und artenFuerRpc hängen allein an schluessel
   }, [schluessel, abbuchung, datumOk]);
 
-  function umschalten(k: string) {
+  function umschalten(k: Forderungsart) {
     setGewaehlt((alt) => {
       const neu = new Set(alt);
       if (neu.has(k)) neu.delete(k);
@@ -95,52 +97,44 @@ export function EinzugVorbereiten({
     });
   }
 
-  const dabei = (vorschau ?? []).filter((z) => z.einzugsfaehig);
-  const ausnahmen = (vorschau ?? []).filter((z) => !z.einzugsfaehig);
-  const summe = dabei.reduce((s, z) => s + z.amount_cents, 0);
+  const dabei = (vorschau ?? []).filter((z) => !z.grund);
+  const ausnahmen = (vorschau ?? []).filter((z) => z.grund);
+  const summe = dabei.reduce((s, z) => s + z.summe_cent, 0);
   const beispiel = dabei[0];
-  const bereit = auswahl.length > 0 && datumOk && dabei.length > 0 && !laedt && titel.trim() !== "";
+  const bereit = auswahl.length > 0 && datumOk && dabei.length > 0 && !laedt;
 
   return (
     <>
-      {meldung && (
-        <Rueckmeldung meldung={meldung} />
-      )}
+      {meldung && <Rueckmeldung meldung={meldung} />}
 
       <section className="karte gross einzug-schritt" aria-labelledby="h-was">
         <div className="einzug-kopf">
           <span className="nr" aria-hidden="true">1</span>
           <h2 className="dpl" id="h-was">Was wird eingezogen?</h2>
         </div>
-        {gruppen.length === 0 ? (
+        {arten.length === 0 ? (
           <p className="leer-klein">
             Gerade ist nichts einzuziehen. Neue Forderungen entstehen unter Finanzen → Forderungen.
           </p>
         ) : (
           <fieldset className="einzug-gruppen">
-            <legend className="sr-only">Forderungen</legend>
-            {gruppen.map((g) => {
-              const k = einzugGruppeSchluessel(g);
-              const an = gewaehlt.has(k);
+            <legend className="sr-only">Arten</legend>
+            {arten.map((a) => {
+              const an = gewaehlt.has(a.art);
               return (
-                <label key={k} className={`einzug-gruppe${an ? " an" : ""}`}>
-                  <input type="checkbox" checked={an} onChange={() => umschalten(k)} />
+                <label key={a.art} className={`einzug-gruppe${an ? " an" : ""}`}>
+                  <input type="checkbox" checked={an} onChange={() => umschalten(a.art)} />
                   <span className="text">
                     <span className="zeile">
-                      {/* Die Marke nur, wenn der Titel die Art nicht schon nennt */}
-                      {g.ruecklaeufer ? (
-                        <span className="marke-klein rot">Rückläufer</span>
-                      ) : einzugGruppeTitel(g) !== CHARGE_KIND_LABEL[g.kind] ? (
-                        <ArtMarke art={g.kind} />
-                      ) : null}
-                      <b>{einzugGruppeTitel(g)}</b>
+                      <ArtMarke art={a.art} />
+                      <b>{CHARGE_KIND_LABEL[a.art]}</b>
                     </span>
                     <small>
-                      {g.anzahl} {g.anzahl === 1 ? "Forderung" : "Forderungen"} · {g.mitglieder}{" "}
-                      {g.mitglieder === 1 ? "Mitglied" : "Mitglieder"}
+                      {a.anzahl} {a.anzahl === 1 ? "Forderung" : "Forderungen"} · {a.personen}{" "}
+                      {a.personen === 1 ? "Person" : "Personen"}
                     </small>
                   </span>
-                  <b className="betrag dpl tnum">{formatCents(g.summe_cents)}</b>
+                  <b className="betrag dpl tnum">{formatCents(a.summe_cent)}</b>
                 </label>
               );
             })}
@@ -167,16 +161,16 @@ export function EinzugVorbereiten({
             <span>Bezeichnung</span>
             <input
               type="text"
-              value={titel}
-              placeholder="z. B. Jahresbeiträge 2027"
-              onChange={(e) => setTitelSelbst(e.target.value)}
+              value={bezeichnung}
+              placeholder="leer: die App benennt den Einzug selbst"
+              onChange={(e) => setBezeichnung(e.target.value)}
             />
           </label>
         </div>
         <p className="unterzeile">
           Frühestens am <b>{isoDateLabel(frueheste)}</b>: Zwischen Ankündigung und Abbuchung müssen{" "}
-          {fristTage} Tage liegen. Diesen Tag legst du nur hier fest – er gilt für Ankündigung und
-          Datei.
+          {vorlaufTage} Tage liegen, und abgebucht wird nur an Bankarbeitstagen. Diesen Tag legst du nur
+          hier fest – er gilt für Ankündigung und Datei.
         </p>
         {!datumOk && abbuchung !== "" && (
           <div className="hinweis fehler" role="status">
@@ -206,19 +200,19 @@ export function EinzugVorbereiten({
               <div className={`kachel ${ausnahmen.length > 0 ? "gelb" : "grau"}`}>
                 <b className="dpl tnum">{ausnahmen.length}</b>
                 <span>{ausnahmen.length === 1 ? "Ausnahme" : "Ausnahmen"}</span>
-                <small>Mandat fehlt, widerrufen oder erloschen – geht nicht mit und bekommt keine Ankündigung</small>
+                <small>Geht nicht mit und bekommt keine Ankündigung; der Grund steht an der Zeile</small>
               </div>
             </div>
             {ausnahmen.length > 0 && (
               <ul className="liste-gruppe" aria-label="Ausnahmen">
                 {ausnahmen.map((z) => (
-                  <li key={z.member_id}>
-                    {/* Zum Mandat des Mitglieds: dort wird die Ausnahme behoben. */}
+                  <li key={z.zahler_id}>
+                    {/* Zum Mandat des Zahlers: dort wird die Ausnahme behoben. */}
                     <Listenzeile
-                      href={`/admin/mitglieder/${z.member_id}?teil=bank`}
-                      titel={z.member_name}
+                      href={`/admin/mitglieder/${z.zahler_id}?teil=bank`}
+                      titel={z.name}
                       kontext={z.grund}
-                      neben={<span className="neben"><span className="betrag tnum">{formatCents(z.amount_cents)}</span></span>}
+                      neben={<span className="neben"><span className="betrag tnum">{formatCents(z.summe_cent)}</span></span>}
                     />
                   </li>
                 ))}
@@ -230,8 +224,10 @@ export function EinzugVorbereiten({
                 <div className="nachricht">
                   <b>Lastschrift am {isoDateLabel(abbuchung)}</b>
                   <p>
-                    Am {isoDateLabel(abbuchung)} ziehen wir {formatCents(beispiel.amount_cents)} von
-                    deinem Konto ein: {beispiel.arten}. Bitte sorge für Deckung.
+                    Am {isoDateLabel(abbuchung)} ziehen wir {formatCents(beispiel.summe_cent)} von deinem Konto
+                    ein: <i>die Forderungen ({chargeKindsText(artenFuerRpc)})</i>
+                    {beispiel.personen.length > 1 ? ` für ${beispiel.personen.join(", ")}` : ""}, dazu Mandat und
+                    Gläubiger-ID. Bitte sorge für Deckung.
                   </p>
                 </div>
               </details>
@@ -247,7 +243,7 @@ export function EinzugVorbereiten({
               ? `${dabei.length} ${dabei.length === 1 ? "Ankündigung" : "Ankündigungen"} · ${formatCents(summe)} · Abbuchung ${isoDateLabel(abbuchung)}`
               : "Noch nichts ausgewählt"}
           </b>
-          <p>Danach kannst du die Datei sofort erzeugen.</p>
+          <p>Danach kannst du die Bankdatei sofort erzeugen.</p>
         </div>
         {!frage && (
           <button data-laden type="button" className="knopf haupt" disabled={!bereit || sendet} onClick={() => setFrage(true)}>
@@ -258,14 +254,12 @@ export function EinzugVorbereiten({
           <SperrGrund
             grund={
               auswahl.length === 0
-                ? "Erst eine Gruppe auswählen."
+                ? "Erst eine Art auswählen."
                 : !datumOk
                   ? "Erst einen gültigen Abbuchungstag wählen."
-                  : titel.trim() === ""
-                    ? "Erst eine Bezeichnung eingeben."
-                    : !laedt && dabei.length === 0
-                      ? "Niemand in der Auswahl kann eingezogen werden."
-                      : null
+                  : !laedt && vorschau !== null && dabei.length === 0
+                    ? "Niemand in der Auswahl kann eingezogen werden."
+                    : null
             }
           />
         )}
@@ -273,7 +267,7 @@ export function EinzugVorbereiten({
           <Rueckfrage name="Rückfrage" onAbbrechen={() => setFrage(false)}>
             <span>
               {dabei.length} {dabei.length === 1 ? "Lastschrift" : "Lastschriften"}, {formatCents(summe)}, Abbuchung
-              am {isoDateLabel(abbuchung)} – wirklich ankündigen? Jedes Mitglied bekommt eine Nachricht, auch per
+              am {isoDateLabel(abbuchung)} – wirklich ankündigen? Jeder Zahler bekommt eine Nachricht, auch per
               E-Mail.
             </span>
             <span className="knopfreihe">
@@ -283,11 +277,7 @@ export function EinzugVorbereiten({
                 disabled={!bereit || sendet}
                 onClick={() =>
                   starteSenden(async () => {
-                    const e = await einzugVorbereiten({
-                      abbuchung,
-                      titel,
-                      gruppen: auswahl.map(einzugGruppeAuswahl),
-                    });
+                    const e = await einzugVorbereiten({ einzugstag: abbuchung, arten: artenFuerRpc, bezeichnung });
                     setMeldung({ ok: e.ok, text: e.meldung });
                     setFrage(false);
                     if (e.ok && e.id) router.push(`/admin/finanzen/einzuege/${e.id}`);

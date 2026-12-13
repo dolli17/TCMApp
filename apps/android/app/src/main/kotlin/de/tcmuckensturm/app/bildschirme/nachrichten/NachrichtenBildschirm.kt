@@ -77,7 +77,7 @@ fun NachrichtenBildschirm(zurueck: () -> Unit, zuVeranstaltung: (String) -> Unit
         if (nachladen) zustand = zustand.copy(aktualisiert = true)
         zustand = try {
             val liste = daten.benachrichtigungen()
-            if (!schonAbgehakt && liste.any { it.readAt == null }) {
+            if (!schonAbgehakt && liste.any { it.gelesenAm == null }) {
                 schonAbgehakt = true
                 // Ohne Warten: die Liste soll sofort stehen, das Abhaken darf nachlaufen.
                 scope.launch {

@@ -1,0 +1,44 @@
+[
+  {
+    "id": "4acbba02-280d-4901-837f-d02e18c1d793",
+    "art": "lastschrift_angekuendigt",
+    "gruppe": "geld",
+    "titel": "Lastschrift am 24.12.2026",
+    "text": "Am 24.12.2026 ziehen wir 25,00 Euro von deinem Konto ein: Umlage Platzpflege. Mandat TCM-2026-00004, Gläubiger-ID DE13ZZZ00000012345. Bitte sorge für Deckung.",
+    "gelesen_am": null,
+    "angelegt_am": "2026-12-10T07:45:17.63179+00:00",
+    "betrifft_id": "00000000-0000-4000-a000-000000000004",
+    "betrifft_name": null,
+    "betrifft_vorname": null,
+    "veranstaltung_id": null,
+    "belegung_id": null
+  },
+  {
+    "id": "2c137d6e-a9e7-4ed7-a29d-6fa2c73201a3",
+    "art": "veranstaltung_neu",
+    "gruppe": "veranstaltung",
+    "titel": "Neue Veranstaltung: Sommerfest",
+    "text": "Das Sommerfest findet in 30 Tagen statt. Anmelden kannst du dich in der App.",
+    "gelesen_am": null,
+    "angelegt_am": "2026-12-10T06:45:17.63179+00:00",
+    "betrifft_id": null,
+    "betrifft_name": null,
+    "betrifft_vorname": null,
+    "veranstaltung_id": null,
+    "belegung_id": null
+  },
+  {
+    "id": "037737e5-750d-42f2-87ce-5014487131cb",
+    "art": "buchung_eingetragen",
+    "gruppe": "buchung",
+    "titel": "Du bist eingetragen",
+    "text": "Vera Vorstand hat dich für ein Doppel auf Platz 1 eingetragen.",
+    "gelesen_am": "2026-12-08T07:45:17.63179+00:00",
+    "angelegt_am": "2026-12-07T07:45:17.63179+00:00",
+    "betrifft_id": null,
+    "betrifft_name": null,
+    "betrifft_vorname": null,
+    "veranstaltung_id": null,
+    "belegung_id": null
+  }
+]

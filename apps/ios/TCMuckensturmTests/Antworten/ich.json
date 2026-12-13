@@ -1,16 +1,27 @@
-[
- {
-  "member_id": "e2e00000-0000-4000-8000-000000000002",
-  "first_name": "Noah",
-  "last_name": "Brandt",
-  "roles": [
-   "member"
-  ],
-  "admin": false,
-  "platz_rechte": false,
-  "kiosk": false,
-  "zugang": true,
-  "grund": null,
-  "onboarding_offen": false
- }
-]
+{
+ "grund": null,
+ "theke": false,
+ "person": {
+  "id": "e2e00000-0000-4000-8000-000000000002",
+  "vorname": "Noah",
+  "nachname": "Brandt"
+ },
+ "rollen": [],
+ "zugang": true,
+ "mitglied": true,
+ "personen": [
+  {
+   "id": "e2e00000-0000-4000-8000-000000000002",
+   "art": "selbst",
+   "vorname": "Noah",
+   "nachname": "Brandt",
+   "mitglied": true,
+   "minderjaehrig": false,
+   "onboarding_offen": false
+  }
+ ],
+ "hat_mandat": true,
+ "volle_rechte": false,
+ "braucht_mandat": true,
+ "onboarding_offen": false
+}

@@ -1,6 +1,5 @@
 package de.tcmuckensturm.app.start
 
-import java.util.Base64
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.delay
@@ -61,7 +60,7 @@ class PasswortlinkTest {
 
     @Test
     fun liestDasFragmentAusDemEigenenSchema() {
-        assertEquals(LinkInhalt.Fragment("a", "r"), link("tcm://passwort-setzen#access_token=a&refresh_token=r"))
+        assertEquals(LinkInhalt.Fragment("a", "r"), link("tcmlokal://passwort-setzen#access_token=a&refresh_token=r"))
     }
 
     @Test
@@ -74,12 +73,12 @@ class PasswortlinkTest {
 
     @Test
     fun einFragmentOhneRefreshTokenReichtNicht() {
-        assertEquals(LinkInhalt.Ohne, link("tcm://passwort-setzen#access_token=a"))
+        assertEquals(LinkInhalt.Ohne, link("tcmlokal://passwort-setzen#access_token=a"))
     }
 
     @Test
     fun meldetEinenFehlerImFragmentAlsUngueltig() {
-        assertEquals(LinkInhalt.Ungueltig, link("tcm://passwort-setzen#error=access_denied&error_code=otp_expired"))
+        assertEquals(LinkInhalt.Ungueltig, link("tcmlokal://passwort-setzen#error=access_denied&error_code=otp_expired"))
     }
 
     @Test
@@ -91,18 +90,34 @@ class PasswortlinkTest {
     // ---- Welche Adressen die App annimmt ------------------------------------
 
     @Test
-    fun nimmtBeideWebadressenUndAlleSchemataAn() {
+    fun nimmtBeideWebadressenUndDasLokaleSchemaAn() {
         for (adresse in listOf(
             "https://app.tennisclub-muckensturm.de/passwort-setzen?token_hash=h&type=recovery",
             "https://dev.tennisclub-muckensturm.de/passwort-setzen?token_hash=h&type=recovery",
             "https://dev.tennisclub-muckensturm.de/passwort-setzen/?token_hash=h&type=recovery",
             "https://APP.tennisclub-muckensturm.de/passwort-setzen?token_hash=h&type=recovery",
-            "tcm://passwort-setzen?token_hash=h&type=recovery",
-            "tcmdev://passwort-setzen?token_hash=h&type=recovery",
             "tcmlokal://passwort-setzen?token_hash=h&type=recovery",
-            "tcm:///passwort-setzen?token_hash=h&type=recovery",
+            "tcmlokal:///passwort-setzen?token_hash=h&type=recovery",
         )) {
             assertEquals(adresse, LinkInhalt.Token("h", LinkTyp.RECOVERY), link(adresse))
+        }
+    }
+
+    /**
+     * Die Schemata von Prod und Dev kann jede andere App auf dem Geraet auch
+     * anmelden. Ueber sie darf kein Link mit Token oder Sitzung laufen, sonst
+     * landet er womoeglich in der fremden App (Security-Audit, tcm://).
+     */
+    @Test
+    fun schemataVonProdUndDevTragenKeinenPasswortLink() {
+        for (adresse in listOf(
+            "tcm://passwort-setzen?token_hash=h&type=recovery",
+            "tcm:///passwort-setzen?token_hash=h&type=recovery",
+            "tcmdev://passwort-setzen?token_hash=h&type=invite",
+            "tcm://passwort-setzen#access_token=a&refresh_token=r",
+            "TCM://passwort-setzen?token_hash=h&type=recovery",
+        )) {
+            assertNull(adresse, link(adresse))
         }
     }
 
@@ -129,17 +144,6 @@ class PasswortlinkTest {
         assertEquals(emptyMap<String, String>(), Passwortlink.parameter(null))
         // Kaputtes %xx bleibt stehen statt zu werfen
         assertEquals(mapOf("a" to "100%"), Passwortlink.parameter("a=100%"))
-    }
-
-    // ---- Nutzer-ID aus dem Token ----------------------------------------------
-
-    @Test
-    fun nutzerIdAusDemToken() {
-        val nutzlast = Base64.getUrlEncoder().withoutPadding()
-            .encodeToString("""{"sub":"4F1C0B7E-0000-4000-8000-000000000001","email":"a@b.de"}""".toByteArray())
-        assertEquals("4f1c0b7e-0000-4000-8000-000000000001", Passwortlink.nutzerIdAusToken("kopf.$nutzlast.signatur"))
-        assertNull(Passwortlink.nutzerIdAusToken("kein-token"))
-        assertNull(Passwortlink.nutzerIdAusToken("a.b.c"))
     }
 
     // ---- mitFrist -------------------------------------------------------------

@@ -141,7 +141,7 @@ fun PlatzRaster(m: PlaetzeModell, kopfVersatz: () -> Float = { 0f }) {
             ) {
                 Kopfzeile(
                     m.plaetze,
-                    m.auswahl?.courtId,
+                    m.auswahl?.platzId,
                     spalte,
                     Modifier
                         .zIndex(1f)
@@ -183,7 +183,7 @@ private fun Kopfzeile(plaetze: List<AktiverPlatz>, gewaehlt: String?, spalte: Dp
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    PlaetzeLogik.platzNummer(p.name, p.shortName),
+                    PlaetzeLogik.platzNummer(p.name, p.kurzname),
                     style = Entwurf.schrift(with(dichte) { 17.dp.toSp() }, FontWeight.Bold),
                     // Der Platz der Auswahl steht blau.
                     color = if (p.id == gewaehlt) f.blueInk else f.ink,
@@ -256,7 +256,7 @@ private fun Spalte(m: PlaetzeModell, platz: AktiverPlatz, jetzt: Instant, breite
     val luecken = Platzplan.freeGaps(
         m.datum, platz.id, oeffnung, m.schluss, m.raster, m.dauer, m.belegung, m.vorlauf, jetzt,
     )
-    val hier = m.belegung.filter { it.courtId == platz.id }
+    val hier = m.belegung.filter { it.platzId == platz.id }
     val innen = breite - RasterMass.rand * 2
     val zelle = f.surf
     val linie = f.line2.mal(0.7f)
@@ -288,8 +288,8 @@ private fun Spalte(m: PlaetzeModell, platz: AktiverPlatz, jetzt: Instant, breite
             }
         }
         for (b in hier) {
-            val von = maxOf(oeffnung, Zeit.minutesOf(b.startsAt))
-            val bis = minOf(m.schluss, Zeit.minutesOf(b.endsAt))
+            val von = maxOf(oeffnung, Zeit.minutesOf(b.beginn))
+            val bis = minOf(m.schluss, Zeit.minutesOf(b.ende))
             if (bis > von) {
                 Block(
                     belegung = b,
@@ -303,7 +303,7 @@ private fun Spalte(m: PlaetzeModell, platz: AktiverPlatz, jetzt: Instant, breite
             }
         }
         val a = m.auswahl
-        if (a != null && a.courtId == platz.id) {
+        if (a != null && a.platzId == platz.id) {
             // Ausgewaehlt ist hellblau mit blauer Linie - Gelb bleibt dem eigenen Spiel.
             val ecke = RoundedCornerShape(RasterMass.ecke)
             Box(

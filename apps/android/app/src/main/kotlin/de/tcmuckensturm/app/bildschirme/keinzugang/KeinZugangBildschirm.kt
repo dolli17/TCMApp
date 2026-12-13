@@ -66,9 +66,10 @@ fun KeinZugangInhalt(grund: ZugangsGrund, kontakt: String?, zurAnmeldung: () -> 
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Icon(Icons.Outlined.Info, contentDescription = null, tint = f.blueInk, modifier = Modifier.size(20.dp))
-            Text("${KeinZugang.KONTAKT} Du bist abgemeldet.", style = Entwurf.schrift(15.sp), color = f.ink)
+            Text(listOfNotNull(KeinZugang.kontakt(grund), "Du bist abgemeldet.").joinToString(" "), style = Entwurf.schrift(15.sp), color = f.ink)
         }
-        if (kontakt != null) {
+        // Pausiert: entscheiden die Eltern, nicht der Vorstand.
+        if (kontakt != null && KeinZugang.kontakt(grund) != null) {
             GrossKnopf("Vorstand kontaktieren") { links.openUri(kontakt) }
             LeiserVerweis("Mit einem anderen Konto anmelden", aktion = zurAnmeldung)
         } else {

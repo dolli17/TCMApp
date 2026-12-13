@@ -1,0 +1,38 @@
+{
+  "grund": null,
+  "theke": false,
+  "person": {
+    "id": "00000000-0000-4000-a000-000000000003",
+    "vorname": "Paul",
+    "nachname": "Platzwart"
+  },
+  "rollen": [
+    "platzwart"
+  ],
+  "zugang": true,
+  "mitglied": true,
+  "personen": [
+    {
+      "id": "00000000-0000-4000-a000-000000000003",
+      "art": "selbst",
+      "vorname": "Paul",
+      "mitglied": true,
+      "nachname": "Platzwart",
+      "minderjaehrig": false,
+      "onboarding_offen": false
+    },
+    {
+      "id": "00000000-0000-4000-a000-000000000013",
+      "art": "zahler",
+      "vorname": "Pia",
+      "mitglied": true,
+      "nachname": "Platzwart",
+      "minderjaehrig": false,
+      "onboarding_offen": false
+    }
+  ],
+  "hat_mandat": true,
+  "volle_rechte": false,
+  "braucht_mandat": true,
+  "onboarding_offen": false
+}

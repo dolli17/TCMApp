@@ -9,17 +9,18 @@
  *
  * Der Ablauf:
  *
- *   1. `begin_membership_application` prüft die Angaben und die Sperren und
- *      legt den Antrag unbestätigt an. Keine Zeile zurück heißt: keine Mail
- *      (schon bestätigt, Sperrfrist, genug Mails). Die Antwort nach außen ist
- *      dann trotzdem dieselbe.
+ *   1. `antrag_beginnen` prüft die Angaben und die Sperren und legt den
+ *      Antrag unbestätigt an. `daten` ist p_daten (antragEingabe in
+ *      packages/core/src/antrag.ts) und geht unverändert an die Datenbank.
+ *      Keine Zeile zurück heißt: keine Mail (schon bestätigt, Sperrfrist,
+ *      genug Mails). Die Antwort nach außen ist dann trotzdem dieselbe.
  *   2. Die Mail geht über Brevo raus, ohne `BREVO_API_KEY` an Mailpit
  *      (`MAILPIT_URL`, nur im lokalen Stack gesetzt, supabase/config.toml).
  *      Gibt es keins von beiden, sagt die Function das, statt still zu
  *      verwerfen: ein Antrag ohne Mail käme nie beim Vorstand an.
- *   3. Scheitert der Versand, nimmt `release_membership_application_mail`
- *      Sperrfrist und Zähler zurück, damit der nächste Versuch gleich wieder
- *      eine Mail auslöst.
+ *   3. Scheitert der Versand, nimmt `antrag_mail_freigeben` Sperrfrist und
+ *      Zähler zurück, damit der nächste Versuch gleich wieder eine Mail
+ *      auslöst.
  *
  * Die Herkunft kommt wie bei S6 aus dem ersten Eintrag von x-forwarded-for;
  * das Web reicht dort die Adresse seines Aufrufers durch.
@@ -32,6 +33,7 @@ import {
   antragsLink,
   antragsmailHtml,
   antragsmailText,
+  weitereVornamen,
 } from "./antragsmail.ts";
 // Symlink auf packages/core/src/brevo.ts, dort unter Test.
 import { beiBrevoSenden, type Mail } from "./brevo.ts";
@@ -46,10 +48,11 @@ const MAIL_FROM = Deno.env.get("MAIL_FROM") ?? "TC Muckensturm <noreply@example.
 const NICHT_VERSCHICKT =
   "Die Bestätigungsmail ließ sich gerade nicht verschicken. Bitte versuch es in ein paar Minuten noch einmal.";
 
+/** Eine Zeile aus antrag_beginnen. */
 interface Eingang {
-  application_id: string;
+  antrag_id: string;
   email: string;
-  first_name: string | null;
+  vorname: string | null;
   token: string;
 }
 
@@ -113,8 +116,8 @@ Deno.serve(async (req) => {
   });
 
   // 1.: Prüfen, anlegen, Token holen.
-  const { data, error } = await alsDienst.rpc("begin_membership_application", {
-    p_data: koerper.daten,
+  const { data, error } = await alsDienst.rpc("antrag_beginnen", {
+    p_daten: koerper.daten,
     p_ip: ip,
     p_user_agent: typeof koerper.userAgent === "string" ? koerper.userAgent : null,
   });
@@ -129,17 +132,19 @@ Deno.serve(async (req) => {
 
   // 2.: Senden.
   const link = antragsLink(SITE_URL, eingang.token);
+  // Die Datenbank hat dieselben Daten eben angenommen; die Namen sind geprüft.
+  const weitere = weitereVornamen(koerper.daten);
   try {
     await senden({
       to: eingang.email,
       subject: ANTRAG_BETREFF,
-      html: antragsmailHtml(eingang.first_name, link),
-      text: antragsmailText(eingang.first_name, link),
+      html: antragsmailHtml(eingang.vorname, link, weitere),
+      text: antragsmailText(eingang.vorname, link, weitere),
     });
   } catch (fehler) {
     // 3.: Zurücknehmen, damit der nächste Versuch sofort wieder mailt.
     console.error("mitgliedsantrag: Versand gescheitert:", fehler instanceof Error ? fehler.message : fehler);
-    await alsDienst.rpc("release_membership_application_mail", { p_application_id: eingang.application_id });
+    await alsDienst.rpc("antrag_mail_freigeben", { p_antrag_id: eingang.antrag_id });
     return antwort(false, NICHT_VERSCHICKT, 502);
   }
 

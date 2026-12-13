@@ -16,82 +16,82 @@ class StartdatenServerTest : ServerTest() {
     @Test
     fun meineBuchungenUndOffeneSpiele() = runBlocking {
         server.rpc(
-            "my_bookings",
-            """[{"booking_id":"b1","starts_at":"2026-10-29T15:00:00+00:00","ends_at":"2026-10-29T16:00:00+00:00","court_name":"Platz 1"}]""",
+            "meine_buchungen",
+            """[{"belegung_id":"b1","beginn":"2026-10-29T15:00:00+00:00","ende":"2026-10-29T16:00:00+00:00","platz_name":"Platz 1"}]""",
         )
         server.rpc(
-            "open_matches",
-            """[{"booking_id":"o1","starts_at":"2026-10-29T15:00:00+00:00","ends_at":"2026-10-29T16:00:00+00:00","frei":1,"lk_bis":"16.5","fuer":"female"}]""",
+            "offene_spiele",
+            """[{"belegung_id":"o1","beginn":"2026-10-29T15:00:00+00:00","ende":"2026-10-29T16:00:00+00:00","frei":1,"lk_bis":"16.5","fuer":"weiblich"}]""",
         )
-        assertEquals("Platz 1", daten.meineBuchungen().single().courtName)
+        assertEquals("Platz 1", daten.meineBuchungen().single().platzName)
         assertEquals("bis LK 16,5 · Damen", daten.offeneSpiele().single().suchfilter.zusatz)
-        assertEquals("{}", server.rpcAnfrage("my_bookings").parameter)
-        assertEquals(listOf("my_bookings", "open_matches"), server.gefragt)
+        assertEquals("{}", server.rpcAnfrage("meine_buchungen").parameter)
+        assertEquals(listOf("meine_buchungen", "offene_spiele"), server.gefragt)
     }
 
     @Test
     fun tagesplanFragtDenTag() = runBlocking {
         server.rpc(
-            "day_schedule",
-            """[{"booking_id":"t1","court_id":"c1","starts_at":"2026-10-29T15:00:00+00:00","ends_at":"2026-10-29T16:00:00+00:00","kind":"booking"}]""",
+            "tagesplan",
+            """[{"belegung_id":"t1","platz_id":"c1","beginn":"2026-10-29T15:00:00+00:00","ende":"2026-10-29T16:00:00+00:00","sorte":"buchung"}]""",
         )
-        assertEquals("c1", daten.tagesplan("2026-10-29").single().courtId)
-        assertEquals("""{"p_date":"2026-10-29"}""", server.rpcAnfrage("day_schedule").parameter)
+        assertEquals("c1", daten.tagesplan("2026-10-29").single().platzId)
+        assertEquals("""{"p_tag":"2026-10-29"}""", server.rpcAnfrage("tagesplan").parameter)
     }
 
     @Test
-    fun einstellungenArtenPlaetze() = runBlocking {
-        server.rpc("booking_settings", """[{"opening_time":"08:00:00","closing_time":"21:00:00","slot_minutes":30}]""")
-        server.rpc("booking_types_aktiv", """[{"code":"einzel","name":"Einzel"},{"code":"doppel","name":"Doppel"}]""")
-        server.rpc("courts_aktiv", """[{"id":"c1","name":"Platz 1","short_name":"P1","position":1}]""")
-        assertEquals("21:00:00", daten.buchungseinstellungen()?.closingTime)
-        assertEquals(listOf("einzel", "doppel"), daten.buchungsarten().map { it.code })
-        assertEquals("P1", daten.plaetze().single().shortName)
+    fun regelnArtenPlaetze() = runBlocking {
+        server.rpc("buchungsregeln", """[{"oeffnung":"08:00:00","schluss":"21:00:00","raster_minuten":30}]""")
+        server.rpc("belegungsarten_aktiv", """[{"schluessel":"einzel","name":"Einzel"},{"schluessel":"doppel","name":"Doppel"}]""")
+        server.rpc("plaetze_aktiv", """[{"id":"c1","name":"Platz 1","kurzname":"P1","position":1}]""")
+        assertEquals("21:00:00", daten.buchungsregeln()?.schluss)
+        assertEquals(listOf("einzel", "doppel"), daten.buchungsarten().map { it.schluessel })
+        assertEquals("P1", daten.plaetze().single().kurzname)
         // Home und Plaetze wollen nur die Arten zum Buchen, nicht die der Sperrungen.
-        assertEquals("""{"p_applies_to":"booking"}""", server.rpcAnfrage("booking_types_aktiv").parameter)
+        assertEquals("""{"p_sorte":"buchung"}""", server.rpcAnfrage("belegungsarten_aktiv").parameter)
 
-        // Ohne Zeile gibt es keine Einstellungen.
-        server.rpc("booking_settings", "[]")
-        assertNull(daten.buchungseinstellungen())
+        // Ohne Zeile gibt es keine Regeln.
+        server.rpc("buchungsregeln", "[]")
+        assertNull(daten.buchungsregeln())
     }
 
     @Test
     fun getraenkeDienstVeranstaltungen() = runBlocking {
-        server.rpc("my_drink_purchases", """[{"id":"g1","item_name":"Wasser","total_cents":300}]""")
-        server.rpc("my_work_duty", """[{"year":2026,"required_hours":"10","completed_hours":2.5}]""")
-        server.rpc("events_fuer_mitglied", """[{"id":"e1","title":"Sommerfest","starts_at":"2026-07-04T16:00:00+00:00","work_hours":"1.5"}]""")
-        assertEquals(300, daten.eigeneGetraenke().single().totalCents)
-        assertEquals(10.0, daten.arbeitsdienst()!!.requiredHours!!, 0.0)
-        assertEquals(1.5, daten.veranstaltungen().single().workHours!!, 0.0)
+        server.rpc("meine_entnahmen", """[{"id":"g1","getraenk_name":"Wasser","summe_cent":300}]""")
+        server.rpc("mein_arbeitsdienst", """[{"jahr":2026,"soll":"10","ist":2}]""")
+        server.rpc("veranstaltungen_fuer_mich", """[{"id":"e1","titel":"Sommerfest","beginn":"2026-07-04T16:00:00+00:00","stunden":"2"}]""")
+        assertEquals(300, daten.eigeneGetraenke().single().summeCent)
+        assertEquals(10.0, daten.arbeitsdienst()!!.soll!!, 0.0)
+        assertEquals(2.0, daten.veranstaltungen().single().stunden!!, 0.0)
 
-        server.rpc("my_work_duty", "[]")
+        server.rpc("mein_arbeitsdienst", "[]")
         assertNull(daten.arbeitsdienst())
     }
 
     @Test
     fun benachrichtigungen() = runBlocking {
         server.rpc(
-            "my_notifications",
-            """[{"id":"n1","kind":"booking_cancelled","title":"Storniert","created_at":"2026-10-29T10:00:00+00:00","read_at":null}]""",
+            "meine_benachrichtigungen",
+            """[{"id":"n1","art":"buchung_storniert","gruppe":"buchung","titel":"Storniert","angelegt_am":"2026-10-29T10:00:00+00:00","gelesen_am":null}]""",
         )
-        server.rpc("mark_notifications_read", "3")
-        server.rpc("my_unread_notification_count", "7")
+        server.rpc("benachrichtigungen_gelesen", "3")
+        server.rpc("meine_ungelesenen", "7")
 
-        assertEquals("Storniert", daten.benachrichtigungen().single().title)
+        assertEquals("Storniert", daten.benachrichtigungen().single().titel)
         daten.benachrichtigungen(limit = 5)
-        assertEquals(listOf("""{"p_limit":30}""", """{"p_limit":5}"""), server.rpcs("my_notifications").map { it.parameter })
+        assertEquals(listOf("""{"p_limit":30}""", """{"p_limit":5}"""), server.rpcs("meine_benachrichtigungen").map { it.parameter })
         assertEquals(3, daten.markiereGelesen())
         // Ohne p_ids: alle.
-        assertEquals("{}", server.rpcAnfrage("mark_notifications_read").parameter)
+        assertEquals("{}", server.rpcAnfrage("benachrichtigungen_gelesen").parameter)
         assertEquals(7, daten.ungelesen())
     }
 
     /** Die Glocke bleibt bei jedem Fehler leer, statt etwas zu melden. */
     @Test
     fun ungelesenZaehltFehlerAlsNull() = runBlocking {
-        server.rpc("my_unread_notification_count", Antwort.SITZUNG_ABGELAUFEN)
+        server.rpc("meine_ungelesenen", Antwort.SITZUNG_ABGELAUFEN)
         assertEquals(0, daten.ungelesen())
-        server.rpc("my_unread_notification_count", "\"viele\"")
+        server.rpc("meine_ungelesenen", "\"viele\"")
         assertEquals(0, daten.ungelesen())
         server.ohneNetz = true
         assertEquals(0, daten.ungelesen())
@@ -99,12 +99,10 @@ class StartdatenServerTest : ServerTest() {
 
     @Test
     fun meinName() = runBlocking {
-        server.rpc("ich", """[{"member_id":"m1","first_name":"Max","last_name":"Muster"}]""")
+        server.rpc("ich", """{"zugang":true,"person":{"id":"p1","vorname":"Max","nachname":"Muster"}}""")
         assertEquals(MeinName("Max", "Muster"), daten.meinName())
-        // Kiosk: eine Zeile ohne Mitglied.
-        server.rpc("ich", """[{"member_id":null,"kiosk":true}]""")
-        assertNull(daten.meinName())
-        server.rpc("ich", "[]")
+        // Theke: ich() ohne Person.
+        server.rpc("ich", """{"zugang":true,"theke":true,"person":null}""")
         assertNull(daten.meinName())
     }
 
@@ -112,18 +110,17 @@ class StartdatenServerTest : ServerTest() {
     @Test
     fun fehlerWerdenUebersetzt() = runBlocking {
         val aufrufe: Map<String, suspend () -> Any?> = mapOf(
-            "my_bookings" to { daten.meineBuchungen() },
-            "open_matches" to { daten.offeneSpiele() },
-            "day_schedule" to { daten.tagesplan("2026-10-29") },
-            "booking_settings" to { daten.buchungseinstellungen() },
-            "booking_types_aktiv" to { daten.buchungsarten() },
-            "courts_aktiv" to { daten.plaetze() },
-            "my_drink_purchases" to { daten.eigeneGetraenke() },
-            "my_work_duty" to { daten.arbeitsdienst() },
-            "events_fuer_mitglied" to { daten.veranstaltungen() },
-            "my_notifications" to { daten.benachrichtigungen() },
-            "mark_notifications_read" to { daten.markiereGelesen() },
-            "ich" to { daten.meinName() },
+            "meine_buchungen" to { daten.meineBuchungen() },
+            "offene_spiele" to { daten.offeneSpiele() },
+            "tagesplan" to { daten.tagesplan("2026-10-29") },
+            "buchungsregeln" to { daten.buchungsregeln() },
+            "belegungsarten_aktiv" to { daten.buchungsarten() },
+            "plaetze_aktiv" to { daten.plaetze() },
+            "meine_entnahmen" to { daten.eigeneGetraenke() },
+            "mein_arbeitsdienst" to { daten.arbeitsdienst() },
+            "veranstaltungen_fuer_mich" to { daten.veranstaltungen() },
+            "meine_benachrichtigungen" to { daten.benachrichtigungen() },
+            "benachrichtigungen_gelesen" to { daten.markiereGelesen() },
         )
         for ((rpc, aufruf) in aufrufe) {
             server.rpc(rpc, VERBOTEN)
@@ -140,6 +137,9 @@ class StartdatenServerTest : ServerTest() {
             server.rpc(rpc, """{"falsch":"geformt"}""")
             assertEquals(rpc, ALLGEMEIN, meldung(aufruf))
         }
+        // ich() liest der Kern; ein Fehler des Servers geht trotzdem als Satz durch.
+        server.rpc("ich", VERBOTEN)
+        assertEquals(KEIN_RECHT, meldung { daten.meinName() })
         server.ohneNetz = true
         for ((rpc, aufruf) in aufrufe) assertEquals(rpc, KEINE_VERBINDUNG, meldung(aufruf))
     }

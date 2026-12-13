@@ -1,0 +1,8 @@
+{
+  "inhaber": "Clara Cross",
+  "moeglich": true,
+  "mandatstext": "SEPA-Lastschriftmandat (SEPA-Basislastschrift)\n\nZahlungsempfänger: TC Muckensturm e.V.\nGläubiger-Identifikationsnummer: DE13ZZZ00000012345\nMandatsreferenz: wird mit dem Erteilen vergeben\nZahlungsart: Wiederkehrende Zahlungen\n\nIch ermächtige TC Muckensturm e.V., Zahlungen von meinem Konto mittels Lastschrift einzuziehen. Zugleich weise ich mein Kreditinstitut an, die von TC Muckensturm e.V. auf mein Konto gezogenen Lastschriften einzulösen.\n\nHinweis: Ich kann innerhalb von acht Wochen, beginnend mit dem Belastungsdatum, die Erstattung des belasteten Betrages verlangen. Es gelten dabei die mit meinem Kreditinstitut vereinbarten Bedingungen.",
+  "volljaehrig": true,
+  "glaeubiger_id": "DE13ZZZ00000012345",
+  "glaeubiger_name": "TC Muckensturm e.V."
+}

@@ -1,0 +1,123 @@
+[
+  {
+    "name": "die Schritte der Datenbank mit Titel (Nora)",
+    "input": {
+      "onboarding": {
+        "schritte": [
+          {
+            "schluessel": "passwort",
+            "pflicht": true,
+            "erledigt": true
+          },
+          {
+            "schluessel": "stammdaten",
+            "pflicht": true,
+            "erledigt": false
+          },
+          {
+            "schluessel": "rechtliches",
+            "pflicht": true,
+            "erledigt": false
+          },
+          {
+            "schluessel": "notfallkontakt",
+            "pflicht": false,
+            "erledigt": false
+          },
+          {
+            "schluessel": "mandat",
+            "pflicht": true,
+            "erledigt": false
+          },
+          {
+            "schluessel": "einwilligungen",
+            "pflicht": false,
+            "erledigt": false
+          },
+          {
+            "schluessel": "tennis",
+            "pflicht": false,
+            "erledigt": false
+          },
+          {
+            "schluessel": "einstellungen",
+            "pflicht": false,
+            "erledigt": false
+          }
+        ]
+      }
+    },
+    "output": [
+      {
+        "schluessel": "passwort",
+        "pflicht": true,
+        "erledigt": true,
+        "titel": "Passwort"
+      },
+      {
+        "schluessel": "stammdaten",
+        "pflicht": true,
+        "erledigt": false,
+        "titel": "Deine Daten"
+      },
+      {
+        "schluessel": "rechtliches",
+        "pflicht": true,
+        "erledigt": false,
+        "titel": "Vereinsregeln und Datenschutz"
+      },
+      {
+        "schluessel": "notfallkontakt",
+        "pflicht": false,
+        "erledigt": false,
+        "titel": "Notfallkontakt"
+      },
+      {
+        "schluessel": "mandat",
+        "pflicht": true,
+        "erledigt": false,
+        "titel": "SEPA-Lastschriftmandat"
+      },
+      {
+        "schluessel": "einwilligungen",
+        "pflicht": false,
+        "erledigt": false,
+        "titel": "Einwilligungen"
+      },
+      {
+        "schluessel": "tennis",
+        "pflicht": false,
+        "erledigt": false,
+        "titel": "Tennis"
+      },
+      {
+        "schluessel": "einstellungen",
+        "pflicht": false,
+        "erledigt": false,
+        "titel": "Benachrichtigungen"
+      }
+    ]
+  },
+  {
+    "name": "unbekannter Schluessel bleibt mit seinem Namen",
+    "input": {
+      "onboarding": {
+        "schritte": [
+          {
+            "schluessel": "foto_upload",
+            "pflicht": false,
+            "erledigt": false
+          }
+        ]
+      }
+    },
+    "output": [
+      {
+        "schluessel": "foto_upload",
+        "pflicht": false,
+        "erledigt": false,
+        "titel": "foto_upload"
+      }
+    ]
+  }
+]

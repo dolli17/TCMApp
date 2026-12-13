@@ -5,8 +5,7 @@
  * (notificationSymbol), relative Zeit. Gestaltung nach dem Entwurf "hell und
  * luftig": Ungelesenes auf Hellblau, Gelesenes auf Weiss, durchgehende Zeilen.
  *
- * Nennt eine Nachricht eine Veranstaltung, fuehrt ein Tippen dorthin;
- * Mannschafts-Nachrichten (team_*) fuehren ueber zuMannschaft ins Konto.
+ * Nennt eine Nachricht eine Veranstaltung, fuehrt ein Tippen dorthin.
  *
  * Gelesen markiert wird beim Oeffnen. Die Hervorhebung bleibt aber stehen,
  * bis "Alle als gelesen" sie wegnimmt - sonst saehe niemand, was neu war.
@@ -57,12 +56,12 @@ struct NachrichtenListe: View {
             .listRowSeparator(.hidden)
         } else {
             // Reihenfolge der Ungelesenen: "Alle als gelesen" wischt sie nacheinander weiss.
-            let ungelesen = liste.filter { $0.readAt == nil }.map(\.id)
+            let ungelesen = liste.filter { $0.gelesenAm == nil }.map(\.id)
             ForEach(Startseite.groupNotifications(liste, now: jetzt), id: \.label) { gruppe in
                 Section {
                     ForEach(gruppe.items) { n in
                         NachrichtZeile(
-                            n: n, neu: n.readAt == nil && !alleGesehen, jetzt: jetzt,
+                            n: n, neu: n.gelesenAm == nil && !alleGesehen, jetzt: jetzt,
                             wisch: ungelesen.firstIndex(of: n.id).map { ($0, alleGesehen) }, zuVeranstaltung: zuVeranstaltung
                         )
                     }
@@ -81,7 +80,6 @@ struct NachrichtenListe: View {
 
 /// Eine Nachricht: rundes Symbol, Titel und Zeit, darunter der Text; ungelesen auf Hellblau.
 struct NachrichtZeile: View {
-    @Environment(\.zuMannschaft) private var zuMannschaft
     let n: Benachrichtigung
     let neu: Bool
     let jetzt: Date
@@ -90,10 +88,8 @@ struct NachrichtZeile: View {
     var zuVeranstaltung: (String) -> Void
 
     var body: some View {
-        let ziel = Startseite.notificationZiel(eventId: n.eventId)
-        // Einladungen, Antworten und Austritte fuehren zur Mannschaft im Konto.
-        let mannschaft = ziel == nil && MannschaftLogik.istMannschaftsNachricht(n.kind)
-        let symbol = Startseite.notificationSymbol(n.kind ?? "")
+        let ziel = Benachrichtigungen.notificationZiel(veranstaltungId: n.veranstaltungId)
+        let symbol = Benachrichtigungen.notificationSymbol(art: n.art ?? "", gruppe: n.gruppe)
         let (farbe, grund) = farben(symbol)
         let inhalt = HStack(alignment: .top, spacing: 14) {
             Image(systemName: symbolName(symbol))
@@ -105,21 +101,21 @@ struct NachrichtZeile: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
-                    Text(n.title ?? "")
+                    Text(n.anzeigeTitel)
                         .font(.body.weight(neu ? .bold : .semibold))
                         .foregroundStyle(Farbe.ink)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                    Text(Startseite.relativeTimeLabel(n.createdAt, now: jetzt))
+                    Text(Startseite.relativeTimeLabel(n.angelegtAm, now: jetzt))
                         .font(.footnote.weight(neu ? .semibold : .regular))
                         .foregroundStyle(neu ? Farbe.blueInk : Farbe.muted)
                         .lineLimit(1)
                 }
-                Text(n.body ?? "")
+                Text(n.text ?? "")
                     .font(.subheadline)
                     .foregroundStyle(Farbe.ink2)
                     .fixedSize(horizontal: false, vertical: true)
-                if ziel != nil || mannschaft {
-                    Text(ziel != nil ? "Zur Veranstaltung ›" : "Zur Mannschaft ›")
+                if ziel != nil {
+                    Text("Zur Veranstaltung ›")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(Farbe.blueInk)
                         .padding(.top, 4)
@@ -134,15 +130,10 @@ struct NachrichtZeile: View {
 
         Group {
             if let ziel {
-                Button { zuVeranstaltung(ziel.eventId) } label: { inhalt }
+                Button { zuVeranstaltung(ziel.veranstaltungId) } label: { inhalt }
                     .buttonStyle(.plain)
                     .accessibilityAddTraits(.isLink)
                     .accessibilityHint("Öffnet die Veranstaltung")
-            } else if mannschaft {
-                Button { zuMannschaft() } label: { inhalt }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(.isLink)
-                    .accessibilityHint("Öffnet die Mannschaft")
             } else {
                 inhalt
             }

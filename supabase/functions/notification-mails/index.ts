@@ -9,17 +9,19 @@
  * Der Ablauf ist bewusst „erst abhaken, dann senden":
  *
  *   1. Aufrufer prüfen. Zwei sind erlaubt — der Zeitgeber mit Dienstschlüssel
- *      und ein Administrator, der von Hand anstößt. Der zweite Weg ist kein
- *      Luxus: er ist der Grund, warum sich die ganze Kette ohne Zeitgeber
- *      prüfen lässt.
- *   2. `claim_notification_mails` holt die offenen Benachrichtigungen und setzt
- *      dabei `mailed_at`. Über einen HTTP-Aufruf hinweg gibt es keine
+ *      und eine angemeldete Person mit vollen Rechten (ich().volle_rechte),
+ *      die von Hand anstößt. Der zweite Weg ist kein Luxus: er ist der Grund,
+ *      warum sich die ganze Kette ohne Zeitgeber prüfen lässt.
+ *   2. `mails_abholen` holt die offenen Benachrichtigungen und setzt dabei
+ *      `gemailt_am`. Über einen HTTP-Aufruf hinweg gibt es keine
  *      Transaktionsklammer; wer erst sendet und danach markiert, verschickt bei
  *      einem Absturz dazwischen beim nächsten Lauf alles noch einmal.
- *   3. Senden. Scheitert ein Stapel, gibt `release_notification_mails` die
- *      Nachrichten frei, die noch nicht draußen sind, und der nächste Lauf
- *      versucht es erneut. Was in einem früheren Stapel rausging, bleibt
- *      abgehakt (B9).
+ *   3. Senden. Scheitert ein Stapel, gibt `mails_freigeben` die Nachrichten
+ *      frei, die noch nicht draußen sind, und der nächste Lauf versucht es
+ *      erneut. Was in einem früheren Stapel rausging, bleibt abgehakt (B9).
+ *
+ * Ob eine Mail zustellbar ist (Art, Adresse, Vorliebe), hat die Datenbank in
+ * `mails_abholen` schon entschieden. Die Function filtert nicht mit.
  *
  * Ohne `BREVO_API_KEY` läuft alles bis auf Schritt 3 — der Trockenlauf, den
  * .env.example seit jeher zusagt. So lässt sich die Funktion lokal gefahrlos
@@ -31,7 +33,7 @@ import { createClient } from "jsr:@supabase/supabase-js@2";
 // Vorlage liegt dort, weil sie dort unter Test steht - und hier, weil eine
 // Edge Function nur mitnimmt, was neben ihr liegt. Ein Symlink statt einer
 // Kopie: zwei Vorlagen waeren zwei Wahrheiten, und getestet wuerde die falsche.
-import { betreff, html, text, type Posten } from "./mailvorlage.ts";
+import { betreff, html, postenLesen, text } from "./mailvorlage.ts";
 // Symlink auf packages/core/src/dienstschluessel.ts, dort unter Test.
 import { istDienstschluessel } from "./dienstschluessel.ts";
 // Symlink auf packages/core/src/versandstapel.ts, dort unter Test.
@@ -52,12 +54,24 @@ const JE_LAUF = 200;
 /** So viele Mails gehen als messageVersions in einen Aufruf an Brevo. */
 const STAPEL = 100;
 
+/** Eine Zeile von mails_abholen, Namen wie in der Datenbank. */
 interface Empfaenger {
-  member_id: string;
+  empfaenger_id: string;
   email: string;
-  first_name: string | null;
-  notification_ids: string[];
-  items: Posten[];
+  vorname: string | null;
+  ids: string[] | null;
+  eintraege: unknown;
+}
+
+/**
+ * Darf die Person mit diesem Token den Versand anstoßen? Gelesen wie
+ * ichLesen in packages/core/src/ich.ts, nur die zwei Felder und streng auf
+ * true: ohne Zugang oder ohne volle Rechte nicht.
+ */
+function darfAnstossen(ich: unknown): boolean {
+  if (typeof ich !== "object" || ich === null || Array.isArray(ich)) return false;
+  const o = ich as Record<string, unknown>;
+  return o.zugang === true && o.volle_rechte === true;
 }
 
 function antwort(koerper: Record<string, unknown>, status = 200): Response {
@@ -80,8 +94,8 @@ Deno.serve(async (req) => {
   }
 
   // 1.: Der Zeitgeber weist sich mit dem Dienstschlüssel aus. Jeder andere muss
-  // ein angemeldeter Administrator sein - geprüft über die Datenbank, nicht
-  // über eine Liste in dieser Datei.
+  // angemeldet sein und volle Rechte haben - geprüft über ich() in der
+  // Datenbank, nicht über eine Liste in dieser Datei.
   const istZeitgeber = await istDienstschluessel(token, {
     supabaseUrl: SUPABASE_URL,
     dienstschluessel: SERVICE_KEY,
@@ -99,10 +113,10 @@ Deno.serve(async (req) => {
       return antwort({ ok: false, meldung: "Nicht angemeldet." }, 401);
     }
 
-    const { data: istAdmin, error: rolleFehler } = await alsAufrufer.rpc("am_i_admin");
-    if (rolleFehler || istAdmin !== true) {
+    const { data: ich, error: ichFehler } = await alsAufrufer.rpc("ich");
+    if (ichFehler || !darfAnstossen(ich)) {
       return antwort(
-        { ok: false, meldung: "Den Versand anstoßen dürfen nur Administratoren." },
+        { ok: false, meldung: "Den Versand anzustoßen ist dem Vorstand und den App Admins vorbehalten." },
         403,
       );
     }
@@ -113,7 +127,7 @@ Deno.serve(async (req) => {
   });
 
   // 2.: Abholen und im selben Zug abhaken.
-  const { data, error } = await alsDienst.rpc("claim_notification_mails", {
+  const { data, error } = await alsDienst.rpc("mails_abholen", {
     p_limit: JE_LAUF,
   });
 
@@ -126,15 +140,18 @@ Deno.serve(async (req) => {
     return antwort({ ok: true, meldung: "Nichts zu versenden.", empfaenger: 0 });
   }
 
-  const mails: Mail[] = empfaenger.map((e) => ({
-    to: e.email,
-    subject: betreff(e.items),
-    html: html(e.first_name, e.items, SITE_URL),
-    text: text(e.first_name, e.items, SITE_URL),
-  }));
-  const sendungen = mails.map((mail, i) => ({ nachricht: mail, ids: empfaenger[i].notification_ids }));
+  const mails: Mail[] = empfaenger.map((e) => {
+    const posten = postenLesen(e.eintraege);
+    return {
+      to: e.email,
+      subject: betreff(posten),
+      html: html(e.vorname, posten, SITE_URL),
+      text: text(e.vorname, posten, SITE_URL),
+    };
+  });
+  const sendungen = mails.map((mail, i) => ({ nachricht: mail, ids: empfaenger[i].ids ?? [] }));
 
-  const benachrichtigungen = empfaenger.reduce((s, e) => s + e.notification_ids.length, 0);
+  const benachrichtigungen = sendungen.reduce((s, e) => s + e.ids.length, 0);
 
   if (!BREVO_API_KEY) {
     // Trockenlauf: nichts verschicken, aber zeigen, was rausgegangen wäre.
@@ -166,7 +183,7 @@ Deno.serve(async (req) => {
   );
 
   if (fehler !== null) {
-    await alsDienst.rpc("release_notification_mails", { p_ids: freizugeben });
+    await alsDienst.rpc("mails_freigeben", { p_ids: freizugeben });
     return antwort(
       {
         ok: false,

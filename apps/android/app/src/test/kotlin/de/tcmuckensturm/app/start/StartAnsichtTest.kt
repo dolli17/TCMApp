@@ -95,7 +95,7 @@ class StartAnsichtTest {
         test.anmeldungGelingt()
         test.server.rpc(
             "ich",
-            """[{"member_id":"m1","first_name":"Max","last_name":"Muster","roles":["vorstand"],"admin":true,"platz_rechte":true}]""",
+            """{"zugang":true,"onboarding_offen":false,"person":{"id":"m1","vorname":"Max","nachname":"Muster"},"rollen":["vorstand"],"volle_rechte":true}""",
         )
         zeige()
         anmelden()
@@ -109,7 +109,7 @@ class StartAnsichtTest {
 
     @Test
     fun keinZugang() {
-        test.anmeldungGelingt("""[{"zugang":false,"grund":"gesperrt","onboarding_offen":false}]""")
+        test.anmeldungGelingt("""{"zugang":false,"grund":"gesperrt","onboarding_offen":false,"person":{"id":"m1","vorname":"Max","nachname":"Muster"}}""")
         zeige()
         anmelden()
         compose.bisText("Kein Zugang mehr")
@@ -122,19 +122,21 @@ class StartAnsichtTest {
 
     @Test
     fun offenesOnboarding() {
-        test.anmeldungGelingt("""[{"zugang":true,"grund":null,"onboarding_offen":true}]""")
+        test.anmeldungGelingt("""{"zugang":true,"grund":null,"onboarding_offen":true,"person":{"id":"m1","vorname":"Max","nachname":"Muster"}}""")
+        // Ohne Antwort mit Person verliesse das Onboarding sich gleich wieder (wie beim Kiosk).
+        test.server.rpc("mein_onboarding", """{"person_id":"m1","schritte":[{"schluessel":"passwort","pflicht":true,"erledigt":false}]}""")
         zeige()
         anmelden()
         compose.bis("Onboarding") { test.sitzung.ziel.value == StartZiel.Onboarding && !compose.zeigt("Willkommen zurück auf dem Platz.") }
         assertTrue(!tabDa("Home"))
         // Das Onboarding liest seinen Stand selbst.
-        compose.bis("Onboarding fragt den Server") { test.server.gefragt.any { it != "mein_zugang" } }
+        compose.bis("Onboarding fragt den Server") { test.server.gefragt.any { it != "ich" } }
     }
 
     /** Der Link aus der E-Mail legt "Passwort setzen" ueber alles andere. */
     @Test
     fun passwortLink() {
-        test.server.rpc("mein_zugang", """[{"zugang":true,"grund":null,"onboarding_offen":false}]""")
+        test.server.rpc("ich", """{"zugang":true,"grund":null,"onboarding_offen":false,"person":{"id":"m1","vorname":"Max","nachname":"Muster"}}""")
         test.server.auth("verify") { Antwort.sitzung("at-link", "erika@tcm.local") }
         test.server.auth("user") { Antwort(200, Antwort.nutzer("erika@tcm.local")) }
         zeige()

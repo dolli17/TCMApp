@@ -15,7 +15,7 @@
     },
     "output": {
       "ok": false,
-      "reason": "„Einzel“ braucht mindestens 2 Spieler – es fehlt noch ein Mitspieler."
+      "reason": "Für „Einzel“ musst du mindestens einen Mitspieler angeben."
     }
   },
   {
@@ -126,7 +126,7 @@
     },
     "output": {
       "ok": false,
-      "reason": "„Doppel“ braucht mindestens 3 Spieler – es fehlt noch ein Mitspieler."
+      "reason": "„Doppel“ braucht mindestens 3 Spieler."
     }
   },
   {
@@ -163,7 +163,7 @@
     },
     "output": {
       "ok": false,
-      "reason": "„Doppel“ braucht mindestens 3 Spieler – es fehlen noch 2 Mitspieler."
+      "reason": "Für „Doppel“ musst du mindestens einen Mitspieler angeben."
     }
   },
   {

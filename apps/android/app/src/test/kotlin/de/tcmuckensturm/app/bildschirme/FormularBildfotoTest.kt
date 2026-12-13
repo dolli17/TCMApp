@@ -78,7 +78,7 @@ class FormularBildfotoTest {
             }
             Gruppe {
                 SchalterZeile("Mitspieler gesucht", true, {}, erste = true, beschreibung = "Dein Spiel erscheint unter „Offene Spiele“.")
-                SchalterZeile("Interesse an einer Mannschaft", false, {})
+                SchalterZeile("Erinnerung am Vortag", false, {})
             }
             Gruppe { TextZeile("Bemerkung", "", {}, erste = true) }
         }

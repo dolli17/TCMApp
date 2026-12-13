@@ -89,7 +89,7 @@ struct AnmeldenBildschirm: View {
         // Die Tastatur geht weg, damit Logo und Ball frei stehen.
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
         aufschlag = .now
-        Task { vorname = try? await Startdaten(client: sitzung.client).meinName()?.vorname }
+        Task { vorname = try? await Startdaten(sitzung.rpcOhneWahl).meinName()?.vorname }
         Task {
             if !ruhig { try? await Task.sleep(for: .seconds(AufschlagZeit.hallo)) }
             withAnimation(.easeInOut(duration: 0.35)) { hallo = true }

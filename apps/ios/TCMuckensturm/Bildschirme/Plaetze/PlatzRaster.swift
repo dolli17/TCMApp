@@ -164,7 +164,7 @@ struct PlatzRaster: View {
     static func kopf(_ m: PlaetzeModell, spalte: CGFloat) -> some View {
         HStack(spacing: 0) {
             ForEach(m.plaetze) { p in
-                Text(PlaetzeLogik.platzNummer(name: p.name, kurz: p.shortName))
+                Text(PlaetzeLogik.platzNummer(name: p.name, kurz: p.kurzname))
                     .font(.system(size: 17, weight: .bold))
                     .foregroundStyle(m.auswahl?.courtId == p.id ? Farbe.blueInk : Farbe.ink)
                     // Die Spalten sind schmal: hier waechst die Schrift nicht mit.
@@ -194,7 +194,7 @@ struct PlatzRaster: View {
             day: m.datum, courtId: platz.id, openingMinutes: oeffnung, closingMinutes: m.schluss,
             slotMinutes: m.raster, durationMinutes: m.dauer, occupied: m.belegung, leadDays: m.vorlauf, now: jetzt
         )
-        let hier = m.belegung.filter { $0.courtId == platz.id }
+        let hier = m.belegung.filter { $0.platzId == platz.id }
         let stunden = Array(stride(from: (oeffnung / 60) * 60, to: m.schluss, by: 60))
         return ZStack(alignment: .topLeading) {
             // Wie im Entwurf steht das Gitter ueberall, auch in vergangenen Stunden; antippbar ist nur, was frei ist.
@@ -220,8 +220,8 @@ struct PlatzRaster: View {
                 .offset(x: Mass.rand, y: Mass.px(l.from - oeffnung))
             }
             ForEach(hier) { b in
-                let von = max(oeffnung, Zeit.minutesOf(b.startsAt))
-                let bis = min(m.schluss, Zeit.minutesOf(b.endsAt))
+                let von = max(oeffnung, Zeit.minutesOf(b.beginn))
+                let bis = min(m.schluss, Zeit.minutesOf(b.ende))
                 if bis > von {
                     Block(belegung: b, platz: platz, breite: innen, hoehe: max(Mass.px(bis - von) - 2 * Mass.rand, 10),
                           kannAuf: m.oeffnebar(b), markiert: m.markiert?.trifft(b) == true) { m.oeffne(b) }

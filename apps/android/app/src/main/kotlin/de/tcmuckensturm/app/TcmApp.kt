@@ -14,6 +14,7 @@ package de.tcmuckensturm.app
 
 import android.app.Application
 import android.content.Context
+import de.tcmuckensturm.app.daten.HandelnDataStore
 import de.tcmuckensturm.app.daten.Sitzungsspeicher
 import de.tcmuckensturm.app.daten.SupabaseVerbindung
 import de.tcmuckensturm.app.push.FirebaseMarken
@@ -60,6 +61,7 @@ class TcmApp : Application() {
                 scope = appScope,
                 push = push,
                 nachAbmelden = { WidgetBruecke.vergessen(this) },
+                handelnSpeicher = HandelnDataStore(einstellungen),
             )
         }
     }

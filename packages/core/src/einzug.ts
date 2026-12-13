@@ -1,37 +1,31 @@
 /**
- * Der Einzug: was die Kasse ueber einen Lastschriftlauf anzeigt
- * (Entwurf "Kasse neu", vier Staende statt fuenf Schritte)
+ * Der Einzug: was die Finanzen ueber einen Einzug anzeigen (Teil 11,
+ * Abschnitt 4; Teil 4, Abschnitt 6).
  *
- * Ein Einzug entsteht mit der Ankuendigung (einzug_vorbereiten) und laeuft
- * durch vier Staende: angekuendigt -> Datei erzeugt -> eingereicht ->
- * abgeschlossen. Die 14 Tage der Vorabankuendigung sind kein Stand, sondern
- * eine Bedingung an den Abbuchungstag; die Datei darf sofort entstehen.
+ * Ein Einzug entsteht mit der Ankuendigung (einzug_vorbereiten oder der
+ * Monatslauf) und hat fuenf Staende: entwurf (angekuendigt) -> datei_erzeugt
+ * -> eingereicht -> abgeschlossen, daneben abgebrochen. Abgeschlossen wird er
+ * nicht von Hand: Die Lastschriften gelten einzug.eingezogen_nach_tagen
+ * Bankarbeitstage nach dem Einzugstag als eingezogen, dann schliesst er sich
+ * selbst. Eine Rueckgabe laesst sich auch danach erfassen.
  *
- * Reine Darstellung. Ob eingezogen werden darf, entscheidet die Datenbank.
+ * Reine Darstellung. Was erlaubt ist, entscheidet die Datenbank; die Leser
+ * machen aus ihren Antworten feste Typen (Teil 9, Regel 5).
  */
 
-import { CHARGE_KIND_LABEL } from "./forderungen";
-import type { ChargeKind } from "./sepa/types";
-import type { DebitBatchStatus } from "./admin";
-import { getraenkemonatHref, isoDateLabel } from "./admin";
-import { formatCents } from "./money";
-
-/** Rueckbuchungen einer SEPA-Basislastschrift sind acht Wochen lang moeglich. */
-export const RUECKLAUF_TAGE = 56;
+import type { Enums } from "./client";
+import { geldAufgaben, isoDateLabel, type GeldAufgabe, type GeldAufgabenInput } from "./admin";
+import type { Forderungsart } from "./forderungen";
+import { EINZUGSSTAND, beschriftung, type GeldTon } from "./forderungen";
+import {
+  objekt, objektListe, objektOderNull, text, textListe, textOderNull, wahr, zahl, type Objekt,
+} from "./geld-leser";
+import type { DebtorItem, DirectDebitBatch, PainVersion } from "./sepa/types";
 
 const MONATE = [
   "Januar", "Februar", "März", "April", "Mai", "Juni",
   "Juli", "August", "September", "Oktober", "November", "Dezember",
 ];
-
-/**
- * Ab wann sich ein Einzug abschliessen laesst: am Tag nach dem Ende der
- * Rueckbuchungsfrist (Abbuchungstag + acht Wochen). Vorher ist noch Geld
- * unterwegs, das zurueckkommen kann.
- */
-export function einzugAbschliessbarAb(collectionDate: string): string {
-  return isoPlusTage(collectionDate, RUECKLAUF_TAGE + 1);
-}
 
 /** ISO-Tag plus n Tage, ohne Zeitzonenfalle. */
 export function isoPlusTage(iso: string, tage: number): string {
@@ -39,7 +33,7 @@ export function isoPlusTage(iso: string, tage: number): string {
   return new Date(Date.UTC(j, m - 1, t + tage)).toISOString().slice(0, 10);
 }
 
-/** "2026-09" -> "September 2026", "2027" bleibt "2027". */
+/** "2026-09" -> "September 2026", "2027" bleibt "2027" (forderungen.zeitraum). */
 export function zeitraumText(period: string | null | undefined): string | null {
   if (!period) return null;
   const monat = /^(\d{4})-(\d{2})$/.exec(period);
@@ -50,60 +44,280 @@ export function zeitraumText(period: string | null | undefined): string | null {
   return period;
 }
 
-export interface EinzugGruppe {
-  kind: ChargeKind;
-  period_label: string | null;
-  ruecklaeufer: boolean;
-  /** Nur bei Veranstaltungen: je Veranstaltung eine Gruppe */
-  event_id?: string | null;
-  /** Titel der Veranstaltung, aus einzug_gruppen */
-  titel?: string | null;
+// ---------------------------------------------------------------------------
+// Leser
+// ---------------------------------------------------------------------------
+
+export type Einzugsstand = Enums<"einzugsstand">;
+
+/** Eine Zeile von einzuege_uebersicht(). */
+export interface EinzugZeile {
+  id: string;
+  einzugstag: string;
+  bezeichnung: string;
+  automatisch: boolean;
+  stand: Einzugsstand | string;
+  summe_cent: number;
+  anzahl: number;
+  /** Zahl der Rueckgaben im Einzug. */
+  rueckgaben: number;
 }
 
-const MEHRZAHL: Partial<Record<ChargeKind, string>> = {
-  fee: "Jahresbeiträge",
-  guest: "Gastgebühren",
-};
+/** Antwort von einzuege_uebersicht(). */
+export function einzuegeUebersichtLesen(json: unknown): EinzugZeile[] {
+  return objektListe(json, (o) => ({
+    id: text(o.id),
+    einzugstag: text(o.einzugstag),
+    bezeichnung: text(o.bezeichnung),
+    automatisch: wahr(o.automatisch),
+    stand: text(o.stand),
+    summe_cent: zahl(o.summe_cent),
+    anzahl: zahl(o.anzahl),
+    rueckgaben: zahl(o.rueckgaben),
+  }));
+}
+
+/** Eine Lastschrift in einzug(). */
+export interface EinzugLastschrift {
+  id: string;
+  zahler_id: string;
+  zahler: string;
+  kennung: string;
+  betrag_cent: number;
+  stand: Enums<"lastschriftstand"> | string;
+  mandatsreferenz: string;
+  /** Namen der Personen, deren Forderungen darin stecken. */
+  personen: string[];
+  arten: (Forderungsart | string)[];
+  rueckgabe: {
+    id: string;
+    datum: string;
+    folge: Enums<"rueckgabefolge"> | string;
+    aufloesung: Enums<"rueckgabefolge"> | string | null;
+    grund: string | null;
+    bankgebuehr_cent: number;
+  } | null;
+}
+
+/** Antwort von einzug(p_id): die Zeile aus einzuege und die Lastschriften. */
+export interface Einzug {
+  id: string;
+  einzugstag: string;
+  bezeichnung: string;
+  automatisch: boolean;
+  stand: Einzugsstand | string;
+  /** Leer heisst alle Arten. */
+  arten: (Forderungsart | string)[];
+  datei_pfad: string | null;
+  glaeubiger_id: string | null;
+  pain_version: string | null;
+  summe_cent: number;
+  anzahl: number;
+  eingereicht_am: string | null;
+  abgeschlossen_am: string | null;
+  abgebrochen_am: string | null;
+  abbruch_grund: string | null;
+  /** Zeitpunkt des Anlegens, zugleich der Ankuendigung. */
+  angelegt_am: string;
+  /** Name, wer den Einzug angelegt hat; null beim Monatslauf. */
+  angelegt_von: string | null;
+  lastschriften: EinzugLastschrift[];
+}
+
+function einzugLastschriftLesen(o: Objekt): EinzugLastschrift {
+  return {
+    id: text(o.id),
+    zahler_id: text(o.zahler_id),
+    zahler: text(o.zahler),
+    kennung: text(o.kennung),
+    betrag_cent: zahl(o.betrag_cent),
+    stand: text(o.stand),
+    mandatsreferenz: text(o.mandatsreferenz),
+    personen: textListe(o.personen),
+    arten: textListe(o.arten),
+    rueckgabe: objektOderNull(o.rueckgabe, (r) => ({
+      id: text(r.id),
+      datum: text(r.datum),
+      folge: text(r.folge),
+      aufloesung: textOderNull(r.aufloesung),
+      grund: textOderNull(r.grund),
+      bankgebuehr_cent: zahl(r.bankgebuehr_cent),
+    })),
+  };
+}
+
+/** Liest die Antwort von einzug(p_id). Wirft nie. */
+export function einzugLesen(json: unknown): Einzug {
+  const o = objekt(json);
+  return {
+    id: text(o.id),
+    einzugstag: text(o.einzugstag),
+    bezeichnung: text(o.bezeichnung),
+    automatisch: wahr(o.automatisch),
+    stand: text(o.stand),
+    arten: textListe(o.arten),
+    datei_pfad: textOderNull(o.datei_pfad),
+    glaeubiger_id: textOderNull(o.glaeubiger_id),
+    pain_version: textOderNull(o.pain_version),
+    summe_cent: zahl(o.summe_cent),
+    anzahl: zahl(o.anzahl),
+    eingereicht_am: textOderNull(o.eingereicht_am),
+    abgeschlossen_am: textOderNull(o.abgeschlossen_am),
+    abgebrochen_am: textOderNull(o.abgebrochen_am),
+    abbruch_grund: textOderNull(o.abbruch_grund),
+    angelegt_am: text(o.angelegt_am),
+    angelegt_von: textOderNull(o.angelegt_von),
+    lastschriften: objektListe(o.lastschriften, einzugLastschriftLesen),
+  };
+}
+
+/** Antwort von einzug_datei_daten(p_einzug), wie die Datenbank sie liefert. */
+export interface EinzugDateiDaten {
+  kopf: {
+    glaeubiger_name: string;
+    glaeubiger_id: string;
+    iban: string;
+    /** "NOTPROVIDED", wenn der Verein keine BIC eingetragen hat. */
+    bic: string | null;
+    einzugstag: string;
+    pain_version: string;
+    bezeichnung: string;
+    nachrichtenkennung: string;
+    summe_cent: number;
+    anzahl: number;
+  };
+  lastschriften: {
+    kennung: string;
+    inhaber: string;
+    /** Die IBAN im Klartext. Nie speichern oder protokollieren. */
+    iban: string;
+    betrag_cent: number;
+    mandatsreferenz: string;
+    mandat_erteilt_am: string;
+    verwendungszweck: string;
+  }[];
+}
+
+/** Liest die Antwort von einzug_datei_daten. Wirft nie. */
+export function einzugDateiDatenLesen(json: unknown): EinzugDateiDaten {
+  const o = objekt(json);
+  const k = objekt(o.kopf);
+  return {
+    kopf: {
+      glaeubiger_name: text(k.glaeubiger_name),
+      glaeubiger_id: text(k.glaeubiger_id),
+      iban: text(k.iban),
+      bic: textOderNull(k.bic),
+      einzugstag: text(k.einzugstag),
+      pain_version: text(k.pain_version),
+      bezeichnung: text(k.bezeichnung),
+      nachrichtenkennung: text(k.nachrichtenkennung),
+      summe_cent: zahl(k.summe_cent),
+      anzahl: zahl(k.anzahl),
+    },
+    lastschriften: objektListe(o.lastschriften, (l) => ({
+      kennung: text(l.kennung),
+      inhaber: text(l.inhaber),
+      iban: text(l.iban),
+      betrag_cent: zahl(l.betrag_cent),
+      mandatsreferenz: text(l.mandatsreferenz),
+      mandat_erteilt_am: text(l.mandat_erteilt_am),
+      verwendungszweck: text(l.verwendungszweck),
+    })),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Adapter fuer die Bankdatei
+// ---------------------------------------------------------------------------
+
+const PAIN_VERSIONEN: readonly PainVersion[] = ["pain.008.001.08", "pain.008.001.02"];
 
 /**
- * Wie eine Gruppe in der Auswahl heisst: "Jahresbeiträge 2027",
- * "Getränke September 2026", "Gastgebühren", "Rückläufer · Beitrag 2026".
- * Eine Veranstaltung heisst wie sie selbst: "Saisonabschlussfest".
+ * Keine BIC: NOTPROVIDED, leer oder null. Die Datenbank liefert bei fehlender
+ * BIC den Text NOTPROVIDED (Teil 9, 1.4); landete er als BIC in der Datei,
+ * stuende <BICFI>NOTPROVIDED</BICFI> darin.
  */
-export function einzugGruppeTitel(g: EinzugGruppe): string {
-  if (g.kind === "event") {
-    const name = g.titel?.trim() || CHARGE_KIND_LABEL.event;
-    return g.ruecklaeufer ? `Rückläufer · ${name}` : name;
-  }
-  const zeitraum = zeitraumText(g.period_label);
-  if (g.ruecklaeufer) {
-    return `Rückläufer · ${CHARGE_KIND_LABEL[g.kind]}${zeitraum ? ` ${zeitraum}` : ""}`;
-  }
-  const art = MEHRZAHL[g.kind] ?? CHARGE_KIND_LABEL[g.kind];
-  return zeitraum ? `${art} ${zeitraum}` : art;
-}
-
-/** Der Name eines Einzugs: die Gruppe, wenn es eine ist, sonst der Tag. */
-export function einzugTitel(gruppen: readonly EinzugGruppe[], abbuchung: string): string {
-  return gruppen.length === 1 ? einzugGruppeTitel(gruppen[0]!) : `Einzug ${isoDateLabel(abbuchung)}`;
+function bicOderNichts(bic: string | null): string | undefined {
+  const b = (bic ?? "").trim();
+  return b === "" || b.toUpperCase() === "NOTPROVIDED" ? undefined : b;
 }
 
 /**
- * Schluessel einer Gruppe fuer Formulare und Listen. Die Veranstaltung haengt
- * nur bei Veranstaltungen hinten an, damit alte Links (?gruppe=fee|2027|)
- * gueltig bleiben.
+ * Macht aus der Antwort von einzug_datei_daten die Eingabe fuer buildPain008.
+ * Fehlt etwas, das die Datei braucht, ein Satz statt einer Ausnahme.
  */
-export function einzugGruppeSchluessel(g: EinzugGruppe): string {
-  const basis = `${g.kind}|${g.period_label ?? ""}|${g.ruecklaeufer ? "r" : ""}`;
-  return g.event_id ? `${basis}|${g.event_id}` : basis;
+export function einzugDateiLesen(
+  json: unknown,
+  erzeugtAm: Date,
+): { ok: true; batch: DirectDebitBatch } | { ok: false; meldung: string } {
+  const { kopf, lastschriften } = einzugDateiDatenLesen(json);
+
+  const fehltImKopf: [string, string][] = [
+    [kopf.glaeubiger_name, "der Name des Vereins"],
+    [kopf.glaeubiger_id, "die Gläubiger-ID des Vereins"],
+    [kopf.iban, "die IBAN des Vereins"],
+    [kopf.einzugstag, "der Abbuchungstag"],
+    [kopf.nachrichtenkennung, "die Nachrichtenkennung"],
+  ];
+  const kopfFehlt = fehltImKopf.find(([wert]) => !wert.trim());
+  if (kopfFehlt) return { ok: false, meldung: `Für die Bankdatei fehlt ${kopfFehlt[1]}.` };
+
+  const painVersion = PAIN_VERSIONEN.find((v) => v === kopf.pain_version);
+  if (!painVersion) {
+    return { ok: false, meldung: `Das Format der Bankdatei „${kopf.pain_version}“ kennt die App nicht.` };
+  }
+  if (lastschriften.length === 0) {
+    return { ok: false, meldung: "Der Einzug enthält keine Lastschrift." };
+  }
+
+  const items: DebtorItem[] = [];
+  for (const l of lastschriften) {
+    const wer = l.inhaber.trim() || l.kennung.trim() || "einer Lastschrift";
+    const fehlt: [unknown, string][] = [
+      [l.kennung.trim(), "die Kennung"],
+      [l.inhaber.trim(), "der Kontoinhaber"],
+      [l.iban.trim(), "die IBAN"],
+      [l.betrag_cent > 0, "der Betrag"],
+      [l.mandatsreferenz.trim(), "die Mandatsreferenz"],
+      [l.mandat_erteilt_am.trim(), "das Datum des Mandats"],
+    ];
+    const luecke = fehlt.find(([wert]) => !wert);
+    if (luecke) return { ok: false, meldung: `Für die Bankdatei fehlt bei ${wer} ${luecke[1]}.` };
+    items.push({
+      endToEndId: l.kennung,
+      debtorName: l.inhaber,
+      debtorIban: l.iban,
+      amountCents: l.betrag_cent,
+      remittanceInfo: l.verwendungszweck,
+      mandate: { reference: l.mandatsreferenz, signedOn: l.mandat_erteilt_am },
+    });
+  }
+
+  const bic = bicOderNichts(kopf.bic);
+  return {
+    ok: true,
+    batch: {
+      messageId: kopf.nachrichtenkennung,
+      // Wie bisher: TCM-PMT- und die ersten 20 Zeichen der Kennung des Einzugs.
+      paymentInfoId: `TCM-PMT-${kopf.nachrichtenkennung.replace(/^TCM-/, "").slice(0, 20)}`,
+      collectionDate: kopf.einzugstag,
+      creationDateTime: erzeugtAm.toISOString(),
+      creditor: {
+        name: kopf.glaeubiger_name,
+        creditorId: kopf.glaeubiger_id,
+        iban: kopf.iban,
+        ...(bic ? { bic } : {}),
+      },
+      painVersion,
+      items,
+    },
+  };
 }
 
-/** Die Auswahl, wie einzug_vorschau und einzug_vorbereiten sie erwarten. */
-export function einzugGruppeAuswahl(g: EinzugGruppe): {
-  kind: ChargeKind; period: string | null; returned: boolean; event: string | null;
-} {
-  return { kind: g.kind, period: g.period_label, returned: g.ruecklaeufer, event: g.event_id ?? null };
-}
+// ---------------------------------------------------------------------------
+// Stand eines Einzugs
+// ---------------------------------------------------------------------------
 
 export type EinzugStandKey = "angekuendigt" | "datei" | "eingereicht" | "abgeschlossen";
 export type EinzugSchrittState = "erledigt" | "aktuell" | "offen";
@@ -116,212 +330,169 @@ export interface EinzugSchritt {
 }
 
 export interface EinzugStand {
-  /** Text der Statusmarke */
+  /** Text der Marke: der erreichte Stand, in den Worten der Datenbank. */
   label: string;
-  ton: "gelb" | "blau" | "gruen" | "grau";
+  ton: GeldTon;
   schritte: EinzugSchritt[];
-  /** Was als Naechstes zu tun ist, oder null */
+  /** Was als Naechstes zu tun ist, oder null. */
   naechster: { titel: string; text: string } | null;
-  /** Bis wann Rueckbuchungen kommen koennen, ISO */
-  ruecklaeuferBis: string;
-  /** Ab wann sich der Einzug abschliessen laesst, ISO */
-  abschliessbarAb: string;
+  /** Grund des Abbruchs, nur im Stand abgebrochen. */
+  grund: string | null;
 }
 
 export interface EinzugStandInput {
-  status: DebitBatchStatus;
-  collectionDate: string;
-  itemCount: number;
-  returned: number;
-  /** Wann angekuendigt wurde (ISO), falls bekannt */
-  announcedOn?: string | null;
-  today: string;
+  /** Felder wie einzug(p_id) und einzuege_uebersicht sie liefern. */
+  stand: Einzugsstand | string;
+  einzugstag: string;
+  /** Zahl der Lastschriften, die nicht verworfen sind. */
+  anzahl: number;
+  /** Zahl der Rueckgaben (einzuege_uebersicht.rueckgaben). */
+  rueckgaben: number;
+  /** Zeitpunkt der Ankuendigung (einzuege.angelegt_am), falls bekannt. */
+  angelegt_am?: string | null;
+  abbruch_grund?: string | null;
+  /** Heute in Berlin, ISO. */
+  heute: string;
+  /** Einstellung einzug.eingezogen_nach_tagen. */
+  eingezogen_nach_tagen: number;
 }
 
-const NAMEN: Record<EinzugStandKey, string> = {
+const SCHRITT_NAMEN: Record<EinzugStandKey, string> = {
   angekuendigt: "Angekündigt",
-  datei: "Bankdatei erzeugt",
+  datei: "Bankdatei",
   eingereicht: "Eingereicht",
   abgeschlossen: "Abgeschlossen",
 };
 const REIHE: EinzugStandKey[] = ["angekuendigt", "datei", "eingereicht", "abgeschlossen"];
 
+function bankarbeitstage(n: number): string {
+  return n === 1 ? "1 Bankarbeitstag" : `${n} Bankarbeitstage`;
+}
+
+function rueckgabenText(n: number): string {
+  return n === 0 ? "keine Rückläufer" : `${n} Rückläufer`;
+}
+
 /**
- * Die vier Staende eines Einzugs und der naechste Schritt.
- *
- * Ein Entwurf ohne Posten ist ein alter, leerer Lauf oder einer, aus dem alle
- * herausgenommen wurden: dann ist nichts angekuendigt, was er einzieht.
+ * Die vier Schritte eines Einzugs und der naechste Schritt. Einen Schritt
+ * "abschliessen" von Hand gibt es nicht; ein abgebrochener Einzug hat eine
+ * graue Marke, den Grund und keinen naechsten Schritt.
  */
 export function einzugStand(input: EinzugStandInput): EinzugStand {
-  const { status, collectionDate, itemCount, returned, announcedOn, today } = input;
-  const ruecklaeuferBis = isoPlusTage(collectionDate, RUECKLAUF_TAGE);
-  const abschliessbarAb = einzugAbschliessbarAb(collectionDate);
-  const abbuchung = isoDateLabel(collectionDate);
-  const leer = status === "draft" && itemCount === 0;
+  const { stand, einzugstag, anzahl, rueckgaben, angelegt_am, heute, eingezogen_nach_tagen } = input;
+  const abbuchung = isoDateLabel(einzugstag);
+  const abgebrochen = stand === "abgebrochen";
+  const ab = (staende: readonly string[]) => staende.includes(stand);
 
   const fertig: Record<EinzugStandKey, boolean> = {
-    angekuendigt: !leer,
-    datei: status !== "draft",
-    eingereicht: status === "submitted" || status === "completed",
-    abgeschlossen: status === "completed",
+    // Einen Einzug ohne Lastschrift bricht die Datenbank ab; nach dem Abbruch
+    // zaehlt anzahl keine Lastschrift mehr, angekuendigt war er trotzdem.
+    angekuendigt: anzahl > 0 || stand !== "entwurf",
+    datei: ab(["datei_erzeugt", "eingereicht", "abgeschlossen"]),
+    eingereicht: ab(["eingereicht", "abgeschlossen"]),
+    abgeschlossen: stand === "abgeschlossen",
   };
-  const aktuell = REIHE.find((k) => !fertig[k]) ?? null;
+  const aktuell = abgebrochen ? null : REIHE.find((k) => !fertig[k]) ?? null;
   const state = (k: EinzugStandKey): EinzugSchrittState =>
     fertig[k] ? "erledigt" : k === aktuell ? "aktuell" : "offen";
 
   const info: Record<EinzugStandKey, string> = {
-    angekuendigt: leer
-      ? "niemand im Einzug"
-      : announcedOn ? `${isoDateLabel(announcedOn)} · Abbuchung ${abbuchung}` : `Abbuchung ${abbuchung}`,
-    datei: fertig.datei ? "liegt am Einzug" : leer ? "–" : "jetzt möglich",
-    eingereicht: fertig.eingereicht ? "bei der Bank" : "nach dem Hochladen vermerken",
+    angekuendigt: angelegt_am ? `${isoDateLabel(angelegt_am)} · Abbuchung ${abbuchung}` : `Abbuchung ${abbuchung}`,
+    datei: fertig.datei ? "liegt am Einzug" : stand === "entwurf" ? "jetzt möglich" : "–",
+    eingereicht: fertig.eingereicht ? "bei der Bank" : abgebrochen ? "–" : "nach dem Hochladen vermerken",
     abgeschlossen: fertig.abgeschlossen
-      ? returned > 0 ? `${returned} Rückläufer` : "keine Rückläufer"
-      : `Rückläufer bis ${isoDateLabel(ruecklaeuferBis)} möglich`,
+      ? rueckgabenText(rueckgaben)
+      : abgebrochen ? "–" : "von selbst, wenn alles eingezogen ist",
   };
-
-  const schritte = REIHE.map((key) => ({ key, name: NAMEN[key], info: info[key], state: state(key) }));
+  const schritte = REIHE.map((key) => ({ key, name: SCHRITT_NAMEN[key], info: info[key], state: state(key) }));
 
   let naechster: EinzugStand["naechster"] = null;
-  if (leer) {
-    naechster = {
-      titel: "Niemand im Einzug",
-      text: "Dieser Einzug enthält keine Lastschrift und kann gelöscht werden. Neue Forderungen kommen über „Einzug vorbereiten“ in einen eigenen Einzug.",
-    };
-  } else if (status === "draft") {
+  const nachTagen = `Die Lastschriften gelten ${bankarbeitstage(eingezogen_nach_tagen)} nach dem Abbuchungstag als eingezogen; dann schließt sich der Einzug von selbst ab. Eine Rückgabe lässt sich auch danach noch erfassen.`;
+  if (stand === "entwurf") {
     naechster = {
       titel: "Bankdatei erzeugen und im Onlinebanking einreichen",
       text: `Du musst nicht warten: Die Bankdatei enthält den ${abbuchung} als Abbuchungstag, die Bank bucht erst dann ab.`,
     };
-  } else if (status === "generated") {
+  } else if (stand === "datei_erzeugt") {
     naechster = {
       titel: "Im Onlinebanking einreichen",
       text: "Die Bankdatei im Onlinebanking hochladen. Die App bekommt von dort keine Rückmeldung – danach hier vermerken.",
     };
-  } else if (status === "submitted") {
-    naechster = today >= abschliessbarAb
-      ? {
-          titel: "Einzug abschließen",
-          text: "Die acht Wochen für Rückbuchungen sind vorbei. Alles, was nicht als zurückgebucht vermerkt ist, gilt dann als bezahlt.",
-        }
-      : {
-          titel: "Rückläufer eintragen, wenn welche kommen",
-          text: `Bis zum ${isoDateLabel(ruecklaeuferBis)} kann eine Lastschrift zurückkommen. Abschließen lässt sich der Einzug ab dem ${isoDateLabel(abschliessbarAb)}.`,
-        };
+  } else if (stand === "eingereicht") {
+    naechster = heute < einzugstag
+      ? { titel: `Abbuchung am ${abbuchung}`, text: nachTagen }
+      : { titel: "Rückläufer eintragen, wenn welche kommen", text: nachTagen };
   }
 
-  // Die Marke nennt den erreichten Stand, nicht den naechsten Schritt.
-  const erreicht = [...REIHE].reverse().find((k) => fertig[k]);
-  const label = leer || !erreicht ? "Leer" : NAMEN[erreicht];
-  const ton: EinzugStand["ton"] = leer
-    ? "grau"
-    : status === "completed" ? "gruen" : status === "submitted" ? "blau" : "gelb";
+  const marke = beschriftung(EINZUGSSTAND, stand);
+  return {
+    label: marke.bezeichnung,
+    ton: marke.ton,
+    schritte,
+    naechster,
+    grund: abgebrochen ? input.abbruch_grund ?? null : null,
+  };
+}
 
-  return { label, ton, schritte, naechster, ruecklaeuferBis, abschliessbarAb };
+// ---------------------------------------------------------------------------
+// Was am Einzug moeglich ist
+// ---------------------------------------------------------------------------
+
+export type EinzugAktionRpc =
+  | "einzug_datei_daten" | "einzug_eingereicht" | "einzug_datei_verwerfen" | "einzug_abbrechen" | "einzug_abgelehnt";
+
+export interface EinzugAktion {
+  rpc: EinzugAktionRpc;
+  titel: string;
+  /** Ein Weg zurueck (verwerfen, abbrechen, abgelehnt), kein Schritt nach vorn. */
+  zurueck: boolean;
+}
+
+/**
+ * Was am Einzug moeglich ist, abgelesen aus Teil 4, Abschnitt 6.3. Die
+ * Datenbank prueft es noch einmal; hier geht es nur darum, keinen Knopf zu
+ * zeigen, der sicher abgewiesen wird.
+ */
+export function einzugAktionen(einzug: {
+  stand: Einzugsstand | string;
+  lastschriften?: readonly { stand: string }[];
+}): EinzugAktion[] {
+  switch (einzug.stand) {
+    case "entwurf":
+      return [
+        { rpc: "einzug_datei_daten", titel: "Bankdatei erzeugen", zurueck: false },
+        { rpc: "einzug_abbrechen", titel: "Einzug abbrechen", zurueck: true },
+      ];
+    case "datei_erzeugt":
+      return [
+        { rpc: "einzug_eingereicht", titel: "Als eingereicht vermerken", zurueck: false },
+        { rpc: "einzug_datei_verwerfen", titel: "Datei verwerfen", zurueck: true },
+        { rpc: "einzug_abbrechen", titel: "Einzug abbrechen", zurueck: true },
+      ];
+    case "eingereicht": {
+      const schonGebucht = (einzug.lastschriften ?? []).some((l) => l.stand === "eingezogen" || l.stand === "zurueckgegeben");
+      return schonGebucht ? [] : [{ rpc: "einzug_abgelehnt", titel: "Bank hat die Datei abgelehnt", zurueck: true }];
+    }
+    default:
+      return [];
+  }
 }
 
 // ---------------------------------------------------------------------------
 // Zu tun in der Kasse
 // ---------------------------------------------------------------------------
 
-export interface KasseTodo {
-  key: string;
-  /** Marke vor dem Titel: eine Art oder ein Vorgang */
-  marke: { text: string; ton: "blau" | "gold" | "grau" | "rot" | "gelb" };
-  title: string;
-  text: string;
-  action: string;
-  href: string;
-  /** true = gelber Knopf, hier wird gehandelt */
-  urgent: boolean;
-}
+/** Eine Aufgabe in der Kasse, mit Marke vor dem Titel. */
+export type KasseTodo = GeldAufgabe;
 
-export interface KasseTodoInput {
-  today: string;
-  /** einzug_gruppen(): was eingezogen werden kann */
-  gruppen: readonly (EinzugGruppe & { anzahl: number; mitglieder: number; summe_cents: number })[];
-  /** Noch nicht abgeschlossene Einzuege */
-  einzuege: readonly { id: string; title: string; status: DebitBatchStatus; item_count: number; collection_date: string }[];
-  /** Getraenkemonate, die noch nicht abgerechnet sind */
-  getraenkemonate: readonly { year: number; month: number; status: "open" | "closed" }[];
-}
-
-const ART_TON: Record<ChargeKind, "blau" | "gold" | "grau"> = {
-  fee: "blau", drinks: "gold", work_duty: "grau", event: "grau", guest: "grau", deposit: "grau", misc: "grau",
-};
+/** Eingaben aus einzuege_uebersicht, klaerungen, ohne_mandat, einzug_vorschau, pfand_hinweise und der Einstellung einzug.automatisch. */
+export type KasseTodoInput = GeldAufgabenInput;
 
 /**
  * Was in der Kasse gerade wartet, in der Reihenfolge, in der es zu tun ist:
- * laufende Einzuege zuerst (dort ist schon angekuendigt), dann Rückläufer,
- * dann was noch eingezogen werden kann, zuletzt die Getraenkemonate.
+ * laufende Einzuege, Klaerungen, ohne Mandat, Einzug vorbereiten, Pfand.
+ * Dieselben Eintraege zeigt der Start der Verwaltung (adminTodos).
  */
 export function kasseTodos(input: KasseTodoInput): KasseTodo[] {
-  const liste: KasseTodo[] = [];
-  const [jahr, monat] = input.today.split("-").map(Number) as [number, number];
-
-  for (const e of input.einzuege) {
-    const href = `/admin/finanzen/einzuege/${e.id}`;
-    const abbuchung = isoDateLabel(e.collection_date);
-    if (e.status === "draft" && e.item_count > 0) {
-      liste.push({
-        key: `einzug-${e.id}`, marke: { text: "Einzug", ton: "gelb" },
-        title: `${e.title} · Bankdatei erzeugen`,
-        text: `Abbuchung am ${abbuchung}. Die Bankdatei kannst du schon jetzt erzeugen und einreichen.`,
-        action: "Bankdatei erzeugen", href, urgent: true,
-      });
-    } else if (e.status === "generated") {
-      liste.push({
-        key: `einzug-${e.id}`, marke: { text: "Einzug", ton: "gelb" },
-        title: `${e.title} · im Onlinebanking einreichen`,
-        text: `Die Datei liegt bereit. Abbuchung am ${abbuchung}.`,
-        action: "Zum Einzug", href, urgent: true,
-      });
-    } else if (e.status === "submitted" && input.today > isoPlusTage(e.collection_date, RUECKLAUF_TAGE)) {
-      liste.push({
-        key: `einzug-${e.id}`, marke: { text: "Einzug", ton: "blau" },
-        title: `${e.title} · abschließen`,
-        text: "Die acht Wochen für Rückbuchungen sind vorbei.",
-        action: "Zum Einzug", href, urgent: false,
-      });
-    }
-  }
-
-  const sortiert = [...input.gruppen].sort((a, b) => Number(b.ruecklaeufer) - Number(a.ruecklaeufer));
-  for (const g of sortiert) {
-    const n = g.anzahl;
-    liste.push({
-      key: `gruppe-${einzugGruppeSchluessel(g)}`,
-      marke: g.ruecklaeufer
-        ? { text: "Rückläufer", ton: "rot" }
-        : { text: CHARGE_KIND_LABEL[g.kind], ton: ART_TON[g.kind] },
-      title: g.ruecklaeufer
-        ? `${einzugGruppeTitel(g)} · ${n === 1 ? "1 Lastschrift" : `${n} Lastschriften`} zurückgebucht`
-        : `${einzugGruppeTitel(g)} · noch nicht eingezogen`,
-      text: `${n} ${n === 1 ? "Forderung" : "Forderungen"} über ${formatCents(g.summe_cents)}. ${
-        g.ruecklaeufer ? "Klären und neu einziehen." : "Als Nächstes: Einzug vorbereiten."
-      }`,
-      action: "Einzug vorbereiten",
-      href: `/admin/finanzen/einzuege/neu?gruppe=${encodeURIComponent(einzugGruppeSchluessel(g))}`,
-      urgent: false,
-    });
-  }
-
-  const reihe = (p: { year: number; month: number }) => p.year * 12 + p.month;
-  // Ein Schritt je Monat (TCM-66): „<Monat> abrechnen“ schliesst einen
-  // offenen Monat und macht die Forderungen; ein schon geschlossener wird nur
-  // noch abgerechnet. Der laufende Monat hat noch nichts zu tun.
-  for (const p of [...input.getraenkemonate].sort((a, b) => reihe(a) - reihe(b))) {
-    if (p.status === "open" && reihe(p) >= jahr * 12 + monat) continue;
-    const name = `${MONATE[p.month - 1]}`;
-    liste.push({
-      key: `getraenke-${p.year}-${p.month}`, marke: { text: "Getränke", ton: "gold" },
-      title: `Getränke ${name} abrechnen`,
-      text: p.status === "closed"
-        ? "Der Monat ist geschlossen. Abrechnen macht daraus die Forderungen."
-        : "Der Monat ist vorbei. Abrechnen macht daraus die Forderungen; danach nimmt die Theke für ihn nichts mehr an.",
-      action: `${name} abrechnen`, href: getraenkemonatHref(p), urgent: false,
-    });
-  }
-
-  return liste;
+  return geldAufgaben(input);
 }

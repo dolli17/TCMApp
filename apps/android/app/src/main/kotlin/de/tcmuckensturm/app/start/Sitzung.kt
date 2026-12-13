@@ -14,6 +14,8 @@
 
 package de.tcmuckensturm.app.start
 
+import de.tcmuckensturm.app.daten.Handeln
+import de.tcmuckensturm.app.daten.HandelnSpeicher
 import de.tcmuckensturm.app.daten.Pushdaten
 import de.tcmuckensturm.app.daten.Zugangsdaten
 import de.tcmuckensturm.app.daten.authFehlerForm
@@ -59,7 +61,14 @@ class Sitzung(
     private val push: PushZentrale? = null,
     /** Nach jedem Abmelden: die Widgets vergessen alles (WidgetBruecke.vergessen). */
     private val nachAbmelden: suspend () -> Unit = {},
+    /** Wo die Wahl im Umschalter liegt (DataStore); null in Tests. */
+    handelnSpeicher: HandelnSpeicher? = null,
 ) {
+    /** Fuer wen gehandelt wird; die Bildschirme geben es an ihre Daten weiter (daten/Handeln.kt). */
+    val handeln = Handeln(handelnSpeicher).also { h ->
+        h.ichNeuLaden = { h.ichSetzen(Zugangsdaten(client).ichOderNull()) }
+    }
+
     private val _ziel = MutableStateFlow<StartZiel>(StartZiel.Laden)
     val ziel: StateFlow<StartZiel> = _ziel.asStateFlow()
 
@@ -92,6 +101,7 @@ class Sitzung(
                     } else {
                         runde += 1
                         _ziel.value = StartLogik.nachAbmelden(_ziel.value)
+                        handeln.abmelden()
                         nachAbmelden()
                     }
                 }
@@ -108,9 +118,10 @@ class Sitzung(
     private suspend fun entscheiden() {
         runde += 1
         val meine = runde
-        val zugang = Zugangsdaten(client).meinZugang()
+        val ich = Zugangsdaten(client).ichOderNull()
         if (meine != runde) return
-        val neu = StartLogik.ziel(angemeldet = true, zugang = zugang)
+        handeln.ichSetzen(ich)
+        val neu = StartLogik.ziel(angemeldet = true, ich = ich)
         _ziel.value = neu
         // Wie kein-zugang.tsx: abmelden, damit der naechste Start bei der Anmeldung beginnt.
         if (neu is StartZiel.KeinZugang) abmelden()
@@ -136,7 +147,7 @@ class Sitzung(
 
     /** Die eine Stelle zum Abmelden. */
     suspend fun abmelden() {
-        // Vorher das Geraet abmelden (remove_push_token), solange die Sitzung noch gilt -
+        // Vorher das Geraet abmelden (push_geraet_abmelden), solange die Sitzung noch gilt -
         // sonst bekommt es weiter die Nachrichten des Vorbesitzers (wie meldeGeraetAb in push.ts).
         push?.abmelden(Pushdaten(client))
         try {
@@ -276,8 +287,8 @@ class Sitzung(
 
     /**
      * Das Onboarding ist fertig (oder gar nicht noetig, etwa beim Kiosk): in
-     * die Tabs. Ohne neue Frage an mein_zugang - widerspraechen sich die
-     * beiden RPCs, pendelte die Weiche sonst zwischen Onboarding und Tabs.
+     * die Tabs. Ohne neue Frage an ich() - meldete es das Onboarding noch
+     * als offen, pendelte die Weiche sonst zwischen Onboarding und Tabs.
      */
     fun onboardingVerlassen() {
         if (_ziel.value != StartZiel.Onboarding) return

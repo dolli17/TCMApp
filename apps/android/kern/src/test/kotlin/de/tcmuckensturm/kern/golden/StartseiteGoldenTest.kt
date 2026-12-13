@@ -6,6 +6,7 @@ import de.tcmuckensturm.kern.Belegungsmerkmale
 import de.tcmuckensturm.kern.Geld
 import de.tcmuckensturm.kern.Getraenkekauf
 import de.tcmuckensturm.kern.Startseite
+import de.tcmuckensturm.kern.TerminPerson
 import de.tcmuckensturm.kern.Zeitraum
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -16,6 +17,8 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.jupiter.api.TestFactory
 
@@ -23,31 +26,31 @@ import org.junit.jupiter.api.TestFactory
 class StartseiteGoldenTest {
     @Serializable
     data class Termin(
-        @SerialName("starts_at") override val startsAt: String,
-        @SerialName("ends_at") override val endsAt: String,
+        override val beginn: String,
+        override val ende: String,
     ) : Zeitraum
 
     @Serializable
     data class Slot(
-        @SerialName("court_id") override val courtId: String,
-        @SerialName("starts_at") override val startsAt: String,
-        @SerialName("ends_at") override val endsAt: String,
+        @SerialName("platz_id") override val platzId: String,
+        override val beginn: String,
+        override val ende: String,
     ) : BelegterSlot
 
     @Serializable
     data class Merkmale(
-        override val kind: String? = null,
-        @SerialName("is_own") override val isOwn: Boolean? = null,
+        override val sorte: String? = null,
+        @SerialName("ist_eigene") override val istEigene: Boolean? = null,
         @SerialName("bin_dabei") override val binDabei: Boolean? = null,
-        @SerialName("partner_wanted") override val partnerWanted: Boolean? = null,
+        @SerialName("sucht_mitspieler") override val suchtMitspieler: Boolean? = null,
         override val frei: Int? = null,
-        @SerialName("series_id") override val seriesId: String? = null,
+        @SerialName("serie_id") override val serieId: String? = null,
     ) : Belegungsmerkmale
 
     @Serializable
     data class Kauf(
-        @SerialName("total_cents") override val totalCents: Int? = null,
-        @SerialName("voided_at") override val voidedAt: String? = null,
+        @SerialName("summe_cent") override val summeCent: Int? = null,
+        @SerialName("storniert_am") override val storniertAm: String? = null,
     ) : Getraenkekauf
 
     @Serializable
@@ -58,10 +61,53 @@ class StartseiteGoldenTest {
 
     private fun JsonObject.zahlOderNull(name: String): Int? = (this[name] as? JsonPrimitive)?.intOrNull
 
+    /** Teil 24, Y-c: die Marke einer Veranstaltung der Vertretenen ("Kai (Warteliste), Lina"). */
+    @TestFactory
+    fun eventFuerText() = Golden.pruefen("eventFuerText") { input ->
+        val fuer = input.getValue("fuer").jsonArray.map { it.jsonObject.text("vorname")!! to it.jsonObject.text("stand") }
+        JsonPrimitive(Startseite.eventFuerText(fuer))
+    }
+
     @TestFactory
     fun upcomingBookings() = Golden.pruefen("upcomingBookings") { input ->
         val termine = Startseite.upcomingBookings(input.liste<Termin>("termine"), input.zeitpunkt("now"))
         Golden.json.encodeToJsonElement(termine)
+    }
+
+    @Serializable
+    data class KreisEingabe(val id: String, override val beginn: String, override val ende: String) : Zeitraum
+
+    @Serializable
+    data class Person(val id: String, val vorname: String, val selbst: Boolean)
+
+    @Serializable
+    data class Liste(val person: Person, val termine: List<KreisEingabe>)
+
+    private fun Person.kern() = TerminPerson(id, vorname, selbst)
+
+    private fun TerminPerson.json() = Golden.json.encodeToJsonElement(Person(id, vorname, selbst))
+
+    /** Wie im Kern: der Termin mit person und auch daneben ({ ...t, person, auch }). */
+    @TestFactory
+    fun termineImKreis() = Golden.pruefen("termineImKreis") { input ->
+        val listen = input.liste<Liste>("listen").map { it.person.kern() to it.termine }
+        val ergebnis = Startseite.termineImKreis(listen, { it.id }, input.zeitpunkt("now"))
+        JsonArray(
+            ergebnis.map { k ->
+                JsonObject(
+                    Golden.json.encodeToJsonElement(k.termin).jsonObject +
+                        mapOf("person" to k.person.json(), "auch" to JsonArray(k.auch.map { it.json() })),
+                )
+            },
+        )
+    }
+
+    @TestFactory
+    fun terminNamen() = Golden.pruefen("terminNamen") { input ->
+        val t = input.getValue("t").jsonObject
+        val person = Golden.json.decodeFromJsonElement<Person>(t.getValue("person")).kern()
+        val auch = Golden.json.decodeFromJsonElement<List<Person>>(t.getValue("auch")).map { it.kern() }
+        Startseite.terminNamen(person, auch)?.let(::JsonPrimitive)
     }
 
     @TestFactory

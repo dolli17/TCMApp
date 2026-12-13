@@ -5,6 +5,10 @@
  * fest, welcher Bildschirm zu sehen ist (StartLogik). An- und Abmelden laufen
  * nur hier durch - so gibt es fuer beides genau eine Stelle.
  *
+ * Dazu der Umschalter "Für wen?" (Handeln): die Sitzung laedt ich(), gibt
+ * die Antwort an Handeln weiter und reicht jedem Bereich ein Rpc mit der
+ * aktuellen Wahl (`rpc`). Widgets und Push nehmen `rpcOhneWahl`.
+ *
  * Dazu der Link aus der E-Mail (Einladung, Passwort vergessen): Solange einer
  * offen ist, liegt "Passwort festlegen" ueber der Weiche (PasswortAblauf).
  */
@@ -19,6 +23,8 @@ import Supabase
 final class Sitzung {
     let umgebung: Umgebung
     let client: SupabaseClient
+    /// Fuer wen gehandelt wird; die Wahl ist je Geraet gemerkt (UserDefaults).
+    let handeln: Handeln
     private(set) var ziel: StartZiel = .laden
     /// Der offene Link aus der E-Mail; nil, solange keiner offen ist.
     private(set) var passwort: PasswortZustand?
@@ -42,7 +48,18 @@ final class Sitzung {
     init(umgebung: Umgebung, client: SupabaseClient? = nil) {
         self.umgebung = umgebung
         self.client = client ?? SupabaseVerbindung.client(fuer: umgebung)
+        self.handeln = Handeln(speicher: client == nil ? HandelnUserDefaults() : nil)
+        handeln.ichNeuLaden = { [weak self] in _ = await self?.ladeIch() }
     }
+
+    /// Aufrufe mit dem Kopf der gewaehlten Person.
+    var rpc: Rpc { Rpc(client: client, wahl: handeln.stand) }
+
+    /// Aufrufe immer fuer die angemeldete Person (Widgets, Push, Startseite: eigene Werte).
+    var rpcOhneWahl: Rpc { Rpc(client: client) }
+
+    /// Die letzte Antwort von ich(); nil vor dem ersten Laden.
+    var ich: Ich? { handeln.ich }
 
     /// Startet die Beobachtung. Das erste Ereignis meldet die gespeicherte Sitzung.
     func starten() {
@@ -79,22 +96,24 @@ final class Sitzung {
             ziel = .anmelden
             return
         }
-        let zugang = await ladeZugang()
+        let ich = await ladeIch()
         guard meine == runde else { return }
-        let neu = StartLogik.ziel(angemeldet: true, zugang: zugang)
+        let neu = StartLogik.ziel(angemeldet: true, ich: ich)
         ziel = neu
         if case .keinZugang = neu { begruessung = false }
         // Wie kein-zugang.tsx: abmelden, damit der naechste Start bei der Anmeldung beginnt.
         if case .keinZugang = neu { await abmelden(uebergang: false) }
     }
 
-    /// mein_zugang(); nil, wenn das Lesen ausfaellt (siehe StartLogik).
-    private func ladeZugang() async -> Zugang? {
+    /// ich() ohne Kopf; nil, wenn das Lesen ausfaellt (siehe StartLogik). Gibt die Antwort an Handeln.
+    @discardableResult
+    func ladeIch() async -> Ich? {
         do {
             // Erneuert eine abgelaufene Sitzung, bevor gefragt wird.
             _ = try await client.auth.session
-            let zeilen: [Zugang] = try await client.rpc("mein_zugang").execute().value
-            return zeilen.first ?? Zugang(zugang: true, grund: nil, onboardingOffen: false)
+            let ich = try await Startdaten(rpcOhneWahl).ich()
+            handeln.ichSetzen(ich)
+            return ich
         } catch {
             return nil
         }
@@ -134,6 +153,8 @@ final class Sitzung {
         // Erst das Geraet abmelden, solange die Sitzung noch gilt - sonst bekommt es
         // weiter die Nachrichten des Vorbesitzers (wie meldeGeraetAb in push.ts).
         _ = await PushZentrale.shared.abmelden(Pushdaten(client: client))
+        // Die Wahl im Umschalter gilt nur fuer dieses Konto.
+        handeln.abmelden()
         // signOut entfernt die Sitzung zuerst lokal und meldet dann den Server;
         // faellt der aus (kein Netz), ist man trotzdem abgemeldet.
         try? await client.auth.signOut()
@@ -260,8 +281,8 @@ final class Sitzung {
 
     /**
      * Das Onboarding ist fertig (oder gar nicht noetig, etwa beim Kiosk): in
-     * die Tabs. Ohne neue Frage an mein_zugang - widerspraechen sich die
-     * beiden RPCs, pendelte die Weiche sonst zwischen Onboarding und Tabs.
+     * die Tabs. Ohne neue Frage an ich() - widerspraechen sich
+     * mein_onboarding und ich(), pendelte die Weiche sonst zwischen Onboarding und Tabs.
      */
     func onboardingVerlassen() {
         guard ziel == .onboarding else { return }

@@ -21,20 +21,20 @@ export function alsVereinReiter(wert: string | undefined): VereinReiter {
   return VEREIN_REITER.find((r) => r.reiter === wert)?.reiter ?? "getraenke";
 }
 
-/** Die Kategorien der Karte (drink_items.category) auf Deutsch, wie in iOS. */
-const KATEGORIE: Record<string, string> = { drink: "Getränke", food: "Essen & Snacks" };
+/** Die Kategorien der Karte (Enum getraenkekategorie) als Überschrift, wie in iOS. */
+const KATEGORIE: Record<string, string> = { getraenk: "Getränke", speise: "Essen & Snacks", sonstiges: "Weiteres" };
 
 /**
  * Die Karte nach Kategorie, in der Reihenfolge der Karte. Gibt es nur eine
  * Kategorie, steht alles unter "Getränkekarte" (wie `GetraenkeAnsicht.abschnitte`
  * in iOS).
  */
-export function kartenAbschnitte<T extends { category?: string | null }>(
+export function kartenAbschnitte<T extends { kategorie?: string | null }>(
   karte: readonly T[],
 ): { titel: string; artikel: T[] }[] {
   const gruppen: { titel: string; artikel: T[] }[] = [];
   for (const a of karte) {
-    const titel = KATEGORIE[a.category ?? ""] ?? "Weiteres";
+    const titel = KATEGORIE[a.kategorie ?? ""] ?? "Weiteres";
     const gruppe = gruppen.find((g) => g.titel === titel);
     if (gruppe) gruppe.artikel.push(a);
     else gruppen.push({ titel, artikel: [a] });

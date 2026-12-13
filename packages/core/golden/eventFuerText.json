@@ -1,0 +1,62 @@
+[
+  {
+    "name": "ein Name",
+    "input": {
+      "fuer": [
+        {
+          "vorname": "Kai",
+          "stand": "angemeldet"
+        }
+      ]
+    },
+    "output": "Kai"
+  },
+  {
+    "name": "zwei Namen",
+    "input": {
+      "fuer": [
+        {
+          "vorname": "Kai",
+          "stand": "angemeldet"
+        },
+        {
+          "vorname": "Lina",
+          "stand": "angemeldet"
+        }
+      ]
+    },
+    "output": "Kai, Lina"
+  },
+  {
+    "name": "einer wartend",
+    "input": {
+      "fuer": [
+        {
+          "vorname": "Kai",
+          "stand": "wartend"
+        },
+        {
+          "vorname": "Lina",
+          "stand": "angemeldet"
+        }
+      ]
+    },
+    "output": "Kai (Warteliste), Lina"
+  },
+  {
+    "name": "beide wartend",
+    "input": {
+      "fuer": [
+        {
+          "vorname": "Lina",
+          "stand": "wartend"
+        },
+        {
+          "vorname": "Kai",
+          "stand": "wartend"
+        }
+      ]
+    },
+    "output": "Lina (Warteliste), Kai (Warteliste)"
+  }
+]

@@ -14,7 +14,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import de.tcmuckensturm.app.daten.Ich
+import de.tcmuckensturm.kern.Ich
 import de.tcmuckensturm.app.daten.Meldung
 import de.tcmuckensturm.app.daten.PlatzErgebnis
 import de.tcmuckensturm.app.daten.Serie

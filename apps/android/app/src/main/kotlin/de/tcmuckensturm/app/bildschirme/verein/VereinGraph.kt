@@ -14,6 +14,11 @@
 
 package de.tcmuckensturm.app.bildschirme.verein
 
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Modifier
+import de.tcmuckensturm.app.start.LocalSitzung
+import de.tcmuckensturm.app.bildschirme.HandelnHinweis
 import de.tcmuckensturm.app.bildschirme.nachrichten.neuigkeiten
 import de.tcmuckensturm.app.bildschirme.nachrichten.VereinNeuigkeiten
 import androidx.compose.runtime.Composable
@@ -69,6 +74,7 @@ fun VereinBildschirm(oeffne: (String) -> Unit, zuletzt: () -> Unit) {
         VereinKopf(zustand.reiter, zustand.name, zustand::wechsle) {
             Glocke()
         }
+        HandelnHinweis(LocalSitzung.current.handeln, Modifier.padding(top = 12.dp))
     }
     when (zustand.reiter) {
         VereinReiter.GETRAENKE -> GetraenkeAnsicht(kopf, zuletzt)

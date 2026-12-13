@@ -1,0 +1,82 @@
+{
+  "id": "52f57706-6c03-4803-a9bb-bde291b32ae4",
+  "art": "sonstiges",
+  "stand": "angekuendigt",
+  "zahlt": null,
+  "person": "Bernd Block",
+  "verlauf": [
+    {
+      "art": "angelegt",
+      "zeit": "2026-12-09T18:45:25.94564+00:00"
+    },
+    {
+      "id": "55a0abe1-202f-429f-8633-3fdd46f0f16a",
+      "art": "lastschrift",
+      "gilt": false,
+      "zeit": "2026-12-09T18:45:25.94564+00:00",
+      "stand": "zurueckgegeben",
+      "zahler": "Bernd Block",
+      "kennung": "TCM-4F9963C7E041-55A0ABE1202F",
+      "einzug_id": "4f9963c7-e041-48a4-bcc4-1285451b288f",
+      "einzugstag": "2026-11-18"
+    },
+    {
+      "id": "494b4e5b-28f2-40f0-9af3-3f2a98a7fa68",
+      "art": "lastschrift",
+      "gilt": true,
+      "zeit": "2026-12-09T18:45:25.94564+00:00",
+      "stand": "geplant",
+      "zahler": "Bernd Block",
+      "kennung": "TCM-462E6FFDBB24-494B4E5B28F2",
+      "einzug_id": "462e6ffd-bb24-4521-b9ed-13c71ceff1cc",
+      "einzugstag": "2026-12-23"
+    },
+    {
+      "id": "a60c2798-132f-4cc7-93f6-ab07b5a5a1a0",
+      "art": "zahlung",
+      "weg": "lastschrift",
+      "zeit": "2026-12-09T18:45:26.048063+00:00",
+      "datum": "2026-11-18",
+      "notiz": null,
+      "quelle": "lastschrift",
+      "betrag_cent": 2500,
+      "gebucht_von": null,
+      "rueckgabe_id": null,
+      "lastschrift_id": "55a0abe1-202f-429f-8633-3fdd46f0f16a"
+    },
+    {
+      "id": "aac9c905-6b33-4738-9291-953a78909623",
+      "art": "rueckgabe",
+      "zeit": "2026-12-09T18:45:26.052522+00:00",
+      "datum": "2026-11-21",
+      "folge": "erneut",
+      "grund": "MD06 Rückgabe auf Verlangen des Zahlers",
+      "aufloesung": null,
+      "aufgeloest_am": null,
+      "bankgebuehr_cent": 350
+    },
+    {
+      "id": "9d615969-cb76-4583-a399-8df498e1277c",
+      "art": "zahlung",
+      "weg": "lastschrift",
+      "zeit": "2026-12-09T18:45:26.05489+00:00",
+      "datum": "2026-11-21",
+      "notiz": null,
+      "quelle": "rueckgabe",
+      "betrag_cent": -2500,
+      "gebucht_von": null,
+      "rueckgabe_id": "aac9c905-6b33-4738-9291-953a78909623",
+      "lastschrift_id": "55a0abe1-202f-429f-8633-3fdd46f0f16a"
+    }
+  ],
+  "zeitraum": null,
+  "person_id": "00000000-0000-4000-a000-000000000005",
+  "einzugstag": "2026-12-23",
+  "faellig_ab": "2026-10-30",
+  "betrag_cent": 2500,
+  "bezeichnung": "Umlage Platzpflege",
+  "storniert_am": null,
+  "storno_grund": null,
+  "storniert_von": "Eine Person",
+  "mitgliedschaft_id": "ebf236eb-a241-4e21-95a9-6ca59e7e2a85"
+}

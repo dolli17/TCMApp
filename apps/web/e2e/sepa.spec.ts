@@ -1,7 +1,8 @@
 import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
 import { createClient } from "@supabase/supabase-js";
-import { anmelden, NUTZER, PASSWORT, ZAHLERIN, erfolgIn } from "./hilfen";
+import { anmelden, NUTZER, PASSWORT, ZAHLERIN } from "./hilfen";
+import { forderungAnlegen } from "./verwaltung-hilfen";
 
 /**
  * Die SEPA-Datei Ende zu Ende (T5).
@@ -11,21 +12,26 @@ import { anmelden, NUTZER, PASSWORT, ZAHLERIN, erfolgIn } from "./hilfen";
  * Unit-Tests von pain008.ts gegen selbst gebaute Eingaben. Hier geht es den
  * ganzen Weg: Forderung anlegen, Einzug ankündigen, Datei erzeugen, über den
  * Knopf herunterladen und die XML gegen drei unabhängige Quellen halten - die
- * Rückfrage in der Oberfläche, die Posten in der Datenbank und die festen
- * Testdaten von Kira Kasse aus supabase/seed.sql.
+ * Rückfrage in der Oberfläche, die Lastschriften des Einzugs in der Datenbank
+ * (einzug()) und die festen Testdaten der Zahlerin aus supabase/seed.sql.
  *
- * Im Einzug können neben Kira weitere offene Pfand-Forderungen landen (andere
- * Tests lassen welche liegen). Deshalb vergleicht der Test Anzahl und Summe
- * mit Oberfläche und Datenbank, nicht mit festen Zahlen; Kiras eigene Zeile
- * prüft er wörtlich.
+ * Im Einzug können neben der Zahlerin weitere offene Forderungen der Art
+ * „Sonstiges“ landen (andere Tests lassen welche liegen). Deshalb vergleicht
+ * der Test Anzahl und Summe mit Oberfläche und Datenbank, nicht mit festen
+ * Zahlen; die Zeile der Zahlerin prüft er wörtlich.
  */
 
-/** Aus supabase/seed.sql: Kiras Bankverbindung und Mandat. */
-const KIRA = {
-  iban: "DE02120300000000202051",
-  mandat: "TCM-E2E-KASSE",
-  sequenz: "RCUR",
-};
+/**
+ * Aus supabase/seed.sql: Vera Vorstand (Person 1) hat ein Mandat auf Papier,
+ * IBAN mit Bankleitzahl 12345678 und der Nummer der Person als Konto, die
+ * Prüfziffer gerechnet wie dort. Seit dem Umbau immer RCUR.
+ */
+function seedIban(nr: number): string {
+  const bban = `12345678${String(nr).padStart(10, "0")}`;
+  const pruef = 98 - Number(BigInt(`${bban}131400`) % 97n);
+  return `DE${String(pruef).padStart(2, "0")}${bban}`;
+}
+const ZAHLERIN_BANK = { iban: seedIban(1), sequenz: "RCUR" };
 
 /** Die Kasse als Admin, für Einstellungen und den Blick auf die Posten. */
 async function alsAdmin() {
@@ -130,38 +136,24 @@ test.describe("SEPA-Datei", () => {
   }) => {
     const supabase = await alsAdmin();
 
-    // Ohne Gläubiger-IBAN entsteht keine Datei, und der Seed setzt keine.
-    const einstellung = async (key: string) =>
-      (await supabase.from("settings").select("value").eq("key", key).maybeSingle()).data?.value as
-        | string
-        | null
-        | undefined;
-    if (!(await einstellung("sepa.creditor_iban"))) {
-      const { error } = await supabase.rpc("set_setting", {
-        p_key: "sepa.creditor_iban",
-        p_value: "DE89370400440532013000",
-      });
-      expect(error).toBeNull();
-    }
-    const glaeubigerIban = String(await einstellung("sepa.creditor_iban")).replace(/\s/g, "");
-    const glaeubigerId = String(await einstellung("sepa.creditor_id"));
+    // Die Gläubigerdaten setzt der Seed (sepa.glaeubiger_id, sepa.glaeubiger_iban).
+    const einstellung = async (schluessel: string) =>
+      String((await supabase.from("einstellungen").select("wert").eq("schluessel", schluessel).maybeSingle()).data?.wert ?? "");
+    const glaeubigerIban = (await einstellung("sepa.glaeubiger_iban")).replace(/\s/g, "");
+    const glaeubigerId = await einstellung("sepa.glaeubiger_id");
+    expect(glaeubigerIban, "Gläubiger-IBAN aus dem Seed").not.toBe("");
 
     // Eine eigene Forderung mit einem Betrag, den sonst niemand hat.
     const beschreibung = `ZZTest SEPA-Datei ${Date.now().toString().slice(-6)}`;
     await anmelden(page, NUTZER.admin);
-    await page.goto("/admin/finanzen?abschnitt=forderungen");
-    await page.getByRole("button", { name: /Forderung anlegen/ }).first().click();
-    const fenster = page.locator("dialog.fenster");
-    await fenster.getByLabel("Mitglied").fill(ZAHLERIN);
-    await fenster.getByLabel("Art").selectOption("deposit");
-    await fenster.getByLabel("Betrag in Euro").fill("23,45");
-    await fenster.getByLabel("Beschreibung").fill(beschreibung);
-    await fenster.getByRole("button", { name: "Forderung anlegen" }).click();
-    await expect(erfolgIn(fenster)).toBeVisible({ timeout: 20_000 });
+    await forderungAnlegen(page, { mitglied: ZAHLERIN, art: "sonstiges", betrag: "23,45", beschreibung });
 
-    // Einzug: Pfand wählen, Tag merken, Rückfrage mit Anzahl und Summe lesen
+    // Einzug: nur „Sonstiges“ wählen, Tag merken, Rückfrage mit Anzahl und Summe lesen
     await page.goto("/admin/finanzen/einzuege/neu");
-    await page.getByRole("checkbox", { name: /Pfand/ }).first().check();
+    for (const box of await page.getByRole("checkbox").all()) {
+      if (await box.isChecked()) await box.uncheck();
+    }
+    await page.getByRole("checkbox", { name: /Sonstiges/ }).first().check();
     const tag = await page.getByLabel("Abbuchungstag").inputValue();
     const wer = page.locator("section", { has: page.getByRole("heading", { name: "Wer ist dabei?" }) });
     await expect(wer.locator(".kachel.gruen")).toContainText("Lastschrift", { timeout: 20_000 });
@@ -206,22 +198,23 @@ test.describe("SEPA-Datei", () => {
     expect(zeilen.length).toBe(angekuendigt.anzahl);
     expect(zeilenSumme).toBe(angekuendigt.summe);
 
-    // ... und mit den Posten des Laufs in der Datenbank.
-    const { data: posten, error: postenFehler } = await supabase
-      .from("debit_items")
-      .select("end_to_end_id, amount_cents, mandate_reference, mandate_signed_on, sequence_type")
-      .eq("batch_id", laufId);
-    expect(postenFehler).toBeNull();
-    expect(posten).toHaveLength(zeilen.length);
+    // ... und mit den Lastschriften des Einzugs in der Datenbank (einzug()).
+    const { data: einzug, error: einzugFehler } = await supabase.rpc("einzug", { p_id: laufId });
+    expect(einzugFehler).toBeNull();
+    const lastschriften = ((einzug as { lastschriften?: unknown[] } | null)?.lastschriften ?? []) as {
+      kennung: string; betrag_cent: number; mandatsreferenz: string; stand: string; zahler: string;
+    }[];
+    const geplant = lastschriften.filter((l) => l.stand !== "verworfen");
+    expect(geplant).toHaveLength(zeilen.length);
     const nachId = new Map(zeilen.map((t) => [t.endToEnd, t]));
     expect(nachId.size, "EndToEndIds sind eindeutig").toBe(zeilen.length);
-    for (const p of posten!) {
-      const t = nachId.get(p.end_to_end_id);
-      expect(t, `Posten ${p.end_to_end_id} fehlt in der Datei`).toBeTruthy();
-      expect(betragZuCent(t!.betrag)).toBe(p.amount_cents);
-      expect(t!.mandat).toBe(p.mandate_reference);
-      expect(t!.unterschrieben).toBe(p.mandate_signed_on);
-      expect(t!.sequenz, `Sequenztyp von ${t!.name}`).toBe(p.sequence_type);
+    for (const l of geplant) {
+      const t = nachId.get(l.kennung);
+      expect(t, `Lastschrift ${l.kennung} fehlt in der Datei`).toBeTruthy();
+      expect(betragZuCent(t!.betrag)).toBe(l.betrag_cent);
+      expect(t!.mandat).toBe(l.mandatsreferenz);
+      expect(t!.unterschrieben).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+      expect(t!.sequenz, `Sequenztyp von ${t!.name}`).toBe("RCUR");
     }
 
     // Jede Zeile: Euro, gültige IBAN, Mandat; jeder Block: Tag und Gläubiger
@@ -237,23 +230,20 @@ test.describe("SEPA-Datei", () => {
       expect(b.glaeubigerId).toBe(glaeubigerId);
     }
 
-    // Kiras Zeile wörtlich: Betrag, Bankverbindung und Mandat aus dem Seed
-    const kira = zeilen.filter((t) => t.verwendung.includes(beschreibung));
-    expect(kira).toHaveLength(1);
-    expect(kira[0]).toMatchObject({
-      betrag: "23.45",
-      waehrung: "EUR",
-      name: ZAHLERIN,
-      iban: KIRA.iban,
-      mandat: KIRA.mandat,
-      sequenz: KIRA.sequenz,
-    });
+    // Die Zeile der Zahlerin: Bankverbindung aus dem Seed. Im Betrag stecken
+    // auch ihre übrigen offenen Forderungen dieser Art, deshalb mindestens 23,45.
+    const eigene = zeilen.filter((t) => t.name === ZAHLERIN);
+    expect(eigene).toHaveLength(1);
+    expect(eigene[0]).toMatchObject({ waehrung: "EUR", iban: ZAHLERIN_BANK.iban, sequenz: ZAHLERIN_BANK.sequenz });
+    expect(betragZuCent(eigene[0]!.betrag)).toBeGreaterThanOrEqual(2345);
+    const ihre = geplant.find((l) => l.kennung === eigene[0]!.endToEnd);
+    expect(eigene[0]!.mandat).toBe(ihre?.mandatsreferenz);
 
     // Ohne Anmeldung gibt es die Datei nicht, auch mit bekannter Adresse.
     const fremd = await playwright.request.newContext({ baseURL: test.info().project.use.baseURL });
     const ohneAnmeldung = await fremd.get(`/admin/finanzen/einzuege/${laufId}/datei`, { maxRedirects: 0 });
     expect(ohneAnmeldung.status()).not.toBe(200);
-    expect(await ohneAnmeldung.text()).not.toContain(KIRA.iban);
+    expect(await ohneAnmeldung.text()).not.toContain(ZAHLERIN_BANK.iban);
     await fremd.dispose();
   });
 });

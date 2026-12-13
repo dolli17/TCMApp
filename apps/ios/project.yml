@@ -74,6 +74,8 @@ targets:
       - path: TCMWidgets
       - path: TCMuckensturm/Kern
       - path: TCMuckensturm/Daten/Startdaten.swift
+      - path: TCMuckensturm/Daten/Rpc.swift
+      - path: TCMuckensturm/Daten/Handeln.swift
       - path: TCMuckensturm/Daten/Schluesselbund.swift
       - path: TCMuckensturm/Daten/SupabaseVerbindung.swift
       - path: TCMuckensturm/App/Umgebung.swift
@@ -103,6 +105,13 @@ targets:
       # Golden Files der Rechenlogik aus @tcm/core (packages/core/golden/README.md)
       - path: ../../packages/core/golden
         type: folder
+        buildPhase: resources
+      # Echte Antworten der RPCs (packages/core/src/beispiele): Leser-Tests und Vorgaben der Attrappe
+      - path: ../../packages/core/src/beispiele
+        type: folder
+        buildPhase: resources
+      # Welche RPC den Kopf x-tcm-person nimmt (KopfTests)
+      - path: ../../docs/native/app-api.json
         buildPhase: resources
     dependencies:
       - target: TCMuckensturm

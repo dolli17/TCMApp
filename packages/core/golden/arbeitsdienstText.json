@@ -1,0 +1,135 @@
+[
+  {
+    "name": "Stunden fehlen",
+    "input": {
+      "zeile": {
+        "jahr": 2026,
+        "soll": 10,
+        "ist": 4,
+        "fehlend": 6,
+        "abgerechnet": false,
+        "betrag_cent": 9000,
+        "forderung_id": null
+      }
+    },
+    "output": {
+      "fall": "fehlt",
+      "kurz": "4 von 10 Stunden",
+      "satz": "Für 2026 fehlen noch 6 Stunden. Bleiben sie offen, berechnet der Verein dafür 90,00 €."
+    }
+  },
+  {
+    "name": "eine Stunde fehlt, halbe Stunden",
+    "input": {
+      "zeile": {
+        "jahr": 2026,
+        "soll": 1.5,
+        "ist": 0.5,
+        "fehlend": 1,
+        "abgerechnet": false,
+        "betrag_cent": 1500,
+        "forderung_id": null
+      }
+    },
+    "output": {
+      "fall": "fehlt",
+      "kurz": "0,5 von 1,5 Stunden",
+      "satz": "Für 2026 fehlt noch 1 Stunde. Bleibt sie offen, berechnet der Verein dafür 15,00 €."
+    }
+  },
+  {
+    "name": "Soll erfuellt",
+    "input": {
+      "zeile": {
+        "jahr": 2026,
+        "soll": 10,
+        "ist": 10,
+        "fehlend": 0,
+        "abgerechnet": false,
+        "betrag_cent": 0,
+        "forderung_id": null
+      }
+    },
+    "output": {
+      "fall": "erfuellt",
+      "kurz": "10 von 10 Stunden · erfüllt",
+      "satz": "Du hast deinen Arbeitsdienst für 2026 erfüllt."
+    }
+  },
+  {
+    "name": "kein Soll",
+    "input": {
+      "zeile": {
+        "jahr": 2026,
+        "soll": 0,
+        "ist": 0,
+        "fehlend": 0,
+        "abgerechnet": false,
+        "betrag_cent": 0,
+        "forderung_id": null
+      }
+    },
+    "output": {
+      "fall": "kein_soll",
+      "kurz": "Kein Arbeitsdienst",
+      "satz": "Für 2026 ist für dich kein Arbeitsdienst vorgesehen."
+    }
+  },
+  {
+    "name": "kein Soll, trotzdem Stunden",
+    "input": {
+      "zeile": {
+        "jahr": 2026,
+        "soll": 0,
+        "ist": 3,
+        "fehlend": 0,
+        "abgerechnet": false,
+        "betrag_cent": 0,
+        "forderung_id": null
+      }
+    },
+    "output": {
+      "fall": "kein_soll",
+      "kurz": "Kein Arbeitsdienst",
+      "satz": "Für 2026 ist für dich kein Arbeitsdienst vorgesehen. Eingetragen sind trotzdem 3 Stunden, danke!"
+    }
+  },
+  {
+    "name": "abgerechnet mit Betrag",
+    "input": {
+      "zeile": {
+        "jahr": 2025,
+        "soll": 10,
+        "ist": 4,
+        "fehlend": 6,
+        "abgerechnet": true,
+        "betrag_cent": 9000,
+        "forderung_id": "f1"
+      }
+    },
+    "output": {
+      "fall": "abgerechnet",
+      "kurz": "4 von 10 Stunden · abgerechnet",
+      "satz": "Der Arbeitsdienst für 2025 ist abgerechnet: 6 Stunden fehlten, dafür wurden 90,00 € berechnet."
+    }
+  },
+  {
+    "name": "abgerechnet ohne Betrag",
+    "input": {
+      "zeile": {
+        "jahr": 2025,
+        "soll": 10,
+        "ist": 10,
+        "fehlend": 0,
+        "abgerechnet": true,
+        "betrag_cent": 0,
+        "forderung_id": null
+      }
+    },
+    "output": {
+      "fall": "abgerechnet",
+      "kurz": "10 von 10 Stunden · abgerechnet",
+      "satz": "Der Arbeitsdienst für 2025 ist abgerechnet, es fehlte keine Stunde."
+    }
+  }
+]

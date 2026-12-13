@@ -31,7 +31,7 @@ enum WidgetZeitplan {
      */
     static func neuLaden(termine: [some Zeitraum], jetzt: Date, takt: TimeInterval) -> Date {
         var kandidaten = [jetzt.addingTimeInterval(takt), naechsteMitternacht(nach: jetzt)]
-        if let naechstes = Startseite.upcomingBookings(termine, now: jetzt).first, let ende = Zeit.datum(naechstes.endsAt) {
+        if let naechstes = Startseite.upcomingBookings(termine, now: jetzt).first, let ende = Zeit.datum(naechstes.ende) {
             // Eine Minute Luft, damit das Spiel dann sicher vorbei ist.
             kandidaten.append(ende.addingTimeInterval(60))
         }
@@ -52,7 +52,7 @@ enum WidgetZeitplan {
             t = t.addingTimeInterval(abstand)
         }
         for termin in termine {
-            for zeit in [Zeit.datum(termin.startsAt), Zeit.datum(termin.endsAt)].compactMap({ $0 }) where zeit > jetzt && zeit < bis {
+            for zeit in [Zeit.datum(termin.beginn), Zeit.datum(termin.ende)].compactMap({ $0 }) where zeit > jetzt && zeit < bis {
                 zeiten.insert(zeit)
             }
         }
@@ -113,8 +113,8 @@ enum WidgetInhalt {
         Startseite.upcomingBookings(termine, now: jetzt).prefix(hoechstens).map { t in
             SpielZeile(
                 id: t.id,
-                kicker: Startseite.bookingKicker(startsAt: t.startsAt, endsAt: t.endsAt, now: jetzt),
-                beginn: Zeit.minutesToTime(Zeit.minutesOf(t.startsAt)),
+                kicker: Startseite.bookingKicker(beginn: t.beginn, ende: t.ende, now: jetzt),
+                beginn: Zeit.minutesToTime(Zeit.minutesOf(t.beginn)),
                 zeit: HomeLogik.zeitSpanne(t),
                 platz: t.platz,
                 art: t.art,
@@ -124,8 +124,8 @@ enum WidgetInhalt {
     }
 
     /// Eine Zeile fuer den Sperrbildschirm ueber der Uhr: "Morgen · 17:00 · Platz 1"
-    static func inline(_ s: SpielZeile, jetzt: Date, startsAt: String) -> String {
-        let tag = Startseite.dayLabel(startsAt: startsAt, now: jetzt)
+    static func inline(_ s: SpielZeile, jetzt: Date, beginn: String) -> String {
+        let tag = Startseite.dayLabel(beginn: beginn, now: jetzt)
         return [tag, s.beginn, s.platz].filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
@@ -143,7 +143,7 @@ enum WidgetInhalt {
 
     /// Die naechste Veranstaltung, die noch nicht vorbei ist.
     static func veranstaltung(_ liste: [WidgetVeranstaltung], jetzt: Date) -> WidgetVeranstaltung? {
-        liste.first { e in (Zeit.datum(e.endsAt ?? e.startsAt) ?? .distantPast) >= jetzt }
+        liste.first { e in (Zeit.datum(e.ende ?? e.beginn) ?? .distantPast) >= jetzt }
     }
 
     /**
@@ -162,7 +162,7 @@ enum WidgetInhalt {
         let spanne = Double(plan.schluss - plan.oeffnung)
 
         let zeilen = plan.plaetze.map { platz in
-            let eigene = plan.belegungen.filter { $0.courtId == platz.id }
+            let eigene = plan.belegungen.filter { $0.platzId == platz.id }
             let luecken = Platzplan.freeGaps(
                 day: plan.tag, courtId: platz.id, openingMinutes: plan.oeffnung, closingMinutes: plan.schluss,
                 slotMinutes: plan.raster, durationMinutes: plan.dauer, occupied: plan.belegungen,
@@ -202,7 +202,7 @@ enum WidgetInhalt {
         if geschlossen { return "geschlossen" }
         if let fenster { return "frei bis \(Zeit.minutesToTime(fenster.untilMinute))" }
         // Laeuft gerade etwas? Dann bis zum Ende - auch ueber direkt anschliessende Belegungen.
-        let zeiten = belegungen.map { (von: Zeit.minutesOf($0.startsAt), bis: Zeit.minutesOf($0.endsAt)) }
+        let zeiten = belegungen.map { (von: Zeit.minutesOf($0.beginn), bis: Zeit.minutesOf($0.ende)) }
         if var bis = zeiten.first(where: { $0.von <= minute && $0.bis > minute })?.bis {
             while let weiter = zeiten.first(where: { $0.von <= bis && $0.bis > bis }) { bis = weiter.bis }
             return "belegt bis \(Zeit.minutesToTime(bis))"

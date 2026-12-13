@@ -1,0 +1,11 @@
+[
+ {
+  "max_offen": 0,
+  "vorlauf_tage": 7,
+  "oeffnung": "08:00:00",
+  "schluss": "21:00:00",
+  "raster_minuten": 30,
+  "anzeige_minuten": 60,
+  "gastgebuehr_cent": 1000
+ }
+]

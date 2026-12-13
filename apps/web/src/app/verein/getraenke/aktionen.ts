@@ -2,49 +2,37 @@
 
 import { revalidatePath } from "next/cache";
 import { translateDbError } from "@tcm/core";
-import { createServerSupabase } from "@/lib/supabase/server";
+import { handelnAbgelehntBehandeln, supabaseFuerPerson } from "@/lib/person";
 
-export async function getraenkBuchen(itemId: string, menge: number) {
-  const supabase = await createServerSupabase();
+/** Bucht ein Getränk für die handelnde Person (entnahme_buchen, Kopf x-tcm-person). */
+export async function getraenkBuchen(getraenkId: string, menge: number) {
+  const supabase = await supabaseFuerPerson();
 
-  const { data, error } = await supabase.rpc("record_drink_purchase", {
-    p_item_id: itemId,
-    p_quantity: menge,
+  const { data, error } = await supabase.rpc("entnahme_buchen", {
+    p_getraenk: getraenkId,
+    p_menge: menge,
   });
+  await handelnAbgelehntBehandeln(error);
 
   if (error) return { ok: false, meldung: translateDbError(error) };
 
   revalidatePath("/verein/getraenke");
-  // Die Id der Buchung: „Rückgängig“ im Toast nimmt genau sie zurück.
-  return { ok: true, meldung: "Gebucht.", id: data as string };
+  // Die Id der Entnahme: „Rückgängig“ im Toast nimmt genau sie zurück.
+  return { ok: true, meldung: "Gebucht.", id: data };
 }
 
-export async function getraenkStornieren(purchaseId: string) {
-  const supabase = await createServerSupabase();
+/** Nimmt eine eigene Entnahme zurück, solange stornierbar_bis es erlaubt (die Datenbank prüft). */
+export async function getraenkStornieren(entnahmeId: string) {
+  const supabase = await supabaseFuerPerson();
 
-  const { error } = await supabase.rpc("void_drink_purchase", {
-    p_purchase_id: purchaseId,
-    p_reason: "Fehlbuchung",
+  const { error } = await supabase.rpc("entnahme_stornieren", {
+    p_id: entnahmeId,
+    p_grund: "Fehlbuchung",
   });
+  await handelnAbgelehntBehandeln(error);
 
   if (error) return { ok: false, meldung: translateDbError(error) };
 
   revalidatePath("/verein/getraenke");
   return { ok: true, meldung: "Zurückgenommen." };
-}
-
-/** Für das Kiosk-Tablet: bucht auf ein beliebiges Mitglied. */
-export async function kioskBuchen(memberId: string, itemId: string, menge: number) {
-  const supabase = await createServerSupabase();
-
-  const { error } = await supabase.rpc("record_drink_purchase_for", {
-    p_member_id: memberId,
-    p_item_id: itemId,
-    p_quantity: menge,
-  });
-
-  if (error) return { ok: false, meldung: translateDbError(error) };
-
-  revalidatePath("/kiosk");
-  return { ok: true, meldung: "Gebucht." };
 }

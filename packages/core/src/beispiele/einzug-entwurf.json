@@ -1,0 +1,54 @@
+{
+  "id": "462e6ffd-bb24-4521-b9ed-13c71ceff1cc",
+  "arten": [],
+  "stand": "entwurf",
+  "anzahl": 2,
+  "datei_pfad": null,
+  "einzugstag": "2026-12-23",
+  "summe_cent": 8850,
+  "angelegt_am": "2026-12-09T18:45:25.94564+00:00",
+  "automatisch": false,
+  "bezeichnung": "Einzug 23.12.2026",
+  "angelegt_von": null,
+  "pain_version": null,
+  "abbruch_grund": null,
+  "glaeubiger_id": null,
+  "lastschriften": [
+    {
+      "id": "494b4e5b-28f2-40f0-9af3-3f2a98a7fa68",
+      "arten": [
+        "bankgebuehr",
+        "sonstiges"
+      ],
+      "stand": "geplant",
+      "zahler": "Bernd Block",
+      "kennung": "TCM-462E6FFDBB24-494B4E5B28F2",
+      "personen": [
+        "Bernd Block"
+      ],
+      "rueckgabe": null,
+      "zahler_id": "00000000-0000-4000-a000-000000000005",
+      "betrag_cent": 2850,
+      "mandatsreferenz": "TCM-2026-00005"
+    },
+    {
+      "id": "74cb720e-eb7c-4658-85c1-f1d69186ab63",
+      "arten": [
+        "sonstiges"
+      ],
+      "stand": "geplant",
+      "zahler": "Eva Elternteil",
+      "kennung": "TCM-462E6FFDBB24-74CB720EEB7C",
+      "personen": [
+        "Kai Elternteil"
+      ],
+      "rueckgabe": null,
+      "zahler_id": "00000000-0000-4000-a000-000000000007",
+      "betrag_cent": 6000,
+      "mandatsreferenz": "TCM-2026-00006"
+    }
+  ],
+  "abgebrochen_am": null,
+  "eingereicht_am": null,
+  "abgeschlossen_am": null
+}

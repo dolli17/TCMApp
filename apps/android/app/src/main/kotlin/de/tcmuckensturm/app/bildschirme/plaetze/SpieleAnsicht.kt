@@ -151,7 +151,7 @@ class SpieleModell(
         scope.launch {
             laeuft = true
             try {
-                val r = quelle.spieleMit(o.bookingId)
+                val r = quelle.spieleMit(o.belegungId)
                 meldung = Hinweis(r.ok, r.meldung)
                 if (r.ok) laden()
             } finally {
@@ -231,7 +231,7 @@ private fun DeineTermine(
 @Composable
 private fun TerminZeile(b: MeineBuchung, jetzt: Instant, oeffnen: () -> Unit) {
     val f = TcmTheme.farben
-    val (oben, tag) = HomeLogik.wochentagKachel(b.startsAt)
+    val (oben, tag) = HomeLogik.wochentagKachel(b.beginn)
     val mit = SpieleLogik.mitspieler(b)
     Karte(
         Modifier.clearAndSetSemantics {
@@ -261,7 +261,7 @@ private fun TerminZeile(b: MeineBuchung, jetzt: Instant, oeffnen: () -> Unit) {
                     }
                 }
                 Text(
-                    "${Startseite.dayLabel(b.startsAt, jetzt)} · ${SpieleLogik.terminTitel(b)}",
+                    "${Startseite.dayLabel(b.beginn, jetzt)} · ${SpieleLogik.terminTitel(b)}",
                     style = Entwurf.subheadline,
                     color = f.ink2,
                 )
@@ -276,7 +276,7 @@ private fun TerminZeile(b: MeineBuchung, jetzt: Instant, oeffnen: () -> Unit) {
                         if (b.binBucher == true) {
                             if (mit.isEmpty()) "nur du" else "mit ${SpieleLogik.aufzaehlung(mit)}"
                         } else {
-                            "gebucht von ${b.ownerName ?: ""}"
+                            "gebucht von ${b.bucherName ?: ""}"
                         },
                         style = Entwurf.subheadline,
                         color = f.ink2,
@@ -322,7 +322,7 @@ private fun OffeneSpielZeile(o: OffenesSpiel, eigene: Set<String>, jetzt: Instan
     val text = SpieleLogik.offenesSpielText(o, eigene)
     val leute = SpieleLogik.leute(o)
     val haptik = LocalHapticFeedback.current
-    var warDabei by remember(o.bookingId) { mutableStateOf(o.binDabei == true) }
+    var warDabei by remember(o.belegungId) { mutableStateOf(o.binDabei == true) }
     LaunchedEffect(o.binDabei) {
         if (o.binDabei == true && !warDabei) haptik.performHapticFeedback(HapticFeedbackType.Confirm)
         warDabei = o.binDabei == true
@@ -339,7 +339,7 @@ private fun OffeneSpielZeile(o: OffenesSpiel, eigene: Set<String>, jetzt: Instan
                         modifier = Modifier.semantics { heading() },
                     )
                     Text(
-                        listOfNotNull(Platzplan.nichtLeer(o.courtName), Platzplan.nichtLeer(o.typeName)).joinToString(" · "),
+                        listOfNotNull(Platzplan.nichtLeer(o.platzName), Platzplan.nichtLeer(o.artName)).joinToString(" · "),
                         style = Entwurf.subheadline,
                         color = f.ink2,
                     )

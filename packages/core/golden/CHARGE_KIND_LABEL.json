@@ -1,50 +1,57 @@
 [
   {
-    "name": "fee",
+    "name": "beitrag",
     "input": {
-      "kind": "fee"
+      "kind": "beitrag"
     },
     "output": "Beitrag"
   },
   {
-    "name": "drinks",
+    "name": "schluesselpfand",
     "input": {
-      "kind": "drinks"
-    },
-    "output": "Getränke"
-  },
-  {
-    "name": "work_duty",
-    "input": {
-      "kind": "work_duty"
-    },
-    "output": "Arbeitsdienst"
-  },
-  {
-    "name": "event",
-    "input": {
-      "kind": "event"
-    },
-    "output": "Veranstaltung"
-  },
-  {
-    "name": "guest",
-    "input": {
-      "kind": "guest"
-    },
-    "output": "Gastgebühr"
-  },
-  {
-    "name": "deposit",
-    "input": {
-      "kind": "deposit"
+      "kind": "schluesselpfand"
     },
     "output": "Pfand"
   },
   {
-    "name": "misc",
+    "name": "getraenke",
     "input": {
-      "kind": "misc"
+      "kind": "getraenke"
+    },
+    "output": "Getränke"
+  },
+  {
+    "name": "gastgebuehr",
+    "input": {
+      "kind": "gastgebuehr"
+    },
+    "output": "Gastgebühr"
+  },
+  {
+    "name": "veranstaltung",
+    "input": {
+      "kind": "veranstaltung"
+    },
+    "output": "Veranstaltung"
+  },
+  {
+    "name": "arbeitsdienst",
+    "input": {
+      "kind": "arbeitsdienst"
+    },
+    "output": "Arbeitsdienst"
+  },
+  {
+    "name": "bankgebuehr",
+    "input": {
+      "kind": "bankgebuehr"
+    },
+    "output": "Bankgebühr"
+  },
+  {
+    "name": "sonstiges",
+    "input": {
+      "kind": "sonstiges"
     },
     "output": "Sonstiges"
   }

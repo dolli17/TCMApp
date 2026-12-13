@@ -12,6 +12,10 @@
 --
 -- Die Datei heisst 99_, weil pg_prove alphabetisch laeuft: erst definieren,
 -- dann ausfuehren.
+--
+-- "pnpm db:test" nennt nur die Dateien dieser Ebene
+-- (supabase test db supabase/tests/*.sql); ohne Pfad ginge die CLI auch in
+-- Unterordner.
 -- ===========================================================================
 
 set search_path = extensions, public, tests;

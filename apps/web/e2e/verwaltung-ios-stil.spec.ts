@@ -68,9 +68,8 @@ test.describe("Verwaltung im iOS-Stil, Teil 3 (TCM-44)", () => {
     test("Serie bearbeiten: Blatt mit ✕ oben rechts und Haupt-Knopf unten", async ({ page }) => {
       await anmelden(page, NUTZER.admin);
       await page.goto("/admin/plaetze?ansicht=serien");
-      const zeile = page.locator("button.listenzeile").first();
-      test.skip((await zeile.count()) === 0, "Keine Serie im Bestand");
-      await zeile.click();
+      // Die Serien stehen seit dem Umbau als Tabelle; der Seed hat zwei.
+      await page.getByRole("table", { name: "Serien" }).getByRole("button", { name: / bearbeiten$/ }).first().click();
       const blatt = page.getByRole("dialog", { name: "Serie bearbeiten" });
       await expect(blatt.locator(".blatt-kopf .blatt-zu")).toHaveAccessibleName("Schließen");
       await expect(blatt.getByRole("button", { name: "Abbrechen" })).toHaveCount(0);

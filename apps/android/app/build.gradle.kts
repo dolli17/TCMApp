@@ -157,6 +157,12 @@ android {
     testOptions {
         unitTests {
             isIncludeAndroidResources = true
+            // Der Vertrag der RPCs (docs/native/app-api.json); KopfTest prueft dagegen, welche RPC den Kopf nimmt.
+            all {
+                val vertrag = layout.projectDirectory.file("../../../docs/native/app-api.json")
+                it.inputs.file(vertrag).withPropertyName("appApi")
+                it.systemProperty("tcm.appApi", vertrag.asFile.absolutePath)
+            }
         }
     }
 

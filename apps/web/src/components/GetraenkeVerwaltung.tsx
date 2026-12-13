@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { formatCents, parseAmountToCents } from "@tcm/core";
+import { formatCents, GETRAENKEKATEGORIE, parseAmountToCents, type Database } from "@tcm/core";
 import {
   geplantenPreisEntfernen, getraenkSpeichern, getraenkUmschalten, getraenkeSortieren,
   preisSetzen,
@@ -13,25 +13,28 @@ import { KapselFeld } from "./KapselFeld";
 import { Rueckmeldung } from "@/components/Rueckmeldung";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
 
-export interface GetraenkZeile {
-  id: string;
-  name: string;
-  description: string | null;
-  category: "drink" | "food" | "other";
-  sort_order: number;
-  active: boolean;
-  price_cents: number | null;
-  price_valid_from: string | null;
-  naechster_preis_cents: number | null;
+/**
+ * Zeile von getraenke_uebersicht(). Ohne Preis (noch keiner gültig) sind
+ * preis_cent und preis_ab leer, ohne geplante Änderung die naechster_*-Felder.
+ */
+type Uebersicht = Database["public"]["Functions"]["getraenke_uebersicht"]["Returns"][number];
+export type GetraenkZeile = Omit<
+  Uebersicht, "beschreibung" | "preis_cent" | "preis_ab" | "naechster_preis_cent" | "naechster_preis_ab"
+> & {
+  beschreibung: string | null;
+  preis_cent: number | null;
+  preis_ab: string | null;
+  naechster_preis_cent: number | null;
   naechster_preis_ab: string | null;
-  buchungen: number;
-  buchungen_offen: number;
-}
+};
 
-const ART_TEXT: Record<GetraenkZeile["category"], string> = {
-  drink: "Getränk",
-  food: "Essen",
-  other: "Sonstiges",
+type Kategorie = GetraenkZeile["kategorie"];
+
+/** Die Wörter der Kategorien aus dem Kern (GETRAENKEKATEGORIE). */
+const ART_TEXT: Record<Kategorie, string> = {
+  getraenk: GETRAENKEKATEGORIE.getraenk.bezeichnung,
+  speise: GETRAENKEKATEGORIE.speise.bezeichnung,
+  sonstiges: GETRAENKEKATEGORIE.sonstiges.bezeichnung,
 };
 
 const DATUM = new Intl.DateTimeFormat("de-DE");
@@ -40,7 +43,7 @@ const LEER = {
   id: null as string | null,
   name: "",
   beschreibung: "",
-  art: "drink" as GetraenkZeile["category"],
+  art: "getraenk" as Kategorie,
   preis: "",
 };
 
@@ -123,17 +126,17 @@ function Kartenliste({
             <Listenzeile
               titel={g.name}
               kontext={[
-                g.description,
-                ART_TEXT[g.category],
-                `${g.buchungen} Buchungen`,
-                g.naechster_preis_cents !== null && g.naechster_preis_ab !== null
-                  ? `${formatCents(g.naechster_preis_cents)} ab ${DATUM.format(new Date(g.naechster_preis_ab))}`
+                g.beschreibung,
+                ART_TEXT[g.kategorie],
+                `${g.entnahmen} Entnahmen`,
+                g.naechster_preis_cent !== null && g.naechster_preis_ab !== null
+                  ? `${formatCents(g.naechster_preis_cent)} ab ${DATUM.format(new Date(g.naechster_preis_ab))}`
                   : null,
               ].filter(Boolean).join(" · ")}
               neben={
                 <span className="neben">
-                  <span className="betrag tnum">{g.price_cents === null ? "—" : formatCents(g.price_cents)}</span>
-                  {!g.active && <span className="statusmarke">stillgelegt</span>}
+                  <span className="betrag tnum">{g.preis_cent === null ? "—" : formatCents(g.preis_cent)}</span>
+                  {!g.aktiv && <span className="statusmarke">stillgelegt</span>}
                 </span>
               }
               onClick={() => setGewaehlt(g)}
@@ -159,12 +162,12 @@ function Kartenliste({
               onClick={laeuft || index >= getraenke.length - 1 ? undefined : () => verschieben(index, 1)}
             />
             <Listenzeile
-              titel={gewaehlt.active ? "Stilllegen" : "Wieder anbieten"}
-              gefahr={gewaehlt.active}
+              titel={gewaehlt.aktiv ? "Stilllegen" : "Wieder anbieten"}
+              gefahr={gewaehlt.aktiv}
               pfeil={false}
               onClick={laeuft ? undefined : () =>
                 starte(async () => {
-                  melde(await getraenkUmschalten(gewaehlt.id, !gewaehlt.active));
+                  melde(await getraenkUmschalten(gewaehlt.id, !gewaehlt.aktiv));
                   setGewaehlt(null);
                 })
               }
@@ -190,7 +193,7 @@ export function GetraenkFormular({
 }) {
   const [form, setForm] = useState(
     vorhanden
-      ? { id: vorhanden.id, name: vorhanden.name, beschreibung: vorhanden.description ?? "", art: vorhanden.category, preis: "" }
+      ? { id: vorhanden.id, name: vorhanden.name, beschreibung: vorhanden.beschreibung ?? "", art: vorhanden.kategorie, preis: "" }
       : LEER,
   );
   const [meldung, setMeldung] = useState<{ ok: boolean; text: string } | null>(null);
@@ -238,12 +241,12 @@ export function GetraenkFormular({
           <select
             value={form.art}
             onChange={(e) =>
-              setForm({ ...form, art: e.target.value as GetraenkZeile["category"] })
+              setForm({ ...form, art: e.target.value as Kategorie })
             }
           >
-            <option value="drink">Getränk</option>
-            <option value="food">Essen</option>
-            <option value="other">Sonstiges</option>
+            <option value="getraenk">{ART_TEXT.getraenk}</option>
+            <option value="speise">{ART_TEXT.speise}</option>
+            <option value="sonstiges">{ART_TEXT.sonstiges}</option>
           </select>
         </label>
         {neu && (
@@ -304,14 +307,14 @@ function PreisImBlatt({ getraenk: g }: { getraenk: GetraenkZeile }) {
   const [ab, setAb] = useState(heute);
   const [meldung, setMeldung] = useState<{ ok: boolean; text: string } | null>(null);
   const [laeuft, starte] = useTransition();
-  const geplant = g.naechster_preis_cents !== null && g.naechster_preis_ab !== null;
+  const geplant = g.naechster_preis_cent !== null && g.naechster_preis_ab !== null;
 
   return (
     <section className="getraenk-preis" aria-labelledby={`h-preis-${g.id}`}>
       <h3 id={`h-preis-${g.id}`}>Preis</h3>
       <p className="getraenk-preis-jetzt">
         <span>Aktuell</span>
-        <b className="tnum">{g.price_cents === null ? "—" : formatCents(g.price_cents)}</b>
+        <b className="tnum">{g.preis_cent === null ? "—" : formatCents(g.preis_cent)}</b>
       </p>
       <div className="formraster">
         <label className="halb">
@@ -329,7 +332,7 @@ function PreisImBlatt({ getraenk: g }: { getraenk: GetraenkZeile }) {
       {geplant && (
         <div className="getraenk-preis-geplant">
           <span>
-            Geplant: <b className="tnum">{formatCents(g.naechster_preis_cents!)}</b> ab {DATUM.format(new Date(g.naechster_preis_ab!))}
+            Geplant: <b className="tnum">{formatCents(g.naechster_preis_cent!)}</b> ab {DATUM.format(new Date(g.naechster_preis_ab!))}
           </span>
           <button data-laden
             type="button"

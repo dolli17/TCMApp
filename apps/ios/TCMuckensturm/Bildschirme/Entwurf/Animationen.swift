@@ -259,7 +259,7 @@ struct KurzPille: View {
 /**
  * Dunkle Leiste nach dem Eintragen (wie bei Starbucks): was eingetragen ist,
  * "Rückgängig", darunter eine Linie, die in acht Sekunden ablaeuft. Ob die
- * Ruecknahme noch geht, entscheidet die Datenbank (void_drink_purchase).
+ * Ruecknahme noch geht, entscheidet die Datenbank (entnahme_stornieren).
  */
 struct RueckgaengigLeiste: View {
     let text: String

@@ -1,68 +1,70 @@
 import { notFound } from "next/navigation";
+import { einzugLesen, klaerungenLesen, ohneMandatLesen, translateDbError } from "@tcm/core";
 import { createServerSupabase } from "@/lib/supabase/server";
-import {
-  LastschriftLauf, type ArtSumme, type LaufKopf, type NichtDabei, type PostenZeile,
-} from "@/components/LastschriftLauf";
+import { Fehlerzustand } from "@/components/Fehlerzustand";
+import { LastschriftLauf, type NichtDabei } from "@/components/LastschriftLauf";
 
 export const dynamic = "force-dynamic";
 
 const BERLIN = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Berlin" });
 
-export default async function LaufSeite({
-  params,
-}: {
-  params: Promise<{ id: string }>;
-}) {
+/** Vorgabe von einzug.eingezogen_nach_tagen, falls die Einstellung fehlt. */
+const EINGEZOGEN_NACH_TAGEN = 5;
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Ein Einzug: Kopf und Lastschriften aus einzug(p_id). Im Entwurf dazu, was
+ * nicht dabei ist (ohne_mandat, klaerungen).
+ */
+export default async function EinzugSeite({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
+  if (!UUID.test(id)) notFound();
   const supabase = await createServerSupabase();
 
-  const { data: lauf } = await supabase
-    .from("debit_batches")
-    .select("id, title, collection_date, kinds, status, total_cents, item_count, storage_path")
-    .eq("id", id)
-    .maybeSingle();
-
-  if (!lauf) notFound();
-
-  const [postenRes, jeArtRes, ankuendigungRes, fristRes, offenRes] = await Promise.all([
-    supabase.rpc("debit_batch_items", { p_batch_id: id }),
-    supabase.rpc("debit_batch_kinds", { p_batch_id: id }),
-    // Wann die Mitglieder informiert wurden. Ein Einzug kündigt alles in
-    // einem Zug an; bei alten Läufen zählt die früheste Ankündigung.
-    supabase
-      .from("debit_items")
-      .select("charges(notified_at)")
-      .eq("batch_id", id),
-    supabase.from("settings").select("value").eq("key", "sepa.prenotification_days").maybeSingle(),
-    // Für „Nicht dabei“: was offen ist, aber in keinem Einzug steckt
-    supabase.rpc("charge_overview", { p_limit: 2000 }),
+  const [einzugRes, einstellungRes, ohneRes, klaerungRes] = await Promise.all([
+    supabase.rpc("einzug", { p_id: id }),
+    supabase.from("einstellungen").select("wert").eq("schluessel", "einzug.eingezogen_nach_tagen").maybeSingle(),
+    supabase.rpc("ohne_mandat"),
+    supabase.rpc("klaerungen"),
   ]);
 
-  const offenAlle = (offenRes.data ?? []).filter((f) => f.status === "open" || f.status === "returned");
-  const ohneMandat = offenAlle.filter((f) => f.status === "open" && !f.hat_mandat);
-  const rueck = offenAlle.filter((f) => f.status === "returned");
-  const summe = (z: { amount_cents: number }[]) => z.reduce((s, f) => s + f.amount_cents, 0);
+  // no_data_found: „Diesen Einzug gibt es nicht.“
+  if (einzugRes.error?.code === "P0002") notFound();
+  if (einzugRes.error) {
+    return (
+      <div className="verwaltung">
+        <Fehlerzustand titel="Der Einzug ließ sich nicht laden." text={translateDbError(einzugRes.error)} />
+      </div>
+    );
+  }
+  const einzug = einzugLesen(einzugRes.data);
+
+  const ohne = ohneRes.error ? [] : ohneMandatLesen(ohneRes.data);
+  const klaerungen = klaerungRes.error ? [] : klaerungenLesen(klaerungRes.data);
+  const summe = (z: readonly { summe_cent?: number; betrag_cent?: number }[]) =>
+    z.reduce((s, x) => s + (x.summe_cent ?? x.betrag_cent ?? 0), 0);
   const nichtDabei: NichtDabei[] = [
-    { text: "Ohne SEPA-Mandat – brauchen eine Überweisung", anzahl: ohneMandat.length, summe_cents: summe(ohneMandat), ton: "gelb" as const, href: "/admin/finanzen?abschnitt=forderungen&stand=open" },
-    { text: "Rückläufer – kommen in den nächsten Einzug", anzahl: rueck.length, summe_cents: summe(rueck), ton: "rot" as const, href: "/admin/finanzen?abschnitt=forderungen&stand=returned" },
+    {
+      text: "Zahler ohne gültiges Mandat – die Forderungen warten",
+      anzahl: ohne.length, summe_cent: summe(ohne), ton: "gelb" as const,
+      href: "/admin/finanzen?abschnitt=forderungen&stand=offen",
+    },
+    {
+      text: "Rückgaben zur Klärung – gehen erst nach der Klärung mit",
+      anzahl: klaerungen.length, summe_cent: summe(klaerungen), ton: "rot" as const,
+      href: "/admin/finanzen?abschnitt=forderungen&stand=zur_klaerung",
+    },
   ].filter((n) => n.anzahl > 0);
 
-  const angekuendigt = (ankuendigungRes.data ?? [])
-    .map((z) => (z.charges as { notified_at: string | null } | null)?.notified_at)
-    .filter((t): t is string => Boolean(t))
-    .sort()[0];
+  const nachTagen = Number(einstellungRes.data?.wert ?? EINGEZOGEN_NACH_TAGEN);
 
   return (
-    <>
-      <LastschriftLauf
-        nichtDabei={lauf.status === "draft" ? nichtDabei : []}
-        lauf={lauf as unknown as LaufKopf}
-        posten={(postenRes.data ?? []) as unknown as PostenZeile[]}
-        jeArt={(jeArtRes.data ?? []) as unknown as ArtSumme[]}
-        angekuendigtAm={angekuendigt ? BERLIN.format(new Date(angekuendigt)) : null}
-        fristTage={Number(fristRes.data?.value ?? 14)}
-        heute={BERLIN.format(new Date())}
-      />
-    </>
+    <LastschriftLauf
+      einzug={einzug}
+      heute={BERLIN.format(new Date())}
+      eingezogenNachTagen={Number.isFinite(nachTagen) ? nachTagen : EINGEZOGEN_NACH_TAGEN}
+      nichtDabei={nichtDabei}
+    />
   );
 }

@@ -19,28 +19,23 @@ struct PostgresFehler: Equatable, Sendable, Decodable {
 enum DbFehler {
     /// Die Reihenfolge zaehlt: der erste Treffer gewinnt, wie bei Object.entries in errors.ts.
     static let constraintTexte: [(String, String)] = [
-        ("bookings_no_overlap", "Dieser Platz ist zu der Zeit bereits belegt."),
-        ("bookings_slot_half_open", "Der Zeitraum der Buchung ist ungültig."),
-        ("bookings_owner_present", "Der Buchung fehlt ein Mitglied oder ein Titel."),
-        ("booking_players_member_xor_guest", "Ein Mitspieler ist entweder Mitglied oder Gast, nicht beides."),
-        ("booking_players_unique_member", "Dieses Mitglied ist bereits als Mitspieler eingetragen."),
-        ("charges_one_per_member_kind_period", "Für diesen Zeitraum gibt es bereits eine Forderung."),
-        ("debit_items_one_active_per_charge", "Diese Forderung ist bereits in einem Lastschriftlauf enthalten."),
-        ("members_email_key", "Diese E-Mail-Adresse wird bereits verwendet."),
-        ("members_email_pflicht", "Jedes Mitglied braucht eine E-Mail-Adresse."),
-        ("members_login_pflicht", "Jedes Mitglied braucht einen Login. Ohne Login sind nur archivierte Mitglieder."),
-        ("memberships_number_key", "Diese Mitgliedsnummer ist bereits vergeben."),
-        ("memberships_one_open_per_member", "Dieses Mitglied hat bereits eine laufende Mitgliedschaft."),
-        ("drink_items_name_unique", "Ein Artikel mit diesem Namen existiert bereits."),
-        ("sepa_mandates_used_after_signed", "Ein Mandat kann nicht vor seiner Unterschrift benutzt worden sein."),
-        ("sepa_mandates_reference_unique_for_app", "Diese Mandatsreferenz ist bereits vergeben."),
-        ("members_nuliga_id_key", "Diese nuLiga-Id ist bereits einem anderen Mitglied zugeordnet."),
-        ("members_nationality_code_format", "Die Nationalität wird als zwei Großbuchstaben angegeben, zum Beispiel DE."),
-        ("members_emergency_contact_paarweise", "Zur Notfallnummer gehört auch ein Name."),
-        ("teams_name_lower_key", "Eine Mannschaft mit diesem Namen gibt es schon."),
-        ("members_one_captain_per_team", "Diese Mannschaft hat schon einen Mannschaftsführer."),
-        ("members_captain_needs_team", "Mannschaftsführer geht nur mit Mannschaft."),
-        ("team_invitations_eine_offene", "Dieses Mitglied ist schon eingeladen."),
+        // Personen und Mitgliedschaft
+        ("personen_email_key", "Diese E-Mail-Adresse ist schon vergeben."),
+        ("personen_nuliga_id_key", "Diese nuLiga-ID ist schon vergeben."),
+        ("mitgliedschaften_ohne_ueberschneidung", "Die Mitgliedschaft überschneidet sich mit einer anderen derselben Person."),
+        ("vertretungen_eine_je_person", "Diese Person wird bereits von jemand anderem vertreten."),
+        // Beitraege und Geld
+        ("beitragszuordnungen_ohne_ueberschneidung",
+         "Für diesen Zeitraum hat die Mitgliedschaft schon eine Beitragsart. Bitte lade die Seite neu."),
+        ("forderungen_eine_je_zuordnung_und_zeitraum", "Für diesen Zeitraum gibt es bereits eine Forderung."),
+        ("mandate_eines_je_person", "Für diese Person gibt es schon ein Mandat. Bitte lade die Seite neu."),
+        ("lastschrift_posten_forderung_gilt", "Diese Forderung ist bereits in einem Einzug enthalten."),
+        ("rueckgaben_eine_je_lastschrift", "Für diese Lastschrift ist schon eine Rückgabe erfasst."),
+        // Plaetze
+        ("belegungen_keine_ueberschneidung", "Dieser Platz ist zu der Zeit bereits belegt."),
+        ("mitspieler_person_einmal", "Diese Person spielt bei der Buchung schon mit."),
+        // Veranstaltungen
+        ("anmeldungen_eine_je_person", "Dieses Mitglied ist schon angemeldet."),
     ]
 
     static let codeTexte: [String: String] = [
@@ -67,6 +62,28 @@ enum DbFehler {
         guard let fehler else { return false }
         let text = "\(fehler.message ?? "") \(fehler.details ?? "")"
         return text.range(of: verbindung, options: [.regularExpression, .caseInsensitive]) != nil
+    }
+
+    /// Satz der Datenbank, wenn der Platz zu der Zeit schon belegt ist.
+    static let platzBelegtText = "Dieser Platz ist zu der Zeit bereits belegt."
+
+    /// Satz der Datenbank, wenn der Kopf x-tcm-person eine Person nennt, fuer die nicht gehandelt werden darf.
+    static let handelnAbgelehntText = "Für diese Person darfst du nicht handeln."
+
+    /// War es ein Konflikt mit einer bestehenden Buchung? Dann laedt der Plan neu.
+    static func isSlotConflict(_ fehler: PostgresFehler?) -> Bool {
+        guard let fehler else { return false }
+        return fehler.code == "23P01" || (fehler.message?.contains(platzBelegtText) ?? false)
+    }
+
+    /**
+     * Hat die Datenbank das Handeln fuer die gewaehlte Person abgelehnt? Dann
+     * setzt die App den Umschalter auf die eigene Person zurueck. Genau der
+     * Satz: im Antrag steht derselbe mit einem Namen davor.
+     */
+    static func istHandelnAbgelehnt(_ fehler: PostgresFehler?) -> Bool {
+        guard let fehler, fehler.code == "42501" else { return false }
+        return fehler.message?.trimmingCharacters(in: .whitespacesAndNewlines) == handelnAbgelehntText
     }
 
     static func translateDbError(_ fehler: PostgresFehler?) -> String {

@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { aufzaehlung, offenesSpielText } from "./offeneSpiele";
 
-const spiel = (frei: number, players: string[] = [], owner_name: string | null = "Robin Heinzler") => ({
-  owner_name,
-  players,
+const spiel = (frei: number, spieler: string[] = [], bucher_name: string | null = "Robin Heinzler") => ({
+  bucher_name,
+  spieler,
   frei,
 });
 

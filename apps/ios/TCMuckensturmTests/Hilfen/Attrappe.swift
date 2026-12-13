@@ -8,9 +8,12 @@ import XCTest
  *
  * Ein `URLProtocol` faengt jede Anfrage des Clients ab und antwortet aus dem
  * Drehbuch der `Attrappe`: je RPC eine Antwort, als Vorgabe die Datei
- * `Antworten/<rpc>.json`. Die Dateien sind Aufzeichnungen vom lokalen Stack
- * (scripts/aufzeichnen.sh, bereinigt mit scripts/beispiele.py). Jede Anfrage
- * wird mitgeschrieben, damit Tests Namen und Parameter der RPCs pruefen.
+ * `Antworten/<rpc>.json`, sonst das Beispiel aus packages/core/src/beispiele
+ * (ueber project.yml als Ordner "beispiele" im Testbundle). Die Dateien unter
+ * Antworten/ sind Aufzeichnungen vom lokalen Stack, mit dem Umbau (Paket A1)
+ * auf die neuen Namen und Spalten umgeschrieben. Jede Anfrage wird
+ * mitgeschrieben, damit Tests Namen, Parameter und den Kopf x-tcm-person
+ * pruefen.
  *
  * Die Adresse zeigt auf einen geschlossenen Port des eigenen Rechners: was am
  * Protokoll vorbeigeht (der Realtime-Kanal), scheitert sofort und lokal.
@@ -138,14 +141,14 @@ final class Attrappe: @unchecked Sendable {
     private static func vorgabe(_ a: Anfrage) -> Antwort {
         if let rpc = a.rpc {
             var name = rpc
-            if rpc == "booking_types_aktiv", a.text("p_applies_to") == "blocking" { name += "-blocking" }
-            // events_fuer_mitglied?id=eq.<id>: nur die eine Zeile
-            if rpc == "events_fuer_mitglied", let r = a.abfrage.range(of: "id=eq.") {
+            if rpc == "belegungsarten_aktiv", a.text("p_sorte") == "sperrung" { name += "-sperrung" }
+            // veranstaltungen_fuer_mich?id=eq.<id>: nur die eine Zeile
+            if rpc == "veranstaltungen_fuer_mich", let r = a.abfrage.range(of: "id=eq.") {
                 let id = String(a.abfrage[r.upperBound...].prefix { $0 != "&" })
-                return .json(Beispiel.gefiltert("events_fuer_mitglied") { ($0["id"] as? String) == id })
+                return .json(Beispiel.gefiltert("veranstaltungen_fuer_mich") { ($0["id"] as? String) == id })
             }
-            // day_schedule: die Belegung des Aufnahmetags gilt fuer jeden gefragten Tag.
-            if rpc == "day_schedule", let tag = a.text("p_date"), let text = Beispiel.text(name) {
+            // tagesplan: die Belegung des Aufnahmetags gilt fuer jeden gefragten Tag.
+            if rpc == "tagesplan", let tag = a.text("p_tag"), let text = Beispiel.text(name) {
                 return .json(text.replacingOccurrences(of: Beispiel.tag(0), with: tag))
             }
             if let text = Beispiel.text(name) { return .json(text) }
@@ -308,10 +311,21 @@ enum Beispiel {
 
     private final class Anker {}
 
-    /// Unveraendert, wie aufgezeichnet - fuer die Tests der Dekodierung.
+    /// Unveraendert, wie aufgezeichnet - fuer die Tests der Dekodierung. Ohne Datei unter Antworten/ das Beispiel aus packages/core.
     static func roh(_ name: String) -> String? {
-        guard let url = Bundle(for: Anker.self).url(forResource: name, withExtension: "json") else { return nil }
+        let b = Bundle(for: Anker.self)
+        guard let url = b.url(forResource: name, withExtension: "json") ?? b.url(forResource: name, withExtension: "json", subdirectory: "beispiele")
+        else { return nil }
         return try? String(contentsOf: url, encoding: .utf8)
+    }
+
+    /// Nur das Beispiel aus packages/core/src/beispiele (Leser-Tests).
+    static func beispiel(_ name: String) throws -> String {
+        let url = try XCTUnwrap(
+            Bundle(for: Anker.self).url(forResource: name, withExtension: "json", subdirectory: "beispiele"),
+            "packages/core/src/beispiele/\(name).json fehlt im Testbundle"
+        )
+        return try String(contentsOf: url, encoding: .utf8)
     }
 
     static func daten(_ name: String) throws -> Data {
@@ -319,8 +333,10 @@ enum Beispiel {
     }
 
     /// Mit verschobenen Daten: was am Aufnahmetag "morgen" war, ist es auch heute.
+    /// Die Beispiele aus packages/core bleiben, wie sie sind: sie haben einen anderen Aufnahmetag.
     static func text(_ name: String) -> String? {
-        roh(name).map(verschoben)
+        guard Bundle(for: Anker.self).url(forResource: name, withExtension: "json") != nil else { return roh(name) }
+        return roh(name).map(verschoben)
     }
 
     /// Eine Liste auf die Zeilen kuerzen, die passen (und dabei die Daten verschieben).
@@ -334,7 +350,7 @@ enum Beispiel {
         return String(decoding: try! JSONSerialization.data(withJSONObject: aendern(zeilen)), as: UTF8.self)
     }
 
-    /// Ein Objekt aendern (my_onboarding, meine_mannschaft).
+    /// Ein Objekt aendern (mein_onboarding, ich).
     static func objekt(_ name: String, _ aendern: (inout [String: Any]) -> Void) -> String {
         var o = (try? JSONSerialization.jsonObject(with: Data((text(name) ?? "{}").utf8))) as? [String: Any] ?? [:]
         aendern(&o)

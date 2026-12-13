@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ANTRAG_BESTAETIGUNG, antragBestaetigungStand } from "@tcm/core";
 import { AnmeldeBuehne } from "@/components/AnmeldeBuehne";
 import { AnmeldeHinweis } from "@/components/AnmeldeFeld";
 import { createServerSupabase } from "@/lib/supabase/server";
@@ -13,11 +14,12 @@ export const metadata = {
 /**
  * Der Link aus der Bestätigungsmail (S22).
  *
- * Die Seite fragt nur nach, wo der Link steht, und bestätigt erst auf
- * Knopfdruck: Linkprüfer in Postfächern öffnen jeden Link einmal, und das
- * soll keinen Antrag an den Vorstand schicken. Nach dem Knopf lädt dieselbe
- * Seite neu und zeigt „bestätigt“ – auch bei jedem weiteren Klick auf den
- * Link.
+ * Die Seite fragt nur nach, wo der Link steht (antrag_bestaetigung_stand),
+ * und bestätigt erst auf Knopfdruck (antrag_bestaetigen): Linkprüfer in
+ * Postfächern öffnen jeden Link einmal, und das soll keinen Antrag an den
+ * Vorstand schicken. Nach dem Knopf lädt dieselbe Seite neu und zeigt
+ * „bestätigt“ – auch bei jedem weiteren Klick auf den Link. Die Sätze stehen
+ * im Kern (ANTRAG_BESTAETIGUNG).
  */
 export default async function BestaetigenSeite({
   searchParams,
@@ -28,46 +30,37 @@ export default async function BestaetigenSeite({
 
   const supabase = await createServerSupabase();
   const { data, error } = token
-    ? await supabase.rpc("membership_application_confirmation_state", { p_token: token })
-    : { data: "expired", error: null };
-  const stand = error ? "fehler" : String(data);
+    ? await supabase.rpc("antrag_bestaetigung_stand", { p_token: token })
+    : { data: "abgelaufen", error: null };
+  // Lässt sich der Stand nicht lesen, bleibt der Knopf: ein zweiter Versuch schadet nicht.
+  const stand = error ? "offen" : antragBestaetigungStand(data);
+  const t = ANTRAG_BESTAETIGUNG[stand];
 
-  if (stand === "already_confirmed") {
+  if (stand === "bestaetigt" || stand === "schon_bestaetigt") {
     return (
-      <AnmeldeBuehne titel="Bestätigt." unterzeile="Dein Antrag ist beim Vorstand angekommen." karte>
+      <AnmeldeBuehne titel={t.titel} unterzeile={t.unterzeile} karte>
           <div className="anmelde-gruppe">
-            <AnmeldeHinweis ok>
-            Danke! Deine E-Mail-Adresse ist bestätigt.
-          </AnmeldeHinweis>
+            <AnmeldeHinweis ok>{t.hinweis}</AnmeldeHinweis>
           </div>
-
-          <p className="beschreibung">
-            Der Vorstand meldet sich in den nächsten Tagen bei dir, meist per E-Mail. Sobald er
-            deinen Antrag angenommen hat, bekommst du eine Einladung zur Vereins-App. Damit buchst
-            du Plätze, siehst deine Getränke und pflegst deine Daten selbst.
-          </p>
-
-          <p className="beschreibung">Fragen bis dahin? Sprich uns einfach auf der Anlage an.</p>
+          {t.text.map((absatz) => (
+            <p key={absatz} className="beschreibung">{absatz}</p>
+          ))}
       </AnmeldeBuehne>
     );
   }
 
-  if (stand === "pending" || stand === "fehler") {
+  if (stand === "offen") {
     return (
-      <AnmeldeBuehne titel="Antrag bestätigen." unterzeile="Ein Klick, dann geht dein Antrag an den Vorstand." karte>
+      <AnmeldeBuehne titel={t.titel} unterzeile={t.unterzeile} karte>
           <form action={antragBestaetigen}>
             <input type="hidden" name="token" value={token} />
 
-            <p className="beschreibung" style={{ marginTop: 0 }}>
-              Damit bestätigst du, dass die E-Mail-Adresse im Antrag dir gehört.
-            </p>
+            <p className="beschreibung" style={{ marginTop: 0 }}>{t.hinweis}</p>
 
-            {(fehler || stand === "fehler") && (
+            {(fehler || error) && (
               <div className="anmelde-gruppe">
-            <AnmeldeHinweis>
-                Das hat gerade nicht geklappt. Bitte versuch es noch einmal.
-              </AnmeldeHinweis>
-          </div>
+                <AnmeldeHinweis>Das hat gerade nicht geklappt. Bitte versuch es noch einmal.</AnmeldeHinweis>
+              </div>
             )}
 
             <button className="knopf haupt gross block">Antrag bestätigen</button>
@@ -77,17 +70,13 @@ export default async function BestaetigenSeite({
   }
 
   return (
-    <AnmeldeBuehne titel="Link abgelaufen." unterzeile="Dieser Bestätigungslink gilt nicht mehr." karte>
+    <AnmeldeBuehne titel={t.titel} unterzeile={t.unterzeile} karte>
         <div className="anmelde-gruppe">
-            <AnmeldeHinweis>
-          Ein Bestätigungslink gilt 24 Stunden, und immer nur der neueste aus deinem Postfach.
-        </AnmeldeHinweis>
-          </div>
-
-        <p className="beschreibung">
-          Stell den Antrag einfach noch einmal. Du bekommst dann einen frischen Link.
-        </p>
-
+          <AnmeldeHinweis>{t.hinweis}</AnmeldeHinweis>
+        </div>
+        {t.text.map((absatz) => (
+          <p key={absatz} className="beschreibung">{absatz}</p>
+        ))}
         <Link className="knopf haupt gross block" href="/antrag">
           Antrag neu stellen
         </Link>

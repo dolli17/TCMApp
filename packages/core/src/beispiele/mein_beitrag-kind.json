@@ -1,0 +1,22 @@
+{
+  "zahler": {
+    "selbst": false,
+    "vorname": "Eva",
+    "nachname": "Elternteil",
+    "person_id": "00000000-0000-4000-a000-000000000007",
+    "hat_mandat": true
+  },
+  "partner": null,
+  "naechste": null,
+  "person_id": "00000000-0000-4000-a000-000000000008",
+  "beitragsart": {
+    "id": "d5ae1642-6269-4da1-b8ff-35e296d0a223",
+    "jahr": 2026,
+    "name": "Kinder und Jugendliche",
+    "gueltig_ab": "2021-04-01",
+    "betrag_cent": 9000,
+    "gueltig_bis": null,
+    "anteil_prozent": 100
+  },
+  "mitgliedschaft_id": "df32d4cb-63c6-471f-968a-a41c5358f50a"
+}

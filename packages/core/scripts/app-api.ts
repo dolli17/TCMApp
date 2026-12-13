@@ -1,15 +1,22 @@
 /**
  * Der API-Vertrag der App, maschinenlesbar (docs/native/app-api.json).
  *
- * Welche RPCs, Tabellen, Realtime-Kanaele und Auth-Aufrufe die App benutzt,
- * steht unten von Hand - das ist die Liste, die die nativen Apps abdecken
- * muessen. Erhoben wurde sie an der frueheren Expo-App (apps/mobile, bis
- * Commit 9097399 in der Git-Historie); die Angaben "wo" nennen Dateien und
- * Funktionen dort. Parameter, Rueckgaben und Spalten kommen aus
+ * Welche RPCs, Realtime-Kanaele, Auth-Aufrufe und Edge Functions die Apps
+ * benutzen, steht unten von Hand - das ist die Liste, die die nativen Apps
+ * abdecken muessen. Erhoben wurde sie an der frueheren Expo-App (apps/mobile,
+ * bis Commit 9097399 in der Git-Historie) und mit dem Umbau des Datenmodells
+ * auf die neuen Namen gebracht (Zuordnung alt -> neu: docs/umbau/funktionen.md).
+ * Die Angaben "wo" nennen den Bereich der App (Plaetze, Konto, ...).
+ * Parameter, Rueckgaben und Spalten kommen aus
  * packages/core/src/database.types.ts, also aus dem Schema selbst.
  *
  * Der Test app-api.test.ts haelt fest, dass die JSON zu den Typen passt. Die
  * menschenlesbare Fassung mit Fehlertexten steht in docs/native/app-api.md.
+ *
+ * Die Apps greifen auf keine Tabelle direkt zu: Fuer jeden frueheren
+ * Tabellenzugriff gibt es eine RPC (NATIVE_RPCS), TABELLEN und EINGEBETTET
+ * sind deshalb leer. Kommt ein direkter Zugriff dazu, steht er dort mit
+ * Vorschlag.
  *
  * Neu erzeugen mit: pnpm --filter @tcm/core build:app-api
  */
@@ -20,85 +27,103 @@ import ts from "typescript";
 // Was die App benutzt
 // ---------------------------------------------------------------------------
 
-/** Wo die fruehere Expo-App eine RPC aufrief: Datei unter apps/mobile/src/lib und Funktion. */
-export const RPCS: Record<string, string[]> = {
-  booking_settings: ["daten.ts ladeBuchungseinstellungen"],
-  cancel_booking: ["daten.ts storniereBuchung", "daten.ts hebeSperreAuf"],
-  cancel_series_occurrence: ["daten.ts sageSerienterminAb"],
-  complete_onboarding: ["daten.ts schliesseOnboardingAb"],
-  court_overview: ["verwaltung/plaetze.ts ladePlaetze"],
-  create_blocking: ["daten.ts sperreStunde", "verwaltung/plaetze.ts sperre"],
-  create_booking: ["daten.ts bucheplatz"],
-  create_my_sepa_mandate: ["daten.ts erteileMandat"],
-  create_series: ["verwaltung/plaetze.ts legeSerieAn"],
-  day_schedule: ["daten.ts ladeTagesplan", "verwaltung/plaetze.ts ladePlaetze"],
-  drink_menu: ["daten.ts ladeGetraenkekarte"],
-  end_series: ["verwaltung/plaetze.ts beendeSerie"],
-  event_abmelden: ["daten.ts meldeVonVeranstaltungAb"],
-  event_anmelden: ["daten.ts meldeZuVeranstaltungAn"],
-  event_anmeldung_aendern: ["daten.ts aendereVeranstaltungsAnmeldung"],
-  event_mein_wartelistenplatz: ["daten.ts ladeVeranstaltung"],
-  events_fuer_mitglied: ["daten.ts ladeVeranstaltungen", "daten.ts ladeVeranstaltung"],
-  join_booking: ["daten.ts spieleMit"],
-  konto_loeschung_beantragen: ["daten.ts beantrageKontoloeschung"],
-  leave_booking: ["daten.ts verlasseBuchung"],
-  mark_notifications_read: ["daten.ts markiereBenachrichtigungenGelesen"],
-  mein_zugang: ["daten.ts ladeZugang"],
-  member_attributes: ["daten.ts ladeMeineMerkmale"],
-  member_directory: ["daten.ts ladeVerzeichnis"],
-  move_booking: ["daten.ts setzeUm"],
-  my_booking_quota: ["daten.ts ladeKontingent"],
-  my_bookings: ["daten.ts ladeMeineBuchungen"],
-  my_charges: ["daten.ts ladeMeineForderungen"],
-  my_drink_purchases: ["daten.ts ladeEigeneGetraenke"],
-  my_notifications: ["daten.ts ladeBenachrichtigungen"],
-  my_onboarding: ["daten.ts ladeOnboarding"],
-  my_unread_notification_count: ["daten.ts zaehleUngelesen"],
-  my_work_duty: ["daten.ts ladeArbeitsdienst"],
-  onboarding_accept_documents: ["daten.ts akzeptiereDokumente"],
-  onboarding_save_guardian: ["daten.ts speichereErziehungsberechtigte"],
-  onboarding_save_notfallkontakt: ["daten.ts speichereOnboardingNotfallkontakt"],
-  onboarding_save_stammdaten: ["daten.ts speichereOnboardingStammdaten"],
-  open_matches: ["daten.ts ladeOffeneSpiele"],
-  preview_series: ["verwaltung/plaetze.ts vorschauSerie"],
-  record_drink_purchase: ["daten.ts bucheGetraenk"],
-  register_push_token: ["push.ts registriereGeraet"],
-  remove_member_attribute: ["daten.ts entferneMerkmal"],
-  remove_push_token: ["push.ts meldeGeraetAb"],
-  save_my_tennis: ["daten.ts speichereTennis"],
-  series_overview: ["verwaltung/plaetze.ts ladePlaetze"],
-  set_member_attribute: ["daten.ts setzeMerkmal"],
-  set_partner_wanted: ["daten.ts sucheMitspieler"],
-  update_blocking: ["daten.ts aendereSperre"],
-  update_booking_players: ["daten.ts aendereMitspieler"],
-  update_series: ["verwaltung/plaetze.ts aendereSerie"],
-  void_drink_purchase: ["daten.ts storniereGetraenk"],
+/** Bereiche der App, in denen eine RPC vorkommt. */
+export const BEREICHE = [
+  "Start", "Onboarding", "Plätze", "Getränke", "Veranstaltungen", "Nachrichten", "Konto", "Verwaltung Plätze",
+] as const;
+export type Bereich = (typeof BEREICHE)[number];
+
+/**
+ * Die RPCs der Apps und wo sie vorkommen. Grundlage ist die Liste der
+ * frueheren Expo-App, je alte RPC der neue Name (docs/umbau/funktionen.md).
+ */
+export const RPCS: Record<string, Bereich[]> = {
+  anmeldung_aendern: ["Veranstaltungen"],
+  benachrichtigungen_gelesen: ["Nachrichten"],
+  buchung_anlegen: ["Plätze"],
+  buchung_austragen: ["Plätze"],
+  buchung_mitspielen: ["Plätze"],
+  buchung_mitspieler_setzen: ["Plätze"],
+  buchung_stornieren: ["Plätze"],
+  buchung_suche_setzen: ["Plätze"],
+  buchung_umsetzen: ["Plätze"],
+  buchungsregeln: ["Plätze"],
+  entnahme_buchen: ["Getränke"],
+  entnahme_stornieren: ["Getränke"],
+  getraenkekarte: ["Getränke"],
+  kinderzugang_pausieren: ["Konto"],
+  konto_loeschen: ["Konto"],
+  konto_loeschen_pruefen: ["Konto"],
+  kuendigen: ["Konto"],
+  kuendigung_zuruecknehmen: ["Konto"],
+  mandat_erteilen: ["Onboarding", "Konto"],
+  mandat_vorschau: ["Onboarding", "Konto"],
+  mein_arbeitsdienst: ["Konto"],
+  mein_beitrag: ["Konto"],
+  mein_kontingent: ["Plätze"],
+  mein_onboarding: ["Onboarding"],
+  mein_wartelistenplatz: ["Veranstaltungen"],
+  meine_arbeitsstunden: ["Konto"],
+  meine_benachrichtigungen: ["Nachrichten"],
+  meine_buchungen: ["Plätze"],
+  meine_entnahmen: ["Getränke"],
+  meine_forderungen: ["Konto"],
+  meine_getraenke_summe: ["Getränke"],
+  meine_lastschriften: ["Konto"],
+  meine_merkmale: ["Konto"],
+  meine_ungelesenen: ["Start", "Nachrichten"],
+  meine_zustimmungen: ["Konto"],
+  merkmal_entfernen: ["Konto"],
+  merkmal_setzen: ["Konto"],
+  offene_spiele: ["Plätze"],
+  onboarding_abschliessen: ["Onboarding"],
+  onboarding_stammdaten_speichern: ["Onboarding"],
+  person_aendern: ["Onboarding", "Konto"],
+  plaetze_uebersicht: ["Verwaltung Plätze"],
+  push_geraet_abmelden: ["Konto"],
+  push_geraet_anmelden: ["Start"],
+  rechtstexte_zustimmen: ["Onboarding"],
+  serie_aendern: ["Verwaltung Plätze"],
+  serie_anlegen: ["Verwaltung Plätze"],
+  serie_beenden: ["Verwaltung Plätze"],
+  serie_vorschau: ["Verwaltung Plätze"],
+  serien_uebersicht: ["Verwaltung Plätze"],
+  serientermin_absagen: ["Verwaltung Plätze"],
+  sperrung_aendern: ["Plätze", "Verwaltung Plätze"],
+  sperrung_anlegen: ["Plätze", "Verwaltung Plätze"],
+  sperrung_aufheben: ["Plätze", "Verwaltung Plätze"],
+  tagesplan: ["Plätze", "Verwaltung Plätze"],
+  veranstaltung_abmelden: ["Veranstaltungen"],
+  veranstaltung_anmelden: ["Veranstaltungen"],
+  veranstaltungen_fuer_mich: ["Veranstaltungen"],
+  verzeichnis: ["Plätze"],
 };
 
 /**
- * RPCs, die nur die nativen Apps brauchen: der Ersatz fuer die direkten
- * Tabellenzugriffe (TABELLEN, ersatz). Die fruehere Expo-App rief sie nicht
- * auf, sie stehen deshalb nicht in RPCS. Je RPC ein Satz, wofuer sie da ist.
+ * RPCs, die die frueheren direkten Tabellenzugriffe der Expo-App ersetzen
+ * (booking_types, courts, members, member_roles, memberships, push_tokens,
+ * sepa_mandates, settings, charges). Je RPC ein Satz, wofuer sie da ist.
+ * Die Zugriffe auf settings und charges sind ganz in andere RPCs
+ * aufgegangen: das Stornofenster als stornierbar_bis je Zeile in
+ * meine_entnahmen, die eigene Forderung als meine_forderung_id und
+ * meine_forderung_stand in veranstaltungen_fuer_mich.
  */
 export const NATIVE_RPCS: Record<string, string> = {
-  booking_types_aktiv: "Aktive Buchungsarten (p_applies_to = booking) bzw. Sperrarten (blocking), nach sort_order.",
-  courts_aktiv: "Aktive Plaetze mit id, name, short_name, position, nach position.",
-  drink_void_window_minutes: "Stornofenster der Getraenke in Minuten (15, wenn die Einstellung fehlt); ohne Zugang null.",
+  belegungsarten_aktiv:
+    "Aktive Buchungsarten bzw. Sperrarten mit Dauer und Spielerzahlen, nach Reihenfolge (ersetzt booking_types).",
   ich:
-    "Eine Zeile: member_id, Name, Rollen, admin (Vorstand, App Admin), platz_rechte (dazu Platzwart), " +
-    "kiosk und zugang/grund/onboarding_offen wie mein_zugang. Ohne Zugang Id, Name und Rechte leer.",
-  mein_mandat: "Das neueste aktive eigene SEPA-Mandat mit Kontoinhaber, Bank und den letzten vier Stellen der IBAN.",
+    "Wer angemeldet ist: Person, Name, Rollen, volle Rechte, Platzrechte, Theke, Zugang und Grund, " +
+    "die Personen fuer den Umschalter (ersetzt members, member_roles und mein_zugang).",
+  mein_mandat: "Das gueltige eigene SEPA-Mandat mit Kontoinhaber, Bank und den letzten Stellen der IBAN (ersetzt sepa_mandates).",
   mein_profil:
-    "Stammdaten, Notfallkontakt, Mitgliedsnummer und Mitglied seit, Mannschaft und Mannschaftsfuehrer in einer Zeile.",
-  push_token_aktiv: "Ist diese Marke fuer mich angemeldet und nicht stillgelegt?",
-  save_my_notfallkontakt: "Notfallkontakt als Ganzes ersetzen; leere Texte werden null.",
-  save_my_profile:
-    "Die acht Stammdatenfelder speichern: null heisst unveraendert, ein leerer Text leert. " +
-    "Laeuft ueber Policy members_update_own, Spalten-Grant und guard_member_self_update.",
+    "Stammdaten, Notfallkontakt, Tennisangaben und die Mitgliedschaft der betroffenen Person " +
+    "(ersetzt members und memberships; geaendert wird ueber person_aendern).",
+  plaetze_aktiv: "Aktive Plaetze mit Namen und Reihenfolge (ersetzt courts).",
+  push_geraet_aktiv: "Ist dieses Geraet fuer mich angemeldet und nicht stillgelegt? (ersetzt push_tokens)",
 };
 
 export interface Tabellenzugriff {
-  /** Datei unter apps/mobile/src/lib (fruehere Expo-App) und Funktion */
+  /** Bereich der App */
   wo: string;
   art: "select" | "update";
   /** Gelesene bzw. geschriebene Spalten, wie im Aufruf; "teams(name)" ist ein eingebetteter Fremdschluessel */
@@ -118,217 +143,72 @@ export interface Tabelle {
   ersatz: string[];
 }
 
-export const TABELLEN: Record<string, Tabelle> = {
-  booking_types: {
-    zugriffe: [
-      {
-        wo: "daten.ts ladeBuchungsarten",
-        art: "select",
-        spalten: ["code", "name", "duration_minutes", "requires_partner", "min_players", "max_players"],
-        filter: ["active=eq.true", "applies_to=eq.booking"],
-        sortierung: "sort_order",
-      },
-      {
-        wo: "daten.ts ladeBlockungsarten",
-        art: "select",
-        spalten: ["code", "name"],
-        filter: ["active=eq.true", "applies_to=eq.blocking"],
-        sortierung: "sort_order",
-      },
-      {
-        wo: "verwaltung/plaetze.ts ladePlaetze",
-        art: "select",
-        spalten: ["code", "name", "applies_to", "active"],
-        filter: [],
-        sortierung: "sort_order",
-      },
-    ],
-    vorschlag:
-      "RPC booking_types_aktiv(p_applies_to) mit code, name, Dauer und Spielerzahlen; " +
-      "oder in booking_settings mitliefern, die der Plan ohnehin laedt.",
-    ersatz: ["booking_types_aktiv"],
-  },
-  charges: {
-    zugriffe: [
-      {
-        wo: "daten.ts ladeVeranstaltung",
-        art: "select",
-        spalten: ["amount_cents", "status"],
-        filter: ["event_id=eq.<event>", "member_id=eq.<ich>", "status=neq.waived"],
-        einzeln: true,
-      },
-    ],
-    vorschlag:
-      "Als Spalten meine_forderung_cents und meine_forderung_status in events_fuer_mitglied; " +
-      "dann entfaellt auch die Abfrage der eigenen Mitglieds-Id davor.",
-    ersatz: ["events_fuer_mitglied"],
-  },
-  courts: {
-    zugriffe: [
-      {
-        wo: "daten.ts ladePlaetze",
-        art: "select",
-        spalten: ["id", "name", "short_name"],
-        filter: ["active=eq.true"],
-        sortierung: "position",
-      },
-    ],
-    vorschlag: "RPC courts_aktiv() oder View courts_app (id, name, short_name, position), nur aktive Plaetze.",
-    ersatz: ["courts_aktiv"],
-  },
-  member_roles: {
-    zugriffe: [
-      {
-        wo: "daten.ts ladeIchSelbst",
-        art: "select",
-        spalten: ["role"],
-        filter: ["member_id=eq.<ich>"],
-      },
-    ],
-    vorschlag:
-      "RPC ich() mit member_id, Name, Rollen und den abgeleiteten Rechten (admin, platz_rechte) - " +
-      "ersetzt zusammen mit members drei Abfragen beim Start.",
-    ersatz: ["ich"],
-  },
-  members: {
-    zugriffe: [
-      {
-        wo: "daten.ts ladeIchSelbst",
-        art: "select",
-        spalten: ["id"],
-        filter: ["auth_user_id=eq.<auth.uid>"],
-        einzeln: true,
-      },
-      {
-        wo: "daten.ts ladeVeranstaltung",
-        art: "select",
-        spalten: ["id"],
-        filter: ["auth_user_id=eq.<auth.uid>"],
-        einzeln: true,
-      },
-      {
-        wo: "daten.ts ladeMeinenNamen",
-        art: "select",
-        spalten: ["first_name", "last_name"],
-        filter: ["id=eq.<ich>"],
-        einzeln: true,
-      },
-      {
-        wo: "daten.ts ladeMeineStammdaten",
-        art: "select",
-        spalten: [
-          "first_name", "last_name", "title", "phone", "mobile", "street", "postcode", "city",
-          "emergency_contact_name", "emergency_contact_phone", "emergency_contact_relation",
-        ],
-        filter: ["id=eq.<ich>"],
-        einzeln: true,
-      },
-      {
-        wo: "daten.ts ladeMeineMannschaft",
-        art: "select",
-        spalten: ["is_team_captain", "teams(name)"],
-        filter: ["id=eq.<ich>"],
-        einzeln: true,
-      },
-      {
-        wo: "daten.ts speichereStammdaten",
-        art: "update",
-        spalten: ["first_name", "last_name", "title", "phone", "mobile", "street", "postcode", "city"],
-        filter: ["id=eq.<ich>"],
-      },
-      {
-        wo: "daten.ts speichereNotfallkontakt",
-        art: "update",
-        spalten: ["emergency_contact_name", "emergency_contact_phone", "emergency_contact_relation"],
-        filter: ["id=eq.<ich>"],
-      },
-    ],
-    vorschlag:
-      "Lesen: RPC mein_profil() mit Stammdaten, Notfallkontakt und Mannschaft in einem Zug. " +
-      "Schreiben: RPC save_my_profile(...) und save_my_notfallkontakt(...), die nur geaenderte Felder " +
-      "uebernehmen - heute erledigen das Policy, Spalten-Grant und Trigger guard_member_self_update.",
-    ersatz: ["ich", "mein_profil", "save_my_profile", "save_my_notfallkontakt"],
-  },
-  memberships: {
-    zugriffe: [
-      {
-        wo: "daten.ts ladeMeineMitgliedschaft",
-        art: "select",
-        spalten: ["number", "started_on"],
-        filter: ["member_id=eq.<ich>", "status=eq.active"],
-        sortierung: "started_on.desc",
-        limit: 1,
-        einzeln: true,
-      },
-    ],
-    vorschlag: "In mein_profil() mitliefern (Mitgliedsnummer, Mitglied seit).",
-    ersatz: ["mein_profil"],
-  },
-  push_tokens: {
-    zugriffe: [
-      {
-        wo: "push.ts istAngemeldet",
-        art: "select",
-        spalten: ["id"],
-        filter: ["token=eq.<token>", "disabled_at=is.null"],
-        einzeln: true,
-      },
-    ],
-    vorschlag:
-      "RPC push_token_aktiv(p_token) -> boolean; gehoert ohnehin zum Umbau auf APNs/FCM " +
-      "(Spalte provider, siehe native-apps.md, Phase A).",
-    ersatz: ["push_token_aktiv"],
-  },
-  sepa_mandates: {
-    zugriffe: [
-      {
-        wo: "daten.ts ladeMeinMandat",
-        art: "select",
-        spalten: ["reference", "signed_on", "status", "bank_accounts(holder, bank_name, iban_last4)"],
-        filter: ["member_id=eq.<ich>", "status=eq.active"],
-        sortierung: "signed_on.desc",
-        limit: 1,
-        einzeln: true,
-      },
-    ],
-    vorschlag: "RPC mein_mandat() mit Referenz, Datum, Kontoinhaber, Bank und den letzten vier Stellen der IBAN.",
-    ersatz: ["mein_mandat"],
-  },
-  settings: {
-    zugriffe: [
-      {
-        wo: "daten.ts ladeStornoFenster",
-        art: "select",
-        spalten: ["key", "value"],
-        filter: ["key=eq.drinks.void_window_minutes"],
-        einzeln: true,
-      },
-      {
-        wo: "verwaltung/gemeinsam.ts ladeEinstellungen",
-        art: "select",
-        spalten: ["key", "value", "value_type", "label", "description", "updated_at"],
-        filter: [],
-        sortierung: "key",
-      },
-    ],
-    vorschlag:
-      "Das Stornofenster in drink_menu oder booking_settings mitliefern; Oeffnung und Schluss " +
-      "kommen schon aus booking_settings. Die Verwaltung braucht dann keine eigene Abfrage mehr.",
-    ersatz: ["drink_void_window_minutes", "booking_settings"],
-  },
-};
+export const TABELLEN: Record<string, Tabelle> = {};
 
 /** Ueber Fremdschluessel mitgelesene Tabellen (select mit "tabelle(spalten)") */
-export const EINGEBETTET = ["teams", "bank_accounts"] as const;
+export const EINGEBETTET: readonly string[] = [];
 
-export const REALTIME = [
+/**
+ * Der Kopf x-tcm-person: Mit ihm handelt ein Elternteil fuer ein vertretenes
+ * Kind (private.betroffene_person). Gesetzt wird er, solange im Umschalter
+ * ein Kind gewaehlt ist; ich() laeuft immer ohne ihn. Ein Kopf mit einer
+ * Person, fuer die man nicht handeln darf, endet mit einem Fehler, nie mit
+ * einem stillen Rueckfall auf die eigene Person.
+ */
+export const KOPF = {
+  name: "x-tcm-person",
+  wert: "uuid einer Person aus ich().personen mit art vertretung",
+  wer: "Die App, solange im Umschalter ein Kind gewaehlt ist",
+  wirkt: [
+    "anmeldung_aendern", "buchung_anlegen", "buchung_austragen", "buchung_mitspielen", "buchung_mitspieler_setzen",
+    "buchung_stornieren", "buchung_suche_setzen", "entnahme_buchen", "entnahme_stornieren", "konto_loeschen",
+    "konto_loeschen_pruefen", "kuendigen", "kuendigung_zuruecknehmen", "mein_arbeitsdienst", "mein_beitrag", "mein_kontingent", "mein_onboarding", "mein_profil",
+    "mein_wartelistenplatz", "meine_arbeitsstunden", "meine_buchungen", "meine_entnahmen", "meine_forderungen",
+    "meine_getraenke_summe", "meine_zustimmungen",
+    "meine_merkmale", "merkmal_entfernen", "merkmal_setzen", "offene_spiele", "onboarding_abschliessen",
+    "onboarding_stammdaten_speichern", "person_aendern", "rechtstexte_zustimmen", "tagesplan",
+    "veranstaltung_abmelden", "veranstaltung_anmelden", "veranstaltungen_fuer_mich",
+  ],
+  abrechnung:
+    "mein_beitrag und meine_forderungen lesen den Kopf ueber private.abrechnung_fuer: ausser den vertretenen " +
+    "Personen auch die, fuer die man zahlt (ich().personen mit art zahler; im Kern abrechnungKopf).",
+  ohne:
+    "Alle anderen RPCs lesen nur die handelnde Person. mandat_erteilen lehnt den Kopf ab " +
+    "(Fuer Kinder zahlt der Elternteil ueber sein eigenes Mandat). kinderzugang_pausieren nimmt das Kind " +
+    "als Parameter p_person_id und laeuft ohne Kopf.",
+};
+
+/** Edge Functions, die die Apps aufrufen (POST mit dem Token des Nutzers). */
+export const FUNCTIONS = [
   {
-    wo: "app/(tabs)/plaetze/index.tsx",
+    name: "member-login",
+    aktion: "kind_einladen",
+    koerper: { aktion: "kind_einladen", personId: "uuid" },
+    wo: "Konto",
+    zweck:
+      "Ein Elternteil laedt sein minderjaehriges Kind ein: Konto anlegen, Einladung schicken, Versand im " +
+      "Protokoll. Antwort { ok, meldung }; 403 ohne Vertretung, 400 mit dem Grund (etwa schon Zugang).",
+  },
+];
+
+export interface RealtimeKanal {
+  wo: string;
+  kanal: string;
+  art: string;
+  event: string;
+  schema: string;
+  tabelle: string;
+  zweck: string;
+}
+
+export const REALTIME: RealtimeKanal[] = [
+  {
+    wo: "Plätze",
     kanal: "plan-<datum>",
     art: "postgres_changes",
     event: "*",
     schema: "public",
-    tabelle: "bookings",
+    tabelle: "belegungen",
     zweck:
       "Belegungsplan neu laden, hoechstens einmal pro Sekunde; beim Zurueckkehren in die App " +
       "wird ohnehin neu geladen, weil der Kanal im Schlaf nichts sieht.",
@@ -336,28 +216,27 @@ export const REALTIME = [
 ];
 
 export const AUTH = [
-  { aufruf: "signInWithPassword", wo: "daten.ts anmelden", zweck: "Anmelden mit E-Mail und Passwort" },
-  { aufruf: "signOut", wo: "daten.ts abmelden", zweck: "Abmelden" },
+  { aufruf: "signInWithPassword", wo: "Anmeldung", zweck: "Anmelden mit E-Mail und Passwort" },
+  { aufruf: "signOut", wo: "Konto", zweck: "Abmelden" },
   {
     aufruf: "signOut({ scope: 'local' })",
-    wo: "app/passwort-setzen.tsx",
+    wo: "Passwort setzen",
     zweck: "Alte Sitzung verwerfen, bevor ein Passwort-Link eingeloest wird",
   },
-  { aufruf: "resetPasswordForEmail", wo: "daten.ts passwortLinkAnfordern", zweck: "Passwort-Link anfordern" },
-  { aufruf: "updateUser({ password })", wo: "daten.ts passwortSetzen", zweck: "Neues Passwort setzen" },
+  { aufruf: "resetPasswordForEmail", wo: "Anmeldung", zweck: "Passwort-Link anfordern" },
+  { aufruf: "updateUser({ password })", wo: "Passwort setzen", zweck: "Neues Passwort setzen" },
   {
     aufruf: "verifyOtp({ token_hash, type })",
-    wo: "app/passwort-setzen.tsx",
+    wo: "Passwort setzen",
     zweck: "Link aus der Mail (Einladung, Wiederherstellung) mit token_hash einloesen",
   },
   {
     aufruf: "setSession({ access_token, refresh_token })",
-    wo: "app/passwort-setzen.tsx",
+    wo: "Passwort setzen",
     zweck: "Link im alten Format mit Tokens im Fragment einloesen",
   },
-  { aufruf: "getSession", wo: "app/index.tsx, app/passwort-setzen.tsx", zweck: "Gibt es eine Sitzung?" },
-  { aufruf: "onAuthStateChange", wo: "app/index.tsx", zweck: "Weiche bei An- und Abmelden" },
-  { aufruf: "getUser", wo: "daten.ts ladeIchSelbst, ladeVeranstaltung", zweck: "auth.uid fuer members.auth_user_id" },
+  { aufruf: "getSession", wo: "Start, Passwort setzen", zweck: "Gibt es eine Sitzung?" },
+  { aufruf: "onAuthStateChange", wo: "Start", zweck: "Weiche bei An- und Abmelden" },
 ];
 
 // ---------------------------------------------------------------------------
@@ -538,17 +417,20 @@ export function appApi(databaseTypes: string): unknown {
     $kommentar:
       "ERZEUGT von packages/core/scripts/app-api.ts aus packages/core/src/database.types.ts - " +
       "NICHT VON HAND AENDERN. Neu erzeugen mit: pnpm --filter @tcm/core build:app-api. " +
-      "Lesefassung mit Fehlertexten: docs/native/app-api.md",
+      "Lesefassung mit Fehlertexten: docs/native/app-api.md. " +
+      "Die Apps greifen auf keine Tabelle direkt zu; tabellen und eingebettet sind deshalb leer.",
     typen:
       "Einfache Typen als Text (string, number, boolean, Json, null, undefined, enum:<name>, auch mit ' | '), " +
       "sonst {liste}, {objekt} oder {oder}. Ein '?' am Feldnamen heisst optional. " +
       "Rueckgabe {liste: {objekt}} ist eine Tabelle (setof), undefined heisst void. " +
-      "rpcs rief die fruehere Expo-App auf (wo: Datei dort), nativ sind die RPCs nur fuer die nativen Apps (Ersatz der Tabellenzugriffe, " +
-      "siehe tabellen.*.ersatz).",
+      "rpcs nennt je RPC die Bereiche der App (genutztIn), nativ die RPCs, die fruehere direkte Tabellenzugriffe ersetzen. " +
+      "kopf beschreibt x-tcm-person, functions die Edge Functions der Apps.",
     rpcs,
     nativ,
     tabellen,
     eingebettet,
+    kopf: KOPF,
+    functions: FUNCTIONS,
     realtime: REALTIME,
     auth: AUTH,
     enums: enumWerte,

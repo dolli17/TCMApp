@@ -1,0 +1,102 @@
+[
+  {
+    "name": "buchung",
+    "input": {
+      "n": {
+        "art": "buchung_eingetragen",
+        "gruppe": "buchung"
+      }
+    },
+    "output": "platz"
+  },
+  {
+    "name": "veranstaltung",
+    "input": {
+      "n": {
+        "art": "veranstaltung_neu",
+        "gruppe": "veranstaltung"
+      }
+    },
+    "output": "glocke"
+  },
+  {
+    "name": "geld",
+    "input": {
+      "n": {
+        "art": "lastschrift_angekuendigt",
+        "gruppe": "geld"
+      }
+    },
+    "output": "geld"
+  },
+  {
+    "name": "mitgliedschaft",
+    "input": {
+      "n": {
+        "art": "antrag_angenommen",
+        "gruppe": "mitgliedschaft"
+      }
+    },
+    "output": "person"
+  },
+  {
+    "name": "verwaltung",
+    "input": {
+      "n": {
+        "art": "antrag_neu",
+        "gruppe": "verwaltung"
+      }
+    },
+    "output": "glocke"
+  },
+  {
+    "name": "buchung storniert",
+    "input": {
+      "n": {
+        "art": "buchung_storniert",
+        "gruppe": "buchung"
+      }
+    },
+    "output": "storno"
+  },
+  {
+    "name": "buchung verdraengt",
+    "input": {
+      "n": {
+        "art": "buchung_verdraengt",
+        "gruppe": "buchung"
+      }
+    },
+    "output": "storno"
+  },
+  {
+    "name": "aus buchung ausgetragen",
+    "input": {
+      "n": {
+        "art": "buchung_ausgetragen",
+        "gruppe": "buchung"
+      }
+    },
+    "output": "storno"
+  },
+  {
+    "name": "veranstaltung abgesagt",
+    "input": {
+      "n": {
+        "art": "veranstaltung_abgesagt",
+        "gruppe": "veranstaltung"
+      }
+    },
+    "output": "storno"
+  },
+  {
+    "name": "unbekannte Gruppe",
+    "input": {
+      "n": {
+        "art": "etwas_neues",
+        "gruppe": "mannschaft"
+      }
+    },
+    "output": "glocke"
+  }
+]

@@ -5,7 +5,7 @@
       "platz": 2,
       "laenge": 3
     },
-    "output": "Platz 2 von 3 auf der Warteliste. Wird ein Platz frei, rückst du bis zum Anmeldeschluss automatisch nach – erst dann entsteht eine Forderung."
+    "output": "Platz 2 von 3 auf der Warteliste. Wird ein Platz frei, rückst du bis zum Anmeldeschluss automatisch nach."
   },
   {
     "name": "ohne Platz",
@@ -13,6 +13,6 @@
       "platz": null,
       "laenge": 0
     },
-    "output": "Du stehst auf der Warteliste. Wird ein Platz frei, rückst du bis zum Anmeldeschluss automatisch nach – erst dann entsteht eine Forderung."
+    "output": "Du stehst auf der Warteliste. Wird ein Platz frei, rückst du bis zum Anmeldeschluss automatisch nach."
   }
 ]

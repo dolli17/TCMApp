@@ -73,12 +73,12 @@ export function PlanAbo({ datum }: { datum: string }) {
       .channel(`plan-${datum}`)
       .on(
         "postgres_changes",
-        { event: "*", schema: "public", table: "bookings" },
+        { event: "*", schema: "public", table: "belegungen" },
         (ereignis) => {
           // Der Filter läuft hier und nicht im Abo: der Zeitraum steckt in
           // einem tstzrange, und darauf kann Realtime nicht filtern.
-          const zeile = (ereignis.new ?? ereignis.old) as { slot?: string } | null;
-          const spanne = zeile?.slot;
+          const zeile = (ereignis.new ?? ereignis.old) as { zeit?: string } | null;
+          const spanne = zeile?.zeit;
           if (typeof spanne === "string" && !spanne.includes(datum)) {
             // Grobe Prüfung: der Bereichstext enthält beide Zeitstempel in
             // UTC. Ein Treffer auf das Datum reicht, um früh auszusteigen;

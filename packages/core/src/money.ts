@@ -17,7 +17,17 @@ export function formatCents(cents: number): string {
   return EUR.format(cents / 100);
 }
 
-/** 1900 -> "19,00" (ohne Waehrungszeichen, z.B. fuer SEPA-XML) */
+/**
+ * 1900 -> "19,00": der Betrag wie formatCents, nur ohne Waehrungszeichen und
+ * ohne Tausenderpunkt. Fuer Eingabefelder und CSV fuer Tabellenprogramme.
+ */
+export function formatCentsZahl(cents: number): string {
+  return ZAHL.format(cents / 100);
+}
+
+const ZAHL = new Intl.NumberFormat("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: false });
+
+/** 1900 -> "19.00" (ohne Waehrungszeichen, mit Punkt, z.B. fuer SEPA-XML) */
 export function centsToAmountString(cents: number): string {
   if (!Number.isInteger(cents)) {
     throw new Error(`Betrag muss ganzzahlig in Cent vorliegen, war: ${cents}`);

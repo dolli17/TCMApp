@@ -5,9 +5,10 @@ import { join, resolve } from "node:path";
 /**
  * Die Edge Functions für den Testlauf bereitstellen (O18).
  *
- * Ohne `member-login` legt die Verwaltung kein Mitglied mehr an: Jedes
- * Mitglied bekommt beim Anlegen seinen Login, und das kann nur die Function.
- * Der Container `supabase_edge_runtime_…` fehlt aber oft:
+ * Ohne `member-login` (den Anmeldedienst) gibt es keine Einladung, kein
+ * Zurücksetzen des Passworts und keinen Stand der Anmeldung in der
+ * Verwaltung (packages/core/src/anmeldedienst.ts). Der Container
+ * `supabase_edge_runtime_…` fehlt aber oft:
  *
  * - Ein beendetes `supabase functions serve` nimmt ihn mit, und
  *   `supabase start` legt ihn bei laufendem Stack nicht neu an.

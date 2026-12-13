@@ -10,9 +10,22 @@
 
 export type Anbieter = "apns" | "fcm";
 
+/** Ein Gerät aus pushes_abholen.geraete. Unbekannte Anbieter bleiben als Text stehen. */
 export interface Geraet {
   token: string;
-  provider: Anbieter | string;
+  anbieter: Anbieter | string;
+}
+
+/** Liest pushes_abholen.geraete. Wirft nie; Einträge ohne Marke fallen weg. */
+export function geraeteLesen(json: unknown): Geraet[] {
+  if (!Array.isArray(json)) return [];
+  return json.flatMap((g) => {
+    if (typeof g !== "object" || g === null) return [];
+    const o = g as Record<string, unknown>;
+    const token = typeof o.token === "string" ? o.token : "";
+    if (!token) return [];
+    return [{ token, anbieter: typeof o.anbieter === "string" ? o.anbieter : "" }];
+  });
 }
 
 /** Eine Nachricht, unabhängig vom Anbieter. */

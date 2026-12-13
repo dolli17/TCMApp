@@ -1,129 +1,153 @@
 # Datenbank-Testsuite
 
-pgTAP-Tests für Constraints, RLS und die Buchungs-RPCs.
+pgTAP-Tests für Tabellen, Rechte und RPCs, aufgebaut im Umbau des Datenmodells
+(`docs/datenmodell-zielbild.md`, Pakete 1 bis 8). Was aus den Tests vor dem
+Umbau geworden ist, steht in `docs/umbau/alte-tests.md`.
 
 ## Ausführen
 
-**Lokal** (braucht Docker):
-
 ```bash
-pnpm db:start          # supabase start
-pnpm db:test           # supabase test db
+pnpm db:start          # lokaler Stack (Docker)
+pnpm db:reset          # Migrationen und seed.sql neu einspielen
+pnpm db:test           # supabase test db supabase/tests/*.sql
 ```
 
-**Gegen ein Remote-Projekt** – die Testfunktionen einmal einspielen, dann:
-
-```sql
-set search_path = extensions, public, tests;
-select * from runtests('tests'::name);
-
--- Nur eine Gruppe:
-select * from runtests('tests'::name, '^test_rpc');
-```
-
-`runtests()` führt jede Testfunktion in einer eigenen Transaktion aus und rollt
-sie danach zurück. Die Tests hinterlassen also keinen Zustand – auch nicht die
-`auth.users`-Einträge, die sie für die Rollentests anlegen.
+`pnpm db:test` nennt nur die Dateien dieser Ebene. Ohne Pfad ginge die CLI
+auch in Unterordner.
 
 ## Aufbau
 
 | Datei | Inhalt |
 |---|---|
-| `01_constraints.sql` | Doppelbuchungsschutz, Intervallform, Mitspieler-Regeln, gesperrte Abrechnungsperioden, Preisbildung, Idempotenz des Beitragslaufs |
-| `02_rls.sql` | Rollentrennung, Eltern sehen das Kind nicht (jeder zahlt selbst), Bankdaten, Kiosk-Abgrenzung, `anon`, Vollständigkeitsprüfung |
-| `03_rpc_bookings.sql` | Das Regelwerk über `create_booking`: Kontingent, Vorlauf, Öffnungszeiten, Zeitraster, Storno |
-| `04_mitglieder.sql` | Selbstpflege-Erlaubnisliste, Änderungsprotokoll, Mitglieder-RPCs |
-| `05_meine_buchungen.sql` | `my_bookings`, `leave_booking` (Austragen storniert die Buchung, erlässt Gastgebühren, eine Nachricht an Bucher und übrige Mitspieler, keine an den Austragenden, unverschickte Eintragen-Nachrichten fallen weg, nach Spielbeginn verboten), Benachrichtigungen |
-| `06_mitspieler_gesucht.sql` | `join_booking`, `set_partner_wanted`, `open_matches`, Gastgebühr |
-| `07_platzverwaltung.sql` | Sperrungen, Serien beenden, Plätze und Buchungsarten |
-| `08_serien_aendern.sql` | `update_series`, `cancel_series_occurrence`, `series_id` im Tagesplan |
-| `09_benachrichtigungs_mails.sql` | Auswahl, Bündelung und Abhaken der Mailbenachrichtigungen |
-| `10_getraenkekarte.sql` | Preise, Preishistorie, Karte pflegen |
-| `11_forderungen.sql` | Beitragslauf, Getränkemonat, Beitragsarten, Forderungen (immer an das Mitglied selbst) |
-| `12_vorabankuendigung.sql` | Frist, Bündelung je Mitglied, Idempotenz der Ankündigung |
-| `13_lastschrift.sql` | Auswahl, Mandat, Bündelung, drei Kinder mit derselben IBAN ergeben drei Lastschriften, Kontoinhaber als Schuldner, Datei und Einreichung |
-| `14_ruecklaeufer.sql` | Rücklastschrift, Wiedervorlage, Abschluss eines Laufs |
-| `15_arbeitsdienst.sql` | Soll-Regeln, Stunden erfassen, Jahresausgleich |
-| `16_benachrichtigungs_pushes.sql` | Push-Marken, Auswahl und Abhaken der Push-Benachrichtigungen |
-| `17_mannschaften.sql` | Mannschaften anlegen, Zuordnung und Mannschaftsführer, Archivierung |
-| `18_rollen.sql` | Vorstand und App Admin mit vollen Rechten, Platzwart ohne volle Rechte, letzte Person mit vollen Rechten, Rollenende bei Login-Entzug und Archiv |
-| `19_doppelbelegung.sql` | Niemand steht zur selben Zeit in zwei Buchungen |
-| `20_platzwart.sql` | Platzrechte (`private.darf_plaetze`): Sperren und Aufheben, Serien, fremde Buchungen; keine Plätze, Arten, Einstellungen, Rollen; Gastgebühr beim Verdrängen durch `create_series` |
-| `23_onboarding.sql` | Pflichtfelder bei Anlage und Antrag, Beitragswahl beim Annehmen, Onboarding-Schritte und ihre Minderjährigen-Regeln, SEPA-Mandat online mit Nachweis, `complete_onboarding`, Sperre über `is_member()` (Admin und Kiosk unberührt), Bestand freigeschaltet |
-| `24_einzug.sql` | Einzug vorbereiten: genau die gewählten Forderungen, angekündigt und im Lauf zum selben Tag; ohne gültiges Mandat keine Ankündigung (Ausnahme); Frist und Rechte; Rückläufer neu angekündigt; Mitglied herausnehmen nur vor der Datei |
-| `25_veranstaltungen.sql` | Anmeldung erzeugt sofort die Forderung (Preis × Personen), passt sich bis zum Anmeldeschluss an, Warteliste ohne Forderung und Nachrücken (wer passt), nach dem Schluss fest und erst dann im Einzug, im Einzug gesperrt, Gebühr ziehen mit, Absage löscht, Mitglieder sehen nur Zahlen, Stunden aus dem Arbeitsdienst genau einmal |
-| `26_veranstaltungen_mitglieder.sql` | Eigener Platz auf der Warteliste in der Reihenfolge des Nachrückens, ohne fremde Anmeldungen |
-| `27_veranstaltungen_nachrichten.sql` | Nachrichten zu Veranstaltungen: Veröffentlichen an alle aktiven Mitglieder genau einmal, Nachrücken mit Betrag, Absage an Angemeldete und Wartende, Verlegen nur bei echter Änderung; Verweis `event_id` in `my_notifications`; Mail- und Push-Arten |
-| `28_veranstaltungen_erinnerung.sql` | Erinnerung zwei Tage vor dem Anmeldeschluss: nur an aktive Mitglieder ohne Anmeldung, genau einmal je Veranstaltung, nicht für Entwürfe, Abgesagtes oder ohne Anmeldung; pg_cron-Job `veranstaltungs-erinnerungen` |
-| `29_zugang_ausgeschiedene.sql` | Zugang endet mit der Mitgliedschaft (`hat_zugang`): Archivierte, Gesperrte und Ausgetretene (nach dem Austrittsdatum) ohne Rechte, bis zum Austrittsdatum alles wie bisher; Archivieren sperrt, erlässt Gastgebühren, gibt Mitspielerplätze frei, meldet von Veranstaltungen und Wartelisten ab, nimmt aus Einzugsentwürfen; Archivierte rücken nicht nach; Rollen enden mit dem Austritt |
-| `31_forderungen_doppelt.sql` | Keine doppelte Belastung (B1, B2): Erlassen und Abhaken nehmen eine Forderung aus dem Einzugsentwurf, nach erzeugter oder eingereichter Datei abgewiesen; die Datei entsteht nicht mit erlassenen Posten und überschreibt sie nicht; Gastgebühr genau einmal, auch angekündigt oder im Einzug; Storno erlässt sie und nimmt sie aus dem Entwurf, in einer Datei bleibt sie stehen; Gastgebühr erst ab Spielbeginn einziehbar |
-| `32_haertung_welle3.sql` | `join_booking`, `update_booking_players` und `leave_booking` sperren die Buchung mit `FOR UPDATE` (B6, geprüft über pgrowlocks in der Testtransaktion; bei `leave_booking` über den Quelltext, weil das Storno eine neue Zeilenversion schreibt); Mandat mit Berliner Datum auch in einer Sitzung hinter UTC (B10); Austritt zu einem künftigen Datum bleibt bis dahin im Verzeichnis und am Kiosk, Archivierte und Gesperrte nicht (B21); `update_member` archiviert nicht und holt nicht aus dem Archiv (B23) |
-| `33_konto_loeschung.sql` | Kontolöschung beantragen (O9): Admins und Vorstand mit Zugang werden benachrichtigt (Mail und Push), höchstens ein Antrag je Mitglied in 24 Stunden, nur mit Zugang, Antrag sichtbar für das Mitglied selbst und den Vorstand |
-| `34_haertung_welle4.sql` | Rechte und Grenzen: Lastschriftdatei je Versuch unter eigenem Pfad, kein Überschreiben (B7); Antragsherkunft aus `x-forwarded-for`, `p_ip` ignoriert (S6); keine `private.*`-Funktion für PUBLIC, auch keine künftige, `authenticated` und `anon` nur, was Policies brauchen (S8); Mitglieder lesen aus `bookings` nur Planspalten und fremde Buchungen bis eine Woche zurück (S15), aus `members` keine Notizen, Admins über `member_notes` (S17); Längengrenzen für Freitext (S21); kein Umhängen eines aktiven fremden Push-Geräts (S26) |
-| `35_haertung_welle5.sql` | Berliner Datum: Getränkepreis ab dem Berliner Heute (B15), keine Funktion, kein Standardwert und keine Prüfung mit `current_date` (B16); neue Erinnerung, wenn der Anmeldeschluss nach hinten rückt (B17); als letzte Person mit vollen Rechten zählt nur, wer sie ausüben kann, `private.aktive_admins_ohne` (S18a); Text einer zugestimmten Rechtstext-Fassung unveränderlich (S23); `reactivate_member` holt Archivierte ohne Zugang und mit offenem Onboarding zurück (B26) |
-| `36_pgtap_luecken.sql` | Direkte Tests für RPCs, die bisher nur nebenbei liefen (T4): Posten aus einem Lastschrift-Entwurf nehmen (`remove_charge_from_debit_batch`), Posten je Lastschrift lesen (`debit_batch_items`), Vorschau des Beitragslaufs (`fee_run_preview`), Veranstaltung veröffentlichen und löschen, `update_membership`, `my_booking_quota`, `remove_push_token`, Selbstpflege nur freigegebener Felder und die Umgehung über `tcm.selbstpflege_rpc` nur innerhalb der Onboarding-RPCs (`guard_member_self_update`) |
-| `37_umlaute.sql` | Umlaute in Texten aus der Datenbank (U21, O13): keine Funktion schreibt ae/oe/ue/ss statt Umlaut oder ß (außerhalb von Kommentaren, Codes und Schlüsseln bleiben), Stichproben für Fehlermeldung, Benachrichtigung, Einstellung, Gastgebühr und Pflichtfeld-Name |
-| `38_verwaltungsprotokoll.sql` | Verwaltungsprotokoll (O27, S29): eigene Buchung, Gastgebühr und Arbeitsstunden ohne Eintrag, dieselbe Aktion eines Admins für andere mit ihm als Urheber, Sperrung immer; Beitragslauf und Serie als Sammeleintrag mit Anzahl und Summe; `tcm.protokoll_sammel` setzen nur die Läufe, `set_config` nicht über die API; Mitglieder sehen keine Einträge, Notizen und Antragsangaben stehen nicht darin, Vereins-IBAN maskiert; `protokoll_zugang` nur für Admins |
-| `39_antrag_bestaetigung.sql` | Mitgliedsantrag mit Bestätigungsmail (S22): unbestätigt für die Verwaltung unsichtbar und ohne Benachrichtigung, nur der Token-Hash gespeichert; Bestätigen einmal, Vorstand erst dann benachrichtigt; Link nach 24 Stunden abgelaufen, Aufräumjob `unbestaetigte-antraege` löscht nur Unbestätigtes; je Adresse ein Antrag, Mail erneut nach 10 Minuten, höchstens 5, Freigabe nach gescheitertem Versand; 10 je Herkunft auch unbestätigt; 50 erfundene Anträge blockieren keinen echten, der globale Deckel zählt nur bestätigte |
-| `40_mein_zugang.sql` | Kein Zugang mehr (B22): `mein_zugang()` meldet Zugang bis zum Austrittstag, danach, archiviert oder gesperrt keinen Zugang mit Grund; Kiosk-Geräte und offene Onboardings fliegen nicht heraus; nur für angemeldete Konten |
-| `41_benachrichtigungen_aufraeumen.sql` | Aufräumjob `alte-benachrichtigungen`: löscht Benachrichtigungen älter als drei Monate, gelesen oder nicht; drei Monate minus ein Tag bleibt, Mitglieder und Buchungen unberührt; Funktion nicht für `authenticated` und `anon` |
-| `43_security_audit.sql` | Security-Audit run-1: Vorabankündigung trotz Flut im ersten Lauf und nie nach Alter verworfen, höchstens 20 je Empfänger und Lauf, Unzustellbares verworfen statt versendet, Rate-Limit und Aufheben bei `update_booking_players`/`create_booking`, fremd Eingetragene kommen per Austragen raus (storniert die Buchung), Nachrücken nur mit Zugang, Sperre und Austritt räumen Wartelisten, 7-Tage-Grenze in `day_schedule`/`open_matches`/`booking_players`, Platzwart nach Spielbeginn |
-| `45_mannschaft_einladen.sql` | Mannschaftsführer lädt ein: RLS von `team_invitations` (Eingeladener, MF der Mannschaft, Admin; Schreiben nur per RPC), nur MF der eigenen aktiven Mannschaft mit Zugang, Einladen/Kandidaten, Annehmen mit Wechsel und Telefon-Zustimmung, MF-Wechselsperre, Ablehnen, Verfall nach 30 Tagen und Erneuern, Zurückziehen, Austragen/Austreten, Telefon nur mit Zustimmung und nur für den MF, Kader-Sortierung, `set_member_team` schließt Einladungen und setzt die Zustimmung zurück, Benachrichtigungen |
-| `46_ungetestete_rpcs.sql` | Funktionen, die bisher kein Test im Normalfall aufrief (gemessen über `pg_stat_user_functions`): Konto stilllegen (`deactivate_bank_account`), Push-Gerät stilllegen und Push freigeben (nur Versanddienst oder Admin), Abmelden durch den Vorstand mit Nachrücken (`event_admin_abmelden`), Soll-Regel entfernen (`remove_work_duty_rule`), Beitragsart stilllegen (`set_fee_type_active`), die alte Antragseinreichung nimmt nichts an; abgeschlossener Abrechnungszeitraum: offen, abgerechnet, Verschieben, Rücknahme per RPC (Herausschieben aus einem geschlossenen Monat als todo, Fehler im Trigger); Lesefunktionen `drink_price_history`, `my_drink_summary`, `work_duty_settlement_preview`, `iban_check_digits` |
-| `48_einzug_automatisch.sql` | Einzug von selbst: nächster Einzugstag mit voller Vorabankündigung, ausgeschaltet nichts, Ankündigen und Anlegen einmal am Tag der Ankündigung (ohne Mandat und Rückläufer bleiben offen), Abschluss nach der Frist für Rückläufer, warten auf Fälligkeit, kein Client löst sie aus |
-| `49_forderungen_stapel_notizen.sql` | Forderungen im Stapel abhaken und erlassen (alles oder nichts, Name in der Meldung, Sammeleintrag, nur Admin, leere Auswahl), Notizen als eigene Einträge (nur Admin, Text nicht im Protokoll, Löschen, Anonymisieren), Zeit der Zeilen aus `members.notes` bei der Übernahme |
+| `01_grundlagen.sql` | Helfer der Suite; RLS und Policy auf allen Tabellen; kein Schreibrecht für Clients auf den sieben Tabellen aus Paket 1; private Funktionen nur, wo Policies sie brauchen; `search_path` überall; `anon` sieht nichts; Einstellungen; Protokoll (Urheber, kein Leereintrag, ohne Notizen, nur volle Rechte, IBAN maskiert); Benachrichtigungen nur für den Empfänger |
+| `02_rechte.sql` | `betroffene_person()` mit dem Kopf `x-tcm-person`; Vertretung bis zum Tag vor dem 18. Geburtstag, beendet, nachgeführt; `ist_mitglied`; `hat_rolle` endet mit der Mitgliedschaft, gilt beim Handeln für das Kind, nicht für Gesperrte; keine überschneidenden Mitgliedschaften; Zahler; was Minderjährige selbst dürfen; Zugang nach dem Austritt; Sichtbarkeit der Tabellen |
+| `03_personen.sql` | RPCs aus Paket 1: `ich`, `mein_profil`, `person_aendern`, `verzeichnis`, die Verwaltung (`personen_uebersicht`, `person_akte`, `person_anlegen`, `person_aendern_verwaltung`, `person_sperren`, `mitgliedschaft_aendern`, `rolle_setzen`) und die RPCs für `member-login`; Regeln der Tabelle `personen`; E-Mail-Adresse aus Supabase Auth |
+| `04_rechtstexte_merkmale_notizen.sql` | Rechtstexte (Fassungen, Schutz einer Fassung mit Zustimmung, Sichtbarkeit, `gilt_fuer`), Zustimmungen (für das Kind durch den Elternteil), Merkmale (Einwilligung nur durch den Elternteil, Wertarten, Verwaltung, Pflege der Arten), Notizen; dazu die Helfer für Paket 2 |
+| `05_antrag.sql` | Mitgliedsantrag: Familie, einzeln entscheiden, bestehende Person, Regeln des Formulars, Grenzen gegen Missbrauch, Bestätigung und 24 Stunden, Spam, Akte mit Dubletten, Antrag aus dem Konto (geht einem unbestätigten Formularantrag vor), Wiedereintritt, Zurückziehen, Aufräumen alter Anträge, `zugang_protokollieren` |
+| `06_onboarding.sql` | Schritte des Onboardings, Abschluss für sich und das Kind, fehlende Stammdaten, `ich()` mit `onboarding_offen`, Zugang für das Kind, Vertretung durch die Verwaltung, 18. Geburtstag |
+| `07_lebenslauf.sql` | Kündigung, Beenden durch den Vorstand, Austritt, Konto löschen (Hindernisse, Anonymisierung, Verwaltung, Kind, Gesperrte), Erinnerung an ungenutzte Konten, Wiedereintritt ohne alte Rollen |
+| `08_beitraege.sql` | Beitragsarten (Stammdaten, Nachfolge, Pflege, stilllegen), Preise mit Sperre, Staffel, Übersicht, Zuordnung (erste, Wechsel zum 01.01., Korrektur, entfernen), eine Art je Zeitraum, doppelte Forderung, `mein_beitrag`, Beitragsart im Antrag, Lesen und Schreiben aller Tabellen des Pakets, jede RPC nur mit vollen Rechten; dazu die Helfer für Paket 3 |
+| `09_beitragsgemeinschaft_schluessel.sql` | Paar bilden und auflösen, Austritt eines Partners zum 30.06. und zum 31.12., Schlüssel mit Pfand (ja, nein, bezahlt, Austritt, abhaken) |
+| `10_beitragslauf.sql` | Beiträge nachziehen: je Mitgliedschaft eine Forderung, Neueintritt, Staffel und Rundung, Preis 0, fehlender Preis, Wechsel, Laufzeit, Alter mit Nachricht ab dem 01.12., Vorschau gleich Lauf, Sammeleintrag, Nachricht am 01.01., Cron |
+| `11_mandate.sql` | IBAN prüfen, Mandat vorschauen, erteilen (abgewiesene Fälle), ersetzen, Zahlen beenden, erfassen, widerrufen, sperren und entsperren, Bankverbindung und Mandat unveränderlich, `zahler_setzen`, `braucht_mandat`, `mein_mandat`, die IBAN liest niemand direkt, Protokoll ohne IBAN; dazu die Helfer für Paket 4 |
+| `12_forderungen_zahlungen.sql` | Stand ohne Lastschrift, Zahlungen nur anlegen, keine Teilzahlung, Zahlung, Erlass und Storno von Hand je Stand, Stapel alles oder nichts, Forderung anlegen, Zahlung zurücknehmen, Lesen, Protokoll, nur volle Rechte |
+| `13_einzug.sql` | Bankarbeitstage, Einzug anlegen und ankündigen (Mindestbetrag, Mandat, Zahler, eine lebende Lastschrift je Forderung), Stände schalten, Datei erzeugen, vermerken, verwerfen, einreichen, abbrechen, abgelehnt, Von Hand im Entwurf und nach der Datei, Mandat ersetzen oder sperren mit geplanten Lastschriften, Bucket `sepa`, Lesen und Rechte |
+| `14_rueckgaben_laeufe.sql` | Rückgabe mit allen Folgen vor und nach „eingezogen“, Gebühr und Sperre, Klärung auflösen, Rückläufer im nächsten Einzug, eingezogen nach fünf Bankarbeitstagen, Erlöschen, Monatslauf, Lese-RPCs für Zahler und Verwaltung, Rechte der Läufe, Ergänzungen an Onboarding, Konto löschen, `ich` und `beitraege_vorschau` |
+| `15_plaetze.sql` | Stammdaten der Arten und Einstellungen, keine Überschneidung auch als Tabellenbesitzer, Sorte der Art, Regeln der Belegung und der Mitspieler, Lesen und Schreiben der fünf Tabellen, Sichtbarkeit nach sieben Tagen und Spalten für Mitglieder, Plätze und Arten pflegen (nur volle Rechte), `plaetze_aktiv`, `belegungsarten_aktiv`, `belegung_text`, `belegung_melden`; dazu die Helfer für Paket 5 |
+| `16_buchungen.sql` | Anlegen mit allen Prüfungen (Zeit, Kontingent, Platz belegt oder stillgelegt, Mitspieler Mitglied und einmalig, `p_sucht` leer, Mengengrenze), Buchen und Stornieren für ein Kind, Stornieren und Austragen mit Nachrichten, Sperre der Zeile, `meine_buchungen`, `tagesplan`, Protokoll, Onboarding, `anon` und Theke |
+| `17_mitspieler_suche.sql` | Mitspielen, Suche ein und aus (Mindestbesetzung), `offene_spiele`, Suchfilter nach LK und Damen/Herren, Besetzung ändern (auch nach Spielbeginn), Mengengrenze der Besetzung, „spielt schon“ |
+| `18_platzverwaltung.sql` | Rechte der Platzverwaltung, Sperrungen anlegen, ändern und aufheben, Verdrängen (ein Wortlaut, Suche endet, Gastgebühr), Sperrung über schon Gespieltes, Serien mit Vorschau, Ändern, Beenden und Absagen (nur Termine, die noch nicht begonnen haben), Umsetzen, `plaetze_uebersicht`, Protokoll, Austritt |
+| `19_gastgebuehr.sql` | Gastgebühr erst mit Spielbeginn durch den Lauf, je Gast eine, einmal je Buchung, Zahler bei Kindern und Mitgliedschaft vom Spieltag, Berichtigung nur mit vollen Rechten, im Einzug, bezahlt und erlassen, Gebühr 0 |
+| `20_getraenkekarte.sql` | Preise (eingefroren, nicht rückwirkend, geplant, Berliner Datum, zurücknehmen, Verlauf), Karte (aktiv mit Preis, stillgelegt, offenes Onboarding, Theke), Lesen und Schreiben der vier Tabellen, `getraenk_speichern` (Kategorie bleibt, doppelter Name, ohne Preis), Sortieren, Übersicht, jede RPC der Verwaltung nur mit vollen Rechten; dazu die Helfer für Paket 6 |
+| `21_entnahmen.sql` | Buchen mit jeder Prüfung, Regeln der Tabelle, selbst nur als Mitglied, Elternteil für Kind, Kind ohne Erlaubnis, Theke und Verwaltung buchen für andere, Storno je Rolle mit Fenster, Fenster 0 und fehlender Einstellung, Sperre von Monat und Zeile, Protokoll, `meine_entnahmen` und `meine_getraenke_summe`, Lesen, Sperre des abgerechneten Monats (auch Verschieben heraus) |
+| `22_getraenkemonat.sql` | Abrechnung des Getränkemonats (eine Forderung je Person, Sammeleintrag, Sperre), einmal je Monat auch nach Erlass und Storno, Nachholen, nur Stornierte, Ausgetretene und Gesperrte, ein Monat scheitert, Monatslauf mit Lastschrift, `entnahmen_zur_forderung`, `getraenkemonate`, Konto löschen, Rechte |
+| `23_veranstaltungen.sql` | Stammdaten und Regeln der Tabellen, Speichern mit allen Prüfungen (auch nach dem Schluss), Veröffentlichen, Absagen, Löschen, Anmelden mit Gruppe und Warteliste, Ändern, Abmelden, Nachrücken nur für Mitglieder, `mein_wartelistenplatz`, Rundnachrichten (Empfänger, keine Doppel), Erinnerung (auch wann nicht und wann zurückgesetzt), Entwurf, eigene Forderung in `veranstaltungen_fuer_mich`, Verwaltung der Anmeldungen, „nachgerückt“ nur beim echten Nachrücken, Protokoll, Rechte; dazu die Helfer für Paket 7 |
+| `24_veranstaltungsgebuehr.sql` | Gebühr erst mit dem Schluss durch den Lauf, keine davor, eine je Anmeldung, Abmelden und Ändern danach (bezahlt, erlassen, in der Bankdatei), Absage mit Sammelnachricht, Lauf ohne Gebühr (fasst nichts an), Gebühr steht fest (auch vor dem Lauf und ohne Gebühr), bezahlt nur mit dem Unterschied (Nachtrag, Erstatten), Abmelden zwischen Schluss und Lauf |
+| `25_arbeitsdienst.sql` | Soll (Regel, erstes Jahr, Wiedereintritt, Wechsel, ohne Regel) und Ist, Einsatz bestätigen, berichtigen, zurücknehmen und nachtragen (eigene Stunden im Protokoll), Pflichtstunden in `beitragsarten_uebersicht`, abgewiesene Fälle, Abmelden mit bestätigten Stunden, Stunden ohne Einsatz, Regeln, Abrechnung (ausgetreten, gesperrt, erfüllt, Sammeleintrag, zweiter Lauf), Sperre nach der Abrechnung, `mein_arbeitsdienst` und `meine_arbeitsstunden`, Austritt meldet ab (auch zwischen Schluss und Lauf), Konto löschen, Verschieben nach der Abrechnung, Sperre des Jahres, Rechte und Sichtbarkeit, Lesen der Tabellen mit `x-tcm-person` |
+| `26_theke.sql` | Thekengeräte anlegen, stilllegen und auflisten, `ist_theke` nur mit aktivem Gerät, `ich` und Melden an der Theke, Rechte, Buchen und Stornieren mit dem Gerät an der Entnahme, was die Theke liest (Verzeichnis auch mit künftigem Austritt, keine Personen, Mitgliedschaften, Rollen), die Anmeldung eines Geräts lässt sich keiner Person zuordnen |
+| `27_einstellungen.sql` | Lesen nur für die Verwaltung (verborgene Gruppen), `einstellungen_setzen` mit Rechten, Normalfall, jeder Prüfung (Wertart, Länge, Grenzen, Liste, IBAN, Öffnung vor Schluss), alles oder nichts, Aufbewahrung des Protokolls |
+| `28_benachrichtigungen.sql` | Katalog (jede gemeldete Art steht darin, Kanäle, Fremdschlüssel, Setzen mit Pflichtmail), `ist_testadresse`, `mail_zustellbar` und `push_zustellbar`, Umleitung an den Vertreter ohne Doppel, `meine_benachrichtigungen`, Gelesen, Push-Geräte (anmelden, umziehen, abmelden, aktiv, lesen, beim Löschen des Kontos), Onboarding-Schritt `einstellungen` |
+| `29_versand.sql` | Abholen nur für den Dienst, Mails und Pushes abholen (Bündeln, je Empfänger höchstens 20, Pflichtmail verfällt nicht, Unzustellbares wird verworfen), Freigeben innerhalb einer Stunde, Gerät stilllegen, Zeitgeber in pg_cron, Aufräumen nach drei Monaten |
+| `30_schluss.sql` | Prüfungen über den ganzen Stand: `anon` wird überall abgewiesen (mit Ausnahmeliste), künftige Funktionen und Tabellen ohne Rechte, kein `current_date`, keine Umschreibungen ae/oe/ue/ss, jeder Freitext mit Längenregel, jede gelesene Einstellung gibt es, Sammelmodus nur in den Läufen |
+| `31_sammel.sql` | Sammel-Migration der Phase 2 (S1 bis S12): „Bankdatei erzeugt“, Beträge der Einstellungen in Euro, LK in den Stammdaten, `pflichtmail` und `betrifft_vorname` im Versand, bestätigte Kündigung im Profil, `eingeladen_am` als letzter Versand, Vertreter lädt sein Kind ein, Stunden ab 0,25 (seit Teil 21 ganze Stunden), deutsche Anführungszeichen, gesperrte Personen im Stand der Anmeldung, Akte ohne `import_hinweise` |
+| `32_sammel_2.sql` | Zweite Sammel-Migration (S1 bis S12): Wiederaufnahme mit neuer Mitgliedschaft und erneuter Zustimmung, Kinderzugang pausieren, Filter „Ohne Mandat“, Summen der Forderungen, nur ganze Stunden, gescheiterter Versand, Zahler im Beitrag, kein Mandatsschritt für Kinder, Storno-Minuten der Getränke, Lesen für die Verwaltung (Sperrungen, Belegungsarten, Arbeitsstunden), Reihenfolge im Tagesplan, deutsche Anführungszeichen |
+| `33_schlusspaket.sql` | Schlusspaket vor der Gesamtprüfung (Teil 23, Z-a und Z-b): Zustimmungen zu Texten für alle bleiben nach einer Wiederaufnahme stehen, `erteilt_von` gilt weiter für alle Texte, `personen_anzahl` zählt wie `personen_uebersicht` (je Filter, mit Suche, ohne die Grenze von 1000 Zeilen, nur volle Rechte) |
 | `99_runtests.sql` | Führt die Suite aus |
 
-Die Dateien `01` bis `23` **definieren nur Funktionen**. Ausgeführt wird alles in
-`99_runtests.sql` – die Nummer sorgt dafür, dass `pg_prove` erst definiert und dann
-ausführt. Jede Definitionsdatei schließt mit einem `plan(1)` plus `pass()`; ohne
-Plan hält `pg_prove` eine Datei für kaputt und meldet „No subtests run".
+Die Dateien `01` bis `33` **definieren nur Funktionen** `tests.test_…`.
+Ausgeführt wird alles in `99_runtests.sql`, jede Funktion in einer eigenen
+Transaktion, die danach zurückgerollt wird.
 
-## Zwei Fallen
+## Regeln für neue Tests
 
-**Umbenannte Testfunktionen bleiben liegen.** `create or replace` legt die neue
-Funktion an, löscht die alte aber nicht – sie läuft in der Suite weiter mit und
-schlägt fehl, während dieselbe Datei einzeln grün ist. Nach jedem Umbenennen oder
-Löschen einer Testfunktion deshalb `pnpm db:reset`.
+Spezifikation 1.6: Jede RPC hat den Normalfall, einen abgelehnten Fall der
+Regel, „unangemeldet wird abgewiesen“ und „eine fremde Person wird
+abgewiesen“. Jede Tabelle hat einen Test, dass `authenticated` nicht direkt
+schreibt und nur die eigenen Zeilen liest.
 
-**Ein Admin kommt an `public.members` nicht per direktem `UPDATE`.** Die Policy
-`members_admin_all` erlaubt ihm jede Zeile, aber `authenticated` hat auf der Tabelle
-nur einen *Spalten*-Grant. Alles außerhalb dieser Liste – `is_trainer`, `status`,
-`email` – geht ausschließlich über eine `security definer`-RPC.
-Ein Test, der einen Admin direkt schreiben lässt, prüft die falsche Sache.
+## Helfer
 
-## Zwei Tests, die besonders wichtig sind
+| Helfer | Zweck |
+|---|---|
+| `tests.person(vorname, rolle, zugang, mitglied, geburtsdatum)` | Person für einen Test; Vorgabe erwachsen, mit Zugang, Mitglied |
+| `tests.kind(vertreter, zugang, geburtsdatum)` | Kind mit Vertretung und Zahler; Vorgabe zehn Jahre, ohne Zugang |
+| `tests.anmeldung(email)` | Konto in `auth.users` |
+| `tests.act_as(auth_id)` | als angemeldetes Konto, Rolle `authenticated` |
+| `tests.act_as_fuer(auth_id, kopf)` | dazu der Kopf `x-tcm-person` |
+| `tests.act_as_anon()` | als Besucher, Rolle `anon` |
+| `tests.als(auth_id, kopf)` | nur die Anmeldung setzen, Rolle bleibt `postgres`; für Funktionen in `private`, die `authenticated` nicht aufrufen darf |
+| `tests.texte()` | legt alle Rechtstexte still und zwei eigene an: `t_satzung` (mitglieder), `t_datenschutz` (alle) |
+| `tests.zustimmen(person, von)` | Zustimmung zu allen aktiven Texten, erteilt von `von` (Vorgabe: die Person) |
+| `tests.merkmalsarten()` | legt alle Merkmale still und drei eigene an: `t_foto`, `t_mail`, `t_intern` |
+| `tests.antrag_erwachsen(…)`, `tests.antrag_kind(vorname)` | Personen für das Antragsformular |
+| `tests.antrag_einreichen(personen, ip)`, `tests.antrag_bestaetigt(personen)` | Formular einreichen wie die Edge Function, auf Wunsch gleich bestätigen |
+| `tests.antragszeile(antrag, vorname)` | ID einer Person im Antrag |
+| `tests.passwort(auth_id)`, `tests.onboarding_offen(person)` | Passwort setzen, Onboarding öffnen |
+| `tests.nur_noch(person)` | nur diese Person behält volle Rechte |
+| `tests.jahr()` | das laufende Jahr in Europe/Berlin |
+| `tests.beitragsart(preis, angaben)` | eigene Beitragsart, Preis ab 1970 (null: ohne Preis); `angaben` wie `name`, `gemeinschaft`, `alter_hoechstens`, `laufzeit_jahre`, `nachfolge_id`, `im_antrag`, `aktiv` |
+| `tests.paarart(preis, nachfolge_preis)` | Paar-Art mit eigener Nachfolge |
+| `tests.mitglied_ab(vorname, beginn, geburtsdatum)` | Mitglied ohne Zugang mit Beginn an einem bestimmten Tag |
+| `tests.mitgliedschaft(person)`, `tests.zuordnen(person, art)` | jüngste Mitgliedschaft; Zuordnung ab ihrem Beginn, direkt |
+| `tests.lauf(stichtag)` | `private.beitraege_nachziehen` wie über pg_cron, ohne Anmeldung |
+| `tests.beitrag(person, jahr)`, `tests.beitraege(person, jahr)`, `tests.art_am(person, tag)` | Betrag und Zahl der Beitragsforderungen eines Jahres, gültige Art an einem Tag |
+| `tests.glaeubiger()`, `tests.ohne_glaeubiger()` | Gläubigerdaten setzen (erfunden) oder leeren; der Seed setzt sie |
+| `tests.iban(nr)` | erfundene deutsche IBAN mit gültiger Prüfziffer, Konto `nr` |
+| `tests.mandat(person, nr, erteilt_am)` | Mandat auf Papier, direkt über `private.mandat_anlegen` |
+| `tests.forderung(person, betrag, faellig, art)`, `tests.bezahlen(forderung, weg)` | Forderung ohne Mitgliedschaft; Zahlung von Hand über den vollen Betrag |
+| `tests.zahler(vorname, nr, betrag)` | Mitglied mit Mandat und einer einziehbaren Forderung |
+| `tests.einzug(tag, arten)`, `tests.lastschrift(einzug, zahler)` | Einzug von Hand anlegen (Vorgabe: frühester Tag); die lebende Lastschrift eines Zahlers |
+| `tests.einreichen(einzug)`, `tests.zurueckdatieren(einzug, tage)`, `tests.eingezogen(einzug, tage)` | Datei erzeugt und eingereicht an den RPCs vorbei; Einzugstag in die Vergangenheit; alles eingezogen |
+| `tests.rueckgabe(lastschrift, angaben)` | Rückgabe über `rueckgabe_erfassen` als Vorstand |
+| `tests.platz(aktiv)` | eigener Platz, Vorgabe aktiv |
+| `tests.art(schluessel)` | Id einer Belegungsart |
+| `tests.slot(tage, stunde)` | heute plus `tage`, zur vollen Stunde in Europe/Berlin |
+| `tests.buchung(platz, beginn, person, art, mitspieler, gaeste)`, `tests.sperrung(platz, von, bis, art)` | Belegung direkt in der Tabelle, an den RPCs vorbei |
+| `tests.setze(schluessel, wert)` | eine Einstellung für die Dauer des Tests |
+| `tests.name(person)` | Name einer Person, auch nach dem Rollenwechsel (Zeitpunkte und Plätze dagegen vorher berechnen) |
+| `tests.sperrmodi(belegung)` | Sperrmodi auf der Zeile einer Belegung (pgrowlocks) |
+| `tests.spieler(lk, geschlecht, rolle)`, `tests.suche(...)`, `tests.sieht(auth, belegung)`, `tests.plan_zeile(auth, belegung)` | Suche anlegen und prüfen, wer sie sieht |
+| `tests.gastgebuehren(belegung)` | Zahl der nicht stornierten Gastgebühren |
+| `tests.forderungen_der_belegung(belegung)` | Zahl aller Forderungen einer Belegung, auch stornierter |
+| `tests.spielbeginn(belegung)` | lässt eine Buchung vor 10 Minuten beginnen, eine Stunde lang |
+| `tests.lauf()` | der Lauf der Gastgebühr, wie pg_cron ihn startet |
+| `tests.heutiger_serientermin(serie)` | legt einer Serie einen heutigen Termin an, der schon begonnen hat (00:00 bis 23:59) |
+| `tests.wochentag(tage)` | Wochentag eines Tages ab heute, wie `serien.wochentag` zählt |
+| `tests.getraenk(name, preis, kategorie)` | Getränk direkt in der Tabelle, Preis seit 30 Tagen (null: ohne Preis) |
+| `tests.theke(name)` | Thekengerät: Anmeldung ohne Person mit aktiver Zeile in `kiosk_geraete` |
+| `tests.entnahme(person, getraenk, angelegt_am, menge, quelle)` | Entnahme direkt in der Tabelle, Preis 200; den Monat setzt der Trigger |
+| `tests.monat_vor(n)`, `tests.mitte(monat)` | Monatserster n Monate vor dem laufenden; Mitte eines Monats, 12 Uhr in Berlin |
+| `tests.sperrmodi_entnahme(id)` | Sperrmodi auf der Zeile einer Entnahme (pgrowlocks) |
+| `tests.abrechnen(stichtag)` | `private.getraenke_abrechnen` wie im Monatslauf, ohne Anmeldung |
+| `tests.getraenkeforderungen(person)` | Getränkeforderungen einer Person, auch stornierte |
+| `tests.veranstaltung(art, plaetze, gebuehr, begl, beginn, schluss, stand)` | Veranstaltung direkt in der Tabelle, Vorgabe ein veröffentlichtes Fest in sieben Tagen |
+| `tests.anmelden(auth, veranstaltung, begl, kopf)`, `tests.anmeldestand(veranstaltung, person)` | Anmelden über die RPC als Konto (mit Kopf `x-tcm-person`); Stand einer Anmeldung |
+| `tests.nachrichten(veranstaltung, empfaenger, art)` | Zahl der Benachrichtigungen zu einer Veranstaltung |
+| `tests.speichern_sql(…)` | Aufruf von `veranstaltung_speichern` als SQL-Text für `als_wirft` |
+| `tests.als_wirft(auth, sql, code, meldung, text)`, `tests.als_lebt(auth, sql, text)` | `throws_ok` und `lives_ok` als Konto, danach wieder `postgres` |
+| `tests.gebuehren(veranstaltung, person)`, `tests.gebuehr(veranstaltung, person)` | Zahl der nicht stornierten Gebühren; die jüngste |
+| `tests.schluss_vorbei(veranstaltung)`, `tests.gebuehrenlauf()` | Anmeldeschluss in die Vergangenheit; der Lauf wie über pg_cron |
+| `tests.dienstart(stunden, erstes)` | Beitragsart mit Regel ab 2000 |
+| `tests.pflichtig(art, beginn, rolle)` | Person mit Zugang, Mitglied ab `beginn`, der Art zugeordnet |
+| `tests.einsatz(beginn)` | vergangener Arbeitseinsatz, drei Stunden |
+| `tests.anmeldung_direkt(veranstaltung, person, stand)`, `tests.stunden_direkt(person)` | Anmeldung und Stunden direkt in der Tabelle |
+| `tests.setzen_wirft(auth, werte, meldung, text)` | `einstellungen_setzen` als Konto, erwartet 22023 mit der Meldung |
+| `tests.mailadresse(person)`, `tests.mailwahl(person, wert)` | zustellbare Adresse (`@zztest-verein.de`, keine Testadresse); Merkmal `mailbenachrichtigung` setzen |
+| `tests.geraet(person, token, anbieter)` | Push-Gerät direkt in der Tabelle |
+| `tests.art_argumente()` | jede Art, die eine Funktion an die Melde-Hilfen übergibt (für den Abgleich mit dem Katalog) |
+| `tests.mails_abholen(limit)`, `tests.pushes_abholen(limit)` | Abholen wie der Dienst (`service_role`), Ergebnis als jsonb |
+| `tests.zeile(ergebnis, person)`, `tests.nachricht(person, art, alter, text)` | Zeile eines Empfängers im Ergebnis; Benachrichtigung direkt in der Tabelle, auf Wunsch älter |
+| `tests.ohne_kommentare(text)`, `tests.texte_der_funktionen()` | Quelltext ohne Kommentare; alle Zeichenketten in Funktionen, die wie Text für Menschen aussehen |
 
-**`test_rls_auf_allen_tabellen`** iteriert über `pg_class` und schlägt fehl,
-sobald eine Tabelle ohne RLS oder ohne Policy hinzukommt. Ein vergessener
-Schutz fällt damit sofort auf, statt still Daten freizugeben.
-
-**`test_rpc_kontingent_ueber_mitspieler`** belegt, dass die Buchungsgrenze auch
-über Mitspielerschaft zählt. Ohne das könnte eine Vierergruppe reihum buchen
-und hätte faktisch unbegrenzt Plätze – die Regel wäre eine Empfehlung statt
-einer Regel.
-
-## Rollenwechsel in Tests
-
-Die Tests setzen `request.jwt.claims` und `role` genau so, wie PostgREST es zur
-Laufzeit tut:
+Nach einem Wechsel auf `authenticated` oder `anon` besteht **kein** Zugriff
+mehr auf das Schema `tests`. Vor jedem weiteren Helfer deshalb zurück:
 
 ```sql
-perform tests.act_as(auth_id);          -- als angemeldetes Mitglied
-perform tests.act_as_anon();            -- als nicht angemeldeter Besucher
-perform set_config('role', 'postgres', true);   -- zurück zum Eigentümer
+perform set_config('role', 'postgres', true);
 ```
 
-Nach einem Wechsel auf `authenticated` besteht **kein** Zugriff mehr auf das
-Schema `tests`. Alle Helferaufrufe und Zeitberechnungen müssen deshalb vorher
-passieren – sonst stirbt der Test mit `permission denied for schema tests`.
+## Umbenannte Testfunktionen
 
-## Vor `pnpm db:test` zurücksetzen
-
-`runtests()` rollt jede Testfunktion zurück, aber es sieht den **Bestand** der
-Datenbank. Wer vorher von Hand einen Beitragslauf ausgeführt und angekündigt
-hat, hinterlässt dreihundert unversandte Benachrichtigungen – und die Tests um
-`claim_notification_mails`, die „genau eine" erwarten, schlagen fehl, ohne dass
-am Code etwas falsch wäre.
-
-Deshalb: nach jedem manuellen Durchspielen erst `pnpm db:reset`, dann testen.
+`create or replace` legt die neue Funktion an, löscht die alte aber nicht. Sie
+läuft in der Suite weiter mit. Nach jedem Umbenennen oder Löschen einer
+Testfunktion deshalb `pnpm db:reset`.

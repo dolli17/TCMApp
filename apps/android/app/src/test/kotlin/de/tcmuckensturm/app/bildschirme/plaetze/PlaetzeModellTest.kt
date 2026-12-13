@@ -81,7 +81,7 @@ class PlaetzeModellTest {
 
     @Test
     fun kontingentAusGibtNurDenHinweis() = runTest {
-        val quelle = PlatzAttrappe().apply { kontingent = Kontingent(used = 3, allowed = 3) }
+        val quelle = PlatzAttrappe().apply { kontingent = Kontingent(belegt = 3, erlaubt = 3) }
         val m = geladen(quelle)
         m.buchenAuf(m.platz("p1")!!, 17 * 60)
         assertNull(m.fenster)
@@ -204,23 +204,23 @@ class PlaetzeModellTest {
         val q = PlatzAttrappe()
         val m = modell(q, backgroundScope)
         m.waehleTag(PlaetzeLogik.verschiebe(PlatzAttrappe.TAG, 2))
-        m.oeffneBuchung("eigen", PlatzAttrappe.EIGENE.startsAt)
+        m.oeffneBuchung("eigen", PlatzAttrappe.EIGENE.beginn)
         runCurrent()
         assertEquals(PlatzAttrappe.TAG, m.datum)
-        assertEquals("eigen", (m.fenster as Fenster.Bestehend).belegung.bookingId)
+        assertEquals("eigen", (m.fenster as Fenster.Bestehend).belegung.belegungId)
         assertNull(m.meldung)
     }
 
     @Test
     fun oeffneBuchungOhneTreffer() = runTest {
         val m = modell(PlatzAttrappe(), backgroundScope)
-        m.oeffneBuchung("weg", PlatzAttrappe.EIGENE.startsAt)
+        m.oeffneBuchung("weg", PlatzAttrappe.EIGENE.beginn)
         runCurrent()
         assertNull(m.fenster)
         assertEquals("Das Spiel konnte nicht geöffnet werden.", m.meldung?.text)
 
         val kaputt = modell(PlatzAttrappe(fehler = "Keine Verbindung zum Server."), backgroundScope)
-        kaputt.oeffneBuchung("eigen", PlatzAttrappe.EIGENE.startsAt)
+        kaputt.oeffneBuchung("eigen", PlatzAttrappe.EIGENE.beginn)
         runCurrent()
         assertEquals("Keine Verbindung zum Server.", kaputt.meldung?.text)
     }

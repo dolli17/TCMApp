@@ -2,9 +2,9 @@ import XCTest
 
 /**
  * Konto, Bereich "Tennis" gegen den lokalen Stack: falsche LK steht am Feld,
- * Speichern zeigt "Gespeichert." und die Uebersicht, LK und nuLiga-ID leeren
- * laesst das Mannschaftsinteresse stehen (save_my_tennis bekommt immer alle
- * drei Werte). Zum Schluss sind alle Angaben wieder leer.
+ * Speichern zeigt "Gespeichert." und die Uebersicht (person_aendern mit lk
+ * und nuliga_id). Zum Schluss sind alle Angaben wieder leer. Das
+ * Mannschaftsinteresse gibt es seit dem Umbau nicht mehr.
  *
  * Braucht eine Sitzung (LokalAnmeldenUITests, TCM_EMAIL) mit einem Konto
  * ohne Tennis-Angaben. Bilder wie in SuchfilterUITests: TCM_SCREENSHOTS,
@@ -13,7 +13,7 @@ import XCTest
 final class KontoTennisUITests: XCTestCase {
     private var app: XCUIApplication!
     private let lkFeld = "LK oder geschätzte LK"
-    private let lkFehler = "Bitte eine LK zwischen 1 und 25 eingeben, höchstens eine Nachkommastelle (etwa 14,5)."
+    private let lkFehler = "Die LK muss zwischen 1 und 25 liegen."
 
     override func setUpWithError() throws {
         continueAfterFailure = false
@@ -46,34 +46,23 @@ final class KontoTennisUITests: XCTestCase {
         nuliga.tap()
         nuliga.typeText("12345678")
         XCTAssertFalse(app.staticTexts[lkFehler].exists, "Fehler bleibt nach dem Tippen stehen")
-        let schalter = app.switches["Interesse an einer Mannschaft"]
-        schalter.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
-        XCTAssertEqual(schalter.value as? String, "1")
         app.textFields["nuLiga-ID"].typeText("\n")  // Tastatur weg
         foto("konto-tennis-\(suffix)")
 
         app.buttons["Speichern"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["Gespeichert."].waitForExistence(timeout: 10), "Meldung fehlt")
         XCTAssertTrue(
-            warte(auf: eintrag, enthaelt: "LK14,5 · nuLiga 12345678 · Interesse an Mannschaft"),
+            warte(auf: eintrag, enthaelt: "LK14,5 · nuLiga 12345678"),
             "Übersicht stimmt nicht: \(eintrag.label)"
         )
         foto("konto-tennis-uebersicht-\(suffix)")
 
-        // LK und nuLiga-ID leeren: das Interesse bleibt
+        // Aufraeumen: LK und nuLiga-ID leeren
         eintrag.tap()
         XCTAssertTrue(lk.waitForExistence(timeout: 10))
         XCTAssertEqual(lk.value as? String, "LK14,5")
         leeren(lk)
         leeren(app.textFields["nuLiga-ID"])
-        app.buttons["Speichern"].firstMatch.tap()
-        XCTAssertTrue(warte(auf: eintrag, enthaelt: "Tennis, Interesse an Mannschaft"), "Übersicht: \(eintrag.label)")
-
-        // Aufraeumen: Interesse aus
-        eintrag.tap()
-        XCTAssertTrue(schalter.waitForExistence(timeout: 10))
-        XCTAssertEqual(schalter.value as? String, "1")
-        schalter.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
         app.buttons["Speichern"].firstMatch.tap()
         XCTAssertTrue(warte(auf: eintrag, enthaelt: "Noch keine Angaben"), "Übersicht: \(eintrag.label)")
     }

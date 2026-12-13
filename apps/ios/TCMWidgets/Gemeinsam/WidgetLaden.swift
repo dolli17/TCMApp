@@ -8,8 +8,9 @@
  *   abonniert nichts (docs/native/app-api.md, Realtime).
  *
  * Beide bauen den Schnappschuss mit WidgetSchnappschuss.aus - aus denselben
- * RPCs wie Home: my_bookings, courts_aktiv, day_schedule, booking_settings,
- * booking_types_aktiv, events_fuer_mitglied.
+ * RPCs wie Home: meine_buchungen, plaetze_aktiv, tagesplan, buchungsregeln,
+ * belegungsarten_aktiv, veranstaltungen_fuer_mich. Immer ohne Kopf:
+ * die Widgets zeigen nur die angemeldete Person.
  */
 
 import Foundation
@@ -73,7 +74,7 @@ enum WidgetLaden {
         async let meine = try? d.meineBuchungen()
         async let plaetze = try? d.plaetze()
         async let plan = try? d.tagesplan(heute)
-        async let einstellungen = try? d.buchungseinstellungen()
+        async let einstellungen = try? d.buchungsregeln()
         async let arten = try? d.buchungsarten()
         async let events = try? d.veranstaltungen()
 
@@ -81,7 +82,7 @@ enum WidgetLaden {
         // Wie "Jetzt frei" auf Home: vier Quellen, fehlt eine, fehlt der Plan.
         var frei: FreiDaten?
         if let p, let t, let e, let a {
-            frei = FreiDaten(heute: heute, plaetze: p, belegung: t, einstellungen: e, dauer: a.first?.durationMinutes ?? 60)
+            frei = FreiDaten(heute: heute, plaetze: p, belegung: t, einstellungen: e, dauer: a.first?.dauerMinuten ?? 60)
         }
         guard m != nil || frei != nil || v != nil else { return .fehler }
         return .geladen(WidgetSchnappschuss.aus(termine: m, frei: frei, events: v, jetzt: jetzt))

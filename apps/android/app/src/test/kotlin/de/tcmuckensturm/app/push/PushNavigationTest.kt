@@ -11,7 +11,6 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import de.tcmuckensturm.app.TcmApp
 import de.tcmuckensturm.app.bildschirme.home.HomeStart
 import de.tcmuckensturm.app.bildschirme.home.Nachrichten
-import de.tcmuckensturm.app.bildschirme.konto.KontoMannschaft
 import de.tcmuckensturm.app.bildschirme.konto.KontoStart
 import de.tcmuckensturm.app.bildschirme.plaetze.PlaetzeStart
 import de.tcmuckensturm.app.bildschirme.verein.VeranstaltungZiel
@@ -72,7 +71,7 @@ class PushNavigationTest {
     @Test
     fun neuigkeiten() {
         zeige()
-        push.geoeffnet(mapOf("ziel" to "/nachrichten", "kind" to "booking_cancelled"))
+        push.geoeffnet(mapOf("ziel" to "/nachrichten", "art" to "booking_cancelled"))
         wartetAuf<Nachrichten>()
         // Zurueck fuehrt auf Home.
         nav.popBackStack()
@@ -94,18 +93,9 @@ class PushNavigationTest {
     fun veranstaltungUeberKennung() {
         zeige()
         val id = "0b7e1c52-3f1a-4a52-9a53-1f2f6f6f0a12"
-        push.geoeffnet(mapOf("event_id" to id, "kind" to "event_published"))
+        push.geoeffnet(mapOf("veranstaltung_id" to id, "art" to "veranstaltung_neu"))
         wartetAuf<VeranstaltungZiel>()
         assertEquals(id, nav.currentBackStackEntry!!.toRoute<VeranstaltungZiel>().id)
-    }
-
-    @Test
-    fun mannschaft() {
-        zeige()
-        push.geoeffnet(mapOf("kind" to "team_invited", "ziel" to "/nachrichten"))
-        wartetAuf<KontoMannschaft>()
-        nav.popBackStack()
-        compose.bis("zurück im Konto") { steht<KontoStart>() }
     }
 
     @Test
@@ -127,8 +117,8 @@ class PushNavigationTest {
     /** Kaltstart: das Ziel wartet schon, bevor die Tabs stehen. */
     @Test
     fun zielWartetBisDieTabsStehen() {
-        push.geoeffnet(mapOf("ziel" to "/konto/mannschaft"))
-        assertEquals(PushZiel.Mannschaft, push.offenesZiel.value)
+        push.geoeffnet(mapOf("ziel" to "/konto"))
+        assertEquals(PushZiel.Tab(de.tcmuckensturm.app.navigation.HauptTab.KONTO), push.offenesZiel.value)
         compose.setContent {
             nav = rememberNavController()
             TcmTheme(dunkel = false) {
@@ -137,7 +127,7 @@ class PushNavigationTest {
                 }
             }
         }
-        wartetAuf<KontoMannschaft>()
+        wartetAuf<KontoStart>()
     }
 
     /** Eine Nachricht ohne Ziel oder mit fremder Adresse oeffnet nichts. */

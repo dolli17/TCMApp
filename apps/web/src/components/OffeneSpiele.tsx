@@ -7,16 +7,20 @@ import { Leerzustand } from "@/components/Leerzustand";
 import { Avatare, LANGDATUM, UHR, relativerTag } from "./SpielKarteTeile";
 import { Rueckmeldung } from "@/components/Rueckmeldung";
 
+/** Eine Zeile aus offene_spiele; was dort leer sein kann, ist nullable. */
 export interface OffenesSpiel {
-  booking_id: string;
-  court_name: string | null;
-  starts_at: string;
-  ends_at: string;
-  type_code: string;
-  type_name: string;
-  owner_name: string | null;
-  owner_member_id: string | null;
-  players: string[];
+  belegung_id: string;
+  platz_name: string | null;
+  beginn: string;
+  ende: string;
+  art_schluessel: string;
+  art_name: string;
+  bucher_name: string | null;
+  bucher_id: string | null;
+  /** Die Buchung gehört der handelnden Person. */
+  ist_eigene: boolean;
+  /** Mitspieler ohne den Bucher */
+  spieler: string[];
   frei: number;
   bin_dabei: boolean;
   /** "Nur für …" der Suche; null = offen */
@@ -35,16 +39,13 @@ export interface OffenesSpiel {
  */
 export function OffeneSpiele({
   spiele,
-  eigene = [],
   jetzt,
   ich = null,
 }: {
   spiele: OffenesSpiel[];
-  /** Buchungen, die das angemeldete Mitglied selbst gebucht hat */
-  eigene?: string[];
-  /** Zeitpunkt der Seite als ISO-Zeitstempel - ab Spielbeginn nimmt join_booking niemanden mehr. */
+  /** Zeitpunkt der Seite als ISO-Zeitstempel - ab Spielbeginn nimmt buchung_mitspielen niemanden mehr. */
   jetzt: string;
-  /** Voller Name des Mitglieds - in den Avataren steht dafür „Du“. */
+  /** Voller Name der handelnden Person - in den Avataren steht dafür „Du“. */
   ich?: string | null;
 }) {
   const [meldung, setMeldung] = useState<{ ok: boolean; text: string } | null>(null);
@@ -74,18 +75,18 @@ export function OffeneSpiele({
 
       <ul className="terminliste gruppe">
         {spiele.map((s) => {
-          const von = new Date(s.starts_at);
-          const bis = new Date(s.ends_at);
-          const eigenes = eigene.includes(s.booking_id);
+          const von = new Date(s.beginn);
+          const bis = new Date(s.ende);
+          const eigenes = s.ist_eigene;
           const text = offenesSpielText(s, eigenes);
           const zusatz = partnerFilterText(partnerFilterAusZeile(s));
           const darf = bookingActions({
-            startsAt: s.starts_at, own: eigenes, joined: s.bin_dabei, partnerWanted: true, free: s.frei,
+            startsAt: s.beginn, own: eigenes, joined: s.bin_dabei, partnerWanted: true, free: s.frei,
             now: new Date(jetzt),
           });
 
           return (
-            <li key={s.booking_id} className="karte offen-karte termin">
+            <li key={s.belegung_id} className="karte offen-karte termin">
               {/* Board Spiele: „Morgen, 18:00“, Platz und Spielform, rechts die
                   LK; darunter die Spieler mit freien Plätzen, unten wer sucht. */}
               <div className="kopf">
@@ -96,7 +97,7 @@ export function OffeneSpiele({
                     {UHR.format(von)}
                     <span className="sr-only"> bis {UHR.format(bis)}</span>
                   </b>
-                  <small>{s.court_name ?? "Platz"} · {s.type_name}</small>
+                  <small>{s.platz_name ?? "Platz"} · {s.art_name}</small>
                 </div>
                 {zusatz ? (
                   <span className="lk-marke offen-filter">{zusatz}</span>
@@ -107,8 +108,8 @@ export function OffeneSpiele({
               <Avatare
                 ich={s.bin_dabei || eigenes}
                 namen={[
-                  ...(!eigenes && s.owner_name ? [s.owner_name] : []),
-                  ...s.players.filter((p) => p && p !== ich),
+                  ...(!eigenes && s.bucher_name ? [s.bucher_name] : []),
+                  ...s.spieler.filter((p) => p && p !== ich),
                 ]}
                 frei={s.frei}
               />
@@ -122,7 +123,7 @@ export function OffeneSpiele({
                     type="button"
                     className="knopf haupt klein"
                     disabled={laeuft}
-                    onClick={() => beitreten(s.booking_id)}
+                    onClick={() => beitreten(s.belegung_id)}
                   >
                     Mitspielen
                   </button>

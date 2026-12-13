@@ -1,7 +1,8 @@
 /**
  * Erzeugt die Golden Files unter packages/core/golden/.
  *
- * Eingaben aus src/golden/faelle.ts, Ausgaben gerechnet mit der
+ * Eingaben aus src/golden/faelle/<bereich>.ts (zusammengefuehrt in
+ * src/golden/faelle.ts), Ausgaben gerechnet mit der
  * TypeScript-Implementierung. Der Test src/golden/golden.test.ts liest die
  * Dateien zurueck und rechnet nach - aendert sich die Logik, ohne dass die
  * Dateien neu erzeugt werden, schlaegt er fehl. Dann gehoert die Aenderung
@@ -26,7 +27,7 @@ for (const datei of readdirSync(ziel)) {
 
 for (const [name, liste] of Object.entries(faelle)) {
   const aufruf = aufrufe[name];
-  if (!aufruf) throw new Error(`Kein Adapter fuer ${name} in src/golden/aufrufe.ts`);
+  if (!aufruf) throw new Error(`Kein Adapter fuer ${name} in src/golden/aufrufe/<bereich>.ts`);
   const out: GoldenFall[] = liste.map((f) => ({
     name: f.name,
     input: alsJson(f.input) as Record<string, unknown>,

@@ -1,15 +1,43 @@
-import { KONTOLOESCHUNG_TEXT } from "@tcm/core";
+import { KONTO_LOESCHEN_TEXT, KUENDIGUNG_TEXT, kuendigungStand, meinProfilLesen, translateDbError } from "@tcm/core";
+import { handelnAbgelehntBehandeln, supabaseFuerPerson } from "@/lib/person";
+import { Fehlerzustand } from "@/components/Fehlerzustand";
 import { KontoUnterseite } from "@/components/KontoUnterseite";
-import { KontoloeschungFormular } from "@/components/KontoloeschungFormular";
-import { kontoloeschungBeantragen } from "../aktionen";
+import { KontoLoeschenKarte, KuendigungKarte } from "@/components/KontoloeschungFormular";
 
 export const dynamic = "force-dynamic";
 
-/** Mitgliedschaft kündigen beantragen (O9, U44) - dieselben Sätze wie im Konto-Tab der App. */
-export default function KontoLoeschenSeite() {
+/**
+ * Kündigen und Konto löschen (Apple-Regel 5.1.1(v), U44), für die gewählte
+ * Person; ein Elternteil geht beide Wege für sein Kind. Solange eine
+ * Mitgliedschaft nicht beendet ist, steht oben die Kündigung mit ihrem
+ * Stand (kuendigungStand); das Löschen steht immer darunter, mit dem, was
+ * dagegen steht (konto_loeschen_pruefen).
+ */
+export default async function KontoLoeschenSeite() {
+  const supabase = await supabaseFuerPerson();
+  const [profilRes, hindernisseRes] = await Promise.all([
+    supabase.rpc("mein_profil"),
+    supabase.rpc("konto_loeschen_pruefen"),
+  ]);
+  await handelnAbgelehntBehandeln(profilRes.error);
+  await handelnAbgelehntBehandeln(hindernisseRes.error);
+
+  const profil = profilRes.error ? null : meinProfilLesen(profilRes.data);
+  const kuendigung = kuendigungStand(profil?.mitgliedschaft ?? null);
+  const mitKuendigung = kuendigung !== null && kuendigung.stand !== "beendet";
+  const fehler = profilRes.error ?? hindernisseRes.error;
+
   return (
-    <KontoUnterseite zuProfil pfad="/konto/loeschen" titel={KONTOLOESCHUNG_TEXT.titel}>
-      <KontoloeschungFormular aktion={kontoloeschungBeantragen} />
+    <KontoUnterseite zuProfil pfad="/konto/loeschen" titel={mitKuendigung ? KUENDIGUNG_TEXT.titel : KONTO_LOESCHEN_TEXT.titel}>
+      {fehler ? (
+        <Fehlerzustand kompakt titel="Das ließ sich gerade nicht laden." text={translateDbError(fehler)} />
+      ) : (
+        <>
+          {mitKuendigung && kuendigung && <KuendigungKarte stand={kuendigung} />}
+          {mitKuendigung && <h2 className="gruppen-kopf">{KONTO_LOESCHEN_TEXT.titel}</h2>}
+          <KontoLoeschenKarte hindernisse={hindernisseRes.data ?? []} />
+        </>
+      )}
     </KontoUnterseite>
   );
 }

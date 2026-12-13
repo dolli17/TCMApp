@@ -3,15 +3,15 @@
  *
  * Portierung aus packages/core/src/booking.ts (canStartAt, nextSlotMinute,
  * latestStart, freeCourtsNow) - fuer "Jetzt frei" auf Home. Durchgesetzt
- * wird die Regel weiterhin nur in create_booking; die App blendet nur aus,
+ * wird die Regel weiterhin nur in buchung_anlegen; die App blendet nur aus,
  * was die Datenbank ohnehin ablehnen wuerde.
  */
 
 import Foundation
 
-/// Eine Belegung, wie day_schedule sie liefert - nur was die Frei-Rechnung braucht.
+/// Eine Belegung, wie tagesplan sie liefert - nur was die Frei-Rechnung braucht.
 protocol BelegterSlot: Zeitraum {
-    var courtId: String { get }
+    var platzId: String { get }
 }
 
 struct FreeWindow: Equatable, Sendable {
@@ -23,7 +23,7 @@ struct FreeWindow: Equatable, Sendable {
 }
 
 enum Belegung {
-    /// Der spaeteste Beginn, den create_booking jetzt noch annimmt: now() plus lead_days Tage.
+    /// Der spaeteste Beginn, den buchung_anlegen jetzt noch annimmt: now() plus vorlauf_tage Tage.
     static func latestStart(leadDays: Int, now: Date = Date()) -> Date {
         now.addingTimeInterval(TimeInterval(leadDays * 86_400))
     }
@@ -44,9 +44,9 @@ enum Belegung {
         if let leadDays, beginn > latestStart(leadDays: leadDays, now: now) { return false }
         if minute + durationMinutes > closingMinutes { return false }
         return !occupied.contains { b in
-            b.courtId == courtId
-                && Zeit.minutesOf(b.startsAt) < minute + durationMinutes
-                && Zeit.minutesOf(b.endsAt) > minute
+            b.platzId == courtId
+                && Zeit.minutesOf(b.beginn) < minute + durationMinutes
+                && Zeit.minutesOf(b.ende) > minute
         }
     }
 
@@ -88,8 +88,8 @@ enum Belegung {
             )
             guard frei else { continue }
             let naechste = occupied
-                .filter { $0.courtId == courtId && Zeit.minutesOf($0.endsAt) > ab }
-                .map { Zeit.minutesOf($0.startsAt) }
+                .filter { $0.platzId == courtId && Zeit.minutesOf($0.ende) > ab }
+                .map { Zeit.minutesOf($0.beginn) }
             out.append(FreeWindow(courtId: courtId, fromMinute: ab, untilMinute: ([closingMinutes] + naechste).min()!))
         }
 

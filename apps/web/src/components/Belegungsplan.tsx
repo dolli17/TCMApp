@@ -4,7 +4,8 @@ import { useEffect, useMemo, useRef, useState, useTransition, type CSSProperties
 import { useSearchParams } from "next/navigation";
 import {
   berlinTime, blockingLabel, canStartAt, courtStatusAt, freeCourtsNow, freeGaps, localMinutes, minutesOf,
-  minutesToTime, nextSlotMinute, occupancyKind, timeToMinutes, type PartnerFilter, type TimelineKind,
+  minutesToTime, nextSlotMinute, occupancyKind, timeToMinutes, type BookingTypeRow, type Database, type PartnerFilter,
+  type TimelineKind,
 } from "@tcm/core";
 import {
   austragen, belegungAm, buchen, mitspielen, mitspielerAendern, mitspielerSuchen, serienterminAbsagen,
@@ -14,50 +15,54 @@ import { BuchungsFenster, type SerieKurz } from "@/components/BuchungsFenster";
 import { gebuchtAus, type Gebucht } from "@/components/GebuchtAnsicht";
 import { Toast, type Meldung } from "@/components/Toast";
 
-export interface Platz { id: string; name: string; short_name: string }
+type Belegungssorte = Database["public"]["Enums"]["belegungssorte"];
 
+/** Ein Platz aus plaetze_aktiv. */
+export interface Platz { id: string; name: string; kurzname: string }
+
+/**
+ * Eine Zeile aus tagesplan. Felder wie in der Datenbank; was dort leer sein
+ * kann (Sperrung ohne Bucher, Buchung ohne Titel, Suche ohne Filter), ist
+ * hier nullable.
+ */
 export interface Belegung {
-  booking_id: string;
-  court_id: string;
-  starts_at: string;
-  ends_at: string;
-  kind: "booking" | "blocking";
-  type_code: string;
-  type_name: string;
-  title: string | null;
-  owner_name: string | null;
-  owner_member_id: string | null;
-  is_own: boolean;
-  players: string[];
-  player_member_ids: string[];
-  guest_names: string[];
+  belegung_id: string;
+  platz_id: string;
+  beginn: string;
+  ende: string;
+  sorte: Belegungssorte;
+  art_schluessel: string;
+  art_name: string;
+  titel: string | null;
+  bucher_name: string | null;
+  bucher_id: string | null;
+  ist_eigene: boolean;
+  /** Mitspieler ohne den Bucher, Personen und Gäste. */
+  spieler: string[];
+  spieler_ids: string[];
+  gaeste: string[];
   /** Der Bucher sucht Mitspieler - die Buchung steht bei den offenen Spielen. */
-  partner_wanted: boolean;
+  sucht_mitspieler: boolean;
   /** "Nur für …": LK-Bereich (1 beste, 25 schwaechste) und Damen/Herren, null = offen. */
-  partner_lk_von?: number | string | null;
-  partner_lk_bis?: number | string | null;
-  partner_fuer?: string | null;
+  suche_lk_von?: number | string | null;
+  suche_lk_bis?: number | string | null;
+  suche_fuer?: string | null;
   /** Wie viele Plaetze diese Buchung noch frei hat. */
   frei: number;
-  /** Steht das angemeldete Mitglied als Mitspieler drin? */
+  /** Steht die handelnde Person als Mitspieler drin? */
   bin_dabei: boolean;
   /** Gesetzt, wenn die Belegung ein Termin einer Serie ist. */
-  series_id: string | null;
+  serie_id: string | null;
 }
 
-export interface Buchungsart {
-  code: string;
-  name: string;
-  duration_minutes: number;
-  requires_partner: boolean;
-  min_players: number;
-  max_players: number;
-}
+/** Eine Spielform aus belegungsarten_aktiv('buchung'), wie der Kern sie liest (bookingTypeInfo). */
+export type Buchungsart = BookingTypeRow;
 
-export interface Mitglied { id: string; first_name: string; last_name: string }
+/** Ein Eintrag aus verzeichnis. */
+export interface Mitglied { id: string; vorname: string; nachname: string }
 
-/** Kategorie einer Sperrung: Buchungsart mit applies_to = 'blocking'. */
-export interface Blockungsart { code: string; name: string }
+/** Kategorie einer Sperrung aus belegungsarten_aktiv('sperrung'). */
+export interface Blockungsart { schluessel: string; name: string }
 
 interface Props {
   datum: string;
@@ -66,10 +71,10 @@ interface Props {
   plaetze: Platz[];
   belegungen: Belegung[];
   arten: Buchungsart[];
-  /** Kategorien einer Sperrung, nach sort_order. */
+  /** Kategorien einer Sperrung, nach position. */
   blockungsarten: Blockungsart[];
   verzeichnis: Mitglied[];
-  /** Eigene Mitglieds-Id - wer bucht, kann sich nicht selbst als Mitspieler waehlen. */
+  /** Kennung der handelnden Person - wer bucht, kann sich nicht selbst als Mitspieler waehlen. */
   meineId: string | null;
   oeffnung: string;
   schluss: string;
@@ -79,7 +84,7 @@ interface Props {
   anzeigeMinuten: number;
   /** Immer 60: die Dauer, die eine neue Buchung belegt. */
   dauerMinuten: number;
-  /** Buchungsvorlauf in Tagen (lead_days) - am letzten Tag ist nur bis zur jetzigen Uhrzeit frei. */
+  /** Buchungsvorlauf in Tagen (buchung.vorlauf_tage) - am letzten Tag ist nur bis zur jetzigen Uhrzeit frei. */
   vorlaufTage: number;
   /** null bedeutet unbegrenzt (Kontingent auf 0 gestellt). */
   kontingentFrei: number | null;
@@ -124,7 +129,7 @@ const MARKIERT_MS = 5000;
 const hoehe = (minuten: number, plus = 0) => `calc(var(--std) * ${minuten / 60} + ${plus}px)`;
 
 /** "Platz 3" -> "3"; andere Namen bleiben bei der Kurzform. */
-const nummer = (p: Platz) => p.name.match(/^Platz\s+(.+)$/i)?.[1] ?? p.short_name;
+const nummer = (p: Platz) => p.name.match(/^Platz\s+(.+)$/i)?.[1] ?? p.kurzname;
 
 /** Klassen der Bloecke nach der Statustabelle - dieselbe Einordnung wie die Zeitleiste. */
 const ART_KLASSE: Record<TimelineKind, string> = {
@@ -141,7 +146,7 @@ const ART_KLASSE: Record<TimelineKind, string> = {
  *
  * Gebucht wird zur vollen oder halben Stunde, immer 60 Minuten. Ob eine Zeit
  * frei ist, entscheidet canStartAt (@tcm/core), durchgesetzt wird es nur in
- * create_booking.
+ * buchung_anlegen.
  */
 export function Belegungsplan(props: Props) {
   const [fenster, setFenster] = useState<Fenster | null>(null);
@@ -257,15 +262,15 @@ export function Belegungsplan(props: Props) {
       courtId: String(fd.get("courtId") ?? ""),
       startsAt: Date.parse(String(fd.get("startsAt") ?? "")),
     };
-    const art = props.arten.find((a) => a.code === String(fd.get("bookingType") ?? "einzel"));
+    const art = props.arten.find((a) => a.schluessel === String(fd.get("bookingType") ?? "einzel"));
     const startMin = lokaleMinuten(String(fd.get("startsAt") ?? ""));
     const bestaetigung = gebuchtAus({
       platzName: props.plaetze.find((p) => p.id === ziel.courtId)?.name,
       datum: props.datum,
       startMin,
-      dauerMin: art?.duration_minutes ?? props.anzeigeMinuten,
+      dauerMin: art?.dauer_minuten ?? props.anzeigeMinuten,
       artName: art?.name,
-      maxSpieler: art?.max_players ?? 2,
+      maxSpieler: art?.max_spieler ?? 2,
       mitspieler: fd.getAll("mitspieler").filter((v) => String(v).length > 0).length,
       gaeste: fd.getAll("gast").filter((v) => String(v).trim().length > 0).length,
       ...ziel,
@@ -296,7 +301,7 @@ export function Belegungsplan(props: Props) {
   /** „Mitspieler eintragen“: dieselbe Buchung im Blatt zum Verwalten öffnen. */
   function gebuchtMitspieler() {
     const g = gebucht;
-    const b = g && props.belegungen.find((x) => x.court_id === g.courtId && Date.parse(x.starts_at) === g.startsAt);
+    const b = g && props.belegungen.find((x) => x.platz_id === g.courtId && Date.parse(x.beginn) === g.startsAt);
     if (!b) { gebuchtFertig(); return; }
     setGebucht(null);
     setFensterFehler(null);
@@ -332,7 +337,7 @@ export function Belegungsplan(props: Props) {
       platzIds,
       von: zeitpunkt(von).toISOString(),
       bis: zeitpunkt(bis).toISOString(),
-      typCode,
+      artSchluessel: typCode,
       grund,
       verdraengen,
     });
@@ -345,11 +350,11 @@ export function Belegungsplan(props: Props) {
     verdraengen: boolean,
   ): Promise<number | null> {
     const e = await sperreAendern({
-      bookingId,
+      belegungId: bookingId,
       platzIds,
       von: zeitpunkt(von).toISOString(),
       bis: zeitpunkt(bis).toISOString(),
-      typCode,
+      artSchluessel: typCode,
       grund,
       verdraengen,
     });
@@ -435,18 +440,18 @@ export function Belegungsplan(props: Props) {
    */
   function verwaltbar(b: Belegung): boolean {
     if (props.darfPlaetze) return true;
-    if (vergangen(lokaleMinuten(b.starts_at)) || b.kind !== "booking") return false;
+    if (vergangen(lokaleMinuten(b.beginn)) || b.sorte !== "buchung") return false;
     // Wer eingetragen ist, öffnet sein Spiel wie der Bucher: Blatt „Du bist dabei“
     // mit „Mich austragen“ (Board Buchungsblätter, 5).
-    return b.is_own || b.bin_dabei || (b.partner_wanted && b.frei > 0);
+    return b.ist_eigene || b.bin_dabei || (b.sucht_mitspieler && b.frei > 0);
   }
 
   /** Wer oder was steht im Block. */
   function wer(b: Belegung): string {
-    if (b.series_id) return b.title ?? b.type_name;
+    if (b.serie_id) return b.titel ?? b.art_name;
     // Sperrung: oben die Kategorie, der Grund steht darunter (siehe unten).
-    if (b.kind === "blocking") return blockingLabel(b).kategorie;
-    return b.owner_name ?? "belegt";
+    if (b.sorte === "sperrung") return blockingLabel(b).kategorie;
+    return b.bucher_name ?? "belegt";
   }
 
   /**
@@ -454,18 +459,18 @@ export function Belegungsplan(props: Props) {
    * „Becker · 1 gesucht“, der Titel einer Serie; Sperrungen bleiben leer.
    */
   function kurz(b: Belegung): string {
-    if (b.series_id) return b.title ?? b.type_name;
-    if (b.kind === "blocking") return "";
+    if (b.serie_id) return b.titel ?? b.art_name;
+    if (b.sorte === "sperrung") return "";
     // Wie occupancyKind (#203): wer eingetragen ist, sieht sein Spiel als „Du“.
-    const name = b.is_own || b.bin_dabei ? "Du" : (b.owner_name?.trim().split(/\s+/).at(-1) ?? "belegt");
-    return b.partner_wanted && b.frei > 0 ? `${name} · ${b.frei} gesucht` : name;
+    const name = b.ist_eigene || b.bin_dabei ? "Du" : (b.bucher_name?.trim().split(/\s+/).at(-1) ?? "belegt");
+    return b.sucht_mitspieler && b.frei > 0 ? `${name} · ${b.frei} gesucht` : name;
   }
 
   /** Gehoert diese Belegung zur letzten erfolgreichen Aktion? */
   function istMarkiert(b: Belegung): boolean {
     if (!markiert) return false;
-    if ("bookingId" in markiert) return b.booking_id === markiert.bookingId;
-    return b.court_id === markiert.courtId && Date.parse(b.starts_at) === markiert.startsAt;
+    if ("bookingId" in markiert) return b.belegung_id === markiert.bookingId;
+    return b.platz_id === markiert.courtId && Date.parse(b.beginn) === markiert.startsAt;
   }
 
   // Die Markierung verblasst nach ein paar Sekunden. Sobald der Block nach
@@ -586,11 +591,11 @@ export function Belegungsplan(props: Props) {
               });
               // Verwaltung: freie Stunden des ganzen Tags; ganz gesperrt heißt „gesperrt“.
               const belegtMin = props.belegungen
-                .filter((b) => b.court_id === platz.id)
-                .reduce((s, b) => s + Math.max(0, Math.min(schlussMin, lokaleMinuten(b.ends_at)) - Math.max(oeffnungMin, lokaleMinuten(b.starts_at))), 0);
+                .filter((b) => b.platz_id === platz.id)
+                .reduce((s, b) => s + Math.max(0, Math.min(schlussMin, lokaleMinuten(b.ende)) - Math.max(oeffnungMin, lokaleMinuten(b.beginn))), 0);
               const freiStd = Math.max(0, schlussMin - oeffnungMin - belegtMin) / 60;
-              const ganzGesperrt = props.belegungen.some((b) => b.court_id === platz.id && b.kind === "blocking" && !b.series_id
-                && lokaleMinuten(b.starts_at) <= oeffnungMin && lokaleMinuten(b.ends_at) >= schlussMin);
+              const ganzGesperrt = props.belegungen.some((b) => b.platz_id === platz.id && b.sorte === "sperrung" && !b.serie_id
+                && lokaleMinuten(b.beginn) <= oeffnungMin && lokaleMinuten(b.ende) >= schlussMin);
               return (
                 <div key={platz.id} className="spalten-kopf">
                   <b className="dpl lang">{platz.name}</b>
@@ -633,8 +638,8 @@ export function Belegungsplan(props: Props) {
 
             {props.plaetze.map((platz) => {
               const belegt = props.belegungen
-                .filter((b) => b.court_id === platz.id)
-                .map((b) => ({ art: "block" as const, minute: lokaleMinuten(b.starts_at), b }));
+                .filter((b) => b.platz_id === platz.id)
+                .map((b) => ({ art: "block" as const, minute: lokaleMinuten(b.beginn), b }));
               const frei: { art: "frei"; minute: number }[] = [];
               if (!kontingentAus) {
                 for (let m = oeffnungMin; m + props.dauerMinuten <= schlussMin; m += props.rasterMinuten) {
@@ -692,23 +697,23 @@ export function Belegungsplan(props: Props) {
                     }
 
                     const b = e.b;
-                    const von = Math.max(oeffnungMin, lokaleMinuten(b.starts_at));
-                    const bis = Math.min(schlussMin, lokaleMinuten(b.ends_at));
+                    const von = Math.max(oeffnungMin, lokaleMinuten(b.beginn));
+                    const bis = Math.min(schlussMin, lokaleMinuten(b.ende));
                     const klasse = `beleg ${ART_KLASSE[occupancyKind(b)]}${istMarkiert(b) ? " markiert" : ""}`;
                     const stil = { top: hoehe(von - oeffnungMin, 2), height: `max(${hoehe(bis - von, -4)}, 18px)` };
                     // Verwaltung (Board VwBelegung): Namen oder Titel fett, darunter Zeit und Art.
                     const nachname = (n: string) => n.trim().split(/\s+/).at(-1) ?? n;
-                    const vTitel = b.series_id
-                      ? (b.title ?? b.type_name)
-                      : b.kind === "blocking"
+                    const vTitel = b.serie_id
+                      ? (b.titel ?? b.art_name)
+                      : b.sorte === "sperrung"
                         ? blockingLabel(b).kategorie
-                        : [b.owner_name, ...b.players].filter(Boolean).map((n) => nachname(n!)).slice(0, 2).join(" / ")
-                          + (b.players.length > 1 ? ` +${b.players.length - 1}` : "");
+                        : [b.bucher_name, ...b.spieler].filter(Boolean).map((n) => nachname(n!)).slice(0, 2).join(" / ")
+                          + (b.spieler.length > 1 ? ` +${b.spieler.length - 1}` : "");
                     const inhalt = props.verwaltung ? (
                       <>
                         <b className="v-titel" aria-hidden="true">{vTitel || "belegt"}</b>
                         <span className="v-zeit tnum" aria-hidden="true">
-                          {alsUhrzeit(lokaleMinuten(b.starts_at))}–{alsUhrzeit(lokaleMinuten(b.ends_at))} · {b.series_id ? "Serie" : b.kind === "blocking" ? (blockingLabel(b).grund || "Sperrung") : b.type_name}
+                          {alsUhrzeit(lokaleMinuten(b.beginn))}–{alsUhrzeit(lokaleMinuten(b.ende))} · {b.serie_id ? "Serie" : b.sorte === "sperrung" ? (blockingLabel(b).grund || "Sperrung") : b.art_name}
                         </span>
                         <span className="wer">{wer(b)}</span>
                       </>
@@ -716,14 +721,14 @@ export function Belegungsplan(props: Props) {
                       <>
                         <span className="kurz" aria-hidden="true">{kurz(b)}</span>
                         <span className="zeit tnum">
-                          {alsUhrzeit(lokaleMinuten(b.starts_at))}–{alsUhrzeit(lokaleMinuten(b.ends_at))}
+                          {alsUhrzeit(lokaleMinuten(b.beginn))}–{alsUhrzeit(lokaleMinuten(b.ende))}
                         </span>
                         <span className="wer">
                           {wer(b)}
-                          {b.partner_wanted && b.frei > 0 && <span className="sucht-marke">sucht {b.frei}</span>}
+                          {b.sucht_mitspieler && b.frei > 0 && <span className="sucht-marke">sucht {b.frei}</span>}
                         </span>
-                        {b.players.length > 0 && <span className="mit">{b.players.join(", ")}</span>}
-                        {b.kind === "blocking" && !b.series_id && blockingLabel(b).grund && (
+                        {b.spieler.length > 0 && <span className="mit">{b.spieler.join(", ")}</span>}
+                        {b.sorte === "sperrung" && !b.serie_id && blockingLabel(b).grund && (
                           <span className="mit">{blockingLabel(b).grund}</span>
                         )}
                       </>
@@ -731,7 +736,7 @@ export function Belegungsplan(props: Props) {
 
                     return verwaltbar(b) ? (
                       <button
-                        key={b.booking_id}
+                        key={b.belegung_id}
                         type="button"
                         className={klasse}
                         style={stil}
@@ -741,12 +746,12 @@ export function Belegungsplan(props: Props) {
                             enthalten (axe label-content-name-mismatch, etwa
                             "sucht 1"). Der Vorspann gibt nur den Zusammenhang. */}
                         <span className="sr-only">
-                          Buchung {alsUhrzeit(lokaleMinuten(b.starts_at))} auf {platz.name} verwalten:{" "}
+                          Buchung {alsUhrzeit(lokaleMinuten(b.beginn))} auf {platz.name} verwalten:{" "}
                         </span>
                         {inhalt}
                       </button>
                     ) : (
-                      <div key={b.booking_id} className={klasse} style={stil}>
+                      <div key={b.belegung_id} className={klasse} style={stil}>
                         {inhalt}
                       </div>
                     );
@@ -779,7 +784,7 @@ export function Belegungsplan(props: Props) {
 
       {fenster && (
         <BuchungsFenster
-          key={fenster.modus === "buchen" ? `b${fenster.courtId}${fenster.start}` : `v${fenster.belegung.booking_id}`}
+          key={fenster.modus === "buchen" ? `b${fenster.courtId}${fenster.start}` : `v${fenster.belegung.belegung_id}`}
           fenster={fenster}
           serien={props.serien}
           datum={props.datum}

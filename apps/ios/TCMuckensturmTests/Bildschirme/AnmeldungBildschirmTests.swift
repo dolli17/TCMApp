@@ -127,10 +127,11 @@ final class AnmeldungBildschirmTests: BildschirmTestfall {
 
     func testStartMitOffenemOnboarding() async {
         let a = Attrappe()
-        a.setze("mein_zugang", json: #"[{"zugang":true,"grund":null,"onboarding_offen":true}]"#)
+        a.setze("ich", json: #"{"zugang":true,"grund":null,"onboarding_offen":true,"person":{"id":"e2e00000-0000-4000-8000-000000000012","vorname":"Kian","nachname":"Neumitglied"}}"#)
+        a.setze("mein_onboarding", json: Beispiel.roh("mein_onboarding-offen")!)
         let sitzung = a.sitzung()
         sitzung.starten()
-        await pruefe("start-onboarding", schemata: [.hell], erwartet: ["Abmelden", "Kian"]) {
+        await pruefe("start-onboarding", schemata: [.hell], erwartet: ["Abmelden", "Konto einrichten"]) {
             StartAnsicht().environment(sitzung)
         }
         XCTAssertEqual(sitzung.ziel, .onboarding)

@@ -1,5 +1,6 @@
 import { headers } from "next/headers";
-import { darfPlaetze, getCurrentMember, isAdmin } from "@/lib/supabase/server";
+import { hatPlatzRechte } from "@tcm/core";
+import { ichHolen } from "@/lib/supabase/server";
 import { PFAD_KOPF } from "@/lib/pfad";
 import { VerwaltungRahmen } from "@/components/VerwaltungRahmen";
 
@@ -18,21 +19,21 @@ const PLATZ_BEREICH = "/admin/plaetze";
  * angefragt ist, setzt die Middleware als Kopfzeile (lib/pfad.ts).
  *
  * Das ist ausdrücklich nur die Oberfläche. Die eigentliche Absicherung liegt
- * unverändert in den RPCs, die selbst `private.is_admin()` bzw.
- * `private.darf_plaetze()` prüfen – wer die Adresse einer Server Action
+ * in den RPCs, die selbst `private.hat_volle_rechte()` bzw. die Platzrechte
+ * prüfen – wer die Adresse einer Server Action
  * kennt, kommt an diesem Layout ohnehin vorbei.
  *
  * Navigation und Theme stehen nicht mehr hier (docs/design/clubhaus/
  * verwaltung, Regeln 1 und 2): die Seitenleiste bzw. der Tab „Verwaltung“ führt,
- * und es gilt das Theme, das das Mitglied gewählt hat.
+ * und es gilt das Theme, das die Person gewählt hat.
  */
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
-  const angemeldet = await getCurrentMember();
-  const rollen = angemeldet?.roles ?? [];
+  // Volle Rechte rechnet die Datenbank (ich().volle_rechte); hier wird nichts nachgebaut.
+  const ich = (await ichHolen())?.ich ?? null;
   const pfad = (await headers()).get(PFAD_KOPF) ?? "";
   const imPlatzBereich = pfad === PLATZ_BEREICH || pfad.startsWith(`${PLATZ_BEREICH}/`);
 
-  if (angemeldet && (isAdmin(rollen) || (darfPlaetze(rollen) && imPlatzBereich))) {
+  if (ich && (ich.volle_rechte || (hatPlatzRechte(ich.rollen) && imPlatzBereich))) {
     // Nur Darstellung - die Rechte prüfen weiter die RPCs.
     return <VerwaltungRahmen platzBereich={PLATZ_BEREICH}>{children}</VerwaltungRahmen>;
   }

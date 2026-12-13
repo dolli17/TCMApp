@@ -5,15 +5,15 @@
       "items": [
         {
           "id": "bier",
-          "price_cents": 250
+          "preis_cent": 250
         },
         {
           "id": "wasser",
-          "price_cents": 150
+          "preis_cent": 150
         },
         {
           "id": "ohnePreis",
-          "price_cents": null
+          "preis_cent": null
         }
       ],
       "basket": {
@@ -27,15 +27,15 @@
       "lines": [
         {
           "id": "bier",
-          "price_cents": 250
+          "preis_cent": 250
         },
         {
           "id": "wasser",
-          "price_cents": 150
+          "preis_cent": 150
         },
         {
           "id": "ohnePreis",
-          "price_cents": null
+          "preis_cent": null
         }
       ],
       "count": 4,
@@ -48,15 +48,15 @@
       "items": [
         {
           "id": "bier",
-          "price_cents": 250
+          "preis_cent": 250
         },
         {
           "id": "wasser",
-          "price_cents": 150
+          "preis_cent": 150
         },
         {
           "id": "ohnePreis",
-          "price_cents": null
+          "preis_cent": null
         }
       ],
       "basket": {}

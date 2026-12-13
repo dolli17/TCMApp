@@ -48,12 +48,12 @@ class KernGoldenTest {
 
     @TestFactory
     fun dayLabel() = Golden.pruefen("dayLabel") { input ->
-        JsonPrimitive(Startseite.dayLabel(input.text("startsAt")!!, input.zeitpunkt("now")))
+        JsonPrimitive(Startseite.dayLabel(input.text("beginn")!!, input.zeitpunkt("now")))
     }
 
     @TestFactory
     fun dayTag() = Golden.pruefen("dayTag") { input ->
-        JsonPrimitive(Startseite.dayTag(input.text("startsAt")!!, input.zeitpunkt("now")))
+        JsonPrimitive(Startseite.dayTag(input.text("beginn")!!, input.zeitpunkt("now")))
     }
 
     // ---- Fehler, Zugang, Weiterleitung ----------------------------------------

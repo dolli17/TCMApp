@@ -16,14 +16,14 @@ import Foundation
 
 /// Eine Belegung mit allem, was Status und Beschriftung brauchen (CourtSlot).
 protocol PlanSlot: BelegterSlot, Belegungsmerkmale {
-    var title: String? { get }
-    var typeName: String? { get }
-    var ownerName: String? { get }
+    var titel: String? { get }
+    var artName: String? { get }
+    var bucherName: String? { get }
 }
 
 /// Eine Belegung mit Kennung - fuers Umsetzen (UmsetzBuchung).
 protocol BuchungsSlot: BelegterSlot {
-    var bookingId: String { get }
+    var belegungId: String { get }
 }
 
 enum CourtStatusKind: String, Sendable, Codable {
@@ -74,13 +74,13 @@ struct OccupancyLabel: Equatable, Sendable {
 
 /// Was der Betrachter an einer Buchung tun darf.
 struct BookingActions: Equatable, Sendable {
-    /// Stornieren (cancel_booking)
+    /// Stornieren (buchung_stornieren)
     let cancel: Bool
-    /// Mitspieler aendern (update_booking_players)
+    /// Mitspieler aendern (buchung_mitspieler_setzen)
     let editPlayers: Bool
-    /// Sich als Mitspieler austragen (leave_booking)
+    /// Sich als Mitspieler austragen (buchung_austragen)
     let leave: Bool
-    /// Sich als Mitspieler eintragen (join_booking)
+    /// Sich als Mitspieler eintragen (buchung_mitspielen)
     let join: Bool
 }
 
@@ -115,13 +115,13 @@ enum Platzplan {
         now: Date = Date()
     ) -> CourtStatus<T> {
         let eigene = occupied
-            .filter { $0.courtId == courtId }
+            .filter { $0.platzId == courtId }
             .enumerated()
-            .sorted { $0.element.startsAt != $1.element.startsAt ? $0.element.startsAt < $1.element.startsAt : $0.offset < $1.offset }
+            .sorted { $0.element.beginn != $1.element.beginn ? $0.element.beginn < $1.element.beginn : $0.offset < $1.offset }
             .map(\.element)
 
         // Liegt zu dieser Minute etwas auf dem Platz?
-        if let da = eigene.first(where: { Zeit.minutesOf($0.startsAt) <= minute && Zeit.minutesOf($0.endsAt) > minute }) {
+        if let da = eigene.first(where: { Zeit.minutesOf($0.beginn) <= minute && Zeit.minutesOf($0.ende) > minute }) {
             return beschreibe(da)
         }
 
@@ -130,8 +130,8 @@ enum Platzplan {
             closingMinutes: closingMinutes, occupied: occupied, leadDays: leadDays, now: now
         )
         if frei {
-            let naechste = eigene.first { Zeit.minutesOf($0.startsAt) >= minute }
-            let bis = naechste.map { Zeit.minutesOf($0.startsAt) } ?? closingMinutes
+            let naechste = eigene.first { Zeit.minutesOf($0.beginn) >= minute }
+            let bis = naechste.map { Zeit.minutesOf($0.beginn) } ?? closingMinutes
             return CourtStatus(
                 art: .frei,
                 text: bis >= closingMinutes
@@ -157,29 +157,29 @@ enum Platzplan {
             )
         }
         let gleichDanach = eigene.first {
-            Zeit.minutesOf($0.startsAt) > minute && Zeit.minutesOf($0.startsAt) < minute + durationMinutes
+            Zeit.minutesOf($0.beginn) > minute && Zeit.minutesOf($0.beginn) < minute + durationMinutes
         }
         guard let gleichDanach else { return CourtStatus(art: .knapp, text: "nicht frei") }
         return CourtStatus(
             art: .knapp,
-            text: "belegt ab \(Zeit.minutesToTime(Zeit.minutesOf(gleichDanach.startsAt)))",
+            text: "belegt ab \(Zeit.minutesToTime(Zeit.minutesOf(gleichDanach.beginn)))",
             belegung: gleichDanach
         )
     }
 
     private static func beschreibe<T: PlanSlot>(_ b: T) -> CourtStatus<T> {
-        let von = Zeit.minutesToTime(Zeit.minutesOf(b.startsAt))
-        let bis = Zeit.minutesToTime(Zeit.minutesOf(b.endsAt))
+        let von = Zeit.minutesToTime(Zeit.minutesOf(b.beginn))
+        let bis = Zeit.minutesToTime(Zeit.minutesOf(b.ende))
         switch Startseite.occupancyKind(b) {
         case .gesperrt:
-            let l = blockingLabel(title: b.title, typeName: b.typeName)
+            let l = blockingLabel(titel: b.titel, artName: b.artName)
             return CourtStatus(art: .gesperrt, text: "gesperrt · \(l.grund.map { "\(l.kategorie), \($0)" } ?? l.kategorie)", belegung: b)
         case .serie:
-            return CourtStatus(art: .serie, text: "\(nichtLeer(b.title) ?? b.typeName ?? "Serie") bis \(bis)", belegung: b)
+            return CourtStatus(art: .serie, text: "\(nichtLeer(b.titel) ?? b.artName ?? "Serie") bis \(bis)", belegung: b)
         case .eigen:
             return CourtStatus(art: .eigen, text: "Deine Buchung · \(von)", belegung: b)
         case .sucht:
-            return CourtStatus(art: .sucht, text: "\(b.typeName ?? "Spiel") sucht \(b.frei ?? 1) · \(von)", belegung: b)
+            return CourtStatus(art: .sucht, text: "\(b.artName ?? "Spiel") sucht \(b.frei ?? 1) · \(von)", belegung: b)
         case .belegt:
             return CourtStatus(art: .belegt, text: "belegt bis \(bis)", belegung: b)
         }
@@ -273,8 +273,8 @@ enum Platzplan {
                 continue
             }
             let naechste = occupied
-                .filter { $0.courtId == courtId && Zeit.minutesOf($0.startsAt) >= out[i].until }
-                .map { Zeit.minutesOf($0.startsAt) }
+                .filter { $0.platzId == courtId && Zeit.minutesOf($0.beginn) >= out[i].until }
+                .map { Zeit.minutesOf($0.beginn) }
             out[i].until = ([closingMinutes] + naechste).min()!
         }
         return out
@@ -298,10 +298,10 @@ enum Platzplan {
      * "Platzpflege / Grund".
      */
     static func occupancyLabel(_ b: some PlanSlot) -> OccupancyLabel {
-        let von = Zeit.minutesToTime(Zeit.minutesOf(b.startsAt))
-        let bis = Zeit.minutesToTime(Zeit.minutesOf(b.endsAt))
+        let von = Zeit.minutesToTime(Zeit.minutesOf(b.beginn))
+        let bis = Zeit.minutesToTime(Zeit.minutesOf(b.ende))
         let art = Startseite.occupancyKind(b)
-        let typ = b.typeName ?? "Spiel"
+        let typ = b.artName ?? "Spiel"
         let zeit = "\(von) bis \(bis) Uhr"
 
         switch art {
@@ -311,16 +311,16 @@ enum Platzplan {
             let frei = b.frei ?? 1
             return OccupancyLabel(art: art, title: "sucht \(frei)", detail: typ, spoken: "\(zeit), \(typ) sucht noch \(frei) Mitspieler")
         case .serie:
-            let name = nichtLeer(b.title) ?? b.typeName ?? "Serie"
+            let name = nichtLeer(b.titel) ?? b.artName ?? "Serie"
             return OccupancyLabel(art: art, title: name, detail: "bis \(bis)", spoken: "\(zeit), \(name)")
         case .gesperrt:
-            let l = blockingLabel(title: b.title, typeName: b.typeName)
+            let l = blockingLabel(titel: b.titel, artName: b.artName)
             return OccupancyLabel(
                 art: art, title: l.kategorie, detail: l.grund ?? "",
                 spoken: "\(zeit), gesperrt, \(l.kategorie)\(l.grund.map { ", \($0)" } ?? "")"
             )
         case .belegt:
-            let wer = nichtLeer(b.ownerName) ?? "belegt"
+            let wer = nichtLeer(b.bucherName) ?? "belegt"
             return OccupancyLabel(art: art, title: wer, detail: typ, spoken: "\(zeit), belegt von \(wer), \(typ)")
         }
     }
@@ -328,8 +328,8 @@ enum Platzplan {
     // MARK: - home.ts
 
     /// Kategorie und Grund einer Sperrung; der Grund ist freiwillig.
-    static func blockingLabel(title: String?, typeName: String?) -> (kategorie: String, grund: String?) {
-        (kategorie: nichtLeer(typeName) ?? "Gesperrt", grund: nichtLeer(title))
+    static func blockingLabel(titel: String?, artName: String?) -> (kategorie: String, grund: String?) {
+        (kategorie: nichtLeer(artName) ?? "Gesperrt", grund: nichtLeer(titel))
     }
 
     /// Getrimmt, leer wird nil (wie `x?.trim() || …` in TypeScript).
@@ -386,15 +386,14 @@ enum Platzplan {
     }
 
     /**
-     * Passt die Besetzung zur Spielform? Dieselben Grenzen wie create_booking:
-     * wer Mitspieler sucht, darf unterbesetzt buchen. nil heisst: passt.
+     * Passt die Besetzung zur Spielform? Dieselben Grenzen und Saetze wie
+     * buchung_anlegen: wer Mitspieler sucht, darf unterbesetzt buchen. nil heisst: passt.
      */
     static func checkPlayers(_ type: BookingTypeInfo, memberCount: Int, guestCount: Int, partnerWanted: Bool = false) -> String? {
         let gesamt = 1 + memberCount + guestCount
-        let fehlen = partnerWanted ? 0 : missingPlayers(type, memberCount: memberCount, guestCount: guestCount)
-        if fehlen > 0 {
-            let rest = fehlen == 1 ? "es fehlt noch ein Mitspieler" : "es fehlen noch \(fehlen) Mitspieler"
-            return "„\(type.name)“ braucht mindestens \(mindestens(type)) Spieler – \(rest)."
+        if !partnerWanted {
+            if type.requiresPartner, gesamt < 2 { return "Für „\(type.name)“ musst du mindestens einen Mitspieler angeben." }
+            if gesamt < type.minPlayers { return "„\(type.name)“ braucht mindestens \(type.minPlayers) Spieler." }
         }
         if gesamt > type.maxPlayers {
             return "„\(type.name)“ erlaubt höchstens \(type.maxPlayers) Spieler."
@@ -418,16 +417,16 @@ enum Platzplan {
         occupied: [T],
         now: Date = Date()
     ) -> [UmsetzZiel] {
-        guard let beginn = Zeit.datum(booking.startsAt), let ende = Zeit.datum(booking.endsAt), ende > now else { return [] }
+        guard let beginn = Zeit.datum(booking.beginn), let ende = Zeit.datum(booking.ende), ende > now else { return [] }
 
         let dauer = jsRound(ende.timeIntervalSince(beginn) / 60)
-        let andere = occupied.filter { $0.bookingId != booking.bookingId }
+        let andere = occupied.filter { $0.belegungId != booking.belegungId }
         var out: [UmsetzZiel] = []
 
         if beginn <= now {
             guard day == Zeit.berlinDay(beginn) else { return [] }
-            let minute = Zeit.minutesOf(booking.startsAt)
-            for courtId in courtIds where courtId != booking.courtId {
+            let minute = Zeit.minutesOf(booking.beginn)
+            for courtId in courtIds where courtId != booking.platzId {
                 // Die Zeit steht schon fest: nur ob der Platz frei ist.
                 let frei = Belegung.canStartAt(
                     day: day, courtId: courtId, minute: minute, durationMinutes: dauer,
@@ -443,7 +442,7 @@ enum Platzplan {
         for courtId in courtIds {
             var minute = erste
             while minute + dauer <= closingMinutes {
-                let dortSchon = courtId == booking.courtId && Zeit.berlinTime(day: day, minutes: minute) == beginn
+                let dortSchon = courtId == booking.platzId && Zeit.berlinTime(day: day, minutes: minute) == beginn
                 if !dortSchon {
                     let frei = Belegung.canStartAt(
                         day: day, courtId: courtId, minute: minute, durationMinutes: dauer,
@@ -464,8 +463,8 @@ enum Platzplan {
      * Endet sie um Mitternacht oder spaeter, steht das Ende auf 24:00.
      */
     static func sperrZeit(_ b: some Zeitraum) -> (von: Int, bis: Int) {
-        let von = Zeit.minutesOf(b.startsAt)
-        let dauer = (Zeit.datum(b.endsAt) ?? .distantPast).timeIntervalSince(Zeit.datum(b.startsAt) ?? .distantPast) / 60
+        let von = Zeit.minutesOf(b.beginn)
+        let dauer = (Zeit.datum(b.ende) ?? .distantPast).timeIntervalSince(Zeit.datum(b.beginn) ?? .distantPast) / 60
         return (von, min(von + jsRound(dauer), 24 * 60))
     }
 }

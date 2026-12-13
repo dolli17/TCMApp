@@ -80,7 +80,8 @@ data class WidgetSchnappschuss(
     fun gleicherInhalt(b: WidgetSchnappschuss): Boolean = this == b.copy(stand = stand)
 
     companion object {
-        const val AKTUELLE_VERSION = 1
+        /** 2 seit dem Umbau des Datenmodells: Felder wie die Datenbank (beginn, platzId, sorte). */
+        const val AKTUELLE_VERSION = 2
 
         /** So viele Termine und Veranstaltungen nimmt der Schnappschuss mit. */
         const val HOECHSTENS_TERMINE = 5
@@ -111,11 +112,11 @@ data class WidgetSchnappschuss(
             termine = termine?.let { liste ->
                 Startseite.upcomingBookings(liste, jetzt).take(HOECHSTENS_TERMINE).map { b ->
                     WidgetTermin(
-                        id = b.bookingId,
-                        startsAt = b.startsAt,
-                        endsAt = b.endsAt,
-                        platz = b.courtName ?: "",
-                        art = b.typeName ?: "",
+                        id = b.belegungId,
+                        beginn = b.beginn,
+                        ende = b.ende,
+                        platz = b.platzName ?: "",
+                        art = b.artName ?: "",
                         mit = HomeLogik.mitText(b),
                     )
                 }
@@ -125,9 +126,9 @@ data class WidgetSchnappschuss(
                 Veranstaltungen.eventDemnaechst(liste, jetzt, HOECHSTENS_VERANSTALTUNGEN).map { e ->
                     WidgetVeranstaltung(
                         id = e.id,
-                        titel = e.title ?: "",
-                        startsAt = e.startsAt,
-                        endsAt = e.endsAt,
+                        titel = e.titel ?: "",
+                        beginn = e.beginn,
+                        ende = e.ende,
                         zeit = Veranstaltungen.eventKartenZeit(e),
                         marke = Veranstaltungen.eventMeineMarke(e, jetzt, aufforderung = true)?.text,
                     )
@@ -138,22 +139,22 @@ data class WidgetSchnappschuss(
         private fun plan(d: FreiDaten): WidgetPlan = WidgetPlan(
             tag = d.heute,
             // Dieselben Rueckfaelle wie HomeLogik.jetztFreiKarten
-            oeffnung = Zeit.timeToMinutes(d.einstellungen?.openingTime ?: "08:00"),
-            schluss = Zeit.timeToMinutes(d.einstellungen?.closingTime ?: "21:00"),
-            raster = d.einstellungen?.slotMinutes ?: 30,
+            oeffnung = Zeit.timeToMinutes(d.einstellungen?.oeffnung ?: "08:00"),
+            schluss = Zeit.timeToMinutes(d.einstellungen?.schluss ?: "21:00"),
+            raster = d.einstellungen?.rasterMinuten ?: 30,
             dauer = d.dauer,
-            vorlaufTage = d.einstellungen?.leadDays,
-            plaetze = d.plaetze.map { WidgetPlatz(it.id, it.name ?: it.shortName ?: "") },
+            vorlaufTage = d.einstellungen?.vorlaufTage,
+            plaetze = d.plaetze.map { WidgetPlatz(it.id, it.name ?: it.kurzname ?: "") },
             belegungen = d.belegung.map { b ->
                 WidgetBelegung(
-                    courtId = b.courtId,
-                    startsAt = b.startsAt,
-                    endsAt = b.endsAt,
-                    kind = b.kind,
-                    isOwn = b.isOwn,
-                    partnerWanted = b.partnerWanted,
+                    platzId = b.platzId,
+                    beginn = b.beginn,
+                    ende = b.ende,
+                    sorte = b.sorte,
+                    istEigene = b.istEigene,
+                    suchtMitspieler = b.suchtMitspieler,
                     frei = b.frei,
-                    seriesId = b.seriesId,
+                    serieId = b.serieId,
                     binDabei = b.binDabei,
                 )
             },
@@ -161,38 +162,38 @@ data class WidgetSchnappschuss(
     }
 }
 
-/** Ein eigener Termin aus my_bookings. */
+/** Ein eigener Termin aus meine_buchungen. */
 @Serializable
 data class WidgetTermin(
     val id: String,
-    override val startsAt: String,
-    override val endsAt: String,
+    override val beginn: String,
+    override val ende: String,
     val platz: String,
     val art: String,
     /** "mit A, B", "Du hast gebucht" oder "von X" (HomeLogik.mitText) */
     val mit: String,
 ) : Zeitraum
 
-/** Ein Platz, wie courts_aktiv ihn liefert. */
+/** Ein Platz, wie plaetze_aktiv ihn liefert. */
 @Serializable
 data class WidgetPlatz(val id: String, val name: String)
 
-/** Eine Belegung aus day_schedule - ohne Namen, nur was Art und Lage braucht. */
+/** Eine Belegung aus tagesplan - ohne Namen, nur was Art und Lage braucht. */
 @Serializable
 data class WidgetBelegung(
-    override val courtId: String,
-    override val startsAt: String,
-    override val endsAt: String,
-    override val kind: String? = null,
-    override val isOwn: Boolean? = null,
-    override val partnerWanted: Boolean? = null,
+    override val platzId: String,
+    override val beginn: String,
+    override val ende: String,
+    override val sorte: String? = null,
+    override val istEigene: Boolean? = null,
+    override val suchtMitspieler: Boolean? = null,
     override val frei: Int? = null,
-    override val seriesId: String? = null,
+    override val serieId: String? = null,
     /** Als Mitspieler eingetragen; fehlt in Schnappschuessen aelterer Versionen. */
     override val binDabei: Boolean? = null,
 ) : BelegterSlot, Belegungsmerkmale
 
-/** Die Belegung eines Berliner Tages mit den Regeln aus booking_settings. */
+/** Die Belegung eines Berliner Tages mit den Regeln aus buchungsregeln. */
 @Serializable
 data class WidgetPlan(
     /** "2026-10-29" */
@@ -212,8 +213,8 @@ data class WidgetPlan(
 data class WidgetVeranstaltung(
     val id: String,
     val titel: String,
-    val startsAt: String,
-    val endsAt: String? = null,
+    val beginn: String,
+    val ende: String? = null,
     /** "Fr 19 Uhr · Clubhaus" (eventKartenZeit) */
     val zeit: String,
     /** "Angemeldet", "Warteliste", "Anmelden" oder null (eventMeineMarke) */

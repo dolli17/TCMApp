@@ -1,12 +1,10 @@
 /*
  * Was die Verwaltung von Supabase liest und schreibt
  *
- * Wie Bildschirme/Verwaltung/Verwaltungsdaten.swift der iOS-App und
- * apps/mobile/src/lib/verwaltung/plaetze.ts (ladePlaetze, sperre,
- * vorschauSerie, legeSerieAn, aendereSerie, beendeSerie), Vertrag:
- * docs/native/app-api.md, Abschnitt "Sperren und Serien". Nur RPCs; jede
- * davon prueft private.darf_plaetze() selbst. Die Blockungsarten kommen aus
- * booking_types_aktiv, Oeffnung und Schluss aus booking_settings.
+ * Wie Bildschirme/Verwaltung/Verwaltungsdaten.swift der iOS-App, Vertrag:
+ * docs/native/app-api.md, Abschnitt "Verwaltung Plaetze". Nur RPCs, alle
+ * ohne Kopf; jede prueft die Platzrechte selbst. Die Sperrarten kommen aus
+ * belegungsarten_aktiv('sperrung'), Oeffnung und Schluss aus buchungsregeln.
  *
  * Lesen wirft den uebersetzten Satz als `Meldung`, Schreiben gibt ein
  * `PlatzErgebnis` zurueck und wirft nie (ausser beim Abbrechen).
@@ -18,10 +16,9 @@ import de.tcmuckensturm.app.bildschirme.plaetze.PlaetzeLogik
 import de.tcmuckensturm.app.bildschirme.verwaltung.PlatzJetzt
 import de.tcmuckensturm.app.bildschirme.verwaltung.SerienEingabe
 import de.tcmuckensturm.app.bildschirme.verwaltung.VerwaltungLogik
-import de.tcmuckensturm.kern.DbFehler
+import de.tcmuckensturm.kern.Ich
 import de.tcmuckensturm.kern.Zeit
 import io.github.jan.supabase.SupabaseClient
-import io.github.jan.supabase.postgrest.postgrest
 import java.time.Instant
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.async
@@ -36,49 +33,49 @@ import kotlinx.serialization.json.putJsonArray
 
 // ---- Modelle --------------------------------------------------------------------
 
-/** Eine Zeile aus court_overview, auch stillgelegte Plaetze. */
+/** Eine Zeile aus plaetze_uebersicht, auch stillgelegte Plaetze. */
 @Serializable
 data class VerwalteterPlatz(
     val id: String,
     val name: String? = null,
-    @SerialName("short_name") val shortName: String? = null,
-    val subline: String? = null,
-    @SerialName("sort_position") val sortPosition: Int? = null,
-    val active: Boolean? = null,
-    @SerialName("offene_buchungen") val offeneBuchungen: Int? = null,
+    val kurzname: String? = null,
+    val zusatz: String? = null,
+    val position: Int? = null,
+    @SerialName("aktiv") val aktivWert: Boolean? = null,
+    @SerialName("offene_belegungen") val offeneBelegungen: Int? = null,
 ) {
-    val aktiv: Boolean get() = active ?: true
+    val aktiv: Boolean get() = aktivWert ?: true
 }
 
-/** Eine Zeile aus series_overview. */
+/** Eine Zeile aus serien_uebersicht. Uhrzeiten als "HH:MM:SS". */
 @Serializable
 data class Serie(
     val id: String,
-    @SerialName("court_name") val courtName: String? = null,
-    @SerialName("type_name") val typeName: String? = null,
-    val title: String? = null,
-    val weekday: Int? = null,
-    @SerialName("start_time") val startTime: String? = null,
-    @SerialName("end_time") val endTime: String? = null,
-    @SerialName("valid_from") val validFrom: String? = null,
-    @SerialName("valid_to") val validTo: String? = null,
+    @SerialName("platz_name") val platzName: String? = null,
+    @SerialName("art_name") val artName: String? = null,
+    val titel: String? = null,
+    val wochentag: Int? = null,
+    val beginn: String? = null,
+    val ende: String? = null,
+    @SerialName("gueltig_ab") val gueltigAb: String? = null,
+    @SerialName("gueltig_bis") val gueltigBis: String? = null,
     val kuenftige: Int? = null,
 )
 
-/** Ein Termin aus preview_series; conflict_booking_id gesetzt heisst: da liegt etwas im Weg. */
+/** Ein Termin aus serie_vorschau; belegung_id gesetzt heisst: da liegt etwas im Weg. */
 @Serializable
 data class SerienTermin(
-    @SerialName("starts_at") val startsAt: String,
-    @SerialName("ends_at") val endsAt: String,
-    @SerialName("conflict_booking_id") val conflictBookingId: String? = null,
-    @SerialName("conflict_member_name") val conflictMemberName: String? = null,
-    @SerialName("conflict_kind") val conflictKind: String? = null,
+    val beginn: String,
+    val ende: String,
+    @SerialName("belegung_id") val belegungId: String? = null,
+    @SerialName("belegt_von") val belegtVon: String? = null,
+    val sorte: String? = null,
 )
 
 /** Alles, was die Seite auf einmal laedt. */
 data class VerwaltungsStand(
     val plaetze: List<VerwalteterPlatz>,
-    /** Aktive Blockungsarten fuer Sperren und Serien, nach sort_order */
+    /** Aktive Sperrarten fuer Sperren und Serien, nach position */
     val blockungsarten: List<Buchungsart>,
     val serien: List<Serie>,
     val zustand: Map<String, PlatzJetzt>,
@@ -89,11 +86,12 @@ data class VerwaltungsStand(
     val aktivePlaetze: List<VerwalteterPlatz> get() = plaetze.filter { it.aktiv }
 }
 
-/** Was create_blocking, create_series und update_series zurueckgeben. */
+/** Was sperrung_anlegen, serie_anlegen und serie_aendern zurueckgeben. */
 @Serializable
 private data class Anzahlen(
-    @SerialName("created_count") val createdCount: Int? = null,
-    @SerialName("displaced_count") val displacedCount: Int? = null,
+    val angelegt: Int? = null,
+    val verdraengt: Int? = null,
+    val abgesagt: Int? = null,
 )
 
 // ---- Quelle -----------------------------------------------------------------------
@@ -140,9 +138,9 @@ interface VerwaltungsQuelle {
 class Verwaltungsdaten(private val client: SupabaseClient) : VerwaltungsQuelle {
     private val start = Startdaten(client)
     private val platzdaten = Platzdaten(client)
+    private val rpcs = Rpc(client)
 
-    private suspend fun rpc(name: String, parameter: JsonObject = JsonObject(emptyMap())) =
-        client.postgrest.rpc(name, parameter)
+    private suspend fun rpc(name: String, parameter: JsonObject = JsonObject(emptyMap())) = rpcs.aufruf(name, parameter)
 
     override suspend fun ich(): Ich? = Zugangsdaten(client).ich()
 
@@ -164,7 +162,7 @@ class Verwaltungsdaten(private val client: SupabaseClient) : VerwaltungsQuelle {
                 emptyList()
             }
         }
-        val einstellungen = async { start.buchungseinstellungen() }
+        val einstellungen = async { start.buchungsregeln() }
 
         val p = plaetze.await()
         val e = einstellungen.await()
@@ -173,13 +171,13 @@ class Verwaltungsdaten(private val client: SupabaseClient) : VerwaltungsQuelle {
             blockungsarten = arten.await(),
             serien = serien.await(),
             zustand = VerwaltungLogik.zustandJetzt(plan.await(), jetzt),
-            oeffnung = VerwaltungLogik.uhrzeit(e?.openingTime, ersatz = "08:00"),
-            schluss = VerwaltungLogik.uhrzeit(e?.closingTime, ersatz = "21:00"),
+            oeffnung = VerwaltungLogik.uhrzeit(e?.oeffnung, ersatz = "08:00"),
+            schluss = VerwaltungLogik.uhrzeit(e?.schluss, ersatz = "21:00"),
         )
     }
 
     private suspend fun plaetze(): List<VerwalteterPlatz> = try {
-        rpc("court_overview").decodeList()
+        rpc("plaetze_uebersicht").decodeList()
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
@@ -187,7 +185,7 @@ class Verwaltungsdaten(private val client: SupabaseClient) : VerwaltungsQuelle {
     }
 
     private suspend fun serien(): List<Serie> = try {
-        rpc("series_overview").decodeList()
+        rpc("serien_uebersicht").decodeList()
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
@@ -214,28 +212,25 @@ class Verwaltungsdaten(private val client: SupabaseClient) : VerwaltungsQuelle {
             .getOrElse { return PlatzErgebnis(ok = false, meldung = it.message ?: VerwaltungLogik.KEINE_ZEIT) }
         return try {
             val zeilen = rpc(
-                "create_blocking",
+                "sperrung_anlegen",
                 buildJsonObject {
-                    putJsonArray("p_court_ids") { platzIds.forEach { add(it) } }
+                    putJsonArray("p_plaetze") { platzIds.forEach { add(it) } }
                     put("p_von", Zeit.iso(zeiten.von))
                     put("p_bis", Zeit.iso(zeiten.bis))
-                    put("p_type_code", artCode)
-                    put("p_title", grund.trim())
-                    put("p_force", verdraengen)
+                    put("p_art", artCode)
+                    grund.trim().takeIf { it.isNotEmpty() }?.let { put("p_titel", it) }
+                    put("p_verdraengen", verdraengen)
                 },
             ).decodeList<Anzahlen>()
             PlatzErgebnis(
                 ok = true,
                 meldung = VerwaltungLogik.gesperrtMeldung(
-                    angelegt = zeilen.firstOrNull()?.createdCount ?: 0,
-                    verdraengt = zeilen.firstOrNull()?.displacedCount ?: 0,
+                    angelegt = zeilen.firstOrNull()?.angelegt ?: 0,
+                    verdraengt = zeilen.firstOrNull()?.verdraengt ?: 0,
                 ),
             )
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            val form = postgresFehler(e)
-            PlatzErgebnis(ok = false, meldung = DbFehler.translateDbError(form), kollisionen = PlaetzeLogik.kollisionen(form.message ?: ""))
+        } catch (e: Meldung) {
+            PlatzErgebnis(ok = false, meldung = e.text, kollisionen = PlaetzeLogik.kollisionen(e.text))
         }
     }
 
@@ -246,14 +241,14 @@ class Verwaltungsdaten(private val client: SupabaseClient) : VerwaltungsQuelle {
         return try {
             Result.success(
                 rpc(
-                    "preview_series",
+                    "serie_vorschau",
                     buildJsonObject {
-                        put("p_court_id", w.courtId)
-                        put("p_weekday", w.weekday)
-                        put("p_start_time", w.startTime)
-                        put("p_end_time", w.endTime)
-                        put("p_valid_from", w.validFrom)
-                        put("p_valid_to", w.validTo)
+                        put("p_platz", w.courtId)
+                        put("p_wochentag", w.weekday)
+                        put("p_beginn", w.startTime)
+                        put("p_ende", w.endTime)
+                        put("p_gueltig_ab", w.validFrom)
+                        put("p_gueltig_bis", w.validTo)
                     },
                 ).decodeList(),
             )
@@ -270,30 +265,28 @@ class Verwaltungsdaten(private val client: SupabaseClient) : VerwaltungsQuelle {
             .getOrElse { return PlatzErgebnis(ok = false, meldung = it.message ?: "Die Angaben stimmen nicht.") }
         return try {
             val zeilen = rpc(
-                "create_series",
+                "serie_anlegen",
                 buildJsonObject {
-                    put("p_court_id", w.courtId)
-                    put("p_booking_type_code", w.bookingTypeCode)
-                    put("p_weekday", w.weekday)
-                    put("p_start_time", w.startTime)
-                    put("p_end_time", w.endTime)
-                    put("p_valid_from", w.validFrom)
-                    put("p_valid_to", w.validTo)
-                    put("p_title", w.title)
-                    put("p_displace", verdraengen)
+                    put("p_platz", w.courtId)
+                    put("p_art", w.bookingTypeCode)
+                    put("p_wochentag", w.weekday)
+                    put("p_beginn", w.startTime)
+                    put("p_ende", w.endTime)
+                    put("p_gueltig_ab", w.validFrom)
+                    put("p_gueltig_bis", w.validTo)
+                    put("p_titel", w.title)
+                    put("p_verdraengen", verdraengen)
                 },
             ).decodeList<Anzahlen>()
             PlatzErgebnis(
                 ok = true,
                 meldung = VerwaltungLogik.serieAngelegtMeldung(
-                    angelegt = zeilen.firstOrNull()?.createdCount ?: 0,
-                    verdraengt = zeilen.firstOrNull()?.displacedCount ?: 0,
+                    angelegt = zeilen.firstOrNull()?.angelegt ?: 0,
+                    verdraengt = zeilen.firstOrNull()?.verdraengt ?: 0,
                 ),
             )
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            PlatzErgebnis(ok = false, meldung = Meldung.aus(e).text)
+        } catch (e: Meldung) {
+            PlatzErgebnis(ok = false, meldung = e.text)
         }
     }
 
@@ -319,42 +312,33 @@ class Verwaltungsdaten(private val client: SupabaseClient) : VerwaltungsQuelle {
         }
         return try {
             val zeilen = rpc(
-                "update_series",
+                "serie_aendern",
                 buildJsonObject {
-                    put("p_series_id", id)
-                    put("p_start_time", von)
-                    put("p_end_time", bis)
-                    put("p_title", titel)
-                    ende?.let { put("p_valid_to", it) }
-                    put("p_displace", verdraengen)
+                    put("p_id", id)
+                    put("p_beginn", von)
+                    put("p_ende", bis)
+                    put("p_titel", titel)
+                    ende?.let { put("p_gueltig_bis", it) }
+                    put("p_verdraengen", verdraengen)
                 },
             ).decodeList<Anzahlen>()
             PlatzErgebnis(
                 ok = true,
                 meldung = VerwaltungLogik.serieGeaendertMeldung(
-                    neu = zeilen.firstOrNull()?.createdCount ?: 0,
-                    verdraengt = zeilen.firstOrNull()?.displacedCount ?: 0,
+                    neu = zeilen.firstOrNull()?.angelegt ?: 0,
+                    verdraengt = zeilen.firstOrNull()?.verdraengt ?: 0,
                 ),
             )
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            val form = postgresFehler(e)
-            PlatzErgebnis(
-                ok = false,
-                meldung = DbFehler.translateDbError(form),
-                kollisionen = VerwaltungLogik.terminKollisionen(form.message ?: ""),
-            )
+        } catch (e: Meldung) {
+            PlatzErgebnis(ok = false, meldung = e.text, kollisionen = VerwaltungLogik.terminKollisionen(e.text))
         }
     }
 
     /** Beenden statt Loeschen: vergangene Termine bleiben als Beleg stehen. */
     override suspend fun beendeSerie(id: String): PlatzErgebnis = try {
-        val weg = rpc("end_series", buildJsonObject { put("p_series_id", id) }).decodeAs<Int>()
+        val weg = rpc("serie_beenden", buildJsonObject { put("p_id", id) }).decodeAs<Int>()
         PlatzErgebnis(ok = true, meldung = VerwaltungLogik.serieBeendetMeldung(weg))
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        PlatzErgebnis(ok = false, meldung = Meldung.aus(e).text)
+    } catch (e: Meldung) {
+        PlatzErgebnis(ok = false, meldung = e.text)
     }
 }

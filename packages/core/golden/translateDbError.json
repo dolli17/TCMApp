@@ -3,49 +3,106 @@
     "name": "Constraint am Namen in der Meldung",
     "input": {
       "error": {
-        "message": "duplicate key value violates unique constraint \"members_email_key\"",
+        "message": "duplicate key value violates unique constraint \"personen_email_key\"",
         "code": "23505"
       }
     },
-    "output": "Diese E-Mail-Adresse wird bereits verwendet."
+    "output": "Diese E-Mail-Adresse ist schon vergeben."
   },
   {
     "name": "Constraint nur in details",
     "input": {
       "error": {
         "message": "irgendwas",
-        "details": "Key (member_id)=(…) conflicts with memberships_one_open_per_member"
+        "details": "Key (person_id)=(…) conflicts with mitgliedschaften_ohne_ueberschneidung"
       }
     },
-    "output": "Dieses Mitglied hat bereits eine laufende Mitgliedschaft."
+    "output": "Die Mitgliedschaft überschneidet sich mit einer anderen derselben Person."
   },
   {
-    "name": "nuLiga-Id",
+    "name": "nuLiga-ID",
     "input": {
       "error": {
-        "message": "members_nuliga_id_key"
+        "message": "personen_nuliga_id_key"
       }
     },
-    "output": "Diese nuLiga-Id ist bereits einem anderen Mitglied zugeordnet."
+    "output": "Diese nuLiga-ID ist schon vergeben."
   },
   {
-    "name": "Notfallkontakt",
+    "name": "Vertretung schon vergeben",
     "input": {
       "error": {
-        "message": "members_emergency_contact_paarweise"
+        "message": "vertretungen_eine_je_person"
       }
     },
-    "output": "Zur Notfallnummer gehört auch ein Name."
+    "output": "Diese Person wird bereits von jemand anderem vertreten."
+  },
+  {
+    "name": "Doppelbelegung des Platzes am Ausschluss",
+    "input": {
+      "error": {
+        "message": "conflicting key value violates exclusion constraint \"belegungen_keine_ueberschneidung\"",
+        "code": "23P01"
+      }
+    },
+    "output": "Dieser Platz ist zu der Zeit bereits belegt."
+  },
+  {
+    "name": "Mitspieler doppelt",
+    "input": {
+      "error": {
+        "message": "mitspieler_person_einmal"
+      }
+    },
+    "output": "Diese Person spielt bei der Buchung schon mit."
+  },
+  {
+    "name": "Anmeldung doppelt",
+    "input": {
+      "error": {
+        "message": "anmeldungen_eine_je_person"
+      }
+    },
+    "output": "Dieses Mitglied ist schon angemeldet."
+  },
+  {
+    "name": "Forderung doppelt im Zeitraum",
+    "input": {
+      "error": {
+        "message": "forderungen_eine_je_zuordnung_und_zeitraum"
+      }
+    },
+    "output": "Für diesen Zeitraum gibt es bereits eine Forderung."
+  },
+  {
+    "name": "Alter Name wird nicht mehr erkannt",
+    "input": {
+      "error": {
+        "message": "duplicate key value violates unique constraint \"members_email_key\"",
+        "code": "23505"
+      }
+    },
+    "output": "Dieser Eintrag existiert bereits."
   },
   {
     "name": "RPC-Meldung mit Punkt wird durchgereicht",
     "input": {
       "error": {
-        "message": "Der letzte Administrator kann die Rolle nicht abgeben.",
+        "message": "Die letzte Person mit vollen Rechten kann die Rolle nicht abgeben.",
         "code": "23514"
       }
     },
-    "output": "Der letzte Administrator kann die Rolle nicht abgeben."
+    "output": "Die letzte Person mit vollen Rechten kann die Rolle nicht abgeben."
+  },
+  {
+    "name": "Handeln abgelehnt wird durchgereicht",
+    "input": {
+      "error": {
+        "message": "Für diese Person darfst du nicht handeln.",
+        "code": "42501"
+      }
+    },
+    "output": "Für diese Person darfst du nicht handeln."
   },
   {
     "name": "Doppelbelegung einer Person wird durchgereicht",
@@ -78,36 +135,6 @@
     "output": "Beim LK-Bereich darf „von“ nicht größer sein als „bis“."
   },
   {
-    "name": "Doppelte Einladung in die Mannschaft",
-    "input": {
-      "error": {
-        "message": "duplicate key value violates unique constraint \"team_invitations_eine_offene\"",
-        "code": "23505"
-      }
-    },
-    "output": "Dieses Mitglied ist schon eingeladen."
-  },
-  {
-    "name": "MF-Wechselsperre wird durchgereicht",
-    "input": {
-      "error": {
-        "message": "Du bist Mannschaftsführer von Herren 30. Das kann nur der Vorstand ändern.",
-        "code": "23514"
-      }
-    },
-    "output": "Du bist Mannschaftsführer von Herren 30. Das kann nur der Vorstand ändern."
-  },
-  {
-    "name": "Abgelaufene Einladung wird durchgereicht",
-    "input": {
-      "error": {
-        "message": "Diese Einladung ist abgelaufen.",
-        "code": "23514"
-      }
-    },
-    "output": "Diese Einladung ist abgelaufen."
-  },
-  {
     "name": "Meldung ohne Satzzeichen nicht",
     "input": {
       "error": {
@@ -121,11 +148,38 @@
     "name": "Meldung mit violates nicht",
     "input": {
       "error": {
-        "message": "new row violates row-level security policy for table \"members\".",
+        "message": "new row violates row-level security policy for table \"personen\".",
         "code": "42501"
       }
     },
     "output": "Dafür fehlt dir die Berechtigung."
+  },
+  {
+    "name": "Fehlercode 22023",
+    "input": {
+      "error": {
+        "code": "22023"
+      }
+    },
+    "output": "Die Eingabe ist ungültig."
+  },
+  {
+    "name": "Fehlercode 23514",
+    "input": {
+      "error": {
+        "code": "23514"
+      }
+    },
+    "output": "Die Eingabe verletzt eine Regel."
+  },
+  {
+    "name": "Fehlercode P0002",
+    "input": {
+      "error": {
+        "code": "P0002"
+      }
+    },
+    "output": "Der gesuchte Datensatz wurde nicht gefunden."
   },
   {
     "name": "Fehlercode 42501",
@@ -137,6 +191,15 @@
     "output": "Dafür fehlt dir die Berechtigung."
   },
   {
+    "name": "Fehlercode 23505",
+    "input": {
+      "error": {
+        "code": "23505"
+      }
+    },
+    "output": "Dieser Eintrag existiert bereits."
+  },
+  {
     "name": "Fehlercode 23P01",
     "input": {
       "error": {
@@ -144,15 +207,6 @@
       }
     },
     "output": "Dieser Platz ist zu der Zeit bereits belegt."
-  },
-  {
-    "name": "Fehlercode P0002",
-    "input": {
-      "error": {
-        "code": "P0002"
-      }
-    },
-    "output": "Der gesuchte Datensatz wurde nicht gefunden."
   },
   {
     "name": "technischer Text mit unbekanntem Code",
@@ -168,7 +222,7 @@
     "name": "technischer Text ohne Code",
     "input": {
       "error": {
-        "message": "permission denied for table members"
+        "message": "permission denied for table personen"
       }
     },
     "output": "Das hat nicht geklappt. Bitte versuche es erneut."

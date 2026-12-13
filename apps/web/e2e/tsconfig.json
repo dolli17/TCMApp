@@ -1,0 +1,11 @@
+// Typecheck der E2E-Tests (pnpm --filter @tcm/web typecheck). Die Haupt-tsconfig
+// nimmt e2e/ aus, damit next build sie nicht prüft.
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "incremental": false,
+    "plugins": []
+  },
+  "include": ["**/*.ts", "../playwright.config.ts"],
+  "exclude": []
+}

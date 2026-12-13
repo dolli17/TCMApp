@@ -202,7 +202,7 @@ private struct SperrenBlatt: View {
             geaendert: !gewaehlt.isEmpty || !grund.isEmpty,
             laeuft: laeuft,
             speichern: { absenden(verdraengen: false) },
-            speichernLabel: VerwaltungLogik.sperrenKnopf(plaetze.filter { gewaehlt.contains($0.id) }.map { VerwaltungLogik.platzChip($0.shortName) }),
+            speichernLabel: VerwaltungLogik.sperrenKnopf(plaetze.filter { gewaehlt.contains($0.id) }.map { VerwaltungLogik.platzChip($0.kurzname) }),
             speichernGesperrt: gewaehlt.isEmpty,
             zu: { modell.blatt = nil }
         ) {
@@ -215,7 +215,7 @@ private struct SperrenBlatt: View {
                 gewaehlt = alleGewaehlt ? [] : plaetze.map(\.id)
             }
             KreisWahl(
-                optionen: plaetze.map { ($0.id, VerwaltungLogik.platzChip($0.shortName), "Plätze \(VerwaltungLogik.platzChip($0.shortName))") },
+                optionen: plaetze.map { ($0.id, VerwaltungLogik.platzChip($0.kurzname), "Plätze \(VerwaltungLogik.platzChip($0.kurzname))") },
                 gewaehlt: { gewaehlt.contains($0) }
             ) { id in
                 kollisionen = nil
@@ -229,7 +229,7 @@ private struct SperrenBlatt: View {
             VonBis(von: geaendert($von), bis: geaendert($bis))
             AbschnittTitel(titel: "Art")
             WahlKapseln(
-                optionen: stand.blockungsarten.map { ($0.code, $0.name ?? $0.code) },
+                optionen: stand.blockungsarten.map { ($0.schluessel, $0.name ?? $0.schluessel) },
                 auswahl: geaendert($art)
             )
             RahmenFeld(label: "Grund", text: $grund, platzhalter: "Freiwillig", stil: .grau)
@@ -249,7 +249,7 @@ private struct SperrenBlatt: View {
             // Vorgabe aus den Einstellungen, nicht fest eingetippt.
             if von.isEmpty { von = stand.oeffnung }
             if bis.isEmpty { bis = stand.schluss }
-            if art.isEmpty { art = stand.blockungsarten.first?.code ?? "platzpflege" }
+            if art.isEmpty { art = stand.blockungsarten.first?.schluessel ?? "platzpflege" }
         }
     }
 
@@ -294,7 +294,7 @@ private struct SerieAnlegenBlatt: View {
     @State private var laeuft = false
 
     var body: some View {
-        let kollisionen = (vorschau ?? []).filter { $0.conflictBookingId != nil }
+        let kollisionen = (vorschau ?? []).filter { $0.belegungId != nil }
         FormBlatt(
             titel: "Serie anlegen",
             art: .blatt,
@@ -309,10 +309,10 @@ private struct SerieAnlegenBlatt: View {
             if let fehler { BlattFehler(text: fehler) }
             RahmenFeld(label: "Titel", text: feld(\.title), platzhalter: "etwa Jugendtraining", stil: .grau)
             AbschnittTitel(titel: "Art")
-            WahlKapseln(optionen: stand.blockungsarten.map { ($0.code, $0.name ?? $0.code) }, auswahl: feld(\.bookingTypeCode))
+            WahlKapseln(optionen: stand.blockungsarten.map { ($0.schluessel, $0.name ?? $0.schluessel) }, auswahl: feld(\.bookingTypeCode))
             AbschnittTitel(titel: "Platz")
             KreisWahl(
-                optionen: stand.aktivePlaetze.map { ($0.id, VerwaltungLogik.platzChip($0.shortName), $0.name ?? VerwaltungLogik.platzChip($0.shortName)) },
+                optionen: stand.aktivePlaetze.map { ($0.id, VerwaltungLogik.platzChip($0.kurzname), $0.name ?? VerwaltungLogik.platzChip($0.kurzname)) },
                 gewaehlt: { $0 == form.courtId }
             ) { setze(\.courtId, $0) }
             AbschnittTitel(titel: "Wann")
@@ -334,8 +334,8 @@ private struct SerieAnlegenBlatt: View {
                 )
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(kollisionen.isEmpty ? Farbe.greenInk : Farbe.redInk)
-                ForEach(kollisionen, id: \.startsAt) { k in
-                    Text(VerwaltungLogik.kollisionsZeile(startsAt: k.startsAt, mitglied: k.conflictMemberName, art: k.conflictKind))
+                ForEach(kollisionen, id: \.beginn) { k in
+                    Text(VerwaltungLogik.kollisionsZeile(startsAt: k.beginn, mitglied: k.belegtVon, art: k.sorte))
                         .font(.subheadline)
                         .monospacedDigit()
                         .foregroundStyle(Farbe.ink)
@@ -358,7 +358,7 @@ private struct SerieAnlegenBlatt: View {
             guard form.courtId.isEmpty else { return }
             let heute = VerwaltungLogik.isoZuDeutsch(Zeit.berlinDay(Date()))
             form.courtId = stand.aktivePlaetze.first?.id ?? ""
-            form.bookingTypeCode = stand.blockungsarten.first?.code ?? "training"
+            form.bookingTypeCode = stand.blockungsarten.first?.schluessel ?? "training"
             form.validFrom = heute
             form.validTo = heute
         }
@@ -427,18 +427,18 @@ private struct SerieBlatt: View {
     init(modell: VerwaltungModell, serie: Serie) {
         self.modell = modell
         self.serie = serie
-        let von = String((serie.startTime ?? "").prefix(5))
-        let bis = String((serie.endTime ?? "").prefix(5))
-        let ende = VerwaltungLogik.isoZuDeutsch(serie.validTo)
+        let von = String((serie.beginn ?? "").prefix(5))
+        let bis = String((serie.ende ?? "").prefix(5))
+        let ende = VerwaltungLogik.isoZuDeutsch(serie.gueltigBis)
         _von = State(initialValue: von)
         _bis = State(initialValue: bis)
-        _titel = State(initialValue: serie.title ?? "")
+        _titel = State(initialValue: serie.titel ?? "")
         _ende = State(initialValue: ende)
-        anfang = [von, bis, serie.title ?? "", ende]
+        anfang = [von, bis, serie.titel ?? "", ende]
     }
 
     var body: some View {
-        let tag = (0...6).contains(serie.weekday ?? -1) ? Zeit.wochentageLang[serie.weekday!] : ""
+        let tag = (0...6).contains(serie.wochentag ?? -1) ? Zeit.wochentageLang[serie.wochentag!] : ""
         let geaendert = [von, bis, titel, ende] != anfang
         FormBlatt(
             titel: "Serie",
@@ -451,8 +451,8 @@ private struct SerieBlatt: View {
             zu: { modell.blatt = nil }
         ) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(serie.title ?? "Serie").font(.system(size: 30, weight: .heavy)).foregroundStyle(Farbe.ink)
-                Text([serie.courtName, tag, serie.typeName].compactMap { $0 }.joined(separator: " · "))
+                Text(serie.titel ?? "Serie").font(.system(size: 30, weight: .heavy)).foregroundStyle(Farbe.ink)
+                Text([serie.platzName, tag, serie.artName].compactMap { $0 }.joined(separator: " · "))
                     .font(.system(size: 16))
                     .foregroundStyle(Farbe.ink2)
             }

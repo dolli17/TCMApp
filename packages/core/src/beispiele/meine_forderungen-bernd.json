@@ -1,0 +1,30 @@
+[
+  {
+    "id": "c34faf1c-d463-4ce3-a64c-8fe143c1f97b",
+    "art": "bankgebuehr",
+    "stand": "angekuendigt",
+    "zahlt": null,
+    "person": "Bernd",
+    "zeitraum": null,
+    "person_id": "00000000-0000-4000-a000-000000000005",
+    "einzugstag": "2026-12-23",
+    "faellig_ab": "2026-12-09",
+    "betrag_cent": 350,
+    "bezeichnung": "Bankgebühr zur Rücklastschrift vom 21.11.2026",
+    "storno_grund": null
+  },
+  {
+    "id": "52f57706-6c03-4803-a9bb-bde291b32ae4",
+    "art": "sonstiges",
+    "stand": "angekuendigt",
+    "zahlt": null,
+    "person": "Bernd",
+    "zeitraum": null,
+    "person_id": "00000000-0000-4000-a000-000000000005",
+    "einzugstag": "2026-12-23",
+    "faellig_ab": "2026-10-30",
+    "betrag_cent": 2500,
+    "bezeichnung": "Umlage Platzpflege",
+    "storno_grund": null
+  }
+]

@@ -1,11 +1,13 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import {
-  bookingKicker, dayTag, eventDemnaechst, eventKartenZeit, eventMeineMarke, formatCents, freeCourtsNow,
-  minutesOf, minutesToTime, partnerFilterAusZeile, partnerFilterText, timeToMinutes, upcomingBookings,
+  bookingKicker, buchungsregelnLesen, dayTag, eventDemnaechst, eventFuerText, eventKartenZeit, eventMeineMarke, formatCents,
+  freeCourtsNow, handelbarePersonen, handelnKopf, minutesOf, minutesToTime, partnerFilterAusZeile,
+  partnerFilterText, terminNamen, termineImKreis, timeToMinutes, type MitgliedEvent, type TerminPerson,
 } from "@tcm/core";
-import { createServerSupabase, getCurrentMember } from "@/lib/supabase/server";
-import { alsMitgliedEvent } from "@/lib/veranstaltungen";
+import { handelndePerson, handelnAbgelehntBehandeln, supabaseFuerPerson } from "@/lib/person";
+import { createServerSupabase, ichHolen } from "@/lib/supabase/server";
+import { TerminLink } from "@/components/TerminLink";
 import { Leerzustand } from "@/components/Leerzustand";
 import { ZeilenPfeil } from "@/components/Gruppe";
 
@@ -36,46 +38,80 @@ const uhr = (iso: string) => minutesToTime(minutesOf(iso));
  *
  * Nur Lesen. Jede Quelle wird fuer sich geladen; schlaegt eine fehl, zeigt
  * nur ihr Abschnitt den Fehler.
+ *
+ * Die Termine (Platzbuchungen und Veranstaltungen) sind die des ganzen
+ * Kreises: der angemeldeten Person und aller, die sie vertritt, mit dem Namen
+ * am Termin (Teil 21, W13). Je Person ein Aufruf mit ihrem Kopf, ohne neue
+ * RPC; wer nur zahlt, gehört nicht dazu. Ein Klick auf den Termin eines
+ * Kindes wechselt den Umschalter auf das Kind (TerminLink).
+ *
+ * Alles andere laeuft fuer die handelnde Person (supabaseFuerPerson). Wer kein
+ * Mitglied ist, sieht dort den Weg zum Antrag: auch veranstaltungen_fuer_mich
+ * verlangt eine Mitgliedschaft.
  */
 export default async function Start() {
-  const angemeldet = await getCurrentMember();
+  const angemeldet = await ichHolen();
 
   if (!angemeldet) redirect("/login");
-  // Kiosk-Geraete haben keinen Mitgliedsdatensatz und landen direkt an der Theke.
-  if (!angemeldet.member) redirect("/kiosk");
+  // Thekengeraete haben keine Person und landen direkt an der Theke.
+  if (angemeldet.ich.theke || !angemeldet.ich.person) redirect("/kiosk");
+
+  const person = await handelndePerson(angemeldet.ich);
+  const mitglied = person?.mitglied === true;
+  // Begruesst wird, wer angemeldet ist; die Termine sind die der handelnden Person.
+  const vorname = angemeldet.ich.person.vorname;
 
   const heute = heuteInBerlin();
-  const supabase = await createServerSupabase();
-  const [meineRes, plaetzeRes, planRes, einstellungRes, artenRes, offenRes, eventsRes, getraenkeRes] =
+  const supabase = await supabaseFuerPerson();
+
+  // Der Kreis: die angemeldete Person und die Vertretenen, soweit Mitglied
+  // (meine_buchungen und veranstaltungen_fuer_mich verlangen das).
+  const { ich: ichAntwort } = angemeldet;
+  const kreis: TerminPerson[] = handelbarePersonen(ichAntwort)
+    .filter((p) => p.mitglied)
+    .map((p) => ({ id: p.id, vorname: p.vorname, selbst: p.id === ichAntwort.person?.id }));
+  const kreisRes = await Promise.all(kreis.map(async (p) => {
+    const db = await createServerSupabase(handelnKopf(ichAntwort, p.id));
+    const [buchungen, events] = await Promise.all([db.rpc("meine_buchungen", {}), db.rpc("veranstaltungen_fuer_mich")]);
+    return { person: p, buchungen, events };
+  }));
+  // Buchen, offene Spiele und Getraenke nur fuer Mitglieder: die RPCs lehnen
+  // alle anderen ab, und ein Fehler waere hier die falsche Antwort.
+  const nurMitglied = <T,>(abfrage: () => PromiseLike<T>): Promise<T | null> =>
+    mitglied ? Promise.resolve(abfrage()) : Promise.resolve(null);
+  const [plaetzeRes, planRes, regelnRes, artenRes, offenRes, eventsRes, getraenkeRes] =
     await Promise.all([
-      supabase.rpc("my_bookings", {}),
-      supabase.from("courts").select("id, name, short_name").eq("active", true).order("position"),
-      supabase.rpc("day_schedule", { p_date: heute }),
-      supabase.rpc("booking_settings"),
-      supabase
-        .from("booking_types")
-        .select("duration_minutes")
-        .eq("active", true)
-        .eq("applies_to", "booking")
-        .order("sort_order")
-        .limit(1),
-      supabase.rpc("open_matches", {}),
-      supabase.rpc("events_fuer_mitglied"),
+      nurMitglied(() => supabase.rpc("plaetze_aktiv")),
+      nurMitglied(() => supabase.rpc("tagesplan", { p_tag: heute })),
+      supabase.rpc("buchungsregeln"),
+      nurMitglied(() => supabase.rpc("belegungsarten_aktiv", { p_sorte: "buchung" })),
+      nurMitglied(() => supabase.rpc("offene_spiele", {})),
+      // Sonst kommen die Veranstaltungen schon mit dem Kreis.
+      kreis.some((p) => p.selbst) ? Promise.resolve(null) : nurMitglied(() => supabase.rpc("veranstaltungen_fuer_mich")),
       // Ohne Monat zaehlt der laufende (Berlin).
-      supabase.rpc("my_drink_summary", {}),
+      nurMitglied(() => supabase.rpc("meine_getraenke_summe", {})),
     ]);
+  for (const r of [planRes, offenRes, eventsRes, getraenkeRes]) await handelnAbgelehntBehandeln(r?.error);
 
   const jetzt = new Date();
-  const termine = upcomingBookings(meineRes.data ?? [], jetzt);
+  const termineFehler = kreisRes.find((r) => r.buchungen.error)?.buchungen.error ?? null;
+  const termine = termineImKreis(
+    kreisRes.map((r) => ({ person: r.person, termine: r.buchungen.data ?? [] })),
+    (b) => b.belegung_id,
+    jetzt,
+  );
   const [erster, ...weitere] = termine;
+  // Ein Klick auf einen Termin wechselt den Umschalter, wenn er einer anderen
+  // Person gehört als der, für die gerade gehandelt wird.
+  const wechsel = (p: TerminPerson) => (p.id === (person?.id ?? ichAntwort.person?.id) ? null : p.id);
 
   // Jetzt frei: dieselbe Regel wie im Belegungsplan (@tcm/core)
-  const einstellungen = einstellungRes.data?.[0];
-  const freiFehler = plaetzeRes.error ?? planRes.error ?? einstellungRes.error ?? artenRes.error;
-  const auf = timeToMinutes(String(einstellungen?.opening_time ?? "08:00"));
-  const zu = timeToMinutes(String(einstellungen?.closing_time ?? "21:00"));
-  const belegung = planRes.data ?? [];
-  const plaetze = plaetzeRes.data ?? [];
+  const einstellungen = buchungsregelnLesen(regelnRes.data);
+  const freiFehler = plaetzeRes?.error ?? planRes?.error ?? regelnRes.error ?? artenRes?.error;
+  const auf = timeToMinutes(einstellungen?.openingTime || "08:00");
+  const zu = timeToMinutes(einstellungen?.closingTime || "21:00");
+  const belegung = planRes?.data ?? [];
+  const plaetze = plaetzeRes?.data ?? [];
   const frei = freiFehler
     ? []
     : freeCourtsNow({
@@ -83,36 +119,58 @@ export default async function Start() {
         courtIds: plaetze.map((p) => p.id),
         openingMinutes: auf,
         closingMinutes: zu,
-        slotMinutes: einstellungen?.slot_minutes ?? 30,
-        durationMinutes: artenRes.data?.[0]?.duration_minutes ?? 60,
+        slotMinutes: einstellungen?.slotMinutes || 30,
+        durationMinutes: artenRes?.data?.[0]?.dauer_minuten ?? 60,
         occupied: belegung,
-        leadDays: einstellungen?.lead_days,
+        leadDays: einstellungen?.leadDays,
         now: jetzt,
       });
 
-  const offen = (offenRes.data ?? []).slice(0, 3);
-  const eigene = new Set((meineRes.data ?? []).filter((b) => b.bin_bucher).map((b) => b.booking_id));
-  const demnaechst = eventDemnaechst((eventsRes.data ?? []).map(alsMitgliedEvent), jetzt, 2);
-  const getraenkeCent = getraenkeRes.error
+  const offen = (offenRes?.data ?? []).slice(0, 3);
+  // Veranstaltungen: die nächsten zwei des Vereins, dazu jede, zu der jemand
+  // aus dem Kreis angemeldet ist, mit dem Namen (W13).
+  const eigeneEvents = kreisRes.find((r) => r.person.selbst);
+  const vereinsEvents: MitgliedEvent[] = (eigeneEvents ? eigeneEvents.events.data : eventsRes?.data) ?? [];
+  const eventsFehler = (eigeneEvents ? eigeneEvents.events.error : eventsRes?.error)
+    ?? kreisRes.find((r) => r.events.error)?.events.error ?? null;
+  const demnaechst = eventsImKreis(
+    eventDemnaechst(vereinsEvents, jetzt, 2),
+    kreisRes.filter((r) => !r.person.selbst).map((r) => ({ person: r.person, events: r.events.data ?? [] })),
+    jetzt,
+  );
+  const getraenkeCent = !getraenkeRes || getraenkeRes.error
     ? null
-    : (getraenkeRes.data ?? []).reduce((s, z) => s + z.total_cents, 0);
+    : (getraenkeRes.data ?? []).reduce((s, z) => s + z.summe_cent, 0);
 
-  const [kickerTag, ...kickerRest] = erster ? bookingKicker(erster.starts_at, erster.ends_at, jetzt).split(" · ") : [];
+  const [kickerTag, ...kickerRest] = erster ? bookingKicker(erster.beginn, erster.ende, jetzt).split(" · ") : [];
   const kickerWann = kickerRest.join(" · ") || undefined;
   const freiSichtbar = frei.slice(0, FREI_KAPSELN);
-  const ich = initialen(`${angemeldet.member.first_name} ${angemeldet.member.last_name}`);
+  const terminInitialen = (p: TerminPerson) => {
+    const ganz = ichAntwort.personen.find((x) => x.id === p.id);
+    return initialen(`${ganz?.vorname ?? p.vorname} ${ganz?.nachname ?? ""}`);
+  };
 
   return (
     <div className="home neu">
       <header className="home-kopf">
         <p className="kicker-datum">{HEUTE_LANG.format(jetzt)}</p>
-        <h1 className="pagetitle">Hallo, {angemeldet.member.first_name}</h1>
+        <h1 className="pagetitle">Hallo, {vorname}</h1>
       </header>
 
       {/* Am Schreibtisch zwei Spalten: links das Eigene, rechts der Verein. */}
       <div className="home-spalten">
         <div className="home-spalte">
-          {/* --- Als Naechstes ------------------------------------------- */}
+          {kreis.length === 0 ? (
+            <section className="home-abschnitt" aria-labelledby="h-naechstes">
+              <div className="abschnitt-kopf"><h2 id="h-naechstes">Plätze</h2></div>
+              <Leerzustand
+                text="Plätze buchen und Getränke eintragen können nur Mitglieder."
+                aktion={{ href: "/antrag", label: "Mitglied werden" }}
+              />
+            </section>
+          ) : (
+          <>
+          {/* --- Als Naechstes: Termine des ganzen Kreises (W13) ----------- */}
           <section className="home-abschnitt" aria-labelledby="h-naechstes">
             <div className="abschnitt-kopf">
               <h2 id="h-naechstes">
@@ -121,7 +179,7 @@ export default async function Start() {
               </h2>
               <Link href="/plan/spiele" className="kopf-verweis">Meine Spiele</Link>
             </div>
-            {meineRes.error ? (
+            {termineFehler ? (
               <FehlerZeile text="Deine Termine konnten nicht geladen werden." />
             ) : !erster ? (
               <div className="termin-leer">
@@ -131,7 +189,11 @@ export default async function Start() {
               </div>
             ) : (
               <>
-                <TerminKarte t={erster} jetzt={jetzt} kickerWann={kickerWann} ich={ich} />
+                <TerminKarte
+                  t={erster} jetzt={jetzt} kickerWann={kickerWann} ich={terminInitialen(erster.person)}
+                  fuer={terminNamen(erster)} wechselZu={wechsel(erster.person)}
+                  gebucht={erster.person.selbst ? "Du hast gebucht" : `${erster.person.vorname} hat gebucht`}
+                />
                 {weitere.length > 0 && (
                   <Link href="/plan/spiele" className="weitere-termine">
                     und {weitere.length} {weitere.length === 1 ? "weiterer Termin" : "weitere Termine"} ›
@@ -141,6 +203,15 @@ export default async function Start() {
             )}
           </section>
 
+          {!mitglied ? (
+            // Ein Elternteil ohne Mitgliedschaft sieht die Termine seiner
+            // Kinder; buchen kann es für sie über den Umschalter.
+            <Leerzustand
+              text="Plätze buchen und Getränke eintragen können nur Mitglieder."
+              aktion={{ href: "/antrag", label: "Mitglied werden" }}
+            />
+          ) : (
+          <>
           {/* --- Die zwei Kacheln ----------------------------------------- */}
           <nav className="home-aktionen" aria-label="Schnellaktionen">
             {/* Das Blatt geht zur nächsten freien Zeit auf, wie in der App (U68) */}
@@ -197,16 +268,21 @@ export default async function Start() {
               </nav>
             )}
           </section>
+          </>
+          )}
+          </>
+          )}
         </div>
 
         <div className="home-spalte">
           {/* --- Offene Spiele ------------------------------------------- */}
+          {mitglied && (
           <section className="home-abschnitt" aria-labelledby="h-offen">
             <div className="abschnitt-kopf">
               <h2 id="h-offen">Offene Spiele</h2>
               {offen.length > 0 && <Link href="/plan/spiele" className="kopf-verweis">Alle anzeigen</Link>}
             </div>
-            {offenRes.error ? (
+            {offenRes?.error ? (
               <FehlerZeile text="Die offenen Spiele konnten nicht geladen werden." />
             ) : offen.length === 0 ? (
               <Leerzustand text="Gerade sucht niemand Mitspieler." />
@@ -214,17 +290,17 @@ export default async function Start() {
               <ul className="offen-liste">
                 {offen.map((o) => {
                   const zusatz = partnerFilterText(partnerFilterAusZeile(o));
-                  const wer = eigene.has(o.booking_id) ? "dein Spiel" : (o.owner_name?.trim() || "Jemand");
-                  const art = o.type_name || "Spiel";
+                  const wer = o.ist_eigene ? "dein Spiel" : (o.bucher_name?.trim() || "Jemand");
+                  const art = o.art_name || "Spiel";
                   return (
-                    <li key={o.booking_id} className="offen-zeile">
+                    <li key={o.belegung_id} className="offen-zeile">
                       <span className="offen-zeit">
-                        <b className="tnum">{uhr(o.starts_at)}</b>
-                        <small>{tagKlein(dayTag(o.starts_at, jetzt))}</small>
+                        <b className="tnum">{uhr(o.beginn)}</b>
+                        <small>{tagKlein(dayTag(o.beginn, jetzt))}</small>
                       </span>
                       <span className="titel">
                         <b>{o.frei > 0 ? `${art} · ${o.frei} gesucht` : art}</b>
-                        <small>{[o.court_name, wer].filter(Boolean).join(" · ")}</small>
+                        <small>{[o.platz_name, wer].filter(Boolean).join(" · ")}</small>
                         {zusatz && <small className="offen-filter">{zusatz}</small>}
                       </span>
                       {o.bin_dabei ? (
@@ -238,9 +314,10 @@ export default async function Start() {
               </ul>
             )}
           </section>
+          )}
 
           {/* --- Demnaechst im Verein: die naechsten zwei, der Rest unter Verein --- */}
-          {eventsRes.error ? (
+          {eventsFehler ? (
             <section className="home-abschnitt" aria-labelledby="h-verein">
               <div className="abschnitt-kopf"><h2 id="h-verein">Demnächst im Verein</h2></div>
               <FehlerZeile text="Die Veranstaltungen konnten nicht geladen werden." />
@@ -252,20 +329,30 @@ export default async function Start() {
                 <Link href="/verein/veranstaltungen" className="kopf-verweis">Alle</Link>
               </div>
               <div className="event-liste">
-                {demnaechst.map((e) => (
-                  <Link key={e.id} href={`/verein/veranstaltungen/${e.id}`} className="event-kachel">
-                    <DatumsKachel iso={e.starts_at} />
+                {demnaechst.map(({ e, fuer }) => (
+                  <TerminLink
+                    key={e.id} href={`/verein/veranstaltungen/${e.id}`} className="event-kachel"
+                    wechselZu={fuer[0] ? wechsel(fuer[0].person) : null}
+                  >
+                    <DatumsKachel iso={e.beginn} />
                     <span className="titel">
-                      <b>{e.title}</b>
+                      <b>{e.titel}</b>
                       <small>{eventKartenZeit(e)}</small>
                     </span>
                     {(() => {
-                      // Warteliste ist nicht „Angemeldet“ (eventMeineMarke wie in iOS)
+                      // Eigene Anmeldung: die Marke wie in iOS (Warteliste ist nicht
+                      // „Angemeldet“). Für Vertretene je Person der Name, bei
+                      // Warteliste mit Zusatz: „Kai (Warteliste), Lina“ (eventFuerText,
+                      // Teil 23, Z-d). Grün, sobald jemand angemeldet ist.
+                      if (fuer.length > 0) {
+                        const ton = fuer.some((f) => f.stand !== "wartend") ? "gruen" : "gelb";
+                        return <span className={`dabei-marke ${ton}`}>{eventFuerText(fuer.map((f) => ({ vorname: f.person.vorname, stand: f.stand })))}</span>;
+                      }
                       const marke = eventMeineMarke(e, jetzt);
                       return marke && <span className={`dabei-marke ${marke.ton}`}>{marke.text}</span>;
                     })()}
                     <ZeilenPfeil />
-                  </Link>
+                  </TerminLink>
                 ))}
               </div>
             </section>
@@ -279,26 +366,58 @@ export default async function Start() {
 /** So viele freie Plätze stehen als Kapseln da, der Rest hinter „Alle N anzeigen“. */
 const FREI_KAPSELN = 6;
 
+/** Eine Zeile aus meine_buchungen, so weit die Karte sie braucht. */
 type Termin = {
-  starts_at: string; ends_at: string; court_name: string; players: string[];
-  owner_name: string; bin_bucher: boolean; type_name: string; title: string;
+  beginn: string; ende: string; platz_name: string | null; spieler: string[];
+  bucher_name: string | null; bin_bucher: boolean; art_name: string | null; titel: string | null;
 };
 
-/** Der nächste eigene Termin als hellblaue Karte (Board Start, HomeBildschirm.swift). */
-function TerminKarte({ t, jetzt, kickerWann, ich }: { t: Termin; jetzt: Date; kickerWann?: string; ich: string }) {
+/**
+ * Die Veranstaltungen der Startseite: die des Vereins und dazu jede, zu der ein
+ * Vertretener angemeldet ist (auch auf der Warteliste), mit Name und Marke.
+ */
+function eventsImKreis(
+  verein: MitgliedEvent[],
+  andere: { person: TerminPerson; events: MitgliedEvent[] }[],
+  jetzt: Date,
+): { e: MitgliedEvent; fuer: { person: TerminPerson; stand: string | null }[] }[] {
+  const liste = verein.map((e) => ({ e, fuer: [] as { person: TerminPerson; stand: string | null }[] }));
+  for (const { person, events } of andere) {
+    for (const e of eventDemnaechst(events, jetzt, events.length)) {
+      // Nur, wo die Person angemeldet ist oder wartet (eventMeineMarke).
+      if (!eventMeineMarke(e, jetzt)) continue;
+      const eintrag = { person, stand: e.mein_stand ?? null };
+      const da = liste.find((x) => x.e.id === e.id);
+      if (da) da.fuer.push(eintrag);
+      else liste.push({ e, fuer: [eintrag] });
+    }
+  }
+  return liste.sort((a, b) => a.e.beginn.localeCompare(b.e.beginn));
+}
+
+/** Der nächste Termin als hellblaue Karte (Board Start, HomeBildschirm.swift); für ein Kind mit seinem Namen. */
+function TerminKarte({ t, jetzt, kickerWann, ich, fuer, wechselZu, gebucht }: {
+  t: Termin; jetzt: Date; kickerWann?: string; ich: string;
+  /** Name(n) der Vertretenen, denen der Termin gehört; null bei einem eigenen */
+  fuer: string | null;
+  wechselZu: string | null;
+  /** „Du hast gebucht“ oder „Kai hat gebucht“: die Person, aus deren Liste der Termin kommt (bin_bucher gilt für sie). */
+  gebucht: string;
+}) {
   const mit = mitNamen(t);
-  const beginn = new Date(t.starts_at).getTime();
-  const ende = new Date(t.ends_at).getTime();
+  const beginn = new Date(t.beginn).getTime();
+  const ende = new Date(t.ende).getTime();
   const laeuft = beginn <= jetzt.getTime() && jetzt.getTime() < ende;
   const anteil = laeuft ? (jetzt.getTime() - beginn) / (ende - beginn) : 0;
-  const art = [t.court_name, t.type_name || t.title].map((s) => s?.trim()).filter(Boolean).join(" · ");
+  const art = [t.platz_name, t.art_name || t.titel].map((s) => s?.trim()).filter(Boolean).join(" · ");
   return (
-    <Link href="/plan/spiele" className="termin-karte">
+    <TerminLink href="/plan/spiele" className="termin-karte" wechselZu={wechselZu}>
       <span className="termin-oben">
-        <DatumsKachel iso={t.starts_at} gross />
+        <DatumsKachel iso={t.beginn} gross />
         <span className="termin-text">
+          {fuer && <span className="termin-fuer">{fuer}</span>}
           {kickerWann && <span className={laeuft ? "termin-wann laeuft" : "termin-wann"}>{kickerWann}</span>}
-          <span className="termin-zeit tnum">{uhr(t.starts_at)} – {uhr(t.ends_at)}</span>
+          <span className="termin-zeit tnum">{uhr(t.beginn)} – {uhr(t.ende)}</span>
           <span className="termin-art">{art}</span>
         </span>
         <ZeilenPfeil />
@@ -315,10 +434,10 @@ function TerminKarte({ t, jetzt, kickerWann, ich }: { t: Termin; jetzt: Date; ki
             {mit.slice(0, 3).map((n) => <span key={n} className="avatar-klein">{initialen(n)}</span>)}
           </span>
         )}
-        <span className="termin-mit">{mitText(t)}</span>
-        {t.bin_bucher && mit.length > 0 && <span className="dein-marker">Du hast gebucht</span>}
+        <span className="termin-mit">{mitText(t, gebucht)}</span>
+        {t.bin_bucher && mit.length > 0 && <span className="dein-marker">{gebucht}</span>}
       </span>
-    </Link>
+    </TerminLink>
   );
 }
 
@@ -351,15 +470,16 @@ function tagKlein(tag: string): string {
   return tag.charAt(0) + tag.slice(1).toLowerCase();
 }
 
-/** Die Mitspieler ohne den, der gebucht hat. */
-function mitNamen(t: { players: string[]; owner_name: string }): string[] {
-  return t.players.filter((p) => p && p !== t.owner_name);
+/** Die Mitspieler ohne den, der gebucht hat (meine_buchungen nennt ihn nicht in spieler). */
+function mitNamen(t: { spieler: string[]; bucher_name: string | null }): string[] {
+  return t.spieler.filter((p) => p && p !== t.bucher_name);
 }
 
-function mitText(t: { players: string[]; owner_name: string; bin_bucher: boolean }): string {
+function mitText(t: { spieler: string[]; bucher_name: string | null; bin_bucher: boolean }, gebucht: string): string {
   const mit = mitNamen(t);
   if (mit.length > 0) return `mit ${mit.join(", ")}`;
-  return t.bin_bucher ? "Du hast gebucht" : `von ${t.owner_name}`;
+  if (t.bin_bucher) return gebucht;
+  return `von ${t.bucher_name ?? "jemandem"}`;
 }
 
 /** "Jonas Weber" -> "JW", "Cher" -> "C" */

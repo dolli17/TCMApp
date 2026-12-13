@@ -1,0 +1,39 @@
+[
+ {
+  "belegung_id": "b0000000-0000-4000-8000-000000000021",
+  "beginn": "2026-11-18T17:00:00+00:00",
+  "ende": "2026-11-18T18:00:00+00:00",
+  "platz_name": "Platz 2",
+  "art_schluessel": "doppel",
+  "art_name": "Doppel",
+  "bucher_id": "4186ddd9-ab11-969c-b195-648f14051b8e",
+  "bucher_name": "Julia Stein",
+  "spieler": [
+   "Julia Stein",
+   "Jan Bauer"
+  ],
+  "frei": 2,
+  "bin_dabei": false,
+  "lk_von": 10.0,
+  "lk_bis": 15.0,
+  "fuer": "alle"
+ },
+ {
+  "belegung_id": "b0000000-0000-4000-8000-000000000011",
+  "beginn": "2026-11-18T16:00:00+00:00",
+  "ende": "2026-11-18T17:00:00+00:00",
+  "platz_name": "Platz 3",
+  "art_schluessel": "einzel",
+  "art_name": "Einzel",
+  "bucher_id": "e2e00000-0000-4000-8000-000000000002",
+  "bucher_name": "Noah Brandt",
+  "spieler": [
+   "Noah Brandt"
+  ],
+  "frei": 1,
+  "bin_dabei": true,
+  "lk_von": null,
+  "lk_bis": null,
+  "fuer": null
+ }
+]

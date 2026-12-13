@@ -23,16 +23,16 @@ final class HomeBildschirmTests: BildschirmTestfall {
         // Alle Abschnitte laden ueber ihre RPCs - und nichts sonst.
         XCTAssertEqual(
             Set(a.rpcs),
-            ["ich", "my_bookings", "courts_aktiv", "day_schedule", "booking_settings", "booking_types_aktiv", "open_matches",
-             "events_fuer_mitglied", "my_unread_notification_count"]
+            ["ich", "meine_buchungen", "plaetze_aktiv", "tagesplan", "buchungsregeln", "belegungsarten_aktiv", "offene_spiele",
+             "veranstaltungen_fuer_mich", "meine_ungelesenen"]
         )
-        XCTAssertEqual(a.letzte("day_schedule")?["p_date"] as? String, Beispiel.tag(0))
+        XCTAssertEqual(a.letzte("tagesplan")?["p_tag"] as? String, Beispiel.tag(0))
     }
 
     func testHomeLeer() async {
         let a = Attrappe()
-        for rpc in ["my_bookings", "open_matches", "events_fuer_mitglied", "day_schedule"] { a.setze(rpc, json: "[]") }
-        a.setze("my_unread_notification_count", json: "0")
+        for rpc in ["meine_buchungen", "offene_spiele", "veranstaltungen_fuer_mich", "tagesplan"] { a.setze(rpc, json: "[]") }
+        a.setze("meine_ungelesenen", json: "0")
         await pruefe("home-leer", schemata: [.hell], erwartet: ["Hallo, Noah", "Noch nichts geplant", "Benachrichtigungen"], nicht: ["ungelesen"]) {
             home(a)
         }
@@ -73,18 +73,18 @@ final class HomeBildschirmTests: BildschirmTestfall {
             XCTAssertTrue(b.tippe("Benachrichtigungen, 2 ungelesen"))
             let fehlt = await b.warteAuf(["Jemand spielt mit", "Neu im Verein: Sommerfest", "Alle als gelesen"])
             XCTAssertEqual(fehlt, [])
-            await b.warte { !a.aufrufe("mark_notifications_read").isEmpty }
+            await b.warte { !a.aufrufe("benachrichtigungen_gelesen").isEmpty }
         }) {
             NavigationStack { Color.clear.toolbar { ToolbarItem(placement: .topBarTrailing) { Glocke(schlicht: true) } } }
                 .environment(a.sitzung())
         }
-        XCTAssertEqual(a.letzte("my_notifications")?["p_limit"] as? Int, 30)
-        XCTAssertFalse(a.aufrufe("mark_notifications_read").isEmpty, "Ungelesenes wird beim Oeffnen abgehakt")
+        XCTAssertEqual(a.letzte("meine_benachrichtigungen")?["p_limit"] as? Int, 30)
+        XCTAssertFalse(a.aufrufe("benachrichtigungen_gelesen").isEmpty, "Ungelesenes wird beim Oeffnen abgehakt")
     }
 
     func testGlockeMitFehler() async {
         let a = Attrappe()
-        a.setze("my_notifications", .fehler("42501", "permission denied for function my_notifications"))
+        a.setze("meine_benachrichtigungen", .fehler("42501", "permission denied for function my_notifications"))
         await pruefe("glocke-fehler", schemata: [.hell], erwartet: ["Benachrichtigungen"], danach: { b in
             b.tippe("Benachrichtigungen", genau: false)
             let fehlt = await b.warteAuf(["Dafür fehlt dir die Berechtigung."])
@@ -93,7 +93,7 @@ final class HomeBildschirmTests: BildschirmTestfall {
             NavigationStack { Color.clear.toolbar { ToolbarItem(placement: .topBarTrailing) { Glocke(schlicht: true) } } }
                 .environment(a.sitzung())
         }
-        XCTAssertTrue(a.aufrufe("mark_notifications_read").isEmpty)
+        XCTAssertTrue(a.aufrufe("benachrichtigungen_gelesen").isEmpty)
     }
 
     // MARK: - Neuigkeiten
@@ -105,15 +105,15 @@ final class HomeBildschirmTests: BildschirmTestfall {
     func testNeuigkeiten() async {
         let a = Attrappe()
         await pruefe("neuigkeiten", erwartet: [
-            "Neuigkeiten", "Jemand spielt mit", "Neu im Verein: Sommerfest", "Einladung in die Mannschaft Herren", "Buchung storniert",
+            "Neuigkeiten", "Jemand spielt mit", "Neu im Verein: Sommerfest", "Buchung storniert",
             "Alle als gelesen",
         ]) { neuigkeiten(a) }
-        XCTAssertFalse(a.aufrufe("mark_notifications_read").isEmpty)
+        XCTAssertFalse(a.aufrufe("benachrichtigungen_gelesen").isEmpty)
     }
 
     func testNeuigkeitenLeer() async {
         let a = Attrappe()
-        a.setze("my_notifications", json: "[]")
+        a.setze("meine_benachrichtigungen", json: "[]")
         await pruefe("neuigkeiten-leer", schemata: [.hell], erwartet: ["Neuigkeiten", "Keine Neuigkeiten."], danach: { b in
             // Wie im Entwurf steht der Knopf auch ohne Ungelesenes da, nur ausgeschaltet.
             let knopf = b.knoten().first { $0.label == "Alle als gelesen" }
@@ -122,7 +122,7 @@ final class HomeBildschirmTests: BildschirmTestfall {
         }) {
             neuigkeiten(a)
         }
-        XCTAssertTrue(a.aufrufe("mark_notifications_read").isEmpty, "Ohne Ungelesenes wird nichts abgehakt")
+        XCTAssertTrue(a.aufrufe("benachrichtigungen_gelesen").isEmpty, "Ohne Ungelesenes wird nichts abgehakt")
     }
 
     func testNeuigkeitenFehler() async {

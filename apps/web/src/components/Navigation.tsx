@@ -5,6 +5,7 @@ import Link from "next/link";
 import logo from "@tcm/ui/logo.png";
 import logoWeiss from "@tcm/ui/logo-weiss.png";
 import { usePathname, useSearchParams } from "next/navigation";
+import { Fragment, type ReactNode } from "react";
 import { VerwaltungSuche } from "@/components/VerwaltungSuche";
 
 /**
@@ -13,8 +14,12 @@ import { VerwaltungSuche } from "@/components/VerwaltungSuche";
  * Menüzustände geben, die auseinanderlaufen.
  *
  * Die Seitenleiste (ab 768 px) zeigt die Bereiche der Verwaltung einzeln in
- * einem eigenen Abschnitt; die schwebende Leiste hat für Admins einen fünften
- * Tab „Verwaltung“, der auf die Übersicht führt (docs/design/clubhaus/verwaltung).
+ * einem eigenen Abschnitt; die schwebende Leiste hat mit vollen Rechten oder
+ * Platzrechten einen fünften Tab „Verwaltung“ (docs/design/web.md, Abschnitt 2).
+ * Welche Einträge es gibt, entscheidet das Layout aus ich().
+ *
+ * Der Umschalter (PersonUmschalter) steht in der Seitenleiste über dem
+ * Eintrag „Konto“, nicht in der Verwaltung: die sendet den Kopf nie.
  */
 
 export interface NavEintrag {
@@ -153,27 +158,32 @@ function aktiverUnterpunkt(pfad: string, suche: URLSearchParams, unter: Unterpun
   return bester?.href ?? null;
 }
 
-function Eintraege({ eintraege, kurz }: { eintraege: NavEintrag[]; kurz?: boolean }) {
+function Eintraege({ eintraege, kurz, vorKonto }: { eintraege: NavEintrag[]; kurz?: boolean; vorKonto?: ReactNode }) {
   const pfad = usePathname();
   return eintraege.map((e) => (
-    <Link key={e.href} href={e.href} aria-current={istAktiv(pfad, e) ? "page" : undefined}>
-      <Symbol name={e.symbol} />
-      {kurz ? e.kurz : e.label}
-      {!kurz && e.zahl ? (
-        <span className="menue-zahl" aria-label={`${e.zahl} offen`}>{e.zahl}</span>
-      ) : null}
-    </Link>
+    <Fragment key={e.href}>
+      {e.href === "/konto" && vorKonto}
+      <Link href={e.href} aria-current={istAktiv(pfad, e) ? "page" : undefined}>
+        <Symbol name={e.symbol} />
+        {kurz ? e.kurz : e.label}
+        {!kurz && e.zahl ? (
+          <span className="menue-zahl" aria-label={`${e.zahl} offen`}>{e.zahl}</span>
+        ) : null}
+      </Link>
+    </Fragment>
   ));
 }
 
 export function Seitenmenue({
-  eintraege, verwaltung, verwaltungHref, nutzer,
+  eintraege, verwaltung, verwaltungHref, nutzer, umschalter,
 }: {
   eintraege: NavEintrag[];
   verwaltung: NavEintrag[];
   /** Ziel des einen Eintrags „Verwaltung“ im Hauptmenü, null ohne Rechte */
   verwaltungHref: string | null;
   nutzer: Nutzer;
+  /** Der Umschalter über dem Eintrag „Konto“, nur mit mehr als einer Person */
+  umschalter?: ReactNode;
 }) {
   const pfad = usePathname();
   const suche = useSearchParams();
@@ -252,15 +262,16 @@ export function Seitenmenue({
         <Image src={logoWeiss} alt="" width={112} priority className="logo-dunkel" />
       </Link>
       <nav className="menue" aria-label="Hauptmenü">
-        <Eintraege eintraege={haupt} />
+        <Eintraege eintraege={haupt} vorKonto={umschalter} />
       </nav>
     </>
   );
 }
 
 /**
- * Schwebende Leiste unter 768 px. Die Haupteintraege wie in der App, fuer
- * Admins dazu der Tab "Verwaltung". Ohne runden Buchen-Knopf (U43).
+ * Schwebende Leiste unter 768 px. Die Haupteintraege wie in der App, mit
+ * Rechten dazu der Tab "Verwaltung". Ohne runden Buchen-Knopf (U43). Der
+ * Umschalter steht am Telefon oben auf der Seite "Konto".
  */
 export function Fussmenue({ eintraege }: { eintraege: NavEintrag[] }) {
   return (

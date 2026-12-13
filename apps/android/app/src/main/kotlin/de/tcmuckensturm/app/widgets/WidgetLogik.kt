@@ -96,7 +96,7 @@ object WidgetZeitplan {
      */
     fun neuLaden(termine: List<Zeitraum>, jetzt: Instant, takt: Duration = TAKT): Instant {
         val kandidaten = mutableListOf(jetzt.plus(takt), naechsteMitternacht(jetzt))
-        val ende = Startseite.upcomingBookings(termine, jetzt).firstOrNull()?.let { Zeit.datum(it.endsAt) }
+        val ende = Startseite.upcomingBookings(termine, jetzt).firstOrNull()?.let { Zeit.datum(it.ende) }
         // Eine Minute Luft, damit das Spiel dann sicher vorbei ist.
         if (ende != null) kandidaten += ende.plusSeconds(60)
         return kandidaten.filter { it > jetzt }.minOrNull() ?: jetzt.plus(takt)
@@ -109,7 +109,7 @@ object WidgetZeitplan {
      */
     fun naechsterLauf(termine: List<Zeitraum>, jetzt: Instant, takt: Duration = TAKT): Instant {
         val laden = neuLaden(termine, jetzt, takt)
-        val beginn = termine.mapNotNull { Zeit.datum(it.startsAt) }.filter { it > jetzt }.minOrNull()
+        val beginn = termine.mapNotNull { Zeit.datum(it.beginn) }.filter { it > jetzt }.minOrNull()
         return if (beginn != null && beginn < laden) beginn else laden
     }
 
@@ -167,8 +167,8 @@ object WidgetInhalt {
         Startseite.upcomingBookings(termine, jetzt).take(hoechstens).map { t ->
             SpielZeile(
                 id = t.id,
-                kicker = Startseite.bookingKicker(t.startsAt, t.endsAt, jetzt),
-                beginn = Zeit.minutesToTime(Zeit.minutesOf(t.startsAt)),
+                kicker = Startseite.bookingKicker(t.beginn, t.ende, jetzt),
+                beginn = Zeit.minutesToTime(Zeit.minutesOf(t.beginn)),
                 zeit = HomeLogik.zeitSpanne(t),
                 platz = t.platz,
                 art = t.art,
@@ -189,7 +189,7 @@ object WidgetInhalt {
 
     /** Die naechste Veranstaltung, die noch nicht vorbei ist. */
     fun veranstaltung(liste: List<WidgetVeranstaltung>, jetzt: Instant): WidgetVeranstaltung? =
-        liste.firstOrNull { e -> (Zeit.datum(e.endsAt ?: e.startsAt) ?: Instant.MIN) >= jetzt }
+        liste.firstOrNull { e -> (Zeit.datum(e.ende ?: e.beginn) ?: Instant.MIN) >= jetzt }
 
     /**
      * Die Belegung je Platz fuer jetzt. null, wenn der Plan nicht von heute
@@ -213,7 +213,7 @@ object WidgetInhalt {
         val spanne = (plan.schluss - plan.oeffnung).toDouble()
 
         val zeilen = plan.plaetze.map { platz ->
-            val eigene = plan.belegungen.filter { it.courtId == platz.id }
+            val eigene = plan.belegungen.filter { it.platzId == platz.id }
             val luecken = Platzplan.freeGaps(
                 day = plan.tag,
                 courtId = platz.id,
@@ -264,7 +264,7 @@ object WidgetInhalt {
         if (geschlossen) return "geschlossen"
         if (fenster != null) return "frei bis ${Zeit.minutesToTime(fenster.untilMinute)}"
         // Laeuft gerade etwas? Dann bis zum Ende - auch ueber direkt anschliessende Belegungen.
-        val zeiten = belegungen.map { Zeit.minutesOf(it.startsAt) to Zeit.minutesOf(it.endsAt) }
+        val zeiten = belegungen.map { Zeit.minutesOf(it.beginn) to Zeit.minutesOf(it.ende) }
         var bis = zeiten.firstOrNull { (von, bis) -> von <= minute && bis > minute }?.second
         if (bis != null) {
             while (true) {

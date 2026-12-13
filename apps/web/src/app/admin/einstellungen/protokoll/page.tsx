@@ -8,6 +8,7 @@ import {
   berlinTagesbeginn,
   PROTOKOLL_BEREICHE,
   protokollBereich,
+  protokollHandelnde,
   protokollSatz,
   translateDbError,
   type ProtokollBereich,
@@ -46,7 +47,9 @@ function folgetag(tag: string): string {
 /**
  * Verwaltungsprotokoll (O27): wer hat in der Verwaltung was getan.
  *
- * Grundlage ist change_log; sehen dürfen es nur volle Rechte (RLS). Eigene
+ * Grundlage ist die Tabelle protokoll (es gibt keine RPC, die sie liest);
+ * sehen dürfen sie nur volle Rechte (RLS). Sätze und Bereiche kommen aus dem
+ * Kern (protokoll.ts), die Namen zu den Kennungen liest die Seite. Eigene
  * Buchungen, Getränke und Anmeldungen der Mitglieder stehen nicht darin,
  * Massenläufe als ein Sammeleintrag. Gefiltert wird über die Adresse, damit
  * ein Stand sich teilen und mit Zurück wiederfinden lässt.
@@ -65,23 +68,22 @@ export default async function ProtokollSeite({
 
   const supabase = await createServerSupabase();
 
-  // Wer verwaltet: alle mit einer Rolle über "Mitglied" hinaus.
+  // Wer verwaltet: alle mit einer Rolle (Vorstand, App Admin, Platzwart).
   const verwaltendeRes = await supabase
-    .from("member_roles")
-    .select("members!member_roles_member_id_fkey!inner(id, first_name, last_name)")
-    .neq("role", "member");
+    .from("rollen")
+    .select("personen!rollen_person_id_fkey!inner(id, vorname, nachname)");
 
   let abfrage = supabase
-    .from("change_log")
-    .select("id, table_name, row_id, member_id, action, ereignis, diff, kenn, changed_by, changed_at")
-    .order("changed_at", { ascending: false })
+    .from("protokoll")
+    .select("id, tabelle, zeile_id, betrifft_id, aktion, ereignis, aenderung, kennung, gehandelt_von, gehandelt_als, geaendert_am")
+    .order("geaendert_am", { ascending: false })
     .order("id", { ascending: false })
     // Einer mehr, um zu wissen, ob es weitergeht, ohne alles zu zählen.
     .range((seite - 1) * JE_SEITE, seite * JE_SEITE);
-  if (bereich) abfrage = abfrage.in("table_name", PROTOKOLL_BEREICHE[bereich].tabellen);
-  if (person) abfrage = abfrage.eq("changed_by", person);
-  if (von) abfrage = abfrage.gte("changed_at", berlinTagesbeginn(von));
-  if (bis) abfrage = abfrage.lt("changed_at", berlinTagesbeginn(folgetag(bis)));
+  if (bereich) abfrage = abfrage.in("tabelle", PROTOKOLL_BEREICHE[bereich].tabellen);
+  if (person) abfrage = abfrage.eq("gehandelt_von", person);
+  if (von) abfrage = abfrage.gte("geaendert_am", berlinTagesbeginn(von));
+  if (bis) abfrage = abfrage.lt("geaendert_am", berlinTagesbeginn(folgetag(bis)));
 
   const { data, error } = await abfrage;
   if (error) return <Fehlerzustand text={translateDbError(error)} />;
@@ -90,47 +92,56 @@ export default async function ProtokollSeite({
   const eintraege = (data ?? []).slice(0, JE_SEITE);
 
   // Namen zu allen Kennungen der Seite in einem Rutsch, nicht je Zeile.
-  const ids = (felder: string[]) => {
+  // Welche Felder der Kennung auf welche Tabelle zeigen, steht in
+  // protokoll.ts (gegenstand, lauf); die Tabellen darf nur der Aufrufer lesen.
+  const ids = (felder: string[], tabellen: string[] = []) => {
     const menge = new Set<string>();
     for (const e of eintraege) {
-      const k = (e.kenn ?? {}) as Record<string, unknown>;
+      const k = (e.kennung ?? {}) as Record<string, unknown>;
       for (const f of felder) if (typeof k[f] === "string") menge.add(k[f] as string);
+      if (e.zeile_id && tabellen.includes(e.tabelle)) menge.add(e.zeile_id);
     }
     return [...menge];
   };
   const personen = [
-    ...new Set(eintraege.flatMap((e) => [e.changed_by, e.member_id]).filter(Boolean) as string[]),
+    ...new Set([
+      ...eintraege.flatMap((e) => [e.gehandelt_von, e.betrifft_id]).filter((x): x is string => Boolean(x)),
+      ...ids(["vertreter_id"]),
+    ]),
   ];
-  const einzuege = [
-    ...new Set([...ids(["batch_id"]), ...eintraege.filter((e) => e.action === "read").map((e) => e.row_id!)]),
-  ];
-  const lade = async (tabelle: string, spalte: string, menge: string[]) => {
+  const konten = [...new Set(eintraege.filter((e) => !e.gehandelt_von && e.gehandelt_als).map((e) => e.gehandelt_als!))];
+  const lade = async (tabelle: "plaetze" | "beitragsarten" | "getraenke" | "merkmalsarten" | "einzuege" | "serien" | "veranstaltungen", spalte: "name" | "bezeichnung" | "titel", menge: string[]) => {
     if (menge.length === 0) return [] as [string, string][];
-    const { data: zeilen } = await supabase.from(tabelle as "courts").select(`id, ${spalte}`).in("id", menge);
+    const { data: zeilen } = await supabase.from(tabelle).select(`id, ${spalte}`).in("id", menge);
     return ((zeilen ?? []) as unknown as Record<string, string>[]).map((z) => [z.id, z[spalte]] as [string, string]);
   };
-  const [mitglieder, ...weitere] = await Promise.all([
+  const [personenRes, thekenRes, ...weitere] = await Promise.all([
     personen.length
-      ? supabase.from("members").select("id, first_name, last_name").in("id", personen)
-      : Promise.resolve({ data: [] as { id: string; first_name: string; last_name: string }[] }),
-    lade("courts", "name", ids(["court_id"])),
-    lade("fee_types", "name", ids(["fee_type_id"])),
-    lade("drink_items", "name", ids(["drink_item_id"])),
-    lade("member_attribute_types", "name", ids(["attribute_type_id"])),
-    lade("debit_batches", "title", einzuege),
-    lade("booking_series", "title", ids(["series_id"])),
+      ? supabase.from("personen").select("id, vorname, nachname").in("id", personen)
+      : Promise.resolve({ data: [] as { id: string; vorname: string; nachname: string }[] }),
+    // Ohne Person hat ein Konto gehandelt, etwa die Theke.
+    konten.length
+      ? supabase.from("kiosk_geraete").select("anmeldung_id, name").in("anmeldung_id", konten)
+      : Promise.resolve({ data: [] as { anmeldung_id: string; name: string }[] }),
+    lade("plaetze", "name", ids(["platz_id"])),
+    lade("beitragsarten", "name", ids(["beitragsart_id"])),
+    lade("getraenke", "name", ids(["getraenk_id"])),
+    lade("merkmalsarten", "name", ids(["merkmalsart_id"])),
+    lade("einzuege", "bezeichnung", ids(["einzug_id"], ["einzuege"])),
+    lade("serien", "titel", ids(["serie_id"])),
+    lade("veranstaltungen", "titel", ids(["veranstaltung_id"])),
   ]);
   const namen = new Map<string, string>([
-    ...((mitglieder.data ?? []).map((m) => [m.id, `${m.first_name} ${m.last_name}`]) as [string, string][]),
+    ...((personenRes.data ?? []).map((m) => [m.id, `${m.vorname} ${m.nachname}`]) as [string, string][]),
+    ...((thekenRes.data ?? []).map((t) => [t.anmeldung_id, t.name]) as [string, string][]),
     ...weitere.flat(),
   ]);
   const name = (id: string) => namen.get(id);
 
   const verwaltende = new Map<string, string>();
-  for (const z of (verwaltendeRes.data ?? []) as unknown as {
-    members: { id: string; first_name: string; last_name: string };
-  }[]) {
-    verwaltende.set(z.members.id, `${z.members.last_name}, ${z.members.first_name}`);
+  for (const z of verwaltendeRes.data ?? []) {
+    const p = z.personen;
+    if (p) verwaltende.set(p.id, `${p.nachname}, ${p.vorname}`);
   }
   const auswahl = [...verwaltende.entries()].sort((a, b) => a[1].localeCompare(b[1], "de"));
 
@@ -138,7 +149,7 @@ export default async function ProtokollSeite({
   const heute = TAGESSCHLUESSEL.format(new Date());
   const tage: [string, typeof eintraege][] = [];
   for (const e of eintraege) {
-    const t = tagUeberschrift(e.changed_at, heute);
+    const t = tagUeberschrift(e.geaendert_am, heute);
     const letzter = tage[tage.length - 1];
     if (letzter && letzter[0] === t) letzter[1].push(e);
     else tage.push([t, [e]]);
@@ -223,22 +234,22 @@ export default async function ProtokollSeite({
               <h2>{ueberschrift}</h2>
               <ul className="protokoll-liste">
                 {zeilen.map((e) => {
-                  const b = protokollBereich(e.table_name);
-                  const wer = e.changed_by ? (namen.get(e.changed_by) ?? "Unbekannt") : "System";
-                  const kurz = e.changed_by
+                  const b = protokollBereich(e.tabelle);
+                  const wer = protokollHandelnde(e, name);
+                  const kurz = e.gehandelt_von || e.gehandelt_als
                     ? wer.split(" ").map((t) => t[0] ?? "").join("").slice(0, 2)
-                    : "S";
-                  const satz = protokollSatz(e, wer, name);
+                    : "A";
+                  const satz = protokollSatz(e, name);
                   return (
                     <li key={e.id} className="protokoll-eintrag">
-                      <span className={`avatar ton-${avatarTon(e.changed_by ?? "system")}`} aria-hidden="true">{kurz}</span>
+                      <span className={`avatar ton-${avatarTon(e.gehandelt_von ?? e.gehandelt_als ?? "app")}`} aria-hidden="true">{kurz}</span>
                       <div className="protokoll-text">
                         <p>
                           {satz.startsWith(wer) ? (<><b>{wer}</b>{satz.slice(wer.length)}</>) : satz}
                         </p>
                         {b && <span className="protokoll-bereich">{PROTOKOLL_BEREICHE[b].titel}</span>}
                       </div>
-                      <time dateTime={e.changed_at} className="tnum">{UHR.format(new Date(e.changed_at))}</time>
+                      <time dateTime={e.geaendert_am} className="tnum">{UHR.format(new Date(e.geaendert_am))}</time>
                     </li>
                   );
                 })}

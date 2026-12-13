@@ -15,7 +15,7 @@
 package de.tcmuckensturm.app.bildschirme.verwaltung
 
 import de.tcmuckensturm.app.bildschirme.plaetze.PlaetzeLogik
-import de.tcmuckensturm.app.daten.Ich
+import de.tcmuckensturm.kern.Ich
 import de.tcmuckensturm.app.daten.Meldung
 import de.tcmuckensturm.app.daten.TagesBelegung
 import de.tcmuckensturm.app.daten.VerwalteterPlatz
@@ -76,7 +76,7 @@ object VerwaltungLogik {
      * Den Tab gibt es nur mit Platzrechten (Vorstand, App Admin, Platzwart).
      * Wie im Web nur die Oberflaeche: die RPCs pruefen private.darf_plaetze() selbst.
      */
-    fun sichtbar(ich: Ich?): Boolean = ich?.platzRechte == true || ich?.admin == true
+    fun sichtbar(ich: Ich?): Boolean = ich?.platzRechte == true
 
     // ---- Eingaben ---------------------------------------------------------------
 
@@ -136,12 +136,12 @@ object VerwaltungLogik {
                 TimelineKind.SERIE -> PlatzJetzt.Art.SERIE
                 else -> continue
             }
-            if (b.courtId in zustand) continue
-            val von = Zeit.datum(b.startsAt) ?: continue
-            val bis = Zeit.datum(b.endsAt) ?: continue
+            if (b.platzId in zustand) continue
+            val von = Zeit.datum(b.beginn) ?: continue
+            val bis = Zeit.datum(b.ende) ?: continue
             if (von > jetzt || jetzt >= bis) continue
-            val ende = Zeit.minutesToTime(Zeit.minutesOf(b.endsAt))
-            zustand[b.courtId] = PlatzJetzt(art, if (art == PlatzJetzt.Art.GESPERRT) "gesperrt bis $ende" else "Serie bis $ende")
+            val ende = Zeit.minutesToTime(Zeit.minutesOf(b.ende))
+            zustand[b.platzId] = PlatzJetzt(art, if (art == PlatzJetzt.Art.GESPERRT) "gesperrt bis $ende" else "Serie bis $ende")
         }
         return zustand
     }
@@ -260,9 +260,9 @@ object VerwaltungLogik {
         if (kollisionen == 0) "Serie anlegen · $termine Termine" else "Anlegen und ${PlaetzeLogik.verdraengenText(kollisionen)}"
 
     /** Eine Zeile der Vorschau: "• Di, 06.10., 18:30 · Max Muster" */
-    fun kollisionsZeile(startsAt: String, mitglied: String?, art: String?): String {
-        val wer = mitglied ?: if (art == "blocking") "andere Blockung" else "unbekannt"
-        val d = Zeit.datum(startsAt) ?: return "• $wer"
+    fun kollisionsZeile(beginn: String, mitglied: String?, art: String?): String {
+        val wer = mitglied ?: if (art == "sperrung") "andere Sperrung" else "unbekannt"
+        val d = Zeit.datum(beginn) ?: return "• $wer"
         return "• ${Zeit.kurzerWochentag(d)}, ${Zeit.tagMonat(d)}, ${Zeit.minutesToTime(Zeit.localMinutes(d))} · $wer"
     }
 

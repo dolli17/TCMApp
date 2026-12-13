@@ -24,7 +24,7 @@ class SuchfilterTest {
         assertTrue(f.eingeschraenkt)
         assertEquals(10.1, f.lkVon)
         assertEquals(16.5, f.lkBis)
-        assertEquals("male", f.fuer.code)
+        assertEquals("maennlich", f.fuer.code)
         assertNull(Suchfilter(von = 10, bis = 250).lkVon)
         assertNull(Suchfilter(von = 10, bis = 250).lkBis)
         assertEquals(24.9, Suchfilter(bis = 249).lkBis)
@@ -54,12 +54,12 @@ class SuchfilterTest {
     @Test
     fun `aus den Spalten der Datenbank lesen`() {
         assertEquals(Suchfilter.OFFEN, Suchfilter.aus(null, null, null))
-        assertEquals(Suchfilter(100, 160, SuchFuer.HERREN), Suchfilter.aus(10.0, 16.0, "male"))
-        assertEquals(Suchfilter(123, 250, SuchFuer.DAMEN), Suchfilter.aus(12.3, null, "female"))
+        assertEquals(Suchfilter(100, 160, SuchFuer.HERREN), Suchfilter.aus(10.0, 16.0, "maennlich"))
+        assertEquals(Suchfilter(123, 250, SuchFuer.DAMEN), Suchfilter.aus(12.3, null, "weiblich"))
         // Gleitkomma aus JSON: 16.499999 bleibt 16,5
         assertEquals(165, Suchfilter.aus(null, 16.499999, null).bis)
         // Unbekanntes "fuer" zeigt wie alle, vertauschte Grenzen werden sortiert
-        assertEquals(SuchFuer.ALLE, Suchfilter.aus(null, null, "diverse").fuer)
+        assertEquals(SuchFuer.ALLE, Suchfilter.aus(null, null, "divers").fuer)
         assertEquals(Suchfilter(100, 160), Suchfilter.aus(16.0, 10.0, null))
         // Ausserhalb 1–25 begrenzt
         assertEquals(Suchfilter.OFFEN, Suchfilter.aus(0.5, 30.0, null))

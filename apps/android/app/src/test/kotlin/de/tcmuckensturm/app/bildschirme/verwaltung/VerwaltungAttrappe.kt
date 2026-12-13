@@ -1,7 +1,8 @@
 package de.tcmuckensturm.app.bildschirme.verwaltung
 
 import de.tcmuckensturm.app.daten.Buchungsart
-import de.tcmuckensturm.app.daten.Ich
+import de.tcmuckensturm.app.daten.testIch
+import de.tcmuckensturm.kern.Ich
 import de.tcmuckensturm.app.daten.Meldung
 import de.tcmuckensturm.app.daten.PlatzErgebnis
 import de.tcmuckensturm.app.daten.Serie
@@ -56,12 +57,12 @@ class VerwaltungAttrappe(
         val PLAN: List<TagesBelegung> = SupabaseVerbindung.json.decodeFromString(
             """
             [
-              {"booking_id":"b1","court_id":"p2","kind":"blocking","series_id":null,"type_name":"Platzpflege",
-               "starts_at":"2026-10-29T07:00:00Z","ends_at":"2026-10-29T13:00:00Z"},
-              {"booking_id":"b2","court_id":"p3","kind":"blocking","series_id":"s2","type_name":"Training",
-               "starts_at":"2026-10-29T10:00:00Z","ends_at":"2026-10-29T12:00:00Z"},
-              {"booking_id":"b3","court_id":"p1","kind":"booking","starts_at":"2026-10-29T10:00:00Z","ends_at":"2026-10-29T11:30:00Z"},
-              {"booking_id":"b4","court_id":"p5","kind":"blocking","starts_at":"2026-10-29T07:00:00Z","ends_at":"2026-10-29T20:00:00Z"}
+              {"belegung_id":"b1","platz_id":"p2","sorte":"sperrung","serie_id":null,"art_name":"Platzpflege",
+               "beginn":"2026-10-29T07:00:00Z","ende":"2026-10-29T13:00:00Z"},
+              {"belegung_id":"b2","platz_id":"p3","sorte":"sperrung","serie_id":"s2","art_name":"Training",
+               "beginn":"2026-10-29T10:00:00Z","ende":"2026-10-29T12:00:00Z"},
+              {"belegung_id":"b3","platz_id":"p1","sorte":"buchung","beginn":"2026-10-29T10:00:00Z","ende":"2026-10-29T11:30:00Z"},
+              {"belegung_id":"b4","platz_id":"p5","sorte":"sperrung","beginn":"2026-10-29T07:00:00Z","ende":"2026-10-29T20:00:00Z"}
             ]
             """,
         )
@@ -83,7 +84,7 @@ class VerwaltungAttrappe(
         )
     }
 
-    override suspend fun ich(): Ich = Ich(memberId = "ich", firstName = "Paula", lastName = "Platzwart", admin = admin, platzRechte = true)
+    override suspend fun ich(): Ich = testIch(vorname = "Paula", nachname = "Platzwart", platzRechte = true, volleRechte = admin)
 
     override suspend fun laden(jetzt: Instant): VerwaltungsStand {
         ladeZaehler++

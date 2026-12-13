@@ -5,8 +5,8 @@ import XCTest
 final class PlaetzeLogikTests: XCTestCase {
     private func belegung(_ felder: [String: Any?]) throws -> TagesBelegung {
         var json: [String: Any?] = [
-            "booking_id": "b1", "court_id": "c1",
-            "starts_at": "2026-10-29T16:00:00Z", "ends_at": "2026-10-29T17:00:00Z", "kind": "booking",
+            "belegung_id": "b1", "platz_id": "c1",
+            "beginn": "2026-10-29T16:00:00Z", "ende": "2026-10-29T17:00:00Z", "sorte": "buchung",
         ]
         json.merge(felder) { _, neu in neu }
         let daten = try JSONSerialization.data(withJSONObject: json.mapValues { $0 ?? NSNull() })
@@ -43,30 +43,30 @@ final class PlaetzeLogikTests: XCTestCase {
     // MARK: - Kontingent und Plan
 
     func testKontingent() {
-        XCTAssertNil(PlaetzeLogik.kontingentText(Kontingent(used: 3, allowed: 0)))
-        XCTAssertFalse(PlaetzeLogik.kontingentAus(Kontingent(used: 3, allowed: 0)))
-        XCTAssertTrue(PlaetzeLogik.kontingentAus(Kontingent(used: 2, allowed: 2)))
+        XCTAssertNil(PlaetzeLogik.kontingentText(Kontingent(belegt: 3, erlaubt: 0)))
+        XCTAssertFalse(PlaetzeLogik.kontingentAus(Kontingent(belegt: 3, erlaubt: 0)))
+        XCTAssertTrue(PlaetzeLogik.kontingentAus(Kontingent(belegt: 2, erlaubt: 2)))
         XCTAssertEqual(
-            PlaetzeLogik.kontingentText(Kontingent(used: 1, allowed: 2)),
+            PlaetzeLogik.kontingentText(Kontingent(belegt: 1, erlaubt: 2)),
             "Kontingent: 1 von 2 offenen Buchungen. Buchungen, bei denen du als Mitspieler eingetragen bist, zählen mit."
         )
     }
 
     func testOeffnebar() throws {
-        let sperre = try belegung(["kind": "blocking"])
+        let sperre = try belegung(["sorte": "sperrung"])
         XCTAssertFalse(PlaetzeLogik.oeffnebar(sperre, darfPlaetze: false))
         XCTAssertTrue(PlaetzeLogik.oeffnebar(sperre, darfPlaetze: true))
         XCTAssertTrue(PlaetzeLogik.oeffnebar(try belegung([:]), darfPlaetze: false))
         // Ein Training ist eine Serie, keine Sperrung: ansehen darf jeder.
-        XCTAssertTrue(PlaetzeLogik.oeffnebar(try belegung(["kind": "blocking", "series_id": "s"]), darfPlaetze: false))
+        XCTAssertTrue(PlaetzeLogik.oeffnebar(try belegung(["sorte": "sperrung", "serie_id": "s"]), darfPlaetze: false))
     }
 
     func testEingetragenIstEigen() throws {
         // Mitspieler gesucht, man hat sich eingetragen: im Plan "Du", nicht fremd.
-        let voll = try belegung(["partner_wanted": true, "frei": 0, "bin_dabei": true, "is_own": false])
+        let voll = try belegung(["sucht_mitspieler": true, "frei": 0, "bin_dabei": true, "ist_eigene": false])
         XCTAssertEqual(Startseite.occupancyKind(voll), .eigen)
         XCTAssertEqual(Platzplan.occupancyLabel(voll).title, "Du")
-        let offen = try belegung(["partner_wanted": true, "frei": 1, "bin_dabei": true, "is_own": false])
+        let offen = try belegung(["sucht_mitspieler": true, "frei": 1, "bin_dabei": true, "ist_eigene": false])
         XCTAssertEqual(Startseite.occupancyKind(offen), .eigen)
         XCTAssertEqual(Startseite.occupancyKind(try belegung(["bin_dabei": false])), .belegt)
     }
@@ -86,7 +86,7 @@ final class PlaetzeLogikTests: XCTestCase {
 
     func testStartzeitenUndStunde() throws {
         // 17:30-18:30 belegt: um 16 Uhr gehen beide Haelften, um 17 Uhr keine, um 18 Uhr nur 18:30.
-        let b = try belegung(["starts_at": "2026-10-29T16:30:00Z", "ends_at": "2026-10-29T17:30:00Z"])
+        let b = try belegung(["beginn": "2026-10-29T16:30:00Z", "ende": "2026-10-29T17:30:00Z"])
         XCTAssertEqual(
             PlaetzeLogik.startzeiten(tag: "2026-10-29", courtId: "c1", stunde: 960, anzeige: 60, raster: 30, dauer: 60,
                                      schluss: 1260, belegung: [b], vorlauf: 7, jetzt: jetzt),
@@ -155,9 +155,9 @@ final class PlaetzeLogikTests: XCTestCase {
 
     func testTreffer() {
         let verzeichnis = [
-            Mitglied(id: "1", firstName: "Eva", lastName: "Muster"),
-            Mitglied(id: "2", firstName: "Max", lastName: "Mustermann"),
-            Mitglied(id: "3", firstName: "Jonas", lastName: "Berg"),
+            Mitglied(id: "1", vorname: "Eva", nachname: "Muster"),
+            Mitglied(id: "2", vorname: "Max", nachname: "Mustermann"),
+            Mitglied(id: "3", vorname: "Jonas", nachname: "Berg"),
         ]
         XCTAssertEqual(PlaetzeLogik.treffer("must", in: verzeichnis, ohne: []).map(\.id), ["1", "2"])
         XCTAssertEqual(PlaetzeLogik.treffer("Muster Eva", in: verzeichnis, ohne: []).map(\.id), ["1"])
@@ -185,7 +185,7 @@ final class PlaetzeLogikTests: XCTestCase {
     // MARK: - Verwalten
 
     func testEigeneBuchungVorBeginn() throws {
-        let b = try belegung(["is_own": true, "type_name": "Einzel", "partner_wanted": true, "frei": 1])
+        let b = try belegung(["ist_eigene": true, "art_name": "Einzel", "sucht_mitspieler": true, "frei": 1])
         let v = Verwalten(b, darfPlaetze: false, jetzt: jetzt)
         XCTAssertTrue(v.darfVerwalten)
         XCTAssertFalse(v.kannMitspielen)
@@ -198,24 +198,24 @@ final class PlaetzeLogikTests: XCTestCase {
     }
 
     func testFremdeBuchungMitspielen() throws {
-        let b = try belegung(["owner_name": "Eva Muster", "type_name": "Doppel", "partner_wanted": true, "frei": 2])
+        let b = try belegung(["bucher_name": "Eva Muster", "art_name": "Doppel", "sucht_mitspieler": true, "frei": 2])
         let v = Verwalten(b, darfPlaetze: false, jetzt: jetzt)
         XCTAssertFalse(v.darfVerwalten)
         XCTAssertTrue(v.kannMitspielen)
         XCTAssertEqual(v.untertitel, "Doppel · gebucht von Eva Muster")
         XCTAssertEqual(Verwalten.suchtText(b), "Hier werden noch 2 Mitspieler gesucht.")
         // Schon eingetragen: nicht noch einmal mitspielen.
-        XCTAssertFalse(Verwalten(try belegung(["partner_wanted": true, "frei": 1, "bin_dabei": true]), darfPlaetze: false, jetzt: jetzt).kannMitspielen)
+        XCTAssertFalse(Verwalten(try belegung(["sucht_mitspieler": true, "frei": 1, "bin_dabei": true]), darfPlaetze: false, jetzt: jetzt).kannMitspielen)
     }
 
     func testPlatzrechte() throws {
-        let fremd = try belegung(["owner_name": "Eva Muster", "type_name": "Einzel"])
+        let fremd = try belegung(["bucher_name": "Eva Muster", "art_name": "Einzel"])
         let v = Verwalten(fremd, darfPlaetze: true, jetzt: jetzt)
         XCTAssertTrue(v.darfVerwalten)
         XCTAssertTrue(v.kannUmsetzen)
         XCTAssertTrue(v.grundNoetig)
 
-        let sperre = try belegung(["kind": "blocking", "type_name": "Platzpflege", "title": "Regen"])
+        let sperre = try belegung(["sorte": "sperrung", "art_name": "Platzpflege", "titel": "Regen"])
         let s = Verwalten(sperre, darfPlaetze: true, jetzt: jetzt)
         XCTAssertTrue(s.nurStorno)
         XCTAssertTrue(s.kannSperreAendern)
@@ -225,7 +225,7 @@ final class PlaetzeLogikTests: XCTestCase {
         XCTAssertEqual(s.untertitel, "Gesperrt · Platzpflege")
         XCTAssertEqual(s.stornoText(bestaetigen: false), "Sperrung aufheben")
 
-        let training = try belegung(["kind": "blocking", "series_id": "s1", "title": "Training", "type_name": "Training"])
+        let training = try belegung(["sorte": "sperrung", "serie_id": "s1", "titel": "Training", "art_name": "Training"])
         let t = Verwalten(training, darfPlaetze: true, jetzt: jetzt)
         XCTAssertTrue(t.serientermin)
         XCTAssertFalse(t.kannSperreAendern)
@@ -237,7 +237,7 @@ final class PlaetzeLogikTests: XCTestCase {
 
     func testNachBeginn() throws {
         // Laeuft seit 14:30 Berlin: der Bucher darf nichts mehr, Platzrechte schon.
-        let b = try belegung(["is_own": true, "starts_at": "2026-10-29T13:30:00Z", "ends_at": "2026-10-29T14:30:00Z"])
+        let b = try belegung(["ist_eigene": true, "beginn": "2026-10-29T13:30:00Z", "ende": "2026-10-29T14:30:00Z"])
         XCTAssertFalse(Verwalten(b, darfPlaetze: false, jetzt: jetzt).darfVerwalten)
         XCTAssertTrue(Verwalten(b, darfPlaetze: false, jetzt: jetzt).laeuftSchon)
         XCTAssertTrue(Verwalten(b, darfPlaetze: true, jetzt: jetzt).darfVerwalten)
@@ -245,7 +245,7 @@ final class PlaetzeLogikTests: XCTestCase {
     }
 
     func testSperrZeit() throws {
-        let b = try belegung(["starts_at": "2026-10-29T21:00:00Z", "ends_at": "2026-10-30T01:00:00Z"])
+        let b = try belegung(["beginn": "2026-10-29T21:00:00Z", "ende": "2026-10-30T01:00:00Z"])
         let z = Platzplan.sperrZeit(b)
         XCTAssertEqual(z.von, 22 * 60)
         XCTAssertEqual(z.bis, 24 * 60)
@@ -254,11 +254,11 @@ final class PlaetzeLogikTests: XCTestCase {
     // MARK: - Decoding
 
     func testKontingentUndMitglied() throws {
-        let k = try JSONDecoder().decode([Kontingent].self, from: Data(#"[{"used":1,"allowed":2}]"#.utf8))
-        XCTAssertEqual(k.first, Kontingent(used: 1, allowed: 2))
-        let leer = try JSONDecoder().decode(Kontingent.self, from: Data(#"{"used":null,"allowed":null}"#.utf8))
+        let k = try JSONDecoder().decode([Kontingent].self, from: Data(#"[{"belegt":1,"erlaubt":2}]"#.utf8))
+        XCTAssertEqual(k.first, Kontingent(belegt: 1, erlaubt: 2))
+        let leer = try JSONDecoder().decode(Kontingent.self, from: Data(#"{"belegt":null,"erlaubt":null}"#.utf8))
         XCTAssertEqual(leer, .leer)
-        let m = try JSONDecoder().decode([Mitglied].self, from: Data(#"[{"id":"x","first_name":"Eva","last_name":"Muster"}]"#.utf8))
+        let m = try JSONDecoder().decode([Mitglied].self, from: Data(#"[{"id":"x","vorname":"Eva","nachname":"Muster"}]"#.utf8))
         XCTAssertEqual(m.first?.name, "Eva Muster")
     }
 }

@@ -1,7 +1,6 @@
 import { notFound } from "next/navigation";
-import { centsZuPreisText, isoZuBerlinLokal, stundenText } from "@tcm/core";
+import { centsZuPreisText, isoZuBerlinLokal, stundenText, type VerwaltungEvent } from "@tcm/core";
 import { createServerSupabase } from "@/lib/supabase/server";
-import { alsEvent } from "@/lib/veranstaltungen";
 import { VerwaltungsKopf } from "@/components/VerwaltungsKopf";
 import { VeranstaltungsFormular } from "@/components/VeranstaltungsFormular";
 
@@ -10,38 +9,39 @@ export const dynamic = "force-dynamic";
 export default async function VeranstaltungBearbeitenSeite({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const supabase = await createServerSupabase();
-  const { data } = await supabase.rpc("event_verwaltung");
-  const zeile = (data ?? []).find((z) => z.id === id);
-  if (!zeile) notFound();
-  const e = alsEvent(zeile);
+  const { data } = await supabase.rpc("veranstaltungen_uebersicht").eq("id", id).maybeSingle();
+  if (!data) notFound();
+  const e: VerwaltungEvent = data;
 
   return (
     <div className="verwaltung veranstaltung-bearbeiten">
       <VerwaltungsKopf
-        titel={`${e.title} bearbeiten`}
-        zurueck={{ href: `/admin/veranstaltungen/${id}`, text: e.title }}
+        titel={`${e.titel} bearbeiten`}
+        zurueck={{ href: `/admin/veranstaltungen/${id}`, text: e.titel }}
       />
-      {e.status === "cancelled" ? (
+      {e.stand === "abgesagt" ? (
         <div className="hinweis fehler">Eine abgesagte Veranstaltung lässt sich nicht mehr bearbeiten.</div>
       ) : (
         <VeranstaltungsFormular
           id={id}
-          entwurf={e.status === "draft"}
+          entwurf={e.stand === "entwurf"}
           angemeldet={e.personen}
+          // Jede Anmeldung zählt, auch wartend oder abgemeldet (eventFormularPruefen).
+          bisher={{ art: e.art, hat_anmeldungen: e.anmeldungen + e.warteliste + e.abgemeldet > 0 }}
           anfang={{
-            kind: e.kind,
-            title: e.title,
-            description: zeile.description ?? "",
-            location: e.location ?? "",
-            start: isoZuBerlinLokal(e.starts_at),
-            ende: isoZuBerlinLokal(e.ends_at),
-            anmeldung: e.registration_enabled,
-            schluss: isoZuBerlinLokal(e.registration_deadline),
-            plaetze: e.max_participants != null ? String(e.max_participants) : "",
-            begleitung: zeile.companions_allowed,
-            gebuehr: Boolean(e.fee_cents),
-            preis: centsZuPreisText(e.fee_cents),
-            stunden: e.work_hours != null ? stundenText(e.work_hours) : "",
+            kind: e.art,
+            title: e.titel,
+            description: e.beschreibung ?? "",
+            location: e.ort ?? "",
+            start: isoZuBerlinLokal(e.beginn),
+            ende: isoZuBerlinLokal(e.ende),
+            anmeldung: e.mit_anmeldung,
+            schluss: isoZuBerlinLokal(e.anmeldeschluss),
+            plaetze: e.plaetze != null ? String(e.plaetze) : "",
+            begleitung: e.begleitpersonen_erlaubt,
+            gebuehr: Boolean(e.gebuehr_cent),
+            preis: centsZuPreisText(e.gebuehr_cent),
+            stunden: e.stunden != null ? stundenText(e.stunden) : "",
           }}
         />
       )}

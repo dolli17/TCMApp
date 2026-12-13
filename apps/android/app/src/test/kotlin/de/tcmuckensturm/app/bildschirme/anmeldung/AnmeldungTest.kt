@@ -226,7 +226,7 @@ class AnmeldungTest {
         val t = bildschirm()
         t.anmeldungGelingt()
         anmelden("max@tcm.local", "geheim123")
-        compose.bis("angemeldet") { t.server.rpcs("mein_zugang").isNotEmpty() }
+        compose.bis("angemeldet") { t.server.rpcs("ich").isNotEmpty() }
         compose.bis("Knopf wieder frei") { compose.onAllNodes(hasText("Anmelden")).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText(Anmeldefehler.ANMELDEDATEN_FALSCH).assertDoesNotExist()
     }

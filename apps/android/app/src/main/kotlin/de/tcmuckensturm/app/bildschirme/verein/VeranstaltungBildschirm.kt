@@ -201,8 +201,9 @@ class VeranstaltungAktionen(
 
 @Composable
 fun VeranstaltungBildschirm(id: String, zurueck: () -> Unit) {
-    val client = LocalSitzung.current.client
-    val modell = viewModel(key = "veranstaltung-$id") { VeranstaltungModell(Vereinsdaten(client), id) }
+    val sitzung = LocalSitzung.current
+    val modell = viewModel(key = "veranstaltung-$id") { VeranstaltungModell(Vereinsdaten(sitzung.client, sitzung.handeln), id) }
+    LaunchedEffect(Unit) { sitzung.handeln.wechsel.collect { modell.laden(nachladen = true) } }
     VeranstaltungSeite(
         stand = modell.stand,
         jetzt = Instant.now(),
@@ -298,15 +299,15 @@ fun VeranstaltungSeite(stand: VeranstaltungStand, jetzt: Instant, aktionen: Vera
 
 /** Das Fenster "Neuer Termin" der Kalender-App, vorausgefuellt; gespeichert wird erst dort. */
 private fun zumKalender(context: Context, e: MitgliedEvent) {
-    val beginn = Zeit.datum(e.startsAt) ?: return
-    val ende = e.endsAt?.let(Zeit::datum) ?: beginn.plusSeconds(2 * 3600)
+    val beginn = Zeit.datum(e.beginn) ?: return
+    val ende = e.ende?.let(Zeit::datum) ?: beginn.plusSeconds(2 * 3600)
     val intent = Intent(Intent.ACTION_INSERT)
         .setData(CalendarContract.Events.CONTENT_URI)
         .putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, beginn.toEpochMilli())
         .putExtra(CalendarContract.EXTRA_EVENT_END_TIME, ende.toEpochMilli())
-        .putExtra(CalendarContract.Events.TITLE, e.title)
-        .putExtra(CalendarContract.Events.EVENT_LOCATION, e.location)
-        .putExtra(CalendarContract.Events.DESCRIPTION, e.description)
+        .putExtra(CalendarContract.Events.TITLE, e.titel)
+        .putExtra(CalendarContract.Events.EVENT_LOCATION, e.ort)
+        .putExtra(CalendarContract.Events.DESCRIPTION, e.beschreibung)
     // Ohne Kalender-App passiert nichts.
     try {
         context.startActivity(intent)
@@ -353,7 +354,7 @@ private fun Fuss(e: MitgliedEvent, jetzt: Instant, laeuft: Boolean, aendern: () 
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(VereinLogik.fussTitel(e), style = Entwurf.schrift(18.sp, FontWeight.Bold), color = f.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (e.registrationEnabled == true) {
+                    if (e.mitAnmeldung == true) {
                         Text(
                             "Anmeldeschluss ${Veranstaltungen.eventTagKurz(Veranstaltungen.eventSchluss(e))}",
                             style = Entwurf.footnote,
@@ -419,12 +420,12 @@ private fun Inhalt(d: VeranstaltungDetail, jetzt: Instant, meldung: Vereinsdaten
     val f = TcmTheme.farben
     val e = d.event
     val dabei = VereinLogik.dabei(e)
-    val abgesagt = e.status == "cancelled"
+    val abgesagt = e.stand == "abgesagt"
     Kopf(e, jetzt)
     Spacer(Modifier.height(22.dp))
 
     // Nach dem Anmelden klappt die gelbe Karte auf.
-    AnimatedVisibility(abgesagt || dabei || e.registrationEnabled != true, enter = expandVertically() + fadeIn(), exit = fadeOut()) {
+    AnimatedVisibility(abgesagt || dabei || e.mitAnmeldung != true, enter = expandVertically() + fadeIn(), exit = fadeOut()) {
         when {
             abgesagt -> StatusKarte(Icons.Filled.Close, "Diese Veranstaltung ist abgesagt.", art = StatusArt.ROT)
             dabei -> MeinStand(d)
@@ -450,13 +451,13 @@ private fun Inhalt(d: VeranstaltungDetail, jetzt: Instant, meldung: Vereinsdaten
 
     Eckdaten(e, Modifier.padding(top = 14.dp))
 
-    val text = e.description?.trim()
+    val text = e.beschreibung?.trim()
     if (!text.isNullOrEmpty()) {
         AbschnittKopf("Beschreibung", Modifier.padding(top = 26.dp, bottom = 8.dp))
         Text(text, style = Entwurf.schrift(17.sp).copy(lineHeight = 26.sp), color = f.ink)
     }
 
-    if (!abgesagt && !dabei && e.registrationEnabled == true && !Veranstaltungen.eventAnmeldbar(e, jetzt)) {
+    if (!abgesagt && !dabei && e.mitAnmeldung == true && !Veranstaltungen.eventAnmeldbar(e, jetzt)) {
         Spacer(Modifier.height(22.dp))
         GrauFlaeche { Text(VereinLogik.nichtsZuTun(e, jetzt), style = Entwurf.body, color = f.ink2) }
     } else if (!dabei) {
@@ -470,8 +471,8 @@ private fun Inhalt(d: VeranstaltungDetail, jetzt: Instant, meldung: Vereinsdaten
 @Composable
 private fun Kopf(e: MitgliedEvent, jetzt: Instant) {
     val f = TcmTheme.farben
-    val abgesagt = e.status == "cancelled"
-    val k = Veranstaltungen.eventDatumKachel(e.startsAt)
+    val abgesagt = e.stand == "abgesagt"
+    val k = Veranstaltungen.eventDatumKachel(e.beginn)
     val farbe = if (abgesagt) f.muted else f.blueInk
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         GedeckelteSchrift {
@@ -497,14 +498,14 @@ private fun Kopf(e: MitgliedEvent, jetzt: Instant) {
             Text(text.uppercase(), style = Entwurf.schrift(13.sp, FontWeight.Bold, 0.8.sp), color = tinte)
         }
         Text(
-            e.title ?: "",
+            e.titel ?: "",
             style = Entwurf.schrift(32.sp, FontWeight.ExtraBold, (-0.6).sp).mitTrennung(),
             color = f.ink,
             textAlign = TextAlign.Center,
             modifier = Modifier.semantics { heading() },
         )
         Text(
-            Veranstaltungen.kindLabel[e.kind ?: ""] ?: "Veranstaltung",
+            Veranstaltungen.artLabel[e.art ?: ""] ?: "Veranstaltung",
             style = Entwurf.schrift(16.sp),
             color = f.ink2,
             modifier = Modifier.padding(top = 2.dp),
@@ -569,12 +570,19 @@ private fun StatusKarte(symbol: ImageVector, titel: String, zeilen: List<String>
 @Composable
 private fun MeinStand(d: VeranstaltungDetail) {
     val e = d.event
-    val wartet = e.meinStatus == "waitlisted"
+    val wartet = e.meinStand == "wartend"
     val zeilen = buildList {
         // "Du + 1 Begleitperson · 36,00 € offen"
         val personen = Veranstaltungen.eventPersonenText(e.meineBegleitpersonen ?: 0)
-        val cents = e.meineForderungCents
-        add(if (!wartet && cents != null) "$personen · ${Geld.formatCents(cents)} ${VereinLogik.forderungText(e.meineForderungStatus)}" else personen)
+        // Die Gebuehr gilt mit der Anmeldung; die Forderung entsteht erst nach dem Anmeldeschluss.
+        val cents = e.meineGebuehrCent?.takeIf { it > 0 }
+        add(
+            when {
+                wartet || cents == null -> personen
+                e.meineForderungStand != null -> "$personen · ${Geld.formatCents(cents)} ${VereinLogik.forderungText(e.meineForderungStand)}"
+                else -> "$personen · ${Geld.formatCents(cents)}"
+            },
+        )
         if (wartet) add(Veranstaltungen.eventWartelisteText(d.wartePlatz, e.warteliste ?: 0))
         e.meineBemerkung?.trim()?.takeIf { it.isNotEmpty() }?.let { add("Bemerkung: $it") }
     }
@@ -592,21 +600,21 @@ private fun MeinStand(d: VeranstaltungDetail) {
 @Composable
 private fun Eckdaten(e: MitgliedEvent, modifier: Modifier) {
     val context = LocalContext.current
-    val abgesagt = e.status == "cancelled"
+    val abgesagt = e.stand == "abgesagt"
     val (tag, uhr) = VereinLogik.tagUndUhr(e)
     Column(modifier.fillMaxWidth()) {
         Eckzeile(Symbol.uhr, tag, uhr.takeIf { it.isNotEmpty() }, durch = abgesagt)
-        e.location?.trim()?.takeIf { it.isNotEmpty() }?.let { ort ->
+        e.ort?.trim()?.takeIf { it.isNotEmpty() }?.let { ort ->
             Trennlinie(38.dp)
             Eckzeile(Symbol.ort, ort, durch = abgesagt, verweis = if (abgesagt) null else "In Karten öffnen" to { inKarten(context, ort) })
         }
-        val fee = e.feeCents
+        val fee = e.gebuehrCent
         if (fee != null && fee != 0) {
             Trennlinie(38.dp)
             Eckzeile(Symbol.euro, "${Geld.formatCents(fee)} pro Person", VereinLogik.preisHinweis(e))
         }
-        val h = e.workHours
-        if (e.kind == "arbeitsdienst" && h != null) {
+        val h = e.stunden
+        if (e.art == "arbeitseinsatz" && h != null) {
             Trennlinie(38.dp)
             Eckzeile(
                 Symbol.werkzeug,
@@ -614,12 +622,12 @@ private fun Eckdaten(e: MitgliedEvent, modifier: Modifier) {
                 "Werden nach dem Termin für alle Anwesenden gutgeschrieben.",
             )
         }
-        if (e.registrationEnabled == true) {
+        if (e.mitAnmeldung == true) {
             Trennlinie(38.dp)
             Eckzeile(
                 Symbol.sanduhr,
                 "Anmeldeschluss ${VereinLogik.tagLang(Veranstaltungen.eventSchluss(e))}",
-                if ((e.feeCents ?: 0) != 0) "Wer sich danach abmeldet, zahlt trotzdem." else null,
+                if ((e.gebuehrCent ?: 0) != 0) "Wer sich danach abmeldet, zahlt trotzdem." else null,
             )
             if (!abgesagt) {
                 Trennlinie(38.dp)
@@ -705,7 +713,7 @@ fun AnmeldeBlattInhalt(
     gesperrt: (Boolean) -> Unit = {},
 ) {
     val f = TcmTheme.farben
-    val arbeitsdienst = e.kind == "arbeitsdienst"
+    val arbeitsdienst = e.art == "arbeitseinsatz"
     val aendern = art == AnmeldeArt.AENDERN
     var begleitung by rememberSaveable { mutableIntStateOf(if (aendern) e.meineBegleitpersonen ?: 0 else 0) }
     var bemerkung by rememberSaveable { mutableStateOf(if (aendern) e.meineBemerkung ?: "" else "") }
@@ -746,12 +754,12 @@ fun AnmeldeBlattInhalt(
                         color = f.blueInk,
                     )
                     Text(
-                        e.title ?: "",
+                        e.titel ?: "",
                         style = Entwurf.schrift(30.sp, FontWeight.ExtraBold, (-0.6).sp).mitTrennung(),
                         color = f.ink,
                         modifier = Modifier.semantics { heading() },
                     )
-                    Text(Veranstaltungen.eventZeitText(e.startsAt, e.endsAt), style = Entwurf.schrift(16.sp), color = f.ink2)
+                    Text(Veranstaltungen.eventZeitText(e.beginn, e.ende), style = Entwurf.schrift(16.sp), color = f.ink2)
                 }
                 RunderKnopf(Icons.Filled.Close, "Schließen", groesse = 36.dp, farbe = f.ink2) {
                     if (geaendert && erledigt == null) verwerfen = true else schliessen()
@@ -785,7 +793,7 @@ fun AnmeldeBlattInhalt(
                 Text("Du", style = Entwurf.schrift(18.sp, FontWeight.SemiBold), color = f.ink, modifier = Modifier.weight(1f))
                 Text("meldest dich an", style = Entwurf.subheadline, color = f.ink2)
             }
-            if (e.companionsAllowed == true) {
+            if (e.begleitpersonenErlaubt == true) {
                 Trennlinie(0.dp)
                 Row(
                     Modifier.fillMaxWidth().padding(vertical = 16.dp),
@@ -836,8 +844,8 @@ fun AnmeldeBlattInhalt(
                 },
             )
 
-            val fee = e.feeCents
-            val h = e.workHours
+            val fee = e.gebuehrCent
+            val h = e.stunden
             if (fee != null && fee != 0) {
                 Column(
                     Modifier

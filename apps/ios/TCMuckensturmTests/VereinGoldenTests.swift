@@ -31,7 +31,7 @@ final class VereinGoldenTests: XCTestCase {
     struct EventJetzt: Decodable { let e: MitgliedEvent; let now: String }
     struct EventBegleitung: Decodable { let e: MitgliedEvent; let begleitpersonen: Int }
     struct NurEvent: Decodable { let e: MitgliedEvent }
-    struct Spanne: Decodable { let startsAt: String; let endsAt: String? }
+    struct Spanne: Decodable { let beginn: String; let ende: String? }
 
     func testEventMonatsGruppen() throws {
         struct In: Decodable { let liste: [MitgliedEvent]; let now: String; let vergangen: Bool? }
@@ -47,13 +47,13 @@ final class VereinGoldenTests: XCTestCase {
 
     func testEventLangeZeit() throws {
         for f in try faelle("eventLangeZeit", Spanne.self, String.self) {
-            XCTAssertEqual(Veranstaltungen.eventLangeZeit(startsAt: f.input.startsAt, endsAt: f.input.endsAt), f.output, f.name)
+            XCTAssertEqual(Veranstaltungen.eventLangeZeit(beginn: f.input.beginn, ende: f.input.ende), f.output, f.name)
         }
     }
 
     func testEventZeitText() throws {
         for f in try faelle("eventZeitText", Spanne.self, String.self) {
-            XCTAssertEqual(Veranstaltungen.eventZeitText(startsAt: f.input.startsAt, endsAt: f.input.endsAt), f.output, f.name)
+            XCTAssertEqual(Veranstaltungen.eventZeitText(beginn: f.input.beginn, ende: f.input.ende), f.output, f.name)
         }
     }
 
@@ -130,8 +130,8 @@ final class VereinGoldenTests: XCTestCase {
 
     struct Artikel: Decodable, Korbartikel {
         let id: String
-        let priceCents: Int?
-        enum CodingKeys: String, CodingKey { case id, priceCents = "price_cents" }
+        let preisCent: Int?
+        enum CodingKeys: String, CodingKey { case id, preisCent = "preis_cent" }
     }
 
     struct Ergebnis: Decodable {
@@ -189,13 +189,17 @@ final class VereinGoldenTests: XCTestCase {
     }
 
     func testCanVoidSelf() throws {
-        struct Kauf: Decodable { let createdAt: String; let voidedAt: String? }
-        struct In: Decodable { let purchase: Kauf; let windowMinutes: Int; let now: String }
+        struct Entnahme: Decodable {
+            let storniertAm: String?
+            let stornierbarBis: String?
+            enum CodingKeys: String, CodingKey { case storniertAm = "storniert_am", stornierbarBis = "stornierbar_bis" }
+        }
+        struct In: Decodable { let entnahme: Entnahme; let now: String }
         for f in try faelle("canVoidSelf", In.self, Bool.self) {
             XCTAssertEqual(
                 Getraenke.canVoidSelf(
-                    createdAt: f.input.purchase.createdAt, voidedAt: f.input.purchase.voidedAt,
-                    fensterMinuten: f.input.windowMinutes, now: try zeit(f.input.now)
+                    storniertAm: f.input.entnahme.storniertAm, stornierbarBis: f.input.entnahme.stornierbarBis,
+                    now: try zeit(f.input.now)
                 ),
                 f.output,
                 f.name

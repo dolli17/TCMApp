@@ -1,283 +1,190 @@
 "use client";
 
+import Link from "next/link";
 import { useState, useTransition } from "react";
-import { berlinDay, formatIban, isValidIban, normalizeIban } from "@tcm/core";
 import {
-  bankverbindungAnlegen,
-  bankverbindungStilllegen,
-  mandatErteilen,
-  mandatWiderrufen,
-} from "@/app/admin/mitglieder/[id]/finanz-aktionen";
-import { Listenzeile } from "@/components/Listenzeile";
+  beschriftung, berlinDay, formatCents, formatIban, isValidIban, isoDateLabel, LASTSCHRIFTSTAND, MANDATSSTAND,
+  normalizeIban, type GeldTon, type PersonFinanzen,
+} from "@tcm/core";
+import { mandatErfassen, mandatWiderrufen } from "@/app/admin/mitglieder/[id]/finanz-aktionen";
+import { Listenzeile, type HinweisTon } from "@/components/Listenzeile";
 import { KapselFeld } from "./KapselFeld";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
 import { Rueckmeldung } from "@/components/Rueckmeldung";
 
-export interface FinanzZeile {
-  bank_account_id: string;
-  iban_last4: string;
-  holder: string;
-  bank_name: string | null;
-  konto_aktiv: boolean;
-  mandate_id: string | null;
-  reference: string | null;
-  signed_on: string | null;
-  last_used_on: string | null;
-  sequence_type: string | null;
-  mandat_status: "active" | "revoked" | "expired" | null;
-  revoked_on: string | null;
-  reference_conflict: boolean | null;
-  im_einzug: boolean;
-}
-
-interface Konto {
-  id: string;
-  last4: string;
-  holder: string;
-  bank: string | null;
-  aktiv: boolean;
-  mandate: FinanzZeile[];
-}
-
-const STATUS_TEXT: Record<string, string> = {
-  active: "aktiv",
-  revoked: "widerrufen",
-  expired: "abgelaufen",
-};
-
-function datum(wert: string | null): string {
-  return wert ? new Intl.DateTimeFormat("de-DE").format(new Date(wert)) : "—";
-}
-
-function buendeln(zeilen: FinanzZeile[]): Konto[] {
-  const map = new Map<string, Konto>();
-  for (const z of zeilen) {
-    let k = map.get(z.bank_account_id);
-    if (!k) {
-      k = {
-        id: z.bank_account_id,
-        last4: z.iban_last4,
-        holder: z.holder,
-        bank: z.bank_name,
-        aktiv: z.konto_aktiv,
-        mandate: [],
-      };
-      map.set(z.bank_account_id, k);
-    }
-    if (z.mandate_id) k.mandate.push(z);
-  }
-  return [...map.values()];
+/** Ton einer Beschriftung des Kerns für Listenzeile: gelb wird gold, grau wird leise. */
+function ton(t: GeldTon): HinweisTon {
+  return t === "gelb" ? "gold" : t === "grau" ? "leise" : t;
 }
 
 /**
- * Bankverbindungen und SEPA-Mandate.
+ * Bankverbindungen und SEPA-Mandate einer Person (person_finanzen).
+ *
+ * Eine Bankverbindung entsteht nur mit einem Mandat: Wer ein Papiermandat
+ * erfasst, gibt IBAN, Kontoinhaber und den Tag der Unterschrift ein
+ * (mandat_erfassen). Ein neues Mandat legt die bisherige Bankverbindung
+ * still.
  *
  * Die IBAN wird beim Tippen geprüft und formatiert – dieselbe Prüfziffer-
- * rechnung, die auch die Datenbank anwendet. Sie doppelt zu haben ist Absicht:
- * so sieht der Kassenwart den Fehler sofort im Feld, statt nach dem Absenden.
- *
+ * rechnung wie in der Datenbank, damit der Fehler gleich im Feld steht.
  * Gespeicherte IBANs kommen nie wieder heraus: angezeigt werden die letzten
- * vier Ziffern, mehr gibt die Datenbank auch dem Vorstand nicht heraus. Der
- * Klartext existiert dort nur verschlüsselt.
+ * vier Stellen, auch für den Vorstand.
  */
 export function BankUndMandatKarte({
-  mitgliedId,
-  zeilen,
+  personId,
+  vorname,
+  finanzen,
 }: {
-  mitgliedId: string;
-  zeilen: FinanzZeile[];
+  personId: string;
+  vorname: string;
+  finanzen: PersonFinanzen;
 }) {
   const [meldung, setMeldung] = useState<{ ok: boolean; text: string } | null>(null);
   const [laeuft, starte] = useTransition();
   const [iban, setIban] = useState("");
-  const [kontoOffen, setKontoOffen] = useState(false);
-  const [mandatFuer, setMandatFuer] = useState<string | null>(null);
+  const [offen, setOffen] = useState(false);
   const [widerrufOffen, setWiderrufOffen] = useState<string | null>(null);
-
-  const konten = buendeln(zeilen);
 
   const ibanRoh = normalizeIban(iban);
   const ibanGeprueft = ibanRoh.length === 0 ? null : isValidIban(ibanRoh);
+  const heute = berlinDay(new Date());
 
-  function abschicken(fd: FormData, was: (fd: FormData) => Promise<{ ok: boolean; meldung: string }>) {
+  function erfassen(fd: FormData) {
     starte(async () => {
-      const e = await was(fd);
+      const e = await mandatErfassen(fd);
       setMeldung({ ok: e.ok, text: e.meldung });
       if (e.ok) {
-        setKontoOffen(false);
-        setMandatFuer(null);
+        setOffen(false);
         setIban("");
       }
     });
   }
 
-  function fuehreAus(auf: () => Promise<{ ok: boolean; meldung: string }>) {
+  function widerrufen(mandatId: string) {
     starte(async () => {
-      const e = await auf();
+      const e = await mandatWiderrufen(personId, mandatId);
       setMeldung({ ok: e.ok, text: e.meldung });
       setWiderrufOffen(null);
     });
   }
 
-  const heute = berlinDay(new Date());
+  const { zahler, zahlt_fuer: zahltFuer, bankverbindungen, mandate, lastschriften } = finanzen;
 
   return (
     <section className="karte einstellungen" aria-label="Bankverbindung und Mandat">
       <h2 className="dpl">Bankverbindung und SEPA-Mandat</h2>
       <p className="unterzeile">
-        Ohne gültiges Mandat erscheint das Mitglied nicht in der Bankdatei und muss
-        überweisen.
+        {zahler
+          ? `Für ${vorname} zahlt ${zahler.name}. Eingezogen wird über dessen Mandat.`
+          : finanzen.braucht_mandat
+            ? "Ohne gültiges Mandat kommen die Forderungen in keinen Einzug und müssen überwiesen werden."
+            : "Gerade ist nichts einzuziehen."}
       </p>
-
-      {meldung && (
-        <Rueckmeldung meldung={meldung} />
+      {zahler && (
+        <p className="beschreibung">
+          <Link href={`/admin/mitglieder/${zahler.id}?teil=bank`}>Zum Mandat von {zahler.name} →</Link>
+        </p>
+      )}
+      {zahltFuer.length > 0 && (
+        <p className="beschreibung">
+          Zahlt auch für {zahltFuer.map((p, i) => (
+            <span key={p.id}>{i > 0 ? ", " : ""}<Link href={`/admin/mitglieder/${p.id}`}>{p.name}</Link></span>
+          ))}.
+        </p>
       )}
 
-      {konten.length === 0 && (
-        <p className="leer">Keine Bankverbindung erfasst.</p>
-      )}
+      {meldung && <Rueckmeldung meldung={meldung} />}
 
-      {konten.map((k) => (
-        <div key={k.id} className="einstellung">
-          {/* Nur die vier Stellen, die wir wirklich haben. Ein erfundenes
-              Länderkürzel davorzusetzen wäre bequemer zu lesen und trotzdem
-              falsch – die gespeicherte IBAN kommt nie wieder heraus. */}
-          <span className="titel">
-            IBAN •••• {k.last4}{" "}
-            {k.aktiv ? (
-              <span className="marke-klein gruen">aktiv</span>
+      {bankverbindungen.length === 0 && <p className="leer">Keine Bankverbindung erfasst.</p>}
+
+      {bankverbindungen.map((k) => {
+        const zuKonto = mandate.filter((m) => m.bankverbindung_id === k.id);
+        return (
+          <div key={k.id} className="einstellung">
+            {/* Nur die vier Stellen, die wir wirklich haben. */}
+            <span className="titel">
+              IBAN •••• {k.iban_ende ?? "????"}{" "}
+              {k.aktiv ? <span className="marke-klein gruen">aktiv</span> : <span className="marke-klein grau">stillgelegt</span>}
+            </span>
+            <span className="beschreibung">
+              {k.inhaber ?? "—"}
+              {k.bank_name ? ` · ${k.bank_name}` : ""}
+            </span>
+
+            {zuKonto.length === 0 ? (
+              <p className="beschreibung">Kein Mandat zu dieser Bankverbindung.</p>
             ) : (
-              <span className="marke-klein grau">stillgelegt</span>
+              <ul className="liste-gruppe" aria-label={`Mandate zu IBAN •••• ${k.iban_ende ?? ""}`}>
+                {zuKonto.map((m) => {
+                  const stand = beschriftung(MANDATSSTAND, m.stand);
+                  const aktiv = m.stand === "aktiv";
+                  return (
+                    <li key={m.id}>
+                      <Listenzeile
+                        titel={m.referenz}
+                        kontext={[
+                          `${m.online ? "online erteilt" : "unterschrieben"} ${isoDateLabel(m.erteilt_am)}`,
+                          m.zuletzt_genutzt_am ? `zuletzt genutzt ${isoDateLabel(m.zuletzt_genutzt_am)}` : "noch nicht genutzt",
+                          m.sperrgrund,
+                        ].filter(Boolean).join(" · ")}
+                        hinweis={stand.bezeichnung}
+                        hinweisTon={ton(stand.ton)}
+                      />
+                      {/* Keine Knöpfe in der Zeile: Widerrufen steht als rote Zeile darunter, mit Rückfrage. */}
+                      {aktiv &&
+                        (widerrufOffen === m.id ? (
+                          <div className="zeilen-aktionen">
+                            <button data-laden className="knopf gefahr klein" disabled={laeuft} onClick={() => widerrufen(m.id)}>
+                              Wirklich widerrufen
+                            </button>
+                            <button className="knopf leise klein" disabled={laeuft} onClick={() => setWiderrufOffen(null)}>
+                              Abbrechen
+                            </button>
+                          </div>
+                        ) : (
+                          <Listenzeile
+                            titel="Widerrufen"
+                            label="Widerrufen"
+                            gefahr
+                            pfeil={false}
+                            onClick={laeuft ? undefined : () => setWiderrufOffen(m.id)}
+                          />
+                        ))}
+                    </li>
+                  );
+                })}
+              </ul>
             )}
-          </span>
-          <span className="beschreibung">
-            {k.holder}
-            {k.bank ? ` · ${k.bank}` : ""}
-          </span>
+          </div>
+        );
+      })}
 
-          {k.mandate.length === 0 ? (
-            <p className="beschreibung">Kein Mandat zu dieser Bankverbindung.</p>
-          ) : (
-            <ul className="liste-gruppe" aria-label={`Mandate zu IBAN •••• ${k.last4}`}>
-              {k.mandate.map((m) => {
-                const aktiv = m.mandat_status === "active";
-                return (
-                  <li key={m.mandate_id}>
-                    <Listenzeile
-                      titel={
-                        <>
-                          {m.reference}
-                          {m.reference_conflict && (
-                            <span className="statusmarke rot" title="Aus dem bisherigen Vereinsprogramm eBuSy, Referenz mehrfach vergeben">
-                              {" "}doppelt
-                            </span>
-                          )}
-                        </>
-                      }
-                      kontext={`unterschrieben ${datum(m.signed_on)} · zuletzt genutzt ${datum(m.last_used_on)}`}
-                      hinweis={m.im_einzug && aktiv ? "im Einzug" : STATUS_TEXT[m.mandat_status ?? ""] ?? m.mandat_status}
-                      hinweisTon={aktiv ? "gruen" : "leise"}
-                    />
-                    {/* Keine Knöpfe in der Zeile: Widerrufen steht als rote
-                        Zeile darunter, mit Rückfrage. */}
-                    {aktiv && !m.im_einzug &&
-                      (widerrufOffen === m.mandate_id ? (
-                        <div className="zeilen-aktionen">
-                          <button data-laden
-                            className="knopf gefahr klein"
-                            disabled={laeuft}
-                            onClick={() => fuehreAus(() => mandatWiderrufen(mitgliedId, m.mandate_id!))}
-                          >
-                            Wirklich widerrufen
-                          </button>
-                          <button
-                            className="knopf leise klein"
-                            disabled={laeuft}
-                            onClick={() => setWiderrufOffen(null)}
-                          >
-                            Abbrechen
-                          </button>
-                        </div>
-                      ) : (
-                        <Listenzeile
-                          titel="Widerrufen"
-                          label="Widerrufen"
-                          gefahr
-                          pfeil={false}
-                          onClick={laeuft ? undefined : () => setWiderrufOffen(m.mandate_id)}
-                        />
-                      ))}
-                  </li>
-                );
-              })}
-            </ul>
-          )}
+      {lastschriften.length > 0 && (
+        <ul className="liste-gruppe" aria-label="Laufende Lastschriften">
+          {lastschriften.map((l) => {
+            const stand = beschriftung(LASTSCHRIFTSTAND, l.stand);
+            return (
+              <li key={l.id}>
+                <Listenzeile
+                  titel={`Lastschrift ${formatCents(l.betrag_cent)}`}
+                  kontext={`Abbuchung ${isoDateLabel(l.einzugstag)} · ${l.mandatsreferenz}`}
+                  href={`/admin/finanzen/einzuege/${l.einzug_id}`}
+                  hinweis={stand.bezeichnung}
+                  hinweisTon={ton(stand.ton)}
+                />
+              </li>
+            );
+          })}
+        </ul>
+      )}
 
-          {k.aktiv && (
-            <div className="detailkopf aktionen" style={{ marginTop: 10 }}>
-              {mandatFuer === k.id ? null : (
-                <button data-laden
-                  className="knopf klein"
-                  disabled={laeuft}
-                  onClick={() => setMandatFuer(k.id)}
-                >
-                  Mandat erteilen
-                </button>
-              )}
-              {k.mandate.every((m) => m.mandat_status !== "active") && (
-                <button data-laden
-                  className="knopf leise klein"
-                  disabled={laeuft}
-                  onClick={() => fuehreAus(() => bankverbindungStilllegen(mitgliedId, k.id))}
-                >
-                  Bankverbindung stilllegen
-                </button>
-              )}
-            </div>
-          )}
-
-          {mandatFuer === k.id && (
-            <form action={(fd) => abschicken(fd, mandatErteilen)} style={{ marginTop: 10 }}>
-              <input type="hidden" name="mitglied" value={mitgliedId} />
-              <input type="hidden" name="konto" value={k.id} />
-              <div className="formraster eng">
-                <label>
-                  <span>Unterschrieben am</span>
-                  <KapselFeld type="date" name="signed_on" defaultValue={heute} max={heute} />
-                </label>
-                <label>
-                  <span>Referenz</span>
-                  <input name="reference" placeholder="automatisch" />
-                  <span className="beschreibung">
-                    Mandate aus dem bisherigen Vereinsprogramm eBuSy behalten ihre Referenz – nur dann bleiben sie gültig.
-                  </span>
-                </label>
-              </div>
-              <div className="detailkopf aktionen">
-                <button
-                  type="button"
-                  className="knopf leise klein"
-                  disabled={laeuft}
-                  onClick={() => setMandatFuer(null)}
-                >
-                  Abbrechen
-                </button>
-                <button className="knopf klein" disabled={laeuft}>
-                  <KnopfInhalt laedt={laeuft} ladetext="Wird erteilt…">Mandat erteilen</KnopfInhalt>
-                </button>
-              </div>
-            </form>
-          )}
-        </div>
-      ))}
-
-      {!kontoOffen ? (
-        <button data-laden className="knopf" disabled={laeuft} onClick={() => setKontoOffen(true)}>
-          Bankverbindung hinzufügen
+      {!offen ? (
+        <button data-laden className="knopf" disabled={laeuft} onClick={() => setOffen(true)}>
+          Mandat erfassen
         </button>
       ) : (
-        <form action={(fd) => abschicken(fd, bankverbindungAnlegen)}>
-          <input type="hidden" name="mitglied" value={mitgliedId} />
+        <form action={erfassen}>
+          <input type="hidden" name="person" value={personId} />
           <div className="formraster">
             <label className="breit">
               <span>IBAN</span>
@@ -292,28 +199,23 @@ export function BankUndMandatKarte({
                 onBlur={() => ibanGeprueft && setIban(formatIban(ibanRoh))}
               />
               {ibanGeprueft === false && (
-                <span className="feldfehler">
-                  Diese IBAN ist nicht gültig – bitte die Ziffern prüfen.
-                </span>
+                <span className="feldfehler">Diese IBAN ist nicht gültig – bitte die Ziffern prüfen.</span>
               )}
-              {ibanGeprueft === true && (
-                <span className="beschreibung">Prüfziffer stimmt: {formatIban(ibanRoh)}</span>
-              )}
+              {ibanGeprueft === true && <span className="beschreibung">Prüfziffer stimmt: {formatIban(ibanRoh)}</span>}
             </label>
             <label>
               <span>Kontoinhaber</span>
-              <input name="holder" placeholder="wie das Mitglied" autoComplete="off" />
-              <span className="beschreibung">Bei Kindern: Name des Elternteils.</span>
+              <input name="inhaber" required autoComplete="off" />
             </label>
             <label>
-              <span>Bank</span>
-              <input name="bank_name" autoComplete="off" />
+              <span>Unterschrieben am</span>
+              <KapselFeld type="date" name="erteilt_am" required defaultValue={heute} max={heute} />
             </label>
           </div>
 
           <p className="beschreibung">
-            Die IBAN wird verschlüsselt gespeichert und danach nur noch mit den letzten vier
-            Stellen angezeigt – auch für den Vorstand.
+            Die IBAN wird verschlüsselt gespeichert und danach nur noch mit den letzten vier Stellen
+            angezeigt – auch für den Vorstand. Eine bisherige Bankverbindung wird stillgelegt.
           </p>
 
           <div className="detailkopf aktionen">
@@ -322,14 +224,14 @@ export function BankUndMandatKarte({
               className="knopf leise"
               disabled={laeuft}
               onClick={() => {
-                setKontoOffen(false);
+                setOffen(false);
                 setIban("");
               }}
             >
               Abbrechen
             </button>
             <button className="knopf haupt" disabled={laeuft || ibanGeprueft !== true}>
-              <KnopfInhalt laedt={laeuft} ladetext="Wird gespeichert…" erfolg={meldung?.ok}>Speichern</KnopfInhalt>
+              <KnopfInhalt laedt={laeuft} ladetext="Wird gespeichert…" erfolg={meldung?.ok}>Mandat erfassen</KnopfInhalt>
             </button>
           </div>
         </form>

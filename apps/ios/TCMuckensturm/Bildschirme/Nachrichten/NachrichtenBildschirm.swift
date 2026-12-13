@@ -72,12 +72,12 @@ struct NachrichtenBildschirm: View {
             laedt = false
             aktualisiert = false
         }
-        let daten = Startdaten(client: sitzung.client)
+        let daten = Startdaten(sitzung.rpcOhneWahl)
         do {
             let liste = try await daten.benachrichtigungen()
             nachrichten = liste
             fehler = nil
-            if !schonAbgehakt && liste.contains(where: { $0.readAt == nil }) {
+            if !schonAbgehakt && liste.contains(where: { $0.gelesenAm == nil }) {
                 schonAbgehakt = true
                 // Ohne Warten: die Liste soll sofort stehen, das Abhaken darf nachlaufen.
                 Task { try? await daten.markiereGelesen() }

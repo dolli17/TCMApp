@@ -3,16 +3,16 @@
  *
  * Oben wer man ist, darunter was offen ist und der Arbeitsdienst. Die
  * Einstellungen stehen als gruppierte Liste; Meine Daten, Notfallkontakt,
- * Tennis (LK, nuLiga-ID, Mannschaftsinteresse), Einwilligungen, Mandat, Passwort und die Kuendigung oeffnen je ein
+ * Tennis (LK, nuLiga-ID), Einwilligungen, Mandat, Passwort und die Kuendigung oeffnen je ein
  * eigenes Blatt (KontoBlaetter.swift), statt als lange Formulare die Seite
  * zu fuellen.
  *
  * Jede Quelle laedt fuer sich: schlaegt eine fehl (etwa das Mandat), zeigt
  * nur ihr Abschnitt den Fehler, und der Rest der Seite bleibt gefuellt.
  *
- * "Mannschaft" erscheint mit Mannschaft oder offenen Einladungen und fuehrt
- * auf einen eigenen Bildschirm (MannschaftBildschirm.swift). Dorthin geht es
- * auch aus Push und Neuigkeiten ueber `zuMannschaft` (kontoTab).
+ * Ganz oben links der Umschalter "Für wen?" (Bildschirme/Umschalter.swift),
+ * wenn die Person fuer andere handeln oder zahlen darf. Alles darunter gilt
+ * der gewaehlten Person; nach einem Wechsel laedt die Seite neu.
  *
  * "Mitteilungen aufs Handy" meldet die APNs-Marke an und ab (App/PushSchalter.swift).
  */
@@ -35,13 +35,9 @@ final class KontoZustand {
 }
 
 extension View {
-    /// Haengt das Konto an die Tabs (HauptTabs): stellt den Zustand und `zuMannschaft` bereit.
+    /// Haengt das Konto an die Tabs (HauptTabs): stellt den Zustand bereit.
     func kontoTab(_ zustand: KontoZustand, tab: Binding<HauptTab>) -> some View {
         environment(zustand)
-            .environment(\.zuMannschaft) {
-                zustand.oeffne(.mannschaft)
-                tab.wrappedValue = .konto
-            }
     }
 }
 
@@ -54,6 +50,8 @@ struct KontoBildschirm: View {
     @State private var aktualisiert = false
     @State private var blatt: KontoBlatt?
     @State private var meldung: String?
+    /// Ein Satz der Datenbank nach einem gescheiterten Schalter (Zugang pausieren).
+    @State private var fehlerMeldung: String?
     @State private var abmeldenFragen = false
     /// Nur fuer Bildschirmfotos (DEBUG): wohin die Seite nach dem Laden rollt.
     @State private var rollenZu: String?
@@ -64,15 +62,29 @@ struct KontoBildschirm: View {
             ScrollViewReader { leser in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 22) {
-                        // Die Glocke steht wie auf allen Tabs oben rechts.
-                        HStack { Spacer(); Glocke() }
+                        // Oben links fuer wen (Entscheidung vom 10.12.2026), die Glocke wie auf allen Tabs oben rechts.
+                        HStack { HandelnUmschalter(); Spacer(); Glocke() }
                             .padding(.bottom, -14)
+                        HandelnHinweis()
                         if laedt && inhalt == nil {
                             ProgressView().tint(Farbe.muted).frame(maxWidth: .infinity).padding(.vertical, 40)
                         } else if let d = inhalt {
                             let erneut = Erneut(laeuft: aktualisiert) { Task { await laden(.nachladen) } }
                             Profilkopf(profil: d.profil, erneut: erneut) { zustand.pfad.append(.blatt(.daten)) }
-                            AbrechnungKurz(forderungen: d.forderungen, getraenke: d.getraenke, erneut: erneut) {
+                            // Nur fuer ein gewaehltes, minderjaehriges Kind mit Zugang (Teil 21, W2), nie fuer mich.
+                            if let kind = KontoLogik.pausierenFuer(sitzung.handeln.ich, gewaehlt: sitzung.handeln.handelndePerson),
+                               let p = d.profil.wert ?? nil, KontoLogik.zeigePausieren(kind: kind, profil: p) {
+                                ZugangPausieren(kind: kind, pausiert: p.zugangPausiertAm != nil, daten: Kontodaten(sitzung.rpc)) { r in
+                                    if r.ok {
+                                        meldung = r.meldung
+                                        Task { await laden(.still) }
+                                    } else {
+                                        fehlerMeldung = r.meldung
+                                    }
+                                }
+                                .id(kind.id)
+                            }
+                            AbrechnungKurzKarte(forderungen: d.forderungen, getraenke: d.getraenke, erneut: erneut) {
                                 zustand.pfad.append(.abrechnung)
                             }
                             persoenlich(d)
@@ -82,7 +94,7 @@ struct KontoBildschirm: View {
                             }
                             .buttonStyle(.plain)
                             // Abgesetzt, damit niemand sie beim Abmelden streift (U44).
-                            Button(Kontoloeschung.titel) { blatt = .loeschen }
+                            Button((d.profil.wert ?? nil)?.mitglied == false ? KontoLoeschen.titel : Kuendigung.titel) { blatt = .loeschen }
                                 .font(.subheadline)
                                 .foregroundStyle(Farbe.redInk)
                                 .buttonStyle(.plain)
@@ -105,7 +117,6 @@ struct KontoBildschirm: View {
             .entwurfSeite()
             .navigationDestination(for: KontoZiel.self) { ziel in
                 switch ziel {
-                case .mannschaft: MannschaftBildschirm()
                 case .profil, .einstellungen: einstellungenSeite
                 case .abrechnung: abrechnungSeite
                 case let .blatt(art):
@@ -122,6 +133,8 @@ struct KontoBildschirm: View {
             }
             .zurueckWischen()
         }
+        // Nach einem Wechsel im Umschalter gilt alles fuer die andere Person.
+        .onChange(of: sitzung.handeln.wechsel) { _, _ in Task { await laden(.nachladen) } }
         .task {
             await laden(.erstes)
             #if DEBUG
@@ -142,6 +155,7 @@ struct KontoBildschirm: View {
         }
         // Ueber jeder Unterseite: gespeichert wird meist aus einer Formularseite heraus.
         .bestaetigung($meldung)
+        .bestaetigung($fehlerMeldung, ok: false)
         // Zurueck auf den Tab, etwa nach einem Getraenk: die Forderungen stimmen sonst nicht mehr (B19).
         .onAppear { if inhalt != nil { Task { await laden(.still) } } }
         // Die Kuendigung bleibt ein Blatt (Entwurf).
@@ -149,7 +163,9 @@ struct KontoBildschirm: View {
             KontoBlattInhalt(art: art, inhalt: inhalt, zu: { blatt = nil }) { text in
                 blatt = nil
                 meldung = text
-            } geaendert: {} erneut: {}
+            } geaendert: {
+                Task { await laden(.still) }
+            } erneut: {}
             .environment(sitzung)
         }
         // Ein Fehltipp am Ende der Liste meldete sofort ab (U28).
@@ -219,7 +235,12 @@ struct KontoBildschirm: View {
             ScrollView {
                 if let d = inhalt {
                     let erneut = Erneut(laeuft: aktualisiert) { Task { await laden(.nachladen) } }
-                    Abrechnung(forderungen: d.forderungen, getraenke: d.getraenke, erneut: erneut)
+                    AbrechnungSeite(
+                        forderungen: d.forderungen, getraenke: d.getraenke,
+                        sepa: KontoLogik.abrechnungSepa(eigene: !anderePerson, mandat: d.mandat, beitrag: d.beitrag),
+                        fuss: KontoLogik.abrechnungFuss(eigene: !anderePerson, mandat: d.mandat),
+                        erneut: erneut
+                    )
                         .padding(.horizontal, Entwurf.rand)
                         .padding(.top, 4)
                         .padding(.bottom, 28)
@@ -232,6 +253,13 @@ struct KontoBildschirm: View {
         .navigationBarBackButtonHidden(true)
     }
 
+    /// Die Abrechnung einer anderen Person ist gewaehlt (Kind oder jemand, fuer den man zahlt).
+    private var anderePerson: Bool {
+        let h = sitzung.handeln
+        guard let p = h.abrechnungsPerson, let ich = h.ich?.person?.id else { return false }
+        return p.id != ich
+    }
+
     // MARK: - Persoenlich
 
     @ViewBuilder private func persoenlich(_ d: KontoInhalt) -> some View {
@@ -241,29 +269,13 @@ struct KontoBildschirm: View {
             Karte {
                 Zeile(titel: "Meine Daten", symbol: "person") { zustand.pfad.append(.blatt(.daten)) }
                 Trenner(einzug: 52)
-                Zeile(titel: "Notfallkontakt", symbol: "phone", wert: p?.emergencyContactName) { zustand.pfad.append(.blatt(.notfall)) }
+                Zeile(titel: "Notfallkontakt", symbol: "phone", wert: p?.notfallName) { zustand.pfad.append(.blatt(.notfall)) }
                 Trenner(einzug: 52)
                 Zeile(
                     titel: TennisLogik.titel,
                     symbol: "tennis.racket",
-                    wert: d.tennis.fehler == nil ? TennisLogik.uebersicht(d.tennis.wert ?? nil) : nil
+                    wert: d.profil.fehler == nil ? TennisLogik.uebersicht(p) : nil
                 ) { zustand.pfad.append(.blatt(.tennis)) }
-                if MannschaftLogik.zeigeEintrag(
-                    profilTeam: p?.teamName,
-                    mannschaft: d.mannschaft.wert ?? nil,
-                    einladungen: d.einladungen.wert?.count ?? 0
-                ) {
-                    Trenner(einzug: 52)
-                    Zeile(
-                        titel: MannschaftLogik.titel,
-                        symbol: "person.3",
-                        wert: MannschaftLogik.uebersicht(
-                            mannschaft: d.mannschaft.wert ?? nil,
-                            profilTeam: p?.teamName,
-                            einladungen: d.einladungen.wert?.count ?? 0
-                        )
-                    ) { zustand.pfad.append(.mannschaft) }
-                }
                 Trenner(einzug: 52)
                 Zeile(titel: "Bankverbindung & Mandat", symbol: "building.columns") { zustand.pfad.append(.blatt(.bank)) }
                 Trenner(einzug: 52)
@@ -292,37 +304,74 @@ struct KontoBildschirm: View {
     private func laden(_ art: Art) async {
         if art == .nachladen { aktualisiert = true }
         if art != .still { meldung = nil }
-        inhalt = await Self.lade(
-            Kontodaten(client: sitzung.client), Startdaten(client: sitzung.client), Onboardingdaten(client: sitzung.client),
-            Mannschaftsdaten(client: sitzung.client)
-        )
+        let h = sitzung.handeln
+        inhalt = await Self.lade(Kontodaten(sitzung.rpc), Startdaten(sitzung.rpc),
+                                 mitGetraenken: h.abrechnungsPerson?.id == h.handelndePerson?.id)
         laedt = false
         aktualisiert = false
     }
 
-    nonisolated static func lade(
-        _ k: Kontodaten, _ s: Startdaten, _ o: Onboardingdaten, _ m: Mannschaftsdaten
-    ) async -> KontoInhalt {
+    /// - Parameter mitGetraenken: meine_entnahmen liest nur fuer die handelnde Person. Ist die
+    ///   Abrechnung einer Person gewaehlt, fuer die man nur zahlt, fehlen die Getraenke (wie Android und Web).
+    nonisolated static func lade(_ k: Kontodaten, _ s: Startdaten, mitGetraenken: Bool = true) async -> KontoInhalt {
         async let profil = Abschnitt.von { try await k.profil() }
         async let forderungen = Abschnitt.von { try await k.forderungen() }
-        async let getraenke = Abschnitt.von { try await s.eigeneGetraenke() }
+        async let getraenke = Abschnitt.von { mitGetraenken ? try await s.eigeneGetraenke() : [] }
         async let dienst = Abschnitt.von { try await s.arbeitsdienst() }
         async let mandat = Abschnitt.von { try await k.mandat() }
         async let merkmale = Abschnitt.von { try await k.merkmale() }
-        async let tennis = Abschnitt.von { try await o.laden()?.tennis }
-        async let mannschaft = Abschnitt.von { try await m.mannschaft() }
-        async let einladungen = Abschnitt.von { try await m.einladungen() }
+        async let beitrag = Abschnitt.von { try await k.beitrag() }
         return await KontoInhalt(
-            profil: profil,
+            profil: profil.map { Optional($0) },
             forderungen: forderungen,
             getraenke: getraenke,
             dienst: dienst,
-            mandat: mandat,
+            mandat: mandat.map { Optional($0) },
             merkmale: merkmale,
-            tennis: tennis,
-            mannschaft: mannschaft,
-            einladungen: einladungen
+            beitrag: beitrag.map { Optional($0) }
         )
+    }
+}
+
+// MARK: - Zugang pausieren
+
+/**
+ * Schalter "Zugang pausieren" fuer das gewaehlte Kind (ZugangPausieren.tsx im
+ * Web). Der Stand kommt aus mein_profil.zugang_pausiert_am; geschaltet wird
+ * ueber kinderzugang_pausieren ohne Kopf. Scheitert es, springt der Schalter
+ * zurueck, und der Satz der Datenbank erscheint.
+ */
+struct ZugangPausieren: View {
+    let kind: IchPerson
+    let pausiert: Bool
+    let daten: Kontodaten
+    let fertig: (Ergebnis) -> Void
+
+    @State private var an: Bool?
+    @State private var laeuft = false
+
+    var body: some View {
+        let stand = an ?? pausiert
+        SchalterKarte(
+            titel: KontoLogik.pausierenTitel,
+            text: KontoLogik.pausierenBeschreibung(vorname: kind.vorname, pausiert: stand),
+            an: Binding(get: { stand }, set: { umschalten($0) }),
+            gesperrt: laeuft
+        )
+        // Kommt nach dem Nachladen ein neuer Stand, gilt er statt des getippten.
+        .onChange(of: pausiert) { _, _ in if !laeuft { an = nil } }
+    }
+
+    private func umschalten(_ neu: Bool) {
+        guard !laeuft else { return }
+        an = neu
+        laeuft = true
+        Task {
+            let r = await daten.kinderzugangPausieren(kind, pausiert: neu)
+            if !r.ok { an = !neu }
+            laeuft = false
+            fertig(r)
+        }
     }
 }
 
@@ -355,8 +404,8 @@ private struct Profilkopf: View {
 
     var body: some View {
         let p = profil.wert ?? nil
-        let vorname = p?.firstName ?? ""
-        let nachname = p?.lastName ?? ""
+        let vorname = p?.vorname ?? ""
+        let nachname = p?.nachname ?? ""
         VStack(alignment: .leading, spacing: 12) {
             Button(action: aktion) {
                 HStack(alignment: .center, spacing: 16) {
@@ -409,8 +458,8 @@ private struct Profilkopf: View {
 // MARK: - Abrechnung
 
 /// Im Konto nur der Stand: blau, was zusammen offen ist, und "Abrechnung ansehen"; ohne Offenes eine helle Karte.
-private struct AbrechnungKurz: View {
-    let forderungen: Abschnitt<[Forderung]>
+private struct AbrechnungKurzKarte: View {
+    let forderungen: Abschnitt<[ForderungZeile]>
     let getraenke: Abschnitt<[EigenesGetraenk]>
     let erneut: Erneut
     let aktion: () -> Void
@@ -418,7 +467,7 @@ private struct AbrechnungKurz: View {
     var body: some View {
         let fehler = forderungen.fehler ?? getraenke.fehler
         let offen = KontoLogik.offen(forderungen.wert ?? [])
-        let zurueck = offen.filter { $0.status == "returned" }.count
+        let zurueck = KontoLogik.zurueck(offen)
         let laufend = Startseite.sumOpenDrinks(getraenke.wert ?? [])
         let summe = KontoLogik.summe(offen: offen, getraenkeLaufend: laufend)
         let posten = offen.count + (laufend > 0 ? 1 : 0)
@@ -526,15 +575,19 @@ private struct AbrechnungKurz: View {
  * Datumskachel. Der laufende Getraenkemonat steht als Normalfall da ("läuft
  * noch") und ist keine Schuld (U76).
  */
-private struct Abrechnung: View {
-    let forderungen: Abschnitt<[Forderung]>
+private struct AbrechnungSeite: View {
+    let forderungen: Abschnitt<[ForderungZeile]>
     let getraenke: Abschnitt<[EigenesGetraenk]>
+    /// Die Zeile "SEPA-Lastschrift" (KontoLogik.abrechnungSepa); nil ohne Zeile.
+    var sepa: String?
+    /// Der Satz unter den Posten (KontoLogik.abrechnungFuss).
+    var fuss: String = KontoLogik.abrechnungFuss(eigene: true, mandat: nil)
     let erneut: Erneut
 
     var body: some View {
         let fehler = forderungen.fehler ?? getraenke.fehler
         let offen = KontoLogik.offen(forderungen.wert ?? [])
-        let zurueck = offen.contains { $0.status == "returned" }
+        let zurueck = KontoLogik.zurueck(offen) > 0
         let laufend = Startseite.sumOpenDrinks(getraenke.wert ?? [])
         let summe = KontoLogik.summe(offen: offen, getraenkeLaufend: laufend)
         let posten = offen.count + (laufend > 0 ? 1 : 0)
@@ -548,6 +601,24 @@ private struct Abrechnung: View {
                 .accessibilityAddTraits(.isHeader)
             if let fehler {
                 FehlerZeile(text: fehler, erneut: erneut)
+            }
+            if let sepa {
+                // Der Stand des Zahlers, ohne Weg zu dessen Bankdaten (Teil 21, W10).
+                Karte(innen: 16) {
+                    HStack(spacing: 14) {
+                        Image(systemName: "building.columns")
+                            .font(.system(size: 19))
+                            .foregroundStyle(Farbe.ink)
+                            .frame(width: 24)
+                            .accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("SEPA-Lastschrift").font(.body.weight(.semibold)).foregroundStyle(Farbe.ink)
+                            Text(sepa).font(.subheadline).foregroundStyle(Farbe.ink2).fixedSize(horizontal: false, vertical: true)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
+                .accessibilityElement(children: .combine)
             }
             if fehler == nil && posten == 0 {
                 VStack(spacing: 14) {
@@ -567,7 +638,7 @@ private struct Abrechnung: View {
                 .padding(.top, 80)
             } else if posten > 0 {
                 Einzugskarte(offen: offen, summe: summe, zurueck: zurueck)
-                if zurueck, let text = KontoLogik.zurueckText(offen.filter { $0.status == "returned" }.count) {
+                if zurueck, let text = KontoLogik.zurueckText(KontoLogik.zurueck(offen)) {
                     Text(text).font(.subheadline).foregroundStyle(Farbe.ink2).padding(.horizontal, 4)
                 }
                 VStack(alignment: .leading, spacing: 0) {
@@ -575,10 +646,10 @@ private struct Abrechnung: View {
                     ForEach(Array(offen.enumerated()), id: \.element.id) { i, f in
                         if i > 0 { Trenner(einzug: 4) }
                         postenZeile(
-                            datum: f.dueDate,
-                            titel: KontoLogik.forderungTitel(f),
-                            marke: KontoLogik.statusmarke(status: f.status ?? "", faellig: f.dueDate),
-                            betrag: f.amountCents ?? 0
+                            datum: f.faelligAb,
+                            titel: KontoLogik.forderungTitel(f) + (f.zahlt == nil && f.person.isEmpty ? "" : " · \(f.person)"),
+                            marke: KontoLogik.statusmarke(stand: f.stand, einzugstag: f.einzugstag),
+                            betrag: f.betragCent
                         )
                     }
                     if laufend > 0 {
@@ -586,7 +657,7 @@ private struct Abrechnung: View {
                         postenZeile(
                             datum: Zeit.berlinDay(Date()),
                             titel: KontoLogik.getraenkeTitel(Date()),
-                            marke: KontoLogik.statusmarke(status: "laufend", faellig: nil),
+                            marke: KontoLogik.statusmarke(stand: "laufend", einzugstag: nil),
                             betrag: laufend
                         )
                     }
@@ -602,7 +673,7 @@ private struct Abrechnung: View {
                     .padding(.vertical, 14)
                     .accessibilityElement(children: .combine)
                 }
-                Text("Der Einzug läuft über dein SEPA-Mandat. Die Getränke des laufenden Monats kommen mit dem nächsten Einzug.")
+                Text(fuss)
                     .font(.footnote)
                     .foregroundStyle(Farbe.ink2)
                     .padding(.horizontal, 4)
@@ -611,7 +682,7 @@ private struct Abrechnung: View {
     }
 
     private func postenZeile(datum: String?, titel: String, marke: Statusmarke, betrag: Int) -> some View {
-        let k = datum.map { HomeLogik.datumKachel(startsAt: $0.count == 10 ? "\($0)T12:00:00Z" : $0) }
+        let k = datum.map { HomeLogik.datumKachel(beginn: $0.count == 10 ? "\($0)T12:00:00Z" : $0) }
         return HStack(alignment: .center, spacing: 14) {
             DatumKachel(oben: k?.monat ?? "", tag: k?.tag ?? "", grund: Farbe.blueSoft)
             VStack(alignment: .leading, spacing: 4) {
@@ -640,13 +711,13 @@ private struct Abrechnung: View {
 
 /// Karte "Nächster Einzug": Summe, Marke und die drei Stufen.
 private struct Einzugskarte: View {
-    let offen: [Forderung]
+    let offen: [ForderungZeile]
     let summe: Int
     let zurueck: Bool
 
     var body: some View {
         let einzug = KontoLogik.naechsterEinzug(offen)
-        let angekuendigt = offen.contains { $0.status == "notified" || $0.status == "returned" }
+        let angekuendigt = offen.contains { ["angekuendigt", "im_einzug", "ruecklaeufer", "zur_klaerung"].contains($0.stand) }
         VStack(alignment: .leading, spacing: 10) {
             Text(zurueck ? "Wieder offen" : "Nächster Einzug").font(.subheadline).foregroundStyle(Farbe.ink2)
             Text(Geld.formatCents(summe))
@@ -737,12 +808,12 @@ private struct ArbeitsdienstAbschnitt: View {
                 GruppenKopf(titel: "Arbeitsdienst")
             }
         } else if let d = dienst.wert ?? nil {
-            let soll = d.requiredHours ?? 0
+            let soll = d.stand.soll
             Section {
                 Button { zuVerein(.arbeitsdienst) } label: {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack(alignment: .firstTextBaseline) {
-                        Text("Stunden \(d.year.map(String.init) ?? "")").foregroundStyle(Farbe.ink)
+                        Text("Stunden \(d.jahr.map(String.init) ?? "")").foregroundStyle(Farbe.ink)
                         Spacer()
                         Text(KontoLogik.dienstWert(d)).monospacedDigit().foregroundStyle(Farbe.muted)
                         ZeilenPfeil()
@@ -752,7 +823,7 @@ private struct ArbeitsdienstAbschnitt: View {
                             .tint(Farbe.blue)
                             .accessibilityLabel("Arbeitsdienst")
                             .accessibilityValue(
-                                "\(HomeLogik.jsZahl(d.completedHours ?? 0)) von \(HomeLogik.jsZahl(soll)) Stunden geleistet"
+                                "\(HomeLogik.jsZahl(d.stand.ist)) von \(HomeLogik.jsZahl(soll)) Stunden geleistet"
                             )
                     }
                 }

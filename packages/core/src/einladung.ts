@@ -15,6 +15,16 @@
  *
  * Wer das Onboarding abgeschlossen hat (auch der ganze Bestand), hat keinen
  * Einladungsstatus mehr.
+ *
+ * Quelle der Eingaben: die Aktion `stand` von member-login (anmeldedienst.ts,
+ * AnmeldungStand; dahinter anmeldung_stand, das nur der Anmeldedienst rufen
+ * darf) liefert eingeladen_am (-> gesendetAm) und letzte_anmeldung
+ * (-> angemeldetAm), die Zeile der Person onboarding_abgeschlossen_am
+ * (-> onboardingAbgeschlossen). Einen fertigen Stand der Einladung liefert
+ * die Datenbank nicht, darum rechnet der Kern ihn hier. eingeladen_am haelt
+ * den letzten Versand fest: zugang_protokollieren setzt es bei einladung und
+ * einladung_erneut auf jetzt (Sammel-Migration, S7), die Frist laeuft also ab
+ * dem letzten Versand.
  */
 
 export type EinladungsStatus = "ausstehend" | "abgelaufen" | "onboarding_offen";

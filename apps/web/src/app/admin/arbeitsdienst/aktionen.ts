@@ -16,19 +16,20 @@ function frisch() {
   revalidatePath("/konto");
 }
 
+/** Stunden von Hand (arbeitsstunden_eintragen); sie zählen sofort, eingetragen hat sie die Verwaltung. */
 export async function stundenEintragen(daten: {
-  mitgliedId: string;
+  personId: string;
   stunden: number;
   amTag: string;
   beschreibung: string;
 }): Promise<AktionsErgebnis> {
   const supabase = await createServerSupabase();
 
-  const { error } = await supabase.rpc("record_work_duty", {
-    p_member_id: daten.mitgliedId,
-    p_hours: daten.stunden,
-    p_worked_on: daten.amTag,
-    p_description: daten.beschreibung,
+  const { error } = await supabase.rpc("arbeitsstunden_eintragen", {
+    p_person: daten.personId,
+    p_stunden: daten.stunden,
+    p_tag: daten.amTag,
+    p_beschreibung: daten.beschreibung,
   });
 
   if (error) return { ok: false, meldung: translateDbError(error) };
@@ -40,24 +41,27 @@ export async function stundenEintragen(daten: {
 export async function stundenEntfernen(id: string): Promise<AktionsErgebnis> {
   const supabase = await createServerSupabase();
 
-  const { error } = await supabase.rpc("delete_work_duty", { p_entry_id: id });
+  const { error } = await supabase.rpc("arbeitsstunden_loeschen", { p_id: id });
   if (error) return { ok: false, meldung: translateDbError(error) };
 
   frisch();
   return { ok: true, meldung: "Der Eintrag ist entfernt." };
 }
 
+/** Das Soll einer Beitragsart ab einem Jahr (arbeitsdienst_regel_speichern), dazu das Soll im ersten Jahr. */
 export async function sollStundenSetzen(daten: {
   artId: string;
   jahr: number;
   stunden: number;
+  ersteJahr: number;
 }): Promise<AktionsErgebnis> {
   const supabase = await createServerSupabase();
 
-  const { error } = await supabase.rpc("upsert_work_duty_rule", {
-    p_fee_type_id: daten.artId,
-    p_year: daten.jahr,
-    p_required_hours: daten.stunden,
+  const { error } = await supabase.rpc("arbeitsdienst_regel_speichern", {
+    p_beitragsart: daten.artId,
+    p_gueltig_ab_jahr: daten.jahr,
+    p_pflichtstunden: daten.stunden,
+    p_pflichtstunden_erstes_jahr: daten.ersteJahr,
   });
 
   if (error) return { ok: false, meldung: translateDbError(error) };
@@ -79,16 +83,10 @@ export async function sollStundenSetzen(daten: {
  * Stundensatz ein und macht aus fehlenden Stunden Geld. Danach lässt sich für
  * dieses Jahr nichts mehr nachtragen.
  */
-export async function jahrAbrechnen(
-  jahr: number,
-  faelligAm: string | null,
-): Promise<AktionsErgebnis> {
+export async function jahrAbrechnen(jahr: number): Promise<AktionsErgebnis> {
   const supabase = await createServerSupabase();
 
-  const { data, error } = await supabase.rpc("work_duty_settle_year", {
-    p_year: jahr,
-    p_due_date: faelligAm ?? undefined,
-  });
+  const { data, error } = await supabase.rpc("arbeitsdienst_abrechnen", { p_jahr: jahr });
 
   if (error) return { ok: false, meldung: translateDbError(error) };
 

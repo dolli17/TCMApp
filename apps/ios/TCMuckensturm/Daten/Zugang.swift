@@ -1,18 +1,21 @@
 /**
- * Kein Zugang mehr (B22)
+ * Kein Zugang (B22)
  *
- * Entspricht packages/core/src/zugang.ts (Texte wortgleich). Archivierte,
- * gesperrte und ausgetretene Mitglieder koennen sich anmelden, bekommen von
- * der Datenbank aber nichts mehr. Die App fragt deshalb public.mein_zugang()
- * und zeigt statt leerer Seiten einen Hinweis.
+ * Entspricht packages/core/src/zugang.ts (Texte wortgleich), wie
+ * kern/Zugang.kt der Android-App. public.ich() sagt, ob das Konto Zugang hat;
+ * ohne Zugang liefert es einen Grund, und die App zeigt statt leerer Seiten
+ * einen Hinweis. Wer keine laufende Mitgliedschaft hat, behaelt den Zugang
+ * und ist nur kein Mitglied (ich().mitglied = false). Gepruefte Faelle:
+ * packages/core/golden/zugangsGrund.json.
  */
 
 import Foundation
 
 enum ZugangsGrund: String, CaseIterable, Sendable {
-    case archiviert, gesperrt, ausgetreten, unbekannt
+    case keinePerson = "keine_person"
+    case geloescht, gesperrt, pausiert, unbekannt
 
-    /// Was die Datenbank sonst liefert, wird zu "unbekannt" - der Satz bleibt dann allgemein.
+    /// zugangsGrund: was die Datenbank sonst liefert, wird zu "unbekannt" - der Satz bleibt dann allgemein.
     init(wert: String?) {
         self = wert.flatMap(Self.init(rawValue:)) ?? .unbekannt
     }
@@ -21,31 +24,23 @@ enum ZugangsGrund: String, CaseIterable, Sendable {
 enum KeinZugang {
     static let titel = "Kein Zugang mehr"
 
-    /// Was man tun kann - fuer alle Gruende derselbe Weg.
+    /// Was man tun kann - fuer alle Gruende ausser "pausiert" derselbe Weg.
     static let kontakt =
         "Wenn das nicht stimmt oder du wieder einsteigen möchtest, melde dich beim Vorstand."
 
     /// Ein Satz, warum (keinZugangText).
     static func text(_ grund: ZugangsGrund) -> String {
         switch grund {
-        case .ausgetreten, .archiviert:
-            "Deine Mitgliedschaft ist beendet. Damit endet auch der Zugang zur App."
-        case .gesperrt:
-            "Der Verein hat deinen Zugang gesperrt."
-        case .unbekannt:
-            "Mit diesem Konto ist im Moment keine Anmeldung möglich."
+        case .keinePerson: "Zu diesem Konto gehört keine Person im Verein."
+        case .geloescht: "Dieses Konto wurde gelöscht."
+        case .gesperrt: "Der Verein hat deinen Zugang gesperrt."
+        case .pausiert: "Dein Zugang ist im Moment pausiert. Bitte sprich mit deinen Eltern."
+        case .unbekannt: "Mit diesem Konto ist im Moment keine Anmeldung möglich."
         }
     }
-}
 
-/// Eine Zeile aus public.mein_zugang().
-struct Zugang: Equatable, Sendable, Decodable {
-    let zugang: Bool
-    let grund: String?
-    let onboardingOffen: Bool
-
-    enum CodingKeys: String, CodingKey {
-        case zugang, grund
-        case onboardingOffen = "onboarding_offen"
+    /// Der Kontakt-Satz unter dem Grund; bei "pausiert" entscheiden die Eltern, dann keiner.
+    static func kontakt(_ grund: ZugangsGrund) -> String? {
+        grund == .pausiert ? nil : kontakt
     }
 }

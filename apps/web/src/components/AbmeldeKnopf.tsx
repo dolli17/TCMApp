@@ -5,6 +5,7 @@ import { useState } from "react";
 import { aktivitaetVergessen } from "@/lib/inaktivitaet";
 import { abmeldungInDiesemTab, kontoGewechselt } from "@/lib/konto-kanal";
 import { createClient } from "@/lib/supabase/client";
+import { personVergessen } from "@/app/person-aktionen";
 import { Rueckfrage } from "./Rueckfrage";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
 
@@ -24,6 +25,8 @@ export function AbmeldeKnopf({
   async function abmelden() {
     setLaeuft(true);
     abmeldungInDiesemTab();
+    // Die Wahl im Umschalter ist httpOnly; vergessen muss sie der Server.
+    await personVergessen().catch(() => undefined);
     await createClient().auth.signOut();
     aktivitaetVergessen();
     kontoGewechselt();

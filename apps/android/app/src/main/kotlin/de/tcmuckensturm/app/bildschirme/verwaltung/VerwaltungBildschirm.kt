@@ -214,7 +214,7 @@ private fun Inhalt(
     }
     // Erst wenn ich() geantwortet hat, steht fest, wohin der Weg ins Web fuehrt.
     m.ich?.let { ich ->
-        val admin = ich.admin == true
+        val admin = ich.volleRechte
         Box(Modifier.padding(top = 18.dp)) { WebHinweis(admin, webLink(VerwaltungLogik.webPfad(admin)), oeffnen) }
     }
 }
@@ -231,9 +231,9 @@ private fun PlatzListe(plaetze: List<VerwalteterPlatz>, zustand: Map<String, Pla
             val (hinweis, ton) = VerwaltungLogik.platzHinweis(p.aktiv, jetzt)
             val tippbar = VerwaltungLogik.fuehrtZuPlaetzen(jetzt)
             VerwaltungZeile(
-                kachel = Kachel.Platz(p.shortName ?: p.name ?: "", gesperrt = ton == HinweisTon.ROT, aktiv = p.aktiv),
+                kachel = Kachel.Platz(p.kurzname ?: p.name ?: "", gesperrt = ton == HinweisTon.ROT, aktiv = p.aktiv),
                 titel = p.name ?: "",
-                kontext = p.subline,
+                kontext = p.zusatz,
                 hinweis = hinweis,
                 ton = ton,
                 // Bearbeitet und aufgehoben wird eine Sperrung im Platzplan.
@@ -255,10 +255,10 @@ private fun SerienListe(serien: List<Serie>, oeffnen: (Serie) -> Unit) {
         serien.forEachIndexed { i, s ->
             if (i > 0) Trennlinie(64.dp)
             VerwaltungZeile(
-                kachel = Kachel.Tag(VerwaltungLogik.kurzeWochentage[((s.weekday ?: 0) % 7 + 7) % 7]),
-                titel = s.title ?: "",
-                zeit = VerwaltungLogik.serienZeit(s.weekday, s.startTime, s.endTime),
-                kontext = VerwaltungLogik.serienKontext(s.typeName, s.courtName, s.validTo),
+                kachel = Kachel.Tag(VerwaltungLogik.kurzeWochentage[((s.wochentag ?: 0) % 7 + 7) % 7]),
+                titel = s.titel ?: "",
+                zeit = VerwaltungLogik.serienZeit(s.wochentag, s.beginn, s.ende),
+                kontext = VerwaltungLogik.serienKontext(s.artName, s.platzName, s.gueltigBis),
                 hinweis = "${s.kuenftige ?: 0} offen",
                 ton = HinweisTon.LEISE,
                 aktion = { oeffnen(s) },

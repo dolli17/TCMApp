@@ -21,15 +21,15 @@ object WidgetBeispiel {
         val morgen = Zeit.berlinDay(jetzt.plusSeconds(86_400))
         fun iso(tag: String, uhr: String) = Zeit.iso(Zeit.berlinTime(tag, Zeit.timeToMinutes(uhr)))
         val plaetze = (1..6).map { WidgetPlatz("p$it", "Platz $it") }
-        fun belegung(platz: Int, von: String, bis: String, kind: String, eigen: Boolean, sucht: Boolean) = WidgetBelegung(
-            courtId = "p$platz",
-            startsAt = iso(heute, von),
-            endsAt = iso(heute, bis),
-            kind = kind,
-            isOwn = eigen,
-            partnerWanted = sucht,
+        fun belegung(platz: Int, von: String, bis: String, sorte: String, eigen: Boolean, sucht: Boolean) = WidgetBelegung(
+            platzId = "p$platz",
+            beginn = iso(heute, von),
+            ende = iso(heute, bis),
+            sorte = sorte,
+            istEigene = eigen,
+            suchtMitspieler = sucht,
             frei = if (sucht) 2 else 0,
-            seriesId = null,
+            serieId = null,
         )
         val fest = Zeit.datum(iso(morgen, "19:00")) ?: jetzt
         return WidgetSchnappschuss(
@@ -50,21 +50,21 @@ object WidgetBeispiel {
                 vorlaufTage = 7,
                 plaetze = plaetze,
                 belegungen = listOf(
-                    belegung(1, "18:00", "19:00", "booking", eigen = true, sucht = false),
-                    belegung(1, "15:00", "16:30", "booking", eigen = false, sucht = false),
-                    belegung(2, "14:00", "17:30", "booking", eigen = false, sucht = false),
-                    belegung(3, "16:00", "17:00", "booking", eigen = false, sucht = true),
-                    belegung(3, "17:00", "19:00", "booking", eigen = false, sucht = false),
-                    belegung(4, "08:00", "21:00", "blocking", eigen = false, sucht = false),
-                    belegung(5, "17:30", "20:00", "booking", eigen = false, sucht = false),
+                    belegung(1, "18:00", "19:00", "buchung", eigen = true, sucht = false),
+                    belegung(1, "15:00", "16:30", "buchung", eigen = false, sucht = false),
+                    belegung(2, "14:00", "17:30", "buchung", eigen = false, sucht = false),
+                    belegung(3, "16:00", "17:00", "buchung", eigen = false, sucht = true),
+                    belegung(3, "17:00", "19:00", "buchung", eigen = false, sucht = false),
+                    belegung(4, "08:00", "21:00", "sperrung", eigen = false, sucht = false),
+                    belegung(5, "17:30", "20:00", "buchung", eigen = false, sucht = false),
                 ),
             ),
             veranstaltungen = listOf(
                 WidgetVeranstaltung(
                     id = "e1",
                     titel = "Saisonabschlussfest",
-                    startsAt = iso(morgen, "19:00"),
-                    endsAt = iso(morgen, "23:00"),
+                    beginn = iso(morgen, "19:00"),
+                    ende = iso(morgen, "23:00"),
                     zeit = "${Zeit.kurzerWochentag(fest)} 19–23 Uhr · Clubhaus",
                     marke = "Angemeldet",
                 ),

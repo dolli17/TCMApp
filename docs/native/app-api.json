@@ -1,366 +1,21 @@
 {
-  "$kommentar": "ERZEUGT von packages/core/scripts/app-api.ts aus packages/core/src/database.types.ts - NICHT VON HAND AENDERN. Neu erzeugen mit: pnpm --filter @tcm/core build:app-api. Lesefassung mit Fehlertexten: docs/native/app-api.md",
-  "typen": "Einfache Typen als Text (string, number, boolean, Json, null, undefined, enum:<name>, auch mit ' | '), sonst {liste}, {objekt} oder {oder}. Ein '?' am Feldnamen heisst optional. Rueckgabe {liste: {objekt}} ist eine Tabelle (setof), undefined heisst void. rpcs rief die fruehere Expo-App auf (wo: Datei dort), nativ sind die RPCs nur fuer die nativen Apps (Ersatz der Tabellenzugriffe, siehe tabellen.*.ersatz).",
+  "$kommentar": "ERZEUGT von packages/core/scripts/app-api.ts aus packages/core/src/database.types.ts - NICHT VON HAND AENDERN. Neu erzeugen mit: pnpm --filter @tcm/core build:app-api. Lesefassung mit Fehlertexten: docs/native/app-api.md. Die Apps greifen auf keine Tabelle direkt zu; tabellen und eingebettet sind deshalb leer.",
+  "typen": "Einfache Typen als Text (string, number, boolean, Json, null, undefined, enum:<name>, auch mit ' | '), sonst {liste}, {objekt} oder {oder}. Ein '?' am Feldnamen heisst optional. Rueckgabe {liste: {objekt}} ist eine Tabelle (setof), undefined heisst void. rpcs nennt je RPC die Bereiche der App (genutztIn), nativ die RPCs, die fruehere direkte Tabellenzugriffe ersetzen. kopf beschreibt x-tcm-person, functions die Edge Functions der Apps.",
   "rpcs": {
-    "booking_settings": {
-      "args": {
-        "objekt": {}
-      },
-      "returns": {
-        "liste": {
-          "objekt": {
-            "closing_time": "string",
-            "display_minutes": "number",
-            "guest_fee_cents": "number",
-            "lead_days": "number",
-            "max_open_bookings": "number",
-            "opening_time": "string",
-            "slot_minutes": "number"
-          }
-        }
-      },
-      "genutztIn": [
-        "daten.ts ladeBuchungseinstellungen"
-      ]
-    },
-    "cancel_booking": {
+    "anmeldung_aendern": {
       "args": {
         "objekt": {
-          "p_booking_id": "string",
-          "p_reason?": "string"
+          "p_begleitpersonen": "number",
+          "p_bemerkung?": "string",
+          "p_veranstaltung": "string"
         }
       },
-      "returns": "undefined",
+      "returns": "enum:anmeldestand",
       "genutztIn": [
-        "daten.ts storniereBuchung",
-        "daten.ts hebeSperreAuf"
+        "Veranstaltungen"
       ]
     },
-    "cancel_series_occurrence": {
-      "args": {
-        "objekt": {
-          "p_booking_id": "string",
-          "p_reason?": "string"
-        }
-      },
-      "returns": "undefined",
-      "genutztIn": [
-        "daten.ts sageSerienterminAb"
-      ]
-    },
-    "complete_onboarding": {
-      "args": {
-        "objekt": {}
-      },
-      "returns": "string",
-      "genutztIn": [
-        "daten.ts schliesseOnboardingAb"
-      ]
-    },
-    "court_overview": {
-      "args": {
-        "objekt": {}
-      },
-      "returns": {
-        "liste": {
-          "objekt": {
-            "active": "boolean",
-            "id": "string",
-            "name": "string",
-            "offene_buchungen": "number",
-            "short_name": "string",
-            "sort_position": "number",
-            "subline": "string"
-          }
-        }
-      },
-      "genutztIn": [
-        "verwaltung/plaetze.ts ladePlaetze"
-      ]
-    },
-    "create_blocking": {
-      "args": {
-        "objekt": {
-          "p_bis": "string",
-          "p_court_ids": {
-            "liste": "string"
-          },
-          "p_force?": "boolean",
-          "p_title": "string",
-          "p_type_code": "string",
-          "p_von": "string"
-        }
-      },
-      "returns": {
-        "liste": {
-          "objekt": {
-            "created_count": "number",
-            "displaced_count": "number"
-          }
-        }
-      },
-      "genutztIn": [
-        "daten.ts sperreStunde",
-        "verwaltung/plaetze.ts sperre"
-      ]
-    },
-    "create_booking": {
-      "args": {
-        "objekt": {
-          "p_booking_type_code": "string",
-          "p_court_id": "string",
-          "p_guest_names?": {
-            "liste": "string"
-          },
-          "p_partner_fuer?": "string",
-          "p_partner_lk_bis?": "number",
-          "p_partner_lk_von?": "number",
-          "p_partner_wanted?": "boolean",
-          "p_player_member_ids?": {
-            "liste": "string"
-          },
-          "p_starts_at": "string"
-        }
-      },
-      "returns": "string",
-      "genutztIn": [
-        "daten.ts bucheplatz"
-      ]
-    },
-    "create_my_sepa_mandate": {
-      "args": {
-        "objekt": {
-          "p_accept?": "boolean",
-          "p_holder?": "string",
-          "p_iban": "string"
-        }
-      },
-      "returns": "string",
-      "genutztIn": [
-        "daten.ts erteileMandat"
-      ]
-    },
-    "create_series": {
-      "args": {
-        "objekt": {
-          "p_booking_type_code": "string",
-          "p_court_id": "string",
-          "p_displace?": "boolean",
-          "p_end_time": "string",
-          "p_start_time": "string",
-          "p_title": "string",
-          "p_valid_from": "string",
-          "p_valid_to": "string",
-          "p_weekday": "number"
-        }
-      },
-      "returns": {
-        "liste": {
-          "objekt": {
-            "created_count": "number",
-            "displaced_count": "number",
-            "series_id": "string"
-          }
-        }
-      },
-      "genutztIn": [
-        "verwaltung/plaetze.ts legeSerieAn"
-      ]
-    },
-    "day_schedule": {
-      "args": {
-        "objekt": {
-          "p_date": "string"
-        }
-      },
-      "returns": {
-        "liste": {
-          "objekt": {
-            "bin_dabei": "boolean",
-            "booking_id": "string",
-            "court_id": "string",
-            "ends_at": "string",
-            "frei": "number",
-            "guest_names": {
-              "liste": "string"
-            },
-            "is_own": "boolean",
-            "kind": "enum:booking_kind",
-            "owner_member_id": "string",
-            "owner_name": "string",
-            "partner_fuer": "string",
-            "partner_lk_bis": "number",
-            "partner_lk_von": "number",
-            "partner_wanted": "boolean",
-            "player_member_ids": {
-              "liste": "string"
-            },
-            "players": {
-              "liste": "string"
-            },
-            "series_id": "string",
-            "starts_at": "string",
-            "title": "string",
-            "type_code": "string",
-            "type_name": "string"
-          }
-        }
-      },
-      "genutztIn": [
-        "daten.ts ladeTagesplan",
-        "verwaltung/plaetze.ts ladePlaetze"
-      ]
-    },
-    "drink_menu": {
-      "args": {
-        "objekt": {}
-      },
-      "returns": {
-        "liste": {
-          "objekt": {
-            "category": "enum:drink_category",
-            "description": "string",
-            "id": "string",
-            "name": "string",
-            "price_cents": "number",
-            "sort_order": "number"
-          }
-        }
-      },
-      "genutztIn": [
-        "daten.ts ladeGetraenkekarte"
-      ]
-    },
-    "end_series": {
-      "args": {
-        "objekt": {
-          "p_ab?": "string",
-          "p_series_id": "string"
-        }
-      },
-      "returns": "number",
-      "genutztIn": [
-        "verwaltung/plaetze.ts beendeSerie"
-      ]
-    },
-    "event_abmelden": {
-      "args": {
-        "objekt": {
-          "p_event_id": "string"
-        }
-      },
-      "returns": "undefined",
-      "genutztIn": [
-        "daten.ts meldeVonVeranstaltungAb"
-      ]
-    },
-    "event_anmelden": {
-      "args": {
-        "objekt": {
-          "p_companions?": "number",
-          "p_event_id": "string",
-          "p_note?": "string"
-        }
-      },
-      "returns": "enum:event_registration_status",
-      "genutztIn": [
-        "daten.ts meldeZuVeranstaltungAn"
-      ]
-    },
-    "event_anmeldung_aendern": {
-      "args": {
-        "objekt": {
-          "p_companions": "number",
-          "p_event_id": "string",
-          "p_note?": "string"
-        }
-      },
-      "returns": "enum:event_registration_status",
-      "genutztIn": [
-        "daten.ts aendereVeranstaltungsAnmeldung"
-      ]
-    },
-    "event_mein_wartelistenplatz": {
-      "args": {
-        "objekt": {
-          "p_event_id": "string"
-        }
-      },
-      "returns": "number",
-      "genutztIn": [
-        "daten.ts ladeVeranstaltung"
-      ]
-    },
-    "events_fuer_mitglied": {
-      "args": {
-        "objekt": {}
-      },
-      "returns": {
-        "liste": {
-          "objekt": {
-            "companions_allowed": "boolean",
-            "description": "string",
-            "ends_at": "string",
-            "fee_cents": "number",
-            "id": "string",
-            "kind": "enum:event_kind",
-            "location": "string",
-            "max_participants": "number",
-            "mein_status": "enum:event_registration_status",
-            "meine_begleitpersonen": "number",
-            "meine_bemerkung": "string",
-            "meine_forderung_cents": "number",
-            "meine_forderung_status": "enum:charge_status",
-            "personen": "number",
-            "registration_deadline": "string",
-            "registration_enabled": "boolean",
-            "starts_at": "string",
-            "status": "enum:event_status",
-            "title": "string",
-            "warteliste": "number",
-            "work_hours": "number"
-          }
-        }
-      },
-      "genutztIn": [
-        "daten.ts ladeVeranstaltungen",
-        "daten.ts ladeVeranstaltung"
-      ]
-    },
-    "join_booking": {
-      "args": {
-        "objekt": {
-          "p_booking_id": "string"
-        }
-      },
-      "returns": "undefined",
-      "genutztIn": [
-        "daten.ts spieleMit"
-      ]
-    },
-    "konto_loeschung_beantragen": {
-      "args": {
-        "objekt": {
-          "p_nachricht?": "string"
-        }
-      },
-      "returns": "boolean",
-      "genutztIn": [
-        "daten.ts beantrageKontoloeschung"
-      ]
-    },
-    "leave_booking": {
-      "args": {
-        "objekt": {
-          "p_booking_id": "string"
-        }
-      },
-      "returns": "undefined",
-      "genutztIn": [
-        "daten.ts verlasseBuchung"
-      ]
-    },
-    "mark_notifications_read": {
+    "benachrichtigungen_gelesen": {
       "args": {
         "objekt": {
           "p_ids?": {
@@ -370,178 +25,346 @@
       },
       "returns": "number",
       "genutztIn": [
-        "daten.ts markiereBenachrichtigungenGelesen"
+        "Nachrichten"
       ]
     },
-    "mein_zugang": {
-      "args": {
-        "objekt": {}
-      },
-      "returns": {
-        "liste": {
-          "objekt": {
-            "grund": "string",
-            "onboarding_offen": "boolean",
-            "zugang": "boolean"
-          }
-        }
-      },
-      "genutztIn": [
-        "daten.ts ladeZugang"
-      ]
-    },
-    "member_attributes": {
+    "buchung_anlegen": {
       "args": {
         "objekt": {
-          "p_member_id": "string"
+          "p_art": "string",
+          "p_beginn": "string",
+          "p_fuer?": "string",
+          "p_gaeste?": {
+            "liste": "string"
+          },
+          "p_lk_bis?": "number",
+          "p_lk_von?": "number",
+          "p_mitspieler?": {
+            "liste": "string"
+          },
+          "p_platz": "string",
+          "p_sucht?": "boolean"
         }
       },
-      "returns": {
-        "liste": {
-          "objekt": {
-            "code": "string",
-            "darf_ich": "boolean",
-            "description": "string",
-            "multiple": "boolean",
-            "name": "string",
-            "option_label": "string",
-            "option_value": "string",
-            "optionen": "Json",
-            "self_editable": "boolean",
-            "set_at": "string",
-            "text_value": "string",
-            "value_kind": "enum:attribute_kind"
-          }
-        }
-      },
+      "returns": "string",
       "genutztIn": [
-        "daten.ts ladeMeineMerkmale"
+        "Plätze"
       ]
     },
-    "member_directory": {
+    "buchung_austragen": {
       "args": {
         "objekt": {
-          "p_query?": "string"
-        }
-      },
-      "returns": {
-        "liste": {
-          "objekt": {
-            "first_name": "string",
-            "id": "string",
-            "last_name": "string"
-          }
-        }
-      },
-      "genutztIn": [
-        "daten.ts ladeVerzeichnis"
-      ]
-    },
-    "move_booking": {
-      "args": {
-        "objekt": {
-          "p_booking_id": "string",
-          "p_court_id": "string",
-          "p_reason?": "string",
-          "p_starts_at": "string"
+          "p_id": "string"
         }
       },
       "returns": "undefined",
       "genutztIn": [
-        "daten.ts setzeUm"
+        "Plätze"
       ]
     },
-    "my_booking_quota": {
-      "args": {
-        "objekt": {}
-      },
-      "returns": {
-        "liste": {
-          "objekt": {
-            "allowed": "number",
-            "used": "number"
-          }
-        }
-      },
-      "genutztIn": [
-        "daten.ts ladeKontingent"
-      ]
-    },
-    "my_bookings": {
+    "buchung_mitspielen": {
       "args": {
         "objekt": {
-          "p_ab?": "string"
+          "p_id": "string"
         }
       },
-      "returns": {
-        "liste": {
-          "objekt": {
-            "bin_bucher": "boolean",
-            "booking_id": "string",
-            "court_name": "string",
-            "ends_at": "string",
-            "kind": "enum:booking_kind",
-            "owner_name": "string",
-            "players": {
-              "liste": "string"
-            },
-            "starts_at": "string",
-            "title": "string",
-            "type_code": "string",
-            "type_name": "string"
+      "returns": "undefined",
+      "genutztIn": [
+        "Plätze"
+      ]
+    },
+    "buchung_mitspieler_setzen": {
+      "args": {
+        "objekt": {
+          "p_gaeste?": {
+            "liste": "string"
+          },
+          "p_id": "string",
+          "p_mitspieler?": {
+            "liste": "string"
           }
         }
       },
+      "returns": "undefined",
       "genutztIn": [
-        "daten.ts ladeMeineBuchungen"
+        "Plätze"
       ]
     },
-    "my_charges": {
+    "buchung_stornieren": {
+      "args": {
+        "objekt": {
+          "p_grund?": "string",
+          "p_id": "string"
+        }
+      },
+      "returns": "undefined",
+      "genutztIn": [
+        "Plätze"
+      ]
+    },
+    "buchung_suche_setzen": {
+      "args": {
+        "objekt": {
+          "p_fuer?": "string",
+          "p_id": "string",
+          "p_lk_bis?": "number",
+          "p_lk_von?": "number",
+          "p_sucht": "boolean"
+        }
+      },
+      "returns": "undefined",
+      "genutztIn": [
+        "Plätze"
+      ]
+    },
+    "buchung_umsetzen": {
+      "args": {
+        "objekt": {
+          "p_beginn": "string",
+          "p_grund?": "string",
+          "p_id": "string",
+          "p_platz": "string"
+        }
+      },
+      "returns": "undefined",
+      "genutztIn": [
+        "Plätze"
+      ]
+    },
+    "buchungsregeln": {
       "args": {
         "objekt": {}
       },
       "returns": {
         "liste": {
           "objekt": {
-            "amount_cents": "number",
-            "description": "string",
-            "due_date": "string",
-            "id": "string",
-            "is_for_other": "boolean",
-            "kind": "enum:charge_kind",
-            "member_name": "string",
-            "period_label": "string",
-            "status": "enum:charge_status"
+            "anzeige_minuten": "number",
+            "gastgebuehr_cent": "number",
+            "max_offen": "number",
+            "oeffnung": "string",
+            "raster_minuten": "number",
+            "schluss": "string",
+            "vorlauf_tage": "number"
           }
         }
       },
       "genutztIn": [
-        "daten.ts ladeMeineForderungen"
+        "Plätze"
       ]
     },
-    "my_drink_purchases": {
+    "entnahme_buchen": {
+      "args": {
+        "objekt": {
+          "p_getraenk": "string",
+          "p_menge?": "number"
+        }
+      },
+      "returns": "string",
+      "genutztIn": [
+        "Getränke"
+      ]
+    },
+    "entnahme_stornieren": {
+      "args": {
+        "objekt": {
+          "p_grund?": "string",
+          "p_id": "string"
+        }
+      },
+      "returns": "undefined",
+      "genutztIn": [
+        "Getränke"
+      ]
+    },
+    "getraenkekarte": {
       "args": {
         "objekt": {}
       },
       "returns": {
         "liste": {
           "objekt": {
-            "created_at": "string",
+            "beschreibung": "string",
             "id": "string",
-            "item_name": "string",
-            "quantity": "number",
-            "source": "enum:purchase_source",
-            "total_cents": "number",
-            "unit_price_cents": "number",
-            "voided_at": "string"
+            "kategorie": "enum:getraenkekategorie",
+            "name": "string",
+            "position": "number",
+            "preis_cent": "number",
+            "storno_minuten": "number"
           }
         }
       },
       "genutztIn": [
-        "daten.ts ladeEigeneGetraenke"
+        "Getränke"
       ]
     },
-    "my_notifications": {
+    "kinderzugang_pausieren": {
+      "args": {
+        "objekt": {
+          "p_pausiert": "boolean",
+          "p_person_id": "string"
+        }
+      },
+      "returns": "undefined",
+      "genutztIn": [
+        "Konto"
+      ]
+    },
+    "konto_loeschen": {
+      "args": {
+        "objekt": {
+          "p_bestaetigung": "string"
+        }
+      },
+      "returns": "undefined",
+      "genutztIn": [
+        "Konto"
+      ]
+    },
+    "konto_loeschen_pruefen": {
+      "args": {
+        "objekt": {}
+      },
+      "returns": {
+        "liste": "string"
+      },
+      "genutztIn": [
+        "Konto"
+      ]
+    },
+    "kuendigen": {
+      "args": {
+        "objekt": {
+          "p_grund?": "string"
+        }
+      },
+      "returns": "undefined",
+      "genutztIn": [
+        "Konto"
+      ]
+    },
+    "kuendigung_zuruecknehmen": {
+      "args": {
+        "objekt": {}
+      },
+      "returns": "undefined",
+      "genutztIn": [
+        "Konto"
+      ]
+    },
+    "mandat_erteilen": {
+      "args": {
+        "objekt": {
+          "p_iban": "string",
+          "p_inhaber": "string",
+          "p_zustimmung": "boolean"
+        }
+      },
+      "returns": "string",
+      "genutztIn": [
+        "Onboarding",
+        "Konto"
+      ]
+    },
+    "mandat_vorschau": {
+      "args": {
+        "objekt": {}
+      },
+      "returns": "Json",
+      "genutztIn": [
+        "Onboarding",
+        "Konto"
+      ]
+    },
+    "mein_arbeitsdienst": {
+      "args": {
+        "objekt": {
+          "p_jahr?": "number"
+        }
+      },
+      "returns": {
+        "liste": {
+          "objekt": {
+            "abgerechnet": "boolean",
+            "betrag_cent": "number",
+            "fehlend": "number",
+            "forderung_id": "string",
+            "ist": "number",
+            "jahr": "number",
+            "soll": "number"
+          }
+        }
+      },
+      "genutztIn": [
+        "Konto"
+      ]
+    },
+    "mein_beitrag": {
+      "args": {
+        "objekt": {}
+      },
+      "returns": "Json",
+      "genutztIn": [
+        "Konto"
+      ]
+    },
+    "mein_kontingent": {
+      "args": {
+        "objekt": {}
+      },
+      "returns": {
+        "liste": {
+          "objekt": {
+            "belegt": "number",
+            "erlaubt": "number"
+          }
+        }
+      },
+      "genutztIn": [
+        "Plätze"
+      ]
+    },
+    "mein_onboarding": {
+      "args": {
+        "objekt": {}
+      },
+      "returns": "Json",
+      "genutztIn": [
+        "Onboarding"
+      ]
+    },
+    "mein_wartelistenplatz": {
+      "args": {
+        "objekt": {
+          "p_veranstaltung": "string"
+        }
+      },
+      "returns": "number",
+      "genutztIn": [
+        "Veranstaltungen"
+      ]
+    },
+    "meine_arbeitsstunden": {
+      "args": {
+        "objekt": {
+          "p_jahr?": "number"
+        }
+      },
+      "returns": {
+        "liste": {
+          "objekt": {
+            "beschreibung": "string",
+            "id": "string",
+            "stunden": "number",
+            "tag": "string",
+            "veranstaltung_id": "string"
+          }
+        }
+      },
+      "genutztIn": [
+        "Konto"
+      ]
+    },
+    "meine_benachrichtigungen": {
       "args": {
         "objekt": {
           "p_limit?": "number"
@@ -550,122 +373,202 @@
       "returns": {
         "liste": {
           "objekt": {
-            "body": "string",
-            "created_at": "string",
-            "event_id": "string",
+            "angelegt_am": "string",
+            "art": "string",
+            "belegung_id": "string",
+            "betrifft_id": "string",
+            "betrifft_name": "string",
+            "betrifft_vorname": "string",
+            "gelesen_am": "string",
+            "gruppe": "string",
             "id": "string",
-            "kind": "string",
-            "read_at": "string",
-            "title": "string"
+            "text": "string",
+            "titel": "string",
+            "veranstaltung_id": "string"
           }
         }
       },
       "genutztIn": [
-        "daten.ts ladeBenachrichtigungen"
+        "Nachrichten"
       ]
     },
-    "my_onboarding": {
-      "args": {
-        "objekt": {}
-      },
-      "returns": "Json",
-      "genutztIn": [
-        "daten.ts ladeOnboarding"
-      ]
-    },
-    "my_unread_notification_count": {
-      "args": {
-        "objekt": {}
-      },
-      "returns": "number",
-      "genutztIn": [
-        "daten.ts zaehleUngelesen"
-      ]
-    },
-    "my_work_duty": {
+    "meine_buchungen": {
       "args": {
         "objekt": {
-          "p_year?": "number"
+          "p_ab?": "string"
         }
       },
       "returns": {
         "liste": {
           "objekt": {
-            "completed_hours": "number",
-            "missing_hours": "number",
-            "required_hours": "number",
-            "year": "number"
+            "art_name": "string",
+            "art_schluessel": "string",
+            "beginn": "string",
+            "belegung_id": "string",
+            "bin_bucher": "boolean",
+            "bucher_name": "string",
+            "ende": "string",
+            "platz_name": "string",
+            "sorte": "enum:belegungssorte",
+            "spieler": {
+              "liste": "string"
+            },
+            "titel": "string"
           }
         }
       },
       "genutztIn": [
-        "daten.ts ladeArbeitsdienst"
+        "Plätze"
       ]
     },
-    "onboarding_accept_documents": {
+    "meine_entnahmen": {
       "args": {
         "objekt": {
-          "p_codes": {
-            "liste": "string"
+          "p_monat?": "string"
+        }
+      },
+      "returns": {
+        "liste": {
+          "objekt": {
+            "angelegt_am": "string",
+            "einzelpreis_cent": "number",
+            "forderung_id": "string",
+            "getraenk_name": "string",
+            "id": "string",
+            "menge": "number",
+            "quelle": "enum:entnahmequelle",
+            "stornierbar_bis": "string",
+            "storniert_am": "string",
+            "summe_cent": "number"
           }
         }
       },
-      "returns": "undefined",
       "genutztIn": [
-        "daten.ts akzeptiereDokumente"
+        "Getränke"
       ]
     },
-    "onboarding_save_guardian": {
+    "meine_forderungen": {
+      "args": {
+        "objekt": {}
+      },
+      "returns": "Json",
+      "genutztIn": [
+        "Konto"
+      ]
+    },
+    "meine_getraenke_summe": {
       "args": {
         "objekt": {
-          "p_consent?": "boolean",
-          "p_email?": "string",
-          "p_name": "string",
-          "p_phone?": "string"
+          "p_monat?": "string"
+        }
+      },
+      "returns": {
+        "liste": {
+          "objekt": {
+            "getraenk_name": "string",
+            "menge": "number",
+            "summe_cent": "number"
+          }
+        }
+      },
+      "genutztIn": [
+        "Getränke"
+      ]
+    },
+    "meine_lastschriften": {
+      "args": {
+        "objekt": {}
+      },
+      "returns": "Json",
+      "genutztIn": [
+        "Konto"
+      ]
+    },
+    "meine_merkmale": {
+      "args": {
+        "objekt": {}
+      },
+      "returns": {
+        "liste": {
+          "objekt": {
+            "beschreibung": "string",
+            "code": "string",
+            "darf_ich": "boolean",
+            "einwilligung": "boolean",
+            "gesetzt_am": "string",
+            "gesetzt_von": "string",
+            "mehrfach": "boolean",
+            "name": "string",
+            "option_bezeichnung": "string",
+            "option_wert": "string",
+            "optionen": "Json",
+            "selbst_aenderbar": "boolean",
+            "textwert": "string",
+            "wertart": "enum:wertart"
+          }
+        }
+      },
+      "genutztIn": [
+        "Konto"
+      ]
+    },
+    "meine_ungelesenen": {
+      "args": {
+        "objekt": {}
+      },
+      "returns": "number",
+      "genutztIn": [
+        "Start",
+        "Nachrichten"
+      ]
+    },
+    "meine_zustimmungen": {
+      "args": {
+        "objekt": {}
+      },
+      "returns": {
+        "liste": {
+          "objekt": {
+            "code": "string",
+            "fassung": "number",
+            "gilt_fuer": "enum:rechtstext_kreis",
+            "offen": "boolean",
+            "titel": "string",
+            "zugestimmt_am": "string",
+            "zugestimmt_von": "string"
+          }
+        }
+      },
+      "genutztIn": [
+        "Konto"
+      ]
+    },
+    "merkmal_entfernen": {
+      "args": {
+        "objekt": {
+          "p_code": "string",
+          "p_option?": "string"
         }
       },
       "returns": "undefined",
       "genutztIn": [
-        "daten.ts speichereErziehungsberechtigte"
+        "Konto"
       ]
     },
-    "onboarding_save_notfallkontakt": {
+    "merkmal_setzen": {
       "args": {
         "objekt": {
-          "p_name": "string",
-          "p_phone": "string",
-          "p_relation?": "string"
+          "p_code": "string",
+          "p_option?": "string",
+          "p_textwert?": "string"
         }
       },
       "returns": "undefined",
       "genutztIn": [
-        "daten.ts speichereOnboardingNotfallkontakt"
+        "Konto"
       ]
     },
-    "onboarding_save_stammdaten": {
-      "args": {
-        "objekt": {
-          "p_birthday": "string",
-          "p_city": "string",
-          "p_country_code?": "string",
-          "p_first_name": "string",
-          "p_gender": "enum:gender",
-          "p_last_name": "string",
-          "p_mobile?": "string",
-          "p_nationality_code?": "string",
-          "p_phone?": "string",
-          "p_postcode": "string",
-          "p_salutation?": "enum:salutation",
-          "p_street": "string",
-          "p_title?": "string"
-        }
-      },
-      "returns": "undefined",
-      "genutztIn": [
-        "daten.ts speichereOnboardingStammdaten"
-      ]
-    },
-    "open_matches": {
+    "offene_spiele": {
       "args": {
         "objekt": {
           "p_bis?": "string",
@@ -675,1107 +578,670 @@
       "returns": {
         "liste": {
           "objekt": {
+            "art_name": "string",
+            "art_schluessel": "string",
+            "beginn": "string",
+            "belegung_id": "string",
             "bin_dabei": "boolean",
-            "booking_id": "string",
-            "court_name": "string",
-            "ends_at": "string",
+            "bucher_id": "string",
+            "bucher_name": "string",
+            "ende": "string",
             "frei": "number",
-            "fuer": "string",
+            "fuer": "enum:geschlecht",
+            "ist_eigene": "boolean",
             "lk_bis": "number",
             "lk_von": "number",
-            "owner_member_id": "string",
-            "owner_name": "string",
-            "players": {
+            "platz_name": "string",
+            "spieler": {
               "liste": "string"
-            },
-            "starts_at": "string",
-            "type_code": "string",
-            "type_name": "string"
+            }
           }
         }
       },
       "genutztIn": [
-        "daten.ts ladeOffeneSpiele"
+        "Plätze"
       ]
     },
-    "preview_series": {
+    "onboarding_abschliessen": {
       "args": {
-        "objekt": {
-          "p_court_id": "string",
-          "p_end_time": "string",
-          "p_start_time": "string",
-          "p_valid_from": "string",
-          "p_valid_to": "string",
-          "p_weekday": "number"
-        }
-      },
-      "returns": {
-        "liste": {
-          "objekt": {
-            "conflict_booking_id": "string",
-            "conflict_kind": "enum:booking_kind",
-            "conflict_member_name": "string",
-            "ends_at": "string",
-            "starts_at": "string"
-          }
-        }
-      },
-      "genutztIn": [
-        "verwaltung/plaetze.ts vorschauSerie"
-      ]
-    },
-    "record_drink_purchase": {
-      "args": {
-        "objekt": {
-          "p_item_id": "string",
-          "p_quantity?": "number"
-        }
+        "objekt": {}
       },
       "returns": "string",
       "genutztIn": [
-        "daten.ts bucheGetraenk"
+        "Onboarding"
       ]
     },
-    "register_push_token": {
+    "onboarding_stammdaten_speichern": {
       "args": {
         "objekt": {
-          "p_device_name?": "string",
-          "p_platform": "string",
-          "p_provider?": "string",
-          "p_token": "string"
+          "p_daten": "Json"
         }
       },
       "returns": "undefined",
       "genutztIn": [
-        "push.ts registriereGeraet"
+        "Onboarding"
       ]
     },
-    "remove_member_attribute": {
+    "person_aendern": {
       "args": {
         "objekt": {
-          "p_member_id": "string",
-          "p_option_value?": "string",
-          "p_type_code": "string"
+          "p_aenderung": "Json"
         }
       },
       "returns": "undefined",
       "genutztIn": [
-        "daten.ts entferneMerkmal"
+        "Onboarding",
+        "Konto"
       ]
     },
-    "remove_push_token": {
-      "args": {
-        "objekt": {
-          "p_token": "string"
-        }
-      },
-      "returns": "undefined",
-      "genutztIn": [
-        "push.ts meldeGeraetAb"
-      ]
-    },
-    "save_my_tennis": {
-      "args": {
-        "objekt": {
-          "p_mannschaft_interesse?": "boolean",
-          "p_nuliga_id?": "string",
-          "p_tennis_lk?": "string"
-        }
-      },
-      "returns": "undefined",
-      "genutztIn": [
-        "daten.ts speichereTennis"
-      ]
-    },
-    "series_overview": {
+    "plaetze_uebersicht": {
       "args": {
         "objekt": {}
       },
       "returns": {
         "liste": {
           "objekt": {
-            "court_name": "string",
-            "end_time": "string",
+            "aktiv": "boolean",
             "id": "string",
-            "kuenftige": "number",
-            "start_time": "string",
-            "title": "string",
-            "type_name": "string",
-            "valid_from": "string",
-            "valid_to": "string",
-            "weekday": "number"
-          }
-        }
-      },
-      "genutztIn": [
-        "verwaltung/plaetze.ts ladePlaetze"
-      ]
-    },
-    "set_member_attribute": {
-      "args": {
-        "objekt": {
-          "p_member_id": "string",
-          "p_option_value?": "string",
-          "p_text_value?": "string",
-          "p_type_code": "string"
-        }
-      },
-      "returns": "undefined",
-      "genutztIn": [
-        "daten.ts setzeMerkmal"
-      ]
-    },
-    "set_partner_wanted": {
-      "args": {
-        "objekt": {
-          "p_booking_id": "string",
-          "p_fuer?": "string",
-          "p_lk_bis?": "number",
-          "p_lk_von?": "number",
-          "p_wanted": "boolean"
-        }
-      },
-      "returns": "undefined",
-      "genutztIn": [
-        "daten.ts sucheMitspieler"
-      ]
-    },
-    "update_blocking": {
-      "args": {
-        "objekt": {
-          "p_bis": "string",
-          "p_booking_id": "string",
-          "p_court_ids": {
-            "liste": "string"
-          },
-          "p_force?": "boolean",
-          "p_title": "string",
-          "p_type_code": "string",
-          "p_von": "string"
-        }
-      },
-      "returns": {
-        "liste": {
-          "objekt": {
-            "created_count": "number",
-            "displaced_count": "number"
-          }
-        }
-      },
-      "genutztIn": [
-        "daten.ts aendereSperre"
-      ]
-    },
-    "update_booking_players": {
-      "args": {
-        "objekt": {
-          "p_booking_id": "string",
-          "p_guest_names?": {
-            "liste": "string"
-          },
-          "p_member_ids?": {
-            "liste": "string"
-          }
-        }
-      },
-      "returns": "undefined",
-      "genutztIn": [
-        "daten.ts aendereMitspieler"
-      ]
-    },
-    "update_series": {
-      "args": {
-        "objekt": {
-          "p_displace?": "boolean",
-          "p_end_time": "string",
-          "p_series_id": "string",
-          "p_start_time": "string",
-          "p_title": "string",
-          "p_valid_to?": "string"
-        }
-      },
-      "returns": {
-        "liste": {
-          "objekt": {
-            "cancelled_count": "number",
-            "created_count": "number",
-            "displaced_count": "number"
-          }
-        }
-      },
-      "genutztIn": [
-        "verwaltung/plaetze.ts aendereSerie"
-      ]
-    },
-    "void_drink_purchase": {
-      "args": {
-        "objekt": {
-          "p_purchase_id": "string",
-          "p_reason?": "string"
-        }
-      },
-      "returns": "undefined",
-      "genutztIn": [
-        "daten.ts storniereGetraenk"
-      ]
-    }
-  },
-  "nativ": {
-    "booking_types_aktiv": {
-      "args": {
-        "objekt": {
-          "p_applies_to": "enum:booking_kind"
-        }
-      },
-      "returns": {
-        "liste": {
-          "objekt": {
-            "code": "string",
-            "duration_minutes": "number",
-            "max_players": "number",
-            "min_players": "number",
+            "kurzname": "string",
             "name": "string",
-            "requires_partner": "boolean",
-            "sort_order": "number"
-          }
-        }
-      },
-      "zweck": "Aktive Buchungsarten (p_applies_to = booking) bzw. Sperrarten (blocking), nach sort_order."
-    },
-    "courts_aktiv": {
-      "args": {
-        "objekt": {}
-      },
-      "returns": {
-        "liste": {
-          "objekt": {
-            "id": "string",
-            "name": "string",
+            "offene_belegungen": "number",
             "position": "number",
-            "short_name": "string"
+            "zusatz": "string"
           }
         }
       },
-      "zweck": "Aktive Plaetze mit id, name, short_name, position, nach position."
+      "genutztIn": [
+        "Verwaltung Plätze"
+      ]
     },
-    "drink_void_window_minutes": {
-      "args": {
-        "objekt": {}
-      },
-      "returns": "number",
-      "zweck": "Stornofenster der Getraenke in Minuten (15, wenn die Einstellung fehlt); ohne Zugang null."
-    },
-    "ich": {
-      "args": {
-        "objekt": {}
-      },
-      "returns": {
-        "liste": {
-          "objekt": {
-            "admin": "boolean",
-            "first_name": "string",
-            "grund": "string",
-            "kiosk": "boolean",
-            "last_name": "string",
-            "member_id": "string",
-            "onboarding_offen": "boolean",
-            "platz_rechte": "boolean",
-            "roles": {
-              "liste": "enum:app_role"
-            },
-            "zugang": "boolean"
-          }
-        }
-      },
-      "zweck": "Eine Zeile: member_id, Name, Rollen, admin (Vorstand, App Admin), platz_rechte (dazu Platzwart), kiosk und zugang/grund/onboarding_offen wie mein_zugang. Ohne Zugang Id, Name und Rechte leer."
-    },
-    "mein_mandat": {
-      "args": {
-        "objekt": {}
-      },
-      "returns": {
-        "liste": {
-          "objekt": {
-            "bank_name": "string",
-            "holder": "string",
-            "iban_last4": "string",
-            "reference": "string",
-            "signed_on": "string",
-            "status": "enum:mandate_status"
-          }
-        }
-      },
-      "zweck": "Das neueste aktive eigene SEPA-Mandat mit Kontoinhaber, Bank und den letzten vier Stellen der IBAN."
-    },
-    "mein_profil": {
-      "args": {
-        "objekt": {}
-      },
-      "returns": {
-        "liste": {
-          "objekt": {
-            "city": "string",
-            "emergency_contact_name": "string",
-            "emergency_contact_phone": "string",
-            "emergency_contact_relation": "string",
-            "first_name": "string",
-            "is_team_captain": "boolean",
-            "last_name": "string",
-            "member_since": "string",
-            "membership_number": "string",
-            "mobile": "string",
-            "phone": "string",
-            "postcode": "string",
-            "street": "string",
-            "team_name": "string",
-            "title": "string"
-          }
-        }
-      },
-      "zweck": "Stammdaten, Notfallkontakt, Mitgliedsnummer und Mitglied seit, Mannschaft und Mannschaftsfuehrer in einer Zeile."
-    },
-    "push_token_aktiv": {
+    "push_geraet_abmelden": {
       "args": {
         "objekt": {
           "p_token": "string"
         }
       },
       "returns": "boolean",
-      "zweck": "Ist diese Marke fuer mich angemeldet und nicht stillgelegt?"
+      "genutztIn": [
+        "Konto"
+      ]
     },
-    "save_my_notfallkontakt": {
+    "push_geraet_anmelden": {
       "args": {
         "objekt": {
-          "p_name": "string",
-          "p_phone": "string",
-          "p_relation?": "string"
+          "p_anbieter": "string",
+          "p_geraetename?": "string",
+          "p_plattform": "string",
+          "p_token": "string"
         }
       },
       "returns": "undefined",
-      "zweck": "Notfallkontakt als Ganzes ersetzen; leere Texte werden null."
+      "genutztIn": [
+        "Start"
+      ]
     },
-    "save_my_profile": {
+    "rechtstexte_zustimmen": {
       "args": {
         "objekt": {
-          "p_city?": "string",
-          "p_first_name?": "string",
-          "p_last_name?": "string",
-          "p_mobile?": "string",
-          "p_phone?": "string",
-          "p_postcode?": "string",
-          "p_street?": "string",
-          "p_title?": "string"
+          "p_codes": {
+            "liste": "string"
+          }
         }
       },
       "returns": "undefined",
-      "zweck": "Die acht Stammdatenfelder speichern: null heisst unveraendert, ein leerer Text leert. Laeuft ueber Policy members_update_own, Spalten-Grant und guard_member_self_update."
-    }
-  },
-  "tabellen": {
-    "booking_types": {
-      "sollRpcOderViewWerden": true,
-      "vorschlag": "RPC booking_types_aktiv(p_applies_to) mit code, name, Dauer und Spielerzahlen; oder in booking_settings mitliefern, die der Plan ohnehin laedt.",
-      "ersatz": [
-        "booking_types_aktiv"
-      ],
-      "zugriffe": [
-        {
-          "wo": "daten.ts ladeBuchungsarten",
-          "art": "select",
-          "spalten": [
-            "code",
-            "name",
-            "duration_minutes",
-            "requires_partner",
-            "min_players",
-            "max_players"
-          ],
-          "filter": [
-            "active=eq.true",
-            "applies_to=eq.booking"
-          ],
-          "sortierung": "sort_order"
-        },
-        {
-          "wo": "daten.ts ladeBlockungsarten",
-          "art": "select",
-          "spalten": [
-            "code",
-            "name"
-          ],
-          "filter": [
-            "active=eq.true",
-            "applies_to=eq.blocking"
-          ],
-          "sortierung": "sort_order"
-        },
-        {
-          "wo": "verwaltung/plaetze.ts ladePlaetze",
-          "art": "select",
-          "spalten": [
-            "code",
-            "name",
-            "applies_to",
-            "active"
-          ],
-          "filter": [],
-          "sortierung": "sort_order"
-        }
-      ],
-      "row": {
+      "genutztIn": [
+        "Onboarding"
+      ]
+    },
+    "serie_aendern": {
+      "args": {
         "objekt": {
-          "active": "boolean",
-          "allowed_roles": {
-            "oder": [
-              {
-                "liste": "enum:app_role"
-              },
-              "null"
-            ]
+          "p_beginn": "string",
+          "p_ende": "string",
+          "p_gueltig_bis?": "string",
+          "p_id": "string",
+          "p_titel": "string",
+          "p_verdraengen?": "boolean"
+        }
+      },
+      "returns": {
+        "liste": {
+          "objekt": {
+            "abgesagt": "number",
+            "angelegt": "number",
+            "verdraengt": "number"
+          }
+        }
+      },
+      "genutztIn": [
+        "Verwaltung Plätze"
+      ]
+    },
+    "serie_anlegen": {
+      "args": {
+        "objekt": {
+          "p_art": "string",
+          "p_beginn": "string",
+          "p_ende": "string",
+          "p_gueltig_ab": "string",
+          "p_gueltig_bis": "string",
+          "p_platz": "string",
+          "p_titel": "string",
+          "p_verdraengen?": "boolean",
+          "p_wochentag": "number"
+        }
+      },
+      "returns": {
+        "liste": {
+          "objekt": {
+            "angelegt": "number",
+            "serie_id": "string",
+            "verdraengt": "number"
+          }
+        }
+      },
+      "genutztIn": [
+        "Verwaltung Plätze"
+      ]
+    },
+    "serie_beenden": {
+      "args": {
+        "objekt": {
+          "p_ab?": "string",
+          "p_id": "string"
+        }
+      },
+      "returns": "number",
+      "genutztIn": [
+        "Verwaltung Plätze"
+      ]
+    },
+    "serie_vorschau": {
+      "args": {
+        "objekt": {
+          "p_beginn": "string",
+          "p_ende": "string",
+          "p_gueltig_ab": "string",
+          "p_gueltig_bis": "string",
+          "p_platz": "string",
+          "p_wochentag": "number"
+        }
+      },
+      "returns": {
+        "liste": {
+          "objekt": {
+            "beginn": "string",
+            "belegt_von": "string",
+            "belegung_id": "string",
+            "ende": "string",
+            "sorte": "enum:belegungssorte"
+          }
+        }
+      },
+      "genutztIn": [
+        "Verwaltung Plätze"
+      ]
+    },
+    "serien_uebersicht": {
+      "args": {
+        "objekt": {}
+      },
+      "returns": {
+        "liste": {
+          "objekt": {
+            "art_name": "string",
+            "beginn": "string",
+            "ende": "string",
+            "gueltig_ab": "string",
+            "gueltig_bis": "string",
+            "id": "string",
+            "kuenftige": "number",
+            "platz_name": "string",
+            "titel": "string",
+            "wochentag": "number"
+          }
+        }
+      },
+      "genutztIn": [
+        "Verwaltung Plätze"
+      ]
+    },
+    "serientermin_absagen": {
+      "args": {
+        "objekt": {
+          "p_grund?": "string",
+          "p_id": "string"
+        }
+      },
+      "returns": "undefined",
+      "genutztIn": [
+        "Verwaltung Plätze"
+      ]
+    },
+    "sperrung_aendern": {
+      "args": {
+        "objekt": {
+          "p_art": "string",
+          "p_bis": "string",
+          "p_id": "string",
+          "p_plaetze": {
+            "liste": "string"
           },
-          "applies_to": "enum:booking_kind",
-          "code": "string",
-          "counts_towards_quota": "boolean",
-          "created_at": "string",
-          "duration_minutes": "number",
-          "id": "string",
-          "max_players": "number",
-          "min_players": "number",
-          "name": "string",
-          "requires_partner": "boolean",
-          "sort_order": "number",
-          "updated_at": "string"
+          "p_titel?": "string",
+          "p_verdraengen?": "boolean",
+          "p_von": "string"
         }
-      }
+      },
+      "returns": {
+        "liste": {
+          "objekt": {
+            "angelegt": "number",
+            "verdraengt": "number"
+          }
+        }
+      },
+      "genutztIn": [
+        "Plätze",
+        "Verwaltung Plätze"
+      ]
     },
-    "charges": {
-      "sollRpcOderViewWerden": true,
-      "vorschlag": "Als Spalten meine_forderung_cents und meine_forderung_status in events_fuer_mitglied; dann entfaellt auch die Abfrage der eigenen Mitglieds-Id davor.",
-      "ersatz": [
-        "events_fuer_mitglied"
-      ],
-      "zugriffe": [
-        {
-          "wo": "daten.ts ladeVeranstaltung",
-          "art": "select",
-          "spalten": [
-            "amount_cents",
-            "status"
-          ],
-          "filter": [
-            "event_id=eq.<event>",
-            "member_id=eq.<ich>",
-            "status=neq.waived"
-          ],
-          "einzeln": true
-        }
-      ],
-      "row": {
+    "sperrung_anlegen": {
+      "args": {
         "objekt": {
-          "amount_cents": "number",
-          "booking_id": "string | null",
-          "created_at": "string",
-          "description": "string",
-          "due_date": "string | null",
-          "event_id": "string | null",
-          "id": "string",
-          "kind": "enum:charge_kind",
-          "member_id": "string",
-          "notified_at": "string | null",
-          "payer_id": "string",
-          "period_label": "string | null",
-          "status": "enum:charge_status",
-          "updated_at": "string"
+          "p_art": "string",
+          "p_bis": "string",
+          "p_plaetze": {
+            "liste": "string"
+          },
+          "p_titel?": "string",
+          "p_verdraengen?": "boolean",
+          "p_von": "string"
         }
-      }
+      },
+      "returns": {
+        "liste": {
+          "objekt": {
+            "angelegt": "number",
+            "verdraengt": "number"
+          }
+        }
+      },
+      "genutztIn": [
+        "Plätze",
+        "Verwaltung Plätze"
+      ]
     },
-    "courts": {
-      "sollRpcOderViewWerden": true,
-      "vorschlag": "RPC courts_aktiv() oder View courts_app (id, name, short_name, position), nur aktive Plaetze.",
-      "ersatz": [
-        "courts_aktiv"
-      ],
-      "zugriffe": [
-        {
-          "wo": "daten.ts ladePlaetze",
-          "art": "select",
-          "spalten": [
-            "id",
-            "name",
-            "short_name"
-          ],
-          "filter": [
-            "active=eq.true"
-          ],
-          "sortierung": "position"
-        }
-      ],
-      "row": {
+    "sperrung_aufheben": {
+      "args": {
         "objekt": {
-          "active": "boolean",
-          "created_at": "string",
-          "ebusy_id": "number | null",
-          "id": "string",
-          "name": "string",
-          "position": "number",
-          "short_name": "string",
-          "source": "enum:record_source",
-          "subline": "string | null",
-          "updated_at": "string"
+          "p_grund?": "string",
+          "p_id": "string"
         }
-      }
+      },
+      "returns": "undefined",
+      "genutztIn": [
+        "Plätze",
+        "Verwaltung Plätze"
+      ]
     },
-    "member_roles": {
-      "sollRpcOderViewWerden": true,
-      "vorschlag": "RPC ich() mit member_id, Name, Rollen und den abgeleiteten Rechten (admin, platz_rechte) - ersetzt zusammen mit members drei Abfragen beim Start.",
-      "ersatz": [
-        "ich"
-      ],
-      "zugriffe": [
-        {
-          "wo": "daten.ts ladeIchSelbst",
-          "art": "select",
-          "spalten": [
-            "role"
-          ],
-          "filter": [
-            "member_id=eq.<ich>"
-          ]
-        }
-      ],
-      "row": {
+    "tagesplan": {
+      "args": {
         "objekt": {
-          "granted_at": "string",
-          "granted_by": "string | null",
-          "member_id": "string",
-          "role": "enum:app_role"
+          "p_tag": "string"
         }
-      }
+      },
+      "returns": {
+        "liste": {
+          "objekt": {
+            "art_name": "string",
+            "art_schluessel": "string",
+            "beginn": "string",
+            "belegung_id": "string",
+            "bin_dabei": "boolean",
+            "bucher_id": "string",
+            "bucher_name": "string",
+            "ende": "string",
+            "frei": "number",
+            "gaeste": {
+              "liste": "string"
+            },
+            "ist_eigene": "boolean",
+            "platz_id": "string",
+            "serie_id": "string",
+            "sorte": "enum:belegungssorte",
+            "spieler": {
+              "liste": "string"
+            },
+            "spieler_ids": {
+              "liste": "string"
+            },
+            "suche_fuer": "enum:geschlecht",
+            "suche_lk_bis": "number",
+            "suche_lk_von": "number",
+            "sucht_mitspieler": "boolean",
+            "titel": "string"
+          }
+        }
+      },
+      "genutztIn": [
+        "Plätze",
+        "Verwaltung Plätze"
+      ]
     },
-    "members": {
-      "sollRpcOderViewWerden": true,
-      "vorschlag": "Lesen: RPC mein_profil() mit Stammdaten, Notfallkontakt und Mannschaft in einem Zug. Schreiben: RPC save_my_profile(...) und save_my_notfallkontakt(...), die nur geaenderte Felder uebernehmen - heute erledigen das Policy, Spalten-Grant und Trigger guard_member_self_update.",
-      "ersatz": [
-        "ich",
-        "mein_profil",
-        "save_my_profile",
-        "save_my_notfallkontakt"
-      ],
-      "zugriffe": [
-        {
-          "wo": "daten.ts ladeIchSelbst",
-          "art": "select",
-          "spalten": [
-            "id"
-          ],
-          "filter": [
-            "auth_user_id=eq.<auth.uid>"
-          ],
-          "einzeln": true
-        },
-        {
-          "wo": "daten.ts ladeVeranstaltung",
-          "art": "select",
-          "spalten": [
-            "id"
-          ],
-          "filter": [
-            "auth_user_id=eq.<auth.uid>"
-          ],
-          "einzeln": true
-        },
-        {
-          "wo": "daten.ts ladeMeinenNamen",
-          "art": "select",
-          "spalten": [
-            "first_name",
-            "last_name"
-          ],
-          "filter": [
-            "id=eq.<ich>"
-          ],
-          "einzeln": true
-        },
-        {
-          "wo": "daten.ts ladeMeineStammdaten",
-          "art": "select",
-          "spalten": [
-            "first_name",
-            "last_name",
-            "title",
-            "phone",
-            "mobile",
-            "street",
-            "postcode",
-            "city",
-            "emergency_contact_name",
-            "emergency_contact_phone",
-            "emergency_contact_relation"
-          ],
-          "filter": [
-            "id=eq.<ich>"
-          ],
-          "einzeln": true
-        },
-        {
-          "wo": "daten.ts ladeMeineMannschaft",
-          "art": "select",
-          "spalten": [
-            "is_team_captain",
-            "teams(name)"
-          ],
-          "filter": [
-            "id=eq.<ich>"
-          ],
-          "einzeln": true
-        },
-        {
-          "wo": "daten.ts speichereStammdaten",
-          "art": "update",
-          "spalten": [
-            "first_name",
-            "last_name",
-            "title",
-            "phone",
-            "mobile",
-            "street",
-            "postcode",
-            "city"
-          ],
-          "filter": [
-            "id=eq.<ich>"
-          ]
-        },
-        {
-          "wo": "daten.ts speichereNotfallkontakt",
-          "art": "update",
-          "spalten": [
-            "emergency_contact_name",
-            "emergency_contact_phone",
-            "emergency_contact_relation"
-          ],
-          "filter": [
-            "id=eq.<ich>"
-          ]
-        }
-      ],
-      "row": {
+    "veranstaltung_abmelden": {
+      "args": {
         "objekt": {
-          "auth_user_id": "string | null",
-          "birthday": "string | null",
-          "city": "string | null",
-          "country_code": "string | null",
-          "created_at": "string",
-          "ebusy_person_id": "number | null",
-          "email": "string | null",
-          "emergency_contact_name": "string | null",
-          "emergency_contact_phone": "string | null",
-          "emergency_contact_relation": "string | null",
-          "first_name": "string",
-          "gender": "enum:gender | null",
-          "guardian_consent_at": "string | null",
-          "guardian_email": "string | null",
-          "guardian_name": "string | null",
-          "guardian_phone": "string | null",
-          "id": "string",
-          "import_notes": "string | null",
-          "imported_at": "string | null",
-          "invited_at": "string | null",
-          "is_team_captain": "boolean",
-          "is_trainer": "boolean",
-          "last_name": "string",
-          "legacy_data": "Json | null",
-          "login_disabled_at": "string | null",
-          "mobile": "string | null",
-          "nationality_code": "string | null",
-          "notes": "string | null",
-          "nuliga_id": "string | null",
-          "onboarding_completed_at": "string | null",
-          "onboarding_stammdaten_at": "string | null",
-          "phone": "string | null",
-          "playing_right": "enum:playing_right",
-          "playing_right_since": "string | null",
-          "postcode": "string | null",
-          "salutation": "enum:salutation | null",
-          "source": "enum:record_source",
-          "status": "enum:member_status",
-          "street": "string | null",
-          "team_id": "string | null",
-          "team_phone_visible": "boolean",
-          "tennis_lk": "string | null",
-          "title": "string | null",
-          "updated_at": "string"
+          "p_veranstaltung": "string"
         }
-      }
+      },
+      "returns": "undefined",
+      "genutztIn": [
+        "Veranstaltungen"
+      ]
     },
-    "memberships": {
-      "sollRpcOderViewWerden": true,
-      "vorschlag": "In mein_profil() mitliefern (Mitgliedsnummer, Mitglied seit).",
-      "ersatz": [
-        "mein_profil"
-      ],
-      "zugriffe": [
-        {
-          "wo": "daten.ts ladeMeineMitgliedschaft",
-          "art": "select",
-          "spalten": [
-            "number",
-            "started_on"
-          ],
-          "filter": [
-            "member_id=eq.<ich>",
-            "status=eq.active"
-          ],
-          "sortierung": "started_on.desc",
-          "limit": 1,
-          "einzeln": true
-        }
-      ],
-      "row": {
+    "veranstaltung_anmelden": {
+      "args": {
         "objekt": {
-          "cancellation_date": "string | null",
-          "cancellation_reason": "string | null",
-          "created_at": "string",
-          "ebusy_id": "number | null",
-          "ended_on": "string | null",
-          "id": "string",
-          "import_notes": "string | null",
-          "imported_at": "string | null",
-          "legacy_data": "Json | null",
-          "member_id": "string",
-          "notes": "string | null",
-          "number": "string",
-          "source": "enum:record_source",
-          "started_on": "string",
-          "status": "enum:membership_status",
-          "updated_at": "string"
+          "p_begleitpersonen?": "number",
+          "p_bemerkung?": "string",
+          "p_veranstaltung": "string"
         }
-      }
+      },
+      "returns": "enum:anmeldestand",
+      "genutztIn": [
+        "Veranstaltungen"
+      ]
     },
-    "push_tokens": {
-      "sollRpcOderViewWerden": true,
-      "vorschlag": "RPC push_token_aktiv(p_token) -> boolean; gehoert ohnehin zum Umbau auf APNs/FCM (Spalte provider, siehe native-apps.md, Phase A).",
-      "ersatz": [
-        "push_token_aktiv"
-      ],
-      "zugriffe": [
-        {
-          "wo": "push.ts istAngemeldet",
-          "art": "select",
-          "spalten": [
-            "id"
-          ],
-          "filter": [
-            "token=eq.<token>",
-            "disabled_at=is.null"
-          ],
-          "einzeln": true
+    "veranstaltungen_fuer_mich": {
+      "args": {
+        "objekt": {}
+      },
+      "returns": {
+        "liste": {
+          "objekt": {
+            "anmeldeschluss": "string",
+            "art": "enum:veranstaltungsart",
+            "beginn": "string",
+            "begleitpersonen_erlaubt": "boolean",
+            "beschreibung": "string",
+            "ende": "string",
+            "gebuehr_cent": "number",
+            "id": "string",
+            "mein_stand": "enum:anmeldestand",
+            "meine_begleitpersonen": "number",
+            "meine_bemerkung": "string",
+            "meine_forderung_id": "string",
+            "meine_forderung_stand": "string",
+            "meine_gebuehr_cent": "number",
+            "meine_stunden": "number",
+            "mit_anmeldung": "boolean",
+            "ort": "string",
+            "personen": "number",
+            "plaetze": "number",
+            "stand": "enum:veranstaltungsstand",
+            "stunden": "number",
+            "titel": "string",
+            "warteliste": "number"
+          }
         }
-      ],
-      "row": {
-        "objekt": {
-          "created_at": "string",
-          "device_name": "string | null",
-          "disabled_at": "string | null",
-          "id": "string",
-          "last_seen_at": "string",
-          "member_id": "string",
-          "platform": "string",
-          "provider": "string",
-          "token": "string"
-        }
-      }
+      },
+      "genutztIn": [
+        "Veranstaltungen"
+      ]
     },
-    "sepa_mandates": {
-      "sollRpcOderViewWerden": true,
-      "vorschlag": "RPC mein_mandat() mit Referenz, Datum, Kontoinhaber, Bank und den letzten vier Stellen der IBAN.",
-      "ersatz": [
-        "mein_mandat"
-      ],
-      "zugriffe": [
-        {
-          "wo": "daten.ts ladeMeinMandat",
-          "art": "select",
-          "spalten": [
-            "reference",
-            "signed_on",
-            "status",
-            "bank_accounts(holder, bank_name, iban_last4)"
-          ],
-          "filter": [
-            "member_id=eq.<ich>",
-            "status=eq.active"
-          ],
-          "sortierung": "signed_on.desc",
-          "limit": 1,
-          "einzeln": true
-        }
-      ],
-      "row": {
+    "verzeichnis": {
+      "args": {
         "objekt": {
-          "accepted_holder": "string | null",
-          "bank_account_id": "string",
-          "created_at": "string",
-          "ebusy_id": "number | null",
-          "granted_online_at": "string | null",
-          "id": "string",
-          "last_used_on": "string | null",
-          "mandate_text": "string | null",
-          "member_id": "string",
-          "reference": "string",
-          "reference_conflict": "boolean",
-          "revoked_on": "string | null",
-          "sequence_type": "enum:mandate_sequence",
-          "signed_on": "string",
-          "source": "enum:record_source",
-          "status": "enum:mandate_status",
-          "updated_at": "string"
+          "p_suche?": "string"
         }
-      }
-    },
-    "settings": {
-      "sollRpcOderViewWerden": true,
-      "vorschlag": "Das Stornofenster in drink_menu oder booking_settings mitliefern; Oeffnung und Schluss kommen schon aus booking_settings. Die Verwaltung braucht dann keine eigene Abfrage mehr.",
-      "ersatz": [
-        "drink_void_window_minutes",
-        "booking_settings"
-      ],
-      "zugriffe": [
-        {
-          "wo": "daten.ts ladeStornoFenster",
-          "art": "select",
-          "spalten": [
-            "key",
-            "value"
-          ],
-          "filter": [
-            "key=eq.drinks.void_window_minutes"
-          ],
-          "einzeln": true
-        },
-        {
-          "wo": "verwaltung/gemeinsam.ts ladeEinstellungen",
-          "art": "select",
-          "spalten": [
-            "key",
-            "value",
-            "value_type",
-            "label",
-            "description",
-            "updated_at"
-          ],
-          "filter": [],
-          "sortierung": "key"
+      },
+      "returns": {
+        "liste": {
+          "objekt": {
+            "id": "string",
+            "nachname": "string",
+            "vorname": "string"
+          }
         }
-      ],
-      "row": {
-        "objekt": {
-          "description": "string | null",
-          "key": "string",
-          "label": "string",
-          "updated_at": "string",
-          "updated_by": "string | null",
-          "value": "Json",
-          "value_type": "string"
-        }
-      }
+      },
+      "genutztIn": [
+        "Plätze"
+      ]
     }
   },
-  "eingebettet": {
-    "teams": {
-      "row": {
+  "nativ": {
+    "belegungsarten_aktiv": {
+      "args": {
         "objekt": {
-          "active": "boolean",
-          "created_at": "string",
-          "id": "string",
-          "name": "string",
-          "sort_order": "number",
-          "updated_at": "string"
+          "p_sorte": "enum:belegungssorte"
         }
-      }
+      },
+      "returns": {
+        "liste": {
+          "objekt": {
+            "dauer_minuten": "number",
+            "max_spieler": "number",
+            "min_spieler": "number",
+            "mitspieler_pflicht": "boolean",
+            "name": "string",
+            "position": "number",
+            "schluessel": "string"
+          }
+        }
+      },
+      "zweck": "Aktive Buchungsarten bzw. Sperrarten mit Dauer und Spielerzahlen, nach Reihenfolge (ersetzt booking_types)."
     },
-    "bank_accounts": {
-      "row": {
-        "objekt": {
-          "active": "boolean",
-          "bank_name": "string | null",
-          "created_at": "string",
-          "ebusy_id": "number | null",
-          "holder": "string",
-          "iban_encrypted": "string",
-          "iban_fingerprint": "string | null",
-          "iban_last4": "string",
-          "id": "string",
-          "member_id": "string",
-          "source": "enum:record_source",
-          "updated_at": "string"
+    "ich": {
+      "args": {
+        "objekt": {}
+      },
+      "returns": "Json",
+      "zweck": "Wer angemeldet ist: Person, Name, Rollen, volle Rechte, Platzrechte, Theke, Zugang und Grund, die Personen fuer den Umschalter (ersetzt members, member_roles und mein_zugang)."
+    },
+    "mein_mandat": {
+      "args": {
+        "objekt": {}
+      },
+      "returns": "Json",
+      "zweck": "Das gueltige eigene SEPA-Mandat mit Kontoinhaber, Bank und den letzten Stellen der IBAN (ersetzt sepa_mandates)."
+    },
+    "mein_profil": {
+      "args": {
+        "objekt": {}
+      },
+      "returns": "Json",
+      "zweck": "Stammdaten, Notfallkontakt, Tennisangaben und die Mitgliedschaft der betroffenen Person (ersetzt members und memberships; geaendert wird ueber person_aendern)."
+    },
+    "plaetze_aktiv": {
+      "args": {
+        "objekt": {}
+      },
+      "returns": {
+        "liste": {
+          "objekt": {
+            "id": "string",
+            "kurzname": "string",
+            "name": "string",
+            "position": "number",
+            "zusatz": "string"
+          }
         }
-      }
+      },
+      "zweck": "Aktive Plaetze mit Namen und Reihenfolge (ersetzt courts)."
+    },
+    "push_geraet_aktiv": {
+      "args": {
+        "objekt": {
+          "p_token": "string"
+        }
+      },
+      "returns": "boolean",
+      "zweck": "Ist dieses Geraet fuer mich angemeldet und nicht stillgelegt? (ersetzt push_tokens)"
     }
   },
+  "tabellen": {},
+  "eingebettet": {},
+  "kopf": {
+    "name": "x-tcm-person",
+    "wert": "uuid einer Person aus ich().personen mit art vertretung",
+    "wer": "Die App, solange im Umschalter ein Kind gewaehlt ist",
+    "wirkt": [
+      "anmeldung_aendern",
+      "buchung_anlegen",
+      "buchung_austragen",
+      "buchung_mitspielen",
+      "buchung_mitspieler_setzen",
+      "buchung_stornieren",
+      "buchung_suche_setzen",
+      "entnahme_buchen",
+      "entnahme_stornieren",
+      "konto_loeschen",
+      "konto_loeschen_pruefen",
+      "kuendigen",
+      "kuendigung_zuruecknehmen",
+      "mein_arbeitsdienst",
+      "mein_beitrag",
+      "mein_kontingent",
+      "mein_onboarding",
+      "mein_profil",
+      "mein_wartelistenplatz",
+      "meine_arbeitsstunden",
+      "meine_buchungen",
+      "meine_entnahmen",
+      "meine_forderungen",
+      "meine_getraenke_summe",
+      "meine_zustimmungen",
+      "meine_merkmale",
+      "merkmal_entfernen",
+      "merkmal_setzen",
+      "offene_spiele",
+      "onboarding_abschliessen",
+      "onboarding_stammdaten_speichern",
+      "person_aendern",
+      "rechtstexte_zustimmen",
+      "tagesplan",
+      "veranstaltung_abmelden",
+      "veranstaltung_anmelden",
+      "veranstaltungen_fuer_mich"
+    ],
+    "abrechnung": "mein_beitrag und meine_forderungen lesen den Kopf ueber private.abrechnung_fuer: ausser den vertretenen Personen auch die, fuer die man zahlt (ich().personen mit art zahler; im Kern abrechnungKopf).",
+    "ohne": "Alle anderen RPCs lesen nur die handelnde Person. mandat_erteilen lehnt den Kopf ab (Fuer Kinder zahlt der Elternteil ueber sein eigenes Mandat). kinderzugang_pausieren nimmt das Kind als Parameter p_person_id und laeuft ohne Kopf."
+  },
+  "functions": [
+    {
+      "name": "member-login",
+      "aktion": "kind_einladen",
+      "koerper": {
+        "aktion": "kind_einladen",
+        "personId": "uuid"
+      },
+      "wo": "Konto",
+      "zweck": "Ein Elternteil laedt sein minderjaehriges Kind ein: Konto anlegen, Einladung schicken, Versand im Protokoll. Antwort { ok, meldung }; 403 ohne Vertretung, 400 mit dem Grund (etwa schon Zugang)."
+    }
+  ],
   "realtime": [
     {
-      "wo": "app/(tabs)/plaetze/index.tsx",
+      "wo": "Plätze",
       "kanal": "plan-<datum>",
       "art": "postgres_changes",
       "event": "*",
       "schema": "public",
-      "tabelle": "bookings",
+      "tabelle": "belegungen",
       "zweck": "Belegungsplan neu laden, hoechstens einmal pro Sekunde; beim Zurueckkehren in die App wird ohnehin neu geladen, weil der Kanal im Schlaf nichts sieht."
     }
   ],
   "auth": [
     {
       "aufruf": "signInWithPassword",
-      "wo": "daten.ts anmelden",
+      "wo": "Anmeldung",
       "zweck": "Anmelden mit E-Mail und Passwort"
     },
     {
       "aufruf": "signOut",
-      "wo": "daten.ts abmelden",
+      "wo": "Konto",
       "zweck": "Abmelden"
     },
     {
       "aufruf": "signOut({ scope: 'local' })",
-      "wo": "app/passwort-setzen.tsx",
+      "wo": "Passwort setzen",
       "zweck": "Alte Sitzung verwerfen, bevor ein Passwort-Link eingeloest wird"
     },
     {
       "aufruf": "resetPasswordForEmail",
-      "wo": "daten.ts passwortLinkAnfordern",
+      "wo": "Anmeldung",
       "zweck": "Passwort-Link anfordern"
     },
     {
       "aufruf": "updateUser({ password })",
-      "wo": "daten.ts passwortSetzen",
+      "wo": "Passwort setzen",
       "zweck": "Neues Passwort setzen"
     },
     {
       "aufruf": "verifyOtp({ token_hash, type })",
-      "wo": "app/passwort-setzen.tsx",
+      "wo": "Passwort setzen",
       "zweck": "Link aus der Mail (Einladung, Wiederherstellung) mit token_hash einloesen"
     },
     {
       "aufruf": "setSession({ access_token, refresh_token })",
-      "wo": "app/passwort-setzen.tsx",
+      "wo": "Passwort setzen",
       "zweck": "Link im alten Format mit Tokens im Fragment einloesen"
     },
     {
       "aufruf": "getSession",
-      "wo": "app/index.tsx, app/passwort-setzen.tsx",
+      "wo": "Start, Passwort setzen",
       "zweck": "Gibt es eine Sitzung?"
     },
     {
       "aufruf": "onAuthStateChange",
-      "wo": "app/index.tsx",
+      "wo": "Start",
       "zweck": "Weiche bei An- und Abmelden"
-    },
-    {
-      "aufruf": "getUser",
-      "wo": "daten.ts ladeIchSelbst, ladeVeranstaltung",
-      "zweck": "auth.uid fuer members.auth_user_id"
     }
   ],
   "enums": {
-    "app_role": [
-      "member",
-      "admin",
-      "board",
-      "groundskeeper"
+    "anmeldestand": [
+      "angemeldet",
+      "wartend",
+      "abgemeldet"
     ],
-    "attribute_kind": [
-      "list",
-      "text",
-      "date",
-      "boolean",
-      "number"
+    "belegungssorte": [
+      "buchung",
+      "sperrung"
     ],
-    "booking_kind": [
-      "booking",
-      "blocking"
+    "entnahmequelle": [
+      "app",
+      "theke",
+      "verwaltung"
     ],
-    "charge_kind": [
-      "fee",
-      "drinks",
-      "deposit",
-      "work_duty",
-      "misc",
-      "guest",
-      "event"
+    "geschlecht": [
+      "weiblich",
+      "maennlich",
+      "divers"
     ],
-    "charge_status": [
-      "open",
-      "notified",
-      "submitted",
-      "settled",
-      "returned",
-      "waived"
+    "getraenkekategorie": [
+      "getraenk",
+      "speise",
+      "sonstiges"
     ],
-    "drink_category": [
-      "drink",
-      "food",
-      "other"
+    "rechtstext_kreis": [
+      "alle",
+      "mitglieder"
     ],
-    "event_kind": [
-      "arbeitsdienst",
+    "veranstaltungsart": [
       "fest",
-      "termin"
+      "termin",
+      "arbeitseinsatz"
     ],
-    "event_registration_status": [
-      "registered",
-      "waitlisted",
-      "cancelled"
+    "veranstaltungsstand": [
+      "entwurf",
+      "veroeffentlicht",
+      "abgesagt"
     ],
-    "event_status": [
-      "draft",
-      "published",
-      "cancelled"
-    ],
-    "gender": [
-      "female",
-      "male",
-      "diverse"
-    ],
-    "mandate_sequence": [
-      "FRST",
-      "RCUR",
-      "OOFF",
-      "FNAL"
-    ],
-    "mandate_status": [
-      "active",
-      "revoked",
-      "expired"
-    ],
-    "member_status": [
-      "active",
-      "inactive",
-      "archived"
-    ],
-    "membership_status": [
-      "active",
-      "requested",
-      "declined",
-      "ended"
-    ],
-    "playing_right": [
-      "none",
-      "own_club",
-      "second_club"
-    ],
-    "purchase_source": [
-      "app",
-      "kiosk",
-      "bar_duty"
-    ],
-    "record_source": [
-      "app",
-      "ebusy_import"
-    ],
-    "salutation": [
-      "female",
-      "male",
-      "none"
+    "wertart": [
+      "liste",
+      "text",
+      "datum",
+      "ja_nein",
+      "zahl"
     ]
   }
 }

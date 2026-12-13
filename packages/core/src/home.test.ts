@@ -1,13 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { berlinTime, timeToMinutes } from "./booking";
 import {
+  eventFuerText,
+  termineImKreis,
+  terminNamen,
   blockingLabel,
   berlinDay,
   bookingKicker,
   dayLabel,
   dayTag,
-  groupNotifications,
-  notificationSymbol, notificationZiel,
   relativeTimeLabel,
   startseitenNeuigkeiten,
   sumOpenDrinks,
@@ -30,8 +31,8 @@ describe("berlinDay", () => {
 
 describe("upcomingBookings", () => {
   const t = (von: string, bis: string, tag = TAG) => ({
-    starts_at: um(tag, von).toISOString(),
-    ends_at: um(tag, bis).toISOString(),
+    beginn: um(tag, von).toISOString(),
+    ende: um(tag, bis).toISOString(),
   });
 
   it("laesst Vergangenes weg und behaelt, was gerade laeuft", () => {
@@ -101,7 +102,7 @@ describe("relativeTimeLabel", () => {
 describe("startseitenNeuigkeiten", () => {
   const vorTagen = (tage: number) => new Date(JETZT.getTime() - tage * 86_400_000).toISOString();
   const n = (id: string, alterTage: number, gelesen: boolean) => ({
-    id, created_at: vorTagen(alterTage), read_at: gelesen ? JETZT.toISOString() : null,
+    id, angelegt_am: vorTagen(alterTage), gelesen_am: gelesen ? JETZT.toISOString() : null,
   });
 
   it("zeigt Gelesenes nur aus den letzten sieben Tagen", () => {
@@ -128,9 +129,9 @@ describe("sumOpenDrinks", () => {
   it("zaehlt Zurueckgenommenes nicht mit", () => {
     expect(
       sumOpenDrinks([
-        { total_cents: 250, voided_at: null },
-        { total_cents: 180, voided_at: "2026-09-01T10:00:00Z" },
-        { total_cents: 120, voided_at: null },
+        { summe_cent: 250, storniert_am: null },
+        { summe_cent: 180, storniert_am: "2026-09-01T10:00:00Z" },
+        { summe_cent: 120, storniert_am: null },
       ]),
     ).toBe(370);
   });
@@ -140,9 +141,9 @@ describe("timelineSegments", () => {
   const AUF = timeToMinutes("08:00");
   const ZU = timeToMinutes("21:00");
   const b = (von: string, bis: string, mehr: object = {}) => ({
-    starts_at: um(TAG, von).toISOString(),
-    ends_at: um(TAG, bis).toISOString(),
-    kind: "booking",
+    beginn: um(TAG, von).toISOString(),
+    ende: um(TAG, bis).toISOString(),
+    sorte: "buchung",
     ...mehr,
   });
 
@@ -161,12 +162,12 @@ describe("timelineSegments", () => {
     const arten = timelineSegments(
       [
         b("09:00", "10:00"),
-        b("10:00", "11:00", { is_own: true }),
-        b("11:00", "12:00", { partner_wanted: true, frei: 1 }),
-        b("12:00", "13:00", { partner_wanted: true, frei: 0 }),
-        b("13:00", "14:00", { kind: "blocking" }),
-        // So legt die Datenbank Serientermine an: kind blocking plus series_id
-        b("14:00", "15:00", { kind: "blocking", series_id: "s1" }),
+        b("10:00", "11:00", { ist_eigene: true }),
+        b("11:00", "12:00", { sucht_mitspieler: true, frei: 1 }),
+        b("12:00", "13:00", { sucht_mitspieler: true, frei: 0 }),
+        b("13:00", "14:00", { sorte: "sperrung" }),
+        // So legt die Datenbank Serientermine an: sorte sperrung plus serie_id
+        b("14:00", "15:00", { sorte: "sperrung", serie_id: "s1" }),
       ],
       AUF,
       ZU,
@@ -179,9 +180,9 @@ describe("timelineSegments", () => {
     const arten = timelineSegments(
       [
         // Mitspieler gesucht, voll geworden: ohne bin_dabei waere das "belegt"
-        b("10:00", "11:00", { partner_wanted: true, frei: 0, bin_dabei: true }),
+        b("10:00", "11:00", { sucht_mitspieler: true, frei: 0, bin_dabei: true }),
         // Es sucht weiter, man ist aber schon dabei
-        b("11:00", "12:00", { partner_wanted: true, frei: 1, bin_dabei: true }),
+        b("11:00", "12:00", { sucht_mitspieler: true, frei: 1, bin_dabei: true }),
       ],
       AUF,
       ZU,
@@ -190,7 +191,7 @@ describe("timelineSegments", () => {
   });
 
   it("eine Serie bleibt Serie, auch wenn sie dem Mitglied selbst gehoert", () => {
-    const [s] = timelineSegments([b("16:00", "19:00", { series_id: "s1", is_own: true })], AUF, ZU);
+    const [s] = timelineSegments([b("16:00", "19:00", { serie_id: "s1", ist_eigene: true })], AUF, ZU);
     expect(s!.art).toBe("serie");
   });
 });
@@ -203,66 +204,65 @@ describe("timelinePosition", () => {
   });
 });
 
-describe("notificationSymbol", () => {
-  it("ordnet die Arten einem Symbol zu", () => {
-    expect(notificationSymbol("booking_added")).toBe("platz");
-    expect(notificationSymbol("player_left")).toBe("platz");
-    expect(notificationSymbol("booking_displaced")).toBe("storno");
-    expect(notificationSymbol("booking_cancelled")).toBe("storno");
-    expect(notificationSymbol("charge_announced")).toBe("geld");
-    expect(notificationSymbol("application_new")).toBe("person");
-    expect(notificationSymbol("etwas_neues")).toBe("glocke");
-    expect(notificationSymbol("event_cancelled")).toBe("storno");
-    expect(notificationSymbol("event_promoted")).toBe("glocke");
-  });
-});
-
-describe("notificationZiel", () => {
-  it("fuehrt zur Veranstaltung, in Web und App mit eigenem Pfad", () => {
-    expect(notificationZiel({ event_id: "e1" })).toEqual({
-      web: "/verein/veranstaltungen/e1",
-      app: "/verein/veranstaltung/e1",
-    });
-  });
-
-  it("ohne Veranstaltung nirgends hin", () => {
-    expect(notificationZiel({ event_id: null })).toBeNull();
-    expect(notificationZiel({})).toBeNull();
-  });
-});
-
-describe("groupNotifications", () => {
-  // Montag, 28.09.2026, 10:00 in Berlin
-  const jetzt = new Date("2026-09-28T08:00:00Z");
-  const n = (iso: string) => ({ created_at: iso });
-
-  it("gruppiert nach Kalendertagen in Berlin", () => {
-    const g = groupNotifications(
-      [
-        n("2026-09-28T07:00:00Z"),
-        // 00:30 Berlin am 28. - in UTC noch der 27.
-        n("2026-09-27T22:30:00Z"),
-        n("2026-09-27T10:00:00Z"),
-        n("2026-09-23T10:00:00Z"),
-        n("2026-09-10T10:00:00Z"),
-      ],
-      jetzt,
-    );
-    expect(g.map((x) => [x.label, x.items.length])).toEqual([
-      ["Heute", 2], ["Gestern", 1], ["Diese Woche", 1], ["Früher", 1],
-    ]);
-  });
-
-  it("laesst leere Gruppen weg", () => {
-    expect(groupNotifications([n("2026-09-01T10:00:00Z")], jetzt).map((x) => x.label)).toEqual(["Früher"]);
-    expect(groupNotifications([], jetzt)).toEqual([]);
-  });
-});
-
 describe("blockingLabel", () => {
   it("Kategorie aus der Buchungsart, Grund freiwillig", () => {
-    expect(blockingLabel({ type_name: "Platzpflege", title: " Regen " })).toEqual({ kategorie: "Platzpflege", grund: "Regen" });
-    expect(blockingLabel({ type_name: "Verbandsspiel", title: "  " })).toEqual({ kategorie: "Verbandsspiel", grund: null });
-    expect(blockingLabel({ type_name: null, title: null })).toEqual({ kategorie: "Gesperrt", grund: null });
+    expect(blockingLabel({ art_name: "Platzpflege", titel: " Regen " })).toEqual({ kategorie: "Platzpflege", grund: "Regen" });
+    expect(blockingLabel({ art_name: "Verbandsspiel", titel: "  " })).toEqual({ kategorie: "Verbandsspiel", grund: null });
+    expect(blockingLabel({ art_name: null, titel: null })).toEqual({ kategorie: "Gesperrt", grund: null });
+  });
+});
+
+describe("termineImKreis", () => {
+  const jetzt = new Date("2026-10-01T10:00:00Z");
+  const ich = { id: "e", vorname: "Eva", selbst: true };
+  const kai = { id: "k", vorname: "Kai", selbst: false };
+  const lina = { id: "l", vorname: "Lina", selbst: false };
+  const t = (id: string, beginn: string, ende: string) => ({ id, beginn, ende });
+
+  it("führt die Listen zusammen, nach Beginn, ohne Vergangenes", () => {
+    const r = termineImKreis([
+      { person: ich, termine: [t("a", "2026-10-02T10:00:00Z", "2026-10-02T11:00:00Z")] },
+      { person: kai, termine: [t("b", "2026-10-01T15:00:00Z", "2026-10-01T16:00:00Z"), t("alt", "2026-09-30T10:00:00Z", "2026-09-30T11:00:00Z")] },
+    ], (x) => x.id, jetzt);
+    expect(r.map((x) => [x.id, x.person.vorname])).toEqual([["b", "Kai"], ["a", "Eva"]]);
+  });
+
+  it("ein geteilter Termin steht einmal da, bei der ersten Person, die anderen in auch", () => {
+    const gemeinsam = t("g", "2026-10-03T10:00:00Z", "2026-10-03T11:00:00Z");
+    const r = termineImKreis([
+      { person: ich, termine: [gemeinsam] },
+      { person: kai, termine: [gemeinsam] },
+      { person: lina, termine: [gemeinsam] },
+    ], (x) => x.id, jetzt);
+    expect(r).toHaveLength(1);
+    expect(r[0]!.person).toBe(ich);
+    expect(r[0]!.auch.map((p) => p.vorname)).toEqual(["Kai", "Lina"]);
+    expect(terminNamen(r[0]!)).toBe("Kai, Lina");
+  });
+
+  it("ohne andere Personen steht kein Name am Termin", () => {
+    expect(terminNamen({ person: ich, auch: [] })).toBeNull();
+    expect(terminNamen({ person: kai, auch: [] })).toBe("Kai");
+  });
+});
+
+describe("eventFuerText (Teil 23, Z-d)", () => {
+  const kai = (stand: string | null) => ({ vorname: "Kai", stand });
+  const lina = (stand: string | null) => ({ vorname: "Lina", stand });
+
+  it("je Person der Name, ohne „Angemeldet“", () => {
+    expect(eventFuerText([kai("angemeldet")])).toBe("Kai");
+    expect(eventFuerText([kai("angemeldet"), lina("angemeldet")])).toBe("Kai, Lina");
+  });
+
+  it("Warteliste als Zusatz an der Person, Reihenfolge wie die Liste", () => {
+    expect(eventFuerText([kai("wartend"), lina("angemeldet")])).toBe("Kai (Warteliste), Lina");
+    expect(eventFuerText([lina("angemeldet"), kai("wartend")])).toBe("Lina, Kai (Warteliste)");
+    expect(eventFuerText([kai("wartend"), lina("wartend")])).toBe("Kai (Warteliste), Lina (Warteliste)");
+  });
+
+  it("ohne Personen leer, ein fehlender Stand zählt als angemeldet", () => {
+    expect(eventFuerText([])).toBe("");
+    expect(eventFuerText([kai(null)])).toBe("Kai");
   });
 });

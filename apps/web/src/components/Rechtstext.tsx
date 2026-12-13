@@ -6,21 +6,25 @@ export type RechtstextCode = "satzung" | "beitragsordnung" | "datenschutz";
 
 const DATUM = new Intl.DateTimeFormat("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" });
 
-/** Die aktive Fassung eines Rechtstexts (legal_documents), öffentlich lesbar. */
+/**
+ * Die aktive Fassung eines Rechtstexts (Tabelle rechtstexte, je Code
+ * höchstens eine aktive). Öffentlich lesbar: Besucher sehen die aktive
+ * Fassung (RLS rechtstexte_lesen_besucher), eine RPC dafür gibt es nicht.
+ */
 export async function ladeRechtstext(code: RechtstextCode) {
   const supabase = await createServerSupabase();
   const { data } = await supabase
-    .from("legal_documents")
-    .select("code, version, title, body_md, valid_from")
+    .from("rechtstexte")
+    .select("code, fassung, titel, text_md, gueltig_ab")
     .eq("code", code)
-    .eq("active", true)
+    .eq("aktiv", true)
     .maybeSingle();
   return data;
 }
 
 /** „Version 2, gültig ab 01.10.2026“ */
-export function fassung(d: { version: number; valid_from: string }): string {
-  return `Version ${d.version}, gültig ab ${DATUM.format(new Date(`${d.valid_from}T12:00:00`))}`;
+export function fassung(d: { fassung: number; gueltig_ab: string }): string {
+  return `Version ${d.fassung}, gültig ab ${DATUM.format(new Date(`${d.gueltig_ab}T12:00:00`))}`;
 }
 
 /** **fett** im Fließtext; mehr Auszeichnung brauchen die Texte nicht. */
@@ -79,8 +83,8 @@ export async function RechtstextSeite({ code, unterzeile }: { code: RechtstextCo
   if (!d) notFound();
 
   return (
-    <Rechtsseite pfad={`/${code}` as "/satzung" | "/beitragsordnung"} titel={`${d.title}.`} unterzeile={unterzeile} fassung={fassung(d)}>
-      <MarkdownText md={d.body_md} ohneTitel />
+    <Rechtsseite pfad={`/${code}` as "/satzung" | "/beitragsordnung"} titel={`${d.titel}.`} unterzeile={unterzeile} fassung={fassung(d)}>
+      <MarkdownText md={d.text_md} ohneTitel />
     </Rechtsseite>
   );
 }

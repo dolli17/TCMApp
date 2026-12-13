@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
+import type { EventStatus } from "@tcm/core";
 import {
   veranstaltungAbsagen, veranstaltungLoeschen, veranstaltungVeroeffentlichen,
 } from "@/app/admin/veranstaltungen/aktionen";
@@ -18,7 +19,7 @@ export function VeranstaltungsAktionen({
   id, status, loeschbar,
 }: {
   id: string;
-  status: "draft" | "published" | "cancelled";
+  status: EventStatus;
   /** Entwurf ohne Anmeldungen */
   loeschbar: boolean;
   /** Früher für „Liste exportieren“ im Kopf; die steht jetzt bei den Aktionen. */
@@ -45,13 +46,13 @@ export function VeranstaltungsAktionen({
   return (
     <div className="veranstaltung-aktionen">
       <div className="knopfreihe">
-        <span className={`statusmarke ${status === "published" ? "gruen" : status === "draft" ? "grau" : "rot"}`}>
-          {status === "published" ? "Veröffentlicht" : status === "draft" ? "Entwurf" : "Abgesagt"}
+        <span className={`statusmarke ${status === "veroeffentlicht" ? "gruen" : status === "entwurf" ? "grau" : "rot"}`}>
+          {status === "veroeffentlicht" ? "Veröffentlicht" : status === "entwurf" ? "Entwurf" : "Abgesagt"}
         </span>
-        {status !== "draft" && (
+        {status !== "entwurf" && (
           <Link className="knopf leise" href={`/verein/veranstaltungen/${id}`}>Seite ansehen</Link>
         )}
-        {status === "draft" && (
+        {status === "entwurf" && (
           <>
             <label className="schalter">
               <input type="checkbox" role="switch" className="schalter-feld" checked={benachrichtigen} onChange={(e) => setBenachrichtigen(e.target.checked)} />
@@ -62,7 +63,7 @@ export function VeranstaltungsAktionen({
             </button>
           </>
         )}
-        {status === "published" && frage !== "absagen" && (
+        {status === "veroeffentlicht" && frage !== "absagen" && (
           <button data-laden type="button" className="knopf leise" disabled={laeuft} onClick={() => setFrage("absagen")}>
             Absagen
           </button>
@@ -77,7 +78,7 @@ export function VeranstaltungsAktionen({
         <Rueckfrage name="Rückfrage" onAbbrechen={() => setFrage(null)}>
           <span>
             {frage === "absagen"
-              ? "Absagen? Offene Forderungen werden gelöscht; was schon in einem Einzug steckt, bleibt stehen. Angemeldete und Wartende bekommen eine Nachricht."
+              ? "Absagen? Offene Gebühren werden storniert; was schon bezahlt oder im Einzug ist, bleibt stehen. Angemeldete und Wartende bekommen eine Nachricht."
               : "Den Entwurf endgültig löschen?"}
           </span>
           <span className="knopfreihe">

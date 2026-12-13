@@ -73,7 +73,7 @@ class SitzungTest {
         return passwort.value as T
     }
 
-    private fun zugang(text: String = """[{"zugang":true,"grund":null,"onboarding_offen":false}]""") = server.rpc("mein_zugang", text)
+    private fun zugang(text: String = """{"zugang":true,"grund":null,"onboarding_offen":false,"person":{"id":"m1","vorname":"Max","nachname":"Muster"}}""") = server.rpc("ich", text)
 
     private fun anmeldungGelingt(zugriff: String = "at-1", email: String = "max@tcm.local") =
         server.auth("token") { Antwort.sitzung(zugriff, email) }
@@ -94,7 +94,7 @@ class SitzungTest {
         val s = sitzung(gespeichert())
         s.wartetAuf(StartZiel.Tabs)
         // Gefragt wird mit dem Token der gespeicherten Sitzung.
-        assertEquals("Bearer at-alt", server.rpcs("mein_zugang").first().kopf["Authorization"])
+        assertEquals("Bearer at-alt", server.rpcs("ich").first().kopf["Authorization"])
         assertTrue(server.auths("token").isEmpty())
     }
 
@@ -108,7 +108,7 @@ class SitzungTest {
         val erneuern = server.auths("token").single()
         assertEquals("refresh_token", erneuern.abfrage["grant_type"])
         assertEquals("""{"refresh_token":"rt-alt"}""", erneuern.parameter)
-        assertEquals("Bearer at-neu", server.rpcs("mein_zugang").last().kopf["Authorization"])
+        assertEquals("Bearer at-neu", server.rpcs("ich").last().kopf["Authorization"])
     }
 
     /** Auch das Erneuerungstoken gilt nicht mehr (lange nicht benutzt, woanders abgemeldet): zur Anmeldung. */
@@ -148,21 +148,21 @@ class SitzungTest {
         // Die Adresse getrimmt, das Passwort unveraendert.
         assertEquals("\"max@tcm.local\"", anfrage.json["email"].toString())
         assertEquals("\" geheim 123 \"", anfrage.json["password"].toString())
-        assertEquals("Bearer at-1", server.rpcAnfrage("mein_zugang").kopf["Authorization"])
+        assertEquals("Bearer at-1", server.rpcAnfrage("ich").kopf["Authorization"])
     }
 
     @Test
     fun offenesOnboarding() = runBlocking<Unit> {
-        zugang("""[{"zugang":true,"grund":null,"onboarding_offen":true}]""")
+        zugang("""{"zugang":true,"grund":null,"onboarding_offen":true,"person":{"id":"m1","vorname":"Max","nachname":"Muster"}}""")
         anmeldungGelingt()
         val s = sitzung()
         assertNull(s.anmelden("max@tcm.local", "geheim123"))
         s.wartetAuf(StartZiel.Onboarding)
 
-        // Fertig: in die Tabs, ohne mein_zugang noch einmal zu fragen.
+        // Fertig: in die Tabs, ohne ich() noch einmal zu fragen.
         s.onboardingVerlassen()
         assertEquals(StartZiel.Tabs, s.ziel.value)
-        assertEquals(1, server.rpcs("mein_zugang").size)
+        assertEquals(1, server.rpcs("ich").size)
         // Ausserhalb des Onboardings tut der Aufruf nichts.
         s.onboardingVerlassen()
         assertEquals(StartZiel.Tabs, s.ziel.value)
@@ -171,7 +171,7 @@ class SitzungTest {
     /** Ausgetreten, archiviert, gesperrt: Hinweis statt leerer Seiten - und abgemeldet, damit der naechste Start bei der Anmeldung beginnt. */
     @Test
     fun keinZugangMeldetAb() = runBlocking<Unit> {
-        zugang("""[{"zugang":false,"grund":"gesperrt","onboarding_offen":false}]""")
+        zugang("""{"zugang":false,"grund":"gesperrt","onboarding_offen":false,"person":{"id":"m1","vorname":"Max","nachname":"Muster"}}""")
         anmeldungGelingt()
         server.auth("logout") { Antwort.LEER }
         val s = sitzung()
@@ -189,7 +189,7 @@ class SitzungTest {
 
     @Test
     fun unbekannterGrund() = runBlocking<Unit> {
-        zugang("""[{"zugang":false,"grund":"neu_erfunden"}]""")
+        zugang("""{"zugang":false,"grund":"neu_erfunden","person":{"id":"m1","vorname":"Max","nachname":"Muster"}}""")
         anmeldungGelingt()
         server.auth("logout") { Antwort.LEER }
         val s = sitzung()
@@ -197,10 +197,10 @@ class SitzungTest {
         s.wartetAuf(StartZiel.KeinZugang(ZugangsGrund.UNBEKANNT))
     }
 
-    /** Faellt mein_zugang aus, geht es in die Tabs: die Datenbank weist ein offenes Konto ohnehin selbst ab. */
+    /** Faellt ich() aus, geht es in die Tabs: die Datenbank weist ein offenes Konto ohnehin selbst ab. */
     @Test
     fun ohneAntwortAufMeinZugangInDieTabs() = runBlocking<Unit> {
-        server.rpc("mein_zugang", Antwort(500, """{"message":"kaputt"}"""))
+        server.rpc("ich", Antwort(500, """{"message":"kaputt"}"""))
         anmeldungGelingt()
         val s = sitzung()
         s.anmelden("max@tcm.local", "geheim123")
@@ -248,8 +248,8 @@ class SitzungTest {
     fun abmeldenMeldetErstDasGeraetAb() = runBlocking<Unit> {
         zugang()
         anmeldungGelingt()
-        server.rpc("register_push_token", Antwort.LEER)
-        server.rpc("remove_push_token", Antwort.LEER)
+        server.rpc("push_geraet_anmelden", Antwort.LEER)
+        server.rpc("push_geraet_abmelden", Antwort.LEER)
         server.auth("logout") { Antwort.LEER }
         val marke = Marke()
         val push = zentrale(marke)
@@ -261,9 +261,9 @@ class SitzungTest {
         s.abmelden()
         s.wartetAuf(StartZiel.Anmelden)
 
-        val reihenfolge = server.anfragen.map { it.rpc ?: it.pfad }.filter { it == "remove_push_token" || it == "/auth/v1/logout" }
-        assertEquals(listOf("remove_push_token", "/auth/v1/logout"), reihenfolge)
-        assertEquals("Bearer at-1", server.rpcAnfrage("remove_push_token").kopf["Authorization"])
+        val reihenfolge = server.anfragen.map { it.rpc ?: it.pfad }.filter { it == "push_geraet_abmelden" || it == "/auth/v1/logout" }
+        assertEquals(listOf("push_geraet_abmelden", "/auth/v1/logout"), reihenfolge)
+        assertEquals("Bearer at-1", server.rpcAnfrage("push_geraet_abmelden").kopf["Authorization"])
         assertEquals("global", server.auths("logout").single().abfrage["scope"])
         assertEquals(1, marke.verworfen)
         assertNull(client!!.auth.currentSessionOrNull())

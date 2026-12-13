@@ -3,7 +3,7 @@
  * und wer ist schon eingetragen. Web und App zeigen dasselbe.
  *
  * Portierung aus packages/core/src/offeneSpiele.ts. Die Daten kommen aus
- * open_matches oder day_schedule: owner_name ist der Bucher, players nennt
+ * offene_spiele oder tagesplan: bucher_name ist der Bucher, spieler nennt
  * die Mitspieler ohne ihn, frei die noch offenen Plaetze. Gepruefte Faelle:
  * packages/core/golden/offenesSpielText.json (PlatzplanGoldenTest).
  */
@@ -25,11 +25,11 @@ object OffeneSpiele {
     }
 
     /** @param eigenes die Buchung gehoert dem angemeldeten Mitglied */
-    fun offenesSpielText(ownerName: String?, players: List<String?>, frei: Int, eigenes: Boolean = false): OffenesSpielText {
-        val wer = if (eigenes) "Du suchst" else "${Platzplan.nichtLeer(ownerName) ?: "Jemand"} sucht"
+    fun offenesSpielText(bucherName: String?, spieler: List<String?>, frei: Int, eigenes: Boolean = false): OffenesSpielText {
+        val wer = if (eigenes) "Du suchst" else "${Platzplan.nichtLeer(bucherName) ?: "Jemand"} sucht"
         // "Mitspieler" lautet im Plural gleich; die Zahl traegt den Unterschied
         val anzahl = maxOf(frei, 0)
-        val namen = players.mapNotNull { Platzplan.nichtLeer(it) }
+        val namen = spieler.mapNotNull { Platzplan.nichtLeer(it) }
         return OffenesSpielText(
             kopf = "$wer ${if (anzahl == 1) "einen" else "$anzahl"} Mitspieler",
             dabei = if (namen.isNotEmpty()) "Schon dabei: ${aufzaehlung(namen)}" else null,

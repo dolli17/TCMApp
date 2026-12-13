@@ -20,7 +20,8 @@ APP_GROUP = group.$(APP_BUNDLE_ID)$(APP_BUNDLE_SUFFIX)
 // Universal Link); ohne SITE_URL nimmt die App ihr eigenes URL-Schema.
 SITE_URL =
 
-// Eigenes URL-Schema, Rueckfall fuer Links aus der E-Mail (tcm://passwort-setzen).
+// Eigenes URL-Schema, fuer Widgets. Links aus der E-Mail nimmt die App darueber nur in
+// "Lokal" an (tcmlokal://passwort-setzen, siehe App/Passwortlink.swift).
 // Je Konfiguration ein eigenes, damit Dev und Prod nebeneinander installiert sein koennen.
 APP_URL_SCHEME = tcm
 

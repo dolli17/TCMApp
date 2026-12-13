@@ -1,92 +1,157 @@
 /**
  * Onboarding nach dem ersten Login
  *
- * Portierung aus packages/core/src/onboarding.ts und iban.ts. Die Datenbank
- * ist die Quelle der Wahrheit: my_onboarding() liefert, welcher Schritt
- * erledigt ist, und complete_onboarding() prueft die Pflichtschritte noch
- * einmal selbst. Hier stehen Reihenfolge, Bezeichnungen und welche Schritte
- * Pflicht sind, damit Web und App denselben Assistenten zeigen.
+ * Portierung aus packages/core/src/onboarding.ts und iban.ts, wie
+ * kern/Onboarding.kt der Android-App. Die Datenbank liefert die Schritte,
+ * ihre Pflicht und ihren Stand (mein_onboarding, private.onboarding_schritte),
+ * dazu was an Stammdaten und Rechtstexten fehlt. Der Kern rechnet nichts
+ * davon nach; hier stehen nur die Titel je Schritt, die Bezeichnungen fuer
+ * das Formular und der Leser. Gepruefte Faelle:
+ * packages/core/golden/onboardingSchritte.json (KontoTests).
  */
 
 import Foundation
 
+/// Die Schluessel, die private.onboarding_schritte liefert, in ihrer Reihenfolge.
 enum OnboardingSchrittKey: String, CaseIterable, Sendable, Decodable {
-    case passwort, stammdaten, rechtliches, erziehungsberechtigte, notfallkontakt, sepa
+    case passwort, stammdaten, rechtliches, notfallkontakt, mandat
     case einwilligungen, tennis, einstellungen
 }
 
+/// Ein Schritt, wie die Datenbank ihn liefert, mit Titel. Unbekannte Schluessel bleiben als Text.
 struct OnboardingSchritt: Equatable, Sendable {
-    let key: OnboardingSchrittKey
-    let titel: String
+    let schluessel: String
     let pflicht: Bool
     let erledigt: Bool
+    let titel: String
+
+    var key: OnboardingSchrittKey? { OnboardingSchrittKey(rawValue: schluessel) }
+}
+
+/// Eine Person, fuer die die angemeldete Person handeln darf.
+struct OnboardingPerson: Equatable, Sendable {
+    let id: String
+    let vorname: String
+    let nachname: String
+    let onboardingOffen: Bool
+}
+
+/// Was der Schritt Mandat zeigt (mandat_vorschau, abrechnung.ts).
+struct MandatVorschau: Equatable, Sendable {
+    var moeglich = false
+    var glaeubigerName: String?
+    var glaeubigerId: String?
+    var inhaber = ""
+    var volljaehrig = false
+    var mandatstext: String?
+}
+
+/// Antwort von mein_onboarding().
+struct MeinOnboarding: Equatable, Sendable {
+    var personId = ""
+    var abgeschlossenAm: String?
+    var minderjaehrig = false
+    var schritte: [OnboardingSchritt] = []
+    /// Woerter aus private.fehlende_stammdaten: "Geburtsdatum", "Telefon" ...
+    var fehlendeStammdaten: [String] = []
+    /// Codes der Rechtstexte, denen noch zugestimmt werden muss.
+    var offeneRechtstexte: [String] = []
+    var mandatVorschau: MandatVorschau?
+    /// Gewaehlte Mail-Vorliebe; nil heisst noch nicht gewaehlt, es gilt "wichtige".
+    var mailbenachrichtigung: String?
+    var pushGeraet = false
+    var personen: [OnboardingPerson] = []
+
+    var naechsterPflichtschritt: OnboardingSchritt? { Onboarding.naechsterPflichtschritt(self) }
+}
+
+/// Ein fehlendes Stammdatum fuers Formular: Bezeichnung und die Felder, die es fuellen.
+struct FehlendesStammdatum: Equatable, Sendable {
+    let wort: String
+    let bezeichnung: String
+    let felder: [String]
 }
 
 enum Onboarding {
     static let titel: [OnboardingSchrittKey: String] = [
         .passwort: "Passwort",
         .stammdaten: "Deine Daten",
-        .rechtliches: "Satzung und Datenschutz",
-        .erziehungsberechtigte: "Erziehungsberechtigte",
+        .rechtliches: "Vereinsregeln und Datenschutz",
         .notfallkontakt: "Notfallkontakt",
-        .sepa: "SEPA-Lastschriftmandat",
+        .mandat: "SEPA-Lastschriftmandat",
         .einwilligungen: "Einwilligungen",
         .tennis: "Tennis",
-        .einstellungen: "App-Einstellungen",
+        .einstellungen: "Benachrichtigungen",
     ]
 
-    /// Mit diesem Schritt ist das Konto freigeschaltet; danach ist alles optional.
-    static let letzterPflichtschritt = OnboardingSchrittKey.sepa
+    /// Titel eines Schluessels; unbekannt bleibt der Schluessel selbst.
+    static func titel(_ schluessel: String) -> String {
+        OnboardingSchrittKey(rawValue: schluessel).flatMap { titel[$0] } ?? schluessel
+    }
 
-    /// Was complete_onboarding() in den details als fehlend nennen kann.
-    static let pflichtKeys: [OnboardingSchrittKey] = [
-        .passwort, .stammdaten, .rechtliches, .erziehungsberechtigte, .notfallkontakt, .sepa,
+    /// Die Schritte der Datenbank in ihrer Reihenfolge, mit Titel (onboardingSchritte).
+    static func onboardingSchritte(_ stand: [(schluessel: String, pflicht: Bool, erledigt: Bool)]) -> [OnboardingSchritt] {
+        stand.map { OnboardingSchritt(schluessel: $0.schluessel, pflicht: $0.pflicht, erledigt: $0.erledigt, titel: titel($0.schluessel)) }
+    }
+
+    /// Der erste Schritt mit Pflicht, der nicht erledigt ist, oder nil.
+    static func naechsterPflichtschritt(_ o: MeinOnboarding) -> OnboardingSchritt? {
+        o.schritte.first { $0.pflicht && !$0.erledigt }
+    }
+
+    /// Je Wort aus private.fehlende_stammdaten (FEHLENDE_STAMMDATEN).
+    static let fehlendeStammdatenTexte: [String: (bezeichnung: String, felder: [String])] = [
+        "Geburtsdatum": ("Geburtsdatum", ["geburtsdatum"]),
+        "Geschlecht": ("Geschlecht", ["geschlecht"]),
+        "Straße": ("Straße und Hausnummer", ["strasse"]),
+        "PLZ": ("Postleitzahl", ["plz"]),
+        "Ort": ("Ort", ["ort"]),
+        "Telefon": ("Telefon oder Mobilnummer", ["telefon", "mobil"]),
     ]
 
-    /**
-     * Die Schritte in Reihenfolge (onboardingSchritte). Erziehungsberechtigte
-     * gibt es nur bei Minderjaehrigen; dort ist auch der Notfallkontakt Pflicht.
-     */
-    static func schritte(minderjaehrig: Bool, status: [String: Bool]) -> [OnboardingSchritt] {
-        OnboardingSchrittKey.allCases
-            .filter { minderjaehrig || $0 != .erziehungsberechtigte }
-            .map { key in
-                OnboardingSchritt(
-                    key: key,
-                    titel: titel[key] ?? key.rawValue,
-                    pflicht: [.passwort, .stammdaten, .rechtliches, .sepa].contains(key)
-                        || (minderjaehrig && (key == .erziehungsberechtigte || key == .notfallkontakt)),
-                    erledigt: status[key.rawValue] == true
-                )
+    /// Was an Stammdaten fehlt, mit Bezeichnung. Ein unbekanntes Wort bleibt, ohne Feld.
+    static func fehlendeStammdaten(_ o: MeinOnboarding) -> [FehlendesStammdatum] {
+        o.fehlendeStammdaten.map { wort in
+            let bekannt = fehlendeStammdatenTexte[wort]
+            return FehlendesStammdatum(wort: wort, bezeichnung: bekannt?.bezeichnung ?? wort, felder: bekannt?.felder ?? [])
+        }
+    }
+
+    private static func schrittLesen(_ o: [String: JSONWert]) -> OnboardingSchritt {
+        let schluessel = Leser.text(o["schluessel"])
+        return OnboardingSchritt(schluessel: schluessel, pflicht: Leser.wahr(o["pflicht"]), erledigt: Leser.wahr(o["erledigt"]), titel: titel(schluessel))
+    }
+
+    /// Antwort von mandat_vorschau() (mandatVorschauLesen). Wirft nie.
+    static func mandatVorschauLesen(_ json: JSONWert?) -> MandatVorschau {
+        let o = Leser.objekt(json)
+        return MandatVorschau(
+            moeglich: Leser.wahr(o["moeglich"]),
+            glaeubigerName: Leser.textOderNil(o["glaeubiger_name"]),
+            glaeubigerId: Leser.textOderNil(o["glaeubiger_id"]),
+            inhaber: Leser.text(o["inhaber"]),
+            volljaehrig: Leser.wahr(o["volljaehrig"]),
+            mandatstext: Leser.textOderNil(o["mandatstext"])
+        )
+    }
+
+    /// Antwort von mein_onboarding() (meinOnboardingLesen). Wirft nie.
+    static func meinOnboardingLesen(_ json: JSONWert?) -> MeinOnboarding {
+        let o = Leser.objekt(json)
+        return MeinOnboarding(
+            personId: Leser.text(o["person_id"]),
+            abgeschlossenAm: Leser.textOderNil(o["abgeschlossen_am"]),
+            minderjaehrig: Leser.wahr(o["minderjaehrig"]),
+            schritte: Leser.objektListe(o["schritte"], schrittLesen),
+            fehlendeStammdaten: Leser.textListe(o["fehlende_stammdaten"]),
+            offeneRechtstexte: Leser.textListe(o["offene_rechtstexte"]),
+            mandatVorschau: Leser.objektOderNil(o["mandat_vorschau"]).map { mandatVorschauLesen(.objekt($0)) },
+            mailbenachrichtigung: Leser.textOderNil(o["mailbenachrichtigung"]),
+            pushGeraet: Leser.wahr(o["push_geraet"]),
+            personen: Leser.objektListe(o["personen"]) {
+                OnboardingPerson(id: Leser.text($0["id"]), vorname: Leser.text($0["vorname"]), nachname: Leser.text($0["nachname"]), onboardingOffen: Leser.wahr($0["onboarding_offen"]))
             }
-    }
-
-    /// Der erste offene Pflichtschritt, oder nil, wenn alles Pflichtige erledigt ist.
-    static func naechsterPflichtschritt(minderjaehrig: Bool, status: [String: Bool]) -> OnboardingSchrittKey? {
-        schritte(minderjaehrig: minderjaehrig, status: status).first { $0.pflicht && !$0.erledigt }?.key
-    }
-
-    /**
-     * Der Text des SEPA-Basislastschriftmandats. Wortgleich mit
-     * private.sepa_mandatstext in der Datenbank, die ihn beim Erteilen als
-     * Nachweis speichert.
-     */
-    static func mandatstext(glaeubigerName: String, glaeubigerId: String, referenz: String) -> String {
-        [
-            "SEPA-Lastschriftmandat (SEPA-Basislastschrift)",
-            "",
-            "Zahlungsempfänger: \(glaeubigerName)",
-            "Gläubiger-Identifikationsnummer: \(glaeubigerId)",
-            "Mandatsreferenz: \(referenz)",
-            "Zahlungsart: Wiederkehrende Zahlungen",
-            "",
-            "Ich ermächtige \(glaeubigerName), Zahlungen von meinem Konto mittels Lastschrift einzuziehen. "
-                + "Zugleich weise ich mein Kreditinstitut an, die von \(glaeubigerName) auf mein Konto gezogenen Lastschriften einzulösen.",
-            "",
-            "Hinweis: Ich kann innerhalb von acht Wochen, beginnend mit dem Belastungsdatum, "
-                + "die Erstattung des belasteten Betrages verlangen. Es gelten dabei die mit "
-                + "meinem Kreditinstitut vereinbarten Bedingungen.",
-        ].joined(separator: "\n")
+        )
     }
 }
 

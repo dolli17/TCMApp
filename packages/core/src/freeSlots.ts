@@ -7,7 +7,7 @@
  * einem kommenden Tag ab der Oeffnung. Ein vergangener Tag hat keine Zeilen.
  *
  * Der Status je Platz kommt aus courtStatusAt, frei ist also, was canStartAt
- * erlaubt. Durchgesetzt wird die Regel weiterhin nur in create_booking.
+ * erlaubt. Durchgesetzt wird die Regel weiterhin nur in buchung_anlegen.
  */
 
 import {
@@ -35,7 +35,7 @@ export function freeSlotsOfDay<T extends CourtSlot>(opts: {
   occupied: readonly T[];
   /** Abstand der Zeilen nach der ersten; Vorgabe eine volle Stunde */
   stepMinutes?: number;
-  /** Buchungsvorlauf wie lead_days, siehe canStartAt. */
+  /** Buchungsvorlauf wie buchung.vorlauf_tage, siehe canStartAt. */
   leadDays?: number | undefined;
   now?: Date;
 }): FreeSlotRow<T>[] {
@@ -100,7 +100,7 @@ export function freeGaps(opts: {
   slotMinutes: number;
   durationMinutes: number;
   occupied: readonly OccupiedSlot[];
-  /** Buchungsvorlauf wie lead_days, siehe canStartAt. */
+  /** Buchungsvorlauf wie buchung.vorlauf_tage, siehe canStartAt. */
   leadDays?: number | undefined;
   now?: Date;
 }): FreeGap[] {
@@ -129,8 +129,8 @@ export function freeGaps(opts: {
   for (const l of out) {
     if (imVorlauf(l)) continue;
     const naechste = opts.occupied
-      .filter((b) => b.court_id === opts.courtId && minutesOf(b.starts_at) >= l.until)
-      .map((b) => minutesOf(b.starts_at));
+      .filter((b) => b.platz_id === opts.courtId && minutesOf(b.beginn) >= l.until)
+      .map((b) => minutesOf(b.beginn));
     l.until = Math.min(opts.closingMinutes, ...naechste);
   }
   return out;
@@ -162,12 +162,12 @@ export interface OccupancyLabel {
  * "Platzpflege / Grund" (Kategorie der Sperrung, darunter der Grund, falls es einen gibt).
  */
 export function occupancyLabel(
-  b: CourtSlot & { owner_name?: string | null },
+  b: CourtSlot & { bucher_name?: string | null },
 ): OccupancyLabel {
-  const von = minutesToTime(minutesOf(b.starts_at));
-  const bis = minutesToTime(minutesOf(b.ends_at));
+  const von = minutesToTime(minutesOf(b.beginn));
+  const bis = minutesToTime(minutesOf(b.ende));
   const art = occupancyKind(b);
-  const typ = b.type_name ?? "Spiel";
+  const typ = b.art_name ?? "Spiel";
   const zeit = `${von} bis ${bis} Uhr`;
 
   switch (art) {
@@ -179,7 +179,7 @@ export function occupancyLabel(
         spoken: `${zeit}, ${typ} sucht noch ${b.frei ?? 1} Mitspieler`,
       };
     case "serie": {
-      const name = b.title?.trim() || b.type_name || "Serie";
+      const name = b.titel?.trim() || b.art_name || "Serie";
       return { art, title: name, detail: `bis ${bis}`, spoken: `${zeit}, ${name}` };
     }
     case "gesperrt": {
@@ -190,7 +190,7 @@ export function occupancyLabel(
       };
     }
     default: {
-      const wer = b.owner_name?.trim() || "belegt";
+      const wer = b.bucher_name?.trim() || "belegt";
       return { art, title: wer, detail: typ, spoken: `${zeit}, belegt von ${wer}, ${typ}` };
     }
   }

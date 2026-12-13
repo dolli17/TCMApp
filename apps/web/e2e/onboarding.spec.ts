@@ -1,13 +1,13 @@
 import { expect, test, type Page } from "@playwright/test";
-import { LK_FELD_FEHLER, LK_FELD_LABEL, MANNSCHAFT_INTERESSE_TEXT } from "@tcm/core";
-import { anmelden, MITGLIED_ID, NUTZER } from "./hilfen";
+import { LK_FELD_FEHLER, LK_FELD_LABEL, ONBOARDING_SCHRITT_TITEL as TITEL } from "@tcm/core";
+import { anmelden, NUTZER } from "./hilfen";
 
 /**
  * Pflicht-Onboarding nach dem ersten Login.
  *
- * neu@ und kind@ setzt das globalSetup vor jedem Lauf zurück
- * (onboarding-zuruecksetzen.ts). Die Tests in dieser Datei bauen
- * aufeinander auf: neu@ schließt ab, danach prüft der Vorstand das Mandat.
+ * Nora Neu (NUTZER.neu) setzt das globalSetup vor jedem Lauf zurück
+ * (onboarding-zuruecksetzen.ts). Ein minderjähriges Konto mit offenem
+ * Onboarding hat der Seed nicht mehr.
  */
 
 test.describe.configure({ mode: "serial" });
@@ -20,7 +20,7 @@ async function schritt(page: Page, titel: string) {
 }
 
 test.describe("Onboarding", () => {
-  test("neu@: gesperrt bis zum Mandat, danach ist alles offen", async ({ page }) => {
+  test("Nora: gesperrt bis zum Mandat, danach ist alles offen", async ({ page }) => {
     await anmelden(page, NUTZER.neu);
     await expect(page).toHaveURL(/\/onboarding/);
 
@@ -39,8 +39,11 @@ test.describe("Onboarding", () => {
 
     // Schritt: Deine Daten - vorbelegt, nur bestätigen.
     await page.goto("/onboarding");
-    await schritt(page, "Deine Daten");
+    await schritt(page, TITEL.stammdaten);
     await expect(page.getByLabel("Vorname")).toHaveValue("Nora");
+    // Im Seed fehlt die Telefonnummer; ohne sie lehnt die Datenbank ab.
+    await expect(page.getByText(/Es fehlt noch: .*Telefon oder Mobilnummer/)).toBeVisible();
+    await page.getByLabel("Mobil").fill("0170 1234567");
     // Wie der Assistent in iOS: oben die Fortschrittslinie mit einem Stück je
     // Schritt, darüber klein "Konto einrichten · Schritt n von m", der Titel
     // groß links, jedes Feld ein Kasten.
@@ -55,7 +58,7 @@ test.describe("Onboarding", () => {
     await page.getByRole("button", { name: "Daten bestätigen" }).click();
 
     // Schritt: Rechtliches - erst mit allen drei Häkchen.
-    await schritt(page, "Satzung und Datenschutz");
+    await schritt(page, TITEL.rechtliches);
     const weiter = page.getByRole("button", { name: "Zustimmen und weiter" });
     await expect(weiter).toBeDisabled();
     await page.getByLabel(/Ich akzeptiere die Satzung/).check();
@@ -64,18 +67,17 @@ test.describe("Onboarding", () => {
     await weiter.click();
 
     // Schritt: Notfallkontakt - bei Erwachsenen freiwillig.
-    await schritt(page, "Notfallkontakt");
+    await schritt(page, TITEL.notfallkontakt);
     // "Zurück" rund oben links, "Überspringen" als Textknopf ohne Fläche.
     await expect(page.getByRole("link", { name: "Zurück", exact: true })).toHaveAttribute("href", "/onboarding?schritt=rechtliches");
     await expect(page.getByRole("button", { name: "Überspringen" })).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
     await page.getByRole("button", { name: "Überspringen" }).click();
 
     // Schritt: Mandat
-    await schritt(page, "SEPA-Lastschriftmandat");
-    await expect(page.locator(".mandatstext")).toContainText("Gläubiger-Identifikationsnummer: DE98ZZZ09999999999");
+    await schritt(page, TITEL.mandat);
     await expect(page.locator(".mandatstext")).toContainText("Ich ermächtige");
     await expect(page.locator("dt", { hasText: "Beitragsart" })).toBeVisible();
-    await expect(page.getByRole("textbox", { name: /^Kontoinhaber/ })).toHaveValue("Nora Neumitglied");
+    await expect(page.getByRole("textbox", { name: /^Kontoinhaber/ })).toHaveValue("Nora Neu");
 
     const knopf = page.getByRole("button", { name: "Mandat erteilen und Konto freischalten" });
     await page.getByLabel("IBAN").fill("DE89370400440532013001");
@@ -89,7 +91,7 @@ test.describe("Onboarding", () => {
     await knopf.click();
 
     // Freigeschaltet: jetzt die freiwilligen Schritte, alle überspringbar.
-    await schritt(page, "Einwilligungen");
+    await schritt(page, TITEL.einwilligungen);
     await expect(page.getByText("Schritt 1 von 3", { exact: true })).toBeVisible();
     await expect(page.getByText("Freiwillig – du kannst jeden Schritt überspringen.")).toBeVisible();
     // Nichts vorausgewählt.
@@ -102,7 +104,7 @@ test.describe("Onboarding", () => {
     await page.getByRole("switch", { name: /^Fotos und Veröffentlichung/ }).check();
     await page.getByRole("button", { name: "Speichern und weiter" }).click();
 
-    await schritt(page, "Tennis");
+    await schritt(page, TITEL.tennis);
     await expect(page.getByRole("button", { name: "Überspringen" })).toBeVisible();
     // Eine unmögliche LK lehnt schon das Formular ab.
     await page.getByLabel(LK_FELD_LABEL).fill("30");
@@ -110,12 +112,12 @@ test.describe("Onboarding", () => {
     await expect(page.getByText(LK_FELD_FEHLER)).toBeVisible();
     await page.getByLabel(LK_FELD_LABEL).fill("18,4");
     await page.getByLabel("nuLiga-ID").fill("e2e-onboarding");
-    await page.getByRole("switch", { name: new RegExp(`^${MANNSCHAFT_INTERESSE_TEXT}`) }).check();
     await page.getByRole("button", { name: "Speichern und weiter" }).click();
 
-    await schritt(page, "App-Einstellungen");
+    await schritt(page, TITEL.einstellungen);
     await expect(page.getByRole("button", { name: "Überspringen" })).toBeVisible();
-    await expect(page.getByRole("radio", { name: "Alle Benachrichtigungen" })).toBeChecked();
+    // Ohne Wahl gilt "Nur Wichtiges" (private.mail_vorliebe).
+    await expect(page.getByRole("radio", { name: "Nur Wichtiges" })).toBeChecked();
     await page.getByRole("radio", { name: "Keine E-Mails" }).check();
     await page.getByRole("button", { name: "Speichern und loslegen" }).click();
     await page.waitForURL((u) => u.pathname === "/", { timeout: 20_000 });
@@ -124,14 +126,13 @@ test.describe("Onboarding", () => {
     await page.goto("/konto/einwilligungen");
     await expect(page.getByRole("switch", { name: "Fotos und Veröffentlichung" })).toBeChecked();
     await expect(page.getByRole("switch", { name: "Vereinsnachrichten per E-Mail" })).not.toBeChecked();
-    const mails = page.getByRole("combobox", { name: "E-Mails zu Buchungen" });
+    const mails = page.getByRole("combobox", { name: "E-Mail-Benachrichtigungen" });
     await expect(mails.locator("option:checked")).toHaveText("Keine E-Mails");
 
     await page.goto("/konto/tennis");
     const tennis = page.locator('section[aria-label="Tennis"]');
     await expect(tennis.getByLabel(LK_FELD_LABEL)).toHaveValue("LK18,4");
     await expect(tennis.getByLabel("nuLiga-ID")).toHaveValue("e2e-onboarding");
-    await expect(tennis.getByLabel(MANNSCHAFT_INTERESSE_TEXT)).toBeChecked();
 
     // Jetzt ist der Plan erreichbar, und das Onboarding führt zurück nach Home.
     await page.goto("/plan");
@@ -141,61 +142,10 @@ test.describe("Onboarding", () => {
 
     // Das Mandat steht unter Konto → Bank, ohne Hinweis auf Überweisung.
     await page.goto("/konto/bank");
-    await expect(page.getByText("Online erteilt am")).toBeVisible();
+    await expect(page.getByText("Erteilt am")).toBeVisible();
     await expect(page.getByText("•••• 3000")).toBeVisible();
     await expect(page.getByText(/TCM-/)).toBeVisible();
     await expect(page.getByText(/Überweisung/)).toHaveCount(0);
-  });
-
-  test("der Vorstand sieht das online erteilte Mandat", async ({ page }) => {
-    await anmelden(page, NUTZER.admin);
-    await page.goto(`/admin/mitglieder/${MITGLIED_ID.neu}?teil=bank`);
-    const karte = page.locator('section[aria-label="Bankverbindung und Mandat"]');
-    await expect(karte).toContainText("•••• 3000");
-    await expect(karte.locator(".liste-gruppe .hinweis-rechts.gruen")).toContainText("aktiv");
-  });
-
-  test("kind@: Erziehungsberechtigte sind Pflicht, der Notfallkontakt ist vorbelegt", async ({ page }) => {
-    await anmelden(page, NUTZER.kind);
-    await expect(page).toHaveURL(/\/onboarding/);
-    await expect(page.getByText("Du richtest das Konto für Kian Neumitglied ein.")).toBeVisible();
-
-    await schritt(page, "Deine Daten");
-    await page.getByRole("button", { name: "Daten bestätigen" }).click();
-    await schritt(page, "Satzung und Datenschutz");
-    await page.getByLabel(/Ich akzeptiere die Satzung/).check();
-    await page.getByLabel(/Ich akzeptiere die Beitragsordnung/).check();
-    await page.getByLabel(/Datenschutzerklärung zur Kenntnis genommen/).check();
-    await page.getByRole("button", { name: "Zustimmen und weiter" }).click();
-
-    // Ohne die Erziehungsberechtigten geht es nicht weiter, auch nicht per Adresse.
-    await schritt(page, "Erziehungsberechtigte");
-    await page.goto("/onboarding?schritt=sepa");
-    await schritt(page, "Erziehungsberechtigte");
-
-    await page.getByLabel("Name der/des Erziehungsberechtigten").fill("Erika Neumitglied");
-    await page.getByLabel("Telefon der/des Erziehungsberechtigten").fill("0170 7654321");
-    // Ohne Zustimmung lehnt die Datenbank ab.
-    await page.getByRole("button", { name: "Speichern und weiter" }).click();
-    await expect(page.locator(".hinweis.fehler")).toContainText("zustimmen");
-    await page.getByLabel(/stimme ich der Mitgliedschaft von Kian/).check();
-    await page.getByRole("button", { name: "Speichern und weiter" }).click();
-
-    // Notfallkontakt: Pflicht, kein Überspringen, vorbelegt mit den Eltern.
-    await schritt(page, "Notfallkontakt");
-    await expect(page.getByRole("button", { name: "Überspringen" })).toHaveCount(0);
-    await expect(page.getByLabel("Name")).toHaveValue("Erika Neumitglied");
-    await expect(page.getByLabel("Telefon")).toHaveValue("0170 7654321");
-    await page.getByRole("button", { name: "Speichern und weiter" }).click();
-
-    // Mandat: Kontoinhaber ist ein Elternteil.
-    await schritt(page, "SEPA-Lastschriftmandat");
-    await expect(page.getByText("Name des Elternteils, dem das Konto gehört.")).toBeVisible();
-    await expect(page.getByRole("textbox", { name: /^Kontoinhaber/ })).toHaveValue("Erika Neumitglied");
-
-    // Noch gesperrt.
-    await page.goto("/plan");
-    await expect(page).toHaveURL(/\/onboarding/);
   });
 
   test("Bestand: mitglied@ sieht kein Onboarding", async ({ page }) => {

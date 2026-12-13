@@ -1,0 +1,55 @@
+[
+  {
+    "name": "eigener Termin ohne Namen",
+    "input": {
+      "t": {
+        "person": {
+          "id": "e",
+          "vorname": "Eva",
+          "selbst": true
+        },
+        "auch": []
+      }
+    },
+    "output": null
+  },
+  {
+    "name": "Termin eines Kindes",
+    "input": {
+      "t": {
+        "person": {
+          "id": "k",
+          "vorname": "Kai",
+          "selbst": false
+        },
+        "auch": []
+      }
+    },
+    "output": "Kai"
+  },
+  {
+    "name": "geteilt mit zwei Kindern",
+    "input": {
+      "t": {
+        "person": {
+          "id": "e",
+          "vorname": "Eva",
+          "selbst": true
+        },
+        "auch": [
+          {
+            "id": "k",
+            "vorname": "Kai",
+            "selbst": false
+          },
+          {
+            "id": "l",
+            "vorname": "Lina",
+            "selbst": false
+          }
+        ]
+      }
+    },
+    "output": "Kai, Lina"
+  }
+]

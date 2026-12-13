@@ -74,7 +74,7 @@ extension DatumKachel {
     /// Wochentag und Tag ("DO", "19") in Berliner Zeit.
     static func wochentag(_ iso: String) -> (oben: String, tag: String) {
         guard let d = Zeit.datum(iso) else { return ("", "") }
-        return (Zeit.kurzerWochentag(d).uppercased(), HomeLogik.datumKachel(startsAt: iso).tag)
+        return (Zeit.kurzerWochentag(d).uppercased(), HomeLogik.datumKachel(beginn: iso).tag)
     }
 }
 

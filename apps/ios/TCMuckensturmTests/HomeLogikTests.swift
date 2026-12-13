@@ -7,8 +7,8 @@ final class HomeLogikTests: XCTestCase {
 
     private func buchung(players: [String?]?, owner: String? = "Max", bucher: Bool? = nil) throws -> MeineBuchung {
         let json: [String: Any?] = [
-            "booking_id": "b1", "starts_at": "2026-09-28T15:00:00Z", "ends_at": "2026-09-28T16:00:00Z",
-            "court_name": "Platz 3", "owner_name": owner, "bin_bucher": bucher, "players": players,
+            "belegung_id": "b1", "beginn": "2026-09-28T15:00:00Z", "ende": "2026-09-28T16:00:00Z",
+            "platz_name": "Platz 3", "bucher_name": owner, "bin_bucher": bucher, "spieler": players,
         ]
         let daten = try JSONSerialization.data(withJSONObject: json.mapValues { $0 ?? NSNull() })
         return try JSONDecoder().decode(MeineBuchung.self, from: daten)
@@ -45,11 +45,11 @@ final class HomeLogikTests: XCTestCase {
         XCTAssertEqual(HomeLogik.initialen(name: "Jonas"), "J")
         XCTAssertEqual(HomeLogik.initialen(name: "Anna Lena Weber"), "AW")
         // 15:00 UTC ist im September 17:00 in Berlin, am selben Tag
-        let k = HomeLogik.datumKachel(startsAt: "2026-09-28T15:00:00Z")
+        let k = HomeLogik.datumKachel(beginn: "2026-09-28T15:00:00Z")
         XCTAssertEqual(k.monat, "SEP")
         XCTAssertEqual(k.tag, "28")
         // Kurz vor Mitternacht UTC ist in Berlin schon der naechste Tag
-        XCTAssertEqual(HomeLogik.datumKachel(startsAt: "2026-11-30T23:30:00Z").tag, "01")
+        XCTAssertEqual(HomeLogik.datumKachel(beginn: "2026-11-30T23:30:00Z").tag, "01")
         XCTAssertEqual(HomeLogik.uhrzeit(t), "17:00")
         // Termin 15:00-16:00 UTC: vorher und nachher nil, zur Haelfte 0,5
         XCTAssertNil(HomeLogik.fortschritt(t, jetzt: Zeit.datum("2026-09-28T14:59:00Z")!))
@@ -59,11 +59,11 @@ final class HomeLogikTests: XCTestCase {
 
     func testJetztFrei() throws {
         let belegung = try JSONDecoder().decode([TagesBelegung].self, from: Data("""
-        [{"booking_id":"x","court_id":"c1","starts_at":"2026-09-28T14:00:00Z","ends_at":"2026-09-28T15:00:00Z","kind":"booking"}]
+        [{"belegung_id":"x","platz_id":"c1","beginn":"2026-09-28T14:00:00Z","ende":"2026-09-28T15:00:00Z","sorte":"buchung"}]
         """.utf8))
         let plaetze = try JSONDecoder().decode([AktiverPlatz].self, from: Data(#"[{"id":"c1","name":"Platz 1"},{"id":"c2","name":"Platz 2"}]"#.utf8))
-        let einstellungen = try JSONDecoder().decode(Buchungseinstellungen.self, from: Data(
-            #"{"opening_time":"08:00:00","closing_time":"21:00:00","slot_minutes":30,"lead_days":7}"#.utf8
+        let einstellungen = try JSONDecoder().decode(Buchungsregeln.self, from: Data(
+            #"{"oeffnung":"08:00:00","schluss":"21:00:00","raster_minuten":30,"vorlauf_tage":7}"#.utf8
         ))
         let d = FreiDaten(heute: "2026-09-28", plaetze: plaetze, belegung: belegung, einstellungen: einstellungen, dauer: 60)
         let karten = HomeLogik.jetztFreiKarten(d, jetzt: jetzt)
@@ -81,7 +81,7 @@ final class HomeLogikTests: XCTestCase {
         XCTAssertEqual(HomeLogik.glockenLabel(2), "Benachrichtigungen, 2 ungelesen")
 
         let liste = try JSONDecoder().decode([Benachrichtigung].self, from: Data("""
-        [{"id":"n1","title":"Storniert","body":"Platz 1 um 17 Uhr","created_at":"2026-09-28T11:55:00Z","read_at":null}]
+        [{"id":"n1","art":"buchung_storniert","gruppe":"buchung","titel":"Storniert","text":"Platz 1 um 17 Uhr","angelegt_am":"2026-09-28T11:55:00Z","gelesen_am":null}]
         """.utf8))
         XCTAssertEqual(HomeLogik.nachrichtLabel(liste[0], neu: true, jetzt: jetzt), "Neu: Storniert. Platz 1 um 17 Uhr. vor 5 Min.")
         XCTAssertTrue(HomeLogik.zeigeAlleGelesen(liste, alleGesehen: false))

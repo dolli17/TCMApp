@@ -172,6 +172,11 @@ body:has(.neu) { background: var(--bg); font-family: var(--font-text); }
 }
 @media (min-width: 768px) { .termin-zeit { font-size: 32px; } }
 .termin-art { font-size: 15px; color: var(--ink-2); }
+/* Termin eines Vertretenen (Teil 21, W13): sein Name über der Zeit */
+.termin-fuer {
+  align-self: flex-start; padding: 2px 10px; border-radius: 99px; background: var(--surf);
+  color: var(--blue-ink); font-family: var(--font-display); font-size: 13px; font-weight: 600;
+}
 @media (min-width: 768px) { .termin-art { font-size: 16px; } }
 .termin-karte .pfeil { color: var(--blue-ink); flex: 0 0 auto; }
 .termin-fortschritt {
@@ -1994,6 +1999,10 @@ dialog.fenster.blatt-neu .serien-daten, .serien-daten { margin: 0 0 12px; displa
 .tn-liste .tn-bearbeiten .klein-zahl { width: 50px; }
 .tn-liste .tn-geld { display: flex; align-items: center; gap: 10px; }
 .tn-liste .tn-da { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; color: var(--ink-2); }
+.tn-liste .tn-da { gap: 6px; }
+.tn-liste .tn-da label { display: inline-flex; align-items: center; gap: 4px; }
+/* Stunden je Teilnahme beim Arbeitseinsatz (10.12.2026), Feld wie beim Bearbeiten */
+.tn-liste .tn-da .klein-zahl { width: 56px; height: 34px; text-align: right; font-variant-numeric: tabular-nums; }
 .tn-liste li.abgemeldet :is(.tn-name, .tn-mit), .tn-liste li.abgemeldet :is(.tn-name, .tn-mit) * { color: var(--muted); }
 .tn-liste .zeilen-knoepfe { display: flex; gap: 6px; justify-content: flex-end; }
 .mehr-menue { position: relative; }
@@ -2245,8 +2254,8 @@ dialog.fenster.blatt-neu .serien-daten, .serien-daten { margin: 0 0 12px; displa
   .profil-inhalt .karte.einstellungen .formraster > label { grid-column: span 6; display: flex !important; flex-direction: column; gap: 2px; min-height: 0 !important; padding: 10px 16px !important; border: 1px solid var(--line-2) !important; border-radius: 14px !important; background: var(--surf) !important; }
   .profil-inhalt .karte.einstellungen .formraster > label::before { content: none !important; }
   .profil-inhalt .karte.einstellungen .formraster > label.halb { grid-column: span 3; }
-  .profil-inhalt .karte.einstellungen .formraster > label:has(input[name="wert:postcode"]) { grid-column: span 2; }
-  .profil-inhalt .karte.einstellungen .formraster > label:has(input[name="wert:city"]) { grid-column: span 4; }
+  .profil-inhalt .karte.einstellungen .formraster > label:has(input[name="wert:plz"]) { grid-column: span 2; }
+  .profil-inhalt .karte.einstellungen .formraster > label:has(input[name="wert:ort"]) { grid-column: span 4; }
   .profil-inhalt .karte.einstellungen .formraster > label > span:first-child { width: auto !important; font-size: 12px !important; color: var(--ink-2) !important; }
   .profil-inhalt .karte.einstellungen .formraster > label :is(input:not([type="checkbox"], [type="radio"], [type="hidden"]), select) { width: 100% !important; height: 26px !important; padding: 0 !important; border: 0 !important; background: none !important; box-shadow: none !important; text-align: left !important; font-size: 16px !important; color: var(--ink) !important; }
   .profil-inhalt .karte.einstellungen .formraster > label.schalter-zeile { flex-direction: row; align-items: center; justify-content: space-between; }
@@ -2262,14 +2271,20 @@ dialog.fenster.blatt-neu .serien-daten, .serien-daten { margin: 0 0 12px; displa
 @media (min-width: 1024px) {
   .profil-inhalt .karte.einstellungen .formraster > label > span:first-child { text-align: left !important; align-self: stretch !important; margin: 0 !important; }
   .profil-inhalt .karte.einstellungen .formraster > label { justify-content: center; min-height: 62px !important; align-items: stretch !important; }
-  .profil-inhalt .karte.einstellungen .formraster > label:is(:has(input[name="wert:phone"]), :has(input[name="wert:mobile"])) { grid-column: span 3; }
+  .profil-inhalt .karte.einstellungen .formraster > label:is(:has(input[name="wert:telefon"]), :has(input[name="wert:mobil"])) { grid-column: span 3; }
 }
 .konto-segmente { flex: none !important; width: auto !important; }
+/* Konto: Umschalter am Telefon oben auf der Seite (lib/person.ts). Am
+   Rechner steht er in der Seitenleiste, hier also nur bis 767 px. */
+.konto-uebersicht .konto-umschalter { margin: 0 0 16px; }
+@media (min-width: 768px) {
+  .konto-uebersicht .konto-umschalter { display: none; }
+}
 /* Abrechnung (Board Konto Abrechnung) */
 .abr-raster { display: flex; flex-direction: column; gap: 20px; }
 .abr-links { display: flex; flex-direction: column; gap: 16px; }
 .abr-mandat { display: flex; align-items: center; gap: 14px; padding: 16px 20px; border: 1px solid var(--line); border-radius: 20px; background: var(--surf); color: inherit; text-decoration: none; }
-.abr-mandat:hover { background: var(--surf-2); }
+a.abr-mandat:hover { background: var(--surf-2); }
 .abr-mandat svg { width: 22px; height: 22px; color: var(--ink-2); flex: none; }
 .abr-mandat span:not(.pfeil) { flex: 1; display: flex; flex-direction: column; }
 .abr-mandat b { font-size: 15px; color: var(--ink); }
@@ -2445,6 +2460,10 @@ dialog.fenster.blatt-neu .serien-daten, .serien-daten { margin: 0 0 12px; displa
 .ad-einsaetze { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
 .ad-einsaetze > li { display: flex; flex-direction: column; gap: 16px; padding: 18px 20px; border: 1px solid var(--line); border-radius: 22px; background: var(--surf); }
 .ad-einsaetze > li.deins { border-color: #E8C547; background: #FFFBEA; }
+/* Im Dunkeln stünde helle Schrift auf dem hellen Gelb (axe, color-contrast):
+   dort der Gold-Ton der Tokens. */
+@media (prefers-color-scheme: dark) { :root:not([data-theme="hell"]) .ad-einsaetze > li.deins { border-color: var(--gold-line); background: var(--gold-soft); } }
+:root[data-theme="dunkel"] .ad-einsaetze > li.deins { border-color: var(--gold-line); background: var(--gold-soft); }
 .ad-einsatz-kopf { display: flex; align-items: center; gap: 14px; color: inherit; text-decoration: none; }
 .ad-einsatz-kopf .titel, .ad-vergangen .titel { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .ad-einsatz-kopf .titel b { font-family: var(--font-display); font-size: 18px; color: var(--ink); }
@@ -2506,3 +2525,50 @@ dialog.fenster.blatt-neu .kreis.frei .avatar.leer { font-size: 20px; font-weight
 .sperr-knoepfe { display: flex; gap: 8px; flex-shrink: 0; }
 .fz-stapel-erfolg { margin: 12px 18px 0; }
 .fz-weiter .fz-hinweis { margin: 0; font-size: 13px; color: var(--muted); }
+
+/* --- Rahmen: Umschalter und Hinweis „Du handelst für …“ (lib/person.ts) -----
+   Umschalter: Aufklappmenü wie .filter-menue, in der Seitenleiste über dem
+   Eintrag „Konto“, am Telefon oben auf der Seite „Konto“. Die gewählte
+   Person steht im Knopf, darin die Personen als Zeilen mit Häkchen; Personen,
+   für die man nur zahlt, unter der Zwischenzeile „Nur Abrechnung“.
+   Hinweis: schmale Kapsel in blueSoft über dem Inhalt, rechts der Weg zurück.
+   Lässt rechts Platz für die Glocke. */
+.person-umschalter { position: relative; margin: 4px 0; }
+.person-umschalter > summary {
+  list-style: none; display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 8px 12px;
+  border: 1px solid var(--line); border-radius: 14px; background: var(--surf); cursor: pointer;
+  font-family: var(--font-text); color: var(--ink);
+}
+.person-umschalter > summary::-webkit-details-marker { display: none; }
+/* Der allgemeine Pfeil aus ios-stil-reste.css (details > summary::after) käme zum eigenen dazu */
+.person-umschalter > summary::after { content: none !important; }
+.person-umschalter > summary:hover { background: var(--surf-2); }
+.person-umschalter > summary > svg { width: 14px; height: 14px; flex: none; color: var(--ink-2); }
+.person-umschalter[open] > summary { border-color: var(--blue); }
+.person-umschalter .umschalter-wer { display: grid; flex: 1; min-width: 0; gap: 1px; font-size: 15px; font-weight: 600; }
+.person-umschalter .umschalter-wer small { font-size: 12px; font-weight: 500; color: var(--muted); }
+.person-umschalter .umschalter-wer .knopf-inhalt { justify-items: start; }
+.person-umschalter .umschalter-liste {
+  position: absolute; z-index: 30; top: calc(100% + 6px); left: 0; right: 0; min-width: 216px; padding: 6px 0;
+  border: 1px solid var(--line); border-radius: 16px; background: var(--surf); box-shadow: 0 18px 40px rgba(15, 23, 42, .14);
+}
+.person-umschalter ul { list-style: none; margin: 0; padding: 0; }
+.person-umschalter li > button {
+  display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 8px 16px;
+  border: 0; background: none; text-align: left; cursor: pointer;
+  font: inherit; font-size: 15px; color: var(--ink);
+}
+.person-umschalter li > button > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.person-umschalter li > button:hover { background: var(--surf-2); }
+.person-umschalter li > button[aria-current="true"] { color: var(--blue-ink); font-weight: 600; }
+.person-umschalter li > button svg { width: 18px; height: 18px; flex: none; color: var(--blue-ink); }
+.person-umschalter .umschalter-zwischen {
+  margin: 6px 0 0; padding: 10px 16px 4px; border-top: 1px solid var(--line);
+  font-size: 12px; font-weight: 600; color: var(--muted);
+}
+.handeln-hinweis {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  margin: 0 64px 16px 0; padding: 8px 8px 8px 16px; border-radius: 999px;
+  background: var(--blue-soft); color: var(--blue-ink); font-size: 15px; font-weight: 600;
+}
+.handeln-hinweis .knopf { flex: none; }

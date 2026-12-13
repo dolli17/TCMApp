@@ -2,25 +2,24 @@
 
 import { useState } from "react";
 import { FensterKnopf } from "@/components/FensterKnopf";
-import { ForderungAnlegen, type MitgliedWahl } from "@/components/ForderungAnlegen";
+import { ForderungAnlegen, type PersonWahl } from "@/components/ForderungAnlegen";
 import { Listenzeile } from "@/components/Listenzeile";
 
 /**
- * „Von Hand“ als Zeile unter den Quellen von Forderungen und, mit `alsKnopf`,
- * als zweiter Knopf im Kopf der Finanzen (TCM-67). Der gelbe Knopf im Kopf
- * gehört dem nächsten Schritt (U50); dieser hier ist der leise daneben.
+ * „Von Hand“ als Zeile und, mit `alsKnopf`, als Knopf im Kopf der Finanzen
+ * (TCM-67).
  */
 export function ForderungVonHand({
-  mitglieder,
+  personen,
   alsKnopf = false,
   anfangsOffen = false,
   vorwahl,
 }: {
-  mitglieder: MitgliedWahl[];
+  personen: PersonWahl[];
   alsKnopf?: boolean;
-  /** Beim Laden schon offen (?neu=1 aus Eingang oder Mitgliedsseite) */
+  /** Beim Laden schon offen (?neu=1 aus Eingang oder Akte der Person) */
   anfangsOffen?: boolean;
-  /** Das Mitglied steht schon im Feld (?mitglied=…) */
+  /** Die Person steht schon im Feld (?person=…) */
   vorwahl?: string;
 }) {
   const [offen, setOffen] = useState(anfangsOffen);
@@ -34,13 +33,13 @@ export function ForderungVonHand({
       ) : (
         <Listenzeile
           titel="Forderung anlegen"
-          kontext="Von Hand · etwa Schlüssel, Pfand oder eine Nachberechnung"
+          kontext="Von Hand · etwa ein Schlüssel oder eine Nachberechnung"
           onClick={() => setOffen(true)}
         />
       )}
       {offen && (
         <FensterKnopf titel="Forderung von Hand" offen onSchliessen={() => setOffen(false)}>
-          <ForderungAnlegen mitglieder={mitglieder} vorwahl={vorwahl} />
+          <ForderungAnlegen personen={personen} vorwahl={vorwahl} />
         </FensterKnopf>
       )}
     </>

@@ -1,7 +1,9 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { translateDbError } from "@tcm/core";
+import { translateDbError, type Database } from "@tcm/core";
+
+type Belegungssorte = Database["public"]["Enums"]["belegungssorte"];
 import { createServerSupabase } from "@/lib/supabase/server";
 
 export interface AktionsErgebnis {
@@ -10,13 +12,13 @@ export interface AktionsErgebnis {
 }
 
 /**
- * Alles Schreibende an Plaetzen und Buchungsarten laeuft ueber RPCs.
+ * Alles Schreibende an Plaetzen und Belegungsarten laeuft ueber RPCs.
  *
- * Auf courts und booking_types gibt es nur "grant select" - auch fuer Admins.
- * Die *_admin_all-Policies erlauben zwar jede Zeile, aber ohne Tabellenrecht
- * kommt die Anweisung gar nicht erst bis zur Policy. Ein direktes
- * supabase.from("courts").update(...) scheitert deshalb still an der
- * Berechtigung, nicht an der Regel.
+ * Auf plaetze, belegungsarten und belegungen gibt es nur "grant select" -
+ * auch fuer volle Rechte. Ein direktes supabase.from("plaetze").update(...)
+ * scheitert deshalb an der Berechtigung, nicht an der Regel.
+ *
+ * Verwaltung: createServerSupabase() ohne den Kopf x-tcm-person.
  */
 
 function frisch() {
@@ -33,14 +35,13 @@ export async function platzSpeichern(daten: {
 }): Promise<AktionsErgebnis> {
   const supabase = await createServerSupabase();
 
-  const { error } = await supabase.rpc("upsert_court", {
+  const { error } = await supabase.rpc("platz_speichern", {
     // Beim Anlegen gibt es noch keine Id. Der generierte Typ kennt nur string,
     // die Funktion selbst nimmt null als "neu anlegen" - deshalb hier explizit.
     p_id: daten.id as string,
     p_name: daten.name,
-    p_short_name: daten.kurzname,
-    p_subline: daten.zusatz,
-    p_position: undefined,
+    p_kurzname: daten.kurzname,
+    p_zusatz: daten.zusatz,
   });
 
   if (error) return { ok: false, meldung: translateDbError(error) };
@@ -52,9 +53,9 @@ export async function platzSpeichern(daten: {
 export async function platzUmschalten(id: string, aktiv: boolean): Promise<AktionsErgebnis> {
   const supabase = await createServerSupabase();
 
-  const { data, error } = await supabase.rpc("set_court_active", {
+  const { data, error } = await supabase.rpc("platz_aktiv_setzen", {
     p_id: id,
-    p_active: aktiv,
+    p_aktiv: aktiv,
   });
 
   if (error) return { ok: false, meldung: translateDbError(error) };
@@ -64,7 +65,7 @@ export async function platzUmschalten(id: string, aktiv: boolean): Promise<Aktio
   // Die RPC gibt zurueck, wie viele kuenftige Buchungen auf dem Platz haengen.
   // Sie werden bewusst nicht mitstorniert - der Vorstand soll sie sehen und
   // selbst entscheiden, statt zwanzig Leuten wortlos den Platz zu nehmen.
-  const offen = typeof data === "number" ? data : 0;
+  const offen: number = typeof data === "number" ? data : 0;
   if (!aktiv && offen > 0) {
     return {
       ok: true,
@@ -79,7 +80,7 @@ export async function platzUmschalten(id: string, aktiv: boolean): Promise<Aktio
 export async function plaetzeSortieren(ids: string[]): Promise<AktionsErgebnis> {
   const supabase = await createServerSupabase();
 
-  const { error } = await supabase.rpc("reorder_courts", { p_ids: ids });
+  const { error } = await supabase.rpc("plaetze_sortieren", { p_ids: ids });
   if (error) return { ok: false, meldung: translateDbError(error) };
 
   frisch();
@@ -87,9 +88,9 @@ export async function plaetzeSortieren(ids: string[]): Promise<AktionsErgebnis> 
 }
 
 export async function buchungsartSpeichern(daten: {
-  code: string;
+  schluessel: string;
   name: string;
-  art: "booking" | "blocking";
+  sorte: Belegungssorte;
   dauer: number;
   minSpieler: number;
   maxSpieler: number;
@@ -99,17 +100,16 @@ export async function buchungsartSpeichern(daten: {
 }): Promise<AktionsErgebnis> {
   const supabase = await createServerSupabase();
 
-  const { error } = await supabase.rpc("upsert_booking_type", {
-    p_code: daten.code,
+  const { error } = await supabase.rpc("belegungsart_speichern", {
+    p_schluessel: daten.schluessel,
     p_name: daten.name,
-    p_applies_to: daten.art,
-    p_duration_minutes: daten.dauer,
-    p_min_players: daten.minSpieler,
-    p_max_players: daten.maxSpieler,
-    p_requires_partner: daten.brauchtPartner,
-    p_counts_towards_quota: daten.zaehltAufKontingent,
-    p_active: daten.aktiv,
-    p_sort_order: undefined,
+    p_sorte: daten.sorte,
+    p_dauer_minuten: daten.dauer,
+    p_min_spieler: daten.minSpieler,
+    p_max_spieler: daten.maxSpieler,
+    p_mitspieler_pflicht: daten.brauchtPartner,
+    p_zaehlt_kontingent: daten.zaehltAufKontingent,
+    p_aktiv: daten.aktiv,
   });
 
   if (error) return { ok: false, meldung: translateDbError(error) };
@@ -129,19 +129,19 @@ export async function sperren(daten: {
   platzIds: string[];
   von: string;
   bis: string;
-  artCode: string;
+  artSchluessel: string;
   grund: string;
   verdraengen: boolean;
 }): Promise<AktionsErgebnis & { kollisionen?: number }> {
   const supabase = await createServerSupabase();
 
-  const { data, error } = await supabase.rpc("create_blocking", {
-    p_court_ids: daten.platzIds,
+  const { data, error } = await supabase.rpc("sperrung_anlegen", {
+    p_plaetze: daten.platzIds,
     p_von: daten.von,
     p_bis: daten.bis,
-    p_type_code: daten.artCode,
-    p_title: daten.grund,
-    p_force: daten.verdraengen,
+    p_art: daten.artSchluessel,
+    p_titel: daten.grund,
+    p_verdraengen: daten.verdraengen,
   });
 
   if (error) {
@@ -158,8 +158,8 @@ export async function sperren(daten: {
 
   frisch();
   const zeile = (data ?? [])[0];
-  const angelegt = zeile?.created_count ?? 0;
-  const verdraengt = zeile?.displaced_count ?? 0;
+  const angelegt = zeile?.angelegt ?? 0;
+  const verdraengt = zeile?.verdraengt ?? 0;
 
   return {
     ok: true,
@@ -170,20 +170,17 @@ export async function sperren(daten: {
   };
 }
 
-export async function serieBeenden(seriesId: string): Promise<AktionsErgebnis> {
+export async function serieBeenden(serieId: string): Promise<AktionsErgebnis> {
   const supabase = await createServerSupabase();
 
-  const { data, error } = await supabase.rpc("end_series", {
-    p_series_id: seriesId,
-    p_ab: undefined,
-  });
+  const { data, error } = await supabase.rpc("serie_beenden", { p_id: serieId });
 
   if (error) return { ok: false, meldung: translateDbError(error) };
 
   revalidatePath("/admin/plaetze");
   revalidatePath("/plan");
 
-  const weg = typeof data === "number" ? data : 0;
+  const weg: number = typeof data === "number" ? data : 0;
   return {
     ok: true,
     meldung:
@@ -200,22 +197,22 @@ export async function serieBeenden(seriesId: string): Promise<AktionsErgebnis> {
  * sobald fremde Buchungen in der neuen Lage liegen, und nennt ihre Zahl.
  */
 export async function serieAendern(daten: {
-  seriesId: string;
-  startTime: string;
-  endTime: string;
+  serieId: string;
+  beginn: string;
+  ende: string;
   titel: string;
-  validTo: string | null;
+  gueltigBis: string | null;
   verdraengen: boolean;
 }): Promise<AktionsErgebnis & { kollisionen?: number }> {
   const supabase = await createServerSupabase();
 
-  const { data, error } = await supabase.rpc("update_series", {
-    p_series_id: daten.seriesId,
-    p_start_time: daten.startTime,
-    p_end_time: daten.endTime,
-    p_title: daten.titel,
-    p_valid_to: daten.validTo ?? undefined,
-    p_displace: daten.verdraengen,
+  const { data, error } = await supabase.rpc("serie_aendern", {
+    p_id: daten.serieId,
+    p_beginn: daten.beginn,
+    p_ende: daten.ende,
+    p_titel: daten.titel,
+    p_gueltig_bis: daten.gueltigBis ?? undefined,
+    p_verdraengen: daten.verdraengen,
   });
 
   if (error) {
@@ -230,8 +227,8 @@ export async function serieAendern(daten: {
   revalidatePath("/plan");
 
   const zeile = (data ?? [])[0];
-  const neu = zeile?.created_count ?? 0;
-  const verdraengt = zeile?.displaced_count ?? 0;
+  const neu = zeile?.angelegt ?? 0;
+  const verdraengt = zeile?.verdraengt ?? 0;
 
   return {
     ok: true,
@@ -251,38 +248,33 @@ export async function serieAendern(daten: {
 // beieinander.
 // ---------------------------------------------------------------------------
 
-export interface Kollision {
-  starts_at: string;
-  ends_at: string;
-  conflict_booking_id: string | null;
-  conflict_member_name: string | null;
-  conflict_kind: string | null;
-}
+/** Ein Termin aus serie_vorschau; belegung_id ist gesetzt, wenn dort schon etwas liegt. */
+export type Kollision = Database["public"]["Functions"]["serie_vorschau"]["Returns"][number];
 
 /**
  * Vorschau: reine Leseoperation. Aendert nichts, auch nicht bei Konflikten.
  */
 export async function serieVorschau(daten: {
-  courtId: string;
-  weekday: number;
-  startTime: string;
-  endTime: string;
-  validFrom: string;
-  validTo: string;
+  platzId: string;
+  wochentag: number;
+  beginn: string;
+  ende: string;
+  gueltigAb: string;
+  gueltigBis: string;
 }): Promise<{ ok: boolean; meldung?: string; termine: Kollision[] }> {
   const supabase = await createServerSupabase();
 
-  const { data, error } = await supabase.rpc("preview_series", {
-    p_court_id: daten.courtId,
-    p_weekday: daten.weekday,
-    p_start_time: daten.startTime,
-    p_end_time: daten.endTime,
-    p_valid_from: daten.validFrom,
-    p_valid_to: daten.validTo,
+  const { data, error } = await supabase.rpc("serie_vorschau", {
+    p_platz: daten.platzId,
+    p_wochentag: daten.wochentag,
+    p_beginn: daten.beginn,
+    p_ende: daten.ende,
+    p_gueltig_ab: daten.gueltigAb,
+    p_gueltig_bis: daten.gueltigBis,
   });
 
   if (error) return { ok: false, meldung: translateDbError(error), termine: [] };
-  return { ok: true, termine: (data ?? []) as Kollision[] };
+  return { ok: true, termine: data ?? [] };
 }
 
 /**
@@ -290,28 +282,28 @@ export async function serieVorschau(daten: {
  * der Admin muss das Verdraengen also ausdruecklich bestaetigen.
  */
 export async function serieAnlegen(daten: {
-  courtId: string;
-  bookingTypeCode: string;
-  weekday: number;
-  startTime: string;
-  endTime: string;
-  validFrom: string;
-  validTo: string;
-  title: string;
+  platzId: string;
+  artSchluessel: string;
+  wochentag: number;
+  beginn: string;
+  ende: string;
+  gueltigAb: string;
+  gueltigBis: string;
+  titel: string;
   verdraengen: boolean;
 }) {
   const supabase = await createServerSupabase();
 
-  const { data, error } = await supabase.rpc("create_series", {
-    p_court_id: daten.courtId,
-    p_booking_type_code: daten.bookingTypeCode,
-    p_weekday: daten.weekday,
-    p_start_time: daten.startTime,
-    p_end_time: daten.endTime,
-    p_valid_from: daten.validFrom,
-    p_valid_to: daten.validTo,
-    p_title: daten.title,
-    p_displace: daten.verdraengen,
+  const { data, error } = await supabase.rpc("serie_anlegen", {
+    p_platz: daten.platzId,
+    p_art: daten.artSchluessel,
+    p_wochentag: daten.wochentag,
+    p_beginn: daten.beginn,
+    p_ende: daten.ende,
+    p_gueltig_ab: daten.gueltigAb,
+    p_gueltig_bis: daten.gueltigBis,
+    p_titel: daten.titel,
+    p_verdraengen: daten.verdraengen,
   });
 
   if (error) return { ok: false, meldung: translateDbError(error) };
@@ -323,9 +315,9 @@ export async function serieAnlegen(daten: {
   return {
     ok: true,
     meldung:
-      `Serie angelegt: ${zeile?.created_count ?? 0} Termine` +
-      (zeile?.displaced_count
-        ? `, ${zeile.displaced_count} bestehende Buchungen verdrängt und die Betroffenen benachrichtigt.`
+      `Serie angelegt: ${zeile?.angelegt ?? 0} Termine` +
+      (zeile?.verdraengt
+        ? `, ${zeile.verdraengt} bestehende Buchungen verdrängt und die Betroffenen benachrichtigt.`
         : "."),
   };
 }
@@ -336,14 +328,14 @@ export async function serieAnlegen(daten: {
 
 /**
  * Eine Sperrung über mehrere Plätze aufheben. Jeder Platz ist eine eigene
- * Buchung; cancel_booking wie beim Aufheben im Plan, nacheinander. Scheitert
+ * Belegung; sperrung_aufheben wie beim Aufheben im Plan, nacheinander. Scheitert
  * eine, sagt die Meldung, wie viele schon aufgehoben sind.
  */
 export async function sperrungenAufheben(ids: string[]): Promise<AktionsErgebnis> {
   const supabase = await createServerSupabase();
   let fertig = 0;
   for (const id of ids) {
-    const { error } = await supabase.rpc("cancel_booking", { p_booking_id: id });
+    const { error } = await supabase.rpc("sperrung_aufheben", { p_id: id });
     if (error) {
       revalidatePath("/admin/plaetze");
       revalidatePath("/plan");

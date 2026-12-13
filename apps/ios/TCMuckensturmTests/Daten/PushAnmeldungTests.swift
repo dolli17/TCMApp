@@ -57,7 +57,7 @@ final class PushAnmeldungTests: XCTestCase {
 
     override func setUp() async throws {
         a = Attrappe()
-        a.setze("push_token_aktiv", json: "true")
+        a.setze("push_geraet_aktiv", json: "true")
         geraet = Testgeraet()
         UserDefaults().removePersistentDomain(forName: suite)
         speicher = UserDefaults(suiteName: suite)
@@ -92,13 +92,13 @@ final class PushAnmeldungTests: XCTestCase {
         XCTAssertEqual(r, .erfolg("Benachrichtigungen sind eingeschaltet."))
         XCTAssertEqual(geraet.gefragt, 1)
         XCTAssertEqual(
-            a.letzte("register_push_token") as? [String: String],
-            ["p_token": "ab01ff", "p_platform": "ios", "p_device_name": "Testgerät", "p_provider": "apns"]
+            a.letzte("push_geraet_anmelden") as? [String: String],
+            ["p_token": "ab01ff", "p_plattform": "ios", "p_geraetename": "Testgerät", "p_anbieter": "apns"]
         )
         XCTAssertEqual(gespeichert, "ab01ff")
         let an = await zentrale.istAngemeldet(daten)
         XCTAssertTrue(an)
-        XCTAssertEqual(a.letzte("push_token_aktiv") as? [String: String], ["p_token": "ab01ff"])
+        XCTAssertEqual(a.letzte("push_geraet_aktiv") as? [String: String], ["p_token": "ab01ff"])
     }
 
     /// Schon erlaubt: kein zweiter Dialog.
@@ -139,11 +139,11 @@ final class PushAnmeldungTests: XCTestCase {
 
     /// Lehnt die Datenbank ab, gilt das Geraet nicht als angemeldet.
     func testAnmeldenScheitertInDerDatenbank() async {
-        a.setze("register_push_token", .fehler("P0001", "Diese Kennung ist ungültig."))
+        a.setze("push_geraet_anmelden", .fehler("P0001", "Diese Kennung ist ungültig."))
         var r = await zentrale.anmelden(daten)
         XCTAssertEqual(r, .fehler("Diese Kennung ist ungültig."))
         XCTAssertNil(gespeichert)
-        a.setze("register_push_token", .netzfehler(.notConnectedToInternet))
+        a.setze("push_geraet_anmelden", .netzfehler(.notConnectedToInternet))
         r = await zentrale.anmelden(daten)
         XCTAssertEqual(r, .fehler(DbFehler.verbindungsfehlerText))
         XCTAssertNil(gespeichert)
@@ -162,7 +162,7 @@ final class PushAnmeldungTests: XCTestCase {
         _ = await zentrale.anmelden(daten)
         r = await zentrale.abmelden(daten)
         XCTAssertEqual(r, .erfolg("Benachrichtigungen sind ausgeschaltet."))
-        XCTAssertEqual(a.letzte("remove_push_token") as? [String: String], ["p_token": "ab01ff"])
+        XCTAssertEqual(a.letzte("push_geraet_abmelden") as? [String: String], ["p_token": "ab01ff"])
         XCTAssertNil(gespeichert)
         let an = await zentrale.istAngemeldet(daten)
         XCTAssertFalse(an)
@@ -171,7 +171,7 @@ final class PushAnmeldungTests: XCTestCase {
     /// Scheitert das Entfernen, vergisst das Geraet die Marke trotzdem - der Fehler steht im Ergebnis.
     func testAbmeldenMitFehler() async {
         speicher.set("alt", forKey: PushZentrale.markeSchluessel)
-        a.setze("remove_push_token", .netzfehler(.timedOut))
+        a.setze("push_geraet_abmelden", .netzfehler(.timedOut))
         let r = await zentrale.abmelden(daten)
         XCTAssertEqual(r, .fehler(DbFehler.verbindungsfehlerText))
         XCTAssertNil(gespeichert)
@@ -194,13 +194,13 @@ final class PushAnmeldungTests: XCTestCase {
         an = await zentrale.istAngemeldet(daten)
         XCTAssertTrue(an)
         // Stillgelegt oder fremd.
-        a.setze("push_token_aktiv", json: "false")
+        a.setze("push_geraet_aktiv", json: "false")
         an = await zentrale.istAngemeldet(daten)
         XCTAssertFalse(an)
-        a.setze("push_token_aktiv", json: "null")
+        a.setze("push_geraet_aktiv", json: "null")
         an = await zentrale.istAngemeldet(daten)
         XCTAssertFalse(an)
-        a.setze("push_token_aktiv", .netzfehler(.notConnectedToInternet))
+        a.setze("push_geraet_aktiv", .netzfehler(.notConnectedToInternet))
         an = await zentrale.istAngemeldet(daten)
         XCTAssertFalse(an)
     }
@@ -231,19 +231,19 @@ final class PushAnmeldungTests: XCTestCase {
         geraet.status = .authorized
         speicher.set("alt", forKey: PushZentrale.markeSchluessel)
         await zentrale.auffrischen(daten)
-        XCTAssertEqual(a.letzte("register_push_token")?["p_token"] as? String, "ab01ff")
-        XCTAssertEqual(a.letzte("remove_push_token") as? [String: String], ["p_token": "alt"])
-        XCTAssertEqual(a.rpcs, ["register_push_token", "remove_push_token"])
+        XCTAssertEqual(a.letzte("push_geraet_anmelden")?["p_token"] as? String, "ab01ff")
+        XCTAssertEqual(a.letzte("push_geraet_abmelden") as? [String: String], ["p_token": "alt"])
+        XCTAssertEqual(a.rpcs, ["push_geraet_anmelden", "push_geraet_abmelden"])
         XCTAssertEqual(gespeichert, "ab01ff")
     }
 
     func testAuffrischenScheitert() async {
         geraet.status = .authorized
         speicher.set("alt", forKey: PushZentrale.markeSchluessel)
-        a.setze("register_push_token", .netzfehler(.timedOut))
+        a.setze("push_geraet_anmelden", .netzfehler(.timedOut))
         await zentrale.auffrischen(daten)
         XCTAssertEqual(gespeichert, "alt", "Die alte Marke bleibt, bis die neue angemeldet ist")
-        XCTAssertTrue(a.aufrufe("remove_push_token").isEmpty)
+        XCTAssertTrue(a.aufrufe("push_geraet_abmelden").isEmpty)
     }
 
     // MARK: - Tippen auf eine Nachricht
@@ -254,11 +254,11 @@ final class PushAnmeldungTests: XCTestCase {
         XCTAssertNil(zentrale.offenesZiel, "Ohne Ziel oeffnet sich nur die App")
         zentrale.geoeffnet(["ziel": "https://boese.example"])
         XCTAssertNil(zentrale.offenesZiel)
-        zentrale.geoeffnet(["kind": "booking_joined", "ziel": "/plaetze/spiele"])
+        zentrale.geoeffnet(["art": "buchung_eingetragen", "ziel": "/plaetze/spiele"])
         XCTAssertEqual(zentrale.offenesZiel, .plaetze(.spiele(offeneZuerst: false)))
-        zentrale.geoeffnet(["kind": "event_published", "event_id": "e0000000-0000-4000-8000-000000000001"])
+        zentrale.geoeffnet(["art": "veranstaltung_neu", "veranstaltung_id": "e0000000-0000-4000-8000-000000000001"])
         XCTAssertEqual(zentrale.offenesZiel, .veranstaltung(id: "e0000000-0000-4000-8000-000000000001"))
-        zentrale.geoeffnet(["kind": "irgendwas"])
+        zentrale.geoeffnet(["art": "irgendwas"])
         XCTAssertEqual(zentrale.offenesZiel, .nachrichten)
         // Eine Nachricht ohne Ziel verdraengt das wartende nicht.
         zentrale.geoeffnet([:])
@@ -268,10 +268,10 @@ final class PushAnmeldungTests: XCTestCase {
     /// Die Nutzdaten, wie APNs sie liefert: Texte neben `aps`.
     func testNutzdaten() {
         let userInfo: [AnyHashable: Any] = [
-            "aps": ["alert": ["title": "Jemand spielt mit"]], "kind": "booking_joined", "ziel": "/plaetze/spiele", "zahl": 3,
+            "aps": ["alert": ["title": "Jemand spielt mit"]], "art": "buchung_eingetragen", "ziel": "/plaetze/spiele", "zahl": 3,
         ]
         let texte = PushZiel.texte(userInfo)
-        XCTAssertEqual(texte, ["kind": "booking_joined", "ziel": "/plaetze/spiele"])
+        XCTAssertEqual(texte, ["art": "buchung_eingetragen", "ziel": "/plaetze/spiele"])
         zentrale.geoeffnet(texte)
         XCTAssertEqual(zentrale.offenesZiel, .plaetze(.spiele(offeneZuerst: false)))
     }
@@ -312,11 +312,11 @@ final class PushNavigationTests: BildschirmTestfall {
         let fehlt = await buehne.warteAuf(erwartet)
         XCTAssertEqual(fehlt, [], "in \(buehne.texte())", file: datei, line: zeile)
         XCTAssertNil(PushZentrale.shared.offenesZiel, "Jedes Ziel wird nur einmal geoeffnet", file: datei, line: zeile)
-        haengeAn(buehne.bild(), name: "push-\(daten["ziel"] ?? daten["kind"] ?? "")".replacingOccurrences(of: "/", with: "-"))
+        haengeAn(buehne.bild(), name: "push-\(daten["ziel"] ?? daten["art"] ?? "")".replacingOccurrences(of: "/", with: "-"))
     }
 
     func testNachrichten() async {
-        await oeffne(["kind": "booking_cancelled"], erwartet: ["Neuigkeiten", "Jemand spielt mit", "Schließen"])
+        await oeffne(["art": "buchung_storniert"], erwartet: ["Neuigkeiten", "Jemand spielt mit", "Schließen"])
     }
 
     func testNachrichtenBeimKaltstart() async {
@@ -324,7 +324,7 @@ final class PushNavigationTests: BildschirmTestfall {
     }
 
     func testVeranstaltung() async {
-        await oeffne(["kind": "event_published", "event_id": "e0000000-0000-4000-8000-000000000001"], erwartet: ["Sommerfest", "Clubhaus"])
+        await oeffne(["art": "veranstaltung_neu", "veranstaltung_id": "e0000000-0000-4000-8000-000000000001"], erwartet: ["Sommerfest", "Clubhaus"])
     }
 
     func testSpiele() async {
@@ -333,10 +333,6 @@ final class PushNavigationTests: BildschirmTestfall {
 
     func testBelegung() async {
         await oeffne(["ziel": "/plaetze"], kaltstart: true, erwartet: ["Belegung nach Plätzen und Uhrzeit"])
-    }
-
-    func testMannschaft() async {
-        await oeffne(["kind": "team_invited", "ziel": "/nachrichten"], erwartet: ["Herren 30", "Mannschaftsführer", "Spieler"])
     }
 
     func testKonto() async {

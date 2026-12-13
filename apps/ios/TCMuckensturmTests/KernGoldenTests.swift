@@ -59,26 +59,23 @@ final class KernGoldenTests: XCTestCase {
 
     // MARK: - Startseite
 
-    struct TagIn: Decodable { let startsAt: String; let now: String }
+    struct TagIn: Decodable { let beginn: String; let now: String }
 
     func testDayLabel() throws {
         for f in try faelle("dayLabel", TagIn.self, String.self) {
-            XCTAssertEqual(Startseite.dayLabel(startsAt: f.input.startsAt, now: try zeit(f.input.now)), f.output, f.name)
+            XCTAssertEqual(Startseite.dayLabel(beginn: f.input.beginn, now: try zeit(f.input.now)), f.output, f.name)
         }
     }
 
     func testDayTag() throws {
         for f in try faelle("dayTag", TagIn.self, String.self) {
-            XCTAssertEqual(Startseite.dayTag(startsAt: f.input.startsAt, now: try zeit(f.input.now)), f.output, f.name)
+            XCTAssertEqual(Startseite.dayTag(beginn: f.input.beginn, now: try zeit(f.input.now)), f.output, f.name)
         }
     }
 
     struct Termin: Decodable, Equatable, Zeitraum {
-        let startsAt: String
-        let endsAt: String
-        enum CodingKeys: String, CodingKey {
-            case startsAt = "starts_at", endsAt = "ends_at"
-        }
+        let beginn: String
+        let ende: String
     }
 
     func testUpcomingBookings() throws {
@@ -90,10 +87,10 @@ final class KernGoldenTests: XCTestCase {
 
     func testSumOpenDrinks() throws {
         struct Kauf: Decodable, Getraenkekauf {
-            let totalCents: Int?
-            let voidedAt: String?
+            let summeCent: Int?
+            let storniertAm: String?
             enum CodingKeys: String, CodingKey {
-                case totalCents = "total_cents", voidedAt = "voided_at"
+                case summeCent = "summe_cent", storniertAm = "storniert_am"
             }
         }
         struct In: Decodable { let kaeufe: [Kauf] }
@@ -104,15 +101,15 @@ final class KernGoldenTests: XCTestCase {
 
     func testOccupancyKind() throws {
         struct Merkmale: Decodable, Belegungsmerkmale {
-            let kind: String?
-            let isOwn: Bool?
+            let sorte: String?
+            let istEigene: Bool?
             let binDabei: Bool?
-            let partnerWanted: Bool?
+            let suchtMitspieler: Bool?
             let frei: Int?
-            let seriesId: String?
+            let serieId: String?
             enum CodingKeys: String, CodingKey {
-                case kind, frei
-                case isOwn = "is_own", binDabei = "bin_dabei", partnerWanted = "partner_wanted", seriesId = "series_id"
+                case sorte, frei
+                case istEigene = "ist_eigene", binDabei = "bin_dabei", suchtMitspieler = "sucht_mitspieler", serieId = "serie_id"
             }
         }
         struct In: Decodable { let b: Merkmale }
@@ -124,11 +121,11 @@ final class KernGoldenTests: XCTestCase {
     // MARK: - Belegung
 
     struct Slot: Decodable, BelegterSlot {
-        let courtId: String
-        let startsAt: String
-        let endsAt: String
+        let platzId: String
+        let beginn: String
+        let ende: String
         enum CodingKeys: String, CodingKey {
-            case courtId = "court_id", startsAt = "starts_at", endsAt = "ends_at"
+            case platzId = "platz_id", beginn, ende
         }
     }
 

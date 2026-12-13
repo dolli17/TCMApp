@@ -1,0 +1,16 @@
+[
+ {
+  "beginn": "2026-11-24T17:30:00+00:00",
+  "ende": "2026-11-24T19:00:00+00:00",
+  "belegung_id": null,
+  "belegt_von": null,
+  "sorte": null
+ },
+ {
+  "beginn": "2026-12-01T17:30:00+00:00",
+  "ende": "2026-12-01T19:00:00+00:00",
+  "belegung_id": "b0000000-0000-4000-8000-000000000031",
+  "belegt_von": "Julia Stein",
+  "sorte": "buchung"
+ }
+]

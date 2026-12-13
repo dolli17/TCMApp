@@ -195,7 +195,7 @@ class PlaetzeBildschirmfotoTest {
         val m = modell().also { it.waehleTag(PlaetzeLogik.verschiebe(PlatzAttrappe.TAG, 1)) }
         val q = SpieleAttrappe()
         // Der eigene Termin der Spiele liegt am Tag der Attrappe.
-        q.termine = listOf(Beispiele.termine[0].copy(bookingId = "eigen", startsAt = PlatzAttrappe.EIGENE.startsAt, endsAt = PlatzAttrappe.EIGENE.endsAt))
+        q.termine = listOf(Beispiele.termine[0].copy(belegungId = "eigen", beginn = PlatzAttrappe.EIGENE.beginn, ende = PlatzAttrappe.EIGENE.ende))
         val s = SpieleModell(q, uhr = { PlatzAttrappe.JETZT }, live = false).also { runBlocking { it.laden() } }
         val karte = PlaetzeModell(quelle = PlatzAttrappe(), uhr = { PlatzAttrappe.JETZT }, live = false)
         compose.setContent {
@@ -215,7 +215,7 @@ class PlaetzeBildschirmfotoTest {
         assertEquals(PlaetzeLogik.verschiebe(PlatzAttrappe.TAG, 1), m.datum)
         // Das Blatt geht auf: die eigene Buchung des Termins, auf ihrem Tag geladen
         val fenster = karte.fenster as Fenster.Bestehend
-        assertEquals("eigen", fenster.belegung.bookingId)
+        assertEquals("eigen", fenster.belegung.belegungId)
         assertEquals(PlatzAttrappe.TAG, fenster.tag)
         // ... und steht im Bild: die Kopfzeile des Blatts gibt es nur dort.
         compose.onNodeWithText("Platz 1 · Donnerstag, 29. Oktober", substring = true).assertExists()
@@ -358,8 +358,8 @@ class PlaetzeBildschirmfotoTest {
     /** Die eigene Buchung sucht schon, nur für Damen ab LK 12,5. */
     private val eigeneSucht = Fenster.Bestehend(
         PlatzAttrappe.EIGENE.copy(
-            players = emptyList(), playerMemberIds = emptyList(), frei = 1, partnerWanted = true,
-            partnerLkVon = 12.5, partnerFuer = "female",
+            spieler = emptyList(), spielerIds = emptyList(), frei = 1, suchtMitspieler = true,
+            sucheLkVon = 12.5, sucheFuer = "weiblich",
         ),
         "Platz 1",
         PlatzAttrappe.TAG,

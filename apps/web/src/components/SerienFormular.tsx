@@ -28,20 +28,20 @@ export function SerienFormular({
   arten,
 }: {
   plaetze: { id: string; name: string }[];
-  arten: { code: string; name: string }[];
+  arten: { schluessel: string; name: string }[];
 }) {
   const router = useRouter();
   const heute = berlinDay(new Date());
 
   const [form, setForm] = useState({
-    courtId: plaetze[0]?.id ?? "",
-    bookingTypeCode: arten[0]?.code ?? "training",
-    weekday: 2,
-    startTime: "18:30",
-    endTime: "20:00",
-    validFrom: heute,
-    validTo: heute,
-    title: "",
+    platzId: plaetze[0]?.id ?? "",
+    artSchluessel: arten[0]?.schluessel ?? "training",
+    wochentag: 2,
+    beginn: "18:30",
+    ende: "20:00",
+    gueltigAb: heute,
+    gueltigBis: heute,
+    titel: "",
   });
   const [vorschau, setVorschau] = useState<Kollision[] | null>(null);
   const [meldung, setMeldung] = useState<{ ok: boolean; text: string } | null>(null);
@@ -51,7 +51,7 @@ export function SerienFormular({
   // Die Vorschau folgt jeder Änderung, kurz verzögert.
   useEffect(() => {
     setVorschau(null);
-    if (!form.courtId || form.validTo < form.validFrom || form.endTime <= form.startTime) return;
+    if (!form.platzId || form.gueltigBis < form.gueltigAb || form.ende <= form.beginn) return;
     let aktuell = true;
     const uhr = setTimeout(async () => {
       setPrueft(true);
@@ -64,9 +64,9 @@ export function SerienFormular({
     return () => { aktuell = false; clearTimeout(uhr); };
   }, [form]);
 
-  const kollisionen = (vorschau ?? []).filter((t) => t.conflict_booking_id);
-  const tag = TAGE.find((t) => t.wert === form.weekday)!;
-  const platz = plaetze.find((p) => p.id === form.courtId)?.name ?? "";
+  const kollisionen = (vorschau ?? []).filter((t) => t.belegung_id);
+  const tag = TAGE.find((t) => t.wert === form.wochentag)!;
+  const platz = plaetze.find((p) => p.id === form.platzId)?.name ?? "";
   const neu = (teil: Partial<typeof form>) => { setMeldung(null); setForm({ ...form, ...teil }); };
 
   function anlegen() {
@@ -74,30 +74,30 @@ export function SerienFormular({
       const r = await serieAnlegen({ ...form, verdraengen: kollisionen.length > 0 });
       setMeldung({ ok: r.ok, text: r.meldung ?? "" });
       if (r.ok) {
-        setForm({ ...form, title: "" });
+        setForm({ ...form, titel: "" });
         router.refresh();
       }
     });
   }
 
-  const sperrgrund = form.title.trim() === "" ? "Erst einen Titel eingeben." : form.endTime <= form.startTime ? "Bis liegt vor Von." : form.validTo < form.validFrom ? "Das Ende liegt vor dem Anfang." : null;
+  const sperrgrund = form.titel.trim() === "" ? "Erst einen Titel eingeben." : form.ende <= form.beginn ? "Bis liegt vor Von." : form.gueltigBis < form.gueltigAb ? "Das Ende liegt vor dem Anfang." : null;
 
   return (
     <div className="serienformular sf">
       <label className="sf-feld">
         <span>Titel</span>
-        <input value={form.title} onChange={(e) => neu({ title: e.target.value })} placeholder="z. B. Training Damen 40" />
+        <input value={form.titel} onChange={(e) => neu({ titel: e.target.value })} placeholder="z. B. Training Damen 40" />
       </label>
       <div className="sf-zwei">
         <label className="sf-feld">
           <span>Art</span>
-          <select value={form.bookingTypeCode} onChange={(e) => neu({ bookingTypeCode: e.target.value })}>
-            {arten.map((a) => <option key={a.code} value={a.code}>{a.name}</option>)}
+          <select value={form.artSchluessel} onChange={(e) => neu({ artSchluessel: e.target.value })}>
+            {arten.map((a) => <option key={a.schluessel} value={a.schluessel}>{a.name}</option>)}
           </select>
         </label>
         <label className="sf-feld">
           <span>Platz</span>
-          <select value={form.courtId} onChange={(e) => neu({ courtId: e.target.value })}>
+          <select value={form.platzId} onChange={(e) => neu({ platzId: e.target.value })}>
             {plaetze.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
         </label>
@@ -107,7 +107,7 @@ export function SerienFormular({
         <legend>Jeden</legend>
         <div>
           {TAGE.map((t) => (
-            <button key={t.wert} type="button" aria-pressed={form.weekday === t.wert} aria-label={t.lang} onClick={() => neu({ weekday: t.wert })}>
+            <button key={t.wert} type="button" aria-pressed={form.wochentag === t.wert} aria-label={t.lang} onClick={() => neu({ wochentag: t.wert })}>
               {t.kurz}
             </button>
           ))}
@@ -117,27 +117,27 @@ export function SerienFormular({
       <div className="sf-zwei">
         <label className="sf-feld">
           <span>Von</span>
-          <input type="time" step={1800} value={form.startTime} onChange={(e) => neu({ startTime: e.target.value })} />
+          <input type="time" step={1800} value={form.beginn} onChange={(e) => neu({ beginn: e.target.value })} />
         </label>
         <label className="sf-feld">
           <span>Bis</span>
-          <input type="time" step={1800} value={form.endTime} onChange={(e) => neu({ endTime: e.target.value })} />
+          <input type="time" step={1800} value={form.ende} onChange={(e) => neu({ ende: e.target.value })} />
         </label>
       </div>
       <div className="sf-zwei">
         <label className="sf-feld">
           <span>Ab</span>
-          <input type="date" value={form.validFrom} onChange={(e) => neu({ validFrom: e.target.value })} />
+          <input type="date" value={form.gueltigAb} onChange={(e) => neu({ gueltigAb: e.target.value })} />
         </label>
         <label className="sf-feld">
           <span>Bis einschließlich</span>
-          <input type="date" value={form.validTo} onChange={(e) => neu({ validTo: e.target.value })} />
+          <input type="date" value={form.gueltigBis} onChange={(e) => neu({ gueltigBis: e.target.value })} />
         </label>
       </div>
 
       <p className="sf-satz" role="status">
-        Jeden {tag.kurz} von {form.startTime} bis {form.endTime} auf {platz}, vom {tagMonat(form.validFrom)} bis{" "}
-        {tagMonat(form.validTo)}.{" "}
+        Jeden {tag.kurz} von {form.beginn} bis {form.ende} auf {platz}, vom {tagMonat(form.gueltigAb)} bis{" "}
+        {tagMonat(form.gueltigBis)}.{" "}
         {vorschau ? `Das sind ${vorschau.length} ${vorschau.length === 1 ? "Termin" : "Termine"}.` : prueft ? "Termine werden gezählt …" : ""}
       </p>
 
@@ -152,8 +152,8 @@ export function SerienFormular({
           <ul>
             {kollisionen.map((k, i) => (
               <li key={i}>
-                {TERMIN.format(new Date(k.starts_at))} · {UHR.format(new Date(k.starts_at))}{" "}
-                {k.conflict_member_name ?? (k.conflict_kind === "blocking" ? "andere Sperrung" : "unbekannt")}
+                {TERMIN.format(new Date(k.beginn))} · {UHR.format(new Date(k.beginn))}{" "}
+                {k.belegt_von ?? (k.sorte === "sperrung" ? "andere Sperrung" : "unbekannt")}
               </li>
             ))}
           </ul>

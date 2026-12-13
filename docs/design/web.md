@@ -45,7 +45,8 @@ Aussehen nach dieser Datei. Einstieg und Abgrenzung: `README.md`.
   Darstellung; die Rechte prüft die Datenbank.
 - **Einstellungen** sind ein eigener Bereich mit zweiter Spalte
   (`EinstellungenNav`), Gruppen Verein, Plätze, Geld, Kommunikation, System
-  (`EINSTELLUNGEN` in `EinstellungenNav.tsx`).
+  (`EINSTELLUNGEN` in `EinstellungenNav.tsx`). „Thekengeräte“ steht unter
+  Verein direkt nach „Rollen & Zugang“, weil es um Zugänge geht.
 - **Kein `loading.tsx`.** Es macht jeden Prefetch zum vollen Render des Layouts.
 
 ## 3. Bausteine
@@ -79,6 +80,15 @@ Erst nachsehen, ob es den Baustein gibt. Komponenten liegen in
 | Leer / Fehler | `Leerzustand`, `Fehlerzustand` | ein Satz und, wenn es eine gibt, die eine Handlung, die weiterführt |
 | Öffentliche Seite | `AnmeldeBuehne` mit `karte` (`breit` für Formulare) | Anmelden, Passwort, Antrag, Kein Zugang |
 | Rechtstext | `Rechtsseite` | Satzung, Beitragsordnung, Datenschutz, Impressum |
+| Person wählen | `PersonUmschalter` (`details.person-umschalter`, `neues-design.css`) | nur wenn ein Konto für mehr als eine Person handelt oder zahlt. In der Seitenleiste über „Konto“, am Telefon oben auf der Kontoseite. Oben „Ich (Vorname)“, dann vertretene Personen, darunter „Nur Abrechnung“ für Personen, für die man nur zahlt. Gewählt mit Haken |
+| Hinweis „Du handelst für …“ | `HandelnHinweis` (`.handeln-hinweis`) | oben im Inhalt, solange man für eine andere Person handelt: blaue Kapsel mit „Zurück zu mir“ (`knopf klein`). Nicht bei „Nur Abrechnung“, nicht in der Verwaltung |
+| Kündigen und Löschen | `KuendigungKarte`, `KontoLoeschenKarte` (`KontoloeschungFormular.tsx`) | `/konto/loeschen`: oben die Kündigung mit ihrem Stand, darunter das Löschen mit dem, was dagegen steht (Sätze der Datenbank). Rückfrage auf der Seite, Knopf `gefahr-leise` |
+| Antrag aus dem Konto | `AntragAusKonto` (`Antragsformular.tsx`) | `/antrag` angemeldet: Schalter je Person („Ich werde Mitglied“, Kinder), weitere Kinder als Kästen. Ohne Anmeldung bleibt `Antragsformular` in der `AnmeldeBuehne` |
+| Wieder aufnehmen | `WiederAufnehmen` | Akte eines Ausgetretenen, rechts eine Karte „Ausgetreten“ mit dem Knopf. Blatt mit Beginn (Kapsel), Beitragsart (Kasten) und Zahler (`Personensuche`, vorbelegt mit dem bisherigen Zahler) |
+| Zugang pausieren | `ZugangPausieren` | Konto › Einstellungen bei gewähltem Kind: ein Schalter in `.einwilligungs-karten`, wirkt sofort, Toast als Rückmeldung |
+| Antrag zurückziehen | `AntragZurueckziehen` | `/antrag` unter dem eigenen offenen Antrag: `gefahr-link`, danach `Rueckfrage` |
+| Monatslauf jetzt starten | `MonatslaufStarten` | Getränkemonate, im Kopf als leiser Knopf, mit `Rueckfrage`; Notweg, kein Hauptknopf |
+| Termin einer anderen Person | `TerminLink`, `.termin-fuer` | Start: Termine des Kreises. Ein Termin eines Vertretenen trägt den Vornamen als Kapsel über der Zeit (Veranstaltungen: „Kai: Angemeldet“); der Klick wechselt erst den Umschalter, dann die Seite |
 | Bewegung | `Bewegung`, `bewegung.css` | Blätter fahren ein, Listen blenden ein; `prefers-reduced-motion` schaltet ab |
 
 ## 4. Seitentypen
@@ -154,3 +164,19 @@ global auf Elemente.
 - **07.12.2026:** Einwilligungen im Onboarding sind Schalter wie in iOS.
 - **07.12.2026:** Die Entwürfe „Clubhaus“ und „Stitch“ sind gelöscht; Maßstab
   ist diese Datei.
+- **10.12.2026:** „Thekengeräte“ steht in den Einstellungen unter „Verein“
+  nach „Rollen & Zugang“, nicht unter „System“ (#249).
+- **10.12.2026:** Der Umschalter steht am Telefon (bis 767 px) oben auf der
+  Kontoseite (`.konto-umschalter`), am Rechner nur in der Seitenleiste.
+  Kündigen und Konto löschen teilen sich eine Seite; der Eintrag im Konto
+  heißt nach dem Stand der Mitgliedschaft.
+- **10.12.2026 (Umbau W4):** In den Anträgen wird je Person entschieden: rechts
+  steht für jede offene Person ein eigener Block „Aufnehmen“ mit Ablehnen,
+  darunter „Ganzer Antrag ist Spam“. Die Liste links führt per Link
+  (`?antrag=…`), nicht per Zustand. Die Gefahrenzone der Akte heißt „Konto
+  löschen“ und hat nur noch diesen einen Weg, mit getipptem Nachnamen als
+  Rückfrage; Archivieren gibt es nicht mehr.
+- **10.12.2026:** Beim Arbeitseinsatz steht in der Teilnehmerliste neben dem
+  Haken „da“ ein kleines Zahlfeld für die Stunden (`.tn-da .klein-zahl`),
+  vorbelegt mit den Stunden des Einsatzes bzw. den bestätigten. Geänderte
+  bestätigte Stunden sichert ein kleiner Knopf „Sichern“ in der Zeile.

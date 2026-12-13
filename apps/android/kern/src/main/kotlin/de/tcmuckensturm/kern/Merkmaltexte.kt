@@ -10,16 +10,24 @@
 package de.tcmuckensturm.kern
 
 object Forderungen {
-    /** In der Reihenfolge von CHARGE_KINDS. */
+    /** In der Reihenfolge von CHARGE_KINDS (Enum forderungsart). */
     val arten: List<Pair<String, String>> = listOf(
-        "fee" to "Beitrag",
-        "drinks" to "Getränke",
-        "work_duty" to "Arbeitsdienst",
-        "event" to "Veranstaltung",
-        "guest" to "Gastgebühr",
-        "deposit" to "Pfand",
-        "misc" to "Sonstiges",
+        "beitrag" to "Beitrag",
+        "schluesselpfand" to "Pfand",
+        "getraenke" to "Getränke",
+        "gastgebuehr" to "Gastgebühr",
+        "veranstaltung" to "Veranstaltung",
+        "arbeitsdienst" to "Arbeitsdienst",
+        "bankgebuehr" to "Bankgebühr",
+        "sonstiges" to "Sonstiges",
     )
+
+    /** Farbe der Marke (CHARGE_KIND_TON): Beitrag blau, Getraenke gold, sonst grau. */
+    fun ton(art: String): String = when (art) {
+        "beitrag" -> "blau"
+        "getraenke" -> "gold"
+        else -> "grau"
+    }
 
     /** Unbekannte Arten zeigt die App mit ihrem Code (wie `?? f.kind` in konto.tsx). */
     fun chargeKindLabel(kind: String): String? = arten.firstOrNull { it.first == kind }?.second
@@ -36,43 +44,27 @@ object Merkmaltexte {
         }
     }
 
-    /** Die Ausgangstexte aus Seed und Migration, an denen ein Ersatz haengt. */
+    /** Die Ausgangstexte aus Seed und Migrationen, an denen ein Ersatz haengt. */
     val ausgang = mapOf(
         "foto" to
             "Darf die Person auf Fotos der Website, in Aushängen und in der Presse erscheinen? " +
-            "Bei Minderjährigen erteilen die Erziehungsberechtigten die Einwilligung.",
-        "mannschaft_interesse" to "Die Person möchte in einer Mannschaft spielen. Der Sportwart meldet sich.",
-        "booking_mail" to
-            "Ob Änderungen an deinen Platzbuchungen zusätzlich per E-Mail kommen. " +
-            "In der App siehst du sie in jedem Fall.",
+            "Bei Minderjährigen erteilt der Elternteil die Einwilligung.",
     )
 
     val ersatz: Map<String, Map<Sicht, String>> = mapOf(
         "foto" to mapOf(
             Sicht.MITGLIED to
                 "Dürfen wir dich auf Fotos der Website, in Aushängen und in der Presse zeigen? " +
-                "Bei Minderjährigen willigen die Erziehungsberechtigten ein.",
-        ),
-        "mannschaft_interesse" to mapOf(
-            Sicht.MITGLIED to "Du möchtest in einer Mannschaft spielen. Der Sportwart meldet sich bei dir.",
-        ),
-        "booking_mail" to mapOf(
-            Sicht.VERWALTUNG to
-                "Ob Änderungen an den Platzbuchungen des Mitglieds zusätzlich per E-Mail kommen. " +
-                "In der App sieht es sie in jedem Fall.",
+                "Bei Minderjährigen willigt der Elternteil ein.",
         ),
     )
 
     /** Die Beschreibung eines Merkmals in der Anrede der Sicht (U71). */
-    fun merkmalBeschreibung(code: String, beschreibung: String, sicht: Sicht): String {
-        // Alte Datenbestaende tragen den Text noch ohne Umlaute (vor 20261022120000).
-        fun gleich(a: String, b: String): Boolean {
-            val t = Profil.trim(a)
-            return t == b || t == ohneUmlaute(b)
-        }
+    fun merkmalBeschreibung(code: String, beschreibung: String?, sicht: Sicht): String {
+        if (beschreibung == null) return ""
         val neu = ersatz[code]?.get(sicht)
         val alt = ausgang[code]
-        if (neu != null && alt != null && gleich(beschreibung, alt)) return neu
+        if (neu != null && alt != null && beschreibung.trim() == alt) return neu
         return beschreibung
     }
 

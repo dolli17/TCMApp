@@ -13,13 +13,13 @@ final class VereinBildschirmTests: BildschirmTestfall {
     func testGetraenke() async {
         let a = Attrappe()
         await pruefe("verein-getraenke", erwartet: ["Verein", "Getränke", "Veranstaltungen", "Wasser still", "Apfelschorle"]) { verein(a) }
-        XCTAssertEqual(Set(a.rpcs), ["drink_menu", "my_drink_purchases", "drink_void_window_minutes", "my_unread_notification_count"])
+        XCTAssertEqual(Set(a.rpcs), ["getraenkekarte", "meine_entnahmen", "meine_ungelesenen"])
     }
 
     /// Zwei Artikel im Korb: unten steht die Leiste mit Summe und "Eintragen".
     func testGetraenkeMitKorb() async throws {
         let a = Attrappe()
-        let karte: [Getraenk] = try JSONDecoder().decode([Getraenk].self, from: Beispiel.daten("drink_menu"))
+        let karte: [Getraenk] = try JSONDecoder().decode([Getraenk].self, from: Beispiel.daten("getraenkekarte"))
         let zustand = VereinZustand()
         zustand.karte = karte
         zustand.korb = [karte[0].id: 2, karte[1].id: 1]
@@ -29,8 +29,8 @@ final class VereinBildschirmTests: BildschirmTestfall {
 
     func testGetraenkeLeer() async {
         let a = Attrappe()
-        a.setze("drink_menu", json: "[]")
-        a.setze("my_drink_purchases", json: "[]")
+        a.setze("getraenkekarte", json: "[]")
+        a.setze("meine_entnahmen", json: "[]")
         await pruefe("verein-getraenke-leer", schemata: [.hell], erwartet: ["Verein"], nicht: ["Wasser still"]) { verein(a) }
     }
 
@@ -63,12 +63,12 @@ final class VereinBildschirmTests: BildschirmTestfall {
         await pruefe("verein-veranstaltungen", erwartet: ["Verein", "Sommerfest", "Weihnachtsfeier", "Mitgliederversammlung"], nicht: ["Plätze winterfest machen"]) {
             verein(a, z)
         }
-        XCTAssertEqual(Set(a.rpcs), ["events_fuer_mitglied", "my_unread_notification_count"])
+        XCTAssertEqual(Set(a.rpcs), ["veranstaltungen_fuer_mich", "meine_ungelesenen"])
     }
 
     func testVeranstaltungenLeer() async {
         let a = Attrappe()
-        a.setze("events_fuer_mitglied", json: "[]")
+        a.setze("veranstaltungen_fuer_mich", json: "[]")
         let z = liste()
         await pruefe("verein-veranstaltungen-leer", schemata: [.hell], erwartet: ["Gerade ist nichts geplant."]) { verein(a, z) }
     }
@@ -102,8 +102,9 @@ final class VereinBildschirmTests: BildschirmTestfall {
         await pruefe("verein-veranstaltung", erwartet: ["Sommerfest", "Clubhaus", "Zum Kalender", "Teilen", "Anmeldung ändern"]) {
             detail(id, a)
         }
-        XCTAssertEqual(a.aufrufe("events_fuer_mitglied").last?.abfrage, "id=eq.\(id)")
-        XCTAssertEqual(a.letzte("event_mein_wartelistenplatz")?["p_event_id"] as? String, id)
+        // Die Liste kommt ganz; die App sucht die Veranstaltung darin (wie Android).
+        XCTAssertFalse(a.aufrufe("veranstaltungen_fuer_mich").isEmpty)
+        XCTAssertEqual(a.letzte("mein_wartelistenplatz")?["p_veranstaltung"] as? String, id)
     }
 
     /// Der dritte Reiter: eigener Stand und die Einsaetze der Art "arbeitsdienst".
@@ -114,7 +115,7 @@ final class VereinBildschirmTests: BildschirmTestfall {
         await pruefe("verein-arbeitsdienst-liste", erwartet: ["Verein", "Arbeitsdienst", "Plätze winterfest machen"], nicht: ["Sommerfest"]) {
             verein(a, z)
         }
-        XCTAssertTrue(Set(a.rpcs).isSuperset(of: ["events_fuer_mitglied", "my_work_duty", "my_work_duty_entries"]))
+        XCTAssertTrue(Set(a.rpcs).isSuperset(of: ["veranstaltungen_fuer_mich", "mein_arbeitsdienst"]))
     }
 
     func testVeranstaltungArbeitsdienstAnmelden() async {

@@ -71,19 +71,19 @@ final class WidgetTests: XCTestCase {
 
     func testAusDenDatenDerAppOhneNamenFremder() throws {
         let buchungen = try JSONDecoder().decode([MeineBuchung].self, from: Data("""
-        [{"booking_id":"alt","starts_at":"2026-09-28T08:00:00Z","ends_at":"2026-09-28T09:00:00Z","court_name":"Platz 2"},
-         {"booking_id":"b2","starts_at":"2026-09-29T08:00:00Z","ends_at":"2026-09-29T09:00:00Z","court_name":"Platz 3",
-          "type_name":"Doppel","owner_name":"Max","players":["Max","Erika"]},
-         {"booking_id":"b1","starts_at":"2026-09-28T16:00:00Z","ends_at":"2026-09-28T17:00:00Z","court_name":"Platz 1",
-          "type_name":"Einzel","bin_bucher":true,"players":[]}]
+        [{"belegung_id":"alt","beginn":"2026-09-28T08:00:00Z","ende":"2026-09-28T09:00:00Z","platz_name":"Platz 2"},
+         {"belegung_id":"b2","beginn":"2026-09-29T08:00:00Z","ende":"2026-09-29T09:00:00Z","platz_name":"Platz 3",
+          "art_name":"Doppel","bucher_name":"Max","spieler":["Max","Erika"]},
+         {"belegung_id":"b1","beginn":"2026-09-28T16:00:00Z","ende":"2026-09-28T17:00:00Z","platz_name":"Platz 1",
+          "art_name":"Einzel","bin_bucher":true,"spieler":[]}]
         """.utf8))
         let belegung = try JSONDecoder().decode([TagesBelegung].self, from: Data("""
-        [{"booking_id":"x","court_id":"c1","starts_at":"2026-09-28T14:00:00Z","ends_at":"2026-09-28T15:00:00Z",
-          "kind":"booking","owner_name":"Fremde Person","players":["Fremde Person","Noch Jemand"],"guest_names":["Gast Name"]}]
+        [{"belegung_id":"x","platz_id":"c1","beginn":"2026-09-28T14:00:00Z","ende":"2026-09-28T15:00:00Z",
+          "sorte":"buchung","bucher_name":"Fremde Person","spieler":["Fremde Person","Noch Jemand"],"gaeste":["Gast Name"]}]
         """.utf8))
         let plaetze = try JSONDecoder().decode([AktiverPlatz].self, from: Data(#"[{"id":"c1","name":"Platz 1"}]"#.utf8))
-        let einstellungen = try JSONDecoder().decode(Buchungseinstellungen.self, from: Data(
-            #"{"opening_time":"08:00:00","closing_time":"21:00:00","slot_minutes":30,"lead_days":7}"#.utf8
+        let einstellungen = try JSONDecoder().decode(Buchungsregeln.self, from: Data(
+            #"{"oeffnung":"08:00:00","schluss":"21:00:00","raster_minuten":30,"vorlauf_tage":7}"#.utf8
         ))
         let frei = FreiDaten(heute: "2026-09-28", plaetze: plaetze, belegung: belegung, einstellungen: einstellungen, dauer: 60)
 
@@ -132,7 +132,7 @@ final class WidgetTests: XCTestCase {
 
     func testEintraegeJedeViertelstundeUndZuBeginnUndEnde() {
         let ab = Zeit.datum("2026-09-28T12:07:00Z")!
-        let termin = WidgetTermin(id: "t", startsAt: "2026-09-28T12:40:00Z", endsAt: "2026-09-28T13:40:00Z", platz: "", art: "", mit: "")
+        let termin = WidgetTermin(id: "t", beginn: "2026-09-28T12:40:00Z", ende: "2026-09-28T13:40:00Z", platz: "", art: "", mit: "")
         let zeiten = WidgetZeitplan.eintraege(jetzt: ab, bis: Zeit.datum("2026-09-28T13:00:00Z")!, termine: [termin])
         XCTAssertEqual(zeiten.map(Zeit.iso), [
             "2026-09-28T12:07:00.000Z", "2026-09-28T12:15:00.000Z", "2026-09-28T12:30:00.000Z",
@@ -149,7 +149,7 @@ final class WidgetTests: XCTestCase {
         XCTAssertEqual(zeilen.map(\.kicker), ["Heute · in 4 Stunden", "Morgen"])
         XCTAssertEqual(zeilen.first?.beginn, "18:00")
         XCTAssertEqual(zeilen.first?.zeit, "18:00 – 19:00")
-        XCTAssertEqual(WidgetInhalt.inline(zeilen[0], jetzt: jetzt, startsAt: s.termine![0].startsAt), "Heute · 18:00 · Platz 1")
+        XCTAssertEqual(WidgetInhalt.inline(zeilen[0], jetzt: jetzt, beginn: s.termine![0].beginn), "Heute · 18:00 · Platz 1")
         // Waehrend des Spiels steht es noch da, danach nicht mehr
         XCTAssertEqual(WidgetInhalt.spiele(s.termine ?? [], jetzt: berlin("18:30"), hoechstens: 1).first?.kicker, "Heute · läuft gerade")
         XCTAssertEqual(WidgetInhalt.spiele(s.termine ?? [], jetzt: berlin("19:00"), hoechstens: 1).first?.kicker, "Morgen")
@@ -183,8 +183,8 @@ final class WidgetTests: XCTestCase {
             tag: "2026-09-28", oeffnung: 480, schluss: 1260, raster: 30, dauer: 60, vorlaufTage: nil,
             plaetze: [WidgetPlatz(id: "c1", name: "Platz 1")],
             belegungen: [WidgetBelegung(
-                courtId: "c1", startsAt: Zeit.iso(berlin("14:30")), endsAt: Zeit.iso(berlin("15:00")),
-                kind: "booking", isOwn: false, partnerWanted: false, frei: 0, seriesId: nil
+                platzId: "c1", beginn: Zeit.iso(berlin("14:30")), ende: Zeit.iso(berlin("15:00")),
+                sorte: "buchung", istEigene: false, suchtMitspieler: false, frei: 0, serieId: nil
             )]
         )
         let lage = try XCTUnwrap(WidgetInhalt.plaetze(plan, jetzt: jetzt))
@@ -210,7 +210,7 @@ final class WidgetTests: XCTestCase {
     }
 
     func testNaechsteVeranstaltung() {
-        let e = WidgetVeranstaltung(id: "e", titel: "Fest", startsAt: "2026-09-28T17:00:00Z", endsAt: "2026-09-28T21:00:00Z", zeit: "", marke: nil)
+        let e = WidgetVeranstaltung(id: "e", titel: "Fest", beginn: "2026-09-28T17:00:00Z", ende: "2026-09-28T21:00:00Z", zeit: "", marke: nil)
         XCTAssertEqual(WidgetInhalt.veranstaltung([e], jetzt: jetzt)?.id, "e")
         XCTAssertEqual(WidgetInhalt.veranstaltung([e], jetzt: Zeit.datum("2026-09-28T20:00:00Z")!)?.id, "e", "laeuft noch")
         XCTAssertNil(WidgetInhalt.veranstaltung([e], jetzt: Zeit.datum("2026-09-28T21:30:00Z")!))

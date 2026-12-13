@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition, type FormEvent } from "react";
+import { formatCentsZahl } from "@tcm/core";
 import { einstellungenSpeichern } from "@/app/admin/einstellungs-aktionen";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
 import { Rueckmeldung } from "@/components/Rueckmeldung";
@@ -14,12 +15,9 @@ export interface RegelWerte {
   anzeige: number;
   /** Gastgebühr in Cent */
   gast: number;
-  /** Die gespeicherten Rohwerte je Schlüssel, damit nur Geändertes gespeichert wird */
-  roh: Record<string, string>;
 }
 
 const RASTER = [15, 30, 60, 90, 120];
-const euro = (cents: number) => (cents / 100).toFixed(2).replace(".", ",");
 const WOCHE = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 
 function plusTage(iso: string, tage: number): Date {
@@ -32,26 +30,23 @@ function plusTage(iso: string, tage: number): Date {
  * es sieht. Gespeichert wird über dieselbe Aktion wie alle Einstellungen.
  */
 export function BuchungsRegeln({ werte, heute }: { werte: RegelWerte; heute: string }) {
-  const [v, setV] = useState({ ...werte, gastText: euro(werte.gast) });
+  const [v, setV] = useState({ ...werte, gastText: formatCentsZahl(werte.gast) });
   const [meldung, setMeldung] = useState<{ ok: boolean; text: string } | null>(null);
   const [laeuft, starte] = useTransition();
 
   function abschicken(ev: FormEvent<HTMLFormElement>) {
     ev.preventDefault();
     const fd = new FormData();
-    const setze = (key: string, wert: string, typ: string) => {
-      fd.set(`wert:${key}`, wert);
-      fd.set(`typ:${key}`, typ);
-      fd.set(`alt:${key}`, werte.roh[key] ?? "");
-    };
-    setze("booking.lead_days", String(v.vorlauf), "integer");
-    setze("booking.max_open_bookings", String(v.offen), "integer");
-    setze("booking.opening_time", v.oeffnung, "time");
-    setze("booking.closing_time", v.schluss, "time");
-    setze("booking.slot_minutes", String(v.raster), "integer");
-    setze("booking.display_minutes", String(v.anzeige), "integer");
-    fd.set("euro:booking.guest_fee_cents", v.gastText);
-    fd.set("alt:booking.guest_fee_cents", werte.roh["booking.guest_fee_cents"] ?? "");
+    // Was sich geändert hat und welche Art ein Wert hat, weiß die Tabelle
+    // (einstellungenSpeichern): hier nur die Werte.
+    const setze = (key: string, wert: string) => fd.set(`wert:${key}`, wert);
+    setze("buchung.vorlauf_tage", String(v.vorlauf));
+    setze("buchung.max_offen", String(v.offen));
+    setze("buchung.oeffnung", v.oeffnung);
+    setze("buchung.schluss", v.schluss);
+    setze("buchung.raster_minuten", String(v.raster));
+    setze("buchung.anzeige_minuten", String(v.anzeige));
+    fd.set("euro:buchung.gastgebuehr_cent", v.gastText);
     starte(async () => {
       const r = await einstellungenSpeichern(fd);
       setMeldung({ ok: r.ok, text: r.meldung });

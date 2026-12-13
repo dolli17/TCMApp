@@ -34,14 +34,18 @@ final class OnboardingUITests: XCTestCase {
         app.launch()
         anmelden(email: email, passwort: umgebung["TCM_PASSWORT"] ?? "tcm-lokal-2026")
 
-        // Stammdaten sind vorbelegt (wie create_member sie anlegt).
+        // Stammdaten sind vorbelegt (wie die Verwaltung die Person anlegt).
         warte(auf: "Deine Daten")
         foto("onboarding-stammdaten-\(suffix)")
         weiter("Weiter")
 
-        warte(auf: "Satzung und Datenschutz")
-        for anfang in ["Ich akzeptiere die Satzung", "Ich akzeptiere die Beitragsordnung", "Ich habe die Datenschutz"] {
+        warte(auf: "Vereinsregeln und Datenschutz")
+        for anfang in ["Ich akzeptiere die Satzung", "Ich habe die Datenschutz"] {
             umlegen(anfang)
+        }
+        // Die Beitragsordnung steht nur da, wenn der Verein sie als Rechtstext fuehrt.
+        if app.switches.matching(NSPredicate(format: "label BEGINSWITH 'Ich akzeptiere die Beitragsordnung'")).firstMatch.exists {
+            umlegen("Ich akzeptiere die Beitragsordnung")
         }
         foto("onboarding-rechtliches-\(suffix)")
         weiter("Weiter")
@@ -71,7 +75,7 @@ final class OnboardingUITests: XCTestCase {
         warte(auf: "Tennis")
         weiter("Überspringen")
 
-        warte(auf: "App-Einstellungen")
+        warte(auf: "Benachrichtigungen")
         // Erst hier fragt das Geraet nach der Erlaubnis.
         addUIInterruptionMonitor(withDescription: "Mitteilungen") { alarm in
             for knopf in ["Erlauben", "Allow"] where alarm.buttons[knopf].exists {
@@ -82,8 +86,8 @@ final class OnboardingUITests: XCTestCase {
         }
         umlegen("Mitteilungen aufs Handy")
         // Irgendeine Beruehrung, damit der Monitor den Systemdialog sieht - nicht mitten auf "Fertig".
-        app.staticTexts["App-Einstellungen"].firstMatch.tap()
-        // An heisst: Erlaubnis da, Marke von APNs, register_push_token ohne Fehler.
+        app.staticTexts["Benachrichtigungen"].firstMatch.tap()
+        // An heisst: Erlaubnis da, Marke von APNs, push_geraet_anmelden ohne Fehler.
         let push = app.switches.matching(NSPredicate(format: "label BEGINSWITH 'Mitteilungen aufs Handy'")).firstMatch
         let an = NSPredicate(format: "value == '1'")
         XCTAssertEqual(XCTWaiter().wait(for: [expectation(for: an, evaluatedWith: push)], timeout: 25), .completed,
@@ -94,7 +98,7 @@ final class OnboardingUITests: XCTestCase {
         let hallo = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Hallo'")).firstMatch
         XCTAssertTrue(hallo.waitForExistence(timeout: 20), "Home erscheint nicht")
 
-        // Abmelden im Konto meldet vorher die Marke ab (remove_push_token, Sitzung.abmelden).
+        // Abmelden im Konto meldet vorher die Marke ab (push_geraet_abmelden, Sitzung.abmelden).
         app.tabBars.buttons["Konto"].tap()
         let abmelden = app.buttons["Abmelden"].firstMatch
         sichtbar(abmelden)

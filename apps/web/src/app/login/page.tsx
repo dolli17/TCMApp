@@ -8,6 +8,7 @@ import { AnmeldeBuehne } from "@/components/AnmeldeBuehne";
 import { AnmeldeFeld, AnmeldeHinweis } from "@/components/AnmeldeFeld";
 import { aktivitaetMerken } from "@/lib/inaktivitaet";
 import { kontoGewechselt } from "@/lib/konto-kanal";
+import { personVergessen } from "@/app/person-aktionen";
 import { createClient } from "@/lib/supabase/client";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
 
@@ -67,6 +68,8 @@ function Formular() {
 
     // Frischer Stempel, bevor die erste Seite hinter dem Login geladen wird.
     aktivitaetMerken();
+    // Die Wahl im Umschalter gehoerte zur Sitzung davor (lib/person.ts).
+    await personVergessen().catch(() => undefined);
     kontoGewechselt();
     router.push(weiter);
     router.refresh();

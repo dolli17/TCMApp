@@ -12,6 +12,7 @@
 
 package de.tcmuckensturm.app.bildschirme.verein
 
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import de.tcmuckensturm.app.bildschirme.Trennlinie
@@ -114,12 +115,16 @@ internal suspend fun ladeName(daten: Vereinsdaten, zustand: VereinZustand) {
 
 @Composable
 fun VeranstaltungenAnsicht(kopf: @Composable () -> Unit, oeffne: (String) -> Unit) {
-    val client = LocalSitzung.current.client
+    val sitzung = LocalSitzung.current
     val zustand = LocalVereinZustand.current
     val context = LocalContext.current.applicationContext
     val modell = viewModel {
-        VeranstaltungenModell(Vereinsdaten(client), zustand) { WidgetBruecke.veranstaltungenAblegen(context, it) }
+        // Das Widget zeigt immer die angemeldete Person: abgelegt wird nur ohne gewaehlte andere Person.
+        VeranstaltungenModell(Vereinsdaten(sitzung.client, sitzung.handeln), zustand) {
+            if (sitzung.handeln.gewaehlt.value == null) WidgetBruecke.veranstaltungenAblegen(context, it)
+        }
     }
+    LaunchedEffect(Unit) { sitzung.handeln.wechsel.collect { modell.laden(Ladeart.NACHLADEN) } }
     // Zurueck aus dem Detail oder auf den Tab: still nachladen.
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         if (modell.stand.events != null) modell.laden(Ladeart.STILL)

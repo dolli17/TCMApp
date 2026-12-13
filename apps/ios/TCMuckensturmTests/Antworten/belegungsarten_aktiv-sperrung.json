@@ -1,0 +1,29 @@
+[
+ {
+  "schluessel": "training",
+  "name": "Training",
+  "dauer_minuten": 90,
+  "mitspieler_pflicht": false,
+  "min_spieler": 0,
+  "max_spieler": 0,
+  "position": 3
+ },
+ {
+  "schluessel": "verbandsspiel",
+  "name": "Verbandsspiel",
+  "dauer_minuten": 240,
+  "mitspieler_pflicht": false,
+  "min_spieler": 0,
+  "max_spieler": 0,
+  "position": 4
+ },
+ {
+  "schluessel": "platzpflege",
+  "name": "Platzpflege",
+  "dauer_minuten": 120,
+  "mitspieler_pflicht": false,
+  "min_spieler": 0,
+  "max_spieler": 0,
+  "position": 5
+ }
+]

@@ -34,19 +34,19 @@ class PlatzplanGoldenTest {
      * genau so verglichen.
      */
     data class Slot(val roh: JsonObject) : PlanSlot, BuchungsSlot {
-        override val bookingId get() = roh.text("booking_id") ?: ""
-        override val courtId get() = roh.text("court_id") ?: ""
-        override val startsAt get() = roh.text("starts_at") ?: ""
-        override val endsAt get() = roh.text("ends_at") ?: ""
-        override val kind get() = roh.text("kind")
-        override val isOwn get() = (roh["is_own"] as? JsonPrimitive)?.booleanOrNull
+        override val belegungId get() = roh.text("belegung_id") ?: ""
+        override val platzId get() = roh.text("platz_id") ?: ""
+        override val beginn get() = roh.text("beginn") ?: ""
+        override val ende get() = roh.text("ende") ?: ""
+        override val sorte get() = roh.text("sorte")
+        override val istEigene get() = (roh["ist_eigene"] as? JsonPrimitive)?.booleanOrNull
         override val binDabei get() = (roh["bin_dabei"] as? JsonPrimitive)?.booleanOrNull
-        override val partnerWanted get() = (roh["partner_wanted"] as? JsonPrimitive)?.booleanOrNull
+        override val suchtMitspieler get() = (roh["sucht_mitspieler"] as? JsonPrimitive)?.booleanOrNull
         override val frei get() = (roh["frei"] as? JsonPrimitive)?.intOrNull
-        override val seriesId get() = roh.text("series_id")
-        override val title get() = roh.text("title")
-        override val typeName get() = roh.text("type_name")
-        override val ownerName get() = roh.text("owner_name")
+        override val serieId get() = roh.text("serie_id")
+        override val titel get() = roh.text("titel")
+        override val artName get() = roh.text("art_name")
+        override val bucherName get() = roh.text("bucher_name")
     }
 
     private fun JsonObject.slots(name: String) = getValue(name).jsonArray.map { Slot(it.jsonObject) }
@@ -164,7 +164,7 @@ class PlatzplanGoldenTest {
     @TestFactory
     fun blockingLabel() = Golden.pruefen("blockingLabel") { i ->
         val b = i.getValue("b").jsonObject
-        val l = Platzplan.blockingLabel(b.text("title"), b.text("type_name"))
+        val l = Platzplan.blockingLabel(b.text("titel"), b.text("art_name"))
         buildJsonObject {
             put("kategorie", l.kategorie)
             put("grund", l.grund?.let(::JsonPrimitive) ?: JsonNull)
@@ -231,8 +231,8 @@ class PlatzplanGoldenTest {
     fun offenesSpielText() = Golden.pruefen("offenesSpielText") { i ->
         val spiel = i.getValue("spiel").jsonObject
         val t = OffeneSpiele.offenesSpielText(
-            ownerName = spiel.text("owner_name"),
-            players = spiel.getValue("players").jsonArray.map { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content },
+            bucherName = spiel.text("bucher_name"),
+            spieler = spiel.getValue("spieler").jsonArray.map { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content },
             frei = spiel.getValue("frei").jsonPrimitive.int,
             eigenes = i.wahrOderNull("eigenes") ?: false,
         )

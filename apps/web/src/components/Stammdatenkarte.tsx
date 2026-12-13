@@ -1,9 +1,14 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import type { AktionsErgebnis } from "@/app/admin/mitglieder/[id]/aktionen";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
 import { Rueckmeldung } from "@/components/Rueckmeldung";
+
+/** Was die Aktion einer Karte zurückgibt; Konto und Verwaltung liefern dieselbe Form. */
+export interface AktionsErgebnis {
+  ok: boolean;
+  meldung: string;
+}
 
 export type FeldArt = "text" | "email" | "tel" | "datum" | "auswahl" | "schalter";
 
@@ -29,7 +34,7 @@ interface Props {
   /** Versteckte Felder, die jede Übermittlung mitschickt (z. B. die Id). */
   versteckt?: Record<string, string>;
   aktion: (fd: FormData) => Promise<AktionsErgebnis>;
-  /** Ist die Karte nur zum Ansehen? Etwa bei archivierten Mitgliedern. */
+  /** Ist die Karte nur zum Ansehen? Etwa bei gelöschten Personen. */
   gesperrt?: boolean;
   gesperrtGrund?: string;
   /** Den Titel nur als Namen der Karte führen, wenn die Seite ihn schon als Überschrift trägt. */
@@ -38,6 +43,8 @@ interface Props {
   hauptaktion?: boolean;
   /** Nur Schalter: jede Änderung wird sofort gespeichert, ein Knopf entfällt. */
   sofort?: boolean;
+  /** Was der Knopf sagt, wenn es nicht „Speichern“ ist (etwa „Einladung senden“). */
+  knopfText?: string;
 }
 
 function eingabetyp(art: FeldArt): string {
@@ -74,10 +81,15 @@ export function Stammdatenkarte(props: Props) {
   const [meldung, setMeldung] = useState<{ ok: boolean; text: string } | null>(null);
   const [laeuft, starte] = useTransition();
 
-  function abschicken(fd: FormData) {
+  // Über onSubmit statt <form action>: React setzt ein Formular mit action
+  // nach jedem Aufruf zurück, auch wenn die Datenbank abgelehnt hat. Dann
+  // wären die Eingaben weg, und neben der Meldung stünde der alte Wert.
+  function abschicken(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const fd = new FormData(e.currentTarget);
     starte(async () => {
-      const e = await props.aktion(fd);
-      setMeldung({ ok: e.ok, text: e.meldung });
+      const ergebnis = await props.aktion(fd);
+      setMeldung({ ok: ergebnis.ok, text: ergebnis.meldung });
     });
   }
 
@@ -90,7 +102,7 @@ export function Stammdatenkarte(props: Props) {
         <div className="hinweis">{props.gesperrtGrund}</div>
       )}
 
-      <form action={abschicken}>
+      <form onSubmit={abschicken}>
         {Object.entries(props.versteckt ?? {}).map(([name, wert]) => (
           <input key={name} type="hidden" name={name} value={wert} />
         ))}
@@ -158,7 +170,7 @@ export function Stammdatenkarte(props: Props) {
 
         {!props.gesperrt && !props.sofort && (
           <button className={props.hauptaktion ? "knopf haupt gross block" : "knopf haupt"} disabled={laeuft}>
-            <KnopfInhalt laedt={laeuft} ladetext="Wird gespeichert…" erfolg={meldung?.ok}>Speichern</KnopfInhalt>
+            <KnopfInhalt laedt={laeuft} ladetext="Wird gespeichert…" erfolg={meldung?.ok}>{props.knopfText ?? "Speichern"}</KnopfInhalt>
           </button>
         )}
       </form>
