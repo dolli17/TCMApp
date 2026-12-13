@@ -16,30 +16,35 @@ const FAELLE = [
   [["apps/android/app/src/main/kotlin/Start.kt"], "gelb"],
   [["supabase/tests/buchung.test.sql"], "gelb"],
   [["supabase/functions/notification-mails/index.ts"], "gelb"],
-  // Rot: Regeln, Prüfer, Datenbank, Anmeldung, Abhängigkeiten
+  // Gelb seit 13.12.2026: Migrationen und Abhängigkeiten
+  [["supabase/migrations/20261202000000_x.sql"], "gelb"],
+  [["apps/web/src/app/page.tsx", "supabase/migrations/x.sql"], "gelb"],
+  [["pnpm-lock.yaml"], "gelb"],
+  [["apps/android/gradle/libs.versions.toml"], "gelb"],
+  [["apps/ios/TCM.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved"], "gelb"],
+  // Rot: Regeln, Prüfer, Deploy, Anmeldung
   [[".github/workflows/ci.yml"], "rot"],
   [[".github/PULL_REQUEST_TEMPLATE.md"], "rot"],
   [[".claude/settings.json"], "rot"],
-  [["scripts/claude/bash-waechter.mjs"], "rot"],
+  [["scripts/claude/sitzung-start.sh"], "rot"],
   [["scripts/pruefung/auftrag.md"], "rot"],
   [["scripts/ci-lokal.sh"], "rot"],
   [["CLAUDE.md"], "rot"],
   [["apps/ios/CLAUDE.md"], "rot"],
   [["docs/routine-tickets.md"], "rot"],
-  [["supabase/migrations/20261202000000_x.sql"], "rot"],
+  [["docs/pruefung.md"], "rot"],
   [["supabase/config.toml"], "rot"],
   [["supabase/functions/member-login/index.ts"], "rot"],
   [["apps/web/src/middleware.ts"], "rot"],
   [["apps/web/src/lib/supabase/server.ts"], "rot"],
   [["apps/web/src/lib/sicherheit.ts"], "rot"],
-  [["pnpm-lock.yaml"], "rot"],
   [["deploy/web/deploy.sh"], "rot"],
   [["CONTRIBUTING.md"], "rot"],
   [["package.json"], "rot"],
   [[".mcp.json"], "rot"],
   [["skills-lock.json"], "rot"],
   [["apps/web/package.json"], "gelb"],
-  [["apps/web/src/app/page.tsx", "supabase/migrations/x.sql"], "rot"],
+  [["apps/web/src/app/page.tsx", "supabase/config.toml"], "rot"],
 ];
 
 let fehler = 0;
@@ -59,8 +64,8 @@ if (umbenannt.stufe !== "rot") { fehler++; process.stderr.write("FEHLER  Umbenen
 if (klassifiziere([]).stufe !== "gelb") { fehler++; process.stderr.write("FEHLER  leerer PR nicht gelb\n"); }
 
 // Gründe nennen jeden Pfad einmal.
-const g = klassifiziere([{ filename: "supabase/migrations/a.sql" }, { filename: "supabase/migrations/b.sql" }]).gruende;
-assert.deepEqual(g, ["Migration (Schema, RLS, Rechte): supabase/migrations/a.sql, supabase/migrations/b.sql"]);
+const g = klassifiziere([{ filename: "deploy/web/a.sh" }, { filename: "deploy/web/b.sh" }]).gruende;
+assert.deepEqual(g, ["Deploy auf den Server: deploy/web/a.sh, deploy/web/b.sh"]);
 
 assert.equal(fehler, 0, `${fehler} Fälle falsch`);
 process.stdout.write(`${FAELLE.length + 3} Fälle bestanden\n`);

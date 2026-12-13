@@ -20,20 +20,11 @@ In der Cloud geht GitHub über einen Proxy. Er sperrt GraphQL, damit scheitern `
 | Titel oder Text eines PRs ändern | `gh api -X PATCH repos/dolli17/TCMApp/pulls/<n> -F body=@<datei>` (oder `-f title=…`) |
 | Antwort im PR | `gh api repos/dolli17/TCMApp/issues/<n>/comments -F body=@<datei>` |
 
-In Cloud-Sitzungen lässt der Bash-Wächter (`scripts/claude/bash-waechter.mjs`) genau diese Aufrufe ohne Rückfrage durch. Dafür gilt:
+Den Text vorher vollständig in eine Datei unter `/tmp` schreiben (etwa `/tmp/pr.md`) und mit `-F body=@/tmp/<datei>` übergeben, nie eine Datei aus dem Repo oder dem Home: Dort liegen `.env` und die Zugangsdaten von `gh`. Beim Ändern eines PRs nur `title` und `body`. Einen Bash-Wächter, der andere Aufrufe anhält, gibt es seit dem 13.12.2026 nicht mehr; die Routine hält sich selbst an diese Liste.
 
-- Den Pfad nicht in Anführungszeichen setzen, und den Aufruf nicht mit `$(…)`, Umleitungen oder Variablen am Anfang verbinden. `| jq …` danach ist in Ordnung.
-- Beim Ändern eines PRs nur `title` und `body`, kein `--input`.
-- Dateien für `-F body=@…` und `--input` liegen unter `/tmp` (etwa `/tmp/pr.md`). Eine Datei woanders hält der Wächter an, damit nicht aus Versehen `.env` oder die Zugangsdaten von `gh` im PR landen.
-- Ein Aufruf darf über mehrere Zeilen gehen (`\` am Zeilenende); der Wächter liest ihn als einen Befehl.
-
-Alles andere, was schreibt (Merge, Labels, Schließen, `base` ändern, Löschen), hält der Wächter mit einer Rückfrage an, die in der Cloud niemand beantwortet. Dann hängt der Lauf, bis die Sitzung verfällt. Also nicht versuchen.
-
-- Einen Entwurf auf „bereit“ stellen geht nur über GraphQL. Das macht Lucas; im Ticket steht dann, dass der PR bereit wäre.
+- Einen Entwurf auf „bereit“ stellen und den Auto-Merge einschalten geht nur über GraphQL, in der Cloud also nicht. Ein fertiger PR wird deshalb gleich ohne `draft` angelegt. Den Auto-Merge versucht die Routine einmal mit `gh pr merge <n> --auto --squash`; scheitert das mit HTTP 403, steht im Ticket „Auto-Merge nicht eingeschaltet“, und Lucas schaltet ihn ein oder mergt.
 - `gh pr …` nicht verwenden. Lesen geht mit `gh api` ohne `-X`, `-f`, `-F` und `--input`.
-- Gibt es in der Sitzung doch ein GitHub-MCP, darf die Routine es zum Anlegen, Ändern und Kommentieren nehmen, nie zum Mergen.
-
-Den Text vorher vollständig in eine Datei unter `/tmp` schreiben und mit `-F body=@/tmp/<datei>` übergeben.
+- Gibt es in der Sitzung doch ein GitHub-MCP, darf die Routine es zum Anlegen, Ändern, Kommentieren und zum Einschalten des Auto-Merge nehmen, nie zum direkten Mergen.
 
 ## Ablauf eines Laufs
 
@@ -44,10 +35,10 @@ Für jeden offenen PR mit `Routine: TCM-Tickets`:
 1. **Konflikt mit `main`:** `main` in den Branch mergen, Konflikt lösen. Bei einer Migration die Datei umbenennen, wenn sie nicht mehr jünger ist als die neueste auf `main`, danach `pnpm db:types` und `build:app-api` wie in `CLAUDE.md`. Prüfen, pushen, CI abwarten.
 2. **Kommentare von Lucas,** auf die die Routine noch nicht geantwortet hat: umsetzen, prüfen, pushen, CI abwarten. Im PR antworten, was geändert wurde. Hält die Routine einen Punkt für falsch, antwortet sie mit Begründung, statt ihn zu übergehen.
 3. **CI rot, ohne dass ein Lauf daran arbeitet** (der bauende Lauf ist abgebrochen): Ursache beheben wie unten in Abschnitt „4. Umsetzen“.
-4. **Check `pruefung` rot mit blockierenden Befunden** (Bericht des Prüfers `tcm-pruefer[bot]` im PR, siehe `docs/pruefung.md`): die blockierenden Befunde des neuesten Berichts beheben, prüfen, pushen. Im PR kurz antworten, was geändert wurde. Hält die Routine einen Befund für falsch, behebt sie ihn nicht, sondern begründet das im PR; dann entscheidet Lucas. `wichtig` und `Hinweis` nur, wenn sie im selben Zug ohne Risiko mitgehen. Befunde `vorher schon da` nie im PR beheben (siehe 5). Nach dem Push prüft der Prüfer von selbst neu, sobald die CI grün ist.
+4. **Check `pruefung` oder `pruefung-gemini` rot mit blockierenden Befunden** (Berichte der Prüfer Claude und Gemini von `tcm-pruefer[bot]` im PR, siehe `docs/pruefung.md`): die blockierenden Befunde der neuesten Berichte beider Prüfer in einem Zug beheben, prüfen, pushen. Im PR kurz antworten, was geändert wurde. Hält die Routine einen Befund für falsch, behebt sie ihn nicht, sondern begründet das im PR; dann entscheidet Lucas. `wichtig` und `Hinweis` nur, wenn sie im selben Zug ohne Risiko mitgehen. Befunde `vorher schon da` nie im PR beheben (siehe 5). Nach dem Push prüfen beide von selbst neu, sobald die CI grün ist.
 5. **Bericht des Prüfers mit Abschnitt „Vorher schon da“,** auf den die Routine noch nicht geantwortet hat, egal ob der Check grün, rot oder auf Lucas wartend ist: Diese Befunde nicht im PR beheben. Für jeden, zu dem es noch kein Ticket gibt (vorher in Linear suchen), ein Ticket im Backlog anlegen (Labels wie üblich, nicht „Für Claude“). Im PR in einem Kommentar die Ticketnummern nennen. Das gilt auch für PRs, die sonst nicht gepflegt werden (nächster Absatz).
 
-Nicht gepflegt werden, außer für Punkt 5, PRs mit dem Label `needs-human` (Rundenlimit des Prüfers erreicht) und PRs, deren Check `pruefung` nur auf die Freigabe von Lucas wartet (Titel „wartet auf Lucas“), außer Lucas hat seitdem kommentiert.
+Nicht gepflegt werden, außer für Punkt 5, PRs mit dem Label `needs-human` (Rundenlimit eines Prüfers erreicht) und PRs, deren Checks `pruefung` und `pruefung-gemini` nur auf die Freigabe von Lucas warten (Titel „wartet auf Lucas“), außer Lucas hat seitdem kommentiert.
 
 Dazu verwaiste Arbeit: Ein Ticket mit „Für Claude“ steht auf „In Progress“, ein Branch `claude/tcm-<n>-…` ist gepusht, aber es gibt keinen PR dazu, und der letzte Commit ist älter als zwei Stunden. Dann ist der bauende Lauf vor dem PR stehengeblieben. Den Branch auschecken, mit `main` abgleichen, `pnpm verify:ci` laufen lassen und den PR nach Schritt 4.6 bis 4.8 öffnen. Das zählt als Pflege, nicht als neues Ticket.
 
@@ -84,7 +75,7 @@ Gibt es kein passendes Ticket, endet der Lauf.
    - Was in iOS nachzuziehen ist, steht im PR unter „Offen“ (Regel „Gleichstand mit iOS“ aus `apps/android/CLAUDE.md`).
 5. Sub-Agents: `pruefer` immer. `migrations-pruefer`, wenn der Branch eine Migration enthält. `gleichstand`, wenn eine RPC, `packages/core` oder die Tokens geändert sind.
 6. PR nach `main` nach der Vorlage. In der Beschreibung `Fixes TCM-n` und die Zeile `Routine: TCM-Tickets`.
-7. CI abwarten. Ist sie rot, Ursache beheben und erneut pushen, höchstens drei Versuche.
+7. Auto-Merge einschalten (siehe „Auf GitHub schreiben“). CI abwarten. Ist sie rot, Ursache beheben und erneut pushen, höchstens drei Versuche.
 8. Kommentar ins Ticket: `Routine: PR #… offen.` Dazu, was geprüft ist und was nicht.
 
 Fällt bei der Arbeit etwas auf, das nicht zum Ticket gehört: neues Ticket im Backlog anlegen, ohne „Für Claude“, mit kurzem Befund und Herkunft. Nicht miterledigen.
@@ -101,7 +92,7 @@ Nicht raten und nichts umgehen.
 
 ## Nie
 
-- Mergen, auch wenn alles grün ist.
+- Direkt mergen. Gemergt wird nur über den Auto-Merge, also erst, wenn CI und beide Prüfer grün sind.
 - Auf `main` oder `production` pushen.
 - `.github/`, `deploy/` oder `supabase/config.toml` ändern.
 - Schreibend auf Dev oder Prod zugreifen (alle Grenzen aus `CLAUDE.md`).

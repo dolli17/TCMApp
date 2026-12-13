@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import process from "node:process";
 import {
-  abschluss, findeFreigabe, kennung, leseRunden, leseUrteil, mitWiederholung, ohneGeheimnisse, plane, ticketNummern, ticketText,
+  PRUEFER, abschluss, findeFreigabe, kennung, leseRunden, leseUrteil, leseUrteilGemini, mitWiederholung, ohneGeheimnisse, plane, ticketNummern, ticketText,
   zaehleBlockierend,
 } from "./ablauf.mjs";
 
@@ -90,6 +90,12 @@ fall("Runs ohne Kennung zählen nicht (Freigabe, nur Doku)", () => assert.equal(
 fall("laufende Runs zählen nicht", () => assert.equal(leseRunden([run(ALT, 1, 0, { status: "in_progress" })], APP).length, 0));
 fall("je Commit zählt der neueste Run", () =>
   assert.deepEqual(leseRunden([run(ALT, 1, 2, { zeit: "2026-12-02T10:00:00Z" }), run(ALT, 1, 0, { zeit: "2026-12-02T11:00:00Z" })], APP).map((r) => r.blockierend), [0]));
+fall("jeder Prüfer zählt nur seine eigenen Runden", () => {
+  const runs = [run(ALT, 1, 2), run(ALT, 1, 0, { name: PRUEFER.gemini.check })];
+  assert.deepEqual(leseRunden(runs, APP).map((r) => r.blockierend), [2]);
+  assert.deepEqual(leseRunden(runs, APP, PRUEFER.gemini.check).map((r) => r.blockierend), [0]);
+});
+fall("die Checks der beiden Prüfer heißen verschieden", () => assert.notEqual(PRUEFER.claude.check, PRUEFER.gemini.check));
 
 // --- Planung ----------------------------------------------------------------
 const plan = (runden, stufe = "gelb", freigabe = null) => plane({ stufe, runden: leseRunden(runden, APP), sha: SHA, freigabe });
@@ -150,12 +156,27 @@ fall("Urteil: „vorher schon da“ ist erlaubt und blockiert nicht", () => {
   assert.equal(zaehleBlockierend(u), 0);
 });
 
+// --- Urteil von Gemini (gemini -p --output-format json) -----------------------
+const gemini = (response, extra = {}) => JSON.stringify({ response, stats: {}, ...extra });
+fall("Gemini: JSON-Block in der Antwort", () =>
+  assert.equal(zaehleBlockierend(leseUrteilGemini(gemini("Urteil:\n```json\n" + JSON.stringify(urteil) + "\n```"))), 1));
+fall("Gemini: reines JSON in der Antwort", () => assert.equal(leseUrteilGemini(gemini(JSON.stringify(urteil))).befunde[0].datei, "a.ts"));
+fall("Gemini: Meldungen der CLI vor dem JSON stören nicht", () =>
+  assert.equal(leseUrteilGemini("Loaded cached credentials.\n" + gemini(JSON.stringify(urteil))).zusammenfassung, "ok"));
+fall("Gemini: Fehler der CLI wird gemeldet", () =>
+  assert.throws(() => leseUrteilGemini(gemini("", { error: { type: "Error", message: "Quota exceeded" } })), /Quota/));
+fall("Gemini: leere Antwort wird gemeldet", () => assert.throws(() => leseUrteilGemini(gemini("  ")), /keine Antwort/));
+fall("Gemini: Text ohne Urteil wird gemeldet", () => assert.throws(() => leseUrteilGemini(gemini("Sieht gut aus.")), /Format/));
+fall("Gemini: ohne JSON-Ausgabe wird gemeldet", () => assert.throws(() => leseUrteilGemini("command not found"), /JSON/));
+fall("Gemini: falsche Form wird gemeldet", () => assert.throws(() => leseUrteilGemini(gemini(JSON.stringify({ foo: 1 }))), /Format/));
+
 // --- Geheimnisse --------------------------------------------------------------
 fall("bekannte Werte werden entfernt", () => assert.equal(ohneGeheimnisse("x geheimeswert123 y", ["geheimeswert123"]), "x [entfernt] y"));
 fall("Token-Muster werden entfernt", () => {
   const t = ohneGeheimnisse(`a sk-ant-oat01-abcdefghijkl b ghs_${"x".repeat(36)} c`);
   assert.equal(t, "a [entfernt] b [entfernt] c");
 });
+fall("Schlüssel von Google werden entfernt", () => assert.equal(ohneGeheimnisse(`k AIza${"b".repeat(35)} e`), "k [entfernt] e"));
 fall("private Schlüssel werden entfernt", () =>
   assert.equal(ohneGeheimnisse("-----BEGIN RSA PRIVATE KEY-----\nabc\n-----END RSA PRIVATE KEY-----"), "[entfernt]"));
 
