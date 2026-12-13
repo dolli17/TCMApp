@@ -4,7 +4,9 @@ import {
   EVENT_KIND_LABEL, EVENT_KIND_TON, eventBelegungAnteil, eventBelegungText, eventLangeZeit, eventSchluss,
   eventStatusMarke, eventTagKurz, eventZeitText, formatCents, stundenText, type MitgliedEvent,
 } from "@tcm/core";
-import { handelnAbgelehntBehandeln, supabaseFuerPerson } from "@/lib/person";
+import { createServerSupabase } from "@/lib/supabase/server";
+import { vereinPerson } from "@/app/verein/mitglied";
+import { FuerZeile, fuerParameter } from "@/components/FuerZeile";
 import { EventAnmeldung } from "@/components/EventAnmeldung";
 import { VereinSegmente } from "@/components/VereinSegmente";
 
@@ -30,17 +32,21 @@ export const dynamic = "force-dynamic";
  * Eckdaten, Belegung als Zahl (keine Namen), Beschreibung und darunter die
  * eigene Anmeldung. Die eigene Gebühr und ihr Stand kommen mit der Zeile aus
  * veranstaltungen_fuer_mich (meine_gebuehr_cent, meine_forderung_stand) - so
- * steht da, was auch im Konto steht. Gelesen für die handelnde Person.
+ * steht da, was auch im Konto steht. Gelesen für die Person unter „Für“
+ * (?fuer=, vorgewählt man selbst); an- und abgemeldet wird genau sie.
  */
-export default async function VeranstaltungSeite({ params }: { params: Promise<{ id: string }> }) {
+export default async function VeranstaltungSeite({
+  params, searchParams,
+}: { params: Promise<{ id: string }>; searchParams: Promise<{ fuer?: string }> }) {
   const { id } = await params;
-  const supabase = await supabaseFuerPerson();
+  const wahl = await vereinPerson((await searchParams).fuer);
+  const supabase = wahl?.supabase ?? (await createServerSupabase());
+  const frage = wahl ? fuerParameter(wahl.personen, wahl.person.id) : "";
 
   const [eventRes, platzRes] = await Promise.all([
     supabase.rpc("veranstaltungen_fuer_mich").eq("id", id).maybeSingle(),
     supabase.rpc("mein_wartelistenplatz", { p_veranstaltung: id }),
   ]);
-  await handelnAbgelehntBehandeln(eventRes.error ?? platzRes.error);
 
   if (!eventRes.data) notFound();
   const e: MitgliedEvent = eventRes.data;
@@ -52,7 +58,7 @@ export default async function VeranstaltungSeite({ params }: { params: Promise<{
   const start = new Date(e.beginn);
   const ende = e.ende ? new Date(e.ende) : null;
   const uhr = `${UHR.format(start)}${ende ? `–${UHR.format(ende)}` : ""} Uhr`;
-  const zurueck = e.art === "arbeitseinsatz" ? "/verein/arbeitsdienst" : "/verein/veranstaltungen";
+  const zurueck = `${e.art === "arbeitseinsatz" ? "/verein/arbeitsdienst" : "/verein/veranstaltungen"}${frage ? `?${frage}` : ""}`;
 
   return (
     <div className="veranstaltung-mitglied neu verein">
@@ -169,10 +175,16 @@ export default async function VeranstaltungSeite({ params }: { params: Promise<{
         </div>
 
         <div className="event-seite" id="anmeldung">
+          {wahl && (
+            <FuerZeile titel="Anmelden für" personen={wahl.personen} aktiv={wahl.person.id} pfad={`/verein/veranstaltungen/${e.id}`} />
+          )}
           <EventAnmeldung
+            key={wahl?.person.id ?? "ich"}
             e={e}
             jetztIso={jetzt.toISOString()}
             wartePlatz={platzRes.data ?? null}
+            fuer={wahl?.andere ? wahl.person.id : null}
+            fuerName={wahl?.andere ?? null}
           />
         </div>
       </div>

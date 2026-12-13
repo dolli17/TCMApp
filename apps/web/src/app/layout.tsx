@@ -70,10 +70,11 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   // nach der handelnden Person: ein Elternteil ohne Mitgliedschaft bucht fuer
   // sein Kind, das Mitglied ist.
   const handelnd = ich && mitPerson ? await handelndePerson(ich) : null;
-  // Die Plätze kennen keinen Umschalter mehr (Entscheidung 13.12.2026): dort
-  // wählt das Blatt „Buchen für“, deshalb kein Hinweis „Du handelst für …“.
-  const aufPlaetzen = pfad === "/plan" || pfad.startsWith("/plan/");
-  const fuerAndere = ich && mitPerson && !inVerwaltung && !aufPlaetzen ? await handeltFuerAndere(ich) : null;
+  // Plätze und Verein kennen keinen Umschalter mehr (Entscheidung 13.12.2026):
+  // dort wählt die Seite „Buchen für“ bzw. „Für“, deshalb kein Hinweis „Du
+  // handelst für …“.
+  const ohneUmschalter = ["/plan", "/verein"].some((p) => pfad === p || pfad.startsWith(`${p}/`));
+  const fuerAndere = ich && mitPerson && !inVerwaltung && !ohneUmschalter ? await handeltFuerAndere(ich) : null;
   const mitglied = handelnd?.mitglied ?? ich?.mitglied ?? false;
   // „Plätze“ steht im Menü, sobald jemand im Kreis buchen kann.
   const kannBuchen = ich && mitPerson ? buchbarePersonen(ich).length > 0 : false;

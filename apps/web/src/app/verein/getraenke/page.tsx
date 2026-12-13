@@ -2,7 +2,7 @@ import { sumOpenDrinks } from "@tcm/core";
 import { Hochzaehlen } from "@/components/Hochzaehlen";
 import { Leerzustand } from "@/components/Leerzustand";
 import { nurFuerMitglieder } from "@/app/verein/mitglied";
-import { handelnAbgelehntBehandeln } from "@/lib/person";
+import { FuerZeile } from "@/components/FuerZeile";
 import { Getraenkekarte } from "@/components/Getraenkekarte";
 import { Gruppe, IconKachel, ZeilenPfeil } from "@/components/Gruppe";
 import { VereinSegmente } from "@/components/VereinSegmente";
@@ -18,11 +18,11 @@ export const dynamic = "force-dynamic";
  * „Zuletzt“ steht im Web auf derselben Seite unter der Karte, damit
  * Zurücknehmen und Hervorheben ohne Seitenwechsel bleiben.
  */
-export default async function GetraenkeSeite() {
+export default async function GetraenkeSeite({ searchParams }: { searchParams: Promise<{ fuer?: string }> }) {
   const monat = new Intl.DateTimeFormat("de-DE", { month: "long", timeZone: "Europe/Berlin" }).format(new Date());
 
-  // Getränke nimmt nur, wer Mitglied ist (maßgeblich: die handelnde Person).
-  const zugang = await nurFuerMitglieder();
+  // Getränke nimmt nur, wer Mitglied ist: man selbst oder ein vertretenes Kind („Für“).
+  const zugang = await nurFuerMitglieder((await searchParams).fuer);
   if (!zugang.mitglied) {
     return (
       <div className="verein-getraenke verein neu">
@@ -34,7 +34,8 @@ export default async function GetraenkeSeite() {
       </div>
     );
   }
-  const { supabase, personId } = zugang;
+  const { supabase, personId, person, personen, andere } = zugang;
+  const monatKopf = andere ? `Monat von ${andere}` : "Dein Monat";
 
   // Das Fenster für das Storno nennt getraenkekarte in jeder Zeile
   // (storno_minuten, Teil 21, S9/W12); je Buchung entscheidet stornierbar_bis
@@ -44,7 +45,6 @@ export default async function GetraenkeSeite() {
     supabase.rpc("getraenkekarte"),
     supabase.rpc("meine_entnahmen"),
   ]);
-  await handelnAbgelehntBehandeln(karteRes.error ?? entnahmenRes.error);
 
   const stornoFenster = karteRes.data?.[0]?.storno_minuten ?? null;
 
@@ -55,13 +55,14 @@ export default async function GetraenkeSeite() {
   return (
     <div className="verein-getraenke verein neu">
       <VereinSegmente aktiv="getraenke" unter={`Getränke im ${monat}`} />
+      <FuerZeile personen={personen} aktiv={person.id} pfad="/verein/getraenke" />
 
       {/* Am Rechner: links die Karte, rechts Dein Monat und Zuletzt
           (Board Getränke). Die Reihenfolge im Dokument bleibt Monat, Karte,
           Zuletzt; die Spalten legt das Grid fest. */}
       <div className="getraenke-spalten">
       <div className="getraenke-monat">
-      <Gruppe kopf="Dein Monat" id="h-monat" als="nav" label={`Getränke im ${monat}`} fuss="Wird mit der Monatsabrechnung eingezogen.">
+      <Gruppe kopf={monatKopf} id="h-monat" als="nav" label={`Getränke im ${monat}`} fuss="Wird mit der Monatsabrechnung eingezogen.">
         <a href="#zuletzt" className="gruppen-zeile monats-zeile">
           <IconKachel>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" focusable="false">
@@ -77,8 +78,8 @@ export default async function GetraenkeSeite() {
         </a>
       </Gruppe>
       {/* Am Rechner als blaue Karte (Board Getränke) */}
-      <section className="monat-karte nur-rechner" aria-label={`Dein Monat: ${monat}`}>
-        <span className="kicker">Dein Monat</span>
+      <section className="monat-karte nur-rechner" aria-label={`${monatKopf}: ${monat}`}>
+        <span className="kicker">{monatKopf}</span>
         <div className="zeile">
           <b>{monat} · läuft noch</b>
           <span className="summe tnum"><Hochzaehlen cents={summe} /></span>
@@ -92,6 +93,8 @@ export default async function GetraenkeSeite() {
         buchungen={buchungen}
         stornoFensterMinuten={stornoFenster}
         kontoId={personId}
+        fuer={andere ? person.id : null}
+        fuerName={andere}
       />
       </div>
     </div>
