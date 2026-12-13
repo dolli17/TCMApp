@@ -1,0 +1,53 @@
+# Gegenstück zu ../supabase-start: Legt die Docker-Images der Supabase-CLI in
+# den Actions-Cache, wenn sie nicht schon von dort kamen. Am Ende des Jobs
+# aufrufen, damit auch Images dabei sind, die erst später gezogen werden
+# (pg_prove für die pgTAP-Tests in verify).
+#
+# Ein PR legt den Cache nur an, wenn main ihn noch nicht hat (etwa nach einem
+# Update der CLI). Sonst kommt er aus .github/workflows/cache-waermen.yml.
+
+name: Supabase-Images sichern
+description: Schreibt die Docker-Images der Supabase-CLI mit docker save in den Actions-Cache.
+
+inputs:
+  schluessel:
+    description: Schlüssel aus ../supabase-start
+    required: true
+  muss-enthalten:
+    description: >-
+      Images, ohne die der Cache nicht gespeichert wird, durch Leerzeichen
+      getrennt (etwa "pg_prove"). Fehlt eins, wäre der Cache unvollständig und
+      bliebe es unter seinem Schlüssel; dann lieber gar keinen anlegen.
+    default: ''
+
+runs:
+  using: composite
+  steps:
+    - name: Images packen
+      id: packen
+      shell: bash
+      env:
+        MUSS: ${{ inputs.muss-enthalten }}
+      run: |
+        mapfile -t BILDER < <(docker images --format '{{.Repository}}:{{.Tag}}' | grep -E '(^|/)supabase/' | sort)
+        if [ "${#BILDER[@]}" -eq 0 ]; then
+          echo "Keine Images der Supabase-CLI vorhanden, nichts zu sichern."
+          exit 0
+        fi
+        printf '%s\n' "${BILDER[@]}"
+        for NAME in $MUSS; do
+          if ! printf '%s\n' "${BILDER[@]}" | grep -qE "(^|/)supabase/$NAME:"; then
+            echo "::warning::Image $NAME fehlt, der Cache bliebe unvollständig. Nichts gesichert."
+            exit 0
+          fi
+        done
+        docker save "${BILDER[@]}" | zstd -T0 -3 -q -o "$RUNNER_TEMP/supabase-images.tar.zst"
+        echo "Gepackt: $(du -h "$RUNNER_TEMP/supabase-images.tar.zst" | cut -f1)"
+        echo "gepackt=true" >> "$GITHUB_OUTPUT"
+
+    - name: In den Cache
+      if: steps.packen.outputs.gepackt == 'true'
+      uses: actions/cache/save@v6
+      with:
+        path: ${{ runner.temp }}/supabase-images.tar.zst
+        key: ${{ inputs.schluessel }}

@@ -1,0 +1,147 @@
+# Legt die Caches der CI auf main an, damit jeder PR sie vorfindet.
+#
+# Ein Cache, den ein PR anlegt, sieht nur dieser PR. Einen aus main sehen alle
+# PRs nach main. Die CI läuft aber nur für PRs; dieser Workflow füllt deshalb
+# auf main, was ci.yml sonst in jedem PR neu aus dem Netz holen müsste:
+#   - die Docker-Images der Supabase-CLI für verify und e2e
+#     (.github/actions/supabase-start, Schlüssel an der Version der CLI)
+#   - den Gradle-Cache für android, mit der Android-Laufzeit von Robolectric
+#     (Schlüssel von setup-java, hängt an gradle/libs.versions.toml)
+# Gibt es den Cache schon, endet der Lauf nach dem Nachsehen.
+#
+# Läuft, wenn sich auf main etwas ändert, das die Schlüssel ändert, dazu einmal
+# die Woche (GitHub löscht Caches, die sieben Tage niemand nutzt) und von Hand.
+# Braucht keine Secrets und schreibt nur in den Actions-Cache.
+
+name: Cache wärmen
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - package.json
+      - pnpm-lock.yaml
+      - supabase/config.toml
+      - apps/android/**/*.gradle.kts
+      - apps/android/gradle/**
+      - .github/actions/**
+      - .github/workflows/cache-waermen.yml
+      - scripts/ci/**
+  schedule:
+    - cron: '17 3 * * 1'
+  workflow_dispatch:
+
+concurrency:
+  group: cache-waermen
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  TZ: Europe/Berlin
+
+jobs:
+  # Dieselben Listen wie in ci.yml; weichen sie ab, entsteht ein anderer
+  # Schlüssel, und der PR findet keinen Cache.
+  supabase:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - kennung: verify
+            ausnahmen: studio,imgproxy,logflare,vector,mailpit,supavisor,edge-runtime
+          - kennung: e2e
+            ausnahmen: studio,imgproxy,logflare,vector,supavisor
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Supabase starten
+        id: supabase
+        uses: ./.github/actions/supabase-start
+        with:
+          kennung: ${{ matrix.kennung }}
+          ausnahmen: ${{ matrix.ausnahmen }}
+          nur-nachsehen: 'true'
+
+      # verify braucht zusätzlich pg_prove; die CLI zieht es erst für die
+      # pgTAP-Tests. Rote Tests sind hier egal, es geht nur um das Image. Fehlt
+      # es danach, bricht der Job ab: Ein Cache ohne pg_prove bliebe unter
+      # seinem Schlüssel unvollständig, und dieser Workflow sähe nur den Treffer.
+      - name: pg_prove ziehen
+        if: matrix.kennung == 'verify' && steps.supabase.outputs.treffer != 'true'
+        run: |
+          bash scripts/ci/bei-sperre-wiederholen.sh docker -- pnpm exec supabase test db \
+            || echo "::warning::pgTAP rot oder pg_prove nicht geladen."
+          if ! docker images --format '{{.Repository}}' | grep -qE '(^|/)supabase/pg_prove$'; then
+            echo "::error::pg_prove fehlt, der Cache für verify wird nicht angelegt."
+            exit 1
+          fi
+
+      - name: Supabase-Images sichern
+        if: steps.supabase.outputs.treffer != 'true'
+        uses: ./.github/actions/supabase-images-sichern
+        with:
+          schluessel: ${{ steps.supabase.outputs.schluessel }}
+          muss-enthalten: ${{ matrix.kennung == 'verify' && 'pg_prove' || '' }}
+
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: apps/android
+    steps:
+      - uses: actions/checkout@v7
+
+      # Speichert ~/.gradle/caches am Ende des Jobs, wenn es den Schlüssel
+      # noch nicht gibt.
+      - uses: actions/setup-java@v5
+        id: java
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+          # Ohne diese Liste sucht setup-java gradle/*.versions.toml nur in der
+          # Wurzel des Repos; ein Update von Robolectric erneuerte den Cache nicht.
+          # In ci.yml und cache-waermen.yml gleich halten, sonst passt der Schlüssel nicht.
+          cache-dependency-path: |
+            apps/android/**/*.gradle*
+            apps/android/gradle/libs.versions.toml
+            apps/android/gradle/wrapper/gradle-wrapper.properties
+
+      - name: Android-SDK-Pakete
+        if: steps.java.outputs.cache-hit != 'true'
+        run: |
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKMANAGER" --licenses > /dev/null || true
+          "$SDKMANAGER" "platform-tools" "platforms;android-37.0" "build-tools;37.0.0"
+
+      # Wie in ci.yml, dazu die Tests, damit auch ihre Laufzeit-Abhängigkeiten
+      # (testRuntimeOnly) im Cache landen, ebenfalls mit Wiederholung und
+      # Spiegel. Ein roter Test verhindert den Cache nicht. Bleibt eine Sperre
+      # bis zum letzten Versuch (Exit-Code 75), fehlen Abhängigkeiten: Dann
+      # scheitert der Job, und setup-java speichert keinen lückenhaften Cache.
+      - name: Abhängigkeiten laden
+        if: steps.java.outputs.cache-hit != 'true'
+        run: |
+          bash ../../scripts/ci/bei-sperre-wiederholen.sh maven --aufraeumen "bash ../../scripts/ci/maven-spiegel.sh" -- \
+            ./gradlew :app:robolectricLaden :app:compileLokalDebugUnitTestKotlin :kern:compileTestKotlin --stacktrace
+          ERGEBNIS=0
+          bash ../../scripts/ci/bei-sperre-wiederholen.sh maven --aufraeumen "bash ../../scripts/ci/maven-spiegel.sh" -- \
+            ./gradlew test || ERGEBNIS=$?
+          if [ "$ERGEBNIS" -eq 75 ]; then
+            exit 1
+          elif [ "$ERGEBNIS" -ne 0 ]; then
+            echo "::warning::Tests rot; der Gradle-Cache entsteht trotzdem."
+          fi

@@ -36,6 +36,11 @@ firebase-bom = "35.0.2"
 junit4 = "4.13.2"
 junit-jupiter = "6.1.1"
 robolectric = "4.17"
+# Android-Laufzeit, die Robolectric 4.17 für sdk=35 (app/src/test/resources/robolectric.properties)
+# braucht: <Android-Version>-robolectric-<Build-ID>-i<Stand der Instrumentierung>.
+# Gradle lädt sie wie jede Abhängigkeit, Robolectric selbst lädt nichts (app/build.gradle.kts).
+# Beim Update von Robolectric oder sdk mitziehen; die richtige Version nennt der Testfehler.
+robolectric-android-all = "15-robolectric-13954326-i7"
 # 1.77.0 ist juenger als zwei Wochen.
 roborazzi = "1.76.0"
 androidx-test-core = "1.7.0"
@@ -85,6 +90,7 @@ junit-bom = { module = "org.junit:junit-bom", version.ref = "junit-jupiter" }
 junit-jupiter = { module = "org.junit.jupiter:junit-jupiter" }
 junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher" }
 robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
+robolectric-android-all = { module = "org.robolectric:android-all-instrumented", version.ref = "robolectric-android-all" }
 roborazzi = { module = "io.github.takahirom.roborazzi:roborazzi", version.ref = "roborazzi" }
 roborazzi-compose = { module = "io.github.takahirom.roborazzi:roborazzi-compose", version.ref = "roborazzi" }
 roborazzi-junit-rule = { module = "io.github.takahirom.roborazzi:roborazzi-junit-rule", version.ref = "roborazzi" }

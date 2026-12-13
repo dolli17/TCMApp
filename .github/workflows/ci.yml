@@ -41,8 +41,13 @@ jobs:
 
       # Lokaler Supabase-Stack im Runner: Migrationen + seed.sql, dagegen
       # laufen die pgTAP-Tests. Dienste, die kein Test braucht, bleiben aus.
+      # Die Images kommen aus dem Actions-Cache (.github/actions/supabase-start).
       - name: Supabase starten
-        run: pnpm exec supabase start -x studio,imgproxy,logflare,vector,mailpit,supavisor,edge-runtime
+        id: supabase
+        uses: ./.github/actions/supabase-start
+        with:
+          kennung: verify
+          ausnahmen: studio,imgproxy,logflare,vector,mailpit,supavisor,edge-runtime
 
       # Alle Prüfungen stehen in scripts/ci-lokal.sh - dasselbe Skript läuft
       # lokal mit "pnpm verify:ci". Neue Prüfungen dort ergänzen, nicht hier.
@@ -51,6 +56,15 @@ jobs:
           ZIEL: origin/${{ github.base_ref }}
           QUELLE: ${{ github.head_ref }}
         run: bash scripts/ci-lokal.sh
+
+      # Erst am Ende, damit pg_prove (pgTAP) mit im Cache landet. Bricht
+      # ci-lokal.sh vor pgTAP ab, fehlt pg_prove, und es wird nichts gesichert.
+      - name: Supabase-Images sichern
+        if: ${{ !cancelled() && steps.supabase.outcome == 'success' && steps.supabase.outputs.treffer != 'true' }}
+        uses: ./.github/actions/supabase-images-sichern
+        with:
+          schluessel: ${{ steps.supabase.outputs.schluessel }}
+          muss-enthalten: pg_prove
 
   # End-to-End gegen den lokalen Stack im Runner (T2). Pflicht-Check wie verify.
   # Anders als in verify laufen hier Edge Runtime (member-login) und Mailpit
@@ -70,7 +84,11 @@ jobs:
       - run: pnpm install --frozen-lockfile
 
       - name: Supabase starten
-        run: pnpm exec supabase start -x studio,imgproxy,logflare,vector,supavisor
+        id: supabase
+        uses: ./.github/actions/supabase-start
+        with:
+          kennung: e2e
+          ausnahmen: studio,imgproxy,logflare,vector,supavisor
 
       # Dieselben Schlüssel wie lokal, nur aus dem Stack im Runner gelesen.
       # Die Konten stammen aus supabase/seed.sql.
@@ -100,6 +118,12 @@ jobs:
       - name: Server-Log
         if: failure()
         run: tail -200 tmp/e2e/web.log tmp/e2e/build.log || true
+
+      - name: Supabase-Images sichern
+        if: ${{ !cancelled() && steps.supabase.outcome == 'success' && steps.supabase.outputs.treffer != 'true' }}
+        uses: ./.github/actions/supabase-images-sichern
+        with:
+          schluessel: ${{ steps.supabase.outputs.schluessel }}
 
       - name: Bericht und Traces hochladen
         if: failure()
@@ -160,6 +184,13 @@ jobs:
           distribution: temurin
           java-version: 21
           cache: gradle
+          # Ohne diese Liste sucht setup-java gradle/*.versions.toml nur in der
+          # Wurzel des Repos; ein Update von Robolectric erneuerte den Cache nicht.
+          # In ci.yml und cache-waermen.yml gleich halten, sonst passt der Schlüssel nicht.
+          cache-dependency-path: |
+            apps/android/**/*.gradle*
+            apps/android/gradle/libs.versions.toml
+            apps/android/gradle/wrapper/gradle-wrapper.properties
 
       # gradle.properties verbietet das Nachladen (android.builder.sdkDownload=false),
       # deshalb hier genau die Pakete aus apps/android/README.md.
@@ -169,6 +200,27 @@ jobs:
           yes | "$SDKMANAGER" --licenses > /dev/null || true
           "$SDKMANAGER" "platform-tools" "platforms;android-37.0" "build-tools;37.0.0"
 
+      # Lädt, was die Tests brauchen, darunter die Android-Laufzeit von
+      # Robolectric (app/build.gradle.kts, robolectricLaden). Alles landet im
+      # Gradle-Cache von setup-java; dessen Schlüssel hängt an
+      # gradle/libs.versions.toml, ein Update von Robolectric erneuert ihn.
+      # Ist der Cache warm, genügt --offline. Sonst lädt Gradle aus dem Netz und
+      # wiederholt bei einer Sperre (HTTP 429) mit Wartezeit, ab der ersten
+      # Wiederholung über Googles Spiegel von Maven Central (scripts/ci/maven-spiegel.sh).
+      - name: Bauen und Abhängigkeiten laden
+        run: |
+          AUFGABEN=(:app:robolectricLaden :app:compileLokalDebugUnitTestKotlin :kern:compileTestKotlin)
+          if ./gradlew "${AUFGABEN[@]}" --offline --quiet > /tmp/offline.log 2>&1; then
+            echo "Alles aus dem Gradle-Cache, ohne Netz (--offline)."
+          else
+            echo "Gradle-Cache unvollständig, lade aus dem Netz:"
+            grep -E "No cached version|Could not resolve" /tmp/offline.log | head -5 || true
+            bash ../../scripts/ci/bei-sperre-wiederholen.sh maven --aufraeumen "bash ../../scripts/ci/maven-spiegel.sh" -- ./gradlew "${AUFGABEN[@]}" --stacktrace
+          fi
+          ls -l app/build/robolectric
+
+      # Robolectric läuft offline (robolectric.offline) und nimmt die Laufzeit
+      # aus app/build/robolectric, statt sie im Test von Maven Central zu holen.
       - name: Tests (./gradlew test)
         run: ./gradlew test --stacktrace
 

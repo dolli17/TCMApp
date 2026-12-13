@@ -42,8 +42,9 @@ SPIEGEL="https://maven-central.storage-download.googleapis.com/maven2"
 fehler() { echo "FEHLER: $*" >&2; exit 1; }
 
 # Init-Skript: In Cloud-Sitzungen zeigt mavenCentral() auf den Spiegel, für
-# Plugins wie für Abhängigkeiten. Robolectric lädt seine Android-Laufzeit erst
-# im Test selbst nach und bekommt den Spiegel über Systemeigenschaften.
+# Plugins wie für Abhängigkeiten. Die Android-Laufzeit von Robolectric ist
+# eine gewöhnliche Abhängigkeit (app/build.gradle.kts, robolectricLaden) und
+# kommt damit ebenfalls über den Spiegel.
 spiegel_einrichten() {
   curl -fsS --max-time 30 -o /dev/null "$SPIEGEL/org/robolectric/robolectric/maven-metadata.xml" ||
     fehler "Spiegel von Maven Central nicht erreichbar. Die Netzfreigabe der Cloud-Umgebung muss maven-central.storage-download.googleapis.com erlauben."
@@ -61,12 +62,6 @@ def umleiten = { repos ->
 beforeSettings { settings ->
     umleiten(settings.pluginManagement.repositories)
     umleiten(settings.dependencyResolutionManagement.repositories)
-}
-allprojects {
-    tasks.withType(Test).configureEach {
-        systemProperty 'robolectric.dependency.repo.url', spiegel
-        systemProperty 'robolectric.dependency.repo.id', 'maven-central-spiegel'
-    }
 }
 GROOVY
 }
