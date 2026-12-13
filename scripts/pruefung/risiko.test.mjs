@@ -72,7 +72,7 @@ pruefe("Tests, Erzeugtes und Doku zählen nicht", zaehleZeilen([
   code(5000, "apps/web/e2e/buchung.spec.ts"), code(5000, "supabase/tests/10_x.sql"), code(5000, "packages/core/src/buchung.test.ts"),
   code(5000, "apps/android/kern/src/test/kotlin/XTest.kt"), code(5000, "apps/ios/TCMuckensturmTests/XTests.swift"),
   code(5000, "pnpm-lock.yaml"), code(5000, "packages/core/src/database.types.ts"), code(5000, "packages/core/golden/x.json"),
-  code(5000, "packages/ui/generated/tokens.css"), code(5000, "docs/native/api.md"), code(5000, "docs/goLive.md"), code(7),
+  code(5000, "packages/ui/generated/tokens.css"), code(5000, "docs/native/app-api.json"), code(5000, "docs/goLive.md"), code(7),
 ]), 7);
 pruefe("großer PR nur aus Tests bleibt gelb", klassifiziere([code(5000, "supabase/tests/10_x.sql")]).stufe, "gelb");
 pruefe("Grund nennt die Zeilenzahl", /1200 geänderte Zeilen/.test(klassifiziere([code(1200)]).gruende[0]), true);

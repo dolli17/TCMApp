@@ -116,7 +116,7 @@ export function abschluss({ stufe, aktion, blockierend = 0, blockiert = 0 }) {
     };
   }
   if (stufe === "rot") {
-    return { conclusion: "failure", titel: "Keine Befunde, aber Pfade mit Pflicht-Freigabe: wartet auf Lucas", mensch: false };
+    return { conclusion: "failure", titel: "Keine Befunde, aber Pflicht-Freigabe: wartet auf Lucas", mensch: false };
   }
   return { conclusion: "success", titel: "Keine blockierenden Befunde", mensch: false };
 }
