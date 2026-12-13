@@ -1,5 +1,15 @@
 import { expect, test } from "@playwright/test";
-import { anmelden, gebuchtFertig, NUTZER, oeffneFreieStunde, PERSON_ID, platzId, tagIn } from "./hilfen";
+import {
+  anmelden,
+  gebuchtFertig,
+  MITSPIELER,
+  mitspielerWaehlen,
+  NUTZER,
+  oeffneFreieStunde,
+  PERSON_ID,
+  platzId,
+  tagIn,
+} from "./hilfen";
 import { sqlWert } from "./lokale-db";
 
 /**
@@ -27,8 +37,10 @@ test.describe("Buchen für", () => {
     const wahl = fenster.getByRole("group", { name: "Buchen für" });
     await expect(wahl.getByRole("radio")).toHaveCount(2);
     await expect(wahl.getByRole("radio", { name: "Kai" })).toBeChecked();
-    await wahl.getByText("Lina", { exact: true }).click();
+    await wahl.getByRole("radio", { name: "Lina" }).check();
     await expect(wahl.getByRole("radio", { name: "Lina" })).toBeChecked();
+    // Lina steht schon als Spielerin im Kreis; dazu ein Mitspieler (Mitspielerpflicht).
+    await mitspielerWaehlen(fenster, MITSPIELER.bernd);
 
     await fenster.getByRole("button", { name: `${PLATZ} für Lina buchen` }).click();
     await gebuchtFertig(page);
