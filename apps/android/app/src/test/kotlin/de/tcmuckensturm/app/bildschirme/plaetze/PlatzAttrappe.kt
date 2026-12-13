@@ -10,6 +10,7 @@ import de.tcmuckensturm.app.daten.Mitglied
 import de.tcmuckensturm.app.daten.PlatzErgebnis
 import de.tcmuckensturm.app.daten.PlatzQuelle
 import de.tcmuckensturm.app.daten.TagesBelegung
+import de.tcmuckensturm.kern.IchPerson
 import de.tcmuckensturm.kern.Suchfilter
 import de.tcmuckensturm.kern.Zeit
 import java.time.Instant
@@ -27,6 +28,8 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 class PlatzAttrappe(
     var platzrechte: Boolean = false,
     var fehler: String? = null,
+    /** Mit Kind: Lucas vertritt Kai (Mitglied, "kai"), Buchen fuer ihn ohne Umschalter. */
+    var familie: Boolean = false,
 ) : PlatzQuelle {
     companion object {
         const val TAG = "2026-10-29"
@@ -86,6 +89,21 @@ class PlatzAttrappe(
             Mitglied("m4", "Anna", "Schmidt"),
             Mitglied("m5", "Robin", "Heinzler"),
         )
+
+        /** Kai, vertreten von Lucas (Familie). */
+        val KAI = IchPerson("kai", "Kai", "Beispiel", minderjaehrig = true, mitglied = true, art = "vertretung")
+
+        /** Kais Buchung (er bucht, Eva spielt mit) und ein Spiel, bei dem Kai nur mitspielt. */
+        val KAI_BUCHT = TagesBelegung(
+            belegungId = "kai-bucht", platzId = "p2", beginn = zeit(19 * 60), ende = zeit(20 * 60), sorte = "buchung",
+            artSchluessel = "einzel", artName = "Einzel", bucherId = "kai", bucherName = "Kai Beispiel",
+            spieler = listOf("Eva Muster"), spielerIds = listOf("m1"), gaeste = emptyList(), frei = 0,
+        )
+        val KAI_SPIELT = TagesBelegung(
+            belegungId = "kai-spielt", platzId = "p3", beginn = zeit(11 * 60), ende = zeit(12 * 60), sorte = "buchung",
+            artSchluessel = "einzel", artName = "Einzel", bucherId = "m2", bucherName = "Max Mustermann",
+            spieler = listOf("Kai Beispiel"), spielerIds = listOf("kai"), gaeste = emptyList(), frei = 0,
+        )
     }
 
     var belegung = listOf(EIGENE, TRAINING, FREMD, SUCHT, SPERRE, BELEGT)
@@ -99,6 +117,13 @@ class PlatzAttrappe(
 
     /** Wie oft der Tagesplan gelesen wurde. */
     var tagesplanAufrufe = 0
+
+    /** Fuer wen der Tagesplan und die Kontingente zuletzt gelesen wurden (null: man selbst). */
+    val tagesplanFuer = mutableListOf<String?>()
+    val kontingentFuer = mutableListOf<String?>()
+
+    /** Kontingent je Person; ohne Eintrag gilt `kontingent`. */
+    val kontingente = mutableMapOf<String?, Kontingent>()
 
     /** Was zuletzt geschrieben wurde: RPC-Name und Kennung. */
     val geschrieben = mutableListOf<String>()
@@ -117,13 +142,17 @@ class PlatzAttrappe(
 
     override suspend fun plaetze() = plaetze.also { pruefe() }
 
-    override suspend fun tagesplan(tag: String): List<TagesBelegung> {
+    override suspend fun tagesplan(tag: String, fuer: String?): List<TagesBelegung> {
         pruefe()
         tagesplanAufrufe++
+        tagesplanFuer += fuer
         return if (tag == TAG) belegung else emptyList()
     }
 
-    override suspend fun kontingent() = kontingent
+    override suspend fun kontingent(fuer: String?): Kontingent {
+        kontingentFuer += fuer
+        return kontingente[fuer] ?: kontingent
+    }
 
     override suspend fun buchungsregeln() = EINSTELLUNGEN
 
@@ -133,12 +162,12 @@ class PlatzAttrappe(
 
     override suspend fun verzeichnis() = VERZEICHNIS
 
-    override suspend fun ich() = testIch(platzRechte = platzrechte)
+    override suspend fun ich() = testIch(platzRechte = platzrechte, weitere = if (familie) listOf(KAI) else emptyList())
 
     override fun aenderungen(tag: String): Flow<Unit> = aenderungen
 
-    private fun ok(rpc: String, id: String, meldung: String): PlatzErgebnis {
-        geschrieben += "$rpc:$id"
+    private fun ok(rpc: String, id: String, meldung: String, fuer: String? = null): PlatzErgebnis {
+        geschrieben += "$rpc:$id" + (fuer?.let { " für $it" } ?: "")
         return PlatzErgebnis(ok = true, meldung = meldung)
     }
 
@@ -150,28 +179,33 @@ class PlatzAttrappe(
         gaeste: List<String>,
         sucheMitspieler: Boolean,
         filter: Suchfilter,
+        fuer: String?,
     ): PlatzErgebnis {
         letzterFilter = filter
-        return ok("create_booking", "$courtId@${Zeit.iso(beginn)}", "Platz gebucht.")
+        return ok("create_booking", "$courtId@${Zeit.iso(beginn)}", "Platz gebucht.", fuer)
     }
 
-    override suspend fun aendereMitspieler(belegungId: String, mitglieder: List<String>, gaeste: List<String>) =
-        ok("update_booking_players", belegungId, "Mitspieler aktualisiert.")
+    override suspend fun aendereMitspieler(belegungId: String, mitglieder: List<String>, gaeste: List<String>, fuer: String?) =
+        ok("update_booking_players", belegungId, "Mitspieler aktualisiert.", fuer)
 
-    override suspend fun storniereBuchung(belegungId: String, grund: String?) =
-        PlatzErgebnis(ok = false, meldung = "Die Spielzeit hat schon begonnen.")
+    /** Gesetzt, gelingt das Stornieren (sonst hat die Spielzeit begonnen). */
+    var stornoOk = false
+
+    override suspend fun storniereBuchung(belegungId: String, grund: String?, fuer: String?) =
+        if (stornoOk) ok("cancel_booking", belegungId, "Buchung storniert.", fuer)
+        else PlatzErgebnis(ok = false, meldung = "Die Spielzeit hat schon begonnen.")
 
     override suspend fun sageSerienterminAb(belegungId: String, grund: String?) =
         ok("cancel_series_occurrence", belegungId, "Der Termin ist abgesagt.")
 
     override suspend fun hebeSperreAuf(belegungId: String) = ok("cancel_booking", belegungId, "Die Sperrung ist aufgehoben.")
 
-    override suspend fun spieleMit(belegungId: String) = beitretenFehler?.let { PlatzErgebnis(ok = false, meldung = it) }
-        ?: ok("join_booking", belegungId, "Du bist eingetragen. Viel Spaß!")
+    override suspend fun spieleMit(belegungId: String, fuer: String?) = beitretenFehler?.let { PlatzErgebnis(ok = false, meldung = it) }
+        ?: ok("join_booking", belegungId, "Du bist eingetragen. Viel Spaß!", fuer)
 
-    override suspend fun sucheMitspieler(belegungId: String, gesucht: Boolean, filter: Suchfilter, nurFilter: Boolean): PlatzErgebnis {
+    override suspend fun sucheMitspieler(belegungId: String, gesucht: Boolean, filter: Suchfilter, nurFilter: Boolean, fuer: String?): PlatzErgebnis {
         letzterFilter = filter
-        return ok("set_partner_wanted", belegungId, PlaetzeLogik.ausschreibText(gesucht, nurFilter))
+        return ok("set_partner_wanted", belegungId, PlaetzeLogik.ausschreibText(gesucht, nurFilter), fuer)
     }
 
     override suspend fun setzeUm(belegungId: String, platzId: String, tag: String, minute: Int, grund: String?) =

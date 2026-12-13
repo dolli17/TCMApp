@@ -167,9 +167,39 @@ const umschalterFaelle: GoldenEingabe[] = [
   { name: "nur Zahler: eigene Person", input: { ich: NUR_ZAHLER, personId: "paul" } },
 ];
 
+// Eva ist selbst Mitglied: dann ist sie unter "Buchen fuer" vorgewaehlt.
+const FAMILIE_MITGLIED = {
+  ...FAMILIE,
+  mitglied: true,
+  personen: [
+    { ...umschalterPerson("eva", "Eva", "selbst"), mitglied: true },
+    umschalterPerson("kai", "Kai", "vertretung"),
+    { ...umschalterPerson("mia", "Mia", "vertretung"), mitglied: false },
+    umschalterPerson("lina", "Lina", "zahler"),
+  ],
+};
+
+const buchenFuerFaelle: GoldenEingabe[] = [
+  { name: "Mitglied: Ich vorgewaehlt, Kind ohne Mitgliedschaft nicht buchbar", input: { ich: FAMILIE_MITGLIED, personId: "kai" } },
+  { name: "Elternteil ohne Mitgliedschaft: Kind vorgewaehlt", input: { ich: FAMILIE, personId: "eva" } },
+  { name: "Zahler bekommt keinen Kopf", input: { ich: FAMILIE_MITGLIED, personId: "lina" } },
+  { name: "unbekannte Person bekommt keinen Kopf", input: { ich: FAMILIE_MITGLIED, personId: "fremd" } },
+  { name: "ohne Angabe", input: { ich: FAMILIE_MITGLIED } },
+  { name: "Kind bucht", input: { ich: FAMILIE_MITGLIED, personId: "eva", bucherId: "kai", spielerIds: ["eva"] } },
+  { name: "Kind spielt mit", input: { ich: FAMILIE_MITGLIED, personId: "eva", bucherId: "fremd", spielerIds: ["fremd2", "mia"] } },
+  { name: "Kind bucht, anderes spielt: der Bucher zaehlt", input: { ich: FAMILIE_MITGLIED, personId: "eva", bucherId: "mia", spielerIds: ["kai"] } },
+  { name: "nur die eigene Person beteiligt", input: { ich: FAMILIE_MITGLIED, personId: "eva", bucherId: "eva", spielerIds: [] } },
+  { name: "Zahler-Person beteiligt zaehlt nicht", input: { ich: FAMILIE_MITGLIED, personId: "eva", bucherId: "lina", spielerIds: null } },
+  { name: "eigene Person bucht, Kind spielt mit: man handelt als man selbst", input: { ich: FAMILIE_MITGLIED, personId: "eva", bucherId: "eva", spielerIds: ["kai"] } },
+  { name: "Fremder bucht, man selbst und Kind spielen mit", input: { ich: FAMILIE_MITGLIED, personId: "eva", bucherId: "fremd", spielerIds: ["kai", "eva"] } },
+  { name: "fremde Belegung ohne Bezug", input: { ich: FAMILIE_MITGLIED, personId: "eva", bucherId: "fremd", spielerIds: ["fremd2"] } },
+  { name: "Theke ohne Person", input: { ich: THEKE, personId: "kai", bucherId: "kai" } },
+];
+
 export const faelle: Record<string, GoldenEingabe[]> = {
   translateDbError: translateDbErrorFaelle,
   zugangsGrund: zugangsGrundFaelle,
   sichererWeiterPfad: sichererWeiterPfadFaelle,
   umschalter: umschalterFaelle,
+  buchenFuer: buchenFuerFaelle,
 };

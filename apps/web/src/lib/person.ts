@@ -27,6 +27,7 @@ import {
   gewaehltePerson,
   handelnKopf,
   istHandelnAbgelehnt,
+  kopfFuer,
   sichererWeiterPfad,
   type Ich,
   type IchPerson,
@@ -96,6 +97,23 @@ export async function supabaseFuerAbrechnung() {
   const angemeldet = await ichHolen();
   const kopf = angemeldet ? abrechnungKopf(angemeldet.ich, await gewaehltePersonId()) : {};
   return createServerSupabase(kopf);
+}
+
+/** Meldung, wenn ein Aufruf für eine Person kommt, für die man nicht handeln darf (wie in der Datenbank). */
+export const NICHT_ERLAUBT = "Für diese Person darfst du nicht handeln.";
+
+/**
+ * Server-Client, der ausdrücklich für personId handelt, ohne Umschalter
+ * (Entscheidung 13.12.2026): die Plätze wählen die Person im Buchungsblatt
+ * („Buchen für“) bzw. an der Buchung selbst. Ohne personId die eigene Person.
+ * null, wenn man für diese Person nicht handeln darf; es gibt keinen stillen
+ * Rückfall auf die eigene Person. Die Datenbank prüft den Kopf noch einmal.
+ */
+export async function supabaseFuer(personId?: string | null) {
+  if (!personId) return createServerSupabase();
+  const angemeldet = await ichHolen();
+  const kopf = angemeldet ? kopfFuer(angemeldet.ich, personId) : null;
+  return kopf ? createServerSupabase(kopf) : null;
 }
 
 /**

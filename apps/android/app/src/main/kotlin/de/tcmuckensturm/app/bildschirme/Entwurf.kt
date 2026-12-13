@@ -670,7 +670,7 @@ fun NamensKreis(text: String = "", art: KreisArt = KreisArt.ANDERE, groesse: Dp 
         KreisArt.DU -> Box(
             Modifier.size(groesse).background(f.goldSoft, CircleShape).border(2.dp, f.gold, CircleShape),
             contentAlignment = Alignment.Center,
-        ) { Text("Du", style = schrift, color = f.goldInk, maxLines = 1) }
+        ) { Text(text.ifEmpty { "Du" }, style = schrift, color = f.goldInk, maxLines = 1) }
         KreisArt.ANDERE -> Box(
             Modifier.size(groesse).background(f.blueSoft, CircleShape),
             contentAlignment = Alignment.Center,

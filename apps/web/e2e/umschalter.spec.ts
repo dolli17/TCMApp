@@ -22,8 +22,9 @@ test.describe("Umschalter", () => {
   test("ein Elternteil handelt für sein Kind und kommt zurück", async ({ page }) => {
     await anmelden(page, NUTZER.eltern);
     const menue = page.getByRole("navigation", { name: "Hauptmenü" }).first();
-    // Eva ist kein Mitglied: keine Plätze, dafür der Weg zum Antrag.
-    await expect(menue.getByRole("link", { name: "Plätze" })).toHaveCount(0);
+    // Eva ist kein Mitglied, Kai und Lina schon: Plätze gibt es ohne Umschalter
+    // („Buchen für“, buchen-fuer.spec.ts), dazu der Weg zum Antrag.
+    await expect(menue.getByRole("link", { name: "Plätze" })).toBeVisible();
     await expect(menue.getByRole("link", { name: "Mitglied werden" })).toBeVisible();
 
     await umschalter(page).locator("summary").click();
@@ -32,13 +33,11 @@ test.describe("Umschalter", () => {
     await liste.getByRole("button", { name: "Kai Elternteil" }).click();
 
     await expect(hinweis(page)).toContainText("Du handelst für Kai");
-    // Kai ist Mitglied: jetzt gibt es die Plätze.
-    await expect(menue.getByRole("link", { name: "Plätze" })).toBeVisible();
 
     // Die Verwaltung handelt nie für andere; Eva hat keine, also nur der Rückweg.
     await hinweis(page).getByRole("button", { name: "Zurück zu mir" }).click();
     await expect(hinweis(page)).toHaveCount(0);
-    await expect(menue.getByRole("link", { name: "Plätze" })).toHaveCount(0);
+    await expect(menue.getByRole("link", { name: "Plätze" })).toBeVisible();
   });
 
   test("für eine Person, für die man nur zahlt, gibt es keinen Hinweis", async ({ page }) => {

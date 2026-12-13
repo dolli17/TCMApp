@@ -144,4 +144,78 @@ object IchLogik {
 
     /** Gibt es mehr als die eigene Person? Dann zeigt das Konto den Umschalter. */
     fun zeigtUmschalter(ich: Ich): Boolean = handelbarePersonen(ich).size > 1
+
+    // ---- Buchen fuer (ohne Umschalter, Entscheidung 13.12.2026) ----
+
+    /** Wer buchen kann: handelbare Personen mit Mitgliedschaft, die eigene zuerst. */
+    fun buchbarePersonen(ich: Ich): List<IchPerson> = handelbarePersonen(ich).filter { it.mitglied }
+
+    /**
+     * Wer unter "Buchen fuer" vorgewaehlt ist: immer die eigene Person, wenn sie
+     * buchen kann, sonst die erste buchbare. Null, wenn niemand buchen kann.
+     */
+    fun vorbelegtePerson(ich: Ich): IchPerson? = buchbarePersonen(ich).firstOrNull()
+
+    /**
+     * Kopfzeilen fuer einen Aufruf, der ausdruecklich fuer personId handelt:
+     * leer fuer die eigene Person, der Kopf fuer eine vertretene, null fuer
+     * jede andere Kennung. Anders als handelnKopf kein Rueckfall auf die eigene
+     * Person; wer null bekommt, ruft nicht auf.
+     */
+    fun kopfFuer(ich: Ich, personId: String?): Map<String, String>? {
+        val selbst = eigenePerson(ich) ?: return null
+        val gewaehlt = handelbarePersonen(ich).firstOrNull { it.id == personId } ?: return null
+        return if (gewaehlt.id == selbst.id) emptyMap() else mapOf(HANDELN_KOPF to gewaehlt.id)
+    }
+
+    /** Beschriftung unter "Buchen fuer": "Ich" fuer die eigene Person, sonst der Vorname. */
+    fun fuerText(ich: Ich, person: IchPerson): String =
+        if (ich.person != null && person.id == ich.person.id) "Ich" else person.vorname
+
+    /** Wie eine vertretene Person an einer Belegung beteiligt ist; rolle "bucht" oder "spielt". */
+    data class KreisBezug(val personId: String, val vorname: String, val rolle: String)
+
+    /** Fuer wen man an einer Belegung handelt, wenn nicht fuer sich selbst. */
+    data class FuerPerson(val personId: String, val vorname: String)
+
+    /** Wie eine Belegung im Plan eines Elternteils erscheint. fuer == null heisst: die eigene Person. */
+    data class KreisSicht(val istEigene: Boolean, val binDabei: Boolean, val fuer: FuerPerson?)
+
+    /**
+     * Ist eine vertretene Person an der Belegung beteiligt? Zuerst als Bucher,
+     * sonst als Mitspieler, in der Reihenfolge von handelbarePersonen. Die
+     * eigene Person zaehlt nicht.
+     */
+    fun kreisBezug(ich: Ich, bucherId: String?, spielerIds: List<String?>?): KreisBezug? {
+        val selbst = eigenePerson(ich)
+        val andere = handelbarePersonen(ich).filter { it.id != selbst?.id }
+        andere.firstOrNull { it.id == bucherId }?.let { return KreisBezug(it.id, it.vorname, "bucht") }
+        val ids = spielerIds.orEmpty()
+        return andere.firstOrNull { it.id in ids }?.let { KreisBezug(it.id, it.vorname, "spielt") }
+    }
+
+    /**
+     * Die Sicht auf eine Belegung ohne Umschalter (kreisSicht in ich.ts). Die
+     * eigene Rolle geht vor: bucht die eigene Person, handelt man als sie.
+     */
+    fun kreisSicht(ich: Ich, bucherId: String?, spielerIds: List<String?>?): KreisSicht {
+        val selbst = ich.person?.id
+        val selbstBucht = selbst != null && bucherId == selbst
+        val selbstDabei = selbst != null && spielerIds.orEmpty().contains(selbst)
+        val bezug = kreisBezug(ich, bucherId, spielerIds)
+        val kindBucht = bezug?.rolle == "bucht"
+        val kindSpielt = bezug?.rolle == "spielt"
+        val fuer = when {
+            selbstBucht -> null
+            kindBucht -> bezug
+            selbstDabei -> null
+            kindSpielt -> bezug
+            else -> null
+        }
+        return KreisSicht(
+            istEigene = selbstBucht || kindBucht,
+            binDabei = selbstDabei || (!selbstBucht && !kindBucht && kindSpielt),
+            fuer = fuer?.let { FuerPerson(it.personId, it.vorname) },
+        )
+    }
 }

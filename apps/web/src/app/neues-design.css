@@ -503,6 +503,8 @@ body .neu .plan-segmente a[aria-current="page"] {
   background: var(--blue-soft); color: var(--blue-ink); font-family: var(--font-display); font-size: 13px; font-weight: 600;
 }
 .plaetze.neu .offen-karte .fuss { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+/* Offenes Spiel, wenn mehrere Personen mitspielen können: ein Knopf je Person. */
+.plaetze.neu .offen-karte .mitspielen-fuer { display: inline-flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: 6px; font-size: 15px; color: var(--ink-2); }
 .plaetze.neu .offen-karte strong { font-size: 15px; font-weight: 400; color: var(--ink-2); }
 
 /* --- Verein: Getränke, Veranstaltungen, Arbeitsdienst ------------------------
@@ -1008,6 +1010,9 @@ dialog.fenster.blatt-neu .alle-keinen .textknopf { font-size: 14px; font-weight:
 /* Wahl: Kapseln (Beginn) und Karten (Spielform) */
 dialog.fenster.blatt-neu .wahl-raster { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 dialog.fenster.blatt-neu .wahl-raster.vier { grid-template-columns: repeat(4, 1fr); gap: 8px; }
+/* „Buchen für“ / „Mitspielen für“: eine Kapsel je Person, so viele nebeneinander wie passen. */
+dialog.fenster.blatt-neu .fuer-wahl .wahl-raster { grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); }
+dialog.fenster.blatt-neu .fuer-wahl .fussnote { margin: 8px 0 0; }
 dialog.fenster.blatt-neu .wahl-kapsel, dialog.fenster.blatt-neu .wahl-karte { position: relative; display: block; cursor: pointer; margin: 0; }
 dialog.fenster.blatt-neu .wahl-kapsel input, dialog.fenster.blatt-neu .wahl-karte input,
 dialog.fenster.blatt-neu .kapsel input[type="radio"], dialog.fenster.blatt-neu .platz-kreis input {

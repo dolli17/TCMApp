@@ -1,6 +1,6 @@
 # Begriffe in der Oberfläche
 
-Stand: 10.12.2026 (U7, U11, TCM-65, Umbau W3, Umbau Teil 21). Web und App nennen dieselbe Sache gleich. Wer einen neuen Text schreibt, nimmt den Begriff aus der linken Spalte.
+Stand: 13.12.2026 (U7, U11, TCM-65, Umbau W3, Umbau Teil 21, Buchen für). Web und App nennen dieselbe Sache gleich. Wer einen neuen Text schreibt, nimmt den Begriff aus der linken Spalte.
 
 ## Bereiche
 
@@ -21,6 +21,8 @@ Stand: 10.12.2026 (U7, U11, TCM-65, Umbau W3, Umbau Teil 21). Web und App nennen
 |---|---|---|
 | **Mitglied werden** | Der Antrag auf Mitgliedschaft (`/antrag`): ohne Anmeldung mit Bestätigungsmail, angemeldet aus dem Konto für sich und die eigenen Kinder. Menüeintrag, solange man kein Mitglied ist. | Aufnahmeantrag (als Titel), Registrieren |
 | **Nur Abrechnung** | Zwischenzeile im Umschalter: Personen, für die man zahlt, ohne für sie zu handeln. Gewählt zeigt die Abrechnung deren Posten. | Zahler, Rechnungsempfänger |
+| **Buchen für** | Zeile oben im Buchungsblatt, wenn man für mehr als sich selbst buchen kann: Kapseln „Ich“, dann die Vornamen der vertretenen Mitglieder. Vorgewählt ist immer „Ich“. Der Knopf nennt das Kind („Platz 2 für Kai buchen“). Dasselbe als „Mitspielen für“ bei offenen Spielen. | Buchen als, Person wählen |
+| **Spiel von Kai** / **Kai ist dabei** / **Gebucht für Kai** | Marken an Spielen eines Kindes in Belegung und Terminen, statt „Dein Spiel“ und „Du bist dabei“. | |
 | **Du handelst für …** | Hinweis oben im Inhalt, solange man für eine vertretene Person handelt („Du handelst für Kai“). | Angemeldet als, Ansicht von |
 | **Zurück zu mir** | Der Knopf im Hinweis, der wieder für die eigene Person handelt. | Abmelden, Wechseln |
 | **Mitgliedschaft kündigen** | Eintrag und Seite im Konto, solange eine Mitgliedschaft läuft. Die Kündigung gilt zum Jahresende, der Vorstand bestätigt sie; bis dahin „Kündigung zurücknehmen“. | Austritt beantragen, Kündigung beantragen |

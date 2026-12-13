@@ -75,6 +75,50 @@ class KontoGoldenTest {
         }
     }
 
+    /** Buchen fuer, ohne Umschalter: packages/core/golden/buchenFuer.json. */
+    @TestFactory
+    fun buchenFuer() = Golden.pruefen("buchenFuer") { input ->
+        val ich = IchLogik.ichLesen(input["ich"])
+        val id = input.text("personId")
+        val bucher = input.text("bucherId")
+        val spieler = (input["spielerIds"] as? JsonArray)?.map { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content }
+        val buchbar = IchLogik.buchbarePersonen(ich)
+        val bezug = IchLogik.kreisBezug(ich, bucher, spieler)
+        val sicht = IchLogik.kreisSicht(ich, bucher, spieler)
+        buildJsonObject {
+            put("buchbarePersonen", JsonArray(buchbar.map { JsonPrimitive(it.id) }))
+            put("vorbelegtePerson", IchLogik.vorbelegtePerson(ich)?.id?.let(::JsonPrimitive) ?: JsonNull)
+            put("kopfFuer", IchLogik.kopfFuer(ich, id)?.let(::kopf) ?: JsonNull)
+            put("fuerText", JsonArray(buchbar.map { JsonPrimitive(IchLogik.fuerText(ich, it)) }))
+            put(
+                "kreisBezug",
+                bezug?.let {
+                    buildJsonObject {
+                        put("personId", it.personId)
+                        put("vorname", it.vorname)
+                        put("rolle", it.rolle)
+                    }
+                } ?: JsonNull,
+            )
+            put(
+                "kreisSicht",
+                buildJsonObject {
+                    put("istEigene", sicht.istEigene)
+                    put("binDabei", sicht.binDabei)
+                    put(
+                        "fuer",
+                        sicht.fuer?.let {
+                            buildJsonObject {
+                                put("personId", it.personId)
+                                put("vorname", it.vorname)
+                            }
+                        } ?: JsonNull,
+                    )
+                },
+            )
+        }
+    }
+
     @TestFactory
     fun onboardingSchritte() = Golden.pruefen("onboardingSchritte") { input ->
         val o = Onboarding.meinOnboardingLesen(input["onboarding"])

@@ -2,16 +2,20 @@
 
 import { revalidatePath } from "next/cache";
 import { partnerFilterAusEingabe, translateDbError, type PartnerFilter } from "@tcm/core";
-import { handelnAbgelehntBehandeln, supabaseFuerPerson } from "@/lib/person";
+import { NICHT_ERLAUBT, supabaseFuer } from "@/lib/person";
 import { createServerSupabase } from "@/lib/supabase/server";
 
 /*
  * Buchen, Mitspieler, Stornieren, Austragen, Mitspielen und die Suche handeln
- * für die gewählte Person (supabaseFuerPerson, Kopf x-tcm-person): ein
- * Elternteil bucht für sein Kind. Sperren, Serientermine und Umsetzen
- * verlangen Platzrechte und nennen die Belegung als Parameter; sie laufen
- * ohne Kopf wie die Verwaltung (17-web-grundlage.md, Abschnitt 3).
+ * für die Person, die der Aufruf nennt (supabaseFuer, Kopf x-tcm-person): ein
+ * Elternteil wählt sein Kind unter „Buchen für“ oder handelt an der Buchung
+ * des Kindes. Ohne Person handeln sie für die eigene. Der Umschalter spielt
+ * auf den Plätzen keine Rolle mehr (Entscheidung 13.12.2026). Sperren,
+ * Serientermine und Umsetzen verlangen Platzrechte und nennen die Belegung
+ * als Parameter; sie laufen ohne Kopf wie die Verwaltung.
  */
+
+const verboten: AktionsErgebnis = { ok: false, meldung: NICHT_ERLAUBT };
 
 export interface AktionsErgebnis {
   ok: boolean;
@@ -19,7 +23,9 @@ export interface AktionsErgebnis {
 }
 
 export async function buchen(formData: FormData): Promise<AktionsErgebnis> {
-  const supabase = await supabaseFuerPerson();
+  // „Buchen für“: fehlt die Angabe, bucht die eigene Person.
+  const supabase = await supabaseFuer(String(formData.get("fuer") ?? "") || null);
+  if (!supabase) return verboten;
 
   const courtId = String(formData.get("courtId") ?? "");
   const startsAt = String(formData.get("startsAt") ?? "");
@@ -59,7 +65,6 @@ export async function buchen(formData: FormData): Promise<AktionsErgebnis> {
     p_sucht: sucheMitspieler,
     ...filterParameter(filter, "p_lk_von", "p_lk_bis", "p_fuer"),
   });
-  await handelnAbgelehntBehandeln(error);
 
   if (error) {
     return { ok: false, meldung: translateDbError(error) };
@@ -81,15 +86,17 @@ export async function mitspielerAendern(
   belegungId: string,
   personIds: string[],
   gaeste: string[],
+  /** Für wen gehandelt wird, etwa das Kind, das gebucht hat. Ohne: die eigene Person. */
+  fuer?: string | null,
 ): Promise<AktionsErgebnis> {
-  const supabase = await supabaseFuerPerson();
+  const supabase = await supabaseFuer(fuer);
+  if (!supabase) return verboten;
 
   const { error } = await supabase.rpc("buchung_mitspieler_setzen", {
     p_id: belegungId,
     p_mitspieler: personIds,
     p_gaeste: gaeste.map((g) => g.trim()).filter((g) => g.length > 0),
   });
-  await handelnAbgelehntBehandeln(error);
 
   if (error) {
     return { ok: false, meldung: translateDbError(error) };
@@ -111,14 +118,15 @@ export async function mitspielerAendern(
 export async function stornieren(
   belegungId: string,
   grund?: string,
+  fuer?: string | null,
 ): Promise<AktionsErgebnis> {
-  const supabase = await supabaseFuerPerson();
+  const supabase = await supabaseFuer(fuer);
+  if (!supabase) return verboten;
 
   const { error } = await supabase.rpc("buchung_stornieren", {
     p_id: belegungId,
     p_grund: grund?.trim() || undefined,
   });
-  await handelnAbgelehntBehandeln(error);
 
   if (error) {
     return { ok: false, meldung: translateDbError(error) };
@@ -262,11 +270,11 @@ export async function sperreAufheben(belegungId: string): Promise<AktionsErgebni
  * Bucher und uebrige Mitspieler werden benachrichtigt (Vereinsentscheidung
  * vom 02.11.2026).
  */
-export async function austragen(belegungId: string): Promise<AktionsErgebnis> {
-  const supabase = await supabaseFuerPerson();
+export async function austragen(belegungId: string, fuer?: string | null): Promise<AktionsErgebnis> {
+  const supabase = await supabaseFuer(fuer);
+  if (!supabase) return verboten;
 
   const { error } = await supabase.rpc("buchung_austragen", { p_id: belegungId });
-  await handelnAbgelehntBehandeln(error);
 
   if (error) {
     return { ok: false, meldung: translateDbError(error) };
@@ -274,7 +282,7 @@ export async function austragen(belegungId: string): Promise<AktionsErgebnis> {
 
   revalidatePath("/plan");
   revalidatePath("/plan/spiele");
-  return { ok: true, meldung: "Du bist ausgetragen. Die Buchung ist storniert." };
+  return { ok: true, meldung: fuer ? "Ausgetragen. Die Buchung ist storniert." : "Du bist ausgetragen. Die Buchung ist storniert." };
 }
 
 /**
@@ -306,15 +314,16 @@ export async function mitspielerSuchen(
   filter?: PartnerFilter,
   /** Die Suche war schon an, nur der Filter aendert sich. */
   nurFilter = false,
+  fuer?: string | null,
 ): Promise<AktionsErgebnis> {
-  const supabase = await supabaseFuerPerson();
+  const supabase = await supabaseFuer(fuer);
+  if (!supabase) return verboten;
 
   const { error } = await supabase.rpc("buchung_suche_setzen", {
     p_id: belegungId,
     p_sucht: gesucht,
     ...filterParameter(gesucht ? (filter ?? null) : null, "p_lk_von", "p_lk_bis", "p_fuer"),
   });
-  await handelnAbgelehntBehandeln(error);
 
   if (error) return { ok: false, meldung: translateDbError(error) };
 
@@ -337,17 +346,17 @@ export async function mitspielerSuchen(
  * Fremden erlauben, dessen Besetzung umzuwerfen. buchung_mitspielen traegt nur den
  * Aufrufer ein - und nur, wenn die Buchung wirklich ausgeschrieben ist.
  */
-export async function mitspielen(belegungId: string): Promise<AktionsErgebnis> {
-  const supabase = await supabaseFuerPerson();
+export async function mitspielen(belegungId: string, fuer?: string | null): Promise<AktionsErgebnis> {
+  const supabase = await supabaseFuer(fuer);
+  if (!supabase) return verboten;
 
   const { error } = await supabase.rpc("buchung_mitspielen", { p_id: belegungId });
-  await handelnAbgelehntBehandeln(error);
 
   if (error) return { ok: false, meldung: translateDbError(error) };
 
   revalidatePath("/plan");
   revalidatePath("/plan/spiele");
-  return { ok: true, meldung: "Du bist eingetragen. Viel Spaß!" };
+  return { ok: true, meldung: fuer ? "Eingetragen. Viel Spaß!" : "Du bist eingetragen. Viel Spaß!" };
 }
 
 /**
@@ -401,12 +410,14 @@ export interface TagesBelegung {
  */
 export async function belegungAm(
   tag: string,
+  /** Die Person, für die der Plan geladen ist; tagesplan verlangt ein Mitglied. */
+  fuer?: string | null,
 ): Promise<AktionsErgebnis & { belegung?: TagesBelegung[] }> {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(tag)) return { ok: false, meldung: "Ungültiger Tag." };
 
-  const supabase = await supabaseFuerPerson();
+  const supabase = await supabaseFuer(fuer);
+  if (!supabase) return verboten;
   const { data, error } = await supabase.rpc("tagesplan", { p_tag: tag });
-  await handelnAbgelehntBehandeln(error);
   if (error) return { ok: false, meldung: translateDbError(error) };
 
   return {

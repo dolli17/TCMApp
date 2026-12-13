@@ -1,9 +1,10 @@
 import { ichHolen } from "@/lib/supabase/server";
-import { handelndePerson, handelnAbgelehntBehandeln, supabaseFuerPerson } from "@/lib/person";
-import { MeineBuchungen } from "@/components/MeineBuchungen";
+import { supabaseFuer } from "@/lib/person";
+import { MeineBuchungen, type MeineBuchung } from "@/components/MeineBuchungen";
 import { OffeneSpiele } from "@/components/OffeneSpiele";
 import { PlanSegmente } from "@/components/PlanSegmente";
-import { buchungsregelnLesen, translateDbError } from "@tcm/core";
+import { buchbarePersonen, buchungsregelnLesen, fuerText, kreisSicht, translateDbError, vorbelegtePerson } from "@tcm/core";
+import type { BuchbarePerson } from "@/components/Belegungsplan";
 import { Fehlerzustand } from "@/components/Fehlerzustand";
 import { Leerzustand } from "@/components/Leerzustand";
 
@@ -17,10 +18,13 @@ export const dynamic = "force-dynamic";
  * alten Adressen leiten hierher.
  */
 export default async function SpieleSeite() {
-  // Wie /plan: nur für Mitglieder, gerechnet für die handelnde Person.
+  // Wie /plan: ohne Umschalter. Die Termine kommen aus dem ganzen Kreis (die
+  // eigenen und die der Kinder), offene Spiele für die vorgewählte Person.
   const angemeldet = await ichHolen();
-  const person = angemeldet ? await handelndePerson(angemeldet.ich) : null;
-  if (!person?.mitglied) {
+  const ich = angemeldet?.ich ?? null;
+  const buchbar = ich ? buchbarePersonen(ich) : [];
+  const person = ich ? vorbelegtePerson(ich) : null;
+  if (!ich || !person) {
     return (
       <div className="plaetze neu">
         <header className="plan-kopf plaetze-kopf">
@@ -36,16 +40,47 @@ export default async function SpieleSeite() {
     );
   }
 
-  const supabase = await supabaseFuerPerson();
+  const supabase = (await supabaseFuer(person.id))!;
   const jetzt = new Date().toISOString();
-  const [meineRes, offenRes, regelnRes, quotaRes, plaetzeRes] = await Promise.all([
-    supabase.rpc("meine_buchungen", {}),
+  const [kreis, offenRes, regelnRes, quotaRes, plaetzeRes] = await Promise.all([
+    Promise.all(buchbar.map(async (p) => ({ person: p, res: await (await supabaseFuer(p.id))!.rpc("meine_buchungen", {}) }))),
     supabase.rpc("offene_spiele", {}),
     supabase.rpc("buchungsregeln"),
     supabase.rpc("mein_kontingent"),
     supabase.rpc("plaetze_aktiv"),
   ]);
-  for (const r of [meineRes, offenRes, quotaRes]) await handelnAbgelehntBehandeln(r.error);
+
+  // Je Termin ein Eintrag: die eigene Sicht vor der eines Kindes (buchbar
+  // beginnt mit der eigenen Person). Termine der Kinder tragen ihren Namen.
+  const meineFehler = kreis.find((k) => k.res.error)?.res.error ?? null;
+  const gesehen = new Set<string>();
+  const meine: MeineBuchung[] = kreis
+    .flatMap((k) => (k.res.data ?? []).map((b) => ({
+      ...b,
+      fuer: k.person.id === ich.person?.id
+        ? null
+        : { personId: k.person.id, vorname: k.person.vorname, name: `${k.person.vorname} ${k.person.nachname}`.trim() },
+    })))
+    .filter((b) => (gesehen.has(b.belegung_id) ? false : (gesehen.add(b.belegung_id), true)))
+    .sort((a, b) => a.beginn.localeCompare(b.beginn));
+  const meineRes = { data: meine, error: meineFehler };
+
+  // Offene Spiele der Kinder gelten wie eigene; wer schon eingetragen ist, ist dabei.
+  // Ist nur ein Kind beteiligt, steht sein Name statt „Du“. Maßgeblich sind
+  // die Termine des Kreises (die eigene Sicht geht dort vor), nicht ist_eigene
+  // und bin_dabei: die gelten für die vorgewählte Person, und das kann bei
+  // einem Elternteil ohne Mitgliedschaft das Kind sein.
+  const fuerJe = new Map(meine.map((b) => [b.belegung_id, b.fuer ?? null]));
+  const offen = (offenRes.data ?? []).map((s) => {
+    const kind = fuerJe.get(s.belegung_id) ?? null;
+    return {
+      ...s,
+      ist_eigene: s.ist_eigene || kreisSicht(ich, s.bucher_id, []).istEigene,
+      bin_dabei: s.bin_dabei || gesehen.has(s.belegung_id),
+      dabeiFuer: kind?.name ? { vorname: kind.vorname, name: kind.name } : null,
+    };
+  });
+  const personen: BuchbarePerson[] = buchbar.map((p) => ({ id: p.id, text: fuerText(ich, p), kontingentFrei: null }));
 
   // Dieselbe Unterzeile wie in der Belegung (Board Spiele)
   const einstellungen = buchungsregelnLesen(regelnRes.data);
@@ -55,7 +90,7 @@ export default async function SpieleSeite() {
     ? `${plaetzeRes.data?.length ?? 0} Plätze · ${einstellungen.openingTime.slice(0, 2)} bis ${einstellungen.closingTime.slice(0, 2)} Uhr` +
       (erlaubt > 0 ? ` · Kontingent: ${quota?.belegt ?? 0} von ${erlaubt} offenen Buchungen` : "")
     : null;
-  const ich = `${person.vorname} ${person.nachname}`.trim() || null;
+  const ichName = ich.person ? `${ich.person.vorname} ${ich.person.nachname}`.trim() || null : null;
   const anzahl = (meineRes.data ?? []).length;
 
   return (
@@ -91,7 +126,7 @@ export default async function SpieleSeite() {
           <MeineBuchungen
             buchungen={meineRes.data ?? []}
             jetzt={jetzt}
-            ich={ich}
+            ich={ichName}
             gesucht={(offenRes.data ?? []).map((o) => o.belegung_id)}
           />
         )}
@@ -106,9 +141,10 @@ export default async function SpieleSeite() {
           <Fehlerzustand kompakt titel="Die offenen Spiele konnten nicht geladen werden." text={translateDbError(offenRes.error)} />
         ) : (
           <OffeneSpiele
-            spiele={offenRes.data ?? []}
+            spiele={offen}
             jetzt={jetzt}
-            ich={ich}
+            ich={ichName}
+            personen={personen}
           />
         )}
       </section>

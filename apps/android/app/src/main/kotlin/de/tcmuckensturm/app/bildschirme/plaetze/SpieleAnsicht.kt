@@ -22,6 +22,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -30,6 +31,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.DateRange
@@ -89,17 +91,25 @@ import kotlinx.coroutines.launch
 
 /** Woher die Spiele kommen; in der App Startdaten und Platzdaten, in den Tests eine Attrappe. */
 interface SpieleQuelle {
+    /** Die Termine des Kreises (SpieleLogik.kreisTermine). */
     suspend fun meineBuchungen(): List<MeineBuchung>
 
     suspend fun offeneSpiele(): List<OffenesSpiel>
 
-    /** join_booking */
-    suspend fun spieleMit(bookingId: String): PlatzErgebnis
+    /** join_booking, fuer sich (null) oder ein Kind. */
+    suspend fun spieleMit(bookingId: String, fuer: String? = null): PlatzErgebnis
+
+    /** Wer mitspielen kann, "Ich" zuerst; ab zwei Personen je Person ein Knopf. */
+    suspend fun personen(): List<FuerKnopf> = emptyList()
 }
+
+/** Eine Person unter "Mitspielen": Kennung (null fuer sich selbst) und "Ich" oder der Vorname. */
+data class FuerKnopf(val id: String?, val text: String)
 
 data class SpieleInhalt(
     val meine: Abschnitt<List<MeineBuchung>>,
     val offen: Abschnitt<List<OffenesSpiel>>,
+    val personen: List<FuerKnopf> = emptyList(),
 )
 
 class SpieleModell(
@@ -125,7 +135,14 @@ class SpieleModell(
         inhalt = coroutineScope {
             val meine = async { Abschnitt.von { quelle.meineBuchungen() } }
             val offen = async { Abschnitt.von { quelle.offeneSpiele() } }
-            SpieleInhalt(meine.await(), offen.await())
+            val personen = async { runCatching { quelle.personen() }.getOrDefault(emptyList()) }
+            val m = meine.await()
+            val o = offen.await()
+            SpieleInhalt(
+                m,
+                o.wert?.let { Abschnitt.Wert(SpieleLogik.kreisOffene(it, m.wert.orEmpty())) } ?: o,
+                personen.await(),
+            )
         }
         laedt = false
     }
@@ -146,12 +163,12 @@ class SpieleModell(
         scope.launch { laden() }
     }
 
-    fun mitspielen(o: OffenesSpiel) {
+    fun mitspielen(o: OffenesSpiel, fuer: String? = null) {
         if (laeuft) return
         scope.launch {
             laeuft = true
             try {
-                val r = quelle.spieleMit(o.belegungId)
+                val r = quelle.spieleMit(o.belegungId, fuer)
                 meldung = Hinweis(r.ok, r.meldung)
                 if (r.ok) laden()
             } finally {
@@ -196,7 +213,7 @@ fun SpieleAbschnitte(s: SpieleModell, offeneZuerst: Boolean, zuBelegung: () -> U
         for (a in SpieleLogik.abschnitte(offeneZuerst)) {
             when (a) {
                 SpieleAbschnitt.MEINE -> DeineTermine(d.meine, jetzt, s, zuBelegung, oeffnen)
-                SpieleAbschnitt.OFFEN -> OffeneSpieleListe(d.offen, eigene, jetzt, s, zuBelegung)
+                SpieleAbschnitt.OFFEN -> OffeneSpieleListe(d.offen, eigene, jetzt, s, d.personen, zuBelegung)
             }
         }
     }
@@ -257,7 +274,7 @@ private fun TerminZeile(b: MeineBuchung, jetzt: Instant, oeffnen: () -> Unit) {
                         Text("läuft", style = Entwurf.subheadline, color = f.muted)
                     } else {
                         // Gelb heisst "deins": das selbst gebuchte Spiel und das, bei dem man eingetragen ist.
-                        DeinMarker(if (b.binBucher == true) "Dein Spiel" else "Du bist dabei")
+                        DeinMarker(SpieleLogik.terminMarker(b))
                     }
                 }
                 Text(
@@ -270,11 +287,11 @@ private fun TerminZeile(b: MeineBuchung, jetzt: Instant, oeffnen: () -> Unit) {
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    NamensKreis(art = KreisArt.DU, groesse = 28.dp)
+                    if (b.fuerName != null) KindKreis(b.fuerName, 28.dp) else NamensKreis(art = KreisArt.DU, groesse = 28.dp)
                     for (n in mit.take(3)) NamensKreis(HomeLogik.initialen(n), groesse = 28.dp)
                     Text(
                         if (b.binBucher == true) {
-                            if (mit.isEmpty()) "nur du" else "mit ${SpieleLogik.aufzaehlung(mit)}"
+                            if (mit.isEmpty()) "nur ${b.fuerName ?: "du"}" else "mit ${SpieleLogik.aufzaehlung(mit)}"
                         } else {
                             "gebucht von ${b.bucherName ?: ""}"
                         },
@@ -296,6 +313,7 @@ private fun OffeneSpieleListe(
     eigene: Set<String>,
     jetzt: Instant,
     s: SpieleModell,
+    personen: List<FuerKnopf>,
     zuBelegung: () -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -311,13 +329,20 @@ private fun OffeneSpieleListe(
                 aktion = zuBelegung,
             )
         }
-        for (o in liste.orEmpty()) OffeneSpielZeile(o, eigene, jetzt, s.laeuft) { s.mitspielen(o) }
+        for (o in liste.orEmpty()) OffeneSpielZeile(o, eigene, jetzt, s.laeuft, personen) { s.mitspielen(o, it) }
     }
 }
 
 /** Ein offenes Spiel als Karte: wann, Platz und Spielform, die Spieler als Kreise mit freien Plaetzen, unten "Mitspielen". */
 @Composable
-private fun OffeneSpielZeile(o: OffenesSpiel, eigene: Set<String>, jetzt: Instant, laeuft: Boolean, mitspielen: () -> Unit) {
+private fun OffeneSpielZeile(
+    o: OffenesSpiel,
+    eigene: Set<String>,
+    jetzt: Instant,
+    laeuft: Boolean,
+    personen: List<FuerKnopf>,
+    mitspielen: (fuer: String?) -> Unit,
+) {
     val f = TcmTheme.farben
     val text = SpieleLogik.offenesSpielText(o, eigene)
     val leute = SpieleLogik.leute(o)
@@ -379,23 +404,55 @@ private fun OffeneSpielZeile(o: OffenesSpiel, eigene: Set<String>, jetzt: Instan
                     label = "Mitspielen",
                 ) { stand ->
                     when (stand) {
-                        1 -> DeinMarker("Du bist dabei")
-                        2 -> Box(
-                            Modifier
-                                .heightIn(min = 42.dp)
-                                .clip(CircleShape)
-                                .background(if (laeuft) f.blue.copy(alpha = 0.5f) else f.blue)
-                                .clickable(enabled = !laeuft, role = Role.Button, onClick = mitspielen)
-                                .semantics { contentDescription = SpieleLogik.mitspielenLabel(o, jetzt) }
-                                .padding(horizontal = 18.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text("Mitspielen", style = Entwurf.schrift(16.sp, FontWeight.Bold), color = f.onBrand)
+                        1 -> DeinMarker(o.kindName?.let { "$it ist dabei" } ?: "Du bist dabei")
+                        2 -> if (personen.size > 1) {
+                            // Mitspielen fuer: je Person ein Knopf, "Ich" zuerst (Entscheidung 13.12.2026).
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                for (p in personen) {
+                                    MitspielenKnopf(
+                                        p.text,
+                                        laeuft,
+                                        if (p.id == null) SpieleLogik.mitspielenLabel(o, jetzt) else "${p.text} spielt mit",
+                                    ) { mitspielen(p.id) }
+                                }
+                            }
+                        } else {
+                            MitspielenKnopf("Mitspielen", laeuft, SpieleLogik.mitspielenLabel(o, jetzt)) { mitspielen(personen.firstOrNull()?.id) }
                         }
                         else -> Box(Modifier)
                     }
                 }
             }
         }
+    }
+}
+
+/** Der blaue Knopf "Mitspielen" (oder mit Namen: "Ich", "Kai"). */
+@Composable
+private fun MitspielenKnopf(text: String, laeuft: Boolean, beschreibung: String, aktion: () -> Unit) {
+    val f = TcmTheme.farben
+    Box(
+        Modifier
+            .heightIn(min = 42.dp)
+            .clip(CircleShape)
+            .background(if (laeuft) f.blue.copy(alpha = 0.5f) else f.blue)
+            .clickable(enabled = !laeuft, role = Role.Button, onClick = aktion)
+            .semantics { contentDescription = beschreibung }
+            .padding(horizontal = 18.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(text, style = Entwurf.schrift(16.sp, FontWeight.Bold), color = f.onBrand)
+    }
+}
+
+/** Gelber Kreis wie "Du", mit den Initialen eines Kindes (dessen Termin). */
+@Composable
+private fun KindKreis(vorname: String, groesse: androidx.compose.ui.unit.Dp) {
+    val f = TcmTheme.farben
+    Box(
+        Modifier.size(groesse).background(f.goldSoft, CircleShape).border(2.dp, f.gold, CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(vorname.take(1), style = Entwurf.schrift((groesse.value * 0.4f).sp, FontWeight.Bold), color = f.goldInk, maxLines = 1)
     }
 }

@@ -151,4 +151,79 @@ enum IchLogik {
 
     /// Gibt es mehr als die eigene Person? Dann zeigt das Konto den Umschalter.
     static func zeigtUmschalter(_ ich: Ich) -> Bool { handelbarePersonen(ich).count > 1 }
+
+    // MARK: - Buchen fuer (ohne Umschalter, Entscheidung 13.12.2026)
+
+    /// Wer buchen kann: handelbare Personen mit Mitgliedschaft, die eigene zuerst.
+    static func buchbarePersonen(_ ich: Ich) -> [IchPerson] { handelbarePersonen(ich).filter(\.mitglied) }
+
+    /// Unter "Buchen fuer" vorgewaehlt: die eigene Person, wenn sie buchen kann, sonst die erste buchbare.
+    static func vorbelegtePerson(_ ich: Ich) -> IchPerson? { buchbarePersonen(ich).first }
+
+    /// Kopf fuer einen Aufruf ausdruecklich fuer personId: leer fuer die eigene
+    /// Person, der Kopf fuer eine vertretene, nil fuer jede andere (kein Rueckfall).
+    static func kopfFuer(_ ich: Ich, _ personId: String?) -> [String: String]? {
+        guard let selbst = eigenePerson(ich),
+              let gewaehlt = handelbarePersonen(ich).first(where: { $0.id == personId })
+        else { return nil }
+        return gewaehlt.id == selbst.id ? [:] : [handelnKopfName: gewaehlt.id]
+    }
+
+    /// "Ich" fuer die eigene Person, sonst der Vorname.
+    static func fuerText(_ ich: Ich, _ person: IchPerson) -> String {
+        if let eigene = ich.person, person.id == eigene.id { return "Ich" }
+        return person.vorname
+    }
+
+    /// Wie eine vertretene Person an einer Belegung beteiligt ist; rolle "bucht" oder "spielt".
+    struct KreisBezug: Equatable, Sendable {
+        let personId: String
+        let vorname: String
+        let rolle: String
+    }
+
+    /// Fuer wen man an einer Belegung handelt, wenn nicht fuer sich selbst.
+    struct FuerPerson: Equatable, Sendable {
+        let personId: String
+        let vorname: String
+    }
+
+    /// Wie eine Belegung im Plan eines Elternteils erscheint; fuer == nil heisst: die eigene Person.
+    struct KreisSicht: Equatable, Sendable {
+        let istEigene: Bool
+        let binDabei: Bool
+        let fuer: FuerPerson?
+    }
+
+    /// Ist eine vertretene Person beteiligt? Zuerst als Bucher, sonst als Mitspieler.
+    static func kreisBezug(_ ich: Ich, _ bucherId: String?, _ spielerIds: [String]?) -> KreisBezug? {
+        let selbst = eigenePerson(ich)
+        let andere = handelbarePersonen(ich).filter { $0.id != selbst?.id }
+        if let b = andere.first(where: { $0.id == bucherId }) {
+            return KreisBezug(personId: b.id, vorname: b.vorname, rolle: "bucht")
+        }
+        let ids = spielerIds ?? []
+        if let s = andere.first(where: { ids.contains($0.id) }) {
+            return KreisBezug(personId: s.id, vorname: s.vorname, rolle: "spielt")
+        }
+        return nil
+    }
+
+    /// Die Sicht auf eine Belegung ohne Umschalter (kreisSicht in ich.ts); die eigene Rolle geht vor.
+    static func kreisSicht(_ ich: Ich, _ bucherId: String?, _ spielerIds: [String]?) -> KreisSicht {
+        let selbst = ich.person?.id
+        let selbstBucht = selbst != nil && bucherId == selbst
+        let selbstDabei = selbst.map { (spielerIds ?? []).contains($0) } ?? false
+        let bezug = kreisBezug(ich, bucherId, spielerIds)
+        let kindBucht = bezug?.rolle == "bucht"
+        let kindSpielt = bezug?.rolle == "spielt"
+        let fuer: KreisBezug?
+        if selbstBucht { fuer = nil } else if kindBucht { fuer = bezug } else if selbstDabei { fuer = nil } else if kindSpielt { fuer = bezug } else { fuer = nil }
+        return KreisSicht(
+            istEigene: selbstBucht || kindBucht,
+            binDabei: selbstDabei || (!selbstBucht && !kindBucht && kindSpielt),
+            fuer: fuer.map { FuerPerson(personId: $0.personId, vorname: $0.vorname) }
+        )
+    }
 }
+

@@ -179,3 +179,111 @@ export function umschalterText(ich: Ich, person: IchPerson): string {
   if (ich.person && person.id === ich.person.id) return `Ich (${person.vorname})`;
   return `${person.vorname} ${person.nachname}`.trim();
 }
+
+/*
+ * Handeln ohne Umschalter (Entscheidung 13.12.2026): Die Person wird dort
+ * gewaehlt, wo sie zaehlt, etwa im Buchungsblatt unter "Buchen fuer". Ein
+ * Aufruf nennt sie ausdruecklich; es gibt keinen gespeicherten Zustand.
+ */
+
+/** Fuer wen man Plaetze buchen kann: handelbare Personen mit Mitgliedschaft, die eigene zuerst. */
+export function buchbarePersonen(ich: Ich): IchPerson[] {
+  return handelbarePersonen(ich).filter((p) => p.mitglied);
+}
+
+/**
+ * Wer unter "Buchen fuer" vorgewaehlt ist: immer die eigene Person, wenn sie
+ * buchen kann, sonst die erste buchbare (ein Elternteil ohne Mitgliedschaft
+ * bucht fuer sein Kind). Null, wenn niemand buchen kann.
+ */
+export function vorbelegtePerson(ich: Ich): IchPerson | null {
+  return buchbarePersonen(ich)[0] ?? null;
+}
+
+/**
+ * Kopfzeilen fuer einen Aufruf, der ausdruecklich fuer personId handelt:
+ * leer fuer die eigene Person, der Kopf fuer eine vertretene, null fuer jede
+ * andere Kennung. Anders als handelnKopf faellt eine unbekannte Kennung nicht
+ * auf die eigene Person zurueck; wer null bekommt, ruft nicht auf.
+ */
+export function kopfFuer(ich: Ich, personId: string | null | undefined): Record<string, string> | null {
+  const selbst = eigenePerson(ich);
+  const gewaehlt = handelbarePersonen(ich).find((p) => p.id === personId);
+  if (!selbst || !gewaehlt) return null;
+  return gewaehlt.id === selbst.id ? {} : { [HANDELN_KOPF]: gewaehlt.id };
+}
+
+/** Beschriftung unter "Buchen fuer": "Ich" fuer die eigene Person, sonst der Vorname. */
+export function fuerText(ich: Ich, person: IchPerson): string {
+  return ich.person && person.id === ich.person.id ? "Ich" : person.vorname;
+}
+
+/** Wie eine vertretene Person an einer Belegung beteiligt ist. */
+export interface KreisBezug {
+  personId: string;
+  vorname: string;
+  rolle: "bucht" | "spielt";
+}
+
+/**
+ * Ist eine vertretene Person an der Belegung beteiligt? Zuerst als Bucher,
+ * sonst als Mitspieler, in der Reihenfolge von handelbarePersonen. Die eigene
+ * Person zaehlt nicht: dafuer gibt es ist_eigene und bin_dabei. So zeigt die
+ * Belegung eines Elternteils die Spiele seiner Kinder mit Namen.
+ */
+export function kreisBezug(
+  ich: Ich,
+  bucherId: string | null | undefined,
+  spielerIds: readonly (string | null)[] | null | undefined,
+): KreisBezug | null {
+  const selbst = eigenePerson(ich);
+  const andere = handelbarePersonen(ich).filter((p) => p.id !== selbst?.id);
+  const bucher = andere.find((p) => p.id === bucherId);
+  if (bucher) return { personId: bucher.id, vorname: bucher.vorname, rolle: "bucht" };
+  const spieler = andere.find((p) => (spielerIds ?? []).includes(p.id));
+  return spieler ? { personId: spieler.id, vorname: spieler.vorname, rolle: "spielt" } : null;
+}
+
+/** Wie eine Belegung im Plan eines Elternteils erscheint (kreisSicht). */
+export interface KreisSicht {
+  /** Gebucht von der eigenen Person oder einer vertretenen: als eigenes Spiel zeigen. */
+  istEigene: boolean;
+  /** Die eigene oder eine vertretene Person spielt mit, ohne zu buchen. */
+  binDabei: boolean;
+  /**
+   * Fuer wen man an dieser Belegung handelt, wenn nicht fuer sich selbst:
+   * das Kind, das gebucht hat oder (ohne eigene Rolle) mitspielt. Statt "Du"
+   * steht sein Vorname, und Stornieren, Austragen und Mitspieler laufen mit
+   * seinem Kopf. Null heisst: die eigene Person.
+   */
+  fuer: { personId: string; vorname: string } | null;
+}
+
+/**
+ * Die Sicht auf eine Belegung ohne Umschalter. tagesplan rechnet ist_eigene
+ * und bin_dabei fuer eine Person; ein Elternteil soll aber die Spiele seiner
+ * Kinder wie eigene sehen, mit Namen. Die eigene Rolle geht vor: bucht die
+ * eigene Person, handelt man als sie, auch wenn ein Kind mitspielt.
+ */
+export function kreisSicht(
+  ich: Ich,
+  bucherId: string | null | undefined,
+  spielerIds: readonly (string | null)[] | null | undefined,
+): KreisSicht {
+  const selbst = ich.person?.id ?? null;
+  const selbstBucht = selbst !== null && bucherId === selbst;
+  const selbstDabei = selbst !== null && (spielerIds ?? []).includes(selbst);
+  const bezug = kreisBezug(ich, bucherId, spielerIds);
+  const kindBucht = bezug?.rolle === "bucht";
+  const kindSpielt = bezug?.rolle === "spielt";
+  const fuer = selbstBucht ? null
+    : kindBucht ? bezug
+    : selbstDabei ? null
+    : kindSpielt ? bezug
+    : null;
+  return {
+    istEigene: selbstBucht || kindBucht,
+    binDabei: selbstDabei || (!selbstBucht && !kindBucht && kindSpielt),
+    fuer: fuer ? { personId: fuer.personId, vorname: fuer.vorname } : null,
+  };
+}

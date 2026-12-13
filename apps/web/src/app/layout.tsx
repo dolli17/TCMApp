@@ -24,7 +24,7 @@ import "./bewegung.css";
 import type { Metadata, Viewport } from "next";
 import { Suspense } from "react";
 import { headers } from "next/headers";
-import { ROLLEN, abrechnungsPersonen, hatPlatzRechte, umschalterText } from "@tcm/core";
+import { ROLLEN, abrechnungsPersonen, buchbarePersonen, hatPlatzRechte, umschalterText } from "@tcm/core";
 import { abrechnungsPerson, handeltFuerAndere, handelndePerson } from "@/lib/person";
 import { createServerSupabase, ichHolen } from "@/lib/supabase/server";
 import { ANMELDESEITEN, OHNE_RAHMEN, PFAD_KOPF } from "@/lib/pfad";
@@ -70,8 +70,13 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   // nach der handelnden Person: ein Elternteil ohne Mitgliedschaft bucht fuer
   // sein Kind, das Mitglied ist.
   const handelnd = ich && mitPerson ? await handelndePerson(ich) : null;
-  const fuerAndere = ich && mitPerson && !inVerwaltung ? await handeltFuerAndere(ich) : null;
+  // Die Plätze kennen keinen Umschalter mehr (Entscheidung 13.12.2026): dort
+  // wählt das Blatt „Buchen für“, deshalb kein Hinweis „Du handelst für …“.
+  const aufPlaetzen = pfad === "/plan" || pfad.startsWith("/plan/");
+  const fuerAndere = ich && mitPerson && !inVerwaltung && !aufPlaetzen ? await handeltFuerAndere(ich) : null;
   const mitglied = handelnd?.mitglied ?? ich?.mitglied ?? false;
+  // „Plätze“ steht im Menü, sobald jemand im Kreis buchen kann.
+  const kannBuchen = ich && mitPerson ? buchbarePersonen(ich).length > 0 : false;
   const umschalterPersonen = ich && mitPerson
     ? abrechnungsPersonen(ich).map((p) => ({ id: p.id, text: umschalterText(ich, p), nurAbrechnung: p.art === "zahler" }))
     : [];
@@ -91,7 +96,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     { href: "/", label: "Start", kurz: "Start", symbol: "homeNeu" },
     // Buchen nur fuer Mitglieder; wer keins ist, sieht Konto, Nachrichten,
     // Veranstaltungen (Verein) und den Weg zum Antrag.
-    ...(mitglied ? [{ href: "/plan", label: "Plätze", kurz: "Plätze", symbol: "platzNeu" } as NavEintrag] : []),
+    ...(kannBuchen ? [{ href: "/plan", label: "Plätze", kurz: "Plätze", symbol: "platzNeu" } as NavEintrag] : []),
     { href: "/verein", label: "Verein", kurz: "Verein", symbol: "vereinNeu", bereich: true },
     { href: "/konto", label: "Konto", kurz: "Konto", symbol: "kontoNeu" },
     ...(!mitglied ? [{ href: "/antrag", label: "Mitglied werden", kurz: "Antrag", symbol: "plus" } as NavEintrag] : []),

@@ -9,7 +9,7 @@ import {
 import type { AktionsErgebnis, TagesBelegung } from "@/app/plan/aktionen";
 import {
   alsUhrzeit, lokaleMinuten,
-  type Belegung, type Blockungsart, type Buchungsart, type Fenster, type Mitglied, type Platz,
+  type Belegung, type Blockungsart, type BuchbarePerson, type Buchungsart, type Fenster, type Mitglied, type Platz,
 } from "@/components/Belegungsplan";
 import { initialen, Mitspielersuche, type MitspielerHandle } from "@/components/Mitspielersuche";
 import { SperrGrund } from "@/components/SperrGrund";
@@ -34,6 +34,8 @@ interface Props {
   verzeichnis: Mitglied[];
   /** Eigene Mitglieds-Id, damit man sich nicht selbst als Mitspieler waehlt. */
   meineId: string | null;
+  /** „Buchen für“: wer buchen kann, die vorgewählte Person zuerst. Ab zwei Personen steht die Wahl im Blatt. */
+  personen?: BuchbarePerson[];
   /** Jetzt, mit der Uhr des Plans - entscheidet, ob eine Buchung schon laeuft. */
   jetzt: Date;
   oeffnungMinuten: number;
@@ -71,7 +73,8 @@ interface Props {
   onSperreAufheben: (bookingId: string) => void;
   /** nurFilter: die Suche lief schon, nur "Nur für …" aendert sich. */
   onAusschreiben: (bookingId: string, gesucht: boolean, filter?: PartnerFilter, nurFilter?: boolean) => void;
-  onBeitreten: (bookingId: string) => void;
+  /** fuer: die Person unter „Mitspielen für“, ohne Wahl die eigene. */
+  onBeitreten: (bookingId: string, fuer?: string | null) => void;
   /** Als Mitspieler austragen (buchung_austragen). */
   onAustragen: (bookingId: string) => void;
   onSchliessen: () => void;
@@ -403,6 +406,11 @@ function BuchenInhalt(props: Props & { fenster: Extract<Fenster, { modus: "buche
   const [sucheMitspieler, setSucheMitspieler] = useState(false);
   const [filter, setFilter] = useState<FilterFelder>(() => filterFelder({ lkVon: null, lkBis: null, fuer: null }));
   const [sperre, setSperre] = useState<true | null>(null);
+  // „Buchen für“: vorgewählt ist immer die erste Person (die eigene, wenn sie buchen kann).
+  const personen = props.personen ?? [];
+  const [fuer, setFuer] = useState(personen[0]?.id ?? null);
+  const fuerPerson = personen.find((p) => p.id === fuer) ?? null;
+  const fuerSelbst = !fuerPerson || fuerPerson.id === props.meineId;
 
   const gewaehlt = props.arten.find((a) => a.schluessel === art);
   const dauer = gewaehlt?.dauer_minuten ?? 60;
@@ -467,6 +475,20 @@ function BuchenInhalt(props: Props & { fenster: Extract<Fenster, { modus: "buche
         <input type="hidden" name="startsAt" value={startZeitpunkt.toISOString()} />
         {mitglieder.map((id) => <input key={id} type="hidden" name="mitspieler" value={id} />)}
         {gaeste.map((g, i) => <input key={`g${i}`} type="hidden" name="gast" value={g} />)}
+        {fuer && <input type="hidden" name="fuer" value={fuer} />}
+
+        {personen.length > 1 && (
+          <FuerWahl
+            titel="Buchen für"
+            personen={personen}
+            wert={fuer}
+            onWahl={(id) => {
+              setFuer(id);
+              // Wer jetzt bucht, kann nicht zugleich Mitspieler sein.
+              setMitglieder(mitglieder.filter((m) => m !== id));
+            }}
+          />
+        )}
         {sucheMitspieler && nochPlatz && (
           <input type="hidden" name="partnerWanted" value="1" />
         )}
@@ -517,9 +539,11 @@ function BuchenInhalt(props: Props & { fenster: Extract<Fenster, { modus: "buche
         </fieldset>
 
         {/* Sich selbst mitzunehmen weist die Datenbank ab - der Bucher zaehlt
-            ohnehin mit. */}
+            ohnehin mit. Bucht ein Elternteil für sein Kind, steht das Kind
+            vorn und der Elternteil kann mitspielen. */}
         <Mitspielersuche
-          verzeichnis={props.verzeichnis.filter((m) => m.id !== props.meineId)}
+          verzeichnis={props.verzeichnis.filter((m) => m.id !== (fuer ?? props.meineId))}
+          kopf={fuerSelbst || !fuerPerson ? undefined : { initialen: initialen(fuerPerson.text, undefined), name: fuerPerson.text, gelb: true }}
           mitglieder={mitglieder}
           gaeste={gaeste}
           maxWeitere={maxWeitere}
@@ -564,12 +588,57 @@ function BuchenInhalt(props: Props & { fenster: Extract<Fenster, { modus: "buche
               suche.current?.suchen();
             }}
           >
-            <KnopfInhalt laedt={props.laeuft} ladetext="Wird gebucht…">{`${platz?.name ?? "Platz"} buchen`}</KnopfInhalt>
+            <KnopfInhalt laedt={props.laeuft} ladetext="Wird gebucht…">
+              {fuerSelbst || !fuerPerson
+                ? `${platz?.name ?? "Platz"} buchen`
+                : `${platz?.name ?? "Platz"} für ${fuerPerson.text} buchen`}
+            </KnopfInhalt>
           </button>
           <p className="fussnote">Stornieren geht bis Spielbeginn.</p>
         </div>
       </form>
     </>
+  );
+}
+
+/**
+ * „Buchen für“ (Handeln ohne Umschalter, Entscheidung 13.12.2026): eine
+ * Kapsel je Person, die buchen kann, gestaltet wie „Beginn“. Vorgewählt ist
+ * die erste, also die eigene Person, wenn sie Mitglied ist. Wessen Kontingent
+ * aufgebraucht ist, bleibt wählbar; die Datenbank sagt dann, warum es nicht geht.
+ */
+function FuerWahl(props: {
+  titel: string;
+  personen: BuchbarePerson[];
+  wert: string | null;
+  onWahl: (id: string) => void;
+}) {
+  const kennung = useId();
+  const gewaehlt = props.personen.find((p) => p.id === props.wert);
+  const voll = gewaehlt?.kontingentFrei === 0;
+  return (
+    <fieldset className="blatt-gruppe fuer-wahl">
+      <legend className="blatt-abschnitt">{props.titel}</legend>
+      <div className="wahl-raster">
+        {props.personen.map((p) => (
+          <label key={p.id} className="wahl-kapsel">
+            <input
+              type="radio"
+              name={`${kennung}-fuer`}
+              value={p.id}
+              checked={props.wert === p.id}
+              onChange={() => props.onWahl(p.id)}
+            />
+            <span>{p.text}</span>
+          </label>
+        ))}
+      </div>
+      {voll && gewaehlt && (
+        <p className="fussnote">
+          {gewaehlt.text === "Ich" ? "Dein Kontingent ist ausgeschöpft." : `Das Kontingent von ${gewaehlt.text} ist ausgeschöpft.`}
+        </p>
+      )}
+    </fieldset>
   );
 }
 
@@ -714,17 +783,27 @@ function VerwaltenInhalt(props: Props & { fenster: Extract<Fenster, { modus: "ve
     JSON.stringify([...gaeste].sort()) !== JSON.stringify([...(b.gaeste ?? [])].sort());
 
   const [vorname, ...rest] = (b.bucher_name ?? "").split(" ");
+  // Hat ein Kind gebucht (kreisSicht), steht sein Name statt „Du“, gelb bleibt es.
+  const fuerKind = b.ist_eigene ? (b.fuer ?? null) : null;
+  // Spielt ein Kind bei einem fremden Spiel mit, trägt der Knopf es aus.
+  const dabeiKind = !b.ist_eigene && b.bin_dabei ? (b.fuer ?? null) : null;
   const bucher = {
-    initialen: b.ist_eigene ? "Du" : initialen(vorname, rest.at(-1)),
-    name: b.ist_eigene ? "Du" : (b.bucher_name ?? "Bucher"),
+    initialen: b.ist_eigene && !fuerKind ? "Du" : initialen(vorname, rest.at(-1)),
+    name: b.ist_eigene ? (fuerKind?.vorname ?? "Du") : (b.bucher_name ?? "Bucher"),
     gelb: b.ist_eigene,
   };
+  // „Mitspielen für“, wenn mehr als eine Person buchen kann.
+  const personen = props.personen ?? [];
+  const [mitFuer, setMitFuer] = useState(personen[0]?.id ?? null);
 
   const zeit = `${alsUhrzeit(lokaleMinuten(b.beginn))} – ${alsUhrzeit(lokaleMinuten(b.ende))}`;
   const ort = `${platz?.name ?? "Platz"} · ${tagText(props.datum)}`;
   const eigenesSpiel = b.ist_eigene && !nurStorno && !istSerientermin;
   const sucht = b.sucht_mitspieler && b.frei > 0;
-  const marke = eigenesSpiel ? MARKE.dein : b.bin_dabei ? MARKE.dabei : sucht ? MARKE.sucht : undefined;
+  // Spiel eines Kindes (kreisSicht): sein Name statt „Dein“ bzw. „Du“.
+  const deinMarke = b.fuer ? <span className="blatt-marke gelb">Spiel von {b.fuer.vorname}</span> : MARKE.dein;
+  const dabeiMarke = b.fuer ? <span className="blatt-marke gelb">{b.fuer.vorname} ist dabei</span> : MARKE.dabei;
+  const marke = eigenesSpiel ? deinMarke : b.bin_dabei ? dabeiMarke : sucht ? MARKE.sucht : undefined;
 
   if (ansicht === "umsetzen" && kannUmsetzen) {
     return <UmsetzBereich {...props} belegung={b} onZu={() => setAnsicht("haupt")} />;
@@ -739,7 +818,7 @@ function VerwaltenInhalt(props: Props & { fenster: Extract<Fenster, { modus: "ve
     return (
       <>
         <Kopf
-          marke={eigenesSpiel ? MARKE.dein : MARKE.sucht}
+          marke={eigenesSpiel ? deinMarke : MARKE.sucht}
           titel="Wer spielt mit?"
           klein
           ort={`${ort} · ${b.art_name}`}
@@ -827,7 +906,7 @@ function VerwaltenInhalt(props: Props & { fenster: Extract<Fenster, { modus: "ve
     ? `${b.titel ?? b.art_name} · Serientermin`
     : nurStorno
       ? `Gesperrt · ${sperre.kategorie}`
-      : `${b.art_name} · gebucht von ${b.ist_eigene ? "dir" : (b.bucher_name ?? "unbekannt")}`;
+      : `${b.art_name} · gebucht von ${b.ist_eigene ? (fuerKind?.vorname ?? "dir") : (b.bucher_name ?? "unbekannt")}`;
   const restMinuten = laeuftGerade ? Math.ceil((ende - props.jetzt.getTime()) / 60_000) : 0;
   const zeigeKreise = !nurStorno && !istSerientermin && (sucht || darf.join);
   const zeigeListe = !nurStorno && !istSerientermin && !zeigeKreise;
@@ -848,7 +927,7 @@ function VerwaltenInhalt(props: Props & { fenster: Extract<Fenster, { modus: "ve
       ? "Sperrung aufheben"
       : darfVerwalten
         ? "Buchung stornieren"
-        : "Mich austragen";
+        : dabeiKind ? `${dabeiKind.vorname} austragen` : "Mich austragen";
   const darfGefahr = darfVerwalten || darf.leave;
 
   if (serie && !stornoOffen) {
@@ -966,9 +1045,10 @@ function VerwaltenInhalt(props: Props & { fenster: Extract<Fenster, { modus: "ve
               {b.spieler.map((p, i) => {
                 const [v, ...n] = p.split(" ");
                 const ich = props.meineId !== null && b.spieler_ids?.[i] === props.meineId;
+                const kind = !ich && b.fuer != null && b.spieler_ids?.[i] === b.fuer.personId;
                 return (
                   <li key={`${p}${i}`}>
-                    <span className={`avatar${ich ? " ich" : ""}`} aria-hidden="true">{ich ? "Du" : initialen(v, n.at(-1))}</span>
+                    <span className={`avatar${ich || kind ? " ich" : ""}`} aria-hidden="true">{ich ? "Du" : initialen(v, n.at(-1))}</span>
                     <span className="wer"><b>{ich ? "Du" : p}</b></span>
                   </li>
                 );
@@ -1050,14 +1130,22 @@ function VerwaltenInhalt(props: Props & { fenster: Extract<Fenster, { modus: "ve
                   {gefahrText}
                 </button>
               )}
+              {darf.join && personen.length > 1 && (
+                <FuerWahl titel="Mitspielen für" personen={personen} wert={mitFuer} onWahl={setMitFuer} />
+              )}
               {darf.join && (
                 <button
                   type="button"
                   className="knopf haupt gross block"
                   disabled={props.laeuft}
-                  onClick={() => props.onBeitreten(b.belegung_id)}
+                  onClick={() => props.onBeitreten(b.belegung_id, mitFuer)}
                 >
-                  <KnopfInhalt laedt={props.laeuft} ladetext="Wird eingetragen…">Mitspielen</KnopfInhalt>
+                  <KnopfInhalt laedt={props.laeuft} ladetext="Wird eingetragen…">
+                    {(() => {
+                      const wer = personen.find((p) => p.id === mitFuer)?.text;
+                      return wer && wer !== "Ich" ? `${wer} spielt mit` : "Mitspielen";
+                    })()}
+                  </KnopfInhalt>
                 </button>
               )}
               {laeuftGerade && !nurStorno && (
