@@ -33,6 +33,7 @@
  */
 
 import { execFileSync, spawnSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -284,7 +285,9 @@ function frageGemini({ ort, auftrag }) {
     // Nur diese Werkzeuge; alles andere (Shell, Schreiben, Netz) ist damit aus.
     tools: { core: GEMINI_WERKZEUGE },
     // Keine GEMINI.md aus dem PR als Anweisung laden.
-    context: { fileName: "KEINE-KONTEXTDATEI.md" },
+    // Der Name ist je Lauf zufällig: Ein PR kann keine Datei mitbringen, die
+    // Gemini als Kontext auf Systemebene lädt.
+    context: { fileName: `KEINE-KONTEXTDATEI-${randomUUID()}.md` },
     privacy: { usageStatisticsEnabled: false },
   }));
   const kindEnv = { PATH: env.PATH, HOME: home, USER: env.USER, LOGNAME: env.LOGNAME, TMPDIR: env.TMPDIR, TZ: "Europe/Berlin", LANG: "C.UTF-8", GEMINI_API_KEY: env.GEMINI_API_KEY };
@@ -416,9 +419,15 @@ async function haupt() {
           : plan.aktion === "needs-human"
             ? `Der Prüfer ${NAME} läuft nach ${MAX_RUNDEN} Runden mit blockierenden Befunden nicht mehr. Freigeben kann nur ${FREIGEBER} mit einem neuen Kommentar \`/freigabe ${sha.slice(0, 7)}\`.`
             : risiko.gruende.join("\n");
-      if (ergebnis.mensch && !hatLabel) {
-        await schreibe("POST", `repos/${REPO}/issues/${pr.number}/labels`, { labels: [LABEL_MENSCH] });
-        await schreibe("POST", `repos/${REPO}/issues/${pr.number}/comments`, { body: `## Prüfung (${NAME}): ${ergebnis.titel}\n\n${text}` });
+      // Das Label gibt es einmal, den Kommentar je Prüfer: Sonst sähe Lucas
+      // nur den Grund des Prüfers, der zuerst am Limit war.
+      if (ergebnis.mensch) {
+        const kopf = `## Prüfung (${NAME}): ${ergebnis.titel}`;
+        const { daten: kommentare } = await gh("GET", `repos/${REPO}/issues/${pr.number}/comments?per_page=100`);
+        if (!hatLabel) await schreibe("POST", `repos/${REPO}/issues/${pr.number}/labels`, { labels: [LABEL_MENSCH] });
+        if (!kommentare.some((k) => k.body?.startsWith(kopf))) {
+          await schreibe("POST", `repos/${REPO}/issues/${pr.number}/comments`, { body: `${kopf}\n\n${text}` });
+        }
       }
       await abschliessen(ergebnis.conclusion, ergebnis.titel, text);
       return log(`Ergebnis: ${ergebnis.conclusion} (${ergebnis.titel})`);

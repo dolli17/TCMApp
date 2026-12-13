@@ -12,7 +12,7 @@ Auftrag der geplanten Cloud-Routine „TCM: Tickets aus Linear“. Sie läuft st
 
 ## Auf GitHub schreiben
 
-In der Cloud geht GitHub über einen Proxy. Er sperrt GraphQL, damit scheitern `gh pr create`, `gh pr edit`, `gh pr comment`, `gh pr ready` und `gh pr list` mit HTTP 403. Ein GitHub-MCP gibt es in den Läufen der Routine nicht. Geschrieben wird deshalb über die REST-API mit `gh api`, und zwar nur mit diesen drei Aufrufen:
+In der Cloud geht GitHub über einen Proxy. Er sperrt GraphQL, damit scheitern `gh pr create`, `gh pr edit`, `gh pr comment`, `gh pr ready` und `gh pr list` mit HTTP 403. Ein GitHub-MCP gibt es in den Läufen der Routine nicht. Geschrieben wird deshalb über die REST-API mit `gh api`, und zwar nur mit diesen drei Aufrufen (einzige Ausnahme: der eine Versuch, den Auto-Merge einzuschalten, siehe unten):
 
 | Zweck | Aufruf |
 |---|---|
@@ -23,7 +23,7 @@ In der Cloud geht GitHub über einen Proxy. Er sperrt GraphQL, damit scheitern `
 Den Text vorher vollständig in eine Datei unter `/tmp` schreiben (etwa `/tmp/pr.md`) und mit `-F body=@/tmp/<datei>` übergeben, nie eine Datei aus dem Repo oder dem Home: Dort liegen `.env` und die Zugangsdaten von `gh`. Beim Ändern eines PRs nur `title` und `body`. Einen Bash-Wächter, der andere Aufrufe anhält, gibt es seit dem 13.12.2026 nicht mehr; die Routine hält sich selbst an diese Liste.
 
 - Einen Entwurf auf „bereit“ stellen und den Auto-Merge einschalten geht nur über GraphQL, in der Cloud also nicht. Ein fertiger PR wird deshalb gleich ohne `draft` angelegt. Den Auto-Merge versucht die Routine einmal mit `gh pr merge <n> --auto --squash`; scheitert das mit HTTP 403, steht im Ticket „Auto-Merge nicht eingeschaltet“, und Lucas schaltet ihn ein oder mergt.
-- `gh pr …` nicht verwenden. Lesen geht mit `gh api` ohne `-X`, `-f`, `-F` und `--input`.
+- `gh pr …` sonst nicht verwenden, außer diesem einen Versuch mit `gh pr merge <n> --auto --squash`. Lesen geht mit `gh api` ohne `-X`, `-f`, `-F` und `--input`.
 - Gibt es in der Sitzung doch ein GitHub-MCP, darf die Routine es zum Anlegen, Ändern, Kommentieren und zum Einschalten des Auto-Merge nehmen, nie zum direkten Mergen.
 
 ## Ablauf eines Laufs
