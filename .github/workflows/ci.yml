@@ -1,21 +1,14 @@
 # Prüft jeden Pull Request, bevor er nach main oder production darf.
-# Für die Dauer des Datenmodell-Umbaus (docs/datenmodell-zielbild.md) auch PRs
-# nach umbau. Was dort geprüft wird, bestimmt scripts/ci-lokal.sh auf dem
-# Branch. E2E läuft seit dem Schlusspaket des Webs (W7) auch für PRs nach
-# umbau. Nach dem Merge von umbau das "umbau" in den Auslösern wieder entfernen.
+# Was geprüft wird, bestimmt scripts/ci-lokal.sh.
 # Die Jobnamen "verify", "e2e" und "release-check" sind in den Rulesets als
 # Pflicht-Checks eingetragen - beim Umbenennen dort mitändern.
 # "android" und "ios" laufen nur, wenn der PR die jeweilige App berührt.
-# Für PRs nach umbau ruhten sie, bis die Apps in Phase 3 nachziehen
-# (docs/umbau/09-kern-grundlage.md, Abschnitt 15). Seit den Paketen A2
-# (Android) und A1 (iOS) laufen beide wieder (docs/umbau/20-apps.md,
-# Abschnitt 5).
 
 name: CI
 
 on:
   pull_request:
-    branches: [main, production, umbau]
+    branches: [main, production]
 
 concurrency:
   group: ci-${{ github.event.pull_request.number }}
