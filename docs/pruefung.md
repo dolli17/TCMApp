@@ -1,6 +1,6 @@
 # Prüfung von Pull Requests
 
-Stand 13.12.2026. Jeder PR nach `main` bekommt nach der grünen CI zwei unabhängige Prüfungen mit verschiedenen Modellen: Claude (Check `pruefung`) und Gemini (Check `pruefung-gemini`), beide auf dem Kopf-Commit. Sind beide im Ruleset Pflicht, geht ohne zweimal „success“ kein Merge. Mit eingeschaltetem Auto-Merge mergt GitHub den PR dann von selbst; Lucas sieht nur noch die roten Pfade und die Fälle, in denen ein Prüfer nach drei Runden nicht weiterkommt.
+Stand 13.12.2026. Jeder PR nach `main` bekommt nach der grünen CI zwei unabhängige Prüfungen mit verschiedenen Modellen: Claude (Check `pruefung`) und Gemini (Check `pruefung-gemini`), beide auf dem Kopf-Commit. Sind beide im Ruleset Pflicht, geht ohne zweimal „success“ kein Merge. Mit eingeschaltetem Auto-Merge mergt GitHub den PR dann von selbst; Lucas sieht nur noch die roten PRs (Leitplanken, Migrationen, Features, große PRs) und die Fälle, in denen ein Prüfer nach drei Runden nicht weiterkommt.
 
 ## Warum so
 
@@ -12,10 +12,10 @@ Die Sitzungen handeln auf GitHub als `dolli17`, wie Lucas. Ein Prüfer in dersel
 Push auf einen PR
  └─ CI (verify, e2e, …)                       Schicht 1: deterministisch
      └─ grün → Workflow „Prüfung“ (aus main)
-         1. Risikoklasse aus den Pfaden         scripts/pruefung/risiko.mjs
+         1. Risikoklasse (Pfade, Branch, Größe)       scripts/pruefung/risiko.mjs
               grün  nur Doku und Bilder → keine KI-Prüfer, success
               gelb  normaler Code       → die KI-Prüfer entscheiden
-              rot   Pfade mit Pflicht-Freigabe → KI-Prüfer, dazu Lucas
+              rot   Pflicht-Freigabe (Pfade, Migration, feature/, groß) → KI-Prüfer, dazu Lucas
          2. Freigabe und frühere Runden lesen   scripts/pruefung/ablauf.mjs
          3. Ticket aus Linear holen             „Fixes TCM-…“ / „Part of TCM-…“
          4. KI-Prüfer (nur lesend)              scripts/pruefung/auftrag.md   Schicht 2
@@ -70,9 +70,15 @@ Was Claude-Sitzungen über den GitHub-Proxy oder das MCP schreiben, trägt bei G
 
 ### Rote Pfade
 
-Stehen in `scripts/pruefung/risiko.mjs`: `.github/`, `.claude/`, `scripts/claude/`, `scripts/pruefung/`, CI-Skripte, `deploy/`, alle `CLAUDE.md`, `CONTRIBUTING.md`, `.mcp.json`, `skills-lock.json`, das `package.json` der Wurzel, `docs/pruefung.md`, `supabase/config.toml`, `member-login`, Middleware und Sicherheit im Web. Damit kann kein Agent seine eigenen Prüfer, seine Regeln, den Deploy oder die Anmeldung ändern, ohne dass Lucas zustimmt. Bei roten Pfaden bleiben beide Checks rot, bis die Freigabe da ist; eine Freigabe gilt für beide.
+Stehen in `scripts/pruefung/risiko.mjs`: `.github/`, `.claude/`, `scripts/claude/`, `scripts/pruefung/`, CI-Skripte (`scripts/ci/`, `ci-lokal.sh`, `e2e.sh`), `deploy/`, alle `CLAUDE.md`, `CONTRIBUTING.md`, `.mcp.json`, `skills-lock.json`, das `package.json` der Wurzel, `docs/pruefung.md`, `supabase/config.toml`, `member-login`, Middleware und Sicherheit im Web. Damit kann kein Agent seine eigenen Prüfer, seine Regeln, den Deploy oder die Anmeldung ändern, ohne dass Lucas zustimmt. Bei roten Pfaden bleiben beide Checks rot, bis die Freigabe da ist; eine Freigabe gilt für beide.
 
-Migrationen und Abhängigkeiten (Lockfiles) sind seit dem 13.12.2026 gelb. `main` ist Dev mit Testdaten, und nach Prod kommt beides erst mit dem Release. Der Preis: Eine schlechte Migration auf `main` lässt sich nur mit einer Folge-Migration korrigieren.
+Dazu kommt, was sich schwer zurücknehmen lässt oder eine Frage der Richtung ist (seit 13.12.2026):
+
+- **Migrationen** (`supabase/migrations/`): Eine gemergte Migration läuft sofort auf Dev und wird nie mehr geändert; ein Fehler lässt sich nur mit einer Folge-Migration korrigieren.
+- **Branches `feature/…`:** Ob ein Feature so gebaut ist wie gewollt, entscheidet kein Prüfer. Fixes (`fix/…`) und Aufräumen (`chore/…`) mergen von selbst.
+- **Große PRs:** mehr als 1000 geänderte Zeilen (dazu plus weg). Nicht mitgezählt werden Doku, Tests und erzeugte Dateien (Lockfiles, `database.types.ts`, Golden Files, `packages/ui/generated`, `docs/native`).
+
+Reine Doku bleibt grün, auch auf einem Feature-Branch. Abhängigkeiten (Lockfiles) sind gelb.
 
 ## Sicherheit
 

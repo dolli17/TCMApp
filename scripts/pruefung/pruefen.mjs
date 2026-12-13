@@ -389,7 +389,7 @@ async function haupt() {
   if (!(await ciGruen(sha))) return log("CI für diesen Commit ist nicht grün oder läuft noch; die Prüfung startet, wenn sie grün wird.");
 
   const dateien = await alle(`repos/${REPO}/pulls/${pr.number}/files`);
-  const risiko = klassifiziere(dateien);
+  const risiko = klassifiziere(dateien, { branch: pr.head.ref });
   const kommentare = await alle(`repos/${REPO}/issues/${pr.number}/comments`);
   const runden = leseRunden(await checkRunsDesPrs(pr), APP_SLUG, CHECK_NAME);
   const freigabe = findeFreigabe(kommentare, { freigeber: FREIGEBER, sha });
