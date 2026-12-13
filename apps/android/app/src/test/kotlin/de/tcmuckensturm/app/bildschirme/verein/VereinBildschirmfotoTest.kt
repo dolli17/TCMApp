@@ -88,7 +88,7 @@ class VereinBildschirmfotoTest {
                     jetzt = Beispiele.jetzt,
                     kopf = {
                         VereinKopf(VereinReiter.GETRAENKE, Beispiele.name, {}) { GlockeKnopf(2) {} }
-                        VereinFuer(handeln, VereinReiter.GETRAENKE, androidx.compose.ui.Modifier.padding(top = 12.dp))
+                        VereinFuer(handeln, androidx.compose.ui.Modifier.padding(top = 12.dp))
                     },
                     aktionen = GetraenkeAktionen(),
                 )

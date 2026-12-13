@@ -15,25 +15,25 @@ class VereinFuerTest {
     private val pia = IchPerson("pia", "Pia", "Beispiel", mitglied = true, art = "zahler")
 
     @Test
-    fun getraenkeNurMitMitgliedschaftVeranstaltungenJedeVertretung() {
+    fun aufAllenReiternNurPersonenMitMitgliedschaft() {
         val ich = testIch(weitere = listOf(kai, lina, pia))
-        assertEquals(listOf("ich", "kai"), VereinFuerLogik.kandidaten(ich, VereinReiter.GETRAENKE).map { it.id })
-        assertEquals(listOf("ich", "kai", "lina"), VereinFuerLogik.kandidaten(ich, VereinReiter.VERANSTALTUNGEN).map { it.id })
-        assertEquals(listOf("ich", "kai", "lina"), VereinFuerLogik.kandidaten(ich, VereinReiter.ARBEITSDIENST).map { it.id })
+        assertEquals(listOf("ich", "kai"), VereinFuerLogik.kandidaten(ich).map { it.id })
     }
 
     @Test
     fun vorgewaehltIstManSelbstSonstDasErsteKind() {
         val ich = testIch(weitere = listOf(kai, lina))
-        val alle = VereinFuerLogik.kandidaten(ich, VereinReiter.VERANSTALTUNGEN)
+        val alle = VereinFuerLogik.kandidaten(ich)
         assertEquals("ich", VereinFuerLogik.aktiv(ich, alle, null)?.id)
-        assertEquals("lina", VereinFuerLogik.aktiv(ich, alle, "lina")?.id)
+        assertEquals("kai", VereinFuerLogik.aktiv(ich, alle, "kai")?.id)
+        // Lina ist kein Mitglied: sie steht nicht zur Wahl.
+        assertEquals("ich", VereinFuerLogik.aktiv(ich, alle, "lina")?.id)
         // Eine fremde Kennung wirkt nie.
         assertEquals("ich", VereinFuerLogik.aktiv(ich, alle, "fremd")?.id)
 
         // Ein Elternteil ohne Mitgliedschaft nimmt Getraenke fuer sein Kind.
         val eltern = testIch(mitglied = false, weitere = listOf(kai, lina))
-        val getraenke = VereinFuerLogik.kandidaten(eltern, VereinReiter.GETRAENKE)
+        val getraenke = VereinFuerLogik.kandidaten(eltern)
         assertEquals("kai", VereinFuerLogik.aktiv(eltern, getraenke, null)?.id)
         // Lina ist kein Mitglied: bei den Getraenken faellt die Wahl auf Kai.
         assertEquals("kai", VereinFuerLogik.aktiv(eltern, getraenke, "lina")?.id)

@@ -39,12 +39,17 @@ test.describe("Für im Verein", () => {
       await anmelden(page, NUTZER.eltern);
       await page.goto("/verein/veranstaltungen");
 
+      // Eva ist kein Mitglied: Veranstaltungen gibt es nur für Personen mit
+      // Mitgliedschaft (veranstaltungen_fuer_mich). Kai steht vorn und ist gewählt.
       const fuer = page.getByRole("navigation", { name: "Für", exact: true });
-      await expect(fuer.getByRole("link")).toHaveText(["Ich", "Kai", "Lina"]);
-      await expect(fuer.getByRole("link", { name: "Ich" })).toHaveAttribute("aria-current", "true");
+      await expect(fuer.getByRole("link")).toHaveText(["Kai", "Lina"]);
+      await expect(fuer.getByRole("link", { name: "Kai" })).toHaveAttribute("aria-current", "true");
+      await expect(page.getByRole("heading", { name: "Anmeldungen von Kai" })).toBeVisible();
+      await fuer.getByRole("link", { name: "Lina" }).click();
+      await expect(page).toHaveURL(new RegExp(`fuer=${PERSON_ID.lina}`));
+      await expect(page.getByRole("heading", { name: "Anmeldungen von Lina" })).toBeVisible();
       await fuer.getByRole("link", { name: "Kai" }).click();
       await expect(page).toHaveURL(new RegExp(`fuer=${PERSON_ID.kind}`));
-      await expect(page.getByRole("heading", { name: "Anmeldungen von Kai" })).toBeVisible();
 
       // Der Link ins Detail nimmt die Wahl mit.
       await page.getByRole("link", { name: new RegExp(titel) }).first().click();
@@ -62,10 +67,10 @@ test.describe("Für im Verein", () => {
       const { data: sicht } = await kai.rpc("veranstaltungen_fuer_mich").eq("id", id!).single();
       expect(sicht).toMatchObject({ mein_stand: "angemeldet" });
 
-      // Evas eigene Sicht: nicht angemeldet, kein Umschalter gesetzt.
-      await anmeldenFuer.getByRole("link", { name: "Ich" }).click();
-      await expect(page).not.toHaveURL(/fuer=/);
-      await expect(page.getByRole("heading", { name: "Anmelden", exact: true })).toBeVisible();
+      // Für Lina ist nichts angemeldet; die Wahl lebt nur in der Adresse.
+      await anmeldenFuer.getByRole("link", { name: "Lina" }).click();
+      await expect(page).toHaveURL(new RegExp(`fuer=${PERSON_ID.lina}`));
+      await expect(page.getByRole("heading", { name: "Lina anmelden" })).toBeVisible();
       await expect(page.locator(".handeln-hinweis")).toHaveCount(0);
 
       // Abmelden für Kai

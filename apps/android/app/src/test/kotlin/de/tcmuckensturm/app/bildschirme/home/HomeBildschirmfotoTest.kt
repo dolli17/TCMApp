@@ -105,7 +105,7 @@ class HomeBildschirmfotoTest {
         compose.onNodeWithText(HomeLogik.weitereTermine(4), substring = true).assertExists()
     }
 
-    /** Ein Tipp auf einen Termin eines Kindes stellt den Umschalter auf das Kind und oeffnet Meine Spiele bzw. die Veranstaltung. */
+    /** Ein Tipp auf einen Termin eines Kindes oeffnet Meine Spiele bzw. die Veranstaltung, diese mit „Für“ auf dem Kind. */
     @Test
     @Config(qualifiers = "w412dp-h2000dp-xxhdpi")
     fun tippWechseltAufKind() {
@@ -132,7 +132,8 @@ class HomeBildschirmfotoTest {
         compose.onNode(hasContentDescription("Termin von Kai:", substring = true)).performClick()
         compose.onNode(hasContentDescription("Termin von Kai, Lina:", substring = true)).performClick()
         compose.onNode(hasContentDescription("Veranstaltung von Kai (Warteliste), Lina", substring = true)).performClick()
-        assertEquals(listOf("kai", "kai", "kai"), gewechselt)
+        // Nur die Veranstaltung waehlt „Für“ im Verein; Spiele zeigen die Plaetze ohnehin.
+        assertEquals(listOf("kai"), gewechselt)
         assertEquals(2, spiele)
         assertEquals(1, veranstaltung)
     }

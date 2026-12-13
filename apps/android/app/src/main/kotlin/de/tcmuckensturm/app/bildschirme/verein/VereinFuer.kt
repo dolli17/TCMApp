@@ -4,9 +4,9 @@
  * Getraenke, Veranstaltungen und Arbeitsdienst haengen nicht mehr am
  * Umschalter: der Tab hat seine eigene Wahl (VereinZustand.handeln, ohne
  * Speicher), vorgewaehlt ist man selbst. Oben steht die Zeile „Für“ mit
- * „Ich“ und den vertretenen Personen, wie im Web (FuerZeile). Die Getraenke
- * nehmen nur Personen mit Mitgliedschaft (buchbarePersonen), Veranstaltungen
- * und Arbeitsdienst jede vertretene Person (handelbarePersonen).
+ * „Ich“ und den vertretenen Personen, wie im Web (FuerZeile). Alle Reiter
+ * nehmen nur Personen mit Mitgliedschaft (buchbarePersonen): die RPCs dahinter
+ * verlangen sie fuer die betroffene Person.
  */
 
 package de.tcmuckensturm.app.bildschirme.verein
@@ -36,9 +36,12 @@ import kotlinx.coroutines.launch
 val LocalFuerName = compositionLocalOf<String?> { null }
 
 object VereinFuerLogik {
-    /** Wer auf dem Reiter in Frage kommt. */
-    fun kandidaten(ich: Ich, reiter: VereinReiter): List<IchPerson> =
-        if (reiter == VereinReiter.GETRAENKE) IchLogik.buchbarePersonen(ich) else IchLogik.handelbarePersonen(ich)
+    /**
+     * Wer in Frage kommt: auf allen Reitern dieselben Personen mit Mitgliedschaft
+     * (buchbarePersonen, wie im Web). veranstaltungen_fuer_mich und die Anmeldung
+     * verlangen die Mitgliedschaft der betroffenen Person.
+     */
+    fun kandidaten(ich: Ich): List<IchPerson> = IchLogik.buchbarePersonen(ich)
 
     /** Die gewaehlte Person, wenn sie in Frage kommt, sonst die erste (man selbst, wenn moeglich). */
     fun aktiv(ich: Ich, kandidaten: List<IchPerson>, gewaehlt: String?): IchPerson? =
@@ -50,15 +53,15 @@ object VereinFuerLogik {
 
 /**
  * Die Zeile „Für“ unter dem Kopf. Sorgt auch dafuer, dass eine Person gewaehlt
- * ist, die auf dem Reiter in Frage kommt (ein Elternteil ohne Mitgliedschaft
+ * ist, die in Frage kommt (ein Elternteil ohne Mitgliedschaft
  * nimmt Getraenke fuer sein Kind). Ab zwei Personen sichtbar.
  */
 @Composable
-fun VereinFuer(handeln: Handeln, reiter: VereinReiter, modifier: Modifier = Modifier) {
+fun VereinFuer(handeln: Handeln, modifier: Modifier = Modifier) {
     val ich by handeln.ich.collectAsState()
     val gewaehlt by handeln.gewaehlt.collectAsState()
     val i = ich ?: return
-    val liste = VereinFuerLogik.kandidaten(i, reiter)
+    val liste = VereinFuerLogik.kandidaten(i)
     val aktiv = VereinFuerLogik.aktiv(i, liste, gewaehlt)
     val scope = rememberCoroutineScope()
     LaunchedEffect(aktiv?.id, gewaehlt) {

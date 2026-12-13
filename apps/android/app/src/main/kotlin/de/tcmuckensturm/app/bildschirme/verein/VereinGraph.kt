@@ -75,7 +75,7 @@ fun VereinBildschirm(oeffne: (String) -> Unit, zuletzt: () -> Unit) {
         VereinKopf(zustand.reiter, zustand.name, zustand::wechsle) {
             Glocke()
         }
-        VereinFuer(zustand.handeln, zustand.reiter, Modifier.padding(top = 12.dp))
+        VereinFuer(zustand.handeln, Modifier.padding(top = 12.dp))
     }
     val gewaehlt by zustand.handeln.gewaehlt.collectAsState()
     CompositionLocalProvider(LocalFuerName provides gewaehlt.let { zustand.handeln.fuerAndere?.vorname }) {

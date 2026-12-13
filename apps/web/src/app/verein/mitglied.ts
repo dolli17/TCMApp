@@ -1,4 +1,4 @@
-import { buchbarePersonen, fuerText, handelbarePersonen, type Ich, type IchPerson } from "@tcm/core";
+import { buchbarePersonen, fuerText, type Ich, type IchPerson } from "@tcm/core";
 import type { FuerZeilenPerson } from "@/components/FuerZeile";
 import { personAusWahl, supabaseFuerIch } from "@/lib/person";
 import { ichHolen } from "@/lib/supabase/server";
@@ -44,9 +44,11 @@ export async function nurFuerMitglieder(fuer?: string | null): Promise<
 }
 
 /**
- * Für Veranstaltungen und Arbeitsdienst: man selbst und jedes vertretene Kind,
- * auch ohne Mitgliedschaft (was es darf, sagt veranstaltung_anmelden). Gewählt
- * ist die Person aus ?fuer=, sonst man selbst. null ohne eigene Person.
+ * Für Veranstaltungen und Arbeitsdienst: dieselben Personen wie bei den
+ * Getränken (buchbarePersonen), denn veranstaltungen_fuer_mich und
+ * veranstaltung_anmelden verlangen die Mitgliedschaft der betroffenen Person.
+ * Gewählt ist die Person aus ?fuer=, sonst die erste (man selbst, wenn man
+ * Mitglied ist). null, wenn niemand in Frage kommt: dann die eigene Sicht.
  */
 export async function vereinPerson(fuer?: string | null): Promise<{
   ich: Ich;
@@ -57,7 +59,7 @@ export async function vereinPerson(fuer?: string | null): Promise<{
 } | null> {
   const angemeldet = await ichHolen();
   if (!angemeldet) return null;
-  const kandidaten = handelbarePersonen(angemeldet.ich);
+  const kandidaten = buchbarePersonen(angemeldet.ich);
   const person = personAusWahl(kandidaten, fuer);
   if (!person) return null;
   return {

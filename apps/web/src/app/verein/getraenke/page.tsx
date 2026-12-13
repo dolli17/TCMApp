@@ -89,6 +89,8 @@ export default async function GetraenkeSeite({ searchParams }: { searchParams: P
       </div>
 
       <Getraenkekarte
+        // Je Person ein eigener Korb: beim Wechsel neu anlegen, nichts mitnehmen.
+        key={zugang.person.id}
         artikel={karteRes.data ?? []}
         buchungen={buchungen}
         stornoFensterMinuten={stornoFenster}
