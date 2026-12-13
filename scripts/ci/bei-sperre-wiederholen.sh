@@ -15,6 +15,11 @@
 # Umgebung: VERSUCHE (Vorgabe 4), WARTEN (erste Wartezeit in s, Vorgabe 30;
 # sie verdoppelt sich je Versuch: 30, 60, 120 s).
 #
+# Exit-Code: 0 bei Erfolg, 75 wenn auch der letzte Versuch an einer Sperre
+# scheiterte, sonst 1 (der Befehl selbst ist rot, etwa ein Test).
+# cache-waermen.yml unterscheidet damit "Tests rot, Cache trotzdem vollständig"
+# von "Abhängigkeiten fehlen, Cache nicht speichern".
+#
 # Gebraucht von .github/workflows/ci.yml und cache-waermen.yml (über
 # .github/actions/supabase-start). Für Cloud-Sitzungen gibt es dasselbe für
 # Gradle in scripts/claude/android-cloud.sh.
@@ -56,7 +61,11 @@ for ((versuch = 1; versuch <= versuche; versuch++)); do
   if "$@" 2>&1 | tee "$log"; then
     exit 0
   fi
-  if [ "$versuch" -lt "$versuche" ] && grep -qE "$muster" "$log"; then
+  if grep -qE "$muster" "$log"; then
+    if [ "$versuch" -eq "$versuche" ]; then
+      echo "::error::Auch nach $versuche Versuchen gesperrt ($(grep -oE "$muster" "$log" | head -1))."
+      exit 75
+    fi
     echo "::warning::Sperre oder Netzfehler eines fremden Dienstes ($(grep -oE "$muster" "$log" | head -1)). Neuer Versuch in $warten s."
     if [ -n "$aufraeumen" ]; then
       bash -c "$aufraeumen" || true

@@ -64,12 +64,14 @@ jobs:
           QUELLE: ${{ github.head_ref }}
         run: bash scripts/ci-lokal.sh
 
-      # Erst am Ende, damit pg_prove (pgTAP) mit im Cache landet.
+      # Erst am Ende, damit pg_prove (pgTAP) mit im Cache landet. Bricht
+      # ci-lokal.sh vor pgTAP ab, fehlt pg_prove, und es wird nichts gesichert.
       - name: Supabase-Images sichern
-        if: always() && steps.supabase.outcome == 'success' && steps.supabase.outputs.treffer != 'true'
+        if: ${{ !cancelled() && steps.supabase.outcome == 'success' && steps.supabase.outputs.treffer != 'true' }}
         uses: ./.github/actions/supabase-images-sichern
         with:
           schluessel: ${{ steps.supabase.outputs.schluessel }}
+          muss-enthalten: pg_prove
 
   # End-to-End gegen den lokalen Stack im Runner (T2). Pflicht-Check wie verify.
   # Anders als in verify laufen hier Edge Runtime (member-login) und Mailpit
@@ -125,7 +127,7 @@ jobs:
         run: tail -200 tmp/e2e/web.log tmp/e2e/build.log || true
 
       - name: Supabase-Images sichern
-        if: always() && steps.supabase.outcome == 'success' && steps.supabase.outputs.treffer != 'true'
+        if: ${{ !cancelled() && steps.supabase.outcome == 'success' && steps.supabase.outputs.treffer != 'true' }}
         uses: ./.github/actions/supabase-images-sichern
         with:
           schluessel: ${{ steps.supabase.outputs.schluessel }}

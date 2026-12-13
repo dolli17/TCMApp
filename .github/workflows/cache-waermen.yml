@@ -75,18 +75,25 @@ jobs:
           nur-nachsehen: 'true'
 
       # verify braucht zusätzlich pg_prove; die CLI zieht es erst für die
-      # pgTAP-Tests. Ihr Ergebnis ist hier egal, es geht nur um das Image.
+      # pgTAP-Tests. Rote Tests sind hier egal, es geht nur um das Image. Fehlt
+      # es danach, bricht der Job ab: Ein Cache ohne pg_prove bliebe unter
+      # seinem Schlüssel unvollständig, und dieser Workflow sähe nur den Treffer.
       - name: pg_prove ziehen
         if: matrix.kennung == 'verify' && steps.supabase.outputs.treffer != 'true'
         run: |
           bash scripts/ci/bei-sperre-wiederholen.sh docker -- pnpm exec supabase test db \
-            || echo "::warning::pgTAP rot oder pg_prove nicht geladen; der Cache entsteht trotzdem."
+            || echo "::warning::pgTAP rot oder pg_prove nicht geladen."
+          if ! docker images --format '{{.Repository}}' | grep -qE '(^|/)supabase/pg_prove$'; then
+            echo "::error::pg_prove fehlt, der Cache für verify wird nicht angelegt."
+            exit 1
+          fi
 
       - name: Supabase-Images sichern
         if: steps.supabase.outputs.treffer != 'true'
         uses: ./.github/actions/supabase-images-sichern
         with:
           schluessel: ${{ steps.supabase.outputs.schluessel }}
+          muss-enthalten: ${{ matrix.kennung == 'verify' && 'pg_prove' || '' }}
 
   android:
     runs-on: ubuntu-latest
@@ -121,10 +128,20 @@ jobs:
           "$SDKMANAGER" "platform-tools" "platforms;android-37.0" "build-tools;37.0.0"
 
       # Wie in ci.yml, dazu die Tests, damit auch ihre Laufzeit-Abhängigkeiten
-      # im Cache landen. Ein roter Test verhindert den Cache nicht.
+      # (testRuntimeOnly) im Cache landen, ebenfalls mit Wiederholung und
+      # Spiegel. Ein roter Test verhindert den Cache nicht. Bleibt eine Sperre
+      # bis zum letzten Versuch (Exit-Code 75), fehlen Abhängigkeiten: Dann
+      # scheitert der Job, und setup-java speichert keinen lückenhaften Cache.
       - name: Abhängigkeiten laden
         if: steps.java.outputs.cache-hit != 'true'
         run: |
           bash ../../scripts/ci/bei-sperre-wiederholen.sh maven --aufraeumen "bash ../../scripts/ci/maven-spiegel.sh" -- \
             ./gradlew :app:robolectricLaden :app:compileLokalDebugUnitTestKotlin :kern:compileTestKotlin --stacktrace
-          ./gradlew test || echo "::warning::Tests rot; der Gradle-Cache entsteht trotzdem."
+          ERGEBNIS=0
+          bash ../../scripts/ci/bei-sperre-wiederholen.sh maven --aufraeumen "bash ../../scripts/ci/maven-spiegel.sh" -- \
+            ./gradlew test || ERGEBNIS=$?
+          if [ "$ERGEBNIS" -eq 75 ]; then
+            exit 1
+          elif [ "$ERGEBNIS" -ne 0 ]; then
+            echo "::warning::Tests rot; der Gradle-Cache entsteht trotzdem."
+          fi

@@ -13,6 +13,12 @@ inputs:
   schluessel:
     description: Schlüssel aus ../supabase-start
     required: true
+  muss-enthalten:
+    description: >-
+      Images, ohne die der Cache nicht gespeichert wird, durch Leerzeichen
+      getrennt (etwa "pg_prove"). Fehlt eins, wäre der Cache unvollständig und
+      bliebe es unter seinem Schlüssel; dann lieber gar keinen anlegen.
+    default: ''
 
 runs:
   using: composite
@@ -20,6 +26,8 @@ runs:
     - name: Images packen
       id: packen
       shell: bash
+      env:
+        MUSS: ${{ inputs.muss-enthalten }}
       run: |
         mapfile -t BILDER < <(docker images --format '{{.Repository}}:{{.Tag}}' | grep -E '(^|/)supabase/' | sort)
         if [ "${#BILDER[@]}" -eq 0 ]; then
@@ -27,6 +35,12 @@ runs:
           exit 0
         fi
         printf '%s\n' "${BILDER[@]}"
+        for NAME in $MUSS; do
+          if ! printf '%s\n' "${BILDER[@]}" | grep -qE "(^|/)supabase/$NAME:"; then
+            echo "::warning::Image $NAME fehlt, der Cache bliebe unvollständig. Nichts gesichert."
+            exit 0
+          fi
+        done
         docker save "${BILDER[@]}" | zstd -T0 -3 -q -o "$RUNNER_TEMP/supabase-images.tar.zst"
         echo "Gepackt: $(du -h "$RUNNER_TEMP/supabase-images.tar.zst" | cut -f1)"
         echo "gepackt=true" >> "$GITHUB_OUTPUT"
