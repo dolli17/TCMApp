@@ -110,10 +110,21 @@ export const NICHT_ERLAUBT = "Für diese Person darfst du nicht handeln.";
  * Rückfall auf die eigene Person. Die Datenbank prüft den Kopf noch einmal.
  */
 export async function supabaseFuer(personId?: string | null) {
-  if (!personId) return createServerSupabase();
+  if (!(await nurAndere(personId))) return createServerSupabase();
   const angemeldet = await ichHolen();
   const kopf = angemeldet ? kopfFuer(angemeldet.ich, personId) : null;
   return kopf ? createServerSupabase(kopf) : null;
+}
+
+/**
+ * Die Kennung nur, wenn sie eine andere Person als die eigene meint; sonst
+ * null. Für Meldungen („Du bist eingetragen“ oder „Eingetragen“) und damit
+ * die eigene Person nie mit Kopf aufgerufen wird.
+ */
+export async function nurAndere(personId?: string | null): Promise<string | null> {
+  if (!personId) return null;
+  const angemeldet = await ichHolen();
+  return angemeldet?.ich.person?.id === personId ? null : personId;
 }
 
 /**

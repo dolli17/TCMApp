@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { partnerFilterAusEingabe, translateDbError, type PartnerFilter } from "@tcm/core";
-import { NICHT_ERLAUBT, supabaseFuer } from "@/lib/person";
+import { NICHT_ERLAUBT, nurAndere, supabaseFuer } from "@/lib/person";
 import { createServerSupabase } from "@/lib/supabase/server";
 
 /*
@@ -270,7 +270,8 @@ export async function sperreAufheben(belegungId: string): Promise<AktionsErgebni
  * Bucher und uebrige Mitspieler werden benachrichtigt (Vereinsentscheidung
  * vom 02.11.2026).
  */
-export async function austragen(belegungId: string, fuer?: string | null): Promise<AktionsErgebnis> {
+export async function austragen(belegungId: string, fuerWahl?: string | null): Promise<AktionsErgebnis> {
+  const fuer = await nurAndere(fuerWahl);
   const supabase = await supabaseFuer(fuer);
   if (!supabase) return verboten;
 
@@ -346,7 +347,8 @@ export async function mitspielerSuchen(
  * Fremden erlauben, dessen Besetzung umzuwerfen. buchung_mitspielen traegt nur den
  * Aufrufer ein - und nur, wenn die Buchung wirklich ausgeschrieben ist.
  */
-export async function mitspielen(belegungId: string, fuer?: string | null): Promise<AktionsErgebnis> {
+export async function mitspielen(belegungId: string, fuerWahl?: string | null): Promise<AktionsErgebnis> {
+  const fuer = await nurAndere(fuerWahl);
   const supabase = await supabaseFuer(fuer);
   if (!supabase) return verboten;
 
