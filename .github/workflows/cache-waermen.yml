@@ -105,6 +105,13 @@ jobs:
           distribution: temurin
           java-version: 21
           cache: gradle
+          # Ohne diese Liste sucht setup-java gradle/*.versions.toml nur in der
+          # Wurzel des Repos; ein Update von Robolectric erneuerte den Cache nicht.
+          # In ci.yml und cache-waermen.yml gleich halten, sonst passt der Schlüssel nicht.
+          cache-dependency-path: |
+            apps/android/**/*.gradle*
+            apps/android/gradle/libs.versions.toml
+            apps/android/gradle/wrapper/gradle-wrapper.properties
 
       - name: Android-SDK-Pakete
         if: steps.java.outputs.cache-hit != 'true'
