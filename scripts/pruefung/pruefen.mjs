@@ -40,7 +40,7 @@ import { dirname, join } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 import {
-  Ausfall, LABEL_MENSCH, MAX_RUNDEN, PRUEFER, abschluss, findeFreigabe, kennung, leseRunden, leseUrteil, leseUrteilGemini, mitWiederholung, ohneGeheimnisse, plane,
+  Ausfall, LABEL_MENSCH, MAX_RUNDEN, PRUEFER, abschluss, ausfallSperrtNicht, findeFreigabe, kennung, leseRunden, leseUrteil, leseUrteilGemini, mitWiederholung, ohneGeheimnisse, plane,
   ticketNummern, ticketText, zaehleBlockierend,
 } from "./ablauf.mjs";
 import { klassifiziere } from "./risiko.mjs";
@@ -308,7 +308,7 @@ function frageGemini({ ort, auftrag }) {
   // Einen Fehler meldet die CLI als JSON mit "error", je nach Fall auf stderr.
   const text = lauf.stdout.includes("{") ? lauf.stdout : lauf.stderr;
   if (lauf.status !== 0 && !text.includes("{")) throw new Ausfall(`gemini endete mit ${lauf.status}: ${lauf.stderr.slice(0, 500)}`);
-  return leseUrteilGemini(text);
+  return leseUrteilGemini(text, { status: lauf.status });
 }
 
 const fragePruefer = WER === "gemini" ? frageGemini : frageClaude;
@@ -456,13 +456,14 @@ async function haupt() {
   } catch (fehler) {
     // Ausfall von Gemini: kein Urteil, aber auch keine Sperre. "neutral" gilt
     // im Ruleset als bestanden und zählt nicht als Runde (keine external_id).
-    // Bei roten PRs hält weiter der Check von Claude bis zur Freigabe.
-    if (laufenderCheck && WER === "gemini" && fehler instanceof Ausfall) {
+    // Bei roten PRs hält weiter der Check von Claude bis zur Freigabe. Hat
+    // Gemini zuletzt blockiert, bleibt es beim Fehler (ausfallSperrtNicht).
+    if (laufenderCheck !== null && WER === "gemini" && fehler instanceof Ausfall && ausfallSperrtNicht(runden)) {
       await abschliessen("neutral", "Gemini nicht erreichbar: übersprungen",
         `${fehler.message}\n\nDer zweite Prüfer hat diesen Commit nicht geprüft. Das sperrt den Merge nicht. Nachholen: Workflow „Prüfung“ von Hand mit der PR-Nummer.`);
       return log(`Ausfall von Gemini, Check neutral: ${fehler.message}`);
     }
-    if (laufenderCheck) {
+    if (laufenderCheck !== null) {
       await abschliessen("failure", "Prüfer ohne Ergebnis", `${fehler.message}\n\nErneut anstoßen: Workflow „Prüfung“ von Hand mit der PR-Nummer.`)
         .catch(() => {});
     }

@@ -161,12 +161,6 @@ export function leseUrteil(stdout) {
 }
 
 /**
- * Holt das Urteil aus der Ausgabe von `gemini -p --output-format json`:
- * ein Objekt mit `response` (Text des Modells) und bei einem Fehler `error`.
- * Die Gemini-CLI kennt kein Schema für die Antwort; das Urteil steht deshalb
- * als JSON-Block im Text.
- */
-/**
  * Der Prüfer war nicht erreichbar oder hat gar nicht geantwortet (API-Fehler,
  * Kontingent, Zeitlimit, CLI fehlt). Das ist kein Urteil über den PR. Bei
  * Gemini sperrt ein Ausfall den Merge nicht (docs/pruefung.md, „Ausfall“).
@@ -175,7 +169,23 @@ export function leseUrteil(stdout) {
  */
 export class Ausfall extends Error {}
 
-export function leseUrteilGemini(stdout) {
+/**
+ * Darf ein Ausfall den Check auf "neutral" setzen? Nicht, wenn die letzte
+ * Runde dieses Prüfers blockiert hat: Sonst könnte ein PR einen gemeldeten
+ * Befund loswerden, indem der nächste Commit den Prüfer zum Ausfall bringt.
+ * @param {{ blockierend: number }[]} runden frühere Runden, älteste zuerst
+ */
+export const ausfallSperrtNicht = (runden) => !((runden.at(-1)?.blockierend ?? 0) > 0);
+
+/**
+ * Holt das Urteil aus der Ausgabe von `gemini -p --output-format json`:
+ * ein Objekt mit `response` (Text des Modells) und bei einem Fehler `error`.
+ * Die Gemini-CLI kennt kein Schema für die Antwort; das Urteil steht deshalb
+ * als JSON-Block im Text.
+ * @param {{ status?: number }} [lauf] Exit-Code der CLI. Eine leere Antwort
+ *   bei Exit 0 kommt vom Modell und ist kein Ausfall.
+ */
+export function leseUrteilGemini(stdout, { status = 0 } = {}) {
   // Vor dem JSON können Meldungen der CLI stehen.
   const start = stdout.indexOf("{");
   if (start < 0) throw new Ausfall("Prüfer lieferte keine Ausgabe im JSON-Format.");
@@ -186,7 +196,9 @@ export function leseUrteilGemini(stdout) {
     throw new Ausfall("Prüfer lieferte eine abgebrochene Ausgabe.");
   }
   if (aussen.error) throw new Ausfall(`Prüfer meldet einen Fehler: ${String(aussen.error.message ?? JSON.stringify(aussen.error)).slice(0, 300)}`);
-  if (typeof aussen.response !== "string" || !aussen.response.trim()) throw new Ausfall("Prüfer lieferte keine Antwort.");
+  if (typeof aussen.response !== "string" || !aussen.response.trim()) {
+    throw new (status === 0 ? Error : Ausfall)("Prüfer lieferte keine Antwort.");
+  }
   let urteil;
   try {
     urteil = ausText(aussen.response);

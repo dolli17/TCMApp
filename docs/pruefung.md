@@ -70,9 +70,9 @@ Was Claude-Sitzungen über den GitHub-Proxy oder das MCP schreiben, trägt bei G
 
 ### Ausfall von Gemini
 
-Die API von Gemini kann zeitweise nicht antworten (Kontingent, Störung, Zeitlimit). Damit das nicht jeden PR sperrt, setzt der Prüfer Gemini seinen Check dann auf `neutral` mit dem Titel „Gemini nicht erreichbar: übersprungen“. `neutral` gilt im Ruleset als bestanden und zählt nicht als Runde. Als Ausfall gilt: Die CLI fehlt oder bricht ab, die API meldet einen Fehler, die Antwort ist leer oder abgeschnitten, der Schlüssel fehlt.
+Die API von Gemini kann zeitweise nicht antworten (Kontingent, Störung, Zeitlimit). Damit das nicht jeden PR sperrt, setzt der Prüfer Gemini seinen Check dann auf `neutral` mit dem Titel „Gemini nicht erreichbar: übersprungen“. `neutral` gilt im Ruleset als bestanden und zählt nicht als Runde. Als Ausfall gilt: Die CLI fehlt oder bricht ab, die API meldet einen Fehler, die Ausgabe ist abgeschnitten oder bei einem Fehler der CLI leer, der Schlüssel fehlt.
 
-Kein Ausfall ist eine Antwort ohne brauchbares Urteil: Sie bleibt ein Fehler (`failure`), damit ein PR den Prüfer nicht durch wirre Ausgabe aushebeln kann. Für Claude gibt es die Ausnahme nicht; fällt Claude aus, wartet der PR. Bei roten PRs hält der Check von Claude bis zur Freigabe, auch wenn Gemini ausfällt.
+Hat Gemini in seiner letzten Runde blockiert, gibt es die Ausnahme nicht: Ein Ausfall bleibt dann `failure`, sonst ließe sich ein gemeldeter Befund mit einem Commit loswerden, der den Prüfer zum Ausfall bringt. Kein Ausfall ist auch eine Antwort ohne brauchbares Urteil oder eine leere Antwort des Modells: Sie bleibt ein Fehler (`failure`), damit ein PR den Prüfer nicht durch wirre Ausgabe aushebeln kann. Für Claude gibt es die Ausnahme nicht; fällt Claude aus, wartet der PR. Bei roten PRs hält der Check von Claude bis zur Freigabe, auch wenn Gemini ausfällt.
 
 Der Preis: Fällt Gemini aus, hat nur ein Prüfer gelesen. Ein PR kann einen Ausfall auch herbeiführen, etwa mit einem Diff, der das Kontextfenster sprengt. Nachholen lässt sich die Prüfung mit dem Workflow „Prüfung“ von Hand.
 
@@ -115,7 +115,7 @@ Reine Doku bleibt grün, auch auf einem Feature-Branch. Abhängigkeiten (Lockfil
    - Secret `CLAUDE_CODE_OAUTH_TOKEN`: aus `claude setup-token` auf dem Mac. Läuft über das persönliche Abo; Prüfer und Sitzungen teilen sich das Kontingent.
    - Variable `PRUEFER_APP_ID`: `6022947`.
    - Secret `LINEAR_API_KEY`: ein persönlicher API-Schlüssel aus Linear (Settings → Account → Security & access → Personal API keys) mit **nur Leserechten** („Read“) und, wenn angeboten, nur für das Team `TCM`. Ohne ihn prüft der Prüfer ohne Ticket.
-   - Secret `GEMINI_API_KEY`: ein Schlüssel aus Google AI Studio für die Gemini API. Solange er fehlt, läuft der Prüfer Gemini nicht und setzt keinen Check.
+   - Secret `GEMINI_API_KEY`: ein Schlüssel aus Google AI Studio für die Gemini API. Fehlt er, gilt das als Ausfall: Der Check `pruefung-gemini` wird `neutral` und sperrt nicht.
    - optional Variable `PRUEFER_MODELL` (Standard `claude-opus-5-5`), `PRUEFER_GEMINI_MODELL` (Standard `gemini-4-neon`) und `PRUEFUNG_FREIGEBER` (Standard `dolli17`).
 4. **Schattenbetrieb:** Nach dem Merge läuft die Prüfung auf jedem PR, ist aber noch keine Pflicht. Zwei Wochen beobachten: Stimmen die Befunde, wie oft blockiert sie zu Unrecht, wie viele Runden?
 5. **Pflicht:** Im Ruleset für `main` unter „Require status checks to pass“ die Checks `pruefung` und `pruefung-gemini` hinzufügen, als Quelle die App `tcm-pruefer`. Nur diese App kann sie dann setzen. Erst danach in den Einstellungen des Repos „Allow auto-merge“ einschalten: Ohne die Pflicht-Checks würde der Auto-Merge schon nach `verify` und `e2e` mergen, bevor ein Prüfer gelesen hat.
