@@ -1,5 +1,5 @@
 import { KONTO_LOESCHEN_TEXT, KUENDIGUNG_TEXT, kuendigungStand, meinProfilLesen, translateDbError } from "@tcm/core";
-import { handelnAbgelehntBehandeln, supabaseFuerPerson } from "@/lib/person";
+import { handelnAbgelehntBehandeln, kontoBasis, supabaseFuerPerson } from "@/lib/person";
 import { Fehlerzustand } from "@/components/Fehlerzustand";
 import { KontoUnterseite } from "@/components/KontoUnterseite";
 import { KontoLoeschenKarte, KuendigungKarte } from "@/components/KontoloeschungFormular";
@@ -15,6 +15,7 @@ export const dynamic = "force-dynamic";
  */
 export default async function KontoLoeschenSeite() {
   const supabase = await supabaseFuerPerson();
+  const basis = await kontoBasis();
   const [profilRes, hindernisseRes] = await Promise.all([
     supabase.rpc("mein_profil"),
     supabase.rpc("konto_loeschen_pruefen"),
@@ -33,9 +34,9 @@ export default async function KontoLoeschenSeite() {
         <Fehlerzustand kompakt titel="Das ließ sich gerade nicht laden." text={translateDbError(fehler)} />
       ) : (
         <>
-          {mitKuendigung && kuendigung && <KuendigungKarte stand={kuendigung} />}
+          {mitKuendigung && kuendigung && <KuendigungKarte stand={kuendigung} zurueck={basis} />}
           {mitKuendigung && <h2 className="gruppen-kopf">{KONTO_LOESCHEN_TEXT.titel}</h2>}
-          <KontoLoeschenKarte hindernisse={hindernisseRes.data ?? []} />
+          <KontoLoeschenKarte hindernisse={hindernisseRes.data ?? []} zurueck="/konto" />
         </>
       )}
     </KontoUnterseite>

@@ -14,8 +14,10 @@ const UNTERZEILE: Record<KontoReiterName, string> = {
  * der Schalter Übersicht · Profil · Abrechnung. Am Telefon bleibt der Kopf der
  * Unterseite mit „‹ Konto“ wie in iOS; dieser hier ist dort ausgeblendet.
  */
-export function KontoReiter({ aktiv, basis = "/konto", titel = "Konto" }: {
+export function KontoReiter({ aktiv, basis = "/konto", titel = "Konto", ohneReiter = false }: {
   aktiv: KontoReiterName;
+  /** Nur der Titel: eine Person, für die man nur zahlt, hat nur ihre Abrechnung. */
+  ohneReiter?: boolean;
   /** /konto oder /konto/familie/<id> (kontoBasis) */
   basis?: string;
   /** „Konto“, für ein Kind „Konto von Kai“ */
@@ -33,11 +35,13 @@ export function KontoReiter({ aktiv, basis = "/konto", titel = "Konto" }: {
         <p className="pagetitle" aria-hidden={aktiv !== "uebersicht" ? undefined : true}>{titel}</p>
         <p className="unterzeile">{UNTERZEILE[aktiv]}</p>
       </div>
-      <nav className="segtoggle plan-segmente konto-segmente" aria-label="Konto">
-        {reiter.map((r) => (
-          <Link key={r.name} href={r.href} aria-current={r.name === aktiv ? "page" : undefined}>{r.label}</Link>
-        ))}
-      </nav>
+      {!ohneReiter && (
+        <nav className="segtoggle plan-segmente konto-segmente" aria-label="Konto">
+          {reiter.map((r) => (
+            <Link key={r.name} href={r.href} aria-current={r.name === aktiv ? "page" : undefined}>{r.label}</Link>
+          ))}
+        </nav>
+      )}
     </header>
   );
 }

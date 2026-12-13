@@ -1,6 +1,6 @@
 import { KONTO_LOESCHEN_TEXT, KUENDIGUNG_TEXT } from "@tcm/core";
 import { ZurueckKnopf } from "@/components/ZurueckKnopf";
-import { handelndePerson, kontoBasis } from "@/lib/person";
+import { familienPerson, handelndePerson, kontoBasis } from "@/lib/person";
 import { kontoLink } from "@/lib/konto-link";
 import { ichHolen } from "@/lib/supabase/server";
 import { KontoReiter, ProfilNav, type KontoReiterName } from "@/components/KontoReiter";
@@ -31,10 +31,14 @@ export async function KontoUnterseite({
 }) {
   // Zurück geht es zu der Seite, die den Namen der Person trägt
   // (docs/begriffe.md); handelt ein Elternteil für sein Kind, ist es dessen Name.
+  // Wer nur zahlt, hat hier nur die Abrechnung: dann deren Name, zurück geht
+  // es ins eigene Konto.
   const angemeldet = await ichHolen();
-  const person = angemeldet ? await handelndePerson(angemeldet.ich) : null;
+  const familie = angemeldet ? await familienPerson(angemeldet.ich) : null;
+  const person = familie?.person ?? (angemeldet ? await handelndePerson(angemeldet.ich) : null);
   const basis = await kontoBasis(angemeldet?.ich);
-  const andere = basis !== "/konto" ? person : null;
+  const andere = familie?.person ?? null;
+  const nurAbrechnung = familie?.nurAbrechnung === true;
   const name = [person?.vorname, person?.nachname].filter(Boolean).join(" ") || "Zurück";
   const endeText = person?.mitglied ? KUENDIGUNG_TEXT.titel : KONTO_LOESCHEN_TEXT.titel;
   const aktiv: KontoReiterName = reiter ?? (zuProfil ? "profil" : "uebersicht");
@@ -44,7 +48,10 @@ export async function KontoUnterseite({
         {zuProfil ? (
           <ZurueckKnopf href={kontoLink(basis, "/konto/profil")} label={`Zurück zu ${name}`} />
         ) : (
-          <ZurueckKnopf href={basis} label={andere ? `Zurück zum Konto von ${andere.vorname}` : "Zurück zum Konto"} />
+          <ZurueckKnopf
+            href={nurAbrechnung ? "/konto" : basis}
+            label={andere && !nurAbrechnung ? `Zurück zum Konto von ${andere.vorname}` : "Zurück zum Konto"}
+          />
         )}
         <h1 className="pagetitle">{titel}</h1>
       </div>
@@ -53,7 +60,12 @@ export async function KontoUnterseite({
   );
   return (
     <div className={`konto-unterseite neu reiter-${aktiv}${zuProfil ? " mit-profil-nav" : ""}`} data-pfad={pfad}>
-      <KontoReiter aktiv={aktiv} basis={basis} titel={andere ? `Konto von ${andere.vorname}` : "Konto"} />
+      <KontoReiter
+        aktiv={aktiv}
+        basis={basis}
+        titel={andere ? `${nurAbrechnung ? "Abrechnung" : "Konto"} von ${andere.vorname}` : "Konto"}
+        ohneReiter={nurAbrechnung}
+      />
       {zuProfil ? (
         <div className="profil-rahmen">
           <ProfilNav aktiv={pfad ?? ""} endeText={endeText} basis={basis} />

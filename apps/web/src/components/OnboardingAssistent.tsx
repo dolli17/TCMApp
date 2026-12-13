@@ -184,7 +184,12 @@ export function OnboardingAssistent({
             );
           })}
         </ol>
-        <AbmeldeKnopf alsText />
+        {basis === "/onboarding" ? (
+          <AbmeldeKnopf alsText />
+        ) : (
+          // Für ein Kind: zurück ins eigene Konto, nicht abmelden (das träfe den Elternteil).
+          <Link href="/konto" className="knopf leise klein">Zum Konto</Link>
+        )}
       </header>
       <div className="onboarding-inhalt kasten-felder">
         <div className="onboarding-titel">

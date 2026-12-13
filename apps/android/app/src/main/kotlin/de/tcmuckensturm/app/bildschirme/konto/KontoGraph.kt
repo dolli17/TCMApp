@@ -42,7 +42,7 @@ data object KontoAbrechnung
 
 /** Konto „Familie“: das Konto einer anderen Person (Entscheidung 13.12.2026). */
 @Serializable
-data class KontoFamilie(val id: String)
+data class KontoFamilie(val id: String, val nurAbrechnung: Boolean = false)
 
 /** Dahinter dieselben Unterseiten wie beim eigenen Konto, mit dem Modell von KontoFamilie. */
 @Serializable
@@ -71,8 +71,10 @@ fun NavGraphBuilder.kontoGraph(nav: NavHostController) {
             KontoBildschirm(KontoSeite.ABRECHNUNG, wege(nav), modellOwner = start)
         }
         composable<KontoFamilie> {
-            val id = it.toRoute<KontoFamilie>().id
-            KontoBildschirm(KontoSeite.START, familienWege(nav, id), familie = id)
+            val ziel = it.toRoute<KontoFamilie>()
+            // Wer nur zahlt, hat nur seine Abrechnung (wie im Web).
+            val seite = if (ziel.nurAbrechnung) KontoSeite.ABRECHNUNG else KontoSeite.START
+            KontoBildschirm(seite, familienWege(nav, ziel.id), familie = ziel.id)
         }
         composable<KontoFamilieEinstellungen> {
             val id = it.toRoute<KontoFamilieEinstellungen>().id
@@ -100,7 +102,7 @@ private fun wege(nav: NavHostController): KontoWege {
         zuFormular = { nav.navigate(KontoFormular(it.name)) { launchSingleTop = true } },
         zuAbrechnung = { nav.navigate(KontoAbrechnung) { launchSingleTop = true } },
         zurueck = { nav.popBackStack() },
-        zuFamilie = { nav.navigate(KontoFamilie(it)) { launchSingleTop = true } },
+        zuFamilie = { nav.navigate(KontoFamilie(it.id, it.nurAbrechnung)) { launchSingleTop = true } },
     )
 }
 

@@ -56,6 +56,7 @@ import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Phone
 import androidx.compose.material3.Icon
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -274,7 +275,7 @@ class KontoWege(
     val zuFormular: (KontoBlatt) -> Unit = {},
     val zurueck: () -> Unit = {},
     /** Konto „Familie“: das Konto einer anderen Person oeffnen. */
-    val zuFamilie: (String) -> Unit = {},
+    val zuFamilie: (FamilienEintrag) -> Unit = {},
 )
 
 /** Die Wahl einer Seite unter Konto „Familie“: fest fuer die Person, ohne Speicher. */
@@ -292,6 +293,21 @@ fun KontoBildschirm(
     familie: String? = null,
 ) {
     val sitzung = LocalSitzung.current
+    // Konto „Familie“: erst mit ich(), und nur fuer eine Person, die dort steht.
+    // Sonst zurueck aufs eigene Konto, nie still die eigenen Daten unter
+    // „Konto von Kai“ (wie lib/person.ts familienPerson im Web).
+    if (familie != null) {
+        val ichJetzt by sitzung.handeln.ich.collectAsStateWithLifecycle()
+        val i = ichJetzt
+        val erlaubt = i != null && FamilienLogik.eintraege(i).any { it.id == familie }
+        LaunchedEffect(i, erlaubt) { if (i != null && !erlaubt) wege.zurueck() }
+        if (!erlaubt) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                if (i == null) CircularProgressIndicator(color = TcmTheme.farben.muted)
+            }
+            return
+        }
+    }
     // Das eigene Konto handelt ohne Kopf (sitzung.handeln hat keine Wahl mehr),
     // eine Seite der Familie fest fuer ihre Person (Handeln.fest).
     val handeln: Handeln = if (familie == null) {
@@ -303,6 +319,12 @@ fun KontoBildschirm(
             FamilienWahl(if (ich == null) Handeln() else kotlinx.coroutines.runBlocking { Handeln.fest(ich, familie) })
         }
         (if (modellOwner == null) viewModel(key = "familie-$familie") { init() } else viewModel(modellOwner, key = "familie-$familie") { init() }).handeln
+    }
+    if (familie != null) {
+        // Lehnt die Datenbank den Kopf ab (Vertretung beendet), faellt die Wahl
+        // auf einen selbst zurueck: dann zurueck, statt die eigenen Daten zu zeigen.
+        val gewaehlt by handeln.gewaehlt.collectAsStateWithLifecycle()
+        LaunchedEffect(gewaehlt) { if (gewaehlt != familie) wege.zurueck() }
     }
     val context = LocalContext.current
     val links = LocalUriHandler.current
@@ -708,13 +730,13 @@ private fun Persoenlich(d: KontoInhalt, oeffnen: (KontoBlatt) -> Unit, zuEinstel
 
 /** Konto „Familie“: je Person eine Zeile, sie fuehrt zu ihrem Konto. */
 @Composable
-private fun Familie(eintraege: List<FamilienEintrag>, zu: (String) -> Unit) {
+private fun Familie(eintraege: List<FamilienEintrag>, zu: (FamilienEintrag) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         KleinKopf("Familie")
         Karte {
             eintraege.forEachIndexed { i, e ->
                 if (i > 0) Trennlinie(52.dp)
-                SymbolZeile(Symbol.person, e.name, neben = if (e.nurAbrechnung) "Nur Abrechnung" else null) { zu(e.id) }
+                SymbolZeile(Symbol.person, e.name, neben = if (e.nurAbrechnung) "Nur Abrechnung" else null) { zu(e) }
             }
         }
     }

@@ -9,8 +9,10 @@
  * der Antwort von ich(); die Datenbank prüft den Kopf noch einmal.
  *
  * Die Kennung der Familie setzt die Middleware aus der Adresse in WAHL_KOPF
- * (lib/pfad.ts). Eine Kennung, die nicht erlaubt ist, wirkt nie:
- * gewaehltePerson und die Köpfe fallen dann auf die eigene Person zurück.
+ * (lib/pfad.ts). Eine Kennung, die nicht (mehr) erlaubt ist, führt zurück
+ * auf /konto (familienPerson), nie still auf die eigene Person: sonst stünde
+ * unter „Konto von Kai“ das eigene Konto, bis hin zu „Konto löschen“. Eine
+ * Person, für die man nur zahlt, hat nur ihre Abrechnung.
  *
  * Nur für Server-Komponenten, Route Handler und Server Actions.
  *
@@ -27,6 +29,7 @@ import {
   abrechnungKopf,
   abrechnungsPersonen,
   gewaehltePerson,
+  handelbarePersonen,
   handelnKopf,
   istHandelnAbgelehnt,
   kopfFuer,
@@ -36,7 +39,7 @@ import {
 } from "@tcm/core";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { WAHL_KOPF } from "./pfad";
+import { PFAD_KOPF, WAHL_KOPF } from "./pfad";
 import { createServerSupabase, ichHolen } from "./supabase/server";
 
 /** Die Kennung aus der Adresse (/konto/familie/<id>), sonst null. Ungeprüft: erst der Kern entscheidet. */
@@ -46,16 +49,33 @@ export async function gewaehltePersonId(): Promise<string | null> {
 }
 
 /**
+ * Die Person aus der Adresse (/konto/familie/<id>), geprüft gegen ich():
+ * null für das eigene Konto. Ist die Kennung nicht (mehr) erlaubt, geht es
+ * zurück auf /konto. Eine Person, für die man nur zahlt (nurAbrechnung), hat
+ * nur ihre Abrechnung; jede andere Seite leitet dorthin. Seiten und Aktionen
+ * erreichen das über kontoBasis, handelndePerson und die Clients unten.
+ */
+export async function familienPerson(ich: Ich): Promise<{ person: IchPerson; nurAbrechnung: boolean } | null> {
+  const id = await gewaehltePersonId();
+  if (!id || id === ich.person?.id) return null;
+  const person = abrechnungsPersonen(ich).find((p) => p.id === id);
+  if (!person) redirect("/konto");
+  const nurAbrechnung = !handelbarePersonen(ich).some((p) => p.id === id);
+  if (nurAbrechnung && (await headers()).get(PFAD_KOPF) !== "/konto/abrechnung") {
+    redirect(`/konto/familie/${id}/abrechnung`);
+  }
+  return { person, nurAbrechnung };
+}
+
+/**
  * Wo das Konto der gezeigten Person liegt: /konto für einen selbst,
  * /konto/familie/<id> für eine andere erlaubte Person. Für Links innerhalb
  * des Kontos, damit sie bei der Person bleiben.
  */
 export async function kontoBasis(ich?: Ich | null): Promise<string> {
-  const id = await gewaehltePersonId();
-  if (!id) return "/konto";
   const i = ich ?? (await ichHolen())?.ich ?? null;
-  if (!i || id === i.person?.id || !abrechnungsPersonen(i).some((p) => p.id === id)) return "/konto";
-  return `/konto/familie/${id}`;
+  const familie = i ? await familienPerson(i) : null;
+  return familie ? `/konto/familie/${familie.person.id}` : "/konto";
 }
 
 /** Das Onboarding der gezeigten Person: /onboarding oder /konto/familie/<id>/onboarding. */
@@ -66,6 +86,7 @@ export async function onboardingBasis(ich?: Ich | null): Promise<string> {
 
 /** Für wen gerade gehandelt wird: die gewählte Person, wenn sie erlaubt ist, sonst die eigene. */
 export async function handelndePerson(ich: Ich): Promise<IchPerson | null> {
+  await familienPerson(ich);
   return gewaehltePerson(ich, await gewaehltePersonId());
 }
 
@@ -74,20 +95,16 @@ export async function handelndePerson(ich: Ich): Promise<IchPerson | null> {
  * abrechnungsPersonen (auch eine, für die man nur zahlt), sonst die eigene.
  */
 export async function abrechnungsPerson(ich: Ich): Promise<IchPerson | null> {
+  await familienPerson(ich);
   const id = await gewaehltePersonId();
   const erlaubt = abrechnungsPersonen(ich);
   return erlaubt.find((p) => p.id === id) ?? erlaubt[0] ?? null;
 }
 
-/** Ist eine andere als die eigene Person zum Handeln gewählt? Dann zeigt die Kopfzeile den Hinweis. */
-export async function handeltFuerAndere(ich: Ich): Promise<IchPerson | null> {
-  const person = await handelndePerson(ich);
-  return person && ich.person && person.id !== ich.person.id ? person : null;
-}
-
 /** Server-Client der Mitgliederbereiche: handelt für die gewählte Person. */
 export async function supabaseFuerPerson() {
   const angemeldet = await ichHolen();
+  if (angemeldet) await familienPerson(angemeldet.ich);
   const kopf = angemeldet ? handelnKopf(angemeldet.ich, await gewaehltePersonId()) : {};
   return createServerSupabase(kopf);
 }
@@ -95,6 +112,7 @@ export async function supabaseFuerPerson() {
 /** Server-Client für mein_beitrag und meine_forderungen: auch für Personen, für die man nur zahlt. */
 export async function supabaseFuerAbrechnung() {
   const angemeldet = await ichHolen();
+  if (angemeldet) await familienPerson(angemeldet.ich);
   const kopf = angemeldet ? abrechnungKopf(angemeldet.ich, await gewaehltePersonId()) : {};
   return createServerSupabase(kopf);
 }

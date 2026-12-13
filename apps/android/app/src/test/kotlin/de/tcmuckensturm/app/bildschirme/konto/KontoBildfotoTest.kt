@@ -535,7 +535,7 @@ class KontoBildfotoTest {
         val geoeffnet = mutableListOf<String>()
         compose.setContent {
             TcmTheme(dunkel = false) {
-                Seite(familie = KontoBeispiel.familie, wege = KontoWege(zuFamilie = { geoeffnet += it }))
+                Seite(familie = KontoBeispiel.familie, wege = KontoWege(zuFamilie = { geoeffnet += it.id }))
             }
         }
         compose.onNodeWithText("Ben Meier").performScrollTo().performClick()
