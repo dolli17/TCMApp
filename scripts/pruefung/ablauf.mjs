@@ -9,6 +9,15 @@
 
 export const MAX_RUNDEN = 3;
 export const CHECK_NAME = "pruefung";
+
+/**
+ * Die beiden KI-Prüfer. Jeder schreibt seinen eigenen Check und zählt seine
+ * eigenen Runden; im Ruleset sind beide Checks Pflicht.
+ */
+export const PRUEFER = {
+  claude: { check: CHECK_NAME, name: "Claude", modell: "claude-opus-5-5" },
+  gemini: { check: "pruefung-gemini", name: "Gemini", modell: "gemini-4-neon" },
+};
 export const LABEL_MENSCH = "needs-human";
 
 const KENNUNG = /^runde=(\d+);blockierend=(\d+)$/;
@@ -22,10 +31,10 @@ export function kennung({ runde, blockierend }) {
  * Frühere Runden aus den Check Runs dieses PRs. Zählen nur abgeschlossene
  * Runs der eigenen App mit Kennung; je Commit der neueste.
  */
-export function leseRunden(checkRuns, appSlug) {
+export function leseRunden(checkRuns, appSlug, checkName = CHECK_NAME) {
   const jeCommit = new Map();
   for (const c of checkRuns) {
-    if (c.name !== CHECK_NAME || c.app?.slug !== appSlug || c.status !== "completed") continue;
+    if (c.name !== checkName || c.app?.slug !== appSlug || c.status !== "completed") continue;
     const m = KENNUNG.exec(c.external_id ?? "");
     if (!m) continue;
     const runde = { runde: Number(m[1]), sha: c.head_sha, blockierend: Number(m[2]), bericht: c.output?.text ?? "", zeit: c.completed_at ?? "" };
@@ -113,19 +122,18 @@ export function abschluss({ stufe, aktion, blockierend = 0, blockiert = 0 }) {
 }
 
 // „vorher“: Fehler, die schon in main stecken und nicht vom PR kommen. Sie
-// blockieren nie; die Routine legt dafür ein Ticket an, statt sie im PR zu
+// blockieren nie; dafür wird ein Ticket angelegt, statt sie im PR zu
 // beheben (docs/pruefung.md, „Vorher schon da“).
 const SCHWEREN = new Set(["blockierend", "wichtig", "hinweis", "vorher"]);
 
-/** Holt das Urteil aus der Ausgabe von `claude -p --output-format json`. */
-export function leseUrteil(stdout) {
-  const aussen = JSON.parse(stdout);
-  if (aussen.is_error) throw new Error(`Prüfer meldet einen Fehler: ${String(aussen.result).slice(0, 300)}`);
-  let urteil = aussen.structured_output;
-  if (!urteil && typeof aussen.result === "string") {
-    const block = /```json\s*([\s\S]*?)```/.exec(aussen.result);
-    urteil = JSON.parse(block ? block[1] : aussen.result);
-  }
+/** Liest ein Urteil aus freiem Text: ein Block ```json … ``` oder reines JSON. */
+function ausText(text) {
+  const block = /```json\s*([\s\S]*?)```/.exec(text);
+  return JSON.parse(block ? block[1] : text);
+}
+
+/** Prüft die Form eines Urteils und bringt es in die erwartete Gestalt. */
+export function pruefeUrteil(urteil) {
   if (!urteil || !Array.isArray(urteil.befunde) || typeof urteil.zusammenfassung !== "string") {
     throw new Error("Prüfer lieferte kein Urteil im erwarteten Format.");
   }
@@ -143,6 +151,37 @@ export function leseUrteil(stdout) {
   return urteil;
 }
 
+/** Holt das Urteil aus der Ausgabe von `claude -p --output-format json`. */
+export function leseUrteil(stdout) {
+  const aussen = JSON.parse(stdout);
+  if (aussen.is_error) throw new Error(`Prüfer meldet einen Fehler: ${String(aussen.result).slice(0, 300)}`);
+  let urteil = aussen.structured_output;
+  if (!urteil && typeof aussen.result === "string") urteil = ausText(aussen.result);
+  return pruefeUrteil(urteil);
+}
+
+/**
+ * Holt das Urteil aus der Ausgabe von `gemini -p --output-format json`:
+ * ein Objekt mit `response` (Text des Modells) und bei einem Fehler `error`.
+ * Die Gemini-CLI kennt kein Schema für die Antwort; das Urteil steht deshalb
+ * als JSON-Block im Text.
+ */
+export function leseUrteilGemini(stdout) {
+  // Vor dem JSON können Meldungen der CLI stehen.
+  const start = stdout.indexOf("{");
+  if (start < 0) throw new Error("Prüfer lieferte keine Ausgabe im JSON-Format.");
+  const aussen = JSON.parse(stdout.slice(start));
+  if (aussen.error) throw new Error(`Prüfer meldet einen Fehler: ${String(aussen.error.message ?? JSON.stringify(aussen.error)).slice(0, 300)}`);
+  if (typeof aussen.response !== "string" || !aussen.response.trim()) throw new Error("Prüfer lieferte keine Antwort.");
+  let urteil;
+  try {
+    urteil = ausText(aussen.response);
+  } catch {
+    throw new Error("Prüfer lieferte kein Urteil im erwarteten Format.");
+  }
+  return pruefeUrteil(urteil);
+}
+
 export const zaehleBlockierend = (urteil) => urteil.befunde.filter((b) => b.schwere === "blockierend").length;
 
 /**
@@ -155,6 +194,7 @@ export function ohneGeheimnisse(text, geheimnisse = []) {
   return t
     .replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(-----END [A-Z ]*PRIVATE KEY-----|$)/g, "[entfernt]")
     .replace(/\bsk-ant-[A-Za-z0-9_-]{8,}/g, "[entfernt]")
+    .replace(/\bAIza[A-Za-z0-9_-]{30,}/g, "[entfernt]")
     .replace(/\b(gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})/g, "[entfernt]");
 }
 

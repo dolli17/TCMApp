@@ -3,32 +3,32 @@
  * Deterministisch und ohne KI: Schicht 1 der Prüfung (docs/pruefung.md).
  *
  *   gruen - nur Doku und Bilder. Der KI-Prüfer läuft nicht.
- *   gelb  - normaler Code. Der KI-Prüfer entscheidet.
+ *   gelb  - normaler Code. Die KI-Prüfer entscheiden; sind beide grün,
+ *           mergt der PR von selbst (Auto-Merge).
  *   rot   - Pfade, die immer ein Mensch freigibt (`/freigabe <sha>` von
- *           Lucas), auch wenn der KI-Prüfer nichts findet.
+ *           Lucas), auch wenn die KI-Prüfer nichts finden.
  *
- * Rot ist alles, womit ein Agent seine eigenen Regeln, seinen Prüfer, die
- * Datenbank, die Anmeldung oder die Abhängigkeiten ändert.
+ * Rot ist nur, womit ein Agent seine eigenen Regeln, seine Prüfer, den Deploy
+ * oder die Anmeldung ändert. Migrationen und Abhängigkeiten sind seit dem
+ * 13.12.2026 gelb: main ist Dev mit Testdaten, und nach Prod kommt beides erst
+ * mit dem Release, das Lucas freigibt.
  */
 
 /** [Muster, Grund] - ein Treffer macht den PR rot. */
 export const ROT = [
   [/^\.github\//, "Workflows und PR-Vorlage (der Prüfer selbst)"],
-  [/^\.claude\//, "Einstellungen und Sperren der Agenten"],
-  [/^scripts\/(claude|pruefung)\//, "Wächter, Sitzungsstart und Prüfer"],
+  [/^\.claude\//, "Einstellungen und Helfer der Agenten"],
+  [/^scripts\/(claude|pruefung)\//, "Sitzungsstart und Prüfer"],
   [/^scripts\/(ci-lokal|e2e)\.sh$/, "Ablauf der CI"],
   [/^deploy\//, "Deploy auf den Server"],
   [/(^|\/)CLAUDE\.md$/, "Regeln für die Agenten"],
   [/^(CONTRIBUTING\.md|\.mcp\.json|skills-lock\.json)$/, "Regeln und Werkzeuge der Agenten"],
   [/^package\.json$/, "Skripte des Repos (verify, e2e)"],
-  [/^docs\/routine-tickets\.md$/, "Auftrag der Routine"],
-  [/^supabase\/migrations\//, "Migration (Schema, RLS, Rechte)"],
+  [/^docs\/pruefung\.md$/, "Regeln der Prüfung"],
   [/^supabase\/config\.toml$/, "Konfiguration von Supabase"],
   [/^supabase\/functions\/member-login\//, "Anmeldung (Edge Function)"],
   [/^apps\/web\/src\/middleware\.ts$/, "Anmeldung und CSP im Web"],
   [/^apps\/web\/src\/lib\/(supabase\/|sicherheit\.ts$)/, "Anmeldung und Sicherheit im Web"],
-  [/(^|\/)pnpm-lock\.yaml$/, "Abhängigkeiten"],
-  [/(^|\/)(gradle\/libs\.versions\.toml|Package\.resolved)$/, "Abhängigkeiten der Apps"],
 ];
 
 /** Nur Doku: Markdown außerhalb der roten Pfade und Bilder. */

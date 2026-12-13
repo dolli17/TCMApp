@@ -7,32 +7,40 @@
  * 2. Erst wenn die CI für genau diesen Commit grün ist.
  * 3. Risikoklasse aus den Pfaden (risiko.mjs), Freigabe und Runden lesen
  *    (ablauf.mjs).
- * 4. Falls nötig: Claude prüft den Stand nur lesend, in einem eigenen
+ * 4. Falls nötig: Der KI-Prüfer prüft den Stand nur lesend, in einem eigenen
  *    Verzeichnis, ohne die Einstellungen und Hooks des PRs und ohne Token
  *    für GitHub.
- * 5. Bericht als Kommentar, Check "pruefung" auf dem Commit, Label
- *    needs-human nach dem Rundenlimit.
+ * 5. Bericht als Kommentar, Check auf dem Commit, Label needs-human nach
+ *    dem Rundenlimit.
+ *
+ * Es gibt zwei Prüfer, jeder ein eigener Lauf dieses Skripts mit eigenem
+ * Check und eigenen Runden: Claude (Check "pruefung") und Gemini (Check
+ * "pruefung-gemini"). Welcher läuft, sagt PRUEFER.
  *
  * Umgebung:
+ *   PRUEFER         claude (Standard) oder gemini
  *   GH_TOKEN        Token der App tcm-pruefer (Checks, Kommentare, Labels)
  *   APP_SLUG        Name der App, für die eigenen Kommentare
  *   REPO            owner/name
  *   EREIGNIS, EREIGNIS_PFAD   github.event_name und github.event_path
  *   PR_NUMMER       nur bei workflow_dispatch
  *   FREIGEBER       Konto, dessen `/freigabe <sha>` zählt (Standard dolli17)
- *   PRUEFER_MODELL  Modell für Claude (Standard claude-opus-5-5)
+ *   PRUEFER_MODELL  Modell des Prüfers (Standard claude-opus-5-5 bzw. gemini-4-neon)
  *   CLAUDE_CODE_OAUTH_TOKEN   geht nur an den Claude-Prozess
+ *   GEMINI_API_KEY  geht nur an den Gemini-Prozess; fehlt er, läuft der
+ *                   Prüfer Gemini nicht und setzt keinen Check
  *   TROCKEN=1       nichts schreiben, nur ausgeben (zum Ausprobieren)
  */
 
 import { execFileSync, spawnSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 import {
-  CHECK_NAME, LABEL_MENSCH, MAX_RUNDEN, abschluss, findeFreigabe, kennung, leseRunden, leseUrteil, mitWiederholung, ohneGeheimnisse, plane,
+  LABEL_MENSCH, MAX_RUNDEN, PRUEFER, abschluss, findeFreigabe, kennung, leseRunden, leseUrteil, leseUrteilGemini, mitWiederholung, ohneGeheimnisse, plane,
   ticketNummern, ticketText, zaehleBlockierend,
 } from "./ablauf.mjs";
 import { klassifiziere } from "./risiko.mjs";
@@ -42,11 +50,15 @@ const WURZEL = join(HIER, "..", "..");
 const env = process.env;
 const REPO = env.REPO ?? "dolli17/TCMApp";
 const FREIGEBER = env.FREIGEBER || "dolli17";
-const MODELL = env.PRUEFER_MODELL || "claude-opus-5-5";
+const WER = env.PRUEFER || "claude";
+if (!PRUEFER[WER]) throw new Error(`Unbekannter Prüfer „${WER}“ (claude oder gemini).`);
+const CHECK_NAME = PRUEFER[WER].check;
+const NAME = PRUEFER[WER].name;
+const MODELL = env.PRUEFER_MODELL || PRUEFER[WER].modell;
 const TROCKEN = env.TROCKEN === "1";
 const APP_SLUG = env.APP_SLUG || "tcm-pruefer";
 const CI_PFAD = ".github/workflows/ci.yml";
-const GEHEIM = [env.GH_TOKEN, env.CLAUDE_CODE_OAUTH_TOKEN, env.LINEAR_API_KEY];
+const GEHEIM = [env.GH_TOKEN, env.CLAUDE_CODE_OAUTH_TOKEN, env.GEMINI_API_KEY, env.LINEAR_API_KEY];
 const sauber = (text) => ohneGeheimnisse(text, GEHEIM);
 
 const log = (...t) => process.stdout.write(`${t.join(" ")}\n`);
@@ -183,7 +195,7 @@ async function ciGruen(sha) {
   return ci?.status === "completed" && ci.conclusion === "success";
 }
 
-// --- 4. Claude ------------------------------------------------------------------
+// --- 4. KI-Prüfer ---------------------------------------------------------------
 
 function git(...args) {
   return execFileSync("git", args, { cwd: WURZEL, encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
@@ -191,7 +203,7 @@ function git(...args) {
 
 function bereiteVor(pr, risiko, runden, ticket) {
   // Unter /tmp, nicht unter RUNNER_TEMP: das liegt im Home, und das Home ist
-  // für Claude gesperrt (siehe fragePruefer).
+  // für Claude gesperrt (siehe frageClaude).
   const ort = mkdtempSync(join(tmpdir(), "pruefung-"));
   git("fetch", "--no-tags", "--quiet", "origin", `+refs/pull/${pr.number}/head:refs/pruefung/${pr.number}`, pr.base.sha);
   git("worktree", "add", "--detach", "--quiet", join(ort, "pr"), pr.head.sha);
@@ -232,7 +244,7 @@ function bereiteVor(pr, risiko, runden, ticket) {
   return { ort, auftrag };
 }
 
-function fragePruefer({ ort, auftrag }) {
+function frageClaude({ ort, auftrag }) {
   const schema = readFileSync(join(HIER, "urteil.schema.json"), "utf8");
   // Nur, was Claude braucht: kein Token für GitHub, keine anderen Secrets.
   const kindEnv = { PATH: env.PATH, HOME: env.HOME, USER: env.USER, LOGNAME: env.LOGNAME, TMPDIR: env.TMPDIR, TZ: "Europe/Berlin", LANG: "C.UTF-8" };
@@ -258,6 +270,47 @@ function fragePruefer({ ort, auftrag }) {
   return leseUrteil(lauf.stdout);
 }
 
+/** Die einzigen Werkzeuge von Gemini: lesen und suchen im Arbeitsverzeichnis. */
+const GEMINI_WERKZEUGE = ["read_file", "read_many_files", "glob", "grep_search", "list_directory"];
+
+function frageGemini({ ort, auftrag }) {
+  const schema = readFileSync(join(HIER, "urteil.schema.json"), "utf8");
+  // Eigenes, leeres Home: keine fremden Einstellungen, keine Anmeldung. Die
+  // Einstellungen liegen dort als Nutzer-Einstellungen. Die System-Datei
+  // (GEMINI_CLI_SYSTEM_SETTINGS_PATH) überspringt die CLI stillschweigend,
+  // wenn ihr Ordner nicht root gehört; dann gälte keine Einschränkung.
+  const home = mkdtempSync(join(tmpdir(), "pruefung-gemini-"));
+  mkdirSync(join(home, ".gemini"));
+  writeFileSync(join(home, ".gemini", "settings.json"), JSON.stringify({
+    // Nur diese Werkzeuge; alles andere (Shell, Schreiben, Netz) ist damit aus.
+    tools: { core: GEMINI_WERKZEUGE },
+    // Keine GEMINI.md aus dem PR als Anweisung laden.
+    // Der Name ist je Lauf zufällig: Ein PR kann keine Datei mitbringen, die
+    // Gemini als Kontext auf Systemebene lädt.
+    context: { fileName: `KEINE-KONTEXTDATEI-${randomUUID()}.md` },
+    privacy: { usageStatisticsEnabled: false },
+  }));
+  const kindEnv = { PATH: env.PATH, HOME: home, USER: env.USER, LOGNAME: env.LOGNAME, TMPDIR: env.TMPDIR, TZ: "Europe/Berlin", LANG: "C.UTF-8", GEMINI_API_KEY: env.GEMINI_API_KEY };
+  for (const k of Object.keys(kindEnv)) if (kindEnv[k] === undefined) delete kindEnv[k];
+  const ausgabe = `\n\n## Ausgabe\n\nDeine Antwort besteht aus genau einem Block \`\`\`json … \`\`\` und sonst nichts. Der Inhalt folgt diesem JSON-Schema:\n\n${schema}\n`;
+  const lauf = spawnSync("gemini", [
+    "-p", auftrag + ausgabe,
+    "--model", MODELL,
+    "--output-format", "json",
+    // Ohne Rückfragen: Werkzeuge, die eine Bestätigung brauchen, laufen nicht.
+    "--approval-mode", "default",
+    // Das Verzeichnis ist frisch angelegt; ohne das fragt die CLI nach.
+    "--skip-trust",
+  ], { cwd: ort, env: kindEnv, encoding: "utf8", maxBuffer: 64 * 1024 * 1024, timeout: 25 * 60 * 1000 });
+  if (lauf.error) throw lauf.error;
+  // Einen Fehler meldet die CLI als JSON mit "error", je nach Fall auf stderr.
+  const text = lauf.stdout.includes("{") ? lauf.stdout : lauf.stderr;
+  if (lauf.status !== 0 && !text.includes("{")) throw new Error(`gemini endete mit ${lauf.status}: ${lauf.stderr.slice(0, 500)}`);
+  return leseUrteilGemini(text);
+}
+
+const fragePruefer = WER === "gemini" ? frageGemini : frageClaude;
+
 // --- 5. Bericht -----------------------------------------------------------------
 
 const SCHWERE = { blockierend: "🔴 blockierend", wichtig: "🟠 wichtig", hinweis: "⚪ Hinweis", vorher: "⚫ vorher schon da" };
@@ -269,7 +322,7 @@ function bericht({ pr, risiko, plan, urteil, ergebnis, ticket }) {
   const vorher = urteil.befunde.filter((b) => b.schwere === "vorher");
   const zeile = (b) => `- ${SCHWERE[b.schwere]} **${b.titel}** \`${b.datei}${b.zeile ? `:${b.zeile}` : ""}\`\n  ${b.begruendung}\n  *Vorschlag:* ${b.vorschlag}`;
   const teile = [
-    `## Prüfung ${plan.runde}: ${ergebnis.titel}`,
+    `## Prüfung ${plan.runde} (${NAME}): ${ergebnis.titel}`,
     `Commit \`${pr.head.sha.slice(0, 7)}\` · Risiko **${risiko.stufe}**${risiko.gruende.length ? ` (${risiko.gruende.join("; ")})` : ""} · Ticket: ${ticket.vermerk} · Modell \`${MODELL}\``,
     urteil.zusammenfassung,
   ];
@@ -287,7 +340,7 @@ function bericht({ pr, risiko, plan, urteil, ergebnis, ticket }) {
     teile.push(`### Abnahmekriterien\n${urteil.kriterien.map((k) => `- ${z[k.erfuellt] ?? "❔"} ${k.kriterium}: ${k.beleg}`).join("\n")}`);
   }
   const weiter = [];
-  if (ergebnis.mensch) weiter.push(`Das Rundenlimit ist erreicht. Label \`${LABEL_MENSCH}\`: Die Routine bessert nicht mehr nach.`);
+  if (ergebnis.mensch) weiter.push(`Das Rundenlimit ist erreicht. Label \`${LABEL_MENSCH}\`: Sitzungen bessern nicht mehr von sich aus nach.`);
   if (ergebnis.conclusion === "failure") {
     weiter.push(`Freigeben kann nur ${FREIGEBER} mit einem neuen Kommentar \`/freigabe ${pr.head.sha.slice(0, 7)}\` (gilt nur für diesen Commit).`);
   }
@@ -313,7 +366,7 @@ function anmerkungen(urteil, dateien) {
 class Ende extends Error {}
 function ende(grund) { throw new Ende(grund); }
 
-/** Alle Check Runs "pruefung" auf den Commits dieses PRs. */
+/** Alle Check Runs dieses Prüfers auf den Commits dieses PRs. */
 async function checkRunsDesPrs(pr) {
   const commits = await alle(`repos/${REPO}/pulls/${pr.number}/commits`);
   const runs = [];
@@ -327,6 +380,9 @@ async function checkRunsDesPrs(pr) {
 let laufenderCheck = null;
 
 async function haupt() {
+  // Solange der Schlüssel fehlt, gibt es den zweiten Prüfer nicht: kein Check,
+  // kein Kommentar. Ist sein Check im Ruleset Pflicht, geht dann kein Merge.
+  if (WER === "gemini" && !env.GEMINI_API_KEY) return log("Kein GEMINI_API_KEY: der Prüfer Gemini läuft nicht.");
   const pr = await ermittlePr();
   const sha = pr.head.sha;
   log(`PR #${pr.number} (${pr.head.ref}), Commit ${sha}`);
@@ -335,10 +391,10 @@ async function haupt() {
   const dateien = await alle(`repos/${REPO}/pulls/${pr.number}/files`);
   const risiko = klassifiziere(dateien);
   const kommentare = await alle(`repos/${REPO}/issues/${pr.number}/comments`);
-  const runden = leseRunden(await checkRunsDesPrs(pr), APP_SLUG);
+  const runden = leseRunden(await checkRunsDesPrs(pr), APP_SLUG, CHECK_NAME);
   const freigabe = findeFreigabe(kommentare, { freigeber: FREIGEBER, sha });
   const plan = plane({ stufe: risiko.stufe, runden, sha, freigabe });
-  log(`Risiko ${risiko.stufe}, ${runden.length} frühere Prüfungen, Plan: ${plan.aktion}`);
+  log(`Prüfer ${NAME} (${MODELL}), Risiko ${risiko.stufe}, ${runden.length} frühere Prüfungen, Plan: ${plan.aktion}`);
 
   const { daten: check } = await schreibe("POST", `repos/${REPO}/check-runs`, {
     name: CHECK_NAME, head_sha: sha, status: "in_progress",
@@ -361,11 +417,16 @@ async function haupt() {
         : plan.aktion === "wiederverwenden"
           ? `Dieser Commit wurde in Prüfung ${plan.runde} schon geprüft.`
           : plan.aktion === "needs-human"
-            ? `Der KI-Prüfer läuft nach ${MAX_RUNDEN} Runden mit blockierenden Befunden nicht mehr. Freigeben kann nur ${FREIGEBER} mit einem neuen Kommentar \`/freigabe ${sha.slice(0, 7)}\`.`
+            ? `Der Prüfer ${NAME} läuft nach ${MAX_RUNDEN} Runden mit blockierenden Befunden nicht mehr. Freigeben kann nur ${FREIGEBER} mit einem neuen Kommentar \`/freigabe ${sha.slice(0, 7)}\`.`
             : risiko.gruende.join("\n");
-      if (ergebnis.mensch && !hatLabel) {
-        await schreibe("POST", `repos/${REPO}/issues/${pr.number}/labels`, { labels: [LABEL_MENSCH] });
-        await schreibe("POST", `repos/${REPO}/issues/${pr.number}/comments`, { body: `## Prüfung: ${ergebnis.titel}\n\n${text}` });
+      // Das Label gibt es einmal, den Kommentar je Prüfer: Sonst sähe Lucas
+      // nur den Grund des Prüfers, der zuerst am Limit war.
+      if (ergebnis.mensch) {
+        const kopf = `## Prüfung (${NAME}): ${ergebnis.titel}`;
+        if (!hatLabel) await schreibe("POST", `repos/${REPO}/issues/${pr.number}/labels`, { labels: [LABEL_MENSCH] });
+        if (!kommentare.some((k) => k.body?.startsWith(kopf))) {
+          await schreibe("POST", `repos/${REPO}/issues/${pr.number}/comments`, { body: `${kopf}\n\n${text}` });
+        }
       }
       await abschliessen(ergebnis.conclusion, ergebnis.titel, text);
       return log(`Ergebnis: ${ergebnis.conclusion} (${ergebnis.titel})`);
