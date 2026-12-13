@@ -45,7 +45,7 @@ Lokal gibt es die Prüfungen in drei Stufen:
 
 `verify` und `e2e` sind Pflicht-Checks, `android` und `ios` (noch) nicht: Ein roter Lauf dort ist sichtbar, sperrt den Merge aber nicht.
 
-Nach der grünen CI prüfen zwei KI-Prüfer den PR (`docs/pruefung.md`), Checks `pruefung` und `pruefung-gemini`. Beide sind Pflicht. Mit eingeschaltetem Auto-Merge (`gh pr merge <n> --auto --squash`) mergt GitHub den PR, sobald alle Pflicht-Checks grün sind. Bei roten Pfaden bleiben die Checks der Prüfer rot, bis Lucas mit `/freigabe <sha>` freigibt.
+Nach der grünen CI prüfen zwei KI-Prüfer den PR (`docs/pruefung.md`), Checks `pruefung` und `pruefung-gemini`. Beide sind Pflicht. Ist Gemini nicht erreichbar, wird sein Check `neutral` und sperrt nicht. Mit eingeschaltetem Auto-Merge (`gh pr merge <n> --auto --squash`) mergt GitHub den PR, sobald alle Pflicht-Checks grün sind. Bei roten Pfaden bleiben die Checks der Prüfer rot, bis Lucas mit `/freigabe <sha>` freigibt.
 
 Nur gegen den lokalen Stack, nie gegen Dev oder Prod: `apps/web/playwright.config.ts` bricht vor dem ersten Test ab, wenn `NEXT_PUBLIC_SUPABASE_URL`, `E2E_BASE_URL` oder `SUPABASE_FUNCTIONS_URL` nicht auf `127.0.0.1`/`localhost` zeigen. Werte kommen aus `apps/web/.env.local`, exportierte Shell-Variablen haben aber Vorrang. `scripts/e2e.sh` (Build, Server neu starten, Playwright) lädt deshalb nur `apps/web/.env.local`, nie die Root-`.env`, und bricht ebenfalls ab, wenn die URL nicht lokal ist oder der Stack nicht antwortet.
 

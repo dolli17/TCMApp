@@ -1,6 +1,6 @@
 # Prüfung von Pull Requests
 
-Stand 13.12.2026. Jeder PR nach `main` bekommt nach der grünen CI zwei unabhängige Prüfungen mit verschiedenen Modellen: Claude (Check `pruefung`) und Gemini (Check `pruefung-gemini`), beide auf dem Kopf-Commit. Sind beide im Ruleset Pflicht, geht ohne zweimal „success“ kein Merge. Mit eingeschaltetem Auto-Merge mergt GitHub den PR dann von selbst; Lucas sieht nur noch die roten Pfade und die Fälle, in denen ein Prüfer nach drei Runden nicht weiterkommt.
+Stand 13.12.2026. Jeder PR nach `main` bekommt nach der grünen CI zwei unabhängige Prüfungen mit verschiedenen Modellen: Claude (Check `pruefung`) und Gemini (Check `pruefung-gemini`), beide auf dem Kopf-Commit. Beide sind im Ruleset Pflicht: Ein blockierender Befund eines der beiden sperrt den Merge. Ist Gemini nicht erreichbar, sperrt das nicht (siehe „Ausfall von Gemini“). Mit eingeschaltetem Auto-Merge mergt GitHub den PR von selbst; Lucas sieht nur noch die roten PRs (Leitplanken, Migrationen, Features, große PRs) und die Fälle, in denen ein Prüfer nach drei Runden nicht weiterkommt.
 
 ## Warum so
 
@@ -12,10 +12,10 @@ Die Sitzungen handeln auf GitHub als `dolli17`, wie Lucas. Ein Prüfer in dersel
 Push auf einen PR
  └─ CI (verify, e2e, …)                       Schicht 1: deterministisch
      └─ grün → Workflow „Prüfung“ (aus main)
-         1. Risikoklasse aus den Pfaden         scripts/pruefung/risiko.mjs
+         1. Risikoklasse (Pfade, Branch, Größe)       scripts/pruefung/risiko.mjs
               grün  nur Doku und Bilder → keine KI-Prüfer, success
               gelb  normaler Code       → die KI-Prüfer entscheiden
-              rot   Pfade mit Pflicht-Freigabe → KI-Prüfer, dazu Lucas
+              rot   Pflicht-Freigabe (Pfade, Migration, feature/, groß) → KI-Prüfer, dazu Lucas
          2. Freigabe und frühere Runden lesen   scripts/pruefung/ablauf.mjs
          3. Ticket aus Linear holen             „Fixes TCM-…“ / „Part of TCM-…“
          4. KI-Prüfer (nur lesend)              scripts/pruefung/auftrag.md   Schicht 2
@@ -68,11 +68,25 @@ Er gilt nur für diesen Commit (mindestens sieben Zeichen der SHA) und macht den
 
 Was Claude-Sitzungen über den GitHub-Proxy oder das MCP schreiben, trägt bei GitHub die Markierung „via Claude“ (`performed_via_github_app`). Solche Kommentare zählen nicht als Freigabe, obwohl sie unter `dolli17` erscheinen. Lokale Sitzungen mit `gh` tragen die Markierung nicht; für sie gilt die Grenze in `CLAUDE.md`: keine Sitzung schreibt `/freigabe`.
 
+### Ausfall von Gemini
+
+Die API von Gemini kann zeitweise nicht antworten (Kontingent, Störung, Zeitlimit). Damit das nicht jeden PR sperrt, setzt der Prüfer Gemini seinen Check dann auf `neutral` mit dem Titel „Gemini nicht erreichbar: übersprungen“. `neutral` gilt im Ruleset als bestanden und zählt nicht als Runde. Als Ausfall gilt: Die CLI fehlt oder bricht ab, die API meldet einen Fehler, die Ausgabe ist abgeschnitten oder bei einem Fehler der CLI leer, der Schlüssel fehlt.
+
+Hat Gemini in seiner letzten Runde blockiert, gibt es die Ausnahme nicht: Ein Ausfall bleibt dann `failure`, sonst ließe sich ein gemeldeter Befund mit einem Commit loswerden, der den Prüfer zum Ausfall bringt. Kein Ausfall ist auch eine Antwort ohne brauchbares Urteil oder eine leere Antwort des Modells: Sie bleibt ein Fehler (`failure`), damit ein PR den Prüfer nicht durch wirre Ausgabe aushebeln kann. Für Claude gibt es die Ausnahme nicht; fällt Claude aus, wartet der PR. Bei roten PRs hält der Check von Claude bis zur Freigabe, auch wenn Gemini ausfällt.
+
+Der Preis: Fällt Gemini aus, hat nur ein Prüfer gelesen. Ein PR kann einen Ausfall auch herbeiführen, etwa mit einem Diff, der das Kontextfenster sprengt. Nachholen lässt sich die Prüfung mit dem Workflow „Prüfung“ von Hand.
+
 ### Rote Pfade
 
-Stehen in `scripts/pruefung/risiko.mjs`: `.github/`, `.claude/`, `scripts/claude/`, `scripts/pruefung/`, CI-Skripte, `deploy/`, alle `CLAUDE.md`, `CONTRIBUTING.md`, `.mcp.json`, `skills-lock.json`, das `package.json` der Wurzel, `docs/pruefung.md`, `supabase/config.toml`, `member-login`, Middleware und Sicherheit im Web. Damit kann kein Agent seine eigenen Prüfer, seine Regeln, den Deploy oder die Anmeldung ändern, ohne dass Lucas zustimmt. Bei roten Pfaden bleiben beide Checks rot, bis die Freigabe da ist; eine Freigabe gilt für beide.
+Stehen in `scripts/pruefung/risiko.mjs`: `.github/`, `.claude/`, `scripts/claude/`, `scripts/pruefung/`, CI-Skripte (`scripts/ci/`, `ci-lokal.sh`, `e2e.sh`), `deploy/`, alle `CLAUDE.md`, `CONTRIBUTING.md`, `.mcp.json`, `skills-lock.json`, das `package.json` der Wurzel, `docs/pruefung.md`, `supabase/config.toml`, `member-login`, Middleware und Sicherheit im Web. Damit kann kein Agent seine eigenen Prüfer, seine Regeln, den Deploy oder die Anmeldung ändern, ohne dass Lucas zustimmt. Bei roten Pfaden bleiben beide Checks rot, bis die Freigabe da ist; eine Freigabe gilt für beide.
 
-Migrationen und Abhängigkeiten (Lockfiles) sind seit dem 13.12.2026 gelb. `main` ist Dev mit Testdaten, und nach Prod kommt beides erst mit dem Release. Der Preis: Eine schlechte Migration auf `main` lässt sich nur mit einer Folge-Migration korrigieren.
+Dazu kommt, was sich schwer zurücknehmen lässt oder eine Frage der Richtung ist (seit 13.12.2026):
+
+- **Migrationen** (`supabase/migrations/`): Eine gemergte Migration läuft sofort auf Dev und wird nie mehr geändert; ein Fehler lässt sich nur mit einer Folge-Migration korrigieren.
+- **Branches `feature/…`:** Ob ein Feature so gebaut ist wie gewollt, entscheidet kein Prüfer. Fixes (`fix/…`) und Aufräumen (`chore/…`) mergen von selbst.
+- **Große PRs:** mehr als 1000 geänderte Zeilen (dazu plus weg). Nicht mitgezählt werden Doku, Tests und erzeugte Dateien (Lockfiles, `database.types.ts`, Golden Files, `packages/ui/generated`, `docs/native`).
+
+Reine Doku bleibt grün, auch auf einem Feature-Branch. Abhängigkeiten (Lockfiles) sind gelb.
 
 ## Sicherheit
 
@@ -101,7 +115,7 @@ Migrationen und Abhängigkeiten (Lockfiles) sind seit dem 13.12.2026 gelb. `main
    - Secret `CLAUDE_CODE_OAUTH_TOKEN`: aus `claude setup-token` auf dem Mac. Läuft über das persönliche Abo; Prüfer und Sitzungen teilen sich das Kontingent.
    - Variable `PRUEFER_APP_ID`: `6022947`.
    - Secret `LINEAR_API_KEY`: ein persönlicher API-Schlüssel aus Linear (Settings → Account → Security & access → Personal API keys) mit **nur Leserechten** („Read“) und, wenn angeboten, nur für das Team `TCM`. Ohne ihn prüft der Prüfer ohne Ticket.
-   - Secret `GEMINI_API_KEY`: ein Schlüssel aus Google AI Studio für die Gemini API. Solange er fehlt, läuft der Prüfer Gemini nicht und setzt keinen Check.
+   - Secret `GEMINI_API_KEY`: ein Schlüssel aus Google AI Studio für die Gemini API. Fehlt er, gilt das als Ausfall: Der Check `pruefung-gemini` wird `neutral` und sperrt nicht.
    - optional Variable `PRUEFER_MODELL` (Standard `claude-opus-5-5`), `PRUEFER_GEMINI_MODELL` (Standard `gemini-4-neon`) und `PRUEFUNG_FREIGEBER` (Standard `dolli17`).
 4. **Schattenbetrieb:** Nach dem Merge läuft die Prüfung auf jedem PR, ist aber noch keine Pflicht. Zwei Wochen beobachten: Stimmen die Befunde, wie oft blockiert sie zu Unrecht, wie viele Runden?
 5. **Pflicht:** Im Ruleset für `main` unter „Require status checks to pass“ die Checks `pruefung` und `pruefung-gemini` hinzufügen, als Quelle die App `tcm-pruefer`. Nur diese App kann sie dann setzen. Erst danach in den Einstellungen des Repos „Allow auto-merge“ einschalten: Ohne die Pflicht-Checks würde der Auto-Merge schon nach `verify` und `e2e` mergen, bevor ein Prüfer gelesen hat.
