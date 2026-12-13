@@ -25,6 +25,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.core.content.edit
 import androidx.navigation.NavHostController
 import de.tcmuckensturm.app.bildschirme.Rueckfrage
@@ -136,9 +137,9 @@ fun VereinTab(
 ) {
     val context = LocalContext.current
     val zustand = remember { VereinZustand(Einstellungsspeicher(context.applicationContext)) }
-    // ich() kommt aus der Sitzung; die Wahl „Für“ bleibt beim Tab.
-    val ich by LocalSitzung.current.handeln.ich.collectAsState()
-    LaunchedEffect(ich) { zustand.handeln.ichSetzen(ich) }
+    // ich() kommt aus der Sitzung; die Wahl „Für“ bleibt beim Tab. Vorschau und
+    // Bildschirmfotos der Tabs haben keine Sitzung.
+    if (!LocalInspectionMode.current) IchUebernehmen(zustand)
     val zuVerein: (VereinZiel) -> Unit = { ziel ->
         zustand.oeffne(ziel)
         zuTab(HauptTab.VEREIN)
@@ -179,3 +180,10 @@ fun Erinnerung(text: String, spaeter: () -> Unit, zuGetraenken: () -> Unit) = Ru
     bestaetigen = zuGetraenken,
     abbrechen = spaeter,
 )
+
+/** Haelt ich() fuer „Für“ im Verein aktuell (VereinFuer). */
+@Composable
+private fun IchUebernehmen(zustand: VereinZustand) {
+    val ich by LocalSitzung.current.handeln.ich.collectAsState()
+    LaunchedEffect(ich) { zustand.handeln.ichSetzen(ich) }
+}
