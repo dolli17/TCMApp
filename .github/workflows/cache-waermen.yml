@@ -125,6 +125,6 @@ jobs:
       - name: Abhängigkeiten laden
         if: steps.java.outputs.cache-hit != 'true'
         run: |
-          bash ../../scripts/ci/bei-sperre-wiederholen.sh maven -- \
+          bash ../../scripts/ci/bei-sperre-wiederholen.sh maven --aufraeumen "bash ../../scripts/ci/maven-spiegel.sh" -- \
             ./gradlew :app:robolectricLaden :app:compileLokalDebugUnitTestKotlin :kern:compileTestKotlin --stacktrace
           ./gradlew test || echo "::warning::Tests rot; der Gradle-Cache entsteht trotzdem."

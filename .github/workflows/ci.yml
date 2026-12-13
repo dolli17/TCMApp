@@ -210,7 +210,8 @@ jobs:
       # Gradle-Cache von setup-java; dessen Schlüssel hängt an
       # gradle/libs.versions.toml, ein Update von Robolectric erneuert ihn.
       # Ist der Cache warm, genügt --offline. Sonst lädt Gradle aus dem Netz und
-      # wiederholt bei einer Sperre (HTTP 429) mit Wartezeit.
+      # wiederholt bei einer Sperre (HTTP 429) mit Wartezeit, ab der ersten
+      # Wiederholung über Googles Spiegel von Maven Central (scripts/ci/maven-spiegel.sh).
       - name: Bauen und Abhängigkeiten laden
         run: |
           AUFGABEN=(:app:robolectricLaden :app:compileLokalDebugUnitTestKotlin :kern:compileTestKotlin)
@@ -219,7 +220,7 @@ jobs:
           else
             echo "Gradle-Cache unvollständig, lade aus dem Netz:"
             grep -E "No cached version|Could not resolve" /tmp/offline.log | head -5 || true
-            bash ../../scripts/ci/bei-sperre-wiederholen.sh maven -- ./gradlew "${AUFGABEN[@]}" --stacktrace
+            bash ../../scripts/ci/bei-sperre-wiederholen.sh maven --aufraeumen "bash ../../scripts/ci/maven-spiegel.sh" -- ./gradlew "${AUFGABEN[@]}" --stacktrace
           fi
           ls -l app/build/robolectric
 
