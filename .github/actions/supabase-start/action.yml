@@ -79,7 +79,7 @@ runs:
       env:
         AUSNAHMEN: ${{ inputs.ausnahmen }}
       run: |
-        bilder() { docker images --format '{{.Repository}}:{{.Tag}}' | grep -E '(^|/)supabase/' | sort; }
+        bilder() { docker images --format '{{.Repository}}:{{.Tag}}' | { grep -E '(^|/)supabase/' || true; } | sort; }
         bilder > "$RUNNER_TEMP/images-vorher.txt"
         bash scripts/ci/bei-sperre-wiederholen.sh docker \
           --aufraeumen "pnpm exec supabase stop --no-backup" \
