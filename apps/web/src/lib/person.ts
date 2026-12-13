@@ -1,22 +1,24 @@
 /**
- * Für wen handle ich? Der Umschalter im Web (docs/umbau/17-web-grundlage.md,
- * Abschnitt 3).
+ * Für wen handle ich? Seit dem 13.12.2026 ohne Umschalter: Plätze und Verein
+ * wählen die Person in der Aktion („Buchen für“, „Für“), das Konto zeigt eine
+ * Person über seine Adresse (Konto „Familie“, /konto/familie/<id>/…).
  *
  * Ein Elternteil handelt für sein Kind, ein Zahler sieht die Abrechnung der
  * Personen, für die er zahlt. Welche Personen erlaubt sind und welcher Kopf zu
  * welchem Aufruf gehört, entscheidet der Kern (packages/core/src/ich.ts) aus
  * der Antwort von ich(); die Datenbank prüft den Kopf noch einmal.
  *
- * Die gewählte Kennung steht in einem Cookie (PERSON_COOKIE). Eine Kennung,
- * die nicht (mehr) erlaubt ist, wirkt nie: gewaehltePerson und die Köpfe
- * fallen dann auf die eigene Person zurück.
+ * Die Kennung der Familie setzt die Middleware aus der Adresse in WAHL_KOPF
+ * (lib/pfad.ts). Eine Kennung, die nicht erlaubt ist, wirkt nie:
+ * gewaehltePerson und die Köpfe fallen dann auf die eigene Person zurück.
  *
  * Nur für Server-Komponenten, Route Handler und Server Actions.
  *
- *   supabaseFuerPerson()       Mitgliederbereiche: Start, Plätze, Verein,
- *                              Konto, Nachrichten (Kopf aus handelnKopf)
+ *   supabaseFuerPerson()       Konto und Onboarding der Person aus der Adresse
+ *                              (Kopf aus handelnKopf)
  *   supabaseFuerAbrechnung()   nur mein_beitrag und meine_forderungen
  *                              (Kopf aus abrechnungKopf, auch für Zahler)
+ *   supabaseFuer(id)           Plätze und Verein: ausdrücklich für eine Person
  *   createServerSupabase()     ohne Kopf: Verwaltung, Theke, Anmeldung und
  *                              alles, was die eigene Person betrifft
  */
@@ -28,40 +30,32 @@ import {
   handelnKopf,
   istHandelnAbgelehnt,
   kopfFuer,
-  sichererWeiterPfad,
   type Ich,
   type IchPerson,
   type PostgresLikeError,
 } from "@tcm/core";
-import { cookies, headers } from "next/headers";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { PFAD_KOPF } from "./pfad";
+import { WAHL_KOPF } from "./pfad";
 import { createServerSupabase, ichHolen } from "./supabase/server";
 
-/** Cookie mit der gewählten Kennung. Die Middleware kennt den Namen auch. */
-export const PERSON_COOKIE = "tcm-person";
-
-/** Route, die das Cookie löscht und zurückleitet (app/handeln-zuruecksetzen). */
-export const HANDELN_ZURUECKSETZEN = "/handeln-zuruecksetzen";
-
-/**
- * Optionen des Cookies: nur für den Server lesbar, ohne Ablaufdatum (endet mit
- * dem Browser). secure, sobald die Anfrage über https kam, wie der
- * Aktivitätsstempel (lib/inaktivitaet.ts, dort über location.protocol). Auf
- * dem Server endet https am vorgeschalteten Proxy, deshalb zuerst
- * x-forwarded-proto, sonst der Origin der Server Action.
- */
-export async function personCookieOptionen() {
-  const kopf = await headers();
-  const proto = kopf.get("x-forwarded-proto")?.split(",")[0]?.trim().toLowerCase();
-  const secure = proto ? proto === "https" : (kopf.get("origin") ?? "").startsWith("https:");
-  return { httpOnly: true, sameSite: "lax" as const, secure, path: "/" };
+/** Die Kennung aus der Adresse (/konto/familie/<id>), sonst null. Ungeprüft: erst der Kern entscheidet. */
+export async function gewaehltePersonId(): Promise<string | null> {
+  const wert = (await headers()).get(WAHL_KOPF);
+  return wert ? wert : null;
 }
 
-/** Die Kennung aus dem Cookie, sonst null. Ungeprüft: erst der Kern entscheidet. */
-export async function gewaehltePersonId(): Promise<string | null> {
-  const wert = (await cookies()).get(PERSON_COOKIE)?.value;
-  return wert ? wert : null;
+/**
+ * Wo das Konto der gezeigten Person liegt: /konto für einen selbst,
+ * /konto/familie/<id> für eine andere erlaubte Person. Für Links innerhalb
+ * des Kontos, damit sie bei der Person bleiben.
+ */
+export async function kontoBasis(ich?: Ich | null): Promise<string> {
+  const id = await gewaehltePersonId();
+  if (!id) return "/konto";
+  const i = ich ?? (await ichHolen())?.ich ?? null;
+  if (!i || id === i.person?.id || !abrechnungsPersonen(i).some((p) => p.id === id)) return "/konto";
+  return `/konto/familie/${id}`;
 }
 
 /** Für wen gerade gehandelt wird: die gewählte Person, wenn sie erlaubt ist, sonst die eigene. */
@@ -129,21 +123,16 @@ export async function nurAndere(personId?: string | null): Promise<string | null
 
 /**
  * Lehnt die Datenbank den Kopf ab (istHandelnAbgelehnt, etwa weil die
- * Vertretung inzwischen endete), geht es über HANDELN_ZURUECKSETZEN: das
- * löscht das Cookie und lädt die Seite neu, jetzt für die eigene Person.
- * Eine Server-Komponente darf das Cookie selbst nicht löschen, deshalb der
- * Umweg über die Route; aus einer Server Action geht es genauso.
- *
- * Sonst passiert nichts, und der Aufrufer behandelt den Fehler wie bisher.
+ * Vertretung inzwischen endete), geht es zurück ins eigene Konto. Sonst
+ * passiert nichts, und der Aufrufer behandelt den Fehler wie bisher.
  * Aufruf direkt nach dem RPC:
  *
- *   const { data, error } = await supabase.rpc("meine_buchungen");
+ *   const { data, error } = await supabase.rpc("mein_profil");
  *   await handelnAbgelehntBehandeln(error);
  */
 export async function handelnAbgelehntBehandeln(error: PostgresLikeError | null | undefined): Promise<void> {
   if (!istHandelnAbgelehnt(error)) return;
-  const pfad = (await headers()).get(PFAD_KOPF) ?? "/";
-  redirect(`${HANDELN_ZURUECKSETZEN}?weiter=${encodeURIComponent(sichererWeiterPfad(pfad))}`);
+  redirect("/konto");
 }
 
 /**

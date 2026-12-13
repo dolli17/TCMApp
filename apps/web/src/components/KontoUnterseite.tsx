@@ -1,6 +1,7 @@
 import { KONTO_LOESCHEN_TEXT, KUENDIGUNG_TEXT } from "@tcm/core";
 import { ZurueckKnopf } from "@/components/ZurueckKnopf";
-import { handelndePerson } from "@/lib/person";
+import { handelndePerson, kontoBasis } from "@/lib/person";
+import { kontoLink } from "@/lib/konto-link";
 import { ichHolen } from "@/lib/supabase/server";
 import { KontoReiter, ProfilNav, type KontoReiterName } from "@/components/KontoReiter";
 
@@ -30,8 +31,10 @@ export async function KontoUnterseite({
 }) {
   // Zurück geht es zu der Seite, die den Namen der Person trägt
   // (docs/begriffe.md); handelt ein Elternteil für sein Kind, ist es dessen Name.
-  const angemeldet = zuProfil ? await ichHolen() : null;
+  const angemeldet = await ichHolen();
   const person = angemeldet ? await handelndePerson(angemeldet.ich) : null;
+  const basis = await kontoBasis(angemeldet?.ich);
+  const andere = basis !== "/konto" ? person : null;
   const name = [person?.vorname, person?.nachname].filter(Boolean).join(" ") || "Zurück";
   const endeText = person?.mitglied ? KUENDIGUNG_TEXT.titel : KONTO_LOESCHEN_TEXT.titel;
   const aktiv: KontoReiterName = reiter ?? (zuProfil ? "profil" : "uebersicht");
@@ -39,9 +42,9 @@ export async function KontoUnterseite({
     <header className="unterseite-kopf">
       <div className="titel-mit-zurueck">
         {zuProfil ? (
-          <ZurueckKnopf href="/konto/profil" label={`Zurück zu ${name}`} />
+          <ZurueckKnopf href={kontoLink(basis, "/konto/profil")} label={`Zurück zu ${name}`} />
         ) : (
-          <ZurueckKnopf href="/konto" label="Zurück zum Konto" />
+          <ZurueckKnopf href={basis} label={andere ? `Zurück zum Konto von ${andere.vorname}` : "Zurück zum Konto"} />
         )}
         <h1 className="pagetitle">{titel}</h1>
       </div>
@@ -50,10 +53,10 @@ export async function KontoUnterseite({
   );
   return (
     <div className={`konto-unterseite neu reiter-${aktiv}${zuProfil ? " mit-profil-nav" : ""}`} data-pfad={pfad}>
-      <KontoReiter aktiv={aktiv} />
+      <KontoReiter aktiv={aktiv} basis={basis} titel={andere ? `Konto von ${andere.vorname}` : "Konto"} />
       {zuProfil ? (
         <div className="profil-rahmen">
-          <ProfilNav aktiv={pfad ?? ""} endeText={endeText} />
+          <ProfilNav aktiv={pfad ?? ""} endeText={endeText} basis={basis} />
           <div className="profil-inhalt">
             {kopf}
             {children}

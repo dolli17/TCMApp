@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { kontoLink } from "@/lib/konto-link";
 
 export type KontoReiterName = "uebersicht" | "profil" | "abrechnung";
 
@@ -13,17 +14,23 @@ const UNTERZEILE: Record<KontoReiterName, string> = {
  * der Schalter Übersicht · Profil · Abrechnung. Am Telefon bleibt der Kopf der
  * Unterseite mit „‹ Konto“ wie in iOS; dieser hier ist dort ausgeblendet.
  */
-export function KontoReiter({ aktiv }: { aktiv: KontoReiterName }) {
+export function KontoReiter({ aktiv, basis = "/konto", titel = "Konto" }: {
+  aktiv: KontoReiterName;
+  /** /konto oder /konto/familie/<id> (kontoBasis) */
+  basis?: string;
+  /** „Konto“, für ein Kind „Konto von Kai“ */
+  titel?: string;
+}) {
   const reiter: { name: KontoReiterName; href: string; label: string }[] = [
-    { name: "uebersicht", href: "/konto", label: "Übersicht" },
-    { name: "profil", href: "/konto/daten", label: "Profil" },
-    { name: "abrechnung", href: "/konto/abrechnung", label: "Abrechnung" },
+    { name: "uebersicht", href: basis, label: "Übersicht" },
+    { name: "profil", href: kontoLink(basis, "/konto/daten"), label: "Profil" },
+    { name: "abrechnung", href: kontoLink(basis, "/konto/abrechnung"), label: "Abrechnung" },
   ];
 
   return (
     <header className="plan-kopf plaetze-kopf konto-kopf konto-reiter-kopf">
       <div className="kopf-text">
-        <p className="pagetitle" aria-hidden={aktiv !== "uebersicht" ? undefined : true}>Konto</p>
+        <p className="pagetitle" aria-hidden={aktiv !== "uebersicht" ? undefined : true}>{titel}</p>
         <p className="unterzeile">{UNTERZEILE[aktiv]}</p>
       </div>
       <nav className="segtoggle plan-segmente konto-segmente" aria-label="Konto">
@@ -40,7 +47,7 @@ export function KontoReiter({ aktiv }: { aktiv: KontoReiterName }) {
  * Eintrag heißt „Mitgliedschaft kündigen“ oder, ohne laufende
  * Mitgliedschaft, „Konto löschen“ (KontoUnterseite).
  */
-export function ProfilNav({ aktiv, endeText }: { aktiv: string; endeText: string }) {
+export function ProfilNav({ aktiv, endeText, basis = "/konto" }: { aktiv: string; endeText: string; basis?: string }) {
   const eintraege = [
     { href: "/konto/daten", label: "Meine Daten", d: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0" },
     { href: "/konto/notfall", label: "Notfallkontakt", d: "M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2" },
@@ -52,12 +59,12 @@ export function ProfilNav({ aktiv, endeText }: { aktiv: string; endeText: string
   return (
     <nav className="profil-nav" aria-label="Profil">
       {eintraege.map((e) => (
-        <Link key={e.href} href={e.href} aria-current={aktiv === e.href ? "page" : undefined}>
+        <Link key={e.href} href={kontoLink(basis, e.href)} aria-current={aktiv === e.href ? "page" : undefined}>
           <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d={e.d} fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" /></svg>
           {e.label}
         </Link>
       ))}
-      <Link href="/konto/loeschen" className="gefahr" aria-current={aktiv === "/konto/loeschen" ? "page" : undefined}>
+      <Link href={kontoLink(basis, "/konto/loeschen")} className="gefahr" aria-current={aktiv === "/konto/loeschen" ? "page" : undefined}>
         <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M14 4h5v16h-5M10 8l-4 4 4 4M6 12h10" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" /></svg>
         {endeText}
       </Link>

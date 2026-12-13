@@ -5,7 +5,7 @@ import Link from "next/link";
 import logo from "@tcm/ui/logo.png";
 import logoWeiss from "@tcm/ui/logo-weiss.png";
 import { usePathname, useSearchParams } from "next/navigation";
-import { Fragment, type ReactNode } from "react";
+import { Fragment } from "react";
 import { VerwaltungSuche } from "@/components/VerwaltungSuche";
 
 /**
@@ -158,11 +158,10 @@ function aktiverUnterpunkt(pfad: string, suche: URLSearchParams, unter: Unterpun
   return bester?.href ?? null;
 }
 
-function Eintraege({ eintraege, kurz, vorKonto }: { eintraege: NavEintrag[]; kurz?: boolean; vorKonto?: ReactNode }) {
+function Eintraege({ eintraege, kurz }: { eintraege: NavEintrag[]; kurz?: boolean }) {
   const pfad = usePathname();
   return eintraege.map((e) => (
     <Fragment key={e.href}>
-      {e.href === "/konto" && vorKonto}
       <Link href={e.href} aria-current={istAktiv(pfad, e) ? "page" : undefined}>
         <Symbol name={e.symbol} />
         {kurz ? e.kurz : e.label}
@@ -175,15 +174,13 @@ function Eintraege({ eintraege, kurz, vorKonto }: { eintraege: NavEintrag[]; kur
 }
 
 export function Seitenmenue({
-  eintraege, verwaltung, verwaltungHref, nutzer, umschalter,
+  eintraege, verwaltung, verwaltungHref, nutzer,
 }: {
   eintraege: NavEintrag[];
   verwaltung: NavEintrag[];
   /** Ziel des einen Eintrags „Verwaltung“ im Hauptmenü, null ohne Rechte */
   verwaltungHref: string | null;
   nutzer: Nutzer;
-  /** Der Umschalter über dem Eintrag „Konto“, nur mit mehr als einer Person */
-  umschalter?: ReactNode;
 }) {
   const pfad = usePathname();
   const suche = useSearchParams();
@@ -262,7 +259,7 @@ export function Seitenmenue({
         <Image src={logoWeiss} alt="" width={112} priority className="logo-dunkel" />
       </Link>
       <nav className="menue" aria-label="Hauptmenü">
-        <Eintraege eintraege={haupt} vorKonto={umschalter} />
+        <Eintraege eintraege={haupt} />
       </nav>
     </>
   );

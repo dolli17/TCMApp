@@ -30,3 +30,21 @@ export const KEIN_ZUGANG = "/kein-zugang";
 
 /** Der Kiosk. Das Thekenkonto kommt nur dorthin (Middleware). */
 export const KIOSK = "/kiosk";
+
+/**
+ * Konto „Familie“ (Entscheidung 13.12.2026): /konto/familie/<id>/… zeigt die
+ * Seiten unter /konto für eine vertretene Person oder eine, für die man zahlt.
+ * Die Middleware schreibt die Adresse auf /konto/… um und setzt die Kennung
+ * in diesen Kopf; ein Kopf gleichen Namens aus der Anfrage wird verworfen.
+ * Gelesen in lib/person.ts. Erst der Kern entscheidet, ob die Kennung wirkt.
+ */
+export const WAHL_KOPF = "x-tcm-wahl";
+
+/** Die Adresse der Familie: Kennung und der Rest hinter ihr. */
+export const FAMILIE_PFAD = /^\/konto\/familie\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(\/.*)?$/;
+
+/** Wohin die Familie umgeschrieben wird: /konto/… oder das Onboarding des Kindes. */
+export function familienZiel(rest: string | undefined): string {
+  if (rest === "/onboarding" || rest?.startsWith("/onboarding/")) return rest;
+  return `/konto${rest ?? ""}`;
+}

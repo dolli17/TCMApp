@@ -23,10 +23,12 @@ import {
   abrechnungsPerson,
   handelndePerson,
   handelnAbgelehntBehandeln,
+  kontoBasis,
   supabaseFuerAbrechnung,
   supabaseFuerPerson,
 } from "@/lib/person";
 import { createServerSupabase, ichHolen } from "@/lib/supabase/server";
+import { kontoLink } from "@/lib/konto-link";
 import { datumDe, laufendeEntnahmen, postenText } from "@/lib/konto";
 import { KontoUnterseite } from "@/components/KontoUnterseite";
 import { Fehlerzustand } from "@/components/Fehlerzustand";
@@ -50,6 +52,7 @@ const MONAT = new Intl.DateTimeFormat("de-DE", { month: "long", timeZone: "Europ
  */
 export default async function AbrechnungSeite() {
   const angemeldet = await ichHolen();
+  const basis = await kontoBasis(angemeldet?.ich);
   if (!angemeldet) redirect("/login");
   const { ich } = angemeldet;
 
@@ -112,7 +115,7 @@ export default async function AbrechnungSeite() {
           </section>
         )}
         {eigene && (
-          <Link href="/konto/bank" className="abr-mandat">
+          <Link href={kontoLink(basis, "/konto/bank")} className="abr-mandat">
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 10h18M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18M12 3l9 5H3z" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" /></svg>
             <span>
               <b>SEPA-Lastschrift</b>

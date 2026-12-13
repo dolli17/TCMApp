@@ -17,7 +17,6 @@ import {
   type ProfilFeld,
 } from "@tcm/core";
 import { handelndePerson, handelnAbgelehntBehandeln, supabaseFuerPerson } from "@/lib/person";
-import { personVergessen } from "@/app/person-aktionen";
 import { anmeldedienst } from "@/lib/supabase/member-login";
 import { createServerSupabase, ichHolen } from "@/lib/supabase/server";
 
@@ -171,7 +170,6 @@ export async function kontoLoeschen(formData: FormData): Promise<LoeschErgebnis>
   await handelnAbgelehntBehandeln(error);
   if (error) return { ok: false, meldung: translateDbError(error) };
 
-  await personVergessen();
   if (geladen.profil.id === angemeldet.ich.person?.id) {
     await supabase.auth.signOut();
     return { ok: true, meldung: KONTO_LOESCHEN_TEXT.geloescht, abgemeldet: true };
