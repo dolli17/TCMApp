@@ -221,7 +221,7 @@ export async function zugangPausieren(pausiert: boolean): Promise<AktionsErgebni
   }
   const supabase = await createServerSupabase();
   const { error } = await supabase.rpc("kinderzugang_pausieren", { p_person_id: kind.id, p_pausiert: pausiert });
-  // Endete die Vertretung inzwischen, setzt das den Umschalter zurück.
+  // Endete die Vertretung inzwischen, geht es zurück aufs eigene Konto.
   await handelnAbgelehntBehandeln(error);
   if (error) return { ok: false, meldung: translateDbError(error) };
   neuLaden("/konto/profil");

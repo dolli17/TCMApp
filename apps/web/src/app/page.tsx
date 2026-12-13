@@ -203,7 +203,7 @@ export default async function Start() {
 
           {!mitglied ? (
             // Ein Elternteil ohne Mitgliedschaft sieht die Termine seiner
-            // Kinder; buchen kann es für sie über den Umschalter.
+            // Kinder; buchen kann es für sie über „Buchen für“.
             <Leerzustand
               text="Plätze buchen und Getränke eintragen können nur Mitglieder."
               aktion={{ href: "/antrag", label: "Mitglied werden" }}

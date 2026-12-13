@@ -98,7 +98,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
-import de.tcmuckensturm.app.bildschirme.HandelnHinweis
 import de.tcmuckensturm.app.bildschirme.Hinweis
 import de.tcmuckensturm.app.bildschirme.Kapsel
 import de.tcmuckensturm.app.bildschirme.Kicker
@@ -314,7 +313,6 @@ fun OnboardingBildschirm() {
         pushSchalter = { PushSchalter(symbol = true, beschreibung = it) },
         gefeiert = modell::gefeiert,
         verlassen = sitzung::onboardingVerlassen,
-        hinweisZeile = { HandelnHinweis(sitzung.handeln) },
     )
 }
 

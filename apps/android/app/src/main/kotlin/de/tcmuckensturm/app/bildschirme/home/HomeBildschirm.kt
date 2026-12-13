@@ -250,7 +250,7 @@ fun HomeBildschirm(zuNachrichten: () -> Unit) {
             zuNachrichten = zuNachrichten,
             zuVeranstaltungen = { zuVerein(VereinZiel.Veranstaltungen) },
             // Eine Veranstaltung eines Kindes oeffnet sich im Verein fuer das Kind
-            // („Für“, VereinFuer), ohne den Umschalter zu aendern (Entscheidung 13.12.2026).
+            // („Für“, VereinFuer). Einen Umschalter gibt es nicht mehr.
             wechselZu = { p ->
                 HomeLogik.wechselZiel(p, verein.handeln.handelndePerson?.id)?.let { id -> scope.launch { verein.handeln.waehlen(id) } }
             },

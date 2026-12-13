@@ -17,9 +17,6 @@ import { VerwaltungSuche } from "@/components/VerwaltungSuche";
  * einem eigenen Abschnitt; die schwebende Leiste hat mit vollen Rechten oder
  * Platzrechten einen fünften Tab „Verwaltung“ (docs/design/web.md, Abschnitt 2).
  * Welche Einträge es gibt, entscheidet das Layout aus ich().
- *
- * Der Umschalter (PersonUmschalter) steht in der Seitenleiste über dem
- * Eintrag „Konto“, nicht in der Verwaltung: die sendet den Kopf nie.
  */
 
 export interface NavEintrag {

@@ -110,8 +110,6 @@ import de.tcmuckensturm.app.bildschirme.TennisAktualisieren
 import de.tcmuckensturm.app.bildschirme.Trennlinie
 import de.tcmuckensturm.app.bildschirme.ZeilenEnde
 import de.tcmuckensturm.app.bildschirme.ZurueckKopf
-import de.tcmuckensturm.app.bildschirme.HandelnHinweis
-import de.tcmuckensturm.app.bildschirme.HandelnUmschalter
 import de.tcmuckensturm.app.bildschirme.home.Abschnitt
 import de.tcmuckensturm.app.bildschirme.home.HomeLogik
 import de.tcmuckensturm.app.bildschirme.nachrichten.Glocke
@@ -275,7 +273,12 @@ class KontoWege(
     val zuAbrechnung: () -> Unit = {},
     val zuFormular: (KontoBlatt) -> Unit = {},
     val zurueck: () -> Unit = {},
+    /** Konto „Familie“: das Konto einer anderen Person oeffnen. */
+    val zuFamilie: (String) -> Unit = {},
 )
+
+/** Die Wahl einer Seite unter Konto „Familie“: fest fuer die Person, ohne Speicher. */
+class FamilienWahl(val handeln: Handeln) : androidx.lifecycle.ViewModel()
 
 @Composable
 fun KontoBildschirm(
@@ -285,13 +288,27 @@ fun KontoBildschirm(
     modellOwner: ViewModelStoreOwner? = null,
     /** Nur mit KontoSeite.FORMULAR: welches Formular. */
     formular: KontoBlatt? = null,
+    /** Konto „Familie“: die Kennung der Person, deren Konto gezeigt wird; null fuer das eigene. */
+    familie: String? = null,
 ) {
     val sitzung = LocalSitzung.current
+    // Das eigene Konto handelt ohne Kopf (sitzung.handeln hat keine Wahl mehr),
+    // eine Seite der Familie fest fuer ihre Person (Handeln.fest).
+    val handeln: Handeln = if (familie == null) {
+        sitzung.handeln
+    } else {
+        // ich() einmal beim Anlegen des Modells, nicht in der Komposition.
+        val init: () -> FamilienWahl = {
+            val ich = sitzung.handeln.ich.value
+            FamilienWahl(if (ich == null) Handeln() else kotlinx.coroutines.runBlocking { Handeln.fest(ich, familie) })
+        }
+        (if (modellOwner == null) viewModel(key = "familie-$familie") { init() } else viewModel(modellOwner, key = "familie-$familie") { init() }).handeln
+    }
     val context = LocalContext.current
     val links = LocalUriHandler.current
     val scope = rememberCoroutineScope()
-    val kontodaten = remember(sitzung) { Kontodaten(sitzung.client, sitzung.handeln) }
-    val init: () -> KontoModell = { KontoModell(kontodaten, Startdaten(sitzung.client, sitzung.handeln), sitzung.handeln) }
+    val kontodaten = remember(sitzung, handeln) { Kontodaten(sitzung.client, handeln) }
+    val init: () -> KontoModell = { KontoModell(kontodaten, Startdaten(sitzung.client, handeln), handeln) }
     val modell = if (modellOwner == null) viewModel { init() } else viewModel(modellOwner) { init() }
     val zustand by modell.zustand.collectAsStateWithLifecycle()
     val meldung by modell.meldung.collectAsStateWithLifecycle()
@@ -306,8 +323,6 @@ fun KontoBildschirm(
     // Zurueck auf den Tab, etwa nach einem Getraenk: die Forderungen stimmen sonst nicht mehr (B19).
     // Auf jeder Seite, auch den Unterseiten. Mit Inhalt laedt das still nach.
     LaunchedEffect(Unit) { modell.erscheinen() }
-    // Eine andere Person gewaehlt (hier oder "Zurück zu mir" anderswo): alles neu laden.
-    LaunchedEffect(Unit) { sitzung.handeln.wechsel.collect { modell.laden(KontoModell.Art.NACHLADEN) } }
     // "Gespeichert." zeigt die Seite unter dem Formular, nicht das Formular selbst.
     LaunchedEffect(meldung, seite) {
         val text = meldung ?: return@LaunchedEffect
@@ -352,9 +367,10 @@ fun KontoBildschirm(
                     push = { PushSchalter(beschreibung = PUSH_BESCHREIBUNG) },
                     seite = seite,
                     wege = wege,
-                    umschalter = { HandelnUmschalter(sitzung.handeln) },
-                    hinweis = { HandelnHinweis(sitzung.handeln) },
-                    mitglied = sitzung.handeln.handelndePerson?.mitglied ?: true,
+                    kopf = { if (familie != null) ZurueckZeile("Mein Konto", wege.zurueck) },
+                    familie = if (familie == null) FamilienLogik.eintraege(sitzung.handeln.ich.collectAsStateWithLifecycle().value) else emptyList(),
+                    eigenes = familie == null,
+                    mitglied = handeln.handelndePerson?.mitglied ?: true,
                     zugangPausieren = modell::zugangPausieren,
                 )
             }
@@ -413,9 +429,12 @@ fun KontoAnsicht(
     jetzt: Instant = Instant.now(),
     seite: KontoSeite = KontoSeite.START,
     wege: KontoWege = KontoWege(),
-    /** Ganz oben: der Umschalter mit dem Hinweis "Du handelst für …"; in den Screenshot-Tests ohne Sitzung. */
-    umschalter: @Composable () -> Unit = {},
-    hinweis: @Composable () -> Unit = {},
+    /** Links neben der Glocke: auf dem Konto einer anderen Person der Weg zurueck. */
+    kopf: @Composable () -> Unit = {},
+    /** Konto „Familie“: die anderen Personen, je eine Zeile (wege.zuFamilie). */
+    familie: List<FamilienEintrag> = emptyList(),
+    /** Das eigene Konto: nur hier „Abmelden“. */
+    eigenes: Boolean = true,
     /** Mitglied: unten "Mitgliedschaft kündigen", sonst "Konto löschen". */
     mitglied: Boolean = true,
     /** Schalter "Zugang pausieren" fuer das gewaehlte Kind. */
@@ -444,10 +463,9 @@ fun KontoAnsicht(
                     // Die Glocke steht wie auf allen Tabs oben rechts, der Name gleich darunter.
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.weight(1f)) { umschalter() }
+                            Box(Modifier.weight(1f)) { kopf() }
                             glocke()
                         }
-                        hinweis()
                         if (d != null) Profilkopf(d.profil, nochmal) { oeffnen(KontoBlatt.DATEN) }
                     }
                     if (d == null) {
@@ -456,6 +474,7 @@ fun KontoAnsicht(
                         AbrechnungKurz(d.forderungen, d.getraenke, nochmal, wege.zuAbrechnung)
                         Persoenlich(d, oeffnen, wege.zuEinstellungen)
                         ZugangKind(d, zustand.pausierenZiel, zugangPausieren)
+                        if (familie.isNotEmpty()) Familie(familie, wege.zuFamilie)
                         // Datenschutz und Impressum liegen im Web; ohne Basisadresse (lokal) fehlen die Zeilen.
                         if (datenschutz != null && impressum != null) {
                             Karte {
@@ -464,8 +483,10 @@ fun KontoAnsicht(
                                 SymbolZeile(Icons.Outlined.Info, "Impressum", ende = ZeilenEnde.EXTERN) { link(impressum) }
                             }
                         }
-                        Karte {
-                            SymbolZeile(Symbol.abmelden, "Abmelden", farbe = f.redInk, ende = ZeilenEnde.KEINS, aktion = abmelden)
+                        if (eigenes) {
+                            Karte {
+                                SymbolZeile(Symbol.abmelden, "Abmelden", farbe = f.redInk, ende = ZeilenEnde.KEINS, aktion = abmelden)
+                            }
                         }
                         // Abgesetzt, damit niemand sie beim Abmelden streift (U44).
                         Text(
@@ -681,6 +702,36 @@ private fun Persoenlich(d: KontoInhalt, oeffnen: (KontoBlatt) -> Unit, zuEinstel
             SymbolZeile(Symbol.zahnrad, "Einstellungen", aktion = zuEinstellungen)
         }
     }
+}
+
+// ---- Familie ------------------------------------------------------------------
+
+/** Konto „Familie“: je Person eine Zeile, sie fuehrt zu ihrem Konto. */
+@Composable
+private fun Familie(eintraege: List<FamilienEintrag>, zu: (String) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        KleinKopf("Familie")
+        Karte {
+            eintraege.forEachIndexed { i, e ->
+                if (i > 0) Trennlinie(52.dp)
+                SymbolZeile(Symbol.person, e.name, neben = if (e.nurAbrechnung) "Nur Abrechnung" else null) { zu(e.id) }
+            }
+        }
+    }
+}
+
+/** „‹ Mein Konto“ oben auf dem Konto einer anderen Person. */
+@Composable
+internal fun ZurueckZeile(text: String, aktion: () -> Unit) {
+    Text(
+        "‹ $text",
+        style = Entwurf.headline,
+        color = TcmTheme.farben.blueInk,
+        modifier = Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .clickable(role = Role.Button, onClick = aktion)
+            .padding(vertical = 8.dp),
+    )
 }
 
 // ---- Zugang des Kindes ------------------------------------------------------

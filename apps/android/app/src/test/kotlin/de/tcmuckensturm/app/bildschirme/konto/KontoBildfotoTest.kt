@@ -13,6 +13,7 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -21,13 +22,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
 import de.tcmuckensturm.app.bildschirme.home.Abschnitt
 import de.tcmuckensturm.app.bildschirme.nachrichten.GlockeKnopf
-import de.tcmuckensturm.app.bildschirme.HandelnAbgelehntAnsicht
-import de.tcmuckensturm.app.bildschirme.HandelnHinweisAnsicht
 import de.tcmuckensturm.app.bildschirme.NurFuerMitgliederAnsicht
 import de.tcmuckensturm.app.bildschirme.NurMitglieder
-import de.tcmuckensturm.app.bildschirme.UmschalterAnsicht
-import de.tcmuckensturm.app.bildschirme.UmschalterEintrag
-import de.tcmuckensturm.app.bildschirme.UmschalterListe
 import de.tcmuckensturm.app.daten.ArbeitsdienstZeile
 import de.tcmuckensturm.app.daten.EigenesGetraenk
 import de.tcmuckensturm.app.daten.Ergebnis
@@ -168,10 +164,9 @@ object KontoBeispiel {
     )
 
     /** Anna zahlt fuer Lena und handelt fuer Ben; Ben ist kein Mitglied. */
-    val umschalter = listOf(
-        UmschalterEintrag("anna", "Anna (ich)", nurAbrechnung = false),
-        UmschalterEintrag("ben", "Ben", nurAbrechnung = false),
-        UmschalterEintrag("lena", "Lena", nurAbrechnung = true),
+    val familie = listOf(
+        FamilienEintrag("ben", "Ben Meier", nurAbrechnung = false),
+        FamilienEintrag("lena", "Lena Meier", nurAbrechnung = true),
     )
 
     val jetzt: Instant = Instant.parse("2026-10-30T10:00:00Z")
@@ -203,8 +198,9 @@ class KontoBildfotoTest {
         oeffnen: (KontoBlatt) -> Unit = {},
         abmelden: () -> Unit = {},
         waehlen: (Erscheinungsbild) -> Unit = {},
-        umschalter: @Composable () -> Unit = {},
-        hinweis: @Composable () -> Unit = {},
+        kopf: @Composable () -> Unit = {},
+        familie: List<FamilienEintrag> = emptyList(),
+        eigenes: Boolean = true,
     ) =
         KontoAnsicht(
             zustand = KontoZustand(inhalt = inhalt, laedt = false),
@@ -221,8 +217,9 @@ class KontoBildfotoTest {
             jetzt = KontoBeispiel.jetzt,
             seite = seite,
             wege = wege,
-            umschalter = umschalter,
-            hinweis = hinweis,
+            kopf = kopf,
+            familie = familie,
+            eigenes = eigenes,
         )
 
     @Composable
@@ -508,69 +505,42 @@ class KontoBildfotoTest {
     @Test
     fun kuendigungDunkel() = foto("konto-kuendigung-dunkel", dunkel = true) { Blatt(KontoBlatt.LOESCHEN) }
 
-    // ---- Umschalter (docs/umbau/20-apps.md, der einzige neue Baustein) ----
+    // ---- Familie: eine Seite je Person statt Umschalter (Entscheidung 13.12.2026) ----
 
-    /** Oben im Konto, zu: die eigene Person gewaehlt, kein Hinweis. */
+    /** Das eigene Konto mit der Gruppe „Familie“; wer nur zahlt, steht als „Nur Abrechnung“ da. */
     @Test
-    fun umschalterZu() = foto("konto-umschalter-zu-hell", dunkel = false) {
-        Seite(umschalter = { UmschalterAnsicht(KontoBeispiel.umschalter, "anna") {} })
+    @Config(qualifiers = "w412dp-h1600dp-xxhdpi")
+    fun familieHell() = foto("konto-familie-hell", dunkel = false) {
+        Seite(familie = KontoBeispiel.familie)
     }
 
-    /** Fuer Ben gewaehlt: der Hinweis "Du handelst für Ben" mit "Zurück zu mir". */
+    /** Das Konto von Ben: oben der Weg zurueck, kein „Abmelden“. */
     @Test
-    fun umschalterFuerAndere() = foto("konto-umschalter-ben-hell", dunkel = false) {
-        Seite(
-            inhalt = KontoBeispiel.fuerBen,
-            umschalter = { UmschalterAnsicht(KontoBeispiel.umschalter, "ben") {} },
-            hinweis = { HandelnHinweisAnsicht("Ben") {} },
-        )
+    fun familieBen() = foto("konto-familie-ben-hell", dunkel = false) {
+        Seite(inhalt = KontoBeispiel.fuerBen, kopf = { ZurueckZeile("Mein Konto") {} }, eigenes = false)
     }
 
     @Test
-    fun umschalterFuerAndereDunkel() = foto("konto-umschalter-ben-dunkel", dunkel = true) {
+    fun familieBenDunkel() = foto("konto-familie-ben-dunkel", dunkel = true) {
         Seite(
             inhalt = KontoBeispiel.fuerBen,
             erscheinungsbild = Erscheinungsbild.DUNKEL,
-            umschalter = { UmschalterAnsicht(KontoBeispiel.umschalter, "ben") {} },
-            hinweis = { HandelnHinweisAnsicht("Ben") {} },
+            kopf = { ZurueckZeile("Mein Konto") {} },
+            eigenes = false,
         )
     }
 
-    /** Das Blatt mit allen Personen; wer nur zahlt, steht unter "Nur Abrechnung". */
     @Test
-    @Config(qualifiers = "w412dp-h600dp-xxhdpi")
-    fun umschalterOffen() = foto("konto-umschalter-offen-hell", dunkel = false) {
-        Column(Modifier.fillMaxSize().background(TcmTheme.farben.bg)) {
-            UmschalterListe(KontoBeispiel.umschalter, "ben") {}
-        }
-    }
-
-    /** Hat die Datenbank den Kopf abgelehnt, steht einmal ihr Satz da. */
-    @Test
-    @Config(qualifiers = "w412dp-h300dp-xxhdpi")
-    fun handelnAbgelehnt() = foto("handeln-abgelehnt-hell", dunkel = false) {
-        Column(Modifier.fillMaxSize().background(TcmTheme.farben.bg).padding(16.dp)) {
-            HandelnAbgelehntAnsicht("Für diese Person darfst du nicht handeln.") {}
-        }
-    }
-
-    @Test
-    fun umschalterWaehlt() {
-        val gewaehlt = mutableListOf<String>()
-        var zurueck = 0
+    fun familieOeffnetPerson() {
+        val geoeffnet = mutableListOf<String>()
         compose.setContent {
             TcmTheme(dunkel = false) {
-                Column {
-                    UmschalterListe(KontoBeispiel.umschalter, "anna") { gewaehlt += it }
-                    HandelnHinweisAnsicht("Ben") { zurueck++ }
-                }
+                Seite(familie = KontoBeispiel.familie, wege = KontoWege(zuFamilie = { geoeffnet += it }))
             }
         }
-        compose.onNodeWithText("Ben").performClick()
-        compose.onNodeWithText("Zurück zu mir").performClick()
-        assertEquals(listOf("ben"), gewaehlt)
-        assertEquals(1, zurueck)
-        compose.onNodeWithText("NUR ABRECHNUNG").assertExists()
+        compose.onNodeWithText("Ben Meier").performScrollTo().performClick()
+        assertEquals(listOf("ben"), geoeffnet)
+        compose.onNodeWithText("Nur Abrechnung", substring = true).assertExists()
     }
 
     // ---- Nur fuer Mitglieder: Buchen und Getraenke ----

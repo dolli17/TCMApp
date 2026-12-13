@@ -80,8 +80,7 @@ Erst nachsehen, ob es den Baustein gibt. Komponenten liegen in
 | Leer / Fehler | `Leerzustand`, `Fehlerzustand` | ein Satz und, wenn es eine gibt, die eine Handlung, die weiterführt |
 | Öffentliche Seite | `AnmeldeBuehne` mit `karte` (`breit` für Formulare) | Anmelden, Passwort, Antrag, Kein Zugang |
 | Rechtstext | `Rechtsseite` | Satzung, Beitragsordnung, Datenschutz, Impressum |
-| Person wählen | `PersonUmschalter` (`details.person-umschalter`, `neues-design.css`) | nur wenn ein Konto für mehr als eine Person handelt oder zahlt. In der Seitenleiste über „Konto“, am Telefon oben auf der Kontoseite. Oben „Ich (Vorname)“, dann vertretene Personen, darunter „Nur Abrechnung“ für Personen, für die man nur zahlt. Gewählt mit Haken |
-| Hinweis „Du handelst für …“ | `HandelnHinweis` (`.handeln-hinweis`) | oben im Inhalt, solange man für eine andere Person handelt: blaue Kapsel mit „Zurück zu mir“ (`knopf klein`). Nicht bei „Nur Abrechnung“, nicht in der Verwaltung |
+| Familie (Konto) | Gruppe „Familie“ auf `/konto` (`.familie-kuerzel`, `.familie-kopf`) | nur wenn ein Konto für mehr als eine Person handelt oder zahlt: je Person eine Zeile mit Kürzel, sie führt auf `/konto/familie/<id>` (Anmeldung offen: auf deren Onboarding). Wer nur zahlt, trägt „Nur Abrechnung“. Oben auf der Seite der Person „‹ Mein Konto“ und „Konto von Kai“; dort kein „Abmelden“ |
 | Kündigen und Löschen | `KuendigungKarte`, `KontoLoeschenKarte` (`KontoloeschungFormular.tsx`) | `/konto/loeschen`: oben die Kündigung mit ihrem Stand, darunter das Löschen mit dem, was dagegen steht (Sätze der Datenbank). Rückfrage auf der Seite, Knopf `gefahr-leise` |
 | Antrag aus dem Konto | `AntragAusKonto` (`Antragsformular.tsx`) | `/antrag` angemeldet: Schalter je Person („Ich werde Mitglied“, Kinder), weitere Kinder als Kästen. Ohne Anmeldung bleibt `Antragsformular` in der `AnmeldeBuehne` |
 | Wieder aufnehmen | `WiederAufnehmen` | Akte eines Ausgetretenen, rechts eine Karte „Ausgetreten“ mit dem Knopf. Blatt mit Beginn (Kapsel), Beitragsart (Kasten) und Zahler (`Personensuche`, vorbelegt mit dem bisherigen Zahler) |
@@ -195,3 +194,9 @@ global auf Elemente.
   Mitgliedschaft (`buchbarePersonen`), denn die RPCs der Veranstaltungen
   verlangen sie für die betroffene Person; vorgewählt ist man selbst, sonst das
   erste Kind. In Android hat der Tab Verein seine eigene Wahl (`VereinFuer`).
+- **13.12.2026 (Konto):** Den Umschalter gibt es nicht mehr, auch nicht den
+  Hinweis „Du handelst für …“. Im Konto steht die Gruppe „Familie“ mit einer
+  Seite je Person (`/konto/familie/<id>`, Unterseiten wie beim eigenen Konto).
+  Die Person steht in der Adresse, nicht in einem Cookie; die Middleware
+  schreibt den Pfad um und gibt die Wahl als Kopf weiter. Android baut dasselbe
+  mit eigenen Zielen (`KontoFamilie…`).

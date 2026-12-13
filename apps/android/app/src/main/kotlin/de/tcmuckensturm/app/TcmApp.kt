@@ -27,6 +27,7 @@ import de.tcmuckensturm.app.widgets.WidgetBruecke
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 class TcmApp : Application() {
     /** So lange wie der Prozess; fuer Sitzung und spaeter Push. Die Widgets nehmen `sitzung.client` mit. */
@@ -61,8 +62,11 @@ class TcmApp : Application() {
                 scope = appScope,
                 push = push,
                 nachAbmelden = { WidgetBruecke.vergessen(this) },
-                handelnSpeicher = HandelnDataStore(einstellungen),
             )
+        }.also {
+            // Den Umschalter gibt es nicht mehr (Entscheidung 13.12.2026): eine
+            // frueher gemerkte Wahl wird einmal geloescht und wirkt nie wieder.
+            appScope.launch { runCatching { HandelnDataStore(einstellungen).schreiben(null) } }
         }
     }
 
