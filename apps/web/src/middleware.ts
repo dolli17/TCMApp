@@ -78,6 +78,8 @@ function weiter(request: NextRequest, nonce: string) {
     kopf.set(WAHL_KOPF, familie[1]!);
     const ziel = request.nextUrl.clone();
     ziel.pathname = familienZiel(familie[2]);
+    // Das Layout sieht die Seite, die gezeigt wird (etwa das Onboarding ohne Rahmen).
+    kopf.set(PFAD_KOPF, ziel.pathname);
     response = NextResponse.rewrite(ziel, { request: { headers: kopf } });
   } else {
     response = NextResponse.next({ request: { headers: kopf } });

@@ -81,10 +81,16 @@ export function OnboardingAssistent({
   daten,
   schritte,
   aktuell,
+  basis = "/onboarding",
+  fertig = "/",
 }: {
   daten: OnboardingDaten;
   schritte: Schritt[];
   aktuell: OnboardingSchrittKey;
+  /** /onboarding, für ein Kind /konto/familie/<id>/onboarding (Konto „Familie“) */
+  basis?: string;
+  /** Wohin es nach dem Abschluss geht: Start, für ein Kind sein Konto */
+  fertig?: string;
 }) {
   const router = useRouter();
   const [meldung, setMeldung] = useState<string | null>(null);
@@ -101,8 +107,8 @@ export function OnboardingAssistent({
   const name = `${daten.profil.vorname} ${daten.profil.nachname}`.trim();
 
   function weiter(ziel: string | null = naechster) {
-    if (ziel) router.push(`/onboarding?schritt=${ziel}`);
-    else router.push("/");
+    if (ziel) router.push(`${basis}?schritt=${ziel}`);
+    else router.push(fertig);
     router.refresh();
   }
 
@@ -135,7 +141,7 @@ export function OnboardingAssistent({
 
   // "Zurück" führt zum vorigen Schritt, wenn er erreichbar ist (wie in iOS).
   const vorher = position > 1 ? sichtbar[position - 2] : undefined;
-  const zurueck = vorher?.erreichbar ? `/onboarding?schritt=${vorher.schluessel}` : null;
+  const zurueck = vorher?.erreichbar ? `${basis}?schritt=${vorher.schluessel}` : null;
 
   const unterzeile = daten.fuerAndere
     ? `Du richtest das Konto für ${name} ein.`
@@ -170,7 +176,7 @@ export function OnboardingAssistent({
             return (
               <li key={s.schluessel} className={klasse} aria-current={s.schluessel === aktuell ? "step" : undefined}>
                 {s.erreichbar && s.schluessel !== aktuell ? (
-                  <Link href={`/onboarding?schritt=${s.schluessel}`} title={s.titel}>{inhalt}</Link>
+                  <Link href={`${basis}?schritt=${s.schluessel}`} title={s.titel}>{inhalt}</Link>
                 ) : (
                   <span>{inhalt}</span>
                 )}

@@ -43,8 +43,11 @@ export const WAHL_KOPF = "x-tcm-wahl";
 /** Die Adresse der Familie: Kennung und der Rest hinter ihr. */
 export const FAMILIE_PFAD = /^\/konto\/familie\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(\/.*)?$/;
 
-/** Wohin die Familie umgeschrieben wird: /konto/… oder das Onboarding des Kindes. */
+/**
+ * Wohin die Familie umgeschrieben wird: dieselbe Seite unter /konto, das
+ * Onboarding des Kindes (/konto/familie/<id>/onboarding) auf /onboarding.
+ */
 export function familienZiel(rest: string | undefined): string {
-  if (rest === "/onboarding" || rest?.startsWith("/onboarding/")) return rest;
+  if (rest === "/onboarding") return rest;
   return `/konto${rest ?? ""}`;
 }

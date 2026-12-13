@@ -219,7 +219,7 @@ export default async function KontoSeite() {
           {familie.map((p) => (
             <GruppenZeile
               key={p.id}
-              href={`/konto/familie/${p.id}`}
+              href={p.onboarding_offen && p.art !== "zahler" ? `/konto/familie/${p.id}/onboarding` : `/konto/familie/${p.id}`}
               titel={`${p.vorname} ${p.nachname}`}
               wert={p.art === "zahler" ? "Nur Abrechnung" : p.onboarding_offen ? "Anmeldung offen" : undefined}
               kachel={<IconKachel><span className="familie-kuerzel" aria-hidden="true">{`${p.vorname.charAt(0)}${p.nachname.charAt(0)}`.toUpperCase()}</span></IconKachel>}

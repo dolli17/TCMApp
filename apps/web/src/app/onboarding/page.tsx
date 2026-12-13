@@ -7,7 +7,7 @@ import {
   translateDbError,
   type OnboardingSchrittKey,
 } from "@tcm/core";
-import { handelnAbgelehntBehandeln, supabaseFuerAbrechnung, supabaseFuerPerson } from "@/lib/person";
+import { handelnAbgelehntBehandeln, kontoBasis, onboardingBasis, supabaseFuerAbrechnung, supabaseFuerPerson } from "@/lib/person";
 import { ichHolen } from "@/lib/supabase/server";
 import { OnboardingAssistent, type OnboardingDaten } from "@/components/OnboardingAssistent";
 import { NACH_ABSCHLUSS } from "@/lib/onboarding";
@@ -46,6 +46,10 @@ export default async function OnboardingSeite({
   // Kein Konto mit Person, etwa ein Thekengerät: hier gibt es nichts einzurichten.
   if (!angemeldet?.ich.person) redirect("/");
 
+  // Das eigene Onboarding, oder das eines Kindes über Konto „Familie“.
+  const basis = await onboardingBasis(angemeldet.ich);
+  const kind = basis !== "/onboarding";
+  const fertigZiel = kind ? await kontoBasis(angemeldet.ich) : "/";
   const supabase = await supabaseFuerPerson();
   const abrechnung = await supabaseFuerAbrechnung();
   const [onboardingRes, profilRes, zustimmungenRes, merkmaleRes, beitragRes] = await Promise.all([
@@ -84,15 +88,15 @@ export default async function OnboardingSeite({
 
   if (!aktuell) {
     // Fertig und ohne ausdrücklichen Wunsch: zurück in die App.
-    if (abgeschlossen) redirect("/");
+    if (abgeschlossen) redirect(fertigZiel);
     // Das Passwort fehlt nur, wenn jemand den Link geöffnet, aber nichts
     // gesetzt hat. Dann zuerst dorthin.
-    if (passwort?.pflicht && !passwort.erledigt) redirect("/passwort-setzen");
+    if (!kind && passwort?.pflicht && !passwort.erledigt) redirect("/passwort-setzen");
     aktuell =
       schritte.find((s) => !nachher(s.schluessel) && s.pflicht && !s.erledigt)?.schluessel ??
       [...schritte].reverse().find((s) => !nachher(s.schluessel))?.schluessel ??
       null;
-    if (!aktuell) redirect("/");
+    if (!aktuell) redirect(fertigZiel);
   }
 
   // Pro Merkmal eine Zeile ohne Optionen; bei mehreren Werten mehrere Zeilen.
@@ -130,6 +134,8 @@ export default async function OnboardingSeite({
   return (
     <OnboardingAssistent
       key={aktuell}
+      basis={basis}
+      fertig={fertigZiel}
       daten={daten}
       schritte={schritte.map((s) => ({ ...s, erreichbar: erreichbar(s.schluessel) }))}
       aktuell={aktuell as OnboardingSchrittKey}

@@ -58,6 +58,12 @@ export async function kontoBasis(ich?: Ich | null): Promise<string> {
   return `/konto/familie/${id}`;
 }
 
+/** Das Onboarding der gezeigten Person: /onboarding oder /konto/familie/<id>/onboarding. */
+export async function onboardingBasis(ich?: Ich | null): Promise<string> {
+  const basis = await kontoBasis(ich);
+  return basis === "/konto" ? "/onboarding" : `${basis}/onboarding`;
+}
+
 /** Für wen gerade gehandelt wird: die gewählte Person, wenn sie erlaubt ist, sonst die eigene. */
 export async function handelndePerson(ich: Ich): Promise<IchPerson | null> {
   return gewaehltePerson(ich, await gewaehltePersonId());
