@@ -120,11 +120,11 @@ fun VeranstaltungenAnsicht(kopf: @Composable () -> Unit, oeffne: (String) -> Uni
     val context = LocalContext.current.applicationContext
     val modell = viewModel {
         // Das Widget zeigt immer die angemeldete Person: abgelegt wird nur ohne gewaehlte andere Person.
-        VeranstaltungenModell(Vereinsdaten(sitzung.client, sitzung.handeln), zustand) {
-            if (sitzung.handeln.gewaehlt.value == null) WidgetBruecke.veranstaltungenAblegen(context, it)
+        VeranstaltungenModell(Vereinsdaten(sitzung.client, zustand.handeln), zustand) {
+            if (zustand.handeln.fuerAndere == null) WidgetBruecke.veranstaltungenAblegen(context, it)
         }
     }
-    LaunchedEffect(Unit) { sitzung.handeln.wechsel.collect { modell.laden(Ladeart.NACHLADEN) } }
+    LaunchedEffect(Unit) { zustand.handeln.wechsel.collect { modell.laden(Ladeart.NACHLADEN) } }
     // Zurueck aus dem Detail oder auf den Tab: still nachladen.
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         if (modell.stand.events != null) modell.laden(Ladeart.STILL)

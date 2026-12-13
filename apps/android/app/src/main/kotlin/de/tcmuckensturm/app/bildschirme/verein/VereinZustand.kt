@@ -29,6 +29,9 @@ import androidx.core.content.edit
 import androidx.navigation.NavHostController
 import de.tcmuckensturm.app.bildschirme.Rueckfrage
 import de.tcmuckensturm.app.daten.Getraenk
+import de.tcmuckensturm.app.daten.Handeln
+import de.tcmuckensturm.app.start.LocalSitzung
+import androidx.compose.runtime.collectAsState
 import de.tcmuckensturm.app.daten.MeinName
 import de.tcmuckensturm.app.navigation.HauptTab
 import de.tcmuckensturm.kern.Getraenke
@@ -54,6 +57,9 @@ interface Reiterspeicher {
 }
 
 class VereinZustand(private val speicher: Reiterspeicher) {
+    /** „Für“ (VereinFuer): die eigene Wahl des Tabs, ohne Speicher und ohne Umschalter; vorgewaehlt man selbst. */
+    val handeln = Handeln()
+
     var reiter: VereinReiter by mutableStateOf(VereinReiter.aus(speicher.lesen()))
         private set
 
@@ -130,6 +136,9 @@ fun VereinTab(
 ) {
     val context = LocalContext.current
     val zustand = remember { VereinZustand(Einstellungsspeicher(context.applicationContext)) }
+    // ich() kommt aus der Sitzung; die Wahl „Für“ bleibt beim Tab.
+    val ich by LocalSitzung.current.handeln.ich.collectAsState()
+    LaunchedEffect(ich) { zustand.handeln.ichSetzen(ich) }
     val zuVerein: (VereinZiel) -> Unit = { ziel ->
         zustand.oeffne(ziel)
         zuTab(HauptTab.VEREIN)

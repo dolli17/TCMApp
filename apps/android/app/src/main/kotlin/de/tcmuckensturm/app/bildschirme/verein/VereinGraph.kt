@@ -17,11 +17,12 @@ package de.tcmuckensturm.app.bildschirme.verein
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.Modifier
-import de.tcmuckensturm.app.start.LocalSitzung
-import de.tcmuckensturm.app.bildschirme.HandelnHinweis
 import de.tcmuckensturm.app.bildschirme.nachrichten.neuigkeiten
 import de.tcmuckensturm.app.bildschirme.nachrichten.VereinNeuigkeiten
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
@@ -74,11 +75,14 @@ fun VereinBildschirm(oeffne: (String) -> Unit, zuletzt: () -> Unit) {
         VereinKopf(zustand.reiter, zustand.name, zustand::wechsle) {
             Glocke()
         }
-        HandelnHinweis(LocalSitzung.current.handeln, Modifier.padding(top = 12.dp))
+        VereinFuer(zustand.handeln, zustand.reiter, Modifier.padding(top = 12.dp))
     }
-    when (zustand.reiter) {
-        VereinReiter.GETRAENKE -> GetraenkeAnsicht(kopf, zuletzt)
-        VereinReiter.VERANSTALTUNGEN -> VeranstaltungenAnsicht(kopf, oeffne)
-        VereinReiter.ARBEITSDIENST -> ArbeitsdienstAnsicht(kopf, oeffne)
+    val gewaehlt by zustand.handeln.gewaehlt.collectAsState()
+    CompositionLocalProvider(LocalFuerName provides gewaehlt.let { zustand.handeln.fuerAndere?.vorname }) {
+        when (zustand.reiter) {
+            VereinReiter.GETRAENKE -> GetraenkeAnsicht(kopf, zuletzt)
+            VereinReiter.VERANSTALTUNGEN -> VeranstaltungenAnsicht(kopf, oeffne)
+            VereinReiter.ARBEITSDIENST -> ArbeitsdienstAnsicht(kopf, oeffne)
+        }
     }
 }
