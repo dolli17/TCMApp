@@ -48,8 +48,10 @@ test.describe("Für im Verein", () => {
       await fuer.getByRole("link", { name: "Lina" }).click();
       await expect(page).toHaveURL(new RegExp(`fuer=${PERSON_ID.lina}`));
       await expect(page.getByRole("heading", { name: "Anmeldungen von Lina" })).toBeVisible();
+      // Kai ist vorgewählt: die Adresse braucht dann kein ?fuer=.
       await fuer.getByRole("link", { name: "Kai" }).click();
-      await expect(page).toHaveURL(new RegExp(`fuer=${PERSON_ID.kind}`));
+      await expect(page).not.toHaveURL(/fuer=/);
+      await expect(page.getByRole("heading", { name: "Anmeldungen von Kai" })).toBeVisible();
 
       // Der Link ins Detail nimmt die Wahl mit.
       await page.getByRole("link", { name: new RegExp(titel) }).first().click();
