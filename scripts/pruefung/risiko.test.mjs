@@ -31,7 +31,6 @@ const FAELLE = [
   [["scripts/ci-lokal.sh"], "rot"],
   [["CLAUDE.md"], "rot"],
   [["apps/ios/CLAUDE.md"], "rot"],
-  [["docs/routine-tickets.md"], "rot"],
   [["docs/pruefung.md"], "rot"],
   [["supabase/config.toml"], "rot"],
   [["supabase/functions/member-login/index.ts"], "rot"],

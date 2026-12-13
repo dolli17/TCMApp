@@ -340,7 +340,7 @@ function bericht({ pr, risiko, plan, urteil, ergebnis, ticket }) {
     teile.push(`### Abnahmekriterien\n${urteil.kriterien.map((k) => `- ${z[k.erfuellt] ?? "❔"} ${k.kriterium}: ${k.beleg}`).join("\n")}`);
   }
   const weiter = [];
-  if (ergebnis.mensch) weiter.push(`Das Rundenlimit ist erreicht. Label \`${LABEL_MENSCH}\`: Die Routine bessert nicht mehr nach.`);
+  if (ergebnis.mensch) weiter.push(`Das Rundenlimit ist erreicht. Label \`${LABEL_MENSCH}\`: Sitzungen bessern nicht mehr von sich aus nach.`);
   if (ergebnis.conclusion === "failure") {
     weiter.push(`Freigeben kann nur ${FREIGEBER} mit einem neuen Kommentar \`/freigabe ${pr.head.sha.slice(0, 7)}\` (gilt nur für diesen Commit).`);
   }

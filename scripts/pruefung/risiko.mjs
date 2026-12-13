@@ -24,7 +24,7 @@ export const ROT = [
   [/(^|\/)CLAUDE\.md$/, "Regeln für die Agenten"],
   [/^(CONTRIBUTING\.md|\.mcp\.json|skills-lock\.json)$/, "Regeln und Werkzeuge der Agenten"],
   [/^package\.json$/, "Skripte des Repos (verify, e2e)"],
-  [/^docs\/(routine-tickets|pruefung)\.md$/, "Auftrag der Routine und Regeln der Prüfung"],
+  [/^docs\/pruefung\.md$/, "Regeln der Prüfung"],
   [/^supabase\/config\.toml$/, "Konfiguration von Supabase"],
   [/^supabase\/functions\/member-login\//, "Anmeldung (Edge Function)"],
   [/^apps\/web\/src\/middleware\.ts$/, "Anmeldung und CSP im Web"],

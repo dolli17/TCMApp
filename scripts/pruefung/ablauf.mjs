@@ -122,7 +122,7 @@ export function abschluss({ stufe, aktion, blockierend = 0, blockiert = 0 }) {
 }
 
 // „vorher“: Fehler, die schon in main stecken und nicht vom PR kommen. Sie
-// blockieren nie; die Routine legt dafür ein Ticket an, statt sie im PR zu
+// blockieren nie; dafür wird ein Ticket angelegt, statt sie im PR zu
 // beheben (docs/pruefung.md, „Vorher schon da“).
 const SCHWEREN = new Set(["blockierend", "wichtig", "hinweis", "vorher"]);
 

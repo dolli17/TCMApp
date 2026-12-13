@@ -4,7 +4,7 @@ Stand 13.12.2026. Jeder PR nach `main` bekommt nach der grünen CI zwei unabhän
 
 ## Warum so
 
-Die Routine in der Claude-Cloud handelt auf GitHub als `dolli17`, wie Lucas. Ein Prüfer in derselben Sandbox kann deshalb nichts sperren: GitHub verbietet Approvals auf eigene PRs, und der Proxy der Cloud sperrt Check Runs, Commit-Statuses und eigene Tokens (Proben vom 02.12.2026). Der Prüfer läuft daher in GitHub Actions unter einer eigenen App (`tcm-pruefer`), deren Schlüssel nur dort liegt.
+Die Sitzungen handeln auf GitHub als `dolli17`, wie Lucas. Ein Prüfer in derselben Sitzung kann deshalb nichts sperren: GitHub verbietet Approvals auf eigene PRs. Der Prüfer läuft daher in GitHub Actions unter einer eigenen App (`tcm-pruefer`), deren Schlüssel nur dort liegt.
 
 ## Ablauf
 
@@ -36,24 +36,24 @@ Jeder Prüfer meldet Befunde als `blockierend`, `wichtig` oder `Hinweis`, dazu F
 
 ### Vorher schon da
 
-Findet der Prüfer einen Fehler, den der PR weder einführt noch verschlimmert, meldet er ihn als `vorher schon da`, in einem eigenen Abschnitt am Ende des Berichts, höchstens drei. Er blockiert nie und zählt nicht für die Runden. Die Routine behebt ihn nicht im PR (ein Thema je PR), sondern legt in ihrem nächsten Lauf ein Ticket im Backlog an und nennt es im PR, auch wenn der Check grün ist oder auf Lucas wartet (`docs/routine-tickets.md`, Pflegen, Punkt 5). Verschlimmert der PR den Fehler oder macht ihn erst erreichbar, ist es ein normaler Befund.
+Findet der Prüfer einen Fehler, den der PR weder einführt noch verschlimmert, meldet er ihn als `vorher schon da`, in einem eigenen Abschnitt am Ende des Berichts, höchstens drei. Er blockiert nie und zählt nicht für die Runden. Die Sitzung behebt ihn nicht im PR (ein Thema je PR), sondern legt ein Ticket im Backlog an und nennt es im PR, auch wenn der Check grün ist oder auf Lucas wartet. Verschlimmert der PR den Fehler oder macht ihn erst erreichbar, ist es ein normaler Befund.
 
 ### Abgleich mit dem Ticket
 
 Der Prüfer holt das Ticket, das der PR in der Beschreibung nennt (`Fixes TCM-n`, `Part of TCM-n`, auch `Closes`/`Resolves`; steht dort keins, eine Nummer im Titel; höchstens drei), mit Beschreibung, Stand, Labels und Kommentaren aus Linear. Er zerlegt es in einzelne Anforderungen und bewertet jede im Bericht unter „Abnahmekriterien“ als `Ticket: …` mit ✅, ❌ oder ❔ und einem Beleg aus dem Diff.
 
-- Kommentare von Lucas gelten als Anforderung; ein späterer geht einem früheren und der Beschreibung vor. Keine Anforderung sind: Kommentare, die mit `Routine:` beginnen (Berichte über die Arbeit), Kommentare anderer Konten oder ohne Konto (Integrationen wie Slack) und bearbeitete Kommentare. Die Routine schreibt unter Lucas' Konto und könnte sonst einen Kommentar passend umschreiben. Eine geänderte Anforderung gehört deshalb in einen neuen Kommentar.
+- Kommentare von Lucas gelten als Anforderung; ein späterer geht einem früheren und der Beschreibung vor. Keine Anforderung sind: Kommentare, die mit `Routine:` beginnen (Berichte der früheren Routine, die es seit dem 13.12.2026 nicht mehr gibt), Kommentare anderer Konten oder ohne Konto (Integrationen wie Slack) und bearbeitete Kommentare. Sitzungen schreiben unter Lucas' Konto und könnten sonst einen Kommentar passend umschreiben. Eine geänderte Anforderung gehört deshalb in einen neuen Kommentar.
 - Gelesen werden die letzten 50 Kommentare; gibt es mehr, steht das in `ticket.md`.
 - Hängt Linear länger als 15 Sekunden, gilt das Ticket als nicht geladen.
 - Was der PR unter „Offen“ nennt, gilt als nicht erledigt, blockiert aber nicht. Ein `Part of` muss nicht alles erledigen.
 - Die Kopfzeile des Berichts sagt, welches Ticket gelesen wurde. Nennt der PR keins, fehlt der Schlüssel oder antwortet Linear nicht, prüft der Prüfer nur gegen die PR-Beschreibung und schreibt das dort hin.
-- Die Routine ändert die Beschreibung eines Tickets nicht (`docs/routine-tickets.md`), damit sie sich die Anforderung nicht nachträglich passend schreibt.
+- Wer ein Ticket umsetzt, ändert dessen Beschreibung nicht, damit sich keine Sitzung die Anforderung nachträglich passend schreibt.
 
 ### Runden
 
 - Jeder neue Kopf-Commit, dessen CI grün ist, bekommt eine Prüfung. Der Prüfer sieht seine früheren Berichte und das, was sich seitdem geändert hat. Er meldet behobene Befunde und wiederholt keine alten.
 - Ein schon geprüfter Commit wird nicht noch einmal geprüft.
-- **Nach drei Prüfungen mit blockierenden Befunden** setzt der Prüfer das Label `needs-human` und läuft für diesen PR nicht mehr. Jeder Prüfer zählt für sich. Prüfungen ohne blockierenden Befund zählen nicht mit. Die Routine bessert dann nicht mehr nach. Lucas entscheidet: Ansatz ändern, PR schließen oder freigeben (`/freigabe` je Commit). Das Label zu entfernen hebt das Limit nicht auf; der Zähler steht in den Check Runs.
+- **Nach drei Prüfungen mit blockierenden Befunden** setzt der Prüfer das Label `needs-human` und läuft für diesen PR nicht mehr. Jeder Prüfer zählt für sich. Prüfungen ohne blockierenden Befund zählen nicht mit. Sitzungen bessern dann nicht mehr von sich aus nach. Lucas entscheidet: Ansatz ändern, PR schließen oder freigeben (`/freigabe` je Commit). Das Label zu entfernen hebt das Limit nicht auf; der Zähler steht in den Check Runs.
 - Den Stand der Runden speichert der Prüfer in seinen Check Runs (`external_id`, Bericht im Text). Die kann nur die App schreiben. Kommentare dagegen kann das Konto `dolli17` bearbeiten, also auch jede Claude-Sitzung; deshalb zählen sie nicht. Ein Force-Push, der alte Commits aus dem PR entfernt, setzt den Zähler zurück; Sitzungen pushen deshalb nicht mit Gewalt.
 
 ### Freigabe durch Lucas
@@ -70,7 +70,7 @@ Was Claude-Sitzungen über den GitHub-Proxy oder das MCP schreiben, trägt bei G
 
 ### Rote Pfade
 
-Stehen in `scripts/pruefung/risiko.mjs`: `.github/`, `.claude/`, `scripts/claude/`, `scripts/pruefung/`, CI-Skripte, `deploy/`, alle `CLAUDE.md`, `CONTRIBUTING.md`, `.mcp.json`, `skills-lock.json`, das `package.json` der Wurzel, `docs/routine-tickets.md`, `docs/pruefung.md`, `supabase/config.toml`, `member-login`, Middleware und Sicherheit im Web. Damit kann kein Agent seine eigenen Prüfer, seine Regeln, den Deploy oder die Anmeldung ändern, ohne dass Lucas zustimmt. Bei roten Pfaden bleiben beide Checks rot, bis die Freigabe da ist; eine Freigabe gilt für beide.
+Stehen in `scripts/pruefung/risiko.mjs`: `.github/`, `.claude/`, `scripts/claude/`, `scripts/pruefung/`, CI-Skripte, `deploy/`, alle `CLAUDE.md`, `CONTRIBUTING.md`, `.mcp.json`, `skills-lock.json`, das `package.json` der Wurzel, `docs/pruefung.md`, `supabase/config.toml`, `member-login`, Middleware und Sicherheit im Web. Damit kann kein Agent seine eigenen Prüfer, seine Regeln, den Deploy oder die Anmeldung ändern, ohne dass Lucas zustimmt. Bei roten Pfaden bleiben beide Checks rot, bis die Freigabe da ist; eine Freigabe gilt für beide.
 
 Migrationen und Abhängigkeiten (Lockfiles) sind seit dem 13.12.2026 gelb. `main` ist Dev mit Testdaten, und nach Prod kommt beides erst mit dem Release. Der Preis: Eine schlechte Migration auf `main` lässt sich nur mit einer Folge-Migration korrigieren.
 
@@ -98,7 +98,7 @@ Migrationen und Abhängigkeiten (Lockfiles) sind seit dem 13.12.2026 gelb. `main
 2. **Neuer Schlüssel:** Der bisherige Schlüssel lag in der Cloud-Umgebung und war für jede Sitzung lesbar. Mit ihm ließe sich der Check als die App setzen. In den Einstellungen der App einen neuen Private Key erzeugen, den alten dort löschen, und `TCM_ROUTINE_APP_ID` und `TCM_ROUTINE_APP_KEY_B64` aus der Cloud-Umgebung „Default“ entfernen.
 3. **Secrets und Variablen** (Repo → Settings → Secrets and variables → Actions):
    - Secret `PRUEFER_APP_KEY`: der **neue** private Schlüssel der App (PEM, ganzer Inhalt).
-   - Secret `CLAUDE_CODE_OAUTH_TOKEN`: aus `claude setup-token` auf dem Mac. Läuft über das persönliche Abo; Prüfer und Routine teilen sich das Kontingent.
+   - Secret `CLAUDE_CODE_OAUTH_TOKEN`: aus `claude setup-token` auf dem Mac. Läuft über das persönliche Abo; Prüfer und Sitzungen teilen sich das Kontingent.
    - Variable `PRUEFER_APP_ID`: `6022947`.
    - Secret `LINEAR_API_KEY`: ein persönlicher API-Schlüssel aus Linear (Settings → Account → Security & access → Personal API keys) mit **nur Leserechten** („Read“) und, wenn angeboten, nur für das Team `TCM`. Ohne ihn prüft der Prüfer ohne Ticket.
    - Secret `GEMINI_API_KEY`: ein Schlüssel aus Google AI Studio für die Gemini API. Solange er fehlt, läuft der Prüfer Gemini nicht und setzt keinen Check.
