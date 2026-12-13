@@ -43,7 +43,7 @@ Lokal gibt es die Prüfungen in drei Stufen:
 
 `verify` und `e2e` sind Pflicht-Checks, `android` und `ios` (noch) nicht: Ein roter Lauf dort ist sichtbar, sperrt den Merge aber nicht.
 
-Nach der grünen CI prüfen zwei KI-Prüfer den PR (`docs/pruefung.md`), Checks `pruefung` und `pruefung-gemini`. Beide sind Pflicht. Mit eingeschaltetem Auto-Merge (`gh pr merge <n> --auto --squash`) mergt GitHub den PR, sobald alle Pflicht-Checks grün sind. Bei roten Pfaden bleiben die Checks der Prüfer rot, bis Lucas mit `/freigabe <sha>` freigibt.
+Nach der grünen CI prüfen zwei KI-Prüfer den PR (`docs/pruefung.md`), Checks `pruefung` und `pruefung-gemini`. Pflicht ist nur `pruefung`; `pruefung-gemini` ist eine zweite Meinung, die den Merge nicht sperrt. Mit eingeschaltetem Auto-Merge (`gh pr merge <n> --auto --squash`) mergt GitHub den PR, sobald alle Pflicht-Checks grün sind. Bei roten Pfaden bleiben die Checks der Prüfer rot, bis Lucas mit `/freigabe <sha>` freigibt.
 
 Nur gegen den lokalen Stack, nie gegen Dev oder Prod: `apps/web/playwright.config.ts` bricht vor dem ersten Test ab, wenn `NEXT_PUBLIC_SUPABASE_URL`, `E2E_BASE_URL` oder `SUPABASE_FUNCTIONS_URL` nicht auf `127.0.0.1`/`localhost` zeigen. Werte kommen aus `apps/web/.env.local`, exportierte Shell-Variablen haben aber Vorrang. `scripts/e2e.sh` (Build, Server neu starten, Playwright) lädt deshalb nur `apps/web/.env.local`, nie die Root-`.env`, und bricht ebenfalls ab, wenn die URL nicht lokal ist oder der Stack nicht antwortet.
 
@@ -113,7 +113,7 @@ Ein Hotfix möglichst **ohne Migration**. Braucht er doch eine und liegen auf `m
 ### GitHub (Repo `dolli17/TCMApp`)
 
 - **Merge-Optionen:** Squash und Merge-Commit an, Rebase aus. Squash-Titel aus dem PR-Titel. Head-Branches nach dem Merge automatisch löschen. „Allow auto-merge“ an.
-- **Ruleset `main`:** PR Pflicht (0 Approvals), Status-Checks `verify` und `e2e` (Quelle GitHub Actions) sowie `pruefung` und `pruefung-gemini` (Quelle App `tcm-pruefer`) Pflicht, erlaubte Merge-Arten Squash und Merge (Merge nur für Hotfix-Rückführungen), kein Force-Push, kein Löschen, kein Bypass.
+- **Ruleset `main`:** PR Pflicht (0 Approvals), Status-Checks `verify` und `e2e` (Quelle GitHub Actions) sowie `pruefung` (Quelle App `tcm-pruefer`) Pflicht, erlaubte Merge-Arten Squash und Merge (Merge nur für Hotfix-Rückführungen), kein Force-Push, kein Löschen, kein Bypass.
 - **Ruleset `production`:** PR Pflicht, Checks `verify`, `e2e` und `release-check` Pflicht, nur Merge-Commit, kein Force-Push, kein Löschen, kein Bypass.
 - **Ruleset Tags `v*`:** Löschen und Ändern verboten.
 - **Environment `dev`:** Deploy-Branches `main` und Tags `v*`.

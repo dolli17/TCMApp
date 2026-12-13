@@ -1,6 +1,6 @@
 # Prüfung von Pull Requests
 
-Stand 13.12.2026. Jeder PR nach `main` bekommt nach der grünen CI zwei unabhängige Prüfungen mit verschiedenen Modellen: Claude (Check `pruefung`) und Gemini (Check `pruefung-gemini`), beide auf dem Kopf-Commit. Sind beide im Ruleset Pflicht, geht ohne zweimal „success“ kein Merge. Mit eingeschaltetem Auto-Merge mergt GitHub den PR dann von selbst; Lucas sieht nur noch die roten PRs (Leitplanken, Migrationen, Features, große PRs) und die Fälle, in denen ein Prüfer nach drei Runden nicht weiterkommt.
+Stand 13.12.2026. Jeder PR nach `main` bekommt nach der grünen CI zwei unabhängige Prüfungen mit verschiedenen Modellen: Claude (Check `pruefung`) und Gemini (Check `pruefung-gemini`), beide auf dem Kopf-Commit. Pflicht im Ruleset ist nur `pruefung`: Ohne „success“ von Claude geht kein Merge. `pruefung-gemini` ist eine zweite Meinung und keine Pflicht (Entscheidung vom 13.12.2026), weil die API von Gemini zeitweise ausfallen kann und dann jeden PR sperren würde. Mit eingeschaltetem Auto-Merge mergt GitHub den PR von selbst; Lucas sieht nur noch die roten PRs (Leitplanken, Migrationen, Features, große PRs) und die Fälle, in denen ein Prüfer nach drei Runden nicht weiterkommt.
 
 ## Warum so
 
@@ -26,7 +26,7 @@ Die Schritte laufen zweimal nebeneinander, einmal je Prüfer (Matrix im Workflow
 
 ### Auto-Merge
 
-Die Sitzung, die den PR öffnet, schaltet den Auto-Merge ein (`gh pr merge <n> --auto --squash`). GitHub mergt, sobald alle Pflicht-Checks grün sind: `verify`, `e2e`, `pruefung`, `pruefung-gemini`. Ein Merge nach `main` deployt nach Dev. Nach Prod kommt nichts ohne den Release-PR und die Freigabe im Environment `production`.
+Die Sitzung, die den PR öffnet, schaltet den Auto-Merge ein (`gh pr merge <n> --auto --squash`). GitHub mergt, sobald alle Pflicht-Checks grün sind: `verify`, `e2e`, `pruefung`. Auf `pruefung-gemini` wartet GitHub nicht: Ein blockierender Befund von Gemini hält den Merge technisch nicht auf. Die Sitzung liest den Bericht von Gemini trotzdem und beantwortet seine Befunde (`CLAUDE.md`, „Fertig heißt“). Ein Merge nach `main` deployt nach Dev. Nach Prod kommt nichts ohne den Release-PR und die Freigabe im Environment `production`.
 
 Die Prüfung startet, wenn die CI für einen PR grün endet, wenn ein Entwurf auf „bereit“ gesetzt wird, bei `/freigabe …` und von Hand („Run workflow“ mit der PR-Nummer). Entwürfe, PRs aus Forks und PRs nach `production` prüft sie nicht; sie bekommen keinen Check.
 
@@ -110,7 +110,7 @@ Reine Doku bleibt grün, auch auf einem Feature-Branch. Abhängigkeiten (Lockfil
    - Secret `GEMINI_API_KEY`: ein Schlüssel aus Google AI Studio für die Gemini API. Solange er fehlt, läuft der Prüfer Gemini nicht und setzt keinen Check.
    - optional Variable `PRUEFER_MODELL` (Standard `claude-opus-5-5`), `PRUEFER_GEMINI_MODELL` (Standard `gemini-4-neon`) und `PRUEFUNG_FREIGEBER` (Standard `dolli17`).
 4. **Schattenbetrieb:** Nach dem Merge läuft die Prüfung auf jedem PR, ist aber noch keine Pflicht. Zwei Wochen beobachten: Stimmen die Befunde, wie oft blockiert sie zu Unrecht, wie viele Runden?
-5. **Pflicht:** Im Ruleset für `main` unter „Require status checks to pass“ die Checks `pruefung` und `pruefung-gemini` hinzufügen, als Quelle die App `tcm-pruefer`. Nur diese App kann sie dann setzen. Erst danach in den Einstellungen des Repos „Allow auto-merge“ einschalten: Ohne die Pflicht-Checks würde der Auto-Merge schon nach `verify` und `e2e` mergen, bevor ein Prüfer gelesen hat.
+5. **Pflicht:** Im Ruleset für `main` unter „Require status checks to pass“ den Check `pruefung` hinzufügen, als Quelle die App `tcm-pruefer`. Nur diese App kann ihn dann setzen. `pruefung-gemini` bleibt freiwillig. Erst danach in den Einstellungen des Repos „Allow auto-merge“ einschalten: Ohne den Pflicht-Check würde der Auto-Merge schon nach `verify` und `e2e` mergen, bevor ein Prüfer gelesen hat.
 
 ## Kosten
 
