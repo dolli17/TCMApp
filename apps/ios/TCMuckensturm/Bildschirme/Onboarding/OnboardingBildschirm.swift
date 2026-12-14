@@ -70,14 +70,6 @@ struct OnboardingBildschirm: View {
             }
         }
         .task { await erstesLaden() }
-        // Der Umschalter hat gewechselt: das Onboarding der anderen Person von vorn.
-        .onChange(of: sitzung.handeln.wechsel) { _, _ in
-            schritt = nil
-            freigeschaltet = false
-            feiern = false
-            hinweis = nil
-            Task { await erstesLaden() }
-        }
     }
 
     // MARK: - Der Assistent
@@ -105,7 +97,6 @@ struct OnboardingBildschirm: View {
             fortschritt: OnboardingLogik.fortschritt(schritte, index: index)
         ) {
             Section {
-                HandelnHinweis().listRowBackground(Color.clear)
                 Text(OnboardingLogik.einleitung(aktuell, minderjaehrig: zustand.minderjaehrig))
                     .foregroundStyle(Farbe.ink2)
                     .fixedSize(horizontal: false, vertical: true)

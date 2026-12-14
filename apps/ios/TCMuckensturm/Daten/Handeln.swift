@@ -110,6 +110,18 @@ final class Handeln {
         self.ueberall = ueberall
     }
 
+    /**
+     * Fest fuer eine Person, ohne Speicher (Konto „Familie“): der Kopf geht an
+     * jeden Aufruf, die Abrechnung mit abrechnungKopf, auch fuer eine Person,
+     * fuer die man nur zahlt. Wie Handeln.fest in Android.
+     */
+    static func fest(_ ich: Ich, _ personId: String) -> Handeln {
+        let h = Handeln(ueberall: true)
+        h.ichSetzen(ich)
+        h.waehlen(personId)
+        return h
+    }
+
     /// Nach dem Laden von ich(): die gemerkte Wahl dazuholen.
     func ichSetzen(_ neu: Ich?) {
         ich = neu

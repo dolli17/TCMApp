@@ -5,9 +5,10 @@
  * fest, welcher Bildschirm zu sehen ist (StartLogik). An- und Abmelden laufen
  * nur hier durch - so gibt es fuer beides genau eine Stelle.
  *
- * Dazu der Umschalter "Für wen?" (Handeln): die Sitzung laedt ich(), gibt
- * die Antwort an Handeln weiter und reicht jedem Bereich ein Rpc mit der
- * aktuellen Wahl (`rpc`). Widgets und Push nehmen `rpcOhneWahl`.
+ * Dazu Handeln: die Sitzung laedt ich() und gibt die Antwort weiter. Einen
+ * Umschalter gibt es nicht mehr (Entscheidung 13.12.2026): fuer wen
+ * gehandelt wird, waehlt die Aktion selbst („Buchen für“, „Für“ im Verein,
+ * Konto „Familie“). `rpc` laeuft deshalb ohne Kopf, wie `rpcOhneWahl`.
  *
  * Dazu der Link aus der E-Mail (Einladung, Passwort vergessen): Solange einer
  * offen ist, liegt "Passwort festlegen" ueber der Weiche (PasswortAblauf).
@@ -48,11 +49,13 @@ final class Sitzung {
     init(umgebung: Umgebung, client: SupabaseClient? = nil) {
         self.umgebung = umgebung
         self.client = client ?? SupabaseVerbindung.client(fuer: umgebung)
-        self.handeln = Handeln(speicher: client == nil ? HandelnUserDefaults() : nil)
+        self.handeln = Handeln()
+        // Eine frueher im Umschalter gemerkte Wahl einmal loeschen; sie wirkt nie wieder (wie Android).
+        if client == nil { HandelnUserDefaults().schreiben(nil) }
         handeln.ichNeuLaden = { [weak self] in _ = await self?.ladeIch() }
     }
 
-    /// Aufrufe mit dem Kopf der gewaehlten Person.
+    /// Aufrufe der Sitzung; ohne Umschalter ohne Kopf (die Wahl bleibt leer).
     var rpc: Rpc { Rpc(client: client, wahl: handeln.stand) }
 
     /// Aufrufe immer fuer die angemeldete Person (Widgets, Push, Startseite: eigene Werte).
@@ -153,7 +156,6 @@ final class Sitzung {
         // Erst das Geraet abmelden, solange die Sitzung noch gilt - sonst bekommt es
         // weiter die Nachrichten des Vorbesitzers (wie meldeGeraetAb in push.ts).
         _ = await PushZentrale.shared.abmelden(Pushdaten(client: client))
-        // Die Wahl im Umschalter gilt nur fuer dieses Konto.
         handeln.abmelden()
         // signOut entfernt die Sitzung zuerst lokal und meldet dann den Server;
         // faellt der aus (kein Netz), ist man trotzdem abgemeldet.

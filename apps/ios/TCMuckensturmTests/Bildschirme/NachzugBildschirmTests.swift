@@ -11,6 +11,8 @@ import XCTest
 final class NachzugBildschirmTests: BildschirmTestfall {
     private let eva = "00000000-0000-4000-a000-000000000007"
     private let kai = "00000000-0000-4000-a000-000000000008"
+    /// Seit Konto „Familie“: Kais Seite statt des Umschalters.
+    @MainActor private var kaisSeite = false
 
     /// Eva (ich-eltern) mit Kai und Lina; optional schon fuer Kai gewaehlt. Das Profil passt zur gewaehlten Person.
     @MainActor
@@ -26,15 +28,16 @@ final class NachzugBildschirmTests: BildschirmTestfall {
         })
         let s = a.sitzung()
         await s.ladeIch()
-        if fuerKai { s.handeln.waehlen(kai) }
+        kaisSeite = fuerKai
         return s
     }
 
     @MainActor
     private func konto(_ s: Sitzung, pfad: [KontoZiel] = []) -> some View {
         let zustand = KontoZustand()
-        zustand.pfad = pfad
-        return KontoBildschirm().environment(zustand).environment(s)
+        if !kaisSeite { zustand.pfad = pfad }
+        let familie = kaisSeite ? FamilienLogik.eintraege(s.handeln.ich).first { $0.id == kai } : nil
+        return KontoBildschirm(familie: familie, pfad: kaisSeite ? pfad : []).environment(zustand).environment(s)
     }
 
     private func kopf(_ a: Attrappe, _ rpc: String) -> String? {
@@ -47,7 +50,7 @@ final class NachzugBildschirmTests: BildschirmTestfall {
         let a = Attrappe()
         let s = try await sitzung(a, fuerKai: true)
         await pruefe("nachzug-konto-kai-pausieren", erwartet: [
-            "Du handelst für Kai", KontoLogik.pausierenTitel,
+            "‹ Mein Konto", KontoLogik.pausierenTitel,
             "Solange der Zugang pausiert ist, kann sich Kai nicht anmelden.",
         ]) { konto(s) }
     }
@@ -64,7 +67,7 @@ final class NachzugBildschirmTests: BildschirmTestfall {
     func testKontoKaiOhneZugang() async throws {
         let a = Attrappe()
         let s = try await sitzung(a, fuerKai: true, zugang: false)
-        await pruefe("nachzug-konto-kai-ohne-zugang", schemata: [.hell], erwartet: ["Du handelst für Kai", "Meine Daten"], nicht: [KontoLogik.pausierenTitel]) {
+        await pruefe("nachzug-konto-kai-ohne-zugang", schemata: [.hell], erwartet: ["‹ Mein Konto", "Meine Daten"], nicht: [KontoLogik.pausierenTitel]) {
             konto(s)
         }
     }

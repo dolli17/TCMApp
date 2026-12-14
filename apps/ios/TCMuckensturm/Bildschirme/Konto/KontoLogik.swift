@@ -69,6 +69,39 @@ struct Statusmarke: Equatable, Sendable {
     let ton: Ton
 }
 
+/// Eine Zeile unter „Familie“ (Konto „Familie“, Entscheidung 13.12.2026).
+struct FamilienEintrag: Equatable, Hashable, Identifiable, Sendable {
+    let id: String
+    let vorname: String
+    let name: String
+    let nurAbrechnung: Bool
+}
+
+/// Konto „Familie“: wer dort steht und wie (wie FamilienLogik in Android und app/konto/page.tsx im Web).
+enum FamilienLogik {
+    /// Jede vertretene Person und jede, fuer die man zahlt; ohne einen selbst.
+    static func eintraege(_ ich: Ich?) -> [FamilienEintrag] {
+        guard let ich else { return [] }
+        return IchLogik.abrechnungsPersonen(ich)
+            .filter { $0.id != ich.person?.id }
+            .map {
+                FamilienEintrag(
+                    id: $0.id, vorname: $0.vorname,
+                    name: "\($0.vorname) \($0.nachname)".trimmingCharacters(in: .whitespaces),
+                    nurAbrechnung: $0.art == "zahler"
+                )
+            }
+    }
+
+    static let titel = "Familie"
+    static let nurAbrechnung = "Nur Abrechnung"
+    static let zurueck = "Mein Konto"
+    /// Oben auf der Seite: „Konto von Kai“, fuer eine Person, fuer die man nur zahlt, „Abrechnung von Pia“.
+    static func seitenTitel(_ e: FamilienEintrag) -> String {
+        e.nurAbrechnung ? "Abrechnung von \(e.vorname)" : "Konto von \(e.vorname)"
+    }
+}
+
 enum KontoLogik {
     // MARK: - Profilkopf
 
