@@ -37,6 +37,8 @@ done
 if [ ! -x /home/tcm-gemini/.local/bin/agy ]; then
   sudo -u tcm-gemini -H bash -c 'curl -fsSL https://antigravity.google/cli/install.sh | bash'
 fi
+# Getestet ist das Verhalten mit 1.5.28 und 1.5.30 (docs/pruefung.md, „Pflege“).
+echo "agy: $(sudo -u tcm-gemini -H env AGY_CLI_DISABLE_AUTO_UPDATE=true /home/tcm-gemini/.local/bin/agy --version)"
 
 # --- Aufruf über sudo ------------------------------------------------------------
 install -o root -g root -m 0755 "$HIER/pruefer-gemini.sh" /usr/local/bin/pruefer-gemini
@@ -49,19 +51,24 @@ visudo -cf /etc/sudoers.d/tcm-pruefer-gemini >/dev/null
 
 # --- GitHub-Runner ---------------------------------------------------------------
 R=/home/tcm-runner/actions-runner
-if [ ! -f "$R/.runner" ]; then
-  [ -n "$TOKEN" ] || { echo "Registrierungs-Token fehlt (siehe Kopf der Datei)." >&2; exit 1; }
+if [ ! -x "$R/config.sh" ]; then
   sudo -u tcm-runner -H bash -s <<EOF
 set -euo pipefail
 mkdir -p "$R" && cd "$R"
 curl -fsSLo runner.tar.gz https://github.com/actions/runner/releases/download/v$RUNNER_VERSION/actions-runner-linux-x64-$RUNNER_VERSION.tar.gz
 echo "$RUNNER_SHA  runner.tar.gz" | sha256sum -c -
 tar xzf runner.tar.gz && rm runner.tar.gz
-./config.sh --unattended --url $REPO_URL --token "$TOKEN" --name tcm-dev-gemini --labels $LABEL --no-default-labels --work _work --replace
 EOF
-  "$R/bin/installdependencies.sh" >/dev/null
 fi
-if ! systemctl list-unit-files | grep -q '^actions.runner.dolli17-TCMApp'; then
+# Vor config.sh: Der Runner braucht etwa libicu, sonst startet config.sh nicht.
+# Meldungen zu fehlenden libicu-Fassungen sind harmlos, wenn eine andere da ist.
+"$R/bin/installdependencies.sh" >/dev/null || true
+if [ ! -f "$R/.runner" ]; then
+  [ -n "$TOKEN" ] || { echo "Registrierungs-Token fehlt (siehe Kopf der Datei)." >&2; exit 1; }
+  sudo -u tcm-runner -H bash -c "cd '$R' && ./config.sh --unattended --url $REPO_URL --token '$TOKEN' --name tcm-dev-gemini --labels $LABEL --no-default-labels --work _work --replace"
+fi
+# svc.sh legt .service an; daran erkennt ein zweiter Lauf den Dienst.
+if [ ! -f "$R/.service" ]; then
   (cd "$R" && ./svc.sh install tcm-runner && ./svc.sh start)
 fi
 

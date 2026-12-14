@@ -27,14 +27,18 @@
  *   FREIGEBER       Konto, dessen `/freigabe <sha>` zählt (Standard dolli17)
  *   PRUEFER_MODELL  Modell des Prüfers (Standard claude-opus-5-5 bzw. gemini-4-neon-high)
  *   CLAUDE_CODE_OAUTH_TOKEN   geht nur an den Claude-Prozess
- *   Gemini braucht keinen Schlüssel: Es läuft auf dem Entwicklungsserver mit
- *   der Anmeldung von agy (Abo von Lucas), über sudo als Nutzer tcm-gemini
- *   (pruefer-gemini.sh). Ist agy nicht erreichbar, wird der Check "neutral".
+ *   PHASE           leer für Claude; für Gemini "vorbereiten" oder "abschliessen".
+ *                   Dazwischen urteilt Gemini auf dem Entwicklungsserver mit
+ *                   der Anmeldung von agy (Abo von Lucas), ohne Secrets
+ *                   (pruefer-gemini.sh). Ist agy nicht erreichbar, wird der
+ *                   Check "neutral".
+ *   AUFTRAG_ORDNER, META_DATEI   Ansicht für Gemini und Stand für den letzten Job
+ *   URTEIL_ORDNER   Ausgabe von agy (ausgabe.json, status.txt, fehler.txt)
  *   TROCKEN=1       nichts schreiben, nur ausgeben (zum Ausprobieren)
  */
 
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import process from "node:process";
@@ -56,6 +60,13 @@ const CHECK_NAME = PRUEFER[WER].check;
 const NAME = PRUEFER[WER].name;
 const MODELL = env.PRUEFER_MODELL || PRUEFER[WER].modell;
 const TROCKEN = env.TROCKEN === "1";
+// Claude läuft in einem Job (PHASE leer). Gemini in drei: vorbereiten und
+// abschliessen auf Runnern von GitHub, dazwischen urteilen auf dem
+// Entwicklungsserver ohne Secrets (.github/workflows/pruefung.yml).
+const PHASE = env.PHASE || "";
+if (WER === "gemini" ? !["vorbereiten", "abschliessen"].includes(PHASE) : PHASE !== "") {
+  throw new Error(`PHASE „${PHASE}“ passt nicht zum Prüfer ${WER}.`);
+}
 const APP_SLUG = env.APP_SLUG || "tcm-pruefer";
 const CI_PFAD = ".github/workflows/ci.yml";
 const GEHEIM = [env.GH_TOKEN, env.CLAUDE_CODE_OAUTH_TOKEN, env.LINEAR_API_KEY];
@@ -287,37 +298,21 @@ function frageClaude({ ort, auftrag }) {
 /** Darf diese Datei in die Ansicht für Gemini? (ablauf.mjs, fuerGeminiSichtbar) */
 const fuerGemini = (pfad) => fuerGeminiSichtbar(basename(pfad), { symlink: lstatSync(pfad).isSymbolicLink() });
 
-/** Nutzer mit der Anmeldung von agy; der Runner darf nur pruefer-gemini als dieser Nutzer starten. */
-const GEMINI_NUTZER = "tcm-gemini";
-
-function frageGemini({ ort, auftrag }) {
-  // Eine bereinigte Kopie, die der Nutzer tcm-gemini lesen, aber nicht
-  // beschreiben kann. Der Runner läuft als anderer Nutzer: Was agy startet,
-  // kommt nicht an das Token der App in der Umgebung dieses Prozesses.
-  const ansicht = mkdtempSync("/tmp/pruefung-gemini-");
-  try {
-    for (const name of readdirSync(ort)) {
-      const quelle = join(ort, name);
-      if (fuerGemini(quelle)) cpSync(quelle, join(ansicht, name), { recursive: true, filter: fuerGemini });
-    }
-    cpSync(join(HIER, "urteil.schema.json"), join(ansicht, "urteil.schema.json"));
-    chmodSync(ansicht, 0o755);
-    const lauf = spawnSync("sudo", ["-n", "-u", GEMINI_NUTZER, "/usr/local/bin/pruefer-gemini", ansicht, MODELL], {
-      input: `${auftrag}\n\n## Hinweis zu \`pr/\`\n\nIn \`pr/\` fehlen für dich Symlinks und Agenten-Konfiguration (\`.agents/\`, \`.gemini/\`, \`AGENTS.md\`, \`GEMINI.md\`, \`mcp_config.json\`, \`hooks.json\`, \`plugin.json\`, \`plugins.json\`, \`skills.json\`). Das ist Absicht und kein Befund; Änderungen daran stehen in \`diff.patch\`.\n`,
-      env: { PATH: env.PATH ?? "/usr/bin:/bin", LANG: "C.UTF-8" },
-      encoding: "utf8", maxBuffer: 64 * 1024 * 1024, timeout: 25 * 60 * 1000,
-    });
-    // sudo fehlt, Zeitlimit oder Abbruch: der Prüfer war nicht erreichbar.
-    if (lauf.error) throw new Ausfall(`agy ließ sich nicht ausführen: ${lauf.error.message}`);
-    // Einen Fehler meldet agy als JSON mit "status": "ERROR" auf stdout.
-    if (!lauf.stdout.includes("{")) throw new Ausfall(`agy endete mit ${lauf.status}: ${lauf.stderr.slice(0, 500)}`);
-    return leseUrteilGemini(lauf.stdout, { status: lauf.status });
-  } finally {
-    rmSync(ansicht, { recursive: true, force: true });
+/**
+ * Die Ansicht für Gemini: eine bereinigte Kopie des Arbeitsverzeichnisses mit
+ * Auftrag und Schema. Sie geht als Artefakt an den Job auf dem
+ * Entwicklungsserver; dort prüft pruefer-gemini.sh sie noch einmal.
+ */
+function schreibeAnsicht({ ort, auftrag }, ziel) {
+  if (!ziel) throw new Error("AUFTRAG_ORDNER fehlt.");
+  mkdirSync(ziel, { recursive: true });
+  for (const name of readdirSync(ort)) {
+    const quelle = join(ort, name);
+    if (fuerGemini(quelle)) cpSync(quelle, join(ziel, name), { recursive: true, filter: fuerGemini });
   }
+  cpSync(join(HIER, "urteil.schema.json"), join(ziel, "urteil.schema.json"));
+  writeFileSync(join(ziel, "auftrag.txt"), `${auftrag}\n\n## Hinweis zu \`pr/\`\n\nIn \`pr/\` fehlen für dich Symlinks und Agenten-Konfiguration (\`.agents/\`, \`.gemini/\`, \`AGENTS.md\`, \`GEMINI.md\`, \`mcp_config.json\`, \`hooks.json\`, \`plugin.json\`, \`plugins.json\`, \`skills.json\`). Das ist Absicht und kein Befund; Änderungen daran stehen in \`diff.patch\`.\n`);
 }
-
-const fragePruefer = WER === "gemini" ? frageGemini : frageClaude;
 
 // --- 5. Bericht -----------------------------------------------------------------
 
@@ -387,10 +382,98 @@ async function checkRunsDesPrs(pr) {
 
 let laufenderCheck = null;
 
+/** Schließt den Check ab (mit Bericht, Anmerkungen und Kennung der Runde). */
+const checkSchliesser = (checkId) => (conclusion, titel, summary, { text, annotations = [], externalId } = {}) =>
+  schreibe("PATCH", `repos/${REPO}/check-runs/${checkId}`, {
+    status: "completed", conclusion,
+    ...(externalId ? { external_id: externalId } : {}),
+    output: { title: titel, summary: sauber(summary).slice(0, 65000), ...(text ? { text: text.slice(0, 65000) } : {}), annotations },
+  }).then((r) => { laufenderCheck = null; return r; });
+
+/** Ausgabe für den nächsten Job im Workflow (GITHUB_OUTPUT). */
+function ausgabe(werte) {
+  const text = Object.entries(werte).map(([k, v]) => `${k}=${v}\n`).join("");
+  if (env.GITHUB_OUTPUT) writeFileSync(env.GITHUB_OUTPUT, text, { flag: "a" });
+  else log(text.trim());
+}
+
+/** Kein KI-Lauf nötig: grün, Freigabe, schon geprüft, Rundenlimit, rot ohne Freigabe. */
+async function ohnePruefung({ pr, sha, risiko, plan, freigabe, kommentare }, abschliessen) {
+  const ergebnis = abschluss({ stufe: risiko.stufe, ...plan });
+  const text = plan.aktion === "freigegeben"
+    ? `Freigabe von ${FREIGEBER}: ${freigabe.html_url}`
+    : plan.aktion === "wiederverwenden"
+      ? `Dieser Commit wurde in Prüfung ${plan.runde} schon geprüft.`
+      : plan.aktion === "needs-human"
+        ? `Der Prüfer ${NAME} läuft nach ${MAX_RUNDEN} Runden mit blockierenden Befunden nicht mehr. Freigeben kann nur ${FREIGEBER} mit einem neuen Kommentar \`/freigabe ${sha.slice(0, 7)}\`.`
+        : risiko.gruende.join("\n");
+  // Das Label gibt es einmal, den Kommentar je Prüfer: Sonst sähe Lucas
+  // nur den Grund des Prüfers, der zuerst am Limit war.
+  if (ergebnis.mensch) {
+    const kopf = `## Prüfung (${NAME}): ${ergebnis.titel}`;
+    if (!pr.labels.some((l) => l.name === LABEL_MENSCH)) await schreibe("POST", `repos/${REPO}/issues/${pr.number}/labels`, { labels: [LABEL_MENSCH] });
+    if (!kommentare.some((k) => k.body?.startsWith(kopf))) {
+      await schreibe("POST", `repos/${REPO}/issues/${pr.number}/comments`, { body: `${kopf}\n\n${text}` });
+    }
+  }
+  await abschliessen(ergebnis.conclusion, ergebnis.titel, text);
+  log(`Ergebnis: ${ergebnis.conclusion} (${ergebnis.titel})`);
+}
+
+/** Urteil des KI-Prüfers veröffentlichen: Check mit Kennung, Kommentar, ggf. Label. */
+async function veroeffentliche({ pr, sha, risiko, plan, urteil, ticket, dateien }, abschliessen) {
+  const blockierend = zaehleBlockierend(urteil);
+  const ergebnis = abschluss({ stufe: risiko.stufe, aktion: "pruefen", blockierend, blockiert: plan.blockiert });
+  const text = bericht({ pr, risiko, plan, urteil, ergebnis, ticket });
+
+  // Ist inzwischen ein neuer Commit da, gilt dieser Bericht nicht mehr.
+  const { daten: jetzt } = await gh("GET", `repos/${REPO}/pulls/${pr.number}`);
+  if (jetzt.head.sha !== sha) {
+    await abschliessen("cancelled", "Neuer Commit, Prüfung verworfen", `Inzwischen ist ${jetzt.head.sha} der Kopf.`);
+    return log("Neuer Commit während der Prüfung; Bericht verworfen.");
+  }
+
+  // Zuerst der Check: Er trägt den Stand der Runde (external_id), den nur
+  // die App schreiben kann. Der Kommentar ist nur zum Lesen.
+  await abschliessen(ergebnis.conclusion, ergebnis.titel, urteil.zusammenfassung, {
+    text, annotations: anmerkungen(urteil, dateien), externalId: kennung({ runde: plan.runde, blockierend }),
+  });
+  await schreibe("POST", `repos/${REPO}/issues/${pr.number}/comments`, { body: text });
+  if (ergebnis.mensch && !jetzt.labels.some((l) => l.name === LABEL_MENSCH)) {
+    await schreibe("POST", `repos/${REPO}/issues/${pr.number}/labels`, { labels: [LABEL_MENSCH] });
+  }
+  log(`Ergebnis: ${ergebnis.conclusion} (${ergebnis.titel}), ${urteil.befunde.length} Befunde`);
+}
+
+/**
+ * Kein Urteil. Ausfall von Gemini: keine Sperre, "neutral" gilt im Ruleset
+ * als bestanden und zählt nicht als Runde (keine external_id). Bei roten PRs
+ * hält weiter der Check von Claude bis zur Freigabe. Hat Gemini zuletzt
+ * blockiert, bleibt es beim Fehler (ausfallSperrtNicht).
+ */
+async function ohneUrteil(fehler, runden, abschliessen) {
+  if (laufenderCheck !== null && WER === "gemini" && fehler instanceof Ausfall && ausfallSperrtNicht(runden)) {
+    await abschliessen("neutral", "Gemini nicht erreichbar: übersprungen",
+      `${fehler.message}\n\nDer zweite Prüfer hat diesen Commit nicht geprüft. Das sperrt den Merge nicht. Nachholen: Workflow „Prüfung“ von Hand mit der PR-Nummer.`);
+    log(`Ausfall von Gemini, Check neutral: ${fehler.message}`);
+    return true;
+  }
+  if (laufenderCheck !== null) {
+    await abschliessen("failure", "Prüfer ohne Ergebnis", `${fehler.message}\n\nErneut anstoßen: Workflow „Prüfung“ von Hand mit der PR-Nummer.`)
+      .catch(() => {});
+  }
+  return false;
+}
+
+/**
+ * Ablauf für Claude (PHASE leer) und der erste Teil für Gemini
+ * (PHASE=vorbereiten): Lage lesen, Check anlegen, Auftrag vorbereiten.
+ */
 async function haupt() {
   const pr = await ermittlePr();
   const sha = pr.head.sha;
   log(`PR #${pr.number} (${pr.head.ref}), Commit ${sha}`);
+  if (PHASE === "vorbereiten") ausgabe({ pruefen: "false", modell: MODELL });
   if (!(await ciGruen(sha))) return log("CI für diesen Commit ist nicht grün oder läuft noch; die Prüfung startet, wenn sie grün wird.");
 
   const dateien = await alle(`repos/${REPO}/pulls/${pr.number}/files`);
@@ -406,80 +489,67 @@ async function haupt() {
     output: { title: "Prüfung läuft", summary: `Risiko ${risiko.stufe}, Plan: ${plan.aktion}` },
   });
   laufenderCheck = check.id;
-  const abschliessen = (conclusion, titel, summary, { text, annotations = [], externalId } = {}) =>
-    schreibe("PATCH", `repos/${REPO}/check-runs/${check.id}`, {
-      status: "completed", conclusion,
-      ...(externalId ? { external_id: externalId } : {}),
-      output: { title: titel, summary: sauber(summary).slice(0, 65000), ...(text ? { text: text.slice(0, 65000) } : {}), annotations },
-    }).then((r) => { laufenderCheck = null; return r; });
-  const hatLabel = pr.labels.some((l) => l.name === LABEL_MENSCH);
+  const abschliessen = checkSchliesser(check.id);
 
   try {
-    if (plan.aktion !== "pruefen") {
-      const ergebnis = abschluss({ stufe: risiko.stufe, ...plan });
-      const text = plan.aktion === "freigegeben"
-        ? `Freigabe von ${FREIGEBER}: ${freigabe.html_url}`
-        : plan.aktion === "wiederverwenden"
-          ? `Dieser Commit wurde in Prüfung ${plan.runde} schon geprüft.`
-          : plan.aktion === "needs-human"
-            ? `Der Prüfer ${NAME} läuft nach ${MAX_RUNDEN} Runden mit blockierenden Befunden nicht mehr. Freigeben kann nur ${FREIGEBER} mit einem neuen Kommentar \`/freigabe ${sha.slice(0, 7)}\`.`
-            : risiko.gruende.join("\n");
-      // Das Label gibt es einmal, den Kommentar je Prüfer: Sonst sähe Lucas
-      // nur den Grund des Prüfers, der zuerst am Limit war.
-      if (ergebnis.mensch) {
-        const kopf = `## Prüfung (${NAME}): ${ergebnis.titel}`;
-        if (!hatLabel) await schreibe("POST", `repos/${REPO}/issues/${pr.number}/labels`, { labels: [LABEL_MENSCH] });
-        if (!kommentare.some((k) => k.body?.startsWith(kopf))) {
-          await schreibe("POST", `repos/${REPO}/issues/${pr.number}/comments`, { body: `${kopf}\n\n${text}` });
-        }
-      }
-      await abschliessen(ergebnis.conclusion, ergebnis.titel, text);
-      return log(`Ergebnis: ${ergebnis.conclusion} (${ergebnis.titel})`);
-    }
+    if (plan.aktion !== "pruefen") return await ohnePruefung({ pr, sha, risiko, plan, freigabe, kommentare }, abschliessen);
 
     const ticket = await ladeTickets(pr);
     const vorbereitet = bereiteVor(pr, risiko, runden, ticket);
     let urteil;
     try {
-      urteil = fragePruefer(vorbereitet);
+      if (PHASE === "vorbereiten") {
+        // Gemini urteilt in einem eigenen Job auf dem Entwicklungsserver,
+        // ohne Secrets. Dieser Job gibt ihm nur die Ansicht und den Auftrag;
+        // den Check schließt der Job "abschliessen" (PHASE=abschliessen).
+        schreibeAnsicht(vorbereitet, env.AUFTRAG_ORDNER);
+        writeFileSync(env.META_DATEI, JSON.stringify({
+          check: check.id, pr: pr.number, sha, risiko, plan, runden: runden.map(({ runde, blockierend }) => ({ runde, blockierend })), ticket: { vermerk: ticket.vermerk },
+        }));
+        ausgabe({ pruefen: "true" });
+        laufenderCheck = null; // bleibt offen für den letzten Job
+        return log("Auftrag für Gemini vorbereitet.");
+      }
+      urteil = frageClaude(vorbereitet);
     } finally {
       raeumeAuf(vorbereitet.ort);
     }
-    const blockierend = zaehleBlockierend(urteil);
-    const ergebnis = abschluss({ stufe: risiko.stufe, aktion: "pruefen", blockierend, blockiert: plan.blockiert });
-    const text = bericht({ pr, risiko, plan, urteil, ergebnis, ticket });
-
-    // Ist inzwischen ein neuer Commit da, gilt dieser Bericht nicht mehr.
-    const { daten: jetzt } = await gh("GET", `repos/${REPO}/pulls/${pr.number}`);
-    if (jetzt.head.sha !== sha) {
-      await abschliessen("cancelled", "Neuer Commit, Prüfung verworfen", `Inzwischen ist ${jetzt.head.sha} der Kopf.`);
-      return log("Neuer Commit während der Prüfung; Bericht verworfen.");
-    }
-
-    // Zuerst der Check: Er trägt den Stand der Runde (external_id), den nur
-    // die App schreiben kann. Der Kommentar ist nur zum Lesen.
-    await abschliessen(ergebnis.conclusion, ergebnis.titel, urteil.zusammenfassung, {
-      text, annotations: anmerkungen(urteil, dateien), externalId: kennung({ runde: plan.runde, blockierend }),
-    });
-    await schreibe("POST", `repos/${REPO}/issues/${pr.number}/comments`, { body: text });
-    if (ergebnis.mensch && !hatLabel) await schreibe("POST", `repos/${REPO}/issues/${pr.number}/labels`, { labels: [LABEL_MENSCH] });
-    log(`Ergebnis: ${ergebnis.conclusion} (${ergebnis.titel}), ${urteil.befunde.length} Befunde`);
+    await veroeffentliche({ pr, sha, risiko, plan, urteil, ticket, dateien }, abschliessen);
   } catch (fehler) {
-    // Ausfall von Gemini: kein Urteil, aber auch keine Sperre. "neutral" gilt
-    // im Ruleset als bestanden und zählt nicht als Runde (keine external_id).
-    // Bei roten PRs hält weiter der Check von Claude bis zur Freigabe. Hat
-    // Gemini zuletzt blockiert, bleibt es beim Fehler (ausfallSperrtNicht).
-    if (laufenderCheck !== null && WER === "gemini" && fehler instanceof Ausfall && ausfallSperrtNicht(runden)) {
-      await abschliessen("neutral", "Gemini nicht erreichbar: übersprungen",
-        `${fehler.message}\n\nDer zweite Prüfer hat diesen Commit nicht geprüft. Das sperrt den Merge nicht. Nachholen: Workflow „Prüfung“ von Hand mit der PR-Nummer.`);
-      return log(`Ausfall von Gemini, Check neutral: ${fehler.message}`);
-    }
-    if (laufenderCheck !== null) {
-      await abschliessen("failure", "Prüfer ohne Ergebnis", `${fehler.message}\n\nErneut anstoßen: Workflow „Prüfung“ von Hand mit der PR-Nummer.`)
-        .catch(() => {});
-    }
+    if (await ohneUrteil(fehler, runden, abschliessen)) return;
     throw fehler;
   }
+}
+
+/**
+ * Letzter Teil für Gemini (PHASE=abschliessen): Ausgabe von agy aus dem Job
+ * auf dem Entwicklungsserver lesen und veröffentlichen. Was von dort kommt,
+ * ist nur Eingabe: Der Server hat keine Secrets und kann den Check nicht
+ * selbst setzen, nur ein Urteil liefern (docs/pruefung.md).
+ */
+async function abschliessenNachUrteil() {
+  const meta = JSON.parse(readFileSync(env.META_DATEI, "utf8"));
+  laufenderCheck = meta.check;
+  const abschliessen = checkSchliesser(meta.check);
+  try {
+    const { daten: pr } = await gh("GET", `repos/${REPO}/pulls/${meta.pr}`);
+    const urteil = leseAgyAusgabe(env.URTEIL_ORDNER);
+    const dateien = await alle(`repos/${REPO}/pulls/${pr.number}/files`);
+    await veroeffentliche({ pr, sha: meta.sha, risiko: meta.risiko, plan: meta.plan, urteil, ticket: meta.ticket, dateien }, abschliessen);
+  } catch (fehler) {
+    if (await ohneUrteil(fehler, meta.runden, abschliessen)) return;
+    throw fehler;
+  }
+}
+
+/** Ergebnis des Jobs "urteilen": ausgabe.json (stdout von agy), status.txt, fehler.txt. */
+function leseAgyAusgabe(ordner) {
+  const datei = (name) => (ordner && existsSync(join(ordner, name)) ? readFileSync(join(ordner, name), "utf8") : null);
+  const stdout = datei("ausgabe.json");
+  const status = Number.parseInt(datei("status.txt") ?? "", 10);
+  if (stdout === null || Number.isNaN(status)) throw new Ausfall("Der Runner auf dem Entwicklungsserver lieferte kein Ergebnis (aus, abgebrochen oder nicht eingerichtet).");
+  if (!stdout.includes("{")) throw new Ausfall(`agy endete mit ${status}: ${(datei("fehler.txt") ?? "").slice(0, 500)}`);
+  return leseUrteilGemini(stdout, { status });
 }
 
 // Abbruch (neuer Lauf in derselben Gruppe, Zeitlimit): Check nicht offen lassen.
@@ -491,7 +561,7 @@ process.on("SIGTERM", () => {
   }).catch(() => {}).finally(fertig);
 });
 
-haupt().catch((fehler) => {
+(PHASE === "abschliessen" ? abschliessenNachUrteil() : haupt()).catch((fehler) => {
   if (fehler instanceof Ende) return log(fehler.message);
   process.stderr.write(`${sauber(fehler.stack ?? fehler)}\n`);
   process.exit(1);

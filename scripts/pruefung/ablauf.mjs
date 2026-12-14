@@ -249,7 +249,7 @@ export function ohneGeheimnisse(text, geheimnisse = []) {
     .replace(/\bsk-ant-[A-Za-z0-9_-]{8,}/g, "[entfernt]")
     .replace(/\bAIza[A-Za-z0-9_-]{30,}/g, "[entfernt]")
     // OAuth von Google (Anmeldung von agy): Zugriffs- und Refresh-Token
-    .replace(/\bya29\.[A-Za-z0-9_-]{20,}/g, "[entfernt]")
+    .replace(/\bya29\.[A-Za-z0-9_.-]{19,}[A-Za-z0-9_-]/g, "[entfernt]")
     .replace(/\b1\/\/0[A-Za-z0-9_-]{20,}/g, "[entfernt]")
     .replace(/\b(gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})/g, "[entfernt]");
 }

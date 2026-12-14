@@ -22,7 +22,7 @@ Push auf einen PR
          5. Bericht als Kommentar, Check, ggf. Label needs-human
 ```
 
-Die Schritte laufen zweimal nebeneinander, einmal je Prüfer (Matrix im Workflow): Claude mit Claude Code (`claude-opus-5-5`) auf einem Runner von GitHub und Gemini mit der Antigravity-CLI `agy` (`gemini-4-neon-high`) auf dem Entwicklungsserver (siehe „Gemini auf dem Entwicklungsserver“). Beide bekommen denselben Auftrag und dieselben Dateien, sehen einander nicht, schreiben je einen Bericht und zählen ihre Runden getrennt. Zwei Modelle übersehen selten dasselbe; das ist der Preis dafür, dass kein Mensch mehr jeden PR liest.
+Die Schritte laufen zweimal nebeneinander, einmal je Prüfer: Claude mit Claude Code (`claude-opus-5-5`) in einem Job auf einem Runner von GitHub, Gemini mit der Antigravity-CLI `agy` (`gemini-4-neon-high`) in drei Jobs, deren mittlerer auf dem Entwicklungsserver urteilt (siehe „Gemini auf dem Entwicklungsserver“). Beide bekommen denselben Auftrag und dieselben Dateien, sehen einander nicht, schreiben je einen Bericht und zählen ihre Runden getrennt. Zwei Modelle übersehen selten dasselbe; das ist der Preis dafür, dass kein Mensch mehr jeden PR liest.
 
 ### Auto-Merge
 
@@ -72,7 +72,7 @@ Was Claude-Sitzungen über den GitHub-Proxy oder das MCP schreiben, trägt bei G
 
 Gemini kann zeitweise nicht antworten (Kontingent des Abos, Störung, Zeitlimit, Anmeldung abgelaufen). Damit das nicht jeden PR sperrt, setzt der Prüfer Gemini seinen Check dann auf `neutral` mit dem Titel „Gemini nicht erreichbar: übersprungen“. `neutral` gilt im Ruleset als bestanden und zählt nicht als Runde. Als Ausfall gilt: `sudo` oder `agy` fehlt oder bricht ab, `agy` meldet einen Fehler (`"status": "ERROR"`, auch bei abgelaufener Anmeldung), die Ausgabe ist abgeschnitten oder bei einem Fehler von `agy` leer.
 
-Kein Ausfall ist ein ausgeschalteter Runner: Dann startet der Job gar nicht, es gibt keinen Check, und der PR wartet, bis der Server wieder läuft (GitHub hält den Job bis zu 24 Stunden in der Warteschlange). Läuft der Server länger nicht, gibt Lucas mit `/freigabe` frei; das gilt für beide Prüfer.
+Ein ausgeschalteter Server ist auch ein Ausfall, aber ein langsamer: Der Job „urteilen“ wartet bis zu 24 Stunden auf den Runner, so lange steht der Check auf „Prüfung läuft“ und der PR wartet. Erst danach wird der Check `neutral`. Schneller geht es mit `/freigabe`: Die läuft ganz auf Runnern von GitHub und braucht den Server nicht.
 
 Hat Gemini in seiner letzten Runde blockiert, gibt es die Ausnahme nicht: Ein Ausfall bleibt dann `failure`, sonst ließe sich ein gemeldeter Befund mit einem Commit loswerden, der den Prüfer zum Ausfall bringt. Kein Ausfall ist auch eine Antwort ohne brauchbares Urteil, eine leere Antwort des Modells oder ein Abbruch, weil Gemini ein gesperrtes Werkzeug benutzen wollte (`denied_actions`, etwa eine Datei außerhalb des Arbeitsverzeichnisses lesen): Sie bleiben ein Fehler (`failure`), damit ein PR den Prüfer nicht durch wirre Ausgabe oder eine Anweisung aushebeln kann. Der Check nennt das verweigerte Werkzeug. Für Claude gibt es die Ausnahme nicht; fällt Claude aus, wartet der PR. Bei roten PRs hält der Check von Claude bis zur Freigabe, auch wenn Gemini ausfällt.
 
@@ -92,35 +92,43 @@ Reine Doku bleibt grün, auch auf einem Feature-Branch. Abhängigkeiten (Lockfil
 
 ## Gemini auf dem Entwicklungsserver
 
-Seit dem 14.12.2026 läuft Gemini nicht mehr über die API (Abrechnung nach Verbrauch), sondern über das Google-AI-Pro-Abo von Lucas. Das Abo erreicht man nur über die Antigravity-CLI `agy` mit Google-Anmeldung. Die Anmeldung lässt sich nicht als Token in ein Secret legen (kein `setup-token`, das Token ist an das Gerät gebunden). Der Job `pruefung (gemini)` läuft deshalb auf einem eigenen Runner auf dem Entwicklungsserver (`tcm-dev`), Label `tcm-pruefer-gemini`.
+Seit dem 14.12.2026 läuft Gemini nicht mehr über die API (Abrechnung nach Verbrauch), sondern über das Google-AI-Pro-Abo von Lucas. Das Abo erreicht man nur über die Antigravity-CLI `agy` mit Google-Anmeldung. Die Anmeldung lässt sich nicht als Token in ein Secret legen (kein `setup-token`, das Token ist an das Gerät gebunden). Deshalb urteilt Gemini auf dem Entwicklungsserver (`tcm-dev`), auf einem eigenen Runner mit Label `tcm-pruefer-gemini`.
 
-**Aufbau:**
+**Dem Server wird nichts anvertraut.** Auf dem Runner können auch Workflows aus PR-Branches laufen: `ci.yml` läuft bei `pull_request` in der Fassung aus dem Branch, und jede Sitzung kann dort `runs-on: tcm-pruefer-gemini` eintragen. Sitzungen auf dem Server haben dazu root. Deshalb teilt sich der Prüfer in drei Jobs:
 
-- Nutzer `tcm-runner`: der GitHub-Runner als systemd-Dienst. Er hat das Token der App, aber keine Anmeldung bei Google.
-- Nutzer `tcm-gemini`: hält die Anmeldung von `agy` (`~/.gemini/antigravity-cli/`). Der Runner darf als dieser Nutzer nur `/usr/local/bin/pruefer-gemini` starten (sudoers), nichts anderes.
+1. **vorbereiten** (Runner von GitHub, Token der App): Lage lesen, Check „Prüfung läuft“ anlegen, die Ansicht für Gemini bauen und als Artefakt hochladen. Ist keine KI-Prüfung nötig (grün, Freigabe, Rundenlimit), schließt dieser Job den Check selbst ab.
+2. **urteilen** (Entwicklungsserver): kein Token, keine Secrets, kein Checkout. Lädt die Ansicht herunter, ruft `pruefer-gemini` auf und lädt die Ausgabe von `agy` als Artefakt hoch.
+3. **abschliessen** (Runner von GitHub, Token der App): liest die Ausgabe, schreibt Check, Kommentar und ggf. Label. Fehlt sie, ist das ein Ausfall.
+
+Was vom Server kommt, ist Eingabe wie jede Antwort eines Modells. Wer den Server beherrscht, kann deshalb höchstens das Urteil von Gemini fälschen oder unterdrücken, nicht den Check von Claude oder den Schlüssel der App erreichen. Unterdrücken ginge auch ohne Server, mit einem Ausfall; der Check von Claude bleibt in jedem Fall Pflicht.
+
+**Nutzer auf dem Server:**
+
+- `tcm-runner`: der GitHub-Runner als systemd-Dienst. Keine Anmeldung bei Google.
+- `tcm-gemini`: hält die Anmeldung von `agy` (`~/.gemini/antigravity-cli/`). Der Runner darf als dieser Nutzer nur `/usr/local/bin/pruefer-gemini` starten (sudoers), nichts anderes.
 - Beide ohne sudo, ohne Docker, ohne Passwort und ohne Zugriff auf das Home von `dev`.
-- `/usr/local/bin/pruefer-gemini` (Quelle `scripts/pruefung/pruefer-gemini.sh`, gehört root) startet `agy -p` mit festen Einstellungen: kein Schreiben, keine Shell, kein MCP, kein Netz über Werkzeuge (`permissions.deny`), Ausgabe nach `urteil.schema.json`. Die Einstellungen stehen dort und nicht im Aufrufer, damit sie auch ein Runner, der etwas anderes ausführt, nicht lockern kann. Eine Änderung am Skript wirkt erst, wenn Lucas es neu installiert.
 
-**Was Gemini sieht:** eine Kopie des Arbeitsverzeichnisses unter `/tmp/pruefung-gemini-…`, die `tcm-gemini` nur lesen kann. Daraus entfernt sind:
+**`/usr/local/bin/pruefer-gemini`** (Quelle `scripts/pruefung/pruefer-gemini.sh`, gehört root) hält die Regeln selbst, weil jeder Job auf dem Runner es aufrufen kann:
 
-- Agenten-Konfiguration: `.agents/`, `.agent/`, `.gemini/`, `.antigravity/`, `AGENTS.md`, `GEMINI.md`, `mcp_config.json`, `hooks.json`, `plugin(s).json`, `skills.json`. Grund: `agy` lädt sie aus dem Arbeitsverzeichnis und startet etwa die MCP-Server aus `.agents/mcp_config.json` sofort, auch im Print-Modus und ohne Rückfrage (getestet mit `agy` 1.5.28). Die Namen stammen aus dem Programm, nicht aus einer Doku. Änderungen an diesen Dateien sieht Gemini im `diff.patch`.
-- Symlinks: Sie könnten auf die Anmeldung zeigen.
-- `.git`.
+- Es kopiert das übergebene Verzeichnis in ein eigenes von `tcm-gemini` (der Aufrufer kann danach nichts mehr nachlegen) und bricht ab (Exit 65), wenn darin irgendwo Agenten-Konfiguration oder ein Symlink liegt. Agenten-Konfiguration heißt `.agents/`, `.agent/`, `.gemini/`, `.antigravity/`, `AGENTS.md`, `GEMINI.md`, `mcp_config.json`, `hooks.json`, `plugin(s).json`, `skills.json`. Grund: `agy` lädt sie aus dem Arbeitsverzeichnis und startet etwa die MCP-Server aus `.agents/mcp_config.json` sofort, auch im Print-Modus und ohne Rückfrage. Die Namen stammen aus dem Programm, nicht aus einer Doku. Symlinks könnten auf die Anmeldung zeigen.
+- `agy -p` mit festen Deny-Regeln (Schreiben, Shell, MCP, Netz über Werkzeuge) und Ausgabe nach `urteil.schema.json`.
+- Eine Änderung am Skript wirkt erst, wenn es neu installiert ist (Einrichtungsskript erneut laufen lassen).
 
-**Restrisiko:** Lädt eine künftige Fassung von `agy` Konfiguration unter einem anderen Namen, könnte ein PR Code als `tcm-gemini` ausführen. Er käme dann an die Anmeldung bei Google, aber nicht an das Token der App, die Secrets oder `dev`. Das Repo ist öffentlich: Workflows aus Forks dürfen nur nach Freigabe laufen (Settings → Actions → General → „Require approval for all external contributors“), sonst könnte ein Fork-PR einen Job auf diesen Runner legen.
+Der Job „vorbereiten“ lässt dieselben Dateien und `.git` schon beim Bauen der Ansicht weg (`fuerGeminiSichtbar` in `ablauf.mjs`), damit ein PR mit solchen Dateien trotzdem geprüft wird; Änderungen daran sieht Gemini im `diff.patch`.
 
-**Einrichtung (einmalig, Lucas):**
+**Restrisiko:** Lädt eine künftige Fassung von `agy` Konfiguration unter einem anderen Namen, könnte ein PR Code als `tcm-gemini` ausführen und die Google-Anmeldung abgreifen; an die Secrets käme er nicht. Workflows aus Forks laufen nur nach Freigabe („Require approval for all external contributors“, gesetzt am 14.12.2026).
 
-1. Auf dem Mac ein Registrierungs-Token holen (gilt eine Stunde):
+**Einrichtung (einmalig, erledigt am 14.12.2026):**
+
+1. Registrierungs-Token holen (gilt eine Stunde):
    `gh api -X POST repos/dolli17/TCMApp/actions/runners/registration-token --jq .token`
-2. Auf dem Server als `dev`, in einem Checkout, der das Skript enthält (vor dem Merge der Branch dieses Umbaus):
+2. Auf dem Server, mit sudo, in einem Checkout mit dem Skript:
    `sudo bash scripts/pruefung/gemini-runner-einrichten.sh <token>`
 3. `agy` als `tcm-gemini` anmelden (Link öffnen, Code einfügen, dann `/exit`):
    `sudo -iu tcm-gemini /home/tcm-gemini/.local/bin/agy`
-4. Probe: `sudo -iu tcm-gemini /home/tcm-gemini/.local/bin/agy usage` und im Repo unter Settings → Actions → Runners nachsehen, ob `tcm-dev-gemini` „Idle“ ist.
-5. Die Einstellung für Forks setzen (siehe oben) und das Secret `GEMINI_API_KEY` löschen.
+4. Probe: `sudo -iu tcm-gemini /home/tcm-gemini/.local/bin/agy usage`; im Repo unter Settings → Actions → Runners ist `tcm-dev-gemini` „Idle“.
 
-**Pflege:** `agy` aktualisiert sich im Prüfer nicht selbst (`AGY_CLI_DISABLE_AUTO_UPDATE`). Nach einem Update von Hand (`sudo -iu tcm-gemini /home/tcm-gemini/.local/bin/agy update`) einmal prüfen, ob eine `.agents/mcp_config.json` in einem Test-PR noch wirkungslos bleibt. Läuft die Anmeldung ab, wird der Check `neutral` mit „authentication“ im Text; dann Schritt 3 wiederholen.
+**Pflege:** `agy` aktualisiert sich im Prüfer nicht selbst (`AGY_CLI_DISABLE_AUTO_UPDATE`); getestet sind 1.5.28 und 1.5.30. Nach einem Update von Hand (`sudo -iu tcm-gemini /home/tcm-gemini/.local/bin/agy update`) prüfen, ob die Deny-Regeln noch greifen. Läuft die Anmeldung ab, wird der Check `neutral` mit „authentication“ im Text; dann Schritt 3 wiederholen. Das Einrichtungsskript darf erneut laufen, etwa um `pruefer-gemini` neu zu installieren.
 
 ## Sicherheit
 
@@ -150,7 +158,7 @@ Seit dem 14.12.2026 läuft Gemini nicht mehr über die API (Abrechnung nach Verb
    - Variable `PRUEFER_APP_ID`: `6022947`.
    - Secret `LINEAR_API_KEY`: ein persönlicher API-Schlüssel aus Linear (Settings → Account → Security & access → Personal API keys) mit **nur Leserechten** („Read“) und, wenn angeboten, nur für das Team `TCM`. Ohne ihn prüft der Prüfer ohne Ticket.
    - optional Variable `PRUEFER_MODELL` (Standard `claude-opus-5-5`), `PRUEFER_GEMINI_MODELL` (Standard `gemini-4-neon-high`, ein Name aus `agy models`) und `PRUEFUNG_FREIGEBER` (Standard `dolli17`).
-   - Gemini: Runner auf dem Entwicklungsserver einrichten, siehe „Gemini auf dem Entwicklungsserver“. Das frühere Secret `GEMINI_API_KEY` wird nicht mehr gebraucht.
+   - Gemini: Runner auf dem Entwicklungsserver, siehe „Gemini auf dem Entwicklungsserver“. Das frühere Secret `GEMINI_API_KEY` wird nicht mehr gebraucht.
 4. **Schattenbetrieb:** Nach dem Merge läuft die Prüfung auf jedem PR, ist aber noch keine Pflicht. Zwei Wochen beobachten: Stimmen die Befunde, wie oft blockiert sie zu Unrecht, wie viele Runden?
 5. **Pflicht:** Im Ruleset für `main` unter „Require status checks to pass“ die Checks `pruefung` und `pruefung-gemini` hinzufügen, als Quelle die App `tcm-pruefer`. Nur diese App kann sie dann setzen. Erst danach in den Einstellungen des Repos „Allow auto-merge“ einschalten: Ohne die Pflicht-Checks würde der Auto-Merge schon nach `verify` und `e2e` mergen, bevor ein Prüfer gelesen hat.
 

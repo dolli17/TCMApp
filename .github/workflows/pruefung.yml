@@ -12,9 +12,13 @@
 # grün, mergt ein PR mit eingeschaltetem Auto-Merge von selbst. Ist Gemini
 # nicht erreichbar, wird sein Check "neutral" und sperrt nicht.
 #
-# Gemini läuft auf dem Entwicklungsserver (Runner mit Label tcm-pruefer-gemini)
-# mit der Antigravity-CLI unter dem Abo von Lucas, nicht über die API. Ist der
-# Runner aus, wartet der Job, bis er wieder da ist (docs/pruefung.md).
+# Gemini urteilt auf dem Entwicklungsserver (Runner mit Label
+# tcm-pruefer-gemini) mit der Antigravity-CLI unter dem Abo von Lucas, nicht
+# über die API. Dort laufen auch Workflows aus PR-Branches (ci.yml), und
+# Sitzungen haben root. Deshalb bekommt der Job dort nichts außer der Ansicht
+# und dem Auftrag: kein Token, keine Secrets, kein Checkout. Lage lesen, Check
+# anlegen und Bericht schreiben tun die Jobs davor und danach auf Runnern von
+# GitHub (docs/pruefung.md, „Gemini auf dem Entwicklungsserver“).
 
 name: Prüfung
 
@@ -36,7 +40,8 @@ on:
 permissions: {}
 
 jobs:
-  pruefung:
+  # --- Claude: ein Job auf einem Runner von GitHub --------------------------------
+  pruefung-claude:
     # Kommentare starten nur bei "/freigabe" vom Freigeber einen Lauf; alle
     # anderen Kommentare überspringen den Job, bevor er in die Gruppe kommt.
     if: >-
@@ -46,21 +51,12 @@ jobs:
       (github.event_name == 'issue_comment' && github.event.issue.pull_request &&
         startsWith(github.event.comment.body, '/freigabe') &&
         github.event.comment.user.login == (vars.PRUEFUNG_FREIGEBER || 'dolli17'))
-    strategy:
-      # Ein Prüfer, der scheitert, bricht den anderen nicht ab.
-      fail-fast: false
-      matrix:
-        include:
-          - pruefer: claude
-            runner: '["ubuntu-latest"]'
-          - pruefer: gemini
-            runner: '["tcm-pruefer-gemini"]'
-    name: pruefung (${{ matrix.pruefer }})
+    name: pruefung (claude)
     # Eine Prüfung je PR und Prüfer; ein neuer Anstoß ersetzt den laufenden.
     concurrency:
-      group: pruefung-${{ matrix.pruefer }}-${{ github.event.workflow_run.pull_requests[0].number || github.event.pull_request.number || github.event.issue.number || inputs.pr }}
+      group: pruefung-claude-${{ github.event.workflow_run.pull_requests[0].number || github.event.pull_request.number || github.event.issue.number || inputs.pr }}
       cancel-in-progress: true
-    runs-on: ${{ fromJSON(matrix.runner) }}
+    runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
       # Standard-Branch (main) mit voller Geschichte: der Prüfer vergleicht
@@ -83,7 +79,6 @@ jobs:
           private-key: ${{ secrets.PRUEFER_APP_KEY }}
 
       - name: Claude Code
-        if: matrix.pruefer == 'claude'
         run: npm install --global --no-fund --no-audit @anthropic-ai/claude-code@2.1.334
 
       - name: Prüfen (scripts/pruefung/pruefen.mjs)
@@ -95,11 +90,185 @@ jobs:
           EREIGNIS_PFAD: ${{ github.event_path }}
           PR_NUMMER: ${{ inputs.pr }}
           FREIGEBER: ${{ vars.PRUEFUNG_FREIGEBER }}
-          PRUEFER: ${{ matrix.pruefer }}
-          PRUEFER_MODELL: ${{ matrix.pruefer == 'gemini' && vars.PRUEFER_GEMINI_MODELL || matrix.pruefer == 'claude' && vars.PRUEFER_MODELL || '' }}
-          # Nur Claude bekommt einen Schlüssel; Gemini nutzt die Anmeldung von
-          # agy auf dem Server (Nutzer tcm-gemini, scripts/pruefung/pruefer-gemini.sh).
-          CLAUDE_CODE_OAUTH_TOKEN: ${{ matrix.pruefer == 'claude' && secrets.CLAUDE_CODE_OAUTH_TOKEN || '' }}
+          PRUEFER: claude
+          PRUEFER_MODELL: ${{ vars.PRUEFER_MODELL }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           # Nur lesend: das Ticket zum PR (docs/pruefung.md, „Abgleich mit dem Ticket“)
           LINEAR_API_KEY: ${{ secrets.LINEAR_API_KEY }}
+        run: node scripts/pruefung/pruefen.mjs
+
+  # --- Gemini: vorbereiten (GitHub) → urteilen (Server) → abschliessen (GitHub) ---
+  pruefung-gemini-vorbereiten:
+    if: >-
+      (github.event_name == 'workflow_run' && github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion == 'success') ||
+      github.event_name == 'pull_request_target' ||
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'issue_comment' && github.event.issue.pull_request &&
+        startsWith(github.event.comment.body, '/freigabe') &&
+        github.event.comment.user.login == (vars.PRUEFUNG_FREIGEBER || 'dolli17'))
+    name: pruefung (gemini) vorbereiten
+    concurrency:
+      group: pruefung-gemini-${{ github.event.workflow_run.pull_requests[0].number || github.event.pull_request.number || github.event.issue.number || inputs.pr }}
+      cancel-in-progress: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      pruefen: ${{ steps.pruefen.outputs.pruefen }}
+      modell: ${{ steps.pruefen.outputs.modell }}
+    steps:
+      # Standard-Branch (main) mit voller Geschichte: der Prüfer vergleicht
+      # gegen die Basis des PRs.
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Token der App tcm-pruefer
+        id: app
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: ${{ vars.PRUEFER_APP_ID }}
+          private-key: ${{ secrets.PRUEFER_APP_KEY }}
+
+      - name: Lage lesen, Check anlegen, Auftrag vorbereiten
+        id: pruefen
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          APP_SLUG: ${{ steps.app.outputs.app-slug }}
+          REPO: ${{ github.repository }}
+          EREIGNIS: ${{ github.event_name }}
+          EREIGNIS_PFAD: ${{ github.event_path }}
+          PR_NUMMER: ${{ inputs.pr }}
+          FREIGEBER: ${{ vars.PRUEFUNG_FREIGEBER }}
+          PRUEFER: gemini
+          PHASE: vorbereiten
+          PRUEFER_MODELL: ${{ vars.PRUEFER_GEMINI_MODELL }}
+          AUFTRAG_ORDNER: ${{ runner.temp }}/gemini-auftrag
+          META_DATEI: ${{ runner.temp }}/gemini-meta/meta.json
+          LINEAR_API_KEY: ${{ secrets.LINEAR_API_KEY }}
+        run: |
+          mkdir -p "$(dirname "$META_DATEI")"
+          node scripts/pruefung/pruefen.mjs
+
+      - if: steps.pruefen.outputs.pruefen == 'true'
+        uses: actions/upload-artifact@v5
+        with:
+          name: gemini-auftrag
+          path: ${{ runner.temp }}/gemini-auftrag
+          include-hidden-files: true
+          retention-days: 3
+
+      # Nur für den letzten Job, nicht für den Server.
+      - if: steps.pruefen.outputs.pruefen == 'true'
+        uses: actions/upload-artifact@v5
+        with:
+          name: gemini-meta
+          path: ${{ runner.temp }}/gemini-meta
+          retention-days: 3
+
+  pruefung-gemini-urteilen:
+    needs: pruefung-gemini-vorbereiten
+    if: needs.pruefung-gemini-vorbereiten.outputs.pruefen == 'true'
+    name: pruefung (gemini) urteilen
+    # Auf dem Entwicklungsserver, ohne Token und Secrets (siehe oben). Fällt
+    # dieser Job aus, wird der Check im letzten Job "neutral".
+    runs-on: [tcm-pruefer-gemini]
+    timeout-minutes: 30
+    steps:
+      - name: Arbeitsverzeichnis
+        id: ort
+        run: |
+          # Reste abgebrochener Läufe
+          find /tmp -maxdepth 1 -name 'pruefung-gemini-*' -user "$(id -un)" -mmin +120 -exec rm -rf {} + || true
+          echo "ort=$(mktemp -d /tmp/pruefung-gemini-XXXXXXXX)" >>"$GITHUB_OUTPUT"
+
+      - uses: actions/download-artifact@v5
+        with:
+          name: gemini-auftrag
+          path: ${{ steps.ort.outputs.ort }}
+
+      - name: Gemini (agy über das Abo, /usr/local/bin/pruefer-gemini)
+        env:
+          ORT: ${{ steps.ort.outputs.ort }}
+          MODELL: ${{ needs.pruefung-gemini-vorbereiten.outputs.modell }}
+          URTEIL: ${{ runner.temp }}/gemini-urteil
+        run: |
+          mkdir -p "$URTEIL"
+          chmod 755 "$ORT"
+          status=0
+          # Die Umleitungen gehören bewusst dem Runner, nicht tcm-gemini.
+          # shellcheck disable=SC2024
+          sudo -n -u tcm-gemini /usr/local/bin/pruefer-gemini "$ORT" "$MODELL" <"$ORT/auftrag.txt" >"$URTEIL/ausgabe.json" 2>"$URTEIL/fehler.txt" || status=$?
+          echo "$status" >"$URTEIL/status.txt"
+          tail -c 2000 "$URTEIL/fehler.txt" >"$URTEIL/fehler.kurz" && mv "$URTEIL/fehler.kurz" "$URTEIL/fehler.txt"
+          rm -rf "$ORT"
+          echo "agy endete mit $status"
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: gemini-urteil
+          path: ${{ runner.temp }}/gemini-urteil
+          retention-days: 3
+
+  pruefung-gemini-abschliessen:
+    needs: [pruefung-gemini-vorbereiten, pruefung-gemini-urteilen]
+    # Auch wenn "urteilen" scheitert: dann Ausfall, Check "neutral".
+    if: always() && needs.pruefung-gemini-vorbereiten.outputs.pruefen == 'true'
+    name: pruefung (gemini) abschliessen
+    concurrency:
+      group: pruefung-gemini-abschliessen-${{ github.event.workflow_run.pull_requests[0].number || github.event.pull_request.number || github.event.issue.number || inputs.pr }}
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # Standard-Branch (main) mit voller Geschichte: der Prüfer vergleicht
+      # gegen die Basis des PRs.
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Token der App tcm-pruefer
+        id: app
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: ${{ vars.PRUEFER_APP_ID }}
+          private-key: ${{ secrets.PRUEFER_APP_KEY }}
+
+      - uses: actions/download-artifact@v5
+        with:
+          name: gemini-meta
+          path: ${{ runner.temp }}/gemini-meta
+
+      # Fehlt, wenn der Server nicht geliefert hat; das Skript meldet dann einen Ausfall.
+      - uses: actions/download-artifact@v5
+        continue-on-error: true
+        with:
+          name: gemini-urteil
+          path: ${{ runner.temp }}/gemini-urteil
+
+      - name: Bericht und Check (scripts/pruefung/pruefen.mjs)
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          APP_SLUG: ${{ steps.app.outputs.app-slug }}
+          REPO: ${{ github.repository }}
+          EREIGNIS: ${{ github.event_name }}
+          EREIGNIS_PFAD: ${{ github.event_path }}
+          PR_NUMMER: ${{ inputs.pr }}
+          FREIGEBER: ${{ vars.PRUEFUNG_FREIGEBER }}
+          PRUEFER: gemini
+          PHASE: abschliessen
+          PRUEFER_MODELL: ${{ needs.pruefung-gemini-vorbereiten.outputs.modell }}
+          META_DATEI: ${{ runner.temp }}/gemini-meta/meta.json
+          URTEIL_ORDNER: ${{ runner.temp }}/gemini-urteil
         run: node scripts/pruefung/pruefen.mjs

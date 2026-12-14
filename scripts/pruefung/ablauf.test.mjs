@@ -217,7 +217,7 @@ fall("Token-Muster werden entfernt", () => {
 });
 fall("Schlüssel von Google werden entfernt", () => assert.equal(ohneGeheimnisse(`k AIza${"b".repeat(35)} e`), "k [entfernt] e"));
 fall("OAuth-Tokens von Google werden entfernt", () =>
-  assert.equal(ohneGeheimnisse(`a ya29.${"c".repeat(40)} b 1//0${"d".repeat(40)} c`), "a [entfernt] b [entfernt] c"));
+  assert.equal(ohneGeheimnisse(`a ya29.${"c".repeat(40)} b 1//0${"d".repeat(40)} c ya29.c.${"e".repeat(30)}.${"f".repeat(10)}.`), "a [entfernt] b [entfernt] c [entfernt]."));
 fall("private Schlüssel werden entfernt", () =>
   assert.equal(ohneGeheimnisse("-----BEGIN RSA PRIVATE KEY-----\nabc\n-----END RSA PRIVATE KEY-----"), "[entfernt]"));
 
