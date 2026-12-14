@@ -6,6 +6,7 @@ import { mitspielen } from "@/app/plan/aktionen";
 import { Leerzustand } from "@/components/Leerzustand";
 import { Avatare, LANGDATUM, UHR, relativerTag } from "./SpielKarteTeile";
 import { Rueckmeldung } from "@/components/Rueckmeldung";
+import type { BuchbarePerson } from "@/components/Belegungsplan";
 
 /** Eine Zeile aus offene_spiele; was dort leer sein kann, ist nullable. */
 export interface OffenesSpiel {
@@ -27,6 +28,8 @@ export interface OffenesSpiel {
   lk_von?: number | string | null;
   lk_bis?: number | string | null;
   fuer?: string | null;
+  /** Ein Kind ist dabei oder hat gebucht, die eigene Person nicht: sein Name statt „Du“. */
+  dabeiFuer?: { vorname: string; name: string } | null;
 }
 
 /**
@@ -41,19 +44,22 @@ export function OffeneSpiele({
   spiele,
   jetzt,
   ich = null,
+  personen = [],
 }: {
   spiele: OffenesSpiel[];
   /** Zeitpunkt der Seite als ISO-Zeitstempel - ab Spielbeginn nimmt buchung_mitspielen niemanden mehr. */
   jetzt: string;
   /** Voller Name der handelnden Person - in den Avataren steht dafür „Du“. */
   ich?: string | null;
+  /** Wer mitspielen kann. Ab zwei Personen gibt es je Person einen Knopf (Handeln ohne Umschalter). */
+  personen?: BuchbarePerson[];
 }) {
   const [meldung, setMeldung] = useState<{ ok: boolean; text: string } | null>(null);
   const [laeuft, starte] = useTransition();
 
-  function beitreten(id: string) {
+  function beitreten(id: string, fuer?: string | null) {
     starte(async () => {
-      const e = await mitspielen(id);
+      const e = await mitspielen(id, fuer);
       setMeldung({ ok: e.ok, text: e.meldung });
     });
   }
@@ -106,10 +112,10 @@ export function OffeneSpiele({
                 )}
               </div>
               <Avatare
-                ich={s.bin_dabei || eigenes}
+                ich={s.bin_dabei || eigenes ? (s.dabeiFuer?.name ?? true) : false}
                 namen={[
                   ...(!eigenes && s.bucher_name ? [s.bucher_name] : []),
-                  ...s.spieler.filter((p) => p && p !== ich),
+                  ...s.spieler.filter((p) => p && p !== (s.dabeiFuer?.name ?? ich)),
                 ]}
                 frei={s.frei}
               />
@@ -117,13 +123,29 @@ export function OffeneSpiele({
                 <strong>{text.kopf}</strong>
                 {text.dabei && <span className="sr-only">{text.dabei}</span>}
                 {s.bin_dabei || eigenes ? (
-                  <span className="dein-marker">Du bist dabei</span>
-                ) : !darf.join ? null : (
+                  <span className="dein-marker">{s.dabeiFuer ? `${s.dabeiFuer.vorname} ist dabei` : "Du bist dabei"}</span>
+                ) : !darf.join ? null : personen.length > 1 ? (
+                  <span className="mitspielen-fuer" role="group" aria-label="Mitspielen für">
+                    <span aria-hidden="true">Mitspielen:</span>
+                    {personen.map((p) => (
+                      <button data-laden
+                        key={p.id}
+                        type="button"
+                        className="knopf haupt klein"
+                        disabled={laeuft}
+                        aria-label={p.text === "Ich" ? "Ich spiele mit" : `${p.text} spielt mit`}
+                        onClick={() => beitreten(s.belegung_id, p.id)}
+                      >
+                        {p.text}
+                      </button>
+                    ))}
+                  </span>
+                ) : (
                   <button data-laden
                     type="button"
                     className="knopf haupt klein"
                     disabled={laeuft}
-                    onClick={() => beitreten(s.belegung_id)}
+                    onClick={() => beitreten(s.belegung_id, personen[0]?.id)}
                   >
                     Mitspielen
                   </button>

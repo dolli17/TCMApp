@@ -22,6 +22,8 @@ export interface MeineBuchung {
   /** Mitspieler ohne den Bucher */
   spieler: string[];
   bin_bucher: boolean;
+  /** Termin eines Kindes (Handeln ohne Umschalter): sein Name statt „Du“, Aktionen mit seinem Kopf. */
+  fuer?: { personId: string; vorname: string; name?: string } | null;
 }
 
 /**
@@ -46,9 +48,9 @@ export function MeineBuchungen({ buchungen, jetzt, ich = null, gesucht = [] }: {
   const [nachfrage, setNachfrage] = useState<string | null>(null);
   const [laeuft, starte] = useTransition();
 
-  function ausfuehren(id: string, was: "storno" | "austragen") {
+  function ausfuehren(id: string, was: "storno" | "austragen", fuer?: string | null) {
     starte(async () => {
-      const e = was === "storno" ? await stornieren(id) : await austragen(id);
+      const e = was === "storno" ? await stornieren(id, undefined, fuer) : await austragen(id, fuer);
       setMeldung({ ok: e.ok, text: e.meldung });
       setNachfrage(null);
     });
@@ -94,7 +96,11 @@ export function MeineBuchungen({ buchungen, jetzt, ich = null, gesucht = [] }: {
               <div className="spiel-text">
                 <div className="kopf">
                   <b className="zeit dpl tnum">{UHR.format(von)} – {UHR.format(bis)}</b>
-                  <span className="dein-marker">{b.bin_bucher ? "Dein Spiel" : "Du bist dabei"}</span>
+                  <span className="dein-marker">
+                    {b.fuer
+                      ? b.bin_bucher ? `Gebucht für ${b.fuer.vorname}` : `${b.fuer.vorname} ist dabei`
+                      : b.bin_bucher ? "Dein Spiel" : "Du bist dabei"}
+                  </span>
                 </div>
                 <p className="wo">
                   <span className="sr-only">{LANGDATUM.format(von)} · </span>
@@ -103,11 +109,11 @@ export function MeineBuchungen({ buchungen, jetzt, ich = null, gesucht = [] }: {
                 </p>
                 <div className="spieler-zeile">
                   <Avatare
-                    ich
+                    ich={b.fuer ? (b.fuer.name ?? b.fuer.vorname) : true}
                     eng
                     namen={[
                       ...(!b.bin_bucher && b.bucher_name ? [b.bucher_name] : []),
-                      ...b.spieler.filter((p) => p !== ich),
+                      ...b.spieler.filter((p) => p !== (b.fuer ? b.fuer.name : ich)),
                     ]}
                   />
                   <span className="mit-wem">
@@ -140,14 +146,16 @@ export function MeineBuchungen({ buchungen, jetzt, ich = null, gesucht = [] }: {
                         <span>
                           {b.bin_bucher
                             ? "Die Buchung wird storniert. Alle Beteiligten werden benachrichtigt."
-                            : "Trägst du dich aus, wird die ganze Buchung storniert. Alle Beteiligten werden benachrichtigt."}
+                            : b.fuer
+                              ? `Trägst du ${b.fuer.vorname} aus, wird die ganze Buchung storniert. Alle Beteiligten werden benachrichtigt.`
+                              : "Trägst du dich aus, wird die ganze Buchung storniert. Alle Beteiligten werden benachrichtigt."}
                         </span>
                         <span className="knopfreihe">
                           <button data-laden
                             type="button"
                             className="knopf gefahr klein"
                             disabled={laeuft}
-                            onClick={() => ausfuehren(b.belegung_id, b.bin_bucher ? "storno" : "austragen")}
+                            onClick={() => ausfuehren(b.belegung_id, b.bin_bucher ? "storno" : "austragen", b.fuer?.personId)}
                           >
                             {b.bin_bucher ? "Wirklich stornieren" : "Austragen und stornieren"}
                           </button>

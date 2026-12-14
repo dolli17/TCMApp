@@ -3,7 +3,12 @@
  *
  * Wie Daten/Platzdaten.swift der iOS-App, Vertrag: docs/native/app-api.md,
  * Abschnitte Plaetze, Verwaltung Plaetze und Realtime. Nur RPCs; den Kopf
- * x-tcm-person setzt Rpc (die Platzrechte laufen ohne). Lesende Aufrufe werfen
+ * x-tcm-person setzt Rpc (die Platzrechte laufen ohne).
+ *
+ * Ohne Umschalter (Entscheidung 13.12.2026, "Buchen fuer"): jeder Aufruf,
+ * der fuer eine Person handelt, nennt sie mit `fuer`. Ohne Angabe gilt die
+ * eigene Person. Den Kopf rechnet IchLogik.kopfFuer; eine Person, fuer die
+ * man nicht handeln darf, bekommt keinen Aufruf, sondern NICHT_ERLAUBT. Lesende Aufrufe werfen
  * den uebersetzten Satz als `Meldung`; schreibende geben ein `PlatzErgebnis`
  * zurueck, dessen Meldung im Blatt oder als Snackbar erscheint.
  *
@@ -18,6 +23,7 @@ import de.tcmuckensturm.app.bildschirme.plaetze.PlaetzeLogik
 import de.tcmuckensturm.kern.BookingTypeInfo
 import de.tcmuckensturm.kern.DbFehler
 import de.tcmuckensturm.kern.Ich
+import de.tcmuckensturm.kern.IchLogik
 import de.tcmuckensturm.kern.Platzplan
 import de.tcmuckensturm.kern.Suchfilter
 import de.tcmuckensturm.kern.Zeit
@@ -94,25 +100,27 @@ data class PlatzErgebnis(val ok: Boolean, val meldung: String, val kollisionen: 
  * Bildschirmfotos nehmen eine Attrappe mit Beispieldaten, ohne Netz.
  */
 interface PlatzQuelle {
-    suspend fun plaetze(): List<AktiverPlatz>
+    /**
+     * Plaetze, Regeln, Arten und Verzeichnis gesehen von `fuer` (ohne Angabe: man
+     * selbst). Die Datenbank prueft dort die Mitgliedschaft; ein Elternteil ohne
+     * eigene liest sie mit dem Kopf seines Kindes.
+     */
+    suspend fun plaetze(fuer: String? = null): List<AktiverPlatz>
 
-    /** Belegungen eines Berliner Tages ("2026-10-29"). */
-    suspend fun tagesplan(tag: String): List<TagesBelegung>
+    /** Belegungen eines Berliner Tages ("2026-10-29"), gesehen von `fuer` (ohne Angabe: man selbst). */
+    suspend fun tagesplan(tag: String, fuer: String? = null): List<TagesBelegung>
 
-    suspend fun kontingent(): Kontingent
+    suspend fun kontingent(fuer: String? = null): Kontingent
 
-    suspend fun buchungsregeln(): Buchungsregeln?
+    suspend fun buchungsregeln(fuer: String? = null): Buchungsregeln?
 
-    suspend fun buchungsarten(): List<Buchungsart>
+    suspend fun buchungsarten(fuer: String? = null): List<Buchungsart>
 
-    suspend fun blockungsarten(): List<Buchungsart>
+    suspend fun blockungsarten(fuer: String? = null): List<Buchungsart>
 
-    suspend fun verzeichnis(): List<Mitglied>
+    suspend fun verzeichnis(fuer: String? = null): List<Mitglied>
 
     suspend fun ich(): Ich?
-
-    /** Fuer wen gehandelt wird; ohne Umschalter die eigene Person. */
-    fun handelndeId(ich: Ich): String? = ich.person?.id
 
     /** Ein Signal je Aenderung an belegungen (Kanal plan-<tag>), solange gesammelt wird. */
     fun aenderungen(tag: String): Flow<Unit>
@@ -125,20 +133,21 @@ interface PlatzQuelle {
         gaeste: List<String>,
         sucheMitspieler: Boolean,
         filter: Suchfilter,
+        fuer: String? = null,
     ): PlatzErgebnis
 
-    suspend fun aendereMitspieler(belegungId: String, mitglieder: List<String>, gaeste: List<String>): PlatzErgebnis
+    suspend fun aendereMitspieler(belegungId: String, mitglieder: List<String>, gaeste: List<String>, fuer: String? = null): PlatzErgebnis
 
-    suspend fun storniereBuchung(belegungId: String, grund: String?): PlatzErgebnis
+    suspend fun storniereBuchung(belegungId: String, grund: String?, fuer: String? = null): PlatzErgebnis
 
     suspend fun sageSerienterminAb(belegungId: String, grund: String?): PlatzErgebnis
 
     suspend fun hebeSperreAuf(belegungId: String): PlatzErgebnis
 
-    suspend fun spieleMit(belegungId: String): PlatzErgebnis
+    suspend fun spieleMit(belegungId: String, fuer: String? = null): PlatzErgebnis
 
     /** Suche an/aus; bei an gilt `filter` (auch zum Aendern eines bestehenden Filters). */
-    suspend fun sucheMitspieler(belegungId: String, gesucht: Boolean, filter: Suchfilter, nurFilter: Boolean): PlatzErgebnis
+    suspend fun sucheMitspieler(belegungId: String, gesucht: Boolean, filter: Suchfilter, nurFilter: Boolean, fuer: String? = null): PlatzErgebnis
 
     suspend fun setzeUm(belegungId: String, platzId: String, tag: String, minute: Int, grund: String?): PlatzErgebnis
 
@@ -203,39 +212,72 @@ fun ausschreibParameter(belegungId: String, gesucht: Boolean, filter: Suchfilter
 
 // ---- Laden und Schreiben --------------------------------------------------------
 
-class Platzdaten(private val client: SupabaseClient, private val handeln: Handeln = Handeln.OHNE) : PlatzQuelle {
-    private val start = Startdaten(client, handeln)
-    private val rpc = Rpc(client, handeln)
+/** Die Antwort, wenn eine Aktion fuer eine Person laufen soll, fuer die man nicht handeln darf. */
+const val NICHT_ERLAUBT = "Für diese Person darfst du nicht handeln."
+
+/**
+ * @param sitzung nur noch, um ich() nicht doppelt zu laden; der Umschalter
+ *   der Sitzung wirkt auf die Plaetze nicht mehr.
+ */
+class Platzdaten(private val client: SupabaseClient, private val sitzung: Handeln = Handeln.OHNE) : PlatzQuelle {
+    private val start = Startdaten(client)
+    private val rpc = Rpc(client)
+
+    /** Das zuletzt geladene ich(); daraus rechnet kopfFuer. */
+    @Volatile private var letztesIch: Ich? = null
+
+    private suspend fun ichFuerKopf(): Ich? = letztesIch ?: sitzung.ich.value ?: ich()
+
+    /**
+     * Wie ein Aufruf fuer `fuer` handelt: ohne Kopf fuer die eigene Person (und
+     * ohne Angabe), mit Kopf fuer eine vertretene, null fuer jede andere.
+     */
+    private suspend fun handelnFuer(fuer: String?): Handeln? {
+        if (fuer == null) return Handeln.OHNE
+        val ich = ichFuerKopf() ?: return null
+        val kopf = IchLogik.kopfFuer(ich, fuer) ?: return null
+        return if (kopf.isEmpty()) Handeln.OHNE else Handeln.fest(ich, fuer)
+    }
+
+    private suspend fun rpcFuer(fuer: String?): Rpc? = if (fuer == null) rpc else handelnFuer(fuer)?.let { Rpc(client, it) }
 
     /** Fuehrt eine schreibende RPC aus; jeder Fehler wird zur Meldung im PlatzErgebnis. */
-    private suspend fun schreibe(erfolg: String, name: String, parameter: JsonObject): PlatzErgebnis =
-        when (val e = rpc.schreiben(name, parameter)) {
+    private suspend fun schreibe(erfolg: String, name: String, parameter: JsonObject, fuer: String? = null): PlatzErgebnis {
+        val r = rpcFuer(fuer) ?: return PlatzErgebnis(ok = false, meldung = NICHT_ERLAUBT)
+        return when (val e = r.schreiben(name, parameter)) {
             is Schreibergebnis.Ok -> PlatzErgebnis(ok = true, meldung = erfolg)
             is Schreibergebnis.Fehler -> PlatzErgebnis(ok = false, meldung = e.meldung)
         }
+    }
 
-    override suspend fun plaetze(): List<AktiverPlatz> = start.plaetze()
+    /** Startdaten fuer `fuer`; eine Person, fuer die man nicht handeln darf, bekommt keinen Aufruf. */
+    private suspend fun startFuer(fuer: String?): Startdaten =
+        if (fuer == null) start else Startdaten(client, handelnFuer(fuer) ?: throw Meldung(NICHT_ERLAUBT))
 
-    override suspend fun tagesplan(tag: String): List<TagesBelegung> = start.tagesplan(tag)
+    override suspend fun plaetze(fuer: String?): List<AktiverPlatz> = startFuer(fuer).plaetze()
+
+    override suspend fun tagesplan(tag: String, fuer: String?): List<TagesBelegung> = startFuer(fuer).tagesplan(tag)
 
     /** Ohne Zeile gilt {0, 0}, also unbegrenzt. */
-    override suspend fun kontingent(): Kontingent = rpc.ersteZeile("mein_kontingent") ?: Kontingent.LEER
+    override suspend fun kontingent(fuer: String?): Kontingent {
+        val r = rpcFuer(fuer) ?: throw Meldung(NICHT_ERLAUBT)
+        return r.ersteZeile("mein_kontingent") ?: Kontingent.LEER
+    }
 
-    override suspend fun buchungsregeln(): Buchungsregeln? = start.buchungsregeln()
+    override suspend fun buchungsregeln(fuer: String?): Buchungsregeln? = startFuer(fuer).buchungsregeln()
 
-    override suspend fun buchungsarten(): List<Buchungsart> = start.buchungsarten()
+    override suspend fun buchungsarten(fuer: String?): List<Buchungsart> = startFuer(fuer).buchungsarten()
 
     /** Die Kategorien einer Sperrung, die erste ist die Vorgabe. */
-    override suspend fun blockungsarten(): List<Buchungsart> =
-        rpc.liste("belegungsarten_aktiv", buildJsonObject { put("p_sorte", "sperrung") })
+    override suspend fun blockungsarten(fuer: String?): List<Buchungsart> =
+        (rpcFuer(fuer) ?: throw Meldung(NICHT_ERLAUBT)).liste("belegungsarten_aktiv", buildJsonObject { put("p_sorte", "sperrung") })
 
     /** Alle Personen fuer die Mitspielersuche - gesucht wird in der App. */
-    override suspend fun verzeichnis(): List<Mitglied> = rpc.liste("verzeichnis")
+    override suspend fun verzeichnis(fuer: String?): List<Mitglied> =
+        (rpcFuer(fuer) ?: throw Meldung(NICHT_ERLAUBT)).liste("verzeichnis")
 
     /** Person und Platzrechte aus ich(). */
-    override suspend fun ich(): Ich? = Zugangsdaten(client).ich()
-
-    override fun handelndeId(ich: Ich): String? = handeln.handelndePerson?.id ?: ich.person?.id
+    override suspend fun ich(): Ich? = Zugangsdaten(client).ich().also { if (it != null) letztesIch = it }
 
     /**
      * Der Kanal plan-<tag> auf belegungen (app-api.md, Realtime). Er filtert
@@ -271,14 +313,16 @@ class Platzdaten(private val client: SupabaseClient, private val handeln: Handel
         gaeste: List<String>,
         sucheMitspieler: Boolean,
         filter: Suchfilter,
+        fuer: String?,
     ) = schreibe(
         "Platz gebucht.",
         "buchung_anlegen",
         buchungsParameter(platzId, beginn, typ, mitspieler, gaeste, sucheMitspieler, filter),
+        fuer,
     )
 
     /** Tauscht die Mitspieler komplett aus; leere Gastnamen fallen weg. */
-    override suspend fun aendereMitspieler(belegungId: String, mitglieder: List<String>, gaeste: List<String>): PlatzErgebnis {
+    override suspend fun aendereMitspieler(belegungId: String, mitglieder: List<String>, gaeste: List<String>, fuer: String?): PlatzErgebnis {
         val namen = gaeste.map { it.trim() }.filter { it.isNotEmpty() }
         return schreibe(
             "Mitspieler aktualisiert.",
@@ -288,6 +332,7 @@ class Platzdaten(private val client: SupabaseClient, private val handeln: Handel
                 putJsonArray("p_mitspieler") { mitglieder.forEach { add(it) } }
                 putJsonArray("p_gaeste") { namen.forEach { add(it) } }
             },
+            fuer,
         )
     }
 
@@ -297,8 +342,8 @@ class Platzdaten(private val client: SupabaseClient, private val handeln: Handel
         Platzplan.nichtLeer(grund)?.let { put("p_grund", it) }
     }
 
-    override suspend fun storniereBuchung(belegungId: String, grund: String?) =
-        schreibe("Buchung storniert.", "buchung_stornieren", mitGrund(belegungId, grund))
+    override suspend fun storniereBuchung(belegungId: String, grund: String?, fuer: String?) =
+        schreibe("Buchung storniert.", "buchung_stornieren", mitGrund(belegungId, grund), fuer)
 
     /** Ein Serientermin faellt aus, die Serie bleibt. */
     override suspend fun sageSerienterminAb(belegungId: String, grund: String?) =
@@ -313,19 +358,21 @@ class Platzdaten(private val client: SupabaseClient, private val handeln: Handel
      * Datenbank; eine check_violation ohne lesbaren Satz sagt, worum es geht
      * (PlaetzeLogik.beitretenFehler).
      */
-    override suspend fun spieleMit(belegungId: String): PlatzErgebnis = try {
-        rpc.aufruf("buchung_mitspielen", buildJsonObject { put("p_id", belegungId) })
-        PlatzErgebnis(ok = true, meldung = "Du bist eingetragen. Viel Spaß!")
+    override suspend fun spieleMit(belegungId: String, fuer: String?): PlatzErgebnis = try {
+        val r = rpcFuer(fuer) ?: throw Meldung(NICHT_ERLAUBT)
+        r.aufruf("buchung_mitspielen", buildJsonObject { put("p_id", belegungId) })
+        PlatzErgebnis(ok = true, meldung = if (fuer == null) "Du bist eingetragen. Viel Spaß!" else "Eingetragen. Viel Spaß!")
     } catch (e: Meldung) {
         val text = if (e.text == DbFehler.codeTexte["23514"]) PlaetzeLogik.SUCHE_PASST_NICHT_TEXT else e.text
         PlatzErgebnis(ok = false, meldung = text)
     }
 
-    override suspend fun sucheMitspieler(belegungId: String, gesucht: Boolean, filter: Suchfilter, nurFilter: Boolean) =
+    override suspend fun sucheMitspieler(belegungId: String, gesucht: Boolean, filter: Suchfilter, nurFilter: Boolean, fuer: String?) =
         schreibe(
             PlaetzeLogik.ausschreibText(gesucht, nurFilter),
             "buchung_suche_setzen",
             ausschreibParameter(belegungId, gesucht, filter),
+            fuer,
         )
 
     // ---- Platzrechte ----------------------------------------------------------------

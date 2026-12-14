@@ -224,7 +224,7 @@ struct PlatzRaster: View {
                 let bis = min(m.schluss, Zeit.minutesOf(b.ende))
                 if bis > von {
                     Block(belegung: b, platz: platz, breite: innen, hoehe: max(Mass.px(bis - von) - 2 * Mass.rand, 10),
-                          kannAuf: m.oeffnebar(b), markiert: m.markiert?.trifft(b) == true) { m.oeffne(b) }
+                          fuer: m.fuerJe[b.id]?.vorname, kannAuf: m.oeffnebar(b), markiert: m.markiert?.trifft(b) == true) { m.oeffne(b) }
                         .offset(x: Mass.rand, y: Mass.px(von - oeffnung) + Mass.rand)
                 }
             }
@@ -277,12 +277,14 @@ private struct FreieFlaeche: View {
     }
 }
 
-/// Eine Belegung als Block. Die Spalten sind schmal: im Block steht nur "Du" oder "+", der Rest im Blatt.
+/// Eine Belegung als Block. Die Spalten sind schmal: im Block steht nur "Du" (beim Spiel eines Kindes sein Vorname) oder "+", der Rest im Blatt.
 private struct Block: View {
     let belegung: TagesBelegung
     let platz: AktiverPlatz
     let breite: CGFloat
     let hoehe: CGFloat
+    /// Das Kind, fuer das man an dieser Belegung handelt (PlaetzeModell.fuerJe)
+    let fuer: String?
     let kannAuf: Bool
     let markiert: Bool
     let aktion: () -> Void
@@ -290,10 +292,12 @@ private struct Block: View {
     var body: some View {
         let l = Platzplan.occupancyLabel(belegung)
         let stil = BelegungsStil(l.art)
+        let kind = l.art == .eigen ? fuer : nil
         Button(action: aktion) {
             Group {
-                if hoehe >= 20, let zeichen = stil.zeichen {
+                if hoehe >= 20, let zeichen = kind ?? stil.zeichen {
                     Text(zeichen).font(.system(size: zeichen == "+" ? 17 : 14, weight: .bold))
+                        .minimumScaleFactor(0.6)
                 } else {
                     Color.clear
                 }
@@ -310,7 +314,7 @@ private struct Block: View {
         }
         .buttonStyle(.plain)
         .disabled(!kannAuf)
-        .accessibilityLabel("\(platz.name ?? ""), \(l.spoken)")
+        .accessibilityLabel("\(platz.name ?? ""), \(kind.map { l.spoken.replacingOccurrences(of: "deine Buchung", with: "Spiel von \($0)") } ?? l.spoken)")
         .accessibilityHint(kannAuf ? "Öffnet die Buchung" : "")
     }
 }

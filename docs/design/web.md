@@ -88,6 +88,7 @@ Erst nachsehen, ob es den Baustein gibt. Komponenten liegen in
 | Zugang pausieren | `ZugangPausieren` | Konto › Einstellungen bei gewähltem Kind: ein Schalter in `.einwilligungs-karten`, wirkt sofort, Toast als Rückmeldung |
 | Antrag zurückziehen | `AntragZurueckziehen` | `/antrag` unter dem eigenen offenen Antrag: `gefahr-link`, danach `Rueckfrage` |
 | Monatslauf jetzt starten | `MonatslaufStarten` | Getränkemonate, im Kopf als leiser Knopf, mit `Rueckfrage`; Notweg, kein Hauptknopf |
+| Buchen für | `FuerWahl` in `BuchungsFenster.tsx` (`.fuer-wahl`, Kapseln `wahl-kapsel`) | im Buchungsblatt über „Beginn“, wenn man für mehr als sich selbst buchen kann; dieselbe Wahl als „Mitspielen für“ beim offenen Spiel, in „Offene Spiele“ als Knöpfe je Person (`.mitspielen-fuer`). „Ich“ zuerst und vorgewählt; ist das Kontingent der gewählten Person aus, steht es als Fußnote darunter |
 | Termin einer anderen Person | `TerminLink`, `.termin-fuer` | Start: Termine des Kreises. Ein Termin eines Vertretenen trägt den Vornamen als Kapsel über der Zeit (Veranstaltungen: „Kai: Angemeldet“); der Klick wechselt erst den Umschalter, dann die Seite |
 | Bewegung | `Bewegung`, `bewegung.css` | Blätter fahren ein, Listen blenden ein; `prefers-reduced-motion` schaltet ab |
 
@@ -180,3 +181,9 @@ global auf Elemente.
   Haken „da“ ein kleines Zahlfeld für die Stunden (`.tn-da .klein-zahl`),
   vorbelegt mit den Stunden des Einsatzes bzw. den bestätigten. Geänderte
   bestätigte Stunden sichert ein kleiner Knopf „Sichern“ in der Zeile.
+- **13.12.2026:** Auf den Plätzen gibt es keinen Umschalter mehr. Für wen
+  gebucht wird, wählt das Buchungsblatt („Buchen für“, vorgewählt „Ich“);
+  Spiele der Kinder stehen in Belegung und Terminen wie eigene, mit ihrem
+  Namen („Spiel von Kai“), und jede Aktion daran läuft für das Kind. Kein
+  Hinweis „Du handelst für …“ auf `/plan`. Verein und Konto folgen in
+  eigenen PRs.

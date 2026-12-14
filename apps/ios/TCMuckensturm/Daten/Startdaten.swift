@@ -52,6 +52,10 @@ struct MeineBuchung: Decodable, Equatable, Identifiable, Sendable, Zeitraum {
     var bucherName: String?
     var binBucher: Bool?
     var spieler: [String?]?
+    /// Termin eines Kindes (Handeln ohne Umschalter): seine Kennung; nil heisst man selbst. Nicht aus der Datenbank.
+    var fuerId: String?
+    /// Sein Vorname, statt "Du".
+    var fuerName: String?
 
     var id: String { belegungId }
 
@@ -85,6 +89,8 @@ struct OffenesSpiel: Decodable, Equatable, Identifiable, Sendable, Zeitraum {
     var lkBis: Double?
     /// Enum geschlecht: weiblich, maennlich; nil heisst alle
     var fuer: String?
+    /// Nur ein Kind ist dabei oder hat gebucht, man selbst nicht: sein Vorname statt "Du". Nicht aus der Datenbank.
+    var kindName: String?
 
     var id: String { belegungId }
 

@@ -26,6 +26,7 @@ import io.github.jan.supabase.SupabaseClient
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
@@ -45,6 +46,10 @@ data class MeineBuchung(
     @SerialName("bucher_name") val bucherName: String? = null,
     @SerialName("bin_bucher") val binBucher: Boolean? = null,
     val spieler: List<String?>? = null,
+    /** Termin eines Kindes (Handeln ohne Umschalter): seine Kennung; null heisst man selbst. */
+    @Transient val fuerId: String? = null,
+    /** Sein Vorname, statt "Du". */
+    @Transient val fuerName: String? = null,
 ) : Zeitraum
 
 /** Eine Zeile aus offene_spiele. */
@@ -65,6 +70,8 @@ data class OffenesSpiel(
     @Serializable(ZahlOderText::class) @SerialName("lk_von") val lkVon: Double? = null,
     @Serializable(ZahlOderText::class) @SerialName("lk_bis") val lkBis: Double? = null,
     val fuer: String? = null,
+    /** Nur ein Kind ist dabei oder hat gebucht, man selbst nicht: sein Vorname statt "Du". */
+    @Transient val kindName: String? = null,
 ) : Zeitraum {
     /** Fuer wen die Suche gilt; ohne die Spalten keine Einschraenkung. */
     val suchfilter: Suchfilter get() = Suchfilter.aus(lkVon, lkBis, fuer)

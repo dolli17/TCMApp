@@ -53,6 +53,32 @@ final class NeueGoldenTests: XCTestCase {
         }
     }
 
+    /// Buchen fuer, ohne Umschalter: packages/core/golden/buchenFuer.json.
+    func testBuchenFuer() throws {
+        try pruefe("buchenFuer") { input in
+            let ich = IchLogik.ichLesen(input["ich"])
+            let id = Leser.textOderNil(input["personId"])
+            let bucher = Leser.textOderNil(input["bucherId"])
+            var spieler: [String]?
+            if case .liste = input["spielerIds"] { spieler = Leser.textListe(input["spielerIds"]) }
+            let buchbar = IchLogik.buchbarePersonen(ich)
+            let bezug = IchLogik.kreisBezug(ich, bucher, spieler)
+            let sicht = IchLogik.kreisSicht(ich, bucher, spieler)
+            return .objekt([
+                "buchbarePersonen": .liste(buchbar.map { .text($0.id) }),
+                "vorbelegtePerson": t(IchLogik.vorbelegtePerson(ich)?.id),
+                "kopfFuer": IchLogik.kopfFuer(ich, id).map(kopf) ?? .null,
+                "fuerText": .liste(buchbar.map { .text(IchLogik.fuerText(ich, $0)) }),
+                "kreisBezug": bezug.map { JSONWert.objekt(["personId": .text($0.personId), "vorname": .text($0.vorname), "rolle": .text($0.rolle)]) } ?? .null,
+                "kreisSicht": .objekt([
+                    "istEigene": .wahr(sicht.istEigene),
+                    "binDabei": .wahr(sicht.binDabei),
+                    "fuer": sicht.fuer.map { JSONWert.objekt(["personId": .text($0.personId), "vorname": .text($0.vorname)]) } ?? .null,
+                ]),
+            ])
+        }
+    }
+
     func testOnboardingSchritte() throws {
         try pruefe("onboardingSchritte") { input in
             .liste(Onboarding.meinOnboardingLesen(input["onboarding"]).schritte.map { s in

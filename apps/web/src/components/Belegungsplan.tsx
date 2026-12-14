@@ -53,7 +53,16 @@ export interface Belegung {
   bin_dabei: boolean;
   /** Gesetzt, wenn die Belegung ein Termin einer Serie ist. */
   serie_id: string | null;
+  /**
+   * Nur im Plan der Mitglieder: das Kind, für das man an dieser Belegung
+   * handelt (kreisSicht in @tcm/core). Statt „Du“ steht sein Vorname, und
+   * Stornieren, Austragen und Mitspieler laufen mit seinem Kopf.
+   */
+  fuer?: { personId: string; vorname: string } | null;
 }
+
+/** Eine Person unter „Buchen für“: „Ich“ oder der Vorname, dazu ihr freies Kontingent (null = unbegrenzt). */
+export interface BuchbarePerson { id: string; text: string; kontingentFrei: number | null }
 
 /** Eine Spielform aus belegungsarten_aktiv('buchung'), wie der Kern sie liest (bookingTypeInfo). */
 export type Buchungsart = BookingTypeRow;
@@ -88,6 +97,13 @@ interface Props {
   vorlaufTage: number;
   /** null bedeutet unbegrenzt (Kontingent auf 0 gestellt). */
   kontingentFrei: number | null;
+  /**
+   * Für wen man buchen kann, die vorgewählte Person zuerst. Bei mehr als einer
+   * zeigt das Blatt „Buchen für“. Fehlt in der Verwaltung.
+   */
+  personen?: BuchbarePerson[];
+  /** Für wen die Belegung geladen ist (tagesplan verlangt ein Mitglied); gilt auch beim Nachladen anderer Tage. */
+  planPersonId?: string;
   /** Gastgebuehr je Gast in Cent. */
   gastgebuehrCents: number;
   /** Vorstand, App Admin oder Platzwart: sperren und fremde Buchungen verwalten. */
@@ -229,7 +245,14 @@ export function Belegungsplan(props: Props) {
   const blockVon = (minute: number) =>
     oeffnungMin + Math.floor((minute - oeffnungMin) / props.anzeigeMinuten) * props.anzeigeMinuten;
 
-  const kontingentAus = props.kontingentFrei !== null && props.kontingentFrei <= 0;
+  // Mit „Buchen für“ ist erst Schluss, wenn niemand im Kreis mehr buchen kann.
+  const kontingentAus = props.personen && props.personen.length > 0
+    ? props.personen.every((p) => p.kontingentFrei !== null && p.kontingentFrei <= 0)
+    : props.kontingentFrei !== null && props.kontingentFrei <= 0;
+
+  /** Für wen man an einer bestehenden Belegung handelt: das Kind aus kreisSicht, sonst die eigene Person. */
+  const fuerAn = (bookingId: string) =>
+    props.belegungen.find((b) => b.belegung_id === bookingId)?.fuer?.personId ?? null;
 
   // Die Server Actions rufen bereits revalidatePath auf; ein zusaetzliches
   // router.refresh() wuerde die Rueckmeldung sofort wieder verschlucken.
@@ -309,11 +332,11 @@ export function Belegungsplan(props: Props) {
   }
 
   function speichern(bookingId: string, mitgliedIds: string[], gaeste: string[]) {
-    starte(async () => ergebnis(await mitspielerAendern(bookingId, mitgliedIds, gaeste), { bookingId }));
+    starte(async () => ergebnis(await mitspielerAendern(bookingId, mitgliedIds, gaeste, fuerAn(bookingId)), { bookingId }));
   }
 
   function abbrechen(bookingId: string, grund?: string) {
-    starte(async () => ergebnis(await stornieren(bookingId, grund)));
+    starte(async () => ergebnis(await stornieren(bookingId, grund, fuerAn(bookingId))));
   }
 
   function terminAbsagen(bookingId: string, grund?: string) {
@@ -381,15 +404,16 @@ export function Belegungsplan(props: Props) {
   }
 
   function ausschreiben(bookingId: string, gesucht: boolean, filter?: PartnerFilter, nurFilter?: boolean) {
-    starte(async () => ergebnis(await mitspielerSuchen(bookingId, gesucht, filter, nurFilter), { bookingId }));
+    starte(async () => ergebnis(await mitspielerSuchen(bookingId, gesucht, filter, nurFilter, fuerAn(bookingId)), { bookingId }));
   }
 
   function austragenAus(bookingId: string) {
-    starte(async () => ergebnis(await austragen(bookingId)));
+    starte(async () => ergebnis(await austragen(bookingId, fuerAn(bookingId))));
   }
 
-  function beitreten(bookingId: string) {
-    starte(async () => ergebnis(await mitspielen(bookingId), { bookingId }));
+  /** Mitspielen für die Person, die das Blatt unter „Mitspielen für“ gewählt hat (ohne Wahl: die eigene). */
+  function beitreten(bookingId: string, fuer?: string | null) {
+    starte(async () => ergebnis(await mitspielen(bookingId, fuer), { bookingId }));
   }
 
   function oeffneBuchen(courtId: string, minute: number) {
@@ -462,7 +486,10 @@ export function Belegungsplan(props: Props) {
     if (b.serie_id) return b.titel ?? b.art_name;
     if (b.sorte === "sperrung") return "";
     // Wie occupancyKind (#203): wer eingetragen ist, sieht sein Spiel als „Du“.
-    const name = b.ist_eigene || b.bin_dabei ? "Du" : (b.bucher_name?.trim().split(/\s+/).at(-1) ?? "belegt");
+    // Spiele der Kinder tragen ihren Vornamen statt „Du“ (kreisSicht).
+    const name = b.ist_eigene || b.bin_dabei
+      ? (b.fuer?.vorname ?? "Du")
+      : (b.bucher_name?.trim().split(/\s+/).at(-1) ?? "belegt");
     return b.sucht_mitspieler && b.frei > 0 ? `${name} · ${b.frei} gesucht` : name;
   }
 
@@ -794,6 +821,7 @@ export function Belegungsplan(props: Props) {
           blockungsarten={props.blockungsarten}
           verzeichnis={props.verzeichnis}
           meineId={props.meineId}
+          personen={props.personen}
           jetzt={jetzt}
           oeffnungMinuten={oeffnungMin}
           schlussMinuten={schlussMin}
@@ -814,7 +842,7 @@ export function Belegungsplan(props: Props) {
           onStornieren={abbrechen}
           onTerminAbsagen={terminAbsagen}
           onUmsetzen={setzeUm}
-          onTagLaden={belegungAm}
+          onTagLaden={(tag) => belegungAm(tag, props.planPersonId)}
           onSperren={sperren}
           onSperreAendern={sperreBearbeiten}
           onSperreAufheben={aufheben}

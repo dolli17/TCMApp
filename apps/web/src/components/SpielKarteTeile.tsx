@@ -41,11 +41,12 @@ export const kuerzel = (name: string) => {
 
 /** Avatare: „Du“ gelb, die anderen mit Kürzel, freie Plätze gestrichelt. */
 export function Avatare({ namen, ich, frei = 0, eng }: {
-  namen: string[]; ich?: boolean; frei?: number; eng?: boolean;
+  /** ich: true zeigt „Du“, ein Name zeigt dessen Kürzel (Termin eines Kindes). */
+  namen: string[]; ich?: boolean | string; frei?: number; eng?: boolean;
 }) {
   return (
     <span className={`avatare${eng ? " eng" : ""}`} aria-hidden="true">
-      {ich && <span className="avatar ich">Du</span>}
+      {ich && <span className="avatar ich">{typeof ich === "string" ? kuerzel(ich) : "Du"}</span>}
       {namen.map((n, i) => <span key={`${n}${i}`} className="avatar">{kuerzel(n)}</span>)}
       {Array.from({ length: frei }, (_, i) => <span key={`f${i}`} className="avatar leer" />)}
     </span>

@@ -3,8 +3,8 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
-  abrechnungKopf, abrechnungsPersonen, gewaehltePerson, HANDELN_KOPF, handelbarePersonen, handelnKopf, ichLesen,
-  umschalterText, zahlerPersonen, type Ich, type IchPerson,
+  abrechnungKopf, abrechnungsPersonen, buchbarePersonen, fuerText, gewaehltePerson, HANDELN_KOPF, handelbarePersonen,
+  handelnKopf, ichLesen, kopfFuer, kreisBezug, kreisSicht, umschalterText, vorbelegtePerson, zahlerPersonen, type Ich, type IchPerson,
 } from "./ich";
 
 /**
@@ -242,5 +242,74 @@ describe("Umschalter", () => {
   it("umschalterText: Ich (Vorname) für sich selbst, sonst der volle Name", () => {
     expect(umschalterText(FAMILIE, FAMILIE.personen[0]!)).toBe("Ich (Eva)");
     expect(umschalterText(FAMILIE, FAMILIE.personen[1]!)).toBe("Kai Elternteil");
+  });
+});
+
+describe("Buchen für (ohne Umschalter)", () => {
+  const MIA = "mia";
+  const MITGLIED: Ich = {
+    ...FAMILIE,
+    mitglied: true,
+    personen: [
+      { ...person(EVA, "Eva", "selbst"), mitglied: true },
+      { ...person(KAI, "Kai", "vertretung"), mitglied: true },
+      { ...person(MIA, "Mia", "vertretung"), mitglied: false },
+      person(LINA, "Lina", "zahler"),
+    ],
+  };
+
+  it("buchbar sind handelbare Personen mit Mitgliedschaft, die eigene zuerst", () => {
+    expect(buchbarePersonen(MITGLIED).map((p) => p.vorname)).toEqual(["Eva", "Kai"]);
+  });
+
+  it("vorgewählt ist immer die eigene Person, wenn sie Mitglied ist", () => {
+    expect(vorbelegtePerson(MITGLIED)?.id).toBe(EVA);
+  });
+
+  it("ein Elternteil ohne Mitgliedschaft bucht zuerst für sein Kind", () => {
+    const ohne: Ich = { ...MITGLIED, personen: MITGLIED.personen.map((p) => (p.id === EVA ? { ...p, mitglied: false } : p)) };
+    expect(vorbelegtePerson(ohne)?.id).toBe(KAI);
+  });
+
+  it("niemand buchbar: keine Vorbelegung", () => {
+    expect(vorbelegtePerson(ichLesen(beispiel("theke")))).toBeNull();
+  });
+
+  it("kopfFuer: leer für sich, Kopf für Vertretene, null für alle anderen", () => {
+    expect(kopfFuer(MITGLIED, EVA)).toEqual({});
+    expect(kopfFuer(MITGLIED, KAI)).toEqual({ [HANDELN_KOPF]: KAI });
+    expect(kopfFuer(MITGLIED, LINA)).toBeNull();
+    expect(kopfFuer(MITGLIED, "unbekannt")).toBeNull();
+    expect(kopfFuer(MITGLIED, null)).toBeNull();
+    expect(kopfFuer(ichLesen(beispiel("theke")), KAI)).toBeNull();
+  });
+
+  it("fuerText: Ich für sich, sonst der Vorname", () => {
+    expect(buchbarePersonen(MITGLIED).map((p) => fuerText(MITGLIED, p))).toEqual(["Ich", "Kai"]);
+  });
+
+  it("kreisBezug: zuerst als Bucher, dann als Mitspieler, nie die eigene Person", () => {
+    expect(kreisBezug(MITGLIED, KAI, [EVA])).toEqual({ personId: KAI, vorname: "Kai", rolle: "bucht" });
+    expect(kreisBezug(MITGLIED, "fremd", ["x", MIA])).toEqual({ personId: MIA, vorname: "Mia", rolle: "spielt" });
+    expect(kreisBezug(MITGLIED, MIA, [KAI])).toEqual({ personId: MIA, vorname: "Mia", rolle: "bucht" });
+    expect(kreisBezug(MITGLIED, EVA, [])).toBeNull();
+    expect(kreisBezug(MITGLIED, LINA, null)).toBeNull();
+    expect(kreisBezug(MITGLIED, null, undefined)).toBeNull();
+  });
+
+  it("kreisSicht: Spiele der Kinder gelten als eigene, mit Namen", () => {
+    expect(kreisSicht(MITGLIED, KAI, [])).toEqual({ istEigene: true, binDabei: false, fuer: { personId: KAI, vorname: "Kai" } });
+    expect(kreisSicht(MITGLIED, "fremd", [MIA])).toEqual({ istEigene: false, binDabei: true, fuer: { personId: MIA, vorname: "Mia" } });
+  });
+
+  it("kreisSicht: die eigene Rolle geht vor", () => {
+    expect(kreisSicht(MITGLIED, EVA, [KAI])).toEqual({ istEigene: true, binDabei: false, fuer: null });
+    expect(kreisSicht(MITGLIED, "fremd", [KAI, EVA])).toEqual({ istEigene: false, binDabei: true, fuer: null });
+    expect(kreisSicht(MITGLIED, KAI, [EVA])).toEqual({ istEigene: true, binDabei: true, fuer: { personId: KAI, vorname: "Kai" } });
+  });
+
+  it("kreisSicht: fremde Belegung bleibt fremd", () => {
+    expect(kreisSicht(MITGLIED, "fremd", ["x"])).toEqual({ istEigene: false, binDabei: false, fuer: null });
+    expect(kreisSicht(MITGLIED, LINA, [])).toEqual({ istEigene: false, binDabei: false, fuer: null });
   });
 });

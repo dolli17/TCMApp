@@ -2,7 +2,8 @@
 
 import { translateDbError, type PostgresLikeError } from "../../errors";
 import {
-  abrechnungKopf, abrechnungsPersonen, gewaehltePerson, handelbarePersonen, handelnKopf, ichLesen, umschalterText,
+  abrechnungKopf, abrechnungsPersonen, buchbarePersonen, fuerText, gewaehltePerson, handelbarePersonen, handelnKopf, ichLesen,
+  kopfFuer, kreisBezug, kreisSicht, umschalterText, vorbelegtePerson,
 } from "../../ich";
 import { sichererWeiterPfad } from "../../weiterleitung";
 import { zugangsGrund } from "../../zugang";
@@ -26,6 +27,23 @@ export const aufrufe: Record<string, Aufruf> = {
       umschalterText: handelbar.map((p) => umschalterText(ich, p)),
       abrechnungsPersonen: abrechnungsPersonen(ich).map((p) => p.id),
       abrechnungKopf: abrechnungKopf(ich, personId),
+    };
+  },
+  // "Buchen fuer" ohne Umschalter: wer buchen kann, wer vorgewaehlt ist, der
+  // Kopf fuer personId (null: nicht erlaubt, kein Rueckfall auf die eigene
+  // Person), die Beschriftung je buchbarer Person, welche vertretene Person
+  // an der Belegung mit bucherId und spielerIds beteiligt ist und wie die
+  // Belegung im Plan erscheint.
+  buchenFuer: (i) => {
+    const ich = ichLesen(i.ich);
+    const buchbar = buchbarePersonen(ich);
+    return {
+      buchbarePersonen: buchbar.map((p) => p.id),
+      vorbelegtePerson: vorbelegtePerson(ich)?.id ?? null,
+      kopfFuer: kopfFuer(ich, i.personId as string | null | undefined),
+      fuerText: buchbar.map((p) => fuerText(ich, p)),
+      kreisBezug: kreisBezug(ich, i.bucherId as string | null | undefined, i.spielerIds as string[] | null | undefined),
+      kreisSicht: kreisSicht(ich, i.bucherId as string | null | undefined, i.spielerIds as string[] | null | undefined),
     };
   },
 };

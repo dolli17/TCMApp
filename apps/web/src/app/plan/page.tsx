@@ -1,9 +1,12 @@
 import Link from "next/link";
 import { TagImBlick } from "@/components/TagImBlick";
-import { berlinDay, buchungsregelnLesen, hatPlatzRechte, translateDbError } from "@tcm/core";
-import { handelndePerson, handelnAbgelehntBehandeln, supabaseFuerPerson } from "@/lib/person";
+import {
+  berlinDay, buchbarePersonen, buchungsregelnLesen, fuerText, hatPlatzRechte, kreisSicht, translateDbError,
+  vorbelegtePerson,
+} from "@tcm/core";
+import { supabaseFuer } from "@/lib/person";
 import { ichHolen } from "@/lib/supabase/server";
-import { Belegungsplan, Legende } from "@/components/Belegungsplan";
+import { Belegungsplan, Legende, type BuchbarePerson } from "@/components/Belegungsplan";
 import { PlanAbo } from "@/components/PlanAbo";
 import { PlanSegmente } from "@/components/PlanSegmente";
 import { Fehlerzustand } from "@/components/Fehlerzustand";
@@ -37,11 +40,15 @@ export default async function PlanSeite({
   const { tag } = await searchParams;
   const datum = tag && /^\d{4}-\d{2}-\d{2}$/.test(tag) ? tag : berlinDay(new Date());
 
-  // Buchen dürfen nur Mitglieder. Maßgeblich ist, für wen gerade gehandelt
-  // wird: ein Elternteil ohne Mitgliedschaft bucht für sein Kind.
+  // Buchen dürfen nur Mitglieder. Ohne Umschalter (Entscheidung 13.12.2026)
+  // zählt, ob irgendjemand im Kreis buchen kann: ein Elternteil ohne
+  // Mitgliedschaft bucht für sein Kind. Die Person wählt das Blatt unter
+  // „Buchen für“, vorgewählt ist immer die eigene, wenn sie buchen kann.
   const angemeldet = await ichHolen();
-  const person = angemeldet ? await handelndePerson(angemeldet.ich) : null;
-  if (!person?.mitglied) {
+  const ich = angemeldet?.ich ?? null;
+  const buchbar = ich ? buchbarePersonen(ich) : [];
+  const person = ich ? vorbelegtePerson(ich) : null;
+  if (!ich || !person) {
     return (
       <div className="plaetze neu">
         <header className="plan-kopf plaetze-kopf">
@@ -57,22 +64,27 @@ export default async function PlanSeite({
     );
   }
 
-  const supabase = await supabaseFuerPerson();
-  const [plaetzeRes, planRes, artenRes, regelnRes, quotaRes, verzeichnisRes, meineRes, blockungsartenRes] =
+  // Die Belegung lädt für die vorgewählte Person (tagesplan verlangt ein
+  // Mitglied), Kontingent und eigene Buchungen für jede buchbare Person.
+  const supabase = (await supabaseFuer(person.id))!;
+  const kreis = await Promise.all(buchbar.map(async (p) => {
+    const client = (await supabaseFuer(p.id))!;
+    const [quota, meine] = await Promise.all([client.rpc("mein_kontingent"), client.rpc("meine_buchungen", {})]);
+    return { person: p, quota, meine };
+  }));
+  const [plaetzeRes, planRes, artenRes, regelnRes, verzeichnisRes, blockungsartenRes] =
     await Promise.all([
       supabase.rpc("plaetze_aktiv"),
       supabase.rpc("tagesplan", { p_tag: datum }),
       supabase.rpc("belegungsarten_aktiv", { p_sorte: "buchung" }),
       supabase.rpc("buchungsregeln"),
-      supabase.rpc("mein_kontingent"),
       supabase.rpc("verzeichnis", { p_suche: "" }),
-      supabase.rpc("meine_buchungen", {}),
       supabase.rpc("belegungsarten_aktiv", { p_sorte: "sperrung" }),
     ]);
-  for (const r of [planRes, quotaRes, meineRes]) await handelnAbgelehntBehandeln(r.error);
 
   const einstellungen = buchungsregelnLesen(regelnRes.data);
-  const quota = quotaRes.data?.[0];
+  // Kopf und Hinweis nennen das Kontingent der vorgewählten Person.
+  const quota = kreis.find((k) => k.person.id === person.id)?.quota.data?.[0];
 
   if (!einstellungen) {
     return (
@@ -97,6 +109,8 @@ export default async function PlanSeite({
   const belegt = quota?.belegt ?? 0;
   const erlaubt = quota?.erlaubt ?? einstellungen.maxOpenBookings;
   const unbegrenzt = erlaubt <= 0;
+  // Ist man selbst kein Mitglied, gilt das Kontingent des vorbelegten Kindes.
+  const kontingentVon = person.id === ich.person?.id ? null : fuerText(ich, person);
   const heute = berlinDay(new Date());
 
   // Solange das Kontingent unbegrenzt ist, sagt die verbrauchte Menge nichts -
@@ -106,10 +120,29 @@ export default async function PlanSeite({
   // Bewusst nicht quota.belegt: das zaehlt nur Belegungsarten mit
   // zaehlt_kontingent. Fuer die Frage "was habe ich noch vor?" ist eine
   // Buchung eine Buchung.
+  // Gezählt über den ganzen Kreis: auch die Spiele der Kinder stehen an.
   const jetzt = Date.now();
-  const aktiv = (meineRes.data ?? []).filter(
-    (b) => new Date(b.ende).getTime() > jetzt,
-  ).length;
+  const aktiv = new Set(
+    kreis.flatMap((k) => k.meine.data ?? []).filter((b) => new Date(b.ende).getTime() > jetzt).map((b) => b.belegung_id),
+  ).size;
+
+  // „Buchen für“: jede buchbare Person mit ihrem freien Kontingent.
+  const personen: BuchbarePerson[] = buchbar.map((p) => {
+    const q = kreis.find((k) => k.person.id === p.id)?.quota.data?.[0];
+    const erlaubtP = q?.erlaubt ?? einstellungen.maxOpenBookings;
+    return {
+      id: p.id,
+      text: fuerText(ich, p),
+      kontingentFrei: erlaubtP <= 0 ? null : Math.max(erlaubtP - (q?.belegt ?? 0), 0),
+    };
+  });
+
+  // Spiele der Kinder erscheinen wie eigene, mit ihrem Namen (kreisSicht).
+  const belegungen = (planRes.data ?? []).map((b) => {
+    if (b.sorte !== "buchung") return { ...b, fuer: null };
+    const sicht = kreisSicht(ich, b.bucher_id, b.spieler_ids);
+    return { ...b, ist_eigene: sicht.istEigene, bin_dabei: sicht.binDabei, fuer: sicht.fuer };
+  });
 
   // Die Kacheln reichen von heute bis zum letzten buchbaren Tag - dieselbe
   // Zahl, gegen die buchung_anlegen prueft. Ein Tag ausserhalb (ueber die
@@ -131,7 +164,7 @@ export default async function PlanSeite({
           <h1 className="pagetitle">Plätze</h1>
           <p className="unterzeile plan-eckdaten">
             {anzahlPlaetze} Plätze · {oeffnet} bis {schliesst} Uhr
-            {!unbegrenzt && <span className="plan-gross"> · Kontingent: {belegt} von {erlaubt} offenen Buchungen</span>}
+            {!unbegrenzt && <span className="plan-gross"> · Kontingent{kontingentVon ? ` von ${kontingentVon}` : ""}: {belegt} von {erlaubt} offenen Buchungen</span>}
           </p>
         </div>
         <PlanSegmente aktiv="plan" />
@@ -197,15 +230,15 @@ export default async function PlanSeite({
       )}
       {!unbegrenzt && (
         <p className="unterzeile plan-kontingent plan-klein">
-          Kontingent: {belegt} von {erlaubt} offenen Buchungen. Buchungen, bei denen du als
-          Mitspieler eingetragen bist, zählen mit.
+          Kontingent{kontingentVon ? ` von ${kontingentVon}` : ""}: {belegt} von {erlaubt} offenen Buchungen.
+          Buchungen, bei denen {kontingentVon ? `${kontingentVon} als Mitspieler eingetragen ist` : "du als Mitspieler eingetragen bist"}, zählen mit.
         </p>
       )}
 
       {!unbegrenzt && belegt >= erlaubt && (
         <div className="hinweis fehler">
-          Dein Kontingent ist ausgeschöpft. Storniere eine Buchung, um neu zu buchen.
-          Buchungen, bei denen du als Mitspieler eingetragen bist, zählen mit.
+          {kontingentVon ? `Das Kontingent von ${kontingentVon}` : "Dein Kontingent"} ist ausgeschöpft. Storniere eine Buchung, um neu zu buchen.
+          Buchungen, bei denen {kontingentVon ? `${kontingentVon} als Mitspieler eingetragen ist` : "du als Mitspieler eingetragen bist"}, zählen mit.
         </div>
       )}
 
@@ -213,11 +246,12 @@ export default async function PlanSeite({
         datum={datum}
         jetzt={new Date().toISOString()}
         plaetze={plaetzeRes.data ?? []}
-        belegungen={planRes.data ?? []}
+        belegungen={belegungen}
         arten={artenRes.data ?? []}
         blockungsarten={blockungsartenRes.data ?? []}
         verzeichnis={verzeichnisRes.data ?? []}
-        meineId={person.id}
+        meineId={ich.person?.id ?? null}
+        personen={personen}
         oeffnung={einstellungen.openingTime}
         schluss={einstellungen.closingTime}
         rasterMinuten={einstellungen.slotMinutes}
@@ -225,6 +259,7 @@ export default async function PlanSeite({
         dauerMinuten={dauer}
         vorlaufTage={einstellungen.leadDays}
         kontingentFrei={unbegrenzt ? null : Math.max(erlaubt - belegt, 0)}
+        planPersonId={person.id}
         gastgebuehrCents={einstellungen.gastgebuehrCent}
         darfPlaetze={hatPlatzRechte(angemeldet?.ich.rollen ?? [])}
       />
