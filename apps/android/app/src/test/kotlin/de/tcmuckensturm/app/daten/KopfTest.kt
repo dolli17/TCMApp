@@ -97,4 +97,16 @@ class KopfTest {
         // Ohne feste Person bleibt es beim Vertrag.
         assertEquals(emptyMap<String, String>(), Handeln.OHNE.kopf("plaetze_aktiv"))
     }
+
+    /** „Für“ im Verein: getraenkekarte prueft die Mitgliedschaft, der Kopf des Kindes geht mit. */
+    @Test
+    fun vereinSchicktDenKopfUeberall() = runTest {
+        val kai = IchPerson("kai", "Kai", "Beispiel", minderjaehrig = true, mitglied = true, art = "vertretung")
+        val h = Handeln(ueberall = true)
+        h.ichSetzen(testIch(mitglied = false, weitere = listOf(kai)))
+        assertEquals("Ohne Wahl: man selbst, ohne Kopf", emptyMap<String, String>(), h.kopf("getraenkekarte"))
+        h.waehlen("kai")
+        assertEquals("kai", h.kopf("getraenkekarte")[IchLogik.HANDELN_KOPF])
+        assertEquals(emptyMap<String, String>(), h.kopf("ich"))
+    }
 }

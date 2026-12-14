@@ -50,7 +50,7 @@ class HandelnDataStore(private val daten: DataStore<Preferences>) : HandelnSpeic
     }
 }
 
-class Handeln(private val speicher: HandelnSpeicher? = null) {
+class Handeln(private val speicher: HandelnSpeicher? = null, ueberall: Boolean = false) {
     private val _ich = MutableStateFlow<Ich?>(null)
 
     /**
@@ -60,7 +60,7 @@ class Handeln(private val speicher: HandelnSpeicher? = null) {
      * Mitgliedschaft; ein Elternteil ohne eigene liest sie so mit dem Kopf
      * seines Kindes.
      */
-    private var ueberall = false
+    private var ueberall = ueberall
 
     /** Die letzte Antwort von ich(); null vor dem ersten Laden. */
     val ich: StateFlow<Ich?> = _ich.asStateFlow()
