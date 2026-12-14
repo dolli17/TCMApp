@@ -1,0 +1,29 @@
+[
+ {
+  "id": "c0000000-0000-4000-8000-000000000001",
+  "titel": "Warteliste für ausgebuchte Plätze",
+  "beschreibung": "Wenn abends alles belegt ist, möchte ich Bescheid bekommen, sobald jemand storniert.",
+  "angelegt_am": "2026-11-14T18:20:00+00:00",
+  "stimmen": 24,
+  "meine_stimme": true,
+  "ist_eigene": false
+ },
+ {
+  "id": "c0000000-0000-4000-8000-000000000002",
+  "titel": "Getränke per QR-Code am Kühlschrank",
+  "beschreibung": "Code scannen, statt das Getränk in der App zu suchen.",
+  "angelegt_am": "2026-11-10T09:05:00+00:00",
+  "stimmen": 18,
+  "meine_stimme": false,
+  "ist_eigene": false
+ },
+ {
+  "id": "c0000000-0000-4000-8000-000000000003",
+  "titel": "Flutlicht-Plätze kennzeichnen",
+  "beschreibung": null,
+  "angelegt_am": "2026-11-16T20:40:00+00:00",
+  "stimmen": 3,
+  "meine_stimme": true,
+  "ist_eigene": true
+ }
+]
