@@ -88,12 +88,25 @@ enum PlaetzeLogik {
 
     static func kontingentAus(_ k: Kontingent) -> Bool { !unbegrenzt(k) && k.belegt >= k.erlaubt }
 
-    static func kontingentText(_ k: Kontingent) -> String? {
+    /// von: Vorname, wenn das Kontingent einer anderen Person gezeigt wird (man ist selbst kein Mitglied).
+    static func kontingentText(_ k: Kontingent, von: String? = nil) -> String? {
         guard !unbegrenzt(k) else { return nil }
-        return "Kontingent: \(k.belegt) von \(k.erlaubt) offenen Buchungen. Buchungen, bei denen du als Mitspieler eingetragen bist, zählen mit."
+        guard let von else {
+            return "Kontingent: \(k.belegt) von \(k.erlaubt) offenen Buchungen. Buchungen, bei denen du als Mitspieler eingetragen bist, zählen mit."
+        }
+        return "Kontingent von \(von): \(k.belegt) von \(k.erlaubt) offenen Buchungen. Buchungen, bei denen \(von) als Mitspieler eingetragen ist, zählen mit."
     }
 
     static let kontingentAusText = "Dein Kontingent ist ausgeschöpft."
+
+    static func kontingentAusText(von: String?) -> String {
+        von.map { "Das Kontingent von \($0) ist ausgeschöpft." } ?? kontingentAusText
+    }
+
+    /// Unter "Buchen für", wenn die gewaehlte Person nicht mehr buchen kann ("Ich" oder der Vorname).
+    static func kontingentVonText(_ fuerText: String) -> String {
+        fuerText == "Ich" ? kontingentAusText : "Das Kontingent von \(fuerText) ist ausgeschöpft."
+    }
 
     // MARK: - Plan
 
@@ -242,8 +255,10 @@ enum PlaetzeLogik {
     }
 
     /// Hauptknopf: "Platz 5 buchen", mit Suche "Platz 5 buchen · 2 gesucht"
-    static func buchenKnopf(_ platz: String, sucht: Bool, frei: Int) -> String {
-        sucht && frei > 0 ? "\(platz) buchen · \(frei) gesucht" : "\(platz) buchen"
+    /// fuer: der Vorname, wenn fuer ein Kind gebucht wird ("Platz 2 für Kai buchen").
+    static func buchenKnopf(_ platz: String, sucht: Bool, frei: Int, fuer: String? = nil) -> String {
+        let wer = fuer.map { "\(platz) für \($0)" } ?? platz
+        return sucht && frei > 0 ? "\(wer) buchen · \(frei) gesucht" : "\(wer) buchen"
     }
 
     static func gastHinweis(gebuehrCents: Int) -> String {
@@ -302,7 +317,8 @@ struct Verwalten: Equatable {
     /// Die Zeile unter dem Titel: "Doppel · gebucht von dir", "Gesperrt · Platzpflege", "Training · Serientermin"
     let untertitel: String
 
-    init(_ b: TagesBelegung, darfPlaetze: Bool, jetzt: Date = Date()) {
+    /// fuerName: das Spiel eines Kindes (PlaetzeModell.fuerJe), sein Vorname statt "dir".
+    init(_ b: TagesBelegung, darfPlaetze: Bool, jetzt: Date = Date(), fuerName: String? = nil) {
         nurStorno = b.sorte == "sperrung"
         serientermin = !(b.serieId ?? "").isEmpty
         let beginn = Zeit.datum(b.beginn) ?? .distantPast
@@ -323,7 +339,8 @@ struct Verwalten: Equatable {
         } else if nurStorno {
             untertitel = "Gesperrt · \(Platzplan.blockingLabel(titel: b.titel, artName: b.artName).kategorie)"
         } else {
-            untertitel = "\(b.artName ?? "") · gebucht von \(b.istEigene == true ? "dir" : (b.bucherName ?? "unbekannt"))"
+            let von = b.istEigene == true ? (fuerName ?? "dir") : (b.bucherName ?? "unbekannt")
+            untertitel = "\(b.artName ?? "") · gebucht von \(von)"
         }
     }
 

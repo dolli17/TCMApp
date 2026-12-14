@@ -261,4 +261,37 @@ final class PlaetzeLogikTests: XCTestCase {
         let m = try JSONDecoder().decode([Mitglied].self, from: Data(#"[{"id":"x","vorname":"Eva","nachname":"Muster"}]"#.utf8))
         XCTAssertEqual(m.first?.name, "Eva Muster")
     }
+
+    // MARK: - Buchen für (Entscheidung 13.12.2026)
+
+    func testBuchenFuerTexte() {
+        XCTAssertEqual(PlaetzeLogik.buchenKnopf("Platz 2", sucht: false, frei: 1, fuer: "Kai"), "Platz 2 für Kai buchen")
+        XCTAssertEqual(PlaetzeLogik.buchenKnopf("Platz 2", sucht: true, frei: 1, fuer: "Kai"), "Platz 2 für Kai buchen · 1 gesucht")
+        XCTAssertEqual(PlaetzeLogik.buchenKnopf("Platz 2", sucht: false, frei: 1), "Platz 2 buchen")
+        XCTAssertEqual(PlaetzeLogik.kontingentVonText("Ich"), "Dein Kontingent ist ausgeschöpft.")
+        XCTAssertEqual(PlaetzeLogik.kontingentVonText("Kai"), "Das Kontingent von Kai ist ausgeschöpft.")
+        XCTAssertEqual(PlaetzeLogik.kontingentAusText(von: nil), PlaetzeLogik.kontingentAusText)
+        XCTAssertEqual(
+            PlaetzeLogik.kontingentText(Kontingent(belegt: 1, erlaubt: 3), von: "Kai"),
+            "Kontingent von Kai: 1 von 3 offenen Buchungen. Buchungen, bei denen Kai als Mitspieler eingetragen ist, zählen mit."
+        )
+    }
+
+    /// Der Plan eines Elternteils: Kais Buchung als eigene mit seinem Namen, ein Spiel mit Kai als "dabei".
+    func testKreisPlan() {
+        let kai = IchPerson(id: "kai", vorname: "Kai", nachname: "Beispiel", mitglied: true, art: "vertretung")
+        let ich = testIch(weitere: [kai])
+        func b(_ id: String, bucher: String, spieler: [String]) -> TagesBelegung {
+            var t = TagesBelegung(belegungId: id, platzId: "p", beginn: "2026-12-15T10:00:00+00:00", ende: "2026-12-15T11:00:00+00:00")
+            t.sorte = "buchung"
+            t.bucherId = bucher
+            t.spielerIds = spieler
+            return t
+        }
+        let plan = [b("bucht", bucher: "kai", spieler: []), b("spielt", bucher: "x", spieler: ["kai"]), b("selbst", bucher: "ich", spieler: ["kai"]), b("fremd", bucher: "x", spieler: [])]
+        let r = PlaetzeModell.kreisPlan(ich, plan)
+        XCTAssertEqual(r.plan.map(\.istEigene), [true, false, true, false])
+        XCTAssertEqual(r.plan.map(\.binDabei), [false, true, false, false])
+        XCTAssertEqual(r.fuer.mapValues(\.vorname), ["bucht": "Kai", "spielt": "Kai"])
+    }
 }

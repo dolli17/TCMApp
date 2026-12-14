@@ -46,6 +46,16 @@ struct HandelnStand: Sendable {
     /// Die Datenbank hat den Kopf abgelehnt: zurueck zu mir, ich() neu, Satz zeigen.
     let abgelehnt: @Sendable (String) async -> Void
 
+    /**
+     * Fest fuer eine Person, ohne Speicher und ohne Rueckfall auf die Wahl
+     * im Umschalter ("Buchen fuer", Entscheidung 13.12.2026). Lehnt die
+     * Datenbank den Kopf ab, bleibt nur ihr Satz: es gibt keine Wahl, die
+     * zurueckgesetzt werden muesste.
+     */
+    static func fest(_ ich: Ich, _ personId: String) -> HandelnStand {
+        HandelnStand(ich: ich, gewaehlt: personId) { _ in }
+    }
+
     func kopf(_ rpc: String) -> [String: String] {
         guard let ich else { return [:] }
         if Handeln.abrechnungRpcs.contains(rpc) { return IchLogik.abrechnungKopf(ich, gewaehlt) }
