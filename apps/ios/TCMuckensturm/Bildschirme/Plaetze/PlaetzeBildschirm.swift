@@ -59,7 +59,8 @@ struct PlaetzeBildschirm: View {
 
     var body: some View {
         // Ohne Mitgliedschaft statt Belegung und Spielen der Weg zum Antrag (wie Android und Web).
-        if sitzung.handeltAlsMitglied == false {
+        // Ein Elternteil ohne eigene Mitgliedschaft bucht fuer sein Kind: dann gibt es die Plaetze.
+        if sitzung.ich.map({ IchLogik.buchbarePersonen($0).isEmpty }) == true {
             NavigationStack {
                 ScrollView {
                     VStack(alignment: .leading, spacing: Tokens.Abstand.m) {
@@ -71,14 +72,12 @@ struct PlaetzeBildschirm: View {
                 .plaetzeTitel()
             }
         } else {
-            // Nach einem Wechsel im Umschalter alles neu fuer die andere Person.
-            Group {
-                switch zustand.sicht {
-                case .belegung: PlaetzeInhalt(modell: PlaetzeModell { [sitzung] in sitzung.rpc })
-                case .spiele: SpieleBildschirm()
-                }
+            // Ohne Umschalter (Entscheidung 13.12.2026): fuer wen gebucht wird, waehlt das
+            // Blatt; die Wahl im Konto wirkt hier nicht. Kein Hinweis "Du handelst für …".
+            switch zustand.sicht {
+            case .belegung: PlaetzeInhalt(modell: PlaetzeModell { [sitzung] in sitzung.rpcOhneWahl })
+            case .spiele: SpieleBildschirm()
             }
-            .id(sitzung.handeln.wechsel)
         }
     }
 }
@@ -93,7 +92,6 @@ struct PlaetzeKopf<Tage: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             SeitenKopf(titel: "Plätze", unterzeile: unterzeile ?? zustand.kopfzeile) { Glocke() }
-            HandelnHinweis()
             ReiterWahl(
                 optionen: PlaetzeSicht.allCases.map { ($0, $0.label) },
                 auswahl: Binding(get: { zustand.sicht }, set: { zustand.wechsle(zu: $0) })
@@ -135,7 +133,7 @@ private struct PlaetzeInhalt: View {
                     if m.laedt && m.geladenFuer != m.datum {
                         ProgressView().tint(Farbe.muted).frame(maxWidth: .infinity).padding(.top, 40)
                     } else if m.geladenFuer != nil {
-                        if let text = PlaetzeLogik.kontingentText(m.kontingent) {
+                        if let text = PlaetzeLogik.kontingentText(m.kontingent, von: m.kontingentVon) {
                             Text(text).leise().fixedSize(horizontal: false, vertical: true)
                         }
                         RasterLegende()
