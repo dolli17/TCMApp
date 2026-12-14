@@ -53,10 +53,11 @@ test.describe("Familie", () => {
     await expect(zeile).toContainText("Nur Abrechnung");
     await zeile.click();
     await expect(page).toHaveURL(new RegExp(`/konto/familie/${PERSON_ID.pia}/abrechnung$`));
-    await expect(page.getByRole("heading", { level: 1, name: "Abrechnung Pia" })).toBeVisible();
-    // Keine Reiter zu Profil oder Übersicht: dort stünden Pauls eigene Daten.
+    // Am Rechner steht der Titel im Kopf mit den Reitern; Reiter gibt es hier keine,
+    // denn unter Profil oder Übersicht stünden Pauls eigene Daten.
+    await expect(page.locator(".konto-reiter-kopf .pagetitle")).toHaveText("Abrechnung von Pia");
     await expect(page.getByRole("navigation", { name: "Konto" })).toHaveCount(0);
-    await expect(page.getByRole("link", { name: "Zurück zum Konto" })).toHaveAttribute("href", "/konto");
+    await expect(page.locator(".unterseite-kopf a.rueck-kreis")).toHaveAttribute("href", "/konto");
 
     // Jede andere Seite von Pia führt auf ihre Abrechnung, auch Kündigen/Löschen.
     for (const rest of ["", "/daten", "/profil", "/loeschen"]) {
@@ -85,7 +86,7 @@ test.describe("Familie", () => {
   test("Eva speichert Kais Notfallkontakt auf seiner Seite", async ({ page }) => {
     await anmelden(page, NUTZER.eltern);
     await page.goto(`/konto/familie/${PERSON_ID.kind}/notfall`);
-    await expect(page.getByRole("link", { name: "Zurück zum Konto von Kai" })).toBeVisible();
+    await expect(page.locator(".konto-reiter-kopf .pagetitle")).toHaveText("Konto von Kai");
     const karte = page.locator('section[aria-label="Notfallkontakt"]');
     const name = `Oma ${Date.now() % 100000}`;
     await karte.getByLabel("Name").fill(name);

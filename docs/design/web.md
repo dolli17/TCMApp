@@ -197,6 +197,8 @@ global auf Elemente.
 - **13.12.2026 (Konto):** Den Umschalter gibt es nicht mehr, auch nicht den
   Hinweis „Du handelst für …“. Im Konto steht die Gruppe „Familie“ mit einer
   Seite je Person (`/konto/familie/<id>`, Unterseiten wie beim eigenen Konto).
-  Die Person steht in der Adresse, nicht in einem Cookie; die Middleware
-  schreibt den Pfad um und gibt die Wahl als Kopf weiter. Android baut dasselbe
+  Die Person steht in der Adresse, nicht in einem Cookie; die Routen unter
+  `app/konto/familie/[id]` nehmen dieselben Seiten, die Middleware gibt die
+  Kennung als Kopf weiter (kein Umschreiben: der Router des Browsers gäbe
+  sonst die zwischengespeicherte Seite `/konto` wieder). Android baut dasselbe
   mit eigenen Zielen (`KontoFamilie…`).

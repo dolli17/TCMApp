@@ -11,8 +11,8 @@
  * offen ist, auf /onboarding. Alles aus einem Aufruf von ich() ohne den Kopf
  * x-tcm-person.
  *
- * Konto „Familie“: /konto/familie/<id>/… wird auf /konto/… umgeschrieben,
- * die Kennung steht dann im Kopf WAHL_KOPF (lib/pfad.ts). Den Umschalter mit
+ * Konto „Familie“: unter /konto/familie/<id>/… (echte Routen) steht die
+ * Kennung aus der Adresse im Kopf WAHL_KOPF (lib/pfad.ts). Den Umschalter mit
  * seinem Cookie gibt es nicht mehr; ein altes Cookie wird gelöscht.
  *
  * Und die Content-Security-Policy mit einer Nonce je Anfrage
@@ -72,18 +72,16 @@ function weiter(request: NextRequest, nonce: string) {
   kopf.set("Content-Security-Policy", richtlinie);
   // Die Wahl der Familie kommt nur aus der Adresse, nie aus der Anfrage.
   kopf.delete(WAHL_KOPF);
+  // Konto „Familie“: echte Routen unter app/konto/familie/[id]; hier nur die
+  // Kennung aus der Adresse und der Pfad der Seite, die gezeigt wird (etwa das
+  // Onboarding ohne Rahmen). Kein Umschreiben: sonst gibt der Router des
+  // Browsers beim Klick die zwischengespeicherte Seite /konto wieder.
   const familie = FAMILIE_PFAD.exec(request.nextUrl.pathname);
-  let response: NextResponse;
   if (familie) {
     kopf.set(WAHL_KOPF, familie[1]!);
-    const ziel = request.nextUrl.clone();
-    ziel.pathname = familienZiel(familie[2]);
-    // Das Layout sieht die Seite, die gezeigt wird (etwa das Onboarding ohne Rahmen).
-    kopf.set(PFAD_KOPF, ziel.pathname);
-    response = NextResponse.rewrite(ziel, { request: { headers: kopf } });
-  } else {
-    response = NextResponse.next({ request: { headers: kopf } });
+    kopf.set(PFAD_KOPF, familienZiel(familie[2]));
   }
+  const response = NextResponse.next({ request: { headers: kopf } });
   response.headers.set("Content-Security-Policy", richtlinie);
   if (request.cookies.has(ALTES_PERSON_COOKIE)) response.cookies.delete(ALTES_PERSON_COOKIE);
   return response;
