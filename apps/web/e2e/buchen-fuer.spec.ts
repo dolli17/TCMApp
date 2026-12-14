@@ -10,7 +10,7 @@ import {
   platzId,
   tagIn,
 } from "./hilfen";
-import { sqlWert } from "./lokale-db";
+import { sqlLokal, sqlWert } from "./lokale-db";
 
 /**
  * „Buchen für“ (docs/design/web.md, Entscheidung 13.12.2026): Die Person wählt
@@ -65,6 +65,25 @@ test.describe("Buchen für", () => {
     await expect(page.getByRole("button", { name: `Buchung ${ZEIT} auf ${PLATZ} verwalten` })).toHaveCount(0, {
       timeout: 15_000,
     });
+  });
+
+  test("die Kontingentzeile auf „Termine“ nennt das vorgewählte Kind", async ({ page }) => {
+    // Lokal ist das Kontingent unbegrenzt (0), dann fehlt die Zeile. Ein großes
+    // Kontingent zeigt sie, ohne dass parallele Tests an die Grenze stoßen.
+    const setzen = (wert: number) =>
+      sqlLokal(
+        `update public.einstellungen set wert = '${wert}'::jsonb where schluessel = 'buchung.max_offen'`,
+        "Kontingent setzen",
+      );
+    setzen(50);
+    try {
+      await anmelden(page, NUTZER.eltern);
+      await page.goto("/plan/spiele");
+      // Eva ist kein Mitglied, das Kontingent ist das von Kai (vorgewählt).
+      await expect(page.locator(".plan-eckdaten")).toContainText("Kontingent von Kai:");
+    } finally {
+      setzen(0);
+    }
   });
 
   test("ein normales Mitglied sieht keine Wahl", async ({ page }) => {
