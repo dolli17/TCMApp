@@ -72,6 +72,12 @@ struct HandelnStand: Sendable {
         HandelnStand(ich: ich, gewaehlt: personId, ueberall: true) { _ in }
     }
 
+    /// Gehandelt wird fuer eine andere als die eigene Person (dann ein Kopf); fuer Saetze wie "Angemeldet." statt "Du bist angemeldet.".
+    var fuerAndere: Bool {
+        guard let ich else { return false }
+        return !IchLogik.handelnKopf(ich, gewaehlt).isEmpty
+    }
+
     func kopf(_ rpc: String) -> [String: String] {
         guard let ich else { return [:] }
         if Handeln.abrechnungRpcs.contains(rpc) { return IchLogik.abrechnungKopf(ich, gewaehlt) }
@@ -94,11 +100,14 @@ final class Handeln {
     private(set) var abgelehntSatz: String?
 
     @ObservationIgnored private let speicher: (any HandelnSpeicher)?
+    /// Kopf an jedem Aufruf ausser nieKopf (HandelnStand.ueberall): fuer eine Wahl in der Aktion wie „Für“ im Verein.
+    @ObservationIgnored private let ueberall: Bool
     /// Laedt ich() neu; setzt die Sitzung.
     @ObservationIgnored var ichNeuLaden: @MainActor () async -> Void = {}
 
-    init(speicher: (any HandelnSpeicher)? = nil) {
+    init(speicher: (any HandelnSpeicher)? = nil, ueberall: Bool = false) {
         self.speicher = speicher
+        self.ueberall = ueberall
     }
 
     /// Nach dem Laden von ich(): die gemerkte Wahl dazuholen.
@@ -125,7 +134,7 @@ final class Handeln {
 
     /// Die Wahl fuer einen Aufruf, ohne Hauptthread.
     var stand: HandelnStand {
-        HandelnStand(ich: ich, gewaehlt: gewaehlt) { [weak self] satz in
+        HandelnStand(ich: ich, gewaehlt: gewaehlt, ueberall: ueberall) { [weak self] satz in
             await self?.kopfAbgelehnt(satz)
         }
     }

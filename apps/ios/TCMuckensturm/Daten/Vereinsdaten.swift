@@ -177,7 +177,11 @@ struct Vereinsdaten: Sendable {
         do {
             let stand: String = try await rpc.wert("veranstaltung_anmelden", anmeldung(id, begleitpersonen, bemerkung))
             let warteliste = stand == "wartend"
-            return (.erfolg(warteliste ? "Ausgebucht – du stehst auf der Warteliste." : "Du bist angemeldet."), warteliste)
+            // Fuer ein Kind ohne "du" (wie Android und Web).
+            let satz = kind
+                ? (warteliste ? "Ausgebucht – auf der Warteliste." : "Angemeldet.")
+                : (warteliste ? "Ausgebucht – du stehst auf der Warteliste." : "Du bist angemeldet.")
+            return (.erfolg(satz), warteliste)
         } catch {
             return (.fehler(Meldung.aus(error).text), false)
         }
@@ -186,6 +190,7 @@ struct Vereinsdaten: Sendable {
     func aendereAnmeldung(_ id: String, begleitpersonen: Int, bemerkung: String) async -> Ergebnis {
         await schreiben {
             let stand: String = try await rpc.wert("anmeldung_aendern", anmeldung(id, begleitpersonen, bemerkung))
+            if kind { return stand == "wartend" ? "Geändert – weiter auf der Warteliste." : "Die Anmeldung ist geändert." }
             return stand == "wartend" ? "Geändert – du stehst weiter auf der Warteliste." : "Deine Anmeldung ist geändert."
         }
     }
@@ -193,7 +198,10 @@ struct Vereinsdaten: Sendable {
     func meldeAb(_ id: String) async -> Ergebnis {
         await schreiben {
             try await rpc.ausfuehren("veranstaltung_abmelden", ["p_veranstaltung": .string(id)])
-            return "Du bist abgemeldet."
+            return kind ? "Abgemeldet." : "Du bist abgemeldet."
         }
     }
+
+    /// Gehandelt wird fuer ein Kind („Für“ im Verein).
+    private var kind: Bool { rpc.wahl?.fuerAndere ?? false }
 }
