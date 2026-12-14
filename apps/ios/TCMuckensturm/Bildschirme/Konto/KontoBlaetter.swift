@@ -5,7 +5,7 @@
  * nuLiga-ID, TennisLogik), Einwilligungen (meine_merkmale),
  * Bankverbindung & Mandat (mein_mandat), Passwort aendern und am Ende
  * Kuendigen (Mitglied) bzw. Konto loeschen (ohne Mitgliedschaft), wie
- * KontoBlaetter.kt der Android-App. Alles fuer die Person im Umschalter.
+ * KontoBlaetter.kt der Android-App. Alles fuer die Person der Seite (kontoHandeln, Konto „Familie“).
  *
  * Gestaltet nach dem Entwurf "hell und luftig": eigene Seiten mit rundem
  * Zurueck oben, Felder mit dem Etikett oben, unten gross "Speichern". Ein
@@ -17,6 +17,7 @@ import SwiftUI
 
 struct KontoBlattInhalt: View {
     @Environment(Sitzung.self) private var sitzung
+    @Environment(\.kontoHandeln) private var kontoHandeln
     let art: KontoBlatt
     let inhalt: KontoInhalt?
     let zu: () -> Void
@@ -26,7 +27,8 @@ struct KontoBlattInhalt: View {
     let geaendert: () -> Void
     let erneut: () -> Void
 
-    private var daten: Kontodaten { Kontodaten(sitzung.rpc) }
+    private var handeln: Handeln { kontoHandeln ?? sitzung.handeln }
+    private var daten: Kontodaten { Kontodaten(Rpc(client: sitzung.client, wahl: handeln.stand)) }
     /// Nach dem Speichern zeigt der Knopf kurz "Gespeichert", dann schliesst das Blatt.
     @State private var erledigt = false
 
@@ -155,7 +157,7 @@ struct KontoBlattInhalt: View {
     /// Nur zum Lesen - geaendert wird es ueber den Vorstand.
     /// Fuer eine andere Person nur ihr Zahler (mein_beitrag.zahler), ohne Bankdaten (Teil 21, W10).
     @ViewBuilder private var bank: some View {
-        let h = sitzung.handeln
+        let h = handeln
         let eigene = h.abrechnungsPerson == nil || h.abrechnungsPerson?.id == h.ich?.person?.id
         switch KontoLogik.bankAnzeige(eigene: eigene, mandat: inhalt?.mandat, beitrag: inhalt?.beitrag) {
         case let .fehler(f):

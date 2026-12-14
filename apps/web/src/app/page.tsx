@@ -5,7 +5,7 @@ import {
   freeCourtsNow, handelbarePersonen, handelnKopf, minutesOf, minutesToTime, partnerFilterAusZeile,
   partnerFilterText, terminNamen, termineImKreis, timeToMinutes, type MitgliedEvent, type TerminPerson,
 } from "@tcm/core";
-import { handelndePerson, handelnAbgelehntBehandeln, supabaseFuerPerson } from "@/lib/person";
+import { handelnAbgelehntBehandeln } from "@/lib/person";
 import { createServerSupabase, ichHolen } from "@/lib/supabase/server";
 import { TerminLink } from "@/components/TerminLink";
 import { Leerzustand } from "@/components/Leerzustand";
@@ -45,7 +45,7 @@ const uhr = (iso: string) => minutesToTime(minutesOf(iso));
  * RPC; wer nur zahlt, gehört nicht dazu. Ein Klick auf den Termin eines
  * Kindes öffnet ihn für das Kind (TerminLink).
  *
- * Alles andere laeuft fuer die handelnde Person (supabaseFuerPerson). Wer kein
+ * Alles andere laeuft fuer die angemeldete Person. Wer kein
  * Mitglied ist, sieht dort den Weg zum Antrag: auch veranstaltungen_fuer_mich
  * verlangt eine Mitgliedschaft.
  */
@@ -56,13 +56,12 @@ export default async function Start() {
   // Thekengeraete haben keine Person und landen direkt an der Theke.
   if (angemeldet.ich.theke || !angemeldet.ich.person) redirect("/kiosk");
 
-  const person = await handelndePerson(angemeldet.ich);
-  const mitglied = person?.mitglied === true;
-  // Begruesst wird, wer angemeldet ist; die Termine sind die der handelnden Person.
+  const mitglied = angemeldet.ich.mitglied === true;
+  // Begruesst wird, wer angemeldet ist.
   const vorname = angemeldet.ich.person.vorname;
 
   const heute = heuteInBerlin();
-  const supabase = await supabaseFuerPerson();
+  const supabase = await createServerSupabase();
 
   // Der Kreis: die angemeldete Person und die Vertretenen, soweit Mitglied
   // (meine_buchungen und veranstaltungen_fuer_mich verlangen das).
@@ -204,7 +203,7 @@ export default async function Start() {
 
           {!mitglied ? (
             // Ein Elternteil ohne Mitgliedschaft sieht die Termine seiner
-            // Kinder; buchen kann es für sie über den Umschalter.
+            // Kinder; buchen kann es für sie über „Buchen für“.
             <Leerzustand
               text="Plätze buchen und Getränke eintragen können nur Mitglieder."
               aktion={{ href: "/antrag", label: "Mitglied werden" }}

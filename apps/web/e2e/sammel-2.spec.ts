@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import { anmelden, erfolgIn, NUTZER, PERSON_ID } from "./hilfen";
 import { formatCents, formatCentsZahl } from "@tcm/core";
 import { sqlLokal, sqlWert } from "./lokale-db";
@@ -23,12 +23,9 @@ function alsAdmin(ausdruck: string, zweck: string): string {
   );
 }
 
-/** Im Umschalter der Seitenleiste für eine Person handeln (am Rechner). */
-async function handelnFuer(page: Page, name: string) {
-  const umschalter = page.locator(".seitenleiste details.person-umschalter");
-  await umschalter.locator("summary").click();
-  await umschalter.locator(".umschalter-liste").getByRole("button", { name }).click();
-  await expect(umschalter.locator("summary")).toContainText(name);
+/** Das Konto einer Person aus der Familie (Konto „Familie“, kein Umschalter mehr). */
+function familie(personId: string, rest = ""): string {
+  return `/konto/familie/${personId}${rest}`;
 }
 
 // ---------------------------------------------------------------------------
@@ -97,8 +94,7 @@ test.describe("W2 Zugang pausieren", () => {
 
   test("der Elternteil pausiert den Zugang des Kindes und gibt ihn wieder frei", async ({ page, browser }) => {
     await anmelden(page, NUTZER.eltern);
-    await handelnFuer(page, "Kai Elternteil");
-    await page.goto("/konto/profil");
+    await page.goto(familie(kai, "/profil"));
 
     const schalter = page.getByRole("switch", { name: "Zugang pausieren" });
     await expect(schalter).not.toBeChecked();
@@ -386,10 +382,9 @@ test.describe("W10 Mandat", () => {
 
   test("für ein gewähltes Kind zeigt das Konto den Zahler und sein Mandat", async ({ page }) => {
     await anmelden(page, NUTZER.eltern);
-    await handelnFuer(page, "Kai Elternteil");
-    await page.goto("/konto");
+    await page.goto(familie(PERSON_ID.kind));
     await expect(page.getByRole("link", { name: /Bankverbindung & Mandat/ })).toContainText("zahlt Eva");
-    await page.goto("/konto/abrechnung");
+    await page.goto(familie(PERSON_ID.kind, "/abrechnung"));
     await expect(page.getByRole("group", { name: "SEPA-Lastschrift" })).toContainText("Zahlt Eva Elternteil · Mandat aktiv");
   });
 
@@ -432,13 +427,12 @@ test.describe("W11 Onboarding eines Kindes", () => {
 
   test("für ein gewähltes Kind hat das Onboarding keinen Mandatsschritt", async ({ page }) => {
     await anmelden(page, NUTZER.eltern);
-    await handelnFuer(page, "Ida Elternteil");
-    await page.goto("/onboarding");
+    await page.goto(familie(PERSON_ID.kind_neu, "/onboarding"));
     await expect(page.locator(".onboarding-kicker")).toHaveText(/Schritt 1 von 3$/);
     await expect(page.locator(".onboarding-schritte li")).toHaveCount(3);
     await expect(page.locator(".onboarding-schritte")).not.toContainText("Mandat");
     // Auch über die Adresse gibt es den Schritt nicht.
-    await page.goto("/onboarding?schritt=mandat");
+    await page.goto(familie(PERSON_ID.kind_neu, "/onboarding?schritt=mandat"));
     await expect(page.locator(".mandatstext")).toHaveCount(0);
     await expect(page.locator(".onboarding-kicker")).toHaveText(/Schritt 1 von 3$/);
   });
@@ -487,8 +481,8 @@ test.describe("W13 Startseite", () => {
 
     await karte.click();
     await expect(page).toHaveURL(/\/plan\/spiele/);
-    // Kein Umschalten mehr (Entscheidung 13.12.2026): die Spiele zeigen Kais Termin ohnehin.
-    await expect(page.locator(".seitenleiste details.person-umschalter summary")).toContainText("Ich (Eva)");
+    // Kein Umschalter mehr: die Spiele zeigen Kais Termin ohnehin.
+    await expect(page.locator(".person-umschalter")).toHaveCount(0);
   });
 
   test("wer nur zahlt, sieht die Termine der Person nicht", async ({ page }) => {
@@ -592,8 +586,7 @@ test.describe("Aussehen der neuen Bausteine", () => {
     expect(await fuer.evaluate((el) => getComputedStyle(el).fontFamily)).toMatch(/Space Grotesk/i);
 
     // Zugang pausieren: ein Schalter, kein eckiges Häkchen.
-    await handelnFuer(page, "Kai Elternteil");
-    await page.goto("/konto/profil");
+    await page.goto(familie(PERSON_ID.kind, "/profil"));
     const schalter = page.getByRole("switch", { name: "Zugang pausieren" });
     await expect(schalter).toHaveClass(/schalter-feld/);
 

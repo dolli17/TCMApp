@@ -11,8 +11,9 @@
  * offen ist, auf /onboarding. Alles aus einem Aufruf von ich() ohne den Kopf
  * x-tcm-person.
  *
- * Wer abgemeldet wird oder ohne Sitzung kommt, verliert auch die Wahl im
- * Umschalter (Cookie tcm-person, lib/person.ts).
+ * Konto „Familie“: unter /konto/familie/<id>/… (echte Routen) steht die
+ * Kennung aus der Adresse im Kopf WAHL_KOPF (lib/pfad.ts). Den Umschalter mit
+ * seinem Cookie gibt es nicht mehr; ein altes Cookie wird gelöscht.
  *
  * Und die Content-Security-Policy mit einer Nonce je Anfrage
  * (lib/sicherheit.ts).
@@ -22,15 +23,11 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { ichLesen, sichererWeiterPfad, zugangsGrund, type Database } from "@tcm/core";
 import { AKTIV_COOKIE, istAbgelaufen } from "@/lib/inaktivitaet";
-import { KEIN_ZUGANG, KIOSK, ONBOARDING, PFAD_KOPF } from "@/lib/pfad";
+import { FAMILIE_PFAD, KEIN_ZUGANG, KIOSK, ONBOARDING, PFAD_KOPF, WAHL_KOPF, familienZiel } from "@/lib/pfad";
 import { NONCE_KOPF, inhaltsRichtlinie, neueNonce } from "@/lib/sicherheit";
 
-/**
- * Name des Cookies mit der Wahl im Umschalter. Derselbe Wert wie
- * PERSON_COOKIE in lib/person.ts; die Datei laedt next/headers und gehoert
- * nicht in die Edge-Laufzeit der Middleware.
- */
-const PERSON_COOKIE = "tcm-person";
+/** Das Cookie des frueheren Umschalters (bis 13.12.2026); wird nur noch geloescht. */
+const ALTES_PERSON_COOKIE = "tcm-person";
 
 /**
  * Seiten, die ohne Anmeldung erreichbar sind.
@@ -73,8 +70,20 @@ function weiter(request: NextRequest, nonce: string) {
   kopf.set(PFAD_KOPF, request.nextUrl.pathname);
   kopf.set(NONCE_KOPF, nonce);
   kopf.set("Content-Security-Policy", richtlinie);
+  // Die Wahl der Familie kommt nur aus der Adresse, nie aus der Anfrage.
+  kopf.delete(WAHL_KOPF);
+  // Konto „Familie“: echte Routen unter app/konto/familie/[id]; hier nur die
+  // Kennung aus der Adresse und der Pfad der Seite, die gezeigt wird (etwa das
+  // Onboarding ohne Rahmen). Kein Umschreiben: sonst gibt der Router des
+  // Browsers beim Klick die zwischengespeicherte Seite /konto wieder.
+  const familie = FAMILIE_PFAD.exec(request.nextUrl.pathname);
+  if (familie) {
+    kopf.set(WAHL_KOPF, familie[1]!);
+    kopf.set(PFAD_KOPF, familienZiel(familie[2]));
+  }
   const response = NextResponse.next({ request: { headers: kopf } });
   response.headers.set("Content-Security-Policy", richtlinie);
+  if (request.cookies.has(ALTES_PERSON_COOKIE)) response.cookies.delete(ALTES_PERSON_COOKIE);
   return response;
 }
 
@@ -129,7 +138,6 @@ export async function middleware(request: NextRequest) {
   // sonst den naechsten Login gleich wieder abmelden.
   if (!user) {
     if (request.cookies.has(AKTIV_COOKIE)) response.cookies.delete(AKTIV_COOKIE);
-    if (request.cookies.has(PERSON_COOKIE)) response.cookies.delete(PERSON_COOKIE);
     return response;
   }
 
@@ -147,7 +155,6 @@ export async function middleware(request: NextRequest) {
     const umleitung = NextResponse.redirect(ziel);
     for (const c of response.cookies.getAll()) umleitung.cookies.set(c);
     umleitung.cookies.delete(AKTIV_COOKIE);
-    umleitung.cookies.delete(PERSON_COOKIE);
     return umleitung;
   }
 
@@ -170,7 +177,6 @@ export async function middleware(request: NextRequest) {
       const umleitung = NextResponse.redirect(ziel);
       for (const c of response.cookies.getAll()) umleitung.cookies.set(c);
       umleitung.cookies.delete(AKTIV_COOKIE);
-      umleitung.cookies.delete(PERSON_COOKIE);
       return umleitung;
     }
 

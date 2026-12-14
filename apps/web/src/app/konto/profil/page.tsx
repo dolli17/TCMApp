@@ -1,5 +1,6 @@
 import { meinProfilLesen, tennisKurzfassung } from "@tcm/core";
-import { handelndePerson, handelnAbgelehntBehandeln, supabaseFuerPerson } from "@/lib/person";
+import { handelndePerson, handelnAbgelehntBehandeln, kontoBasis, supabaseFuerPerson } from "@/lib/person";
+import { kontoLink } from "@/lib/konto-link";
 import { ichHolen } from "@/lib/supabase/server";
 import { Gruppe, GruppenZeile, IconKachel } from "@/components/Gruppe";
 import { KontoSymbol, type KontoSymbolName } from "@/components/KontoSymbole";
@@ -23,6 +24,7 @@ export const dynamic = "force-dynamic";
  */
 export default async function ProfilSeite() {
   const angemeldet = await ichHolen();
+  const basis = await kontoBasis(angemeldet?.ich);
   const handelnd = angemeldet ? await handelndePerson(angemeldet.ich) : null;
   const name = [handelnd?.vorname, handelnd?.nachname].filter(Boolean).join(" ") || "Konto";
   const fuerKind = Boolean(handelnd && handelnd.id !== angemeldet?.ich.person?.id && handelnd.minderjaehrig);
@@ -37,11 +39,11 @@ export default async function ProfilSeite() {
   return (
     <KontoUnterseite zuProfil pfad="/konto/profil" titel={name}>
       <Gruppe kopf="Persönlich" id="h-persoenlich" als="nav" label="Persönlich">
-        <Eintrag href="/konto/daten" titel="Meine Daten" symbol="person" />
-        <Eintrag href="/konto/notfall" titel="Notfallkontakt" symbol="notfall" />
-        <Eintrag href="/konto/tennis" titel="Tennis" symbol="tennis" text={profil ? tennisKurzfassung(profil) : undefined} />
-        <Eintrag href="/konto/bank" titel="Bankverbindung & Mandat" symbol="karte" />
-        <Eintrag href="/konto/einwilligungen" titel="Einwilligungen" symbol="hand" />
+        <Eintrag href={kontoLink(basis, "/konto/daten")} titel="Meine Daten" symbol="person" />
+        <Eintrag href={kontoLink(basis, "/konto/notfall")} titel="Notfallkontakt" symbol="notfall" />
+        <Eintrag href={kontoLink(basis, "/konto/tennis")} titel="Tennis" symbol="tennis" text={profil ? tennisKurzfassung(profil) : undefined} />
+        <Eintrag href={kontoLink(basis, "/konto/bank")} titel="Bankverbindung & Mandat" symbol="karte" />
+        <Eintrag href={kontoLink(basis, "/konto/einwilligungen")} titel="Einwilligungen" symbol="hand" />
       </Gruppe>
 
       {fuerKind && profil && (

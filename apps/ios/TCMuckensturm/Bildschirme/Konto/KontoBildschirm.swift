@@ -10,9 +10,13 @@
  * Jede Quelle laedt fuer sich: schlaegt eine fehl (etwa das Mandat), zeigt
  * nur ihr Abschnitt den Fehler, und der Rest der Seite bleibt gefuellt.
  *
- * Ganz oben links der Umschalter "Für wen?" (Bildschirme/Umschalter.swift),
- * wenn die Person fuer andere handeln oder zahlen darf. Alles darunter gilt
- * der gewaehlten Person; nach einem Wechsel laedt die Seite neu.
+ * Konto „Familie“ (Entscheidung 13.12.2026, statt des Umschalters): unter
+ * „Familie“ je vertretene Person und je Person, fuer die man zahlt, eine
+ * Zeile. Sie oeffnet dieselbe Seite fuer diese Person („Konto von Kai“) als
+ * eigenen Stapel mit fester Wahl (Handeln.fest); wer nur zahlt, sieht nur
+ * „Abrechnung von Pia“. Ist die Person (nicht mehr) erlaubt oder lehnt die
+ * Datenbank den Kopf ab, schliesst die Seite: nie still das eigene Konto
+ * unter fremdem Namen. Wie KontoFamilie in Android und /konto/familie im Web.
  *
  * "Mitteilungen aufs Handy" meldet die APNs-Marke an und ab (App/PushSchalter.swift).
  */
@@ -41,9 +45,29 @@ extension View {
     }
 }
 
+extension EnvironmentValues {
+    /// Fuer wen die Seiten und Blaetter des Kontos handeln; nil: die Sitzung (das eigene Konto).
+    @Entry var kontoHandeln: Handeln?
+}
+
 struct KontoBildschirm: View {
+    /// Konto „Familie“: die Person dieser Seite; nil fuer das eigene Konto.
+    var familie: FamilienEintrag?
+
     @Environment(Sitzung.self) private var sitzung
     @Environment(KontoZustand.self) private var zustand
+    @Environment(\.dismiss) private var schliessen
+    /// Die feste Wahl fuer familie, sobald ich() sie erlaubt.
+    @State private var familienHandeln: Handeln?
+    /// Der Pfad einer Seite der Familie; das eigene Konto nimmt zustand.pfad.
+    @State private var eigenerPfad: [KontoZiel] = []
+    @State private var familieOffen: FamilienEintrag?
+
+    /// - Parameter pfad: nur fuer eine Seite der Familie, die gleich eine Unterseite zeigt (Tests).
+    init(familie: FamilienEintrag? = nil, pfad: [KontoZiel] = []) {
+        self.familie = familie
+        _eigenerPfad = State(initialValue: pfad)
+    }
     @AppStorage(Erscheinungsbild.schluessel) private var erscheinungsbild: Erscheinungsbild = .system
     @State private var inhalt: KontoInhalt?
     @State private var laedt = true
@@ -56,25 +80,39 @@ struct KontoBildschirm: View {
     /// Nur fuer Bildschirmfotos (DEBUG): wohin die Seite nach dem Laden rollt.
     @State private var rollenZu: String?
 
+    private var handeln: Handeln { familienHandeln ?? sitzung.handeln }
+    private var rpc: Rpc { Rpc(client: sitzung.client, wahl: handeln.stand) }
+
     var body: some View {
         @Bindable var z = zustand
-        NavigationStack(path: $z.pfad) {
+        NavigationStack(path: familie == nil ? $z.pfad : $eigenerPfad) {
             ScrollViewReader { leser in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 22) {
-                        // Oben links fuer wen (Entscheidung vom 10.12.2026), die Glocke wie auf allen Tabs oben rechts.
-                        HStack { HandelnUmschalter(); Spacer(); Glocke() }
-                            .padding(.bottom, -14)
-                        HandelnHinweis()
-                        if laedt && inhalt == nil {
+                        // Die Glocke wie auf allen Tabs oben rechts; auf der Seite der Familie links der Weg zurueck.
+                        HStack {
+                            if familie != nil {
+                                Button { schliessen() } label: {
+                                    Text("‹ \(FamilienLogik.zurueck)").font(.headline).foregroundStyle(Farbe.blueInk)
+                                }
+                                .buttonStyle(.plain)
+                                .frame(minHeight: 44)
+                            }
+                            Spacer()
+                            Glocke()
+                        }
+                        .padding(.bottom, -14)
+                        if let f = familie, f.nurAbrechnung {
+                            nurAbrechnung(f)
+                        } else if (laedt && inhalt == nil) || (familie != nil && familienHandeln == nil) {
                             ProgressView().tint(Farbe.muted).frame(maxWidth: .infinity).padding(.vertical, 40)
                         } else if let d = inhalt {
                             let erneut = Erneut(laeuft: aktualisiert) { Task { await laden(.nachladen) } }
-                            Profilkopf(profil: d.profil, erneut: erneut) { zustand.pfad.append(.blatt(.daten)) }
+                            Profilkopf(profil: d.profil, erneut: erneut) { gehe(.blatt(.daten)) }
                             // Nur fuer ein gewaehltes, minderjaehriges Kind mit Zugang (Teil 21, W2), nie fuer mich.
-                            if let kind = KontoLogik.pausierenFuer(sitzung.handeln.ich, gewaehlt: sitzung.handeln.handelndePerson),
+                            if let kind = KontoLogik.pausierenFuer(handeln.ich, gewaehlt: handeln.handelndePerson),
                                let p = d.profil.wert ?? nil, KontoLogik.zeigePausieren(kind: kind, profil: p) {
-                                ZugangPausieren(kind: kind, pausiert: p.zugangPausiertAm != nil, daten: Kontodaten(sitzung.rpc)) { r in
+                                ZugangPausieren(kind: kind, pausiert: p.zugangPausiertAm != nil, daten: Kontodaten(rpc)) { r in
                                     if r.ok {
                                         meldung = r.meldung
                                         Task { await laden(.still) }
@@ -85,14 +123,18 @@ struct KontoBildschirm: View {
                                 .id(kind.id)
                             }
                             AbrechnungKurzKarte(forderungen: d.forderungen, getraenke: d.getraenke, erneut: erneut) {
-                                zustand.pfad.append(.abrechnung)
+                                gehe(.abrechnung)
                             }
                             persoenlich(d)
+                            if familie == nil { familieAbschnitt }
                             rechtliches
-                            Button { abmeldenFragen = true } label: {
-                                Karte { SymbolZeile(symbol: "rectangle.portrait.and.arrow.right", titel: "Abmelden", farbe: Farbe.redInk, ende: .keins) }
+                            // Abmelden nur auf dem eigenen Konto.
+                            if familie == nil {
+                                Button { abmeldenFragen = true } label: {
+                                    Karte { SymbolZeile(symbol: "rectangle.portrait.and.arrow.right", titel: "Abmelden", farbe: Farbe.redInk, ende: .keins) }
+                                }
+                                .buttonStyle(.plain)
                             }
-                            .buttonStyle(.plain)
                             // Abgesetzt, damit niemand sie beim Abmelden streift (U44).
                             Button((d.profil.wert ?? nil)?.mitglied == false ? KontoLoeschen.titel : Kuendigung.titel) { blatt = .loeschen }
                                 .font(.subheadline)
@@ -113,7 +155,7 @@ struct KontoBildschirm: View {
                 }
             }
             .tint(Farbe.blue)
-            .navigationTitle("Konto")
+            .navigationTitle(familie.map(FamilienLogik.seitenTitel) ?? "Konto")
             .entwurfSeite()
             .navigationDestination(for: KontoZiel.self) { ziel in
                 switch ziel {
@@ -133,21 +175,34 @@ struct KontoBildschirm: View {
             }
             .zurueckWischen()
         }
-        // Nach einem Wechsel im Umschalter gilt alles fuer die andere Person.
-        .onChange(of: sitzung.handeln.wechsel) { _, _ in Task { await laden(.nachladen) } }
+        // Die Seiten und Blaetter darunter handeln fuer dieselbe Person.
+        .environment(\.kontoHandeln, familienHandeln)
+        // Lehnt die Datenbank den Kopf ab, faellt die Wahl auf einen selbst zurueck: dann zu, statt die eigenen Daten zu zeigen.
+        .onChange(of: familienHandeln?.gewaehlt) { _, neu in
+            if let f = familie, familienHandeln != nil, neu != f.id { schliessen() }
+        }
+        .fullScreenCover(item: $familieOffen) { e in KontoBildschirm(familie: e) }
         .task {
+            if let f = familie {
+                // Erst mit ich(), und nur fuer eine Person, die unter „Familie“ steht (wie familienPerson im Web).
+                guard let ich = sitzung.handeln.ich, FamilienLogik.eintraege(ich).contains(where: { $0.id == f.id }) else {
+                    schliessen()
+                    return
+                }
+                familienHandeln = Handeln.fest(ich, f.id)
+            }
             await laden(.erstes)
             #if DEBUG
             // Fuer Bildschirmfotos per simctl (README): `-TCMKontoBlatt daten` oeffnet eine Formularseite.
             let argumente = ProcessInfo.processInfo.arguments
             if let i = argumente.firstIndex(of: "-TCMKontoBlatt"), i + 1 < argumente.count, let art = KontoBlatt(rawValue: argumente[i + 1]) {
-                if art == .loeschen { blatt = art } else { zustand.pfad.append(.blatt(art)) }
+                if art == .loeschen { blatt = art } else { gehe(.blatt(art)) }
             }
             // `-TCMKontoRollen einstellungen` oeffnet die Einstellungen.
             if let i = argumente.firstIndex(of: "-TCMKontoRollen"), i + 1 < argumente.count {
                 switch argumente[i + 1] {
-                case "einstellungen": zustand.pfad.append(.einstellungen)
-                case "abrechnung": zustand.pfad.append(.abrechnung)
+                case "einstellungen": gehe(.einstellungen)
+                case "abrechnung": gehe(.abrechnung)
                 default: rollenZu = argumente[i + 1]
                 }
             }
@@ -167,6 +222,7 @@ struct KontoBildschirm: View {
                 Task { await laden(.still) }
             } erneut: {}
             .environment(sitzung)
+            .environment(\.kontoHandeln, familienHandeln)
         }
         // Ein Fehltipp am Ende der Liste meldete sofort ab (U28).
         .alert("Wirklich abmelden?", isPresented: $abmeldenFragen) {
@@ -177,7 +233,16 @@ struct KontoBildschirm: View {
     }
 
     private func zurueck() {
-        if !zustand.pfad.isEmpty { zustand.pfad.removeLast() }
+        if familie != nil {
+            if !eigenerPfad.isEmpty { eigenerPfad.removeLast() }
+        } else if !zustand.pfad.isEmpty {
+            zustand.pfad.removeLast()
+        }
+    }
+
+    /// Eine Unterseite oeffnen: im Stapel dieser Seite (das eigene Konto oder die Person der Familie).
+    private func gehe(_ ziel: KontoZiel) {
+        if familie != nil { eigenerPfad.append(ziel) } else { zustand.pfad.append(ziel) }
     }
 
     // MARK: - Einstellungen
@@ -205,13 +270,13 @@ struct KontoBildschirm: View {
                     }
                     Karte {
                         if let d = inhalt, KontoLogik.zeigeEinwilligungen(d.merkmale.wert) {
-                            Button { zustand.pfad.append(.blatt(.einwilligungen)) } label: {
+                            Button { gehe(.blatt(.einwilligungen)) } label: {
                                 SymbolZeile(symbol: "checkmark", titel: "Einwilligungen")
                             }
                             .buttonStyle(.plain)
                             Trenner(einzug: 52)
                         }
-                        Button { zustand.pfad.append(.blatt(.passwort)) } label: {
+                        Button { gehe(.blatt(.passwort)) } label: {
                             SymbolZeile(symbol: "lock", titel: "Passwort ändern")
                         }
                         .buttonStyle(.plain)
@@ -255,7 +320,7 @@ struct KontoBildschirm: View {
 
     /// Die Abrechnung einer anderen Person ist gewaehlt (Kind oder jemand, fuer den man zahlt).
     private var anderePerson: Bool {
-        let h = sitzung.handeln
+        let h = handeln
         guard let p = h.abrechnungsPerson, let ich = h.ich?.person?.id else { return false }
         return p.id != ich
     }
@@ -267,20 +332,56 @@ struct KontoBildschirm: View {
         VStack(alignment: .leading, spacing: 10) {
             KleinKopf(titel: "Persönlich")
             Karte {
-                Zeile(titel: "Meine Daten", symbol: "person") { zustand.pfad.append(.blatt(.daten)) }
+                Zeile(titel: "Meine Daten", symbol: "person") { gehe(.blatt(.daten)) }
                 Trenner(einzug: 52)
-                Zeile(titel: "Notfallkontakt", symbol: "phone", wert: p?.notfallName) { zustand.pfad.append(.blatt(.notfall)) }
+                Zeile(titel: "Notfallkontakt", symbol: "phone", wert: p?.notfallName) { gehe(.blatt(.notfall)) }
                 Trenner(einzug: 52)
                 Zeile(
                     titel: TennisLogik.titel,
                     symbol: "tennis.racket",
                     wert: d.profil.fehler == nil ? TennisLogik.uebersicht(p) : nil
-                ) { zustand.pfad.append(.blatt(.tennis)) }
+                ) { gehe(.blatt(.tennis)) }
                 Trenner(einzug: 52)
-                Zeile(titel: "Bankverbindung & Mandat", symbol: "building.columns") { zustand.pfad.append(.blatt(.bank)) }
+                Zeile(titel: "Bankverbindung & Mandat", symbol: "building.columns") { gehe(.blatt(.bank)) }
                 Trenner(einzug: 52)
-                Zeile(titel: "Einstellungen", symbol: "gearshape") { zustand.pfad.append(.einstellungen) }
+                Zeile(titel: "Einstellungen", symbol: "gearshape") { gehe(.einstellungen) }
             }
+        }
+    }
+
+    // MARK: - Familie
+
+    /// Konto „Familie“: je Person eine Zeile, sie oeffnet ihr Konto.
+    @ViewBuilder private var familieAbschnitt: some View {
+        let eintraege = FamilienLogik.eintraege(sitzung.handeln.ich)
+        if !eintraege.isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                KleinKopf(titel: FamilienLogik.titel)
+                Karte {
+                    ForEach(Array(eintraege.enumerated()), id: \.element.id) { i, e in
+                        if i > 0 { Trenner(einzug: 52) }
+                        Zeile(titel: e.name, symbol: "person", wert: e.nurAbrechnung ? FamilienLogik.nurAbrechnung : nil) {
+                            familieOffen = e
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// Fuer eine Person, fuer die man nur zahlt: nur ihre Abrechnung (wie im Web und in Android).
+    @ViewBuilder private func nurAbrechnung(_ f: FamilienEintrag) -> some View {
+        if familienHandeln == nil || (laedt && inhalt == nil) {
+            ProgressView().tint(Farbe.muted).frame(maxWidth: .infinity).padding(.vertical, 40)
+        } else if let d = inhalt {
+            let erneut = Erneut(laeuft: aktualisiert) { Task { await laden(.nachladen) } }
+            AbrechnungSeite(
+                forderungen: d.forderungen, getraenke: d.getraenke,
+                sepa: KontoLogik.abrechnungSepa(eigene: false, mandat: d.mandat, beitrag: d.beitrag),
+                fuss: KontoLogik.abrechnungFuss(eigene: false, mandat: d.mandat),
+                titel: FamilienLogik.seitenTitel(f),
+                erneut: erneut
+            )
         }
     }
 
@@ -304,8 +405,8 @@ struct KontoBildschirm: View {
     private func laden(_ art: Art) async {
         if art == .nachladen { aktualisiert = true }
         if art != .still { meldung = nil }
-        let h = sitzung.handeln
-        inhalt = await Self.lade(Kontodaten(sitzung.rpc), Startdaten(sitzung.rpc),
+        let h = handeln
+        inhalt = await Self.lade(Kontodaten(rpc), Startdaten(rpc),
                                  mitGetraenken: h.abrechnungsPerson?.id == h.handelndePerson?.id)
         laedt = false
         aktualisiert = false
@@ -582,6 +683,8 @@ private struct AbrechnungSeite: View {
     var sepa: String?
     /// Der Satz unter den Posten (KontoLogik.abrechnungFuss).
     var fuss: String = KontoLogik.abrechnungFuss(eigene: true, mandat: nil)
+    /// Der grosse Titel; fuer eine Person, fuer die man nur zahlt, „Abrechnung von Pia“.
+    var titel = "Abrechnung"
     let erneut: Erneut
 
     var body: some View {
@@ -593,9 +696,11 @@ private struct AbrechnungSeite: View {
         let posten = offen.count + (laufend > 0 ? 1 : 0)
 
         VStack(alignment: .leading, spacing: 22) {
-            Text("Abrechnung")
+            Text(titel)
                 .font(.system(size: 36, weight: .heavy))
                 .tracking(-0.8)
+                .lineLimit(2)
+                .minimumScaleFactor(0.6)
                 .foregroundStyle(Farbe.ink)
                 .padding(.horizontal, 4)
                 .accessibilityAddTraits(.isHeader)

@@ -32,6 +32,30 @@ import java.time.Instant
 import kotlin.math.min
 
 /** Alles, was der Konto-Tab laedt; jede Quelle fuer sich. */
+/** Eine Zeile unter „Familie“ (Konto „Familie“, Entscheidung 13.12.2026). */
+data class FamilienEintrag(
+    val id: String,
+    val name: String,
+    val nurAbrechnung: Boolean,
+    /** Fuer „Abrechnung von Pia“. */
+    val vorname: String = name.substringBefore(' '),
+)
+
+/** Konto „Familie“: wer unter „Familie“ steht und wie (wie app/konto/page.tsx im Web). */
+object FamilienLogik {
+    /** Jede vertretene Person und jede, fuer die man zahlt; ohne einen selbst. */
+    fun eintraege(ich: de.tcmuckensturm.kern.Ich?): List<FamilienEintrag> {
+        val i = ich ?: return emptyList()
+        return de.tcmuckensturm.kern.IchLogik.abrechnungsPersonen(i)
+            .filter { it.id != i.person?.id }
+            .map { FamilienEintrag(it.id, "${it.vorname} ${it.nachname}".trim(), nurAbrechnung = it.art == "zahler", vorname = it.vorname) }
+    }
+
+    /** Der grosse Titel der Abrechnung; fuer eine Person, fuer die man nur zahlt, „Abrechnung von Pia“ (wie iOS). */
+    fun abrechnungTitel(eintrag: FamilienEintrag?): String =
+        if (eintrag?.nurAbrechnung == true) "Abrechnung von ${eintrag.vorname}" else "Abrechnung"
+}
+
 data class KontoInhalt(
     val profil: Abschnitt<MeinProfil?>,
     /** meine_forderungen mit abrechnungKopf: auch die der Personen, fuer die man zahlt. */

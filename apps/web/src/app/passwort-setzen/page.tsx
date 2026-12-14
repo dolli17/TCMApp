@@ -7,7 +7,6 @@ import { AnmeldeBuehne } from "@/components/AnmeldeBuehne";
 import { AnmeldeHinweis, PasswortAuge } from "@/components/AnmeldeFeld";
 import { aktivitaetVergessen } from "@/lib/inaktivitaet";
 import { kontoGewechselt } from "@/lib/konto-kanal";
-import { personVergessen } from "@/app/person-aktionen";
 import { createClient } from "@/lib/supabase/client";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
 
@@ -63,7 +62,7 @@ export default function PasswortSetzenSeite() {
             : { data: { user: null }, error: true };
         window.history.replaceState(null, "", window.location.pathname);
         if (!aktiv) return;
-        if (!error) { void personVergessen().catch(() => undefined); kontoGewechselt(); }
+        if (!error) kontoGewechselt();
         setGueltig(!error);
         setKonto(neu.user?.email ?? null);
         setBereit(true);
@@ -107,7 +106,7 @@ export default function PasswortSetzenSeite() {
         // Kein Rückgriff auf eine schon bestehende Anmeldung: sonst änderte,
         // wer als Mitglied angemeldet ist, mit einem kaputten Admin-Link das
         // Passwort des Mitgliedskontos.
-        if (!error) { void personVergessen().catch(() => undefined); kontoGewechselt(); }
+        if (!error) kontoGewechselt();
         setGueltig(!error);
         setKonto(neu.user?.email ?? null);
         setBereit(true);
@@ -144,7 +143,7 @@ export default function PasswortSetzenSeite() {
           aktivitaetVergessen();
         }
         if (!aktiv) return;
-        if (!error) { void personVergessen().catch(() => undefined); kontoGewechselt(); }
+        if (!error) kontoGewechselt();
         setGueltig(!error);
         setKonto(neu.user?.email ?? null);
         setBereit(true);

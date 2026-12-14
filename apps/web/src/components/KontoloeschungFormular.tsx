@@ -26,7 +26,11 @@ type Meldung = { ok: boolean; text: string } | null;
  *
  * Die Rückfrage steht auf der Seite selbst statt in einem Browser-Dialog.
  */
-export function KuendigungKarte({ stand }: { stand: KuendigungStand }) {
+export function KuendigungKarte({ stand, zurueck = "/konto" }: {
+  stand: KuendigungStand;
+  /** Wohin „Abbrechen“ führt: das Konto der gezeigten Person (kontoBasis) */
+  zurueck?: string;
+}) {
   const router = useRouter();
   const [grund, setGrund] = useState("");
   const [rueckfrage, setRueckfrage] = useState(false);
@@ -102,7 +106,7 @@ export function KuendigungKarte({ stand }: { stand: KuendigungStand }) {
               >
                 {K.absenden}
               </button>
-              <Link href="/konto" className="knopf leise gross block">{K.abbrechen}</Link>
+              <Link href={zurueck} className="knopf leise gross block">{K.abbrechen}</Link>
             </div>
           )}
         </>
@@ -144,7 +148,11 @@ export function KuendigungKarte({ stand }: { stand: KuendigungStand }) {
  * Sätze da. Sonst die Erklärung, der Nachname zur Bestätigung und eine
  * Rückfrage. Nach dem Löschen des eigenen Kontos geht es zur Anmeldung.
  */
-export function KontoLoeschenKarte({ hindernisse }: { hindernisse: string[] }) {
+export function KontoLoeschenKarte({ hindernisse, zurueck = "/konto" }: {
+  hindernisse: string[];
+  /** Wohin es nach dem Löschen eines Kindes geht: das Konto der gezeigten Person bzw. /konto */
+  zurueck?: string;
+}) {
   const router = useRouter();
   const [nachname, setNachname] = useState("");
   const [rueckfrage, setRueckfrage] = useState(false);
@@ -159,7 +167,7 @@ export function KontoLoeschenKarte({ hindernisse }: { hindernisse: string[] }) {
       const e = await kontoLoeschen(fd);
       setRueckfrage(false);
       setMeldung({ ok: e.ok, text: e.meldung });
-      if (e.ok) router.replace(e.abgemeldet ? "/login" : "/konto");
+      if (e.ok) router.replace(e.abgemeldet ? "/login" : zurueck);
     });
   }
 

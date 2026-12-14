@@ -176,11 +176,7 @@ test.describe("Z-f Zugang pausieren", () => {
 
   test("das Web ruft kinderzugang_pausieren ohne x-tcm-person, das Kind steht im Parameter", async ({ page }) => {
     await anmelden(page, NUTZER.eltern);
-    const umschalter = page.locator(".seitenleiste details.person-umschalter");
-    await umschalter.locator("summary").click();
-    await umschalter.locator(".umschalter-liste").getByRole("button", { name: "Kai Elternteil" }).click();
-    await expect(umschalter.locator("summary")).toContainText("Kai Elternteil");
-    await page.goto("/konto/profil");
+    await page.goto(`/konto/familie/${kai}/profil`);
 
     await page.getByRole("switch", { name: "Zugang pausieren" }).click();
     await expect(erfolgIn(page)).toContainText("Der Zugang von Kai ist pausiert.");

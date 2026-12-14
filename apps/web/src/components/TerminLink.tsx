@@ -3,8 +3,8 @@ import type { ReactNode } from "react";
 
 /**
  * Ein Link an einem Termin der Startseite (Teil 21, W13). Gehört der Termin
- * einer anderen Person aus dem Kreis, öffnet er ein Ziel unter /verein gleich
- * für sie (?fuer=, wie „Für“ im Verein), ohne den Umschalter zu ändern
+ * einer anderen Person aus dem Kreis, öffnet er das Ziel gleich für sie
+ * (?fuer=, wie „Für“ im Verein); einen Umschalter gibt es nicht mehr
  * (Entscheidung 13.12.2026). Die Plätze zeigen die Spiele des Kreises ohnehin.
  */
 export function TerminLink({ href, fuer, className, children }: {

@@ -24,8 +24,7 @@ import "./bewegung.css";
 import type { Metadata, Viewport } from "next";
 import { Suspense } from "react";
 import { headers } from "next/headers";
-import { ROLLEN, abrechnungsPersonen, buchbarePersonen, hatPlatzRechte, umschalterText } from "@tcm/core";
-import { abrechnungsPerson, handeltFuerAndere, handelndePerson } from "@/lib/person";
+import { ROLLEN, buchbarePersonen, hatPlatzRechte } from "@tcm/core";
 import { createServerSupabase, ichHolen } from "@/lib/supabase/server";
 import { ANMELDESEITEN, OHNE_RAHMEN, PFAD_KOPF } from "@/lib/pfad";
 import { NONCE_KOPF } from "@/lib/sicherheit";
@@ -36,7 +35,6 @@ import { MenueSchliessen } from "@/components/MenueSchliessen";
 import { Bewegung } from "@/components/Bewegung";
 import { ToastOrt } from "@/components/Rueckmeldung";
 import { Fussmenue, Seitenmenue, type NavEintrag } from "@/components/Navigation";
-import { HandelnHinweis, PersonUmschalter } from "@/components/PersonUmschalter";
 import { THEME_SKRIPT } from "@/components/ThemeUmschalter";
 
 export const metadata: Metadata = {
@@ -64,24 +62,12 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   // nicht auf den Anmeldeseiten.
   const mitPerson = Boolean(ich?.zugang && ich.person && !ich.theke);
   const mitRahmen = mitPerson && !OHNE_RAHMEN.includes(pfad);
-  const inVerwaltung = pfad === "/admin" || pfad.startsWith("/admin/");
 
-  // Fuer wen gehandelt wird (lib/person.ts). Buchen und Getraenke richten sich
-  // nach der handelnden Person: ein Elternteil ohne Mitgliedschaft bucht fuer
-  // sein Kind, das Mitglied ist.
-  const handelnd = ich && mitPerson ? await handelndePerson(ich) : null;
-  // Plätze und Verein kennen keinen Umschalter mehr (Entscheidung 13.12.2026):
-  // dort wählt die Seite „Buchen für“ bzw. „Für“, deshalb kein Hinweis „Du
-  // handelst für …“.
-  const ohneUmschalter = ["/plan", "/verein"].some((p) => pfad === p || pfad.startsWith(`${p}/`));
-  const fuerAndere = ich && mitPerson && !inVerwaltung && !ohneUmschalter ? await handeltFuerAndere(ich) : null;
-  const mitglied = handelnd?.mitglied ?? ich?.mitglied ?? false;
+  // Keinen Umschalter mehr (Entscheidung 13.12.2026): Plätze und Verein
+  // wählen die Person in der Aktion, das Konto über „Familie“.
+  const mitglied = ich?.mitglied ?? false;
   // „Plätze“ steht im Menü, sobald jemand im Kreis buchen kann.
   const kannBuchen = ich && mitPerson ? buchbarePersonen(ich).length > 0 : false;
-  const umschalterPersonen = ich && mitPerson
-    ? abrechnungsPersonen(ich).map((p) => ({ id: p.id, text: umschalterText(ich, p), nurAbrechnung: p.art === "zahler" }))
-    : [];
-  const umschalterGewaehlt = ich && umschalterPersonen.length > 1 ? (await abrechnungsPerson(ich))?.id ?? "" : "";
 
   // Nur der Zaehler, nicht die Liste: die Glocke steht auf jeder Seite. Den
   // Inhalt holt die Glocke selbst, wenn jemand aufmacht. meine_ungelesenen
@@ -196,19 +182,11 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                   verwaltung={verwaltung}
                   verwaltungHref={verwaltungHref}
                   nutzer={{ initialen, name: `${vorname} ${nachname}`.trim(), rolle }}
-                  umschalter={umschalterPersonen.length > 1
-                    ? <PersonUmschalter personen={umschalterPersonen} gewaehlt={umschalterGewaehlt} />
-                    : undefined}
                 />
               </Suspense>
             </aside>
 
             <div className="inhalt">
-              {/* Für eine andere Person gehandelt (lib/person.ts): auf jeder
-                  Mitgliederseite ein schmaler Hinweis mit dem Weg zurück. */}
-              {fuerAndere && ich?.person && (
-                <HandelnHinweis vorname={fuerAndere.vorname} eigeneId={ich.person.id} />
-              )}
               {/* Rechts im Kopf steht nur die Glocke, ohne Kreis (iOS-Stil,
                   TCM-35). Das Konto erreicht man über seinen Tab. Ein
                   Exemplar fuer alle Breiten. */}

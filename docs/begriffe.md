@@ -1,6 +1,6 @@
 # Begriffe in der Oberfläche
 
-Stand: 13.12.2026 (U7, U11, TCM-65, Umbau W3, Umbau Teil 21, Buchen für). Web und App nennen dieselbe Sache gleich. Wer einen neuen Text schreibt, nimmt den Begriff aus der linken Spalte.
+Stand: 13.12.2026 (U7, U11, TCM-65, Umbau W3, Umbau Teil 21, Buchen für, Familie). Web und App nennen dieselbe Sache gleich. Wer einen neuen Text schreibt, nimmt den Begriff aus der linken Spalte.
 
 ## Bereiche
 
@@ -20,12 +20,11 @@ Stand: 13.12.2026 (U7, U11, TCM-65, Umbau W3, Umbau Teil 21, Buchen für). Web u
 | Begriff | Wofür | Nicht |
 |---|---|---|
 | **Mitglied werden** | Der Antrag auf Mitgliedschaft (`/antrag`): ohne Anmeldung mit Bestätigungsmail, angemeldet aus dem Konto für sich und die eigenen Kinder. Menüeintrag, solange man kein Mitglied ist. | Aufnahmeantrag (als Titel), Registrieren |
-| **Nur Abrechnung** | Zwischenzeile im Umschalter: Personen, für die man zahlt, ohne für sie zu handeln. Gewählt zeigt die Abrechnung deren Posten. | Zahler, Rechnungsempfänger |
+| **Familie** | Gruppe im Konto mit einer Zeile je Person, für die man handelt oder zahlt. Jede führt zum „Konto von Kai“ mit Daten, Einstellungen und Abrechnung; zurück über „Mein Konto“. | Umschalter, Kinder |
+| **Nur Abrechnung** | Marke in „Familie“: Personen, für die man zahlt, ohne für sie zu handeln. Ihre Seite zeigt die Abrechnung. | Zahler, Rechnungsempfänger |
 | **Buchen für** | Zeile oben im Buchungsblatt, wenn man für mehr als sich selbst buchen kann: Kapseln „Ich“, dann die Vornamen der vertretenen Mitglieder. Vorgewählt ist immer „Ich“. Der Knopf nennt das Kind („Platz 2 für Kai buchen“). Dasselbe als „Mitspielen für“ bei offenen Spielen. | Buchen als, Person wählen |
 | **Spiel von Kai** / **Kai ist dabei** / **Gebucht für Kai** | Marken an Spielen eines Kindes in Belegung und Terminen, statt „Dein Spiel“ und „Du bist dabei“. | |
 | **Für** | Zeile oben auf Getränke, Veranstaltungen und Arbeitsdienst: „Ich“ und die Vornamen der vertretenen Personen, jeweils mit Mitgliedschaft. Im Detail einer Veranstaltung „Anmelden für“. Texte nennen dann das Kind („Für Kai eintragen“, „Kai ist angemeldet“, „Monat von Kai“). | Umschalter |
-| **Du handelst für …** | Hinweis oben im Inhalt, solange man für eine vertretene Person handelt („Du handelst für Kai“). | Angemeldet als, Ansicht von |
-| **Zurück zu mir** | Der Knopf im Hinweis, der wieder für die eigene Person handelt. | Abmelden, Wechseln |
 | **Mitgliedschaft kündigen** | Eintrag und Seite im Konto, solange eine Mitgliedschaft läuft. Die Kündigung gilt zum Jahresende, der Vorstand bestätigt sie; bis dahin „Kündigung zurücknehmen“. | Austritt beantragen, Kündigung beantragen |
 | **Konto löschen** | Derselbe Eintrag ohne laufende Mitgliedschaft: löscht den Zugang, nicht die Daten, die der Verein aufbewahren muss. | Account löschen |
 | **Antrag zurückziehen** | Knopf unter dem eigenen offenen Antrag (`/antrag`), mit Rückfrage. Nur wer den Antrag gestellt hat, und nur solange der Vorstand nicht entschieden hat. | Antrag löschen, stornieren |
