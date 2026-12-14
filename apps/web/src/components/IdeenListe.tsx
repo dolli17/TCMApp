@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { stimmeSetzen } from "@/app/konto/ideen/aktionen";
 import { HerzKapsel } from "@/components/HerzKapsel";
 import { meldungZeigen } from "@/components/Rueckmeldung";
@@ -29,13 +29,25 @@ const DATUM = new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin", day:
  * nächsten Laden, damit keine Karte unter dem Finger wegspringt.
  */
 export function IdeenListe({ ideen }: { ideen: Idee[] }) {
-  // Nur die Abweichungen vom geladenen Stand; neu Geladenes gewinnt sonst.
+  // Nur die Abweichungen vom geladenen Stand. Kommen neue Daten vom Server
+  // (router.refresh nach „Idee vorschlagen“), gelten wieder diese.
   const [stand, setStand] = useState<Record<string, { an: boolean; zahl: number }>>({});
+  const [geladen, setGeladen] = useState(ideen);
+  if (geladen !== ideen) {
+    setGeladen(ideen);
+    setStand({});
+  }
+  // Je Idee die Nummer des letzten Tipps: Nur dessen Antwort zählt, sonst
+  // spränge die Kapsel bei einem schnellen Doppeltipp hin und her.
+  const letzter = useRef<Record<string, number>>({});
 
   async function wechseln(idee: Idee, dafuer: boolean) {
     const vorher = stand[idee.id] ?? { an: idee.meine_stimme, zahl: idee.stimmen };
+    const nr = (letzter.current[idee.id] ?? 0) + 1;
+    letzter.current[idee.id] = nr;
     setStand((s) => ({ ...s, [idee.id]: { an: dafuer, zahl: Math.max(0, vorher.zahl + (dafuer ? 1 : -1)) } }));
     const e = await stimmeSetzen(idee.id, dafuer);
+    if (letzter.current[idee.id] !== nr) return;
     if (e.ok) {
       setStand((s) => ({ ...s, [idee.id]: { an: dafuer, zahl: e.stimmen } }));
     } else {

@@ -2588,7 +2588,7 @@ dialog.fenster.blatt-neu .kreis.frei .avatar.leer { font-size: 20px; font-weight
 .ideen-seite .idee-fuss time { font-size: 14px; color: var(--muted); }
 /* Gelb heißt „deins“ (web.md, Grundsätze) */
 .ideen-seite .idee-fuss .statusmarke.gelb {
-  display: inline-flex; align-items: center; height: 28px; padding: 0 12px; border-radius: 999px;
+  display: inline-flex; align-items: center; height: 28px; padding: 0 12px; border-radius: var(--radius-chip);
   background: var(--gold); color: var(--on-gold); font-family: var(--font-display); font-size: 13px; font-weight: 600;
 }
 
@@ -2596,7 +2596,7 @@ dialog.fenster.blatt-neu .kreis.frei .avatar.leer { font-size: 20px; font-weight
    Blau, nicht Rot: Rot heißt Fehler und Zerstörendes. Bewegung in bewegung.css. */
 .herz-kapsel {
   display: inline-flex; align-items: center; gap: 8px; min-width: 44px; min-height: 44px; padding: 0 16px 0 13px;
-  border: 0; border-radius: 999px; background: var(--chip); color: var(--ink); cursor: pointer;
+  border: 0; border-radius: var(--radius-chip); background: var(--chip); color: var(--ink); cursor: pointer;
   font-family: var(--font-text); font-size: 15px; font-weight: 600; line-height: 1;
   transition: background-color .15s ease, color .15s ease;
 }
@@ -2607,34 +2607,23 @@ dialog.fenster.blatt-neu .kreis.frei .avatar.leer { font-size: 20px; font-weight
 .herz-kapsel.an:hover { background: color-mix(in srgb, var(--blue-soft) 80%, var(--blue) 12%); }
 .herz-kapsel:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 
-/* Blatt „Idee vorschlagen“ / „Fehler melden“: Segment Idee | Fehler */
-dialog.fenster.blatt-neu .rueckmeldung-art { display: flex; width: 100%; margin: 0 0 14px; padding: 4px; border-radius: 99px; background: var(--chip); }
-dialog.fenster.blatt-neu .rueckmeldung-art button {
-  flex: 1 1 0; min-height: 40px; padding: 0 18px; border-radius: 99px;
-  font-family: var(--font-display); font-size: 15px; font-weight: 600; color: var(--ink-2);
-}
-dialog.fenster.blatt-neu .rueckmeldung-art button[aria-pressed="true"] { color: var(--ink); }
-dialog.fenster.blatt-neu .rueckmeldung-art button:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
-dialog.fenster.blatt-neu .rueckmeldung-form .formraster textarea { min-height: 120px; }
-dialog.fenster.blatt-neu .rueckmeldung-hinweis { margin: 12px 2px 0; }
-
 /* --- Einstellungen › Ideen & Fehler (TCM-101) -------------------------------
    Schlichte Tabelle nach web.md („Tabelle“), kein Detail rechts. */
 .ideen-fehler .ansichten { margin: 0 0 16px; }
-.rueckmeldungen-tabelle { border: 1px solid var(--line); border-radius: 20px; background: var(--surf); overflow-x: auto; }
-.rueckmeldungen-tabelle table { width: 100%; min-width: 600px; border-collapse: collapse; }
+.ideen-fehler .rueckmeldungen-tabelle { border: 1px solid var(--line); border-radius: var(--radius-karte); background: var(--surf); overflow-x: auto; }
+.ideen-fehler .rueckmeldungen-tabelle table { width: 100%; min-width: 600px; border-collapse: collapse; }
 .ideen-fehler .rueckmeldungen-tabelle thead th { padding: 12px 10px; white-space: nowrap; }
 .ideen-fehler .rueckmeldungen-tabelle :is(thead th, tbody td):first-child { padding-left: 16px; }
 .ideen-fehler .rueckmeldungen-tabelle :is(thead th, tbody td):last-child { padding-right: 14px; }
 .ideen-fehler .rueckmeldungen-tabelle tbody td { padding: 12px 10px; vertical-align: top; color: var(--ink-2); border-bottom: 1px solid var(--line); }
-.rueckmeldungen-tabelle tbody tr:last-child td { border-bottom: 0; }
-.rueckmeldungen-tabelle .datum { white-space: nowrap; }
-.rueckmeldungen-tabelle .von { min-width: 88px; }
-.rueckmeldungen-tabelle .titel-text { min-width: 160px; }
-.rueckmeldungen-tabelle .titel-text b { display: block; font-size: 15px; font-weight: 600; color: var(--ink); overflow-wrap: break-word; }
-.rueckmeldungen-tabelle .titel-text p { margin: 2px 0 0; font-size: 14px; line-height: 1.45; color: var(--ink-2); white-space: pre-line; overflow-wrap: break-word; }
-.rueckmeldungen-tabelle .titel-text small { display: block; margin-top: 4px; font-size: 12px; color: var(--muted); }
-.rueckmeldungen-tabelle .stimmen { white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; font-weight: 600; color: var(--ink-2); }
-.rueckmeldungen-tabelle .stimmen .herz { width: 16px; height: 16px; }
-.rueckmeldungen-tabelle td:last-child { text-align: right; white-space: nowrap; }
-.rueckmeldungen-tabelle td:last-child .knopf { min-height: 36px; padding: 0 12px; font-size: 14px; }
+.ideen-fehler .rueckmeldungen-tabelle tbody tr:last-child td { border-bottom: 0; }
+.ideen-fehler .rueckmeldungen-tabelle .datum { white-space: nowrap; }
+.ideen-fehler .rueckmeldungen-tabelle .von { min-width: 88px; }
+.ideen-fehler .rueckmeldungen-tabelle .titel-text { min-width: 160px; }
+.ideen-fehler .rueckmeldungen-tabelle .titel-text b { display: block; font-size: 14px; font-weight: 600; color: var(--ink); overflow-wrap: break-word; }
+.ideen-fehler .rueckmeldungen-tabelle .titel-text p { margin: 2px 0 0; font-size: 14px; line-height: 1.45; color: var(--ink-2); white-space: pre-line; overflow-wrap: break-word; }
+.ideen-fehler .rueckmeldungen-tabelle .titel-text small { display: block; margin-top: 4px; font-size: 12px; color: var(--muted); }
+.ideen-fehler .rueckmeldungen-tabelle .stimmen { white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; font-weight: 600; color: var(--ink-2); }
+.ideen-fehler .rueckmeldungen-tabelle .stimmen .herz { width: 16px; height: 16px; }
+.ideen-fehler .rueckmeldungen-tabelle td:last-child { text-align: right; white-space: nowrap; }
+.ideen-fehler .rueckmeldungen-tabelle td:last-child .knopf { min-height: 36px; padding: 0 12px; font-size: 14px; }

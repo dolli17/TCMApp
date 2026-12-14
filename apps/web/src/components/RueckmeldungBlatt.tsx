@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useState, useTransition, type FormEvent } from "react";
 import { RUECKMELDUNG_GRENZEN, type Rueckmeldungsart } from "@tcm/core";
 import { rueckmeldungAnlegen } from "@/app/konto/ideen/aktionen";
 import { FensterKnopf } from "@/components/FensterKnopf";
@@ -44,14 +44,18 @@ export function RueckmeldungBlatt({
     setOffen(true);
   }
 
-  function abschicken(fd: FormData) {
+  // onSubmit statt action: Eine Formular-Action leert die Felder nach jedem
+  // Durchlauf, auch wenn die Datenbank ablehnt (etwa nach 5 Meldungen am Tag).
+  function abschicken(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const fd = new FormData(e.currentTarget);
     fd.set("art", art);
     starte(async () => {
-      const e = await rueckmeldungAnlegen(fd);
-      if (!e.ok) return setMeldung({ ok: false, text: e.meldung });
+      const r = await rueckmeldungAnlegen(fd);
+      if (!r.ok) return setMeldung({ ok: false, text: r.meldung });
       setMeldung(null);
       setOffen(false);
-      meldungZeigen({ ok: true, text: e.meldung });
+      meldungZeigen({ ok: true, text: r.meldung });
       if (art === "idee") router.refresh();
     });
   }
@@ -74,7 +78,7 @@ export function RueckmeldungBlatt({
       {ausloeser}
       {offen && (
         <FensterKnopf titel={text.titel} offen onSchliessen={() => setOffen(false)}>
-          <form action={abschicken} className="rueckmeldung-form">
+          <form onSubmit={abschicken} className="rueckmeldung-form">
             <div className="segtoggle rueckmeldung-art" role="group" aria-label="Art">
               {(["idee", "fehler"] as const).map((a) => (
                 <button key={a} type="button" aria-pressed={art === a} onClick={() => { setArt(a); setMeldung(null); }}>

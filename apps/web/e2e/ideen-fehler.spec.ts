@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { anmelden, NUTZER, PERSON_ID } from "./hilfen";
-import { sqlLokal } from "./lokale-db";
+import { sqlLokal, sqlWert } from "./lokale-db";
 import { alsKonto } from "./verwaltung-hilfen";
 
 /**
@@ -121,12 +121,70 @@ test.describe("Ideen & Fehler", () => {
     await blatt.getByLabel("Titel").fill("ab");
     await blatt.getByRole("button", { name: "Fehler senden" }).click();
     await expect(blatt.getByText("Der Titel braucht mindestens 3 Zeichen.")).toBeVisible();
+    // Abgelehnt heißt nicht verloren: die Eingabe steht noch da.
+    await expect(blatt.getByLabel("Titel")).toHaveValue("ab");
+  });
+
+  test("lehnt die Datenbank die Stimme ab, springt die Kapsel zurück und der Satz steht im Toast", async ({ page }) => {
+    const titel = `E2E Idee zum Entfernen ${STEMPEL}`;
+    const bernd = await alsKonto(NUTZER.bernd);
+    const { data: id, error } = await bernd.rpc("rueckmeldung_anlegen", { p_art: "idee", p_titel: titel });
+    if (error) throw error;
+    await anmelden(page, NUTZER.mitglied);
+    await page.goto("/konto/ideen?sortierung=neu");
+    const herz = karte(page, titel).getByRole("button", { name: /^Herz für/ });
+    await expect(herz).toHaveAttribute("aria-pressed", "false");
+    // Während die Seite offen ist, entfernt die Verwaltung die Idee.
+    sqlLokal(`update public.rueckmeldungen set entfernt_am = now() where id = '${id}';`, "Idee entfernen");
+    await herz.click();
+    await expect(page.getByText("Diese Idee gibt es nicht.")).toBeVisible();
+    await expect(herz).toHaveAttribute("aria-pressed", "false");
+    await expect(herz).toHaveText("1");
+  });
+
+  test("ohne Ideen steht der Leerzustand mit der Handlung", async ({ page }) => {
+    // Alle Ideen kurz ausblenden und danach genau diese wieder zeigen.
+    const ids = sqlWert(
+      "with e as (update public.rueckmeldungen set entfernt_am = now() where art = 'idee' and entfernt_am is null returning id) select coalesce(string_agg(id::text, ','), '') from e;",
+      "Ideen ausblenden",
+    );
+    try {
+      await anmelden(page, NUTZER.mitglied);
+      await page.goto("/konto/ideen");
+      const leer = page.locator(".leerzustand");
+      await expect(leer).toContainText("Noch hat niemand eine Idee vorgeschlagen.");
+      await expect(page.getByRole("button", { name: "Idee vorschlagen" })).toHaveCount(1);
+      await leer.getByRole("button", { name: "Idee vorschlagen" }).click();
+      await expect(page.getByRole("dialog", { name: "Idee vorschlagen" })).toBeVisible();
+    } finally {
+      if (ids) {
+        const liste = ids.split(",").map((i) => `'${i}'`).join(",");
+        sqlLokal(`update public.rueckmeldungen set entfernt_am = null, entfernt_von = null where id in (${liste});`, "Ideen wieder zeigen");
+      }
+    }
+  });
+
+  test("am Telefon steht der Hauptknopf unter der Liste, das Segment über die ganze Breite", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await anmelden(page, NUTZER.mitglied);
+    await page.goto("/konto/ideen");
+    const liste = (await page.locator(".ideen-liste").boundingBox())!;
+    const knopf = (await page.getByRole("button", { name: "Idee vorschlagen" }).boundingBox())!;
+    const segment = (await page.locator(".ideen-sortierung").boundingBox())!;
+    expect(knopf.y).toBeGreaterThan(liste.y + liste.height - 1);
+    expect(segment.width).toBeGreaterThan(330);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   });
 
   test("auf der Seite einer Familienperson gibt es die Gruppe App nicht", async ({ page }) => {
     await anmelden(page, NUTZER.eltern);
     await page.goto("/konto");
     await expect(page.getByRole("navigation", { name: "App" })).toBeVisible();
+    // Zwischen „Persönlich“ (und „Familie“) und „Rechtliches“
+    const koepfe = await page.locator(".konto-rechts .gruppen-kopf").allTextContents();
+    expect(koepfe.indexOf("App")).toBeGreaterThan(koepfe.indexOf("Persönlich"));
+    expect(koepfe.indexOf("App")).toBeGreaterThan(koepfe.indexOf("Familie"));
+    expect(koepfe.indexOf("App")).toBe(koepfe.indexOf("Rechtliches") - 1);
     await page.goto(`/konto/familie/${PERSON_ID.kind}`);
     await expect(page.getByText("Konto von Kai").first()).toBeVisible();
     await expect(page.getByRole("navigation", { name: "App" })).toHaveCount(0);

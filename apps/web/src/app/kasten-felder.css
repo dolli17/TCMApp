@@ -314,3 +314,14 @@ body .kasten-felder .formraster label > .kapsel-paar > .kapsel-feld[data-leer] {
 body .kasten-felder .formraster label > .kapsel-paar > .kapsel-feld:has(> input:focus-visible) { outline: none; text-decoration: underline; text-underline-offset: 3px; }
 /* Tippziel der Uhrzeit mindestens 44 hoch, ohne den Kasten zu vergrößern. */
 body .kasten-felder .formraster label > .kapsel-paar > .kapsel-zeit > input { min-height: 44px; margin: -10px 0; padding: 0 4px; font-size: 15px; }
+
+/* Blatt „Idee vorschlagen“ / „Fehler melden“: Segment Idee | Fehler */
+dialog.fenster.blatt-neu .rueckmeldung-art { display: flex; width: 100%; margin: 0 0 14px; padding: 4px; border-radius: var(--radius-chip); background: var(--chip); }
+dialog.fenster.blatt-neu .rueckmeldung-art button {
+  flex: 1 1 0; min-height: 40px; padding: 0 18px; border-radius: var(--radius-chip);
+  font-family: var(--font-display); font-size: 15px; font-weight: 600; color: var(--ink-2);
+}
+dialog.fenster.blatt-neu .rueckmeldung-art button[aria-pressed="true"] { color: var(--ink); }
+dialog.fenster.blatt-neu .rueckmeldung-art button:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+dialog.fenster.blatt-neu .rueckmeldung-form .formraster textarea { min-height: 120px; }
+dialog.fenster.blatt-neu .rueckmeldung-hinweis { margin: 12px 2px 0; }
