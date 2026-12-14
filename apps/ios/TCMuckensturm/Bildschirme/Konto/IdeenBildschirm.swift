@@ -131,6 +131,7 @@ struct IdeenBildschirm: View {
 // MARK: - Karte
 
 /// Eine Idee als Karte wie unter „Offene Spiele“: Titel, Beschreibung, unten Datum oder „Deine Idee“ und das Herz.
+/// Schrift in Textstilen (docs/design/ios-stil.md), damit sie mit der Schriftgroesse des Systems waechst.
 private struct IdeeKarte: View {
     let idee: Idee
     let gesperrt: Bool
@@ -139,13 +140,13 @@ private struct IdeeKarte: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text(idee.titel ?? "")
-                .font(.system(size: 18, weight: .bold))
+                .font(.headline.weight(.bold))
                 .foregroundStyle(Farbe.ink)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
             if let b = idee.beschreibung, !b.isEmpty {
                 Text(b)
-                    .font(.system(size: 15))
+                    .font(.subheadline)
                     .foregroundStyle(Farbe.ink2)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 4)
@@ -154,7 +155,7 @@ private struct IdeeKarte: View {
                 if idee.istEigene == true {
                     DeinMarker(IdeenLogik.deineIdee)
                 } else if let datum = IdeenLogik.datum(idee.angelegtAm) {
-                    Text(datum).font(.system(size: 14)).monospacedDigit().foregroundStyle(Farbe.muted)
+                    Text(datum).font(.footnote).monospacedDigit().foregroundStyle(Farbe.muted)
                 }
                 Spacer(minLength: 8)
                 HerzKapsel(dafuer: idee.meineStimme ?? false, zahl: idee.stimmen ?? 0, gesperrt: gesperrt, aktion: stimme)
@@ -173,7 +174,7 @@ private struct IdeeKarte: View {
 /**
  * Herz und Zahl in einer Kapsel, mindestens 44 hoch. Abgestimmt hellblau mit
  * gefuelltem blauem Herz, sonst grau mit Umriss. Beim Geben springt das Herz
- * (1 → 1,3 → 1) mit leichter Haptik, beim Zuruecknehmen schrumpft es kurz;
+ * nach oben (mit leichter Haptik), beim Zuruecknehmen federt es kurz nach unten;
  * unter „Bewegung reduzieren“ ohne Sprung.
  */
 struct HerzKapsel: View {
@@ -194,11 +195,11 @@ struct HerzKapsel: View {
         } label: {
             HStack(spacing: 7) {
                 Image(systemName: dafuer ? "heart.fill" : "heart")
-                    .font(.system(size: 17, weight: .semibold))
+                    .font(.body.weight(.semibold))
                     .foregroundStyle(dafuer ? Farbe.blue : Farbe.ink2)
                     .modifier(HerzSprung(hoch: hoch, runter: runter))
                 Text("\(zahl)")
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.subheadline.weight(.semibold))
                     .monospacedDigit()
                     .foregroundStyle(dafuer ? Farbe.blueInk : Farbe.ink)
                     .rollendeZahl(zahl)
@@ -216,7 +217,15 @@ struct HerzKapsel: View {
     }
 }
 
-/// Der Sprung des Herzens; ohne Bewegung (Bedienungshilfen) steht es still.
+/**
+ * Der Sprung des Herzens als Symbol-Effekt: beim Geben nach oben, beim
+ * Zuruecknehmen kurz nach unten; ohne Bewegung (Bedienungshilfen) steht es still.
+ *
+ * Nicht mit keyframeAnimator: der loeste im Simulator zwar aus, in der
+ * Bildschirmaufnahme blieb das Herz aber gleich gross, waehrend "heart" zu
+ * "heart.fill" wechselte. Der Symbol-Effekt ist fuer genau diesen Wechsel da
+ * (geprueft per Aufnahme im Simulator, TCM-102).
+ */
 private struct HerzSprung: ViewModifier {
     let hoch: Int
     let runter: Int
@@ -227,18 +236,8 @@ private struct HerzSprung: ViewModifier {
             content
         } else {
             content
-                .keyframeAnimator(initialValue: 1.0, trigger: hoch) { c, s in
-                    c.scaleEffect(s)
-                } keyframes: { _ in
-                    CubicKeyframe(1.3, duration: 0.12)
-                    SpringKeyframe(1.0, duration: 0.2, spring: .bouncy)
-                }
-                .keyframeAnimator(initialValue: 1.0, trigger: runter) { c, s in
-                    c.scaleEffect(s)
-                } keyframes: { _ in
-                    CubicKeyframe(0.85, duration: 0.1)
-                    CubicKeyframe(1.0, duration: 0.15)
-                }
+                .symbolEffect(.bounce.up, options: .speed(1.2), value: hoch)
+                .symbolEffect(.bounce.down, value: runter)
         }
     }
 }

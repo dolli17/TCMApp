@@ -85,7 +85,7 @@ struct RueckmeldungBlatt: View {
                     AbschnittKopf(titel: "Titel").padding(.bottom, 10)
                     TextField("", text: $titel, prompt: Text(IdeenLogik.titelPlatzhalter).foregroundStyle(Farbe.muted))
                         .focused($feld)
-                        .font(.system(size: 17))
+                        .font(.body)
                         .foregroundStyle(Farbe.ink)
                         .accessibilityLabel("Titel")
                         .padding(.horizontal, 14)
@@ -99,7 +99,7 @@ struct RueckmeldungBlatt: View {
                         axis: .vertical
                     )
                     .lineLimit(4...10)
-                    .font(.system(size: 17))
+                    .font(.body)
                     .foregroundStyle(Farbe.ink)
                     .accessibilityLabel("Beschreibung")
                     .padding(.horizontal, 14)

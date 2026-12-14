@@ -93,10 +93,31 @@ final class IdeenBildschirmTests: BildschirmTestfall {
         }) { ideen(a) }
     }
 
+    /// Große Schrift: die Texte der Karte wachsen mit (Textstile, docs/design/ios-stil.md), nicht nur „Deine Idee“.
+    func testGrosseSchrift() async {
+        let a = Attrappe()
+        func hoehe(_ label: String, _ schrift: DynamicTypeSize) async -> CGFloat {
+            buehne.zeige(ideen(a), schrift: schrift)
+            let fehlt = await buehne.warteAuf([label])
+            XCTAssertEqual(fehlt, [])
+            await buehne.atme(0.3)
+            let h = buehne.knoten().first { $0.label == label }?.objekt.accessibilityFrame.height ?? 0
+            buehne.raeumeAb()
+            return h
+        }
+        for label in ["Flutlicht-Plätze kennzeichnen", "Code scannen, statt das Getränk in der App zu suchen."] {
+            let normal = await hoehe(label, .large)
+            let gross = await hoehe(label, .accessibility2)
+            XCTAssertGreaterThan(normal, 0, label)
+            XCTAssertGreaterThan(gross, normal * 1.3, "\(label): \(normal) → \(gross)")
+        }
+        await pruefe("ideen-schrift-gross", schemata: [.hell], schrift: .accessibility2, erwartet: ["Flutlicht-Plätze kennzeichnen"]) { ideen(a) }
+    }
+
     /// Das Blatt: Titel und Knopf folgen dem Segment.
     func testBlatt() async {
         let a = Attrappe()
-        await pruefe("ideen-blatt", schemata: [.hell], erwartet: ["Warteliste für ausgebuchte Plätze"], danach: { b in
+        await pruefe("ideen-blatt", erwartet: ["Warteliste für ausgebuchte Plätze"], danach: { b in
             XCTAssertTrue(b.tippe(IdeenLogik.vorschlagen))
             var fehlt = await b.warteAuf(["Titel", "Beschreibung (freiwillig)", IdeenLogik.hinweis, "Idee senden", "Schließen"])
             XCTAssertEqual(fehlt, [])
@@ -112,7 +133,7 @@ final class IdeenBildschirmTests: BildschirmTestfall {
     /// Die Gruppe „App“ im eigenen Konto; „Fehler melden“ oeffnet das Blatt mit „Fehler“.
     func testKontoGruppeApp() async {
         let a = Attrappe()
-        await pruefe("konto-app", schemata: [.hell], erwartet: ["Noah Brandt"], danach: { b in
+        await pruefe("konto-app", erwartet: ["Noah Brandt"], danach: { b in
             await b.rolle()
             var fehlt = await b.warteAuf([IdeenLogik.titel, IdeenLogik.fehlerMelden])
             XCTAssertEqual(fehlt, [])
