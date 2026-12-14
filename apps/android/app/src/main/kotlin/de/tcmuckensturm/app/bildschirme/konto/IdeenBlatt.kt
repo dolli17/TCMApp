@@ -81,8 +81,9 @@ import kotlinx.coroutines.launch
 typealias Einreichen = suspend (RueckmeldungsArt, String, String?) -> Schreibergebnis<String>
 
 /**
- * Das Blatt als ModalBottomSheet; mit Eingaben schliessen Wischen und die
- * Zurueck-Taste erst nach der Rueckfrage, waehrend des Sendens gar nicht.
+ * Das Blatt als ModalBottomSheet. Mit Eingaben und waehrend des Sendens
+ * springt es beim Wischen zurueck; die Zurueck-Taste zeigt mit Eingaben die
+ * Rueckfrage wie das ✕ und tut waehrend des Sendens nichts.
  * Material 3 (1.4) fragt bei der Zurueck-Taste `confirmValueChange` nicht;
  * die faengt deshalb der BackHandler in [EinreichenBlattInhalt] ab.
  */

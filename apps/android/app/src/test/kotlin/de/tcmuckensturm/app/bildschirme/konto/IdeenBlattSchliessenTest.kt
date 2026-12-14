@@ -69,6 +69,16 @@ class IdeenBlattSchliessenTest {
         compose.waitForIdle()
         assertEquals(0, zu)
         compose.onNodeWithText(rueckfrage).assertIsDisplayed()
+        // "Weiter bearbeiten" laesst den Text stehen, "Verwerfen" schliesst.
+        compose.onNodeWithText("Weiter bearbeiten").performClick()
+        compose.waitForIdle()
+        assertEquals(0, zu)
+        compose.onNodeWithText("Flutlicht").assertExists()
+        Espresso.pressBack()
+        compose.waitForIdle()
+        compose.onNodeWithText("Verwerfen").performClick()
+        compose.waitForIdle()
+        assertEquals(1, zu)
     }
 
     @Test
