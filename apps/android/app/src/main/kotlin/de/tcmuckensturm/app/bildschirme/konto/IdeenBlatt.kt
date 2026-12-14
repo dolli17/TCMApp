@@ -15,6 +15,7 @@
 
 package de.tcmuckensturm.app.bildschirme.konto
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -79,7 +80,12 @@ import kotlinx.coroutines.launch
 /** Was das Blatt zum Senden aufruft: Art, Titel, Beschreibung (leer heisst keine). */
 typealias Einreichen = suspend (RueckmeldungsArt, String, String?) -> Schreibergebnis<String>
 
-/** Das Blatt als ModalBottomSheet; mit Eingaben schliesst Wischen erst nach der Rueckfrage. */
+/**
+ * Das Blatt als ModalBottomSheet; mit Eingaben schliessen Wischen und die
+ * Zurueck-Taste erst nach der Rueckfrage, waehrend des Sendens gar nicht.
+ * Material 3 (1.4) fragt bei der Zurueck-Taste `confirmValueChange` nicht;
+ * die faengt deshalb der BackHandler in [EinreichenBlattInhalt] ab.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun EinreichenBlatt(
@@ -123,6 +129,8 @@ fun EinreichenBlattInhalt(
     val geaendert = titel.isNotEmpty() || beschreibung.isNotEmpty()
     // Mit Eingaben schliesst Wischen das Blatt nicht; erst die Rueckfrage.
     LaunchedEffect(geaendert, laeuft) { gesperrt(geaendert || laeuft) }
+    // Dasselbe fuer die Zurueck-Taste: mit Eingaben die Rueckfrage, beim Senden nichts.
+    BackHandler(enabled = geaendert || laeuft) { if (!laeuft) verwerfen = true }
 
     Column(Modifier.fillMaxWidth().imePadding()) {
         Column(
@@ -143,7 +151,12 @@ fun EinreichenBlattInhalt(
                     )
                 }
                 RunderKnopf(Icons.Filled.Close, "Schließen", groesse = 36.dp, farbe = f.ink2) {
-                    if (geaendert) verwerfen = true else schliessen()
+                    // Waehrend des Sendens nicht: Schliessen braeche die Anfrage ab, ohne Bestaetigung.
+                    when {
+                        laeuft -> Unit
+                        geaendert -> verwerfen = true
+                        else -> schliessen()
+                    }
                 }
             }
             Spacer(Modifier.height(20.dp))
@@ -173,7 +186,7 @@ fun EinreichenBlattInhalt(
                     titel = it
                     fehler = null
                 }
-                Kasten("Beschreibung", beschreibung, IdeenLogik.platzhalterBeschreibung(art), einzeilig = false, hoehe = 118.dp) {
+                Kasten("Beschreibung (freiwillig)", beschreibung, IdeenLogik.platzhalterBeschreibung(art), einzeilig = false, hoehe = 118.dp, vorlesen = "Beschreibung") {
                     beschreibung = it
                     fehler = null
                 }
@@ -226,7 +239,11 @@ fun EinreichenBlattInhalt(
     }
 }
 
-/** Ein Feld als grauer Kasten: das Etikett klein oben, darunter der Platzhalter oder der Text. */
+/**
+ * Ein Feld als grauer Kasten: das Etikett klein oben, darunter der Platzhalter
+ * oder der Text. [vorlesen] ist der Name fuer den Vorleser (ohne "(freiwillig)",
+ * wie "Bemerkung" im Anmeldeblatt).
+ */
 @Composable
 private fun Kasten(
     etikett: String,
@@ -234,6 +251,7 @@ private fun Kasten(
     platzhalter: String,
     einzeilig: Boolean,
     hoehe: Dp = 56.dp,
+    vorlesen: String = etikett,
     aendern: (String) -> Unit,
 ) {
     val f = TcmTheme.farben
@@ -249,7 +267,7 @@ private fun Kasten(
             .fillMaxWidth()
             .heightIn(min = hoehe)
             .background(f.chip, RoundedCornerShape(16.dp))
-            .semantics { contentDescription = etikett },
+            .semantics { contentDescription = vorlesen },
         decorationBox = { feld ->
             Column(Modifier.padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(etikett, style = Entwurf.caption, color = f.ink2)

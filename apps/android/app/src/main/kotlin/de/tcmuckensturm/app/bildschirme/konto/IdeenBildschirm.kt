@@ -49,6 +49,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -84,6 +85,7 @@ import de.tcmuckensturm.app.bildschirme.Symbol
 import de.tcmuckensturm.app.bildschirme.TennisAktualisieren
 import de.tcmuckensturm.app.bildschirme.mitTrennung
 import de.tcmuckensturm.app.bildschirme.nachrichten.Glocke
+import de.tcmuckensturm.app.bildschirme.plaetze.Hinweis
 import de.tcmuckensturm.app.bildschirme.ruhig
 import de.tcmuckensturm.app.bildschirme.verein.Ladekreis
 import de.tcmuckensturm.app.daten.Idee
@@ -92,6 +94,7 @@ import de.tcmuckensturm.app.daten.Ideendaten
 import de.tcmuckensturm.app.daten.RueckmeldungsArt
 import de.tcmuckensturm.app.start.LocalSitzung
 import de.tcmuckensturm.app.theme.TcmTheme
+import kotlinx.coroutines.launch
 
 /** Der Bildschirm im Betrieb: Modell, Glocke, Blatt und Rueckmeldungen. */
 @Composable
@@ -103,11 +106,7 @@ fun IdeenBildschirm(zurueck: () -> Unit) {
     var blatt by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(Unit) { modell.erscheinen() }
-    LaunchedEffect(zustand.meldung) {
-        val h = zustand.meldung ?: return@LaunchedEffect
-        snackbar.showSnackbar(RueckmeldungVisuals(h.text, h.ok))
-        modell.gemeldet(h)
-    }
+    HinweisZeigen(zustand.meldung, snackbar, modell::gemeldet)
 
     Box(Modifier.fillMaxSize().background(TcmTheme.farben.bg)) {
         IdeenAnsicht(
@@ -129,6 +128,22 @@ fun IdeenBildschirm(zurueck: () -> Unit) {
             fertig = {},
             schliessen = { blatt = false },
         )
+    }
+}
+
+/**
+ * Zeigt die Rueckmeldung des Modells als Kapsel. Wie [MeldungZeigen] im Konto:
+ * abgehakt wird vor dem Zeigen, gezeigt im eigenen Scope. Sonst kaeme die
+ * Meldung noch einmal, wenn die Seite geht, solange die Kapsel steht (Glocke,
+ * Hell/Dunkel), denn der Effekt braeche vor dem Abhaken ab.
+ */
+@Composable
+internal fun HinweisZeigen(meldung: Hinweis?, snackbar: SnackbarHostState, gemeldet: (Hinweis) -> Unit) {
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(meldung) {
+        val h = meldung ?: return@LaunchedEffect
+        gemeldet(h)
+        scope.launch { snackbar.showSnackbar(RueckmeldungVisuals(h.text, h.ok)) }
     }
 }
 
