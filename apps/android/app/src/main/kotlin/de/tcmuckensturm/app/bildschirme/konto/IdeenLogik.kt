@@ -60,6 +60,10 @@ object IdeenLogik {
     fun bestaetigt(liste: List<Idee>, id: String, dafuer: Boolean, stimmen: Int): List<Idee> =
         liste.map { if (it.id == id) it.copy(meineStimme = dafuer, stimmen = stimmen) else it }
 
-    /** Die Datenbank hat abgelehnt: zurueck auf den Stand vor dem Tipp. */
-    fun zurueck(liste: List<Idee>, vorher: Idee): List<Idee> = liste.map { if (it.id == vorher.id) vorher else it }
+    /**
+     * Die Datenbank hat abgelehnt: Stimme und Zahl zurueck auf den Stand vor
+     * dem Tipp. Nur diese beiden; was ein Neuladen inzwischen gebracht hat, bleibt.
+     */
+    fun zurueck(liste: List<Idee>, vorher: Idee): List<Idee> =
+        liste.map { if (it.id == vorher.id) it.copy(meineStimme = vorher.meineStimme, stimmen = vorher.stimmen) else it }
 }

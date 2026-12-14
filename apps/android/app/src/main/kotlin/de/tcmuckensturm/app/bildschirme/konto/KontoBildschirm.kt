@@ -93,6 +93,7 @@ import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
+import de.tcmuckensturm.app.BuildConfig
 import de.tcmuckensturm.app.bildschirme.AbschnittKopf
 import de.tcmuckensturm.app.bildschirme.DatumKachel
 import de.tcmuckensturm.app.bildschirme.Entwurf
@@ -121,7 +122,6 @@ import de.tcmuckensturm.app.daten.EigenesGetraenk
 import de.tcmuckensturm.app.daten.Kontodaten
 import de.tcmuckensturm.app.daten.Ideendaten
 import de.tcmuckensturm.app.daten.RueckmeldungsArt
-import de.tcmuckensturm.app.BuildConfig
 import de.tcmuckensturm.app.daten.Handeln
 import de.tcmuckensturm.app.daten.Startdaten
 import de.tcmuckensturm.app.push.PushSchalter
