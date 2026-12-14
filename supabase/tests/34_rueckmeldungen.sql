@@ -3,6 +3,7 @@
 --
 --   test_rueckmeldung_idee_anlegen             Idee mit eigener Stimme, Werte getrimmt
 --   test_rueckmeldung_anlegen_abgewiesen       Titel, Beschreibung, Plattform, Version, Art
+--   test_rueckmeldung_leerraum                 Tab, Zeilenumbruch und Wagenrücklauf zählen nicht
 --   test_rueckmeldung_wer_darf                 ohne Mitgliedschaft, minderjährig, Kopf wirkt nicht,
 --                                              Theke, unangemeldet, gesperrt
 --   test_rueckmeldung_limit                    höchstens 5 in 24 Stunden
@@ -68,6 +69,33 @@ begin
     '22023', 'Bitte wähle, ob es eine Idee oder ein Fehler ist.', 'Ohne Art');
   return next throws_ok($$insert into public.rueckmeldungen (art, titel) values ('idee', ' x ')$$,
     '23514', null, 'Auch die Tabelle lehnt einen ungetrimmten oder zu kurzen Titel ab');
+end; $f$;
+
+create or replace function tests.test_rueckmeldung_leerraum()
+returns setof text language plpgsql as $f$
+declare m record; v_id uuid; v_r public.rueckmeldungen;
+begin
+  select * into m from tests.person('Leerraum') limit 1;
+  return next tests.als_wirft(m.auth_id, $$select public.rueckmeldung_anlegen('idee', E'\n\n\n')$$,
+    '22023', 'Der Titel braucht mindestens 3 Zeichen.', 'Titel nur aus Zeilenumbrüchen');
+  return next tests.als_wirft(m.auth_id, $$select public.rueckmeldung_anlegen('idee', E'\t\t\t')$$,
+    '22023', 'Der Titel braucht mindestens 3 Zeichen.', 'Titel nur aus Tabs');
+  return next tests.als_wirft(m.auth_id, $$select public.rueckmeldung_anlegen('idee', E' \r\n\t ')$$,
+    '22023', 'Der Titel braucht mindestens 3 Zeichen.', 'Titel nur aus gemischtem Leerraum');
+
+  perform tests.act_as(m.auth_id);
+  v_id := public.rueckmeldung_anlegen('fehler', E'\t Licht \r\n', E'\n\n', E'\tweb\n', E'\r\n1.0\t');
+  perform set_config('role', 'postgres', true);
+  select * into v_r from public.rueckmeldungen where id = v_id;
+  return next is(v_r.titel, 'Licht', 'Tab und Zeilenumbruch am Rand des Titels fallen weg');
+  return next ok(v_r.beschreibung is null, 'Eine Beschreibung nur aus Leerraum wird leer');
+  return next is(v_r.plattform, 'web', 'Leerraum um die Plattform fällt weg');
+  return next is(v_r.app_version, '1.0', 'Leerraum um die Version fällt weg');
+
+  return next throws_ok($$insert into public.rueckmeldungen (art, titel) values ('idee', E'\n\n\n')$$,
+    '23514', null, 'Die Tabelle lehnt einen Titel nur aus Zeilenumbrüchen ab');
+  return next throws_ok($$insert into public.rueckmeldungen (art, titel) values ('idee', E'Licht\t')$$,
+    '23514', null, 'Die Tabelle lehnt einen Titel mit Tab am Rand ab');
 end; $f$;
 
 create or replace function tests.test_rueckmeldung_wer_darf()

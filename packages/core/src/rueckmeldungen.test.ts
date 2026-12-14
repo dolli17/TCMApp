@@ -18,6 +18,13 @@ describe("Grenzen wie in der Datenbank", () => {
     expect(sql).toContain(`plattform in (${RUECKMELDUNG_PLATTFORMEN.map((p) => `'${p}'`).join(", ")})`);
   });
 
+  it("Constraint und RPC trimmen denselben Leerraum wie .trim()", () => {
+    const leerraum = String.raw`E' \t\n\r'`;
+    expect(tabelle()).toContain(`titel = btrim(titel, ${leerraum})`);
+    expect(funktion("public.rueckmeldung_anlegen")).toContain(`btrim(coalesce(p_titel, ''), ${leerraum})`);
+    expect(rueckmeldungSchema.safeParse({ art: "idee", titel: "\t\n\r " }).success).toBe(false);
+  });
+
   it("Limit und Sortierungen wie in den RPCs", () => {
     expect(funktion("public.rueckmeldung_anlegen")).toContain(`>= ${RUECKMELDUNG_GRENZEN.jeTag} then`);
     expect(funktion("public.ideen")).toContain(
