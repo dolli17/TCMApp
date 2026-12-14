@@ -54,4 +54,23 @@ class VereinFuerTest {
         // Der Umschalter der Sitzung bleibt bei mir.
         assertEquals(emptyMap<String, String>(), umschalter.kopf("entnahme_buchen"))
     }
+
+    /** Der Korb gehoert der gewaehlten Person: beim Wechsel unter „Für“ wird er geleert (wie iOS und Web). */
+    @Test
+    fun derKorbWandertNichtZurAnderenPerson() = runTest {
+        val z = VereinZustand(object : Reiterspeicher {
+            override fun lesen(): String? = null
+
+            override fun schreiben(wert: String) {}
+        })
+        z.handeln.ichSetzen(testIch(weitere = listOf(kai)))
+        z.korb = mapOf("bier" to 1)
+
+        // Dieselbe Person noch einmal antippen: der Korb bleibt.
+        z.waehlen("ich")
+        assertEquals(mapOf("bier" to 1), z.korb)
+
+        z.waehlen("kai")
+        assertEquals(emptyMap<String, Int>(), z.korb)
+    }
 }

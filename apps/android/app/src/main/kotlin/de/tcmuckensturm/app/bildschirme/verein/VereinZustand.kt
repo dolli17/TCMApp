@@ -64,6 +64,13 @@ class VereinZustand(private val speicher: Reiterspeicher) {
      */
     val handeln = Handeln(ueberall = true)
 
+    /** Waehlt eine Person unter „Für“; der Korb gehoert der vorigen und wandert nicht mit (wie iOS und Web). */
+    suspend fun waehlen(id: String) {
+        val vorher = handeln.handelndePerson?.id
+        handeln.waehlen(id)
+        if (handeln.handelndePerson?.id != vorher) korb = emptyMap()
+    }
+
     var reiter: VereinReiter by mutableStateOf(VereinReiter.aus(speicher.lesen()))
         private set
 
