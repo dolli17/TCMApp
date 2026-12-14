@@ -86,6 +86,11 @@ final class BuchenFuerTests: BildschirmTestfall {
         XCTAssertEqual(m.planPersonId, kai)
         XCTAssertEqual(kopf(a.aufrufe("tagesplan").last), kai)
         XCTAssertEqual(m.kontingentVon, "Kai")
+        // Auch Plaetze, Regeln, Arten und Verzeichnis pruefen die Mitgliedschaft: mit Kais Kopf, ich() ohne.
+        for rpc in ["plaetze_aktiv", "buchungsregeln", "belegungsarten_aktiv", "verzeichnis"] {
+            XCTAssertEqual(kopf(a.aufrufe(rpc).last), kai, rpc)
+        }
+        XCTAssertNil(kopf(a.aufrufe("ich").last))
         XCTAssertEqual(PlaetzeLogik.kontingentText(m.kontingent, von: m.kontingentVon)?.hasPrefix("Kontingent von Kai:"), true)
     }
 
@@ -190,6 +195,17 @@ final class BuchenFuerTests: BildschirmTestfall {
         await pruefe(
             "plaetze-spiel-von-kai", erwartet: ["Spiel von Kai", "gebucht von Kai", "hat gebucht", "Bearbeiten"], nicht: ["Dein Spiel", "Mitspielen für"]
         ) { Buchungsblatt(modell: m, fenster: .verwalten(belegung: b, platzName: "Platz 2", tag: m.datum)) }
+    }
+
+    /// Im Plan traegt Kais Spiel seinen Vornamen statt "Du" (wie im Web).
+    func testRasterSpielVonKai() async throws {
+        let a = Attrappe()
+        try familie(a)
+        kaiBucht(a)
+        await pruefe("plaetze-raster-kai", schemata: [.hell], erwartet: ["Platz 1", "Kai"], danach: { b in
+            let alles = b.texte().joined(separator: "\n")
+            XCTAssertTrue(alles.contains("Spiel von Kai"), alles)
+        }) { PlaetzeBildschirm().environment(PlaetzeZustand()).environment(a.sitzung()) }
     }
 
     /// Ein offenes Spiel mit Kindern: "Mitspielen für" Ich, Kai oder Lina.

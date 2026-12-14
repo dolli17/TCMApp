@@ -158,13 +158,9 @@ final class PlaetzeModell {
         if !still { laedt = true }
         let d = daten
         do {
-            async let p = d.start.plaetze()
-            async let e = d.start.buchungsregeln()
-            async let a = d.start.buchungsarten()
-            async let ba = d.sperrarten()
-            async let v = d.verzeichnis()
-            // Erst ich(): davon haengt ab, aus wessen Sicht der Plan geladen wird
-            // (tagesplan verlangt eine Mitgliedschaft) und wessen Kontingent zaehlt.
+            // Erst ich(): davon haengt ab, aus wessen Sicht geladen wird (tagesplan,
+            // plaetze_aktiv, Regeln, Arten und Verzeichnis verlangen eine
+            // Mitgliedschaft der handelnden Person) und wessen Kontingent zaehlt.
             let i = try await d.ich()
             let buchbar = IchLogik.buchbarePersonen(i)
             let planPerson = IchLogik.vorbelegtePerson(i)
@@ -172,6 +168,11 @@ final class PlaetzeModell {
             guard let planDaten = d.fuer(planPerson?.id == selbst ? nil : planPerson?.id, ich: i) else {
                 throw Meldung(text: Platzdaten.nichtErlaubt)
             }
+            async let p = planDaten.start.plaetze()
+            async let e = planDaten.start.buchungsregeln()
+            async let a = planDaten.start.buchungsarten()
+            async let ba = planDaten.sperrarten()
+            async let v = planDaten.verzeichnis()
             async let b = planDaten.start.tagesplan(tag)
             let kont = try await Self.kontingente(d, ich: i, personen: buchbar)
             let werte = try await (p, b, e, a, ba, v)
