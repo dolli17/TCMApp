@@ -16,7 +16,7 @@ export const CHECK_NAME = "pruefung";
  */
 export const PRUEFER = {
   claude: { check: CHECK_NAME, name: "Claude", modell: "claude-opus-5-5" },
-  gemini: { check: "pruefung-gemini", name: "Gemini", modell: "gemini-4-neon" },
+  gemini: { check: "pruefung-gemini", name: "Gemini", modell: "gemini-4-neon-high" },
 };
 export const LABEL_MENSCH = "needs-human";
 
@@ -178,15 +178,16 @@ export class Ausfall extends Error {}
 export const ausfallSperrtNicht = (runden) => !((runden.at(-1)?.blockierend ?? 0) > 0);
 
 /**
- * Holt das Urteil aus der Ausgabe von `gemini -p --output-format json`:
- * ein Objekt mit `response` (Text des Modells) und bei einem Fehler `error`.
- * Die Gemini-CLI kennt kein Schema für die Antwort; das Urteil steht deshalb
- * als JSON-Block im Text.
- * @param {{ status?: number }} [lauf] Exit-Code der CLI. Eine leere Antwort
+ * Holt das Urteil aus der Ausgabe von `agy -p --output-format json
+ * --json-schema …` (Antigravity-CLI): ein Objekt mit `status`, `response`,
+ * `structured_output` und bei einem Fehler `error`. `denied_actions` nennt
+ * Werkzeuge, die agy ohne Erlaubnis verweigert hat; im Print-Modus bricht es
+ * dann ab und liefert eine leere Antwort.
+ * @param {{ status?: number }} [lauf] Exit-Code von agy. Eine leere Antwort
  *   bei Exit 0 kommt vom Modell und ist kein Ausfall.
  */
 export function leseUrteilGemini(stdout, { status = 0 } = {}) {
-  // Vor dem JSON können Meldungen der CLI stehen.
+  // Vor dem JSON können Meldungen stehen.
   const start = stdout.indexOf("{");
   if (start < 0) throw new Ausfall("Prüfer lieferte keine Ausgabe im JSON-Format.");
   let aussen;
@@ -195,18 +196,44 @@ export function leseUrteilGemini(stdout, { status = 0 } = {}) {
   } catch {
     throw new Ausfall("Prüfer lieferte eine abgebrochene Ausgabe.");
   }
-  if (aussen.error) throw new Ausfall(`Prüfer meldet einen Fehler: ${String(aussen.error.message ?? JSON.stringify(aussen.error)).slice(0, 300)}`);
-  if (typeof aussen.response !== "string" || !aussen.response.trim()) {
-    throw new (status === 0 ? Error : Ausfall)("Prüfer lieferte keine Antwort.");
+  if (aussen.error || aussen.status === "ERROR") {
+    const meldung = aussen.error?.message ?? aussen.error ?? aussen.status;
+    throw new Ausfall(`Prüfer meldet einen Fehler: ${String(typeof meldung === "string" ? meldung : JSON.stringify(meldung)).slice(0, 300)}`);
   }
-  let urteil;
-  try {
-    urteil = ausText(aussen.response);
-  } catch {
-    throw new Error("Prüfer lieferte kein Urteil im erwarteten Format.");
+  let urteil = aussen.structured_output;
+  if (!urteil) {
+    if (typeof aussen.response !== "string" || !aussen.response.trim()) {
+      const verweigert = Array.isArray(aussen.denied_actions) ? aussen.denied_actions.map((a) => a?.action).filter(Boolean) : [];
+      // Kein Ausfall: Ein PR könnte den Prüfer sonst gezielt zu einem
+      // verbotenen Werkzeug treiben, um ihn zum Schweigen zu bringen.
+      if (verweigert.length) throw new Error(`Prüfer brach ab, weil er ein gesperrtes Werkzeug benutzen wollte (${verweigert.join(", ")}).`);
+      throw new (status === 0 ? Error : Ausfall)("Prüfer lieferte keine Antwort.");
+    }
+    try {
+      urteil = ausText(aussen.response);
+    } catch {
+      throw new Error("Prüfer lieferte kein Urteil im erwarteten Format.");
+    }
   }
   return pruefeUrteil(urteil);
 }
+
+/**
+ * Agenten-Konfiguration, die agy aus dem Arbeitsverzeichnis lädt: Regeln,
+ * Skills, Hooks, Plugins und MCP-Server. Eine `.agents/mcp_config.json` im PR
+ * startet ihren Befehl sonst sofort, auch im Print-Modus (getestet mit agy
+ * 1.5.28). Die Namen stammen aus dem Programm, nicht aus einer Doku.
+ */
+const AGY_KONFIGURATION = /^(\.agents?|\.gemini|\.antigravity|agents\.md|gemini\.md|mcp_config\.json|hooks\.json|plugins?\.json|skills\.json)$/i;
+
+/**
+ * Kommt eine Datei oder ein Ordner aus dem Stand des PRs in die Ansicht, die
+ * Gemini liest? Nicht: Agenten-Konfiguration (s. o.), `.git` und Symlinks.
+ * Ein Symlink könnte auf die Anmeldung von agy zeigen, und Gemini gäbe sie im
+ * Bericht aus.
+ */
+export const fuerGeminiSichtbar = (name, { symlink = false } = {}) =>
+  !symlink && name !== ".git" && !AGY_KONFIGURATION.test(name);
 
 export const zaehleBlockierend = (urteil) => urteil.befunde.filter((b) => b.schwere === "blockierend").length;
 
@@ -221,6 +248,9 @@ export function ohneGeheimnisse(text, geheimnisse = []) {
     .replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(-----END [A-Z ]*PRIVATE KEY-----|$)/g, "[entfernt]")
     .replace(/\bsk-ant-[A-Za-z0-9_-]{8,}/g, "[entfernt]")
     .replace(/\bAIza[A-Za-z0-9_-]{30,}/g, "[entfernt]")
+    // OAuth von Google (Anmeldung von agy): Zugriffs- und Refresh-Token
+    .replace(/\bya29\.[A-Za-z0-9_-]{20,}/g, "[entfernt]")
+    .replace(/\b1\/\/0[A-Za-z0-9_-]{20,}/g, "[entfernt]")
     .replace(/\b(gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})/g, "[entfernt]");
 }
 

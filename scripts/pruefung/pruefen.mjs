@@ -25,22 +25,22 @@
  *   EREIGNIS, EREIGNIS_PFAD   github.event_name und github.event_path
  *   PR_NUMMER       nur bei workflow_dispatch
  *   FREIGEBER       Konto, dessen `/freigabe <sha>` zählt (Standard dolli17)
- *   PRUEFER_MODELL  Modell des Prüfers (Standard claude-opus-5-5 bzw. gemini-4-neon)
+ *   PRUEFER_MODELL  Modell des Prüfers (Standard claude-opus-5-5 bzw. gemini-4-neon-high)
  *   CLAUDE_CODE_OAUTH_TOKEN   geht nur an den Claude-Prozess
- *   GEMINI_API_KEY  geht nur an den Gemini-Prozess; fehlt er, gilt das als
- *                   Ausfall: Der Check wird "neutral" und sperrt nicht
+ *   Gemini braucht keinen Schlüssel: Es läuft auf dem Entwicklungsserver mit
+ *   der Anmeldung von agy (Abo von Lucas), über sudo als Nutzer tcm-gemini
+ *   (pruefer-gemini.sh). Ist agy nicht erreichbar, wird der Check "neutral".
  *   TROCKEN=1       nichts schreiben, nur ausgeben (zum Ausprobieren)
  */
 
 import { execFileSync, spawnSync } from "node:child_process";
-import { randomUUID } from "node:crypto";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 import {
-  Ausfall, LABEL_MENSCH, MAX_RUNDEN, PRUEFER, abschluss, ausfallSperrtNicht, findeFreigabe, kennung, leseRunden, leseUrteil, leseUrteilGemini, mitWiederholung, ohneGeheimnisse, plane,
+  Ausfall, LABEL_MENSCH, MAX_RUNDEN, PRUEFER, abschluss, ausfallSperrtNicht, findeFreigabe, fuerGeminiSichtbar, kennung, leseRunden, leseUrteil, leseUrteilGemini, mitWiederholung, ohneGeheimnisse, plane,
   ticketNummern, ticketText, zaehleBlockierend,
 } from "./ablauf.mjs";
 import { klassifiziere } from "./risiko.mjs";
@@ -58,7 +58,7 @@ const MODELL = env.PRUEFER_MODELL || PRUEFER[WER].modell;
 const TROCKEN = env.TROCKEN === "1";
 const APP_SLUG = env.APP_SLUG || "tcm-pruefer";
 const CI_PFAD = ".github/workflows/ci.yml";
-const GEHEIM = [env.GH_TOKEN, env.CLAUDE_CODE_OAUTH_TOKEN, env.GEMINI_API_KEY, env.LINEAR_API_KEY];
+const GEHEIM = [env.GH_TOKEN, env.CLAUDE_CODE_OAUTH_TOKEN, env.LINEAR_API_KEY];
 const sauber = (text) => ohneGeheimnisse(text, GEHEIM);
 
 const log = (...t) => process.stdout.write(`${t.join(" ")}\n`);
@@ -244,6 +244,20 @@ function bereiteVor(pr, risiko, runden, ticket) {
   return { ort, auftrag };
 }
 
+/**
+ * Der Runner von Gemini läuft dauerhaft auf dem Entwicklungsserver: Worktree
+ * und Verzeichnis nicht liegen lassen. Auf den Runnern von GitHub schadet es
+ * nicht.
+ */
+function raeumeAuf(ort) {
+  try {
+    git("worktree", "remove", "--force", join(ort, "pr"));
+  } catch {
+    // schon weg oder nie angelegt
+  }
+  rmSync(ort, { recursive: true, force: true });
+}
+
 function frageClaude({ ort, auftrag }) {
   const schema = readFileSync(join(HIER, "urteil.schema.json"), "utf8");
   // Nur, was Claude braucht: kein Token für GitHub, keine anderen Secrets.
@@ -270,45 +284,37 @@ function frageClaude({ ort, auftrag }) {
   return leseUrteil(lauf.stdout);
 }
 
-/** Die einzigen Werkzeuge von Gemini: lesen und suchen im Arbeitsverzeichnis. */
-const GEMINI_WERKZEUGE = ["read_file", "read_many_files", "glob", "grep_search", "list_directory"];
+/** Darf diese Datei in die Ansicht für Gemini? (ablauf.mjs, fuerGeminiSichtbar) */
+const fuerGemini = (pfad) => fuerGeminiSichtbar(basename(pfad), { symlink: lstatSync(pfad).isSymbolicLink() });
+
+/** Nutzer mit der Anmeldung von agy; der Runner darf nur pruefer-gemini als dieser Nutzer starten. */
+const GEMINI_NUTZER = "tcm-gemini";
 
 function frageGemini({ ort, auftrag }) {
-  if (!env.GEMINI_API_KEY) throw new Ausfall("Kein GEMINI_API_KEY gesetzt.");
-  const schema = readFileSync(join(HIER, "urteil.schema.json"), "utf8");
-  // Eigenes, leeres Home: keine fremden Einstellungen, keine Anmeldung. Die
-  // Einstellungen liegen dort als Nutzer-Einstellungen. Die System-Datei
-  // (GEMINI_CLI_SYSTEM_SETTINGS_PATH) überspringt die CLI stillschweigend,
-  // wenn ihr Ordner nicht root gehört; dann gälte keine Einschränkung.
-  const home = mkdtempSync(join(tmpdir(), "pruefung-gemini-"));
-  mkdirSync(join(home, ".gemini"));
-  writeFileSync(join(home, ".gemini", "settings.json"), JSON.stringify({
-    // Nur diese Werkzeuge; alles andere (Shell, Schreiben, Netz) ist damit aus.
-    tools: { core: GEMINI_WERKZEUGE },
-    // Keine GEMINI.md aus dem PR als Anweisung laden.
-    // Der Name ist je Lauf zufällig: Ein PR kann keine Datei mitbringen, die
-    // Gemini als Kontext auf Systemebene lädt.
-    context: { fileName: `KEINE-KONTEXTDATEI-${randomUUID()}.md` },
-    privacy: { usageStatisticsEnabled: false },
-  }));
-  const kindEnv = { PATH: env.PATH, HOME: home, USER: env.USER, LOGNAME: env.LOGNAME, TMPDIR: env.TMPDIR, TZ: "Europe/Berlin", LANG: "C.UTF-8", GEMINI_API_KEY: env.GEMINI_API_KEY };
-  for (const k of Object.keys(kindEnv)) if (kindEnv[k] === undefined) delete kindEnv[k];
-  const ausgabe = `\n\n## Ausgabe\n\nDeine Antwort besteht aus genau einem Block \`\`\`json … \`\`\` und sonst nichts. Der Inhalt folgt diesem JSON-Schema:\n\n${schema}\n`;
-  const lauf = spawnSync("gemini", [
-    "-p", auftrag + ausgabe,
-    "--model", MODELL,
-    "--output-format", "json",
-    // Ohne Rückfragen: Werkzeuge, die eine Bestätigung brauchen, laufen nicht.
-    "--approval-mode", "default",
-    // Das Verzeichnis ist frisch angelegt; ohne das fragt die CLI nach.
-    "--skip-trust",
-  ], { cwd: ort, env: kindEnv, encoding: "utf8", maxBuffer: 64 * 1024 * 1024, timeout: 25 * 60 * 1000 });
-  // CLI fehlt, Zeitlimit oder Abbruch: der Prüfer war nicht erreichbar.
-  if (lauf.error) throw new Ausfall(`gemini ließ sich nicht ausführen: ${lauf.error.message}`);
-  // Einen Fehler meldet die CLI als JSON mit "error", je nach Fall auf stderr.
-  const text = lauf.stdout.includes("{") ? lauf.stdout : lauf.stderr;
-  if (lauf.status !== 0 && !text.includes("{")) throw new Ausfall(`gemini endete mit ${lauf.status}: ${lauf.stderr.slice(0, 500)}`);
-  return leseUrteilGemini(text, { status: lauf.status });
+  // Eine bereinigte Kopie, die der Nutzer tcm-gemini lesen, aber nicht
+  // beschreiben kann. Der Runner läuft als anderer Nutzer: Was agy startet,
+  // kommt nicht an das Token der App in der Umgebung dieses Prozesses.
+  const ansicht = mkdtempSync("/tmp/pruefung-gemini-");
+  try {
+    for (const name of readdirSync(ort)) {
+      const quelle = join(ort, name);
+      if (fuerGemini(quelle)) cpSync(quelle, join(ansicht, name), { recursive: true, filter: fuerGemini });
+    }
+    cpSync(join(HIER, "urteil.schema.json"), join(ansicht, "urteil.schema.json"));
+    chmodSync(ansicht, 0o755);
+    const lauf = spawnSync("sudo", ["-n", "-u", GEMINI_NUTZER, "/usr/local/bin/pruefer-gemini", ansicht, MODELL], {
+      input: `${auftrag}\n\n## Hinweis zu \`pr/\`\n\nIn \`pr/\` fehlen für dich Symlinks und Agenten-Konfiguration (\`.agents/\`, \`.gemini/\`, \`AGENTS.md\`, \`GEMINI.md\`, \`mcp_config.json\`, \`hooks.json\`, \`plugin.json\`, \`plugins.json\`, \`skills.json\`). Das ist Absicht und kein Befund; Änderungen daran stehen in \`diff.patch\`.\n`,
+      env: { PATH: env.PATH ?? "/usr/bin:/bin", LANG: "C.UTF-8" },
+      encoding: "utf8", maxBuffer: 64 * 1024 * 1024, timeout: 25 * 60 * 1000,
+    });
+    // sudo fehlt, Zeitlimit oder Abbruch: der Prüfer war nicht erreichbar.
+    if (lauf.error) throw new Ausfall(`agy ließ sich nicht ausführen: ${lauf.error.message}`);
+    // Einen Fehler meldet agy als JSON mit "status": "ERROR" auf stdout.
+    if (!lauf.stdout.includes("{")) throw new Ausfall(`agy endete mit ${lauf.status}: ${lauf.stderr.slice(0, 500)}`);
+    return leseUrteilGemini(lauf.stdout, { status: lauf.status });
+  } finally {
+    rmSync(ansicht, { recursive: true, force: true });
+  }
 }
 
 const fragePruefer = WER === "gemini" ? frageGemini : frageClaude;
@@ -433,7 +439,12 @@ async function haupt() {
 
     const ticket = await ladeTickets(pr);
     const vorbereitet = bereiteVor(pr, risiko, runden, ticket);
-    const urteil = fragePruefer(vorbereitet);
+    let urteil;
+    try {
+      urteil = fragePruefer(vorbereitet);
+    } finally {
+      raeumeAuf(vorbereitet.ort);
+    }
     const blockierend = zaehleBlockierend(urteil);
     const ergebnis = abschluss({ stufe: risiko.stufe, aktion: "pruefen", blockierend, blockiert: plan.blockiert });
     const text = bericht({ pr, risiko, plan, urteil, ergebnis, ticket });

@@ -11,6 +11,10 @@
 # dieser App als Quelle eingetragen; beim Umbenennen dort mitändern. Sind sie
 # grün, mergt ein PR mit eingeschaltetem Auto-Merge von selbst. Ist Gemini
 # nicht erreichbar, wird sein Check "neutral" und sperrt nicht.
+#
+# Gemini läuft auf dem Entwicklungsserver (Runner mit Label tcm-pruefer-gemini)
+# mit der Antigravity-CLI unter dem Abo von Lucas, nicht über die API. Ist der
+# Runner aus, wartet der Job, bis er wieder da ist (docs/pruefung.md).
 
 name: Prüfung
 
@@ -46,13 +50,17 @@ jobs:
       # Ein Prüfer, der scheitert, bricht den anderen nicht ab.
       fail-fast: false
       matrix:
-        pruefer: [claude, gemini]
+        include:
+          - pruefer: claude
+            runner: '["ubuntu-latest"]'
+          - pruefer: gemini
+            runner: '["tcm-pruefer-gemini"]'
     name: pruefung (${{ matrix.pruefer }})
     # Eine Prüfung je PR und Prüfer; ein neuer Anstoß ersetzt den laufenden.
     concurrency:
       group: pruefung-${{ matrix.pruefer }}-${{ github.event.workflow_run.pull_requests[0].number || github.event.pull_request.number || github.event.issue.number || inputs.pr }}
       cancel-in-progress: true
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(matrix.runner) }}
     timeout-minutes: 40
     steps:
       # Standard-Branch (main) mit voller Geschichte: der Prüfer vergleicht
@@ -78,13 +86,6 @@ jobs:
         if: matrix.pruefer == 'claude'
         run: npm install --global --no-fund --no-audit @anthropic-ai/claude-code@2.1.334
 
-      - name: Gemini CLI
-        if: matrix.pruefer == 'gemini'
-        # Scheitert die Installation, meldet das Skript einen Ausfall und
-        # setzt den Check auf "neutral", statt ihn offen zu lassen.
-        continue-on-error: true
-        run: npm install --global --no-fund --no-audit @google/gemini-cli@0.73.0
-
       - name: Prüfen (scripts/pruefung/pruefen.mjs)
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
@@ -96,9 +97,9 @@ jobs:
           FREIGEBER: ${{ vars.PRUEFUNG_FREIGEBER }}
           PRUEFER: ${{ matrix.pruefer }}
           PRUEFER_MODELL: ${{ matrix.pruefer == 'gemini' && vars.PRUEFER_GEMINI_MODELL || matrix.pruefer == 'claude' && vars.PRUEFER_MODELL || '' }}
-          # Jeder Prüfer bekommt nur seinen eigenen Schlüssel.
+          # Nur Claude bekommt einen Schlüssel; Gemini nutzt die Anmeldung von
+          # agy auf dem Server (Nutzer tcm-gemini, scripts/pruefung/pruefer-gemini.sh).
           CLAUDE_CODE_OAUTH_TOKEN: ${{ matrix.pruefer == 'claude' && secrets.CLAUDE_CODE_OAUTH_TOKEN || '' }}
-          GEMINI_API_KEY: ${{ matrix.pruefer == 'gemini' && secrets.GEMINI_API_KEY || '' }}
           # Nur lesend: das Ticket zum PR (docs/pruefung.md, „Abgleich mit dem Ticket“)
           LINEAR_API_KEY: ${{ secrets.LINEAR_API_KEY }}
         run: node scripts/pruefung/pruefen.mjs

@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import process from "node:process";
 import {
-  Ausfall, PRUEFER, abschluss, ausfallSperrtNicht, findeFreigabe, kennung, leseRunden, leseUrteil, leseUrteilGemini, mitWiederholung, ohneGeheimnisse, plane, ticketNummern, ticketText,
+  Ausfall, PRUEFER, abschluss, ausfallSperrtNicht, findeFreigabe, fuerGeminiSichtbar, kennung, leseRunden, leseUrteil, leseUrteilGemini, mitWiederholung, ohneGeheimnisse, plane, ticketNummern, ticketText,
   zaehleBlockierend,
 } from "./ablauf.mjs";
 
@@ -156,26 +156,34 @@ fall("Urteil: „vorher schon da“ ist erlaubt und blockiert nicht", () => {
   assert.equal(zaehleBlockierend(u), 0);
 });
 
-// --- Urteil von Gemini (gemini -p --output-format json) -----------------------
-const gemini = (response, extra = {}) => JSON.stringify({ response, stats: {}, ...extra });
+// --- Urteil von Gemini (agy -p --output-format json --json-schema …) ----------
+const agy = (response, extra = {}) => JSON.stringify({ conversation_id: "x", status: "SUCCESS", response, num_turns: 1, ...extra });
+fall("Gemini: strukturierte Ausgabe wird genommen", () =>
+  assert.equal(zaehleBlockierend(leseUrteilGemini(agy(JSON.stringify(urteil), { structured_output: urteil }))), 1));
 fall("Gemini: JSON-Block in der Antwort", () =>
-  assert.equal(zaehleBlockierend(leseUrteilGemini(gemini("Urteil:\n```json\n" + JSON.stringify(urteil) + "\n```"))), 1));
-fall("Gemini: reines JSON in der Antwort", () => assert.equal(leseUrteilGemini(gemini(JSON.stringify(urteil))).befunde[0].datei, "a.ts"));
-fall("Gemini: Meldungen der CLI vor dem JSON stören nicht", () =>
-  assert.equal(leseUrteilGemini("Loaded cached credentials.\n" + gemini(JSON.stringify(urteil))).zusammenfassung, "ok"));
-fall("Gemini: Fehler der CLI wird gemeldet", () =>
-  assert.throws(() => leseUrteilGemini(gemini("", { error: { type: "Error", message: "Quota exceeded" } })), /Quota/));
-fall("Gemini: leere Antwort wird gemeldet", () => assert.throws(() => leseUrteilGemini(gemini("  ")), /keine Antwort/));
-fall("Gemini: Text ohne Urteil wird gemeldet", () => assert.throws(() => leseUrteilGemini(gemini("Sieht gut aus.")), /Format/));
-fall("Gemini: ohne JSON-Ausgabe wird gemeldet", () => assert.throws(() => leseUrteilGemini("command not found"), /JSON/));
-fall("Gemini: Fehler der API, leere und fehlende Ausgabe sind ein Ausfall", () => {
-  assert.throws(() => leseUrteilGemini(gemini("", { error: { message: "Quota exceeded" } })), Ausfall);
-  assert.throws(() => leseUrteilGemini(gemini("  "), { status: 1 }), Ausfall);
-  assert.throws(() => leseUrteilGemini("command not found"), Ausfall);
+  assert.equal(zaehleBlockierend(leseUrteilGemini(agy("Urteil:\n```json\n" + JSON.stringify(urteil) + "\n```"))), 1));
+fall("Gemini: reines JSON in der Antwort", () => assert.equal(leseUrteilGemini(agy(JSON.stringify(urteil))).befunde[0].datei, "a.ts"));
+fall("Gemini: Meldungen vor dem JSON stören nicht", () =>
+  assert.equal(leseUrteilGemini("Hinweis.\n" + agy(JSON.stringify(urteil))).zusammenfassung, "ok"));
+fall("Gemini: Fehler von agy wird gemeldet", () =>
+  assert.throws(() => leseUrteilGemini(agy("", { status: "ERROR", error: "authentication failed or timed out" }), { status: 124 }), /authentication/));
+fall("Gemini: leere Antwort wird gemeldet", () => assert.throws(() => leseUrteilGemini(agy("  ")), /keine Antwort/));
+fall("Gemini: Text ohne Urteil wird gemeldet", () => assert.throws(() => leseUrteilGemini(agy("Sieht gut aus.")), /Format/));
+fall("Gemini: ohne JSON-Ausgabe wird gemeldet", () => assert.throws(() => leseUrteilGemini("sudo: a password is required"), /JSON/));
+fall("Gemini: Fehler, Anmeldung, leere und fehlende Ausgabe sind ein Ausfall", () => {
+  assert.throws(() => leseUrteilGemini(agy("", { status: "ERROR", error: "quota exceeded" })), Ausfall);
+  assert.throws(() => leseUrteilGemini(agy("", { error: { message: "Quota exceeded" } })), Ausfall);
+  assert.throws(() => leseUrteilGemini(agy("  "), { status: 1 }), Ausfall);
+  assert.throws(() => leseUrteilGemini("sudo: a password is required"), Ausfall);
   assert.throws(() => leseUrteilGemini('{"response": "abgeschn'), Ausfall);
 });
 fall("Gemini: leere Antwort bei Exit 0 kommt vom Modell und ist kein Ausfall", () =>
-  assert.throws(() => leseUrteilGemini(gemini("  "), { status: 0 }), (f) => !(f instanceof Ausfall)));
+  assert.throws(() => leseUrteilGemini(agy("  "), { status: 0 }), (f) => !(f instanceof Ausfall)));
+fall("Gemini: Abbruch wegen gesperrtem Werkzeug ist kein Ausfall und nennt das Werkzeug", () => {
+  const ausgabe = agy("", { denied_actions: [{ action: "read_file", display_name: "ReadFile" }] });
+  assert.throws(() => leseUrteilGemini(ausgabe), (f) => !(f instanceof Ausfall) && /read_file/.test(f.message));
+  assert.throws(() => leseUrteilGemini(ausgabe, { status: 1 }), (f) => !(f instanceof Ausfall));
+});
 fall("Ausfall: neutral ohne frühere Runde und nach einer Runde ohne Befund", () => {
   assert.equal(ausfallSperrtNicht([]), true);
   assert.equal(ausfallSperrtNicht([{ runde: 1, blockierend: 2 }, { runde: 2, blockierend: 0 }]), true);
@@ -184,10 +192,22 @@ fall("Ausfall: bleibt Fehler, wenn die letzte Runde blockiert hat", () =>
   assert.equal(ausfallSperrtNicht([{ runde: 1, blockierend: 0 }, { runde: 2, blockierend: 1 }]), false));
 fall("Gemini: Antwort ohne brauchbares Urteil ist kein Ausfall", () => {
   for (const antwort of ["Sieht gut aus.", JSON.stringify({ foo: 1 })]) {
-    assert.throws(() => leseUrteilGemini(gemini(antwort)), (f) => !(f instanceof Ausfall));
+    assert.throws(() => leseUrteilGemini(agy(antwort)), (f) => !(f instanceof Ausfall));
   }
 });
-fall("Gemini: falsche Form wird gemeldet", () => assert.throws(() => leseUrteilGemini(gemini(JSON.stringify({ foo: 1 }))), /Format/));
+fall("Gemini: falsche Form wird gemeldet", () => assert.throws(() => leseUrteilGemini(agy(JSON.stringify({ foo: 1 }))), /Format/));
+fall("Gemini: falsche Form in der strukturierten Ausgabe wird gemeldet", () =>
+  assert.throws(() => leseUrteilGemini(agy("", { structured_output: { foo: 1 } })), /Format/));
+
+fall("Ansicht für Gemini: ohne Agenten-Konfiguration, .git und Symlinks", () => {
+  for (const name of [".agents", ".agent", ".gemini", ".antigravity", "AGENTS.md", "GEMINI.md", "gemini.md", "mcp_config.json", "hooks.json", "plugin.json", "plugins.json", "skills.json", ".git"]) {
+    assert.equal(fuerGeminiSichtbar(name), false, name);
+  }
+  assert.equal(fuerGeminiSichtbar("code.ts", { symlink: true }), false);
+  for (const name of ["pr", "diff.patch", "CLAUDE.md", "package.json", ".github", "agents.ts", "hooks.json.md"]) {
+    assert.equal(fuerGeminiSichtbar(name), true, name);
+  }
+});
 
 // --- Geheimnisse --------------------------------------------------------------
 fall("bekannte Werte werden entfernt", () => assert.equal(ohneGeheimnisse("x geheimeswert123 y", ["geheimeswert123"]), "x [entfernt] y"));
@@ -196,6 +216,8 @@ fall("Token-Muster werden entfernt", () => {
   assert.equal(t, "a [entfernt] b [entfernt] c");
 });
 fall("Schlüssel von Google werden entfernt", () => assert.equal(ohneGeheimnisse(`k AIza${"b".repeat(35)} e`), "k [entfernt] e"));
+fall("OAuth-Tokens von Google werden entfernt", () =>
+  assert.equal(ohneGeheimnisse(`a ya29.${"c".repeat(40)} b 1//0${"d".repeat(40)} c`), "a [entfernt] b [entfernt] c"));
 fall("private Schlüssel werden entfernt", () =>
   assert.equal(ohneGeheimnisse("-----BEGIN RSA PRIVATE KEY-----\nabc\n-----END RSA PRIVATE KEY-----"), "[entfernt]"));
 
