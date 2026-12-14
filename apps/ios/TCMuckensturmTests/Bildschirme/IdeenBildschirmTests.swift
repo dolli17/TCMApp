@@ -63,14 +63,18 @@ final class IdeenBildschirmTests: BildschirmTestfall {
         XCTAssertEqual(a.letzte("idee_stimme_setzen")?["p_dafuer"] as? Bool, true)
     }
 
-    /// Die Zahl der Datenbank gilt nach der Antwort.
+    /// Die Zahl der Datenbank gilt nach der Antwort. Sie weicht hier mit Absicht von der
+    /// optimistischen Zahl (23) ab: Stuende nach dem Tipp nur die geschaetzte da, fiele es auf.
+    /// Die bestaetigte Zahl erscheint erst nach der Antwort, der Aufruf ist dann aufgezeichnet.
     func testStimmeBestaetigt() async {
         let a = Attrappe()
-        a.setze("idee_stimme_setzen", json: "23")
+        a.setze("idee_stimme_setzen", json: "21")
         await pruefe("ideen-zuruecknehmen", schemata: [.hell], erwartet: ["Dafür gestimmt, 24 Herzen"], danach: { b in
             XCTAssertTrue(b.tippe("Dafür gestimmt, 24 Herzen"))
-            let fehlt = await b.warteAuf(["Dafür stimmen, 23 Herzen"])
+            let fehlt = await b.warteAuf(["Dafür stimmen, 21 Herzen"])
             XCTAssertEqual(fehlt, [])
+            let gerufen = await b.warte { a.aufrufe("idee_stimme_setzen").count == 1 }
+            XCTAssertTrue(gerufen)
         }) { ideen(a) }
         XCTAssertEqual(a.letzte("idee_stimme_setzen")?["p_dafuer"] as? Bool, false)
     }
