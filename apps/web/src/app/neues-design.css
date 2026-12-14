@@ -2546,3 +2546,95 @@ dialog.fenster.blatt-neu .kreis.frei .avatar.leer { font-size: 20px; font-weight
 .neu .fuer-zeile .fuer-kapsel:hover { text-decoration: none; border-color: var(--blue); }
 .neu .fuer-zeile .fuer-kapsel[aria-current="true"] { background: var(--blue-soft); border: 2px solid var(--blue); color: var(--blue-ink); padding: 0 15px; }
 .neu .fuer-zeile .fuer-kapsel:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+
+/* --- Konto › Ideen (TCM-101, Entwurf B, Entscheidung 14.12.2026) -----------
+   Karte je Idee wie „Offene Spiele“, unten links Datum oder „Deine Idee“,
+   rechts die Herz-Kapsel. Am Telefon der Hauptknopf unter der Liste, am
+   Rechner rechts neben dem Segment; die Liste höchstens 720 breit. Eigener
+   Kopf statt KontoUnterseite, deshalb hier Titel und Rückweg auch am Rechner. */
+.konto-unterseite.neu.ideen-seite > .unterseite-kopf { display: block; }
+.konto-unterseite.neu.ideen-seite .unterseite-kopf .rueck-kreis { display: inline-grid; }
+.ideen-seite .ideen {
+  display: grid; gap: 16px; width: 100%; max-width: 720px;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: "sortierung" "liste" "aktion";
+}
+.ideen-seite .ideen-sortierung { grid-area: sortierung; margin: 0; }
+.ideen-seite .ideen-sortierung a { flex: 1 1 0; justify-content: center; }
+.ideen-seite .ideen-aktion { grid-area: aktion; }
+.ideen-seite .ideen > :is(.ideen-liste, .leerzustand, .fehlerzustand) { grid-area: liste; }
+.ideen-seite .ideen-vorschlagen { width: 100%; }
+@media (min-width: 768px) {
+  .ideen-seite .ideen {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "sortierung aktion" "liste liste";
+    align-items: center;
+  }
+  .ideen-seite .ideen-sortierung { justify-self: start; }
+  .ideen-seite .ideen-sortierung a { flex: 0 0 auto; min-width: 120px; }
+  .ideen-seite .ideen-vorschlagen { width: auto; }
+}
+.ideen-seite .ideen-liste { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.ideen-seite .idee-karte {
+  display: grid; gap: 6px; padding: 18px 20px 16px; margin: 0;
+  background: var(--surf); border: 1px solid var(--line); border-radius: var(--radius-karte); box-shadow: none;
+}
+.ideen-seite .idee-karte h2 {
+  margin: 0; font-family: var(--font-display); font-size: 18px; font-weight: 600; line-height: 1.25;
+  letter-spacing: -.005em; color: var(--ink); overflow-wrap: break-word;
+}
+.ideen-seite .idee-text { margin: 0; font-size: 15px; line-height: 1.45; color: var(--ink-2); white-space: pre-line; overflow-wrap: break-word; }
+.ideen-seite .idee-fuss { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 8px; }
+.ideen-seite .idee-fuss time { font-size: 14px; color: var(--muted); }
+/* Gelb heißt „deins“ (web.md, Grundsätze) */
+.ideen-seite .idee-fuss .statusmarke.gelb {
+  display: inline-flex; align-items: center; height: 28px; padding: 0 12px; border-radius: 999px;
+  background: var(--gold); color: var(--on-gold); font-family: var(--font-display); font-size: 13px; font-weight: 600;
+}
+
+/* Herz-Kapsel (web.md, Abschnitt 3): grau mit Umriss, abgestimmt blau.
+   Blau, nicht Rot: Rot heißt Fehler und Zerstörendes. Bewegung in bewegung.css. */
+.herz-kapsel {
+  display: inline-flex; align-items: center; gap: 8px; min-width: 44px; min-height: 44px; padding: 0 16px 0 13px;
+  border: 0; border-radius: 999px; background: var(--chip); color: var(--ink); cursor: pointer;
+  font-family: var(--font-text); font-size: 15px; font-weight: 600; line-height: 1;
+  transition: background-color .15s ease, color .15s ease;
+}
+.herz-kapsel .herz { width: 20px; height: 20px; flex: none; color: var(--ink-2); }
+.herz-kapsel:hover { background: color-mix(in srgb, var(--chip) 85%, var(--ink) 6%); }
+.herz-kapsel.an { background: var(--blue-soft); color: var(--blue-ink); }
+.herz-kapsel.an .herz { color: var(--blue); }
+.herz-kapsel.an:hover { background: color-mix(in srgb, var(--blue-soft) 80%, var(--blue) 12%); }
+.herz-kapsel:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+
+/* Blatt „Idee vorschlagen“ / „Fehler melden“: Segment Idee | Fehler */
+dialog.fenster.blatt-neu .rueckmeldung-art { display: flex; width: 100%; margin: 0 0 14px; padding: 4px; border-radius: 99px; background: var(--chip); }
+dialog.fenster.blatt-neu .rueckmeldung-art button {
+  flex: 1 1 0; min-height: 40px; padding: 0 18px; border-radius: 99px;
+  font-family: var(--font-display); font-size: 15px; font-weight: 600; color: var(--ink-2);
+}
+dialog.fenster.blatt-neu .rueckmeldung-art button[aria-pressed="true"] { color: var(--ink); }
+dialog.fenster.blatt-neu .rueckmeldung-art button:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+dialog.fenster.blatt-neu .rueckmeldung-form .formraster textarea { min-height: 120px; }
+dialog.fenster.blatt-neu .rueckmeldung-hinweis { margin: 12px 2px 0; }
+
+/* --- Einstellungen › Ideen & Fehler (TCM-101) -------------------------------
+   Schlichte Tabelle nach web.md („Tabelle“), kein Detail rechts. */
+.ideen-fehler .ansichten { margin: 0 0 16px; }
+.rueckmeldungen-tabelle { border: 1px solid var(--line); border-radius: 20px; background: var(--surf); overflow-x: auto; }
+.rueckmeldungen-tabelle table { width: 100%; min-width: 600px; border-collapse: collapse; }
+.ideen-fehler .rueckmeldungen-tabelle thead th { padding: 12px 10px; white-space: nowrap; }
+.ideen-fehler .rueckmeldungen-tabelle :is(thead th, tbody td):first-child { padding-left: 16px; }
+.ideen-fehler .rueckmeldungen-tabelle :is(thead th, tbody td):last-child { padding-right: 14px; }
+.ideen-fehler .rueckmeldungen-tabelle tbody td { padding: 12px 10px; vertical-align: top; color: var(--ink-2); border-bottom: 1px solid var(--line); }
+.rueckmeldungen-tabelle tbody tr:last-child td { border-bottom: 0; }
+.rueckmeldungen-tabelle .datum { white-space: nowrap; }
+.rueckmeldungen-tabelle .von { min-width: 88px; }
+.rueckmeldungen-tabelle .titel-text { min-width: 160px; }
+.rueckmeldungen-tabelle .titel-text b { display: block; font-size: 15px; font-weight: 600; color: var(--ink); overflow-wrap: break-word; }
+.rueckmeldungen-tabelle .titel-text p { margin: 2px 0 0; font-size: 14px; line-height: 1.45; color: var(--ink-2); white-space: pre-line; overflow-wrap: break-word; }
+.rueckmeldungen-tabelle .titel-text small { display: block; margin-top: 4px; font-size: 12px; color: var(--muted); }
+.rueckmeldungen-tabelle .stimmen { white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; font-weight: 600; color: var(--ink-2); }
+.rueckmeldungen-tabelle .stimmen .herz { width: 16px; height: 16px; }
+.rueckmeldungen-tabelle td:last-child { text-align: right; white-space: nowrap; }
+.rueckmeldungen-tabelle td:last-child .knopf { min-height: 36px; padding: 0 12px; font-size: 14px; }

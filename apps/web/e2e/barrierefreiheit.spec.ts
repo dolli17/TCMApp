@@ -45,7 +45,19 @@ for (const schema of ["light", "dark"] as const) {
       for (const pfad of [
         "/", "/plan", "/verein", "/verein/veranstaltungen", "/verein/arbeitsdienst",
         "/konto", "/konto/profil", "/konto/abrechnung",
+        "/konto/ideen", "/konto/ideen?sortierung=neu",
       ]) await pruefe(page, pfad);
+    });
+
+    // Das Blatt „Idee vorschlagen“ (TCM-101) offen, mit Segment und Kästen.
+    test("Blatt Idee vorschlagen", async ({ page }) => {
+      await anmelden(page, NUTZER.mitglied);
+      await page.goto("/konto/ideen");
+      await page.getByRole("button", { name: "Idee vorschlagen" }).click();
+      await expect(page.getByRole("dialog", { name: "Idee vorschlagen" })).toBeVisible();
+      const ergebnis = await new AxeBuilder({ page }).include("dialog[open]").withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+      const schwer = ergebnis.violations.filter((v) => SCHWER.has(v.impact ?? "")).map((v) => `${v.id}: ${v.help}`);
+      expect(schwer).toEqual([]);
     });
 
     // Mit einer anstehenden Buchung steht über dem Plan eine Kapsel zu den
@@ -98,6 +110,7 @@ for (const schema of ["light", "dark"] as const) {
         "/admin/einstellungen/arbeitsdienst",
         "/admin/einstellungen/mitgliederfelder",
         "/admin/einstellungen/protokoll",
+        "/admin/einstellungen/ideen-fehler",
       ]) {
         await pruefe(page, pfad);
       }

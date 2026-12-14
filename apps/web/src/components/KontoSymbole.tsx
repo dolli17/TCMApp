@@ -15,6 +15,10 @@ const PFADE = {
   schloss: "M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3",
   info: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v5M12 8h.01",
   halbkreis: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 3v18",
+  /** Ideen (TCM-101) */
+  idee: "M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z",
+  /** Fehler melden (TCM-101) */
+  kaefer: "M9 7a3 3 0 0 1 6 0M8 9h8v6a4 4 0 0 1-8 0zM12 9v10M4 13h4M16 13h4M5 8l3 2M19 8l-3 2M5 19l3-2M19 19l-3-2",
 } as const;
 
 export type KontoSymbolName = keyof typeof PFADE;

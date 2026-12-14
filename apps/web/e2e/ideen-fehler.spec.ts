@@ -1,0 +1,225 @@
+import { expect, test, type Page } from "@playwright/test";
+import { anmelden, NUTZER, PERSON_ID } from "./hilfen";
+import { sqlLokal } from "./lokale-db";
+import { alsKonto } from "./verwaltung-hilfen";
+
+/**
+ * Ideen & Fehler im Web (TCM-101): Vorschlagen, Abstimmen, Fehler melden,
+ * die Tabelle der Verwaltung und wer sie sehen darf, dazu das Aussehen
+ * (web.md, Abschnitt 7).
+ *
+ * Höchstens 5 Meldungen je Person in 24 Stunden zählt die Datenbank auch
+ * für Entferntes. Deshalb räumt der Test seine Einträge (Titel mit „E2E “)
+ * vorher und nachher hart aus dem lokalen Stack.
+ */
+
+const STEMPEL = Date.now();
+const FREMDE_IDEE = `E2E Idee von Bernd ${STEMPEL}`;
+const FREMDER_FEHLER = `E2E Fehler von Bernd ${STEMPEL}`;
+
+function aufraeumen() {
+  sqlLokal("delete from public.rueckmeldungen where titel like 'E2E %';", "Ideen und Fehler der E2E wegräumen");
+}
+
+/** Die Karte einer Idee in der Liste. */
+function karte(page: Page, titel: string) {
+  return page.locator(".idee-karte").filter({ has: page.getByRole("heading", { name: titel, exact: true }) });
+}
+
+test.describe("Ideen & Fehler", () => {
+  test.beforeAll(async () => {
+    aufraeumen();
+    const bernd = await alsKonto(NUTZER.bernd);
+    for (const [art, titel] of [["idee", FREMDE_IDEE], ["fehler", FREMDER_FEHLER]] as const) {
+      const { error } = await bernd.rpc("rueckmeldung_anlegen", { p_art: art, p_titel: titel, p_plattform: "android", p_version: "9.9.9" });
+      if (error) throw error;
+    }
+  });
+
+  test.afterAll(() => aufraeumen());
+
+  test("Mitglied schlägt eine Idee vor und hat sofort die eigene Stimme", async ({ page }) => {
+    const titel = `E2E Idee von Anna ${STEMPEL}`;
+    await anmelden(page, NUTZER.mitglied);
+    await page.goto("/konto");
+    await page.getByRole("navigation", { name: "App" }).getByRole("link", { name: "Ideen" }).click();
+    await expect(page).toHaveURL(/\/konto\/ideen$/);
+    await expect(page.getByRole("heading", { level: 1, name: "Ideen" })).toBeVisible();
+
+    await page.getByRole("button", { name: "Idee vorschlagen" }).click();
+    const blatt = page.getByRole("dialog", { name: "Idee vorschlagen" });
+    await expect(blatt.getByRole("button", { name: "Idee", exact: true })).toHaveAttribute("aria-pressed", "true");
+    await expect(blatt.getByText("Ideen sehen alle Mitglieder, ohne deinen Namen. Fehler sieht nur der Vorstand.")).toBeVisible();
+    await blatt.getByLabel("Titel").fill(titel);
+    await blatt.getByLabel(/Beschreibung/).fill("Zeile eins.\nZeile zwei.");
+    await blatt.getByRole("button", { name: "Idee senden" }).click();
+
+    await expect(page.getByText("Danke, deine Idee steht jetzt in der Liste.")).toBeVisible();
+    await expect(blatt).toBeHidden();
+    const k = karte(page, titel);
+    await expect(k).toBeVisible();
+    await expect(k.getByText("Zeile zwei.")).toBeVisible();
+    await expect(k.getByText("Deine Idee")).toBeVisible();
+    const herz = k.getByRole("button", { name: /^Herz für/ });
+    await expect(herz).toHaveAttribute("aria-pressed", "true");
+    await expect(herz).toHaveAccessibleName(`Herz für „${titel}“, 1 Herz`);
+  });
+
+  test("Stimme geben und zurücknehmen ändert Zahl und aria-pressed", async ({ page }) => {
+    await anmelden(page, NUTZER.mitglied);
+    await page.goto("/konto/ideen?sortierung=neu");
+    await expect(page.getByRole("link", { name: "Neu" })).toHaveAttribute("aria-current", "page");
+    const k = karte(page, FREMDE_IDEE);
+    // Fremde Idee: Datum statt Marke
+    await expect(k.getByText("Deine Idee")).toHaveCount(0);
+    await expect(k.locator("time")).toHaveText(/^\d{2}\.\d{2}\.\d{4}$/);
+    const herz = k.getByRole("button", { name: /^Herz für/ });
+    await expect(herz).toHaveAttribute("aria-pressed", "false");
+    await expect(herz).toHaveAccessibleName(`Herz für „${FREMDE_IDEE}“, 1 Herz`);
+
+    await herz.click();
+    await expect(herz).toHaveAttribute("aria-pressed", "true");
+    await expect(herz).toHaveAccessibleName(`Herz für „${FREMDE_IDEE}“, 2 Herzen`);
+    // Steht auch nach dem Neuladen
+    await page.reload();
+    await expect(herz).toHaveAttribute("aria-pressed", "true");
+    await expect(herz).toHaveText("2");
+
+    await herz.click();
+    await expect(herz).toHaveAttribute("aria-pressed", "false");
+    await expect(herz).toHaveAccessibleName(`Herz für „${FREMDE_IDEE}“, 1 Herz`);
+    await page.reload();
+    await expect(herz).toHaveAttribute("aria-pressed", "false");
+  });
+
+  test("ein gemeldeter Fehler steht nicht in der Liste", async ({ page }) => {
+    const titel = `E2E Fehler von Anna ${STEMPEL}`;
+    await anmelden(page, NUTZER.mitglied);
+    await page.goto("/konto");
+    await page.getByRole("navigation", { name: "App" }).getByRole("button", { name: "Fehler melden" }).click();
+    const blatt = page.getByRole("dialog", { name: "Fehler melden" });
+    await expect(blatt.getByRole("button", { name: "Fehler", exact: true })).toHaveAttribute("aria-pressed", "true");
+    await blatt.getByLabel("Titel").fill(titel);
+    await blatt.getByRole("button", { name: "Fehler senden" }).click();
+    await expect(page.getByText("Danke, dein Fehler ist beim Vorstand angekommen.")).toBeVisible();
+
+    await page.goto("/konto/ideen?sortierung=neu");
+    await expect(karte(page, FREMDE_IDEE)).toBeVisible();
+    await expect(page.getByText(titel)).toHaveCount(0);
+    await expect(page.getByText(FREMDER_FEHLER)).toHaveCount(0);
+  });
+
+  test("das Segment im Blatt wechselt Titel und Knopf, zu kurze Titel lehnt es ab", async ({ page }) => {
+    await anmelden(page, NUTZER.mitglied);
+    await page.goto("/konto/ideen");
+    await page.getByRole("button", { name: "Idee vorschlagen" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Fehler", exact: true }).click();
+    const blatt = page.getByRole("dialog", { name: "Fehler melden" });
+    await expect(blatt.getByRole("button", { name: "Fehler senden" })).toBeVisible();
+    // Am Browser vorbei, damit der Satz aus dem Formular kommt
+    await blatt.getByLabel("Titel").evaluate((el) => el.removeAttribute("minlength"));
+    await blatt.getByLabel("Titel").fill("ab");
+    await blatt.getByRole("button", { name: "Fehler senden" }).click();
+    await expect(blatt.getByText("Der Titel braucht mindestens 3 Zeichen.")).toBeVisible();
+  });
+
+  test("auf der Seite einer Familienperson gibt es die Gruppe App nicht", async ({ page }) => {
+    await anmelden(page, NUTZER.eltern);
+    await page.goto("/konto");
+    await expect(page.getByRole("navigation", { name: "App" })).toBeVisible();
+    await page.goto(`/konto/familie/${PERSON_ID.kind}`);
+    await expect(page.getByText("Konto von Kai").first()).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "App" })).toHaveCount(0);
+  });
+
+  test("Vorstand sieht Ideen und Fehler mit Namen und entfernt einen Eintrag", async ({ page }) => {
+    await anmelden(page, NUTZER.vorstand);
+    await page.goto("/admin/einstellungen/protokoll");
+    await page.getByRole("navigation", { name: "Einstellungen" }).getByRole("link", { name: "Ideen & Fehler" }).click();
+    await expect(page).toHaveURL(/\/admin\/einstellungen\/ideen-fehler$/);
+    await expect(page.getByRole("heading", { level: 1, name: "Ideen & Fehler" })).toBeVisible();
+
+    const tabelle = page.getByRole("table", { name: "Ideen und Fehler" });
+    const idee = tabelle.getByRole("row").filter({ hasText: FREMDE_IDEE });
+    const fehler = tabelle.getByRole("row").filter({ hasText: FREMDER_FEHLER });
+    await expect(idee).toContainText("Bernd");
+    await expect(idee).toContainText("Android 9.9.9");
+    await expect(idee.locator(".statusmarke.blau")).toHaveText("Idee");
+    await expect(fehler.locator(".statusmarke.grau")).toHaveText("Fehler");
+    await expect(fehler.locator(".stimmen")).toHaveCount(0);
+    // Am Schreibtisch passt die Tabelle samt „Entfernen“ ohne seitliches Wischen.
+    const rahmen = page.locator(".rueckmeldungen-tabelle");
+    expect(await rahmen.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+
+    await page.getByRole("navigation", { name: "Ansichten" }).getByRole("link", { name: /^Fehler/ }).click();
+    await expect(page).toHaveURL(/art=fehler/);
+    await expect(fehler).toBeVisible();
+    await expect(idee).toHaveCount(0);
+
+    await fehler.getByRole("button", { name: `„${FREMDER_FEHLER}“ entfernen` }).click();
+    const frage = page.getByRole("dialog", { name: "Fehler entfernen" });
+    await frage.getByRole("button", { name: "Entfernen" }).click();
+    await expect(page.getByText(`„${FREMDER_FEHLER}“ ist entfernt.`)).toBeVisible();
+    await expect(fehler).toHaveCount(0);
+  });
+
+  test("App Admin sieht die Seite auch", async ({ page }) => {
+    await anmelden(page, NUTZER.admin);
+    await page.goto("/admin/einstellungen/ideen-fehler");
+    await expect(page.getByRole("table", { name: "Ideen und Fehler" })).toContainText(FREMDE_IDEE);
+  });
+
+  for (const wer of ["mitglied", "platzwart"] as const) {
+    test(`${wer === "mitglied" ? "ein Mitglied" : "der Platzwart"} kommt nicht auf die Seite der Verwaltung`, async ({ page }) => {
+      await anmelden(page, NUTZER[wer]);
+      await page.goto("/admin/einstellungen/ideen-fehler");
+      await expect(page.getByText("Dieser Bereich der Verwaltung ist dem Vorstand und den App Admins vorbehalten.")).toBeVisible();
+      await expect(page.getByRole("table", { name: "Ideen und Fehler" })).toHaveCount(0);
+    });
+  }
+
+  test("Aussehen: Titel, Karte, Herz-Kapsel und Marke", async ({ page }) => {
+    await anmelden(page, NUTZER.mitglied);
+    await page.goto("/konto/ideen");
+    const stil = (sel: string, eig: string) => page.locator(sel).first().evaluate((el, e) => getComputedStyle(el).getPropertyValue(e), eig);
+
+    expect(await stil("h1.pagetitle", "font-family")).toContain("Space Grotesk");
+    expect(await stil(".idee-karte", "border-top-style")).toBe("solid");
+    expect(await stil(".idee-karte", "box-shadow")).toBe("none");
+    expect(await stil(".idee-karte h2", "font-family")).toContain("Space Grotesk");
+    // Gelb heißt „deins“
+    expect(await stil(".idee-fuss .statusmarke.gelb", "background-color")).toBe("rgb(255, 210, 31)");
+
+    const aus = page.locator(".herz-kapsel[aria-pressed=false]").first();
+    const an = page.locator(".herz-kapsel[aria-pressed=true]").first();
+    for (const k of [aus, an]) {
+      const box = await k.boundingBox();
+      expect(box!.height).toBeGreaterThanOrEqual(44);
+      expect(box!.width).toBeGreaterThanOrEqual(44);
+    }
+    expect(await aus.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe("rgb(241, 245, 249)");
+    // Abgestimmt: blau, nie rot
+    expect(await an.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe("rgb(232, 241, 248)");
+    expect(await an.locator(".herz").evaluate((el) => getComputedStyle(el).color)).toBe("rgb(20, 102, 168)");
+    expect(await an.locator(".herz path").getAttribute("fill")).toBe("currentColor");
+    expect(await aus.locator(".herz path").getAttribute("fill")).toBe("none");
+
+    // Am Schreibtisch höchstens 720 breit
+    const liste = await page.locator(".ideen-liste").boundingBox();
+    expect(liste!.width).toBeLessThanOrEqual(720);
+  });
+
+  test("Bewegung reduzieren schaltet das Springen des Herzens ab", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await anmelden(page, NUTZER.mitglied);
+    await page.goto("/konto/ideen?sortierung=neu");
+    const herz = karte(page, FREMDE_IDEE).getByRole("button", { name: /^Herz für/ });
+    const vorher = await herz.getAttribute("aria-pressed");
+    await herz.click();
+    await expect(herz).toHaveAttribute("aria-pressed", vorher === "true" ? "false" : "true");
+    expect(await herz.locator(".herz").evaluate((el) => getComputedStyle(el).animationName)).toBe("none");
+    // Zurück auf den alten Stand
+    await herz.click();
+    await expect(herz).toHaveAttribute("aria-pressed", vorher ?? "false");
+  });
+});

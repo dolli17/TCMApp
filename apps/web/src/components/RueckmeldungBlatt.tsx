@@ -1,0 +1,116 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useState, useTransition } from "react";
+import { RUECKMELDUNG_GRENZEN, type Rueckmeldungsart } from "@tcm/core";
+import { rueckmeldungAnlegen } from "@/app/konto/ideen/aktionen";
+import { FensterKnopf } from "@/components/FensterKnopf";
+import { GruppenZeile, IconKachel } from "@/components/Gruppe";
+import { KontoSymbol } from "@/components/KontoSymbole";
+import { KnopfInhalt } from "@/components/KnopfInhalt";
+import { meldungZeigen, Rueckmeldung, type Meldung } from "@/components/Rueckmeldung";
+
+const TEXT: Record<Rueckmeldungsart, { titel: string; senden: string; platzhalter: string }> = {
+  idee: { titel: "Idee vorschlagen", senden: "Idee senden", platzhalter: "Was wünschst du dir, und wobei würde es dir helfen?" },
+  fehler: { titel: "Fehler melden", senden: "Fehler senden", platzhalter: "Was ist passiert, und was hättest du erwartet?" },
+};
+
+/**
+ * Das Blatt „Idee vorschlagen“ / „Fehler melden“ (TCM-101). Oben das Segment
+ * „Idee | Fehler“; Titel und Hauptknopf folgen ihm. Vorab prüft das Formular
+ * nur Länge und Pflicht (rueckmeldungSchema in der Aktion), alles andere
+ * die Datenbank. Nach dem Senden schließt das Blatt, ein Toast dankt.
+ *
+ * `als` bestimmt, was das Blatt öffnet: der Hauptknopf der Liste, eine Zeile
+ * der Gruppe „App“ im Konto oder der leise Knopf im Leerzustand.
+ */
+export function RueckmeldungBlatt({
+  start,
+  als,
+}: {
+  start: Rueckmeldungsart;
+  als: "knopf" | "zeile" | "leise";
+}) {
+  const router = useRouter();
+  const [offen, setOffen] = useState(false);
+  const [art, setArt] = useState<Rueckmeldungsart>(start);
+  const [meldung, setMeldung] = useState<Meldung | null>(null);
+  const [laeuft, starte] = useTransition();
+  const text = TEXT[art];
+
+  function oeffnen() {
+    setArt(start);
+    setMeldung(null);
+    setOffen(true);
+  }
+
+  function abschicken(fd: FormData) {
+    fd.set("art", art);
+    starte(async () => {
+      const e = await rueckmeldungAnlegen(fd);
+      if (!e.ok) return setMeldung({ ok: false, text: e.meldung });
+      setMeldung(null);
+      setOffen(false);
+      meldungZeigen({ ok: true, text: e.meldung });
+      if (art === "idee") router.refresh();
+    });
+  }
+
+  const ausloeser =
+    als === "zeile" ? (
+      <GruppenZeile
+        titel={TEXT[start].titel}
+        onClick={oeffnen}
+        kachel={<IconKachel><KontoSymbol name="kaefer" /></IconKachel>}
+      />
+    ) : (
+      <button type="button" className={als === "knopf" ? "knopf haupt ideen-vorschlagen" : "knopf leise klein"} onClick={oeffnen}>
+        {TEXT[start].titel}
+      </button>
+    );
+
+  return (
+    <>
+      {ausloeser}
+      {offen && (
+        <FensterKnopf titel={text.titel} offen onSchliessen={() => setOffen(false)}>
+          <form action={abschicken} className="rueckmeldung-form">
+            <div className="segtoggle rueckmeldung-art" role="group" aria-label="Art">
+              {(["idee", "fehler"] as const).map((a) => (
+                <button key={a} type="button" aria-pressed={art === a} onClick={() => { setArt(a); setMeldung(null); }}>
+                  {a === "idee" ? "Idee" : "Fehler"}
+                </button>
+              ))}
+            </div>
+            {meldung && <Rueckmeldung meldung={meldung} />}
+            <div className="formraster">
+              <label className="breit">
+                <span>Titel</span>
+                <input
+                  name="titel"
+                  required
+                  minLength={RUECKMELDUNG_GRENZEN.titelMin}
+                  maxLength={RUECKMELDUNG_GRENZEN.titelMax}
+                  placeholder="Kurz, worum es geht"
+                  autoComplete="off"
+                />
+              </label>
+              <label className="breit">
+                <span>Beschreibung <small className="freiwillig">(freiwillig)</small></span>
+                <textarea name="beschreibung" rows={5} maxLength={RUECKMELDUNG_GRENZEN.beschreibungMax} placeholder={text.platzhalter} />
+              </label>
+            </div>
+            <p className="gruppen-fuss rueckmeldung-hinweis">
+              Ideen sehen alle Mitglieder, ohne deinen Namen. Fehler sieht nur der Vorstand.
+            </p>
+            <div className="fenster-fuss haftend">
+              <button className="knopf haupt block" disabled={laeuft}>
+                <KnopfInhalt laedt={laeuft} ladetext="Wird gesendet…">{text.senden}</KnopfInhalt>
+              </button>
+            </div>
+          </form>
+        </FensterKnopf>
+      )}
+    </>
+  );
+}

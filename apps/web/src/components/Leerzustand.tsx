@@ -1,4 +1,5 @@
 import Link from "next/link";
+import type { ReactNode } from "react";
 
 /**
  * Hier ist nichts (U27).
@@ -11,9 +12,12 @@ import Link from "next/link";
 export function Leerzustand({
   text,
   aktion,
+  knopf,
 }: {
   text: string;
   aktion?: { href: string; label: string };
+  /** Statt eines Links ein Knopf, der etwas öffnet (etwa ein Blatt). */
+  knopf?: ReactNode;
 }) {
   return (
     <div className="leerzustand">
@@ -23,6 +27,7 @@ export function Leerzustand({
           {aktion.label}
         </Link>
       )}
+      {knopf}
     </div>
   );
 }
