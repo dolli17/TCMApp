@@ -178,23 +178,3 @@ export async function supabaseFuerIch(ich: Ich, person: IchPerson) {
   if (person.id === ich.person?.id) return createServerSupabase();
   return createServerSupabase(kopfFuer(ich, person.id) ?? {});
 }
-
-/**
- * Die Person aus ?fuer= einer Seite im Verein (Entscheidung 13.12.2026): eine
- * der Kandidaten, sonst die erste (vorgewählt ist immer die eigene Person,
- * wenn sie in Frage kommt). Eine fremde Kennung wirkt nie.
- */
-export function personAusWahl(kandidaten: IchPerson[], id: string | null | undefined): IchPerson | null {
-  return kandidaten.find((p) => p.id === id) ?? kandidaten[0] ?? null;
-}
-
-/**
- * Server-Client für eine Person der eigenen Wahl: ohne Kopf für die eigene,
- * mit Kopf für ein vertretenes Kind (kopfFuer). Wie supabaseFuer, nur mit dem
- * schon gelesenen ich() und ohne null: wer hier ankommt, ist eine Person aus
- * personAusWahl.
- */
-export async function supabaseFuerIch(ich: Ich, person: IchPerson) {
-  if (person.id === ich.person?.id) return createServerSupabase();
-  return createServerSupabase(kopfFuer(ich, person.id) ?? {});
-}
