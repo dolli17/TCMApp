@@ -40,7 +40,8 @@ export function HerzKapsel({
   zahl: number;
   /** Titel der Idee, damit jeder Knopf einen eigenen Namen hat */
   titel: string;
-  onWechsel: (dafuer: boolean) => void;
+  /** `false` heißt: Der Tipp fällt weg (noch eine Stimme unterwegs), das Herz bleibt still. */
+  onWechsel: (dafuer: boolean) => boolean;
 }) {
   const [bewegung, setBewegung] = useState<"springt" | "schrumpft" | null>(null);
   return (
@@ -50,8 +51,7 @@ export function HerzKapsel({
       aria-pressed={an}
       aria-label={`Herz für „${titel}“, ${herzenText(zahl)}`}
       onClick={() => {
-        setBewegung(an ? "schrumpft" : "springt");
-        onWechsel(!an);
+        if (onWechsel(!an)) setBewegung(an ? "schrumpft" : "springt");
       }}
       onAnimationEnd={() => setBewegung(null)}
     >

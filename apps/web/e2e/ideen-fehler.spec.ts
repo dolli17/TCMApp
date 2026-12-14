@@ -150,6 +150,94 @@ test.describe("Ideen & Fehler", () => {
     await expect(herz).toHaveText("1");
   });
 
+  test("zwei schnelle Tipps: die Kapsel landet auf dem Stand der Datenbank", async ({ page }) => {
+    const titel = `E2E Idee Doppeltipp ${STEMPEL}`;
+    const bernd = await alsKonto(NUTZER.bernd);
+    const { data: id, error } = await bernd.rpc("rueckmeldung_anlegen", { p_art: "idee", p_titel: titel });
+    if (error) throw error;
+    await anmelden(page, NUTZER.mitglied);
+    await page.goto("/konto/ideen?sortierung=neu");
+    const herz = karte(page, titel).getByRole("button", { name: /^Herz für/ });
+    await expect(herz).toHaveAttribute("aria-pressed", "false");
+    // Beide Stimmen lehnt die Datenbank ab; die Antworten kommen erst nach
+    // dem zweiten Tipp, wie bei einem langsamen Netz.
+    sqlLokal(`update public.rueckmeldungen set entfernt_am = now() where id = '${id}';`, "Idee entfernen");
+    let gesendet = 0;
+    await page.route("**/konto/ideen**", async (route) => {
+      if (route.request().method() !== "POST") return route.continue();
+      gesendet += 1;
+      await new Promise((r) => setTimeout(r, 1000));
+      await route.continue();
+    });
+    await herz.click();
+    await herz.click();
+    await expect(page.getByText("Diese Idee gibt es nicht.")).toBeVisible();
+    // Die Datenbank hat keine Stimme, also auch die Kapsel nicht.
+    await expect(herz).toHaveAttribute("aria-pressed", "false");
+    await expect(herz).toHaveText("1");
+    // Solange die Antwort aussteht, fällt ein weiterer Tipp weg (wie in den Apps).
+    expect(gesendet).toBe(1);
+  });
+
+  test("ohne Verbindung springt die Kapsel zurück und der Toast sagt es", async ({ page }) => {
+    const fehler: string[] = [];
+    page.on("pageerror", (e) => fehler.push(e.message));
+    await anmelden(page, NUTZER.mitglied);
+    await page.goto("/konto/ideen?sortierung=neu");
+    const herz = karte(page, FREMDE_IDEE).getByRole("button", { name: /^Herz für/ });
+    const vorher = await herz.getAttribute("aria-pressed");
+    const zahl = await herz.textContent();
+    await page.route("**/konto/ideen**", (route) => (route.request().method() === "POST" ? route.abort("internetdisconnected") : route.continue()));
+    await herz.click();
+    await expect(page.getByText("Das hat nicht geklappt. Bitte versuch es noch einmal.")).toBeVisible();
+    await expect(herz).toHaveAttribute("aria-pressed", vorher ?? "false");
+    await expect(herz).toHaveText(zahl ?? "");
+    expect(fehler).toEqual([]);
+  });
+
+  test("Enter während des Sendens schickt das Blatt nur einmal ab", async ({ page }) => {
+    const titel = `E2E Idee Enter ${STEMPEL}`;
+    await anmelden(page, NUTZER.mitglied);
+    await page.goto("/konto/ideen");
+    let gesendet = 0;
+    await page.route("**/konto/ideen**", async (route) => {
+      if (route.request().method() !== "POST" || !route.request().headers()["next-action"]) return route.continue();
+      gesendet += 1;
+      await new Promise((r) => setTimeout(r, 1000));
+      await route.continue();
+    });
+    await page.getByRole("button", { name: "Idee vorschlagen" }).click();
+    const feld = page.getByRole("dialog", { name: "Idee vorschlagen" }).getByLabel("Titel");
+    await feld.fill(titel);
+    await feld.press("Enter");
+    await feld.press("Enter");
+    await feld.press("Enter");
+    await expect(page.getByText("Danke, deine Idee steht jetzt in der Liste.")).toBeVisible();
+    expect(gesendet).toBe(1);
+    expect(sqlWert(`select count(*) from public.rueckmeldungen where titel = '${titel}';`, "Ideen zählen")).toBe("1");
+  });
+
+  test("Escape mit Eingaben fragt nach, ohne Eingaben schließt das Blatt sofort", async ({ page }) => {
+    await anmelden(page, NUTZER.mitglied);
+    await page.goto("/konto/ideen");
+    await page.getByRole("button", { name: "Idee vorschlagen" }).click();
+    const blatt = page.getByRole("dialog", { name: "Idee vorschlagen" });
+    await expect(blatt).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(blatt).toBeHidden();
+
+    await page.getByRole("button", { name: "Idee vorschlagen" }).click();
+    await blatt.getByLabel("Titel").fill("Halb getippt");
+    await page.keyboard.press("Escape");
+    const frage = page.getByRole("dialog", { name: "Eingaben verwerfen?" });
+    await expect(frage).toBeVisible();
+    await frage.getByRole("button", { name: "Weiter bearbeiten" }).click();
+    await expect(blatt.getByLabel("Titel")).toHaveValue("Halb getippt");
+    await page.keyboard.press("Escape");
+    await frage.getByRole("button", { name: "Verwerfen" }).click();
+    await expect(blatt).toBeHidden();
+  });
+
   test("ohne Ideen steht der Leerzustand mit der Handlung", async ({ page }) => {
     // Alle Ideen kurz ausblenden und danach genau diese wieder zeigen.
     const ids = sqlWert(

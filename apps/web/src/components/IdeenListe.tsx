@@ -23,10 +23,11 @@ const DATUM = new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin", day:
  * Beschreibung, unten links das Datum oder bei der eigenen die Marke „Deine
  * Idee“, rechts die Herz-Kapsel.
  *
- * Die Stimme wechselt sofort (optimistisch). Lehnt die Datenbank ab, springt
- * die Karte auf den alten Stand zurück und ihr Satz steht im Toast. Die
- * Reihenfolge bleibt beim Abstimmen stehen; sie ändert sich erst beim
- * nächsten Laden, damit keine Karte unter dem Finger wegspringt.
+ * Die Stimme wechselt sofort (optimistisch). Lehnt die Datenbank ab oder
+ * kommt keine Antwort, springt die Karte auf den alten Stand zurück und der
+ * Satz steht im Toast. Die Reihenfolge bleibt beim Abstimmen stehen; sie
+ * ändert sich erst beim nächsten Laden, damit keine Karte unter dem Finger
+ * wegspringt.
  */
 export function IdeenListe({ ideen }: { ideen: Idee[] }) {
   // Nur die Abweichungen vom geladenen Stand. Kommen neue Daten vom Server
@@ -37,22 +38,36 @@ export function IdeenListe({ ideen }: { ideen: Idee[] }) {
     setGeladen(ideen);
     setStand({});
   }
-  // Je Idee die Nummer des letzten Tipps: Nur dessen Antwort zählt, sonst
-  // spränge die Kapsel bei einem schnellen Doppeltipp hin und her.
-  const letzter = useRef<Record<string, number>>({});
+  // Je Idee höchstens eine Stimme unterwegs, wie in den Apps (iOS `laufend`,
+  // Android `unterwegs`): Ein weiterer Tipp fällt weg, bis die Antwort da
+  // ist. So ist `vorher` immer ein Stand, den die Datenbank bestätigt hat.
+  const laufend = useRef(new Set<string>());
 
-  async function wechseln(idee: Idee, dafuer: boolean) {
+  /** Gibt zurück, ob der Tipp zählt; die Antwort der Datenbank kommt später. */
+  function wechseln(idee: Idee, dafuer: boolean): boolean {
+    if (laufend.current.has(idee.id)) return false;
+    laufend.current.add(idee.id);
+    void abstimmen(idee, dafuer);
+    return true;
+  }
+
+  async function abstimmen(idee: Idee, dafuer: boolean) {
     const vorher = stand[idee.id] ?? { an: idee.meine_stimme, zahl: idee.stimmen };
-    const nr = (letzter.current[idee.id] ?? 0) + 1;
-    letzter.current[idee.id] = nr;
     setStand((s) => ({ ...s, [idee.id]: { an: dafuer, zahl: Math.max(0, vorher.zahl + (dafuer ? 1 : -1)) } }));
-    const e = await stimmeSetzen(idee.id, dafuer);
-    if (letzter.current[idee.id] !== nr) return;
-    if (e.ok) {
-      setStand((s) => ({ ...s, [idee.id]: { an: dafuer, zahl: e.stimmen } }));
-    } else {
+    try {
+      const e = await stimmeSetzen(idee.id, dafuer);
+      if (e.ok) {
+        setStand((s) => ({ ...s, [idee.id]: { an: dafuer, zahl: e.stimmen } }));
+      } else {
+        setStand((s) => ({ ...s, [idee.id]: vorher }));
+        meldungZeigen({ ok: false, text: e.meldung });
+      }
+    } catch {
+      // Netz weg oder Fehler im Server: Die Stimme gilt als nicht gesetzt.
       setStand((s) => ({ ...s, [idee.id]: vorher }));
-      meldungZeigen({ ok: false, text: e.meldung });
+      meldungZeigen({ ok: false, text: "Das hat nicht geklappt. Bitte versuch es noch einmal." });
+    } finally {
+      laufend.current.delete(idee.id);
     }
   }
 
@@ -70,7 +85,7 @@ export function IdeenListe({ ideen }: { ideen: Idee[] }) {
               ) : (
                 <time dateTime={i.angelegt_am} className="tnum">{DATUM.format(new Date(i.angelegt_am))}</time>
               )}
-              <HerzKapsel an={jetzt.an} zahl={jetzt.zahl} titel={i.titel} onWechsel={(d) => void wechseln(i, d)} />
+              <HerzKapsel an={jetzt.an} zahl={jetzt.zahl} titel={i.titel} onWechsel={(d) => wechseln(i, d)} />
             </div>
           </li>
         );
