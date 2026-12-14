@@ -107,6 +107,20 @@ targetSdk 36, gelaufen auf dem API-35-Emulator.
 Weitere Bilder (je hell und dunkel, mit Ladefehler, beim Laden) unter `docs/konto-*.png`, aus
 `KontoBildfotoTest` mit Beispieldaten ohne Netz.
 
+#### Ideen & Fehler (TCM-103)
+
+| Ideen, hell | Ideen, dunkel | Leer | Ladefehler | Idee vorschlagen | Fehler melden, dunkel |
+|---|---|---|---|---|---|
+| ![Ideen hell](docs/ideen-hell.png) | ![Ideen dunkel](docs/ideen-dunkel.png) | ![Ideen leer](docs/ideen-leer-hell.png) | ![Ideen Fehler](docs/ideen-fehler-hell.png) | ![Blatt Idee](docs/ideen-blatt-hell.png) | ![Blatt Fehler](docs/ideen-blatt-fehler-dunkel.png) |
+
+Im eigenen Konto (nicht unter „Familie“) die Gruppe „App“: „Ideen“ führt zur Liste
+(`konto/IdeenBildschirm.kt`, Ziel `KontoIdeen`), „Fehler melden“ öffnet das Blatt mit
+„Fehler“ (`konto/IdeenBlatt.kt`). Die Liste sortiert nach „Beliebt“ oder „Neu“; die
+Herz-Kapsel schaltet die eigene Stimme sofort um und geht zurück, wenn die Datenbank ablehnt.
+`daten/Ideendaten.kt` ruft `ideen`, `idee_stimme_setzen` und `rueckmeldung_anlegen` immer ohne
+Kopf (es handelt die angemeldete Person) und schickt `p_plattform = android` und `versionName`
+mit. Beispieldaten aus `IdeenBildfotoTest`.
+
 #### Tennis im Konto
 
 | Tennis, hell | Tennis, dunkel | Ohne Angaben |
