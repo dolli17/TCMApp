@@ -57,7 +57,12 @@ object VereinFuerLogik {
  * nimmt Getraenke fuer sein Kind). Ab zwei Personen sichtbar.
  */
 @Composable
-fun VereinFuer(handeln: Handeln, modifier: Modifier = Modifier) {
+fun VereinFuer(
+    handeln: Handeln,
+    modifier: Modifier = Modifier,
+    /** Die Wahl des Nutzers; im Tab VereinZustand.waehlen, das auch den Korb leert. */
+    waehlen: suspend (String) -> Unit = handeln::waehlen,
+) {
     val ich by handeln.ich.collectAsState()
     val gewaehlt by handeln.gewaehlt.collectAsState()
     val i = ich ?: return
@@ -74,7 +79,7 @@ fun VereinFuer(handeln: Handeln, modifier: Modifier = Modifier) {
             "Für",
             liste.map { Segment(it.id, IchLogik.fuerText(i, it)) },
             aktiv.id,
-            { id -> scope.launch { handeln.waehlen(id) } },
+            { id -> scope.launch { waehlen(id) } },
         )
     }
 }
