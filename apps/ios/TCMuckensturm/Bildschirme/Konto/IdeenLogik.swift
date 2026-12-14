@@ -18,7 +18,6 @@ enum IdeenLogik {
     static let deineIdee = "Deine Idee"
     static let leer = "Noch keine Ideen."
     static let hinweis = "Ideen sehen alle Mitglieder, ohne deinen Namen. Fehler sieht nur der Vorstand."
-    static let titelPlatzhalter = "Kurz, worum es geht"
 
     // MARK: - Blatt
 
@@ -32,8 +31,13 @@ enum IdeenLogik {
         art == .idee ? "Idee senden" : "Fehler senden"
     }
 
+    /// Platzhalter der Felder, gleich in iOS, Android und Web.
+    static func titelPlatzhalter(_ art: RueckmeldungsArt) -> String {
+        art == .idee ? "Kurz, worum es geht" : "Kurz, was nicht geht"
+    }
+
     static func beschreibungPlatzhalter(_ art: RueckmeldungsArt) -> String {
-        art == .idee ? "Was wünschst du dir, und wobei würde es dir helfen?" : "Was ist passiert, und was hast du erwartet?"
+        art == .idee ? "Was wünschst du dir, und wobei würde es dir helfen?" : "Was hast du gemacht, und was ist passiert?"
     }
 
     /// Die Bestaetigung nach dem Senden.

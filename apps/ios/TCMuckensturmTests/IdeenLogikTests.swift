@@ -71,6 +71,11 @@ final class IdeenLogikTests: XCTestCase {
         XCTAssertEqual(IdeenLogik.sendenKnopf(.fehler), "Fehler senden")
         XCTAssertEqual(IdeenLogik.danke(.idee), "Danke, deine Idee steht jetzt in der Liste.")
         XCTAssertEqual(IdeenLogik.danke(.fehler), "Danke, dein Fehler ist beim Vorstand angekommen.")
+        // Gleich in iOS, Android und Web (TCM-99).
+        XCTAssertEqual(IdeenLogik.titelPlatzhalter(.idee), "Kurz, worum es geht")
+        XCTAssertEqual(IdeenLogik.titelPlatzhalter(.fehler), "Kurz, was nicht geht")
+        XCTAssertEqual(IdeenLogik.beschreibungPlatzhalter(.idee), "Was wünschst du dir, und wobei würde es dir helfen?")
+        XCTAssertEqual(IdeenLogik.beschreibungPlatzhalter(.fehler), "Was hast du gemacht, und was ist passiert?")
     }
 
     func testTitelPflicht() {

@@ -83,7 +83,7 @@ struct RueckmeldungBlatt: View {
                     }
 
                     AbschnittKopf(titel: "Titel").padding(.bottom, 10)
-                    TextField("", text: $titel, prompt: Text(IdeenLogik.titelPlatzhalter).foregroundStyle(Farbe.muted))
+                    TextField("", text: $titel, prompt: Text(IdeenLogik.titelPlatzhalter(art)).foregroundStyle(Farbe.muted))
                         .focused($feld)
                         .font(.body)
                         .foregroundStyle(Farbe.ink)
