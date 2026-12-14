@@ -314,6 +314,14 @@ class PlaetzeBildschirmfotoTest {
         compose.onNodeWithText("Einzel · gebucht von Kai").assertExists()
     }
 
+    /** Im Plan traegt Kais Spiel seinen Vornamen statt "Du", TalkBack sagt "Spiel von Kai" (wie iOS und Web). */
+    @Test
+    fun rasterSpielVonKai() {
+        val m = modell(familie = true)
+        foto("plaetze-raster-kai", dunkel = false) { Plan(m) }
+        assertTrue(compose.onAllNodes(hasContentDescription("Spiel von Kai", substring = true)).fetchSemanticsNodes().isNotEmpty())
+    }
+
     /** Ein offenes Spiel mit Kind: "Mitspielen fuer" Ich oder Kai. */
     @Test
     fun mitspielenFuer() {

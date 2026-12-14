@@ -86,9 +86,11 @@ export default async function SpieleSeite() {
   const einstellungen = buchungsregelnLesen(regelnRes.data);
   const quota = quotaRes.data?.[0];
   const erlaubt = quota?.erlaubt ?? einstellungen?.maxOpenBookings ?? 0;
+  // Wie /plan: das Kontingent ist das der vorgewählten Person, bei einem Kind mit Namen.
+  const kontingentVon = person.id === ich.person?.id ? null : fuerText(ich, person);
   const eckdaten = einstellungen
     ? `${plaetzeRes.data?.length ?? 0} Plätze · ${einstellungen.openingTime.slice(0, 2)} bis ${einstellungen.closingTime.slice(0, 2)} Uhr` +
-      (erlaubt > 0 ? ` · Kontingent: ${quota?.belegt ?? 0} von ${erlaubt} offenen Buchungen` : "")
+      (erlaubt > 0 ? ` · Kontingent${kontingentVon ? ` von ${kontingentVon}` : ""}: ${quota?.belegt ?? 0} von ${erlaubt} offenen Buchungen` : "")
     : null;
   const ichName = ich.person ? `${ich.person.vorname} ${ich.person.nachname}`.trim() || null : null;
   const anzahl = (meineRes.data ?? []).length;
