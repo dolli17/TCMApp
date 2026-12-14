@@ -40,6 +40,32 @@ final class IdeenBildschirmTests: BildschirmTestfall {
         }
     }
 
+    /// Wechselt die Sortierung, solange das erste Laden noch laeuft, bleibt der Ladekreis,
+    /// bis die neue Liste da ist: Das abgebrochene Laden raeumt nicht fuer das neue auf (PR #278, Durchsicht).
+    func testLadekreisBeimWechselDerSortierung() async {
+        let a = Attrappe()
+        let liste = Beispiel.text("ideen") ?? "[]"
+        a.setze("ideen") { $0.text("p_sortierung") == "neu" ? .spaeter(liste, nach: 2.5) : .haengt }
+        buehne.zeige(ideen(a))
+        var da = await buehne.warte { a.aufrufe("ideen").count == 1 && self.dreht(self.buehne) }
+        XCTAssertTrue(da, "Beim ersten Laden dreht der Ladekreis.")
+        XCTAssertTrue(buehne.tippe("Neu"))
+        da = await buehne.warte { a.aufrufe("ideen").count == 2 }
+        XCTAssertTrue(da)
+        await buehne.atme(0.6)
+        XCTAssertFalse(buehne.enthaelt("Warteliste"), "Die neue Liste ist noch unterwegs.")
+        XCTAssertTrue(dreht(buehne), "Solange die neue Liste laedt, dreht der Ladekreis: \(buehne.texte())")
+        let fehlt = await buehne.warteAuf(["Warteliste für ausgebuchte Plätze"])
+        XCTAssertEqual(fehlt, [])
+        XCTAssertFalse(dreht(buehne))
+    }
+
+    /// Ob irgendwo ein Ladekreis (ProgressView) im Fenster steht.
+    private func dreht(_ b: Buehne) -> Bool {
+        func kreise(_ v: UIView) -> Int { (v is UIActivityIndicatorView ? 1 : 0) + v.subviews.map(kreise).reduce(0, +) }
+        return kreise(b.fenster) > 0
+    }
+
     /// „Neu“ laedt mit der anderen Sortierung.
     func testSortierungNeu() async {
         let a = Attrappe()
@@ -93,6 +119,24 @@ final class IdeenBildschirmTests: BildschirmTestfall {
         }) { ideen(a) }
     }
 
+    /// Wird neu geladen, solange die Stimme unterwegs ist, bringt die Liste noch den alten Stand mit.
+    /// Die Antwort der Datenbank setzt dann Zahl und Herz, nicht nur die Zahl (PR #278, Durchsicht).
+    func testStimmeNachDemNachladen() async {
+        let a = Attrappe()
+        a.setze("idee_stimme_setzen", .spaeter("19", nach: 3))
+        await pruefe("ideen-stimme-nachladen", schemata: [.hell], erwartet: ["Dafür stimmen, 18 Herzen"], danach: { b in
+            XCTAssertTrue(b.tippe("Dafür stimmen, 18 Herzen"))
+            var fehlt = await b.warteAuf(["Dafür gestimmt, 19 Herzen"])
+            XCTAssertEqual(fehlt, [])
+            // „Neu“ laedt die Liste, die von der Stimme noch nichts weiss.
+            XCTAssertTrue(b.tippe("Neu"))
+            fehlt = await b.warteAuf(["Dafür stimmen, 18 Herzen"], hoechstens: 2.5)
+            XCTAssertEqual(fehlt, [], "Die Liste kam nicht vor der Antwort auf die Stimme.")
+            fehlt = await b.warteAuf(["Dafür gestimmt, 19 Herzen"])
+            XCTAssertEqual(fehlt, [], "Nach der Antwort: \(b.texte().filter { $0.contains("Herz") })")
+        }) { ideen(a) }
+    }
+
     /// Große Schrift: die Texte der Karte wachsen mit (Textstile, docs/design/ios-stil.md), nicht nur „Deine Idee“.
     func testGrosseSchrift() async {
         let a = Attrappe()
@@ -126,6 +170,40 @@ final class IdeenBildschirmTests: BildschirmTestfall {
             XCTAssertEqual(fehlt, [])
             await b.atme(0.6)
         }) { ideen(a) }
+    }
+
+    /// Solange gesendet wird, schliesst das ✕ nicht und fragt nicht nach dem Verwerfen:
+    /// Sonst verwuerfe man eine Meldung, die trotzdem ankommt (PR #278, Durchsicht).
+    func testSchliessenWaehrendDesSendens() async {
+        let a = Attrappe()
+        a.setze("rueckmeldung_anlegen", .haengt)
+        await pruefe("ideen-blatt-sendet", schemata: [.hell], erwartet: ["Warteliste für ausgebuchte Plätze"], danach: { b in
+            XCTAssertTrue(b.tippe(IdeenLogik.vorschlagen))
+            let fehlt = await b.warteAuf(["Idee senden", "Schließen"])
+            XCTAssertEqual(fehlt, [])
+            await b.atme(0.6)
+            XCTAssertTrue(self.schreibe("Flutlicht auf Platz 3", in: b))
+            await b.atme(0.3)
+
+            XCTAssertTrue(b.tippe("Idee senden"))
+            let gesendet = await b.warte { a.aufrufe("rueckmeldung_anlegen").count == 1 }
+            XCTAssertTrue(gesendet)
+            b.tippe("Schließen")
+            await b.atme(0.8)
+            XCTAssertFalse(b.enthaelt("Änderungen verwerfen?"), "Waehrend des Sendens fragt das ✕ nicht.")
+            XCTAssertTrue(b.enthaelt("Idee senden"), "Das Blatt bleibt offen.")
+        }) { ideen(a) }
+        XCTAssertEqual(a.letzte("rueckmeldung_anlegen")?["p_titel"] as? String, "Flutlicht auf Platz 3")
+    }
+
+    /// Schreibt in das erste Textfeld des obersten Blatts, wie die Tastatur es taete.
+    private func schreibe(_ text: String, in b: Buehne) -> Bool {
+        func felder(_ v: UIView) -> [UITextField] { ((v as? UITextField).map { [$0] } ?? []) + v.subviews.flatMap(felder) }
+        var oben = b.fenster.rootViewController
+        while let naechster = oben?.presentedViewController { oben = naechster }
+        guard let feld = oben?.viewIfLoaded.map(felder)?.first else { return false }
+        feld.insertText(text)
+        return true
     }
 
     // MARK: - Konto

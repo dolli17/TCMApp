@@ -59,6 +59,8 @@ struct RueckmeldungBlatt: View {
                         RunderKnopf(symbol: "xmark", label: "Schließen", groesse: 36, farbe: Farbe.ink2) {
                             geaendert ? (verwerfen = true) : schliessen()
                         }
+                        // Solange gesendet wird, nicht: verworfen kaeme die Meldung trotzdem an.
+                        .disabled(laeuft || erledigt != nil)
                         .confirmationDialog("Änderungen verwerfen?", isPresented: $verwerfen, titleVisibility: .visible) {
                             Button("Verwerfen", role: .destructive) { schliessen() }
                             Button("Weiter bearbeiten", role: .cancel) {}

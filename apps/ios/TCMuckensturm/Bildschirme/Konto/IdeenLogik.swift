@@ -84,12 +84,17 @@ enum IdeenLogik {
         }
     }
 
-    /// Die Datenbank hat angenommen: ihre Zahl gilt.
-    static func zahlSetzen(_ liste: [Idee], id: String, zahl: Int) -> [Idee] {
+    /**
+     * Die Datenbank hat angenommen: ihre Zahl gilt, und das Herz steht wie
+     * gewaehlt. Beides, weil die Liste inzwischen neu geladen sein kann und
+     * dann noch den Stand vor der Stimme zeigt.
+     */
+    static func zahlSetzen(_ liste: [Idee], id: String, zahl: Int, dafuer: Bool) -> [Idee] {
         liste.map { i in
             guard i.id == id else { return i }
             var neu = i
             neu.stimmen = zahl
+            neu.meineStimme = dafuer
             return neu
         }
     }

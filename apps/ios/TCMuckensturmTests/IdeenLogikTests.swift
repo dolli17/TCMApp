@@ -55,9 +55,15 @@ final class IdeenLogikTests: XCTestCase {
     /// Die Zahl der Datenbank gilt; eine Ablehnung stellt den alten Stand her.
     func testBestaetigenUndZuruecksetzen() {
         let optimistisch = IdeenLogik.stimmeGeben(liste, id: "b", dafuer: true)
-        let bestaetigt = IdeenLogik.zahlSetzen(optimistisch, id: "b", zahl: 21)
+        let bestaetigt = IdeenLogik.zahlSetzen(optimistisch, id: "b", zahl: 21, dafuer: true)
         XCTAssertEqual(bestaetigt[1].stimmen, 21)
         XCTAssertEqual(bestaetigt[1].meineStimme, true)
+        // Inzwischen neu geladen: die Liste zeigt noch den Stand vor der Stimme. Zahl und Herz kommen mit der Antwort.
+        let nachgeladen = IdeenLogik.zahlSetzen(liste, id: "b", zahl: 19, dafuer: true)
+        XCTAssertEqual(nachgeladen[1].stimmen, 19)
+        XCTAssertEqual(nachgeladen[1].meineStimme, true)
+        XCTAssertEqual(IdeenLogik.zahlSetzen(liste, id: "a", zahl: 23, dafuer: false)[0].meineStimme, false)
+        XCTAssertEqual(nachgeladen[0], liste[0], "Andere Ideen bleiben")
         let zurueck = IdeenLogik.zuruecksetzen(optimistisch, alt: liste[1])
         XCTAssertEqual(zurueck, liste)
     }

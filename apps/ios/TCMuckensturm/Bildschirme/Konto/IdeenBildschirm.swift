@@ -94,13 +94,13 @@ struct IdeenBildschirm: View {
         let s = sortierung
         do {
             let liste = try await daten.ideen(s)
-            // Inzwischen eine andere Sortierung gewaehlt: deren Laden gilt.
-            if s == sortierung {
-                ideen = liste
-                fehler = nil
-            }
+            // Inzwischen eine andere Sortierung gewaehlt: deren Laden gilt und raeumt auch auf.
+            guard s == sortierung else { return }
+            ideen = liste
+            fehler = nil
         } catch {
-            // Abgebrochen (Wechsel der Sortierung, Seite zu): kein Fehler zeigen.
+            guard s == sortierung else { return }
+            // Abgebrochen (Seite zu): kein Fehler zeigen.
             if !Task.isCancelled { fehler = Meldung.aus(error).text }
         }
         laedt = false
@@ -119,7 +119,7 @@ struct IdeenBildschirm: View {
             laufend.remove(idee.id)
             switch r {
             case let .zahl(n):
-                ideen = ideen.map { IdeenLogik.zahlSetzen($0, id: idee.id, zahl: n) }
+                ideen = ideen.map { IdeenLogik.zahlSetzen($0, id: idee.id, zahl: n, dafuer: dafuer) }
             case let .fehler(satz):
                 ideen = ideen.map { IdeenLogik.zuruecksetzen($0, alt: idee) }
                 fehlerMeldung = satz

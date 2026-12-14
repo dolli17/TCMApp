@@ -46,6 +46,8 @@ final class Attrappe: @unchecked Sendable {
         case netzfehler(URLError.Code)
         /// Antwortet nie - fuer den Zustand "laedt".
         case haengt
+        /// Antwortet erst nach `nach` Sekunden - fuer eine Antwort, die eine andere ueberholt.
+        case spaeter(String, status: Int = 200, nach: Double)
 
         /// Ein Fehler, wie PostgREST ihn schickt (Aufzeichnung: P0002 kommt mit 500, PGRST301 mit 401).
         static func fehler(_ code: String, _ message: String, details: String? = nil, status: Int = 400) -> Antwort {
@@ -271,19 +273,32 @@ final class AttrappenProtokoll: URLProtocol, @unchecked Sendable {
         case let .netzfehler(code):
             client?.urlProtocol(self, didFailWithError: URLError(code))
         case let .json(text, status):
-            let antwort = HTTPURLResponse(
-                url: url, statusCode: status, httpVersion: "HTTP/1.1",
-                headerFields: anfrage.pfad.hasPrefix("/auth/")
-                    ? ["Content-Type": "application/json", "X-Supabase-Api-Version": "2024-01-01"]
-                    : ["Content-Type": "application/json; charset=utf-8"]
-            )!
-            client?.urlProtocol(self, didReceive: antwort, cacheStoragePolicy: .notAllowed)
-            client?.urlProtocol(self, didLoad: Data(text.utf8))
-            client?.urlProtocolDidFinishLoading(self)
+            liefere(text, status: status, pfad: anfrage.pfad, url: url)
+        case let .spaeter(text, status, nach):
+            let pfad = anfrage.pfad
+            DispatchQueue.global().asyncAfter(deadline: .now() + nach) {
+                // Inzwischen abgebrochen (Seite zu): niemand wartet mehr auf die Antwort.
+                if !self.schloss.withLock({ self.gestoppt }) { self.liefere(text, status: status, pfad: pfad, url: url) }
+            }
         }
     }
 
-    override func stopLoading() {}
+    private let schloss = NSLock()
+    private var gestoppt = false
+
+    private func liefere(_ text: String, status: Int, pfad: String, url: URL) {
+        let antwort = HTTPURLResponse(
+            url: url, statusCode: status, httpVersion: "HTTP/1.1",
+            headerFields: pfad.hasPrefix("/auth/")
+                ? ["Content-Type": "application/json", "X-Supabase-Api-Version": "2024-01-01"]
+                : ["Content-Type": "application/json; charset=utf-8"]
+        )!
+        client?.urlProtocol(self, didReceive: antwort, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data(text.utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+
+    override func stopLoading() { schloss.withLock { gestoppt = true } }
 
     /// URLSession reicht den Koerper als Strom durch; `httpBody` ist hier meist leer.
     private static func koerper(_ request: URLRequest) -> Data {
