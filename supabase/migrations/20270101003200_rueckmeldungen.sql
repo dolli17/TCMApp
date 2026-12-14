@@ -49,7 +49,8 @@ create table public.rueckmeldungen (
   angelegt_am   timestamptz not null default now(),
   entfernt_am   timestamptz,
   entfernt_von  uuid references public.personen (id) on delete set null,
-  constraint rueckmeldungen_titel_laenge check (titel = btrim(titel) and char_length(titel) between 3 and 120),
+  -- Leerraum am Rand (Leerzeichen, Tab, Zeilenumbruch, Wagenrücklauf) zählt nicht, wie in rueckmeldung_anlegen.
+  constraint rueckmeldungen_titel_laenge check (titel = btrim(titel, E' \t\n\r') and char_length(titel) between 3 and 120),
   constraint rueckmeldungen_beschreibung_laenge check (char_length(beschreibung) between 1 and 2000),
   constraint rueckmeldungen_plattform_bekannt check (plattform in ('web', 'ios', 'android')),
   constraint rueckmeldungen_app_version_laenge check (char_length(app_version) between 1 and 30)
@@ -167,10 +168,11 @@ set search_path = ''
 as $$
 declare
   v_ich          uuid := private.rueckmeldung_person();
-  v_titel        text := btrim(coalesce(p_titel, ''));
-  v_beschreibung text := nullif(btrim(coalesce(p_beschreibung, '')), '');
-  v_plattform    text := nullif(lower(btrim(coalesce(p_plattform, ''))), '');
-  v_version      text := nullif(btrim(coalesce(p_version, '')), '');
+  -- Leerraum am Rand zählt nicht; dieselbe Zeichenliste wie im Constraint rueckmeldungen_titel_laenge.
+  v_titel        text := btrim(coalesce(p_titel, ''), E' \t\n\r');
+  v_beschreibung text := nullif(btrim(coalesce(p_beschreibung, ''), E' \t\n\r'), '');
+  v_plattform    text := nullif(lower(btrim(coalesce(p_plattform, ''), E' \t\n\r')), '');
+  v_version      text := nullif(btrim(coalesce(p_version, ''), E' \t\n\r'), '');
   v_id           uuid;
 begin
   if p_art is null then
