@@ -3,6 +3,7 @@ package de.tcmuckensturm.app.bildschirme.verein
 import de.tcmuckensturm.app.daten.Handeln
 import de.tcmuckensturm.app.daten.testIch
 import de.tcmuckensturm.kern.IchPerson
+import de.tcmuckensturm.kern.TerminPerson
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -71,6 +72,29 @@ class VereinFuerTest {
         assertEquals(mapOf("bier" to 1), z.korb)
 
         z.waehlen("kai")
+        assertEquals(emptyMap<String, Int>(), z.korb)
+    }
+
+    /**
+     * Von Home: Tippt man auf die Veranstaltung eines Kindes, steht „Für“ auf dem Kind.
+     * Auch auf diesem Weg bleibt der Korb der vorigen Person nicht stehen (Prüfung 4 zu #274).
+     */
+    @Test
+    fun vonHomeWandertDerKorbNichtMit() = runTest {
+        val z = VereinZustand(object : Reiterspeicher {
+            override fun lesen(): String? = null
+
+            override fun schreiben(wert: String) {}
+        })
+        z.handeln.ichSetzen(testIch(weitere = listOf(kai)))
+        z.korb = mapOf("bier" to 2)
+
+        // Ein eigener Termin aendert nichts.
+        z.waehlenFuerTermin(TerminPerson("ich", "Ich", selbst = true))
+        assertEquals(mapOf("bier" to 2), z.korb)
+
+        z.waehlenFuerTermin(TerminPerson("kai", "Kai", selbst = false))
+        assertEquals("kai", z.handeln.handelndePerson?.id)
         assertEquals(emptyMap<String, Int>(), z.korb)
     }
 }
