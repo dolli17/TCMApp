@@ -2,17 +2,20 @@
 
 import { revalidatePath } from "next/cache";
 import { translateDbError } from "@tcm/core";
-import { handelnAbgelehntBehandeln, supabaseFuerPerson } from "@/lib/person";
+import { NICHT_ERLAUBT, supabaseFuer } from "@/lib/person";
 
-/** Bucht ein Getränk für die handelnde Person (entnahme_buchen, Kopf x-tcm-person). */
-export async function getraenkBuchen(getraenkId: string, menge: number) {
-  const supabase = await supabaseFuerPerson();
+/**
+ * Bucht ein Getränk (entnahme_buchen): für sich selbst, oder mit fuer für ein
+ * vertretenes Kind (Kopf x-tcm-person, „Für“ oben auf der Seite).
+ */
+export async function getraenkBuchen(getraenkId: string, menge: number, fuer?: string | null) {
+  const supabase = await supabaseFuer(fuer);
+  if (!supabase) return { ok: false, meldung: NICHT_ERLAUBT };
 
   const { data, error } = await supabase.rpc("entnahme_buchen", {
     p_getraenk: getraenkId,
     p_menge: menge,
   });
-  await handelnAbgelehntBehandeln(error);
 
   if (error) return { ok: false, meldung: translateDbError(error) };
 
@@ -21,15 +24,15 @@ export async function getraenkBuchen(getraenkId: string, menge: number) {
   return { ok: true, meldung: "Gebucht.", id: data };
 }
 
-/** Nimmt eine eigene Entnahme zurück, solange stornierbar_bis es erlaubt (die Datenbank prüft). */
-export async function getraenkStornieren(entnahmeId: string) {
-  const supabase = await supabaseFuerPerson();
+/** Nimmt eine Entnahme zurück, solange stornierbar_bis es erlaubt (die Datenbank prüft). */
+export async function getraenkStornieren(entnahmeId: string, fuer?: string | null) {
+  const supabase = await supabaseFuer(fuer);
+  if (!supabase) return { ok: false, meldung: NICHT_ERLAUBT };
 
   const { error } = await supabase.rpc("entnahme_stornieren", {
     p_id: entnahmeId,
     p_grund: "Fehlbuchung",
   });
-  await handelnAbgelehntBehandeln(error);
 
   if (error) return { ok: false, meldung: translateDbError(error) };
 

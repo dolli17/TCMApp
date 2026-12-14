@@ -62,6 +62,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -202,8 +204,12 @@ class VeranstaltungAktionen(
 @Composable
 fun VeranstaltungBildschirm(id: String, zurueck: () -> Unit) {
     val sitzung = LocalSitzung.current
-    val modell = viewModel(key = "veranstaltung-$id") { VeranstaltungModell(Vereinsdaten(sitzung.client, sitzung.handeln), id) }
-    LaunchedEffect(Unit) { sitzung.handeln.wechsel.collect { modell.laden(nachladen = true) } }
+    // Für die Person unter „Für“ im Verein (VereinFuer), nicht den Umschalter.
+    val handeln = LocalVereinZustand.current.handeln
+    val modell = viewModel(key = "veranstaltung-$id") { VeranstaltungModell(Vereinsdaten(sitzung.client, handeln), id) }
+    LaunchedEffect(Unit) { handeln.wechsel.collect { modell.laden(nachladen = true) } }
+    val gewaehlt by handeln.gewaehlt.collectAsState()
+    CompositionLocalProvider(LocalFuerName provides gewaehlt.let { handeln.fuerAndere?.vorname }) {
     VeranstaltungSeite(
         stand = modell.stand,
         jetzt = Instant.now(),
@@ -216,6 +222,7 @@ fun VeranstaltungBildschirm(id: String, zurueck: () -> Unit) {
             meldeAb = modell::meldeAb,
         ),
     )
+    }
 }
 
 /** Welches Blatt offen ist: neu anmelden oder die bestehende Anmeldung aendern. */
@@ -363,7 +370,8 @@ private fun Fuss(e: MitgliedEvent, jetzt: Instant, laeuft: Boolean, aendern: () 
                     }
                 }
                 KapselKnopf(
-                    if (Veranstaltungen.eventNurWarteliste(e, 0)) "Auf die Warteliste" else "Anmelden",
+                    LocalFuerName.current?.let { if (Veranstaltungen.eventNurWarteliste(e, 0)) "$it auf die Warteliste" else "$it anmelden" }
+                        ?: if (Veranstaltungen.eventNurWarteliste(e, 0)) "Auf die Warteliste" else "Anmelden",
                     f.onBrand,
                     f.blue,
                     Modifier,
@@ -588,7 +596,8 @@ private fun MeinStand(d: VeranstaltungDetail) {
     }
     StatusKarte(
         if (wartet) Symbol.sanduhr else Icons.Filled.Check,
-        if (wartet) "Du stehst auf der Warteliste" else "Du bist angemeldet",
+        LocalFuerName.current?.let { if (wartet) "$it steht auf der Warteliste" else "$it ist angemeldet" }
+            ?: if (wartet) "Du stehst auf der Warteliste" else "Du bist angemeldet",
         zeilen,
         if (wartet) StatusArt.GRAU else StatusArt.GOLD,
     )

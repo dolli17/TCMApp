@@ -12,14 +12,14 @@ import { ZeilenPfeil } from "@/components/Gruppe";
  * Rechts der eigene Stand - gelb heißt „deins“ - oder bei Arbeitsdiensten die
  * Stunden, die es gibt.
  */
-export function EventZeile({ e, jetzt }: { e: MitgliedEvent; jetzt: Date }) {
+export function EventZeile({ e, jetzt, frage = "" }: { e: MitgliedEvent; jetzt: Date; /** etwa „fuer=…“ (FuerZeile) */ frage?: string }) {
   const vorbei = eventVorbei(e, jetzt) || e.stand === "abgesagt";
   const marke = eventMeineMarke(e, jetzt);
   // Abgesagt steht schon als Marke rechts, nicht noch einmal darunter.
   const zeile = e.stand === "abgesagt" ? null : eventKartenZeile(e, jetzt);
   return (
     <Link
-      href={`/verein/veranstaltungen/${e.id}`}
+      href={`/verein/veranstaltungen/${e.id}${frage ? `?${frage}` : ""}`}
       className={`gruppen-zeile event-zeile${vorbei ? " vorbei" : ""}${e.stand === "abgesagt" ? " abgesagt" : ""}${e.mein_stand === "angemeldet" && !vorbei ? " deins" : ""}`}
     >
       <DatumsKachel beginn={e.beginn} leise={vorbei} />

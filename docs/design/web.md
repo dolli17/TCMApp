@@ -89,7 +89,8 @@ Erst nachsehen, ob es den Baustein gibt. Komponenten liegen in
 | Antrag zurückziehen | `AntragZurueckziehen` | `/antrag` unter dem eigenen offenen Antrag: `gefahr-link`, danach `Rueckfrage` |
 | Monatslauf jetzt starten | `MonatslaufStarten` | Getränkemonate, im Kopf als leiser Knopf, mit `Rueckfrage`; Notweg, kein Hauptknopf |
 | Buchen für | `FuerWahl` in `BuchungsFenster.tsx` (`.fuer-wahl`, Kapseln `wahl-kapsel`) | im Buchungsblatt über „Beginn“, wenn man für mehr als sich selbst buchen kann; dieselbe Wahl als „Mitspielen für“ beim offenen Spiel, in „Offene Spiele“ als Knöpfe je Person (`.mitspielen-fuer`). „Ich“ zuerst und vorgewählt; ist das Kontingent der gewählten Person aus, steht es als Fußnote darunter |
-| Termin einer anderen Person | `TerminLink`, `.termin-fuer` | Start: Termine des Kreises. Ein Termin eines Vertretenen trägt den Vornamen als Kapsel über der Zeit (Veranstaltungen: „Kai: Angemeldet“); der Klick wechselt erst den Umschalter, dann die Seite |
+| Für (Seite) | `FuerZeile` (`.fuer-zeile`, `.fuer-kapsel`) | oben auf Getränke, Veranstaltungen, Arbeitsdienst und im Detail einer Veranstaltung („Anmelden für“): Kapseln „Ich“ und die vertretenen Personen als Links mit `?fuer=`. Erst ab zwei Personen; ohne Parameter die erste (man selbst, wenn möglich). Bei den Getränken nur Personen mit Mitgliedschaft |
+| Termin einer anderen Person | `TerminLink`, `.termin-fuer` | Start: Termine des Kreises. Ein Termin eines Vertretenen trägt den Vornamen als Kapsel über der Zeit (Veranstaltungen: „Kai: Angemeldet“); der Link nimmt die Person mit (`?fuer=` unter `/verein`), Plätze zeigen das Spiel ohnehin für sie |
 | Bewegung | `Bewegung`, `bewegung.css` | Blätter fahren ein, Listen blenden ein; `prefers-reduced-motion` schaltet ab |
 
 ## 4. Seitentypen
@@ -187,3 +188,10 @@ global auf Elemente.
   Namen („Spiel von Kai“), und jede Aktion daran läuft für das Kind. Kein
   Hinweis „Du handelst für …“ auf `/plan`. Verein und Konto folgen in
   eigenen PRs.
+- **13.12.2026 (Verein):** Getränke, Veranstaltungen und Arbeitsdienst folgen
+  nicht mehr dem Umschalter. Oben steht „Für“ (`FuerZeile`), die Wahl lebt nur
+  in der Adresse; jede Aktion nennt die Person ausdrücklich. Kein Hinweis „Du
+  handelst für …“ unter `/verein`. Zur Wahl stehen nur Personen mit
+  Mitgliedschaft (`buchbarePersonen`), denn die RPCs der Veranstaltungen
+  verlangen sie für die betroffene Person; vorgewählt ist man selbst, sonst das
+  erste Kind. In Android hat der Tab Verein seine eigene Wahl (`VereinFuer`).

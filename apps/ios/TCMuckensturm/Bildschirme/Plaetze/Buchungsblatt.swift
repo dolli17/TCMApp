@@ -185,7 +185,7 @@ private struct Eingabe: View {
  * Optionen als gleich breite Pillen im Raster ("17:00 | 17:30"): gewaehlt
  * hellblau mit blauer Linie, sonst weiss mit Linie, nicht waehlbar grau.
  */
-private struct Segmente<Wert: Hashable>: View {
+struct Segmente<Wert: Hashable>: View {
     let beschriftung: String
     let optionen: [(wert: Wert, label: String, aus: Bool)]
     @Binding var wert: Wert

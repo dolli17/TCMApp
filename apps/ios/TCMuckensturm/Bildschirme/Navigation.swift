@@ -32,6 +32,8 @@ extension EnvironmentValues {
 enum VereinZiel: Hashable, Sendable {
     case getraenke, veranstaltungen, arbeitsdienst
     case veranstaltung(String)
+    /// Eine Veranstaltung, gleich „Für“ die Person geoeffnet (ein Termin eines Kindes auf Home).
+    case veranstaltungFuer(String, person: String)
 }
 
 private struct ZuVereinSchluessel: EnvironmentKey {
@@ -44,6 +46,9 @@ extension EnvironmentValues {
         get { self[ZuVereinSchluessel.self] }
         set { self[ZuVereinSchluessel.self] = newValue }
     }
+
+    /// Vorname der Person unter „Für“ im Verein, wenn es nicht man selbst ist (VereinZustand.fuerName).
+    @Entry var fuerName: String?
 }
 
 /// Wohin im Tab Plaetze.

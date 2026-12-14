@@ -269,10 +269,8 @@ private struct AlsNaechstes: View {
         return TerminPerson(id: p?.id ?? "", vorname: p?.vorname ?? ich?.vorname ?? "", selbst: true)
     }
 
-    /// Zu "Meine Spiele"; gehoert der Termin einer anderen Person als der gewaehlten, erst der Umschalter.
-    private func oeffne(_ t: TerminImKreis<MeineBuchung>) {
-        let handelnd = sitzung.handeln.handelndePerson?.id ?? sitzung.handeln.ich?.person?.id
-        if let id = HomeLogik.wechselZu(t, handelnd: handelnd), !id.isEmpty { sitzung.handeln.waehlen(id) }
+    /// Zu "Meine Spiele"; die zeigen die Spiele des Kreises ohnehin, keine Wahl noetig (wie Android).
+    private func oeffne(_: TerminImKreis<MeineBuchung>) {
         zuPlaetze(.spiele(offeneZuerst: false))
     }
 
@@ -581,7 +579,7 @@ private struct DemnaechstImVerein: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             eigene
-            // Wofuer ein Kind angemeldet ist; ein Tipp stellt den Umschalter auf das Kind.
+            // Wofuer ein Kind angemeldet ist; ein Tipp oeffnet die Veranstaltung „Für“ das Kind, ohne den Umschalter.
             // Geschwister an derselben Veranstaltung stehen in einer Zeile ("Kai (Warteliste), Lina"), der Tipp gilt dem ersten.
             ForEach(HomeLogik.vertreteneEvents(vertreten, jetzt: Date())) { v in
                 let streifen = HomeLogik.eventStreifen(v.termin)
@@ -594,8 +592,7 @@ private struct DemnaechstImVerein: View {
                     label: HomeLogik.vertretenLabel(v),
                     markeUmbrechen: true
                 ) {
-                    sitzung.handeln.waehlen(v.person.id)
-                    zuVerein(.veranstaltung(v.termin.id))
+                    zuVerein(.veranstaltungFuer(v.termin.id, person: v.person.id))
                 }
             }
         }

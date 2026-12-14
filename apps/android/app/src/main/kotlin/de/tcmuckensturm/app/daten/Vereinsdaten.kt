@@ -59,7 +59,7 @@ data class VeranstaltungDetail(
 
 // ---- Laden und Schreiben -----------------------------------------------------
 
-class Vereinsdaten(val client: SupabaseClient, handeln: Handeln = Handeln.OHNE) {
+class Vereinsdaten(val client: SupabaseClient, private val handeln: Handeln = Handeln.OHNE) {
     /**
      * Was ein schreibender Aufruf zurueckgibt: der Satz fuer die Anzeige und ob es geklappt hat.
      * `id`: was die Datenbank angelegt hat (entnahme_buchen), sonst null.
@@ -156,19 +156,29 @@ class Vereinsdaten(val client: SupabaseClient, handeln: Handeln = Handeln.OHNE) 
         val r = schreiben {
             val stand = rpc.wert<String>("veranstaltung_anmelden", anmeldung(id, begleitpersonen, bemerkung))
             warteliste = stand == "wartend"
-            if (warteliste) "Ausgebucht – du stehst auf der Warteliste." else "Du bist angemeldet."
+            val kind = handeln.fuerAndere != null
+            if (warteliste) {
+                if (kind) "Ausgebucht – auf der Warteliste." else "Ausgebucht – du stehst auf der Warteliste."
+            } else {
+                if (kind) "Angemeldet." else "Du bist angemeldet."
+            }
         }
         return r.copy(warteliste = warteliste)
     }
 
     suspend fun aendereAnmeldung(id: String, begleitpersonen: Int, bemerkung: String): Ergebnis = schreiben {
         val stand = rpc.wert<String>("anmeldung_aendern", anmeldung(id, begleitpersonen, bemerkung))
-        if (stand == "wartend") "Geändert – du stehst weiter auf der Warteliste." else "Deine Anmeldung ist geändert."
+        val kind = handeln.fuerAndere != null
+        if (stand == "wartend") {
+            if (kind) "Geändert – weiter auf der Warteliste." else "Geändert – du stehst weiter auf der Warteliste."
+        } else {
+            if (kind) "Die Anmeldung ist geändert." else "Deine Anmeldung ist geändert."
+        }
     }
 
     suspend fun meldeAb(id: String): Ergebnis = schreiben {
         rpc.aufruf("veranstaltung_abmelden", buildJsonObject { put("p_veranstaltung", id) })
-        "Du bist abgemeldet."
+        if (handeln.fuerAndere != null) "Abgemeldet." else "Du bist abgemeldet."
     }
 
     /** Fuer den Avatar im Kopf, wie auf Home (Startdaten). */

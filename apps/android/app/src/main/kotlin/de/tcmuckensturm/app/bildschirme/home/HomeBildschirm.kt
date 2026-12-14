@@ -97,6 +97,7 @@ import de.tcmuckensturm.app.bildschirme.plaetze.LocalZuPlaetze
 import de.tcmuckensturm.app.bildschirme.plaetze.PlaetzeZiel
 import de.tcmuckensturm.app.bildschirme.randlos
 import de.tcmuckensturm.app.bildschirme.tippbar
+import de.tcmuckensturm.app.bildschirme.verein.LocalVereinZustand
 import de.tcmuckensturm.app.bildschirme.verein.LocalZuVerein
 import de.tcmuckensturm.app.bildschirme.verein.VereinZiel
 import de.tcmuckensturm.app.daten.MeinName
@@ -232,6 +233,7 @@ fun HomeBildschirm(zuNachrichten: () -> Unit) {
     val scope = rememberCoroutineScope()
     val zuPlaetze = LocalZuPlaetze.current
     val zuVerein = LocalZuVerein.current
+    val verein = LocalVereinZustand.current
     val context = LocalContext.current.applicationContext
     val modell = viewModel { HomeModell(Startdaten(client)) { WidgetBruecke.ablegen(context, it) } }
     val zustand by modell.zustand.collectAsStateWithLifecycle()
@@ -247,9 +249,10 @@ fun HomeBildschirm(zuNachrichten: () -> Unit) {
             zuVeranstaltung = { zuVerein(VereinZiel.Veranstaltung(it)) },
             zuNachrichten = zuNachrichten,
             zuVeranstaltungen = { zuVerein(VereinZiel.Veranstaltungen) },
-            // Ein Termin eines Kindes stellt den Umschalter auf das Kind (Teil 22, N-h).
+            // Eine Veranstaltung eines Kindes oeffnet sich im Verein fuer das Kind
+            // („Für“, VereinFuer), ohne den Umschalter zu aendern (Entscheidung 13.12.2026).
             wechselZu = { p ->
-                HomeLogik.wechselZiel(p, sitzung.handeln.handelndePerson?.id)?.let { id -> scope.launch { sitzung.handeln.waehlen(id) } }
+                scope.launch { verein.waehlenFuerTermin(p) }
             },
         ),
         nachladen = { modell.laden(nachladen = true) },
@@ -267,7 +270,7 @@ data class HomeZiele(
     val zuNachrichten: () -> Unit,
     /** "Alle" bei "Demnächst im Verein": der Reiter Veranstaltungen. */
     val zuVeranstaltungen: () -> Unit = {},
-    /** Vor dem Sprung: den Umschalter auf die Person des Termins stellen. */
+    /** Vor dem Sprung zu einer Veranstaltung: „Für“ im Verein auf die Person des Termins stellen. */
     val wechselZu: (TerminPerson) -> Unit = {},
 )
 
@@ -380,8 +383,8 @@ private fun KleinerAvatar(initialen: String, dein: Boolean = false) {
  * Der naechste Termin des Kreises als hellblaue Karte: der eigene oder der
  * eines vertretenen Kindes, dann mit seinem Namen (Teil 22, N-h). Darunter
  * die weiteren Termine der Kinder als Zeilen; ohne Termin eine leere Karte
- * mit "Platz buchen". Ein Tipp auf einen Termin eines Kindes stellt den
- * Umschalter auf das Kind.
+ * mit "Platz buchen". Ein Tipp fuehrt zu den Spielen; die zeigen die des
+ * Kreises ohnehin.
  */
 @Composable
 private fun AlsNaechstes(d: HomeInhalt, erneut: Erneut, ziele: HomeZiele, jetzt: Instant) {
@@ -390,10 +393,8 @@ private fun AlsNaechstes(d: HomeInhalt, erneut: Erneut, ziele: HomeZiele, jetzt:
     val kreis = HomeLogik.kreisTermine(termine.wert.orEmpty(), HomeLogik.selbst(d.selbstId, d.name), d.vertreten, jetzt)
     val (erster, zeilen, weitere) = HomeLogik.aufteilen(kreis)
     val zuSpielen = { ziele.zuPlaetze(PlaetzeZiel.Spiele(offeneZuerst = false)) }
-    val zuTermin = { t: KreisTermin<MeineBuchung> ->
-        ziele.wechselZu(t.person)
-        zuSpielen()
-    }
+    // Die Plaetze zeigen die Spiele des Kreises ohnehin; keine Wahl noetig.
+    val zuTermin = { _: KreisTermin<MeineBuchung> -> zuSpielen() }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         AbschnittKopf(
             erster?.let { HomeLogik.terminKicker(it.termin, jetzt).first } ?: "Heute",
@@ -738,7 +739,7 @@ private fun SpielZeile(o: OffenesSpiel, eigenes: Boolean, jetzt: Instant, mitspi
 /**
  * Die naechste Veranstaltung des Vereins; der Rest steht unter Verein. Dazu
  * jede, zu der ein vertretenes Kind angemeldet ist oder wartet, mit seinem
- * Namen; ein Tipp stellt den Umschalter auf das Kind (Teil 22, N-h).
+ * Namen; ein Tipp oeffnet sie im Verein fuer das Kind („Für“).
  */
 @Composable
 private fun DemnaechstImVerein(
@@ -768,7 +769,7 @@ private fun DemnaechstImVerein(
             val (datum, titel) = HomeLogik.eventStreifen(e)
             val (monat, tag) = HomeLogik.datumKachel(e.beginn)
             Karte(aktion = {
-                // Ist ein Kind dabei, stellt der Tipp den Umschalter auf das Kind (wie im Web).
+                // Ist ein Kind dabei, oeffnet der Tipp die Veranstaltung fuer das Kind (wie im Web).
                 kinderBeiErster?.let { ziele.wechselZu(HomeLogik.terminPerson(it.fuer.first().first)) }
                 ziele.zuVeranstaltung(e.id)
             }, modifier = Modifier.clearAndSetSemantics {

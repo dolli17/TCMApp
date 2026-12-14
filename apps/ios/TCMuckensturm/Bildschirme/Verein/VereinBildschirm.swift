@@ -17,6 +17,13 @@ import SwiftUI
 
 @MainActor @Observable
 final class VereinZustand {
+    /**
+     * „Für“ (Entscheidung 13.12.2026): die eigene Wahl des Tabs, ohne Speicher
+     * und ohne Umschalter; vorgewaehlt man selbst, sonst das erste Kind. Wie
+     * VereinZustand.handeln in Android. Der Kopf geht wie im Web an jeden Aufruf.
+     */
+    let handeln = Handeln(ueberall: true)
+
     static let reiterSchluessel = "tcm-verein-reiter"
 
     var reiter: VereinReiter = VereinReiter(rawValue: UserDefaults.standard.string(forKey: reiterSchluessel) ?? "") ?? .getraenke {
@@ -38,6 +45,7 @@ final class VereinZustand {
 
     /// Fuehrt ueber zuVerein dorthin (Home, Neuigkeiten, Glocke).
     func oeffne(_ ziel: VereinZiel) {
+        vorgemerkt = nil
         switch ziel {
         case .getraenke:
             wechsle(zu: .getraenke)
@@ -51,7 +59,50 @@ final class VereinZustand {
         case let .veranstaltung(id):
             wechsle(zu: .veranstaltungen)
             pfad = [id]
+        case let .veranstaltungFuer(id, person):
+            // Vor dem ersten Laden kennt handeln ich() noch nicht und verwirft die Wahl;
+            // dann uebernimmt uebernehme sie, sobald ich() da ist.
+            if handeln.ich == nil { vorgemerkt = person } else { waehle(person) }
+            wechsle(zu: .veranstaltungen)
+            pfad = [id]
         }
+    }
+
+    // MARK: - Für
+
+    /// Wer zur Wahl steht: nur Personen mit Mitgliedschaft (buchbarePersonen, wie Web und Android).
+    var kandidaten: [IchPerson] { handeln.ich.map(IchLogik.buchbarePersonen) ?? [] }
+
+    /// Die Person unter „Für“: die gewaehlte, wenn sie in Frage kommt, sonst die erste.
+    var fuerPerson: IchPerson? { VereinLogik.fuerAktiv(handeln.ich, kandidaten, gewaehlt: handeln.gewaehlt) }
+
+    /// Vorname, wenn nicht man selbst gewaehlt ist; fuer Texte wie „Für Kai eintragen“.
+    var fuerName: String? { handeln.fuerAndere?.vorname }
+
+    /// Waehlt eine Person; der Korb gehoert der vorigen und wandert nicht mit.
+    func waehle(_ id: String) {
+        let vorher = handeln.wechsel
+        handeln.waehlen(id)
+        if handeln.wechsel != vorher { korb = [:] }
+    }
+
+    /// Eine Wahl von Home, die vor dem ersten ich() kam (oeffne(.veranstaltungFuer)).
+    @ObservationIgnored private var vorgemerkt: String?
+
+    /// ich() aus der Sitzung uebernehmen und eine Person waehlen, die in Frage kommt.
+    func uebernehme(_ ich: Ich?) {
+        if handeln.ich != ich { handeln.ichSetzen(ich) }
+        if let v = vorgemerkt, handeln.ich != nil {
+            vorgemerkt = nil
+            waehle(v)
+        }
+        if let p = fuerPerson, p.id != (handeln.gewaehlt ?? ich?.person?.id) { waehle(p.id) }
+    }
+
+    /// Aufrufe fuer die Person unter „Für“ (statt sitzung.rpc und dem Umschalter).
+    func rpc(_ sitzung: Sitzung) -> Rpc {
+        uebernehme(sitzung.handeln.ich)
+        return Rpc(client: sitzung.client, wahl: handeln.stand)
     }
 
     /// Reiter wechseln; wer die Getraenke mit vollem Korb verlaesst, wird erinnert.
@@ -121,8 +172,9 @@ struct VereinBildschirm: View {
                 case .arbeitsdienst: ArbeitsdienstAnsicht()
                 }
             }
-            // Nach einem Wechsel im Umschalter alles neu fuer die andere Person.
-            .id(sitzung.handeln.wechsel)
+            // Nach einem Wechsel unter „Für“ alles neu fuer die andere Person.
+            .id(zustand.handeln.wechsel)
+            .environment(\.fuerName, zustand.fuerName)
             .navigationTitle("Verein")
             .entwurfSeite()
             .navigationDestination(for: String.self) { id in
@@ -130,6 +182,7 @@ struct VereinBildschirm: View {
             }
             .zurueckWischen()
         }
+        .onChange(of: sitzung.handeln.ich, initial: true) { _, ich in zustand.uebernehme(ich) }
         #if DEBUG
         // Fuer Bildschirmfotos per simctl (README): `-TCMVerein getraenke|veranstaltungen|<event-id>`.
         .task {
@@ -156,13 +209,37 @@ struct VereinKopf: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             SeitenKopf(titel: "Verein") { Glocke() }
-            HandelnHinweis()
             ReiterWahl(
                 optionen: VereinReiter.allCases.map { ($0, $0.label) },
                 auswahl: Binding(get: { zustand.reiter }, set: { zustand.wechsle(zu: $0) })
             )
+            VereinFuer()
         }
         .padding(.top, 2)
+    }
+}
+
+/**
+ * Die Zeile „Für“ unter den Reitern: „Ich“ und die vertretenen Mitglieder,
+ * ab zwei Personen. Wie VereinFuer in Android und FuerZeile im Web.
+ */
+struct VereinFuer: View {
+    @Environment(VereinZustand.self) private var zustand
+
+    var body: some View {
+        let liste = zustand.kandidaten
+        if let ich = zustand.handeln.ich, liste.count > 1, let aktiv = zustand.fuerPerson {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Für").font(.subheadline).foregroundStyle(Farbe.ink2)
+                Segmente(
+                    beschriftung: "Für",
+                    optionen: liste.map { ($0.id, IchLogik.fuerText(ich, $0), false) },
+                    wert: Binding(get: { aktiv.id }, set: { zustand.waehle($0) }),
+                    spalten: min(liste.count, 3),
+                    hoehe: 40
+                )
+            }
+        }
     }
 }
 

@@ -43,7 +43,7 @@ const uhr = (iso: string) => minutesToTime(minutesOf(iso));
  * Kreises: der angemeldeten Person und aller, die sie vertritt, mit dem Namen
  * am Termin (Teil 21, W13). Je Person ein Aufruf mit ihrem Kopf, ohne neue
  * RPC; wer nur zahlt, gehört nicht dazu. Ein Klick auf den Termin eines
- * Kindes wechselt den Umschalter auf das Kind (TerminLink).
+ * Kindes öffnet ihn für das Kind (TerminLink).
  *
  * Alles andere laeuft fuer die handelnde Person (supabaseFuerPerson). Wer kein
  * Mitglied ist, sieht dort den Weg zum Antrag: auch veranstaltungen_fuer_mich
@@ -101,9 +101,8 @@ export default async function Start() {
     jetzt,
   );
   const [erster, ...weitere] = termine;
-  // Ein Klick auf einen Termin wechselt den Umschalter, wenn er einer anderen
-  // Person gehört als der, für die gerade gehandelt wird.
-  const wechsel = (p: TerminPerson) => (p.id === (person?.id ?? ichAntwort.person?.id) ? null : p.id);
+  // Ein Termin eines Kindes öffnet sich für das Kind (TerminLink).
+  const wechsel = (p: TerminPerson) => (p.id === ichAntwort.person?.id ? null : p.id);
 
   // Jetzt frei: dieselbe Regel wie im Belegungsplan (@tcm/core)
   const einstellungen = buchungsregelnLesen(regelnRes.data);
@@ -332,7 +331,7 @@ export default async function Start() {
                 {demnaechst.map(({ e, fuer }) => (
                   <TerminLink
                     key={e.id} href={`/verein/veranstaltungen/${e.id}`} className="event-kachel"
-                    wechselZu={fuer[0] ? wechsel(fuer[0].person) : null}
+                    fuer={fuer[0] ? wechsel(fuer[0].person) : null}
                   >
                     <DatumsKachel iso={e.beginn} />
                     <span className="titel">
@@ -411,7 +410,7 @@ function TerminKarte({ t, jetzt, kickerWann, ich, fuer, wechselZu, gebucht }: {
   const anteil = laeuft ? (jetzt.getTime() - beginn) / (ende - beginn) : 0;
   const art = [t.platz_name, t.art_name || t.titel].map((s) => s?.trim()).filter(Boolean).join(" · ");
   return (
-    <TerminLink href="/plan/spiele" className="termin-karte" wechselZu={wechselZu}>
+    <TerminLink href="/plan/spiele" className="termin-karte" fuer={wechselZu}>
       <span className="termin-oben">
         <DatumsKachel iso={t.beginn} gross />
         <span className="termin-text">

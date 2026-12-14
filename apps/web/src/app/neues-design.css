@@ -2577,3 +2577,16 @@ dialog.fenster.blatt-neu .kreis.frei .avatar.leer { font-size: 20px; font-weight
   background: var(--blue-soft); color: var(--blue-ink); font-size: 15px; font-weight: 600;
 }
 .handeln-hinweis .knopf { flex: none; }
+
+/* „Für“ oben auf den Seiten im Verein (FuerZeile, Entscheidung 13.12.2026):
+   dieselben Kapseln wie „Buchen für“ im Blatt, hier als Links (?fuer=). */
+.neu .fuer-zeile { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 16px; }
+.neu .fuer-zeile .fuer-titel { font-family: var(--font-display); font-size: 15px; font-weight: 700; color: var(--ink); margin-right: 4px; }
+.neu .fuer-zeile .fuer-kapsel {
+  display: inline-grid; place-items: center; min-width: 84px; height: 40px; padding: 0 16px; border-radius: 999px;
+  border: 1px solid var(--line); font-family: var(--font-display); font-size: 15px; font-weight: 600; color: var(--ink);
+  text-decoration: none;
+}
+.neu .fuer-zeile .fuer-kapsel:hover { text-decoration: none; border-color: var(--blue); }
+.neu .fuer-zeile .fuer-kapsel[aria-current="true"] { background: var(--blue-soft); border: 2px solid var(--blue); color: var(--blue-ink); padding: 0 15px; }
+.neu .fuer-zeile .fuer-kapsel:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }

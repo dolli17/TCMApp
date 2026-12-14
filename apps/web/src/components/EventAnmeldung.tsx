@@ -21,12 +21,16 @@ const MAX_BEGLEITUNG = 20;
  * gerade geht, und die Meldung sagt, was daraus geworden ist.
  */
 export function EventAnmeldung({
-  e, jetztIso, wartePlatz,
+  e, jetztIso, wartePlatz, fuer = null, fuerName = null,
 }: {
   e: MitgliedEvent;
   jetztIso: string;
   /** mein_wartelistenplatz() */
   wartePlatz: number | null;
+  /** „Für“: Kennung des Kindes, das an- oder abgemeldet wird; null für sich selbst. */
+  fuer?: string | null;
+  /** Sein Vorname für die Texte („Kai ist angemeldet“). */
+  fuerName?: string | null;
 }) {
   const router = useRouter();
   const jetzt = new Date(jetztIso);
@@ -61,7 +65,7 @@ export function EventAnmeldung({
       onSubmit={(ev) => {
         ev.preventDefault();
         tue(
-          () => aendern ? anmeldungAendern(e.id, begleitung, bemerkung) : anmelden(e.id, begleitung, bemerkung),
+          () => aendern ? anmeldungAendern(e.id, begleitung, bemerkung, fuer) : anmelden(e.id, begleitung, bemerkung, fuer),
           () => setBearbeiten(false),
         );
       }}
@@ -98,7 +102,7 @@ export function EventAnmeldung({
       </label>
       {!aendern && eventNurWarteliste(e, begleitung) && (
         <p className="unterzeile">
-          Für {begleitung > 0 ? "euch alle" : "dich"} ist gerade kein Platz frei – du kommst auf die Warteliste
+          Für {begleitung > 0 ? "euch alle" : (fuerName ?? "dich")} ist gerade kein Platz frei – {fuerName ? `${fuerName} kommt` : "du kommst"} auf die Warteliste
           und rückst automatisch nach, wenn etwas frei wird.
         </p>
       )}
@@ -109,7 +113,7 @@ export function EventAnmeldung({
           ? e.gebuehr_cent && e.mein_stand === "angemeldet"
             ? `Änderung sichern · ${formatCents(eventGebuehrCents(e.gebuehr_cent, begleitung))}`
             : "Änderung sichern"
-          : eventAnmeldenKnopf(e, begleitung)}
+          : fuerName ? `${eventAnmeldenKnopf(e, begleitung)} · ${fuerName}` : eventAnmeldenKnopf(e, begleitung)}
       </button>
       {aendern && (
         <button type="button" className="knopf leise block" onClick={() => setBearbeiten(false)}>
@@ -134,7 +138,9 @@ export function EventAnmeldung({
               </svg>
             </span>
           )}
-          <h2 id="h-mein" className="dpl">{wartet ? "Du stehst auf der Warteliste" : "Du bist angemeldet"}</h2>
+          <h2 id="h-mein" className="dpl">{fuerName
+            ? `${fuerName} ${wartet ? "steht auf der Warteliste" : "ist angemeldet"}`
+            : wartet ? "Du stehst auf der Warteliste" : "Du bist angemeldet"}</h2>
         </div>
         {hinweis}
         {bearbeiten ? (
@@ -156,11 +162,11 @@ export function EventAnmeldung({
                 <p>
                   {!wartet && e.gebuehr_cent && eventSchlussVorbei(e, jetzt)
                     ? "Der Anmeldeschluss ist vorbei – die Gebühr bleibt trotzdem fällig. Wirklich abmelden?"
-                    : "Wirklich abmelden?"}
+                    : fuerName ? `${fuerName} wirklich abmelden?` : "Wirklich abmelden?"}
                 </p>
                 <button data-laden
                   type="button" className="knopf gefahr" disabled={laeuft}
-                  onClick={() => tue(() => abmelden(e.id), () => {
+                  onClick={() => tue(() => abmelden(e.id, fuer), () => {
                     setAbmeldenFrage(false);
                     setBegleitung(0);
                     setBemerkung("");
@@ -194,7 +200,7 @@ export function EventAnmeldung({
   if (eventAnmeldbar(e, jetzt)) {
     return (
       <section className="karte event-anmelden" aria-labelledby="h-anmelden">
-        <h2 id="h-anmelden" className="dpl">Anmelden</h2>
+        <h2 id="h-anmelden" className="dpl">{fuerName ? `${fuerName} anmelden` : "Anmelden"}</h2>
         {hinweis}
         {formular(false)}
       </section>

@@ -473,7 +473,7 @@ test.describe("W12 Getränke", () => {
 test.describe("W13 Startseite", () => {
   test.use({ viewport: { width: 1280, height: 900 } });
 
-  test("ein Elternteil sieht die Termine seiner Kinder mit Namen, ein Klick wechselt auf das Kind", async ({ page }) => {
+  test("ein Elternteil sieht die Termine seiner Kinder mit Namen, ein Klick öffnet die Spiele", async ({ page }) => {
     await anmelden(page, NUTZER.eltern);
     await page.goto("/");
     // Im Seed: Kai hat in drei Tagen Platz 3 gebucht, Lina spielt mit.
@@ -482,12 +482,13 @@ test.describe("W13 Startseite", () => {
     await expect(karte).toContainText("Platz 3");
     // Gebucht hat nur Kai: der Hinweis nennt ihn allein, nicht beide.
     await expect(karte.locator(".dein-marker")).toHaveText("Kai hat gebucht");
-    // Eva ist kein Mitglied: buchen kann sie nur über den Umschalter.
+    // Eva ist kein Mitglied: buchen kann sie nur für ihre Kinder („Buchen für“).
     await expect(page.getByText("Plätze buchen und Getränke eintragen können nur Mitglieder.")).toBeVisible();
 
     await karte.click();
     await expect(page).toHaveURL(/\/plan\/spiele/);
-    await expect(page.locator(".seitenleiste details.person-umschalter summary")).toContainText("Kai Elternteil");
+    // Kein Umschalten mehr (Entscheidung 13.12.2026): die Spiele zeigen Kais Termin ohnehin.
+    await expect(page.locator(".seitenleiste details.person-umschalter summary")).toContainText("Ich (Eva)");
   });
 
   test("wer nur zahlt, sieht die Termine der Person nicht", async ({ page }) => {
