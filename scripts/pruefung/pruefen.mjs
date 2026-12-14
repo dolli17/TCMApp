@@ -27,8 +27,8 @@
  *   FREIGEBER       Konto, dessen `/freigabe <sha>` zählt (Standard dolli17)
  *   PRUEFER_MODELL  Modell des Prüfers (Standard claude-opus-5-5 bzw. gemini-4-neon)
  *   CLAUDE_CODE_OAUTH_TOKEN   geht nur an den Claude-Prozess
- *   GEMINI_API_KEY  geht nur an den Gemini-Prozess; fehlt er, läuft der
- *                   Prüfer Gemini nicht und setzt keinen Check
+ *   GEMINI_API_KEY  geht nur an den Gemini-Prozess; fehlt er, gilt das als
+ *                   Ausfall: Der Check wird "neutral" und sperrt nicht
  *   TROCKEN=1       nichts schreiben, nur ausgeben (zum Ausprobieren)
  */
 
@@ -40,7 +40,7 @@ import { dirname, join } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 import {
-  LABEL_MENSCH, MAX_RUNDEN, PRUEFER, abschluss, findeFreigabe, kennung, leseRunden, leseUrteil, leseUrteilGemini, mitWiederholung, ohneGeheimnisse, plane,
+  Ausfall, LABEL_MENSCH, MAX_RUNDEN, PRUEFER, abschluss, ausfallSperrtNicht, findeFreigabe, kennung, leseRunden, leseUrteil, leseUrteilGemini, mitWiederholung, ohneGeheimnisse, plane,
   ticketNummern, ticketText, zaehleBlockierend,
 } from "./ablauf.mjs";
 import { klassifiziere } from "./risiko.mjs";
@@ -274,6 +274,7 @@ function frageClaude({ ort, auftrag }) {
 const GEMINI_WERKZEUGE = ["read_file", "read_many_files", "glob", "grep_search", "list_directory"];
 
 function frageGemini({ ort, auftrag }) {
+  if (!env.GEMINI_API_KEY) throw new Ausfall("Kein GEMINI_API_KEY gesetzt.");
   const schema = readFileSync(join(HIER, "urteil.schema.json"), "utf8");
   // Eigenes, leeres Home: keine fremden Einstellungen, keine Anmeldung. Die
   // Einstellungen liegen dort als Nutzer-Einstellungen. Die System-Datei
@@ -302,11 +303,12 @@ function frageGemini({ ort, auftrag }) {
     // Das Verzeichnis ist frisch angelegt; ohne das fragt die CLI nach.
     "--skip-trust",
   ], { cwd: ort, env: kindEnv, encoding: "utf8", maxBuffer: 64 * 1024 * 1024, timeout: 25 * 60 * 1000 });
-  if (lauf.error) throw lauf.error;
+  // CLI fehlt, Zeitlimit oder Abbruch: der Prüfer war nicht erreichbar.
+  if (lauf.error) throw new Ausfall(`gemini ließ sich nicht ausführen: ${lauf.error.message}`);
   // Einen Fehler meldet die CLI als JSON mit "error", je nach Fall auf stderr.
   const text = lauf.stdout.includes("{") ? lauf.stdout : lauf.stderr;
-  if (lauf.status !== 0 && !text.includes("{")) throw new Error(`gemini endete mit ${lauf.status}: ${lauf.stderr.slice(0, 500)}`);
-  return leseUrteilGemini(text);
+  if (lauf.status !== 0 && !text.includes("{")) throw new Ausfall(`gemini endete mit ${lauf.status}: ${lauf.stderr.slice(0, 500)}`);
+  return leseUrteilGemini(text, { status: lauf.status });
 }
 
 const fragePruefer = WER === "gemini" ? frageGemini : frageClaude;
@@ -380,16 +382,13 @@ async function checkRunsDesPrs(pr) {
 let laufenderCheck = null;
 
 async function haupt() {
-  // Solange der Schlüssel fehlt, gibt es den zweiten Prüfer nicht: kein Check,
-  // kein Kommentar. Ist sein Check im Ruleset Pflicht, geht dann kein Merge.
-  if (WER === "gemini" && !env.GEMINI_API_KEY) return log("Kein GEMINI_API_KEY: der Prüfer Gemini läuft nicht.");
   const pr = await ermittlePr();
   const sha = pr.head.sha;
   log(`PR #${pr.number} (${pr.head.ref}), Commit ${sha}`);
   if (!(await ciGruen(sha))) return log("CI für diesen Commit ist nicht grün oder läuft noch; die Prüfung startet, wenn sie grün wird.");
 
   const dateien = await alle(`repos/${REPO}/pulls/${pr.number}/files`);
-  const risiko = klassifiziere(dateien);
+  const risiko = klassifiziere(dateien, { branch: pr.head.ref });
   const kommentare = await alle(`repos/${REPO}/issues/${pr.number}/comments`);
   const runden = leseRunden(await checkRunsDesPrs(pr), APP_SLUG, CHECK_NAME);
   const freigabe = findeFreigabe(kommentare, { freigeber: FREIGEBER, sha });
@@ -455,7 +454,16 @@ async function haupt() {
     if (ergebnis.mensch && !hatLabel) await schreibe("POST", `repos/${REPO}/issues/${pr.number}/labels`, { labels: [LABEL_MENSCH] });
     log(`Ergebnis: ${ergebnis.conclusion} (${ergebnis.titel}), ${urteil.befunde.length} Befunde`);
   } catch (fehler) {
-    if (laufenderCheck) {
+    // Ausfall von Gemini: kein Urteil, aber auch keine Sperre. "neutral" gilt
+    // im Ruleset als bestanden und zählt nicht als Runde (keine external_id).
+    // Bei roten PRs hält weiter der Check von Claude bis zur Freigabe. Hat
+    // Gemini zuletzt blockiert, bleibt es beim Fehler (ausfallSperrtNicht).
+    if (laufenderCheck !== null && WER === "gemini" && fehler instanceof Ausfall && ausfallSperrtNicht(runden)) {
+      await abschliessen("neutral", "Gemini nicht erreichbar: übersprungen",
+        `${fehler.message}\n\nDer zweite Prüfer hat diesen Commit nicht geprüft. Das sperrt den Merge nicht. Nachholen: Workflow „Prüfung“ von Hand mit der PR-Nummer.`);
+      return log(`Ausfall von Gemini, Check neutral: ${fehler.message}`);
+    }
+    if (laufenderCheck !== null) {
       await abschliessen("failure", "Prüfer ohne Ergebnis", `${fehler.message}\n\nErneut anstoßen: Workflow „Prüfung“ von Hand mit der PR-Nummer.`)
         .catch(() => {});
     }

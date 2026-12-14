@@ -27,7 +27,7 @@ Die Supabase-Skills sind in `skills-lock.json` gepinnt und werden nicht eingeche
 | `pnpm verify:ci` | alles, was der CI-Job `verify` prüft | lokalen Stack mit frischem Stand (`pnpm db:reset`) |
 | `pnpm e2e` | Playwright gegen Build und lokalen Stack | Port 3000 frei, `apps/web/.env.local` |
 
-Jeder PR nach `main` geht nach der grünen CI durch die **Prüfung** (`docs/pruefung.md`): zwei unabhängige KI-Prüfer in GitHub Actions, Claude (Check `pruefung`) und Gemini (Check `pruefung-gemini`), je höchstens drei Runden. Sind CI und beide Prüfer grün, mergt der PR von selbst (Auto-Merge). Workflows, Agenten-Regeln, Deploy und Anmeldung gibt zusätzlich Lucas frei.
+Jeder PR nach `main` geht nach der grünen CI durch die **Prüfung** (`docs/pruefung.md`): zwei unabhängige KI-Prüfer in GitHub Actions, Claude (Check `pruefung`) und Gemini (Check `pruefung-gemini`), je höchstens drei Runden. Sind CI und beide Prüfer grün, mergt der PR von selbst (Auto-Merge). Ist Gemini nicht erreichbar, wird sein Check übersprungen und sperrt nicht. Zusätzlich gibt Lucas frei: Workflows, Agenten-Regeln, Deploy und Anmeldung, dazu jeden PR mit Migration, jeden Branch `feature/…` und jeden PR über 1000 geänderten Zeilen (ohne Tests und Erzeugtes).
 
 Nach jeder Migration: `pnpm db:reset && pnpm db:types && pnpm --filter @tcm/core build:app-api`.
 Nach einer Änderung an Logik, die die Apps nachbauen: `pnpm --filter @tcm/core build:golden`.
@@ -77,7 +77,7 @@ Technische Sperren für Befehle gibt es seit dem 13.12.2026 nicht mehr (kein Bas
 2. `pnpm verify:ci` ist grün. Bei Änderungen an der Oberfläche des Webs auch `pnpm e2e`, sofern lokal möglich.
 3. Der PR folgt der Vorlage: was, warum, wie geprüft, Risiko, was offen bleibt.
 4. Die CI ist grün und die Checks `pruefung` und `pruefung-gemini` auch, oder ihre Befunde sind im PR beantwortet. Ist sie rot, die Ursache beheben. Nach drei Versuchen ohne Erfolg im PR berichten, statt weiter zu probieren.
-5. Der Auto-Merge ist eingeschaltet. Bei roten Pfaden (`docs/pruefung.md`) wartet der PR danach auf die Freigabe von Lucas.
+5. Der Auto-Merge ist eingeschaltet. Bei roten PRs (`docs/pruefung.md`) wartet der PR danach auf die Freigabe von Lucas.
 
 Im PR steht ehrlich, was nicht geprüft wurde und warum.
 
