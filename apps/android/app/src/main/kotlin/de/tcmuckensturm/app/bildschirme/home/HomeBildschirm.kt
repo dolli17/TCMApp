@@ -252,7 +252,7 @@ fun HomeBildschirm(zuNachrichten: () -> Unit) {
             // Eine Veranstaltung eines Kindes oeffnet sich im Verein fuer das Kind
             // („Für“, VereinFuer). Einen Umschalter gibt es nicht mehr.
             wechselZu = { p ->
-                HomeLogik.wechselZiel(p, verein.handeln.handelndePerson?.id)?.let { id -> scope.launch { verein.handeln.waehlen(id) } }
+                scope.launch { verein.waehlenFuerTermin(p) }
             },
         ),
         nachladen = { modell.laden(nachladen = true) },

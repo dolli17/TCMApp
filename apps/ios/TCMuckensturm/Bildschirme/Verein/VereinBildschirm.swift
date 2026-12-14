@@ -45,6 +45,7 @@ final class VereinZustand {
 
     /// Fuehrt ueber zuVerein dorthin (Home, Neuigkeiten, Glocke).
     func oeffne(_ ziel: VereinZiel) {
+        vorgemerkt = nil
         switch ziel {
         case .getraenke:
             wechsle(zu: .getraenke)
@@ -59,7 +60,9 @@ final class VereinZustand {
             wechsle(zu: .veranstaltungen)
             pfad = [id]
         case let .veranstaltungFuer(id, person):
-            waehle(person)
+            // Vor dem ersten Laden kennt handeln ich() noch nicht und verwirft die Wahl;
+            // dann uebernimmt uebernehme sie, sobald ich() da ist.
+            if handeln.ich == nil { vorgemerkt = person } else { waehle(person) }
             wechsle(zu: .veranstaltungen)
             pfad = [id]
         }
@@ -83,9 +86,16 @@ final class VereinZustand {
         if handeln.wechsel != vorher { korb = [:] }
     }
 
+    /// Eine Wahl von Home, die vor dem ersten ich() kam (oeffne(.veranstaltungFuer)).
+    @ObservationIgnored private var vorgemerkt: String?
+
     /// ich() aus der Sitzung uebernehmen und eine Person waehlen, die in Frage kommt.
     func uebernehme(_ ich: Ich?) {
         if handeln.ich != ich { handeln.ichSetzen(ich) }
+        if let v = vorgemerkt, handeln.ich != nil {
+            vorgemerkt = nil
+            waehle(v)
+        }
         if let p = fuerPerson, p.id != (handeln.gewaehlt ?? ich?.person?.id) { waehle(p.id) }
     }
 

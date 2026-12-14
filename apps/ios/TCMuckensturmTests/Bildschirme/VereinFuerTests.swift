@@ -100,6 +100,23 @@ final class VereinFuerTests: BildschirmTestfall {
         XCTAssertEqual(z.fuerName, "Lina")
     }
 
+    /**
+     * Derselbe Weg, bevor der Tab Verein je ich() uebernommen hat (Kaltstart, Prüfung 4 zu #274):
+     * die Wahl von Home geht nicht verloren, sondern gilt, sobald ich() da ist.
+     */
+    @MainActor
+    func testVeranstaltungFuerKindVorDemErstenLaden() async throws {
+        let a = Attrappe()
+        let s = try await sitzung(a, evaMitglied: true)
+        let z = VereinZustand()
+        z.oeffne(.veranstaltungFuer("e1", person: lina))
+        z.uebernehme(s.handeln.ich)
+        XCTAssertEqual(z.reiter, .veranstaltungen)
+        XCTAssertEqual(z.pfad, ["e1"])
+        XCTAssertEqual(z.fuerPerson?.id, lina)
+        XCTAssertEqual(z.fuerName, "Lina")
+    }
+
     /// Anmelden fuer ein Kind: Satz ohne „du“, mit seinem Kopf.
     @MainActor
     func testAnmeldenFuerKind() async throws {

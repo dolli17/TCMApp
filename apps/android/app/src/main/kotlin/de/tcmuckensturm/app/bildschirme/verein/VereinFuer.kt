@@ -70,7 +70,8 @@ fun VereinFuer(
     val aktiv = VereinFuerLogik.aktiv(i, liste, gewaehlt)
     val scope = rememberCoroutineScope()
     LaunchedEffect(aktiv?.id, gewaehlt) {
-        if (aktiv != null && aktiv.id != (gewaehlt ?: i.person?.id)) handeln.waehlen(aktiv.id)
+        // Auch die automatische Wahl ueber waehlen: im Tab leert sie den Korb der vorigen Person.
+        if (aktiv != null && aktiv.id != (gewaehlt ?: i.person?.id)) waehlen(aktiv.id)
     }
     if (liste.size < 2 || aktiv == null) return
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
