@@ -10,7 +10,8 @@
  * Die Stimme ist optimistisch (IdeenLogik.stimmeGeben): Herz und Zahl
  * wechseln sofort; lehnt die Datenbank ab, gilt wieder der alte Stand und
  * ihr Satz erscheint als Fehlerleiste wie im Konto. Alles ohne Kopf
- * x-tcm-person (Ideendaten). Wie IdeenBildschirm in Android und /konto/ideen im Web.
+ * x-tcm-person (Ideendaten). Android und Web bauen dasselbe nach derselben
+ * Vorgabe (TCM-99).
  */
 
 import SwiftUI
