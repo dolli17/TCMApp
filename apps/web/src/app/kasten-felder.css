@@ -324,4 +324,6 @@ dialog.fenster.blatt-neu .rueckmeldung-art button {
 dialog.fenster.blatt-neu .rueckmeldung-art button[aria-pressed="true"] { color: var(--ink); }
 dialog.fenster.blatt-neu .rueckmeldung-art button:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 dialog.fenster.blatt-neu .rueckmeldung-form .formraster textarea { min-height: 120px; }
+/* Das Feld geht über die ganze Breite: „(freiwillig)“ steht hinter der Bezeichnung, nicht darunter. */
+dialog.fenster.blatt-neu .rueckmeldung-form .freiwillig { display: inline; font-size: inherit; font-weight: inherit; }
 dialog.fenster.blatt-neu .rueckmeldung-hinweis { margin: 12px 2px 0; }

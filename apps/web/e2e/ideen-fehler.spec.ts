@@ -113,9 +113,17 @@ test.describe("Ideen & Fehler", () => {
     await anmelden(page, NUTZER.mitglied);
     await page.goto("/konto/ideen");
     await page.getByRole("button", { name: "Idee vorschlagen" }).click();
+    // Die Platzhalter folgen der Art und lauten wie in iOS und Android.
+    const idee = page.getByRole("dialog", { name: "Idee vorschlagen" });
+    await expect(idee.getByLabel("Titel")).toHaveAttribute("placeholder", "Kurz, worum es geht");
+    await expect(idee.getByLabel(/Beschreibung/)).toHaveAttribute("placeholder", "Was wünschst du dir, und wobei würde es dir helfen?");
     await page.getByRole("dialog").getByRole("button", { name: "Fehler", exact: true }).click();
     const blatt = page.getByRole("dialog", { name: "Fehler melden" });
     await expect(blatt.getByRole("button", { name: "Fehler senden" })).toBeVisible();
+    await expect(blatt.getByLabel("Titel")).toHaveAttribute("placeholder", "Kurz, was nicht geht");
+    await expect(blatt.getByLabel(/Beschreibung/)).toHaveAttribute("placeholder", "Was hast du gemacht, und was ist passiert?");
+    // „(freiwillig)“ steht hinter der Bezeichnung, nicht in einer eigenen Zeile darunter.
+    expect(await blatt.locator(".freiwillig").evaluate((el) => getComputedStyle(el).display)).toBe("inline");
     // Am Browser vorbei, damit der Satz aus dem Formular kommt
     await blatt.getByLabel("Titel").evaluate((el) => el.removeAttribute("minlength"));
     await blatt.getByLabel("Titel").fill("ab");

@@ -10,9 +10,16 @@ import { KontoSymbol } from "@/components/KontoSymbole";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
 import { meldungZeigen, Rueckmeldung, type Meldung } from "@/components/Rueckmeldung";
 
-const TEXT: Record<Rueckmeldungsart, { titel: string; senden: string; platzhalter: string }> = {
-  idee: { titel: "Idee vorschlagen", senden: "Idee senden", platzhalter: "Was wünschst du dir, und wobei würde es dir helfen?" },
-  fehler: { titel: "Fehler melden", senden: "Fehler senden", platzhalter: "Was ist passiert, und was hättest du erwartet?" },
+// Die Platzhalter lauten in iOS und Android gleich (IdeenLogik dort).
+const TEXT: Record<Rueckmeldungsart, { titel: string; senden: string; titelPlatzhalter: string; platzhalter: string }> = {
+  idee: {
+    titel: "Idee vorschlagen", senden: "Idee senden",
+    titelPlatzhalter: "Kurz, worum es geht", platzhalter: "Was wünschst du dir, und wobei würde es dir helfen?",
+  },
+  fehler: {
+    titel: "Fehler melden", senden: "Fehler senden",
+    titelPlatzhalter: "Kurz, was nicht geht", platzhalter: "Was hast du gemacht, und was ist passiert?",
+  },
 };
 
 /**
@@ -95,7 +102,7 @@ export function RueckmeldungBlatt({
                   required
                   minLength={RUECKMELDUNG_GRENZEN.titelMin}
                   maxLength={RUECKMELDUNG_GRENZEN.titelMax}
-                  placeholder="Kurz, worum es geht"
+                  placeholder={text.titelPlatzhalter}
                   autoComplete="off"
                 />
               </label>
