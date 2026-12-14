@@ -15,6 +15,11 @@
  * Kommt man ueber "Mitspielen" oder "Alle" bei den offenen Spielen, stehen
  * diese oben (PlaetzeZustand.offeneZuerst, U75). Ist die Liste leer,
  * fuehrt der Leerzustand zur Belegung - ein offenes Spiel entsteht nur dort.
+ *
+ * Ohne Umschalter (Entscheidung 13.12.2026): die Termine kommen aus dem
+ * ganzen Kreis, je Person mit ihrem Kopf (SpieleLogik.kreisTermine); die
+ * offenen Spiele aus Sicht der vorbelegten Person. Wer fuer mehr als sich
+ * selbst mitspielen kann, bekommt je Person einen Knopf ("Ich", "Kai").
  */
 
 import SwiftUI
@@ -23,6 +28,15 @@ private struct SpieleInhalt: Sendable {
     let name: MeinName?
     let meine: Abschnitt<[MeineBuchung]>
     let offen: Abschnitt<[OffenesSpiel]>
+    var ich: Ich?
+    /// Wer mitspielen kann, "Ich" zuerst; ab zwei Personen je Person ein Knopf.
+    var personen: [FuerKnopf] = []
+}
+
+/// Eine Person unter "Mitspielen": Kennung (nil fuer sich selbst) und "Ich" oder der Vorname.
+struct FuerKnopf: Equatable, Sendable {
+    let id: String?
+    let text: String
 }
 
 struct SpieleBildschirm: View {
@@ -38,7 +52,8 @@ struct SpieleBildschirm: View {
     @State private var karte: PlaetzeModell?
     @State private var jetzt = Date()
 
-    private var daten: Platzdaten { Platzdaten(sitzung.rpc) }
+    /// Ohne Kopf; fuer wen gehandelt wird, sagt jeder Aufruf selbst (Platzdaten.fuer).
+    private var daten: Platzdaten { Platzdaten(sitzung.rpcOhneWahl) }
 
     var body: some View {
         NavigationStack {
@@ -56,8 +71,10 @@ struct SpieleBildschirm: View {
                                 DeineTermine(termine: d.meine, jetzt: jetzt, erneut: erneut) { oeffneKarte($0) }
                                     .padding(.bottom, 28)
                             case .offen:
-                                OffeneSpieleListe(offen: d.offen, eigene: eigene, jetzt: jetzt, laeuft: laeuft, erneut: erneut) { o in
-                                    Task { await ausfuehren { await daten.spieleMit(o.belegungId) } }
+                                OffeneSpieleListe(
+                                    offen: d.offen, eigene: eigene, jetzt: jetzt, laeuft: laeuft, personen: d.personen, erneut: erneut
+                                ) { o, fuer in
+                                    Task { await mitspielen(o, fuer: fuer, ich: d.ich) }
                                 }
                                 .padding(.bottom, 28)
                             }
@@ -132,23 +149,61 @@ struct SpieleBildschirm: View {
 
     private func laden(_ art: Art) async {
         if art == .nachladen { aktualisiert = true }
-        inhalt = await Self.lade(daten.start)
+        inhalt = await Self.lade(daten)
         jetzt = Date()
         laedt = false
         aktualisiert = false
     }
 
-    nonisolated private static func lade(_ d: Startdaten) async -> SpieleInhalt {
-        async let name = Abschnitt.von { try await d.meinName() }
-        async let meine = Abschnitt.von { try await d.meineBuchungen() }
-        async let offen = Abschnitt.von { try await d.offeneSpiele() }
-        return await SpieleInhalt(name: name.wert ?? nil, meine: meine, offen: offen)
+    nonisolated private static func lade(_ d: Platzdaten) async -> SpieleInhalt {
+        guard let ich = try? await d.ich() else {
+            // Ohne ich() nur die eigene Sicht, wie bisher.
+            async let meine = Abschnitt.von { try await d.start.meineBuchungen() }
+            async let offen = Abschnitt.von { try await d.start.offeneSpiele() }
+            return await SpieleInhalt(name: nil, meine: meine, offen: offen)
+        }
+        let kreis = IchLogik.buchbarePersonen(ich)
+        let selbst = ich.person?.id
+        async let meine = Abschnitt.von { try await kreisTermine(d, ich: ich, kreis: kreis) }
+        async let offen = Abschnitt.von { () async throws -> [OffenesSpiel] in
+            let person = IchLogik.vorbelegtePerson(ich)
+            guard let pd = d.fuer(person?.id == selbst ? nil : person?.id, ich: ich) else { throw Meldung(text: Platzdaten.nichtErlaubt) }
+            return try await pd.start.offeneSpiele()
+        }
+        let m = await meine
+        var o = await offen
+        if let liste = o.wert { o = .wert(SpieleLogik.kreisOffene(liste, meine: m.wert ?? [])) }
+        let personen = kreis.map { FuerKnopf(id: $0.id == selbst ? nil : $0.id, text: IchLogik.fuerText(ich, $0)) }
+        return SpieleInhalt(name: ich.name, meine: m, offen: o, ich: ich, personen: personen)
+    }
+
+    /// meine_buchungen je Person des Kreises, mit ihrem Kopf; ohne Kreis nur die eigenen.
+    nonisolated private static func kreisTermine(_ d: Platzdaten, ich: Ich, kreis: [IchPerson]) async throws -> [MeineBuchung] {
+        guard !kreis.isEmpty else { return try await d.start.meineBuchungen() }
+        let je = try await withThrowingTaskGroup(of: (Int, IchPerson, [MeineBuchung]).self) { gruppe in
+            for (i, p) in kreis.enumerated() {
+                guard let pd = d.fuer(p.id == ich.person?.id ? nil : p.id, ich: ich) else { continue }
+                gruppe.addTask { (i, p, try await pd.start.meineBuchungen()) }
+            }
+            var alle: [(Int, IchPerson, [MeineBuchung])] = []
+            for try await e in gruppe { alle.append(e) }
+            return alle.sorted { $0.0 < $1.0 }.map { (person: $0.1, termine: $0.2) }
+        }
+        return SpieleLogik.kreisTermine(selbstId: ich.person?.id, je)
+    }
+
+    /// Mitspielen, fuer sich (nil) oder ein Kind.
+    private func mitspielen(_ o: OffenesSpiel, fuer: String?, ich: Ich?) async {
+        await ausfuehren {
+            guard let d = daten.fuer(fuer, ich: ich) else { return PlatzErgebnis(ok: false, meldung: Platzdaten.nichtErlaubt) }
+            return await d.spieleMit(o.belegungId, erfolg: fuer == nil ? nil : "Eingetragen. Viel Spaß!")
+        }
     }
 
     /// Laedt den Tag des Spiels und oeffnet darauf die Buchung als Karte.
     private func oeffneKarte(_ t: MeineBuchung) {
         guard let beginn = Zeit.datum(t.beginn) else { return }
-        let m = karte ?? PlaetzeModell { [sitzung] in sitzung.rpc }
+        let m = karte ?? PlaetzeModell { [sitzung] in sitzung.rpcOhneWahl }
         karte = m
         Task {
             m.datum = Zeit.berlinDay(beginn)
@@ -230,16 +285,21 @@ private struct TerminZeile: View {
                             Text("läuft").font(.subheadline).foregroundStyle(Farbe.muted)
                         } else {
                             // Gelb heisst "deins": das selbst gebuchte Spiel und das, bei dem man eingetragen ist.
-                            DeinMarker(b.binBucher == true ? "Dein Spiel" : "Du bist dabei")
+                            DeinMarker(SpieleLogik.terminMarker(b))
                         }
                     }
                     Text("\(Startseite.dayLabel(beginn: b.beginn, now: jetzt)) · \(SpieleLogik.terminTitel(b))")
                         .font(.system(size: 15))
                         .foregroundStyle(Farbe.ink2)
                     HStack(spacing: 6) {
-                        NamensKreis(art: .du, groesse: 28)
+                        // Gelb wie "Du"; beim Termin eines Kindes mit seinem Anfangsbuchstaben.
+                        NamensKreis(text: b.fuerName.map { String($0.prefix(1)) } ?? "", art: .du, groesse: 28)
                         ForEach(mit.prefix(3), id: \.self) { NamensKreis(text: SpieleLogik.initialen($0), groesse: 28) }
-                        Text(b.binBucher == true ? (mit.isEmpty ? "nur du" : "mit \(SpieleLogik.aufzaehlung(mit))") : "gebucht von \(b.bucherName ?? "")")
+                        Text(
+                            b.binBucher == true
+                                ? (mit.isEmpty ? "nur \(b.fuerName ?? "du")" : "mit \(SpieleLogik.aufzaehlung(mit))")
+                                : "gebucht von \(b.bucherName ?? "")"
+                        )
                             .font(.system(size: 15))
                             .foregroundStyle(Farbe.ink2)
                             .lineLimit(1)
@@ -269,8 +329,9 @@ private struct OffeneSpieleListe: View {
     let eigene: Set<String>
     let jetzt: Date
     let laeuft: Bool
+    let personen: [FuerKnopf]
     let erneut: Erneut
-    let mitspielen: (OffenesSpiel) -> Void
+    let mitspielen: (OffenesSpiel, String?) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -287,7 +348,7 @@ private struct OffeneSpieleListe: View {
                 ) { zustand.wechsle(zu: .belegung) }
             }
             ForEach(offen.wert ?? []) { o in
-                OffeneSpielZeile(o: o, eigene: eigene, jetzt: jetzt, laeuft: laeuft) { mitspielen(o) }
+                OffeneSpielZeile(o: o, eigene: eigene, jetzt: jetzt, laeuft: laeuft, personen: personen) { mitspielen(o, $0) }
             }
         }
     }
@@ -299,7 +360,8 @@ private struct OffeneSpielZeile: View {
     let eigene: Set<String>
     let jetzt: Date
     let laeuft: Bool
-    let mitspielen: () -> Void
+    var personen: [FuerKnopf] = []
+    let mitspielen: (_ fuer: String?) -> Void
 
     var body: some View {
         let text = SpieleLogik.offenesSpielText(o, eigene: eigene)
@@ -347,28 +409,48 @@ private struct OffeneSpielZeile: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 if o.binDabei == true {
-                    DeinMarker("Du bist dabei")
+                    DeinMarker(o.kindName.map { "\($0) ist dabei" } ?? "Du bist dabei")
                         .transition(.scale(scale: 0.8).combined(with: .opacity))
-                } else if SpieleLogik.darfMitspielen(o, eigene: eigene, jetzt: jetzt) {
-                    Button(action: mitspielen) {
-                        Text("Mitspielen")
-                            .font(.system(size: 16, weight: .bold))
-                            .foregroundStyle(Farbe.onBrand)
-                            .padding(.horizontal, 18)
-                            .frame(minHeight: 42)
-                            .background(Farbe.blue, in: Capsule())
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(laeuft)
-                    .accessibilityLabel(SpieleLogik.mitspielenLabel(o, jetzt: jetzt))
-                    .transition(.opacity)
+                } else if SpieleLogik.darfMitspielen(o, eigene: eigene, jetzt: jetzt) && personen.count <= 1 {
+                    knopf("Mitspielen", label: SpieleLogik.mitspielenLabel(o, jetzt: jetzt)) { mitspielen(personen.first?.id) }
+                        .transition(.opacity)
                 }
             }
             .animation(Bewegung.feder, value: o.binDabei)
             .sensoryFeedback(.success, trigger: o.binDabei) { alt, neu in alt != true && neu == true }
+            if o.binDabei != true && SpieleLogik.darfMitspielen(o, eigene: eigene, jetzt: jetzt) && personen.count > 1 {
+                // Mitspielen fuer: je Person ein Knopf, "Ich" zuerst (Entscheidung 13.12.2026), in eigener Zeile.
+                HStack(spacing: 8) {
+                    Text("Mitspielen für").font(.system(size: 15, weight: .semibold)).foregroundStyle(Farbe.ink2)
+                    Spacer(minLength: 4)
+                    ForEach(personen, id: \.text) { p in
+                        knopf(p.text, label: p.id == nil ? SpieleLogik.mitspielenLabel(o, jetzt: jetzt) : "\(p.text) spielt mit") {
+                            mitspielen(p.id)
+                        }
+                    }
+                }
+                .transition(.opacity)
+            }
         }
         .padding(16)
         .background(Farbe.surf, in: RoundedRectangle(cornerRadius: Entwurf.karte, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: Entwurf.karte, style: .continuous).strokeBorder(Farbe.line, lineWidth: 1))
+    }
+
+    /// Der blaue Knopf "Mitspielen" (oder mit Namen: "Ich", "Kai").
+    private func knopf(_ text: String, label: String, aktion: @escaping () -> Void) -> some View {
+        Button(action: aktion) {
+            Text(text)
+                .font(.system(size: 16, weight: .bold))
+                .foregroundStyle(Farbe.onBrand)
+                .lineLimit(1)
+                .fixedSize()
+                .padding(.horizontal, 18)
+                .frame(minHeight: 42)
+                .background(Farbe.blue, in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .disabled(laeuft)
+        .accessibilityLabel(label)
     }
 }

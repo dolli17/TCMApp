@@ -183,18 +183,20 @@ class PlaetzeModell(
         if (!still) laedt = true
         try {
             coroutineScope {
-                val p = async { quelle.plaetze() }
-                val e = async { quelle.buchungsregeln() }
-                val a = async { quelle.buchungsarten() }
-                val ba = async { quelle.blockungsarten() }
-                val v = async { quelle.verzeichnis() }
-                // Erst ich(): davon haengt ab, aus wessen Sicht der Plan geladen
-                // wird (tagesplan verlangt eine Mitgliedschaft) und wessen Kontingent zaehlt.
+                // Erst ich(): davon haengt ab, aus wessen Sicht geladen wird (Plan,
+                // Plaetze, Regeln, Arten und Verzeichnis verlangen eine Mitgliedschaft)
+                // und wessen Kontingent zaehlt.
                 val i = quelle.ich()
                 val buchbar = i?.let(IchLogik::buchbarePersonen).orEmpty()
                 val planPerson = i?.let(IchLogik::vorbelegtePerson)
                 val selbst = i?.person?.id
-                val b = async { quelle.tagesplan(tag, planPerson?.id?.takeIf { it != selbst }) }
+                val planFuer = planPerson?.id?.takeIf { it != selbst }
+                val p = async { quelle.plaetze(planFuer) }
+                val e = async { quelle.buchungsregeln(planFuer) }
+                val a = async { quelle.buchungsarten(planFuer) }
+                val ba = async { quelle.blockungsarten(planFuer) }
+                val v = async { quelle.verzeichnis(planFuer) }
+                val b = async { quelle.tagesplan(tag, planFuer) }
                 val k = buchbar.map { person -> person.id to async { quelle.kontingent(person.id.takeIf { it != selbst }) } }
                 val werte = listOf(p, b, e, a, ba, v).map { it.await() }
                 val kont = k.associate { (id, d) -> id to d.await() }

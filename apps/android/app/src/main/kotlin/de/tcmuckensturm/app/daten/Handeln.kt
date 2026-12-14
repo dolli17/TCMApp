@@ -50,8 +50,17 @@ class HandelnDataStore(private val daten: DataStore<Preferences>) : HandelnSpeic
     }
 }
 
-class Handeln(private val speicher: HandelnSpeicher? = null) {
+class Handeln(private val speicher: HandelnSpeicher? = null, ueberall: Boolean = false) {
     private val _ich = MutableStateFlow<Ich?>(null)
+
+    /**
+     * Nur bei fester Person (fest): der Kopf geht an jeden Aufruf ausser
+     * NIE_KOPF, wie im Web (supabaseFuer). Die Datenbank prueft auch bei
+     * plaetze_aktiv, buchungsregeln, belegungsarten_aktiv und verzeichnis die
+     * Mitgliedschaft; ein Elternteil ohne eigene liest sie so mit dem Kopf
+     * seines Kindes.
+     */
+    private var ueberall = ueberall
 
     /** Die letzte Antwort von ich(); null vor dem ersten Laden. */
     val ich: StateFlow<Ich?> = _ich.asStateFlow()
@@ -107,7 +116,7 @@ class Handeln(private val speicher: HandelnSpeicher? = null) {
         return when (rpc) {
             in ABRECHNUNG_RPCS -> IchLogik.abrechnungKopf(ich, _gewaehlt.value)
             in KOPF_RPCS -> IchLogik.handelnKopf(ich, _gewaehlt.value)
-            else -> emptyMap()
+            else -> if (ueberall && rpc !in NIE_KOPF) IchLogik.handelnKopf(ich, _gewaehlt.value) else emptyMap()
         }
     }
 
@@ -169,9 +178,13 @@ class Handeln(private val speicher: HandelnSpeicher? = null) {
          * faellt wie sonst auf die eigene zurueck.
          */
         suspend fun fest(ich: Ich, personId: String): Handeln = Handeln().also {
+            it.ueberall = true
             it.ichSetzen(ich)
             it.waehlen(personId)
         }
+
+        /** Nie mit Kopf, auch nicht bei fester Person: ich() und was ihn ablehnt (app-api.json, kopf.ohne). */
+        val NIE_KOPF: Set<String> = setOf("ich", "mandat_erteilen", "kinderzugang_pausieren")
 
         /**
          * Die RPCs mit "Kopf: ja" in docs/native/app-api.md (app-api.json,

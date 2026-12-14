@@ -43,12 +43,45 @@ struct HandelnUserDefaults: HandelnSpeicher, @unchecked Sendable {
 struct HandelnStand: Sendable {
     let ich: Ich?
     let gewaehlt: String?
+    /**
+     * Kopf an jedem Aufruf, nicht nur an denen aus kopfRpcs: fuer eine
+     * ausdruecklich gewaehlte Person (fest). Wie im Web, dessen Client den
+     * Kopf immer mitschickt. Noetig, weil auch plaetze_aktiv, buchungsregeln,
+     * belegungsarten_aktiv und verzeichnis die Mitgliedschaft der handelnden
+     * Person pruefen: ein Elternteil ohne Mitgliedschaft liest sie nur mit dem
+     * Kopf seines Kindes.
+     */
+    var ueberall = false
     /// Die Datenbank hat den Kopf abgelehnt: zurueck zu mir, ich() neu, Satz zeigen.
     let abgelehnt: @Sendable (String) async -> Void
+
+    init(ich: Ich?, gewaehlt: String?, ueberall: Bool = false, abgelehnt: @escaping @Sendable (String) async -> Void) {
+        self.ich = ich
+        self.gewaehlt = gewaehlt
+        self.ueberall = ueberall
+        self.abgelehnt = abgelehnt
+    }
+
+    /**
+     * Fest fuer eine Person, ohne Speicher und ohne Rueckfall auf die Wahl
+     * im Umschalter ("Buchen fuer", Entscheidung 13.12.2026). Lehnt die
+     * Datenbank den Kopf ab, bleibt nur ihr Satz: es gibt keine Wahl, die
+     * zurueckgesetzt werden muesste.
+     */
+    static func fest(_ ich: Ich, _ personId: String) -> HandelnStand {
+        HandelnStand(ich: ich, gewaehlt: personId, ueberall: true) { _ in }
+    }
+
+    /// Gehandelt wird fuer eine andere als die eigene Person (dann ein Kopf); fuer Saetze wie "Angemeldet." statt "Du bist angemeldet.".
+    var fuerAndere: Bool {
+        guard let ich else { return false }
+        return !IchLogik.handelnKopf(ich, gewaehlt).isEmpty
+    }
 
     func kopf(_ rpc: String) -> [String: String] {
         guard let ich else { return [:] }
         if Handeln.abrechnungRpcs.contains(rpc) { return IchLogik.abrechnungKopf(ich, gewaehlt) }
+        if ueberall && !Handeln.nieKopf.contains(rpc) { return IchLogik.handelnKopf(ich, gewaehlt) }
         if Handeln.kopfRpcs.contains(rpc) { return IchLogik.handelnKopf(ich, gewaehlt) }
         return [:]
     }
@@ -67,11 +100,14 @@ final class Handeln {
     private(set) var abgelehntSatz: String?
 
     @ObservationIgnored private let speicher: (any HandelnSpeicher)?
+    /// Kopf an jedem Aufruf ausser nieKopf (HandelnStand.ueberall): fuer eine Wahl in der Aktion wie „Für“ im Verein.
+    @ObservationIgnored private let ueberall: Bool
     /// Laedt ich() neu; setzt die Sitzung.
     @ObservationIgnored var ichNeuLaden: @MainActor () async -> Void = {}
 
-    init(speicher: (any HandelnSpeicher)? = nil) {
+    init(speicher: (any HandelnSpeicher)? = nil, ueberall: Bool = false) {
         self.speicher = speicher
+        self.ueberall = ueberall
     }
 
     /// Nach dem Laden von ich(): die gemerkte Wahl dazuholen.
@@ -98,7 +134,7 @@ final class Handeln {
 
     /// Die Wahl fuer einen Aufruf, ohne Hauptthread.
     var stand: HandelnStand {
-        HandelnStand(ich: ich, gewaehlt: gewaehlt) { [weak self] satz in
+        HandelnStand(ich: ich, gewaehlt: gewaehlt, ueberall: ueberall) { [weak self] satz in
             await self?.kopfAbgelehnt(satz)
         }
     }
@@ -170,6 +206,9 @@ final class Handeln {
 
     /// Kopf aus abrechnungKopf: auch fuer Personen, fuer die man zahlt.
     nonisolated static let abrechnungRpcs: Set<String> = ["mein_beitrag", "meine_forderungen"]
+
+    /// Nie mit Kopf, auch nicht bei fester Person: ich() und was ihn ablehnt (app-api.json, kopf.ohne).
+    nonisolated static let nieKopf: Set<String> = ["ich", "mandat_erteilen", "kinderzugang_pausieren"]
 
     /**
      * Ruft die App auf, stehen aber (noch) nicht in app-api.json. Alle ohne

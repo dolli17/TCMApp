@@ -30,6 +30,8 @@ class PlatzAttrappe(
     var fehler: String? = null,
     /** Mit Kind: Lucas vertritt Kai (Mitglied, "kai"), Buchen fuer ihn ohne Umschalter. */
     var familie: Boolean = false,
+    /** Ohne: Lucas ist selbst kein Mitglied, Kai ist vorbelegt. */
+    var ichMitglied: Boolean = true,
 ) : PlatzQuelle {
     companion object {
         const val TAG = "2026-10-29"
@@ -137,10 +139,13 @@ class PlatzAttrappe(
         fehler?.let { throw Meldung(it) }
     }
 
+    /** Fuer wen Plaetze, Regeln, Arten und Verzeichnis geladen wurden ("plaetze:<fuer>"). */
+    val stammFuer: MutableList<String> = java.util.Collections.synchronizedList(mutableListOf())
+
     /** Die Plaetze; mehr als vier, um das Wischen im Raster zu zeigen. */
     var plaetze = PLAETZE
 
-    override suspend fun plaetze() = plaetze.also { pruefe() }
+    override suspend fun plaetze(fuer: String?) = plaetze.also { pruefe(); stammFuer += "plaetze:$fuer" }
 
     override suspend fun tagesplan(tag: String, fuer: String?): List<TagesBelegung> {
         pruefe()
@@ -154,15 +159,15 @@ class PlatzAttrappe(
         return kontingente[fuer] ?: kontingent
     }
 
-    override suspend fun buchungsregeln() = EINSTELLUNGEN
+    override suspend fun buchungsregeln(fuer: String?) = EINSTELLUNGEN.also { stammFuer += "buchungsregeln:$fuer" }
 
-    override suspend fun buchungsarten() = ARTEN
+    override suspend fun buchungsarten(fuer: String?) = ARTEN.also { stammFuer += "buchungsarten:$fuer" }
 
-    override suspend fun blockungsarten() = BLOCKUNGSARTEN
+    override suspend fun blockungsarten(fuer: String?) = BLOCKUNGSARTEN.also { stammFuer += "blockungsarten:$fuer" }
 
-    override suspend fun verzeichnis() = VERZEICHNIS
+    override suspend fun verzeichnis(fuer: String?) = VERZEICHNIS.also { stammFuer += "verzeichnis:$fuer" }
 
-    override suspend fun ich() = testIch(platzRechte = platzrechte, weitere = if (familie) listOf(KAI) else emptyList())
+    override suspend fun ich() = testIch(platzRechte = platzrechte, mitglied = ichMitglied, weitere = if (familie) listOf(KAI) else emptyList())
 
     override fun aenderungen(tag: String): Flow<Unit> = aenderungen
 

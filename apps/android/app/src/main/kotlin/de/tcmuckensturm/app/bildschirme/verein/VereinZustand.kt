@@ -58,8 +58,11 @@ interface Reiterspeicher {
 }
 
 class VereinZustand(private val speicher: Reiterspeicher) {
-    /** „Für“ (VereinFuer): die eigene Wahl des Tabs, ohne Speicher und ohne Umschalter; vorgewaehlt man selbst. */
-    val handeln = Handeln()
+    /**
+     * „Für“ (VereinFuer): die eigene Wahl des Tabs, ohne Speicher und ohne Umschalter; vorgewaehlt man selbst.
+     * Der Kopf geht wie im Web an jeden Aufruf: auch getraenkekarte prueft die Mitgliedschaft.
+     */
+    val handeln = Handeln(ueberall = true)
 
     var reiter: VereinReiter by mutableStateOf(VereinReiter.aus(speicher.lesen()))
         private set

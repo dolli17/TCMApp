@@ -52,7 +52,7 @@ struct GetraenkeAnsicht: View {
     @State private var jetzt = Date()
     @State private var getippt = 0
 
-    private var daten: Vereinsdaten { Vereinsdaten(sitzung.rpc) }
+    private var daten: Vereinsdaten { Vereinsdaten(zustand.rpc(sitzung)) }
 
     var body: some View {
         let buchungen = inhalt?.buchungen ?? []
@@ -60,8 +60,8 @@ struct GetraenkeAnsicht: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 VereinKopf().padding(.bottom, 22)
-                if sitzung.handeltAlsMitglied == false {
-                    // Getraenke ueber die App nur fuer Mitglieder (wie Android und Web).
+                if sitzung.handeln.ich.map({ IchLogik.buchbarePersonen($0).isEmpty }) == true {
+                    // Getraenke ueber die App nur fuer Mitglieder: man selbst oder ein vertretenes Kind („Für“, wie Android und Web).
                     NurFuerMitglieder(text: NurMitglieder.getraenke)
                 } else {
                 if let fehler {
@@ -336,13 +336,14 @@ struct GetraenkeAnsicht: View {
 private struct Monatszeile: View {
     let buchungen: [EigenesGetraenk]
     let jetzt: Date
+    @Environment(\.fuerName) private var fuerName
 
     var body: some View {
         let summe = Geld.formatCents(Startseite.sumOpenDrinks(buchungen))
         let aktive = buchungen.filter { $0.storniertAm == nil }.count
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("Dein Monat")
+                Text(VereinLogik.monatTitel(fuerName))
                     .font(.system(size: 13, weight: .bold))
                     .tracking(0.6)
                     .textCase(.uppercase)
@@ -366,7 +367,7 @@ private struct Monatszeile: View {
         .shadow(color: Farbe.blue.opacity(0.25), radius: 10, y: 6)
         .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("Summe diesen Monat: \(summe), \(VereinLogik.entnahmenText(aktive))")
+        .accessibilityLabel("\(fuerName.map { "Summe von \($0)" } ?? "Summe") diesen Monat: \(summe), \(VereinLogik.entnahmenText(aktive))")
         .accessibilityAddTraits(.isButton)
     }
 }
@@ -474,6 +475,7 @@ private struct Korbleiste: View {
     let betrag: Int
     let laeuft: Bool
     let aktion: () -> Void
+    @Environment(\.fuerName) private var fuerName
 
     var body: some View {
         // Die eine Hauptaktion des Screens als blaue Leiste: Anzahl, "Jetzt eintragen", Summe, Pfeil.
@@ -485,7 +487,7 @@ private struct Korbleiste: View {
                     .rollendeZahl(stueck)
                     .frame(minWidth: 32, minHeight: 32)
                     .background(Farbe.onBrand.opacity(0.2), in: Circle())
-                Text(laeuft ? "Wird eingetragen …" : "Jetzt eintragen")
+                Text(laeuft ? "Wird eingetragen …" : VereinLogik.eintragenText(fuerName))
                     .font(.headline)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Text(Geld.formatCents(betrag))
