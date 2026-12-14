@@ -49,7 +49,7 @@ export const PROTOKOLL_BEREICHE: Record<ProtokollBereich, { titel: string; tabel
       "getraenke", "getraenkepreise", "entnahmen", "kiosk_geraete", "merkmalsarten",
     ],
   },
-  system: { titel: "System", tabellen: ["einstellungen", "rechtstexte", "benachrichtigungsarten"] },
+  system: { titel: "System", tabellen: ["einstellungen", "rechtstexte", "benachrichtigungsarten", "rueckmeldungen"] },
 };
 
 /**
@@ -58,7 +58,7 @@ export const PROTOKOLL_BEREICHE: Record<ProtokollBereich, { titel: string; tabel
  */
 export const OHNE_PROTOKOLL: readonly string[] = [
   "abrechnungsmonate", "arbeitsdienst_abrechnungen", "benachrichtigungen", "lastschrift_posten",
-  "merkmalsoptionen", "mitspieler", "protokoll", "push_geraete",
+  "merkmalsoptionen", "mitspieler", "protokoll", "push_geraete", "rueckmeldung_stimmen",
 ];
 
 export function protokollBereich(tabelle: string): ProtokollBereich | null {
@@ -245,6 +245,8 @@ function gegenstand(tabelle: string, k: Werte, namen: Namen): string {
       return verbinde("Kiosk-Gerät", zitat(text(k.name)));
     case "benachrichtigungsarten":
       return verbinde("Benachrichtigungsart", zitat(text(k.bezeichnung) || text(k.art)));
+    case "rueckmeldungen":
+      return verbinde(k.art === "fehler" ? "Fehler" : "Idee", zitat(text(k.titel)));
     default:
       return verbinde("Eintrag in", tabelle);
   }
@@ -278,6 +280,9 @@ function verb(tabelle: string, aktion: string, a: Werte): string {
       break;
     case "vertretungen":
       if (hat("beendet_am") && neu("beendet_am")) return "beendet";
+      break;
+    case "rueckmeldungen":
+      if (hat("entfernt_am") && neu("entfernt_am")) return "entfernt";
       break;
     case "rueckgaben":
       if (hat("aufloesung") && neu("aufloesung")) {

@@ -140,9 +140,16 @@
 --                                         Mandat auf Papier ist widerrufen;
 --                                         ein neues gibt es nicht
 --
+-- Ideen & Fehler (TCM-100) ergänzt:
+--
+--   drei Ideen                            von Anna (4 Stimmen), Bernd (2) und
+--                                         Clara (1), je mit der eigenen Stimme
+--   ein Fehler                            von Anna, aus der iOS-App
+--
 -- Die Ids sind fest, damit Tests von Hand und Aufrufe über die lokale API sie
 -- kennen: Personen 00000000-0000-4000-a000-0000000000xx, Anmeldungen
--- 00000000-0000-4000-b000-0000000000xx, Getränke 00000000-0000-4000-e000-0000000000xx.
+-- 00000000-0000-4000-b000-0000000000xx, Getränke 00000000-0000-4000-e000-0000000000xx,
+-- Ideen und Fehler 00000000-0000-4000-f000-0000000000xx.
 -- ===========================================================================
 
 -- ---------------------------------------------------------------------------
@@ -850,3 +857,32 @@ insert into public.benachrichtigungen (empfaenger_id, art, titel, text, gelesen_
   ('00000000-0000-4000-a000-000000000004', 'veranstaltung_neu', 'Neue Veranstaltung: Sommerfest',
    'Das Sommerfest findet in 30 Tagen statt. Anmelden kannst du dich in der App.',
    null, now() - interval '1 hour', now() - interval '1 hour', now() - interval '1 hour');
+
+-- ---------------------------------------------------------------------------
+-- Ideen & Fehler (TCM-100)
+-- ---------------------------------------------------------------------------
+insert into public.rueckmeldungen (id, art, person_id, titel, beschreibung, plattform, app_version, angelegt_am) values
+  ('00000000-0000-4000-f000-000000000001', 'idee', '00000000-0000-4000-a000-000000000004',
+   'Buchungen in den Kalender des Telefons übernehmen',
+   'Nach dem Buchen ein Knopf, der den Termin in den Kalender legt, mit Platz und Mitspielern.',
+   'ios', '1.0.0', now() - interval '12 days'),
+  ('00000000-0000-4000-f000-000000000002', 'idee', '00000000-0000-4000-a000-000000000005',
+   'Rangliste für die Vereinsmeisterschaft',
+   null, 'web', null, now() - interval '5 days'),
+  ('00000000-0000-4000-f000-000000000003', 'idee', '00000000-0000-4000-a000-000000000006',
+   'Erinnerung einen Tag vor dem Arbeitseinsatz',
+   'Eine Nachricht am Vortag, damit niemand den Termin vergisst.',
+   'android', '1.0.0', now() - interval '1 day'),
+  ('00000000-0000-4000-f000-000000000004', 'fehler', '00000000-0000-4000-a000-000000000004',
+   'Summe der Getränke stimmt nach dem Zurücknehmen nicht',
+   'Nach dem Zurücknehmen einer Buchung zeigt die Summe oben noch den alten Betrag, bis ich die Seite neu lade.',
+   'ios', '1.0.0', now() - interval '2 days');
+
+insert into public.rueckmeldung_stimmen (rueckmeldung_id, person_id, angelegt_am) values
+  ('00000000-0000-4000-f000-000000000001', '00000000-0000-4000-a000-000000000004', now() - interval '12 days'),
+  ('00000000-0000-4000-f000-000000000001', '00000000-0000-4000-a000-000000000005', now() - interval '10 days'),
+  ('00000000-0000-4000-f000-000000000001', '00000000-0000-4000-a000-000000000006', now() - interval '8 days'),
+  ('00000000-0000-4000-f000-000000000001', '00000000-0000-4000-a000-000000000001', now() - interval '3 days'),
+  ('00000000-0000-4000-f000-000000000002', '00000000-0000-4000-a000-000000000005', now() - interval '5 days'),
+  ('00000000-0000-4000-f000-000000000002', '00000000-0000-4000-a000-000000000004', now() - interval '4 days'),
+  ('00000000-0000-4000-f000-000000000003', '00000000-0000-4000-a000-000000000006', now() - interval '1 day');

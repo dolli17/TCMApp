@@ -1,8 +1,8 @@
 # API-Vertrag der App
 
-Stand: 10.12.2026, neues Datenmodell (Umbau Phase 2). Quelle der Liste: die frühere Expo-App in `apps/mobile` (bis Commit 9097399 in der Git-Historie), je alte RPC der neue Name nach `docs/umbau/funktionen.md`.
+Stand: 14.12.2026, neues Datenmodell (Umbau Phase 2). Quelle der Liste: die frühere Expo-App in `apps/mobile` (bis Commit 9097399 in der Git-Historie), je alte RPC der neue Name nach `docs/umbau/funktionen.md`.
 
-Hier steht, was die Apps mit Supabase sprechen: 58 RPCs, 6 RPCs als Ersatz der früheren Tabellenzugriffe, der Kopf `x-tcm-person`, die Edge Function `member-login` (Aktion `kind_einladen`), ein Realtime-Kanal und die Auth-Aufrufe. Direkt auf Tabellen greifen die Apps nicht zu. Fahrplan: [`native-apps.md`](../native-apps.md).
+Hier steht, was die Apps mit Supabase sprechen: 62 RPCs, 6 RPCs als Ersatz der früheren Tabellenzugriffe, der Kopf `x-tcm-person`, die Edge Function `member-login` (Aktion `kind_einladen`), ein Realtime-Kanal und die Auth-Aufrufe. Direkt auf Tabellen greifen die Apps nicht zu. Fahrplan: [`native-apps.md`](../native-apps.md).
 
 **Maschinenlesbar:** [`app-api.json`](app-api.json). Sie enthält Parameter und Rückgaben jeder RPC und die Werte der Enums. Erzeugt wird sie aus `packages/core/src/database.types.ts` mit `pnpm --filter @tcm/core build:app-api`. Der Test `packages/core/src/app-api.test.ts` prüft, dass sie aktuell ist. Braucht eine App eine neue RPC, kommt sie von Hand in `packages/core/scripts/app-api.ts`.
 
@@ -154,6 +154,15 @@ Die Spalte „Auch in“ nennt weitere Bereiche der App, „Kopf“ sagt, ob `x-
 | `serien_uebersicht` | – | Liste `{art_name, beginn, ende, gueltig_ab, gueltig_bis, id, kuenftige, platz_name, titel, wochentag}` | – | – |  |
 | `serientermin_absagen` | `p_grund?`, `p_id` | – | – | – |  |
 
+### Ideen & Fehler
+
+Seit TCM-100. Es handelt immer die angemeldete Person, der Kopf wirkt nicht (für Kinder wird nicht abgestimmt). Jede Person mit Zugang darf, auch ohne Mitgliedschaft und auch Minderjährige; das Thekengerät nicht („An der Theke geht das nicht.“, `42501`). Ohne Anmeldung und ohne Zugang (gesperrt, pausiert): „Bitte melde dich an.“ (`42501`). Die Liste und das Entfernen für die Verwaltung (`rueckmeldungen_uebersicht`, `rueckmeldung_entfernen`) gehören nicht zum Vertrag der Apps.
+
+| RPC | Parameter | Rückgabe | Auch in | Kopf | Hinweise |
+|---|---|---|---|---|---|
+| `ideen` | `p_sortierung?` | Liste `{angelegt_am, beschreibung, id, ist_eigene, meine_stimme, stimmen, titel}` | – | wirkt nicht | Alle Ideen ohne Namen und ohne Fehler, ohne Entferntes. `p_sortierung`: `beliebt` (Vorgabe; meiste Stimmen zuerst, bei Gleichstand die neuere) oder `neu` (neueste zuerst); sonst „Diese Sortierung gibt es nicht.“ (`22023`). `ist_eigene` trägt die Marke „Deine Idee“. `beschreibung` ist leer (`null`), wenn es keine gibt; die Apps machen das Feld optional. |
+| `idee_stimme_setzen` | `p_id`, `p_dafuer` | `number` | – | wirkt nicht | Setzt (`true`) oder nimmt (`false`) die eigene Stimme zurück und liefert die neue Zahl der Stimmen. Doppelt setzen zählt einmal. Fehler: „Diese Idee gibt es nicht.“ (`P0002`, auch für Fehler und Entferntes), „Bitte gib an, ob du dafür stimmst.“ (`22023`). |
+| `rueckmeldung_anlegen` | `p_art`, `p_titel`, `p_beschreibung?`, `p_plattform?`, `p_version?` | `string` (Kennung) | – | wirkt nicht | `p_art`: `idee` oder `fehler`. Die Apps schicken `p_plattform` (`ios`, `android`) und die Version der App (`p_version`, höchstens 30 Zeichen). Eine Idee hat sofort die Stimme der Person; einen Fehler liest danach nur die Verwaltung. Fehler (`22023`): „Der Titel braucht mindestens 3 Zeichen.“, „Der Titel darf höchstens 120 Zeichen lang sein.“, „Die Beschreibung darf höchstens 2000 Zeichen lang sein.“, „Diese Plattform kennt die App nicht.“, „Die Version darf höchstens 30 Zeichen lang sein.“, „Bitte wähle, ob es eine Idee oder ein Fehler ist.“; nach 5 Meldungen in 24 Stunden (`23514`): „Du hast in den letzten 24 Stunden schon 5 Ideen oder Fehler gemeldet. Bitte versuche es später noch einmal.“ |
 
 ## Ersatz der früheren Tabellenzugriffe
 

@@ -90,7 +90,9 @@ begin
       'mitgliedschaft_anlegen', 'kinderzugang_pausieren', 'forderungen_summen', 'zugang_versand_gescheitert',
       'sperrungen_uebersicht', 'belegungsarten_uebersicht', 'arbeitsstunden_verwaltung',
       -- Schlusspaket (Teil 23)
-      'personen_anzahl'
+      'personen_anzahl',
+      -- Ideen & Fehler (TCM-100)
+      'rueckmeldung_anlegen', 'ideen', 'idee_stimme_setzen', 'rueckmeldungen_uebersicht', 'rueckmeldung_entfernen'
     ]) n),
     'authenticated ruft genau die RPCs für Person und Verwaltung auf (Pakete 1 bis 8)');
 

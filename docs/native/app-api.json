@@ -197,6 +197,41 @@
         "Getränke"
       ]
     },
+    "idee_stimme_setzen": {
+      "args": {
+        "objekt": {
+          "p_dafuer": "boolean",
+          "p_id": "string"
+        }
+      },
+      "returns": "number",
+      "genutztIn": [
+        "Ideen & Fehler"
+      ]
+    },
+    "ideen": {
+      "args": {
+        "objekt": {
+          "p_sortierung?": "string"
+        }
+      },
+      "returns": {
+        "liste": {
+          "objekt": {
+            "angelegt_am": "string",
+            "beschreibung": "string",
+            "id": "string",
+            "ist_eigene": "boolean",
+            "meine_stimme": "boolean",
+            "stimmen": "number",
+            "titel": "string"
+          }
+        }
+      },
+      "genutztIn": [
+        "Ideen & Fehler"
+      ]
+    },
     "kinderzugang_pausieren": {
       "args": {
         "objekt": {
@@ -691,6 +726,21 @@
       "returns": "undefined",
       "genutztIn": [
         "Onboarding"
+      ]
+    },
+    "rueckmeldung_anlegen": {
+      "args": {
+        "objekt": {
+          "p_art": "enum:rueckmeldungsart",
+          "p_beschreibung?": "string",
+          "p_plattform?": "string",
+          "p_titel": "string",
+          "p_version?": "string"
+        }
+      },
+      "returns": "string",
+      "genutztIn": [
+        "Ideen & Fehler"
       ]
     },
     "serie_aendern": {
@@ -1225,6 +1275,10 @@
     "rechtstext_kreis": [
       "alle",
       "mitglieder"
+    ],
+    "rueckmeldungsart": [
+      "idee",
+      "fehler"
     ],
     "veranstaltungsart": [
       "fest",
