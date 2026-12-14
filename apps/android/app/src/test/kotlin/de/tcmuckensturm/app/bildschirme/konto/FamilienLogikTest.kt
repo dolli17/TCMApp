@@ -27,4 +27,13 @@ class FamilienLogikTest {
             eintraege,
         )
     }
+
+    /** Oben auf der Seite: „Abrechnung von Pia“ fuer eine Person, fuer die man nur zahlt (wie iOS und Web). */
+    @Test
+    fun seitenTitelNenntDieBezahltePerson() {
+        val (k, p) = FamilienLogik.eintraege(testIch(weitere = listOf(kai, pia)))
+        assertEquals("Abrechnung von Pia", FamilienLogik.abrechnungTitel(p))
+        assertEquals("Abrechnung", FamilienLogik.abrechnungTitel(k))
+        assertEquals("Abrechnung", FamilienLogik.abrechnungTitel(null))
+    }
 }

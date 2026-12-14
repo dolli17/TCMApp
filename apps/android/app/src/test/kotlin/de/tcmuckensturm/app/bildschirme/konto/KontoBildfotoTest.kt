@@ -201,6 +201,7 @@ class KontoBildfotoTest {
         kopf: @Composable () -> Unit = {},
         familie: List<FamilienEintrag> = emptyList(),
         eigenes: Boolean = true,
+        abrechnungTitel: String = "Abrechnung",
     ) =
         KontoAnsicht(
             zustand = KontoZustand(inhalt = inhalt, laedt = false),
@@ -220,6 +221,7 @@ class KontoBildfotoTest {
             kopf = kopf,
             familie = familie,
             eigenes = eigenes,
+            abrechnungTitel = abrechnungTitel,
         )
 
     @Composable
@@ -541,6 +543,18 @@ class KontoBildfotoTest {
         compose.onNodeWithText("Ben Meier").performScrollTo().performClick()
         assertEquals(listOf("ben"), geoeffnet)
         compose.onNodeWithText("Nur Abrechnung", substring = true).assertExists()
+    }
+
+    /** Lena, fuer die man nur zahlt: die Seite heisst „Abrechnung von Lena“. */
+    @Test
+    fun familieNurAbrechnungNenntDiePerson() {
+        val lena = KontoBeispiel.familie.first { it.nurAbrechnung }
+        compose.setContent {
+            TcmTheme(dunkel = false) {
+                Seite(KontoBeispiel.benAbrechnung, seite = KontoSeite.ABRECHNUNG, eigenes = false, abrechnungTitel = FamilienLogik.abrechnungTitel(lena))
+            }
+        }
+        compose.onNodeWithText("Abrechnung von Lena").assertExists()
     }
 
     // ---- Nur fuer Mitglieder: Buchen und Getraenke ----

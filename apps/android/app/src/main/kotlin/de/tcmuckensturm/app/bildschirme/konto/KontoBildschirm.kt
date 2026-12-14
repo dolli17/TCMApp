@@ -392,6 +392,9 @@ fun KontoBildschirm(
                     kopf = { if (familie != null) ZurueckZeile("Mein Konto", wege.zurueck) },
                     familie = if (familie == null) FamilienLogik.eintraege(sitzung.handeln.ich.collectAsStateWithLifecycle().value) else emptyList(),
                     eigenes = familie == null,
+                    abrechnungTitel = FamilienLogik.abrechnungTitel(
+                        familie?.let { id -> FamilienLogik.eintraege(sitzung.handeln.ich.collectAsStateWithLifecycle().value).firstOrNull { it.id == id } },
+                    ),
                     mitglied = handeln.handelndePerson?.mitglied ?: true,
                     zugangPausieren = modell::zugangPausieren,
                 )
@@ -457,6 +460,8 @@ fun KontoAnsicht(
     familie: List<FamilienEintrag> = emptyList(),
     /** Das eigene Konto: nur hier „Abmelden“. */
     eigenes: Boolean = true,
+    /** Der grosse Titel der Abrechnung (FamilienLogik.abrechnungTitel). */
+    abrechnungTitel: String = "Abrechnung",
     /** Mitglied: unten "Mitgliedschaft kündigen", sonst "Konto löschen". */
     mitglied: Boolean = true,
     /** Schalter "Zugang pausieren" fuer das gewaehlte Kind. */
@@ -526,7 +531,7 @@ fun KontoAnsicht(
                     }
                 }
                 KontoSeite.EINSTELLUNGEN -> Einstellungen(d, erscheinungsbild, oeffnen, erscheinungsbildWaehlen, push)
-                KontoSeite.ABRECHNUNG -> if (d == null) Ladekreis() else Abrechnung(d.forderungen, d.getraenke, nochmal, jetzt, KontoLogik.sepaText(d.abrechnungAndere, d.mandat, d.beitrag), KontoLogik.abrechnungFuss(d.abrechnungAndere, d.mandat))
+                KontoSeite.ABRECHNUNG -> if (d == null) Ladekreis() else Abrechnung(d.forderungen, d.getraenke, nochmal, jetzt, KontoLogik.sepaText(d.abrechnungAndere, d.mandat, d.beitrag), KontoLogik.abrechnungFuss(d.abrechnungAndere, d.mandat), abrechnungTitel)
                 KontoSeite.FORMULAR -> {}
             }
         }
@@ -894,6 +899,7 @@ private fun Abrechnung(
     sepa: String? = null,
     /** Der Satz unter den Posten (KontoLogik.abrechnungFuss). */
     fuss: String,
+    titel: String = "Abrechnung",
 ) {
     val f = TcmTheme.farben
     val fehler = forderungen.fehler ?: getraenke.fehler
@@ -907,7 +913,7 @@ private fun Abrechnung(
     val posten = KontoLogik.posten(offen, laufend)
 
     Text(
-        "Abrechnung",
+        titel,
         style = Entwurf.schrift(36.sp, FontWeight.ExtraBold, (-0.8).sp),
         color = f.ink,
         modifier = Modifier.padding(horizontal = 4.dp).semantics { heading() },
