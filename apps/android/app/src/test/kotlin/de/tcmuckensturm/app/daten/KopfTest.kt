@@ -1,6 +1,9 @@
 package de.tcmuckensturm.app.daten
 
+import de.tcmuckensturm.kern.IchLogik
+import de.tcmuckensturm.kern.IchPerson
 import java.io.File
+import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -76,5 +79,22 @@ class KopfTest {
             assertTrue("$rpc darf keinen Kopf bekommen", rpc !in wirkt)
             assertTrue(rpc !in Handeln.KOPF_RPCS + Handeln.ABRECHNUNG_RPCS)
         }
+    }
+
+    /**
+     * Bei fester Person (Buchen fuer) geht der Kopf wie im Web an jeden Aufruf,
+     * auch an plaetze_aktiv und verzeichnis, die die Mitgliedschaft pruefen;
+     * nie an ich() und an die, die ihn ablehnen.
+     */
+    @Test
+    fun festeSchicktDenKopfUeberall() = runTest {
+        val kai = IchPerson("kai", "Kai", "Beispiel", minderjaehrig = true, mitglied = true, art = "vertretung")
+        val h = Handeln.fest(testIch(mitglied = false, weitere = listOf(kai)), "kai")
+        for (rpc in listOf("plaetze_aktiv", "buchungsregeln", "belegungsarten_aktiv", "verzeichnis", "tagesplan")) {
+            assertEquals(rpc, "kai", h.kopf(rpc)[IchLogik.HANDELN_KOPF])
+        }
+        for (rpc in Handeln.NIE_KOPF) assertEquals(rpc, emptyMap<String, String>(), h.kopf(rpc))
+        // Ohne feste Person bleibt es beim Vertrag.
+        assertEquals(emptyMap<String, String>(), Handeln.OHNE.kopf("plaetze_aktiv"))
     }
 }

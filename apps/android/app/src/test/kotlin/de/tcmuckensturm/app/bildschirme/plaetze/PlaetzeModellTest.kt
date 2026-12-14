@@ -243,6 +243,21 @@ class PlaetzeModellTest {
         assertEquals("Kai", m.fuerText(m.personen[1]))
     }
 
+    /** Lucas ist kein Mitglied: alles, was die Mitgliedschaft prueft, laedt aus Kais Sicht. */
+    @Test
+    fun elternteilOhneMitgliedschaftLaedtAusSichtDesKindes() = runTest {
+        val q = familie().also { it.ichMitglied = false }
+        val m = geladen(q)
+        assertNull(m.ladeFehler)
+        assertEquals(listOf("kai"), m.personen.map { it.id })
+        assertEquals("kai", m.planPersonId)
+        assertEquals(listOf<String?>("kai"), q.tagesplanFuer)
+        assertEquals(
+            setOf("plaetze:kai", "buchungsregeln:kai", "buchungsarten:kai", "blockungsarten:kai", "verzeichnis:kai"),
+            q.stammFuer.toSet(),
+        )
+    }
+
     @Test
     fun spieleDesKindesErscheinenWieEigeneMitNamen() = runTest {
         val m = geladen(familie())

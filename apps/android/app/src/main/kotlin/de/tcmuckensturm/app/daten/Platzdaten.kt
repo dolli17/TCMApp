@@ -100,20 +100,25 @@ data class PlatzErgebnis(val ok: Boolean, val meldung: String, val kollisionen: 
  * Bildschirmfotos nehmen eine Attrappe mit Beispieldaten, ohne Netz.
  */
 interface PlatzQuelle {
-    suspend fun plaetze(): List<AktiverPlatz>
+    /**
+     * Plaetze, Regeln, Arten und Verzeichnis gesehen von `fuer` (ohne Angabe: man
+     * selbst). Die Datenbank prueft dort die Mitgliedschaft; ein Elternteil ohne
+     * eigene liest sie mit dem Kopf seines Kindes.
+     */
+    suspend fun plaetze(fuer: String? = null): List<AktiverPlatz>
 
     /** Belegungen eines Berliner Tages ("2026-10-29"), gesehen von `fuer` (ohne Angabe: man selbst). */
     suspend fun tagesplan(tag: String, fuer: String? = null): List<TagesBelegung>
 
     suspend fun kontingent(fuer: String? = null): Kontingent
 
-    suspend fun buchungsregeln(): Buchungsregeln?
+    suspend fun buchungsregeln(fuer: String? = null): Buchungsregeln?
 
-    suspend fun buchungsarten(): List<Buchungsart>
+    suspend fun buchungsarten(fuer: String? = null): List<Buchungsart>
 
-    suspend fun blockungsarten(): List<Buchungsart>
+    suspend fun blockungsarten(fuer: String? = null): List<Buchungsart>
 
-    suspend fun verzeichnis(): List<Mitglied>
+    suspend fun verzeichnis(fuer: String? = null): List<Mitglied>
 
     suspend fun ich(): Ich?
 
@@ -245,12 +250,13 @@ class Platzdaten(private val client: SupabaseClient, private val sitzung: Handel
         }
     }
 
-    override suspend fun plaetze(): List<AktiverPlatz> = start.plaetze()
+    /** Startdaten fuer `fuer`; eine Person, fuer die man nicht handeln darf, bekommt keinen Aufruf. */
+    private suspend fun startFuer(fuer: String?): Startdaten =
+        if (fuer == null) start else Startdaten(client, handelnFuer(fuer) ?: throw Meldung(NICHT_ERLAUBT))
 
-    override suspend fun tagesplan(tag: String, fuer: String?): List<TagesBelegung> {
-        val h = handelnFuer(fuer) ?: throw Meldung(NICHT_ERLAUBT)
-        return Startdaten(client, h).tagesplan(tag)
-    }
+    override suspend fun plaetze(fuer: String?): List<AktiverPlatz> = startFuer(fuer).plaetze()
+
+    override suspend fun tagesplan(tag: String, fuer: String?): List<TagesBelegung> = startFuer(fuer).tagesplan(tag)
 
     /** Ohne Zeile gilt {0, 0}, also unbegrenzt. */
     override suspend fun kontingent(fuer: String?): Kontingent {
@@ -258,16 +264,17 @@ class Platzdaten(private val client: SupabaseClient, private val sitzung: Handel
         return r.ersteZeile("mein_kontingent") ?: Kontingent.LEER
     }
 
-    override suspend fun buchungsregeln(): Buchungsregeln? = start.buchungsregeln()
+    override suspend fun buchungsregeln(fuer: String?): Buchungsregeln? = startFuer(fuer).buchungsregeln()
 
-    override suspend fun buchungsarten(): List<Buchungsart> = start.buchungsarten()
+    override suspend fun buchungsarten(fuer: String?): List<Buchungsart> = startFuer(fuer).buchungsarten()
 
     /** Die Kategorien einer Sperrung, die erste ist die Vorgabe. */
-    override suspend fun blockungsarten(): List<Buchungsart> =
-        rpc.liste("belegungsarten_aktiv", buildJsonObject { put("p_sorte", "sperrung") })
+    override suspend fun blockungsarten(fuer: String?): List<Buchungsart> =
+        (rpcFuer(fuer) ?: throw Meldung(NICHT_ERLAUBT)).liste("belegungsarten_aktiv", buildJsonObject { put("p_sorte", "sperrung") })
 
     /** Alle Personen fuer die Mitspielersuche - gesucht wird in der App. */
-    override suspend fun verzeichnis(): List<Mitglied> = rpc.liste("verzeichnis")
+    override suspend fun verzeichnis(fuer: String?): List<Mitglied> =
+        (rpcFuer(fuer) ?: throw Meldung(NICHT_ERLAUBT)).liste("verzeichnis")
 
     /** Person und Platzrechte aus ich(). */
     override suspend fun ich(): Ich? = Zugangsdaten(client).ich().also { if (it != null) letztesIch = it }
