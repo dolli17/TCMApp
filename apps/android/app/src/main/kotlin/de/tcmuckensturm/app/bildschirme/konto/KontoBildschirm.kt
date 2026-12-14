@@ -353,12 +353,7 @@ fun KontoBildschirm(
     // Auf jeder Seite, auch den Unterseiten. Mit Inhalt laedt das still nach.
     LaunchedEffect(Unit) { modell.erscheinen() }
     // "Gespeichert." zeigt die Seite unter dem Formular, nicht das Formular selbst.
-    LaunchedEffect(meldung, seite) {
-        val text = meldung ?: return@LaunchedEffect
-        if (seite == KontoSeite.FORMULAR) return@LaunchedEffect
-        modell.gemeldet()
-        snackbar.showSnackbar(text)
-    }
+    MeldungZeigen(meldung, aktiv = seite != KontoSeite.FORMULAR, snackbar = snackbar, gemeldet = modell::gemeldet)
 
     Box(Modifier.fillMaxSize().background(TcmTheme.farben.bg)) {
         if (seite == KontoSeite.FORMULAR && formular != null) {
@@ -767,6 +762,26 @@ private fun Familie(eintraege: List<FamilienEintrag>, zu: (FamilienEintrag) -> U
                 SymbolZeile(Symbol.person, e.name, neben = if (e.nurAbrechnung) "Nur Abrechnung" else null) { zu(e) }
             }
         }
+    }
+}
+
+// ---- Meldung -----------------------------------------------------------------
+
+/**
+ * Zeigt eine Meldung des Modells ("Gespeichert.", "Danke, dein Fehler …") als
+ * Kapsel unten, sobald die Seite [aktiv] ist. Abgehakt wird vor dem Zeigen,
+ * damit dieselbe Meldung nicht zweimal kommt. Gezeigt wird deshalb im eigenen
+ * Scope: Das Abhaken leert den Schluessel des Effekts, und der Effekt braeche
+ * seine eigene Snackbar sofort wieder ab (im Emulator gefunden, TCM-103).
+ */
+@Composable
+internal fun MeldungZeigen(meldung: String?, aktiv: Boolean, snackbar: SnackbarHostState, gemeldet: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(meldung, aktiv) {
+        val text = meldung ?: return@LaunchedEffect
+        if (!aktiv) return@LaunchedEffect
+        gemeldet()
+        scope.launch { snackbar.showSnackbar(text) }
     }
 }
 

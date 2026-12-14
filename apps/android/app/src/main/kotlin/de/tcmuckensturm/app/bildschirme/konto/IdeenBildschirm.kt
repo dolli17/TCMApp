@@ -21,7 +21,10 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -245,11 +248,13 @@ fun HerzKapsel(an: Boolean, stimmen: Int, unterwegs: Boolean = false, umschalten
         }
     }
     val beschreibung = IdeenLogik.herzBeschreibung(an, stimmen)
+    // Tippflaeche 48 dp, die Welle aber nur auf der sichtbaren Kapsel (38 dp):
+    // im Emulator stand sie sonst oben und unten ueber die Kapsel hinaus.
+    val quelle = remember { MutableInteractionSource() }
     Box(
         Modifier
             .heightIn(min = 48.dp)
-            .clip(CircleShape)
-            .toggleable(value = an, enabled = !unterwegs, role = Role.Checkbox) {
+            .toggleable(value = an, interactionSource = quelle, indication = null, enabled = !unterwegs, role = Role.Checkbox) {
                 gegeben = it
                 if (it) haptik.performHapticFeedback(HapticFeedbackType.ToggleOn)
                 tipp++
@@ -264,7 +269,9 @@ fun HerzKapsel(an: Boolean, stimmen: Int, unterwegs: Boolean = false, umschalten
         Row(
             Modifier
                 .heightIn(min = 38.dp)
-                .background(if (an) f.blueSoft else f.chip, CircleShape)
+                .clip(CircleShape)
+                .background(if (an) f.blueSoft else f.chip)
+                .indication(quelle, LocalIndication.current)
                 .padding(start = 12.dp, end = 15.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(7.dp),
