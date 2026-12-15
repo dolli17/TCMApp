@@ -33,6 +33,11 @@ rm -rf "$aus"
 mkdir -p "$aus"
 
 cd "$hier"
+
+# Erst die Tests im optimierten Build: Build 27 stuerzte beim Oeffnen des Kontos
+# ab, waehrend die Tests im Debug-Build gruen waren (TCM-107).
+scripts/test-optimiert.sh
+
 xcodegen generate --quiet
 
 auth=(
