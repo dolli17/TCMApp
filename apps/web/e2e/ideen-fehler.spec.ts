@@ -26,6 +26,11 @@ function karte(page: Page, titel: string) {
   return page.locator(".idee-karte").filter({ has: page.getByRole("heading", { name: titel, exact: true }) });
 }
 
+/** Die Antwort der nächsten Server Action; die Kapsel zeigt die Stimme schon vorher. */
+function stimmeGespeichert(page: Page) {
+  return page.waitForResponse((r) => r.request().method() === "POST" && !!r.request().headers()["next-action"]);
+}
+
 test.describe("Ideen & Fehler", () => {
   test.beforeAll(async () => {
     aufraeumen();
@@ -77,17 +82,21 @@ test.describe("Ideen & Fehler", () => {
     await expect(herz).toHaveAttribute("aria-pressed", "false");
     await expect(herz).toHaveAccessibleName(`Herz für „${FREMDE_IDEE}“, 1 Herz`);
 
+    let antwort = stimmeGespeichert(page);
     await herz.click();
     await expect(herz).toHaveAttribute("aria-pressed", "true");
     await expect(herz).toHaveAccessibleName(`Herz für „${FREMDE_IDEE}“, 2 Herzen`);
     // Steht auch nach dem Neuladen
+    await antwort;
     await page.reload();
     await expect(herz).toHaveAttribute("aria-pressed", "true");
     await expect(herz).toHaveText("2");
 
+    antwort = stimmeGespeichert(page);
     await herz.click();
     await expect(herz).toHaveAttribute("aria-pressed", "false");
     await expect(herz).toHaveAccessibleName(`Herz für „${FREMDE_IDEE}“, 1 Herz`);
+    await antwort;
     await page.reload();
     await expect(herz).toHaveAttribute("aria-pressed", "false");
   });
@@ -164,7 +173,7 @@ test.describe("Ideen & Fehler", () => {
     sqlLokal(`update public.rueckmeldungen set entfernt_am = now() where id = '${id}';`, "Idee entfernen");
     let gesendet = 0;
     await page.route("**/konto/ideen**", async (route) => {
-      if (route.request().method() !== "POST") return route.continue();
+      if (route.request().method() !== "POST" || !route.request().headers()["next-action"]) return route.continue();
       gesendet += 1;
       await new Promise((r) => setTimeout(r, 1000));
       await route.continue();
@@ -187,7 +196,9 @@ test.describe("Ideen & Fehler", () => {
     const herz = karte(page, FREMDE_IDEE).getByRole("button", { name: /^Herz für/ });
     const vorher = await herz.getAttribute("aria-pressed");
     const zahl = await herz.textContent();
-    await page.route("**/konto/ideen**", (route) => (route.request().method() === "POST" ? route.abort("internetdisconnected") : route.continue()));
+    await page.route("**/konto/ideen**", (route) =>
+      route.request().method() === "POST" && route.request().headers()["next-action"] ? route.abort("internetdisconnected") : route.continue(),
+    );
     await herz.click();
     await expect(page.getByText("Das hat nicht geklappt. Bitte versuch es noch einmal.")).toBeVisible();
     await expect(herz).toHaveAttribute("aria-pressed", vorher ?? "false");
@@ -369,9 +380,12 @@ test.describe("Ideen & Fehler", () => {
     await page.goto("/konto/ideen?sortierung=neu");
     const herz = karte(page, FREMDE_IDEE).getByRole("button", { name: /^Herz für/ });
     const vorher = await herz.getAttribute("aria-pressed");
+    // Erst nach der Antwort zurück: Solange die Stimme unterwegs ist, fällt ein Tipp weg.
+    const antwort = stimmeGespeichert(page);
     await herz.click();
     await expect(herz).toHaveAttribute("aria-pressed", vorher === "true" ? "false" : "true");
     expect(await herz.locator(".herz").evaluate((el) => getComputedStyle(el).animationName)).toBe("none");
+    await antwort;
     // Zurück auf den alten Stand
     await herz.click();
     await expect(herz).toHaveAttribute("aria-pressed", vorher ?? "false");
