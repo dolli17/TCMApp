@@ -30,6 +30,7 @@ import ts from "typescript";
 /** Bereiche der App, in denen eine RPC vorkommt. */
 export const BEREICHE = [
   "Start", "Onboarding", "Plätze", "Getränke", "Veranstaltungen", "Nachrichten", "Konto", "Verwaltung Plätze",
+  "Ideen & Fehler",
 ] as const;
 export type Bereich = (typeof BEREICHE)[number];
 
@@ -51,6 +52,8 @@ export const RPCS: Record<string, Bereich[]> = {
   entnahme_buchen: ["Getränke"],
   entnahme_stornieren: ["Getränke"],
   getraenkekarte: ["Getränke"],
+  idee_stimme_setzen: ["Ideen & Fehler"],
+  ideen: ["Ideen & Fehler"],
   kinderzugang_pausieren: ["Konto"],
   konto_loeschen: ["Konto"],
   konto_loeschen_pruefen: ["Konto"],
@@ -83,6 +86,7 @@ export const RPCS: Record<string, Bereich[]> = {
   push_geraet_abmelden: ["Konto"],
   push_geraet_anmelden: ["Start"],
   rechtstexte_zustimmen: ["Onboarding"],
+  rueckmeldung_anlegen: ["Ideen & Fehler"],
   serie_aendern: ["Verwaltung Plätze"],
   serie_anlegen: ["Verwaltung Plätze"],
   serie_beenden: ["Verwaltung Plätze"],

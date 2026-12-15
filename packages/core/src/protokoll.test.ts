@@ -340,3 +340,18 @@ describe("berlinTagesbeginn", () => {
     expect(berlinTagesbeginn("2026-10-25")).toBe("2026-10-25T00:00:00+02:00");
   });
 });
+
+describe("Ideen & Fehler", () => {
+  const entfernt = (art: string) =>
+    protokollSatz({
+      tabelle: "rueckmeldungen", zeile_id: "00000000-0000-4000-f000-000000000001", betrifft_id: null,
+      aktion: "geaendert", aenderung: { entfernt_am: { alt: null, neu: "2026-12-14T10:00:00+00:00" } }, ereignis: null,
+      kennung: { art, titel: "Licht auf Platz 3" }, gehandelt_von: "v", gehandelt_als: null,
+    }, (id) => (id === "v" ? "Vera Vorstand" : undefined));
+
+  it("Entfernen einer Idee und eines Fehlers", () => {
+    expect(entfernt("idee")).toBe("Vera Vorstand hat Idee „Licht auf Platz 3“ entfernt");
+    expect(entfernt("fehler")).toBe("Vera Vorstand hat Fehler „Licht auf Platz 3“ entfernt");
+    expect(protokollBereich("rueckmeldungen")).toBe("system");
+  });
+});

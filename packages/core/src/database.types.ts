@@ -2382,6 +2382,93 @@ export type Database = {
           },
         ]
       }
+      rueckmeldung_stimmen: {
+        Row: {
+          angelegt_am: string
+          person_id: string
+          rueckmeldung_id: string
+        }
+        Insert: {
+          angelegt_am?: string
+          person_id: string
+          rueckmeldung_id: string
+        }
+        Update: {
+          angelegt_am?: string
+          person_id?: string
+          rueckmeldung_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rueckmeldung_stimmen_person_id_fkey"
+            columns: ["person_id"]
+            isOneToOne: false
+            referencedRelation: "personen"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "rueckmeldung_stimmen_rueckmeldung_id_fkey"
+            columns: ["rueckmeldung_id"]
+            isOneToOne: false
+            referencedRelation: "rueckmeldungen"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      rueckmeldungen: {
+        Row: {
+          angelegt_am: string
+          app_version: string | null
+          art: Database["public"]["Enums"]["rueckmeldungsart"]
+          beschreibung: string | null
+          entfernt_am: string | null
+          entfernt_von: string | null
+          id: string
+          person_id: string | null
+          plattform: string | null
+          titel: string
+        }
+        Insert: {
+          angelegt_am?: string
+          app_version?: string | null
+          art: Database["public"]["Enums"]["rueckmeldungsart"]
+          beschreibung?: string | null
+          entfernt_am?: string | null
+          entfernt_von?: string | null
+          id?: string
+          person_id?: string | null
+          plattform?: string | null
+          titel: string
+        }
+        Update: {
+          angelegt_am?: string
+          app_version?: string | null
+          art?: Database["public"]["Enums"]["rueckmeldungsart"]
+          beschreibung?: string | null
+          entfernt_am?: string | null
+          entfernt_von?: string | null
+          id?: string
+          person_id?: string | null
+          plattform?: string | null
+          titel?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rueckmeldungen_entfernt_von_fkey"
+            columns: ["entfernt_von"]
+            isOneToOne: false
+            referencedRelation: "personen"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "rueckmeldungen_person_id_fkey"
+            columns: ["person_id"]
+            isOneToOne: false
+            referencedRelation: "personen"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       serien: {
         Row: {
           angelegt_am: string
@@ -3302,6 +3389,22 @@ export type Database = {
         }[]
       }
       ich: { Args: never; Returns: Json }
+      idee_stimme_setzen: {
+        Args: { p_dafuer: boolean; p_id: string }
+        Returns: number
+      }
+      ideen: {
+        Args: { p_sortierung?: string }
+        Returns: {
+          angelegt_am: string
+          beschreibung: string
+          id: string
+          ist_eigene: boolean
+          meine_stimme: boolean
+          stimmen: number
+          titel: string
+        }[]
+      }
       ist_testadresse: { Args: { p_email: string }; Returns: boolean }
       kind_zugang_pausieren: {
         Args: { p_pausiert: boolean }
@@ -3809,6 +3912,32 @@ export type Database = {
         Args: { p_angaben: Json; p_lastschrift: string }
         Returns: string
       }
+      rueckmeldung_anlegen: {
+        Args: {
+          p_art: Database["public"]["Enums"]["rueckmeldungsart"]
+          p_beschreibung?: string
+          p_plattform?: string
+          p_titel: string
+          p_version?: string
+        }
+        Returns: string
+      }
+      rueckmeldung_entfernen: { Args: { p_id: string }; Returns: undefined }
+      rueckmeldungen_uebersicht: {
+        Args: { p_art?: Database["public"]["Enums"]["rueckmeldungsart"] }
+        Returns: {
+          angelegt_am: string
+          app_version: string
+          art: Database["public"]["Enums"]["rueckmeldungsart"]
+          beschreibung: string
+          id: string
+          person_id: string
+          person_name: string
+          plattform: string
+          stimmen: number
+          titel: string
+        }[]
+      }
       schluessel_setzen: {
         Args: {
           p_mitgliedschaft_id: string
@@ -4176,6 +4305,7 @@ export type Database = {
       rechtstext_kreis: "alle" | "mitglieder"
       rolle: "vorstand" | "app_admin" | "platzwart"
       rueckgabefolge: "erneut" | "bezahlt" | "storniert" | "melden"
+      rueckmeldungsart: "idee" | "fehler"
       spielrecht: "keins" | "eigener_verein" | "zweitverein"
       veranstaltungsart: "fest" | "termin" | "arbeitseinsatz"
       veranstaltungsstand: "entwurf" | "veroeffentlicht" | "abgesagt"
@@ -4350,6 +4480,7 @@ export const Constants = {
       rechtstext_kreis: ["alle", "mitglieder"],
       rolle: ["vorstand", "app_admin", "platzwart"],
       rueckgabefolge: ["erneut", "bezahlt", "storniert", "melden"],
+      rueckmeldungsart: ["idee", "fehler"],
       spielrecht: ["keins", "eigener_verein", "zweitverein"],
       veranstaltungsart: ["fest", "termin", "arbeitseinsatz"],
       veranstaltungsstand: ["entwurf", "veroeffentlicht", "abgesagt"],

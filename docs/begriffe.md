@@ -1,6 +1,6 @@
 # Begriffe in der Oberfläche
 
-Stand: 13.12.2026 (U7, U11, TCM-65, Umbau W3, Umbau Teil 21, Buchen für, Familie). Web und App nennen dieselbe Sache gleich. Wer einen neuen Text schreibt, nimmt den Begriff aus der linken Spalte.
+Stand: 14.12.2026 (U7, U11, TCM-65, Umbau W3, Umbau Teil 21, Buchen für, Familie, Ideen & Fehler). Web und App nennen dieselbe Sache gleich. Wer einen neuen Text schreibt, nimmt den Begriff aus der linken Spalte.
 
 ## Bereiche
 
@@ -56,6 +56,19 @@ Stand: 13.12.2026 (U7, U11, TCM-65, Umbau W3, Umbau Teil 21, Buchen für, Famili
 | **Noch kein Mandat – der Vorstand meldet sich.** | Satz im Konto (Bank, Abrechnung), wenn es nie ein Mandat gab. Ein widerrufenes, erloschenes oder gesperrtes Mandat steht mit seiner Marke da („Mandat widerrufen · IBAN •••• 4321“). Für eine andere Person auch, wenn ihr Zahler kein aktives Mandat hat. | Es liegt noch kein SEPA-Mandat vor, Noch kein Mandat erteilt |
 | **Die Lastschrift ist noch nicht eingerichtet. Bitte wende dich an den Vorstand.** | Satz im Onboarding, wenn der Mandatstext fehlt (Gläubigerdaten unvollständig). | Die Gläubigerdaten des Vereins fehlen noch |
 | **Beträge in Euro** | Eingaben und Anzeigen immer in Euro („15,00“). Cent gibt es nur in der Datenbank. | Angaben in Cent |
+
+## Ideen & Fehler
+
+| Begriff | Wofür | Nicht |
+|---|---|---|
+| **Ideen** | Liste im Konto: die Vorschläge aller Mitglieder, ohne Namen, mit der Zahl der Herzen. Sortiert nach „Beliebt“ oder „Neu“. Ein Herz ist die eigene Stimme, ein zweiter Tipp nimmt sie zurück. | Feedback, Feature-Wünsche, Voting, Likes |
+| **Idee vorschlagen** | Knopf und Formular über der Liste „Ideen“: Titel und, wenn man mag, eine Beschreibung. Die eigene Idee hat sofort das eigene Herz. | Feature-Wunsch einreichen, Feedback geben |
+| **Fehler melden** | Eintrag im Konto und Formular: Titel und, wenn man mag, eine Beschreibung. Den Fehler sieht danach nur die Verwaltung, auch der Melder nicht mehr. | Bug melden, Problem melden |
+| **Deine Idee** | Gelbe Marke an der eigenen Idee in der Liste „Ideen“. | Meine Idee, Eigene |
+| **Ideen & Fehler** | Seite der Verwaltung in den Einstellungen unter „System“: alle Ideen und Fehler mit Namen, Herzen, Plattform und Version. | Feedback, Bugs, Rückmeldungen |
+| **Entfernen** | Einzige Aktion auf „Ideen & Fehler“: Der Eintrag verschwindet aus beiden Listen und steht im Protokoll. | Löschen, Archivieren |
+
+Im Kern und in der Datenbank heißt beides zusammen `rueckmeldung`; das Wort kommt in der Oberfläche nicht vor.
 
 ## Einstellungen
 
