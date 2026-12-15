@@ -101,15 +101,17 @@ pnpm test:functions       # Edge Functions unter Deno (lädt Deno per pnpm dlx)
 pnpm dev                  # Web-App
 ```
 
-Das Web läuft als Docker-Container auf dem eigenen Server (187.124.4.243)
-unter https://app.tennisclub-muckensturm.de, hinter dem dortigen Traefik.
+Das Web läuft als Docker-Container auf dem eigenen Server (201.58.234.135),
+hinter dem dortigen Traefik: Dev unter https://dev.tennisclub-muckensturm.de,
+Prod später unter https://app.tennisclub-muckensturm.de.
 Gearbeitet wird über Pull Requests: ein Merge auf `main` deployt Dev, ein
 Merge auf `production` nach Freigabe Prod. Branches, Releases und Hotfixes
 beschreibt [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 Abbild: `apps/web/Dockerfile`, Dienst: `deploy/web/docker-compose.yml`. Die
 Werte (Domain, Supabase-URL und -Key) stehen auf dem Server in
-`/docker/tcm-web*/.env`.
+`/docker/tcm-web-dev/.env` und `/docker/tcm-web-prod/.env`. Einen frischen
+Server richtet `deploy/server/einrichten.sh` ein.
 
 Die nativen Apps bauen und testen sich ohne pnpm: iOS mit Xcode bzw.
 `xcodebuild`, Android mit Gradle. Konfigurationen, Push und TestFlight stehen in

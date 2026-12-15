@@ -128,20 +128,30 @@ Das Repo ist öffentlich. PRs aus Forks bekommen keine Secrets, und die CI brauc
 |---|---|---|
 | `SUPABASE_PROJECT_REF` | Variable | Projekt-Ref. Fehlt sie, deployt der Workflow nichts. |
 | `WEB_URL` | Variable | `https://…` der Umgebung, für den Smoke-Test |
-| `DEPLOY_HOST` | Variable | `deploy@187.124.4.243` |
+| `DEPLOY_HOST` | Variable | `deploy@201.58.234.135` |
 | `SUPABASE_ACCESS_TOKEN` | Secret | Supabase-Personal-Access-Token (für `link`, `db push`, `functions deploy`). Ein DB-Passwort ist nicht nötig: die CLI meldet sich damit über eine temporäre Login-Rolle an. |
 | `DEPLOY_SSH_KEY` | Secret | privater SSH-Schlüssel (ed25519), nur für den Forced-Command |
-| `DEPLOY_KNOWN_HOSTS` | Secret | Zeile aus `ssh-keyscan 187.124.4.243` |
+| `DEPLOY_KNOWN_HOSTS` | Secret | Zeile aus `ssh-keyscan -t ed25519 201.58.234.135` |
 
 ### Server
 
-- Ein Benutzer `deploy` in der Gruppe `docker`, Besitzer von `/docker/tcm-web*/src`.
-- `deploy/web/server-deploy.sh` liegt als `/usr/local/bin/tcm-deploy` auf dem Server. Wenn sich das Skript ändert, muss es dort von Hand nachgezogen werden.
+Dev und Prod laufen auf demselben Server (201.58.234.135, Ubuntu 24.04), je Umgebung ein Container hinter Traefik.
+
+- **Einrichten:** `deploy/server/einrichten.sh` richtet einen frischen Server ein und legt das Verzeichnis einer Umgebung an. Es darf beliebig oft laufen:
+  ```
+  ssh root@201.58.234.135 "ACME_MAIL=… bash -s -- dev" < deploy/server/einrichten.sh
+  ```
+  Das Skript spielt Updates ein, erlaubt SSH nur mit Schlüssel, öffnet in der Firewall nur 22, 80 und 443, startet fail2ban und Traefik (`deploy/traefik/docker-compose.yml`, auf dem Server unter `/docker/traefik`). Für Prod derselbe Aufruf mit `prod`.
+- Ein Benutzer `deploy` in der Gruppe `docker`, Besitzer von `/docker/tcm-web-dev` und `/docker/tcm-web-prod`.
+- `deploy/web/server-deploy.sh` liegt als `/usr/local/bin/tcm-deploy` auf dem Server. Wenn sich das Skript oder die Compose-Datei von Traefik ändert, zieht ein weiterer Lauf von `einrichten.sh` beides nach.
 - `~deploy/.ssh/authorized_keys` erlaubt dem Schlüssel aus Actions nur dieses Skript:
   ```
   command="/usr/local/bin/tcm-deploy",restrict ssh-ed25519 AAAA… github-actions
   ```
-- Je Umgebung gibt es ein Verzeichnis mit Checkout `src/` und `.env` (`APP_DOMAIN`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`): Dev liegt unter `/docker/tcm-web`, Prod unter `/docker/tcm-web-prod`.
+  Den Schlüssel trägt `einrichten.sh` so ein, wenn es `DEPLOY_PUBKEY` bekommt.
+- Je Umgebung gibt es ein Verzeichnis mit Checkout `src/` und `.env` (`APP_DOMAIN`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, optional `ANDROID_APP_FINGERPRINTS`): Dev liegt unter `/docker/tcm-web-dev`, Prod unter `/docker/tcm-web-prod`. Die `.env` legt `einrichten.sh` leer an, die Werte kommen von Hand hinein.
+- Router, Container und Abbild tragen die Umgebung im Namen (`tcm-dev`, `tcm-web-dev`, `tcm-web:dev`). `UMGEBUNG` setzt `tcm-deploy`, sie steht nicht in der `.env`.
+- Nach einem neuen DNS-Eintrag holt Traefik das Zertifikat erst beim nächsten Anlass: einmal neu deployen oder `docker restart traefik`.
 - Die `NEXT_PUBLIC_*`-Werte werden beim Build ins Image eingebacken. Deshalb baut jede Umgebung ihr eigenes Image.
 
 ### Supabase je Projekt (einmalig)

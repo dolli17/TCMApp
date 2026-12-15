@@ -74,7 +74,9 @@ PermitRootLogin prohibit-password
 EOF
   sshd -t
   systemctl reload ssh || systemctl restart ssh
-  if ! sshd -T | grep -qx 'passwordauthentication no'; then
+  # Ohne -q: grep liest die Ausgabe zu Ende. Mit -q bricht es beim Treffer ab,
+  # sshd bekommt SIGPIPE, und unter pipefail gilt die Prüfung als gescheitert.
+  if ! sshd -T | grep -x 'passwordauthentication no' >/dev/null; then
     echo "sshd erlaubt weiterhin Passwörter - /etc/ssh/sshd_config prüfen." >&2
     exit 1
   fi

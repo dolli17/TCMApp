@@ -1,6 +1,6 @@
 # Go-Live: Prod- und Dev-Umgebung
 
-Stand: 23.11.2026 · Status: **Dev läuft über den Deploy-Workflow, Prod gibt es noch nicht.** Der Text unten ist der Plan vom 11.10.2026; was davon erledigt ist, steht jeweils dabei.
+Stand: 15.12.2026 · Status: **Dev läuft über den Deploy-Workflow auf dem neuen Server unter `dev.`, Prod gibt es noch nicht.** Der Text unten ist der Plan vom 11.10.2026; was davon erledigt ist, steht jeweils dabei.
 
 ## Kontext
 Heute gibt es nur **ein** Cloud-Projekt (`xvjqqjiweogtfpfgeoqz`, Free). Dorthin zeigen Web und die nativen Apps (Dev-Konfiguration und TestFlight-Build). (`scripts/e2e.sh` zeigte bis 20.10.2026 ebenfalls dorthin; seitdem läuft E2E nur noch lokal.) Daneben gibt es nur den lokalen Stack.
@@ -70,7 +70,9 @@ Grundregeln:
 - AV-Vertrag (DPA) mit Supabase und Brevo abschließen (README).
 
 ### 4. Web: zwei Container auf dem Server
-- **Erledigt (13.10.2026):** `deploy/web/server-deploy.sh` (auf dem Server `/usr/local/bin/tcm-deploy`) baut einen Commit je Umgebung, aufgerufen vom Workflow „Deploy“; `deploy.sh dev|prod [ref]` bleibt als Notfall-Weg. Offen sind noch die Punkte darunter, die über das Skript hinausgehen – vor allem eigene Router-Namen und Image-Tags in der Compose-Datei, sonst stören sich Dev und Prod in Traefik.
+- **Erledigt (13.10.2026):** `deploy/web/server-deploy.sh` (auf dem Server `/usr/local/bin/tcm-deploy`) baut einen Commit je Umgebung, aufgerufen vom Workflow „Deploy“; `deploy.sh dev|prod [ref]` bleibt als Notfall-Weg.
+- **Erledigt (15.12.2026, TCM-110):** Dev und Prod bekommen einen gemeinsamen neuen Server (Hostinger KVM2, 201.58.234.135), eingerichtet mit `deploy/server/einrichten.sh` (`CONTRIBUTING.md`, „Server“). Dev liegt dort unter `/docker/tcm-web-dev` und läuft unter `dev.`. Router, Container und Abbild tragen die Umgebung im Namen, der Router `TEST_DOMAIN` ist entfernt. Prod bekommt sein Verzeichnis mit `einrichten.sh prod`.
+- **Offen:** das Band „TESTUMGEBUNG“ mit `noindex` (Build-Arg unten) und das Abschalten des alten Servers (Umstellung unten). Die übrigen Punkte bleiben zur Nachvollziehbarkeit stehen.
 - **`deploy/web/deploy.sh`:**
   - Neuer Aufruf `deploy.sh dev|prod [tag]`.
   - **dev** baut `origin/main` nach `/docker/tcm-web-dev`.
@@ -83,7 +85,7 @@ Grundregeln:
   - In Dev ein gut sichtbares Band „TESTUMGEBUNG“ oben im Layout (`apps/web/src/app/layout.tsx`, kleine Komponente).
   - In Dev `robots: noindex`.
 - **DNS bei IONOS:** `dev` als A- und AAAA-Eintrag auf den Server.
-- **Umstellung:** Der heutige Container wird zu `tcm-web-dev`. `app.` zeigt erst auf Prod, wenn Prod fertig ist; bis dahin kann `app.` auf Dev bleiben.
+- **Umstellung:** Auf dem alten Server (187.124.4.243) läuft unter `app.` noch der Stand vom Tag des Umzugs; er bekommt keine Deploys mehr. Sind die Tester auf `dev.` umgestellt, wird der alte Container abgeschaltet. `app.` zeigt erst auf den neuen Server, wenn Prod fertig ist.
 
 ### 5. Apps: Dev-App und Prod-App
 Die Expo-App ist abgelöst (10.11.2026). Die nativen Apps haben Dev und Prod schon als eigene Konfigurationen: iOS `Konfiguration/Dev.xcconfig` und `Prod.xcconfig` (Bundle-ID `de.tcmuckensturm.app.dev` bzw. `de.tcmuckensturm.app`, Schema `tcmdev` bzw. `tcm`), Android die Varianten `dev` und `prod` in `apps/android/app/build.gradle.kts`.

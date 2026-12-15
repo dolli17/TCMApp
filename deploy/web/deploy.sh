@@ -13,7 +13,7 @@
 # dem die Checkouts gehoeren (sonst verweigert git den Zugriff).
 set -euo pipefail
 
-SERVER="${TCM_SERVER:-root@187.124.4.243}"
+SERVER="${TCM_SERVER:-root@201.58.234.135}"
 UMGEBUNG="${1:-}"
 
 case "$UMGEBUNG" in
