@@ -78,7 +78,7 @@ test.describe("Einstellungen der Verwaltung", () => {
     // In dieser Reihenfolge; Thekengeräte stehen unter „Verein“ nach den Rollen.
     const namen = [
       "Allgemein", "Rollen & Zugang", "Thekengeräte", "Mitgliederfelder", "Buchen & Plätze", "Beiträge & Preise",
-      "Lastschrift & Bank", "Getränke", "Arbeitsdienst", "Benachrichtigungen", "Protokoll",
+      "Lastschrift & Bank", "Getränke", "Arbeitsdienst", "Benachrichtigungen", "Protokoll", "Ideen & Fehler",
     ];
     for (const name of namen) await expect(spalte.getByRole("link", { name, exact: true })).toBeVisible();
     await expect(spalte.getByRole("link")).toHaveText(namen);

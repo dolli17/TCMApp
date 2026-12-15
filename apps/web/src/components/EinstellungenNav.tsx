@@ -21,7 +21,10 @@ export const EINSTELLUNGEN = [
     { href: "/admin/einstellungen/arbeitsdienst", label: "Arbeitsdienst" },
   ] },
   { gruppe: "Kommunikation", eintraege: [{ href: "/admin/einstellungen/benachrichtigungen", label: "Benachrichtigungen" }] },
-  { gruppe: "System", eintraege: [{ href: "/admin/einstellungen/protokoll", label: "Protokoll" }] },
+  { gruppe: "System", eintraege: [
+    { href: "/admin/einstellungen/protokoll", label: "Protokoll" },
+    { href: "/admin/einstellungen/ideen-fehler", label: "Ideen & Fehler" },
+  ] },
 ] as const;
 
 export function EinstellungenNav() {

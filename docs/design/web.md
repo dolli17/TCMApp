@@ -90,6 +90,8 @@ Erst nachsehen, ob es den Baustein gibt. Komponenten liegen in
 | Buchen für | `FuerWahl` in `BuchungsFenster.tsx` (`.fuer-wahl`, Kapseln `wahl-kapsel`) | im Buchungsblatt über „Beginn“, wenn man für mehr als sich selbst buchen kann; dieselbe Wahl als „Mitspielen für“ beim offenen Spiel, in „Offene Spiele“ als Knöpfe je Person (`.mitspielen-fuer`). „Ich“ zuerst und vorgewählt; ist das Kontingent der gewählten Person aus, steht es als Fußnote darunter |
 | Für (Seite) | `FuerZeile` (`.fuer-zeile`, `.fuer-kapsel`) | oben auf Getränke, Veranstaltungen, Arbeitsdienst und im Detail einer Veranstaltung („Anmelden für“): Kapseln „Ich“ und die vertretenen Personen als Links mit `?fuer=`. Erst ab zwei Personen; ohne Parameter die erste (man selbst, wenn möglich). Bei den Getränken nur Personen mit Mitgliedschaft |
 | Termin einer anderen Person | `TerminLink`, `.termin-fuer` | Start: Termine des Kreises. Ein Termin eines Vertretenen trägt den Vornamen als Kapsel über der Zeit (Veranstaltungen: „Kai: Angemeldet“); der Link nimmt die Person mit (`?fuer=` unter `/verein`), Plätze zeigen das Spiel ohnehin für sie |
+| Herz-Kapsel | `HerzKapsel` (`.herz-kapsel`) | Stimme für eine Idee (`/konto/ideen`): Kapsel mit Herz und Zahl, Tippziel mindestens 44. Nicht abgestimmt Fläche `chip`, Herz als Umriss, Zahl `ink`; abgestimmt `blueSoft`, Herz gefüllt `blue`, Zahl `blueInk`. Nie Rot. Ein `button` mit `aria-pressed`, der Name nennt Idee und Zahl. Beim Geben springt das Herz (1 → 1,3 → 1, rund 300 ms), beim Zurücknehmen schrumpft es kurz (`bewegung.css`). Die Stimme wechselt sofort; solange die Antwort aussteht, fällt ein weiterer Tipp still weg (wie in den Apps). Lehnt die Datenbank ab oder fehlt die Verbindung, springt die Kapsel zurück und der Toast sagt es. In der Tabelle der Verwaltung nur Herz und Zahl ohne Kapsel |
+| Ideen | `IdeenListe` (`.idee-karte`), `RueckmeldungBlatt` | Karte je Idee wie „Offene Spiele“: Titel, ganze Beschreibung, unten links Datum oder gelbe Marke „Deine Idee“, rechts die Herz-Kapsel. Segment „Beliebt \| Neu“ als Links (`?sortierung=neu`). Das Blatt „Idee vorschlagen“/„Fehler melden“ hat oben das Segment „Idee \| Fehler“ (`.segtoggle` mit `aria-pressed`), Titel und Hauptknopf folgen ihm. Im Konto die Gruppe „App“, nur im eigenen Konto |
 | Bewegung | `Bewegung`, `bewegung.css` | Blätter fahren ein, Listen blenden ein; `prefers-reduced-motion` schaltet ab |
 
 ## 4. Seitentypen
@@ -202,3 +204,9 @@ global auf Elemente.
   Kennung als Kopf weiter (kein Umschreiben: der Router des Browsers gäbe
   sonst die zwischengespeicherte Seite `/konto` wieder). Android baut dasselbe
   mit eigenen Zielen (`KontoFamilie…`).
+- **14.12.2026 (Ideen & Fehler, TCM-99):** Ideen stehen als Karte je Idee
+  (Entwurf B) mit der Herz-Kapsel unten rechts, nicht als Zeilen einer Gruppe
+  und nicht mit einer Kachel links. Das Herz ist Vereinsblau, nicht Rot; beim
+  Tippen springt es kurz. Die Verwaltung sieht Ideen und Fehler als schlichte
+  Tabelle in den Einstellungen unter „System“, ohne Detail rechts, ohne Stand
+  und ohne Antwort; einzige Aktion ist „Entfernen“.

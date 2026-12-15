@@ -35,6 +35,7 @@ import { Gruppe, GruppenZeile, IconKachel, ZeilenPfeil } from "@/components/Grup
 import { KontoSymbol } from "@/components/KontoSymbole";
 import { kontoLink } from "@/lib/konto-link";
 import { ZurueckKnopf } from "@/components/ZurueckKnopf";
+import { RueckmeldungBlatt } from "@/components/RueckmeldungBlatt";
 
 export const dynamic = "force-dynamic";
 
@@ -229,6 +230,15 @@ export default async function KontoSeite() {
               kachel={<IconKachel><span className="familie-kuerzel" aria-hidden="true">{`${p.vorname.charAt(0)}${p.nachname.charAt(0)}`.toUpperCase()}</span></IconKachel>}
             />
           ))}
+        </Gruppe>
+      )}
+
+      {/* Ideen & Fehler (TCM-101): nur im eigenen Konto. Es stimmt und
+          meldet immer die angemeldete Person, nie ein Kind. */}
+      {!fremd && (
+        <Gruppe kopf="App" id="h-app" als="nav" label="App">
+          <GruppenZeile href="/konto/ideen" titel="Ideen" kachel={<IconKachel><KontoSymbol name="idee" /></IconKachel>} />
+          <RueckmeldungBlatt start="fehler" als="zeile" />
         </Gruppe>
       )}
 
