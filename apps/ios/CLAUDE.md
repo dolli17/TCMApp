@@ -16,6 +16,7 @@ xcodebuild test -project TCMuckensturm.xcodeproj -scheme TCMuckensturm \
 - `project.yml` ist die Quelle. Das `.xcodeproj` wird erzeugt und nicht eingecheckt.
 - `pnpm verify` berührt diese App nicht. Der CI-Job `ios` läuft nur, wenn der PR `apps/ios`, die Golden Files oder die erzeugten Tokens ändert, und ist kein Pflicht-Check.
 - Bauen und Testen geht nur auf einem Mac, nicht in Cloud-Sitzungen.
+- Die Tests laufen als Debug-Build. `scripts/test-optimiert.sh` lässt sie optimiert laufen, wie TestFlight baut; `scripts/testflight.sh` ruft es vor jedem Upload auf.
 
 ## Aufbau
 
@@ -35,4 +36,5 @@ xcodebuild test -project TCMuckensturm.xcodeproj -scheme TCMuckensturm \
 - **Abmelden nur über `Sitzung.abmelden()`.**
 - **Neue Versionen von Abhängigkeiten** erst, wenn sie mindestens zwei Wochen alt sind.
 - **Schlüssel:** `Konfiguration/*.xcconfig` enthält nur Publishable Keys. `*.geheim.xcconfig` wird nicht eingecheckt.
+- **Mehrere Aufrufe gleichzeitig:** `gleichzeitig(…)` aus `Daten/Gleichzeitig.swift`, kein neues `async let`. Mehrere `async let` in einer Funktion können im optimierten Build abstürzen (TCM-107).
 - **Simulator nie per AppleScript oder System Events steuern,** Eingaben landen sonst in anderen Fenstern. Für Abläufe die UI-Tests nehmen.
