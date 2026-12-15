@@ -21,13 +21,15 @@ fi
 UMGEBUNG="${1:-}"
 SHA="${2:-}"
 
-# Verzeichnis und Compose-Projekt je Umgebung. Dev ist bis zum Umzug
-# (docs/goLive.md, Schritt 4) der bisherige Container unter /docker/tcm-web.
+# Verzeichnis und Compose-Projekt je Umgebung: /docker/tcm-web-dev und
+# /docker/tcm-web-prod, eingerichtet von deploy/server/einrichten.sh.
 case "$UMGEBUNG" in
-  dev)  ZIEL=/docker/tcm-web;      PROJEKT=tcm-web ;;
-  prod) ZIEL=/docker/tcm-web-prod; PROJEKT=tcm-web-prod ;;
+  dev|prod) ZIEL="/docker/tcm-web-$UMGEBUNG"; PROJEKT="tcm-web-$UMGEBUNG" ;;
   *) echo "Umgebung muss dev oder prod sein, nicht '$UMGEBUNG'." >&2; exit 2 ;;
 esac
+# Die Compose-Datei leitet daraus die Namen von Router, Container und Abbild
+# ab. Aus der Umgebung des Prozesses gewinnt der Wert gegen die .env.
+export UMGEBUNG
 if ! [[ "$SHA" =~ ^[0-9a-f]{40}$ ]]; then
   echo "Zweites Argument muss ein vollständiger Commit-SHA sein." >&2
   exit 2

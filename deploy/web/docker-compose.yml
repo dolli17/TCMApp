@@ -1,11 +1,15 @@
-# Die Web-App auf dem eigenen Server.
+# Die Web-App auf dem eigenen Server, je Umgebung (dev, prod) ein Container.
 #
-# Auf dem Server liegt diese Datei im Checkout unter /docker/tcm-web/src; die
-# Werte stehen in /docker/tcm-web/.env (nicht im Repo). Gestartet wird ueber
-# deploy/web/deploy.sh.
+# Auf dem Server liegt diese Datei im Checkout unter /docker/tcm-web-<umgebung>/src;
+# die Werte stehen in /docker/tcm-web-<umgebung>/.env (nicht im Repo). Gestartet
+# wird ueber deploy/web/server-deploy.sh, das auch UMGEBUNG setzt.
 #
-# Traefik (/docker/traefik) steht davor: es nimmt 80/443 an, holt das
-# Zertifikat und findet die App ueber die Labels unten.
+# Traefik (/docker/traefik, deploy/traefik) steht davor: es nimmt 80/443 an,
+# holt das Zertifikat und findet die App ueber die Labels unten.
+#
+# Router, Dienst, Middleware, Container und Abbild tragen die Umgebung im
+# Namen. Traefik kennt nur einen Namensraum fuer alle Container: Mit gleichen
+# Namen wuerden sich Dev und Prod auf demselben Server gegenseitig ueberschreiben.
 
 services:
   web:
@@ -15,7 +19,8 @@ services:
       args:
         NEXT_PUBLIC_SUPABASE_URL: ${NEXT_PUBLIC_SUPABASE_URL:?fehlt in .env}
         NEXT_PUBLIC_SUPABASE_ANON_KEY: ${NEXT_PUBLIC_SUPABASE_ANON_KEY:?fehlt in .env}
-    image: tcm-web:latest
+    image: tcm-web:${UMGEBUNG:?setzt server-deploy.sh (dev oder prod)}
+    container_name: tcm-web-${UMGEBUNG}
     restart: unless-stopped
     # Werte, die der Server erst zur Laufzeit liest (nicht eingebacken).
     # Leer ist erlaubt: ohne Fingerabdruck liefert /.well-known/assetlinks.json 404.
@@ -26,27 +31,19 @@ services:
     labels:
       - traefik.enable=true
       - traefik.docker.network=traefik-public
-      # Zwei Router statt einer Regel mit "||": Traefik holt je Router EIN
-      # Zertifikat fuer alle Namen. Zeigt einer davon (noch) woanders hin,
-      # scheitert sonst das Zertifikat fuer beide.
-      - traefik.http.routers.tcm.rule=Host(`${APP_DOMAIN:?fehlt in .env}`)
-      - traefik.http.routers.tcm.entrypoints=websecure
-      - traefik.http.routers.tcm.tls.certresolver=letsencrypt
-      - traefik.http.routers.tcm.middlewares=tcm-header
-      - traefik.http.routers.tcm.service=tcm
-      - traefik.http.routers.tcm-test.rule=Host(`${TEST_DOMAIN:-${APP_DOMAIN}}`)
-      - traefik.http.routers.tcm-test.entrypoints=websecure
-      - traefik.http.routers.tcm-test.tls.certresolver=letsencrypt
-      - traefik.http.routers.tcm-test.middlewares=tcm-header
-      - traefik.http.routers.tcm-test.service=tcm
-      - traefik.http.services.tcm.loadbalancer.server.port=3000
+      - traefik.http.routers.tcm-${UMGEBUNG}.rule=Host(`${APP_DOMAIN:?fehlt in .env}`)
+      - traefik.http.routers.tcm-${UMGEBUNG}.entrypoints=websecure
+      - traefik.http.routers.tcm-${UMGEBUNG}.tls.certresolver=letsencrypt
+      - traefik.http.routers.tcm-${UMGEBUNG}.middlewares=tcm-${UMGEBUNG}-header
+      - traefik.http.routers.tcm-${UMGEBUNG}.service=tcm-${UMGEBUNG}
+      - traefik.http.services.tcm-${UMGEBUNG}.loadbalancer.server.port=3000
       # Gleich wie SICHERHEITS_HEADER in apps/web/next.config.ts: Traefik
       # ueberschreibt den HSTS-Kopf der App. Die CSP setzt die App selbst.
-      - traefik.http.middlewares.tcm-header.headers.stsSeconds=31536000
-      - traefik.http.middlewares.tcm-header.headers.stsIncludeSubdomains=true
-      - traefik.http.middlewares.tcm-header.headers.contentTypeNosniff=true
-      - traefik.http.middlewares.tcm-header.headers.referrerPolicy=strict-origin-when-cross-origin
-      - traefik.http.middlewares.tcm-header.headers.frameDeny=true
+      - traefik.http.middlewares.tcm-${UMGEBUNG}-header.headers.stsSeconds=31536000
+      - traefik.http.middlewares.tcm-${UMGEBUNG}-header.headers.stsIncludeSubdomains=true
+      - traefik.http.middlewares.tcm-${UMGEBUNG}-header.headers.contentTypeNosniff=true
+      - traefik.http.middlewares.tcm-${UMGEBUNG}-header.headers.referrerPolicy=strict-origin-when-cross-origin
+      - traefik.http.middlewares.tcm-${UMGEBUNG}-header.headers.frameDeny=true
 
 networks:
   traefik-public:
