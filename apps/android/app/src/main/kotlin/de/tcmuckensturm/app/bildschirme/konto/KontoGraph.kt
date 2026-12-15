@@ -5,6 +5,7 @@
  * die Posten (KontoAbrechnung) und je Formular eine Seite (KontoFormular:
  * Meine Daten, Notfallkontakt, Tennis, Einwilligungen, Mandat, Passwort) -
  * alle mit dem Modell von KontoStart. Nur die Kuendigung bleibt ein Blatt, wie in der iOS-App.
+ * Unter "App" die Ideen (KontoIdeen, eigenes Modell) und das Blatt "Fehler melden".
  */
 
 package de.tcmuckensturm.app.bildschirme.konto
@@ -40,6 +41,10 @@ data class KontoFormular(val art: String)
 @Serializable
 data object KontoAbrechnung
 
+/** Konto -> App -> Ideen (TCM-103): die Liste mit Herzen; nur aus dem eigenen Konto. */
+@Serializable
+data object KontoIdeen
+
 /** Konto „Familie“: das Konto einer anderen Person (Entscheidung 13.12.2026). */
 @Serializable
 data class KontoFamilie(val id: String, val nurAbrechnung: Boolean = false)
@@ -70,6 +75,7 @@ fun NavGraphBuilder.kontoGraph(nav: NavHostController) {
             val start = remember(it) { nav.getBackStackEntry<KontoStart>() }
             KontoBildschirm(KontoSeite.ABRECHNUNG, wege(nav), modellOwner = start)
         }
+        composable<KontoIdeen> { IdeenBildschirm(zurueck = { nav.popBackStack() }) }
         composable<KontoFamilie> {
             val ziel = it.toRoute<KontoFamilie>()
             // Wer nur zahlt, hat nur seine Abrechnung (wie im Web).
@@ -103,6 +109,7 @@ private fun wege(nav: NavHostController): KontoWege {
         zuAbrechnung = { nav.navigate(KontoAbrechnung) { launchSingleTop = true } },
         zurueck = { nav.popBackStack() },
         zuFamilie = { nav.navigate(KontoFamilie(it.id, it.nurAbrechnung)) { launchSingleTop = true } },
+        zuIdeen = { nav.navigate(KontoIdeen) { launchSingleTop = true } },
     )
 }
 

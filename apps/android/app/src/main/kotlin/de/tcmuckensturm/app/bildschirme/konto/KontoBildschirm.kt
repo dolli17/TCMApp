@@ -6,7 +6,8 @@
  * "Abrechnung ansehen" (KontoSeite.ABRECHNUNG), die Karte "Persönlich"
  * (Meine Daten, Notfallkontakt, Tennis, Bankverbindung, Einstellungen),
  * Datenschutz und Impressum, Abmelden und abgesetzt die Kuendigung (fuer
- * Mitglieder) oder "Konto löschen" (ohne Mitgliedschaft).
+ * Mitglieder) oder "Konto löschen" (ohne Mitgliedschaft). Im eigenen Konto
+ * dazu die Gruppe "App" mit "Ideen" und "Fehler melden" (TCM-103).
  *
  * Ganz oben der Umschalter (Entscheidung von Lucas, 10.12.2026): wer fuer
  * Kinder oder andere handeln oder zahlen darf, waehlt hier die Person. Das
@@ -92,6 +93,7 @@ import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
+import de.tcmuckensturm.app.BuildConfig
 import de.tcmuckensturm.app.bildschirme.AbschnittKopf
 import de.tcmuckensturm.app.bildschirme.DatumKachel
 import de.tcmuckensturm.app.bildschirme.Entwurf
@@ -118,6 +120,8 @@ import de.tcmuckensturm.app.bildschirme.tippbar
 import de.tcmuckensturm.app.bildschirme.verein.Ladekreis
 import de.tcmuckensturm.app.daten.EigenesGetraenk
 import de.tcmuckensturm.app.daten.Kontodaten
+import de.tcmuckensturm.app.daten.Ideendaten
+import de.tcmuckensturm.app.daten.RueckmeldungsArt
 import de.tcmuckensturm.app.daten.Handeln
 import de.tcmuckensturm.app.daten.Startdaten
 import de.tcmuckensturm.app.push.PushSchalter
@@ -276,6 +280,8 @@ class KontoWege(
     val zurueck: () -> Unit = {},
     /** Konto „Familie“: das Konto einer anderen Person oeffnen. */
     val zuFamilie: (FamilienEintrag) -> Unit = {},
+    /** Gruppe "App": die Liste der Ideen (TCM-103). */
+    val zuIdeen: () -> Unit = {},
 )
 
 /** Die Wahl einer Seite unter Konto „Familie“: fest fuer die Person, ohne Speicher. */
@@ -339,6 +345,7 @@ fun KontoBildschirm(
     val snackbar = remember { SnackbarHostState() }
     var kuendigen by rememberSaveable { mutableStateOf(false) }
     var abmeldenFragen by rememberSaveable { mutableStateOf(false) }
+    var fehlerMelden by rememberSaveable { mutableStateOf(false) }
     val aktionen = remember(sitzung) { SitzungsAktionen(kontodaten, sitzung) }
     val oeffnen: (KontoBlatt) -> Unit = { if (it == KontoBlatt.LOESCHEN) kuendigen = true else wege.zuFormular(it) }
 
@@ -346,12 +353,7 @@ fun KontoBildschirm(
     // Auf jeder Seite, auch den Unterseiten. Mit Inhalt laedt das still nach.
     LaunchedEffect(Unit) { modell.erscheinen() }
     // "Gespeichert." zeigt die Seite unter dem Formular, nicht das Formular selbst.
-    LaunchedEffect(meldung, seite) {
-        val text = meldung ?: return@LaunchedEffect
-        if (seite == KontoSeite.FORMULAR) return@LaunchedEffect
-        modell.gemeldet()
-        snackbar.showSnackbar(text)
-    }
+    MeldungZeigen(meldung, aktiv = seite != KontoSeite.FORMULAR, snackbar = snackbar, gemeldet = modell::gemeldet)
 
     Box(Modifier.fillMaxSize().background(TcmTheme.farben.bg)) {
         if (seite == KontoSeite.FORMULAR && formular != null) {
@@ -397,6 +399,7 @@ fun KontoBildschirm(
                     ),
                     mitglied = handeln.handelndePerson?.mitglied ?: true,
                     zugangPausieren = modell::zugangPausieren,
+                    fehlerMelden = { fehlerMelden = true },
                 )
             }
         }
@@ -414,6 +417,17 @@ fun KontoBildschirm(
             gespeichert = { kuendigen = false },
             geaendert = {},
             erneut = {},
+        )
+    }
+
+    // "Fehler melden" (TCM-103): immer als die angemeldete Person, ohne Kopf (Ideendaten).
+    if (fehlerMelden) {
+        val ideendaten = remember(sitzung) { Ideendaten(sitzung.client, BuildConfig.VERSION_NAME) }
+        EinreichenBlatt(
+            art = RueckmeldungsArt.FEHLER,
+            senden = ideendaten::einreichen,
+            fertig = { modell.melden(IdeenLogik.danke(it)) },
+            schliessen = { fehlerMelden = false },
         )
     }
 
@@ -466,6 +480,8 @@ fun KontoAnsicht(
     mitglied: Boolean = true,
     /** Schalter "Zugang pausieren" fuer das gewaehlte Kind. */
     zugangPausieren: (Boolean) -> Unit = {},
+    /** Gruppe "App": "Fehler melden" oeffnet das Blatt (nur im eigenen Konto). */
+    fehlerMelden: () -> Unit = {},
 ) {
     val f = TcmTheme.farben
     val d = zustand.inhalt
@@ -502,6 +518,8 @@ fun KontoAnsicht(
                         Persoenlich(d, oeffnen, wege.zuEinstellungen)
                         ZugangKind(d, zustand.pausierenZiel, zugangPausieren)
                         if (familie.isNotEmpty()) Familie(familie, wege.zuFamilie)
+                        // Ideen und Fehler gelten fuer die angemeldete Person, nie im Konto von Kai.
+                        if (eigenes) AppGruppe(wege.zuIdeen, fehlerMelden)
                         // Datenschutz und Impressum liegen im Web; ohne Basisadresse (lokal) fehlen die Zeilen.
                         if (datenschutz != null && impressum != null) {
                             Karte {
@@ -743,6 +761,41 @@ private fun Familie(eintraege: List<FamilienEintrag>, zu: (FamilienEintrag) -> U
                 if (i > 0) Trennlinie(52.dp)
                 SymbolZeile(Symbol.person, e.name, neben = if (e.nurAbrechnung) "Nur Abrechnung" else null) { zu(e) }
             }
+        }
+    }
+}
+
+// ---- Meldung -----------------------------------------------------------------
+
+/**
+ * Zeigt eine Meldung des Modells ("Gespeichert.", "Danke, dein Fehler …") als
+ * Kapsel unten, sobald die Seite [aktiv] ist. Abgehakt wird vor dem Zeigen,
+ * damit dieselbe Meldung nicht zweimal kommt. Gezeigt wird deshalb im eigenen
+ * Scope: Das Abhaken leert den Schluessel des Effekts, und der Effekt braeche
+ * seine eigene Snackbar sofort wieder ab (im Emulator gefunden, TCM-103).
+ */
+@Composable
+internal fun MeldungZeigen(meldung: String?, aktiv: Boolean, snackbar: SnackbarHostState, gemeldet: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(meldung, aktiv) {
+        val text = meldung ?: return@LaunchedEffect
+        if (!aktiv) return@LaunchedEffect
+        gemeldet()
+        scope.launch { snackbar.showSnackbar(text) }
+    }
+}
+
+// ---- App ---------------------------------------------------------------------
+
+/** Gruppe "App" (TCM-103): "Ideen" fuehrt zur Liste, "Fehler melden" oeffnet das Blatt mit "Fehler". */
+@Composable
+private fun AppGruppe(zuIdeen: () -> Unit, fehlerMelden: () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        KleinKopf("App")
+        Karte {
+            SymbolZeile(Symbol.gluehbirne, IdeenLogik.TITEL, aktion = zuIdeen)
+            Trennlinie(52.dp)
+            SymbolZeile(Symbol.kaefer, IdeenLogik.FEHLER_MELDEN, aktion = fehlerMelden)
         }
     }
 }

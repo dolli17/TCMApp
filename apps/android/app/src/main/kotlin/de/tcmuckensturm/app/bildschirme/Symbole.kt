@@ -330,4 +330,49 @@ object Symbol {
             moveTo(12f, 11.5f); lineTo(12f, 21f)
         }
     }
+
+    /** Der Umriss des Herzens (heart), wie im Entwurf der Ideen. */
+    private fun PathBuilder.herzPfad() {
+        moveTo(12f, 20.6f); lineTo(10.7f, 19.4f)
+        curveTo(5.9f, 15.1f, 3f, 12.4f, 3f, 8.9f)
+        curveTo(3f, 6.1f, 5.2f, 4f, 7.9f, 4f)
+        curveTo(9.5f, 4f, 11f, 4.8f, 12f, 6f)
+        curveTo(13f, 4.8f, 14.5f, 4f, 16.1f, 4f)
+        curveTo(18.8f, 4f, 21f, 6.1f, 21f, 8.9f)
+        curveTo(21f, 12.4f, 18.1f, 15.1f, 13.3f, 19.4f)
+        close()
+    }
+
+    /** heart: keine eigene Stimme */
+    val herz: ImageVector by lazy { linie("Herz", 1.8f) { herzPfad() } }
+
+    /** heart.fill: die eigene Stimme */
+    val herzVoll: ImageVector by lazy { flaeche("Herz gefuellt") { herzPfad() } }
+
+    /** lightbulb: Ideen */
+    val gluehbirne: ImageVector by lazy {
+        linie("Glühbirne") {
+            moveTo(9f, 18f); lineTo(15f, 18f); moveTo(10f, 21f); lineTo(14f, 21f)
+            moveTo(9f, 15f); curveTo(7.2f, 13.8f, 6f, 11.8f, 6f, 9.5f)
+            curveTo(6f, 6.2f, 8.7f, 3.5f, 12f, 3.5f)
+            curveTo(15.3f, 3.5f, 18f, 6.2f, 18f, 9.5f)
+            curveTo(18f, 11.8f, 16.8f, 13.8f, 15f, 15f)
+            lineTo(15f, 18f); moveTo(9f, 15f); lineTo(9f, 18f)
+        }
+    }
+
+    /** ladybug: Fehler melden */
+    val kaefer: ImageVector by lazy {
+        linie("Käfer") {
+            moveTo(12f, 7f); curveTo(15.3f, 7f, 17.5f, 9.7f, 17.5f, 13.5f)
+            curveTo(17.5f, 17.3f, 15.3f, 20.5f, 12f, 20.5f)
+            curveTo(8.7f, 20.5f, 6.5f, 17.3f, 6.5f, 13.5f)
+            curveTo(6.5f, 9.7f, 8.7f, 7f, 12f, 7f); close()
+            moveTo(9f, 7.8f); curveTo(9f, 5.6f, 10.3f, 4f, 12f, 4f); curveTo(13.7f, 4f, 15f, 5.6f, 15f, 7.8f)
+            moveTo(12f, 7f); lineTo(12f, 20.5f)
+            moveTo(6.6f, 12f); lineTo(3.5f, 11f); moveTo(17.4f, 12f); lineTo(20.5f, 11f)
+            moveTo(6.8f, 16f); lineTo(4f, 17.5f); moveTo(17.2f, 16f); lineTo(20f, 17.5f)
+            moveTo(10f, 4.5f); lineTo(8.5f, 2.5f); moveTo(14f, 4.5f); lineTo(15.5f, 2.5f)
+        }
+    }
 }
