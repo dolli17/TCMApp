@@ -1,0 +1,43 @@
+# Traefik vor den Web-Containern: nimmt 80 und 443 an, leitet http auf https um
+# und holt die Zertifikate bei Let's Encrypt.
+#
+# Auf dem Server liegt diese Datei unter /docker/traefik/docker-compose.yml,
+# daneben die .env mit ACME_MAIL und der Ordner letsencrypt/ mit acme.json.
+# Beides legt deploy/server/einrichten.sh an.
+#
+# Welche Container Traefik bedient, steht in deren Labels
+# (deploy/web/docker-compose.yml). Ohne "traefik.enable=true" bleibt ein
+# Container unsichtbar.
+
+services:
+  traefik:
+    image: traefik:v3.8
+    container_name: traefik
+    restart: unless-stopped
+    command:
+      - --providers.docker=true
+      - --providers.docker.exposedbydefault=false
+      - --providers.docker.network=traefik-public
+      - --entrypoints.web.address=:80
+      - --entrypoints.web.http.redirections.entrypoint.to=websecure
+      - --entrypoints.web.http.redirections.entrypoint.scheme=https
+      - --entrypoints.websecure.address=:443
+      - --certificatesresolvers.letsencrypt.acme.email=${ACME_MAIL:?fehlt in .env}
+      - --certificatesresolvers.letsencrypt.acme.storage=/letsencrypt/acme.json
+      - --certificatesresolvers.letsencrypt.acme.httpchallenge.entrypoint=web
+      - --log.level=INFO
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      # Nur lesend: Traefik liest die Labels der Container, startet aber nichts.
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ./letsencrypt:/letsencrypt
+    networks:
+      - traefik-public
+    security_opt:
+      - no-new-privileges:true
+
+networks:
+  traefik-public:
+    external: true
