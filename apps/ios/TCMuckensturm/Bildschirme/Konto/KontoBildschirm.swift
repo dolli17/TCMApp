@@ -415,14 +415,17 @@ struct KontoBildschirm: View {
     /// - Parameter mitGetraenken: meine_entnahmen liest nur fuer die handelnde Person. Ist die
     ///   Abrechnung einer Person gewaehlt, fuer die man nur zahlt, fehlen die Getraenke (wie Android und Web).
     nonisolated static func lade(_ k: Kontodaten, _ s: Startdaten, mitGetraenken: Bool = true) async -> KontoInhalt {
-        async let profil = Abschnitt.von { try await k.profil() }
-        async let forderungen = Abschnitt.von { try await k.forderungen() }
-        async let getraenke = Abschnitt.von { mitGetraenken ? try await s.eigeneGetraenke() : [] }
-        async let dienst = Abschnitt.von { try await s.arbeitsdienst() }
-        async let mandat = Abschnitt.von { try await k.mandat() }
-        async let merkmale = Abschnitt.von { try await k.merkmale() }
-        async let beitrag = Abschnitt.von { try await k.beitrag() }
-        return await KontoInhalt(
+        // Ohne `async let`: sieben davon brechen im optimierten Build ab (Daten/Gleichzeitig.swift, TCM-107).
+        let (profil, forderungen, getraenke, dienst, mandat, merkmale, beitrag) = await gleichzeitig(
+            { await Abschnitt.von { try await k.profil() } },
+            { await Abschnitt.von { try await k.forderungen() } },
+            { await Abschnitt.von { mitGetraenken ? try await s.eigeneGetraenke() : [] } },
+            { await Abschnitt.von { try await s.arbeitsdienst() } },
+            { await Abschnitt.von { try await k.mandat() } },
+            { await Abschnitt.von { try await k.merkmale() } },
+            { await Abschnitt.von { try await k.beitrag() } }
+        )
+        return KontoInhalt(
             profil: profil.map { Optional($0) },
             forderungen: forderungen,
             getraenke: getraenke,

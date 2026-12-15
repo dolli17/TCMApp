@@ -71,6 +71,9 @@ xcrun simctl list devices available          # ein iPhone auswählen
 xcodebuild test -project TCMuckensturm.xcodeproj -scheme TCMuckensturm \
   -destination 'platform=iOS Simulator,name=iPhone 17' -derivedDataPath build/DerivedData
 
+# Dieselben Tests im optimierten Build, so wie TestFlight baut
+scripts/test-optimiert.sh
+
 # Dev-Build für den Simulator, installieren und starten
 xcodebuild build -project TCMuckensturm.xcodeproj -scheme "TCMuckensturm Dev" -configuration Dev \
   -destination 'platform=iOS Simulator,name=iPhone 17' -derivedDataPath build/DerivedData
@@ -500,6 +503,7 @@ ASC_KEY_PATH=~/Documents/Apple/AuthKey_<id>.p8 ASC_KEY_ID=<id> ASC_ISSUER_ID=<is
 
 Baut die Konfiguration Prod (Bundle `de.tcmuckensturm.app`, dieselbe App wie die früheren Expo-Builds bis 16) gegen das Dev-Projekt (`Konfiguration/TestFlight.xcconfig`), und lädt sie zu App Store Connect hoch. Die Buildnummer muss höher sein als jede bisherige. Die Version (`MARKETING_VERSION` in `project.yml`, oder als zweites Argument) darf nicht unter der letzten in TestFlight liegen: TestFlight bietet als Update immer die höchste Version an, ein Build mit niedrigerer Version erscheint nur unter den älteren.
 
+- **Tests zuerst:** Das Skript ruft vor dem Bauen `scripts/test-optimiert.sh` auf und bricht ab, wenn ein Test scheitert oder abstürzt. Die Tests laufen sonst nur als Debug-Build. Fehler, die erst der Optimierer hervorbringt, fallen dort nicht auf: Build 27 stürzte beim Öffnen des Kontos ab, während alle Tests grün waren (TCM-107).
 - **Signieren:** Ein Apple-Konto des Teams muss in Xcode unter Settings → Accounts angemeldet sein. Xcode legt dann Zertifikat und Profile an und meldet App Group, Associated Domains und Push an. Der API-Schlüssel allein reicht dafür nicht (App Groups gibt es in der API nicht, das automatische Signieren lehnt ihn ab).
 - **Hochladen:** mit dem API-Schlüssel von App Store Connect, über die Umgebung, nicht im Repo.
 - **Lizenz:** Hat Apple die Program License Agreement erneuert, scheitert das Signieren mit „PLA Update available“, bis der Account Holder zugestimmt hat.
