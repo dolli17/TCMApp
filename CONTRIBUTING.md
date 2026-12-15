@@ -143,7 +143,7 @@ Dev und Prod laufen auf demselben Server (201.58.234.135, Ubuntu 24.04), je Umge
   ```
   Das Skript spielt Updates ein, erlaubt SSH nur mit Schlüssel, öffnet in der Firewall nur 22, 80 und 443, startet fail2ban und Traefik (`deploy/traefik/docker-compose.yml`, auf dem Server unter `/docker/traefik`). Für Prod derselbe Aufruf mit `prod`.
 - Ein Benutzer `deploy` in der Gruppe `docker`, Besitzer von `/docker/tcm-web-dev` und `/docker/tcm-web-prod`.
-- `deploy/web/server-deploy.sh` liegt als `/usr/local/bin/tcm-deploy` auf dem Server. Wenn sich das Skript oder die Compose-Datei von Traefik ändert, zieht ein weiterer Lauf von `einrichten.sh` beides nach.
+- `deploy/web/server-deploy.sh` liegt als `/usr/local/bin/tcm-deploy` auf dem Server. Wenn sich das Skript oder die Compose-Datei von Traefik ändert, zieht ein weiterer Lauf von `einrichten.sh` beides nach, und zwar vom Stand `origin/main`. Beide Dateien gelten für Dev und Prod zugleich. Den Checkout einer Umgebung fasst der Lauf nicht an.
 - `~deploy/.ssh/authorized_keys` erlaubt dem Schlüssel aus Actions nur dieses Skript:
   ```
   command="/usr/local/bin/tcm-deploy",restrict ssh-ed25519 AAAA… github-actions

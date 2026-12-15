@@ -13,8 +13,12 @@
 #   ACME_MAIL      Adresse für Let's Encrypt (Hinweise zum Ablauf der
 #                  Zertifikate). Pflicht beim ersten Lauf, danach steht sie in
 #                  /docker/traefik/.env.
-#   TCM_REF        Stand, aus dem Traefik-Datei und tcm-deploy kommen und auf
-#                  dem der Checkout steht. Default: origin/main.
+#   TCM_REF        Stand, aus dem tcm-deploy und die Traefik-Datei kommen.
+#                  Default: origin/main. Beide Dateien gelten für den ganzen
+#                  Server, also für Dev und Prod zugleich. Einen anderen Stand
+#                  nur angeben, um einen Branch vor dem Merge zu erproben -
+#                  nie einen älteren Tag, sonst fällt tcm-deploy für beide
+#                  Umgebungen auf den alten Stand zurück.
 #   DEPLOY_PUBKEY  Öffentlicher Schlüssel, der deployen darf (GitHub Actions).
 #                  Er wird mit Forced-Command eingetragen und kann damit nur
 #                  /usr/local/bin/tcm-deploy aufrufen.
@@ -132,14 +136,25 @@ EOF
   install -d -m 700 -o deploy -g deploy /home/deploy/.ssh
   [ -e /home/deploy/.ssh/authorized_keys ] || install -m 600 -o deploy -g deploy /dev/null /home/deploy/.ssh/authorized_keys
 
-  schritt "Checkout unter $ziel/src ($ref)"
+  schritt "Checkout unter $ziel/src"
   install -d -o deploy -g deploy "$ziel"
   if [ ! -d "$ziel/src/.git" ]; then
     runuser -u deploy -- git clone -q "$REPO" "$ziel/src"
   fi
+  # Nur holen, nichts auschecken: Welcher Stand in src liegt, bestimmt allein
+  # tcm-deploy. Ein weiterer Lauf dieses Skripts lässt den Checkout also so,
+  # wie der laufende Container gebaut wurde.
   runuser -u deploy -- git -C "$ziel/src" fetch -q origin
-  runuser -u deploy -- git -C "$ziel/src" checkout -q --detach "$ref"
-  runuser -u deploy -- git -C "$ziel/src" log -1 --format='%h %s'
+  runuser -u deploy -- git -C "$ziel/src" log -1 --format='liegt auf %h %s'
+  # Vorab prüfen, dass der Stand beide serverweiten Dateien enthält. Sonst
+  # wäre tcm-deploy schon ersetzt, wenn die Traefik-Datei fehlt.
+  local pfad
+  for pfad in deploy/web/server-deploy.sh deploy/traefik/docker-compose.yml; do
+    if ! runuser -u deploy -- git -C "$ziel/src" cat-file -e "$ref:$pfad" 2>/dev/null; then
+      echo "$pfad gibt es beim Stand $ref nicht." >&2
+      exit 1
+    fi
+  done
 
   if [ ! -e "$ziel/.env" ]; then
     install -m 600 -o deploy -g deploy /dev/null "$ziel/.env"
@@ -154,12 +169,12 @@ ANDROID_APP_FINGERPRINTS=
 EOF
   fi
 
-  schritt "tcm-deploy"
-  install -m 755 -o root -g root "$ziel/src/deploy/web/server-deploy.sh" /usr/local/bin/tcm-deploy
+  schritt "tcm-deploy ($ref)"
+  aus_repo "$ziel/src" "$ref" deploy/web/server-deploy.sh /usr/local/bin/tcm-deploy 755
 
-  schritt "Traefik"
+  schritt "Traefik ($ref)"
   install -d -m 700 /docker/traefik /docker/traefik/letsencrypt
-  install -m 644 "$ziel/src/deploy/traefik/docker-compose.yml" /docker/traefik/docker-compose.yml
+  aus_repo "$ziel/src" "$ref" deploy/traefik/docker-compose.yml /docker/traefik/docker-compose.yml 644
   if [ ! -e /docker/traefik/.env ]; then
     if [ -z "${ACME_MAIL:-}" ]; then
       echo "ACME_MAIL fehlt (Adresse für Let's Encrypt)." >&2
@@ -194,6 +209,22 @@ EOF
     echo "Noch offen: $ziel/.env ausfüllen, dann als deploy bauen:"
     echo "  runuser -u deploy -- /usr/local/bin/tcm-deploy $umgebung <commit-sha>"
   fi
+}
+
+# Legt eine Datei aus dem Repo beim Stand <ref> auf dem Server ab, ohne den
+# Checkout anzufassen. git läuft als deploy, dem das Repo gehört (root
+# verweigert git den Zugriff auf ein fremdes Repo).
+#   aus_repo <repo> <ref> <pfad-im-repo> <ziel> <modus>
+aus_repo() {
+  local tmp
+  tmp="$(mktemp)"
+  if ! runuser -u deploy -- git -C "$1" show "$2:$3" > "$tmp"; then
+    rm -f "$tmp"
+    echo "$3 gibt es beim Stand $2 nicht." >&2
+    exit 1
+  fi
+  install -m "$5" -o root -g root "$tmp" "$4"
+  rm -f "$tmp"
 }
 
 schritt() {
