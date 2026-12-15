@@ -249,6 +249,20 @@ Gelesen und geschrieben wird nur über RPCs (`Daten/Kontodaten.swift`): `mein_pr
   des Satzes vom abgelaufenen Mail-Link.
 - **Erscheinungsbild** System/Hell/Dunkel in `UserDefaults` (`erscheinungsbild`), gesetzt in `StartAnsicht`.
 - **Abmelden** mit Rückfrage über `Sitzung.abmelden()`.
+- **Ideen & Fehler** (TCM-102, Gruppe „App“, nur im eigenen Konto): „Ideen“ öffnet die Liste
+  (`IdeenBildschirm`): „Beliebt | Neu“, je Idee eine Karte mit ganzer Beschreibung, Datum oder „Deine Idee“
+  und der Herz-Kapsel. Die Stimme wechselt sofort und springt bei einer Ablehnung zurück
+  (`IdeenLogik`). „Idee vorschlagen“ und „Fehler melden“ öffnen dasselbe Blatt (`RueckmeldungBlatt`)
+  mit „Idee | Fehler“. RPCs `ideen`, `idee_stimme_setzen`, `rueckmeldung_anlegen` (mit `p_plattform`
+  `ios` und der Version der App) in `Daten/Ideendaten.swift`, immer ohne Kopf. Geprüft in
+  `IdeenLogikTests`, `IdeendatenTests` und `IdeenBildschirmTests` (auch große Schrift), dazu am
+  14.12.2026 im Simulator gegen den lokalen Stack. Das Herz springt per Symbol-Effekt (`.bounce`);
+  ein `keyframeAnimator` blieb dort ohne sichtbare Bewegung. Die Bilder unten stammen aus
+  `IdeenBildschirmTests` (Attrappe, `TEST_RUNNER_TCM_SCREENSHOTS`).
+
+  | Ideen, hell | Ideen, dunkel | Blatt, hell | Blatt, dunkel |
+  |---|---|---|---|
+  | ![Ideen hell](docs/ideen-hell.png) | ![Ideen dunkel](docs/ideen-dunkel.png) | ![Blatt hell](docs/ideen-blatt-hell.png) | ![Blatt dunkel](docs/ideen-blatt-dunkel.png) |
 - `CHARGE_KIND_LABEL` und `merkmalBeschreibung` sind gegen die Golden Files geprüft (`KontoTests`).
 
 Bildschirmfotos ohne Klicks (nur Debug): `-TCMTab konto` öffnet den Tab, `-TCMKontoBlatt daten|notfall|tennis|einwilligungen|bank|passwort|loeschen`

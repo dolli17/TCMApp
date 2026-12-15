@@ -77,6 +77,8 @@ struct KontoBildschirm: View {
     /// Ein Satz der Datenbank nach einem gescheiterten Schalter (Zugang pausieren).
     @State private var fehlerMeldung: String?
     @State private var abmeldenFragen = false
+    /// „Fehler melden“ aus der Gruppe „App“: das Blatt zum Einreichen.
+    @State private var melden: RueckmeldungsArt?
     /// Nur fuer Bildschirmfotos (DEBUG): wohin die Seite nach dem Laden rollt.
     @State private var rollenZu: String?
 
@@ -127,6 +129,8 @@ struct KontoBildschirm: View {
                             }
                             persoenlich(d)
                             if familie == nil { familieAbschnitt }
+                            // Ideen & Fehler (TCM-102) nur im eigenen Konto, nie auf der Seite einer Person der Familie.
+                            if familie == nil { appAbschnitt }
                             rechtliches
                             // Abmelden nur auf dem eigenen Konto.
                             if familie == nil {
@@ -161,6 +165,7 @@ struct KontoBildschirm: View {
                 switch ziel {
                 case .profil, .einstellungen: einstellungenSeite
                 case .abrechnung: abrechnungSeite
+                case .ideen: IdeenBildschirm()
                 case let .blatt(art):
                     KontoBlattInhalt(art: art, inhalt: inhalt, zu: { zurueck() }) { text in
                         zurueck()
@@ -223,6 +228,10 @@ struct KontoBildschirm: View {
             } erneut: {}
             .environment(sitzung)
             .environment(\.kontoHandeln, familienHandeln)
+        }
+        .sheet(item: $melden) { art in
+            RueckmeldungBlatt(art: art) { _, text in meldung = text }
+                .environment(sitzung)
         }
         // Ein Fehltipp am Ende der Liste meldete sofort ab (U28).
         .alert("Wirklich abmelden?", isPresented: $abmeldenFragen) {
@@ -382,6 +391,20 @@ struct KontoBildschirm: View {
                 titel: FamilienLogik.seitenTitel(f),
                 erneut: erneut
             )
+        }
+    }
+
+    // MARK: - App
+
+    /// Gruppe „App“: „Ideen“ fuehrt zur Liste, „Fehler melden“ oeffnet das Blatt mit „Fehler“.
+    @ViewBuilder private var appAbschnitt: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            KleinKopf(titel: "App")
+            Karte {
+                Zeile(titel: IdeenLogik.titel, symbol: "lightbulb") { gehe(.ideen) }
+                Trenner(einzug: 52)
+                Zeile(titel: IdeenLogik.fehlerMelden, symbol: "ladybug") { melden = .fehler }
+            }
         }
     }
 

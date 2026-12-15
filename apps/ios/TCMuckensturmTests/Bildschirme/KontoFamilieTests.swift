@@ -35,13 +35,13 @@ final class KontoFamilieTests: BildschirmTestfall {
         XCTAssertTrue(a.aufrufe("mein_profil").allSatisfy { kopf($0) == nil }, "Das eigene Konto handelt ohne Kopf")
     }
 
-    /// Kais Seite: „‹ Mein Konto“, kein „Abmelden“, kein „Familie“, alles mit seinem Kopf.
+    /// Kais Seite: „‹ Mein Konto“, kein „Abmelden“, kein „Familie“, keine Gruppe „App“, alles mit seinem Kopf.
     func testSeiteVonKai() async throws {
         let a = Attrappe()
         a.setze("mein_profil", json: Beispiel.objekt("mein_profil") { $0["vorname"] = "Kai"; $0["nachname"] = "Elternteil" })
         let s = try await sitzung(a, "ich-eltern")
         let e = try XCTUnwrap(FamilienLogik.eintraege(s.handeln.ich).first { $0.id == kai })
-        await pruefe("konto-familie-kai", erwartet: ["‹ Mein Konto", "Kai Elternteil", "Meine Daten"], nicht: ["Familie"], danach: { b in
+        await pruefe("konto-familie-kai", erwartet: ["‹ Mein Konto", "Kai Elternteil", "Meine Daten"], nicht: ["Familie", IdeenLogik.fehlerMelden], danach: { b in
             await b.rolle()
             XCTAssertFalse(b.texte().contains("Abmelden"), "Abmelden nur auf dem eigenen Konto")
         }) { KontoBildschirm(familie: e).environment(KontoZustand()).environment(s) }
