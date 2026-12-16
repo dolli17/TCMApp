@@ -287,13 +287,23 @@ class Sitzung(
 
     /**
      * Das Onboarding ist fertig (oder gar nicht noetig, etwa beim Kiosk): in
-     * die Tabs. Ohne neue Frage an ich() - meldete es das Onboarding noch
-     * als offen, pendelte die Weiche sonst zwischen Onboarding und Tabs.
+     * die Tabs. Vorher laedt die Sitzung ich() neu, denn mit dem Abschluss
+     * aendert sich etwa `mitglied` - Plaetze und Getraenke lesen es aus
+     * `handeln.ich` (wie ladeIch() in iOS, TCM-114). Das Ziel entscheidet die
+     * Antwort aber nicht: meldete sie das Onboarding noch als offen, pendelte
+     * die Weiche sonst zwischen Onboarding und Tabs. Scheitert das Nachladen,
+     * bleibt der bisherige Stand, und es geht trotzdem in die Tabs.
      */
     fun onboardingVerlassen() {
         if (_ziel.value != StartZiel.Onboarding) return
         runde += 1
-        _ziel.value = StartZiel.Tabs
+        val meine = runde
+        scope.launch {
+            val neu = Zugangsdaten(client).ichOderNull()
+            if (meine != runde) return@launch
+            if (neu != null) handeln.ichSetzen(neu)
+            _ziel.value = StartZiel.Tabs
+        }
     }
 
     /** Von "Kein Zugang" zurueck zur Anmeldung. */

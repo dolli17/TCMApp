@@ -292,8 +292,8 @@ fun SchrittRechtliches(k: OnboardingKontext) {
             HakenZeile(
                 text = OnboardingLogik.zustimmungstext(d.code, d.titel ?: d.code),
                 wort = d.titel ?: d.code,
-                // Dieselben Adressen wie im Web: /satzung, /beitragsordnung, /datenschutz.
-                link = k.webLink("/${d.code}"),
+                // Dieselben Adressen wie im Web; ein unbekannter Code hat dort keine Seite.
+                link = OnboardingLogik.rechtstextPfad(d.code)?.let(k.webLink),
                 fassung = OnboardingLogik.fassung(d),
                 an = haken[d.code] ?: !d.offen,
                 umschalten = { haken[d.code] = it },

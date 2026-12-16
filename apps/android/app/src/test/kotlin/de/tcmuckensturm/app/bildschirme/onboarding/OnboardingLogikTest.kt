@@ -161,6 +161,11 @@ class OnboardingLogikTest {
             OnboardingLogik.einleitung(OnboardingSchrittKey.NOTFALLKONTAKT, minderjaehrig = false),
         )
         assertTrue(OnboardingLogik.einleitung(OnboardingSchrittKey.NOTFALLKONTAKT, minderjaehrig = true).endsWith("Pflicht."))
+        // Nur die Texte, die das Web unter eigener Adresse zeigt (RECHTSTEXT_PFAD).
+        assertEquals("/satzung", OnboardingLogik.rechtstextPfad("satzung"))
+        assertEquals("/beitragsordnung", OnboardingLogik.rechtstextPfad("beitragsordnung"))
+        assertEquals("/datenschutz", OnboardingLogik.rechtstextPfad("datenschutz"))
+        assertEquals(null, OnboardingLogik.rechtstextPfad("hausordnung"))
         val d = Zustimmung("satzung", "Satzung", 1)
         assertEquals("Fassung 1", OnboardingLogik.fassung(d))
         assertEquals("Fassung – · bereits zugestimmt", OnboardingLogik.fassung(d.copy(fassung = null, offen = false)))

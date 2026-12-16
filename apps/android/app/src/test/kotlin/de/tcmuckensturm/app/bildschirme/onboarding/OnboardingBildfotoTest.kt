@@ -299,6 +299,20 @@ class OnboardingBildfotoTest {
         compose.onAllNodes(isToggleable() and isEnabled()).assertAll(isOff())
     }
 
+    /** Einen Text, den das Web nicht kennt, gibt es dort nicht zu lesen: kein Knopf, sonst eine 404-Seite (wie RECHTSTEXT_PFAD im Web). */
+    @Test
+    fun unbekannterRechtstextOhneLesen() {
+        val zustand = OnboardingBeispiel.erwachsen.copy(
+            dokumente = OnboardingBeispiel.erwachsen.dokumente + Zustimmung("hausordnung", "Hausordnung", 1),
+        )
+        compose.setContent {
+            TcmTheme(dunkel = false) { Assistent(zustand, OnboardingSchrittKey.RECHTLICHES) }
+        }
+        compose.onNodeWithText("Ich akzeptiere die Hausordnung.").assertExists()
+        compose.onNodeWithContentDescription("Hausordnung lesen").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Satzung lesen").assertExists()
+    }
+
     /** TCM-111: Ein Kind, das auf sein Elternteil wartet, sieht den Hinweis statt des Formulars. */
     @Test
     fun kindWartetAufElternteil() {

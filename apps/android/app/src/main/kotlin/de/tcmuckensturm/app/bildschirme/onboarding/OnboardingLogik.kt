@@ -128,6 +128,19 @@ object OnboardingLogik {
     fun zustimmungstext(code: String, titel: String): String =
         if (code == "datenschutz") "Ich habe die $titel zur Kenntnis genommen." else "Ich akzeptiere die $titel."
 
+    /**
+     * Wo das Web einen Rechtstext zeigt; null fuer einen Code, den es nicht
+     * kennt (dort gaebe es nur eine 404-Seite). Wie RECHTSTEXT_PFAD in
+     * apps/web/src/components/OnboardingAssistent.tsx.
+     */
+    fun rechtstextPfad(code: String): String? = RECHTSTEXT_PFAD[code]
+
+    private val RECHTSTEXT_PFAD = mapOf(
+        "satzung" to "/satzung",
+        "beitragsordnung" to "/beitragsordnung",
+        "datenschutz" to "/datenschutz",
+    )
+
     /** Der Knopf unter jedem Rechtstext (TCM-112): "Satzung lesen". */
     fun lesenText(titel: String): String = "$titel lesen"
 
