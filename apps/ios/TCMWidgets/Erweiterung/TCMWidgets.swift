@@ -44,6 +44,10 @@ struct Anbieter: TimelineProvider {
             completion(WidgetEintrag(date: jetzt, zustand: .daten(.beispiel(jetzt: jetzt))))
             return
         }
+        if WidgetUmgebung.linkOffen {
+            completion(WidgetEintrag(date: jetzt, zustand: .abgemeldet))
+            return
+        }
         let s = WidgetUmgebung.ablage?.lesen()
         completion(WidgetEintrag(date: jetzt, zustand: s.map(WidgetZustand.daten) ?? .keineDaten))
     }
@@ -70,9 +74,18 @@ struct Anbieter: TimelineProvider {
     /// ersten Entsperren ist der Schluesselbund nicht lesbar - das ist kein Abmelden).
     static let ohneSitzungHoechstens: TimeInterval = 12 * 60 * 60
 
+    /// Passwort-Link offen, neues Passwort fehlt (TCM-115): nichts zeigen und nichts aufheben, auch keinen alten Stand.
+    /// Ist der Schluesselbund nur nicht lesbar, bleibt der alte Stand fuer spaeter liegen.
+    private static func gesperrt(_ jetzt: Date) -> Timeline<WidgetEintrag> {
+        if (try? WidgetUmgebung.sperre?.steht()) == true { WidgetUmgebung.ablage?.loeschen() }
+        return Timeline(entries: [WidgetEintrag(date: jetzt, zustand: .abgemeldet)], policy: .after(jetzt.addingTimeInterval(wiederholen)))
+    }
+
     static func zeitplan(takt: TimeInterval) async -> Timeline<WidgetEintrag> {
         let jetzt = Date()
         let ablage = WidgetUmgebung.ablage
+        // Auch ein frischer Schnappschuss zaehlt dann nicht.
+        if WidgetUmgebung.linkOffen { return gesperrt(jetzt) }
         var schnappschuss = ablage?.lesen()
         var ohneSitzung = false
 
@@ -83,6 +96,8 @@ struct Anbieter: TimelineProvider {
                 schnappschuss = (try? ablage?.speichern(neu)) ?? neu.ueber(schnappschuss)
             case .abgemeldet:
                 ohneSitzung = true
+            case .linkOffen:
+                return gesperrt(jetzt)
             case .fehler:
                 break
             }
@@ -110,6 +125,9 @@ struct Anbieter: TimelineProvider {
 enum WidgetUmgebung {
     static let umgebung = try? Umgebung.ausBundle()
     static var ablage: WidgetAblage? { WidgetAblage(appGroup: umgebung?.appGroup) }
+
+    static var sperre: LinkSperre? { umgebung.map { LinkSperre(ablage: SupabaseVerbindung.ablage(fuer: $0)) } }
+    static var linkOffen: Bool { sperre?.offen ?? false }
 
     static func link(_ pfad: String) -> URL? {
         WidgetLink.url(pfad, schema: umgebung?.urlSchema)

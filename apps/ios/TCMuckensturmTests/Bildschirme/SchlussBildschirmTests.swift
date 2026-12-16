@@ -82,7 +82,7 @@ final class SchlussBildschirmTests: BildschirmTestfall {
         }) {
             HomeBildschirm().environment(s)
         }
-        XCTAssertEqual(Set(a.aufrufe("veranstaltungen_fuer_mich").map(Self.kopf)), [nil, kai, lina])
+        XCTAssertEqual(Set(a.aufrufe("veranstaltungen_fuer_mich").map(Self.kopf)), [kai, lina], "Eva ist kein Mitglied: fuer sie selbst wird nicht gefragt")
     }
 
     // MARK: - Z-m Widerrufenes eigenes Mandat

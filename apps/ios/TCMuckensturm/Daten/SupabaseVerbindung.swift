@@ -9,6 +9,11 @@ import Foundation
 import Supabase
 
 enum SupabaseVerbindung {
+    /// Der Schluesselbund der App Group: Sitzung und Sperre des Passwort-Links, fuer App und Widgets.
+    static func ablage(fuer umgebung: Umgebung) -> Schluesselbund {
+        Schluesselbund(accessGroup: umgebung.appGroup)
+    }
+
     /// - Parameter autoRefreshToken: im Widget aus - die Erweiterung lebt nur Sekunden (WidgetLaden).
     static func client(fuer umgebung: Umgebung, autoRefreshToken: Bool = true) -> SupabaseClient {
         SupabaseClient(
@@ -16,7 +21,7 @@ enum SupabaseVerbindung {
             supabaseKey: umgebung.supabaseKey,
             options: SupabaseClientOptions(
                 auth: .init(
-                    storage: Schluesselbund(accessGroup: umgebung.appGroup),
+                    storage: ablage(fuer: umgebung),
                     // Wie supabase-js in der Expo-App. Mit PKCE (Vorgabe von
                     // supabase-swift) haengt "Passwort vergessen" den Link an einen
                     // Schluessel auf diesem Geraet - wer die Mail am Rechner oeffnet,

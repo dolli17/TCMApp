@@ -11,6 +11,8 @@ import SwiftUI
 enum NurMitglieder {
     static let buchen = "Plätze buchen können nur Mitglieder."
     static let getraenke = "Getränke über die App gibt es für Mitglieder."
+    /// Home, statt Buchen, Jetzt frei und Offene Spiele (wie im Web).
+    static let home = "Plätze buchen und Getränke eintragen können nur Mitglieder."
     static let knopf = "Mitglied werden"
     static let pfad = "/antrag"
 

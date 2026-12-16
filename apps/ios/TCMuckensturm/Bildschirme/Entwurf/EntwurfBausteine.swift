@@ -637,3 +637,67 @@ private struct GrossKnopfStil: ButtonStyle {
         configuration.label.opacity(configuration.isPressed ? 0.8 : 1)
     }
 }
+
+/**
+ * Ein Feld, das beim Antippen den System-Waehler zeigt: Kalender, Uhrzeit
+ * oder Raeder. Frueher lag ein fast durchsichtiger DatePicker ueber dem Feld;
+ * der nahm unter iOS 26 keine Tipps mehr an (TCM-113). Jetzt ist das Feld ein
+ * Knopf. Jede Aenderung gilt sofort, "Fertig" uebernimmt auch den Wert, mit
+ * dem der Waehler aufgeht.
+ */
+struct WaehlerFeld<Inhalt: View>: View {
+    enum Art { case kalender, uhrzeit, raeder }
+
+    let label: String
+    let wert: String
+    @Binding var datum: Date
+    var art: Art = .kalender
+    var bereich: ClosedRange<Date> = .distantPast ... .distantFuture
+    /// Wie das Feld aussieht; die Flaeche nimmt den Tipp an.
+    @ViewBuilder let inhalt: Inhalt
+
+    @State private var offen = false
+    @State private var auswahl = Date()
+
+    var body: some View {
+        Button {
+            auswahl = min(max(datum, bereich.lowerBound), bereich.upperBound)
+            offen = true
+        } label: {
+            inhalt.contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+        .accessibilityValue(wert)
+        .popover(isPresented: $offen) {
+            VStack(spacing: 4) {
+                waehler
+                Button("Fertig") {
+                    datum = auswahl
+                    offen = false
+                }
+                .font(.system(size: 17, weight: .semibold))
+                .tint(Farbe.blueInk)
+                .frame(maxWidth: .infinity, minHeight: 44)
+            }
+            .padding(12)
+            .frame(width: 344)
+            .presentationCompactAdaptation(.popover)
+        }
+    }
+
+    @ViewBuilder private var waehler: some View {
+        let roh = DatePicker(
+            label,
+            selection: Binding(get: { auswahl }, set: { auswahl = $0; datum = $0 }),
+            in: bereich,
+            displayedComponents: art == .uhrzeit ? .hourAndMinute : .date
+        )
+        .labelsHidden()
+        .tint(Farbe.blue)
+        .environment(\.locale, Locale(identifier: "de_DE"))
+        .environment(\.calendar, Zeit.berlin)
+        .environment(\.timeZone, Zeit.berlinZone)
+        if art == .kalender { roh.datePickerStyle(.graphical) } else { roh.datePickerStyle(.wheel) }
+    }
+}

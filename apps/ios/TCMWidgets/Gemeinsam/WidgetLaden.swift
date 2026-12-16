@@ -22,6 +22,8 @@ enum WidgetBruecke {
     /// Legt ab, was Home geladen hat. Neu gezeichnet wird nur, wenn sich etwas geaendert hat.
     static func ablegen(_ inhalt: HomeInhalt, umgebung: Umgebung, jetzt: Date = Date()) {
         guard let ablage = WidgetAblage(appGroup: umgebung.appGroup) else { return }
+        // Home kann noch laden, waehrend schon ein Passwort-Link offen ist (TCM-115).
+        guard !LinkSperre(ablage: SupabaseVerbindung.ablage(fuer: umgebung)).offen else { return }
         let neu = WidgetSchnappschuss.aus(
             termine: inhalt.termine.wert, frei: inhalt.frei.wert, events: inhalt.events.wert, jetzt: jetzt
         )
@@ -38,6 +40,11 @@ enum WidgetBruecke {
         WidgetCenter.shared.reloadAllTimelines()
     }
 
+    /// Das neue Passwort steht: die Widgets duerfen wieder laden.
+    static func neuLaden() {
+        WidgetCenter.shared.reloadAllTimelines()
+    }
+
     /// Gleich bis auf den Zeitpunkt des Ladens.
     nonisolated static func gleicherInhalt(_ a: WidgetSchnappschuss, _ b: WidgetSchnappschuss) -> Bool {
         var b = b
@@ -51,16 +58,23 @@ enum WidgetLaden {
         case geladen(WidgetSchnappschuss)
         /// Keine Sitzung im Schluesselbund
         case abgemeldet
+        /// Die Sitzung stammt aus einem Passwort-Link, das neue Passwort fehlt noch (TCM-115)
+        case linkOffen
         /// Kein Netz, Server gestoert, nichts ging
         case fehler
     }
 
-    static func laden(umgebung: Umgebung, jetzt: Date = Date()) async -> Ergebnis {
+    /// - Parameter client, ablage: nur fuer Tests - ein Client, der nicht ins Netz geht, und seine Ablage.
+    static func laden(
+        umgebung: Umgebung, jetzt: Date = Date(), client: SupabaseClient? = nil, ablage: (any AuthLocalStorage)? = nil
+    ) async -> Ergebnis {
+        let sperre = LinkSperre(ablage: ablage ?? SupabaseVerbindung.ablage(fuer: umgebung))
+        if sperre.offen { return .linkOffen }
         // Ohne Auffrischen im Hintergrund: die Erweiterung lebt nur Sekunden. Ist das
         // Zugriffstoken abgelaufen, erneuert `session` es einmal und legt es in den
         // geteilten Schluesselbund - die App liest es von dort (supabase-swift liest
         // die Sitzung bei jedem Zugriff aus der Ablage).
-        let client = SupabaseVerbindung.client(fuer: umgebung, autoRefreshToken: false)
+        let client = client ?? SupabaseVerbindung.client(fuer: umgebung, autoRefreshToken: false)
         do {
             _ = try await client.auth.session
         } catch AuthError.sessionMissing {
@@ -84,6 +98,8 @@ enum WidgetLaden {
         if let p, let t, let e, let a {
             frei = FreiDaten(heute: heute, plaetze: p, belegung: t, einstellungen: e, dauer: a.first?.dauerMinuten ?? 60)
         }
+        // Derweil einen Passwort-Link geoeffnet: was jetzt geladen ist, darf niemand sehen.
+        if sperre.offen { return .linkOffen }
         guard m != nil || frei != nil || v != nil else { return .fehler }
         return .geladen(WidgetSchnappschuss.aus(termine: m, frei: frei, events: v, jetzt: jetzt))
     }

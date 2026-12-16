@@ -10,6 +10,23 @@
 import Foundation
 
 enum OnboardingLogik {
+    // MARK: - Kind mit eigenem Zugang (TCM-111)
+
+    // Texte wie ONBOARDING_ELTERNTEIL_* in packages/core/src/onboarding.ts.
+    static let wartetTitel = "Dein Elternteil richtet dein Konto ein."
+    static let wartetText = "Deine Daten und die Zustimmung zu den Vereinsregeln gibt dein Elternteil in seinem Konto unter Familie an. Sobald das erledigt ist, kannst du loslegen."
+    static let wartetPruefen = "Noch einmal prüfen"
+    static let wartetNoch = "Dein Konto ist noch nicht eingerichtet."
+
+    /**
+     * Statt der Schritte der Hinweis aufs Elternteil. Ein offenes Passwort geht
+     * vor: das setzt das Kind selbst, dafuer braucht es kein Recht.
+     */
+    static func zeigtWarten(_ o: MeinOnboarding, eigeneId: String?) -> Bool {
+        o.naechsterPflichtschritt?.schluessel != OnboardingSchrittKey.passwort.rawValue
+            && Onboarding.wartetAufElternteil(o, eigeneId: eigeneId, erlaubt: [])
+    }
+
     static let kicker = "Konto einrichten"
     static let freigeschaltetTitel = "Dein Konto ist freigeschaltet."
     static let freigeschaltetText = "Die nächsten Schritte sind freiwillig."
@@ -116,6 +133,11 @@ enum OnboardingLogik {
     /// Satzung und Beitragsordnung werden akzeptiert, die Datenschutzerklaerung zur Kenntnis genommen.
     static func zustimmungstext(code: String, titel: String) -> String {
         code == "datenschutz" ? "Ich habe die \(titel) zur Kenntnis genommen." : "Ich akzeptiere die \(titel)."
+    }
+
+    /// Die Seite im Web zu einem Rechtstext; nil, wenn es keine gibt (wie RECHTSTEXT_PFAD im Web).
+    static func rechtstextPfad(_ code: String) -> String? {
+        ["satzung": "/satzung", "beitragsordnung": "/beitragsordnung", "datenschutz": "/datenschutz"][code]
     }
 
     static func fassung(_ d: Zustimmung) -> String {

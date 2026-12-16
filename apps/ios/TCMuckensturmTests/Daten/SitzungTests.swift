@@ -58,6 +58,19 @@ final class SitzungTests: XCTestCase {
         XCTAssertEqual(s.ziel, .tabs)
     }
 
+    /// TCM-114: in ich() stand noch das offene Onboarding; beim Verlassen laedt die Sitzung es neu.
+    func testOnboardingVerlassenLaedtIchNeu() async {
+        zugang(true, onboarding: true)
+        let s = await gestartet()
+        a.setze("ich", json: Beispiel.text("ich")!)
+        s.onboardingVerlassen()
+        XCTAssertEqual(s.ziel, .tabs)
+        let neu = await warte { s.ich?.onboardingOffen == false }
+        XCTAssertTrue(neu)
+        XCTAssertEqual(s.ich?.mitglied, true)
+        XCTAssertEqual(s.ziel, .tabs)
+    }
+
     /// Kein Zugang: der Hinweis bleibt stehen, die Sitzung ist trotzdem weg.
     func testKeinZugangMeldetAb() async {
         zugang(false, grund: "geloescht")
@@ -292,4 +305,316 @@ final class SitzungTests: XCTestCase {
         let verify = try XCTUnwrap(a.anfragen.firstIndex { $0.pfad == "/auth/v1/verify" })
         XCTAssertLessThan(logout, verify)
     }
+
+    // MARK: - Ohne neues Passwort nicht in die App (TCM-115)
+
+    private func bereit(_ s: Sitzung) -> Bool { if case .bereit = s.passwort { true } else { false } }
+
+    /// Der Link hat angemeldet, aber niemand setzt ein Passwort: Zurueck meldet ab.
+    func testLinkOhneNeuesPasswortMeldetAb() async {
+        let s = await gestartet(.keine)
+        s.linkOeffnen(link)
+        await warte { self.bereit(s) }
+        XCTAssertFalse(a.speicher.istLeer)
+        s.passwortSchliessen()
+        let zu = await warte { s.passwort == nil }
+        XCTAssertTrue(zu)
+        XCTAssertEqual(s.ziel, .anmelden)
+        XCTAssertTrue(a.speicher.istLeer, "Die Sitzung aus dem Link ist beendet")
+        await warte(hoechstens: 0.3) { false }
+        XCTAssertEqual(s.ziel, .anmelden)
+    }
+
+    /// Mit neuem Passwort geht es weiter in die App.
+    func testLinkMitNeuemPasswortFuehrtInDieApp() async {
+        let s = await gestartet(.keine)
+        s.linkOeffnen(link)
+        await warte { self.bereit(s) }
+        let fehler = await s.passwortSpeichern("neuesPasswort1")
+        XCTAssertNil(fehler)
+        s.passwortSchliessen()
+        XCTAssertNil(s.passwort)
+        let da = await warte { s.ziel == .tabs }
+        XCTAssertTrue(da, "Ziel: \(s.ziel)")
+        XCTAssertFalse(a.speicher.istLeer)
+    }
+
+    /// App beendet, bevor das Passwort stand: der naechste Start fragt wieder danach, statt Home zu zeigen.
+    func testNeustartOhneNeuesPasswort() async {
+        let s = await gestartet(.keine)
+        s.linkOeffnen(link)
+        await warte { self.bereit(s) }
+        let neu = await gestartet()
+        await warte { neu.passwort != nil }
+        XCTAssertEqual(neu.passwort, .bereit(konto: Beispiel.sitzung().user.email))
+    }
+
+    /// Nach einer Anmeldung mit Passwort ist der alte Link vergessen.
+    func testAnmeldenNachAbgebrochenemLink() async {
+        let s = await gestartet(.keine)
+        s.linkOeffnen(link)
+        await warte { self.bereit(s) }
+        s.passwortSchliessen()
+        await warte { s.passwort == nil }
+        let fehler = await s.anmelden(email: "noah@example.org", passwort: "geheim123")
+        XCTAssertNil(fehler)
+        let da = await warte { s.ziel == .tabs }
+        XCTAssertTrue(da)
+        XCTAssertNil(s.passwort)
+    }
+
+    /// Die alte Abmeldung haengt am Server, derweil kommt ein neuer Link: sie darf dessen Sperre nicht loesen.
+    func testSpaeteAbmeldungLoestNeuenLinkNicht() async {
+        let s = await gestartet(.keine)
+        s.linkOeffnen(link)
+        await warte { self.bereit(s) }
+        a.setze("/auth/v1/logout", .spaeter("", status: 204, nach: 0.6))
+        s.passwortSchliessen()
+        await warte { self.a.speicher.istLeer }
+        s.linkOeffnen(link)
+        await warte { self.bereit(s) }
+        await warte(hoechstens: 1) { false }
+        XCTAssertTrue(bereit(s), "Zustand: \(String(describing: s.passwort))")
+        XCTAssertTrue(a.speicher.linkOffen)
+        s.passwortSchliessen()
+        await warte { s.passwort == nil }
+        XCTAssertEqual(s.ziel, .anmelden)
+        XCTAssertTrue(a.speicher.istLeer)
+    }
+
+    /// Ein alter Link scheitert, waehrend der neue noch laeuft: die Sperre gehoert dem neuen.
+    func testAlterFehlschlagLoestNeuenLinkNicht() async {
+        let s = await gestartet(.keine)
+        let token = Beispiel.text("auth-token")!
+        a.setze("/auth/v1/verify") { anfrage in
+            anfrage.text("token_hash") == "alt"
+                ? .spaeter(#"{"code":"otp_expired","message":"Email link is invalid or has expired"}"#, status: 403, nach: 0.3)
+                : .spaeter(token, nach: 0.8)
+        }
+        s.linkOeffnen(URL(string: "tcmlokal://passwort-setzen?token_hash=alt&type=recovery")!)
+        await warte { self.a.anfragen.contains { $0.pfad.hasSuffix("/verify") } }
+        s.linkOeffnen(link)
+        await warte { self.bereit(s) }
+        XCTAssertTrue(bereit(s), "Zustand: \(String(describing: s.passwort))")
+        XCTAssertTrue(a.speicher.linkOffen)
+    }
+
+    /// Wer normal angemeldet ist und einen kaputten Link schliesst, bleibt angemeldet.
+    func testKaputterLinkMeldetNichtAb() async {
+        let s = await gestartet()
+        s.linkOeffnen(URL(string: "tcmlokal://passwort-setzen?error=access_denied")!)
+        guard case .fehler = s.passwort else { return XCTFail("Zustand: \(String(describing: s.passwort))") }
+        s.passwortSchliessen()
+        XCTAssertNil(s.passwort)
+        await warte(hoechstens: 0.3) { false }
+        XCTAssertEqual(s.ziel, .tabs)
+        XCTAssertFalse(a.speicher.istLeer)
+    }
+
+    private let neu = URL(string: "tcmlokal://passwort-setzen?token_hash=neu&type=recovery")!
+    private let alt = URL(string: "tcmlokal://passwort-setzen?token_hash=alt&type=recovery")!
+
+    /// verify antwortet je Link mit einem eigenen Konto: <token_hash>@example.org.
+    private func kontoJeLink(altNach: Double = 0) {
+        let token = Beispiel.text("auth-token")!
+        let email = Beispiel.sitzung().user.email!
+        a.setze("/auth/v1/verify") { anfrage in
+            let hash = anfrage.text("token_hash") ?? ""
+            let text = token.replacingOccurrences(of: email, with: "\(hash)@example.org")
+            return hash == "alt" && altNach > 0 ? .spaeter(text, nach: altNach) : .json(text)
+        }
+    }
+
+    /// App geloescht und neu installiert: UserDefaults ist leer, der Schluesselbund bleibt. Auch dann fragt der Start nach dem Passwort.
+    func testNeuinstallationOhneNeuesPasswort() async {
+        let s = await gestartet(.keine)
+        s.linkOeffnen(link)
+        await warte { self.bereit(s) }
+        UserDefaults.standard.removePersistentDomain(forName: Bundle.main.bundleIdentifier!)
+        let neu = await gestartet(.keine)
+        await warte(hoechstens: 2) { self.bereit(neu) }
+        XCTAssertEqual(neu.passwort, .bereit(konto: Beispiel.sitzung().user.email))
+        neu.passwortSchliessen()
+        await warte { neu.passwort == nil }
+        XCTAssertEqual(neu.ziel, .anmelden)
+        XCTAssertTrue(a.speicher.istLeer)
+        XCTAssertFalse(a.speicher.linkOffen)
+    }
+
+    /// Laesst sich die Sperre nicht ablegen, wird der Link nicht eingeloest.
+    func testOhneSperreKeinEinloesen() async {
+        let s = Sitzung(umgebung: Attrappe.umgebung, client: a.client(.keine), ablage: KaputteAblage())
+        s.starten()
+        s.linkOeffnen(link)
+        await warte { if case .fehler = s.passwort { true } else { false } }
+        guard case .fehler = s.passwort else { return XCTFail("Zustand: \(String(describing: s.passwort))") }
+        XCTAssertEqual(a.eingeloest, [])
+        XCTAssertTrue(a.speicher.istLeer)
+    }
+
+    /// "Fortfahren" ist getippt, waehrend des Abmeldens kommt ein zweiter Link: nur der zweite wird eingeloest.
+    func testZweiterLinkWaehrendDesAbmeldens() async {
+        let s = await gestartet()
+        kontoJeLink()
+        a.setze("/auth/v1/logout", .spaeter("", status: 204, nach: 0.6))
+        s.linkOeffnen(alt)
+        s.linkBestaetigen()
+        await warte { self.a.anfragen.contains { $0.pfad == "/auth/v1/logout" } }
+        s.linkOeffnen(neu)
+        await warte { self.bereit(s) }
+        await warte(hoechstens: 1.5) { false }
+        XCTAssertEqual(a.eingeloest, ["neu"])
+        XCTAssertEqual(s.passwort, .bereit(konto: "neu@example.org"))
+        XCTAssertEqual(s.client.auth.currentUser?.email, "neu@example.org")
+        XCTAssertTrue(a.speicher.linkOffen)
+    }
+
+    /// Der alte Link ist schon unterwegs und antwortet nach dem neuen: seine Sitzung darf nicht gewinnen.
+    func testAlteAntwortUeberschreibtNeuenLinkNicht() async {
+        let s = await gestartet(.keine)
+        kontoJeLink(altNach: 0.8)
+        s.linkOeffnen(alt)
+        await warte { self.a.eingeloest == ["alt"] }
+        s.linkOeffnen(neu)
+        await warte { self.bereit(s) }
+        await warte(hoechstens: 1.5) { false }
+        XCTAssertEqual(s.passwort, .bereit(konto: "neu@example.org"))
+        XCTAssertEqual(s.client.auth.currentUser?.email, "neu@example.org", "Das Passwort gaelte sonst fuer das falsche Konto")
+    }
+
+    /// Waehrend des Speicherns kommt ein neuer Link und wird bestaetigt: Sitzung und Sperre gehoeren danach ihm.
+    func testNeuerLinkWaehrendDesSpeicherns() async {
+        let s = await gestartet(.keine)
+        kontoJeLink()
+        s.linkOeffnen(alt)
+        await warte { self.bereit(s) }
+        a.setze("/auth/v1/user", .spaeter(Beispiel.nutzer, nach: 1))
+        let speichern = Task { await s.passwortSpeichern("neuesPasswort1") }
+        await warte { self.a.anfragen.contains { $0.pfad == "/auth/v1/user" } }
+        s.linkOeffnen(neu)
+        guard case .rueckfrage = s.passwort else { return XCTFail("Zustand: \(String(describing: s.passwort))") }
+        s.linkBestaetigen()
+        let fehler = await speichern.value
+        XCTAssertNil(fehler)
+        await warte { self.bereit(s) }
+        await warte(hoechstens: 1) { false }
+        XCTAssertEqual(s.passwort, .bereit(konto: "neu@example.org"))
+        XCTAssertEqual(s.client.auth.currentUser?.email, "neu@example.org")
+        XCTAssertTrue(a.speicher.linkOffen, "Fuer den neuen Link fehlt das Passwort noch")
+    }
+
+    /// Wie oben, aber "Abbrechen": das Passwort steht, also bleibt man angemeldet.
+    func testNeuenLinkWaehrendDesSpeichernsAbbrechen() async {
+        let s = await gestartet(.keine)
+        s.linkOeffnen(alt)
+        await warte { self.bereit(s) }
+        a.setze("/auth/v1/user", .spaeter(Beispiel.nutzer, nach: 0.5))
+        let speichern = Task { await s.passwortSpeichern("neuesPasswort1") }
+        await warte { self.a.anfragen.contains { $0.pfad == "/auth/v1/user" } }
+        s.linkOeffnen(neu)
+        s.passwortSchliessen()
+        _ = await speichern.value
+        await warte { s.passwort == nil }
+        XCTAssertNil(s.passwort)
+        XCTAssertEqual(s.ziel, .tabs)
+        XCTAssertFalse(a.speicher.istLeer)
+        XCTAssertFalse(a.speicher.linkOffen)
+        XCTAssertEqual(a.eingeloest, ["alt"])
+    }
+
+    /// Ein Link ist unterwegs, ein kaputter kommt dazu und wird geschlossen: der erste fuehrt danach nicht ohne Passwort in die App.
+    func testKaputterLinkWaehrendDesEinloesens() async {
+        let s = await gestartet(.keine)
+        kontoJeLink(altNach: 0.5)
+        s.linkOeffnen(alt)
+        await warte { self.a.eingeloest == ["alt"] }
+        s.linkOeffnen(URL(string: "tcmlokal://passwort-setzen?error=access_denied")!)
+        s.passwortSchliessen()
+        await warte { s.passwort == nil }
+        await warte(hoechstens: 1) { false }
+        XCTAssertNil(s.passwort)
+        XCTAssertEqual(s.ziel, .anmelden)
+        XCTAssertTrue(a.speicher.istLeer)
+    }
+
+    /// Neustart mit offenem Link, aber ohne Zugang: "Kein Zugang" steht da, nicht abgemeldet "Passwort festlegen".
+    func testKeinZugangNachNeustartMitOffenemLink() async {
+        let s = await gestartet(.keine)
+        s.linkOeffnen(link)
+        await warte { self.bereit(s) }
+        zugang(false, grund: "gesperrt")
+        let neu = await gestartet(.keine)
+        await warte { self.a.speicher.istLeer }
+        await warte(hoechstens: 0.5) { false }
+        XCTAssertNil(neu.passwort)
+        guard case .keinZugang = neu.ziel else { return XCTFail("Ziel: \(neu.ziel)") }
+        XCTAssertFalse(a.speicher.linkOffen)
+    }
+
+    /// "Kein Zugang" meldet Konto A ab, /logout haengt, derweil wird ein Link bestaetigt: dessen Sperre bleibt stehen.
+    func testSpaeteAbmeldungOhneZugangLoestNeuenLinkNicht() async {
+        zugang(false, grund: "gesperrt")
+        kontoJeLink()
+        a.setze("/auth/v1/logout", .spaeter("", status: 204, nach: 3.5))
+        let s = a.sitzung()
+        s.linkOeffnen(neu)
+        s.starten()
+        await warte { self.a.anfragen.contains { $0.pfad == "/auth/v1/logout" } }
+        guard case .rueckfrage = s.passwort else { return XCTFail("Zustand: \(String(describing: s.passwort))") }
+        zugang(true)
+        s.linkBestaetigen()
+        await warte(hoechstens: 8) { self.bereit(s) }
+        await warte(hoechstens: 2) { false }
+        XCTAssertEqual(s.passwort, .bereit(konto: "neu@example.org"))
+        XCTAssertTrue(a.speicher.linkOffen)
+        XCTAssertFalse(a.speicher.istLeer)
+    }
+
+    /// Das Abmelden haengt am Server: ein neuer Link wartet darauf nicht endlos.
+    func testHaengendeAbmeldungHaeltNeuenLinkNichtAuf() async {
+        let s = await gestartet(.keine)
+        s.linkOeffnen(link)
+        await warte { self.bereit(s) }
+        a.setze("/auth/v1/logout", .haengt)
+        s.passwortSchliessen()
+        await warte { self.a.speicher.istLeer }
+        s.linkOeffnen(neu)
+        await warte(hoechstens: 8) { self.bereit(s) }
+        XCTAssertTrue(bereit(s), "Zustand: \(String(describing: s.passwort))")
+        XCTAssertTrue(a.speicher.linkOffen)
+    }
+
+    /// Die Sitzung ist beim Speichern schon abgelaufen: die Seite bleibt stehen und sagt es, statt wortlos zu verschwinden.
+    func testAbgelaufeneSitzungBeimSpeichern() async {
+        let s = await gestartet(.keine)
+        s.linkOeffnen(link)
+        await warte { self.bereit(s) }
+        a.setze("/auth/v1/user", .authFehler("session_not_found", "Session from session_id claim in JWT does not exist", status: 403))
+        let fehler = await s.passwortSpeichern("neuesPasswort1")
+        XCTAssertEqual(fehler, "Der Link ist abgelaufen. Bitte fordere einen neuen an.")
+        await warte(hoechstens: 0.5) { false }
+        XCTAssertTrue(bereit(s), "Zustand: \(String(describing: s.passwort))")
+        s.passwortSchliessen()
+        XCTAssertNil(s.passwort)
+        XCTAssertEqual(s.ziel, .anmelden)
+    }
+
+    /// Die Sitzung endet, waehrend "Passwort festlegen" offen ist: zur Anmeldung.
+    func testAbmeldenSchliesstPasswortFestlegen() async {
+        let s = await gestartet(.keine)
+        s.linkOeffnen(link)
+        await warte { self.bereit(s) }
+        await s.abmelden(uebergang: false)
+        await warte(hoechstens: 2) { s.passwort == nil }
+        XCTAssertNil(s.passwort)
+        XCTAssertEqual(s.ziel, .anmelden)
+    }
+}
+
+/// Nichts laesst sich ablegen, nichts ist da.
+private struct KaputteAblage: AuthLocalStorage {
+    struct Fehler: Error {}
+    func store(key: String, value: Data) throws { throw Fehler() }
+    func retrieve(key: String) throws -> Data? { nil }
+    func remove(key: String) throws {}
 }

@@ -87,3 +87,34 @@ struct Schluesselbund: AuthLocalStorage {
         return a
     }
 }
+
+/**
+ * Sperre des Passwort-Links (TCM-115)
+ *
+ * Steht, solange die Sitzung aus einem Link stammt und das neue Passwort
+ * fehlt. Sie liegt neben der Sitzung in derselben Ablage: Der Schluesselbund
+ * ueberlebt das Loeschen der App, UserDefaults nicht - sonst fuehrte eine
+ * Neuinstallation ohne neues Passwort in die App. Auch die Widgets lesen sie.
+ */
+struct LinkSperre: Sendable {
+    static let schluessel = "passwort_link_offen"
+
+    let ablage: any AuthLocalStorage
+
+    /// Ist die Ablage nicht lesbar, gilt die Sperre: lieber einmal zu viel nach dem Passwort fragen.
+    var offen: Bool { (try? steht()) ?? true }
+
+    /// Wirft, wenn die Ablage nicht lesbar ist (etwa vor dem ersten Entsperren).
+    func steht() throws -> Bool {
+        try ablage.retrieve(key: Self.schluessel) != nil
+    }
+
+    /// Wirft, wenn die Sperre nicht steht - dann darf der Link nicht eingeloest werden.
+    func setzen() throws {
+        try ablage.store(key: Self.schluessel, value: Data("1".utf8))
+    }
+
+    func loesen() {
+        try? ablage.remove(key: Self.schluessel)
+    }
+}

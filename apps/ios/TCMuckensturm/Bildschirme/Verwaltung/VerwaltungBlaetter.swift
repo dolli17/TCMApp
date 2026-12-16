@@ -76,7 +76,7 @@ private struct BlattFehler: View {
     }
 }
 
-/// Graues Feld wie im Entwurf: klein das Etikett, darunter der Wert; der System-Picker liegt unsichtbar darueber.
+/// Graues Feld wie im Entwurf: klein das Etikett, darunter der Wert; ein Tipp zeigt den System-Picker.
 private struct ZeitFeld: View {
     let label: String
     let wert: String
@@ -84,24 +84,15 @@ private struct ZeitFeld: View {
     var komponenten: DatePickerComponents = .hourAndMinute
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(label).font(.caption).foregroundStyle(Farbe.ink2)
-            Text(wert).font(.system(size: 17)).monospacedDigit().foregroundStyle(Farbe.ink)
+        WaehlerFeld(label: label, wert: wert, datum: $datum, art: komponenten == .date ? .kalender : .uhrzeit) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(label).font(.caption).foregroundStyle(Farbe.ink2)
+                Text(wert).font(.system(size: 17)).monospacedDigit().foregroundStyle(Farbe.ink)
+            }
+            .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
+            .padding(.horizontal, 14)
+            .background(Farbe.chip, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
-        .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
-        .padding(.horizontal, 14)
-        .background(Farbe.chip, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay {
-            DatePicker(label, selection: $datum, displayedComponents: komponenten)
-                .labelsHidden()
-                .environment(\.locale, Locale(identifier: "de_DE"))
-                .scaleEffect(x: 3, y: 1.4)
-                .colorMultiply(.clear)
-                .opacity(0.011)
-                .clipped()
-        }
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .accessibilityElement(children: .contain)
     }
 }
 

@@ -4,7 +4,8 @@
  * Ziel des Links aus der E-Mail (Einladung, Passwort vergessen), wie
  * apps/mobile/app/passwort-setzen.tsx. Den Link loest Sitzung ein; dieser
  * Bildschirm zeigt nur, was Sitzung.passwort meldet. Nach dem Speichern geht
- * es in die Weiche.
+ * es in die Weiche. Wer vorher zurueckgeht, kommt nicht in die App, sondern
+ * zur Anmeldung (Sitzung.passwortSchliessen, TCM-115).
  *
  * Wie im Web steht ueber den Feldern, fuer welches Konto das Passwort gilt.
  */
@@ -33,7 +34,7 @@ struct PasswortSetzenBildschirm: View {
                         LeiserVerweis(text: "Zur Anmeldung", aktion: sitzung.passwortSchliessen)
                     }
                 } else {
-                    AnmeldeSeite(titel: PasswortTexte.setzenTitel, unterzeile: unterzeile, stil: .links) {
+                    AnmeldeSeite(titel: PasswortTexte.setzenTitel, unterzeile: unterzeile, stil: .links, zurueck: istBereit ? { zurueck() } : nil) {
                         inhalt
                     }
                     .modifier(SetzenFuss(aktiv: istBereit, laeuft: laeuft, speichern: speichern))
@@ -44,6 +45,14 @@ struct PasswortSetzenBildschirm: View {
                 PasswortVergessenBildschirm(zurueck: sitzung.passwortSchliessen)
             }
             .zurueckWischen()
+        }
+        // Ein neuer Link beginnt von vorn: sonst bliebe "Schau in dein Postfach" vom alten darueber stehen (TCM-115).
+        // Keine neue Kennung fuer die Ansicht: dabei ginge eine offene Rueckfrage verloren.
+        .onChange(of: sitzung.linkRunde) {
+            vergessenOffen = false
+            passwort = ""
+            wiederholung = ""
+            fehler = nil
         }
         .alert(PasswortTexte.rueckfrageTitel, isPresented: rueckfrageOffen) {
             Button("Abbrechen", role: .cancel) { sitzung.passwortSchliessen() }
@@ -102,6 +111,11 @@ struct PasswortSetzenBildschirm: View {
         if case .bereit = zustand { true } else { false }
     }
 
+    /// Nicht waehrend des Speicherns: die Antwort legte die gerade beendete Sitzung wieder ab.
+    private func zurueck() {
+        if !laeuft { sitzung.passwortSchliessen() }
+    }
+
     private var rueckfrageOffen: Binding<Bool> {
         Binding(
             get: { if case .rueckfrage = zustand { true } else { false } },
@@ -115,9 +129,12 @@ struct PasswortSetzenBildschirm: View {
         fehler = PasswortRegeln.pruefen(passwort: passwort, wiederholung: wiederholung)
         guard fehler == nil else { return }
         laeuft = true
+        let runde = sitzung.linkRunde
         Task {
             let meldung = await sitzung.passwortSpeichern(passwort)
             laeuft = false
+            // Inzwischen kam ein neuer Link: seine Rueckfrage bleibt stehen, dieses Ergebnis zaehlt nicht mehr.
+            guard runde == sitzung.linkRunde else { return }
             if let meldung {
                 fehler = meldung
             } else {

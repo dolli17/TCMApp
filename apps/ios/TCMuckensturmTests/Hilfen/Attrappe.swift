@@ -204,6 +204,9 @@ final class Attrappe: @unchecked Sendable {
         )
     }
 
+    /// Die eingeloesten Links in der Reihenfolge der Anfragen.
+    var eingeloest: [String] { anfragen.filter { $0.pfad == "/auth/v1/verify" }.compactMap { $0.text("token_hash") } }
+
     /// Wie die App sie baut, nur mit dem Client der Attrappe. Mit Webadresse, damit Links erscheinen.
     static let umgebung = try! Umgebung(info: [
         Umgebung.schluesselURL: "http://127.0.0.1:9",
@@ -214,7 +217,7 @@ final class Attrappe: @unchecked Sendable {
 
     @MainActor
     func sitzung(_ anmeldung: Anmeldung = .gueltig) -> Sitzung {
-        Sitzung(umgebung: Self.umgebung, client: client(anmeldung))
+        Sitzung(umgebung: Self.umgebung, client: client(anmeldung), ablage: speicher)
     }
 
     // MARK: - Verzeichnis
@@ -246,7 +249,10 @@ final class Sitzungsspeicher: AuthLocalStorage, @unchecked Sendable {
         try? store(key: schluessel, value: try! JSONEncoder().encode(sitzung))
     }
 
-    var istLeer: Bool { schloss.withLock { werte.isEmpty } }
+    /// Keine Sitzung abgelegt (die Sperre des Passwort-Links zaehlt nicht).
+    var istLeer: Bool { schloss.withLock { werte[Attrappe.speicherSchluessel] == nil } }
+
+    var linkOffen: Bool { LinkSperre(ablage: self).offen }
 }
 
 final class AttrappenProtokoll: URLProtocol, @unchecked Sendable {

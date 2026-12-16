@@ -232,7 +232,7 @@ final class NachzugBildschirmTests: BildschirmTestfall {
 
     // MARK: - N-i Startseite
 
-    /// Kai und Lina spielen im selben Termin wie Eva: er steht einmal da, mit beiden Namen (termineImKreis).
+    /// Kai und Lina spielen im selben Termin: er steht einmal da, mit beiden Namen (termineImKreis).
     func testStartseiteGeteilterTermin() async throws {
         let a = Attrappe()
         // Nur die Buchungen: die Veranstaltungen der Kinder stehen in einem eigenen Abschnitt.
@@ -242,7 +242,7 @@ final class NachzugBildschirmTests: BildschirmTestfall {
             HomeBildschirm().environment(s)
         }
         XCTAssertEqual(Set(a.aufrufe("meine_buchungen").map { $0.kopf.first { $0.key.lowercased() == IchLogik.handelnKopfName }?.value }),
-                       [nil, kai, "00000000-0000-4000-a000-000000000009"])
+                       [kai, "00000000-0000-4000-a000-000000000009"], "Eva ist kein Mitglied: fuer sie selbst wird nicht gefragt")
     }
 
     /// Nur Kai hat einen Termin, Eva keinen: die Karte gehoert Kai, mit seinem Namen.

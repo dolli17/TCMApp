@@ -117,6 +117,8 @@ final class Buehne {
         var ergebnis: [Knoten] = []
         var gesehen = Set<ObjectIdentifier>()
         func sammle(_ objekt: NSObject, tiefe: Int) {
+            // Raeder haben tausende Zeilen: ein Durchlauf dauerte laenger als jede Wartefrist.
+            if objekt is UIPickerView || objekt is UIDatePicker { return }
             guard tiefe < 60, gesehen.insert(ObjectIdentifier(objekt)).inserted else { return }
             let label = objekt.accessibilityLabel ?? ""
             let wert = objekt.accessibilityValue ?? ""
@@ -158,6 +160,46 @@ final class Buehne {
         let treffer = knoten().filter { genau ? $0.label == label : $0.label.contains(label) }
         // Das letzte zuerst: liegt ein Blatt darueber, steht sein Knopf hinten.
         for k in treffer.reversed() where k.objekt.accessibilityActivate() { return true }
+        return false
+    }
+
+    /// Waehlt einen Knopf im offenen Dialog (.alert). Dessen Knoepfe lassen sich nicht ueber Accessibility ausloesen.
+    func tippeImDialog(_ titel: String) -> Bool {
+        var controller = fenster.rootViewController
+        while let c = controller, !(c is UIAlertController) { controller = c.presentedViewController }
+        guard let dialog = controller as? UIAlertController,
+              let knopf = dialog.actions.first(where: { $0.title == titel }),
+              let handler = knopf.value(forKey: "handler")
+        else { return false }
+        typealias Handler = @convention(block) (UIAlertAction) -> Void
+        unsafeBitCast(handler as AnyObject, to: Handler.self)(knopf)
+        dialog.dismiss(animated: false)
+        return true
+    }
+
+    /// Schreibt denselben Text in alle Eingabefelder des Fensters (etwa Passwort und Wiederholung).
+    func tippeText(_ text: String) {
+        func suche(_ v: UIView) {
+            if let feld = v as? UITextField {
+                feld.becomeFirstResponder()
+                feld.insertText(text)
+            }
+            v.subviews.forEach(suche)
+        }
+        suche(fenster)
+    }
+
+    /// Liegt irgendwo im Fenster oder in einem Blatt darueber ein offener Datums- oder Zeitwaehler (Kalender oder Raeder)?
+    var hatWaehler: Bool {
+        func suche(_ v: UIView) -> Bool {
+            if let p = v as? UIDatePicker, p.datePickerStyle == .inline || p.datePickerStyle == .wheels { return true }
+            return v.subviews.contains(where: suche)
+        }
+        var controller = fenster.rootViewController
+        while let c = controller {
+            if let v = c.viewIfLoaded, suche(v) { return true }
+            controller = c.presentedViewController
+        }
         return false
     }
 

@@ -218,6 +218,32 @@ final class WidgetTests: XCTestCase {
 
     // MARK: - Laden wie die Erweiterung
 
+    /// Sitzung aus einem Passwort-Link, das Passwort fehlt noch: das Widget fragt nichts und zeigt nichts (TCM-115).
+    func testOffenerPasswortLinkLaedtNichts() async throws {
+        let a = Attrappe()
+        let client = a.client()
+        let sperre = LinkSperre(ablage: a.speicher)
+        try sperre.setzen()
+        var ergebnis = await WidgetLaden.laden(umgebung: Attrappe.umgebung, client: client, ablage: a.speicher)
+        XCTAssertEqual(ergebnis, .linkOffen)
+        XCTAssertTrue(a.anfragen.isEmpty)
+        sperre.loesen()
+        ergebnis = await WidgetLaden.laden(umgebung: Attrappe.umgebung, client: client, ablage: a.speicher)
+        guard case .geladen = ergebnis else { return XCTFail("\(ergebnis)") }
+    }
+
+    /// Der Link wird eingeloest, waehrend das Widget laedt: auch dann zeigt es nichts.
+    func testPasswortLinkWaehrendDesLadens() async throws {
+        let a = Attrappe()
+        let speicher = a.speicher
+        a.setze("meine_buchungen") { _ in
+            try? LinkSperre(ablage: speicher).setzen()
+            return .json("[]")
+        }
+        let ergebnis = await WidgetLaden.laden(umgebung: Attrappe.umgebung, client: a.client(), ablage: speicher)
+        XCTAssertEqual(ergebnis, .linkOffen)
+    }
+
     /**
      * Laedt wie das Widget, mit der Sitzung aus dem Schluesselbund der App Group.
      * Nur mit TEST_RUNNER_TCM_LOKAL_STACK=1, nach `LokalAnmeldenUITests` (README),
