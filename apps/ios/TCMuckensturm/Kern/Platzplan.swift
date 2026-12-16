@@ -3,7 +3,7 @@
  *
  * Portierung aus packages/core/src: courtStatus.ts (courtStatusAt),
  * freeSlots.ts (freeSlotsOfDay, freeGaps, startInGap, occupancyLabel),
- * home.ts (blockingLabel) und booking.ts (bookingActions, checkPlayers,
+ * home.ts (blockingLabel, namenVerborgen) und booking.ts (bookingActions, checkPlayers,
  * missingPlayers, otherPlayersLabel, umsetzZiele). Gerechnet wird in
  * Europe/Berlin (Zeit). Gepruefte Faelle: packages/core/golden/<funktion>.json
  * (KernGoldenTests).
@@ -18,6 +18,7 @@ import Foundation
 protocol PlanSlot: BelegterSlot, Belegungsmerkmale {
     var titel: String? { get }
     var artName: String? { get }
+    var bucherId: String? { get }
     var bucherName: String? { get }
 }
 
@@ -295,7 +296,7 @@ enum Platzplan {
     /**
      * Wie eine Belegung im Raster beschriftet ist: "Du / Einzel",
      * "[Name] / Doppel", "sucht 2 / Doppel", "Training / bis 19:00",
-     * "Platzpflege / Grund".
+     * "Platzpflege / Grund"; ohne sichtbare Namen "Gebucht / Einzel".
      */
     static func occupancyLabel(_ b: some PlanSlot) -> OccupancyLabel {
         let von = Zeit.minutesToTime(Zeit.minutesOf(b.beginn))
@@ -320,12 +321,33 @@ enum Platzplan {
                 spoken: "\(zeit), gesperrt, \(l.kategorie)\(l.grund.map { ", \($0)" } ?? "")"
             )
         case .belegt:
+            if namenVerborgen(b) {
+                return OccupancyLabel(art: art, title: namenVerborgenText, detail: typ, spoken: "\(zeit), gebucht, \(typ)")
+            }
             let wer = nichtLeer(b.bucherName) ?? "belegt"
             return OccupancyLabel(art: art, title: wer, detail: typ, spoken: "\(zeit), belegt von \(wer), \(typ)")
         }
     }
 
     // MARK: - home.ts
+
+    /// Was im Plan statt des Namens steht, wenn der Betrachter ihn nicht sieht (TCM-120).
+    static let namenVerborgenText = "Gebucht"
+
+    /**
+     * Sind die Namen dieses Eintrags verborgen? Dann liefert tagesplan eine
+     * fremde Buchung ohne bucher_id und bucher_name und mit leeren Listen;
+     * niemand darf daraus schliessen, dass keiner mitspielt. Sperrungen haben
+     * nie einen Bucher. Steht ein Name da, ist nichts verborgen. Wer Namen
+     * sieht, entscheidet nur die Datenbank.
+     */
+    static func namenVerborgen(sorte: String?, bucherId: String?, bucherName: String?) -> Bool {
+        sorte == "buchung" && (bucherId ?? "").isEmpty && nichtLeer(bucherName) == nil
+    }
+
+    static func namenVerborgen(_ b: some PlanSlot) -> Bool {
+        namenVerborgen(sorte: b.sorte, bucherId: b.bucherId, bucherName: b.bucherName)
+    }
 
     /// Kategorie und Grund einer Sperrung; der Grund ist freiwillig.
     static func blockingLabel(titel: String?, artName: String?) -> (kategorie: String, grund: String?) {

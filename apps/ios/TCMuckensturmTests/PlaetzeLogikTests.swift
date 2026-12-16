@@ -294,4 +294,53 @@ final class PlaetzeLogikTests: XCTestCase {
         XCTAssertEqual(r.plan.map(\.binDabei), [false, true, false, false])
         XCTAssertEqual(r.fuer.mapValues(\.vorname), ["bucht": "Kai", "spielt": "Kai"])
     }
+
+    // MARK: - Namen verborgen (TCM-120)
+
+    /// Eine fremde Buchung, wie tagesplan sie ohne Namen liefert.
+    private func ohneNamen(_ felder: [String: Any?] = [:]) throws -> TagesBelegung {
+        try belegung([
+            "art_name": "Einzel", "bucher_id": nil, "bucher_name": nil, "spieler": [String](), "spieler_ids": [String](),
+            "gaeste": [String](), "ist_eigene": false, "bin_dabei": false, "sucht_mitspieler": false, "frei": 0,
+        ].merging(felder) { _, neu in neu })
+    }
+
+    func testVerwaltenOhneNamen() throws {
+        let b = try ohneNamen()
+        XCTAssertTrue(Platzplan.namenVerborgen(b))
+        XCTAssertTrue(PlaetzeLogik.oeffnebar(b, darfPlaetze: false))
+        let v = Verwalten(b, darfPlaetze: false, jetzt: jetzt)
+        XCTAssertEqual(v.untertitel, "Gebucht · Einzel")
+        XCTAssertTrue(v.namenVerborgen)
+        XCTAssertFalse(v.darfVerwalten)
+        XCTAssertFalse(v.kannMitspielen)
+        XCTAssertFalse(v.kannUmsetzen)
+        XCTAssertFalse(Verwalten(try ohneNamen(["ist_eigene": true]), darfPlaetze: false, jetzt: jetzt).namenVerborgen)
+        XCTAssertEqual(Verwalten(try ohneNamen(["art_name": nil]), darfPlaetze: false, jetzt: jetzt).untertitel, "Gebucht")
+        // Mit Namen bleibt die Zeile, wie sie war.
+        XCTAssertEqual(
+            Verwalten(try ohneNamen(["bucher_id": "x", "bucher_name": "Eva Muster"]), darfPlaetze: false, jetzt: jetzt).untertitel,
+            "Einzel · gebucht von Eva Muster"
+        )
+    }
+
+    /// Ist die Suche voll, sind die Namen wieder verborgen: im Plan "Gebucht", kein Mitspielen.
+    func testVolleSucheOhneNamen() throws {
+        let b = try ohneNamen(["sucht_mitspieler": true, "frei": 0])
+        XCTAssertEqual(Platzplan.occupancyLabel(b).title, "Gebucht")
+        XCTAssertFalse(Verwalten(b, darfPlaetze: false, jetzt: jetzt).kannMitspielen)
+    }
+
+    /// Ohne Bucher und Mitspieler gehoert eine Buchung niemandem aus dem Kreis, auch wenn die eigene Person fehlt.
+    func testKreisPlanOhneNamen() throws {
+        let kai = IchPerson(id: "kai", vorname: "Kai", nachname: "Beispiel", mitglied: true, art: "vertretung")
+        var ohnePerson = testIch(weitere: [kai])
+        ohnePerson.person = nil
+        for ich in [testIch(weitere: [kai]), ohnePerson] {
+            let r = PlaetzeModell.kreisPlan(ich, [try ohneNamen()])
+            XCTAssertEqual(r.plan.map(\.istEigene), [false])
+            XCTAssertEqual(r.plan.map(\.binDabei), [false])
+            XCTAssertEqual(r.fuer, [:])
+        }
+    }
 }
