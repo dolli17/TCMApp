@@ -35,6 +35,11 @@ returns boolean language plpgsql as $f$
 declare v record;
 begin
   select * into v from tests.plan_namen(p_auth, p_belegung, p_kopf);
+  -- Fehlt die Zeile im Plan ganz, ist das kein „Namen verborgen“: null,
+  -- damit ok(not …) dann scheitert.
+  if v.da is not true then
+    return null;
+  end if;
   return v.bucher_id is not null and v.bucher_name is not null;
 end; $f$;
 
@@ -206,7 +211,7 @@ end; $f$;
 create or replace function tests.test_namen_aus_suche()
 returns setof text language plpgsql as $f$
 declare a record; b record; passt record; zu_schwach record; dritter record; vierter record; v_id uuid; v record;
-        n_a text; n_b text;
+        n_a text; n_b text; v_zeit tstzrange;
 begin
   select * into a from tests.spieler('LK 10') limit 1;
   select * into b from tests.spieler('LK 10') limit 1;
@@ -235,6 +240,21 @@ begin
     'und das Spiel nicht unter den offenen Spielen');
   perform set_config('role', 'postgres', true);
 
+  -- Hat das Spiel begonnen, kann niemand mehr mitspielen: keine Namen mehr,
+  -- auch nicht über offene_spiele mit einem Tag in der Vergangenheit.
+  select zeit into v_zeit from public.belegungen where id = v_id;
+  update public.belegungen set zeit = tstzrange(now() - interval '30 minutes', now() + interval '30 minutes', '[)')
+   where id = v_id;
+  return next ok(not tests.sieht_namen(passt.auth_id, v_id), 'Hat das Spiel begonnen, sieht das passende Mitglied keine Namen mehr');
+  return next ok(tests.sieht_namen(b.auth_id, v_id), 'der Mitspieler weiter');
+  perform tests.act_as(passt.auth_id);
+  return next is((select count(*)::integer from public.offene_spiele(current_date - 1, current_date + 1) o where o.belegung_id = v_id), 0,
+    'und offene_spiele liefert es auch mit einem Beginn in der Vergangenheit nicht');
+  return next is((select count(*)::integer from public.mitspieler where belegung_id = v_id), 0,
+    'und die Tabelle mitspieler auch nicht');
+  perform set_config('role', 'postgres', true);
+  update public.belegungen set zeit = v_zeit where id = v_id;
+
   -- Das Spiel wird voll: Die Suche endet von selbst, die Namen verschwinden.
   perform tests.act_as(dritter.auth_id);
   perform public.buchung_mitspielen(v_id);
@@ -250,6 +270,8 @@ begin
   -- Auch wenn die Suche an einem vollen Spiel stehen bliebe.
   update public.belegungen set sucht_mitspieler = true where id = v_id;
   return next ok(not tests.sieht_namen(passt.auth_id, v_id), 'auch nicht, wenn die Suche an einem vollen Spiel stünde');
+  select * into v from tests.plan_namen(passt.auth_id, v_id);
+  return next is(v.sucht, false, 'und der Plan zeigt dort keine Suche ohne Namen');
   perform tests.act_as(passt.auth_id);
   return next is((select count(*)::integer from public.offene_spiele() o where o.belegung_id = v_id), 0,
     'Ein volles Spiel steht nicht unter den offenen Spielen');
