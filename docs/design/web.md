@@ -197,6 +197,10 @@ global auf Elemente.
   Mitgliedschaft (`buchbarePersonen`), denn die RPCs der Veranstaltungen
   verlangen sie für die betroffene Person; vorgewählt ist man selbst, sonst das
   erste Kind. In Android hat der Tab Verein seine eigene Wahl (`VereinFuer`).
+- **16.12.2026 (Verein):** Arbeitsdienste stehen nur im Reiter
+  Arbeitsdienst, nicht mehr in der Liste der Veranstaltungen und nicht unter
+  „Deine Anmeldungen“, wie in iOS und Android. Die Legende dort nennt nur
+  noch „Du bist angemeldet“.
 - **13.12.2026 (Konto):** Den Umschalter gibt es nicht mehr, auch nicht den
   Hinweis „Du handelst für …“. Im Konto steht die Gruppe „Familie“ mit einer
   Seite je Person (`/konto/familie/<id>`, Unterseiten wie beim eigenen Konto).

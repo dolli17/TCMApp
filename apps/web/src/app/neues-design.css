@@ -2400,7 +2400,6 @@ a.abr-mandat:hover { background: var(--surf-2); }
 .va-legende li { display: flex; align-items: center; gap: 8px; }
 .va-legende li::before { content: ""; width: 12px; height: 12px; border-radius: 3px; }
 .va-legende li.gelb::before { background: #E8C547; }
-.va-legende li.blau::before { border: 1.5px solid #1466A8; background: var(--blue-soft); }
 @media (min-width: 1024px) {
   .verein-veranstaltungen .verein-haupt .gruppe { border: 0 !important; background: none !important; }
   .verein-veranstaltungen .verein-haupt .gruppe > li::before { display: none !important; }
