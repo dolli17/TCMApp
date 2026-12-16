@@ -97,6 +97,6 @@ class HomeNichtmitgliedServerTest : ServerTest() {
         datenbankWieLokal()
         val inhalt = HomeModell.lade(Startdaten(client))
         assertTrue(inhalt.mitglied)
-        assertEquals("meine_buchungen" in server.gefragt, true)
+        assertTrue("meine_buchungen" in server.gefragt)
     }
 }

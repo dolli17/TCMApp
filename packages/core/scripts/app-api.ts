@@ -165,8 +165,8 @@ export const KOPF = {
   wer: "Die App, solange im Umschalter ein Kind gewaehlt ist",
   wirkt: [
     "anmeldung_aendern", "belegungsarten_aktiv", "buchung_anlegen", "buchung_austragen", "buchung_mitspielen",
-    "buchung_mitspieler_setzen", "buchungsregeln", "getraenkekarte",
-    "buchung_stornieren", "buchung_suche_setzen", "entnahme_buchen", "entnahme_stornieren", "konto_loeschen",
+    "buchung_mitspieler_setzen", "buchung_stornieren", "buchung_suche_setzen", "buchungsregeln", "entnahme_buchen",
+    "entnahme_stornieren", "getraenkekarte", "konto_loeschen",
     "konto_loeschen_pruefen", "kuendigen", "kuendigung_zuruecknehmen", "mein_arbeitsdienst", "mein_beitrag", "mein_kontingent", "mein_onboarding", "mein_profil",
     "mein_wartelistenplatz", "meine_arbeitsstunden", "meine_buchungen", "meine_entnahmen", "meine_forderungen",
     "meine_getraenke_summe", "meine_zustimmungen",

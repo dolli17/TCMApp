@@ -94,7 +94,6 @@ object Onboarding {
     fun onboardingSchritte(stand: List<Triple<String, Boolean, Boolean>>): List<OnboardingSchritt> =
         stand.map { (schluessel, pflicht, erledigt) -> OnboardingSchritt(schluessel, pflicht, erledigt, titel(schluessel)) }
 
-    /** Der erste Schritt mit Pflicht, der nicht erledigt ist, oder null. */
     // ---- Kind wartet auf sein Elternteil (TCM-111) --------------------------
 
     /**
@@ -133,6 +132,7 @@ object Onboarding {
     const val ELTERNTEIL_PRUEFEN = "Noch einmal prüfen"
     const val ELTERNTEIL_NOCH_OFFEN = "Dein Konto ist noch nicht eingerichtet."
 
+    /** Der erste Schritt mit Pflicht, der nicht erledigt ist, oder null. */
     fun naechsterPflichtschritt(o: MeinOnboarding): OnboardingSchritt? = o.schritte.firstOrNull { it.pflicht && !it.erledigt }
 
     /** Je Wort aus private.fehlende_stammdaten (FEHLENDE_STAMMDATEN). */
