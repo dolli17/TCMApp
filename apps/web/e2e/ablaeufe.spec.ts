@@ -34,6 +34,7 @@ import { alsKonto } from "./verwaltung-hilfen";
  *           Platz 8 12:00  fremde Buchung aus dem globalSetup
  *           Platz 3 13:00  axe mit anstehender Buchung, hell (barrierefreiheit.spec.ts)
  *           Platz 3 14:00  dasselbe, dunkel
+ *           Platz 7 13:00  eigene Buchung bei ausgeschalteten Namen (namen-sichtbar.spec.ts)
  *   Tag +2  Platz 1 11:00  Escape schließt (ohne Buchung)
  *           Platz 2 11:00  Admin storniert fremd mit Grund
  *           Platz 3, 4     buchungsregeln.spec.ts
