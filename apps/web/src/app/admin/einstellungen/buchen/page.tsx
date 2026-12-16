@@ -62,6 +62,8 @@ export default async function BuchenSeite() {
           raster: zahl("buchung.raster_minuten", 30),
           anzeige: zahl("buchung.anzeige_minuten", 60),
           gast: zahl("buchung.gastgebuehr_cent", 0),
+          // Fehlt die Einstellung, gilt an (wie private.einstellung_wahr in der Datenbank).
+          namenSichtbar: roh["buchung.namen_sichtbar"] !== "false",
         }}
       />
       <PlatzVerwaltung

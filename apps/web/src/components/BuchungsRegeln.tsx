@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition, type FormEvent } from "react";
-import { formatCentsZahl } from "@tcm/core";
+import { formatCentsZahl, NAMEN_VERBORGEN_TEXT } from "@tcm/core";
 import { einstellungenSpeichern } from "@/app/admin/einstellungs-aktionen";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
 import { Rueckmeldung } from "@/components/Rueckmeldung";
@@ -15,6 +15,8 @@ export interface RegelWerte {
   anzeige: number;
   /** Gastgebühr in Cent */
   gast: number;
+  /** buchung.namen_sichtbar: Sehen Mitglieder in der Belegung, wer gebucht hat? (TCM-120) */
+  namenSichtbar: boolean;
 }
 
 const RASTER = [15, 30, 60, 90, 120];
@@ -47,6 +49,7 @@ export function BuchungsRegeln({ werte, heute }: { werte: RegelWerte; heute: str
     setze("buchung.raster_minuten", String(v.raster));
     setze("buchung.anzeige_minuten", String(v.anzeige));
     fd.set("euro:buchung.gastgebuehr_cent", v.gastText);
+    setze("buchung.namen_sichtbar", String(v.namenSichtbar));
     starte(async () => {
       const r = await einstellungenSpeichern(fd);
       setMeldung({ ok: r.ok, text: r.meldung });
@@ -114,6 +117,21 @@ export function BuchungsRegeln({ werte, heute }: { werte: RegelWerte; heute: str
           </p>
           <small>Gastgebühr · wird als Forderung beim buchenden Mitglied angelegt</small>
         </div>
+        <div className="satz satz-schalter">
+          <label className="schalter">
+            <span>Mitglieder sehen in der Belegung, wer einen Platz gebucht hat.</span>
+            <input
+              type="checkbox"
+              aria-describedby="namen-sichtbar-hilfe"
+              checked={v.namenSichtbar}
+              onChange={(e) => setV({ ...v, namenSichtbar: e.target.checked })}
+            />
+          </label>
+          <small id="namen-sichtbar-hilfe">
+            Namen in der Belegung · Aus: Bei fremden Buchungen steht nur „{NAMEN_VERBORGEN_TEXT}“. Wer mitspielt, Platzwart,
+            Vorstand und App Admins sehen die Namen weiter.
+          </small>
+        </div>
         <div className="regeln-fuss">
           <button className="knopf haupt" disabled={laeuft}><KnopfInhalt laedt={laeuft} ladetext="Wird gespeichert…" erfolg={meldung?.ok}>Speichern</KnopfInhalt></button>
         </div>
@@ -135,6 +153,14 @@ export function BuchungsRegeln({ werte, heute }: { werte: RegelWerte; heute: str
           <b>Buchbar bis {lang.format(bis)}</b>
           <span>täglich {v.oeffnung}–{v.schluss}{v.offen > 0 ? ` · bis zu ${v.offen} offene Buchungen` : " · ohne Kontingent"}</span>
         </p>
+        {/* Wie eine fremde Buchung im Raster steht (TCM-120): Name oder „Gebucht“, darunter die Art. */}
+        <div className="vorschau-fremd">
+          <span>Fremde Buchung in der Belegung</span>
+          <div className="vorschau-beleg">
+            <b>{v.namenSichtbar ? "Becker" : NAMEN_VERBORGEN_TEXT}</b>
+            <small>Einzel</small>
+          </div>
+        </div>
       </aside>
     </div>
   );
