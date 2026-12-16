@@ -82,8 +82,7 @@ struct StartAnsicht: View {
         Group {
             if let passwort = sitzung.passwort {
                 // Der Link aus der E-Mail geht vor, bis das Passwort steht.
-                // Ein neuer Link beginnt frisch: sonst bliebe "Schau in dein Postfach" vom alten darueber stehen (TCM-115).
-                PasswortSetzenBildschirm(zustand: passwort).id(sitzung.linkRunde)
+                PasswortSetzenBildschirm(zustand: passwort)
             } else {
                 weiche
             }

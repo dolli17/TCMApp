@@ -34,7 +34,7 @@ struct PasswortSetzenBildschirm: View {
                         LeiserVerweis(text: "Zur Anmeldung", aktion: sitzung.passwortSchliessen)
                     }
                 } else {
-                    AnmeldeSeite(titel: PasswortTexte.setzenTitel, unterzeile: unterzeile, stil: .links, zurueck: istBereit ? { sitzung.passwortSchliessen() } : nil) {
+                    AnmeldeSeite(titel: PasswortTexte.setzenTitel, unterzeile: unterzeile, stil: .links, zurueck: istBereit ? { zurueck() } : nil) {
                         inhalt
                     }
                     .modifier(SetzenFuss(aktiv: istBereit, laeuft: laeuft, speichern: speichern))
@@ -45,6 +45,14 @@ struct PasswortSetzenBildschirm: View {
                 PasswortVergessenBildschirm(zurueck: sitzung.passwortSchliessen)
             }
             .zurueckWischen()
+        }
+        // Ein neuer Link beginnt von vorn: sonst bliebe "Schau in dein Postfach" vom alten darueber stehen (TCM-115).
+        // Keine neue Kennung fuer die Ansicht: dabei ginge eine offene Rueckfrage verloren.
+        .onChange(of: sitzung.linkRunde) {
+            vergessenOffen = false
+            passwort = ""
+            wiederholung = ""
+            fehler = nil
         }
         .alert(PasswortTexte.rueckfrageTitel, isPresented: rueckfrageOffen) {
             Button("Abbrechen", role: .cancel) { sitzung.passwortSchliessen() }
@@ -101,6 +109,11 @@ struct PasswortSetzenBildschirm: View {
 
     private var istBereit: Bool {
         if case .bereit = zustand { true } else { false }
+    }
+
+    /// Nicht waehrend des Speicherns: die Antwort legte die gerade beendete Sitzung wieder ab.
+    private func zurueck() {
+        if !laeuft { sitzung.passwortSchliessen() }
     }
 
     private var rueckfrageOffen: Binding<Bool> {

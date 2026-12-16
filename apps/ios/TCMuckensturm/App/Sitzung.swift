@@ -42,7 +42,7 @@ final class Sitzung {
     /// Der Link, ueber den noch die Rueckfrage entscheidet.
     @ObservationIgnored private var offenerLink: LinkInhalt?
     /// Wie `runde`, fuer Links: oeffnet jemand einen neuen, verfaellt das Ergebnis des alten.
-    /// Auch die Kennung von "Passwort festlegen": ein neuer Link beginnt mit einer frischen Seite.
+    /// "Passwort festlegen" beginnt damit bei jedem neuen Link von vorn.
     private(set) var linkRunde = 0
 
     /// Schluessel von `linkOffen` in UserDefaults.
@@ -172,6 +172,7 @@ final class Sitzung {
 
     /// Die eine Stelle zum Abmelden.
     func abmelden(uebergang: Bool = true) async {
+        let link = linkRunde
         // Erst blendet die Seite nach Weiss aus, dann wird abgemeldet.
         if uebergang && !UIAccessibility.isReduceMotionEnabled {
             withAnimation(.easeIn(duration: 0.35)) { abmeldenBlende = true }
@@ -184,7 +185,8 @@ final class Sitzung {
         // signOut entfernt die Sitzung zuerst lokal und meldet dann den Server;
         // faellt der aus (kein Netz), ist man trotzdem abgemeldet.
         try? await client.auth.signOut()
-        linkOffen = false
+        // Kam waehrenddessen ein neuer Link, gehoert die Sperre ihm.
+        if link == linkRunde { linkOffen = false }
         // Sicherheitsnetz: kommt kein signedOut, bleibt die Seite nicht weiss.
         if abmeldenBlende {
             try? await Task.sleep(for: .seconds(2))
@@ -318,8 +320,9 @@ final class Sitzung {
             guard meine == linkRunde else { return }
             passwort = .bereit(konto: konto)
         } catch {
-            if auth.currentSession == nil { linkOffen = false }
+            // Laeuft schon ein neuerer Link, gehoert die Sperre ihm.
             guard meine == linkRunde else { return }
+            if auth.currentSession == nil { linkOffen = false }
             let frist = error is Zeitueberschreitung
             passwort = .fehler(PasswortAblauf.einloeseFehlerText(
                 frist ? nil : AuthFehlerForm.aus(error),

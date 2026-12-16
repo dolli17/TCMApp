@@ -248,6 +248,7 @@ private struct ElternteilRichtetEin: View {
                 }
             }
             LeiserVerweis(text: "Abmelden") { Task { await sitzung.abmelden() } }
+            OnboardingFusszeile()
         }
     }
 }

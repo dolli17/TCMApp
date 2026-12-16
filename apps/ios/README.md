@@ -184,7 +184,7 @@ Wie `apps/mobile/app/passwort-vergessen.tsx` und `passwort-setzen.tsx`, Texte wo
   `Bildschirme/Anmeldung/PasswortSetzenBildschirm.swift`): `verifyOTP(tokenHash:type:)` bzw.
   `setSession` mit 15 s Frist, dann neues Passwort (mindestens acht Zeichen, zweimal gleich),
   `update(user:)`, danach in die Weiche. Solange ein Link offen ist, liegt „Passwort festlegen“
-  über der Weiche. Jeder neue Link beginnt mit einer frischen Seite (`Sitzung.linkRunde`).
+  über der Weiche. Jeder neue Link beginnt dort von vorn (`Sitzung.linkRunde`).
 - **Ohne neues Passwort nicht in die App:** Der Link meldet schon an. „Zurück“ meldet deshalb ab und
   führt zur Anmeldung; nach einem Neustart steht „Passwort festlegen“ wieder da (`linkOffen` in
   `UserDefaults`, bis das Passwort gespeichert ist).

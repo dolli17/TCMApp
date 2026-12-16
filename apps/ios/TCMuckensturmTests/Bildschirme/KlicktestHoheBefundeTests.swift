@@ -174,9 +174,12 @@ final class KlicktestHoheBefundeTests: BildschirmTestfall {
         ) { StartAnsicht().environment(sitzung) }
 
         // Das Elternteil ist fertig: "Noch einmal prüfen" fuehrt in die App.
+        buehne.zeige(StartAnsicht().environment(sitzung))
+        let fehlt = await buehne.warteAuf(["Noch einmal prüfen"])
+        XCTAssertEqual(fehlt, [])
         a.setze("ich", json: Beispiel.text("ich")!)
         a.setze("mein_onboarding", json: onboarding([("stammdaten", true)]) { $0["abgeschlossen_am"] = "2026-12-16T10:00:00Z" })
-        buehne.zeige(StartAnsicht().environment(sitzung))
+        XCTAssertTrue(buehne.tippe("Noch einmal prüfen"))
         _ = await buehne.warte { sitzung.ziel == .tabs }
         XCTAssertEqual(sitzung.ziel, .tabs)
     }
@@ -234,5 +237,22 @@ final class KlicktestHoheBefundeTests: BildschirmTestfall {
         XCTAssertEqual(fehlt, [])
         await buehne.warte(hoechstens: 2) { !self.buehne.enthaelt(PasswortTexte.postfachTitel) }
         XCTAssertFalse(buehne.enthaelt(PasswortTexte.postfachTitel), "Die Seite vom alten Link steht noch darueber")
+    }
+
+    /// Ein zweiter Link, waehrend die Rueckfrage zum ersten offen ist: sie steht weiter da und laesst sich beantworten.
+    func testZweiterLinkBeiOffenerRueckfrage() async {
+        let a = Attrappe()
+        let sitzung = a.sitzung()
+        sitzung.starten()
+        buehne.zeige(StartAnsicht().environment(sitzung))
+        await buehne.warte { sitzung.ziel == .tabs }
+        sitzung.linkOeffnen(URL(string: "tcmlokal://passwort-setzen?token_hash=alt&type=recovery")!)
+        var fehlt = await buehne.warteAuf(["Fortfahren"])
+        XCTAssertEqual(fehlt, [])
+        await buehne.atme(0.8)
+        sitzung.linkOeffnen(link)
+        await buehne.atme(1.5)
+        fehlt = await buehne.warteAuf(["Fortfahren"])
+        XCTAssertEqual(fehlt, [], "Nur noch ein Ladekreis: \(buehne.texte())")
     }
 }

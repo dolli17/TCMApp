@@ -60,6 +60,19 @@ final class SitzungTests: XCTestCase {
         XCTAssertEqual(s.ziel, .tabs)
     }
 
+    /// TCM-114: in ich() stand noch das offene Onboarding; beim Verlassen laedt die Sitzung es neu.
+    func testOnboardingVerlassenLaedtIchNeu() async {
+        zugang(true, onboarding: true)
+        let s = await gestartet()
+        a.setze("ich", json: Beispiel.text("ich")!)
+        s.onboardingVerlassen()
+        XCTAssertEqual(s.ziel, .tabs)
+        let neu = await warte { s.ich?.onboardingOffen == false }
+        XCTAssertTrue(neu)
+        XCTAssertEqual(s.ich?.mitglied, true)
+        XCTAssertEqual(s.ziel, .tabs)
+    }
+
     /// Kein Zugang: der Hinweis bleibt stehen, die Sitzung ist trotzdem weg.
     func testKeinZugangMeldetAb() async {
         zugang(false, grund: "geloescht")
@@ -350,6 +363,42 @@ final class SitzungTests: XCTestCase {
         let da = await warte { s.ziel == .tabs }
         XCTAssertTrue(da)
         XCTAssertNil(s.passwort)
+    }
+
+    /// Die alte Abmeldung haengt am Server, derweil kommt ein neuer Link: sie darf dessen Sperre nicht loesen.
+    func testSpaeteAbmeldungLoestNeuenLinkNicht() async {
+        let s = await gestartet(.keine)
+        s.linkOeffnen(link)
+        await warte { self.bereit(s) }
+        a.setze("/auth/v1/logout", .spaeter("", status: 204, nach: 0.6))
+        s.passwortSchliessen()
+        await warte { self.a.speicher.istLeer }
+        s.linkOeffnen(link)
+        await warte { self.bereit(s) }
+        await warte(hoechstens: 1) { false }
+        XCTAssertTrue(bereit(s), "Zustand: \(String(describing: s.passwort))")
+        XCTAssertTrue(UserDefaults.standard.bool(forKey: Sitzung.linkOffenSchluessel))
+        s.passwortSchliessen()
+        await warte { s.passwort == nil }
+        XCTAssertEqual(s.ziel, .anmelden)
+        XCTAssertTrue(a.speicher.istLeer)
+    }
+
+    /// Ein alter Link scheitert, waehrend der neue noch laeuft: die Sperre gehoert dem neuen.
+    func testAlterFehlschlagLoestNeuenLinkNicht() async {
+        let s = await gestartet(.keine)
+        let token = Beispiel.text("auth-token")!
+        a.setze("/auth/v1/verify") { anfrage in
+            anfrage.text("token_hash") == "alt"
+                ? .spaeter(#"{"code":"otp_expired","message":"Email link is invalid or has expired"}"#, status: 403, nach: 0.3)
+                : .spaeter(token, nach: 0.8)
+        }
+        s.linkOeffnen(URL(string: "tcmlokal://passwort-setzen?token_hash=alt&type=recovery")!)
+        await warte { self.a.anfragen.contains { $0.pfad.hasSuffix("/verify") } }
+        s.linkOeffnen(link)
+        await warte { self.bereit(s) }
+        XCTAssertTrue(bereit(s), "Zustand: \(String(describing: s.passwort))")
+        XCTAssertTrue(UserDefaults.standard.bool(forKey: Sitzung.linkOffenSchluessel))
     }
 
     /// Wer normal angemeldet ist und einen kaputten Link schliesst, bleibt angemeldet.
