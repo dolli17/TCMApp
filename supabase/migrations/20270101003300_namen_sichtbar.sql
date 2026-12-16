@@ -252,9 +252,11 @@ begin
            private.person_name(b.person_id),
            (case when b.person_id is distinct from p_person then array_remove(array[private.person_name(b.person_id)], null)
                  else '{}'::text[] end)
-           || coalesce(array_agg(btrim(coalesce(mp.vorname, '') || ' ' || coalesce(mp.nachname, ''))
+           || coalesce(array_agg(nullif(btrim(coalesce(mp.vorname, '') || ' ' || coalesce(mp.nachname, '')), '')
                                  order by lower(mp.nachname), lower(mp.vorname), m.id)
-                         filter (where m.person_id is not null and m.person_id <> p_person), '{}'::text[]),
+                         filter (where m.person_id is not null and m.person_id <> p_person
+                                   and btrim(coalesce(mp.vorname, '') || coalesce(mp.nachname, '')) <> ''),
+                       '{}'::text[]),
            coalesce(array_agg(m.gast_name order by m.gast_name) filter (where m.gast_name is not null), '{}'::text[]),
            b.angelegt_am
     from public.belegungen b

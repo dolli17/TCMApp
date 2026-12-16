@@ -369,3 +369,7 @@ begin
     'auch für sich selbst');
   perform set_config('role', 'postgres', true);
 end; $f$;
+
+select extensions.plan(1);
+select extensions.pass('Tests zu den Namen in der Belegung sind eingespielt');
+select * from extensions.finish();
