@@ -7,7 +7,7 @@ import {
 import { courtStatusAt, type CourtSlot } from "../../courtStatus";
 import { freeGaps, freeSlotsOfDay, occupancyLabel, startInGap, type FreeGap } from "../../freeSlots";
 import {
-  blockingLabel, eventFuerText, occupancyKind, sumOpenDrinks, terminNamen, termineImKreis, upcomingBookings,
+  blockingLabel, eventFuerText, namenVerborgen, occupancyKind, sumOpenDrinks, terminNamen, termineImKreis, upcomingBookings,
   type OccupancyFlags, type TerminPerson,
 } from "../../home";
 import { offenesSpielText } from "../../offeneSpiele";
@@ -36,6 +36,7 @@ export const aufrufe: Record<string, Aufruf> = {
   startInGap: (i) =>
     startInGap(i.gap as FreeGap, i.minute as number, i.slotMinutes as number, i.durationMinutes as number),
   occupancyLabel: (i) => occupancyLabel(i.b as Parameters<typeof occupancyLabel>[0]),
+  namenVerborgen: (i) => namenVerborgen(i.b as Parameters<typeof namenVerborgen>[0]),
   blockingLabel: (i) => blockingLabel(i.b as Parameters<typeof blockingLabel>[0]),
   checkPlayers: (i) =>
     checkPlayers(

@@ -378,10 +378,23 @@ const beschriftung = (name: string, mehr: Record<string, unknown>): GoldenEingab
 const occupancyLabelFaelle: GoldenEingabe[] = [
   beschriftung("eigene Buchung", { ist_eigene: true, art_name: "Einzel" }),
   beschriftung("fremde Buchung mit Namen", { bucher_name: "Eva Muster" }),
+  // TCM-120: buchung.namen_sichtbar ist aus, tagesplan liefert keinen Bucher.
+  beschriftung("Buchung ohne Namen", { bucher_id: null, bucher_name: null, art_name: "Einzel" }),
   beschriftung("sucht Mitspieler", { sucht_mitspieler: true, frei: 2 }),
   beschriftung("Training einer Serie", { sorte: "sperrung", serie_id: "s", titel: "Training" }),
   beschriftung("Sperrung mit Grund", { sorte: "sperrung", art_name: "Platzpflege", titel: "Regen" }),
   beschriftung("Sperrung ohne Grund", { sorte: "sperrung", art_name: "Verbandsspiel", titel: null }),
+];
+
+// home.test.ts: namenVerborgen (TCM-120)
+const namenVerborgenFaelle: GoldenEingabe[] = [
+  { name: "Buchung ohne Namen", input: { b: { sorte: "buchung", bucher_id: null, bucher_name: null } } },
+  { name: "Buchung ohne Felder fuer den Bucher", input: { b: { sorte: "buchung" } } },
+  { name: "Buchung mit Bucher", input: { b: { sorte: "buchung", bucher_id: "p1", bucher_name: "Eva Muster" } } },
+  { name: "Buchung mit Namen, ohne Id", input: { b: { sorte: "buchung", bucher_name: "Eva Muster" } } },
+  { name: "Name nur Leerzeichen", input: { b: { sorte: "buchung", bucher_id: null, bucher_name: "  " } } },
+  { name: "Sperrung", input: { b: { sorte: "sperrung", bucher_id: null, bucher_name: null } } },
+  { name: "ohne Sorte", input: { b: {} } },
 ];
 
 const blockingLabelFaelle: GoldenEingabe[] = [
@@ -518,6 +531,7 @@ export const faelle: Record<string, GoldenEingabe[]> = {
   freeGaps: freeGapsFaelle,
   startInGap: startInGapFaelle,
   occupancyLabel: occupancyLabelFaelle,
+  namenVerborgen: namenVerborgenFaelle,
   blockingLabel: blockingLabelFaelle,
   checkPlayers: checkPlayersFaelle,
   missingPlayers: missingPlayersFaelle,

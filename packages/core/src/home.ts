@@ -212,6 +212,28 @@ export function occupancyKind(b: OccupancyFlags): TimelineKind {
   return "belegt";
 }
 
+/** Was im Plan statt des Namens steht, wenn der Betrachter ihn nicht sieht (TCM-120). */
+export const NAMEN_VERBORGEN_TEXT = "Gebucht";
+
+/**
+ * Sind die Namen dieses Plan-Eintrags verborgen? Ist die Einstellung
+ * buchung.namen_sichtbar aus, liefert tagesplan eine fremde Buchung ohne
+ * bucher_id und bucher_name, mit leeren spieler, spieler_ids und gaeste. Sonst
+ * hat jede Buchung einen Bucher (Regel der Tabelle), eine Sperrung nie.
+ * Dann zeigt der Plan NAMEN_VERBORGEN_TEXT statt eines Namens, und niemand
+ * darf aus den leeren Feldern schliessen, dass keiner mitspielt.
+ *
+ * Steht ein Name da, ist nichts verborgen, auch wenn der Aufrufer bucher_id
+ * nicht mitgibt.
+ */
+export function namenVerborgen(b: {
+  sorte?: string | null;
+  bucher_id?: string | null;
+  bucher_name?: string | null;
+}): boolean {
+  return b.sorte === "buchung" && !b.bucher_id && !b.bucher_name?.trim();
+}
+
 /**
  * Kategorie und Grund einer Sperrung. Die Kategorie ist der Name der
  * Belegungsart ("Platzpflege", "Verbandsspiel", tagesplan.art_name), der Grund

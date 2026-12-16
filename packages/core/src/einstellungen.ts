@@ -44,7 +44,7 @@ export const EINSTELLUNGS_GRUPPEN: readonly EinstellungsGruppe[] = [
     titel: "Platzbuchung",
     schluessel: [
       "buchung.vorlauf_tage", "buchung.max_offen", "buchung.oeffnung", "buchung.schluss",
-      "buchung.raster_minuten", "buchung.anzeige_minuten", "buchung.gastgebuehr_cent",
+      "buchung.raster_minuten", "buchung.anzeige_minuten", "buchung.gastgebuehr_cent", "buchung.namen_sichtbar",
     ],
   },
   {

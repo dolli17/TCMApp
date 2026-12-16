@@ -133,12 +133,17 @@ describe("startInGap", () => {
 
 describe("occupancyLabel", () => {
   it("beschriftet nach der Statustabelle", () => {
-    const l = (mehr: Partial<CourtSlot> & { bucher_name?: string }) =>
+    const l = (mehr: Partial<CourtSlot> & { bucher_name?: string | null; bucher_id?: string | null }) =>
       occupancyLabel(belegt("p1", "17:00", "19:00", mehr));
     expect(l({ ist_eigene: true, art_name: "Einzel" })).toMatchObject({ art: "eigen", title: "Du", detail: "Einzel" });
     expect(l({ bucher_name: "Eva Muster" })).toMatchObject({
       art: "belegt", title: "Eva Muster", detail: "Doppel",
       spoken: "17:00 bis 19:00 Uhr, belegt von Eva Muster, Doppel",
+    });
+    // Namen verborgen (TCM-120): eine Buchung ohne Bucher.
+    expect(l({ sorte: "buchung", bucher_id: null, bucher_name: null, art_name: "Einzel" })).toMatchObject({
+      art: "belegt", title: "Gebucht", detail: "Einzel",
+      spoken: "17:00 bis 19:00 Uhr, gebucht, Einzel",
     });
     expect(l({ sucht_mitspieler: true, frei: 2 })).toMatchObject({ art: "sucht", title: "sucht 2" });
     expect(l({ sorte: "sperrung", serie_id: "s", titel: "Training" })).toMatchObject({

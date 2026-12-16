@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { berlinTime, timeToMinutes } from "./booking";
 import {
+  namenVerborgen,
+  NAMEN_VERBORGEN_TEXT,
   eventFuerText,
   termineImKreis,
   terminNamen,
@@ -264,5 +266,25 @@ describe("eventFuerText (Teil 23, Z-d)", () => {
   it("ohne Personen leer, ein fehlender Stand zählt als angemeldet", () => {
     expect(eventFuerText([])).toBe("");
     expect(eventFuerText([kai(null)])).toBe("Kai");
+  });
+});
+
+describe("namenVerborgen", () => {
+  it("erkennt eine Buchung ohne Bucher (TCM-120)", () => {
+    expect(namenVerborgen({ sorte: "buchung", bucher_id: null })).toBe(true);
+    expect(namenVerborgen({ sorte: "buchung" })).toBe(true);
+    expect(namenVerborgen({ sorte: "buchung", bucher_id: "p1" })).toBe(false);
+    expect(namenVerborgen({ sorte: "buchung", bucher_name: "Eva Muster" })).toBe(false);
+    expect(namenVerborgen({ sorte: "buchung", bucher_id: null, bucher_name: "  " })).toBe(true);
+  });
+
+  it("gilt nie fuer Sperrungen und Serientermine", () => {
+    expect(namenVerborgen({ sorte: "sperrung", bucher_id: null })).toBe(false);
+    expect(namenVerborgen({ sorte: null, bucher_id: null })).toBe(false);
+    expect(namenVerborgen({})).toBe(false);
+  });
+
+  it("zeigt dann Gebucht", () => {
+    expect(NAMEN_VERBORGEN_TEXT).toBe("Gebucht");
   });
 });
