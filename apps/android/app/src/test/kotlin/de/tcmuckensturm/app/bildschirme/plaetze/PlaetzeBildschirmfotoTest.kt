@@ -15,6 +15,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -278,6 +279,34 @@ class PlaetzeBildschirmfotoTest {
     @Test
     fun mitspielen() = modell().let { m ->
         foto("plaetze-mitspielen", dunkel = true) { Blatt(m, Fenster.Bestehend(PlatzAttrappe.SUCHT, "Platz 4", PlatzAttrappe.TAG)) }
+    }
+
+    // ---- Namen in der Belegung aus (TCM-120) ---------------------------------------------------
+
+    private fun ohneNamen(): PlaetzeModell = PlaetzeModell(
+        quelle = PlatzAttrappe().also { it.belegung = it.belegung + PlatzAttrappe.OHNE_NAMEN },
+        uhr = { PlatzAttrappe.JETZT },
+        live = false,
+    ).also { runBlocking { it.laden() } }
+
+    /** Im Raster "Gebucht" mit der Art darunter; TalkBack sagt "gebucht, Einzel" statt eines Namens. */
+    @Test
+    @Config(qualifiers = "w412dp-h1300dp-xxhdpi")
+    fun rasterOhneNamen() {
+        val m = ohneNamen()
+        foto("plaetze-raster-ohne-namen", dunkel = false) { Plan(m) }
+        compose.onNode(hasContentDescription("20:00 bis 21:00 Uhr, gebucht, Einzel", substring = true)).assertExists()
+    }
+
+    /** Das Blatt einer Buchung ohne Namen: Zeit und "Einzel · gebucht", keine Spielerliste, keine Knoepfe. */
+    @Test
+    fun blattOhneNamen() {
+        val m = ohneNamen()
+        foto("plaetze-ohne-namen", dunkel = false) { Blatt(m, Fenster.Bestehend(PlatzAttrappe.OHNE_NAMEN, "Platz 4", PlatzAttrappe.TAG)) }
+        compose.onNodeWithText("Einzel · gebucht").assertExists()
+        assertTrue(compose.onAllNodes(hasText("Spieler")).fetchSemanticsNodes().isEmpty())
+        assertTrue(compose.onAllNodes(hasText("Mitspielen")).fetchSemanticsNodes().isEmpty())
+        assertTrue(compose.onAllNodes(hasText("Buchung stornieren")).fetchSemanticsNodes().isEmpty())
     }
 
     @Test

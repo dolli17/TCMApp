@@ -69,6 +69,16 @@ class PlatzAttrappe(
             artSchluessel = "einzel", artName = "Einzel", bucherId = "m5", bucherName = "Robin Heinzler", frei = 0,
         )
 
+        /**
+         * Eine fremde Buchung, deren Namen tagesplan verbirgt (TCM-120,
+         * "Namen in der Belegung" aus): kein Bucher, leere Spielerlisten.
+         */
+        val OHNE_NAMEN = TagesBelegung(
+            belegungId = "ohne-namen", platzId = "p4", beginn = zeit(20 * 60), ende = zeit(21 * 60), sorte = "buchung",
+            artSchluessel = "einzel", artName = "Einzel", bucherId = null, bucherName = null, istEigene = false,
+            binDabei = false, suchtMitspieler = false, frei = 0, spieler = emptyList(), spielerIds = emptyList(), gaeste = emptyList(),
+        )
+
         val PLAETZE = (1..4).map { AktiverPlatz("p$it", "Platz $it", "P$it", it) }
         val EINSTELLUNGEN = Buchungsregeln(
             oeffnung = "08:00", schluss = "21:00", rasterMinuten = 30, vorlaufTage = 7, maxOffen = 3,
