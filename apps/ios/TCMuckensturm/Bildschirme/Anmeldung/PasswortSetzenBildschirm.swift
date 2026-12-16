@@ -129,9 +129,12 @@ struct PasswortSetzenBildschirm: View {
         fehler = PasswortRegeln.pruefen(passwort: passwort, wiederholung: wiederholung)
         guard fehler == nil else { return }
         laeuft = true
+        let runde = sitzung.linkRunde
         Task {
             let meldung = await sitzung.passwortSpeichern(passwort)
             laeuft = false
+            // Inzwischen kam ein neuer Link: seine Rueckfrage bleibt stehen, dieses Ergebnis zaehlt nicht mehr.
+            guard runde == sitzung.linkRunde else { return }
             if let meldung {
                 fehler = meldung
             } else {

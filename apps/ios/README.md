@@ -186,8 +186,9 @@ Wie `apps/mobile/app/passwort-vergessen.tsx` und `passwort-setzen.tsx`, Texte wo
   `update(user:)`, danach in die Weiche. Solange ein Link offen ist, liegt „Passwort festlegen“
   über der Weiche. Jeder neue Link beginnt dort von vorn (`Sitzung.linkRunde`).
 - **Ohne neues Passwort nicht in die App:** Der Link meldet schon an. „Zurück“ meldet deshalb ab und
-  führt zur Anmeldung; nach einem Neustart steht „Passwort festlegen“ wieder da (`linkOffen` in
-  `UserDefaults`, bis das Passwort gespeichert ist).
+  führt zur Anmeldung; nach einem Neustart steht „Passwort festlegen“ wieder da. Die Sperre
+  (`LinkSperre`) liegt neben der Sitzung im Schlüsselbund der App Group und übersteht wie diese auch
+  eine Neuinstallation; solange sie steht, laden und zeigen die Widgets nichts.
 - **Anderes Konto angemeldet** (Security-Audit, Login-CSRF): Die App meldet nicht still ab, sondern
   fragt „Du bist als … angemeldet. Mit diesem Link meldest du dich ab und setzt das Passwort für ein
   anderes Konto. Fortfahren?“. Abbrechen verwirft den Link, Fortfahren meldet über

@@ -224,7 +224,7 @@ struct SchrittRechtliches: View {
                 HakenZeile(
                     text: OnboardingLogik.zustimmungstext(code: d.code, titel: d.titel ?? d.code),
                     wort: d.titel ?? d.code,
-                    link: sitzung.umgebung.webLink("/\(d.code)"),
+                    link: OnboardingLogik.rechtstextPfad(d.code).flatMap(sitzung.umgebung.webLink),
                     fassung: OnboardingLogik.fassung(d),
                     an: Binding(get: { haken[d.code] ?? !d.offen }, set: { haken[d.code] = $0 }),
                     gesperrt: !d.offen

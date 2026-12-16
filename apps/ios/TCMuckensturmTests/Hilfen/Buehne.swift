@@ -163,6 +163,32 @@ final class Buehne {
         return false
     }
 
+    /// Waehlt einen Knopf im offenen Dialog (.alert). Dessen Knoepfe lassen sich nicht ueber Accessibility ausloesen.
+    func tippeImDialog(_ titel: String) -> Bool {
+        var controller = fenster.rootViewController
+        while let c = controller, !(c is UIAlertController) { controller = c.presentedViewController }
+        guard let dialog = controller as? UIAlertController,
+              let knopf = dialog.actions.first(where: { $0.title == titel }),
+              let handler = knopf.value(forKey: "handler")
+        else { return false }
+        typealias Handler = @convention(block) (UIAlertAction) -> Void
+        unsafeBitCast(handler as AnyObject, to: Handler.self)(knopf)
+        dialog.dismiss(animated: false)
+        return true
+    }
+
+    /// Schreibt denselben Text in alle Eingabefelder des Fensters (etwa Passwort und Wiederholung).
+    func tippeText(_ text: String) {
+        func suche(_ v: UIView) {
+            if let feld = v as? UITextField {
+                feld.becomeFirstResponder()
+                feld.insertText(text)
+            }
+            v.subviews.forEach(suche)
+        }
+        suche(fenster)
+    }
+
     /// Liegt irgendwo im Fenster oder in einem Blatt darueber ein offener Datums- oder Zeitwaehler (Kalender oder Raeder)?
     var hatWaehler: Bool {
         func suche(_ v: UIView) -> Bool {

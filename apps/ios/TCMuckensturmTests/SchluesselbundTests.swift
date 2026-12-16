@@ -69,6 +69,19 @@ final class SchluesselbundTests: XCTestCase {
         XCTAssertEqual(attribute[kSecAttrAccessible as String] as? String, kSecAttrAccessibleAfterFirstUnlock as String)
     }
 
+    /// Die Sperre des Passwort-Links liegt neben der Sitzung und faellt nicht mit ihr.
+    func testLinkSperre() throws {
+        let sperre = LinkSperre(ablage: speicher)
+        XCTAssertFalse(sperre.offen)
+        try sperre.setzen()
+        try sperre.setzen()
+        XCTAssertTrue(LinkSperre(ablage: Schluesselbund(service: speicher.service)).offen)
+        try speicher.remove(key: key)
+        XCTAssertTrue(sperre.offen)
+        sperre.loesen()
+        XCTAssertFalse(sperre.offen)
+    }
+
     /// Mit der App Group als Access Group, wie in der App (Entitlement application-groups).
     func testMitAppGroup() throws {
         let gruppe = try XCTUnwrap(try Umgebung.ausBundle(Bundle(for: Sitzung.self)).appGroup)

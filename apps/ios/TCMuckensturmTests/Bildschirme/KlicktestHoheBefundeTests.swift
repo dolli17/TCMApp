@@ -9,16 +9,6 @@ import XCTest
  * neue Passwort-Link nach einem abgelaufenen (TCM-115).
  */
 final class KlicktestHoheBefundeTests: BildschirmTestfall {
-    override func setUp() async throws {
-        try await super.setUp()
-        UserDefaults.standard.removeObject(forKey: "passwort_link_offen")
-    }
-
-    override func tearDown() async throws {
-        UserDefaults.standard.removeObject(forKey: "passwort_link_offen")
-        try await super.tearDown()
-    }
-
     // MARK: - TCM-113: Datums- und Zeitwaehler
 
     /// Ein Tipp auf das Feld zeigt einen Waehler, der vorher nicht da war.
@@ -155,8 +145,13 @@ final class KlicktestHoheBefundeTests: BildschirmTestfall {
 
     private static let ida = "00000000-0000-4000-a000-000000000014"
 
+    private func idaIch(fertig: Bool) -> String {
+        #"{"zugang":true,"grund":null,"onboarding_offen":\#(!fertig),"mitglied":\#(fertig),"person":{"id":"\#(Self.ida)","vorname":"Ida","nachname":"Elternteil"},"personen":[{"id":"\#(Self.ida)","vorname":"Ida","nachname":"Elternteil","art":"selbst","mitglied":\#(fertig),"minderjaehrig":true,"onboarding_offen":\#(!fertig)}]}"#
+    }
+
+    /// Mit offenem Onboarding ist Ida noch kein Mitglied (private.ist_mitglied).
     private func kind(_ a: Attrappe, passwort: Bool = true) {
-        a.setze("ich", json: #"{"zugang":true,"grund":null,"onboarding_offen":true,"mitglied":true,"person":{"id":"\#(Self.ida)","vorname":"Ida","nachname":"Elternteil"},"personen":[{"id":"\#(Self.ida)","vorname":"Ida","nachname":"Elternteil","art":"selbst","mitglied":true,"minderjaehrig":true,"onboarding_offen":true}]}"#)
+        a.setze("ich", json: idaIch(fertig: false))
         a.setze("mein_onboarding", json: onboarding([("passwort", passwort), ("stammdaten", false)]) { o in
             o["person_id"] = Self.ida
             o["minderjaehrig"] = true
@@ -177,11 +172,15 @@ final class KlicktestHoheBefundeTests: BildschirmTestfall {
         buehne.zeige(StartAnsicht().environment(sitzung))
         let fehlt = await buehne.warteAuf(["Noch einmal prüfen"])
         XCTAssertEqual(fehlt, [])
-        a.setze("ich", json: Beispiel.text("ich")!)
+        XCTAssertEqual(sitzung.ich?.mitglied, false)
+        a.setze("ich", json: idaIch(fertig: true))
         a.setze("mein_onboarding", json: onboarding([("stammdaten", true)]) { $0["abgeschlossen_am"] = "2026-12-16T10:00:00Z" })
         XCTAssertTrue(buehne.tippe("Noch einmal prüfen"))
         _ = await buehne.warte { sitzung.ziel == .tabs }
         XCTAssertEqual(sitzung.ziel, .tabs)
+        await buehne.warte { sitzung.ich?.mitglied == true }
+        XCTAssertEqual(sitzung.ich?.mitglied, true)
+        XCTAssertEqual(sitzung.ich.map(IchLogik.buchbarePersonen)?.count, 1)
     }
 
     /// Solange nichts fertig ist, bleibt der Hinweis nach "Noch einmal prüfen" stehen.
@@ -254,5 +253,44 @@ final class KlicktestHoheBefundeTests: BildschirmTestfall {
         await buehne.atme(1.5)
         fehlt = await buehne.warteAuf(["Fortfahren"])
         XCTAssertEqual(fehlt, [], "Nur noch ein Ladekreis: \(buehne.texte())")
+        await buehne.atme(0.5)
+        XCTAssertTrue(buehne.tippeImDialog("Fortfahren"), "„Fortfahren“ laesst sich nicht antippen")
+        await buehne.warte { if case .bereit = sitzung.passwort { true } else { false } }
+        XCTAssertEqual(a.eingeloest, ["neu"], "\(String(describing: sitzung.passwort))")
+    }
+
+    /// Waehrend "Passwort festlegen" speichert, kommt ein neuer Link: seine Rueckfrage bleibt stehen.
+    func testNeuerLinkWaehrendDesSpeicherns() async {
+        let a = Attrappe()
+        let sitzung = a.sitzung(.keine)
+        sitzung.starten()
+        buehne.zeige(StartAnsicht().environment(sitzung))
+        sitzung.linkOeffnen(URL(string: "tcmlokal://passwort-setzen?token_hash=alt&type=recovery")!)
+        var fehlt = await buehne.warteAuf(["Neues Passwort"])
+        XCTAssertEqual(fehlt, [])
+        a.setze("/auth/v1/user", .spaeter(Beispiel.nutzer, nach: 0.8))
+        await buehne.atme(0.8)
+        buehne.tippeText("neuesPasswort1")
+        await buehne.atme(0.3)
+        XCTAssertTrue(buehne.tippe("Passwort festlegen"))
+        let laeuft = await buehne.warte { a.anfragen.contains { $0.pfad == "/auth/v1/user" } }
+        XCTAssertTrue(laeuft, "Es wird nicht gespeichert: \(buehne.texte())")
+        sitzung.linkOeffnen(link)
+        await buehne.atme(1.5)
+        fehlt = await buehne.warteAuf(["Fortfahren"])
+        XCTAssertEqual(fehlt, [], "Die Rueckfrage ist weg: \(String(describing: sitzung.passwort))")
+        XCTAssertTrue(buehne.tippeImDialog("Fortfahren"))
+        await buehne.warte { a.eingeloest == ["alt", "neu"] }
+        XCTAssertEqual(a.eingeloest, ["alt", "neu"])
+    }
+
+    // MARK: - Rechtstexte im Onboarding
+
+    /// Nur Texte mit eigener Seite im Web bekommen einen Verweis (wie Web und Android).
+    func testVerweisNurFuerBekannteRechtstexte() {
+        XCTAssertEqual(OnboardingLogik.rechtstextPfad("satzung"), "/satzung")
+        XCTAssertEqual(OnboardingLogik.rechtstextPfad("beitragsordnung"), "/beitragsordnung")
+        XCTAssertEqual(OnboardingLogik.rechtstextPfad("datenschutz"), "/datenschutz")
+        XCTAssertNil(OnboardingLogik.rechtstextPfad("platzordnung"))
     }
 }

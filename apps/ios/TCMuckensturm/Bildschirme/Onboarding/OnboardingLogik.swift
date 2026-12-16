@@ -135,6 +135,11 @@ enum OnboardingLogik {
         code == "datenschutz" ? "Ich habe die \(titel) zur Kenntnis genommen." : "Ich akzeptiere die \(titel)."
     }
 
+    /// Die Seite im Web zu einem Rechtstext; nil, wenn es keine gibt (wie RECHTSTEXT_PFAD im Web).
+    static func rechtstextPfad(_ code: String) -> String? {
+        ["satzung": "/satzung", "beitragsordnung": "/beitragsordnung", "datenschutz": "/datenschutz"][code]
+    }
+
     static func fassung(_ d: Zustimmung) -> String {
         "Fassung \(d.fassung.map(String.init) ?? "–")\(d.offen ? "" : " · bereits zugestimmt")"
     }
