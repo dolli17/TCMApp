@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { funktion } from "./geld-testhilfe";
 import {
   FEHLENDE_STAMMDATEN, fehlendeStammdaten, istMinderjaehrig, LASTSCHRIFT_NICHT_EINGERICHTET_TEXT, mandatErteilenFehlerText,
-  meinOnboardingLesen, minderjaehrigeErlaubtLesen, naechsterPflichtschritt,
+  meinOnboardingLesen, naechsterPflichtschritt,
   ONBOARDING_SCHRITT_TITEL, ONBOARDING_SCHRITTE, onboardingSchritte, wartetAufElternteil,
 } from "./onboarding";
 
@@ -229,7 +229,7 @@ describe("wartetAufElternteil (TCM-111)", () => {
     expect(wartetAufElternteil(ida, IDA, VORGABE)).toBe(true);
   });
 
-  it("Einstellung nicht lesbar (leer): wartet, wie die Datenbank ohne Eintrag", () => {
+  it("leere Liste (so rufen Web und Apps heute auf, TCM-116): wartet", () => {
     expect(wartetAufElternteil(ida, IDA, [])).toBe(true);
   });
 
@@ -274,14 +274,11 @@ describe("wartetAufElternteil (TCM-111)", () => {
     }
     expect(funktion("public.rechtstexte_zustimmen")).toContain("private.darf_selbst('einwilligungen')");
   });
-});
 
-describe("minderjaehrigeErlaubtLesen", () => {
-  it("liest die Liste der Einstellung minderjaehrige.erlaubt", () => {
-    expect(minderjaehrigeErlaubtLesen(["getraenke", "daten_aendern"])).toEqual(["getraenke", "daten_aendern"]);
-  });
-
-  it("nicht lesbar oder kaputt: leer", () => {
-    for (const k of [...kaputt, [1, null]]) expect(minderjaehrigeErlaubtLesen(k)).toEqual([]);
+  // Warum Web und Apps die leere Liste übergeben: Ein Kind mit offenem
+  // Onboarding ist kein Mitglied und sieht die Zeile in einstellungen nicht.
+  // Ändert sich das, kann die Einstellung gelesen werden (TCM-116).
+  it("ein Kind mit offenem Onboarding kann die Einstellung nicht lesen", () => {
+    expect(funktion("private.ist_mitglied")).toContain("p.onboarding_abgeschlossen_am is not null");
   });
 });

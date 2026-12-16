@@ -126,18 +126,6 @@ export function naechsterPflichtschritt(onboarding: Pick<MeinOnboarding, "schrit
 export const MINDERJAEHRIGE_ONBOARDING_FUNKTIONEN = { daten: "daten_aendern", rechtstexte: "einwilligungen" } as const;
 
 /**
- * Der Wert der Einstellung minderjaehrige.erlaubt (jsonb-Liste von
- * Schluesseln). Nicht lesbar, keine Liste oder kaputt: leer. Wirft nie.
- *
- * Lesen: Tabelle einstellungen, Zeile minderjaehrige.erlaubt, Spalte wert.
- * Die RLS zeigt sie nur Mitgliedern; ein Kind ohne laufende Mitgliedschaft
- * bekommt keine Zeile, dann gilt die leere Liste.
- */
-export function minderjaehrigeErlaubtLesen(wert: unknown): string[] {
-  return textListe(wert);
-}
-
-/**
  * Wartet die angemeldete Person im Onboarding auf ihr Elternteil (TCM-111)?
  *
  * Ja, wenn sie ihr eigenes Onboarding sieht (person_id ist die eigene
@@ -148,8 +136,13 @@ export function minderjaehrigeErlaubtLesen(wert: unknown): string[] {
  * statt der Schritte den Hinweis ONBOARDING_ELTERNTEIL_TITEL mit
  * „Noch einmal pruefen“ und „Abmelden“.
  *
- * `erlaubt` ist minderjaehrigeErlaubtLesen(...); nicht lesbar heisst leer,
- * also wartet das Kind (so wie die Datenbank ohne Eintrag entscheidet).
+ * `erlaubt` ist die Liste aus minderjaehrige.erlaubt. Lesen kann ein Kind mit
+ * offenem Onboarding sie heute nirgends: einstellungen zeigt sie nur
+ * Mitgliedern, private.ist_mitglied verlangt ein abgeschlossenes Onboarding,
+ * und die Apps lesen keine Tabellen. Web und Apps uebergeben deshalb die
+ * leere Liste; das Kind wartet, wie die Datenbank mit der ausgelieferten
+ * Einstellung entscheidet. Erlaubt ein Verein beides, zeigt der Hinweis
+ * sich zu Unrecht, bis mein_onboarding das Ergebnis liefert (TCM-116).
  */
 export function wartetAufElternteil(
   onboarding: Pick<MeinOnboarding, "person_id" | "minderjaehrig" | "abgeschlossen_am" | "offene_rechtstexte">,

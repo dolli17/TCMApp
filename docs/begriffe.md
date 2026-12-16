@@ -55,7 +55,7 @@ Stand: 16.12.2026 (U7, U11, TCM-65, Umbau W3, Umbau Teil 21, Buchen für, Famili
 | **Ohne Mandat** | Kachel und Ansicht in den Mitgliedern: wer zahlen muss und kein aktives Mandat hat. | Kein Mandat (als Titel), Mandat fehlt |
 | **Noch kein Mandat – der Vorstand meldet sich.** | Satz im Konto (Bank, Abrechnung), wenn es nie ein Mandat gab. Ein widerrufenes, erloschenes oder gesperrtes Mandat steht mit seiner Marke da („Mandat widerrufen · IBAN •••• 4321“). Für eine andere Person auch, wenn ihr Zahler kein aktives Mandat hat. | Es liegt noch kein SEPA-Mandat vor, Noch kein Mandat erteilt |
 | **Die Lastschrift ist noch nicht eingerichtet. Bitte wende dich an den Vorstand.** | Satz im Onboarding, wenn der Mandatstext fehlt (Gläubigerdaten unvollständig). | Die Gläubigerdaten des Vereins fehlen noch |
-| **Dein Elternteil richtet dein Konto ein** | Hinweis im Onboarding statt der Schritte, wenn ein minderjähriges Kind sein Konto nicht selbst einrichten darf (`wartetAufElternteil`, TCM-111). Dazu „Noch einmal prüfen“ und „Abmelden“. Das Elternteil richtet es unter Konto › Familie ein. | Deine Daten ändert dein Elternteil (als Fehler nach dem Absenden) |
+| **Dein Elternteil richtet dein Konto ein** | Hinweis im Onboarding statt der Schritte, wenn ein minderjähriges Kind mit eigenem Zugang sein Onboarding noch offen hat (`wartetAufElternteil`, TCM-111). Dazu „Noch einmal prüfen“ und „Abmelden“. Das Elternteil richtet es unter Konto › Familie ein. | Deine Daten ändert dein Elternteil (als Fehler nach dem Absenden) |
 | **Beträge in Euro** | Eingaben und Anzeigen immer in Euro („15,00“). Cent gibt es nur in der Datenbank. | Angaben in Cent |
 
 ## Ideen & Fehler
