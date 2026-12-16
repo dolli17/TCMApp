@@ -75,7 +75,9 @@ android {
             resValue("string", "app_name", "TCM Lokal")
             buildConfigField("String", "SUPABASE_URL", lokal.getProperty("supabase.url", "").alsBuildConfig())
             buildConfigField("String", "SUPABASE_KEY", lokal.getProperty("supabase.key", "").alsBuildConfig())
-            buildConfigField("String", "SITE_URL", "".alsBuildConfig())
+            // Optional: das lokale Web (pnpm dev, aus dem Emulator http://10.0.2.2:3000). Ohne fehlen
+            // die Links ins Web, etwa die Rechtstexte im Onboarding (TCM-112).
+            buildConfigField("String", "SITE_URL", lokal.getProperty("site.url", "").alsBuildConfig())
             // Nicht tcm: das ist die Prod-App, die im selben Emulator liegen kann.
             buildConfigField("String", "URL_SCHEMA", "tcmlokal".alsBuildConfig())
             manifestPlaceholders["urlSchema"] = "tcmlokal"

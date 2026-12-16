@@ -158,4 +158,24 @@ object Beispiele {
             ),
         ),
     )
+
+    // ---- Ohne Mitgliedschaft (TCM-97) ----------------------------------------
+
+    /** Otto ist ausgetreten: Home fragt nichts fuer Mitglieder, nur der Hinweis bleibt. */
+    val ohneMitgliedschaft = HomeInhalt(
+        name = MeinName("Otto", "Ausgetreten"),
+        termine = Abschnitt.Wert(emptyList()),
+        frei = Abschnitt.Wert(FreiDaten("2026-09-28", emptyList(), emptyList(), null, 60)),
+        offen = Abschnitt.Wert(emptyList()),
+        events = Abschnitt.Wert(emptyList()),
+        selbstId = "otto",
+        mitglied = false,
+    )
+
+    /** Eva ist kein Mitglied und vertritt Kai und Lina: deren Termine, dazu der Hinweis. */
+    val elternteilOhneMitgliedschaft = ohneMitgliedschaft.copy(
+        name = MeinName("Eva", "Muster"),
+        selbstId = "eva",
+        vertreten = eltern.vertreten,
+    )
 }

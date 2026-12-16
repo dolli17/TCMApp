@@ -75,6 +75,13 @@ data class HomeInhalt(
     val selbstId: String? = null,
     /** Die Termine der vertretenen Personen (art = vertretung), je mit ihrem Kopf abgefragt. */
     val vertreten: List<VertreteneTermine> = emptyList(),
+    /**
+     * Ob die angemeldete Person Mitglied ist (ich().mitglied). Ohne
+     * Mitgliedschaft fragt Home die RPCs fuer Mitglieder nicht und zeigt
+     * statt Buchen, Jetzt frei und Offene Spiele einen ruhigen Hinweis
+     * (TCM-97, wie apps/web/src/app/page.tsx). Ohne Antwort von ich() true.
+     */
+    val mitglied: Boolean = true,
 )
 
 /**

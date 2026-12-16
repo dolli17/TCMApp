@@ -19,12 +19,9 @@ import de.tcmuckensturm.app.bildschirme.Entwurf
 import de.tcmuckensturm.app.bildschirme.DatumFeld
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.text.withStyle
-import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.semantics.role
@@ -33,6 +30,9 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material3.Icon
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.filled.Warning
@@ -311,7 +311,13 @@ fun SchrittRechtliches(k: OnboardingKontext) {
     }
 }
 
-/** Kaestchen und Satz; das Wort des Dokuments ist ein Link zur Fassung im Web. */
+/**
+ * Kaestchen und Satz, darunter "<Titel> lesen": oeffnet die Fassung im Web
+ * (/satzung, /beitragsordnung, /datenschutz), wie die Links im Web und in
+ * iOS. Ein eigener Knopf statt eines Links im Satz (TCM-112): der war in der
+ * schaltenden Zeile kaum zu treffen, fuer TalkBack nicht erreichbar und ohne
+ * Webadresse gar nicht da. Lesen schaltet den Haken nicht.
+ */
 @Composable
 private fun HakenZeile(
     text: String,
@@ -323,41 +329,56 @@ private fun HakenZeile(
     gesperrt: Boolean,
 ) {
     val f = TcmTheme.farben
-    val satz = buildAnnotatedString {
-        val i = if (link != null) text.indexOf(wort) else -1
-        if (i < 0) {
-            append(text)
-        } else {
-            append(text.substring(0, i))
-            withLink(LinkAnnotation.Url(link!!, TextLinkStyles(SpanStyle(color = f.blueInk, fontWeight = FontWeight.SemiBold)))) {
-                append(wort)
-            }
-            append(text.substring(i + wort.length))
-        }
-    }
-    // Die ganze Zeile schaltet; der Link im Satz oeffnet die Fassung im Web.
+    val links = LocalUriHandler.current
     val form = RoundedCornerShape(6.dp)
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .toggleable(an, enabled = !gesperrt, role = Role.Checkbox, onValueChange = umschalten)
-            .padding(vertical = 14.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Box(
+    Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+        Row(
             Modifier
-                .padding(top = 1.dp)
-                .size(22.dp)
-                .clip(form)
-                .background(if (an) f.blue else f.surf)
-                .then(if (an) Modifier else Modifier.border(1.5.dp, f.line2, form)),
-            contentAlignment = Alignment.Center,
+                .fillMaxWidth()
+                .toggleable(an, enabled = !gesperrt, role = Role.Checkbox, onValueChange = umschalten)
+                .padding(top = 8.dp, bottom = if (link == null) 8.dp else 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            if (an) Icon(Icons.Filled.Check, contentDescription = null, tint = f.onBrand, modifier = Modifier.size(16.dp))
+            Box(
+                Modifier
+                    .padding(top = 1.dp)
+                    .size(22.dp)
+                    .clip(form)
+                    .background(if (an) f.blue else f.surf)
+                    .then(if (an) Modifier else Modifier.border(1.5.dp, f.line2, form)),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (an) Icon(Icons.Filled.Check, contentDescription = null, tint = f.onBrand, modifier = Modifier.size(16.dp))
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(text, style = Entwurf.schrift(16.sp).copy(lineHeight = 22.sp), color = f.ink)
+                if (fassung != null) Text(fassung, style = Entwurf.schrift(14.sp), color = f.ink2)
+            }
         }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(satz, style = Entwurf.schrift(16.sp).copy(lineHeight = 22.sp), color = f.ink)
-            if (fassung != null) Text(fassung, style = Entwurf.schrift(14.sp), color = f.ink2)
+        if (link != null) {
+            val lesen = OnboardingLogik.lesenText(wort)
+            Row(
+                Modifier
+                    .padding(start = 30.dp)
+                    .heightIn(min = 44.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable { links.openUri(link) }
+                    .clearAndSetSemantics {
+                        contentDescription = lesen
+                        role = Role.Button
+                    }
+                    .padding(horizontal = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(lesen, style = Entwurf.schrift(15.sp, FontWeight.SemiBold), color = f.blueInk)
+                Icon(
+                    Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = f.blueInk,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
         }
     }
 }

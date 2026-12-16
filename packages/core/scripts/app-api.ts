@@ -164,14 +164,15 @@ export const KOPF = {
   wert: "uuid einer Person aus ich().personen mit art vertretung",
   wer: "Die App, solange im Umschalter ein Kind gewaehlt ist",
   wirkt: [
-    "anmeldung_aendern", "buchung_anlegen", "buchung_austragen", "buchung_mitspielen", "buchung_mitspieler_setzen",
+    "anmeldung_aendern", "belegungsarten_aktiv", "buchung_anlegen", "buchung_austragen", "buchung_mitspielen",
+    "buchung_mitspieler_setzen", "buchungsregeln", "getraenkekarte",
     "buchung_stornieren", "buchung_suche_setzen", "entnahme_buchen", "entnahme_stornieren", "konto_loeschen",
     "konto_loeschen_pruefen", "kuendigen", "kuendigung_zuruecknehmen", "mein_arbeitsdienst", "mein_beitrag", "mein_kontingent", "mein_onboarding", "mein_profil",
     "mein_wartelistenplatz", "meine_arbeitsstunden", "meine_buchungen", "meine_entnahmen", "meine_forderungen",
     "meine_getraenke_summe", "meine_zustimmungen",
     "meine_merkmale", "merkmal_entfernen", "merkmal_setzen", "offene_spiele", "onboarding_abschliessen",
-    "onboarding_stammdaten_speichern", "person_aendern", "rechtstexte_zustimmen", "tagesplan",
-    "veranstaltung_abmelden", "veranstaltung_anmelden", "veranstaltungen_fuer_mich",
+    "onboarding_stammdaten_speichern", "person_aendern", "plaetze_aktiv", "rechtstexte_zustimmen", "tagesplan",
+    "veranstaltung_abmelden", "veranstaltung_anmelden", "veranstaltungen_fuer_mich", "verzeichnis",
   ],
   abrechnung:
     "mein_beitrag und meine_forderungen lesen den Kopf ueber private.abrechnung_fuer: ausser den vertretenen " +

@@ -85,6 +85,9 @@ import de.tcmuckensturm.app.bildschirme.Karte
 import de.tcmuckensturm.app.bildschirme.LaeuftPunkt
 import de.tcmuckensturm.app.bildschirme.MarkeKlein
 import de.tcmuckensturm.app.bildschirme.NebeneinanderOderUntereinander
+import de.tcmuckensturm.app.bildschirme.NurFuerMitglieder
+import de.tcmuckensturm.app.bildschirme.NurFuerMitgliederAnsicht
+import de.tcmuckensturm.app.bildschirme.NurMitglieder
 import de.tcmuckensturm.app.bildschirme.SeitenKopf
 import de.tcmuckensturm.app.bildschirme.Symbol
 import de.tcmuckensturm.app.bildschirme.TennisAktualisieren
@@ -162,13 +165,20 @@ class HomeModell(
             val ich = async { Abschnitt.von { d.ich() } }
             // Die Termine der Kinder laufen neben den eigenen, sobald ich() da ist.
             val vertreten = async { ich.await().wert?.let { ladeVertretene(d, it) }.orEmpty() }
-            val meine = async { Abschnitt.von { d.meineBuchungen() } }
-            val plaetze = async { Abschnitt.von { d.plaetze() } }
-            val plan = async { Abschnitt.von { d.tagesplan(heute) } }
-            val einstellungen = async { Abschnitt.von<de.tcmuckensturm.app.daten.Buchungsregeln?> { d.buchungsregeln() } }
-            val arten = async { Abschnitt.von { d.buchungsarten() } }
-            val offen = async { Abschnitt.von { d.offeneSpiele() } }
-            val events = async { Abschnitt.von { d.veranstaltungen() } }
+            // Ohne Mitgliedschaft (ein Elternteil, ein ausgetretenes Mitglied, das
+            // Thekengeraet) lehnen die RPCs fuer Mitglieder ab; Home fragt sie dann
+            // nicht (TCM-97, wie nurMitglied in apps/web/src/app/page.tsx). Ohne
+            // Antwort von ich() wird gefragt wie bisher.
+            val mitglied = ich.await().wert?.mitglied ?: true
+            fun <T> nurMitglied(leer: T, laden: suspend () -> T) =
+                async<Abschnitt<T>> { if (mitglied) Abschnitt.von { laden() } else Abschnitt.Wert(leer) }
+            val meine = nurMitglied(emptyList()) { d.meineBuchungen() }
+            val plaetze = nurMitglied(emptyList()) { d.plaetze() }
+            val plan = nurMitglied(emptyList()) { d.tagesplan(heute) }
+            val einstellungen = nurMitglied<de.tcmuckensturm.app.daten.Buchungsregeln?>(null) { d.buchungsregeln() }
+            val arten = nurMitglied(emptyList()) { d.buchungsarten() }
+            val offen = nurMitglied(emptyList()) { d.offeneSpiele() }
+            val events = nurMitglied(emptyList()) { d.veranstaltungen() }
 
             val p = plaetze.await()
             val t = plan.await()
@@ -193,6 +203,7 @@ class HomeModell(
                 events = events.await(),
                 selbstId = i?.person?.id,
                 vertreten = vertreten.await(),
+                mitglied = mitglied,
             )
         }
 
@@ -257,6 +268,7 @@ fun HomeBildschirm(zuNachrichten: () -> Unit) {
         ),
         nachladen = { modell.laden(nachladen = true) },
         glocke = { Glocke() },
+        nurMitglieder = { NurFuerMitglieder(it) },
     )
 }
 
@@ -282,6 +294,8 @@ fun HomeAnsicht(
     nachladen: () -> Unit,
     jetzt: Instant = Instant.now(),
     glocke: @Composable () -> Unit,
+    /** Der Hinweis fuer Nichtmitglieder; im Betrieb mit "Mitglied werden", in den Bildschirmfotos ohne Sitzung. */
+    nurMitglieder: @Composable (String) -> Unit = { NurFuerMitgliederAnsicht(it, null) {} },
 ) {
     val f = TcmTheme.farben
     val d = zustand.inhalt
@@ -305,12 +319,20 @@ fun HomeAnsicht(
             SeitenKopf(HomeLogik.titel(d?.name?.vorname), kicker = HomeLogik.kopfDatum(jetzt)) { glocke() }
             when {
                 d == null && zustand.laedt -> HomeLaedt()
-                d != null -> {
+                d != null && d.mitglied -> {
                     val erneut = Erneut(zustand.aktualisiert, nachladen)
                     AlsNaechstes(d, erneut, ziele, jetzt)
                     Schnellaktionen(ziele)
                     JetztFrei(d.frei, erneut, ziele, jetzt)
                     OffeneSpiele(d.offen, HomeLogik.eigeneBuchungen(d.termine.wert.orEmpty()), erneut, ziele, jetzt)
+                    DemnaechstImVerein(d.events, HomeLogik.vertreteneEvents(d.vertreten, jetzt, n = Int.MAX_VALUE), erneut, ziele, jetzt)
+                }
+                // Ohne Mitgliedschaft (TCM-97, wie das Web): die Termine der Kinder,
+                // sonst ein ruhiger Hinweis statt Buchen, Jetzt frei und Offene Spiele.
+                d != null -> {
+                    val erneut = Erneut(zustand.aktualisiert, nachladen)
+                    if (d.vertreten.isNotEmpty()) AlsNaechstes(d, erneut, ziele, jetzt)
+                    nurMitglieder(NurMitglieder.HOME)
                     DemnaechstImVerein(d.events, HomeLogik.vertreteneEvents(d.vertreten, jetzt, n = Int.MAX_VALUE), erneut, ziele, jetzt)
                 }
                 else -> Text("Die Startseite konnte nicht geladen werden.", style = Entwurf.body, color = f.muted)

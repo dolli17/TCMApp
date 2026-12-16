@@ -66,6 +66,37 @@ class OnboardingdatenServerTest : ServerTest() {
         assertTrue(z.erledigt(OnboardingSchrittKey.PASSWORT))
     }
 
+    /**
+     * TCM-111: Ein minderjaehriges Kind sieht sein eigenes Onboarding (ohne Kopf)
+     * und darf es nicht selbst erledigen: der Assistent zeigt den Hinweis.
+     * Die Einstellung minderjaehrige.erlaubt lesen die Apps nicht (keine
+     * Tabelle direkt); sie gilt als leer, wie in private.darf_selbst ohne Eintrag.
+     */
+    @Test
+    fun kindWartetAufElternteil() = runBlocking {
+        onboarding()
+        server.rpc("ich", """{"zugang":true,"onboarding_offen":true,"person":{"id":"p1","vorname":"Ida","nachname":"Elternteil"}}""")
+        val z = daten.laden()!!
+        assertTrue(z.wartetAufElternteil)
+        // Keine Tabelle direkt (app-api.json, tabellen leer).
+        assertTrue(server.anfragen.none { it.pfad.startsWith("/rest/v1/") && it.rpc == null })
+    }
+
+    /** Das Elternteil richtet das Konto des Kindes mit dessen Kopf ein: dann der Assistent wie immer. */
+    @Test
+    fun elternteilFuerKindWartetNicht() = runBlocking {
+        onboarding()
+        val handeln = Handeln()
+        handeln.ichSetzen(
+            testIch(
+                id = "eva", vorname = "Eva", nachname = "Elternteil", mitglied = false,
+                weitere = listOf(de.tcmuckensturm.kern.IchPerson("p1", "Ida", "Elternteil", minderjaehrig = true, art = "vertretung")),
+            ),
+        )
+        val z = Onboardingdaten(client, handeln).laden()!!
+        assertFalse(z.wartetAufElternteil)
+    }
+
     /** Ohne Person (Thekengeraet) gibt es keinen Assistenten. */
     @Test
     fun ladenOhnePerson() = runBlocking {

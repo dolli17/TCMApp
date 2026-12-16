@@ -203,6 +203,8 @@ class Handeln(private val speicher: HandelnSpeicher? = null, ueberall: Boolean =
             "rechtstexte_zustimmen", "tagesplan", "veranstaltung_abmelden", "veranstaltung_anmelden",
             "veranstaltungen_fuer_mich",
             "kuendigen", "kuendigung_zuruecknehmen", "meine_zustimmungen",
+            // TCM-97: pruefen die Mitgliedschaft der betroffenen Person (private.ist_mitglied()).
+            "belegungsarten_aktiv", "buchungsregeln", "getraenkekarte", "plaetze_aktiv", "verzeichnis",
         )
 
         /** Kopf aus abrechnungKopf: auch fuer Personen, fuer die man zahlt. */

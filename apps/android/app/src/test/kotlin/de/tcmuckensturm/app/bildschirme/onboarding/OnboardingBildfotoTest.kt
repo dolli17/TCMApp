@@ -7,7 +7,21 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.UriHandler
+import androidx.compose.ui.test.assertAll
+import androidx.compose.ui.test.assertHasClickAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isEnabled
+import androidx.compose.ui.test.isHeading
+import androidx.compose.ui.test.isOff
+import androidx.compose.ui.test.isToggleable
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import org.junit.Assert.assertEquals
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
 import de.tcmuckensturm.app.bildschirme.konto.KontoGruppe
@@ -252,6 +266,74 @@ class OnboardingBildfotoTest {
     @Test
     fun einstellungenDunkel() = foto("onboarding-einstellungen-dunkel", dunkel = true) {
         Assistent(OnboardingBeispiel.erwachsen, OnboardingSchrittKey.EINSTELLUNGEN, freigeschaltet = true)
+    }
+
+    /**
+     * TCM-112: Jeder Rechtstext laesst sich vor dem Zustimmen oeffnen, ueber
+     * einen eigenen Knopf je Text. Er schaltet den Haken nicht.
+     */
+    @Test
+    @Config(qualifiers = "w412dp-h1200dp-xxhdpi")
+    fun rechtstexteLassenSichOeffnen() {
+        val geoeffnet = mutableListOf<String>()
+        val links = object : UriHandler {
+            override fun openUri(uri: String) {
+                geoeffnet += uri
+            }
+        }
+        compose.setContent {
+            TcmTheme(dunkel = false) {
+                CompositionLocalProvider(LocalUriHandler provides links) {
+                    Assistent(OnboardingBeispiel.erwachsen, OnboardingSchrittKey.RECHTLICHES)
+                }
+            }
+        }
+        for (titel in listOf("Satzung", "Beitragsordnung", "Datenschutzerklärung")) {
+            compose.onNodeWithContentDescription("$titel lesen").assertHasClickAction().performClick()
+        }
+        assertEquals(
+            listOf("satzung", "beitragsordnung", "datenschutz").map { "https://dev.tennisclub-muckensturm.de/$it" },
+            geoeffnet,
+        )
+        // Lesen setzt keinen Haken (die Satzung ist im Beispiel schon zugestimmt und gesperrt).
+        compose.onAllNodes(isToggleable() and isEnabled()).assertAll(isOff())
+    }
+
+    /** TCM-111: Ein Kind, das auf sein Elternteil wartet, sieht den Hinweis statt des Formulars. */
+    @Test
+    fun kindWartetAufElternteil() {
+        foto("onboarding-elternteil-richtet-ein-hell", dunkel = false) {
+            Assistent(OnboardingBeispiel.kind.copy(wartetAufElternteil = true), null)
+        }
+        compose.onNodeWithText("${Onboarding.ELTERNTEIL_TITEL}.").assertExists()
+        compose.onNodeWithText(Onboarding.ELTERNTEIL_PRUEFEN).assertHasClickAction()
+        compose.onNodeWithText("Abmelden").assertHasClickAction()
+        compose.onNodeWithText("Vorname").assertDoesNotExist()
+        compose.onNodeWithText("Weiter").assertDoesNotExist()
+    }
+
+    @Test
+    fun kindWartetAufElternteilNochOffenDunkel() = foto("onboarding-elternteil-richtet-ein-dunkel", dunkel = true) {
+        OnboardingAnsicht(
+            stand = OnboardingStand(OnboardingLaden.Da(OnboardingBeispiel.kind.copy(wartetAufElternteil = true)), nochOffen = true),
+            aktionen = OnboardingBeispiel.aktionen,
+            weiter = { Ergebnis.erfolg("") },
+            zurueck = {},
+            erneut = {},
+            webLink = { "https://dev.tennisclub-muckensturm.de$it" },
+            abmelden = {},
+            pushSchalter = {},
+        )
+    }
+
+    /** Das Passwort setzt das Kind selbst; erst danach der Hinweis (wie im Web). */
+    @Test
+    fun kindWartetSetztZuerstSeinPasswort() {
+        val z = OnboardingBeispiel.kind.copy(wartetAufElternteil = true)
+        val offen = z.copy(onboarding = z.onboarding.copy(schritte = z.onboarding.schritte.map { it.copy(erledigt = false) }))
+        compose.setContent { TcmTheme(dunkel = false) { Assistent(offen, null) } }
+        compose.onNodeWithText("${Onboarding.ELTERNTEIL_TITEL}.").assertDoesNotExist()
+        compose.onNode(hasText("Passwort") and isHeading()).assertExists()
     }
 
     @Test

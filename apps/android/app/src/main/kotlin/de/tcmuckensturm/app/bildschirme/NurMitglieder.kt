@@ -21,6 +21,9 @@ import de.tcmuckensturm.kern.IchLogik
 object NurMitglieder {
     const val BUCHEN = "Plätze buchen können nur Mitglieder."
     const val GETRAENKE = "Getränke über die App gibt es für Mitglieder."
+
+    /** Auf Home statt Buchen, Jetzt frei und Offene Spiele (TCM-97), wie apps/web/src/app/page.tsx. */
+    const val HOME = "Plätze buchen und Getränke eintragen können nur Mitglieder."
     const val KNOPF = "Mitglied werden"
     const val PFAD = "/antrag"
 
