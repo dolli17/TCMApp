@@ -149,6 +149,52 @@ final class PlaetzeBildschirmTests: BildschirmTestfall {
         await blatt("plaetze-mitspielen", m, .verwalten(belegung: b, platzName: "Platz 2", tag: m.datum), erwartet: ["Platz 2", "Julia Stein", "Mitspielen"], schemata: [.hell])
     }
 
+    /// Buchung …0002 ohne Namen, wie tagesplan sie bei ausgeschalteter Einstellung liefert (TCM-120).
+    private func ohneNamen() -> Attrappe {
+        let a = Attrappe()
+        a.setze("tagesplan") { anfrage in
+            let text = Beispiel.veraendert("tagesplan") { zeilen in
+                zeilen.map { z in
+                    guard (z["belegung_id"] as? String)?.hasSuffix("0002") == true else { return z }
+                    return z.merging([
+                        "bucher_id": NSNull(), "bucher_name": NSNull(), "spieler": [String](), "spieler_ids": [String](),
+                        "gaeste": [String](), "sucht_mitspieler": false, "suche_lk_von": NSNull(), "suche_lk_bis": NSNull(),
+                        "suche_fuer": NSNull(),
+                    ]) { _, neu in neu }
+                }
+            }
+            return .json(anfrage.text("p_tag").map { text.replacingOccurrences(of: Beispiel.tag(0), with: $0) } ?? text)
+        }
+        return a
+    }
+
+    /// Im Raster liest VoiceOver "gebucht" statt eines Namens; ein Tipp oeffnet das Blatt.
+    func testBelegungOhneNamen() async {
+        let a = ohneNamen()
+        await pruefe("plaetze-raster-ohne-namen", erwartet: ["Platz 2", "Uhr, gebucht, Doppel"], nicht: ["Julia Stein", "belegt von belegt"],
+                     danach: { await $0.rolle() }) { plaetze(a) }
+        await pruefe(
+            "plaetze-raster-ohne-namen-blatt", schemata: [.hell], erwartet: ["Uhr, gebucht, Doppel"], nicht: ["Julia Stein", "unbekannt"],
+            danach: { b in
+                XCTAssertTrue(b.tippe("Uhr, gebucht, Doppel", genau: false))
+                let fehlt = await b.warteAuf(["Gebucht · Doppel"])
+                XCTAssertEqual(fehlt, [])
+                await b.atme(0.8)
+            }
+        ) { plaetze(a) }
+    }
+
+    /// Das Blatt ohne Namen: Zeit, Platz und Art, keine Spieler und nichts zum Verwalten.
+    func testBlattOhneNamen() async throws {
+        let m = await modell(ohneNamen())
+        let b = try belegung(m, "0002")
+        await blatt(
+            "plaetze-ohne-namen", m, .verwalten(belegung: b, platzName: "Platz 2", tag: m.datum),
+            erwartet: ["Platz 2", "Gebucht · Doppel", "Teilen"],
+            nicht: ["Julia Stein", "unbekannt", "gebucht von", "Spieler", "dabei", "frei", "Mitspielen", "Bearbeiten", "stornieren"]
+        )
+    }
+
     /// Als Mitspieler in einer fremden Buchung.
     func testBlattAlsMitspieler() async throws {
         let m = await modell(Attrappe())

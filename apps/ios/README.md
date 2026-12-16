@@ -301,6 +301,9 @@ Wie `apps/mobile/app/(tabs)/plaetze/`, Texte wortgleich (`Bildschirme/Plaetze/`)
   gesucht“, Kontingent (`mein_kontingent`), Fehler über `translateDbError`.
 - **Eigene Buchung:** Mitspieler ändern, stornieren mit Grund (zweistufig), Serientermin absagen,
   Mitspielersuche umschalten; offene Spiele anderer: mitspielen.
+- **Buchung ohne Namen** (TCM-120): Verbirgt der Verein die Namen, liefert `tagesplan` fremde Buchungen ohne
+  Bucher und Mitspieler (`Platzplan.namenVerborgen`). VoiceOver liest im Raster „gebucht, Einzel“, das Blatt
+  zeigt „Gebucht · Einzel“ ohne den Abschnitt „Spieler“. Wer Namen sieht, entscheidet nur die Datenbank.
 - **Meine & offene Spiele** (`SpieleBildschirm.swift`, Umschalter oben unter dem Titel): „Deine Termine“
   aus `meine_buchungen` – als Bucher stornieren (`buchung_stornieren`), als Mitspieler austragen (`buchung_austragen`),
   beides nur bis Spielbeginn, über das Menü „…“ mit Rückfrage. Austragen storniert die ganze Buchung, das
@@ -326,7 +329,7 @@ Wie `apps/mobile/app/(tabs)/plaetze/`, Texte wortgleich (`Bildschirme/Plaetze/`)
 - **Sperren und Umsetzen** (mit Platzrechten): zweistufig, wenn Buchungen im Weg liegen
   (`sperrung_anlegen`/`sperrung_aendern`, `buchung_umsetzen`).
 - **Logik:** neue Kernfunktionen in `Kern/Platzplan.swift` (aus `@tcm/core`, gegen die Golden Files
-  `freeGaps`, `startInGap`, `occupancyLabel`, `blockingLabel`, `checkPlayers`, `missingPlayers`,
+  `freeGaps`, `startInGap`, `occupancyLabel`, `namenVerborgen`, `blockingLabel`, `checkPlayers`, `missingPlayers`,
   `otherPlayersLabel`, `umsetzZiele` geprüft: `PlatzplanGoldenTests`), Ansichtslogik als reine
   Funktionen in `PlaetzeLogik.swift` (`PlaetzeLogikTests`). RPCs in `Daten/Platzdaten.swift`.
 

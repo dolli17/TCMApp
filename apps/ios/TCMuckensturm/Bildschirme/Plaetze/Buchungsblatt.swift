@@ -1158,7 +1158,8 @@ private struct VerwaltenInhalt: View {
     private func karte(_ v: Verwalten) -> some View {
         let m = modell
         let eigen = b.istEigene == true
-        let kannBearbeiten = !v.nurStorno && v.darfVerwalten
+        // Ohne Namen keine Spieler und kein Bearbeiten: Speichern ersetzt die ganze Besetzung, auch die nicht gezeigte.
+        let kannBearbeiten = !v.nurStorno && v.darfVerwalten && !v.namenVerborgen
         let gesuchtZeile = kannBearbeiten && ((b.frei ?? 0) > 0 || b.suchtMitspieler == true)
 
         return NavigationStack {
@@ -1168,7 +1169,7 @@ private struct VerwaltenInhalt: View {
                 if v.kannMitspielen && !bearbeiten && m.personen.count > 1 {
                     FuerWahl(titel: "Mitspielen für", modell: m, wert: $mitFuer)
                 }
-                if !v.nurStorno { spieler(v, kannBearbeiten: kannBearbeiten) }
+                if !v.nurStorno && !v.namenVerborgen { spieler(v, kannBearbeiten: kannBearbeiten) }
                 if !v.nurStorno { details(v, gesuchtZeile: gesuchtZeile) }
                 if v.darfVerwalten && !bearbeiten {
                     Section {
