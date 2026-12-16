@@ -52,8 +52,8 @@
 -- 1. Einstellung
 -- ---------------------------------------------------------------------------
 insert into public.einstellungen (schluessel, wert, art, bezeichnung, beschreibung, nur_verwaltung) values
-  ('buchung.namen_sichtbar', 'true'::jsonb, 'wahrheitswert', 'Namen im Belegungsplan',
-   'An: Jedes Mitglied sieht im Plan, wer gebucht hat und wer mitspielt. Aus: Nur Beteiligte, ihre Eltern '
+  ('buchung.namen_sichtbar', 'true'::jsonb, 'wahrheitswert', 'Namen in der Belegung',
+   'An: Jedes Mitglied sieht in der Belegung, wer gebucht hat und wer mitspielt. Aus: Nur Beteiligte, ihre Eltern '
    || 'und die Platzverwaltung sehen die Namen; die anderen sehen nur, dass der Platz gebucht ist. Sucht '
    || 'eine Buchung Mitspieler, sehen die Namen weiter alle, die mitspielen könnten.', false);
 
