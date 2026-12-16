@@ -40,7 +40,7 @@ describe("docs/native/app-api.json", () => {
   it("der Kopf wirkt nur bei RPCs, die die betroffene Person lesen", () => {
     for (const name of KOPF.wirkt) {
       expect(name in RPCS || name in NATIVE_RPCS, name).toBe(true);
-      expect(funktion(`public.${name}`), name).toMatch(/private\.(betroffene_person|abrechnung_fuer|darf_selbst|entnahmen_leser|pruefe_kontingent|belegung_stornieren|pruefe_darf_buchen|merkmal_schreiben|merkmal_loeschen|pruefe_darf_veranstaltungen)\(/);
+      expect(funktion(`public.${name}`), name).toMatch(/private\.(betroffene_person|ist_mitglied|pruefe_mitglied|abrechnung_fuer|darf_selbst|entnahmen_leser|pruefe_kontingent|belegung_stornieren|pruefe_darf_buchen|merkmal_schreiben|merkmal_loeschen|pruefe_darf_veranstaltungen)\(/);
     }
     expect(funktion("public.mandat_erteilen")).toContain("private.pruefe_ohne_kopf(");
   });

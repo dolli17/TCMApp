@@ -89,7 +89,7 @@ class HomeVertreteneServerTest : ServerTest() {
     fun startseiteMitKindern() = runBlocking {
         server.rpc(
             "ich",
-            """{"zugang":true,"person":{"id":"anna","vorname":"Anna","nachname":"Meier"},
+            """{"zugang":true,"mitglied":true,"person":{"id":"anna","vorname":"Anna","nachname":"Meier"},
                 "personen":[{"id":"anna","vorname":"Anna","nachname":"Meier","art":"selbst","mitglied":true},
                             {"id":"kai","vorname":"Kai","nachname":"Meier","art":"vertretung","mitglied":true,"minderjaehrig":true},
                             {"id":"paul","vorname":"Paul","nachname":"Meier","art":"zahler"}]}""",

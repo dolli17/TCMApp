@@ -159,13 +159,52 @@ class SitzungTest {
         assertNull(s.anmelden("max@tcm.local", "geheim123"))
         s.wartetAuf(StartZiel.Onboarding)
 
-        // Fertig: in die Tabs, ohne ich() noch einmal zu fragen.
+        // Fertig: in die Tabs - auch wenn ich() das Onboarding noch als offen meldet,
+        // sonst pendelte die Weiche zwischen Onboarding und Tabs.
         s.onboardingVerlassen()
-        assertEquals(StartZiel.Tabs, s.ziel.value)
-        assertEquals(1, server.rpcs("ich").size)
+        s.wartetAuf(StartZiel.Tabs)
+        assertEquals(2, server.rpcs("ich").size)
         // Ausserhalb des Onboardings tut der Aufruf nichts.
         s.onboardingVerlassen()
         assertEquals(StartZiel.Tabs, s.ziel.value)
+        assertEquals(2, server.rpcs("ich").size)
+    }
+
+    /**
+     * Ida wartet, ihr Elternteil schliesst das Onboarding ab, sie tippt "Noch einmal pruefen":
+     * Beim Verlassen laedt die Sitzung ich() neu, damit Plaetze und Getraenke die
+     * Mitgliedschaft sehen, die es jetzt gibt (in iOS TCM-114).
+     */
+    @Test
+    fun onboardingVerlassenLaedtIchNeu() = runBlocking<Unit> {
+        zugang("""{"zugang":true,"grund":null,"onboarding_offen":true,"mitglied":false,"person":{"id":"k1","vorname":"Ida","nachname":"Muster"}}""")
+        anmeldungGelingt()
+        val s = sitzung()
+        assertNull(s.anmelden("ida@tcm.local", "geheim123"))
+        s.wartetAuf(StartZiel.Onboarding)
+        assertFalse(s.handeln.ich.value!!.mitglied)
+
+        zugang("""{"zugang":true,"grund":null,"onboarding_offen":false,"mitglied":true,"person":{"id":"k1","vorname":"Ida","nachname":"Muster"}}""")
+        s.onboardingVerlassen()
+        s.wartetAuf(StartZiel.Tabs)
+        // Die Tabs erscheinen erst mit dem neuen Stand.
+        assertTrue(s.handeln.ich.value!!.mitglied)
+        assertEquals(false, s.handeln.ich.value!!.onboardingOffen)
+    }
+
+    /** Scheitert das Nachladen, geht es trotzdem in die Tabs, mit dem bisherigen Stand. */
+    @Test
+    fun onboardingVerlassenOhneAntwort() = runBlocking<Unit> {
+        zugang("""{"zugang":true,"grund":null,"onboarding_offen":true,"mitglied":false,"person":{"id":"k1","vorname":"Ida","nachname":"Muster"}}""")
+        anmeldungGelingt()
+        val s = sitzung()
+        assertNull(s.anmelden("ida@tcm.local", "geheim123"))
+        s.wartetAuf(StartZiel.Onboarding)
+
+        server.rpc("ich", Antwort(500, """{"message":"kaputt"}"""))
+        s.onboardingVerlassen()
+        s.wartetAuf(StartZiel.Tabs)
+        assertEquals("k1", s.handeln.ich.value?.person?.id)
     }
 
     /** Ausgetreten, archiviert, gesperrt: Hinweis statt leerer Seiten - und abgemeldet, damit der naechste Start bei der Anmeldung beginnt. */

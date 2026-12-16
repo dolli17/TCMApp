@@ -15,6 +15,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
+import de.tcmuckensturm.app.bildschirme.NurMitglieder
 import de.tcmuckensturm.app.bildschirme.nachrichten.GlockeKnopf
 import de.tcmuckensturm.app.bildschirme.nachrichten.NachrichtenInhalt
 import de.tcmuckensturm.app.bildschirme.nachrichten.NachrichtenZustand
@@ -94,6 +95,28 @@ class HomeBildschirmfotoTest {
     @Test
     @Config(qualifiers = "w412dp-h2000dp-xxhdpi")
     fun homeKinderVieleDunkel() = foto("home-kinder-viele-dunkel", dunkel = true) { Home(Beispiele.elternViel) }
+
+    /** TCM-97: ohne Mitgliedschaft keine roten Karten, sondern ein ruhiger Hinweis. */
+    @Test
+    @Config(qualifiers = "w412dp-h1300dp-xxhdpi")
+    fun homeOhneMitgliedschaft() {
+        foto("home-ohne-mitgliedschaft", dunkel = false) { Home(Beispiele.ohneMitgliedschaft, ungelesen = 0) }
+        compose.onNodeWithText(NurMitglieder.HOME).assertExists()
+        compose.onNodeWithText("Jetzt frei").assertDoesNotExist()
+        compose.onNodeWithText("Offene Spiele").assertDoesNotExist()
+        compose.onNodeWithText("Platz buchen").assertDoesNotExist()
+        compose.onNodeWithText("Noch einmal").assertDoesNotExist()
+    }
+
+    /** TCM-97: ein Elternteil ohne Mitgliedschaft sieht die Termine seiner Kinder. */
+    @Test
+    @Config(qualifiers = "w412dp-h2000dp-xxhdpi")
+    fun homeElternteilOhneMitgliedschaft() {
+        foto("home-elternteil-ohne-mitgliedschaft", dunkel = false) { Home(Beispiele.elternteilOhneMitgliedschaft, ungelesen = 0) }
+        compose.onNodeWithText(NurMitglieder.HOME).assertExists()
+        compose.onAllNodes(hasContentDescription("Termin von Kai", substring = true)).assertCountEquals(2)
+        compose.onNodeWithText("Offene Spiele").assertDoesNotExist()
+    }
 
     @Test
     @Config(qualifiers = "w412dp-h2000dp-xxhdpi")

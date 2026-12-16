@@ -131,12 +131,16 @@ final class KopfTests: XCTestCase {
     func testFuerBenGehtDerKopfMit() async throws {
         let a = Attrappe()
         let rpc = Rpc(client: a.client(), wahl: handeln("ben").stand)
-        for name in ["meine_buchungen", "mein_beitrag", "mandat_erteilen", "plaetze_aktiv"] { try? await rpc.ausfuehren(name) }
+        for name in ["meine_buchungen", "mein_beitrag", "mandat_erteilen", "plaetze_aktiv", "meine_benachrichtigungen"] {
+            try? await rpc.ausfuehren(name)
+        }
         XCTAssertEqual(kopf(a, "meine_buchungen"), "ben")
         XCTAssertEqual(kopf(a, "mein_beitrag"), "ben")
-        // Ohne Kopf: das Mandat gilt immer fuers angemeldete Konto, plaetze_aktiv liest ihn nicht.
+        // TCM-97: plaetze_aktiv prueft die Mitgliedschaft der betroffenen Person und nimmt den Kopf.
+        XCTAssertEqual(kopf(a, "plaetze_aktiv"), "ben")
+        // Ohne Kopf: das Mandat gilt immer fuers angemeldete Konto, die Glocke liest nur die angemeldete Person.
         XCTAssertNil(kopf(a, "mandat_erteilen"))
-        XCTAssertNil(kopf(a, "plaetze_aktiv"))
+        XCTAssertNil(kopf(a, "meine_benachrichtigungen"))
     }
 
     /// Fuer Lena zahlt Anna nur: der Kopf geht an die Abrechnung, nicht ans Handeln.

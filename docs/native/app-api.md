@@ -1,6 +1,6 @@
 # API-Vertrag der App
 
-Stand: 14.12.2026, neues Datenmodell (Umbau Phase 2). Quelle der Liste: die frühere Expo-App in `apps/mobile` (bis Commit 9097399 in der Git-Historie), je alte RPC der neue Name nach `docs/umbau/funktionen.md`.
+Stand: 16.12.2026 (TCM-97: Kopf bei den RPCs, die die Mitgliedschaft prüfen), neues Datenmodell (Umbau Phase 2). Quelle der Liste: die frühere Expo-App in `apps/mobile` (bis Commit 9097399 in der Git-Historie), je alte RPC der neue Name nach `docs/umbau/funktionen.md`.
 
 Hier steht, was die Apps mit Supabase sprechen: 62 RPCs, 6 RPCs als Ersatz der früheren Tabellenzugriffe, der Kopf `x-tcm-person`, die Edge Function `member-login` (Aktion `kind_einladen`), ein Realtime-Kanal und die Auth-Aufrufe. Direkt auf Tabellen greifen die Apps nicht zu. Fahrplan: [`native-apps.md`](../native-apps.md).
 
@@ -85,7 +85,7 @@ Die Spalte „Auch in“ nennt weitere Bereiche der App, „Kopf“ sagt, ob `x-
 | `buchung_stornieren` | `p_grund?`, `p_id` | – | – | ja | Nur Buchungen; Sperrungen hebt `sperrung_aufheben` auf, Serientermine sagt `serientermin_absagen` ab. |
 | `buchung_suche_setzen` | `p_fuer?`, `p_id`, `p_lk_bis?`, `p_lk_von?`, `p_sucht` | – | – | ja |  |
 | `buchung_umsetzen` | `p_beginn`, `p_grund?`, `p_id`, `p_platz` | – | – | – | Nur mit Platzrechten. |
-| `buchungsregeln` | – | Liste `{anzeige_minuten, gastgebuehr_cent, max_offen, oeffnung, raster_minuten, schluss, vorlauf_tage}` | – | – | Eine Zeile; die App nimmt die erste. |
+| `buchungsregeln` | – | Liste `{anzeige_minuten, gastgebuehr_cent, max_offen, oeffnung, raster_minuten, schluss, vorlauf_tage}` | – | ja | Eine Zeile; die App nimmt die erste. |
 | `mein_kontingent` | – | Liste `{belegt, erlaubt}` | – | ja | Eine Zeile `{belegt, erlaubt}`; ohne Zeile 0 und 0. |
 | `meine_buchungen` | `p_ab?` | Liste `{art_name, art_schluessel, beginn, belegung_id, bin_bucher, bucher_name, ende, platz_name, sorte, spieler, titel}` | – | ja |  |
 | `offene_spiele` | `p_bis?`, `p_von?` | Liste `{art_name, art_schluessel, beginn, belegung_id, bin_dabei, bucher_id, bucher_name, ende, frei, fuer, ist_eigene, lk_bis, lk_von, platz_name, spieler}` | – | ja |  |
@@ -93,7 +93,7 @@ Die Spalte „Auch in“ nennt weitere Bereiche der App, „Kopf“ sagt, ob `x-
 | `sperrung_anlegen` | `p_art`, `p_bis`, `p_plaetze`, `p_titel?`, `p_verdraengen?`, `p_von` | Liste `{angelegt, verdraengt}` | Verwaltung Plätze | – | **Zweistufig:** Liegen Buchungen im Weg, lehnt die RPC ohne `p_verdraengen` mit „<n> Buchungen liegen in diesem Zeitraum. …“ ab; die App fragt nach und ruft erneut mit `true`. Nur mit Platzrechten. |
 | `sperrung_aufheben` | `p_grund?`, `p_id` | – | Verwaltung Plätze | – |  |
 | `tagesplan` | `p_tag` | Liste `{art_name, art_schluessel, beginn, belegung_id, bin_dabei, bucher_id, bucher_name, ende, frei, gaeste, ist_eigene, platz_id, serie_id, sorte, spieler, spieler_ids, suche_fuer, suche_lk_bis, suche_lk_von, sucht_mitspieler, titel}` | Verwaltung Plätze | ja | Berliner Tag als `JJJJ-MM-TT`. Mit Kopf: die Sicht des Kindes (`ist_eigene`, `bin_dabei`). Seit Teil 21 stehen `spieler` nach Nachname und Vorname, Gäste zuletzt; `spieler_ids` in derselben Reihenfolge. |
-| `verzeichnis` | `p_suche?` | Liste `{id, nachname, vorname}` | – | – | Für die Mitspielerauswahl; Suchtext leer heißt alle. |
+| `verzeichnis` | `p_suche?` | Liste `{id, nachname, vorname}` | – | ja | Für die Mitspielerauswahl; Suchtext leer heißt alle. |
 
 ### Getränke
 
@@ -101,7 +101,7 @@ Die Spalte „Auch in“ nennt weitere Bereiche der App, „Kopf“ sagt, ob `x-
 |---|---|---|---|---|---|
 | `entnahme_buchen` | `p_getraenk`, `p_menge?` | `string` | – | ja | Menge 1 bis 50. Was scheitert, bleibt im Korb. |
 | `entnahme_stornieren` | `p_grund?`, `p_id` | – | – | ja | Nur bis `stornierbar_bis` aus `meine_entnahmen`. |
-| `getraenkekarte` | – | Liste `{beschreibung, id, kategorie, name, position, preis_cent, storno_minuten}` | – | – | Aktive Getränke mit Preis. `storno_minuten` (seit Teil 21): so lange lässt sich eine Entnahme selbst zurücknehmen, für den Hinweis. |
+| `getraenkekarte` | – | Liste `{beschreibung, id, kategorie, name, position, preis_cent, storno_minuten}` | – | ja | Aktive Getränke mit Preis. `storno_minuten` (seit Teil 21): so lange lässt sich eine Entnahme selbst zurücknehmen, für den Hinweis. |
 | `meine_entnahmen` | `p_monat?` | Liste `{angelegt_am, einzelpreis_cent, forderung_id, getraenk_name, id, menge, quelle, stornierbar_bis, storniert_am, summe_cent}` | – | ja | Je Zeile `stornierbar_bis`; das frühere Stornofenster aus `settings` entfällt. |
 | `meine_getraenke_summe` | `p_monat?` | Liste `{getraenk_name, menge, summe_cent}` | – | ja |  |
 
@@ -170,11 +170,11 @@ Diese RPCs ersetzen, was die Expo-App direkt aus Tabellen las (`booking_types`, 
 
 | RPC | Parameter | Rückgabe | Kopf | Wofür |
 |---|---|---|---|---|
-| `belegungsarten_aktiv` | `p_sorte` | Liste `{dauer_minuten, max_spieler, min_spieler, mitspieler_pflicht, name, position, schluessel}` | – | Aktive Buchungsarten bzw. Sperrarten mit Dauer und Spielerzahlen, nach Reihenfolge (ersetzt booking_types). `buchung` oder `sperrung`. |
+| `belegungsarten_aktiv` | `p_sorte` | Liste `{dauer_minuten, max_spieler, min_spieler, mitspieler_pflicht, name, position, schluessel}` | ja | Aktive Buchungsarten bzw. Sperrarten mit Dauer und Spielerzahlen, nach Reihenfolge (ersetzt booking_types). `buchung` oder `sperrung`. |
 | `ich` | – | Json, Leser `ichLesen (ich.ts)` | – | Wer angemeldet ist: Person, Name, Rollen, volle Rechte, Platzrechte, Theke, Zugang und Grund, die Personen fuer den Umschalter (ersetzt members, member_roles und mein_zugang). Läuft immer ohne Kopf. `personen` sind die eigene und die vertretenen Personen für den Umschalter. |
 | `mein_mandat` | – | Json, Leser `meinMandatLesen (abrechnung.ts)` | – | Das gueltige eigene SEPA-Mandat mit Kontoinhaber, Bank und den letzten Stellen der IBAN (ersetzt sepa_mandates).  |
 | `mein_profil` | – | Json, Leser `meinProfilLesen (profil.ts)` | ja | Stammdaten, Notfallkontakt, Tennisangaben und die Mitgliedschaft der betroffenen Person (ersetzt members und memberships; geaendert wird ueber person_aendern). Mit Kopf die vertretene Person. `mitgliedschaft.kuendigung_bestaetigt_am` seit der Sammel-Migration, `zugang_pausiert_am` seit Teil 21. |
-| `plaetze_aktiv` | – | Liste `{id, kurzname, name, position, zusatz}` | – | Aktive Plaetze mit Namen und Reihenfolge (ersetzt courts).  |
+| `plaetze_aktiv` | – | Liste `{id, kurzname, name, position, zusatz}` | ja | Aktive Plaetze mit Namen und Reihenfolge (ersetzt courts).  |
 | `push_geraet_aktiv` | `p_token` | `boolean` | – | Ist dieses Geraet fuer mich angemeldet und nicht stillgelegt? (ersetzt push_tokens)  |
 
 ## Edge Function `member-login`

@@ -26,6 +26,7 @@ import de.tcmuckensturm.kern.OnboardingSchritt
 import de.tcmuckensturm.kern.OnboardingSchrittKey
 import de.tcmuckensturm.kern.Profil
 import io.github.jan.supabase.SupabaseClient
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.serialization.SerialName
@@ -60,6 +61,12 @@ data class OnboardingZustand(
     val merkmale: List<Einwilligung> = emptyList(),
     /** Die Werte des Merkmals mailbenachrichtigung; leer, wenn es das Merkmal nicht gibt. */
     val mailOptionen: List<MerkmalZeile.Option> = emptyList(),
+    /**
+     * Ein minderjaehriges Kind sieht sein eigenes Onboarding und darf es nicht
+     * selbst erledigen (Onboarding.wartetAufElternteil, TCM-111): statt der
+     * Schritte steht der Hinweis, dass das Elternteil das Konto einrichtet.
+     */
+    val wartetAufElternteil: Boolean = false,
 ) {
     val abgeschlossenAm: String? get() = onboarding.abgeschlossenAm
     val minderjaehrig: Boolean get() = onboarding.minderjaehrig
@@ -125,7 +132,30 @@ class Onboardingdaten(private val client: SupabaseClient, private val handeln: H
             dokumente = zustimmungen.await(),
             merkmale = einwilligungen,
             mailOptionen = zeilen.firstOrNull { it.code == OnboardingZustand.MAIL_MERKMAL }?.optionen.orEmpty(),
+            wartetAufElternteil = wartetAufElternteil(onboarding),
         )
+    }
+
+    /**
+     * TCM-111: Wartet das angemeldete Kind auf sein Elternteil? Nur gefragt,
+     * wenn es darauf ankommt (minderjaehrig, offen). Die angemeldete Person
+     * kommt aus ich() (Handeln, sonst neu gelesen). Die Einstellung
+     * minderjaehrige.erlaubt lesen die Apps nicht: Sie greifen auf keine
+     * Tabelle direkt zu (app-api.json), und eine RPC dafuer gibt es nicht.
+     * Sie gilt deshalb als leer, wie in private.darf_selbst ohne Eintrag und
+     * wie im Web, wenn die Zeile nicht lesbar ist.
+     */
+    private suspend fun wartetAufElternteil(o: MeinOnboarding): Boolean {
+        if (!o.minderjaehrig || o.abgeschlossenAm != null) return false
+        val angemeldet = handeln.ich.value?.person?.id ?: try {
+            Zugangsdaten(client).ich().person?.id
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // Ohne ich() der Assistent wie bisher; die Datenbank prueft ohnehin.
+            null
+        }
+        return Onboarding.wartetAufElternteil(o, angemeldet, erlaubt = emptyList())
     }
 
     /**

@@ -5,3 +5,8 @@
 # Der Emulator erreicht den Rechner unter 10.0.2.2, nicht unter 127.0.0.1.
 supabase.url=http://10.0.2.2:54321
 supabase.key=sb_publishable_...
+
+# Optional: das lokale Web, damit die Links ins Web gehen (Rechtstexte im
+# Onboarding, Antrag, Datenschutz). Ohne Wert fehlen diese Links. Mit Wert
+# fuehrt auch "Passwort vergessen" dorthin statt auf tcmlokal://.
+# site.url=http://10.0.2.2:3000

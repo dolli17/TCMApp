@@ -1137,14 +1137,17 @@
     "wer": "Die App, solange im Umschalter ein Kind gewaehlt ist",
     "wirkt": [
       "anmeldung_aendern",
+      "belegungsarten_aktiv",
       "buchung_anlegen",
       "buchung_austragen",
       "buchung_mitspielen",
       "buchung_mitspieler_setzen",
       "buchung_stornieren",
       "buchung_suche_setzen",
+      "buchungsregeln",
       "entnahme_buchen",
       "entnahme_stornieren",
+      "getraenkekarte",
       "konto_loeschen",
       "konto_loeschen_pruefen",
       "kuendigen",
@@ -1168,11 +1171,13 @@
       "onboarding_abschliessen",
       "onboarding_stammdaten_speichern",
       "person_aendern",
+      "plaetze_aktiv",
       "rechtstexte_zustimmen",
       "tagesplan",
       "veranstaltung_abmelden",
       "veranstaltung_anmelden",
-      "veranstaltungen_fuer_mich"
+      "veranstaltungen_fuer_mich",
+      "verzeichnis"
     ],
     "abrechnung": "mein_beitrag und meine_forderungen lesen den Kopf ueber private.abrechnung_fuer: ausser den vertretenen Personen auch die, fuer die man zahlt (ich().personen mit art zahler; im Kern abrechnungKopf).",
     "ohne": "Alle anderen RPCs lesen nur die handelnde Person. mandat_erteilen lehnt den Kopf ab (Fuer Kinder zahlt der Elternteil ueber sein eigenes Mandat). kinderzugang_pausieren nimmt das Kind als Parameter p_person_id und laeuft ohne Kopf."

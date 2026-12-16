@@ -48,16 +48,20 @@ class HandelnServerTest : ServerTest() {
         server.rpc("mein_beitrag", "{}")
         server.rpc("mandat_erteilen", "{}")
         server.rpc("plaetze_aktiv", "[]")
+        server.rpc("meine_benachrichtigungen", "[]")
         val rpc = Rpc(client, handeln("ben"))
         rpc.aufruf("meine_buchungen")
         rpc.aufruf("mein_beitrag")
         rpc.aufruf("mandat_erteilen")
         rpc.aufruf("plaetze_aktiv")
+        rpc.aufruf("meine_benachrichtigungen")
         assertEquals("ben", server.rpcAnfrage("meine_buchungen").kopf[kopf])
         assertEquals("ben", server.rpcAnfrage("mein_beitrag").kopf[kopf])
-        // Ohne Kopf: das Mandat gilt immer fuers angemeldete Konto, plaetze_aktiv liest ihn nicht.
+        // TCM-97: plaetze_aktiv prueft die Mitgliedschaft der betroffenen Person und nimmt den Kopf.
+        assertEquals("ben", server.rpcAnfrage("plaetze_aktiv").kopf[kopf])
+        // Ohne Kopf: das Mandat gilt immer fuers angemeldete Konto, die Glocke liest nur die angemeldete Person.
         assertNull(server.rpcAnfrage("mandat_erteilen").kopf[kopf])
-        assertNull(server.rpcAnfrage("plaetze_aktiv").kopf[kopf])
+        assertNull(server.rpcAnfrage("meine_benachrichtigungen").kopf[kopf])
     }
 
     /** Fuer Lena zahlt Anna nur: der Kopf geht an die Abrechnung, nicht ans Handeln. */

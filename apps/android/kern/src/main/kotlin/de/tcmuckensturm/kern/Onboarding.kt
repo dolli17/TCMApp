@@ -94,6 +94,44 @@ object Onboarding {
     fun onboardingSchritte(stand: List<Triple<String, Boolean, Boolean>>): List<OnboardingSchritt> =
         stand.map { (schluessel, pflicht, erledigt) -> OnboardingSchritt(schluessel, pflicht, erledigt, titel(schluessel)) }
 
+    // ---- Kind wartet auf sein Elternteil (TCM-111) --------------------------
+
+    /**
+     * Die Funktionen aus der Einstellung minderjaehrige.erlaubt, die ein Kind
+     * braucht, um sein Onboarding selbst zu erledigen (private.darf_selbst):
+     * daten_aendern fuer Stammdaten, Notfallkontakt und Abschliessen,
+     * einwilligungen fuer die Rechtstexte.
+     */
+    const val FUNKTION_DATEN = "daten_aendern"
+    const val FUNKTION_RECHTSTEXTE = "einwilligungen"
+
+    /**
+     * Wartet die angemeldete Person im Onboarding auf ihr Elternteil?
+     * Portierung von wartetAufElternteil (packages/core/src/onboarding.ts,
+     * TCM-111): ja, wenn sie ihr eigenes Onboarding sieht (personId ist die
+     * angemeldete Person, kein vertretenes Kind), minderjaehrig ist, das
+     * Onboarding offen ist und minderjaehrige.erlaubt daten_aendern nicht
+     * enthaelt, oder Rechtstexte offen sind und einwilligungen fehlt. Dann
+     * zeigt der Assistent statt der Schritte ELTERNTEIL_TITEL mit
+     * ELTERNTEIL_PRUEFEN und "Abmelden".
+     *
+     * `erlaubt` ist der Wert der Einstellung; nicht lesbar heisst leer, so
+     * wie die Datenbank ohne Eintrag entscheidet.
+     */
+    fun wartetAufElternteil(o: MeinOnboarding, angemeldetePersonId: String?, erlaubt: List<String>): Boolean {
+        if (angemeldetePersonId == null || o.personId != angemeldetePersonId) return false
+        if (!o.minderjaehrig || o.abgeschlossenAm != null) return false
+        if (FUNKTION_DATEN !in erlaubt) return true
+        return o.offeneRechtstexte.isNotEmpty() && FUNKTION_RECHTSTEXTE !in erlaubt
+    }
+
+    const val ELTERNTEIL_TITEL = "Dein Elternteil richtet dein Konto ein"
+    const val ELTERNTEIL_TEXT =
+        "Deine Daten und die Zustimmung zu den Vereinsregeln gibt dein Elternteil in seinem Konto unter Familie an. " +
+            "Sobald das erledigt ist, kannst du loslegen."
+    const val ELTERNTEIL_PRUEFEN = "Noch einmal prüfen"
+    const val ELTERNTEIL_NOCH_OFFEN = "Dein Konto ist noch nicht eingerichtet."
+
     /** Der erste Schritt mit Pflicht, der nicht erledigt ist, oder null. */
     fun naechsterPflichtschritt(o: MeinOnboarding): OnboardingSchritt? = o.schritte.firstOrNull { it.pflicht && !it.erledigt }
 
