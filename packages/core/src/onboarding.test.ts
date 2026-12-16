@@ -5,8 +5,8 @@ import { describe, expect, it } from "vitest";
 import { funktion } from "./geld-testhilfe";
 import {
   FEHLENDE_STAMMDATEN, fehlendeStammdaten, istMinderjaehrig, LASTSCHRIFT_NICHT_EINGERICHTET_TEXT, mandatErteilenFehlerText,
-  meinOnboardingLesen, naechsterPflichtschritt,
-  ONBOARDING_SCHRITT_TITEL, ONBOARDING_SCHRITTE, onboardingSchritte,
+  meinOnboardingLesen, minderjaehrigeErlaubtLesen, naechsterPflichtschritt,
+  ONBOARDING_SCHRITT_TITEL, ONBOARDING_SCHRITTE, onboardingSchritte, wartetAufElternteil,
 } from "./onboarding";
 
 /**
@@ -207,3 +207,81 @@ describe("mandatErteilenFehlerText (Teil 23, Z-h)", () => {
   });
 });
 
+
+/**
+ * TCM-111: Ein minderjähriges Kind mit eigenem Zugang kam im Onboarding nicht
+ * weiter. Das Formular „Deine Daten“ endete mit „Deine Daten ändert dein
+ * Elternteil.“, weil die Datenbank (private.darf_selbst) es nicht selbst
+ * speichern lässt. Die Seite zeigt dann einen Hinweis statt der Schritte.
+ */
+describe("wartetAufElternteil (TCM-111)", () => {
+  // Ida (ida@tcm.local): minderjährig, eigener Zugang, Onboarding offen.
+  const IDA = "00000000-0000-4000-a000-000000000014";
+  const ida = {
+    person_id: IDA,
+    minderjaehrig: true,
+    abgeschlossen_am: null,
+    offene_rechtstexte: ["beitragsordnung", "datenschutz", "satzung"],
+  };
+  const VORGABE = ["plaetze_buchen", "getraenke", "veranstaltungen"];
+
+  it("Kind mit offenem Onboarding, Einstellung wie ausgeliefert: wartet", () => {
+    expect(wartetAufElternteil(ida, IDA, VORGABE)).toBe(true);
+  });
+
+  it("Einstellung nicht lesbar (leer): wartet, wie die Datenbank ohne Eintrag", () => {
+    expect(wartetAufElternteil(ida, IDA, [])).toBe(true);
+  });
+
+  it("darf Daten ändern und Einwilligungen geben: richtet selbst ein", () => {
+    expect(wartetAufElternteil(ida, IDA, [...VORGABE, "daten_aendern", "einwilligungen"])).toBe(false);
+  });
+
+  it("darf Daten ändern, aber Rechtstexte sind offen und Einwilligungen nicht erlaubt: wartet", () => {
+    expect(wartetAufElternteil(ida, IDA, ["daten_aendern"])).toBe(true);
+  });
+
+  it("darf Daten ändern, keine Rechtstexte offen: richtet selbst ein", () => {
+    expect(wartetAufElternteil({ ...ida, offene_rechtstexte: [] }, IDA, ["daten_aendern"])).toBe(false);
+  });
+
+  it("Einwilligungen allein reichen nicht: Abschließen braucht daten_aendern", () => {
+    expect(wartetAufElternteil({ ...ida, offene_rechtstexte: [] }, IDA, ["einwilligungen"])).toBe(true);
+  });
+
+  it("Onboarding abgeschlossen: wartet nicht", () => {
+    expect(wartetAufElternteil({ ...ida, abgeschlossen_am: "2026-12-15T10:00:00Z" }, IDA, [])).toBe(false);
+  });
+
+  it("volljährig: wartet nicht", () => {
+    expect(wartetAufElternteil({ ...ida, minderjaehrig: false }, IDA, [])).toBe(false);
+  });
+
+  it("Elternteil richtet das Konto des Kindes ein: wartet nicht", () => {
+    expect(wartetAufElternteil(ida, "00000000-0000-4000-a000-000000000007", [])).toBe(false);
+  });
+
+  it("mit dem Beispiel von mein_onboarding für Kai (Elternteil handelt): wartet nicht", () => {
+    const kai = meinOnboardingLesen(beispiel("mein_onboarding-kind"));
+    expect(kai.minderjaehrig).toBe(true);
+    expect(wartetAufElternteil(kai, "jemand-anderes", [])).toBe(false);
+    expect(wartetAufElternteil(kai, kai.person_id, [])).toBe(!kai.abgeschlossen_am);
+  });
+
+  it("die Schlüssel sind die, die die RPCs des Onboardings prüfen", () => {
+    for (const name of ["public.onboarding_stammdaten_speichern", "public.onboarding_abschliessen", "public.person_aendern"]) {
+      expect(funktion(name), name).toContain("private.darf_selbst('daten_aendern')");
+    }
+    expect(funktion("public.rechtstexte_zustimmen")).toContain("private.darf_selbst('einwilligungen')");
+  });
+});
+
+describe("minderjaehrigeErlaubtLesen", () => {
+  it("liest die Liste der Einstellung minderjaehrige.erlaubt", () => {
+    expect(minderjaehrigeErlaubtLesen(["getraenke", "daten_aendern"])).toEqual(["getraenke", "daten_aendern"]);
+  });
+
+  it("nicht lesbar oder kaputt: leer", () => {
+    for (const k of [...kaputt, [1, null]]) expect(minderjaehrigeErlaubtLesen(k)).toEqual([]);
+  });
+});

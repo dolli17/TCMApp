@@ -9,7 +9,7 @@
  * Server (Standard http://localhost:3001, `next start -p 3001` nach dem Build).
  *
  * Optionen:
- *   --wer admin|vorstand|platzwart|mitglied|eltern|kind|neu|kiosk|ohne
+ *   --wer admin|vorstand|platzwart|mitglied|eltern|kind|kind_neu|neu|kiosk|ohne
  *                                  Konto aus supabase/seed.sql (Standard mitglied),
  *                                  wie NUTZER in apps/web/e2e/hilfen.ts
  *   --breiten 1280,390                          Breiten in px
@@ -54,6 +54,7 @@ const KONTEN = {
   mitglied: "anna@tcm.local",
   eltern: "eltern@tcm.local",
   kind: "kai@tcm.local",
+  kind_neu: "ida@tcm.local",
   neu: "nora@tcm.local",
   kiosk: "theke@tcm.local",
 };

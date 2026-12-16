@@ -1,5 +1,11 @@
 import { expect, test, type Page } from "@playwright/test";
-import { LK_FELD_FEHLER, LK_FELD_LABEL, ONBOARDING_SCHRITT_TITEL as TITEL } from "@tcm/core";
+import {
+  LK_FELD_FEHLER,
+  LK_FELD_LABEL,
+  ONBOARDING_ELTERNTEIL_NOCH_OFFEN,
+  ONBOARDING_ELTERNTEIL_TITEL,
+  ONBOARDING_SCHRITT_TITEL as TITEL,
+} from "@tcm/core";
 import { anmelden, NUTZER } from "./hilfen";
 
 /**
@@ -146,6 +152,38 @@ test.describe("Onboarding", () => {
     await expect(page.getByText("•••• 3000")).toBeVisible();
     await expect(page.getByText(/TCM-/)).toBeVisible();
     await expect(page.getByText(/Überweisung/)).toHaveCount(0);
+  });
+
+  // TCM-111: Ida ist minderjährig, hat einen eigenen Zugang und ein offenes
+  // Onboarding, Eva vertritt sie. Ihre Daten darf sie nicht selbst ändern
+  // (minderjaehrige.erlaubt ohne daten_aendern). Früher stand hier das
+  // Formular „Deine Daten“, und jedes Absenden endete mit „Deine Daten ändert
+  // dein Elternteil.“ Der Test ändert nichts an Ida.
+  test("Kind Ida: Hinweis statt Formular, Abmelden und Noch einmal prüfen", async ({ page }) => {
+    await anmelden(page, NUTZER.kind_neu);
+    await expect(page).toHaveURL(/\/onboarding/);
+    const titel = page.getByRole("heading", { level: 1, name: `${ONBOARDING_ELTERNTEIL_TITEL}.` });
+    await expect(titel).toBeVisible({ timeout: 20_000 });
+    await expect(titel).toHaveCSS("font-family", /Space Grotesk/);
+    await expect(page.getByText(/unter Familie an/)).toBeVisible();
+    // Kein Formular und kein Fortschritt, auch nicht mit Schritt in der Adresse.
+    await expect(page.getByLabel("Vorname")).toHaveCount(0);
+    await expect(page.locator(".onboarding-schritte")).toHaveCount(0);
+    await page.goto("/onboarding?schritt=stammdaten");
+    await expect(titel).toBeVisible();
+    await expect(page.getByLabel("Vorname")).toHaveCount(0);
+    // Die übrige App bleibt gesperrt.
+    await page.goto("/plan");
+    await expect(page).toHaveURL(/\/onboarding/);
+
+    // Noch einmal prüfen: Eva ist noch nicht fertig, Ida bleibt hier.
+    await page.getByRole("button", { name: "Noch einmal prüfen" }).click();
+    await expect(page.getByRole("status").filter({ hasText: ONBOARDING_ELTERNTEIL_NOCH_OFFEN })).toBeVisible();
+    await expect(titel).toBeVisible();
+
+    // Abmelden führt zur Anmeldung.
+    await page.getByRole("button", { name: "Abmelden" }).click();
+    await expect(page).toHaveURL(/\/login/);
   });
 
   test("Bestand: mitglied@ sieht kein Onboarding", async ({ page }) => {

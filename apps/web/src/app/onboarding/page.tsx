@@ -3,13 +3,16 @@ import {
   meinBeitragLesen,
   meinOnboardingLesen,
   meinProfilLesen,
+  minderjaehrigeErlaubtLesen,
   onboardingSchritte,
   translateDbError,
   type OnboardingSchrittKey,
+  wartetAufElternteil,
 } from "@tcm/core";
 import { handelnAbgelehntBehandeln, kontoBasis, onboardingBasis, supabaseFuerAbrechnung, supabaseFuerPerson } from "@/lib/person";
 import { ichHolen } from "@/lib/supabase/server";
 import { OnboardingAssistent, type OnboardingDaten } from "@/components/OnboardingAssistent";
+import { OnboardingWartet } from "@/components/OnboardingWartet";
 import { NACH_ABSCHLUSS } from "@/lib/onboarding";
 import { Fehlerzustand } from "@/components/Fehlerzustand";
 
@@ -72,6 +75,25 @@ export default async function OnboardingSeite({
   const abgeschlossen = Boolean(onboarding.abgeschlossen_am);
   const alle = onboardingSchritte(onboarding);
   const passwort = alle.find((s) => s.schluessel === "passwort");
+
+  // Ein Kind, das sein Konto nicht selbst einrichten darf (TCM-111): kein
+  // Formular, das die Datenbank abweist, sondern ein Hinweis. Ob es darf,
+  // sagt die Einstellung minderjaehrige.erlaubt; die RLS zeigt sie nur
+  // Mitgliedern, sonst gilt sie als leer (wie in private.darf_selbst ohne
+  // Eintrag). Nur gelesen, wenn es darauf ankommt.
+  if (!abgeschlossen && onboarding.minderjaehrig && onboarding.person_id === angemeldet.ich.person.id) {
+    const { data: einstellung } = await supabase
+      .from("einstellungen")
+      .select("wert")
+      .eq("schluessel", "minderjaehrige.erlaubt")
+      .maybeSingle();
+    const erlaubt = minderjaehrigeErlaubtLesen(einstellung?.wert);
+    if (wartetAufElternteil(onboarding, angemeldet.ich.person.id, erlaubt)) {
+      // Das Passwort setzt das Kind selbst, das verlangt kein Recht.
+      if (passwort?.pflicht && !passwort.erledigt) redirect("/passwort-setzen");
+      return <OnboardingWartet />;
+    }
+  }
   // Das Passwort ist mit dem Einladungslink erledigt und kein eigener Schritt hier.
   const schritte = alle.filter((s) => s.schluessel !== "passwort");
   const nachher = (key: string) => (NACH_ABSCHLUSS as readonly string[]).includes(key);

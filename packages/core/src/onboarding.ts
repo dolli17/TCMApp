@@ -116,6 +116,65 @@ export function naechsterPflichtschritt(onboarding: Pick<MeinOnboarding, "schrit
   return onboardingSchritte(onboarding).find((s) => s.pflicht && !s.erledigt) ?? null;
 }
 
+/**
+ * Die Funktionen aus der Einstellung minderjaehrige.erlaubt, die ein Kind
+ * braucht, um sein Onboarding selbst zu erledigen (private.darf_selbst):
+ * daten_aendern fuer Stammdaten, Notfallkontakt und Abschliessen
+ * (onboarding_stammdaten_speichern, person_aendern, onboarding_abschliessen),
+ * einwilligungen fuer die Rechtstexte (rechtstexte_zustimmen).
+ */
+export const MINDERJAEHRIGE_ONBOARDING_FUNKTIONEN = { daten: "daten_aendern", rechtstexte: "einwilligungen" } as const;
+
+/**
+ * Der Wert der Einstellung minderjaehrige.erlaubt (jsonb-Liste von
+ * Schluesseln). Nicht lesbar, keine Liste oder kaputt: leer. Wirft nie.
+ *
+ * Lesen: Tabelle einstellungen, Zeile minderjaehrige.erlaubt, Spalte wert.
+ * Die RLS zeigt sie nur Mitgliedern; ein Kind ohne laufende Mitgliedschaft
+ * bekommt keine Zeile, dann gilt die leere Liste.
+ */
+export function minderjaehrigeErlaubtLesen(wert: unknown): string[] {
+  return textListe(wert);
+}
+
+/**
+ * Wartet die angemeldete Person im Onboarding auf ihr Elternteil (TCM-111)?
+ *
+ * Ja, wenn sie ihr eigenes Onboarding sieht (person_id ist die eigene
+ * Person, nicht ein vertretenes Kind), minderjaehrig ist, das Onboarding
+ * nicht abgeschlossen ist und die Datenbank sie es nicht selbst erledigen
+ * laesst: minderjaehrige.erlaubt enthaelt daten_aendern nicht, oder es sind
+ * Rechtstexte offen und einwilligungen fehlt. Dann zeigt die Oberflaeche
+ * statt der Schritte den Hinweis ONBOARDING_ELTERNTEIL_TITEL mit
+ * „Noch einmal pruefen“ und „Abmelden“.
+ *
+ * `erlaubt` ist minderjaehrigeErlaubtLesen(...); nicht lesbar heisst leer,
+ * also wartet das Kind (so wie die Datenbank ohne Eintrag entscheidet).
+ */
+export function wartetAufElternteil(
+  onboarding: Pick<MeinOnboarding, "person_id" | "minderjaehrig" | "abgeschlossen_am" | "offene_rechtstexte">,
+  angemeldetePersonId: string,
+  erlaubt: readonly string[],
+): boolean {
+  if (onboarding.person_id !== angemeldetePersonId) return false;
+  if (!onboarding.minderjaehrig || onboarding.abgeschlossen_am) return false;
+  if (!erlaubt.includes(MINDERJAEHRIGE_ONBOARDING_FUNKTIONEN.daten)) return true;
+  return onboarding.offene_rechtstexte.length > 0 && !erlaubt.includes(MINDERJAEHRIGE_ONBOARDING_FUNKTIONEN.rechtstexte);
+}
+
+/** Titel des Hinweises, wenn ein Kind auf sein Elternteil wartet (docs/begriffe.md). */
+export const ONBOARDING_ELTERNTEIL_TITEL = "Dein Elternteil richtet dein Konto ein";
+
+/** Satz unter dem Titel. */
+export const ONBOARDING_ELTERNTEIL_TEXT =
+  "Deine Daten und die Zustimmung zu den Vereinsregeln gibt dein Elternteil in seinem Konto unter Familie an. Sobald das erledigt ist, kannst du loslegen.";
+
+/** Knopf, der den Stand neu laedt. */
+export const ONBOARDING_ELTERNTEIL_PRUEFEN = "Noch einmal prüfen";
+
+/** Rueckmeldung, wenn das Elternteil noch nicht fertig ist. */
+export const ONBOARDING_ELTERNTEIL_NOCH_OFFEN = "Dein Konto ist noch nicht eingerichtet.";
+
 /** Ein fehlendes Stammdatum fuers Formular: Bezeichnung und die Felder, die es fuellen. */
 export interface FehlendesStammdatum {
   /** Das Wort der Datenbank. */
