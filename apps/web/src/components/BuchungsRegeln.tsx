@@ -119,13 +119,13 @@ export function BuchungsRegeln({ werte, heute }: { werte: RegelWerte; heute: str
         </div>
         <div className="satz satz-schalter">
           <label className="schalter">
-            <span>Mitglieder sehen in der Belegung, wer einen Platz gebucht hat.</span>
             <input
               type="checkbox"
               aria-describedby="namen-sichtbar-hilfe"
               checked={v.namenSichtbar}
               onChange={(e) => setV({ ...v, namenSichtbar: e.target.checked })}
             />
+            <span>Mitglieder sehen in der Belegung, wer einen Platz gebucht hat.</span>
           </label>
           <small id="namen-sichtbar-hilfe">
             Namen in der Belegung · Aus: Bei fremden Buchungen steht nur „{NAMEN_VERBORGEN_TEXT}“. Wer mitspielt, Platzwart,
