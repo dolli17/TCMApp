@@ -67,6 +67,8 @@ begin
       'buchung_umsetzen', 'sperrung_anlegen', 'sperrung_aendern', 'sperrung_aufheben', 'serie_vorschau',
       'serie_anlegen', 'serie_aendern', 'serie_beenden', 'serientermin_absagen', 'serien_uebersicht',
       'plaetze_uebersicht',
+      -- TCM-120: Buchungen in der Akte
+      'person_belegungen',
       -- Paket 6
       'entnahme_buchen', 'entnahme_buchen_fuer', 'entnahme_stornieren', 'getraenkekarte',
       'meine_entnahmen', 'meine_getraenke_summe', 'entnahmen_zur_forderung',

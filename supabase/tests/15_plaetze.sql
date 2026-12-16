@@ -105,7 +105,8 @@ begin
        from public.belegungsarten where schluessel = 'doppel'),
     '(60,3,4,t,t)', 'Doppel: 60 Minuten, 3 bis 4, Mitspieler Pflicht, zählt');
   return next is(
-    (select jsonb_object_agg(schluessel, wert) from public.einstellungen where schluessel like 'buchung.%'),
+    (select jsonb_object_agg(schluessel, wert) from public.einstellungen
+      where schluessel like 'buchung.%' and schluessel <> 'buchung.namen_sichtbar'),
     '{"buchung.max_offen": 0, "buchung.vorlauf_tage": 7, "buchung.oeffnung": "08:00", "buchung.schluss": "21:00",
       "buchung.raster_minuten": 30, "buchung.anzeige_minuten": 60, "buchung.gastgebuehr_cent": 1000}'::jsonb,
     'Die sieben Einstellungen mit ihren Vorgaben');
@@ -323,8 +324,9 @@ begin
   return next is((select count(*)::integer from public.belegungen where id = v_neu), 1,
     'Eine künftige fremde Buchung steht im Plan');
   return next lives_ok(
-    'select id, platz_id, zeit, sorte, belegungsart_id, person_id, serie_id, titel, storniert_am, sucht_mitspieler, angelegt_am from public.belegungen',
+    'select id, platz_id, zeit, sorte, belegungsart_id, serie_id, titel, storniert_am, sucht_mitspieler, angelegt_am from public.belegungen',
     'mit allen Spalten, die der Plan braucht');
+  return next throws_ok('select person_id from public.belegungen', '42501', null, 'Den Bucher liest ein Mitglied nicht (TCM-120)');
   return next throws_ok('select storno_grund from public.belegungen', '42501', null, 'Den Storno-Grund liest ein Mitglied nicht');
   return next throws_ok('select angelegt_von from public.belegungen', '42501', null, 'wer angelegt hat, nicht');
   return next throws_ok('select storniert_von from public.belegungen', '42501', null, 'wer storniert hat, nicht');
