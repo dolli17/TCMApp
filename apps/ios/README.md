@@ -184,7 +184,10 @@ Wie `apps/mobile/app/passwort-vergessen.tsx` und `passwort-setzen.tsx`, Texte wo
   `Bildschirme/Anmeldung/PasswortSetzenBildschirm.swift`): `verifyOTP(tokenHash:type:)` bzw.
   `setSession` mit 15 s Frist, dann neues Passwort (mindestens acht Zeichen, zweimal gleich),
   `update(user:)`, danach in die Weiche. Solange ein Link offen ist, liegt „Passwort festlegen“
-  über der Weiche.
+  über der Weiche. Jeder neue Link beginnt mit einer frischen Seite (`Sitzung.linkRunde`).
+- **Ohne neues Passwort nicht in die App:** Der Link meldet schon an. „Zurück“ meldet deshalb ab und
+  führt zur Anmeldung; nach einem Neustart steht „Passwort festlegen“ wieder da (`linkOffen` in
+  `UserDefaults`, bis das Passwort gespeichert ist).
 - **Anderes Konto angemeldet** (Security-Audit, Login-CSRF): Die App meldet nicht still ab, sondern
   fragt „Du bist als … angemeldet. Mit diesem Link meldest du dich ab und setzt das Passwort für ein
   anderes Konto. Fortfahren?“. Abbrechen verwirft den Link, Fortfahren meldet über
@@ -223,7 +226,9 @@ Gelesen und geschrieben wird nur über RPCs (`Daten/Kontodaten.swift`): `mein_pr
   an die RPCs mit `kopf.wirkt` aus `docs/native/app-api.json`; bei `zahler` nur an `mein_beitrag` und
   `meine_forderungen` („Nur Abrechnung“). Darunter „Du handelst für …“ mit „Zurück zu mir“. Lehnt die
   Datenbank den Kopf ab, springt die App auf die eigene Person zurück und lädt `ich` neu. Plätze, Verein,
-  Konto und Onboarding folgen der Wahl; die Startseite zeigt die eigene Person und dazu die nächsten
+  Konto und Onboarding folgen der Wahl. Ohne eigene Mitgliedschaft (Elternteil, ausgetreten) fragt die
+  Startseite keine RPCs für Mitglieder und zeigt statt Schnellaktionen, Jetzt frei und Offene Spiele den
+  Hinweis „Plätze buchen und Getränke eintragen können nur Mitglieder.“ Die Startseite zeigt die eigene Person und dazu die nächsten
   Termine der vertretenen Kinder („Für Kai“), je Kind mit Kopf abgefragt, nur für Kinder mit laufender
   Mitgliedschaft. Unter der Karte steht je Person höchstens ein Termin; eine Veranstaltung mehrerer
   Geschwister steht einmal da („Für Kai (Warteliste), Lina“). Geprüft in `KopfTests`,
@@ -448,13 +453,19 @@ noch nicht eingerichtet. Bitte wende dich an den Vorstand.“ und der Knopf ist 
   Optionale Parameter fehlen statt `null`.
 - **Prüfungen vorher** wie `pruefeOnboardingStammdaten` & Co. in `daten.ts` (`OnboardingLogik`), der
   Fehler steht am Feld. Das Geburtsdatum hat einen Datumswähler (1900 bis heute), der Wert bleibt `TT.MM.JJJJ`.
+- **Kind mit eigenem Zugang:** Statt der Schritte steht „Dein Elternteil richtet dein Konto ein.“ mit
+  „Noch einmal prüfen“ und „Abmelden“ (`Onboarding.wartetAufElternteil`, Regel und Texte aus
+  `packages/core/src/onboarding.ts`). Ein offener Passwort-Schritt kommt vorher. Ob der Verein Kindern
+  mehr erlaubt, kann die App noch nicht lesen (TCM-116).
 - **Tennis:** Feld „LK oder geschätzte LK“ mit Hinweis darunter. Erlaubt sind leer oder eine Zahl 1–25 mit
   höchstens einer Nachkommastelle (Komma oder Punkt, optional „LK“ davor); gespeichert wird normalisiert,
   etwa `LK14,5` (`LkEingabe` in `Kern/Suchfilter.swift`). Später pflegt man sie im Konto unter „Tennis“.
 - **Freischalten:** Wer das Mandat verlässt, ruft `complete_onboarding()`. Fehlt noch etwas, springt der
   Assistent zum ersten Schritt aus dem DETAIL der Meldung. Danach sind Einwilligungen, Tennis und
   App-Einstellungen freiwillig, zurück in die Pflicht geht es nicht mehr. Fertig (oder ohne Mitglied wie
-  beim Kiosk): `Sitzung.onboardingVerlassen()` wechselt in die Tabs, ohne `ich` noch einmal zu fragen.
+  beim Kiosk): `Sitzung.onboardingVerlassen()` wechselt in die Tabs, ohne die Weiche
+  noch einmal zu fragen. Nach dem Freischalten lädt der Assistent `ich` neu, damit die Mitgliedschaft
+  sofort gilt.
 - Unten stehen Datenschutz, Impressum und Abmelden.
 
 `-TCMOnboardingSchritt sepa` springt in Debug-Builds zu einem Schritt. Den Rundgang oben macht

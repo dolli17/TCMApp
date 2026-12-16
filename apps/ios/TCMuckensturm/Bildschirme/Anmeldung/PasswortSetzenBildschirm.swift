@@ -4,7 +4,8 @@
  * Ziel des Links aus der E-Mail (Einladung, Passwort vergessen), wie
  * apps/mobile/app/passwort-setzen.tsx. Den Link loest Sitzung ein; dieser
  * Bildschirm zeigt nur, was Sitzung.passwort meldet. Nach dem Speichern geht
- * es in die Weiche.
+ * es in die Weiche. Wer vorher zurueckgeht, kommt nicht in die App, sondern
+ * zur Anmeldung (Sitzung.passwortSchliessen, TCM-115).
  *
  * Wie im Web steht ueber den Feldern, fuer welches Konto das Passwort gilt.
  */
@@ -33,7 +34,7 @@ struct PasswortSetzenBildschirm: View {
                         LeiserVerweis(text: "Zur Anmeldung", aktion: sitzung.passwortSchliessen)
                     }
                 } else {
-                    AnmeldeSeite(titel: PasswortTexte.setzenTitel, unterzeile: unterzeile, stil: .links) {
+                    AnmeldeSeite(titel: PasswortTexte.setzenTitel, unterzeile: unterzeile, stil: .links, zurueck: istBereit ? { sitzung.passwortSchliessen() } : nil) {
                         inhalt
                     }
                     .modifier(SetzenFuss(aktiv: istBereit, laeuft: laeuft, speichern: speichern))

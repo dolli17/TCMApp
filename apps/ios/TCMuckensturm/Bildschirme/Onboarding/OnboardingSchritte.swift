@@ -179,33 +179,24 @@ private struct Geburtstag: View {
     private static let von = OnboardingLogik.datum(ausDeutsch: "01.01.1900") ?? .distantPast
 
     var body: some View {
-        // Wie im Entwurf ein Feld mit Rand; der System-Waehler liegt darueber.
-        VStack(alignment: .leading, spacing: 2) {
-            Text("Geburtsdatum").font(.caption).foregroundStyle(fehler != nil ? Farbe.redInk : Farbe.ink2)
-            Text(text.isEmpty ? "Datum wählen" : text).font(.system(size: 17)).foregroundStyle(text.isEmpty ? Farbe.muted : Farbe.ink)
+        // Wie im Entwurf ein Feld mit Rand; ein Tipp zeigt die Raeder des Systems (fuer weit zurueckliegende Jahre).
+        WaehlerFeld(
+            label: "Geburtsdatum", wert: text.isEmpty ? "Datum wählen" : text,
+            datum: Binding(
+                get: { OnboardingLogik.datum(ausDeutsch: text) ?? OnboardingLogik.datum(ausDeutsch: "01.01.1970") ?? Date() },
+                set: { text = OnboardingLogik.deutsch($0) }
+            ),
+            art: .raeder, bereich: Self.von...Date()
+        ) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Geburtsdatum").font(.caption).foregroundStyle(fehler != nil ? Farbe.redInk : Farbe.ink2)
+                Text(text.isEmpty ? "Datum wählen" : text).font(.system(size: 17)).foregroundStyle(text.isEmpty ? Farbe.muted : Farbe.ink)
+            }
+            .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
+            .padding(.horizontal, 12)
+            .background(Farbe.surf, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(fehler != nil ? Farbe.red : Farbe.line2, lineWidth: 1))
         }
-        .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
-        .padding(.horizontal, 12)
-        .background(Farbe.surf, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(fehler != nil ? Farbe.red : Farbe.line2, lineWidth: 1))
-        .overlay {
-            DatePicker(
-                "Geburtsdatum",
-                selection: Binding(
-                    get: { OnboardingLogik.datum(ausDeutsch: text) ?? OnboardingLogik.datum(ausDeutsch: "01.01.1970") ?? Date() },
-                    set: { text = OnboardingLogik.deutsch($0) }
-                ),
-                in: Self.von...Date(),
-                displayedComponents: .date
-            )
-            .labelsHidden()
-            .environment(\.locale, Locale(identifier: "de_DE"))
-            .environment(\.timeZone, Zeit.berlinZone)
-            .scaleEffect(x: 3, y: 1.4)
-            .colorMultiply(.clear)
-            .opacity(0.011)
-        }
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         if let fehler { FeldFehler(text: fehler) }
     }
 }

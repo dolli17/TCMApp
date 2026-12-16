@@ -13,10 +13,12 @@ final class SitzungTests: XCTestCase {
     override func setUp() async throws {
         a = Attrappe()
         UserDefaults.standard.removeObject(forKey: PushZentrale.markeSchluessel)
+        UserDefaults.standard.removeObject(forKey: "passwort_link_offen")
     }
 
     override func tearDown() async throws {
         UserDefaults.standard.removeObject(forKey: PushZentrale.markeSchluessel)
+        UserDefaults.standard.removeObject(forKey: "passwort_link_offen")
     }
 
     private func gestartet(_ anmeldung: Attrappe.Anmeldung = .gueltig) async -> Sitzung {
@@ -291,5 +293,74 @@ final class SitzungTests: XCTestCase {
         let logout = try XCTUnwrap(a.anfragen.firstIndex { $0.pfad == "/auth/v1/logout" })
         let verify = try XCTUnwrap(a.anfragen.firstIndex { $0.pfad == "/auth/v1/verify" })
         XCTAssertLessThan(logout, verify)
+    }
+
+    // MARK: - Ohne neues Passwort nicht in die App (TCM-115)
+
+    private func bereit(_ s: Sitzung) -> Bool { if case .bereit = s.passwort { true } else { false } }
+
+    /// Der Link hat angemeldet, aber niemand setzt ein Passwort: Zurueck meldet ab.
+    func testLinkOhneNeuesPasswortMeldetAb() async {
+        let s = await gestartet(.keine)
+        s.linkOeffnen(link)
+        await warte { self.bereit(s) }
+        XCTAssertFalse(a.speicher.istLeer)
+        s.passwortSchliessen()
+        let zu = await warte { s.passwort == nil }
+        XCTAssertTrue(zu)
+        XCTAssertEqual(s.ziel, .anmelden)
+        XCTAssertTrue(a.speicher.istLeer, "Die Sitzung aus dem Link ist beendet")
+        await warte(hoechstens: 0.3) { false }
+        XCTAssertEqual(s.ziel, .anmelden)
+    }
+
+    /// Mit neuem Passwort geht es weiter in die App.
+    func testLinkMitNeuemPasswortFuehrtInDieApp() async {
+        let s = await gestartet(.keine)
+        s.linkOeffnen(link)
+        await warte { self.bereit(s) }
+        let fehler = await s.passwortSpeichern("neuesPasswort1")
+        XCTAssertNil(fehler)
+        s.passwortSchliessen()
+        XCTAssertNil(s.passwort)
+        let da = await warte { s.ziel == .tabs }
+        XCTAssertTrue(da, "Ziel: \(s.ziel)")
+        XCTAssertFalse(a.speicher.istLeer)
+    }
+
+    /// App beendet, bevor das Passwort stand: der naechste Start fragt wieder danach, statt Home zu zeigen.
+    func testNeustartOhneNeuesPasswort() async {
+        let s = await gestartet(.keine)
+        s.linkOeffnen(link)
+        await warte { self.bereit(s) }
+        let neu = await gestartet()
+        await warte { neu.passwort != nil }
+        XCTAssertEqual(neu.passwort, .bereit(konto: Beispiel.sitzung().user.email))
+    }
+
+    /// Nach einer Anmeldung mit Passwort ist der alte Link vergessen.
+    func testAnmeldenNachAbgebrochenemLink() async {
+        let s = await gestartet(.keine)
+        s.linkOeffnen(link)
+        await warte { self.bereit(s) }
+        s.passwortSchliessen()
+        await warte { s.passwort == nil }
+        let fehler = await s.anmelden(email: "noah@example.org", passwort: "geheim123")
+        XCTAssertNil(fehler)
+        let da = await warte { s.ziel == .tabs }
+        XCTAssertTrue(da)
+        XCTAssertNil(s.passwort)
+    }
+
+    /// Wer normal angemeldet ist und einen kaputten Link schliesst, bleibt angemeldet.
+    func testKaputterLinkMeldetNichtAb() async {
+        let s = await gestartet()
+        s.linkOeffnen(URL(string: "tcmlokal://passwort-setzen?error=access_denied")!)
+        guard case .fehler = s.passwort else { return XCTFail("Zustand: \(String(describing: s.passwort))") }
+        s.passwortSchliessen()
+        XCTAssertNil(s.passwort)
+        await warte(hoechstens: 0.3) { false }
+        XCTAssertEqual(s.ziel, .tabs)
+        XCTAssertFalse(a.speicher.istLeer)
     }
 }

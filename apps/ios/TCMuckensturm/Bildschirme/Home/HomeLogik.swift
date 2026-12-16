@@ -62,6 +62,17 @@ struct HomeInhalt: Sendable {
     let events: Abschnitt<[MitgliedEvent]>
     /// Die Termine der vertretenen Personen (art = vertretung), je mit Kopf abgefragt.
     var vertreten: [VertreteneTermine] = []
+    /// Ob die angemeldete Person Mitglied ist (ich().mitglied); ohne Antwort von ich() true.
+    var mitglied = true
+
+    /**
+     * Ohne Mitgliedschaft (Elternteil, ausgetreten, Thekenkonto): nichts
+     * gefragt, denn die Datenbank lehnt diese Abschnitte ab (TCM-97, wie
+     * apps/web/src/app/page.tsx). `frei` hat keinen Wert, Home zeigt es nicht.
+     */
+    static func ohneMitgliedschaft(name: MeinName?) -> HomeInhalt {
+        HomeInhalt(name: name, termine: .wert([]), frei: .fehler(""), offen: .wert([]), events: .wert([]), mitglied: false)
+    }
 }
 
 /**

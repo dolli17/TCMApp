@@ -12,6 +12,8 @@
  *
  * Dazu der Link aus der E-Mail (Einladung, Passwort vergessen): Solange einer
  * offen ist, liegt "Passwort festlegen" ueber der Weiche (PasswortAblauf).
+ * Der Link meldet schon an; ohne neues Passwort fuehrt er trotzdem nicht in
+ * die App (linkOffen, TCM-115).
  */
 
 import Foundation
@@ -40,7 +42,23 @@ final class Sitzung {
     /// Der Link, ueber den noch die Rueckfrage entscheidet.
     @ObservationIgnored private var offenerLink: LinkInhalt?
     /// Wie `runde`, fuer Links: oeffnet jemand einen neuen, verfaellt das Ergebnis des alten.
-    @ObservationIgnored private var linkRunde = 0
+    /// Auch die Kennung von "Passwort festlegen": ein neuer Link beginnt mit einer frischen Seite.
+    private(set) var linkRunde = 0
+
+    /// Schluessel von `linkOffen` in UserDefaults.
+    static let linkOffenSchluessel = "passwort_link_offen"
+
+    /**
+     * Die Sitzung stammt aus einem Passwort-Link, und das neue Passwort steht
+     * noch nicht. Gemerkt ueber den Neustart hinaus: sonst genuegte es, die
+     * App zu beenden, um ohne neues Passwort hineinzukommen.
+     */
+    private var linkOffen: Bool {
+        get { UserDefaults.standard.bool(forKey: Self.linkOffenSchluessel) }
+        set {
+            if newValue { UserDefaults.standard.set(true, forKey: Self.linkOffenSchluessel) } else { UserDefaults.standard.removeObject(forKey: Self.linkOffenSchluessel) }
+        }
+    }
 
     /// Laenger wartet niemand vor einem Ladekreis (wie FRIST_MS in passwort-setzen.tsx).
     static let frist = Duration.seconds(15)
@@ -99,6 +117,8 @@ final class Sitzung {
             ziel = .anmelden
             return
         }
+        // Neustart, bevor das Passwort stand: wieder danach fragen (TCM-115).
+        if linkOffen && passwort == nil { passwort = .bereit(konto: client.auth.currentUser?.email) }
         let ich = await ladeIch()
         guard meine == runde else { return }
         let neu = StartLogik.ziel(angemeldet: true, ich: ich)
@@ -113,8 +133,10 @@ final class Sitzung {
     func ladeIch() async -> Ich? {
         do {
             // Erneuert eine abgelaufene Sitzung, bevor gefragt wird.
-            _ = try await client.auth.session
+            let nutzer = try await client.auth.session.user.id
             let ich = try await Startdaten(rpcOhneWahl).ich()
+            // Inzwischen abgemeldet oder ein anderes Konto: diese Antwort gilt nicht mehr.
+            guard client.auth.currentSession?.user.id == nutzer else { return nil }
             handeln.ichSetzen(ich)
             return ich
         } catch {
@@ -129,6 +151,8 @@ final class Sitzung {
     func anmelden(email: String, passwort: String) async -> String? {
         // Vor signIn: das Ereignis signedIn kann vor der Antwort kommen.
         begruessung = true
+        // Mit Passwort angemeldet: ein frueherer Link zaehlt nicht mehr.
+        linkOffen = false
         do {
             try await client.auth.signIn(
                 email: email.trimmingCharacters(in: .whitespacesAndNewlines),
@@ -160,6 +184,7 @@ final class Sitzung {
         // signOut entfernt die Sitzung zuerst lokal und meldet dann den Server;
         // faellt der aus (kein Netz), ist man trotzdem abgemeldet.
         try? await client.auth.signOut()
+        linkOffen = false
         // Sicherheitsnetz: kommt kein signedOut, bleibt die Seite nicht weiss.
         if abmeldenBlende {
             try? await Task.sleep(for: .seconds(2))
@@ -210,11 +235,29 @@ final class Sitzung {
         ausfuehren(PasswortAblauf.nachBestaetigung)
     }
 
-    /// "Abbrechen" in der Rueckfrage, "Zurueck" oder fertig: den Link verwerfen, zurueck in die Weiche.
+    /**
+     * "Abbrechen" in der Rueckfrage, "Zurueck" oder fertig: den Link verwerfen,
+     * zurueck in die Weiche. Hat der Link schon angemeldet, aber das neue
+     * Passwort fehlt noch, geht es abgemeldet zur Anmeldung (TCM-115).
+     */
     func passwortSchliessen() {
         linkRunde += 1
         offenerLink = nil
-        passwort = nil
+        guard linkOffen, client.auth.currentSession != nil else {
+            linkOffen = false
+            passwort = nil
+            return
+        }
+        passwort = .laden
+        let meine = linkRunde
+        Task {
+            await abmelden(uebergang: false)
+            guard meine == linkRunde else { return }
+            // Nicht auf signedOut warten: sonst blitzt die App unter der Seite auf.
+            runde += 1
+            ziel = .anmelden
+            passwort = nil
+        }
     }
 
     /// Speichert das neue Passwort. Gibt bei Erfolg nil zurueck, sonst den Text fuer die Anzeige.
@@ -222,6 +265,7 @@ final class Sitzung {
     func passwortSpeichern(_ neu: String, imKonto: Bool = false) async -> String? {
         do {
             _ = try await client.auth.update(user: UserAttributes(password: neu))
+            linkOffen = false
             return nil
         } catch {
             return Anmeldefehler.passwortFehlerText(AuthFehlerForm.aus(error), imKonto: imKonto)
@@ -256,6 +300,8 @@ final class Sitzung {
         // Nie zwei Konten zugleich. Abgemeldet wird nur ueber die eine Stelle.
         if vorherAbmelden { await abmelden() }
         let auth = client.auth
+        // Vor dem Einloesen: danach ist man angemeldet, auch wenn die App jetzt endet.
+        linkOffen = true
         do {
             let konto: String? = try await mitFrist(Self.frist) {
                 switch link {
@@ -272,6 +318,7 @@ final class Sitzung {
             guard meine == linkRunde else { return }
             passwort = .bereit(konto: konto)
         } catch {
+            if auth.currentSession == nil { linkOffen = false }
             guard meine == linkRunde else { return }
             let frist = error is Zeitueberschreitung
             passwort = .fehler(PasswortAblauf.einloeseFehlerText(
@@ -285,10 +332,17 @@ final class Sitzung {
      * Das Onboarding ist fertig (oder gar nicht noetig, etwa beim Kiosk): in
      * die Tabs. Ohne neue Frage an ich() - widerspraechen sich
      * mein_onboarding und ich(), pendelte die Weiche sonst zwischen Onboarding und Tabs.
+     * Steht in ich() noch das offene Onboarding, gilt diese Antwort nicht mehr
+     * (TCM-114: ein neues Mitglied galt bis zum Neustart als Nichtmitglied).
+     * Sie wird vergessen und neu geladen, ohne die Weiche zu fragen.
      */
     func onboardingVerlassen() {
         guard ziel == .onboarding else { return }
         runde += 1
+        if handeln.ich?.onboardingOffen == true {
+            handeln.ichSetzen(nil)
+            Task { await ladeIch() }
+        }
         ziel = .tabs
     }
 

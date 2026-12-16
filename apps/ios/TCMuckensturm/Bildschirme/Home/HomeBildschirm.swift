@@ -25,6 +25,10 @@
  * unter der Karte (Z-i), keine Abfrage fuer Kinder ohne Mitgliedschaft
  * (Z-j), eine Veranstaltung der Geschwister einmal mit allen Namen und
  * der Warteliste je Kind ("Für Kai (Warteliste), Lina", Z-k, Z-l).
+ *
+ * Wer kein Mitglied ist (TCM-97), sieht wie im Web statt Schnellaktionen,
+ * Jetzt frei und Offene Spiele den Weg zum Antrag; die RPCs dazu ruft Home
+ * dann gar nicht auf. Ein Elternteil behaelt die Termine seiner Kinder.
  */
 
 import Supabase
@@ -48,12 +52,18 @@ struct HomeBildschirm: View {
                         HomeLaedt()
                     } else if let d = inhalt {
                         let erneut = Erneut(laeuft: aktualisiert) { Task { await laden(.nachladen) } }
-                        AlsNaechstes(termine: d.termine, ich: d.name, vertreten: d.vertreten, erneut: erneut)
-                        Schnellaktionen()
-                        JetztFrei(frei: d.frei, erneut: erneut)
-                        OffeneSpiele(
-                            offen: d.offen, eigene: HomeLogik.eigeneBuchungen(d.termine.wert ?? []), erneut: erneut
-                        )
+                        if d.mitglied || !d.vertreten.isEmpty {
+                            AlsNaechstes(termine: d.termine, ich: d.name, vertreten: d.vertreten, erneut: erneut)
+                        }
+                        if d.mitglied {
+                            Schnellaktionen()
+                            JetztFrei(frei: d.frei, erneut: erneut)
+                            OffeneSpiele(
+                                offen: d.offen, eigene: HomeLogik.eigeneBuchungen(d.termine.wert ?? []), erneut: erneut
+                            )
+                        } else {
+                            NurFuerMitglieder(text: NurMitglieder.home)
+                        }
                         DemnaechstImVerein(events: d.events, vertreten: d.vertreten, erneut: erneut)
                     } else {
                         Text("Die Startseite konnte nicht geladen werden.").foregroundStyle(Farbe.muted)
@@ -78,8 +88,11 @@ struct HomeBildschirm: View {
 
     private func laden(_ art: Art) async {
         if art == .nachladen { aktualisiert = true }
-        var neu = await Self.lade(Startdaten(client: sitzung.client))
-        if let ich = sitzung.handeln.ich {
+        // Erst ich(): davon haengt ab, was man fragen darf. Beim ersten Mal hat die Weiche es gerade geladen.
+        let vorhanden = sitzung.ich
+        let ich = art == .erstes && vorhanden != nil ? vorhanden : await sitzung.ladeIch() ?? vorhanden
+        var neu = await Self.lade(Startdaten(client: sitzung.client), ich: ich)
+        if let ich {
             neu.vertreten = await Self.ladeVertretene(ich, client: sitzung.client)
         }
         inhalt = neu
@@ -112,9 +125,9 @@ struct HomeBildschirm: View {
         }
     }
 
-    nonisolated static func lade(_ d: Startdaten) async -> HomeInhalt {
+    nonisolated static func lade(_ d: Startdaten, ich: Ich?) async -> HomeInhalt {
+        if let ich, !ich.mitglied { return .ohneMitgliedschaft(name: ich.name) }
         let heute = Zeit.berlinDay(Date())
-        async let name = Abschnitt.von { try await d.meinName() }
         async let meine = Abschnitt.von { try await d.meineBuchungen() }
         async let plaetze = Abschnitt.von { try await d.plaetze() }
         async let plan = Abschnitt.von { try await d.tagesplan(heute) }
@@ -133,7 +146,7 @@ struct HomeBildschirm: View {
         }
 
         return await HomeInhalt(
-            name: name.wert ?? nil,
+            name: ich?.name,
             termine: meine,
             frei: frei,
             offen: offen,
@@ -579,6 +592,10 @@ private struct DemnaechstImVerein: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             eigene
+            // Ohne eigene Veranstaltung steht die Ueberschrift sonst nicht da.
+            if !hatEigene && !HomeLogik.vertreteneEvents(vertreten, jetzt: Date()).isEmpty {
+                HomeKopf(titel: "Demnächst im Verein")
+            }
             // Wofuer ein Kind angemeldet ist; ein Tipp oeffnet die Veranstaltung „Für“ das Kind, ohne den Umschalter.
             // Geschwister an derselben Veranstaltung stehen in einer Zeile ("Kai (Warteliste), Lina"), der Tipp gilt dem ersten.
             ForEach(HomeLogik.vertreteneEvents(vertreten, jetzt: Date())) { v in
@@ -596,6 +613,10 @@ private struct DemnaechstImVerein: View {
                 }
             }
         }
+    }
+
+    private var hatEigene: Bool {
+        events.fehler != nil || !Veranstaltungen.eventDemnaechst(events.wert ?? [], now: Date()).isEmpty
     }
 
     @ViewBuilder private var eigene: some View {
