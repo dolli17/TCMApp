@@ -190,8 +190,8 @@ test.describe("Veranstaltungen verwalten", () => {
 
     try {
       // Das Mitglied sieht den Einsatz im Reiter Arbeitsdienst (TCM-42): unter
-      // „Vergangene Einsätze“ und gutgeschrieben unter „Geleistet“. Seit dem
-      // Board Veranstaltungen steht er auch dort in der Liste.
+      // „Vergangene Einsätze“ und gutgeschrieben unter „Geleistet“. In der
+      // Liste der Veranstaltungen steht er nicht.
       await anmelden(page, NUTZER.mitglied);
       await page.goto("/verein/arbeitsdienst?vergangen=1");
       await expect(page.getByRole("navigation", { name: "Bereich" }).getByRole("link", { name: "Arbeitsdienst" }))
@@ -204,7 +204,8 @@ test.describe("Veranstaltungen verwalten", () => {
 
       await page.goto("/verein/veranstaltungen?vergangen=1");
       await expect(page.getByRole("heading", { level: 1, name: "Verein" })).toBeVisible();
-      await expect(page.getByRole("link", { name: new RegExp(titel) })).toContainText("3 Std. Arbeitsdienst");
+      await expect(page.getByRole("heading", { name: /^Vergangene Veranstaltungen/ }).first()).toBeVisible();
+      await expect(page.getByRole("link", { name: new RegExp(titel) })).toHaveCount(0);
     } finally {
       // Aufräumen: Bestätigung zurücknehmen, Einsatz absagen.
       if (anna) await admin.rpc("arbeitseinsatz_bestaetigung_zuruecknehmen", { p_anmeldung: anna.anmeldung_id });
@@ -255,6 +256,41 @@ test.describe("Veranstaltungen für Mitglieder", () => {
       const kachel = page.locator(".event-kachel", { hasText: titel });
       await expect(kachel.locator(".dabei-marke")).toHaveText("Warteliste");
       await expect(kachel.locator(".dabei-marke")).toHaveClass(/\bgelb\b/);
+    } finally {
+      await admin.rpc("veranstaltung_absagen", { p_id: id! });
+    }
+  });
+
+  test("Arbeitsdienst steht nur im Reiter Arbeitsdienst, nicht unter Veranstaltungen, auch nicht bei den Anmeldungen", async ({ page }) => {
+    const titel = testName("Einsatz");
+    const admin = await alsKonto(NUTZER.admin);
+    const tag = 86_400_000;
+    const { data: id, error } = await admin.rpc("veranstaltung_speichern", {
+      ...speicherArgumente({
+        titel,
+        beginn: new Date(Date.now() + 12 * tag),
+        ende: new Date(Date.now() + 12 * tag + 4 * 3_600_000),
+        anmeldeschluss: new Date(Date.now() + 10 * tag),
+        plaetze: null, begleitpersonen: false, gebuehrCent: null,
+      }),
+      p_art: "arbeitseinsatz",
+      p_stunden: 3,
+    });
+    expect(error).toBeNull();
+    try {
+      const mitglied = await alsKonto(NUTZER.mitglied);
+      const { error: anmeldeFehler } = await mitglied.rpc("veranstaltung_anmelden", { p_veranstaltung: id!, p_begleitpersonen: 0 });
+      expect(anmeldeFehler).toBeNull();
+
+      await anmelden(page, NUTZER.mitglied);
+      await page.goto("/verein/arbeitsdienst");
+      await expect(page.getByRole("link", { name: new RegExp(titel) }).first()).toBeVisible();
+
+      await page.goto("/verein/veranstaltungen");
+      await expect(page.getByRole("heading", { level: 1, name: "Verein" })).toBeVisible();
+      await expect(page.getByRole("heading", { name: /Anmeldungen/ }).first()).toBeVisible();
+      await expect(page.getByRole("link", { name: new RegExp(titel) })).toHaveCount(0);
+      await expect(page.getByText("Arbeitsdienst, mit Stunden")).toHaveCount(0);
     } finally {
       await admin.rpc("veranstaltung_absagen", { p_id: id! });
     }

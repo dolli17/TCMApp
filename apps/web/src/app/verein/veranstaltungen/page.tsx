@@ -16,8 +16,9 @@ export const dynamic = "force-dynamic";
  * Veranstaltungen für Mitglieder (docs/design/ios-stil.md, Abschnitt 4)
  *
  * Kommendes in Gruppen je Monat, darunter die Zeile „Vergangene
- * Veranstaltungen“ (?vergangen=1). Arbeitsdienste stehen wie im Board mit in
- * der Liste und zusätzlich im eigenen Reiter. Entwürfe liefert
+ * Veranstaltungen“ (?vergangen=1). Arbeitsdienste stehen nur im eigenen Reiter
+ * (/verein/arbeitsdienst), weder in der Liste noch bei den Anmeldungen, wie in
+ * iOS und Android. Entwürfe liefert
  * veranstaltungen_fuer_mich gar nicht erst. Gelesen für die Person unter „Für“
  * (?fuer=, vorgewählt man selbst).
  */
@@ -34,8 +35,8 @@ export default async function VeranstaltungenSeite({
   const andere = wahl?.andere ?? null;
   const { data, error } = await supabase.rpc("veranstaltungen_fuer_mich");
   const jetzt = new Date();
-  // Wie im Board stehen Arbeitsdienste mit in der Liste, rechts mit ihren Stunden.
-  const liste: MitgliedEvent[] = data ?? [];
+  // Arbeitsdienste haben ihren eigenen Reiter.
+  const liste: MitgliedEvent[] = (data ?? []).filter((e) => e.art !== "arbeitseinsatz");
   const gruppen = eventMonatsGruppen(liste, jetzt, vergangen);
   // Seitenspalte am Rechner (Board Veranstaltungen): wofür ich angemeldet bin
   const meine = liste.filter((e) => e.mein_stand === "angemeldet" && e.stand !== "abgesagt" && !eventVorbei(e, jetzt));
@@ -110,7 +111,6 @@ export default async function VeranstaltungenSeite({
           </section>
           <ul className="va-legende" aria-label="Legende">
             <li className="gelb">{andere ? `${andere} ist angemeldet` : "Du bist angemeldet"}</li>
-            <li className="blau">Arbeitsdienst, mit Stunden</li>
           </ul>
         </aside>
       )}
