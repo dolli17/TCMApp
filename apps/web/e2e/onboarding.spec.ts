@@ -6,7 +6,8 @@ import {
   ONBOARDING_ELTERNTEIL_TITEL,
   ONBOARDING_SCHRITT_TITEL as TITEL,
 } from "@tcm/core";
-import { anmelden, NUTZER } from "./hilfen";
+import { anmelden, NUTZER, PERSON_ID } from "./hilfen";
+import { istLokalerStack, sqlLokal } from "./lokale-db";
 
 /**
  * Pflicht-Onboarding nach dem ersten Login.
@@ -171,6 +172,7 @@ test.describe("Onboarding", () => {
     await expect(page.locator(".onboarding-schritte")).toHaveCount(0);
     await page.goto("/onboarding?schritt=stammdaten");
     await expect(titel).toBeVisible();
+    await expect(page).toHaveURL(/\/onboarding$/);
     await expect(page.getByLabel("Vorname")).toHaveCount(0);
     // Die übrige App bleibt gesperrt.
     await page.goto("/plan");
@@ -184,6 +186,38 @@ test.describe("Onboarding", () => {
     // Abmelden führt zur Anmeldung.
     await page.getByRole("button", { name: "Abmelden" }).click();
     await expect(page).toHaveURL(/\/login/);
+  });
+
+  // TCM-111, Prüfung zu PR #284: Steht ein Schritt in der Adresse, der nach
+  // dem Abschluss erreichbar ist (tennis, einwilligungen, einstellungen),
+  // führte „Noch einmal prüfen“ nach dem Abschluss durch das Elternteil in
+  // diesen Schritt statt in die App. Der Test schließt nur Idas Onboarding
+  // per psql ab und öffnet es danach wieder.
+  test.describe("Kind Ida: Elternteil ist fertig", () => {
+    test.skip(!istLokalerStack(), "setzt Idas Onboarding per psql, nur gegen den lokalen Stack");
+    const IDA = PERSON_ID.kind_neu;
+    test.afterEach(() =>
+      sqlLokal(
+        `update public.personen set onboarding_abgeschlossen_am = null where id = '${IDA}';`,
+        "Idas Onboarding ließ sich nicht wieder öffnen",
+      ),
+    );
+
+    test("Noch einmal prüfen führt in die App, auch mit Schritt in der Adresse", async ({ page }) => {
+      await anmelden(page, NUTZER.kind_neu);
+      await page.goto("/onboarding?schritt=tennis");
+      const titel = page.getByRole("heading", { level: 1, name: `${ONBOARDING_ELTERNTEIL_TITEL}.` });
+      await expect(titel).toBeVisible({ timeout: 20_000 });
+
+      // Eva schließt ab (hier per psql).
+      sqlLokal(
+        `update public.personen set onboarding_abgeschlossen_am = now() where id = '${IDA}';`,
+        "Idas Onboarding ließ sich nicht abschließen",
+      );
+      await page.getByRole("button", { name: "Noch einmal prüfen" }).click();
+      await expect(page.getByRole("heading", { level: 1, name: "Hallo, Ida" })).toBeVisible({ timeout: 20_000 });
+      await expect(page).not.toHaveURL(/\/onboarding/);
+    });
   });
 
   test("Bestand: mitglied@ sieht kein Onboarding", async ({ page }) => {

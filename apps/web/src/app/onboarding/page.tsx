@@ -82,6 +82,10 @@ export default async function OnboardingSeite({
   if (wartetAufElternteil(onboarding, angemeldet.ich.person.id, [])) {
     // Das Passwort setzt das Kind selbst, das verlangt kein Recht.
     if (passwort?.pflicht && !passwort.erledigt) redirect("/passwort-setzen");
+    // Der Hinweis steht nur unter /onboarding ohne Schritt. „Noch einmal
+    // prüfen“ lädt dieselbe Adresse neu; stünde dort ?schritt=tennis, führte
+    // das nach dem Abschluss in diesen Schritt statt in die App.
+    if (gewuenscht !== undefined) redirect("/onboarding");
     return <OnboardingWartet />;
   }
   // Das Passwort ist mit dem Einladungslink erledigt und kein eigener Schritt hier.
