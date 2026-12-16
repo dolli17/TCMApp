@@ -2,11 +2,11 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { funktion } from "./geld-testhilfe";
+import { alleMigrationen, funktion } from "./geld-testhilfe";
 import {
   FEHLENDE_STAMMDATEN, fehlendeStammdaten, istMinderjaehrig, LASTSCHRIFT_NICHT_EINGERICHTET_TEXT, mandatErteilenFehlerText,
   meinOnboardingLesen, naechsterPflichtschritt,
-  ONBOARDING_SCHRITT_TITEL, ONBOARDING_SCHRITTE, onboardingSchritte,
+  ONBOARDING_SCHRITT_TITEL, ONBOARDING_SCHRITTE, onboardingSchritte, wartetAufElternteil,
 } from "./onboarding";
 
 /**
@@ -207,3 +207,100 @@ describe("mandatErteilenFehlerText (Teil 23, Z-h)", () => {
   });
 });
 
+
+/**
+ * TCM-111: Ein minderjähriges Kind mit eigenem Zugang kam im Onboarding nicht
+ * weiter. Das Formular „Deine Daten“ endete mit „Deine Daten ändert dein
+ * Elternteil.“, weil die Datenbank (private.darf_selbst) es nicht selbst
+ * speichern lässt. Die Seite zeigt dann einen Hinweis statt der Schritte.
+ */
+describe("wartetAufElternteil (TCM-111)", () => {
+  // Ida (ida@tcm.local): minderjährig, eigener Zugang, Onboarding offen.
+  const IDA = "00000000-0000-4000-a000-000000000014";
+  const ida = {
+    person_id: IDA,
+    minderjaehrig: true,
+    abgeschlossen_am: null,
+    offene_rechtstexte: ["beitragsordnung", "datenschutz", "satzung"],
+  };
+  const VORGABE = ["plaetze_buchen", "getraenke", "veranstaltungen"];
+
+  it("Kind mit offenem Onboarding, Einstellung wie ausgeliefert: wartet", () => {
+    expect(wartetAufElternteil(ida, IDA, VORGABE)).toBe(true);
+  });
+
+  it("leere Liste (so rufen Web und Apps heute auf, TCM-116): wartet", () => {
+    expect(wartetAufElternteil(ida, IDA, [])).toBe(true);
+  });
+
+  it("darf Daten ändern und Einwilligungen geben: richtet selbst ein", () => {
+    expect(wartetAufElternteil(ida, IDA, [...VORGABE, "daten_aendern", "einwilligungen"])).toBe(false);
+  });
+
+  it("darf Daten ändern, aber Rechtstexte sind offen und Einwilligungen nicht erlaubt: wartet", () => {
+    expect(wartetAufElternteil(ida, IDA, ["daten_aendern"])).toBe(true);
+  });
+
+  it("darf Daten ändern, keine Rechtstexte offen: richtet selbst ein", () => {
+    expect(wartetAufElternteil({ ...ida, offene_rechtstexte: [] }, IDA, ["daten_aendern"])).toBe(false);
+  });
+
+  it("Einwilligungen allein reichen nicht: Abschließen braucht daten_aendern", () => {
+    expect(wartetAufElternteil({ ...ida, offene_rechtstexte: [] }, IDA, ["einwilligungen"])).toBe(true);
+  });
+
+  it("Onboarding abgeschlossen: wartet nicht", () => {
+    expect(wartetAufElternteil({ ...ida, abgeschlossen_am: "2026-12-15T10:00:00Z" }, IDA, [])).toBe(false);
+  });
+
+  it("volljährig: wartet nicht", () => {
+    expect(wartetAufElternteil({ ...ida, minderjaehrig: false }, IDA, [])).toBe(false);
+  });
+
+  it("Elternteil richtet das Konto des Kindes ein: wartet nicht", () => {
+    expect(wartetAufElternteil(ida, "00000000-0000-4000-a000-000000000007", [])).toBe(false);
+  });
+
+  // Kais Onboarding ist im Beispiel abgeschlossen; dann wartet niemand, egal
+  // wer angemeldet ist. Damit der Fall die Unterscheidung nach der
+  // angemeldeten Person prüft, ist es hier wieder offen.
+  it("mit dem Beispiel von mein_onboarding für Kai, Onboarding offen: wartet nur Kai selbst", () => {
+    const kai = meinOnboardingLesen({ ...(beispiel("mein_onboarding-kind") as object), abgeschlossen_am: null });
+    expect(kai.minderjaehrig).toBe(true);
+    expect(kai.abgeschlossen_am).toBeNull();
+    expect(wartetAufElternteil(kai, kai.person_id, [])).toBe(true);
+    // Eva richtet Kais Konto über Konto › Familie ein.
+    expect(wartetAufElternteil(kai, "00000000-0000-4000-a000-000000000007", [])).toBe(false);
+  });
+
+  it("mit dem Beispiel von mein_onboarding für Kai, abgeschlossen: wartet nicht", () => {
+    const kai = meinOnboardingLesen(beispiel("mein_onboarding-kind"));
+    expect(kai.abgeschlossen_am).not.toBeNull();
+    expect(wartetAufElternteil(kai, kai.person_id, [])).toBe(false);
+  });
+
+  it("die Schlüssel sind die, die die RPCs des Onboardings prüfen", () => {
+    for (const name of ["public.onboarding_stammdaten_speichern", "public.onboarding_abschliessen", "public.person_aendern"]) {
+      expect(funktion(name), name).toContain("private.darf_selbst('daten_aendern')");
+    }
+    expect(funktion("public.rechtstexte_zustimmen")).toContain("private.darf_selbst('einwilligungen')");
+  });
+
+  // Warum Web und Apps die leere Liste übergeben: Ein Kind mit offenem
+  // Onboarding ist kein Mitglied und sieht die Zeile in einstellungen nicht.
+  // Geprüft wird der Text der Migrationen (letzter Stand der Policy
+  // einstellungen_lesen und von private.ist_mitglied), nicht die laufende
+  // Datenbank. Ändert sich eines davon, schlägt der Fall fehl, und es ist zu
+  // klären, ob die Einstellung jetzt lesbar ist (TCM-116).
+  it("Policy einstellungen_lesen und ist_mitglied: ein Kind mit offenem Onboarding liest die Einstellung nicht", () => {
+    const policies = [...alleMigrationen().matchAll(/create policy einstellungen_lesen on public\.einstellungen([\s\S]*?);/g)];
+    const letzte = policies.at(-1)?.[1];
+    expect(letzte, "Policy einstellungen_lesen").toBeDefined();
+    const using = /using\s*\(([\s\S]*)\)\s*$/.exec(letzte!.trim())?.[1]?.replace(/\s+/g, " ").trim();
+    // Ohne volle Rechte nur Mitglieder und Theke, kein anderer Weg.
+    expect(using).toBe(
+      "(select private.hat_volle_rechte()) or (not nur_verwaltung and ((select private.ist_mitglied()) or (select private.ist_theke())))",
+    );
+    expect(funktion("private.ist_mitglied")).toContain("p.onboarding_abgeschlossen_am is not null");
+  });
+});

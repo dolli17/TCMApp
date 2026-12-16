@@ -1,0 +1,172 @@
+[
+  {
+    "name": "Kind, Einstellung wie ausgeliefert",
+    "input": {
+      "onboarding": {
+        "person_id": "00000000-0000-4000-a000-000000000014",
+        "minderjaehrig": true,
+        "abgeschlossen_am": null,
+        "offene_rechtstexte": [
+          "beitragsordnung",
+          "datenschutz",
+          "satzung"
+        ]
+      },
+      "angemeldetePersonId": "00000000-0000-4000-a000-000000000014",
+      "erlaubt": [
+        "plaetze_buchen",
+        "getraenke",
+        "veranstaltungen"
+      ]
+    },
+    "output": true
+  },
+  {
+    "name": "Einstellung nicht lesbar",
+    "input": {
+      "onboarding": {
+        "person_id": "00000000-0000-4000-a000-000000000014",
+        "minderjaehrig": true,
+        "abgeschlossen_am": null,
+        "offene_rechtstexte": [
+          "beitragsordnung",
+          "datenschutz",
+          "satzung"
+        ]
+      },
+      "angemeldetePersonId": "00000000-0000-4000-a000-000000000014",
+      "erlaubt": []
+    },
+    "output": true
+  },
+  {
+    "name": "darf Daten aendern und Einwilligungen geben",
+    "input": {
+      "onboarding": {
+        "person_id": "00000000-0000-4000-a000-000000000014",
+        "minderjaehrig": true,
+        "abgeschlossen_am": null,
+        "offene_rechtstexte": [
+          "beitragsordnung",
+          "datenschutz",
+          "satzung"
+        ]
+      },
+      "angemeldetePersonId": "00000000-0000-4000-a000-000000000014",
+      "erlaubt": [
+        "plaetze_buchen",
+        "getraenke",
+        "veranstaltungen",
+        "daten_aendern",
+        "einwilligungen"
+      ]
+    },
+    "output": false
+  },
+  {
+    "name": "darf Daten aendern, Rechtstexte offen",
+    "input": {
+      "onboarding": {
+        "person_id": "00000000-0000-4000-a000-000000000014",
+        "minderjaehrig": true,
+        "abgeschlossen_am": null,
+        "offene_rechtstexte": [
+          "beitragsordnung",
+          "datenschutz",
+          "satzung"
+        ]
+      },
+      "angemeldetePersonId": "00000000-0000-4000-a000-000000000014",
+      "erlaubt": [
+        "daten_aendern"
+      ]
+    },
+    "output": true
+  },
+  {
+    "name": "darf Daten aendern, keine Rechtstexte offen",
+    "input": {
+      "onboarding": {
+        "person_id": "00000000-0000-4000-a000-000000000014",
+        "minderjaehrig": true,
+        "abgeschlossen_am": null,
+        "offene_rechtstexte": []
+      },
+      "angemeldetePersonId": "00000000-0000-4000-a000-000000000014",
+      "erlaubt": [
+        "daten_aendern"
+      ]
+    },
+    "output": false
+  },
+  {
+    "name": "nur Einwilligungen erlaubt",
+    "input": {
+      "onboarding": {
+        "person_id": "00000000-0000-4000-a000-000000000014",
+        "minderjaehrig": true,
+        "abgeschlossen_am": null,
+        "offene_rechtstexte": []
+      },
+      "angemeldetePersonId": "00000000-0000-4000-a000-000000000014",
+      "erlaubt": [
+        "einwilligungen"
+      ]
+    },
+    "output": true
+  },
+  {
+    "name": "Onboarding abgeschlossen",
+    "input": {
+      "onboarding": {
+        "person_id": "00000000-0000-4000-a000-000000000014",
+        "minderjaehrig": true,
+        "abgeschlossen_am": "2026-12-15T10:00:00Z",
+        "offene_rechtstexte": [
+          "beitragsordnung",
+          "datenschutz",
+          "satzung"
+        ]
+      },
+      "angemeldetePersonId": "00000000-0000-4000-a000-000000000014",
+      "erlaubt": []
+    },
+    "output": false
+  },
+  {
+    "name": "volljaehrig",
+    "input": {
+      "onboarding": {
+        "person_id": "00000000-0000-4000-a000-000000000014",
+        "minderjaehrig": false,
+        "abgeschlossen_am": null,
+        "offene_rechtstexte": [
+          "beitragsordnung",
+          "datenschutz",
+          "satzung"
+        ]
+      },
+      "angemeldetePersonId": "00000000-0000-4000-a000-000000000014",
+      "erlaubt": []
+    },
+    "output": false
+  },
+  {
+    "name": "Elternteil richtet das Konto des Kindes ein",
+    "input": {
+      "onboarding": {
+        "person_id": "00000000-0000-4000-a000-000000000014",
+        "minderjaehrig": true,
+        "abgeschlossen_am": null,
+        "offene_rechtstexte": [
+          "beitragsordnung",
+          "datenschutz",
+          "satzung"
+        ]
+      },
+      "angemeldetePersonId": "00000000-0000-4000-a000-000000000007",
+      "erlaubt": []
+    },
+    "output": false
+  }
+]
