@@ -197,15 +197,14 @@ export default function PasswortSetzenSeite() {
   }
 
   return (
-    <AnmeldeBuehne karte titel="Passwort festlegen" unterzeile="Danach kannst du Plätze buchen und deine Daten selbst pflegen.">
+    <AnmeldeBuehne karte titel="Passwort festlegen">
       {!bereit ? (
         <p className="leer">Einen Moment…</p>
       ) : !gueltig ? (
         <>
           <div className="anmelde-gruppe">
             <AnmeldeHinweis>
-              Dieser Link ist abgelaufen oder wurde schon benutzt. Fordere auf der Anmeldeseite
-              einen neuen an – oder melde dich beim Vorstand.
+              Dieser Link ist abgelaufen oder wurde schon benutzt.
             </AnmeldeHinweis>
           </div>
           <div className="anmelde-knoepfe">
@@ -221,7 +220,7 @@ export default function PasswortSetzenSeite() {
           </AnmeldeHinweis>
         </div>
       ) : (
-        <form onSubmit={speichern}>
+        <form noValidate onSubmit={speichern}>
           {konto && (
             <p className="anmelde-kopf">
               Für das Konto <strong>{konto}</strong>

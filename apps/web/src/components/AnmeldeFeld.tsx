@@ -1,6 +1,39 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
+
+/** Die Browserprüfung liefert den Grund, der Hinweis bleibt am ersten fehlerhaften Feld. */
+export function useAnmeldePruefung() {
+  const id = useId();
+  const [fehler, setFehler] = useState<{ feld: string; text: string } | null>(null);
+
+  function pruefen(form: HTMLFormElement) {
+    const feld = form.querySelector<HTMLInputElement>("input:invalid");
+    if (!feld) {
+      setFehler(null);
+      return true;
+    }
+    const text = feld.name === "passwort"
+      ? "Bitte gib dein Passwort ein."
+      : feld.validity.valueMissing
+        ? "Bitte gib deine E-Mail-Adresse ein."
+        : "Bitte gib eine gültige E-Mail-Adresse ein.";
+    setFehler({ feld: feld.name, text });
+    feld.focus();
+    return false;
+  }
+
+  function eingabe(name: "email" | "passwort") {
+    return {
+      name,
+      "aria-invalid": fehler?.feld === name || undefined,
+      "aria-describedby": fehler?.feld === name ? id : undefined,
+      onInput: () => { if (fehler?.feld === name) setFehler(null); },
+    };
+  }
+
+  return { pruefen, eingabe, hinweis: fehler && <AnmeldeHinweis id={id}>{fehler.text}</AnmeldeHinweis> };
+}
 
 /**
  * Eingabezeile der Anmeldeseiten (TCM-56, Vorlage AnmeldeFeld in
@@ -47,9 +80,9 @@ export function PasswortAuge({ sichtbar, umschalten }: { sichtbar: boolean; umsc
 }
 
 /** Hinweis als Zeile der Gruppe: Fehler rot mit Warnsymbol, Erfolg grün mit Haken (AnmeldeHinweis in iOS). */
-export function AnmeldeHinweis({ ok = false, children }: { ok?: boolean; children: React.ReactNode }) {
+export function AnmeldeHinweis({ id, ok = false, children }: { id?: string; ok?: boolean; children: React.ReactNode }) {
   return (
-    <div className={`anmelde-hinweis ${ok ? "erfolg" : "fehler"}`} role={ok ? "status" : "alert"}>
+    <div id={id} className={`anmelde-hinweis ${ok ? "erfolg" : "fehler"}`} role={ok ? "status" : "alert"}>
       <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
         {ok ? (
           <path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm4.7 7.7-5.5 5.6a1 1 0 0 1-1.4 0l-2.5-2.5a1 1 0 1 1 1.4-1.4l1.8 1.8 4.8-4.9a1 1 0 0 1 1.4 1.4Z" />
