@@ -89,66 +89,68 @@ export default async function VeranstaltungSeite({
           />
         </div>
         <div className="event-haupt">
-          <section className="eck-liste" aria-label="Eckdaten">
-            <dl>
-              {e.ort && (
-                <div>
-                  <Zeichen d="M12 21s-7-6.5-7-12a7 7 0 0 1 14 0c0 5.5-7 12-7 12zM12 11.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z" />
-                  <dt className="sr-only">Ort</dt>
-                  <dd>
-                    <b>{e.ort}</b>
-                    <a href={`https://www.openstreetmap.org/search?query=${encodeURIComponent(e.ort)}`} target="_blank" rel="noreferrer">In Karten öffnen</a>
-                  </dd>
-                </div>
-              )}
-              {e.gebuehr_cent ? (
-                <div>
-                  <Zeichen d="M17 6.5A6 6 0 1 0 17 17.5M4 10h9M4 14h9" />
-                  <dt className="sr-only">Preis</dt>
-                  <dd>
-                    <b>{formatCents(e.gebuehr_cent)} pro Person</b>
-                    <small>
-                      {e.begleitpersonen_erlaubt ? "Auch für Begleitpersonen. " : ""}
-                      Die Gebühr wird nach dem Anmeldeschluss fällig und per Lastschrift eingezogen.
-                    </small>
-                  </dd>
-                </div>
-              ) : null}
-              {dienst && (
-                <div>
-                  <Zeichen d="M14 6l4 4M4 20l9-9M12 4l8 8-3 3-8-8z" />
-                  <dt className="sr-only">Stunden</dt>
-                  <dd>
-                    <b>{stundenText(e.stunden!)} Std. Arbeitsdienst</b>
-                    <small>Werden gutgeschrieben, sobald der Vorstand {wahl?.andere ? `die Teilnahme von ${wahl.andere}` : "deine Teilnahme"} bestätigt.</small>
-                  </dd>
-                </div>
-              )}
-              {e.mit_anmeldung && (
-                <div>
-                  <Zeichen d="M7 3h10M7 21h10M8 3c0 5 8 5 8 9s-8 4-8 9M16 3c0 5-8 5-8 9" />
-                  <dt className="sr-only">Anmeldeschluss</dt>
-                  <dd>
-                    <b>Anmeldeschluss {eventTagKurz(eventSchluss(e))}</b>
-                    {e.gebuehr_cent ? <small>Wer sich danach abmeldet, zahlt trotzdem.</small> : null}
-                  </dd>
-                </div>
-              )}
-              {e.mit_anmeldung && (
-                <div className="belegung">
-                  <Zeichen d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z" />
-                  <dt className="sr-only">Belegung</dt>
-                  <dd>
-                    <span className="beleg-kopf"><b>Belegung</b><span className="tnum">{e.plaetze ? `${e.personen} von ${e.plaetze}` : `${e.personen}`}</span></span>
-                    {anteil != null && (
-                      <span className="balken" aria-hidden="true"><i style={{ width: `${Math.round(anteil * 100)}%` }} /></span>
-                    )}
-                    <small>{eventBelegungText(e)}</small>
-                  </dd>
-                </div>
-              )}
-            </dl>
-          </section>
+          {(e.ort || e.gebuehr_cent || dienst || e.mit_anmeldung) ? (
+            <section className="eck-liste" aria-label="Eckdaten">
+              <dl>
+                {e.ort && (
+                  <div>
+                    <Zeichen d="M12 21s-7-6.5-7-12a7 7 0 0 1 14 0c0 5.5-7 12-7 12zM12 11.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z" />
+                    <dt className="sr-only">Ort</dt>
+                    <dd>
+                      <b>{e.ort}</b>
+                      <a href={`https://www.openstreetmap.org/search?query=${encodeURIComponent(e.ort)}`} target="_blank" rel="noreferrer">In Karten öffnen</a>
+                    </dd>
+                  </div>
+                )}
+                {e.gebuehr_cent ? (
+                  <div>
+                    <Zeichen d="M17 6.5A6 6 0 1 0 17 17.5M4 10h9M4 14h9" />
+                    <dt className="sr-only">Preis</dt>
+                    <dd>
+                      <b>{formatCents(e.gebuehr_cent)} pro Person</b>
+                      <small>
+                        {e.begleitpersonen_erlaubt ? "Auch für Begleitpersonen. " : ""}
+                        Die Gebühr wird nach dem Anmeldeschluss fällig und per Lastschrift eingezogen.
+                      </small>
+                    </dd>
+                  </div>
+                ) : null}
+                {dienst && (
+                  <div>
+                    <Zeichen d="M14 6l4 4M4 20l9-9M12 4l8 8-3 3-8-8z" />
+                    <dt className="sr-only">Stunden</dt>
+                    <dd>
+                      <b>{stundenText(e.stunden!)} Std. Arbeitsdienst</b>
+                      <small>Werden gutgeschrieben, sobald der Vorstand {wahl?.andere ? `die Teilnahme von ${wahl.andere}` : "deine Teilnahme"} bestätigt.</small>
+                    </dd>
+                  </div>
+                )}
+                {e.mit_anmeldung && (
+                  <div>
+                    <Zeichen d="M7 3h10M7 21h10M8 3c0 5 8 5 8 9s-8 4-8 9M16 3c0 5-8 5-8 9" />
+                    <dt className="sr-only">Anmeldeschluss</dt>
+                    <dd>
+                      <b>Anmeldeschluss {eventTagKurz(eventSchluss(e))}</b>
+                      {e.gebuehr_cent ? <small>Wer sich danach abmeldet, zahlt trotzdem.</small> : null}
+                    </dd>
+                  </div>
+                )}
+                {e.mit_anmeldung && (
+                  <div className="belegung">
+                    <Zeichen d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z" />
+                    <dt className="sr-only">Belegung</dt>
+                    <dd>
+                      <span className="beleg-kopf"><b>Belegung</b><span className="tnum">{e.plaetze ? `${e.personen} von ${e.plaetze}` : `${e.personen}`}</span></span>
+                      {anteil != null && (
+                        <span className="balken" aria-hidden="true"><i style={{ width: `${Math.round(anteil * 100)}%` }} /></span>
+                      )}
+                      <small>{eventBelegungText(e)}</small>
+                    </dd>
+                  </div>
+                )}
+              </dl>
+            </section>
+          ) : null}
 
           {e.beschreibung && (
             <section className="beschreibung event-text" aria-labelledby="h-beschreibung">

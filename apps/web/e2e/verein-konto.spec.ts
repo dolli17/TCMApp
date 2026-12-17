@@ -186,7 +186,7 @@ test.describe("Verein und Konto im iOS-Stil (TCM-42)", () => {
     }
     await page.setViewportSize({ width: 320, height: 844 });
     await page.goto("/verein/veranstaltungen");
-    const abgesagt = page.getByRole("region", { name: "Abgesagt", exact: true }).locator(".event-zeile", { hasText: titel });
+    const abgesagt = page.getByRole("region", { name: /^Abgesagt · .*\d{4}$/ }).locator(".event-zeile", { hasText: titel });
     await expect(abgesagt).toBeVisible();
     expect(await abgesagt.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
   });

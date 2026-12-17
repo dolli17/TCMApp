@@ -231,7 +231,7 @@ global auf Elemente.
 - **17.12.2026 (Vereinsseiten):** Eigene Anmeldungen stehen einspaltig als
   aufklappbare Liste über den Terminen. Die Marke steht unter dem Titel,
   bei eigener Anmeldung bleibt die ganze Datumskachel gelb. Absagen folgen
-  als eigene Gruppe. Im Detail steht die Zeit einmal im Kopf und die Anmeldung
+  in eigenen Monatsgruppen mit Jahr. Im Detail steht die Zeit einmal im Kopf und die Anmeldung
   einspaltig vor den Eckdaten. Beim Arbeitsdienst kommen Reststunden und
   möglicher Ersatzbetrag aus `mein_arbeitsdienst`.
   „Häufig gewählt“ zeigt bis zu drei eindeutig zuordenbare Artikel mit
