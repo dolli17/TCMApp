@@ -83,7 +83,7 @@ export function RueckmeldungenTabelle({ zeilen }: { zeilen: RueckmeldungZeile[] 
                     )}
                   </td>
                   <td>
-                    <button type="button" className="knopf gefahr-leise klein" onClick={() => setFrage(z)} aria-label={`„${z.titel}“ entfernen`}>
+                    <button type="button" className="knopf leise klein" onClick={() => setFrage(z)} aria-label={`„${z.titel}“ entfernen`}>
                       Entfernen
                     </button>
                   </td>

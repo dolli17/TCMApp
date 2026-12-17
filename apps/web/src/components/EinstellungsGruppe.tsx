@@ -67,16 +67,17 @@ function EinstellungsFeld({ e }: { e: Einstellung }) {
         </label>
       );
     }
+    const rechte = e.schluessel === "minderjaehrige.erlaubt";
     // Eine Gruppe statt fieldset: dessen Legende sitzt in der Trennlinie.
     return (
       <div className="einstellung liste" role="group" aria-labelledby={id}>
         <span className="titel" id={id}>{e.bezeichnung}</span>
         {e.beschreibung && <span className="beschreibung">{e.beschreibung}</span>}
         <input type="hidden" name={`liste:${e.schluessel}`} value="" />
-        <div className="haken-raster">
+        <div className={rechte ? "rechte-liste" : "haken-raster"}>
           {eingabe.optionen.map((o) => (
-            <label key={o.wert} className="wahl">
-              <input type="checkbox" name={`art:${e.schluessel}`} value={o.wert} defaultChecked={an.has(o.wert)} />
+            <label key={o.wert} className={rechte ? "schalter" : "wahl"}>
+              <input type="checkbox" role={rechte ? "switch" : undefined} name={`art:${e.schluessel}`} value={o.wert} defaultChecked={an.has(o.wert)} />
               {o.bezeichnung}
             </label>
           ))}
@@ -351,7 +352,7 @@ function gruppenTitel(gruppe: string): string {
 /**
  * Die Benachrichtigungsarten als eine Tabelle (U64): eine Zeile je Ereignis,
  * eine Spalte für E-Mail und eine für Push, nach Gruppe des Katalogs
- * gegliedert. Eine Pflichtmail geht immer per E-Mail; ihr Häkchen ist fest.
+ * gegliedert. Eine Pflichtmail geht immer per E-Mail; ihr Schalter bleibt an.
  *
  * Je Art geht `art:<art>` mit dem bisherigen Stand mit, damit die Aktion nur
  * Geändertes speichert.
@@ -400,9 +401,10 @@ export function BenachrichtigungsFormular({ arten }: { arten: Benachrichtigungsa
                       <input type="hidden" name={`art:${a.art}`} value={`${a.mail ? 1 : 0},${a.push ? 1 : 0}`} />
                     </th>
                     <td>
-                      <label className="haken">
+                      <label className="schalter">
                         <input
                           type="checkbox"
+                          role="switch"
                           name={`mail:${a.art}`}
                           defaultChecked={a.mail || a.pflichtmail}
                           disabled={a.pflichtmail}
@@ -410,12 +412,12 @@ export function BenachrichtigungsFormular({ arten }: { arten: Benachrichtigungsa
                         />
                         <span className="sr-only">{`${a.bezeichnung} – E-Mail`}</span>
                       </label>
-                      {/* Ein gesperrtes Häkchen schickt nichts mit; die Pflichtmail bleibt an. */}
+                      {/* Ein gesperrter Schalter schickt nichts mit; die Pflichtmail bleibt an. */}
                       {a.pflichtmail && <input type="hidden" name={`mail:${a.art}`} value="on" />}
                     </td>
                     <td>
-                      <label className="haken">
-                        <input type="checkbox" name={`push:${a.art}`} defaultChecked={a.push} />
+                      <label className="schalter">
+                        <input type="checkbox" role="switch" name={`push:${a.art}`} defaultChecked={a.push} />
                         <span className="sr-only">{`${a.bezeichnung} – Push`}</span>
                       </label>
                     </td>

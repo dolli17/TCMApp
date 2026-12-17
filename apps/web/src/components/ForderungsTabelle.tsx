@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import {
   CHARGE_KIND_LABEL, CHARGE_KINDS, FORDERUNGSSTAND, LASTSCHRIFTSTAND, RUECKGABEFOLGE, ZAHLUNGSWEG,
   beschriftung, formatCents, formatCentsZahl, isoDateLabel,
@@ -63,6 +63,7 @@ export function ForderungsTabelle({
   // Eine Vorwahl des Stands (aus Kennzahl oder Aufgabe) zeigt alle Jahre,
   // sonst fiele ein Rückläufer aus dem Vorjahr aus der Ansicht.
   const [zeitraum, setZeitraum] = useState<string>(standVorwahl ? "" : String(jahr));
+  const ausloeser = useRef<HTMLButtonElement | null>(null);
   const [gewaehlt, setGewaehlt] = useState<string | null>(null);
   const [markiert, setMarkiert] = useState<Set<string>>(new Set());
   const [stapelMeldung, setStapelMeldung] = useState<string | null>(null);
@@ -167,7 +168,10 @@ export function ForderungsTabelle({
                   <tr
                     key={f.id}
                     aria-selected={f.id === gewaehlt}
-                    onClick={() => setGewaehlt(f.id === gewaehlt ? null : f.id)}
+                    onClick={(e) => {
+                      ausloeser.current = e.currentTarget.querySelector<HTMLButtonElement>(".fz-name");
+                      setGewaehlt(f.id === gewaehlt ? null : f.id);
+                    }}
                   >
                     <td className="fz-haken" onClick={(e) => e.stopPropagation()}>
                       <input
@@ -208,7 +212,10 @@ export function ForderungsTabelle({
         )}
       </section>
 
-      {auswahl && <ForderungDetail key={auswahl.id} f={auswahl} onSchliessen={() => setGewaehlt(null)} />}
+      {auswahl && <ForderungDetail key={auswahl.id} f={auswahl} onSchliessen={() => {
+        setGewaehlt(null);
+        ausloeser.current?.focus();
+      }} />}
     </div>
   );
 }
@@ -268,6 +275,7 @@ function offeneKlaerung(akte: ForderungAkte | null): string | null {
 }
 
 function ForderungDetail({ f, onSchliessen }: { f: ForderungUebersichtZeile; onSchliessen: () => void }) {
+  const detail = useRef<HTMLElement>(null);
   const [akte, setAkte] = useState<ForderungAkte | null>(null);
   const [akteFehler, setAkteFehler] = useState<string | null>(null);
   const [weg, setWeg] = useState<Weg>(f.stand === "ruecklaeufer" ? "weiter" : f.stand === "zur_klaerung" ? "erneut" : "bezahlt");
@@ -278,6 +286,10 @@ function ForderungDetail({ f, onSchliessen }: { f: ForderungUebersichtZeile; onS
   const s = stand(f.stand);
 
   useEffect(() => {
+    // In der einspaltigen Ansicht steht das Detail vor der langen Tabelle.
+    if (detail.current && getComputedStyle(detail.current).position === "static") {
+      detail.current.focus();
+    }
     let aktuell = true;
     forderungAkteLaden(f.id).then((e) => {
       if (!aktuell) return;
@@ -303,7 +315,7 @@ function ForderungDetail({ f, onSchliessen }: { f: ForderungUebersichtZeile; onS
   }
 
   return (
-    <aside className="fz-detail" aria-label={`Forderung von ${f.person}`}>
+    <aside ref={detail} tabIndex={-1} className="fz-detail" aria-label={`Forderung von ${f.person}`}>
       <div className="fz-detail-kopf">
         <span className={`statusmarke ${s.ton}`}>{s.bezeichnung}</span>
         <button type="button" className="fz-zu" aria-label="Schließen" onClick={onSchliessen}>×</button>

@@ -1598,13 +1598,16 @@ label.dienst-feld:focus-within { border-color: var(--blue); }
 .dienst-tabelle .liste-gruppe > li > a { border: 0; border-radius: 0; box-shadow: none; }
 
 /* --- Einstellungen (Board VwBuchen) ------------------------------------------ */
+@media (min-width: 1024px) {
+  .inhalt:has(.neu .einstellungen-rahmen) { padding: 0; }
+}
 .verwaltung-rahmen.neu:has(.einstellungen-rahmen) { max-width: none; }
 .einstellungen-rahmen {
   display: grid; grid-template-columns: 236px minmax(0, 1fr);
-  margin: -24px -32px -48px; min-height: 100vh;
+  min-height: 100dvh;
 }
 .einstellungen-nav {
-  position: sticky; top: 0; align-self: start; min-height: 100vh;
+  position: sticky; top: 0; align-self: start; height: 100dvh; overflow-y: auto;
   padding: 36px 12px 24px; border-right: 1px solid var(--line); background: var(--surf);
 }
 .einstellungen-titel { margin: 0 10px 22px; font-family: var(--font-display); font-size: 20px; font-weight: 700; color: var(--ink); }
@@ -1664,7 +1667,6 @@ label.dienst-feld:focus-within { border-color: var(--blue); }
   border: 1px solid var(--line-2) !important; border-radius: 999px !important; background: var(--surf) !important; box-shadow: none !important;
   font-family: var(--font-display); font-size: 16px; font-weight: 700; color: var(--ink); text-align: center;
 }
-.regeln-karte input.satz-feld[type="time"] { width: 96px; }
 .regeln-karte .satz-euro { display: inline-flex; align-items: center; gap: 4px; font-weight: 700; }
 .regeln-karte .satz-euro input { width: 92px; }
 .regeln-karte .regeln-fuss { padding-top: 16px; border-top: 1px solid var(--line); }
@@ -1745,16 +1747,31 @@ label.dienst-feld:focus-within { border-color: var(--blue); }
   display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%;
   background: var(--blue-soft); color: var(--blue-ink); font-size: 12px; font-weight: 700;
 }
-@media (max-width: 1100px) {
-  .regeln-raster { grid-template-columns: 1fr; }
-  .einstellungen-rahmen { grid-template-columns: 200px minmax(0, 1fr); }
-  .einstellungen-inhalt { padding: 28px 24px 48px; }
+@media (1024px <= width <= 1300px) {
+  .regeln-raster { grid-template-columns: minmax(0, 1fr); }
+  .einstellungen-rahmen { grid-template-columns: 12rem minmax(0, 1fr); }
+  .einstellungen-nav { padding: var(--space-rand) var(--space-s); }
+  .einstellungen-gruppe { margin-bottom: var(--space-m); }
+  .einstellungen-gruppe a { padding-inline: var(--space-s); overflow-wrap: anywhere; }
+  .einstellungen-inhalt { padding: var(--space-abschnitt) var(--space-rand); }
+  .huelle:has(.einstellungen-rahmen) .seitenleiste { width: 14rem; flex-basis: 14rem; }
 }
 .regeln-karte .satz p { display: block; line-height: 2.6; }
-.regeln-karte .satz p > :is(.stepper, .satz-feld, .satz-wahl, .satz-euro) { vertical-align: middle; margin: 0 4px; }
-.regeln-karte input.satz-feld[type="time"] { width: 124px; padding: 0 12px; }
-.einstellungen-nav { position: static; align-self: stretch; }
-.einstellungen-nav > * { position: relative; }
+.regeln-karte .satz .kapsel-feld:has(> input[type="time"]:focus)::before { content: none; }
+.regeln-karte .satz .kapsel-feld > input[type="time"]:focus {
+  position: static; opacity: 1; width: 9em; min-height: var(--size-zeile); color: inherit;
+}
+.regeln-karte .satz p > :is(.stepper, .kapsel-feld, .satz-feld, .satz-wahl, .satz-euro) { vertical-align: middle; margin: 0 4px; }
+.einstellungen-inhalt .einstellung.liste .rechte-liste {
+  grid-column: 1; grid-row: 3; margin-top: var(--space-s);
+}
+.einstellungen-inhalt :is(.rechte-liste, .benachrichtigungs-matrix) label.schalter {
+  display: flex; align-items: center; justify-content: center; margin: 0; min-height: var(--size-zeile); cursor: pointer;
+}
+.einstellungen-inhalt .rechte-liste label.schalter {
+  flex-direction: row-reverse; justify-content: space-between; gap: var(--space-m);
+}
+.einstellungen-inhalt .benachrichtigungs-matrix td { padding-block: 0; }
 .einstellungen-karte .knopf.leise.klein {
   background: var(--chip); color: var(--ink); border: 0; font-weight: 600; min-height: 36px; padding: 0 14px;
 }
@@ -2047,6 +2064,9 @@ dialog.fenster.blatt-neu .serien-daten, .serien-daten { margin: 0 0 12px; displa
 .verwaltung.kasse .naechster-einzug .text { flex: 1; display: flex; flex-direction: column; gap: 2px; }
 .verwaltung.kasse .naechster-einzug .text b { font-family: var(--font-display); font-size: 18px; color: var(--ink); }
 .verwaltung.kasse .naechster-einzug .text span { font-size: 15px; color: var(--ink-2); }
+.verwaltung.kasse { container: finanzen / inline-size; }
+.verwaltung .einzug-schritt .einzug-gruppen { gap: var(--space-s); }
+#getraenkemonate .neben { display: flex; align-items: center; gap: var(--space-m); flex-wrap: wrap; justify-content: flex-end; }
 .stand-kennzahlen { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; margin-bottom: 24px; }
 .stand-karte { display: flex; flex-direction: column; gap: 6px; padding: 18px; border: 1px solid var(--line); border-radius: 20px; background: var(--surf); color: inherit; text-decoration: none; min-width: 0; }
 .stand-karte:hover { background: var(--surf-2); }
@@ -2102,11 +2122,20 @@ dialog.fenster.blatt-neu .serien-daten, .serien-daten { margin: 0 0 12px; displa
 .fz-weiter label b { display: block; font-size: 14px; color: var(--ink); }
 .fz-weiter label small { font-size: 13px; color: var(--ink-2); }
 .fz-weiter .fz-grund { height: 40px; }
-@media (max-width: 1200px) { .stand-kennzahlen { grid-template-columns: repeat(3, minmax(0, 1fr)); } .fz-rahmen.mit-detail { grid-template-columns: 1fr; } }
+@container finanzen (width < 1040px) {
+  .fz-rahmen.mit-detail { grid-template-columns: minmax(0, 1fr); }
+  .fz-rahmen.mit-detail .fz-detail { position: static; grid-row: 1; }
+}
+@container finanzen (width < 940px) {
+  .stand-kennzahlen { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--space-m); }
+  .stand-karte { grid-column: span 2; padding: var(--space-m) var(--space-gruppen-rand); }
+  .stand-karte:nth-last-child(-n+2) { grid-column: span 3; }
+  .verwaltung.kasse .kennzahlen { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.fz-tabelle td:not(.zahl) { overflow-wrap: anywhere; }
 .fz-wahl select { appearance: none; -webkit-appearance: none; background-image: none !important; width: auto !important; field-sizing: content; padding: 0 4px 0 2px !important; }
 .fz-wahl::after { content: "▾"; font-size: 11px; margin-right: 8px; color: var(--ink-2); }
 .fz-wahl span { font-weight: 600; }
-.fz-leiste { flex-wrap: nowrap; }
 .fz-suche { flex: 1 1 220px; }
 .fz-tabelle .statusmarke { font-size: 12px; padding: 3px 9px; line-height: 1.4; border-radius: 999px; }
 .fz-detail .fz-detail-kopf .statusmarke { font-size: 12px; padding: 3px 9px; }
@@ -2172,7 +2201,7 @@ dialog.fenster.blatt-neu .serien-daten, .serien-daten { margin: 0 0 12px; displa
 .einstellungen-inhalt .liste-abschnitt.einstellungen > .hinweis { margin: 12px 22px 0; }
 .einstellungen-inhalt .einstellungs-felder { border: 0 !important; border-radius: 0 !important; background: none !important; box-shadow: none !important; margin: 0 !important; }
 .einstellungen-inhalt .einstellungs-felder .einstellung {
-  display: grid !important; grid-template-columns: minmax(0, 1fr) 300px; grid-template-rows: auto auto; column-gap: 24px; row-gap: 0; align-items: center;
+  display: grid !important; grid-template-columns: minmax(0, 1fr) min(45%, 300px); grid-template-rows: auto auto; column-gap: 24px; row-gap: 0; align-items: center;
   padding: 18px 22px !important; border-top: 1px solid var(--chip); background: none !important;
 }
 .einstellungen-inhalt .einstellungs-felder .einstellung:first-child { border-top: 0; }
