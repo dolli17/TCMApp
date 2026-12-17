@@ -55,11 +55,8 @@ const initialen = (m: Mitglied) => (m.vorname.charAt(0) + m.nachname.charAt(0)).
  * Der Kiosk an der Theke im iOS-Stil (docs/design/ios-stil.md, „Nur im Web“;
  * Regeln in app/ios-stil-kiosk.css).
  *
- * Immer dunkel, egal welches Schema das Tablet hat (.immer-dunkel), drei
- * Spalten: 1 Wer nimmt etwas? · 2 Was? · 3 Eintragen. Namen und Posten sind
- * gruppierte Listen, die Getränke Kacheln mit dem Mengen-Stepper aus iOS:
- * ohne Menge ein gefülltes Plus, mit Menge eine Kapsel −/Zahl/+.
- * Getippt wird mit dem Finger, deshalb ist jedes Ziel mindestens 48 hoch.
+ * Ab 1024 px stehen die drei Schritte nebeneinander, darunter einzeln.
+ * Alle drei bleiben beim Drehen im DOM und teilen sich denselben Korb.
  * Tippen auf eine Kachel = eins mehr; langes Druecken oder der kleine Knopf
  * = eins weniger.
  *
@@ -88,6 +85,27 @@ export function KioskOberflaeche({
   // Bestaetigung noch nicht tippen.
   const [laeuft, setLaeuft] = useState(false);
   const suchfeld = useRef<HTMLInputElement>(null);
+  const [kasseOffen, setKasseOffen] = useState(false);
+  const schritt = !gewaehlt ? "wer" : kasseOffen ? "kasse" : "was";
+  const getraenkeTitel = useRef<HTMLHeadingElement>(null);
+  const kassenTitel = useRef<HTMLHeadingElement>(null);
+
+  // Erst nach dem Einblenden fokussieren. Am großen Schirm bleibt der
+  // Fokus beim gewählten Namen, damit man dort weiter suchen kann.
+  useEffect(() => {
+    const schmal = window.matchMedia("(width < 1024px)");
+    const ziel = schritt === "wer" ? suchfeld : schritt === "was" ? getraenkeTitel : kassenTitel;
+    if (schritt === "wer" || schmal.matches) ziel.current?.focus();
+
+    // Beim Drehen nur dann nachführen, wenn das bisherige Ziel verschwindet.
+    function fokusPruefen() {
+      const aktiv = document.activeElement;
+      if (aktiv === document.body || !aktiv?.getClientRects().length) ziel.current?.focus();
+    }
+    schmal.addEventListener("change", fokusPruefen);
+    return () => schmal.removeEventListener("change", fokusPruefen);
+  }, [schritt]);
+
   const druck = useRef<{ id: string; timer: ReturnType<typeof setTimeout>; lang: boolean } | null>(null);
   /** Laeuft, solange nach einer Buchung die Bestaetigung steht. */
   const bestaetigung = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -95,7 +113,7 @@ export function KioskOberflaeche({
   useEffect(() => setZuletzt(leseZuletzt()), []);
   useEffect(() => () => bestaetigungAus(), []);
 
-  // Passen nicht alle Kacheln auf den Schirm, zeigt ein Hinweis unten, wie
+  // Passen nicht alle Kacheln auf den Schirm, zeigt der Kopf, wie
   // viele noch darunter liegen - ein Scrollbereich allein faellt am Tresen
   // niemandem auf.
   const kacheln = useRef<HTMLUListElement>(null);
@@ -145,6 +163,7 @@ export function KioskOberflaeche({
 
   function vonVorn() {
     bestaetigungAus();
+    setKasseOffen(false);
     setGewaehlt(null);
     setKorb({});
     setSuche("");
@@ -156,6 +175,7 @@ export function KioskOberflaeche({
   function waehle(m: Mitglied) {
     if (laeuft) return;
     bestaetigungAus();
+    setKasseOffen(false);
     setGewaehlt(m);
     setMeldung(null);
   }
@@ -164,6 +184,7 @@ export function KioskOberflaeche({
     if (laeuft) return;
     bestaetigungAus();
     setMeldung(null);
+    setKasseOffen(false);
     setKorb((k) => changeBasket(k, id, um));
   }
 
@@ -188,6 +209,7 @@ export function KioskOberflaeche({
 
   function eintragen() {
     if (!gewaehlt || positionen.length === 0) return;
+    setKasseOffen(true);
     const fuer = gewaehlt;
     setLaeuft(true);
     void (async () => {
@@ -227,15 +249,17 @@ export function KioskOberflaeche({
   }
 
   return (
-    <div className="kiosk">
+    <div className="kiosk neu" data-schritt={schritt}>
       <header className="kiosk-kopf">
         <div>
-          <Image src={logo} alt="TC Muckensturm" height={36} priority className="logo-hell" />
-          <Image src={logoWeiss} alt="TC Muckensturm" height={36} priority className="logo-dunkel" />
+          <span className="kiosk-logo">
+            <Image src={logo} alt="TC Muckensturm" height={36} priority className="logo-hell" />
+            <Image src={logoWeiss} alt="TC Muckensturm" height={36} priority className="logo-dunkel" />
+          </span>
           <span className="trenner" aria-hidden="true" />
           <h1>Getränke an der Theke</h1>
         </div>
-        <button type="button" className="kiosk-knopf" onClick={vonVorn}>
+        <button type="button" className="kiosk-knopf" disabled={laeuft} onClick={vonVorn}>
           Von vorn
         </button>
       </header>
@@ -313,7 +337,28 @@ export function KioskOberflaeche({
         </section>
 
         <section className="kiosk-was" aria-labelledby="k2">
-          <h2 id="k2"><span className="schritt">2</span>Was?</h2>
+          {gewaehlt && (
+            <button type="button" className="kiosk-knopf kiosk-mobil person-wechseln" onClick={() => setGewaehlt(null)}>
+              <strong>{gewaehlt.vorname} {gewaehlt.nachname}</strong>
+              <span>Person ändern</span>
+            </button>
+          )}
+          <div className="kiosk-artikelkopf">
+            <h2 id="k2" ref={getraenkeTitel} tabIndex={-1}><span className="schritt">2</span>Was?</h2>
+            {weitere > 0 && (
+              <div className="kiosk-mehr">
+                <button
+                  type="button"
+                  onClick={() => kacheln.current?.scrollBy({ top: kacheln.current.clientHeight * 0.8, behavior: "smooth" })}
+                >
+                  <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                    <path d="M6 9.5l6 6 6-6" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+                  </svg>
+                  {weitere === 1 ? "1 weiterer" : `${weitere} weitere`}
+                </button>
+              </div>
+            )}
+          </div>
           <div className="kiosk-kachelrahmen">
             <ul
               ref={kacheln}
@@ -329,6 +374,7 @@ export function KioskOberflaeche({
                       className="kachel-knopf"
                       disabled={laeuft || menge >= MAX_DRINK_QUANTITY}
                       onPointerDown={() => druckAn(a.id)}
+                      onPointerCancel={druckAus}
                       onPointerUp={druckAus}
                       onPointerLeave={druckAus}
                       onContextMenu={(e) => e.preventDefault()}
@@ -372,24 +418,15 @@ export function KioskOberflaeche({
                 );
               })}
             </ul>
-            {weitere > 0 && (
-              <div className="kiosk-mehr">
-                <button
-                  type="button"
-                  onClick={() => kacheln.current?.scrollBy({ top: kacheln.current.clientHeight * 0.8, behavior: "smooth" })}
-                >
-                  <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                    <path d="M6 9.5l6 6 6-6" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
-                  </svg>
-                  {weitere === 1 ? "1 weiterer" : `${weitere} weitere`}
-                </button>
-              </div>
-            )}
           </div>
+          <button type="button" className="knopf haupt kiosk-mobil kiosk-los"
+            disabled={laeuft || positionen.length === 0} onClick={() => setKasseOffen(true)}>
+            Zur Kasse · {formatCents(summe)}
+          </button>
         </section>
 
         <section className="kiosk-eintragen" aria-labelledby="k3">
-          <h2 id="k3"><span className="schritt">3</span>Eintragen</h2>
+          <h2 id="k3" ref={kassenTitel} tabIndex={-1}><span className="schritt">3</span>Eintragen</h2>
 
           {meldung?.ok ? (
             <div className="kiosk-fertig hinweis erfolg" role="status">
@@ -401,7 +438,7 @@ export function KioskOberflaeche({
           ) : (
             <>
               <div className="fuer">für</div>
-              <div className="wer">{gewaehlt ? `${gewaehlt.vorname} ${gewaehlt.nachname}` : "Noch niemand gewählt"}</div>
+              <div className={gewaehlt ? "wer" : "wer unbesetzt"}>{gewaehlt ? `${gewaehlt.vorname} ${gewaehlt.nachname}` : "Noch niemand gewählt"}</div>
 
               {positionen.length === 0 ? (
                 <p className="leer-klein">Getränke antippen – jedes Tippen zählt eins dazu.</p>
@@ -415,6 +452,9 @@ export function KioskOberflaeche({
                   ))}
                 </ul>
               )}
+              <button type="button" className="kiosk-knopf kiosk-mobil" disabled={laeuft} onClick={() => setKasseOffen(false)}>
+                Getränke ändern
+              </button>
               <div className="zusammen">
                 <span>Zusammen</span>
                 <b className="tnum">{formatCents(summe)}</b>

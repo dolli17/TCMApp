@@ -10,8 +10,7 @@
    Kiosk-Regeln aus globals.css. Alles hängt an .kiosk; die Farben kommen aus
    den Tokens und folgen dem Schema des Tablets.
 
-   Getippt wird mit dem Finger: jedes Ziel ist mindestens 44 hoch (Zeile in
-   iOS), Namen und Knöpfe 48 bis 64.
+   Getippt wird mit dem Finger: jedes Ziel ist mindestens 52 hoch.
    =========================================================================== */
 
 .kiosk {
@@ -118,21 +117,21 @@
 /* --- 2 Was? ---------------------------------------------------------------- */
 .kiosk-was { min-height: 0; display: flex; flex-direction: column; gap: 14px; padding-top: 22px; }
 /* Alle Artikel auf einen Blick: die Zeilen teilen sich die Höhe (--zeilen
-   setzt die Oberfläche, mindestens drei). Erst unter 112 px Zeilenhöhe wird
-   gescrollt, dann zeigt .kiosk-mehr, wie viele darunter liegen. 112, damit
-   der Stepper unten (10 + 44) unter der Mitte der Kachel bleibt: wer mitten
+   setzt die Oberfläche, mindestens drei). Erst unter 128 px Zeilenhöhe wird
+   gescrollt, dann zeigt .kiosk-mehr, wie viele darunter liegen. 128, damit
+   der Stepper unten (10 + 52) unter der Mitte der Kachel bleibt: wer mitten
    auf eine gewählte Kachel tippt, zählt eins dazu und trifft nie das Minus. */
 .kiosk-kachelrahmen { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .kiosk-kacheln {
   --luecke: 12px;
   flex: 1; min-height: 0; list-style: none; margin: 0; padding: 0; overflow-y: auto;
   display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--luecke);
-  grid-auto-rows: minmax(max(112px, calc((100% - (var(--zeilen) - 1) * var(--luecke)) / var(--zeilen))), auto);
+  grid-auto-rows: minmax(max(128px, calc((100% - (var(--zeilen) - 1) * var(--luecke)) / var(--zeilen))), auto);
 }
 .kiosk-kacheln li { position: relative; min-width: 0; }
 /* Kachel: Fläche in surf ohne Rand und Schatten, Radius der Gruppe. */
 .kiosk-kacheln .kachel-knopf {
-  width: 100%; height: 100%; min-width: 0; min-height: 112px; cursor: pointer; touch-action: manipulation;
+  width: 100%; height: 100%; min-width: 0; min-height: 128px; cursor: pointer; touch-action: manipulation;
   display: flex; flex-direction: column; justify-content: space-between; gap: 4px;
   padding: 14px 18px 16px; border: 0; border-radius: var(--radius-gruppe);
   background: var(--surf); color: var(--ink); text-align: left;
@@ -159,20 +158,20 @@
    den Kachel-Knopf durch. */
 .kiosk-plus {
   position: absolute; right: 12px; bottom: 10px; pointer-events: none;
-  width: 44px; height: 44px; border-radius: 22px;
+  width: 52px; height: 52px; border-radius: var(--radius-knopf);
   display: inline-flex; align-items: center; justify-content: center;
   background: var(--blue); color: var(--on-brand);
 }
 .kiosk-plus svg { width: 22px; height: 22px; }
 .kiosk-stepper {
   position: absolute; right: 12px; bottom: 10px; pointer-events: none;
-  height: 44px; padding: 0 2px; border-radius: 22px;
+  height: 52px; padding: 0 2px; border-radius: var(--radius-knopf);
   display: inline-flex; align-items: center; gap: 2px;
   background: var(--blue-soft); color: var(--blue-ink);
 }
 .kiosk-stepper .weniger {
   pointer-events: auto; cursor: pointer;
-  width: 44px; height: 44px; border-radius: 22px; border: 0; padding: 0;
+  width: 52px; height: 52px; border-radius: var(--radius-knopf); border: 0; padding: 0;
   display: inline-flex; align-items: center; justify-content: center;
   background: transparent; color: inherit;
 }
@@ -187,13 +186,8 @@
   font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums;
 }
 
-.kiosk-mehr {
-  position: absolute; left: 0; right: 0; bottom: 0; padding: 40px 0 6px; pointer-events: none;
-  display: flex; justify-content: center;
-  background: linear-gradient(to bottom, transparent, var(--gruppen-grund) 70%);
-}
 .kiosk-mehr button {
-  pointer-events: auto; min-height: 48px; padding: 0 20px; border-radius: var(--radius-knopf); cursor: pointer;
+  min-height: 52px; padding: 0 20px; border-radius: var(--radius-knopf); cursor: pointer;
   display: inline-flex; align-items: center; gap: 8px;
   border: 0; background: var(--blue-soft); color: var(--blue-ink);
   font-size: var(--font-size-rolle-wichtige-zeile); font-weight: var(--font-weight-rolle-wichtige-zeile);
@@ -265,6 +259,7 @@
    =========================================================================== */
 .kiosk { font-family: var(--font-text); gap: 18px; }
 .kiosk-kopf h1 { font-family: var(--font-display); font-size: 30px; font-weight: 700; letter-spacing: -.02em; }
+.kiosk-logo { display: flex; }
 .kiosk-kopf img { height: 34px; }
 .kiosk-knopf { min-height: 52px; padding: 0 20px; border: 1px solid var(--line); border-radius: 999px; background: var(--surf); color: var(--ink); font-size: 15px; font-weight: 600; }
 .kiosk-knopf:hover { background: var(--chip); }
@@ -279,25 +274,25 @@
 .kiosk-treffer button { min-height: 60px; }
 .kiosk-treffer .name { font-size: 17px; }
 .kiosk-treffer .avatar { width: 40px; height: 40px; font-family: var(--font-text); font-size: 14px; }
-.kiosk-zuletzt button { height: 44px; border: 1px solid var(--line); font-size: 15px; }
+.kiosk-zuletzt button { height: auto; min-height: 52px; border: 1px solid var(--line); font-size: 15px; }
 .kiosk-zuletzt button[aria-pressed="true"] { border-color: var(--blue); }
 .kiosk-kacheln .kachel-knopf {
-  justify-content: flex-start; gap: 2px; padding: 14px 16px 64px;
+  justify-content: flex-start; gap: 2px; padding: var(--space-l) var(--space-m) 72px;
   border: 1px solid var(--line); border-radius: 20px; background: var(--surf);
   transition: border-color .15s ease, box-shadow .15s ease;
 }
 .kiosk-kacheln .kachel-knopf:hover:not(:disabled) { border-color: var(--rahmen); }
 .kiosk-kacheln li.an .kachel-knopf { border-color: var(--blue); box-shadow: inset 0 0 0 1px var(--blue); background: color-mix(in srgb, var(--blue-soft) 45%, var(--surf)); }
 .kiosk-kacheln .name { font-size: 17px; line-height: 1.25; overflow-wrap: break-word; hyphens: manual; padding-right: 0; }
-.kiosk-kacheln .preis { position: absolute; left: 17px; bottom: 21px; font-size: 15px; font-weight: 500; color: var(--ink-2); pointer-events: none; }
+.kiosk-kacheln .preis { position: absolute; left: 17px; bottom: 25px; font-size: 15px; font-weight: 500; color: var(--ink-2); pointer-events: none; }
 .kiosk-plus, .kiosk-stepper { bottom: 10px; right: 10px; }
 .kiosk-stepper { background: var(--blue); color: var(--on-brand); }
 .kiosk-stepper .zahl { color: var(--on-brand); font-size: 19px; }
 .kiosk-stepper .weniger:hover { background: color-mix(in srgb, var(--surf) 18%, transparent); }
 /* Mit Stepper rückt der Preis nach oben, damit die Kapsel ihn nicht verdeckt. */
-.kiosk-kacheln li:has(.kiosk-stepper) .preis { bottom: 60px; }
-.kiosk-kacheln li:has(.kiosk-stepper) .kachel-knopf { padding-bottom: 84px; }
-.kiosk-mehr button { border: 1px solid var(--line); background: var(--surf); color: var(--ink); box-shadow: 0 8px 24px -12px rgba(13, 27, 39, .3); }
+.kiosk-kacheln li:has(.kiosk-stepper) .preis { bottom: 66px; }
+.kiosk-kacheln li:has(.kiosk-stepper) .kachel-knopf { padding-bottom: 92px; }
+.kiosk-mehr button { border: 1px solid var(--line); background: var(--surf); color: var(--ink); box-shadow: none; }
 .kiosk-eintragen { border: 1px solid var(--line); border-radius: 24px; box-shadow: 0 1px 2px rgba(13, 27, 39, .04); }
 .kiosk-eintragen .wer { font-family: var(--font-display); font-size: 22px; font-weight: 700; }
 .kiosk-eintragen .posten li { border-top-color: var(--line); font-size: 15px; }
@@ -306,3 +301,58 @@
 .kiosk .kiosk-los { font-family: var(--font-text); font-size: 16px; font-weight: 600; border-radius: 999px; }
 /* Ohne Farbübergang: wird der Knopf frei, steht sofort Weiß auf Blau (sonst kurz Weiß auf Grau). */
 .kiosk .kiosk-los { transition: transform .15s ease; }
+
+/* Der Hinweis hat seinen eigenen Platz. Seine Höhe bleibt auch am Listenende
+   reserviert, damit sich die Anzahl beim Ein- und Ausblenden nicht ändert. */
+.kiosk-artikelkopf {
+  display: flex; align-items: center; justify-content: space-between;
+  min-height: 52px; gap: var(--space-s);
+}
+.kiosk-kacheln .kachel-knopf:focus-visible { outline-offset: -4px; }
+.kiosk-eintragen .wer:not(.unbesetzt), .kiosk-eintragen .zusammen b { color: var(--blue-ink); }
+.kiosk-eintragen .wer:not(.unbesetzt) {
+  background: var(--blue-soft); padding: var(--space-m); border-radius: var(--radius-klein);
+}
+.kiosk :is(.wer, .name, .posten, button) { overflow-wrap: anywhere; }
+.kiosk-eintragen .posten b { white-space: nowrap; }
+.kiosk-spalten { grid-template-rows: minmax(0, 1fr); }
+.kiosk-spalten > section { min-width: 0; overflow-y: auto; }
+.kiosk-eintragen > *, .kiosk-wer > * { flex-shrink: 0; }
+.kiosk-eintragen .posten, .kiosk-wer .kiosk-treffer { flex-shrink: 1; min-height: 64px; }
+.kiosk-was .kiosk-kachelrahmen { min-height: 136px; }
+.kiosk-was > button { flex-shrink: 0; }
+@media (width >= 1024px) {
+  .kiosk .kiosk-mobil { display: none; }
+}
+
+/* Dieselben drei Bereiche einzeln, mit dem Betrag am Weg zur Kasse. */
+@media (width < 1024px) {
+  .kiosk { padding: var(--space-m); gap: var(--space-s); }
+  .kiosk-kopf, .kiosk-spalten { width: 100%; max-width: 720px; margin-inline: auto; }
+  .kiosk-kopf { gap: var(--space-s); }
+  .kiosk-kopf h1 { font-size: var(--font-size-rolle-summe); }
+  .kiosk-kopf .kiosk-knopf { padding-inline: var(--space-m); flex: none; }
+  .kiosk-spalten { display: flex; flex-direction: column; gap: var(--space-s); overflow-y: auto; }
+  .kiosk-spalten > section { flex: 1; gap: var(--space-s); padding: var(--space-xs); }
+  .kiosk-spalten .kiosk-eintragen { padding: var(--space-gruppen-rand); }
+  .kiosk:not([data-schritt="wer"]) .kiosk-wer,
+  .kiosk:not([data-schritt="was"]) .kiosk-was,
+  .kiosk:not([data-schritt="kasse"]) .kiosk-eintragen:not(:has(.kiosk-fertig)) { display: none; }
+  .kiosk-spalten .kiosk-eintragen:has(.kiosk-fertig) { order: -1; flex: none; }
+  .kiosk-eintragen:has(.kiosk-fertig) h2, .kiosk .kiosk-fertig svg { display: none; }
+  .kiosk .kiosk-fertig { padding: 0; }
+  .kiosk-wer { min-height: 180px; }
+  .kiosk-was .person-wechseln {
+    display: flex; align-items: center; justify-content: space-between; gap: var(--space-s);
+    background: var(--blue-soft); color: var(--blue-ink); border-color: transparent;
+    padding-inline: var(--space-m); text-align: left;
+  }
+  .person-wechseln span { flex: none; }
+  .kiosk-mehr button { padding-inline: var(--space-m); }
+}
+@media (width < 600px) {
+  .kiosk .kiosk-kopf :is(.kiosk-logo, .trenner) { display: none; }
+}
+@media (width < 364px) {
+  .kiosk-kacheln { grid-template-columns: minmax(0, 1fr); grid-auto-rows: minmax(128px, auto); }
+}

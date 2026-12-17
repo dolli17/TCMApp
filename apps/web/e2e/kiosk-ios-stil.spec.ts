@@ -44,6 +44,47 @@ test.describe("Kiosk im neuen Design (TCM-45)", () => {
   test.skip(!NUTZER.kiosk || !PASSWORT, "Testkonten fehlen in .env.local");
   test.use({ viewport: { width: 1180, height: 820 }, hasTouch: true });
 
+  test("Schmale Kasse bleibt beim Drehen erreichbar und behält den Korb", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 480 });
+    await kioskOeffnen(page);
+    const suche = page.getByPlaceholder("Name eingeben…");
+    await suche.fill("Aufschlag");
+    await page.locator(".kiosk-treffer button").filter({ hasText: "Anna" }).click();
+    await expect(page.locator("#k2")).toBeFocused();
+    const mehr = page.locator(".kiosk-mehr button");
+    await expect(mehr).toBeVisible();
+    const hinweis = (await mehr.boundingBox())!;
+    expect(hinweis.height).toBeGreaterThanOrEqual(52);
+    expect(hinweis.y + hinweis.height).toBeLessThanOrEqual((await page.locator(".kiosk-kacheln").boundingBox())!.y);
+    await page.locator(".kachel-knopf").first().click();
+    const kasse = page.getByRole("button", { name: /Zur Kasse/ });
+    await expect(kasse).toBeInViewport({ ratio: 1 });
+    await kasse.click();
+    await expect(page.locator("#k3")).toBeFocused();
+    const los = page.getByRole("button", { name: "Für Anna eintragen" });
+    for (const width of [320, 390, 768, 820, 1024, 390]) {
+      await page.setViewportSize({ width, height: 360 });
+      if (width === 1024) {
+        await expect(suche).toBeVisible();
+        await expect(page.locator(".kiosk-was")).toBeVisible();
+      }
+      await expect(los).toBeEnabled();
+      await los.scrollIntoViewIfNeeded();
+      await expect(los).toBeInViewport({ ratio: 1 });
+      await expect(page.locator(".posten li")).toContainText("× 1");
+      expect(await page.locator(".kiosk").evaluate(e => e.scrollWidth <= e.clientWidth)).toBe(true);
+    }
+    await page.getByRole("button", { name: "Getränke ändern" }).click();
+    await page.getByRole("button", { name: /Person ändern/ }).click();
+    await expect(suche).toBeFocused();
+    await page.locator(".kiosk-treffer button").filter({ hasText: "Anna" }).click();
+    await expect(page.locator(".kiosk-stepper .zahl")).toHaveText("1");
+    await page.getByRole("button", { name: "Von vorn" }).click();
+    await expect(suche).toBeFocused();
+    await expect(suche).toHaveValue("");
+    await expect(page.locator(".kiosk-stepper")).toHaveCount(0);
+  });
+
   test("hell wie die übrigen Seiten, Kasse als Karte", async ({ page }) => {
     await page.emulateMedia({ colorScheme: "light" });
     await kioskOeffnen(page);
@@ -85,7 +126,7 @@ test.describe("Kiosk im neuen Design (TCM-45)", () => {
     const vonVorn = page.getByRole("button", { name: "Von vorn" });
     await expect(vonVorn).toHaveCSS("background-color", await token(page, "--surf"));
     await expect(vonVorn).toHaveCSS("border-top-width", "1px");
-    expect((await vonVorn.boundingBox())!.height).toBeGreaterThanOrEqual(48);
+    expect((await vonVorn.boundingBox())!.height).toBeGreaterThanOrEqual(52);
   });
 
   test("Suche als Kasten, Treffer als Karte, gewählt in blue", async ({ page }) => {
@@ -100,9 +141,9 @@ test.describe("Kiosk im neuen Design (TCM-45)", () => {
     const zeilen = liste.locator("button");
     await expect(zeilen.first()).toBeVisible();
     await istKarte(page, liste);
-    // Zeilen ohne eigenen Rand und mindestens 48 hoch (Finger)
+    // Zeilen ohne eigenen Rand und mindestens 52 hoch (Finger)
     await expect(zeilen.first()).toHaveCSS("border-top-width", "0px");
-    expect((await zeilen.first().boundingBox())!.height).toBeGreaterThanOrEqual(48);
+    expect((await zeilen.first().boundingBox())!.height).toBeGreaterThanOrEqual(52);
     // Trennlinie ab dem Namen, nicht über die volle Breite
     if ((await zeilen.count()) > 1) {
       const einzug = await zeilen.nth(1).evaluate((e) => getComputedStyle(e, "::before").left);
@@ -144,8 +185,8 @@ test.describe("Kiosk im neuen Design (TCM-45)", () => {
     await expect(kapsel.locator(".zahl")).toHaveText("2");
     const weniger = eintrag.getByRole("button", { name: /eins weniger/ });
     const box = (await weniger.boundingBox())!;
-    expect(box.height).toBeGreaterThanOrEqual(44);
-    expect(box.width).toBeGreaterThanOrEqual(44);
+    expect(box.height).toBeGreaterThanOrEqual(52);
+    expect(box.width).toBeGreaterThanOrEqual(52);
     // Das Minus liegt unter der Mitte der Kachel: ein Tipp mitten auf eine
     // gewählte Kachel zählt dazu und nimmt nie weg.
     const flaeche = (await kachel.boundingBox())!;
