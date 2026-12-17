@@ -3,6 +3,7 @@
 import { useState, useTransition, type FormEvent } from "react";
 import { formatCents, stundenText, type Database } from "@tcm/core";
 import { jahrAbrechnen, sollStundenSetzen, stundenEintragen, stundenEntfernen } from "@/app/admin/arbeitsdienst/aktionen";
+import { KapselFeld } from "./KapselFeld";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
 import { Rueckmeldung } from "@/components/Rueckmeldung";
 import { dienstName } from "@/lib/arbeitsdienst";
@@ -91,7 +92,7 @@ export function DienstMitglied({ zeile, vorname, eintraege, jahr }: {
           <div className="zwei">
             <label className="dienst-feld">
               <span>Tag</span>
-              <input type="date" aria-label="Am" max={heute} value={amTag} onChange={(e) => setAmTag(e.target.value)} />
+              <KapselFeld type="date" aria-label="Am" max={heute} value={amTag} onChange={(e) => setAmTag(e.target.value)} />
             </label>
             <label className="dienst-feld">
               <span>Stunden</span>

@@ -1,11 +1,12 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, useTransition, type FormEvent } from "react";
+import { useEffect, useRef, useState, useTransition, type FormEvent } from "react";
 import { berlinDay, formatCents, type Database } from "@tcm/core";
 import { antragAusKontoStellen, antragEinreichen } from "@/app/antrag/aktionen";
 import { KapselFeld } from "@/components/KapselFeld";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
+import { Leerzustand } from "@/components/Leerzustand";
 import { Rueckmeldung } from "@/components/Rueckmeldung";
 
 /** Eine Beitragsart zur Wahl (antrag_optionen, auch ohne Anmeldung lesbar). */
@@ -317,36 +318,64 @@ export function AntragAusKonto({ selbstWaehlbar, kinder }: { selbstWaehlbar: boo
     setNeue(neue.map((k, j) => (j === i ? { ...k, [feld]: wert } : k)));
   }
 
+  const vorher = useRef(neue.length);
+  const vorname = useRef<HTMLInputElement>(null);
+  const hinzufuegen = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (neue.length > vorher.current) vorname.current?.focus();
+    if (neue.length < vorher.current) hinzufuegen.current?.focus();
+    vorher.current = neue.length;
+  }, [neue.length]);
+
+  const auswahl = selbstWaehlbar || kinder.length > 0;
+  function kindHinzufuegen() {
+    setMeldung(null);
+    setNeue([...neue, LEERES_KIND]);
+  }
+
+  if (!auswahl && neue.length === 0) {
+    return (
+      <Leerzustand
+        text="Du bist bereits Mitglied. Hier kannst du die Mitgliedschaft für dein Kind beantragen."
+        knopf={<button type="button" className="knopf haupt" ref={hinzufuegen} onClick={kindHinzufuegen}>Kind hinzufügen</button>}
+      />
+    );
+  }
+
   return (
     <form className="kasten-felder antrag-formular" onSubmit={absenden}>
-      <h2 className="gruppen-kopf">Wer wird Mitglied?</h2>
-      <div className="formraster">
-        {selbstWaehlbar && (
-          <label className="schalter">
-            <input type="checkbox" role="switch" className="schalter-feld" checked={ich} onChange={(e) => setIch(e.target.checked)} />
-            <span>Ich werde Mitglied</span>
-          </label>
-        )}
-        {kinder.map((k) => (
-          <label key={k.id} className="schalter">
-            <input
-              type="checkbox"
-              role="switch"
-              className="schalter-feld"
-              checked={gewaehlt.includes(k.id)}
-              onChange={(e) => setGewaehlt(e.target.checked ? [...gewaehlt, k.id] : gewaehlt.filter((g) => g !== k.id))}
-            />
-            <span>{`${k.vorname} ${k.nachname}`.trim()}</span>
-          </label>
-        ))}
-      </div>
+      {auswahl && (
+        <>
+          <h2 className="gruppen-kopf">Wer wird Mitglied?</h2>
+          <div className="formraster">
+            {selbstWaehlbar && (
+              <label className="schalter">
+                <input type="checkbox" role="switch" className="schalter-feld" checked={ich} onChange={(e) => setIch(e.target.checked)} />
+                <span>Ich werde Mitglied</span>
+              </label>
+            )}
+            {kinder.map((k) => (
+              <label key={k.id} className="schalter">
+                <input
+                  type="checkbox"
+                  role="switch"
+                  className="schalter-feld"
+                  checked={gewaehlt.includes(k.id)}
+                  onChange={(e) => setGewaehlt(e.target.checked ? [...gewaehlt, k.id] : gewaehlt.filter((g) => g !== k.id))}
+                />
+                <span>{`${k.vorname} ${k.nachname}`.trim()}</span>
+              </label>
+            ))}
+          </div>
+        </>
+      )}
 
       {neue.map((k, i) => (
         <fieldset key={i} className="formraster">
-          <legend className="gruppen-kopf">Weiteres Kind</legend>
+          <legend className="gruppen-kopf">Kind {i + 1}</legend>
           <label className="halb">
             <span>Vorname</span>
-            <input required value={k.vorname} onChange={(e) => kindAendern(i, "vorname", e.target.value)} />
+            <input ref={i === neue.length - 1 ? vorname : undefined} required value={k.vorname} onChange={(e) => kindAendern(i, "vorname", e.target.value)} />
           </label>
           <label className="halb">
             <span>Nachname</span>
@@ -373,8 +402,8 @@ export function AntragAusKonto({ selbstWaehlbar, kinder }: { selbstWaehlbar: boo
         </fieldset>
       ))}
 
-      <button type="button" className="knopf leise" onClick={() => setNeue([...neue, LEERES_KIND])}>
-        Weiteres Kind hinzufügen
+      <button type="button" className="knopf leise" ref={hinzufuegen} onClick={kindHinzufuegen}>
+        {kinder.length + neue.length > 0 ? "Weiteres Kind hinzufügen" : "Kind hinzufügen"}
       </button>
 
       <div className="formraster">

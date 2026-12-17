@@ -31,17 +31,15 @@ export default async function AntragSeite() {
   if (!angemeldet?.ich.person) {
     const { data } = await supabase.rpc("antrag_optionen");
     return (
-      <AnmeldeBuehne titel="Mitglied werden." unterzeile="Acht Sandplätze, rund 300 Mitglieder und ein Platz für dich." breit karte>
-          <p className="antrag-einleitung">
-            Fülle den Antrag aus – der Vorstand meldet sich bei dir. Es ist noch nichts verbindlich.
-            Alle Angaben brauchen wir, außer denen mit „freiwillig“.
-          </p>
-
-          <Antragsformular optionen={data ?? []} />
-
-          <p className="anmelde-fusszeile">
-            Schon Mitglied? <Link href="/login">Hier geht es zur Anmeldung.</Link>
-          </p>
+      <AnmeldeBuehne titel="Mitglied werden." unterzeile="Dein Antrag ist unverbindlich." breit karte>
+        <p className="anmelde-fusszeile">
+          Schon ein Konto? <Link href="/login?weiter=/antrag">Im Konto beantragen</Link>
+        </p>
+        <p className="antrag-einleitung">
+          Bitte fülle alle Felder ohne den Zusatz „freiwillig“ aus. Nach dem Absenden bestätigst du
+          deine E-Mail-Adresse. Dann prüft der Vorstand deinen Antrag und meldet sich bei dir.
+        </p>
+        <Antragsformular optionen={data ?? []} />
       </AnmeldeBuehne>
     );
   }
@@ -56,7 +54,7 @@ export default async function AntragSeite() {
     .map((p) => ({ id: p.id, vorname: p.vorname, nachname: p.nachname }));
 
   return (
-    <div className="konto neu konto-unterseite">
+    <div className="konto neu konto-unterseite antrag-konto">
       <header className="unterseite-kopf">
         <h1 className="pagetitle">Mitglied werden</h1>
         <p className="unterzeile">Der Vorstand entscheidet über den Antrag und meldet sich bei dir.</p>

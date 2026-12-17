@@ -110,6 +110,7 @@ export function AntragsAkte({ filter, antraege, akte, beitragsarten, alleArten }
       </ul>
 
       <AntragsInhalt
+        key={akte.antrag.id}
         akte={akte}
         nummer={index + 1}
         gesamt={antraege.length}

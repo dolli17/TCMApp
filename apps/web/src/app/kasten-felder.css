@@ -7,6 +7,11 @@
    tragen. Ersetzt dort die Gruppe mit Zeilen aus dem iOS-Stil.
    =========================================================================== */
 
+/* Die Trennlinien von .gruppe und .liste-gruppe setzen ihre Zeilen auf
+   position: relative. Modale Blätter bleiben auch dort am Bildschirm verankert. */
+dialog:is(.fenster, .rueckfrage-blatt):modal { position: fixed; inset: 0; }
+:is(.gruppe, .liste-gruppe) > dialog:modal::before { content: none; }
+
 /* --- Kopf des Blatts: Titel groß links, rundes ✕ rechts ------------------- */
 dialog.fenster.blatt-neu .blatt-kopf-neu { display: block; padding: 0 0 18px; background: none; border: 0; }
 dialog.fenster.blatt-neu .blatt-kopf-titelzeile { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }

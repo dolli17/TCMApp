@@ -33,7 +33,7 @@ export function OnboardingWartet() {
   }
 
   return (
-    <div className="onboarding-seite onboarding-wartet">
+    <div className="onboarding-seite neu onboarding-wartet">
       <header className="onboarding-leiste">
         <span className="onboarding-leiste-platz" aria-hidden="true" />
         <AbmeldeKnopf alsText />

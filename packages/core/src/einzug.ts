@@ -63,6 +63,21 @@ export interface EinzugZeile {
   rueckgaben: number;
 }
 
+export function einzugLaeuft(einzug: EinzugZeile): boolean {
+  return ["entwurf", "datei_erzeugt", "eingereicht"].includes(einzug.stand);
+}
+
+/** Offene Entwürfe und Bankdateien bleiben auch nach dem Termin sichtbar. Bei Gleichstand zählt die RPC-Reihenfolge. */
+export function naechsterEinzug(einzuege: readonly EinzugZeile[], heute: string): EinzugZeile | null {
+  let naechster: EinzugZeile | null = null;
+  for (const einzug of einzuege) {
+    if (!einzugLaeuft(einzug) || einzug.anzahl <= 0) continue;
+    if (einzug.stand === "eingereicht" && einzug.einzugstag < heute) continue;
+    if (!naechster || einzug.einzugstag < naechster.einzugstag) naechster = einzug;
+  }
+  return naechster;
+}
+
 /** Antwort von einzuege_uebersicht(). */
 export function einzuegeUebersichtLesen(json: unknown): EinzugZeile[] {
   return objektListe(json, (o) => ({

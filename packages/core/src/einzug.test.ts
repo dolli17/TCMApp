@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
   einzugAktionen, einzugDateiDatenLesen, einzugDateiLesen, einzuegeUebersichtLesen, einzugLesen, einzugStand,
-  isoPlusTage, zeitraumText, type EinzugStandInput,
+  isoPlusTage, naechsterEinzug, zeitraumText, type EinzugStandInput,
 } from "./einzug";
 import { buildPain008, dateiSummen } from "./sepa/pain008";
 
@@ -36,6 +36,42 @@ describe("Datum und Zeitraum", () => {
     expect(zeitraumText("2026-09")).toBe("September 2026");
     expect(zeitraumText("2027")).toBe("2027");
     expect(zeitraumText(null)).toBeNull();
+  });
+});
+
+describe("naechsterEinzug", () => {
+  const [vorlage] = einzuegeUebersichtLesen(beispiel("einzuege_uebersicht"));
+  const dezember = { ...vorlage!, einzugstag: "2026-12-31" };
+  const januar = { ...dezember, id: "a", einzugstag: "2027-01-15", anzahl: 1, summe_cent: 2345 };
+  const gleicherTag = { ...januar, id: "b", summe_cent: 1250 };
+  const einzuege = [januar, gleicherTag, dezember];
+
+  it("zeigt den frühesten anstehenden Einzug mit seiner eigenen Summe und Kennung", () => {
+    expect(naechsterEinzug(einzuege, "2026-12-17")).toBe(dezember);
+    expect(naechsterEinzug(einzuege, "2026-12-31")).toBe(dezember);
+  });
+
+  it("behält am selben Tag die Reihenfolge der Einzugsliste und trennt die Beträge", () => {
+    expect(naechsterEinzug([januar, gleicherTag], "2027-01-01")).toBe(januar);
+  });
+
+  it.each(["entwurf", "datei_erzeugt"])("zeigt einen überfälligen Einzug im Stand %s vor dem nächsten Termin", (stand) => {
+    const offen = { ...dezember, stand };
+    expect(naechsterEinzug([januar, offen], "2027-01-01")).toBe(offen);
+  });
+
+  it("überspringt abgelaufene bereits eingereichte Einzüge", () => {
+    const eingereicht = { ...dezember, stand: "eingereicht" };
+    expect(naechsterEinzug([eingereicht, januar], "2027-01-01")).toBe(januar);
+    expect(naechsterEinzug([eingereicht], "2027-01-01")).toBeNull();
+  });
+
+  it.each(["datei_erzeugt", "eingereicht"])("berücksichtigt %s, überspringt leere und beendete Einzüge", (stand) => {
+    const lauf = { ...januar, stand };
+    expect(naechsterEinzug([
+      { ...dezember, anzahl: 0 }, { ...dezember, stand: "abgebrochen" },
+      { ...dezember, stand: "abgeschlossen" }, lauf,
+    ], "2026-12-17")).toBe(lauf);
   });
 });
 

@@ -82,15 +82,11 @@ export default async function PlaetzeSeite({
             <SerienListe serien={zeigeBeendet ? beendet : laufend} />
           </div>
           {neu && (
-            <aside className="serien-blatt" aria-label="Neue Serie">
-              <header>
-                <h2>Neue Serie</h2>
-                <Link className="blatt-zu" href={`${basis}${zeigeBeendet ? "&stand=beendet" : ""}`} aria-label="Schließen">
-                  <Symbol d="M6 6l12 12M18 6 6 18" />
-                </Link>
-              </header>
-              <SerienFormular plaetze={plaetzeRes.data ?? []} arten={artenRes.data ?? []} />
-            </aside>
+            <SerienFormular
+              zurueck={`${basis}${zeigeBeendet ? "&stand=beendet" : ""}`}
+              plaetze={plaetzeRes.data ?? []}
+              arten={artenRes.data ?? []}
+            />
           )}
         </div>
       </div>

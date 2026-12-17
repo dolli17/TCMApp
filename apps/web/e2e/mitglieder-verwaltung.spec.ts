@@ -159,10 +159,33 @@ test.describe("Anträge: Spam", () => {
 
     await anmelden(page, NUTZER.admin);
     await page.goto("/admin/mitglieder/antraege");
-    // Board VwAntraege: links die Liste, in der Mitte der Antrag, rechts die Entscheidung.
     const antraege = page.getByRole("list", { name: "Anträge" });
     await antraege.getByRole("link", { name: new RegExp(nachname) }).click();
     await expect(page.getByRole("region", { name: new RegExp(`Antrag von .*${nachname}`) })).toBeVisible();
+
+    // Auch neben der Verwaltungsnavigation bleiben Name, Kontaktdaten und Formular lesbar.
+    for (const width of [1024, 1280, 1600]) {
+      await page.setViewportSize({ width, height: 900 });
+      const masse = await page.locator(".antrag-raster").evaluate((raster) => {
+        const rechteck = (selektor: string) => raster.querySelector(selektor)!.getBoundingClientRect();
+        const akte = rechteck(".antrag-detail");
+        const entscheidung = rechteck(".antrag-entscheidung");
+        return {
+          name: rechteck(".antrag-kopf h2").width,
+          wert: rechteck(".antrag-angaben dd").width,
+          formular: entscheidung.width,
+          rechts: entscheidung.left >= akte.right,
+          darunter: entscheidung.top >= akte.bottom,
+          ueberlauf: raster.scrollWidth - raster.clientWidth,
+        };
+      });
+      expect(masse.name).toBeGreaterThanOrEqual(200);
+      expect(masse.wert).toBeGreaterThanOrEqual(220);
+      expect(masse.formular).toBeGreaterThanOrEqual(300);
+      expect(width === 1600 ? masse.rechts : masse.darunter).toBe(true);
+      expect(masse.ueberlauf).toBeLessThanOrEqual(1);
+    }
+
     await page
       .getByRole("complementary", { name: "Entscheidung" })
       .getByRole("button", { name: "Ganzer Antrag ist Spam" })

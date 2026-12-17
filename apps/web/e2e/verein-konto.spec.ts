@@ -55,6 +55,36 @@ test.describe("Verein und Konto im iOS-Stil (TCM-42)", () => {
     await expect(page).toHaveURL(/\/verein\/arbeitsdienst$/);
   });
 
+  test("Verein am Tablet: Reiter passen, Zeitraum und Eintragen bleiben erreichbar", async ({ page }) => {
+    await anmelden(page, NUTZER.mitglied);
+    for (const breite of [768, 1023]) {
+      await page.setViewportSize({ width: breite, height: 900 });
+      for (const bereich of ["arbeitsdienst", "veranstaltungen", "getraenke"]) {
+        await page.goto(`/verein/${bereich}`);
+        const reiter = page.getByRole("navigation", { name: "Bereich" }).getByRole("link");
+        await expect(reiter).toHaveCount(3);
+        await page.evaluate(() => document.fonts.ready.then(() => undefined));
+        expect(await reiter.evaluateAll((links) => links.every((a) => a.scrollWidth <= a.clientWidth))).toBe(true);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(breite);
+
+        if (bereich === "veranstaltungen") {
+          await page.getByRole("link", { name: "Vergangene Veranstaltungen" }).click();
+          await expect(page).toHaveURL(/vergangen=1/);
+          await page.getByRole("link", { name: "Kommende Veranstaltungen" }).click();
+          await expect(page).toHaveURL(/verein\/veranstaltungen$/);
+        }
+      }
+
+      await page.getByRole("button", { name: /eins mehr/ }).first().click();
+      const eintragen = page.getByRole("button", { name: /^Eintragen/ });
+      await expect(eintragen).toBeInViewport();
+      await expect(eintragen).toBeEnabled();
+      await expect(page.getByText(/Mit \+ sammelst du/)).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(breite);
+      await page.getByRole("button", { name: /eins weniger/ }).first().click();
+    }
+  });
+
   test("Getränke: Dein Monat, Gruppen je Kategorie, Stepper und Korbleiste", async ({ page }) => {
     await anmelden(page, NUTZER.mitglied);
     await page.goto("/verein/getraenke");
@@ -131,6 +161,9 @@ test.describe("Verein und Konto im iOS-Stil (TCM-42)", () => {
       await page.waitForURL(/vergangen=1$/);
       await expect(page.getByText(titel)).toHaveCount(0);
       await expect(page.getByRole("link", { name: "Kommende Veranstaltungen" })).toBeVisible();
+      await page.setViewportSize({ width: 768, height: 900 });
+      await page.goto(`/verein/veranstaltungen/${id}`);
+      await expect(page.locator(".event-titelzeile p")).toBeVisible();
     } finally {
       await admin.rpc("veranstaltung_absagen", { p_id: id! });
     }
