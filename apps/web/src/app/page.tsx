@@ -1,12 +1,13 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import {
-  bookingKicker, buchungsregelnLesen, dayTag, eventDemnaechst, eventFuerText, eventKartenZeit, eventMeineMarke, formatCents,
-  freeCourtsNow, handelbarePersonen, handelnKopf, minutesOf, minutesToTime, partnerFilterAusZeile,
+  bookingKicker, buchungsregelnLesen, dayLabel, eventDemnaechst, eventFuerText, eventKartenZeit, eventMeineMarke, formatCents,
+  freeCourtsNow, handelbarePersonen, handelnKopf, isoPlusTage, minutesOf, minutesToTime, partnerFilterAusZeile,
   partnerFilterText, terminNamen, termineImKreis, timeToMinutes, type MitgliedEvent, type TerminPerson,
 } from "@tcm/core";
 import { handelnAbgelehntBehandeln } from "@/lib/person";
 import { createServerSupabase, ichHolen } from "@/lib/supabase/server";
+import { naechsteLuecke } from "@/lib/freiePlaetze";
 import { TerminLink } from "@/components/TerminLink";
 import { Leerzustand } from "@/components/Leerzustand";
 import { ZeilenPfeil } from "@/components/Gruppe";
@@ -110,19 +111,24 @@ export default async function Start() {
   const zu = timeToMinutes(einstellungen?.closingTime || "21:00");
   const belegung = planRes?.data ?? [];
   const plaetze = plaetzeRes?.data ?? [];
-  const frei = freiFehler
-    ? []
-    : freeCourtsNow({
-        day: heute,
-        courtIds: plaetze.map((p) => p.id),
-        openingMinutes: auf,
-        closingMinutes: zu,
-        slotMinutes: einstellungen?.slotMinutes || 30,
-        durationMinutes: artenRes?.data?.[0]?.dauer_minuten ?? 60,
-        occupied: belegung,
-        leadDays: einstellungen?.leadDays,
-        now: jetzt,
-      });
+  const plan = {
+    day: heute,
+    courtIds: plaetze.map((p) => p.id),
+    openingMinutes: auf,
+    closingMinutes: zu,
+    slotMinutes: einstellungen?.slotMinutes || 30,
+    durationMinutes: artenRes?.data?.[0]?.dauer_minuten ?? 60,
+    occupied: belegung,
+    leadDays: einstellungen?.leadDays,
+    now: jetzt,
+  };
+  const frei = freiFehler ? [] : freeCourtsNow(plan);
+  const spaeter = !freiFehler && !frei.length ? naechsteLuecke(plan) : undefined;
+  const ab = frei[0]?.fromMinute ?? spaeter?.from;
+  const belegungLink = !freiFehler && !frei.length && !spaeter && einstellungen?.leadDays
+    ? { href: `/plan?tag=${isoPlusTage(heute, 1)}`, label: "Morgen ansehen" }
+    : { href: "/plan", label: "Zur Belegung" };
+  const buchenLink = frei.length || spaeter ? "/plan?buchen=jetzt" : belegungLink.href;
 
   const offen = (offenRes?.data ?? []).slice(0, 3);
   // Veranstaltungen: die nächsten zwei des Vereins, dazu jede, zu der jemand
@@ -182,8 +188,6 @@ export default async function Start() {
             ) : !erster ? (
               <div className="termin-leer">
                 <p className="titel">Noch nichts geplant</p>
-                <p>Such dir einen Platz – heute ist noch einiges frei.</p>
-                <Link href="/plan?buchen=jetzt" className="knopf haupt">Platz buchen</Link>
               </div>
             ) : (
               <>
@@ -213,17 +217,11 @@ export default async function Start() {
           {/* --- Die zwei Kacheln ----------------------------------------- */}
           <nav className="home-aktionen" aria-label="Schnellaktionen">
             {/* Das Blatt geht zur nächsten freien Zeit auf, wie in der App (U68) */}
-            <Link href="/plan?buchen=jetzt" className="aktion-kachel">
+            <Link href={buchenLink} className="aktion-kachel">
               <span className="aktion-symbol"><Pfad d="M12 5v14M5 12h14" /></span>
               <span className="aktion-text">
                 <b>Platz buchen</b>
-                <small>
-                  {freiFehler
-                    ? "Zur Belegung"
-                    : frei.length > 0
-                      ? `Jetzt ${frei.length} ${frei.length === 1 ? "Platz" : "Plätze"} frei`
-                      : "Für später buchen"}
-                </small>
+                <small>{ab === undefined ? belegungLink.label : `Heute ab ${minutesToTime(ab)} Uhr`}</small>
               </span>
             </Link>
             <Link href="/verein/getraenke" className="aktion-kachel">
@@ -252,8 +250,13 @@ export default async function Start() {
             </div>
             {freiFehler ? (
               <FehlerZeile text="Die freien Plätze konnten nicht geladen werden." />
+            ) : spaeter ? (
+              <Leerzustand
+                text={`Nächste freie Zeit heute auf ${plaetze.find((p) => p.id === spaeter.courtId)?.name} von ${minutesToTime(spaeter.from)} bis ${minutesToTime(spaeter.until)} Uhr.`}
+                aktion={{ href: `${buchenLink}&platz=${spaeter.courtId}`, label: `Um ${minutesToTime(spaeter.from)} buchen` }}
+              />
             ) : frei.length === 0 ? (
-              <Leerzustand text="Gerade ist kein Platz frei." aktion={{ href: "/plan", label: "Belegung" }} />
+              <Leerzustand text="Heute ist kein Platz mehr frei." aktion={belegungLink} />
             ) : (
               <nav className="frei-reihe" aria-label="Freie Plätze">
                 {freiSichtbar.map((f) => (
@@ -288,21 +291,20 @@ export default async function Start() {
               <ul className="offen-liste">
                 {offen.map((o) => {
                   const zusatz = partnerFilterText(partnerFilterAusZeile(o));
-                  const wer = o.ist_eigene ? "dein Spiel" : (o.bucher_name?.trim() || "Jemand");
+                  const wer = o.ist_eigene ? null : (o.bucher_name?.trim() || "Jemand");
                   const art = o.art_name || "Spiel";
                   return (
                     <li key={o.belegung_id} className="offen-zeile">
-                      <span className="offen-zeit">
-                        <b className="tnum">{uhr(o.beginn)}</b>
-                        <small>{tagKlein(dayTag(o.beginn, jetzt))}</small>
-                      </span>
                       <span className="titel">
+                        <time className="offen-zeit tnum" dateTime={o.beginn}>
+                          {dayLabel(o.beginn, jetzt)} · <span>{uhr(o.beginn)}–{uhr(o.ende)}</span>
+                        </time>
                         <b>{o.frei > 0 ? `${art} · ${o.frei} gesucht` : art}</b>
                         <small>{[o.platz_name, wer].filter(Boolean).join(" · ")}</small>
                         {zusatz && <small className="offen-filter">{zusatz}</small>}
                       </span>
-                      {o.bin_dabei ? (
-                        <span className="dein-marker">Du bist dabei</span>
+                      {o.ist_eigene || o.bin_dabei ? (
+                        <span className="dein-marker">{o.ist_eigene ? "Dein Spiel" : "Du bist dabei"}</span>
                       ) : (
                         <Link href="/plan/spiele" className="knopf zweit klein">Mitspielen</Link>
                       )}
@@ -460,12 +462,6 @@ function FehlerZeile({ text }: { text: string }) {
       <span className="titel">{text}</span>
     </div>
   );
-}
-
-/** Klein unter der Uhrzeit: "heute", "morgen" oder der Wochentag ("Do"). */
-function tagKlein(tag: string): string {
-  if (tag === "HEUTE" || tag === "MORGEN") return tag.toLowerCase();
-  return tag.charAt(0) + tag.slice(1).toLowerCase();
 }
 
 /** Die Mitspieler ohne den, der gebucht hat (meine_buchungen nennt ihn nicht in spieler). */

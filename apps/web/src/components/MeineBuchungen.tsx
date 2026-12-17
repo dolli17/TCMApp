@@ -1,11 +1,11 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { bookingActions, type Database } from "@tcm/core";
+import { bookingActions, dayLabel, type Database } from "@tcm/core";
 import { austragen, stornieren } from "@/app/plan/aktionen";
 import { Leerzustand } from "@/components/Leerzustand";
 import { Rueckfrage } from "./Rueckfrage";
-import { Avatare, DatumKachel, LANGDATUM, UHR, relativerTag } from "./SpielKarteTeile";
+import { Avatare, DatumKachel, LANGDATUM, UHR } from "./SpielKarteTeile";
 import { Rueckmeldung } from "@/components/Rueckmeldung";
 
 /** Eine Zeile aus meine_buchungen; was dort leer sein kann, ist nullable. */
@@ -104,7 +104,7 @@ export function MeineBuchungen({ buchungen, jetzt, ich = null, gesucht = [] }: {
                 </div>
                 <p className="wo">
                   <span className="sr-only">{LANGDATUM.format(von)} · </span>
-                  <span aria-hidden="true">{relativerTag(von, new Date(jetzt))} · </span>
+                  <span aria-hidden="true">{dayLabel(b.beginn, new Date(jetzt))} · </span>
                   {b.platz_name ?? "Platz"} · {b.sorte === "sperrung" ? (b.titel ?? b.art_name) : b.art_name}
                 </p>
                 <div className="spieler-zeile">

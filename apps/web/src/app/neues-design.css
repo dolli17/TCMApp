@@ -218,7 +218,15 @@ body:has(.neu) { background: var(--bg); font-family: var(--font-text); }
 }
 .termin-leer p { margin: 0; font-size: 15px; color: var(--muted); }
 .termin-leer .titel { font-family: var(--font-display); font-size: 19px; font-weight: 700; color: var(--ink); }
-.termin-leer .knopf { margin-top: 8px; font-family: var(--font-display); }
+.home.neu .home-abschnitt .leerzustand .knopf { min-height: var(--size-zeile); }
+.home.neu .termin-leer { padding: var(--space-gruppen-rand); }
+.home.neu .abschnitt-kopf { flex-wrap: wrap; gap: var(--space-xs) var(--space-s); }
+.home.neu .home-spalte { container-type: inline-size; }
+@container (max-width: 360px) {
+  .home.neu .termin-karte { padding: var(--space-m); }
+  .home.neu .termin-oben { gap: var(--space-s); }
+  .home.neu .termin-zeit { font-size: var(--font-size-titel); }
+}
 
 /* Die zwei Kacheln */
 .home.neu .home-aktionen {
@@ -232,10 +240,14 @@ body:has(.neu) { background: var(--bg); font-family: var(--font-text); }
   color: var(--ink); text-decoration: none;
 }
 @media (min-width: 768px) { .aktion-kachel { padding: 20px; gap: 16px; } }
-/* Am Telefon Symbol über dem Text, damit zwei nebeneinander passen (wie iOS) */
-@media (max-width: 767px) {
-  .aktion-kachel { flex-direction: column; align-items: flex-start; gap: 12px; }
-  .aktion-symbol { width: 44px; height: 44px; border-radius: 12px; }
+/* Beide Titel beginnen auf gleicher Höhe, der Zusatz steht am unteren Rand. */
+@container (max-width: 540px) {
+  .home.neu .aktion-kachel {
+    flex-direction: column; align-items: flex-start; gap: var(--space-s); padding: var(--space-m);
+  }
+  .home.neu .aktion-symbol { width: var(--size-zeile); height: var(--size-zeile); }
+  .home.neu .aktion-text { flex: 1; gap: var(--space-xs); }
+  .home.neu .aktion-text small { margin-top: auto; }
 }
 .aktion-kachel:hover { text-decoration: none; border-color: var(--line-2); background: var(--surf-2); }
 .aktion-kachel:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
@@ -250,27 +262,33 @@ body:has(.neu) { background: var(--bg); font-family: var(--font-text); }
 @media (min-width: 768px) { .aktion-text b { font-size: 18px; } }
 .aktion-text small { font-size: 14px; color: var(--muted); }
 
-/* Jetzt frei: Kapseln mit grünem Punkt */
-.home.neu .frei-reihe { display: flex; flex-wrap: wrap; gap: 10px; padding: 0; background: none; }
-.frei-kapsel {
-  display: inline-flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 18px;
-  border: 1px solid var(--line); border-radius: 99px; background: var(--surf);
-  color: var(--ink); font-size: 15px; text-decoration: none;
+/* Jetzt frei: kompakte Kapseln. Bei Überlauf zeigen die Randverläufe
+   die Wischrichtung, am jeweiligen Ende verschwinden sie. */
+.home.neu .frei-reihe {
+  display: flex; gap: var(--space-s); padding: var(--space-xs) 0; overflow-x: auto;
+  scroll-snap-type: x proximity;
+  background:
+    linear-gradient(to right, var(--bg) 60%, transparent) left center / var(--space-abschnitt) 100% local,
+    linear-gradient(to left, var(--bg) 60%, transparent) right center / var(--space-abschnitt) 100% local,
+    linear-gradient(to right, var(--line-2), transparent) left center / var(--space-m) 100% scroll,
+    linear-gradient(to left, var(--line-2), transparent) right center / var(--space-m) 100% scroll;
+  background-repeat: no-repeat;
 }
-.frei-kapsel:hover { text-decoration: none; border-color: var(--line-2); background: var(--surf-2); }
-.frei-kapsel:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
-/* Am Telefon eine Reihe zum Wischen bis an den Rand, wie in iOS */
-@media (max-width: 767px) {
-  .home.neu .frei-reihe {
-    flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none;
-    margin: 0 calc(-1 * var(--space-rand)); padding: 0 var(--space-rand);
+.home.neu .frei-reihe .frei-kapsel {
+  display: inline-flex; align-items: center; min-height: var(--size-zeile);
+  flex: none; scroll-snap-align: start; gap: var(--space-s); padding: 0 var(--space-m);
+  border: 1px solid var(--line); border-radius: var(--radius-knopf); background: var(--surf);
+  font-size: var(--font-size-rolle-nebentext);
+}
+.home.neu .frei-reihe .frei-kapsel:hover { border-color: var(--line-2); background: var(--surf-2); }
+.home.neu .frei-kapsel i { width: 8px; height: 8px; border-radius: 50%; background: var(--green); }
+.home.neu .frei-kapsel b { font-family: var(--font-display); font-size: inherit; font-weight: 600; }
+.home.neu .frei-kapsel span { color: var(--muted); }
+@container (max-width: 420px) {
+  .home.neu .home-abschnitt:has(.frei-kapsel:nth-child(3)) #h-frei::after {
+    content: " ↔" / ""; color: var(--blue-ink);
   }
-  .home.neu .frei-reihe::-webkit-scrollbar { display: none; }
-  .frei-kapsel { flex: 0 0 auto; gap: 8px; padding: 0 16px; font-size: 14px; }
 }
-.frei-kapsel i { width: 8px; height: 8px; border-radius: 50%; background: var(--green); }
-.frei-kapsel b { font-family: var(--font-display); font-weight: 600; }
-.frei-kapsel span { color: var(--muted); }
 
 /* Offene Spiele: eine Karte mit Linien */
 .home.neu .offen-liste {
@@ -278,18 +296,19 @@ body:has(.neu) { background: var(--bg); font-family: var(--font-text); }
   border: 1px solid var(--line); border-radius: var(--radius-karte); background: var(--surf);
 }
 .home.neu .offen-zeile {
-  display: flex; align-items: center; gap: 14px; padding: 16px 0; min-height: 44px;
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-s); padding: var(--space-gruppen-rand) 0; min-height: var(--size-zeile);
 }
 .home.neu .offen-zeile + .offen-zeile { border-top: 1px solid var(--line); }
-.offen-zeit { width: 52px; flex: 0 0 auto; display: flex; flex-direction: column; font-family: var(--font-display); }
-.offen-zeit b { font-size: 18px; font-weight: 700; }
-.offen-zeit small { font-size: 12px; color: var(--muted); }
-.home.neu .offen-zeile .titel { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
+.home.neu .offen-zeit {
+  font: 700 var(--font-size-rolle-zeile) var(--font-display); color: var(--blue-ink);
+}
+.home.neu .offen-zeit span { white-space: nowrap; }
+.home.neu .offen-zeile .titel { flex: 1 1 14em; min-width: 0; display: flex; flex-direction: column; }
 .home.neu .offen-zeile .titel b { font-family: var(--font-display); font-size: 16px; font-weight: 700; }
 .home.neu .offen-zeile .titel small { font-size: 14px; color: var(--muted); }
 .home.neu .offen-zeile .titel small.offen-filter { margin-top: 2px; font-size: 13px; font-weight: 600; color: var(--blue-ink); }
 .home.neu .offen-zeile .knopf {
-  flex: 0 0 auto;
+  flex: 0 0 auto; min-height: var(--size-zeile);
 }
 
 /* Demnächst im Verein: Kacheln mit Datum */
@@ -975,6 +994,103 @@ body .verwaltung-rahmen.neu .bereich-segmente a[aria-current="page"] {
 
   /* Die Leiste unten braucht es am Rechner nicht: das Blatt steht daneben. */
   .plaetze.neu .buchen-leiste { display: none; }
+}
+
+/* Mitglieder: nur das Zeitraster scrollt. Kopf und Körper reservieren
+   denselben Platz für die Bildlaufleiste, auch unter Windows. */
+/* Der Inhaltsbereich muss neben der Navigation schmaler als das Zeitraster werden dürfen. */
+.inhalt:has(.mitglieder-plaetze) { min-width: 0; }
+.plaetze.neu.mitglieder-plaetze {
+  --vorbei: color-mix(in srgb, var(--ink) 16%, transparent);
+  gap: var(--space-m);
+}
+.mitglieder-plaetze.neu .plan-segmente a,
+.mitglieder-plaetze.neu .plan-anstehend { min-height: var(--size-zeile); }
+.mitglieder-plaetze.neu .datums-kacheln { position: relative; }
+.mitglieder-plaetze.neu .datums-kacheln a { min-width: var(--size-zeile); }
+.mitglieder-plaetze.neu .datums-kacheln a:focus-visible { outline-offset: -2px; }
+.mitglieder-plaetze.neu .plan-leiste .tag-wahl { flex-basis: calc(6 * var(--size-zeile)); }
+.mitglieder-plaetze.neu .plan-leiste .legende,
+.mitglieder-plaetze.neu .raster-oben .legende {
+  gap: var(--space-xs) var(--space-m); font-size: var(--font-size-klein);
+}
+.mitglieder-plaetze.neu .raster-oben { margin-bottom: var(--space-s); }
+.mitglieder-plaetze.neu .plan-raster { --vorbei: inherit; }
+.mitglieder-plaetze.neu .raster {
+  --std: max(calc(2 * var(--size-zeile)), calc(var(--starts-pro-stunde) * var(--size-zeile)));
+  --spalte-min: calc(var(--size-zeile) + var(--space-xs) / 2);
+  --zeitspalte: calc(var(--size-zeile) + var(--space-xs));
+  container-type: inline-size;
+}
+.mitglieder-plaetze.neu .raster-scroller,
+.mitglieder-plaetze.neu .raster-kopf-huelle { overflow-y: auto; scrollbar-gutter: stable; }
+.mitglieder-plaetze.neu .raster-scroller {
+  overflow: auto; max-height: max(calc(4 * var(--size-zeile)), 46dvh);
+  scroll-padding-inline-start: var(--zeitspalte);
+}
+.mitglieder-plaetze.neu .raster-kopf,
+.mitglieder-plaetze.neu .raster-koerper { column-gap: 0; }
+.mitglieder-plaetze.neu .raster-kopf .spalten-kopf { position: relative; text-align: center; padding: var(--space-xs) 0; }
+.mitglieder-plaetze.neu .raster-kopf .spalten-kopf .kurz { display: block; font-size: var(--font-size-rolle-zeile); }
+.mitglieder-plaetze.neu .raster-kopf .spalten-kopf .lang,
+.mitglieder-plaetze.neu .raster-kopf .spalten-kopf small,
+.mitglieder-plaetze.neu .beleg > span:not(.kurz, .sr-only) {
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+}
+.mitglieder-plaetze.neu .raster-kopf .spalten-kopf :is(small, .lang) { display: block; }
+.mitglieder-plaetze.neu .beleg {
+  inset-inline: 1px; align-items: center; justify-content: center;
+  padding: 0 var(--space-xs); font-size: var(--font-size-klein); text-align: center;
+}
+.mitglieder-plaetze.neu .beleg::after { content: none; }
+.mitglieder-plaetze.neu .beleg > .kurz {
+  position: static; width: 100%; height: auto; clip-path: none; white-space: normal;
+  overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical;
+}
+.mitglieder-plaetze.neu .jetzt-linie span { left: calc(var(--space-xs) - var(--zeitspalte)); }
+.mitglieder-plaetze.neu .legende i.vorbei { background: var(--vorbei); }
+.mitglieder-plaetze.neu .plan-raster .raster .vorbei-flaeche { background: var(--vorbei); z-index: 1; }
+.mitglieder-plaetze.neu .stunden-kachel { border-color: var(--line-2); }
+.mitglieder-plaetze.neu .frei-slot:focus-visible { outline: 2px solid var(--blue); outline-offset: -2px; }
+@media (min-width: 768px) and (max-width: 1023px) {
+  .mitglieder-plaetze.neu .plaetze-kopf { padding-right: 0; align-items: stretch; }
+  .mitglieder-plaetze.neu .kopf-text { padding-right: var(--glocken-platz, 64px); }
+  .mitglieder-plaetze.neu .plan-segmente { flex: 1 1 100%; max-width: none; }
+}
+@media (min-width: 1024px) {
+  .mitglieder-plaetze.neu .raster-kopf,
+  .mitglieder-plaetze.neu .raster-koerper {
+    column-gap: var(--space-xs);
+    min-width: calc(var(--zeitspalte) + var(--plaetze) * (var(--spalte-min) + var(--space-xs)));
+  }
+}
+@container (min-width: 840px) {
+  .mitglieder-plaetze.neu .raster-kopf .spalten-kopf small,
+  .mitglieder-plaetze.neu .beleg > .zeit:not(.kurz, .sr-only) {
+    position: static; width: auto; height: auto; clip-path: none;
+    font-size: var(--font-size-klein); max-width: 100%;
+  }
+}
+
+/* Buchungsblatt und Spielkarten */
+.mitglieder-plaetze.neu .blatt-neu .blatt-zu { width: var(--size-zeile); height: var(--size-zeile); }
+.mitglieder-plaetze.neu .blatt-neu .blatt-bearbeiten,
+.mitglieder-plaetze.neu .termin .fuss :is(button, a) { min-height: var(--size-zeile); }
+.mitglieder-plaetze.neu .blatt-neu .blatt-kopf-zeile,
+.mitglieder-plaetze.neu .termin :is(.kopf, .fuss, .spieler-zeile),
+.mitglieder-plaetze.neu .spiele-kopf { flex-wrap: wrap; gap: var(--space-s); }
+.mitglieder-plaetze.neu .termin :is(.dein-marker, .lk-marke) {
+  height: auto; padding-block: var(--space-xs); max-width: 100%; white-space: normal; overflow-wrap: anywhere;
+}
+.mitglieder-plaetze.neu .terminliste > .spiel-karte { border-inline-start: var(--space-xs) solid var(--gold); }
+.mitglieder-plaetze.neu .offen-karte .wann time { display: block; }
+.mitglieder-plaetze.neu .offen-karte .wann b > span[aria-hidden] {
+  display: block; font-size: var(--font-size-rolle-nebentext); color: var(--blue-ink);
+}
+@media (max-width: 767px) {
+  .mitglieder-plaetze.neu .terminliste > .karte { padding: var(--space-m); gap: var(--space-m); }
+  .mitglieder-plaetze.neu .spiel-karte .zeit { font-size: var(--font-size-titel); }
+  .mitglieder-plaetze.neu .plan-segmente a { white-space: normal; }
 }
 
 /* --- Buchungsblätter (Board Buchungsblätter) ---------------------------------- */
