@@ -169,10 +169,7 @@ export function ForderungsTabelle({
                   <tr
                     key={f.id}
                     aria-selected={f.id === gewaehlt}
-                    onClick={(e) => {
-                      ausloeser.current = e.currentTarget.querySelector<HTMLButtonElement>(".fz-name");
-                      setGewaehlt(f.id === gewaehlt ? null : f.id);
-                    }}
+                    onClick={() => setGewaehlt(f.id === gewaehlt ? null : f.id)}
                   >
                     <td className="fz-haken" onClick={(e) => e.stopPropagation()}>
                       <input
@@ -183,7 +180,7 @@ export function ForderungsTabelle({
                       />
                     </td>
                     <td>
-                      <button type="button" className="fz-name" aria-label={`${f.person}, ${f.bezeichnung} öffnen`}>
+                      <button ref={f.id === gewaehlt ? ausloeser : undefined} type="button" className="fz-name" aria-label={`${f.person}, ${f.bezeichnung} öffnen`}>
                         <b>{f.person}</b>
                       </button>
                       <small className={f.hat_mandat ? undefined : "ohne"}>
@@ -215,8 +212,7 @@ export function ForderungsTabelle({
 
       {auswahl && <ForderungDetail key={auswahl.id} f={auswahl} onSchliessen={() => {
         setGewaehlt(null);
-        if (ausloeser.current?.isConnected) ausloeser.current.focus();
-        else suchfeld.current?.focus();
+        (ausloeser.current ?? suchfeld.current)?.focus();
       }} />}
     </div>
   );
