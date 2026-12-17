@@ -1,6 +1,9 @@
 "use client";
 
 import { useEffect, useState, useTransition } from "react";
+import Link from "next/link";
+import { FensterKnopf } from "./FensterKnopf";
+import { KapselFeld } from "./KapselFeld";
 import { berlinDay } from "@tcm/core";
 import { useRouter } from "next/navigation";
 import { serieAnlegen, serieVorschau, type Kollision } from "@/app/admin/plaetze/aktionen";
@@ -26,11 +29,22 @@ const tagMonat = (iso: string) => TAG_MONAT.format(new Date(`${iso}T12:00:00Z`))
 export function SerienFormular({
   plaetze,
   arten,
+  zurueck,
 }: {
+  zurueck: string;
   plaetze: { id: string; name: string }[];
   arten: { schluessel: string; name: string }[];
 }) {
   const router = useRouter();
+  // Beim Drehen des Geräts bleibt der Entwurf im selben Zustand.
+  const [mobil, setMobil] = useState<boolean | null>(null);
+  useEffect(() => {
+    const schmal = window.matchMedia("(max-width: 1023px)");
+    const wechseln = () => setMobil(schmal.matches);
+    wechseln();
+    schmal.addEventListener("change", wechseln);
+    return () => schmal.removeEventListener("change", wechseln);
+  }, []);
   const heute = berlinDay(new Date());
 
   const [form, setForm] = useState({
@@ -43,6 +57,7 @@ export function SerienFormular({
     gueltigBis: heute,
     titel: "",
   });
+  const zeitenVollstaendig = Boolean(form.gueltigAb && form.gueltigBis && form.beginn && form.ende);
   const [vorschau, setVorschau] = useState<Kollision[] | null>(null);
   const [meldung, setMeldung] = useState<{ ok: boolean; text: string } | null>(null);
   const [laeuft, starte] = useTransition();
@@ -51,7 +66,8 @@ export function SerienFormular({
   // Die Vorschau folgt jeder Änderung, kurz verzögert.
   useEffect(() => {
     setVorschau(null);
-    if (!form.platzId || form.gueltigBis < form.gueltigAb || form.ende <= form.beginn) return;
+    setPrueft(false);
+    if (!zeitenVollstaendig || !form.platzId || form.gueltigBis < form.gueltigAb || form.ende <= form.beginn) return;
     let aktuell = true;
     const uhr = setTimeout(async () => {
       setPrueft(true);
@@ -62,7 +78,7 @@ export function SerienFormular({
       else setMeldung({ ok: false, text: r.meldung ?? "Vorschau fehlgeschlagen." });
     }, 350);
     return () => { aktuell = false; clearTimeout(uhr); };
-  }, [form]);
+  }, [form, zeitenVollstaendig]);
 
   const kollisionen = (vorschau ?? []).filter((t) => t.belegung_id);
   const tag = TAGE.find((t) => t.wert === form.wochentag)!;
@@ -80,64 +96,65 @@ export function SerienFormular({
     });
   }
 
-  const sperrgrund = form.titel.trim() === "" ? "Erst einen Titel eingeben." : form.ende <= form.beginn ? "Bis liegt vor Von." : form.gueltigBis < form.gueltigAb ? "Das Ende liegt vor dem Anfang." : null;
+  const sperrgrund = form.titel.trim() === "" ? "Erst einen Titel eingeben."
+    : !zeitenVollstaendig ? "Bitte Zeitraum und Uhrzeiten ergänzen."
+    : form.ende <= form.beginn ? "Bis liegt vor Von."
+    : form.gueltigBis < form.gueltigAb ? "Das Ende liegt vor dem Anfang." : null;
 
-  return (
-    <div className="serienformular sf">
-      <label className="sf-feld">
-        <span>Titel</span>
-        <input value={form.titel} onChange={(e) => neu({ titel: e.target.value })} placeholder="z. B. Training Damen 40" />
-      </label>
-      <div className="sf-zwei">
-        <label className="sf-feld">
+  if (mobil === null) return null;
+  const inhalt = (
+    <div className="serienformular">
+      <div className="formraster">
+        <label>
+          <span>Titel</span>
+          <input value={form.titel} onChange={(e) => neu({ titel: e.target.value })} placeholder="z. B. Training Damen 40" />
+        </label>
+        <label className="halb">
           <span>Art</span>
           <select value={form.artSchluessel} onChange={(e) => neu({ artSchluessel: e.target.value })}>
             {arten.map((a) => <option key={a.schluessel} value={a.schluessel}>{a.name}</option>)}
           </select>
         </label>
-        <label className="sf-feld">
+        <label className="halb">
           <span>Platz</span>
           <select value={form.platzId} onChange={(e) => neu({ platzId: e.target.value })}>
             {plaetze.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
         </label>
-      </div>
 
-      <fieldset className="sf-tage">
-        <legend>Jeden</legend>
-        <div>
-          {TAGE.map((t) => (
-            <button key={t.wert} type="button" aria-pressed={form.wochentag === t.wert} aria-label={t.lang} onClick={() => neu({ wochentag: t.wert })}>
-              {t.kurz}
-            </button>
-          ))}
-        </div>
-      </fieldset>
+        <fieldset className="sf-tage">
+          <legend>Jeden</legend>
+          <div>
+            {TAGE.map((t) => (
+              <button key={t.wert} type="button" aria-pressed={form.wochentag === t.wert} aria-label={t.lang} onClick={() => neu({ wochentag: t.wert })}>
+                {t.kurz}
+              </button>
+            ))}
+          </div>
+        </fieldset>
 
-      <div className="sf-zwei">
-        <label className="sf-feld">
+        <label className="halb">
           <span>Von</span>
-          <input type="time" step={1800} value={form.beginn} onChange={(e) => neu({ beginn: e.target.value })} />
+          <KapselFeld type="time" step={1800} value={form.beginn} onChange={(e) => neu({ beginn: e.target.value })} />
         </label>
-        <label className="sf-feld">
+        <label className="halb">
           <span>Bis</span>
-          <input type="time" step={1800} value={form.ende} onChange={(e) => neu({ ende: e.target.value })} />
+          <KapselFeld type="time" step={1800} value={form.ende} onChange={(e) => neu({ ende: e.target.value })} />
         </label>
-      </div>
-      <div className="sf-zwei">
-        <label className="sf-feld">
+        <label className="halb">
           <span>Ab</span>
-          <input type="date" value={form.gueltigAb} onChange={(e) => neu({ gueltigAb: e.target.value })} />
+          <KapselFeld type="date" value={form.gueltigAb} onChange={(e) => neu({ gueltigAb: e.target.value })} />
         </label>
-        <label className="sf-feld">
+        <label className="halb">
           <span>Bis einschließlich</span>
-          <input type="date" value={form.gueltigBis} onChange={(e) => neu({ gueltigBis: e.target.value })} />
+          <KapselFeld type="date" value={form.gueltigBis} onChange={(e) => neu({ gueltigBis: e.target.value })} />
         </label>
       </div>
 
       <p className="sf-satz" role="status">
-        Jeden {tag.kurz} von {form.beginn} bis {form.ende} auf {platz}, vom {tagMonat(form.gueltigAb)} bis{" "}
-        {tagMonat(form.gueltigBis)}.{" "}
+        {zeitenVollstaendig && (
+          <>Jeden {tag.kurz} von {form.beginn} bis {form.ende} auf {platz}, vom {tagMonat(form.gueltigAb)} bis {tagMonat(form.gueltigBis)}.{" "}</>
+        )}
         {vorschau ? `Das sind ${vorschau.length} ${vorschau.length === 1 ? "Termin" : "Termine"}.` : prueft ? "Termine werden gezählt …" : ""}
       </p>
 
@@ -168,5 +185,23 @@ export function SerienFormular({
       </button>
       {sperrgrund && <p className="sf-grund">{sperrgrund}</p>}
     </div>
+  );
+
+  if (mobil) {
+    return <FensterKnopf titel="Neue Serie" offen zurueck={zurueck}>{inhalt}</FensterKnopf>;
+  }
+
+  return (
+    <aside className="serien-blatt kasten-felder" aria-label="Neue Serie">
+      <header>
+        <h2>Neue Serie</h2>
+        <Link className="blatt-zu" href={zurueck} aria-label="Schließen">
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+            <path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+          </svg>
+        </Link>
+      </header>
+      {inhalt}
+    </aside>
   );
 }

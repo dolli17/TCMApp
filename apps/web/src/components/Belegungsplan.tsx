@@ -640,6 +640,7 @@ export function Belegungsplan(props: Props) {
                 .filter((b) => b.platz_id === platz.id)
                 .reduce((s, b) => s + Math.max(0, Math.min(schlussMin, lokaleMinuten(b.ende)) - Math.max(oeffnungMin, lokaleMinuten(b.beginn))), 0);
               const freiStd = Math.max(0, schlussMin - oeffnungMin - belegtMin) / 60;
+              const stunden = props.verwaltung ? String(Math.round(freiStd * 10) / 10).replace(".", ",") : "";
               const ganzGesperrt = props.belegungen.some((b) => b.platz_id === platz.id && b.sorte === "sperrung" && !b.serie_id
                 && lokaleMinuten(b.beginn) <= oeffnungMin && lokaleMinuten(b.ende) >= schlussMin);
               return (
@@ -647,7 +648,10 @@ export function Belegungsplan(props: Props) {
                   <b className="dpl lang">{platz.name}</b>
                   <b className="dpl kurz" aria-hidden="true">{nummer(platz)}</b>
                   {props.verwaltung ? (
-                    <small className="status-verwaltung">{ganzGesperrt ? "gesperrt" : `${String(Math.round(freiStd * 10) / 10).replace(".", ",")} Std frei`}</small>
+                    <small className="status-verwaltung">
+                      <span className="verfuegbar-lang">{ganzGesperrt ? "gesperrt" : `${stunden} Std frei`}</span>
+                      <span className="verfuegbar-kurz" aria-hidden="true">{ganzGesperrt ? "×" : `${stunden}h`}</span>
+                    </small>
                   ) : (
                     <small className={`status-${st.art}`}>{st.text}</small>
                   )}
@@ -954,6 +958,7 @@ export function Legende({ verwaltung }: { verwaltung?: boolean } = {}) {
         <li><i className="serie-voll" aria-hidden="true" />Serie (Training, Medenspiel)</li>
         <li><i className="gesperrt" aria-hidden="true" />Sperrung</li>
         <li><i className="jetzt" aria-hidden="true" />Jetzt</li>
+        <li className="freie-stunden">h = freie Stunden · × = gesperrt</li>
       </ul>
     );
   }

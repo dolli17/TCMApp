@@ -38,10 +38,20 @@ test.describe("Sperrungen", () => {
       await expect(zeile).toHaveCount(1);
       await expect(zeile.getByRole("link", { name: "Im Plan" })).toHaveAttribute("href", `/admin/plaetze?tag=${tag}`);
 
+      // Die eigene Sperrung bleibt verfügbar, auch wenn die aus dem Seed schon aufgehoben ist.
+      const vorher = page.viewportSize();
+      await page.setViewportSize({ width: 320, height: 640 });
+      const ueberlauf = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      await expect.poll(() => zeile.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+      await expect.poll(ueberlauf).toBeLessThanOrEqual(1);
+
       // Erst die Rückfrage, „Behalten“ ändert nichts.
       await zeile.getByRole("button", { name: `${titel} aufheben` }).click();
+      await expect(zeile.getByRole("button", { name: "Wirklich aufheben" })).toBeInViewport({ ratio: 1 });
+      await expect.poll(ueberlauf).toBeLessThanOrEqual(1);
       await zeile.getByRole("button", { name: "Behalten" }).click();
       await expect(zeile.getByRole("button", { name: `${titel} aufheben` })).toBeVisible();
+      if (vorher) await page.setViewportSize(vorher);
 
       await zeile.getByRole("button", { name: `${titel} aufheben` }).click();
       await zeile.getByRole("button", { name: "Wirklich aufheben" }).click();

@@ -189,13 +189,13 @@ export default async function MitgliedSeite({
   ];
 
   return (
-    <div className="verwaltung mitglied-detail">
+    <div className={`verwaltung mitglied-detail${teil === "stammdaten" ? " kasten-felder" : ""}`}>
       <header className="unterseite-kopf">
         <div className="titel-mit-zurueck">
           <ZurueckKnopf href={`/admin/mitglieder/${id}`} label={`Zurück zu ${m.vorname} ${m.nachname}`} />
           <h1 className="pagetitle">{TEILE[teil]}</h1>
         </div>
-        {/* Die Marken bleiben sichtbar: wer hier etwas ändert, sieht, an wem */}
+        {teil === "stammdaten" && <p className="unterzeile">{m.vorname} {m.nachname}</p>}
         <div className="marken-reihe">
           <span className={`statusmarke ${marke.laeuft ? "gruen" : ""}`}>{marke.text}</span>
           {m.gesperrt_am && <span className="statusmarke rot">gesperrt</span>}

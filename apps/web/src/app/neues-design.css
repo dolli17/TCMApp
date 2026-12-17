@@ -1410,12 +1410,14 @@ dialog.fenster.blatt-neu .textknopf.zurueck { justify-self: center; font-size: 1
 .aufgabe-link svg { width: 16px; height: 16px; }
 .schnell { display: grid; gap: 12px; }
 .schnell h2 { margin: 0; font-family: var(--font-display); font-size: 18px; font-weight: 700; color: var(--ink); }
-.schnell nav { display: grid; gap: 10px; }
+.schnell nav { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--space-s); }
 .schnell-karte {
-  display: flex; align-items: center; gap: 14px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 18px;
+  display: flex; align-items: center; gap: var(--space-m); padding: var(--space-xs) var(--space-m); border: 1px solid var(--line); border-radius: var(--radius-klein);
   background: var(--surf); font-size: 16px; font-weight: 600; color: var(--ink); text-decoration: none;
 }
 .schnell-karte:hover { border-color: var(--line-2); background: var(--surf-2); }
+.heute-plaetze .eingang-leer { display: grid; justify-items: start; gap: var(--space-m); }
+.eingang .aufgaben li:has(.dringend) { border-inline-start: var(--space-xs) solid var(--red); }
 .heute-plaetze ul { list-style: none; margin: 0; padding: 0; }
 .heute-plaetze li { display: grid; grid-template-columns: 96px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 14px 20px; border-top: 1px solid var(--line); }
 .heute-plaetze li:first-child { border-top: 0; }
@@ -1477,7 +1479,7 @@ dialog.fenster.blatt-neu .textknopf.zurueck { justify-self: center; font-size: 1
 .mitglieder-tabelle { border: 1px solid var(--line); border-radius: 20px; background: var(--surf); overflow: hidden; }
 .mitglieder-tabelle .tabellen-kopf,
 .mitglieder-tabelle .liste-gruppe > li {
-  display: grid; grid-template-columns: 44px minmax(220px, 1.6fr) minmax(120px, 1fr) minmax(120px, 1fr) 100px 110px 110px;
+  display: grid; grid-template-columns: 32px minmax(0, 1.6fr) minmax(0, 1fr) 100px 80px 100px 96px;
   align-items: center; gap: 12px; padding: 0 20px 0 14px;
 }
 .mitglieder-tabelle .tabellen-kopf { height: 40px; border-bottom: 1px solid var(--line); font-size: 13px; font-weight: 600; color: var(--muted); }
@@ -1491,10 +1493,19 @@ dialog.fenster.blatt-neu .textknopf.zurueck { justify-self: center; font-size: 1
 .mitglieder-tabelle .person { display: flex; align-items: center; gap: 12px; min-width: 0; color: inherit; text-decoration: none; padding: 10px 0; }
 .mitglieder-tabelle .person .avatar { flex: none; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--blue-soft); color: var(--blue-ink); font-size: 12px; font-weight: 700; }
 .mitglieder-tabelle .person .wer { display: grid; min-width: 0; }
-.mitglieder-tabelle .person .titel { font-size: 16px; font-weight: 600; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mitglieder-tabelle .person .titel { font-size: 16px; font-weight: 600; color: var(--ink); white-space: normal; overflow-wrap: anywhere; }
 .mitglieder-tabelle .person small { font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mitglieder-tabelle .person:hover .titel { color: var(--blue-ink); }
-.mitglieder-tabelle .spalte { font-size: 15px; color: var(--ink-2); min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mitglieder-tabelle .spalte { font-size: 15px; color: var(--ink-2); min-width: 0; white-space: normal; overflow-wrap: anywhere; background: none; }
+.mitglieder-neu .filter-menue { max-width: 100%; }
+.mitglieder-neu .filter-menue > summary { white-space: normal; height: auto; min-height: var(--size-zeile); }
+.mitglieder-neu .filter-menue > summary span, .mitglieder-neu .filter-liste label span { overflow-wrap: anywhere; }
+.mitglieder-neu .filter-liste { max-height: 50dvh; overflow-y: auto; }
+.mitglieder-neu .filter-fuss { position: sticky; bottom: 0; background: var(--surf); }
+.mitglieder-neu .filter-menue:nth-last-of-type(-n+3) .filter-liste { right: 0; left: auto; }
+@media (max-width: 1279px) {
+  .mitglieder-neu .mitglieder-filter .suchfeld { width: 100%; }
+}
 .mitglieder-tabelle .rechts { text-align: right; }
 .mitglieder-tabelle .spalte.rechts { font-weight: 700; color: var(--ink); }
 .mandat-marke { display: inline-flex; align-items: center; height: 24px; padding: 0 9px; border-radius: 8px; font-size: 12px; font-weight: 700; }
@@ -1511,7 +1522,7 @@ dialog.fenster.blatt-neu .textknopf.zurueck { justify-self: center; font-size: 1
 .sammel-leiste .textknopf { padding: 0 12px; }
 @media (max-width: 1279px) {
   .mitglieder-tabelle .tabellen-kopf,
-  .mitglieder-tabelle .liste-gruppe > li { grid-template-columns: 40px minmax(200px, 1.6fr) minmax(110px, 1fr) 90px 100px 90px; }
+  .mitglieder-tabelle .liste-gruppe > li { grid-template-columns: 28px minmax(0, 1.6fr) minmax(0, 1fr) 72px 92px 84px; gap: var(--space-s); }
   .mitglieder-tabelle .tabellen-kopf > :nth-child(4),
   .mitglieder-tabelle .liste-gruppe > li > :nth-child(4) { display: none; }
 }
@@ -1524,7 +1535,9 @@ dialog.fenster.blatt-neu .textknopf.zurueck { justify-self: center; font-size: 1
 .mitglieder-tabelle .liste-gruppe > li::before, .mitglieder-tabelle .liste-gruppe > li::after { content: none; }
 
 /* --- Verwaltung: ein Mitglied (Board VwMitglied) ------------------------------- */
-.mitglied-akte { display: grid; gap: 24px; }
+.mitglied-akte { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-gruppen-rand); container: akte / inline-size; }
+.akte-kurz { display: flex; flex-wrap: wrap; gap: var(--space-gruppen-rand); margin-top: var(--space-s); }
+.akte-kurz a { font-size: var(--font-size-rolle-nebentext); color: var(--blue-ink); overflow-wrap: anywhere; }
 .akte-kopf .brotkrumen { display: flex; gap: 4px; font-size: 14px; color: var(--ink-2); margin: 0 0 6px; }
 .akte-kopf .brotkrumen .zurueck { color: var(--blue-ink); text-decoration: none; font-size: 14px; padding: 0; min-height: 0; }
 .akte-kopf .pagetitle { font-family: var(--font-display); font-size: 36px; font-weight: 700; letter-spacing: -.02em; margin: 0; }
@@ -1559,9 +1572,9 @@ dialog.fenster.blatt-neu .textknopf.zurueck { justify-self: center; font-size: 1
 .info-karte dl, .jahr-karte dl { margin: 0; display: grid; gap: 12px; }
 .info-karte dt { font-size: 13px; color: var(--muted); }
 .info-karte dd { margin: 2px 0 0; font-size: 15px; color: var(--ink); overflow-wrap: anywhere; }
-.akte-verlauf { padding: 0 24px 22px; display: grid; gap: 0; }
-.verlauf-reiter { display: flex; gap: 22px; border-bottom: 1px solid var(--line); margin: 0 -24px; padding: 0 24px; }
-.verlauf-reiter a { padding: 18px 0 14px; font-size: 15px; font-weight: 600; color: var(--ink-2); text-decoration: none; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.akte-verlauf { padding: 0 24px 22px; display: grid; grid-template-columns: minmax(0, 1fr); overflow-wrap: anywhere; }
+.verlauf-reiter { display: flex; flex-wrap: wrap; gap: 0 var(--space-gruppen-rand); border-bottom: 1px solid var(--line); margin: 0 -24px; padding: 0 24px; }
+.verlauf-reiter a { display: inline-flex; align-items: center; min-height: var(--size-zeile); padding: var(--space-s) 0; font-size: 15px; font-weight: 600; color: var(--ink-2); text-decoration: none; border-bottom: 2px solid transparent; margin-bottom: -1px; }
 .verlauf-reiter a[aria-current="page"] { color: var(--ink); border-bottom-color: var(--blue); }
 .notiz-feld { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 18px 0 8px; padding: 6px 6px 6px 18px; border: 1px solid var(--line-2, #CBD5E1); border-radius: 16px; }
 .notiz-feld input { flex: 1 1 200px; min-width: 0; height: 44px; border: 0; outline: 0; background: none; font: inherit; font-size: 15px; color: var(--ink); }
@@ -1605,7 +1618,12 @@ dialog.fenster.blatt-neu .textknopf.zurueck { justify-self: center; font-size: 1
 .jahr-karte dd { margin: 0; font-size: 14px; font-weight: 700; color: var(--ink); }
 .akte-karte.beenden { display: block; text-align: center; padding: 12px; font-size: 15px; font-weight: 600; color: var(--red-ink); text-decoration: none; }
 .akte-karte.beenden:hover { background: #FBEAE8; }
-@media (max-width: 1279px) {
+.mitglied-akte .mitglied-profil { grid-template-columns: auto minmax(0, 1fr); padding: var(--space-gruppen-rand); align-items: center; }
+.mitglied-akte .avatar.gross { width: var(--size-zeile); height: var(--size-zeile); font-size: var(--font-size-rolle-zeile); }
+.mitglied-akte .akte-aktionen { grid-column: 1 / -1; }
+.mitglied-akte .marken-reihe { justify-content: start; }
+.mitglied-akte .marken-reihe .statusmarke { height: auto; min-height: var(--space-abschnitt); white-space: normal; overflow-wrap: anywhere; }
+@container akte (max-width: 1080px) {
   .akte-raster { grid-template-columns: 280px minmax(0, 1fr); }
   .akte-rechts { grid-column: 1 / -1; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
@@ -1692,12 +1710,12 @@ dialog.fenster.blatt-neu .textknopf.zurueck { justify-self: center; font-size: 1
 .band-text strong { color: var(--ink); }
 .jahr-abrechnen { flex: none; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 10px; max-width: 520px; }
 .jahr-abrechnen .hinweis { flex-basis: 100%; margin: 0; }
-.dienst-raster { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 20px; align-items: start; }
-.dienst-tabelle { border: 1px solid var(--line); border-radius: 20px; background: var(--surf); overflow: hidden; }
+.arbeitsdienst-neu .dienst-raster { display: grid; grid-template-columns: minmax(0, 1fr) 310px; gap: 20px; align-items: start; }
+.dienst-tabelle { container: dienst / inline-size; border: 1px solid var(--line); border-radius: 20px; background: var(--surf); overflow: hidden; }
 .dienst-leiste { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 18px; border-bottom: 1px solid var(--line); }
 .dienst-leiste .suchfeld { width: 220px; }
 .dienst-tabelle .tabellen-kopf,
-.dienst-tabelle .liste-gruppe > li > a { display: grid; grid-template-columns: minmax(170px, 1.3fr) minmax(110px, 1fr) minmax(200px, 1.5fr) 70px 110px; align-items: center; gap: 12px; padding: 0 18px; }
+.dienst-tabelle .liste-gruppe > li > a { display: grid; grid-template-columns: minmax(140px, 1.2fr) minmax(90px, .9fr) minmax(150px, 1.4fr) 58px 98px; align-items: center; gap: var(--space-m); padding: 0 var(--space-gruppen-rand); }
 .dienst-tabelle .tabellen-kopf { height: 38px; border-bottom: 1px solid var(--line); font-size: 13px; font-weight: 600; color: var(--muted); }
 .dienst-tabelle .rechts { text-align: right; justify-self: end; }
 .dienst-tabelle .liste-gruppe { list-style: none; margin: 0; padding: 0; border: 0; border-radius: 0; background: none; }
@@ -1707,8 +1725,8 @@ dialog.fenster.blatt-neu .textknopf.zurueck { justify-self: center; font-size: 1
 .dienst-tabelle .liste-gruppe > li > a:hover, .dienst-tabelle .liste-gruppe > li.gewaehlt > a { background: var(--blue-soft); }
 .dienst-tabelle .person { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .dienst-tabelle .person .avatar { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--chip); font-size: 11px; font-weight: 700; color: var(--ink); }
-.dienst-tabelle .person .titel { font-size: 15px; font-weight: 600; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.dienst-tabelle .spalte { font-size: 14px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dienst-tabelle .person .titel { font-size: 15px; font-weight: 600; color: var(--ink); white-space: normal; overflow-wrap: anywhere; }
+.dienst-tabelle .spalte { font-size: 14px; color: var(--ink-2); white-space: normal; overflow-wrap: anywhere; }
 .dienst-tabelle .fortschritt { display: flex; align-items: center; gap: 14px; }
 .dienst-tabelle .fortschritt b { flex: none; font-size: 14px; font-weight: 700; color: var(--ink); }
 .dienst-tabelle .dienst-balken { flex: 1; height: 6px; border-radius: 999px; background: var(--chip); overflow: hidden; display: block; }
@@ -1719,7 +1737,7 @@ dialog.fenster.blatt-neu .textknopf.zurueck { justify-self: center; font-size: 1
 .dienst-tabelle .statusmarke.gelb { background: #FFF6D1; color: #7A5C00; }
 .dienst-tabelle .statusmarke.gruen { background: #E3F5EA; color: #1E7A45; }
 .dienst-tabelle .tabellenfuss { padding: 14px 18px; font-size: 14px; color: var(--ink-2); display: flex; justify-content: space-between; }
-.dienst-mitglied { border: 1px solid var(--line); border-radius: 20px; background: var(--surf); padding: 22px; display: grid; gap: 10px; box-shadow: 0 10px 30px rgba(15,23,42,.06); }
+.dienst-mitglied { min-width: 0; overflow-wrap: anywhere; border: 1px solid var(--line); border-radius: 20px; background: var(--surf); padding: 22px; display: grid; gap: 10px; box-shadow: 0 10px 30px rgba(15,23,42,.06); }
 .dienst-mitglied h2 { margin: 0; font-family: var(--font-display); font-size: 20px; font-weight: 700; color: var(--ink); }
 .dienst-mitglied .unter { margin: 0; font-size: 14px; color: var(--ink-2); }
 .dienst-mitglied .gross { margin: 6px 0; font-family: var(--font-display); font-size: 32px; font-weight: 700; color: var(--ink); }
@@ -1728,7 +1746,10 @@ dialog.fenster.blatt-neu .textknopf.zurueck { justify-self: center; font-size: 1
 .dienst-eintragen h3 { margin: 0 0 4px; font-size: 16px; font-weight: 700; color: var(--ink); }
 .dienst-eintragen .zwei { display: grid; grid-template-columns: minmax(0, 1fr) 90px; gap: 8px; }
 label.dienst-feld { display: grid; gap: 2px; margin: 0; padding: 7px 12px; border: 1px solid var(--line-2, #CBD5E1); border-radius: 12px; background: var(--surf); min-width: 0; }
-label.dienst-feld > span { font-size: 12px; color: var(--ink-2); position: static; transform: none; }
+label.dienst-feld > span:first-child { font-size: 12px; color: var(--ink-2); position: static; transform: none; }
+label.dienst-feld > .kapsel-feld {
+  min-height: 0; padding: 0; background: none; font-size: var(--font-size-rolle-nebentext); font-family: var(--font-text);
+}
 label.dienst-feld > input { width: 100%; min-width: 0; height: 26px; min-height: 0; padding: 0; margin: 0; border: 0; border-radius: 0; background: none; box-shadow: none; font: inherit; font-size: 15px; color: var(--ink); outline: 0; }
 label.dienst-feld:focus-within { border-color: var(--blue); }
 .dienst-abgerechnet { margin: 0; font-size: 14px; color: var(--ink-2); }
@@ -1743,12 +1764,21 @@ label.dienst-feld:focus-within { border-color: var(--blue); }
 .soll-liste .text { display: grid; }
 .soll-bearbeiten { display: grid; gap: 14px; }
 .soll-bearbeiten .knopfreihe { display: flex; justify-content: flex-end; gap: 10px; }
-@media (max-width: 1279px) {
-  .dienst-raster { grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 1024px) {
+  .arbeitsdienst-neu .dienst-mitglied { position: sticky; top: var(--space-rand); }
 }
-.dienst-raster { grid-template-columns: minmax(0, 1fr) 310px; }
-.dienst-tabelle .tabellen-kopf,
-.dienst-tabelle .liste-gruppe > li > a { grid-template-columns: minmax(140px, 1.2fr) minmax(90px, .9fr) minmax(150px, 1.4fr) 58px 92px; gap: 10px; padding: 0 16px; }
+@container dienst (max-width: 650px) {
+  .dienst-tabelle .tabellen-kopf { display: none; }
+  .dienst-tabelle .liste-gruppe > li > a {
+    grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-xs) var(--space-m); padding: var(--space-m) var(--space-gruppen-rand);
+  }
+  .dienst-tabelle .liste-gruppe .avatar { display: none; }
+  .dienst-tabelle .liste-gruppe .spalte { grid-column: 1; }
+  .dienst-tabelle .liste-gruppe .fortschritt { grid-column: 1; }
+  .dienst-tabelle .liste-gruppe .rechts:last-child { grid-column: 2; grid-row: 1; }
+  .dienst-tabelle .liste-gruppe .betrag.rot::before { content: "Fehlt "; }
+  .dienst-tabelle .tabellenfuss { flex-wrap: wrap; gap: var(--space-s); }
+}
 .dienst-tabelle .fortschritt { gap: 10px; }
 .dienst-tabelle .liste-gruppe > li > a > * { background: none; border: 0; box-shadow: none; }
 .dienst-tabelle .liste-gruppe > li > a { border: 0; border-radius: 0; box-shadow: none; }
@@ -1968,7 +1998,7 @@ dialog.fenster.blatt-neu .kapsel-wahl[role="radiogroup"] .kapsel input:checked +
 .belegung-seite .legende i.serie-voll { background: #1466A8; }
 .belegung-seite .legende i.jetzt { width: 14px; height: 2px; border-radius: 0; background: #C4433A; }
 .belegung-seite .raster-oben { display: none; }
-.belegung-seite .spalten-kopf small.status-verwaltung { display: block; font-size: 12px; color: var(--muted); font-weight: 400; }
+.belegung-seite.plaetze.neu .raster-kopf .spalten-kopf small.status-verwaltung { display: block; font-size: 12px; color: var(--muted); font-weight: 400; }
 /* Belegungen in der Verwaltung wie im Board: Buchung hell mit blauem Rand links, Serie voll blau */
 .belegung-seite .beleg.belegt, .belegung-seite .beleg.eigen, .belegung-seite .beleg.sucht {
   background: var(--blue-soft); color: var(--ink); border: 0; box-shadow: inset 3px 0 0 #1466A8;
@@ -1979,7 +2009,38 @@ dialog.fenster.blatt-neu .kapsel-wahl[role="radiogroup"] .kapsel input:checked +
 
 /* --- Serien (Board VwSerien) ----------------------------------------------- */
 .serien-raster { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; align-items: start; }
-.serien-raster.mit-blatt { grid-template-columns: minmax(0, 1fr) 400px; }
+@media (min-width: 1024px) {
+  .serien-raster.mit-blatt { grid-template-columns: minmax(0, 1fr) 400px; }
+}
+.serien-raster > div { min-width: 0; container: serien / inline-size; }
+.serien-seite .serien-reiter, .sperrungen-seite .serien-reiter { flex-wrap: wrap; }
+.serien-seite .serien-reiter a, .sperrungen-seite .serien-reiter a { min-height: var(--size-zeile); }
+@media (max-width: 1023px) {
+  .verwaltung-rahmen.neu :is(.serien-seite, .belegung-seite, .sperrungen-seite) .verwaltung-kopf {
+    padding-right: 0; margin-bottom: 0;
+  }
+  .verwaltung-rahmen.neu :is(.serien-seite, .belegung-seite, .sperrungen-seite) .verwaltung-kopf > div:first-child {
+    width: 100%; padding-right: var(--glocken-platz);
+  }
+  .verwaltung-rahmen.neu :is(.serien-seite, .belegung-seite, .sperrungen-seite) .aktionen .knopf {
+    min-height: var(--size-zeile); padding-inline: var(--space-m);
+  }
+  .verwaltung-rahmen.neu :is(.serien-seite, .belegung-seite) .blatt-zu { width: var(--size-zeile); height: var(--size-zeile); }
+  .belegung-seite .tag-schieber { width: 100%; justify-content: space-between; }
+  .belegung-seite .tag-schieber b { min-width: 0; }
+  .belegung-seite .tag-schieber a { flex: none; width: var(--size-zeile); height: var(--size-zeile); }
+}
+.belegung-seite .spalten-kopf { container: platzkopf / inline-size; }
+.belegung-seite .verfuegbar-kurz { display: none; }
+@container platzkopf (max-width: 78px) {
+  .belegung-seite .verfuegbar-lang { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .belegung-seite .verfuegbar-kurz { display: inline; }
+}
+.sperrformular .chipwahl { min-width: 0; }
+.sperrformular .chipwahl > div:not(.chipwahl-kopf) {
+  grid-template-columns: repeat(auto-fit, minmax(calc(var(--size-zeile) + var(--space-gruppen-rand)), 1fr));
+}
+.sperrformular .chipwahl button { overflow-wrap: anywhere; }
 .serien-reiter { display: flex; gap: 8px; margin-bottom: 14px; }
 .serien-reiter a {
   display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px; border-radius: 999px;
@@ -2004,30 +2065,30 @@ dialog.fenster.blatt-neu .kapsel-wahl[role="radiogroup"] .kapsel input:checked +
 .mehr-knopf { width: 34px; height: 34px; border: 0; border-radius: 50%; background: none; color: var(--muted); cursor: pointer; font-size: 16px; letter-spacing: 1px; }
 .mehr-knopf:hover { background: var(--surf-2); color: var(--ink); }
 .serien-fuss { margin: 14px 0 0; font-size: 14px; color: var(--muted); }
-.serien-blatt { padding: 22px; border: 1px solid var(--line); border-radius: 24px; background: var(--surf); box-shadow: 0 10px 30px rgba(15, 30, 50, .08); }
+.serien-blatt { min-width: 0; padding: var(--space-rand); border: 1px solid var(--line); border-radius: var(--radius-karte); background: var(--surf); }
 .serien-blatt > header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
 .serien-blatt h2 { margin: 0; font-size: 20px; }
 .blatt-zu { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: var(--surf-2); color: var(--ink); }
 
-.sf { display: flex; flex-direction: column; gap: 12px; }
-.sf-zwei { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.sf .sf-feld { display: grid; gap: 2px; margin: 0; padding: 8px 14px; border: 1px solid var(--line-2); border-radius: 14px; background: var(--surf); }
-.sf .sf-feld > span { font-size: 12px; font-weight: 500; color: var(--muted); }
-.sf .sf-feld :is(input, select) {
-  width: 100%; min-height: 0; height: 26px; margin: 0; padding: 0; border: 0 !important; border-radius: 0 !important;
-  background: none !important; box-shadow: none !important; font: inherit; font-size: 16px; color: var(--ink);
+body .kasten-felder .serienformular .formraster { margin-bottom: 0; }
+.serienformular { min-width: 0; overflow-wrap: anywhere; }
+.serienformular .formraster > label { min-width: 0; }
+.serienformular .kapsel-feld:has(> input[type="time"]:focus)::before { content: none; }
+.serienformular .kapsel-feld > input[type="time"]:focus {
+  position: static; opacity: 1; width: 9em; max-width: 100%; color: inherit; min-height: var(--size-zeile);
 }
-.sf .sf-feld:focus-within { border-color: #1466A8; box-shadow: 0 0 0 3px var(--blue-soft); }
-.sf-tage { margin: 0; padding: 0; border: 0; }
+.sf-tage { min-width: 0; margin: 0; padding: 0; border: 0; }
 .sf-tage legend { padding: 0; margin-bottom: 8px; font-size: 13px; color: var(--muted); }
-.sf-tage div { display: flex; gap: 6px; flex-wrap: wrap; }
+.sf-tage div { display: flex; flex-wrap: wrap; gap: var(--space-xs); }
+.sf-tage button { flex: 1 0 var(--size-zeile); }
+@media (max-width: 389px) { .sf-tage button { flex-basis: 21%; } }
 .sf-tage button {
-  width: 42px; height: 38px; border: 1px solid var(--line-2); border-radius: 10px; background: var(--surf);
-  font-weight: 600; font-size: 14px; color: var(--ink); cursor: pointer;
+  min-width: var(--size-zeile); height: var(--size-zeile); border: 1px solid var(--rahmen); border-radius: var(--radius-klein); background: var(--surf);
+  font-weight: 600; font-size: var(--font-size-rolle-nebentext); color: var(--ink); cursor: pointer;
 }
-.sf-tage button[aria-pressed="true"] { background: #1466A8; border-color: #1466A8; color: #fff; }
+.sf-tage button[aria-pressed="true"] { background: var(--blue-soft); border-color: var(--blue); color: var(--blue-ink); }
 .sf-satz { margin: 0; padding: 12px 14px; border-radius: 12px; background: var(--surf-2); font-size: 14px; line-height: 1.45; color: var(--ink-2); }
-.sf-konflikt { padding: 14px; border-radius: 14px; background: #FFF6D1; color: #7A5C00; font-size: 14px; }
+.sf-konflikt { padding: var(--space-l); border-radius: var(--radius-klein); background: var(--surf-2); color: var(--red-ink); font-size: 14px; }
 .sf-konflikt b { display: flex; align-items: center; gap: 8px; font-size: 14px; }
 .sf-konflikt b svg { width: 18px; height: 18px; flex: none; }
 .sf-konflikt ul { margin: 8px 0; padding: 0; list-style: none; display: grid; gap: 4px; }
@@ -2041,7 +2102,6 @@ dialog.fenster.blatt-neu .kapsel-wahl[role="radiogroup"] .kapsel input:checked +
     display: block; font-family: var(--font-display); font-size: 15px; font-weight: 700; color: var(--ink);
   }
   .belegung-seite.plaetze.neu .raster-kopf .spalten-kopf .kurz { display: none; }
-  .belegung-seite.plaetze.neu .raster-kopf .spalten-kopf small.status-verwaltung { display: block; }
   .belegung-seite.plaetze.neu .raster-kopf { column-gap: 0; border-bottom: 1px solid var(--line); }
   .belegung-seite.plaetze.neu .raster-koerper { column-gap: 0; }
   .belegung-seite.plaetze.neu .stunden-kachel { border: 0; border-top: 1px solid var(--line); border-radius: 0; background: none; }
@@ -2053,7 +2113,24 @@ dialog.fenster.blatt-neu .kapsel-wahl[role="radiogroup"] .kapsel input:checked +
   color: var(--ink); font-weight: 600; text-decoration: none; display: inline-flex; align-items: center; gap: 8px;
 }
 .serien-tabelle tbody th { white-space: normal; min-width: 180px; }
-.serien-raster.mit-blatt .serien-tabelle :is(th, td) { padding-left: 12px; padding-right: 12px; }
+/* Auch neben dem Seitenblatt passen alle Angaben in die Liste. */
+@container serien (max-width: 860px) {
+  .serien-tabelle :is(table, tbody) { display: block; }
+  .serien-tabelle thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+  .serien-tabelle tbody tr {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center;
+    gap: var(--space-xs) var(--space-s); padding: var(--space-m); overflow-wrap: anywhere;
+  }
+  .serien-tabelle tbody tr + tr { border-top: 1px solid var(--line); }
+  .verwaltung-rahmen.neu .serien-tabelle tbody :is(th, td) {
+    padding: 0; border: 0; min-width: 0; white-space: normal; font-size: var(--font-size-rolle-nebentext);
+  }
+  .verwaltung-rahmen.neu .serien-tabelle tbody td:is(:nth-child(3), :nth-child(5), :last-child) { text-align: right; }
+  .serien-tabelle tbody td:last-child { grid-column: 2; grid-row: 1; }
+  .serien-tabelle tbody td:nth-child(6) { grid-column: 1 / -1; }
+  .serien-tabelle .serien-name { min-width: 0; }
+  .serien-tabelle .mehr-knopf { width: var(--size-zeile); height: var(--size-zeile); }
+}
 dialog.fenster.blatt-neu .serien-daten, .serien-daten { margin: 0 0 12px; display: grid; gap: 8px; }
 .serien-daten div { display: grid; grid-template-columns: 110px 1fr; font-size: 15px; }
 .serien-daten dt { color: var(--muted); }
@@ -2141,7 +2218,15 @@ dialog.fenster.blatt-neu .serien-daten, .serien-daten { margin: 0 0 12px; displa
 .va-aktion .symbol.grau { background: var(--chip); color: var(--ink-2); }
 .va-aktion b { display: block; font-family: var(--font-display); font-size: 15px; color: var(--ink); }
 .va-aktion small { font-size: 13px; color: var(--muted); }
-.va-karte.teilnehmer { padding: 0; overflow: visible; }
+.va-karte.teilnehmer { padding: 0; overflow: visible; min-width: 0; grid-template-columns: minmax(0, 1fr); }
+.va-karte.teilnehmer .tn-liste { min-width: 0; }
+.va-karte.teilnehmer .tn-bearbeiten input:not([type]) { min-width: 0; max-width: 100%; }
+.va-karte.teilnehmer :is(.tn-name, .tn-mit) { overflow-wrap: anywhere; }
+.va-karte.teilnehmer :is(.tn-bearbeiten, .tn-da, .serien-reiter) { flex-wrap: wrap; }
+.va-karte.teilnehmer .teilnehmer-hinzu { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; }
+.va-karte.teilnehmer .teilnehmer-hinzu label.breit { grid-column: auto; }
+.va-karte.teilnehmer .teilnehmer-hinzu:has(> label:nth-of-type(3)) label.breit { grid-column: 1 / -1; }
+.va-karte.teilnehmer .teilnehmer-hinzu :is(label, input) { min-width: 0; width: 100%; }
 .tn-kopf { display: flex; align-items: center; gap: 16px; padding: 16px 20px; flex-wrap: wrap; }
 .tn-kopf h2 { margin-right: 6px; }
 .tn-kopf .serien-reiter { margin: 0; }
@@ -2700,6 +2785,11 @@ dialog.fenster.blatt-neu .kreis.frei .avatar.leer { font-size: 20px; font-weight
 .sperr-text small { font-size: 13px; color: var(--muted); }
 .sperr-text .hinweis { margin-top: 6px; }
 .sperr-knoepfe { display: flex; gap: 8px; flex-shrink: 0; }
+@media (max-width: 559px) {
+  .sperr-zeile { flex-direction: column; align-items: stretch; gap: var(--space-s); overflow-wrap: anywhere; }
+  .sperr-knoepfe { flex-wrap: wrap; }
+  .sperr-knoepfe .knopf.klein { min-height: var(--size-zeile); }
+}
 .fz-stapel-erfolg { margin: 12px 18px 0; }
 .fz-weiter .fz-hinweis { margin: 0; font-size: 13px; color: var(--muted); }
 

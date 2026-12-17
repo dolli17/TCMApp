@@ -79,15 +79,15 @@ export function MitgliedAnlegenFenster({
           )}
 
           <div className="formraster">
-            <label>
+            <label className="halb">
               <span>Vorname</span>
               <input name="vorname" required autoComplete="off" />
             </label>
-            <label>
+            <label className="halb">
               <span>Nachname</span>
               <input name="nachname" required autoComplete="off" />
             </label>
-            <label>
+            <label className="halb">
               <span>Geschlecht</span>
               <select name="geschlecht" required defaultValue="">
                 <option value="" disabled>
@@ -98,11 +98,11 @@ export function MitgliedAnlegenFenster({
                 <option value="divers">divers</option>
               </select>
             </label>
-            <label>
+            <label className="halb">
               <span>Geburtstag</span>
               <KapselFeld type="date" name="geburtsdatum" required max={heute} />
             </label>
-            <label>
+            <label className="halb">
               <span>E-Mail <small className="freiwillig">(für den Zugang)</small></span>
               <input
                 type="email"
@@ -112,7 +112,7 @@ export function MitgliedAnlegenFenster({
                 onChange={(e) => setEmail(e.target.value)}
               />
             </label>
-            <label>
+            <label className="halb">
               <span>Telefon</span>
               <input type="tel" name="mobil" required autoComplete="off" />
             </label>
@@ -120,23 +120,23 @@ export function MitgliedAnlegenFenster({
               <span>Straße und Hausnummer</span>
               <input name="strasse" required autoComplete="off" />
             </label>
-            {/* PLZ und Ort in einer Zeile, damit die Beitragsart ohne Rollen sichtbar bleibt */}
-            <label>
-              <span>PLZ und Ort</span>
-              <span className="feldpaar">
-                <input name="plz" required autoComplete="off" inputMode="numeric" aria-label="PLZ" placeholder="PLZ" />
-                <input name="ort" required autoComplete="off" aria-label="Ort" placeholder="Ort" />
-              </span>
+            <label className="halb">
+              <span>PLZ</span>
+              <input name="plz" required autoComplete="off" inputMode="numeric" />
             </label>
-            <label>
+            <label className="halb">
+              <span>Ort</span>
+              <input name="ort" required autoComplete="off" />
+            </label>
+            <label className="halb">
               <span>Mitgliedsnummer <small className="freiwillig">(freiwillig)</small></span>
               <input name="nummer" placeholder="automatisch" autoComplete="off" />
             </label>
-            <label>
+            <label className="halb">
               <span>Eintritt <small className="freiwillig">(freiwillig)</small></span>
               <KapselFeld type="date" name="beginn" defaultValue={heute} />
             </label>
-            <label>
+            <label className="breit">
               <span>Beitragsart <small className="freiwillig">(freiwillig)</small></span>
               <select name="beitragsart" defaultValue="">
                 <option value="">später festlegen</option>
@@ -160,7 +160,7 @@ export function MitgliedAnlegenFenster({
           >
             Abbrechen
           </button>
-          <button className="knopf" disabled={laeuft}>
+          <button className="knopf haupt" disabled={laeuft}>
             <KnopfInhalt laedt={laeuft} ladetext="Wird angelegt…">{email.trim() ? "Anlegen und einladen" : "Anlegen"}</KnopfInhalt>
           </button>
         </div>
