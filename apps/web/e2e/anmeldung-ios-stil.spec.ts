@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { anmelden, NUTZER } from "./hilfen";
 
 /**
  * Anmeldung, Passwort, Antrag und Kein Zugang im iOS-Stil (TCM-56; Vorlage
@@ -68,6 +69,7 @@ for (const [geraet, viewport] of [
 
     test("Anmelden: jedes Feld ein Kasten mit Beschriftung, Auge, breiter Knopf, leise Verweise", async ({ page }) => {
       await page.goto("/login");
+      await expect(page.locator(".anmelde-logo img:visible")).toHaveCSS("width", geraet === "Telefon" ? "170px" : "200px");
       const gruppe = page.locator(".anmelde-gruppe");
       const email = gruppe.getByLabel("E-Mail");
       const passwort = gruppe.getByLabel("Passwort", { exact: true });
@@ -107,6 +109,58 @@ for (const [geraet, viewport] of [
       await expect(page.getByRole("link", { name: "Antrag stellen" })).toHaveAttribute("href", "/antrag");
     });
 
+    if (geraet === "Telefon") {
+      test("Anmeldung und Passwort-Hilfe erklären ungültige Eingaben am Feld", async ({ page }) => {
+        for (const pfad of ["/login", "/passwort-vergessen"]) {
+          await page.goto(pfad);
+          const email = page.getByLabel("E-Mail");
+          const senden = page.getByRole("button", { name: pfad === "/login" ? "Anmelden" : "Link anfordern" });
+          await senden.click();
+          await expect(email).toBeFocused();
+          await expect(page.locator(".anmelde-zeile").filter({ has: email })).toHaveCSS("border-top-color", await token(page, "--red"));
+          // Auch vor der Hydrierung keine Zugangsdaten über die URL versenden.
+          expect(await page.locator("form").evaluate((form: HTMLFormElement) => [...new FormData(form).keys()])).toEqual([]);
+          await expect(email).toHaveAccessibleDescription("Bitte gib deine E-Mail-Adresse ein.");
+          await email.fill("ohne-at");
+          await senden.click();
+          await expect(email).toHaveAccessibleDescription("Bitte gib eine gültige E-Mail-Adresse ein.");
+          if (pfad === "/login") {
+            await email.fill(NUTZER.mitglied);
+            await senden.click();
+            const passwort = page.getByLabel("Passwort", { exact: true });
+            await expect(passwort).toBeFocused();
+            await expect(passwort).toHaveAccessibleDescription("Bitte gib dein Passwort ein.");
+            await passwort.fill("Eingabe");
+            await expect(page.locator("form").getByRole("alert")).toHaveCount(0);
+          }
+        }
+      });
+
+      test("Rechtstexte zeigen den aktiven Reiter ohne Wischen", async ({ page }) => {
+        for (const pfad of ["/satzung", "/beitragsordnung", "/datenschutz", "/impressum"]) {
+          await page.goto(pfad);
+          const aktiv = page.locator('.rechts-reiter [aria-current="page"]');
+          await expect(aktiv).toHaveAttribute("href", pfad);
+          await expect(aktiv).toBeInViewport({ ratio: 1 });
+        }
+      });
+    } else {
+      test("Mitglied sieht den Antragstitel und kann ein Kind hinzufügen", async ({ page }) => {
+        await anmelden(page, NUTZER.mitglied);
+        await page.goto("/antrag");
+        await expect(page.getByRole("heading", { level: 1, name: "Mitglied werden" })).toBeVisible();
+        const hinzufuegen = page.getByRole("button", { name: "Kind hinzufügen", exact: true });
+        const absenden = page.getByRole("button", { name: "Antrag stellen" });
+        await expect(absenden).toHaveCount(0);
+        await hinzufuegen.click();
+        await expect(page.getByLabel("Vorname")).toBeFocused();
+        await expect(absenden).toBeVisible();
+        await page.getByRole("button", { name: "Entfernen" }).click();
+        await expect(hinzufuegen).toBeFocused();
+        await expect(absenden).toHaveCount(0);
+      });
+    }
+
     test("Anmelden: Fehler als Zeile der Gruppe", async ({ page }) => {
       await page.goto("/login");
       await page.getByLabel("E-Mail").fill("niemand@tcm.local");
@@ -127,6 +181,7 @@ for (const [geraet, viewport] of [
     test("Antrag: Karte wie die Anmeldung, jedes Feld ein Kasten, Geschlecht als Segmente", async ({ page }) => {
       await page.goto("/antrag");
       await expect(page.locator(".auth.auth-karte")).toBeVisible();
+      await expect(page.getByRole("link", { name: "Im Konto beantragen" })).toHaveAttribute("href", "/login?weiter=/antrag");
       // Jedes Feld ein Kasten mit Rand, die Beschriftung klein und leise oben im Kasten.
       const kasten = page.locator(".antrag-formular .formraster label", { has: page.getByLabel("Vorname") });
       await expect(kasten).toHaveCSS("background-color", await token(page, "--surf"));

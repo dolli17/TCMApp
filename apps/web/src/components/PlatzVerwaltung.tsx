@@ -164,7 +164,7 @@ function Sperrformular({
       </p>
 
       {/* Aufbau wie "Serie anlegen" (VwBlatt): Chips, grosse Tippfelder, Folgen vor dem Absenden */}
-      <fieldset className="chipwahl" style={{ ["--spalten" as string]: Math.min(plaetze.length + 1, 9) }}>
+      <fieldset className="chipwahl">
         <legend>Plätze</legend>
         <div>
           {plaetze.map((p) => {

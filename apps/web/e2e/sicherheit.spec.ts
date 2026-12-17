@@ -164,7 +164,7 @@ test.describe("Fehlerdarstellung", () => {
     await anmelden(page, NUTZER.mitglied);
     const antwort = await page.goto("/gibt-es-nicht");
     expect(antwort?.status()).toBe(404);
-    await expect(page.getByText("Diese Seite gibt es nicht.")).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Diese Seite gibt es nicht." })).toBeVisible();
     // exact: Das Logo in der Seitenleiste heißt „TC Muckensturm, zur Startseite“.
     await expect(page.getByRole("link", { name: "Zur Startseite", exact: true })).toBeVisible();
   });

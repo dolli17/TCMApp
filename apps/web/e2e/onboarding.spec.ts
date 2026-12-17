@@ -50,6 +50,9 @@ test.describe("Onboarding", () => {
     await expect(page.getByLabel("Vorname")).toHaveValue("Nora");
     // Im Seed fehlt die Telefonnummer; ohne sie lehnt die Datenbank ab.
     await expect(page.getByText(/Es fehlt noch: .*Telefon oder Mobilnummer/)).toBeVisible();
+    for (const name of ["Mobil", "Festnetz"]) {
+      await expect(page.getByRole("textbox", { name, exact: true })).toHaveAccessibleDescription("Eine der beiden Nummern genügt.");
+    }
     await page.getByLabel("Mobil").fill("0170 1234567");
     // Wie der Assistent in iOS: oben die Fortschrittslinie mit einem Stück je
     // Schritt, darüber klein "Konto einrichten · Schritt n von m", der Titel

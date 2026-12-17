@@ -101,6 +101,27 @@ test.describe("Ideen & Fehler", () => {
     await expect(herz).toHaveAttribute("aria-pressed", "false");
   });
 
+  test("am Telefon öffnet sich Fehler melden auch nach dem Scrollen am unteren Bildschirmrand", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await anmelden(page, NUTZER.mitglied);
+    await page.goto("/konto");
+    const melden = page.getByRole("navigation", { name: "App" }).getByRole("button", { name: "Fehler melden" });
+    await expect(melden).toBeVisible();
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await melden.click();
+    const blatt = page.getByRole("dialog", { name: "Fehler melden" });
+    await expect(blatt).toBeVisible();
+    expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+    // Nach dem Einfahren muss das Blatt ohne weiteres Scrollen erreichbar sein.
+    await expect.poll(() => blatt.evaluate((el) => Math.round(el.getBoundingClientRect().bottom))).toBe(844);
+    const schliessen = blatt.getByRole("button", { name: "Schließen" });
+    await expect(schliessen).toBeInViewport({ ratio: 1 });
+    await expect(blatt.getByLabel("Titel")).toBeInViewport({ ratio: 1 });
+    await expect(blatt.getByLabel(/Beschreibung/)).toBeInViewport({ ratio: 1 });
+    await schliessen.click();
+    await expect(blatt).toBeHidden();
+  });
+
   test("ein gemeldeter Fehler steht nicht in der Liste", async ({ page }) => {
     const titel = `E2E Fehler von Anna ${STEMPEL}`;
     await anmelden(page, NUTZER.mitglied);

@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { passwortFehlerText } from "@tcm/core";
 import { AnmeldeBuehne } from "@/components/AnmeldeBuehne";
 import { AnmeldeHinweis, PasswortAuge } from "@/components/AnmeldeFeld";
@@ -27,6 +27,9 @@ export default function PasswortSetzenSeite() {
   const [gueltig, setGueltig] = useState(false);
   const [passwort, setPasswort] = useState("");
   const [wiederholung, setWiederholung] = useState("");
+  const erstes = useRef<HTMLInputElement>(null);
+  const zweites = useRef<HTMLInputElement>(null);
+  const [ungueltig, setUngueltig] = useState<"erstes" | "zweites" | null>(null);
   const [zeigen, setZeigen] = useState(false);
   const [fehler, setFehler] = useState<string | null>(null);
   const [laeuft, setLaeuft] = useState(false);
@@ -169,11 +172,16 @@ export default function PasswortSetzenSeite() {
     e.preventDefault();
     setFehler(null);
 
+    setUngueltig(null);
     if (passwort.length < 8) {
+      setUngueltig("erstes");
+      erstes.current?.focus();
       setFehler("Bitte mindestens acht Zeichen wählen.");
       return;
     }
     if (passwort !== wiederholung) {
+      setUngueltig("zweites");
+      zweites.current?.focus();
       setFehler("Die beiden Eingaben stimmen nicht überein.");
       return;
     }
@@ -197,15 +205,14 @@ export default function PasswortSetzenSeite() {
   }
 
   return (
-    <AnmeldeBuehne karte titel="Passwort festlegen" unterzeile="Danach kannst du Plätze buchen und deine Daten selbst pflegen.">
+    <AnmeldeBuehne karte titel="Passwort festlegen">
       {!bereit ? (
         <p className="leer">Einen Moment…</p>
       ) : !gueltig ? (
         <>
           <div className="anmelde-gruppe">
             <AnmeldeHinweis>
-              Dieser Link ist abgelaufen oder wurde schon benutzt. Fordere auf der Anmeldeseite
-              einen neuen an – oder melde dich beim Vorstand.
+              Dieser Link ist abgelaufen oder wurde schon benutzt.
             </AnmeldeHinweis>
           </div>
           <div className="anmelde-knoepfe">
@@ -221,7 +228,9 @@ export default function PasswortSetzenSeite() {
           </AnmeldeHinweis>
         </div>
       ) : (
-        <form onSubmit={speichern}>
+        <form noValidate onSubmit={speichern} onInput={() => {
+          if (ungueltig) { setUngueltig(null); setFehler(null); }
+        }}>
           {konto && (
             <p className="anmelde-kopf">
               Für das Konto <strong>{konto}</strong>
@@ -236,7 +245,9 @@ export default function PasswortSetzenSeite() {
                   value={passwort}
                   onChange={(e) => setPasswort(e.target.value)}
                   autoComplete="new-password"
-                  aria-describedby="passwort-hinweis"
+                  ref={erstes}
+                  aria-invalid={ungueltig === "erstes" || undefined}
+                  aria-describedby={ungueltig === "erstes" ? "passwort-fehler" : "passwort-hinweis"}
                   required
                   minLength={8}
                 />
@@ -249,6 +260,9 @@ export default function PasswortSetzenSeite() {
                 <span className="anmelde-etikett">Noch einmal</span>
                 <input
                   type={zeigen ? "text" : "password"}
+                  ref={zweites}
+                  aria-invalid={ungueltig === "zweites" || undefined}
+                  aria-describedby={ungueltig === "zweites" ? "passwort-fehler" : undefined}
                   value={wiederholung}
                   onChange={(e) => setWiederholung(e.target.value)}
                   autoComplete="new-password"
@@ -256,7 +270,7 @@ export default function PasswortSetzenSeite() {
                 />
               </label>
             </div>
-            {fehler && <AnmeldeHinweis>{fehler}</AnmeldeHinweis>}
+            {fehler && <AnmeldeHinweis id="passwort-fehler">{fehler}</AnmeldeHinweis>}
           </div>
           <p className="anmelde-fuss" id="passwort-hinweis">Mindestens acht Zeichen.</p>
 

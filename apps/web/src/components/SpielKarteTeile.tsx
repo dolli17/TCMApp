@@ -1,29 +1,16 @@
 /**
  * Gemeinsame Teile der Karten in „Meine & offene Spiele“ (Board Spiele):
- * relativer Tag, Datumskachel und Avatare.
+ * Datumskachel und Avatare.
  */
 
 const BERLIN = "Europe/Berlin";
-const TAG_ISO = new Intl.DateTimeFormat("en-CA", { timeZone: BERLIN });
-const WOCHENTAG = new Intl.DateTimeFormat("de-DE", { weekday: "long", timeZone: BERLIN });
 const WOCHENTAG_KURZ = new Intl.DateTimeFormat("de-DE", { weekday: "short", timeZone: BERLIN });
 const TAG_ZAHL = new Intl.DateTimeFormat("de-DE", { day: "2-digit", timeZone: BERLIN });
-const DATUM_KURZ = new Intl.DateTimeFormat("de-DE", { day: "2-digit", month: "2-digit", timeZone: BERLIN });
 export const UHR = new Intl.DateTimeFormat("de-DE", { hour: "2-digit", minute: "2-digit", timeZone: BERLIN });
 /** „Montag, 07. Dezember“ - nur vorgelesen, damit der Tag eindeutig bleibt. */
 export const LANGDATUM = new Intl.DateTimeFormat("de-DE", {
   weekday: "long", day: "2-digit", month: "long", timeZone: BERLIN,
 });
-
-/** „Heute“, „Morgen“ oder der Wochentag mit Datum („Montag, 07.12.“). */
-export function relativerTag(d: Date, jetzt: Date, kurz = false): string {
-  const heute = TAG_ISO.format(jetzt);
-  const morgen = TAG_ISO.format(new Date(jetzt.getTime() + 24 * 3600_000));
-  const tag = TAG_ISO.format(d);
-  if (tag === heute) return "Heute";
-  if (tag === morgen) return "Morgen";
-  return kurz ? WOCHENTAG.format(d) : `${WOCHENTAG.format(d)}, ${DATUM_KURZ.format(d)}`;
-}
 
 export function DatumKachel({ d }: { d: Date }) {
   return (

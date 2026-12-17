@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import {
-  berlinTime, blockingLabel, bookingActions, bookingTypeInfo, checkPlayers, istEingeschraenkt, lkText,
+  berlinTime, blockingLabel, bookingActions, bookingTypeInfo, checkPlayers, dayLabel, istEingeschraenkt, lkText,
   missingPlayers, namenVerborgen, NAMEN_VERBORGEN_TEXT, otherPlayersLabel, partnerFilterAusEingabe, partnerFilterAusZeile, partnerFilterText,
   timeToMinutes, umsetzZiele, LK_MAX, LK_MIN, PARTNER_FUER_TEXT, type PartnerFilter, type PartnerFuer,
 } from "@tcm/core";
@@ -89,6 +89,10 @@ const TAG = new Intl.DateTimeFormat("de-DE", {
 });
 /** "Montag, 28. September" - der Tag kommt als JJJJ-MM-TT und wird mittags gelesen. */
 const tagText = (tag: string) => TAG.format(new Date(`${tag}T12:00:00Z`));
+
+function buchungstag({ datum, jetzt, serien }: Props): string {
+  return serien ? tagText(datum) : dayLabel(`${datum}T12:00:00Z`, jetzt);
+}
 
 /**
  * Das Buchungsblatt (docs/design/clubhaus, Abschnitt 4 - im Web weiter als
@@ -458,7 +462,7 @@ function BuchenInhalt(props: Props & { fenster: Extract<Fenster, { modus: "buche
     return <SperrenAnsicht {...props} start={{ platzIds: [props.fenster.courtId], von: stunde, bis: stunde + props.anzeigeMinuten }} onZu={() => setSperre(null)} />;
   }
 
-  const ort = `${platz?.name ?? "Platz"} · ${tagText(props.datum)}`;
+  const ort = `${platz?.name ?? "Platz"} · ${buchungstag(props)}`;
   const blockiert = sperrHinweis !== null && !props.laeuft;
 
   return (
@@ -800,7 +804,7 @@ function VerwaltenInhalt(props: Props & { fenster: Extract<Fenster, { modus: "ve
   const [mitFuer, setMitFuer] = useState(personen[0]?.id ?? null);
 
   const zeit = `${alsUhrzeit(lokaleMinuten(b.beginn))} – ${alsUhrzeit(lokaleMinuten(b.ende))}`;
-  const ort = `${platz?.name ?? "Platz"} · ${tagText(props.datum)}`;
+  const ort = `${platz?.name ?? "Platz"} · ${buchungstag(props)}`;
   const eigenesSpiel = b.ist_eigene && !nurStorno && !istSerientermin;
   const sucht = b.sucht_mitspieler && b.frei > 0;
   // Spiel eines Kindes (kreisSicht): sein Name statt „Dein“ bzw. „Du“.

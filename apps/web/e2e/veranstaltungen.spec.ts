@@ -84,6 +84,18 @@ function speicherArgumente(werte: {
   };
 }
 
+async function nachtragenBeiSchmalemFenster(page: Page) {
+  const vorher = page.viewportSize();
+  await page.setViewportSize({ width: 1024, height: 800 });
+  const karte = page.locator(".va-karte.teilnehmer");
+  await expect(karte.getByLabel("Mitglied nachtragen")).toBeVisible();
+  await expect.poll(() => karte.evaluate((el) => {
+    const rand = el.getBoundingClientRect().right;
+    return Array.from(el.querySelectorAll("input, button")).every((feld) => feld.getBoundingClientRect().right <= rand);
+  })).toBe(true);
+  if (vorher) await page.setViewportSize(vorher);
+}
+
 test.describe("Veranstaltungen verwalten", () => {
   test.skip(!NUTZER.admin || !NUTZER.mitglied || !PASSWORT, "Testkonten fehlen in .env.local");
 
@@ -115,6 +127,7 @@ test.describe("Veranstaltungen verwalten", () => {
     const zeile = page.getByRole("list", { name: "Teilnehmer" }).locator("> li")
       .filter({ hasText: ANNA.anzeige });
     await expect(zeile).toContainText("vegetarisch");
+    await nachtragenBeiSchmalemFenster(page);
     await expect(zeile).toContainText("+1 Begleitung");
     await expect(zeile).toContainText("nach dem Anmeldeschluss");
 
@@ -161,6 +174,8 @@ test.describe("Veranstaltungen verwalten", () => {
     await page.getByLabel("Mitglied nachtragen").fill(ANNA.liste);
     await page.getByRole("button", { name: "Anmelden", exact: true }).click();
     await expect(page.getByRole("status")).toContainText("Angemeldet");
+
+    await nachtragenBeiSchmalemFenster(page);
 
     // Das Stundenfeld ist mit den Stunden des Einsatzes vorbelegt.
     const stundenFeld = page.getByLabel(`Stunden von ${ANNA.liste}`);

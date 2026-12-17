@@ -134,7 +134,7 @@ export async function MitgliedAkte({ id, herkunft, reiter }: {
   const forderungen = forderungenRes.error ? [] : forderungenUebersichtLesen(forderungenRes.data);
   const offen = forderungen.filter(istOffeneForderung);
   // Die Summe rechnet die Datenbank (forderungen_summen, Teil 21, S4), auch über die ersten 500 Zeilen hinaus.
-  const offenSumme = (summenRes.data ?? []).filter(istOffeneForderung).reduce((x, z) => x + z.summe_cent, 0);
+  const offenSumme = summenRes.data?.filter(istOffeneForderung).reduce((x, z) => x + z.summe_cent, 0) ?? null;
   const aeltesteOffen = [...offen].sort((a, b) => a.faellig_ab.localeCompare(b.faellig_ab))[0];
   const finanzen = finanzenRes.error ? null : personFinanzenLesen(finanzenRes.data);
   const mandatAktiv = Boolean(finanzen?.mandate.some((f) => f.stand === "aktiv"));
@@ -265,6 +265,11 @@ export async function MitgliedAkte({ id, herkunft, reiter }: {
         <p className="unterzeile">
           {[s?.nummer ? `Nr. ${s.nummer}` : null, s ? `Mitglied seit ${s.beginn.slice(0, 4)}` : "ohne Mitgliedschaft"].filter(Boolean).join(" · ")}
         </p>
+        <div className="akte-kurz">
+          {telefon && <a href={`tel:${telefon}`}>{telefon}</a>}
+          <a href="#geld">{offenSumme === null ? "Geld" : offenSumme > 0 ? `${formatCents(offenSumme)} offen` : "Nichts offen"}</a>
+          <a href="#zugang">Zugang zur App</a>
+        </div>
       </header>
 
       <div className="akte-raster">
@@ -375,12 +380,18 @@ export async function MitgliedAkte({ id, herkunft, reiter }: {
               <h2 id="h-akte-geld">Geld</h2>
               <Link href={teil("forderungen")}>Alle</Link>
             </div>
-            <p className={`geld-summe tnum${offenSumme > 0 ? " offen" : ""}`}>{formatCents(offenSumme)}</p>
-            <p className="geld-info">
-              {offenSumme > 0
-                ? `offen · ${aeltesteOffen?.bezeichnung ?? ""}${aeltesteOffen ? `, fällig seit ${datum(aeltesteOffen.faellig_ab.slice(0, 10)).slice(0, 6)}` : ""}`
-                : "nichts offen"}
-            </p>
+            {offenSumme === null ? (
+              <p className="geld-info">Offener Betrag nicht verfügbar.</p>
+            ) : (
+              <>
+                <p className={`geld-summe tnum${offenSumme > 0 ? " offen" : ""}`}>{formatCents(offenSumme)}</p>
+                <p className="geld-info">
+                  {offenSumme > 0
+                    ? `offen · ${aeltesteOffen?.bezeichnung ?? ""}${aeltesteOffen ? `, fällig seit ${datum(aeltesteOffen.faellig_ab.slice(0, 10)).slice(0, 6)}` : ""}`
+                    : "nichts offen"}
+                </p>
+              </>
+            )}
             {zahler ? (
               <p className="geld-mandat ok">Es zahlt {zahler.name}</p>
             ) : mandatAktiv ? (

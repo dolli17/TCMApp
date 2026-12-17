@@ -1,6 +1,6 @@
 # Design: das Web
 
-Stand 07.12.2026 (#206, #207). Gilt für alle Seiten von `apps/web`. Am Telefon
+Stand 17.12.2026. Gilt für alle Seiten von `apps/web`. Am Telefon
 richten sich Gliederung und Bedienung nach der iOS-App (`ios-stil.md`), das
 Aussehen nach dieser Datei. Einstieg und Abgrenzung: `README.md`.
 
@@ -82,7 +82,7 @@ Erst nachsehen, ob es den Baustein gibt. Komponenten liegen in
 | Rechtstext | `Rechtsseite` | Satzung, Beitragsordnung, Datenschutz, Impressum |
 | Familie (Konto) | Gruppe „Familie“ auf `/konto` (`.familie-kuerzel`, `.familie-kopf`) | nur wenn ein Konto für mehr als eine Person handelt oder zahlt: je Person eine Zeile mit Kürzel, sie führt auf `/konto/familie/<id>` (Anmeldung offen: auf deren Onboarding). Wer nur zahlt, trägt „Nur Abrechnung“. Oben auf der Seite der Person „‹ Mein Konto“ und „Konto von Kai“; dort kein „Abmelden“ |
 | Kündigen und Löschen | `KuendigungKarte`, `KontoLoeschenKarte` (`KontoloeschungFormular.tsx`) | `/konto/loeschen`: oben die Kündigung mit ihrem Stand, darunter das Löschen mit dem, was dagegen steht (Sätze der Datenbank). Rückfrage auf der Seite, Knopf `gefahr-leise` |
-| Antrag aus dem Konto | `AntragAusKonto` (`Antragsformular.tsx`) | `/antrag` angemeldet: Schalter je Person („Ich werde Mitglied“, Kinder), weitere Kinder als Kästen. Ohne Anmeldung bleibt `Antragsformular` in der `AnmeldeBuehne` |
+| Antrag aus dem Konto | `AntragAusKonto` (`Antragsformular.tsx`) | `/antrag` angemeldet: Schalter je Person („Ich werde Mitglied“, Kinder), weitere Kinder als Kästen. Wer schon Mitglied ist und keine Kinder zur Auswahl hat, startet über „Kind hinzufügen“ im `Leerzustand`. Ohne Anmeldung steht der Weg ins Konto vor dem Gastformular |
 | Wieder aufnehmen | `WiederAufnehmen` | Akte eines Ausgetretenen, rechts eine Karte „Ausgetreten“ mit dem Knopf. Blatt mit Beginn (Kapsel), Beitragsart (Kasten) und Zahler (`Personensuche`, vorbelegt mit dem bisherigen Zahler) |
 | Zugang pausieren | `ZugangPausieren` | Konto › Einstellungen bei gewähltem Kind: ein Schalter in `.einwilligungs-karten`, wirkt sofort, Toast als Rückmeldung |
 | Antrag zurückziehen | `AntragZurueckziehen` | `/antrag` unter dem eigenen offenen Antrag: `gefahr-link`, danach `Rueckfrage` |
@@ -98,6 +98,26 @@ Erst nachsehen, ob es den Baustein gibt. Komponenten liegen in
 | Karte „Offen“ ohne Mandat | `MandatFehlt` in `.konto-geld.ohne-mandat` | `/konto` und `/konto/abrechnung`, wenn etwas offen ist und das Mandat fehlt (`ohneMandatHinweis`, TCM-123): ganze Karte `--red`, der Satz aus `mandatHinweis` und, wenn die Person es selbst kann, der weiße Knopf „Mandat hinzufügen“ zum Blatt |
 | Mandat hinzufügen und wechseln | `MandatBlatt`, Felder `MandatFelder` mit `useMandatEingabe` | `/konto/bank` (`?mandat=neu` öffnet es gleich). Dieselben Felder wie im Onboarding; darüber, was sich ändert |
 | Bewegung | `Bewegung`, `bewegung.css` | Blätter fahren ein, Listen blenden ein; `prefers-reduced-motion` schaltet ab |
+
+### Gemeinsame Maße und Bedienung
+
+- Der Seitenkopf reserviert rechts einmal `--glocken-platz` (48 px Glocke
+  plus 12 px Abstand, ab 768 px plus 16 px). Stehen die Reiter darunter,
+  reserviert nur `.kopf-text` den Platz. In der Verwaltung ab 1024 px
+  entfallen Glocke und Abstand zusammen. Links steht der `ZurueckKnopf`
+  in `.titel-mit-zurueck` mit 12 px Abstand. Lange Titel dürfen umbrechen.
+- Am Telefon sind Rückweg, einzelne Segmente und Abschnittslinks mindestens
+  44 px hoch (`--size-zeile`). Der Rückweg und kurze Abschnittslinks wie
+  „Alle“ sind auch mindestens 44 px breit. Fokus am einzelnen Ziel zeigen.
+- Kästen bekommen den Feldrand `--rahmen`, beim Bearbeiten einen blauen Ring.
+  Für Ja/Nein das ganze Label anklickbar machen. Die Spur des Schalters ist
+  aus `--rahmen`, an `--blue`, der Knauf `--on-brand`. Der Tastaturfokus
+  bleibt auf dem Schalter sichtbar.
+- `KapselFeld` zeigt Datum und Zeit deutsch. Bei `datetime-local` bekommt
+  die Uhrzeit ein eigenes `zeitLabel` (etwa „Uhrzeit Beginn“). Beim Bearbeiten
+  bleibt das native Zeitfeld für Safari sichtbar, mit Platz für AM/PM bei
+  englischer Systemsprache. Im Ruhezustand steht dort wieder „18:30“.
+  Bei wenig Platz rutscht die Uhrzeit vollständig unter das Datum.
 
 ## 4. Seitentypen
 
@@ -115,7 +135,7 @@ wird nach dem Vorbild gebaut.
 | Formular im Blatt | Mitglied anlegen (`MitgliedAnlegenFenster`) | `FensterKnopf`, `BlattKopf`, Kästen, Hauptknopf unten |
 | Öffentliche Seite | `/login`, `/antrag` | `AnmeldeBuehne karte`, Logo oben, Titel, Kästen, breiter Hauptknopf, leise Verweise unten |
 | Assistent | `/onboarding` (`OnboardingAssistent`) | Leiste mit Zurück und Schritten, Kicker „Schritt n von m“, Titel, Kästen, Hauptknopf unten (am Telefon klebend). Vorlage ist der Assistent der iOS-App |
-| Kiosk | `/kiosk` (`KioskOberflaeche`) | hell, drei Spalten (Mitglieder, Kacheln, Kasse als Karte), Tippziele mindestens 52 |
+| Kiosk | `/kiosk` (`KioskOberflaeche`) | Ab 1024 px drei Spalten, darunter dieselben Schritte einzeln (Person, Getränke, Kasse). „Person ändern“ und „Getränke ändern“ behalten den Korb, „Von vorn“ leert ihn. Name blau hinterlegt, Gesamtbetrag groß, Hinweis auf weitere Getränke neben „Was?“, Tippziele mindestens 52 px. |
 
 ## 5. Telefon
 
@@ -164,6 +184,12 @@ global auf Elemente.
 
 ## 8. Entschieden
 
+- **17.12.2026 (Öffentliche Seiten):** Bei Anmeldung und Passwort-Hilfe
+  bleibt der deutsche Hinweis am ersten ungültigen Feld lesbar. Das Feld
+  bekommt den Fokus und verweist mit `aria-describedby` auf den Hinweis.
+  Die vier Rechtstexte sind bei 390 px in zwei Reihen erreichbar, damit
+  der aktive Reiter auch beim direkten Aufruf sichtbar ist.
+
 - **04.12.2026:** Das Web am Telefon folgt der iOS-App; es gibt keine eigenen
   Entwürfe für schmale Bildschirme.
 - **06.12.2026:** Verwaltung am Telefon gesperrt außer Plätze.
@@ -174,16 +200,42 @@ global auf Elemente.
   nach „Rollen & Zugang“, nicht unter „System“ (#249).
 - **10.12.2026:** Kündigen und Konto löschen teilen sich eine Seite; der Eintrag im Konto
   heißt nach dem Stand der Mitgliedschaft.
+- **17.12.2026 (Anträge):** Bei weniger als 780 px Inhaltsbreite stehen
+  Liste, Akte und Entscheidung untereinander. Ab 780 px steht die Liste
+  links neben Akte und Entscheidung. Ab 1140 px stehen alle drei nebeneinander.
+  So bleiben der Akte mindestens 500 px, auch neben der Verwaltungsnavigation.
 - **10.12.2026 (Umbau W4):** In den Anträgen wird je Person entschieden: rechts
   steht für jede offene Person ein eigener Block „Aufnehmen“ mit Ablehnen,
   darunter „Ganzer Antrag ist Spam“. Die Liste links führt per Link
   (`?antrag=…`), nicht per Zustand. Die Gefahrenzone der Akte heißt „Konto
   löschen“ und hat nur noch diesen einen Weg, mit getipptem Nachnamen als
   Rückfrage; Archivieren gibt es nicht mehr.
+- **17.12.2026 (Platzverwaltung):** Bei bis zu 860 px Listenbreite steht
+  jede Serie in mehreren Zeilen mit „Bearbeiten“ rechts oben. „Neue Serie“
+  öffnet unter 1024 px ein modales Blatt, darüber das Seitenblatt. Datum
+  und Zeit nutzen `KapselFeld` mit dem bisherigen Halbstundenraster.
+  Schmale Platzköpfe zeigen die freien Stunden als „13,5h“, „×“ bedeutet
+  ganztägig gesperrt. Die Legende erklärt beide Zeichen. Unter 560 px
+  stehen die Aktionen einer Sperrung unter dem Text und dürfen umbrechen.
+- **17.12.2026 (Verwaltung):** Dringende Aufgaben stehen im Eingang zuerst.
+  In der Akte führen kurze Links oben zu Telefon, Geld und Zugang. Die
+  Verlaufsreiter dürfen umbrechen. Bei bis zu 650 px Tabellenbreite im
+  Arbeitsdienst stehen Name, Beitragsart und Stunden untereinander, damit
+  das Detail neben der Liste sichtbar bleibt.
 - **10.12.2026:** Beim Arbeitseinsatz steht in der Teilnehmerliste neben dem
   Haken „da“ ein kleines Zahlfeld für die Stunden (`.tn-da .klein-zahl`),
   vorbelegt mit den Stunden des Einsatzes bzw. den bestätigten. Geänderte
   bestätigte Stunden sichert ein kleiner Knopf „Sichern“ in der Zeile.
+- **17.12.2026 (Start und Plätze)** Die beiden Schnellaktionen stehen gleichwertig
+  nebeneinander. „Jetzt frei“ zeigt eine wischbare Reihe mit Randverläufen.
+  Passt erst später eine Buchung, nennt Start die nächste Lücke im Tagesplan.
+  Ist der Tag voll, führt „Morgen ansehen“ zur Belegung, sofern der Vorlauf reicht.
+  Im Mitgliederbereich scrollt nur das Zeitraster beim Aufrufen von heute zur
+  Uhrzeit. Der Fokus bleibt stehen. Platznummern und Zeitspalte bleiben beim
+  Scrollen sichtbar, jede Startzeit hat mindestens 44 × 44 px. Die Verwaltung
+  behält ihr eigenes Raster. Gold kennzeichnet eigene Termine, offene Spiele
+  nennen Tag und Zeitspanne.
+
 - **13.12.2026:** Auf den Plätzen gibt es keinen Umschalter mehr. Für wen
   gebucht wird, wählt das Buchungsblatt („Buchen für“, vorgewählt „Ich“);
   Spiele der Kinder stehen in Belegung und Terminen wie eigene, mit ihrem

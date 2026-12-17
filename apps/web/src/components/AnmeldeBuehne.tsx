@@ -41,7 +41,7 @@ export function AnmeldeBuehne({
   children: React.ReactNode;
 }) {
   return (
-    <div className={`auth${breit ? " antragsseite" : ""}${vorspann ? " mit-vorspann" : ""}${karte ? " auth-karte" : ""}`}>
+    <div className={`auth neu${breit ? " antragsseite" : ""}${vorspann ? " mit-vorspann" : ""}${karte ? " auth-karte" : ""}`}>
       <Rahmen karte={karte}>
       <header className="buehne">
         {vorspann ?? (

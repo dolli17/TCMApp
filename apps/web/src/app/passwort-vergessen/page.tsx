@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { authStoerungText } from "@tcm/core";
 import { AnmeldeBuehne } from "@/components/AnmeldeBuehne";
-import { AnmeldeFeld, AnmeldeHinweis } from "@/components/AnmeldeFeld";
+import { AnmeldeFeld, AnmeldeHinweis, useAnmeldePruefung } from "@/components/AnmeldeFeld";
 import { createClient } from "@/lib/supabase/client";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
 
@@ -17,14 +17,16 @@ import { KnopfInhalt } from "@/components/KnopfInhalt";
  * Adresse oder das Passwort falsch war.
  */
 export default function PasswortVergessenSeite() {
+  const pruefung = useAnmeldePruefung();
   const [email, setEmail] = useState("");
   const [laeuft, setLaeuft] = useState(false);
   const [abgeschickt, setAbgeschickt] = useState(false);
   const [fehler, setFehler] = useState<string | null>(null);
 
-  async function anfordern(e: React.FormEvent) {
+  async function anfordern(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setFehler(null);
+    if (!pruefung.pruefen(e.currentTarget)) return;
     setLaeuft(true);
 
     const ziel =
@@ -48,7 +50,7 @@ export default function PasswortVergessenSeite() {
   }
 
   return (
-    <AnmeldeBuehne karte titel="Passwort vergessen" unterzeile="Wir schicken dir einen Link, mit dem du ein neues festlegen kannst.">
+    <AnmeldeBuehne karte titel="Passwort vergessen" unterzeile="Du bekommst einen Link zum Zurücksetzen per E-Mail.">
       {abgeschickt ? (
         <>
           <div className="anmelde-gruppe">
@@ -64,9 +66,10 @@ export default function PasswortVergessenSeite() {
           </div>
         </>
       ) : (
-        <form onSubmit={anfordern}>
+        <form noValidate onSubmit={anfordern}>
           <div className="anmelde-gruppe">
             <AnmeldeFeld
+              {...pruefung.eingabe("email")}
               beschriftung="E-Mail"
               type="email"
               value={email}
@@ -74,10 +77,11 @@ export default function PasswortVergessenSeite() {
               autoComplete="username"
               required
             />
+            {pruefung.hinweis}
             {fehler && <AnmeldeHinweis>{fehler}</AnmeldeHinweis>}
           </div>
           <p className="anmelde-fuss">
-            Jedes Mitglied hat einen Zugang mit seiner E-Mail-Adresse, auch Kinder. Kam keine Einladung an oder kennst du die hinterlegte Adresse nicht? Dann frag den Vorstand.
+            Keine Einladung erhalten oder Adresse vergessen? Frag den Vorstand.
           </p>
 
           <div className="anmelde-knoepfe">
