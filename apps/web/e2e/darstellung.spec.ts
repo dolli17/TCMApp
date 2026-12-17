@@ -94,6 +94,15 @@ test.describe("Layout", () => {
     const zeit = await freieStunde(page, "Platz 8", "11:00").boundingBox();
     expect(zeit!.width).toBeGreaterThanOrEqual(44);
     expect(zeit!.height).toBeGreaterThanOrEqual(44);
+
+    await freieStunde(page, "Platz 8", "11:00").click();
+    const leiste = page.getByRole("region", { name: "Auswahl" });
+    await expect(leiste).toBeVisible();
+    const raster = page.locator(".raster-scroller");
+    await expect.poll(async () => {
+      const box = (await raster.boundingBox())!;
+      return (await leiste.boundingBox())!.y - (box.y + box.height);
+    }).toBeGreaterThanOrEqual(0);
   });
 
   test("Platzplan nutzt am Rechner die Resthöhe und zeigt auf hohen Bildschirmen den ganzen Tag", async ({ page }) => {
@@ -108,11 +117,14 @@ test.describe("Layout", () => {
     expect(unten).toBeLessThanOrEqual(28);
     // Im Seed öffnet der Verein 13 Stunden, von 8 bis 21 Uhr.
     const tag = raster.locator(".raster-koerper");
-    expect((await tag.boundingBox())!.height).toBeLessThanOrEqual(13 * 56);
+    const vorher = (await tag.boundingBox())!.height;
+    expect(vorher).toBeGreaterThanOrEqual(13 * 44);
     expect((await raster.boundingBox())!.height).toBeGreaterThanOrEqual(9 * 44);
     await page.setViewportSize({ width: 1440, height: 1000 });
     expect(await raster.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
-    expect((await tag.boundingBox())!.height).toBeGreaterThanOrEqual(13 * 44);
+    const nachher = (await tag.boundingBox())!.height;
+    expect(nachher).toBeGreaterThan(vorher);
+    expect(nachher).toBeLessThanOrEqual(13 * 56);
   });
 
   test("Heute scrollt nur das Raster zur Uhrzeit und behält den Fokus außerhalb", async ({ page }) => {

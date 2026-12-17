@@ -1109,11 +1109,14 @@ body .verwaltung-rahmen.neu .bereich-segmente a[aria-current="page"] {
 .mitglieder-plaetze.neu .raster-kopf .spalten-kopf .status-schluss { display: none; }
 .mitglieder-plaetze.neu .plaetze-kopf .plan-anstehend { align-self: center; }
 @media (max-width: 1023px) {
-  .mitglieder-plaetze.neu .plaetze-kopf .plan-anstehend { order: 1; align-self: flex-start; }
+  .mitglieder-plaetze.neu .plaetze-kopf .plan-anstehend { align-self: flex-start; }
 }
 @media (min-width: 768px) {
   .inhalt:has(.mitglieder-plaetze .plan-raster) {
     height: 100dvh;
+  }
+  /* Bei einer Auswahl bleibt der Platz für die feste Buchungsleiste reserviert. */
+  .inhalt:has(.mitglieder-plaetze .plan-raster):not(:has(.buchen-leiste)) {
     padding-bottom: calc(2 * var(--space-m));
   }
   .inhalt > main:has(.mitglieder-plaetze .plan-raster),
@@ -1134,7 +1137,7 @@ body .verwaltung-rahmen.neu .bereich-segmente a[aria-current="page"] {
     flex: 1; max-height: none; container-type: size;
   }
 }
-@media (min-width: 1024px) and (pointer: fine) {
+@media (min-width: 1024px) and (pointer: fine) and (not (any-pointer: coarse)) {
   /* Auf hohen Monitoren endet die Karte zusammen mit dem letzten Platztermin. */
   .mitglieder-plaetze.neu .raster {
     --start-min: calc(var(--starts-pro-stunde) * 2 * var(--space-m));
