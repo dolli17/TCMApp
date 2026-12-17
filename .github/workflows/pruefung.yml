@@ -5,12 +5,8 @@
 # Workflow und die Skripte vom Standard-Branch, nie aus dem PR. Der Code des
 # PRs wird nur gelesen, nie installiert oder ausgeführt.
 #
-# Zwei Prüfer mit verschiedenen Modellen laufen nebeneinander, jeder mit
-# eigenem Check der App tcm-pruefer auf dem Kopf-Commit: "pruefung" (Claude)
-# und "pruefung-gemini" (Gemini). Im Ruleset sind beide als Pflicht-Checks mit
-# dieser App als Quelle eingetragen; beim Umbenennen dort mitändern. Sind sie
-# grün, mergt ein PR mit eingeschaltetem Auto-Merge von selbst. Ist Gemini
-# nicht erreichbar, wird sein Check "neutral" und sperrt nicht.
+# Claude prüft als Check "pruefung" der App tcm-pruefer auf dem Kopf-Commit und
+# sperrt nur bei echten blockierenden Befunden (keine Pfad-Sperren).
 
 name: Prüfung
 
@@ -42,15 +38,10 @@ jobs:
       (github.event_name == 'issue_comment' && github.event.issue.pull_request &&
         startsWith(github.event.comment.body, '/freigabe') &&
         github.event.comment.user.login == (vars.PRUEFUNG_FREIGEBER || 'dolli17'))
-    strategy:
-      # Ein Prüfer, der scheitert, bricht den anderen nicht ab.
-      fail-fast: false
-      matrix:
-        pruefer: [claude, gemini]
-    name: pruefung (${{ matrix.pruefer }})
-    # Eine Prüfung je PR und Prüfer; ein neuer Anstoß ersetzt den laufenden.
+    name: pruefung (claude)
+    # Eine Prüfung je PR; ein neuer Anstoß ersetzt den laufenden.
     concurrency:
-      group: pruefung-${{ matrix.pruefer }}-${{ github.event.workflow_run.pull_requests[0].number || github.event.pull_request.number || github.event.issue.number || inputs.pr }}
+      group: pruefung-claude-${{ github.event.workflow_run.pull_requests[0].number || github.event.pull_request.number || github.event.issue.number || inputs.pr }}
       cancel-in-progress: true
     runs-on: ubuntu-latest
     timeout-minutes: 40
@@ -75,15 +66,7 @@ jobs:
           private-key: ${{ secrets.PRUEFER_APP_KEY }}
 
       - name: Claude Code
-        if: matrix.pruefer == 'claude'
         run: npm install --global --no-fund --no-audit @anthropic-ai/claude-code@2.1.334
-
-      - name: Gemini CLI
-        if: matrix.pruefer == 'gemini'
-        # Scheitert die Installation, meldet das Skript einen Ausfall und
-        # setzt den Check auf "neutral", statt ihn offen zu lassen.
-        continue-on-error: true
-        run: npm install --global --no-fund --no-audit @google/gemini-cli@0.73.0
 
       - name: Prüfen (scripts/pruefung/pruefen.mjs)
         env:
@@ -94,11 +77,9 @@ jobs:
           EREIGNIS_PFAD: ${{ github.event_path }}
           PR_NUMMER: ${{ inputs.pr }}
           FREIGEBER: ${{ vars.PRUEFUNG_FREIGEBER }}
-          PRUEFER: ${{ matrix.pruefer }}
-          PRUEFER_MODELL: ${{ matrix.pruefer == 'gemini' && vars.PRUEFER_GEMINI_MODELL || matrix.pruefer == 'claude' && vars.PRUEFER_MODELL || '' }}
-          # Jeder Prüfer bekommt nur seinen eigenen Schlüssel.
-          CLAUDE_CODE_OAUTH_TOKEN: ${{ matrix.pruefer == 'claude' && secrets.CLAUDE_CODE_OAUTH_TOKEN || '' }}
-          GEMINI_API_KEY: ${{ matrix.pruefer == 'gemini' && secrets.GEMINI_API_KEY || '' }}
+          PRUEFER: claude
+          PRUEFER_MODELL: ${{ vars.PRUEFER_MODELL || '' }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           # Nur lesend: das Ticket zum PR (docs/pruefung.md, „Abgleich mit dem Ticket“)
           LINEAR_API_KEY: ${{ secrets.LINEAR_API_KEY }}
         run: node scripts/pruefung/pruefen.mjs

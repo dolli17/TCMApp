@@ -40,7 +40,7 @@ import { dirname, join } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 import {
-  Ausfall, LABEL_MENSCH, MAX_RUNDEN, PRUEFER, abschluss, ausfallSperrtNicht, findeFreigabe, kennung, leseRunden, leseUrteil, leseUrteilGemini, mitWiederholung, ohneGeheimnisse, plane,
+  Ausfall, LABEL_MENSCH, MAX_RUNDEN, PRUEFER, abschluss, ausfallSperrtNicht, commitShasDesPrs, findeFreigabe, kennung, leseRunden, leseUrteil, leseUrteilGemini, mitWiederholung, ohneGeheimnisse, plane,
   ticketNummern, ticketText, zaehleBlockierend,
 } from "./ablauf.mjs";
 import { klassifiziere } from "./risiko.mjs";
@@ -214,7 +214,7 @@ function bereiteVor(pr, risiko, runden, ticket) {
 
   // Regeln aus main, nicht aus dem PR.
   mkdirSync(join(ort, "regeln", "docs"), { recursive: true });
-  for (const datei of ["CLAUDE.md", "supabase/CLAUDE.md", "apps/ios/CLAUDE.md", "apps/android/CLAUDE.md", "docs/begriffe.md"]) {
+  for (const datei of ["AGENTS.md", "supabase/AGENTS.md", "apps/ios/AGENTS.md", "apps/android/AGENTS.md", "docs/begriffe.md"]) {
     const quelle = join(WURZEL, datei);
     if (existsSync(quelle)) {
       mkdirSync(dirname(join(ort, "regeln", datei)), { recursive: true });
@@ -368,12 +368,17 @@ function anmerkungen(urteil, dateien) {
 class Ende extends Error {}
 function ende(grund) { throw new Ende(grund); }
 
-/** Alle Check Runs dieses Prüfers auf den Commits dieses PRs. */
+/** Alle Check Runs dieses Prüfers auf aktuellen und per Force-Push ersetzten Commits dieses PRs. */
 async function checkRunsDesPrs(pr) {
   const commits = await alle(`repos/${REPO}/pulls/${pr.number}/commits`);
+  const [owner, name] = REPO.split("/");
+  const forcePushes = await gh("POST", "graphql", {
+    query: `query($owner:String!,$name:String!,$nr:Int!){repository(owner:$owner,name:$name){pullRequest(number:$nr){timelineItems(itemTypes:[HEAD_REF_FORCE_PUSHED_EVENT],first:100){nodes{... on HeadRefForcePushedEvent{beforeCommit{oid}afterCommit{oid}}}}}}}`,
+    variables: { owner, name, nr: pr.number },
+  }).then(({ daten }) => daten?.data?.repository?.pullRequest?.timelineItems?.nodes ?? []).catch(() => []);
   const runs = [];
-  for (const c of commits) {
-    const { daten } = await gh("GET", `repos/${REPO}/commits/${c.sha}/check-runs?check_name=${CHECK_NAME}&filter=all&per_page=100`);
+  for (const sha of commitShasDesPrs(commits, forcePushes)) {
+    const { daten } = await gh("GET", `repos/${REPO}/commits/${sha}/check-runs?check_name=${CHECK_NAME}&filter=all&per_page=100`);
     runs.push(...daten.check_runs);
   }
   return runs;

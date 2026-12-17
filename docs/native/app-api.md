@@ -1,8 +1,6 @@
 # API-Vertrag der App
 
-Stand: 16.12.2026 (TCM-97: Kopf bei den RPCs, die die Mitgliedschaft prüfen), neues Datenmodell (Umbau Phase 2). Quelle der Liste: die frühere Expo-App in `apps/mobile` (bis Commit 9097399 in der Git-Historie), je alte RPC der neue Name nach `docs/umbau/funktionen.md`.
-
-Hier steht, was die Apps mit Supabase sprechen: 62 RPCs, 6 RPCs als Ersatz der früheren Tabellenzugriffe, der Kopf `x-tcm-person`, die Edge Function `member-login` (Aktion `kind_einladen`), ein Realtime-Kanal und die Auth-Aufrufe. Direkt auf Tabellen greifen die Apps nicht zu. Fahrplan: [`native-apps.md`](../native-apps.md).
+Hier steht, was die nativen Apps (iOS und Android) mit Supabase sprechen: 62 Bereichs-RPCs, 6 Basis-RPCs (`nativ`), der Kopf `x-tcm-person`, die Edge Function `member-login` (Aktion `kind_einladen`), ein Realtime-Kanal und die Auth-Aufrufe. Direkt auf Tabellen greifen die Apps nicht zu.
 
 **Maschinenlesbar:** [`app-api.json`](app-api.json). Sie enthält Parameter und Rückgaben jeder RPC und die Werte der Enums. Erzeugt wird sie aus `packages/core/src/database.types.ts` mit `pnpm --filter @tcm/core build:app-api`. Der Test `packages/core/src/app-api.test.ts` prüft, dass sie aktuell ist. Braucht eine App eine neue RPC, kommt sie von Hand in `packages/core/scripts/app-api.ts`.
 
@@ -18,9 +16,9 @@ Hier steht, was die Apps mit Supabase sprechen: 62 RPCs, 6 RPCs als Ersatz der f
 
 ## Der Kopf `x-tcm-person`
 
-Ein Elternteil handelt für ein vertretenes Kind, indem die App den Kopf `x-tcm-person: <uuid>` mitschickt. Die Personen für den Umschalter liefert `ich()` in `personen` (`art`: `selbst` oder `vertretung`).
+Ein Elternteil handelt für ein vertretenes Kind (z. B. über „Buchen für“, „Für“ im Verein oder „Familie“ im Konto), indem die App den Kopf `x-tcm-person: <uuid>` mitschickt. Die verfügbaren Personen liefert `ich()` in `personen` (`art`: `selbst`, `vertretung` oder `zahler`).
 
-- Gesetzt wird der Kopf, solange im Umschalter ein Kind gewählt ist. `ich()` läuft immer ohne ihn.
+- `ich()` läuft immer ohne diesen Kopf.
 - Ohne Kopf gilt die angemeldete Person. Mit einer Person, für die man handeln darf, gilt diese. Mit irgendetwas anderem (fremde Person, keine UUID) lehnt die Datenbank ab (`42501`, „Für diese Person darfst du nicht handeln.“). Einen stillen Rückfall auf die eigene Person gibt es nicht.
 - Wirkung hat der Kopf nur bei den RPCs mit „ja“ in der Spalte „Kopf“ unten. Alle anderen lesen nur die angemeldete Person. `mein_beitrag` und `meine_forderungen` nehmen außer den vertretenen Personen auch die, für die man zahlt (`art` `zahler`, `private.abrechnung_fuer`); den Kopf dafür baut `abrechnungKopf` in `ich.ts`, für alle anderen `handelnKopf`. `mandat_erteilen` lehnt den Kopf ab: Für Kinder zahlt der Elternteil über sein eigenes Mandat. `kinderzugang_pausieren` läuft ohne Kopf, das Kind steht im Parameter `p_person_id`.
 - Minderjährige mit eigenem Zugang dürfen nur, was `minderjaehrige.erlaubt` freigibt (`plaetze_buchen`, `getraenke`, `veranstaltungen`).
@@ -35,7 +33,7 @@ Jeder Fehler geht durch `translateDbError` (`packages/core/src/errors.ts`, Golde
 4. Sonst nach SQLSTATE: `23P01` belegt, `23505` existiert bereits, `23503` verknüpft, `23514` Regel verletzt, `42501` keine Berechtigung, `22023` ungültig, `P0002` nicht gefunden.
 5. Sonst „Das hat nicht geklappt. Bitte versuche es erneut.“, ohne `message` „Unbekannter Fehler.“
 
-Am Wortlaut erkennt der Kern nur zwei Fälle: `isSlotConflict` (Platz belegt) und `istHandelnAbgelehnt` (Kopf abgelehnt, die App setzt den Umschalter auf die eigene Person zurück). Lesende Aufrufe werfen den übersetzten Satz, der Bildschirm zeigt ihn mit „Erneut versuchen“. Schreibende geben `{ ok: false, meldung }` zurück, die Meldung erscheint im Formular oder als Hinweis.
+Am Wortlaut erkennt der Kern nur zwei Fälle: `isSlotConflict` (Platz belegt) und `istHandelnAbgelehnt` (Kopf abgelehnt, die App fällt auf die eigene Person zurück und lädt `ich()` neu). Lesende Aufrufe werfen den übersetzten Satz, der Bildschirm zeigt ihn mit „Erneut versuchen“. Schreibende geben `{ ok: false, meldung }` zurück, die Meldung erscheint im Formular oder als Hinweis.
 
 ## Auth
 
@@ -164,18 +162,18 @@ Seit TCM-100. Es handelt immer die angemeldete Person, der Kopf wirkt nicht (fü
 | `idee_stimme_setzen` | `p_id`, `p_dafuer` | `number` | – | wirkt nicht | Setzt (`true`) oder nimmt (`false`) die eigene Stimme zurück und liefert die neue Zahl der Stimmen. Doppelt setzen zählt einmal. Fehler: „Diese Idee gibt es nicht.“ (`P0002`, auch für Fehler und Entferntes), „Bitte gib an, ob du dafür stimmst.“ (`22023`). |
 | `rueckmeldung_anlegen` | `p_art`, `p_titel`, `p_beschreibung?`, `p_plattform?`, `p_version?` | `string` (Kennung) | – | wirkt nicht | `p_art`: `idee` oder `fehler`. Die Apps schicken `p_plattform` (`ios`, `android`) und die Version der App (`p_version`, höchstens 30 Zeichen). Eine Idee hat sofort die Stimme der Person; einen Fehler liest danach nur die Verwaltung. Fehler (`22023`): „Der Titel braucht mindestens 3 Zeichen.“, „Der Titel darf höchstens 120 Zeichen lang sein.“, „Die Beschreibung darf höchstens 2000 Zeichen lang sein.“, „Diese Plattform kennt die App nicht.“, „Die Version darf höchstens 30 Zeichen lang sein.“, „Bitte wähle, ob es eine Idee oder ein Fehler ist.“; nach 5 Meldungen in 24 Stunden (`23514`): „Du hast in den letzten 24 Stunden schon 5 Ideen oder Fehler gemeldet. Bitte versuche es später noch einmal.“ |
 
-## Ersatz der früheren Tabellenzugriffe
+## Basis-RPCs (`nativ`)
 
-Diese RPCs ersetzen, was die Expo-App direkt aus Tabellen las (`booking_types`, `courts`, `members`, `member_roles`, `memberships`, `push_tokens`, `sepa_mandates`). In `app-api.json` stehen sie unter `nativ`, in `app-api.ts` heißt die Liste `NATIVE_RPCS`. Zwei frühere Zugriffe sind in andere RPCs aufgegangen: das Stornofenster der Getränke (`settings`) als `stornierbar_bis` je Zeile in `meine_entnahmen`, die eigene Forderung einer Veranstaltung (`charges`) als `meine_forderung_id` und `meine_forderung_stand` in `veranstaltungen_fuer_mich`.
+In `app-api.json` stehen diese sechs Basis-RPCs unter `nativ` (in `packages/core/scripts/app-api.ts` als `NATIVE_RPCS`).
 
 | RPC | Parameter | Rückgabe | Kopf | Wofür |
 |---|---|---|---|---|
-| `belegungsarten_aktiv` | `p_sorte` | Liste `{dauer_minuten, max_spieler, min_spieler, mitspieler_pflicht, name, position, schluessel}` | ja | Aktive Buchungsarten bzw. Sperrarten mit Dauer und Spielerzahlen, nach Reihenfolge (ersetzt booking_types). `buchung` oder `sperrung`. |
-| `ich` | – | Json, Leser `ichLesen (ich.ts)` | – | Wer angemeldet ist: Person, Name, Rollen, volle Rechte, Platzrechte, Theke, Zugang und Grund, die Personen fuer den Umschalter (ersetzt members, member_roles und mein_zugang). Läuft immer ohne Kopf. `personen` sind die eigene und die vertretenen Personen für den Umschalter. |
-| `mein_mandat` | – | Json, Leser `meinMandatLesen (abrechnung.ts)` | – | Das gueltige eigene SEPA-Mandat mit Kontoinhaber, Bank und den letzten Stellen der IBAN, dazu die laufenden Lastschriften (ersetzt sepa_mandates).  |
-| `mein_profil` | – | Json, Leser `meinProfilLesen (profil.ts)` | ja | Stammdaten, Notfallkontakt, Tennisangaben und die Mitgliedschaft der betroffenen Person (ersetzt members und memberships; geaendert wird ueber person_aendern). Mit Kopf die vertretene Person. `mitgliedschaft.kuendigung_bestaetigt_am` seit der Sammel-Migration, `zugang_pausiert_am` seit Teil 21. |
-| `plaetze_aktiv` | – | Liste `{id, kurzname, name, position, zusatz}` | ja | Aktive Plaetze mit Namen und Reihenfolge (ersetzt courts).  |
-| `push_geraet_aktiv` | `p_token` | `boolean` | – | Ist dieses Geraet fuer mich angemeldet und nicht stillgelegt? (ersetzt push_tokens)  |
+| `belegungsarten_aktiv` | `p_sorte` | Liste `{dauer_minuten, max_spieler, min_spieler, mitspieler_pflicht, name, position, schluessel}` | ja | Aktive Buchungs- bzw. Sperrarten (`buchung` oder `sperrung`) mit Dauer und Spielerzahlen. |
+| `ich` | – | Json, Leser `ichLesen (ich.ts)` | – | Angemeldete Person: Name, Rollen, Rechte, Zugang, Onboarding-Stand sowie eigene, vertretene und bezahlte Personen (`personen`). Läuft immer ohne Kopf. |
+| `mein_mandat` | – | Json, Leser `meinMandatLesen (abrechnung.ts)` | – | Gültiges eigenes SEPA-Mandat mit Kontoinhaber, Bank, letzten IBAN-Stellen und laufenden Lastschriften. |
+| `mein_profil` | – | Json, Leser `meinProfilLesen (profil.ts)` | ja | Stammdaten, Notfallkontakt, Tennisangaben und Mitgliedschaft der betroffenen Person (Änderungen über `person_aendern`). |
+| `plaetze_aktiv` | – | Liste `{id, kurzname, name, position, zusatz}` | ja | Aktive Plätze mit Namen und Reihenfolge. |
+| `push_geraet_aktiv` | `p_token` | `boolean` | – | Prüft, ob dieses Gerät für die angemeldete Person aktiv registriert ist. |
 
 ## Edge Function `member-login`
 

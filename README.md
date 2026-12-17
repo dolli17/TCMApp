@@ -1,93 +1,43 @@
 # TCM App – Vereins-App des TC Muckensturm
 
-Ablösung der bisherigen eBuSy-Lösung durch eine eigene App für iOS, Android und Web.
-Rund 300 aktive Mitglieder, 8 Sandplätze.
+Eigene Vereins-App für iOS, Android und Web (Ablösung von eBuSy) für rund 300 Mitglieder und 8 Sandplätze.
 
 ## Module
 
 | Modul | Inhalt |
 |---|---|
-| Mitgliederverwaltung | Stammdaten, Mitgliedschaften, Rollen, Zahler-Beziehungen |
-| Einstellungen | Alle Regelwerte im Admin-Dashboard änderbar |
-| Freiplatzbuchung | 8 Plätze, 60-Minuten-Buchungen zur vollen oder halben Stunde, Serien-Blockungen |
-| Getränkeabrechnung | Self-Service in der App und Kiosk-Tablet, monatliche Abrechnung |
-| Beiträge & SEPA | Jahresbeitragslauf, Mandatsverwaltung, `pain.008`-Export |
-| Arbeitsdienst | Soll-/Ist-Stunden, Ausgleich in Geld zum Jahresende |
+| Mitglieder & Familie | Personen, Mitgliedschaften, Eltern-Vertretung, Zahler-Beziehungen, Rollen, Online-Antrag & Onboarding |
+| Freiplatzbuchung | 8 Plätze, 60-Minuten-Buchungen zur vollen/halben Stunde, offene Spiele mit LK-/Geschlechtsfilter, Sperrungen & Serien |
+| Getränkeabrechnung | Self-Service in der App und am Kiosk-Tablet (`/kiosk`), automatischer Monatsabschluss |
+| Beiträge & SEPA | Beitragsarten/-staffeln, Beitragsgemeinschaften, Mandate, Einzüge, `pain.008`-Bankdatei, Rückgaben |
+| Veranstaltungen & Arbeitsdienst | Feste, Termine, Arbeitseinsätze mit Warteliste, Soll-/Ist-Stunden und Jahresabrechnung |
+| Einstellungen & Ideen | Alle Regelwerte im Admin-Dashboard änderbar; Ideen-Voting & Fehlermeldungen |
 
-## Der Weg des Geldes
+## Architektur & Grundprinzipien
 
-Fünf Zustände, jeder mit eigenem Riegel. Er gilt für jede Forderungsart gleich –
-Beitrag, Getränke, Arbeitsdienst, Gastgebühr:
+- **Backend:** Supabase (Postgres, Auth, RLS, RPCs, Edge Functions, Storage, `pg_cron`)
+- **Mobile:** native Apps – iOS (Swift/SwiftUI, WidgetKit, APNs), Android (Kotlin/Compose, Glance, FCM)
+- **Web:** Next.js (App Router) – Mitglieder-Web, Verwaltung (`/admin`), Kiosk (`/kiosk`)
+- **Tests:** pgTAP (Datenbank), Vitest (`@tcm/core`, `@tcm/ui`), Deno (Edge Functions), Playwright (E2E), XCTest / JUnit+Robolectric
 
-```
-Forderung entsteht → Vorabankündigung → Lastschriftlauf → Datei → Rückläufer
-   charges.open        .notified          debit_items      pain.008   .returned
-```
-
-**Zwei Regeln tragen den Ablauf.** Angekündigt und eingezogen wird **je Zahler**,
-nicht je Forderung: ein Elternteil mit zwei Kindern liest eine Nachricht über den
-Gesamtbetrag und sieht eine Buchung auf dem Kontoauszug. Und die
-**Vorabankündigungsfrist ist nicht umgehbar** – sie hängt an der Forderung
-(`notified_at`), wird bei der Auswahl geprüft und noch einmal im Trigger auf
-`debit_items`; die direkten Schreibrechte auf beide Tabellen sind entzogen.
-
-**Wo die App endet:** bei der fertigen `.xml`. Der Vorstand lädt sie im
-Onlinebanking hoch; von der Bank kommt keine Rückmeldung. Rückläufer trägt
-deshalb ein Mensch ein – über die `EndToEndId`, also genau das Feld, das ein
-späterer `camt`-Import liefern würde.
-
-## Technik
-
-- **Backend**: Supabase (Postgres, Auth, RLS, Edge Functions, Storage)
-- **Mobile**: native Apps – iOS (Swift/SwiftUI), Android (Kotlin/Compose)
-- **Web**: Next.js (Mitglieder-Web, Admin-Dashboard, Kiosk)
-- **Tests**: pgTAP (Datenbank), Vitest (Logik), Playwright (E2E)
-
-## Struktur
+### Struktur
 
 ```
-apps/web         Next.js – Mitglieder-Web, Admin-Dashboard, Kiosk-Route
-apps/ios         Swift/SwiftUI – Mitglieder-App für iOS
-apps/android     Kotlin/Compose – Mitglieder-App für Android
-packages/core    Geschäftslogik, Zod-Schemas, generierte Datenbank-Typen
+apps/web         Next.js – Mitglieder-Web, Verwaltung, Kiosk
+apps/ios         Swift/SwiftUI – iOS-App + Widgets
+apps/android     Kotlin/Compose – Android-App + Widgets
+packages/core    Geschäftslogik, Zod-Schemas, database.types.ts, Golden Files
 packages/ui      Design-Tokens (CSS für Web, Swift/Kotlin für die Apps), Logo
 supabase/        Migrationen, RLS-Policies, RPCs, Edge Functions, pgTAP-Tests
-tools/import     eBuSy-Import (läuft erst zum Cutover)
+tools/import     eBuSy-Import für den Cutover
+docs/            Begriffe, Design-System, App-API-Vertrag, PR-Prüfung, Go-Live
 ```
 
-## Zwei Dinge, die das Design tragen
+### Drei tragende Regeln
 
-**Doppelbuchungen sind durch die Datenbank ausgeschlossen**, nicht durch Anwendungslogik:
-
-```sql
-alter table bookings add constraint bookings_no_overlap
-  exclude using gist (court_id with =, slot with &&)
-  where (status = 'active');
-```
-
-Zwei gleichzeitige Anfragen auf denselben Slot können nicht beide durchkommen – unabhängig
-davon, was der Client tut.
-
-**Buchungsregeln laufen serverseitig.** Direkte Inserts auf `bookings` sind per RLS verboten;
-der einzige Weg führt über die Funktion `create_booking`, die alle Regeln prüft – inklusive des
-Kontingents jedes eingetragenen Mitspielers. Das Kontingent steht derzeit auf **0**, also
-unbegrenzt; die Regel bleibt vollständig im Code, damit der Vorstand sie in knappen Zeiten
-über das Admin-Dashboard wieder einschalten kann.
-
-## Rollen
-
-Es gibt genau zwei Stufen: **Admin** und **Mitglied**. Admins sehen und ändern alles –
-Mitglieder, Beiträge, Serien, Einstellungen und jede fremde Buchung. Alle anderen sehen ihre
-eigenen Daten und verwalten ihre eigenen Buchungen bis zum Spielbeginn. Zwischenrollen
-(Kassenwart, Sportwart, Trainer, Thekendienst) gibt es bewusst nicht mehr: sie waren in einem
-Verein dieser Größe schwerer zu pflegen als sie nützten.
-
-## Anzeige und Buchung
-
-Der Belegungsplan zeigt **volle Stunden von 08 bis 21 Uhr**. Gebucht wird zur vollen oder
-halben Stunde, immer **60 Minuten** – die Feinwahl passiert im Buchungsfenster. Eine Belegung
-sperrt **jede Stunde, die sie berührt**: das Dienstagstraining von 18:30 bis 20:00 wäre sonst
-im Stundenraster unsichtbar und der 18-Uhr-Platz sähe frei aus.
+1. **Geschäftsregeln liegen in der Datenbank:** Clients schreiben in keine Tabelle direkt; alle Aktionen laufen über `security definer`-RPCs mit Rechteprüfung (`private.handelnde_person()`, `private.betroffene_person()` über den Header `x-tcm-person`). Doppelbuchungen verhindert ein GiST-Ausschluss-Constraint auf `belegungen`.
+2. **Geldweg je Zahler:** Forderungen (`forderungen`) haben keinen gespeicherten Stand – er ergibt sich aus unveränderlichen `zahlungen`, `lastschriften`/`einzuege` und `rueckgaben`. Eingezogen wird gesammelt je Zahler (Eltern zahlen für ihre Kinder über ihr eigenes Mandat); die Bankdatei (`pain.008`) wird im Onlinebanking hochgeladen.
+3. **Rollen:** **Vorstand** und **App Admin** haben volle Rechte; **Platzwart** verwaltet Plätze, Sperrungen und Serien; Mitglieder verwalten eigene Daten, Buchungen und ggf. vertretene Kinder.
 
 ## Entwicklung
 
@@ -96,33 +46,15 @@ corepack enable pnpm
 pnpm install
 cp .env.example .env      # ausfüllen
 pnpm db:reset             # Schema + synthetischer Testbestand
-pnpm test                 # Unit- und Datenbanktests
-pnpm test:functions       # Edge Functions unter Deno (lädt Deno per pnpm dlx)
-pnpm dev                  # Web-App
+pnpm verify               # Typecheck, Lint, Vitest, pgTAP
+pnpm test:functions       # Edge Functions unter Deno
+pnpm dev                  # Web-App (localhost:3000)
 ```
 
-Das Web läuft als Docker-Container auf dem eigenen Server (201.58.234.135),
-hinter dem dortigen Traefik: Dev unter https://dev.tennisclub-muckensturm.de,
-Prod später unter https://app.tennisclub-muckensturm.de.
-Gearbeitet wird über Pull Requests: ein Merge auf `main` deployt Dev, ein
-Merge auf `production` nach Freigabe Prod. Branches, Releases und Hotfixes
-beschreibt [`CONTRIBUTING.md`](CONTRIBUTING.md).
+Die nativen Apps bauen unabhängig von pnpm (siehe [`apps/ios/README.md`](apps/ios/README.md) und [`apps/android/README.md`](apps/android/README.md)).
 
-Abbild: `apps/web/Dockerfile`, Dienst: `deploy/web/docker-compose.yml`. Die
-Werte (Domain, Supabase-URL und -Key) stehen auf dem Server in
-`/docker/tcm-web-dev/.env` und `/docker/tcm-web-prod/.env`. Einen frischen
-Server richtet `deploy/server/einrichten.sh` ein.
+## Betrieb & Datenschutz
 
-Die nativen Apps bauen und testen sich ohne pnpm: iOS mit Xcode bzw.
-`xcodebuild`, Android mit Gradle. Konfigurationen, Push und TestFlight stehen in
-[`apps/ios/README.md`](apps/ios/README.md), das Android-Gegenstück in
-[`apps/android/README.md`](apps/android/README.md).
+Das Web läuft als Docker-Container hinter Traefik auf `201.58.234.135`: Dev unter `https://dev.tennisclub-muckensturm.de` (Auto-Deploy bei Merge auf `main`), Prod später unter `https://app.tennisclub-muckensturm.de` (Merge auf `production` nach Freigabe). Einrichtung, Branches und Releases stehen in [`CONTRIBUTING.md`](CONTRIBUTING.md), offene Schritte bis zum Produktivgang in [`docs/goLive.md`](docs/goLive.md).
 
-Während der gesamten Entwicklung enthält die Datenbank **ausschließlich synthetische Daten**.
-Echte Mitgliederdaten kommen erst beim Cutover ins Spiel.
-
-## Datenschutz
-
-Die App verarbeitet Bankverbindungen und Geburtsdaten Minderjähriger. Vor dem Produktivgang
-werden ein Verzeichnis von Verarbeitungstätigkeiten und ein AV-Vertrag mit Supabase (EU-Region)
-benötigt. Zugangsdaten gehören ausschließlich in `.env` bzw. Supabase Vault – niemals ins Repo.
+Während der Entwicklung enthält die Datenbank ausschließlich **synthetische Daten**. Zugangsdaten gehören nur in `.env` bzw. Supabase Vault – niemals ins Repo. Vor Produktivgang sind Verzeichnis von Verarbeitungstätigkeiten und AV-Verträge (Supabase EU, Brevo) erforderlich.

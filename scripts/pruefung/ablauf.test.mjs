@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import process from "node:process";
 import {
-  Ausfall, PRUEFER, abschluss, ausfallSperrtNicht, findeFreigabe, kennung, leseRunden, leseUrteil, leseUrteilGemini, mitWiederholung, ohneGeheimnisse, plane, ticketNummern, ticketText,
+  Ausfall, PRUEFER, abschluss, ausfallSperrtNicht, commitShasDesPrs, findeFreigabe, kennung, leseRunden, leseUrteil, leseUrteilGemini, mitWiederholung, ohneGeheimnisse, plane, ticketNummern, ticketText,
   zaehleBlockierend,
 } from "./ablauf.mjs";
 
@@ -128,9 +128,9 @@ fall("wiederverwendete blockierende Runde zählt nicht doppelt", () => {
   assert.equal(a.mensch, false);
   assert.match(a.titel, /Runde 2 von 3/);
 });
-fall("rote Pfade ohne Befund: wartet auf Freigabe", () =>
-  assert.equal(abschluss({ stufe: "rot", aktion: "pruefen", blockierend: 0 }).conclusion, "failure"));
-fall("rote Pfade mit Freigabe: grün", () => assert.equal(abschluss({ stufe: "rot", aktion: "freigegeben" }).conclusion, "success"));
+fall("sensible Pfade ohne Befund: grün (keine Pfad-Sperre)", () =>
+  assert.equal(abschluss({ stufe: "gelb", aktion: "pruefen", blockierend: 0 }).conclusion, "success"));
+fall("mit Freigabe nach Befunden: grün", () => assert.equal(abschluss({ stufe: "gelb", aktion: "freigegeben" }).conclusion, "success"));
 fall("Limit erreicht: rot und Mensch", () => {
   const a = abschluss({ stufe: "gelb", aktion: "needs-human" });
   assert.equal(a.conclusion, "failure");
@@ -198,6 +198,22 @@ fall("Token-Muster werden entfernt", () => {
 fall("Schlüssel von Google werden entfernt", () => assert.equal(ohneGeheimnisse(`k AIza${"b".repeat(35)} e`), "k [entfernt] e"));
 fall("private Schlüssel werden entfernt", () =>
   assert.equal(ohneGeheimnisse("-----BEGIN RSA PRIVATE KEY-----\nabc\n-----END RSA PRIVATE KEY-----"), "[entfernt]"));
+
+// --- Force-Push-feste Commit-Liste -------------------------------------------
+fall("commitShasDesPrs nimmt aktuelle Commits und Force-Push-Vorgänger ohne Doppel", () => {
+  const shas = commitShasDesPrs(
+    [{ sha: SHA }],
+    [
+      { beforeCommit: { oid: ALT }, afterCommit: { oid: A2 } },
+      { beforeCommit: { oid: A2 }, afterCommit: { oid: SHA } },
+    ],
+  );
+  assert.deepEqual(new Set(shas), new Set([SHA, ALT, A2]));
+  assert.equal(shas.length, 3);
+});
+fall("commitShasDesPrs verkraftet leere oder unvollständige Force-Push-Einträge", () => {
+  assert.deepEqual(commitShasDesPrs([{ sha: SHA }], [null, {}, { beforeCommit: null }]), [SHA]);
+});
 
 // --- Netzfehler (erster echter Lauf, 02.12.2026: "fetch failed" nach dem Prüfer) ---
 const netzfehler = () => Object.assign(new TypeError("fetch failed"), { cause: { code: "UND_ERR_SOCKET" } });

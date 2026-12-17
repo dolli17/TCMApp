@@ -45,7 +45,7 @@ Lokal gibt es die Prüfungen in drei Stufen:
 
 `verify` und `e2e` sind Pflicht-Checks, `android` und `ios` (noch) nicht: Ein roter Lauf dort ist sichtbar, sperrt den Merge aber nicht.
 
-Nach der grünen CI prüfen zwei KI-Prüfer den PR (`docs/pruefung.md`), Checks `pruefung` und `pruefung-gemini`. Beide sind Pflicht. Ist Gemini nicht erreichbar, wird sein Check `neutral` und sperrt nicht. Mit eingeschaltetem Auto-Merge (`gh pr merge <n> --auto --squash`) mergt GitHub den PR, sobald alle Pflicht-Checks grün sind. Bei roten Pfaden bleiben die Checks der Prüfer rot, bis Lucas mit `/freigabe <sha>` freigibt.
+Nach der grünen CI prüft Claude den PR (`docs/pruefung.md`, Check `pruefung`, Pflicht-Check im Ruleset) und sperrt nur bei echten blockierenden Befunden (keine Pfad-Sperren). Sobald `verify`, `e2e` und `pruefung` grün sind, kann der PR per Squash-Merge nach `main` gemergt werden (auf `full send` direkt durch den Agenten, sonst manuell oder per Auto-Merge).
 
 Nur gegen den lokalen Stack, nie gegen Dev oder Prod: `apps/web/playwright.config.ts` bricht vor dem ersten Test ab, wenn `NEXT_PUBLIC_SUPABASE_URL`, `E2E_BASE_URL` oder `SUPABASE_FUNCTIONS_URL` nicht auf `127.0.0.1`/`localhost` zeigen. Werte kommen aus `apps/web/.env.local`, exportierte Shell-Variablen haben aber Vorrang. `scripts/e2e.sh` (Build, Server neu starten, Playwright) lädt deshalb nur `apps/web/.env.local`, nie die Root-`.env`, und bricht ebenfalls ab, wenn die URL nicht lokal ist oder der Stack nicht antwortet.
 
@@ -66,7 +66,7 @@ Worauf es dabei ankommt:
 - **Zeitstempel von Migrationen:** Eine neue Migration muss jünger sein als die neueste schon gemergte. Sonst lehnt `supabase db push` sie in Dev oder Prod ab, weil sie vor einer bereits eingespielten Migration läge. Die CI prüft das. Schlägt die Prüfung fehl, die Datei vor dem Merge mit aktuellem Zeitstempel umbenennen (`date -u +%Y%m%d%H%M%S`).
 - **Ports:** Web (3000) gibt es nur einmal. Für einen zweiten Server einen eigenen Port nehmen: `pnpm dev -- -p 3001`.
 - **Konfliktträchtige Dateien:** `pnpm-lock.yaml` und `packages/core/src/database.types.ts`. Neue Pakete und Typ-Generierung möglichst nicht in mehreren Branches gleichzeitig.
-- **Nacheinander mergen**, jeweils mit „Squash and merge“. Jeder Merge deployt Dev. Ein Branch, der danach Konflikte hat, holt sich `main` per `git merge origin/main`.
+- **Nacheinander mergen**, jeweils mit „Squash and merge“. Jeder Merge deployt Dev. Ein Branch, der danach Konflikte hat oder hinterherhinkt, aktualisiert sich per `git merge origin/main` oder per Rebase (`git rebase origin/main` + `git push --force-with-lease`).
 - **Aufräumen:** Nach dem Merge den Worktree entfernen (`herdr worktree remove` bzw. `git worktree remove <pfad>`). Den Remote-Branch löscht GitHub automatisch.
 
 ## Release-Ablauf
@@ -115,7 +115,7 @@ Ein Hotfix möglichst **ohne Migration**. Braucht er doch eine und liegen auf `m
 ### GitHub (Repo `dolli17/TCMApp`)
 
 - **Merge-Optionen:** Squash und Merge-Commit an, Rebase aus. Squash-Titel aus dem PR-Titel. Head-Branches nach dem Merge automatisch löschen. „Allow auto-merge“ an.
-- **Ruleset `main`:** PR Pflicht (0 Approvals), Status-Checks `verify` und `e2e` (Quelle GitHub Actions) sowie `pruefung` und `pruefung-gemini` (Quelle App `tcm-pruefer`) Pflicht, erlaubte Merge-Arten Squash und Merge (Merge nur für Hotfix-Rückführungen), kein Force-Push, kein Löschen, kein Bypass.
+- **Ruleset `main`:** PR Pflicht (0 Approvals), Status-Checks `verify` und `e2e` (Quelle GitHub Actions) sowie `pruefung` (Quelle App `tcm-pruefer`) Pflicht, erlaubte Merge-Arten Squash und Merge (Merge nur für Hotfix-Rückführungen), kein Force-Push, kein Löschen, kein Bypass.
 - **Ruleset `production`:** PR Pflicht, Checks `verify`, `e2e` und `release-check` Pflicht, nur Merge-Commit, kein Force-Push, kein Löschen, kein Bypass.
 - **Ruleset Tags `v*`:** Löschen und Ändern verboten.
 - **Environment `dev`:** Deploy-Branches `main` und Tags `v*`.

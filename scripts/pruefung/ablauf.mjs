@@ -28,6 +28,21 @@ export function kennung({ runde, blockierend }) {
 }
 
 /**
+ * Alle Commit-SHAs eines PRs inklusive früherer Köpfe vor einem Force-Push
+ * (aus GraphQL `HEAD_REF_FORCE_PUSHED_EVENT`), damit Rebase mit
+ * `--force-with-lease` den Runden-Zähler nicht zurücksetzt.
+ */
+export function commitShasDesPrs(commits, forcePushes = []) {
+  const shas = new Set();
+  for (const c of commits ?? []) if (c?.sha) shas.add(c.sha);
+  for (const f of forcePushes ?? []) {
+    if (f?.beforeCommit?.oid) shas.add(f.beforeCommit.oid);
+    if (f?.afterCommit?.oid) shas.add(f.afterCommit.oid);
+  }
+  return [...shas];
+}
+
+/**
  * Frühere Runden aus den Check Runs dieses PRs. Zählen nur abgeschlossene
  * Runs der eigenen App mit Kennung; je Commit der neueste.
  */
@@ -89,7 +104,7 @@ export function plane({ stufe, runden, sha, freigabe }) {
  * fehlender Check ebenso wenig wie "failure".
  * `blockiert` sind die blockierenden Runden vor dieser.
  */
-export function abschluss({ stufe, aktion, blockierend = 0, blockiert = 0 }) {
+export function abschluss({ aktion, blockierend = 0, blockiert = 0 }) {
   if (aktion === "freigegeben") {
     return { conclusion: "success", titel: "Von Lucas freigegeben", mensch: false };
   }
@@ -114,9 +129,6 @@ export function abschluss({ stufe, aktion, blockierend = 0, blockiert = 0 }) {
         : `${blockierend} blockierende Befunde (Runde ${nummer} von ${MAX_RUNDEN})`,
       mensch: letzte,
     };
-  }
-  if (stufe === "rot") {
-    return { conclusion: "failure", titel: "Keine Befunde, aber Pflicht-Freigabe: wartet auf Lucas", mensch: false };
   }
   return { conclusion: "success", titel: "Keine blockierenden Befunde", mensch: false };
 }
