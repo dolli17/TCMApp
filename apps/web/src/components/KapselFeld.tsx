@@ -69,7 +69,7 @@ export function deutscherWert(art: Art, wert: string): string | null {
  * datetime-local zeigt wie iOS zwei Kapseln: Datum und Uhrzeit. Safari öffnet
  * für datetime-local nur einen Kalender ohne Uhrzeit, und weil das native Feld
  * unsichtbar ist, ließ sich die Uhrzeit dort gar nicht ändern (TCM-90). Die
- * Kapsel der Uhrzeit trägt ein eigenes, sichtbares type="time": Safari auf
+ * Kapsel der Uhrzeit trägt ein eigenes, beim Bearbeiten sichtbares type="time": Safari auf
  * dem Mac hat auch dafür kein Auswahlfenster, die Stunden und Minuten tippt
  * oder klickt man im Feld selbst. Es schreibt die Uhrzeit in das
  * datetime-local-Feld zurück; Formularwert und Beschriftung bleiben dort.
@@ -164,7 +164,7 @@ export function KapselFeld({ type, value, defaultValue, onChange, onClick, ref, 
   return (
     <span className="kapsel-paar">
       {kapsel}
-      <span className="kapsel-feld kapsel-zeit" data-leer={zeitText ? undefined : ""}>
+      <span className="kapsel-feld kapsel-zeit" data-wert={zeitText ?? LEER.time} data-leer={zeitText ? undefined : ""}>
         <input
           type="time"
           aria-label={zeitLabel ?? "Uhrzeit"}

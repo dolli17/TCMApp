@@ -1,6 +1,6 @@
 # Design: das Web
 
-Stand 07.12.2026 (#206, #207). Gilt für alle Seiten von `apps/web`. Am Telefon
+Stand 17.12.2026. Gilt für alle Seiten von `apps/web`. Am Telefon
 richten sich Gliederung und Bedienung nach der iOS-App (`ios-stil.md`), das
 Aussehen nach dieser Datei. Einstieg und Abgrenzung: `README.md`.
 
@@ -98,6 +98,26 @@ Erst nachsehen, ob es den Baustein gibt. Komponenten liegen in
 | Karte „Offen“ ohne Mandat | `MandatFehlt` in `.konto-geld.ohne-mandat` | `/konto` und `/konto/abrechnung`, wenn etwas offen ist und das Mandat fehlt (`ohneMandatHinweis`, TCM-123): ganze Karte `--red`, der Satz aus `mandatHinweis` und, wenn die Person es selbst kann, der weiße Knopf „Mandat hinzufügen“ zum Blatt |
 | Mandat hinzufügen und wechseln | `MandatBlatt`, Felder `MandatFelder` mit `useMandatEingabe` | `/konto/bank` (`?mandat=neu` öffnet es gleich). Dieselben Felder wie im Onboarding; darüber, was sich ändert |
 | Bewegung | `Bewegung`, `bewegung.css` | Blätter fahren ein, Listen blenden ein; `prefers-reduced-motion` schaltet ab |
+
+### Gemeinsame Maße und Bedienung
+
+- Der Seitenkopf reserviert rechts einmal `--glocken-platz` (48 px Glocke
+  plus 12 px Abstand, ab 768 px plus 16 px). Stehen die Reiter darunter,
+  reserviert nur `.kopf-text` den Platz. In der Verwaltung ab 1024 px
+  entfallen Glocke und Abstand zusammen. Links steht der `ZurueckKnopf`
+  in `.titel-mit-zurueck` mit 12 px Abstand. Lange Titel dürfen umbrechen.
+- Am Telefon sind Rückweg, einzelne Segmente und Abschnittslinks mindestens
+  44 px hoch (`--size-zeile`). Der Rückweg und kurze Abschnittslinks wie
+  „Alle“ sind auch mindestens 44 px breit. Fokus am einzelnen Ziel zeigen.
+- Kästen bekommen den Feldrand `--rahmen`, beim Bearbeiten einen blauen Ring.
+  Für Ja/Nein das ganze Label anklickbar machen. Die Spur des Schalters ist
+  aus `--rahmen`, an `--blue`, der Knauf `--on-brand`. Der Tastaturfokus
+  bleibt auf dem Schalter sichtbar.
+- `KapselFeld` zeigt Datum und Zeit deutsch. Bei `datetime-local` bekommt
+  die Uhrzeit ein eigenes `zeitLabel` (etwa „Uhrzeit Beginn“). Beim Bearbeiten
+  bleibt das native Zeitfeld für Safari sichtbar, mit Platz für AM/PM bei
+  englischer Systemsprache. Im Ruhezustand steht dort wieder „18:30“.
+  Bei wenig Platz rutscht die Uhrzeit vollständig unter das Datum.
 
 ## 4. Seitentypen
 

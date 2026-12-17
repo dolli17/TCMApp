@@ -483,6 +483,9 @@ test.describe("Start und Plätze im iOS-Stil (TCM-40)", () => {
       // Das Datum steht klein über dem Gruß; Großbuchstaben macht die CSS.
       await expect(page.locator(".home-kopf .kicker-datum")).toHaveText(/^\S+, \d{1,2}\. \S+$/);
 
+      const verweis = page.locator(".kopf-verweis").first();
+      expect((await verweis.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+
       // Reihenfolge der Abschnitte wie in iOS
       // textContent statt innerText: liest den Text unabhängig von CSS.
       const koepfe = await page.locator(".home h2").allTextContents();
@@ -505,6 +508,19 @@ test.describe("Start und Plätze im iOS-Stil (TCM-40)", () => {
       else await expect(alle).toHaveCount(0);
     });
 
+    test("Langer Kontotitel lässt Platz für Rückweg und Glocke", async ({ page }) => {
+      await anmelden(page);
+      await page.goto("/konto/bank");
+      const [knopf, titel, glocke] = await Promise.all([
+        page.locator(".unterseite-kopf .rueck-kreis").boundingBox(),
+        page.locator(".unterseite-kopf .pagetitle").boundingBox(),
+        page.locator(".seitenkopf .glocke").boundingBox(),
+      ]);
+      expect(Math.min(knopf!.width, knopf!.height)).toBeGreaterThanOrEqual(44);
+      expect(knopf!.x + knopf!.width).toBeLessThan(titel!.x);
+      expect(titel!.x + titel!.width).toBeLessThan(glocke!.x);
+    });
+
     test("Plätze: Unterzeile, Segment vor der Datumsleiste, Kreis für den Tag", async ({ page }) => {
       await anmelden(page);
       await page.goto(`/plan?tag=${morgen()}`);
@@ -516,6 +532,9 @@ test.describe("Start und Plätze im iOS-Stil (TCM-40)", () => {
         page.locator(".datums-kacheln").boundingBox(),
       ]);
       expect(segment!.y).toBeLessThan(leiste!.y);
+      for (const link of await page.locator(".plan-segmente a").all()) {
+        expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      }
 
       const kreis = page.locator('.datums-kacheln a[aria-current="date"] b');
       const stil = await kreis.evaluate((el) => {
