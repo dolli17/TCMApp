@@ -26,7 +26,7 @@ export default async function SpieleSeite() {
   const person = ich ? vorbelegtePerson(ich) : null;
   if (!ich || !person) {
     return (
-      <div className="plaetze neu">
+      <div className="plaetze neu mitglieder-plaetze">
         <header className="plan-kopf plaetze-kopf">
           <div className="kopf-text">
             <h1 className="pagetitle">Plätze</h1>
@@ -96,7 +96,7 @@ export default async function SpieleSeite() {
   const anzahl = (meineRes.data ?? []).length;
 
   return (
-    <div className="plaetze neu">
+    <div className="plaetze neu mitglieder-plaetze">
       {/* Wie in iOS (SpieleBildschirm.swift): derselbe Titel wie die Belegung,
           die Sicht wählt das Segment. Am Rechner zwei Spalten (Board Plätze). */}
       <header className="plan-kopf plaetze-kopf">

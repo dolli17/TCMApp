@@ -34,7 +34,7 @@ export function Rechtsseite({
   children: React.ReactNode;
 }) {
   return (
-    <div className="rechtsseite">
+    <div className="rechtsseite neu">
       <div className="rechts-oben">
         <Link href="/" className="rechts-logo" aria-label="TC Muckensturm – zur App">
           <Image src={logo} alt="" width={150} priority className="logo-hell" />

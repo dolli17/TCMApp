@@ -7,6 +7,11 @@
    tragen. Ersetzt dort die Gruppe mit Zeilen aus dem iOS-Stil.
    =========================================================================== */
 
+/* Die Trennlinien von .gruppe und .liste-gruppe setzen ihre Zeilen auf
+   position: relative. Modale Blätter bleiben auch dort am Bildschirm verankert. */
+dialog:is(.fenster, .rueckfrage-blatt):modal { position: fixed; inset: 0; }
+:is(.gruppe, .liste-gruppe) > dialog:modal::before { content: none; }
+
 /* --- Kopf des Blatts: Titel groß links, rundes ✕ rechts ------------------- */
 dialog.fenster.blatt-neu .blatt-kopf-neu { display: block; padding: 0 0 18px; background: none; border: 0; }
 dialog.fenster.blatt-neu .blatt-kopf-titelzeile { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
@@ -35,11 +40,11 @@ body .kasten-felder .formraster > label:not(.schalter, .schalter-zeile),
 body .kasten-felder .formraster > .feld > label {
   display: flex; flex-direction: column; justify-content: center; align-items: stretch; gap: 2px;
   min-height: 58px; margin: 0; padding: 8px 14px;
-  border: 1px solid var(--line-2); border-radius: 14px; background: var(--surf);
+  border: 1px solid var(--rahmen); border-radius: 14px; background: var(--surf);
   text-align: left; transition: border-color .15s ease, box-shadow .15s ease;
 }
 body .kasten-felder .formraster > label:not(.schalter, .schalter-zeile):hover,
-body .kasten-felder .formraster > .feld > label:hover { border-color: var(--rahmen); }
+body .kasten-felder .formraster > .feld > label:hover { border-color: var(--ink-2); }
 body .kasten-felder .formraster > label:not(.schalter, .schalter-zeile):focus-within,
 body .kasten-felder .formraster > .feld > label:focus-within {
   border-color: var(--blue); box-shadow: 0 0 0 3px var(--blue-soft);
@@ -56,8 +61,8 @@ body .kasten-felder .formraster.formraster > .feld > label > :is(input:not([type
   justify-self: stretch; text-align: left; text-align-last: left;
   font-family: var(--font-text); font-size: 15px; color: var(--ink);
 }
-body .kasten-felder .formraster.formraster > label > :is(input, select, textarea):focus,
-body .kasten-felder .formraster.formraster > .feld > label > :is(input, select, textarea):focus { outline: none; box-shadow: none; }
+body .kasten-felder .formraster.formraster > label > :is(input:not([type="checkbox"], [type="radio"]), select, textarea):focus,
+body .kasten-felder .formraster.formraster > .feld > label > :is(input:not([type="checkbox"], [type="radio"]), select, textarea):focus { outline: none; box-shadow: none; }
 body .kasten-felder .formraster.formraster > label > select:not([multiple]),
 body .kasten-felder .formraster.formraster > .feld > label > select:not([multiple]) {
   padding-right: 24px; color: var(--ink); background-position: right 0 center;
@@ -81,7 +86,7 @@ body .kasten-felder .formraster > label > .feldpaar { margin: 0; }
 body .kasten-felder .formraster > :is(.plz-ort, .feldreihe) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
 body .kasten-felder .formraster > :is(.plz-ort, .feldreihe) > label {
   display: flex; flex-direction: column; gap: 2px; min-height: 58px; padding: 8px 14px;
-  border: 1px solid var(--line-2); border-radius: 14px; background: var(--surf);
+  border: 1px solid var(--rahmen); border-radius: 14px; background: var(--surf);
 }
 body .kasten-felder .formraster > :is(.plz-ort, .feldreihe) > label:focus-within { border-color: var(--blue); box-shadow: 0 0 0 3px var(--blue-soft); }
 body .kasten-felder .formraster > :is(.plz-ort, .feldreihe) > label > span:first-child { font-size: 12px; color: var(--muted); }
@@ -306,20 +311,18 @@ dialog.fenster.blatt-neu .blatt-kopf-titelzeile > div:first-child { flex: 1 1 au
 dialog.fenster.blatt-neu .blatt-kopf-neben + .blatt-zu { margin-left: 0; }
 /* Datum und Uhrzeit im Kasten (KapselFeld datetime-local, TCM-90): beide Werte
    schlicht nebeneinander, jeder ein eigenes Ziel. */
-body .kasten-felder .formraster label > .kapsel-paar { display: flex; gap: 16px; width: 100%; margin: 0; flex: 0 0 auto; }
+body .kasten-felder .formraster label > .kapsel-paar { display: flex; gap: var(--space-s) var(--space-m); width: 100%; margin: 0; flex: 0 0 auto; }
 body .kasten-felder .formraster label > .kapsel-paar > .kapsel-feld {
-  display: flex; width: auto; height: auto; min-height: 24px; margin: 0; padding: 0;
+  display: flex; width: auto; height: auto; min-height: var(--size-zeile); margin: 0; padding: 0;
   border: 0; border-radius: 0; background: none; color: var(--ink); font-size: 15px; justify-content: flex-start;
 }
 body .kasten-felder .formraster label > .kapsel-paar > .kapsel-feld[data-leer] { color: var(--muted); }
 body .kasten-felder .formraster label > .kapsel-paar > .kapsel-feld:has(> input:focus-visible) { outline: none; text-decoration: underline; text-underline-offset: 3px; }
-/* Tippziel der Uhrzeit mindestens 44 hoch, ohne den Kasten zu vergrößern. */
-body .kasten-felder .formraster label > .kapsel-paar > .kapsel-zeit > input { min-height: 44px; margin: -10px 0; padding: 0 4px; font-size: 15px; }
 
 /* Blatt „Idee vorschlagen“ / „Fehler melden“: Segment Idee | Fehler */
 dialog.fenster.blatt-neu .rueckmeldung-art { display: flex; width: 100%; margin: 0 0 14px; padding: 4px; border-radius: var(--radius-chip); background: var(--chip); }
 dialog.fenster.blatt-neu .rueckmeldung-art button {
-  flex: 1 1 0; min-height: 40px; padding: 0 18px; border-radius: var(--radius-chip);
+  flex: 1 1 0; min-height: var(--size-zeile); padding: 0 18px; border-radius: var(--radius-chip);
   font-family: var(--font-display); font-size: 15px; font-weight: 600; color: var(--ink-2);
 }
 dialog.fenster.blatt-neu .rueckmeldung-art button[aria-pressed="true"] { color: var(--ink); }

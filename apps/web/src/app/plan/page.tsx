@@ -50,7 +50,7 @@ export default async function PlanSeite({
   const person = ich ? vorbelegtePerson(ich) : null;
   if (!ich || !person) {
     return (
-      <div className="plaetze neu">
+      <div className="plaetze neu mitglieder-plaetze">
         <header className="plan-kopf plaetze-kopf">
           <div className="kopf-text">
             <h1 className="pagetitle">Plätze</h1>
@@ -155,7 +155,7 @@ export default async function PlanSeite({
   const schliesst = einstellungen.closingTime.slice(0, 2);
 
   return (
-    <div className="plaetze neu">
+    <div className="plaetze neu mitglieder-plaetze">
       {/* Neues Webdesign (Board Plätze), am Telefon wie PlaetzeBildschirm.swift:
           Titel mit Unterzeile, rechts das Segment; Datumsleiste, Kontingent,
           Legende, Raster. */}

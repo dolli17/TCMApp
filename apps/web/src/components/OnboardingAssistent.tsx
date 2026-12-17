@@ -155,7 +155,7 @@ export function OnboardingAssistent({
        Fortschrittslinie mit einem Stück je Schritt und rechts "Abmelden";
        darunter klein und blau "Konto einrichten · Schritt n von m", der
        Titel groß links. Felder sind Kästen, die Knöpfe stehen unten fest. */
-    <div className="onboarding-seite">
+    <div className="onboarding-seite neu">
       <header className="onboarding-leiste">
         {zurueck ? (
           <Link className="onboarding-zurueck" href={zurueck} aria-label="Zurück">
@@ -286,15 +286,13 @@ function Formular({ onSubmit, children }: { onSubmit: () => void; children: Reac
 
 function Feld({
   label,
-  beschreibung,
   halb = false,
   ...rest
-}: { label: string; beschreibung?: string; halb?: boolean } & React.InputHTMLAttributes<HTMLInputElement>) {
+}: { label: string; halb?: boolean } & React.InputHTMLAttributes<HTMLInputElement>) {
   return (
     <label className={halb ? "halb" : undefined}>
       <span>{label}</span>
       <input {...rest} />
-      {beschreibung && <span className="beschreibung">{beschreibung}</span>}
     </label>
   );
 }
@@ -381,16 +379,17 @@ function Stammdaten({
             ))}
           </div>
         </fieldset>
-        <Feld label="Mobil" halb type="tel" autoComplete="tel" {...feld("mobil")} />
-        <Feld label="Festnetz" halb type="tel" {...feld("telefon")} beschreibung="Eine der beiden Nummern genügt." />
+        <Feld label="Mobil" halb type="tel" autoComplete="tel" aria-describedby="onb-telefon" {...feld("mobil")} />
+        <Feld label="Festnetz" halb type="tel" aria-describedby="onb-telefon" {...feld("telefon")} />
+        <p className="feldhinweis" id="onb-telefon">Eine der beiden Nummern genügt.</p>
         <Feld label="Straße und Hausnummer" required autoComplete="street-address" {...feld("strasse")} />
         <Feld label="PLZ" halb required autoComplete="postal-code" inputMode="numeric" {...feld("plz")} />
         <Feld label="Ort" halb required autoComplete="address-level2" {...feld("ort")} />
         {p.email && (
           <label>
-            <span>E-Mail</span>
-            <input value={p.email} readOnly aria-readonly="true" />
-            <span className="beschreibung">Mit dieser Adresse meldest du dich an. Ändern kann sie der Vorstand.</span>
+            <span id="onb-email">E-Mail</span>
+            <input value={p.email} readOnly aria-labelledby="onb-email" aria-describedby="onb-email-hinweis" />
+            <span className="beschreibung" id="onb-email-hinweis">Anmeldeadresse. Änderungen übernimmt der Vorstand.</span>
           </label>
         )}
       </div>
@@ -605,7 +604,7 @@ function Tennis({
       <p className="unterzeile">Hilft dem Sportwart bei Mannschaften und Turnieren und bei der Suche nach Mitspielern.</p>
       <div className="formraster">
       <label>
-        <span>{LK_FELD_LABEL}</span>
+        <span id="onb-lk">{LK_FELD_LABEL}</span>
         <input
           inputMode="decimal"
           maxLength={10}
@@ -613,12 +612,14 @@ function Tennis({
           onChange={(e) => setD({ ...d, lk: e.target.value })}
           onBlur={() => setLkGeprueft(true)}
           placeholder="z. B. 18,4"
+          aria-labelledby="onb-lk"
+          aria-describedby="onb-lk-hinweis"
           aria-invalid={lkGeprueft && !lkOk}
         />
         {lkGeprueft && !lkOk ? (
-          <span className="beschreibung fehlertext">{LK_FELD_FEHLER}</span>
+          <span id="onb-lk-hinweis" className="beschreibung fehlertext">{LK_FELD_FEHLER}</span>
         ) : (
-          <span className="beschreibung">{LK_FELD_HINWEIS}</span>
+          <span id="onb-lk-hinweis" className="beschreibung">{LK_FELD_HINWEIS}</span>
         )}
       </label>
       <Feld label="nuLiga-ID" maxLength={NULIGA_ID_MAX} value={d.nuliga_id} onChange={(e) => setD({ ...d, nuliga_id: e.target.value })} />

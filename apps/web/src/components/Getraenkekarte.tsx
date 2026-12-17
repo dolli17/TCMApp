@@ -284,7 +284,7 @@ export function Getraenkekarte({
             })}
           </ul>
           {i === abschnitte.length - 1 && (
-            <p className="gruppen-fuss nur-telefon">Mit + sammelst du. Gebucht ist erst, was du unten einträgst.</p>
+            <p className="gruppen-fuss nur-einspaltig">Mit + sammelst du. Gebucht ist erst, was du unten einträgst.</p>
           )}
         </section>
       ))}
@@ -361,7 +361,7 @@ export function Getraenkekarte({
 
       {/* Die Leiste zum Eintragen - am Telefon ueber der schwebenden Leiste */}
       {stueck > 0 && (
-        <div className="eintragen-leiste nur-telefon" role="region" aria-label="Gewählte Getränke">
+        <div className="eintragen-leiste nur-einspaltig" role="region" aria-label="Gewählte Getränke">
           <div aria-live="polite">
             <b>
               {stueck} {stueck === 1 ? "Getränk" : "Getränke"} · {formatCents(betrag)}

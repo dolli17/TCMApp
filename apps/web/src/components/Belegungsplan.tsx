@@ -13,6 +13,7 @@ import {
 } from "@/app/plan/aktionen";
 import { BuchungsFenster, type SerieKurz } from "@/components/BuchungsFenster";
 import { gebuchtAus, type Gebucht } from "@/components/GebuchtAnsicht";
+import { naechsteLuecke } from "@/lib/freiePlaetze";
 import { Toast, type Meldung } from "@/components/Toast";
 
 type Belegungssorte = Database["public"]["Enums"]["belegungssorte"];
@@ -138,10 +139,7 @@ export type Fenster =
 type Markierung = { bookingId: string } | { courtId: string; startsAt: number };
 const MARKIERT_MS = 5000;
 
-/**
- * Die Höhe einer Stunde setzt die CSS (--std: 88 px am Telefon, damit eine
- * halbe Stunde 44 px hoch und mit dem Finger zu treffen ist, 44 px ab Tablet).
- */
+/** Eine Startzeit ist im Mitgliederraster mindestens eine Zeile hoch. */
 const hoehe = (minuten: number, plus = 0) => `calc(var(--std) * ${minuten / 60} + ${plus}px)`;
 
 /** "Platz 3" -> "3"; andere Namen bleiben bei der Kurzform. */
@@ -157,8 +155,8 @@ const ART_KLASSE: Record<TimelineKind, string> = {
  *
  * Eine Darstellung für alle Breiten (docs/design/stitch, Entwurf
  * "Plätze (Belegungsplan Final)"): das Raster mit den Plätzen als Spalten und
- * der Zeit von oben nach unten. Am Telefon sind die Spalten schmal, die
- * Blöcke tragen dort nur "Du" oder "+"; ab Tablet stehen Zeit und Namen darin.
+ * der Zeit von oben nach unten. In schmalen Spalten steht die Kurzform,
+ * bei ausreichend Platz kommen Status und Uhrzeiten dazu.
  *
  * Gebucht wird zur vollen oder halben Stunde, immer 60 Minuten. Ob eine Zeit
  * frei ist, entscheidet canStartAt (@tcm/core), durchgesetzt wird es nur in
@@ -205,6 +203,18 @@ export function Belegungsplan(props: Props) {
     [jetzt],
   );
   const istHeute = props.datum === heute;
+
+  // Nur beim Tageswechsel. Der Minuten-Takt und neue Belegungen lassen
+  // die gewählte Position stehen. Kopf und Fokus bleiben unberührt.
+  useEffect(() => {
+    if (props.verwaltung) return;
+    const scroller = rasterRef.current?.querySelector<HTMLElement>(".raster-scroller");
+    if (!scroller) return;
+    const vergangen = scroller.querySelector<HTMLElement>(".vorbei-flaeche");
+    scroller.scrollTop = istHeute && vergangen
+      ? Math.max(0, vergangen.offsetHeight - scroller.clientHeight / 5)
+      : 0;
+  }, [props.datum, props.verwaltung, istHeute]);
 
   // Bis wohin der Tag schon vorbei ist: an frueheren Tagen ganz, heute bis
   // jetzt. Die Flaeche darueber sieht sonst aus wie freie Zeit.
@@ -483,12 +493,12 @@ export function Belegungsplan(props: Props) {
   }
 
   /**
-   * Kurzform im Raster am Rechner (Board Plätze): „Du“, der Nachname,
-   * „Becker · 1 gesucht“, der Titel einer Serie; Sperrungen bleiben leer.
+   * Kurzform im Raster: „Du“, der Nachname,
+   * „Becker · 1 gesucht“, der Titel einer Serie oder die Art der Sperrung.
    */
   function kurz(b: Belegung): string {
     if (b.serie_id) return b.titel ?? b.art_name;
-    if (b.sorte === "sperrung") return "";
+    if (b.sorte === "sperrung") return blockingLabel(b).kategorie;
     // Wie occupancyKind (#203): wer eingetragen ist, sieht sein Spiel als „Du“.
     // Spiele der Kinder tragen ihren Vornamen statt „Du“ (kreisSicht).
     const name = b.ist_eigene || b.bin_dabei
@@ -532,7 +542,7 @@ export function Belegungsplan(props: Props) {
   }
 
   /**
-   * "Platz buchen" (Seitenleiste, Kachel und Leerkarte auf Start) kommt mit
+   * "Platz buchen" (Seitenleiste und Kachel auf Start) kommt mit
    * ?buchen=jetzt hierher, eine Karte unter "Jetzt frei" mit &platz= ihrem
    * Platz - wie in der App (U54). Das Blatt geht zur naechsten freien Zeit
    * auf; ist der Wunschplatz inzwischen belegt, gilt der erste freie. Danach
@@ -553,17 +563,20 @@ export function Belegungsplan(props: Props) {
       setMeldung({ ok: false, text: "Dein Kontingent ist ausgeschöpft." });
       return;
     }
-    const freie = freeCourtsNow({
+    const plan = {
       day: props.datum, courtIds: props.plaetze.map((p) => p.id), openingMinutes: oeffnungMin,
       closingMinutes: schlussMin, slotMinutes: props.rasterMinuten, durationMinutes: props.dauerMinuten,
       occupied: props.belegungen, leadDays: props.vorlaufTage, now: jetzt,
-    });
+    };
+    const freie = freeCourtsNow(plan);
     const erster = freie.find((f) => f.courtId === wunschPlatz) ?? freie[0];
-    if (!erster) {
-      setMeldung({ ok: false, text: "Heute ist gerade kein Platz mehr frei – wähle einen anderen Tag." });
+    if (erster) {
+      oeffneBuchen(erster.courtId, erster.fromMinute);
       return;
     }
-    oeffneBuchen(erster.courtId, erster.fromMinute);
+    const spaeter = naechsteLuecke(plan);
+    if (spaeter) oeffneBuchen(spaeter.courtId, spaeter.from);
+    else setMeldung({ ok: false, text: "Heute ist kein Platz mehr frei." });
     // Nur beim Ankommen mit dem Parameter, nicht bei jeder neuen Belegung.
   }, [buchenJetzt, wunschPlatz]);
 
@@ -597,14 +610,14 @@ export function Belegungsplan(props: Props) {
         {/* Am Rechner steht die Legende rechts neben der Datumsleiste (Seite). */}
         <div className="raster-oben">{legende}</div>
 
-        {/* Passen nicht alle Plätze (Spalten mindestens 34), wischt man
+        {/* Passen nicht alle Plätze, wischt man
             waagerecht; Zeitspalte und Kopf bleiben stehen (ios-stil.md, Abschnitt 6). */}
         <div
           ref={rasterRef}
           className="raster"
           role="region"
           aria-label="Belegung nach Plätzen"
-          style={{ "--plaetze": props.plaetze.length } as CSSProperties}
+          style={{ "--plaetze": props.plaetze.length, "--starts-pro-stunde": 60 / props.rasterMinuten } as CSSProperties}
         >
           <div className="raster-kopf-huelle" ref={kopfHuelle}>
           <div className="raster-kopf" style={{ gridTemplateColumns: `var(--zeitspalte) repeat(${props.plaetze.length}, minmax(var(--spalte-min), 1fr))` }}>
@@ -627,14 +640,18 @@ export function Belegungsplan(props: Props) {
                 .filter((b) => b.platz_id === platz.id)
                 .reduce((s, b) => s + Math.max(0, Math.min(schlussMin, lokaleMinuten(b.ende)) - Math.max(oeffnungMin, lokaleMinuten(b.beginn))), 0);
               const freiStd = Math.max(0, schlussMin - oeffnungMin - belegtMin) / 60;
+              const stunden = props.verwaltung ? String(Math.round(freiStd * 10) / 10).replace(".", ",") : "";
               const ganzGesperrt = props.belegungen.some((b) => b.platz_id === platz.id && b.sorte === "sperrung" && !b.serie_id
                 && lokaleMinuten(b.beginn) <= oeffnungMin && lokaleMinuten(b.ende) >= schlussMin);
               return (
-                <div key={platz.id} className="spalten-kopf">
+                <div key={platz.id} className="spalten-kopf" title={props.verwaltung ? undefined : `${platz.name} · ${st.text}`}>
                   <b className="dpl lang">{platz.name}</b>
                   <b className="dpl kurz" aria-hidden="true">{nummer(platz)}</b>
                   {props.verwaltung ? (
-                    <small className="status-verwaltung">{ganzGesperrt ? "gesperrt" : `${String(Math.round(freiStd * 10) / 10).replace(".", ",")} Std frei`}</small>
+                    <small className="status-verwaltung">
+                      <span className="verfuegbar-lang">{ganzGesperrt ? "gesperrt" : `${stunden} Std frei`}</span>
+                      <span className="verfuegbar-kurz" aria-hidden="true">{ganzGesperrt ? "×" : `${stunden}h`}</span>
+                    </small>
                   ) : (
                     <small className={`status-${st.art}`}>{st.text}</small>
                   )}
@@ -768,11 +785,14 @@ export function Belegungsplan(props: Props) {
                       </>
                     );
 
+                    const info = props.verwaltung ? undefined
+                      : `${platz.name} · ${alsUhrzeit(von)}–${alsUhrzeit(bis)} · ${wer(b)}`;
                     return verwaltbar(b) ? (
                       <button
                         key={b.belegung_id}
                         type="button"
                         className={klasse}
+                        title={info}
                         style={stil}
                         onClick={() => oeffneVerwalten(b)}
                       >
@@ -785,7 +805,7 @@ export function Belegungsplan(props: Props) {
                         {inhalt}
                       </button>
                     ) : (
-                      <div key={b.belegung_id} className={klasse} style={stil}>
+                      <div key={b.belegung_id} className={klasse} title={info} style={stil}>
                         {inhalt}
                       </div>
                     );
@@ -938,6 +958,7 @@ export function Legende({ verwaltung }: { verwaltung?: boolean } = {}) {
         <li><i className="serie-voll" aria-hidden="true" />Serie (Training, Medenspiel)</li>
         <li><i className="gesperrt" aria-hidden="true" />Sperrung</li>
         <li><i className="jetzt" aria-hidden="true" />Jetzt</li>
+        <li className="freie-stunden">h = freie Stunden · × = gesperrt</li>
       </ul>
     );
   }
