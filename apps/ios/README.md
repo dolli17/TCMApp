@@ -216,9 +216,13 @@ xcrun simctl launch booted de.tcmuckensturm.app.lokal -TCMLink "tcmlokal://passw
 | ![Meine Daten hell](docs/konto-daten-hell.png) | ![Meine Daten dunkel](docs/konto-daten-dunkel.png) | ![Kündigung dunkel](docs/konto-kuendigen-dunkel.png) | |
 | ![Tennis hell](docs/konto-tennis-hell.png) | ![Tennis dunkel](docs/konto-tennis-dunkel.png) | ![Tennis gespeichert hell](docs/konto-tennis-uebersicht-hell.png) | ![Tennis gespeichert dunkel](docs/konto-tennis-uebersicht-dunkel.png) |
 
+| Ohne Mandat, hell | Ohne Mandat, dunkel | Mandat wechseln |
+|---|---|---|
+| ![Ohne Mandat hell](docs/mandat-konto-ohne-hell.png) | ![Ohne Mandat dunkel](docs/mandat-konto-ohne-dunkel.png) | ![Mandat wechseln](docs/mandat-wechseln-hell.png) |
+
 Wie `apps/mobile/app/(tabs)/konto.tsx` mit seinen Blättern, Texte wortgleich (`Bildschirme/Konto/`).
 Gelesen und geschrieben wird nur über RPCs (`Daten/Kontodaten.swift`): `mein_profil`, `meine_forderungen`,
-`mein_beitrag`, `mein_mandat`, `meine_lastschriften`, `meine_entnahmen`, `mein_arbeitsdienst`, `meine_merkmale`,
+`mein_beitrag`, `mein_mandat`, `mandat_vorschau`, `mandat_erteilen`, `meine_lastschriften`, `meine_entnahmen`, `mein_arbeitsdienst`, `meine_merkmale`,
 `person_aendern` (nur geänderte Felder, `""` leert; auch Notfallkontakt und Tennis), `merkmal_setzen`,
 `merkmal_entfernen`, `kuendigen`, `kuendigung_zuruecknehmen`, `konto_loeschen_pruefen`, `konto_loeschen`.
 
@@ -239,6 +243,10 @@ Gelesen und geschrieben wird nur über RPCs (`Daten/Kontodaten.swift`): `mein_pr
 |---|---|---|
 | ![Für mich](docs/umschalter-konto-ich-hell.png) | ![Für Kai](docs/umschalter-konto-kai-hell.png) | ![Startseite](docs/umschalter-start-kinder-hell.png) |
 
+- **Mandat (TCM-123):** Fehlt es und ist etwas offen, ist die Karte „Offen“ rot und führt zum Formular
+  (`Kern/Mandatregeln.swift`, geprüft gegen die Golden Files). Unter „Bankverbindung & Mandat“ fügt die
+  Person ihr Mandat hinzu oder wechselt es, mit den Feldern des Onboardings (`MandatFelder`). Das Mandat ist
+  immer das eigene: Von der Seite eines Kindes führt der Knopf ins eigene Konto (`MandatBildschirmTests`).
 - **Profilkopf, Abrechnung, Arbeitsdienst:** jede Quelle lädt für sich, Fehler mit „Erneut versuchen“,
   Pull-to-refresh, stilles Nachladen beim Zurückkehren auf den Tab.
 - **Meine Daten, Notfallkontakt:** vor dem Senden geprüft wie `memberProfileSchema` (`Kern/Profil.swift`,
@@ -247,7 +255,7 @@ Gelesen und geschrieben wird nur über RPCs (`Daten/Kontodaten.swift`): `mein_pr
 - **Tennis:** LK und nuLiga-ID. Die Zeile zeigt den Stand („LK14,5 · nuLiga 12345678“ oder „Noch keine
   Angaben“), gespeichert über `person_aendern`. Prüfung in `TennisLogik` (`TennisLogikTests`), gegen den
   lokalen Stack in `KontoTennisUITests`.
-- **Einwilligungen** (`meine_merkmale`, nur selbst pflegbare), **Bankverbindung & Mandat** (nur lesen,
+- **Einwilligungen** (`meine_merkmale`, nur selbst pflegbare), **Bankverbindung & Mandat** (siehe oben,
   IBAN nur mit den letzten vier Stellen), **Mitgliedschaft kündigen beantragen** (`Kern/Kontoloeschung.swift`).
 - **Passwort ändern:** neu gegenüber der Expo-App, mit denselben Regeln wie „Passwort festlegen“
   (`PasswortRegeln`, `Sitzung.passwortSpeichern(_:imKonto:)`). Ist die Sitzung weg (401,

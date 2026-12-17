@@ -273,7 +273,7 @@ Alle gelten für die handelnde Person selbst. Mit dem Kopf `x-tcm-person` werden
 8. **Neues Mandat:** `aktiv`, `erteilt_am` heute, `erteilt_online_am`, Mandatstext, bestätigter Inhaber.
 9. **Laufende Lastschriften des alten Mandats:**
    - Stand `geplant` in einem Einzug mit Stand `entwurf`: Mandat, Referenz, Datum und Bankverbindung der Lastschrift wechseln auf das neue Mandat.
-   - sonst bleibt die Lastschrift, wie sie ist. Sie läuft noch über das alte Konto. Ist die Datei schon erzeugt, bekommt die Verwaltung die Nachricht `bankdatei_pruefen`: Datei verwerfen und die Lastschrift herausnehmen.
+   - sonst bleibt die Lastschrift, wie sie ist. Sie läuft noch über das alte Konto. Ist die Datei schon erzeugt, bekommt die Verwaltung die Nachricht `bankdatei_pruefen`. Seit TCM-123 muss sie die Datei deswegen nicht verwerfen: Wurde das Mandat nur durch ein neues ersetzt, nimmt `einzug_eingereicht` die Datei an (`private.mandat_ersetzt_gueltig`), und `mein_mandat` nennt der Person diese Einzüge unter `laufende_lastschriften`.
 10. **Eigenes Mandat beendet den Zahler:** Hat die Person an einer Mitgliedschaft einen Zahler, wird er leer. Der bisherige Zahler bekommt die Nachricht „<Name> zahlt jetzt selbst“.
 
 ### 4.4 RPCs der Verwaltung
@@ -291,7 +291,7 @@ Alle verlangen volle Rechte.
 **Laufende Lastschriften bei Widerruf und Sperre:**
 
 - Stand `geplant`, Einzug im Stand `entwurf`: Die Lastschrift wird verworfen, ihre Forderungen sind wieder offen. Der Zahler bekommt `lastschrift_entfaellt`.
-- Stand `geplant`, Einzug im Stand `datei_erzeugt`: abgewiesen mit „Für diese Person ist schon eine Bankdatei erzeugt. Bitte zuerst die Datei verwerfen.“ Die Sperre aus einer Rückgabe (7.3) und das Erlöschen (7.2) weisen nicht ab; dort bekommt die Verwaltung die Nachricht `bankdatei_pruefen`, und `einzug_eingereicht` weist die Datei danach ab.
+- Stand `geplant`, Einzug im Stand `datei_erzeugt`: abgewiesen mit „Für diese Person ist schon eine Bankdatei erzeugt. Bitte zuerst die Datei verwerfen.“ Die Sperre aus einer Rückgabe (7.3) und das Erlöschen (7.2) weisen nicht ab; dort bekommt die Verwaltung die Nachricht `bankdatei_pruefen`, und `einzug_eingereicht` weist die Datei danach ab. Ein Wechsel des Mandats (4.3, Schritt 9) zählt nicht dazu.
 - Stand `eingereicht`: Die Lastschrift läuft weiter.
 
 ### 4.5 `zahlen_beenden`

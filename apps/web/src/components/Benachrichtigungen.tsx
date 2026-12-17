@@ -97,7 +97,8 @@ export function Benachrichtigungen({ ungelesen, label }: { ungelesen: number; la
           />
         </svg>
         <span className="glocke-text">{label}</span>
-        {zaehler > 0 && <span className="glocke-zahl tnum">{zaehler > 9 ? "9+" : zaehler}</span>}
+        {/* Die Zahl steht schon im Namen des Knopfs; „9+“ widerspräche ihm (axe label-content-name-mismatch). */}
+        {zaehler > 0 && <span className="glocke-zahl tnum" aria-hidden="true">{zaehler > 9 ? "9+" : zaehler}</span>}
       </button>
 
       {offen && (

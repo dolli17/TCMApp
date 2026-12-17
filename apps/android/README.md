@@ -104,6 +104,13 @@ targetSdk 36, gelaufen auf dem API-35-Emulator.
 |---|---|---|---|---|---|---|---|---|
 | ![Konto hell](docs/konto-hell.png) | ![Konto dunkel](docs/konto-dunkel.png) | ![Einstellungen](docs/konto-einstellungen-hell.png) | ![Abrechnung](docs/konto-abrechnung-hell.png) | ![Meine Daten](docs/konto-daten-dunkel.png) | ![Einwilligungen](docs/konto-einwilligungen-hell.png) | ![Mandat](docs/konto-bank-hell.png) | ![Passwort](docs/konto-passwort-hell.png) | ![Kündigung](docs/konto-kuendigung-hell.png) |
 
+| Ohne Mandat, hell | Ohne Mandat, dunkel | Mandat wechseln | Nach dem Wechsel |
+|---|---|---|---|
+| ![Ohne Mandat hell](docs/konto-ohne-mandat-hell.png) | ![Ohne Mandat dunkel](docs/konto-ohne-mandat-dunkel.png) | ![Mandat wechseln](docs/konto-mandat-wechseln-hell.png) | ![Nach dem Wechsel](docs/konto-bank-gewechselt-hell.png) |
+
+Fehlt das Mandat und ist etwas offen, ist die Karte „Offen“ rot und führt zum Formular (TCM-123,
+`kern/Mandatregeln.kt`). Unter „Bankverbindung & Mandat“ fügt die Person ihr Mandat hinzu oder wechselt es.
+
 Weitere Bilder (je hell und dunkel, mit Ladefehler, beim Laden) unter `docs/konto-*.png`, aus
 `KontoBildfotoTest` mit Beispieldaten ohne Netz.
 
@@ -405,7 +412,7 @@ Für parallele Spuren gilt:
   `KontoModell` von `KontoStart`. Die Formulare sind eigene Seiten (Ziel `KontoFormular`, mit
   Änderungen fragt Zurück erst nach, „Speichern“ unten fest): Meine Daten und Notfallkontakt (geprüft mit `kern/Profil.kt`, dann
   `person_aendern` nur mit geänderten Feldern), Einwilligungen
-  (`meine_merkmale`, nur selbst pflegbare), Bankverbindung & Mandat (`mein_mandat`, nur lesen, IBAN nur mit den
+  (`meine_merkmale`, nur selbst pflegbare), Bankverbindung & Mandat (`mein_mandat`, hinzufügen und wechseln mit `mandat_erteilen`, IBAN nur mit den
   letzten vier Stellen), Passwort ändern (`Sitzung.passwortSpeichern(imKonto = true)`: ohne Sitzung
   „neu anmelden“ statt „Link abgelaufen“), Mitgliedschaft kündigen (`kuendigen`,
   zurücknehmen mit `kuendigung_zuruecknehmen`) bzw. ohne Mitgliedschaft Konto löschen
