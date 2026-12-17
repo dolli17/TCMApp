@@ -190,7 +190,6 @@ export function KontoLoeschenKarte({ name, hindernisse, zurueck = "/konto" }: {
         {(name ? [
           `Das Konto von ${name} wird gelöscht. Damit entfällt auch der Zugang für ${name} zu App und Web.`,
           L.erklaerung[1],
-          "Das Konto lässt sich erst nach dem Ende der Mitgliedschaft löschen.",
         ] : L.erklaerung).map((satz) => (
           <p key={satz}>{satz}</p>
         ))}

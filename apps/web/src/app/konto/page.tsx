@@ -142,7 +142,7 @@ export default async function KontoSeite() {
           <span aria-hidden="true">{initialen}</span>
           {/* Name als verborgener Text statt aria-label: die Initialen sind
               zu sehen, ein abweichendes aria-label widerspräche ihnen (WCAG 2.5.3). */}
-          <span className="sr-only">Persönliches und Einstellungen</span>
+          <span className="sr-only">Kontoeinstellungen öffnen</span>
           <span className="stift" aria-hidden="true">
             <svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16zM14 6l4 4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" /></svg>
           </span>

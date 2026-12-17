@@ -83,7 +83,7 @@ export function IdeenListe({ ideen }: { ideen: Idee[] }) {
       {mitSuche && (
         <input type="search" aria-label="Ideen suchen" placeholder="Ideen suchen" value={suche} onChange={(e) => setSuche(e.target.value)} />
       )}
-      {treffer.length === 0 && <p role="status">Keine passende Idee gefunden.</p>}
+      {mitSuche && <div role="status">{treffer.length === 0 && <p>Keine passende Idee gefunden.</p>}</div>}
       <ul className="ideen-liste">
         {treffer.map((i) => {
           const jetzt = stand[i.id] ?? { an: i.meine_stimme, zahl: i.stimmen };

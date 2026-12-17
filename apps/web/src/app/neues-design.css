@@ -2309,7 +2309,7 @@ dialog.fenster.blatt-neu .serien-daten, .serien-daten { margin: 0 0 12px; displa
 .konto-dienst .dienst-kicker { font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-2); }
 .konto-dienst b { font-family: var(--font-display); font-size: 22px; color: var(--ink); }
 .konto-dienst > svg, .konto-dienst > .zeilen-pfeil { position: absolute; right: 20px; top: 50%; transform: translateY(-50%); }
-.konto-uebersicht .konto-rechts .gruppen-kopf { font-size: 13px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-2); }
+.konto-uebersicht :is(.konto-links, .konto-rechts) .gruppen-kopf { font-size: 13px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-2); }
 .konto-fuss { display: flex; flex-direction: column; align-items: stretch; gap: var(--space-abschnitt); margin-top: 0; padding-top: 0; border: 0; }
 .konto-fuss section + nav { border-top: 1px solid var(--line); padding-top: var(--space-gruppen-rand); }
 .konto-kuendigen {
